@@ -121,6 +121,11 @@ keys:
   - { key: "role.*.timeout",                          file: roles.toml,   type: duration, default: "owner",  source: CF-02, note: "spec 未给数值；C-02 要求有 deadline，所以不能 unset" }
   - { key: "role.*.effort",                           file: roles.toml,   type: string,   default: "unset",  source: CF-02, note: "不设置时由 harness 决定" }
   - { key: "role.*.max_tokens",                       file: roles.toml,   type: int,      default: "unset",  source: "CF-02, PP-5", note: "不设置时只由 max_turns 与 timeout 约束" }
+  # notify.toml（D-098 ⑤；bot token 不在此文件，D-026）
+  - { key: chat_id,                                   file: notify.toml,  type: int,      default: "unset", source: "CF-08, D-098", note: "owner 的 Telegram chat；不设置表示通知与 intake 都关闭，设置后只接受这个 chat" }
+  - { key: quiet_start,                               file: notify.toml,  type: string,   default: "unset", source: "CF-08", note: "HH:MM；与 quiet_end 同时设置，免打扰窗口内的通知排队，窗口外发出" }
+  - { key: quiet_end,                                 file: notify.toml,  type: string,   default: "unset", source: "CF-08", note: "HH:MM，窗口可跨午夜" }
+  - { key: timezone,                                  file: notify.toml,  type: string,   default: "unset", source: "CF-08", note: "免打扰窗口的 IANA 时区名；不设置按 UTC" }
   # projects/<p>.toml
   - { key: repo_path,                                 file: projects/<p>.toml, type: path,   default: "owner", source: CF-01 }
   - { key: github_repo,                               file: projects/<p>.toml, type: string, default: "owner", source: CF-01 }

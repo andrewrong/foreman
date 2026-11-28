@@ -36,10 +36,7 @@ func (a *App) SetupNotify(cfg Config) (*notifyRun, recover.Check, error) {
 	off := func(why string) (*notifyRun, recover.Check, error) {
 		return nil, recover.Check{Name: "notify", OK: true, Detail: "off: " + why}, nil
 	}
-	nc, err := ask.LoadConfig(cfg.Home)
-	if err != nil {
-		return nil, recover.Check{}, err
-	}
+	nc := cfg.Notify
 	if nc.ChatID == 0 {
 		return off("no chat_id in config/notify.toml")
 	}
@@ -50,7 +47,7 @@ func (a *App) SetupNotify(cfg Config) (*notifyRun, recover.Check, error) {
 	if err != nil {
 		return nil, recover.Check{}, err
 	}
-	quiet, err := nc.Quiet()
+	quiet, err := ask.ParseQuiet(nc.QuietStart, nc.QuietEnd, nc.Timezone)
 	if err != nil {
 		return nil, recover.Check{}, err
 	}
@@ -58,10 +55,12 @@ func (a *App) SetupNotify(cfg Config) (*notifyRun, recover.Check, error) {
 	tg, err := telegram.New(telegram.Config{
 		Token: tok.Reveal(), ChatID: nc.ChatID, OffsetFile: TelegramOffsetFile(cfg.Home),
 		Answerer: ask.Answerer{Store: store, Deliver: a.ownerAnswer}, Logf: cfg.Logf,
+		ServerURL: cfg.TelegramURL, Intake: intakeBridge{s: a.Sched},
 	})
 	if err != nil {
 		return nil, recover.Check{}, err
 	}
+	a.Sched.EnableIntake(intakeReplier{tg: tg})
 	pump := &ask.Pump{Store: store, Out: tg, Quiet: quiet, Clock: cfg.Clock, Logf: cfg.Logf}
 	detail := fmt.Sprintf("on: chat %d", nc.ChatID)
 	if nc.QuietStart != "" {

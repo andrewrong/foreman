@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/cache"
 	"github.com/andrewrong/foreman/internal/forge/client"
 	"github.com/andrewrong/foreman/internal/forge/ops"
@@ -78,6 +79,11 @@ type Config struct {
 	// parallel.workers (CF-04). Both are owner keys.
 	SecretsDir string
 	Workers    int
+	// Notify is notify.toml (CF-08, D-098 ⑤): the owner's chat and the quiet
+	// window. A zero ChatID switches notifications and intake off.
+	Notify schema.Notify
+	// TelegramURL overrides https://api.telegram.org (tests point it at a fake).
+	TelegramURL string
 	// Harness is "scripted" or "claude".
 	Harness string
 	// Models maps a role to its model name (skills.yaml in the daemon).
@@ -283,8 +289,8 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 		sessionIn.Model = &policy.ModelToken{Name: modelTokenEnv, Value: cfg.ModelToken}
 	}
 	merger := reviewMerger{integ: a.Integ, mirror: a.Mirror, ident: sessionIdent}
-	planStage := newPlannerStage(sessionStage{launcher: launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: newAdapter,
-		runExtra: runExtra, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns})
+	roleStage := sessionStage{launcher: launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: newAdapter,
+		runExtra: runExtra, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns}
 	a.Sched, err = sched.New(sched.Deps{
 		DB: a.Stores.Work, Engine: a.Engine, Clock: cfg.Clock, Gate: a.Gate, Meters: a.Meters,
 		Home: cfg.Home, Project: cfg.Project,
@@ -296,7 +302,9 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 			runExtra: runExtra, finish: codeFinish, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns},
 		Review: sessionStage{prompt: reviewerPrompt, launcher: launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: newAdapter,
 			runExtra: runExtra, finish: merger.finish, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns},
-		Plan:         planStage,
+		Plan:         newPlannerStage(roleStage),
+		Intake:       newIntakeStage(roleStage),
+		IntakeModel:  intakeModel(cfg),
 		Check:        checkStage{integ: a.Integ, launcher: launcher, toolchain: cfg.Toolchain, policy: policyIn, forbidden: cfg.Forbidden, l0: cfg.L0},
 		Integrate:    integrateStage{integ: a.Integ, ops: a.Ops, repo: cfg.Repo},
 		Merge:        mergeStage{ops: a.Ops, repo: cfg.Repo, integ: a.Integ, mirror: a.Mirror, guardrails: cfg.Guardrails, coAuthor: sessionIdent},

@@ -4,7 +4,7 @@
 // are rejected with errors that name the file and key.
 //
 // Files: runtime.toml (CF-04, CF-05, CF-09, CF-11, secrets_dir), roles.toml
-// (CF-02) and projects/<name>.toml (CF-01, CF-06, CF-07, CF-12). Secrets are
+// (CF-02), notify.toml (CF-08) and projects/<name>.toml (CF-01, CF-06, CF-07, CF-12). Secrets are
 // never configuration: only the secrets_dir path appears here (D-026).
 package schema
 
@@ -36,6 +36,7 @@ func (d Duration) D() time.Duration { return time.Duration(d) }
 type Effective struct {
 	Runtime  Runtime
 	Roles    map[string]Role
+	Notify   Notify
 	Projects map[string]Project
 }
 
@@ -114,6 +115,16 @@ type ResourceCfg struct {
 	DiskFloorGiB         int `toml:"disk_floor_gib"`
 	QuotaFloorPercent    int `toml:"model_quota_floor_percent"`
 	QuotaWarnPercent     int `toml:"model_quota_warn_percent"`
+}
+
+// Notify is notify.toml (CF-08, D-098 ⑤). The bot token is a secret, not a
+// key (D-026).
+type Notify struct {
+	// ChatID is the owner's chat; 0 switches notifications and intake off.
+	ChatID     int64  `toml:"chat_id"`
+	QuietStart string `toml:"quiet_start"` // "HH:MM"; with quiet_end, the window without messages
+	QuietEnd   string `toml:"quiet_end"`
+	Timezone   string `toml:"timezone"` // IANA name for the window; empty: UTC
 }
 
 // Role is one entry of roles.toml (CF-02).

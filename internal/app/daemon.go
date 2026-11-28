@@ -56,7 +56,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 		SrtPath: rt.Sandbox.SrtPath, NodeDir: rt.Sandbox.NodeDir,
 		ReadPaths: rt.Sandbox.ReadPaths, DenyRoots: rt.Sandbox.DenyRoots, OwnerHome: ownerHome,
 		SessionGit: wsgit.Identity{Name: rt.SessionGit.Name, Email: rt.SessionGit.Email},
-		SecretsDir: rt.SecretsDir, Workers: rt.Parallel.Workers,
+		SecretsDir: rt.SecretsDir, Workers: rt.Parallel.Workers, Notify: eff.Notify,
 		Path: wsgit.SystemPath(), L0: p.L0, Ledger: ledger.New(),
 		Toolchain: launch.Mise{EmptyConfig: filepath.Join(home, "githome", "mise", "config.toml")},
 	}, nil

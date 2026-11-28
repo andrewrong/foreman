@@ -30,7 +30,7 @@ func knownPhases() map[string]bool {
 }
 
 func knownFiles() map[string]bool {
-	return map[string]bool{"runtime.toml": true, "roles.toml": true, "projects/<p>.toml": true}
+	return map[string]bool{"runtime.toml": true, "roles.toml": true, "notify.toml": true, "projects/<p>.toml": true}
 }
 
 func knownTypes() map[string]bool {

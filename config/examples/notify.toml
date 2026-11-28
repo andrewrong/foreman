@@ -1,0 +1,9 @@
+# Example notify.toml. Copy to $FOREMAN_HOME/config/notify.toml.
+# Owner notifications and the intake conversation go through one Telegram chat
+# (D-012, D-098). Without chat_id both are off. The bot token is a secret, not
+# a key: it lives in secrets_dir as foreman.telegram.token (D-026).
+
+chat_id = 123456789          # the only chat foremand answers; messages from any other are ignored
+quiet_start = "22:00"        # notifications wait inside this window (HH:MM, may wrap midnight)
+quiet_end = "07:00"
+timezone = "Asia/Shanghai"   # IANA name of the window's zone; unset means UTC

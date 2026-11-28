@@ -23,6 +23,7 @@ const (
 	EventDeadlinePassed = "deadline_passed" // waiting(ci): no run found, or queued without a runner (S33)
 	EventPlannerOK      = "planner_ok"      // a planner Run left a valid plan (Event.Plan)
 	EventPlannerFailed  = "planner_failed"  // table B: the plan is missing, unreadable or invalid
+	EventIntakeOK       = "intake_ok"       // an intake Run left a readable draft.json and reply.md (Event.Intake)
 )
 
 // Event is the value a stage returns after it acted (MD-7: stage packages
@@ -37,7 +38,8 @@ type Event struct {
 	FailingTests []string
 	LogTail      string // check_fail / l1_fail; the stage already cut it to <= 80 lines
 	Findings     []Finding
-	Plan         *PlanDiff // planner_ok
+	Plan         *PlanDiff  // planner_ok
+	Intake       *IntakeOut // intake_ok
 	Usage        Usage
 }
 

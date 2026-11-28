@@ -59,6 +59,13 @@ func DefaultRuntime() Runtime {
 	return rt
 }
 
+// DefaultNotify returns notify.toml defaults.
+func DefaultNotify() Notify {
+	var n Notify
+	applyFileDefaults(reflect.ValueOf(&n).Elem(), NotifyFile)
+	return n
+}
+
 // DefaultProject returns projects/<name>.toml defaults.
 func DefaultProject(name string) Project {
 	p := Project{Name: name}
@@ -71,7 +78,7 @@ const projectFileKey = "projects/<p>.toml"
 
 // Defaults returns the effective configuration with no files present.
 func Defaults() *Effective {
-	return &Effective{Runtime: DefaultRuntime(), Roles: DefaultRoles(), Projects: map[string]Project{}}
+	return &Effective{Runtime: DefaultRuntime(), Roles: DefaultRoles(), Notify: DefaultNotify(), Projects: map[string]Project{}}
 }
 
 func applyFileDefaults(v reflect.Value, file string) {

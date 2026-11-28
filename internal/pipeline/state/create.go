@@ -13,7 +13,8 @@ import (
 // InsertRequirement stores a new requirement with the initial hold/counters
 // of r. This and InsertStep are the creation entry points of the rows
 // Transition later changes (C-01: the state columns are written only here and
-// in Transition). r must be valid (internal/spec/validate).
+// in Transition). r must be valid (internal/spec/validate), except a draft; an
+// id that is already a draft is overwritten (intake's save and submit).
 func InsertRequirement(ctx context.Context, db *sqlite.DB, r model.Requirement) error {
 	return db.Write(ctx, func(tx *sql.Tx) error { return insertRequirementTx(ctx, tx, r) })
 }
@@ -59,14 +60,35 @@ func insertRequirementTx(ctx context.Context, tx *sql.Tx, r model.Requirement) e
 	if r.Parked {
 		parked = 1
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO requirements (id, kind, source, priority, spec_version, spec,
+	res, err := tx.ExecContext(ctx, `INSERT INTO requirements (id, kind, source, priority, spec_version, spec,
 		branch, parked, hold, req_counters, last_l0_sha, session_repo, base_fix_sha, status, size,
 		budget_tokens, budget_quota_pct)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET spec = excluded.spec, size = excluded.size, status = excluded.status,
+		hold = excluded.hold WHERE requirements.status = 'draft'`,
 		r.ID, r.Kind, r.Source, r.Priority, r.SpecVersion, jsonText(r.Spec), r.Branch, parked, hold,
 		jsonText(r.ReqCounters), nullStr(r.LastL0SHA), nullStr(r.SessionRepo), nil, status, r.Size,
 		r.Budget.Tokens, r.Budget.QuotaPct)
+	if n, aerr := res.RowsAffected(); err == nil && aerr == nil && n == 0 {
+		err = fmt.Errorf("requirement %s exists and is not a draft", r.ID)
+	}
 	return err
+}
+
+// StartIntakeRun inserts the pending intake Run of draft reqID (D-098 ②); a
+// non-empty runModel replaces the configured model. It returns the Run's id.
+func (e *Engine) StartIntakeRun(ctx context.Context, db *sqlite.DB, reqID, runModel string) (id string, err error) {
+	err = db.Write(ctx, func(tx *sql.Tx) error {
+		c := e.newTxc(ctx, tx, Event{})
+		if c.req, err = loadReq(ctx, tx, reqID); err != nil {
+			return err
+		}
+		if id, err = c.createRun("intake", nil); err == nil {
+			_, err = tx.ExecContext(ctx, `UPDATE runs SET model = COALESCE(NULLIF(?, ''), model) WHERE id = ?`, runModel, id)
+		}
+		return err
+	})
+	return id, err
 }
 
 // InsertStep stores a new step. A zero State means queued at the first stage

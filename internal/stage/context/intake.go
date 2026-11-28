@@ -1,0 +1,111 @@
+package context
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
+)
+
+// IntakePrompt is the intake role's prompt. Like the other prompts it names
+// only files the session can read: context.md, and draft.json and reply.md
+// which it writes.
+const IntakePrompt = "You are the intake of one requirement: you draft it with the owner in a chat. Read context.md in " +
+	"the run directory, read the repository you are in (a throwaway copy of the project; do not change it) as far as " +
+	"you need, and write draft.json and reply.md in the run directory as the \"Writing draft.json and reply.md\" " +
+	"section of context.md describes.\n"
+
+// maxIntakeTurns bounds the conversation shown to a session: the draft holds
+// everything earlier turns settled.
+const maxIntakeTurns = 30
+
+// RenderIntake returns the context.md of an intake Run (protocol-intake.yaml,
+// PI-1): the constitution, how to draft, the draft so far, why the last turn's
+// draft.json was refused, the conversation (rebuilt from the database, never
+// from a transcript) and the complete description of draft.json and reply.md
+// with an example (D-091). Stable content comes first and the run id last.
+func RenderIntake(in model.IntakeInput) string {
+	var b strings.Builder
+	section := func(title string, lines ...string) {
+		if len(lines) > 0 {
+			fmt.Fprintf(&b, "## %s\n\n%s\n\n", title, strings.Join(lines, "\n"))
+		}
+	}
+	fmt.Fprintf(&b, "# Context for the intake (project %s, draft %s)\n\n", in.Project, in.ReqID)
+	if in.Constitution != "" {
+		section("Constitution", in.Constitution)
+	}
+	section("How to draft",
+		"- You and the owner are chatting in Telegram. Each owner message is one turn; you answer with `reply.md` and keep the draft up to date in `draft.json`. The draft lives in foremand's database, not in your memory: this file is everything you know.",
+		"- Read the code in the repository to see what exists (fill `spec.current` with modules and paths you actually looked at) and to judge `size`. Do not change the repository: whatever you write there is thrown away.",
+		"- Ask the owner only what the code cannot tell you. At most three questions per turn, concrete, each with your recommended answer. Questions that are still open go in `open_questions`.",
+		"- Describe what to change, not how: no file lists as constraints, no implementation steps in `change`. `outcome` items are observable results, each with how it is verified.",
+		"- Size: `s` means the change is at most about 150 lines and touches one module; fill `single_step` then, and the step is built without a planning pass. Anything bigger is `m`, a whole feature or a risky one is `l`. Say which size you chose and why in the reply.",
+		"- Set `ready` to true only when nothing is left to ask and the draft is complete. foremand then checks it against the rules below; if it passes, the owner gets a Submit button. You cannot submit; only the owner can.",
+		"- Reply in the language the owner writes in. Plain text only, no tables, at most 3500 characters.")
+	if in.Draft != "" {
+		section("Draft so far (draft.json as foremand accepted it)", "```json", in.Draft, "```")
+	} else {
+		section("Draft so far", "There is no draft yet: this is the first turn. Write the whole `draft.json` from scratch.")
+	}
+	var why []string
+	for _, p := range in.Problems {
+		why = append(why, "- "+p)
+	}
+	section("Fix this first: why the last draft.json was refused or is not ready", why...)
+	turns := in.Turns
+	if len(turns) > maxIntakeTurns {
+		turns = turns[len(turns)-maxIntakeTurns:]
+	}
+	var talk []string
+	for _, t := range turns {
+		who, mark := "Owner", ""
+		if t.Speaker == model.SpeakerIntake {
+			who = "You"
+		}
+		if t.New {
+			mark = " (new: answer this)"
+		}
+		talk = append(talk, fmt.Sprintf("[%d] %s%s: %s", t.Seq, who, mark, oneBlock(t.Text)))
+	}
+	section("Conversation (oldest first)", talk...)
+	section("Writing draft.json and reply.md", intakeSection(in)...)
+	return b.String()
+}
+
+// oneBlock keeps a multi-line message readable under its turn number.
+func oneBlock(text string) string {
+	return strings.ReplaceAll(strings.TrimSpace(text), "\n", "\n    ")
+}
+
+// intakeSection describes draft.json and reply.md: the req_id to copy, the
+// fields and their rules, how outcomes are phrased and one valid example.
+func intakeSection(in model.IntakeInput) []string {
+	lines := []string{
+		fmt.Sprintf("This run: `run_id` = `%s`, draft `req_id` = `%s`. Copy the `req_id` into draft.json exactly.", in.RunID, in.ReqID),
+		"",
+		"Write two files in the run directory, every turn. `reply.md` is the message the owner reads. `draft.json` (JSON object) is the whole draft after this turn. Fields of draft.json:",
+		"",
+	}
+	lines = append(lines, intakeDraftFieldLines...)
+	lines = append(lines, "", "`spec` has these fields (a draft may leave some out; a ready draft may not):", "")
+	lines = append(lines, intakeSpecFieldLines...)
+	lines = append(lines, "", "Each entry of `spec.outcome`:", "")
+	lines = append(lines, intakeOutcomeFieldLines...)
+	lines = append(lines, "", "An `ears` sentence has exactly one of these five forms (Chinese, with the spaces shown; the text in angle brackets is yours):", "",
+		"- 系统应当<响应>",
+		"- 当 <触发条件> 时，系统应当<响应>",
+		"- 在 <状态> 期间，系统应当<响应>",
+		"- 如果 <异常情况>，那么系统应当<响应>",
+		"- 在具备 <条件> 的情况下，系统应当<响应>",
+		"", "Each entry of `spec.current`:", "")
+	lines = append(lines, intakeRefFieldLines...)
+	lines = append(lines, "", "Each entry of `spec.unknowns`:", "")
+	lines = append(lines, intakeUnknownFieldLines...)
+	lines = append(lines, "",
+		"When `ready` is true foremand rejects the draft, and the owner gets no Submit button, if `open_questions` is not empty, if a required `spec` field is missing or too long, if an `ears` sentence has none of the forms above, if `verify` is test or command and `sandbox_ok` is not true, or if `size` is s and `single_step` is missing, empty, or names an acceptance id that is not in `spec.outcome`. The reasons come back to you in the next turn under \"Fix this first\".",
+		"",
+		"A valid size s example (the title, goal, modules and ids are illustrative; use this draft's `req_id`):",
+		"", "```json", strings.ReplaceAll(intakeExamples["small_ready"], intakeReqIDPlaceholder, in.ReqID), "```")
+	return lines
+}

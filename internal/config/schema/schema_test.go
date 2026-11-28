@@ -77,6 +77,10 @@ func TestConfigSchemaRejectsBadInput(t *testing.T) {
 	cases := []struct {
 		name, rel, body, wantSub string
 	}{
+		{"unknown notify key", NotifyFile, "chat = 5\n", `unknown key "chat"`},
+		{"quiet window half set", NotifyFile, "quiet_start = \"22:00\"\n", "set together"},
+		{"quiet time not HH:MM", NotifyFile, "quiet_start = \"10pm\"\nquiet_end = \"07:00\"\n", "not HH:MM"},
+		{"unknown time zone", NotifyFile, "timezone = \"Mars/Base\"\n", "not a time zone"},
 		{"unknown runtime key", RuntimeFile, "workerz = 3\n", `unknown key "workerz"`},
 		{"unknown nested key", RuntimeFile, "[limits]\ncheck_fial = 3\n", "limits.check_fial"},
 		{"wrong type", RuntimeFile, "[parallel]\nworkers = \"many\"\n", "workers"},

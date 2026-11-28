@@ -1,7 +1,9 @@
 // Command resultgen reads PF-RESULT of spec/design/protocol-run.yaml and the
 // plan.json protocol of spec/design/protocol-plan.yaml and writes the file
 // descriptions given to sessions (D-091) as Go data to
-// internal/stage/context/resultdoc_gen.go and plandoc_gen.go. It is run by
+// internal/stage/context/resultdoc_gen.go and plandoc_gen.go, and the draft.json
+// protocol of spec/design/protocol-intake.yaml with the Spec fields of
+// entities.yaml as intakedoc_gen.go. It is run by
 // `go generate` from the context package directory.
 package main
 
@@ -48,11 +50,20 @@ func main() {
 	out := flag.String("out", "resultdoc_gen.go", "output file")
 	planPath := flag.String("plan-spec", "../../../spec/design/protocol-plan.yaml", "protocol-plan.yaml path")
 	planOut := flag.String("plan-out", "plandoc_gen.go", "plan output file")
+	intakePath := flag.String("intake-spec", "../../../spec/design/protocol-intake.yaml", "protocol-intake.yaml path")
+	entitiesPath := flag.String("entities", "../../../spec/design/entities.yaml", "entities.yaml path")
+	intakeOut := flag.String("intake-out", "intakedoc_gen.go", "intake output file")
 	flag.Parse()
 	for _, job := range []struct {
 		in, out string
 		gen     func([]byte) ([]byte, error)
-	}{{*specPath, *out, generate}, {*planPath, *planOut, generatePlan}} {
+	}{{*specPath, *out, generate}, {*planPath, *planOut, generatePlan}, {*intakePath, *intakeOut, func(proto []byte) ([]byte, error) {
+		ents, err := os.ReadFile(*entitiesPath)
+		if err != nil {
+			return nil, err
+		}
+		return generateIntake(proto, ents)
+	}}} {
 		data, err := os.ReadFile(job.in)
 		if err == nil {
 			var src []byte

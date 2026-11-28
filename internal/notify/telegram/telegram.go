@@ -1,6 +1,7 @@
 // Package telegram is the Telegram side of the owner notifications (D-012):
 // it sends asks as messages with one button per option and turns a tap into
-// an answer. HTTP, long polling, keyboards and callbacks are done by
+// an answer, and carries the intake conversation (D-098): the owner's text
+// and commands in, the intake's replies and its submit buttons out. HTTP, long polling, keyboards and callbacks are done by
 // github.com/go-telegram/bot (D-096: nothing here speaks the Bot API by hand).
 package telegram
 
@@ -31,6 +32,9 @@ type Config struct {
 	// not handle the same taps again. Empty: not persisted.
 	OffsetFile string
 	Answerer   ask.Answerer
+	// Intake handles the owner's text messages and the buttons of intake
+	// replies (D-098). Nil: text messages are ignored.
+	Intake ask.Intake
 	// Logf receives errors. It never gets the token or message text.
 	Logf func(format string, args ...any)
 }
@@ -61,13 +65,14 @@ func New(cfg Config) (*Notifier, error) {
 		bot.WithNotAsyncHandlers(),
 		bot.WithWorkers(1),
 		bot.WithInitialOffset(n.offset),
-		bot.WithAllowedUpdates(bot.AllowedUpdates{"callback_query"}),
+		bot.WithAllowedUpdates(bot.AllowedUpdates{"callback_query", "message"}),
 		bot.WithMiddlewares(n.recordOffset),
 		bot.WithErrorsHandler(n.logLibError),
 		// The library's default handler logs the whole update (message text included);
-		// updates other than ask taps are dropped silently.
-		bot.WithDefaultHandler(func(context.Context, *bot.Bot, *models.Update) {}),
+		// this one hands text messages to the intake and drops everything else silently.
+		bot.WithDefaultHandler(n.onMessage),
 		bot.WithCallbackQueryDataHandler(ask.CallbackPrefix(), bot.MatchTypePrefix, n.onTap),
+		bot.WithCallbackQueryDataHandler(ask.IntakeCallbackPrefix(), bot.MatchTypePrefix, n.onIntakeTap),
 	}
 	if cfg.ServerURL != "" {
 		opts = append(opts, bot.WithServerURL(cfg.ServerURL))

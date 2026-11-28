@@ -20,6 +20,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/resource/meter"
+	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
@@ -43,10 +44,15 @@ type Deps struct {
 	Review SessionStage
 	// Plan runs the planner sessions (hold=replan). Without it planner Runs
 	// stay pending.
-	Plan      SessionStage
-	Check     CheckStage
-	Integrate IntegrateStage
-	Merge     MergeStage
+	Plan SessionStage
+	// Intake runs the intake sessions (D-098); IntakeModel picks the model of
+	// a turn from the draft's size (PI-3). Without Intake, or until
+	// EnableIntake gives a reply channel, intake Runs are not started.
+	Intake      SessionStage
+	IntakeModel func(size model.Size) string
+	Check       CheckStage
+	Integrate   IntegrateStage
+	Merge       MergeStage
 
 	Constitution string
 
@@ -65,6 +71,7 @@ type Scheduler struct {
 	mu     sync.Mutex
 	leases map[string]*gate.Lease // step id -> lease held while the step runs
 	procs  map[string]Proc        // run id -> session started by this process
+	reply  Replier                // the owner channel for intake replies; nil until EnableIntake
 }
 
 // New validates deps and returns a Scheduler.
@@ -96,7 +103,7 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 	// The owner's inbox first (D-092), so a draft submitted now is scheduled
 	// in this same round. A failing inbox does not hold the other phases back.
 	progressed, ierr := s.inbox(ctx)
-	for _, phase := range []func(context.Context) (bool, error){s.plan, s.derive, s.wake, s.dispatch, s.reconcile} {
+	for _, phase := range []func(context.Context) (bool, error){s.plan, s.intake, s.derive, s.wake, s.dispatch, s.reconcile} {
 		p, err := phase(ctx)
 		progressed = progressed || p
 		if err != nil {
@@ -104,6 +111,21 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 		}
 	}
 	return progressed, ierr
+}
+
+// EnableIntake gives the scheduler the channel intake replies go out on; the
+// composition root calls it once the owner channel exists. Intake Runs start
+// only afterwards, so a reply is never produced with nowhere to send it.
+func (s *Scheduler) EnableIntake(r Replier) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.reply = r
+}
+
+func (s *Scheduler) replier() Replier {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.reply
 }
 
 func (s *Scheduler) logf(format string, args ...any) {

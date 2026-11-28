@@ -18,6 +18,7 @@ const Dir = "config"
 const (
 	RuntimeFile  = "runtime.toml"
 	RolesFile    = "roles.toml"
+	NotifyFile   = "notify.toml"
 	ProjectsDir  = "projects"
 	projectExt   = ".toml"
 	maxConfigLen = 1 << 20
@@ -30,6 +31,7 @@ const (
 	KindUnknown Kind = iota
 	KindRuntime
 	KindRoles
+	KindNotify
 	KindProject
 )
 
@@ -41,6 +43,8 @@ func Classify(rel string) (Kind, string) {
 		return KindRuntime, ""
 	case RolesFile:
 		return KindRoles, ""
+	case NotifyFile:
+		return KindNotify, ""
 	}
 	if dir, base := filepath.Split(rel); dir == ProjectsDir+"/" && strings.HasSuffix(base, projectExt) {
 		name := strings.TrimSuffix(base, projectExt)
@@ -69,14 +73,17 @@ func applyFile(e *Effective, rel string, data []byte) error {
 		errs = append(errs, validateRuntime(rel, &e.Runtime)...)
 	case KindRoles:
 		errs = loadRoles(rel, data, e)
+	case KindNotify:
+		errs = decodeStrict(rel, data, &e.Notify)
+		errs = append(errs, validateNotify(rel, &e.Notify)...)
 	case KindProject:
 		p := DefaultProject(name)
 		errs = decodeStrict(rel, data, &p)
 		errs = append(errs, validateProject(rel, &p)...)
 		e.Projects[name] = p
 	default:
-		return fmt.Errorf("%s: not a configuration file (expected %s, %s or %s/<name>%s)",
-			rel, RuntimeFile, RolesFile, ProjectsDir, projectExt)
+		return fmt.Errorf("%s: not a configuration file (expected %s, %s, %s or %s/<name>%s)",
+			rel, RuntimeFile, RolesFile, NotifyFile, ProjectsDir, projectExt)
 	}
 	return errors.Join(errs...)
 }
@@ -148,6 +155,7 @@ func Load(home string) (*Effective, error) {
 	}
 	read(RuntimeFile)
 	read(RolesFile)
+	read(NotifyFile)
 	ents, err := os.ReadDir(filepath.Join(root, ProjectsDir))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		errs = append(errs, err)

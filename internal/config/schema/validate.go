@@ -53,6 +53,24 @@ func (c *checker) absPath(key, v string, required bool) {
 	}
 }
 
+// validateNotify checks the quiet window: both ends or neither, as HH:MM, and
+// a time zone Go knows.
+func validateNotify(file string, n *Notify) []error {
+	c := &checker{file: file}
+	if (n.QuietStart == "") != (n.QuietEnd == "") {
+		c.bad("quiet_start", "quiet_start and quiet_end are set together")
+	}
+	for key, v := range map[string]string{"quiet_start": n.QuietStart, "quiet_end": n.QuietEnd} {
+		if _, err := time.Parse("15:04", v); v != "" && err != nil {
+			c.bad(key, "%q is not HH:MM", v)
+		}
+	}
+	if _, err := time.LoadLocation(n.Timezone); err != nil {
+		c.bad("timezone", "%q is not a time zone name", n.Timezone)
+	}
+	return c.errs
+}
+
 func validateRuntime(file string, r *Runtime) []error {
 	c := &checker{file: file}
 	c.absPath("secrets_dir", r.SecretsDir, false)

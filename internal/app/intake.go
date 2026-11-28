@@ -1,0 +1,105 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/andrewrong/foreman/internal/notify/telegram"
+	"github.com/andrewrong/foreman/internal/pipeline/sched"
+	"github.com/andrewrong/foreman/internal/role/intake"
+	"github.com/andrewrong/foreman/internal/spec/model"
+	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
+)
+
+// The intake conversation (D-098), wired: the owner's Telegram messages reach
+// the scheduler through intakeBridge, an intake Run's reply goes back through
+// intakeReplier, and the session itself is intakeStage.
+
+// intakeStage is sched.SessionStage of the intake: the session machinery of
+// sessionStage, but the context is the intake's and the output is draft.json
+// and reply.md, judged by role/intake.
+type intakeStage struct{ sessionStage }
+
+func newIntakeStage(base sessionStage) intakeStage {
+	base.prompt = ctxmd.IntakePrompt
+	base.contextOf = func(job sched.SessionJob) string { return ctxmd.RenderIntake(*job.Intake) }
+	return intakeStage{base}
+}
+
+func (i intakeStage) Collect(_ context.Context, job sched.SessionJob, exited sched.Proc, timedOut bool) (model.Event, error) {
+	env, err := i.env(job)
+	if err != nil {
+		return model.Event{}, err
+	}
+	exit, timedOut := exitOf(exited, timedOut)
+	raw, ev := env.CollectRaw(i.request(job), exit, timedOut, intake.DraftFile)
+	reply, _ := os.ReadFile(filepath.Join(job.RunDir, intake.ReplyFile)) // nil when the session wrote none
+	return intake.Finish(raw, reply, ev, job.Intake.ReqID), nil
+}
+
+// intakeModel is sched.Deps.IntakeModel: the configured model of the role,
+// Opus once the draft is size l (PI-3).
+func intakeModel(cfg Config) func(model.Size) string {
+	configured := cfg.Models["intake"]
+	if configured == "" {
+		configured = "sonnet" // skills.yaml: the default of the role
+	}
+	return func(size model.Size) string { return intake.ModelFor(configured, size) }
+}
+
+// intakeBridge is ask.Intake over the scheduler. A condition the owner caused
+// is answered in text; anything else is an error for the log.
+type intakeBridge struct{ s *sched.Scheduler }
+
+func (b intakeBridge) New(ctx context.Context, project string) (string, error) {
+	id, err := b.s.IntakeNew(ctx, project)
+	if errors.Is(err, sched.ErrUnknownProject) {
+		return err.Error(), nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return "Started draft " + id + ". Tell me what you want built; /cancel drops it.", nil
+}
+
+func (b intakeBridge) Cancel(ctx context.Context) (string, error) {
+	id, err := b.s.IntakeCancel(ctx)
+	switch {
+	case errors.Is(err, sched.ErrNoDraft):
+		return "There is no draft to cancel.", nil
+	case err != nil:
+		return "", err
+	}
+	return "Dropped draft " + id + ".", nil
+}
+
+func (b intakeBridge) Message(ctx context.Context, text string) (string, error) {
+	_, err := b.s.IntakeMessage(ctx, text)
+	if errors.Is(err, sched.ErrNoDraft) {
+		return "There is no draft in progress. Send /new to start one.", nil
+	}
+	return "", err
+}
+
+func (b intakeBridge) Submit(ctx context.Context, runID string) (string, error) {
+	problems, err := b.s.IntakeSubmit(ctx, runID)
+	switch {
+	case errors.Is(err, sched.ErrStale):
+		return "Not submitted: the draft changed since this reply. Use the latest message.", nil
+	case err != nil:
+		return "", err
+	case len(problems) > 0:
+		return "Not submitted, the draft does not pass the checks:\n- " + strings.Join(problems, "\n- "), nil
+	}
+	return "Submitted.", nil
+}
+
+// intakeReplier is sched.Replier over Telegram.
+type intakeReplier struct{ tg *telegram.Notifier }
+
+func (r intakeReplier) Reply(ctx context.Context, rep sched.IntakeReply) error {
+	return r.tg.SendIntakeReply(ctx, rep.Text, rep.RunID)
+}

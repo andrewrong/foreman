@@ -1,8 +1,6 @@
 package ask
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -48,40 +46,23 @@ func TestAskFormatValidation(t *testing.T) {
 	}
 }
 
-func TestNotifyConfig(t *testing.T) {
-	home := t.TempDir()
-	if c, err := LoadConfig(home); err != nil || c.ChatID != 0 {
-		t.Fatalf("missing file: %+v %v", c, err)
+func TestNotifyQuietWindow(t *testing.T) {
+	q, err := ParseQuiet("22:30", "07:00", "Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
 	}
-	writeNotify := func(body string) {
-		t.Helper()
-		if err := writeFile(ConfigPath(home), body); err != nil {
-			t.Fatal(err)
-		}
-	}
-	writeNotify("chat_id = 42\nquiet_start = \"22:30\"\nquiet_end = \"07:00\"\ntimezone = \"Asia/Shanghai\"\n")
-	c, err := LoadConfig(home)
-	if err != nil || c.ChatID != 42 {
-		t.Fatalf("good file: %+v %v", c, err)
-	}
-	q, _ := c.Quiet()
 	if !q.Active(time.Date(2026, 11, 28, 15, 0, 0, 0, time.UTC)) { // 23:00 in Shanghai
 		t.Error("23:00 local should be quiet")
 	}
 	if q.Active(time.Date(2026, 11, 28, 4, 0, 0, 0, time.UTC)) { // 12:00 in Shanghai
 		t.Error("12:00 local should not be quiet")
 	}
-	for _, body := range []string{"chat_id = 1\nbogus = 2\n", "chat_id = 1\nquiet_start = \"25:00\"\nquiet_end = \"07:00\"\n", "chat_id = 1\nquiet_start = \"22:00\"\n"} {
-		writeNotify(body)
-		if _, err := LoadConfig(home); err == nil {
-			t.Errorf("accepted %q", body)
+	if q, err := ParseQuiet("", "", ""); err != nil || q.Active(time.Date(2026, 11, 28, 3, 0, 0, 0, time.UTC)) {
+		t.Errorf("no window must never be active: %v", err)
+	}
+	for _, c := range [][3]string{{"25:00", "07:00", ""}, {"22:00", "", ""}, {"22:00", "07:00", "Mars/Base"}} {
+		if _, err := ParseQuiet(c[0], c[1], c[2]); err == nil {
+			t.Errorf("accepted %q", c)
 		}
 	}
-}
-
-func writeFile(path, body string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	return os.WriteFile(path, []byte(body), 0o600)
 }

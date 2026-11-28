@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -140,7 +138,7 @@ func (r *recorder) SendText(_ context.Context, s string) error {
 func TestNotifyQuietHoursQueue(t *testing.T) {
 	a, clk := notifyApp(t, time.Date(2026, 11, 28, 23, 0, 0, 0, time.UTC))
 	ctx := context.Background()
-	q, err := ask.Config{QuietStart: "22:00", QuietEnd: "07:00"}.Quiet()
+	q, err := ask.ParseQuiet("22:00", "07:00", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,12 +194,7 @@ func TestNotifyOffLines(t *testing.T) {
 	if err != nil || run != nil || !strings.Contains(c.String(), "off: no chat_id") {
 		t.Fatalf("no notify.toml: %v %v %v", run, c, err)
 	}
-	if err := os.MkdirAll(filepath.Join(home, "config"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(ask.ConfigPath(home), []byte("chat_id = 5\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	cfg.Notify.ChatID = 5
 	run, c, err = a.SetupNotify(cfg)
 	if err != nil || run != nil || !strings.Contains(c.String(), "off: no foreman.telegram.token") {
 		t.Fatalf("no token file: %v %v %v", run, c, err)

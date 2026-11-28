@@ -36,14 +36,15 @@ func sortedDiff(a, b map[string]bool) []string {
 }
 
 func TestConfigKeysMatchSchema(t *testing.T) {
-	schemaKeys := map[string]map[string]bool{RuntimeFile: {}, RolesFile: {}, projectFileKey: {}}
+	schemaKeys := map[string]map[string]bool{RuntimeFile: {}, RolesFile: {}, NotifyFile: {}, projectFileKey: {}}
 	leafKeys(reflect.TypeOf(Runtime{}), "", schemaKeys[RuntimeFile])
+	leafKeys(reflect.TypeOf(Notify{}), "", schemaKeys[NotifyFile])
 	leafKeys(reflect.TypeOf(Role{}), "", schemaKeys[RolesFile])
 	leafKeys(reflect.TypeOf(Project{}), "", schemaKeys[projectFileKey])
 
 	// Roles: role.* and role.<name> rows both name a key of Role; the table
 	// need not list every role x key pair (unlisted pairs are unset).
-	tableKeys := map[string]map[string]bool{RuntimeFile: {}, RolesFile: {}, projectFileKey: {}}
+	tableKeys := map[string]map[string]bool{RuntimeFile: {}, RolesFile: {}, NotifyFile: {}, projectFileKey: {}}
 	known := map[string]bool{}
 	for _, n := range RoleNames() {
 		known[n] = true
