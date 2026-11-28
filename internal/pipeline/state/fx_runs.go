@@ -3,6 +3,8 @@ package state
 import (
 	"fmt"
 	"strconv"
+
+	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
 )
 
 func aiRoles() map[string]bool {
@@ -19,7 +21,7 @@ func (c *txc) modelFor(role string, s *stepRec) string {
 	}
 	if (role == "coder" || role == "diagnoser") && s != nil {
 		for _, n := range []string{"check_fail", "review_rounds"} {
-			if s.counters[n] >= dimCounters[n]-1 {
+			if l, _ := decide.StepCounterCap(n); s.counters[n] >= l-1 {
 				return c.e.cfg.RetryUpgrade
 			}
 		}

@@ -2,6 +2,7 @@ package repocheck
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -55,8 +56,37 @@ func md11Shared() map[string]string {
 // repository packages from non-test files.
 const md12MaxFanOut = 8
 
-// MD-8: internal/pipeline/state imports no other package of the pipeline module.
-const md8Pkg = "internal/pipeline/state"
+// MD-8: internal/pipeline/state imports no other package of the pipeline
+// module except the pure leaf internal/pipeline/state/decide (D-099), which
+// imports nothing of this repository except internal/spec/....
+const (
+	md8Pkg  = "internal/pipeline/state"
+	md8Leaf = "internal/pipeline/state/decide"
+)
+
+// D-099 (2): internal/app/e2e/kit may be imported only by _test.go files
+// under internal/app/e2e/.
+const (
+	kitPkg    = "internal/app/e2e/kit"
+	kitUsers  = "internal/app/e2e"
+	specGroup = "internal/spec"
+)
+
+// kitViolations reports imports of the e2e kit that D-099 (2) forbids: any
+// non-test import, and any test import from outside internal/app/e2e/.
+func kitViolations(from string, lp listedPkg, modPath string) []string {
+	var out []string
+	imports := func(list []string) bool {
+		return slices.Contains(list, modPath+"/"+kitPkg)
+	}
+	if from != kitPkg && imports(lp.Imports) {
+		out = append(out, fmt.Sprintf("%s imports %s from a non-test file (D-099)", from, kitPkg))
+	}
+	if !inPrefix(from, kitUsers) && (imports(lp.TestImports) || imports(lp.XTestImports)) {
+		out = append(out, fmt.Sprintf("%s imports %s: only tests under %s/ may (D-099)", from, kitPkg, kitUsers))
+	}
+	return out
+}
 
 // MD-2: go-github / githubv4 may be imported only by internal/forge/*.
 func isGithubClientImport(imp string) bool {
@@ -148,9 +178,12 @@ func usesViolation(from, to string, fm, tm *moduleDef) string {
 // edgeViolation checks layer direction and the MD-* edge rules for one import.
 func edgeViolation(from, to string, fm, tm *moduleDef) string {
 	edge := fmt.Sprintf("%s (%s, layer %d) imports %s (%s, layer %d)", from, fm.Module, fm.Layer, to, tm.Module, tm.Layer)
+	if from == md8Leaf && !inPrefix(to, specGroup) {
+		return edge + ": state/decide may import only internal/spec/... of this repository (MD-8, D-099)"
+	}
 	if fm == tm {
-		if from == md8Pkg && to != from && fm.Module == "pipeline" {
-			return edge + ": pipeline/state must not import other pipeline packages (MD-8)"
+		if from == md8Pkg && to != from && to != md8Leaf && fm.Module == "pipeline" {
+			return edge + ": pipeline/state must not import other pipeline packages except state/decide (MD-8)"
 		}
 		return ""
 	}
@@ -194,12 +227,12 @@ modules:
   - { module: resource, layer: 2, uses: [clock, store], packages: [internal/resource/gate, internal/resource/ledger] }
   - { module: forge,    layer: 2, uses: [clock, resource, store], packages: [internal/forge/client] }
   - { module: harness,  layer: 2, uses: [clock, resource, spec], packages: [internal/harness/api] }
-  - { module: pipeline, layer: 3, uses: [clock, spec, store, resource], packages: [internal/pipeline/state, internal/pipeline/sched] }
+  - { module: pipeline, layer: 3, uses: [clock, spec, store, resource], packages: [internal/pipeline/state, internal/pipeline/state/decide, internal/pipeline/sched] }
   - { module: stage,    layer: 3, uses: [clock, spec, store, resource, forge, harness], packages: [internal/stage/code, internal/stage/check, internal/stage/context] }
   - { module: role,     layer: 3, uses: [clock, spec], packages: [internal/role/intake, internal/role/rescuer, internal/role/shared] }
   - { module: api,      layer: 4, uses: [clock, spec, store, config, pipeline], packages: [internal/api/client, internal/api/server] }
   - { module: web,      layer: 5, uses: [api, clock], packages: [internal/web] }
-  - { module: cli,      layer: 5, uses: ["*"], packages: [cmd/foreman] }
+  - { module: cli,      layer: 5, uses: ["*"], packages: [cmd/foreman, internal/app/e2e, internal/app/e2e/kit] }
 package_limits: { non_test_lines: 3000, test_lines: 4500, file_lines: 600 }
 `
 
@@ -279,6 +312,17 @@ func TestModuleDepsDetectsViolations(t *testing.T) {
 		{"MD-7 stage to pipeline", map[string][]string{"internal/stage/code": {"internal/pipeline/state"}}, nil, "same-layer cross-module edge"},
 		{"MD-7 state to stage", map[string][]string{"internal/pipeline/state": {"internal/stage/code"}}, nil, "same-layer cross-module edge"},
 		{"MD-8 state to sched", map[string][]string{"internal/pipeline/state": {"internal/pipeline/sched"}}, nil, "MD-8"},
+		{"MD-8 state to decide", map[string][]string{"internal/pipeline/state": {"internal/pipeline/state/decide"}, "internal/pipeline/state/decide": {"internal/spec/model"}}, nil, ""},
+		{"MD-8 decide to clock", map[string][]string{"internal/pipeline/state/decide": {"internal/clock"}}, nil, "state/decide may import only internal/spec"},
+		{"MD-8 decide to state", map[string][]string{"internal/pipeline/state/decide": {"internal/pipeline/state"}}, nil, "state/decide may import only internal/spec"},
+		{"D-099 kit from e2e test", map[string][]string{"internal/app/e2e": nil, "internal/app/e2e/kit": nil}, map[string]string{
+			"internal/app/e2e/x_test.go": "package p\nimport _ \"" + fixtureMod + "/internal/app/e2e/kit\"\n",
+		}, ""},
+		{"D-099 kit from non-test file", map[string][]string{"internal/app/e2e": {"internal/app/e2e/kit"}, "internal/app/e2e/kit": nil}, nil, "from a non-test file (D-099)"},
+		{"D-099 kit from other package", map[string][]string{"cmd/foreman": {"internal/app/e2e/kit"}, "internal/app/e2e/kit": nil}, nil, "from a non-test file (D-099)"},
+		{"D-099 kit from other test", map[string][]string{"cmd/foreman": nil, "internal/app/e2e/kit": nil}, map[string]string{
+			"cmd/foreman/x_test.go": "package p\nimport _ \"" + fixtureMod + "/internal/app/e2e/kit\"\n",
+		}, "only tests under internal/app/e2e/ may (D-099)"},
 		{"MD-9 schema to store", map[string][]string{"internal/config/schema": {"internal/store/sqlite"}}, nil, "same-layer cross-module edge"},
 		{"MD-1 web to server", map[string][]string{"internal/web": {"internal/api/server"}}, nil, "MD-1"},
 		{"MD-1 web to forge", map[string][]string{"internal/web": {"internal/forge/client"}}, nil, "MD-1"},

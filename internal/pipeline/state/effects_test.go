@@ -7,6 +7,7 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -62,19 +63,7 @@ func repoRootDir(t *testing.T) string {
 func TestEffectsAllExecuted(t *testing.T) {
 	exec := executors()
 
-	var used []string
-	for _, r := range stepRows {
-		used = append(used, r.Effects...)
-	}
-	for _, r := range escRows {
-		used = append(used, r.Effects...)
-	}
-	for _, r := range holdRows {
-		used = append(used, r.Effects...)
-	}
-	for _, r := range holdEscRows {
-		used = append(used, r.Effects...)
-	}
+	used := decide.Effects()
 	if len(used) == 0 {
 		t.Fatal("generated table has no effects")
 	}

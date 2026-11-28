@@ -22,11 +22,11 @@ func TestGeneratedTableUpToDate(t *testing.T) {
 	if !bytes.Equal(want, again) {
 		t.Fatal("generator output is not deterministic")
 	}
-	got, err := os.ReadFile("../table_gen.go")
+	got, err := os.ReadFile("../decide/table_gen.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(got, want) {
-		t.Fatal("internal/pipeline/state/table_gen.go is stale: run `go generate ./internal/pipeline/state`")
+		t.Fatal("internal/pipeline/state/decide/table_gen.go is stale: run `go generate ./internal/pipeline/state/decide`")
 	}
 }

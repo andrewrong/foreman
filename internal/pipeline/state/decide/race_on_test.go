@@ -1,6 +1,6 @@
 //go:build race
 
-package state
+package decide
 
 // raceSample keeps one of every raceSample step combinations under the race
 // detector, where the pure exhaustive decision sweep takes over a minute; a

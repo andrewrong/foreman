@@ -90,16 +90,16 @@ func (c *txc) mootAsks(where string, args ...any) error {
 
 // defaultOptions are the choices offered when the event gives none.
 func defaultOptions(hitem, subject, reqID string) []AskOption {
-	resume := AskOption{"resume", "resume"}
-	drop := AskOption{"drop", "terminate requirement"}
+	resume := AskOption{ID: "resume", Label: "resume"}
+	drop := AskOption{ID: "drop", Label: "terminate requirement"}
 	switch hitem {
 	case "H6":
-		return []AskOption{{"grant", "grant"}, {"deny", "deny"}}
+		return []AskOption{{ID: "grant", Label: "grant"}, {ID: "deny", Label: "deny"}}
 	case "H5":
-		return []AskOption{resume, {"replan", "replan"}, drop}
+		return []AskOption{resume, {ID: "replan", Label: "replan"}, drop}
 	case "H7":
 		if subject != reqID {
-			return []AskOption{resume, {"drop_step", "drop this step"}, drop}
+			return []AskOption{resume, {ID: "drop_step", Label: "drop this step"}, drop}
 		}
 	}
 	return []AskOption{resume, drop}

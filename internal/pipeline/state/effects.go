@@ -90,31 +90,3 @@ func (c *txc) flush() error {
 	}
 	return nil
 }
-
-// Payload types carried by Event.
-
-// FindingIn is one review finding of a reviewer result (protocol-run.yaml).
-type FindingIn struct {
-	Severity  string // blocking|minor
-	Path      string
-	Line      int
-	Problem   string // <= 300 characters
-	CloseWhen string // <= 200 characters
-}
-
-// AskContent is the text of an OwnerAsk. A nil Event.Ask makes the executor
-// generate defaults from the H item.
-type AskContent struct {
-	HItem       string // H1..H7; used when the effect names none
-	What        string
-	Changes     string
-	Checked     string
-	Options     []AskOption // 2..3
-	Recommended string      // option id
-}
-
-// AskOption is one choice of an OwnerAsk.
-type AskOption struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
-}

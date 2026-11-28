@@ -1,4 +1,4 @@
-package state
+package decide
 
 import (
 	"os"
@@ -11,7 +11,7 @@ import (
 
 func loadSpec(t *testing.T) *smcheck.Spec {
 	t.Helper()
-	data, err := os.ReadFile("../../../spec/design/state-machine.yaml")
+	data, err := os.ReadFile("../../../../spec/design/state-machine.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

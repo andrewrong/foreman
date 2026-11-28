@@ -57,6 +57,10 @@ func writesStateSQL(lit string) bool {
 	return false
 }
 
+// stateDir is the writer package; the exemption covers its whole tree,
+// including the pure leaf state/decide (D-099).
+const stateDir = "internal/pipeline/state"
+
 // stateWriteViolations scans every Go file under root, except the
 // internal/pipeline/state directory, for string literals that write the
 // guarded columns.
@@ -69,7 +73,7 @@ func stateWriteViolations(root string) ([]string, error) {
 		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if rel != "." && strings.HasPrefix(d.Name(), ".") || rel == "internal/pipeline/state" {
+			if rel != "." && strings.HasPrefix(d.Name(), ".") || rel == stateDir {
 				return filepath.SkipDir
 			}
 			return nil
@@ -140,7 +144,8 @@ func TestOnlyTransitionWritesStateDetectsViolations(t *testing.T) {
 		"b/ok5.go": "package b\nvar q = \"SELECT state, stage FROM steps WHERE hold = 1\"\n",
 		"b/ok6.go": "package b\nvar q = \"UPDATE asks SET status = 'moot', state = 1\"\n",
 		// the state package itself is exempt
-		"internal/pipeline/state/x.go": "package state\nvar q = \"UPDATE steps SET state = ?\"\n",
+		"internal/pipeline/state/x.go":        "package state\nvar q = \"UPDATE steps SET state = ?\"\n",
+		"internal/pipeline/state/decide/x.go": "package decide\nvar q = \"UPDATE steps SET state = ?\"\n",
 	}
 	for n, s := range bad {
 		write(n, s)

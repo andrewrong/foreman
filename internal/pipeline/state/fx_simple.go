@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
 )
 
 // subjectStep is the step a step-level effect applies to: the transitioning
@@ -36,7 +38,7 @@ func (c *txc) subjectStep() (*stepRec, error) {
 // counterMap returns the map holding the named counter, its cap, and marks
 // the owner row dirty.
 func (c *txc) counterMap(name string) (m map[string]int, limit int, err error) {
-	if l, ok := dimCounters[name]; ok {
+	if l, ok := decide.StepCounterCap(name); ok {
 		s, err := c.subjectStep()
 		if err != nil {
 			return nil, 0, fmt.Errorf("step counter %s: %w", name, err)
@@ -44,7 +46,7 @@ func (c *txc) counterMap(name string) (m map[string]int, limit int, err error) {
 		s.dirty = true
 		return s.counters, l, nil
 	}
-	if l, ok := dimReqCounters[name]; ok {
+	if l, ok := decide.ReqCounterCap(name); ok {
 		c.req.dirty = true
 		return c.req.counters, l, nil
 	}
@@ -95,7 +97,7 @@ func fxReset(c *txc, arg string) error {
 			c.req.dirty = true
 			continue
 		}
-		if _, ok := dimCounters[name]; ok && c.step == nil && c.ask != nil && c.ask.subject == c.req.id {
+		if _, ok := decide.StepCounterCap(name); ok && c.step == nil && c.ask != nil && c.ask.subject == c.req.id {
 			continue // step-level cause but the ask is about the requirement
 		}
 		m, _, err := c.counterMap(name)
