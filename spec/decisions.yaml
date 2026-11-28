@@ -642,3 +642,9 @@ decisions:
     statement: "（owner 2026-11-28 同意方案 A）cmd/foreman 只留命令行入口；daemon 的组装（Compose、App、各阶段接线、常驻循环）移到 internal/app；流水线场景测试与真实环境测试移到只含测试的 package internal/app/e2e。原因：组装代码约 1000 行而测试 4600 行，加入第 6 层测试后超出 C-03 的 4500 行，且之后每层还会增加。三者同属 cli 模块，MD-12 的'只有 cli 组装具体实现'不变；只搬代码，不改行为"
     enforced_by: "test:module-deps"
     status: active
+
+  - id: D-094
+    date: 2026-11-28
+    statement: "（第 6 层真实运行后，owner 2026-11-28 同意）合并的收尾：① squash 合并的提交信息末尾加 Co-authored-by 行，取 session_git.name 与 session_git.email，使 AI 写的提交在默认分支上可辨认（PR 由 owner 的 PAT 打开，squash 提交的作者归 owner）；② 合并成功后删除需求的远程分支（OP-14），删除失败只记录、不影响需求完成"
+    enforced_by: "test:merge-cleans-up"
+    status: active
