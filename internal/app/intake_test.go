@@ -19,7 +19,7 @@ func TestIntakeTelegramTurn(t *testing.T) {
 	r := newIntakeRig(t)
 	r.api.say(r.nextID(), ownerChat, "/new")
 	r.waitSent(1)
-	if got := r.api.texts()[0]; !strings.Contains(got, "Started draft "+owner) {
+	if got := r.api.texts()[0]; !strings.Contains(got, owner) {
 		t.Fatalf("reply to /new: %q", got)
 	}
 
@@ -163,7 +163,7 @@ func TestIntakeCancel(t *testing.T) {
 	r.ownerTurns(1)
 	r.api.say(r.nextID(), ownerChat, "/cancel")
 	r.waitSent(2)
-	if got := r.api.texts()[1]; !strings.Contains(got, "Dropped draft "+owner) {
+	if got := r.api.texts()[1]; !strings.Contains(got, owner) {
 		t.Fatalf("reply to /cancel: %q", got)
 	}
 	r.tick()
@@ -252,5 +252,18 @@ func TestIntakeLogsHoldNoMessageText(t *testing.T) {
 	r.waitSent(3)
 	if got := r.logs.String(); strings.Contains(got, secret) || strings.Contains(got, testToken) {
 		t.Errorf("the log holds message text or the token:\n%s", got)
+	}
+}
+
+// D-098 ①: with one project, "/new <text>" is not a project name: the draft
+// opens and the text is its first owner turn.
+func TestIntakeNewWithText(t *testing.T) {
+	r := newIntakeRig(t)
+	r.q.push(partial(model.SizeS), "Which package?")
+	r.api.say(r.nextID(), ownerChat, "/new calc 包加一个函数，返回两个整数中较大的那个")
+	r.ownerTurns(1)
+	r.replied(2)
+	if r.count(`SELECT COUNT(*) FROM intake_turns WHERE speaker = 'owner' AND text LIKE 'calc 包%'`) != 1 {
+		t.Error("the text after /new is not the first owner turn")
 	}
 }

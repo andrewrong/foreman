@@ -54,15 +54,27 @@ func intakeModel(cfg Config) func(model.Size) string {
 // is answered in text; anything else is an error for the log.
 type intakeBridge struct{ s *sched.Scheduler }
 
-func (b intakeBridge) New(ctx context.Context, project string) (string, error) {
-	id, err := b.s.IntakeNew(ctx, project)
+// New handles "/new [project] [first message]". This daemon serves one project,
+// so a first word that is not its name starts the requirement text instead:
+// "/new calc 包加一个函数" opens a draft whose first turn is that sentence.
+func (b intakeBridge) New(ctx context.Context, arg string) (string, error) {
+	arg = strings.TrimSpace(arg)
+	first, rest, _ := strings.Cut(arg, " ")
+	id, err := b.s.IntakeNew(ctx, first)
 	if errors.Is(err, sched.ErrUnknownProject) {
-		return err.Error(), nil
+		rest = arg
+		id, err = b.s.IntakeNew(ctx, "")
 	}
 	if err != nil {
 		return "", err
 	}
-	return "Started draft " + id + ". Tell me what you want built; /cancel drops it.", nil
+	if rest = strings.TrimSpace(rest); rest != "" {
+		if _, err := b.s.IntakeMessage(ctx, rest); err != nil {
+			return "", err
+		}
+		return "已开始草稿 " + id + "，正在看你的需求，稍后回复；/cancel 可丢弃。", nil
+	}
+	return "已开始草稿 " + id + "。说说你想做什么；/cancel 可丢弃。", nil
 }
 
 func (b intakeBridge) Cancel(ctx context.Context) (string, error) {

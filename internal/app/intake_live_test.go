@@ -104,7 +104,7 @@ func TestIntakeLive(t *testing.T) {
 		t.Fatalf("notify is off: %v", err)
 	}
 	wait := run.Start(budget)
-	defer wait()
+	defer func() { cancel(); wait() }() // cancel first: the notify goroutines run until budget ends
 
 	t.Log("Telegram: send /new, describe a small requirement (for example: add a function that doubles a number, with a test), answer the questions, then tap [提交]. You have 10 minutes.")
 	submitted := func() (id string) {
