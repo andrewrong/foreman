@@ -1,0 +1,236 @@
+package sched
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
+)
+
+// inboxDraft is a valid draft.json (protocol-intake.yaml small_ready) as a map,
+// so a test can break one field at a time.
+func inboxDraft(reqID, size string) map[string]any {
+	d := map[string]any{"schema_version": 1, "req_id": reqID, "size": size, "ready": true,
+		"spec": map[string]any{"title": "add Min", "goal": "Package calc gains Min.", "current": []any{},
+			"change": []any{"calc/calc.go"},
+			"outcome": []any{map[string]any{"id": "A1", "ears": "当调用 Min(2, 3) 时，系统应当返回 2",
+				"verify": "test", "verify_detail": "go test ./calc/... runs TestMin", "sandbox_ok": true}}}}
+	if size == "s" {
+		d["single_step"] = map[string]any{"goal": "add func Min to calc", "acceptance": []any{"A1"}, "touches": []any{"calc"}}
+	}
+	return d
+}
+
+func putInbox(t *testing.T, home, name string, body any) {
+	t.Helper()
+	raw, ok := body.([]byte)
+	if !ok {
+		var err error
+		if raw, err = json.MarshalIndent(body, "", "  "); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := InboxDir(home)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func listDir(t *testing.T, dir string) string {
+	t.Helper()
+	es, err := os.ReadDir(dir)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range es {
+		names = append(names, e.Name())
+	}
+	return strings.Join(names, ",")
+}
+
+// idleForge is a Forge that does nothing (a Tick with no steps never needs it).
+type idleForge struct{}
+
+func (idleForge) EnsureFresh(context.Context) error { return nil }
+func (idleForge) RefreshBase(context.Context, Call) {}
+
+// inboxEnv is a scheduler over real stores and an empty home.
+type inboxEnv struct {
+	t    *testing.T
+	s    *Scheduler
+	home string
+}
+
+func newInboxEnv(t *testing.T) *inboxEnv {
+	t.Helper()
+	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
+	stores, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "db"), clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stores.Close() })
+	home := t.TempDir()
+	s := &Scheduler{d: Deps{DB: stores.Work, Engine: state.NewEngine(clk, state.Config{}), Clock: clk, Home: home, Project: "p", Forge: idleForge{}}}
+	return &inboxEnv{t: t, s: s, home: home}
+}
+
+func (e *inboxEnv) row(q string, dst ...any) {
+	e.t.Helper()
+	err := e.s.d.DB.Read(context.Background(), func(tx *sql.Tx) error { return tx.QueryRow(q).Scan(dst...) })
+	if err != nil {
+		e.t.Fatalf("%s: %v", q, err)
+	}
+}
+
+// A size-s draft becomes a submitted requirement with its build step and the
+// integrate step behind it; a size-m draft becomes one on hold=replan with no
+// steps and a planner Run created (H01); both files end in inbox/done/ and
+// the inbox is empty (D-092). The s draft is read by a direct pass, the m draft
+// by the scheduler's own Tick.
+func TestInboxSubmitsRequirement(t *testing.T) {
+	t.Parallel()
+	e := newInboxEnv(t)
+	ctx := context.Background()
+	putInbox(t, e.home, "min.json", inboxDraft("R-p-1", "s"))
+	if handled, err := e.s.inbox(ctx); err != nil || !handled {
+		t.Fatalf("inbox = %v, %v, want handled", handled, err)
+	}
+	var status, size, hold, kind, source, prio, branch string
+	e.row(`SELECT status, size, hold, kind, source, priority, branch FROM requirements WHERE id = 'R-p-1'`, &status, &size, &hold, &kind, &source, &prio, &branch)
+	if status != "submitted" || size != "s" || hold != "none" || kind != "feature" || source != "owner" || prio != "P2" || branch != "foreman/R-p-1" {
+		t.Errorf("requirement row: %s %s %s %s %s %s %s", status, size, hold, kind, source, prio, branch)
+	}
+	var n int
+	e.row(`SELECT COUNT(*) FROM steps WHERE req_id = 'R-p-1'`, &n)
+	if n != 2 {
+		t.Fatalf("%d steps, want the build step and the integrate step", n)
+	}
+	var st, stage, typ, deps string
+	e.row(`SELECT state, stage FROM steps WHERE id = 'R-p-1/S1'`, &st, &stage)
+	e.row(`SELECT type, depends_on FROM steps WHERE id = 'R-p-1/S2'`, &typ, &deps)
+	if st != "queued" || stage != "code" || typ != "integrate" || deps != `["R-p-1/S1"]` {
+		t.Errorf("steps: S1 %s/%s, S2 %s after %s; want queued/code and integrate after S1", st, stage, typ, deps)
+	}
+
+	// A fresh scheduler for the m draft: the queued s steps above would need a Gate.
+	e = newInboxEnv(t)
+	putInbox(t, e.home, "plan.json", inboxDraft("R-p-2", "m"))
+	if progressed, err := e.s.Tick(ctx); err != nil || !progressed {
+		t.Fatalf("Tick = %v, %v, want progress from the inbox", progressed, err)
+	}
+	var planners int
+	e.row(`SELECT status, size, hold FROM requirements WHERE id = 'R-p-2'`, &status, &size, &hold)
+	e.row(`SELECT COUNT(*) FROM runs WHERE req_id = 'R-p-2' AND role = 'planner' AND status = 'pending'`, &planners)
+	if status != "submitted" || size != "m" || hold != "replan" || planners != 1 {
+		t.Errorf("size m requirement: %s %s hold %s with %d planner Runs, want submitted m replan with one", status, size, hold, planners)
+	}
+	e.row(`SELECT COUNT(*) FROM steps WHERE req_id = 'R-p-2'`, &n)
+	if n != 0 {
+		t.Errorf("size m requirement has %d steps, the planner makes them", n)
+	}
+	if got := listDir(t, InboxDir(e.home)); got != "done" {
+		t.Errorf("inbox holds %v, want only done/", got)
+	}
+	if got := listDir(t, filepath.Join(InboxDir(e.home), "done")); got != "plan.json" {
+		t.Errorf("done/ holds %v, want plan.json", got)
+	}
+}
+
+// A draft that breaks the rules is moved to rejected/ with every reason in a
+// same-name .err.txt, nothing is stored, and an already used req_id is one of
+// the reasons. Links, directories, dot files and oversized files are left alone.
+func TestInboxRejectsInvalidDrafts(t *testing.T) {
+	t.Parallel()
+	e := newInboxEnv(t)
+	ctx := context.Background()
+	home := e.home
+	putInbox(t, home, "first.json", inboxDraft("R-p-1", "s"))
+	if _, err := e.s.inbox(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	broken := inboxDraft("R-p-3", "s")
+	broken["ready"] = false
+	broken["open_questions"] = []any{"which module?"}
+	delete(broken, "single_step")
+	broken["spec"].(map[string]any)["outcome"] = []any{}
+	wrongStep := inboxDraft("R-p-4", "s")
+	wrongStep["single_step"] = map[string]any{"goal": "x", "acceptance": []any{"A9"}, "touches": []any{}}
+	cases := map[string]struct {
+		body any
+		want []string
+	}{
+		"dup.json":     {inboxDraft("R-p-1", "s"), []string{"already used"}},
+		"foreign.json": {inboxDraft("R-other-1", "s"), []string{`must start with "R-p-"`}},
+		"garbage.json": {[]byte("{not json"), []string{"draft.json:"}},
+		"unknown.json": {[]byte(`{"schema_version":1,"surprise":true}`), []string{"surprise"}},
+		"broken.json":  {broken, []string{"ready: must be true", "open_questions", "single_step: required", "outcome"}},
+		"step.json":    {wrongStep, []string{`"A9" is not an id`, "single_step.touches"}},
+	}
+	for name, c := range cases {
+		putInbox(t, home, name, c.body)
+	}
+	// Not drafts the inbox may touch.
+	dir := InboxDir(home)
+	outside := filepath.Join(t.TempDir(), "elsewhere.json")
+	raw, _ := json.Marshal(inboxDraft("R-p-7", "s"))
+	if err := os.WriteFile(outside, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "link.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "subdir.json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	big := inboxDraft("R-p-8", "s")
+	big["pad"] = strings.Repeat("x", InboxMaxBytes)
+	putInbox(t, home, "big.json", big)
+	putInbox(t, home, ".hidden.json", inboxDraft("R-p-9", "s"))
+
+	if _, err := e.s.inbox(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range cases {
+		if _, err := os.Lstat(filepath.Join(dir, name)); err == nil {
+			t.Errorf("%s is still in the inbox", name)
+		}
+		if _, err := os.Lstat(filepath.Join(dir, "rejected", name)); err != nil {
+			t.Errorf("%s is not in rejected/: %v", name, err)
+		}
+		reasons, err := os.ReadFile(filepath.Join(dir, "rejected", name+".err.txt"))
+		if err != nil {
+			t.Errorf("%s has no .err.txt: %v", name, err)
+		}
+		for _, w := range c.want {
+			if !strings.Contains(string(reasons), w) {
+				t.Errorf("%s.err.txt lacks %q:\n%s", name, w, reasons)
+			}
+		}
+	}
+	for _, name := range []string{"link.json", "subdir.json", "big.json", ".hidden.json"} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("%s was not left in the inbox: %v", name, err)
+		}
+	}
+	var n int
+	e.row(`SELECT COUNT(*) FROM requirements`, &n)
+	if n != 1 {
+		t.Errorf("%d requirements stored, want only R-p-1", n)
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Errorf("the file behind the link was touched: %v", err)
+	}
+}

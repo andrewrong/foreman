@@ -80,6 +80,56 @@ func (e live5Env) redacted(text string) string {
 	return text
 }
 
+// repoParts splits FOREMAN_TEST_GITHUB_REPO.
+func (e live5Env) repoParts(t *testing.T) (owner, name string) {
+	t.Helper()
+	owner, name, ok := strings.Cut(e.repo, "/")
+	if !ok || owner == "" || name == "" {
+		t.Fatalf("FOREMAN_TEST_GITHUB_REPO %q is not owner/name", e.repo)
+	}
+	return owner, name
+}
+
+// liveHome is a short, fresh FOREMAN_HOME (the srt socket path limit), not the
+// owner's, with symlinks resolved; it is removed with the test.
+func liveHome(t *testing.T, prefix string) string {
+	t.Helper()
+	tmp, err := os.MkdirTemp("/tmp", prefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(tmp) })
+	home, err := filepath.EvalSymlinks(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return home
+}
+
+// config is the daemon Config of the live tests: the real clock, srt, claude,
+// the token pair, vet and test as L0, and tight session limits. Callers add
+// OnTransition.
+func (e live5Env) config(t *testing.T, home string, models map[string]string, turns int, timeout time.Duration) Config {
+	t.Helper()
+	owner, name := e.repoParts(t)
+	ownerHome, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Config{
+		Home: home, Project: "p", Remote: "https://github.com/" + e.repo + ".git", Repo: ops.Repo{Owner: owner, Name: name},
+		GitHubToken: e.ghToken, ModelToken: e.claudeTok, Clock: clock.Real(),
+		SrtPath: e.srt, NodeDir: e.nodeDir, OwnerHome: ownerHome,
+		Toolchain:  launch.Mise{EmptyConfig: filepath.Join(home, "githome", "mise", "config.toml")},
+		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
+		Harness:    "claude", Models: models, SessionTimeout: timeout, SessionMaxTurns: turns,
+		Path: wsgit.SystemPath(), Ledger: ledger.New(),
+		// L0 of the test repository: vet and test, each inside the sandbox.
+		L0:           [][]string{{"/bin/sh", "-c", "go vet ./..."}, {"/bin/sh", "-c", "go test -count=1 ./..."}},
+		Constitution: "C-01: only the program changes state. C-08: no credentials in the repository or in logs.",
+	}
+}
+
 // live5Spec is the requirement: small, fully specified, and valid by the
 // program's own validator.
 func live5Requirement() model.Requirement {
@@ -234,56 +284,27 @@ func takeSnapshot(t *testing.T, app *App, e live5Env, home string) live5Snapshot
 // live5MaxTurns turns).
 func TestLayer5CodeStageLive(t *testing.T) {
 	e := live5Inputs(t)
-	owner, name, ok := strings.Cut(e.repo, "/")
-	if !ok || owner == "" || name == "" {
-		t.Fatalf("FOREMAN_TEST_GITHUB_REPO %q is not owner/name", e.repo)
-	}
-	ownerHome, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A short, fresh FOREMAN_HOME (the srt socket path limit); not the owner's.
-	tmp, err := os.MkdirTemp("/tmp", "fm5")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(tmp) })
-	home, err := filepath.EvalSymlinks(tmp)
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := liveHome(t, "fm5")
 	ctx, cancel := context.WithTimeout(context.Background(), live5Budget)
 	defer cancel()
 
 	// What happened, in order: "<step> <event>".
 	var events []string
 	checkPassed := false
-	cfg := Config{
-		Home: home, Project: "p", Remote: "https://github.com/" + e.repo + ".git", Repo: ops.Repo{Owner: owner, Name: name},
-		GitHubToken: e.ghToken, ModelToken: e.claudeTok, Clock: clock.Real(),
-		SrtPath: e.srt, NodeDir: e.nodeDir, OwnerHome: ownerHome,
-		Toolchain:  launch.Mise{EmptyConfig: filepath.Join(home, "githome", "mise", "config.toml")},
-		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
-		Harness:    "claude", Models: map[string]string{"coder": "sonnet", "reviewer": "sonnet"},
-		SessionTimeout: live5SessionTime, SessionMaxTurns: live5MaxTurns,
-		Path: wsgit.SystemPath(), Ledger: ledger.New(),
-		// L0 of the test repository: vet and test, each inside the sandbox.
-		L0:           [][]string{{"/bin/sh", "-c", "go vet ./..."}, {"/bin/sh", "-c", "go test -count=1 ./..."}},
-		Constitution: "C-01: only the program changes state. C-08: no credentials in the repository or in logs.",
-		OnTransition: func(stepID string, ev state.Event, out state.Outcome) {
-			events = append(events, fmt.Sprintf("%s %s -> %s/%s %s", stepID, ev.Name, out.To.State, out.To.Stage, out.To.Reason))
-			t.Logf("transition %s %s -> %s/%s %s", stepID, ev.Name, out.To.State, out.To.Stage, out.To.Reason)
-			if stepID == live5Step && ev.Name == model.EventCheckPass {
-				checkPassed = true
-			}
-		},
+	cfg := e.config(t, home, map[string]string{"coder": "sonnet", "reviewer": "sonnet"}, live5MaxTurns, live5SessionTime)
+	cfg.OnTransition = func(stepID string, ev state.Event, out state.Outcome) {
+		events = append(events, fmt.Sprintf("%s %s -> %s/%s %s", stepID, ev.Name, out.To.State, out.To.Stage, out.To.Reason))
+		t.Logf("transition %s %s -> %s/%s %s", stepID, ev.Name, out.To.State, out.To.Stage, out.To.Reason)
+		if stepID == live5Step && ev.Name == model.EventCheckPass {
+			checkPassed = true
+		}
 	}
 	app, err := Compose(ctx, cfg)
 	if err != nil {
 		t.Fatalf("compose: %s", e.redacted(err.Error()))
 	}
 	t.Cleanup(func() { app.Close() })
-	live5AssertOtherTempDenied(t, e, home, ownerHome)
+	live5AssertOtherTempDenied(t, e, home, cfg.OwnerHome)
 	for _, c := range app.Startup {
 		t.Log(e.redacted(fmt.Sprint(c)))
 	}
@@ -366,7 +387,7 @@ func assertLive5(t *testing.T, app *App, e live5Env, home, base string, snap liv
 	}
 
 	assertLive5Commits(t, app, base, res)
-	assertLive5NoLeaks(t, app, e, home, snap)
+	assertNoLeaks(t, app, e, home, live5Req, snap.leaks)
 
 	// D-086: the Run directories are gone once their results are committed.
 	if left, _ := filepath.Glob(filepath.Join(home, "runs", "*")); len(left) != 0 {
@@ -428,17 +449,21 @@ func assertLive5Commits(t *testing.T, app *App, base string, res *api.Result) {
 
 }
 
-// assertLive5NoLeaks looks for the tokens in the session repo, the Run
-// directory logs, the git and config directories and every stored row.
-func assertLive5NoLeaks(t *testing.T, app *App, e live5Env, home string, snap live5Snapshot) {
+// assertNoLeaks looks for the tokens in the session repo, the git, config,
+// inbox, mirror and database directories and every stored row; runDirLeaks are
+// the secrets found in Run directories while they existed.
+func assertNoLeaks(t *testing.T, app *App, e live5Env, home, reqID string, runDirLeaks []string) {
 	t.Helper()
-	if len(snap.leaks) > 0 {
-		t.Errorf("a secret is in the coder Run directory: %v", snap.leaks)
+	if len(runDirLeaks) > 0 {
+		t.Errorf("a secret was in a Run directory: %v", runDirLeaks)
 	}
-	var sessionRepo string
-	query(t, app, `SELECT session_repo FROM requirements WHERE id = '`+live5Req+`'`, &sessionRepo)
-	dirs := []string{sessionRepo, filepath.Join(home, "githome"), filepath.Join(home, "db"), filepath.Join(home, "config"),
-		filepath.Join(home, "projects"), filepath.Join(home, "runs")}
+	var sessionRepo sql.NullString
+	query(t, app, `SELECT session_repo FROM requirements WHERE id = '`+reqID+`'`, &sessionRepo)
+	dirs := []string{sessionRepo.String, filepath.Join(home, "githome"), filepath.Join(home, "db"), filepath.Join(home, "config"),
+		filepath.Join(home, "inbox"), filepath.Join(home, "projects"), filepath.Join(home, "runs")}
+	if sessionRepo.String == "" {
+		dirs = dirs[1:]
+	}
 	if bad := filesWith(t, dirs, e.secrets()...); len(bad) > 0 {
 		t.Errorf("a secret is stored in %v", bad)
 	}

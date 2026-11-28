@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
@@ -21,15 +22,7 @@ func TestLayer5OtherTempDeniedWithoutTokens(t *testing.T) {
 	if e.srt == "" || e.nodeDir == "" {
 		t.Skip("FOREMAN_TEST_SRT and FOREMAN_TEST_NODE_DIR must be set")
 	}
-	tmp, err := os.MkdirTemp("/tmp", "fm5h")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(tmp) })
-	home, err := filepath.EvalSymlinks(tmp)
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := liveHome(t, "fm5h")
 	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -66,8 +59,17 @@ func live5AssertOtherTempDenied(t *testing.T, e live5Env, home, ownerHome string
 	if err := os.WriteFile(own, []byte("mine"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// D-092: a draft in FOREMAN_HOME/inbox, which the daemon's session policy lists as deny-write.
+	inbox := sched.InboxDir(home)
+	if err := os.MkdirAll(inbox, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	draft := filepath.Join(inbox, "draft.json")
+	if err := os.WriteFile(draft, []byte("owner-draft"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	pol, err := policy.New(policy.Inputs{
-		SessionRepo: repo, RunTmp: run, DenyWrite: []string{filepath.Join(home, "db")}, OwnerHome: ownerHome,
+		SessionRepo: repo, RunTmp: run, DenyWrite: []string{filepath.Join(home, "db"), inbox}, OwnerHome: ownerHome,
 		SessionGit: policy.SessionGit{Name: "foreman-session", Email: "foreman-session@users.noreply.example", DefaultBranch: "main"},
 		Path:       wsgit.SystemPath(),
 	})
@@ -95,20 +97,30 @@ func live5AssertOtherTempDenied(t *testing.T, e live5Env, home, ownerHome string
 			t.Errorf("git --version in the sandbox: code %d, stderr %q", code, stderr)
 		}
 	}
-	cat := func(path string) (int, string) {
+	sh := func(script, path string) (int, string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
 		var out bytes.Buffer
-		ex, err := l.Run(ctx, pol, []string{"/bin/sh", "-c", `cat -- "$1"`, "sh", path}, launch.IO{Stdout: &out, Stderr: &bytes.Buffer{}})
+		ex, err := l.Run(ctx, pol, []string{"/bin/sh", "-c", script, "sh", path}, launch.IO{Stdout: &out, Stderr: &bytes.Buffer{}})
 		if err != nil {
 			t.Fatalf("launch: %v", err)
 		}
 		return ex.Code, strings.TrimSpace(out.String())
 	}
+	cat := func(path string) (int, string) { return sh(`cat -- "$1"`, path) }
 	if code, out := cat(own); code != 0 || out != "mine" {
 		t.Fatalf("a file in the session repo is not readable in the sandbox: code %d %q", code, out)
 	}
 	if code, out := cat(secret); code == 0 || strings.Contains(out, "other-program") {
 		t.Errorf("a file in another system temp directory is readable in the sandbox: code %d %q", code, out)
+	}
+	if code, out := cat(draft); code == 0 || strings.Contains(out, "owner-draft") {
+		t.Errorf("a draft in the inbox is readable in the sandbox: code %d %q", code, out)
+	}
+	if code, _ := sh(`echo planted > "$1"/planted.json`, inbox); code == 0 {
+		t.Errorf("the sandbox can write into the inbox")
+	}
+	if _, err := os.Stat(filepath.Join(inbox, "planted.json")); err == nil {
+		t.Errorf("a file written from the sandbox is in the inbox")
 	}
 }

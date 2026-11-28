@@ -15,28 +15,58 @@ import (
 // Transition later changes (C-01: the state columns are written only here and
 // in Transition). r must be valid (internal/spec/validate).
 func InsertRequirement(ctx context.Context, db *sqlite.DB, r model.Requirement) error {
+	return db.Write(ctx, func(tx *sql.Tx) error { return insertRequirementTx(ctx, tx, r) })
+}
+
+// SubmitRequirement is the owner's submit (D-092, ACR-14) in ONE transaction:
+// it stores r (status submitted) with its steps; when there are no steps
+// (size m or l: the planner makes them) it then fires replan_trigger on the
+// requirement, so table B row H01 sets hold=replan and records the planner Run
+// (create_run_when_drained). Either everything exists afterwards or nothing
+// does. The steps' ReqID is set to r.ID; a dependency must name its full step id.
+func (e *Engine) SubmitRequirement(ctx context.Context, db *sqlite.DB, r model.Requirement, steps []model.Step) error {
 	return db.Write(ctx, func(tx *sql.Tx) error {
-		hold := string(r.Hold)
-		if hold == "" {
-			hold = HoldNone
+		if len(steps) == 0 {
+			r.Hold = model.HoldNone
 		}
-		status := string(r.Status)
-		if status == "" {
-			status = string(model.StatusDraft)
+		if err := insertRequirementTx(ctx, tx, r); err != nil {
+			return err
 		}
-		parked := 0
-		if r.Parked {
-			parked = 1
+		for _, s := range steps {
+			s.ReqID = r.ID
+			if err := insertStepTx(ctx, tx, e.clk, s); err != nil {
+				return err
+			}
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO requirements (id, kind, source, priority, spec_version, spec,
-			branch, parked, hold, req_counters, last_l0_sha, session_repo, base_fix_sha, status, size,
-			budget_tokens, budget_quota_pct)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			r.ID, r.Kind, r.Source, r.Priority, r.SpecVersion, jsonText(r.Spec), r.Branch, parked, hold,
-			jsonText(r.ReqCounters), nullStr(r.LastL0SHA), nullStr(r.SessionRepo), nil, status, r.Size,
-			r.Budget.Tokens, r.Budget.QuotaPct)
+		if len(steps) > 0 {
+			return nil
+		}
+		_, err := e.newTxc(ctx, tx, Event{Name: "replan_trigger", Detail: "submitted by the owner without steps (" + string(r.Size) + ")"}).transitionReq(r.ID)
 		return err
 	})
+}
+
+func insertRequirementTx(ctx context.Context, tx *sql.Tx, r model.Requirement) error {
+	hold := string(r.Hold)
+	if hold == "" {
+		hold = HoldNone
+	}
+	status := string(r.Status)
+	if status == "" {
+		status = string(model.StatusDraft)
+	}
+	parked := 0
+	if r.Parked {
+		parked = 1
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO requirements (id, kind, source, priority, spec_version, spec,
+		branch, parked, hold, req_counters, last_l0_sha, session_repo, base_fix_sha, status, size,
+		budget_tokens, budget_quota_pct)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.ID, r.Kind, r.Source, r.Priority, r.SpecVersion, jsonText(r.Spec), r.Branch, parked, hold,
+		jsonText(r.ReqCounters), nullStr(r.LastL0SHA), nullStr(r.SessionRepo), nil, status, r.Size,
+		r.Budget.Tokens, r.Budget.QuotaPct)
+	return err
 }
 
 // InsertStep stores a new step. A zero State means queued at the first stage
@@ -46,40 +76,42 @@ func InsertStep(ctx context.Context, db *sqlite.DB, clk clock.Clock, s model.Ste
 	if clk == nil {
 		clk = clock.Real()
 	}
-	return db.Write(ctx, func(tx *sql.Tx) error {
-		state, stage := string(s.State), string(s.Stage)
-		if state == "" {
-			state = "queued"
-		}
-		if stage == "" {
-			stage = firstStageOf(string(s.Type))
-		}
-		role := string(s.CodeRole)
-		if role == "" {
-			role = "coder"
-		}
-		var seq int
-		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(seq), 0) + 1 FROM steps WHERE req_id = ?`, s.ReqID).Scan(&seq); err != nil {
-			return err
-		}
-		id := s.ID
-		if id == "" {
-			id = fmt.Sprintf("%s/S%d", s.ReqID, seq)
-		}
-		var deadline any
-		if state == "queued" {
-			deadline = fmtTime(clk.Now().Add(defaultQueued))
-		}
-		counters := map[string]int(s.Counters)
-		if counters == nil {
-			counters = map[string]int{}
-		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO steps (id, req_id, seq, type, code_role, goal, acceptance,
-			depends_on, touches, state, stage, resume_stage, reason, deadline, counters, commit_sha)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, s.ReqID, seq, s.Type, role, s.Goal, jsonText(nonNil(s.Acceptance)), jsonText(nonNil(s.DependsOn)),
-			jsonText(nonNil(s.Touches)), state, stage, nullStr(string(s.ResumeStage)), nullStr(s.Reason),
-			deadline, jsonText(counters), nullStr(s.Commit))
+	return db.Write(ctx, func(tx *sql.Tx) error { return insertStepTx(ctx, tx, clk, s) })
+}
+
+func insertStepTx(ctx context.Context, tx *sql.Tx, clk clock.Clock, s model.Step) error {
+	state, stage := string(s.State), string(s.Stage)
+	if state == "" {
+		state = "queued"
+	}
+	if stage == "" {
+		stage = firstStageOf(string(s.Type))
+	}
+	role := string(s.CodeRole)
+	if role == "" {
+		role = "coder"
+	}
+	var seq int
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(seq), 0) + 1 FROM steps WHERE req_id = ?`, s.ReqID).Scan(&seq); err != nil {
 		return err
-	})
+	}
+	id := s.ID
+	if id == "" {
+		id = fmt.Sprintf("%s/S%d", s.ReqID, seq)
+	}
+	var deadline any
+	if state == "queued" {
+		deadline = fmtTime(clk.Now().Add(defaultQueued))
+	}
+	counters := map[string]int(s.Counters)
+	if counters == nil {
+		counters = map[string]int{}
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO steps (id, req_id, seq, type, code_role, goal, acceptance,
+		depends_on, touches, state, stage, resume_stage, reason, deadline, counters, commit_sha)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, s.ReqID, seq, s.Type, role, s.Goal, jsonText(nonNil(s.Acceptance)), jsonText(nonNil(s.DependsOn)),
+		jsonText(nonNil(s.Touches)), state, stage, nullStr(string(s.ResumeStage)), nullStr(s.Reason),
+		deadline, jsonText(counters), nullStr(s.Commit))
+	return err
 }

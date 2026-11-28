@@ -372,7 +372,6 @@ not_in_code:
 - test:feedback-report-generated
 - test:guardrail-improve-evidence
 - test:guardrail-reviewer-metric-split
-- test:inbox-submits-requirement
 - test:intake-model-selection
 - test:l0-covers-l1
 - test:l0-runs-outside-integration-dir

@@ -86,15 +86,17 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 	// answers "stale" to every non-P0 call; refresh them here (a no-op while
 	// fresh). A failed probe is not fatal: the Gate decides from what it has.
 	_ = s.d.Forge.EnsureFresh(ctx)
-	progressed := false
+	// The owner's inbox first (D-092), so a draft submitted now is scheduled
+	// in this same round. A failing inbox does not hold the other phases back.
+	progressed, ierr := s.inbox(ctx)
 	for _, phase := range []func(context.Context) (bool, error){s.wake, s.dispatch, s.reconcile} {
 		p, err := phase(ctx)
 		progressed = progressed || p
 		if err != nil {
-			return progressed, err
+			return progressed, errors.Join(ierr, err)
 		}
 	}
-	return progressed, nil
+	return progressed, ierr
 }
 
 // apply calls state.Transition and reports it to the observer.

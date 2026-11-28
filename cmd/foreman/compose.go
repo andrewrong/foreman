@@ -309,7 +309,7 @@ func (a *App) layoutPolicy(ctx context.Context, cfg Config, integDir string) (po
 	if cfg.DefaultBranch != "" && cfg.DefaultBranch != defBranch {
 		return policy.Inputs{}, fmt.Errorf("compose: config default_branch %q, mirror default branch %q", cfg.DefaultBranch, defBranch)
 	}
-	for _, d := range []string{"db", "config", filepath.Join("cache", cfg.Project)} {
+	for _, d := range []string{"db", "config", "inbox", filepath.Join("cache", cfg.Project)} {
 		if err := os.MkdirAll(filepath.Join(cfg.Home, d), 0o700); err != nil {
 			return policy.Inputs{}, err
 		}
@@ -327,7 +327,7 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 	return policy.Inputs{
 		MirrorRepo: mirrorDir, ReadPaths: cfg.ReadPaths, DenyRoots: cfg.DenyRoots, OwnerHome: cfg.OwnerHome,
 		SessionGit: policy.SessionGit{Name: cfg.SessionGit.Name, Email: cfg.SessionGit.Email, DefaultBranch: defaultBranch},
-		DenyWrite: []string{filepath.Join(cfg.Home, "db"), filepath.Join(cfg.Home, "config"),
+		DenyWrite: []string{filepath.Join(cfg.Home, "db"), filepath.Join(cfg.Home, "config"), sched.InboxDir(cfg.Home),
 			filepath.Join(cfg.Home, "projects", cfg.Project, "repo.git"), integDir},
 		ProjectCacheDir: filepath.Join(cfg.Home, "cache", cfg.Project),
 		Path:            cfg.Path,

@@ -22,7 +22,7 @@ func TestCheckPolicyKeepsIntegrateDenyWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	integ := filepath.Join(home, "projects/p/integrate")
-	for _, sub := range []string{"db", "config", "projects/p/repo.git/objects", "projects/p/integrate", "cache/p", "runs/r1/l0"} {
+	for _, sub := range []string{"db", "config", "inbox", "projects/p/repo.git/objects", "projects/p/integrate", "cache/p", "runs/r1/l0"} {
 		if err := os.MkdirAll(filepath.Join(home, sub), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -31,7 +31,7 @@ func TestCheckPolicyKeepsIntegrateDenyWrite(t *testing.T) {
 	cfg := Config{Home: home, Project: "p", Path: "/usr/bin"}
 	cfg.SessionGit.Name, cfg.SessionGit.Email = "s", "s@users.noreply.example"
 	in := sessionPolicy(cfg, integ, mirror, "main")
-	deny := []string{filepath.Join(home, "db"), filepath.Join(home, "config"), mirror, integ}
+	deny := []string{filepath.Join(home, "db"), filepath.Join(home, "config"), filepath.Join(home, "inbox"), mirror, integ}
 	if len(in.DenyWrite) != len(deny) {
 		t.Fatalf("DenyWrite %v, want %v", in.DenyWrite, deny)
 	}
