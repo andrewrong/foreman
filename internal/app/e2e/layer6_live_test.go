@@ -49,7 +49,7 @@ func (w *live6Watch) scan() {
 	defer w.Unlock()
 	for _, d := range dirs {
 		var tail strings.Builder
-		for _, name := range []string{"stdout.log", "stderr.log", "result.json", "context.md"} {
+		for _, name := range []string{"stdout.log", "stderr.log", "result.json", "plan.json", "context.md"} {
 			raw, err := os.ReadFile(filepath.Join(d, name))
 			if err != nil {
 				continue
@@ -95,7 +95,7 @@ func live6Draft(reqID, fn string) map[string]any {
 			"acceptance": []any{"A1"}, "touches": []any{"calc"}}}
 }
 
-// TestLayer6EndToEndLive carries one requirement from the inbox to a merged
+// TestLayer6EndToEndLive carries one size s requirement from the inbox to a merged
 // pull request on a real repository (plan layer 6): the owner's draft.json in
 // FOREMAN_HOME/inbox, the resident loop on the real clock, the real claude CLI
 // in a real srt sandbox for the coder (sonnet) and the reviewer (opus, the
@@ -108,19 +108,67 @@ func live6Draft(reqID, fn string) map[string]any {
 // spends model quota (each run's cost and the total are logged) and leaves one
 // merged commit on the default branch. The remote branch is deleted if the
 // pipeline left it.
-func TestLayer6EndToEndLive(t *testing.T) {
+func TestLayer6EndToEndLive(t *testing.T) { runLive6(t, false) }
+
+// TestLayer6PlannedLive is the same journey for a size m draft: the planner
+// (opus) splits it into two build steps, DT-2 creates the integrate step, which
+// is reviewed (S30) before PR, CI and merge. On top of TestLayer6EndToEndLive
+// (same environment variables) it requires two or more build steps and a
+// successful planner Run with usage. Estimate, not measured: six model runs, four
+// opus, about 0.4 to 0.7 USD and 6 to 12 minutes. Plan rejections are logged.
+func TestLayer6PlannedLive(t *testing.T) { runLive6(t, true) }
+
+// live6Draft2 is a size m draft: two functions in their own files, the hint
+// asking for one build step each.
+func live6Draft2(reqID string, fns []string) map[string]any {
+	var outcome, change []any
+	for i, fn := range fns {
+		file := "calc/" + strings.ToLower(fn) + ".go"
+		change = append(change, file, strings.TrimSuffix(file, ".go")+"_test.go")
+		call, want := fn+"(3)", []string{"6", "9"}[i]
+		outcome = append(outcome, map[string]any{"id": fmt.Sprintf("A%d", i+1), "ears": "当调用 " + call + " 时，系统应当返回 " + want,
+			"verify": "test", "verify_detail": "go test ./calc/... runs Test" + fn + " with zero, positive and negative inputs", "sandbox_ok": true})
+	}
+	return map[string]any{"schema_version": 1, "req_id": reqID, "size": "m", "ready": true,
+		"spec": map[string]any{
+			"title": "add calc." + fns[0] + " and calc." + fns[1],
+			"goal": "Package calc gains two functions, each with a table-driven test: " + fns[0] + "(n int) int returns n*2 and " +
+				fns[1] + "(n int) int returns n*n, each in its own file.",
+			"current": []any{map[string]any{"module": "calc", "path": "calc"}}, "change": change, "outcome": outcome,
+			"boundaries": []any{"Touch only new files under calc/", "Do not change go.mod, mise.toml or anything under .github/"},
+			"hints":      []any{"Plan exactly one build step per function: each step adds one function and its test file, the second depends on the first"},
+		}}
+}
+
+// runLive6 is the body of both layer 6 tests: a size s draft (one function) or,
+// planned, a size m draft that needs the planner.
+func runLive6(t *testing.T, planned bool) {
 	e := live5Inputs(t)
 	home := liveHome(t, "fm6")
-	budget, cancelBudget := context.WithTimeout(context.Background(), live6Budget)
+	limit, models := live6Budget, map[string]string{"coder": "sonnet", "reviewer": "opus"}
+	if planned {
+		limit, models["planner"] = 2*live6Budget, "opus"
+	}
+	budget, cancelBudget := context.WithTimeout(context.Background(), limit)
 	defer cancelBudget()
 	var sfx [3]byte
 	if _, err := rand.Read(sfx[:]); err != nil {
 		t.Fatal(err)
 	}
-	cfg := e.config(t, home, map[string]string{"coder": "sonnet", "reviewer": "opus"}, live6MaxTurns, live6SessionTime)
+	cfg := e.config(t, home, models, live6MaxTurns, live6SessionTime)
 	reqID := fmt.Sprintf("R-p-%d", cfg.Clock.Now().Unix())
-	fn, branch := "Triple"+hex.EncodeToString(sfx[:]), "foreman/"+reqID
+	fns, branch := []string{"Triple" + hex.EncodeToString(sfx[:])}, "foreman/"+reqID
+	draftOf := func() map[string]any { return live6Draft(reqID, fns[0]) }
+	if planned {
+		fns = []string{"Twice" + hex.EncodeToString(sfx[:]), "Square" + hex.EncodeToString(sfx[:])}
+		draftOf = func() map[string]any { return live6Draft2(reqID, fns) }
+	}
 	w := &live6Watch{e: e, home: home, tails: map[string]string{}}
+	cfg.Logf = func(format string, args ...any) { // the planner's rejection reasons are only here: the run directory is removed
+		w.Lock()
+		defer w.Unlock()
+		w.events = append(w.events, cfg.Clock.Now().UTC().Format("15:04:05")+" log: "+fmt.Sprintf(format, args...))
+	}
 	cfg.OnTransition = func(stepID string, ev state.Event, out state.Outcome) {
 		w.scan() // the Transition comes before the run directory is removed
 		w.Lock()
@@ -132,8 +180,8 @@ func TestLayer6EndToEndLive(t *testing.T) {
 		t.Fatalf("compose: %s", e.redacted(err.Error()))
 	}
 	t.Cleanup(func() { fa.Close() })
-	// Whatever the pipeline did, the throwaway branch must not stay behind: the
-	// mirror is fetched, and the branch deleted (OP-14) only if it is still there.
+	// The pipeline deletes the branch after the merge (D-094); this only keeps
+	// the repository clean when it did not (assertLive6 fails the test then).
 	t.Cleanup(func() {
 		ctx := context.Background()
 		if err := fa.Mirror.Update(ctx); err != nil {
@@ -155,7 +203,7 @@ func TestLayer6EndToEndLive(t *testing.T) {
 	}
 
 	// The owner's submit: one file in the inbox.
-	draft, err := json.MarshalIndent(live6Draft(reqID, fn), "", "  ")
+	draft, err := json.MarshalIndent(draftOf(), "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +226,7 @@ func TestLayer6EndToEndLive(t *testing.T) {
 	go func() {
 		finished <- fa.Serve(serveCtx, cfg, app.LoopOptions{Tick: live6Tick, Out: loopOut, OnTick: func(bool, error) {
 			w.scan()
-			ok, why := live6Progress(fa)
+			ok, why := live6Progress(fa, planned)
 			verdict.Lock()
 			verdict.ok, verdict.why = ok, why
 			verdict.Unlock()
@@ -200,22 +248,42 @@ func TestLayer6EndToEndLive(t *testing.T) {
 		t.Fatalf("requirement %s did not reach done (%s; budget %v, serve %v)", reqID, why, budget.Err(), serveErr)
 	}
 	w.report(t, loopOut.String()) // short enough to keep on success
-	assertLive6(t, fa, e, w, cfg, reqID, fn, branch, base, baseSHA, draftName)
+	assertLive6(t, fa, e, w, cfg, reqID, fns, branch, base, baseSHA, draftName)
+	if planned {
+		assertLive6Plan(t, fa, reqID)
+	}
+}
+
+// assertLive6Plan: two or more build steps, the one integrate step from DT-2, a planner Run.
+func assertLive6Plan(t *testing.T, app *app.App, reqID string) {
+	t.Helper()
+	var builds, integrates, planners int
+	query(t, app, `SELECT COUNT(*) FROM steps WHERE req_id = '`+reqID+`' AND type = 'build' AND state = 'done'`, &builds)
+	query(t, app, `SELECT COUNT(*) FROM steps WHERE req_id = '`+reqID+`' AND type = 'integrate' AND state = 'done'`, &integrates)
+	query(t, app, `SELECT COUNT(*) FROM runs WHERE req_id = '`+reqID+`' AND role = 'planner' AND outcome = 'ok'`, &planners)
+	t.Logf("plan: %d build steps, %d integrate step, %d successful planner runs", builds, integrates, planners)
+	if builds < 2 || integrates != 1 || planners < 1 {
+		t.Errorf("%d build steps, %d integrate steps, %d planner runs; want at least 2 build steps, one integrate step created by DT-2 and a successful planner run", builds, integrates, planners)
+	}
 }
 
 // live6Progress reports whether the requirement is done (every step done, one
 // pull request, merged) or stopped in a way the pipeline cannot leave without
 // the owner (a dropped step, a wait for rescue, access or hold, a hold).
-func live6Progress(app *app.App) (done bool, stopped string) {
-	var steps, open, dropped, held, prs, merged int
+func live6Progress(app *app.App, planned bool) (done bool, stopped string) {
+	held := `SELECT COUNT(*) FROM requirements WHERE hold <> 'none'`
+	if planned { // hold=replan while the planner works is the plan, not a stop
+		held += ` AND hold <> 'replan'`
+	}
+	var steps, open, dropped, holdN, prs, merged int
 	err := app.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
 		for q, dst := range map[string]*int{
 			`SELECT COUNT(*) FROM steps`:                       &steps,
 			`SELECT COUNT(*) FROM steps WHERE state <> 'done'`: &open,
 			`SELECT COUNT(*) FROM steps WHERE state = 'dropped' OR (state = 'waiting' AND reason IN ('rescue', 'access', 'hold'))`: &dropped,
-			`SELECT COUNT(*) FROM requirements WHERE hold <> 'none'`:                                                               &held,
-			`SELECT COUNT(*) FROM pull_requests`:                                                                                   &prs,
-			`SELECT COUNT(*) FROM pull_requests WHERE state = 'merged'`:                                                            &merged,
+			held:                                 &holdN,
+			`SELECT COUNT(*) FROM pull_requests`: &prs,
+			`SELECT COUNT(*) FROM pull_requests WHERE state = 'merged'`: &merged,
 		} {
 			if err := tx.QueryRow(q).Scan(dst); err != nil {
 				return err
@@ -228,14 +296,14 @@ func live6Progress(app *app.App) (done bool, stopped string) {
 		return false, ""
 	case dropped > 0:
 		return false, fmt.Sprintf("%d steps dropped or waiting for rescue/access/hold", dropped)
-	case held > 0:
+	case holdN > 0:
 		return false, "the requirement is on hold"
 	}
 	return steps > 0 && open == 0 && prs == 1 && merged == 1, ""
 }
 
 // assertLive6 judges the outcome by program.
-func assertLive6(t *testing.T, app *app.App, e live5Env, w *live6Watch, cfg app.Config, reqID, fn, branch, base, baseSHA, draftName string) {
+func assertLive6(t *testing.T, app *app.App, e live5Env, w *live6Watch, cfg app.Config, reqID string, fns []string, branch, base, baseSHA, draftName string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
@@ -270,10 +338,21 @@ func assertLive6(t *testing.T, app *app.App, e live5Env, w *live6Watch, cfg app.
 	if head == baseSHA {
 		t.Errorf("%s did not move from %s", base, baseSHA)
 	}
-	for _, sym := range []string{"func " + fn + "(", "func Test" + fn + "("} {
-		if out, err := git.Run(ctx, mirror, "grep", "-l", sym, head, "--", "calc/"); err != nil || strings.TrimSpace(out) == "" {
-			t.Errorf("%q is not in calc/ on %s (%s): %q %v", sym, base, head, out, err)
+	for _, fn := range fns {
+		for _, sym := range []string{"func " + fn + "(", "func Test" + fn + "("} {
+			if out, err := git.Run(ctx, mirror, "grep", "-l", sym, head, "--", "calc/"); err != nil || strings.TrimSpace(out) == "" {
+				t.Errorf("%q is not in calc/ on %s (%s): %q %v", sym, base, head, out, err)
+			}
 		}
+	}
+	// D-094: the squash commit credits the session identity, and the pipeline
+	// itself deleted the requirement's remote branch.
+	trailer := fmt.Sprintf("Co-authored-by: %s <%s>", cfg.SessionGit.Name, cfg.SessionGit.Email)
+	if msg, err := git.Run(ctx, mirror, "log", "-1", "--format=%B", head); err != nil || !strings.Contains(msg, trailer) {
+		t.Errorf("the squash commit message lacks %q: %q %v", trailer, e.redacted(msg), err)
+	}
+	if sha, err := app.Mirror.BranchSHA(ctx, branch); err == nil {
+		t.Errorf("remote branch %s still exists at %s: the pipeline must delete it after the merge", branch, sha)
 	}
 	if out, err := git.Run(ctx, mirror, "rev-list", "--parents", "-n", "1", head); err != nil || len(strings.Fields(out)) != 2 {
 		t.Errorf("the merge commit %s is not a squash (one parent): %q %v", head, out, err)
@@ -297,13 +376,13 @@ func assertLive6(t *testing.T, app *app.App, e live5Env, w *live6Watch, cfg app.
 }
 
 // assertLive6Usage logs the cost of every model Run and the total, and
-// requires every coder and reviewer Run to have stored usage with its turns.
+// requires every planner, coder and reviewer Run to have stored usage with its turns.
 func assertLive6Usage(t *testing.T, app *app.App) {
 	t.Helper()
 	var total float64
 	counts := map[string]int{}
 	err := app.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT id, role, COALESCE(model, ''), COALESCE(outcome, ''), usage FROM runs WHERE role IN ('coder', 'reviewer') ORDER BY started_at, id`)
+		rows, err := tx.Query(`SELECT id, role, COALESCE(model, ''), COALESCE(outcome, ''), usage FROM runs WHERE role IN ('planner', 'coder', 'reviewer') ORDER BY started_at, id`)
 		if err != nil {
 			return err
 		}
@@ -331,7 +410,7 @@ func assertLive6Usage(t *testing.T, app *app.App) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("total model cost: %.4f USD over %d coder and %d reviewer runs", total, counts["coder"], counts["reviewer"])
+	t.Logf("total model cost: %.4f USD over %d planner, %d coder and %d reviewer runs", total, counts["planner"], counts["coder"], counts["reviewer"])
 	if counts["coder"] == 0 || counts["reviewer"] == 0 {
 		t.Errorf("model runs: %v, want at least one coder and one reviewer run", counts)
 	}

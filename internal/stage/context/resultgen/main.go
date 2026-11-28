@@ -1,7 +1,8 @@
-// Command resultgen reads PF-RESULT of spec/design/protocol-run.yaml and writes
-// the result.json description given to sessions (D-091) as Go data to
-// internal/stage/context/resultdoc_gen.go. It is run by `go generate` from the
-// context package directory.
+// Command resultgen reads PF-RESULT of spec/design/protocol-run.yaml and the
+// plan.json protocol of spec/design/protocol-plan.yaml and writes the file
+// descriptions given to sessions (D-091) as Go data to
+// internal/stage/context/resultdoc_gen.go and plandoc_gen.go. It is run by
+// `go generate` from the context package directory.
 package main
 
 import (
@@ -33,6 +34,7 @@ type field struct {
 	Note         string `yaml:"note"`
 	MinItems     int    `yaml:"min_items"`
 	MaxLen       int    `yaml:"max_len"`
+	Format       string `yaml:"format"`
 }
 
 type example struct {
@@ -44,20 +46,24 @@ type example struct {
 func main() {
 	specPath := flag.String("spec", "../../../spec/design/protocol-run.yaml", "protocol-run.yaml path")
 	out := flag.String("out", "resultdoc_gen.go", "output file")
+	planPath := flag.String("plan-spec", "../../../spec/design/protocol-plan.yaml", "protocol-plan.yaml path")
+	planOut := flag.String("plan-out", "plandoc_gen.go", "plan output file")
 	flag.Parse()
-	data, err := os.ReadFile(*specPath)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "resultgen:", err)
-		os.Exit(1)
-	}
-	src, err := generate(data)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "resultgen:", err)
-		os.Exit(1)
-	}
-	if err := os.WriteFile(*out, src, 0o644); err != nil {
-		fmt.Fprintln(os.Stderr, "resultgen:", err)
-		os.Exit(1)
+	for _, job := range []struct {
+		in, out string
+		gen     func([]byte) ([]byte, error)
+	}{{*specPath, *out, generate}, {*planPath, *planOut, generatePlan}} {
+		data, err := os.ReadFile(job.in)
+		if err == nil {
+			var src []byte
+			if src, err = job.gen(data); err == nil {
+				err = os.WriteFile(job.out, src, 0o644)
+			}
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "resultgen:", err)
+			os.Exit(1)
+		}
 	}
 }
 
@@ -79,6 +85,9 @@ func line(f field) string {
 	}
 	if f.MaxLen > 0 {
 		extra = append(extra, fmt.Sprintf("at most %d characters", f.MaxLen))
+	}
+	if f.Format != "" {
+		extra = append(extra, "format "+f.Format)
 	}
 	for _, s := range []string{f.Rule, f.Note} {
 		// A rule that points at another spec file means nothing in the

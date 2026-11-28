@@ -39,13 +39,20 @@ type Deps struct {
 	Workspace Workspace
 	Procs     recover.Procs
 
-	Code      SessionStage
-	Review    SessionStage
+	Code   SessionStage
+	Review SessionStage
+	// Plan runs the planner sessions (hold=replan). Without it planner Runs
+	// stay pending.
+	Plan      SessionStage
 	Check     CheckStage
 	Integrate IntegrateStage
 	Merge     MergeStage
 
 	Constitution string
+
+	// Logf, if set, receives failures that do not stop a requirement (a
+	// remote branch that could not be deleted after the merge, D-094).
+	Logf func(format string, args ...any)
 
 	// OnTransition, if set, sees every applied Transition (tests log RowIDs).
 	OnTransition func(stepID string, ev state.Event, out state.Outcome)
@@ -89,7 +96,7 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 	// The owner's inbox first (D-092), so a draft submitted now is scheduled
 	// in this same round. A failing inbox does not hold the other phases back.
 	progressed, ierr := s.inbox(ctx)
-	for _, phase := range []func(context.Context) (bool, error){s.wake, s.dispatch, s.reconcile} {
+	for _, phase := range []func(context.Context) (bool, error){s.plan, s.derive, s.wake, s.dispatch, s.reconcile} {
 		p, err := phase(ctx)
 		progressed = progressed || p
 		if err != nil {
@@ -97,6 +104,12 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 		}
 	}
 	return progressed, ierr
+}
+
+func (s *Scheduler) logf(format string, args ...any) {
+	if s.d.Logf != nil {
+		s.d.Logf(format, args...)
+	}
 }
 
 // apply calls state.Transition and reports it to the observer.

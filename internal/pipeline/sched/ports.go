@@ -108,6 +108,7 @@ type SessionJob struct {
 	Brief                                           Brief
 	Lease                                           *gate.Lease
 	MergeBack                                       *MergeBack
+	Plan                                            *model.PlanInput // planner Runs only; StepID, Brief and Acceptance are empty then
 }
 
 // SessionStage is a stage that runs a model session in the background.
@@ -175,6 +176,9 @@ type MergeJob struct {
 type MergeResult struct {
 	Head  string
 	Event *model.Event
+	// Warnings are failures that do not stop the requirement (the remote
+	// branch could not be deleted, D-094); the scheduler logs them.
+	Warnings []string
 }
 
 // MergeStage brings the pull request up to date and merges it.

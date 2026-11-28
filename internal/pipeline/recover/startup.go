@@ -131,7 +131,8 @@ type Deps struct {
 type Report struct {
 	Checks []Check
 	// Leases are the reservations re-adopted from Runs that were pending or
-	// running at the crash, by step id. sched takes them over.
+	// running at the crash, by step id (a planner Run has no step: by run id).
+	// sched takes them over.
 	Leases map[string]*gate.Lease
 }
 
@@ -261,7 +262,11 @@ func rebuildLedger(ctx context.Context, d Deps, rep *Report) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		rep.Leases[h.step] = lease
+		key := h.step
+		if key == "" { // a planner Run belongs to the requirement; its lease is kept under the run id
+			key = h.run
+		}
+		rep.Leases[key] = lease
 	}
 	return len(all), nil
 }

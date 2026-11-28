@@ -99,6 +99,7 @@ func RunDaemon(ctx context.Context, home string, tick time.Duration, stdout, std
 		return fail(err)
 	}
 	cfg.GitHubToken = tok.Reveal()
+	cfg.Logf = func(format string, args ...any) { fmt.Fprintf(stdout, format+"\n", args...) }
 	cfg.OnTransition = func(stepID string, ev state.Event, out state.Outcome) {
 		if !out.Ignored {
 			fmt.Fprintf(stdout, "%s %s -> %s/%s %s\n", stepID, ev.Name, out.To.State, out.To.Stage, out.To.Reason)

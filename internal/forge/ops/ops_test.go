@@ -277,7 +277,7 @@ func TestForgeOpsPaths(t *testing.T) {
 	if !strings.Contains(r.f.bodies["POST /repos/acme/widgets/pulls"], `"head":"foreman/r1"`) {
 		t.Fatalf("create body = %s", r.f.bodies["POST /repos/acme/widgets/pulls"])
 	}
-	if m, err := r.o.PRMerge(ctx, call(), repo(), 7, "abc", ""); err != nil || !m.Merged {
+	if m, err := r.o.PRMerge(ctx, call(), repo(), 7, "abc", "", ""); err != nil || !m.Merged {
 		t.Fatalf("PRMerge: %+v %v", m, err)
 	}
 	var sent map[string]string
@@ -320,7 +320,7 @@ func TestForgeOpsPaths(t *testing.T) {
 func TestForgeOpsMergeNotMergeableIsConflict(t *testing.T) {
 	r := newRig(t, false)
 	r.f.routes["PUT /repos/acme/widgets/pulls/7/merge"] = route{status: 405, body: `{"message":"Pull Request is not mergeable"}`}
-	_, err := r.o.PRMerge(context.Background(), call(), repo(), 7, "abc", "squash")
+	_, err := r.o.PRMerge(context.Background(), call(), repo(), 7, "abc", "squash", "")
 	if _, ok := err.(client.Conflict); !ok {
 		t.Fatalf("err = %#v", err)
 	}

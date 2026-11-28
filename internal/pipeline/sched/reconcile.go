@@ -232,6 +232,9 @@ func (s *Scheduler) runMerge(ctx context.Context, st stepRow, req reqRow) (*mode
 		LastReviewed: row.LastReviewed, GuardrailApproved: row.GuardrailApproved, Reruns: row.Reruns,
 		MarkRerun:      func(ctx context.Context, head string) error { return s.markRerun(ctx, req.ID, head) },
 		DeadlinePassed: s.deadlinePassed(st)})
+	for _, w := range res.Warnings {
+		s.logf("%s", w)
+	}
 	// The head moves under update-branch; the merge pins it and S43 reads it
 	// back as last_reviewed_sha, so it is stored before any event is applied.
 	if res.Head != "" && res.Head != row.Head {

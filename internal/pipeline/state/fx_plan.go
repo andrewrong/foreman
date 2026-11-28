@@ -11,37 +11,15 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
-// PlanDiff is the validated plan.json of a planner Run (protocol-plan.yaml).
-// Event.Plan carries it to apply_plan_diff, which re-checks the rules that
-// need the current database (PV-1, PV-3, PV-9) and the base version.
-type PlanDiff struct {
-	RunID           string // the planner Run, to find its snapshot (PV-9)
-	BaseSpecVersion int
-	SpecPatch       *SpecPatch
-	Steps           []PlanStep
-}
-
-// SpecPatch holds the Spec fields a plan may change; nil means unchanged.
-type SpecPatch struct {
-	Change     *[]string
-	Outcome    *[]model.Acceptance
-	Boundaries *[]string
-	Unknowns   *[]model.Unknown
-	Hints      *[]string
-}
-
-// PlanStep is one entry of plan.json steps.
-type PlanStep struct {
-	Op         string // keep|update|drop|add
-	ID         string
-	TempID     string // N<n>, op add
-	Type       string // build|find_cause|fix, op add
-	Goal       string
-	Acceptance []string
-	DependsOn  []string // step ids or temp ids
-	Touches    []string
-	Reason     string
-}
+// PlanDiff, SpecPatch and PlanStep are the validated plan.json of a planner
+// Run (protocol-plan.yaml); Event.Plan carries it to apply_plan_diff, which
+// re-checks the rules that need the current database (PV-1, PV-3, PV-9) and
+// the base version.
+type (
+	PlanDiff  = model.PlanDiff
+	SpecPatch = model.SpecPatch
+	PlanStep  = model.PlanStep
+)
 
 // snapshotBasis returns the steps PV-1 is judged against: the planner Run's
 // snapshot (PV-9) or, without one, the current steps.

@@ -94,8 +94,8 @@ func (e *inboxEnv) row(q string, dst ...any) {
 	}
 }
 
-// A size-s draft becomes a submitted requirement with its build step and the
-// integrate step behind it; a size-m draft becomes one on hold=replan with no
+// A size-s draft becomes a submitted requirement with its build step only (the
+// integrate step is DT-2's, once the build step is done); a size-m draft becomes one on hold=replan with no
 // steps and a planner Run created (H01); both files end in inbox/done/ and
 // the inbox is empty (D-092). The s draft is read by a direct pass, the m draft
 // by the scheduler's own Tick.
@@ -114,14 +114,13 @@ func TestInboxSubmitsRequirement(t *testing.T) {
 	}
 	var n int
 	e.row(`SELECT COUNT(*) FROM steps WHERE req_id = 'R-p-1'`, &n)
-	if n != 2 {
-		t.Fatalf("%d steps, want the build step and the integrate step", n)
+	if n != 1 {
+		t.Fatalf("%d steps, want the build step alone: DT-2 creates the integrate step", n)
 	}
-	var st, stage, typ, deps string
-	e.row(`SELECT state, stage FROM steps WHERE id = 'R-p-1/S1'`, &st, &stage)
-	e.row(`SELECT type, depends_on FROM steps WHERE id = 'R-p-1/S2'`, &typ, &deps)
-	if st != "queued" || stage != "code" || typ != "integrate" || deps != `["R-p-1/S1"]` {
-		t.Errorf("steps: S1 %s/%s, S2 %s after %s; want queued/code and integrate after S1", st, stage, typ, deps)
+	var st, stage, typ string
+	e.row(`SELECT state, stage, type FROM steps WHERE id = 'R-p-1/S1'`, &st, &stage, &typ)
+	if st != "queued" || stage != "code" || typ != "build" {
+		t.Errorf("S1 is %s/%s of type %s; want a build step queued at code", st, stage, typ)
 	}
 
 	// A fresh scheduler for the m draft: the queued s steps above would need a Gate.

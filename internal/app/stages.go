@@ -12,6 +12,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/resource/gate"
+	"github.com/andrewrong/foreman/internal/role/planner"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -34,6 +35,7 @@ import (
 const (
 	coderPrompt    = ctxmd.CoderPrompt
 	reviewerPrompt = ctxmd.ReviewerPrompt
+	plannerPrompt  = ctxmd.PlannerPrompt
 	// modelTokenEnv is the variable the claude CLI reads its token from.
 	modelTokenEnv = "CLAUDE_CODE_OAUTH_TOKEN"
 	// maxDiffBytes caps the diff given to a reviewer.
@@ -156,7 +158,9 @@ type sessionStage struct {
 	timeout    time.Duration // 0: ctxmd.DefaultTimeout
 	maxTurns   int           // 0: ctxmd.DefaultMaxTurns
 	runExtra   func(role api.Role, stepID string) map[string]string
-	finish     func(ctx context.Context, env ctxmd.Env, job sched.SessionJob, req ctxmd.Request, res ctxmd.Result) (model.Event, error)
+	// contextOf renders context.md; nil means the step context of ctxmd.Render.
+	contextOf func(job sched.SessionJob) string
+	finish    func(ctx context.Context, env ctxmd.Env, job sched.SessionJob, req ctxmd.Request, res ctxmd.Result) (model.Event, error)
 }
 
 func (s sessionStage) Timeout() time.Duration {
@@ -178,8 +182,12 @@ func (s sessionStage) env(job sched.SessionJob) (ctxmd.Env, error) {
 func (s sessionStage) request(job sched.SessionJob) ctxmd.Request {
 	in := briefInput(job.Brief)
 	in.RunID = job.RunID
+	text := ctxmd.Render(in)
+	if s.contextOf != nil {
+		text = s.contextOf(job)
+	}
 	return ctxmd.Request{RunID: job.RunID, StepID: job.StepID, Role: api.Role(job.Role), Model: job.Model, RunDir: job.RunDir,
-		SessionRepo: job.SessionRepo, Context: ctxmd.Render(in), Prompt: s.prompt, AcceptanceIDs: job.Acceptance}
+		SessionRepo: job.SessionRepo, Context: text, Prompt: s.prompt, AcceptanceIDs: job.Acceptance}
 }
 
 // Start adds the adapter settings of the Run only when a session is about to
@@ -215,19 +223,44 @@ func (s sessionStage) Start(ctx context.Context, job sched.SessionJob, beforeLau
 	return h, nil
 }
 
+// exitOf is how the session process ended, nil when unknown (after a restart).
+func exitOf(exited sched.Proc, timedOut bool) (*launch.Exit, bool) {
+	if h, ok := exited.(*launch.Handle); ok && h != nil {
+		e := h.Exit()
+		return &e, timedOut || h.TimedOut()
+	}
+	return nil, timedOut
+}
+
 func (s sessionStage) Collect(ctx context.Context, job sched.SessionJob, exited sched.Proc, timedOut bool) (model.Event, error) {
 	env, err := s.env(job)
 	if err != nil {
 		return model.Event{}, err
 	}
-	var exit *launch.Exit
-	if h, ok := exited.(*launch.Handle); ok && h != nil {
-		e := h.Exit()
-		exit = &e
-		timedOut = timedOut || h.TimedOut()
-	}
+	exit, timedOut := exitOf(exited, timedOut)
 	req := s.request(job)
 	return s.finish(ctx, env, job, req, env.Collect(req, exit, timedOut))
+}
+
+// plannerStage is sched.SessionStage of the planner: the session machinery of
+// sessionStage, but the context is the planner's and the output is plan.json,
+// judged by role/planner.
+type plannerStage struct{ sessionStage }
+
+func newPlannerStage(base sessionStage) plannerStage {
+	base.prompt = plannerPrompt
+	base.contextOf = func(job sched.SessionJob) string { return ctxmd.RenderPlanner(*job.Plan) }
+	return plannerStage{base}
+}
+
+func (p plannerStage) Collect(_ context.Context, job sched.SessionJob, exited sched.Proc, timedOut bool) (model.Event, error) {
+	env, err := p.env(job)
+	if err != nil {
+		return model.Event{}, err
+	}
+	exit, timedOut := exitOf(exited, timedOut)
+	raw, ev := env.CollectRaw(p.request(job), exit, timedOut, planner.File)
+	return planner.Finish(raw, ev, *job.Plan), nil
 }
 
 func codeFinish(_ context.Context, _ ctxmd.Env, _ sched.SessionJob, _ ctxmd.Request, res ctxmd.Result) (model.Event, error) {
@@ -288,12 +321,13 @@ type mergeStage struct {
 	integ      *integrate.Dir
 	mirror     *session.Mirror
 	guardrails []model.Guardrail
+	coAuthor   wsgit.Identity
 }
 
 func (m mergeStage) Run(ctx context.Context, job sched.MergeJob) (sched.MergeResult, error) {
-	res, err := stagemerge.Run(ctx, stagemerge.Env{Ops: m.ops, Repo: m.repo, Integ: m.integ, Mirror: m.mirror, Guardrails: m.guardrails},
+	res, err := stagemerge.Run(ctx, stagemerge.Env{Ops: m.ops, Repo: m.repo, Integ: m.integ, Mirror: m.mirror, Guardrails: m.guardrails, CoAuthor: m.coAuthor},
 		stagemerge.Request{ReqID: job.ReqID, PR: job.PR, Head: job.Head, Priority: job.Call.Priority, Caller: job.Call.Caller,
 			LastReviewed: job.LastReviewed, GuardrailApproved: job.GuardrailApproved, Reruns: job.Reruns,
 			MarkRerun: job.MarkRerun, DeadlinePassed: job.DeadlinePassed})
-	return sched.MergeResult{Head: res.Head, Event: res.Event}, err
+	return sched.MergeResult{Head: res.Head, Event: res.Event, Warnings: res.Warnings}, err
 }

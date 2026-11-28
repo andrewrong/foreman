@@ -18,6 +18,7 @@ import (
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
+	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	wsintegrate "github.com/andrewrong/foreman/internal/workspace/integrate"
 	"github.com/andrewrong/foreman/internal/workspace/session"
 )
@@ -36,6 +37,9 @@ type Env struct {
 	Mirror *session.Mirror
 	// Guardrails is the project's path list (spec/guardrails.yaml, D-063).
 	Guardrails []model.Guardrail
+	// CoAuthor (session_git.name and email) is credited in a Co-authored-by
+	// line at the end of the squash commit message (D-094 1); empty adds none.
+	CoAuthor wsgit.Identity
 }
 
 // Request is one merge attempt.
@@ -65,6 +69,9 @@ type Request struct {
 type Result struct {
 	Event *model.Event
 	Head  string
+	// Warnings are failures that do not stop the requirement: a remote branch
+	// that could not be deleted after the merge (D-094 2). The caller logs them.
+	Warnings []string
 }
 
 // Run advances the merge path of the pull request by one step:
@@ -92,6 +99,7 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 	res := Result{Head: pr.Head.SHA}
 	if pr.Merged {
 		res.Event = &model.Event{Name: model.EventMerged, PR: r.PR, Head: r.Head}
+		res.Warnings = cleanUp(ctx, env, call, pr.Head.Ref)
 		return res, nil
 	}
 	if pr.State != "open" {
@@ -107,7 +115,32 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 		return res, nil
 	}
 	res.Event, err = merge(ctx, env, call, r, pr.Head.SHA)
+	if err == nil && res.Event != nil && res.Event.Name == model.EventMerged {
+		res.Warnings = cleanUp(ctx, env, call, pr.Head.Ref)
+	}
 	return res, err
+}
+
+// cleanUp deletes the requirement's remote branch after the merge (OP-14,
+// D-094 2). A failure, including a branch that is already gone or a Gate that
+// asks to wait, is returned as a warning: the requirement is done either way.
+func cleanUp(ctx context.Context, env Env, call ops.Call, branch string) []string {
+	if branch == "" {
+		return nil
+	}
+	if err := env.Ops.RefDelete(ctx, call, env.Repo, branch); err != nil {
+		return []string{fmt.Sprintf("merge: delete remote branch %s: %v", branch, err)}
+	}
+	return nil
+}
+
+// squashMessage is the body of the squash commit: it ends with the
+// Co-authored-by line of the session identity (D-094 1).
+func squashMessage(env Env, reqID string) string {
+	if env.CoAuthor.Name == "" || env.CoAuthor.Email == "" {
+		return ""
+	}
+	return fmt.Sprintf("Requirement %s\n\nCo-authored-by: %s <%s>", reqID, env.CoAuthor.Name, env.CoAuthor.Email)
 }
 
 // guarded runs steps 2 to 5. ok means every guard passed and the PR may be
@@ -250,7 +283,7 @@ func Merge(ctx context.Context, env Env, call ops.Call, pr int, head string) (*m
 
 func merge(ctx context.Context, env Env, call ops.Call, r Request, head string) (*model.Event, error) {
 	pr := r.PR
-	res, err := env.Ops.PRMerge(ctx, call, env.Repo, pr, head, Method)
+	res, err := env.Ops.PRMerge(ctx, call, env.Repo, pr, head, Method, squashMessage(env, r.ReqID))
 	if err != nil {
 		var c client.Conflict
 		if errors.As(err, &c) {

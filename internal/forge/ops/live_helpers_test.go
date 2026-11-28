@@ -281,7 +281,7 @@ func (e *liveEnv) mergeRetry(ctx context.Context, n int, sha string, limit time.
 		var err error
 		for _, method := range []string{"squash", "merge"} {
 			var res MergeResult
-			res, err = e.o.PRMerge(ctx, call(), e.repo, n, sha, method)
+			res, err = e.o.PRMerge(ctx, call(), e.repo, n, sha, method, "")
 			if err == nil {
 				if !res.Merged {
 					return false, fmt.Errorf("merge answered without merged: %s", res.Message)

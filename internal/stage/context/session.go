@@ -150,19 +150,38 @@ func (e Env) Collect(r Request, exit *launch.Exit, timedOut bool) Result {
 	if _, err := os.Stat(filepath.Join(r.RunDir, "result.json")); err == nil {
 		res = e.readResult(r, res) // a result outranks how the process ended
 	} else {
-		switch {
-		case timedOut:
-			res.Event = model.Event{Name: model.EventInfra, Detail: "session timed out"}
-		case exit == nil:
-			res.Event = model.Event{Name: model.EventInfra, Detail: "session ended without result.json (exit status unknown after restart)"}
-		case exit.Code != 0:
-			res.Event = model.Event{Name: model.EventInfra, Detail: fmt.Sprintf("session exited with code %d", exit.Code)}
-		default:
-			res.Event = model.Event{Name: model.EventBadResult, Detail: "result.json missing"}
-		}
+		res.Event.Name, res.Event.Detail = endedWithout(exit, timedOut, "result.json")
 	}
 	res.Event.Usage = usage
 	return res
+}
+
+// endedWithout is the event of a session that left no file: infra for a
+// timeout, an unknown or a non-zero exit, bad_result for a clean exit (PP-4).
+func endedWithout(exit *launch.Exit, timedOut bool, file string) (name, detail string) {
+	switch {
+	case timedOut:
+		return model.EventInfra, "session timed out"
+	case exit == nil:
+		return model.EventInfra, "session ended without " + file + " (exit status unknown after restart)"
+	case exit.Code != 0:
+		return model.EventInfra, fmt.Sprintf("session exited with code %d", exit.Code)
+	}
+	return model.EventBadResult, file + " missing"
+}
+
+// CollectRaw is Collect for a role whose output is another file than
+// result.json (the planner writes plan.json): it returns the file's bytes, or
+// nil and the infra or bad_result event of a session that left none. The event
+// carries the usage either way (D-091). Judging the bytes is the caller's.
+func (e Env) CollectRaw(r Request, exit *launch.Exit, timedOut bool, file string) ([]byte, model.Event) {
+	ev := model.Event{Usage: e.usage(filepath.Join(r.RunDir, "stdout.log"))}
+	raw, err := os.ReadFile(filepath.Join(r.RunDir, file))
+	if err != nil {
+		ev.Name, ev.Detail = endedWithout(exit, timedOut, file)
+		return nil, ev
+	}
+	return raw, ev
 }
 
 // RunSession launches the session and waits for it to end (synchronous path,

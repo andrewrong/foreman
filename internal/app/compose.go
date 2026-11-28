@@ -101,6 +101,8 @@ type Config struct {
 	Ledger *ledger.Ledger
 
 	OnTransition func(stepID string, ev state.Event, out state.Outcome)
+	// Logf, if set, receives failures that do not stop a requirement.
+	Logf func(format string, args ...any)
 }
 
 // App is the wired daemon core.
@@ -281,6 +283,8 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 		sessionIn.Model = &policy.ModelToken{Name: modelTokenEnv, Value: cfg.ModelToken}
 	}
 	merger := reviewMerger{integ: a.Integ, mirror: a.Mirror, ident: sessionIdent}
+	planStage := newPlannerStage(sessionStage{launcher: launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: newAdapter,
+		runExtra: runExtra, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns})
 	a.Sched, err = sched.New(sched.Deps{
 		DB: a.Stores.Work, Engine: a.Engine, Clock: cfg.Clock, Gate: a.Gate, Meters: a.Meters,
 		Home: cfg.Home, Project: cfg.Project,
@@ -292,10 +296,11 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 			runExtra: runExtra, finish: codeFinish, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns},
 		Review: sessionStage{prompt: reviewerPrompt, launcher: launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: newAdapter,
 			runExtra: runExtra, finish: merger.finish, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns},
+		Plan:         planStage,
 		Check:        checkStage{integ: a.Integ, launcher: launcher, toolchain: cfg.Toolchain, policy: policyIn, forbidden: cfg.Forbidden, l0: cfg.L0},
 		Integrate:    integrateStage{integ: a.Integ, ops: a.Ops, repo: cfg.Repo},
-		Merge:        mergeStage{ops: a.Ops, repo: cfg.Repo, integ: a.Integ, mirror: a.Mirror, guardrails: cfg.Guardrails},
-		Constitution: cfg.Constitution, OnTransition: cfg.OnTransition,
+		Merge:        mergeStage{ops: a.Ops, repo: cfg.Repo, integ: a.Integ, mirror: a.Mirror, guardrails: cfg.Guardrails, coAuthor: sessionIdent},
+		Constitution: cfg.Constitution, OnTransition: cfg.OnTransition, Logf: cfg.Logf,
 	})
 	return err
 }

@@ -379,7 +379,6 @@ not_in_code:
 - test:l0-covers-l1
 - test:l0-runs-outside-integration-dir
 - test:leak-table-covers-commands
-- test:merge-cleans-up
 - test:nightly-flaky-rerun
 - test:profile-selected-by-extension
 - test:reviewer-context-delta-only

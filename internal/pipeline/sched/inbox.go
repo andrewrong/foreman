@@ -43,9 +43,9 @@ type draftFile struct {
 
 // inbox processes every draft in the inbox once (D-092), at the start of each
 // Tick: a valid draft
-// becomes a submitted Requirement (size s: the build step and its integrate
-// step, as the fast lane creates them; otherwise no steps and hold=replan
-// through state-machine H01, the planner's job), and the file moves to inbox/done/; an invalid one moves
+// becomes a submitted Requirement (size s: the one build step of the fast
+// lane, the integrate step follows from DT-2; otherwise no steps and
+// hold=replan through state-machine H01, the planner's job), and the file moves to inbox/done/; an invalid one moves
 // to inbox/rejected/ with a same-name .err.txt listing every problem. It
 // reports whether it handled any file. Symbolic links, non-regular files, dot
 // files and files over InboxMaxBytes are ignored. Rows are written only
@@ -154,8 +154,9 @@ func (s *Scheduler) judgeDraft(ctx context.Context, raw []byte) ([]string, model
 	return problems, req, steps
 }
 
-// singleSteps is the fast lane (D-046): the one build step of single_step and
-// the integrate step that follows it, as the M1 seed creates them.
+// singleSteps is the fast lane (D-046): the one build step of single_step. The
+// integrate step is not created here: DT-2 creates it once the build step is
+// done and every outcome is covered, the same way for every size.
 func singleSteps(d draftFile) ([]model.Step, []string) {
 	ss := d.SingleStep
 	if ss == nil {
@@ -187,8 +188,6 @@ func singleSteps(d draftFile) ([]model.Step, []string) {
 	}
 	return []model.Step{
 		{ReqID: d.ReqID, Type: model.StepBuild, Goal: ss.Goal, Acceptance: ss.Acceptance, Touches: ss.Touches},
-		{ReqID: d.ReqID, Type: model.StepIntegrate, Goal: "integrate " + d.ReqID, Acceptance: ss.Acceptance, Touches: ss.Touches,
-			DependsOn: []string{d.ReqID + "/S1"}},
 	}, nil
 }
 

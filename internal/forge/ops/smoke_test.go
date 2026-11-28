@@ -247,7 +247,7 @@ func (f *liveFlow) followNewHead(headBefore string) {
 		})
 	})
 	f.must("OP-04", "PRMerge stale pin", func() error {
-		_, err := o.PRMerge(f.ctx, call(), r, f.prA.Number, headBefore, "squash")
+		_, err := o.PRMerge(f.ctx, call(), r, f.prA.Number, headBefore, "squash", "")
 		var cf client.Conflict
 		if err == nil {
 			return errors.New("merge with a stale head sha was accepted")

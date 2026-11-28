@@ -21,6 +21,8 @@ const (
 	EventGuardrailHit   = "guardrail_hit"   // merge: the diff touches a guardrail path (S47)
 	EventNeedsRereview  = "needs_rereview"  // merge: base changed files of the PR after update-branch (S46)
 	EventDeadlinePassed = "deadline_passed" // waiting(ci): no run found, or queued without a runner (S33)
+	EventPlannerOK      = "planner_ok"      // a planner Run left a valid plan (Event.Plan)
+	EventPlannerFailed  = "planner_failed"  // table B: the plan is missing, unreadable or invalid
 )
 
 // Event is the value a stage returns after it acted (MD-7: stage packages
@@ -35,6 +37,7 @@ type Event struct {
 	FailingTests []string
 	LogTail      string // check_fail / l1_fail; the stage already cut it to <= 80 lines
 	Findings     []Finding
+	Plan         *PlanDiff // planner_ok
 	Usage        Usage
 }
 

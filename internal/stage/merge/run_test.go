@@ -28,13 +28,14 @@ import (
 // gitHub is a stateful fake for one PR whose head is the remote branch
 // foreman/r1: update-branch merges main into it for real.
 type gitHub struct {
-	mu       sync.Mutex
-	w        *world
-	checks   []ops.CheckRun // answered for the PR head; nil = one green run
-	merged   bool
-	requests []string
-	merges   []map[string]string
-	bad      string // conclusion of the base's push run
+	mu           sync.Mutex
+	w            *world
+	checks       []ops.CheckRun // answered for the PR head; nil = one green run
+	merged       bool
+	requests     []string
+	merges       []map[string]string
+	bad          string // conclusion of the base's push run
+	deleteStatus int    // status of DELETE of the branch ref; 0 = 204
 }
 
 func (g *gitHub) count(req string) int {
@@ -75,6 +76,13 @@ func (g *gitHub) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		g.merges = append(g.merges, body)
 		g.merged = true
 		out(ops.MergeResult{SHA: "m3rge", Merged: true})
+	case "DELETE " + base + "/git/refs/heads/foreman/r1":
+		if g.deleteStatus != 0 {
+			rw.WriteHeader(g.deleteStatus)
+			out(map[string]string{"message": "Reference does not exist"})
+			return
+		}
+		rw.WriteHeader(http.StatusNoContent)
 	default:
 		if strings.HasSuffix(r.URL.Path, "/check-runs") {
 			checks := g.checks
@@ -364,4 +372,39 @@ func lines(first, last string) string {
 		out = append(out, fmt.Sprintf("a%d", i))
 	}
 	return strings.Join(append(out, last), "\n") + "\n"
+}
+
+// test:merge-cleans-up (D-094): the squash commit message ends with a
+// Co-authored-by line of the session identity, and after a successful merge the
+// requirement's remote branch is deleted (OP-14). A delete that fails (here: the
+// branch is already gone) is a warning only; the merge still reports merged.
+func TestMergeCleansUp(t *testing.T) {
+	ctx := context.Background()
+	const trailer = "Co-authored-by: Session Bot <session-bot@users.noreply.example>"
+
+	w := newWorld(t, map[string]string{"c.txt": "c\n"})
+	w.env.CoAuthor = wsgit.Identity{Name: "Session Bot", Email: "session-bot@users.noreply.example"}
+	res, err := Run(ctx, w.env, w.req())
+	if err != nil || eventName(res.Event) != model.EventMerged || len(w.gh.merges) != 1 {
+		t.Fatalf("merge: %+v err %v merges %+v", res.Event, err, w.gh.merges)
+	}
+	if msg := w.gh.merges[0]["commit_message"]; !strings.HasSuffix(msg, "\n\n"+trailer) {
+		t.Errorf("squash message %q does not end with the trailer %q", msg, trailer)
+	}
+	if n := w.gh.count("DELETE /repos/acme/widgets/git/refs/heads/foreman/r1"); n != 1 || len(res.Warnings) != 0 {
+		t.Errorf("branch deletes %d, warnings %v; want one delete and no warning", n, res.Warnings)
+	}
+
+	failing := newWorld(t, map[string]string{"c.txt": "c\n"})
+	failing.gh.deleteStatus = http.StatusUnprocessableEntity
+	res, err = Run(ctx, failing.env, failing.req())
+	if err != nil || eventName(res.Event) != model.EventMerged {
+		t.Fatalf("a failed branch delete must not fail the merge: %+v err %v", res.Event, err)
+	}
+	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "foreman/r1") {
+		t.Errorf("warnings %v, want one naming foreman/r1", res.Warnings)
+	}
+	if msg := failing.gh.merges[0]["commit_message"]; msg != "" {
+		t.Errorf("without a co-author the message must stay GitHub's default, got %q", msg)
+	}
 }

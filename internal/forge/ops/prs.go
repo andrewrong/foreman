@@ -102,13 +102,14 @@ func (o *Ops) PRGet(ctx context.Context, call Call, r Repo, n int) (PR, error) {
 
 // PRMerge is OP-04. sha pins the head: a changed head gives client.Conflict
 // (409). GitHub's 405 "not mergeable" is also reported as client.Conflict.
-func (o *Ops) PRMerge(ctx context.Context, call Call, r Repo, n int, sha, method string) (MergeResult, error) {
+// message is the body of the squash commit (empty: GitHub's default).
+func (o *Ops) PRMerge(ctx context.Context, call Call, r Repo, n int, sha, method, message string) (MergeResult, error) {
 	if method == "" {
 		method = "squash"
 	}
 	var res MergeResult
 	err := o.do(ctx, call, opPRMerge(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
-		m, resp, err := gh.PullRequests.Merge(ctx, r.Owner, r.Name, n, "", &github.PullRequestOptions{SHA: sha, MergeMethod: method})
+		m, resp, err := gh.PullRequests.Merge(ctx, r.Owner, r.Name, n, message, &github.PullRequestOptions{SHA: sha, MergeMethod: method})
 		if m != nil {
 			res = MergeResult{SHA: m.GetSHA(), Merged: m.GetMerged(), Message: m.GetMessage()}
 		}
