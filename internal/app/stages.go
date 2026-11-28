@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"context"
@@ -40,11 +40,11 @@ const (
 	maxDiffBytes = 100 << 10
 )
 
-// mergeSlot is the Gate resource of the merge slot of a repository. The Gate
+// MergeSlot is the Gate resource of the merge slot of a repository. The Gate
 // derives "github/base-health/<repo>" from it, and forge ingests the base
 // health under ops.Repo.String(); both must agree, so this is the only place
 // the key is built (RES-SLOTS, RES-BASE).
-func mergeSlot(r ops.Repo) string { return "local/slots/merge/" + r.String() }
+func MergeSlot(r ops.Repo) string { return "local/slots/merge/" + r.String() }
 
 func opsCall(c sched.Call) ops.Call { return ops.Call{Priority: c.Priority, Caller: c.Caller} }
 

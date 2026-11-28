@@ -1,10 +1,11 @@
-package main
+package e2e
 
 import (
 	"context"
 	"database/sql"
 	"encoding/base64"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/app"
 	"os"
 	"path/filepath"
 	"strings"
@@ -109,14 +110,14 @@ func liveHome(t *testing.T, prefix string) string {
 // config is the daemon Config of the live tests: the real clock, srt, claude,
 // the token pair, vet and test as L0, and tight session limits. Callers add
 // OnTransition.
-func (e live5Env) config(t *testing.T, home string, models map[string]string, turns int, timeout time.Duration) Config {
+func (e live5Env) config(t *testing.T, home string, models map[string]string, turns int, timeout time.Duration) app.Config {
 	t.Helper()
 	owner, name := e.repoParts(t)
 	ownerHome, err := os.UserHomeDir()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Config{
+	return app.Config{
 		Home: home, Project: "p", Remote: "https://github.com/" + e.repo + ".git", Repo: ops.Repo{Owner: owner, Name: name},
 		GitHubToken: e.ghToken, ModelToken: e.claudeTok, Clock: clock.Real(),
 		SrtPath: e.srt, NodeDir: e.nodeDir, OwnerHome: ownerHome,
@@ -200,7 +201,7 @@ func queryRows(t *testing.T, db interface {
 
 // live5Wait blocks until every session the scheduler started has exited, or
 // the test context ends (then the sessions are killed and the test fails).
-func live5Wait(ctx context.Context, t *testing.T, app *App, home string) {
+func live5Wait(ctx context.Context, t *testing.T, app *app.App, home string) {
 	t.Helper()
 	done := make(chan struct{})
 	go func() { app.Sched.WaitSessions(); close(done) }()
@@ -224,7 +225,7 @@ type live5Snapshot struct {
 }
 
 // takeSnapshot reads the coder Run directory once its session has exited.
-func takeSnapshot(t *testing.T, app *App, e live5Env, home string) live5Snapshot {
+func takeSnapshot(t *testing.T, app *app.App, e live5Env, home string) live5Snapshot {
 	t.Helper()
 	var s live5Snapshot
 	var dir string
@@ -299,7 +300,7 @@ func TestLayer5CodeStageLive(t *testing.T) {
 			checkPassed = true
 		}
 	}
-	app, err := Compose(ctx, cfg)
+	app, err := app.Compose(ctx, cfg)
 	if err != nil {
 		t.Fatalf("compose: %s", e.redacted(err.Error()))
 	}
@@ -353,7 +354,7 @@ func TestLayer5CodeStageLive(t *testing.T) {
 }
 
 // assertLive5 judges the outcome by program.
-func assertLive5(t *testing.T, app *App, e live5Env, home, base string, snap live5Snapshot, events []string) {
+func assertLive5(t *testing.T, app *app.App, e live5Env, home, base string, snap live5Snapshot, events []string) {
 	t.Helper()
 	// The events: code ended ok, then L0 passed; nothing after that was started.
 	if !containsInOrder(eventNames(events), []string{model.EventRunOK, model.EventCheckPass}) {
@@ -407,7 +408,7 @@ func assertLive5(t *testing.T, app *App, e live5Env, home, base string, snap liv
 // assertLive5Commits judges the session's commits, as the check stage fetched
 // them into foremand's integration directory (never git with a session repo
 // as cwd): new, on top of the mirror head, by the session identity, in calc/.
-func assertLive5Commits(t *testing.T, app *App, base string, res *api.Result) {
+func assertLive5Commits(t *testing.T, app *app.App, base string, res *api.Result) {
 	t.Helper()
 	ctx := context.Background()
 	ref := integrate.StepRefPrefix + "steps/" + live5Step
@@ -452,7 +453,7 @@ func assertLive5Commits(t *testing.T, app *App, base string, res *api.Result) {
 // assertNoLeaks looks for the tokens in the session repo, the git, config,
 // inbox, mirror and database directories and every stored row; runDirLeaks are
 // the secrets found in Run directories while they existed.
-func assertNoLeaks(t *testing.T, app *App, e live5Env, home, reqID string, runDirLeaks []string) {
+func assertNoLeaks(t *testing.T, app *app.App, e live5Env, home, reqID string, runDirLeaks []string) {
 	t.Helper()
 	if len(runDirLeaks) > 0 {
 		t.Errorf("a secret was in a Run directory: %v", runDirLeaks)

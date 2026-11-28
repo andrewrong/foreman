@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"context"
@@ -65,11 +65,11 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 // not fix it; sessions run for minutes, so a few seconds is prompt enough.
 const DefaultTick = 5 * time.Second
 
-// runDaemon is `foreman daemon`: it loads and validates the configuration,
+// RunDaemon is `foreman daemon`: it loads and validates the configuration,
 // checks that the harness is on PATH, and only then touches the database and
 // the network (Compose). Any missing owner key refuses the start with one line
 // per key (D-074). Returns the exit code.
-func runDaemon(ctx context.Context, home string, tick time.Duration, stdout, stderr io.Writer) int {
+func RunDaemon(ctx context.Context, home string, tick time.Duration, stdout, stderr io.Writer) int {
 	fail := func(err error) int {
 		for _, l := range strings.Split(strings.TrimSpace(err.Error()), "\n") {
 			fmt.Fprintf(stderr, "foreman daemon: %s\n", strings.TrimSpace(l))

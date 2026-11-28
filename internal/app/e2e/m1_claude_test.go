@@ -1,8 +1,9 @@
-package main
+package e2e
 
 import (
 	"context"
 	"errors"
+	"github.com/andrewrong/foreman/internal/app"
 	"testing"
 	"time"
 
@@ -22,7 +23,7 @@ func TestClaudeHarnessWithoutSrtIsRefused(t *testing.T) {
 	_, ghURL := newFakeGitHub(t, func(string) string { return "" })
 	cfg := f.config(clk, ghURL, nil)
 	cfg.Harness, cfg.SrtPath = "claude", ""
-	app, err := Compose(ctx, cfg)
+	app, err := app.Compose(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

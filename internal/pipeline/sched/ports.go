@@ -9,7 +9,7 @@ import (
 )
 
 // The interfaces below are everything the scheduler asks of stages, the
-// workspace and the forge (D-078, MD-12). The composition root (cmd/foreman)
+// workspace and the forge (D-078, MD-12). The composition root (internal/app)
 // implements them over the stage, workspace, forge, harness and sandbox
 // packages and injects them; this package imports none of those. Stages hand
 // back event values (model.Event) and the scheduler alone calls

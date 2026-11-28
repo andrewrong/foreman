@@ -10,7 +10,7 @@ import (
 
 // memHalts is a HaltStore that keeps the flag in a variable that outlives the
 // Dir, standing in for global.db across a "restart" (the sqlite-backed store
-// is exercised end to end in cmd/foreman).
+// is exercised end to end in internal/app/e2e).
 type memHalts struct {
 	info  HaltInfo
 	set   bool

@@ -1,7 +1,8 @@
-package main
+package e2e
 
 import (
 	"context"
+	"github.com/andrewrong/foreman/internal/app"
 	"slices"
 	"strings"
 	"testing"
@@ -16,7 +17,7 @@ const step3 = reqID + "/S3"
 
 // seedMulti inserts a size-m requirement the way a planner would: two work
 // steps (S2 depends on S1) and the integrate step depending on both.
-func seedMulti(t *testing.T, app *App, clk clock.Clock) {
+func seedMulti(t *testing.T, app *app.App, clk clock.Clock) {
 	t.Helper()
 	ctx := context.Background()
 	req := model.Requirement{ID: reqID, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2,

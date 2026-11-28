@@ -1,10 +1,11 @@
-package main
+package e2e
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/app"
 	"os"
 	"path/filepath"
 	"slices"
@@ -110,20 +111,20 @@ func reviewerSays(verdict, path string, line int, problems ...string) scripted.S
 type scenario struct {
 	t    *testing.T
 	f    *fixture
-	app  *App
+	app  *app.App
 	clk  *clock.Fake
 	gh   *fakeGitHub
 	q    *scriptQueue
 	rows []string
 	// trace is "<step id> <RowID>" per step transition, in order.
 	trace []string
-	cfg   Config
+	cfg   app.Config
 }
 
 func newScenario(t *testing.T) *scenario { return newScenarioSeeded(t, seed) }
 
 // newScenarioSeeded is newScenario with another requirement and step set.
-func newScenarioSeeded(t *testing.T, seedFn func(*testing.T, *App, clock.Clock)) *scenario {
+func newScenarioSeeded(t *testing.T, seedFn func(*testing.T, *app.App, clock.Clock)) *scenario {
 	t.Helper()
 	f := newFixture(t)
 	s := &scenario{t: t, f: f, clk: clock.NewFake(time.Unix(1_800_000_000, 0)), q: newScriptQueue(t)}
@@ -140,7 +141,7 @@ func newScenarioSeeded(t *testing.T, seedFn func(*testing.T, *App, clock.Clock))
 	cfg.ScriptFor = s.q.pick
 	cfg.Guardrails = repoGuardrails(t)
 	s.cfg = cfg
-	app, err := Compose(context.Background(), cfg)
+	app, err := app.Compose(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

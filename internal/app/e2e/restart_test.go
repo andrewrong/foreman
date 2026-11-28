@@ -1,9 +1,10 @@
-package main
+package e2e
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"github.com/andrewrong/foreman/internal/app"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -65,12 +66,12 @@ func newCrashEnv(t *testing.T, block bool) *crashEnv {
 
 // open starts a daemon: a fresh Compose with an empty in-memory ledger, as a
 // new process would have.
-func (e *crashEnv) open() (*App, *ledger.Ledger) {
+func (e *crashEnv) open() (*app.App, *ledger.Ledger) {
 	e.t.Helper()
 	cfg := e.f.config(e.clk, e.ghURL, func(step string, ev state.Event, _ state.Outcome) {
 		e.events = append(e.events, step+" "+ev.Name)
 	})
-	app, err := Compose(context.Background(), cfg)
+	app, err := app.Compose(context.Background(), cfg)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -81,14 +82,14 @@ func (e *crashEnv) open() (*App, *ledger.Ledger) {
 // crash stops the daemon without cleaning up after it: no session is killed
 // and no lease is settled (Close only gives back the database handles and the
 // directory lock, which the operating system does on a real crash).
-func (e *crashEnv) crash(app *App) {
+func (e *crashEnv) crash(app *app.App) {
 	e.t.Helper()
 	if err := app.Close(); err != nil {
 		e.t.Fatal(err)
 	}
 }
 
-func (e *crashEnv) tick(app *App) {
+func (e *crashEnv) tick(app *app.App) {
 	e.t.Helper()
 	e.clk.Advance(time.Second)
 	if _, err := app.Sched.Tick(context.Background()); err != nil {
@@ -110,7 +111,7 @@ func (e *crashEnv) release() {
 // drive ticks until cond holds, at most 60 times. After each Tick it waits
 // for the sessions this daemon started to really exit (a goroutine on
 // os.Process.Wait, no sleeping).
-func (e *crashEnv) drive(app *App, cond func() bool) {
+func (e *crashEnv) drive(app *app.App, cond func() bool) {
 	e.t.Helper()
 	for i := 0; i < 60; i++ {
 		if cond() {
@@ -124,7 +125,7 @@ func (e *crashEnv) drive(app *App, cond func() bool) {
 	}
 }
 
-func (e *crashEnv) allDone(app *App) func() bool {
+func (e *crashEnv) allDone(app *app.App) func() bool {
 	return func() bool {
 		var open int
 		query(e.t, app, `SELECT COUNT(*) FROM steps WHERE state <> 'done'`, &open)
@@ -132,7 +133,7 @@ func (e *crashEnv) allDone(app *App) func() bool {
 	}
 }
 
-func (e *crashEnv) runRow(app *App, role string) (id, dir, status string, pid int) {
+func (e *crashEnv) runRow(app *app.App, role string) (id, dir, status string, pid int) {
 	e.t.Helper()
 	var p *int
 	err := app.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
@@ -147,7 +148,7 @@ func (e *crashEnv) runRow(app *App, role string) (id, dir, status string, pid in
 	return
 }
 
-func (e *crashEnv) count(app *App, q string, args ...any) int {
+func (e *crashEnv) count(app *app.App, q string, args ...any) int {
 	e.t.Helper()
 	var n int
 	err := app.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error { return tx.QueryRow(q, args...).Scan(&n) })
@@ -160,7 +161,7 @@ func (e *crashEnv) count(app *App, q string, args ...any) int {
 // assertOnce checks the invariants the restart must keep: the requirement is
 // done with one PR created and merged, every stage ran exactly once (no
 // duplicate Run), nothing is left running and the ledger holds nothing.
-func (e *crashEnv) assertOnce(app *App, led *ledger.Ledger, coderRuns int) {
+func (e *crashEnv) assertOnce(app *app.App, led *ledger.Ledger, coderRuns int) {
 	e.t.Helper()
 	e.gh.mu.Lock()
 	created, merges := len(e.gh.created), len(e.gh.merges)
@@ -209,7 +210,7 @@ func sameItems(a, b []ledger.Item) bool {
 }
 
 // coderStarted ticks the first daemon until the coder's session is running.
-func (e *crashEnv) coderStarted(app *App) (runID, dir string, pid int) {
+func (e *crashEnv) coderStarted(app *app.App) (runID, dir string, pid int) {
 	e.t.Helper()
 	e.tick(app)
 	runID, dir, status, pid := e.runRow(app, "coder")

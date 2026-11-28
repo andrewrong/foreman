@@ -1,4 +1,6 @@
-package main
+// Package app is the composition root: it wires the concrete stages, stores,
+// forge and harness into one daemon and runs its resident loop (D-093).
+package app
 
 import (
 	"context"
@@ -113,7 +115,7 @@ type App struct {
 	Mirror    *session.Mirror
 	Integ     *integrate.Dir
 	ProjectID string
-	cacheDir  string // FOREMAN_HOME/cache/<project>, the warm cache master
+	CacheDir  string // FOREMAN_HOME/cache/<project>, the warm cache master
 	// warmFailed is the head whose warm-up failed; it is not retried until
 	// the head moves (only one goroutine at a time touches it).
 	warmFailed string
@@ -124,12 +126,12 @@ type App struct {
 // Close releases the stores and their directory lock.
 func (a *App) Close() error { return a.Stores.Close() }
 
-// newGate builds the Gate. gate.New falls back to a private in-memory ledger
+// NewGate builds the Gate. gate.New falls back to a private in-memory ledger
 // when none is given (so forge and harness tests need not import ledger,
 // MD-6); production wiring must never get that silent fallback, because a
 // ledger the daemon cannot see breaks RC-2 recovery and the merge-slot
 // accounting.
-func newGate(o gate.Options) (*gate.Gate, error) {
+func NewGate(o gate.Options) (*gate.Gate, error) {
 	if o.Ledger == nil {
 		return nil, errors.New("compose: gate needs the daemon's ledger (RC-2); refusing the in-memory fallback")
 	}
@@ -173,7 +175,7 @@ func Compose(ctx context.Context, cfg Config) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	app := &App{Stores: stores, ProjectID: cfg.Project, Startup: checks, cacheDir: filepath.Join(cfg.Home, "cache", cfg.Project)}
+	app := &App{Stores: stores, ProjectID: cfg.Project, Startup: checks, CacheDir: filepath.Join(cfg.Home, "cache", cfg.Project)}
 	if err := app.wire(ctx, cfg); err != nil {
 		_ = stores.Close()
 		return nil, err
@@ -197,7 +199,7 @@ func Compose(ctx context.Context, cfg Config) (*App, error) {
 func (a *App) wire(ctx context.Context, cfg Config) error {
 	a.Meters = meter.NewStore()
 	var err error
-	if a.Gate, err = newGate(gate.Options{Clock: cfg.Clock, Config: meter.DefaultConfig(), Meters: a.Meters, Ledger: cfg.Ledger}); err != nil {
+	if a.Gate, err = NewGate(gate.Options{Clock: cfg.Clock, Config: meter.DefaultConfig(), Meters: a.Meters, Ledger: cfg.Ledger}); err != nil {
 		return err
 	}
 	c := client.New(client.Config{BaseURL: cfg.GitHubBase, Token: cfg.GitHubToken, Meters: a.Meters, Clock: cfg.Clock,
@@ -282,7 +284,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	a.Sched, err = sched.New(sched.Deps{
 		DB: a.Stores.Work, Engine: a.Engine, Clock: cfg.Clock, Gate: a.Gate, Meters: a.Meters,
 		Home: cfg.Home, Project: cfg.Project,
-		Slots:     sched.Slots{REST: client.ResREST, Write: client.ResWrite, Merge: mergeSlot(cfg.Repo)},
+		Slots:     sched.Slots{REST: client.ResREST, Write: client.ResWrite, Merge: MergeSlot(cfg.Repo)},
 		Forge:     forgeAdapter{ops: a.Ops, repo: cfg.Repo, integ: a.Integ},
 		Workspace: workspaceAdapter{git: a.Git, mirror: a.Mirror, integ: a.Integ, ident: sessionIdent},
 		Procs:     launchProcs{},

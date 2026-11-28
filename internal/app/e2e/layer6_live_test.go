@@ -1,4 +1,4 @@
-package main
+package e2e
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/app"
 	"os"
 	"path/filepath"
 	"strings"
@@ -126,29 +127,29 @@ func TestLayer6EndToEndLive(t *testing.T) {
 		defer w.Unlock()
 		w.events = append(w.events, fmt.Sprintf("%s %s %s -> %s/%s %s", cfg.Clock.Now().UTC().Format("15:04:05"), stepID, ev.Name, out.To.State, out.To.Stage, out.To.Reason))
 	}
-	app, err := Compose(budget, cfg)
+	fa, err := app.Compose(budget, cfg)
 	if err != nil {
 		t.Fatalf("compose: %s", e.redacted(err.Error()))
 	}
-	t.Cleanup(func() { app.Close() })
+	t.Cleanup(func() { fa.Close() })
 	// Whatever the pipeline did, the throwaway branch must not stay behind: the
 	// mirror is fetched, and the branch deleted (OP-14) only if it is still there.
 	t.Cleanup(func() {
 		ctx := context.Background()
-		if err := app.Mirror.Update(ctx); err != nil {
+		if err := fa.Mirror.Update(ctx); err != nil {
 			t.Errorf("cleanup: mirror update: %s (delete %s by hand if it exists)", e.redacted(err.Error()), branch)
-		} else if _, err := app.Mirror.BranchSHA(ctx, branch); err != nil {
+		} else if _, err := fa.Mirror.BranchSHA(ctx, branch); err != nil {
 			return // gone: nothing to delete
 		}
-		if err := app.Ops.RefDelete(ctx, ops.Call{Priority: gate.P2, Caller: gate.Caller{Project: "p", Stage: "layer6-cleanup"}}, cfg.Repo, branch); err != nil {
+		if err := fa.Ops.RefDelete(ctx, ops.Call{Priority: gate.P2, Caller: gate.Caller{Project: "p", Stage: "layer6-cleanup"}}, cfg.Repo, branch); err != nil {
 			t.Errorf("cleanup: delete remote branch %s by hand: %v", branch, err)
 		}
 	})
-	base, err := app.Mirror.DefaultBranch(budget)
+	base, err := fa.Mirror.DefaultBranch(budget)
 	if err != nil {
 		t.Fatal(err)
 	}
-	baseSHA, err := app.Mirror.BranchSHA(budget, base)
+	baseSHA, err := fa.Mirror.BranchSHA(budget, base)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,9 +176,9 @@ func TestLayer6EndToEndLive(t *testing.T) {
 	loopOut := &syncBuf{}
 	finished := make(chan error, 1)
 	go func() {
-		finished <- app.Serve(serveCtx, cfg, LoopOptions{Tick: live6Tick, Out: loopOut, OnTick: func(bool, error) {
+		finished <- fa.Serve(serveCtx, cfg, app.LoopOptions{Tick: live6Tick, Out: loopOut, OnTick: func(bool, error) {
 			w.scan()
-			ok, why := live6Progress(app)
+			ok, why := live6Progress(fa)
 			verdict.Lock()
 			verdict.ok, verdict.why = ok, why
 			verdict.Unlock()
@@ -199,13 +200,13 @@ func TestLayer6EndToEndLive(t *testing.T) {
 		t.Fatalf("requirement %s did not reach done (%s; budget %v, serve %v)", reqID, why, budget.Err(), serveErr)
 	}
 	w.report(t, loopOut.String()) // short enough to keep on success
-	assertLive6(t, app, e, w, cfg, reqID, fn, branch, base, baseSHA, draftName)
+	assertLive6(t, fa, e, w, cfg, reqID, fn, branch, base, baseSHA, draftName)
 }
 
 // live6Progress reports whether the requirement is done (every step done, one
 // pull request, merged) or stopped in a way the pipeline cannot leave without
 // the owner (a dropped step, a wait for rescue, access or hold, a hold).
-func live6Progress(app *App) (done bool, stopped string) {
+func live6Progress(app *app.App) (done bool, stopped string) {
 	var steps, open, dropped, held, prs, merged int
 	err := app.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
 		for q, dst := range map[string]*int{
@@ -234,7 +235,7 @@ func live6Progress(app *App) (done bool, stopped string) {
 }
 
 // assertLive6 judges the outcome by program.
-func assertLive6(t *testing.T, app *App, e live5Env, w *live6Watch, cfg Config, reqID, fn, branch, base, baseSHA, draftName string) {
+func assertLive6(t *testing.T, app *app.App, e live5Env, w *live6Watch, cfg app.Config, reqID, fn, branch, base, baseSHA, draftName string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
@@ -297,7 +298,7 @@ func assertLive6(t *testing.T, app *App, e live5Env, w *live6Watch, cfg Config, 
 
 // assertLive6Usage logs the cost of every model Run and the total, and
 // requires every coder and reviewer Run to have stored usage with its turns.
-func assertLive6Usage(t *testing.T, app *App) {
+func assertLive6Usage(t *testing.T, app *app.App) {
 	t.Helper()
 	var total float64
 	counts := map[string]int{}

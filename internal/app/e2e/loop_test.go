@@ -1,8 +1,9 @@
-package main
+package e2e
 
 import (
 	"bytes"
 	"context"
+	"github.com/andrewrong/foreman/internal/app"
 	"strings"
 	"sync"
 	"syscall"
@@ -43,14 +44,14 @@ type serving struct {
 	out    *syncBuf
 }
 
-func serve(t *testing.T, app *App, cfg Config, clk *clock.Fake, tick time.Duration, afterTick func()) *serving {
+func serve(t *testing.T, a *app.App, cfg app.Config, clk *clock.Fake, tick time.Duration, afterTick func()) *serving {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	sv := &serving{t: t, clk: clk, cancel: cancel, done: make(chan error, 1),
 		ticks: make(chan bool, 1000), beats: make(chan struct{}, 1000), out: &syncBuf{}}
 	t.Cleanup(cancel)
 	go func() {
-		sv.done <- app.Serve(ctx, cfg, LoopOptions{Tick: tick, Out: sv.out,
+		sv.done <- a.Serve(ctx, cfg, app.LoopOptions{Tick: tick, Out: sv.out,
 			OnTick: func(progressed bool, err error) {
 				if err != nil {
 					t.Errorf("tick error: %v", err)
@@ -87,7 +88,7 @@ func (sv *serving) stop() {
 func TestServeRunsRequirementToDoneAndRewarms(t *testing.T) {
 	t.Parallel()
 	s := newScenario(t)
-	warmedBefore := launch.WarmedCommit(s.app.cacheDir)
+	warmedBefore := launch.WarmedCommit(s.app.CacheDir)
 	s.f.pushMain(map[string]string{"OTHER.txt": "moves main\n"}, "main moves")
 	head := s.f.remoteSHA("refs/heads/main")
 	if warmedBefore == head {
@@ -125,7 +126,7 @@ func TestServeRunsRequirementToDoneAndRewarms(t *testing.T) {
 	if !strings.Contains(log, "cache-warm") {
 		t.Errorf("no re-warm line in the log\n%s", log)
 	}
-	if got := launch.WarmedCommit(s.app.cacheDir); got != head {
+	if got := launch.WarmedCommit(s.app.CacheDir); got != head {
 		t.Errorf("cache warmed at %q after the loop, want the default branch head %q", got, head)
 	}
 }
@@ -140,22 +141,22 @@ func TestServeHeartbeatEveryMinute(t *testing.T) {
 	<-sv.ticks
 	check := func(want time.Time) {
 		t.Helper()
-		got, err := ReadHeartbeat(s.cfg.Home)
+		got, err := app.ReadHeartbeat(s.cfg.Home)
 		if err != nil || !got.Equal(want) {
 			t.Fatalf("heartbeat = %v (%v), want %v", got, err, want)
 		}
 	}
 	check(start)
-	sv.clk.Advance(HeartbeatEvery - time.Second)
+	sv.clk.Advance(app.HeartbeatEvery - time.Second)
 	if len(sv.beats) != 0 {
 		t.Fatal("heartbeat written before the minute was up")
 	}
 	sv.clk.Advance(time.Second)
 	<-sv.beats
-	check(start.Add(HeartbeatEvery))
-	sv.clk.Advance(HeartbeatEvery)
+	check(start.Add(app.HeartbeatEvery))
+	sv.clk.Advance(app.HeartbeatEvery)
 	<-sv.beats
-	check(start.Add(2 * HeartbeatEvery))
+	check(start.Add(2 * app.HeartbeatEvery))
 	if got := sv.out.String(); got != "" {
 		t.Errorf("an idle loop wrote %q", got)
 	}
@@ -198,7 +199,7 @@ func TestServeShutdownLeavesSessionsDetached(t *testing.T) {
 	e.assertOnce(app2, led2, 1)
 }
 
-func noSeed(*testing.T, *App, clock.Clock) {}
+func noSeed(*testing.T, *app.App, clock.Clock) {}
 
 // A head that failed to warm is not tried again until the head moves, so a
 // broken toolchain does not recompile on every tick.

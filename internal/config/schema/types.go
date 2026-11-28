@@ -39,7 +39,7 @@ type Effective struct {
 	Projects map[string]Project
 }
 
-// Models returns role -> model name, the shape cmd/foreman Config.Models uses.
+// Models returns role -> model name, the shape internal/app Config.Models uses.
 func (e *Effective) Models() map[string]string {
 	m := make(map[string]string, len(e.Roles))
 	for name, r := range e.Roles {

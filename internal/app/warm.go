@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"context"
@@ -46,7 +46,7 @@ func (a *App) warmIfAdvanced(ctx context.Context, cfg Config) (recover.Check, bo
 	if err != nil {
 		return warmBad("%v", err), true
 	}
-	if launch.WarmedCommit(a.cacheDir) == sha {
+	if launch.WarmedCommit(a.CacheDir) == sha {
 		return recover.Check{Name: warmCheck, OK: true, Detail: "up to date at " + sha[:12]}, false
 	}
 	if a.warmFailed == sha {
@@ -63,7 +63,7 @@ func (a *App) warm(ctx context.Context, cfg Config, sha string) recover.Check {
 	if err := a.Integ.SyncFromMirror(ctx); err != nil {
 		return warmBad("sync integration dir: %v", err)
 	}
-	tmp, err := os.MkdirTemp(a.cacheDir, ".src-")
+	tmp, err := os.MkdirTemp(a.CacheDir, ".src-")
 	if err != nil {
 		return warmBad("%v", err)
 	}
@@ -82,7 +82,7 @@ func (a *App) warm(ctx context.Context, cfg Config, sha string) recover.Check {
 			path = strings.Join(tc.Path, ":") + ":" + path
 		}
 	}
-	if _, err := launch.WarmCache(ctx, launch.Warm{Master: a.cacheDir, Src: src, Commit: sha, Path: path, Environ: cfg.Environ}); err != nil {
+	if _, err := launch.WarmCache(ctx, launch.Warm{Master: a.CacheDir, Src: src, Commit: sha, Path: path, Environ: cfg.Environ}); err != nil {
 		return warmBad("%v", err)
 	}
 	return recover.Check{Name: warmCheck, OK: true, Detail: "warmed at " + sha[:12]}

@@ -1,7 +1,8 @@
-package main
+package e2e
 
 import (
 	"context"
+	"github.com/andrewrong/foreman/internal/app"
 	"slices"
 	"testing"
 	"time"
@@ -21,7 +22,7 @@ func TestM1RedBaseHoldsMergeUntilGreen(t *testing.T) {
 	var rows []string
 	gh, ghURL := newFakeGitHub(t, func(branch string) string { return f.remoteSHA("refs/heads/" + branch) })
 	gh.baseConclusion = "failure"
-	app, err := Compose(ctx, f.config(clk, ghURL, func(_ string, _ state.Event, out state.Outcome) { rows = append(rows, out.RowID) }))
+	app, err := app.Compose(ctx, f.config(clk, ghURL, func(_ string, _ state.Event, out state.Outcome) { rows = append(rows, out.RowID) }))
 	if err != nil {
 		t.Fatal(err)
 	}

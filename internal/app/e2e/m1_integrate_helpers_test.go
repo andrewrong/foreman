@@ -1,4 +1,4 @@
-package main
+package e2e
 
 import (
 	"context"
@@ -24,7 +24,7 @@ import (
 // project is treated as foreman itself, so the foreman-scoped globs apply).
 func repoGuardrails(t *testing.T) []model.Guardrail {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "spec", "guardrails.yaml"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "spec", "guardrails.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}

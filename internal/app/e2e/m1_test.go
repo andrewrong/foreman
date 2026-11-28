@@ -1,9 +1,10 @@
-package main
+package e2e
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"github.com/andrewrong/foreman/internal/app"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -138,9 +139,9 @@ func (f *fixture) remoteSHA(ref string) string {
 	return out
 }
 
-func (f *fixture) config(clk clock.Clock, ghURL string, on func(string, state.Event, state.Outcome)) Config {
+func (f *fixture) config(clk clock.Clock, ghURL string, on func(string, state.Event, state.Outcome)) app.Config {
 	seedWarmCache(f.t, f.home, "p", f.remoteSHA("refs/heads/main"))
-	return Config{
+	return app.Config{
 		Home: f.home, Project: "p", Remote: f.remote, Repo: ops.Repo{Owner: "acme", Name: "widgets"},
 		GitHubBase: ghURL, GitHubToken: "test-token", Clock: clk, Harness: "scripted",
 		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
@@ -153,7 +154,7 @@ func (f *fixture) config(clk clock.Clock, ghURL string, on func(string, state.Ev
 
 // seed inserts the fast-lane requirement: size s, one build step and its
 // integrate step.
-func seed(t *testing.T, app *App, clk clock.Clock) {
+func seed(t *testing.T, app *app.App, clk clock.Clock) {
 	t.Helper()
 	ctx := context.Background()
 	req := model.Requirement{ID: reqID, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2,
@@ -175,7 +176,7 @@ func seed(t *testing.T, app *App, clk clock.Clock) {
 	}
 }
 
-func query(t *testing.T, app *App, q string, dst ...any) {
+func query(t *testing.T, app *app.App, q string, dst ...any) {
 	t.Helper()
 	err := app.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error { return tx.QueryRow(q).Scan(dst...) })
 	if err != nil {
@@ -184,7 +185,7 @@ func query(t *testing.T, app *App, q string, dst ...any) {
 }
 
 // tickUntilDone ticks the scheduler (at most 40 times) until every step is done.
-func tickUntilDone(t *testing.T, ctx context.Context, app *App, clk *clock.Fake) bool {
+func tickUntilDone(t *testing.T, ctx context.Context, app *app.App, clk *clock.Fake) bool {
 	t.Helper()
 	done := false
 	for tick := 1; tick <= 40 && !done; tick++ {
@@ -229,7 +230,7 @@ func TestM1FastLane(t *testing.T) {
 		rows = append(rows, out.RowID)
 		t.Logf("transition %-8s %-12s -> RowID %-4s state=%s stage=%s reason=%s", stepID, ev.Name, out.RowID, out.To.State, out.To.Stage, out.To.Reason)
 	})
-	app, err := Compose(ctx, cfg)
+	app, err := app.Compose(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,7 +333,7 @@ func TestM1FastLane(t *testing.T) {
 
 func TestComposeRefusesNilLedgerAndLongHome(t *testing.T) {
 	t.Parallel()
-	if _, err := newGate(gate.Options{}); err == nil {
+	if _, err := app.NewGate(gate.Options{}); err == nil {
 		t.Fatal("gate built without a ledger")
 	}
 	f := newFixture(t)
@@ -340,18 +341,18 @@ func TestComposeRefusesNilLedgerAndLongHome(t *testing.T) {
 	_, ghURL := newFakeGitHub(t, func(string) string { return "" })
 	cfg := f.config(clk, ghURL, nil)
 	cfg.Ledger = nil
-	if _, err := Compose(context.Background(), cfg); err == nil {
+	if _, err := app.Compose(context.Background(), cfg); err == nil {
 		t.Fatal("Compose accepted a nil Ledger")
 	}
 	cfg = f.config(clk, ghURL, nil)
 	cfg.Home = "/tmp/" + strings.Repeat("x", 60)
-	if _, err := Compose(context.Background(), cfg); err == nil {
+	if _, err := app.Compose(context.Background(), cfg); err == nil {
 		t.Fatal("Compose accepted a FOREMAN_HOME too long for the srt socket path")
 	}
 	// D-074: session_git is an owner key; there is no built-in identity.
 	cfg = f.config(clk, ghURL, nil)
 	cfg.SessionGit = wsgit.Identity{}
-	if _, err := Compose(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "session_git") {
+	if _, err := app.Compose(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "session_git") {
 		t.Fatalf("Compose without session_git: %v", err)
 	}
 }

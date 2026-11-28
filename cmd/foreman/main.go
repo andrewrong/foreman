@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/andrewrong/foreman/internal/app"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 )
 
@@ -27,12 +28,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "daemon" {
 		fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
 		fs.SetOutput(stderr)
-		tick := fs.Duration("tick", DefaultTick, "pause between scheduler rounds")
+		tick := fs.Duration("tick", app.DefaultTick, "pause between scheduler rounds")
 		if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 || *tick <= 0 {
 			fmt.Fprintln(stderr, "usage: foreman daemon [--tick <duration>]")
 			return 2
 		}
-		return runDaemon(context.Background(), os.Getenv("FOREMAN_HOME"), *tick, stdout, stderr)
+		return app.RunDaemon(context.Background(), os.Getenv("FOREMAN_HOME"), *tick, stdout, stderr)
 	}
 	fmt.Fprintln(stderr, "usage: foreman version | daemon")
 	return 2
