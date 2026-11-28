@@ -674,3 +674,10 @@ decisions:
     amends: D-012
     enforced_by: "test:intake-telegram-turn"
     status: active
+
+  - id: D-099
+    date: 2026-11-29
+    amends: D-093
+    statement: "（C-03 容量：internal/pipeline/state 到 3000 行上限）① MD-8 放宽一处：state 可以导入唯一一个纯计算的叶子 package internal/pipeline/state/decide（类型、Decide、DecideReq 与生成的转移表；不导入本仓库除 spec 外的任何 package、不访问数据库），tablegen 生成到 decide；C-01 的写者检查仍覆盖整个 state/ 目录；② D-093 的 e2e 拆为多个只含测试的 package（e2e、e2e/retry、e2e/merge、e2e/loop、e2e/live），共用的测试夹具放在非测试 package internal/app/e2e/kit，只允许被 internal/app/e2e/ 下的测试导入"
+    enforced_by: "test:module-deps"
+    status: active
