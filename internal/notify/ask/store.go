@@ -1,0 +1,143 @@
+package ask
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
+)
+
+const timeLayout = "2006-01-02T15:04:05.000000000Z07:00"
+
+// ErrUnknownAsk is returned for a tap on an id that is not in the store.
+var ErrUnknownAsk = errors.New("ask: unknown ask id")
+
+// Store reads asks and the notify queue of work.db. The only thing it writes
+// is the queue's sent marker: ask state itself is Transition's.
+type Store struct {
+	DB    *sqlite.DB
+	Clock clock.Clock
+}
+
+// Row is an ask with the state a tap is judged against.
+type Row struct {
+	Ask
+	Status, Answer string
+}
+
+// Notice is one unsent notify_queue message (alert_starved, notify effects).
+type Notice struct {
+	ID                        int64
+	Kind, ReqID, Subject, Msg string
+}
+
+const askColumns = `id, req_id, h_item, subject, what, changes, checked, options, recommended, status, COALESCE(answer, '')`
+
+func scanAsk(row interface{ Scan(...any) error }) (Row, error) {
+	var r Row
+	var opts string
+	if err := row.Scan(&r.ID, &r.ReqID, &r.HItem, &r.Subject, &r.What, &r.Changes, &r.Checked, &opts,
+		&r.Recommended, &r.Status, &r.Answer); err != nil {
+		return Row{}, err
+	}
+	var raw []struct{ ID, Label string }
+	if err := json.Unmarshal([]byte(opts), &raw); err != nil {
+		return Row{}, fmt.Errorf("ask %s: options: %w", r.ID, err)
+	}
+	for _, o := range raw {
+		r.Options = append(r.Options, Option(o))
+	}
+	return r, nil
+}
+
+// Get returns one ask by id, whatever its status.
+func (s Store) Get(ctx context.Context, id string) (Row, error) {
+	var r Row
+	err := s.DB.Read(ctx, func(tx *sql.Tx) error {
+		var err error
+		r, err = scanAsk(tx.QueryRowContext(ctx, `SELECT `+askColumns+` FROM asks WHERE id = ?`, id))
+		return err
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return Row{}, ErrUnknownAsk
+	}
+	return r, err
+}
+
+// Unsent returns the open asks that no message has been sent for yet.
+func (s Store) Unsent(ctx context.Context) ([]Ask, error) {
+	var out []Ask
+	err := s.DB.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT `+askColumns+` FROM v_open_asks a
+			WHERE NOT EXISTS (SELECT 1 FROM notify_queue n WHERE n.kind = 'ask' AND n.subject = a.id)
+			ORDER BY sent_at, id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			r, err := scanAsk(rows)
+			if err != nil {
+				return err
+			}
+			out = append(out, r.Ask)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+// OpenCount is the number of open asks. Every pending count (Telegram, CLI,
+// web) reads the v_open_asks view and nothing else (D-012, D-071).
+func (s Store) OpenCount(ctx context.Context) (n int, err error) {
+	err = s.DB.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM v_open_asks`).Scan(&n)
+	})
+	return n, err
+}
+
+// MarkAskSent records that the message for a went out, so a restart does not
+// send it again.
+func (s Store) MarkAskSent(ctx context.Context, a Ask) error {
+	now := s.Clock.Now().UTC().Format(timeLayout)
+	return s.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at, sent_at)
+			VALUES ('ask', ?, ?, '', ?, ?)`, a.ReqID, a.ID, now, now)
+		return err
+	})
+}
+
+// Notices returns the unsent queue messages, oldest first.
+func (s Store) Notices(ctx context.Context) ([]Notice, error) {
+	var out []Notice
+	err := s.DB.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT id, kind, req_id, subject, message FROM notify_queue
+			WHERE sent_at IS NULL AND kind <> 'ask' ORDER BY id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var n Notice
+			if err := rows.Scan(&n.ID, &n.Kind, &n.ReqID, &n.Subject, &n.Msg); err != nil {
+				return err
+			}
+			out = append(out, n)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+// MarkNoticeSent stamps a queue message as sent.
+func (s Store) MarkNoticeSent(ctx context.Context, id int64) error {
+	now := s.Clock.Now().UTC().Format(timeLayout)
+	return s.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE notify_queue SET sent_at = ? WHERE id = ?`, now, id)
+		return err
+	})
+}

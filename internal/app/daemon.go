@@ -111,6 +111,11 @@ func RunDaemon(ctx context.Context, home string, tick time.Duration, stdout, std
 		return fail(err)
 	}
 	defer app.Close()
+	notify, nc, err := app.SetupNotify(cfg)
+	if err != nil {
+		return fail(err)
+	}
+	app.Startup = append(app.Startup, nc)
 	for _, c := range app.Startup {
 		fmt.Fprintln(stdout, c)
 	}
@@ -132,6 +137,8 @@ func RunDaemon(ctx context.Context, home string, tick time.Duration, stdout, std
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	go func() { <-ctx.Done(); stop() }()
 	defer stop()
+	waitNotify := notify.Start(ctx)
+	defer func() { stop(); waitNotify() }() // the loop below may return before ctx is done
 	go func() {
 		defer close(apiDone)
 		if err := server.Serve(ctx, apiLn, src.Handler()); err != nil {

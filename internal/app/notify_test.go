@@ -1,0 +1,210 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/notify/ask"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
+)
+
+// These tests run the notify path against the real state machine: the asks
+// are made by Transition (owner_trigger) and answered through ownerAnswer, so
+// "tap reaches state" is proven on the real thing. The notify packages cannot
+// seed requirements themselves (C-01, MD-10).
+
+func notifyApp(t *testing.T, start time.Time) (*App, *clock.Fake) {
+	t.Helper()
+	clk := clock.NewFake(start)
+	s, err := sqlite.Open(context.Background(), t.TempDir(), clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	return &App{Stores: s, Engine: state.NewEngine(clk, state.Config{})}, clk
+}
+
+// openAsk creates requirement id and lets Transition open an ask for it. It
+// returns the ask id.
+func openAsk(t *testing.T, a *App, id string, content ...*state.AskContent) string {
+	t.Helper()
+	ctx := context.Background()
+	r := model.Requirement{ID: id, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2,
+		SpecVersion: 1, Branch: "foreman/" + id, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS,
+		Spec: model.Spec{Title: "t", Goal: "g", Change: []string{"c"},
+			Outcome: []model.Acceptance{{ID: "A1", EARS: "e", Verify: model.VerifyTest, VerifyDetail: "d", SandboxOK: true}}}}
+	if err := state.InsertRequirement(ctx, a.Stores.Work, r); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Engine.TransitionReq(ctx, a.Stores.Work, id, state.Event{Name: "owner_trigger", Ask: append(content, nil)[0]}); err != nil {
+		t.Fatal(err)
+	}
+	var askID string
+	err := a.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT id FROM asks WHERE req_id = ?`, id).Scan(&askID)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return askID
+}
+
+func reqHold(t *testing.T, a *App, id string) (h string) {
+	t.Helper()
+	err := a.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT hold FROM requirements WHERE id = ?`, id).Scan(&h)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func TestNotifyTapReachesState(t *testing.T) {
+	a, clk := notifyApp(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
+	ctx := context.Background()
+	askID := openAsk(t, a, "R1")
+	st := ask.Store{DB: a.Stores.Work, Clock: clk}
+	row, err := st.Get(ctx, askID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := row.Ask.Validate(); err != nil {
+		t.Fatalf("an ask made by the state machine must pass the D-012 format: %v", err)
+	}
+	if reqHold(t, a, "R1") != "owner" {
+		t.Fatalf("hold = %q before the tap", reqHold(t, a, "R1"))
+	}
+	an := ask.Answerer{Store: st, Deliver: a.ownerAnswer}
+	res, err := an.Answer(ctx, askID, "drop")
+	if err != nil || res.Stale {
+		t.Fatalf("tap: %+v, %v", res, err)
+	}
+	if h := reqHold(t, a, "R1"); h != "none" {
+		t.Errorf("hold = %q after [drop]: the owner_answer did not reach the state machine", h)
+	}
+	if row, _ = st.Get(ctx, askID); row.Status != "answered" || row.Answer != "drop" {
+		t.Errorf("ask row %+v", row.Ask)
+	}
+	if res, err := an.Answer(ctx, askID, "resume"); err != nil || !res.Stale || !strings.Contains(res.Summary(), "Already handled") {
+		t.Errorf("second tap: %+v, %v; want stale", res, err)
+	}
+	if _, err := an.Answer(ctx, "Q-none", "drop"); !errors.Is(err, ask.ErrUnknownAsk) {
+		t.Errorf("unknown ask: %v", err)
+	}
+}
+
+func TestAskCountsSingleSource(t *testing.T) {
+	a, clk := notifyApp(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
+	st := ask.Store{DB: a.Stores.Work, Clock: clk}
+	openAsk(t, a, "R1")
+	openAsk(t, a, "R2")
+	third := openAsk(t, a, "R3")
+	if _, err := (ask.Answerer{Store: st, Deliver: a.ownerAnswer}).Answer(context.Background(), third, "drop"); err != nil {
+		t.Fatal(err)
+	}
+	n, err := st.OpenCount(context.Background())
+	unsent, uerr := st.Unsent(context.Background())
+	if err != nil || uerr != nil || n != 2 || len(unsent) != n {
+		t.Fatalf("OpenCount = %d, Unsent = %d asks (%v, %v); want 2 and the same two", n, len(unsent), err, uerr)
+	}
+}
+
+type recorder struct {
+	asks, texts []string
+	fail        error
+}
+
+func (r *recorder) SendAsk(_ context.Context, a ask.Ask) error {
+	if r.fail != nil {
+		return r.fail
+	}
+	r.asks = append(r.asks, a.ID)
+	return nil
+}
+
+func (r *recorder) SendText(_ context.Context, s string) error {
+	r.texts = append(r.texts, s)
+	return nil
+}
+
+func TestNotifyQuietHoursQueue(t *testing.T) {
+	a, clk := notifyApp(t, time.Date(2026, 11, 28, 23, 0, 0, 0, time.UTC))
+	ctx := context.Background()
+	q, err := ask.Config{QuietStart: "22:00", QuietEnd: "07:00"}.Quiet()
+	if err != nil {
+		t.Fatal(err)
+	}
+	openAsk(t, a, "R1")
+	err = a.Stores.Work.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('notify', 'R1', 'R1', 'parked', 't')`)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := &recorder{}
+	p := &ask.Pump{Store: ask.Store{DB: a.Stores.Work, Clock: clk}, Out: out, Quiet: q, Clock: clk}
+
+	if n, err := p.Tick(ctx); n != 0 || err != nil {
+		t.Fatalf("inside quiet hours: sent %d, %v", n, err)
+	}
+	clk.Advance(7 * time.Hour) // 06:00, still quiet
+	if n, _ := p.Tick(ctx); n != 0 {
+		t.Fatalf("06:00: sent %d", n)
+	}
+	clk.Advance(time.Hour) // 07:00
+	if n, err := p.Tick(ctx); n != 2 || err != nil {
+		t.Fatalf("after quiet hours: sent %d, %v; want the ask and the notice", n, err)
+	}
+	if len(out.asks) != 1 || len(out.texts) != 1 {
+		t.Fatalf("sent asks=%v texts=%v", out.asks, out.texts)
+	}
+	if n, _ := p.Tick(ctx); n != 0 {
+		t.Fatalf("second tick re-sent %d", n)
+	}
+}
+
+func TestNotifyRetriesFailedSend(t *testing.T) {
+	a, clk := notifyApp(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
+	openAsk(t, a, "R1")
+	out := &recorder{fail: errors.New("down")}
+	p := &ask.Pump{Store: ask.Store{DB: a.Stores.Work, Clock: clk}, Out: out, Clock: clk}
+	if _, err := p.Tick(context.Background()); err == nil {
+		t.Fatal("failure not reported")
+	}
+	out.fail = nil
+	if n, err := p.Tick(context.Background()); n != 1 || err != nil {
+		t.Fatalf("retry: sent %d, %v", n, err)
+	}
+}
+
+func TestNotifyOffLines(t *testing.T) {
+	a, clk := notifyApp(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
+	home := t.TempDir()
+	cfg := Config{Home: home, Clock: clk, SecretsDir: t.TempDir()}
+	run, c, err := a.SetupNotify(cfg)
+	if err != nil || run != nil || !strings.Contains(c.String(), "off: no chat_id") {
+		t.Fatalf("no notify.toml: %v %v %v", run, c, err)
+	}
+	if err := os.MkdirAll(filepath.Join(home, "config"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ask.ConfigPath(home), []byte("chat_id = 5\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run, c, err = a.SetupNotify(cfg)
+	if err != nil || run != nil || !strings.Contains(c.String(), "off: no foreman.telegram.token") {
+		t.Fatalf("no token file: %v %v %v", run, c, err)
+	}
+	run.Start(context.Background())() // a nil run is a no-op
+}

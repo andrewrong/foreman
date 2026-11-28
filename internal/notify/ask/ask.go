@@ -1,0 +1,105 @@
+// Package ask turns OwnerAsk rows (E-ASK) into owner messages and owner taps
+// into answers (D-012). It knows nothing about Telegram: a Sender carries the
+// message, and a Deliver function (wired by the daemon) hands the answer to
+// the state machine, so only Transition writes state (C-01).
+package ask
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// MaxCallbackData is Telegram's limit for a button's callback data, in bytes.
+const MaxCallbackData = 64
+
+const callbackPrefix = "ask|"
+
+// Option is one button of an ask.
+type Option struct{ ID, Label string }
+
+// Ask is the owner-facing content of one E-ASK row.
+type Ask struct {
+	ID, ReqID, HItem, Subject string
+	What, Changes, Checked    string
+	Options                   []Option
+	Recommended               string
+}
+
+// Validate enforces the one ask format of D-012: 2 or 3 options, exactly one
+// of them recommended, and the what/changes/checked fields filled in.
+func (a Ask) Validate() error {
+	var errs []error
+	if a.ID == "" || strings.ContainsAny(a.ID, "|\n") {
+		errs = append(errs, errors.New("id is empty or contains | or a newline"))
+	}
+	for _, f := range []struct{ name, val string }{{"what", a.What}, {"changes", a.Changes}, {"checked", a.Checked}} {
+		if strings.TrimSpace(f.val) == "" {
+			errs = append(errs, fmt.Errorf("%s is empty", f.name))
+		}
+	}
+	if n := len(a.Options); n < 2 || n > 3 {
+		errs = append(errs, fmt.Errorf("%d options, want 2 or 3", n))
+	}
+	seen, rec := map[string]bool{}, 0
+	for _, o := range a.Options {
+		switch {
+		case o.ID == "" || strings.Contains(o.ID, "|") || o.Label == "":
+			errs = append(errs, fmt.Errorf("option %q needs an id without | and a label", o.ID))
+		case seen[o.ID]:
+			errs = append(errs, fmt.Errorf("option %q twice", o.ID))
+		case len(CallbackData(a.ID, o.ID)) > MaxCallbackData:
+			errs = append(errs, fmt.Errorf("option %q: callback data longer than %d bytes", o.ID, MaxCallbackData))
+		}
+		seen[o.ID] = true
+		if o.ID == a.Recommended {
+			rec++
+		}
+	}
+	if rec != 1 {
+		errs = append(errs, fmt.Errorf("recommended %q is not one of the options", a.Recommended))
+	}
+	if err := errors.Join(errs...); err != nil {
+		return fmt.Errorf("ask %s: %w", a.ID, err)
+	}
+	return nil
+}
+
+// Text is the message body: plain text, so nothing needs escaping.
+func (a Ask) Text() string {
+	return fmt.Sprintf("%s (%s) needs you\nWhat: %s\nChanges: %s\nChecked: %s\nRecommended: %s",
+		a.ID, a.HItem, a.What, a.Changes, a.Checked, a.label(a.Recommended))
+}
+
+func (a Ask) label(optionID string) string {
+	for _, o := range a.Options {
+		if o.ID == optionID {
+			return o.Label
+		}
+	}
+	return optionID
+}
+
+// ButtonLabel is the text of the button for o; the recommended one is marked.
+func (a Ask) ButtonLabel(o Option) string {
+	if o.ID == a.Recommended {
+		return "★ " + o.Label
+	}
+	return o.Label
+}
+
+// CallbackData encodes a tap on option optionID of ask askID.
+func CallbackData(askID, optionID string) string { return callbackPrefix + askID + "|" + optionID }
+
+// CallbackPrefix is what every ask button's callback data starts with.
+func CallbackPrefix() string { return callbackPrefix }
+
+// ParseCallback decodes CallbackData.
+func ParseCallback(data string) (askID, optionID string, ok bool) {
+	rest, ok := strings.CutPrefix(data, callbackPrefix)
+	if !ok {
+		return "", "", false
+	}
+	askID, optionID, ok = strings.Cut(rest, "|")
+	return askID, optionID, ok && askID != "" && optionID != ""
+}

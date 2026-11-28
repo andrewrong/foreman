@@ -1,0 +1,121 @@
+package ask
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/clock"
+)
+
+// Sender carries messages to the owner. Implementations never log message
+// text.
+type Sender interface {
+	SendAsk(ctx context.Context, a Ask) error
+	SendText(ctx context.Context, text string) error
+}
+
+// DefaultEvery is how often the Pump looks for new asks and notices.
+const DefaultEvery = 10 * time.Second
+
+// Pump sends open asks and queued notices through Out, outside quiet hours.
+// Everything that comes up inside the quiet window waits in the store and goes
+// out on the first tick after it ends. A failed send is retried on the next
+// tick; nothing is marked sent before the Sender returned nil.
+type Pump struct {
+	Store Store
+	Out   Sender
+	Quiet Quiet
+	Clock clock.Clock
+	Every time.Duration                    // zero: DefaultEvery
+	Logf  func(format string, args ...any) // errors only; may be nil
+
+	lastErr string
+	bad     map[string]bool // asks refused by Validate, logged once
+}
+
+// Tick sends what is due and returns how many messages went out.
+func (p *Pump) Tick(ctx context.Context) (int, error) {
+	if p.Quiet.Active(p.Clock.Now()) {
+		return 0, nil
+	}
+	sent := 0
+	asks, err := p.Store.Unsent(ctx)
+	if err != nil {
+		return sent, err
+	}
+	for _, a := range asks {
+		if verr := a.Validate(); verr != nil {
+			p.refuse(a.ID, verr)
+			continue
+		}
+		if err := p.Out.SendAsk(ctx, a); err != nil {
+			return sent, fmt.Errorf("send ask %s: %w", a.ID, err)
+		}
+		if err := p.Store.MarkAskSent(ctx, a); err != nil {
+			return sent, err
+		}
+		sent++
+	}
+	notices, err := p.Store.Notices(ctx)
+	if err != nil {
+		return sent, err
+	}
+	for _, n := range notices {
+		text := fmt.Sprintf("%s: %s (%s)", n.Kind, n.Msg, n.Subject)
+		if err := p.Out.SendText(ctx, text); err != nil {
+			return sent, fmt.Errorf("send notice %d: %w", n.ID, err)
+		}
+		if err := p.Store.MarkNoticeSent(ctx, n.ID); err != nil {
+			return sent, err
+		}
+		sent++
+	}
+	return sent, nil
+}
+
+func (p *Pump) refuse(id string, err error) {
+	if p.bad == nil {
+		p.bad = map[string]bool{}
+	}
+	if !p.bad[id] {
+		p.bad[id] = true
+		p.logf("notify: not sending %v", err)
+	}
+}
+
+func (p *Pump) logf(format string, args ...any) {
+	if p.Logf != nil {
+		p.Logf(format, args...)
+	}
+}
+
+// Run ticks every p.Every on p.Clock until ctx is done. A failing tick is
+// logged once for as long as it repeats unchanged.
+func (p *Pump) Run(ctx context.Context) {
+	every := p.Every
+	if every <= 0 {
+		every = DefaultEvery
+	}
+	t := p.Clock.NewTimer(0)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C():
+		}
+		_, err := p.Tick(ctx)
+		switch {
+		case err == nil:
+			p.lastErr = ""
+		case errors.Is(err, context.Canceled):
+			return
+		case err.Error() != p.lastErr:
+			p.lastErr = err.Error()
+			p.logf("notify: %v", err)
+		}
+		t.Reset(every)
+	}
+}
