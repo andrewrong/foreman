@@ -64,6 +64,9 @@ func New(cfg Config) (*Notifier, error) {
 		bot.WithAllowedUpdates(bot.AllowedUpdates{"callback_query"}),
 		bot.WithMiddlewares(n.recordOffset),
 		bot.WithErrorsHandler(n.logLibError),
+		// The library's default handler logs the whole update (message text included);
+		// updates other than ask taps are dropped silently.
+		bot.WithDefaultHandler(func(context.Context, *bot.Bot, *models.Update) {}),
 		bot.WithCallbackQueryDataHandler(ask.CallbackPrefix(), bot.MatchTypePrefix, n.onTap),
 	}
 	if cfg.ServerURL != "" {

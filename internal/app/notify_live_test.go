@@ -2,9 +2,10 @@ package app
 
 import (
 	"context"
+	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,7 +38,10 @@ func TestTelegramLive(t *testing.T) {
 		t.Fatalf("read token file: %v", err)
 	}
 	a, clk := notifyApp(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
-	askID := openAsk(t, a, "R1", &state.AskContent{
+	// A distinct requirement id per run, so a tap on a message left over from an
+	// earlier run (same fresh-database ask id) cannot answer this run's ask.
+	reqID := fmt.Sprintf("R%d", 1000+rand.IntN(9000))
+	askID := openAsk(t, a, reqID, &state.AskContent{
 		What: "Live test: tap any button", Changes: "nothing, this is a test", Checked: "TestTelegramLive",
 		Options:     []state.AskOption{{ID: "resume", Label: "Yes, resume"}, {ID: "drop", Label: "No, terminate"}},
 		Recommended: "resume"})
@@ -48,7 +52,7 @@ func TestTelegramLive(t *testing.T) {
 	offsetFile := filepath.Join(t.TempDir(), "offset")
 	n, err := telegram.New(telegram.Config{Token: strings.TrimSpace(string(raw)), ChatID: chat, OffsetFile: offsetFile,
 		Answerer: ask.Answerer{Store: st, Deliver: a.ownerAnswer},
-		Logf:     func(f string, _ ...any) { mu.Lock(); logged = append(logged, f); mu.Unlock() }})
+		Logf:     func(f string, args ...any) { mu.Lock(); logged = append(logged, fmt.Sprintf(f, args...)); mu.Unlock() }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,22 +67,27 @@ func TestTelegramLive(t *testing.T) {
 	}
 	t.Log("ask sent; tap a button in the chat (5 minutes)")
 
-	// The offset is saved only after the handler (answer and edit) returned.
-	for ctx.Err() == nil {
-		if b, err := os.ReadFile(offsetFile); err == nil && len(b) > 0 {
+	// Wait for the ask itself to be answered: messages already waiting on the bot
+	// (a "/start", a "hi") also advance the offset, so the offset is no signal.
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
+		row, err := st.Get(context.Background(), askID)
+		if err == nil && row.Status == "answered" {
+			if row.Answer != "resume" && row.Answer != "drop" {
+				t.Fatalf("answer %q", row.Answer)
+			}
+			t.Logf("answered: %s", row.Answer)
 			break
 		}
-		runtime.Gosched()
-	}
-	if ctx.Err() != nil {
-		t.Fatal("no tap within 5 minutes")
+		select {
+		case <-ctx.Done():
+			t.Fatal("no tap within 5 minutes")
+		case <-tick.C:
+		}
 	}
 	cancel()
 	<-done
-	row, err := st.Get(context.Background(), askID)
-	if err != nil || row.Status != "answered" || (row.Answer != "resume" && row.Answer != "drop") {
-		t.Fatalf("ask row after tap: %+v %v", row, err)
-	}
 	mu.Lock()
 	defer mu.Unlock()
 	for _, l := range logged {
