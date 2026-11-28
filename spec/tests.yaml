@@ -344,6 +344,9 @@ tests:
   - D-054
   - D-057
   - D-060
+- name: test:status-shows-daemon-state
+  covers:
+  - D-095
 - name: test:store-single-writer
   covers:
   - D-004
@@ -384,4 +387,5 @@ not_in_code:
 - test:reviewer-context-delta-only
 - test:sandbox-layout-policy
 - test:selfupdate-rollback
+- test:status-shows-daemon-state
 - test:web-no-github-import

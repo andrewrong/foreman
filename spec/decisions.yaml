@@ -648,3 +648,9 @@ decisions:
     statement: "（第 6 层真实运行后，owner 2026-11-28 同意）合并的收尾：① squash 合并的提交信息末尾加 Co-authored-by 行，取 session_git.name 与 session_git.email，使 AI 写的提交在默认分支上可辨认（PR 由 owner 的 PAT 打开，squash 提交的作者归 owner）；② 合并成功后删除需求的远程分支（OP-14），删除失败只记录、不影响需求完成"
     enforced_by: "test:merge-cleans-up"
     status: active
+
+  - id: D-095
+    date: 2026-11-28
+    statement: "foreman status 与其他子命令的通道：常驻进程在 FOREMAN_HOME/db/foreman.sock 提供 Unix socket HTTP API（db/ 对沙箱 denyRead + denyWrite，目录 0700，socket 0600）。常驻进程未运行时，status 用只读方式打开数据库（不取锁、不迁移）显示能取到的内容，并明确说明常驻进程未运行；心跳超过 3 分钟未更新即视为未运行。花费取 runs.usage 的 cost_usd，按本地时间统计今天与本周（周一开始）"
+    enforced_by: "test:status-shows-daemon-state"
+    status: active
