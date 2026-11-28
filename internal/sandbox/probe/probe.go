@@ -70,7 +70,7 @@ type Config struct {
 	Policy   policy.Policy
 	// DeniedPath must exist and be listed in the policy's denyRead.
 	DeniedPath string
-	// BlockedHost must not be allowed by the policy (default api.github.com).
+	// BlockedHost must not be allowed by the policy (default example.com).
 	BlockedHost string
 	// CheckTimeout bounds each sandboxed check (default 30s).
 	CheckTimeout time.Duration
@@ -112,7 +112,7 @@ func Run(ctx context.Context, cfg Config) Report {
 		cfg.CheckTimeout = 30 * time.Second
 	}
 	if cfg.BlockedHost == "" {
-		cfg.BlockedHost = "api.github.com"
+		cfg.BlockedHost = "example.com"
 	}
 	return Report{Results: []Result{
 		checkGit(ctx, cfg),
