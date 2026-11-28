@@ -660,3 +660,10 @@ decisions:
     statement: "（owner 2026-11-28：agent-crew 手写了 8000 多行 Telegram 客户端，'不要重复造轮子'只靠文字没有生效）外部服务的地址只允许出现在它的适配包里，并且通过登记的主流库访问：api.telegram.org 只在 internal/notify/telegram，api.github.com 只在 internal/forge；程序检查扫描非测试 Go 源码，在别处出现即失败。以后接入新的外部服务时在检查里加一行"
     enforced_by: "check:service-hosts-confined"
     status: active
+
+  - id: D-097
+    date: 2026-11-28
+    amends: D-096
+    statement: "（owner 2026-11-28 同意）D-096 的检查从'地址'扩大到'对外发出 HTTP 请求的代码'：非测试 Go 源码中构造出站 HTTP 客户端或请求（net/http 的 Client、NewRequest、Get、Post 等）只允许出现在 internal/forge、internal/harness、internal/notify 下；API socket 的服务端与本机客户端（internal/api）不算出站，单独列为允许。以后接入新的外部服务时在允许表加一行"
+    enforced_by: "check:service-hosts-confined"
+    status: active

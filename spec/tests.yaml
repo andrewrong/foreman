@@ -48,6 +48,7 @@ tests:
 - name: check:service-hosts-confined
   covers:
   - D-096
+  - D-097
 - name: check:size-limits
   covers:
   - C-03
