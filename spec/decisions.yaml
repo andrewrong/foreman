@@ -667,3 +667,10 @@ decisions:
     statement: "（owner 2026-11-28 同意）D-096 的检查从'地址'扩大到'对外发出 HTTP 请求的代码'：非测试 Go 源码中构造出站 HTTP 客户端或请求（net/http 的 Client、NewRequest、Get、Post 等）只允许出现在 internal/forge、internal/harness、internal/notify 下；API socket 的服务端与本机客户端（internal/api）不算出站，单独列为允许。以后接入新的外部服务时在允许表加一行"
     enforced_by: "check:service-hosts-confined"
     status: active
+
+  - id: D-098
+    date: 2026-11-28
+    statement: "（owner 2026-11-28：按我的节奏做 intake）v1 的 intake 对话走 Telegram（web 在 v2）：① 只接受 notify.toml 配置的 chat；'/new' 开一份新草稿（多个项目时 '/new <项目>'，只有一个项目时可省），之后的普通文字归入最近活跃的草稿，'/cancel' 丢弃当前草稿；② owner 每发一条消息，foremand 写一行 intake_turns，并派一次 intake Run（与 code Run 同一启动器与沙箱，cwd 为项目默认分支的只读副本，可读代码以判断 size 与 current）；上下文按 PI-1 从库中的草稿与 intake_turns 重建，不续用会话 transcript；③ intake Run 写 draft.json 与 reply.md（给 owner 的回复，≤ 3500 字符），foremand 校验并更新草稿后把 reply 发给 owner；ready=true 且完整校验通过时回复带 [提交] [继续修改] 两个按钮，点 [提交] 与收件目录同一路径提交（D-092）；校验失败的原因进入下一轮 intake 的上下文；④ 同一草稿同时最多一个 intake Run，期间到达的消息排队，Run 结束后合并为下一轮；⑤ notify.toml 的键（chat_id、quiet_start、quiet_end、timezone）登记进 config.yaml 的 keys 表，由 config 包加载"
+    amends: D-012
+    enforced_by: "test:intake-telegram-turn"
+    status: active
