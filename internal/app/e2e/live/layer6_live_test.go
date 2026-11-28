@@ -1,4 +1,4 @@
-package e2e
+package live
 
 import (
 	"context"
@@ -7,13 +7,15 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/andrewrong/foreman/internal/app"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/app"
+	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
@@ -221,7 +223,7 @@ func runLive6(t *testing.T, planned bool) {
 		ok  bool
 		why string
 	}
-	loopOut := &syncBuf{}
+	loopOut := &SyncBuf{}
 	finished := make(chan error, 1)
 	go func() {
 		finished <- fa.Serve(serveCtx, cfg, app.LoopOptions{Tick: live6Tick, Out: loopOut, OnTick: func(bool, error) {
@@ -258,9 +260,9 @@ func runLive6(t *testing.T, planned bool) {
 func assertLive6Plan(t *testing.T, app *app.App, reqID string) {
 	t.Helper()
 	var builds, integrates, planners int
-	query(t, app, `SELECT COUNT(*) FROM steps WHERE req_id = '`+reqID+`' AND type = 'build' AND state = 'done'`, &builds)
-	query(t, app, `SELECT COUNT(*) FROM steps WHERE req_id = '`+reqID+`' AND type = 'integrate' AND state = 'done'`, &integrates)
-	query(t, app, `SELECT COUNT(*) FROM runs WHERE req_id = '`+reqID+`' AND role = 'planner' AND outcome = 'ok'`, &planners)
+	Query(t, app, `SELECT COUNT(*) FROM steps WHERE req_id = '`+reqID+`' AND type = 'build' AND state = 'done'`, &builds)
+	Query(t, app, `SELECT COUNT(*) FROM steps WHERE req_id = '`+reqID+`' AND type = 'integrate' AND state = 'done'`, &integrates)
+	Query(t, app, `SELECT COUNT(*) FROM runs WHERE req_id = '`+reqID+`' AND role = 'planner' AND outcome = 'ok'`, &planners)
 	t.Logf("plan: %d build steps, %d integrate step, %d successful planner runs", builds, integrates, planners)
 	if builds < 2 || integrates != 1 || planners < 1 {
 		t.Errorf("%d build steps, %d integrate steps, %d planner runs; want at least 2 build steps, one integrate step created by DT-2 and a successful planner run", builds, integrates, planners)
@@ -312,9 +314,9 @@ func assertLive6(t *testing.T, app *app.App, e live5Env, w *live6Watch, cfg app.
 	// The requirement came from the inbox; exactly one pull request, merged.
 	var status, hold, prState, headBranch string
 	var prs, number int
-	query(t, app, `SELECT status, hold FROM requirements WHERE id = '`+reqID+`'`, &status, &hold)
-	query(t, app, `SELECT COUNT(*) FROM pull_requests`, &prs)
-	query(t, app, `SELECT number, state, head_branch FROM pull_requests WHERE req_id = '`+reqID+`'`, &number, &prState, &headBranch)
+	Query(t, app, `SELECT status, hold FROM requirements WHERE id = '`+reqID+`'`, &status, &hold)
+	Query(t, app, `SELECT COUNT(*) FROM pull_requests`, &prs)
+	Query(t, app, `SELECT number, state, head_branch FROM pull_requests WHERE req_id = '`+reqID+`'`, &number, &prState, &headBranch)
 	if status != "submitted" || hold != "none" || prs != 1 || prState != "merged" || headBranch != branch || number == 0 {
 		t.Errorf("requirement %s %s/%s; %d pull requests, ours #%d %s on %s; want submitted, one PR, merged, on %s", reqID, status, hold, prs, number, prState, headBranch, branch)
 	}

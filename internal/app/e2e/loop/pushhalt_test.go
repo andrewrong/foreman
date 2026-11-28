@@ -1,4 +1,4 @@
-package e2e
+package loop
 
 import (
 	"context"
@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
 )
@@ -24,13 +26,13 @@ func TestPushHaltSurvivesRestart(t *testing.T) {
 		t.Skip("git not on PATH")
 	}
 	// A hostile remote: whatever is pushed, main moves along with it.
-	hook := "#!/bin/sh\n" + gitBin + " update-ref refs/heads/main \"$(" + gitBin + " rev-parse refs/heads/foreman/" + reqID + ")\"\n"
-	if err := os.WriteFile(filepath.Join(e.f.remote, "hooks", "post-receive"), []byte(hook), 0o700); err != nil {
+	hook := "#!/bin/sh\n" + gitBin + " update-ref refs/heads/main \"$(" + gitBin + " rev-parse refs/heads/foreman/" + ReqID + ")\"\n"
+	if err := os.WriteFile(filepath.Join(e.f.Remote, "hooks", "post-receive"), []byte(hook), 0o700); err != nil {
 		t.Fatal(err)
 	}
 
 	app1, _ := e.open()
-	seed(t, app1, e.clk)
+	Seed(t, app1, e.clk)
 	var moved *integrate.DefaultBranchMovedError
 	for i := 0; i < 60 && moved == nil; i++ {
 		e.clk.Advance(time.Second)
@@ -58,12 +60,12 @@ func TestPushHaltSurvivesRestart(t *testing.T) {
 	if !app2.Integ.Halted() {
 		t.Fatal("the halt did not survive the restart")
 	}
-	tip := e.f.remoteSHA("refs/heads/foreman/" + reqID)
+	tip := e.f.RemoteSHA("refs/heads/foreman/" + ReqID)
 	e.clk.Advance(time.Second)
 	if _, err := app2.Sched.Tick(context.Background()); !errors.Is(err, integrate.ErrPushHalted) {
 		t.Fatalf("Tick after restart = %v, want ErrPushHalted", err)
 	}
-	if got := e.f.remoteSHA("refs/heads/foreman/" + reqID); got != tip {
+	if got := e.f.RemoteSHA("refs/heads/foreman/" + ReqID); got != tip {
 		t.Errorf("a halted daemon pushed: %s -> %s", tip, got)
 	}
 	if err := app2.Integ.ResumePushes(context.Background()); err != nil {

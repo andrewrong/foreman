@@ -1,9 +1,11 @@
-package e2e
+package loop
 
 import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 )
 
 func runEntries(t *testing.T, home string) []string {
@@ -43,12 +45,12 @@ func TestRunDirRemovedAfterRun(t *testing.T) {
 func runDirsEmptyAfterRun(t *testing.T) {
 	e := newCrashEnv(t, false)
 	app, _ := e.open()
-	seed(t, app, e.clk)
+	Seed(t, app, e.clk)
 	e.drive(app, e.allDone(app))
 	if n := e.count(app, `SELECT COUNT(*) FROM runs`); n < 4 {
 		t.Fatalf("only %d runs in the store: the lane did not really run", n)
 	}
-	if got := runEntries(t, e.f.home); len(got) != 0 {
+	if got := runEntries(t, e.f.Home); len(got) != 0 {
 		t.Errorf("runs/ after the run holds %v, want it empty", got)
 	}
 	// The results are in the store, not in the directories.
@@ -60,16 +62,16 @@ func runDirsEmptyAfterRun(t *testing.T) {
 func runDirsSweptAtStartup(t *testing.T) {
 	e := newCrashEnv(t, true)
 	app1, _ := e.open()
-	seed(t, app1, e.clk)
+	Seed(t, app1, e.clk)
 	runID, dir, _ := e.coderStarted(app1)
-	runs := filepath.Join(e.f.home, "runs")
-	if got := runEntries(t, e.f.home); len(got) != 1 || got[0] != runID {
+	runs := filepath.Join(e.f.Home, "runs")
+	if got := runEntries(t, e.f.Home); len(got) != 1 || got[0] != runID {
 		t.Fatalf("runs/ while one session runs holds %v, want only %s", got, runID)
 	}
 	// What a crash between the commit of a result and the delete leaves, and
 	// what an attacker-controlled session could plant: a directory of an
 	// ended Run and a symlink pointing outside runs/.
-	outside := filepath.Join(filepath.Dir(e.f.home), "outside")
+	outside := filepath.Join(filepath.Dir(e.f.Home), "outside")
 	writeFile(t, filepath.Join(outside, "keep.txt"), "must survive")
 	leftover := filepath.Join(runs, "gone")
 	writeFile(t, filepath.Join(leftover, "result.json"), "{}")
@@ -83,7 +85,7 @@ func runDirsSweptAtStartup(t *testing.T) {
 	e.crash(app1)
 
 	app2, _ := e.open() // startup sweep
-	if got := runEntries(t, e.f.home); len(got) != 1 || got[0] != runID {
+	if got := runEntries(t, e.f.Home); len(got) != 1 || got[0] != runID {
 		t.Errorf("runs/ after the startup sweep holds %v, want only the running session %s", got, runID)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "pid.json")); err != nil {
@@ -96,7 +98,7 @@ func runDirsSweptAtStartup(t *testing.T) {
 	e.release()
 	app1.Sched.WaitSessions()
 	e.drive(app2, e.allDone(app2))
-	if got := runEntries(t, e.f.home); len(got) != 0 {
+	if got := runEntries(t, e.f.Home); len(got) != 0 {
 		t.Errorf("runs/ at the end holds %v, want it empty", got)
 	}
 }

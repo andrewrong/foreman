@@ -1,8 +1,10 @@
-package e2e
+package retry
 
 import (
 	"context"
 	"testing"
+
+	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 
 	"github.com/andrewrong/foreman/internal/app"
 	"github.com/andrewrong/foreman/internal/clock"
@@ -31,8 +33,8 @@ func planScript(ids ...string) scripted.Script {
 // submit does: hold=replan and a pending planner Run.
 func seedSubmitted(t *testing.T, a *app.App, _ clock.Clock) {
 	t.Helper()
-	req := model.Requirement{ID: reqID, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, SpecVersion: 1,
-		Branch: "foreman/" + reqID, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeM,
+	req := model.Requirement{ID: ReqID, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, SpecVersion: 1,
+		Branch: "foreman/" + ReqID, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeM,
 		Spec: model.Spec{Title: "sum", Goal: "Sum adds ints", Change: []string{"sum.go"}, Current: []model.Ref{{Module: "root", Path: "."}},
 			Outcome: []model.Acceptance{
 				{ID: "A1", EARS: "When Sum(1,2) is called the system shall return 3", Verify: model.VerifyTest, VerifyDetail: "go test ./...", SandboxOK: true},
@@ -48,31 +50,31 @@ func seedSubmitted(t *testing.T, a *app.App, _ clock.Clock) {
 // the pull request is merged. Every model Run has usage, the planner's included.
 func TestM1PlannedRequirement(t *testing.T) {
 	t.Parallel()
-	s := newScenarioSeeded(t, seedSubmitted)
-	s.q.push("planner", planScript("A1"))
-	s.q.push("planner", planScript("A1", "A2"))
-	s.q.push("coder", coderCommits("implement Sum", okFiles()))
-	s.q.push("coder", coderFor("document", map[string]string{"doc.go": "// Package sum adds ints.\npackage sum\n"}, "A2"))
-	s.until(80, "pull request merged", func() bool {
+	s := NewScenarioSeeded(t, seedSubmitted)
+	s.Q.Push("planner", planScript("A1"))
+	s.Q.Push("planner", planScript("A1", "A2"))
+	s.Q.Push("coder", CoderCommits("implement Sum", OkFiles()))
+	s.Q.Push("coder", CoderFor("document", map[string]string{"doc.go": "// Package sum adds ints.\npackage sum\n"}, "A2"))
+	s.Until(80, "pull request merged", func() bool {
 		var n int
-		query(s.t, s.app, `SELECT COUNT(*) FROM pull_requests WHERE state = 'merged'`, &n)
+		Query(s.T, s.App, `SELECT COUNT(*) FROM pull_requests WHERE state = 'merged'`, &n)
 		return n == 1
 	})
 
-	planners := s.runsOf("planner")
+	planners := s.RunsOf("planner")
 	if len(planners) != 2 || planners[0].Outcome != "bad_result" || planners[1].Outcome != "ok" || planners[1].Model != "opus" {
 		t.Fatalf("planner runs %+v, want a refused plan then an accepted one by opus", planners)
 	}
 	var builds, integrates, replans, failures, withUsage int
-	query(s.t, s.app, `SELECT COUNT(*) FROM steps WHERE type = 'build' AND state = 'done'`, &builds)
-	query(s.t, s.app, `SELECT COUNT(*) FROM steps WHERE type = 'integrate' AND state = 'done' AND depends_on = '["`+step1+`","`+step2+`"]'`, &integrates)
-	query(s.t, s.app, `SELECT COALESCE(json_extract(req_counters, '$.replans'), 0), COALESCE(json_extract(req_counters, '$.planner_failures'), 0) FROM requirements`, &replans, &failures)
-	query(s.t, s.app, `SELECT COUNT(*) FROM runs WHERE role IN ('planner', 'coder', 'reviewer') AND json_extract(usage, '$.turns') > 0`, &withUsage)
-	if builds != 2 || integrates != 1 || replans != 1 || failures != 0 || withUsage != 7 || s.hold() != "none" {
+	Query(s.T, s.App, `SELECT COUNT(*) FROM steps WHERE type = 'build' AND state = 'done'`, &builds)
+	Query(s.T, s.App, `SELECT COUNT(*) FROM steps WHERE type = 'integrate' AND state = 'done' AND depends_on = '["`+Step1+`","`+Step2+`"]'`, &integrates)
+	Query(s.T, s.App, `SELECT COALESCE(json_extract(req_counters, '$.replans'), 0), COALESCE(json_extract(req_counters, '$.planner_failures'), 0) FROM requirements`, &replans, &failures)
+	Query(s.T, s.App, `SELECT COUNT(*) FROM runs WHERE role IN ('planner', 'coder', 'reviewer') AND json_extract(usage, '$.turns') > 0`, &withUsage)
+	if builds != 2 || integrates != 1 || replans != 1 || failures != 0 || withUsage != 7 || s.Hold() != "none" {
 		t.Errorf("%d builds, %d integrate step from DT-2, replans %d, planner_failures %d, %d runs with usage (want 7), hold %s",
-			builds, integrates, replans, failures, withUsage, s.hold())
+			builds, integrates, replans, failures, withUsage, s.Hold())
 	}
-	if len(s.gh.created) != 1 || len(s.gh.merges) != 1 {
-		t.Errorf("created %d PRs, merges %+v", len(s.gh.created), s.gh.merges)
+	if len(s.Gh.Created) != 1 || len(s.Gh.Merges) != 1 {
+		t.Errorf("created %d PRs, merges %+v", len(s.Gh.Created), s.Gh.Merges)
 	}
 }

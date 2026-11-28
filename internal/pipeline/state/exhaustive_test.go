@@ -218,10 +218,14 @@ func stepExhaustive(t *testing.T) (decided, ignored int) {
 	if len(sp.Configs) == 0 || len(sp.Events) == 0 {
 		t.Fatal("empty configs/events")
 	}
+	n := 0 // under -race only every raceSample-th combination is decided
 	for _, ev := range sp.Events {
 		dims := stepDims(sp, ev)
 		for _, cf := range sp.Configs {
 			combos(dims, sp.DimValues, func(assign map[string]string, salt int) {
+				if n++; n%raceSample != 0 && raceSample > 1 {
+					return
+				}
 				d, ign := stepCase(t, sp, cf, ev, assign, salt)
 				if d {
 					decided++

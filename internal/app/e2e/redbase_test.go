@@ -3,12 +3,13 @@ package e2e
 import (
 	"context"
 	"encoding/json"
-	"github.com/andrewrong/foreman/internal/app"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/app"
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/client"
@@ -25,6 +26,24 @@ type baseRig struct {
 	conc  atomic.Value // conclusion of the latest push run on main
 	repo  ops.Repo
 	quiet *meter.Store
+}
+
+func (r *baseRig) poll(t *testing.T) {
+	t.Helper()
+	_, err := r.ops.Poll(context.Background(), ops.Call{Priority: gate.P2}, ops.PollInput{Repo: r.repo, BaseBranch: "main", Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (r *baseRig) acquire(t *testing.T, baseFix bool) gate.Decision {
+	t.Helper()
+	d, err := r.gate.Acquire(context.Background(), gate.Demand{Priority: gate.P2, BaseFix: baseFix,
+		Items: []gate.Item{{Resource: app.MergeSlot(r.repo), Amount: 1}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
 }
 
 func newBaseRig(t *testing.T) *baseRig {
@@ -52,24 +71,6 @@ func newBaseRig(t *testing.T) *baseRig {
 		t.Fatal(err)
 	}
 	return r
-}
-
-func (r *baseRig) poll(t *testing.T) {
-	t.Helper()
-	_, err := r.ops.Poll(context.Background(), ops.Call{Priority: gate.P2}, ops.PollInput{Repo: r.repo, BaseBranch: "main", Active: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
-func (r *baseRig) acquire(t *testing.T, baseFix bool) gate.Decision {
-	t.Helper()
-	d, err := r.gate.Acquire(context.Background(), gate.Demand{Priority: gate.P2, BaseFix: baseFix,
-		Items: []gate.Item{{Resource: app.MergeSlot(r.repo), Amount: 1}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return d
 }
 
 // The key forge ingests for base health (ops.Repo.String) is the key the

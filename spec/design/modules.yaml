@@ -31,7 +31,7 @@ modules:
   - { module: api,       layer: 4, uses: [clock, spec, store, config, pipeline, report], packages: [internal/api/server, internal/api/client],         duty: "Unix socket HTTP API；CLI 与 web 的唯一入口" }
 
   - { module: web,       layer: 5, uses: [api], packages: [internal/web],                                     duty: "web 页面的 Go 侧（静态资源服务 + 代理到 api）；前端源码在 web/", phase: v2 }
-  - { module: cli,       layer: 5, uses: ["*"], packages: [cmd/foreman, internal/app, internal/app/e2e], duty: "命令行入口（cmd/foreman）与 daemon 组装（internal/app，composition root）；internal/app/e2e 只放场景测试与真实环境测试（D-093）" }
+  - { module: cli,       layer: 5, uses: ["*"], packages: [cmd/foreman, internal/app, internal/app/e2e, internal/app/e2e/retry, internal/app/e2e/merge, internal/app/e2e/loop, internal/app/e2e/live, internal/app/e2e/kit], duty: "命令行入口（cmd/foreman）与 daemon 组装（internal/app，composition root）；internal/app/e2e 及其 retry、merge、loop、live 子 package 只放场景测试与真实环境测试（D-093；按 C-03 与 C-06 拆开）；e2e/kit 是这些测试共用的夹具（只被这些测试 package 导入）" }
 
 allowed_deps:   # 除"低层可被高层导入"之外的额外限制
   - { rule: "internal/web 只能导入 internal/api/client 与 layer 0", id: MD-1 }

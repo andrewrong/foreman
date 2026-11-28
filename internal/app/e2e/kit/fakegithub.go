@@ -1,4 +1,4 @@
-package e2e
+package kit
 
 import (
 	"encoding/json"
@@ -13,121 +13,112 @@ import (
 	"github.com/andrewrong/foreman/internal/forge/ops"
 )
 
-// ciOutcome is how one attempt of the L1 workflow ends.
-type ciOutcome struct {
+// CiOutcome is how one attempt of the L1 workflow ends.
+type CiOutcome struct {
 	Conclusion string // success|failure|cancelled
 	Log        string // job log text served by OP-10
 }
 
-// ciHead is the fake CI's memory of one head sha. phase: -1 the failed jobs
+// CiHead is the fake CI's memory of one head sha. phase: -1 the failed jobs
 // were just rerun (the old check run is still listed, the workflow run is
 // queued again), 0 not started reading, 1 finished.
-type ciHead struct {
-	attempt, phase int
+type CiHead struct {
+	Attempt, Phase int
 }
 
-// fakeGitHub is an httptest GitHub for owner "acme", repo "widgets": it keeps
+// FakeGitHub is an httptest GitHub for owner "acme", repo "widgets": it keeps
 // one PR, runs L1 as a small state machine per head sha (in progress on the
 // first read, then the outcome plan gives; a rerun starts a new attempt) and
 // records every write.
-type fakeGitHub struct {
-	mu sync.Mutex
+type FakeGitHub struct {
+	Mu sync.Mutex
 	// headOf resolves a branch of the (local bare) remote to its sha.
-	headOf func(branch string) string
+	HeadOf func(branch string) string
 	// baseConclusion is the conclusion of the latest push run on main.
-	baseConclusion string
+	BaseConclusion string
 	// plan gives the outcome of attempt n (0 = first run, 1 = after a rerun) of
 	// L1 on a head; nil means success.
-	plan func(head string, attempt int) ciOutcome
+	Plan func(head string, attempt int) CiOutcome
 	// pending keeps every L1 run in progress forever.
-	pending bool
+	Pending bool
 	// limited answers the PR list with a primary rate limit (reset one hour
 	// after resetUnix).
-	limited   bool
-	resetUnix int64
+	Limited   bool
+	ResetUnix int64
 	// updateBranch merges the default branch into the PR branch of the remote
 	// (what GitHub's update-branch does); nil answers 422.
-	updateBranch func(branch string) error
+	UpdateBranch func(branch string) error
 
-	pr          *ops.PR
-	heads       map[string]*ciHead
-	logs        map[int64]string
-	created     []ops.NewPR
-	merges      []map[string]string
-	requests    []string
-	mergeResult string
+	Pr          *ops.PR
+	Heads       map[string]*CiHead
+	Logs        map[int64]string
+	Created     []ops.NewPR
+	Merges      []map[string]string
+	Requests    []string
+	MergeResult string
 }
 
-func newFakeGitHub(t *testing.T, headOf func(string) string) (*fakeGitHub, string) {
-	t.Helper()
-	f := &fakeGitHub{headOf: headOf, baseConclusion: "success", mergeResult: "m3rged",
-		heads: map[string]*ciHead{}, logs: map[int64]string{}}
-	srv := httptest.NewServer(f)
-	t.Cleanup(srv.Close)
-	return f, srv.URL
-}
-
-func (f *fakeGitHub) outcome(head string, attempt int) ciOutcome {
-	if f.plan == nil {
-		return ciOutcome{Conclusion: "success"}
+func (f *FakeGitHub) Outcome(head string, attempt int) CiOutcome {
+	if f.Plan == nil {
+		return CiOutcome{Conclusion: "success"}
 	}
-	return f.plan(head, attempt)
+	return f.Plan(head, attempt)
 }
 
-func (f *fakeGitHub) head(sha string) *ciHead {
-	h := f.heads[sha]
+func (f *FakeGitHub) Head(sha string) *CiHead {
+	h := f.Heads[sha]
 	if h == nil {
-		h = &ciHead{}
-		f.heads[sha] = h
+		h = &CiHead{}
+		f.Heads[sha] = h
 	}
 	return h
 }
 
-// checkRuns is OP-07 for a head: each read advances the fake CI one phase.
-func (f *fakeGitHub) checkRuns(head string) []ops.CheckRun {
-	h := f.head(head)
-	run := ops.CheckRun{ID: int64(100 + h.attempt), Name: "ci", HeadSHA: head, Status: "in_progress"}
-	if f.pending {
+// CheckRuns is OP-07 for a head: each read advances the fake CI one phase.
+func (f *FakeGitHub) CheckRuns(head string) []ops.CheckRun {
+	h := f.Head(head)
+	run := ops.CheckRun{ID: int64(100 + h.Attempt), Name: "ci", HeadSHA: head, Status: "in_progress"}
+	if f.Pending {
 		return []ops.CheckRun{run}
 	}
-	switch h.phase {
+	switch h.Phase {
 	case -1: // stale: the previous attempt's failure is still listed
-		old := f.outcome(head, h.attempt-1)
-		run.ID, run.Status, run.Conclusion = int64(100+h.attempt-1), "completed", old.Conclusion
-		h.phase = 0
+		old := f.Outcome(head, h.Attempt-1)
+		run.ID, run.Status, run.Conclusion = int64(100+h.Attempt-1), "completed", old.Conclusion
+		h.Phase = 0
 	case 0:
-		h.phase = 1
+		h.Phase = 1
 	default:
-		out := f.outcome(head, h.attempt)
+		out := f.Outcome(head, h.Attempt)
 		run.Status, run.Conclusion = "completed", out.Conclusion
-		f.logs[run.ID] = out.Log
+		f.Logs[run.ID] = out.Log
 	}
 	return []ops.CheckRun{run}
 }
 
-// workflowRuns is OP-08 filtered by head sha: one workflow run per head.
-func (f *fakeGitHub) workflowRuns(head string) []ops.Run {
-	h, ok := f.heads[head]
+// WorkflowRuns is OP-08 filtered by head sha: one workflow run per head.
+func (f *FakeGitHub) WorkflowRuns(head string) []ops.Run {
+	h, ok := f.Heads[head]
 	if !ok {
 		return []ops.Run{}
 	}
 	run := ops.Run{ID: 41, Name: "ci", Status: "in_progress", HeadSHA: head}
-	if h.phase == 1 && !f.pending {
-		run.Status, run.Conclusion = "completed", f.outcome(head, h.attempt).Conclusion
+	if h.Phase == 1 && !f.Pending {
+		run.Status, run.Conclusion = "completed", f.Outcome(head, h.Attempt).Conclusion
 	}
 	return []ops.Run{run}
 }
 
-func (f *fakeGitHub) refreshPR() {
-	if f.pr != nil {
-		f.pr.Head.SHA = f.headOf(f.pr.Head.Ref)
+func (f *FakeGitHub) RefreshPR() {
+	if f.Pr != nil {
+		f.Pr.Head.SHA = f.HeadOf(f.Pr.Head.Ref)
 	}
 }
 
-func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.requests = append(f.requests, r.Method+" "+r.URL.Path)
+func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	f.Requests = append(f.Requests, r.Method+" "+r.URL.Path)
 	out := func(v any) { _ = json.NewEncoder(w).Encode(v) }
 	const base = "/repos/acme/widgets"
 	switch r.Method + " " + r.URL.Path {
@@ -136,25 +127,25 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"core":    map[string]any{"limit": 5000, "remaining": 5000, "reset": 1_800_003_600},
 			"graphql": map[string]any{"limit": 5000, "remaining": 5000, "reset": 1_800_003_600}}})
 	case "GET " + base + "/pulls":
-		f.listPulls(w, out)
+		f.ListPulls(w, out)
 	case "POST " + base + "/pulls":
 		var in ops.NewPR
 		_ = json.NewDecoder(r.Body).Decode(&in)
-		f.created = append(f.created, in)
-		f.pr = &ops.PR{Number: 7, State: "open", Title: in.Title, Head: ops.Ref{Ref: in.Head, SHA: f.headOf(in.Head)},
+		f.Created = append(f.Created, in)
+		f.Pr = &ops.PR{Number: 7, State: "open", Title: in.Title, Head: ops.Ref{Ref: in.Head, SHA: f.HeadOf(in.Head)},
 			Base: ops.Ref{Ref: in.Base}}
 		w.WriteHeader(http.StatusCreated)
-		out(f.pr)
+		out(f.Pr)
 	case "GET " + base + "/pulls/7":
-		f.refreshPR()
-		out(f.pr)
+		f.RefreshPR()
+		out(f.Pr)
 	case "PUT " + base + "/pulls/7/update-branch":
-		if f.updateBranch == nil {
+		if f.UpdateBranch == nil {
 			w.WriteHeader(http.StatusUnprocessableEntity)
 			_, _ = w.Write([]byte(`{"message":"merge conflict between base and head"}`))
 			return
 		}
-		if err := f.updateBranch(f.pr.Head.Ref); err != nil {
+		if err := f.UpdateBranch(f.Pr.Head.Ref); err != nil {
 			w.WriteHeader(http.StatusUnprocessableEntity)
 			_, _ = w.Write([]byte(fmt.Sprintf(`{"message":%q}`, err.Error())))
 			return
@@ -164,32 +155,32 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "PUT " + base + "/pulls/7/merge":
 		var body map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		f.merges = append(f.merges, body)
-		f.refreshPR()
-		if body["sha"] != f.pr.Head.SHA { // GitHub pins the merge to the head sha
+		f.Merges = append(f.Merges, body)
+		f.RefreshPR()
+		if body["sha"] != f.Pr.Head.SHA { // GitHub pins the merge to the head sha
 			w.WriteHeader(http.StatusConflict)
 			_, _ = w.Write([]byte(`{"message":"Head branch was modified"}`))
 			return
 		}
-		f.pr.State, f.pr.Merged = "closed", true
-		out(ops.MergeResult{SHA: f.mergeResult, Merged: true})
+		f.Pr.State, f.Pr.Merged = "closed", true
+		out(ops.MergeResult{SHA: f.MergeResult, Merged: true})
 	case "GET " + base + "/actions/runs":
 		if head := r.URL.Query().Get("head_sha"); head != "" {
-			out(map[string]any{"workflow_runs": f.workflowRuns(head)})
+			out(map[string]any{"workflow_runs": f.WorkflowRuns(head)})
 			return
 		}
-		out(map[string]any{"workflow_runs": []ops.Run{{ID: 1, Status: "completed", Conclusion: f.baseConclusion,
+		out(map[string]any{"workflow_runs": []ops.Run{{ID: 1, Status: "completed", Conclusion: f.BaseConclusion,
 			Event: "push", HeadBranch: "main"}}})
 	default:
-		f.serveOther(w, r, base, out)
+		f.ServeOther(w, r, base, out)
 	}
 }
 
-func (f *fakeGitHub) count(req string) int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+func (f *FakeGitHub) Count(req string) int {
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
 	n := 0
-	for _, r := range f.requests {
+	for _, r := range f.Requests {
 		if r == req {
 			n++
 		}
@@ -197,12 +188,12 @@ func (f *fakeGitHub) count(req string) int {
 	return n
 }
 
-// reruns is the number of OP-09 calls so far.
-func (f *fakeGitHub) reruns() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+// Reruns is the number of OP-09 calls so far.
+func (f *FakeGitHub) Reruns() int {
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
 	n := 0
-	for _, r := range f.requests {
+	for _, r := range f.Requests {
 		if strings.HasPrefix(r, "POST /repos/acme/widgets/actions/runs/") && strings.HasSuffix(r, "/rerun-failed-jobs") {
 			n++
 		}
@@ -210,38 +201,38 @@ func (f *fakeGitHub) reruns() int {
 	return n
 }
 
-// set runs fn with the fake locked (tests change its knobs between ticks).
-func (f *fakeGitHub) set(fn func()) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+// Set runs fn with the fake locked (tests change its knobs between ticks).
+func (f *FakeGitHub) Set(fn func()) {
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
 	fn()
 }
 
-// serveOther routes the path-pattern endpoints (check runs, job logs, rerun).
-func (f *fakeGitHub) serveOther(w http.ResponseWriter, r *http.Request, base string, out func(any)) {
+// ServeOther routes the path-pattern endpoints (check runs, job logs, rerun).
+func (f *FakeGitHub) ServeOther(w http.ResponseWriter, r *http.Request, base string, out func(any)) {
 	switch {
 	case strings.HasPrefix(r.URL.Path, base+"/commits/") && strings.HasSuffix(r.URL.Path, "/check-runs"):
 		sha := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, base+"/commits/"), "/check-runs")
-		out(map[string]any{"check_runs": f.checkRuns(sha)})
+		out(map[string]any{"check_runs": f.CheckRuns(sha)})
 	case strings.HasPrefix(r.URL.Path, base+"/actions/jobs/") && strings.HasSuffix(r.URL.Path, "/logs"):
 		id, _ := strconv.ParseInt(strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, base+"/actions/jobs/"), "/logs"), 10, 64)
-		if _, ok := f.logs[id]; ok { // like GitHub: 302 to blob storage
+		if _, ok := f.Logs[id]; ok { // like GitHub: 302 to blob storage
 			http.Redirect(w, r, "/blob-logs/"+strconv.FormatInt(id, 10), http.StatusFound)
 			return
 		}
 		http.NotFound(w, r)
 	case strings.HasPrefix(r.URL.Path, "/blob-logs/"):
 		id, _ := strconv.ParseInt(strings.TrimPrefix(r.URL.Path, "/blob-logs/"), 10, 64)
-		if text, ok := f.logs[id]; ok {
+		if text, ok := f.Logs[id]; ok {
 			_, _ = w.Write([]byte(text))
 			return
 		}
 		http.NotFound(w, r)
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, base+"/actions/runs/") && strings.HasSuffix(r.URL.Path, "/rerun-failed-jobs"):
-		for _, h := range f.heads {
-			if h.phase == 1 { // the failed jobs start again; the old check run lingers
-				h.attempt++
-				h.phase = -1
+		for _, h := range f.Heads {
+			if h.Phase == 1 { // the failed jobs start again; the old check run lingers
+				h.Attempt++
+				h.Phase = -1
 			}
 		}
 		w.WriteHeader(http.StatusCreated)
@@ -250,19 +241,28 @@ func (f *fakeGitHub) serveOther(w http.ResponseWriter, r *http.Request, base str
 	}
 }
 
-// listPulls serves GET /pulls, or a rate-limit refusal when limited.
-func (f *fakeGitHub) listPulls(w http.ResponseWriter, out func(any)) {
-	if f.limited {
+// ListPulls serves GET /pulls, or a rate-limit refusal when limited.
+func (f *FakeGitHub) ListPulls(w http.ResponseWriter, out func(any)) {
+	if f.Limited {
 		w.Header().Set("X-RateLimit-Remaining", "0")
-		w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(f.resetUnix+3600, 10))
+		w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(f.ResetUnix+3600, 10))
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write([]byte(`{"message":"API rate limit exceeded"}`))
 		return
 	}
 	list := []ops.PR{}
-	if f.pr != nil && f.pr.State == "open" {
-		f.refreshPR()
-		list = append(list, *f.pr)
+	if f.Pr != nil && f.Pr.State == "open" {
+		f.RefreshPR()
+		list = append(list, *f.Pr)
 	}
 	out(list)
+}
+
+func NewFakeGitHub(t *testing.T, headOf func(string) string) (*FakeGitHub, string) {
+	t.Helper()
+	f := &FakeGitHub{HeadOf: headOf, BaseConclusion: "success", MergeResult: "m3rged",
+		Heads: map[string]*CiHead{}, Logs: map[int64]string{}}
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	return f, srv.URL
 }

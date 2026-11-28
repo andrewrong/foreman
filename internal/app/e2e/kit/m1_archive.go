@@ -1,4 +1,4 @@
-package e2e
+package kit
 
 import (
 	"io/fs"
@@ -11,9 +11,9 @@ import (
 // read them from runs/. archiveRuns copies the regular files of every run
 // directory to <root>/archive/<run id>/ on each Transition, which happens
 // before the directory is removed.
-func (s *scenario) archiveRuns() {
-	src := filepath.Join(s.f.home, "runs")
-	dst := filepath.Join(filepath.Dir(s.f.home), "archive")
+func (s *Scenario) ArchiveRuns() {
+	src := filepath.Join(s.F.Home, "runs")
+	dst := filepath.Join(filepath.Dir(s.F.Home), "archive")
 	_ = filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || !d.Type().IsRegular() {
 			return nil
@@ -34,7 +34,7 @@ func (s *scenario) archiveRuns() {
 	})
 }
 
-// archivePath is where archiveRuns put file of a Run.
-func (s *scenario) archivePath(runID, file string) string {
-	return filepath.Join(filepath.Dir(s.f.home), "archive", runID, file)
+// ArchivePath is where archiveRuns put file of a Run.
+func (s *Scenario) ArchivePath(runID, file string) string {
+	return filepath.Join(filepath.Dir(s.F.Home), "archive", runID, file)
 }

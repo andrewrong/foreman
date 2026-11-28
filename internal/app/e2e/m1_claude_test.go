@@ -3,9 +3,11 @@ package e2e
 import (
 	"context"
 	"errors"
-	"github.com/andrewrong/foreman/internal/app"
 	"testing"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/app"
+	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 
 	"github.com/andrewrong/foreman/internal/clock"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
@@ -17,18 +19,18 @@ import (
 // with its lease still held for a retry once srt is configured.
 func TestClaudeHarnessWithoutSrtIsRefused(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	f := NewFixture(t)
 	ctx := context.Background()
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
-	_, ghURL := newFakeGitHub(t, func(string) string { return "" })
-	cfg := f.config(clk, ghURL, nil)
+	_, ghURL := NewFakeGitHub(t, func(string) string { return "" })
+	cfg := f.Config(clk, ghURL, nil)
 	cfg.Harness, cfg.SrtPath = "claude", ""
 	app, err := app.Compose(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { app.Close() })
-	seed(t, app, clk)
+	Seed(t, app, clk)
 
 	clk.Advance(time.Second)
 	_, err = app.Sched.Tick(ctx)
@@ -36,7 +38,7 @@ func TestClaudeHarnessWithoutSrtIsRefused(t *testing.T) {
 		t.Fatalf("tick error = %v, want ErrNeedsSandbox", err)
 	}
 	var runs int
-	query(t, app, `SELECT COUNT(*) FROM runs WHERE status = 'ended'`, &runs)
+	Query(t, app, `SELECT COUNT(*) FROM runs WHERE status = 'ended'`, &runs)
 	if runs != 0 {
 		t.Errorf("%d runs ended although nothing launched", runs)
 	}

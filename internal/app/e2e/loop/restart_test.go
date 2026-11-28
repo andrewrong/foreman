@@ -1,15 +1,17 @@
-package e2e
+package loop
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"github.com/andrewrong/foreman/internal/app"
 	"os"
 	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/app"
+	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/harness/api"
@@ -24,51 +26,19 @@ import (
 // FOREMAN_HOME and the same (fake) GitHub.
 type crashEnv struct {
 	t      *testing.T
-	f      *fixture
+	f      *Fixture
 	clk    *clock.Fake
-	gh     *fakeGitHub
+	gh     *FakeGitHub
 	ghURL  string
 	fifo   string
 	events []string // "<step> <event>" of every Transition, across restarts
-}
-
-// newCrashEnv builds the fixture. With block set, the coder script waits on a
-// FIFO before it writes anything, so the test decides when the session ends.
-func newCrashEnv(t *testing.T, block bool) *crashEnv {
-	t.Helper()
-	e := &crashEnv{t: t, f: newFixture(t), clk: clock.NewFake(time.Unix(1_800_000_000, 0))}
-	e.gh, e.ghURL = newFakeGitHub(t, func(branch string) string { return e.f.remoteSHA("refs/heads/" + branch) })
-	if !block {
-		return e
-	}
-	e.fifo = filepath.Join(filepath.Dir(e.f.home), "gate")
-	if err := syscall.Mkfifo(e.fifo, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	path := e.f.scripts[api.RoleCoder]
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var sc scripted.Script
-	if err := json.Unmarshal(raw, &sc); err != nil {
-		t.Fatal(err)
-	}
-	sc.Actions = append([]scripted.Action{{Block: e.fifo}}, sc.Actions...)
-	if raw, err = json.Marshal(sc); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return e
 }
 
 // open starts a daemon: a fresh Compose with an empty in-memory ledger, as a
 // new process would have.
 func (e *crashEnv) open() (*app.App, *ledger.Ledger) {
 	e.t.Helper()
-	cfg := e.f.config(e.clk, e.ghURL, func(step string, ev state.Event, _ state.Outcome) {
+	cfg := e.f.Config(e.clk, e.ghURL, func(step string, ev state.Event, _ state.Outcome) {
 		e.events = append(e.events, step+" "+ev.Name)
 	})
 	app, err := app.Compose(context.Background(), cfg)
@@ -128,7 +98,7 @@ func (e *crashEnv) drive(app *app.App, cond func() bool) {
 func (e *crashEnv) allDone(app *app.App) func() bool {
 	return func() bool {
 		var open int
-		query(e.t, app, `SELECT COUNT(*) FROM steps WHERE state <> 'done'`, &open)
+		Query(e.t, app, `SELECT COUNT(*) FROM steps WHERE state <> 'done'`, &open)
 		return open == 0
 	}
 }
@@ -163,9 +133,9 @@ func (e *crashEnv) count(app *app.App, q string, args ...any) int {
 // duplicate Run), nothing is left running and the ledger holds nothing.
 func (e *crashEnv) assertOnce(app *app.App, led *ledger.Ledger, coderRuns int) {
 	e.t.Helper()
-	e.gh.mu.Lock()
-	created, merges := len(e.gh.created), len(e.gh.merges)
-	e.gh.mu.Unlock()
+	e.gh.Mu.Lock()
+	created, merges := len(e.gh.Created), len(e.gh.Merges)
+	e.gh.Mu.Unlock()
 	if created != 1 || merges != 1 {
 		e.t.Errorf("PRs created %d, merges %d, want 1 and 1", created, merges)
 	}
@@ -189,6 +159,49 @@ func (e *crashEnv) assertOnce(app *app.App, led *ledger.Ledger, coderRuns int) {
 	}
 }
 
+// coderStarted ticks the first daemon until the coder's session is running.
+func (e *crashEnv) coderStarted(app *app.App) (runID, dir string, pid int) {
+	e.t.Helper()
+	e.tick(app)
+	runID, dir, status, pid := e.runRow(app, "coder")
+	if status != "running" || pid == 0 {
+		e.t.Fatalf("coder run %s: status %s pid %d after one Tick, want a running session with its pid recorded", runID, status, pid)
+	}
+	return runID, dir, pid
+}
+
+// newCrashEnv builds the fixture. With block set, the coder script waits on a
+// FIFO before it writes anything, so the test decides when the session ends.
+func newCrashEnv(t *testing.T, block bool) *crashEnv {
+	t.Helper()
+	e := &crashEnv{t: t, f: NewFixture(t), clk: clock.NewFake(time.Unix(1_800_000_000, 0))}
+	e.gh, e.ghURL = NewFakeGitHub(t, func(branch string) string { return e.f.RemoteSHA("refs/heads/" + branch) })
+	if !block {
+		return e
+	}
+	e.fifo = filepath.Join(filepath.Dir(e.f.Home), "gate")
+	if err := syscall.Mkfifo(e.fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := e.f.Scripts[api.RoleCoder]
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sc scripted.Script
+	if err := json.Unmarshal(raw, &sc); err != nil {
+		t.Fatal(err)
+	}
+	sc.Actions = append([]scripted.Action{{Block: e.fifo}}, sc.Actions...)
+	if raw, err = json.Marshal(sc); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
 func openItems(led *ledger.Ledger) []ledger.Item {
 	var out []ledger.Item
 	for _, r := range led.Open() {
@@ -209,17 +222,6 @@ func sameItems(a, b []ledger.Item) bool {
 	return true
 }
 
-// coderStarted ticks the first daemon until the coder's session is running.
-func (e *crashEnv) coderStarted(app *app.App) (runID, dir string, pid int) {
-	e.t.Helper()
-	e.tick(app)
-	runID, dir, status, pid := e.runRow(app, "coder")
-	if status != "running" || pid == 0 {
-		e.t.Fatalf("coder run %s: status %s pid %d after one Tick, want a running session with its pid recorded", runID, status, pid)
-	}
-	return runID, dir, pid
-}
-
 // TestRestartRecovery kills the daemon in the middle of a coder session and of
 // waiting(ci), reopens the same FOREMAN_HOME and keeps ticking: the
 // requirement reaches done without a second PR, a second Run for a stage, or
@@ -237,7 +239,7 @@ func restartCoderAlive(t *testing.T) {
 	t.Parallel()
 	e := newCrashEnv(t, true)
 	app1, led1 := e.open()
-	seed(t, app1, e.clk)
+	Seed(t, app1, e.clk)
 	runID, dir, pid := e.coderStarted(app1)
 	held := openItems(led1)
 	if len(held) == 0 {
@@ -268,7 +270,7 @@ func restartCoderEnded(t *testing.T) {
 	t.Parallel()
 	e := newCrashEnv(t, true)
 	app1, _ := e.open()
-	seed(t, app1, e.clk)
+	Seed(t, app1, e.clk)
 	_, dir, _ := e.coderStarted(app1)
 	e.release()
 	app1.Sched.WaitSessions()
@@ -286,7 +288,7 @@ func restartLaunchLockRelaunch(t *testing.T) {
 	t.Parallel()
 	e := newCrashEnv(t, true)
 	app1, _ := e.open()
-	seed(t, app1, e.clk)
+	Seed(t, app1, e.clk)
 	_, dir, pid := e.coderStarted(app1)
 	// The launcher died before it wrote pid.json: lose the session and the file.
 	if _, err := launch.KillRun(dir); err != nil {
@@ -318,7 +320,7 @@ func restartKilledNoResult(t *testing.T) {
 	t.Parallel()
 	e := newCrashEnv(t, true)
 	app1, _ := e.open()
-	seed(t, app1, e.clk)
+	Seed(t, app1, e.clk)
 	firstID, dir, _ := e.coderStarted(app1)
 	if _, err := launch.KillRun(dir); err != nil {
 		t.Fatal(err)
@@ -329,7 +331,7 @@ func restartKilledNoResult(t *testing.T) {
 	app2, led2 := e.open()
 	e.tick(app2)
 	var outcome string
-	query(t, app2, `SELECT outcome FROM runs WHERE id = '`+firstID+`'`, &outcome)
+	Query(t, app2, `SELECT outcome FROM runs WHERE id = '`+firstID+`'`, &outcome)
 	if outcome != "infra" {
 		t.Fatalf("run %s outcome %q, want infra", firstID, outcome)
 	}
@@ -346,13 +348,13 @@ func restartKilledInCI(t *testing.T) {
 	t.Parallel()
 	e := newCrashEnv(t, false)
 	app1, _ := e.open()
-	seed(t, app1, e.clk)
+	Seed(t, app1, e.clk)
 	inCI := func() bool {
 		var st, reason string
-		query(t, app1, `SELECT state, COALESCE(reason, '') FROM steps WHERE id = 'R-m1/S2'`, &st, &reason)
-		e.gh.mu.Lock()
-		defer e.gh.mu.Unlock()
-		return st == "waiting" && reason == "ci" && len(e.gh.created) == 1
+		Query(t, app1, `SELECT state, COALESCE(reason, '') FROM steps WHERE id = 'R-m1/S2'`, &st, &reason)
+		e.gh.Mu.Lock()
+		defer e.gh.Mu.Unlock()
+		return st == "waiting" && reason == "ci" && len(e.gh.Created) == 1
 	}
 	e.drive(app1, inCI)
 	e.crash(app1)

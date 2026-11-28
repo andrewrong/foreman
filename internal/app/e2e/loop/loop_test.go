@@ -1,35 +1,18 @@
-package e2e
+package loop
 
 import (
-	"bytes"
 	"context"
-	"github.com/andrewrong/foreman/internal/app"
 	"strings"
-	"sync"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/app"
+	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 )
-
-type syncBuf struct {
-	mu sync.Mutex
-	b  bytes.Buffer
-}
-
-func (s *syncBuf) Write(p []byte) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.b.Write(p)
-}
-
-func (s *syncBuf) String() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.b.String()
-}
 
 // serving is a running Serve. The loop reports every tick and heartbeat on a
 // channel, so a test advances the fake clock and then waits for exactly the
@@ -41,29 +24,7 @@ type serving struct {
 	done   chan error
 	ticks  chan bool
 	beats  chan struct{}
-	out    *syncBuf
-}
-
-func serve(t *testing.T, a *app.App, cfg app.Config, clk *clock.Fake, tick time.Duration, afterTick func()) *serving {
-	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	sv := &serving{t: t, clk: clk, cancel: cancel, done: make(chan error, 1),
-		ticks: make(chan bool, 1000), beats: make(chan struct{}, 1000), out: &syncBuf{}}
-	t.Cleanup(cancel)
-	go func() {
-		sv.done <- a.Serve(ctx, cfg, app.LoopOptions{Tick: tick, Out: sv.out,
-			OnTick: func(progressed bool, err error) {
-				if err != nil {
-					t.Errorf("tick error: %v", err)
-				}
-				if afterTick != nil {
-					afterTick()
-				}
-				sv.ticks <- progressed
-			},
-			OnBeat: func() { sv.beats <- struct{}{} }})
-	}()
-	return sv
+	out    *SyncBuf
 }
 
 // step moves the clock by d and waits for the tick that causes.
@@ -81,32 +42,54 @@ func (sv *serving) stop() {
 	}
 }
 
+func serve(t *testing.T, a *app.App, cfg app.Config, clk *clock.Fake, tick time.Duration, afterTick func()) *serving {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	sv := &serving{t: t, clk: clk, cancel: cancel, done: make(chan error, 1),
+		ticks: make(chan bool, 1000), beats: make(chan struct{}, 1000), out: &SyncBuf{}}
+	t.Cleanup(cancel)
+	go func() {
+		sv.done <- a.Serve(ctx, cfg, app.LoopOptions{Tick: tick, Out: sv.out,
+			OnTick: func(progressed bool, err error) {
+				if err != nil {
+					t.Errorf("tick error: %v", err)
+				}
+				if afterTick != nil {
+					afterTick()
+				}
+				sv.ticks <- progressed
+			},
+			OnBeat: func() { sv.beats <- struct{}{} }})
+	}()
+	return sv
+}
+
 // The resident loop carries a requirement to done on a fake clock and the
 // scripted harness, writes one log line per tick that did something and none
 // for idle ticks, and re-warms the project cache when the stages moved the
 // mirror's default branch head (D-088): the cache ends at the new head.
 func TestServeRunsRequirementToDoneAndRewarms(t *testing.T) {
 	t.Parallel()
-	s := newScenario(t)
-	warmedBefore := launch.WarmedCommit(s.app.CacheDir)
-	s.f.pushMain(map[string]string{"OTHER.txt": "moves main\n"}, "main moves")
-	head := s.f.remoteSHA("refs/heads/main")
+	s := NewScenario(t)
+	warmedBefore := launch.WarmedCommit(s.App.CacheDir)
+	s.F.PushMain(map[string]string{"OTHER.txt": "moves main\n"}, "main moves")
+	head := s.F.RemoteSHA("refs/heads/main")
 	if warmedBefore == head {
 		t.Fatal("fixture: the cache was already warmed at the new head")
 	}
 
-	sv := serve(t, s.app, s.cfg, s.clk, time.Second, s.app.Sched.WaitSessions)
+	sv := serve(t, s.App, s.Cfg, s.Clk, time.Second, s.App.Sched.WaitSessions)
 	progressedTicks := 0
 	if <-sv.ticks { // the first tick runs at once
 		progressedTicks++
 	}
-	for i := 0; i < 80 && !s.allDone(); i++ {
+	for i := 0; i < 80 && !s.AllDone(); i++ {
 		if sv.step(time.Second) {
 			progressedTicks++
 		}
 	}
-	if !s.allDone() {
-		t.Fatalf("requirement not done after 80 ticks; rows %v\n%s", s.rows, sv.out.String())
+	if !s.AllDone() {
+		t.Fatalf("requirement not done after 80 ticks; rows %v\n%s", s.Rows, sv.out.String())
 	}
 	before := sv.out.String()
 	for i := 0; i < 3; i++ {
@@ -126,7 +109,7 @@ func TestServeRunsRequirementToDoneAndRewarms(t *testing.T) {
 	if !strings.Contains(log, "cache-warm") {
 		t.Errorf("no re-warm line in the log\n%s", log)
 	}
-	if got := launch.WarmedCommit(s.app.CacheDir); got != head {
+	if got := launch.WarmedCommit(s.App.CacheDir); got != head {
 		t.Errorf("cache warmed at %q after the loop, want the default branch head %q", got, head)
 	}
 }
@@ -135,13 +118,13 @@ func TestServeRunsRequirementToDoneAndRewarms(t *testing.T) {
 // the injected clock, and an idle loop writes nothing else to the log.
 func TestServeHeartbeatEveryMinute(t *testing.T) {
 	t.Parallel()
-	s := newScenarioSeeded(t, noSeed)
-	start := s.clk.Now()
-	sv := serve(t, s.app, s.cfg, s.clk, time.Hour, nil)
+	s := NewScenarioSeeded(t, noSeed)
+	start := s.Clk.Now()
+	sv := serve(t, s.App, s.Cfg, s.Clk, time.Hour, nil)
 	<-sv.ticks
 	check := func(want time.Time) {
 		t.Helper()
-		got, err := app.ReadHeartbeat(s.cfg.Home)
+		got, err := app.ReadHeartbeat(s.Cfg.Home)
 		if err != nil || !got.Equal(want) {
 			t.Fatalf("heartbeat = %v (%v), want %v", got, err, want)
 		}
@@ -171,8 +154,8 @@ func TestServeShutdownLeavesSessionsDetached(t *testing.T) {
 	t.Parallel()
 	e := newCrashEnv(t, true)
 	app1, _ := e.open()
-	seed(t, app1, e.clk)
-	cfg := e.f.config(e.clk, e.ghURL, nil)
+	Seed(t, app1, e.clk)
+	cfg := e.f.Config(e.clk, e.ghURL, nil)
 	e.clk.Advance(time.Second)
 	sv := serve(t, app1, cfg, e.clk, time.Second, nil)
 	<-sv.ticks
@@ -205,36 +188,36 @@ func noSeed(*testing.T, *app.App, clock.Clock) {}
 // broken toolchain does not recompile on every tick.
 func TestRewarmDoesNotRetryAFailedHead(t *testing.T) {
 	t.Parallel()
-	s := newScenario(t)
-	bad := s.cfg
+	s := NewScenario(t)
+	bad := s.Cfg
 	bad.Path = "/nonexistent" // no go: every warm-up fails
 	ctx := context.Background()
 	advance := func(name string) {
 		t.Helper()
-		s.f.pushMain(map[string]string{name: "x\n"}, name)
-		if err := s.app.Mirror.Update(ctx); err != nil {
+		s.F.PushMain(map[string]string{name: "x\n"}, name)
+		if err := s.App.Mirror.Update(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if c, ran := s.app.Rewarm(ctx, bad); ran || !c.OK {
+	if c, ran := s.App.Rewarm(ctx, bad); ran || !c.OK {
 		t.Fatalf("up-to-date cache: ran=%v check=%v, want a quiet no-op", ran, c)
 	}
 	advance("a.txt")
-	if c, ran := s.app.Rewarm(ctx, bad); !ran || c.OK {
+	if c, ran := s.App.Rewarm(ctx, bad); !ran || c.OK {
 		t.Fatalf("first attempt: ran=%v check=%v, want a failed warm-up", ran, c)
 	}
-	if _, ran := s.app.Rewarm(ctx, bad); ran {
+	if _, ran := s.App.Rewarm(ctx, bad); ran {
 		t.Error("the same failing head was warmed again")
 	}
 	advance("b.txt")
-	if _, ran := s.app.Rewarm(ctx, bad); !ran {
+	if _, ran := s.App.Rewarm(ctx, bad); !ran {
 		t.Error("a new head was not tried")
 	}
-	if _, ran := s.app.Rewarm(ctx, s.cfg); ran {
+	if _, ran := s.App.Rewarm(ctx, s.Cfg); ran {
 		t.Error("the failed head was retried although the toolchain came back")
 	}
 	advance("c.txt")
-	if c, ran := s.app.Rewarm(ctx, s.cfg); !ran || !c.OK {
+	if c, ran := s.App.Rewarm(ctx, s.Cfg); !ran || !c.OK {
 		t.Errorf("working toolchain after the failures: ran=%v check=%v", ran, c)
 	}
 }

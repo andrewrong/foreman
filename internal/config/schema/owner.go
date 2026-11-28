@@ -11,6 +11,11 @@ import (
 // spec (D-074). Their zero value means "not set"; Load refuses to return a
 // configuration while one of them (other than a phase v2 key) is missing.
 
+// emptyListOK names the owner-required list keys that may be set to an empty
+// list: sandbox.read_paths, since D-085 takes the toolchain from mise and the
+// key is only for other read-only paths.
+func emptyListOK(key string) bool { return key == "sandbox.read_paths" }
+
 // missingOwnerKeys lists "file: key" for each owner-required key of one file
 // that is still at its zero value in e. name is the project name for a
 // project file.
@@ -21,7 +26,9 @@ func missingOwnerKeys(e *Effective, kind Kind, rel, name string) []string {
 		if !ok {
 			panic(fmt.Sprintf("schema: owner key %q of %s has no field", key, rel))
 		}
-		if (f.Kind() == reflect.Slice && f.Len() == 0) || (f.Kind() != reflect.Slice && f.IsZero()) {
+		// An empty list is a valid value of an emptyListOK key (written as
+		// key = []); only an absent key (nil list) is missing.
+		if (f.Kind() == reflect.Slice && (f.IsNil() || f.Len() == 0 && !emptyListOK(key))) || (f.Kind() != reflect.Slice && f.IsZero()) {
 			missing = append(missing, rel+": "+label+": required")
 		}
 	}

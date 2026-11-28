@@ -1,4 +1,4 @@
-package e2e
+package kit
 
 import (
 	"context"
@@ -11,18 +11,18 @@ import (
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
-// warmSeedEnv names the directory TestMain warmed once for the whole test
+// WarmSeedEnv names the directory TestMain warmed once for the whole test
 // process: a project cache master built by the real launch.WarmCache from the
 // fixture module. Every fixture starts from a clone of it, so the many
 // scenario tests do not each compile the standard library (that was ~95% of
 // their time) while L0 still clones and uses a warm cache through the
 // production path (launch.prepareCaches).
-const warmSeedEnv = "FOREMAN_TEST_WARM_SEED"
+const WarmSeedEnv = "FOREMAN_TEST_WARM_SEED"
 
-// warmSeed builds the shared seed under /tmp (short paths) and returns its
+// WarmSeed builds the shared seed under /tmp (short paths) and returns its
 // directory, or "" when go is not on PATH or the warm-up fails (fixtures then
 // start with an empty cache and Compose warms it itself).
-func warmSeed() string {
+func WarmSeed() string {
 	goBin, err := exec.LookPath("go")
 	if err != nil {
 		return ""
@@ -32,7 +32,7 @@ func warmSeed() string {
 		return ""
 	}
 	src := filepath.Join(root, "src")
-	files := map[string]string{"go.mod": goMod, "sum.go": sumGo, "sum_test.go": sumTst}
+	files := map[string]string{"go.mod": GoMod, "sum.go": SumGo, "sum_test.go": SumTst}
 	if err := os.MkdirAll(src, 0o700); err != nil {
 		return ""
 	}
@@ -54,11 +54,11 @@ func warmSeed() string {
 	return root
 }
 
-// seedWarmCache gives home's project cache the shared warm seed, recorded as
+// SeedWarmCache gives home's project cache the shared warm seed, recorded as
 // warmed from sha (the fixture's default-branch head).
-func seedWarmCache(t *testing.T, home, project, sha string) {
+func SeedWarmCache(t *testing.T, home, project, sha string) {
 	t.Helper()
-	root := os.Getenv(warmSeedEnv)
+	root := os.Getenv(WarmSeedEnv)
 	if root == "" {
 		return
 	}

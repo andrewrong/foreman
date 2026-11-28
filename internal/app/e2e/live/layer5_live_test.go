@@ -1,16 +1,18 @@
-package e2e
+package live
 
 import (
 	"context"
 	"database/sql"
 	"encoding/base64"
 	"fmt"
-	"github.com/andrewrong/foreman/internal/app"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/app"
+	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/ops"
@@ -42,6 +44,54 @@ type live5Env struct {
 	ghToken, claudeTok string
 }
 
+// secrets lists every string that must appear nowhere: both tokens and the
+// Basic payload git would derive from the GitHub one.
+func (e live5Env) secrets() []string {
+	return []string{e.ghToken, e.claudeTok, base64.StdEncoding.EncodeToString([]byte("x-access-token:" + e.ghToken))}
+}
+
+// redacted removes every secret from text before it is logged.
+func (e live5Env) redacted(text string) string {
+	for _, s := range e.secrets() {
+		text = strings.ReplaceAll(text, s, "[secret]")
+	}
+	return text
+}
+
+// repoParts splits FOREMAN_TEST_GITHUB_REPO.
+func (e live5Env) repoParts(t *testing.T) (owner, name string) {
+	t.Helper()
+	owner, name, ok := strings.Cut(e.repo, "/")
+	if !ok || owner == "" || name == "" {
+		t.Fatalf("FOREMAN_TEST_GITHUB_REPO %q is not owner/name", e.repo)
+	}
+	return owner, name
+}
+
+// config is the daemon Config of the live tests: the real clock, srt, claude,
+// the token pair, vet and test as L0, and tight session limits. Callers add
+// OnTransition.
+func (e live5Env) config(t *testing.T, home string, models map[string]string, turns int, timeout time.Duration) app.Config {
+	t.Helper()
+	owner, name := e.repoParts(t)
+	ownerHome, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return app.Config{
+		Home: home, Project: "p", Remote: "https://github.com/" + e.repo + ".git", Repo: ops.Repo{Owner: owner, Name: name},
+		GitHubToken: e.ghToken, ModelToken: e.claudeTok, Clock: clock.Real(),
+		SrtPath: e.srt, NodeDir: e.nodeDir, OwnerHome: ownerHome,
+		Toolchain:  launch.Mise{EmptyConfig: filepath.Join(home, "githome", "mise", "config.toml")},
+		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
+		Harness:    "claude", Models: models, SessionTimeout: timeout, SessionMaxTurns: turns,
+		Path: wsgit.SystemPath(), Ledger: ledger.New(),
+		// L0 of the test repository: vet and test, each inside the sandbox.
+		L0:           [][]string{{"/bin/sh", "-c", "go vet ./..."}, {"/bin/sh", "-c", "go test -count=1 ./..."}},
+		Constitution: "C-01: only the program changes state. C-08: no credentials in the repository or in logs.",
+	}
+}
+
 // live5Inputs reads the environment, or skips. Token files are read here and
 // the values are never printed or logged.
 func live5Inputs(t *testing.T) live5Env {
@@ -67,30 +117,6 @@ func live5Inputs(t *testing.T) live5Env {
 	return e
 }
 
-// secrets lists every string that must appear nowhere: both tokens and the
-// Basic payload git would derive from the GitHub one.
-func (e live5Env) secrets() []string {
-	return []string{e.ghToken, e.claudeTok, base64.StdEncoding.EncodeToString([]byte("x-access-token:" + e.ghToken))}
-}
-
-// redacted removes every secret from text before it is logged.
-func (e live5Env) redacted(text string) string {
-	for _, s := range e.secrets() {
-		text = strings.ReplaceAll(text, s, "[secret]")
-	}
-	return text
-}
-
-// repoParts splits FOREMAN_TEST_GITHUB_REPO.
-func (e live5Env) repoParts(t *testing.T) (owner, name string) {
-	t.Helper()
-	owner, name, ok := strings.Cut(e.repo, "/")
-	if !ok || owner == "" || name == "" {
-		t.Fatalf("FOREMAN_TEST_GITHUB_REPO %q is not owner/name", e.repo)
-	}
-	return owner, name
-}
-
 // liveHome is a short, fresh FOREMAN_HOME (the srt socket path limit), not the
 // owner's, with symlinks resolved; it is removed with the test.
 func liveHome(t *testing.T, prefix string) string {
@@ -105,30 +131,6 @@ func liveHome(t *testing.T, prefix string) string {
 		t.Fatal(err)
 	}
 	return home
-}
-
-// config is the daemon Config of the live tests: the real clock, srt, claude,
-// the token pair, vet and test as L0, and tight session limits. Callers add
-// OnTransition.
-func (e live5Env) config(t *testing.T, home string, models map[string]string, turns int, timeout time.Duration) app.Config {
-	t.Helper()
-	owner, name := e.repoParts(t)
-	ownerHome, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return app.Config{
-		Home: home, Project: "p", Remote: "https://github.com/" + e.repo + ".git", Repo: ops.Repo{Owner: owner, Name: name},
-		GitHubToken: e.ghToken, ModelToken: e.claudeTok, Clock: clock.Real(),
-		SrtPath: e.srt, NodeDir: e.nodeDir, OwnerHome: ownerHome,
-		Toolchain:  launch.Mise{EmptyConfig: filepath.Join(home, "githome", "mise", "config.toml")},
-		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
-		Harness:    "claude", Models: models, SessionTimeout: timeout, SessionMaxTurns: turns,
-		Path: wsgit.SystemPath(), Ledger: ledger.New(),
-		// L0 of the test repository: vet and test, each inside the sandbox.
-		L0:           [][]string{{"/bin/sh", "-c", "go vet ./..."}, {"/bin/sh", "-c", "go test -count=1 ./..."}},
-		Constitution: "C-01: only the program changes state. C-08: no credentials in the repository or in logs.",
-	}
 }
 
 // live5Spec is the requirement: small, fully specified, and valid by the
@@ -357,16 +359,16 @@ func TestLayer5CodeStageLive(t *testing.T) {
 func assertLive5(t *testing.T, app *app.App, e live5Env, home, base string, snap live5Snapshot, events []string) {
 	t.Helper()
 	// The events: code ended ok, then L0 passed; nothing after that was started.
-	if !containsInOrder(eventNames(events), []string{model.EventRunOK, model.EventCheckPass}) {
+	if !ContainsInOrder(eventNames(events), []string{model.EventRunOK, model.EventCheckPass}) {
 		t.Errorf("events %v lack run_ok then check_pass", events)
 	}
 	var coder, ended string
-	query(t, app, `SELECT id, status FROM runs WHERE role = 'coder'`, &coder, &ended)
+	Query(t, app, `SELECT id, status FROM runs WHERE role = 'coder'`, &coder, &ended)
 	if ended != "ended" {
 		t.Errorf("coder Run %s is %s, want ended", coder, ended)
 	}
 	var checks int
-	query(t, app, `SELECT COUNT(*) FROM runs WHERE role = 'check' AND status = 'ended'`, &checks)
+	Query(t, app, `SELECT COUNT(*) FROM runs WHERE role = 'check' AND status = 'ended'`, &checks)
 	if checks != 1 {
 		t.Errorf("%d ended check Runs, want 1 (L0 ran once, in the sandbox)", checks)
 	}
@@ -398,7 +400,7 @@ func assertLive5(t *testing.T, app *app.App, e live5Env, home, base string, snap
 	// The code stage's usage as stored (the cost line was logged from the stream).
 	// D-091: the stream's result event reached runs.usage (NULL means unknown).
 	var usage sql.NullString
-	query(t, app, `SELECT usage FROM runs WHERE role = 'coder' ORDER BY started_at DESC, id DESC LIMIT 1`, &usage)
+	Query(t, app, `SELECT usage FROM runs WHERE role = 'coder' ORDER BY started_at DESC, id DESC LIMIT 1`, &usage)
 	t.Logf("stored coder usage: %v", usage)
 	if !usage.Valid || !strings.Contains(usage.String, `"turns"`) || strings.Contains(usage.String, `"turns":0`) {
 		t.Errorf("coder runs.usage %v does not carry the session's turns", usage)
@@ -459,7 +461,7 @@ func assertNoLeaks(t *testing.T, app *app.App, e live5Env, home, reqID string, r
 		t.Errorf("a secret was in a Run directory: %v", runDirLeaks)
 	}
 	var sessionRepo sql.NullString
-	query(t, app, `SELECT session_repo FROM requirements WHERE id = '`+reqID+`'`, &sessionRepo)
+	Query(t, app, `SELECT session_repo FROM requirements WHERE id = '`+reqID+`'`, &sessionRepo)
 	dirs := []string{sessionRepo.String, filepath.Join(home, "githome"), filepath.Join(home, "db"), filepath.Join(home, "config"),
 		filepath.Join(home, "inbox"), filepath.Join(home, "projects"), filepath.Join(home, "runs")}
 	if sessionRepo.String == "" {
