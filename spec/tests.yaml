@@ -387,5 +387,4 @@ not_in_code:
 - test:reviewer-context-delta-only
 - test:sandbox-layout-policy
 - test:selfupdate-rollback
-- test:status-shows-daemon-state
 - test:web-no-github-import

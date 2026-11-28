@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
+	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/app"
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 )
 
@@ -35,6 +38,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		return app.RunDaemon(context.Background(), os.Getenv("FOREMAN_HOME"), *tick, stdout, stderr)
 	}
-	fmt.Fprintln(stderr, "usage: foreman version | daemon")
+	if len(args) == 1 && args[0] == "status" {
+		home := os.Getenv("FOREMAN_HOME")
+		if home == "" {
+			fmt.Fprintln(stderr, "foreman status: FOREMAN_HOME is not set")
+			return 1
+		}
+		if err := client.Status(context.Background(), home, clock.Real(), time.Local, stdout); err != nil {
+			fmt.Fprintf(stderr, "foreman status: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+	fmt.Fprintln(stderr, "usage: foreman version | daemon | status")
 	return 2
 }

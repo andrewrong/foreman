@@ -5,6 +5,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -14,6 +15,9 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/store/migrate"
 )
+
+// ErrReadOnly is returned by Write on a DB opened with OpenReadOnly.
+var ErrReadOnly = errors.New("sqlite: database is open read-only")
 
 // DB is one sqlite database. All writes go through a single connection;
 // reads use a separate pool and, under WAL, never block on the writer.
@@ -64,6 +68,9 @@ func openDB(ctx context.Context, path, name string, clk clock.Clock) (*DB, error
 // serialised: a call made while another is in progress waits (or returns
 // ctx.Err()). fn's error rolls back; nil commits.
 func (d *DB) Write(ctx context.Context, fn func(*sql.Tx) error) error {
+	if d.writer == nil {
+		return ErrReadOnly
+	}
 	return runTx(ctx, d.writer, false, fn)
 }
 
@@ -99,7 +106,10 @@ func (d *DB) Path() string { return d.path }
 // Close closes both pools.
 func (d *DB) Close() error {
 	e1 := d.reader.Close()
-	e2 := d.writer.Close()
+	var e2 error
+	if d.writer != nil { // nil for a read-only DB (OpenReadOnly)
+		e2 = d.writer.Close()
+	}
 	if e1 != nil {
 		return e1
 	}

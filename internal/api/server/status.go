@@ -1,0 +1,322 @@
+// Package server is the daemon side of the Unix socket HTTP API (D-095). It
+// also owns the Status snapshot type and the work.db queries behind it, so the
+// client can build the same snapshot from a read-only database when the
+// daemon is not running.
+package server
+
+import (
+	"context"
+	"database/sql"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/spec/validate"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
+)
+
+// HeartbeatStale is the age after which a heartbeat means the daemon is not
+// running (D-095).
+const HeartbeatStale = 3 * time.Minute
+
+// Daemon states in Status.Daemon.
+const (
+	DaemonUp      = "up"      // answered, heartbeat fresh
+	DaemonStalled = "stalled" // answered, heartbeat older than HeartbeatStale
+	DaemonDown    = "down"    // did not answer
+)
+
+// timeLayout is the layout of the time columns (the writers use the same).
+const timeLayout = "2006-01-02T15:04:05.000000000Z07:00"
+
+// Status is what `foreman status` shows. Times are absolute; ages are
+// computed from Now when rendering.
+type Status struct {
+	Now           time.Time `json:"now"`
+	Daemon        string    `json:"daemon"`
+	HeartbeatAt   time.Time `json:"heartbeat_at"` // zero: no heartbeat file
+	StartupKnown  bool      `json:"startup_known"`
+	Startup       []string  `json:"startup,omitempty"`
+	Requirements  []Req     `json:"requirements"`
+	Sessions      []Session `json:"sessions"`
+	Waiting       []Wait    `json:"waiting"`
+	Cost          Cost      `json:"cost"`
+	DBUnavailable string    `json:"db_unavailable,omitempty"` // why the database could not be read
+}
+
+// Req is one active requirement.
+type Req struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Priority string `json:"priority"`
+	Phase    string `json:"phase"`
+	Hold     string `json:"hold"`
+	Step     string `json:"step,omitempty"` // current step id
+	State    string `json:"state,omitempty"`
+	Stage    string `json:"stage,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+	// LastRun is the start of the requirement's latest Run. The schema keeps
+	// no "entered this state at" time, so this is the closest honest "since".
+	LastRun time.Time `json:"last_run"`
+}
+
+// Session is a Run that has not ended.
+type Session struct {
+	RunID     string    `json:"run_id"`
+	ReqID     string    `json:"req_id"`
+	Role      string    `json:"role"`
+	Model     string    `json:"model"`
+	Status    string    `json:"status"`
+	StartedAt time.Time `json:"started_at"`
+}
+
+// Wait is something that needs the owner: an open ask or an owner/parked hold.
+type Wait struct {
+	Kind     string    `json:"kind"` // ask | hold
+	ReqID    string    `json:"req_id"`
+	Ref      string    `json:"ref"`  // ask id, or the hold name
+	Text     string    `json:"text"` // ask.what, or empty
+	Deadline time.Time `json:"deadline"`
+}
+
+// Cost is the model cost (runs.usage cost_usd) of Runs started today and this
+// week, in the local time zone given to Collect; the week starts on Monday.
+type Cost struct {
+	TodayUSD  float64 `json:"today_usd"`
+	TodayRuns int     `json:"today_runs"`
+	WeekUSD   float64 `json:"week_usd"`
+	WeekRuns  int     `json:"week_runs"`
+}
+
+// HeartbeatFile is where the daemon writes its heartbeat (access.yaml layout).
+func HeartbeatFile(home string) string { return filepath.Join(home, "heartbeat") }
+
+// ReadHeartbeat returns the time of the last heartbeat under home; the zero
+// time and no error when there is none.
+func ReadHeartbeat(home string) (time.Time, error) {
+	raw, err := os.ReadFile(HeartbeatFile(home))
+	if os.IsNotExist(err) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Parse(time.RFC3339, strings.TrimSpace(string(raw)))
+}
+
+// Collect reads the work database into a Status (Daemon, HeartbeatAt and
+// Startup are the caller's to fill). loc decides "today" and "this week".
+func Collect(ctx context.Context, work *sqlite.DB, now time.Time, loc *time.Location) (Status, error) {
+	st := Status{Now: now, Requirements: []Req{}, Sessions: []Session{}, Waiting: []Wait{}}
+	err := work.Read(ctx, func(tx *sql.Tx) error {
+		var err error
+		if st.Requirements, err = loadReqs(ctx, tx); err != nil {
+			return err
+		}
+		if st.Sessions, err = loadSessions(ctx, tx); err != nil {
+			return err
+		}
+		if st.Waiting, err = loadWaiting(ctx, tx, st.Requirements); err != nil {
+			return err
+		}
+		st.Cost, err = loadCost(ctx, tx, now, loc)
+		return err
+	})
+	return st, err
+}
+
+func parseTime(s sql.NullString) time.Time {
+	if !s.Valid {
+		return time.Time{}
+	}
+	t, _ := time.Parse(timeLayout, s.String)
+	return t
+}
+
+func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT r.id, COALESCE(json_extract(r.spec, '$.title'), ''), r.priority,
+		r.status, r.dropped_reason IS NOT NULL AND r.dropped_reason <> '', r.parked, r.hold,
+		EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id),
+		NOT EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id AND p.state <> 'merged'),
+		EXISTS (SELECT 1 FROM runs u WHERE u.req_id = r.id AND u.role = 'planner' AND u.status IN ('pending', 'running')),
+		(SELECT MAX(started_at) FROM runs u WHERE u.req_id = r.id)
+		FROM requirements r ORDER BY r.id`)
+	if err != nil {
+		return nil, err
+	}
+	type row struct {
+		req Req
+		in  validate.PhaseInput
+	}
+	var all []row
+	for rows.Next() {
+		var x row
+		var status, hold string
+		var parked bool
+		var last sql.NullString
+		if err := rows.Scan(&x.req.ID, &x.req.Title, &x.req.Priority, &status, &x.in.HasDroppedReason, &parked, &hold,
+			&x.in.HasPR, &x.in.AllPRsMerged, &x.in.PlannerRunActive, &last); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		x.in.Status, x.in.Parked, x.in.Hold = model.ReqStatus(status), parked, model.Hold(hold)
+		x.req.Hold, x.req.LastRun = hold, parseTime(last)
+		all = append(all, x)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := []Req{}
+	for _, x := range all {
+		steps, err := loadSteps(ctx, tx, x.req.ID)
+		if err != nil {
+			return nil, err
+		}
+		x.in.HasSteps, x.in.NonTerminalIntegrate, x.in.NonTerminalWork = validate.StepFlags(steps)
+		// No feedback-report table exists yet, so ReportGenerated stays false:
+		// a merged requirement reads "reporting" and is not listed as active.
+		x.req.Phase = string(validate.DerivedPhase(x.in))
+		switch model.Phase(x.req.Phase) {
+		case model.PhaseDone, model.PhaseDropped, model.PhaseDraft, model.PhaseReporting:
+			continue
+		}
+		if cur := currentStep(steps); cur != nil {
+			x.req.Step, x.req.State, x.req.Stage, x.req.Reason = cur.ID, string(cur.State), string(cur.Stage), cur.Reason
+		}
+		out = append(out, x.req)
+	}
+	return out, nil
+}
+
+func loadSteps(ctx context.Context, tx *sql.Tx, reqID string) ([]model.Step, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, type, state, stage, COALESCE(reason, '') FROM steps WHERE req_id = ? ORDER BY seq`, reqID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var steps []model.Step
+	for rows.Next() {
+		var s model.Step
+		var typ, st, stage string
+		if err := rows.Scan(&s.ID, &typ, &st, &stage, &s.Reason); err != nil {
+			return nil, err
+		}
+		s.Type, s.State, s.Stage = model.StepType(typ), model.StepState(st), model.Stage(stage)
+		steps = append(steps, s)
+	}
+	return steps, rows.Err()
+}
+
+// currentStep is the running step if any, else the first non-terminal one.
+func currentStep(steps []model.Step) *model.Step {
+	var first *model.Step
+	for i := range steps {
+		s := &steps[i]
+		if s.State == model.StateDone || s.State == model.StateDropped {
+			continue
+		}
+		if s.State == model.StateRunning {
+			return s
+		}
+		if first == nil {
+			first = s
+		}
+	}
+	return first
+}
+
+func loadSessions(ctx context.Context, tx *sql.Tx) ([]Session, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, req_id, role, COALESCE(model, ''), status, started_at
+		FROM runs WHERE status IN ('pending', 'running', 'killing') ORDER BY started_at, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Session{}
+	for rows.Next() {
+		var s Session
+		var at string
+		if err := rows.Scan(&s.RunID, &s.ReqID, &s.Role, &s.Model, &s.Status, &at); err != nil {
+			return nil, err
+		}
+		s.StartedAt = parseTime(sql.NullString{String: at, Valid: true})
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+func loadWaiting(ctx context.Context, tx *sql.Tx, reqs []Req) ([]Wait, error) {
+	out := []Wait{}
+	rows, err := tx.QueryContext(ctx, `SELECT id, req_id, h_item, what, deadline FROM asks WHERE status = 'open' ORDER BY sent_at, id`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var w Wait
+		var h, dl string
+		if err := rows.Scan(&w.Ref, &w.ReqID, &h, &w.Text, &dl); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		w.Kind, w.Ref = "ask", w.Ref+" "+h
+		w.Deadline = parseTime(sql.NullString{String: dl, Valid: true})
+		out = append(out, w)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for _, r := range reqs {
+		if r.Hold != string(model.HoldOwner) && r.Hold != string(model.HoldParked) {
+			continue
+		}
+		var dl sql.NullString
+		err := tx.QueryRowContext(ctx, `SELECT hold_deadline FROM requirements WHERE id = ?`, r.ID).Scan(&dl)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Wait{Kind: "hold", ReqID: r.ID, Ref: r.Hold, Deadline: parseTime(dl)})
+	}
+	return out, nil
+}
+
+// weekStart is Monday 00:00 of now's week in loc.
+func weekStart(now time.Time, loc *time.Location) time.Time {
+	n := now.In(loc)
+	day := time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, loc)
+	back := (int(day.Weekday()) + 6) % 7
+	return day.AddDate(0, 0, -back)
+}
+
+func loadCost(ctx context.Context, tx *sql.Tx, now time.Time, loc *time.Location) (Cost, error) {
+	n := now.In(loc)
+	today := time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, loc)
+	week := weekStart(now, loc)
+	rows, err := tx.QueryContext(ctx, `SELECT started_at, COALESCE(json_extract(usage, '$.cost_usd'), 0)
+		FROM runs WHERE usage IS NOT NULL AND started_at >= ?`, week.UTC().Format(timeLayout))
+	if err != nil {
+		return Cost{}, err
+	}
+	defer rows.Close()
+	var c Cost
+	for rows.Next() {
+		var at string
+		var usd float64
+		if err := rows.Scan(&at, &usd); err != nil {
+			return Cost{}, err
+		}
+		t := parseTime(sql.NullString{String: at, Valid: true})
+		if t.Before(week) {
+			continue
+		}
+		c.WeekUSD, c.WeekRuns = c.WeekUSD+usd, c.WeekRuns+1
+		if !t.Before(today) {
+			c.TodayUSD, c.TodayRuns = c.TodayUSD+usd, c.TodayRuns+1
+		}
+	}
+	return c, rows.Err()
+}

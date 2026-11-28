@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
@@ -113,11 +114,30 @@ func RunDaemon(ctx context.Context, home string, tick time.Duration, stdout, std
 	for _, c := range app.Startup {
 		fmt.Fprintln(stdout, c)
 	}
+	startup := make([]string, len(app.Startup))
+	for i, c := range app.Startup {
+		startup[i] = c.String()
+	}
+	apiLn, err := server.Listen(home)
+	if err != nil {
+		return fail(err)
+	}
+	// Serve returns once ctx (below) is done; the API goes down with the loop.
+	// Its failure is reported, but never stops the daemon (status is a view).
+	apiDone := make(chan struct{})
+	defer func() { <-apiDone }()
+	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Startup: func() []string { return startup }}
 	// The first signal ends the loop; stop() then restores the default
 	// action, so a second one kills the process at once.
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	go func() { <-ctx.Done(); stop() }()
 	defer stop()
+	go func() {
+		defer close(apiDone)
+		if err := server.Serve(ctx, apiLn, src.Handler()); err != nil {
+			fmt.Fprintf(stderr, "foreman daemon: api: %v\n", err)
+		}
+	}()
 	if err := app.Serve(ctx, cfg, LoopOptions{Tick: tick, Out: stdout}); err != nil {
 		return fail(err)
 	}
