@@ -11,7 +11,7 @@ session:
   - id: PI-1
     rule: "每份草稿一个 intake 会话；submit 后会话结束。会话中断后从库中的草稿与 intake_turns 重建上下文，不从 transcript 重建"
   - id: PI-2
-    rule: "owner 的每一轮话由 harness 的 user message 事件写入 intake_turns(req_id, seq, speaker=owner, text, at)；speaker 只能来自事件来源，不靠文本猜测"
+    rule: "owner 的每一轮话在 foremand 收到消息时写入 intake_turns（D-098 ②：Telegram 消息到达即写；原文'由 harness 的 user message 事件'写于交互会话方案，已不适用）；字段(req_id, seq, speaker=owner, text, at)；speaker 只能来自事件来源，不靠文本猜测"
   - id: PI-3
     rule: "模型：默认 Sonnet；草稿 size=l 或 owner 要求时用 Opus（CF-02）"
   - id: PI-4
@@ -30,6 +30,10 @@ file:
     - { name: single_step, type: "{goal, acceptance, touches}", required_when: "size == s", note: "快车道：直接作为唯一步骤，跳过 planner（D-046）" }
     - { name: open_questions, type: "[]string", required: false, note: "还需要 owner 回答的问题；非空时不得 submit" }
     - { name: ready, type: bool, required: true, rule: "true 时 foremand 用 E-SPEC 完整校验；通过才向 owner 发 [提交] 按钮" }
+
+reply_file:   # D-098 ③
+  name: reply.md
+  rule: "intake 每轮与 draft.json 一起写；纯文本，≤ 3500 字符（超出截断）；foremand 存为 speaker=intake 的 intake_turns 行并发给 owner"
 
 submit:
   - "只有 owner 点 [提交]（web 卡片或 Telegram 按钮）才把 status 改为 submitted；intake 不能自行提交"
