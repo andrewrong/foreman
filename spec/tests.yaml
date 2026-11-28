@@ -199,6 +199,7 @@ tests:
   - D-064
   - D-075
   - D-078
+  - D-093
   - forge:FG-1
   - forge:FG-6
 - name: test:nightly-flaky-rerun

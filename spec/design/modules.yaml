@@ -31,7 +31,7 @@ modules:
   - { module: api,       layer: 4, uses: [clock, spec, store, config, pipeline, report], packages: [internal/api/server, internal/api/client],         duty: "Unix socket HTTP API；CLI 与 web 的唯一入口" }
 
   - { module: web,       layer: 5, uses: [api], packages: [internal/web],                                     duty: "web 页面的 Go 侧（静态资源服务 + 代理到 api）；前端源码在 web/", phase: v2 }
-  - { module: cli,       layer: 5, uses: ["*"], packages: [cmd/foreman],                                      duty: "命令行入口与 daemon 组装（composition root）" }
+  - { module: cli,       layer: 5, uses: ["*"], packages: [cmd/foreman, internal/app, internal/app/e2e], duty: "命令行入口（cmd/foreman）与 daemon 组装（internal/app，composition root）；internal/app/e2e 只放场景测试与真实环境测试（D-093）" }
 
 allowed_deps:   # 除"低层可被高层导入"之外的额外限制
   - { rule: "internal/web 只能导入 internal/api/client 与 layer 0", id: MD-1 }
@@ -41,7 +41,7 @@ allowed_deps:   # 除"低层可被高层导入"之外的额外限制
   - { rule: "只有 internal/secrets 打开密钥目录下的文件", id: MD-5 }
   - { rule: "模块只能导入 uses 中列出的模块（白名单）；新增一条依赖 = 改本表", id: MD-10 }
   - { rule: "stage 与 role 模块内兄弟 package 互不导入；共用代码只能放在 internal/stage/context 与 internal/role/shared", id: MD-11 }
-  - { rule: "只有 cmd/foreman（cli）组装具体实现；其他 package 依赖别的模块时只依赖其自身定义的小接口或下层类型；非 cli、非 repocheck 的 package 导入的本仓库 package 不超过 8 个", id: MD-12 }
+  - { rule: "只有 cli 模块（cmd/foreman、internal/app）组装具体实现；其他 package 依赖别的模块时只依赖其自身定义的小接口或下层类型；非 cli、非 repocheck 的 package 导入的本仓库 package 不超过 8 个", id: MD-12 }
   - { rule: "禁止 package 级可变变量（错误值、编译后的正则、只读表除外），由 golangci-lint gochecknoglobals 检查", id: MD-13 }
   - { rule: "单个函数认知复杂度 ≤ 30，由 golangci-lint gocognit 检查", id: MD-14 }
   - { rule: "layer 2 内部模块之间不得互相导入（resource 除外：forge、harness 可导入 resource/gate 与 resource/meter）", id: MD-6 }

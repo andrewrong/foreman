@@ -636,3 +636,9 @@ decisions:
     statement: "（owner 2026-11-28 同意；web 与 Telegram 的 [提交] 按钮做好之前的需求入口）收件目录 FOREMAN_HOME/inbox/：owner 放入的一个文件就是一次 owner 提交。文件格式即 protocol-intake.yaml 的 draft.json，并要求 ready=true、open_questions 为空、req_id 未被使用；foremand 每个调度节拍读取，按 E-SPEC 完整校验，通过则入库为 status=submitted，之后与 [提交] 相同：size=s 直接创建单个步骤，否则 hold=replan 交给 planner。处理过的文件移到 inbox/done/，被拒的移到 inbox/rejected/ 并在旁边写同名 .err.txt 说明全部原因；不处理符号链接、非普通文件与超过 256 KiB 的文件。inbox 在沙箱内不可读写。intake 会话与按钮做好后，本入口可保留"
     enforced_by: "test:inbox-submits-requirement"
     status: active
+
+  - id: D-093
+    date: 2026-11-28
+    statement: "（owner 2026-11-28 同意方案 A）cmd/foreman 只留命令行入口；daemon 的组装（Compose、App、各阶段接线、常驻循环）移到 internal/app；流水线场景测试与真实环境测试移到只含测试的 package internal/app/e2e。原因：组装代码约 1000 行而测试 4600 行，加入第 6 层测试后超出 C-03 的 4500 行，且之后每层还会增加。三者同属 cli 模块，MD-12 的'只有 cli 组装具体实现'不变；只搬代码，不改行为"
+    enforced_by: "test:module-deps"
+    status: active
