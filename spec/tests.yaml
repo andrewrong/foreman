@@ -45,6 +45,9 @@ tests:
   - D-020
   - D-062
   - format-rules:F9
+- name: check:service-hosts-confined
+  covers:
+  - D-096
 - name: check:size-limits
   covers:
   - C-03
@@ -366,6 +369,7 @@ not_in_code:
 - check:no-text-pin-tests
 - check:privguard
 - check:prompts-size
+- check:service-hosts-confined
 - check:test-budget
 - test:acceptance-executed-in-check
 - test:access-request-routing
