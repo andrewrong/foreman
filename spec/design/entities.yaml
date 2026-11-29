@@ -169,6 +169,7 @@ entities:
       - { name: ended_at, type: time, required: false }
       - { name: outcome, type: "enum ok|check_failed|review_changes|spec_conflict|infra|bad_result|budget_exceeded|access_request", required: false }
       - { name: usage, type: "{input_tokens, output_tokens, cache_read_tokens, quota_pct_delta}", required: false }
+      - { name: note, type: string, required: false, note: "coder 结果的 note（≤ 500 字符，D-107 截断后），结果读入时写入；重试上下文的\"之前的尝试\"由此读取（D-111）" }
 
   - id: E-FIND
     name: Finding
