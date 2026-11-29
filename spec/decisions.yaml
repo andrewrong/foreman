@@ -687,3 +687,10 @@ decisions:
     statement: "（owner 2026-11-29：optdesk 从 agent-crew 分离由 foreman 开发；crew 只保留服务与部署）接入大型多语言项目的前提，先做 Go 部分：① 多项目：一个 foremand 服务 config/projects/ 下的全部项目；每个项目独立的镜像、缓存、集成目录、push-halt 与基线健康；workers 与模型额度全局共享，调度按优先级跨项目取；多于一个项目时 intake 的 '/new <项目>' 必须带项目名；foreman status 按项目分组；② L0 只测受影响的包：项目 l0 命令可含占位 {affected_go_packages}，foremand 用 go list 的 Deps/TestImports/XTestImports 反查改动文件影响的包（与 optdesk ci-go.yml 同法）；改动触及项目配置 l0_full_on 列出的 glob 时退回 ./...；③ PR 正文：项目配置 pr.body_must_match（正则列表）在开 PR 前校验；正文中项目要求的行由 integrate 评审会话在结果里给出（pr_body_extra，纯文本），校验失败按 integrate 评审重试；④ CI：等待本次 head 上实际触发的全部 check（按路径触发的 workflow 没跑就不等），任一失败即 L1 失败，不依赖仓库的 required checks；⑤ 项目工具链来自项目仓库根目录的 mise.toml（D-085），由 owner 合入"
     enforced_by: "test:multi-project-schedule；test:l0-affected-packages；test:pr-body-must-match"
     status: active
+
+  - id: D-101
+    date: 2026-11-30
+    amends: D-100
+    statement: "D-100 ③ 的过渡做法：项目配置 pr.body_append（纯文本）追加到每个 PR 正文末尾（如 optdesk 的 'Contracts: unchanged'）；开 PR 前仍按 pr.body_must_match 校验，不匹配则该次 integrate 失败并记录原因（不开 PR）。由评审会话补写正文（pr_body_extra）等改动 contracts 的需求出现时再定"
+    enforced_by: "test:pr-body-must-match"
+    status: active

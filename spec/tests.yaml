@@ -231,6 +231,7 @@ tests:
 - name: test:pr-body-must-match
   covers:
   - D-100
+  - D-101
 - name: test:privguard-binary-rejected
   covers:
   - privguard:P3
