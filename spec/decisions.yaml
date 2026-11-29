@@ -733,3 +733,9 @@ decisions:
     statement: "result.json 的纯说明性文字字段（findings 的 problem、close_when，note）超过 max_len 时截断到上限（以 … 结尾）照常接受，并把截断记录写进该次转移事件的 detail（daemon 日志可见），不再判 bad_result；字数按字符计（中文一字算一）。原因：optdesk 两次评审因中文描述超长（且当时按字节计）整份作废重跑，每次约 0.3 美元。对文字精确有要求的字段（pr_body_extra、guidance）仍按硬上限校验"
     enforced_by: "test:result-text-cut-to-limit"
     status: active
+
+  - id: D-108
+    date: 2026-11-29
+    statement: "可观测性第一步：① foremand 的日志改为 log/slog JSON 行，写入 FOREMAN_HOME/logs/foremand.jsonl 并按大小轮转（主流库，按 D-077 登记），stdout 仍输出同样内容的人读格式；转移、运行开始结束、失败原因、体检、问题记录等每行带 project、req、step、run 字段（有则带）。② 失败现场保留：outcome 不是 ok 的 Run（infra、bad_result、check_failed 等），其运行目录中的会话输出、result.json、L0 日志、srt 设置移到 FOREMAN_HOME/runs-failed/<run id>/ 保留 7 天，启动与每日清理过期项；缓存副本与工作区不保留；成功的 Run 照旧立即删除。原因：optdesk 接入时多次只能靠复现猜失败原因"
+    enforced_by: "test:failed-run-kept"
+    status: active
