@@ -85,19 +85,10 @@ func (s *Scheduler) IntakeNew(ctx context.Context, project string) (string, erro
 	case s.projects[project] == nil:
 		return "", fmt.Errorf("%w %q (projects: %s)", ErrUnknownProject, project, names)
 	}
-	var n int
-	prefix := "R-" + project + "-"
-	// The number is the digits after the prefix: "R-foo-1-3" belongs to
-	// project foo-1, not to foo.
-	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(CAST(substr(id, ?) AS INTEGER)), 0) + 1 FROM requirements
-			WHERE substr(id, 1, ?) = ? AND substr(id, ?) NOT GLOB '*[^0-9]*' AND length(id) > ?`,
-			len(prefix)+1, len(prefix), prefix, len(prefix)+1, len(prefix)).Scan(&n)
-	})
+	id, err := s.nextReqID(ctx, project)
 	if err != nil {
 		return "", err
 	}
-	id := fmt.Sprintf("%s%d", prefix, n)
 	req := model.Requirement{ID: id, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, SpecVersion: 1,
 		Branch: "foreman/" + id, Hold: model.HoldNone, Status: model.StatusDraft, Size: model.SizeS}
 	if err := state.InsertRequirement(ctx, s.d.DB, req); err != nil {

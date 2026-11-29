@@ -32,10 +32,13 @@ const healthLogLines = 6
 // table of global.db under health/<project>, so a restart does not unblock an
 // unhealthy project without a new check.
 type healthRecord struct {
-	Head    string   `json:"head"`
-	At      string   `json:"at"` // RFC 3339, UTC
-	Config  string   `json:"config"`
-	OK      bool     `json:"ok"`
+	Head   string `json:"head"`
+	At     string `json:"at"` // RFC 3339, UTC
+	Config string `json:"config"`
+	OK     bool   `json:"ok"`
+	// Env is true when the failure is environment-class (D-105 1): only that
+	// closes the code gate.
+	Env     bool     `json:"env,omitempty"`
 	Command []string `json:"command,omitempty"`
 	Detail  string   `json:"detail,omitempty"`
 	LogTail string   `json:"log_tail,omitempty"`
@@ -58,6 +61,12 @@ type projectHealth struct {
 	run func(ctx context.Context, sha string) (stagecheck.Health, error)
 	// enabled is false for a project without l0 commands.
 	enabled bool
+	// issues is the foreman issue log an environment failure is appended to
+	// (D-105 1); nil in tests that do not look at it.
+	issues *issueLog
+	// repair routes the failing tests of a non-environment failure to a repair
+	// requirement (D-105 2); nil switches it off.
+	repair func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool
 
 	mu  sync.Mutex
 	rec *healthRecord
@@ -132,11 +141,26 @@ func (h *projectHealth) save(ctx context.Context, rec healthRecord) error {
 }
 
 // Open is the scheduler's gate (sched.Project.CodeOpen): false while the last
-// health check of the project failed.
+// health check of the project failed with an environment-class failure. A
+// failure of the project's own tests leaves it open (D-105 2): a repair
+// requirement is submitted for it instead.
 func (h *projectHealth) Open() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.rec == nil || h.rec.OK
+	return h.rec == nil || h.rec.OK || !h.rec.Env
+}
+
+// passedAt reports whether the health record says that sha passed within the
+// last day (D-105 3: the baseline comparison is then not needed).
+func (h *projectHealth) passedAt(sha string) bool {
+	h.mu.Lock()
+	rec := h.rec
+	h.mu.Unlock()
+	if rec == nil || !rec.OK || rec.Head != sha {
+		return false
+	}
+	at, err := time.Parse(time.RFC3339, rec.At)
+	return err == nil && h.clock.Now().Sub(at) < healthEvery
 }
 
 // healthRunID is the Run id of every health check. The short TMPDIR's tag
@@ -186,8 +210,32 @@ func (h *projectHealth) check(ctx context.Context, sha string) (healthRecord, er
 		return healthRecord{}, err
 	}
 	rec := healthRecord{Head: sha, At: h.clock.Now().UTC().Format(time.RFC3339), Config: h.config, OK: res.OK,
-		Command: res.Command, Detail: res.Detail, LogTail: res.LogTail}
-	return rec, h.save(ctx, rec)
+		Command: res.Command, Detail: res.Detail, LogTail: res.LogTail, Env: !res.OK && res.Env}
+	if err := h.save(ctx, rec); err != nil {
+		return rec, err
+	}
+	h.route(ctx, rec, res)
+	return rec, nil
+}
+
+// route hands a failed verdict to its handler (D-105): an environment failure
+// to the issue log, failing tests of the project itself to a repair
+// requirement. Neither can change the verdict; their errors are not returned.
+func (h *projectHealth) route(ctx context.Context, rec healthRecord, res stagecheck.Health) {
+	switch {
+	case rec.OK:
+	case rec.Env:
+		if h.issues != nil {
+			why := rec.Detail
+			if sig := stagecheck.EnvSignature(rec.LogTail); sig != "" {
+				why = sig
+			}
+			_ = h.issues.add(issueEntry{Project: h.project, Where: "health", Class: issueClassEnv, Command: strings.Join(rec.Command, " "),
+				Head: rec.Head, Reason: why, Log: logLines(rec.LogTail)})
+		}
+	case h.repair != nil && len(res.Failing) > 0:
+		h.repair(ctx, "", res.Failing)
+	}
 }
 
 // lines is the `foreman status` text of an unhealthy project (Chinese, for
@@ -196,7 +244,7 @@ func (h *projectHealth) lines() []string {
 	h.mu.Lock()
 	rec := h.rec
 	h.mu.Unlock()
-	if rec == nil || rec.OK {
+	if rec == nil || rec.OK || !rec.Env {
 		return nil
 	}
 	short := rec.Head

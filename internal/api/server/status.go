@@ -40,6 +40,7 @@ type Status struct {
 	StartupKnown  bool      `json:"startup_known"`
 	Startup       []string  `json:"startup,omitempty"`
 	Health        []string  `json:"health,omitempty"` // lines of unhealthy projects (D-104)
+	Issues        []string  `json:"issues,omitempty"` // open foreman issues (D-105 1)
 	Requirements  []Req     `json:"requirements"`
 	Sessions      []Session `json:"sessions"`
 	Waiting       []Wait    `json:"waiting"`

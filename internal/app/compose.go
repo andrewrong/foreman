@@ -136,6 +136,7 @@ type App struct {
 	// Startup is the list of D-047 check lines (what `foreman status` prints).
 	Startup []recover.Check
 
+	issues     *issueLog // the foreman issue log (D-105 1)
 	healthBusy atomic.Bool
 	healthWG   sync.WaitGroup
 }

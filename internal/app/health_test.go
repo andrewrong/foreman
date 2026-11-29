@@ -76,8 +76,10 @@ func (noProcs) KillRun(string) ([]int, error)                 { return nil, nil 
 // of heads that are broken, and counts its runs.
 type scriptedHealth struct {
 	head   string
-	broken map[string]bool
-	runs   []string
+	broken map[string]bool // environment-class failure
+	// failing are heads whose own tests fail (not environment-class).
+	failing map[string][]stagecheck.PkgFailure
+	runs    []string
 }
 
 func (s *scriptedHealth) ready(context.Context) (string, bool, error) { return s.head, true, nil }
@@ -85,7 +87,10 @@ func (s *scriptedHealth) ready(context.Context) (string, bool, error) { return s
 func (s *scriptedHealth) run(_ context.Context, sha string) (stagecheck.Health, error) {
 	s.runs = append(s.runs, sha)
 	if s.broken[sha] {
-		return stagecheck.Health{Head: sha, Command: []string{"go", "test", "./..."}, LogTail: "--- FAIL: TestBind\nlisten tcp 127.0.0.1:0: bind: operation not permitted"}, nil
+		return stagecheck.Health{Head: sha, Env: true, Command: []string{"go", "test", "./..."}, LogTail: "--- FAIL: TestBind\nlisten tcp 127.0.0.1:0: bind: operation not permitted"}, nil
+	}
+	if fs := s.failing[sha]; fs != nil {
+		return stagecheck.Health{Head: sha, Command: []string{"go", "test", "./..."}, Failing: fs, LogTail: "--- FAIL: TestSum"}, nil
 	}
 	return stagecheck.Health{OK: true, Head: sha}, nil
 }
@@ -99,6 +104,7 @@ type healthRig struct {
 	home   string
 	a, b   *healthStages
 	script *scriptedHealth
+	issues *issueLog
 }
 
 // newHealthRig serves two projects with one scheduler; only project a has a
@@ -112,7 +118,11 @@ func newHealthRig(t *testing.T) *healthRig {
 	}
 	t.Cleanup(func() { stores.Close() })
 	r := &healthRig{t: t, clk: clk, stores: stores, home: t.TempDir(), a: &healthStages{}, b: &healthStages{},
-		script: &scriptedHealth{head: "a1a1a1a1a1a1a1a1", broken: map[string]bool{}}}
+		script: &scriptedHealth{head: "a1a1a1a1a1a1a1a1", broken: map[string]bool{}, failing: map[string][]stagecheck.PkgFailure{}}}
+	if err := os.MkdirAll(filepath.Join(r.home, "db"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r.issues = newIssueLog(r.home, clk)
 	ha := r.newHealth("cfg-1")
 	mc := meter.DefaultConfig()
 	mc.SessionSlots = 4
@@ -127,7 +137,7 @@ func newHealthRig(t *testing.T) *healthRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.app = &App{Sched: r.sched, Projects: []*Project{{ProjectID: "a", health: ha}, {ProjectID: "b"}}}
+	r.app = &App{Sched: r.sched, issues: r.issues, Projects: []*Project{{ProjectID: "a", health: ha}, {ProjectID: "b"}}}
 	return r
 }
 
@@ -135,7 +145,11 @@ func newHealthRig(t *testing.T) *healthRig {
 // start builds it (config identifies the settings the verdicts depend on).
 func (r *healthRig) newHealth(config string) *projectHealth {
 	h := &projectHealth{db: r.stores.Global, clock: r.clk, project: "a", config: config, enabled: true,
-		head: r.script.ready, run: r.script.run}
+		head: r.script.ready, run: r.script.run, issues: r.issues}
+	rep := &repairs{db: r.stores.Global, clock: r.clk, sched: func() *sched.Scheduler { return r.sched }, logf: r.t.Logf}
+	h.repair = func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool {
+		return rep.report(ctx, "a", step, fs)
+	}
 	if err := h.load(context.Background()); err != nil {
 		r.t.Fatal(err)
 	}

@@ -39,6 +39,9 @@ type Source struct {
 	// Health returns the status lines of the projects whose health check
 	// failed (D-104); nil when none.
 	Health func() []string
+	// Issues returns the open foreman issues (D-105 1), Chinese lines; nil
+	// when none.
+	Issues func() []string
 	// Loc decides "today" and "this week"; nil means time.Local.
 	Loc *time.Location
 }
@@ -68,6 +71,9 @@ func (s Source) Snapshot(ctx context.Context) (Status, error) {
 	}
 	if s.Health != nil {
 		st.Health = s.Health()
+	}
+	if s.Issues != nil {
+		st.Issues = s.Issues()
 	}
 	return st, nil
 }

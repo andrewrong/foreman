@@ -44,6 +44,9 @@ type Env struct {
 	// Forbidden are the path globs no step may touch (check:forbidden-paths,
 	// D-063); nil means DefaultForbidden.
 	Forbidden []string
+	// Routing is the failure routing of D-105 (issue log, baseline
+	// comparison, main-branch failures); nil switches it off.
+	Routing Routing
 }
 
 // DefaultForbidden is guardrail G-05: the PAT has no workflows permission
@@ -76,7 +79,12 @@ func Run(ctx context.Context, env Env, r Request) (model.Event, error) {
 	if ev, bad, err := forbidden(ctx, env, head); err != nil || bad {
 		return ev, err
 	}
-	return runL0(ctx, env, l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: head, Commands: r.Commands, FullOn: r.FullOn})
+	j := l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: head, Commands: r.Commands, FullOn: r.FullOn}
+	if env.Routing != nil {
+		j.OnEnv = func(is Issue) { is.Step = r.StepID; env.Routing.Issue(is) }
+		j.Route = routeFailure(env, r, head)
+	}
+	return runL0(ctx, env, j)
 }
 
 // l0Job is one execution of the L0 commands over a head of the integration
@@ -92,6 +100,14 @@ type l0Job struct {
 	Nice bool
 	// Failed, if set, receives the argv of the command that failed.
 	Failed *[]string
+	// Failures, if set, receives the failing tests parsed from a failing go
+	// test log (nil when the log cannot be attributed to named tests).
+	Failures *[]PkgFailure
+	// OnEnv, if set, is told of an environment-class failure (D-105 1).
+	OnEnv func(Issue)
+	// Route, if set, decides what a non-environment failure with named tests
+	// means (D-105 3); an unhandled result keeps the original flow.
+	Route func(ctx context.Context, fails []PkgFailure, out string) Routed
 }
 
 // niceArgv is argv under nice(1), the health check's low priority (D-104).
@@ -99,38 +115,57 @@ func niceArgv(argv []string) []string {
 	return append([]string{"/usr/bin/nice", "-n", "10"}, argv...)
 }
 
-// runL0 exports the head to a throwaway checkout inside the Run's directory
-// and runs the L0 commands there under the sandbox policy.
-func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
-	head, r := j.Head, j
+// sandboxFor exports head to <runDir>/<sub> and builds the sandbox policy over
+// that checkout. The Run's short TMPDIR (D-102) is created if missing; it is
+// removed by cleanup only when removeTmp (the stage that created it).
+func sandboxFor(ctx context.Context, env Env, runID, runDir, sub, head string, removeTmp bool) (policy.Policy, func(), error) {
+	noop := func() {}
 	// L0 runs code written by the AI session, so it gets a throwaway checkout
 	// inside the Run's own directory; the integration directory stays
 	// denyWrite and foremand never runs git in the checkout afterwards.
-	work := filepath.Join(r.RunDir, "l0")
+	work := filepath.Join(runDir, sub)
 	if err := os.RemoveAll(work); err != nil {
-		return model.Event{}, fmt.Errorf("check: clear l0 checkout: %w", err)
+		return policy.Policy{}, noop, fmt.Errorf("check: clear %s checkout: %w", sub, err)
 	}
 	if err := env.Integ.ExportCheckout(ctx, head, work); err != nil {
-		return model.Event{}, fmt.Errorf("check: export checkout: %w", err)
+		return policy.Policy{}, noop, fmt.Errorf("check: export checkout: %w", err)
 	}
 	in := env.Policy
-	in.SessionRepo, in.RunTmp = work, r.RunDir
+	in.SessionRepo, in.RunTmp = work, runDir
 	var err error
 	// D-102: L0's TMPDIR is a short directory, removed when the stage ends
 	// (best effort: the scheduler removes it again with the run directory and
 	// the startup sweep catches what a crash left).
-	if in.ShortTmp, err = launch.EnsureShortTmp(r.RunID, r.RunDir); err != nil {
-		return model.Event{}, fmt.Errorf("check: short TMPDIR: %w", err)
+	if in.ShortTmp, err = launch.EnsureShortTmp(runID, runDir); err != nil {
+		return policy.Policy{}, noop, fmt.Errorf("check: short TMPDIR: %w", err)
 	}
-	defer os.RemoveAll(in.ShortTmp)
+	cleanup := noop
+	if removeTmp {
+		tmp := in.ShortTmp
+		cleanup = func() { os.RemoveAll(tmp) }
+	}
 	if env.Toolchain != nil {
 		tc, err := env.Toolchain.Toolchain(ctx, work) // D-085: the checkout's mise.toml
 		if err != nil {
-			return model.Event{}, err
+			cleanup()
+			return policy.Policy{}, noop, err
 		}
 		in = in.WithToolchain(tc.Path, tc.Read)
 	}
 	pol, err := policy.New(in)
+	if err != nil {
+		cleanup()
+		return policy.Policy{}, noop, err
+	}
+	return pol, cleanup, nil
+}
+
+// runL0 exports the head to a throwaway checkout inside the Run's directory
+// and runs the L0 commands there under the sandbox policy.
+func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
+	head, r := j.Head, j
+	pol, cleanup, err := sandboxFor(ctx, env, r.RunID, r.RunDir, "l0", head, true)
+	defer cleanup()
 	if err != nil {
 		return model.Event{}, err
 	}
@@ -173,12 +208,42 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		case exit.Code != 0:
 			// The log comes from a session-controlled build: redact it before
 			// anything is taken from it (C-09).
-			out := privguard.Redact(log.String())
-			return model.Event{Name: model.EventCheckFail, Head: head, FailingTests: ctxmd.FailingTests(out),
-				LogTail: logTail(out)}, nil
+			ev, excused := failedCommand(ctx, r, shown, privguard.Redact(log.String()))
+			if !excused {
+				return ev, nil
+			}
+			log.Reset()
+			fmt.Fprintf(&log, "$ %s\n# every failure also fails on the base; not caused by this change\n", strings.Join(shown, " "))
 		}
 	}
 	return model.Event{Name: model.EventCheckPass, Head: head}, nil
+}
+
+// failedCommand turns the failure of an L0 command into its event (D-105): an
+// environment-class log is infra; failing go tests are compared with the base
+// when the stage has a Route, which can excuse the command (excused is true
+// and the event is empty: the stage goes on with the next command).
+func failedCommand(ctx context.Context, j l0Job, shown []string, out string) (ev model.Event, excused bool) {
+	if sig := EnvSignature(out); sig != "" {
+		if j.OnEnv != nil {
+			j.OnEnv(Issue{Head: j.Head, Signature: sig, Command: shown, Log: logTail(out)})
+		}
+		return model.Event{Name: model.EventInfra, Head: j.Head, LogTail: logTail(out),
+			Detail: EnvDetailPrefix + sig + " in " + strings.Join(shown, " ")}, false
+	}
+	fails := ParseGoFailures(out)
+	if j.Failures != nil {
+		*j.Failures = fails
+	}
+	if j.Route != nil && fails != nil {
+		if rt := j.Route(ctx, fails, out); rt.Handled {
+			if len(rt.New) == 0 {
+				return model.Event{}, true
+			}
+			return model.Event{Name: model.EventCheckFail, Head: j.Head, FailingTests: rt.New, LogTail: logTail(rt.Note + out)}, false
+		}
+	}
+	return model.Event{Name: model.EventCheckFail, Head: j.Head, FailingTests: ctxmd.FailingTests(out), LogTail: logTail(out)}, false
 }
 
 // forbidden is check:forbidden-paths: a head whose real diff against the

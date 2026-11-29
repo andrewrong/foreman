@@ -83,6 +83,8 @@ type Scheduler struct {
 	leases map[string]*gate.Lease // step id -> lease held while the step runs
 	procs  map[string]Proc        // run id -> session started by this process
 	reply  Replier                // the owner channel for intake replies; nil until EnableIntake
+
+	programMu sync.Mutex // serializes SubmitProgram
 }
 
 // New validates deps and returns a Scheduler.

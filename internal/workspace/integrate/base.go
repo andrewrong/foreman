@@ -63,6 +63,11 @@ func (d *Dir) AdoptRemote(ctx context.Context, reqID string) (string, error) {
 	return tip, nil
 }
 
+// MergeBase is the commit of the default branch that head branched from.
+func (d *Dir) MergeBase(ctx context.Context, head string) (string, error) {
+	return d.r.Line(ctx, d.Path, "merge-base", d.mirrorBase(), head)
+}
+
 // PRFiles lists the files head changes against the default branch (diff from
 // the merge base to head, D-063 "real diff"), sorted.
 func (d *Dir) PRFiles(ctx context.Context, head string) ([]string, error) {

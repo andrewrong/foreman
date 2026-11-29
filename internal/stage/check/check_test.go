@@ -46,7 +46,10 @@ type world struct {
 
 func newWorld(t *testing.T) *world { return newWorldExec(t, nil) }
 
-func newWorldExec(t *testing.T, ex wsgit.ExecFunc) *world {
+func newWorldExec(t *testing.T, ex wsgit.ExecFunc) *world { return newWorldSeeded(t, ex, nil) }
+
+// newWorldSeeded is newWorldExec whose default branch already has the files.
+func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *world {
 	t.Helper()
 	goBin, err := exec.LookPath("go")
 	if err != nil {
@@ -77,6 +80,11 @@ func newWorldExec(t *testing.T, ex wsgit.ExecFunc) *world {
 	must(gr.Run(ctx, work, "init", "-b", "main"))
 	if err := os.WriteFile(filepath.Join(work, "go.mod"), []byte(goMod), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	for name, body := range seed {
+		if err := os.WriteFile(filepath.Join(work, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	must(gr.Run(ctx, work, "add", "-A"))
 	must(gr.Run(ctx, work, "commit", "-m", "seed"))

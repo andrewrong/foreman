@@ -39,6 +39,13 @@ func Render(st server.Status, loc *time.Location) string {
 		}
 	}
 
+	if len(st.Issues) > 0 {
+		b.WriteString("\nforeman 自身问题\n")
+		for _, l := range st.Issues {
+			fmt.Fprintf(&b, "  %s\n", l)
+		}
+	}
+
 	if st.DBUnavailable != "" {
 		fmt.Fprintf(&b, "\ndatabase unavailable: %s\n", st.DBUnavailable)
 		return b.String()

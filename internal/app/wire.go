@@ -20,6 +20,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
@@ -141,6 +142,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 		}
 		return nil
 	}
+	a.issues = newIssueLog(cfg.Home, cfg.Clock)
 	var projects []sched.Project
 	for _, pc := range cfg.projectConfigs() {
 		p, sp, err := a.wireProject(ctx, cfg.forProject(pc), sh)
@@ -213,7 +215,12 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	check := checkStage{integ: p.Integ, launcher: sh.launcher, toolchain: cfg.Toolchain, policy: policyIn, forbidden: cfg.Forbidden,
 		l0: cfg.L0, l0FullOn: cfg.L0FullOn}
 	p.health = &projectHealth{db: a.Stores.Global, clock: cfg.Clock, project: cfg.Project, config: healthConfig(cfg.L0, cfg.LocalBind),
-		head: p.readyHead, run: newHealthRunner(cfg.Home, cfg.Project, p, check), enabled: len(cfg.L0) > 0}
+		head: p.readyHead, run: newHealthRunner(cfg.Home, cfg.Project, p, check), enabled: len(cfg.L0) > 0, issues: a.issues}
+	rep := &repairs{db: a.Stores.Global, clock: cfg.Clock, sched: func() *sched.Scheduler { return a.Sched }, logf: logfOr(cfg.Logf)}
+	p.health.repair = func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool {
+		return rep.report(ctx, cfg.Project, step, fs)
+	}
+	check.routing = routing{project: cfg.Project, health: p.health, issues: a.issues, repairs: rep}
 	if err := p.health.load(ctx); err != nil {
 		return nil, sched.Project{}, err
 	}

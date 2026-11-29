@@ -18,6 +18,13 @@ type Health struct {
 	Detail string
 	// LogTail is the head and tail of the failing log (redacted, bounded).
 	LogTail string
+	// Env is true for an environment-class failure (D-105 1) or a command that
+	// could not run: only these close the project's code gate. A failure of
+	// the project's own tests leaves it open.
+	Env bool
+	// Failing are the failing tests per package when the log names them all
+	// (D-105 2); nil otherwise.
+	Failing []PkgFailure
 }
 
 // HealthRequest is one health check Run.
@@ -37,8 +44,9 @@ type HealthRequest struct {
 // could not be made at all and says nothing about the project.
 func RunHealth(ctx context.Context, env Env, r HealthRequest) (Health, error) {
 	var failed []string
+	var failing []PkgFailure
 	ev, err := runL0(ctx, env, l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: r.Head, Commands: r.Commands,
-		All: true, Nice: true, Failed: &failed})
+		All: true, Nice: true, Failed: &failed, Failures: &failing})
 	if err != nil {
 		return Health{}, err
 	}
@@ -48,6 +56,8 @@ func RunHealth(ctx context.Context, env Env, r HealthRequest) (Health, error) {
 		h.OK = true
 	default:
 		h.Command = failed
+		h.Env = ev.Name == model.EventInfra
+		h.Failing = failing
 	}
 	return h, nil
 }
