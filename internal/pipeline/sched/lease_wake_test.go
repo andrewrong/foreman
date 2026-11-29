@@ -14,7 +14,7 @@ func TestLeaseWaitWakesWhenSlotFrees(t *testing.T) {
 	s, home := multiEnv(t, tp.project("p"))
 	putInbox(t, home, "a.json", inboxDraft("R-p-1", "s"))
 	putInbox(t, home, "b.json", inboxDraft("R-p-2", "s"))
-	if _, err := s.inbox(ctx); err != nil {
+	if _, err := s.Drafts().Inbox(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Tick(ctx); err != nil {

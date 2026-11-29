@@ -124,7 +124,7 @@ func (r *repairs) claim(ctx context.Context, project string, f stagecheck.PkgFai
 		_ = json.Unmarshal([]byte(raw), &rec)
 		return rec, err
 	}
-	id, problems, err := s.SubmitProgram(ctx, project, repairDraft(f))
+	id, problems, err := s.Drafts().SubmitProgram(ctx, project, repairDraft(f))
 	if err == nil && len(problems) > 0 {
 		err = fmt.Errorf("repair draft rejected: %s", strings.Join(problems, "; "))
 	}

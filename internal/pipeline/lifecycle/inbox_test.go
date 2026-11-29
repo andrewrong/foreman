@@ -1,4 +1,4 @@
-package sched
+package lifecycle
 
 import (
 	"context"
@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
@@ -60,16 +61,10 @@ func listDir(t *testing.T, dir string) string {
 	return strings.Join(names, ",")
 }
 
-// idleForge is a Forge that does nothing (a Tick with no steps never needs it).
-type idleForge struct{}
-
-func (idleForge) EnsureFresh(context.Context) error { return nil }
-func (idleForge) RefreshBase(context.Context, Call) {}
-
-// inboxEnv is a scheduler over real stores and an empty home.
+// inboxEnv is Drafts over real stores and an empty home, serving project p.
 type inboxEnv struct {
 	t    *testing.T
-	s    *Scheduler
+	s    *Drafts
 	home string
 }
 
@@ -82,7 +77,9 @@ func newInboxEnv(t *testing.T) *inboxEnv {
 	}
 	t.Cleanup(func() { stores.Close() })
 	home := t.TempDir()
-	s := &Scheduler{d: Deps{DB: stores.Work, Engine: state.NewEngine(clk, state.Config{}), Clock: clk, Home: home, Project: "p", Forge: idleForge{}}}
+	s := New(Deps{DB: stores.Work, Engine: state.NewEngine(clk, state.Config{}), Clock: clk, Home: home,
+		Names:   func() []string { return []string{"p"} },
+		Resolve: func(id string) (string, bool) { return "p", model.ProjectOf(id) == "p" }})
 	return &inboxEnv{t: t, s: s, home: home}
 }
 
@@ -97,14 +94,13 @@ func (e *inboxEnv) row(q string, dst ...any) {
 // A size-s draft becomes a submitted requirement with its build step only (the
 // integrate step is DT-2's, once the build step is done); a size-m draft becomes one on hold=replan with no
 // steps and a planner Run created (H01); both files end in inbox/done/ and
-// the inbox is empty (D-092). The s draft is read by a direct pass, the m draft
-// by the scheduler's own Tick.
+// the inbox is empty (D-092).
 func TestInboxSubmitsRequirement(t *testing.T) {
 	t.Parallel()
 	e := newInboxEnv(t)
 	ctx := context.Background()
 	putInbox(t, e.home, "min.json", inboxDraft("R-p-1", "s"))
-	if handled, err := e.s.inbox(ctx); err != nil || !handled {
+	if handled, err := e.s.Inbox(ctx); err != nil || !handled {
 		t.Fatalf("inbox = %v, %v, want handled", handled, err)
 	}
 	var status, size, hold, kind, source, prio, branch string
@@ -123,11 +119,10 @@ func TestInboxSubmitsRequirement(t *testing.T) {
 		t.Errorf("S1 is %s/%s of type %s; want a build step queued at code", st, stage, typ)
 	}
 
-	// A fresh scheduler for the m draft: the queued s steps above would need a Gate.
 	e = newInboxEnv(t)
 	putInbox(t, e.home, "plan.json", inboxDraft("R-p-2", "m"))
-	if progressed, err := e.s.Tick(ctx); err != nil || !progressed {
-		t.Fatalf("Tick = %v, %v, want progress from the inbox", progressed, err)
+	if handled, err := e.s.Inbox(ctx); err != nil || !handled {
+		t.Fatalf("inbox = %v, %v, want handled", handled, err)
 	}
 	var planners int
 	e.row(`SELECT status, size, hold FROM requirements WHERE id = 'R-p-2'`, &status, &size, &hold)
@@ -156,7 +151,7 @@ func TestInboxRejectsInvalidDrafts(t *testing.T) {
 	ctx := context.Background()
 	home := e.home
 	putInbox(t, home, "first.json", inboxDraft("R-p-1", "s"))
-	if _, err := e.s.inbox(ctx); err != nil {
+	if _, err := e.s.Inbox(ctx); err != nil {
 		t.Fatal(err)
 	}
 
@@ -199,7 +194,7 @@ func TestInboxRejectsInvalidDrafts(t *testing.T) {
 	putInbox(t, home, "big.json", big)
 	putInbox(t, home, ".hidden.json", inboxDraft("R-p-9", "s"))
 
-	if _, err := e.s.inbox(ctx); err != nil {
+	if _, err := e.s.Inbox(ctx); err != nil {
 		t.Fatal(err)
 	}
 	for name, c := range cases {

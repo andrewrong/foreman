@@ -1,4 +1,4 @@
-package sched
+package lifecycle
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/pipeline/state"
@@ -19,7 +20,7 @@ import (
 // conversation is intake_turns and the rest of a draft is intake_drafts.
 
 // ErrNoDraft means the owner wrote with no draft in progress.
-var ErrNoDraft = errors.New("sched: no draft in progress")
+var ErrNoDraft = errors.New("draft: no draft in progress")
 
 // ErrUnknownProject means /new named a project this daemon does not serve.
 var ErrUnknownProject = errors.New("unknown project")
@@ -30,13 +31,13 @@ var ErrProjectRequired = errors.New("the project is required")
 // ErrStale means a [提交] tap no longer matches the draft: the owner wrote
 // again, a turn is still being answered, or the draft was cancelled or
 // submitted meanwhile.
-var ErrStale = errors.New("sched: the draft changed since this button was shown")
+var ErrStale = errors.New("draft: the draft changed since this button was shown")
 
 // MaxIntakeText is the longest owner message kept (Telegram's own limit).
 const MaxIntakeText = 4096
 
-// draftRow is the stored side of a draft.
-type draftRow struct {
+// Draft is the stored side of a draft.
+type Draft struct {
 	ReqID, Doc, AppliedRun, OfferedRun string
 	Problems                           []string
 	Answered, Reading                  int
@@ -47,8 +48,8 @@ type draftRow struct {
 
 const draftCols = `d.req_id, d.doc, d.problems, d.answered, d.reading, d.applied_run, d.offered_run, d.cancelled, r.status, r.size`
 
-func scanDraft(sc interface{ Scan(...any) error }) (draftRow, error) {
-	var d draftRow
+func scanDraft(sc interface{ Scan(...any) error }) (Draft, error) {
+	var d Draft
 	var problems string
 	var cancelled int
 	if err := sc.Scan(&d.ReqID, &d.Doc, &problems, &d.Answered, &d.Reading, &d.AppliedRun, &d.OfferedRun, &cancelled, &d.Status, &d.Size); err != nil {
@@ -60,7 +61,7 @@ func scanDraft(sc interface{ Scan(...any) error }) (draftRow, error) {
 
 // activeDraft is the most recently touched draft that is neither cancelled
 // nor submitted (D-098 ①: plain text goes to the most recently active draft).
-func activeDraft(ctx context.Context, tx *sql.Tx) (draftRow, error) {
+func activeDraft(ctx context.Context, tx *sql.Tx) (Draft, error) {
 	d, err := scanDraft(tx.QueryRowContext(ctx, `SELECT `+draftCols+` FROM intake_drafts d JOIN requirements r ON r.id = d.req_id
 		WHERE d.cancelled = 0 AND r.status = 'draft' ORDER BY d.touched_at DESC, d.req_id DESC LIMIT 1`))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -69,33 +70,34 @@ func activeDraft(ctx context.Context, tx *sql.Tx) (draftRow, error) {
 	return d, err
 }
 
-func (s *Scheduler) now() string { return s.d.Clock.Now().UTC().Format(timeLayout) }
+func (dr *Drafts) now() string { return dr.d.Clock.Now().UTC().Format(timeLayout) }
 
 // IntakeNew opens a new draft (D-098 ① "/new"). project may be empty only
 // while this daemon serves one project (D-100: with several, the name is
 // required, ErrProjectRequired); naming one it does not serve is
 // ErrUnknownProject. The new draft becomes the most recently active one.
-func (s *Scheduler) IntakeNew(ctx context.Context, project string) (string, error) {
-	names := strings.Join(s.Projects(), ", ")
+func (dr *Drafts) IntakeNew(ctx context.Context, project string) (string, error) {
+	list := dr.d.Names()
+	names := strings.Join(list, ", ")
 	switch {
-	case project == "" && len(s.projects) == 1:
-		project = s.order[0]
+	case project == "" && len(list) == 1:
+		project = list[0]
 	case project == "":
 		return "", fmt.Errorf("%w (projects: %s)", ErrProjectRequired, names)
-	case s.projects[project] == nil:
+	case !slices.Contains(list, project):
 		return "", fmt.Errorf("%w %q (projects: %s)", ErrUnknownProject, project, names)
 	}
-	id, err := s.nextReqID(ctx, project)
+	id, err := dr.nextReqID(ctx, project)
 	if err != nil {
 		return "", err
 	}
 	req := model.Requirement{ID: id, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, SpecVersion: 1,
 		Branch: "foreman/" + id, Hold: model.HoldNone, Status: model.StatusDraft, Size: model.SizeS}
-	if err := state.InsertRequirement(ctx, s.d.DB, req); err != nil {
+	if err := state.InsertRequirement(ctx, dr.d.DB, req); err != nil {
 		return "", err
 	}
-	err = s.d.DB.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO intake_drafts (req_id, touched_at) VALUES (?, ?)`, id, s.now())
+	err = dr.d.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO intake_drafts (req_id, touched_at) VALUES (?, ?)`, id, dr.now())
 		return err
 	})
 	return id, err
@@ -106,21 +108,21 @@ func (s *Scheduler) IntakeNew(ctx context.Context, project string) (string, erro
 // its text) and clears that draft's live [提交] button. The next Tick starts
 // the intake Run; messages that arrive while one runs are merged into the
 // following turn (D-098 ④).
-func (s *Scheduler) IntakeMessage(ctx context.Context, text string) (string, error) {
+func (dr *Drafts) IntakeMessage(ctx context.Context, text string) (string, error) {
 	if text = strings.TrimSpace(text); len([]rune(text)) > MaxIntakeText {
 		text = string([]rune(text)[:MaxIntakeText])
 	}
 	var id string
-	err := s.d.DB.Write(ctx, func(tx *sql.Tx) error {
+	err := dr.d.DB.Write(ctx, func(tx *sql.Tx) error {
 		d, err := activeDraft(ctx, tx)
 		if err != nil {
 			return err
 		}
 		id = d.ReqID
-		if err := addTurn(ctx, tx, id, model.SpeakerOwner, text, s.now()); err != nil {
+		if err := addTurn(ctx, tx, id, model.SpeakerOwner, text, dr.now()); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE intake_drafts SET offered_run = '', touched_at = ? WHERE req_id = ?`, s.now(), id)
+		_, err = tx.ExecContext(ctx, `UPDATE intake_drafts SET offered_run = '', touched_at = ? WHERE req_id = ?`, dr.now(), id)
 		return err
 	})
 	return id, err
@@ -135,9 +137,9 @@ func addTurn(ctx context.Context, tx *sql.Tx, reqID, speaker, text, at string) e
 
 // IntakeCancel discards the most recently active draft (D-098 ① "/cancel"):
 // its pending intake Run is dropped, a running one is discarded when it ends.
-func (s *Scheduler) IntakeCancel(ctx context.Context) (string, error) {
+func (dr *Drafts) IntakeCancel(ctx context.Context) (string, error) {
 	var id string
-	err := s.d.DB.Write(ctx, func(tx *sql.Tx) error {
+	err := dr.d.DB.Write(ctx, func(tx *sql.Tx) error {
 		d, err := activeDraft(ctx, tx)
 		if err != nil {
 			return err
@@ -157,9 +159,9 @@ func (s *Scheduler) IntakeCancel(ctx context.Context) (string, error) {
 // validated again, and a failure comes back as problems with nothing changed;
 // otherwise the draft is submitted through the same state path as the inbox
 // (D-092): size s gets its single step, anything else goes to the planner.
-func (s *Scheduler) IntakeSubmit(ctx context.Context, runID string) (problems []string, err error) {
-	var d draftRow
-	err = s.d.DB.Read(ctx, func(tx *sql.Tx) error {
+func (dr *Drafts) IntakeSubmit(ctx context.Context, runID string) (problems []string, err error) {
+	var d Draft
+	err = dr.d.DB.Read(ctx, func(tx *sql.Tx) error {
 		var live, unanswered int
 		var reqID string
 		if err := tx.QueryRowContext(ctx, `SELECT req_id FROM runs WHERE id = ? AND role = 'intake'`, runID).Scan(&reqID); err != nil {
@@ -194,10 +196,10 @@ func (s *Scheduler) IntakeSubmit(ctx context.Context, runID string) (problems []
 	if len(problems) > 0 {
 		return problems, nil
 	}
-	if err := s.d.Engine.SubmitRequirement(ctx, s.d.DB, req, steps); err != nil {
+	if err := dr.d.Engine.SubmitRequirement(ctx, dr.d.DB, req, steps); err != nil {
 		return nil, err
 	}
-	return nil, s.d.DB.Write(ctx, func(tx *sql.Tx) error {
+	return nil, dr.d.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE intake_drafts SET offered_run = '' WHERE req_id = ?`, d.ReqID)
 		return err
 	})

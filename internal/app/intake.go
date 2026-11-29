@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/notify/telegram"
+	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/role/intake"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -62,19 +63,19 @@ type intakeBridge struct{ s *sched.Scheduler }
 func (b intakeBridge) New(ctx context.Context, arg string) (string, error) {
 	arg = strings.TrimSpace(arg)
 	first, rest, _ := strings.Cut(arg, " ")
-	id, err := b.s.IntakeNew(ctx, first)
-	if len(b.s.Projects()) > 1 && (errors.Is(err, sched.ErrUnknownProject) || errors.Is(err, sched.ErrProjectRequired)) {
+	id, err := b.s.Drafts().IntakeNew(ctx, first)
+	if len(b.s.Projects()) > 1 && (errors.Is(err, lifecycle.ErrUnknownProject) || errors.Is(err, lifecycle.ErrProjectRequired)) {
 		return "请指定项目：/new <项目> [需求]。可用项目：" + strings.Join(b.s.Projects(), "、"), nil
 	}
-	if errors.Is(err, sched.ErrUnknownProject) {
+	if errors.Is(err, lifecycle.ErrUnknownProject) {
 		rest = arg
-		id, err = b.s.IntakeNew(ctx, "")
+		id, err = b.s.Drafts().IntakeNew(ctx, "")
 	}
 	if err != nil {
 		return "", err
 	}
 	if rest = strings.TrimSpace(rest); rest != "" {
-		if _, err := b.s.IntakeMessage(ctx, rest); err != nil {
+		if _, err := b.s.Drafts().IntakeMessage(ctx, rest); err != nil {
 			return "", err
 		}
 		return "已开始草稿 " + id + "，正在看你的需求，稍后回复；/cancel 可丢弃。", nil
@@ -83,9 +84,9 @@ func (b intakeBridge) New(ctx context.Context, arg string) (string, error) {
 }
 
 func (b intakeBridge) Cancel(ctx context.Context) (string, error) {
-	id, err := b.s.IntakeCancel(ctx)
+	id, err := b.s.Drafts().IntakeCancel(ctx)
 	switch {
-	case errors.Is(err, sched.ErrNoDraft):
+	case errors.Is(err, lifecycle.ErrNoDraft):
 		return "There is no draft to cancel.", nil
 	case err != nil:
 		return "", err
@@ -94,17 +95,17 @@ func (b intakeBridge) Cancel(ctx context.Context) (string, error) {
 }
 
 func (b intakeBridge) Message(ctx context.Context, text string) (string, error) {
-	_, err := b.s.IntakeMessage(ctx, text)
-	if errors.Is(err, sched.ErrNoDraft) {
+	_, err := b.s.Drafts().IntakeMessage(ctx, text)
+	if errors.Is(err, lifecycle.ErrNoDraft) {
 		return "There is no draft in progress. Send /new to start one.", nil
 	}
 	return "", err
 }
 
 func (b intakeBridge) Submit(ctx context.Context, runID string) (string, error) {
-	problems, err := b.s.IntakeSubmit(ctx, runID)
+	problems, err := b.s.Drafts().IntakeSubmit(ctx, runID)
 	switch {
-	case errors.Is(err, sched.ErrStale):
+	case errors.Is(err, lifecycle.ErrStale):
 		return "Not submitted: the draft changed since this reply. Use the latest message.", nil
 	case err != nil:
 		return "", err
@@ -114,9 +115,9 @@ func (b intakeBridge) Submit(ctx context.Context, runID string) (string, error) 
 	return "Submitted.", nil
 }
 
-// intakeReplier is sched.Replier over Telegram.
+// intakeReplier is lifecycle.Replier over Telegram.
 type intakeReplier struct{ tg *telegram.Notifier }
 
-func (r intakeReplier) Reply(ctx context.Context, rep sched.IntakeReply) error {
+func (r intakeReplier) Reply(ctx context.Context, rep lifecycle.IntakeReply) error {
 	return r.tg.SendIntakeReply(ctx, rep.Text, rep.RunID)
 }

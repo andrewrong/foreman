@@ -1,4 +1,4 @@
-package sched
+package lifecycle
 
 import (
 	"context"
@@ -24,7 +24,7 @@ const InboxMaxBytes = 256 << 10
 // session policy's deny-write set, and the home as a whole is unreadable).
 func InboxDir(home string) string { return filepath.Join(home, "inbox") }
 
-// inbox processes every draft in the inbox once (D-092), at the start of each
+// Inbox processes every draft in the inbox once (D-092), at the start of each
 // Tick: a valid draft
 // becomes a submitted Requirement (size s: the one build step of the fast
 // lane, the integrate step follows from DT-2; otherwise no steps and
@@ -33,8 +33,8 @@ func InboxDir(home string) string { return filepath.Join(home, "inbox") }
 // reports whether it handled any file. Symbolic links, non-regular files, dot
 // files and files over InboxMaxBytes are ignored. Rows are written only
 // through the state package (C-01).
-func (s *Scheduler) inbox(ctx context.Context) (bool, error) {
-	dir := InboxDir(s.d.Home)
+func (dr *Drafts) Inbox(ctx context.Context) (bool, error) {
+	dir := InboxDir(dr.d.Home)
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
@@ -59,18 +59,18 @@ func (s *Scheduler) inbox(ctx context.Context) (bool, error) {
 		if err != nil {
 			continue
 		}
-		problems, req, steps := s.judgeDraft(ctx, raw)
+		problems, req, steps := dr.judgeDraft(ctx, raw)
 		if len(problems) == 0 {
-			if err := s.d.Engine.SubmitRequirement(ctx, s.d.DB, req, steps); err != nil {
+			if err := dr.d.Engine.SubmitRequirement(ctx, dr.d.DB, req, steps); err != nil {
 				// A write failure is the daemon's, not the draft's: keep the file.
 				if firstErr == nil {
 					firstErr = fmt.Errorf("inbox: submit %s: %w", name, err)
 				}
 				continue
 			}
-			err = s.moveInbox(path, "done", "")
+			err = dr.moveInbox(path, "done", "")
 		} else {
-			err = s.moveInbox(path, "rejected", strings.Join(problems, "\n")+"\n")
+			err = dr.moveInbox(path, "rejected", strings.Join(problems, "\n")+"\n")
 		}
 		if err != nil && firstErr == nil {
 			firstErr = fmt.Errorf("inbox: %s: %w", name, err)
@@ -97,27 +97,27 @@ func readLimited(path string) ([]byte, error) {
 // the Requirement and steps to store. The rules of the file itself are
 // validate.Draft's, shared with the intake Runs; the req_id's prefix and
 // whether it is taken need the database.
-func (s *Scheduler) judgeDraft(ctx context.Context, raw []byte) ([]string, model.Requirement, []model.Step) {
+func (dr *Drafts) judgeDraft(ctx context.Context, raw []byte) ([]string, model.Requirement, []model.Step) {
 	d, err := validate.DecodeDraft(raw)
 	if err != nil {
 		return []string{err.Error()}, model.Requirement{}, nil
 	}
 	problems, req, steps := validate.Draft(d)
-	if p := s.reqIDProblem(ctx, d.ReqID); p != "" {
+	if p := dr.reqIDProblem(ctx, d.ReqID); p != "" {
 		problems = append(problems, p)
 	}
 	return problems, req, steps
 }
 
 // reqIDProblem is why a draft may not use the req_id, or "".
-func (s *Scheduler) reqIDProblem(ctx context.Context, id string) string {
-	if !s.serves(id) {
-		if names := s.Projects(); len(names) == 1 {
+func (dr *Drafts) reqIDProblem(ctx context.Context, id string) string {
+	if _, ok := dr.d.Resolve(id); !ok {
+		if names := dr.d.Names(); len(names) == 1 {
 			return fmt.Sprintf("req_id: %q must start with %q", id, "R-"+names[0]+"-")
 		}
-		return fmt.Sprintf("req_id: %q must be R-<project>-<n>, <project> one of %s", id, strings.Join(s.Projects(), ", "))
+		return fmt.Sprintf("req_id: %q must be R-<project>-<n>, <project> one of %s", id, strings.Join(dr.d.Names(), ", "))
 	}
-	used, err := s.reqIDUsed(ctx, id)
+	used, err := dr.reqIDUsed(ctx, id)
 	switch {
 	case err != nil:
 		return fmt.Sprintf("req_id: cannot check whether %q is used: %v", id, err)
@@ -127,9 +127,9 @@ func (s *Scheduler) reqIDProblem(ctx context.Context, id string) string {
 	return ""
 }
 
-func (s *Scheduler) reqIDUsed(ctx context.Context, id string) (bool, error) {
+func (dr *Drafts) reqIDUsed(ctx context.Context, id string) (bool, error) {
 	var n int
-	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
+	err := dr.d.DB.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM requirements WHERE id = ?`, id).Scan(&n)
 	})
 	return n > 0, err
@@ -138,15 +138,15 @@ func (s *Scheduler) reqIDUsed(ctx context.Context, id string) (bool, error) {
 // moveInbox moves the file into inbox/<sub>/ (a name that is taken gets the
 // clock's time appended) and, for a rejection, writes the reasons beside it
 // first, so a crash in between never leaves a rejected file without them.
-func (s *Scheduler) moveInbox(path, sub, reasons string) error {
-	dest := filepath.Join(InboxDir(s.d.Home), sub)
+func (dr *Drafts) moveInbox(path, sub, reasons string) error {
+	dest := filepath.Join(InboxDir(dr.d.Home), sub)
 	if err := os.MkdirAll(dest, 0o700); err != nil {
 		return err
 	}
 	name := filepath.Base(path)
 	target := filepath.Join(dest, name)
 	if _, err := os.Lstat(target); err == nil {
-		name = fmt.Sprintf("%s.%d", name, s.d.Clock.Now().UnixNano())
+		name = fmt.Sprintf("%s.%d", name, dr.d.Clock.Now().UnixNano())
 		target = filepath.Join(dest, name)
 	}
 	if reasons != "" {

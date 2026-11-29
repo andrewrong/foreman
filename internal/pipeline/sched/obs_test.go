@@ -19,7 +19,7 @@ func TestTransitionLogsRunAttributes(t *testing.T) {
 	var buf bytes.Buffer
 	s.d.Log = slog.New(slog.NewJSONHandler(&buf, nil))
 	putInbox(t, home, "a.json", inboxDraft("R-p-1", "s"))
-	if _, err := s.inbox(ctx); err != nil {
+	if _, err := s.Drafts().Inbox(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Tick(ctx); err != nil {

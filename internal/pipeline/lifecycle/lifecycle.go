@@ -1,0 +1,45 @@
+// Package lifecycle is the database side of a requirement's life around the
+// step machine: the owner-facing intake (the inbox directory, D-092; the
+// Telegram conversation that turns words into a draft, D-098; the program's
+// own submissions, D-105) and the planner stage (planning.go). It is all
+// database work over the state package and the stores; the scheduler keeps the
+// parts that need a lease, a session or a process, and calls in for the rest.
+// This package imports nothing from sched.
+package lifecycle
+
+import (
+	"sync"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
+)
+
+// timeLayout is the fixed-width format internal/pipeline/state writes.
+const timeLayout = "2006-01-02T15:04:05.000000000Z07:00"
+
+// Deps is what Drafts works with; the scheduler fills it in.
+type Deps struct {
+	DB           *sqlite.DB // work.db
+	Engine       *state.Engine
+	Clock        clock.Clock
+	Home         string // FOREMAN_HOME
+	Constitution string // told to every intake session
+	// Names lists the served projects, sorted; Resolve maps a requirement id
+	// to its project name, false when that project is not served.
+	Names   func() []string
+	Resolve func(reqID string) (string, bool)
+}
+
+// Drafts is the owner-facing intake and the inbox. Its methods are safe for
+// concurrent use.
+type Drafts struct {
+	d         Deps
+	programMu sync.Mutex // serializes SubmitProgram
+
+	mu    sync.Mutex
+	reply Replier // nil until EnableReplies
+}
+
+// New returns Drafts over deps.
+func New(d Deps) *Drafts { return &Drafts{d: d} }

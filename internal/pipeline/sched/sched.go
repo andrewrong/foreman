@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/resource/gate"
@@ -94,9 +95,9 @@ type Scheduler struct {
 	mu     sync.Mutex
 	leases map[string]*gate.Lease // step id -> lease held while the step runs
 	procs  map[string]Proc        // run id -> session started by this process
-	reply  Replier                // the owner channel for intake replies; nil until EnableIntake
 
-	programMu sync.Mutex // serializes SubmitProgram
+	dr *lifecycle.Drafts // the inbox and the owner's intake; built by index
+	pl lifecycle.Planning
 
 	obsMu sync.Mutex
 	obs   map[string]runAttrs // run id -> attributes of its log records (obs.go)
@@ -141,7 +142,7 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 	}
 	// The owner's inbox first (D-092), so a draft submitted now is scheduled
 	// in this same round. A failing inbox does not hold the other phases back.
-	progressed, ierr := s.inbox(ctx)
+	progressed, ierr := s.Drafts().Inbox(ctx)
 	for _, phase := range []func(context.Context) (bool, error){s.plan, s.intake, s.derive, s.wake, s.dispatch, s.reconcile} {
 		p, err := phase(ctx)
 		progressed = progressed || p
@@ -150,21 +151,6 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 		}
 	}
 	return progressed, ierr
-}
-
-// EnableIntake gives the scheduler the channel intake replies go out on; the
-// composition root calls it once the owner channel exists. Intake Runs start
-// only afterwards, so a reply is never produced with nowhere to send it.
-func (s *Scheduler) EnableIntake(r Replier) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.reply = r
-}
-
-func (s *Scheduler) replier() Replier {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.reply
 }
 
 func (s *Scheduler) logf(format string, args ...any) {

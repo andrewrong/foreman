@@ -18,7 +18,7 @@ import (
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 
 	"github.com/andrewrong/foreman/internal/forge/ops"
-	"github.com/andrewrong/foreman/internal/pipeline/sched"
+	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
@@ -210,7 +210,7 @@ func runLive6(t *testing.T, planned bool) {
 		t.Fatal(err)
 	}
 	draftName := reqID + ".json"
-	if err := os.WriteFile(filepath.Join(sched.InboxDir(home), draftName), draft, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(lifecycle.InboxDir(home), draftName), draft, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -361,7 +361,7 @@ func assertLive6(t *testing.T, app *app.App, e live5Env, w *live6Watch, cfg app.
 	}
 
 	// The inbox: the draft moved to done/, nothing else is left. D-086: no run directory is left.
-	inbox := sched.InboxDir(cfg.Home)
+	inbox := lifecycle.InboxDir(cfg.Home)
 	left, _ := os.ReadDir(inbox)
 	if _, err := os.Stat(filepath.Join(inbox, "done", draftName)); err != nil || len(left) != 1 {
 		t.Errorf("inbox: %d entries, draft in done/: %v; want only done/ holding the draft", len(left), err)

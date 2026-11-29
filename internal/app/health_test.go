@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/ops"
+	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
@@ -174,10 +175,10 @@ func (r *healthRig) submit(reqID string) {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	if err := os.MkdirAll(sched.InboxDir(r.home), 0o700); err != nil {
+	if err := os.MkdirAll(lifecycle.InboxDir(r.home), 0o700); err != nil {
 		r.t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(sched.InboxDir(r.home), reqID+".json"), raw, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(lifecycle.InboxDir(r.home), reqID+".json"), raw, 0o600); err != nil {
 		r.t.Fatal(err)
 	}
 }

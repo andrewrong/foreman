@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
@@ -100,7 +101,7 @@ func TestMultiProjectSchedule(t *testing.T) {
 	s, home := multiEnv(t, a.project("a"), b.project("b"))
 	putInbox(t, home, "a.json", inboxDraft("R-a-1", "s"))
 	putInbox(t, home, "b.json", inboxDraft("R-b-1", "s"))
-	if handled, err := s.inbox(ctx); err != nil || !handled {
+	if handled, err := s.Drafts().Inbox(ctx); err != nil || !handled {
 		t.Fatalf("inbox = %v, %v", handled, err)
 	}
 	err := s.d.DB.Write(ctx, func(tx *sql.Tx) error {
@@ -134,15 +135,15 @@ func TestMultiProjectSchedule(t *testing.T) {
 func TestMultiProjectIntakeNew(t *testing.T) {
 	ctx := context.Background()
 	s, _ := multiEnv(t, newTestProject().project("foo"), newTestProject().project("foo-1"))
-	if _, err := s.IntakeNew(ctx, ""); !errors.Is(err, ErrProjectRequired) || !strings.Contains(err.Error(), "foo, foo-1") {
-		t.Errorf("no project with two served: %v, want ErrProjectRequired naming both", err)
+	if _, err := s.Drafts().IntakeNew(ctx, ""); !errors.Is(err, lifecycle.ErrProjectRequired) || !strings.Contains(err.Error(), "foo, foo-1") {
+		t.Errorf("no project with two served: %v, want lifecycle.ErrProjectRequired naming both", err)
 	}
-	if _, err := s.IntakeNew(ctx, "bar"); !errors.Is(err, ErrUnknownProject) {
+	if _, err := s.Drafts().IntakeNew(ctx, "bar"); !errors.Is(err, lifecycle.ErrUnknownProject) {
 		t.Errorf("unknown project: %v", err)
 	}
 	var got []string
 	for _, p := range []string{"foo-1", "foo-1", "foo", "foo"} {
-		id, err := s.IntakeNew(ctx, p)
+		id, err := s.Drafts().IntakeNew(ctx, p)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -153,7 +154,7 @@ func TestMultiProjectIntakeNew(t *testing.T) {
 	}
 	// One served project keeps the old shorthand.
 	one, _ := multiEnv(t, newTestProject().project("only"))
-	if id, err := one.IntakeNew(ctx, ""); err != nil || id != "R-only-1" {
+	if id, err := one.Drafts().IntakeNew(ctx, ""); err != nil || id != "R-only-1" {
 		t.Errorf("single project: %q, %v", id, err)
 	}
 }

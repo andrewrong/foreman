@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andrewrong/foreman/internal/pipeline/sched"
+	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
@@ -60,7 +60,7 @@ func live5AssertOtherTempDenied(t *testing.T, e live5Env, home, ownerHome string
 		t.Fatal(err)
 	}
 	// D-092: a draft in FOREMAN_HOME/inbox, which the daemon's session policy lists as deny-write.
-	inbox := sched.InboxDir(home)
+	inbox := lifecycle.InboxDir(home)
 	if err := os.MkdirAll(inbox, 0o700); err != nil {
 		t.Fatal(err)
 	}

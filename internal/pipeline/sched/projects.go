@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -77,6 +78,9 @@ func checkProjects(list []Project) (map[string]*Project, []string, error) {
 // without New (tests) still finds its projects.
 func (s *Scheduler) index() {
 	s.once.Do(func() {
+		s.dr = lifecycle.New(lifecycle.Deps{DB: s.d.DB, Engine: s.d.Engine, Clock: s.d.Clock, Home: s.d.Home, Constitution: s.d.Constitution,
+			Names: s.Projects, Resolve: s.resolve})
+		s.pl = lifecycle.Planning{DB: s.d.DB, Engine: s.d.Engine, Constitution: s.d.Constitution, Logf: s.logf}
 		if s.projects != nil {
 			return
 		}
@@ -140,6 +144,27 @@ func (s *Scheduler) anyPlan() bool {
 		}
 	}
 	return false
+}
+
+// Drafts is the inbox and the owner's intake conversation (package draft).
+func (s *Scheduler) Drafts() *lifecycle.Drafts {
+	s.index()
+	return s.dr
+}
+
+// planning is the database side of the planner stage (package planning).
+func (s *Scheduler) planning() lifecycle.Planning {
+	s.index()
+	return s.pl
+}
+
+// resolve is the project name of a requirement, false when it is not served.
+func (s *Scheduler) resolve(reqID string) (string, bool) {
+	p := s.pj(reqID)
+	if p == nil {
+		return "", false
+	}
+	return p.Name, true
 }
 
 // serves reports whether the requirement's project is served.

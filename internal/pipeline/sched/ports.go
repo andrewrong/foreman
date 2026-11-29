@@ -112,19 +112,6 @@ type SessionJob struct {
 	Intake                                          *model.IntakeInput // intake Runs only; likewise
 }
 
-// IntakeReply is what the owner is sent after an intake turn (D-098 ③). RunID
-// is set when the draft passed every check: the reply then carries the
-// [提交] and [继续修改] buttons, bound to that Run.
-type IntakeReply struct {
-	ReqID, Text, RunID string
-}
-
-// Replier delivers an intake reply to the owner. It is the owner channel
-// (Telegram); the scheduler never learns which.
-type Replier interface {
-	Reply(ctx context.Context, r IntakeReply) error
-}
-
 // SessionStage is a stage that runs a model session in the background.
 type SessionStage interface {
 	// Timeout is how long a session may run.

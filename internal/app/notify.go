@@ -60,7 +60,7 @@ func (a *App) SetupNotify(cfg Config) (*notifyRun, recover.Check, error) {
 	if err != nil {
 		return nil, recover.Check{}, err
 	}
-	a.Sched.EnableIntake(intakeReplier{tg: tg})
+	a.Sched.Drafts().EnableReplies(intakeReplier{tg: tg})
 	pump := &ask.Pump{Store: store, Out: tg, Quiet: quiet, Clock: cfg.Clock, Logf: cfg.Logf}
 	detail := fmt.Sprintf("on: chat %d", nc.ChatID)
 	if nc.QuietStart != "" {
