@@ -1,0 +1,150 @@
+package sched
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
+)
+
+// Project is the per-project part of Deps (D-100 ①): everything that touches
+// one repository, mirror, integration directory or sandbox policy. Workers,
+// the Gate, the quota meters, the Engine and the database are shared by all
+// projects, so priorities are compared across projects.
+type Project struct {
+	Name      string
+	Slots     Slots
+	Forge     Forge
+	Workspace Workspace
+
+	Code   SessionStage
+	Review SessionStage
+	// Plan and Intake: see Deps.
+	Plan   SessionStage
+	Intake SessionStage
+
+	Check     CheckStage
+	Integrate IntegrateStage
+	Merge     MergeStage
+}
+
+// projects returns the projects of deps: the legacy single-project fields of
+// Deps (when Project is set) first, then Deps.Projects.
+func (d Deps) projects() []Project {
+	var out []Project
+	if d.Project != "" {
+		out = append(out, Project{Name: d.Project, Slots: d.Slots, Forge: d.Forge, Workspace: d.Workspace,
+			Code: d.Code, Review: d.Review, Plan: d.Plan, Intake: d.Intake, Check: d.Check, Integrate: d.Integrate, Merge: d.Merge})
+	}
+	return append(out, d.Projects...)
+}
+
+// checkProjects validates the project list and indexes it by name.
+func checkProjects(list []Project) (map[string]*Project, []string, error) {
+	byName := map[string]*Project{}
+	var missing []string
+	for i := range list {
+		p := &list[i]
+		if p.Name == "" {
+			missing = append(missing, "project name")
+			continue
+		}
+		if byName[p.Name] != nil {
+			return nil, nil, fmt.Errorf("sched: project %q given twice", p.Name)
+		}
+		byName[p.Name] = p
+		for name, ok := range map[string]bool{"Forge": p.Forge != nil, "Workspace": p.Workspace != nil, "Code": p.Code != nil,
+			"Review": p.Review != nil, "Check": p.Check != nil, "Integrate": p.Integrate != nil, "Merge": p.Merge != nil} {
+			if !ok {
+				missing = append(missing, p.Name+"."+name)
+			}
+		}
+	}
+	if len(list) == 0 {
+		missing = append(missing, "Project", "Forge", "Workspace", "Code", "Review", "Check", "Integrate", "Merge")
+	}
+	return byName, missing, nil
+}
+
+// index builds the lookup tables on first use, so a Scheduler assembled
+// without New (tests) still finds its projects.
+func (s *Scheduler) index() {
+	s.once.Do(func() {
+		if s.projects != nil {
+			return
+		}
+		list := s.d.projects()
+		s.projects = map[string]*Project{}
+		for i := range list {
+			s.projects[list[i].Name] = &list[i]
+			s.order = append(s.order, list[i].Name)
+		}
+	})
+}
+
+// Projects lists the names of the projects this scheduler serves, sorted.
+func (s *Scheduler) Projects() []string {
+	s.index()
+	names := make([]string, 0, len(s.projects))
+	for n := range s.projects {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// pj is the project of a requirement (or of a step, run or ask of it); nil
+// when this daemon does not serve it (its project file was removed).
+//
+// An id that is not R-<project>-<n> (fixtures, hand-made ids) belongs to the
+// sole project when there is exactly one, and to none otherwise.
+func (s *Scheduler) pj(reqID string) *Project {
+	s.index()
+	name := model.ProjectOf(reqID)
+	if name == "" && len(s.projects) == 1 {
+		return s.projects[s.order[0]]
+	}
+	return s.projects[name]
+}
+
+// nameOf is the name of the requirement's project, as pj resolves it.
+func (s *Scheduler) nameOf(reqID string) string {
+	if p := s.pj(reqID); p != nil {
+		return p.Name
+	}
+	return model.ProjectOf(reqID)
+}
+
+func (s *Scheduler) anyIntake() bool {
+	s.index()
+	for _, p := range s.projects {
+		if p.Intake != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Scheduler) anyPlan() bool {
+	s.index()
+	for _, p := range s.projects {
+		if p.Plan != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// serves reports whether the requirement's project is served.
+func (s *Scheduler) serves(reqID string) bool { return s.pj(reqID) != nil }
+
+// pjOf is pj for call sites that need a project to go on: an unserved
+// requirement is an error there.
+func (s *Scheduler) pjOf(reqID string) (*Project, error) {
+	if p := s.pj(reqID); p != nil {
+		return p, nil
+	}
+	return nil, fmt.Errorf("sched: %s belongs to project %q, which this foreman does not serve (serving %s)",
+		reqID, model.ProjectOf(reqID), strings.Join(s.Projects(), ", "))
+}

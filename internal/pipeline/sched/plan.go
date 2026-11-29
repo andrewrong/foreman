@@ -21,7 +21,7 @@ const RolePlanner = "planner"
 // with the plan or planner_failed through table B (H03 to H05). A planner Run
 // belongs to a requirement, not to a step; its lease is kept under the run id.
 func (s *Scheduler) plan(ctx context.Context) (bool, error) {
-	if s.d.Plan == nil {
+	if !s.anyPlan() {
 		return false, nil
 	}
 	var runs []runRow
@@ -41,7 +41,9 @@ func (s *Scheduler) plan(ctx context.Context) (bool, error) {
 			if err := rows.Scan(&r.ID, &r.Role, &r.Status, &r.Model, &req); err != nil {
 				return err
 			}
-			runs, reqIDs = append(runs, r), append(reqIDs, req)
+			if p := s.pj(req); p != nil && p.Plan != nil {
+				runs, reqIDs = append(runs, r), append(reqIDs, req)
+			}
 		}
 		return rows.Err()
 	})
@@ -64,6 +66,10 @@ func (s *Scheduler) reconcilePlanner(ctx context.Context, run runRow, reqID stri
 	if err != nil {
 		return false, err
 	}
+	p, err := s.pjOf(reqID)
+	if err != nil {
+		return false, err
+	}
 	if err := s.markRunning(ctx, run.ID); err != nil {
 		return false, err
 	}
@@ -72,7 +78,7 @@ func (s *Scheduler) reconcilePlanner(ctx context.Context, run runRow, reqID stri
 		dec, err := s.d.Gate.Acquire(ctx, gate.Demand{
 			Items:    []gate.Item{{Resource: "local/slots/session", Amount: 1}},
 			Priority: priorityOf(req.Priority),
-			Caller:   gate.Caller{Project: s.d.Project, RequirementID: req.ID, Stage: "plan", Role: RolePlanner},
+			Caller:   gate.Caller{Project: p.Name, RequirementID: req.ID, Stage: "plan", Role: RolePlanner},
 		})
 		if err != nil || !dec.Allowed() {
 			return true, err // the Gate asks to wait: try again next Tick
@@ -92,7 +98,7 @@ func (s *Scheduler) reconcilePlanner(ctx context.Context, run runRow, reqID stri
 		return true, err
 	}
 	job := SessionJob{RunID: run.ID, Role: RolePlanner, Model: run.Model, RunDir: s.runDir(run.ID), SessionRepo: repo, Plan: &in, Lease: lease}
-	ev, done, err := s.driveSession(ctx, s.d.Plan, job)
+	ev, done, err := s.driveSession(ctx, p.Plan, job)
 	if err != nil || !done {
 		return true, err
 	}
@@ -199,7 +205,9 @@ func (s *Scheduler) derive(ctx context.Context) (bool, error) {
 			if err := rows.Scan(&id); err != nil {
 				return err
 			}
-			ids = append(ids, id)
+			if s.serves(id) {
+				ids = append(ids, id)
+			}
 		}
 		return rows.Err()
 	})

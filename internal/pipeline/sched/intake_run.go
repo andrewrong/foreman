@@ -24,7 +24,7 @@ const RoleIntake = "intake"
 // stage or the reply channel it does nothing.
 func (s *Scheduler) intake(ctx context.Context) (bool, error) {
 	reply := s.replier()
-	if s.d.Intake == nil || reply == nil {
+	if !s.anyIntake() || reply == nil {
 		return false, nil
 	}
 	started, err := s.startIntakeRuns(ctx)
@@ -46,7 +46,9 @@ func (s *Scheduler) intake(ctx context.Context) (bool, error) {
 			if err := rows.Scan(&r.ID, &r.Role, &r.Status, &r.Model, &req); err != nil {
 				return err
 			}
-			runs, reqIDs = append(runs, r), append(reqIDs, req)
+			if s.serves(req) {
+				runs, reqIDs = append(runs, r), append(reqIDs, req)
+			}
 		}
 		return rows.Err()
 	})
@@ -88,7 +90,9 @@ func (s *Scheduler) startIntakeRuns(ctx context.Context) (bool, error) {
 			if err := rows.Scan(&t.reqID, &t.size, &t.reading); err != nil {
 				return err
 			}
-			list = append(list, t)
+			if p := s.pj(t.reqID); p != nil && p.Intake != nil {
+				list = append(list, t)
+			}
 		}
 		return rows.Err()
 	})
@@ -124,7 +128,14 @@ func (s *Scheduler) reconcileIntake(ctx context.Context, run runRow, reqID strin
 		return false, err
 	}
 	if d.Cancelled || d.Status != string(model.StatusDraft) {
-		return true, s.discardIntake(ctx, run)
+		return true, s.discardIntake(ctx, run, reqID)
+	}
+	p, err := s.pjOf(reqID)
+	if err != nil {
+		return false, err
+	}
+	if p.Intake == nil {
+		return false, nil
 	}
 	if err := s.markRunning(ctx, run.ID); err != nil {
 		return false, err
@@ -134,7 +145,7 @@ func (s *Scheduler) reconcileIntake(ctx context.Context, run runRow, reqID strin
 		dec, err := s.d.Gate.Acquire(ctx, gate.Demand{
 			Items:    []gate.Item{{Resource: "local/slots/session", Amount: 1}},
 			Priority: priorityOf("P2"),
-			Caller:   gate.Caller{Project: s.d.Project, RequirementID: reqID, Stage: RoleIntake, Role: RoleIntake},
+			Caller:   gate.Caller{Project: p.Name, RequirementID: reqID, Stage: RoleIntake, Role: RoleIntake},
 		})
 		if err != nil || !dec.Allowed() {
 			return true, err
@@ -145,10 +156,10 @@ func (s *Scheduler) reconcileIntake(ctx context.Context, run runRow, reqID strin
 			return true, err
 		}
 	}
-	copyDir := filepath.Join(s.d.Home, "projects", s.d.Project, "sessions", "intake-"+run.ID)
+	copyDir := filepath.Join(s.d.Home, "projects", p.Name, "sessions", "intake-"+run.ID)
 	repo := copyDir
 	if _, err := os.Stat(copyDir); err != nil {
-		if repo, err = s.d.Workspace.CreateSessionRepo(ctx, reqID, copyDir); err != nil {
+		if repo, err = p.Workspace.CreateSessionRepo(ctx, reqID, copyDir); err != nil {
 			return true, err
 		}
 	}
@@ -157,7 +168,7 @@ func (s *Scheduler) reconcileIntake(ctx context.Context, run runRow, reqID strin
 		return true, err
 	}
 	job := SessionJob{RunID: run.ID, Role: RoleIntake, Model: run.Model, RunDir: s.runDir(run.ID), SessionRepo: repo, Intake: &in, Lease: lease}
-	ev, done, err := s.driveSession(ctx, s.d.Intake, job)
+	ev, done, err := s.driveSession(ctx, p.Intake, job)
 	if err != nil || !done {
 		return true, err
 	}
@@ -175,7 +186,7 @@ func (s *Scheduler) reconcileIntake(ctx context.Context, run runRow, reqID strin
 
 // discardIntake ends the Run of a draft that was cancelled or submitted while
 // it waited or ran: a live session is killed and nothing is stored or sent.
-func (s *Scheduler) discardIntake(ctx context.Context, run runRow) error {
+func (s *Scheduler) discardIntake(ctx context.Context, run runRow, reqID string) error {
 	if _, err := s.d.Procs.KillRun(s.runDir(run.ID)); err != nil {
 		return err
 	}
@@ -185,7 +196,7 @@ func (s *Scheduler) discardIntake(ctx context.Context, run runRow) error {
 	if err := s.settle(ctx, s.takeLease(run.ID)); err != nil {
 		return err
 	}
-	if err := os.RemoveAll(filepath.Join(s.d.Home, "projects", s.d.Project, "sessions", "intake-"+run.ID)); err != nil {
+	if err := os.RemoveAll(filepath.Join(s.d.Home, "projects", s.nameOf(reqID), "sessions", "intake-"+run.ID)); err != nil {
 		return err
 	}
 	return recover.RemoveRunDir(s.d.Home, run.ID)
@@ -202,7 +213,7 @@ func (s *Scheduler) loadDraft(ctx context.Context, reqID string) (d draftRow, er
 // intakeInput gathers what the session is told (PI-1): the draft and the
 // conversation as the database has them.
 func (s *Scheduler) intakeInput(ctx context.Context, run runRow, d draftRow) (model.IntakeInput, error) {
-	in := model.IntakeInput{RunID: run.ID, Constitution: s.d.Constitution, Project: s.d.Project, ReqID: d.ReqID,
+	in := model.IntakeInput{RunID: run.ID, Constitution: s.d.Constitution, Project: s.nameOf(d.ReqID), ReqID: d.ReqID,
 		Draft: d.Doc, Problems: d.Problems}
 	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT seq, speaker, text FROM intake_turns WHERE req_id = ? ORDER BY seq`, d.ReqID)

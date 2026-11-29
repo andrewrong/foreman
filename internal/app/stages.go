@@ -289,12 +289,13 @@ type checkStage struct {
 	policy    policy.Inputs // L0 runs AI-written code in a throwaway checkout: the session's deny-write list, integrate/ included
 	forbidden []string
 	l0        [][]string
+	l0FullOn  []string
 }
 
 func (c checkStage) Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {
 	return stagecheck.Run(ctx, stagecheck.Env{Integ: c.integ, Launcher: c.launcher, Policy: c.policy, Toolchain: c.toolchain, Forbidden: c.forbidden},
 		stagecheck.Request{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo, SessionBranch: job.SessionBranch,
-			RunDir: job.RunDir, Commands: c.l0})
+			RunDir: job.RunDir, Commands: c.l0, FullOn: c.l0FullOn})
 }
 
 // integrateStage is sched.IntegrateStage over stage/integrate.

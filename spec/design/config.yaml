@@ -131,6 +131,8 @@ keys:
   - { key: github_repo,                               file: projects/<p>.toml, type: string, default: "owner", source: CF-01 }
   - { key: default_branch,                            file: projects/<p>.toml, type: string, default: "owner", source: CF-01 }
   - { key: l0,                                        file: projects/<p>.toml, type: argv_list, default: "owner", source: CF-01 }
+  - { key: l0_full_on,                                file: projects/<p>.toml, type: string_list, default: "unset", source: D-100, note: "glob 列表；l0 命令含 {affected_go_packages} 时，改动文件命中其中任一条就改用 ./..." }
+  - { key: pr.body_must_match,                        file: projects/<p>.toml, type: string_list, default: "unset", source: D-100, note: "正则列表；开 PR 前正文必须逐条匹配（多行模式）" }
   - { key: service,                                   file: projects/<p>.toml, type: table_list, default: "unset", source: CF-01 }
   - { key: database,                                  file: projects/<p>.toml, type: table_list, default: "unset", source: CF-01 }
   - { key: pii_mask,                                  file: projects/<p>.toml, type: string_list, default: "unset", source: CF-01 }

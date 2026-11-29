@@ -1,6 +1,8 @@
 package sched
 
-import "github.com/andrewrong/foreman/internal/resource/gate"
+import (
+	"github.com/andrewrong/foreman/internal/resource/gate"
+)
 
 // stageRole is the Run role of the stage a step is queued at.
 func stageRole(typ, stage string) string {
@@ -20,20 +22,24 @@ func stageRole(typ, stage string) string {
 // demand is the Gate Demand of dispatching a step at its current stage.
 func (s *Scheduler) demand(st stepRow, req reqRow) gate.Demand {
 	var items []gate.Item
+	var slots Slots
+	if p := s.pj(req.ID); p != nil {
+		slots = p.Slots
+	}
 	switch {
 	case st.Stage == "code" || st.Stage == "review":
 		items = []gate.Item{{Resource: "local/slots/session", Amount: 1}}
 	case st.Stage == "check" && st.Type != "integrate":
 		items = []gate.Item{{Resource: "local/slots/l0-check", Amount: 1}}
 	case st.Stage == "check":
-		items = []gate.Item{{Resource: s.d.Slots.REST, Amount: 1}}
+		items = []gate.Item{{Resource: slots.REST, Amount: 1}}
 	default: // merge: S08 lease holds the merge slot (+ base health) and content-create
-		items = []gate.Item{{Resource: s.d.Slots.Merge, Amount: 1}, {Resource: s.d.Slots.Write, Amount: 1}}
+		items = []gate.Item{{Resource: slots.Merge, Amount: 1}, {Resource: slots.Write, Amount: 1}}
 	}
 	return gate.Demand{
 		Items:    items,
 		Priority: priorityOf(req.Priority),
-		Caller: gate.Caller{Project: s.d.Project, RequirementID: req.ID, StepID: st.ID, Stage: st.Stage,
+		Caller: gate.Caller{Project: s.nameOf(req.ID), RequirementID: req.ID, StepID: st.ID, Stage: st.Stage,
 			Role: stageRole(st.Type, st.Stage)},
 		Essential: st.Stage == "merge",
 	}
@@ -52,6 +58,6 @@ func priorityOf(p string) gate.Priority {
 }
 
 func (s *Scheduler) opsCall(req reqRow, st stepRow) Call {
-	return Call{Priority: priorityOf(req.Priority), Caller: gate.Caller{Project: s.d.Project, RequirementID: req.ID,
+	return Call{Priority: priorityOf(req.Priority), Caller: gate.Caller{Project: s.nameOf(req.ID), RequirementID: req.ID,
 		StepID: st.ID, Stage: st.Stage, Role: stageRole(st.Type, st.Stage)}}
 }

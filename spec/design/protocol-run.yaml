@@ -81,6 +81,7 @@ files:
       - { name: acceptance, type: "[]{id, result: pass|fail|cannot_check, evidence}", required_when: "role == coder && status == ok", rule: "覆盖当前步骤的全部 acceptance；cannot_check 表示沙箱内无法验证，该条目改由 reviewer 按 reading 判断，不算失败（ACR-09）" }
       - { name: findings, type: "[]Finding 字段（不含 id/status/round，kind 固定为 review）", required_when: "role == reviewer && status == ok" }
       - { name: verdict, type: "enum approve|changes", required_when: "role == reviewer && status == ok", rule: "存在 severity=blocking 的 finding 时必须为 changes" }
+      - { name: pr_body_extra, type: string, required: false, max_len: 2000, rule: "只有 reviewer 可写；纯文本（不含控制字符，换行除外）；integrate 步骤的评审给出项目要求出现在 PR 正文中的行（项目配置 pr.body_must_match，D-100）", note: "例：Contracts: unchanged" }
       - { name: closed_findings, type: "[]finding id", required: false, note: "reviewer 第 2 轮起：本轮确认已解决的旧 finding" }
       - { name: discoveries, type: "[]{kind, ref, text, evidence, supersedes}", required: false, rule: "字段与约束同 entities.yaml E-DISC：kind ∈ {answer, spec_conflict, extra_file} 时 evidence 必填" }
       - { name: decision, type: "step 级：enum retry|drop_step|replan|ask_owner；需求级：enum retry|replan|drop_requirement|ask_owner", required_when: "role == rescuer && status == ok", rule: "Run.scope 为 step 时取前者，为 requirement 时取后者；取值必须与 state-machine dims.guard_enums 一致（smcheck 交叉检查）" }

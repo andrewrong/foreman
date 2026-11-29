@@ -24,6 +24,9 @@ var ErrNoDraft = errors.New("sched: no draft in progress")
 // ErrUnknownProject means /new named a project this daemon does not serve.
 var ErrUnknownProject = errors.New("unknown project")
 
+// ErrProjectRequired means /new named no project while several are served.
+var ErrProjectRequired = errors.New("the project is required")
+
 // ErrStale means a [提交] tap no longer matches the draft: the owner wrote
 // again, a turn is still being answered, or the draft was cancelled or
 // submitted meanwhile.
@@ -68,18 +71,28 @@ func activeDraft(ctx context.Context, tx *sql.Tx) (draftRow, error) {
 
 func (s *Scheduler) now() string { return s.d.Clock.Now().UTC().Format(timeLayout) }
 
-// IntakeNew opens a new draft (D-098 ① "/new"). project may be empty; this
-// daemon serves one project, and naming another is an error. The new draft
-// becomes the most recently active one.
+// IntakeNew opens a new draft (D-098 ① "/new"). project may be empty only
+// while this daemon serves one project (D-100: with several, the name is
+// required, ErrProjectRequired); naming one it does not serve is
+// ErrUnknownProject. The new draft becomes the most recently active one.
 func (s *Scheduler) IntakeNew(ctx context.Context, project string) (string, error) {
-	if project != "" && project != s.d.Project {
-		return "", fmt.Errorf("%w %q (this foreman serves %q)", ErrUnknownProject, project, s.d.Project)
+	names := strings.Join(s.Projects(), ", ")
+	switch {
+	case project == "" && len(s.projects) == 1:
+		project = s.order[0]
+	case project == "":
+		return "", fmt.Errorf("%w (projects: %s)", ErrProjectRequired, names)
+	case s.projects[project] == nil:
+		return "", fmt.Errorf("%w %q (projects: %s)", ErrUnknownProject, project, names)
 	}
 	var n int
-	prefix := "R-" + s.d.Project + "-"
+	prefix := "R-" + project + "-"
+	// The number is the digits after the prefix: "R-foo-1-3" belongs to
+	// project foo-1, not to foo.
 	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(CAST(substr(id, ?) AS INTEGER)), 0) + 1 FROM requirements WHERE id LIKE ?`,
-			len(prefix)+1, prefix+"%").Scan(&n)
+		return tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(CAST(substr(id, ?) AS INTEGER)), 0) + 1 FROM requirements
+			WHERE substr(id, 1, ?) = ? AND substr(id, ?) NOT GLOB '*[^0-9]*' AND length(id) > ?`,
+			len(prefix)+1, len(prefix), prefix, len(prefix)+1, len(prefix)).Scan(&n)
 	})
 	if err != nil {
 		return "", err

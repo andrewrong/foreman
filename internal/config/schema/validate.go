@@ -167,6 +167,16 @@ func validateProject(file string, p *Project) []error {
 			c.bad(fmt.Sprintf("l0[%d]", i), "argv must have a program")
 		}
 	}
+	for i, g := range p.L0FullOn {
+		if g == "" {
+			c.bad(fmt.Sprintf("l0_full_on[%d]", i), "empty glob")
+		}
+	}
+	for i, re := range p.PR.BodyMustMatch {
+		if _, err := regexp.Compile(re); err != nil {
+			c.bad(fmt.Sprintf("pr.body_must_match[%d]", i), "invalid regular expression: %v", err)
+		}
+	}
 	b := p.L0Budget
 	if d := b.Timeout.D(); d < time.Second || d > time.Hour {
 		c.bad("l0_budget.timeout", "%s out of range [1s, 1h]", d)

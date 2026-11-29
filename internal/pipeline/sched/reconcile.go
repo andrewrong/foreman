@@ -162,7 +162,11 @@ func (s *Scheduler) runCode(ctx context.Context, st stepRow, req reqRow, run run
 	if err != nil {
 		return nil, err
 	}
-	ev, done, err := s.driveSession(ctx, s.d.Code, job)
+	p, err := s.pjOf(req.ID)
+	if err != nil {
+		return nil, err
+	}
+	ev, done, err := s.driveSession(ctx, p.Code, job)
 	if err != nil || !done {
 		return nil, err // session starting or running: look again next Tick
 	}
@@ -182,7 +186,11 @@ func (s *Scheduler) runReview(ctx context.Context, st stepRow, req reqRow, run r
 		job.MergeBack = &MergeBack{ReqID: req.ID, StepID: st.ID, SessionRepo: req.SessionRepo,
 			SessionBranch: req.Branch, Subject: firstLine(st.Goal)}
 	}
-	ev, done, err := s.driveSession(ctx, s.d.Review, job)
+	p, err := s.pjOf(req.ID)
+	if err != nil {
+		return nil, err
+	}
+	ev, done, err := s.driveSession(ctx, p.Review, job)
 	if err != nil || !done {
 		return nil, err
 	}
@@ -193,7 +201,11 @@ func (s *Scheduler) runCheck(ctx context.Context, st stepRow, req reqRow, run ru
 	if lease, err := s.leaseFor(ctx, st, req); err != nil || lease == nil {
 		return nil, err // Gate wait: try again next Tick
 	}
-	ev, err := s.d.Check.Run(ctx, CheckJob{RunID: run.ID, StepID: st.ID, SessionRepo: req.SessionRepo, SessionBranch: req.Branch,
+	p, err := s.pjOf(req.ID)
+	if err != nil {
+		return nil, err
+	}
+	ev, err := p.Check.Run(ctx, CheckJob{RunID: run.ID, StepID: st.ID, SessionRepo: req.SessionRepo, SessionBranch: req.Branch,
 		RunDir: s.runDir(run.ID)})
 	return &ev, err
 }
@@ -203,7 +215,11 @@ func (s *Scheduler) runIntegrate(ctx context.Context, st stepRow, req reqRow) (*
 	if err != nil {
 		return nil, err
 	}
-	res, err := s.d.Integrate.Run(ctx, IntegrateJob{ReqID: req.ID, Title: req.Spec.Title, Body: req.Spec.Goal, PR: row.Number,
+	p, err := s.pjOf(req.ID)
+	if err != nil {
+		return nil, err
+	}
+	res, err := p.Integrate.Run(ctx, IntegrateJob{ReqID: req.ID, Title: req.Spec.Title, Body: req.Spec.Goal, PR: row.Number,
 		Call: s.opsCall(req, st), DeadlinePassed: s.deadlinePassed(st), Reruns: row.Reruns,
 		MarkRerun: func(ctx context.Context, head string) error { return s.markRerun(ctx, req.ID, head) }})
 	if err != nil {
@@ -228,7 +244,11 @@ func (s *Scheduler) runMerge(ctx context.Context, st stepRow, req reqRow) (*mode
 	if row.Number == 0 {
 		return nil, fmt.Errorf("integrate step %s reached merge without a pull request", st.ID)
 	}
-	res, err := s.d.Merge.Run(ctx, MergeJob{ReqID: req.ID, PR: row.Number, Head: row.Head, Call: s.opsCall(req, st),
+	p, err := s.pjOf(req.ID)
+	if err != nil {
+		return nil, err
+	}
+	res, err := p.Merge.Run(ctx, MergeJob{ReqID: req.ID, PR: row.Number, Head: row.Head, Call: s.opsCall(req, st),
 		LastReviewed: row.LastReviewed, GuardrailApproved: row.GuardrailApproved, Reruns: row.Reruns,
 		MarkRerun:      func(ctx context.Context, head string) error { return s.markRerun(ctx, req.ID, head) },
 		DeadlinePassed: s.deadlinePassed(st)})

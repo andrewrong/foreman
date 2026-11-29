@@ -30,34 +30,43 @@ const githubTokenName = "github.token"
 
 // configFromFiles maps the validated configuration onto Compose's Config.
 // Every value comes from the files: nothing is defaulted here (D-074). The
-// daemon serves one project; zero or several project files are refused.
+// daemon serves every project file of config/projects/ (D-100); none is
+// refused.
 func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, error) {
 	names := make([]string, 0, len(eff.Projects))
 	for n := range eff.Projects {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	if len(names) != 1 {
-		return Config{}, fmt.Errorf("config/%s: want exactly one project file, found %d (%s)", schema.ProjectsDir, len(names), strings.Join(names, ", "))
+	if len(names) == 0 {
+		return Config{}, fmt.Errorf("config/%s: no project file", schema.ProjectsDir)
 	}
-	p := eff.Projects[names[0]]
-	owner, repo, ok := strings.Cut(p.GitHubRepo, "/")
-	if !ok || owner == "" || repo == "" {
-		return Config{}, fmt.Errorf("config/%s/%s.toml: github_repo %q is not owner/name", schema.ProjectsDir, p.Name, p.GitHubRepo)
+	var projects []ProjectConfig
+	for _, n := range names {
+		p := eff.Projects[n]
+		owner, repo, ok := strings.Cut(p.GitHubRepo, "/")
+		if !ok || owner == "" || repo == "" {
+			return Config{}, fmt.Errorf("config/%s/%s.toml: github_repo %q is not owner/name", schema.ProjectsDir, p.Name, p.GitHubRepo)
+		}
+		projects = append(projects, ProjectConfig{Name: p.Name,
+			// The mirror clones the GitHub remote; repo_path is the owner's own
+			// checkout, which foremand never touches (D-050).
+			Remote: "https://github.com/" + p.GitHubRepo + ".git", Repo: ops.Repo{Owner: owner, Name: repo},
+			RepoPath: p.RepoPath, DefaultBranch: p.DefaultBranch,
+			L0: p.L0, L0FullOn: p.L0FullOn, PRBodyMustMatch: p.PR.BodyMustMatch})
 	}
 	rt := eff.Runtime
+	first := projects[0]
 	return Config{
-		Home: home, Project: p.Name,
-		// The mirror clones the GitHub remote; repo_path is the owner's own
-		// checkout, which foremand never touches (D-050).
-		Remote: "https://github.com/" + p.GitHubRepo + ".git", Repo: ops.Repo{Owner: owner, Name: repo},
-		RepoPath: p.RepoPath, DefaultBranch: p.DefaultBranch,
+		Home: home, Project: first.Name, Remote: first.Remote, Repo: first.Repo,
+		RepoPath: first.RepoPath, DefaultBranch: first.DefaultBranch,
+		L0: first.L0, L0FullOn: first.L0FullOn, PRBodyMustMatch: first.PRBodyMustMatch, More: projects[1:],
 		Clock: clock.Real(), Harness: "claude", Models: eff.Models(),
 		SrtPath: rt.Sandbox.SrtPath, NodeDir: rt.Sandbox.NodeDir,
 		ReadPaths: rt.Sandbox.ReadPaths, DenyRoots: rt.Sandbox.DenyRoots, OwnerHome: ownerHome,
 		SessionGit: wsgit.Identity{Name: rt.SessionGit.Name, Email: rt.SessionGit.Email},
 		SecretsDir: rt.SecretsDir, Workers: rt.Parallel.Workers, Notify: eff.Notify,
-		Path: wsgit.SystemPath(), L0: p.L0, Ledger: ledger.New(),
+		Path: wsgit.SystemPath(), Ledger: ledger.New(),
 		Toolchain: launch.Mise{EmptyConfig: filepath.Join(home, "githome", "mise", "config.toml")},
 	}, nil
 }

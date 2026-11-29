@@ -54,13 +54,18 @@ func intakeModel(cfg Config) func(model.Size) string {
 // is answered in text; anything else is an error for the log.
 type intakeBridge struct{ s *sched.Scheduler }
 
-// New handles "/new [project] [first message]". This daemon serves one project,
-// so a first word that is not its name starts the requirement text instead:
-// "/new calc 包加一个函数" opens a draft whose first turn is that sentence.
+// New handles "/new [project] [first message]". While the daemon serves one
+// project, a first word that is not its name starts the requirement text
+// instead: "/new calc 包加一个函数" opens a draft whose first turn is that
+// sentence. With several projects (D-100) the project name is required, and a
+// missing or unknown one is answered with the list of names.
 func (b intakeBridge) New(ctx context.Context, arg string) (string, error) {
 	arg = strings.TrimSpace(arg)
 	first, rest, _ := strings.Cut(arg, " ")
 	id, err := b.s.IntakeNew(ctx, first)
+	if len(b.s.Projects()) > 1 && (errors.Is(err, sched.ErrUnknownProject) || errors.Is(err, sched.ErrProjectRequired)) {
+		return "请指定项目：/new <项目> [需求]。可用项目：" + strings.Join(b.s.Projects(), "、"), nil
+	}
 	if errors.Is(err, sched.ErrUnknownProject) {
 		rest = arg
 		id, err = b.s.IntakeNew(ctx, "")

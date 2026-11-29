@@ -1,0 +1,266 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/andrewrong/foreman/internal/forge/cache"
+	"github.com/andrewrong/foreman/internal/forge/client"
+	"github.com/andrewrong/foreman/internal/forge/ops"
+	"github.com/andrewrong/foreman/internal/harness/api"
+	"github.com/andrewrong/foreman/internal/harness/claude"
+	"github.com/andrewrong/foreman/internal/harness/scripted"
+	"github.com/andrewrong/foreman/internal/pipeline/sched"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/resource/gate"
+	"github.com/andrewrong/foreman/internal/resource/meter"
+	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/spec/model"
+	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
+	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
+	"github.com/andrewrong/foreman/internal/workspace/integrate"
+	"github.com/andrewrong/foreman/internal/workspace/session"
+)
+
+// ProjectConfig is one project of a daemon that serves several (D-100 ①).
+// Config's own project fields describe the first project; Config.More lists
+// the rest.
+type ProjectConfig struct {
+	Name, Remote string
+	Repo         ops.Repo
+	// RepoPath and DefaultBranch: see Config.
+	RepoPath, DefaultBranch string
+	L0                      [][]string
+	L0FullOn                []string
+	PRBodyMustMatch         []string
+}
+
+// Project is the wired side of one project: its mirror, integration
+// directory and warm cache. Everything the projects share (workers, quota,
+// the Gate, the stores) lives on App.
+type Project struct {
+	ProjectID string
+	Mirror    *session.Mirror
+	Integ     *integrate.Dir
+	CacheDir  string // FOREMAN_HOME/cache/<project>, the warm cache master
+	// warmFailed is the head whose warm-up failed; it is not retried until
+	// the head moves (only one goroutine at a time touches it).
+	warmFailed string
+}
+
+// projectConfigs lists every project of cfg, the first one from Config's own
+// fields.
+func (c Config) projectConfigs() []ProjectConfig {
+	first := ProjectConfig{Name: c.Project, Remote: c.Remote, Repo: c.Repo, RepoPath: c.RepoPath, DefaultBranch: c.DefaultBranch,
+		L0: c.L0, L0FullOn: c.L0FullOn, PRBodyMustMatch: c.PRBodyMustMatch}
+	return append([]ProjectConfig{first}, c.More...)
+}
+
+// ProjectNames lists the names of the projects of cfg, first one first.
+func (c Config) ProjectNames() []string {
+	var out []string
+	for _, p := range c.projectConfigs() {
+		out = append(out, p.Name)
+	}
+	return out
+}
+
+// forProject is cfg with its project fields replaced by pc's, so the
+// per-project wiring reads one Config as it always did.
+func (c Config) forProject(pc ProjectConfig) Config {
+	c.peers = nil
+	for _, n := range c.ProjectNames() {
+		if n != pc.Name {
+			c.peers = append(c.peers, n)
+		}
+	}
+	c.Project, c.Remote, c.Repo, c.RepoPath, c.DefaultBranch = pc.Name, pc.Remote, pc.Repo, pc.RepoPath, pc.DefaultBranch
+	c.L0, c.L0FullOn, c.PRBodyMustMatch = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch
+	return c
+}
+
+// shared is what every project's stages use alike.
+type shared struct {
+	launcher   launch.Launcher
+	newAdapter func(role api.Role, lease *gate.Lease) (api.Adapter, error)
+	runExtra   func(role api.Role, stepID string) map[string]string
+	foreman    wsgit.Identity
+	session    wsgit.Identity
+}
+
+func (a *App) wire(ctx context.Context, cfg Config) error {
+	a.Meters = meter.NewStore()
+	mc := meter.DefaultConfig()
+	if cfg.Workers > 0 { // parallel.workers is global: one session slot per worker, whatever the project
+		mc.SessionSlots = int64(cfg.Workers)
+	}
+	var err error
+	if a.Gate, err = NewGate(gate.Options{Clock: cfg.Clock, Config: mc, Meters: a.Meters, Ledger: cfg.Ledger}); err != nil {
+		return err
+	}
+	c := client.New(client.Config{BaseURL: cfg.GitHubBase, Token: cfg.GitHubToken, Meters: a.Meters, Clock: cfg.Clock,
+		Cache: cache.New(a.Stores.Global, cfg.Clock, 0)})
+	a.Ops = ops.New(ops.Config{Client: c, Gate: a.Gate, Meters: a.Meters, Clock: cfg.Clock})
+	if err := a.Ops.EnsureFresh(ctx); err != nil {
+		return fmt.Errorf("compose: GitHub rate limit probe: %w", err)
+	}
+	sh := shared{foreman: wsgit.Identity{Name: "foreman", Email: "foreman@users.noreply.example"}, session: cfg.SessionGit}
+	if a.Git, err = wsgit.New(wsgit.Config{Home: filepath.Join(cfg.Home, "githome"), Clock: cfg.Clock, Ident: &sh.foreman}); err != nil {
+		return err
+	}
+	a.Engine = state.NewEngine(cfg.Clock, state.Config{Models: cfg.Models, Harness: cfg.Harness, RunsDir: filepath.Join(cfg.Home, "runs")})
+	if sh.launcher, err = (launch.Launcher{SrtPath: cfg.SrtPath, NodeDir: cfg.NodeDir, PassThrough: cfg.SrtPath == ""}).Resolve(); err != nil {
+		return err
+	}
+	if cfg.Harness != "scripted" && cfg.Harness != "claude" {
+		return fmt.Errorf("compose: unknown harness %q", cfg.Harness)
+	}
+	sh.newAdapter = func(role api.Role, lease *gate.Lease) (api.Adapter, error) {
+		if cfg.Harness == "claude" {
+			return claude.New(lease, claude.Config{})
+		}
+		return scripted.New(lease, scripted.Config{})
+	}
+	sh.runExtra = func(role api.Role, stepID string) map[string]string {
+		p := cfg.Scripts[role]
+		if cfg.ScriptFor != nil {
+			if q := cfg.ScriptFor(role, stepID); q != "" {
+				p = q
+			}
+		}
+		if p != "" {
+			return map[string]string{scripted.ExtraScript: p}
+		}
+		return nil
+	}
+	var projects []sched.Project
+	for _, pc := range cfg.projectConfigs() {
+		p, sp, err := a.wireProject(ctx, cfg.forProject(pc), sh)
+		if err != nil {
+			return fmt.Errorf("project %s: %w", pc.Name, err)
+		}
+		a.Projects, projects = append(a.Projects, p), append(projects, sp)
+	}
+	a.Project = a.Projects[0]
+	a.Sched, err = sched.New(sched.Deps{
+		DB: a.Stores.Work, Engine: a.Engine, Clock: cfg.Clock, Gate: a.Gate, Meters: a.Meters,
+		Home: cfg.Home, Projects: projects, Procs: launchProcs{},
+		IntakeModel: intakeModel(cfg), Constitution: cfg.Constitution, OnTransition: cfg.OnTransition, Logf: cfg.Logf,
+	})
+	return err
+}
+
+// wireProject opens the mirror and the integration directory of one project
+// and builds its stages. cfg is the Config of that project (forProject).
+func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project, sched.Project, error) {
+	p := &Project{ProjectID: cfg.Project, CacheDir: filepath.Join(cfg.Home, "cache", cfg.Project)}
+	var err error
+	mirrorDir := session.MirrorDir(cfg.Home, cfg.Project)
+	if _, serr := os.Stat(mirrorDir); serr == nil {
+		p.Mirror, err = openMirror(ctx, a.Git, mirrorDir, cfg.Remote)
+	} else {
+		p.Mirror, err = session.CloneMirror(ctx, a.Git, mirrorDir, cfg.Remote)
+	}
+	if err != nil {
+		return nil, sched.Project{}, err
+	}
+	integDir := filepath.Join(cfg.Home, "projects", cfg.Project, "integrate")
+	if _, serr := os.Stat(integDir); serr == nil {
+		p.Integ, err = integrate.Open(ctx, a.Git, p.Mirror, integDir, sh.foreman)
+	} else {
+		p.Integ, err = integrate.Init(ctx, a.Git, p.Mirror, integDir, sh.foreman)
+	}
+	if err != nil {
+		return nil, sched.Project{}, err
+	}
+	if cfg.GitHubToken != "" {
+		// Only foremand pushes (C-08); the token reaches git through the
+		// environment of the push process alone.
+		if err := p.Integ.UseToken(cfg.GitHubToken); err != nil {
+			return nil, sched.Project{}, err
+		}
+		if err := p.Mirror.UseToken(cfg.GitHubToken); err != nil {
+			return nil, sched.Project{}, err
+		}
+	}
+	if err := p.Integ.UseHaltStore(ctx, pushHalts{db: a.Stores.Global, project: cfg.Project, clock: cfg.Clock}); err != nil {
+		return nil, sched.Project{}, err
+	}
+	policyIn, err := layoutPolicy(ctx, cfg, p, integDir)
+	if err != nil {
+		return nil, sched.Project{}, err
+	}
+	// L0 runs AI-written code and never gets the model token (C-08).
+	sessionIn := policyIn
+	if cfg.ModelToken != "" {
+		sessionIn.Model = &policy.ModelToken{Name: modelTokenEnv, Value: cfg.ModelToken}
+	}
+	merger := reviewMerger{integ: p.Integ, mirror: p.Mirror, ident: sh.session}
+	roleStage := sessionStage{launcher: sh.launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: sh.newAdapter,
+		runExtra: sh.runExtra, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns}
+	stage := func(prompt string, finish func(context.Context, ctxmd.Env, sched.SessionJob, ctxmd.Request, ctxmd.Result) (model.Event, error)) sessionStage {
+		return sessionStage{prompt: prompt, launcher: sh.launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: sh.newAdapter,
+			runExtra: sh.runExtra, finish: finish, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns}
+	}
+	return p, sched.Project{
+		Name:      cfg.Project,
+		Slots:     sched.Slots{REST: client.ResREST, Write: client.ResWrite, Merge: MergeSlot(cfg.Repo)},
+		Forge:     forgeAdapter{ops: a.Ops, repo: cfg.Repo, integ: p.Integ},
+		Workspace: workspaceAdapter{git: a.Git, mirror: p.Mirror, integ: p.Integ, ident: sh.session},
+		Code:      stage(ctxmd.CoderPrompt(), codeFinish),
+		Review:    stage(ctxmd.ReviewerPrompt(), merger.finish),
+		Plan:      newPlannerStage(roleStage),
+		Intake:    newIntakeStage(roleStage),
+		Check: checkStage{integ: p.Integ, launcher: sh.launcher, toolchain: cfg.Toolchain, policy: policyIn, forbidden: cfg.Forbidden,
+			l0: cfg.L0, l0FullOn: cfg.L0FullOn},
+		Integrate: integrateStage{integ: p.Integ, ops: a.Ops, repo: cfg.Repo},
+		Merge:     mergeStage{ops: a.Ops, repo: cfg.Repo, integ: p.Integ, mirror: p.Mirror, guardrails: cfg.Guardrails, coAuthor: sh.session},
+	}, nil
+}
+
+// layoutPolicy creates the layout directories the policy lists (it refuses a
+// path that does not exist, D-081 ②; access.yaml layout) and returns the
+// run-independent policy inputs.
+func layoutPolicy(ctx context.Context, cfg Config, p *Project, integDir string) (policy.Inputs, error) {
+	defBranch, err := p.Mirror.DefaultBranch(ctx)
+	if err != nil {
+		return policy.Inputs{}, err
+	}
+	if cfg.DefaultBranch != "" && cfg.DefaultBranch != defBranch {
+		return policy.Inputs{}, fmt.Errorf("compose: config default_branch %q, mirror default branch %q", cfg.DefaultBranch, defBranch)
+	}
+	for _, d := range []string{"db", "config", "inbox", filepath.Join("cache", cfg.Project)} {
+		if err := os.MkdirAll(filepath.Join(cfg.Home, d), 0o700); err != nil {
+			return policy.Inputs{}, err
+		}
+	}
+	return sessionPolicy(cfg, integDir, p.Mirror.Dir, defBranch), nil
+}
+
+// sessionPolicy is the run-independent sandbox policy of sessions and of L0.
+// denyWrite lists subdirectories of the home, never the home itself
+// (sessions/ and runs/ live inside it): access.yaml layout. L0 runs
+// AI-written code in a throwaway checkout under the Run's directory, so the
+// deny-write list is the session's own, integrate/ included: it must not be
+// able to alter the directory foremand runs its VCS in. With several projects
+// the mirror and integration directory of every other project are denied too:
+// a session of one project must not alter another's.
+func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy.Inputs {
+	deny := []string{filepath.Join(cfg.Home, "db"), filepath.Join(cfg.Home, "config"), sched.InboxDir(cfg.Home),
+		filepath.Join(cfg.Home, "projects", cfg.Project, "repo.git"), integDir}
+	for _, o := range cfg.peers {
+		deny = append(deny, filepath.Join(cfg.Home, "projects", o, "repo.git"), filepath.Join(cfg.Home, "projects", o, "integrate"))
+	}
+	return policy.Inputs{
+		MirrorRepo: mirrorDir, ReadPaths: cfg.ReadPaths, DenyRoots: cfg.DenyRoots, OwnerHome: cfg.OwnerHome,
+		SessionGit:      policy.SessionGit{Name: cfg.SessionGit.Name, Email: cfg.SessionGit.Email, DefaultBranch: defaultBranch},
+		DenyWrite:       deny,
+		ProjectCacheDir: filepath.Join(cfg.Home, "cache", cfg.Project),
+		Path:            cfg.Path,
+		GoFlags:         policy.DefaultGoFlags,
+		Families:        policy.AllFamilies(), // access.yaml R0: package hosts, always granted
+	}
+}

@@ -12,6 +12,7 @@ var resultFieldLines = []string{
 	"- `acceptance` ([]{id, result: pass|fail|cannot_check, evidence}; required when role == coder && status == ok): 覆盖当前步骤的全部 acceptance；cannot_check 表示沙箱内无法验证，该条目改由 reviewer 按 reading 判断，不算失败（ACR-09）",
 	"- `findings` ([]Finding 字段（不含 id/status/round，kind 固定为 review）; required when role == reviewer && status == ok)",
 	"- `verdict` (enum approve|changes; required when role == reviewer && status == ok): 存在 severity=blocking 的 finding 时必须为 changes",
+	"- `pr_body_extra` (string; optional): at most 2000 characters; 只有 reviewer 可写；纯文本（不含控制字符，换行除外）；integrate 步骤的评审给出项目要求出现在 PR 正文中的行（项目配置 pr.body_must_match，D-100）; 例：Contracts: unchanged",
 	"- `closed_findings` ([]finding id; optional): reviewer 第 2 轮起：本轮确认已解决的旧 finding",
 	"- `discoveries` ([]{kind, ref, text, evidence, supersedes}; optional)",
 	"- `decision` (step 级：enum retry|drop_step|replan|ask_owner；需求级：enum retry|replan|drop_requirement|ask_owner; required when role == rescuer && status == ok)",

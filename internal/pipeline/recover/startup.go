@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
+	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
@@ -45,7 +46,7 @@ func layoutDirs(project string) []string {
 // Preflight checks and prepares FOREMAN_HOME before any database is opened: the
 // path rules and the directory layout. A failing check returns an error naming
 // it; the Checks list is returned either way.
-func Preflight(home, project string) ([]Check, error) {
+func Preflight(home string, projects ...string) ([]Check, error) {
 	var out []Check
 	fail := func(name, format string, a ...any) ([]Check, error) {
 		c := Check{Name: name, Detail: fmt.Sprintf(format, a...)}
@@ -55,8 +56,21 @@ func Preflight(home, project string) ([]Check, error) {
 	if !filepath.IsAbs(home) || len(home) > MaxHomeLen {
 		return fail("home-path", "FOREMAN_HOME must be absolute and at most %d bytes (srt socket path limit), got %d", MaxHomeLen, len(home))
 	}
-	if project == "" || strings.ContainsAny(project, "/\\") || project == "." || project == ".." {
-		return fail("project-name", "invalid project name %q", project)
+	if len(projects) == 0 {
+		return fail("project-name", "no project")
+	}
+	var layout []string
+	seen := map[string]bool{}
+	for _, project := range projects {
+		if project == "" || strings.ContainsAny(project, "/\\") || project == "." || project == ".." {
+			return fail("project-name", "invalid project name %q", project)
+		}
+		for _, d := range layoutDirs(project) {
+			if !seen[d] {
+				seen[d] = true
+				layout = append(layout, d)
+			}
+		}
 	}
 	out = append(out, Check{Name: "home-path", OK: true, Detail: fmt.Sprintf("%d of %d bytes", len(home), MaxHomeLen)})
 	if err := os.MkdirAll(home, 0o700); err != nil {
@@ -65,7 +79,7 @@ func Preflight(home, project string) ([]Check, error) {
 	if fi, err := os.Stat(home); err != nil || !fi.IsDir() || fi.Mode().Perm()&0o002 != 0 {
 		return fail("layout", "%s must be a directory that is not world-writable", home)
 	}
-	for _, d := range layoutDirs(project) {
+	for _, d := range layout {
 		p := filepath.Join(home, d)
 		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
 			return fail("layout", "%s exists and is not a directory", p)
@@ -74,7 +88,7 @@ func Preflight(home, project string) ([]Check, error) {
 			return fail("layout", "%v", err)
 		}
 	}
-	out = append(out, Check{Name: "layout", OK: true, Detail: strings.Join(layoutDirs(project), " ")})
+	out = append(out, Check{Name: "layout", OK: true, Detail: strings.Join(layout, " ")})
 	// D-047, config.yaml: cache/ is cloned (cp -c) into runs/ and the session
 	// repos borrow from projects/; none of that works across volumes.
 	// runs/ is checked too: it is where the clones land.
@@ -257,8 +271,12 @@ func rebuildLedger(ctx context.Context, d Deps, rep *Report) (int, error) {
 		return 0, err
 	}
 	for _, h := range all {
-		lease, err := d.Gate.Adopt(ledger.Reservation{ID: "run-" + h.run, Items: toLedgerItems(h.items), Tag: d.Project},
-			gate.Caller{Project: d.Project, RequirementID: h.req, StepID: h.step, Stage: h.stage, Role: h.role})
+		project := model.ProjectOf(h.req) // D-100: a daemon serves several projects
+		if project == "" {
+			project = d.Project
+		}
+		lease, err := d.Gate.Adopt(ledger.Reservation{ID: "run-" + h.run, Items: toLedgerItems(h.items), Tag: project},
+			gate.Caller{Project: project, RequirementID: h.req, StepID: h.step, Stage: h.stage, Role: h.role})
 		if err != nil {
 			return 0, err
 		}

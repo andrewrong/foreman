@@ -59,6 +59,9 @@ type Request struct {
 	SessionBranch string     // foreman/<req id> in the session repo
 	RunDir        string     // the Run's TMPDIR
 	Commands      [][]string // L0 commands, argv form; the first failure stops the stage
+	// FullOn is the project's l0_full_on: a changed file matching one of these
+	// globs makes AffectedPlaceholder expand to ./... (D-100 ②).
+	FullOn []string
 }
 
 // Run fetches and checks out the session head and runs every L0 command.
@@ -97,7 +100,24 @@ func Run(ctx context.Context, env Env, r Request) (model.Event, error) {
 		return model.Event{}, err
 	}
 	var log bytes.Buffer
+	var affected []string
+	if hasPlaceholder(r.Commands) {
+		files, err := env.Integ.PRFiles(ctx, head)
+		if err != nil {
+			return model.Event{}, fmt.Errorf("check: list changed files: %w", err)
+		}
+		var note string
+		affected, note = resolveAffected(ctx, env, pol, files, r.FullOn)
+		fmt.Fprintf(&log, "# l0: %s\n", note)
+	}
 	for _, argv := range r.Commands {
+		if hasPlaceholder([][]string{argv}) {
+			if len(affected) == 0 {
+				fmt.Fprintf(&log, "$ %s\n# skipped: no affected Go packages\n", strings.Join(argv, " "))
+				continue
+			}
+			argv = expand(argv, affected)
+		}
 		fmt.Fprintf(&log, "$ %s\n", strings.Join(argv, " "))
 		exit, err := env.Launcher.Run(ctx, pol, argv, launch.IO{Stdout: &log, Stderr: &log})
 		switch {

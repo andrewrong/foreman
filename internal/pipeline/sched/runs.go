@@ -77,8 +77,12 @@ func (s *Scheduler) ensureSessionRepo(ctx context.Context, req reqRow) (string, 
 	if req.SessionRepo != "" {
 		return req.SessionRepo, nil
 	}
-	dir := filepath.Join(s.d.Home, "projects", s.d.Project, "sessions", req.ID)
-	repo, err := s.d.Workspace.CreateSessionRepo(ctx, req.ID, dir)
+	p, err := s.pjOf(req.ID)
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(s.d.Home, "projects", p.Name, "sessions", req.ID)
+	repo, err := p.Workspace.CreateSessionRepo(ctx, req.ID, dir)
 	if err != nil {
 		return "", err
 	}

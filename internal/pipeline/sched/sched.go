@@ -27,14 +27,18 @@ import (
 // Deps is everything a Scheduler works with; the composition root builds it.
 // Stages, workspace and forge arrive as the interfaces of ports.go.
 type Deps struct {
-	DB      *sqlite.DB // work.db
-	Engine  *state.Engine
-	Clock   clock.Clock
-	Gate    *gate.Gate
-	Meters  *meter.Store
-	Home    string // FOREMAN_HOME, absolute and short (RunTmp <= 70 bytes)
+	DB     *sqlite.DB // work.db
+	Engine *state.Engine
+	Clock  clock.Clock
+	Gate   *gate.Gate
+	Meters *meter.Store
+	Home   string // FOREMAN_HOME, absolute and short (RunTmp <= 70 bytes)
+	// Project and the project-bound fields below (Slots, Forge, Workspace,
+	// Code ... Merge) describe the first project; Projects adds more (D-100).
 	Project string
 	Slots   Slots
+	// Projects are further projects served by the same Scheduler.
+	Projects []Project
 
 	Forge     Forge
 	Workspace Workspace
@@ -66,7 +70,10 @@ type Deps struct {
 
 // Scheduler drives steps through the state machine.
 type Scheduler struct {
-	d Deps
+	d        Deps
+	projects map[string]*Project // by name
+	order    []string            // names in configuration order
+	once     sync.Once           // index
 
 	mu     sync.Mutex
 	leases map[string]*gate.Lease // step id -> lease held while the step runs
@@ -79,18 +86,26 @@ func New(d Deps) (*Scheduler, error) {
 	var missing []string
 	for name, ok := range map[string]bool{
 		"DB": d.DB != nil, "Engine": d.Engine != nil, "Clock": d.Clock != nil, "Gate": d.Gate != nil,
-		"Meters": d.Meters != nil, "Home": d.Home != "", "Forge": d.Forge != nil, "Workspace": d.Workspace != nil,
-		"Procs": d.Procs != nil, "Code": d.Code != nil, "Review": d.Review != nil, "Check": d.Check != nil,
-		"Integrate": d.Integrate != nil, "Merge": d.Merge != nil,
+		"Meters": d.Meters != nil, "Home": d.Home != "", "Procs": d.Procs != nil,
 	} {
 		if !ok {
 			missing = append(missing, name)
 		}
 	}
+	list := d.projects()
+	byName, pm, err := checkProjects(list)
+	if err != nil {
+		return nil, err
+	}
+	missing = append(missing, pm...)
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("sched: missing dependencies: %s", strings.Join(sortedStrings(missing), ", "))
 	}
-	return &Scheduler{d: d, leases: map[string]*gate.Lease{}, procs: map[string]Proc{}}, nil
+	order := make([]string, len(list))
+	for i, p := range list {
+		order[i] = p.Name
+	}
+	return &Scheduler{d: d, projects: byName, order: order, leases: map[string]*gate.Lease{}, procs: map[string]Proc{}}, nil
 }
 
 // Tick does one scheduling round and reports whether any Transition was
@@ -99,7 +114,10 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 	// FG-2: GitHub readings go stale after 10 minutes and the Gate then
 	// answers "stale" to every non-P0 call; refresh them here (a no-op while
 	// fresh). A failed probe is not fatal: the Gate decides from what it has.
-	_ = s.d.Forge.EnsureFresh(ctx)
+	s.index()
+	for _, n := range s.order {
+		_ = s.projects[n].Forge.EnsureFresh(ctx)
+	}
 	// The owner's inbox first (D-092), so a draft submitted now is scheduled
 	// in this same round. A failing inbox does not hold the other phases back.
 	progressed, ierr := s.inbox(ctx)
@@ -276,7 +294,9 @@ func (s *Scheduler) dispatchEvent(ctx context.Context, st stepRow, req reqRow, a
 // the daemon's periodic batch poll (FG-7) does not exist yet. A failed poll
 // is not fatal: the Gate then decides from what it has.
 func (s *Scheduler) refreshBase(ctx context.Context, req reqRow, st stepRow) {
-	s.d.Forge.RefreshBase(ctx, s.opsCall(req, st))
+	if p := s.pj(req.ID); p != nil {
+		p.Forge.RefreshBase(ctx, s.opsCall(req, st))
+	}
 }
 
 func (s *Scheduler) hold(stepID string, l *gate.Lease) {

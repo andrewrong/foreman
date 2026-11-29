@@ -111,8 +111,11 @@ func (s *Scheduler) judgeDraft(ctx context.Context, raw []byte) ([]string, model
 
 // reqIDProblem is why a draft may not use the req_id, or "".
 func (s *Scheduler) reqIDProblem(ctx context.Context, id string) string {
-	if prefix := "R-" + s.d.Project + "-"; !strings.HasPrefix(id, prefix) {
-		return fmt.Sprintf("req_id: %q must start with %q", id, prefix)
+	if !s.serves(id) {
+		if names := s.Projects(); len(names) == 1 {
+			return fmt.Sprintf("req_id: %q must start with %q", id, "R-"+names[0]+"-")
+		}
+		return fmt.Sprintf("req_id: %q must be R-<project>-<n>, <project> one of %s", id, strings.Join(s.Projects(), ", "))
 	}
 	used, err := s.reqIDUsed(ctx, id)
 	switch {

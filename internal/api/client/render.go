@@ -37,32 +37,7 @@ func Render(st server.Status, loc *time.Location) string {
 		return b.String()
 	}
 
-	fmt.Fprintf(&b, "\nrequirements (%d active)\n", len(st.Requirements))
-	for _, r := range st.Requirements {
-		fmt.Fprintf(&b, "  %s  %s  %s  %s\n", r.ID, r.Priority, r.Phase, stepText(r))
-		fmt.Fprintf(&b, "      %q  last run %s\n", r.Title, ago(st.Now, r.LastRun))
-	}
-
-	fmt.Fprintf(&b, "\nsessions (%d running)\n", len(st.Sessions))
-	for _, s := range st.Sessions {
-		m := s.Model
-		if m == "" {
-			m = "-"
-		}
-		fmt.Fprintf(&b, "  %s  %s  %s  %s  elapsed %s\n", s.RunID, s.Role, m, s.ReqID, dur(st.Now.Sub(s.StartedAt)))
-	}
-
-	fmt.Fprintf(&b, "\nwaiting on owner (%d)\n", len(st.Waiting))
-	for _, w := range st.Waiting {
-		line := fmt.Sprintf("  %s  %s  %s", w.Kind, w.ReqID, w.Ref)
-		if w.Text != "" {
-			line += fmt.Sprintf("  %q", w.Text)
-		}
-		if !w.Deadline.IsZero() {
-			line += "  " + until(st.Now, w.Deadline)
-		}
-		b.WriteString(line + "\n")
-	}
+	projectSections(&b, st)
 
 	b.WriteString("\ncost (USD, local time, week starts Monday)\n")
 	fmt.Fprintf(&b, "  today  $%.2f  (%d runs)\n", st.Cost.TodayUSD, st.Cost.TodayRuns)

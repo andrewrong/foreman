@@ -149,11 +149,13 @@ type Project struct {
 	DefaultBranch string     `toml:"default_branch"`
 	Services      []Service  `toml:"service"`
 	Databases     []Database `toml:"database"`
-	PIIMask       []string   `toml:"pii_mask"`  // regular expressions
-	L0            [][]string `toml:"l0"`        // argv lists
-	L0Budget      L0Budget   `toml:"l0_budget"` // CF-12
-	Access        Access     `toml:"access"`    // CF-06
-	Prod          Prod       `toml:"prod"`      // CF-07
+	PIIMask       []string   `toml:"pii_mask"`   // regular expressions
+	L0            [][]string `toml:"l0"`         // argv lists
+	L0FullOn      []string   `toml:"l0_full_on"` // D-100: globs that turn {affected_go_packages} into ./...
+	PR            PR         `toml:"pr"`         // D-100 ③
+	L0Budget      L0Budget   `toml:"l0_budget"`  // CF-12
+	Access        Access     `toml:"access"`     // CF-06
+	Prod          Prod       `toml:"prod"`       // CF-07
 }
 
 // Service declares a service of the project and where its logs are.
@@ -167,6 +169,11 @@ type Database struct {
 	Name string `toml:"name"`
 	Kind string `toml:"kind"` // sqlite, postgres, mysql
 	Path string `toml:"path"` // file path or DSN-free locator; no credentials
+}
+
+// PR holds the project's pull request rules (D-100 ③).
+type PR struct {
+	BodyMustMatch []string `toml:"body_must_match"` // regular expressions, each must match the body
 }
 
 // L0Budget is CF-12 (default 120s / 2 / 2GB, D-049 ④).

@@ -29,6 +29,7 @@ type Result struct {
 	Findings      *[]Finding       `json:"findings,omitempty"`
 	Verdict       string           `json:"verdict,omitempty"`
 	ClosedFinds   []string         `json:"closed_findings,omitempty"`
+	PRBodyExtra   string           `json:"pr_body_extra,omitempty"` // D-100 ③: reviewer only
 	Discoveries   []Discovery      `json:"discoveries,omitempty"`
 	Decision      string           `json:"decision,omitempty"`
 	Guidance      string           `json:"guidance,omitempty"`
@@ -162,6 +163,9 @@ func ValidateResult(raw []byte, ctx ResultContext) (*Result, error) {
 	if len(r.Note) > 500 {
 		bad("note longer than 500")
 	}
+	if r.PRBodyExtra != "" {
+		validatePRBodyExtra(&r, ctx, bad)
+	}
 	ok := r.Status == "ok"
 
 	if r.Status == "access_request" && (r.Access == nil || r.Access.Resource == "" || r.Access.Reason == "") {
@@ -251,6 +255,24 @@ func validateReviewer(r *Result, _ ResultContext, bad func(string, ...any)) {
 	}
 	if blocking && r.Verdict == "approve" {
 		bad("blocking finding present but verdict is approve")
+	}
+}
+
+// MaxPRBodyExtra is the longest pr_body_extra (PF-RESULT).
+const MaxPRBodyExtra = 2000
+
+func validatePRBodyExtra(r *Result, ctx ResultContext, bad func(string, ...any)) {
+	if ctx.Role != RoleReviewer {
+		bad("pr_body_extra may only be written by a reviewer")
+	}
+	if len(r.PRBodyExtra) > MaxPRBodyExtra {
+		bad("pr_body_extra longer than %d", MaxPRBodyExtra)
+	}
+	for _, c := range r.PRBodyExtra {
+		if c != '\n' && (c < ' ' || c == 0x7f) {
+			bad("pr_body_extra must be plain text: control character %q", c)
+			return
+		}
 	}
 }
 

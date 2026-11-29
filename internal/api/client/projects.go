@@ -1,0 +1,92 @@
+package client
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/spec/model"
+)
+
+// projectSections writes the requirements, sessions and waiting sections.
+// With the work of one project (or ids of no project) they stand alone as
+// they always did; with several (D-100) they come grouped under a heading per
+// project, in name order. The project of an item is the one in its id.
+func projectSections(b *strings.Builder, st server.Status) {
+	names := projectNames(st)
+	if len(names) <= 1 {
+		sections(b, st)
+		return
+	}
+	for _, p := range names {
+		fmt.Fprintf(b, "\nproject %s\n", p)
+		sub := st
+		sub.Requirements, sub.Sessions, sub.Waiting = nil, nil, nil
+		for _, r := range st.Requirements {
+			if model.ProjectOf(r.ID) == p {
+				sub.Requirements = append(sub.Requirements, r)
+			}
+		}
+		for _, s := range st.Sessions {
+			if model.ProjectOf(s.ReqID) == p {
+				sub.Sessions = append(sub.Sessions, s)
+			}
+		}
+		for _, w := range st.Waiting {
+			if model.ProjectOf(w.ReqID) == p {
+				sub.Waiting = append(sub.Waiting, w)
+			}
+		}
+		sections(b, sub)
+	}
+}
+
+// projectNames lists the projects that have something in st, sorted.
+func projectNames(st server.Status) []string {
+	set := map[string]bool{}
+	for _, r := range st.Requirements {
+		set[model.ProjectOf(r.ID)] = true
+	}
+	for _, s := range st.Sessions {
+		set[model.ProjectOf(s.ReqID)] = true
+	}
+	for _, w := range st.Waiting {
+		set[model.ProjectOf(w.ReqID)] = true
+	}
+	var out []string
+	for p := range set {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func sections(b *strings.Builder, st server.Status) {
+	fmt.Fprintf(b, "\nrequirements (%d active)\n", len(st.Requirements))
+	for _, r := range st.Requirements {
+		fmt.Fprintf(b, "  %s  %s  %s  %s\n", r.ID, r.Priority, r.Phase, stepText(r))
+		fmt.Fprintf(b, "      %q  last run %s\n", r.Title, ago(st.Now, r.LastRun))
+	}
+
+	fmt.Fprintf(b, "\nsessions (%d running)\n", len(st.Sessions))
+	for _, s := range st.Sessions {
+		m := s.Model
+		if m == "" {
+			m = "-"
+		}
+		fmt.Fprintf(b, "  %s  %s  %s  %s  elapsed %s\n", s.RunID, s.Role, m, s.ReqID, dur(st.Now.Sub(s.StartedAt)))
+	}
+
+	fmt.Fprintf(b, "\nwaiting on owner (%d)\n", len(st.Waiting))
+	for _, w := range st.Waiting {
+		line := fmt.Sprintf("  %s  %s  %s", w.Kind, w.ReqID, w.Ref)
+		if w.Text != "" {
+			line += fmt.Sprintf("  %q", w.Text)
+		}
+		if !w.Deadline.IsZero() {
+			line += "  " + until(st.Now, w.Deadline)
+		}
+		b.WriteString(line + "\n")
+	}
+}

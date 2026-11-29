@@ -58,5 +58,9 @@ func (s *Scheduler) diff(ctx context.Context, st stepRow, req reqRow) string {
 			spec.Base = row.LastReviewed
 		}
 	}
-	return s.d.Workspace.Diff(ctx, spec)
+	p, err := s.pjOf(req.ID)
+	if err != nil {
+		return ""
+	}
+	return p.Workspace.Diff(ctx, spec)
 }

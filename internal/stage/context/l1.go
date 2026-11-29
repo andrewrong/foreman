@@ -26,6 +26,8 @@ type L1Request struct {
 	PR     int
 	Call   ops.Call
 	Checks []ops.CheckRun
+	// Runs are the workflow runs of Head (OP-08); ReadL1 reads them itself.
+	Runs []ops.Run
 	// BaseRun is the latest push run of the default branch (OP-08), nil if none.
 	BaseRun *ops.Run
 	// Reruns is how often L1 was already rerun for Head (E-PR.l1_reruns).
@@ -48,8 +50,20 @@ type L1Result struct {
 // (exit 137), a job without a failing test, or the same job failing on the
 // default branch is rerun once per head with OP-09 and gives no event; only a
 // failure that survives the rerun, or is not transient, is l1_fail.
+//
+// D-100 ④: L1 is every check that was actually triggered on the head. The
+// workflow runs of the head are read next to its check runs: a workflow that
+// was triggered but has not created its jobs yet is waited for, while a
+// workflow its path filter kept from starting has no run at all and is not.
+// Any failure, whatever the workflow, fails L1; GitHub's required checks are
+// not consulted.
 func ReadL1(ctx context.Context, env L1Env, r L1Request) (L1Result, error) {
-	switch Verdict(r.Checks) {
+	runs, err := env.Ops.RunsList(ctx, r.Call, env.Repo, ops.RunsFilter{HeadSHA: r.Head, PerPage: 30})
+	if err != nil {
+		return L1Result{}, err
+	}
+	r.Runs = runs
+	switch Verdict(r.Checks, runs) {
 	case "pass":
 		return L1Result{State: L1Pass, Event: &model.Event{Name: model.EventL1Pass, Head: r.Head, PR: r.PR}}, nil
 	case "fail":
@@ -70,15 +84,17 @@ func pendingEvent(r L1Request) *model.Event {
 			return &model.Event{Name: model.EventCIProgress, PR: r.PR, Head: r.Head}
 		}
 	}
+	for _, w := range r.Runs {
+		if w.Status == "in_progress" {
+			return &model.Event{Name: model.EventCIProgress, PR: r.PR, Head: r.Head}
+		}
+	}
 	return &model.Event{Name: model.EventDeadlinePassed, PR: r.PR, Head: r.Head,
 		Detail: "no L1 run in progress for the head"}
 }
 
 func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) {
-	runs, err := env.Ops.RunsList(ctx, r.Call, env.Repo, ops.RunsFilter{HeadSHA: r.Head, PerPage: 30})
-	if err != nil {
-		return L1Result{}, err
-	}
+	runs := r.Runs
 	for _, run := range runs {
 		if run.Status != "completed" {
 			// A rerun flips the run to queued at once, but the check runs of
@@ -107,6 +123,9 @@ func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) 
 		return L1Result{State: L1Rerun}, nil
 	}
 	names := failedChecks(r.Checks)
+	if len(names) == 0 { // a workflow that failed without any job
+		names = failedRunNames(runs)
+	}
 	if len(tests) == 0 {
 		tests = names
 	}

@@ -79,7 +79,9 @@ func (s *Scheduler) stepsIn(ctx context.Context, state string) ([]stepRow, error
 			if err != nil {
 				return err
 			}
-			out = append(out, st)
+			if s.serves(st.ReqID) { // a requirement of a removed project file waits
+				out = append(out, st)
+			}
 		}
 		return rows.Err()
 	})
