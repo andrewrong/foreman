@@ -191,6 +191,9 @@ tests:
 - name: test:l0-runs-outside-integration-dir
   covers:
   - D-072
+- name: test:l0-short-tmpdir
+  covers:
+  - D-102
 - name: test:l1-failure-classification
   covers:
   - D-055
@@ -389,6 +392,7 @@ not_in_code:
 - test:guardrail-improve-evidence
 - test:guardrail-reviewer-metric-split
 - test:l0-covers-l1
+- test:l0-short-tmpdir
 - test:nightly-flaky-rerun
 - test:profile-selected-by-extension
 - test:selfupdate-rollback
