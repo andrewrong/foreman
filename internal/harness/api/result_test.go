@@ -100,7 +100,7 @@ func TestResultReviewer(t *testing.T) {
 	}
 	wantProblem(t, strings.Replace(reviewerChanges, `"scope"`, `"id":"F1","scope"`, 1), ctx, "set by foremand")
 	wantProblem(t, strings.Replace(reviewerChanges, `"location":{"path":"internal/resource/ledger/ledger.go","line":88},`, ``, 1), ctx, "location")
-	wantProblem(t, strings.Replace(reviewerChanges, `"severity":"blocking"`, `"severity":"nit"`, 1), ctx, "severity")
+	wantProblem(t, strings.Replace(reviewerChanges, `"severity":"blocking"`, `"severity":"urgent"`, 1), ctx, "severity")
 	wantProblem(t, strings.Replace(reviewerChanges, `"verdict":"changes"`, `"verdict":"maybe"`, 1), ctx, "verdict")
 }
 
