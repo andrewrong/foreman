@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 // Result file schema versions foremand accepts (protocol-run compat: the
@@ -160,7 +161,7 @@ func ValidateResult(raw []byte, ctx ResultContext) (*Result, error) {
 	default:
 		bad("status %q must be ok, spec_conflict or access_request", r.Status)
 	}
-	if len(r.Note) > 500 {
+	if utf8.RuneCountInString(r.Note) > 500 {
 		bad("note longer than 500")
 	}
 	if r.PRBodyExtra != "" {
@@ -239,7 +240,7 @@ func validateReviewer(r *Result, _ ResultContext, bad func(string, ...any)) {
 		if f.Scope == "" || f.Problem == "" || f.CloseWhen == "" {
 			bad("finding %d: scope, problem and close_when are required", i)
 		}
-		if len(f.Problem) > 300 || len(f.CloseWhen) > 200 {
+		if utf8.RuneCountInString(f.Problem) > 300 || utf8.RuneCountInString(f.CloseWhen) > 200 {
 			bad("finding %d: problem max 300, close_when max 200", i)
 		}
 		switch f.Severity {
@@ -265,7 +266,7 @@ func validatePRBodyExtra(r *Result, ctx ResultContext, bad func(string, ...any))
 	if ctx.Role != RoleReviewer {
 		bad("pr_body_extra may only be written by a reviewer")
 	}
-	if len(r.PRBodyExtra) > MaxPRBodyExtra {
+	if utf8.RuneCountInString(r.PRBodyExtra) > MaxPRBodyExtra {
 		bad("pr_body_extra longer than %d", MaxPRBodyExtra)
 	}
 	for _, c := range r.PRBodyExtra {
@@ -287,7 +288,7 @@ func validateRescuer(r *Result, ctx ResultContext, bad func(string, ...any)) {
 	if r.Decision == "retry" && r.Guidance == "" {
 		bad("guidance required when decision == retry")
 	}
-	if len(r.Guidance) > 1000 {
+	if utf8.RuneCountInString(r.Guidance) > 1000 {
 		bad("guidance longer than 1000")
 	}
 }
@@ -296,7 +297,7 @@ func validateDiscovery(i int, d Discovery, bad func(string, ...any)) {
 	if !in(d.Kind, discKinds()) {
 		bad("discovery %d: kind %q unknown", i, d.Kind)
 	}
-	if d.Text == "" || len(d.Text) > 500 {
+	if d.Text == "" || utf8.RuneCountInString(d.Text) > 500 {
 		bad("discovery %d: text required, max 500", i)
 	}
 	if in(d.Kind, []string{"answer", "spec_conflict", "extra_file"}) {
