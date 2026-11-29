@@ -763,3 +763,9 @@ decisions:
     statement: "实现 rescuer（internal/role/rescuer），补上重试耗尽后无人执行救援 Run 的缺口（D-111 ③ 发现）：① 调度器像 planner 一样派发 pending 的 rescuer Run（step 级与需求级），Opus、在会话仓库内只读运行（可读代码、跑只读命令，只写 result.json）；② 输入为需求笔记（protocol-run.yaml role_overrides.rescuer）：程序从 E-REQ、计划、E-RUN（含 note，D-111）、E-FIND、检查日志拼成固定四节，不另让模型维护笔记，避免流水账与额外成本；若救援仍因缺上下文失败，再考虑由模型维护\"关键决定\"一节；③ 结果按 protocol-run 的 decision 与 guidance 发 rescue_decision，结果无效或会话失败发 rescue_failed（S26 → H5，按 D-110 交给开发会话）；④ internal/pipeline/escalate 从 modules 删除：上限与救援路由已由 state 的 escalate 伪目标展开实现"
     enforced_by: "test:rescuer-runs-and-decides"
     status: active
+
+  - id: D-113
+    date: 2026-11-30
+    statement: "补充 D-047 ① 取锁：foremand 取不到目录锁时先等待旧进程释放（foreman daemon --lock-wait，默认 60s，0 为立即失败），等待中只记一行日志并写出持锁进程的 pid（锁文件内记录，仅供显示，授予目录的仍只是 flock）；超时后按原样拒绝启动并打印原因。原因：重启时新进程常在旧进程收尾前启动而失败"
+    enforced_by: "test:daemon-waits-for-lock"
+    status: active

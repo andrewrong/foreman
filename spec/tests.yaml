@@ -114,6 +114,9 @@ tests:
 - name: test:context-pack-lists-resources
   covers:
   - access:access
+- name: test:daemon-waits-for-lock
+  covers:
+  - D-113
 - name: test:derived-phase-total
   covers:
   - D-054
