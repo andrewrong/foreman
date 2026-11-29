@@ -81,7 +81,12 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				out(map[string]any{"check_runs": f.baseChecks})
 				return
 			}
-			out(map[string]any{"check_runs": f.checks})
+			wire := make([]map[string]any, 0, len(f.checks)) // go-github reads the suite as check_suite.id
+			for _, c := range f.checks {
+				wire = append(wire, map[string]any{"id": c.ID, "name": c.Name, "status": c.Status, "conclusion": c.Conclusion,
+					"head_sha": c.HeadSHA, "check_suite": map[string]any{"id": c.SuiteID}})
+			}
+			out(map[string]any{"check_runs": wire})
 			return
 		}
 		if strings.Contains(r.URL.Path, "/actions/jobs/") && strings.HasSuffix(r.URL.Path, "/logs") {

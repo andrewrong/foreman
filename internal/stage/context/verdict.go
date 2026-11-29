@@ -11,6 +11,39 @@ func okConclusion(c string) bool {
 	return slices.Contains([]string{"success", "neutral", "skipped"}, c)
 }
 
+// Current drops what a newer attempt superseded: of the workflow runs of one
+// workflow on the head only the newest (highest run id) counts, and the check
+// runs of an older run's check suite are ignored with it. Job names collide
+// across workflows, so check runs are matched by check suite, never by name.
+// Check runs with no matching workflow run (not created by Actions) and runs
+// without a workflow id are kept.
+func Current(checks []ops.CheckRun, runs []ops.Run) ([]ops.CheckRun, []ops.Run) {
+	newest := map[int64]int64{} // workflow id -> newest run id
+	for _, w := range runs {
+		if w.WorkflowID != 0 && w.ID > newest[w.WorkflowID] {
+			newest[w.WorkflowID] = w.ID
+		}
+	}
+	stale := map[int64]bool{} // check suites of superseded runs
+	var keptRuns []ops.Run
+	for _, w := range runs {
+		if w.WorkflowID != 0 && w.ID < newest[w.WorkflowID] {
+			if w.CheckSuiteID != 0 {
+				stale[w.CheckSuiteID] = true
+			}
+			continue
+		}
+		keptRuns = append(keptRuns, w)
+	}
+	var keptChecks []ops.CheckRun
+	for _, c := range checks {
+		if c.SuiteID == 0 || !stale[c.SuiteID] {
+			keptChecks = append(keptChecks, c)
+		}
+	}
+	return keptChecks, keptRuns
+}
+
 // Verdict folds what was triggered on the head commit (D-100 ④): its check
 // runs and its workflow runs. "pass" only when something was triggered and
 // all of it has completed without failing (nothing triggered is not a pass);
@@ -21,6 +54,7 @@ func okConclusion(c string) bool {
 // still fails L1); otherwise "pending". A workflow whose path filter kept it
 // from starting has no run and takes no part.
 func Verdict(checks []ops.CheckRun, runs []ops.Run) string {
+	checks, runs = Current(checks, runs)
 	if len(checks) == 0 && len(runs) == 0 {
 		return "pending"
 	}

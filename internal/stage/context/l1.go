@@ -62,7 +62,8 @@ func ReadL1(ctx context.Context, env L1Env, r L1Request) (L1Result, error) {
 	if err != nil {
 		return L1Result{}, err
 	}
-	r.Runs = runs
+	r.Checks, r.Runs = Current(r.Checks, runs) // only the latest attempt of each workflow counts
+	runs = r.Runs
 	switch Verdict(r.Checks, runs) {
 	case "pass":
 		return L1Result{State: L1Pass, Event: &model.Event{Name: model.EventL1Pass, Head: r.Head, PR: r.PR}}, nil

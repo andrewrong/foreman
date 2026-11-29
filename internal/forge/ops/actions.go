@@ -19,6 +19,9 @@ type CheckRun struct {
 	Status     string `json:"status"`
 	Conclusion string `json:"conclusion"`
 	HeadSHA    string `json:"head_sha"`
+	// SuiteID is the check suite the check run belongs to; for an Actions
+	// workflow attempt it equals Run.CheckSuiteID. 0 when unknown.
+	SuiteID int64 `json:"suite_id,omitempty"`
 }
 
 // Run is one workflow run (OP-08).
@@ -30,6 +33,10 @@ type Run struct {
 	Event      string `json:"event"`
 	HeadBranch string `json:"head_branch"`
 	HeadSHA    string `json:"head_sha"`
+	// WorkflowID and CheckSuiteID tie the run to its workflow and to the check
+	// suite that holds its jobs' check runs. 0 when unknown.
+	WorkflowID   int64 `json:"workflow_id,omitempty"`
+	CheckSuiteID int64 `json:"check_suite_id,omitempty"`
 }
 
 // RunsFilter narrows OP-08. Zero fields are omitted; PerPage defaults to 30.
@@ -47,7 +54,7 @@ func (o *Ops) ChecksForRef(ctx context.Context, call Call, r Repo, ref string) (
 		})
 		if res != nil {
 			for _, c := range res.CheckRuns {
-				out = append(out, CheckRun{ID: c.GetID(), Name: c.GetName(), Status: c.GetStatus(), Conclusion: c.GetConclusion(), HeadSHA: c.GetHeadSHA()})
+				out = append(out, CheckRun{ID: c.GetID(), Name: c.GetName(), Status: c.GetStatus(), Conclusion: c.GetConclusion(), HeadSHA: c.GetHeadSHA(), SuiteID: c.GetCheckSuite().GetID()})
 			}
 		}
 		return resp, err
@@ -66,7 +73,8 @@ func (o *Ops) RunsList(ctx context.Context, call Call, r Repo, f RunsFilter) ([]
 		if res != nil {
 			for _, w := range res.WorkflowRuns {
 				out = append(out, Run{ID: w.GetID(), Name: w.GetName(), Status: w.GetStatus(), Conclusion: w.GetConclusion(),
-					Event: w.GetEvent(), HeadBranch: w.GetHeadBranch(), HeadSHA: w.GetHeadSHA()})
+					Event: w.GetEvent(), HeadBranch: w.GetHeadBranch(), HeadSHA: w.GetHeadSHA(),
+					WorkflowID: w.GetWorkflowID(), CheckSuiteID: w.GetCheckSuiteID()})
 			}
 		}
 		return resp, err
