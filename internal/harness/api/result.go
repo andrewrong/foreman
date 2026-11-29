@@ -247,6 +247,10 @@ func validateReviewer(r *Result, _ ResultContext, bad func(string, ...any)) {
 		case "blocking":
 			blocking = true
 		case "minor":
+		case "info", "nit", "suggestion", "low", "trivial", "note", "optional":
+			// D-109: a non-blocking word other than "minor" is read as minor.
+			(*r.Findings)[i].Severity = "minor"
+			r.Truncated = append(r.Truncated, fmt.Sprintf("finding %d severity %s→minor", i, f.Severity))
 		default:
 			bad("finding %d: severity %q must be blocking or minor", i, f.Severity)
 		}

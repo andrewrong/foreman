@@ -285,6 +285,9 @@ tests:
 - name: test:restart-recovery
   covers:
   - D-011
+- name: test:result-severity-normalized
+  covers:
+  - D-109
 - name: test:result-text-cut-to-limit
   covers:
   - D-107

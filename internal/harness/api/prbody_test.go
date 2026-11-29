@@ -44,3 +44,18 @@ func TestResultTextCutToLimit(t *testing.T) {
 		t.Errorf("truncation record %q", res.Truncated)
 	}
 }
+
+// D-109: a non-blocking severity word other than "minor" is accepted as
+// minor (a review was rejected for "info"); an unknown word is still bad.
+func TestResultSeverityNormalized(t *testing.T) {
+	rctx := ctxFor("R-foreman-12/S2/r2", RoleReviewer)
+	info := strings.Replace(reviewerChanges, `"severity":"blocking"`, `"severity":"info"`, 1)
+	res, err := ValidateResult([]byte(info), rctx)
+	if err != nil {
+		t.Fatalf("severity info rejected: %v", err)
+	}
+	if got := (*res.Findings)[0].Severity; got != "minor" || len(res.Truncated) != 1 {
+		t.Errorf("severity %q, record %q; want minor and one record", got, res.Truncated)
+	}
+	wantProblem(t, strings.Replace(reviewerChanges, `"severity":"blocking"`, `"severity":"urgent"`, 1), rctx, "must be blocking or minor")
+}
