@@ -708,3 +708,10 @@ decisions:
     statement: "access.yaml R0 的 localhost 端口绑定改为按项目声明：projects/<p>.toml 的 access.local_bind（布尔，默认关）为真时，该项目的会话与 L0 沙箱开启 srt allowLocalBinding（只允许绑定本机回环地址，不放开外网）。原因：optdesk 的 Go 测试大量在 127.0.0.1:0 起 HTTP 服务，沙箱默认禁绑定时整包测试失败；按角色区分没有实际收益，项目测试在 coder、reviewer、L0 中都要跑"
     enforced_by: "test:local-bind-per-project"
     status: active
+
+  - id: D-104
+    date: 2026-11-29
+    amends: D-088
+    statement: "项目体检：① 每个项目的默认分支头变化后（预热完成之后），在 L0 沙箱（与 check 阶段同一策略，含 access.local_bind）对该头的干净检出跑项目 l0，{affected_go_packages} 视为 ./...；同一头只跑一次，每项目每天最多一次，只在没有会话与 L0 运行时启动，命令以低优先级（nice）运行；启动时若该项目从未体检或配置/foreman 版本变化，也跑一次。② 未通过：该项目不再派发新的 code 会话（已在跑的不打断；review、integrate、merge 照常），失败摘要（命令、日志开头与结尾）记入 foreman status 与 daemon 日志，不发 Telegram、不询问 owner；下次体检通过即恢复。③ 原因：optdesk 接入时三个环境问题（模型 token、socket 路径、回环绑定）都在主干上就能复现，却被当作代码失败反复修复，花费约 1.7 美元；体检在花模型 token 前发现它们"
+    enforced_by: "test:project-health-gates-code"
+    status: active

@@ -253,6 +253,9 @@ tests:
 - name: test:profile-selected-by-extension
   covers:
   - D-020
+- name: test:project-health-gates-code
+  covers:
+  - D-104
 - name: test:push-asserts-default-unchanged
   covers:
   - D-050
@@ -397,5 +400,6 @@ not_in_code:
 - test:l0-covers-l1
 - test:nightly-flaky-rerun
 - test:profile-selected-by-extension
+- test:project-health-gates-code
 - test:selfupdate-rollback
 - test:web-no-github-import
