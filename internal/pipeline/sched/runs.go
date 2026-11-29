@@ -63,12 +63,16 @@ func (s *Scheduler) endRun(ctx context.Context, runID string, ev model.Event) er
 	if err != nil {
 		return err
 	}
-	return s.d.DB.Write(ctx, func(tx *sql.Tx) error {
+	err = s.d.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'ended', ended_at = ?, outcome = ?, usage = ?, reserved = '[]'
 			WHERE id = ? AND status IN ('pending', 'running')`,
 			s.d.Clock.Now().UTC().Format(timeLayout), outcomeOf(ev.Name), usage, runID)
 		return err
 	})
+	if err == nil {
+		s.logRunEnd(runID, ev)
+	}
+	return err
 }
 
 // ensureSessionRepo creates the requirement's session repo from the mirror on

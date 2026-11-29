@@ -155,6 +155,9 @@ func sandboxFor(ctx context.Context, env Env, runID, runDir, sub, head string, r
 	return pol, cleanup, nil
 }
 
+// L0LogFile is the name of the L0 log inside the Run directory (D-108).
+const L0LogFile = "l0.log"
+
 // runL0 exports the head to a throwaway checkout inside the Run's directory
 // and runs the L0 commands there under the sandbox policy.
 func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
@@ -165,6 +168,14 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		return model.Event{}, err
 	}
 	var log bytes.Buffer
+	// D-108: the log is also written to the Run directory, so a failed Run's
+	// evidence can be kept. It is redacted like the log tail (C-09).
+	defer func() {
+		if r.RunDir == "" {
+			return
+		}
+		_ = os.WriteFile(filepath.Join(r.RunDir, L0LogFile), []byte(privguard.Redact(log.String())), 0o600)
+	}()
 	var affected []string
 	if hasPlaceholder(r.Commands) && r.All {
 		affected = []string{allPackages}

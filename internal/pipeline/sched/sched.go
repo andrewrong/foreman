@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"sync"
@@ -71,6 +72,11 @@ type Deps struct {
 
 	// OnTransition, if set, sees every applied Transition (tests log RowIDs).
 	OnTransition func(stepID string, ev state.Event, out state.Outcome)
+
+	// Log, if set, receives one structured record per applied Transition and
+	// per Run start and end, with project, req, step and run attributes
+	// (D-108).
+	Log *slog.Logger
 }
 
 // Scheduler drives steps through the state machine.
@@ -86,6 +92,9 @@ type Scheduler struct {
 	reply  Replier                // the owner channel for intake replies; nil until EnableIntake
 
 	programMu sync.Mutex // serializes SubmitProgram
+
+	obsMu sync.Mutex
+	obs   map[string]runAttrs // run id -> attributes of its log records (obs.go)
 }
 
 // New validates deps and returns a Scheduler.
@@ -165,6 +174,7 @@ func (s *Scheduler) apply(ctx context.Context, stepID string, ev state.Event) (s
 	if err != nil {
 		return out, fmt.Errorf("sched: transition %s on %s: %w", ev.Name, stepID, err)
 	}
+	s.logTransition(ctx, stepID, ev, out)
 	if s.d.OnTransition != nil {
 		s.d.OnTransition(stepID, ev, out)
 	}

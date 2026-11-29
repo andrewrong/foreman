@@ -1,0 +1,55 @@
+package sched
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log/slog"
+	"strings"
+	"testing"
+
+	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/spec/model"
+)
+
+// D-108: a transition is one JSON record carrying project, req, step and run.
+func TestTransitionLogsRunAttributes(t *testing.T) {
+	ctx := context.Background()
+	s, home := multiEnv(t, newTestProject().project("p"))
+	var buf bytes.Buffer
+	s.d.Log = slog.New(slog.NewJSONHandler(&buf, nil))
+	putInbox(t, home, "a.json", inboxDraft("R-p-1", "s"))
+	if _, err := s.inbox(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s.logRunStart(runRow{ID: "u1", Role: "coder", Model: "m"}, "R-p-1", "R-p-1/S1")
+	if _, err := s.apply(ctx, "R-p-1/S1", state.Event{Name: model.EventRunOK, Detail: "why"}); err != nil {
+		t.Fatal(err)
+	}
+	s.logRunEnd("u1", model.Event{Name: model.EventInfra, Detail: "boom"})
+
+	var transition, runEnd map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
+		var rec map[string]any
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatalf("not a JSON line: %q", line)
+		}
+		switch {
+		case rec["event"] == model.EventRunOK:
+			transition = rec
+		case rec["outcome"] != nil:
+			runEnd = rec
+		}
+	}
+	for k, want := range map[string]string{"project": "p", "req": "R-p-1", "step": "R-p-1/S1", "run": "u1"} {
+		if transition[k] != want {
+			t.Errorf("transition record %s = %v, want %s (record %v)", k, transition[k], want, transition)
+		}
+	}
+	if runEnd["outcome"] != "infra" || runEnd["detail"] != "boom" || runEnd["run"] != "u1" || runEnd["req"] != "R-p-1" {
+		t.Errorf("run end record = %v", runEnd)
+	}
+}

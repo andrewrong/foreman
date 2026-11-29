@@ -143,6 +143,8 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 		return nil
 	}
 	a.issues = newIssueLog(cfg.Home, cfg.Clock)
+	a.issues.log = cfg.Log
+	a.log = cfg.Log
 	var projects []sched.Project
 	for _, pc := range cfg.projectConfigs() {
 		p, sp, err := a.wireProject(ctx, cfg.forProject(pc), sh)
@@ -155,7 +157,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	a.Sched, err = sched.New(sched.Deps{
 		DB: a.Stores.Work, Engine: a.Engine, Clock: cfg.Clock, Gate: a.Gate, Meters: a.Meters,
 		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: launchProcs{},
-		IntakeModel: intakeModel(cfg), Constitution: cfg.Constitution, OnTransition: cfg.OnTransition, Logf: cfg.Logf,
+		IntakeModel: intakeModel(cfg), Constitution: cfg.Constitution, OnTransition: cfg.OnTransition, Logf: cfg.Logf, Log: cfg.Log,
 	})
 	return err
 }
@@ -251,7 +253,7 @@ func layoutPolicy(ctx context.Context, cfg Config, p *Project, integDir string) 
 	if cfg.DefaultBranch != "" && cfg.DefaultBranch != defBranch {
 		return policy.Inputs{}, fmt.Errorf("compose: config default_branch %q, mirror default branch %q", cfg.DefaultBranch, defBranch)
 	}
-	for _, d := range []string{"db", "config", "inbox", filepath.Join("cache", cfg.Project)} {
+	for _, d := range []string{"db", "logs", "runs-failed", "config", "inbox", filepath.Join("cache", cfg.Project)} {
 		if err := os.MkdirAll(filepath.Join(cfg.Home, d), 0o700); err != nil {
 			return policy.Inputs{}, err
 		}
@@ -268,7 +270,7 @@ func layoutPolicy(ctx context.Context, cfg Config, p *Project, integDir string) 
 // the mirror and integration directory of every other project are denied too:
 // a session of one project must not alter another's.
 func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy.Inputs {
-	deny := []string{filepath.Join(cfg.Home, "db"), filepath.Join(cfg.Home, "config"), sched.InboxDir(cfg.Home),
+	deny := []string{filepath.Join(cfg.Home, "db"), filepath.Join(cfg.Home, "logs"), filepath.Join(cfg.Home, "runs-failed"), filepath.Join(cfg.Home, "config"), sched.InboxDir(cfg.Home),
 		filepath.Join(cfg.Home, "projects", cfg.Project, "repo.git"), integDir}
 	for _, o := range cfg.peers {
 		deny = append(deny, filepath.Join(cfg.Home, "projects", o, "repo.git"), filepath.Join(cfg.Home, "projects", o, "integrate"))

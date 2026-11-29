@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -58,6 +59,7 @@ func (e issueEntry) same(o issueEntry) bool {
 type issueLog struct {
 	path  string
 	clock clock.Clock
+	log   *slog.Logger // nil: no structured record (D-108)
 
 	mu   sync.Mutex
 	last *issueEntry // the latest line, nil until read or written
@@ -100,6 +102,9 @@ func (l *issueLog) add(e issueEntry) error {
 	}
 	if err == nil {
 		l.last = &e
+		if l.log != nil {
+			l.log.Info("issue recorded: "+e.Class, "project", e.Project, "where", e.Where, "class", e.Class, "command", e.Command)
+		}
 	}
 	return err
 }

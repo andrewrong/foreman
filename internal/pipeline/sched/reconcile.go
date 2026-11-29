@@ -54,6 +54,7 @@ func (s *Scheduler) reconcileStep(ctx context.Context, st stepRow) (bool, error)
 	if err := s.markRunning(ctx, run.ID); err != nil {
 		return false, err
 	}
+	s.logRunStart(run, st.ReqID, st.ID)
 	ev, err := s.execute(ctx, st, req, run)
 	if err != nil {
 		return true, fmt.Errorf("sched: %s of %s: %w", stageRole(st.Type, st.Stage), st.ID, err)
@@ -88,7 +89,7 @@ func (s *Scheduler) reconcileStep(ctx context.Context, st stepRow) (bool, error)
 	// D-086: the results are committed (the Transition and endRun above), so
 	// the run directory is garbage now. A failure here leaves a directory the
 	// startup sweep removes.
-	if err := s.removeRunFiles(run.ID); err != nil {
+	if err := s.removeRunFiles(run.ID, outcomeOf(ev.Name)); err != nil {
 		return true, fmt.Errorf("sched: remove run dir of %s: %w", run.ID, err)
 	}
 	return true, nil
@@ -315,8 +316,14 @@ func firstLine(s string) string {
 }
 
 // removeRunFiles deletes the Run's directory and its short TMPDIR (D-086,
-// D-102) once its results are committed.
-func (s *Scheduler) removeRunFiles(runID string) error {
+// D-102) once its results are committed; a Run whose outcome is not "ok"
+// first has its evidence moved to runs-failed/ (D-108).
+func (s *Scheduler) removeRunFiles(runID, outcome string) error {
+	if outcome != "ok" { // D-108: keep the evidence of a failed Run before it goes
+		if err := recover.KeepFailedRun(s.d.Home, runID, s.d.Clock.Now()); err != nil {
+			s.logf("keep evidence of failed run %s: %v", runID, err)
+		}
+	}
 	err := recover.RemoveRunDir(s.d.Home, runID)
 	if terr := recover.RemoveShortTmp(s.d.TmpRoot, s.runDir(runID)); err == nil {
 		err = terr

@@ -18,7 +18,6 @@ import (
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/harness/claude"
-	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/secrets"
@@ -118,15 +117,13 @@ func RunDaemon(ctx context.Context, home string, tick time.Duration, stdout, std
 		return fail(err)
 	}
 	cfg.ModelToken = mtok.Reveal()
-	cfg.Logf = func(format string, args ...any) { fmt.Fprintf(stdout, format+"\n", args...) }
-	cfg.OnTransition = func(stepID string, ev state.Event, out state.Outcome) {
-		if !out.Ignored {
-			fmt.Fprintf(stdout, "%s %s -> %s/%s %s\n", stepID, ev.Name, out.To.State, out.To.Stage, out.To.Reason)
-			if ev.Detail != "" { // why a run failed: infra, bad_result, a denial
-				fmt.Fprintf(stdout, "  %s: %s\n", ev.Name, ev.Detail)
-			}
-		}
+	log, closeLog, err := NewLogger(home, stdout, cfg.Clock)
+	if err != nil {
+		return fail(err)
 	}
+	defer closeLog.Close()
+	cfg.Log = log
+	cfg.Logf = func(format string, args ...any) { log.Warn(fmt.Sprintf(format, args...)) }
 	app, err := Compose(ctx, cfg)
 	if err != nil {
 		return fail(err)
@@ -138,7 +135,7 @@ func RunDaemon(ctx context.Context, home string, tick time.Duration, stdout, std
 	}
 	app.Startup = append(app.Startup, nc)
 	for _, c := range app.Startup {
-		fmt.Fprintln(stdout, c)
+		log.Info(c.String(), "check", c.Name, "ok", c.OK)
 	}
 	startup := make([]string, len(app.Startup))
 	for i, c := range app.Startup {
@@ -163,10 +160,10 @@ func RunDaemon(ctx context.Context, home string, tick time.Duration, stdout, std
 	go func() {
 		defer close(apiDone)
 		if err := server.Serve(ctx, apiLn, src.Handler()); err != nil {
-			fmt.Fprintf(stderr, "foreman daemon: api: %v\n", err)
+			log.Error(fmt.Sprintf("api: %v", err))
 		}
 	}()
-	if err := app.Serve(ctx, cfg, LoopOptions{Tick: tick, Out: stdout}); err != nil {
+	if err := app.Serve(ctx, cfg, LoopOptions{Tick: tick, Out: io.Discard}); err != nil {
 		return fail(err)
 	}
 	return 0

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/pipeline/recover"
 )
 
 // HeartbeatEvery is the heartbeat period (D-047 ③: every minute).
@@ -62,11 +64,12 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 	defer beat.Stop()
 	a.beat(cfg, o.Out) // a fresh daemon is alive from its first moment
 	var lastErr string
+	var lastSweep time.Time // zero: the startup sweep of runs-failed/ (D-108)
 	for {
 		select {
 		case <-ctx.Done():
 			a.healthWG.Wait() // a health check in flight is cancelled by ctx and records nothing
-			fmt.Fprintln(o.Out, "shutdown: signal received, sessions left running")
+			a.say(o.Out, "shutdown: signal received, sessions left running")
 			return nil
 		case <-beat.C():
 			a.beat(cfg, o.Out)
@@ -75,6 +78,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 				o.OnBeat()
 			}
 		case <-tick.C():
+			lastSweep = a.sweepFailed(cfg, o.Out, lastSweep)
 			progressed, err := a.tickOnce(context.WithoutCancel(ctx), cfg, o.Out, &lastErr)
 			a.startHealth(ctx, o.Out)
 			tick.Reset(o.Tick)
@@ -91,16 +95,16 @@ func (a *App) tickOnce(ctx context.Context, cfg Config, out io.Writer, lastErr *
 	progressed, err := a.Sched.Tick(ctx)
 	if err != nil {
 		if msg := err.Error(); msg != *lastErr {
-			fmt.Fprintf(out, "%s tick: error: %s\n", cfg.Clock.Now().UTC().Format(time.RFC3339), msg)
+			a.say(out, fmt.Sprintf("%s tick: error: %s", cfg.Clock.Now().UTC().Format(time.RFC3339), msg), "error", msg)
 			*lastErr = msg
 		}
 	} else {
 		*lastErr = ""
 	}
 	if progressed {
-		fmt.Fprintf(out, "%s tick: progressed\n", cfg.Clock.Now().UTC().Format(time.RFC3339))
+		a.say(out, fmt.Sprintf("%s tick: progressed", cfg.Clock.Now().UTC().Format(time.RFC3339)))
 		if c, ran := a.Rewarm(ctx, cfg); ran {
-			fmt.Fprintln(out, c)
+			a.say(out, c.String(), "check", c.Name, "ok", c.OK)
 		}
 	}
 	return progressed, err
@@ -118,7 +122,7 @@ func (a *App) beat(cfg Config, out io.Writer) {
 		err = os.Rename(tmp, path)
 	}
 	if err != nil {
-		fmt.Fprintf(out, "heartbeat: %v\n", err)
+		a.say(out, fmt.Sprintf("heartbeat: %v", err), "error", err.Error())
 	}
 }
 
@@ -130,3 +134,33 @@ func ReadHeartbeat(home string) (time.Time, error) {
 	}
 	return time.Parse(time.RFC3339, strings.TrimSpace(string(raw)))
 }
+
+// say writes one daemon line: a record on the structured logger when one is
+// configured (D-108), else a line on out. attrs are slog key/value pairs.
+func (a *App) say(out io.Writer, msg string, attrs ...any) {
+	if a.log != nil {
+		a.log.Info(msg, attrs...)
+		return
+	}
+	fmt.Fprintln(out, msg)
+}
+
+// sweepFailed removes expired evidence of failed Runs at startup and once a
+// day (D-108) and returns the time of the sweep that counts.
+func (a *App) sweepFailed(cfg Config, out io.Writer, last time.Time) time.Time {
+	now := cfg.Clock.Now()
+	if !last.IsZero() && now.Sub(last) < failedSweepEvery {
+		return last
+	}
+	n, err := recover.SweepFailedRuns(cfg.Home, now)
+	switch {
+	case err != nil:
+		a.say(out, fmt.Sprintf("runs-failed sweep: %v", err), "error", err.Error())
+	case n > 0:
+		a.say(out, fmt.Sprintf("runs-failed sweep: removed %d expired entries", n), "removed", n)
+	}
+	return now
+}
+
+// failedSweepEvery is the period of the runs-failed/ sweep after startup.
+const failedSweepEvery = 24 * time.Hour

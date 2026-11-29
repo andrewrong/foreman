@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -118,6 +119,11 @@ type Config struct {
 	OnTransition func(stepID string, ev state.Event, out state.Outcome)
 	// Logf, if set, receives failures that do not stop a requirement.
 	Logf func(format string, args ...any)
+	// Log, if set, is the structured logger (D-108): transitions, run start
+	// and end, health results and issue-log entries are recorded on it with
+	// project, req, step and run attributes. When set, the daemon's own
+	// lines go to it instead of LoopOptions.Out.
+	Log *slog.Logger
 }
 
 // App is the wired daemon core.
@@ -136,7 +142,8 @@ type App struct {
 	// Startup is the list of D-047 check lines (what `foreman status` prints).
 	Startup []recover.Check
 
-	issues     *issueLog // the foreman issue log (D-105 1)
+	log        *slog.Logger // nil: lines go to LoopOptions.Out
+	issues     *issueLog    // the foreman issue log (D-105 1)
 	healthBusy atomic.Bool
 	healthWG   sync.WaitGroup
 }

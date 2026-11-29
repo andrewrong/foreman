@@ -293,7 +293,7 @@ func (a *App) HealthTick(ctx context.Context, out io.Writer) bool {
 		}
 		sha, due, err := p.health.due(ctx)
 		if err != nil {
-			fmt.Fprintf(out, "health %s: %v\n", p.ProjectID, err)
+			a.say(out, fmt.Sprintf("health %s: %v", p.ProjectID, err), "project", p.ProjectID, "error", err.Error())
 			continue
 		}
 		if !due {
@@ -305,11 +305,12 @@ func (a *App) HealthTick(ctx context.Context, out io.Writer) bool {
 		rec, err := p.health.check(ctx, sha)
 		switch {
 		case err != nil:
-			fmt.Fprintf(out, "health %s: check of %s not made: %v\n", p.ProjectID, short12(sha), err)
+			a.say(out, fmt.Sprintf("health %s: check of %s not made: %v", p.ProjectID, short12(sha), err), "project", p.ProjectID, "head", sha, "error", err.Error())
 		case rec.OK:
-			fmt.Fprintf(out, "health %s: ok at %s\n", p.ProjectID, short12(sha))
+			a.say(out, fmt.Sprintf("health %s: ok at %s", p.ProjectID, short12(sha)), "project", p.ProjectID, "head", sha, "ok", true)
 		default:
-			fmt.Fprintf(out, "health %s: FAILED at %s: %s\n%s\n", p.ProjectID, short12(sha), strings.Join(rec.Command, " "), rec.LogTail)
+			a.say(out, fmt.Sprintf("health %s: FAILED at %s: %s\n%s", p.ProjectID, short12(sha), strings.Join(rec.Command, " "), rec.LogTail),
+				"project", p.ProjectID, "head", sha, "ok", false, "command", strings.Join(rec.Command, " "))
 		}
 		return err == nil
 	}

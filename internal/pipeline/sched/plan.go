@@ -73,6 +73,7 @@ func (s *Scheduler) reconcilePlanner(ctx context.Context, run runRow, reqID stri
 	if err := s.markRunning(ctx, run.ID); err != nil {
 		return false, err
 	}
+	s.logRunStart(run, reqID, "")
 	lease := s.peekLease(run.ID)
 	if lease == nil {
 		dec, err := s.d.Gate.Acquire(ctx, gate.Demand{
@@ -111,7 +112,7 @@ func (s *Scheduler) reconcilePlanner(ctx context.Context, run runRow, reqID stri
 	if err := s.settle(ctx, s.takeLease(run.ID)); err != nil {
 		return true, err
 	}
-	return true, s.removeRunFiles(run.ID)
+	return true, s.removeRunFiles(run.ID, outcomeOf(ev.Name))
 }
 
 // applyPlan sends the planner's result to table B. A plan that

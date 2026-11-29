@@ -39,7 +39,7 @@ func (c Check) String() string {
 
 // layoutDirs are created under FOREMAN_HOME when missing (D-068 layout).
 func layoutDirs(project string) []string {
-	return []string{"db", "runs", "githome", "cache", filepath.Join("cache", project),
+	return []string{"db", "logs", "runs", "runs-failed", "githome", "cache", filepath.Join("cache", project),
 		"projects", filepath.Join("projects", project)}
 }
 
