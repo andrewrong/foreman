@@ -168,18 +168,22 @@ func TestM1RetryModelEscalation(t *testing.T) {
 	}
 }
 
-// At the cap the failure escalates: the step waits for a rescuer (not part of
-// M1, so its Run stays pending), no further coder Run is created and the
-// requirement does not move on, however long the clock runs.
+// At the cap the failure escalates: the step waits for a rescuer, which is
+// dispatched (D-112) and here asks the owner; no further coder Run is created
+// and the requirement does not move on, however long the clock runs.
 func TestM1CheckFailCapEscalatesToRescue(t *testing.T) {
 	t.Parallel()
 	s := NewScenario(t)
+	s.Q.Push("rescuer", rescuerWrites(`"status":"ok","decision":"ask_owner"`))
 	for i := 1; i <= 4; i++ { // a repeated identical commit would be "nothing to commit"
 		s.Q.Push("coder", CoderCommits(fmt.Sprintf("attempt %d", i), map[string]string{"sum.go": SumGo, "sum_test.go": brokenTst,
 			"attempt.txt": fmt.Sprintf("%d\n", i)}))
 	}
 	s.Until(60, "escalation", func() bool { _, _, reason := s.StepPos(Step1); return reason == "rescue" })
 	s.WantRows("S50", "S50", "S50", "S51+esc")
+	if rs := s.RunsOf("rescuer"); len(rs) != 1 || rs[0].Status != "pending" || rs[0].Model != "opus" {
+		t.Errorf("rescuer runs %+v at escalation, want one pending opus Run", rs)
+	}
 	if n := s.Count("S50"); n != 3 {
 		t.Errorf("S50 hit %d times, want 3 (check_fail cap)", n)
 	}
@@ -196,12 +200,12 @@ func TestM1CheckFailCapEscalatesToRescue(t *testing.T) {
 		t.Errorf("%d coder runs after escalation, want 4", got)
 	}
 	st, stage, reason := s.StepPos(Step1)
-	if st != "waiting" || stage != "check" || reason != "rescue" {
-		t.Errorf("step %s/%s/%s, want waiting/check/rescue", st, stage, reason)
+	if st != "waiting" || stage != "check" || reason != "hold" {
+		t.Errorf("step %s/%s/%s, want waiting/check/hold after the rescuer asked the owner", st, stage, reason)
 	}
 	rescuers := s.RunsOf("rescuer")
-	if len(rescuers) != 1 || rescuers[0].Status != "pending" || rescuers[0].Model != "opus" {
-		t.Errorf("rescuer runs %+v, want one pending opus Run", rescuers)
+	if len(rescuers) != 1 || rescuers[0].Status != "ended" || rescuers[0].Model != "opus" {
+		t.Errorf("rescuer runs %+v, want one ended opus Run", rescuers)
 	}
 	if n := s.Counter(Step1, "rescues"); n != 1 {
 		t.Errorf("rescues %d, want 1", n)
@@ -245,6 +249,7 @@ func TestM1BadResultRerunsAndResets(t *testing.T) {
 func TestM1BadResultCapEscalates(t *testing.T) {
 	t.Parallel()
 	s := NewScenario(t)
+	s.Q.Push("rescuer", rescuerWrites(`"status":"ok","decision":"ask_owner"`))
 	s.Q.Push("coder", CoderBadResult())
 	s.Until(40, "escalation", func() bool { _, _, reason := s.StepPos(Step1); return reason == "rescue" })
 	s.WantRows("S75", "S75", "S76+esc")
@@ -254,10 +259,10 @@ func TestM1BadResultCapEscalates(t *testing.T) {
 	if got := len(s.RunsOf("coder")); got != 3 {
 		t.Errorf("%d coder runs, want 3 (two reruns, then escalation)", got)
 	}
-	if st, _, reason := s.StepPos(Step1); st != "waiting" || reason != "rescue" {
-		t.Errorf("step %s/%s, want waiting/rescue", st, reason)
+	if st, _, reason := s.StepPos(Step1); st != "waiting" || reason != "hold" {
+		t.Errorf("step %s/%s, want waiting/hold", st, reason)
 	}
-	if rs := s.RunsOf("rescuer"); len(rs) != 1 || rs[0].Status != "pending" {
+	if rs := s.RunsOf("rescuer"); len(rs) != 1 || rs[0].Status != "ended" {
 		t.Errorf("rescuer runs %+v", rs)
 	}
 }

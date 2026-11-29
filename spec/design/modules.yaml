@@ -52,7 +52,6 @@ allowed_deps:   # 除"低层可被高层导入"之外的额外限制
   - { rule: "modules 中列出的每个 package 必须已有 Go 代码，或列在 planned 中并写明由哪个任务或阶段实现；两者都不满足即失败（D-111；test:modules-packages-exist-or-planned）", id: MD-15 }
 
 planned:   # MD-15：已列出、尚无代码的 package
-  - { package: internal/role/rescuer,    by: "救援角色任务（docs/dev/plan.md）" }
   - { package: internal/role/shared,     by: "首个需要共用代码的 role 任务" }
   - { package: internal/role/improver,   by: "phase v2（D-010）" }
   - { package: internal/report/feedback, by: "反馈报告任务（v1，未排期）" }

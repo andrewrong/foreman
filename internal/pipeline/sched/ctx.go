@@ -1,6 +1,9 @@
 package sched
 
-import "context"
+import (
+	"context"
+	"database/sql"
+)
 
 // contextInput gathers the PF-CTX inputs of a step from the database.
 func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, role string) (Brief, error) {
@@ -42,7 +45,12 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 	if ok {
 		in.LastFailure = &Failure{FailingTests: tests, LogTail: tail}
 	}
-	in.Attempts, err = s.priorAttempts(ctx, st.ID)
+	if in.Attempts, err = s.priorAttempts(ctx, st.ID); err != nil {
+		return in, err
+	}
+	err = s.d.DB.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT COALESCE(guidance, '') FROM steps WHERE id = ?`, st.ID).Scan(&in.Guidance)
+	})
 	return in, err
 }
 

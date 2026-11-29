@@ -50,21 +50,9 @@ func (s *Scheduler) reconcilePlanner(ctx context.Context, run lifecycle.PlannerR
 		return false, err
 	}
 	s.logRunStart(runRow{ID: run.ID, Role: RolePlanner, Model: run.Model}, req.ID, "")
-	lease := s.peekLease(run.ID)
-	if lease == nil {
-		dec, err := s.d.Gate.Acquire(ctx, gate.Demand{
-			Items:    []gate.Item{{Resource: "local/slots/session", Amount: 1}},
-			Priority: priorityOf(req.Priority),
-			Caller:   gate.Caller{Project: p.Name, RequirementID: req.ID, Stage: "plan", Role: RolePlanner},
-		})
-		if err != nil || !dec.Allowed() {
-			return true, err // the Gate asks to wait: try again next Tick
-		}
-		lease = dec.Lease
-		s.hold(run.ID, lease)
-		if err := s.saveReserved(ctx, run.ID, lease); err != nil {
-			return true, err
-		}
+	lease, err := s.sessionLease(ctx, run.ID, p, req, "plan", RolePlanner)
+	if err != nil || lease == nil {
+		return true, err // the Gate asks to wait: try again next Tick
 	}
 	repo, err := s.ensureSessionRepo(ctx, req)
 	if err != nil {
@@ -89,6 +77,25 @@ func (s *Scheduler) reconcilePlanner(ctx context.Context, run lifecycle.PlannerR
 		return true, err
 	}
 	return true, s.removeRunFiles(run.ID, outcomeOf(ev.Name))
+}
+
+// sessionLease returns the session-slot lease of a Run of a requirement-level
+// role, kept under the run id; it asks the Gate when the Run has none yet (nil
+// lease: the Gate says wait).
+func (s *Scheduler) sessionLease(ctx context.Context, runID string, p *Project, req reqRow, stage, role string) (*gate.Lease, error) {
+	if lease := s.peekLease(runID); lease != nil {
+		return lease, nil
+	}
+	dec, err := s.d.Gate.Acquire(ctx, gate.Demand{
+		Items:    []gate.Item{{Resource: "local/slots/session", Amount: 1}},
+		Priority: priorityOf(req.Priority),
+		Caller:   gate.Caller{Project: p.Name, RequirementID: req.ID, Stage: stage, Role: role},
+	})
+	if err != nil || !dec.Allowed() {
+		return nil, err
+	}
+	s.hold(runID, dec.Lease)
+	return dec.Lease, s.saveReserved(ctx, runID, dec.Lease)
 }
 
 // saveReserved persists the items of a Run's lease in runs.reserved, from which

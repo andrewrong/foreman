@@ -13,6 +13,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/role/planner"
+	"github.com/andrewrong/foreman/internal/role/rescuer"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -125,7 +126,7 @@ func (w workspaceAdapter) Diff(ctx context.Context, d sched.DiffSpec) string {
 // briefInput converts the scheduler's Brief to the input of context.md.
 func briefInput(b sched.Brief) ctxmd.Input {
 	in := ctxmd.Input{Role: b.Role, Constitution: b.Constitution, Goal: b.Goal, Boundaries: b.Boundaries,
-		StepID: b.StepID, StepGoal: b.StepGoal, Diff: b.Diff}
+		StepID: b.StepID, StepGoal: b.StepGoal, Diff: b.Diff, Guidance: b.Guidance}
 	for _, a := range b.Outcome {
 		in.Outcome = append(in.Outcome, ctxmd.Acc(a))
 	}
@@ -242,25 +243,39 @@ func (s sessionStage) Collect(ctx context.Context, job sched.SessionJob, exited 
 	return s.finish(ctx, env, job, req, env.Collect(req, exit, timedOut))
 }
 
-// plannerStage is sched.SessionStage of the planner: the session machinery of
-// sessionStage, but the context is the planner's and the output is plan.json,
-// judged by role/planner.
-type plannerStage struct{ sessionStage }
-
-func newPlannerStage(base sessionStage) plannerStage {
-	base.prompt = ctxmd.PlannerPrompt()
-	base.contextOf = func(job sched.SessionJob) string { return ctxmd.RenderPlanner(*job.Plan) }
-	return plannerStage{base}
+// rawStage is sched.SessionStage of a role whose output is a file judged by its
+// role package: the planner's plan.json, the rescuer's result.json (D-112, run
+// under the reviewer's sandbox policy).
+type rawStage struct {
+	sessionStage
+	file   string
+	finish func(raw []byte, ev model.Event, job sched.SessionJob) model.Event
 }
 
-func (p plannerStage) Collect(_ context.Context, job sched.SessionJob, exited sched.Proc, timedOut bool) (model.Event, error) {
+func newPlannerStage(base sessionStage) rawStage {
+	base.prompt = ctxmd.PlannerPrompt()
+	base.contextOf = func(job sched.SessionJob) string { return ctxmd.RenderPlanner(*job.Plan) }
+	return rawStage{base, planner.File, func(raw []byte, ev model.Event, job sched.SessionJob) model.Event {
+		return planner.Finish(raw, ev, *job.Plan)
+	}}
+}
+
+func newRescuerStage(base sessionStage) rawStage {
+	base.prompt = ctxmd.RescuerPrompt()
+	base.contextOf = func(job sched.SessionJob) string { return ctxmd.RenderRescuer(*job.Rescue) }
+	return rawStage{base, rescuer.File, func(raw []byte, ev model.Event, job sched.SessionJob) model.Event {
+		return rescuer.Finish(raw, ev, *job.Rescue)
+	}}
+}
+
+func (p rawStage) Collect(_ context.Context, job sched.SessionJob, exited sched.Proc, timedOut bool) (model.Event, error) {
 	env, err := p.env(job)
 	if err != nil {
 		return model.Event{}, err
 	}
 	exit, timedOut := exitOf(exited, timedOut)
-	raw, ev := env.CollectRaw(p.request(job), exit, timedOut, planner.File)
-	return planner.Finish(raw, ev, *job.Plan), nil
+	raw, ev := env.CollectRaw(p.request(job), exit, timedOut, p.file)
+	return p.finish(raw, ev, job), nil
 }
 
 func codeFinish(_ context.Context, _ ctxmd.Env, _ sched.SessionJob, _ ctxmd.Request, res ctxmd.Result) (model.Event, error) {

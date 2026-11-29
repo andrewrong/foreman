@@ -437,7 +437,5 @@ not_in_code:
 - test:l0-covers-l1
 - test:nightly-flaky-rerun
 - test:profile-selected-by-extension
-- test:rescuer-notebook-sections
-- test:rescuer-runs-and-decides
 - test:selfupdate-rollback
 - test:web-no-github-import

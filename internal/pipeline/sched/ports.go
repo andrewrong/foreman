@@ -97,6 +97,7 @@ type Brief struct {
 	Attempts                 []Attempt // coder only: earlier coder Runs of the step, newest first (D-111)
 	OpenFindings             []FindingLine
 	Diff                     string // reviewers only
+	Guidance                 string // coder only: the rescuer guidance injected into the step (inject_guidance)
 }
 
 // MergeBack is the squash merge a reviewer's approval of a build or fix step
@@ -114,6 +115,7 @@ type SessionJob struct {
 	MergeBack                                       *MergeBack
 	Plan                                            *model.PlanInput   // planner Runs only; StepID, Brief and Acceptance are empty then
 	Intake                                          *model.IntakeInput // intake Runs only; likewise
+	Rescue                                          *model.RescueInput // rescuer Runs only; likewise
 }
 
 // SessionStage is a stage that runs a model session in the background.

@@ -56,6 +56,9 @@ type Deps struct {
 	// Plan runs the planner sessions (hold=replan). Without it planner Runs
 	// stay pending.
 	Plan SessionStage
+	// Rescue runs the rescuer sessions (hold=rescue, waiting(rescue), D-112).
+	// Without it rescuer Runs stay pending until the rescue deadline.
+	Rescue SessionStage
 	// Intake runs the intake sessions (D-098); IntakeModel picks the model of
 	// a turn from the draft's size (PI-3). Without Intake, or until
 	// EnableIntake gives a reply channel, intake Runs are not started.
@@ -143,7 +146,7 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 	// The owner's inbox first (D-092), so a draft submitted now is scheduled
 	// in this same round. A failing inbox does not hold the other phases back.
 	progressed, ierr := s.Drafts().Inbox(ctx)
-	for _, phase := range []func(context.Context) (bool, error){s.cleanup, s.plan, s.intake, s.derive, s.wake, s.dispatch, s.reconcile} {
+	for _, phase := range []func(context.Context) (bool, error){s.cleanup, s.plan, s.rescue, s.intake, s.derive, s.wake, s.dispatch, s.reconcile} {
 		p, err := phase(ctx)
 		progressed = progressed || p
 		if err != nil {

@@ -24,6 +24,8 @@ const (
 	EventPlannerOK      = "planner_ok"      // a planner Run left a valid plan (Event.Plan)
 	EventPlannerFailed  = "planner_failed"  // table B: the plan is missing, unreadable or invalid
 	EventIntakeOK       = "intake_ok"       // an intake Run left a readable draft.json and reply.md (Event.Intake)
+	EventRescueDecision = "rescue_decision" // a rescuer Run left a valid decision (Event.Decision, Event.Guidance)
+	EventRescueFailed   = "rescue_failed"   // the rescuer session failed or its result is unusable (S26, H11)
 )
 
 // Event is the value a stage returns after it acted (MD-7: stage packages
@@ -41,6 +43,8 @@ type Event struct {
 	Findings     []Finding
 	Plan         *PlanDiff  // planner_ok
 	Intake       *IntakeOut // intake_ok
+	Decision     string     // rescue_decision: retry|drop_step|drop_requirement|replan|ask_owner
+	Guidance     string     // rescue_decision retry: what the next coder Run is told
 	Usage        Usage
 }
 

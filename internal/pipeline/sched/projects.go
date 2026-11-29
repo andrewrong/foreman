@@ -21,8 +21,9 @@ type Project struct {
 
 	Code   SessionStage
 	Review SessionStage
-	// Plan and Intake: see Deps.
+	// Plan, Rescue and Intake: see Deps.
 	Plan   SessionStage
+	Rescue SessionStage
 	Intake SessionStage
 
 	Check     CheckStage
@@ -46,7 +47,7 @@ func (d Deps) projects() []Project {
 	var out []Project
 	if d.Project != "" {
 		out = append(out, Project{Name: d.Project, Slots: d.Slots, Forge: d.Forge, Workspace: d.Workspace,
-			Code: d.Code, Review: d.Review, Plan: d.Plan, Intake: d.Intake, Check: d.Check, Integrate: d.Integrate, Merge: d.Merge})
+			Code: d.Code, Review: d.Review, Plan: d.Plan, Rescue: d.Rescue, Intake: d.Intake, Check: d.Check, Integrate: d.Integrate, Merge: d.Merge})
 	}
 	return append(out, d.Projects...)
 }
@@ -144,6 +145,16 @@ func (s *Scheduler) anyPlan() bool {
 	s.index()
 	for _, p := range s.projects {
 		if p.Plan != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Scheduler) anyRescue() bool {
+	s.index()
+	for _, p := range s.projects {
+		if p.Rescue != nil {
 			return true
 		}
 	}
