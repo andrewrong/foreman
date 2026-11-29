@@ -698,6 +698,6 @@ decisions:
   - id: D-102
     date: 2026-11-29
     amends: D-072
-    statement: "① 会话与 L0 的 TMPDIR 移到短路径 系统短临时目录下的 fm-<run id>-<随机>（macOS 上为 /tmp 的真实路径，整个目录路径 ≤ 32 字节，0700，foremand 在启动沙箱前创建并加入该 Run 的 allowWrite，Run 结束时删除，启动时清理无主的 fm-* 残留）；HOME、缓存副本、srt 设置仍在运行目录。原因：项目测试在 t.TempDir() 下建 unix socket（macOS 上限 104 字节），runs/<id>/ 再加测试名就超限（optdesk cmd/ot 实测：scheduler 报 socket path too long，测试挂起到超时）。② kill_run 的残留进程扫描改为匹配该 TMPDIR。③ L0 失败日志同时保留开头与结尾（go test 超时时 running tests 一行在开头）"
+    statement: "① 会话与 L0 的 TMPDIR 移到短路径 系统短临时目录下的 fm-<run id>-<标签>（标签取 FOREMAN_HOME 与 run id 的短哈希，同一 Run 稳定、不同实例不冲突，macOS 上为 /tmp 的真实路径，整个目录路径 ≤ 32 字节，0700，foremand 在启动沙箱前创建并加入该 Run 的 allowWrite，Run 结束时删除，启动时清理无主的 fm-* 残留）；HOME、缓存副本、srt 设置仍在运行目录。原因：项目测试在 t.TempDir() 下建 unix socket（macOS 上限 104 字节），runs/<id>/ 再加测试名就超限（optdesk cmd/ot 实测：scheduler 报 socket path too long，测试挂起到超时）。② kill_run 的残留进程扫描改为匹配该 TMPDIR。③ L0 失败日志同时保留开头与结尾（go test 超时时 running tests 一行在开头）"
     enforced_by: "test:l0-short-tmpdir"
     status: active
