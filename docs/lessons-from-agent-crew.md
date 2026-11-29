@@ -555,6 +555,24 @@ main 的 push run（带 `-race`）中位数 **656 秒**（最大 808，15 个样
 
 ---
 
+## 10. 从 optdesk 的规则里学到的（2026-11-29 只读审计）
+
+optdesk 在 agent-crew 时期攒下的规则，大部分已由程序执行；以下几条对 foreman 有用。
+
+可以直接用的做法：
+- 能用现成 lint 规则就不写检查：golangci 的 forbidigo 禁止 `time.Sleep`/`time.Now`，几行配置。
+- token 泄露交给 gitleaks：规则库比自写的全；本地特有的路径、邮箱仍由 privguard 管。
+- 接老项目用棘轮：存量超标文件登记当前上限，只降不升；新代码守全部规则。
+- 语言 lint 组合：Python 用 ruff + mypy --strict + import-linter（模块依赖）；TS 用 eslint 自定义规则 + tsc strict。
+- 生成代码在 CI 里重新生成并比对，有差异即失败。
+
+坑：
+- 过时文档误导 AI：`docs/engineering.md` 引用的目录、脚本、标签都已不存在。文档里的仓库路径要有程序检查其存在。
+- 写好的检查没接上：前端依赖白名单脚本没有任何 workflow 或 precheck 调用。检查脚本必须被 CI 或钩子调用。
+- 规则只由调度系统执行：issue/PR 里的 `Files:`、`Design:` 行只有 crew 检查，换系统即失效。项目规则要以 CI 检查留在项目仓库里。
+- 必过检查绑在旧流程上：唯一的 required check `ui-shots` 只为给 crew 评审员看截图。接项目时核对分支保护，foreman 自己等全部已触发的检查。
+- 同一件事两套机制：Python 另有行数检查，与统一的棘轮重复。
+
 ## 附：未核实清单
 
 - `#3365` 的修法是否真正消除问题（PR 未合并）。
