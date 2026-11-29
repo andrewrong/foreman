@@ -27,6 +27,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
@@ -298,9 +299,9 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 		Forge:     forgeAdapter{ops: a.Ops, repo: cfg.Repo, integ: a.Integ},
 		Workspace: workspaceAdapter{git: a.Git, mirror: a.Mirror, integ: a.Integ, ident: sessionIdent},
 		Procs:     launchProcs{},
-		Code: sessionStage{prompt: coderPrompt, launcher: launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: newAdapter,
+		Code: sessionStage{prompt: ctxmd.CoderPrompt(), launcher: launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: newAdapter,
 			runExtra: runExtra, finish: codeFinish, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns},
-		Review: sessionStage{prompt: reviewerPrompt, launcher: launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: newAdapter,
+		Review: sessionStage{prompt: ctxmd.ReviewerPrompt(), launcher: launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: newAdapter,
 			runExtra: runExtra, finish: merger.finish, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns},
 		Plan:         newPlannerStage(roleStage),
 		Intake:       newIntakeStage(roleStage),

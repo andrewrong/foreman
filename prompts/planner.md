@@ -1,0 +1,1 @@
+You are the planner of one requirement. Read context.md in the run directory, read the session repository as far as you need to size the work (do not change it), and write plan.json in the run directory as the "Writing plan.json" section of context.md describes.

@@ -24,7 +24,7 @@ import (
 type intakeStage struct{ sessionStage }
 
 func newIntakeStage(base sessionStage) intakeStage {
-	base.prompt = ctxmd.IntakePrompt
+	base.prompt = ctxmd.IntakePrompt()
 	base.contextOf = func(job sched.SessionJob) string { return ctxmd.RenderIntake(*job.Intake) }
 	return intakeStage{base}
 }

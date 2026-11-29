@@ -89,6 +89,6 @@ func checkSelfContained(t *testing.T, role, runID, prompt string, fieldNames []s
 // cannot read.
 func TestSessionContextSelfContained(t *testing.T) {
 	names := resultFieldNames(t)
-	checkSelfContained(t, "coder", "R-demo-7/S3/r2", CoderPrompt, names)
-	checkSelfContained(t, "reviewer", "R-demo-7/S3/r2", ReviewerPrompt, names)
+	checkSelfContained(t, "coder", "R-demo-7/S3/r2", CoderPrompt(), names)
+	checkSelfContained(t, "reviewer", "R-demo-7/S3/r2", ReviewerPrompt(), names)
 }

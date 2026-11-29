@@ -65,9 +65,9 @@ func trackedFiles(t *testing.T, root string) []string {
 	return files
 }
 
-// TestPrivguardTrackedFiles is check:privguard: every tracked file passes the
+// TestPrivguard is check:privguard: every tracked file passes the
 // P1-P3 rules, without directory or path exemptions (C-09).
-func TestPrivguardTrackedFiles(t *testing.T) {
+func TestPrivguard(t *testing.T) {
 	root := repoRoot(t)
 	sc, err := New(repoConfig(t, root))
 	if err != nil {

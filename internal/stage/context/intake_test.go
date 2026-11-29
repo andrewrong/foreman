@@ -45,7 +45,7 @@ func TestIntakeContextSelfContained(t *testing.T) {
 	}
 	readable := map[string]bool{"context.md": true, "draft.json": true, "reply.md": true}
 	// What the example's content mentions is illustrative, not an instruction.
-	for _, text := range []string{IntakePrompt, jsonBlock.ReplaceAllString(out, "")} {
+	for _, text := range []string{IntakePrompt(), jsonBlock.ReplaceAllString(out, "")} {
 		for _, ref := range fileRef.FindAllString(text, -1) {
 			if !readable[ref] {
 				t.Errorf("refers to %s, which the session cannot read", ref)

@@ -5,15 +5,13 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/prompts"
 )
 
-// IntakePrompt is the intake role's prompt. Like the other prompts it names
-// only files the session can read: context.md, and draft.json and reply.md
+// IntakePrompt is the intake role's prompt (prompts/intake.md). Like the other prompts it
+// names only files the session can read: context.md, and draft.json and reply.md
 // which it writes.
-const IntakePrompt = "You are the intake of one requirement: you draft it with the owner in a chat. Read context.md in " +
-	"the run directory, read the repository you are in (a throwaway copy of the project; do not change it) as far as " +
-	"you need, and write draft.json and reply.md in the run directory as the \"Writing draft.json and reply.md\" " +
-	"section of context.md describes.\n"
+func IntakePrompt() string { return prompts.Role("intake") }
 
 // maxIntakeTurns bounds the conversation shown to a session: the draft holds
 // everything earlier turns settled.

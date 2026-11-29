@@ -6,13 +6,12 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/prompts"
 )
 
-// PlannerPrompt is the planner's role prompt. Like the other prompts it names
-// only files the session can read: context.md, and plan.json which it writes.
-const PlannerPrompt = "You are the planner of one requirement. Read context.md in the run directory, read the session " +
-	"repository as far as you need to size the work (do not change it), and write plan.json in the run directory as the " +
-	"\"Writing plan.json\" section of context.md describes.\n"
+// PlannerPrompt is the planner's role prompt (prompts/planner.md). Like the other prompts it
+// names only files the session can read: context.md, and plan.json which it writes.
+func PlannerPrompt() string { return prompts.Role("planner") }
 
 // RenderPlanner returns the context.md of a planner Run (protocol-plan.yaml
 // input_to_planner): the constitution, the whole Spec, every step with its

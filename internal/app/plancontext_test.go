@@ -46,7 +46,7 @@ func TestPlannerContextSelfContained(t *testing.T) {
 		if _, err := planner.Judge([]byte(m[1][1]), in); err != nil {
 			t.Errorf("%s: the example in context.md is rejected by the validator: %v\n%s", name, err, m[1][1])
 		}
-		for _, ref := range regexp.MustCompile(`[A-Za-z0-9_./-]+\.(?:md|yaml|json|toml|txt)\b`).FindAllString(out+ctxmd.PlannerPrompt, -1) {
+		for _, ref := range regexp.MustCompile(`[A-Za-z0-9_./-]+\.(?:md|yaml|json|toml|txt)\b`).FindAllString(out+ctxmd.PlannerPrompt(), -1) {
 			if ref != "context.md" && ref != "plan.json" {
 				t.Errorf("%s: refers to %s, which the session cannot read", name, ref)
 			}

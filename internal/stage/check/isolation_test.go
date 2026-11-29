@@ -38,7 +38,7 @@ func (g *gitSpy) exec(ctx context.Context, c wsgit.Command) (wsgit.Result, error
 // working directory must land in its own throwaway checkout, never in the
 // integration directory, and foremand must not run git again after L0 started
 // (D-045, D-056, access.yaml layout).
-func TestCheckStageL0IsolatedFromIntegrationDir(t *testing.T) {
+func TestL0RunsOutsideIntegrationDir(t *testing.T) {
 	spy := &gitSpy{}
 	w := newWorldExec(t, spy.exec)
 	ctx := context.Background()

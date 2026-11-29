@@ -18,7 +18,7 @@ const (
 // given the check finding: failing test names and the log tail, under the
 // "Previous failure" section of PF-CTX. The second commit passes and the
 // requirement reaches done; the fixed finding is closed and the counter reset.
-func TestM1CheckFailRetryReachesNextContext(t *testing.T) {
+func TestCheckFailReachesNextContext(t *testing.T) {
 	t.Parallel()
 	s := NewScenario(t)
 	s.Q.Push("coder", CoderCommits("first try", map[string]string{"sum.go": SumGo, "sum_test.go": brokenTst}))
@@ -71,7 +71,7 @@ func TestM1CheckFailRetryReachesNextContext(t *testing.T) {
 // review_rounds++), whose rerun context lists them as open findings. The
 // reviewer's second context carries only the delta since last_reviewed_sha
 // and is free of coder-only material.
-func TestM1ReviewChangesRoundAndDelta(t *testing.T) {
+func TestReviewerContextDeltaOnly(t *testing.T) {
 	t.Parallel()
 	s := NewScenario(t)
 	s.Q.Push("coder", CoderCommits("implement Sum", OkFiles()))

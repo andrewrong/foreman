@@ -33,9 +33,6 @@ import (
 // stages act (D-078, MD-12).
 
 const (
-	coderPrompt    = ctxmd.CoderPrompt
-	reviewerPrompt = ctxmd.ReviewerPrompt
-	plannerPrompt  = ctxmd.PlannerPrompt
 	// modelTokenEnv is the variable the claude CLI reads its token from.
 	modelTokenEnv = "CLAUDE_CODE_OAUTH_TOKEN"
 	// maxDiffBytes caps the diff given to a reviewer.
@@ -248,7 +245,7 @@ func (s sessionStage) Collect(ctx context.Context, job sched.SessionJob, exited 
 type plannerStage struct{ sessionStage }
 
 func newPlannerStage(base sessionStage) plannerStage {
-	base.prompt = plannerPrompt
+	base.prompt = ctxmd.PlannerPrompt()
 	base.contextOf = func(job sched.SessionJob) string { return ctxmd.RenderPlanner(*job.Plan) }
 	return plannerStage{base}
 }

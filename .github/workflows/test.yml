@@ -33,7 +33,17 @@ jobs:
           # the go command's build files stay on disk.
           export TMPDIR=/dev/shm/foreman-test && mkdir -p "$TMPDIR"
           export GOTMPDIR="$RUNNER_TEMP"
-          go test -v -race -timeout 15m ./... | tee "$RUNNER_TEMP/go-test.log"
+          # -json keeps per-package timings for the budget step; the text log the other steps read is
+          # rebuilt from the same events.
+          go test -v -race -json -timeout 15m ./... | tee "$RUNNER_TEMP/go-test.json" \
+            | jq -Rrj 'fromjson? | select(.Action == "output") | .Output' | tee "$RUNNER_TEMP/go-test.log"
+      - name: test budget (C-06)
+        # Fails when a package takes longer than 30s (internal/repocheck TestTestBudget).
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/go-test.json" ] || exit 0
+          export TMPDIR=/dev/shm/foreman-test && mkdir -p "$TMPDIR"
+          FOREMAN_TEST_BUDGET_JSON="$RUNNER_TEMP/go-test.json" go test -count=1 -run '^TestTestBudget$' ./internal/repocheck
       - name: failures as annotations
         # Annotations are readable through the public API without a token, so a failure's cause
         # can be read without opening the run page.

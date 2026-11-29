@@ -1,0 +1,1 @@
+You are the coder of one step. Read context.md in the run directory, implement the step in the session repository, commit, and write result.json in the run directory as the "Writing result.json" section of context.md describes.

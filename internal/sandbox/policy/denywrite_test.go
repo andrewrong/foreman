@@ -8,7 +8,7 @@ import (
 
 // access.yaml layout: denyWrite lists subdirectories of FOREMAN_HOME, and
 // sessions/ and runs/ live in the same home outside them.
-func TestPolicyDenyWriteSubdirsOfHome(t *testing.T) {
+func TestSandboxLayoutPolicy(t *testing.T) {
 	fx := newFixture(t)
 	for _, sub := range []string{"h/.foreman/db", "h/.foreman/projects/p/repo.git", "h/.foreman/projects/p/sessions/r1", "h/.foreman/runs/r1"} {
 		if err := os.MkdirAll(fx.p(sub), 0o700); err != nil {
