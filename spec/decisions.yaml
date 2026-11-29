@@ -681,3 +681,9 @@ decisions:
     statement: "（C-03 容量：internal/pipeline/state 到 3000 行上限）① MD-8 放宽一处：state 可以导入唯一一个纯计算的叶子 package internal/pipeline/state/decide（类型、Decide、DecideReq 与生成的转移表；不导入本仓库除 spec 外的任何 package、不访问数据库），tablegen 生成到 decide；C-01 的写者检查仍覆盖整个 state/ 目录；② D-093 的 e2e 拆为多个只含测试的 package（e2e、e2e/retry、e2e/merge、e2e/loop、e2e/live），共用的测试夹具放在非测试 package internal/app/e2e/kit，只允许被 internal/app/e2e/ 下的测试导入"
     enforced_by: "test:module-deps"
     status: active
+
+  - id: D-100
+    date: 2026-11-29
+    statement: "（owner 2026-11-29：optdesk 从 agent-crew 分离由 foreman 开发；crew 只保留服务与部署）接入大型多语言项目的前提，先做 Go 部分：① 多项目：一个 foremand 服务 config/projects/ 下的全部项目；每个项目独立的镜像、缓存、集成目录、push-halt 与基线健康；workers 与模型额度全局共享，调度按优先级跨项目取；多于一个项目时 intake 的 '/new <项目>' 必须带项目名；foreman status 按项目分组；② L0 只测受影响的包：项目 l0 命令可含占位 {affected_go_packages}，foremand 用 go list 的 Deps/TestImports/XTestImports 反查改动文件影响的包（与 optdesk ci-go.yml 同法）；改动触及项目配置 l0_full_on 列出的 glob 时退回 ./...；③ PR 正文：项目配置 pr.body_must_match（正则列表）在开 PR 前校验；正文中项目要求的行由 integrate 评审会话在结果里给出（pr_body_extra，纯文本），校验失败按 integrate 评审重试；④ CI：等待本次 head 上实际触发的全部 check（按路径触发的 workflow 没跑就不等），任一失败即 L1 失败，不依赖仓库的 required checks；⑤ 项目工具链来自项目仓库根目录的 mise.toml（D-085），由 owner 合入"
+    enforced_by: "test:multi-project-schedule；test:l0-affected-packages；test:pr-body-must-match"
+    status: active
