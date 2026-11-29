@@ -721,3 +721,9 @@ decisions:
     statement: "失败分类与对应处理者（D-104 体检与 check 阶段共用）：① 环境类——L0 日志或 srt 拒绝记录含沙箱拒绝特征（operation not permitted、socket path too long、被拒主机等，特征表为代码常量）：check 阶段产生 infra 事件（按 infra 退避只重跑 L0，不派 code 会话、不升级模型、不耗 fix_steps）；体检则按 D-104 ② 暂停该项目的新 code 会话；两者都追加到 FOREMAN_HOME 下的 foreman 问题记录（JSONL）并显示在 foreman status，处理者是 foreman 开发会话，不询问 owner。② 主干已有失败——体检失败且非环境类：不暂停项目，由程序经收件路径自动提交一个 size s 的修复需求（同一失败签名只提交一次，签名为包+测试名集合），处理者是 AI 流水线。③ check 阶段失败且非环境类时与基线对比：若该基线头当天体检已通过，直接视为本次改动造成的失败；否则只用 -run 精确复跑失败的测试于基线头（低优先级、复用缓存）；基线也失败的测试不阻塞本步（记为主干已有失败并按 ② 处理），只剩基线通过的失败时才走原有修复流程（S31/S32）。无法解析出失败测试名时不做对比，按原流程"
     enforced_by: "test:failure-routing"
     status: active
+
+  - id: D-106
+    date: 2026-11-29
+    statement: "补充 D-103 与 D-104：① access.local_bind 为真时，srt allowUnixSockets 只放行该 Run 自己的运行目录与短 TMPDIR（项目测试在 t.TempDir() 下 bind unix socket；optdesk internal/broker 实测被拒），其他路径的 unix socket（SSH agent、Docker 等）仍不可达；为假时不放行。② 体检与基线复跑的低优先级在沙箱外施加（nice 包住 srt 本身）：沙箱内调用 setpriority 被拒，打印的 Operation not permitted 曾把体检误判为环境类失败"
+    enforced_by: "test:unix-sockets-follow-local-bind"
+    status: active

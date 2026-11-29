@@ -110,11 +110,6 @@ type l0Job struct {
 	Route func(ctx context.Context, fails []PkgFailure, out string) Routed
 }
 
-// niceArgv is argv under nice(1), the health check's low priority (D-104).
-func niceArgv(argv []string) []string {
-	return append([]string{"/usr/bin/nice", "-n", "10"}, argv...)
-}
-
 // sandboxFor exports head to <runDir>/<sub> and builds the sandbox policy over
 // that checkout. The Run's short TMPDIR (D-102) is created if missing; it is
 // removed by cleanup only when removeTmp (the stage that created it).
@@ -193,13 +188,10 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		}
 		fmt.Fprintf(&log, "$ %s\n", strings.Join(argv, " "))
 		shown := argv
-		if r.Nice {
-			argv = niceArgv(argv)
-		}
 		if r.Failed != nil {
 			*r.Failed = shown
 		}
-		exit, err := env.Launcher.Run(ctx, pol, argv, launch.IO{Stdout: &log, Stderr: &log})
+		exit, err := env.Launcher.Run(ctx, pol, argv, launch.IO{Stdout: &log, Stderr: &log, Nice: r.Nice})
 		switch {
 		case err != nil:
 			return model.Event{Name: model.EventInfra, Head: head, Detail: fmt.Sprintf("L0 command %q: %v", shown[0], err)}, nil

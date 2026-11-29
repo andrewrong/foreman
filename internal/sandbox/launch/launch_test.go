@@ -189,3 +189,28 @@ func TestLauncherResolveRefusesMissingPaths(t *testing.T) {
 		t.Errorf("pass-through: %v", err)
 	}
 }
+
+// D-104: IO.Nice lowers the priority from outside the sandbox. nice(1) wraps
+// srt itself, so the sandboxed process never calls setpriority (which srt
+// denies, and whose "Operation not permitted" read as an environment failure).
+func TestNiceWrapsTheSandboxFromOutside(t *testing.T) {
+	pol := newPolicy(t)
+	l := Launcher{SrtPath: "/opt/srt/bin/srt"}
+	s, err := l.spec(pol, []string{"go", "test", "./..."}, IO{Nice: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Path != NicePath || len(s.Args) < 4 || s.Args[0] != "-n" || s.Args[1] != "10" || s.Args[2] != l.SrtPath {
+		t.Fatalf("nice does not wrap srt: %s %q", s.Path, s.Args)
+	}
+	if last := s.Args[len(s.Args)-3:]; last[0] != "go" || last[2] != "./..." {
+		t.Fatalf("the sandboxed argv changed: %q", s.Args)
+	}
+	plain, err := l.spec(pol, []string{"go", "test", "./..."}, IO{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain.Path != l.SrtPath {
+		t.Fatalf("without Nice the process is %s, want srt", plain.Path)
+	}
+}

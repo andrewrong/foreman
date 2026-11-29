@@ -388,13 +388,28 @@ type srtFilesystem struct {
 	DenyWrite  []string `json:"denyWrite"`
 }
 
+// unixSockets is srt's allowUnixSockets: with loopback binding on (D-103),
+// unix sockets under the Run's own TMPDIR and run directory only, so project
+// tests can bind one under t.TempDir() while sockets elsewhere (an SSH agent,
+// Docker) stay out of reach. Off, none.
+func (p Policy) unixSockets() []string {
+	if !p.in.LocalBind {
+		return []string{}
+	}
+	out := []string{p.RunTmp()}
+	if t := p.Tmp(); t != "" && t != p.RunTmp() {
+		out = append(out, t)
+	}
+	return out
+}
+
 // SettingsJSON renders the srt settings deterministically.
 func (p Policy) SettingsJSON() ([]byte, error) {
 	s := srtSettings{
 		Network: srtNetwork{
 			AllowedDomains:    p.AllowedHosts(),
 			DeniedDomains:     []string{},
-			AllowUnixSockets:  []string{},
+			AllowUnixSockets:  p.unixSockets(),
 			AllowLocalBinding: p.in.LocalBind,
 		},
 		Filesystem: srtFilesystem{

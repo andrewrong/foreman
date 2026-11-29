@@ -379,6 +379,9 @@ tests:
 - name: test:store-single-writer
   covers:
   - D-004
+- name: test:unix-sockets-follow-local-bind
+  covers:
+  - D-106
 - name: test:warm-cache-runs-no-project-code
   covers:
   - D-089

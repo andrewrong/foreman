@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"encoding/json"
 	"os"
 	"slices"
 	"strings"
@@ -47,5 +48,38 @@ func TestShortTmpTooLongRejected(t *testing.T) {
 	f.in.ShortTmp = long
 	if _, err := New(f.in); err == nil {
 		t.Fatalf("ShortTmp of %d bytes accepted", len(long))
+	}
+}
+
+// D-103: loopback binding also lets the Run bind and reach unix sockets, but
+// only under its own TMPDIR and run directory; without it, none.
+func TestUnixSocketsFollowLocalBind(t *testing.T) {
+	f := newFixture(t)
+	short := f.p("s")
+	if err := os.MkdirAll(short, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	f.in.ShortTmp = short
+	sockets := func(in Inputs) []string {
+		js, err := mustNew(t, in).SettingsJSON()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var s struct {
+			Network struct {
+				AllowUnixSockets []string `json:"allowUnixSockets"`
+			} `json:"network"`
+		}
+		if err := json.Unmarshal(js, &s); err != nil {
+			t.Fatal(err)
+		}
+		return s.Network.AllowUnixSockets
+	}
+	if got := sockets(f.in); len(got) != 0 {
+		t.Errorf("local_bind off: allowUnixSockets %v, want none", got)
+	}
+	f.in.LocalBind = true
+	if got, want := sockets(f.in), []string{f.in.RunTmp, short}; !slices.Equal(got, want) {
+		t.Errorf("local_bind on: allowUnixSockets %v, want %v", got, want)
 	}
 }

@@ -97,9 +97,9 @@ func rerunOnBase(ctx context.Context, env Env, r Request, base string, fails []P
 		}
 	}
 	slices.Sort(tests)
-	argv := niceArgv(append([]string{"go", "test", "-run", RunPattern(tests)}, pkgs...))
+	argv := append([]string{"go", "test", "-run", RunPattern(tests)}, pkgs...)
 	var log bytes.Buffer
-	exit, err := env.Launcher.Run(ctx, pol, argv, launch.IO{Stdout: &log, Stderr: &log})
+	exit, err := env.Launcher.Run(ctx, pol, argv, launch.IO{Stdout: &log, Stderr: &log, Nice: true})
 	switch {
 	case err != nil || exit.Signaled:
 		return nil, false

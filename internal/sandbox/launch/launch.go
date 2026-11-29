@@ -59,7 +59,15 @@ type IO struct {
 	// clones of the project's warm cache: for processes that never run go
 	// (the scripted model adapter), where a clone is pure cost.
 	NoGoCache bool
+	// Nice starts the whole process (srt and everything it runs) at a lower
+	// CPU priority (nice -n 10, D-104). It is applied outside the sandbox: a
+	// sandboxed process may not call setpriority.
+	Nice bool
 }
+
+// NicePath is nice(1), which lowers the priority of a process started with
+// IO.Nice.
+const NicePath = "/usr/bin/nice"
 
 // Launcher starts sandboxed processes.
 type Launcher struct {
@@ -140,6 +148,9 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 	path, args := l.SrtPath, Command(pol.SettingsPath(), argv)
 	if path == "" {
 		path, args = argv[0], argv[1:]
+	}
+	if io.Nice {
+		path, args = NicePath, append([]string{"-n", "10", path}, args...)
 	}
 	return Spec{Path: path, Args: args, Env: env, Dir: pol.SessionRepo(), Stdin: io.Stdin, Stdout: io.Stdout, Stderr: io.Stderr}, nil
 }
