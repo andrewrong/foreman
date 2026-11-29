@@ -42,7 +42,8 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 	if ok {
 		in.LastFailure = &Failure{FailingTests: tests, LogTail: tail}
 	}
-	return in, nil
+	in.Attempts, err = s.priorAttempts(ctx, st.ID)
+	return in, err
 }
 
 // diff is the step's change since the requirement started, read from the head

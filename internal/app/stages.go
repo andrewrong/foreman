@@ -138,6 +138,9 @@ func briefInput(b sched.Brief) ctxmd.Input {
 	for _, f := range b.OpenFindings {
 		in.OpenFindings = append(in.OpenFindings, ctxmd.FindingLine(f))
 	}
+	for _, a := range b.Attempts {
+		in.Attempts = append(in.Attempts, ctxmd.Attempt(a))
+	}
 	if b.LastFailure != nil {
 		in.LastFailure = &ctxmd.Failure{FailingTests: b.LastFailure.FailingTests, LogTail: b.LastFailure.LogTail}
 	}

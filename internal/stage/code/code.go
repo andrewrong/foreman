@@ -26,6 +26,7 @@ func EventOf(res ctxmd.Result) model.Event {
 		return res.Event
 	}
 	ev := res.Event // carries the usage
+	ev.Note = res.Parsed.Note
 	switch res.Parsed.Status {
 	case "ok":
 		ev.Name = model.EventRunOK

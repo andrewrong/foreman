@@ -23,6 +23,9 @@ type Acc struct{ ID, EARS string }
 // StepLine is one line about another step of the requirement.
 type StepLine struct{ ID, Type, Goal, State string }
 
+// Attempt is an earlier coder Run of the step (D-111).
+type Attempt struct{ Outcome, Note string }
+
 // Failure is the open kind=check finding of the previous attempt (ACR-01).
 type Failure struct {
 	FailingTests []string
@@ -49,9 +52,10 @@ type Input struct {
 	StepAcceptance []Acc
 
 	Others       []StepLine
-	Discoveries  []string // coder only
-	LastFailure  *Failure // coder only
-	Guidance     string   // rescuer guidance injected into the next Run; coder only
+	Discoveries  []string  // coder only
+	LastFailure  *Failure  // coder only
+	Attempts     []Attempt // coder only: earlier coder Runs of the step, newest first
+	Guidance     string    // rescuer guidance injected into the next Run; coder only
 	OpenFindings []FindingLine
 	Resources    []string // access.yaml context_pack_section
 	Files        []string // relevant paths, listed by the program
@@ -112,6 +116,11 @@ func Render(in Input) string {
 			lines := []string{"Failing tests: " + strings.Join(f.FailingTests, ", "), "", "```", tail(f.LogTail, MaxLogLines), "```"}
 			section("Previous failure", lines...)
 		}
+		var prev []string
+		for _, a := range in.Attempts {
+			prev = append(prev, fmt.Sprintf("- outcome %s: %s", a.Outcome, strings.TrimSpace(a.Note)))
+		}
+		section("Previous attempts", prev...)
 	}
 	var open []string
 	for _, f := range in.OpenFindings {

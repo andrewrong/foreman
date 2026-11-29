@@ -81,6 +81,9 @@ type Failure struct {
 // FindingLine is one open finding.
 type FindingLine struct{ ID, Severity, Location, Problem, CloseWhen string }
 
+// Attempt is an earlier coder Run of a step: how it ended and what it wrote.
+type Attempt struct{ Outcome, Note string }
+
 // Brief is what a session is told, gathered from the database (protocol-run
 // PF-CTX); the stage renders it.
 type Brief struct {
@@ -91,6 +94,7 @@ type Brief struct {
 	StepAcceptance           []Acc
 	Others                   []StepLine
 	LastFailure              *Failure
+	Attempts                 []Attempt // coder only: earlier coder Runs of the step, newest first (D-111)
 	OpenFindings             []FindingLine
 	Diff                     string // reviewers only
 }

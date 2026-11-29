@@ -431,6 +431,5 @@ not_in_code:
 - test:l0-covers-l1
 - test:nightly-flaky-rerun
 - test:profile-selected-by-extension
-- test:retry-context-carries-prior-notes
 - test:selfupdate-rollback
 - test:web-no-github-import

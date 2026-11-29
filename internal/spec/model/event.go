@@ -34,6 +34,7 @@ type Event struct {
 	Name         string
 	Head         string // head sha the event refers to (set:last_reviewed_sha=head)
 	Detail       string // free text: why (bad_result, infra, merge conflict files)
+	Note         string // coder result note, stored as runs.note (D-111)
 	PR           int    // pull request number (l1_pass, merged)
 	FailingTests []string
 	LogTail      string // check_fail / l1_fail; the stage already cut it to <= 80 lines

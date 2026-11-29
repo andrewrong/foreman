@@ -94,3 +94,19 @@ func TestReviewerSeesBoundaries(t *testing.T) {
 		t.Error("empty boundaries must not render a heading")
 	}
 }
+
+func TestPreviousAttemptsSectionCoderOnly(t *testing.T) {
+	in := sample()
+	in.Attempts = []Attempt{{"check_failed", "second note"}, {"check_failed", "first note"}}
+	out := Render(in)
+	if idx(out, "## Previous attempts") < 0 || idx(out, "second note") > idx(out, "first note") || idx(out, "first note") < 0 {
+		t.Fatalf("attempts section missing or misordered:\n%s", out)
+	}
+	in.Role = "reviewer"
+	if out := Render(in); strings.Contains(out, "Previous attempts") || strings.Contains(out, "second note") {
+		t.Fatalf("reviewer context carries notes:\n%s", out)
+	}
+	if out := Render(sample()); strings.Contains(out, "Previous attempts") {
+		t.Fatal("section rendered without attempts")
+	}
+}

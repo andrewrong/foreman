@@ -239,6 +239,29 @@ func (s *Scheduler) lastCheckFailure(ctx context.Context, stepID string) (tests 
 	return tests, lt, true, nil
 }
 
+// priorAttempts returns the last two ended coder Runs of the step, newest
+// first (D-111). Run ids are r<base36 seq>, so length then text orders them.
+func (s *Scheduler) priorAttempts(ctx context.Context, stepID string) (out []Attempt, err error) {
+	err = s.d.DB.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT COALESCE(outcome, ''), COALESCE(note, '') FROM runs
+			WHERE step_id = ? AND role = 'coder' AND status = 'ended'
+			ORDER BY LENGTH(id) DESC, id DESC LIMIT 2`, stepID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var a Attempt
+			if err := rows.Scan(&a.Outcome, &a.Note); err != nil {
+				return err
+			}
+			out = append(out, a)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
 // openReviewFindings returns the step's open kind=review findings, oldest first.
 func (s *Scheduler) openReviewFindings(ctx context.Context, stepID string) ([]FindingLine, error) {
 	var out []FindingLine
