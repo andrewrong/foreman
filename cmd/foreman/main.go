@@ -59,11 +59,12 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	tick := fs.Duration("tick", app.DefaultTick, "pause between scheduler rounds")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *tick <= 0 {
-		fmt.Fprintln(stderr, "usage: foreman daemon [--tick <duration>]")
+	lockWait := fs.Duration("lock-wait", app.DefaultLockWait, "how long to wait for a previous foremand to release the home lock (0 fails at once)")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *tick <= 0 || *lockWait < 0 {
+		fmt.Fprintln(stderr, "usage: foreman daemon [--tick <duration>] [--lock-wait <duration>]")
 		return 2
 	}
-	return app.RunDaemon(context.Background(), os.Getenv("FOREMAN_HOME"), *tick, stdout, stderr)
+	return app.RunDaemon(context.Background(), os.Getenv("FOREMAN_HOME"), *tick, *lockWait, stdout, stderr)
 }
 
 func runStatus(args []string, stdout, stderr io.Writer) int {
