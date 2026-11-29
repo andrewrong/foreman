@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
@@ -63,7 +64,7 @@ type projectHealth struct {
 	enabled bool
 	// issues is the foreman issue log an environment failure is appended to
 	// (D-105 1); nil in tests that do not look at it.
-	issues *issueLog
+	issues *failure.IssueLog
 	// repair routes the failing tests of a non-environment failure to a repair
 	// requirement (D-105 2); nil switches it off.
 	repair func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool
@@ -235,8 +236,8 @@ func (h *projectHealth) route(ctx context.Context, rec healthRecord, res stagech
 			if sig := stagecheck.EnvSignature(rec.LogTail); sig != "" {
 				why = sig
 			}
-			_ = h.issues.add(issueEntry{Project: h.project, Where: "health", Class: issueClassEnv, Command: strings.Join(rec.Command, " "),
-				Head: rec.Head, Reason: why, Log: logLines(rec.LogTail)})
+			_ = h.issues.Add(failure.IssueEntry{Project: h.project, Where: "health", Class: failure.ClassEnv, Command: strings.Join(rec.Command, " "),
+				Head: rec.Head, Reason: why, Log: failure.LogLines(rec.LogTail)})
 		}
 	case h.repair != nil && len(res.Failing) > 0:
 		h.repair(ctx, "", res.Failing)
@@ -292,7 +293,7 @@ func (a *App) HealthLines() []string {
 // reports whether a check ran. A failing check is logged to out and gates the
 // project's code steps; nothing is sent to the owner.
 func (a *App) HealthTick(ctx context.Context, out io.Writer) bool {
-	if a.breaker != nil && a.breaker.halted() {
+	if a.breaker != nil && a.breaker.Halted() {
 		return false // a health check is an L0 run (D-110 1)
 	}
 	for _, p := range a.Projects {

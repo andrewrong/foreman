@@ -13,6 +13,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
@@ -58,7 +59,7 @@ func writeStream(t *testing.T, text string) string {
 }
 
 func (r *healthRig) issueClasses(class string) (n int) {
-	for _, e := range r.issues.entries() {
+	for _, e := range r.issues.Entries() {
 		if e.Class == class {
 			n++
 		}
@@ -102,19 +103,19 @@ func ffAuthTrips(t *testing.T) {
 	r := newHealthRig(t)
 	r.submit("R-a-1")
 	r.submit("R-b-1")
-	if r.brk.sessionEnded("a", t.TempDir()); r.brk.halted() {
+	if r.brk.SessionEnded("a", t.TempDir()); r.brk.Halted() {
 		t.Fatal("a session without a result tripped the breaker")
 	}
-	r.brk.sessionEnded("a", writeStream(t, "Read 4011 lines, no 4010 left"))
-	if r.brk.halted() {
+	r.brk.SessionEnded("a", writeStream(t, "Read 4011 lines, no 4010 left"))
+	if r.brk.Halted() {
 		t.Fatal("401 inside a number tripped the breaker")
 	}
-	r.brk.sessionEnded("a", writeStream(t, "Not logged in · Please run /login"))
-	if !r.brk.halted() || !strings.Contains(r.brk.reason(), "Not logged in") {
-		t.Fatalf("breaker not tripped by an auth failure: %q", r.brk.reason())
+	r.brk.SessionEnded("a", writeStream(t, "Not logged in · Please run /login"))
+	if !r.brk.Halted() || !strings.Contains(r.brk.Reason(), "Not logged in") {
+		t.Fatalf("breaker not tripped by an auth failure: %q", r.brk.Reason())
 	}
-	r.brk.sessionEnded("b", writeStream(t, "API Error: 401 authentication_error"))
-	if n := r.issueClasses(issueClassBreaker); n != 1 {
+	r.brk.SessionEnded("b", writeStream(t, "API Error: 401 authentication_error"))
+	if n := r.issueClasses(failure.ClassBreaker); n != 1 {
 		t.Errorf("%d issue-log entries for the trip, want one", n)
 	}
 	r.tick()
@@ -126,23 +127,23 @@ func ffAuthTrips(t *testing.T) {
 	}
 
 	// A daemon of the same version keeps it; another version clears it.
-	same := newBreaker(r.stores.Global, r.clk, r.issues, "v1", "c1")
-	if cleared, err := same.load(ctx); err != nil || cleared || !same.halted() {
-		t.Fatalf("restart with the same version: cleared %v, halted %v, err %v", cleared, same.halted(), err)
+	same := failure.NewBreaker(r.stores.Global, r.clk, r.issues, "v1", "c1")
+	if cleared, err := same.Load(ctx); err != nil || cleared || !same.Halted() {
+		t.Fatalf("restart with the same version: cleared %v, halted %v, err %v", cleared, same.Halted(), err)
 	}
-	other := newBreaker(r.stores.Global, r.clk, r.issues, "v2", "c1")
-	if cleared, err := other.load(ctx); err != nil || !cleared || other.halted() {
-		t.Fatalf("restart with a new version: cleared %v, halted %v, err %v", cleared, other.halted(), err)
+	other := failure.NewBreaker(r.stores.Global, r.clk, r.issues, "v2", "c1")
+	if cleared, err := other.Load(ctx); err != nil || !cleared || other.Halted() {
+		t.Fatalf("restart with a new version: cleared %v, halted %v, err %v", cleared, other.Halted(), err)
 	}
-	if again := newBreaker(r.stores.Global, r.clk, r.issues, "v1", "c1"); func() bool { c, _ := again.load(ctx); return c || again.halted() }() {
+	if again := failure.NewBreaker(r.stores.Global, r.clk, r.issues, "v1", "c1"); func() bool { c, _ := again.Load(ctx); return c || again.Halted() }() {
 		t.Error("the trip is still stored after a restart cleared it")
 	}
 
 	// resume-all clears it and dispatch goes on.
-	trip := newBreaker(r.stores.Global, r.clk, r.issues, "v1", "c1")
-	trip.trip("x")
-	if msg, err := r.app.ResumeAll(ctx); err != nil || !strings.Contains(msg, "解除") || r.brk.halted() {
-		t.Fatalf("resume-all: %q %v halted %v", msg, err, r.brk.halted())
+	trip := failure.NewBreaker(r.stores.Global, r.clk, r.issues, "v1", "c1")
+	trip.Trip("x")
+	if msg, err := r.app.ResumeAll(ctx); err != nil || !strings.Contains(msg, "解除") || r.brk.Halted() {
+		t.Fatalf("resume-all: %q %v halted %v", msg, err, r.brk.Halted())
 	}
 	r.tick()
 	if r.a.starts != 1 || r.b.starts != 1 {
@@ -153,33 +154,33 @@ func ffAuthTrips(t *testing.T) {
 func ffEnvTrips(t *testing.T) {
 	ctx := context.Background()
 	r := newHealthRig(t)
-	r.brk.envFailure("a")
-	r.brk.envFailure("a")
+	r.brk.EnvFailure("a")
+	r.brk.EnvFailure("a")
 	r.clk.Advance(time.Hour)
-	if r.brk.halted() {
+	if r.brk.Halted() {
 		t.Fatal("one project alone tripped the breaker")
 	}
-	r.brk.envFailure("b") // a's failures are an hour old
-	if r.brk.halted() {
+	r.brk.EnvFailure("b") // a's failures are an hour old
+	if r.brk.Halted() {
 		t.Fatal("an environment failure of b an hour after a's tripped the breaker")
 	}
 	r.clk.Advance(29 * time.Minute)
 	// The real hooks: a health check of project a and a step check of project b.
 	ha := r.app.Projects[0].health
-	ha.onEnv = func() { r.brk.envFailure("a") }
+	ha.onEnv = func() { r.brk.EnvFailure("a") }
 	r.script.broken[r.script.head] = true
 	if !r.app.HealthTick(ctx, io.Discard) {
 		t.Fatal("health check did not run")
 	}
-	if !r.brk.halted() || !strings.Contains(r.brk.reason(), "a、b") {
-		t.Fatalf("breaker not tripped by env failures of a and b: %q", r.brk.reason())
+	if !r.brk.Halted() || !strings.Contains(r.brk.Reason(), "a、b") {
+		t.Fatalf("breaker not tripped by env failures of a and b: %q", r.brk.Reason())
 	}
-	if n := r.issueClasses(issueClassBreaker); n != 1 {
+	if n := r.issueClasses(failure.ClassBreaker); n != 1 {
 		t.Errorf("%d breaker entries, want one", n)
 	}
-	rt := routing{project: "b", issues: r.issues, onEnv: func() { r.brk.envFailure("b") }}
+	rt := failure.Routing{Project: "b", Issues: r.issues, OnEnv: func() { r.brk.EnvFailure("b") }}
 	rt.Issue(stagecheck.Issue{Step: "R-b-1/S1", Signature: "operation not permitted"})
-	if r.brk.reason() == "" {
+	if r.brk.Reason() == "" {
 		t.Error("reason lost")
 	}
 }
@@ -204,7 +205,7 @@ func ffDevHolds(t *testing.T) {
 	}
 	r.app.recordDevHolds(ctx)
 	r.app.recordDevHolds(ctx)
-	if n := r.issueClasses(issueClassHold); n != 1 {
+	if n := r.issueClasses(failure.ClassHold); n != 1 {
 		t.Fatalf("%d hold entries, want one for the H7 ask", n)
 	}
 	if lines := r.app.IssueLines(); len(lines) != 0 {

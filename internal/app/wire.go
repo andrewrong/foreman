@@ -2,12 +2,17 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync/atomic"
 
+	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/forge/cache"
 	"github.com/andrewrong/foreman/internal/forge/client"
 	"github.com/andrewrong/foreman/internal/forge/ops"
@@ -145,12 +150,12 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 		}
 		return nil
 	}
-	a.issues = newIssueLog(cfg.Home, cfg.Clock)
-	a.issues.log = cfg.Log
+	a.issues = failure.NewIssueLog(cfg.Home, cfg.Clock)
+	a.issues.Log = cfg.Log
 	a.log = cfg.Log
-	a.breaker = newBreaker(a.Stores.Global, cfg.Clock, a.issues, foremanVersion(), breakerConfig(cfg))
-	a.breaker.logf = logfOr(cfg.Logf)
-	if cleared, err := a.breaker.load(ctx); err != nil {
+	a.breaker = failure.NewBreaker(a.Stores.Global, cfg.Clock, a.issues, foremanVersion(), breakerConfig(cfg))
+	a.breaker.Logf = failure.LogfOr(cfg.Logf)
+	if cleared, err := a.breaker.Load(ctx); err != nil {
 		return err
 	} else if cleared {
 		a.say(io.Discard, "breaker: cleared, the daemon starts with another version or configuration")
@@ -166,7 +171,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	a.Project = a.Projects[0]
 	a.Sched, err = sched.New(sched.Deps{
 		DB: a.Stores.Work, Engine: a.Engine, Clock: cfg.Clock, Gate: a.Gate, Meters: a.Meters,
-		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: launchProcs{}, Halted: a.breaker.halted,
+		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: launchProcs{}, Halted: a.breaker.Halted,
 		IntakeModel: intakeModel(cfg), Constitution: cfg.Constitution, OnTransition: cfg.OnTransition, Logf: cfg.Logf, Log: cfg.Log,
 	})
 	return err
@@ -228,13 +233,13 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		l0: cfg.L0, l0FullOn: cfg.L0FullOn}
 	p.health = &projectHealth{db: a.Stores.Global, clock: cfg.Clock, project: cfg.Project, config: healthConfig(cfg.L0, cfg.LocalBind),
 		head: p.readyHead, run: newHealthRunner(cfg.Home, cfg.Project, p, check), enabled: len(cfg.L0) > 0, issues: a.issues}
-	rep := &repairs{db: a.Stores.Global, clock: cfg.Clock, sched: func() *sched.Scheduler { return a.Sched }, logf: logfOr(cfg.Logf)}
+	rep := &failure.Repairs{DB: a.Stores.Global, Clock: cfg.Clock, Sched: func() *sched.Scheduler { return a.Sched }, Logf: failure.LogfOr(cfg.Logf)}
 	p.health.repair = func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool {
-		return rep.report(ctx, cfg.Project, step, fs)
+		return rep.Report(ctx, cfg.Project, step, fs)
 	}
-	onEnv := func() { a.breaker.envFailure(cfg.Project) }
+	onEnv := func() { a.breaker.EnvFailure(cfg.Project) }
 	p.health.onEnv = onEnv
-	check.routing = routing{project: cfg.Project, health: p.health, issues: a.issues, repairs: rep, onEnv: onEnv}
+	check.routing = failure.Routing{Project: cfg.Project, Healthy: p.health.passedAt, Issues: a.issues, Repairs: rep, OnEnv: onEnv}
 	if err := p.health.load(ctx); err != nil {
 		return nil, sched.Project{}, err
 	}
@@ -244,11 +249,11 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		Slots:     sched.Slots{REST: client.ResREST, Write: client.ResWrite, Merge: MergeSlot(cfg.Repo)},
 		Forge:     forgeAdapter{ops: a.Ops, repo: cfg.Repo, integ: p.Integ},
 		Workspace: workspaceAdapter{git: a.Git, mirror: p.Mirror, integ: p.Integ, ident: sh.session},
-		Code:      authWatch{stage(ctxmd.CoderPrompt(), codeFinish), cfg.Project, a.breaker},
-		Review:    authWatch{stage(ctxmd.ReviewerPrompt(), merger.finish), cfg.Project, a.breaker},
-		Plan:      authWatch{newPlannerStage(roleStage), cfg.Project, a.breaker},
-		Rescue:    authWatch{newRescuerStage(roleStage), cfg.Project, a.breaker},
-		Intake:    authWatch{newIntakeStage(roleStage), cfg.Project, a.breaker},
+		Code:      failure.AuthWatch{SessionStage: stage(ctxmd.CoderPrompt(), codeFinish), Project: cfg.Project, B: a.breaker},
+		Review:    failure.AuthWatch{SessionStage: stage(ctxmd.ReviewerPrompt(), merger.finish), Project: cfg.Project, B: a.breaker},
+		Plan:      failure.AuthWatch{SessionStage: newPlannerStage(roleStage), Project: cfg.Project, B: a.breaker},
+		Rescue:    failure.AuthWatch{SessionStage: newRescuerStage(roleStage), Project: cfg.Project, B: a.breaker},
+		Intake:    failure.AuthWatch{SessionStage: newIntakeStage(roleStage), Project: cfg.Project, B: a.breaker},
 		Check:     check,
 		Integrate: integrateStage{integ: p.Integ, ops: a.Ops, repo: cfg.Repo, bodyAppend: cfg.PRBodyAppend, bodyMustMatch: cfg.PRBodyMustMatch},
 		Cleanup:   projectCleaner{ops: a.Ops, project: cfg.Project, repo: cfg.Repo},
@@ -299,4 +304,15 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 		Families:        policy.AllFamilies(), // access.yaml R0: package hosts, always granted
 		LocalBind:       cfg.LocalBind,        // D-103
 	}
+}
+
+// breakerConfig is the identity of the settings of every project.
+func breakerConfig(cfg Config) string {
+	var parts []string
+	for _, pc := range cfg.projectConfigs() {
+		parts = append(parts, pc.Name+"="+healthConfig(pc.L0, pc.LocalBind))
+	}
+	slices.Sort(parts)
+	sum := sha256.Sum256([]byte(strings.Join(parts, ";")))
+	return hex.EncodeToString(sum[:8])
 }

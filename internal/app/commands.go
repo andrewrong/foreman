@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -120,7 +121,7 @@ func (a *App) ResumeAll(ctx context.Context) (string, error) {
 	if a.breaker == nil {
 		return "", errors.New("熔断器未启用")
 	}
-	was, err := a.breaker.reset(ctx)
+	was, err := a.breaker.Reset(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -135,7 +136,7 @@ func (a *App) BreakerReason() string {
 	if a.breaker == nil {
 		return ""
 	}
-	return a.breaker.reason()
+	return a.breaker.Reason()
 }
 
 // recordDevHolds appends one issue-log entry per open technical-hold ask
@@ -166,7 +167,22 @@ func (a *App) recordDevHolds(ctx context.Context) {
 		return
 	}
 	for _, h := range holds {
-		_ = a.issues.addOnce(issueEntry{Project: model.ProjectOf(h.req), Where: h.req, Class: issueClassHold, Command: h.id,
-			Reason: h.h, Log: logLines(h.what)})
+		_ = a.issues.AddOnce(failure.IssueEntry{Project: model.ProjectOf(h.req), Where: h.req, Class: failure.ClassHold, Command: h.id,
+			Reason: h.h, Log: failure.LogLines(h.what)})
 	}
+}
+
+// IssueLines are the open foreman issues, for `foreman status`.
+func (a *App) IssueLines() []string {
+	if a.issues == nil {
+		return nil
+	}
+	return a.issues.Lines(func(project string) bool {
+		for _, p := range a.Projects {
+			if p.ProjectID == project && p.health != nil {
+				return !p.health.Open()
+			}
+		}
+		return false
+	})
 }

@@ -1,10 +1,8 @@
-package app
+package failure
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -36,8 +34,8 @@ const (
 	breakerKey         = "breaker"
 	breakerEnvWindow   = 30 * time.Minute
 	breakerEnvProjects = 2
-	// issueClassBreaker is the class of the issue-log entry of a trip.
-	issueClassBreaker = "breaker"
+	// ClassBreaker is the class of the issue-log entry of a trip.
+	ClassBreaker = "breaker"
 )
 
 // authSignature is one fragment of a session's final result that means the
@@ -90,39 +88,30 @@ type tripRecord struct {
 	Config  string `json:"config"`
 }
 
-type breaker struct {
+// Breaker is the global circuit breaker.
+type Breaker struct {
 	db     *sqlite.DB // global.db
 	clock  clock.Clock
-	issues *issueLog
+	issues *IssueLog
 	// version and config identify this daemon start. config covers the
 	// per-project settings, never a token: fixing a token alone needs resume-all.
 	version, config string
-	logf            func(format string, args ...any)
+	Logf            func(format string, args ...any)
 
 	mu  sync.Mutex
 	rec *tripRecord
 	env map[string]time.Time // project -> its latest environment-class failure
 }
 
-func newBreaker(db *sqlite.DB, clk clock.Clock, issues *issueLog, version, config string) *breaker {
-	return &breaker{db: db, clock: clk, issues: issues, version: version, config: config, env: map[string]time.Time{}}
+// NewBreaker returns a closed breaker; config identifies the daemon start (see Breaker).
+func NewBreaker(db *sqlite.DB, clk clock.Clock, issues *IssueLog, version, config string) *Breaker {
+	return &Breaker{db: db, clock: clk, issues: issues, version: version, config: config, env: map[string]time.Time{}}
 }
 
-// breakerConfig is the identity of the settings of every project.
-func breakerConfig(cfg Config) string {
-	var parts []string
-	for _, pc := range cfg.projectConfigs() {
-		parts = append(parts, pc.Name+"="+healthConfig(pc.L0, pc.LocalBind))
-	}
-	slices.Sort(parts)
-	sum := sha256.Sum256([]byte(strings.Join(parts, ";")))
-	return hex.EncodeToString(sum[:8])
-}
-
-// load reads a persisted trip. A trip made under another version or
+// Load reads a persisted trip. A trip made under another version or
 // configuration is cleared: whatever caused it may be fixed. It reports
 // whether it cleared one.
-func (b *breaker) load(ctx context.Context) (cleared bool, err error) {
+func (b *Breaker) Load(ctx context.Context) (cleared bool, err error) {
 	var raw string
 	err = b.db.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, breakerKey).Scan(&raw)
@@ -138,7 +127,7 @@ func (b *breaker) load(ctx context.Context) (cleared bool, err error) {
 		return false, nil
 	}
 	if rec.Version != b.version || rec.Config != b.config {
-		return true, b.forget(ctx)
+		return true, b.Forget(ctx)
 	}
 	b.mu.Lock()
 	b.rec = &rec
@@ -146,22 +135,22 @@ func (b *breaker) load(ctx context.Context) (cleared bool, err error) {
 	return false, nil
 }
 
-func (b *breaker) forget(ctx context.Context) error {
+func (b *Breaker) Forget(ctx context.Context) error {
 	return b.db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `DELETE FROM meta WHERE key = ?`, breakerKey)
 		return err
 	})
 }
 
-// halted is sched.Deps.Halted: true while tripped.
-func (b *breaker) halted() bool {
+// Halted is sched.Deps.Halted: true while tripped.
+func (b *Breaker) Halted() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.rec != nil
 }
 
-// reason is the Chinese cause for `foreman status`; "" when not tripped.
-func (b *breaker) reason() string {
+// Reason is the Chinese cause for `foreman status`; "" when not tripped.
+func (b *Breaker) Reason() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.rec == nil {
@@ -170,9 +159,9 @@ func (b *breaker) reason() string {
 	return b.rec.Reason
 }
 
-// trip opens the breaker once: persisted, and one entry in the issue log.
+// Trip opens the breaker once: persisted, and one entry in the issue log.
 // Nothing is sent to the owner.
-func (b *breaker) trip(reason string) {
+func (b *Breaker) Trip(reason string) {
 	b.mu.Lock()
 	if b.rec != nil {
 		b.mu.Unlock()
@@ -187,17 +176,17 @@ func (b *breaker) trip(reason string) {
 			ON CONFLICT (key) DO UPDATE SET value = excluded.value`, breakerKey, string(raw))
 		return err
 	})
-	if err != nil && b.logf != nil {
-		b.logf("breaker: persist trip: %v", err)
+	if err != nil && b.Logf != nil {
+		b.Logf("breaker: persist trip: %v", err)
 	}
 	if b.issues != nil {
-		_ = b.issues.add(issueEntry{Project: "*", Where: "breaker", Class: issueClassBreaker, Head: rec.At, Reason: reason})
+		_ = b.issues.Add(IssueEntry{Project: "*", Where: "breaker", Class: ClassBreaker, Head: rec.At, Reason: reason})
 	}
 }
 
-// envFailure notes an environment-class failure (D-105) of project, and trips
+// EnvFailure notes an environment-class failure (D-105) of project, and trips
 // when two distinct projects have one within breakerEnvWindow.
-func (b *breaker) envFailure(project string) {
+func (b *Breaker) EnvFailure(project string) {
 	now := b.clock.Now()
 	b.mu.Lock()
 	b.env[project] = now
@@ -210,41 +199,41 @@ func (b *breaker) envFailure(project string) {
 	b.mu.Unlock()
 	if len(hit) >= breakerEnvProjects {
 		slices.Sort(hit)
-		b.trip(fmt.Sprintf("%d 分钟内项目 %s 都出现环境类失败", int(breakerEnvWindow/time.Minute), strings.Join(hit, "、")))
+		b.Trip(fmt.Sprintf("%d 分钟内项目 %s 都出现环境类失败", int(breakerEnvWindow/time.Minute), strings.Join(hit, "、")))
 	}
 }
 
-// sessionEnded looks at a session that has ended for a model-authentication
+// SessionEnded looks at a session that has ended for a model-authentication
 // failure and trips at once on it.
-func (b *breaker) sessionEnded(project, runDir string) {
+func (b *Breaker) SessionEnded(project, runDir string) {
 	if sig := authFailure(runDir); sig != "" {
-		b.trip(fmt.Sprintf("模型鉴权失败（%s，项目 %s）", sig, project))
+		b.Trip(fmt.Sprintf("模型鉴权失败（%s，项目 %s）", sig, project))
 	}
 }
 
-// reset closes the breaker (`foreman resume-all`). It reports whether it was
+// Reset closes the breaker (`foreman resume-all`). It reports whether it was
 // tripped.
-func (b *breaker) reset(ctx context.Context) (bool, error) {
+func (b *Breaker) Reset(ctx context.Context) (bool, error) {
 	b.mu.Lock()
 	was := b.rec != nil
 	b.rec = nil
 	b.env = map[string]time.Time{}
 	b.mu.Unlock()
-	return was, b.forget(ctx)
+	return was, b.Forget(ctx)
 }
 
-// authWatch is a sched.SessionStage that tells the breaker when one of its
+// AuthWatch is a sched.SessionStage that tells the breaker when one of its
 // sessions ended with a model-authentication failure.
-type authWatch struct {
+type AuthWatch struct {
 	sched.SessionStage
-	project string
-	b       *breaker
+	Project string
+	B       *Breaker
 }
 
-func (w authWatch) Collect(ctx context.Context, job sched.SessionJob, exited sched.Proc, timedOut bool) (model.Event, error) {
+func (w AuthWatch) Collect(ctx context.Context, job sched.SessionJob, exited sched.Proc, timedOut bool) (model.Event, error) {
 	ev, err := w.SessionStage.Collect(ctx, job, exited, timedOut)
 	if err == nil {
-		w.b.sessionEnded(w.project, job.RunDir)
+		w.B.SessionEnded(w.Project, job.RunDir)
 	}
 	return ev, err
 }

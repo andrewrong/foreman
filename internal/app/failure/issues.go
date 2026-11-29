@@ -1,4 +1,4 @@
-package app
+package failure
 
 import (
 	"bufio"
@@ -33,15 +33,15 @@ const (
 	issueShown = 5
 )
 
-// issueClassEnv is the class of environment failures (D-105 1).
-const issueClassEnv = "env"
+// ClassEnv is the class of environment failures (D-105 1).
+const ClassEnv = "env"
 
-// issueClassHold is the class of the entry of a technical hold (H5, H7) that
+// ClassHold is the class of the entry of a technical hold (H5, H7) that
 // waits for the development session (D-110 2): Command is the ask id.
-const issueClassHold = "hold"
+const ClassHold = "hold"
 
-// issueEntry is one line of the issue log.
-type issueEntry struct {
+// IssueEntry is one line of the issue log.
+type IssueEntry struct {
 	Time    string   `json:"time"` // RFC 3339, UTC
 	Project string   `json:"project"`
 	Where   string   `json:"where"` // step id, or "health"
@@ -54,30 +54,30 @@ type issueEntry struct {
 
 // same is whether two entries describe the same failure: everything but the
 // time and the log lines.
-func (e issueEntry) same(o issueEntry) bool {
+func (e IssueEntry) same(o IssueEntry) bool {
 	return e.Project == o.Project && e.Where == o.Where && e.Class == o.Class && e.Command == o.Command &&
 		e.Head == o.Head && e.Reason == o.Reason
 }
 
-// issueLog appends to and reads the issue log of one FOREMAN_HOME.
-type issueLog struct {
+// IssueLog appends to and reads the issue log of one FOREMAN_HOME.
+type IssueLog struct {
 	path  string
 	clock clock.Clock
-	log   *slog.Logger // nil: no structured record (D-108)
+	Log   *slog.Logger // nil: no structured record (D-108)
 
 	mu   sync.Mutex
-	last *issueEntry // the latest line, nil until read or written
+	last *IssueEntry // the latest line, nil until read or written
 	read bool
 	seen map[string]bool // ask ids of the hold entries (addOnce), nil until read
 }
 
-func newIssueLog(home string, c clock.Clock) *issueLog {
-	return &issueLog{path: filepath.Join(home, "db", issuesFile), clock: c}
+func NewIssueLog(home string, c clock.Clock) *IssueLog {
+	return &IssueLog{path: filepath.Join(home, "db", issuesFile), clock: c}
 }
 
-// add appends e (its time is set here), unless it repeats the previous entry.
+// Add appends e (its time is set here), unless it repeats the previous entry.
 // An error is returned for the log of the daemon; it never changes a verdict.
-func (l *issueLog) add(e issueEntry) error {
+func (l *IssueLog) Add(e IssueEntry) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if !l.read {
@@ -107,21 +107,21 @@ func (l *issueLog) add(e issueEntry) error {
 	}
 	if err == nil {
 		l.last = &e
-		if l.log != nil {
-			l.log.Info("issue recorded: "+e.Class, "project", e.Project, "where", e.Where, "class", e.Class, "command", e.Command)
+		if l.Log != nil {
+			l.Log.Info("issue recorded: "+e.Class, "project", e.Project, "where", e.Where, "class", e.Class, "command", e.Command)
 		}
 	}
 	return err
 }
 
-// addOnce appends a hold entry unless one for the same ask id (its Command)
+// AddOnce appends a hold entry unless one for the same ask id (its Command)
 // is already in the log, whatever was logged in between.
-func (l *issueLog) addOnce(e issueEntry) error {
+func (l *IssueLog) AddOnce(e IssueEntry) error {
 	l.mu.Lock()
 	if l.seen == nil {
 		l.seen = map[string]bool{}
 		for _, x := range l.entriesLocked() {
-			if x.Class == issueClassHold {
+			if x.Class == ClassHold {
 				l.seen[x.Command] = true
 			}
 		}
@@ -132,21 +132,21 @@ func (l *issueLog) addOnce(e issueEntry) error {
 	}
 	l.seen[e.Command] = true
 	l.mu.Unlock()
-	return l.add(e)
+	return l.Add(e)
 }
 
 // entriesLocked reads every line; an unreadable line is skipped.
-func (l *issueLog) entriesLocked() []issueEntry {
+func (l *IssueLog) entriesLocked() []IssueEntry {
 	f, err := os.Open(l.path)
 	if err != nil {
 		return nil
 	}
 	defer f.Close()
-	var out []issueEntry
+	var out []IssueEntry
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
 	for sc.Scan() {
-		var e issueEntry
+		var e IssueEntry
 		if json.Unmarshal(sc.Bytes(), &e) == nil && e.Class != "" {
 			out = append(out, e)
 		}
@@ -154,15 +154,15 @@ func (l *issueLog) entriesLocked() []issueEntry {
 	return out
 }
 
-// entries lists the log, oldest first.
-func (l *issueLog) entries() []issueEntry {
+// Entries lists the log, oldest first.
+func (l *IssueLog) Entries() []IssueEntry {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.entriesLocked()
 }
 
-// logLines is the tail of a log as the lines an entry keeps.
-func logLines(s string) []string {
+// LogLines is the tail of a log as the lines an entry keeps.
+func LogLines(s string) []string {
 	var out []string
 	for _, l := range strings.Split(strings.TrimRight(s, "\n"), "\n") {
 		if strings.TrimSpace(l) != "" {
@@ -175,17 +175,17 @@ func logLines(s string) []string {
 	return out
 }
 
-// lines is the "foreman 自身问题" section of `foreman status` (Chinese, for
+// Lines is the "foreman 自身问题" section of `foreman status` (Chinese, for
 // the owner): the latest of each distinct open failure, newest first, at most
 // issueShown. unhealthy says whether a project's health gate is closed now. nil
 // when nothing is open.
-func (l *issueLog) lines(unhealthy func(project string) bool) []string {
-	all := l.entries()
+func (l *IssueLog) Lines(unhealthy func(project string) bool) []string {
+	all := l.Entries()
 	now := l.clock.Now()
-	var open []issueEntry
+	var open []IssueEntry
 	for i := len(all) - 1; i >= 0; i-- {
 		e := all[i]
-		if e.Class != issueClassEnv || slices.ContainsFunc(open, e.same2) {
+		if e.Class != ClassEnv || slices.ContainsFunc(open, e.same2) {
 			continue
 		}
 		if e.Where == "health" {
@@ -219,21 +219,6 @@ func (l *issueLog) lines(unhealthy func(project string) bool) []string {
 
 // same2 matches on what identifies a failure for display, ignoring the head:
 // the same command failing the same way at a new commit is still one problem.
-func (e issueEntry) same2(o issueEntry) bool {
+func (e IssueEntry) same2(o IssueEntry) bool {
 	return e.Project == o.Project && e.Where == o.Where && e.Class == o.Class && e.Command == o.Command
-}
-
-// IssueLines are the open foreman issues, for `foreman status`.
-func (a *App) IssueLines() []string {
-	if a.issues == nil {
-		return nil
-	}
-	return a.issues.lines(func(project string) bool {
-		for _, p := range a.Projects {
-			if p.ProjectID == project && p.health != nil {
-				return !p.health.Open()
-			}
-		}
-		return false
-	})
 }

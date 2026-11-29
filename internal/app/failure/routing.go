@@ -1,4 +1,4 @@
-package app
+package failure
 
 import (
 	"context"
@@ -26,13 +26,13 @@ import (
 // repairs submits the repair requirement of failing tests on the default
 // branch, once per failure signature, through the scheduler's submit path (the
 // inbox's: validate, number, store).
-type repairs struct {
-	db    *sqlite.DB
-	clock clock.Clock
+type Repairs struct {
+	DB    *sqlite.DB
+	Clock clock.Clock
 	// sched is the scheduler, set once the app is wired (the stages are built
 	// before it).
-	sched func() *sched.Scheduler
-	logf  func(format string, args ...any)
+	Sched func() *sched.Scheduler
+	Logf  func(format string, args ...any)
 }
 
 // repairRecord is what meta keeps per signature: the requirement made for it.
@@ -71,17 +71,17 @@ func repairDraft(f stagecheck.PkgFailure) model.Draft {
 		SingleStep: &model.SingleStep{Goal: fmt.Sprintf("Fix the failing tests %s in %s", list, f.Pkg), Acceptance: []string{"A1"}, Touches: []string{f.Pkg}}}
 }
 
-// report records failing tests that are on the default branch and submits a
+// Report records failing tests that are on the default branch and submits a
 // repair requirement for each package whose signature has none yet. step is
 // the step whose check found them, "" for a health check. It returns false
 // when step is itself the repair of one of them (it must make them pass, not
 // be excused for them).
-func (r *repairs) report(ctx context.Context, project, step string, fs []stagecheck.PkgFailure) (excuse bool) {
+func (r *Repairs) Report(ctx context.Context, project, step string, fs []stagecheck.PkgFailure) (excuse bool) {
 	excuse = true
 	for _, f := range fs {
 		rec, err := r.claim(ctx, project, f)
 		if err != nil {
-			r.logf("failure routing: repair of %s %v: %v", f.Pkg, f.Tests, err)
+			r.Logf("failure routing: repair of %s %v: %v", f.Pkg, f.Tests, err)
 			continue
 		}
 		if req, _, _ := strings.Cut(step, "/"); step != "" && req == rec.Req {
@@ -95,16 +95,16 @@ func (r *repairs) report(ctx context.Context, project, step string, fs []stagech
 // writing the record first when there is none. The record is written before
 // the submit, so a crash between them loses a repair rather than doubling it;
 // a failed submit takes the record back.
-func (r *repairs) claim(ctx context.Context, project string, f stagecheck.PkgFailure) (repairRecord, error) {
+func (r *Repairs) claim(ctx context.Context, project string, f stagecheck.PkgFailure) (repairRecord, error) {
 	key := repairKey(project, failureSignature(f))
-	s := r.sched()
+	s := r.Sched()
 	if s == nil {
 		return repairRecord{}, fmt.Errorf("scheduler not ready")
 	}
-	rec := repairRecord{At: r.clock.Now().UTC().Format(time.RFC3339)}
+	rec := repairRecord{At: r.Clock.Now().UTC().Format(time.RFC3339)}
 	b, _ := json.Marshal(rec)
 	var won bool
-	err := r.db.Write(ctx, func(tx *sql.Tx) error {
+	err := r.DB.Write(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING`, key, string(b))
 		if err != nil {
 			return err
@@ -118,7 +118,7 @@ func (r *repairs) claim(ctx context.Context, project string, f stagecheck.PkgFai
 	}
 	if !won { // made before (or by a concurrent check): the record names the requirement
 		var raw string
-		err := r.db.Read(ctx, func(tx *sql.Tx) error {
+		err := r.DB.Read(ctx, func(tx *sql.Tx) error {
 			return tx.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, key).Scan(&raw)
 		})
 		_ = json.Unmarshal([]byte(raw), &rec)
@@ -129,7 +129,7 @@ func (r *repairs) claim(ctx context.Context, project string, f stagecheck.PkgFai
 		err = fmt.Errorf("repair draft rejected: %s", strings.Join(problems, "; "))
 	}
 	if err != nil {
-		_ = r.db.Write(ctx, func(tx *sql.Tx) error {
+		_ = r.DB.Write(ctx, func(tx *sql.Tx) error {
 			_, derr := tx.ExecContext(ctx, `DELETE FROM meta WHERE key = ?`, key)
 			return derr
 		})
@@ -137,39 +137,40 @@ func (r *repairs) claim(ctx context.Context, project string, f stagecheck.PkgFai
 	}
 	rec.Req = id
 	b, _ = json.Marshal(rec)
-	err = r.db.Write(ctx, func(tx *sql.Tx) error {
+	err = r.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, uerr := tx.ExecContext(ctx, `UPDATE meta SET value = ? WHERE key = ?`, string(b), key)
 		return uerr
 	})
 	return rec, err
 }
 
-// routing is stagecheck.Routing of one project.
-type routing struct {
-	project string
-	health  *projectHealth
-	issues  *issueLog
-	repairs *repairs
-	// onEnv is told of every environment-class failure (D-110 1); nil in tests.
-	onEnv func()
+// Routing is stagecheck.Routing of one project.
+type Routing struct {
+	Project string
+	// Healthy says whether sha is a head the health check passed; nil: never.
+	Healthy func(sha string) bool
+	Issues  *IssueLog
+	Repairs *Repairs
+	// OnEnv is told of every environment-class failure (D-110 1); nil in tests.
+	OnEnv func()
 }
 
-func (r routing) Issue(is stagecheck.Issue) {
-	if r.onEnv != nil {
-		r.onEnv()
+func (r Routing) Issue(is stagecheck.Issue) {
+	if r.OnEnv != nil {
+		r.OnEnv()
 	}
-	_ = r.issues.add(issueEntry{Project: r.project, Where: is.Step, Class: issueClassEnv, Command: strings.Join(is.Command, " "),
-		Head: is.Head, Reason: is.Signature, Log: logLines(is.Log)})
+	_ = r.Issues.Add(IssueEntry{Project: r.Project, Where: is.Step, Class: ClassEnv, Command: strings.Join(is.Command, " "),
+		Head: is.Head, Reason: is.Signature, Log: LogLines(is.Log)})
 }
 
-func (r routing) BaseHealthy(sha string) bool { return r.health != nil && r.health.passedAt(sha) }
+func (r Routing) BaseHealthy(sha string) bool { return r.Healthy != nil && r.Healthy(sha) }
 
-func (r routing) MainFailed(ctx context.Context, f stagecheck.MainFailure) bool {
-	return r.repairs.report(ctx, r.project, f.Step, f.Failures)
+func (r Routing) MainFailed(ctx context.Context, f stagecheck.MainFailure) bool {
+	return r.Repairs.Report(ctx, r.Project, f.Step, f.Failures)
 }
 
-// logfOr is logf, or a function that drops everything when logf is nil.
-func logfOr(logf func(string, ...any)) func(string, ...any) {
+// LogfOr is logf, or a function that drops everything when logf is nil.
+func LogfOr(logf func(string, ...any)) func(string, ...any) {
 	if logf == nil {
 		return func(string, ...any) {}
 	}

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 )
@@ -94,7 +94,7 @@ func TestFailureRoutingHealthGateAndRepair(t *testing.T) {
 		t.Errorf("an environment failure submitted a requirement: %q", got)
 	}
 	r.app.HealthTick(ctx, io.Discard) // same head: not checked again
-	es := r.issues.entries()
+	es := r.issues.Entries()
 	if len(es) != 1 || es[0].Project != "a" || es[0].Where != "health" || es[0].Class != "env" ||
 		es[0].Reason != "operation not permitted" || es[0].Command != "go test ./..." || len(es[0].Log) == 0 {
 		t.Fatalf("issue log %+v, want one health entry of class env", es)
@@ -119,8 +119,8 @@ func TestFailureRoutingMainFailedExcusesOtherSteps(t *testing.T) {
 	ctx := context.Background()
 	r := newHealthRig(t)
 	ha := r.app.Projects[0].health
-	rep := &repairs{db: r.stores.Global, clock: r.clk, sched: func() *sched.Scheduler { return r.sched }, logf: t.Logf}
-	rt := routing{project: "a", health: ha, issues: r.issues, repairs: rep}
+	rep := &failure.Repairs{DB: r.stores.Global, Clock: r.clk, Sched: func() *sched.Scheduler { return r.sched }, Logf: t.Logf}
+	rt := failure.Routing{Project: "a", Healthy: ha.passedAt, Issues: r.issues, Repairs: rep}
 	f := stagecheck.MainFailure{Step: "R-a-7/S1", Base: "abc", Failures: []stagecheck.PkgFailure{{Pkg: "p/x", Tests: []string{"TestX"}}}}
 	if !rt.MainFailed(ctx, f) || !rt.MainFailed(ctx, f) {
 		t.Fatal("another step was not excused for a failure on the base")
@@ -147,29 +147,5 @@ func TestFailureRoutingMainFailedExcusesOtherSteps(t *testing.T) {
 	r.clk.Advance(25 * time.Hour)
 	if rt.BaseHealthy("a1a1a1a1a1a1a1a1") {
 		t.Error("a pass older than a day still counts")
-	}
-}
-
-// Identical consecutive entries are written once; a different one after them
-// is written, and the same one again after that is not "consecutive".
-func TestIssueLogDedupesConsecutiveEntries(t *testing.T) {
-	r := newHealthRig(t)
-	l := newIssueLog(r.home, clock.NewFake(time.Unix(1_800_000_000, 0)))
-	e := issueEntry{Project: "a", Where: "R-a-1/S1", Class: "env", Command: "go test ./...", Head: "h1", Reason: "operation not permitted"}
-	for _, x := range []issueEntry{e, e, {Project: "a", Where: "health", Class: "env", Command: "go test ./...", Head: "h1", Reason: "operation not permitted"}, e} {
-		if err := l.add(x); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got := len(l.entries()); got != 3 {
-		t.Errorf("%d entries, want 3 (the immediate repeat dropped)", got)
-	}
-	// A new process reads the last line before deciding.
-	l2 := newIssueLog(r.home, clock.NewFake(time.Unix(1_800_000_000, 0)))
-	if err := l2.add(e); err != nil {
-		t.Fatal(err)
-	}
-	if got := len(l2.entries()); got != 3 {
-		t.Errorf("%d entries after a restart, want 3", got)
 	}
 }

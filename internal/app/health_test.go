@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
@@ -106,8 +107,8 @@ type healthRig struct {
 	home   string
 	a, b   *healthStages
 	script *scriptedHealth
-	issues *issueLog
-	brk    *breaker
+	issues *failure.IssueLog
+	brk    *failure.Breaker
 	clean  *fakeCleaner
 }
 
@@ -126,8 +127,8 @@ func newHealthRig(t *testing.T) *healthRig {
 	if err := os.MkdirAll(filepath.Join(r.home, "db"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	r.issues = newIssueLog(r.home, clk)
-	r.brk = newBreaker(stores.Global, clk, r.issues, "v1", "c1")
+	r.issues = failure.NewIssueLog(r.home, clk)
+	r.brk = failure.NewBreaker(stores.Global, clk, r.issues, "v1", "c1")
 	r.clean = &fakeCleaner{}
 	eng := state.NewEngine(clk, state.Config{})
 	ha := r.newHealth("cfg-1")
@@ -138,7 +139,7 @@ func newHealthRig(t *testing.T) *healthRig {
 		return sched.Project{Name: name, Forge: healthForge{}, Workspace: healthWorkspace{}, Code: st, Review: &healthStages{},
 			Check: healthCheck{}, Integrate: healthIntegrate{}, Merge: healthMerge{}, CodeOpen: open, Cleanup: r.clean}
 	}
-	r.sched, err = sched.New(sched.Deps{DB: stores.Work, Engine: eng, Clock: clk, Halted: r.brk.halted,
+	r.sched, err = sched.New(sched.Deps{DB: stores.Work, Engine: eng, Clock: clk, Halted: r.brk.Halted,
 		Gate: gate.New(gate.Options{Clock: clk, Config: mc, Meters: meters, Ledger: ledger.New()}), Meters: meters,
 		Home: r.home, Procs: noProcs{}, Projects: []sched.Project{project("a", r.a, ha.Open), project("b", r.b, nil)}})
 	if err != nil {
@@ -153,9 +154,9 @@ func newHealthRig(t *testing.T) *healthRig {
 func (r *healthRig) newHealth(config string) *projectHealth {
 	h := &projectHealth{db: r.stores.Global, clock: r.clk, project: "a", config: config, enabled: true,
 		head: r.script.ready, run: r.script.run, issues: r.issues}
-	rep := &repairs{db: r.stores.Global, clock: r.clk, sched: func() *sched.Scheduler { return r.sched }, logf: r.t.Logf}
+	rep := &failure.Repairs{DB: r.stores.Global, Clock: r.clk, Sched: func() *sched.Scheduler { return r.sched }, Logf: r.t.Logf}
 	h.repair = func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool {
-		return rep.report(ctx, "a", step, fs)
+		return rep.Report(ctx, "a", step, fs)
 	}
 	if err := h.load(context.Background()); err != nil {
 		r.t.Fatal(err)

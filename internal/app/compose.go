@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
@@ -145,9 +146,9 @@ type App struct {
 	// Startup is the list of D-047 check lines (what `foreman status` prints).
 	Startup []recover.Check
 
-	log        *slog.Logger // nil: lines go to LoopOptions.Out
-	issues     *issueLog    // the foreman issue log (D-105 1)
-	breaker    *breaker     // the global circuit breaker (D-110 1); nil in tests that do not look at it
+	log        *slog.Logger      // nil: lines go to LoopOptions.Out
+	issues     *failure.IssueLog // the foreman issue log (D-105 1)
+	breaker    *failure.Breaker  // the global circuit breaker (D-110 1); nil in tests that do not look at it
 	healthBusy atomic.Bool
 	healthWG   sync.WaitGroup
 }
