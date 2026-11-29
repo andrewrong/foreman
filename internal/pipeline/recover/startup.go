@@ -137,6 +137,9 @@ type Deps struct {
 	Ledger  *ledger.Ledger
 	Project string
 	Home    string
+	// TmpRoot is the directory of the per-Run short TMPDIRs (D-102); empty
+	// leaves them alone.
+	TmpRoot string
 	// Procs kills the processes of Runs marked killing.
 	Procs Procs
 }

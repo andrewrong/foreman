@@ -116,6 +116,11 @@ func (e Env) Prepare(ctx context.Context, r Request) (Prepared, error) {
 	}
 	in := e.Policy
 	in.SessionRepo, in.RunTmp = r.SessionRepo, r.RunDir
+	// D-102: TMPDIR is a short directory outside the run dir; foremand removes
+	// it when the Run ends.
+	if in.ShortTmp, err = launch.EnsureShortTmp(r.RunID, r.RunDir); err != nil {
+		return Prepared{}, fmt.Errorf("context: short TMPDIR: %w", err)
+	}
 	if e.Toolchain != nil {
 		tc, err := e.Toolchain.Toolchain(ctx, r.SessionRepo) // D-085: refuses a missing tool
 		if err != nil {

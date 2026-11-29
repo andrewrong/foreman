@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -181,7 +180,7 @@ func (s *Scheduler) reconcileIntake(ctx context.Context, run runRow, reqID strin
 	if err := os.RemoveAll(copyDir); err != nil {
 		return true, err
 	}
-	return true, recover.RemoveRunDir(s.d.Home, run.ID)
+	return true, s.removeRunFiles(run.ID)
 }
 
 // discardIntake ends the Run of a draft that was cancelled or submitted while
@@ -199,7 +198,7 @@ func (s *Scheduler) discardIntake(ctx context.Context, run runRow, reqID string)
 	if err := os.RemoveAll(filepath.Join(s.d.Home, "projects", s.nameOf(reqID), "sessions", "intake-"+run.ID)); err != nil {
 		return err
 	}
-	return recover.RemoveRunDir(s.d.Home, run.ID)
+	return s.removeRunFiles(run.ID)
 }
 
 func (s *Scheduler) loadDraft(ctx context.Context, reqID string) (d draftRow, err error) {

@@ -116,6 +116,9 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 	if err := os.MkdirAll(pol.RunTmp(), 0o700); err != nil {
 		return Spec{}, err
 	}
+	if err := os.MkdirAll(pol.Tmp(), 0o700); err != nil {
+		return Spec{}, err
+	}
 	if err := os.MkdirAll(pol.Home(), 0o700); err != nil {
 		return Spec{}, err
 	}

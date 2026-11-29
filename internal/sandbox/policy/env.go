@@ -67,15 +67,16 @@ func (p Policy) Env() []string {
 	if lang == "" {
 		lang = "en_US.UTF-8"
 	}
+	tmp := p.Tmp() // D-102: the short directory, so project tests can bind unix sockets
 	m := map[string]string{
 		"PATH":          in.Path,
 		"HOME":          p.Home(),
-		"TMPDIR":        in.RunTmp,
-		"CLAUDE_TMPDIR": in.RunTmp,
+		"TMPDIR":        tmp,
+		"CLAUDE_TMPDIR": tmp,
 		// Claude Code 2.1.332 reads CLAUDE_CODE_TMPDIR for its per-session temp
 		// dir; without it the Bash tool fails in srt (EPERM under the system temp dir).
-		"CLAUDE_CODE_TMPDIR": in.RunTmp,
-		"TMPPREFIX":          in.RunTmp + "/zsh",
+		"CLAUDE_CODE_TMPDIR": tmp,
+		"TMPPREFIX":          tmp + "/zsh",
 		"LANG":               lang,
 		"TERM":               "dumb",
 		"GOCACHE":            p.GoCache(),

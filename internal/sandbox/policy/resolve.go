@@ -48,6 +48,7 @@ func resolveInputs(in Inputs) (Inputs, error) {
 	r := &resolver{}
 	in.SessionRepo = r.one("SessionRepo", in.SessionRepo)
 	in.RunTmp = r.one("RunTmp", in.RunTmp)
+	in.ShortTmp = r.one("ShortTmp", in.ShortTmp)
 	in.ForemanHome = r.one("ForemanHome", in.ForemanHome)
 	in.DenyWrite = r.list("DenyWrite", in.DenyWrite)
 	in.ProjectCacheDir = r.one("ProjectCacheDir", in.ProjectCacheDir)
@@ -101,7 +102,7 @@ func checkAllowRead(in Inputs) error {
 	if in.OwnerHome != "" {
 		denied = append(denied, in.OwnerHome)
 	}
-	allowed := []string{in.SessionRepo, in.RunTmp, in.mirrorObjects}
+	allowed := []string{in.SessionRepo, in.RunTmp, in.ShortTmp, in.mirrorObjects}
 	allowed = append(allowed, in.HarnessPaths...)
 	allowed = append(allowed, in.ReadPaths...)
 	for _, a := range allowed {

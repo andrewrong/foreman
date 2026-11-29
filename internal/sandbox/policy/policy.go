@@ -56,6 +56,11 @@ type TestCred Cred
 type Inputs struct {
 	SessionRepo string // writable: the session's own repo (D-045)
 	RunTmp      string // writable: run temp dir; HOME lives inside
+	// ShortTmp is the session's TMPDIR (D-102): a short directory the caller
+	// created under the system temp root, writable and readable for this Run
+	// only, so project tests can bind unix sockets below it. Empty means
+	// TMPDIR is RunTmp.
+	ShortTmp    string
 	ForemanHome string // denyWrite: foremand's home (mirror, db, caches); empty when DenyWrite lists subdirectories instead
 	// DenyWrite lists denyWrite subdirectories of FOREMAN_HOME (access.yaml
 	// layout: db/, config/, projects/<p>/repo.git/, projects/<p>/integrate/).
@@ -113,6 +118,11 @@ func ownerSecretDirs() []string {
 
 const maxRunTmpLen = 70
 
+// MaxShortTmpLen is the longest ShortTmp: a project test appends its own
+// TestName<rand>/001/ and a socket name to it and must stay under the 104-byte
+// sun_path of macOS (D-102).
+const MaxShortTmpLen = 32
+
 // New validates inputs and returns a Policy.
 func New(in Inputs) (Policy, error) {
 	denied, err := checkPaths(in)
@@ -140,6 +150,9 @@ func New(in Inputs) (Policy, error) {
 	// holds ~104 bytes on macOS, so a long RunTmp breaks every launch.
 	if len(in.RunTmp) > maxRunTmpLen {
 		return Policy{}, fmt.Errorf("policy: RunTmp longer than %d bytes (unix socket path limit)", maxRunTmpLen)
+	}
+	if len(in.ShortTmp) > MaxShortTmpLen {
+		return Policy{}, fmt.Errorf("policy: ShortTmp longer than %d bytes (unix socket path limit)", MaxShortTmpLen)
 	}
 	if in.Path == "" {
 		return Policy{}, errors.New("policy: Path is required")
@@ -179,7 +192,7 @@ func checkPaths(in Inputs) ([]string, error) {
 			return nil, err
 		}
 	}
-	for name, p := range map[string]string{"ProjectCacheDir": in.ProjectCacheDir, "OwnerHome": in.OwnerHome, "MirrorRepo": in.MirrorRepo} {
+	for name, p := range map[string]string{"ProjectCacheDir": in.ProjectCacheDir, "OwnerHome": in.OwnerHome, "MirrorRepo": in.MirrorRepo, "ShortTmp": in.ShortTmp} {
 		if p != "" {
 			if err := absPath(name, p); err != nil {
 				return nil, err
@@ -200,7 +213,10 @@ func checkPaths(in Inputs) ([]string, error) {
 // checkSessionDirs: a deny-write ancestor would silently override the
 // allowWrite entry.
 func checkSessionDirs(in Inputs, denied []string) error {
-	for name, p := range map[string]string{"SessionRepo": in.SessionRepo, "RunTmp": in.RunTmp} {
+	for name, p := range map[string]string{"SessionRepo": in.SessionRepo, "RunTmp": in.RunTmp, "ShortTmp": in.ShortTmp} {
+		if p == "" {
+			continue
+		}
 		if in.ProjectCacheDir != "" && within(p, in.ProjectCacheDir) {
 			return fmt.Errorf("policy: %s is inside a deny-write directory", name)
 		}
@@ -256,6 +272,14 @@ func (p Policy) SessionRepo() string { return p.in.SessionRepo }
 // RunTmp returns the run temp dir.
 func (p Policy) RunTmp() string { return p.in.RunTmp }
 
+// Tmp returns the session's TMPDIR: ShortTmp when set (D-102), else RunTmp.
+func (p Policy) Tmp() string {
+	if p.in.ShortTmp != "" {
+		return p.in.ShortTmp
+	}
+	return p.in.RunTmp
+}
+
 // LocalBind reports whether localhost binding is allowed.
 func (p Policy) LocalBind() bool { return p.in.LocalBind }
 
@@ -283,6 +307,9 @@ func (p Policy) DenyReadPaths() []string {
 // AllowReadPaths returns the sorted allowRead list (D-080, D-081).
 func (p Policy) AllowReadPaths() []string {
 	set := map[string]bool{p.in.SessionRepo: true, p.in.RunTmp: true}
+	if p.in.ShortTmp != "" {
+		set[p.in.ShortTmp] = true
+	}
 	if p.in.mirrorObjects != "" {
 		set[p.in.mirrorObjects] = true
 	}
@@ -377,6 +404,9 @@ func (p Policy) SettingsJSON() ([]byte, error) {
 			DenyWrite:  p.DenyWritePaths(),
 		},
 		Weaker: true,
+	}
+	if p.in.ShortTmp != "" {
+		s.Filesystem.AllowWrite = append(s.Filesystem.AllowWrite, p.in.ShortTmp)
 	}
 	sort.Strings(s.Filesystem.AllowWrite)
 	return json.MarshalIndent(s, "", "  ")

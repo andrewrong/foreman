@@ -88,7 +88,7 @@ func (s *Scheduler) reconcileStep(ctx context.Context, st stepRow) (bool, error)
 	// D-086: the results are committed (the Transition and endRun above), so
 	// the run directory is garbage now. A failure here leaves a directory the
 	// startup sweep removes.
-	if err := recover.RemoveRunDir(s.d.Home, run.ID); err != nil {
+	if err := s.removeRunFiles(run.ID); err != nil {
 		return true, fmt.Errorf("sched: remove run dir of %s: %w", run.ID, err)
 	}
 	return true, nil
@@ -312,4 +312,14 @@ func (s *Scheduler) recordFacts(ctx context.Context, st stepRow, ev model.Event)
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
 	return line
+}
+
+// removeRunFiles deletes the Run's directory and its short TMPDIR (D-086,
+// D-102) once its results are committed.
+func (s *Scheduler) removeRunFiles(runID string) error {
+	err := recover.RemoveRunDir(s.d.Home, runID)
+	if terr := recover.RemoveShortTmp(s.d.TmpRoot, s.runDir(runID)); err == nil {
+		err = terr
+	}
+	return err
 }

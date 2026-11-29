@@ -103,15 +103,24 @@ func TestSweepRunDirsKeepsOnlyRunningRuns(t *testing.T) {
 		mkfile(t, filepath.Join(home, "runs", id, "f"))
 	}
 	mkfile(t, filepath.Join(home, "runs", "norow", "f")) // a directory with no Run at all
+	tmpRoot := t.TempDir()                               // D-102: short TMPDIRs follow their Run
+	for _, id := range []string{"run1", "end"} {
+		mkfile(t, filepath.Join(tmpRoot, tmpName(id, home), "f"))
+	}
 	led := ledger.New()
 	g := gate.New(gate.Options{Clock: clk, Config: meter.DefaultConfig(), Meters: meter.NewStore(), Ledger: led})
-	rep, err := Startup(ctx, Deps{Stores: stores, Gate: g, Ledger: led, Project: "p", Home: home})
+	rep, err := Startup(ctx, Deps{Stores: stores, Gate: g, Ledger: led, Project: "p", Home: home, TmpRoot: tmpRoot})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for id, want := range map[string]bool{"run1": true, "pnd": true, "end": false, "kld": false, "norow": false} {
 		if got := exists(filepath.Join(home, "runs", id)); got != want {
 			t.Errorf("runs/%s exists = %v, want %v", id, got, want)
+		}
+	}
+	for name, want := range map[string]bool{tmpName("run1", home): true, tmpName("end", home): false} {
+		if got := exists(filepath.Join(tmpRoot, name)); got != want {
+			t.Errorf("%s exists = %v, want %v", name, got, want)
 		}
 	}
 	if last := rep.Checks[len(rep.Checks)-1]; last.Name != "run-dirs" || !last.OK {

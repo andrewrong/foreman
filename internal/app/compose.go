@@ -192,7 +192,7 @@ func Compose(ctx context.Context, cfg Config) (*App, error) {
 	}
 	// Compose may run on a FOREMAN_HOME a previous daemon used: rebuild the
 	// ledger from the Runs that hold reservations and hand the leases over.
-	rep, err := recover.Startup(ctx, recover.Deps{Stores: stores, Gate: app.Gate, Ledger: cfg.Ledger, Project: names[0], Home: cfg.Home, Procs: launchProcs{}})
+	rep, err := recover.Startup(ctx, recover.Deps{Stores: stores, Gate: app.Gate, Ledger: cfg.Ledger, Project: names[0], Home: cfg.Home, TmpRoot: shortTmpRoot(), Procs: launchProcs{}})
 	app.Startup = append(app.Startup, rep.Checks...)
 	if err != nil {
 		_ = stores.Close()
@@ -204,4 +204,14 @@ func Compose(ctx context.Context, cfg Config) (*App, error) {
 	// empty caches).
 	app.Startup = append(app.Startup, app.WarmCache(ctx, cfg))
 	return app, nil
+}
+
+// shortTmpRoot is where the per-Run TMPDIRs live (D-102); empty when /tmp
+// cannot be resolved, which leaves them alone.
+func shortTmpRoot() string {
+	root, err := launch.ShortTmpRoot()
+	if err != nil {
+		return ""
+	}
+	return root
 }

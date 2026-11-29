@@ -3,6 +3,7 @@ package launch
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -10,7 +11,8 @@ import (
 
 // KillRun terminates a Run's session (kill_run, ACR-28): first the process
 // group recorded in pid.json (the launcher called setsid, so pgid == pid), then
-// every leftover process whose TMPDIR points into the run directory, which
+// every leftover process whose TMPDIR points into the run directory or the
+// Run's short TMPDIR (D-102), which
 // catches children that escaped the group with their own setsid. It returns
 // the pids it signalled; finding none means the Run is already gone.
 func KillRun(runDir string) ([]int, error) {
@@ -36,7 +38,8 @@ func KillRun(runDir string) ([]int, error) {
 }
 
 // ScanTmpdir lists the processes of this user whose environment sets TMPDIR to
-// runDir or a path below it. It reads /proc/<pid>/environ where /proc exists
+// runDir or a path below it, or to the Run's short TMPDIR under ShortTmpRoot
+// (fm-<run id>-<tag>, see ShortTmpTag). It reads /proc/<pid>/environ where /proc exists
 // and `ps -E` (environment appended to the command line) elsewhere. `ps -E`
 // shows only the caller's own processes, which is all a session can be. The
 // scanning process itself is excluded. The match is a whole TMPDIR=<path>
@@ -45,6 +48,10 @@ func KillRun(runDir string) ([]int, error) {
 // line argument spelled TMPDIR=<run dir> would be a false positive.
 func ScanTmpdir(runDir string) ([]int, error) {
 	self := os.Getpid()
+	m := tmpMatcher{runDir: runDir}
+	if short, err := ShortTmpPath(filepath.Base(runDir), runDir); err == nil {
+		m.short = short
+	}
 	var pids []int
 	if ents, err := os.ReadDir("/proc"); err == nil {
 		for _, e := range ents {
@@ -57,7 +64,7 @@ func ScanTmpdir(runDir string) ([]int, error) {
 				continue
 			}
 			for _, kv := range strings.Split(string(env), "\x00") {
-				if tmpdirInside(kv, runDir) {
+				if m.match(kv) {
 					pids = append(pids, pid)
 					break
 				}
@@ -78,7 +85,7 @@ func ScanTmpdir(runDir string) ([]int, error) {
 			continue
 		}
 		for _, word := range strings.Fields(rest) {
-			if tmpdirInside(word, runDir) {
+			if m.match(word) {
 				pids = append(pids, pid)
 				break
 			}
@@ -87,7 +94,16 @@ func ScanTmpdir(runDir string) ([]int, error) {
 	return pids, nil
 }
 
-func tmpdirInside(kv, runDir string) bool {
+// tmpMatcher recognises a TMPDIR=<path> word that belongs to a Run: the run
+// directory or the Run's short TMPDIR (short is empty when it cannot be named).
+type tmpMatcher struct{ runDir, short string }
+
+func (m tmpMatcher) match(kv string) bool {
 	v, ok := strings.CutPrefix(kv, "TMPDIR=")
-	return ok && (v == runDir || strings.HasPrefix(v, runDir+"/"))
+	if !ok {
+		return false
+	}
+	return inside(v, m.runDir) || (m.short != "" && inside(v, m.short))
 }
+
+func inside(v, dir string) bool { return v == dir || strings.HasPrefix(v, dir+"/") }

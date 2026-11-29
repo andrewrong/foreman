@@ -33,6 +33,9 @@ type Deps struct {
 	Gate   *gate.Gate
 	Meters *meter.Store
 	Home   string // FOREMAN_HOME, absolute and short (RunTmp <= 70 bytes)
+	// TmpRoot is the directory of the per-Run short TMPDIRs (D-102); empty
+	// leaves them alone.
+	TmpRoot string
 	// Project and the project-bound fields below (Slots, Forge, Workspace,
 	// Code ... Merge) describe the first project; Projects adds more (D-100).
 	Project string

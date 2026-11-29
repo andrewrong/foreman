@@ -111,7 +111,7 @@ func (s *Scheduler) reconcilePlanner(ctx context.Context, run runRow, reqID stri
 	if err := s.settle(ctx, s.takeLease(run.ID)); err != nil {
 		return true, err
 	}
-	return true, recover.RemoveRunDir(s.d.Home, run.ID)
+	return true, s.removeRunFiles(run.ID)
 }
 
 // applyPlan sends the planner's result to table B. A plan that

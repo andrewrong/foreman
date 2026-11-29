@@ -63,17 +63,11 @@ func removeChild(runs, name string) error {
 // SweepRunDirs is the startup sweep (D-086, after the fixed steps of D-047):
 // it removes every direct child of runs/ whose Run is not pending, running or
 // killing in the store. Running sessions (including detached ones waiting to
-// be taken over) keep their directory. It returns how many entries it removed.
+// be taken over) keep their directory. It also removes the short TMPDIRs of
+// ended Runs under Deps.TmpRoot (D-102). It returns how many entries it removed.
 func SweepRunDirs(ctx context.Context, d Deps) (int, error) {
-	runs, err := filepath.EvalSymlinks(RunsDir(d.Home))
-	if errors.Is(err, os.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, err
-	}
 	live := map[string]bool{}
-	err = d.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
+	err := d.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id FROM runs WHERE status IN ('pending', 'running', 'killing')`)
 		if err != nil {
 			return err
@@ -91,11 +85,21 @@ func SweepRunDirs(ctx context.Context, d Deps) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	removed, err := SweepShortTmp(d.TmpRoot, d.Home, live)
+	if err != nil {
+		return removed, err
+	}
+	runs, err := filepath.EvalSymlinks(RunsDir(d.Home))
+	if errors.Is(err, os.ErrNotExist) {
+		return removed, nil
+	}
+	if err != nil {
+		return removed, err
+	}
 	entries, err := os.ReadDir(runs)
 	if err != nil {
-		return 0, err
+		return removed, err
 	}
-	removed := 0
 	for _, e := range entries {
 		if live[e.Name()] {
 			continue

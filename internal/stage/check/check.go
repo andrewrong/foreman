@@ -88,6 +88,13 @@ func Run(ctx context.Context, env Env, r Request) (model.Event, error) {
 	}
 	in := env.Policy
 	in.SessionRepo, in.RunTmp = work, r.RunDir
+	// D-102: L0's TMPDIR is a short directory, removed when the stage ends
+	// (best effort: the scheduler removes it again with the run directory and
+	// the startup sweep catches what a crash left).
+	if in.ShortTmp, err = launch.EnsureShortTmp(r.RunID, r.RunDir); err != nil {
+		return model.Event{}, fmt.Errorf("check: short TMPDIR: %w", err)
+	}
+	defer os.RemoveAll(in.ShortTmp)
 	if env.Toolchain != nil {
 		tc, err := env.Toolchain.Toolchain(ctx, work) // D-085: the checkout's mise.toml
 		if err != nil {
@@ -160,17 +167,4 @@ func forbidden(ctx context.Context, env Env, head string) (model.Event, bool, er
 		LogTail: "forbidden-paths: the diff touches " + strings.Join(hits, ", ") +
 			"\nThese paths cannot be changed by foreman (no workflows permission). Revert the change and " +
 			"write a discovery describing it for the owner."}, true, nil
-}
-
-// logTail keeps the last MaxLogLines lines, cut again to MaxLogBytes.
-func logTail(out string) string {
-	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	if len(lines) > MaxLogLines {
-		lines = lines[len(lines)-MaxLogLines:]
-	}
-	s := strings.Join(lines, "\n")
-	if len(s) > MaxLogBytes {
-		s = s[len(s)-MaxLogBytes:]
-	}
-	return s
 }

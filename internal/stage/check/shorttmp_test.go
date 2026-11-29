@@ -1,0 +1,73 @@
+package check
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/spec/model"
+)
+
+// sockTest is a project test of the optdesk kind: it binds a unix socket in
+// t.TempDir() (TMPDIR/TestName<rand>/001) under a long file name.
+const sockTest = `package sum
+
+import (
+	"net"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestSock(t *testing.T) {
+	l, err := net.Listen("unix", filepath.Join(t.TempDir(), strings.Repeat("s", 40)+".sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.Close()
+}
+`
+
+// D-102: L0 gets a short TMPDIR, so a project test can bind a unix socket under
+// t.TempDir() even when the run directory is as long as srt allows; the
+// directory is gone when the Run ends.
+func TestL0ShortTmpdir(t *testing.T) {
+	w := newWorld(t)
+	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sock_test.go": sockTest})
+	r := w.req()
+	// A run directory at the 70-byte RunTmp limit: with TMPDIR inside it the
+	// socket path would exceed the 104 bytes of macOS.
+	realRoot, err := filepath.EvalSymlinks(w.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.RunDir = filepath.Join(realRoot, strings.Repeat("d", 70-len(realRoot)-len("//r1")), "r1")
+	seen := filepath.Join(w.root, "tmpdir-seen")
+	r.Commands = [][]string{
+		{"sh", "-c", `printf %s "$TMPDIR" > "$1" && test -d "$TMPDIR" && touch "$TMPDIR/probe"`, "sh", seen},
+		{"go", "test", "./..."},
+	}
+	ev, err := Run(context.Background(), w.env, r)
+	if err != nil || ev.Name != model.EventCheckPass {
+		t.Fatalf("event %+v err %v", ev, err)
+	}
+	b, err := os.ReadFile(seen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmp := string(b)
+	root, err := launch.ShortTmpRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tmp) > policy.MaxShortTmpLen || filepath.Dir(tmp) != root || !strings.HasPrefix(filepath.Base(tmp), "fm-"+filepath.Base(r.RunDir)+"-") {
+		t.Errorf("TMPDIR %q (%d bytes): want fm-<run id>-<tag> directly under %s within %d bytes", tmp, len(tmp), root, policy.MaxShortTmpLen)
+	}
+	if _, err := os.Lstat(tmp); !os.IsNotExist(err) {
+		t.Errorf("TMPDIR %s still exists after the Run (err %v)", tmp, err)
+	}
+}
