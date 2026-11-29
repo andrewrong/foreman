@@ -139,6 +139,11 @@ func (h *projectHealth) Open() bool {
 	return h.rec == nil || h.rec.OK
 }
 
+// healthRunID is the Run id of every health check. The short TMPDIR's tag
+// comes from the run directory (health/<project>), so one short id serves all
+// projects and stays within the 32-byte TMPDIR limit (D-102).
+const healthRunID = "hc"
+
 // due reports whether a check should start now, and for which head: once per
 // head and at most once a day, except that a project never checked, or last
 // checked under other settings, is checked at once.
@@ -158,6 +163,10 @@ func (h *projectHealth) due(ctx context.Context) (string, bool, error) {
 		return sha, true, nil
 	case rec.Head == sha:
 		return "", false, nil
+	case !rec.OK:
+		// An unhealthy project is checked again on every new head, so a fix on
+		// the default branch lifts the gate without waiting a day.
+		return sha, true, nil
 	}
 	at, err := time.Parse(time.RFC3339, rec.At)
 	if err == nil && h.clock.Now().Sub(at) < healthEvery {
@@ -293,7 +302,7 @@ func newHealthRunner(home, project string, p *Project, c checkStage) func(contex
 			return stagecheck.Health{}, err
 		}
 		env := stagecheck.Env{Integ: c.integ, Launcher: c.launcher, Policy: c.policy, Toolchain: c.toolchain, Forbidden: c.forbidden}
-		return stagecheck.RunHealth(ctx, env, stagecheck.HealthRequest{RunID: "health-" + project, Head: sha, RunDir: dir, Commands: c.l0})
+		return stagecheck.RunHealth(ctx, env, stagecheck.HealthRequest{RunID: healthRunID, Head: sha, RunDir: dir, Commands: c.l0})
 	}
 }
 
