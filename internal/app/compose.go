@@ -93,6 +93,8 @@ type Config struct {
 	L0              [][]string
 	L0FullOn        []string
 	PRBodyMustMatch []string
+	// PRBodyAppend is pr.body_append (D-101).
+	PRBodyAppend string
 	// More are the projects beyond the first, which the fields above and
 	// Project, Remote, Repo, RepoPath and DefaultBranch describe (D-100: one
 	// daemon serves every project of config/projects/).

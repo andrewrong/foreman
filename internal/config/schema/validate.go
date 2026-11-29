@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 )
 
 var (
@@ -170,6 +171,12 @@ func validateProject(file string, p *Project) []error {
 	for i, g := range p.L0FullOn {
 		if g == "" {
 			c.bad(fmt.Sprintf("l0_full_on[%d]", i), "empty glob")
+		}
+	}
+	for _, r := range p.PR.BodyAppend {
+		if r != '\n' && unicode.IsControl(r) {
+			c.bad("pr.body_append", "control character %U (plain text only)", r)
+			break
 		}
 	}
 	for i, re := range p.PR.BodyMustMatch {

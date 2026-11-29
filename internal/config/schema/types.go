@@ -173,6 +173,7 @@ type Database struct {
 
 // PR holds the project's pull request rules (D-100 ③).
 type PR struct {
+	BodyAppend    string   `toml:"body_append"`     // plain text appended to every PR body (D-101)
 	BodyMustMatch []string `toml:"body_must_match"` // regular expressions, each must match the body
 }
 

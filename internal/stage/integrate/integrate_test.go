@@ -37,8 +37,9 @@ type fakeGitHub struct {
 	logs map[int64]string
 	// baseRun, if set, is the push run of the default branch; baseChecks are
 	// the check runs of its head.
-	baseRun    *ops.Run
-	baseChecks []ops.CheckRun
+	baseRun     *ops.Run
+	baseChecks  []ops.CheckRun
+	createdBody string // body of the last POST pulls
 }
 
 func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -58,6 +59,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "POST /repos/acme/widgets/pulls":
 		var in ops.NewPR
 		_ = json.NewDecoder(r.Body).Decode(&in)
+		f.createdBody = in.Body
 		f.pr = &ops.PR{Number: 7, State: "open", Title: in.Title, Head: ops.Ref{Ref: in.Head, SHA: f.headOf(in.Head)}, Base: ops.Ref{Ref: in.Base}}
 		w.WriteHeader(http.StatusCreated)
 		out(f.pr)

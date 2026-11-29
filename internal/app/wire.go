@@ -36,6 +36,7 @@ type ProjectConfig struct {
 	L0                      [][]string
 	L0FullOn                []string
 	PRBodyMustMatch         []string
+	PRBodyAppend            string
 }
 
 // Project is the wired side of one project: its mirror, integration
@@ -55,7 +56,7 @@ type Project struct {
 // fields.
 func (c Config) projectConfigs() []ProjectConfig {
 	first := ProjectConfig{Name: c.Project, Remote: c.Remote, Repo: c.Repo, RepoPath: c.RepoPath, DefaultBranch: c.DefaultBranch,
-		L0: c.L0, L0FullOn: c.L0FullOn, PRBodyMustMatch: c.PRBodyMustMatch}
+		L0: c.L0, L0FullOn: c.L0FullOn, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend}
 	return append([]ProjectConfig{first}, c.More...)
 }
 
@@ -78,7 +79,7 @@ func (c Config) forProject(pc ProjectConfig) Config {
 		}
 	}
 	c.Project, c.Remote, c.Repo, c.RepoPath, c.DefaultBranch = pc.Name, pc.Remote, pc.Repo, pc.RepoPath, pc.DefaultBranch
-	c.L0, c.L0FullOn, c.PRBodyMustMatch = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch
+	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend
 	return c
 }
 
@@ -216,7 +217,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		Intake:    newIntakeStage(roleStage),
 		Check: checkStage{integ: p.Integ, launcher: sh.launcher, toolchain: cfg.Toolchain, policy: policyIn, forbidden: cfg.Forbidden,
 			l0: cfg.L0, l0FullOn: cfg.L0FullOn},
-		Integrate: integrateStage{integ: p.Integ, ops: a.Ops, repo: cfg.Repo},
+		Integrate: integrateStage{integ: p.Integ, ops: a.Ops, repo: cfg.Repo, bodyAppend: cfg.PRBodyAppend, bodyMustMatch: cfg.PRBodyMustMatch},
 		Merge:     mergeStage{ops: a.Ops, repo: cfg.Repo, integ: p.Integ, mirror: p.Mirror, guardrails: cfg.Guardrails, coAuthor: sh.session},
 	}, nil
 }

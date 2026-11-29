@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/andrewrong/foreman/internal/forge/client"
 	"github.com/andrewrong/foreman/internal/forge/ops"
@@ -29,9 +30,12 @@ type Env struct {
 // Request is one reconcile of a waiting(ci) integrate step.
 type Request struct {
 	ReqID, Title, Body string
-	PR                 int // known PR number from the pull_requests row, 0 if none yet
-	Priority           gate.Priority
-	Caller             gate.Caller
+	// BodyMustMatch is pr.body_must_match: Body is checked against it before a
+	// PR is created (D-101); a miss opens no PR and ends in l1_fail.
+	BodyMustMatch []string
+	PR            int // known PR number from the pull_requests row, 0 if none yet
+	Priority      gate.Priority
+	Caller        gate.Caller
 	// DeadlinePassed is set when the step's 35m ci deadline has passed: only
 	// then do "still running" and "quota wait" become ci_progress / lease_wait
 	// events (state-machine dims.counters.ci_extensions).
@@ -81,6 +85,15 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 		}
 	}
 	if pr == nil {
+		probs, err := BodyProblems(r.Body, r.BodyMustMatch)
+		if err != nil {
+			return res, err
+		}
+		if len(probs) > 0 {
+			res.Event = &model.Event{Name: model.EventL1Fail, Head: head, FailingTests: []string{"pr.body_must_match"},
+				LogTail: "pull request not opened: " + strings.Join(probs, "; ")}
+			return res, nil
+		}
 		created, err := env.Ops.PRCreate(ctx, call, env.Repo, ops.NewPR{Title: r.Title, Head: branch, Base: env.Integ.Default, Body: r.Body})
 		if err != nil {
 			return res, quotaOrError(err, r, &res)

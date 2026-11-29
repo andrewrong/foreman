@@ -64,6 +64,7 @@ var keyTable = []keyRow{
 	{"default_branch", "projects/<p>.toml", "string", "owner", "CF-01", ""},
 	{"l0", "projects/<p>.toml", "argv_list", "owner", "CF-01", ""},
 	{"l0_full_on", "projects/<p>.toml", "string_list", "unset", "D-100", ""},
+	{"pr.body_append", "projects/<p>.toml", "string", "unset", "D-101", ""},
 	{"pr.body_must_match", "projects/<p>.toml", "string_list", "unset", "D-100", ""},
 	{"service", "projects/<p>.toml", "table_list", "unset", "CF-01", ""},
 	{"database", "projects/<p>.toml", "table_list", "unset", "CF-01", ""},

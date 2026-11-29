@@ -18,7 +18,7 @@ func TestConfigFromFilesServesEveryProject(t *testing.T) {
 		"roles.toml":            rolesTOML,
 		"projects/sandbox.toml": "repo_path = \"/srv/sandbox\"\ngithub_repo = \"acme/sandbox\"\ndefault_branch = \"main\"\nl0 = [[\"go\", \"test\", \"./...\"]]\n",
 		"projects/big.toml": "repo_path = \"/srv/big\"\ngithub_repo = \"acme/big\"\ndefault_branch = \"main\"\n" +
-			"l0 = [[\"go\", \"test\", \"{affected_go_packages}\"]]\nl0_full_on = [\"go.mod\", \"contracts/**\"]\n[pr]\nbody_must_match = [\"^Contracts: \"]\n",
+			"l0 = [[\"go\", \"test\", \"{affected_go_packages}\"]]\nl0_full_on = [\"go.mod\", \"contracts/**\"]\n[pr]\nbody_append = \"Contracts: unchanged\"\nbody_must_match = [\"^Contracts: \"]\n",
 	})
 	eff, err := schema.Load(home)
 	if err != nil {
@@ -34,7 +34,7 @@ func TestConfigFromFilesServesEveryProject(t *testing.T) {
 	big, sandbox := cfg.projectConfigs()[0], cfg.projectConfigs()[1]
 	if big.Remote != "https://github.com/acme/big.git" || sandbox.Remote != "https://github.com/acme/sandbox.git" ||
 		!reflect.DeepEqual(big.L0FullOn, []string{"go.mod", "contracts/**"}) || !reflect.DeepEqual(big.PRBodyMustMatch, []string{"^Contracts: "}) ||
-		!reflect.DeepEqual(sandbox.L0, [][]string{{"go", "test", "./..."}}) || len(sandbox.L0FullOn) != 0 {
+		!reflect.DeepEqual(sandbox.L0, [][]string{{"go", "test", "./..."}}) || len(sandbox.L0FullOn) != 0 || big.PRBodyAppend != "Contracts: unchanged" || sandbox.PRBodyAppend != "" {
 		t.Errorf("per-project values mixed up: %+v / %+v", big, sandbox)
 	}
 	// Each project's sandbox policy denies the other's mirror and integration directory.

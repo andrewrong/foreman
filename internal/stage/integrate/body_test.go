@@ -1,9 +1,45 @@
 package integrate
 
 import (
+	"context"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
+
+// test:pr-body-must-match, stage side (D-101): the appended text reaches the
+// pull request; a body that misses pr.body_must_match opens no pull request
+// and ends in l1_fail carrying the reason.
+func TestPrBodyMustMatchGatesPRCreate(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	must := []string{`^Contracts: unchanged$`}
+
+	req := w.req(false, 0)
+	req.Body, req.BodyMustMatch = JoinBody("Add b.", ""), must
+	res, err := Run(ctx, w.env, req)
+	if err != nil || res.Event == nil || res.Event.Name != model.EventL1Fail || res.PR != 0 {
+		t.Fatalf("a body missing the line must fail the attempt: %+v err %v", res, err)
+	}
+	if !strings.Contains(res.Event.LogTail, "Contracts: unchanged") || res.Event.Head != w.headSHA {
+		t.Errorf("the reason and head must be recorded: %+v", res.Event)
+	}
+	for _, r := range w.gh.requests {
+		if r == "POST /repos/acme/widgets/pulls" {
+			t.Fatal("a pull request was opened although the body does not match")
+		}
+	}
+
+	req.Body = JoinBody("Add b.", "Contracts: unchanged")
+	res, err = Run(ctx, w.env, req)
+	if err != nil || res.Event != nil || res.PR != 7 {
+		t.Fatalf("a matching body opens the PR: %+v err %v", res, err)
+	}
+	if w.gh.createdBody != "Add b.\n\nContracts: unchanged\n" {
+		t.Errorf("PR body sent to the forge = %q", w.gh.createdBody)
+	}
+}
 
 // test:pr-body-must-match (D-100 ③): the body is checked against the
 // project's regex list before the pull request is opened; a miss names the

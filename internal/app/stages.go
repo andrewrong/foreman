@@ -303,11 +303,15 @@ type integrateStage struct {
 	integ *integrate.Dir
 	ops   *ops.Ops
 	repo  ops.Repo
+	// bodyAppend and bodyMustMatch are the project's pr.body_append and
+	// pr.body_must_match (D-100, D-101).
+	bodyAppend    string
+	bodyMustMatch []string
 }
 
 func (i integrateStage) Run(ctx context.Context, job sched.IntegrateJob) (sched.IntegrateResult, error) {
 	res, err := stageintegrate.Run(ctx, stageintegrate.Env{Integ: i.integ, Ops: i.ops, Repo: i.repo},
-		stageintegrate.Request{ReqID: job.ReqID, Title: job.Title, Body: job.Body, PR: job.PR, Priority: job.Call.Priority,
+		stageintegrate.Request{ReqID: job.ReqID, Title: job.Title, Body: stageintegrate.JoinBody(job.Body, i.bodyAppend), BodyMustMatch: i.bodyMustMatch, PR: job.PR, Priority: job.Call.Priority,
 			Caller: job.Call.Caller, DeadlinePassed: job.DeadlinePassed, Reruns: job.Reruns, MarkRerun: job.MarkRerun})
 	return sched.IntegrateResult{PR: res.PR, Head: res.Head, Event: res.Event}, err
 }
