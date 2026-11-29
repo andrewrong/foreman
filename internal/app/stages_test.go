@@ -54,6 +54,11 @@ func TestDriveSessionPollsDoNotConsultRunExtra(t *testing.T) {
 		finish:     codeFinish,
 	}
 	job := sched.SessionJob{RunID: "r1", StepID: "S1", Role: sched.RoleCoder, RunDir: short(), SessionRepo: short()}
+	t.Cleanup(func() { // D-102: Prepare made the Run's short TMPDIR
+		if d, err := launch.ShortTmpPath(job.RunID, job.RunDir); err == nil {
+			os.RemoveAll(d)
+		}
+	})
 	if _, err := stage.Start(context.Background(), job, func() error { return errStop }); !errors.Is(err, errStop) {
 		t.Fatalf("Start error = %v, want the beforeLaunch error", err)
 	}
