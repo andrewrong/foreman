@@ -4,6 +4,7 @@ import (
 	"context"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -70,7 +71,7 @@ func TestHealthCheckRunsAtLowPriority(t *testing.T) {
 	if err != nil || h.OK {
 		t.Fatalf("health %+v err %v, want a failure carrying the log", h, err)
 	}
-	if !strings.Contains(h.LogTail, "\n"+strconv.Itoa(want)+"\n") {
+	if !slices.Contains(strings.Split(h.LogTail, "\n"), strconv.Itoa(want)) { // the tail may end without a newline (Linux CI)
 		t.Errorf("log %q does not show niceness %d", h.LogTail, want)
 	}
 }
