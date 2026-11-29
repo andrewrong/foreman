@@ -278,6 +278,9 @@ tests:
 - name: test:quota-daily-pacing
   covers:
   - D-051
+- name: test:reconcile-dropped-cleanup
+  covers:
+  - state-machine:state-machine
 - name: test:red-base-allows-base-fix-merge
   covers:
   - D-067
