@@ -122,8 +122,8 @@ func RunDaemon(ctx context.Context, home string, tick time.Duration, stdout, std
 	cfg.OnTransition = func(stepID string, ev state.Event, out state.Outcome) {
 		if !out.Ignored {
 			fmt.Fprintf(stdout, "%s %s -> %s/%s %s\n", stepID, ev.Name, out.To.State, out.To.Stage, out.To.Reason)
-			if ev.Name == "infra" && ev.Detail != "" {
-				fmt.Fprintf(stdout, "  infra: %s\n", ev.Detail)
+			if ev.Detail != "" { // why a run failed: infra, bad_result, a denial
+				fmt.Fprintf(stdout, "  %s: %s\n", ev.Name, ev.Detail)
 			}
 		}
 	}
