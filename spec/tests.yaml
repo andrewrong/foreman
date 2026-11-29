@@ -206,6 +206,9 @@ tests:
 - name: test:l0-short-tmpdir
   covers:
   - D-102
+- name: test:l1-failure-carries-redacted-log-tail
+  covers:
+  - protocol-run:PF-CTX
 - name: test:l1-failure-classification
   covers:
   - D-055

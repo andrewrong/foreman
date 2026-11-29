@@ -33,7 +33,7 @@ files:
       - "当前步骤：goal、acceptance 全文、todo.json 的当前状态"
       - "其他步骤：每个一行"
       - "已有 discoveries 与已回答的 unknowns"
-      - "上一次失败（如有）：kind=check 的未关闭 Finding，失败测试名 + 日志尾部 ≤ 80 行，已脱敏（ACR-01；test:check-fail-reaches-next-context）"
+      - "上一次失败（如有）：kind=check 的未关闭 Finding，失败测试名 + 日志尾部 ≤ 80 行，已脱敏（ACR-01；test:check-fail-reaches-next-context；L1 失败取失败 job 日志中报错附近的行，test:l1-failure-carries-redacted-log-tail）"
       - "之前的尝试（重试时）：本步骤最近 2 次 coder Run 的 note 与结局（outcome、事件名），每条 ≤ 500 字符（D-111；test:retry-context-carries-prior-notes）"
       - "未关闭的 findings（如有）"
       - "可用资源（access.yaml context_pack_section）"
