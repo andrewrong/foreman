@@ -1,4 +1,5 @@
 # 从 optdesk 学到的隐私与防泄漏经验（给 foreman 开源前参考）
+<!-- docpath:ignore-file: cites paths of other repositories -->
 
 范围：只依据 optdesk 仓库里真实存在的文件、提交、PR、issue。找不到证据的地方写“未找到”。路径一律相对 optdesk 仓库根目录；开发机称“本机”。optdesk 仓库当前是公开的（`gh repo view` 显示 PUBLIC），所以下面的“漏”都是已经公开可见的。
 

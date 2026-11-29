@@ -10,17 +10,17 @@ import (
 
 // TestGolangciLint is check:golangci-lint (D-078): the pinned golangci-lint
 // (go.mod tool directive) with the repository's .golangci.yml, which enables
-// only gochecknoglobals (MD-13) and gocognit (MD-14).
+// only gochecknoglobals (MD-13), gocognit (MD-14) and forbidigo (C-05).
 func TestGolangciLint(t *testing.T) {
 	cmd := exec.Command("go", "tool", "golangci-lint", "run", "./...")
 	cmd.Dir = repoRoot(t)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("golangci-lint found problems (MD-13, MD-14): %v\n%s", err, out)
+		t.Fatalf("golangci-lint found problems (MD-13, MD-14, C-05): %v\n%s", err, out)
 	}
 }
 
-// The repository's configuration rejects a mutable package variable and a
-// function whose cognitive complexity exceeds 30, and accepts the allowed
+// The repository's configuration rejects a mutable package variable, a
+// function whose cognitive complexity exceeds 30, time.Sleep or time.Now in a test, and accepts the allowed
 // forms (an error value, a compiled regexp, a function returning the table).
 func TestGolangciLintDetectsViolations(t *testing.T) {
 	root := repoRoot(t)
@@ -29,9 +29,9 @@ func TestGolangciLintDetectsViolations(t *testing.T) {
 		t.Fatalf("go tool -n golangci-lint: %v", err)
 	}
 	bin := strings.TrimSpace(string(which))
-	run := func(src string) (string, error) {
+	run := func(name, src string) (string, error) {
 		dir := t.TempDir()
-		writeFiles(t, dir, map[string]string{"go.mod": "module example.com/lintfix\n\ngo 1.27\n", "p.go": src})
+		writeFiles(t, dir, map[string]string{"go.mod": "module example.com/lintfix\n\ngo 1.27\n", name: src})
 		cmd := exec.Command(bin, "run", "--config", filepath.Join(root, ".golangci.yml"), "./...")
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOPROXY=off")
@@ -45,15 +45,18 @@ func TestGolangciLintDetectsViolations(t *testing.T) {
 	}
 	deep.WriteString("\treturn t\n}\n")
 	cases := []struct {
-		name, src, want string // want empty: the file must pass
+		name, file, src, want string // want empty: the file must pass
 	}{
-		{"mutable global", "package p\n\nvar table = map[string]bool{\"a\": true}\n\nfunc use() bool { return table[\"a\"] }\n", "gochecknoglobals"},
-		{"complex function", deep.String(), "gocognit"},
-		{"allowed forms", "package p\n\nimport (\n\t\"errors\"\n\t\"regexp\"\n)\n\nvar ErrX = errors.New(\"x\")\n\nvar re = regexp.MustCompile(`a+`)\n\nfunc table() map[string]bool { return map[string]bool{\"a\": true} }\n\nfunc use() (bool, error) { return re.MatchString(\"a\") && table()[\"a\"], ErrX }\n", ""},
+		{"mutable global", "p.go", "package p\n\nvar table = map[string]bool{\"a\": true}\n\nfunc use() bool { return table[\"a\"] }\n", "gochecknoglobals"},
+		{"complex function", "p.go", deep.String(), "gocognit"},
+		{"sleep in test", "p_test.go", "package p\n\nimport (\n\t\"testing\"\n\t\"time\"\n)\n\nfunc TestP(t *testing.T) {\n\ttime.Sleep(1)\n}\n", "forbidigo"},
+		{"real clock in test", "p_test.go", "package p\n\nimport (\n\t\"testing\"\n\t\"time\"\n)\n\nfunc TestP(t *testing.T) {\n\t_ = time.Now()\n}\n", "forbidigo"},
+		{"real clock outside tests", "p.go", "package p\n\nimport \"time\"\n\nfunc now() time.Time { return time.Now() }\n", ""},
+		{"allowed forms", "p.go", "package p\n\nimport (\n\t\"errors\"\n\t\"regexp\"\n)\n\nvar ErrX = errors.New(\"x\")\n\nvar re = regexp.MustCompile(`a+`)\n\nfunc table() map[string]bool { return map[string]bool{\"a\": true} }\n\nfunc use() (bool, error) { return re.MatchString(\"a\") && table()[\"a\"], ErrX }\n", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			out, err := run(c.src)
+			out, err := run(c.file, c.src)
 			switch {
 			case c.want == "" && err != nil:
 				t.Errorf("clean source rejected: %v\n%s", err, out)

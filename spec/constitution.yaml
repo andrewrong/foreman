@@ -18,7 +18,7 @@ articles:
     enforced_by: test:module-deps
   - id: C-05
     rule: "测试中禁止 time.Sleep 和真实时钟；时间通过 clock.Clock 注入"
-    enforced_by: check:no-sleep-in-tests
+    enforced_by: check:golangci-lint
   - id: C-06
     rule: "单个 package 的测试 ≤ 30s；L1 CI 总时长 ≤ 5min"
     enforced_by: check:test-budget

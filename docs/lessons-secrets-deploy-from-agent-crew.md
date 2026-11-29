@@ -1,4 +1,5 @@
 # 来自 agent-crew 的教训：服务密钥、配置与部署（给 foreman 的设计输入）
+<!-- docpath:ignore-file: cites paths of other repositories -->
 
 范围：只依据 agent-crew 仓库 main（`dec2b66`）的 `rules/service.md`、`docs/writes.md`、`AGENTS.md`、`services.toml`、
 `projects/agent-crew.toml`、`internal/crew/cap*.go`、`internal/crew/token.go`、`docs/design/telegram-approve.md`、

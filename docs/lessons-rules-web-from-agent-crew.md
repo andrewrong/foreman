@@ -1,4 +1,5 @@
 # 来自 agent-crew 的教训（二）：规则系统、看板、常驻进程、与 owner 的交互
+<!-- docpath:ignore-file: cites paths of other repositories -->
 
 本文是 `lessons-from-agent-crew.md` 的续篇，回答另一份问卷：规则怎么组织与送达、AGENTS.md 为什么长到 10 万字节、
 skills 到底有没有用、看板（web）的架构与坑、crewd 常驻进程的恢复问题、以及 owner 实际怎么被打扰。

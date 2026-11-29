@@ -10,7 +10,7 @@ import (
 	"github.com/andrewrong/foreman/internal/workspace/git"
 )
 
-const fakeToken = "tok-0123456789abcdef"
+const fakeToken = "tok-0123456789abcdef" // gitleaks:allow fake test value
 
 func TestPushTokenGoesOnlyThroughTheEnvironment(t *testing.T) {
 	w := newWorld(t, "main")

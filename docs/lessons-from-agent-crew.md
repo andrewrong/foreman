@@ -1,4 +1,5 @@
 # 来自 agent-crew 的教训（给 foreman 的设计输入）
+<!-- docpath:ignore-file: cites paths of other repositories -->
 
 本文回答一份问卷，证据全部来自 agent-crew 仓库本身：`AGENTS.md`、`rules/*.md`、`docs/design/*.md`、
 `docs/design/ratchet.json`、git log、`gh issue/pr`（只读）、`crew usage`（只读形式）、以及 dispatcher

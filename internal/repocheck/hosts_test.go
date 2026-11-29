@@ -15,7 +15,7 @@ import (
 // adds one row.
 func hostOwners() map[string]string {
 	return map[string]string{
-		"api.telegram.org": "internal/notify/telegram",
+		"api.telegram.org": "internal/notify/telegram", // gitleaks:allow host table, not a key
 		"api.github.com":   "internal/forge",
 	}
 }

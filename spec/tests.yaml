@@ -19,15 +19,13 @@ tests:
   - guardrails:G-05
 - name: check:golangci-lint
   covers:
+  - C-05
   - D-078
   - modules:modules
 - name: check:no-gh-exec
   covers:
   - D-031
   - forge:FG-1
-- name: check:no-sleep-in-tests
-  covers:
-  - C-05
 - name: check:no-text-pin-tests
   covers:
   - C-07

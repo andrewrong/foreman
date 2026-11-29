@@ -1,4 +1,4 @@
-# MD-13, MD-14 (D-078). Only these two linters run; run it with
+# MD-13, MD-14 (D-078), C-05. Only these three linters run; run it with
 # `go tool golangci-lint run ./...` (the version is pinned by the tool
 # directive in go.mod). check:golangci-lint runs it from internal/repocheck.
 version: "2"
@@ -7,9 +7,23 @@ linters:
   enable:
     - gochecknoglobals # MD-13: no package-level mutable variables
     - gocognit # MD-14: cognitive complexity of a function <= 30
+    - forbidigo # C-05: no time.Sleep and no real clock (time.Now) in tests
   settings:
     gocognit:
       min-complexity: 30
+    forbidigo:
+      analyze-types: true # resolves import aliases and dot imports
+      forbid:
+        - pattern: ^time\.Sleep$
+          msg: C-05, no time.Sleep in tests; advance internal/clock instead
+        - pattern: ^time\.Now$
+          msg: C-05, no real clock in tests; inject internal/clock
+  exclusions:
+    rules:
+      - path-except: _test\.go$ # C-05 constrains tests only
+        linters: [forbidigo]
+      - path: ^internal/clock/ # the clock package is where real time lives
+        linters: [forbidigo]
 issues:
   max-issues-per-linter: 0 # report every issue, never truncate
   max-same-issues: 0

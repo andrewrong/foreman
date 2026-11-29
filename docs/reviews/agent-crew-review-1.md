@@ -1,4 +1,5 @@
 # foreman 设计评审（第 1 轮）：以 agent-crew 的实际经验对照
+<!-- docpath:ignore-file: cites paths of the agent-crew repository -->
 
 评审对象：`spec/constitution.yaml`（C-01..C-13）、`spec/decisions.yaml`（D-001..D-034）、`spec/open-questions.yaml`（Q-004、Q-005）、`spec/design/*.yaml`（11 个）。
 `ruby tools/smcheck.rb` 输出 `configs=101 events=29 rows=63 (expanded 68)` 与 `OK`，所以本文不质疑状态表的穷举性，只质疑它没覆盖的东西。
