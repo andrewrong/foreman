@@ -2,6 +2,8 @@ package repocheck
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -214,6 +216,87 @@ func TestModuleDeps(t *testing.T) {
 	}
 	for _, s := range v {
 		t.Error(s)
+	}
+}
+
+// hasGoCode reports whether dir holds a .go file. Test-only packages count:
+// the e2e packages hold scenario tests only (modules.yaml, D-093).
+func hasGoCode(dir string) bool {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range ents {
+		n := e.Name()
+		if !e.IsDir() && strings.HasSuffix(n, ".go") {
+			return true
+		}
+	}
+	return false
+}
+
+// packageExistenceViolations implements MD-15 (D-111): a listed package has
+// code or is planned, and a planned package has no code yet.
+func packageExistenceViolations(root string) ([]string, error) {
+	mods, err := loadModules(root)
+	if err != nil {
+		return nil, err
+	}
+	planned := map[string]bool{}
+	for _, p := range mods.Planned {
+		planned[p.Package] = true
+	}
+	var out []string
+	for _, m := range mods.Modules {
+		for _, pkg := range m.Packages {
+			code := hasGoCode(filepath.Join(root, filepath.FromSlash(pkg)))
+			switch {
+			case !code && !planned[pkg]:
+				out = append(out, fmt.Sprintf("MD-15: %s has no Go files and is not in planned", pkg))
+			case code && planned[pkg]:
+				out = append(out, fmt.Sprintf("MD-15: %s is in planned but already has code; remove it from planned", pkg))
+			}
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+func TestModulesPackagesExistOrPlanned(t *testing.T) {
+	v, err := packageExistenceViolations(repoRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range v {
+		t.Error(s)
+	}
+}
+
+func TestModulesPackagesDetectsViolations(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"spec/design/modules.yaml": `
+modules:
+  - { module: a, layer: 0, uses: [], packages: [internal/a/ok, internal/a/missing, internal/a/stale, internal/a/later] }
+planned:
+  - { package: internal/a/later, by: "x" }
+  - { package: internal/a/stale, by: "x" }
+`,
+		"internal/a/ok/p.go":    "package p\n",
+		"internal/a/stale/p.go": "package p\n",
+	})
+	v, err := packageExistenceViolations(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(v, "\n")
+	for _, want := range []string{"internal/a/missing has no", "internal/a/stale is in planned"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing violation %q in\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "internal/a/ok") || strings.Contains(got, "internal/a/later") {
+		t.Errorf("unexpected violation:\n%s", got)
 	}
 }
 

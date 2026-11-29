@@ -26,9 +26,15 @@ type limits struct {
 	File    int `yaml:"file_lines"`
 }
 
+type plannedPkg struct {
+	Package string `yaml:"package"`
+	By      string `yaml:"by"`
+}
+
 type modulesFile struct {
-	Modules       []moduleDef `yaml:"modules"`
-	PackageLimits limits      `yaml:"package_limits"`
+	Modules       []moduleDef  `yaml:"modules"`
+	Planned       []plannedPkg `yaml:"planned"`
+	PackageLimits limits       `yaml:"package_limits"`
 }
 
 // repoRoot walks up from the working directory to the directory with go.mod.

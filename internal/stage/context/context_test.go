@@ -66,7 +66,7 @@ func TestContextReviewerOmitsCoderMaterial(t *testing.T) {
 	in.LastFailure = &Failure{LogTail: "coder-note-leak"}
 	in.OpenFindings = []FindingLine{{"F1", "blocking", "a.go:3", "bad", "fixed"}}
 	out := Render(in)
-	for _, banned := range []string{"X1 answer", "coder-note-leak", "## Other steps", "no new deps", "## Relevant files"} {
+	for _, banned := range []string{"X1 answer", "coder-note-leak", "## Other steps", "## Relevant files"} {
 		if strings.Contains(out, banned) {
 			t.Errorf("reviewer context contains %q", banned)
 		}
@@ -75,5 +75,22 @@ func TestContextReviewerOmitsCoderMaterial(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("reviewer context lacks %q", want)
 		}
+	}
+}
+
+func TestReviewerSeesBoundaries(t *testing.T) {
+	in := sample()
+	in.Role = "reviewer"
+	in.Boundaries = []string{"do not delete testdata/fixtures"}
+	out := Render(in)
+	if !strings.Contains(out, "Boundaries:\n- do not delete testdata/fixtures") {
+		t.Errorf("reviewer context lacks the boundaries:\n%s", out)
+	}
+	if idx(out, "Boundaries:") > idx(out, "## Current step") {
+		t.Error("boundaries belong to the requirement section")
+	}
+	in.Boundaries = nil
+	if strings.Contains(Render(in), "Boundaries:") {
+		t.Error("empty boundaries must not render a heading")
 	}
 }

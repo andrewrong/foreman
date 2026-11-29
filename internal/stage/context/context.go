@@ -63,8 +63,9 @@ type Input struct {
 }
 
 // Render returns context.md. The reviewer gets the reduced form of
-// role_overrides.reviewer: constitution, goal and outcome, the step's
+// role_overrides.reviewer: constitution, goal, outcome and boundaries, the step's
 // acceptance, the diff and the open findings; nothing the coder wrote (ACR-15).
+// Boundaries are the requirement's, not the coder's, so the reviewer sees them (D-111).
 func Render(in Input) string {
 	var b strings.Builder
 	section := func(title string, lines ...string) {
@@ -85,7 +86,7 @@ func Render(in Input) string {
 	for _, a := range in.Outcome {
 		req = append(req, fmt.Sprintf("- %s: %s", a.ID, a.EARS))
 	}
-	if !reviewer && len(in.Boundaries) > 0 {
+	if len(in.Boundaries) > 0 {
 		req = append(req, "Boundaries:")
 		req = append(req, bullets(in.Boundaries)...)
 	}
