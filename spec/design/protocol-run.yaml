@@ -43,6 +43,7 @@ files:
     order_rule: "稳定内容在前（宪法、语言规则、Spec），变化内容在后，便于同一需求连续会话命中提示词缓存"
     role_overrides:
       reviewer: "只含：宪法、Spec 的 goal、outcome 与 boundaries（D-111）、当前步骤 acceptance、自 last_reviewed_sha（work 步骤取 E-STEP，integrate 取 E-PR；首轮为步骤起点）起的 diff、未关闭 findings。不含 coder 的 note、evidence、discoveries 原文（避免锚定，ACR-15）"
+      rescuer: "需求笔记（D-112）：程序从已存数据拼成固定四节，不由模型撰写，不按时间流水排列——① 目标与约束：goal、outcome、boundaries、当前步骤 acceptance；② 关键决定：计划中每个步骤一行（id、goal），本需求此前每次救援的 decision 与 guidance 一行；③ 已排除的路：救援范围内每个已结束的 coder/reviewer Run 一行（role、model、outcome、note 前 200 字符），未关闭的 blocking finding 每条一行，最近一次检查失败的测试名与日志尾部 ≤ 80 行；④ 当前状态：各步骤 state/stage/reason，计数器当前值与上限，本次救援的触发原因（append_trigger_to_rescuer_input）。每节行数有上限，超出时保留最新的并注明省略条数；总长 ≤ 12k token（test:rescuer-notebook-sections）"
       reviewer_rules: "diff 触及 boundaries 所列内容时给 severity blocking 的 finding，location 指向触及处（D-111；test:reviewer-sees-boundaries）；round ≥ 2 时 location 不在本轮 delta 内的新 finding 一律存为 minor；去重键 (path, close_when 哈希)，重复的不入库"
 
   - id: PF-TODO
