@@ -125,6 +125,9 @@ tests:
 - name: test:failed-run-kept
   covers:
   - D-108
+- name: test:failure-fallback-multi-project
+  covers:
+  - D-110
 - name: test:failure-routing
   covers:
   - D-105
@@ -409,6 +412,7 @@ not_in_code:
 - test:backup-rotation
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
+- test:failure-fallback-multi-project
 - test:feedback-report-generated
 - test:guardrail-improve-evidence
 - test:guardrail-reviewer-metric-split
