@@ -230,6 +230,9 @@ tests:
   - D-099
   - forge:FG-1
   - forge:FG-6
+- name: test:modules-packages-exist-or-planned
+  covers:
+  - modules:MD-15
 - name: test:multi-project-schedule
   covers:
   - D-100
@@ -297,6 +300,9 @@ tests:
 - name: test:result-text-cut-to-limit
   covers:
   - D-107
+- name: test:retry-context-carries-prior-notes
+  covers:
+  - protocol-run:PF-CTX
 - name: test:retry-model-escalation
   covers:
   - D-044
@@ -304,6 +310,10 @@ tests:
 - name: test:reviewer-context-delta-only
   covers:
   - D-046
+- name: test:reviewer-sees-boundaries
+  covers:
+  - D-111
+  - protocol-run:PF-CTX
 - name: test:run-config-snapshot
   covers:
   - C-13
@@ -419,7 +429,10 @@ not_in_code:
 - test:guardrail-improve-evidence
 - test:guardrail-reviewer-metric-split
 - test:l0-covers-l1
+- test:modules-packages-exist-or-planned
 - test:nightly-flaky-rerun
 - test:profile-selected-by-extension
+- test:retry-context-carries-prior-notes
+- test:reviewer-sees-boundaries
 - test:selfupdate-rollback
 - test:web-no-github-import

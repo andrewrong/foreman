@@ -751,3 +751,9 @@ decisions:
     statement: "多项目下的失败兜底：① 全局熔断——模型鉴权失败（会话输出含 Not logged in、401、invalid api key 等，特征表为代码常量）立即触发；或 30 分钟内两个及以上项目出现 D-105 环境类失败时触发。触发后所有项目暂停派发新的会话与 L0（运行中的不打断），只追加一条 foreman 问题记录并显示在 foreman status 顶部，不发 Telegram；foremand 以不同版本或配置重启、或开发会话执行 foreman resume-all 后解除。② 暂停分流——H5（救援连续失败）与 H7（基础设施故障达上限）属于技术问题，不再发 Telegram 询问 owner，改为写入 foreman 问题记录并在 foreman status 显示为等待开发会话；H1、H2、H3、H4、H6 仍询问 owner。③ 处理命令——foreman resume <req> 与 foreman cancel <req> 经 Unix socket API 回答该需求当前的暂停询问（等同 answer=resume / answer=drop，沿用现有状态机行；cancel 关闭该需求的 PR 并删除远端分支）；对没有暂停询问的需求，cancel 先使其进入暂停再回答 drop；只读模式（daemon 未运行）下拒绝执行。原因：owner 无法判断 AI 写的代码为什么失败；foreman 自身故障（如模型 token 未读取）会在每个项目各自重试、成倍浪费；optdesk R-optdesk-6 需要取消却没有任何命令"
     enforced_by: "test:failure-fallback-multi-project"
     status: active
+
+  - id: D-111
+    date: 2026-11-29
+    statement: "会话上下文与规格完整性：① reviewer 上下文加入需求 boundaries（owner 或 intake 写的约束，不是 coder 的话，不构成锚定），diff 触及 boundaries 时给 blocking finding；原 reviewer 只见 goal 与 outcome，optdesk R-optdesk-5 的修复步骤越界删 fixtures 未被拦下。② coder 重试时上下文带本步骤最近 2 次 coder Run 的 note 与结局，避免升级到 Opus 后重新摸索；reviewer 仍不见 note（ACR-15）。③ MD-15：modules.yaml 列出的 package 必须已有代码或登记在 planned 中；原因：internal/role/rescuer 列在 modules 中却从未排入任务，重试耗尽后救援 Run 永远 pending，2 小时后转 H5，直到 2026-11-29 才发现"
+    enforced_by: "test:reviewer-sees-boundaries"
+    status: active

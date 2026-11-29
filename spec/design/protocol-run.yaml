@@ -34,6 +34,7 @@ files:
       - "其他步骤：每个一行"
       - "已有 discoveries 与已回答的 unknowns"
       - "上一次失败（如有）：kind=check 的未关闭 Finding，失败测试名 + 日志尾部 ≤ 80 行，已脱敏（ACR-01；test:check-fail-reaches-next-context）"
+      - "之前的尝试（重试时）：本步骤最近 2 次 coder Run 的 note 与结局（outcome、事件名），每条 ≤ 500 字符（D-111；test:retry-context-carries-prior-notes）"
       - "未关闭的 findings（如有）"
       - "可用资源（access.yaml context_pack_section）"
       - "相关文件路径（程序列出）"
@@ -41,8 +42,8 @@ files:
       - "触及 package 的行数余量：非测试行、测试行、距 C-03 上限（程序生成，ACR-27）"
     order_rule: "稳定内容在前（宪法、语言规则、Spec），变化内容在后，便于同一需求连续会话命中提示词缓存"
     role_overrides:
-      reviewer: "只含：宪法、Spec 的 goal 与 outcome、当前步骤 acceptance、自 last_reviewed_sha（work 步骤取 E-STEP，integrate 取 E-PR；首轮为步骤起点）起的 diff、未关闭 findings。不含 coder 的 note、evidence、discoveries 原文（避免锚定，ACR-15）"
-      reviewer_rules: "round ≥ 2 时 location 不在本轮 delta 内的新 finding 一律存为 minor；去重键 (path, close_when 哈希)，重复的不入库"
+      reviewer: "只含：宪法、Spec 的 goal、outcome 与 boundaries（D-111）、当前步骤 acceptance、自 last_reviewed_sha（work 步骤取 E-STEP，integrate 取 E-PR；首轮为步骤起点）起的 diff、未关闭 findings。不含 coder 的 note、evidence、discoveries 原文（避免锚定，ACR-15）"
+      reviewer_rules: "diff 触及 boundaries 所列内容时给 severity blocking 的 finding，location 指向触及处（D-111；test:reviewer-sees-boundaries）；round ≥ 2 时 location 不在本轮 delta 内的新 finding 一律存为 minor；去重键 (path, close_when 哈希)，重复的不入库"
 
   - id: PF-TODO
     name: todo.json

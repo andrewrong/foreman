@@ -49,6 +49,20 @@ allowed_deps:   # 除"低层可被高层导入"之外的额外限制
   - { rule: "（D-078 起 pipeline 不再导入 stage、role：通过自身定义的接口调度，具体实现由 cli 注入）layer 3 跨模块的边只有：role → stage（只限 internal/stage/context）。stage、role、prod 不导入 pipeline：执行后返回事件值（类型在 layer 0 的 internal/spec/model），由 sched 交给 state.Transition（C-01）", id: MD-7 }
   - { rule: "internal/pipeline/state 不导入 pipeline 模块内其它 package（保持状态转移纯净），唯一例外是纯计算的叶子 internal/pipeline/state/decide（D-099）；internal/pipeline/state/tablegen 是生成器（go:generate 运行的 main 包），读 spec/design/state-machine.yaml 生成 decide 包内的 table_gen.go，任何 package 不得导入它", id: MD-8 }
   - { rule: "layer 1 跨模块的边只有：config → store（config/revision 写 global.db）", id: MD-9 }
+  - { rule: "modules 中列出的每个 package 必须已有 Go 代码，或列在 planned 中并写明由哪个任务或阶段实现；两者都不满足即失败（D-111；test:modules-packages-exist-or-planned）", id: MD-15 }
+
+planned:   # MD-15：已列出、尚无代码的 package
+  - { package: internal/role/rescuer,    by: "救援角色任务（docs/dev/plan.md）" }
+  - { package: internal/pipeline/escalate, by: "救援角色任务：核对上限与救援路由是否已在 state 中实现，已实现则从 modules 删除" }
+  - { package: internal/role/shared,     by: "首个需要共用代码的 role 任务" }
+  - { package: internal/role/improver,   by: "phase v2（D-010）" }
+  - { package: internal/report/feedback, by: "反馈报告任务（v1，未排期）" }
+  - { package: internal/report/metrics,  by: "指标任务（v1，未排期）" }
+  - { package: internal/report/improve,  by: "phase v2（D-010）" }
+  - { package: internal/prod/tools,      by: "线上只读访问任务（prod-access.yaml，未排期）" }
+  - { package: internal/prod/actions,    by: "线上只读访问任务（prod-access.yaml，未排期）" }
+  - { package: internal/prod/audit,      by: "线上只读访问任务（prod-access.yaml，未排期）" }
+  - { package: internal/web,             by: "web 任务（未排期）" }
 
 package_limits:   # C-03
   non_test_lines: 3000
