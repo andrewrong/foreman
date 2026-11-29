@@ -2,6 +2,8 @@
 
 foreman 是 agent-crew 的 Go 重写：程序驱动的 AI 开发流水线。spec/ 是唯一权威来源。
 
+- 与 owner 交流用中文；必要时用英文术语
+
 ## 先读
 - spec/constitution.yaml（C-01..C-13，硬约束）
 - spec/design/modules.yaml（模块、package、依赖方向、行数上限）
