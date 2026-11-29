@@ -13,22 +13,27 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
-	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 )
 
-// fakeCleaner records what Cancel does on GitHub.
-type fakeCleaner struct{ closed, deleted []string }
+// fakeCleaner records what the scheduler's cleanup of a dropped requirement
+// does to the forge and to the disk.
+type fakeCleaner struct{ closed, deleted, removed []string }
 
-func (f *fakeCleaner) PRClose(_ context.Context, _ ops.Call, r ops.Repo, n int) error {
-	f.closed = append(f.closed, r.String()+"#"+strconv.Itoa(n))
+func (f *fakeCleaner) RemoveSessionRepo(dir string) error {
+	f.removed = append(f.removed, dir)
 	return nil
 }
 
-func (f *fakeCleaner) RefDelete(_ context.Context, _ ops.Call, r ops.Repo, branch string) error {
-	f.deleted = append(f.deleted, r.String()+":"+branch)
+func (f *fakeCleaner) PRClose(_ context.Context, reqID string, n int) error {
+	f.closed = append(f.closed, reqID+"#"+strconv.Itoa(n))
+	return nil
+}
+
+func (f *fakeCleaner) RefDelete(_ context.Context, reqID, branch string) error {
+	f.deleted = append(f.deleted, reqID+":"+branch)
 	return nil
 }
 
@@ -245,7 +250,7 @@ func ffDevHolds(t *testing.T) {
 		t.Error("resume answered an ask that has no resume option")
 	}
 
-	// cancel answers drop, closes the PR and deletes the remote branch.
+	// cancel answers drop; the next scheduler pass closes the PR and deletes the remote branch.
 	r.holdAsk("R-a-1", "H7")
 	exec := func(q string, args ...any) {
 		if err := r.stores.Work.Write(ctx, func(tx *sql.Tx) error { _, e := tx.Exec(q, args...); return e }); err != nil {
@@ -263,7 +268,8 @@ func ffDevHolds(t *testing.T) {
 	if got := r.query(`SELECT state FROM steps WHERE id = 'R-a-1/S1'`); got != "dropped" {
 		t.Errorf("step after cancel: %s", got)
 	}
-	if len(r.clean.closed) != 1 || r.clean.closed[0] != "acme/a#7" || len(r.clean.deleted) != 1 {
+	r.tick() // the scheduler's reconciler row for dropped requirements
+	if len(r.clean.closed) != 1 || r.clean.closed[0] != "R-a-1#7" || len(r.clean.deleted) != 1 {
 		t.Errorf("remote cleanup: closed %v, deleted %v", r.clean.closed, r.clean.deleted)
 	}
 	if _, err := r.app.Cancel(ctx, "R-a-1"); err == nil {

@@ -145,7 +145,6 @@ type App struct {
 	log        *slog.Logger // nil: lines go to LoopOptions.Out
 	issues     *issueLog    // the foreman issue log (D-105 1)
 	breaker    *breaker     // the global circuit breaker (D-110 1); nil in tests that do not look at it
-	cleaner    remoteCleaner
 	healthBusy atomic.Bool
 	healthWG   sync.WaitGroup
 }

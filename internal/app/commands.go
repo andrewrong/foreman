@@ -7,23 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
-	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
-	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // The commands of the development session (D-110 3), served on the socket:
 // `foreman resume <req>`, `foreman cancel <req>` and `foreman resume-all`.
-
-// remoteCleaner is what Cancel needs of GitHub: ops.Ops (OP-13, OP-14).
-type remoteCleaner interface {
-	PRClose(ctx context.Context, call ops.Call, r ops.Repo, n int) error
-	RefDelete(ctx context.Context, call ops.Call, r ops.Repo, branch string) error
-}
 
 // heldAsk is the oldest open ask of a requirement.
 type heldAsk struct {
@@ -110,44 +101,9 @@ func (a *App) Cancel(ctx context.Context, req string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	msg := fmt.Sprintf("已取消 %s（%s）", req, how)
-	if warn := a.cleanRemote(ctx, req); len(warn) > 0 {
-		msg += "；" + strings.Join(warn, "；")
-	}
-	return msg, nil
-}
-
-// cleanRemote closes the requirement's open PR and deletes its remote branch
-// (reconciler: a dropped requirement with a PR or remote branch). A missing PR
-// or branch is nothing to do; a failure is returned as a warning, the drop
-// itself stands.
-func (a *App) cleanRemote(ctx context.Context, req string) (warnings []string) {
-	p := a.projectOf(req)
-	if p == nil || a.cleaner == nil {
-		return nil
-	}
-	var branch string
-	var number sql.NullInt64
-	var prState sql.NullString
-	err := a.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT r.branch, p.number, p.state FROM requirements r
-			LEFT JOIN pull_requests p ON p.req_id = r.id WHERE r.id = ?`, req).Scan(&branch, &number, &prState)
-	})
-	if err != nil {
-		return []string{"未能读取 PR 与分支：" + err.Error()}
-	}
-	call := ops.Call{Priority: gate.P1, Caller: gate.Caller{Project: p.ProjectID, RequirementID: req, Role: "foreman"}}
-	if number.Valid && number.Int64 > 0 && prState.String != "merged" && prState.String != "closed" {
-		if err := a.cleaner.PRClose(ctx, call, p.Repo, int(number.Int64)); err != nil {
-			warnings = append(warnings, fmt.Sprintf("关闭 PR #%d 失败：%v", number.Int64, err))
-		}
-	}
-	if branch != "" && number.Valid {
-		if err := a.cleaner.RefDelete(ctx, call, p.Repo, branch); err != nil {
-			warnings = append(warnings, fmt.Sprintf("删除远端分支 %s 失败：%v", branch, err))
-		}
-	}
-	return warnings
+	// The PR, the remote branch and the session repo are the scheduler's to
+	// clean up (the reconciler row for dropped requirements), on its next pass.
+	return fmt.Sprintf("已取消 %s（%s）", req, how), nil
 }
 
 func (a *App) projectOf(req string) *Project {

@@ -143,7 +143,7 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 	// The owner's inbox first (D-092), so a draft submitted now is scheduled
 	// in this same round. A failing inbox does not hold the other phases back.
 	progressed, ierr := s.Drafts().Inbox(ctx)
-	for _, phase := range []func(context.Context) (bool, error){s.plan, s.intake, s.derive, s.wake, s.dispatch, s.reconcile} {
+	for _, phase := range []func(context.Context) (bool, error){s.cleanup, s.plan, s.intake, s.derive, s.wake, s.dispatch, s.reconcile} {
 		p, err := phase(ctx)
 		progressed = progressed || p
 		if err != nil {
@@ -151,6 +151,17 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 		}
 	}
 	return progressed, ierr
+}
+
+// cleanup is the reconciler row for dropped requirements (lifecycle.CleanDropped).
+// It never fails and is not held back by Halted: it only removes things.
+func (s *Scheduler) cleanup(ctx context.Context) (bool, error) {
+	return lifecycle.CleanDropped(ctx, s.d.DB, func(reqID string) lifecycle.Cleaner {
+		if p := s.pj(reqID); p != nil && p.Cleanup != nil {
+			return p.Cleanup
+		}
+		return nil
+	}, s.logf), nil
 }
 
 func (s *Scheduler) logf(format string, args ...any) {

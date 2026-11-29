@@ -29,6 +29,10 @@ type Project struct {
 	Integrate IntegrateStage
 	Merge     MergeStage
 
+	// Cleanup, if set, removes what a dropped requirement of this project left
+	// behind (session repo, pull request, remote branch).
+	Cleanup lifecycle.Cleaner
+
 	// CodeOpen, if set, is asked before a code step of this project is
 	// dispatched; false keeps the step queued (D-104: the project's default
 	// branch fails its own L0, so a session's L0 failures would be the base's).

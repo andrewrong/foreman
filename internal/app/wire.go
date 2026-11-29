@@ -155,7 +155,6 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	} else if cleared {
 		a.say(io.Discard, "breaker: cleared, the daemon starts with another version or configuration")
 	}
-	a.cleaner = a.Ops
 	var projects []sched.Project
 	for _, pc := range cfg.projectConfigs() {
 		p, sp, err := a.wireProject(ctx, cfg.forProject(pc), sh)
@@ -251,6 +250,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		Intake:    authWatch{newIntakeStage(roleStage), cfg.Project, a.breaker},
 		Check:     check,
 		Integrate: integrateStage{integ: p.Integ, ops: a.Ops, repo: cfg.Repo, bodyAppend: cfg.PRBodyAppend, bodyMustMatch: cfg.PRBodyMustMatch},
+		Cleanup:   projectCleaner{ops: a.Ops, project: cfg.Project, repo: cfg.Repo},
 		Merge:     mergeStage{ops: a.Ops, repo: cfg.Repo, integ: p.Integ, mirror: p.Mirror, guardrails: cfg.Guardrails, coAuthor: sh.session},
 	}, nil
 }

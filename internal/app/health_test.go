@@ -136,7 +136,7 @@ func newHealthRig(t *testing.T) *healthRig {
 	meters := meter.NewStore()
 	project := func(name string, st *healthStages, open func() bool) sched.Project {
 		return sched.Project{Name: name, Forge: healthForge{}, Workspace: healthWorkspace{}, Code: st, Review: &healthStages{},
-			Check: healthCheck{}, Integrate: healthIntegrate{}, Merge: healthMerge{}, CodeOpen: open}
+			Check: healthCheck{}, Integrate: healthIntegrate{}, Merge: healthMerge{}, CodeOpen: open, Cleanup: r.clean}
 	}
 	r.sched, err = sched.New(sched.Deps{DB: stores.Work, Engine: eng, Clock: clk, Halted: r.brk.halted,
 		Gate: gate.New(gate.Options{Clock: clk, Config: mc, Meters: meters, Ledger: ledger.New()}), Meters: meters,
@@ -144,7 +144,7 @@ func newHealthRig(t *testing.T) *healthRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.app = &App{Sched: r.sched, Stores: stores, Engine: eng, issues: r.issues, breaker: r.brk, cleaner: r.clean, Projects: []*Project{{ProjectID: "a", health: ha, Repo: ops.Repo{Owner: "acme", Name: "a"}}, {ProjectID: "b", Repo: ops.Repo{Owner: "acme", Name: "b"}}}}
+	r.app = &App{Sched: r.sched, Stores: stores, Engine: eng, issues: r.issues, breaker: r.brk, Projects: []*Project{{ProjectID: "a", health: ha, Repo: ops.Repo{Owner: "acme", Name: "a"}}, {ProjectID: "b", Repo: ops.Repo{Owner: "acme", Name: "b"}}}}
 	return r
 }
 
