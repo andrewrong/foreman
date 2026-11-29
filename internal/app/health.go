@@ -67,6 +67,8 @@ type projectHealth struct {
 	// repair routes the failing tests of a non-environment failure to a repair
 	// requirement (D-105 2); nil switches it off.
 	repair func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool
+	// onEnv is told of an environment-class failure (D-110 1); nil in tests.
+	onEnv func()
 
 	mu  sync.Mutex
 	rec *healthRecord
@@ -225,6 +227,9 @@ func (h *projectHealth) route(ctx context.Context, rec healthRecord, res stagech
 	switch {
 	case rec.OK:
 	case rec.Env:
+		if h.onEnv != nil {
+			h.onEnv()
+		}
 		if h.issues != nil {
 			why := rec.Detail
 			if sig := stagecheck.EnvSignature(rec.LogTail); sig != "" {
@@ -287,6 +292,9 @@ func (a *App) HealthLines() []string {
 // reports whether a check ran. A failing check is logged to out and gates the
 // project's code steps; nothing is sent to the owner.
 func (a *App) HealthTick(ctx context.Context, out io.Writer) bool {
+	if a.breaker != nil && a.breaker.halted() {
+		return false // a health check is an L0 run (D-110 1)
+	}
 	for _, p := range a.Projects {
 		if p.health == nil {
 			continue

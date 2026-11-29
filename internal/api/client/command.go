@@ -1,0 +1,71 @@
+package client
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/api/server"
+)
+
+// ErrDaemonDown is returned by a command when no daemon answers on the
+// socket: commands change state, so there is no read-only mode for them.
+var ErrDaemonDown = errors.New("the daemon is not running (status is read-only); start foreman daemon first")
+
+// Resume answers the open hold ask of req with resume (D-110 3).
+func Resume(ctx context.Context, socket, req string) (string, error) {
+	return post(ctx, socket, server.ResumePath, server.Command{Req: req})
+}
+
+// Cancel drops req: it answers its open hold ask with drop, or terminates it
+// when it has none (D-110 3).
+func Cancel(ctx context.Context, socket, req string) (string, error) {
+	return post(ctx, socket, server.CancelPath, server.Command{Req: req})
+}
+
+// ResumeAll closes the global circuit breaker (D-110 1).
+func ResumeAll(ctx context.Context, socket string) (string, error) {
+	return post(ctx, socket, server.ResumeAllPath, server.Command{})
+}
+
+func post(ctx context.Context, socket, path string, body server.Command) (string, error) {
+	hc := &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+		},
+	}}
+	defer hc.CloseIdleConnections()
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://foreman"+path, bytes.NewReader(raw))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := hc.Do(req)
+	if err != nil {
+		var op *net.OpError
+		if errors.As(err, &op) && op.Op == "dial" {
+			return "", ErrDaemonDown
+		}
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return "", fmt.Errorf("daemon refused (%s): %s", resp.Status, bytes.TrimSpace(msg))
+	}
+	var r server.Reply
+	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
+		return "", fmt.Errorf("decode reply: %w", err)
+	}
+	return r.Message, nil
+}

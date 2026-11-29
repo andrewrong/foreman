@@ -230,7 +230,7 @@ func TestTelegramAskMessage(t *testing.T) {
 		t.Errorf("chat_id = %v", m["chat_id"])
 	}
 	buttons := m["reply_markup"].(map[string]any)["inline_keyboard"].([]any)[0].([]any)
-	if len(buttons) != 3 { // H5: resume, replan, terminate requirement
+	if len(buttons) != 3 { // resume, replan, terminate requirement
 		t.Fatalf("%d buttons", len(buttons))
 	}
 	first := buttons[0].(map[string]any)

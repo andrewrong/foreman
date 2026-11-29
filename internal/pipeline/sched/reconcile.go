@@ -199,6 +199,9 @@ func (s *Scheduler) runReview(ctx context.Context, st stepRow, req reqRow, run r
 }
 
 func (s *Scheduler) runCheck(ctx context.Context, st stepRow, req reqRow, run runRow) (*model.Event, error) {
+	if s.halted() {
+		return nil, nil // D-110 1: no new L0 while the breaker is open
+	}
 	if lease, err := s.leaseFor(ctx, st, req); err != nil || lease == nil {
 		return nil, err // Gate wait: try again next Tick
 	}

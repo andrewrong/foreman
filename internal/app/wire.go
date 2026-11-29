@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -47,6 +48,7 @@ type ProjectConfig struct {
 // the Gate, the stores) lives on App.
 type Project struct {
 	ProjectID string
+	Repo      ops.Repo
 	Mirror    *session.Mirror
 	Integ     *integrate.Dir
 	CacheDir  string // FOREMAN_HOME/cache/<project>, the warm cache master
@@ -145,6 +147,14 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	a.issues = newIssueLog(cfg.Home, cfg.Clock)
 	a.issues.log = cfg.Log
 	a.log = cfg.Log
+	a.breaker = newBreaker(a.Stores.Global, cfg.Clock, a.issues, foremanVersion(), breakerConfig(cfg))
+	a.breaker.logf = logfOr(cfg.Logf)
+	if cleared, err := a.breaker.load(ctx); err != nil {
+		return err
+	} else if cleared {
+		a.say(io.Discard, "breaker: cleared, the daemon starts with another version or configuration")
+	}
+	a.cleaner = a.Ops
 	var projects []sched.Project
 	for _, pc := range cfg.projectConfigs() {
 		p, sp, err := a.wireProject(ctx, cfg.forProject(pc), sh)
@@ -156,7 +166,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	a.Project = a.Projects[0]
 	a.Sched, err = sched.New(sched.Deps{
 		DB: a.Stores.Work, Engine: a.Engine, Clock: cfg.Clock, Gate: a.Gate, Meters: a.Meters,
-		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: launchProcs{},
+		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: launchProcs{}, Halted: a.breaker.halted,
 		IntakeModel: intakeModel(cfg), Constitution: cfg.Constitution, OnTransition: cfg.OnTransition, Logf: cfg.Logf, Log: cfg.Log,
 	})
 	return err
@@ -165,7 +175,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 // wireProject opens the mirror and the integration directory of one project
 // and builds its stages. cfg is the Config of that project (forProject).
 func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project, sched.Project, error) {
-	p := &Project{ProjectID: cfg.Project, CacheDir: filepath.Join(cfg.Home, "cache", cfg.Project)}
+	p := &Project{ProjectID: cfg.Project, Repo: cfg.Repo, CacheDir: filepath.Join(cfg.Home, "cache", cfg.Project)}
 	var err error
 	mirrorDir := session.MirrorDir(cfg.Home, cfg.Project)
 	if _, serr := os.Stat(mirrorDir); serr == nil {
@@ -222,7 +232,9 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	p.health.repair = func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool {
 		return rep.report(ctx, cfg.Project, step, fs)
 	}
-	check.routing = routing{project: cfg.Project, health: p.health, issues: a.issues, repairs: rep}
+	onEnv := func() { a.breaker.envFailure(cfg.Project) }
+	p.health.onEnv = onEnv
+	check.routing = routing{project: cfg.Project, health: p.health, issues: a.issues, repairs: rep, onEnv: onEnv}
 	if err := p.health.load(ctx); err != nil {
 		return nil, sched.Project{}, err
 	}
@@ -232,10 +244,10 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		Slots:     sched.Slots{REST: client.ResREST, Write: client.ResWrite, Merge: MergeSlot(cfg.Repo)},
 		Forge:     forgeAdapter{ops: a.Ops, repo: cfg.Repo, integ: p.Integ},
 		Workspace: workspaceAdapter{git: a.Git, mirror: p.Mirror, integ: p.Integ, ident: sh.session},
-		Code:      stage(ctxmd.CoderPrompt(), codeFinish),
-		Review:    stage(ctxmd.ReviewerPrompt(), merger.finish),
-		Plan:      newPlannerStage(roleStage),
-		Intake:    newIntakeStage(roleStage),
+		Code:      authWatch{stage(ctxmd.CoderPrompt(), codeFinish), cfg.Project, a.breaker},
+		Review:    authWatch{stage(ctxmd.ReviewerPrompt(), merger.finish), cfg.Project, a.breaker},
+		Plan:      authWatch{newPlannerStage(roleStage), cfg.Project, a.breaker},
+		Intake:    authWatch{newIntakeStage(roleStage), cfg.Project, a.breaker},
 		Check:     check,
 		Integrate: integrateStage{integ: p.Integ, ops: a.Ops, repo: cfg.Repo, bodyAppend: cfg.PRBodyAppend, bodyMustMatch: cfg.PRBodyMustMatch},
 		Merge:     mergeStage{ops: a.Ops, repo: cfg.Repo, integ: p.Integ, mirror: p.Mirror, guardrails: cfg.Guardrails, coAuthor: sh.session},

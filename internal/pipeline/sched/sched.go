@@ -66,6 +66,11 @@ type Deps struct {
 
 	Constitution string
 
+	// Halted, if set, is asked before anything starts a model session or an
+	// L0 run, for every project: true holds all of them back (D-110 1, the
+	// global circuit breaker). Running sessions are not interrupted.
+	Halted func() bool
+
 	// Logf, if set, receives failures that do not stop a requirement (a
 	// remote branch that could not be deleted after the merge, D-094).
 	Logf func(format string, args ...any)
@@ -351,11 +356,18 @@ func (s *Scheduler) dispatchEvent(ctx context.Context, st stepRow, req reqRow, a
 	return ev, lease, nil
 }
 
-// codeOpen is false for a code step of a project whose health gate is closed.
+// codeOpen is false for a code step of a project whose health gate is closed,
+// and, while the global breaker is open (D-110 1), for every step that would
+// start a session or L0.
 func (s *Scheduler) codeOpen(req reqRow, st stepRow) bool {
+	if st.Type != "integrate" && s.halted() && (st.Stage == "code" || st.Stage == "review" || st.Stage == "check") {
+		return false
+	}
 	p := s.pj(req.ID)
 	return st.Stage != "code" || p == nil || p.CodeOpen == nil || p.CodeOpen()
 }
+
+func (s *Scheduler) halted() bool { return s.d.Halted != nil && s.d.Halted() }
 
 // Idle reports whether no Run (session or L0) is pending or running.
 func (s *Scheduler) Idle(ctx context.Context) (bool, error) {

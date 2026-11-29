@@ -78,8 +78,24 @@ func sections(b *strings.Builder, st server.Status) {
 		fmt.Fprintf(b, "  %s  %s  %s  %s  elapsed %s\n", s.RunID, s.Role, m, s.ReqID, dur(st.Now.Sub(s.StartedAt)))
 	}
 
-	fmt.Fprintf(b, "\nwaiting on owner (%d)\n", len(st.Waiting))
+	var owner, dev []server.Wait
 	for _, w := range st.Waiting {
+		if w.Dev {
+			dev = append(dev, w)
+		} else {
+			owner = append(owner, w)
+		}
+	}
+	fmt.Fprintf(b, "\nwaiting on owner (%d)\n", len(owner))
+	waitLines(b, st, owner)
+	if len(dev) > 0 {
+		fmt.Fprintf(b, "\n等待开发会话（%d）：foreman resume <需求> 继续，foreman cancel <需求> 放弃\n", len(dev))
+		waitLines(b, st, dev)
+	}
+}
+
+func waitLines(b *strings.Builder, st server.Status, ws []server.Wait) {
+	for _, w := range ws {
 		line := fmt.Sprintf("  %s  %s  %s", w.Kind, w.ReqID, w.Ref)
 		if w.Text != "" {
 			line += fmt.Sprintf("  %q", w.Text)

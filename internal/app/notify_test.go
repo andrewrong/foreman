@@ -43,7 +43,7 @@ func openAsk(t *testing.T, a *App, id string, content ...*state.AskContent) stri
 	if err := state.InsertRequirement(ctx, a.Stores.Work, r); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Engine.TransitionReq(ctx, a.Stores.Work, id, state.Event{Name: "owner_trigger", Ask: append(content, nil)[0]}); err != nil {
+	if _, err := a.Engine.TransitionReq(ctx, a.Stores.Work, id, state.Event{Name: "owner_trigger", Ask: askOf(content)}); err != nil {
 		t.Fatal(err)
 	}
 	var askID string
@@ -54,6 +54,16 @@ func openAsk(t *testing.T, a *App, id string, content ...*state.AskContent) stri
 		t.Fatal(err)
 	}
 	return askID
+}
+
+// askOf is the ask content of openAsk: the given one, else an H1 ask with
+// resume, replan and terminate. H5 and H7 are no longer sent to the owner
+// (D-110 2), so the default is not one of those.
+func askOf(content []*state.AskContent) *state.AskContent {
+	if len(content) > 0 && content[0] != nil {
+		return content[0]
+	}
+	return &state.AskContent{HItem: "H1", Options: []state.AskOption{{ID: "resume", Label: "resume"}, {ID: "replan", Label: "replan"}, {ID: "drop", Label: "terminate requirement"}}}
 }
 
 func reqHold(t *testing.T, a *App, id string) (h string) {

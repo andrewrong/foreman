@@ -36,6 +36,10 @@ const (
 // issueClassEnv is the class of environment failures (D-105 1).
 const issueClassEnv = "env"
 
+// issueClassHold is the class of the entry of a technical hold (H5, H7) that
+// waits for the development session (D-110 2): Command is the ask id.
+const issueClassHold = "hold"
+
 // issueEntry is one line of the issue log.
 type issueEntry struct {
 	Time    string   `json:"time"` // RFC 3339, UTC
@@ -64,6 +68,7 @@ type issueLog struct {
 	mu   sync.Mutex
 	last *issueEntry // the latest line, nil until read or written
 	read bool
+	seen map[string]bool // ask ids of the hold entries (addOnce), nil until read
 }
 
 func newIssueLog(home string, c clock.Clock) *issueLog {
@@ -107,6 +112,27 @@ func (l *issueLog) add(e issueEntry) error {
 		}
 	}
 	return err
+}
+
+// addOnce appends a hold entry unless one for the same ask id (its Command)
+// is already in the log, whatever was logged in between.
+func (l *issueLog) addOnce(e issueEntry) error {
+	l.mu.Lock()
+	if l.seen == nil {
+		l.seen = map[string]bool{}
+		for _, x := range l.entriesLocked() {
+			if x.Class == issueClassHold {
+				l.seen[x.Command] = true
+			}
+		}
+	}
+	if l.seen[e.Command] {
+		l.mu.Unlock()
+		return nil
+	}
+	l.seen[e.Command] = true
+	l.mu.Unlock()
+	return l.add(e)
 }
 
 // entriesLocked reads every line; an unreadable line is skipped.
@@ -159,7 +185,7 @@ func (l *issueLog) lines(unhealthy func(project string) bool) []string {
 	var open []issueEntry
 	for i := len(all) - 1; i >= 0; i-- {
 		e := all[i]
-		if slices.ContainsFunc(open, e.same2) {
+		if e.Class != issueClassEnv || slices.ContainsFunc(open, e.same2) {
 			continue
 		}
 		if e.Where == "health" {

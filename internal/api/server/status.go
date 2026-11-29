@@ -39,8 +39,9 @@ type Status struct {
 	HeartbeatAt   time.Time `json:"heartbeat_at"` // zero: no heartbeat file
 	StartupKnown  bool      `json:"startup_known"`
 	Startup       []string  `json:"startup,omitempty"`
-	Health        []string  `json:"health,omitempty"` // lines of unhealthy projects (D-104)
-	Issues        []string  `json:"issues,omitempty"` // open foreman issues (D-105 1)
+	Breaker       string    `json:"breaker,omitempty"` // why the global circuit breaker is open (D-110 1); empty when closed
+	Health        []string  `json:"health,omitempty"`  // lines of unhealthy projects (D-104)
+	Issues        []string  `json:"issues,omitempty"`  // open foreman issues (D-105 1)
 	Requirements  []Req     `json:"requirements"`
 	Sessions      []Session `json:"sessions"`
 	Waiting       []Wait    `json:"waiting"`
@@ -81,6 +82,9 @@ type Wait struct {
 	Ref      string    `json:"ref"`  // ask id, or the hold name
 	Text     string    `json:"text"` // ask.what, or empty
 	Deadline time.Time `json:"deadline"`
+	// Dev is true for a technical hold (H5, H7): it waits for the development
+	// session, not the owner (D-110 2).
+	Dev bool `json:"dev,omitempty"`
 }
 
 // Cost is the model cost (runs.usage cost_usd) of Runs started today and this
@@ -254,6 +258,7 @@ func loadSessions(ctx context.Context, tx *sql.Tx) ([]Session, error) {
 
 func loadWaiting(ctx context.Context, tx *sql.Tx, reqs []Req) ([]Wait, error) {
 	out := []Wait{}
+	devReqs := map[string]bool{} // requirements whose open ask is a technical hold
 	rows, err := tx.QueryContext(ctx, `SELECT id, req_id, h_item, what, deadline FROM asks WHERE status = 'open' ORDER BY sent_at, id`)
 	if err != nil {
 		return nil, err
@@ -265,7 +270,10 @@ func loadWaiting(ctx context.Context, tx *sql.Tx, reqs []Req) ([]Wait, error) {
 			_ = rows.Close()
 			return nil, err
 		}
-		w.Kind, w.Ref = "ask", w.Ref+" "+h
+		w.Kind, w.Ref, w.Dev = "ask", w.Ref+" "+h, model.DevHold(h)
+		if w.Dev {
+			devReqs[w.ReqID] = true
+		}
 		w.Deadline = parseTime(sql.NullString{String: dl, Valid: true})
 		out = append(out, w)
 	}
@@ -281,7 +289,7 @@ func loadWaiting(ctx context.Context, tx *sql.Tx, reqs []Req) ([]Wait, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, Wait{Kind: "hold", ReqID: r.ID, Ref: r.Hold, Deadline: parseTime(dl)})
+		out = append(out, Wait{Kind: "hold", ReqID: r.ID, Ref: r.Hold, Deadline: parseTime(dl), Dev: devReqs[r.ID]})
 	}
 	return out, nil
 }

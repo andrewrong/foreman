@@ -150,9 +150,14 @@ type routing struct {
 	health  *projectHealth
 	issues  *issueLog
 	repairs *repairs
+	// onEnv is told of every environment-class failure (D-110 1); nil in tests.
+	onEnv func()
 }
 
 func (r routing) Issue(is stagecheck.Issue) {
+	if r.onEnv != nil {
+		r.onEnv()
+	}
 	_ = r.issues.add(issueEntry{Project: r.project, Where: is.Step, Class: issueClassEnv, Command: strings.Join(is.Command, " "),
 		Head: is.Head, Reason: is.Signature, Log: logLines(is.Log)})
 }

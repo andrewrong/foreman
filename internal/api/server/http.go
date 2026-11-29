@@ -18,6 +18,23 @@ import (
 // StatusPath is the route of the status snapshot.
 const StatusPath = "/v1/status"
 
+// Routes of the commands (D-110 3). Resume and Cancel take a Command body.
+const (
+	ResumePath    = "/v1/resume"
+	CancelPath    = "/v1/cancel"
+	ResumeAllPath = "/v1/resume-all"
+)
+
+// Command is the body of a POST to ResumePath or CancelPath.
+type Command struct {
+	Req string `json:"req"`
+}
+
+// Reply is the body of a successful command.
+type Reply struct {
+	Message string `json:"message"`
+}
+
 // SocketName is the socket file inside FOREMAN_HOME/db (D-095).
 const SocketName = "foreman.sock"
 
@@ -42,6 +59,14 @@ type Source struct {
 	// Issues returns the open foreman issues (D-105 1), Chinese lines; nil
 	// when none.
 	Issues func() []string
+	// Breaker returns why the global circuit breaker is open (D-110 1), "" when
+	// it is closed.
+	Breaker func() string
+	// Resume and Cancel answer a requirement's open hold ask with resume or
+	// drop (D-110 3); ResumeAll closes the breaker. Each returns the line
+	// to show the caller; an error is a refusal. A nil func answers 501.
+	Resume, Cancel func(ctx context.Context, req string) (string, error)
+	ResumeAll      func(ctx context.Context) (string, error)
 	// Loc decides "today" and "this week"; nil means time.Local.
 	Loc *time.Location
 }
@@ -75,6 +100,9 @@ func (s Source) Snapshot(ctx context.Context) (Status, error) {
 	if s.Issues != nil {
 		st.Issues = s.Issues()
 	}
+	if s.Breaker != nil {
+		st.Breaker = s.Breaker()
+	}
 	return st, nil
 }
 
@@ -90,6 +118,35 @@ func (s Source) Handler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(st)
 	})
+	post := func(path string, do func(ctx context.Context, req string) (string, error)) {
+		mux.HandleFunc("POST "+path, func(w http.ResponseWriter, r *http.Request) {
+			if do == nil {
+				http.Error(w, "not available", http.StatusNotImplemented)
+				return
+			}
+			var c Command
+			if r.ContentLength != 0 {
+				if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&c); err != nil {
+					http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+					return
+				}
+			}
+			msg, err := do(r.Context(), c.Req)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusConflict)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(Reply{Message: msg})
+		})
+	}
+	post(ResumePath, s.Resume)
+	post(CancelPath, s.Cancel)
+	var all func(ctx context.Context, _ string) (string, error)
+	if s.ResumeAll != nil {
+		all = func(ctx context.Context, _ string) (string, error) { return s.ResumeAll(ctx) }
+	}
+	post(ResumeAllPath, all)
 	return mux
 }
 

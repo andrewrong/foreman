@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
@@ -105,6 +106,8 @@ type healthRig struct {
 	a, b   *healthStages
 	script *scriptedHealth
 	issues *issueLog
+	brk    *breaker
+	clean  *fakeCleaner
 }
 
 // newHealthRig serves two projects with one scheduler; only project a has a
@@ -123,6 +126,9 @@ func newHealthRig(t *testing.T) *healthRig {
 		t.Fatal(err)
 	}
 	r.issues = newIssueLog(r.home, clk)
+	r.brk = newBreaker(stores.Global, clk, r.issues, "v1", "c1")
+	r.clean = &fakeCleaner{}
+	eng := state.NewEngine(clk, state.Config{})
 	ha := r.newHealth("cfg-1")
 	mc := meter.DefaultConfig()
 	mc.SessionSlots = 4
@@ -131,13 +137,13 @@ func newHealthRig(t *testing.T) *healthRig {
 		return sched.Project{Name: name, Forge: healthForge{}, Workspace: healthWorkspace{}, Code: st, Review: &healthStages{},
 			Check: healthCheck{}, Integrate: healthIntegrate{}, Merge: healthMerge{}, CodeOpen: open}
 	}
-	r.sched, err = sched.New(sched.Deps{DB: stores.Work, Engine: state.NewEngine(clk, state.Config{}), Clock: clk,
+	r.sched, err = sched.New(sched.Deps{DB: stores.Work, Engine: eng, Clock: clk, Halted: r.brk.halted,
 		Gate: gate.New(gate.Options{Clock: clk, Config: mc, Meters: meters, Ledger: ledger.New()}), Meters: meters,
 		Home: r.home, Procs: noProcs{}, Projects: []sched.Project{project("a", r.a, ha.Open), project("b", r.b, nil)}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.app = &App{Sched: r.sched, issues: r.issues, Projects: []*Project{{ProjectID: "a", health: ha}, {ProjectID: "b"}}}
+	r.app = &App{Sched: r.sched, Stores: stores, Engine: eng, issues: r.issues, breaker: r.brk, cleaner: r.clean, Projects: []*Project{{ProjectID: "a", health: ha, Repo: ops.Repo{Owner: "acme", Name: "a"}}, {ProjectID: "b", Repo: ops.Repo{Owner: "acme", Name: "b"}}}}
 	return r
 }
 

@@ -1,0 +1,115 @@
+package client
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/api/server"
+)
+
+// serveCommands serves src on a socket under a short temp home and returns the
+// socket path.
+func serveCommands(t *testing.T, src server.Source) string {
+	t.Helper()
+	home, err := os.MkdirTemp("/tmp", "fmc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := server.Listen(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); _ = server.Serve(ctx, ln, src.Handler()) }()
+	t.Cleanup(func() { cancel(); <-done })
+	return server.SocketPath(home)
+}
+
+// D-110 3: resume, cancel and resume-all reach the daemon's handlers over the
+// socket; a refusal comes back as an error; with no daemon they refuse.
+func TestCommandsOverSocket(t *testing.T) {
+	var got []string
+	sock := serveCommands(t, server.Source{
+		Resume: func(_ context.Context, req string) (string, error) {
+			got = append(got, "resume "+req)
+			return "resumed " + req, nil
+		},
+		Cancel: func(_ context.Context, req string) (string, error) {
+			if req == "R-x-9" {
+				return "", errors.New("R-x-9 不存在或已结束")
+			}
+			got = append(got, "cancel "+req)
+			return "cancelled " + req, nil
+		},
+		ResumeAll: func(context.Context) (string, error) { got = append(got, "resume-all"); return "breaker closed", nil },
+	})
+	ctx := context.Background()
+	if msg, err := Resume(ctx, sock, "R-x-1"); err != nil || msg != "resumed R-x-1" {
+		t.Errorf("resume: %q %v", msg, err)
+	}
+	if msg, err := Cancel(ctx, sock, "R-x-2"); err != nil || msg != "cancelled R-x-2" {
+		t.Errorf("cancel: %q %v", msg, err)
+	}
+	if _, err := Cancel(ctx, sock, "R-x-9"); err == nil || !strings.Contains(err.Error(), "不存在或已结束") {
+		t.Errorf("a refusal is not reported: %v", err)
+	}
+	if msg, err := ResumeAll(ctx, sock); err != nil || msg != "breaker closed" {
+		t.Errorf("resume-all: %q %v", msg, err)
+	}
+	if want := "resume R-x-1,cancel R-x-2,resume-all"; strings.Join(got, ",") != want {
+		t.Errorf("handlers called %q, want %q", got, want)
+	}
+
+	dead := filepath.Join(filepath.Dir(sock), "gone.sock")
+	for name, call := range map[string]func() error{
+		"resume":     func() error { _, err := Resume(ctx, dead, "R-x-1"); return err },
+		"cancel":     func() error { _, err := Cancel(ctx, dead, "R-x-1"); return err },
+		"resume-all": func() error { _, err := ResumeAll(ctx, dead); return err },
+	} {
+		if err := call(); !errors.Is(err, ErrDaemonDown) {
+			t.Errorf("%s without a daemon: %v, want ErrDaemonDown", name, err)
+		}
+	}
+}
+
+// An endpoint the daemon has no handler for answers 501, not a panic.
+func TestCommandWithoutHandlerIsRefused(t *testing.T) {
+	sock := serveCommands(t, server.Source{})
+	if _, err := Resume(context.Background(), sock, "R-x-1"); err == nil || !strings.Contains(err.Error(), "501") {
+		t.Errorf("got %v, want a 501 refusal", err)
+	}
+}
+
+// D-110 1 and 2: an open breaker is the first thing `foreman status` shows;
+// technical holds are listed under their own heading, not under the owner's.
+func TestStatusRenderBreakerAndDevHolds(t *testing.T) {
+	st := fixture()
+	if got := Render(st, time.UTC); strings.Contains(got, "全局熔断") || strings.Contains(got, "等待开发会话") {
+		t.Errorf("sections shown without cause:\n%s", got)
+	}
+	st.Breaker = "模型鉴权失败（Not logged in，项目 a）"
+	st.Waiting = []server.Wait{
+		{Kind: "ask", ReqID: "R-a-1", Ref: "Q-a-1 H7", Text: "infra at cap", Dev: true},
+		{Kind: "ask", ReqID: "R-a-2", Ref: "Q-a-2 H1", Text: "budget"},
+	}
+	got := Render(st, time.UTC)
+	i, j := strings.Index(got, "daemon:"), strings.Index(got, "全局熔断：模型鉴权失败（Not logged in，项目 a），所有项目暂停派发")
+	if j < 0 || j < i || j > strings.Index(got, "startup checks") {
+		t.Errorf("breaker line missing or not on top:\n%s", got)
+	}
+	owner := strings.Index(got, "waiting on owner (1)")
+	dev := strings.Index(got, "等待开发会话（1）")
+	if owner < 0 || dev < owner || strings.Index(got, "Q-a-2 H1") > dev || strings.Index(got, "Q-a-1 H7") < dev {
+		t.Errorf("holds under the wrong heading:\n%s", got)
+	}
+}

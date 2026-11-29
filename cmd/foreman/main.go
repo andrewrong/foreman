@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/api/client"
+	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/app"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
@@ -29,10 +30,11 @@ type command func(args []string, stdout, stderr io.Writer) int
 // commands is the registry of subcommands: run dispatches through it and the
 // leak table test (privguard P5) requires an entry for each name.
 func commands() map[string]command {
-	return map[string]command{"version": runVersion, "daemon": runDaemon, "status": runStatus}
+	return map[string]command{"version": runVersion, "daemon": runDaemon, "status": runStatus,
+		"resume": runResume, "cancel": runCancel, "resume-all": runResumeAll}
 }
 
-const usage = "usage: foreman version | daemon | status"
+const usage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
@@ -78,5 +80,48 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "foreman status: %v\n", err)
 		return 1
 	}
+	return 0
+}
+
+// runResume and runCancel answer the held requirement's ask through the
+// daemon's socket (D-110 3); they refuse when no daemon answers.
+func runResume(args []string, stdout, stderr io.Writer) int {
+	return runReqCommand("resume", client.Resume, args, stdout, stderr)
+}
+
+func runCancel(args []string, stdout, stderr io.Writer) int {
+	return runReqCommand("cancel", client.Cancel, args, stdout, stderr)
+}
+
+func runResumeAll(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 0 {
+		fmt.Fprintln(stderr, "usage: foreman resume-all")
+		return 2
+	}
+	return runSocket("resume-all", func(ctx context.Context, socket string) (string, error) {
+		return client.ResumeAll(ctx, socket)
+	}, stdout, stderr)
+}
+
+func runReqCommand(name string, do func(ctx context.Context, socket, req string) (string, error), args []string, stdout, stderr io.Writer) int {
+	if len(args) != 1 || args[0] == "" {
+		fmt.Fprintf(stderr, "usage: foreman %s <requirement id>\n", name)
+		return 2
+	}
+	return runSocket(name, func(ctx context.Context, socket string) (string, error) { return do(ctx, socket, args[0]) }, stdout, stderr)
+}
+
+func runSocket(name string, do func(ctx context.Context, socket string) (string, error), stdout, stderr io.Writer) int {
+	home := os.Getenv("FOREMAN_HOME")
+	if home == "" {
+		fmt.Fprintf(stderr, "foreman %s: FOREMAN_HOME is not set\n", name)
+		return 1
+	}
+	msg, err := do(context.Background(), server.SocketPath(home))
+	if err != nil {
+		fmt.Fprintf(stderr, "foreman %s: %v\n", name, err)
+		return 1
+	}
+	fmt.Fprintln(stdout, msg)
 	return 0
 }

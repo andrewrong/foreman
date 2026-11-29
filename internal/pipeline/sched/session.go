@@ -84,6 +84,9 @@ func (s *Scheduler) collectExited(ctx context.Context, stage SessionStage, job S
 // startSession takes launch.lock (O_EXCL), starts the session through the
 // stage and, once pid.json exists, records the pid in the Run.
 func (s *Scheduler) startSession(ctx context.Context, stage SessionStage, job SessionJob, attempt int) (model.Event, bool, error) {
+	if s.halted() { // D-110 1: no new session while the breaker is open; the Run stays pending
+		return model.Event{}, false, nil
+	}
 	locked := false
 	h, err := stage.Start(ctx, job, func() error {
 		if err := recover.TakeLock(job.RunDir, s.d.Clock.Now(), attempt); err != nil {

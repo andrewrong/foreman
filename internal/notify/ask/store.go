@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
@@ -68,12 +69,15 @@ func (s Store) Get(ctx context.Context, id string) (Row, error) {
 	return r, err
 }
 
-// Unsent returns the open asks that no message has been sent for yet.
+// Unsent returns the open asks that no message has been sent for yet. The asks
+// of technical holds (H5, H7) are left out: they are for the development
+// session, not the owner's chat (D-110 2); they stay open and answerable.
 func (s Store) Unsent(ctx context.Context) ([]Ask, error) {
 	var out []Ask
 	err := s.DB.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT `+askColumns+` FROM v_open_asks a
 			WHERE NOT EXISTS (SELECT 1 FROM notify_queue n WHERE n.kind = 'ask' AND n.subject = a.id)
+			AND a.h_item NOT IN `+model.DevHoldsSQL()+`
 			ORDER BY sent_at, id`)
 		if err != nil {
 			return err
@@ -111,12 +115,17 @@ func (s Store) MarkAskSent(ctx context.Context, a Ask) error {
 	})
 }
 
-// Notices returns the unsent queue messages, oldest first.
+// Notices returns the unsent queue messages, oldest first, except the "your
+// requirement was parked" notice (H17) of a requirement whose open ask is a
+// technical hold (D-110 2).
 func (s Store) Notices(ctx context.Context) ([]Notice, error) {
 	var out []Notice
 	err := s.DB.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id, kind, req_id, subject, message FROM notify_queue
-			WHERE sent_at IS NULL AND kind <> 'ask' ORDER BY id`)
+			WHERE sent_at IS NULL AND kind <> 'ask'
+			AND NOT (kind = 'notify' AND EXISTS (SELECT 1 FROM v_open_asks a
+				WHERE a.req_id = notify_queue.req_id AND a.h_item IN `+model.DevHoldsSQL()+`))
+			ORDER BY id`)
 		if err != nil {
 			return err
 		}

@@ -19,6 +19,9 @@ func Render(st server.Status, loc *time.Location) string {
 	fmt.Fprintf(&b, "foreman status  %s\n", st.Now.In(loc).Format("2006-01-02 15:04:05 -0700"))
 	b.WriteString(daemonLine(st))
 	b.WriteString("\n")
+	if st.Breaker != "" {
+		fmt.Fprintf(&b, "\n全局熔断：%s，所有项目暂停派发\n", st.Breaker)
+	}
 
 	b.WriteString("\nstartup checks\n")
 	switch {
