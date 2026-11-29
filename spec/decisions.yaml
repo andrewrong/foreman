@@ -715,3 +715,9 @@ decisions:
     statement: "项目体检：① 每个项目的默认分支头变化后（预热完成之后），在 L0 沙箱（与 check 阶段同一策略，含 access.local_bind）对该头的干净检出跑项目 l0，{affected_go_packages} 视为 ./...；同一头只跑一次，每项目每天最多一次，只在没有会话与 L0 运行时启动，命令以低优先级（nice）运行；启动时若该项目从未体检或配置/foreman 版本变化，也跑一次。② 未通过：该项目不再派发新的 code 会话（已在跑的不打断；review、integrate、merge 照常），失败摘要（命令、日志开头与结尾）记入 foreman status 与 daemon 日志，不发 Telegram、不询问 owner；下次体检通过即恢复。③ 原因：optdesk 接入时三个环境问题（模型 token、socket 路径、回环绑定）都在主干上就能复现，却被当作代码失败反复修复，花费约 1.7 美元；体检在花模型 token 前发现它们"
     enforced_by: "test:project-health-gates-code"
     status: active
+
+  - id: D-105
+    date: 2026-11-29
+    statement: "失败分类与对应处理者（D-104 体检与 check 阶段共用）：① 环境类——L0 日志或 srt 拒绝记录含沙箱拒绝特征（operation not permitted、socket path too long、被拒主机等，特征表为代码常量）：check 阶段产生 infra 事件（按 infra 退避只重跑 L0，不派 code 会话、不升级模型、不耗 fix_steps）；体检则按 D-104 ② 暂停该项目的新 code 会话；两者都追加到 FOREMAN_HOME 下的 foreman 问题记录（JSONL）并显示在 foreman status，处理者是 foreman 开发会话，不询问 owner。② 主干已有失败——体检失败且非环境类：不暂停项目，由程序经收件路径自动提交一个 size s 的修复需求（同一失败签名只提交一次，签名为包+测试名集合），处理者是 AI 流水线。③ check 阶段失败且非环境类时与基线对比：若该基线头当天体检已通过，直接视为本次改动造成的失败；否则只用 -run 精确复跑失败的测试于基线头（低优先级、复用缓存）；基线也失败的测试不阻塞本步（记为主干已有失败并按 ② 处理），只剩基线通过的失败时才走原有修复流程（S31/S32）。无法解析出失败测试名时不做对比，按原流程"
+    enforced_by: "test:failure-routing"
+    status: active

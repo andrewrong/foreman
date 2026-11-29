@@ -122,6 +122,9 @@ tests:
   - D-070
   - D-071
   - D-073
+- name: test:failure-routing
+  covers:
+  - D-105
 - name: test:feedback-report-generated
   covers:
   - D-061
@@ -394,6 +397,7 @@ not_in_code:
 - test:backup-rotation
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
+- test:failure-routing
 - test:feedback-report-generated
 - test:guardrail-improve-evidence
 - test:guardrail-reviewer-metric-split
