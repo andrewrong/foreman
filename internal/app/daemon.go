@@ -28,6 +28,10 @@ import (
 // githubTokenName is the secret file foreman.github.token in secrets_dir (D-026).
 const githubTokenName = "github.token"
 
+// modelTokenName is the secret file foreman.claude.token in secrets_dir: the
+// harness credential model sessions get (C-08, D-026).
+const modelTokenName = "claude.token"
+
 // configFromFiles maps the validated configuration onto Compose's Config.
 // Every value comes from the files: nothing is defaulted here (D-074). The
 // daemon serves every project file of config/projects/ (D-100); none is
@@ -109,10 +113,18 @@ func RunDaemon(ctx context.Context, home string, tick time.Duration, stdout, std
 		return fail(err)
 	}
 	cfg.GitHubToken = tok.Reveal()
+	mtok, err := secrets.Read(cfg.SecretsDir, modelTokenName, secrets.Token)
+	if err != nil {
+		return fail(err)
+	}
+	cfg.ModelToken = mtok.Reveal()
 	cfg.Logf = func(format string, args ...any) { fmt.Fprintf(stdout, format+"\n", args...) }
 	cfg.OnTransition = func(stepID string, ev state.Event, out state.Outcome) {
 		if !out.Ignored {
 			fmt.Fprintf(stdout, "%s %s -> %s/%s %s\n", stepID, ev.Name, out.To.State, out.To.Stage, out.To.Reason)
+			if ev.Name == "infra" && ev.Detail != "" {
+				fmt.Fprintf(stdout, "  infra: %s\n", ev.Detail)
+			}
 		}
 	}
 	app, err := Compose(ctx, cfg)
