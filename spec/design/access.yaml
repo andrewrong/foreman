@@ -11,6 +11,8 @@ layout:   # FOREMAN_HOME 目录布局与沙箱读写（D-068）
   - { path: "projects/<p>/sessions/<req id>/", sandbox: "只有该需求的会话 allowWrite", note: "会话仓库" }
   - { path: "heartbeat",                sandbox: "不在 allowRead 内（D-090 ⑥）", note: "常驻进程每分钟写入的心跳时间（D-047 ③）" }
   - { path: "inbox/",                   sandbox: "denyRead + denyWrite", note: "owner 的需求入口（D-092）；done/、rejected/ 为处理结果" }
+  - { path: "logs/",                    sandbox: "denyRead + denyWrite", note: "D-108：foremand 的 JSON 日志（轮转）" }
+  - { path: "runs-failed/<run id>/",    sandbox: "denyRead + denyWrite", note: "D-108：失败 Run 的现场，保留 7 天" }
   - { path: "runs/<run id>/",           sandbox: "只有该 Run allowWrite", note: "TMPDIR、HOME、GOCACHE 副本、srt 设置文件；路径 ≤ 70 字节（srt 的 unix socket 路径上限），run id 用短编号；启动检查 FOREMAN_HOME 长度，超出则拒绝启动" }
   - { path: "<短临时目录>/fm-<run id>-<标签>/", sandbox: "只有该 Run allowWrite", note: "D-102：会话与 L0 的 TMPDIR（短路径，供项目测试建 unix socket）；Run 结束删除，启动时清理无主残留" }
   - { rule: "denyWrite 只列上面标出的子目录，不能是整个 FOREMAN_HOME（sandbox.New 拒绝位于 denyWrite 内的会话目录）；凭据目录在 FOREMAN_HOME 之外，denyRead" }
