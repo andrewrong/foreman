@@ -74,6 +74,10 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 	}, nil
 }
 
+// DefaultLockWait is how long the daemon waits for a previous foremand to
+// release the home lock when --lock-wait is not given.
+const DefaultLockWait = 60 * time.Second
+
 // DefaultTick is the scheduler period when --tick is not given. The spec does
 // not fix it; sessions run for minutes, so a few seconds is prompt enough.
 const DefaultTick = 5 * time.Second
@@ -82,7 +86,7 @@ const DefaultTick = 5 * time.Second
 // checks that the harness is on PATH, and only then touches the database and
 // the network (Compose). Any missing owner key refuses the start with one line
 // per key (D-074). Returns the exit code.
-func RunDaemon(ctx context.Context, home string, tick time.Duration, stdout, stderr io.Writer) int {
+func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, stdout, stderr io.Writer) int {
 	fail := func(err error) int {
 		for _, l := range strings.Split(strings.TrimSpace(err.Error()), "\n") {
 			fmt.Fprintf(stderr, "foreman daemon: %s\n", strings.TrimSpace(l))
@@ -123,6 +127,7 @@ func RunDaemon(ctx context.Context, home string, tick time.Duration, stdout, std
 	}
 	defer closeLog.Close()
 	cfg.Log = log
+	cfg.LockWait = lockWait
 	cfg.Logf = func(format string, args ...any) { log.Warn(fmt.Sprintf(format, args...)) }
 	app, err := Compose(ctx, cfg)
 	if err != nil {

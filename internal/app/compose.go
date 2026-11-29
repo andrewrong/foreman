@@ -52,6 +52,9 @@ type Config struct {
 	SessionMaxTurns int
 
 	Clock clock.Clock
+	// LockWait is how long Compose retries the FOREMAN_HOME lock when
+	// another foremand still holds it (a restart); zero fails at once.
+	LockWait time.Duration
 	// SrtPath is the sandbox runtime. Empty runs scripted sessions and L0
 	// commands directly (pass-through) and refuses the claude adapter.
 	SrtPath string
@@ -198,7 +201,7 @@ func Compose(ctx context.Context, cfg Config) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	stores, err := sqlite.Open(ctx, filepath.Join(cfg.Home, "db"), cfg.Clock)
+	stores, err := sqlite.OpenWait(ctx, filepath.Join(cfg.Home, "db"), cfg.Clock, sqlite.LockWait{Max: cfg.LockWait, Logf: cfg.Logf})
 	if err != nil {
 		return nil, err
 	}

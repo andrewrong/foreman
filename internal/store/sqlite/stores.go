@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/store/migrate"
@@ -25,23 +28,78 @@ type Stores struct {
 	lock             *os.File
 }
 
+// LockWait bounds how long OpenWait retries a held directory lock.
+type LockWait struct {
+	// Max is the longest wait; zero fails at once with ErrLocked.
+	Max time.Duration
+	// Poll is the pause between attempts; zero means DefaultLockPoll.
+	Poll time.Duration
+	// Logf, if set, is told once that the lock is being waited for, naming
+	// the holder's pid when the lock file records one.
+	Logf func(format string, args ...any)
+}
+
+// DefaultLockPoll is the pause between lock attempts.
+const DefaultLockPoll = 500 * time.Millisecond
+
 // Open takes an exclusive non-blocking flock on dir/foremand.lock (failing
 // fast with ErrLocked), then opens and migrates global.db, work.db and ci.db.
 func Open(ctx context.Context, dir string, clk clock.Clock) (*Stores, error) {
+	return OpenWait(ctx, dir, clk, LockWait{})
+}
+
+// OpenWait is Open that retries a held lock for up to w.Max on clk, then
+// fails with ErrLocked as Open does. The holder records its pid in the lock
+// file once it owns the lock. Exclusivity is unchanged: the flock is the only
+// thing that grants the directory.
+func OpenWait(ctx context.Context, dir string, clk clock.Clock, w LockWait) (*Stores, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	lf, err := os.OpenFile(filepath.Join(dir, LockFile), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, err
+	poll := w.Poll
+	if poll <= 0 {
+		poll = DefaultLockPoll
 	}
-	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		_ = lf.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
+	deadline := clk.Now().Add(w.Max)
+	var lf *os.File
+	logged := false
+	for {
+		f, err := os.OpenFile(filepath.Join(dir, LockFile), os.O_CREATE|os.O_RDWR, 0o600)
+		if err != nil {
+			return nil, err
+		}
+		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			lf = f
+			break
+		}
+		holder := readHolder(f)
+		_ = f.Close()
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, err
+		}
+		left := deadline.Sub(clk.Now())
+		if left <= 0 {
 			return nil, fmt.Errorf("%w: %s", ErrLocked, dir)
 		}
-		return nil, err
+		t := clk.NewTimer(min(poll, left))
+		if w.Logf != nil && !logged {
+			logged = true
+			who := ""
+			if holder > 0 {
+				who = fmt.Sprintf(" (pid %d)", holder)
+			}
+			w.Logf("waiting up to %s for another foremand%s to release %s", w.Max, who, LockFile)
+		}
+		select {
+		case <-t.C():
+		case <-ctx.Done():
+			t.Stop()
+			return nil, ctx.Err()
+		}
 	}
+	_ = lf.Truncate(0)
+	_, _ = lf.WriteAt([]byte(strconv.Itoa(os.Getpid())+"\n"), 0)
 	s := &Stores{lock: lf}
 	for _, e := range []struct {
 		dst  **DB
@@ -74,4 +132,15 @@ func (s *Stores) Close() error {
 		s.lock = nil
 	}
 	return first
+}
+
+// readHolder returns the pid recorded in the lock file, or 0.
+func readHolder(f *os.File) int {
+	b := make([]byte, 32)
+	n, _ := f.ReadAt(b, 0)
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b[:n])))
+	if err != nil || pid <= 0 {
+		return 0
+	}
+	return pid
 }
