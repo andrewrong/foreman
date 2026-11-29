@@ -214,7 +214,7 @@ tests:
   - D-055
 - name: test:l1-verdict-ignores-superseded-attempt
   covers:
-  - D-100
+  - D-114
 - name: test:leak-table-covers-commands
   covers:
   - privguard:P5
