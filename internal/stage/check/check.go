@@ -76,6 +76,33 @@ func Run(ctx context.Context, env Env, r Request) (model.Event, error) {
 	if ev, bad, err := forbidden(ctx, env, head); err != nil || bad {
 		return ev, err
 	}
+	return runL0(ctx, env, l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: head, Commands: r.Commands, FullOn: r.FullOn})
+}
+
+// l0Job is one execution of the L0 commands over a head of the integration
+// directory; the check stage and the project health check (D-104) share it.
+type l0Job struct {
+	RunID, RunDir, Head string
+	Commands            [][]string
+	FullOn              []string
+	// All makes the affected-packages placeholder ./... without asking which
+	// files changed (the health check has no diff).
+	All bool
+	// Nice runs every command at low priority.
+	Nice bool
+	// Failed, if set, receives the argv of the command that failed.
+	Failed *[]string
+}
+
+// niceArgv is argv under nice(1), the health check's low priority (D-104).
+func niceArgv(argv []string) []string {
+	return append([]string{"/usr/bin/nice", "-n", "10"}, argv...)
+}
+
+// runL0 exports the head to a throwaway checkout inside the Run's directory
+// and runs the L0 commands there under the sandbox policy.
+func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
+	head, r := j.Head, j
 	// L0 runs code written by the AI session, so it gets a throwaway checkout
 	// inside the Run's own directory; the integration directory stays
 	// denyWrite and foremand never runs git in the checkout afterwards.
@@ -88,6 +115,7 @@ func Run(ctx context.Context, env Env, r Request) (model.Event, error) {
 	}
 	in := env.Policy
 	in.SessionRepo, in.RunTmp = work, r.RunDir
+	var err error
 	// D-102: L0's TMPDIR is a short directory, removed when the stage ends
 	// (best effort: the scheduler removes it again with the run directory and
 	// the startup sweep catches what a crash left).
@@ -108,7 +136,10 @@ func Run(ctx context.Context, env Env, r Request) (model.Event, error) {
 	}
 	var log bytes.Buffer
 	var affected []string
-	if hasPlaceholder(r.Commands) {
+	if hasPlaceholder(r.Commands) && r.All {
+		affected = []string{allPackages}
+		fmt.Fprintf(&log, "# l0: whole project\n")
+	} else if hasPlaceholder(r.Commands) {
 		files, err := env.Integ.PRFiles(ctx, head)
 		if err != nil {
 			return model.Event{}, fmt.Errorf("check: list changed files: %w", err)
@@ -126,12 +157,19 @@ func Run(ctx context.Context, env Env, r Request) (model.Event, error) {
 			argv = expand(argv, affected)
 		}
 		fmt.Fprintf(&log, "$ %s\n", strings.Join(argv, " "))
+		shown := argv
+		if r.Nice {
+			argv = niceArgv(argv)
+		}
+		if r.Failed != nil {
+			*r.Failed = shown
+		}
 		exit, err := env.Launcher.Run(ctx, pol, argv, launch.IO{Stdout: &log, Stderr: &log})
 		switch {
 		case err != nil:
-			return model.Event{Name: model.EventInfra, Head: head, Detail: fmt.Sprintf("L0 command %q: %v", argv[0], err)}, nil
+			return model.Event{Name: model.EventInfra, Head: head, Detail: fmt.Sprintf("L0 command %q: %v", shown[0], err)}, nil
 		case exit.Signaled:
-			return model.Event{Name: model.EventInfra, Head: head, Detail: fmt.Sprintf("L0 command %q was killed", argv[0])}, nil
+			return model.Event{Name: model.EventInfra, Head: head, Detail: fmt.Sprintf("L0 command %q was killed", shown[0])}, nil
 		case exit.Code != 0:
 			// The log comes from a session-controlled build: redact it before
 			// anything is taken from it (C-09).

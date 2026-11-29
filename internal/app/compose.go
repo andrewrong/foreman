@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
@@ -133,6 +135,9 @@ type App struct {
 	Projects []*Project
 	// Startup is the list of D-047 check lines (what `foreman status` prints).
 	Startup []recover.Check
+
+	healthBusy atomic.Bool
+	healthWG   sync.WaitGroup
 }
 
 // Close releases the stores and their directory lock.

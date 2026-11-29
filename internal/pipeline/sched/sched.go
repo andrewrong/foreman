@@ -9,6 +9,7 @@ package sched
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"sort"
@@ -232,6 +233,9 @@ func (s *Scheduler) dispatch(ctx context.Context) (bool, error) {
 		if err != nil {
 			return progressed, err
 		}
+		if !s.codeOpen(req, st) {
+			continue // D-104: the project's base fails its own L0; the step stays queued
+		}
 		all, err := s.stepsOf(ctx, st.ReqID)
 		if err != nil {
 			return progressed, err
@@ -289,6 +293,21 @@ func (s *Scheduler) dispatchEvent(ctx context.Context, st stepRow, req reqRow, a
 		}
 	}
 	return ev, lease, nil
+}
+
+// codeOpen is false for a code step of a project whose health gate is closed.
+func (s *Scheduler) codeOpen(req reqRow, st stepRow) bool {
+	p := s.pj(req.ID)
+	return st.Stage != "code" || p == nil || p.CodeOpen == nil || p.CodeOpen()
+}
+
+// Idle reports whether no Run (session or L0) is pending or running.
+func (s *Scheduler) Idle(ctx context.Context) (bool, error) {
+	var n int
+	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM runs WHERE status IN ('pending', 'running')`).Scan(&n)
+	})
+	return n == 0, err
 }
 
 // refreshBase polls the repository once so that the base-health reading the

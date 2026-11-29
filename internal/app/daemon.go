@@ -152,7 +152,7 @@ func RunDaemon(ctx context.Context, home string, tick time.Duration, stdout, std
 	// Its failure is reported, but never stops the daemon (status is a view).
 	apiDone := make(chan struct{})
 	defer func() { <-apiDone }()
-	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Startup: func() []string { return startup }}
+	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Startup: func() []string { return startup }, Health: app.HealthLines}
 	// The first signal ends the loop; stop() then restores the default
 	// action, so a second one kills the process at once.
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)

@@ -404,6 +404,5 @@ not_in_code:
 - test:l0-covers-l1
 - test:nightly-flaky-rerun
 - test:profile-selected-by-extension
-- test:project-health-gates-code
 - test:selfupdate-rollback
 - test:web-no-github-import

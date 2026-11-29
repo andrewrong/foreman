@@ -29,12 +29,12 @@ func (a *Project) warmIfAdvanced(ctx context.Context, cfg Config) (recover.Check
 	if launch.WarmedCommit(a.CacheDir) == sha {
 		return recover.Check{Name: warmCheck, OK: true, Detail: "up to date at " + sha[:12]}, false
 	}
-	if a.warmFailed == sha {
+	if a.warmFailed.Load() == sha {
 		return warmBad("skipped: warming %s already failed", sha[:12]), false
 	}
 	c := a.warm(ctx, cfg, sha)
 	if !c.OK {
-		a.warmFailed = sha // not retried until the head moves
+		a.warmFailed.Store(sha) // not retried until the head moves
 	}
 	return c, true
 }

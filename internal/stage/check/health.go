@@ -1,0 +1,53 @@
+package check
+
+import (
+	"context"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
+)
+
+// Health is the verdict of one project health check (D-104).
+type Health struct {
+	OK bool
+	// Head is the commit that was checked.
+	Head string
+	// Command is the L0 command that failed (argv, placeholders expanded away
+	// as ./...); empty when OK or when no command could be told apart.
+	Command []string
+	// Detail is the infra reason or empty.
+	Detail string
+	// LogTail is the head and tail of the failing log (redacted, bounded).
+	LogTail string
+}
+
+// HealthRequest is one health check Run.
+type HealthRequest struct {
+	RunID string
+	// Head is a commit of the integration directory (already synced from the
+	// mirror) to check out clean.
+	Head     string
+	RunDir   string
+	Commands [][]string
+}
+
+// RunHealth runs the project's L0 commands on the clean checkout of Head in
+// the check stage's own sandbox policy (env), at low priority, with
+// {affected_go_packages} meaning ./... (D-104 ①). A failing command, or one
+// that cannot be started, is an unhealthy verdict; an error means the check
+// could not be made at all and says nothing about the project.
+func RunHealth(ctx context.Context, env Env, r HealthRequest) (Health, error) {
+	var failed []string
+	ev, err := runL0(ctx, env, l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: r.Head, Commands: r.Commands,
+		All: true, Nice: true, Failed: &failed})
+	if err != nil {
+		return Health{}, err
+	}
+	h := Health{Head: r.Head, Detail: ev.Detail, LogTail: ev.LogTail}
+	switch ev.Name {
+	case model.EventCheckPass:
+		h.OK = true
+	default:
+		h.Command = failed
+	}
+	return h, nil
+}

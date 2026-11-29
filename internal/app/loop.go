@@ -65,6 +65,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 	for {
 		select {
 		case <-ctx.Done():
+			a.healthWG.Wait() // a health check in flight is cancelled by ctx and records nothing
 			fmt.Fprintln(o.Out, "shutdown: signal received, sessions left running")
 			return nil
 		case <-beat.C():
@@ -75,6 +76,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			}
 		case <-tick.C():
 			progressed, err := a.tickOnce(context.WithoutCancel(ctx), cfg, o.Out, &lastErr)
+			a.startHealth(ctx, o.Out)
 			tick.Reset(o.Tick)
 			if o.OnTick != nil {
 				o.OnTick(progressed, err)

@@ -39,6 +39,7 @@ type Status struct {
 	HeartbeatAt   time.Time `json:"heartbeat_at"` // zero: no heartbeat file
 	StartupKnown  bool      `json:"startup_known"`
 	Startup       []string  `json:"startup,omitempty"`
+	Health        []string  `json:"health,omitempty"` // lines of unhealthy projects (D-104)
 	Requirements  []Req     `json:"requirements"`
 	Sessions      []Session `json:"sessions"`
 	Waiting       []Wait    `json:"waiting"`

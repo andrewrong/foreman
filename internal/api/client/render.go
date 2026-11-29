@@ -32,6 +32,13 @@ func Render(st server.Status, loc *time.Location) string {
 		}
 	}
 
+	if len(st.Health) > 0 {
+		b.WriteString("\n项目体检\n")
+		for _, l := range st.Health {
+			fmt.Fprintf(&b, "  %s\n", l)
+		}
+	}
+
 	if st.DBUnavailable != "" {
 		fmt.Fprintf(&b, "\ndatabase unavailable: %s\n", st.DBUnavailable)
 		return b.String()

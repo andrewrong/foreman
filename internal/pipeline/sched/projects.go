@@ -27,6 +27,12 @@ type Project struct {
 	Check     CheckStage
 	Integrate IntegrateStage
 	Merge     MergeStage
+
+	// CodeOpen, if set, is asked before a code step of this project is
+	// dispatched; false keeps the step queued (D-104: the project's default
+	// branch fails its own L0, so a session's L0 failures would be the base's).
+	// Review, integrate and merge are not affected.
+	CodeOpen func() bool
 }
 
 // projects returns the projects of deps: the legacy single-project fields of

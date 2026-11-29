@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 
 	"github.com/andrewrong/foreman/internal/forge/cache"
 	"github.com/andrewrong/foreman/internal/forge/client"
@@ -49,8 +50,10 @@ type Project struct {
 	Integ     *integrate.Dir
 	CacheDir  string // FOREMAN_HOME/cache/<project>, the warm cache master
 	// warmFailed is the head whose warm-up failed; it is not retried until
-	// the head moves (only one goroutine at a time touches it).
-	warmFailed string
+	// the head moves (read by the health goroutine too, hence atomic).
+	warmFailed atomic.Value // string
+	// health is the D-104 health state; nil only in tests.
+	health *projectHealth
 }
 
 // projectConfigs lists every project of cfg, the first one from Config's own
@@ -207,8 +210,16 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		return sessionStage{prompt: prompt, launcher: sh.launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: sh.newAdapter,
 			runExtra: sh.runExtra, finish: finish, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns}
 	}
+	check := checkStage{integ: p.Integ, launcher: sh.launcher, toolchain: cfg.Toolchain, policy: policyIn, forbidden: cfg.Forbidden,
+		l0: cfg.L0, l0FullOn: cfg.L0FullOn}
+	p.health = &projectHealth{db: a.Stores.Global, clock: cfg.Clock, project: cfg.Project, config: healthConfig(cfg.L0, cfg.LocalBind),
+		head: p.readyHead, run: newHealthRunner(cfg.Home, cfg.Project, p, check), enabled: len(cfg.L0) > 0}
+	if err := p.health.load(ctx); err != nil {
+		return nil, sched.Project{}, err
+	}
 	return p, sched.Project{
 		Name:      cfg.Project,
+		CodeOpen:  p.health.Open,
 		Slots:     sched.Slots{REST: client.ResREST, Write: client.ResWrite, Merge: MergeSlot(cfg.Repo)},
 		Forge:     forgeAdapter{ops: a.Ops, repo: cfg.Repo, integ: p.Integ},
 		Workspace: workspaceAdapter{git: a.Git, mirror: p.Mirror, integ: p.Integ, ident: sh.session},
@@ -216,8 +227,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		Review:    stage(ctxmd.ReviewerPrompt(), merger.finish),
 		Plan:      newPlannerStage(roleStage),
 		Intake:    newIntakeStage(roleStage),
-		Check: checkStage{integ: p.Integ, launcher: sh.launcher, toolchain: cfg.Toolchain, policy: policyIn, forbidden: cfg.Forbidden,
-			l0: cfg.L0, l0FullOn: cfg.L0FullOn},
+		Check:     check,
 		Integrate: integrateStage{integ: p.Integ, ops: a.Ops, repo: cfg.Repo, bodyAppend: cfg.PRBodyAppend, bodyMustMatch: cfg.PRBodyMustMatch},
 		Merge:     mergeStage{ops: a.Ops, repo: cfg.Repo, integ: p.Integ, mirror: p.Mirror, guardrails: cfg.Guardrails, coAuthor: sh.session},
 	}, nil

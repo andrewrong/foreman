@@ -36,6 +36,9 @@ type Source struct {
 	Home  string
 	// Startup returns the D-047 check lines of this start.
 	Startup func() []string
+	// Health returns the status lines of the projects whose health check
+	// failed (D-104); nil when none.
+	Health func() []string
 	// Loc decides "today" and "this week"; nil means time.Local.
 	Loc *time.Location
 }
@@ -62,6 +65,9 @@ func (s Source) Snapshot(ctx context.Context) (Status, error) {
 	st.StartupKnown = true
 	if s.Startup != nil {
 		st.Startup = s.Startup()
+	}
+	if s.Health != nil {
+		st.Health = s.Health()
 	}
 	return st, nil
 }

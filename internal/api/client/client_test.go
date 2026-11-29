@@ -64,6 +64,20 @@ cost (USD, local time, week starts Monday)
 	}
 }
 
+// D-104: an unhealthy project is listed under its own heading; a healthy
+// daemon prints no such heading.
+func TestStatusRenderShowsUnhealthyProjects(t *testing.T) {
+	st := fixture()
+	if strings.Contains(Render(st, time.UTC), "项目体检") {
+		t.Error("the health heading is shown without an unhealthy project")
+	}
+	st.Health = []string{"项目 optdesk 体检未通过（abc1234）：go test ./...", "  --- FAIL: TestBind"}
+	got := Render(st, time.UTC)
+	if !strings.Contains(got, "\n项目体检\n  项目 optdesk 体检未通过（abc1234）：go test ./...\n    --- FAIL: TestBind\n") {
+		t.Errorf("render lacks the unhealthy project:\n%s", got)
+	}
+}
+
 func TestStatusRenderDown(t *testing.T) {
 	st := fixture()
 	st.Daemon, st.StartupKnown, st.Startup = server.DaemonDown, false, nil
