@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
@@ -204,10 +205,14 @@ func (s *Scheduler) wake(ctx context.Context) (bool, error) {
 			}
 			ev = state.Event{Name: name}
 		case "quota", "infra":
-			if st.Deadline.IsZero() || now.Before(st.Deadline) {
+			name, err := s.timedWakeEvent(ctx, st, now)
+			if err != nil {
+				return progressed, err
+			}
+			if name == "" {
 				continue
 			}
-			ev = state.Event{Name: "deadline_passed"}
+			ev = state.Event{Name: name}
 		default:
 			continue // ci is handled by reconcile; the other reasons are out of M1 scope
 		}
@@ -218,6 +223,45 @@ func (s *Scheduler) wake(ctx context.Context) (bool, error) {
 		progressed = progressed || !out.Ignored
 	}
 	return progressed, nil
+}
+
+// timedWakeEvent is the exit event of a waiting(quota) or waiting(infra) step:
+// deadline_passed once the deadline is due, lease_granted (S12) for a quota
+// wait whose lease the Gate would grant now, else "".
+func (s *Scheduler) timedWakeEvent(ctx context.Context, st stepRow, now time.Time) (string, error) {
+	if !st.Deadline.IsZero() && !now.Before(st.Deadline) {
+		return "deadline_passed", nil
+	}
+	if st.Reason != "quota" {
+		return "", nil
+	}
+	granted, err := s.leaseFree(ctx, st)
+	if err != nil || !granted {
+		return "", err
+	}
+	return "lease_granted", nil
+}
+
+// leaseFree reports whether the Gate would grant the lease a waiting(quota)
+// step needs now (S12). S03 does not record why the Gate said wait, and the
+// Gate's answer covers every reason (a busy slot as well as a model quota that
+// has not reset), so asking it again is the one test that fits both. The probe
+// lease is released at once: the step goes back to queued and dispatch takes
+// its own, in priority order.
+func (s *Scheduler) leaseFree(ctx context.Context, st stepRow) (bool, error) {
+	req, err := s.loadReq(ctx, st.ReqID)
+	if err != nil {
+		return false, err
+	}
+	if st.Stage == "merge" {
+		s.refreshBase(ctx, req, st)
+	}
+	dec, err := s.d.Gate.Acquire(ctx, s.demand(st, req))
+	if err != nil {
+		return false, err
+	}
+	s.release(dec.Lease)
+	return dec.Allowed(), nil
 }
 
 // dispatch evaluates the guards of every queued step and sends the dispatch
