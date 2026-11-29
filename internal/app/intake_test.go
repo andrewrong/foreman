@@ -241,7 +241,7 @@ func TestIntakeStaleSubmitRefused(t *testing.T) {
 // when a turn fails.
 func TestIntakeLogsHoldNoMessageText(t *testing.T) {
 	r := newIntakeRig(t)
-	const secret = "MY-PRIVATE-SENTENCE-4711"
+	const secret = "MY-PRIVATE-SENTENCE-4711" // gitleaks:allow fake test value
 	r.api.say(r.nextID(), ownerChat, "/new")
 	r.waitSent(1)
 	r.q.push(nil, "no draft.json this time") // a reply without a draft: the failure path
