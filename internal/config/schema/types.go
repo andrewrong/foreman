@@ -188,6 +188,8 @@ type L0Budget struct {
 type Access struct {
 	R1Declared []string `toml:"r1_declared"`
 	R2Approved []string `toml:"r2_approved"`
+	// LocalBind lets the project's sessions and L0 bind loopback ports (D-103).
+	LocalBind bool `toml:"local_bind"`
 }
 
 // Prod is CF-07: read-only production tools.

@@ -95,6 +95,9 @@ type Config struct {
 	PRBodyMustMatch []string
 	// PRBodyAppend is pr.body_append (D-101).
 	PRBodyAppend string
+	// LocalBind is access.local_bind (D-103): sessions and L0 may bind
+	// loopback ports.
+	LocalBind bool
 	// More are the projects beyond the first, which the fields above and
 	// Project, Remote, Repo, RepoPath and DefaultBranch describe (D-100: one
 	// daemon serves every project of config/projects/).

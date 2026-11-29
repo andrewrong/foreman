@@ -36,6 +36,7 @@ type ProjectConfig struct {
 	L0                      [][]string
 	L0FullOn                []string
 	PRBodyMustMatch         []string
+	LocalBind               bool // access.local_bind (D-103)
 	PRBodyAppend            string
 }
 
@@ -56,7 +57,7 @@ type Project struct {
 // fields.
 func (c Config) projectConfigs() []ProjectConfig {
 	first := ProjectConfig{Name: c.Project, Remote: c.Remote, Repo: c.Repo, RepoPath: c.RepoPath, DefaultBranch: c.DefaultBranch,
-		L0: c.L0, L0FullOn: c.L0FullOn, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend}
+		L0: c.L0, L0FullOn: c.L0FullOn, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, LocalBind: c.LocalBind}
 	return append([]ProjectConfig{first}, c.More...)
 }
 
@@ -79,7 +80,7 @@ func (c Config) forProject(pc ProjectConfig) Config {
 		}
 	}
 	c.Project, c.Remote, c.Repo, c.RepoPath, c.DefaultBranch = pc.Name, pc.Remote, pc.Repo, pc.RepoPath, pc.DefaultBranch
-	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend
+	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.LocalBind = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.LocalBind
 	return c
 }
 
@@ -263,5 +264,6 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 		Path:            cfg.Path,
 		GoFlags:         policy.DefaultGoFlags,
 		Families:        policy.AllFamilies(), // access.yaml R0: package hosts, always granted
+		LocalBind:       cfg.LocalBind,        // D-103
 	}
 }

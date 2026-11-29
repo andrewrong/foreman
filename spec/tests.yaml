@@ -200,6 +200,9 @@ tests:
 - name: test:leak-table-covers-commands
   covers:
   - privguard:P5
+- name: test:local-bind-per-project
+  covers:
+  - D-103
 - name: test:merge-cleans-up
   covers:
   - D-094
@@ -392,7 +395,6 @@ not_in_code:
 - test:guardrail-improve-evidence
 - test:guardrail-reviewer-metric-split
 - test:l0-covers-l1
-- test:l0-short-tmpdir
 - test:nightly-flaky-rerun
 - test:profile-selected-by-extension
 - test:selfupdate-rollback

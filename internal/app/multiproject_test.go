@@ -52,3 +52,32 @@ func TestConfigFromFilesServesEveryProject(t *testing.T) {
 		}
 	}
 }
+
+// D-103: access.local_bind turns on loopback binding in the sandbox of that
+// project's sessions and L0 only; another project keeps the default (off).
+func TestLocalBindPerProject(t *testing.T) {
+	t.Parallel()
+	home := shortHome(t)
+	writeConfig(t, home, map[string]string{
+		"runtime.toml": "secrets_dir = \"/srv/s\"\n[parallel]\nworkers = 3\n[sandbox]\nsrt_path = \"/srv/srt\"\nnode_dir = \"/srv/node\"\n" +
+			"read_paths = [\"/srv/go\"]\ndeny_roots = [\"/srv/home\"]\n[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n",
+		"roles.toml":            rolesTOML,
+		"projects/sandbox.toml": "repo_path = \"/srv/sandbox\"\ngithub_repo = \"acme/sandbox\"\ndefault_branch = \"main\"\nl0 = [[\"go\", \"test\", \"./...\"]]\n",
+		"projects/big.toml": "repo_path = \"/srv/big\"\ngithub_repo = \"acme/big\"\ndefault_branch = \"main\"\nl0 = [[\"go\", \"test\", \"./...\"]]\n" +
+			"[access]\nlocal_bind = true\n",
+	})
+	eff, err := schema.Load(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := configFromFiles(home, "/srv/home", eff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pc := range cfg.projectConfigs() {
+		in := sessionPolicy(cfg.forProject(pc), home+"/projects/"+pc.Name+"/integrate", home+"/projects/"+pc.Name+"/repo.git", "main")
+		if want := pc.Name == "big"; in.LocalBind != want {
+			t.Errorf("project %s: sandbox LocalBind %v, want %v", pc.Name, in.LocalBind, want)
+		}
+	}
+}

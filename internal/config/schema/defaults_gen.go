@@ -74,6 +74,7 @@ var keyTable = []keyRow{
 	{"l0_budget.memory_mb", "projects/<p>.toml", "int", "2048", "CF-12", ""},
 	{"access.r1_declared", "projects/<p>.toml", "string_list", "unset", "CF-06", ""},
 	{"access.r2_approved", "projects/<p>.toml", "string_list", "unset", "CF-06", ""},
+	{"access.local_bind", "projects/<p>.toml", "bool", "false", "D-103", ""},
 	{"prod.sql_ro", "projects/<p>.toml", "bool", "false", "CF-07, D-042", ""},
 	{"prod.rows_max", "projects/<p>.toml", "int", "500", "prod-access.yaml", ""},
 }

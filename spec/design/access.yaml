@@ -26,7 +26,7 @@ layout:   # FOREMAN_HOME 目录布局与沙箱读写（D-068）
       - "包仓库按主机族：go（proxy.golang.org、sum.golang.org、*.googleapis.com 下载落点）、npm（registry.npmjs.org、*.npmjs.org）、python（pypi.org、files.pythonhosted.org）、rust（crates.io、static.crates.io、index.crates.io）；GitHub 只读下载落点（objects.githubusercontent.com、codeload.github.com）（ACR-18）"
       - "被拒主机由沙箱代理记日志，按天聚合为一条 H6 询问（同一主机一天一次），不逐次询问"
       - "新增依赖（go.mod/package.json/Cargo.toml 变化）由 foremand 在沙箱外预取到共享缓存（只下载，不执行构建脚本）"
-      - "localhost 端口绑定：按角色声明，默认关；srt 的 allowLocalBinding 已实测可用（docs/probes/phase-1.md）"
+      - "localhost 端口绑定：按项目声明 access.local_bind，默认关（D-103）；srt 的 allowLocalBinding 已实测可用（docs/probes/phase-1.md）"
       - "本任务专属开发数据库（由程序在任务开始时创建、结束时销毁；实现方式未实测，verified: false）"
   - id: R1
     name: declared
