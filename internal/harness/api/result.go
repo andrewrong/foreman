@@ -31,11 +31,14 @@ type Result struct {
 	Verdict       string           `json:"verdict,omitempty"`
 	ClosedFinds   []string         `json:"closed_findings,omitempty"`
 	PRBodyExtra   string           `json:"pr_body_extra,omitempty"` // D-100 ③: reviewer only
-	Discoveries   []Discovery      `json:"discoveries,omitempty"`
-	Decision      string           `json:"decision,omitempty"`
-	Guidance      string           `json:"guidance,omitempty"`
-	Access        *AccessRequest   `json:"access,omitempty"`
-	Note          string           `json:"note,omitempty"`
+	// Truncated lists the free-text fields cut to their limit (D-107); set
+	// by ValidateResult, never read from the file.
+	Truncated   []string       `json:"-"`
+	Discoveries []Discovery    `json:"discoveries,omitempty"`
+	Decision    string         `json:"decision,omitempty"`
+	Guidance    string         `json:"guidance,omitempty"`
+	Access      *AccessRequest `json:"access,omitempty"`
+	Note        string         `json:"note,omitempty"`
 }
 
 // AcceptanceItem is one coder acceptance self-report.
@@ -161,9 +164,7 @@ func ValidateResult(raw []byte, ctx ResultContext) (*Result, error) {
 	default:
 		bad("status %q must be ok, spec_conflict or access_request", r.Status)
 	}
-	if utf8.RuneCountInString(r.Note) > 500 {
-		bad("note longer than 500")
-	}
+	clip(&r.Note, 500, "note", &r.Truncated)
 	if r.PRBodyExtra != "" {
 		validatePRBodyExtra(&r, ctx, bad)
 	}
@@ -240,9 +241,8 @@ func validateReviewer(r *Result, _ ResultContext, bad func(string, ...any)) {
 		if f.Scope == "" || f.Problem == "" || f.CloseWhen == "" {
 			bad("finding %d: scope, problem and close_when are required", i)
 		}
-		if utf8.RuneCountInString(f.Problem) > 300 || utf8.RuneCountInString(f.CloseWhen) > 200 {
-			bad("finding %d: problem max 300, close_when max 200", i)
-		}
+		clip(&(*r.Findings)[i].Problem, 300, fmt.Sprintf("finding %d problem", i), &r.Truncated)
+		clip(&(*r.Findings)[i].CloseWhen, 200, fmt.Sprintf("finding %d close_when", i), &r.Truncated)
 		switch f.Severity {
 		case "blocking":
 			blocking = true
@@ -319,4 +319,18 @@ func fullSHA(s string) bool {
 		}
 	}
 	return true
+}
+
+// clip cuts a free-text field to max characters, ending it with "…", and
+// records the cut (D-107): an overlong description is accepted shortened
+// rather than costing the whole Run as bad_result. Fields whose exact text
+// matters (pr_body_extra, guidance) keep their hard limit.
+func clip(s *string, max int, name string, cut *[]string) {
+	n := utf8.RuneCountInString(*s)
+	if n <= max {
+		return
+	}
+	r := []rune(*s)
+	*s = string(r[:max-1]) + "…"
+	*cut = append(*cut, fmt.Sprintf("%s %d→%d", name, n, max))
 }

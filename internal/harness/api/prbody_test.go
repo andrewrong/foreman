@@ -3,6 +3,7 @@ package api
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // pr_body_extra (D-100 ③) is optional, reviewer-only plain text of bounded size.
@@ -18,16 +19,28 @@ func TestResultPRBodyExtra(t *testing.T) {
 	wantProblem(t, strings.Replace(with, `Contracts: unchanged`, strings.Repeat("x", MaxPRBodyExtra+1), 1), rctx, "longer than")
 }
 
-// Text limits count characters, not bytes: a Chinese finding of 250
+// D-107: text limits count characters, not bytes: a Chinese finding of 250
 // characters (750 bytes) is within problem's 300; 301 characters is not.
 // Counting bytes rejected two optdesk reviews for findings of about 120
 // Chinese characters.
-func TestResultLimitsCountCharacters(t *testing.T) {
+func TestResultTextCutToLimit(t *testing.T) {
 	rctx := ctxFor("R-foreman-12/S2/r2", RoleReviewer)
 	ok := strings.Replace(reviewerChanges, `"problem":"p","close_when":"c"`,
 		`"problem":"`+strings.Repeat("删", 250)+`","close_when":"`+strings.Repeat("测", 200)+`"`, 1)
 	if _, err := ValidateResult([]byte(ok), rctx); err != nil {
 		t.Fatalf("250/200 Chinese characters rejected: %v", err)
 	}
-	wantProblem(t, strings.Replace(reviewerChanges, `"problem":"p"`, `"problem":"`+strings.Repeat("删", 301)+`"`, 1), rctx, "problem max 300")
+	// D-107: over the limit is cut, not rejected.
+	long := strings.Replace(reviewerChanges, `"problem":"p"`, `"problem":"`+strings.Repeat("删", 301)+`"`, 1)
+	res, err := ValidateResult([]byte(long), rctx)
+	if err != nil {
+		t.Fatalf("an overlong problem is rejected: %v", err)
+	}
+	got := (*res.Findings)[0].Problem
+	if n := utf8.RuneCountInString(got); n != 300 || !strings.HasSuffix(got, "…") {
+		t.Errorf("problem cut to %d characters (%q...), want 300 ending in …", n, got[:12])
+	}
+	if len(res.Truncated) != 1 || res.Truncated[0] != "finding 0 problem 301→300" {
+		t.Errorf("truncation record %q", res.Truncated)
+	}
 }

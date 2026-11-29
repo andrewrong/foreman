@@ -282,6 +282,9 @@ tests:
 - name: test:restart-recovery
   covers:
   - D-011
+- name: test:result-text-cut-to-limit
+  covers:
+  - D-107
 - name: test:retry-model-escalation
   covers:
   - D-044

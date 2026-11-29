@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/harness/api"
@@ -238,6 +239,9 @@ func (e Env) readResult(r Request, res Result) Result {
 		return res
 	}
 	res.Parsed = parsed
+	if len(parsed.Truncated) > 0 { // D-107: logged with the transition
+		res.Event.Detail = "truncated " + strings.Join(parsed.Truncated, ", ")
+	}
 	return res
 }
 

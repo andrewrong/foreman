@@ -727,3 +727,9 @@ decisions:
     statement: "补充 D-103 与 D-104：① access.local_bind 为真时，srt allowUnixSockets 只放行该 Run 自己的运行目录与短 TMPDIR（项目测试在 t.TempDir() 下 bind unix socket；optdesk internal/broker 实测被拒），其他路径的 unix socket（SSH agent、Docker 等）仍不可达；为假时不放行。② 体检与基线复跑的低优先级在沙箱外施加（nice 包住 srt 本身）：沙箱内调用 setpriority 被拒，打印的 Operation not permitted 曾把体检误判为环境类失败"
     enforced_by: "test:unix-sockets-follow-local-bind"
     status: active
+
+  - id: D-107
+    date: 2026-11-29
+    statement: "result.json 的纯说明性文字字段（findings 的 problem、close_when，note）超过 max_len 时截断到上限（以 … 结尾）照常接受，并把截断记录写进该次转移事件的 detail（daemon 日志可见），不再判 bad_result；字数按字符计（中文一字算一）。原因：optdesk 两次评审因中文描述超长（且当时按字节计）整份作废重跑，每次约 0.3 美元。对文字精确有要求的字段（pr_body_extra、guidance）仍按硬上限校验"
+    enforced_by: "test:result-text-cut-to-limit"
+    status: active
