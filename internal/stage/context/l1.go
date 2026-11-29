@@ -103,7 +103,7 @@ func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) 
 		}
 	}
 	failed := failedRuns(r.Checks)
-	transient, tests, err := classify(ctx, env, r, failed)
+	transient, tests, logs, err := classify(ctx, env, r, failed)
 	if err != nil {
 		return L1Result{}, err
 	}
@@ -129,10 +129,12 @@ func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) 
 	if len(tests) == 0 {
 		tests = names
 	}
+	tail := "L1 check runs failed: " + strings.Join(names, ", ")
+	if t := logTail(failed, logs); t != "" {
+		tail = t // redacted job log lines, headed by the job names
+	}
 	return L1Result{State: L1Fail, Event: &model.Event{Name: model.EventL1Fail, Head: r.Head, PR: r.PR, FailingTests: tests,
-		// Only names go into the finding: job logs are not passed through
-		// privguard yet, so none of their text is carried on.
-		LogTail: "L1 check runs failed: " + strings.Join(names, ", ")}}, nil
+		LogTail: tail}}, nil
 }
 
 func failedRuns(checks []ops.CheckRun) []ops.CheckRun {
@@ -145,14 +147,16 @@ func failedRuns(checks []ops.CheckRun) []ops.CheckRun {
 	return out
 }
 
-// classify reports whether every failed job looks transient, and the failing
-// test names read from the logs.
-func classify(ctx context.Context, env L1Env, r L1Request, failed []ops.CheckRun) (bool, []string, error) {
+// classify reports whether every failed job looks transient, the failing
+// test names read from the logs, and the cleaned, redacted logs by job ID
+// (a job whose log could not be read is absent).
+func classify(ctx context.Context, env L1Env, r L1Request, failed []ops.CheckRun) (bool, []string, map[int64]string, error) {
 	baseNames, err := baseFailures(ctx, env, r)
 	if err != nil {
-		return false, nil, err
+		return false, nil, nil, err
 	}
 	var tests []string
+	logs := map[int64]string{}
 	transient := len(failed) > 0
 	for _, c := range failed {
 		if c.Conclusion == "cancelled" || slices.Contains(baseNames, c.Name) {
@@ -163,14 +167,15 @@ func classify(ctx context.Context, env L1Env, r L1Request, failed []ops.CheckRun
 			transient = false // cannot tell: report it rather than rerun blindly
 			continue
 		}
-		text := privguard.Redact(string(log)) // job logs are untrusted text (C-09)
+		text := privguard.Redact(cleanLog(string(log))) // job logs are untrusted text (C-09)
+		logs[c.ID] = text
 		names := FailingTests(text)
 		tests = append(tests, names...)
 		if len(names) > 0 && !killed(text) {
 			transient = false
 		}
 	}
-	return transient, tests, nil
+	return transient, tests, logs, nil
 }
 
 // killed: the runner killed the job (exit code 137, OOM or cancellation).
