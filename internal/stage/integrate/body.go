@@ -21,7 +21,7 @@ func BodyProblems(body string, patterns []string) ([]string, error) {
 			return nil, fmt.Errorf("pr.body_must_match %q: %w", p, err)
 		}
 		if !re.MatchString(body) {
-			out = append(out, fmt.Sprintf("the pull request body must match /%s/ (write the line in pr_body_extra)", p))
+			out = append(out, fmt.Sprintf("the pull request body must match /%s/ (check the project's pr.body_append)", p))
 		}
 	}
 	return out, nil
