@@ -7,7 +7,7 @@ steps:
   - step: 0
     name: 语言识别（D-129）
     checks:
-      - { id: OB-18, check: "按 tracked 文件扩展名与清单文件（go.mod、package.json、pyproject.toml、Cargo.toml 等）识别仓库用到的语言与各自的根目录；每种语言必须有对应的语言 profile（D-020：工具配置、短规则、L0 命令、受影响范围判定、缓存目录、沙箱所需路径）。没有 profile 的语言：要么先补 profile，要么在项目配置里声明 languages_excluded（列出该语言的目录，foreman 的会话不得改动这些目录，改动即检查失败）；两者都没有则不通过", actor: foremand 识别 / 开发会话补 profile, tracking: true }
+      - { id: OB-18, check: "按 tracked 文件扩展名与清单文件（go.mod、package.json、pyproject.toml、Cargo.toml 等）识别仓库用到的语言与各自的根目录；每种语言必须有对应的语言 profile（D-020：工具配置、短规则、L0 命令、受影响范围判定、缓存目录、沙箱所需路径）。没有 profile 的语言：要么先补 profile，要么在项目配置里声明 languages_excluded（列出该语言的目录，foreman 的会话不得改动这些目录，改动即检查失败）；两者都没有则不通过；只跟踪项目读 tracked_branch，其余项目读默认分支（D-149）", actor: foremand 识别 / 开发会话补 profile, tracking: true }
 
   - step: 1
     name: 声明
@@ -28,7 +28,7 @@ steps:
   - step: 3
     name: 工具链与环境
     checks:
-      - { id: OB-9, check: "仓库根目录有 mise.toml，OB-18 识别出的每种语言所需工具都已声明并能解析到已安装版本（D-085）", actor: owner 合入 mise.toml }
+      - { id: OB-9, check: "仓库根目录有 mise.toml，OB-18 识别出的每种语言所需工具都已声明并能解析到已安装版本（D-085）；仓库用 pnpm（pnpm-lock.yaml 或 packageManager 为 pnpm）时 mise.toml 也须声明 pnpm（D-149）", actor: owner 合入 mise.toml }
       - { id: OB-10, check: "会话沙箱探测通过：按该项目的访问策略与各语言 profile 声明的路径逐格验证（access.yaml，crew sandbox probe 同类）", actor: foremand }
       - { id: OB-11, check: "会话 git 身份为项目声明的 noreply 地址（P7）", actor: foremand }
       - { id: OB-12, check: "镜像已建立，每种语言的依赖缓存按其 profile 预热（如 Go 模块、npm/pnpm store、uv 缓存）", actor: foremand }

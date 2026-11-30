@@ -132,6 +132,8 @@ func waitLines(b *strings.Builder, st server.Status, ws []server.Wait) {
 // recorded status: a session without a live process is flagged (D-148).
 func procText(s server.Session) string {
 	switch {
+	case s.Status == "pending" && s.Launching:
+		return "  启动中"
 	case s.Status == "pending":
 		return "  未启动"
 	case s.Role == "check" || s.Role == "ci_watch" || s.Role == "merge":

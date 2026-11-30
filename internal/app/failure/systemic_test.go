@@ -8,6 +8,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 func launchFailure(run string, at time.Time, detail string) sched.RunFailure {
@@ -75,4 +76,35 @@ func TestSystemicFailureNotifiedOnce(t *testing.T) {
 func observe(s *Systemic, ctx context.Context, f sched.RunFailure) {
 	s.Observe(ctx, f)
 	s.Wait()
+}
+
+// A step put on the infra backoff by repeated Tick errors is reported at once,
+// once per step and error, in Chinese with the error text (D-149); it does not
+// also count as a systemic signature.
+func TestTickErrorNotifiedOnce(t *testing.T) {
+	var sent []string
+	s := &Systemic{Send: func(_ context.Context, text string) error { sent = append(sent, text); return nil }}
+	ctx := context.Background()
+	t0 := time.Unix(1_800_000_000, 0)
+	fail := func(run, step, msg string, at time.Time) sched.RunFailure {
+		d := model.TickErrorPrefix + msg
+		return sched.RunFailure{RunID: run, StepID: step, Role: "check", At: at, Detail: d,
+			Signature: state.FailureSignature([]string{"infra"}, d)}
+	}
+	const miss = "toolchain: python@3.12.16 is declared in mise.toml but not installed; run `mise install`"
+	observe(s, ctx, fail("r1", "R-p-1/S1", miss, t0))
+	observe(s, ctx, fail("r2", "R-p-1/S1", miss, t0.Add(time.Minute)))
+	observe(s, ctx, fail("r3", "R-p-1/S1", miss, t0.Add(2*time.Minute)))
+	if len(sent) != 1 {
+		t.Fatalf("%d messages for one step and error, want 1: %v", len(sent), sent)
+	}
+	for _, want := range []string{"R-p-1/S1", "python@3.12.16", "mise install", "退避"} {
+		if !strings.Contains(sent[0], want) {
+			t.Errorf("message lacks %q:\n%s", want, sent[0])
+		}
+	}
+	observe(s, ctx, fail("r4", "R-p-1/S1", "other: broke", t0.Add(3*time.Minute)))
+	if len(sent) != 2 {
+		t.Fatalf("%d messages after a different error, want 2", len(sent))
+	}
 }
