@@ -693,7 +693,7 @@ decisions:
     amends: D-100
     statement: "D-100 ③ 的过渡做法：项目配置 pr.body_append（纯文本）追加到每个 PR 正文末尾（如 optdesk 的 'Contracts: unchanged'）；开 PR 前仍按 pr.body_must_match 校验，不匹配则该次 integrate 失败并记录原因（不开 PR）。由评审会话补写正文（pr_body_extra）等改动 contracts 的需求出现时再定"
     enforced_by: "test:pr-body-must-match"
-    status: active
+    status: superseded
 
   - id: D-102
     date: 2026-11-29
@@ -923,4 +923,11 @@ decisions:
     date: 2026-11-30
     statement: "（D-055 ④⑤ 的落地，owner 2026-11-30 定）keeper 按 spec/design/keeper.yaml：foreman keeper 子命令看护 foremand 与 services.toml 声明的 host 服务（子进程、按 pid.json 认领、退避拉起、日志轮转）；合并后按 deploy_paths 自动部署 deploy=auto 的服务（构建产物进 releases/<sha>/、同仓库同提交共用构建、原子切换 current、settle 失败自动回滚、保留 keep 个版本）；命中 deploy_hold_paths 不部署、发 B 类结构化提问；foreman 自身从 dev/v1 的 CI 通过头部署，main 每周快照；不做开机自启；迁移顺序 foreman → optdesk-serve → optdesk-scheduler → optdesk-pyside，每切一个观察一天"
     enforced_by: "test:keeper-deploy-rollback；test:keeper-prunes-releases；test:keeper-shares-build；test:keeper-hold-path-asks-owner；test:keeper-adopts-running-service；test:selfupdate-rollback"
+    status: active
+
+  - id: D-137
+    date: 2026-11-30
+    supersedes: D-101
+    statement: "（取代 D-101，补上它留待的情形：改动 contracts 的需求，R-optdesk-18）项目配置 pr.body_append（纯文本）追加到每个 PR 正文末尾；开 PR 前按 pr.body_must_match 校验，不匹配则该次 integrate 失败并记录原因（不开 PR）。项目专用行由提交决定：① 编码会话可在提交信息中写 trailer 'PR-Body: <一行>'，integrate 汇总该需求全部提交的 PR-Body 行（同一前缀以最后一次为准，前缀为第一个 ': ' 之前的部分）；② pr.body_append 中某行与汇总行前缀相同时被汇总行取代，其余照旧追加；③ 结果仍按 pr.body_must_match 校验；④ PR 已开而正文与新算出的不同时，integrate 更新该 PR 正文（经 forge），使重跑的 CI 读到新正文；⑤ coder 提示词说明：项目规则要求 PR 正文写某行时用 PR-Body trailer，不要因 CI 读 PR 正文而报 spec_conflict 或 access_request"
+    enforced_by: "test:pr-body-line-from-trailer；test:pr-body-updated-on-open-pr"
     status: active

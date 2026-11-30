@@ -79,7 +79,8 @@ ops:   # 初始操作集合；新增一个操作 = 改代码 + 测试
   - { id: OP-11, name: RateLimit,       method: "GET /rate_limit",                                   resource: [], note: "不计入限额" }
   - { id: OP-13, name: PRClose,         method: "PATCH /repos/{o}/{r}/pulls/{n} (state=closed)",      resource: [rest, write], note: "需求 dropped 时" }
   - { id: OP-14, name: RefDelete,       method: "DELETE /repos/{o}/{r}/git/refs/heads/{branch}",      resource: [rest, write], note: "需求 dropped 或合并后删除远端分支" }
-  - { id: OP-12, name: BranchProtectionGet, method: "GET /repos/{o}/{r}/branches/{b}/protection",   resource: [rest] }
+  - { id: OP-16, name: PRBodyUpdate,    method: "PATCH /repos/{o}/{r}/pulls/{n} (body)",             resource: [rest, write], note: "PR 已开而正文与新算出的不同时（D-137 ④）；正文经 privguard" }
+  - { id: OP-12,name: BranchProtectionGet, method: "GET /repos/{o}/{r}/branches/{b}/protection",   resource: [rest] }
   - { id: OP-15, name: WorkflowsRead,   method: "GET /repos/{o}/{r}/contents/.github/workflows[/{file}]?ref={default branch}", resource: [rest], note: "接入检查 OB-7（D-127 ④）：读 workflow 文件文本，判定是否有 PR 或推送上的密钥扫描；目录不存在按没有 workflow 处理；contents 读权限已有，不需要 workflows 权限" }
 
 auth:

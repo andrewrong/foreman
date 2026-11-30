@@ -309,10 +309,15 @@ tests:
   covers:
   - D-126
   - D-132
+- name: test:pr-body-line-from-trailer
+  covers:
+  - D-137
 - name: test:pr-body-must-match
   covers:
   - D-100
-  - D-101
+- name: test:pr-body-updated-on-open-pr
+  covers:
+  - D-137
 - name: test:prepush-refuses-untested-commit
   covers:
   - D-115

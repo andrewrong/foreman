@@ -150,9 +150,18 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var in CreatedPR
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		f.Created = append(f.Created, in)
-		f.Pr = &ops.PR{Number: 7, State: "open", Title: in.Title, Head: ops.Ref{Ref: in.Head, SHA: f.HeadOf(in.Head)},
+		f.Pr = &ops.PR{Number: 7, State: "open", Title: in.Title, Body: in.Body, Head: ops.Ref{Ref: in.Head, SHA: f.HeadOf(in.Head)},
 			Base: ops.Ref{Ref: in.Base}}
 		w.WriteHeader(http.StatusCreated)
+		out(f.Pr)
+	case "PATCH " + base + "/pulls/7": // OP-16: the body of the open PR
+		var in struct {
+			Body *string `json:"body"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		if in.Body != nil && f.Pr != nil {
+			f.Pr.Body = *in.Body
+		}
 		out(f.Pr)
 	case "GET " + base + "/pulls/7":
 		f.RefreshPR()
