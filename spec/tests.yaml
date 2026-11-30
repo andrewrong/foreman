@@ -68,6 +68,7 @@ tests:
 - name: check:test-budget
   covers:
   - C-06
+  - D-117
 - name: test:acceptance-executed-in-check
   covers:
   - D-055

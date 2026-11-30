@@ -12,7 +12,7 @@ import (
 )
 
 // packageBudgetSeconds is the per-package time limit of C-06.
-const packageBudgetSeconds = 30.0
+const packageBudgetSeconds = 180.0
 
 type testEvent struct {
 	Action  string  `json:"Action"`
@@ -55,7 +55,7 @@ func budgetViolations(r io.Reader, limit float64) ([]string, error) {
 	return out, nil
 }
 
-// TestTestBudget is check:test-budget (C-06): no package takes longer than 30s.
+// TestTestBudget is check:test-budget (C-06): no package takes longer than 180s under CI (-race).
 // CI runs `go test -json` first and passes the file in FOREMAN_TEST_BUDGET_JSON;
 // without it the test is skipped.
 func TestTestBudget(t *testing.T) {
