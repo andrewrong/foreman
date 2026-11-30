@@ -196,10 +196,11 @@ func (r *digestRig) seedRecords() {
 	// R-demo-4 waits for the owner (H1); R-demo-5 waits for the development session (H5).
 	r.req("R-demo-4", func(q *model.Requirement) { q.Hold = model.HoldOwner })
 	r.req("R-demo-5", func(q *model.Requirement) { q.Hold = model.HoldOwner })
+	r.step("R-demo-5", model.StepBuild, model.StateRunning, model.StageCheck)
 	ask := func(id, req, h, what string) {
 		r.exec(`INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked, options, recommended, status, sent_at, deadline)
 			VALUES (?, ?, ?, ?, ?, 'c', 'k', '[{"id":"a","label":"A"},{"id":"b","label":"B"}]', 'a', 'open', ?, ?)`,
-			id, req, h, req, what, ts(now), ts(now.Add(72*time.Hour)))
+			id, req, h, strings.Replace(req, "R-demo-5", "R-demo-5/S1", 1), what, ts(now), ts(now.Add(72*time.Hour)))
 	}
 	ask("Q-demo-1", "R-demo-4", "H1", "choose the database engine")
 	ask("Q-demo-2", "R-demo-5", "H5", "rescues failed repeatedly")
@@ -245,6 +246,8 @@ func TestDailyDigestFromRecords(t *testing.T) {
 	if strings.Contains(demo, "Q-demo-2") {
 		t.Errorf("a technical hold (H5) is not waiting on the owner:\n%s", demo)
 	}
+	// D-144: the owner is still told, in one line without options.
+	wantIn("technical hold", demo, "开发会话处理中：R-demo-5 卡在 S1 CI（H5，自 09:00）")
 	if strings.Contains(strings.Split(demo, "进行中")[1], "R-demo-1") {
 		t.Errorf("a merged requirement is still listed in progress:\n%s", demo)
 	}

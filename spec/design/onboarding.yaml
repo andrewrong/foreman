@@ -20,9 +20,9 @@ steps:
     name: 隐私（D-127）
     checks:
       - { id: OB-4, check: "全局敏感词表（CF-13）可读；不存在时按模板自动创建（D-133）", actor: foremand, tracking: true }
-      - { id: OB-5, check: "项目敏感词表 config/projects/<项目>.terms.txt 可读；不存在时按模板自动创建（只有注释），status 标为未经 owner 确认（内容只有注释即视为未确认），不阻断（D-133）", actor: foremand 创建 / owner 补充内容, tracking: true }
+      - { id: OB-5, check: "项目敏感词表 config/projects/<项目>.terms.txt 可读；不存在时按模板自动创建（只有注释）；只有注释即表示已确认没有额外敏感词，全局词表照常生效，通过且 status 不提示（D-127 ②、D-146）", actor: foremand 创建 / owner 补充内容, tracking: true }
       - { id: OB-6, check: "出站隐私闸门（D-126）对该项目开启；配置中没有关闭它的键", actor: foremand, tracking: true }
-      - { id: OB-7, check: "仓库的 .github/workflows 中有在 PR 或推送上运行密钥扫描（gitleaks 或同等工具）的 workflow", actor: owner 添加 workflow, tracking: true }
+      - { id: OB-7, check: "项目实际工作的分支（只跟踪项目为 tracked_branch，其余为默认分支，D-145）上的 .github/workflows 中有在 PR 或推送上运行密钥扫描（gitleaks 或同等工具）的 workflow", actor: owner 添加 workflow, tracking: true }
       - { id: OB-8, check: "接入时对默认分支全部 tracked 文件跑一次 privguard P2 + 敏感词表，按规则与类别汇总写入接入报告作为隐私基线；只有敏感词表命中阻断（修复或 owner 删词后通过），其余类别只报告（D-133）", actor: foremand 扫描 / owner 看报告 }
 
   - step: 3

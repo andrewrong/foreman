@@ -33,14 +33,14 @@ func ProjectTermsPath(home, project string) string {
 }
 
 // onboardTarget builds the check target of one project over its mirror.
-func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.Mirror, p *Project) recover.ObTarget {
+func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.Mirror, p *Project, tracked string) recover.ObTarget {
 	home, tracking := cfg.Home, p == nil
 	call := ops.Call{Priority: gate.P1, Caller: gate.Caller{Project: name, Role: "foreman"}}
 	return recover.ObTarget{
 		Project: name, Tracking: tracking, GlobalTerms: TermsPath(home), ProjectTerms: ProjectTermsPath(home, name),
 		Langs: langProbe(cfg, m, p).Facts,
 		Workflows: func(ctx context.Context) (map[string]string, error) {
-			branch, err := m.DefaultBranch(ctx)
+			branch, err := m.WorkBranch(ctx, tracked) // OB-7 reads the branch the project works on (D-145)
 			if err != nil {
 				return nil, err
 			}
@@ -65,10 +65,10 @@ func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.M
 func (a *App) wireOnboarding(cfg Config) {
 	a.obTargets = map[string]recover.ObTarget{}
 	for _, p := range a.Projects {
-		a.obTargets[p.ProjectID] = a.onboardTarget(cfg, p.ProjectID, p.Repo, p.Mirror, p)
+		a.obTargets[p.ProjectID] = a.onboardTarget(cfg, p.ProjectID, p.Repo, p.Mirror, p, "")
 	}
 	for _, t := range a.Tracked {
-		a.obTargets[t.Name] = a.onboardTarget(cfg, t.Name, t.Repo, t.Mirror, nil)
+		a.obTargets[t.Name] = a.onboardTarget(cfg, t.Name, t.Repo, t.Mirror, nil, t.Branch)
 	}
 }
 

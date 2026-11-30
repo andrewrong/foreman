@@ -196,3 +196,24 @@ func TestDigestListsForemanHeldRequirements(t *testing.T) {
 		}
 	}
 }
+
+// D-144: a technical hold (H5, H7) is listed in one line, no options, capped
+// like the other sections; the records side is TestDailyDigestFromRecords.
+func TestDigestListsTechnicalHolds(t *testing.T) {
+	var holds []DevHold
+	for i := 0; i < MaxPerSection+2; i++ {
+		holds = append(holds, DevHold{ReqID: "R-demo-" + string(rune('1'+i)), H: "H7", At: "11-30 18:38"})
+	}
+	holds[0] = DevHold{ReqID: "R-demo-1", H: "H5", Where: "S8 CI", At: "18:38"}
+	var b strings.Builder
+	projectText(&b, &Facts{Project: "demo", DevHolds: holds})
+	out := b.String()
+	for _, want := range []string{"开发会话处理中：R-demo-1 卡在 S8 CI（H5，自 18:38）", "R-demo-2 卡住（H7，自 11-30 18:38）", "另有 2 项未列出"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("digest lacks %q:\n%s", want, out)
+		}
+	}
+	if n := strings.Count(out, "开发会话处理中：R-demo-"); n != MaxPerSection {
+		t.Errorf("listed %d holds, want %d:\n%s", n, MaxPerSection, out)
+	}
+}

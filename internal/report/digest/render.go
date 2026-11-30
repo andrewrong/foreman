@@ -93,6 +93,13 @@ func projectText(b *strings.Builder, f *Facts) {
 		}
 		return w.ReqID + " " + oneLine(w.Text, 60)
 	})
+	for i, h := range f.DevHolds { // technical holds: told, never asked (D-144)
+		if i == MaxPerSection {
+			fmt.Fprintf(b, "  开发会话处理中：另有 %d 项未列出\n", len(f.DevHolds)-MaxPerSection)
+			break
+		}
+		fmt.Fprintf(b, "  %s\n", devHoldText(h))
+	}
 	section(b, "超过 3 天无变化", len(f.Stalled), func(i int) string {
 		it := f.Stalled[i]
 		return "[停滞] " + itemText(it) + fmt.Sprintf("（%d 天）", int((it.Idle+12*time.Hour)/(24*time.Hour)))

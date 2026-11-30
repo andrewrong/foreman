@@ -27,6 +27,7 @@ const scanWorkflow = "on:\n  pull_request:\njobs:\n  s:\n    steps:\n      - use
 type workflowHub struct {
 	mu    sync.Mutex
 	files map[string]string
+	refs  []string // the ref query of every workflows read
 	srv   *httptest.Server
 }
 
@@ -38,6 +39,9 @@ func newWorkflowHub(t *testing.T) *workflowHub {
 		defer h.mu.Unlock()
 		const dir = "/contents/.github/workflows"
 		_, rest, isContents := strings.Cut(r.URL.Path, dir)
+		if isContents {
+			h.refs = append(h.refs, r.URL.Query().Get("ref"))
+		}
 		switch {
 		case isContents && rest == "" && len(h.files) > 0:
 			var list []string
@@ -116,7 +120,7 @@ func TestProjectNotServedWithoutPrivacyConfig(t *testing.T) {
 	global, project := TermsPath(home), ProjectTermsPath(home, "p")
 
 	// No workflow: OB-7 fails and the project is not served; the lists were
-	// created (0600), are comment-only and so unconfirmed, which does not block.
+	// created (0600), are comment-only: the global one is unconfirmed, the project one (OB-5) passes (D-146).
 	if a.Onboard.Served("p") || !slices.Equal(failedIDs(a), []string{"OB-7"}) {
 		t.Fatalf("served = %v, failed = %v; want unserved with OB-7 failing", a.Onboard.Served("p"), failedIDs(a))
 	}
@@ -129,7 +133,7 @@ func TestProjectNotServedWithoutPrivacyConfig(t *testing.T) {
 		t.Error("status shows nothing for an unserved project")
 	}
 
-	// The owner adds the workflow: served, with the two lists unconfirmed.
+	// The owner adds the workflow: served, with only the global list unconfirmed.
 	hub.set("secrets.yml", scanWorkflow)
 	onboardAgain(t, a)
 	if !a.Onboard.Served("p") {
@@ -151,8 +155,8 @@ func TestProjectNotServedWithoutPrivacyConfig(t *testing.T) {
 		}
 		return rows.Err()
 	})
-	if err != nil || !slices.Equal(unconfirmed, []string{"OB-4", "OB-5"}) {
-		t.Fatalf("recorded unconfirmed = %v, %v; want OB-4 and OB-5", unconfirmed, err)
+	if err != nil || !slices.Equal(unconfirmed, []string{"OB-4"}) {
+		t.Fatalf("recorded unconfirmed = %v, %v; want OB-4 only", unconfirmed, err)
 	}
 	var files int
 	if err := a.Stores.Global.Read(context.Background(), func(tx *sql.Tx) error {
@@ -213,5 +217,25 @@ func TestUnreadableTermsListStopsProject(t *testing.T) {
 	onboardAgain(t, a)
 	if a.Onboard.Served("p") {
 		t.Fatal("an unreadable project list must stop the project")
+	}
+}
+
+// D-145: OB-7 reads .github/workflows on the branch the project works on: the
+// tracked branch of a tracking-only project (its default branch may be behind),
+// else the mirror's default branch.
+func TestOnboardingReadsWorkflowsOnTrackedBranch(t *testing.T) {
+	hub := newWorkflowHub(t)
+	hub.set("secrets.yml", scanWorkflow)
+	a := composeP(t, hub, shortHome(t))
+	m := a.Projects[0].Mirror
+	for _, c := range []struct{ tracked, want string }{{"", "main"}, {"dev/v1", "dev/v1"}} {
+		hub.refs = nil
+		files, err := a.onboardTarget(Config{}, "x", ops.Repo{Owner: "acme", Name: "widgets"}, m, nil, c.tracked).Workflows(context.Background())
+		if err != nil || len(files) != 1 {
+			t.Fatalf("tracked %q: files %v, err %v", c.tracked, files, err)
+		}
+		if len(hub.refs) == 0 || hub.refs[0] != c.want {
+			t.Errorf("tracked %q: read at ref %v, want %q", c.tracked, hub.refs, c.want)
+		}
 	}
 }

@@ -56,8 +56,8 @@ type ObTarget struct {
 	Tracking bool
 	// GlobalTerms and ProjectTerms are the terms files (CF-13, D-127 2).
 	GlobalTerms, ProjectTerms string
-	// Workflows reads the files of .github/workflows at the default branch
-	// (OB-7); nil or an error fails the check.
+	// Workflows reads the files of .github/workflows at the branch the project works on
+	// (OB-7, D-145); nil or an error fails the check.
 	Workflows func(ctx context.Context) (map[string]string, error)
 	// Scan scans the default branch of the project with the given terms
 	// (OB-8); nil fails the check.
@@ -122,7 +122,8 @@ func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) 
 }
 
 // termsCheck is OB-4 and OB-5: the list exists (created from the template
-// when missing) and is readable. A list without term lines is unconfirmed.
+// when missing) and is readable. A global list without term
+// lines is unconfirmed; a project list without them is a pass (D-146).
 func (o *Onboarding) termsCheck(id, what, path, template, actor string) ObResult {
 	r := ObResult{ID: id, Actor: actor}
 	note := ""
@@ -136,6 +137,10 @@ func (o *Onboarding) termsCheck(id, what, path, template, actor string) ObResult
 	case privguard.TermsFilled:
 		r.Status, r.Detail, r.Actor = ObPass, what+"可读，有词条"+note, "foremand"
 	case privguard.TermsEmpty:
+		if id == "OB-5" { // a comment-only project list confirms there are no extra terms; the global list applies (D-146)
+			r.Status, r.Detail, r.Actor = ObPass, what+"可读，只有注释：没有额外敏感词，全局词表适用"+note, "foremand"
+			break
+		}
 		r.Status, r.Detail = ObUnconfirmed, what+"只有注释，未经 owner 确认（不阻断）"+note
 	default:
 		r.Status, r.Detail, r.Actor = ObFail, what+"不可读（权限或体积超限）", "owner 修复文件"
