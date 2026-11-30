@@ -46,8 +46,8 @@ func addStep(t *testing.T, db *sqlite.DB, req string, seq int, typ, stepState, s
 
 func addRun(t *testing.T, db *sqlite.DB, id, req, role, status string, started time.Time, usage any) {
 	t.Helper()
-	exec(t, db, `INSERT INTO runs (id, req_id, role, status, model, spec_version, dir, config_rev, started_at, usage)
-		VALUES (?, ?, ?, ?, 'm1', 1, 'd', 1, ?, ?)`, id, req, role, status, at(started), usage)
+	exec(t, db, `INSERT INTO runs (id, req_id, role, status, model, spec_version, dir, config_rev, started_at, usage, pid, pid_start)
+		VALUES (?, ?, ?, ?, 'm1', 1, 'd', 1, ?, ?, 4242, 'x')`, id, req, role, status, at(started), usage)
 }
 
 func newWork(t *testing.T) *sqlite.DB {

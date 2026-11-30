@@ -43,9 +43,6 @@ func (s *Scheduler) reconcileRescuer(ctx context.Context, run lifecycle.RescuerR
 	if err != nil {
 		return false, err
 	}
-	if err := s.markRunning(ctx, run.ID); err != nil {
-		return false, err
-	}
 	s.logRunStart(runRow{ID: run.ID, Role: RoleRescuer, Model: run.Model}, req.ID, run.StepID)
 	lease, err := s.sessionLease(ctx, run.ID, p, req, "rescue", RoleRescuer)
 	if err != nil || lease == nil {
@@ -79,5 +76,5 @@ func (s *Scheduler) reconcileRescuer(ctx context.Context, run lifecycle.RescuerR
 	if err := s.settle(ctx, s.takeLease(run.ID)); err != nil {
 		return true, err
 	}
-	return true, s.removeRunFiles(run.ID, outcomeOf(ev.Name))
+	return true, s.removeRunFiles(run.ID, lifecycle.OutcomeOf(ev.Name))
 }

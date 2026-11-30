@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/resource/gate"
@@ -67,8 +68,10 @@ func (s *Scheduler) reconcileStep(ctx context.Context, st stepRow) (bool, error)
 	if err != nil {
 		return false, err
 	}
-	if err := s.markRunning(ctx, run.ID); err != nil {
-		return false, err
+	if st.State == "waiting" || st.Stage == "merge" { // session and L0 Runs start running at launch (D-148)
+		if err := s.markRunning(ctx, run.ID); err != nil {
+			return false, err
+		}
 	}
 	s.logRunStart(run, st.ReqID, st.ID)
 	ev, err := s.execute(ctx, st, req, run)
@@ -106,7 +109,7 @@ func (s *Scheduler) reconcileStep(ctx context.Context, st stepRow) (bool, error)
 	// D-086: the results are committed (the Transition and endRun above), so
 	// the run directory is garbage now. A failure here leaves a directory the
 	// startup sweep removes.
-	if err := s.removeRunFiles(run.ID, outcomeOf(ev.Name)); err != nil {
+	if err := s.removeRunFiles(run.ID, lifecycle.OutcomeOf(ev.Name)); err != nil {
 		return true, fmt.Errorf("sched: remove run dir of %s: %w", run.ID, err)
 	}
 	return true, nil
@@ -221,6 +224,9 @@ func (s *Scheduler) runCheck(ctx context.Context, st stepRow, req reqRow, run ru
 	}
 	if lease, err := s.leaseFor(ctx, st, req); err != nil || lease == nil {
 		return nil, err // Gate wait: try again next Tick
+	}
+	if err := s.markRunning(ctx, run.ID); err != nil { // D-148: running only once the L0 starts
+		return nil, err
 	}
 	p, err := s.pjOf(req.ID)
 	if err != nil {

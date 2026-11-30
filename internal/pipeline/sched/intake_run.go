@@ -62,9 +62,6 @@ func (s *Scheduler) reconcileIntake(ctx context.Context, run lifecycle.IntakeRun
 	if p.Intake == nil {
 		return false, nil
 	}
-	if err := s.markRunning(ctx, run.ID); err != nil {
-		return false, err
-	}
 	s.logRunStart(runRow{ID: run.ID, Role: RoleIntake, Model: run.Model}, reqID, "")
 	lease := s.peekLease(run.ID)
 	if lease == nil {
@@ -110,7 +107,7 @@ func (s *Scheduler) reconcileIntake(ctx context.Context, run lifecycle.IntakeRun
 	if err := os.RemoveAll(copyDir); err != nil {
 		return true, err
 	}
-	return true, s.removeRunFiles(run.ID, outcomeOf(ev.Name))
+	return true, s.removeRunFiles(run.ID, lifecycle.OutcomeOf(ev.Name))
 }
 
 // discardIntake ends the Run of a draft that was cancelled or submitted while

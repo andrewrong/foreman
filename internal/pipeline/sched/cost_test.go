@@ -156,7 +156,7 @@ func TestEndedRunUsageReachesResourceHistory(t *testing.T) {
 	h := history.New(stores.Global, s.d.Clock)
 	s.d.Usage = h
 	id := spend(t, s, "R-a-1", 0)
-	execSQL(t, s, `UPDATE runs SET status = 'running', ended_at = NULL, outcome = NULL, usage = NULL WHERE id = ?`, id)
+	execSQL(t, s, `UPDATE runs SET status = 'running', pid = 4242, pid_start = 'x', ended_at = NULL, outcome = NULL, usage = NULL WHERE id = ?`, id)
 	ev := model.Event{Name: model.EventRunOK, Usage: model.Usage{Known: true, Input: 1000, Output: 200, CostUSD: 0.75}}
 	if err := s.endRun(ctx, id, ev); err != nil {
 		t.Fatal(err)

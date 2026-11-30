@@ -6,34 +6,22 @@ import (
 	"encoding/json"
 	"path/filepath"
 
+	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
-// markRunning moves a pending Run to running (the reconciler handshake of
-// E-RUN.status). The pid and start time follow once the launcher wrote
-// pid.json (recordPid).
-func (s *Scheduler) markRunning(ctx context.Context, runID string) error {
+// setRunStatus moves a Run between pending and running: running once its
+// launch lock is taken, back to pending when a hold kept it from launching
+// (D-148). The pid and start time follow once the launcher wrote pid.json.
+func (s *Scheduler) setRunStatus(ctx context.Context, runID, from, to string) error {
 	return s.d.DB.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'running' WHERE id = ? AND status = 'pending'`, runID)
+		_, err := tx.ExecContext(ctx, `UPDATE runs SET status = ? WHERE id = ? AND status = ?`, to, runID, from)
 		return err
 	})
 }
 
-// outcomeOf maps an event to E-RUN.outcome.
-func outcomeOf(name string) string {
-	switch name {
-	case model.EventCheckFail, model.EventL1Fail:
-		return "check_failed"
-	case model.EventReviewChanges:
-		return "review_changes"
-	case model.EventSpecConflict, model.EventForemanDefect: // no run outcome of its own: the note says foreman_defect
-		return "spec_conflict"
-	case model.EventInfra, model.EventDeadlinePassed, model.EventSessionSilent:
-		return "infra"
-	case model.EventBadResult:
-		return "bad_result"
-	}
-	return "ok"
+func (s *Scheduler) markRunning(ctx context.Context, runID string) error {
+	return s.setRunStatus(ctx, runID, "pending", "running")
 }
 
 // The token keys of runs.usage; usageTokensSQL sums them over the selected
@@ -66,7 +54,7 @@ func (s *Scheduler) endRun(ctx context.Context, runID string, ev model.Event) er
 	err = s.d.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'ended', ended_at = ?, outcome = ?, usage = ?, note = ?, reserved = '[]'
 			WHERE id = ? AND status IN ('pending', 'running')`,
-			s.d.Clock.Now().UTC().Format(timeLayout), outcomeOf(ev.Name), usage, nullIfEmpty(runNote(ev)), runID)
+			s.d.Clock.Now().UTC().Format(timeLayout), lifecycle.OutcomeOf(ev.Name), usage, nullIfEmpty(lifecycle.RunNote(ev)), runID)
 		return err
 	})
 	if err == nil {
@@ -74,22 +62,6 @@ func (s *Scheduler) endRun(ctx context.Context, runID string, ev model.Event) er
 		s.recordUsage(ctx, runID, ev.Usage)
 	}
 	return err
-}
-
-// runNote is E-RUN.note: the session's own note, and for a bad_result the
-// detail, so that what the session said about an unusable result shows in
-// status, the issue log and the rescuer notebook.
-func runNote(ev model.Event) string {
-	if ev.Name == model.EventSessionSilent {
-		return ev.Detail // the next Run of the step is told (Brief.Hint)
-	}
-	if ev.Name == model.EventBadResult && ev.Detail != "" {
-		if ev.Note == "" {
-			return ev.Detail
-		}
-		return ev.Detail + " | note: " + ev.Note
-	}
-	return ev.Note
 }
 
 func nullIfEmpty(s string) any {

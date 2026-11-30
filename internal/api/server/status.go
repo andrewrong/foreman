@@ -81,6 +81,17 @@ type Session struct {
 	Model     string    `json:"model"`
 	Status    string    `json:"status"`
 	StartedAt time.Time `json:"started_at"`
+	Pid       int       `json:"pid,omitempty"`
+	PidStart  string    `json:"pid_start,omitempty"`
+	Alive     bool      `json:"alive"` // the process is there (ProbeSessions); never taken from the recorded status
+}
+
+// ProbeSessions fills Session.Alive: a Run recorded as running must have a
+// live process, and status shows when it does not (D-148).
+func (st *Status) ProbeSessions(alive func(pid int, start string) bool) {
+	for i, s := range st.Sessions {
+		st.Sessions[i].Alive = s.Pid > 0 && alive != nil && alive(s.Pid, s.PidStart)
+	}
 }
 
 // Wait is something that needs the owner: an open ask or an owner/parked hold.
@@ -274,7 +285,7 @@ func currentStep(steps []model.Step) *model.Step {
 }
 
 func loadSessions(ctx context.Context, tx *sql.Tx) ([]Session, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id, req_id, role, COALESCE(model, ''), status, started_at
+	rows, err := tx.QueryContext(ctx, `SELECT id, req_id, role, COALESCE(model, ''), status, started_at, COALESCE(pid, 0), COALESCE(pid_start, '')
 		FROM runs WHERE status IN ('pending', 'running', 'killing') ORDER BY started_at, id`)
 	if err != nil {
 		return nil, err
@@ -284,7 +295,7 @@ func loadSessions(ctx context.Context, tx *sql.Tx) ([]Session, error) {
 	for rows.Next() {
 		var s Session
 		var at string
-		if err := rows.Scan(&s.RunID, &s.ReqID, &s.Role, &s.Model, &s.Status, &at); err != nil {
+		if err := rows.Scan(&s.RunID, &s.ReqID, &s.Role, &s.Model, &s.Status, &at, &s.Pid, &s.PidStart); err != nil {
 			return nil, err
 		}
 		s.StartedAt = parseTime(sql.NullString{String: at, Valid: true})

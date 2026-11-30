@@ -997,3 +997,9 @@ decisions:
     statement: "（事因：D-104 只写体检以低优先级运行，会话与基线检查也 nice，但 check 阶段的正式 L0 实际以 nice 0 运行，与机器上的会话争抢 CPU）补充 D-104：check 阶段的 L0 命令与体检、基线检查、会话一样以低优先级（nice +10）运行"
     enforced_by: "test:check-stage-runs-l0-at-low-priority"
     status: active
+
+  - id: D-148
+    date: 2026-11-30
+    statement: "（owner 2026-11-30 批准；事因：2026-11-30 部署排空死锁——会话 Run 在启动之前就被标成 running，排空或熔断随后拦住启动，Run 就成了 running 却没有进程、没有 launch.lock、没有运行目录；排空的 ready 是「没有 running 的 Run」，于是 keeper 等着排空自己扣住的 Run，Run rbb、rbc 卡了 2 小时，部署放弃。D-141 ① 当时只处理「有 launch.lock、没有 pid」，不处理「running 而从未尝试启动」）补充 D-140 ⑥ 与 D-141 ①（二者都已是 amends 条目，F8 不允许再 amends）。原则：命令的结果先确认，状态后记录；foreman 对自己启动的每个 Run 负责。① 会话 Run（role 为 AI 角色）只有在启动已被确认——启动器写出 pid.json、pid 与 pid_start 记入 Run——之后才成为 running；此前一律是 pending，被排空、熔断、Gate 等待、启动失败拦住的 Run 都留在 pending，排空的 ready 因而不会等它们，hold 解除后照常启动。check、ci_watch、merge 是 foremand 内的程序 Run，没有 pid，仍在动工时标 running，排空期间 check 阶段不开始（D-110 1）。② 由机制保证：work.db 迁移 0008 用触发器（SQLite 无法给已有表加 CHECK）拒绝 role 为 AI 角色而 pid 或 pid_start 为空的 status=running，插入与更新都拒绝，任何代码路径在启动确认前标 running 会立即报错；迁移同时把已有的「running 而没有 pid」的会话 Run 改回 pending（pid 在而进程已不在的不动，仍按 D-141 走 Exited）。③ 每个 Tick 的兜底：reconcile 看到 Run 没有 launch.lock、没有 pid.json（没有启动在途）却记为 running，无论原因（锁丢失、重启、旧数据），处于排空或熔断时改回 pending，否则当作未启动重新启动一次，之后沿用 launch.lock 与启动宽限的协议（失败重试一次、再失败按 infra，D-141 ①）。④ 接着本次事故还查明：reviewer 在排空开始 26 秒后「被派发」不是派发漏洞——sched 的 dispatch 在排空时拒绝 code、review、check 阶段的 queued 步骤，但前一阶段的会话（运行中的会话不打断）结束时，状态机的 Transition 同时创建了下一阶段的 Run（pending），旧代码随即把它标成 running；新规则下它留在 pending。⑤ foreman status 的会话列表给每个会话显示 pid 与进程是否存活，pending 显示「未启动」，记为 running 而没有进程的会话明确标「运行中但没有进程」（check、ci_watch、merge 不标），读的人不必相信记录的状态"
+    enforced_by: "test:scheduler-drain-leaves-run-pending；test:running-run-needs-process；test:status-shows-session-process；test:scheduler-starts-nothing-while-draining"
+    status: active

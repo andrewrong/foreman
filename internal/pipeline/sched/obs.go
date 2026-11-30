@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"log/slog"
 
+	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
@@ -51,7 +52,7 @@ func (s *Scheduler) logRunEnd(runID string, ev model.Event) {
 	if !ok {
 		a = runAttrs{run: runID}
 	}
-	outcome := outcomeOf(ev.Name)
+	outcome := lifecycle.OutcomeOf(ev.Name)
 	args := append(a.args(), "outcome", outcome, "event", ev.Name, "detail", ev.Detail)
 	level := slog.LevelInfo
 	if outcome != "ok" {

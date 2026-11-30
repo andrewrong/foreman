@@ -160,7 +160,7 @@ entities:
       - { name: snapshot_id, type: string, required_when: "role == planner", note: "planner 输入的步骤快照（GEM-4）" }
       - { name: changed_outcome, type: bool, required: false, note: "该 Run 是否改变了结论（review 提出被采纳的 finding、advisor 建议被采用、救援改变路径）；改进指标用（ACR-21）" }
       - { name: harness, type: string, required_when: "role 为 AI 角色（不是 check、ci_watch、merge）" }
-      - { name: pid, type: int, required: false }
+      - { name: pid, type: int, required_when: "status 为 running 且 role 为 AI 角色", note: "D-148：会话启动被确认才记 pid 并标 running；work.db 触发器拒绝没有 pid 与 pid_start 的 running 会话 Run" }
       - { name: pid_start, type: time, required: false, note: "与 pid 一起判断进程是否仍是同一个" }
       - { name: dir, type: string, required: true, note: "FOREMAN_HOME/runs/<run id>/（D-068、D-072）" }
       - { name: config_rev, type: int, required: true }

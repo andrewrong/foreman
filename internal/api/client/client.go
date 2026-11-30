@@ -48,7 +48,7 @@ func Fetch(ctx context.Context, socket string) (server.Status, error) {
 // Offline builds the status without a daemon: the heartbeat file and, when it
 // can be opened read-only, work.db. The daemon state is down; startup lines
 // are unavailable (nothing persists them).
-func Offline(ctx context.Context, home string, clk clock.Clock, loc *time.Location) server.Status {
+func Offline(ctx context.Context, home string, clk clock.Clock, loc *time.Location, alive func(pid int, start string) bool) server.Status {
 	st := server.Status{Now: clk.Now(), Daemon: server.DaemonDown}
 	if loc == nil {
 		loc = time.Local
@@ -68,15 +68,16 @@ func Offline(ctx context.Context, home string, clk clock.Clock, loc *time.Locati
 		return st
 	}
 	got.Daemon, got.HeartbeatAt = st.Daemon, st.HeartbeatAt
+	got.ProbeSessions(alive)
 	return got
 }
 
 // Status is `foreman status`: ask the daemon, and when it does not answer
 // fall back to Offline. It writes the rendered text to out.
-func Status(ctx context.Context, home string, clk clock.Clock, loc *time.Location, out io.Writer) error {
+func Status(ctx context.Context, home string, clk clock.Clock, loc *time.Location, alive func(pid int, start string) bool, out io.Writer) error {
 	st, err := Fetch(ctx, server.SocketPath(home))
 	if err != nil {
-		st = Offline(ctx, home, clk, loc)
+		st = Offline(ctx, home, clk, loc, alive)
 	}
 	_, err = io.WriteString(out, Render(st, loc))
 	return err

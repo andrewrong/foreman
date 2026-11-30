@@ -227,8 +227,8 @@ func TestOwnerAnswersAndDrops(t *testing.T) {
 	}
 	wantInfo(t, e.info(s2), "queued", "code", "")
 	e.exec(`UPDATE steps SET state = 'running' WHERE id = ?`, s2) // test setup only
-	e.exec(`INSERT INTO runs (id, req_id, step_id, role, status, spec_version, dir, config_rev, started_at)
-		VALUES ('rz', 'R-t-1', ?, 'coder', 'running', 1, 'runs/rz', 1, 'x')`, s2) // test setup only
+	e.exec(`INSERT INTO runs (id, req_id, step_id, role, status, spec_version, dir, config_rev, started_at, pid, pid_start)
+		VALUES ('rz', 'R-t-1', ?, 'coder', 'running', 1, 'runs/rz', 1, 'x', 4242, 'x')`, s2) // test setup only
 	wantRow(t, e.transitionReq("R-t-1", Event{Name: "owner_drop", DropReason: "owner terminated"}).RowID, "H24")
 	wantInfo(t, e.info(s2), "dropped", "code", "owner terminated")
 	var dr, status string
