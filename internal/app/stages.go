@@ -145,7 +145,7 @@ func briefInput(b sched.Brief) ctxmd.Input {
 		in.Attempts = append(in.Attempts, ctxmd.Attempt(a))
 	}
 	if b.LastFailure != nil {
-		in.LastFailure = &ctxmd.Failure{FailingTests: b.LastFailure.FailingTests, LogTail: b.LastFailure.LogTail}
+		in.LastFailure = &ctxmd.Failure{FailingTests: b.LastFailure.FailingTests, LogTail: b.LastFailure.LogTail, Repeats: b.LastFailure.Repeats}
 	}
 	return in
 }
