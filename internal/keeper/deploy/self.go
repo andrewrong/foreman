@@ -56,6 +56,10 @@ func SelfHooks(d *Deployer, s *services.Service) {
 		d.Probes, d.Busy, d.Check = map[string]func(context.Context) bool{}, map[string]func(context.Context) (bool, error){},
 			map[string]func(context.Context, string) error{}
 	}
+	if d.Drain == nil {
+		d.Drain = map[string]bool{}
+	}
+	d.Drain[s.Name] = true // D-139: build while busy, drain, then switch
 	d.Probes[s.Name] = func(ctx context.Context) bool { _, err := status(ctx); return err == nil }
 	d.Busy[s.Name] = func(ctx context.Context) (bool, error) {
 		out, err := status(ctx)

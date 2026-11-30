@@ -48,11 +48,12 @@ func loadKeeper(home string) (map[string]*services.Service, *schema.Effective, e
 
 // KeeperStatus is the keeper section of `foreman status`; "" without services.
 func KeeperStatus(home string) string {
+	drain := deploy.DrainStatus(home, clock.Real().Now()) // why nothing is dispatched (D-139)
 	all, err := loadKeeperServices(home)
 	if err != nil {
-		return "\nkeeper：" + err.Error() + "\n"
+		return drain + "\nkeeper：" + err.Error() + "\n"
 	}
-	return deploy.StatusText(all)
+	return drain + deploy.StatusText(all)
 }
 
 // RequestDeploy is `foreman deploy <service> [commit]`: the owner's deploy.

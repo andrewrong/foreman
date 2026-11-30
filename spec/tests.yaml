@@ -142,6 +142,15 @@ tests:
 - name: test:daily-digest-from-records
   covers:
   - D-124
+- name: test:deploy-drain-builds-then-drains
+  covers:
+  - D-139
+- name: test:deploy-drain-cleared-without-switch
+  covers:
+  - D-139
+- name: test:deploy-drain-gives-up-at-deadline
+  covers:
+  - D-139
 - name: test:derived-phase-total
   covers:
   - D-054
@@ -151,6 +160,9 @@ tests:
 - name: test:digest-redacts-only-secrets
   covers:
   - D-132
+- name: test:drain-marker-expires
+  covers:
+  - D-139
 - name: test:effects-all-executed
   covers:
   - D-070
@@ -243,6 +255,9 @@ tests:
 - name: test:keeper-adopts-running-service
   covers:
   - D-136
+- name: test:keeper-clears-stale-drain
+  covers:
+  - D-139
 - name: test:keeper-deploy-rollback
   covers:
   - D-136
@@ -455,6 +470,9 @@ tests:
   covers:
   - D-080
   - D-090
+- name: test:scheduler-starts-nothing-while-draining
+  covers:
+  - D-139
 - name: test:secret-file-check
   covers:
   - D-026
@@ -518,6 +536,9 @@ tests:
 - name: test:status-shows-daemon-state
   covers:
   - D-095
+- name: test:status-shows-drain
+  covers:
+  - D-139
 - name: test:store-single-writer
   covers:
   - D-004
