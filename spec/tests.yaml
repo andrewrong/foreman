@@ -267,6 +267,9 @@ tests:
 - name: test:nightly-flaky-rerun
   covers:
   - D-008
+- name: test:onboarding-detects-languages
+  covers:
+  - D-129
 - name: test:one-merge-at-a-time
   covers:
   - resources:RES-SLOTS
@@ -305,11 +308,11 @@ tests:
   - D-104
 - name: test:project-not-served-until-onboarded
   covers:
-  - D-128
+  - D-129
 - name: test:project-not-served-without-privacy-config
   covers:
   - D-127
-  - D-128
+  - D-129
 - name: test:push-asserts-default-unchanged
   covers:
   - D-050
@@ -487,6 +490,7 @@ not_in_code:
 - test:guardrail-reviewer-metric-split
 - test:l0-covers-l1
 - test:nightly-flaky-rerun
+- test:onboarding-detects-languages
 - test:outbound-text-requires-checked
 - test:profile-selected-by-extension
 - test:project-not-served-until-onboarded

@@ -4,6 +4,11 @@
 schema: foreman.onboarding/1
 
 steps:
+  - step: 0
+    name: 语言识别（D-129）
+    checks:
+      - { id: OB-18, check: "按 tracked 文件扩展名与清单文件（go.mod、package.json、pyproject.toml、Cargo.toml 等）识别仓库用到的语言与各自的根目录；每种语言必须有对应的语言 profile（D-020：工具配置、短规则、L0 命令、受影响范围判定、缓存目录、沙箱所需路径）。没有 profile 的语言：要么先补 profile，要么在项目配置里声明 languages_excluded（列出该语言的目录，foreman 的会话不得改动这些目录，改动即检查失败）；两者都没有则不通过", actor: foremand 识别 / 开发会话补 profile, tracking: true }
+
   - step: 1
     name: 声明
     checks:
@@ -23,15 +28,15 @@ steps:
   - step: 3
     name: 工具链与环境
     checks:
-      - { id: OB-9, check: "仓库根目录有 mise.toml，声明的工具能解析到已安装版本（D-085）", actor: owner 合入 mise.toml }
-      - { id: OB-10, check: "会话沙箱探测通过：按该项目的访问策略逐格验证（access.yaml，crew sandbox probe 同类）", actor: foremand }
+      - { id: OB-9, check: "仓库根目录有 mise.toml，OB-18 识别出的每种语言所需工具都已声明并能解析到已安装版本（D-085）", actor: owner 合入 mise.toml }
+      - { id: OB-10, check: "会话沙箱探测通过：按该项目的访问策略与各语言 profile 声明的路径逐格验证（access.yaml，crew sandbox probe 同类）", actor: foremand }
       - { id: OB-11, check: "会话 git 身份为项目声明的 noreply 地址（P7）", actor: foremand }
-      - { id: OB-12, check: "镜像已建立，依赖缓存已预热（cache-warm）", actor: foremand }
+      - { id: OB-12, check: "镜像已建立，每种语言的依赖缓存按其 profile 预热（如 Go 模块、npm/pnpm store、uv 缓存）", actor: foremand }
 
   - step: 4
     name: 基线
     checks:
-      - { id: OB-13, check: "默认分支头的 L0 在沙箱内、预算内通过（项目体检 D-104 同一做法）", actor: foremand }
+      - { id: OB-13, check: "默认分支头上每种语言的 L0（命令来自项目配置或 profile）在沙箱内、预算内通过（项目体检 D-104 同一做法）；受影响范围判定按语言 profile，profile 没有判定方法的语言跑该语言的全量 L0", actor: foremand }
       - { id: OB-14, check: "仓库有在 PR 上触发的 CI，默认分支最近一次 CI 为通过", actor: foremand 读取 }
       - { id: OB-15, check: "pr.body_must_match 的正则都能编译；PR 模板要求的行能由 pr_body_extra 或 pr.body_append 满足", actor: foremand }
 
