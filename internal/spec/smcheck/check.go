@@ -61,6 +61,8 @@ func Check(stateMachineYAML, protocolRunYAML []byte) (Result, error) {
 	c.reqIgnoredOverlap()
 	c.cycles()
 	c.reqCoverage()
+	c.totality()
+	c.deadlines()
 	var dec string
 	for _, f := range pr.Files {
 		if f.ID == "PF-RESULT" {
@@ -279,7 +281,7 @@ func (c *checker) selfLoops() {
 func (c *checker) ignoredOverlap() {
 	for _, cf := range c.Configs {
 		for _, ig := range c.Ignored {
-			if ig.States == nil || !slices.Contains(ig.States, cf.State) {
+			if ig.States == nil || !slices.Contains(ig.States, cf.State) || (ig.Reasons != nil && !slices.Contains(ig.Reasons, cf.Reason)) {
 				continue
 			}
 			evs := ig.Events

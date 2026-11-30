@@ -11,7 +11,7 @@ func OutcomeOf(name string) string {
 		return "review_changes"
 	case model.EventSpecConflict, model.EventForemanDefect: // no run outcome of its own: the note says foreman_defect
 		return "spec_conflict"
-	case model.EventInfra, model.EventDeadlinePassed, model.EventSessionSilent:
+	case model.EventInfra, model.EventDeadlinePassed, model.EventSessionSilent, model.EventNeedsAction, model.EventTickError:
 		return "infra"
 	case model.EventBadResult:
 		return "bad_result"

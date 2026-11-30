@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
 	"github.com/andrewrong/foreman/internal/privguard"
 )
 
@@ -45,12 +46,7 @@ func nullIfNil(s string, keep bool) any {
 	return nil
 }
 
-func truncRunes(s string, n int) string {
-	if utf8.RuneCountInString(s) <= n {
-		return s
-	}
-	return string([]rune(s)[:n])
-}
+func truncRunes(s string, n int) string { return decide.TruncRunes(s, n) }
 
 // fxAddFindings inserts the review findings of the Run result (kind=review).
 func fxAddFindings(c *txc, _ string) error {

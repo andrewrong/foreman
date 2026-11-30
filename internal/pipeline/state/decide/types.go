@@ -83,7 +83,14 @@ type Event struct {
 	Plan         *model.PlanDiff // apply_plan_diff
 	Ask          *AskContent     // create_owner_ask text; defaults are generated when nil
 	Defect       *ForemanDefect  // foreman_defect, foreman_trigger and rescue_decision foreman_defect (D-138 2)
+	ErrSig       string          // tick_error: signature of the handler error (D-151)
+	RunEnd       *RunEnd         // the Run this event ends, written in the same transaction when the step leaves its state
 }
+
+// RunEnd is the ending of a Run (E-RUN) that rides on the event which ended it,
+// so the step and its Run change together (D-151). Usage is the runs.usage JSON
+// ("" for NULL), Note the runs.note ("" for NULL).
+type RunEnd struct{ RunID, Outcome, Usage, Note string }
 
 // ForemanDefect is what a session reported about a defect in what foreman
 // controls (result.json foreman_defect): the reason, the evidence, and a way
@@ -193,6 +200,7 @@ type escRow struct {
 
 type ignoreEntry struct {
 	States    []string
+	Reasons   []string
 	Events    []string
 	AllEvents bool
 	Rule      string

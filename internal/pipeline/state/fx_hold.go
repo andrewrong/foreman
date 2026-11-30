@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
 )
 
 // triggerEvents maps the req_hold:<x> effect of a step row to its table B
@@ -170,7 +172,7 @@ func (c *txc) drainPending() ([]ReqOutcome, error) {
 	for c.req.hold == HoldNone && len(c.req.pending) > 0 {
 		best := 0
 		for i, p := range c.req.pending {
-			if holdPriority(p.Trigger) > holdPriority(c.req.pending[best].Trigger) {
+			if decide.HoldPriority(p.Trigger) > decide.HoldPriority(c.req.pending[best].Trigger) {
 				best = i
 			}
 		}

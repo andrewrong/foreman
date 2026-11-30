@@ -164,7 +164,7 @@ func (w *writer) stepTable(sp *smcheck.Spec) {
 	w.p("// ignoreEntries is the step-table ignored list.\n")
 	w.p("var ignoreEntries = []ignoreEntry{\n")
 	for _, i := range sp.Ignored {
-		w.p("{States: %s, Events: %s, AllEvents: %t, Rule: %q},\n", strs(i.States), strs(i.Events), i.AllEvents, i.Rule)
+		w.p("{States: %s, Reasons: %s, Events: %s, AllEvents: %t, Rule: %q},\n", strs(i.States), strs(i.Reasons), strs(i.Events), i.AllEvents, i.Rule)
 	}
 	w.p("}\n\n")
 }

@@ -24,7 +24,7 @@ func TestWorkMigrationRunningNeedsPid(t *testing.T) {
 	old := fstest.MapFS{}
 	entries, _ := fs.ReadDir(full, ".")
 	for _, e := range entries {
-		if !strings.HasPrefix(e.Name(), "0008_") {
+		if e.Name() < "0008_" { // the schema before D-148, and nothing after it
 			b, _ := fs.ReadFile(full, e.Name())
 			old[e.Name()] = &fstest.MapFile{Data: b}
 		}

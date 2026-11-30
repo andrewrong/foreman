@@ -28,6 +28,10 @@ func (d *Dir) BehindBase(ctx context.Context, head string) (bool, error) {
 	return false, err
 }
 
+// ErrDiverged: the remote requirement branch does not contain the local tip,
+// so the branch was changed outside foreman (D-151).
+var ErrDiverged = errors.New("integrate: remote branch diverged from the local tip")
+
 // AdoptRemote fetches the requirement branch from the real remote (GitHub's
 // update-branch added a merge commit there) and fast-forwards the local
 // branch to it, so that a later push is still a fast-forward. It returns the
@@ -55,7 +59,7 @@ func (d *Dir) AdoptRemote(ctx context.Context, reqID string) (string, error) {
 		return tip, nil
 	}
 	if _, err := d.r.Run(ctx, d.Path, "merge-base", "--is-ancestor", local, tip); err != nil {
-		return "", fmt.Errorf("integrate: remote %s (%s) does not contain the local tip %s: %w", branch, tip, local, err)
+		return "", fmt.Errorf("integrate: remote %s (%s) does not contain the local tip %s: %w: %w", branch, tip, local, ErrDiverged, err)
 	}
 	if _, err := d.r.Run(ctx, d.Path, "update-ref", "refs/heads/"+branch, tip, local); err != nil {
 		return "", err

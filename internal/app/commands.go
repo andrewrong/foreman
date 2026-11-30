@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/notify/ask"
@@ -59,7 +60,7 @@ func (a *App) Resume(ctx context.Context, req string) (string, error) {
 		return "", err
 	}
 	if o == nil {
-		return "", fmt.Errorf("%s 没有等待回答的暂停询问", req)
+		return a.resumeBackoff(ctx, req)
 	}
 	if !slices.ContainsFunc(o.options, func(x ask.Option) bool { return x.ID == "resume" }) {
 		return "", fmt.Errorf("%s 的询问 %s 没有 resume 选项，需由 owner 回答", req, o.id)
@@ -68,6 +69,40 @@ func (a *App) Resume(ctx context.Context, req string) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("已继续 %s（回答 %s: resume）", req, o.id), nil
+}
+
+// resumeBackoff is Resume of a requirement with no open ask: its steps that wait on the infra
+// backoff are retried now (S99, D-151), so that a cause the owner just fixed does not wait out
+// the ladder.
+func (a *App) resumeBackoff(ctx context.Context, req string) (string, error) {
+	var ids []string
+	err := a.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM steps WHERE req_id = ? AND state = 'waiting' AND reason = 'infra' ORDER BY seq`, req)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return "", err
+	}
+	if len(ids) == 0 {
+		return "", fmt.Errorf("%s 没有等待回答的暂停询问，也没有在退避等待的步骤", req)
+	}
+	for _, id := range ids {
+		if _, err := a.Engine.Transition(ctx, a.Stores.Work, id, state.Event{Name: model.EventStepResume}); err != nil {
+			return "", err
+		}
+	}
+	return fmt.Sprintf("已让 %s 在退避等待的步骤立即重试：%s", req, strings.Join(ids, "、")), nil
 }
 
 // Cancel drops req. With an open hold ask that offers drop it answers drop

@@ -81,17 +81,15 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 	}
 	res := Result{PR: r.PR, Head: head}
 	if head != r.PushedHead { // D-119 2: an unchanged head needs no push and no ls-remote
-		if err := env.Integ.Push(ctx, r.ReqID); err != nil {
-			var refused *privguard.Refusal
-			if errors.As(err, &refused) {
-				// Nothing was pushed. The findings go back as a check failure
-				// (S31/S32) so the coder fixes them; they carry no matched text.
-				res.Event = pushRefused(head, r.PR, refused)
-				return res, nil
-			}
-			return Result{}, fmt.Errorf("integrate: push: %w", err)
+		tip, ev, err := pushBranch(ctx, env, r, head)
+		if err != nil {
+			return Result{}, err
 		}
-		res.Pushed = true
+		if ev != nil {
+			res.Event = ev
+			return res, nil
+		}
+		head, res.Head, res.Pushed = tip, tip, true
 	}
 	if !r.PollDue {
 		return res, nil
@@ -133,7 +131,7 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 	if pr == nil {
 		title, _, err := privguard.CheckText(env.Check, r.Title)
 		if err != nil {
-			return res, fmt.Errorf("pull request text not sent: %w", err)
+			return res, model.NeedsAction("拉取请求的标题没有通过隐私检查（owner 词表或隐私规则）；请检查需求标题", fmt.Errorf("pull request text not sent: %w", err))
 		}
 		created, err := env.Ops.PRCreate(ctx, call, env.Repo, ops.NewPR{Title: title, Head: branch, Base: env.Integ.Default, Body: body})
 		if err != nil {
@@ -161,15 +159,52 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 	return res, nil
 }
 
+// pushBranch pushes the requirement branch and returns the head the Run goes on from. A push the
+// privacy guard refused is the l1_fail event instead: nothing was pushed, and the findings go back
+// as a check failure (S31/S32) so the coder fixes them; they carry no matched text.
+func pushBranch(ctx context.Context, env Env, r Request, head string) (string, *model.Event, error) {
+	err := env.Integ.Push(ctx, r.ReqID)
+	if err == nil {
+		return head, nil, nil
+	}
+	var refused *privguard.Refusal
+	if errors.As(err, &refused) {
+		return head, pushRefused(head, r.PR, refused), nil
+	}
+	tip, serr := syncAfterRefusedPush(ctx, env, r.ReqID, head, err)
+	return tip, nil, serr
+}
+
+// syncAfterRefusedPush settles a push that failed (D-151): it may have lost a race with a
+// change made to the remote branch outside foreman. It fetches; when the remote tip is a
+// descendant of the local one, the local branch is fast-forwarded to it and the Run goes on
+// from that head (nothing needs pushing); when the two have diverged the owner has to look
+// (foreman never force-pushes); when nothing newer is on the remote, the push failed for
+// another reason and its error stands.
+func syncAfterRefusedPush(ctx context.Context, env Env, reqID, local string, pushErr error) (string, error) {
+	tip, err := env.Integ.AdoptRemote(ctx, reqID)
+	switch {
+	case errors.Is(err, wsintegrate.ErrDiverged):
+		return "", model.NeedsAction("需求分支在 foreman 之外被改动：远端分支与 foreman 本地的提交已分叉。foreman 不会强制推送；"+
+			"请查看远端 foreman/"+reqID+" 分支上多出的提交，处理好（合并或删除该分支）之后用 foreman resume 继续", err)
+	case err != nil || tip == local:
+		return "", fmt.Errorf("integrate: push: %w", pushErr)
+	}
+	return tip, nil
+}
+
 // checkedBody makes body privguard.Checked and matches the checked text against
 // the required lines: a line the redaction replaced no longer matches, and that
 // fails the check.
 func checkedBody(env Env, text string, mustMatch []string) (privguard.Checked, []string, error) {
 	body, _, err := privguard.CheckText(env.Check, text)
 	if err != nil {
-		return body, nil, fmt.Errorf("pull request text not sent: %w", err)
+		return body, nil, model.NeedsAction("拉取请求的标题或正文没有通过隐私检查（owner 词表或隐私规则）；请检查需求目标文字与检查器配置", fmt.Errorf("pull request text not sent: %w", err))
 	}
 	probs, err := BodyProblems(body.String(), mustMatch)
+	if err != nil {
+		err = model.NeedsAction("项目配置 pr.body_must_match 里有无法编译的正则；请修正配置", err)
+	}
 	return body, probs, err
 }
 

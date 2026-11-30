@@ -30,6 +30,7 @@ type (
 	AskContent = decide.AskContent
 	AskOption  = decide.AskOption
 	AskFact    = decide.AskFact
+	RunEnd     = decide.RunEnd
 )
 
 // Decide and DecideReq are the pure transition functions (tables A and B).

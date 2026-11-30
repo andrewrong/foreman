@@ -188,6 +188,9 @@ tests:
 - name: test:docs-status-from-tracked-mirror
   covers:
   - D-143
+- name: test:drain-releases-pidless-run
+  covers:
+  - D-151
 - name: test:effects-all-executed
   covers:
   - D-070
@@ -265,6 +268,9 @@ tests:
 - name: test:guardrail-reviewer-metric-split
   covers:
   - guardrails:GR-2
+- name: test:handler-error-becomes-event
+  covers:
+  - D-151
 - name: test:harness-binary-from-path
   covers:
   - D-084
@@ -277,6 +283,9 @@ tests:
 - name: test:harness-subagent-default-off
   covers:
   - D-041
+- name: test:hung-handler-times-out
+  covers:
+  - D-151
 - name: test:inbox-submits-requirement
   covers:
   - D-092
@@ -381,6 +390,9 @@ tests:
 - name: test:multi-project-schedule
   covers:
   - D-100
+- name: test:needs-action-holds-at-once
+  covers:
+  - D-151
 - name: test:nightly-flaky-rerun
   covers:
   - D-008
@@ -393,10 +405,10 @@ tests:
   - D-135
 - name: test:onboarding-detects-languages-on-tracked-branch
   covers:
-  - D-149
+  - D-151
 - name: test:onboarding-flags-undeclared-pnpm
   covers:
-  - D-149
+  - D-151
 - name: test:onboarding-reads-workflows-on-tracked-branch
   covers:
   - D-145
@@ -411,6 +423,15 @@ tests:
   covers:
   - D-126
   - D-132
+- name: test:outcome-totality-holes-are-reported
+  covers:
+  - D-151
+- name: test:pending-deadline-senders-are-listed
+  covers:
+  - D-151
+- name: test:planner-prestep-error-is-planner-failed
+  covers:
+  - D-151
 - name: test:pr-body-line-from-trailer
   covers:
   - D-137
@@ -464,6 +485,9 @@ tests:
 - name: test:push-asserts-default-unchanged
   covers:
   - D-050
+- name: test:push-non-fast-forward-syncs-or-holds
+  covers:
+  - D-151
 - name: test:push-refspec-only
   covers:
   - D-050
@@ -493,7 +517,7 @@ tests:
   - D-138
 - name: test:repeated-tick-error-ends-the-run
   covers:
-  - D-149
+  - D-151
 - name: test:rescuer-cannot-drop-requirement
   covers:
   - D-134
@@ -512,6 +536,9 @@ tests:
 - name: test:result-text-cut-to-limit
   covers:
   - D-107
+- name: test:resume-leaves-infra-backoff
+  covers:
+  - D-151
 - name: test:retry-context-carries-prior-notes
   covers:
   - protocol-run:PF-CTX
@@ -537,7 +564,7 @@ tests:
   - D-086
 - name: test:run-start-logged-after-launch
   covers:
-  - D-149
+  - D-151
 - name: test:running-run-needs-process
   covers:
   - D-148
@@ -655,6 +682,7 @@ tests:
   - D-054
   - D-057
   - D-060
+  - D-151
 - name: test:status-shows-daemon-state
   covers:
   - D-095
@@ -663,10 +691,16 @@ tests:
   - D-140
 - name: test:status-shows-launching
   covers:
-  - D-149
+  - D-151
 - name: test:status-shows-session-process
   covers:
   - D-148
+- name: test:step-and-run-end-together
+  covers:
+  - D-151
+- name: test:step-resume-leaves-infra-backoff
+  covers:
+  - D-151
 - name: test:store-single-writer
   covers:
   - D-004
@@ -681,10 +715,10 @@ tests:
   - D-134
 - name: test:tick-error-notified-once
   covers:
-  - D-149
+  - D-151
 - name: test:tick-error-repeat-counts
   covers:
-  - D-149
+  - D-151
 - name: test:tracking-only-req-done-from-trailer
   covers:
   - D-124

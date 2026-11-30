@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
@@ -68,20 +70,19 @@ func (s *Scheduler) reconcileStep(ctx context.Context, st stepRow) (bool, error)
 	if err != nil {
 		return false, err
 	}
-	if st.State == "waiting" || st.Stage == "merge" { // session and L0 Runs start running at launch (D-148)
-		if err := s.markRunning(ctx, run.ID); err != nil {
-			return false, err
-		}
+	if s.halted() && (st.State == "waiting" || st.Stage == "merge") {
+		// Drain or breaker (D-148, D-151): a Run of foremand's own (ci_watch, merge) has no process to wait for,
+		// so it goes back to pending and is driven again once the hold lifts or the daemon restarts.
+		return true, s.setRunStatus(ctx, run.ID, "running", "pending")
 	}
 	s.logRunStart(run, st.ReqID, st.ID)
-	ev, err := s.execute(ctx, st, req, run)
-	if err != nil {
-		err = fmt.Errorf("sched: %s of %s: %w", stageRole(st.Type, st.Stage), st.ID, err)
-		if ev = s.repeatedTickErr(st, err); ev == nil {
-			return true, err
-		}
-	} else {
-		s.tickErrs.OK(st.ID)
+	out := s.execute(ctx, st, req, run)
+	ev := out.Event
+	if out.Err != nil { // the one place a handler error becomes an event (D-151)
+		e := s.errorEvent(st, out.Err)
+		ev = &e
+	} else if ev == nil && st.TickErrors > 0 {
+		ev = &model.Event{Name: model.EventTickOK}
 	}
 	if ev == nil { // L1 still running, or the Gate asked to wait: try again next Tick
 		return true, nil
@@ -93,58 +94,93 @@ func (s *Scheduler) reconcileStep(ctx context.Context, st stepRow) (bool, error)
 	if err != nil {
 		return true, err
 	}
-	out, err := s.apply(ctx, st.ID, s.stateEvent(*ev, singleStep(all)))
+	se, err := s.stateEvent(*ev, singleStep(all), run.ID)
 	if err != nil {
 		return true, err
 	}
-	if staysPut(*ev, st, out) {
-		// S37, S38, S45, S48: the deadline was extended and the step keeps its
-		// state; the Run and the lease it holds (the merge slot) go on.
-		return true, nil
-	}
-	if err := s.endRun(ctx, run.ID, *ev); err != nil {
+	res, err := s.apply(ctx, st.ID, se)
+	if err != nil {
 		return true, err
 	}
-	s.failedEvent(ctx, run, st, *ev)
-	if lease := s.takeLease(st.ID); lease != nil {
-		if err := s.settle(ctx, lease); err != nil {
-			return true, err
+	if res.Ignored || staysPut(*ev, st, res) {
+		// S37, S38, S45, S48, S91, S94: the deadline was extended or the error counted and the
+		// step keeps its state; the Run and the lease it holds (the merge slot) go on. A first
+		// error is still reported to the loop's log.
+		if ev.Name == model.EventTickError {
+			return true, fmt.Errorf("sched: %s of %s: %w", stageRole(st.Type, st.Stage), st.ID, out.Err)
 		}
+		return true, nil
 	}
-	// D-086: the results are committed (the Transition and endRun above), so
-	// the run directory is garbage now. A failure here leaves a directory the
-	// startup sweep removes.
-	if err := s.removeRunFiles(run.ID, lifecycle.OutcomeOf(ev.Name)); err != nil {
-		return true, fmt.Errorf("sched: remove run dir of %s: %w", run.ID, err)
+	if ev.Name == model.EventTickError { // the second identical error: infra (S92, S95), reported once
+		ev = &model.Event{Name: model.EventInfra, Detail: model.TickErrorPrefix + ev.Detail}
 	}
-	return true, nil
+	s.logRunEnd(run.ID, *ev)
+	s.recordUsage(ctx, run.ID, ev.Usage)
+	s.failedEvent(ctx, run, st, *ev)
+	// The step and its Run changed in one transaction. What follows cannot join it and is
+	// idempotent: the lease goes back, and the run directory (D-086), which a failure here
+	// leaves for the startup sweep.
+	var errs []error
+	if lease := s.takeLease(st.ID); lease != nil {
+		errs = append(errs, s.settle(ctx, lease))
+	}
+	errs = append(errs, s.removeRunFiles(run.ID, lifecycle.OutcomeOf(ev.Name)))
+	return true, errors.Join(errs...)
+}
+
+// errorEvent is the event of a handler error: needs_action when the handler tagged it as one
+// only a person can fix, else tick_error (D-151). The texts are redacted.
+func (s *Scheduler) errorEvent(st stepRow, err error) model.Event {
+	if reason, ok := model.ActionReason(err); ok {
+		return model.Event{Name: model.EventNeedsAction, Detail: recover.Redact("步骤 " + st.ID + " 需要处理：" + reason)}
+	}
+	return model.Event{Name: model.EventTickError, Detail: recover.Redact(err.Error())}
 }
 
 // staysPut reports whether an event left the step where it was: the deadline
 // extensions ci_progress and lease_wait below their cap.
 func staysPut(ev model.Event, st stepRow, out state.Outcome) bool {
-	if ev.Name != model.EventCIProgress && ev.Name != model.EventLeaseWait {
+	if ev.Name != model.EventCIProgress && ev.Name != model.EventLeaseWait && ev.Name != model.EventTickError {
 		return false
 	}
 	return out.To.State == st.State && out.To.Stage == st.Stage && out.To.Reason == st.Reason
 }
 
-// execute performs the stage action of a step. A nil event means "nothing to
-// report yet".
-func (s *Scheduler) execute(ctx context.Context, st stepRow, req reqRow, run runRow) (*model.Event, error) {
+// Handler time limits (D-151): a hung handler must not freeze the Tick. The L0 run is the long one; the
+// rest talk to git and GitHub.
+const (
+	checkTimeout = time.Hour
+	netTimeout   = 15 * time.Minute
+)
+
+// execute performs the stage action of a step. An Outcome with neither event nor error means
+// "nothing to report yet". It has no error return: every error rides in the Outcome.
+func (s *Scheduler) execute(ctx context.Context, st stepRow, req reqRow, run runRow) model.Outcome {
+	limit := netTimeout
+	if st.Stage == "check" && st.State == "running" {
+		limit = checkTimeout
+	}
+	ctx, cancel := clock.WithTimeout(ctx, s.d.Clock, limit)
+	defer cancel()
+	var out model.Outcome
 	switch {
 	case st.State == "waiting": // integrate, waiting(ci)
-		return s.runIntegrate(ctx, st, req)
+		out = s.runIntegrate(ctx, st, req, run)
 	case st.Stage == "merge":
-		return s.runMerge(ctx, st, req)
+		out = s.runMerge(ctx, st, req, run)
 	case st.Stage == "check":
-		return s.runCheck(ctx, st, req, run)
+		out = s.runCheck(ctx, st, req, run)
 	case st.Stage == "code":
-		return s.runCode(ctx, st, req, run)
+		out = s.runCode(ctx, st, req, run)
 	case st.Stage == "review":
-		return s.runReview(ctx, st, req, run)
+		out = s.runReview(ctx, st, req, run)
+	default:
+		out.Err = fmt.Errorf("no reconciler action for running(%s) of type %s", st.Stage, st.Type)
 	}
-	return nil, fmt.Errorf("no reconciler action for running(%s) of type %s", st.Stage, st.Type)
+	if out.Err != nil && errors.Is(context.Cause(ctx), context.DeadlineExceeded) {
+		out.Err = fmt.Errorf("handler timed out after %s: %w", limit, out.Err)
+	}
+	return out
 }
 
 func (s *Scheduler) runDir(runID string) string { return filepath.Join(s.d.Home, "runs", runID) }
@@ -175,38 +211,45 @@ func (s *Scheduler) sessionJob(ctx context.Context, st stepRow, req reqRow, run 
 		SessionRepo: repo, Acceptance: st.Acceptance, Brief: brief, Lease: lease}, nil
 }
 
-func (s *Scheduler) runCode(ctx context.Context, st stepRow, req reqRow, run runRow) (*model.Event, error) {
+// fail is the Outcome of a handler that stopped on an error.
+func fail(err error) model.Outcome { return model.Outcome{Err: err} }
+
+// session is the Outcome of a driven session: an event once it is done.
+func session(ev model.Event, done bool, err error) model.Outcome {
+	if err != nil || !done {
+		return fail(err) // session starting or running: look again next Tick
+	}
+	return model.Outcome{Event: &ev}
+}
+
+func (s *Scheduler) runCode(ctx context.Context, st stepRow, req reqRow, run runRow) model.Outcome {
 	lease, err := s.leaseFor(ctx, st, req)
 	if err != nil || lease == nil {
-		return nil, err
+		return fail(err)
 	}
 	repo, err := s.ensureSessionRepo(ctx, req)
 	if err != nil {
-		return nil, err
+		return fail(err)
 	}
 	job, err := s.sessionJob(ctx, st, req, run, RoleCoder, repo, lease)
 	if err != nil {
-		return nil, err
+		return fail(err)
 	}
 	p, err := s.pjOf(req.ID)
 	if err != nil {
-		return nil, err
+		return fail(err)
 	}
-	ev, done, err := s.driveSession(ctx, p.Code, job)
-	if err != nil || !done {
-		return nil, err // session starting or running: look again next Tick
-	}
-	return &ev, nil
+	return session(s.driveSession(ctx, p.Code, job))
 }
 
-func (s *Scheduler) runReview(ctx context.Context, st stepRow, req reqRow, run runRow) (*model.Event, error) {
+func (s *Scheduler) runReview(ctx context.Context, st stepRow, req reqRow, run runRow) model.Outcome {
 	lease, err := s.leaseFor(ctx, st, req)
 	if err != nil || lease == nil {
-		return nil, err
+		return fail(err)
 	}
 	job, err := s.sessionJob(ctx, st, req, run, RoleReviewer, req.SessionRepo, lease)
 	if err != nil {
-		return nil, err
+		return fail(err)
 	}
 	if st.Type != "integrate" {
 		job.MergeBack = &MergeBack{ReqID: req.ID, StepID: st.ID, SessionRepo: req.SessionRepo,
@@ -214,50 +257,49 @@ func (s *Scheduler) runReview(ctx context.Context, st stepRow, req reqRow, run r
 	}
 	p, err := s.pjOf(req.ID)
 	if err != nil {
-		return nil, err
+		return fail(err)
 	}
-	ev, done, err := s.driveSession(ctx, p.Review, job)
-	if err != nil || !done {
-		return nil, err
-	}
-	return &ev, nil
+	return session(s.driveSession(ctx, p.Review, job))
 }
 
-func (s *Scheduler) runCheck(ctx context.Context, st stepRow, req reqRow, run runRow) (*model.Event, error) {
+func (s *Scheduler) runCheck(ctx context.Context, st stepRow, req reqRow, run runRow) model.Outcome {
 	if s.halted() {
-		return nil, nil // D-110 1: no new L0 while the breaker is open
+		return model.Outcome{} // D-110 1: no new L0 while the breaker is open
 	}
 	if lease, err := s.leaseFor(ctx, st, req); err != nil || lease == nil {
-		return nil, err // Gate wait: try again next Tick
-	}
-	if err := s.markRunning(ctx, run.ID); err != nil { // D-148: running only once the L0 starts
-		return nil, err
+		return fail(err) // Gate wait: try again next Tick
 	}
 	p, err := s.pjOf(req.ID)
 	if err != nil {
-		return nil, err
+		return fail(err)
+	}
+	if err := s.markRunning(ctx, run.ID); err != nil { // D-148: running only once the L0 starts
+		return fail(err)
 	}
 	ev, err := p.Check.Run(ctx, CheckJob{RunID: run.ID, StepID: st.ID, SessionRepo: req.SessionRepo, SessionBranch: req.Branch,
 		RunDir: s.runDir(run.ID)})
-	return &ev, err
+	if err != nil {
+		return fail(err)
+	}
+	return model.Outcome{Event: &ev}
 }
 
-func (s *Scheduler) runIntegrate(ctx context.Context, st stepRow, req reqRow) (*model.Event, error) {
+func (s *Scheduler) runIntegrate(ctx context.Context, st stepRow, req reqRow, run runRow) model.Outcome {
 	row, err := s.loadPRRow(ctx, req.ID)
 	if err != nil {
-		return nil, err
+		return fail(err)
 	}
 	p, err := s.pjOf(req.ID)
 	if err != nil {
-		return nil, err
+		return fail(err)
+	}
+	if err := s.markRunning(ctx, run.ID); err != nil { // D-148: after the loads, so a failed load leaves nothing running
+		return fail(err)
 	}
 	res, err := p.Integrate.Run(ctx, IntegrateJob{ReqID: req.ID, Title: req.Spec.Title, Body: req.Spec.Goal, PR: row.Number,
 		Call: s.opsCall(req, st), DeadlinePassed: s.deadlinePassed(st), Reruns: row.Reruns,
 		PushedHead: s.pushedHead(st.ID), PollDue: s.pollDue(st, pollCI),
 		MarkRerun: func(ctx context.Context, head string) error { return s.markRerun(ctx, req.ID, head) }})
-	if err != nil {
-		return nil, err
-	}
 	// D-119: a new push or a new pull request restarts the 60s interval.
 	if res.Pushed {
 		s.setPushed(st.ID, pollCI, res.Head)
@@ -267,30 +309,34 @@ func (s *Scheduler) runIntegrate(ctx context.Context, st stepRow, req reqRow) (*
 		s.pollMark(st.ID, pollCI, res.PR != row.Number || (row.Head != "" && res.Head != row.Head))
 	}
 	if res.PR > 0 {
-		if err := s.savePR(ctx, req, res.PR, res.Head); err != nil {
-			return nil, err
+		if serr := s.savePR(ctx, req, res.PR, res.Head); serr != nil {
+			return fail(errors.Join(err, serr))
 		}
 	}
-	return res.Event, nil
+	return model.Outcome{Event: res.Event, Err: err}
 }
 
-func (s *Scheduler) runMerge(ctx context.Context, st stepRow, req reqRow) (*model.Event, error) {
+func (s *Scheduler) runMerge(ctx context.Context, st stepRow, req reqRow, run runRow) model.Outcome {
 	if lease, err := s.leaseFor(ctx, st, req); err != nil || lease == nil {
-		return nil, err // no merge slot / base health yet: never merge without them
+		return fail(err) // no merge slot / base health yet: never merge without them
 	}
 	if !s.pollDue(st, pollMerge) {
-		return nil, nil // D-119 1: the merge path polls GitHub, at most once per interval
+		return model.Outcome{} // D-119 1: the merge path polls GitHub, at most once per interval
 	}
 	row, err := s.loadPRRow(ctx, req.ID)
 	if err != nil {
-		return nil, err
+		return fail(err)
 	}
 	if row.Number == 0 {
-		return nil, fmt.Errorf("integrate step %s reached merge without a pull request", st.ID)
+		return fail(model.NeedsAction("该步骤走到合并时没有 pull request；请检查需求分支与 PR 是否被手动删除或关闭，处理后用 foreman resume 继续",
+			fmt.Errorf("integrate step %s reached merge without a pull request", st.ID)))
 	}
 	p, err := s.pjOf(req.ID)
 	if err != nil {
-		return nil, err
+		return fail(err)
+	}
+	if err := s.markRunning(ctx, run.ID); err != nil {
+		return fail(err)
 	}
 	res, err := p.Merge.Run(ctx, MergeJob{ReqID: req.ID, PR: row.Number, Head: row.Head, Call: s.opsCall(req, st),
 		LastReviewed: row.LastReviewed, GuardrailApproved: row.GuardrailApproved, Reruns: row.Reruns,
@@ -304,10 +350,10 @@ func (s *Scheduler) runMerge(ctx context.Context, st stepRow, req reqRow) (*mode
 	// back as last_reviewed_sha, so it is stored before any event is applied.
 	if res.Head != "" && res.Head != row.Head {
 		if serr := s.saveHead(ctx, req.ID, res.Head); serr != nil {
-			return nil, serr
+			return fail(errors.Join(err, serr))
 		}
 	}
-	return res.Event, err
+	return model.Outcome{Event: res.Event, Err: err}
 }
 
 // deadlinePassed: the deadline of the step's current state has passed.
@@ -315,21 +361,33 @@ func (s *Scheduler) deadlinePassed(st stepRow) bool {
 	return !st.Deadline.IsZero() && !s.d.Clock.Now().Before(st.Deadline)
 }
 
-// stateEvent converts a stage event value into the Transition input.
-func (s *Scheduler) stateEvent(ev model.Event, single string) state.Event {
+// stateEvent converts a stage event value into the Transition input; runID is the Run the
+// event ends when the step leaves its state (the same transaction, D-151).
+func (s *Scheduler) stateEvent(ev model.Event, single, runID string) (state.Event, error) {
 	out := state.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, FailingTests: ev.FailingTests, LogTail: ev.LogTail, Defect: ev.Defect}
-	if ev.Name == model.EventGuardrailHit {
+	usage, err := usageJSON(ev.Usage)
+	if err != nil {
+		return out, err
+	}
+	u, _ := usage.(string)
+	out.RunEnd = &state.RunEnd{RunID: runID, Outcome: lifecycle.OutcomeOf(ev.Name), Usage: u, Note: lifecycle.RunNote(ev)}
+	switch ev.Name {
+	case model.EventGuardrailHit:
 		out.Ask = &state.AskContent{HItem: "H6", What: "The pull request changes guardrail paths and needs your approval before it is merged",
 			Changes: "Granting approves this head only; a new head asks again", Checked: ev.Detail}
-	}
-	if ev.Name == model.EventL1Pass {
+	case model.EventNeedsAction:
+		out.Ask = &state.AskContent{HItem: "H7", What: ev.Detail, Changes: "resume：处理好之后重新派发该步骤；drop_step 放弃该步骤；drop 终止需求",
+			Checked: "处理器报告了只有人能解决的错误，没有重试，也没有等退避"}
+	case model.EventTickError:
+		out.ErrSig = state.FailureSignature([]string{"tick"}, ev.Detail)
+	case model.EventL1Pass:
 		out.SingleStep = single
 	}
 	for _, f := range ev.Findings {
 		out.Findings = append(out.Findings, state.FindingIn{Severity: f.Severity, Path: f.Path, Line: f.Line,
 			Problem: f.Problem, CloseWhen: f.CloseWhen})
 	}
-	return out
+	return out, nil
 }
 
 // recordFacts stores what an event learned in rows Transition does not own:

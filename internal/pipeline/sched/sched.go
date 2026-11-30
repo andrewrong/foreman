@@ -21,9 +21,9 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
+	rw "github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/resource/gate"
-	"github.com/andrewrong/foreman/internal/resource/meter"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
@@ -35,8 +35,10 @@ type Deps struct {
 	Engine *state.Engine
 	Clock  clock.Clock
 	Gate   *gate.Gate
-	Meters *meter.Store
-	Home   string // FOREMAN_HOME, absolute and short (RunTmp <= 70 bytes)
+	Meters interface { // only checked for presence; *meter.Store from the composition root
+		Refresh(ctx context.Context, resource string) error
+	}
+	Home string // FOREMAN_HOME, absolute and short (RunTmp <= 70 bytes)
 	// TmpRoot is the directory of the per-Run short TMPDIRs (D-102); empty
 	// leaves them alone.
 	TmpRoot string
@@ -109,7 +111,6 @@ type Scheduler struct {
 	polls  map[string]*pollRec    // step id -> GitHub poll throttle (pollthrottle.go)
 
 	silentRecs map[string]*silentRec // run id -> what was seen of its stream (runwatch.go); guarded by mu
-	tickErrs   lifecycle.Tracker     // consecutive Tick errors per step (tickerr.go)
 
 	dr *lifecycle.Drafts // the inbox and the owner's intake; built by index
 	pl lifecycle.Planning
@@ -217,7 +218,7 @@ func (s *Scheduler) wake(ctx context.Context) (bool, error) {
 			if err != nil {
 				return progressed, err
 			}
-			if !depsDone(st, all) {
+			if !rw.DepsDone(st, all) {
 				continue
 			}
 			ev = state.Event{Name: "deps_done"}
@@ -354,7 +355,7 @@ func (s *Scheduler) dispatchEvent(ctx context.Context, st stepRow, req reqRow, a
 	if over {
 		ev.Budget = "over"
 	}
-	if depsDone(st, all) {
+	if rw.DepsDone(st, all) {
 		ev.Deps = "done"
 	}
 	var lease *gate.Lease

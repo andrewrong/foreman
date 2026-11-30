@@ -294,3 +294,27 @@ func ffDevHolds(t *testing.T) {
 		t.Errorf("step of the requirement without an ask after cancel: %s", got)
 	}
 }
+
+// test:resume-leaves-infra-backoff (D-151): foreman resume on a requirement
+// with no open ask retries its steps that wait on the infra backoff at once.
+func TestResumeLeavesInfraBackoff(t *testing.T) {
+	ctx := context.Background()
+	r := newHealthRig(t)
+	r.submit("R-a-1")
+	r.tick()
+	eng := state.NewEngine(r.clk, state.Config{})
+	for _, id := range strings.Fields(r.query(`SELECT group_concat(id, ' ') FROM steps WHERE req_id = 'R-a-1'`)) {
+		if _, err := eng.Transition(ctx, r.stores.Work, id, state.Event{Name: "infra", Detail: "net down"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := r.query(`SELECT DISTINCT state || '/' || reason FROM steps WHERE req_id = 'R-a-1'`); got != "waiting/infra" {
+		t.Fatalf("setup: step is %q, want waiting/infra", got)
+	}
+	if _, err := r.app.Resume(ctx, "R-a-1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.query(`SELECT DISTINCT state FROM steps WHERE req_id = 'R-a-1'`); got != "queued" {
+		t.Errorf("step state after resume = %q, want queued (not waiting out the backoff)", got)
+	}
+}

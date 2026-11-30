@@ -2,9 +2,11 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // RoleRescuer is the role of the Runs of the rescuer stage.
@@ -48,33 +50,34 @@ func (s *Scheduler) reconcileRescuer(ctx context.Context, run lifecycle.RescuerR
 	if err != nil || lease == nil {
 		return true, err
 	}
+	end := func(ev model.Event) (bool, error) { // D-151: a Run-level failure is rescue_failed (S26, H11), not a Tick error
+		sev := lifecycle.RescueEvent(ev)
+		var err error
+		if run.StepID != "" {
+			_, err = s.apply(ctx, run.StepID, sev)
+		} else {
+			_, err = s.d.Engine.TransitionReq(ctx, s.d.DB, req.ID, sev)
+		}
+		if err != nil {
+			return true, err
+		}
+		return true, s.finishRun(ctx, run.ID, ev)
+	}
 	repo, err := s.ensureSessionRepo(ctx, req)
 	if err != nil {
-		return true, err
+		return end(failedEvent(model.EventRescueFailed, err))
 	}
 	in, err := lifecycle.RescueInput(ctx, s.d.DB, run)
 	if err != nil {
-		return true, err
+		return end(failedEvent(model.EventRescueFailed, err))
 	}
 	job := SessionJob{RunID: run.ID, StepID: run.StepID, Role: RoleRescuer, Model: run.Model, RunDir: s.runDir(run.ID), SessionRepo: repo, Rescue: &in, Lease: lease}
 	ev, done, err := s.driveSession(ctx, p.Rescue, job)
+	if errors.Is(err, errCollect) {
+		return end(failedEvent(model.EventRescueFailed, err))
+	}
 	if err != nil || !done {
 		return true, err
 	}
-	sev := lifecycle.RescueEvent(ev)
-	if run.StepID != "" {
-		_, err = s.apply(ctx, run.StepID, sev)
-	} else {
-		_, err = s.d.Engine.TransitionReq(ctx, s.d.DB, req.ID, sev)
-	}
-	if err != nil {
-		return true, err
-	}
-	if err := s.endRun(ctx, run.ID, ev); err != nil {
-		return true, err
-	}
-	if err := s.settle(ctx, s.takeLease(run.ID)); err != nil {
-		return true, err
-	}
-	return true, s.removeRunFiles(run.ID, lifecycle.OutcomeOf(ev.Name))
+	return end(ev)
 }

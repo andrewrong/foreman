@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/app/logging"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
@@ -134,7 +135,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		return fail(err)
 	}
 	cfg.ModelToken = mtok.Reveal()
-	log, closeLog, err := NewLogger(home, stdout, cfg.Clock)
+	log, closeLog, err := logging.NewLogger(home, stdout, cfg.Clock)
 	if err != nil {
 		return fail(err)
 	}

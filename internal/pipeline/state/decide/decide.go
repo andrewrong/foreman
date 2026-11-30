@@ -78,7 +78,7 @@ func isIgnored(s StepView, ev string) bool {
 	exitByReason, runningEvents := deriveExits()
 	for _, ig := range ignoreEntries {
 		if ig.States != nil {
-			if !slices.Contains(ig.States, s.State) {
+			if !slices.Contains(ig.States, s.State) || (ig.Reasons != nil && !slices.Contains(ig.Reasons, s.Reason)) {
 				continue
 			}
 			if ig.AllEvents || slices.Contains(ig.Events, ev) {
