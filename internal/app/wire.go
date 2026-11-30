@@ -275,7 +275,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 			check: privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project)}},
 		Served:  func() bool { return a.Onboard.Served(cfg.Project) },
 		Cleanup: projectCleaner{ops: a.Ops, project: cfg.Project, repo: cfg.Repo},
-		Merge: mergeStage{ops: a.Ops, repo: cfg.Repo, integ: p.Integ, mirror: p.Mirror, guardrails: cfg.Guardrails, coAuthor: sh.session,
+		Merge: mergeStage{ops: a.Ops, repo: cfg.Repo, integ: p.Integ, mirror: p.Mirror, guardrails: cfg.Guardrails, coAuthor: sh.session, home: cfg.Home,
 			check: privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project)}},
 	}, nil
 }
