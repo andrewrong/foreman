@@ -9,6 +9,7 @@ import (
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/report/digest"
+	"github.com/andrewrong/foreman/internal/report/turns"
 	"github.com/andrewrong/foreman/internal/spec/lint"
 )
 
@@ -76,6 +77,7 @@ func (a *App) SetupDigest(cfg Config, n *notifyRun) (*digest.Digester, error) {
 	}
 	d.Quota = a.quotaWindows
 	d.Docs = a.docsStatus
+	d.Waste = turns.DigestFunc(a.Stores.Work, filepath.Join(cfg.Home, "runs-ok")) // D-166
 	return d, nil
 }
 
