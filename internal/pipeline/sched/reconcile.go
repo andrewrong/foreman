@@ -76,7 +76,12 @@ func (s *Scheduler) reconcileStep(ctx context.Context, st stepRow) (bool, error)
 	s.logRunStart(run, st.ReqID, st.ID)
 	ev, err := s.execute(ctx, st, req, run)
 	if err != nil {
-		return true, fmt.Errorf("sched: %s of %s: %w", stageRole(st.Type, st.Stage), st.ID, err)
+		err = fmt.Errorf("sched: %s of %s: %w", stageRole(st.Type, st.Stage), st.ID, err)
+		if ev = s.repeatedTickErr(st, err); ev == nil {
+			return true, err
+		}
+	} else {
+		s.tickErrs.OK(st.ID)
 	}
 	if ev == nil { // L1 still running, or the Gate asked to wait: try again next Tick
 		return true, nil

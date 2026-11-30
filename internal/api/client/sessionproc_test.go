@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -76,5 +77,52 @@ func TestStatusShowsSessionProcess(t *testing.T) {
 	}
 	if seen != 3 {
 		t.Fatalf("expected 3 session lines, got %d in:\n%s", seen, text)
+	}
+}
+
+// test:status-shows-launching (D-149): a pending Run whose launch lock is held
+// shows "启动中"; one without the lock shows "未启动".
+func TestStatusShowsLaunching(t *testing.T) {
+	ctx := context.Background()
+	stores, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "db"), clock.NewFake(tnow()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stores.Close()
+	seed(t, stores.Work)
+	home := t.TempDir()
+	for _, id := range []string{"p1", "p2"} {
+		q := fmt.Sprintf(`INSERT INTO runs (id, req_id, role, status, spec_version, dir, config_rev, started_at)
+			VALUES ('%s', 'R1', 'reviewer', 'pending', 1, 'd', 1, '2026-11-28T09:57:00.000000000Z')`, id)
+		if err := stores.Work.Write(ctx, func(tx *sql.Tx) error { _, err := tx.Exec(q); return err }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(home, "runs", "p1"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "runs", "p1", "launch.lock"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := server.Collect(ctx, stores.Work, tnow(), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.ProbeLaunch(home)
+	seen := 0
+	for _, line := range strings.Split(Render(st, time.UTC), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "p1 ") || strings.HasPrefix(line, "p2 ") {
+			seen++
+		}
+		if strings.HasPrefix(line, "p1 ") && !strings.Contains(line, "启动中") {
+			t.Errorf("a launch in progress is not shown: %q", line)
+		}
+		if strings.HasPrefix(line, "p2 ") && (!strings.Contains(line, "未启动") || strings.Contains(line, "启动中")) {
+			t.Errorf("a Run with no launch is shown wrongly: %q", line)
+		}
+	}
+	if seen != 2 {
+		t.Fatalf("saw %d pending lines, want 2", seen)
 	}
 }

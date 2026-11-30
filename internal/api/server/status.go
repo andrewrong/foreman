@@ -83,7 +83,8 @@ type Session struct {
 	StartedAt time.Time `json:"started_at"`
 	Pid       int       `json:"pid,omitempty"`
 	PidStart  string    `json:"pid_start,omitempty"`
-	Alive     bool      `json:"alive"` // the process is there (ProbeSessions); never taken from the recorded status
+	Launching bool      `json:"launching,omitempty"` // pending, and its launch lock is held: the launch is in progress (D-149)
+	Alive     bool      `json:"alive"`               // the process is there (ProbeSessions); never taken from the recorded status
 }
 
 // ProbeSessions fills Session.Alive: a Run recorded as running must have a

@@ -9,6 +9,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -22,6 +24,9 @@ type LangFacts struct {
 	Profiles []model.Profile
 	HasMise  bool            // the repository root has a mise.toml
 	Mise     map[string]bool // tools mise.toml declares
+	// Pnpm is true when the repository uses pnpm: a pnpm-lock.yaml, or a
+	// package.json whose packageManager is pnpm (OB-9).
+	Pnpm bool
 	// ToolchainErr is why mise could not resolve the declared tools to installed
 	// versions ("" when it could).
 	ToolchainErr string
@@ -74,7 +79,7 @@ func detectResult(f LangFacts) ObResult {
 	if len(found) == 0 {
 		found = []string{"无"}
 	}
-	r.Detail = fmt.Sprintf("默认分支 %s 识别到的语言与根：%s", short(f.Head), strings.Join(found, "、"))
+	r.Detail = fmt.Sprintf("分支提交 %s 识别到的语言与根：%s", short(f.Head), strings.Join(found, "、"))
 	if len(f.Det.NoProfile) > 0 {
 		r.Status, r.Actor = ObWarn, "开发会话补 profile，或在项目配置声明 languages_excluded（该键尚未实现）"
 		r.Detail += "；没有 profile 的语言：" + unlisted(f.Det.NoProfile)
@@ -108,6 +113,9 @@ func toolsResult(f LangFacts) ObResult {
 				missing = append(missing, fmt.Sprintf("%s 需要 %s", l, t))
 			}
 		}
+	}
+	if f.Pnpm && !f.Mise["pnpm"] {
+		missing = append(missing, "仓库使用 pnpm（pnpm-lock.yaml 或 packageManager）但没有声明 pnpm，沙箱里会报 pnpm: command not found")
 	}
 	switch {
 	case !f.HasMise:
@@ -191,6 +199,10 @@ type LangProbe struct {
 	Tree     TreeSource
 	Profiles []model.Profile
 	Tracking bool
+	// Head, if set, is the commit the facts are read from instead of the
+	// mirror's default branch (a tracking-only project reads its tracked
+	// branch, D-149).
+	Head func(ctx context.Context) (string, error)
 	// ParseMise returns the tools a mise.toml declares; CheckMise asks mise
 	// whether they resolve to installed versions (nil: not asked).
 	ParseMise func(content string) map[string]bool
@@ -212,7 +224,11 @@ func (p LangProbe) Facts(ctx context.Context, base bool) (LangFacts, error) {
 	if len(p.Profiles) == 0 {
 		return LangFacts{}, errors.New("no language profiles are loaded")
 	}
-	sha, err := p.Tree.DefaultHead(ctx)
+	head := p.Tree.DefaultHead
+	if p.Head != nil {
+		head = p.Head
+	}
+	sha, err := head(ctx)
 	if err != nil {
 		return LangFacts{}, err
 	}
@@ -228,6 +244,7 @@ func (p LangProbe) Facts(ctx context.Context, base bool) (LangFacts, error) {
 	if p.Tracking {
 		return f, nil
 	}
+	f.Pnpm = p.usesPnpm(ctx, sha, files, f.Det)
 	if f.HasMise = hasFile(files, "mise.toml"); f.HasMise {
 		body, err := p.Tree.Blob(ctx, sha, "mise.toml")
 		switch {
@@ -292,3 +309,29 @@ func (p LangProbe) baseState(ctx context.Context, sha string, f LangFacts) map[s
 	}
 	return out
 }
+
+// usesPnpm is the pnpm fact of OB-9: a pnpm-lock.yaml anywhere, or a
+// packageManager of pnpm in the package.json of the root or of a typescript root.
+func (p LangProbe) usesPnpm(ctx context.Context, sha string, files []string, det model.Detection) bool {
+	dirs := map[string]bool{".": true}
+	for _, r := range det.RootsOf("typescript") {
+		dirs[r.Dir] = true
+	}
+	for _, f := range files {
+		if f == "pnpm-lock.yaml" || strings.HasSuffix(f, "/pnpm-lock.yaml") {
+			return true
+		}
+	}
+	for dir := range dirs {
+		name := path.Join(dir, "package.json")
+		if !hasFile(files, name) {
+			continue
+		}
+		if body, err := p.Tree.Blob(ctx, sha, name); err == nil && pnpmManager.MatchString(body) {
+			return true
+		}
+	}
+	return false
+}
+
+var pnpmManager = regexp.MustCompile(`"packageManager"\s*:\s*"pnpm@`)

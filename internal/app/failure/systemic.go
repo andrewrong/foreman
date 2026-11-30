@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // Systemic failures (D-141 4). One Run failing says little; two different
@@ -35,6 +36,7 @@ type Systemic struct {
 	recent   map[string][]sched.RunFailure // signature -> failures inside the window, one per Run
 	lastSeen map[string]time.Time          // signature -> its latest failure
 	notified map[string]bool
+	tickSeen map[string]bool // step + signature already reported (D-149)
 }
 
 // Wait blocks until the notices sent so far are delivered (tests, shutdown).
@@ -43,7 +45,10 @@ func (s *Systemic) Wait() { s.wg.Wait() }
 // Observe is sched.RunWatch.Failed. The notice goes out in the background: a
 // slow Telegram must not hold up the scheduler's Tick.
 func (s *Systemic) Observe(ctx context.Context, f sched.RunFailure) {
-	text := s.record(f)
+	text, handled := s.recordTickError(f)
+	if !handled {
+		text = s.record(f)
+	}
 	if text == "" {
 		return
 	}
@@ -107,4 +112,30 @@ func systemicText(sig string, runs []sched.RunFailure, lastErr string) string {
 	}
 	return fmt.Sprintf("系统性失败：%d 分钟内有 %d 个不同的 Run 以同一签名失败。\n签名：%s\n涉及的 Run：%s\n最近一条错误：%s\n只是通知，没有暂停派发；请检查 foreman 或环境。",
 		int(systemicWindow/time.Minute), len(runs), sig, strings.Join(list, "、"), excerpt)
+}
+
+// recordTickError is the notice of a step whose Tick failed twice the same way
+// and was put on the infra backoff (D-149): one message per step and error
+// signature, at once. The step retries by itself once the error is gone. The
+// set is in memory, so a restart may repeat the message.
+func (s *Systemic) recordTickError(f sched.RunFailure) (text string, handled bool) {
+	msg, ok := strings.CutPrefix(f.Detail, model.TickErrorPrefix)
+	if !ok {
+		return "", false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.tickSeen == nil {
+		s.tickSeen = map[string]bool{}
+	}
+	key := f.StepID + " " + f.Signature
+	if s.tickSeen[key] {
+		return "", true
+	}
+	s.tickSeen[key] = true
+	excerpt := strings.Join(strings.Fields(msg), " ")
+	if r := []rune(excerpt); len(r) > maxExcerpt {
+		excerpt = string(r[:maxExcerpt]) + "…"
+	}
+	return fmt.Sprintf("步骤 %s 连续两次出错，已暂停并按退避重试：\n%s\n原因解除后会自动继续；若错误是缺少工具，请按提示安装（foremand 不会自己安装）。也可用 foreman resume 处理。", f.StepID, excerpt), true
 }

@@ -382,6 +382,12 @@ tests:
   covers:
   - D-133
   - D-135
+- name: test:onboarding-detects-languages-on-tracked-branch
+  covers:
+  - D-149
+- name: test:onboarding-flags-undeclared-pnpm
+  covers:
+  - D-149
 - name: test:onboarding-reads-workflows-on-tracked-branch
   covers:
   - D-145
@@ -476,6 +482,9 @@ tests:
 - name: test:repeat-failure-goes-to-rescue
   covers:
   - D-138
+- name: test:repeated-tick-error-ends-the-run
+  covers:
+  - D-149
 - name: test:rescuer-cannot-drop-requirement
   covers:
   - D-134
@@ -517,6 +526,9 @@ tests:
 - name: test:run-dir-removed-after-run
   covers:
   - D-086
+- name: test:run-start-logged-after-launch
+  covers:
+  - D-149
 - name: test:running-run-needs-process
   covers:
   - D-148
@@ -637,6 +649,9 @@ tests:
 - name: test:status-shows-drain
   covers:
   - D-140
+- name: test:status-shows-launching
+  covers:
+  - D-149
 - name: test:status-shows-session-process
   covers:
   - D-148
@@ -652,6 +667,12 @@ tests:
 - name: test:telegram-ask-compact
   covers:
   - D-134
+- name: test:tick-error-notified-once
+  covers:
+  - D-149
+- name: test:tick-error-repeat-counts
+  covers:
+  - D-149
 - name: test:tracking-only-req-done-from-trailer
   covers:
   - D-124

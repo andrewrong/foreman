@@ -115,6 +115,7 @@ func (s Source) Snapshot(ctx context.Context) (Status, error) {
 		return Status{}, err
 	}
 	st.ProbeSessions(s.Alive)
+	st.ProbeLaunch(s.Home)
 	st.HeartbeatAt, err = ReadHeartbeat(s.Home)
 	if err != nil {
 		return Status{}, err

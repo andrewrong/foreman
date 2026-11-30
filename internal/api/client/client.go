@@ -69,6 +69,7 @@ func Offline(ctx context.Context, home string, clk clock.Clock, loc *time.Locati
 	}
 	got.Daemon, got.HeartbeatAt = st.Daemon, st.HeartbeatAt
 	got.ProbeSessions(alive)
+	got.ProbeLaunch(home)
 	return got
 }
 

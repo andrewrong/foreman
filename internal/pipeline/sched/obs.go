@@ -22,9 +22,10 @@ func (a runAttrs) args() []any {
 
 // logRunStart notes a Run's attributes and logs its start the first time the
 // reconciler sees it (later ticks, and a takeover after a restart, only
-// refresh the attributes).
+// refresh the attributes). A session Run still pending has not started: it is
+// logged once its launch is confirmed (D-148, D-149).
 func (s *Scheduler) logRunStart(run runRow, reqID, stepID string) {
-	if s.d.Log == nil {
+	if s.d.Log == nil || (run.Status == "pending" && (run.Role == RoleCoder || run.Role == RoleReviewer)) {
 		return
 	}
 	a := runAttrs{project: s.nameOf(reqID), req: reqID, step: stepID, run: run.ID}

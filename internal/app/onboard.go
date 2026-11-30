@@ -38,7 +38,7 @@ func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.M
 	call := ops.Call{Priority: gate.P1, Caller: gate.Caller{Project: name, Role: "foreman"}}
 	return recover.ObTarget{
 		Project: name, Tracking: tracking, GlobalTerms: TermsPath(home), ProjectTerms: ProjectTermsPath(home, name),
-		Langs: langProbe(cfg, m, p).Facts,
+		Langs: langProbe(cfg, m, p, tracked).Facts,
 		Workflows: func(ctx context.Context) (map[string]string, error) {
 			branch, err := m.WorkBranch(ctx, tracked) // OB-7 reads the branch the project works on (D-145)
 			if err != nil {
@@ -145,9 +145,12 @@ func (a *App) startOnboardRecheck(ctx context.Context, clk clock.Clock) {
 // langProbe gathers the language facts of a project's default branch (OB-9,
 // OB-12, OB-13, OB-18; D-135); p is nil for a tracking-only project, which gets
 // OB-18 only.
-func langProbe(cfg Config, m *session.Mirror, p *Project) recover.LangProbe {
+func langProbe(cfg Config, m *session.Mirror, p *Project, tracked string) recover.LangProbe {
 	pr := recover.LangProbe{Tree: m, Profiles: cfg.Profiles, Tracking: p == nil}
 	if p == nil {
+		if tracked != "" { // D-149: a tracking-only project's languages are those of the branch it works on, like OB-7
+			pr.Head = func(ctx context.Context) (string, error) { return m.BranchSHA(ctx, tracked) }
+		}
 		return pr
 	}
 	pr.ParseMise = launch.ParseMiseTools
