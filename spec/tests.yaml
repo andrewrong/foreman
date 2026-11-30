@@ -558,6 +558,9 @@ tests:
 - name: test:rescue-deadline-holds
   covers:
   - D-153
+- name: test:rescue-retry-after-l1-makes-fix-step
+  covers:
+  - D-156
 - name: test:rescuer-cannot-drop-requirement
   covers:
   - D-134

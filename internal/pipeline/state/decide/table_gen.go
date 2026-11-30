@@ -287,7 +287,7 @@ var holdRows = []holdRow{
 	{ID: "H04", Event: "planner_failed", From: []string{"replan"}, Guard: []guard{{"req_counter:planner_failures", "below"}}, To: "replan", Effects: []string{"inc:planner_failures", "create_run:planner"}},
 	{ID: "H05", Event: "planner_failed", From: []string{"replan"}, Guard: []guard{{"req_counter:planner_failures", "at_cap"}}, To: "rescue_or_owner", Effects: nil},
 	{ID: "H06", Event: "rescue_trigger", From: []string{"none", "replan"}, Guard: nil, To: "rescue_or_owner", Effects: nil},
-	{ID: "H07", Event: "rescue_decision", From: []string{"rescue"}, Guard: []guard{{"decision", "retry"}}, To: "none", Effects: []string{"grant_one:fix_steps,planner_failures", "inject_guidance", "release_steps"}},
+	{ID: "H07", Event: "rescue_decision", From: []string{"rescue"}, Guard: []guard{{"decision", "retry"}}, To: "none", Effects: []string{"grant_one:fix_steps,planner_failures", "fix_held_l1", "inject_guidance", "release_steps"}},
 	{ID: "H08", Event: "rescue_decision", From: []string{"rescue"}, Guard: []guard{{"decision", "replan"}}, To: "replan", Effects: []string{"create_run_when_drained:planner"}},
 	{ID: "H09", Event: "rescue_decision", From: []string{"rescue"}, Guard: []guard{{"decision", "drop_requirement"}}, To: "none", Effects: []string{"drop_all_steps"}},
 	{ID: "H10", Event: "rescue_decision", From: []string{"rescue"}, Guard: []guard{{"decision", "ask_owner"}}, To: "owner", Effects: []string{"create_owner_ask"}},

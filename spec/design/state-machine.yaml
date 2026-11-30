@@ -100,6 +100,7 @@ effects:   # 每个 effect 的数据库写入（TX-1：Transition 的同一事�
   - { name: "add_findings",             writes: "把 Run 结果中的 findings 插入 E-FIND(kind=review, status=open, round)" }
   - { name: "add_findings:check",       writes: "插入 E-FIND(kind=check, failing_tests, log_tail)" }
   - { name: "add_fix_step",             writes: "插入 E-STEP(type=fix, state=queued, stage=code, deps=[], 目标=引发的 integrate 步骤)；integrate 步骤记 reason=fix" }
+  - { name: "fix_held_l1",              writes: "D-156：hold=rescue 的 retry 时，被 L1 失败暂停的 integrate 步骤若有未关闭的 check finding 且没有进行中的 fix 步骤，插入 fix 步骤（验收=这些 finding，guidance=rescuer 的指导，fix_steps+1），integrate 步骤记 reason=fix，其余步骤仍由 release_steps 释放" }
   - { name: "req_hold:<hold>[:<H 项>]", writes: "E-REQ.hold=<hold>；owner 时同时插入 E-ASK(H 项, subject=当前步骤, cause_counter=该行守卫中 at_cap 的计数, status=open)；foreman 时不派发会话、不耗任何重试计数，询问由表 B 的 foreman_trigger 行创建（D-138 ②）" }
   - { name: "record_foreman_defect",    writes: "E-REQ.foreman_defect = {reason, evidence, workaround, signature, resumed=false, count+1, again}：来自事件的 foreman_defect 载荷，或（失败签名重复触发时）沿用上一次的载荷；signature 为需求最近一次检查失败的签名（没有则取 reason 的签名）；again = 上一次已被自动恢复且签名相同；同时把结构化询问（类别 F，选项 wait / drop，有绕过办法时再加 workaround）写入随后的 create_owner_ask" }
   - { name: "mark_foreman_resumed",     writes: "E-REQ.foreman_defect.resumed = true（下一次同一失败签名重复时 repeat=held）" }
@@ -298,7 +299,7 @@ req_hold:
     - { id: H04, from: replan, event: planner_failed,  guard: { req_counter: { name: planner_failures, is: below } },  to: replan, effects: ["inc:planner_failures", "create_run:planner"] }
     - { id: H05, from: replan, event: planner_failed,  guard: { req_counter: { name: planner_failures, is: at_cap } }, to: rescue_or_owner }
     - { id: H06, from: [none, replan], event: rescue_trigger,                                                         to: rescue_or_owner }
-    - { id: H07, from: rescue, event: rescue_decision, guard: { decision: retry },            to: none,   effects: ["grant_one:fix_steps,planner_failures", inject_guidance, release_steps] }
+    - { id: H07, from: rescue, event: rescue_decision, guard: { decision: retry },            to: none,   effects: ["grant_one:fix_steps,planner_failures", fix_held_l1, inject_guidance, release_steps], note: "D-156：被 L1 失败暂停的 integrate 步骤不重新观察同一个 head，而是建 fix 步骤" }
     - { id: H08, from: rescue, event: rescue_decision, guard: { decision: replan },           to: replan, effects: ["create_run_when_drained:planner"], note: "不检查 replans 上限；循环由 req_rescues 上限约束" }
     - { id: H09, from: rescue, event: rescue_decision, guard: { decision: drop_requirement }, to: none,   effects: [drop_all_steps] }
     - { id: H10, from: rescue, event: rescue_decision, guard: { decision: ask_owner },        to: owner,  effects: [create_owner_ask] }

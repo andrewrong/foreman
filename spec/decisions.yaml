@@ -1051,3 +1051,9 @@ decisions:
     statement: "（owner 2026-12-01；事因：对 5 次近期 reviewer 运行的实测——平均每次 cache_creation 约 3 万 token，回合里 git diff/log/show、grep、cat 读文件占绝大多数，评审在自己探索仓库）评审读得更少，由程序把评审需要的东西一次备齐：① 评审包写进 context.md：已通过的检查（L0 在该 head 上已过，评审不再跑）、本步验收项及其 verify 方式、变更文件 stat、带上下文的 diff（优先整函数 -W，超过上限降为 10 行再降为 3 行，仍超则截断并注明）、变更符号在未改动文件中的使用位置（git grep -w，最多 8 个符号）；② 复审只给自 last_reviewed_sha 起的增量（S42/S52 写入，已生效，ACR-15）；③ prompts/reviewer.md 告知评审包已完整、只在能说出具体疑问时才读文件、回合预算很小；④ reviewer 的回合上限来自配置 role.reviewer.max_turns，默认 8（其他角色沿用 harness 默认 60）；⑤ 每日简报按项目给出昨天与本周的评审次数、平均 cache_creation token 与费用，用于对比评审包上线前后"
     enforced_by: "test:review-packet-complete；test:review-packet-bounded；test:reviewer-brief-has-packet；test:reviewer-context-renders-packet；test:reviewer-turn-budget-default；test:review-cache-write-measured"
     status: active
+
+  - id: D-156
+    date: 2026-12-01
+    statement: "（owner 2026-12-01；事因：R-optdesk-31/S4 的 L1 失败经 rescuer 判定 retry 后，integrate 步骤回到 check 重新观察同一个 head，没有 coder 运行，同一 CI 失败再来一次，循环消耗救援次数）需求级救援（hold=rescue）的 retry 对被 L1 失败暂停的 integrate 步骤不再原样释放：该步骤有未关闭的 check finding 且没有进行中的 fix 步骤时，程序插入 fix 步骤（验收=这些 finding，guidance=rescuer 的指导，fix_steps 加一），integrate 步骤记 reason=fix，等 fix_done（S35）后再 check；其余被暂停的步骤仍由 release_steps 释放。这是程序对状态机缺口的处理，不触发模型重做已完成的工作。L0 与 L1 的等价（D-055）仍由项目的 profile 的 l0 命令表达（D-135），程序不从 CI 工作流推导命令；见 test:l0-covers-l1 的状态"
+    enforced_by: "test:rescue-retry-after-l1-makes-fix-step"
+    status: active

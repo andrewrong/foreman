@@ -26,6 +26,7 @@ func executors() map[string]executor {
 		"add_findings":                    fxAddFindings,
 		"add_findings:check":              fxAddCheckFindings,
 		"add_fix_step":                    fxAddFixStep,
+		"fix_held_l1":                     fxFixHeldL1,
 		"req_hold":                        fxReqHold,
 		"record_resume_stage":             fxRecordResumeStage,
 		"extend_deadline":                 fxExtendDeadline,
