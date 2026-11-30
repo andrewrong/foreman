@@ -55,7 +55,7 @@ func TestProfilesLoadAndBuildCommands(t *testing.T) {
 		}
 	}
 	ts, _ := model.ProfileByLang(ps, "typescript")
-	if model.CacheName(ts.Caches["PNPM_STORE_DIR"]) != "pnpm-store" || ts.Warm[0][0] != "{pm}" {
+	if model.CacheName(ts.Caches["npm_config_store_dir"]) != "pnpm-store" || ts.Warm[0][0] != "{pm}" {
 		t.Errorf("typescript caches/warm: %+v %+v", ts.Caches, ts.Warm)
 	}
 }

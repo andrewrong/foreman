@@ -27,7 +27,7 @@ func (a *Project) warmIfAdvanced(ctx context.Context, cfg Config) (recover.Check
 	if err != nil {
 		return warmBad("%v", err), true
 	}
-	if launch.WarmedCommit(a.CacheDir) == sha {
+	if launch.WarmCurrent(a.CacheDir, sha) {
 		return recover.Check{Name: warmCheck, OK: true, Detail: "up to date at " + sha[:12]}, false
 	}
 	if a.warmFailed.Load() == sha {

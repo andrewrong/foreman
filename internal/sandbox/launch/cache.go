@@ -26,7 +26,21 @@ const (
 	goModCacheName = "gomodcache"
 	// langFailedName lists the language warm-ups that failed (warm/<name>).
 	langFailedName = "lang-failed"
+	// warmFormatName holds warmFormat, the revision of what a warm-up produces
+	// (D-159): a warm cache of another revision is rebuilt for the same commit.
+	warmFormatName = "format"
+	// warmFormat is bumped when a fix changes what a warm-up leaves in the
+	// cache, so a cache built by the older code is not taken for current.
+	// 2: pnpm's store lands in the staged cache (npm_config_store_dir).
+	warmFormat = "2"
 )
+
+// WarmCurrent reports whether the warm cache in master was built from commit by
+// a warm-up of the current format, so that nothing needs rebuilding.
+func WarmCurrent(master, commit string) bool {
+	b, err := os.ReadFile(filepath.Join(master, warmDirName, warmFormatName))
+	return commit != "" && WarmedCommit(master) == commit && err == nil && string(b) == warmFormat
+}
 
 // WarmedCommit returns the commit the warm cache in master was built from, or
 // "" when there is none.

@@ -97,7 +97,7 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 		return WarmResult{}, err
 	}
 	defer unlock()
-	if WarmedCommit(w.Master) == w.Commit {
+	if WarmCurrent(w.Master, w.Commit) {
 		return WarmResult{}, nil
 	}
 	sweepResidue(w.Master)
@@ -137,6 +137,9 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 		}
 	}
 	if err := os.WriteFile(filepath.Join(stage, warmCommitName), []byte(w.Commit), 0o600); err != nil {
+		return WarmResult{}, err
+	}
+	if err := os.WriteFile(filepath.Join(stage, warmFormatName), []byte(warmFormat), 0o600); err != nil {
 		return WarmResult{}, err
 	}
 	if err := os.WriteFile(filepath.Join(stage, langFailedName), []byte(strings.Join(langFailed, "\n")), 0o600); err != nil {
