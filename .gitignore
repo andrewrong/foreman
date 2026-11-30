@@ -8,3 +8,6 @@
 
 # Claude Code 本地状态与子代理 worktree
 .claude/
+
+# rapid 属性测试写出的失败文件；缩小后的失败序列在报告里给出，不进仓库
+**/testdata/rapid/

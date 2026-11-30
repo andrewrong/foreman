@@ -227,6 +227,9 @@ tests:
 - name: test:drain-releases-pidless-run
   covers:
   - D-151
+- name: test:drain-resets-running-check-run
+  covers:
+  - D-163
 - name: test:effects-all-executed
   covers:
   - D-070
@@ -292,6 +295,9 @@ tests:
 - name: test:forge-updates-meter-from-headers
   covers:
   - forge:FG-2
+- name: test:guardrail-deny-does-not-loop
+  covers:
+  - D-163
 - name: test:guardrail-diff-needs-h6
   covers:
   - D-053
@@ -358,6 +364,9 @@ tests:
 - name: test:keeper-shares-build
   covers:
   - D-136
+- name: test:killed-run-is-reclaimed-without-restart
+  covers:
+  - D-163
 - name: test:l0-affected-packages
   covers:
   - D-100
@@ -787,6 +796,13 @@ tests:
   covers:
   - D-047
   - D-068
+- name: test:state-machine-random-sequences
+  covers:
+  - D-163
+  - modules:modules
+- name: test:state-machine-world-completes-requirement
+  covers:
+  - D-163
 - name: test:state-table-exhaustive
   covers:
   - C-02
