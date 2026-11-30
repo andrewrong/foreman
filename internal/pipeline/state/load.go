@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
@@ -142,6 +143,8 @@ type pendingTrigger struct {
 	Subject string   `json:"subject,omitempty"`
 	Causes  []string `json:"causes,omitempty"`
 	Detail  string   `json:"detail,omitempty"`
+	// Defect is the foreman defect a pended foreman_trigger carries.
+	Defect *model.ForemanDefect `json:"defect,omitempty"`
 }
 
 // reqRec is a requirement row held in memory while a transaction runs.
@@ -159,6 +162,7 @@ type reqRec struct {
 	sessionRepoState            string
 	budgetExt                   int
 	budgetTokens, budgetPct     int
+	foreman                     *model.ForemanHold // E-REQ.foreman_defect
 	dirty                       bool
 }
 
@@ -172,17 +176,17 @@ func (r *reqRec) view() ReqView {
 
 const reqCols = `id, branch, source, hold, hold_deadline, parked, spec_version, spec, req_counters,
 	pending_triggers, pending_run, planner_input, rescuer_input, dropped_reason, session_repo_state,
-	budget_extensions, budget_tokens, budget_quota_pct`
+	budget_extensions, budget_tokens, budget_quota_pct, foreman_defect`
 
 func loadReq(ctx context.Context, q execer, id string) (*reqRec, error) {
 	var r reqRec
-	var hd, dropped sql.NullString
+	var hd, dropped, foreman sql.NullString
 	var parked int
 	var counters, pending, pin, rin string
 	err := q.QueryRowContext(ctx, `SELECT `+reqCols+` FROM requirements WHERE id = ?`, id).Scan(
 		&r.id, &r.branch, &r.source, &r.hold, &hd, &parked, &r.specVersion, &r.spec, &counters,
 		&pending, &r.pendingRun, &pin, &rin, &dropped, &r.sessionRepoState,
-		&r.budgetExt, &r.budgetTokens, &r.budgetPct)
+		&r.budgetExt, &r.budgetTokens, &r.budgetPct, &foreman)
 	if err == sql.ErrNoRows {
 		return nil, fmt.Errorf("state: requirement %q not found", id)
 	}
@@ -197,6 +201,12 @@ func loadReq(ctx context.Context, q execer, id string) (*reqRec, error) {
 	}{{counters, &r.counters}, {pending, &r.pending}, {pin, &r.plannerInput}, {rin, &r.rescuerInput}} {
 		if err := json.Unmarshal([]byte(p.text), p.dst); err != nil {
 			return nil, fmt.Errorf("state: requirement %s: bad json: %w", id, err)
+		}
+	}
+	if foreman.Valid {
+		r.foreman = &model.ForemanHold{}
+		if err := json.Unmarshal([]byte(foreman.String), r.foreman); err != nil {
+			return nil, fmt.Errorf("state: requirement %s: bad foreman_defect: %w", id, err)
 		}
 	}
 	r.project = projectOf(id)
@@ -220,11 +230,11 @@ func (c *txc) saveReq() error {
 	}
 	_, err := c.tx.ExecContext(c.ctx, `UPDATE requirements SET hold = ?, hold_deadline = ?, parked = ?,
 		spec_version = ?, spec = ?, req_counters = ?, pending_triggers = ?, pending_run = ?,
-		planner_input = ?, rescuer_input = ?, dropped_reason = ?, session_repo_state = ?, budget_extensions = ?
+		planner_input = ?, rescuer_input = ?, dropped_reason = ?, session_repo_state = ?, budget_extensions = ?, foreman_defect = ?
 		WHERE id = ?`,
 		r.hold, nullStr(r.holdDeadline), parked, r.specVersion, r.spec, jsonText(r.counters),
 		jsonText(nonNilTrig(r.pending)), r.pendingRun, jsonText(nonNil(r.plannerInput)),
-		jsonText(nonNil(r.rescuerInput)), nullStr(r.droppedReason), r.sessionRepoState, r.budgetExt, r.id)
+		jsonText(nonNil(r.rescuerInput)), nullStr(r.droppedReason), r.sessionRepoState, r.budgetExt, foremanJSON(r.foreman), r.id)
 	r.dirty = false
 	return err
 }

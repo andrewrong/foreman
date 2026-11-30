@@ -1,6 +1,6 @@
 # 状态机（D-033，D-034）。两张表：
 #   A. Step 表：每个步骤的状态。唯一写入者 internal/pipeline/state.Transition（C-01）。
-#   B. Requirement hold 表：需求级的暂停（重新规划、需求级救援、等 owner、搁置）。写入者同一个包。
+#   B. Requirement hold 表：需求级的暂停（重新规划、需求级救援、等 owner、搁置、等 foreman 修复）。写入者同一个包。
 # 规则 TX-1：Transition 的事务只写数据库（含插入 fix 步骤、创建 Run 记录）。一切外部动作（启动会话、跑检查、
 #   合回、push、开 PR、合并、删除会话仓库）由 reconciler 根据当前状态执行，必须幂等，结果再以事件送回 Transition。
 # 规则 HOLD-1：Requirement.hold ≠ none 时，Step 表算出的目标若是 queued(X)，改为 waiting(hold) 并记 resume_stage=X。
@@ -47,9 +47,10 @@ dims:
     merge_waits:     { cap: 6, reset: [merged], note: "running(merge) 延长 deadline 的次数" }
     rereviews:       { cap: 2, reset: [never], note: "S46 增量 review 的次数" }
   guard_enums:   # 守卫取值全集；smcheck 用它判断穷尽，不从已有行反推
-    step_decision: [retry, drop_step, replan, ask_owner]
-    req_decision:  [retry, replan, drop_requirement, ask_owner]
+    step_decision: [retry, drop_step, replan, ask_owner, foreman_defect]
+    req_decision:  [retry, replan, drop_requirement, ask_owner, foreman_defect]
     answer:        [resume, replan, drop, drop_step, grant, deny]
+    foreman_answer: [wait, drop, workaround]   # hold=foreman 的询问（D-138 ②）的选项 id；与 answer 分开，owner/parked 不会收到这些值
   req_counters:       # 需求级
     replans:          { cap: 2 }
     planner_failures: { cap: 2, reset: [planner_ok] }
@@ -64,17 +65,18 @@ dims:
 #   counter: {name, is: below|at_cap}
 #   req_counter: {name, is: below|at_cap}
 #   tier: R1|R2|R3
-#   repeat: new|seen      —— l1_fail / check_fail 的失败签名（检查名 + 去掉数字与提交号的首条失败原因，D-138）此前在本需求出现过
+#   repeat: new|seen|held —— l1_fail / check_fail 的失败签名（检查名 + 去掉数字与提交号的首条失败原因，D-138 ①）此前在本需求出现过；held = 同一签名，且该需求的 hold=foreman 已被新版本自动恢复过、尚未再次暂停（D-138 ②：回到 hold=foreman，而不是救援）
 #   budget: ok|over      —— 需求累计成本是否超过 Requirement.budget × 2（H4）
 #   single_step: one|many—— 需求只有一个 done 的 work 步骤且无 fix 步骤
 #   decision: 步骤表取 guard_enums.step_decision，表 B 取 guard_enums.req_decision（与 protocol-run PF-RESULT 一致，smcheck 交叉检查）
 #   answer: guard_enums.answer
+#   foreman_answer: guard_enums.foreman_answer（只用于 from=foreman 的 owner_answer 行）
 # 一组 (from, event) 下的多行，其守卫必须穷尽对应取值（smcheck 检查）。
 #
 # 效果词汇（只写数据库，TX-1）：
 #   inc:<counter>  reset:<counter,...>  create_run:<role>  add_findings  add_findings:check  add_fix_step
 #   add_findings:check = 写一条 kind=check 的 Finding：失败测试名 + 日志尾部（≤ 80 行，经 privguard 脱敏）；下一次 Run 的 context.md 渲染于"上一次失败"小节（PF-CTX）
-#   req_hold:<replan|rescue|owner>[:<H 项>]  record_resume_stage  alert_starved  extend_deadline  kill_run(标记)
+#   req_hold:<replan|rescue|owner|foreman>[:<H 项>]  record_resume_stage  alert_starved  extend_deadline  kill_run(标记)
 #   inject_denial  inject_guidance  grant_one:<counter,...>
 #   create_run:<role> 的模型选择：步骤的 check_fail 或 review_rounds 达到 cap − 1 后的下一次 coder Run 使用 skills.yaml coder.retry_upgrade 的模型（默认 opus，D-044）；Run.model 记录实际模型
 
@@ -90,7 +92,10 @@ effects:   # 每个 effect 的数据库写入（TX-1：Transition 的同一事�
   - { name: "add_findings",             writes: "把 Run 结果中的 findings 插入 E-FIND(kind=review, status=open, round)" }
   - { name: "add_findings:check",       writes: "插入 E-FIND(kind=check, failing_tests, log_tail)" }
   - { name: "add_fix_step",             writes: "插入 E-STEP(type=fix, state=queued, stage=code, deps=[], 目标=引发的 integrate 步骤)；integrate 步骤记 reason=fix" }
-  - { name: "req_hold:<hold>[:<H 项>]", writes: "E-REQ.hold=<hold>；owner 时同时插入 E-ASK(H 项, subject=当前步骤, cause_counter=该行守卫中 at_cap 的计数, status=open)" }
+  - { name: "req_hold:<hold>[:<H 项>]", writes: "E-REQ.hold=<hold>；owner 时同时插入 E-ASK(H 项, subject=当前步骤, cause_counter=该行守卫中 at_cap 的计数, status=open)；foreman 时不派发会话、不耗任何重试计数，询问由表 B 的 foreman_trigger 行创建（D-138 ②）" }
+  - { name: "record_foreman_defect",    writes: "E-REQ.foreman_defect = {reason, evidence, workaround, signature, resumed=false, count+1, again}：来自事件的 foreman_defect 载荷，或（失败签名重复触发时）沿用上一次的载荷；signature 为需求最近一次检查失败的签名（没有则取 reason 的签名）；again = 上一次已被自动恢复且签名相同；同时把结构化询问（类别 F，选项 wait / drop，有绕过办法时再加 workaround）写入随后的 create_owner_ask" }
+  - { name: "mark_foreman_resumed",     writes: "E-REQ.foreman_defect.resumed = true（下一次同一失败签名重复时 repeat=held）" }
+  - { name: "inject_workaround",        writes: "把 E-REQ.foreman_defect.workaround 写入该需求所有 waiting(hold) 步骤的 guidance，下一次 Run 的 context 渲染" }
   - { name: "record_resume_stage",      writes: "E-STEP.resume_stage = 当前 stage（若目标为 queued(X) 经 HOLD-1 改写，则为 X）" }
   - { name: "extend_deadline",          writes: "E-STEP.deadline = now + 该等待原因的 deadline" }
   - { name: "alert_starved",            writes: "插入 notify 队列一条告警（同一步骤 6h 内一次）" }
@@ -142,6 +147,7 @@ step_table:
   - { id: S22, from: { state: waiting, reason: rescue, stages: all, types: all }, event: rescue_decision, guard: { decision: drop_step }, to: { state: dropped } }
   - { id: S23, from: { state: waiting, reason: rescue, stages: all, types: all }, event: rescue_decision, guard: { decision: replan },    to: { state: waiting, reason: hold }, effects: ["req_hold:replan", record_resume_stage] }
   - { id: S24, from: { state: waiting, reason: rescue, stages: all, types: all }, event: rescue_decision, guard: { decision: ask_owner }, to: { state: waiting, reason: hold }, effects: ["req_hold:owner", record_resume_stage] }
+  - { id: S27, from: { state: waiting, reason: rescue, stages: all, types: all }, event: rescue_decision, guard: { decision: foreman_defect }, to: { state: waiting, reason: hold }, effects: ["req_hold:foreman", record_resume_stage], note: "D-138 ②：救援会话判定原因在 foreman 控制的产物上" }
   - { id: S25, from: { state: waiting, reason: rescue, stages: all, types: all }, event: deadline_passed,                               to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H5", record_resume_stage] }
   - { id: S26, from: { state: waiting, reason: rescue, stages: all, types: all }, event: rescue_failed,                                 to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H5", record_resume_stage], note: "rescuer 会话 bad_result 或 infra" }
 
@@ -150,6 +156,7 @@ step_table:
   - { id: S29, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_pass, guard: { single_step: one },  to: { state: queued, stage: merge }, effects: ["reset:ci_extensions", "set:last_reviewed_sha=head"], note: "需求只有一个 done 的 work 步骤且无 fix 步骤：步骤 review 即最终 review（ACR-30）" }
   - { id: S31, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_fail, guard: { req_counter: { name: fix_steps, is: below }, repeat: new },  to: { state: waiting, reason: fix }, effects: ["reset:ci_extensions", "add_findings:check", add_fix_step, "inc:fix_steps"] }
   - { id: S31b, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_fail, guard: { req_counter: { name: fix_steps, is: below }, repeat: seen },  to: { state: waiting, reason: hold }, effects: ["reset:ci_extensions", "add_findings:check", "req_hold:rescue", record_resume_stage], note: "D-138 ①：同一失败签名第 2 次出现，不再插入 fix 步骤，直接需求级救援" }
+  - { id: S31c, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_fail, guard: { req_counter: { name: fix_steps, is: below }, repeat: held },  to: { state: waiting, reason: hold }, effects: ["reset:ci_extensions", "add_findings:check", "req_hold:foreman", record_resume_stage], note: "D-138 ②：foreman 修复后同一签名再次出现，回到 hold=foreman" }
   - { id: S32, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_fail, guard: { req_counter: { name: fix_steps, is: at_cap } }, to: { state: waiting, reason: hold }, effects: ["reset:ci_extensions", "add_findings:check", "req_hold:rescue", record_resume_stage] }
   - { id: S33, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: deadline_passed, guard: { counter: { name: infra, is: below } },  to: { state: waiting, reason: infra }, effects: ["inc:infra"] }
   - { id: S34, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: deadline_passed, guard: { counter: { name: infra, is: at_cap } }, to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H7", record_resume_stage] }
@@ -177,6 +184,7 @@ step_table:
   # ---- 运行中：失败分流（带上限）----
   - { id: S50, from: { state: running, stages: [check], types: work },  event: check_fail,          guard: { counter: { name: check_fail, is: below }, repeat: new },     to: { state: queued, stage: code }, effects: ["inc:check_fail", "add_findings:check"] }
   - { id: S50b, from: { state: running, stages: [check], types: work }, event: check_fail,          guard: { counter: { name: check_fail, is: below }, repeat: seen },    to: { state: escalate }, effects: ["add_findings:check"], note: "D-138 ①：同一失败签名第 2 次出现，不再派 code 步骤，直接救援（救援笔记附历次失败原因）" }
+  - { id: S50c, from: { state: running, stages: [check], types: work }, event: check_fail,          guard: { counter: { name: check_fail, is: below }, repeat: held },    to: { state: waiting, reason: hold }, effects: ["add_findings:check", "req_hold:foreman", record_resume_stage], note: "D-138 ②" }
   - { id: S51, from: { state: running, stages: [check], types: work },  event: check_fail,          guard: { counter: { name: check_fail, is: at_cap } },    to: { state: escalate }, effects: ["add_findings:check"] }
   - { id: S52, from: { state: running, stages: [review], types: work }, event: review_changes,      guard: { counter: { name: review_rounds, is: below } },  to: { state: queued, stage: code }, effects: ["inc:review_rounds", add_findings, "set:last_reviewed_sha=head"] }
   - { id: S53, from: { state: running, stages: [review], types: work }, event: review_changes,      guard: { counter: { name: review_rounds, is: at_cap } }, to: { state: escalate }, effects: [add_findings] }
@@ -188,6 +196,7 @@ step_table:
   - { id: S59, from: { state: running, stages: [merge], types: [integrate] },  event: merge_conflict, guard: { req_counter: { name: fix_steps, is: at_cap } }, to: { state: waiting, reason: hold }, effects: ["req_hold:rescue", record_resume_stage] }
   - { id: S60, from: { state: running, stages: [merge], types: [integrate] },  event: l1_fail,        guard: { req_counter: { name: fix_steps, is: below }, repeat: new },  to: { state: waiting, reason: fix }, effects: ["add_findings:check", add_fix_step, "inc:fix_steps"] }
   - { id: S60b, from: { state: running, stages: [merge], types: [integrate] },  event: l1_fail,        guard: { req_counter: { name: fix_steps, is: below }, repeat: seen },  to: { state: waiting, reason: hold }, effects: ["add_findings:check", "req_hold:rescue", record_resume_stage], note: "D-138 ①" }
+  - { id: S60c, from: { state: running, stages: [merge], types: [integrate] },  event: l1_fail,        guard: { req_counter: { name: fix_steps, is: below }, repeat: held },  to: { state: waiting, reason: hold }, effects: ["add_findings:check", "req_hold:foreman", record_resume_stage], note: "D-138 ②" }
   - { id: S61, from: { state: running, stages: [merge], types: [integrate] },  event: l1_fail,        guard: { req_counter: { name: fix_steps, is: at_cap } }, to: { state: waiting, reason: hold }, effects: ["add_findings:check", "req_hold:rescue", record_resume_stage] }
 
   # ---- 运行中：任意阶段的通用事件 ----
@@ -205,6 +214,9 @@ step_table:
   - { id: S81, from: { state: running, stages: [code, review], types: work }, event: access_request, guard: { counter: { name: access_denied, is: at_cap } },           to: { state: waiting, reason: hold }, effects: ["req_hold:replan", record_resume_stage], note: "被拒后再次申请 → 视为 spec 与环境冲突，重新规划" }
   - { id: S82, from: { state: running, stages: [code, review], types: work }, event: access_request, guard: { counter: { name: access_denied, is: below }, req_counter: { name: access_requests, is: at_cap } }, to: { state: escalate }, note: "同一需求访问申请次数到上限（含反复申请已自动批准的 R1）：交给 rescuer 判断是否缺资源或方案错误" }
 
+  # ---- foreman 缺陷（D-138 ②）----
+  - { id: S83, from: { state: running, stages: all, types: all }, event: foreman_defect, to: { state: waiting, reason: hold }, effects: ["req_hold:foreman", record_resume_stage], note: "会话在结果中声明 foreman_defect（coder、reviewer）：需求进入 hold=foreman，不耗任何重试计数；恢复后该步骤回到当前阶段重做。test:foreman-defect-holds-requirement" }
+
   # ---- 取消 ----
   - { id: S90, from: { state: [queued, running, waiting], stages: all, types: all }, event: drop, to: { state: dropped }, effects: [kill_run] }
 
@@ -216,8 +228,8 @@ escalate:
 # 明确忽略的组合（只记日志）。smcheck：任何未命中行且未被忽略的组合都报错。
 ignored:
   - { states: [done, dropped], events: all }
-  - { states: [queued], events: [guardrail_hit, ci_progress, needs_rereview, lease_wait, deps_done, dep_dropped, lease_granted, access_granted, access_denied, hold_released, hold_drop, fix_done, fix_dropped, rescue_decision, rescue_failed, l1_pass, l1_fail, run_ok, check_pass, check_fail, review_approve, review_changes, merge_back_conflict, merged, merge_conflict, spec_conflict, infra, bad_result, budget_exceeded, access_request] }
-  - { states: [waiting], events: [guardrail_hit, needs_rereview, dispatch, run_ok, check_pass, check_fail, review_approve, review_changes, merge_back_conflict, merged, merge_conflict, spec_conflict, infra, bad_result, budget_exceeded, access_request] }
+  - { states: [queued], events: [foreman_defect, guardrail_hit, ci_progress, needs_rereview, lease_wait, deps_done, dep_dropped, lease_granted, access_granted, access_denied, hold_released, hold_drop, fix_done, fix_dropped, rescue_decision, rescue_failed, l1_pass, l1_fail, run_ok, check_pass, check_fail, review_approve, review_changes, merge_back_conflict, merged, merge_conflict, spec_conflict, infra, bad_result, budget_exceeded, access_request] }
+  - { states: [waiting], events: [foreman_defect, guardrail_hit, needs_rereview, dispatch, run_ok, check_pass, check_fail, review_approve, review_changes, merge_back_conflict, merged, merge_conflict, spec_conflict, infra, bad_result, budget_exceeded, access_request] }
   - { states: [running], events: [dispatch, deps_done, dep_dropped, lease_granted, access_granted, access_denied, hold_released, hold_drop, fix_done, fix_dropped, rescue_decision, rescue_failed, l1_pass], note: "lease_wait 只在 running(merge) 有行，其它 running 配置按 running_foreign_result 忽略；running(merge) 内部等待 L1 由 reconciler 处理，l1_pass 不触发转移" }
   - { note: "waiting 下不属于该 reason 的出口事件（如 waiting(quota) 收到 deps_done）忽略", rule: waiting_foreign_exit }
   - { note: "running 下不适用于该阶段/类型的结果事件（如 running(code) 收到 review_approve）记为 bad_result 由 reconciler 处理，表中忽略", rule: running_foreign_result }
@@ -226,8 +238,8 @@ ignored:
 # B. Requirement hold 表
 # ---------------------------------------------------------------------------
 req_hold:
-  values: [none, replan, rescue, owner, parked]
-  precedence: "owner > rescue > replan：hold 已非 none 时到来的触发，若优先级更高则立即切换，否则记入 pending_triggers，hold 回到 none 时按优先级处理"
+  values: [none, replan, rescue, owner, parked, foreman]
+  precedence: "owner > foreman > rescue > replan：hold 已非 none 时到来的触发，若优先级更高则立即切换，否则记入 pending_triggers，hold 回到 none 时按优先级处理；hold=foreman 期间到来的其它触发直接丢弃（不记入 pending_triggers：新版本恢复后原因若仍在会重新触发）"
   table:
     - { id: H01, from: none,   event: replan_trigger,  guard: { req_counter: { name: replans, is: below } },           to: replan, effects: ["create_run_when_drained:planner"] }
     - { id: H02, from: none,   event: replan_trigger,  guard: { req_counter: { name: replans, is: at_cap } },          to: rescue_or_owner }
@@ -241,6 +253,12 @@ req_hold:
     - { id: H10, from: rescue, event: rescue_decision, guard: { decision: ask_owner },        to: owner,  effects: [create_owner_ask] }
     - { id: H11, from: rescue, event: rescue_failed,                                          to: owner,  effects: ["create_owner_ask:H5"] }
     - { id: H12, from: rescue, event: deadline_passed,                                        to: owner,  effects: ["create_owner_ask:H5"] }
+    - { id: H26, from: [none, replan, rescue], event: foreman_trigger,                        to: foreman, effects: [record_foreman_defect, "create_owner_ask:H1"], note: "D-138 ②：不检查任何上限，不消耗重试；询问为类别 F，选项 wait（推荐、默认）/ drop / workaround（仅当给出了绕过办法）；没有 deadline，不回答就保持暂停（不进入 parked）。test:foreman-defect-holds-requirement" }
+    - { id: H27, from: rescue, event: rescue_decision, guard: { decision: foreman_defect }, to: foreman, effects: [record_foreman_defect, "create_owner_ask:H1"], note: "需求级救援判定 foreman 缺陷" }
+    - { id: H28, from: foreman, event: owner_answer, guard: { foreman_answer: wait },       to: foreman, note: "等 foreman 修复：询问已回答，hold 不变，不再追问；新版本启动时仍会自动恢复一次" }
+    - { id: H29, from: foreman, event: owner_answer, guard: { foreman_answer: drop },       to: none,    effects: [kill_runs, drop_all_steps], note: "owner 选择放弃：需求结束（owner 的选择，允许）。test:foreman-hold-owner-drop" }
+    - { id: H30, from: foreman, event: owner_answer, guard: { foreman_answer: workaround }, to: none,    effects: [inject_workaround, release_steps], note: "按会话给出的绕过办法继续；重复的失败签名仍按 D-138 ① 处理" }
+    - { id: H31, from: foreman, event: foreman_resume,                                       to: none,    effects: [mark_foreman_resumed, release_steps], note: "foremand 新版本启动（keeper 部署）时对每个 hold=foreman 的需求发一次；恢复后同一失败签名再次出现（repeat=held）或会话再次声明同一缺陷，回到 hold=foreman，新询问注明上次修复没有解决。test:foreman-hold-resumes-once-per-version、test:foreman-defect-recurs-after-resume" }
     - { id: H13, from: [none, replan, rescue], event: owner_trigger,                          to: owner,  effects: [create_owner_ask] }
     - { id: H14, from: [owner, parked], event: owner_answer, guard: { answer: resume }, to: none,   effects: ["reset:ask.cause_counter", release_steps, "set:parked=false"], note: "cause_counter 由创建 ask 的那一行决定：该行守卫中处于 at_cap 的计数（如 S37b → ci_extensions，S72 → infra，S59 → fix_steps）；S00（H4）的 cause 为 budget，resume 时预算追加一份原预算；resume 只把该计数清零一次" }
     - { id: H15, from: [owner, parked], event: owner_answer, guard: { answer: replan }, to: replan, effects: ["create_run_when_drained:planner", "set:parked=false"] }
@@ -248,7 +266,7 @@ req_hold:
     - { id: H21, from: [owner, parked], event: owner_answer, guard: { answer: grant },  to: none,   effects: [grant_access, release_steps, "set:parked=false"], note: "H6 访问申请：[永久允许] 写入项目配置，[仅本次] 只对该 Run 生效（ask.options 区分，事件相同）" }
     - { id: H22, from: [owner, parked], event: owner_answer, guard: { answer: deny },   to: none,   effects: ["inc:access_denied", inject_denial, release_steps, "set:parked=false"], note: "再次申请同一资源走 S81（重新规划），不会循环" }
     - { id: H23, from: [owner, parked], event: owner_answer, guard: { answer: drop_step }, to: none, effects: [drop_held_step, release_steps, "set:parked=false"], note: "H7 的 [放弃该步骤]：只放弃引发 ask 的 work 步骤（ask.subject），需求继续，之后 DT-1 检查 outcome 覆盖。subject 为 integrate 步骤时 ask 不提供此选项（放弃 integrate 等于终止需求，选项为 [终止需求]，走 H16）；若仍收到则按 H16 处理" }
-    - { id: H24, from: [none, replan, rescue, owner, parked], event: owner_drop, to: none, effects: [kill_runs, drop_all_steps, "set:parked=false"], note: "web/Telegram 的 [终止需求] 按钮（ACR-25）；drop_all_steps 同时写 dropped_reason" }
+    - { id: H24, from: [none, replan, rescue, owner, parked, foreman], event: owner_drop, to: none, effects: [kill_runs, drop_all_steps, "set:parked=false"], note: "web/Telegram 的 [终止需求] 按钮（ACR-25）；drop_all_steps 同时写 dropped_reason" }
     - { id: H25, from: [owner, parked], event: owner_retry, to: none, effects: ["reset:ask.cause_counter", release_steps, "set:parked=false"], note: "[重试] 按钮，等同 resume" }
     - { id: H17, from: owner,  event: deadline_passed,                                        to: parked, effects: ["set:parked=true", release_session_repo, notify], note: "D-036" }
     - { id: H18, from: parked, event: deadline_passed,                                        to: parked, effects: [notify, "extend_deadline:7d"] }
@@ -256,6 +274,9 @@ req_hold:
     - { id: H20, from: rescue, event: rescue_trigger,                                         to: rescue, effects: [append_trigger_to_rescuer_input] }
   ignored:   # (hold, event) 组合中明确忽略的（只记日志）；smcheck 检查表 B 全覆盖
     - { from: [none, replan, rescue], events: [owner_answer], note: "ask 已 moot 或已回答后的陈旧点按" }
+    - { from: [none, replan, rescue, owner, parked], events: [foreman_resume], note: "只有 hold=foreman 的需求在新版本启动时恢复" }
+    - { from: [owner, parked], events: [foreman_trigger], note: "precedence：owner 高于 foreman，记入 pending_triggers" }
+    - { from: [foreman], events: [foreman_trigger, replan_trigger, rescue_trigger, owner_trigger, planner_ok, planner_failed, rescue_decision, rescue_failed, deadline_passed, owner_retry], note: "hold=foreman 期间不派发会话，其余触发直接丢弃（precedence）；rescue_decision 的 foreman_defect 行只在 hold=rescue" }
     - { from: [none], events: [planner_ok, planner_failed, rescue_decision, rescue_failed, deadline_passed], note: "陈旧结果" }
     - { from: [replan], events: [rescue_decision, rescue_failed, deadline_passed], note: "planner 超时由 Run deadline 产生 planner_failed" }
     - { from: [rescue], events: [planner_ok, planner_failed] }
@@ -270,6 +291,7 @@ req_hold:
     "req_hold:replan": replan_trigger
     "req_hold:rescue": rescue_trigger
     "req_hold:owner":  owner_trigger
+    "req_hold:foreman": foreman_trigger
   derived_triggers:   # reconciler 每轮检查
     - { id: DT-1, when: "所有 work 步骤都是终态，且存在 Spec.outcome 条目没有被任何 done 步骤覆盖", fire: replan_trigger }
     - { id: DT-2, when: "所有 work 步骤都是终态、全部 outcome 已覆盖、没有非终态的 integrate 步骤、且尚有未合并的改动", fire: create_integrate_steps }

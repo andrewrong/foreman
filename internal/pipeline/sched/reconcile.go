@@ -300,7 +300,7 @@ func (s *Scheduler) deadlinePassed(st stepRow) bool {
 
 // stateEvent converts a stage event value into the Transition input.
 func (s *Scheduler) stateEvent(ev model.Event, single string) state.Event {
-	out := state.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, FailingTests: ev.FailingTests, LogTail: ev.LogTail}
+	out := state.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, FailingTests: ev.FailingTests, LogTail: ev.LogTail, Defect: ev.Defect}
 	if ev.Name == model.EventGuardrailHit {
 		out.Ask = &state.AskContent{HItem: "H6", What: "The pull request changes guardrail paths and needs your approval before it is merged",
 			Changes: "Granting approves this head only; a new head asks again", Checked: ev.Detail}

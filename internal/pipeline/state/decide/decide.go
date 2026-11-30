@@ -144,6 +144,8 @@ func dimValue(dim string, s *StepView, req ReqView, ev Event) string {
 		return ev.Decision
 	case "answer":
 		return ev.Answer
+	case "foreman_answer":
+		return ev.ForemanAnswer
 	case "tier":
 		return ev.Tier
 	case "single_step":

@@ -10,9 +10,10 @@ import (
 // event (req_hold.triggers).
 func triggerEvents() map[string]string {
 	return map[string]string{
-		"replan": "replan_trigger",
-		"rescue": "rescue_trigger",
-		"owner":  "owner_trigger",
+		"replan":  "replan_trigger",
+		"rescue":  "rescue_trigger",
+		"owner":   "owner_trigger",
+		"foreman": "foreman_trigger",
 	}
 }
 
@@ -31,7 +32,7 @@ func fxReqHold(c *txc, arg string) error {
 	c.hitem, c.askSubject = hitem, c.step.id
 	c.causes = c.out.Causes
 	return c.trigger(ev, pendingTrigger{Trigger: ev, HItem: hitem, Subject: c.step.id,
-		Causes: c.out.Causes, Detail: c.triggerText()})
+		Causes: c.out.Causes, Detail: c.triggerText(), Defect: c.ev.Defect})
 }
 
 // trigger decides and applies one table B trigger event. Triggers that table
@@ -55,8 +56,11 @@ func (c *txc) trigger(event string, p pendingTrigger) error {
 }
 
 func (c *txc) recordPending(trigger, hitem, subject string, causes []string) error {
+	if c.req.hold == HoldForeman {
+		return nil // nothing is dispatched while the requirement waits for foreman; what is still true triggers again after the resume
+	}
 	c.req.pending = append(c.req.pending, pendingTrigger{Trigger: trigger, HItem: hitem,
-		Subject: subject, Causes: causes, Detail: c.ev.Detail})
+		Subject: subject, Causes: causes, Detail: c.ev.Detail, Defect: c.ev.Defect})
 	c.req.dirty = true
 	return c.flush()
 }
@@ -98,7 +102,7 @@ func (c *txc) holdChanged(old, now string) error {
 	switch now {
 	case HoldParked:
 		r.holdDeadline = fmtTime(c.now.Add(c.e.cfg.Deadlines.Parked))
-	case HoldNone, HoldReplan, HoldRescue:
+	case HoldNone, HoldReplan, HoldRescue, HoldForeman: // foreman: no deadline, no answer keeps it held
 		r.holdDeadline = ""
 	}
 	if old == HoldReplan && now != HoldReplan {
@@ -107,7 +111,7 @@ func (c *txc) holdChanged(old, now string) error {
 	if old == HoldRescue && now != HoldRescue {
 		r.rescuerInput = nil
 	}
-	owner := func(h string) bool { return h == HoldOwner || h == HoldParked }
+	owner := func(h string) bool { return h == HoldOwner || h == HoldParked || h == HoldForeman }
 	if owner(old) && !owner(now) {
 		// the answered ask was settled by resolveAskFor; the rest are moot
 		if err := c.mootAsks(`req_id = ?`, r.id); err != nil {
@@ -129,6 +133,8 @@ func (c *txc) holdChanged(old, now string) error {
 		return c.holdSteps()
 	case HoldRescue:
 		r.rescuerInput = append(r.rescuerInput, c.triggerText())
+	case HoldForeman:
+		return c.holdSteps()
 	}
 	return nil
 }
@@ -173,6 +179,9 @@ func (c *txc) drainPending() ([]ReqOutcome, error) {
 		c.req.dirty = true
 		before := len(c.nested)
 		c.hitem, c.askSubject, c.causes = p.HItem, p.Subject, p.Causes
+		if p.Defect != nil {
+			c.ev.Defect = p.Defect
+		}
 		if err := c.trigger(p.Trigger, p); err != nil {
 			return nil, err
 		}

@@ -6,8 +6,8 @@ package decide
 var (
 	dimStates     = []string{"queued", "running", "waiting", "done", "dropped"}
 	dimTerminal   = []string{"done", "dropped"}
-	dimEvents     = []string{"dispatch", "deadline_passed", "deps_done", "dep_dropped", "lease_granted", "access_granted", "access_denied", "hold_released", "hold_drop", "rescue_decision", "rescue_failed", "l1_pass", "l1_fail", "fix_done", "fix_dropped", "run_ok", "check_pass", "review_approve", "merged", "guardrail_hit", "needs_rereview", "lease_wait", "ci_progress", "check_fail", "review_changes", "merge_back_conflict", "merge_conflict", "spec_conflict", "infra", "bad_result", "budget_exceeded", "access_request", "drop"}
-	dimHoldValues = []string{"none", "replan", "rescue", "owner", "parked"}
+	dimEvents     = []string{"dispatch", "deadline_passed", "deps_done", "dep_dropped", "lease_granted", "access_granted", "access_denied", "hold_released", "hold_drop", "rescue_decision", "rescue_failed", "l1_pass", "l1_fail", "fix_done", "fix_dropped", "run_ok", "check_pass", "review_approve", "merged", "guardrail_hit", "needs_rereview", "lease_wait", "ci_progress", "check_fail", "review_changes", "merge_back_conflict", "merge_conflict", "spec_conflict", "infra", "bad_result", "budget_exceeded", "access_request", "foreman_defect", "drop"}
+	dimHoldValues = []string{"none", "replan", "rescue", "owner", "parked", "foreman"}
 )
 
 var dimTypes = []typeDef{
@@ -52,9 +52,10 @@ var dimReqCounters = map[string]int{
 }
 
 var dimGuardEnums = map[string][]string{
-	"answer":        []string{"resume", "replan", "drop", "drop_step", "grant", "deny"},
-	"req_decision":  []string{"retry", "replan", "drop_requirement", "ask_owner"},
-	"step_decision": []string{"retry", "drop_step", "replan", "ask_owner"},
+	"answer":         []string{"resume", "replan", "drop", "drop_step", "grant", "deny"},
+	"foreman_answer": []string{"wait", "drop", "workaround"},
+	"req_decision":   []string{"retry", "replan", "drop_requirement", "ask_owner", "foreman_defect"},
+	"step_decision":  []string{"retry", "drop_step", "replan", "ask_owner", "foreman_defect"},
 }
 
 // stepRows is step_table (table A), in file order.
@@ -109,6 +110,8 @@ var stepRows = []stepRow{
 		Guard: []guard{{"decision", "replan"}}, To: target{"waiting", "", "hold"}, Effects: []string{"req_hold:replan", "record_resume_stage"}},
 	{ID: "S24", Event: "rescue_decision", States: []string{"waiting"}, Reason: "rescue", Types: []string{"build", "find_cause", "fix", "integrate"}, Stages: nil,
 		Guard: []guard{{"decision", "ask_owner"}}, To: target{"waiting", "", "hold"}, Effects: []string{"req_hold:owner", "record_resume_stage"}},
+	{ID: "S27", Event: "rescue_decision", States: []string{"waiting"}, Reason: "rescue", Types: []string{"build", "find_cause", "fix", "integrate"}, Stages: nil,
+		Guard: []guard{{"decision", "foreman_defect"}}, To: target{"waiting", "", "hold"}, Effects: []string{"req_hold:foreman", "record_resume_stage"}},
 	{ID: "S25", Event: "deadline_passed", States: []string{"waiting"}, Reason: "rescue", Types: []string{"build", "find_cause", "fix", "integrate"}, Stages: nil,
 		Guard: nil, To: target{"waiting", "", "hold"}, Effects: []string{"req_hold:owner:H5", "record_resume_stage"}},
 	{ID: "S26", Event: "rescue_failed", States: []string{"waiting"}, Reason: "rescue", Types: []string{"build", "find_cause", "fix", "integrate"}, Stages: nil,
@@ -121,6 +124,8 @@ var stepRows = []stepRow{
 		Guard: []guard{{"req_counter:fix_steps", "below"}, {"repeat", "new"}}, To: target{"waiting", "", "fix"}, Effects: []string{"reset:ci_extensions", "add_findings:check", "add_fix_step", "inc:fix_steps"}},
 	{ID: "S31b", Event: "l1_fail", States: []string{"waiting"}, Reason: "ci", Types: []string{"integrate"}, Stages: []string{"check"},
 		Guard: []guard{{"req_counter:fix_steps", "below"}, {"repeat", "seen"}}, To: target{"waiting", "", "hold"}, Effects: []string{"reset:ci_extensions", "add_findings:check", "req_hold:rescue", "record_resume_stage"}},
+	{ID: "S31c", Event: "l1_fail", States: []string{"waiting"}, Reason: "ci", Types: []string{"integrate"}, Stages: []string{"check"},
+		Guard: []guard{{"req_counter:fix_steps", "below"}, {"repeat", "held"}}, To: target{"waiting", "", "hold"}, Effects: []string{"reset:ci_extensions", "add_findings:check", "req_hold:foreman", "record_resume_stage"}},
 	{ID: "S32", Event: "l1_fail", States: []string{"waiting"}, Reason: "ci", Types: []string{"integrate"}, Stages: []string{"check"},
 		Guard: []guard{{"req_counter:fix_steps", "at_cap"}}, To: target{"waiting", "", "hold"}, Effects: []string{"reset:ci_extensions", "add_findings:check", "req_hold:rescue", "record_resume_stage"}},
 	{ID: "S33", Event: "deadline_passed", States: []string{"waiting"}, Reason: "ci", Types: []string{"integrate"}, Stages: []string{"check"},
@@ -167,6 +172,8 @@ var stepRows = []stepRow{
 		Guard: []guard{{"counter:check_fail", "below"}, {"repeat", "new"}}, To: target{"queued", "code", ""}, Effects: []string{"inc:check_fail", "add_findings:check"}},
 	{ID: "S50b", Event: "check_fail", States: []string{"running"}, Reason: "", Types: []string{"build", "find_cause", "fix"}, Stages: []string{"check"},
 		Guard: []guard{{"counter:check_fail", "below"}, {"repeat", "seen"}}, To: target{"escalate", "", ""}, Effects: []string{"add_findings:check"}},
+	{ID: "S50c", Event: "check_fail", States: []string{"running"}, Reason: "", Types: []string{"build", "find_cause", "fix"}, Stages: []string{"check"},
+		Guard: []guard{{"counter:check_fail", "below"}, {"repeat", "held"}}, To: target{"waiting", "", "hold"}, Effects: []string{"add_findings:check", "req_hold:foreman", "record_resume_stage"}},
 	{ID: "S51", Event: "check_fail", States: []string{"running"}, Reason: "", Types: []string{"build", "find_cause", "fix"}, Stages: []string{"check"},
 		Guard: []guard{{"counter:check_fail", "at_cap"}}, To: target{"escalate", "", ""}, Effects: []string{"add_findings:check"}},
 	{ID: "S52", Event: "review_changes", States: []string{"running"}, Reason: "", Types: []string{"build", "find_cause", "fix"}, Stages: []string{"review"},
@@ -189,6 +196,8 @@ var stepRows = []stepRow{
 		Guard: []guard{{"req_counter:fix_steps", "below"}, {"repeat", "new"}}, To: target{"waiting", "", "fix"}, Effects: []string{"add_findings:check", "add_fix_step", "inc:fix_steps"}},
 	{ID: "S60b", Event: "l1_fail", States: []string{"running"}, Reason: "", Types: []string{"integrate"}, Stages: []string{"merge"},
 		Guard: []guard{{"req_counter:fix_steps", "below"}, {"repeat", "seen"}}, To: target{"waiting", "", "hold"}, Effects: []string{"add_findings:check", "req_hold:rescue", "record_resume_stage"}},
+	{ID: "S60c", Event: "l1_fail", States: []string{"running"}, Reason: "", Types: []string{"integrate"}, Stages: []string{"merge"},
+		Guard: []guard{{"req_counter:fix_steps", "below"}, {"repeat", "held"}}, To: target{"waiting", "", "hold"}, Effects: []string{"add_findings:check", "req_hold:foreman", "record_resume_stage"}},
 	{ID: "S61", Event: "l1_fail", States: []string{"running"}, Reason: "", Types: []string{"integrate"}, Stages: []string{"merge"},
 		Guard: []guard{{"req_counter:fix_steps", "at_cap"}}, To: target{"waiting", "", "hold"}, Effects: []string{"add_findings:check", "req_hold:rescue", "record_resume_stage"}},
 	{ID: "S70", Event: "spec_conflict", States: []string{"running"}, Reason: "", Types: []string{"build", "find_cause", "fix", "integrate"}, Stages: nil,
@@ -217,6 +226,8 @@ var stepRows = []stepRow{
 		Guard: []guard{{"counter:access_denied", "at_cap"}}, To: target{"waiting", "", "hold"}, Effects: []string{"req_hold:replan", "record_resume_stage"}},
 	{ID: "S82", Event: "access_request", States: []string{"running"}, Reason: "", Types: []string{"build", "find_cause", "fix"}, Stages: []string{"code", "review"},
 		Guard: []guard{{"counter:access_denied", "below"}, {"req_counter:access_requests", "at_cap"}}, To: target{"escalate", "", ""}, Effects: nil},
+	{ID: "S83", Event: "foreman_defect", States: []string{"running"}, Reason: "", Types: []string{"build", "find_cause", "fix", "integrate"}, Stages: nil,
+		Guard: nil, To: target{"waiting", "", "hold"}, Effects: []string{"req_hold:foreman", "record_resume_stage"}},
 	{ID: "S90", Event: "drop", States: []string{"queued", "running", "waiting"}, Reason: "", Types: []string{"build", "find_cause", "fix", "integrate"}, Stages: nil,
 		Guard: nil, To: target{"dropped", "", ""}, Effects: []string{"kill_run"}},
 }
@@ -230,8 +241,8 @@ var escRows = []escRow{
 // ignoreEntries is the step-table ignored list.
 var ignoreEntries = []ignoreEntry{
 	{States: []string{"done", "dropped"}, Events: nil, AllEvents: true, Rule: ""},
-	{States: []string{"queued"}, Events: []string{"guardrail_hit", "ci_progress", "needs_rereview", "lease_wait", "deps_done", "dep_dropped", "lease_granted", "access_granted", "access_denied", "hold_released", "hold_drop", "fix_done", "fix_dropped", "rescue_decision", "rescue_failed", "l1_pass", "l1_fail", "run_ok", "check_pass", "check_fail", "review_approve", "review_changes", "merge_back_conflict", "merged", "merge_conflict", "spec_conflict", "infra", "bad_result", "budget_exceeded", "access_request"}, AllEvents: false, Rule: ""},
-	{States: []string{"waiting"}, Events: []string{"guardrail_hit", "needs_rereview", "dispatch", "run_ok", "check_pass", "check_fail", "review_approve", "review_changes", "merge_back_conflict", "merged", "merge_conflict", "spec_conflict", "infra", "bad_result", "budget_exceeded", "access_request"}, AllEvents: false, Rule: ""},
+	{States: []string{"queued"}, Events: []string{"foreman_defect", "guardrail_hit", "ci_progress", "needs_rereview", "lease_wait", "deps_done", "dep_dropped", "lease_granted", "access_granted", "access_denied", "hold_released", "hold_drop", "fix_done", "fix_dropped", "rescue_decision", "rescue_failed", "l1_pass", "l1_fail", "run_ok", "check_pass", "check_fail", "review_approve", "review_changes", "merge_back_conflict", "merged", "merge_conflict", "spec_conflict", "infra", "bad_result", "budget_exceeded", "access_request"}, AllEvents: false, Rule: ""},
+	{States: []string{"waiting"}, Events: []string{"foreman_defect", "guardrail_hit", "needs_rereview", "dispatch", "run_ok", "check_pass", "check_fail", "review_approve", "review_changes", "merge_back_conflict", "merged", "merge_conflict", "spec_conflict", "infra", "bad_result", "budget_exceeded", "access_request"}, AllEvents: false, Rule: ""},
 	{States: []string{"running"}, Events: []string{"dispatch", "deps_done", "dep_dropped", "lease_granted", "access_granted", "access_denied", "hold_released", "hold_drop", "fix_done", "fix_dropped", "rescue_decision", "rescue_failed", "l1_pass"}, AllEvents: false, Rule: ""},
 	{States: nil, Events: nil, AllEvents: false, Rule: "waiting_foreign_exit"},
 	{States: nil, Events: nil, AllEvents: false, Rule: "running_foreign_result"},
@@ -251,6 +262,12 @@ var holdRows = []holdRow{
 	{ID: "H10", Event: "rescue_decision", From: []string{"rescue"}, Guard: []guard{{"decision", "ask_owner"}}, To: "owner", Effects: []string{"create_owner_ask"}},
 	{ID: "H11", Event: "rescue_failed", From: []string{"rescue"}, Guard: nil, To: "owner", Effects: []string{"create_owner_ask:H5"}},
 	{ID: "H12", Event: "deadline_passed", From: []string{"rescue"}, Guard: nil, To: "owner", Effects: []string{"create_owner_ask:H5"}},
+	{ID: "H26", Event: "foreman_trigger", From: []string{"none", "replan", "rescue"}, Guard: nil, To: "foreman", Effects: []string{"record_foreman_defect", "create_owner_ask:H1"}},
+	{ID: "H27", Event: "rescue_decision", From: []string{"rescue"}, Guard: []guard{{"decision", "foreman_defect"}}, To: "foreman", Effects: []string{"record_foreman_defect", "create_owner_ask:H1"}},
+	{ID: "H28", Event: "owner_answer", From: []string{"foreman"}, Guard: []guard{{"foreman_answer", "wait"}}, To: "foreman", Effects: nil},
+	{ID: "H29", Event: "owner_answer", From: []string{"foreman"}, Guard: []guard{{"foreman_answer", "drop"}}, To: "none", Effects: []string{"kill_runs", "drop_all_steps"}},
+	{ID: "H30", Event: "owner_answer", From: []string{"foreman"}, Guard: []guard{{"foreman_answer", "workaround"}}, To: "none", Effects: []string{"inject_workaround", "release_steps"}},
+	{ID: "H31", Event: "foreman_resume", From: []string{"foreman"}, Guard: nil, To: "none", Effects: []string{"mark_foreman_resumed", "release_steps"}},
 	{ID: "H13", Event: "owner_trigger", From: []string{"none", "replan", "rescue"}, Guard: nil, To: "owner", Effects: []string{"create_owner_ask"}},
 	{ID: "H14", Event: "owner_answer", From: []string{"owner", "parked"}, Guard: []guard{{"answer", "resume"}}, To: "none", Effects: []string{"reset:ask.cause_counter", "release_steps", "set:parked=false"}},
 	{ID: "H15", Event: "owner_answer", From: []string{"owner", "parked"}, Guard: []guard{{"answer", "replan"}}, To: "replan", Effects: []string{"create_run_when_drained:planner", "set:parked=false"}},
@@ -258,7 +275,7 @@ var holdRows = []holdRow{
 	{ID: "H21", Event: "owner_answer", From: []string{"owner", "parked"}, Guard: []guard{{"answer", "grant"}}, To: "none", Effects: []string{"grant_access", "release_steps", "set:parked=false"}},
 	{ID: "H22", Event: "owner_answer", From: []string{"owner", "parked"}, Guard: []guard{{"answer", "deny"}}, To: "none", Effects: []string{"inc:access_denied", "inject_denial", "release_steps", "set:parked=false"}},
 	{ID: "H23", Event: "owner_answer", From: []string{"owner", "parked"}, Guard: []guard{{"answer", "drop_step"}}, To: "none", Effects: []string{"drop_held_step", "release_steps", "set:parked=false"}},
-	{ID: "H24", Event: "owner_drop", From: []string{"none", "replan", "rescue", "owner", "parked"}, Guard: nil, To: "none", Effects: []string{"kill_runs", "drop_all_steps", "set:parked=false"}},
+	{ID: "H24", Event: "owner_drop", From: []string{"none", "replan", "rescue", "owner", "parked", "foreman"}, Guard: nil, To: "none", Effects: []string{"kill_runs", "drop_all_steps", "set:parked=false"}},
 	{ID: "H25", Event: "owner_retry", From: []string{"owner", "parked"}, Guard: nil, To: "none", Effects: []string{"reset:ask.cause_counter", "release_steps", "set:parked=false"}},
 	{ID: "H17", Event: "deadline_passed", From: []string{"owner"}, Guard: nil, To: "parked", Effects: []string{"set:parked=true", "release_session_repo", "notify"}},
 	{ID: "H18", Event: "deadline_passed", From: []string{"parked"}, Guard: nil, To: "parked", Effects: []string{"notify", "extend_deadline:7d"}},
@@ -275,6 +292,9 @@ var holdEscRows = []holdEsc{
 // holdIgnores is req_hold.ignored.
 var holdIgnores = []holdIgnore{
 	{From: []string{"none", "replan", "rescue"}, Events: []string{"owner_answer"}},
+	{From: []string{"none", "replan", "rescue", "owner", "parked"}, Events: []string{"foreman_resume"}},
+	{From: []string{"owner", "parked"}, Events: []string{"foreman_trigger"}},
+	{From: []string{"foreman"}, Events: []string{"foreman_trigger", "replan_trigger", "rescue_trigger", "owner_trigger", "planner_ok", "planner_failed", "rescue_decision", "rescue_failed", "deadline_passed", "owner_retry"}},
 	{From: []string{"none"}, Events: []string{"planner_ok", "planner_failed", "rescue_decision", "rescue_failed", "deadline_passed"}},
 	{From: []string{"replan"}, Events: []string{"rescue_decision", "rescue_failed", "deadline_passed"}},
 	{From: []string{"rescue"}, Events: []string{"planner_ok", "planner_failed"}},

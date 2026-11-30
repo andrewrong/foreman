@@ -69,7 +69,10 @@ func insertRequirementTx(ctx context.Context, tx *sql.Tx, r model.Requirement) e
 		r.ID, r.Kind, r.Source, r.Priority, r.SpecVersion, jsonText(r.Spec), r.Branch, parked, hold,
 		jsonText(r.ReqCounters), nullStr(r.LastL0SHA), nullStr(r.SessionRepo), nil, status, r.Size,
 		r.Budget.Tokens, r.Budget.QuotaPct)
-	if n, aerr := res.RowsAffected(); err == nil && aerr == nil && n == 0 {
+	if err != nil {
+		return err
+	}
+	if n, aerr := res.RowsAffected(); aerr == nil && n == 0 {
 		err = fmt.Errorf("requirement %s exists and is not a draft", r.ID)
 	}
 	return err

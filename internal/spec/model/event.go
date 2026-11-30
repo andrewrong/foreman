@@ -16,6 +16,7 @@ const (
 	EventMerged         = "merged"
 	EventMergeConflict  = "merge_conflict"
 	EventSpecConflict   = "spec_conflict"
+	EventForemanDefect  = "foreman_defect" // a coder or reviewer Run declared a foreman defect (Event.Defect, D-138 2)
 	EventInfra          = "infra"
 	EventBadResult      = "bad_result"
 	EventGuardrailHit   = "guardrail_hit"   // merge: the diff touches a guardrail path (S47)
@@ -41,11 +42,12 @@ type Event struct {
 	FailingTests []string
 	LogTail      string // check_fail / l1_fail; the stage already cut it to <= 80 lines
 	Findings     []Finding
-	Plan         *PlanDiff  // planner_ok
-	Intake       *IntakeOut // intake_ok
-	Decision     string     // rescue_decision: retry|drop_step|drop_requirement|replan|ask_owner
-	Guidance     string     // rescue_decision retry: what the next coder Run is told
-	Ask          *OwnerAsk  // rescue_decision ask_owner: the validated question (D-134)
+	Plan         *PlanDiff      // planner_ok
+	Intake       *IntakeOut     // intake_ok
+	Decision     string         // rescue_decision: retry|drop_step|drop_requirement|replan|ask_owner
+	Guidance     string         // rescue_decision retry: what the next coder Run is told
+	Ask          *OwnerAsk      // rescue_decision ask_owner: the validated question (D-134)
+	Defect       *ForemanDefect // foreman_defect, and rescue_decision foreman_defect (D-138 2)
 	Usage        Usage
 }
 

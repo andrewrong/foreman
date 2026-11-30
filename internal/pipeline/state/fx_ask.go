@@ -152,7 +152,9 @@ func fxCreateOwnerAsk(c *txc, arg string) error {
 	if err != nil {
 		return err
 	}
-	c.req.holdDeadline, c.req.dirty = fmtTime(deadline.Truncate(time.Nanosecond)), true
+	if c.req.hold != HoldForeman { // a foreman hold has no deadline: no answer keeps it held (D-138 2)
+		c.req.holdDeadline, c.req.dirty = fmtTime(deadline.Truncate(time.Nanosecond)), true
+	}
 	return nil
 }
 

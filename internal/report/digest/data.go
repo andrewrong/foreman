@@ -45,7 +45,10 @@ type Facts struct {
 	Merged   []Item
 	Active   []Item
 	Waiting  []Wait
-	Stalled  []Item
+	// Held are the requirements waiting for a foreman fix (D-138 2): Text is
+	// the defect the session reported.
+	Held    []Wait
+	Stalled []Item
 	// GitErr is set when the tracked branch could not be read.
 	GitErr                  bool
 	CostYesterday, CostWeek float64
@@ -261,7 +264,7 @@ func (d *Digester) classify(ctx context.Context, tx *sql.Tx, f *Facts, r reqRow,
 	}
 	it.Idle = now.Sub(since)
 	f.Active = append(f.Active, it)
-	if it.Idle > StallAfter && it.Hold != string(model.HoldOwner) && it.Hold != string(model.HoldParked) {
+	if it.Idle > StallAfter && it.Hold != string(model.HoldOwner) && it.Hold != string(model.HoldParked) && it.Hold != string(model.HoldForeman) {
 		f.Stalled = append(f.Stalled, it)
 	}
 	return nil
@@ -315,16 +318,39 @@ func loadWaits(ctx context.Context, tx *sql.Tx, get func(string) *Facts) error {
 	if err != nil {
 		return err
 	}
-	defer hr.Close()
 	for hr.Next() {
 		var w Wait
 		if err := hr.Scan(&w.ReqID, &w.Ref); err != nil {
+			_ = hr.Close()
 			return err
 		}
 		f := get(model.ProjectOf(w.ReqID))
 		f.Waiting = append(f.Waiting, w)
 	}
-	return hr.Err()
+	if err := hr.Close(); err != nil {
+		return err
+	}
+	return loadHeld(ctx, tx, get)
+}
+
+// loadHeld lists the requirements on hold=foreman, with the reason the session
+// gave: they wait for a foreman fix and cost nothing while they do (D-138 2).
+func loadHeld(ctx context.Context, tx *sql.Tx, get func(string) *Facts) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id, COALESCE(json_extract(foreman_defect, '$.reason'), '')
+		FROM requirements WHERE hold = 'foreman' ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var w Wait
+		if err := rows.Scan(&w.ReqID, &w.Text); err != nil {
+			return err
+		}
+		f := get(model.ProjectOf(w.ReqID))
+		f.Held = append(f.Held, w)
+	}
+	return rows.Err()
 }
 
 func loadCosts(ctx context.Context, tx *sql.Tx, get func(string) *Facts, yesterday, today, week time.Time) error {

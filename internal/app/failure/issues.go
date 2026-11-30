@@ -68,7 +68,7 @@ type IssueLog struct {
 	mu   sync.Mutex
 	last *IssueEntry // the latest line, nil until read or written
 	read bool
-	seen map[string]bool // ask ids of the hold entries (addOnce), nil until read
+	seen map[string]bool // class + command of the hold and foreman entries (AddOnce), nil until read
 }
 
 func NewIssueLog(home string, c clock.Clock) *IssueLog {
@@ -114,23 +114,25 @@ func (l *IssueLog) Add(e IssueEntry) error {
 	return err
 }
 
-// AddOnce appends a hold entry unless one for the same ask id (its Command)
-// is already in the log, whatever was logged in between.
+// AddOnce appends a hold or foreman entry unless one of the same class and
+// Command (an ask id, or "<req id>#<n>") is already in the log, whatever was
+// logged in between.
 func (l *IssueLog) AddOnce(e IssueEntry) error {
 	l.mu.Lock()
 	if l.seen == nil {
 		l.seen = map[string]bool{}
 		for _, x := range l.entriesLocked() {
-			if x.Class == ClassHold {
-				l.seen[x.Command] = true
+			if x.Class == ClassHold || x.Class == ClassForeman {
+				l.seen[x.Class+" "+x.Command] = true
 			}
 		}
 	}
-	if l.seen[e.Command] {
+	key := e.Class + " " + e.Command
+	if l.seen[key] {
 		l.mu.Unlock()
 		return nil
 	}
-	l.seen[e.Command] = true
+	l.seen[key] = true
 	l.mu.Unlock()
 	return l.Add(e)
 }

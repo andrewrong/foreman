@@ -82,7 +82,7 @@ func Requirement(r model.Requirement) []Error {
 	enum(&c, "kind", "E-REQ", r.Kind, model.KindFeature, model.KindBug, model.KindChore)
 	enum(&c, "source", "E-REQ", r.Source, model.SourceOwner, model.SourceNightly, model.SourceProd, model.SourceImprove)
 	enum(&c, "priority", "E-REQ", r.Priority, model.P0, model.P1, model.P2, model.P3)
-	enum(&c, "hold", "E-REQ", r.Hold, model.HoldNone, model.HoldReplan, model.HoldRescue, model.HoldOwner, model.HoldParked)
+	enum(&c, "hold", "E-REQ", r.Hold, model.HoldNone, model.HoldReplan, model.HoldRescue, model.HoldOwner, model.HoldParked, model.HoldForeman)
 	enum(&c, "status", "E-REQ", r.Status, model.StatusDraft, model.StatusSubmitted)
 	enum(&c, "size", "E-REQ", r.Size, model.SizeS, model.SizeM, model.SizeL)
 	for i, t := range r.PendingTriggers {

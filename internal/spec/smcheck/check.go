@@ -314,9 +314,9 @@ func (c *checker) reqHold() {
 			c.errorf("req hold no exit: %s", v)
 		}
 	}
-	for _, ev := range []string{"replan_trigger", "rescue_trigger", "owner_trigger"} {
+	for _, ev := range []string{"replan_trigger", "rescue_trigger", "owner_trigger", "foreman_trigger"} {
 		for _, v := range c.HoldValues {
-			if v != "owner" && v != "parked" && !c.holdHas(v, ev) && !(v == "rescue" && ev == "replan_trigger") {
+			if v != "owner" && v != "parked" && v != "foreman" && !c.holdHas(v, ev) && !(v == "rescue" && ev == "replan_trigger") {
 				c.errorf("req trigger unhandled: %s %s (precedence note covers only lower-priority)", v, ev)
 			}
 		}

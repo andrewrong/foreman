@@ -102,6 +102,8 @@ func inputs(assign map[string]string, salt int) (ReqView, Event, map[string]int)
 			ev.Decision = v
 		case d == "answer":
 			ev.Answer = v
+		case d == "foreman_answer":
+			ev.ForemanAnswer = v
 		}
 	}
 	return req, ev, step

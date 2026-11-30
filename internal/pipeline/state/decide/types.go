@@ -21,6 +21,8 @@ const (
 	HoldRescue = "rescue"
 	HoldOwner  = "owner"
 	HoldParked = "parked"
+	// HoldForeman waits for a foreman fix (D-138 2): no session is dispatched.
+	HoldForeman = "foreman"
 )
 
 // StepView is the part of a step the step table reads. Counters holds the
@@ -49,15 +51,19 @@ type ReqView struct {
 // the inputs a matching row actually guards on are read; unused ones may be
 // left empty.
 type Event struct {
-	Name       string
-	Decision   string // guard_enums.step_decision (table A) / req_decision (table B)
-	Answer     string // guard_enums.answer
-	Tier       string // R1|R2|R3
-	SingleStep string // one|many
-	Budget     string // ok|over
-	Repeat     string // new|seen: l1_fail / check_fail whose failure signature was seen before (D-138)
-	Deps       string // done|pending
-	Lease      string // ok|wait
+	Name     string
+	Decision string // guard_enums.step_decision (table A) / req_decision (table B)
+	Answer   string // guard_enums.answer
+	// ForemanAnswer is guard_enums.foreman_answer: the option the owner chose
+	// for the ask of a hold=foreman requirement (Transition fills it from
+	// AnswerOption or Answer while the hold is foreman).
+	ForemanAnswer string
+	Tier          string // R1|R2|R3
+	SingleStep    string // one|many
+	Budget        string // ok|over
+	Repeat        string // new|seen|held: l1_fail / check_fail whose failure signature was seen before (D-138)
+	Deps          string // done|pending
+	Lease         string // ok|wait
 
 	// Payload read by the effect executors (Transition, TransitionReq). The
 	// tables never read these.
@@ -76,7 +82,13 @@ type Event struct {
 	LogTail      string          // add_findings:check; already redacted by the caller (privguard)
 	Plan         *model.PlanDiff // apply_plan_diff
 	Ask          *AskContent     // create_owner_ask text; defaults are generated when nil
+	Defect       *ForemanDefect  // foreman_defect, foreman_trigger and rescue_decision foreman_defect (D-138 2)
 }
+
+// ForemanDefect is what a session reported about a defect in what foreman
+// controls (result.json foreman_defect): the reason, the evidence, and a way
+// round it when it found one.
+type ForemanDefect = model.ForemanDefect
 
 // To is the resolved target of a step transition. Stage is concrete (same,
 // first_stage and resume_stage are resolved). ResumeStage is set only when

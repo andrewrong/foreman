@@ -11,11 +11,12 @@ import "github.com/andrewrong/foreman/internal/pipeline/state/decide"
 
 // Hold values of Requirement.hold (req_hold.values).
 const (
-	HoldNone   = decide.HoldNone
-	HoldReplan = decide.HoldReplan
-	HoldRescue = decide.HoldRescue
-	HoldOwner  = decide.HoldOwner
-	HoldParked = decide.HoldParked
+	HoldNone    = decide.HoldNone
+	HoldReplan  = decide.HoldReplan
+	HoldRescue  = decide.HoldRescue
+	HoldOwner   = decide.HoldOwner
+	HoldParked  = decide.HoldParked
+	HoldForeman = decide.HoldForeman
 )
 
 type (

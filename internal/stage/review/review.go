@@ -54,6 +54,9 @@ func Finish(ctx context.Context, env Env, req Request, res ctxmd.Result) (model.
 	if res.Parsed == nil {
 		return res.Event, nil
 	}
+	if res.Parsed.ForemanDefect != nil {
+		return ctxmd.ForemanDefectEvent(res), nil
+	}
 	ev := res.Event
 	switch {
 	case res.Parsed.Status == "spec_conflict":

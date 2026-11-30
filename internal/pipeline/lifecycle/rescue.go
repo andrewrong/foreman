@@ -33,7 +33,9 @@ type RescuerRun struct {
 
 // OpenRescuerRuns lists the pending or running rescuer Runs that still have
 // something to decide: a step-scoped Run whose step waits for the rescue, a
-// requirement-scoped Run whose requirement is on hold=rescue. wanted filters
+// requirement-scoped Run whose requirement is on hold=rescue. While a
+// requirement is on hold=foreman nothing new starts (D-138 2): a step-scoped
+// Run that is already running is still collected. wanted filters
 // by requirement (the project is served).
 func OpenRescuerRuns(ctx context.Context, db *sqlite.DB, wanted func(reqID string) bool) ([]RescuerRun, error) {
 	var runs []RescuerRun
@@ -41,7 +43,7 @@ func OpenRescuerRuns(ctx context.Context, db *sqlite.DB, wanted func(reqID strin
 		rows, err := tx.QueryContext(ctx, `SELECT r.id, COALESCE(r.model, ''), r.req_id, COALESCE(r.step_id, ''), r.scope
 			FROM runs r JOIN requirements q ON q.id = r.req_id LEFT JOIN steps s ON s.id = r.step_id
 			WHERE r.role = 'rescuer' AND r.status IN ('pending', 'running') AND q.status = 'submitted'
-			  AND ((r.scope = 'step' AND s.state = 'waiting' AND s.reason = 'rescue') OR (r.scope = 'requirement' AND q.hold = 'rescue'))
+			  AND ((r.scope = 'step' AND s.state = 'waiting' AND s.reason = 'rescue' AND (q.hold <> 'foreman' OR r.status = 'running')) OR (r.scope = 'requirement' AND q.hold = 'rescue'))
 			ORDER BY q.priority, r.req_id, LENGTH(r.id), r.id`)
 		if err != nil {
 			return err
@@ -66,7 +68,7 @@ func OpenRescuerRuns(ctx context.Context, db *sqlite.DB, wanted func(reqID strin
 // result or a failed session, S26, H11).
 func RescueEvent(ev model.Event) state.Event {
 	if ev.Name == model.EventRescueDecision {
-		out := state.Event{Name: model.EventRescueDecision, Decision: ev.Decision, Guidance: ev.Guidance, Detail: ev.Detail}
+		out := state.Event{Name: model.EventRescueDecision, Decision: ev.Decision, Guidance: ev.Guidance, Detail: ev.Detail, Defect: ev.Defect}
 		if ev.Ask != nil {
 			out.Ask = rescueAsk(ev.Ask)
 		}
