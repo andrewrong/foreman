@@ -775,3 +775,9 @@ decisions:
     statement: "补充 D-100 ④ 的 L1 判定：同一 head 上同一 workflow 有多次运行（如 PR 关闭再打开）时只计最新一次运行（run id 最大）的 check run，被取代的旧运行的失败不再使 L1 判红；不属于任何 Actions 运行的 check run 照旧计入。原因：optdesk #4436 重新打开后新一轮全部通过，旧一轮的失败仍使 L1 一直失败，修复次数耗尽后进入救援"
     enforced_by: "test:l1-verdict-ignores-superseded-attempt"
     status: active
+
+  - id: D-115
+    date: 2026-11-30
+    statement: "CI 门禁：向 dev/v1 或 main 推送时，pre-push 钩子查询 GitHub（公开 API，不读 token）被推送提交的 check run，只认每个 workflow 最新一次运行；该提交没有已完成且全部成功的 test 运行就拒绝推送，并提示先推到 ci/<名字> 跑 CI。推送 ci/** 与其他分支不检查；API 不可达或返回异常时拒绝（fail closed）。CI 失败的摘要由 workflow 写成 annotation，一次 API 调用即可读到失败的测试名与断言。原因：foreman 自己的 CI 两次红了很久无人发现（58f9b91 起连续 7 次推送），提醒依赖有人在场，门禁不依赖"
+    enforced_by: "test:prepush-refuses-untested-commit"
+    status: active
