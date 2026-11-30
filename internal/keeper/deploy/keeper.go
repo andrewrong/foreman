@@ -105,6 +105,7 @@ func sorted(m map[string]*services.Service) []*services.Service {
 // Run adopts what still runs, then polls until ctx ends.
 func (k *Keeper) Run(ctx context.Context) error {
 	k.selfID = fileID(k.SelfBin)
+	ClearDrain(k.Home) // one keeper per home (keeper.lock): a marker found now is from a keeper that died
 	if m, err := k.Services(); err == nil {
 		for _, s := range sorted(m) {
 			k.Sup.Adopt(Spec(s))

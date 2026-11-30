@@ -52,6 +52,10 @@ type Deployer struct {
 	Probes map[string]func(ctx context.Context) bool
 	Busy   map[string]func(ctx context.Context) (bool, error)
 	Check  map[string]func(ctx context.Context, release string) error
+	// Drain marks the services that are not switched under running work: they
+	// build while busy, then write <home>/keeper/drain.json so no new work
+	// starts, and wait there for busy_check (drain.go, D-139).
+	Drain map[string]bool
 	// Gate decides, per commit, whether a service may be deployed (foreman
 	// itself: CI green on the commit). Not ok means "not now": the keeper asks
 	// again later. Nil allows everything.
@@ -159,7 +163,7 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 		res.Result, res.Detail = ResultSkipped, why
 		return res
 	}
-	if err := d.waitIdle(ctx, s); err != nil {
+	if err := d.idleBefore(ctx, s); err != nil {
 		return fail("%v", err)
 	}
 	var err error
@@ -180,7 +184,7 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 		res.Result, res.Detail = ResultSkipped, "已是当前版本"
 		return res
 	}
-	if err := d.waitIdle(ctx, s); err != nil {
+	if err := d.idleBefore(ctx, s); err != nil {
 		return fail("%v", err)
 	}
 	if err := d.install(s, sha); err != nil {
@@ -199,7 +203,12 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 	}
 	// A busy self (sessions running) must not be switched under: ask again,
 	// right before switching.
-	if err := d.waitIdle(ctx, s); err != nil {
+	if d.Drain[s.Name] {
+		defer ClearDrain(d.Home) // after the switch and settle, or on any failure
+	}
+	if err := d.finalWait(ctx, s, sha); errors.Is(err, errDrainTimeout) {
+		return fail("等了 %g 小时仍有会话在跑，放弃本次部署并恢复派发；下次合并或 foreman deploy %s 会再试", DrainMax.Hours(), s.Name)
+	} else if err != nil {
 		return fail("%v", err)
 	}
 	return d.switchTo(ctx, s, res, sha)

@@ -41,6 +41,8 @@ deploy:
     - "原子切换 current 软链（current.new → rename），停旧进程（SIGTERM，30 秒后 SIGKILL 整个进程组），起新进程"
     - "settle：连续 settle_ok 次健康（且进程未换）算成功；失败自动回滚到上一个成功版本，发通知，同一服务 1 小时冷却"
     - "保留 keep 个版本加当前与上一个成功版本，其余删除"
+  drain:
+    max: "2h"   # foreman 自部署等会话排空的上限（foreman_self.drain，D-139）
   limits: "每个服务每小时最多 10 次部署；owner 停止的服务不自动部署也不拉起"
   record: "deploy.jsonl 一行一次：时间、服务、从哪个提交到哪个提交、结果、耗时；foreman status 显示每个服务的当前版本、状态与最近一次部署"
 
@@ -51,7 +53,14 @@ supervise:
 
 foreman_self:
   service: "foremand 作为名为 foreman 的服务由 keeper 看护；deploy 源为 foreman 仓库 dev/v1 的 CI 通过的头（不是 main）"
-  update: "D-055 ⑤ 的自更新由 keeper 执行：构建到 releases/<sha>/，selfcheck，等 foremand 没有会话在跑，切换，60 秒内 foreman status 不正常则切回"
+  update: "D-055 ⑤ 的自更新由 keeper 执行：构建到 releases/<sha>/，selfcheck（这些都不要求空闲），然后排空（drain），等 foremand 没有会话在跑，切换，60 秒内 foreman status 不正常则切回（D-139 修订）"
+  drain:
+    marker: "<FOREMAN_HOME>/keeper/drain.json（原子写），内容 {service, sha, deadline}；deploy.drain.max（默认 2h）自写入起算"
+    scheduler: "foremand 在启动任何新 Run（会话或 L0）之前检查标记：存在且未过期则不启动（接在 Halted 钩子上，与全局熔断同一处）；运行中的会话不杀，轮询、CI 观察、通知、合并照常"
+    removal: "切换并 settle 后、部署失败、回滚、取消时 keeper 删除标记；keeper 启动时删除遗留标记"
+    expiry: "过期或无法读取的标记被 foremand 忽略，崩溃的 keeper 不会永久停掉派发"
+    give_up: "期限已过仍有会话在跑：放弃本次部署，删除标记，经 Outbox 通知 owner；不自动重试，下一次合并触发的部署请求或 foreman deploy foreman 重新开始"
+    status: "foreman status 显示排空中的目标 sha 与期限"
   main: "main 每周一次快照（keeper 不从 main 部署）"
 
 migration:

@@ -139,7 +139,7 @@ func newHealthRig(t *testing.T) *healthRig {
 		return sched.Project{Name: name, Forge: healthForge{}, Workspace: healthWorkspace{}, Code: st, Review: &healthStages{},
 			Check: healthCheck{}, Integrate: healthIntegrate{}, Merge: healthMerge{}, CodeOpen: open, Cleanup: r.clean}
 	}
-	r.sched, err = sched.New(sched.Deps{DB: stores.Work, Engine: eng, Clock: clk, Halted: r.brk.Halted,
+	r.sched, err = sched.New(sched.Deps{DB: stores.Work, Engine: eng, Clock: clk, Halted: func() bool { return r.app.holdSessions(Config{Home: r.home, Clock: clk})() },
 		Gate: gate.New(gate.Options{Clock: clk, Config: mc, Meters: meters, Ledger: ledger.New()}), Meters: meters,
 		Home: r.home, Procs: noProcs{}, Projects: []sched.Project{project("a", r.a, ha.Open), project("b", r.b, nil)}})
 	if err != nil {

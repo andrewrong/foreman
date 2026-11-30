@@ -937,3 +937,10 @@ decisions:
     statement: "（R-optdesk-18 事后：CI 同一原因失败 4 次、会话两次指出原因仍被重派）① 重复失败：同一需求的 L1/L0 失败按签名（失败的检查名 + 去掉数字与提交号后的首条失败原因）计数，同一签名第 2 次出现时不再派 code 步骤，直接触发救援，救援笔记附历次失败原因与 coder note；② foreman 缺陷（会话在结果中声明 foreman_defect，或救援会话在同一失败签名重复后判定：原因在 foreman 控制的产物上——PR 正文、CI 读取的 foreman 生成内容、沙箱或权限配置——任何会话都改不了）：需求进入 hold=foreman，不派发会话、不耗重试；按 D-105 ① 追加到 foreman 问题记录，显示在 foreman status 与每日摘要；向 owner 发一条结构化询问（类别 F，D-134），选项：等 foreman 修复（推荐、默认）、放弃该需求、按会话给出的绕过办法继续（仅当会话给出了绕过办法）；不通知开发会话，因为没有常驻的开发会话。foremand 新版本启动（keeper 部署）时，每个 hold=foreman 的需求自动恢复一次；恢复后同一失败签名再次出现，回到 hold=foreman，新的询问注明“上次修复没有解决”。owner 选择放弃则需求结束（owner 的选择，允许）；不回答则保持暂停，每日摘要列出，不消耗任何费用；③ H4 预算提醒的正文附该需求最近 3 次失败的签名与原因，让 owner 能分辨空转与需求本身大"
     enforced_by: "test:repeat-failure-goes-to-rescue；test:foreman-defect-holds-requirement；test:budget-ask-shows-failures"
     status: active
+
+  - id: D-139
+    date: 2026-11-30
+    amends: D-136
+    statement: "（owner 2026-11-30 批准；事因：foreman 自部署只在 foreman status 报 0 个会话在跑时才切换，而 foremand 不断派发新会话，待部署请求可无限等待）foreman 自部署改为排空式（keeper.yaml foreman_self.drain）：① 检出目标（dev/v1 的 CI 通过头）、过闸、构建、selfcheck（foreman version）都不要求空闲，先做完；② 之后 keeper 原子写 <FOREMAN_HOME>/keeper/drain.json（服务、目标 sha、期限，默认从写入起 2 小时，keeper.yaml deploy.drain.max），foremand 的调度在启动任何新 Run（会话或 L0）之前检查它：标记存在且未过期则不启动，运行中的会话不杀、轮询、CI 观察与通知照常；③ keeper 等运行中会话数为 0，切换、settle 后删除标记；部署失败、回滚、取消时也删除；keeper 启动时删除上一个 keeper 崩溃留下的标记；④ foremand 忽略过期或无法读取的标记，崩溃的 keeper 不可能永久停掉派发；期限已过仍未空闲时，keeper 放弃本次部署、删除标记并经 Outbox 通知 owner，不自动重试，下一次合并触发的部署请求或 foreman deploy foreman 会重新开始；⑤ foreman status 显示排空中的目标与期限。非 foreman 的服务仍用 busy_check，不排空"
+    enforced_by: "test:deploy-drain-builds-then-drains；test:deploy-drain-cleared-without-switch；test:deploy-drain-gives-up-at-deadline；test:drain-marker-expires；test:keeper-clears-stale-drain；test:status-shows-drain；test:scheduler-starts-nothing-while-draining"
+    status: active
