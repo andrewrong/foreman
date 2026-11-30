@@ -171,9 +171,14 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	// Its failure is reported, but never stops the daemon (status is a view).
 	apiDone := make(chan struct{})
 	defer func() { <-apiDone }()
+	svcLn, err := server.ListenService(eff.Runtime.API.Listen)
+	if err != nil {
+		_ = apiLn.Close()
+		return fail(err)
+	}
 	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Startup: func() []string { return startup }, Health: app.HealthLines, Issues: app.IssueLines, Resources: app.ResourceStatus,
 		Breaker: app.breaker.Reason, Resume: app.Resume, Cancel: app.Cancel, ResumeAll: app.ResumeAll, Onboard: app.OnboardCommand, OnboardLines: app.OnboardLines,
-		ReqAdd: app.AddRequirement, Tracking: app.TrackingProjects, Keeper: app.keeperHooks(notify, home)}
+		ReqAdd: app.AddRequirement, Tracking: app.TrackingProjects, Keeper: app.keeperHooks(notify, home), Lifecycle: app.LifecycleHooks(cfg.Clock)}
 	// The first signal ends the loop; stop() then restores the default
 	// action, so a second one kills the process at once.
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
@@ -185,6 +190,16 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		defer close(apiDone)
 		if err := server.Serve(ctx, apiLn, src.Handler()); err != nil {
 			log.Error(fmt.Sprintf("api: %v", err))
+		}
+	}()
+	// The loopback listener keeper talks to (D-140): /health and /lifecycle/*
+	// only. Like the socket it goes down with the loop and never stops it.
+	svcDone := make(chan struct{})
+	defer func() { <-svcDone }()
+	go func() {
+		defer close(svcDone)
+		if err := server.Serve(ctx, svcLn, src.ServiceHandler()); err != nil {
+			log.Error(fmt.Sprintf("service api: %v", err))
 		}
 	}()
 	if err := app.Serve(ctx, cfg, LoopOptions{Tick: tick, Out: io.Discard}); err != nil {

@@ -94,6 +94,9 @@ type Source struct {
 	Tracking func() []string
 	// Keeper is what the keeper process calls (D-136); nil answers 501.
 	Keeper *KeeperHooks
+	// Lifecycle answers keeper on the loopback listener (ServiceHandler) and
+	// feeds the drain line of status (D-140); nil answers 501 there.
+	Lifecycle *LifecycleHooks
 	// Loc decides "today" and "this week"; nil means time.Local.
 	Loc *time.Location
 }
@@ -138,6 +141,11 @@ func (s Source) Snapshot(ctx context.Context) (Status, error) {
 	}
 	if s.Tracking != nil {
 		markTracking(&st, s.Tracking())
+	}
+	if s.Lifecycle != nil {
+		if d := s.Lifecycle.State(); d.Draining {
+			st.Drain = &d
+		}
 	}
 	return st, nil
 }

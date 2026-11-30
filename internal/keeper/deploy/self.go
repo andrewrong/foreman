@@ -3,12 +3,8 @@ package deploy
 import (
 	"context"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
-	"strconv"
-	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
 )
@@ -20,61 +16,34 @@ const SelfName = "foreman"
 // dev/v1, never main (keeper.yaml foreman_self).
 const SelfRef = "dev/v1"
 
-// Self is the built-in declaration of foremand as a service. Its health is
-// `foreman status` (see SelfHooks), settled for 60 seconds.
-func Self(home, repo string) *services.Service {
+// Self is the built-in declaration of foremand as a service. It is declared
+// like any other: its health and lifecycle are the HTTP endpoints foremand
+// serves on listen (runtime.toml api.listen, D-140), settled for 60 seconds.
+func Self(home, repo, listen string) *services.Service {
 	s := &services.Service{
 		Name: SelfName, Way: "host", Repo: repo, Ref: SelfRef,
 		Build:     []string{"go", "build", "-o", "bin/foreman", "./cmd/foreman"},
 		Artifacts: []string{"bin/foreman"},
 		Run:       []string{"./bin/foreman", "daemon"},
-		Boot:      true, Deploy: "auto", ShareBuild: true,
+		Health:    "http://" + listen + "/health", Lifecycle: "http://" + listen + "/lifecycle",
+		Boot: true, Deploy: "auto", ShareBuild: true,
 		SettleWaitS: "60s", SettleEveryS: "5s", SettleOK: 3,
 	}
 	if err := s.Finish(home); err != nil {
-		panic(err) // the declaration above is constant
+		panic(err) // the declaration above is constant; listen was validated by config
 	}
 	return s
 }
 
-var sessionsRe = regexp.MustCompile(`sessions \((\d+) running\)`)
-
-// SelfHooks makes `foreman status` of the current release the health probe of
-// s, waits for it to report no running sessions before the switch, and
-// selfchecks a new release with `foreman version` before it is switched in.
+// SelfHooks adds the one thing that is specific to foreman: a new release is
+// selfchecked with `foreman version` before it is switched in.
 func SelfHooks(d *Deployer, s *services.Service) {
-	bin := func(dir string) string { return filepath.Join(dir, "bin", "foreman") }
-	status := func(ctx context.Context) (string, error) {
-		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, bin(filepath.Join(s.Dir, "current")), "status")
-		cmd.Env = append(os.Environ(), "KEEPER_SERVICE_DIR="+s.Dir)
-		out, err := cmd.Output()
-		return string(out), err
-	}
-	if d.Probes == nil {
-		d.Probes, d.Busy, d.Check = map[string]func(context.Context) bool{}, map[string]func(context.Context) (bool, error){},
-			map[string]func(context.Context, string) error{}
-	}
-	if d.Drain == nil {
-		d.Drain = map[string]bool{}
-	}
-	d.Drain[s.Name] = true // D-139: build while busy, drain, then switch
-	d.Probes[s.Name] = func(ctx context.Context) bool { _, err := status(ctx); return err == nil }
-	d.Busy[s.Name] = func(ctx context.Context) (bool, error) {
-		out, err := status(ctx)
-		if err != nil { // not running or not answering: nothing to wait for
-			return false, nil
-		}
-		m := sessionsRe.FindStringSubmatch(out)
-		if m == nil {
-			return false, nil
-		}
-		n, _ := strconv.Atoi(m[1])
-		return n > 0, nil
+	if d.Check == nil {
+		d.Check = map[string]func(context.Context, string) error{}
 	}
 	d.Check[s.Name] = func(ctx context.Context, release string) error {
-		if out, err := exec.CommandContext(ctx, bin(release), "version").CombinedOutput(); err != nil {
+		bin := filepath.Join(release, "bin", "foreman")
+		if out, err := exec.CommandContext(ctx, bin, "version").CombinedOutput(); err != nil {
 			return fmt.Errorf("foreman version: %w: %s", err, tail(string(out), 200))
 		}
 		return nil

@@ -57,8 +57,7 @@ func newRig(t *testing.T) *rig {
 		Remote: func(string) string { return r.remote },
 		Notify: func(s string) { r.mu.Lock(); r.notes = append(r.notes, s); r.mu.Unlock() },
 		Wait:   func(context.Context, time.Duration) error { r.mu.Lock(); r.waits++; r.mu.Unlock(); return nil },
-		Probes: map[string]func(context.Context) bool{}, Busy: map[string]func(context.Context) (bool, error){},
-		Check: map[string]func(context.Context, string) error{}}
+		Probes: map[string]func(context.Context) bool{}, Check: map[string]func(context.Context, string) error{}}
 	return r
 }
 

@@ -48,6 +48,9 @@ config:   # owner 直接改
   - id: CF-11
     item: "资源层的限额、阈值、保留量、磁盘上限（design/resources.yaml 中的数值）"
     file: runtime.toml
+  - id: CF-14
+    item: "foremand 供 keeper 使用的 loopback HTTP 地址 api.listen（D-140）"
+    file: runtime.toml
 
   - id: CF-13
     item: "本地敏感词表（D-124 ④、D-132、D-133）：每行一个词或短语（账号、主机名等），# 开头为注释；只用于进入 GitHub 的内容（推送闸门、check 阶段扫描、PR 标题与正文），命中即拦下或替换为占位；简报、foreman status 与 Telegram 只拦密钥，不用此表。文件不存在时 foremand 按模板创建（只有注释）；项目表 config/projects/<项目>.terms.txt 在全局表之上追加"
@@ -108,6 +111,8 @@ keys:
   - { key: sandbox.deny_roots,                        file: runtime.toml, type: string_list, default: "owner", source: D-080, note: "整体禁读的根（owner 主目录、数据卷根）" }
   - { key: session_git.name,                          file: runtime.toml, type: string,      default: "owner", source: D-082 }
   - { key: session_git.email,                         file: runtime.toml, type: string,      default: "owner", source: D-082, note: "须为 noreply 地址（privguard P4）" }
+  # foremand 的 loopback HTTP（D-140）：GET /health 与 /lifecycle/*，供 keeper 使用；状态与命令接口只在 Unix socket
+  - { key: api.listen,                                file: runtime.toml, type: string,      default: "127.0.0.1:27740", source: D-140, note: "host:port，host 只允许 127.0.0.1（或 localhost）；keeper 内置的 foreman 声明从这里推出 health 与 lifecycle 的 URL；端口被占用则 foremand 拒绝启动" }
   # roles.toml（role.<name>.<键>；未列出的 角色×键 组合取 unset）
   - { key: role.intake.model,                         file: roles.toml,   type: string,   default: "sonnet", source: "skills.yaml, D-065" }
   - { key: role.planner.model,                        file: roles.toml,   type: string,   default: "opus",   source: skills.yaml }

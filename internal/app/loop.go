@@ -59,6 +59,8 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 		o.Out = io.Discard
 	}
 	clk := cfg.Clock
+	life := a.lifecycleOf(clk)
+	life.Ticked() // the loop is fresh from its first moment, as the heartbeat is
 	tick, beat := clk.NewTimer(0), clk.NewTimer(o.Heartbeat)
 	defer tick.Stop()
 	defer beat.Stop()
@@ -78,6 +80,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 				o.OnBeat()
 			}
 		case <-tick.C():
+			life.Ticked()
 			lastSweep = a.sweepFailed(cfg, o.Out, lastSweep)
 			progressed, err := a.tickOnce(context.WithoutCancel(ctx), cfg, o.Out, &lastErr)
 			a.recordDevHolds(context.WithoutCancel(ctx))
@@ -85,6 +88,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			a.tickDigest(context.WithoutCancel(ctx), cfg)
 			a.startHealth(ctx, o.Out)
 			a.startOnboardRecheck(ctx, clk)
+			life.Ticked()
 			tick.Reset(o.Tick)
 			if o.OnTick != nil {
 				o.OnTick(progressed, err)

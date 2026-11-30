@@ -26,3 +26,6 @@ check_fail = 4
 
 [resources]                 # CF-11 (override example; the default is 2)
 l0_slots = 3
+
+[api]                       # D-140 (override example; the default is 127.0.0.1:27740)
+listen = "127.0.0.1:27740"   # loopback only: /health and /lifecycle/* for keeper

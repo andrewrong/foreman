@@ -60,6 +60,13 @@ type Runtime struct {
 	Resources  ResourceCfg `toml:"resources"`   // CF-11
 	Sandbox    Sandbox     `toml:"sandbox"`     // D-080, D-081
 	SessionGit SessionGit  `toml:"session_git"` // D-082
+	API        API         `toml:"api"`         // D-140
+}
+
+// API is the loopback HTTP of foremand that keeper talks to (D-140): /health
+// and /lifecycle/* only. Listen is host:port on a loopback address.
+type API struct {
+	Listen string `toml:"listen"`
 }
 
 // Sandbox holds the owner-supplied paths of the read allowlist (D-080, D-081).

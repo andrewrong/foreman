@@ -87,6 +87,8 @@ func TestConfigSchemaRejectsBadInput(t *testing.T) {
 		{"out of range", RuntimeFile, "[parallel]\nworkers = 100\n", "parallel.workers: 100 out of range"},
 		{"relative secrets dir", RuntimeFile, "secrets_dir = \"secrets\"\n", "secrets_dir: must be an absolute path"},
 		{"warn below floor", RuntimeFile, "[resources]\nmodel_quota_floor_percent = 50\nmodel_quota_warn_percent = 20\n", "must not be below"},
+		{"api listen not loopback", RuntimeFile, "[api]\nlisten = \"example.com\x3a27740\"\n", "api.listen: host \"example.com\" is not loopback"},
+		{"api listen no port", RuntimeFile, "[api]\nlisten = \"127.0.0.1\"\n", "api.listen"},
 		{"toml syntax", RuntimeFile, "[parallel\n", "runtime.toml"},
 		{"unknown role", RolesFile, "[role.wizard]\nmodel = \"opus\"\n", `unknown role "wizard"`},
 		{"unknown role key", RolesFile, "[role.coder]\ntemperature = 1\n", "role.coder.temperature"},

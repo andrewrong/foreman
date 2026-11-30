@@ -92,6 +92,30 @@ func TestKeeperDeployRequestAndStatus(t *testing.T) {
 	}
 }
 
+// test:keeper-self-declared-over-http (D-140): the built-in foreman service
+// takes its health and lifecycle URLs from runtime.toml api.listen like any
+// service declares them, and has no busy_check.
+func TestKeeperSelfDeclaredOverHttp(t *testing.T) {
+	t.Parallel()
+	home := keeperHome(t, "")
+	all, err := loadKeeperServices(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	self := all["foreman"]
+	if self == nil || self.Health != "http://127.0.0.1:27740/health" || self.Lifecycle != "http://127.0.0.1:27740/lifecycle" || len(self.BusyCheck) != 0 {
+		t.Fatalf("default declaration: %+v", self)
+	}
+	writeConfig(t, home, map[string]string{"runtime.toml": keeperRuntimeTOML + "[api]\nlisten = \"127.0.0.1:9123\"\n"})
+	all, err = loadKeeperServices(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := all["foreman"].Health; got != "http://127.0.0.1:9123/health" {
+		t.Fatalf("health with api.listen set: %s", got)
+	}
+}
+
 func TestKeeperIsSingleInstance(t *testing.T) {
 	t.Parallel()
 	home := keeperHome(t, appService)

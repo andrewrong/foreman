@@ -161,6 +161,9 @@ type sessionStage struct {
 	timeout    time.Duration // 0: ctxmd.DefaultTimeout
 	maxTurns   int           // 0: ctxmd.DefaultMaxTurns
 	runExtra   func(role api.Role, stepID string) map[string]string
+	// onLaunch, if set, sees the outcome of every session process start; the
+	// daemon's /health reads it (D-140).
+	onLaunch func(error)
 	// contextOf renders context.md; nil means the step context of ctxmd.Render.
 	contextOf func(job sched.SessionJob) string
 	// rules returns the language rules to put into context.md (D-020); nil: none.
@@ -225,6 +228,9 @@ func (s sessionStage) Start(ctx context.Context, job sched.SessionJob, beforeLau
 		// D-091: the launcher enforces the limit itself, not only the scheduler's ticks.
 		Timeout: prep.Inv.Timeout,
 	})
+	if s.onLaunch != nil {
+		s.onLaunch(err)
+	}
 	if err != nil {
 		return nil, err
 	}

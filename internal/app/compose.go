@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
@@ -177,6 +178,8 @@ type App struct {
 	obTargets   map[string]recover.ObTarget
 	onboardBusy atomic.Bool
 	healthWG    sync.WaitGroup
+	// life is what /health and /lifecycle/* answer from (D-140).
+	life *server.Life
 }
 
 // Close releases the stores and their directory lock.
