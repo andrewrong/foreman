@@ -130,9 +130,15 @@ tests:
 - name: test:daemon-waits-for-lock
   covers:
   - D-113
+- name: test:daily-digest-from-records
+  covers:
+  - D-124
 - name: test:derived-phase-total
   covers:
   - D-054
+- name: test:digest-redacts-local-terms
+  covers:
+  - D-124
 - name: test:effects-all-executed
   covers:
   - D-070
@@ -436,6 +442,9 @@ tests:
 - name: test:store-single-writer
   covers:
   - D-004
+- name: test:tracking-only-req-done-from-trailer
+  covers:
+  - D-124
 - name: test:unix-sockets-follow-local-bind
   covers:
   - D-106
@@ -459,6 +468,8 @@ not_in_code:
 - test:backup-rotation
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
+- test:daily-digest-from-records
+- test:digest-redacts-local-terms
 - test:feedback-report-generated
 - test:guardrail-improve-evidence
 - test:guardrail-reviewer-metric-split
@@ -466,4 +477,5 @@ not_in_code:
 - test:nightly-flaky-rerun
 - test:profile-selected-by-extension
 - test:selfupdate-rollback
+- test:tracking-only-req-done-from-trailer
 - test:web-no-github-import
