@@ -28,7 +28,7 @@ modules:
   - { module: role,      layer: 3, uses: [clock, spec, store, resource, privguard, harness, sandbox, workspace, stage], packages: [internal/role/intake, internal/role/planner, internal/role/rescuer, internal/role/improver], phase_v2_packages: [internal/role/improver], duty: "非步骤类角色的会话与结果处理" }
   - { module: prod,      layer: 3, uses: [clock, spec, store, privguard, sandbox], packages: [internal/prod/tools, internal/prod/actions, internal/prod/audit], duty: "线上只读工具与动作（prod-access.yaml）；diagnoser 会话经此访问线上", phase: v2 }
 
-  - { module: report,    layer: 4, uses: [clock, spec, store], packages: [internal/report/feedback, internal/report/metrics, internal/report/improve], duty: "反馈报告（v1）、指标定义（v1）、改进触发（improve 为 phase: v2，D-010）" }
+  - { module: report,    layer: 4, uses: [clock, spec, store], packages: [internal/report/feedback, internal/report/metrics, internal/report/improve, internal/report/digest], duty: "反馈报告（v1）、指标定义（v1）、改进触发（improve 为 phase: v2，D-010）" }
   - { module: api,       layer: 4, uses: [clock, spec, store, config, pipeline, report], packages: [internal/api/server, internal/api/client],         duty: "Unix socket HTTP API；CLI 与 web 的唯一入口" }
 
   - { module: web,       layer: 5, uses: [api], packages: [internal/web],                                     duty: "web 页面的 Go 侧（静态资源服务 + 代理到 api）；前端源码在 web/", phase: v2 }
@@ -56,6 +56,7 @@ planned:   # MD-15：已列出、尚无代码的 package
   - { package: internal/role/improver,   by: "phase v2（D-010）" }
   - { package: internal/report/feedback, by: "反馈报告任务（v1，未排期）" }
   - { package: internal/report/metrics,  by: "指标任务（v1，未排期）" }
+  - { package: internal/report/digest,   by: "每日简报任务（D-124，task/digest）" }
   - { package: internal/report/improve,  by: "phase v2（D-010）" }
   - { package: internal/prod/tools,      by: "线上只读访问任务（prod-access.yaml，未排期）" }
   - { package: internal/prod/actions,    by: "线上只读访问任务（prod-access.yaml，未排期）" }
