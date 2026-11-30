@@ -4,8 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
+
+	"github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 )
 
 // contextInput gathers the PF-CTX inputs of a step from the database.
@@ -42,7 +43,7 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 	}
 	if role == RoleReviewer {
 		s.fillPacket(ctx, st, req, &in)
-		in.Checks = checksText(req, st)
+		in.Checks = rows.ChecksText(req, st)
 		return in, nil
 	}
 	tests, tail, ok, err := s.lastCheckFailure(ctx, st.ID)
@@ -80,20 +81,7 @@ func (s *Scheduler) silentHint(ctx context.Context, stepID string) (hint string,
 	return hint, err
 }
 
-// diff is the step's change since the requirement started, read from the head
-// the check stage fetched. An unreadable diff is empty: the reviewer then
-// reads the repository.
-func (s *Scheduler) diff(ctx context.Context, st stepRow, req reqRow) string {
-	p, spec, err := s.diffSpec(ctx, st, req)
-	if err != nil {
-		return ""
-	}
-	return p.Workspace.Diff(ctx, spec)
-}
-
-// fillPacket puts the review packet into the brief (D-155): the diff with the
-// widest context that fits, the stat and the symbol usages when the workspace
-// can build them, else the plain diff.
+// fillPacket puts the review packet (D-155) into the brief, else the plain diff.
 func (s *Scheduler) fillPacket(ctx context.Context, st stepRow, req reqRow, in *Brief) {
 	p, spec, err := s.diffSpec(ctx, st, req)
 	if err != nil {
@@ -106,22 +94,6 @@ func (s *Scheduler) fillPacket(ctx context.Context, st stepRow, req reqRow, in *
 		}
 	}
 	in.Diff = p.Workspace.Diff(ctx, spec)
-}
-
-// checksText says what the program already proved (a review runs only after
-// the check stage passed on this head) and how each acceptance item of the
-// step is verified.
-func checksText(req reqRow, st stepRow) string {
-	var b strings.Builder
-	b.WriteString("Lint, build and tests (L0) passed on this head before this review; do not run them again.\n")
-	for _, a := range req.Spec.Outcome {
-		for _, id := range st.Acceptance {
-			if a.ID == id {
-				fmt.Fprintf(&b, "- %s verify: %s %s\n", a.ID, a.Verify, a.VerifyDetail)
-			}
-		}
-	}
-	return strings.TrimRight(b.String(), "\n")
 }
 
 func (s *Scheduler) diffSpec(ctx context.Context, st stepRow, req reqRow) (*Project, DiffSpec, error) {

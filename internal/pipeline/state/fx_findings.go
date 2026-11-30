@@ -151,5 +151,5 @@ func fxAddFixStep(c *txc, _ string) error {
 	if err := c.tx.QueryRowContext(c.ctx, `SELECT problem FROM findings WHERE id = ?`, c.newFindings[0]).Scan(&problem); err != nil {
 		return err
 	}
-	return c.insertFix(in.id, jsonText(in.touches), c.newFindings, problem, "")
+	return c.insertFix(in.id, c.newFindings, problem, "")
 }
