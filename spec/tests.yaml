@@ -215,6 +215,9 @@ tests:
 - name: test:digest-review-counts-by-type
   covers:
   - D-162
+- name: test:digest-waste-line
+  covers:
+  - D-166
 - name: test:doc-drift-finds-missing-paths
   covers:
   - D-143
@@ -724,6 +727,9 @@ tests:
 - name: test:running-run-needs-process
   covers:
   - D-148
+- name: test:runs-waste-command
+  covers:
+  - D-166
 - name: test:sandbox-env-has-only-allowed-credentials
   covers:
   - D-065
@@ -891,6 +897,21 @@ tests:
   covers:
   - D-124
   - D-125
+- name: test:turns-cache-write-attribution
+  covers:
+  - D-166
+- name: test:turns-classify-review-run-waste
+  covers:
+  - D-166
+- name: test:turns-classify-rules-table
+  covers:
+  - D-166
+- name: test:turns-report-renders
+  covers:
+  - D-166
+- name: test:turns-retry-and-sandbox-are-meta
+  covers:
+  - D-166
 - name: test:unix-sockets-follow-local-bind
   covers:
   - D-106

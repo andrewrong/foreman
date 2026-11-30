@@ -57,6 +57,10 @@ type Digester struct {
 	// Docs reports how far foreman's plan lags the merges and which documents
 	// drifted from the code (D-143); nil, or a nil result, adds nothing.
 	Docs func(ctx context.Context) *DocStatus
+	// Waste returns the lines about the turns the Runs of [from, to) spent on
+	// hunting for context, foreman housekeeping and the environment (D-166);
+	// nil, or an empty result, adds nothing.
+	Waste func(ctx context.Context, from, to time.Time) string
 	// Send delivers the text; Quiet reports whether the owner's quiet window is
 	// active at a time (nil: never); Redact replaces lines that must not leave
 	// the machine and says how many (nil: leaves the text alone). An error from
@@ -138,7 +142,15 @@ func (d *Digester) Build(ctx context.Context) (string, error) {
 	if d.Docs != nil {
 		docs = d.Docs(ctx)
 	}
-	text := render(now.In(d.loc()), facts, q, docsText(docs))
+	extra := docsText(docs)
+	if d.Waste != nil {
+		n := now.In(d.loc())
+		today := time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, d.loc())
+		if w := d.Waste(ctx, today.AddDate(0, 0, -1), today); w != "" {
+			extra = "\n轮数\n" + w + extra
+		}
+	}
+	text := render(now.In(d.loc()), facts, q, extra)
 	if d.Redact != nil {
 		var n int
 		var err error
