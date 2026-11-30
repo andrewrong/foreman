@@ -3,6 +3,7 @@ package integrate
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -34,4 +35,55 @@ func JoinBody(goal, extra string) string {
 		return goal
 	}
 	return strings.TrimRight(goal, "\n") + "\n\n" + strings.TrimSpace(extra) + "\n"
+}
+
+// ComposeBody is JoinBody(goal, extra) where extra is the project's
+// pr.body_append with the commit lines applied (D-137): a PR-Body line
+// replaces the append line of the same prefix (the text before the first ": "),
+// and the other lines are added after it. Of several commit lines with one
+// prefix the last wins.
+func ComposeBody(goal, bodyAppend string, commitLines []string) string {
+	prefix := func(l string) string {
+		p, _, _ := strings.Cut(l, ": ")
+		return strings.TrimSpace(p)
+	}
+	last := map[string]string{}
+	var order []string // prefixes in the order of their last line
+	for _, l := range commitLines {
+		l = strings.TrimSpace(l)
+		if l == "" {
+			continue
+		}
+		p := prefix(l)
+		if _, ok := last[p]; ok {
+			order = slices.DeleteFunc(order, func(o string) bool { return o == p })
+		}
+		last[p] = l
+		order = append(order, p)
+	}
+	used := map[string]bool{}
+	var out []string
+	for _, l := range strings.Split(strings.TrimSpace(bodyAppend), "\n") {
+		if repl, ok := last[prefix(l)]; ok && strings.TrimSpace(l) != "" {
+			if !used[prefix(l)] {
+				out = append(out, repl)
+				used[prefix(l)] = true
+			}
+			continue
+		}
+		out = append(out, l)
+	}
+	for _, p := range order {
+		if !used[p] {
+			out = append(out, last[p])
+		}
+	}
+	return JoinBody(goal, strings.Join(out, "\n"))
+}
+
+// SameBody reports whether two bodies are the same text for GitHub: line
+// endings and surrounding blank space do not count.
+func SameBody(a, b string) bool {
+	norm := func(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")) }
+	return norm(a) == norm(b)
 }

@@ -34,8 +34,12 @@ type Env struct {
 // Request is one reconcile of a waiting(ci) integrate step.
 type Request struct {
 	ReqID, Title, Body string
-	// BodyMustMatch is pr.body_must_match: Body is checked against it before a
-	// PR is created (D-101); a miss opens no PR and ends in l1_fail.
+	// BodyAppend is pr.body_append; the PR body is ComposeBody(Body, BodyAppend,
+	// the PR-Body trailers of the requirement's commits) (D-137).
+	BodyAppend string
+	// BodyMustMatch is pr.body_must_match: the body is checked against it before a
+	// PR is created or its body updated (D-101, D-137); a miss sends nothing and
+	// ends in l1_fail.
 	BodyMustMatch []string
 	PR            int // known PR number from the pull_requests row, 0 if none yet
 	Priority      gate.Priority
@@ -109,25 +113,27 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 			pr = &poll.Open[i]
 		}
 	}
+	lines, err := env.Integ.PRBodyLines(ctx, r.ReqID)
+	if err != nil {
+		return res, fmt.Errorf("integrate: PR-Body trailers: %w", err)
+	}
+	body, probs, err := checkedBody(env, ComposeBody(r.Body, r.BodyAppend, lines), r.BodyMustMatch)
+	if err != nil {
+		return res, err
+	}
+	if len(probs) > 0 {
+		act := "opened"
+		if pr != nil {
+			act = "updated"
+		}
+		res.Event = &model.Event{Name: model.EventL1Fail, Head: head, FailingTests: []string{"pr.body_must_match"},
+			LogTail: "pull request not " + act + ": " + strings.Join(probs, "; ")}
+		return res, nil
+	}
 	if pr == nil {
 		title, _, err := privguard.CheckText(env.Check, r.Title)
 		if err != nil {
 			return res, fmt.Errorf("pull request text not sent: %w", err)
-		}
-		body, _, err := privguard.CheckText(env.Check, r.Body)
-		if err != nil {
-			return res, fmt.Errorf("pull request text not sent: %w", err)
-		}
-		// The required lines are matched against the checked body: a line the
-		// redaction replaced no longer matches, and that fails the check.
-		probs, err := BodyProblems(body.String(), r.BodyMustMatch)
-		if err != nil {
-			return res, err
-		}
-		if len(probs) > 0 {
-			res.Event = &model.Event{Name: model.EventL1Fail, Head: head, FailingTests: []string{"pr.body_must_match"},
-				LogTail: "pull request not opened: " + strings.Join(probs, "; ")}
-			return res, nil
 		}
 		created, err := env.Ops.PRCreate(ctx, call, env.Repo, ops.NewPR{Title: title, Head: branch, Base: env.Integ.Default, Body: body})
 		if err != nil {
@@ -137,6 +143,11 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 		return res, nil // L1 starts now; the next poll reads it
 	}
 	res.PR = pr.Number
+	if !SameBody(pr.Body, body.String()) { // D-137 4: the re-run CI reads the new body
+		if err := env.Ops.PRBodyUpdate(ctx, call, env.Repo, pr.Number, body); err != nil {
+			return res, quotaOrError(err, r, &res)
+		}
+	}
 	detail, ok := poll.Details[pr.Number]
 	if !ok || detail.PR.Head.SHA != head {
 		return res, pending(r, &res) // GitHub has not seen our head yet
@@ -148,6 +159,18 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 	}
 	res.Event = l1.Event
 	return res, nil
+}
+
+// checkedBody makes body privguard.Checked and matches the checked text against
+// the required lines: a line the redaction replaced no longer matches, and that
+// fails the check.
+func checkedBody(env Env, text string, mustMatch []string) (privguard.Checked, []string, error) {
+	body, _, err := privguard.CheckText(env.Check, text)
+	if err != nil {
+		return body, nil, fmt.Errorf("pull request text not sent: %w", err)
+	}
+	probs, err := BodyProblems(body.String(), mustMatch)
+	return body, probs, err
 }
 
 // pushRefused is the l1_fail event of a refused push (D-126 1, D-131 2): one

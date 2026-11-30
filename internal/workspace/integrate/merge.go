@@ -149,7 +149,17 @@ func (d *Dir) SquashMergeBack(ctx context.Context, s MergeSpec) (MergeResult, er
 	if stepTree == mbTree {
 		return MergeResult{SHA: tip, Empty: true}, nil
 	}
-	squash, err := d.r.Line(ctx, d.Path, "commit-tree", stepTree, "-p", mb, "-m", s.Subject+"\n\nStep-Head: "+stepHead+"\nStep-Id: "+s.StepID)
+	// The squash drops the coder's commit messages; the PR-Body trailers (D-137)
+	// are carried over so that PRBodyLines can read them from the branch.
+	carried, err := d.trailerLines(ctx, mb+".."+stepHead, PRBodyKey)
+	if err != nil {
+		return MergeResult{}, err
+	}
+	msg := s.Subject + "\n\nStep-Head: " + stepHead + "\nStep-Id: " + s.StepID
+	for _, l := range carried {
+		msg += "\n" + PRBodyKey + ": " + l
+	}
+	squash, err := d.r.Line(ctx, d.Path, "commit-tree", stepTree, "-p", mb, "-m", msg)
 	if err != nil {
 		return MergeResult{}, err
 	}

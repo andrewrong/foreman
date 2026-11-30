@@ -534,7 +534,5 @@ not_in_code:
 - test:guardrail-reviewer-metric-split
 - test:l0-covers-l1
 - test:nightly-flaky-rerun
-- test:pr-body-line-from-trailer
-- test:pr-body-updated-on-open-pr
 - test:project-not-served-until-onboarded
 - test:web-no-github-import

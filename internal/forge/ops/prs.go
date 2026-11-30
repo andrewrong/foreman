@@ -17,6 +17,7 @@ type PR struct {
 	Number         int    `json:"number"`
 	State          string `json:"state"`
 	Title          string `json:"title"`
+	Body           string `json:"body"`
 	Draft          bool   `json:"draft"`
 	Merged         bool   `json:"merged"`
 	Mergeable      *bool  `json:"mergeable"`
@@ -51,7 +52,7 @@ type MergeResult struct {
 
 func toPR(p *github.PullRequest) PR {
 	return PR{
-		Number: p.GetNumber(), State: p.GetState(), Title: p.GetTitle(), Draft: p.GetDraft(), Merged: p.GetMerged(),
+		Number: p.GetNumber(), State: p.GetState(), Title: p.GetTitle(), Body: p.GetBody(), Draft: p.GetDraft(), Merged: p.GetMerged(),
 		Mergeable: p.Mergeable, MergeableState: p.GetMergeableState(), HTMLURL: p.GetHTMLURL(),
 		Head: Ref{Ref: p.GetHead().GetRef(), SHA: p.GetHead().GetSHA()},
 		Base: Ref{Ref: p.GetBase().GetRef(), SHA: p.GetBase().GetSHA()},
@@ -163,6 +164,15 @@ func (o *Ops) PRUpdateBranch(ctx context.Context, call Call, r Repo, n int, expe
 func (o *Ops) PRComment(ctx context.Context, call Call, r Repo, n int, text privguard.Checked) error {
 	return o.do(ctx, call, opPRComment(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
 		_, resp, err := gh.Issues.CreateComment(ctx, r.Owner, r.Name, n, github.IssueCommentRequest{Body: text.String()})
+		return resp, err
+	})
+}
+
+// PRBodyUpdate is OP-16: replace the body of an open PR (D-137 4).
+func (o *Ops) PRBodyUpdate(ctx context.Context, call Call, r Repo, n int, body privguard.Checked) error {
+	text := body.String()
+	return o.do(ctx, call, opPRBodyUpdate(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
+		_, resp, err := gh.PullRequests.Edit(ctx, r.Owner, r.Name, n, &github.PullRequest{Body: &text})
 		return resp, err
 	})
 }
