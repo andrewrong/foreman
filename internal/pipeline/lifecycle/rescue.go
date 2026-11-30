@@ -235,7 +235,14 @@ func (g notebook) failure() error {
 	cond, args := g.scope("scope")
 	var f model.RescueFailure
 	var tests, tail string
-	err := g.tx.QueryRowContext(g.ctx, `SELECT scope, failing_tests, log_tail FROM findings
+	hist, err := state.RequirementFailures(g.ctx, g.tx, g.run.ReqID)
+	if err != nil {
+		return err
+	}
+	for _, h := range hist {
+		g.in.History = append(g.in.History, model.RescueFailureLine{ID: h.ID, StepID: h.StepID, Signature: h.Signature})
+	}
+	err = g.tx.QueryRowContext(g.ctx, `SELECT scope, failing_tests, log_tail FROM findings
 		WHERE kind = 'check' AND status = 'open' AND `+cond+`
 		ORDER BY CAST(SUBSTR(id, 2) AS INTEGER) DESC LIMIT 1`, args...).Scan(&f.StepID, &tests, &tail)
 	if err == sql.ErrNoRows {

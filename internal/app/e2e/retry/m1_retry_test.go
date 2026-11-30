@@ -9,6 +9,12 @@ import (
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 )
 
+// brokenTest is a test that fails; each n names a different test, because the
+// same failure a second time goes straight to rescue (D-138 1).
+func brokenTest(n int) string {
+	return strings.Replace(brokenTst, "TestSumBroken", fmt.Sprintf("TestSumBroken%c", 'a'+n), 1)
+}
+
 const (
 	brokenTst = "package sum\n\nimport \"testing\"\n\nfunc TestSumBroken(t *testing.T) {\n\tt.Fatal(\"Sum is not finished\")\n}\n"
 	extraGo   = "package sum\n\n// Add3 adds three ints.\nfunc Add3(a, b, c int) int { return Sum(Sum(a, b), c) }\n"
@@ -145,7 +151,7 @@ func TestM1RetryModelEscalation(t *testing.T) {
 	s := NewScenario(t)
 	bad := CoderCommits("broken", map[string]string{"sum.go": SumGo, "sum_test.go": brokenTst})
 	s.Q.Push("coder", bad)
-	s.Q.Push("coder", CoderCommits("still broken", map[string]string{"extra.go": extraGo}))
+	s.Q.Push("coder", CoderCommits("still broken", map[string]string{"extra.go": extraGo, "sum_test.go": brokenTest(1)}))
 	s.Q.Push("coder", CoderCommits("fixed", OkFiles()))
 	s.Finish()
 	s.WantRows("S50", "S50", "S41", "S42")
@@ -176,7 +182,7 @@ func TestM1CheckFailCapEscalatesToRescue(t *testing.T) {
 	s := NewScenario(t)
 	s.Q.Push("rescuer", rescuerWrites(askOwnerFields))
 	for i := 1; i <= 4; i++ { // a repeated identical commit would be "nothing to commit"
-		s.Q.Push("coder", CoderCommits(fmt.Sprintf("attempt %d", i), map[string]string{"sum.go": SumGo, "sum_test.go": brokenTst,
+		s.Q.Push("coder", CoderCommits(fmt.Sprintf("attempt %d", i), map[string]string{"sum.go": SumGo, "sum_test.go": brokenTest(i),
 			"attempt.txt": fmt.Sprintf("%d\n", i)}))
 	}
 	s.Until(60, "escalation", func() bool { _, _, reason := s.StepPos(Step1); return reason == "rescue" })

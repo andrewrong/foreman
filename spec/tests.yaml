@@ -530,7 +530,6 @@ not_in_code:
 - test:acceptance-executed-in-check
 - test:access-request-routing
 - test:backup-rotation
-- test:budget-ask-shows-failures
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
 - test:digest-redacts-local-terms
@@ -541,5 +540,4 @@ not_in_code:
 - test:l0-covers-l1
 - test:nightly-flaky-rerun
 - test:project-not-served-until-onboarded
-- test:repeat-failure-goes-to-rescue
 - test:web-no-github-import

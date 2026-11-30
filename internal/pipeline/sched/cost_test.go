@@ -177,3 +177,33 @@ func TestEndedRunUsageReachesResourceHistory(t *testing.T) {
 		t.Errorf("cost row %+v", r)
 	}
 }
+
+// D-138 3: the H4 ask lists the signatures of the requirement's most recent
+// failures, newest first and at most three, so the owner can tell spinning on
+// one failure from a big requirement.
+func TestBudgetAskShowsFailures(t *testing.T) {
+	ctx := context.Background()
+	s := costEnv(t)
+	for i := 2; i <= 7; i++ {
+		merged(t, s, i, 1)
+	}
+	spend(t, s, "R-a-1", 6) // over the $5 limit
+	for i, reason := range []string{"oldest reason", "pr body lacks Contracts line", "pr body lacks Contracts line", "latest reason"} {
+		execSQL(t, s, `INSERT INTO findings (id, req_id, kind, scope, severity, failing_tests, log_tail, problem, close_when, status, round)
+			VALUES (?, 'R-a-1', 'check', 'R-a-1/S1', 'blocking', '["pr.body"]', ?, 'p', 'c', 'open', ?)`,
+			fmt.Sprintf("F%d", i+1), reason, i+1)
+	}
+	if _, err := s.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	_, h, what, _ := askOf(t, s, "R-a-1")
+	if h != "H4" {
+		t.Fatalf("H item %q, want H4", h)
+	}
+	if n := strings.Count(what, "pr.body: pr body lacks Contracts line"); n != 2 {
+		t.Errorf("ask lists the repeated signature %d times, want 2:\n%s", n, what)
+	}
+	if !strings.Contains(what, "pr.body: latest reason") || strings.Contains(what, "oldest reason") {
+		t.Errorf("ask must list the 3 newest failures only:\n%s", what)
+	}
+}

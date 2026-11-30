@@ -150,6 +150,8 @@ func dimValue(dim string, s *StepView, req ReqView, ev Event) string {
 		return ev.SingleStep
 	case "budget":
 		return ev.Budget
+	case "repeat":
+		return ev.Repeat
 	case "deps":
 		return ev.Deps
 	case "lease":

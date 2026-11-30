@@ -64,6 +64,7 @@ dims:
 #   counter: {name, is: below|at_cap}
 #   req_counter: {name, is: below|at_cap}
 #   tier: R1|R2|R3
+#   repeat: new|seen      —— l1_fail / check_fail 的失败签名（检查名 + 去掉数字与提交号的首条失败原因，D-138）此前在本需求出现过
 #   budget: ok|over      —— 需求累计成本是否超过 Requirement.budget × 2（H4）
 #   single_step: one|many—— 需求只有一个 done 的 work 步骤且无 fix 步骤
 #   decision: 步骤表取 guard_enums.step_decision，表 B 取 guard_enums.req_decision（与 protocol-run PF-RESULT 一致，smcheck 交叉检查）
@@ -147,7 +148,8 @@ step_table:
   # ---- integrate 的 CI 与 fix ----
   - { id: S30, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_pass, guard: { single_step: many }, to: { state: queued, stage: review }, effects: ["reset:ci_extensions"] }
   - { id: S29, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_pass, guard: { single_step: one },  to: { state: queued, stage: merge }, effects: ["reset:ci_extensions", "set:last_reviewed_sha=head"], note: "需求只有一个 done 的 work 步骤且无 fix 步骤：步骤 review 即最终 review（ACR-30）" }
-  - { id: S31, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_fail, guard: { req_counter: { name: fix_steps, is: below } },  to: { state: waiting, reason: fix }, effects: ["reset:ci_extensions", "add_findings:check", add_fix_step, "inc:fix_steps"] }
+  - { id: S31, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_fail, guard: { req_counter: { name: fix_steps, is: below }, repeat: new },  to: { state: waiting, reason: fix }, effects: ["reset:ci_extensions", "add_findings:check", add_fix_step, "inc:fix_steps"] }
+  - { id: S31b, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_fail, guard: { req_counter: { name: fix_steps, is: below }, repeat: seen },  to: { state: waiting, reason: hold }, effects: ["reset:ci_extensions", "add_findings:check", "req_hold:rescue", record_resume_stage], note: "D-138 ①：同一失败签名第 2 次出现，不再插入 fix 步骤，直接需求级救援" }
   - { id: S32, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_fail, guard: { req_counter: { name: fix_steps, is: at_cap } }, to: { state: waiting, reason: hold }, effects: ["reset:ci_extensions", "add_findings:check", "req_hold:rescue", record_resume_stage] }
   - { id: S33, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: deadline_passed, guard: { counter: { name: infra, is: below } },  to: { state: waiting, reason: infra }, effects: ["inc:infra"] }
   - { id: S34, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: deadline_passed, guard: { counter: { name: infra, is: at_cap } }, to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H7", record_resume_stage] }
@@ -173,7 +175,8 @@ step_table:
   - { id: S37b, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: lease_wait, guard: { counter: { name: ci_extensions, is: at_cap } }, to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H7", record_resume_stage], note: "CI 或额度等待累计过长，视为持续基础设施问题" }
 
   # ---- 运行中：失败分流（带上限）----
-  - { id: S50, from: { state: running, stages: [check], types: work },  event: check_fail,          guard: { counter: { name: check_fail, is: below } },     to: { state: queued, stage: code }, effects: ["inc:check_fail", "add_findings:check"] }
+  - { id: S50, from: { state: running, stages: [check], types: work },  event: check_fail,          guard: { counter: { name: check_fail, is: below }, repeat: new },     to: { state: queued, stage: code }, effects: ["inc:check_fail", "add_findings:check"] }
+  - { id: S50b, from: { state: running, stages: [check], types: work }, event: check_fail,          guard: { counter: { name: check_fail, is: below }, repeat: seen },    to: { state: escalate }, effects: ["add_findings:check"], note: "D-138 ①：同一失败签名第 2 次出现，不再派 code 步骤，直接救援（救援笔记附历次失败原因）" }
   - { id: S51, from: { state: running, stages: [check], types: work },  event: check_fail,          guard: { counter: { name: check_fail, is: at_cap } },    to: { state: escalate }, effects: ["add_findings:check"] }
   - { id: S52, from: { state: running, stages: [review], types: work }, event: review_changes,      guard: { counter: { name: review_rounds, is: below } },  to: { state: queued, stage: code }, effects: ["inc:review_rounds", add_findings, "set:last_reviewed_sha=head"] }
   - { id: S53, from: { state: running, stages: [review], types: work }, event: review_changes,      guard: { counter: { name: review_rounds, is: at_cap } }, to: { state: escalate }, effects: [add_findings] }
@@ -183,7 +186,8 @@ step_table:
   - { id: S57, from: { state: running, stages: [review], types: [integrate] }, event: review_changes, guard: { req_counter: { name: fix_steps, is: at_cap } }, to: { state: waiting, reason: hold }, effects: [add_findings, "req_hold:rescue", record_resume_stage] }
   - { id: S58, from: { state: running, stages: [merge], types: [integrate] },  event: merge_conflict, guard: { req_counter: { name: fix_steps, is: below } },  to: { state: waiting, reason: fix }, effects: ["add_findings:check", add_fix_step, "inc:fix_steps"] }
   - { id: S59, from: { state: running, stages: [merge], types: [integrate] },  event: merge_conflict, guard: { req_counter: { name: fix_steps, is: at_cap } }, to: { state: waiting, reason: hold }, effects: ["req_hold:rescue", record_resume_stage] }
-  - { id: S60, from: { state: running, stages: [merge], types: [integrate] },  event: l1_fail,        guard: { req_counter: { name: fix_steps, is: below } },  to: { state: waiting, reason: fix }, effects: ["add_findings:check", add_fix_step, "inc:fix_steps"] }
+  - { id: S60, from: { state: running, stages: [merge], types: [integrate] },  event: l1_fail,        guard: { req_counter: { name: fix_steps, is: below }, repeat: new },  to: { state: waiting, reason: fix }, effects: ["add_findings:check", add_fix_step, "inc:fix_steps"] }
+  - { id: S60b, from: { state: running, stages: [merge], types: [integrate] },  event: l1_fail,        guard: { req_counter: { name: fix_steps, is: below }, repeat: seen },  to: { state: waiting, reason: hold }, effects: ["add_findings:check", "req_hold:rescue", record_resume_stage], note: "D-138 ①" }
   - { id: S61, from: { state: running, stages: [merge], types: [integrate] },  event: l1_fail,        guard: { req_counter: { name: fix_steps, is: at_cap } }, to: { state: waiting, reason: hold }, effects: ["add_findings:check", "req_hold:rescue", record_resume_stage] }
 
   # ---- 运行中：任意阶段的通用事件 ----

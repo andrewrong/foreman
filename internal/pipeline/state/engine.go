@@ -164,6 +164,7 @@ type txc struct {
 	newFindings []string // findings inserted by this step event, in order
 	nested      []ReqOutcome
 	depth       int
+	repeatSig   string // signature of a repeated l1_fail / check_fail (D-138 1)
 }
 
 func (e *Engine) newTxc(ctx context.Context, tx *sql.Tx, ev Event) *txc {
@@ -184,6 +185,14 @@ func (c *txc) transitionStep(stepID string) (Outcome, error) {
 		// T7a: hold_released while the hold is still set would bounce the step
 		// straight back to waiting(hold); the sender must clear the hold first.
 		return Outcome{}, fmt.Errorf("state: hold_released for %s while requirement %s hold=%s", stepID, req.id, req.hold)
+	}
+	if c.ev.Repeat == "" && (c.ev.Name == "check_fail" || c.ev.Name == "l1_fail") {
+		if c.ev.Repeat, err = c.repeatOf(); err != nil {
+			return Outcome{}, err
+		}
+		if c.ev.Repeat == RepeatSeen && c.ev.Detail == "" {
+			c.ev.Detail = "repeated failure, same signature as an earlier one: " + c.repeatSig
+		}
 	}
 	out, err := Decide(step.view(), req.view(), c.ev)
 	if err != nil {

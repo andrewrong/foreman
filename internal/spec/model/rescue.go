@@ -21,9 +21,10 @@ type RescueInput struct {
 	Rescues []RescueRunLine
 
 	// Section 3: roads ruled out.
-	Runs     []RescueRunLine // ended coder and reviewer Runs in scope
-	Findings []RescueFinding // open blocking findings in scope
-	Failure  *RescueFailure  // the latest check failure in scope
+	Runs     []RescueRunLine     // ended coder and reviewer Runs in scope
+	Findings []RescueFinding     // open blocking findings in scope
+	Failure  *RescueFailure      // the latest check failure in scope
+	History  []RescueFailureLine // every check failure of the requirement, oldest first (D-138 1)
 
 	// Section 4: current state.
 	Counters []RescueCounter
@@ -39,6 +40,10 @@ type RescueRunLine struct{ ID, StepID, Role, Model, Outcome, Note string }
 
 // RescueFinding is one open blocking finding.
 type RescueFinding struct{ ID, Location, Problem string }
+
+// RescueFailureLine is one recorded check failure: finding id, step and its
+// signature (failing check name and first failure reason).
+type RescueFailureLine struct{ ID, StepID, Signature string }
 
 // RescueFailure is the open check finding of the latest failed check.
 type RescueFailure struct {
