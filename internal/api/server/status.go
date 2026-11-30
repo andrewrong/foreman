@@ -43,6 +43,7 @@ type Status struct {
 	Startup       []string   `json:"startup,omitempty"`
 	Breaker       string     `json:"breaker,omitempty"`    // why the global circuit breaker is open (D-110 1); empty when closed
 	Drain         *DrainInfo `json:"drain,omitempty"`      // set while keeper has the daemon draining for a deploy (D-140)
+	Config        []string   `json:"config,omitempty"`     // revision in force, refused edit, restart-pending files (D-161)
 	Health        []string   `json:"health,omitempty"`     // lines of unhealthy projects (D-104)
 	Issues        []string   `json:"issues,omitempty"`     // open foreman issues (D-105 1)
 	Onboarding    []string   `json:"onboarding,omitempty"` // failed or unconfirmed privacy onboarding items (D-127)

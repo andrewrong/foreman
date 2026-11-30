@@ -67,6 +67,19 @@ func RequestDeploy(home, service, sha string) error {
 	return deploy.Enqueue(home, deploy.Request{Service: service, SHA: sha, Manual: true})
 }
 
+// RequestRestart is `foreman restart [service]`: queues a restart of the
+// service on its current version for the keeper (D-161).
+func RequestRestart(home, service string) error {
+	all, err := loadKeeperServices(home)
+	if err != nil {
+		return err
+	}
+	if all[service] == nil {
+		return fmt.Errorf("no service %q declared in config/services.toml", service)
+	}
+	return deploy.Enqueue(home, deploy.Request{Service: service, Manual: true, Restart: true})
+}
+
 // RunKeeper is `foreman keeper`: one keeper per home (run/keeper.lock) that
 // supervises foremand and the declared services until ctx is done. Children
 // keep running when it exits and are adopted by the next keeper.

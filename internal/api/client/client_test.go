@@ -95,6 +95,22 @@ func TestStatusRenderShowsDrain(t *testing.T) {
 	}
 }
 
+// test:status-shows-config-revision (D-161, the render half): the revision in
+// force and the files waiting for a restart are shown; no section without them.
+func TestStatusRenderShowsConfigRevision(t *testing.T) {
+	st := fixture()
+	if got := Render(st, time.UTC); strings.Contains(got, "配置") {
+		t.Fatalf("config section without lines:\n%s", got)
+	}
+	st.Config = []string{"配置 revision：7", "配置已改，需重启生效（foreman restart）：runtime.toml"}
+	got := Render(st, time.UTC)
+	for _, want := range []string{"\n配置\n  配置 revision：7\n", "配置已改，需重启生效", "runtime.toml"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("status lacks %q:\n%s", want, got)
+		}
+	}
+}
+
 func TestStatusRenderDown(t *testing.T) {
 	st := fixture()
 	st.Daemon, st.StartupKnown, st.Startup = server.DaemonDown, false, nil

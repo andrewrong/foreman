@@ -92,6 +92,29 @@ func TestKeeperDeployRequestAndStatus(t *testing.T) {
 	}
 }
 
+// test:restart-command-queues-keeper-restart (D-161): `foreman restart` queues
+// a restart request for the keeper (foreman by default), never a deploy and
+// never a signal, and refuses a service that is not declared.
+func TestRestartCommandQueuesKeeperRestart(t *testing.T) {
+	home := keeperHome(t, appService)
+	if err := RequestRestart(home, "nope"); err == nil {
+		t.Fatal("restart of an undeclared service was queued")
+	}
+	t.Setenv("FOREMAN_HOME", home)
+	var out, errb bytes.Buffer
+	if code := runRestart(nil, &out, &errb); code != 0 || !strings.Contains(out.String(), "foreman") {
+		t.Fatalf("code %d out %q err %q", code, out.String(), errb.String())
+	}
+	ents, _ := os.ReadDir(filepath.Join(home, "keeper", "inbox"))
+	if len(ents) != 1 {
+		t.Fatalf("inbox: %v", ents)
+	}
+	raw, _ := os.ReadFile(filepath.Join(home, "keeper", "inbox", ents[0].Name()))
+	if !strings.Contains(string(raw), `"restart":true`) || !strings.Contains(string(raw), `"service":"foreman"`) {
+		t.Fatalf("request: %s", raw)
+	}
+}
+
 // test:keeper-self-declared-over-http (D-140): the built-in foreman service
 // takes its health and lifecycle URLs from runtime.toml api.listen like any
 // service declares them, and has no busy_check.

@@ -366,6 +366,9 @@ type integrateStage struct {
 	// pr.body_must_match (D-100, D-101).
 	bodyAppend    string
 	bodyMustMatch []string
+	// live (Config.PRLive) overrides both with the configuration in force.
+	live    func(project string) (string, []string)
+	project string
 	// check makes the PR title and body privguard.Checked: P2 plus the owner's
 	// terms list, a hit line replaced (D-124 4, D-126 2); an error stops the PR
 	// text from going out.
@@ -373,6 +376,9 @@ type integrateStage struct {
 }
 
 func (i integrateStage) Run(ctx context.Context, job sched.IntegrateJob) (sched.IntegrateResult, error) {
+	if i.live != nil {
+		i.bodyAppend, i.bodyMustMatch = i.live(i.project)
+	}
 	res, err := stageintegrate.Run(ctx, stageintegrate.Env{Integ: i.integ, Ops: i.ops, Repo: i.repo, Check: i.check, Mirror: i.mirror},
 		stageintegrate.Request{ReqID: job.ReqID, Title: job.Title, Body: job.Body, BodyAppend: i.bodyAppend, BodyMustMatch: i.bodyMustMatch, PR: job.PR, Priority: job.Call.Priority,
 			Caller: job.Call.Caller, DeadlinePassed: job.DeadlinePassed, Reruns: job.Reruns, MarkRerun: job.MarkRerun,
