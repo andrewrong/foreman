@@ -95,7 +95,7 @@ func Run(ctx context.Context, env Env, r Request) (model.Event, error) {
 		return ev, err
 	}
 	j := l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: head, Commands: r.Commands, FullOn: r.FullOn,
-		Profiles: r.Profiles, Override: r.Override}
+		Profiles: r.Profiles, Override: r.Override, Nice: true}
 	if env.Routing != nil {
 		j.OnEnv = func(is Issue) { is.Step = r.StepID; env.Routing.Issue(is) }
 		j.Route = routeFailure(env, r, head)
@@ -222,6 +222,11 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 			return model.Event{Name: model.EventInfra, Head: head, Detail: fmt.Sprintf("L0 command %q: %v", shown[0], err)}, nil
 		case exit.Signaled:
 			return model.Event{Name: model.EventInfra, Head: head, Detail: fmt.Sprintf("L0 command %q was killed", shown[0])}, nil
+		case r.Nice && (exit.Code == 126 || exit.Code == 127):
+			// nice(1) could not exec the command (not found, not executable): the
+			// environment, not the change; without nice this is a start error.
+			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(privguard.Redact(log.String())),
+				Detail: fmt.Sprintf("L0 command %q cannot be started (exit %d)", shown[0], exit.Code)}, nil
 		case exit.Code != 0 && st.prepare:
 			// Installing from the warmed store failed: the environment, not the change.
 			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(privguard.Redact(log.String())),

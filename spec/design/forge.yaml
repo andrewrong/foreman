@@ -81,7 +81,7 @@ ops:   # 初始操作集合；新增一个操作 = 改代码 + 测试
   - { id: OP-14, name: RefDelete,       method: "DELETE /repos/{o}/{r}/git/refs/heads/{branch}",      resource: [rest, write], note: "需求 dropped 或合并后删除远端分支" }
   - { id: OP-16, name: PRBodyUpdate,    method: "PATCH /repos/{o}/{r}/pulls/{n} (body)",             resource: [rest, write], note: "PR 已开而正文与新算出的不同时（D-137 ④）；正文经 privguard" }
   - { id: OP-12,name: BranchProtectionGet, method: "GET /repos/{o}/{r}/branches/{b}/protection",   resource: [rest] }
-  - { id: OP-15, name: WorkflowsRead,   method: "GET /repos/{o}/{r}/contents/.github/workflows[/{file}]?ref={default branch}", resource: [rest], note: "接入检查 OB-7（D-127 ④）：读 workflow 文件文本，判定是否有 PR 或推送上的密钥扫描；目录不存在按没有 workflow 处理；contents 读权限已有，不需要 workflows 权限" }
+  - { id: OP-15, name: WorkflowsRead,   method: "GET /repos/{o}/{r}/contents/.github/workflows[/{file}]?ref={project work branch}", resource: [rest], note: "接入检查 OB-7（D-127 ④、D-145）：ref 为项目实际工作的分支（只跟踪项目取 tracked_branch，其余取默认分支）；读 workflow 文件文本，判定是否有 PR 或推送上的密钥扫描；目录不存在按没有 workflow 处理；contents 读权限已有，不需要 workflows 权限" }
 
 auth:
   initial: "细粒度 PAT（fine-grained），权限：contents rw、pull_requests rw、actions rw、commit statuses r、metadata r；不授予 workflows（D-039）；细粒度 PAT 的权限列表中没有 Checks（2026-11-27 owner 建 token 时确认），公开仓库上 OP-07 返回 200（公开仓库不需要权限，不能证明 PAT 可读私有仓库）；私有仓库以探测为准，读不到时用 OP-08 actions runs/jobs 与 commit status；文件 foreman.github.token（D-026）"

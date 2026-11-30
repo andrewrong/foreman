@@ -47,8 +47,11 @@ type Facts struct {
 	Waiting  []Wait
 	// Held are the requirements waiting for a foreman fix (D-138 2): Text is
 	// the defect the session reported.
-	Held    []Wait
-	Stalled []Item
+	Held []Wait
+	// DevHolds are the open technical holds (H5, H7) the development session
+	// handles; listed so the owner knows (D-144).
+	DevHolds []DevHold
+	Stalled  []Item
 	// GitErr is set when the tracked branch could not be read.
 	GitErr                  bool
 	CostYesterday, CostWeek float64
@@ -104,6 +107,9 @@ func (d *Digester) loadFacts(ctx context.Context, now time.Time) (map[string]*Fa
 			return err
 		}
 		if err := loadWaits(ctx, tx, get); err != nil {
+			return err
+		}
+		if err := loadDevHolds(ctx, tx, get, loc, now); err != nil {
 			return err
 		}
 		return loadCosts(ctx, tx, get, yesterday, today, week)

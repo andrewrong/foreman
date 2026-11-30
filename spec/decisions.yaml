@@ -972,3 +972,28 @@ decisions:
     statement: "（owner 2026-11-30 批准；事因：文档靠每次合并时手工更新，会漏、会脱节；docs/dev/plan.md 漏了 D-127..D-138 共 12 条决定）foreman 自身文档的 LSM 式整理，补充 D-124 ③ 简报与 ⑤ plan.md 的规定，不改它们（D-124 已被 D-125 修订，F8 不允许再 amends）（目标：写入零成本，整理按需且不读全部文档，脱节由程序发现）。① 写入：不新增日志文件。dev/v1 上的合并提交就是追加日志，它们带 D-xxx（D-124 ② 的 Req: trailer 补上后同样带需求 id）。② 压缩：每天至多一次、且只在上次改动 docs/dev/plan.md 之后 dev/v1 上有过合并时才做；目前由开发会话执行，把 plan.md 与受影响的设计文档重写，作为独立提交。程序只发现落后：每日简报在 foreman 的只跟踪分支上数出，自上一个改动 docs/dev/plan.md 的提交以来的合并提交数（沿第一父链，从未改动过则数全部），大于 0 时写一行「plan.md 落后 N 次合并」；等于 0 时不写。以后由 keeper 定时启动维护会话接手压缩，本条不做。③ 脱节检查由程序做、不耗 token，结果只在发现问题时进每日简报：a) spec/design/*.yaml 与 docs/dev/plan.md 引用的仓库路径（internal、cmd、spec、docs、tools、prompts、profiles 下的文件或目录）必须存在，modules.yaml 的 planned 中的 package 与带 docpath:ignore 的行除外；b) docs/dev/plan.md 不得引用已 superseded 的决定。检查函数 lint.DocDrift 同时由 go test ./internal/spec/... 在 CI 中执行（本仓库必须零脱节）和由简报读取镜像仓库的最新提交时调用。c) spec/tests.yaml 列出的测试是否在代码里：testtrace 已有 not_in_code 结果，是 ruby 工具，简报不读取，本期不接入。④ 不做：被管项目的文档整理；任何让模型重读全部文档的做法。⑤ foreman status 不显示落后行（status 只读 socket 上的数据库状态，没有仓库镜像的读取路径，接入不是小改动）"
     enforced_by: "test:doc-drift-repo-clean；test:doc-drift-finds-missing-paths；test:doc-drift-finds-superseded-refs；test:merges-since-counts-merges-after-the-last-doc-commit；test:docs-status-from-tracked-mirror；test:digest-reports-doc-lag-and-drift"
     status: active
+
+  - id: D-144
+    date: 2026-11-30
+    amends: D-110
+    statement: "（owner 2026-11-30 批准；事因：R-optdesk-18 的 H5 按 D-110 ② 只给开发会话，owner 完全看不到它卡住了）D-110 ② 不变：H5 与 H7 仍不发 Telegram、不问 owner，仍写入问题记录并由开发会话处理。补充：每日简报按项目为每个未关闭的 H5 或 H7 询问各写一行，不带选项，owner 无需操作，例如「开发会话处理中：R-optdesk-18 卡在第 8 步 CI（H5，自 18:38）」；卡在哪个步骤与阶段取自询问的 subject 与该步骤的 resume_stage（没有则取 stage），不是步骤的询问写「卡住」；非当天的询问时间带日期；每项目最多列 5 行，其余写「另有 N 项未列出」。询问关闭后下一份简报不再列出"
+    enforced_by: "test:daily-digest-from-records；test:digest-lists-technical-holds"
+    status: active
+
+  - id: D-145
+    date: 2026-11-30
+    statement: "（owner 2026-11-30 批准；事因：foreman 是只跟踪项目，默认分支 main 落后，工作在 dev/v1，那里有带 gitleaks 的 workflow，foreman status 却报 OB-7 未通过）补充 D-127 ④ 与 OP-15（D-127 已被 D-133 修订，F8 不允许再 amends）：OB-7 读取 .github/workflows 的分支是项目实际工作的分支，即只跟踪项目的 tracked_branch，其余项目是默认分支。OP-15 的 ref 随之为该分支。OB-8 与 OB-13 的「默认分支」不变；OB-18 仍读镜像的默认分支，只跟踪项目的语言识别是否也改读 tracked_branch 留待之后"
+    enforced_by: "test:onboarding-reads-workflows-on-tracked-branch"
+    status: active
+
+  - id: D-146
+    date: 2026-11-30
+    statement: "（owner 2026-11-30 批准；事因：D-127 ② 写明项目词表可以只有注释、表示已确认没有额外敏感词，而 OB-5 与 D-133 把只有注释视为「未经 owner 确认」，foreman 与 foreman-sandbox 的 status 因此一直带警告）按 D-127 ② 解决矛盾，补充 D-133（它已 amends D-127，F8 不允许再 amends）：OB-5 的项目词表存在且可读即通过，只有注释表示没有额外敏感词，全局词表照常生效，status 不再提示；按模板自动创建仍在，模板注释相应改写。OB-4 的全局词表只有注释时仍为未经确认（不阻断）"
+    enforced_by: "test:project-not-served-without-privacy-config"
+    status: active
+
+  - id: D-147
+    date: 2026-11-30
+    statement: "（事因：D-104 只写体检以低优先级运行，会话与基线检查也 nice，但 check 阶段的正式 L0 实际以 nice 0 运行，与机器上的会话争抢 CPU）补充 D-104：check 阶段的 L0 命令与体检、基线检查、会话一样以低优先级（nice +10）运行"
+    enforced_by: "test:check-stage-runs-l0-at-low-priority"
+    status: active

@@ -24,7 +24,7 @@ const ProjectTermsTemplate = `# 本项目敏感词表：只对本项目的 GitHu
 # 每行一个词或短语；以 # 开头的行是注释，空行忽略。
 # 匹配整词，不区分大小写。
 # 不要加入在公开代码里已广泛使用的词，否则正常提交也会被拦下。
-# 本项目没有额外敏感词时保持本文件只有注释；在 owner 确认前，foreman status 会提示"未经 owner 确认"，不阻断。
+# 本项目没有额外敏感词时保持本文件只有注释（表示已确认没有额外敏感词，全局词表照常生效）。
 `
 
 // EnsureTermsFile creates the terms list at path from template when it does

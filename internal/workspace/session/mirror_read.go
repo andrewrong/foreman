@@ -20,6 +20,15 @@ func (m *Mirror) DefaultHead(ctx context.Context) (string, error) {
 	return m.BranchSHA(ctx, branch)
 }
 
+// WorkBranch is the branch a project works on: tracked when it is set (a
+// tracking-only project's tracked_branch), else the default branch.
+func (m *Mirror) WorkBranch(ctx context.Context, tracked string) (string, error) {
+	if tracked != "" {
+		return tracked, nil
+	}
+	return m.DefaultBranch(ctx)
+}
+
 // TreeFiles lists the files of commit sha (slash-separated, repository-relative).
 func (m *Mirror) TreeFiles(ctx context.Context, sha string) ([]string, error) {
 	out, err := m.r.Run(ctx, m.Dir, "ls-tree", "-r", "--name-only", "-z", "--end-of-options", sha)

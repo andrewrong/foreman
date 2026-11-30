@@ -111,6 +111,9 @@ tests:
 - name: test:check-refuses-private-step-diff
   covers:
   - D-132
+- name: test:check-stage-runs-l0-at-low-priority
+  covers:
+  - D-147
 - name: test:ci-watch-polls-at-bounded-interval
   covers:
   - D-119
@@ -145,6 +148,7 @@ tests:
 - name: test:daily-digest-from-records
   covers:
   - D-124
+  - D-144
 - name: test:deploy-drain-builds-then-drains
   covers:
   - D-140
@@ -160,6 +164,9 @@ tests:
 - name: test:derived-phase-total
   covers:
   - D-054
+- name: test:digest-lists-technical-holds
+  covers:
+  - D-144
 - name: test:digest-redacts-local-terms
   covers:
   - D-124
@@ -375,6 +382,9 @@ tests:
   covers:
   - D-133
   - D-135
+- name: test:onboarding-reads-workflows-on-tracked-branch
+  covers:
+  - D-145
 - name: test:one-merge-at-a-time
   covers:
   - resources:RES-SLOTS
@@ -435,6 +445,7 @@ tests:
   covers:
   - D-127
   - D-133
+  - D-146
 - name: test:push-asserts-default-unchanged
   covers:
   - D-050
