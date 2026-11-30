@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
-	rw "github.com/andrewrong/foreman/internal/pipeline/sched/rows"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
 )
 
 // deadlineEnv is a scheduler with one single-step requirement R-p-1 whose
@@ -21,17 +21,6 @@ func deadlineEnv(t *testing.T) (*Scheduler, *clock.Fake) {
 		t.Fatal(err)
 	}
 	return s, s.d.Clock.(*clock.Fake)
-}
-
-func dbExec(t *testing.T, s *Scheduler, q string, args ...any) {
-	t.Helper()
-	err := s.d.DB.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(q, args...)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 }
 
 func notices(t *testing.T, s *Scheduler, kind string) int {
@@ -65,11 +54,20 @@ func tick(t *testing.T, s *Scheduler) {
 	}
 }
 
-// setWaiting puts S1 into waiting(reason) with a deadline d after now.
-func setWaiting(t *testing.T, s *Scheduler, reason string, d time.Duration) {
+// waitForAccess takes S1 through dispatch and an R1 access request (S04, S78):
+// it ends in waiting(access) with the 10m deadline.
+func waitForAccess(t *testing.T, s *Scheduler) {
 	t.Helper()
-	dbExec(t, s, `UPDATE steps SET state = 'waiting', reason = ?, deadline = ? WHERE id = 'R-p-1/S1'`,
-		reason, s.d.Clock.Now().Add(d).UTC().Format(rw.TimeLayout))
+	ctx := context.Background()
+	if _, err := s.apply(ctx, "R-p-1/S1", state.Event{Name: "dispatch", Deps: "done", Lease: "ok", Budget: "ok"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.apply(ctx, "R-p-1/S1", state.Event{Name: "access_request", Tier: "R1", Resource: "net:example"}); err != nil {
+		t.Fatal(err)
+	}
+	if st, reason := stepRowOf(t, s, "R-p-1/S1"); st != "waiting" || reason != "access" {
+		t.Fatalf("step is %s(%s), want waiting(access)", st, reason)
+	}
 }
 
 // test:queued-too-long-alerts-once (D-153): a step that stays queued for an
@@ -100,7 +98,7 @@ func TestQueuedTooLongAlertsOnce(t *testing.T) {
 func TestAccessDeadlineHoldsWithNotice(t *testing.T) {
 	s, clk := deadlineEnv(t)
 	s.d.Halted = func() bool { return true }
-	setWaiting(t, s, "access", 10*time.Minute)
+	waitForAccess(t, s)
 	clk.Advance(9 * time.Minute)
 	tick(t, s)
 	if st, reason := stepRowOf(t, s, "R-p-1/S1"); st != "waiting" || reason != "access" {
@@ -119,21 +117,27 @@ func TestAccessDeadlineHoldsWithNotice(t *testing.T) {
 	}
 }
 
-// test:rescue-deadline-holds (D-153): a rescuer that is silent for 30m ends in
-// hold H5.
+// test:rescue-deadline-holds (D-153): a requirement-level rescuer that
+// has no result after 30m ends with an owner ask (H12, H5) and its Run is
+// killed. The step-level S25 is covered by the e2e retry scenario.
 func TestRescueDeadlineHolds(t *testing.T) {
 	s, clk := deadlineEnv(t)
 	s.d.Halted = func() bool { return true }
-	setWaiting(t, s, "rescue", 30*time.Minute)
+	if _, err := s.d.Engine.TransitionReq(context.Background(), s.d.DB, "R-p-1", state.Event{Name: "rescue_trigger", Detail: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	if h := reqHold(t, s); h != "rescue" {
+		t.Fatalf("hold = %s, want rescue", h)
+	}
 	clk.Advance(29 * time.Minute)
 	tick(t, s)
-	if _, reason := stepRowOf(t, s, "R-p-1/S1"); reason != "rescue" {
-		t.Fatalf("reason %s before 30m, want rescue", reason)
+	if h := reqHold(t, s); h != "rescue" {
+		t.Fatalf("hold = %s before 30m, want rescue", h)
 	}
 	clk.Advance(2 * time.Minute)
 	tick(t, s)
-	if st, reason := stepRowOf(t, s, "R-p-1/S1"); st != "waiting" || reason != "hold" || reqHold(t, s) != "owner" {
-		t.Errorf("step %s(%s) hold %s, want waiting(hold) and hold=owner", st, reason, reqHold(t, s))
+	if h := reqHold(t, s); h != "owner" {
+		t.Errorf("hold = %s after 30m, want owner", h)
 	}
 }
 
@@ -142,8 +146,9 @@ func TestRescueDeadlineHolds(t *testing.T) {
 func TestAskReminderFiresOnce(t *testing.T) {
 	s, clk := deadlineEnv(t)
 	s.d.Halted = func() bool { return true }
-	setWaiting(t, s, "access", -time.Minute)
-	tick(t, s) // hold=owner with an ask
+	waitForAccess(t, s)
+	clk.Advance(11 * time.Minute)
+	tick(t, s) // S17: hold=owner with an ask
 	if reqHold(t, s) != "owner" {
 		t.Fatalf("hold = %s, want owner", reqHold(t, s))
 	}
@@ -165,29 +170,5 @@ func TestAskReminderFiresOnce(t *testing.T) {
 	}
 	if st, _ := stepRowOf(t, s, "R-p-1/S1"); st == "dropped" {
 		t.Error("the step was dropped")
-	}
-}
-
-// test:parked-reminder-repeats (D-153): a parked requirement is reminded
-// every day and never dropped.
-func TestParkedReminderRepeats(t *testing.T) {
-	s, clk := deadlineEnv(t)
-	s.d.Halted = func() bool { return true }
-	dbExec(t, s, `UPDATE requirements SET hold = 'parked', parked = 1, hold_deadline = ? WHERE id = 'R-p-1'`,
-		clk.Now().Add(24*time.Hour).UTC().Format(rw.TimeLayout))
-	clk.Advance(23 * time.Hour)
-	tick(t, s)
-	if n := notices(t, s, "notify"); n != 0 {
-		t.Fatalf("%d reminders before 1d, want 0", n)
-	}
-	for day := 1; day <= 3; day++ {
-		clk.Advance(25 * time.Hour)
-		tick(t, s)
-		if n := notices(t, s, "notify"); n != day {
-			t.Fatalf("%d reminders after %d days, want %d", n, day, day)
-		}
-	}
-	if h := reqHold(t, s); h != "parked" {
-		t.Errorf("hold = %s, want parked", h)
 	}
 }

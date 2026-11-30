@@ -317,6 +317,7 @@ func (w reviewMerger) finish(ctx context.Context, env ctxmd.Env, job sched.Sessi
 // checkStage is sched.CheckStage over stage/check.
 type checkStage struct {
 	integ        *integrate.Dir
+	mirror       *session.Mirror // D-154: updated and merged into the head before L0
 	launcher     launch.Launcher
 	toolchain    launch.ToolchainSource
 	policy       policy.Inputs // L0 runs AI-written code in a throwaway checkout: the session's deny-write list, integrate/ included
@@ -335,16 +336,17 @@ func (c checkStage) env() stagecheck.Env {
 }
 
 func (c checkStage) Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {
-	return stagecheck.Run(ctx, stagecheck.Env{Integ: c.integ, Launcher: c.launcher, Policy: c.policy, Toolchain: c.toolchain, Forbidden: c.forbidden, Gate: privguard.PushGate{TermsPath: c.termsPath, ProjectTermsPath: c.projectTerms}, Routing: c.routing},
+	return stagecheck.Run(ctx, stagecheck.Env{Integ: c.integ, Mirror: c.mirror, Launcher: c.launcher, Policy: c.policy, Toolchain: c.toolchain, Forbidden: c.forbidden, Gate: privguard.PushGate{TermsPath: c.termsPath, ProjectTermsPath: c.projectTerms}, Routing: c.routing},
 		stagecheck.Request{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo, SessionBranch: job.SessionBranch,
 			RunDir: job.RunDir, Commands: c.l0, FullOn: c.l0FullOn, Profiles: c.profiles, Override: c.override})
 }
 
 // integrateStage is sched.IntegrateStage over stage/integrate.
 type integrateStage struct {
-	integ *integrate.Dir
-	ops   *ops.Ops
-	repo  ops.Repo
+	integ  *integrate.Dir
+	mirror *session.Mirror
+	ops    *ops.Ops
+	repo   ops.Repo
 	// bodyAppend and bodyMustMatch are the project's pr.body_append and
 	// pr.body_must_match (D-100, D-101).
 	bodyAppend    string
@@ -356,10 +358,10 @@ type integrateStage struct {
 }
 
 func (i integrateStage) Run(ctx context.Context, job sched.IntegrateJob) (sched.IntegrateResult, error) {
-	res, err := stageintegrate.Run(ctx, stageintegrate.Env{Integ: i.integ, Ops: i.ops, Repo: i.repo, Check: i.check},
+	res, err := stageintegrate.Run(ctx, stageintegrate.Env{Integ: i.integ, Ops: i.ops, Repo: i.repo, Check: i.check, Mirror: i.mirror},
 		stageintegrate.Request{ReqID: job.ReqID, Title: job.Title, Body: job.Body, BodyAppend: i.bodyAppend, BodyMustMatch: i.bodyMustMatch, PR: job.PR, Priority: job.Call.Priority,
 			Caller: job.Call.Caller, DeadlinePassed: job.DeadlinePassed, Reruns: job.Reruns, MarkRerun: job.MarkRerun,
-			PushedHead: job.PushedHead, PollDue: job.PollDue})
+			PushedHead: job.PushedHead, PollDue: job.PollDue, SessionRepo: job.SessionRepo})
 	return sched.IntegrateResult{PR: res.PR, Head: res.Head, Event: res.Event, Pushed: res.Pushed, Polled: res.Polled}, err
 }
 

@@ -19,6 +19,7 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/model"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
+	"github.com/andrewrong/foreman/internal/workspace/session"
 )
 
 // Log limits of a kind=check finding: PF-CTX renders at most 80 lines and
@@ -48,6 +49,9 @@ type Env struct {
 	// Routing is the failure routing of D-105 (issue log, baseline
 	// comparison, main-branch failures); nil switches it off.
 	Routing Routing
+	// Mirror, if set, lets the stage bring the default branch into the head
+	// before L0 (D-154, sync.go); nil leaves the head as it is.
+	Mirror *session.Mirror
 	// Gate scans the step's changes before they can be merged back (D-131 1):
 	// P2, P3, P4 and the owner's terms list over every commit of the step.
 	// Required: a zero Gate fails every check.
@@ -102,13 +106,25 @@ func run(ctx context.Context, env Env, r Request) (model.Event, error) {
 	if ev, bad, err := privacy(ctx, env, r, head); err != nil || bad {
 		return ev, err
 	}
+	checked := head
+	head, conflict, err := syncBase(ctx, env, r, head)
+	if err != nil || conflict != nil {
+		if conflict != nil {
+			return *conflict, nil
+		}
+		return model.Event{}, err
+	}
 	j := l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: head, Commands: r.Commands, FullOn: r.FullOn,
 		Profiles: r.Profiles, Override: r.Override, Nice: true}
 	if env.Routing != nil {
 		j.OnEnv = func(is Issue) { is.Step = r.StepID; env.Routing.Issue(is) }
 		j.Route = routeFailure(env, r, head)
 	}
-	return runL0(ctx, env, j)
+	ev, err := runL0(ctx, env, j)
+	if ev.Head != "" {
+		ev.Head = checked // the session head: the merge commit exists only in the integration directory
+	}
+	return ev, err
 }
 
 // l0Job is one execution of the L0 commands over a head of the integration

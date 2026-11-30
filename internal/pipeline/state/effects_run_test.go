@@ -239,8 +239,8 @@ func TestOwnerAnswersAndDrops(t *testing.T) {
 	}
 }
 
-// test:ask-reminder-fires-once, test:parked-reminder-repeats (D-153)
-func TestParkingAndAskDeadline(t *testing.T) {
+// test:parked-reminder-repeats (D-153); the owner reminder is sent once (hold_deadline cleared)
+func TestParkedReminderRepeats(t *testing.T) {
 	e := newEnv(t)
 	e.req("R-t-1", func(r *model.Requirement) { r.SessionRepo = "sessions/x" })
 	e.exec(`UPDATE requirements SET session_repo_state = 'active' WHERE id = 'R-t-1'`) // test setup only

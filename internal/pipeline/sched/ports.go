@@ -157,6 +157,9 @@ type IntegrateJob struct {
 	// answer: without it the stage makes no GitHub request (D-119 1).
 	PushedHead string
 	PollDue    bool
+	// SessionRepo is the requirement's session repo (D-154): a conflict with
+	// the default branch puts the base ref there.
+	SessionRepo string
 }
 
 // IntegrateResult is what the integrate stage learned; Event is nil when

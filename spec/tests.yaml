@@ -104,12 +104,21 @@ tests:
 - name: test:bad-result-detail-reaches-rescue-and-status
   covers:
   - D-116
+- name: test:base-conflict-names-files
+  covers:
+  - D-154
+- name: test:base-merged-into-step-head
+  covers:
+  - D-154
 - name: test:budget-ask-shows-failures
   covers:
   - D-138
 - name: test:budget-fallback-default
   covers:
   - protocol-run:PP-5
+- name: test:check-base-conflict-uses-base-ref
+  covers:
+  - D-154
 - name: test:check-fail-reaches-next-context
   covers:
   - D-073
@@ -120,6 +129,9 @@ tests:
 - name: test:check-stage-runs-l0-at-low-priority
   covers:
   - D-147
+- name: test:check-syncs-main-before-l0
+  covers:
+  - D-154
 - name: test:ci-watch-polls-at-bounded-interval
   covers:
   - D-119
@@ -540,6 +552,9 @@ tests:
 - name: test:repeated-tick-error-ends-the-run
   covers:
   - D-151
+- name: test:requirement-branch-merges-main
+  covers:
+  - D-154
 - name: test:rescue-deadline-holds
   covers:
   - D-153

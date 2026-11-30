@@ -19,6 +19,7 @@ import (
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 	"github.com/andrewrong/foreman/internal/workspace/git"
 	wsintegrate "github.com/andrewrong/foreman/internal/workspace/integrate"
+	"github.com/andrewrong/foreman/internal/workspace/session"
 )
 
 // Env is what the stage needs.
@@ -29,6 +30,9 @@ type Env struct {
 	// Check turns the PR title and body into privguard.Checked (P2 plus the
 	// owner's terms list, D-126 2). Nil, or an error from it, sends no PR text.
 	Check privguard.Checker
+	// Mirror, if set, lets the stage merge the default branch into the
+	// requirement branch before the first send (D-154); nil skips it.
+	Mirror *session.Mirror
 }
 
 // Request is one reconcile of a waiting(ci) integrate step.
@@ -41,9 +45,12 @@ type Request struct {
 	// PR is created or its body updated (D-101, D-137); a miss sends nothing and
 	// ends in l1_fail.
 	BodyMustMatch []string
-	PR            int // known PR number from the pull_requests row, 0 if none yet
-	Priority      gate.Priority
-	Caller        gate.Caller
+	// SessionRepo is where a conflict with the default branch hands the coder
+	// the base ref (D-150, D-154); empty skips that.
+	SessionRepo string
+	PR          int // known PR number from the pull_requests row, 0 if none yet
+	Priority    gate.Priority
+	Caller      gate.Caller
 	// DeadlinePassed is set when the step's 35m ci deadline has passed: only
 	// then do "still running" and "quota wait" become ci_progress / lease_wait
 	// events (state-machine dims.counters.ci_extensions).
@@ -81,7 +88,7 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 	}
 	res := Result{PR: r.PR, Head: head}
 	if head != r.PushedHead { // D-119 2: an unchanged head needs no push and no ls-remote
-		tip, ev, err := pushBranch(ctx, env, r, head)
+		tip, ev, err := publish(ctx, env, r, head)
 		if err != nil {
 			return Result{}, err
 		}
@@ -157,6 +164,20 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 	}
 	res.Event = l1.Event
 	return res, nil
+}
+
+// publish sends a changed requirement branch: first the default branch is
+// merged into it when it moved on (D-154), then it is pushed. The event is a
+// conflict with the default branch or a refused push.
+func publish(ctx context.Context, env Env, r Request, head string) (string, *model.Event, error) {
+	if env.Mirror != nil {
+		tip, ev, err := syncBranch(ctx, env, r)
+		if err != nil || ev != nil {
+			return "", ev, err
+		}
+		head = tip
+	}
+	return pushBranch(ctx, env, r, head)
 }
 
 // pushBranch pushes the requirement branch and returns the head the Run goes on from. A push the
