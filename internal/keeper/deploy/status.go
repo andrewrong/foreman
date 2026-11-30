@@ -2,12 +2,7 @@ package deploy
 
 import (
 	"fmt"
-	"io"
-	"os"
-	"path/filepath"
 	"strings"
-
-	"github.com/andrewrong/foreman/internal/clock"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
@@ -42,18 +37,4 @@ func StatusText(m map[string]*services.Service) string {
 		b.WriteString("\n")
 	}
 	return b.String()
-}
-
-// Notifier writes owner notices to out and appends them to
-// <home>/keeper/notices.log.
-func Notifier(home string, out io.Writer, clk clock.Clock) func(string) {
-	return func(msg string) {
-		line := clk.Now().Format("2006-01-02 15:04:05 ") + msg + "\n"
-		_, _ = io.WriteString(out, line)
-		_ = os.MkdirAll(filepath.Join(home, "keeper"), 0o700)
-		if f, err := os.OpenFile(filepath.Join(home, "keeper", "notices.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
-			_, _ = f.WriteString(line)
-			f.Close()
-		}
-	}
 }

@@ -92,6 +92,8 @@ type Source struct {
 	// Tracking lists the tracking-only projects: their requirements have no
 	// steps, so their phase reads "tracking" instead of the derived one.
 	Tracking func() []string
+	// Keeper is what the keeper process calls (D-136); nil answers 501.
+	Keeper *KeeperHooks
 	// Loc decides "today" and "this week"; nil means time.Local.
 	Loc *time.Location
 }
@@ -210,6 +212,7 @@ func (s Source) Handler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(Reply{Message: msg})
 	})
+	s.mountKeeper(mux)
 	post(ResumePath, s.Resume)
 	post(CancelPath, s.Cancel)
 	var all func(ctx context.Context, _ string) (string, error)

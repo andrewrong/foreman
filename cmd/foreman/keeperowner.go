@@ -1,0 +1,34 @@
+package main
+
+import (
+	"context"
+
+	"github.com/andrewrong/foreman/internal/api/client"
+	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/notify/ask"
+)
+
+// socketOwner is deploy.Owner over foremand's Unix-socket API: foremand sends
+// the keeper's notices and asks to the owner and keeps the answers.
+type socketOwner struct{ socket string }
+
+func (o socketOwner) Notice(ctx context.Context, text string) error {
+	return client.KeeperNotice(ctx, o.socket, text)
+}
+
+func (o socketOwner) Ask(ctx context.Context, a ask.Ask) error {
+	k := server.KeeperAsk{ID: a.ID, Category: a.Category, Title: a.Title, Situation: a.Situation, What: a.What,
+		Changes: a.Changes, Checked: a.Checked, Recommended: a.Recommended}
+	for _, opt := range a.Options {
+		k.Options = append(k.Options, server.KeeperOption(opt))
+	}
+	return client.KeeperAsk(ctx, o.socket, k)
+}
+
+func (o socketOwner) Answer(ctx context.Context, id string) (string, error) {
+	return client.KeeperAnswer(ctx, o.socket, id)
+}
+
+func (o socketOwner) CI(ctx context.Context, repo, sha string) (string, error) {
+	return client.KeeperCI(ctx, o.socket, repo, sha)
+}

@@ -27,6 +27,8 @@ const (
 	// StopGrace is how long Stop waits after SIGTERM before SIGKILL.
 	StopGrace = 30 * time.Second
 	stopPoll  = 100 * time.Millisecond
+	// MaxHealthRestarts is the cap of restarts for failing health per hour.
+	MaxHealthRestarts = 2
 )
 
 // Backoff is the restart bookkeeping of one service.
@@ -76,6 +78,10 @@ type proc struct {
 	fresh   bool // first run of a new version
 	counted bool // the exit was handled
 	bo      Backoff
+	// failingSince is when the health check began to fail without a pass in
+	// between; healthRestarts are the times of restarts caused by it.
+	failingSince   time.Time
+	healthRestarts []time.Time
 }
 
 // Supervisor runs services as children, each in its own process group.
@@ -257,7 +263,11 @@ func (s *Supervisor) Reconcile(ctx context.Context, specs []Spec) {
 		s.mu.Lock()
 		p := s.get(spec.Name)
 		s.mu.Unlock()
-		if p.alive() || spec.OwnerStopped() {
+		if p.alive() {
+			s.watchHealth(ctx, p, spec, now)
+			continue
+		}
+		if spec.OwnerStopped() {
 			continue
 		}
 		if _, err := os.Stat(spec.Current()); err != nil { // not deployed yet
@@ -298,4 +308,42 @@ func (s *Supervisor) NextRestart(name string) time.Time {
 		return p.bo.Next()
 	}
 	return time.Time{}
+}
+
+// watchHealth restarts a live service whose health URL has been failing for
+// spec.RestartUnhealthy, at most MaxHealthRestarts per hour.
+func (s *Supervisor) watchHealth(ctx context.Context, p *proc, spec Spec, now time.Time) {
+	if spec.Health == "" || spec.RestartUnhealthy <= 0 {
+		return
+	}
+	if Healthy(ctx, spec.Health) {
+		p.failingSince = time.Time{}
+		return
+	}
+	if p.failingSince.IsZero() {
+		p.failingSince = now
+	}
+	if now.Sub(p.failingSince) < spec.RestartUnhealthy {
+		return
+	}
+	recent := p.healthRestarts[:0]
+	for _, t := range p.healthRestarts {
+		if now.Sub(t) < time.Hour {
+			recent = append(recent, t)
+		}
+	}
+	p.healthRestarts = recent
+	if len(recent) >= MaxHealthRestarts {
+		return
+	}
+	s.notify(fmt.Sprintf("服务 %s 健康检查已连续失败 %s，重启", spec.Name, spec.RestartUnhealthy))
+	s.Stop(spec.Name, StopGrace)
+	restarts := append(recent, now)
+	if err := s.Start(spec, false); err != nil {
+		s.notify(fmt.Sprintf("服务 %s 重启失败：%v", spec.Name, err))
+		return
+	}
+	s.mu.Lock()
+	s.procs[spec.Name].healthRestarts = restarts
+	s.mu.Unlock()
 }

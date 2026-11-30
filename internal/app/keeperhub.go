@@ -1,0 +1,58 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/forge/ops"
+	"github.com/andrewrong/foreman/internal/keeper/deploy"
+	"github.com/andrewrong/foreman/internal/notify/ask"
+	"github.com/andrewrong/foreman/internal/resource/gate"
+)
+
+// keeperHooks is what the keeper process may ask of foremand (D-136): send a
+// notice or a structured ask through the normal notify path (secrets-only
+// check, D-132), read an ask's answer back, and read the CI state of a commit
+// through forge. n is nil when notify is off: notices and asks are then
+// accepted and dropped, so the keeper does not retry forever; its own log
+// still has them.
+func (a *App) keeperHooks(n *notifyRun, home string) *server.KeeperHooks {
+	book := deploy.AskBook{Dir: deploy.AskBookDir(home)}
+	return &server.KeeperHooks{
+		Notice: func(ctx context.Context, text string) error {
+			if n == nil {
+				return nil
+			}
+			return n.sendText(ctx, text)
+		},
+		Ask: func(ctx context.Context, k server.KeeperAsk) error {
+			q := ask.Ask{ID: k.ID, HItem: "keeper", Subject: "keeper", What: k.What, Changes: k.Changes, Checked: k.Checked,
+				Category: k.Category, Title: k.Title, Situation: k.Situation, Recommended: k.Recommended}
+			for _, o := range k.Options {
+				q.Options = append(q.Options, ask.Option(o))
+			}
+			send, err := book.Open(q)
+			if err != nil || !send || n == nil {
+				return err
+			}
+			text, labels, err := q.CheckedTexts(n.check)
+			if err == nil {
+				err = n.tg.SendAsk(ctx, q, text, labels)
+			}
+			if err != nil {
+				return err
+			}
+			return book.MarkSent(q.ID)
+		},
+		Answer: func(_ context.Context, id string) (string, error) { return book.Answer(id) },
+		CI: func(ctx context.Context, repo, sha string) (string, error) {
+			owner, name, ok := strings.Cut(repo, "/")
+			if !ok || sha == "" {
+				return "", fmt.Errorf("ci: repo %q or commit %q is not valid", repo, sha)
+			}
+			return a.Ops.CITestState(ctx, ops.Call{Priority: gate.P1, Caller: gate.Caller{Role: "foreman"}}, ops.Repo{Owner: owner, Name: name}, sha)
+		},
+	}
+}

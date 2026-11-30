@@ -52,6 +52,10 @@ type Deployer struct {
 	Probes map[string]func(ctx context.Context) bool
 	Busy   map[string]func(ctx context.Context) (bool, error)
 	Check  map[string]func(ctx context.Context, release string) error
+	// Gate decides, per commit, whether a service may be deployed (foreman
+	// itself: CI green on the commit). Not ok means "not now": the keeper asks
+	// again later. Nil allows everything.
+	Gate func(ctx context.Context, s *services.Service, sha string) (ok bool, why string)
 	// StopGrace defaults to supervise.StopGrace.
 	StopGrace time.Duration
 
@@ -63,6 +67,10 @@ type Deployer struct {
 // Result is the outcome for one service.
 type Result struct {
 	Service, From, To, Result, Detail string
+	// Retry: skipped by the Gate; the same deploy should be tried again later.
+	// Hold: skipped because migrate_check found a pending migration; the owner
+	// decides.
+	Retry, Hold bool
 }
 
 func (d *Deployer) notify(format string, a ...any) {
@@ -84,7 +92,11 @@ func (d *Deployer) wait(ctx context.Context, dur time.Duration) error {
 }
 
 func spec(s *services.Service) supervise.Spec {
-	return supervise.Spec{Name: s.Name, Dir: s.Dir, Run: s.Run, Env: s.Env, Health: s.Health, LogMax: s.LogMax}
+	sp := supervise.Spec{Name: s.Name, Dir: s.Dir, Run: s.Run, Env: s.Env, Health: s.Health, LogMax: s.LogMax}
+	if !s.SettleIgnoreHlth { // its health says nothing about the process (pyside)
+		sp.RestartUnhealthy = s.RestartUnhealthy
+	}
+	return sp
 }
 
 // Spec is the supervisor's view of s.
@@ -151,10 +163,19 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 		return fail("%v", err)
 	}
 	var err error
-	if sha, err = d.prepare(ctx, s, sha); err != nil {
+	if sha, err = d.checkout(ctx, s, sha); err != nil {
 		return fail("%v", err)
 	}
 	res.To = sha
+	if d.Gate != nil && !manual {
+		if ok, why := d.Gate(ctx, s, sha); !ok {
+			res.Result, res.Detail, res.Retry = ResultSkipped, why, true
+			return res
+		}
+	}
+	if err := d.build1(ctx, s, sha); err != nil {
+		return fail("%v", err)
+	}
 	if sha == res.From && !manual {
 		res.Result, res.Detail = ResultSkipped, "已是当前版本"
 		return res
@@ -170,6 +191,12 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 			return fail("自检未通过：%v", err)
 		}
 	}
+	if len(s.MigrateCheck) > 0 && !manual {
+		if err := d.migrateCheck(ctx, s, sha); err != nil {
+			res.Result, res.Detail, res.Hold = ResultSkipped, err.Error(), true
+			return res
+		}
+	}
 	// A busy self (sessions running) must not be switched under: ask again,
 	// right before switching.
 	if err := d.waitIdle(ctx, s); err != nil {
@@ -178,22 +205,18 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 	return d.switchTo(ctx, s, res, sha)
 }
 
-// prepare checks the workspace out and builds, once per commit for services
-// with share_build.
-func (d *Deployer) prepare(ctx context.Context, s *services.Service, sha string) (string, error) {
-	sha, err := d.checkout(ctx, s, sha)
-	if err != nil {
-		return "", err
-	}
+// build1 builds the checked-out commit, once per commit for services with
+// share_build.
+func (d *Deployer) build1(ctx context.Context, s *services.Service, sha string) error {
 	if s.ShareBuild && d.built[s.Repo] == sha {
-		return sha, nil
+		return nil
 	}
 	delete(d.built, s.Repo)
 	if err := d.build(ctx, s); err != nil {
-		return "", err
+		return err
 	}
 	d.built[s.Repo] = sha
-	return sha, nil
+	return nil
 }
 
 // waitIdle runs busy_check until it does not report busy (exit 75).
@@ -392,4 +415,16 @@ func (d *Deployer) prune(s *services.Service) {
 			_ = os.RemoveAll(filepath.Join(rel, x.sha))
 		}
 	}
+}
+
+// migrateCheck runs s.MigrateCheck in the new release; any failure to report
+// "no migration pending" (non-zero exit, or not runnable) holds the deploy.
+func (d *Deployer) migrateCheck(ctx context.Context, s *services.Service, sha string) error {
+	cmd := exec.CommandContext(ctx, s.MigrateCheck[0], s.MigrateCheck[1:]...)
+	cmd.Dir = filepath.Join(s.Dir, "releases", sha)
+	cmd.Env = append(os.Environ(), "KEEPER_SERVICE="+s.Name, "KEEPER_SERVICE_DIR="+s.Dir)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("migrate_check 未通过（可能有待执行的数据库迁移）：%v：%s", err, tail(string(out), 200))
+	}
+	return nil
 }

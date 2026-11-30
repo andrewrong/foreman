@@ -39,6 +39,9 @@ type Spec struct {
 	Env    map[string]string
 	Health string // optional; an answering URL means somebody else runs it
 	LogMax int64
+	// RestartUnhealthy restarts a running service whose Health has failed for
+	// this long, at most MaxHealthRestarts an hour; zero turns it off.
+	RestartUnhealthy time.Duration
 }
 
 // Current is the directory the service runs in.

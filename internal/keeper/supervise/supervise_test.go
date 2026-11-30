@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -260,5 +261,67 @@ func TestSuperviseHealthyReadsTheStatusLine(t *testing.T) {
 	}
 	if Healthy(ctx, "http://example.com/health") || Healthy(ctx, "http://127.0.0.1:1/") {
 		t.Fatal("a foreign host or a closed port is not healthy")
+	}
+}
+
+func TestSuperviseRestartsUnhealthyService(t *testing.T) {
+	t.Parallel()
+	var sick atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if sick.Load() {
+			http.Error(w, "no", 500)
+		}
+	}))
+	defer srv.Close()
+	sp := spec(t, "svc", "block")
+	sp.Health, sp.RestartUnhealthy = srv.URL, 5*time.Minute
+	s, clk, notes := newSup()
+	t.Cleanup(func() { s.Stop("svc", 0) })
+	ctx := context.Background()
+	if err := s.Start(sp, false); err != nil {
+		t.Fatal(err)
+	}
+	pid0, _ := s.Running("svc")
+	step := func(d time.Duration) int {
+		clk.Advance(d)
+		s.Reconcile(ctx, []Spec{sp})
+		pid, _ := s.Running("svc")
+		return pid
+	}
+
+	if step(time.Minute) != pid0 {
+		t.Fatal("restarted a healthy service")
+	}
+	sick.Store(true)
+	step(0) // failures start counting
+	if step(4*time.Minute) != pid0 {
+		t.Fatal("restarted before restart_unhealthy elapsed")
+	}
+	sick.Store(false)
+	step(time.Minute) // a pass resets the clock
+	sick.Store(true)
+	step(0)
+	if step(4*time.Minute) != pid0 {
+		t.Fatal("a healthy answer in between did not reset the failure time")
+	}
+	pid1 := step(time.Minute)
+	if pid1 == pid0 || pid1 == 0 {
+		t.Fatalf("not restarted after 5m of failures (pid %d)", pid1)
+	}
+	step(0)
+	pid2 := step(5 * time.Minute)
+	if pid2 == pid1 || pid2 == 0 {
+		t.Fatal("second restart missing")
+	}
+	step(0)
+	if step(5*time.Minute) != pid2 {
+		t.Fatal("third restart within an hour must not happen")
+	}
+	step(0)
+	if pid3 := step(50 * time.Minute); pid3 == pid2 {
+		t.Fatal("restarts allowed again once the hour has passed")
+	}
+	if len(*notes) < 3 {
+		t.Fatalf("restarts not announced: %v", *notes)
 	}
 }

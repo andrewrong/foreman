@@ -2,9 +2,11 @@ package deploy
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,16 +14,81 @@ import (
 	"github.com/andrewrong/foreman/internal/notify/ask"
 )
 
-func newKeeper(r *rig, ss ...*services.Service) (*Keeper, *[]ask.Ask) {
+// fakeOwner stands in for foremand on the other side of the socket: it keeps
+// the notices and asks it was given and the answers the owner "tapped".
+type fakeOwner struct {
+	mu      sync.Mutex
+	down    bool
+	notices []string
+	asks    []ask.Ask
+	answers map[string]string
+	ci      string // CI state answered for every commit
+}
+
+func (o *fakeOwner) check() error {
+	if o.down {
+		return errors.New("foremand is not running")
+	}
+	return nil
+}
+
+func (o *fakeOwner) Notice(_ context.Context, t string) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if err := o.check(); err != nil {
+		return err
+	}
+	o.notices = append(o.notices, t)
+	return nil
+}
+
+func (o *fakeOwner) Ask(_ context.Context, a ask.Ask) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if err := o.check(); err != nil {
+		return err
+	}
+	for _, x := range o.asks {
+		if x.ID == a.ID {
+			return nil
+		}
+	}
+	o.asks = append(o.asks, a)
+	return nil
+}
+
+func (o *fakeOwner) Answer(_ context.Context, id string) (string, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.answers[id], o.check()
+}
+
+func (o *fakeOwner) CI(context.Context, string, string) (string, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.ci, o.check()
+}
+
+func (o *fakeOwner) set(f func()) { o.mu.Lock(); defer o.mu.Unlock(); f() }
+
+func (o *fakeOwner) asked() []ask.Ask {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return append([]ask.Ask(nil), o.asks...)
+}
+
+func newKeeper(r *rig, ss ...*services.Service) (*Keeper, *fakeOwner) {
 	m := map[string]*services.Service{}
 	for _, s := range ss {
 		m[s.Name] = s
 	}
-	var asked []ask.Ask
-	return &Keeper{Home: r.home, Clock: r.clk, Dep: r.dep, Sup: r.sup,
+	o := &fakeOwner{answers: map[string]string{}, ci: "green"}
+	out := &Outbox{Home: r.home, Clock: r.clk, Owner: o}
+	r.dep.Notify = out.Send
+	r.dep.Gate = OwnerGate(o)
+	return &Keeper{Home: r.home, Clock: r.clk, Dep: r.dep, Sup: r.sup, Owner: o, Out: out,
 		Services: func() (map[string]*services.Service, error) { return m, nil },
-		Ask:      func(_ context.Context, a ask.Ask) error { asked = append(asked, a); return nil },
-		Notify:   r.dep.Notify}, &asked
+		Notify:   out.Send}, o
 }
 
 func TestKeeperHoldPathAsksOwner(t *testing.T) {
@@ -31,51 +98,150 @@ func TestKeeperHoldPathAsksOwner(t *testing.T) {
 		s.DeployPaths = []string{"**/*.go"}
 		s.DeployHoldPaths = []string{"db/migrations/"}
 	})
-	k, asked := newKeeper(r, s)
+	k, owner := newKeeper(r, s)
 	ctx := context.Background()
 	r.commit("ok")
+	poll := func() {
+		t.Helper()
+		if err := k.Poll(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
 
+	// foremand is down when the merge is seen: the question waits, nothing deploys.
+	owner.set(func() { owner.down = true })
 	if err := Enqueue(r.home, Request{ID: "r1", Repo: "acme/app", Files: []string{"main.go", "db/migrations/001.sql"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := k.Poll(ctx); err != nil {
-		t.Fatal(err)
+	poll()
+	if len(owner.asked()) != 0 || r.builds() != 0 {
+		t.Fatal("asked through a dead foremand, or deployed a hold-path merge")
 	}
-	if r.builds() != 0 || CurrentSHA(s) != "" {
-		t.Fatal("a merge touching a hold path was deployed")
+	owner.set(func() { owner.down = false })
+	poll()
+	asks := owner.asked()
+	if len(asks) != 1 {
+		t.Fatalf("asks = %d, want 1 once foremand is back", len(asks))
 	}
-	if len(*asked) != 1 {
-		t.Fatalf("asks = %d, want 1", len(*asked))
-	}
-	a := (*asked)[0]
+	a := asks[0]
 	if err := a.Validate(); err != nil {
 		t.Fatalf("ask is not valid: %v", err)
 	}
 	if a.Category != "B" || a.Recommended != "wait" || !strings.Contains(a.Situation, "db/migrations/001.sql") {
 		t.Fatalf("ask: %+v", a)
 	}
-	if left, _ := os.ReadDir(inbox(r.home)); len(left) != 0 {
-		t.Fatalf("request left in the inbox: %v", left)
+	poll()
+	if r.builds() != 0 || len(owner.asked()) != 1 {
+		t.Fatal("deployed before the owner answered, or asked twice")
 	}
 
-	// Without the hold path the same service deploys by itself.
+	// "wait" leaves the service alone.
+	owner.set(func() { owner.answers[a.ID] = "wait" })
+	poll()
+	if r.builds() != 0 || CurrentSHA(s) != "" {
+		t.Fatal("deployed after the owner said wait")
+	}
+	if left, _ := os.ReadDir(k.holdsDir()); len(left) != 0 {
+		t.Fatalf("answered hold left behind: %v", left)
+	}
+
+	// "deploy" proceeds.
+	_ = Enqueue(r.home, Request{ID: "r2", Repo: "acme/app", Files: []string{"db/migrations/002.sql"}})
+	poll()
+	second := owner.asked()[1]
+	owner.set(func() { owner.answers[second.ID] = "deploy" })
+	poll()
+	if CurrentSHA(s) == "" {
+		t.Fatal("not deployed after the owner said deploy")
+	}
+
+	// Without the hold path the same service deploys by itself; unaffected
+	// changes and other repositories deploy nothing.
+	next := r.commit("ok", "n1")
+	_ = Enqueue(r.home, Request{ID: "r3", Repo: "acme/app", Files: []string{"main.go"}})
+	poll()
+	if len(owner.asked()) != 2 || CurrentSHA(s) != next {
+		t.Fatalf("clean merge not deployed (current %q)", CurrentSHA(s))
+	}
+	before := r.builds()
+	_ = Enqueue(r.home, Request{ID: "r4", Repo: "acme/app", Files: []string{"README.md"}})
+	_ = Enqueue(r.home, Request{ID: "r5", Repo: "acme/other", Files: []string{"main.go"}})
+	poll()
+	if r.builds() != before {
+		t.Fatal("deployed for an unaffected change")
+	}
+}
+
+func TestKeeperPendingMigrationAsksOwner(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	s := r.service("svc", func(s *services.Service) { s.MigrateCheck = []string{"sh", "-c", "exit 1"} })
+	k, owner := newKeeper(r, s)
+	ctx := context.Background()
+	sha := r.commit("ok")
+	_ = Enqueue(r.home, Request{ID: "r1", Repo: "acme/app", Files: []string{"main.go"}})
+	for range 2 {
+		if err := k.Poll(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asks := owner.asked()
+	if len(asks) != 1 || asks[0].Category != "B" || !strings.Contains(asks[0].Situation, "migrate_check") {
+		t.Fatalf("asks: %+v", asks)
+	}
+	if CurrentSHA(s) != "" {
+		t.Fatal("switched over a pending migration")
+	}
+	// The owner ran the migration and says deploy: the check is the owner's now.
+	owner.set(func() { owner.answers[asks[0].ID] = "deploy" })
+	if err := k.Poll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if CurrentSHA(s) != sha {
+		t.Fatalf("current %q, want %s", CurrentSHA(s), sha)
+	}
+	// A passing check deploys without asking.
+	s.MigrateCheck = []string{"true"}
+	next := r.commit("ok", "n1")
 	_ = Enqueue(r.home, Request{ID: "r2", Repo: "acme/app", Files: []string{"main.go"}})
 	if err := k.Poll(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if CurrentSHA(s) == "" || len(*asked) != 1 {
-		t.Fatalf("clean merge not deployed (current %q) or asked again", CurrentSHA(s))
+	if CurrentSHA(s) != next || len(owner.asked()) != 1 {
+		t.Fatalf("current %q, asks %d", CurrentSHA(s), len(owner.asked()))
 	}
+}
 
-	// A change outside deploy_paths, or another repository, deploys nothing.
-	before := r.builds()
-	_ = Enqueue(r.home, Request{ID: "r3", Repo: "acme/app", Files: []string{"README.md"}})
-	_ = Enqueue(r.home, Request{ID: "r4", Repo: "acme/other", Files: []string{"main.go"}})
-	if err := k.Poll(ctx); err != nil {
-		t.Fatal(err)
+func TestKeeperNoticesWaitForForeman(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	owner := &fakeOwner{answers: map[string]string{}}
+	var out strings.Builder
+	box := &Outbox{Home: r.home, Out: &out, Clock: r.clk, Owner: owner}
+	owner.down = true
+	box.Send("notice alpha")
+	r.clk.Advance(time.Second)
+	box.Send("notice beta")
+	box.Flush(context.Background())
+	if len(owner.notices) != 0 {
+		t.Fatal("delivered through a dead foremand")
 	}
-	if r.builds() != before {
-		t.Fatal("deployed for an unaffected change")
+	owner.set(func() { owner.down = false })
+	box.Flush(context.Background())
+	if len(owner.notices) != 2 || owner.notices[0] != "notice alpha" || owner.notices[1] != "notice beta" {
+		t.Fatalf("delivered %v, want both in order", owner.notices)
+	}
+	box.Flush(context.Background())
+	if len(owner.notices) != 2 {
+		t.Fatal("delivered twice")
+	}
+	log, _ := os.ReadFile(filepath.Join(r.home, "keeper", "notices.log"))
+	if strings.Count(string(log), "\n") != 2 || strings.Count(out.String(), "\n") != 2 {
+		t.Fatalf("log %q, out %q", log, out.String())
+	}
+	box.Send("live")
+	if len(owner.notices) != 3 {
+		t.Fatal("a reachable foremand gets the notice at once")
 	}
 }
 

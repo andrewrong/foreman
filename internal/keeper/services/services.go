@@ -35,27 +35,30 @@ type Service struct {
 	// Dir is the service directory (current, releases/, run/, logs/); it
 	// defaults to <home>/services/<name>, and a migrated service names the
 	// directory crew used so keeper takes over the same current.
-	Dir               string            `toml:"dir"`
-	Way               string            `toml:"way"`
-	Repo              string            `toml:"repo"`
-	Build             []string          `toml:"build"`
-	Artifacts         []string          `toml:"artifacts"`
-	Run               []string          `toml:"run"`
-	Env               map[string]string `toml:"env"`
-	Health            string            `toml:"health"`
-	Boot              bool              `toml:"boot"`
-	Deploy            string            `toml:"deploy"`
-	DeployPaths       []string          `toml:"deploy_paths"`
-	DeployHoldPaths   []string          `toml:"deploy_hold_paths"`
-	BusyCheck         []string          `toml:"busy_check"`
-	SettleWaitS       string            `toml:"settle_wait"`
-	SettleEveryS      string            `toml:"settle_every"`
-	SettleOK          int               `toml:"settle_ok"`
-	RestartUnhealthyS string            `toml:"restart_unhealthy"`
-	Keep              int               `toml:"keep"`
-	ShareBuild        bool              `toml:"share_build"`
-	SettleIgnoreHlth  bool              `toml:"settle_ignore_health"`
-	LogMax            int64             `toml:"log_max"`
+	Dir             string            `toml:"dir"`
+	Way             string            `toml:"way"`
+	Repo            string            `toml:"repo"`
+	Build           []string          `toml:"build"`
+	Artifacts       []string          `toml:"artifacts"`
+	Run             []string          `toml:"run"`
+	Env             map[string]string `toml:"env"`
+	Health          string            `toml:"health"`
+	Boot            bool              `toml:"boot"`
+	Deploy          string            `toml:"deploy"`
+	DeployPaths     []string          `toml:"deploy_paths"`
+	DeployHoldPaths []string          `toml:"deploy_hold_paths"`
+	BusyCheck       []string          `toml:"busy_check"`
+	// MigrateCheck runs in the new release before the switch; a non-zero exit
+	// means a migration is pending, so the owner is asked (like a hold path).
+	MigrateCheck      []string `toml:"migrate_check"`
+	SettleWaitS       string   `toml:"settle_wait"`
+	SettleEveryS      string   `toml:"settle_every"`
+	SettleOK          int      `toml:"settle_ok"`
+	RestartUnhealthyS string   `toml:"restart_unhealthy"`
+	Keep              int      `toml:"keep"`
+	ShareBuild        bool     `toml:"share_build"`
+	SettleIgnoreHlth  bool     `toml:"settle_ignore_health"`
+	LogMax            int64    `toml:"log_max"`
 
 	SettleWait, SettleEvery, RestartUnhealthy time.Duration `toml:"-"`
 	// Ref is the branch to deploy from; empty means the repository's default

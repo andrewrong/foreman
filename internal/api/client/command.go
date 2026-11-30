@@ -47,37 +47,49 @@ func Onboard(ctx context.Context, socket, project string) (string, error) {
 }
 
 func post(ctx context.Context, socket, path string, body any) (string, error) {
+	var r server.Reply
+	if err := call(ctx, socket, http.MethodPost, path, body, &r); err != nil {
+		return "", err
+	}
+	return r.Message, nil
+}
+
+// call sends one request over the socket and decodes the JSON reply into out.
+func call(ctx context.Context, socket, method, path string, body, out any) error {
 	hc := &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
 		},
 	}}
 	defer hc.CloseIdleConnections()
-	raw, err := json.Marshal(body)
-	if err != nil {
-		return "", err
+	var rd io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		rd = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://foreman"+path, bytes.NewReader(raw))
+	req, err := http.NewRequestWithContext(ctx, method, "http://foreman"+path, rd)
 	if err != nil {
-		return "", err
+		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := hc.Do(req)
 	if err != nil {
 		var op *net.OpError
 		if errors.As(err, &op) && op.Op == "dial" {
-			return "", ErrDaemonDown
+			return ErrDaemonDown
 		}
-		return "", err
+		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return "", fmt.Errorf("daemon refused (%s): %s", resp.Status, bytes.TrimSpace(msg))
+		return fmt.Errorf("daemon refused (%s): %s", resp.Status, bytes.TrimSpace(msg))
 	}
-	var r server.Reply
-	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
-		return "", fmt.Errorf("decode reply: %w", err)
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return fmt.Errorf("decode reply: %w", err)
 	}
-	return r.Message, nil
+	return nil
 }

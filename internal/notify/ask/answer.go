@@ -2,6 +2,7 @@ package ask
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 )
@@ -15,6 +16,9 @@ type Deliver func(ctx context.Context, reqID, askID, option string) error
 type Answerer struct {
 	Store   Store
 	Deliver Deliver
+	// Fallback handles taps on ids the store does not know: the asks of other
+	// parts of foreman that keep their own record (the keeper's, D-136).
+	Fallback func(ctx context.Context, askID, option string) (Result, error)
 }
 
 // Result is what a tap led to.
@@ -42,6 +46,9 @@ func (r Result) Summary() string {
 // is not an error: it is reported as stale so the message can be closed.
 func (a Answerer) Answer(ctx context.Context, askID, option string) (Result, error) {
 	row, err := a.Store.Get(ctx, askID)
+	if errors.Is(err, ErrUnknownAsk) && a.Fallback != nil {
+		return a.Fallback(ctx, askID, option)
+	}
 	if err != nil {
 		return Result{}, err
 	}

@@ -14,7 +14,6 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
-	"github.com/andrewrong/foreman/internal/notify/ask"
 )
 
 // Request is one deploy trigger, a file in <home>/keeper/inbox. foremand
@@ -65,8 +64,10 @@ type Keeper struct {
 	Dep      *Deployer
 	Sup      *supervise.Supervisor
 	Services func() (map[string]*services.Service, error)
-	// Ask delivers the owner's question when a merge touches a hold path.
-	Ask    func(ctx context.Context, a ask.Ask) error
+	// Owner takes questions and notices to the owner (nil: log only); Out is
+	// the notice outbox the Notify func of the other parts writes to.
+	Owner  Owner
+	Out    *Outbox
 	Notify func(string)
 	// SelfBin is the binary the keeper runs from after an update; when its
 	// file changes the keeper executes it again (nothing deploying).
@@ -75,6 +76,7 @@ type Keeper struct {
 	Tick    time.Duration
 
 	selfID string
+	pend   map[string]*pending // deploys the Gate said not yet to
 }
 
 func fileID(p string) string {
@@ -131,9 +133,14 @@ func (k *Keeper) Poll(ctx context.Context) error {
 		return fmt.Errorf("services.toml: %w", err)
 	}
 	all := sorted(m)
+	if k.Out != nil {
+		k.Out.Flush(ctx)
+	}
 	if err := k.drain(ctx, m, all); err != nil {
 		return err
 	}
+	k.processHolds(ctx, m)
+	k.retryPending(ctx, m)
 	var specs []supervise.Spec
 	for _, s := range all {
 		if s.Boot {
@@ -184,7 +191,7 @@ func (k *Keeper) handle(ctx context.Context, r Request, m map[string]*services.S
 			k.notify("foreman deploy：没有声明的服务 %s", r.Service)
 			return
 		}
-		k.Dep.Deploy(ctx, []*services.Service{s}, r.SHA, true)
+		k.after(ctx, k.Dep.Deploy(ctx, []*services.Service{s}, r.SHA, true), m)
 		return
 	}
 	var auto []*services.Service
@@ -200,40 +207,10 @@ func (k *Keeper) handle(ctx context.Context, r Request, m map[string]*services.S
 		case services.Auto:
 			auto = append(auto, s)
 		case services.Hold:
-			a := HoldAsk(s, r.ID, hits)
-			if err := a.Validate(); err != nil {
-				k.notify("keeper：部署询问无效：%v", err)
-			} else if k.Ask != nil {
-				if err := k.Ask(ctx, a); err != nil {
-					k.notify("keeper：部署询问发送失败：%v", err)
-				}
-			}
+			k.openHold(s, r.ID, "已合并的改动命中 deploy_hold_paths："+strings.Join(hits, "、"))
 		}
 	}
 	if len(auto) > 0 {
-		k.Dep.Deploy(ctx, auto, r.SHA, false)
-	}
-}
-
-// HoldAsk is the structured question (D-134, category B: data) for a merge
-// that touches deploy_hold_paths. The service is not deployed until the owner
-// runs `foreman deploy <service>`.
-func HoldAsk(s *services.Service, reqID string, hits []string) ask.Ask {
-	shown := hits
-	if len(shown) > 3 {
-		shown = append(append([]string{}, hits[:3]...), fmt.Sprintf("等 %d 个文件", len(hits)))
-	}
-	return ask.Ask{
-		ID: "deploy-" + s.Name + "-" + reqID, HItem: "keeper", Subject: s.Name, Category: "B",
-		Title:     fmt.Sprintf("要部署 %s 吗？合并改动了数据库迁移", s.Name),
-		Situation: fmt.Sprintf("已合并的改动命中 %s 的 deploy_hold_paths：%s。迁移不由 keeper 执行，部署前需要你确认数据已就绪。", s.Name, strings.Join(shown, "、")),
-		What:      "合并改动命中 deploy_hold_paths，keeper 没有自动部署 " + s.Name,
-		Changes:   "选部署：你运行 foreman deploy " + s.Name + " 后 keeper 构建并切换；选等一等：服务保持当前版本",
-		Checked:   "只比对了合并改动的文件路径",
-		Options: []ask.Option{
-			{ID: "deploy", Label: "部署", Effect: "你运行 foreman deploy " + s.Name + " 后构建并切换，失败自动回滚"},
-			{ID: "wait", Label: "等一等", Effect: "保持当前版本，不部署；之后可随时手动部署"},
-		},
-		Recommended: "wait",
+		k.after(ctx, k.Dep.Deploy(ctx, auto, r.SHA, false), m)
 	}
 }

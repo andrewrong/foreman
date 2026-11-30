@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/api/server"
 	"io"
 	"os"
 	"path/filepath"
@@ -14,7 +15,6 @@ import (
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
-	"github.com/andrewrong/foreman/internal/notify/ask"
 )
 
 // loadKeeperServices is services.toml plus the built-in foreman service (when
@@ -97,23 +97,21 @@ func RunKeeper(ctx context.Context, home string, stdout, stderr io.Writer) int {
 	}
 	defer lock.Close()
 	clk := clock.Real()
-	notify := deploy.Notifier(home, stdout, clk)
-	sup := &supervise.Supervisor{Clock: clk, SecretsDir: eff.Runtime.SecretsDir, Notify: notify}
-	dep := &deploy.Deployer{Home: home, Clock: clk, Sup: sup, Notify: notify}
+	owner := socketOwner{socket: server.SocketPath(home)}
+	out := &deploy.Outbox{Home: home, Out: stdout, Clock: clk, Owner: owner}
+	sup := &supervise.Supervisor{Clock: clk, SecretsDir: eff.Runtime.SecretsDir, Notify: out.Send}
+	dep := &deploy.Deployer{Home: home, Clock: clk, Sup: sup, Notify: out.Send, Gate: deploy.OwnerGate(owner)}
 	if self := all[deploy.SelfName]; self != nil {
 		deploy.SelfHooks(dep, self)
 	}
-	k := &deploy.Keeper{Home: home, Clock: clk, Dep: dep, Sup: sup, Notify: notify,
+	k := &deploy.Keeper{Home: home, Clock: clk, Dep: dep, Sup: sup, Owner: owner, Out: out, Notify: out.Send,
 		Services: func() (map[string]*services.Service, error) {
 			m, err := loadKeeperServices(home)
 			if err == nil && m[deploy.SelfName] != nil && all[deploy.SelfName] != nil {
 				m[deploy.SelfName] = all[deploy.SelfName] // keep the one with hooks
 			}
 			return m, err
-		},
-		// Telegram delivery of this question needs foremand's sender (open
-		// item); until then it reaches the owner through the keeper's output.
-		Ask: func(_ context.Context, a ask.Ask) error { notify(a.Text()); return nil }}
+		}}
 	if self := all[deploy.SelfName]; self != nil {
 		k.SelfBin = filepath.Join(self.Dir, "current", "bin", "foreman")
 	}

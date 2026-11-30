@@ -118,3 +118,69 @@ func TestSelfDeploysFromDevBranchNotMain(t *testing.T) {
 		t.Fatalf("deployed %s, want the dev/v1 head %s (main is %s)", res.To, dev, mainHead)
 	}
 }
+
+func TestSelfDeploysOnlyOnGreenCI(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	runGit(t, r.remote, "checkout", "-q", "-b", SelfRef)
+	s := Self(r.home, "acme/foreman")
+	s.Build = []string{"sh", "-c", "mkdir -p bin && cp foreman bin/foreman && chmod +x bin/foreman"}
+	k, owner := newKeeper(r, s)
+	SelfHooks(r.dep, s)
+	t.Cleanup(func() { r.sup.Stop(s.Name, 0) })
+	ctx := context.Background()
+	head := commitForeman(r, "ok")
+	_ = Enqueue(r.home, Request{ID: "m1", Repo: "acme/foreman", Files: []string{"main.go"}})
+	poll := func() {
+		t.Helper()
+		if err := k.Poll(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, state := range []string{"pending", "failed", "none"} {
+		owner.set(func() { owner.ci = state })
+		poll()
+		r.clk.Advance(RetryEvery)
+		poll()
+		if CurrentSHA(s) != "" || r.builds() != 0 {
+			t.Fatalf("deployed a commit whose CI is %s", state)
+		}
+	}
+	owner.set(func() { owner.ci = "green" })
+	poll() // the retry is not due yet
+	if CurrentSHA(s) != "" {
+		t.Fatal("retried before the retry interval")
+	}
+	r.clk.Advance(RetryEvery)
+	poll()
+	if CurrentSHA(s) != head {
+		t.Fatalf("current %q after CI turned green, want %s", CurrentSHA(s), head)
+	}
+
+	// An unreachable CI answer is "unknown": not deployed either.
+	next := commitForeman(r, "ok")
+	owner.set(func() { owner.down = true })
+	_ = Enqueue(r.home, Request{ID: "m2", Repo: "acme/foreman", Files: []string{"main.go"}})
+	poll()
+	r.clk.Advance(RetryEvery)
+	poll()
+	if CurrentSHA(s) == next {
+		t.Fatal("deployed with CI state unknown")
+	}
+	owner.set(func() { owner.down = false })
+	r.clk.Advance(RetryEvery)
+	poll()
+	if CurrentSHA(s) != next {
+		t.Fatalf("not deployed once CI could be read (current %q)", CurrentSHA(s))
+	}
+
+	// The owner's own deploy is not gated.
+	owner.set(func() { owner.ci = "failed" })
+	manual := commitForeman(r, "ok")
+	_ = Enqueue(r.home, Request{Service: "foreman", Manual: true})
+	poll()
+	if CurrentSHA(s) != manual {
+		t.Fatalf("manual deploy blocked by the gate (current %q)", CurrentSHA(s))
+	}
+}

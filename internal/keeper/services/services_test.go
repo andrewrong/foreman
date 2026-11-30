@@ -90,3 +90,23 @@ func TestServicesDecide(t *testing.T) {
 		t.Error("deploy=owner must never auto deploy")
 	}
 }
+
+func TestServicesCrewFields(t *testing.T) {
+	t.Parallel()
+	text := strings.Replace(good, "boot = true", `boot = true
+migrate_check = ["./bin/tool", "migrate", "--check"]
+restart_unhealthy = "10m"`, 1)
+	all, err := Parse("/h", text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := all["serve"]; len(s.MigrateCheck) != 3 || s.RestartUnhealthy != 10*time.Minute {
+		t.Fatalf("%+v", s)
+	}
+	// Keys of crew's file that keeper does not take stay refused.
+	for _, key := range []string{`why = "x"`, `beat = "1m"`, `open_ports = [1]`, `secrets = ["a"]`, `absent = true`} {
+		if _, err := Parse("/h", strings.Replace(good, "boot = true", key, 1)); err == nil || !strings.Contains(err.Error(), "unknown key") {
+			t.Errorf("%s: err = %v", key, err)
+		}
+	}
+}
