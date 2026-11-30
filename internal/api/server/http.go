@@ -62,6 +62,9 @@ type Source struct {
 	// Breaker returns why the global circuit breaker is open (D-110 1), "" when
 	// it is closed.
 	Breaker func() string
+	// Resources returns the shared-resource levels and alerts (D-120 2); nil
+	// when the daemon has none to show.
+	Resources func(ctx context.Context) *Resources
 	// Resume and Cancel answer a requirement's open hold ask with resume or
 	// drop (D-110 3); ResumeAll closes the breaker. Each returns the line
 	// to show the caller; an error is a refusal. A nil func answers 501.
@@ -102,6 +105,9 @@ func (s Source) Snapshot(ctx context.Context) (Status, error) {
 	}
 	if s.Breaker != nil {
 		st.Breaker = s.Breaker()
+	}
+	if s.Resources != nil {
+		st.Resources = s.Resources(ctx)
 	}
 	return st, nil
 }

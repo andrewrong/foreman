@@ -449,7 +449,6 @@ not_testable_or_v2:
 - 'D-023 (phase: v2)'
 - 'D-028 (none: 交付流程，记录在 docs/reviews/)'
 not_in_code:
-- test:abnormal-usage-alerts-owner
 - test:acceptance-executed-in-check
 - test:access-request-routing
 - test:backup-rotation

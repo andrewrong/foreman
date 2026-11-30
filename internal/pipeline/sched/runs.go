@@ -71,6 +71,7 @@ func (s *Scheduler) endRun(ctx context.Context, runID string, ev model.Event) er
 	})
 	if err == nil {
 		s.logRunEnd(runID, ev)
+		s.recordUsage(ctx, runID, ev.Usage)
 	}
 	return err
 }

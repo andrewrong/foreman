@@ -79,6 +79,10 @@ type Deps struct {
 	// remote branch that could not be deleted after the merge, D-094).
 	Logf func(format string, args ...any)
 
+	// Usage, if set, receives the model usage of every ended Run for the
+	// hourly resource history (D-120 1).
+	Usage UsageRecorder
+
 	// OnTransition, if set, sees every applied Transition (tests log RowIDs).
 	OnTransition func(stepID string, ev state.Event, out state.Outcome)
 
@@ -303,11 +307,12 @@ func (s *Scheduler) dispatch(ctx context.Context) (bool, error) {
 		if err != nil {
 			return progressed, err
 		}
-		over, err := s.overBudget(ctx, req)
+		over, ask, err := s.overBudget(ctx, req)
 		if err != nil {
 			return progressed, err
 		}
 		ev, lease, err := s.dispatchEvent(ctx, st, req, all, over)
+		ev.Ask = ask
 		if err != nil {
 			return progressed, err
 		}

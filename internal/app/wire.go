@@ -23,6 +23,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/resource/gate"
+	"github.com/andrewrong/foreman/internal/resource/history"
 	"github.com/andrewrong/foreman/internal/resource/meter"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
@@ -111,8 +112,10 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	if cfg.Workers > 0 { // parallel.workers is global: one session slot per worker, whatever the project
 		mc.SessionSlots = int64(cfg.Workers)
 	}
+	a.History = history.New(a.Stores.Global, cfg.Clock)
+	a.Watch = &history.Watcher{Hist: a.History, Meters: a.Meters, Config: mc, Clock: cfg.Clock}
 	var err error
-	if a.Gate, err = NewGate(gate.Options{Clock: cfg.Clock, Config: mc, Meters: a.Meters, Ledger: cfg.Ledger}); err != nil {
+	if a.Gate, err = NewGate(gate.Options{Clock: cfg.Clock, Config: mc, Meters: a.Meters, Ledger: cfg.Ledger, Recorder: a.History}); err != nil {
 		return err
 	}
 	c := client.New(client.Config{BaseURL: cfg.GitHubBase, Token: cfg.GitHubToken, Meters: a.Meters, Clock: cfg.Clock,
@@ -172,7 +175,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	a.Sched, err = sched.New(sched.Deps{
 		DB: a.Stores.Work, Engine: a.Engine, Clock: cfg.Clock, Gate: a.Gate, Meters: a.Meters,
 		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: launchProcs{}, Halted: a.breaker.Halted,
-		IntakeModel: intakeModel(cfg), Constitution: cfg.Constitution, OnTransition: cfg.OnTransition, Logf: cfg.Logf, Log: cfg.Log,
+		Usage: a.History, IntakeModel: intakeModel(cfg), Constitution: cfg.Constitution, OnTransition: cfg.OnTransition, Logf: cfg.Logf, Log: cfg.Log,
 	})
 	return err
 }

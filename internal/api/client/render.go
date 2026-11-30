@@ -55,6 +55,7 @@ func Render(st server.Status, loc *time.Location) string {
 	}
 
 	projectSections(&b, st)
+	resourceSection(&b, st, loc)
 
 	b.WriteString("\ncost (USD, local time, week starts Monday)\n")
 	fmt.Fprintf(&b, "  today  $%.2f  (%d runs)\n", st.Cost.TodayUSD, st.Cost.TodayRuns)

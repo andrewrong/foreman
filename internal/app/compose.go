@@ -21,6 +21,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/resource/gate"
+	"github.com/andrewrong/foreman/internal/resource/history"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/resource/meter"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
@@ -137,8 +138,12 @@ type App struct {
 	Engine *state.Engine
 	Gate   *gate.Gate
 	Meters *meter.Store
-	Ops    *ops.Ops
-	Git    *wsgit.Runner
+	// History writes the hourly resource_usage rows and Watch raises the
+	// resource alerts from them (D-120).
+	History *history.History
+	Watch   *history.Watcher
+	Ops     *ops.Ops
+	Git     *wsgit.Runner
 	// Project is the first project; its Mirror, Integ, ProjectID and CacheDir
 	// are promoted, so a single-project caller reads them off the App.
 	*Project
