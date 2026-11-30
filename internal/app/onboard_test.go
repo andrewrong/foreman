@@ -1,0 +1,217 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"encoding/base64"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/forge/ops"
+	"github.com/andrewrong/foreman/internal/resource/ledger"
+	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
+)
+
+const scanWorkflow = "on:\n  pull_request:\njobs:\n  s:\n    steps:\n      - uses: gitleaks/gitleaks-action@v2\n"
+
+// workflowHub is a fake GitHub whose .github/workflows holds the given files.
+type workflowHub struct {
+	mu    sync.Mutex
+	files map[string]string
+	srv   *httptest.Server
+}
+
+func newWorkflowHub(t *testing.T) *workflowHub {
+	t.Helper()
+	h := &workflowHub{files: map[string]string{}}
+	h.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		const dir = "/contents/.github/workflows"
+		_, rest, isContents := strings.Cut(r.URL.Path, dir)
+		switch {
+		case isContents && rest == "" && len(h.files) > 0:
+			var list []string
+			for name := range h.files {
+				list = append(list, `{"name":"`+name+`","type":"file","path":".github/workflows/`+name+`"}`)
+			}
+			_, _ = io.WriteString(w, "["+strings.Join(list, ",")+"]")
+		case isContents && strings.HasPrefix(rest, "/") && h.files[rest[1:]] != "":
+			_, _ = io.WriteString(w, `{"name":"`+rest[1:]+`","type":"file","encoding":"base64","content":"`+base64.StdEncoding.EncodeToString([]byte(h.files[rest[1:]]))+`"}`)
+		case isContents:
+			http.NotFound(w, r)
+		default:
+			_, _ = io.WriteString(w, `{"resources":{"core":{"limit":5000,"remaining":5000,"reset":1800003600},"graphql":{"limit":5000,"remaining":5000,"reset":1800003600}}}`)
+		}
+	}))
+	t.Cleanup(h.srv.Close)
+	return h
+}
+
+func (h *workflowHub) set(name, text string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if text == "" {
+		delete(h.files, name)
+		return
+	}
+	h.files[name] = text
+}
+
+func composeP(t *testing.T, hub *workflowHub, home string) *App {
+	t.Helper()
+	cfg := Config{Home: home, Project: "p", Remote: seedRemote(t, shortHome(t)), Repo: ops.Repo{Owner: "acme", Name: "widgets"},
+		GitHubBase: hub.srv.URL, GitHubToken: "test-token", Clock: clock.NewFake(time.Unix(1_800_000_000, 0)), Harness: "scripted",
+		Models:     map[string]string{},
+		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
+		Path:       wsgit.SystemPath(), Ledger: ledger.New()}
+	a, err := Compose(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.Close() })
+	return a
+}
+
+func failedIDs(a *App) []string {
+	var ids []string
+	for _, r := range a.Onboard.Failures("p") {
+		ids = append(ids, r.ID)
+	}
+	return ids
+}
+
+func onboardAgain(t *testing.T, a *App) {
+	t.Helper()
+	if _, err := a.OnboardCommand(context.Background(), "p"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeTerms(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// test:project-not-served-without-privacy-config (D-127, D-133): a project is
+// served only while OB-4..OB-8 pass. Terms files are created from a comment-only
+// template and never overwritten; a missing secret-scan workflow (OB-7) and a
+// hit of the terms lists in the default branch (OB-8, global or project list)
+// each stop the project; everything else in the baseline is only reported.
+func TestProjectNotServedWithoutPrivacyConfig(t *testing.T) {
+	hub := newWorkflowHub(t)
+	home := shortHome(t)
+	a := composeP(t, hub, home)
+	global, project := TermsPath(home), ProjectTermsPath(home, "p")
+
+	// No workflow: OB-7 fails and the project is not served; the lists were
+	// created (0600), are comment-only and so unconfirmed, which does not block.
+	if a.Onboard.Served("p") || !slices.Equal(failedIDs(a), []string{"OB-7"}) {
+		t.Fatalf("served = %v, failed = %v; want unserved with OB-7 failing", a.Onboard.Served("p"), failedIDs(a))
+	}
+	for _, path := range []string{global, project} {
+		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+			t.Fatalf("terms file %s: %v, %v; want it created with mode 0600", filepath.Base(path), fi, err)
+		}
+	}
+	if len(a.OnboardLines()) == 0 {
+		t.Error("status shows nothing for an unserved project")
+	}
+
+	// The owner adds the workflow: served, with the two lists unconfirmed.
+	hub.set("secrets.yml", scanWorkflow)
+	onboardAgain(t, a)
+	if !a.Onboard.Served("p") {
+		t.Fatalf("with a secret-scan workflow the project is still unserved: %v", failedIDs(a))
+	}
+	var unconfirmed []string
+	err := a.Stores.Global.Read(context.Background(), func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT ob_id FROM onboarding_checks WHERE project = 'p' AND status = 'unconfirmed' ORDER BY ob_id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			unconfirmed = append(unconfirmed, id)
+		}
+		return rows.Err()
+	})
+	if err != nil || !slices.Equal(unconfirmed, []string{"OB-4", "OB-5"}) {
+		t.Fatalf("recorded unconfirmed = %v, %v; want OB-4 and OB-5", unconfirmed, err)
+	}
+	var files int
+	if err := a.Stores.Global.Read(context.Background(), func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT files FROM onboarding_baseline WHERE project = 'p'`).Scan(&files)
+	}); err != nil || files == 0 {
+		t.Fatalf("baseline record: %d files, %v", files, err)
+	}
+
+	// A hand-written comment-only project list is left as it is.
+	writeTerms(t, project, "# owner's note\n")
+	onboardAgain(t, a)
+	if raw, _ := os.ReadFile(project); string(raw) != "# owner's note\n" {
+		t.Fatalf("an existing project list was rewritten: %q", raw)
+	}
+
+	// A global term found in the default branch (README holds "demo") blocks,
+	// whatever the project list holds; deleting the term releases the project.
+	writeTerms(t, global, "demo\n")
+	onboardAgain(t, a)
+	if a.Onboard.Served("p") || !slices.Equal(failedIDs(a), []string{"OB-8"}) {
+		t.Fatalf("global term hit: served = %v, failed = %v; want OB-8 failing", a.Onboard.Served("p"), failedIDs(a))
+	}
+	writeTerms(t, global, "# none\n")
+	onboardAgain(t, a)
+	if !a.Onboard.Served("p") {
+		t.Fatalf("after the owner removed the term the project is unserved: %v", failedIDs(a))
+	}
+
+	// The project list adds to the global one.
+	writeTerms(t, project, "demo\n")
+	onboardAgain(t, a)
+	if a.Onboard.Served("p") || !slices.Equal(failedIDs(a), []string{"OB-8"}) {
+		t.Fatalf("project term hit: served = %v, failed = %v", a.Onboard.Served("p"), failedIDs(a))
+	}
+
+	// A workflow without a secret scan does not count; the report is by OB id.
+	writeTerms(t, project, "# none\n")
+	hub.set("secrets.yml", "on:\n  push:\njobs:\n  t:\n    steps:\n      - run: go test ./...\n")
+	onboardAgain(t, a)
+	if a.Onboard.Served("p") || !slices.Equal(failedIDs(a), []string{"OB-7"}) {
+		t.Fatalf("workflow without a scan: served = %v, failed = %v", a.Onboard.Served("p"), failedIDs(a))
+	}
+}
+
+// An unreadable terms list fails closed: OB-4 or OB-5 fails and the project is
+// not served, rather than being scanned with no terms.
+func TestUnreadableTermsListStopsProject(t *testing.T) {
+	hub := newWorkflowHub(t)
+	hub.set("secrets.yml", scanWorkflow)
+	home := shortHome(t)
+	a := composeP(t, hub, home)
+	if !a.Onboard.Served("p") {
+		t.Fatalf("baseline setup: unserved: %v", failedIDs(a))
+	}
+	if err := os.Chmod(ProjectTermsPath(home, "p"), 0); err != nil {
+		t.Fatal(err)
+	}
+	onboardAgain(t, a)
+	if a.Onboard.Served("p") {
+		t.Fatal("an unreadable project list must stop the project")
+	}
+}

@@ -1,0 +1,327 @@
+package recover
+
+// Project onboarding, the privacy part (spec/design/onboarding.yaml OB-4..OB-8,
+// D-127, D-133): the checks, their record in global.db and the answer to "is
+// this project served". The scheduler asks Served before it dispatches,
+// reconciles or pushes anything for a project. The other OB items are listed
+// as not yet checked and never block.
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
+)
+
+// Statuses of an onboarding check.
+const (
+	ObPass        = "pass"
+	ObFail        = "fail"        // the project is not served
+	ObUnconfirmed = "unconfirmed" // passes, but the owner has not confirmed the list (D-133)
+	ObUnchecked   = "unchecked"   // not implemented yet: reported, never blocks
+)
+
+// Recheck periods: a project that is not served is looked at again soon (the
+// owner may have fixed it, GitHub may have been unreachable); a served one
+// once a day (onboarding.yaml).
+const (
+	ObRetryAfter   = 5 * time.Minute
+	ObRecheckAfter = 24 * time.Hour
+)
+
+// ObResult is the outcome of one check. Detail names files, rules and counts,
+// never matched text.
+type ObResult struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	Detail string `json:"detail"`
+	Actor  string `json:"actor"` // who must act when Status is not pass
+}
+
+// ObTarget is one project to check. The functions are injected by the
+// composition root (forge and git are not this package's to import).
+type ObTarget struct {
+	Project string
+	// Tracking marks a tracking-only project: OB-8 is skipped (D-133).
+	Tracking bool
+	// GlobalTerms and ProjectTerms are the terms files (CF-13, D-127 2).
+	GlobalTerms, ProjectTerms string
+	// Workflows reads the files of .github/workflows at the default branch
+	// (OB-7); nil or an error fails the check.
+	Workflows func(ctx context.Context) (map[string]string, error)
+	// Scan scans the default branch of the project with the given terms
+	// (OB-8); nil fails the check.
+	Scan func(ctx context.Context, terms []string) (privguard.Baseline, error)
+}
+
+type obState struct {
+	results  []ObResult
+	baseline *privguard.Baseline
+	at       time.Time
+}
+
+// Onboarding keeps the latest results of every project it checked.
+type Onboarding struct {
+	DB    *sqlite.DB // global.db
+	Clock clock.Clock
+
+	run   sync.Mutex // one check at a time
+	mu    sync.Mutex // guards state
+	state map[string]*obState
+}
+
+// notYetChecked are the OB items outside this task: listed, not enforced.
+func notYetChecked() []string {
+	return []string{"OB-1", "OB-2", "OB-3", "OB-9", "OB-10", "OB-11", "OB-12", "OB-13", "OB-14", "OB-15", "OB-16", "OB-17", "OB-18"}
+}
+
+// Check runs OB-4..OB-8 for t, replaces the project's record and returns the
+// results. A failed record write is returned as the error; the in-memory
+// result, which decides Served, is kept regardless.
+func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) {
+	o.run.Lock()
+	defer o.run.Unlock()
+	var res []ObResult
+	res = append(res, o.termsCheck("OB-4", "全局敏感词表", t.GlobalTerms, privguard.GlobalTermsTemplate, "owner 补充内容"))
+	res = append(res, o.termsCheck("OB-5", "项目敏感词表", t.ProjectTerms, privguard.ProjectTermsTemplate, "owner 补充内容"))
+	res = append(res, ObResult{ID: "OB-6", Status: ObPass, Detail: "出站隐私闸门常开；配置里没有关闭它的键（出现未知键即拒绝配置）", Actor: "foremand"})
+	res = append(res, workflowCheck(ctx, t))
+	var base *privguard.Baseline
+	if !t.Tracking {
+		var r8 ObResult
+		r8, base = baselineCheck(ctx, t)
+		res = append(res, r8)
+	}
+	st := &obState{results: res, baseline: base, at: o.Clock.Now()}
+	o.mu.Lock()
+	if o.state == nil {
+		o.state = map[string]*obState{}
+	}
+	o.state[t.Project] = st
+	o.mu.Unlock()
+	return res, o.save(ctx, t.Project, st)
+}
+
+// termsCheck is OB-4 and OB-5: the list exists (created from the template
+// when missing) and is readable. A list without term lines is unconfirmed.
+func (o *Onboarding) termsCheck(id, what, path, template, actor string) ObResult {
+	r := ObResult{ID: id, Actor: actor}
+	note := ""
+	if created, err := privguard.EnsureTermsFile(path, template); err != nil {
+		r.Status, r.Detail, r.Actor = ObFail, what+"不存在且无法按模板创建："+err.Error(), "foremand"
+		return r
+	} else if created {
+		note = "（刚按模板创建）"
+	}
+	switch privguard.StateOfTerms(path) {
+	case privguard.TermsFilled:
+		r.Status, r.Detail, r.Actor = ObPass, what+"可读，有词条"+note, "foremand"
+	case privguard.TermsEmpty:
+		r.Status, r.Detail = ObUnconfirmed, what+"只有注释，未经 owner 确认（不阻断）"+note
+	default:
+		r.Status, r.Detail, r.Actor = ObFail, what+"不可读（权限或体积超限）", "owner 修复文件"
+	}
+	return r
+}
+
+// workflowCheck is OB-7.
+func workflowCheck(ctx context.Context, t ObTarget) ObResult {
+	r := ObResult{ID: "OB-7", Actor: "owner 添加 workflow"}
+	if t.Workflows == nil {
+		r.Status, r.Detail, r.Actor = ObFail, "无法读取仓库的 .github/workflows", "foremand"
+		return r
+	}
+	files, err := t.Workflows(ctx)
+	if err != nil {
+		r.Status, r.Detail, r.Actor = ObFail, "读取 .github/workflows 失败："+trunc(err.Error(), 200), "foremand 稍后重试"
+		return r
+	}
+	if names := privguard.SecretScanWorkflows(files); len(names) > 0 {
+		r.Status, r.Detail, r.Actor = ObPass, "密钥扫描 workflow："+strings.Join(names, ", "), "foremand"
+		return r
+	}
+	r.Status, r.Detail = ObFail, fmt.Sprintf("仓库的 .github/workflows（%d 个文件）里没有在 PR 或推送上运行密钥扫描（gitleaks 或同等工具）的 workflow", len(files))
+	return r
+}
+
+// baselineCheck is OB-8: only a hit of the terms lists fails it.
+func baselineCheck(ctx context.Context, t ObTarget) (ObResult, *privguard.Baseline) {
+	r := ObResult{ID: "OB-8", Actor: "owner 修复或从词表删除该词"}
+	terms, err := privguard.LoadTermsAll(t.GlobalTerms, t.ProjectTerms)
+	if err != nil {
+		r.Status, r.Detail, r.Actor = ObFail, "敏感词表不可读，无法扫描", "owner 修复文件"
+		return r, nil
+	}
+	if t.Scan == nil {
+		r.Status, r.Detail, r.Actor = ObFail, "无法扫描默认分支", "foremand"
+		return r, nil
+	}
+	b, err := t.Scan(ctx, terms)
+	if err != nil {
+		r.Status, r.Detail, r.Actor = ObFail, "扫描默认分支失败："+trunc(err.Error(), 200), "foremand 稍后重试"
+		return r, nil
+	}
+	r.Detail = fmt.Sprintf("基线 %s：扫描 %d 个文件，跳过 %d 个二进制或大文件；共 %d 处命中，其中敏感词表 %d 处（其余只报告）",
+		short(b.Ref), b.Files, b.Skipped, b.Total(), b.TermHits())
+	if b.TermHits() > 0 {
+		r.Status = ObFail
+		return r, &b
+	}
+	r.Status, r.Actor = ObPass, "owner 看报告"
+	return r, &b
+}
+
+func (o *Onboarding) save(ctx context.Context, project string, st *obState) error {
+	at := st.at.UTC().Format(time.RFC3339)
+	var summary []byte
+	if st.baseline != nil {
+		var err error
+		if summary, err = json.Marshal(st.baseline.Kinds); err != nil {
+			return err
+		}
+	}
+	return o.DB.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM onboarding_checks WHERE project = ?`, project); err != nil {
+			return err
+		}
+		for _, r := range st.results {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO onboarding_checks(project, ob_id, status, detail, actor, checked_at) VALUES (?, ?, ?, ?, ?, ?)`,
+				project, r.ID, r.Status, r.Detail, r.Actor, at); err != nil {
+				return err
+			}
+		}
+		if st.baseline == nil {
+			return nil
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO onboarding_baseline(project, ref, files, skipped, summary, checked_at) VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT(project) DO UPDATE SET ref = excluded.ref, files = excluded.files, skipped = excluded.skipped, summary = excluded.summary, checked_at = excluded.checked_at`,
+			project, st.baseline.Ref, st.baseline.Files, st.baseline.Skipped, string(summary), at)
+		return err
+	})
+}
+
+func (o *Onboarding) get(project string) *obState {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.state[project]
+}
+
+// Served is false until the project has been checked and for as long as any
+// check failed (D-127: no sessions, no push, no PR).
+func (o *Onboarding) Served(project string) bool {
+	st := o.get(project)
+	if st == nil {
+		return false
+	}
+	return len(failed(st.results)) == 0
+}
+
+// Due reports whether the project should be checked again at now.
+func (o *Onboarding) Due(project string, now time.Time) bool {
+	st := o.get(project)
+	if st == nil {
+		return true
+	}
+	if len(failed(st.results)) > 0 {
+		return now.Sub(st.at) >= ObRetryAfter
+	}
+	return now.Sub(st.at) >= ObRecheckAfter
+}
+
+func failed(rs []ObResult) []ObResult {
+	var out []ObResult
+	for _, r := range rs {
+		if r.Status == ObFail {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// Lines are the `foreman status` lines: one per failed item, saying which
+// item and who must act, and one per list not yet confirmed by the owner.
+func (o *Onboarding) Lines() []string {
+	o.mu.Lock()
+	names := make([]string, 0, len(o.state))
+	for n := range o.state {
+		names = append(names, n)
+	}
+	o.mu.Unlock()
+	sort.Strings(names)
+	var out []string
+	for _, n := range names {
+		st := o.get(n)
+		for _, r := range st.results {
+			switch r.Status {
+			case ObFail:
+				out = append(out, fmt.Sprintf("%s：不服务（未通过接入检查）%s 未通过：%s（由 %s 处理）", n, r.ID, r.Detail, r.Actor))
+			case ObUnconfirmed:
+				out = append(out, fmt.Sprintf("%s：%s 未经 owner 确认：%s", n, r.ID, r.Detail))
+			}
+		}
+	}
+	return out
+}
+
+// Report is what `foreman onboard` prints for a project: every OB item by id
+// with its status and who must act, the OB-8 baseline by kind, and the items
+// not yet checked.
+func (o *Onboarding) Report(project string) string {
+	st := o.get(project)
+	if st == nil {
+		return project + "：尚未检查\n"
+	}
+	var b strings.Builder
+	verdict := "通过隐私项，开始服务"
+	if len(failed(st.results)) > 0 {
+		verdict = "未通过，不服务（不派会话、不推送、不开 PR）"
+	}
+	fmt.Fprintf(&b, "项目 %s 接入检查（隐私项 OB-4..OB-8）：%s\n", project, verdict)
+	label := map[string]string{ObPass: "通过", ObFail: "未通过", ObUnconfirmed: "通过（未经 owner 确认）", ObUnchecked: "尚未检查"}
+	for _, r := range st.results {
+		fmt.Fprintf(&b, "  %s  %s  %s\n", r.ID, label[r.Status], r.Detail)
+		if r.Status != ObPass {
+			fmt.Fprintf(&b, "        由 %s 处理\n", r.Actor)
+		}
+	}
+	if st.baseline != nil {
+		b.WriteString("\nOB-8 隐私基线（按规则与类别；只给处数与文件，不含命中文本）\n")
+		if len(st.baseline.Kinds) == 0 {
+			b.WriteString("  无命中\n")
+		}
+		for _, k := range st.baseline.Kinds {
+			var files []string
+			for _, f := range k.Top {
+				files = append(files, fmt.Sprintf("%s(%d)", f.File, f.Count))
+			}
+			fmt.Fprintf(&b, "  %s/%s：%d 处；最多的文件 %s\n", k.Rule, k.Kind, k.Count, strings.Join(files, ", "))
+		}
+	}
+	b.WriteString("\n尚未检查（只报告，不阻断）：" + strings.Join(notYetChecked(), ", ") + "\n")
+	return b.String()
+}
+
+// Failures returns the failed results of the latest check of project.
+func (o *Onboarding) Failures(project string) []ObResult {
+	if st := o.get(project); st != nil {
+		return failed(st.results)
+	}
+	return nil
+}
+
+func trunc(s string, n int) string {
+	if len(s) > n {
+		return s[:n] + "..."
+	}
+	return s
+}
+
+func short(sha string) string { return trunc(sha, 8) }

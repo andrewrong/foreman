@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -137,7 +138,15 @@ type intakeRig struct {
 // githubStub answers the one call Compose and every Tick make: the rate limit.
 func githubStub(t *testing.T) string {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/contents/.github/workflows"): // OB-7
+			_, _ = io.WriteString(w, `[{"name":"secrets.yml","type":"file","path":".github/workflows/secrets.yml"}]`)
+			return
+		case strings.HasSuffix(r.URL.Path, "/secrets.yml"):
+			_, _ = io.WriteString(w, `{"name":"secrets.yml","type":"file","encoding":"base64","content":"`+base64.StdEncoding.EncodeToString([]byte("on:\n  push:\njobs:\n  s:\n    steps:\n      - uses: gitleaks/gitleaks-action@v2\n"))+`"}`)
+			return
+		}
 		_, _ = io.WriteString(w, `{"resources":{"core":{"limit":5000,"remaining":5000,"reset":1800003600},"graphql":{"limit":5000,"remaining":5000,"reset":1800003600}}}`)
 	}))
 	t.Cleanup(srv.Close)

@@ -42,6 +42,13 @@ func Render(st server.Status, loc *time.Location) string {
 		}
 	}
 
+	if len(st.Onboarding) > 0 {
+		b.WriteString("\n项目接入（隐私项）\n")
+		for _, l := range st.Onboarding {
+			fmt.Fprintf(&b, "  %s\n", l)
+		}
+	}
+
 	if len(st.Issues) > 0 {
 		b.WriteString("\nforeman 自身问题\n")
 		for _, l := range st.Issues {

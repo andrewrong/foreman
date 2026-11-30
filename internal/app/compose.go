@@ -164,7 +164,12 @@ type App struct {
 	issues     *failure.IssueLog // the foreman issue log (D-105 1)
 	breaker    *failure.Breaker  // the global circuit breaker (D-110 1); nil in tests that do not look at it
 	healthBusy atomic.Bool
-	healthWG   sync.WaitGroup
+	// Onboard holds the results of the privacy onboarding checks (OB-4..OB-8);
+	// a project is served only while none failed. obTargets are what it checks.
+	Onboard     *recover.Onboarding
+	obTargets   map[string]recover.ObTarget
+	onboardBusy atomic.Bool
+	healthWG    sync.WaitGroup
 }
 
 // Close releases the stores and their directory lock.
@@ -234,6 +239,10 @@ func Compose(ctx context.Context, cfg Config) (*App, error) {
 		return nil, err
 	}
 	app.Sched.AdoptLeases(rep.Leases)
+	// D-127: the privacy items are checked before the first tick, so a project
+	// that fails is never served; GitHub being unreachable counts as failing
+	// (rechecked every few minutes).
+	app.CheckOnboarding(ctx)
 	// Warming the project cache is an optimisation: a failure is reported in
 	// the startup checks, never a reason to refuse the start (runs then use
 	// empty caches).

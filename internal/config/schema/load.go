@@ -162,6 +162,9 @@ func Load(home string) (*Effective, error) {
 	}
 	for _, ent := range ents {
 		rel := ProjectsDir + "/" + ent.Name()
+		if strings.HasSuffix(ent.Name(), ProjectTermsSuffix) { // the project's terms list (CF-13), not a config file
+			continue
+		}
 		if k, _ := Classify(rel); k != KindProject {
 			errs = append(errs, fmt.Errorf("%s: not a project file (want <name>%s with a lowercase name)", rel, projectExt))
 			continue

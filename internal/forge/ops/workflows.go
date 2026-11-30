@@ -1,0 +1,75 @@
+package ops
+
+import (
+	"context"
+	"errors"
+	"path"
+	"strings"
+
+	"github.com/google/go-github/v93/github"
+
+	"github.com/andrewrong/foreman/internal/forge/client"
+)
+
+// WorkflowsDir is where GitHub reads workflows from.
+const WorkflowsDir = ".github/workflows"
+
+// maxWorkflowFiles bounds how many workflow files OP-15 reads: a repository
+// with more is read up to the first ones, in name order.
+const maxWorkflowFiles = 30
+
+func opWorkflowsRead() spec {
+	return spec{id: "OP-15"}
+}
+
+// WorkflowsRead is OP-15: the text of every .yml/.yaml file in
+// .github/workflows at ref (the default branch), by file name. One listing
+// call and one call per file; a repository without the directory answers an
+// empty map, not an error. Used by the onboarding check OB-7 (D-127 4).
+func (o *Ops) WorkflowsRead(ctx context.Context, call Call, r Repo, ref string) (map[string]string, error) {
+	opts := &github.RepositoryContentGetOptions{Ref: ref}
+	var entries []*github.RepositoryContent
+	err := o.do(ctx, call, opWorkflowsRead(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
+		var resp *github.Response
+		var err error
+		_, entries, resp, err = gh.Repositories.GetContents(ctx, r.Owner, r.Name, WorkflowsDir, opts)
+		return resp, err
+	})
+	var nf client.NotFound
+	if errors.As(err, &nf) {
+		return map[string]string{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, e := range entries {
+		name := e.GetName()
+		ext := strings.ToLower(path.Ext(name))
+		if e.GetType() != "file" || (ext != ".yml" && ext != ".yaml") {
+			continue
+		}
+		if len(out) >= maxWorkflowFiles {
+			break
+		}
+		var file *github.RepositoryContent
+		err := o.do(ctx, call, opWorkflowsRead(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
+			var resp *github.Response
+			var err error
+			file, _, resp, err = gh.Repositories.GetContents(ctx, r.Owner, r.Name, WorkflowsDir+"/"+name, opts)
+			return resp, err
+		})
+		if err != nil {
+			return nil, err
+		}
+		if file == nil {
+			continue
+		}
+		text, err := file.GetContent()
+		if err != nil {
+			return nil, err
+		}
+		out[name] = text
+	}
+	return out, nil
+}

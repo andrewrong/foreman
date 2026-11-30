@@ -367,6 +367,9 @@ func (s *Scheduler) dispatchEvent(ctx context.Context, st stepRow, req reqRow, a
 // and, while the global breaker is open (D-110 1), for every step that would
 // start a session or L0.
 func (s *Scheduler) codeOpen(req reqRow, st stepRow) bool {
+	if !s.opens(req.ID) { // D-127: a project failing its onboarding privacy items is not served
+		return false
+	}
 	if st.Type != "integrate" && s.halted() && (st.Stage == "code" || st.Stage == "review" || st.Stage == "check") {
 		return false
 	}

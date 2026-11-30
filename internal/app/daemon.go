@@ -49,7 +49,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 	for _, n := range names {
 		p := eff.Projects[n]
 		if p.TrackingOnly { // D-124 ②: never served by the scheduler, only read
-			tracked = append(tracked, TrackedConfig{Name: p.Name, Remote: "https://github.com/" + p.GitHubRepo + ".git", Branch: p.TrackedBranch})
+			tracked = append(tracked, TrackedConfig{Name: p.Name, Remote: "https://github.com/" + p.GitHubRepo + ".git", Branch: p.TrackedBranch, Repo: trackedRepo(p.GitHubRepo)})
 			continue
 		}
 		owner, repo, ok := strings.Cut(p.GitHubRepo, "/")
@@ -168,7 +168,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	apiDone := make(chan struct{})
 	defer func() { <-apiDone }()
 	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Startup: func() []string { return startup }, Health: app.HealthLines, Issues: app.IssueLines, Resources: app.ResourceStatus,
-		Breaker: app.breaker.Reason, Resume: app.Resume, Cancel: app.Cancel, ResumeAll: app.ResumeAll,
+		Breaker: app.breaker.Reason, Resume: app.Resume, Cancel: app.Cancel, ResumeAll: app.ResumeAll, Onboard: app.OnboardCommand, OnboardLines: app.OnboardLines,
 		ReqAdd: app.AddRequirement, Tracking: app.TrackingProjects}
 	// The first signal ends the loop; stop() then restores the default
 	// action, so a second one kills the process at once.
@@ -187,4 +187,11 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		return fail(err)
 	}
 	return 0
+}
+
+// trackedRepo is owner/name of a tracking-only project's github_repo; an
+// invalid value gives a zero Repo, which the OB-7 check then fails on.
+func trackedRepo(githubRepo string) ops.Repo {
+	owner, name, _ := strings.Cut(githubRepo, "/")
+	return ops.Repo{Owner: owner, Name: name}
 }
