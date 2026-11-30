@@ -889,4 +889,12 @@ decisions:
     amends: D-126
     statement: "D-126 实现时发现推送前只扫净 diff 有漏洞：前一步骤加入、后一修复步骤删除的行不在净 diff 中，却随分支历史公开。补充：① check 阶段对步骤的改动（新增行、每个提交的元数据）跑同一扫描（P2、P3、P4、本地敏感词表），命中即 check_fail，finding 给出文件:行与规则，coder 在步骤合回之前修好，泄漏内容不进入需求分支历史；② 推送闸门对 base..head 的每个提交逐一扫描新增行与元数据，并做 P3 文件检查，作为兜底；推送时命中按 l1_fail 进入修复步骤（推送发生在 integrate 步骤 waiting(ci)，check_fail 在该状态被忽略），修复步骤无法清除历史中的命中时按 fix_steps 上限进入 rescue，交 owner；③ notify 模块可导入 privguard，Telegram 发送只接受 privguard.Checked；④ foremand 自己写入提交信息的 Step-Head trailer 在扫描前去掉"
     enforced_by: "test:check-refuses-private-step-diff；test:push-refused-on-private-diff；test:outbound-text-requires-checked"
+    status: superseded
+
+  - id: D-132
+    date: 2026-11-30
+    supersedes: D-131
+    amends: D-126
+    statement: "（取代 D-131 全文；owner 2026-11-30：代码开源，GitHub 那边隐私要管牢；Telegram 有 token 验证、owner 自己要看账户信息，只要不发密钥即可，不要过度）出站检查分两档。一、进入 GitHub 的内容（推送的提交、PR 文本、合并信息）保持全量：P2、P3（文件类型、大文件 >1 MiB、二进制）、P4 与本地敏感词表。D-126 推送前只扫净 diff 有漏洞（前一步骤加入、后一修复步骤删除的行随分支历史公开），故：① check 阶段对步骤的改动（新增行、每个提交的元数据、P3）跑同一扫描，命中即 check_fail，finding 给出文件@提交:行与规则，coder 在步骤合回之前修好；② 推送闸门对 base..head 每个提交逐一扫描新增行、元数据与 P3，作为兜底，命中按 l1_fail 进入修复步骤（推送发生在 integrate 步骤 waiting(ci)），修复无法清除历史中的命中时按 fix_steps 上限进入 rescue；P3 的允许类型 = 内置白名单加该项目在扫描基点已有的文件类型，新类型与禁止类型照拦；③ foremand 自己写入提交信息的 Step-Head trailer 在扫描前去掉。二、只给 owner 看的内容（Telegram 全部消息、每日简报、foreman status）只拦密钥（token、私钥、URL 中的凭据），路径、账户名与敏感词表不拦；仍只接受 privguard.Checked（notify 可导入 privguard）。D-124 ④ 中简报与 status 套用敏感词表的部分由本决定取代，其测试改为 test:digest-redacts-only-secrets"
+    enforced_by: "test:check-refuses-private-step-diff；test:push-refused-on-private-diff；test:outbound-text-requires-checked；test:digest-redacts-only-secrets"
     status: active

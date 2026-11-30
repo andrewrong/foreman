@@ -46,6 +46,10 @@ type Config struct {
 	// Fingerprints exempt one specific secret match: "<kind>:<sha256 hex of
 	// the match>". Never a path.
 	Fingerprints []string
+	// SecretsOnly keeps only the secret rules (tokens, private keys, URL
+	// credentials) and ignores Literals and ExtraPatterns: the check for text
+	// that only the owner reads (Telegram, foreman status; D-132).
+	SecretsOnly bool
 }
 
 type rule struct {
@@ -67,7 +71,14 @@ type Scanner struct {
 // New compiles cfg.
 func New(cfg Config) (*Scanner, error) {
 	sc := &Scanner{reasons: map[string]bool{}, prints: map[string]bool{}}
-	sc.rules = append(sc.rules, builtinRules()...)
+	for _, r := range builtinRules() {
+		if r.secret || !cfg.SecretsOnly {
+			sc.rules = append(sc.rules, r)
+		}
+	}
+	if cfg.SecretsOnly {
+		return sc, nil
+	}
 	for _, lit := range cfg.Literals {
 		lit = strings.TrimSpace(lit)
 		if lit == "" {

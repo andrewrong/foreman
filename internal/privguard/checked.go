@@ -58,3 +58,18 @@ func (t TermsChecker) Check(text string) (Checked, int, error) {
 	}
 	return r.Check(text)
 }
+
+// SecretsChecker is the Checker for text only the owner reads (Telegram,
+// foreman status; D-132): a line holding a secret (token, private key, URL
+// credentials) is replaced; paths, account names and the terms list are not
+// checked, because the owner needs to see them.
+type SecretsChecker struct{}
+
+// Check implements Checker.
+func (SecretsChecker) Check(text string) (Checked, int, error) {
+	sc, err := New(Config{SecretsOnly: true})
+	if err != nil {
+		return Checked{}, 0, err
+	}
+	return (&LineRedactor{sc: sc}).Check(text)
+}

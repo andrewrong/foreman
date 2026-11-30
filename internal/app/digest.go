@@ -37,9 +37,19 @@ func RedactText(home, text string) (string, int, error) {
 	return out, n, nil
 }
 
+// RedactSecrets replaces the lines of text that hold a secret (D-132): the
+// check for text only the owner reads (digest, foreman status).
+func RedactSecrets(text string) (string, int, error) {
+	c, n, err := privguard.SecretsChecker{}.Check(text)
+	if err != nil {
+		return "", 0, err
+	}
+	return c.String(), n, nil
+}
+
 // RedactNotice is the one line `foreman status` ends with after a redaction.
 func RedactNotice(n int) string {
-	return fmt.Sprintf("注：%d 行含敏感内容，已隐去（本地敏感词表或隐私规则命中）\n", n)
+	return fmt.Sprintf("注：%d 行含密钥类内容，已隐去\n", n)
 }
 
 // SetupDigest builds the daily digest sender (D-124 ③). It is nil when
@@ -57,7 +67,7 @@ func (a *App) SetupDigest(cfg Config, n *notifyRun) (*digest.Digester, error) {
 	}
 	d := &digest.Digester{Work: a.Stores.Work, Global: a.Stores.Global, Clock: cfg.Clock, Loc: loc,
 		Tracking: map[string]bool{}, Send: n.sendText, Quiet: n.pump.Quiet.Active, Logf: cfg.Logf,
-		Redact: func(text string) (string, int, error) { return RedactText(cfg.Home, text) }}
+		Redact: RedactSecrets}
 	d.Projects = append(d.Projects, cfg.ProjectNames()...)
 	for _, t := range a.Tracked {
 		d.Projects = append(d.Projects, t.Name)

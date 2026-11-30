@@ -78,16 +78,16 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "foreman status: FOREMAN_HOME is not set")
 		return 1
 	}
-	// The text goes through P2 and the owner's terms list before it is printed
-	// (D-124 ④); if the list cannot be read nothing is printed.
+	// Only the owner reads it: lines holding a secret are replaced, nothing else
+	// (D-132).
 	var raw bytes.Buffer
 	if err := client.Status(context.Background(), home, clock.Real(), time.Local, &raw); err != nil {
 		fmt.Fprintf(stderr, "foreman status: %v\n", err)
 		return 1
 	}
-	text, n, err := app.RedactText(home, raw.String())
+	text, n, err := app.RedactSecrets(raw.String())
 	if err != nil {
-		fmt.Fprintf(stderr, "foreman status: 无法读取本地敏感词表，未输出内容：%v\n", err)
+		fmt.Fprintf(stderr, "foreman status: %v\n", err)
 		return 1
 	}
 	_, _ = io.WriteString(stdout, text)

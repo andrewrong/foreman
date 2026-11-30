@@ -27,11 +27,11 @@ type notifyRun struct {
 	check privguard.Checker
 }
 
-// ownerTextChecker is the owner's privacy check for every outbound message:
-// privguard P2 plus the local sensitive-terms list, a hit line replaced by a
-// placeholder, an unreadable list sending nothing (D-126 3).
-func ownerTextChecker(home string) privguard.Checker {
-	return privguard.TermsChecker{Path: TermsPath(home)}
+// ownerTextChecker is the check for every outbound Telegram message: only
+// the owner reads them, so only secrets are stopped (D-132); paths and account
+// names stay visible.
+func ownerTextChecker(string) privguard.Checker {
+	return privguard.SecretsChecker{}
 }
 
 // sendText is a plain-string notice (digest, resource alerts) made Checked on

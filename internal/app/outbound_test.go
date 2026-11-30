@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -26,23 +24,16 @@ var (
 	_ func(context.Context, privguard.Checked, string) error                       = (*telegram.Notifier)(nil).SendIntakeReply
 )
 
-// test:outbound-text-requires-checked (D-126 3, 5), Telegram side: every
+// test:outbound-text-requires-checked (D-126 3, 5; D-132), Telegram side: every
 // message that leaves through the real notifier, whichever path composed it
-// (ask, notice, digest or alert text, intake reply), has its hit lines
-// replaced by the placeholder, button labels included; and when the terms list
-// cannot be read nothing is sent and the ask stays unsent. The forge side is
-// TestForgeWritesAreCheckedText in internal/forge/ops.
+// (ask, notice, digest or alert text, intake reply), has its lines holding a
+// secret replaced by the placeholder, button labels included; paths and terms
+// the owner needs to see stay. The forge side, which keeps the full P2 and
+// terms check, is TestForgeWritesAreCheckedText in internal/forge/ops.
 func TestOutboundTextRequiresChecked(t *testing.T) {
 	ctx := context.Background()
-	term := "zq" + "alias"
+	term := "gh" + "p_" + strings.Repeat("a1B2", 9) // a token-shaped secret, built at run time
 	home := t.TempDir()
-	termsPath := TermsPath(home)
-	if err := os.MkdirAll(filepath.Dir(termsPath), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(termsPath, []byte("# owner terms\n"+term+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	userHome := "/" + "Us" + "ers/" + "someone/proj"
 
 	a, clk := notifyApp(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
@@ -69,26 +60,7 @@ func TestOutboundTextRequiresChecked(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The terms list is unreadable: nothing is sent, the ask stays unsent.
-	if err := os.Rename(termsPath, termsPath+".off"); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(termsPath, 0o700); err != nil {
-		t.Fatal(err)
-	}
 	pump := &ask.Pump{Store: ask.Store{DB: a.Stores.Work, Clock: clk}, Out: n, Check: check, Clock: clk}
-	if sent, err := pump.Tick(ctx); sent != 0 || err == nil {
-		t.Fatalf("with an unreadable list: sent %d, err %v; want nothing sent and an error", sent, err)
-	}
-	if err := os.Remove(termsPath); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(termsPath+".off", termsPath); err != nil {
-		t.Fatal(err)
-	}
-	if got := api.count(func(f *fakeAPI) int { return len(f.sent) }); got != 0 {
-		t.Fatalf("%d messages left although the terms list was unreadable", got)
-	}
 
 	// Readable again: ask and notice go out, redacted.
 	if sent, err := pump.Tick(ctx); sent != 2 || err != nil {
@@ -111,17 +83,18 @@ func TestOutboundTextRequiresChecked(t *testing.T) {
 		t.Fatalf("%d messages sent, want ask, notice, digest, intake reply", len(api.sent))
 	}
 	all := fmt.Sprint(api.sent)
-	for _, secret := range []string{term, "someone", "Users"} {
-		if strings.Contains(all, secret) {
-			t.Errorf("%q reached the Telegram API: %s", secret, all)
-		}
+	if strings.Contains(all, term) {
+		t.Errorf("the token reached the Telegram API: %s", all)
+	}
+	if !strings.Contains(all, "someone/proj") {
+		t.Errorf("a path the owner needs to see was removed: %s", all)
 	}
 	askMsg, _ := api.sent[0]["text"].(string)
 	if !strings.Contains(askMsg, "Changes: none") || strings.Count(askMsg, "[该行含敏感内容，已隐去]") == 0 {
 		t.Errorf("ask message:\n%s", askMsg)
 	}
 	digest, _ := api.sent[2]["text"].(string)
-	if digest != "digest\n[该行含敏感内容，已隐去]\nend" {
+	if digest != "digest\n[该行含敏感内容，已隐去]\nend" { // the token line; the path shares it
 		t.Errorf("digest = %q, want only the hit line replaced", digest)
 	}
 	buttons := api.sent[0]["reply_markup"].(map[string]any)["inline_keyboard"].([]any)[0].([]any)

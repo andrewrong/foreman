@@ -101,7 +101,7 @@ tests:
   - protocol-run:PF-CTX
 - name: test:check-refuses-private-step-diff
   covers:
-  - D-131
+  - D-132
 - name: test:ci-watch-polls-at-bounded-interval
   covers:
   - D-119
@@ -142,6 +142,9 @@ tests:
 - name: test:digest-redacts-local-terms
   covers:
   - D-124
+- name: test:digest-redacts-only-secrets
+  covers:
+  - D-132
 - name: test:effects-all-executed
   covers:
   - D-070
@@ -283,7 +286,7 @@ tests:
 - name: test:outbound-text-requires-checked
   covers:
   - D-126
-  - D-131
+  - D-132
 - name: test:pr-body-must-match
   covers:
   - D-100
@@ -327,7 +330,7 @@ tests:
 - name: test:push-refused-on-private-diff
   covers:
   - D-126
-  - D-131
+  - D-132
 - name: test:quota-all-windows-gate
   covers:
   - D-051
@@ -490,6 +493,7 @@ not_in_code:
 - test:backup-rotation
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
+- test:digest-redacts-local-terms
 - test:feedback-report-generated
 - test:guardrail-improve-evidence
 - test:guardrail-reviewer-metric-split

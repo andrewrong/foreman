@@ -111,7 +111,7 @@ func newDigestRig(t *testing.T, termsFile string) *digestRig {
 		Quota: func(context.Context) []digest.Quota {
 			return []digest.Quota{{Name: "model/week", Remaining: 42, ResetsAt: now.Add(48 * time.Hour)}}
 		},
-		Redact: func(text string) (string, int, error) { return RedactText(r.home, text) },
+		Redact: RedactSecrets,
 		Send:   func(context.Context, string) error { return nil }}
 	return r
 }
@@ -345,51 +345,34 @@ func TestTrackingOnlyReqDoneFromTrailer(t *testing.T) {
 	}
 }
 
-func TestDigestRedactsLocalTerms(t *testing.T) {
-	r := newDigestRig(t, "# owner terms\nacct-alpha\nZETATICKER\n")
+// test:digest-redacts-only-secrets (D-132): the digest and foreman status are
+// read only by the owner, so a line holding a secret is replaced and
+// everything else (account names, terms, addresses) stays visible.
+func TestDigestRedactsOnlySecrets(t *testing.T) {
+	r := newDigestRig(t, "# owner terms\nacct-alpha\n")
+	token := "gh" + "p_" + strings.Repeat("a1B2", 9) // built at run time: privguard scans tracked files
 	r.req("R-demo-2")
 	r.step("R-demo-2", model.StepBuild, model.StateRunning, model.StageCode)
-	r.req("R-demo-4", func(q *model.Requirement) { q.Hold = model.HoldOwner })
-	r.exec(`INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked, options, recommended, status, sent_at, deadline)
-		VALUES ('Q-demo-1', 'R-demo-4', 'H1', 'R-demo-4', 'sell the zetaticker position?', 'c', 'k',
-		'[{"id":"a","label":"A"},{"id":"b","label":"B"}]', 'a', 'open', ?, ?)`, ts(r.clk.Now()), ts(r.clk.Now().Add(72*time.Hour)))
-	// A requirement title and an ask text that name a private term, and a line
-	// shaped like a local address (built here: privguard scans tracked files).
 	r.req("R-demo-6", func(q *model.Requirement) { q.Spec.Title = "rebalance acct-alpha holdings" })
 	r.step("R-demo-6", model.StepBuild, model.StateQueued, model.StageCode)
-	r.req("R-demo-7", func(q *model.Requirement) { q.Spec.Title = "ping " + "192.168." + "1.20:9000" })
+	r.req("R-demo-7", func(q *model.Requirement) { q.Spec.Title = "rotate " + token })
 	r.step("R-demo-7", model.StepBuild, model.StateQueued, model.StageCode)
 	text, err := r.d.Build(r.ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, leak := range []string{"acct-alpha", "zetaticker", "ZETATICKER", "192.168."} {
-		if strings.Contains(strings.ToLower(text), strings.ToLower(leak)) {
-			t.Fatalf("digest still holds %q:\n%s", leak, text)
-		}
+	if strings.Contains(text, token) {
+		t.Fatalf("digest still holds the token:\n%s", text)
 	}
-	if n := strings.Count(text, privguard.Placeholder); n != 3 {
-		t.Fatalf("placeholder lines = %d, want 3:\n%s", n, text)
+	if n := strings.Count(text, privguard.Placeholder); n != 1 {
+		t.Fatalf("placeholder lines = %d, want 1:\n%s", n, text)
 	}
-	if !strings.Contains(text, "注：3 行含敏感内容，已隐去") {
-		t.Fatalf("no redaction notice:\n%s", text)
+	if !strings.Contains(text, "acct-alpha") || !strings.Contains(text, "R-demo-2") {
+		t.Fatalf("a line the owner needs was lost:\n%s", text)
 	}
-	if !strings.Contains(text, "R-demo-2") {
-		t.Fatalf("an unrelated line was lost:\n%s", text)
-	}
-	// `foreman status` goes through the same list and counts the lines.
-	status := "line one\nholds ACCT-ALPHA here\nline three\n"
-	out, n, err := RedactText(r.home, status)
-	if err != nil || n != 1 || strings.Contains(out, "ACCT") || !strings.Contains(RedactNotice(n), "1 行") {
+	status := "line one\nholds " + token + " here\nacct-alpha stays\n"
+	out, n, err := RedactSecrets(status)
+	if err != nil || n != 1 || strings.Contains(out, token) || !strings.Contains(out, "acct-alpha") || !strings.Contains(RedactNotice(n), "1 行") {
 		t.Fatalf("status text %q (%d lines), err %v", out, n, err)
-	}
-	// An unreadable terms file stops the digest instead of leaking.
-	if err := os.Chmod(filepath.Join(r.home, schema.Dir, schema.TermsFile), 0); err != nil {
-		t.Fatal(err)
-	}
-	if os.Geteuid() != 0 {
-		if _, err := r.d.Build(r.ctx); err == nil {
-			t.Fatal("the digest was built although the terms file cannot be read")
-		}
 	}
 }
