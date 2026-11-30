@@ -16,6 +16,7 @@ import (
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 	"github.com/andrewrong/foreman/internal/workspace/git"
 	wsintegrate "github.com/andrewrong/foreman/internal/workspace/integrate"
@@ -34,6 +35,10 @@ type Env struct {
 	Mirror interface {
 		Update(ctx context.Context) error
 	}
+	// BodyCheck runs the project's pr.body_check command (D-165) on the head
+	// and the body about to be sent. Nil with a configured command is a wiring
+	// error, never a pass.
+	BodyCheck func(ctx context.Context, argv []string, head, body string) (stagecheck.BodyCheckResult, error)
 }
 
 // Request is one reconcile of a waiting(ci) integrate step.
@@ -46,6 +51,10 @@ type Request struct {
 	// PR is created or its body updated (D-101, D-137); a miss sends nothing and
 	// ends in l1_fail.
 	BodyMustMatch []string
+	// BodyCheck is pr.body_check (D-165): a command run on the body before a PR
+	// is opened or its body updated. A failing body holds the requirement for
+	// the owner (needs_action); no model is dispatched.
+	BodyCheck []string
 	// SessionRepo is where a conflict with the default branch hands the coder
 	// the base ref (D-150, D-154); empty skips that.
 	SessionRepo string
@@ -135,6 +144,9 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 		res.Event = &model.Event{Name: model.EventL1Fail, Head: head, FailingTests: []string{"pr.body_must_match"},
 			LogTail: "pull request not " + act + ": " + strings.Join(probs, "; ")}
 		return res, nil
+	}
+	if err := bodyCheck(ctx, env, r, pr, head, body.String()); err != nil {
+		return res, err
 	}
 	if pr == nil {
 		title, _, err := privguard.CheckText(env.Check, r.Title)

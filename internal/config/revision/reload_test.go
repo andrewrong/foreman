@@ -58,8 +58,8 @@ func TestConfigReloadAppliesProjectKey(t *testing.T) {
 	if rev0 == 0 || !strings.Contains(r.status(), "配置 revision：1") {
 		t.Fatalf("startup revision %d, status %q", rev0, r.status())
 	}
-	if app, mm := r.rl.PR("demo"); app != "Closes the loop." || len(mm) != 1 {
-		t.Fatalf("PR at start: %q %v", app, mm)
+	if pr := r.rl.PR("demo"); pr.BodyAppend != "Closes the loop." || len(pr.BodyMustMatch) != 1 {
+		t.Fatalf("PR at start: %+v", pr)
 	}
 
 	r.rl.Tick(ctx) // nothing changed
@@ -69,8 +69,8 @@ func TestConfigReloadAppliesProjectKey(t *testing.T) {
 
 	r.write("projects/demo.toml", projBody) // the owner removes both PR keys
 	r.rl.Tick(ctx)
-	if app, mm := r.rl.PR("demo"); app != "" || len(mm) != 0 {
-		t.Fatalf("PR after the edit: %q %v (stale config in force)", app, mm)
+	if pr := r.rl.PR("demo"); pr.BodyAppend != "" || len(pr.BodyMustMatch) != 0 {
+		t.Fatalf("PR after the edit: %+v (stale config in force)", pr)
 	}
 	rev1, _ := r.s.Current(ctx)
 	if rev1 != rev0+1 || !strings.Contains(r.status(), "配置 revision：2") {
@@ -96,8 +96,8 @@ func TestConfigReloadRejectsInvalidEdit(t *testing.T) {
 	r.write("projects/demo.toml", projBody+"[pr]\nbody_apend = \"typo\"\n")
 	r.rl.Tick(ctx)
 	r.rl.Tick(ctx)
-	if app, _ := r.rl.PR("demo"); app != "Closes the loop." {
-		t.Fatalf("the old configuration must stay in force, PR append = %q", app)
+	if pr := r.rl.PR("demo"); pr.BodyAppend != "Closes the loop." {
+		t.Fatalf("the old configuration must stay in force, PR append = %q", pr.BodyAppend)
 	}
 	if rev, _ := r.s.Current(ctx); rev != rev0 {
 		t.Fatalf("an invalid edit recorded revision %d", rev)
@@ -111,8 +111,8 @@ func TestConfigReloadRejectsInvalidEdit(t *testing.T) {
 
 	r.write("projects/demo.toml", projBody+"[pr]\nbody_append = \"fixed\"\n")
 	r.rl.Tick(ctx)
-	if app, _ := r.rl.PR("demo"); app != "fixed" || strings.Contains(r.status(), "已拒绝") {
-		t.Fatalf("after the fix: append %q status %q", app, r.status())
+	if pr := r.rl.PR("demo"); pr.BodyAppend != "fixed" || strings.Contains(r.status(), "已拒绝") {
+		t.Fatalf("after the fix: append %q status %q", pr.BodyAppend, r.status())
 	}
 }
 
@@ -133,8 +133,8 @@ func TestConfigReloadFlagsRestartKeys(t *testing.T) {
 	if len(r.notices) != 1 || !strings.Contains(r.notices[0], "foreman restart") {
 		t.Fatalf("notices: %v", r.notices)
 	}
-	if app, _ := r.rl.PR("demo"); app != "x" {
-		t.Fatalf("the live key of the same edit must still apply, got %q", app)
+	if pr := r.rl.PR("demo"); pr.BodyAppend != "x" {
+		t.Fatalf("the live key of the same edit must still apply, got %q", pr.BodyAppend)
 	}
 
 	r.write("runtime.toml", rt(4))

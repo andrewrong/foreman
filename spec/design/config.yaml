@@ -2,7 +2,7 @@
 # 配置：不进仓库、不走 PR；存 ~/.foreman/config/，通过 `foreman config` 或 web 设置页修改。
 #       保存前做 schema 校验（不合法拒绝保存）；每次保存生成 revision（global.db 表 config_revisions：rev, diff, actor, time），
 #       `foreman config rollback <rev>` 一条命令回退；新任务开始时生效，运行中的任务继续用自己的快照（C-13）。
-#       foremand 运行中每个 tick 按内容检查配置文件（D-161）：有效的手改记为新 revision 并生效，无效的整体拒绝、沿用旧配置并通知；热生效的只有项目的 pr.body_append 与 pr.body_must_match，其余键的改动在 foreman status 标“配置已改，需重启生效”（foreman restart）。
+#       foremand 运行中每个 tick 按内容检查配置文件（D-161）：有效的手改记为新 revision 并生效，无效的整体拒绝、沿用旧配置并通知；热生效的只有项目的 pr.body_append、pr.body_must_match 与 pr.body_check（D-165），其余键的改动在 foreman status 标“配置已改，需重启生效”（foreman restart）。
 #       actor=owner 的修改直接生效；actor=AI（improver/rescuer）只能提交"配置提议"，以按钮发给 owner（H6），不走 PR。
 # home 目录：文中的 ~/.foreman 指 FOREMAN_HOME，默认 ~/.foreman，可由环境变量 FOREMAN_HOME 改到任何卷（owner 的部署放在外置盘，与 agent-crew 的 home 同盘）。
 #       约束：FOREMAN_HOME 下的 projects/（镜像、会话仓库）与 cache/（GOCACHE、GOMODCACHE 共享层）必须在同一个 APFS 卷——cp -c 与 clone --shared 的硬链接/克隆不能跨卷，跨卷时退化为整份复制（2026-11-27 实测：外置盘 → 系统盘复制 Go 缓存超过 2 分钟）；foremand 启动检查（D-047）比较两者的 st_dev，不同则拒绝启动。
@@ -161,6 +161,7 @@ keys:
   - { key: l0_full_on,                                file: projects/<p>.toml, type: string_list, default: "unset", source: D-100, note: "glob 列表；l0 命令含 {affected_go_packages} 时，改动文件命中其中任一条就改用 ./..." }
   - { key: pr.body_append,                            file: projects/<p>.toml, type: string,      default: "unset", source: D-101, note: "追加到每个 PR 正文末尾的纯文本" }
   - { key: pr.body_must_match,                        file: projects/<p>.toml, type: string_list, default: "unset", source: D-100, note: "正则列表；开 PR 前正文必须逐条匹配（多行模式）" }
+  - { key: pr.body_check,                             file: projects/<p>.toml, type: string_list, default: "unset", source: D-165, note: "argv；开 PR 或更新正文前在需求分支的沙箱检出里运行，正文走 stdin（也在 $FOREMAN_PR_BODY_FILE，另有 $FOREMAN_PR_HEAD、$FOREMAN_PR_BASE），退出码非 0 即不通过：需求停下等 owner（needs_action），不派模型" }
   - { key: service,                                   file: projects/<p>.toml, type: table_list, default: "unset", source: CF-01 }
   - { key: database,                                  file: projects/<p>.toml, type: table_list, default: "unset", source: CF-01 }
   - { key: pii_mask,                                  file: projects/<p>.toml, type: string_list, default: "unset", source: CF-01 }

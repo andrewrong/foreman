@@ -193,6 +193,7 @@ func validateProject(file string, p *Project) []error {
 			c.bad(fmt.Sprintf("pr.body_must_match[%d]", i), "invalid regular expression: %v", err)
 		}
 	}
+	c.bodyCheck(p)
 	b := p.L0Budget
 	if d := b.Timeout.D(); d < time.Second || d > time.Hour {
 		c.bad("l0_budget.timeout", "%s out of range [1s, 1h]", d)
@@ -339,5 +340,11 @@ func (c *checker) deadlines(d Deadlines) {
 	}
 	if _, err := d.InfraLadder(); err != nil {
 		c.bad("deadlines.infra_backoff", "%v", err)
+	}
+}
+
+func (c *checker) bodyCheck(p *Project) {
+	if len(p.PR.BodyCheck) > 0 && p.PR.BodyCheck[0] == "" {
+		c.bad("pr.body_check", "argv must have a program")
 	}
 }

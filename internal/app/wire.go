@@ -53,6 +53,7 @@ type ProjectConfig struct {
 	LocalBind               bool // access.local_bind (D-103)
 	L0MaxProcs              int  // l0_budget.gomaxprocs (CF-12)
 	PRBodyAppend            string
+	PRBodyCheck             []string
 }
 
 // Project is the wired side of one project: its mirror, integration
@@ -100,7 +101,7 @@ func (c Config) forProject(pc ProjectConfig) Config {
 		}
 	}
 	c.Project, c.Remote, c.Repo, c.RepoPath, c.DefaultBranch = pc.Name, pc.Remote, pc.Repo, pc.RepoPath, pc.DefaultBranch
-	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.LocalBind = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.LocalBind
+	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.PRBodyCheck, c.LocalBind = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.PRBodyCheck, pc.LocalBind
 	c.Profile = pc.Profile
 	c.L0MaxProcs = pc.L0MaxProcs
 	return c
@@ -288,7 +289,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		Rescue:    failure.AuthWatch{SessionStage: newRescuerStage(roleStage), Project: cfg.Project, B: a.breaker},
 		Intake:    failure.AuthWatch{SessionStage: newIntakeStage(roleStage), Project: cfg.Project, B: a.breaker},
 		Check:     check,
-		Integrate: integrateStage{integ: p.Integ, mirror: p.Mirror, ops: a.Ops, repo: cfg.Repo, bodyAppend: cfg.PRBodyAppend, bodyMustMatch: cfg.PRBodyMustMatch, live: cfg.PRLive, project: cfg.Project,
+		Integrate: integrateStage{integ: p.Integ, mirror: p.Mirror, ops: a.Ops, repo: cfg.Repo, bodyAppend: cfg.PRBodyAppend, bodyMustMatch: cfg.PRBodyMustMatch, bodyCheck: cfg.PRBodyCheck, runBodyCheck: check.env().BodyChecker(filepath.Join(filepath.Dir(p.Integ.Path), "bodycheck")), live: cfg.PRLive, project: cfg.Project,
 			check: privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project)}},
 		Served:  func() bool { return a.Onboard.Served(cfg.Project) },
 		Cleanup: projectCleaner{ops: a.Ops, project: cfg.Project, repo: cfg.Repo},
