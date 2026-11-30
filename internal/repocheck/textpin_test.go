@@ -247,6 +247,7 @@ func textPinViolations(root string) ([]string, error) {
 
 // TestNoTextPinTests is check:no-text-pin-tests (C-07, D-060).
 func TestNoTextPinTests(t *testing.T) {
+	t.Parallel()
 	v, err := textPinViolations(repoRoot(t))
 	if err != nil {
 		t.Fatal(err)
@@ -257,6 +258,7 @@ func TestNoTextPinTests(t *testing.T) {
 }
 
 func TestNoTextPinTestsDetectsViolations(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{
 		"a/read_test.go":               "package a\nimport (\"os\"; \"strings\"; \"testing\")\nfunc TestX(t *testing.T) {\n\tb, _ := os.ReadFile(\"../prompts/coder.md\")\n\tif !strings.Contains(string(b), \"commit\") { t.Fatal() }\n}\n",

@@ -210,6 +210,7 @@ func edgeViolation(from, to string, fm, tm *moduleDef) string {
 }
 
 func TestModuleDeps(t *testing.T) {
+	t.Parallel()
 	v, err := depViolations(repoRoot(t))
 	if err != nil {
 		t.Fatal(err)
@@ -263,6 +264,7 @@ func packageExistenceViolations(root string) ([]string, error) {
 }
 
 func TestModulesPackagesExistOrPlanned(t *testing.T) {
+	t.Parallel()
 	v, err := packageExistenceViolations(repoRoot(t))
 	if err != nil {
 		t.Fatal(err)
@@ -273,6 +275,7 @@ func TestModulesPackagesExistOrPlanned(t *testing.T) {
 }
 
 func TestModulesPackagesDetectsViolations(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{
 		"spec/design/modules.yaml": `
@@ -354,6 +357,7 @@ func depFixture(t *testing.T, imports map[string][]string, extra map[string]stri
 }
 
 func TestModuleDepsDetectsViolations(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		imports map[string][]string
@@ -436,6 +440,7 @@ func TestModuleDepsDetectsViolations(t *testing.T) {
 }
 
 func TestModuleDepsExternalTestPackage(t *testing.T) {
+	t.Parallel()
 	ext := func(pkg, imp string) string {
 		return "package p_test\nimport _ \"" + fixtureMod + "/" + imp + "\"\n"
 	}
@@ -469,6 +474,7 @@ func TestModuleDepsExternalTestPackage(t *testing.T) {
 }
 
 func TestFindCycle(t *testing.T) {
+	t.Parallel()
 	if c := findCycle(map[string][]string{"a": {"b"}, "b": {"c"}, "c": {"a"}}); strings.Join(c, ">") != "a>b>c>a" {
 		t.Errorf("cycle = %v", c)
 	}

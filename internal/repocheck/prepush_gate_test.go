@@ -62,6 +62,7 @@ func runsJSON(runs ...fakeRun) string {
 // TestPrepushRefusesUntestedCommit is test:prepush-refuses-untested-commit (D-115):
 // a push to dev/v1 or main needs the commit's latest test run green on GitHub.
 func TestPrepushRefusesUntestedCommit(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		ref    string

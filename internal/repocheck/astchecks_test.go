@@ -104,6 +104,7 @@ func ghExecViolations(root string) ([]string, error) {
 }
 
 func TestNoGhExec(t *testing.T) {
+	t.Parallel()
 	v, err := ghExecViolations(repoRoot(t))
 	if err != nil {
 		t.Fatal(err)
@@ -114,6 +115,7 @@ func TestNoGhExec(t *testing.T) {
 }
 
 func TestNoGhExecDetectsViolations(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{
 		"a/cmd.go":    "package a\nimport \"os/exec\"\nfunc f() { exec.Command(\"gh\", \"pr\") }\n",

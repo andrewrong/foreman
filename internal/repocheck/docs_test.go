@@ -81,6 +81,7 @@ func docPathProblems(root, name string, data []byte) []string {
 // TestDocPathsExist: repo-relative paths cited in backticks in docs/**/*.md
 // and AGENTS.md must exist.
 func TestDocPathsExist(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	files := []string{"AGENTS.md"}
 	err := filepath.WalkDir(filepath.Join(root, "docs"), func(p string, d fs.DirEntry, err error) error {
@@ -105,6 +106,7 @@ func TestDocPathsExist(t *testing.T) {
 }
 
 func TestDocPathsExistDetectsViolations(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{"real/file.go": "x", "real/dir/keep": "x"})
 	doc := "ok `real/file.go` and `real/dir/` and `real/file.go:12`\n" +
@@ -121,6 +123,7 @@ func TestDocPathsExistDetectsViolations(t *testing.T) {
 // TestToolsAreWired: every script under tools/ must be referenced from the
 // pre-commit config, a workflow, AGENTS.md or another tool.
 func TestToolsAreWired(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	var tools []string
 	err := filepath.WalkDir(filepath.Join(root, "tools"), func(p string, d fs.DirEntry, err error) error {

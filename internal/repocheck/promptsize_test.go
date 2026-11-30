@@ -56,6 +56,7 @@ func promptSizeViolations(root string) ([]string, error) {
 
 // TestPromptsSize is check:prompts-size (F9).
 func TestPromptsSize(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	if _, err := os.Stat(filepath.Join(root, "prompts", "coder.md")); err != nil {
 		t.Fatalf("role prompts are expected in prompts/: %v", err)
@@ -70,6 +71,7 @@ func TestPromptsSize(t *testing.T) {
 }
 
 func TestPromptsSizeDetectsViolations(t *testing.T) {
+	t.Parallel()
 	big := strings.Repeat("x", 6000)
 	base := map[string]string{"AGENTS.md": "x\n", "prompts/a.md": "x\n"}
 	cases := map[string]struct {

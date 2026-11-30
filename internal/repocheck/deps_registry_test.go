@@ -247,6 +247,7 @@ func depsRegistry(root string) (problems, planned []string, err error) {
 }
 
 func TestDepsRegistry(t *testing.T) {
+	t.Parallel()
 	problems, planned, err := depsRegistry(repoRoot(t))
 	if err != nil {
 		t.Fatal(err)
@@ -260,6 +261,7 @@ func TestDepsRegistry(t *testing.T) {
 }
 
 func TestDepsRegistryDetectsViolations(t *testing.T) {
+	t.Parallel()
 	const modules = `
 modules:
   - { module: store,  layer: 1, packages: [internal/store/sqlite] }
@@ -348,6 +350,7 @@ modules:
 }
 
 func TestToolPackages(t *testing.T) {
+	t.Parallel()
 	got := toolPackages([]byte("module m\n\ntool a/b/cmd\n\ntool (\n\tc/d/cmd // x\n)\n"))
 	if strings.Join(got, ",") != "a/b/cmd,c/d/cmd" {
 		t.Errorf("toolPackages = %v", got)
@@ -355,6 +358,7 @@ func TestToolPackages(t *testing.T) {
 }
 
 func TestDirectRequires(t *testing.T) {
+	t.Parallel()
 	got := directRequires([]byte("module m\n\nrequire a/b v1.0.0\n\nrequire (\n\tc/d v2.0.0\n\te/f v1.0.0 // indirect\n)\n"))
 	if strings.Join(got, ",") != "a/b,c/d" {
 		t.Errorf("directRequires = %v", got)

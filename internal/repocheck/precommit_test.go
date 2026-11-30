@@ -89,6 +89,7 @@ func onPath(name string) bool {
 
 // TestPreCommitConfig is check:pre-commit-config (D-083).
 func TestPreCommitConfig(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join(repoRoot(t), ".pre-commit-config.yaml"))
 	if err != nil {
 		t.Fatal(err)
@@ -110,6 +111,7 @@ func TestPreCommitConfig(t *testing.T) {
 // The check rejects a malformed file and a system hook whose command does
 // not exist, and accepts go and bash without a lookup.
 func TestPreCommitConfigRejectsMalformed(t *testing.T) {
+	t.Parallel()
 	never := func(string) bool { return false }
 	for name, tc := range map[string]struct {
 		src  string

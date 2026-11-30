@@ -12,6 +12,7 @@ import (
 // (go.mod tool directive) with the repository's .golangci.yml, which enables
 // only gochecknoglobals (MD-13), gocognit (MD-14) and forbidigo (C-05).
 func TestGolangciLint(t *testing.T) {
+	t.Parallel()
 	cmd := exec.Command("go", "tool", "golangci-lint", "run", "./...")
 	cmd.Dir = repoRoot(t)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -23,6 +24,7 @@ func TestGolangciLint(t *testing.T) {
 // function whose cognitive complexity exceeds 30, time.Sleep or time.Now in a test, and accepts the allowed
 // forms (an error value, a compiled regexp, a function returning the table).
 func TestGolangciLintDetectsViolations(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	which, err := exec.Command("go", "tool", "-n", "golangci-lint").Output()
 	if err != nil {

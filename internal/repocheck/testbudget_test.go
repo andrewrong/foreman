@@ -59,6 +59,7 @@ func budgetViolations(r io.Reader, limit float64) ([]string, error) {
 // CI runs `go test -json` first and passes the file in FOREMAN_TEST_BUDGET_JSON;
 // without it the test is skipped.
 func TestTestBudget(t *testing.T) {
+	t.Parallel()
 	p := os.Getenv("FOREMAN_TEST_BUDGET_JSON")
 	if p == "" {
 		t.Skip("FOREMAN_TEST_BUDGET_JSON is not set")
@@ -78,6 +79,7 @@ func TestTestBudget(t *testing.T) {
 }
 
 func TestTestBudgetDetectsViolations(t *testing.T) {
+	t.Parallel()
 	in := strings.Join([]string{
 		`{"Action":"start","Package":"x/slow"}`,
 		`{"Action":"pass","Package":"x/slow","Test":"TestA","Elapsed":99}`,

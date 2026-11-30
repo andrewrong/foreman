@@ -36,6 +36,7 @@ func agentsViolations(root string) ([]string, error) {
 }
 
 func TestAgentsMdSize(t *testing.T) {
+	t.Parallel()
 	v, err := agentsViolations(repoRoot(t))
 	if err != nil {
 		t.Fatal(err)
@@ -46,6 +47,7 @@ func TestAgentsMdSize(t *testing.T) {
 }
 
 func TestAgentsMdSizeDetectsViolations(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		content string
 		want    string

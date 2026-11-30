@@ -53,6 +53,7 @@ func sizeViolations(root string, lim limits) ([]string, error) {
 }
 
 func TestSizeLimits(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	m, err := loadModules(root)
 	if err != nil {
@@ -72,6 +73,7 @@ func TestSizeLimits(t *testing.T) {
 }
 
 func TestSizeLimitsDetectsViolations(t *testing.T) {
+	t.Parallel()
 	lim := limits{NonTest: 6, Test: 4, File: 5}
 	body := func(n int) string { return "package p\n" + strings.Repeat("var _ = 1\n", n-1) }
 	root := t.TempDir()

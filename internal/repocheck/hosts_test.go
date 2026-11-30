@@ -74,6 +74,7 @@ func hostViolations(root string) ([]string, error) {
 }
 
 func TestServiceHostsConfined(t *testing.T) {
+	t.Parallel()
 	got, err := hostViolations(repoRoot(t))
 	if err != nil {
 		t.Fatal(err)
@@ -84,6 +85,7 @@ func TestServiceHostsConfined(t *testing.T) {
 }
 
 func TestServiceHostsConfinedDetects(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{
 		"internal/forge/ok.go":           "package forge\nimport \"net/http\"\nvar _ = http.Client{}\nconst h = \"https://api.github.com\"\n",
