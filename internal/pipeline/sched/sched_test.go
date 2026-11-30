@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -82,5 +83,48 @@ func TestSingleStepGuard(t *testing.T) {
 		if got := singleStep(c.steps); got != c.want {
 			t.Errorf("%s: single_step = %s, want %s", c.name, got, c.want)
 		}
+	}
+}
+
+// failingStage takes the launch lock and then fails to launch, like a launcher
+// binary that cannot be executed.
+type failingStage struct{ countingStage }
+
+func (f *failingStage) Start(_ context.Context, _ SessionJob, lock func() error) (Proc, error) {
+	f.starts++
+	if err := lock(); err != nil {
+		return nil, err
+	}
+	return nil, errors.New("fork/exec ./bin/foreman: no such file or directory")
+}
+
+// A session that can never be launched must end as infra after the retry the
+// reconciler allows, instead of being relaunched on every Tick with its Run
+// left running (2026-11-30: keeper started foremand as ./bin/foreman).
+func TestSessionLaunchFailureEndsAsInfra(t *testing.T) {
+	dir := t.TempDir()
+	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
+	stage := &failingStage{}
+	s := &Scheduler{d: Deps{Clock: clk, Procs: noPids{}}}
+	job := SessionJob{RunID: "r1", Role: RoleCoder, StepID: "S1", RunDir: dir}
+	drive := func() (model.Event, bool, error) { return s.driveSession(context.Background(), stage, job) }
+
+	if _, done, err := drive(); err == nil || done {
+		t.Fatalf("first launch: done=%v err=%v, want the launch error", done, err)
+	}
+	if _, done, err := drive(); err != nil || done || stage.starts != 1 {
+		t.Fatalf("poll inside the start grace: done=%v err=%v starts=%d, want a wait without a relaunch", done, err, stage.starts)
+	}
+	clk.Advance(recover.StartGrace + time.Second)
+	if _, done, err := drive(); err == nil || done || stage.starts != 2 {
+		t.Fatalf("after the grace: done=%v err=%v starts=%d, want exactly one retry", done, err, stage.starts)
+	}
+	clk.Advance(recover.StartGrace + time.Second)
+	ev, done, err := drive()
+	if err != nil || !done || ev.Name != model.EventInfra {
+		t.Fatalf("after the retry failed: ev=%q done=%v err=%v, want infra", ev.Name, done, err)
+	}
+	if stage.starts != 2 {
+		t.Errorf("stage started %d times, want 2", stage.starts)
 	}
 }

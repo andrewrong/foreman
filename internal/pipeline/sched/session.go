@@ -87,18 +87,14 @@ func (s *Scheduler) startSession(ctx context.Context, stage SessionStage, job Se
 	if s.halted() { // D-110 1: no new session while the breaker is open; the Run stays pending
 		return model.Event{}, false, nil
 	}
-	locked := false
 	h, err := stage.Start(ctx, job, func() error {
-		if err := recover.TakeLock(job.RunDir, s.d.Clock.Now(), attempt); err != nil {
-			return err
-		}
-		locked = true
-		return nil
+		return recover.TakeLock(job.RunDir, s.d.Clock.Now(), attempt)
 	})
 	if err != nil {
-		if locked {
-			_ = recover.DropLock(s.d.Procs, job.RunDir) // the launch itself failed
-		}
+		// A launch that failed after the lock was taken keeps its lock: after
+		// StartGrace the next Tick sees StartFailed, retries once and then
+		// reports infra (state-machine.yaml reconciler). Dropping it here made a
+		// launch that always fails retry forever with the Run left running.
 		if errors.Is(err, recover.ErrLockExists) {
 			return model.Event{}, false, nil // another start is in flight
 		}
