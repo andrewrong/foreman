@@ -841,3 +841,10 @@ decisions:
     statement: "（owner 2026-11-30 选 A）进度只有一个事实来源，给 owner 看的进度全部由程序生成，AI 不手写进度。① 要做的事一律是 foreman 数据库里的需求（含未开工的低优先级需求），不留在笔记或对话里；推动靠调度器按优先级分配名额。② foreman 自身登记为只跟踪项目（tracking_only）：foremand 不为它启动会话、不合并；开发会话每个任务先建需求（foreman req add），提交信息带 Req: <需求 id> trailer，foremand 从 dev/v1 的 git 历史把需求标为完成。③ 每日简报：每天 09:00（项目时区）经 Telegram 发一条，按项目分组：昨天合并、进行中需求及所在阶段、等 owner 的事、超过 3 天无状态变化的需求（标出）、当日与本周费用、模型额度窗口；数据取自 work.db、global.db 与 git，不调用模型。④ 隐私：简报、foreman status 与 PR 正文发出前经 privguard P2 扫描，扫描规则加项目本地敏感词表（config 目录，不进仓库：账户与网关别名、持仓标的等）；命中则该行替换为占位并在 status 提示。⑤ docs/dev/plan.md 只写变化慢的内容（路线图、不做清单、技术债）；其中\"进行中 / 等 owner\"一节在简报上线后删除"
     enforced_by: "test:daily-digest-from-records；test:tracking-only-req-done-from-trailer；test:digest-redacts-local-terms"
     status: active
+
+  - id: D-125
+    date: 2026-11-30
+    amends: D-124
+    statement: "只跟踪项目的需求\"完成\"不走状态机（E-REQ 不持有状态，状态机没有无步骤需求到终态的转移）：foremand 每小时 fetch 一次被跟踪分支（与 D-119 节流同一量级），把带 Req: <需求 id> trailer 的提交记入 work.db 表 tracked_done(req_id, sha, committed_at)；foreman status、每日简报与 web 读这张表判定完成。简报的费用改为\"昨天\"与\"本周\"（09:00 发出时\"今天\"只有 9 小时，没有意义）"
+    enforced_by: "test:tracking-only-req-done-from-trailer"
+    status: active

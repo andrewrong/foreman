@@ -445,6 +445,7 @@ tests:
 - name: test:tracking-only-req-done-from-trailer
   covers:
   - D-124
+  - D-125
 - name: test:unix-sockets-follow-local-bind
   covers:
   - D-106
