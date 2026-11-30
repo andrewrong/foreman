@@ -812,3 +812,9 @@ decisions:
     statement: "公共资源监控（补全 design/resources.yaml 已规定而未实现的部分）：① History 接入 Gate，按小时写 resource_usage（GitHub REST/GraphQL 调用数、模型 token 与 cost_usd，按项目与调用方归因）。② foreman status 显示 GitHub REST/GraphQL 剩余/上限与重置时间、模型各窗口剩余，以及最近一小时的 GitHub 调用数。③ 告警：资源低于 warn 每 6 小时最多一次、低于 floor 或被标记耗尽时立即，发 Telegram 给 owner 并写入 status；异常消耗：最近一小时 GitHub REST 调用数超过过去 7 天同项目小时中位数的 5 倍且不少于 300 次，或当天模型费用超过过去 7 天日中位数的 3 倍且不少于 5 美元，告警一次（同类 6 小时内不重复）。④ 单个需求累计模型费用超过该项目最近 20 个已合并需求费用中位数的 5 倍（不少于 1 美元、样本不足 5 个时按 3 美元）时，该需求进入 owner hold（与 H4 同一询问，说明费用与中位数）。原因：owner 2026-11-30 要求对 GitHub、模型 token 等公共资源有监控，防止不正常消耗"
     enforced_by: "test:abnormal-usage-alerts-owner"
     status: active
+
+  - id: D-121
+    date: 2026-11-30
+    statement: "会话的 context.md 末尾写明运行目录的绝对路径，并说明 result.json、plan.json、draft.json、reply.md 写在那里而不是仓库里。原因：提示词只说\"写在 run directory\"，环境里也没有任何变量指出它；owner 首次从 Telegram 提需求时 intake 会话把 draft.json 写进了仓库副本，foreman 报 draft.json missing"
+    enforced_by: "test:context-names-run-directory"
+    status: active

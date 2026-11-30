@@ -91,7 +91,11 @@ func (e Env) Prepare(ctx context.Context, r Request) (Prepared, error) {
 		return Prepared{}, err
 	}
 	ctxFile, promptFile := filepath.Join(r.RunDir, "context.md"), filepath.Join(r.RunDir, "prompt.md")
-	for path, body := range map[string]string{ctxFile: r.Context, promptFile: r.Prompt} {
+	// D-121: the session is told where the run directory is; the prompts name
+	// files "in the run directory", and nothing else in its environment says so.
+	ctxBody := strings.TrimRight(r.Context, "\n") + "\n\nThe run directory is `" + r.RunDir +
+		"`. Write the files this run asks for (result.json, plan.json, draft.json, reply.md) there, not in the repository.\n"
+	for path, body := range map[string]string{ctxFile: ctxBody, promptFile: r.Prompt} {
 		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 			return Prepared{}, err
 		}

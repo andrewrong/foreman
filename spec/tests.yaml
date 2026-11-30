@@ -121,6 +121,9 @@ tests:
 - name: test:context-hides-superseded-discoveries
   covers:
   - entities:E-DISC
+- name: test:context-names-run-directory
+  covers:
+  - D-121
 - name: test:context-pack-lists-resources
   covers:
   - access:access
