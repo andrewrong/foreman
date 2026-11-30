@@ -30,6 +30,15 @@ func TestForemanDefectResultValidated(t *testing.T) {
 	t.Run("reason and evidence are required", func(t *testing.T) {
 		wantProblem(t, `{"schema_version":1,"run_id":"R/S1/r1","role":"coder","status":"ok","foreman_defect":{"reason":"r"}}`, ctxFor("R/S1/r1", RoleCoder), "evidence")
 	})
+	t.Run("evidence written as a list of lines is joined", func(t *testing.T) {
+		r, err := ValidateResult([]byte(`{"schema_version":1,"run_id":"R/S1/r1","role":"coder","status":"spec_conflict","foreman_defect":{"reason":"r","evidence":["ci: line 1","ci: line 2"]}}`), ctxFor("R/S1/r1", RoleCoder))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.ForemanDefect.Evidence != "ci: line 1\nci: line 2" {
+			t.Errorf("evidence = %q", r.ForemanDefect.Evidence)
+		}
+	})
 	t.Run("a workaround is optional and long text is cut", func(t *testing.T) {
 		long := strings.Repeat("x", 900)
 		r, err := ValidateResult([]byte(`{"schema_version":1,"run_id":"R/S1/r1","role":"coder","status":"ok","foreman_defect":{"reason":"`+long+`","evidence":"`+long+`"}}`), ctxFor("R/S1/r1", RoleCoder))

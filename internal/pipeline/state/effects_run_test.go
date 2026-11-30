@@ -126,12 +126,22 @@ func TestReviewChangesAddsFindingsAndReviewedSHA(t *testing.T) {
 	if e.info(st).Counters["review_rounds"] != 1 {
 		t.Errorf("review_rounds = %d", e.info(st).Counters["review_rounds"])
 	}
-	// no findings in a review_changes event is an error and rolls back
+	// review_changes that raises nothing new while an earlier finding is still
+	// open keeps that finding open (R-optdesk-23, 2026-11-30)
 	e.exec(`UPDATE steps SET state = 'running', stage = 'review' WHERE id = ?`, st) // test setup only
-	if _, err := e.eng.Transition(e.ctx, e.db, st, Event{Name: "review_changes", Head: "x"}); err == nil {
-		t.Error("review_changes without findings accepted")
+	if _, err := e.eng.Transition(e.ctx, e.db, st, Event{Name: "review_changes", Head: "x"}); err != nil {
+		t.Errorf("review_changes keeping an open finding: %v", err)
 	}
-	if e.info(st).Counters["review_rounds"] != 1 {
+	if e.info(st).Counters["review_rounds"] != 2 {
+		t.Errorf("review_rounds = %d, want 2", e.info(st).Counters["review_rounds"])
+	}
+	// with nothing open, no findings in a review_changes event is an error and rolls back
+	e.exec(`UPDATE findings SET status = 'closed' WHERE scope = ?`, st)             // test setup only
+	e.exec(`UPDATE steps SET state = 'running', stage = 'review' WHERE id = ?`, st) // test setup only
+	if _, err := e.eng.Transition(e.ctx, e.db, st, Event{Name: "review_changes", Head: "y"}); err == nil {
+		t.Error("review_changes with nothing open accepted")
+	}
+	if e.info(st).Counters["review_rounds"] != 2 {
 		t.Error("failed transition changed counters")
 	}
 }

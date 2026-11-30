@@ -150,15 +150,15 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 	}
 	// The owner's inbox first (D-092), so a draft submitted now is scheduled
 	// in this same round. A failing inbox does not hold the other phases back.
+	// A failing phase does not hold the later ones back either.
 	progressed, ierr := s.Drafts().Inbox(ctx)
+	errs := []error{ierr}
 	for _, phase := range []func(context.Context) (bool, error){s.cleanup, s.plan, s.rescue, s.intake, s.derive, s.wake, s.dispatch, s.reconcile} {
 		p, err := phase(ctx)
 		progressed = progressed || p
-		if err != nil {
-			return progressed, errors.Join(ierr, err)
-		}
+		errs = append(errs, err)
 	}
-	return progressed, ierr
+	return progressed, errors.Join(errs...)
 }
 
 // cleanup is the reconciler row for dropped requirements (lifecycle.CleanDropped).

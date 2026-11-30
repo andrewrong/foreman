@@ -141,6 +141,7 @@ func in(v string, set []string) bool {
 // success it returns the Result; otherwise a *ValidationError (or a plain
 // error for undecodable JSON).
 func ValidateResult(raw []byte, ctx ResultContext) (*Result, error) {
+	raw = evidenceAsText(raw)
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	var r Result
 	if err := dec.Decode(&r); err != nil {
@@ -380,4 +381,29 @@ func clip(s *string, max int, name string, cut *[]string) {
 	r := []rune(*s)
 	*s = string(r[:max-1]) + "…"
 	*cut = append(*cut, fmt.Sprintf("%s %d→%d", name, n, max))
+}
+
+// evidenceAsText accepts foreman_defect.evidence written as a list of lines
+// (sessions do that, R-optdesk-18 2026-11-30) by joining it into the one text
+// PF-RESULT specifies. Anything else is left for the decoder to judge.
+func evidenceAsText(raw []byte) []byte {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(raw, &top) != nil {
+		return raw
+	}
+	var d map[string]json.RawMessage
+	if json.Unmarshal(top["foreman_defect"], &d) != nil {
+		return raw
+	}
+	var lines []string
+	if json.Unmarshal(d["evidence"], &lines) != nil {
+		return raw
+	}
+	d["evidence"], _ = json.Marshal(strings.Join(lines, "\n"))
+	top["foreman_defect"], _ = json.Marshal(d)
+	out, err := json.Marshal(top)
+	if err != nil {
+		return raw
+	}
+	return out
 }
