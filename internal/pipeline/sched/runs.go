@@ -26,7 +26,7 @@ func outcomeOf(name string) string {
 		return "check_failed"
 	case model.EventReviewChanges:
 		return "review_changes"
-	case model.EventSpecConflict:
+	case model.EventSpecConflict, model.EventForemanDefect: // no run outcome of its own: the note says foreman_defect
 		return "spec_conflict"
 	case model.EventInfra, model.EventDeadlinePassed:
 		return "infra"

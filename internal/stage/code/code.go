@@ -26,6 +26,9 @@ func EventOf(res ctxmd.Result) model.Event {
 	if res.Parsed == nil {
 		return res.Event
 	}
+	if res.Parsed.ForemanDefect != nil {
+		return ctxmd.ForemanDefectEvent(res)
+	}
 	ev := res.Event // carries the usage
 	ev.Note = res.Parsed.Note
 	switch res.Parsed.Status {

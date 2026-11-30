@@ -53,3 +53,17 @@ func TestFinishCarriesTheAsk(t *testing.T) {
 		t.Errorf("ask_owner without ask: %+v", bad)
 	}
 }
+
+// D-138 2: the decision foreman_defect carries the defect to the state machine.
+func TestFinishCarriesTheForemanDefect(t *testing.T) {
+	t.Parallel()
+	req := model.RescueInput{RunID: "r1", Scope: "requirement"}
+	head := `{"schema_version":1,"run_id":"r1","role":"rescuer","status":"ok","decision":"foreman_defect"`
+	ev := Finish([]byte(head+`,"foreman_defect":{"reason":"r","evidence":"e"}}`), model.Event{}, req)
+	if ev.Name != model.EventRescueDecision || ev.Decision != "foreman_defect" || ev.Defect == nil || ev.Defect.Evidence != "e" {
+		t.Errorf("event %+v defect %+v", ev, ev.Defect)
+	}
+	if bad := Finish([]byte(head+`}`), model.Event{}, req); bad.Name != model.EventBadResult {
+		t.Errorf("a foreman_defect decision without the object is %s, want bad_result", bad.Name)
+	}
+}

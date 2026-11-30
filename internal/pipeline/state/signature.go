@@ -16,6 +16,9 @@ import (
 const (
 	RepeatNew  = "new"
 	RepeatSeen = "seen"
+	// RepeatHeld is a failure with the signature of the foreman defect a
+	// requirement was resumed from: the foreman fix did not help (D-138 2).
+	RepeatHeld = "held"
 )
 
 var (
@@ -114,6 +117,10 @@ func (c *txc) repeatOf() (string, error) {
 		tests = append(tests, privguard.Redact(t))
 	}
 	sig := FailureSignature(tests, tailLines(privguard.Redact(c.ev.LogTail)))
+	c.failSig = sig
+	if f := c.req.foreman; f != nil && f.Resumed && f.Signature == sig {
+		return RepeatHeld, nil
+	}
 	for _, p := range prior {
 		if p.Signature == sig {
 			c.repeatSig = sig

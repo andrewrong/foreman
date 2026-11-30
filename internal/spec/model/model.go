@@ -39,14 +39,17 @@ const (
 	HoldRescue Hold = "rescue"
 	HoldOwner  Hold = "owner"
 	HoldParked Hold = "parked"
+	// HoldForeman waits for a foreman fix (D-138 2).
+	HoldForeman Hold = "foreman"
 )
 
 type Trigger string
 
 const (
-	TriggerReplan Trigger = "replan_trigger"
-	TriggerRescue Trigger = "rescue_trigger"
-	TriggerOwner  Trigger = "owner_trigger"
+	TriggerReplan  Trigger = "replan_trigger"
+	TriggerRescue  Trigger = "rescue_trigger"
+	TriggerOwner   Trigger = "owner_trigger"
+	TriggerForeman Trigger = "foreman_trigger"
 )
 
 type ReqStatus string

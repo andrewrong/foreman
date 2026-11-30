@@ -8,7 +8,7 @@ import "slices"
 func resultEvents() []string {
 	return []string{"run_ok", "check_pass", "check_fail", "review_approve", "review_changes",
 		"merge_back_conflict", "merged", "merge_conflict", "spec_conflict", "bad_result", "budget_exceeded",
-		"access_request", "l1_pass", "l1_fail"}
+		"access_request", "l1_pass", "l1_fail", "foreman_defect"}
 }
 
 // autoResetCounters applies the "reset on result" rules of the step counters:

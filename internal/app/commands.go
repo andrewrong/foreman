@@ -145,6 +145,7 @@ func (a *App) recordDevHolds(ctx context.Context) {
 	if a.issues == nil || a.Stores == nil {
 		return
 	}
+	failure.RecordForemanHolds(ctx, a.Stores.Work, a.issues)
 	type hold struct{ id, req, h, what string }
 	var holds []hold
 	err := a.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
@@ -177,12 +178,13 @@ func (a *App) IssueLines() []string {
 	if a.issues == nil {
 		return nil
 	}
-	return a.issues.Lines(func(project string) bool {
+	held := failure.HeldLines(context.Background(), a.Stores.Work) // requirements waiting for a foreman fix (D-138 2)
+	return append(held, a.issues.Lines(func(project string) bool {
 		for _, p := range a.Projects {
 			if p.ProjectID == project && p.health != nil {
 				return !p.health.Open()
 			}
 		}
 		return false
-	})
+	})...)
 }

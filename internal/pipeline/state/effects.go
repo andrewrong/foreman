@@ -42,6 +42,9 @@ func executors() map[string]executor {
 		"create_owner_ask":                fxCreateOwnerAsk,
 		"notify":                          fxNotify,
 		"release_session_repo":            fxReleaseSessionRepo,
+		"record_foreman_defect":           fxRecordForemanDefect,
+		"mark_foreman_resumed":            fxMarkForemanResumed,
+		"inject_workaround":               fxInjectWorkaround,
 	}
 }
 

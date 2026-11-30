@@ -41,7 +41,9 @@ type Result struct {
 	Guidance    string          `json:"guidance,omitempty"`
 	Access      *AccessRequest  `json:"access,omitempty"`
 	Ask         *model.OwnerAsk `json:"ask,omitempty"`
-	Note        string          `json:"note,omitempty"`
+	// ForemanDefect is D-138 2: the cause lies in something foreman controls.
+	ForemanDefect *model.ForemanDefect `json:"foreman_defect,omitempty"`
+	Note          string               `json:"note,omitempty"`
 }
 
 // AcceptanceItem is one coder acceptance self-report.
@@ -119,11 +121,11 @@ func discKinds() []string {
 }
 
 func reqDecisions() []string {
-	return []string{"retry", "replan", "drop_requirement", "ask_owner"}
+	return []string{"retry", "replan", "drop_requirement", "ask_owner", "foreman_defect"}
 }
 
 func stepDecisions() []string {
-	return []string{"retry", "drop_step", "replan", "ask_owner"}
+	return []string{"retry", "drop_step", "replan", "ask_owner", "foreman_defect"}
 }
 
 func in(v string, set []string) bool {
@@ -176,10 +178,15 @@ func ValidateResult(raw []byte, ctx ResultContext) (*Result, error) {
 	if r.Status == "access_request" && (r.Access == nil || r.Access.Resource == "" || r.Access.Reason == "") {
 		bad("access {resource, reason} required when status == access_request")
 	}
-	if ok && ctx.Role == RoleCoder {
+	if r.ForemanDefect != nil {
+		validateForemanDefect(&r, ctx, bad)
+	}
+	// A foreman defect stops the Run before it has anything to hand over: the
+	// role's usual required fields are waived.
+	if ok && ctx.Role == RoleCoder && r.ForemanDefect == nil {
 		validateCoder(&r, ctx, bad)
 	}
-	if ok && ctx.Role == RoleReviewer {
+	if ok && ctx.Role == RoleReviewer && r.ForemanDefect == nil {
 		validateReviewer(&r, ctx, bad)
 	}
 	if ok && ctx.Role == RoleRescuer {
@@ -298,12 +305,39 @@ func validateRescuer(r *Result, ctx ResultContext, bad func(string, ...any)) {
 	if r.Decision == "ask_owner" {
 		validateAsk(r.Ask, ctx.Scope, bad)
 	}
+	if r.Decision == "foreman_defect" && r.ForemanDefect == nil {
+		bad("foreman_defect {reason, evidence} required when decision == foreman_defect")
+	}
+	if r.ForemanDefect != nil && r.Decision != "foreman_defect" {
+		bad("a rescuer reports a foreman defect with decision foreman_defect, not %q", r.Decision)
+	}
 	if r.Decision == "retry" && r.Guidance == "" {
 		bad("guidance required when decision == retry")
 	}
 	if utf8.RuneCountInString(r.Guidance) > 1000 {
 		bad("guidance longer than 1000")
 	}
+}
+
+// Limits of the foreman_defect text (PF-RESULT); a longer text is cut (D-107).
+const (
+	maxDefectReason     = 300
+	maxDefectEvidence   = 500
+	maxDefectWorkaround = 300
+)
+
+func validateForemanDefect(r *Result, ctx ResultContext, bad func(string, ...any)) {
+	if !in(string(ctx.Role), []string{string(RoleCoder), string(RoleReviewer), string(RoleRescuer)}) {
+		bad("foreman_defect may only be reported by a coder, reviewer or rescuer")
+		return
+	}
+	d := r.ForemanDefect
+	if strings.TrimSpace(d.Reason) == "" || strings.TrimSpace(d.Evidence) == "" {
+		bad("foreman_defect.reason and foreman_defect.evidence are required")
+	}
+	clip(&d.Reason, maxDefectReason, "foreman_defect.reason", &r.Truncated)
+	clip(&d.Evidence, maxDefectEvidence, "foreman_defect.evidence", &r.Truncated)
+	clip(&d.Workaround, maxDefectWorkaround, "foreman_defect.workaround", &r.Truncated)
 }
 
 func validateDiscovery(i int, d Discovery, bad func(string, ...any)) {

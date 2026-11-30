@@ -165,6 +165,7 @@ type txc struct {
 	nested      []ReqOutcome
 	depth       int
 	repeatSig   string // signature of a repeated l1_fail / check_fail (D-138 1)
+	failSig     string // signature of the l1_fail / check_fail being handled
 }
 
 func (e *Engine) newTxc(ctx context.Context, tx *sql.Tx, ev Event) *txc {
@@ -190,7 +191,10 @@ func (c *txc) transitionStep(stepID string) (Outcome, error) {
 		if c.ev.Repeat, err = c.repeatOf(); err != nil {
 			return Outcome{}, err
 		}
-		if c.ev.Repeat == RepeatSeen && c.ev.Detail == "" {
+		switch {
+		case c.ev.Repeat == RepeatHeld && c.ev.Detail == "":
+			c.ev.Detail = "the failure that held the requirement for a foreman defect came back after the foreman fix: " + c.failSig
+		case c.ev.Repeat == RepeatSeen && c.ev.Detail == "":
 			c.ev.Detail = "repeated failure, same signature as an earlier one: " + c.repeatSig
 		}
 	}
@@ -304,6 +308,9 @@ func (c *txc) transitionReq(reqID string) (ReqOutcome, error) {
 		return ReqOutcome{}, err
 	}
 	c.req = req
+	if req.hold == HoldForeman && c.ev.ForemanAnswer == "" {
+		c.ev.ForemanAnswer = firstNonEmpty(c.ev.AnswerOption, c.ev.Answer)
+	}
 	ro, err := DecideReq(req.view(), c.ev)
 	if err != nil {
 		return ReqOutcome{}, err
@@ -333,13 +340,15 @@ func (c *txc) transitionReq(reqID string) (ReqOutcome, error) {
 }
 
 func isTriggerEvent(name string) bool {
-	return slices.Contains([]string{"replan_trigger", "rescue_trigger", "owner_trigger"}, name)
+	return slices.Contains([]string{"replan_trigger", "rescue_trigger", "owner_trigger", "foreman_trigger"}, name)
 }
 
-// holdPriority orders triggers: owner > rescue > replan.
+// holdPriority orders triggers: owner > foreman > rescue > replan.
 func holdPriority(trigger string) int {
 	switch trigger {
 	case "owner_trigger":
+		return 4
+	case "foreman_trigger":
 		return 3
 	case "rescue_trigger":
 		return 2

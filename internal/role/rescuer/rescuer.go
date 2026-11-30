@@ -10,6 +10,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 )
 
 // File is the name of the file a rescuer session writes in its run directory.
@@ -36,6 +37,10 @@ func Finish(raw []byte, ev model.Event, in model.RescueInput) model.Event {
 	}
 	ev.Name, ev.Decision, ev.Guidance, ev.Detail = model.EventRescueDecision, res.Decision, res.Guidance, res.Note
 	ev.Ask = res.Ask
+	if res.Decision == "foreman_defect" && res.ForemanDefect != nil {
+		ev.Defect = &model.ForemanDefect{Reason: ctxmd.Bound(res.ForemanDefect.Reason), Evidence: ctxmd.Bound(res.ForemanDefect.Evidence),
+			Workaround: ctxmd.Bound(res.ForemanDefect.Workaround)}
+	}
 	ev.Note = "decision " + res.Decision
 	if res.Guidance != "" {
 		ev.Note += "; guidance: " + strings.Join(strings.Fields(res.Guidance), " ")

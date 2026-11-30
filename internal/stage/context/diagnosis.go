@@ -29,6 +29,20 @@ func AccessRequestEvent(res Result) model.Event {
 	return ev
 }
 
+// ForemanDefectEvent is the foreman_defect event of a coder or reviewer result
+// that carries foreman_defect (D-138 2). The text is the session's own, so it
+// is redacted and bounded before it reaches the state machine; the reason is
+// also the Run's note, which the rescuer notebook shows.
+func ForemanDefectEvent(res Result) model.Event {
+	ev := res.Event
+	d := res.Parsed.ForemanDefect
+	ev.Name = model.EventForemanDefect
+	ev.Defect = &model.ForemanDefect{Reason: Bound(d.Reason), Evidence: Bound(d.Evidence), Workaround: Bound(d.Workaround)}
+	ev.Note = "foreman_defect: " + ev.Defect.Reason
+	ev.Detail = ev.Note
+	return ev
+}
+
 // UnsupportedEvent is the bad_result for a status the stage does not handle;
 // the status and the session's own text stay in the detail.
 func UnsupportedEvent(res Result) model.Event {

@@ -85,6 +85,13 @@ func projectText(b *strings.Builder, f *Facts) {
 		}
 		return s
 	})
+	section(b, "因 foreman 缺陷暂停（等修复，不耗费用）", len(f.Held), func(i int) string {
+		w := f.Held[i]
+		if w.Text == "" {
+			return w.ReqID
+		}
+		return w.ReqID + " " + oneLine(w.Text, 60)
+	})
 	section(b, "超过 3 天无变化", len(f.Stalled), func(i int) string {
 		it := f.Stalled[i]
 		return "[停滞] " + itemText(it) + fmt.Sprintf("（%d 天）", int((it.Idle+12*time.Hour)/(24*time.Hour)))
