@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -63,9 +64,13 @@ func (g PushGate) Check(ctx context.Context, dir, base, head string) error {
 	if err != nil {
 		return err
 	}
+	known, err := typesAt(ctx, dir, base)
+	if err != nil {
+		return err
+	}
 	var out []Finding
 	for _, id := range strings.Fields(string(ids)) {
-		fs, err := sc.scanCommit(ctx, dir, id)
+		fs, err := sc.scanCommit(ctx, dir, id, known)
 		if err != nil {
 			return err
 		}
@@ -83,7 +88,7 @@ func (g PushGate) Check(ctx context.Context, dir, base, head string) error {
 
 // scanCommit applies the text rules to the lines commit id adds and P3 to the
 // files it adds or changes. Findings are named path@<short id>.
-func (sc *Scanner) scanCommit(ctx context.Context, dir, id string) ([]Finding, error) {
+func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, known map[string]bool) ([]Finding, error) {
 	short := id
 	if len(short) > 8 {
 		short = short[:8]
@@ -108,12 +113,35 @@ func (sc *Scanner) scanCommit(ctx context.Context, dir, id string) ([]Finding, e
 		if err != nil {
 			return nil, err
 		}
-		for _, f := range checkFile(name, blob) {
+		for _, f := range checkFileKnown(name, blob, known) {
 			f.File = name + "@" + short
 			out = append(out, f)
 		}
 	}
 	return out, nil
+}
+
+// typesAt returns the file extensions (lower case, with the dot) and the base
+// names of files without an extension tracked at base: the file types the
+// project already has (D-131).
+func typesAt(ctx context.Context, dir, base string) (map[string]bool, error) {
+	raw, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "ls-tree", "-r", "-z", "--name-only", base)
+	if err != nil {
+		return nil, err
+	}
+	known := map[string]bool{}
+	for _, name := range strings.Split(string(raw), "\x00") {
+		if name == "" {
+			continue
+		}
+		b := path.Base(name)
+		if ext := strings.ToLower(path.Ext(b)); ext != "" && !forbiddenExts()[ext] {
+			known[ext] = true
+		} else if ext == "" {
+			known[b] = true
+		}
+	}
+	return known, nil
 }
 
 // allowReasonsAt reads the registered reason ids from base. Any failure means

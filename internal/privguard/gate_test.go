@@ -188,3 +188,21 @@ func TestPushGateUnreadableTermsIsNotARefusal(t *testing.T) {
 		t.Errorf("error leaks the path: %v", err)
 	}
 }
+
+// D-131: file types the project already tracks at base are allowed (a managed
+// project's .tsx or .py), a type it does not have is still refused, and a
+// forbidden type stays forbidden even if the project already tracks one.
+func TestPushGateAllowsFileTypesTrackedAtBase(t *testing.T) {
+	r := newGateRepo(t, map[string]string{"web/app.tsx": "export {}\n", "Pipfile": "x\n", "old.png": "not really\n"})
+	r.commit("more of the same", noreplyAddr, map[string]string{"web/b.tsx": "export {}\n", "sub/Pipfile": "y\n"})
+	if err := r.check(""); err != nil {
+		t.Fatalf("known types refused: %v", err)
+	}
+	r.commit("new types", noreplyAddr, map[string]string{"x.weird": "hi\n", "shot.png": "not really\n"})
+	got := describe(refusal(t, r.check("")))
+	for _, want := range []string{"x.weird@", "file-type-not-allowed [P3]", "shot.png@", "forbidden-file [P3]"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}
