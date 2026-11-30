@@ -21,9 +21,10 @@ func hostOwners() map[string]string {
 }
 
 // httpAllowed lists the directories that may build outbound HTTP clients or
-// requests (D-097). internal/api is the local Unix-socket server and client.
+// requests (D-097). internal/api is the local Unix-socket server and client;
+// internal/keeper/supervise probes loopback health URLs only.
 func httpAllowed() []string {
-	return []string{"internal/forge", "internal/harness", "internal/notify", "internal/api"}
+	return []string{"internal/forge", "internal/harness", "internal/notify", "internal/api", "internal/keeper/supervise"}
 }
 
 func under(rel, dir string) bool { return strings.HasPrefix(rel, dir+"/") }
