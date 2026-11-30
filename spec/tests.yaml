@@ -147,6 +147,9 @@ tests:
 - name: test:config-owner-keys-required
   covers:
   - D-074
+- name: test:config-reload-applies-body-check
+  covers:
+  - D-165
 - name: test:config-reload-applies-project-key
   covers:
   - D-161
@@ -502,6 +505,18 @@ tests:
 - name: test:pnpm-warm-store-serves-offline-install
   covers:
   - D-159
+- name: test:pr-body-check-failure-holds
+  covers:
+  - D-165
+- name: test:pr-body-check-passes-and-opens
+  covers:
+  - D-165
+- name: test:pr-body-check-unrunnable-holds
+  covers:
+  - D-165
+- name: test:pr-body-check-unset-unchanged
+  covers:
+  - D-165
 - name: test:pr-body-line-from-trailer
   covers:
   - D-137

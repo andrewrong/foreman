@@ -103,12 +103,9 @@ func (r *Reloader) Current() *schema.Effective {
 	return r.cur
 }
 
-// PR is the pr.body_append and pr.body_must_match of a project, as in force
-// now; the zero values for an unknown project.
-func (r *Reloader) PR(project string) (string, []string) {
-	pr := r.Current().Projects[project].PR
-	return pr.BodyAppend, pr.BodyMustMatch
-}
+// PR is the pr table (body_append, body_must_match, body_check) of a project,
+// as in force now; the zero value for an unknown project.
+func (r *Reloader) PR(project string) schema.PR { return r.Current().Projects[project].PR }
 
 // StatusLines is the configuration section of `foreman status`: the revision
 // in force, a refused edit, and the files whose changes wait for a restart.

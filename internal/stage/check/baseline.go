@@ -82,7 +82,7 @@ func routeFailure(env Env, r Request, head string) func(context.Context, []PkgFa
 // made (the base cannot be checked out, the run is killed, hits an environment
 // failure or its output cannot be attributed to named tests).
 func rerunOnBase(ctx context.Context, env Env, r Request, base string, fails []PkgFailure) ([]PkgFailure, bool) {
-	pol, cleanup, err := sandboxFor(ctx, env, r.RunID, r.RunDir, "base", base, false)
+	pol, cleanup, err := sandboxFor(ctx, env, r.RunID, r.RunDir, "base", base, false, false)
 	defer cleanup()
 	if err != nil {
 		return nil, false

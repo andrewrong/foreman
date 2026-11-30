@@ -1,0 +1,120 @@
+package integrate
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/spec/model"
+	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
+	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
+)
+
+// withBodyCheck wires the real runner (the same sandboxed launcher path as L0,
+// pass-through here) to the world's integration directory.
+func (w *world) withBodyCheck() {
+	w.env.BodyCheck = stagecheck.Env{
+		Integ:    w.integ,
+		Launcher: launch.Launcher{PassThrough: true},
+		Policy: policy.Inputs{DenyWrite: []string{w.integ.Path}, Path: wsgit.SystemPath(),
+			SessionGit: policy.SessionGit{Name: "foreman-session", Email: "foreman-session@users.noreply.example", DefaultBranch: "main"}},
+	}.BodyChecker(filepath.Join(w.root, "bodycheck"))
+}
+
+func (w *world) created() bool {
+	for _, r := range w.gh.requests {
+		if r == "POST /repos/acme/widgets/pulls" || strings.HasPrefix(r, "PATCH ") {
+			return true
+		}
+	}
+	return false
+}
+
+// script is a real command: it needs the body on stdin and in the file, the
+// requirement's checkout as the working directory (b.txt came from the step),
+// and the default branch as the base ref.
+const bodyCheckScript = `body=$(cat) || exit 2
+[ "$body" = "$(cat "$FOREMAN_PR_BODY_FILE")" ] || { echo "stdin and file differ"; exit 2; }
+[ -f b.txt ] || { echo "not the requirement checkout"; exit 2; }
+git rev-parse --verify --quiet origin/$FOREMAN_PR_BASE >/dev/null || { echo "no base ref"; exit 2; }
+case "$body" in *"$WANT"*) ;; *) echo "Contracts line mismatch: want $WANT"; exit 1;; esac`
+
+func (w *world) checkReq(want string) Request {
+	req := w.bodyReq()
+	req.BodyCheck = []string{"/bin/sh", "-c", strings.ReplaceAll(bodyCheckScript, "$WANT", want)}
+	return req
+}
+
+// test:pr-body-check-passes-and-opens (D-165): a body the project's command
+// accepts goes out as before; the command saw the body and the head's checkout.
+func TestPrBodyCheckPassesAndOpens(t *testing.T) {
+	w := newWorld(t)
+	w.withBodyCheck()
+	res, err := Run(context.Background(), w.env, w.checkReq("Contracts: unchanged"))
+	if err != nil || res.Event != nil || res.PR != 7 || !strings.Contains(w.gh.createdBody, "Contracts: unchanged") {
+		t.Fatalf("run: %+v err %v body %q", res, err, w.gh.createdBody)
+	}
+}
+
+// test:pr-body-check-failure-holds (D-165): a body the command rejects sends
+// nothing and is not an l1_fail (that would dispatch the coder): the Run
+// returns a needs-action error whose Chinese reason carries the command output.
+// An open PR is left as it is.
+func TestPrBodyCheckFailureHolds(t *testing.T) {
+	w := newWorld(t)
+	w.withBodyCheck()
+	ctx := context.Background()
+	res, err := Run(ctx, w.env, w.checkReq("Contracts: held v1 retired"))
+	reason, ok := model.ActionReason(err)
+	if !ok || res.Event != nil || w.created() {
+		t.Fatalf("want a hold and nothing sent: %+v err %v created %v", res, err, w.created())
+	}
+	for _, want := range []string{"pr.body_check", "退出码 1", "Contracts line mismatch: want Contracts: held v1 retired", "不会交给模型"} {
+		if !strings.Contains(reason, want) {
+			t.Errorf("notice lacks %q:\n%s", want, reason)
+		}
+	}
+
+	// An open PR with an older body: the new body is rejected, nothing is patched.
+	if _, err := Run(ctx, w.env, w.bodyReq()); err != nil {
+		t.Fatal(err)
+	}
+	w.stepWithTrailer("S2", "c.txt", "retire\n\nPR-Body: Contracts: held v1 retired")
+	req := w.checkReq("Contracts: unchanged")
+	req.PR = 7
+	res, err = Run(ctx, w.env, req)
+	if _, ok := model.ActionReason(err); !ok || res.Event != nil || strings.Contains(w.gh.pr.Body, "held v1") {
+		t.Fatalf("an updated body that fails must hold: %+v err %v body %q", res, err, w.gh.pr.Body)
+	}
+}
+
+// test:pr-body-check-unrunnable-holds (D-165): a command that cannot start is
+// the environment, not the body: it holds with its own wording.
+func TestPrBodyCheckUnrunnableHolds(t *testing.T) {
+	w := newWorld(t)
+	w.withBodyCheck()
+	req := w.bodyReq()
+	req.BodyCheck = []string{filepath.Join(w.root, "no-such-command")}
+	res, err := Run(context.Background(), w.env, req)
+	reason, ok := model.ActionReason(err)
+	if !ok || res.Event != nil || w.created() || !strings.Contains(reason, "无法运行") {
+		t.Fatalf("want a hold about the command: %+v err %v reason %q", res, err, reason)
+	}
+}
+
+// test:pr-body-check-unset-unchanged (D-165): without pr.body_check nothing
+// runs, whatever the Env carries.
+func TestPrBodyCheckUnsetUnchanged(t *testing.T) {
+	w := newWorld(t)
+	w.env.BodyCheck = func(context.Context, []string, string, string) (stagecheck.BodyCheckResult, error) {
+		t.Error("the body check ran although none is configured")
+		return stagecheck.BodyCheckResult{}, nil
+	}
+	res, err := Run(context.Background(), w.env, w.bodyReq())
+	if err != nil || res.Event != nil || res.PR != 7 || !w.created() {
+		t.Fatalf("run: %+v err %v", res, err)
+	}
+}

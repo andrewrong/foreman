@@ -156,7 +156,7 @@ type l0Job struct {
 // sandboxFor exports head to <runDir>/<sub> and builds the sandbox policy over
 // that checkout. The Run's short TMPDIR (D-102) is created if missing; it is
 // removed by cleanup only when removeTmp (the stage that created it).
-func sandboxFor(ctx context.Context, env Env, runID, runDir, sub, head string, removeTmp bool) (policy.Policy, func(), error) {
+func sandboxFor(ctx context.Context, env Env, runID, runDir, sub, head string, removeTmp, withBase bool) (policy.Policy, func(), error) {
 	noop := func() {}
 	// L0 runs code written by the AI session, so it gets a throwaway checkout
 	// inside the Run's own directory; the integration directory stays
@@ -165,7 +165,11 @@ func sandboxFor(ctx context.Context, env Env, runID, runDir, sub, head string, r
 	if err := os.RemoveAll(work); err != nil {
 		return policy.Policy{}, noop, fmt.Errorf("check: clear %s checkout: %w", sub, err)
 	}
-	if err := env.Integ.ExportCheckout(ctx, head, work); err != nil {
+	export := env.Integ.ExportCheckout
+	if withBase {
+		export = env.Integ.ExportWithBase
+	}
+	if err := export(ctx, head, work); err != nil {
 		return policy.Policy{}, noop, fmt.Errorf("check: export checkout: %w", err)
 	}
 	in := env.Policy
@@ -205,7 +209,7 @@ const L0LogFile = "l0.log"
 // and runs the L0 commands there under the sandbox policy.
 func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 	head, r := j.Head, j
-	pol, cleanup, err := sandboxFor(ctx, env, r.RunID, r.RunDir, "l0", head, true)
+	pol, cleanup, err := sandboxFor(ctx, env, r.RunID, r.RunDir, "l0", head, true, false)
 	defer cleanup()
 	if err != nil {
 		return model.Event{}, err

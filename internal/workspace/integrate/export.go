@@ -44,3 +44,20 @@ func (d *Dir) ExportCheckout(ctx context.Context, headSHA, dst string) error {
 	_, err := d.r.Run(ctx, dst, "checkout", "--quiet", "--detach", headSHA)
 	return err
 }
+
+// ExportWithBase is ExportCheckout plus the default branch as the PR's base
+// sees it: dst gets refs/remotes/origin/<default> and the local branch
+// <default> at the mirror's tip, so a command that compares the head with the
+// base (a CI-like script) works there. Like the export itself it runs git in
+// dst, so it must finish before any process is given the directory.
+func (d *Dir) ExportWithBase(ctx context.Context, headSHA, dst string) error {
+	if err := d.ExportCheckout(ctx, headSHA, dst); err != nil {
+		return err
+	}
+	remote := "refs/remotes/origin/" + d.Default
+	if _, err := d.r.Run(ctx, dst, "fetch", "--quiet", "--no-tags", "--", d.Path, "+"+d.mirrorBase()+":"+remote); err != nil {
+		return fmt.Errorf("integrate: export: base %s: %w", d.Default, err)
+	}
+	_, err := d.r.Run(ctx, dst, "update-ref", "refs/heads/"+d.Default, remote)
+	return err
+}
