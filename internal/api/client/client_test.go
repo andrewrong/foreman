@@ -27,7 +27,7 @@ func fixture() server.Status {
 			Step: "R1/S2", State: "running", Stage: "code", LastRun: tnow().Add(-4 * time.Minute)},
 			{ID: "R2", Title: "waits", Priority: "P2", Phase: "building", Hold: "owner",
 				Step: "R2/S1", State: "waiting", Stage: "code", Reason: "hold", LastRun: tnow().Add(-26 * time.Hour)}},
-		Sessions: []server.Session{{RunID: "r1", ReqID: "R1", Role: "coder", Model: "claude-sonnet-5-5", StartedAt: tnow().Add(-192 * time.Second)}},
+		Sessions: []server.Session{{RunID: "r1", ReqID: "R1", Role: "coder", Model: "claude-sonnet-5-5", Status: "running", Pid: 4242, Alive: true, StartedAt: tnow().Add(-192 * time.Second)}},
 		Waiting: []server.Wait{{Kind: "ask", ReqID: "R2", Ref: "Q-p-1 H4", Text: "extend budget?", Deadline: tnow().Add(50 * time.Hour)},
 			{Kind: "hold", ReqID: "R2", Ref: "owner"}},
 		Cost: server.Cost{TodayUSD: 1.234, TodayRuns: 4, WeekUSD: 9.5, WeekRuns: 31},
@@ -49,7 +49,7 @@ requirements (2 active)
       "waits"  last run 1d02h ago
 
 sessions (1 running)
-  r1  coder  claude-sonnet-5-5  R1  elapsed 3m12s
+  r1  coder  claude-sonnet-5-5  R1  elapsed 3m12s  pid 4242 存活
 
 waiting on owner (2)
   ask  R2  Q-p-1 H4  "extend budget?"  due in 2d02h
@@ -116,8 +116,8 @@ func TestStatusRenderDown(t *testing.T) {
 func seed(t *testing.T, db *sqlite.DB) {
 	t.Helper()
 	stmts := []string{
-		`INSERT INTO runs (id, req_id, role, status, model, spec_version, dir, config_rev, started_at, usage)
-			VALUES ('r1', 'R1', 'coder', 'running', 'claude-sonnet-5-5', 1, 'd', 1, '2026-11-28T09:56:48.000000000Z', NULL)`,
+		`INSERT INTO runs (id, req_id, role, status, model, spec_version, dir, config_rev, started_at, usage, pid, pid_start)
+			VALUES ('r1', 'R1', 'coder', 'running', 'claude-sonnet-5-5', 1, 'd', 1, '2026-11-28T09:56:48.000000000Z', NULL, 4242, 'x')`,
 		`INSERT INTO runs (id, req_id, role, status, model, spec_version, dir, config_rev, started_at, usage)
 			VALUES ('r0', 'R1', 'reviewer', 'ended', 'claude-sonnet-5-5', 1, 'd', 1, '2026-11-28T08:00:00.000000000Z', '{"cost_usd":0.5}')`,
 	}
@@ -175,7 +175,7 @@ func TestStatusShowsDaemonState(t *testing.T) {
 	go func() { done <- server.Serve(srvCtx, ln, src.Handler()) }()
 
 	var up bytes.Buffer
-	if err := Status(ctx, home, clk, time.UTC, &up); err != nil {
+	if err := Status(ctx, home, clk, time.UTC, nil, &up); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"daemon: up  last heartbeat 20s ago", "  lock: ok", "R1  P1  building  step R1/S1 running/code",
@@ -195,7 +195,7 @@ func TestStatusShowsDaemonState(t *testing.T) {
 	clk.Advance(10 * time.Minute) // the heartbeat is now stale
 
 	var down bytes.Buffer
-	if err := Status(ctx, home, clk, time.UTC, &down); err != nil {
+	if err := Status(ctx, home, clk, time.UTC, nil, &down); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"daemon: DOWN (not running)  last heartbeat 10m20s ago", "unavailable (daemon is not running)",

@@ -35,8 +35,8 @@ func TestStartupAdoptsPlannerLeasesByRunID(t *testing.T) {
 		}
 		run := "r" + id[len(id)-1:]
 		err := stores.Work.Write(ctx, func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, `INSERT INTO runs (id, req_id, role, status, model, spec_version, snapshot_id, harness, dir, config_rev, reserved, started_at)
-				VALUES (?, ?, 'planner', 'running', 'opus', 1, 'snap', 'claude', ?, 1, '[{"resource":"local/slots/session","amount":1}]', 'x')`,
+			_, err := tx.ExecContext(ctx, `INSERT INTO runs (id, req_id, role, status, model, spec_version, snapshot_id, harness, dir, config_rev, reserved, started_at, pid, pid_start)
+				VALUES (?, ?, 'planner', 'running', 'opus', 1, 'snap', 'claude', ?, 1, '[{"resource":"local/slots/session","amount":1}]', 'x', 4242, 'x')`,
 				run, id, "runs/"+run)
 			return err
 		})

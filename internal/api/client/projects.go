@@ -75,7 +75,7 @@ func sections(b *strings.Builder, st server.Status) {
 		if m == "" {
 			m = "-"
 		}
-		fmt.Fprintf(b, "  %s  %s  %s  %s  elapsed %s\n", s.RunID, s.Role, m, s.ReqID, dur(st.Now.Sub(s.StartedAt)))
+		fmt.Fprintf(b, "  %s  %s  %s  %s  elapsed %s%s\n", s.RunID, s.Role, m, s.ReqID, dur(st.Now.Sub(s.StartedAt)), procText(s))
 	}
 
 	var owner, dev []server.Wait
@@ -126,4 +126,20 @@ func waitLines(b *strings.Builder, st server.Status, ws []server.Wait) {
 		b.WriteString(line + "\n")
 		askLines(b, w)
 	}
+}
+
+// procText shows the process behind a session, so that nobody has to trust the
+// recorded status: a session without a live process is flagged (D-148).
+func procText(s server.Session) string {
+	switch {
+	case s.Status == "pending":
+		return "  未启动"
+	case s.Role == "check" || s.Role == "ci_watch" || s.Role == "merge":
+		return "" // runs inside foremand, no process of its own
+	case s.Alive:
+		return fmt.Sprintf("  pid %d 存活", s.Pid)
+	case s.Pid > 0:
+		return fmt.Sprintf("  pid %d 已不存在  [运行中但没有进程]", s.Pid)
+	}
+	return "  [运行中但没有进程]"
 }

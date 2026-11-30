@@ -177,7 +177,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		_ = apiLn.Close()
 		return fail(err)
 	}
-	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Startup: func() []string { return startup }, Health: app.HealthLines, Issues: app.IssueLines, Resources: app.ResourceStatus,
+	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Alive: ProcAlive, Startup: func() []string { return startup }, Health: app.HealthLines, Issues: app.IssueLines, Resources: app.ResourceStatus,
 		Breaker: app.breaker.Reason, Resume: app.Resume, Cancel: app.Cancel, ResumeAll: app.ResumeAll, Onboard: app.OnboardCommand, OnboardLines: app.OnboardLines,
 		ReqAdd: app.AddRequirement, Tracking: app.TrackingProjects, Keeper: app.keeperHooks(notify, home), Lifecycle: app.LifecycleHooks(cfg.Clock)}
 	// The first signal ends the loop; stop() then restores the default

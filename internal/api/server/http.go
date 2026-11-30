@@ -97,6 +97,8 @@ type Source struct {
 	// Lifecycle answers keeper on the loopback listener (ServiceHandler) and
 	// feeds the drain line of status (D-140); nil answers 501 there.
 	Lifecycle *LifecycleHooks
+	// Alive tells whether the process a Run recorded is still that session.
+	Alive func(pid int, start string) bool
 	// Loc decides "today" and "this week"; nil means time.Local.
 	Loc *time.Location
 }
@@ -112,6 +114,7 @@ func (s Source) Snapshot(ctx context.Context) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
+	st.ProbeSessions(s.Alive)
 	st.HeartbeatAt, err = ReadHeartbeat(s.Home)
 	if err != nil {
 		return Status{}, err

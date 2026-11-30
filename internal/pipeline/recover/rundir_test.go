@@ -72,8 +72,8 @@ func TestRemoveRunDirStaysInsideRuns(t *testing.T) {
 func insertRun(t *testing.T, ctx context.Context, st *sqlite.Stores, id, status string) {
 	t.Helper()
 	err := st.Work.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO runs (id, req_id, role, status, model, scope, spec_version, harness, dir, config_rev, input, started_at)
-			VALUES (?, 'q', 'coder', ?, 'm', 'step', 1, 'scripted', ?, '', '{}', '2026-01-01T00:00:00Z')`, id, status, "d/"+id)
+		_, err := tx.ExecContext(ctx, `INSERT INTO runs (id, req_id, role, status, model, scope, spec_version, harness, dir, config_rev, input, started_at, pid, pid_start)
+			VALUES (?, 'q', 'coder', ?, 'm', 'step', 1, 'scripted', ?, '', '{}', '2026-01-01T00:00:00Z', 4242, 'x')`, id, status, "d/"+id)
 		return err
 	})
 	if err != nil {

@@ -46,9 +46,6 @@ func (s *Scheduler) reconcilePlanner(ctx context.Context, run lifecycle.PlannerR
 	if err != nil {
 		return false, err
 	}
-	if err := s.markRunning(ctx, run.ID); err != nil {
-		return false, err
-	}
 	s.logRunStart(runRow{ID: run.ID, Role: RolePlanner, Model: run.Model}, req.ID, "")
 	lease, err := s.sessionLease(ctx, run.ID, p, req, "plan", RolePlanner)
 	if err != nil || lease == nil {
@@ -76,7 +73,7 @@ func (s *Scheduler) reconcilePlanner(ctx context.Context, run lifecycle.PlannerR
 	if err := s.settle(ctx, s.takeLease(run.ID)); err != nil {
 		return true, err
 	}
-	return true, s.removeRunFiles(run.ID, outcomeOf(ev.Name))
+	return true, s.removeRunFiles(run.ID, lifecycle.OutcomeOf(ev.Name))
 }
 
 // sessionLease returns the session-slot lease of a Run of a requirement-level

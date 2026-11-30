@@ -35,6 +35,12 @@ func (s *Scheduler) driveSession(ctx context.Context, stage SessionStage, job Se
 			ev, err := stage.Collect(ctx, job, nil, false) // ended before the lock protocol existed for it
 			return ev, err == nil, err
 		}
+		// D-148 safety net: no lock and no pid means no launch in flight,
+		// whatever the Run's status says: held, back to pending; else this
+		// start is the retry.
+		if s.halted() {
+			return model.Event{}, false, s.setRunStatus(ctx, job.RunID, "running", "pending")
+		}
 		return s.startSession(ctx, stage, job, 1)
 	case recover.Starting:
 		return model.Event{}, false, nil
@@ -149,10 +155,12 @@ func (s *Scheduler) WaitSessions() {
 // recordPid stores the session's pid and start time in the Run (again after a
 // relaunch, a no-op while they are unchanged); the launcher wrote them to
 // pid.json before exec (reconciler: only then does foremand put the pid in
-// the Run).
+// the Run). It is also what makes a pending Run running (D-148): the status
+// follows the confirmed launch, and work.db refuses running without a pid.
 func (s *Scheduler) recordPid(ctx context.Context, runID string, pf recover.PidFile) error {
 	return s.d.DB.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE runs SET pid = ?, pid_start = ? WHERE id = ? AND (pid IS NOT ? OR pid_start IS NOT ?)`,
+		_, err := tx.ExecContext(ctx, `UPDATE runs SET pid = ?, pid_start = ?, status = CASE status WHEN 'pending' THEN 'running' ELSE status END
+			WHERE id = ? AND (pid IS NOT ? OR pid_start IS NOT ? OR status = 'pending')`,
 			pf.Pid, pf.StartTime, runID, pf.Pid, pf.StartTime)
 		return err
 	})

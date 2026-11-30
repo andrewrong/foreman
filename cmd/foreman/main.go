@@ -84,7 +84,7 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 	// Only the owner reads it: lines holding a secret are replaced, nothing else
 	// (D-132).
 	var raw bytes.Buffer
-	if err := client.Status(context.Background(), home, clock.Real(), time.Local, &raw); err != nil {
+	if err := client.Status(context.Background(), home, clock.Real(), time.Local, app.ProcAlive, &raw); err != nil {
 		fmt.Fprintf(stderr, "foreman status: %v\n", err)
 		return 1
 	}

@@ -58,9 +58,11 @@ func (launchProcs) ReadPid(runDir string) (recover.PidFile, bool, error) {
 	return recover.PidFile{Pid: pf.Pid, StartTime: pf.StartTime}, ok, err
 }
 
-func (launchProcs) Alive(pf recover.PidFile) bool {
-	return launch.PidFile{Pid: pf.Pid, StartTime: pf.StartTime}.Alive()
-}
+func (launchProcs) Alive(pf recover.PidFile) bool { return ProcAlive(pf.Pid, pf.StartTime) }
+
+// ProcAlive tells whether pid is still the session that started at start
+// (foreman status shows it for every running Run, D-148).
+func ProcAlive(pid int, start string) bool { return launch.PidFile{Pid: pid, StartTime: start}.Alive() }
 
 func (launchProcs) ForgetPid(runDir string) error {
 	if err := os.Remove(filepath.Join(runDir, launch.PidFileName)); err != nil && !errors.Is(err, os.ErrNotExist) {

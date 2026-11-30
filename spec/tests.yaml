@@ -517,6 +517,9 @@ tests:
 - name: test:run-dir-removed-after-run
   covers:
   - D-086
+- name: test:running-run-needs-process
+  covers:
+  - D-148
 - name: test:sandbox-env-has-only-allowed-credentials
   covers:
   - D-065
@@ -536,9 +539,13 @@ tests:
   covers:
   - D-080
   - D-090
+- name: test:scheduler-drain-leaves-run-pending
+  covers:
+  - D-148
 - name: test:scheduler-starts-nothing-while-draining
   covers:
   - D-140
+  - D-148
 - name: test:second-silent-session-goes-to-rescue
   covers:
   - D-141
@@ -630,6 +637,9 @@ tests:
 - name: test:status-shows-drain
   covers:
   - D-140
+- name: test:status-shows-session-process
+  covers:
+  - D-148
 - name: test:store-single-writer
   covers:
   - D-004

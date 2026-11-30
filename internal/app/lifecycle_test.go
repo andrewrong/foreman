@@ -174,8 +174,8 @@ func TestSchedulerStartsNothingWhileDraining(t *testing.T) {
 	run := func(status string) {
 		t.Helper()
 		err := r.stores.Work.Write(context.Background(), func(tx *sql.Tx) error {
-			_, err := tx.Exec(`INSERT OR REPLACE INTO runs (id, req_id, role, status, spec_version, dir, config_rev, started_at)
-				VALUES ('r9', 'R-a-1', 'coder', ?, 1, 'd', 1, '2026-01-01T00:00:00.000000000Z')`, status)
+			_, err := tx.Exec(`INSERT OR REPLACE INTO runs (id, req_id, role, status, spec_version, dir, config_rev, started_at, pid, pid_start)
+				VALUES ('r9', 'R-a-1', 'coder', ?, 1, 'd', 1, '2026-01-01T00:00:00.000000000Z', 4242, 'x')`, status)
 			return err
 		})
 		if err != nil {
