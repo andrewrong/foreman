@@ -25,6 +25,12 @@ func TestTransitionLogsRunAttributes(t *testing.T) {
 	if _, err := s.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// Tick already started the step's real Run (r1). A step has one live Run at
+	// a time, so retire it from the attribute map before injecting u1; with both
+	// present, logTransition picks between them by map order.
+	s.obsMu.Lock()
+	clear(s.obs)
+	s.obsMu.Unlock()
 	s.logRunStart(runRow{ID: "u1", Role: "coder", Model: "m"}, "R-p-1", "R-p-1/S1")
 	if _, err := s.apply(ctx, "R-p-1/S1", state.Event{Name: model.EventRunOK, Detail: "why"}); err != nil {
 		t.Fatal(err)
