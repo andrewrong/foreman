@@ -854,3 +854,9 @@ decisions:
     statement: "（owner 2026-11-30：隐私必须自动、走程序）所有出站通道在离开本机前由程序过 privguard（P2、P4 与项目本地敏感词表（D-124 ④）），不靠模型自觉。2026-11-30 核查：dev/v1 上 privguard 只用于 Redact（日志、findings 进 context），会话分支推送的 diff 与提交信息、PR 文本、Telegram 消息均未扫描（被管项目只有推送后的 CI gitleaks）。① 推送：foremand 推送会话分支与集成分支前扫描 base..head 新增行与提交元数据；命中则拒绝推送，记一条 check finding（文件:行、规则 id，不含命中内容）交给 coder 修复，按 check 失败重试计数。② PR 标题、正文与评论：命中行替换为占位，pr.body_must_match 必需行被替换时按其检查失败。③ Telegram：所有出站消息（提问、intake 回复、通知、简报）命中行替换为占位。④ foreman status 等 CLI 输出同 ③。⑤ 类型强制：forge 的写操作与 Telegram 发送只接受 privguard.Checked，该类型只能由 privguard 的扫描或脱敏函数构造；新增出站通道不经它即编译失败"
     enforced_by: "test:push-refused-on-private-diff；test:outbound-text-requires-checked"
     status: active
+
+  - id: D-127
+    date: 2026-11-30
+    statement: "（owner 2026-11-30：隐私扫描是接入的标准配置，必须配置，现有项目同样适用）项目接入的隐私必备项，由 foremand 启动检查与每次重载配置时按项目检查，缺任何一项该项目不被服务（不派任何会话、不推送），status 与 Telegram 写明缺什么：① 全局敏感词表（CF-13）可读；② 项目敏感词表 config/projects/<项目>.terms.txt 存在且可读（可以只有注释，表示已确认该项目没有额外敏感词），扫描用全局与项目词表的并集；③ 出站隐私闸门（D-126）对所有项目始终开启，配置中没有关闭它的键；④ 项目仓库在 PR 与推送上运行密钥扫描（gitleaks 或同等工具）的 workflow，接入时经 GitHub API 读取 .github/workflows 判定，没有则为缺项（workflow 由 owner 添加，foreman 的 token 没有 workflows 权限）。接入流程的第一步就是这四项；现有的 optdesk、foreman-sandbox 在本决定实现时同样检查"
+    enforced_by: "test:project-not-served-without-privacy-config"
+    status: active
