@@ -8,6 +8,7 @@ import (
 	"github.com/go-telegram/bot/models"
 
 	"github.com/andrewrong/foreman/internal/notify/ask"
+	"github.com/andrewrong/foreman/internal/privguard"
 )
 
 // Labels of the two buttons under an intake reply that offers a submit
@@ -19,8 +20,8 @@ const (
 
 // SendIntakeReply sends the reply of an intake turn. A non-empty runID adds
 // the [提交] and [继续修改] buttons bound to that Run.
-func (n *Notifier) SendIntakeReply(ctx context.Context, text, runID string) error {
-	p := &bot.SendMessageParams{ChatID: n.cfg.ChatID, Text: text}
+func (n *Notifier) SendIntakeReply(ctx context.Context, text privguard.Checked, runID string) error {
+	p := &bot.SendMessageParams{ChatID: n.cfg.ChatID, Text: text.String()}
 	if runID != "" {
 		p.ReplyMarkup = &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{{
 			{Text: submitLabel, CallbackData: ask.IntakeCallbackData(ask.IntakeSubmit, runID)},
@@ -58,8 +59,10 @@ func (n *Notifier) onMessage(ctx context.Context, _ *bot.Bot, u *models.Update) 
 		text = "That did not go through; please send it again."
 	}
 	if text != "" {
-		if err := n.SendText(ctx, text); err != nil {
-			n.logf("telegram: intake answer not sent: %v", err)
+		if c, ok := n.checked(text); ok {
+			if err := n.SendText(ctx, c); err != nil {
+				n.logf("telegram: intake answer not sent: %v", err)
+			}
 		}
 	}
 }
@@ -99,8 +102,12 @@ func (n *Notifier) onIntakeTap(ctx context.Context, b *bot.Bot, u *models.Update
 		}
 	}
 	_, _ = b.AnswerCallbackQuery(ctx, &bot.AnswerCallbackQueryParams{CallbackQueryID: cq.ID})
+	edited, ok := n.checked(msg.Text + "\n\n" + result)
+	if !ok {
+		return
+	}
 	_, err := b.EditMessageText(ctx, &bot.EditMessageTextParams{
-		ChatID: msg.Chat.ID, MessageID: msg.ID, Text: msg.Text + "\n\n" + result,
+		ChatID: msg.Chat.ID, MessageID: msg.ID, Text: edited.String(),
 		ReplyMarkup: &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{}},
 	})
 	if err != nil {

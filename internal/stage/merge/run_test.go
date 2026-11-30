@@ -16,6 +16,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/client"
 	"github.com/andrewrong/foreman/internal/forge/ops"
+	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/resource/meter"
@@ -212,6 +213,8 @@ func newWorld(t *testing.T, pr map[string]string) *world {
 	if err := integ.SyncFromMirror(ctx); err != nil {
 		t.Fatal(err)
 	}
+	noTerms := privguard.TermsChecker{Path: filepath.Join(root, "sensitive-terms.txt")} // absent: no terms
+	integ.UsePushGuard(privguard.PushGate{TermsPath: noTerms.Path}.Check)
 	ref := wsintegrate.StepRefPrefix + "steps/r1/S1"
 	if _, err := integ.FetchFromSession(ctx, sess.Dir, sess.Branch, ref); err != nil {
 		t.Fatal(err)
@@ -233,7 +236,7 @@ func newWorld(t *testing.T, pr map[string]string) *world {
 	if err := o.EnsureFresh(ctx); err != nil {
 		t.Fatal(err)
 	}
-	w.env = Env{Ops: o, Repo: ops.Repo{Owner: "acme", Name: "widgets"}, Integ: integ, Mirror: m,
+	w.env = Env{Ops: o, Repo: ops.Repo{Owner: "acme", Name: "widgets"}, Integ: integ, Mirror: m, Check: noTerms,
 		Guardrails: []model.Guardrail{{ID: "G-05", Glob: ".github/**"}, {ID: "G-09", Glob: "internal/workspace/**"}}}
 	return w
 }

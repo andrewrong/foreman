@@ -15,6 +15,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/client"
 	"github.com/andrewrong/foreman/internal/forge/ops"
+	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/resource/meter"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
@@ -112,6 +113,7 @@ func newLivePushEnv(t *testing.T, repoName, token string) *livePushEnv {
 	if e.integ, err = integrate.Init(ctx, e.gr, e.mirror, filepath.Join(root, "integrate"), ident); err != nil {
 		t.Fatal(err)
 	}
+	e.integ.UsePushGuard(privguard.PushGate{TermsPath: filepath.Join(root, "sensitive-terms.txt")}.Check)
 	if err := e.integ.UseToken(token); err != nil {
 		t.Fatal(err)
 	}

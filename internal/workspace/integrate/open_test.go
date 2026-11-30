@@ -35,6 +35,7 @@ func TestOpenReusesAnInitialisedDirectory(t *testing.T) {
 	if d.Path != w.integ.Path || d.Default != "main" {
 		t.Errorf("Open = %+v", d)
 	}
+	d.UsePushGuard(allowAll)
 	// It works as the original did: a requirement branch is pushed from it.
 	readyToPush(t, w)
 	if err := d.Push(ctx, "r1"); err != nil {
@@ -93,6 +94,7 @@ func TestPushHaltIsPersistedAndReloaded(t *testing.T) {
 
 	d2, err := Open(ctx, w.r, w.mirror, w.integ.Path, integIdent())
 	mustErr(t, err)
+	d2.UsePushGuard(allowAll)
 	if d2.Halted() {
 		t.Fatal("halted before the store was attached")
 	}

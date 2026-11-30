@@ -16,6 +16,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/privguard"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 )
 
@@ -41,11 +42,11 @@ func (f *fakeCleaner) RefDelete(_ context.Context, reqID, branch string) error {
 // recSender records what the pump sends to the owner.
 type recSender struct{ asks []ask.Ask }
 
-func (s *recSender) SendAsk(_ context.Context, a ask.Ask) error {
+func (s *recSender) SendAsk(_ context.Context, a ask.Ask, _ privguard.Checked, _ []privguard.Checked) error {
 	s.asks = append(s.asks, a)
 	return nil
 }
-func (s *recSender) SendText(context.Context, string) error { return nil }
+func (s *recSender) SendText(context.Context, privguard.Checked) error { return nil }
 
 // writeStream writes the stdout.log of a session whose final result is text.
 func writeStream(t *testing.T, text string) string {
@@ -196,7 +197,7 @@ func ffDevHolds(t *testing.T) {
 	r.holdAsk("R-b-1", "H1")
 
 	var out recSender
-	pump := &ask.Pump{Store: ask.Store{DB: r.stores.Work, Clock: r.clk}, Out: &out, Clock: r.clk}
+	pump := &ask.Pump{Store: ask.Store{DB: r.stores.Work, Clock: r.clk}, Out: &out, Check: ownerTextChecker(t.TempDir()), Clock: r.clk}
 	if _, err := pump.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}

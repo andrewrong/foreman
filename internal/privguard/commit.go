@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 )
 
@@ -37,7 +38,23 @@ func (sc *Scanner) CheckCommit(c Commit) []Finding {
 			out = append(out, f)
 		}
 	}
-	return append(out, sc.ScanText(id+" message", c.Message)...)
+	return append(out, sc.ScanText(id+" message", blankOwnTrailers(c.Message))...)
+}
+
+// ownTrailer is the "Step-Head: <sha>" line foreman writes into every squash
+// commit (workspace/integrate); a full object id there is not a secret and
+// would otherwise match the long-hex rule on every commit.
+var ownTrailer = regexp.MustCompile(`^Step-Head: [0-9a-f]{40}$`)
+
+// blankOwnTrailers empties foreman's own trailer lines, keeping line numbers.
+func blankOwnTrailers(msg string) string {
+	lines := strings.Split(msg, "\n")
+	for i, l := range lines {
+		if ownTrailer.MatchString(l) {
+			lines[i] = ""
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // CheckCommit is CheckCommit with the default rules.

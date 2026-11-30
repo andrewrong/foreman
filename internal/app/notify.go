@@ -12,6 +12,7 @@ import (
 	"github.com/andrewrong/foreman/internal/notify/telegram"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/secrets"
 )
 
@@ -21,8 +22,26 @@ const telegramTokenName = "telegram.token"
 // notifyRun is the owner notification path: the pump that sends asks and the
 // poller that turns taps into owner_answer events (D-012).
 type notifyRun struct {
-	pump *ask.Pump
-	tg   *telegram.Notifier
+	pump  *ask.Pump
+	tg    *telegram.Notifier
+	check privguard.Checker
+}
+
+// ownerTextChecker is the owner's privacy check for every outbound message:
+// privguard P2 plus the local sensitive-terms list, a hit line replaced by a
+// placeholder, an unreadable list sending nothing (D-126 3).
+func ownerTextChecker(home string) privguard.Checker {
+	return privguard.TermsChecker{Path: TermsPath(home)}
+}
+
+// sendText is a plain-string notice (digest, resource alerts) made Checked on
+// the way out.
+func (n *notifyRun) sendText(ctx context.Context, text string) error {
+	c, _, err := privguard.CheckText(n.check, text)
+	if err != nil {
+		return err
+	}
+	return n.tg.SendText(ctx, c)
 }
 
 // TelegramOffsetFile keeps the last handled Telegram update id under home.
@@ -52,21 +71,22 @@ func (a *App) SetupNotify(cfg Config) (*notifyRun, recover.Check, error) {
 		return nil, recover.Check{}, err
 	}
 	store := ask.Store{DB: a.Stores.Work, Clock: cfg.Clock}
+	check := ownerTextChecker(cfg.Home)
 	tg, err := telegram.New(telegram.Config{
 		Token: tok.Reveal(), ChatID: nc.ChatID, OffsetFile: TelegramOffsetFile(cfg.Home),
 		Answerer: ask.Answerer{Store: store, Deliver: a.ownerAnswer}, Logf: cfg.Logf,
-		ServerURL: cfg.TelegramURL, Intake: intakeBridge{s: a.Sched},
+		ServerURL: cfg.TelegramURL, Intake: intakeBridge{s: a.Sched}, Check: check,
 	})
 	if err != nil {
 		return nil, recover.Check{}, err
 	}
-	a.Sched.Drafts().EnableReplies(intakeReplier{tg: tg})
-	pump := &ask.Pump{Store: store, Out: tg, Quiet: quiet, Clock: cfg.Clock, Logf: cfg.Logf}
+	a.Sched.Drafts().EnableReplies(intakeReplier{tg: tg, check: check})
+	pump := &ask.Pump{Store: store, Out: tg, Check: check, Quiet: quiet, Clock: cfg.Clock, Logf: cfg.Logf}
 	detail := fmt.Sprintf("on: chat %d", nc.ChatID)
 	if nc.QuietStart != "" {
 		detail += fmt.Sprintf(", quiet %s-%s", nc.QuietStart, nc.QuietEnd)
 	}
-	return &notifyRun{pump: pump, tg: tg}, recover.Check{Name: "notify", OK: true, Detail: detail}, nil
+	return &notifyRun{pump: pump, tg: tg, check: check}, recover.Check{Name: "notify", OK: true, Detail: detail}, nil
 }
 
 // ownerAnswer is ask.Deliver: the owner's tap becomes an owner_answer event,

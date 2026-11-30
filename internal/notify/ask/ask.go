@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/andrewrong/foreman/internal/privguard"
 )
 
 // MaxCallbackData is Telegram's limit for a button's callback data, in bytes.
@@ -86,6 +88,23 @@ func (a Ask) ButtonLabel(o Option) string {
 		return "★ " + o.Label
 	}
 	return o.Label
+}
+
+// CheckedTexts returns the message body and the label of each button (in option
+// order) as privguard.Checked. An error means the ask must not be sent.
+func (a Ask) CheckedTexts(c privguard.Checker) (text privguard.Checked, labels []privguard.Checked, err error) {
+	text, _, err = privguard.CheckText(c, a.Text())
+	if err != nil {
+		return text, nil, err
+	}
+	for _, o := range a.Options {
+		l, _, err := privguard.CheckText(c, a.ButtonLabel(o))
+		if err != nil {
+			return text, nil, err
+		}
+		labels = append(labels, l)
+	}
+	return text, labels, nil
 }
 
 // CallbackData encodes a tap on option optionID of ask askID.

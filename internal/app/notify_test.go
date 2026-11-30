@@ -11,6 +11,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
@@ -132,7 +133,7 @@ type recorder struct {
 	fail        error
 }
 
-func (r *recorder) SendAsk(_ context.Context, a ask.Ask) error {
+func (r *recorder) SendAsk(_ context.Context, a ask.Ask, _ privguard.Checked, _ []privguard.Checked) error {
 	if r.fail != nil {
 		return r.fail
 	}
@@ -140,8 +141,8 @@ func (r *recorder) SendAsk(_ context.Context, a ask.Ask) error {
 	return nil
 }
 
-func (r *recorder) SendText(_ context.Context, s string) error {
-	r.texts = append(r.texts, s)
+func (r *recorder) SendText(_ context.Context, s privguard.Checked) error {
+	r.texts = append(r.texts, s.String())
 	return nil
 }
 
@@ -161,7 +162,7 @@ func TestNotifyQuietHoursQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := &recorder{}
-	p := &ask.Pump{Store: ask.Store{DB: a.Stores.Work, Clock: clk}, Out: out, Quiet: q, Clock: clk}
+	p := &ask.Pump{Store: ask.Store{DB: a.Stores.Work, Clock: clk}, Out: out, Check: ownerTextChecker(t.TempDir()), Quiet: q, Clock: clk}
 
 	if n, err := p.Tick(ctx); n != 0 || err != nil {
 		t.Fatalf("inside quiet hours: sent %d, %v", n, err)
@@ -186,7 +187,7 @@ func TestNotifyRetriesFailedSend(t *testing.T) {
 	a, clk := notifyApp(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	openAsk(t, a, "R1")
 	out := &recorder{fail: errors.New("down")}
-	p := &ask.Pump{Store: ask.Store{DB: a.Stores.Work, Clock: clk}, Out: out, Clock: clk}
+	p := &ask.Pump{Store: ask.Store{DB: a.Stores.Work, Clock: clk}, Out: out, Check: ownerTextChecker(t.TempDir()), Clock: clk}
 	if _, err := p.Tick(context.Background()); err == nil {
 		t.Fatal("failure not reported")
 	}

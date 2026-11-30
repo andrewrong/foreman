@@ -25,7 +25,7 @@ func (a *App) attachAlerts(n *notifyRun) {
 	if n == nil || a.Watch == nil {
 		return
 	}
-	a.Watch.Send = n.tg.SendText
+	a.Watch.Send = n.sendText
 	a.Watch.Quiet = n.pump.Quiet.Active
 }
 

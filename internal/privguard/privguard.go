@@ -126,19 +126,26 @@ var allowMarker = regexp.MustCompile(`privguard:allow\s+([A-Za-z0-9_-]+)`)
 func (sc *Scanner) ScanText(name, text string) []Finding {
 	var out []Finding
 	for i, line := range strings.Split(text, "\n") {
-		allowed := false
-		if m := allowMarker.FindStringSubmatch(line); m != nil && sc.reasons[m[1]] {
-			allowed = true
+		out = append(out, sc.scanLine(name, i+1, line)...)
+	}
+	return out
+}
+
+// scanLine applies the text rules to one line reported as name:lineNo.
+func (sc *Scanner) scanLine(name string, lineNo int, line string) []Finding {
+	var out []Finding
+	allowed := false
+	if m := allowMarker.FindStringSubmatch(line); m != nil && sc.reasons[m[1]] {
+		allowed = true
+	}
+	for _, h := range sc.hits(line) {
+		if allowed && !h.secret {
+			continue
 		}
-		for _, h := range sc.hits(line) {
-			if allowed && !h.secret {
-				continue
-			}
-			if h.secret && sc.prints[h.kind+":"+Fingerprint(line[h.s:h.e])] {
-				continue
-			}
-			out = append(out, Finding{Rule: h.rule, Kind: h.kind, File: name, Line: i + 1})
+		if h.secret && sc.prints[h.kind+":"+Fingerprint(line[h.s:h.e])] {
+			continue
 		}
+		out = append(out, Finding{Rule: h.rule, Kind: h.kind, File: name, Line: lineNo})
 	}
 	return out
 }

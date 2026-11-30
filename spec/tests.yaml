@@ -488,7 +488,6 @@ not_in_code:
 - test:acceptance-executed-in-check
 - test:access-request-routing
 - test:backup-rotation
-- test:check-refuses-private-step-diff
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
 - test:feedback-report-generated
@@ -497,10 +496,8 @@ not_in_code:
 - test:l0-covers-l1
 - test:nightly-flaky-rerun
 - test:onboarding-detects-languages
-- test:outbound-text-requires-checked
 - test:profile-selected-by-extension
 - test:project-not-served-until-onboarded
 - test:project-not-served-without-privacy-config
-- test:push-refused-on-private-diff
 - test:selfupdate-rollback
 - test:web-no-github-import

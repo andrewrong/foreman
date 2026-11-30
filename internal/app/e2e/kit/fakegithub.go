@@ -13,7 +13,17 @@ import (
 	"github.com/andrewrong/foreman/internal/forge/ops"
 )
 
+// CreatedPR is a pull request as the fake received it (ops.NewPR holds
+// privguard.Checked, which has no JSON form).
+type CreatedPR struct {
+	Title string `json:"title"`
+	Head  string `json:"head"`
+	Base  string `json:"base"`
+	Body  string `json:"body"`
+}
+
 // CiOutcome is how one attempt of the L1 workflow ends.
+
 type CiOutcome struct {
 	Conclusion string // success|failure|cancelled
 	Log        string // job log text served by OP-10
@@ -52,7 +62,7 @@ type FakeGitHub struct {
 	Pr          *ops.PR
 	Heads       map[string]*CiHead
 	Logs        map[int64]string
-	Created     []ops.NewPR
+	Created     []CreatedPR
 	Merges      []map[string]string
 	Requests    []string
 	MergeResult string
@@ -129,7 +139,7 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET " + base + "/pulls":
 		f.ListPulls(w, out)
 	case "POST " + base + "/pulls":
-		var in ops.NewPR
+		var in CreatedPR
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		f.Created = append(f.Created, in)
 		f.Pr = &ops.PR{Number: 7, State: "open", Title: in.Title, Head: ops.Ref{Ref: in.Head, SHA: f.HeadOf(in.Head)},

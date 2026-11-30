@@ -22,6 +22,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/resource/history"
 	"github.com/andrewrong/foreman/internal/resource/meter"
@@ -206,6 +207,8 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	if err != nil {
 		return nil, sched.Project{}, err
 	}
+	// Every push is scanned first (D-126 1); without a guard Push sends nothing.
+	p.Integ.UsePushGuard(privguard.PushGate{TermsPath: TermsPath(cfg.Home)}.Check)
 	if cfg.GitHubToken != "" {
 		// Only foremand pushes (C-08); the token reaches git through the
 		// environment of the push process alone.
@@ -235,7 +238,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		return sessionStage{prompt: prompt, launcher: sh.launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: sh.newAdapter,
 			runExtra: sh.runExtra, finish: finish, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns}
 	}
-	check := checkStage{integ: p.Integ, launcher: sh.launcher, toolchain: cfg.Toolchain, policy: policyIn, forbidden: cfg.Forbidden,
+	check := checkStage{integ: p.Integ, termsPath: TermsPath(cfg.Home), launcher: sh.launcher, toolchain: cfg.Toolchain, policy: policyIn, forbidden: cfg.Forbidden,
 		l0: cfg.L0, l0FullOn: cfg.L0FullOn}
 	p.health = &projectHealth{db: a.Stores.Global, clock: cfg.Clock, project: cfg.Project, config: healthConfig(cfg.L0, cfg.LocalBind),
 		head: p.readyHead, run: newHealthRunner(cfg.Home, cfg.Project, p, check), enabled: len(cfg.L0) > 0, issues: a.issues}
@@ -262,9 +265,10 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		Intake:    failure.AuthWatch{SessionStage: newIntakeStage(roleStage), Project: cfg.Project, B: a.breaker},
 		Check:     check,
 		Integrate: integrateStage{integ: p.Integ, ops: a.Ops, repo: cfg.Repo, bodyAppend: cfg.PRBodyAppend, bodyMustMatch: cfg.PRBodyMustMatch,
-			redact: func(t string) (string, int, error) { return RedactText(cfg.Home, t) }},
+			check: privguard.TermsChecker{Path: TermsPath(cfg.Home)}},
 		Cleanup: projectCleaner{ops: a.Ops, project: cfg.Project, repo: cfg.Repo},
-		Merge:   mergeStage{ops: a.Ops, repo: cfg.Repo, integ: p.Integ, mirror: p.Mirror, guardrails: cfg.Guardrails, coAuthor: sh.session},
+		Merge: mergeStage{ops: a.Ops, repo: cfg.Repo, integ: p.Integ, mirror: p.Mirror, guardrails: cfg.Guardrails, coAuthor: sh.session,
+			check: privguard.TermsChecker{Path: TermsPath(cfg.Home)}},
 	}, nil
 }
 

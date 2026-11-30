@@ -17,6 +17,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/notify/telegram"
+	"github.com/andrewrong/foreman/internal/privguard"
 )
 
 const (
@@ -176,7 +177,7 @@ func newRig(t *testing.T) *rig {
 // notifier builds a Notifier whose answers go through the real state machine.
 func (r *rig) notifier() *telegram.Notifier {
 	n, err := telegram.New(telegram.Config{Token: testToken, ChatID: ownerChat, ServerURL: r.api.srv.URL, OffsetFile: r.offset,
-		Answerer: ask.Answerer{Store: r.st, Deliver: r.app.ownerAnswer}})
+		Answerer: ask.Answerer{Store: r.st, Deliver: r.app.ownerAnswer}, Check: ownerTextChecker(r.t.TempDir())})
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -212,7 +213,7 @@ func (r *rig) answeredWith() string {
 func TestTelegramAskMessage(t *testing.T) {
 	r := newRig(t)
 	n := r.notifier()
-	p := &ask.Pump{Store: r.st, Out: n, Clock: r.clk}
+	p := &ask.Pump{Store: r.st, Out: n, Check: ownerTextChecker(t.TempDir()), Clock: r.clk}
 	if sent, err := p.Tick(context.Background()); sent != 1 || err != nil {
 		t.Fatalf("tick: %d %v", sent, err)
 	}
@@ -328,7 +329,11 @@ func TestTelegramErrorsDoNotLeakToken(t *testing.T) {
 	r := newRig(t)
 	n := r.notifier()
 	r.api.srv.Close()
-	err := n.SendText(context.Background(), "x")
+	x, _, cerr := privguard.CheckText(ownerTextChecker(t.TempDir()), "x")
+	if cerr != nil {
+		t.Fatal(cerr)
+	}
+	err := n.SendText(context.Background(), x)
 	if err == nil || strings.Contains(err.Error(), testToken) {
 		t.Fatalf("error %v must exist and not contain the token", err)
 	}

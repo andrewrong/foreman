@@ -29,6 +29,7 @@ type Dir struct {
 	halted bool
 	store  HaltStore // nil: the halt lives in memory only
 	token  string    // push credential (UseToken); never written anywhere
+	guard  PushGuard // UsePushGuard; nil refuses every push
 }
 
 // Init clones the mirror (--shared) into path. The "mirror" remote is the
@@ -99,10 +100,16 @@ func (d *Dir) ensureBranch(ctx context.Context, branch string) error {
 	if _, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
 		return nil
 	}
+	_, err := d.r.Run(ctx, d.Path, "update-ref", "refs/heads/"+branch, d.startRef(ctx, branch))
+	return err
+}
+
+// startRef is where a requirement branch that does not exist yet would start:
+// the mirror's copy of the branch, else the mirror's default branch.
+func (d *Dir) startRef(ctx context.Context, branch string) string {
 	start := "refs/remotes/mirror/" + branch
 	if _, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", "--quiet", start); err != nil {
 		start = "refs/remotes/mirror/" + d.Default
 	}
-	_, err := d.r.Run(ctx, d.Path, "update-ref", "refs/heads/"+branch, start)
-	return err
+	return start
 }

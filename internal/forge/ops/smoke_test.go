@@ -113,7 +113,7 @@ func (f *liveFlow) openPRs() {
 }
 
 func (f *liveFlow) createPR(name, body string) (PR, error) {
-	pr, err := f.o.PRCreate(f.ctx, call(), f.repo, NewPR{Title: "foreman live test " + name, Head: name, Base: f.base, Body: body})
+	pr, err := f.o.PRCreate(f.ctx, call(), f.repo, NewPR{Title: checked(f.t, "foreman live test "+name), Head: name, Base: f.base, Body: checked(f.t, body)})
 	if err == nil {
 		f.trackPR(pr.Number)
 	}
@@ -187,7 +187,9 @@ func (f *liveFlow) ciLogsRerun() {
 		}
 		return err
 	})
-	f.must("OP-06", "PRComment", func() error { return o.PRComment(f.ctx, call(), r, f.prA.Number, "foreman live test comment") })
+	f.must("OP-06", "PRComment", func() error {
+		return o.PRComment(f.ctx, call(), r, f.prA.Number, checked(f.t, "foreman live test comment"))
+	})
 }
 
 func (f *liveFlow) completedCheck() (int64, error) {
@@ -247,7 +249,7 @@ func (f *liveFlow) followNewHead(headBefore string) {
 		})
 	})
 	f.must("OP-04", "PRMerge stale pin", func() error {
-		_, err := o.PRMerge(f.ctx, call(), r, f.prA.Number, headBefore, "squash", "")
+		_, err := o.PRMerge(f.ctx, call(), r, f.prA.Number, headBefore, "squash", checked(f.t, ""))
 		var cf client.Conflict
 		if err == nil {
 			return errors.New("merge with a stale head sha was accepted")

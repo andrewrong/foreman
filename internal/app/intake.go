@@ -10,6 +10,7 @@ import (
 	"github.com/andrewrong/foreman/internal/notify/telegram"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
+	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/role/intake"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
@@ -116,8 +117,15 @@ func (b intakeBridge) Submit(ctx context.Context, runID string) (string, error) 
 }
 
 // intakeReplier is lifecycle.Replier over Telegram.
-type intakeReplier struct{ tg *telegram.Notifier }
+type intakeReplier struct {
+	tg    *telegram.Notifier
+	check privguard.Checker
+}
 
 func (r intakeReplier) Reply(ctx context.Context, rep lifecycle.IntakeReply) error {
-	return r.tg.SendIntakeReply(ctx, rep.Text, rep.RunID)
+	text, _, err := privguard.CheckText(r.check, rep.Text)
+	if err != nil {
+		return err
+	}
+	return r.tg.SendIntakeReply(ctx, text, rep.RunID)
 }

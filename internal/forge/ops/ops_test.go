@@ -16,10 +16,26 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/cache"
 	"github.com/andrewrong/foreman/internal/forge/client"
+	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/resource/meter"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
+
+// checked makes privguard.Checked the way production does: through a
+// redactor.
+func checked(t testing.TB, text string) privguard.Checked {
+	t.Helper()
+	r, err := privguard.NewLineRedactor(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _, err := r.Check(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
 
 func resetS() string {
 	return strconv.FormatInt(t0().Add(time.Hour).Unix(), 10)
@@ -271,13 +287,13 @@ func TestForgeOpsPaths(t *testing.T) {
 	} {
 		r.f.routes[k] = v
 	}
-	if p, err := r.o.PRCreate(ctx, call(), repo(), NewPR{Title: "t", Head: "foreman/r1", Base: "main"}); err != nil || p.Number != 7 || p.Head.SHA != "abc" {
+	if p, err := r.o.PRCreate(ctx, call(), repo(), NewPR{Title: checked(t, "t"), Head: "foreman/r1", Base: "main"}); err != nil || p.Number != 7 || p.Head.SHA != "abc" {
 		t.Fatalf("PRCreate: %+v %v", p, err)
 	}
 	if !strings.Contains(r.f.bodies["POST /repos/acme/widgets/pulls"], `"head":"foreman/r1"`) {
 		t.Fatalf("create body = %s", r.f.bodies["POST /repos/acme/widgets/pulls"])
 	}
-	if m, err := r.o.PRMerge(ctx, call(), repo(), 7, "abc", "", ""); err != nil || !m.Merged {
+	if m, err := r.o.PRMerge(ctx, call(), repo(), 7, "abc", "", checked(t, "")); err != nil || !m.Merged {
 		t.Fatalf("PRMerge: %+v %v", m, err)
 	}
 	var sent map[string]string
@@ -288,7 +304,7 @@ func TestForgeOpsPaths(t *testing.T) {
 	if msg, err := r.o.PRUpdateBranch(ctx, call(), repo(), 7, "abc"); err != nil || msg == "" {
 		t.Fatalf("PRUpdateBranch: %q %v", msg, err)
 	}
-	if err := r.o.PRComment(ctx, call(), repo(), 7, "hi"); err != nil {
+	if err := r.o.PRComment(ctx, call(), repo(), 7, checked(t, "hi")); err != nil {
 		t.Fatal(err)
 	}
 	if cs, err := r.o.ChecksForRef(ctx, call(), repo(), "abc"); err != nil || len(cs) != 1 || cs[0].Conclusion != "success" {
@@ -320,7 +336,7 @@ func TestForgeOpsPaths(t *testing.T) {
 func TestForgeOpsMergeNotMergeableIsConflict(t *testing.T) {
 	r := newRig(t, false)
 	r.f.routes["PUT /repos/acme/widgets/pulls/7/merge"] = route{status: 405, body: `{"message":"Pull Request is not mergeable"}`}
-	_, err := r.o.PRMerge(context.Background(), call(), repo(), 7, "abc", "squash", "")
+	_, err := r.o.PRMerge(context.Background(), call(), repo(), 7, "abc", "squash", checked(t, ""))
 	if _, ok := err.(client.Conflict); !ok {
 		t.Fatalf("err = %#v", err)
 	}

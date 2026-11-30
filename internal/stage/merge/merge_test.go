@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/client"
 	"github.com/andrewrong/foreman/internal/forge/ops"
+	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/resource/meter"
@@ -58,7 +60,7 @@ func newEnv(t *testing.T, f *fake) Env {
 	if err := o.EnsureFresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	return Env{Ops: o, Repo: ops.Repo{Owner: "acme", Name: "widgets"}}
+	return Env{Ops: o, Repo: ops.Repo{Owner: "acme", Name: "widgets"}, Check: privguard.TermsChecker{Path: filepath.Join(t.TempDir(), "sensitive-terms.txt")}}
 }
 
 func TestMergeStagePinsHeadAndIsIdempotent(t *testing.T) {
