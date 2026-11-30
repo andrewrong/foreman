@@ -86,6 +86,9 @@ tests:
 - name: test:ask-format-validation
   covers:
   - D-012
+- name: test:ask-owner-needs-category
+  covers:
+  - D-134
 - name: test:backup-rotation
   covers:
   - D-047
@@ -347,6 +350,9 @@ tests:
   covers:
   - D-067
   - resources:RES-BASE
+- name: test:rescuer-cannot-drop-requirement
+  covers:
+  - D-134
 - name: test:rescuer-notebook-sections
   covers:
   - protocol-run:PF-CTX
@@ -466,6 +472,9 @@ tests:
 - name: test:store-single-writer
   covers:
   - D-004
+- name: test:telegram-ask-compact
+  covers:
+  - D-134
 - name: test:tracking-only-req-done-from-trailer
   covers:
   - D-124
@@ -490,6 +499,7 @@ not_testable_or_v2:
 not_in_code:
 - test:acceptance-executed-in-check
 - test:access-request-routing
+- test:ask-owner-needs-category
 - test:backup-rotation
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
@@ -503,5 +513,7 @@ not_in_code:
 - test:profile-selected-by-extension
 - test:project-not-served-until-onboarded
 - test:project-not-served-without-privacy-config
+- test:rescuer-cannot-drop-requirement
 - test:selfupdate-rollback
+- test:telegram-ask-compact
 - test:web-no-github-import

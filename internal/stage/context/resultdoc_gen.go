@@ -18,6 +18,7 @@ var resultFieldLines = []string{
 	"- `decision` (step 级：enum retry|drop_step|replan|ask_owner；需求级：enum retry|replan|drop_requirement|ask_owner; required when role == rescuer && status == ok)",
 	"- `guidance` (string; required when role == rescuer && decision == retry): at most 1000 characters",
 	"- `access` ({resource, reason}; required when status == access_request)",
+	"- `ask` ({category: A|B|C|D|E|F, title, situation, options: [{id, label, effect}], recommended, facts: [{text, source}], inferred: []string}; required when role == rescuer && decision == ask_owner): D-134：title ≤60 字、situation ≤300 字、options 2–3 项（label ≤20 字、effect ≤120 字）、recommended 必须是某个 option id；违反即 bad_result",
 	"- `note` (string; optional): at most 500 characters",
 }
 
