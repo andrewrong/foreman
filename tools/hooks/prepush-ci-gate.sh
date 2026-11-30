@@ -5,7 +5,9 @@
 # unreadable API answer refuses the push. Reads the public API without a token.
 # Run by pre-commit at the pre-push stage, which sets PRE_COMMIT_REMOTE_BRANCH (the
 # remote ref), PRE_COMMIT_TO_REF (the pushed sha) and PRE_COMMIT_REMOTE_URL.
-# FOREMAN_GITHUB_API overrides the API base URL (tests).
+# FOREMAN_GITHUB_API overrides the API base URL (tests). FOREMAN_GATE_TOKEN_FILE, if set,
+# names a token file sent as the Authorization header: the unauthenticated limit is 60
+# requests an hour per address and is shared with every other script on the machine.
 set -uo pipefail
 ref=${PRE_COMMIT_REMOTE_BRANCH:-}
 sha=${PRE_COMMIT_TO_REF:-}
@@ -25,8 +27,16 @@ slug=$(printf '%s' "$url" | sed -E 's#^(https?://([^/@]+@)?github\.com/|ssh://gi
 [[ $slug =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || refuse "cannot derive owner/repo from the remote URL"
 
 body=$(mktemp) && trap 'rm -f "$body"' EXIT
-code=$(curl -sS --max-time 20 -o "$body" -w '%{http_code}' -H 'Accept: application/vnd.github+json' \
+auth=()
+if [ -n "${FOREMAN_GATE_TOKEN_FILE:-}" ]; then
+  [ -r "$FOREMAN_GATE_TOKEN_FILE" ] || refuse "FOREMAN_GATE_TOKEN_FILE is not readable"
+  auth=(-H "Authorization: Bearer $(tr -d '\n' <"$FOREMAN_GATE_TOKEN_FILE")")
+fi
+code=$(curl -sS --max-time 20 -o "$body" -w '%{http_code}' -H 'Accept: application/vnd.github+json' ${auth[@]+"${auth[@]}"} \
   "$api/repos/$slug/actions/runs?head_sha=$sha&per_page=100" 2>/dev/null) || refuse "GitHub API unreachable"
+if [ "$code" = 403 ] || [ "$code" = 429 ]; then
+  grep -qi 'rate limit' "$body" && refuse "GitHub API rate limit reached (set FOREMAN_GATE_TOKEN_FILE)"
+fi
 [ "$code" = 200 ] || refuse "GitHub API answered $code"
 
 # Of the "test" workflow runs on the commit only the newest (highest run id) counts,

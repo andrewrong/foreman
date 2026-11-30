@@ -84,6 +84,7 @@ func TestPrepushRefusesUntestedCommit(t *testing.T) {
 			runsJSON(fakeRun{5, "lint", "completed", "success"}), true},
 		{"no runs refused", "refs/heads/dev/v1", gateSHA(), 200, runsJSON(), true},
 		{"API 500 refused", "refs/heads/dev/v1", gateSHA(), 500, `{"message":"boom"}`, true},
+		{"rate limit refused", "refs/heads/dev/v1", gateSHA(), 403, `{"message":"API rate limit exceeded for this address."}`, true},
 		{"unparsable answer refused", "refs/heads/dev/v1", gateSHA(), 200, `<html>`, true},
 		{"ci branch not checked", "refs/heads/ci/x", gateSHA(), 500, ``, false},
 		{"task branch not checked", "refs/heads/task/y", gateSHA(), 200, runsJSON(), false},

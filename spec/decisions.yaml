@@ -793,3 +793,10 @@ decisions:
     statement: "修改宪法 C-06（owner 2026-11-30 批准，H6）：单个 package 的测试在 CI（-race）下 ≤ 180s，CI 测试作业总时长 ≤ 10min；test budget 步骤超限即让 CI 失败（不再 continue-on-error），作业 timeout-minutes 设为 10。原因：原 30s/5min 在 GitHub 的 -race 运行下 8 个包超标（最慢 118.6s）、总时长 6–8 分钟，预算检查每次都失败却不阻塞，使真正的失败不显眼；180s 留出约 50% 余量"
     enforced_by: "check:test-budget"
     status: active
+
+  - id: D-118
+    date: 2026-11-30
+    amends: D-115
+    statement: "（补充 D-115）pre-push 门禁默认用公开 API；环境变量 FOREMAN_GATE_TOKEN_FILE 指向 token 文件时带 Authorization 请求头查询（未登录额度每地址每小时 60 次，被本机其他脚本用完后门禁会拒绝一切推送）；额度用完时拒绝并在提示中说明原因。开发会话推送时设置该变量；轮询 CI 一律带 token"
+    enforced_by: "test:prepush-refuses-untested-commit"
+    status: active
