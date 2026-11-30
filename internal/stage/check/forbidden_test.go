@@ -13,6 +13,7 @@ import (
 // check:forbidden-paths (G-05): a head touching .github/** fails before L0
 // runs; the log says to write a discovery. Another project's list is honoured.
 func TestForbiddenPaths(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})

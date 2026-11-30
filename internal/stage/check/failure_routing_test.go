@@ -19,6 +19,7 @@ const baseTests = `package sum
 import "testing"
 
 func TestSum(t *testing.T) {
+	t.Parallel()
 	if Sum(1, 2) != 3 {
 		t.Fatal("Sum(1, 2) != 3")
 	}
@@ -67,6 +68,7 @@ func (w *world) baseRerunDirExists() bool {
 // step; a base the health check passed skips the rerun; a log that names no
 // test keeps the old flow; the health verdict says whether it was environment.
 func TestFailureRouting(t *testing.T) {
+	t.Parallel()
 	for _, sc := range []struct {
 		name string
 		run  func(*testing.T)
@@ -188,6 +190,7 @@ func routingHealthVerdictNamesTheFailingTestsAndIsNotEnvironment(t *testing.T) {
 }
 
 func TestParseGoFailures(t *testing.T) {
+	t.Parallel()
 	multi := "--- FAIL: TestB (0.00s)\n    --- FAIL: TestB/sub (0.00s)\n--- FAIL: TestA (0.00s)\nFAIL\nFAIL\tp/x\t0.01s\nok  \tp/y\t0.01s\n--- FAIL: TestC (0.00s)\nFAIL\tp/z\t0.02s\nFAIL\n"
 	got := ParseGoFailures(multi)
 	if len(got) != 2 || got[0].Pkg != "p/x" || !slices.Equal(got[0].Tests, []string{"TestA", "TestB"}) || got[1].Pkg != "p/z" || !slices.Equal(got[1].Tests, []string{"TestC"}) {

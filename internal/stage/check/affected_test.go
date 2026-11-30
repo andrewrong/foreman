@@ -15,6 +15,7 @@ import (
 // affects its own package and every package that lists it in Deps,
 // TestImports or XTestImports, and nothing else.
 func TestL0AffectedPackagesLookup(t *testing.T) {
+	t.Parallel()
 	list := `{"ImportPath":"m/a","Module":{"Path":"m"}}
 {"ImportPath":"m/b","Module":{"Path":"m"},"Deps":["fmt","m/a"]}
 {"ImportPath":"m/c","Module":{"Path":"m"},"TestImports":["testing","m/a"]}
@@ -57,6 +58,7 @@ func (w *world) writeFiles(files map[string]string) {
 // the affected packages, skips the command when none is affected and falls back
 // to ./... on an l0_full_on match.
 func TestL0AffectedPackages(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
 	w.writeFiles(map[string]string{
@@ -96,6 +98,7 @@ func TestL0AffectedPackages(t *testing.T) {
 }
 
 func TestL0AffectedPackagesNoneAffectedSkipsCommand(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.writeFiles(map[string]string{"NOTES.md": "notes\n"})
 	r := w.req()

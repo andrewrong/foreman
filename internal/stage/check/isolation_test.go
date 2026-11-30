@@ -39,6 +39,7 @@ func (g *gitSpy) exec(ctx context.Context, c wsgit.Command) (wsgit.Result, error
 // integration directory, and foremand must not run git again after L0 started
 // (D-045, D-056, access.yaml layout).
 func TestL0RunsOutsideIntegrationDir(t *testing.T) {
+	t.Parallel()
 	spy := &gitSpy{}
 	w := newWorldExec(t, spy.exec)
 	ctx := context.Background()
@@ -92,6 +93,7 @@ func TestL0RunsOutsideIntegrationDir(t *testing.T) {
 
 // A second check of the same Run replaces the previous (sandbox-written) checkout.
 func TestCheckStageReplacesPreviousL0Checkout(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	r := w.req()

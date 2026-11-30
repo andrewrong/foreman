@@ -30,6 +30,7 @@ const sumTest = `package sum
 import "testing"
 
 func TestSum(t *testing.T) {
+	t.Parallel()
 	if Sum(1, 2) != 3 {
 		t.Fatal("Sum(1, 2) != 3")
 	}
@@ -139,6 +140,7 @@ func (w *world) req() Request {
 // a passing head gives check_pass; a broken one gives check_fail with the
 // failing test and a log tail (same RunDir twice keeps the Go cache warm).
 func TestCheckStageRunsL0OnFetchedHead(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
@@ -166,6 +168,7 @@ func TestCheckStageRunsL0OnFetchedHead(t *testing.T) {
 }
 
 func TestCheckStageInfraWhenCommandCannotStart(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	r := w.req()
@@ -178,6 +181,7 @@ func TestCheckStageInfraWhenCommandCannotStart(t *testing.T) {
 
 // The L0 log is redacted before the failing tests and the tail are taken.
 func TestCheckStageRedactsLog(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	failing := `package sum
 
@@ -197,6 +201,7 @@ func TestLeak(t *testing.T) { t.Fatal("cannot open /Us" + "ers/zed/work and mail
 }
 
 func TestLogTailLimits(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	for i := 0; i < 300; i++ {
 		b.WriteString(strings.Repeat("x", 100) + "\n")

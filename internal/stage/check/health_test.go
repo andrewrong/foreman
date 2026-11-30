@@ -29,6 +29,7 @@ func (w *world) fetchHead() string {
 // given head with {affected_go_packages} meaning the whole project, and
 // reports the failing command.
 func TestHealthCheckRunsWholeProject(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
 	cmd := []string{"go", "test", AffectedPlaceholder}
@@ -55,6 +56,7 @@ func TestHealthCheckRunsWholeProject(t *testing.T) {
 
 // D-104 ①: the commands run at low priority (nice +10 over the daemon's own).
 func TestHealthCheckRunsAtLowPriority(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	out, err := exec.Command("/usr/bin/nice").Output()
 	if err != nil {
@@ -78,6 +80,7 @@ func TestHealthCheckRunsAtLowPriority(t *testing.T) {
 
 // A command that cannot be started is an unhealthy verdict naming it, not an error.
 func TestHealthCheckCommandThatCannotStartIsUnhealthy(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	h, err := RunHealth(context.Background(), w.env, w.healthReq(w.fetchHead(), []string{filepath.Join(w.root, "no-such-binary")}))

@@ -24,6 +24,7 @@ import (
 )
 
 func TestSock(t *testing.T) {
+	t.Parallel()
 	l, err := net.Listen("unix", filepath.Join(t.TempDir(), strings.Repeat("s", 40)+".sock"))
 	if err != nil {
 		t.Fatal(err)
@@ -36,6 +37,7 @@ func TestSock(t *testing.T) {
 // t.TempDir() even when the run directory is as long as srt allows; the
 // directory is gone when the Run ends.
 func TestL0ShortTmpdir(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sock_test.go": sockTest})
 	r := w.req()

@@ -21,6 +21,7 @@ func homePath() string  { return "/" + "Us" + "ers/" + "someone/proj" }
 // (it is in the step's history); a clean step passes; an unreadable terms list
 // is an error, not a verdict.
 func TestCheckRefusesPrivateStepDiff(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newWorld(t)
 	terms := filepath.Join(w.root, "sensitive-terms.txt")
@@ -77,6 +78,7 @@ func TestCheckRefusesPrivateStepDiff(t *testing.T) {
 }
 
 func TestCheckPrivacyScanPassesACleanStep(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	if err := os.WriteFile(filepath.Join(w.root, "sensitive-terms.txt"), []byte(localTerm()+"\n"), 0o600); err != nil {
 		t.Fatal(err)
