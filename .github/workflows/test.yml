@@ -3,7 +3,8 @@ name: test
 # The full suite runs once per commit, on ci/** branches only. A commit reaches dev/v1
 # or main only after its ci/** run is green: the pre-push gate (D-115) and branch
 # protection (required check "test") refuse it otherwise, so a second run there would
-# repeat the same test. ci/** branches are deleted after use.
+# repeat the same test. The usual branch is ci/dev, kept between runs: GitHub caches are
+# scoped to the branch, so a fixed name lets the Go build cache hit.
 on:
   push:
     branches: ['ci/**']
@@ -58,6 +59,8 @@ jobs:
           key: golangci-lint-${{ hashFiles('go.sum', '.golangci.yml') }}-${{ github.sha }}
           restore-keys: golangci-lint-${{ hashFiles('go.sum', '.golangci.yml') }}-
       - run: go tool golangci-lint run ./...
+      # The tests of the lint configuration need the golangci-lint binary this job already built.
+      - run: go test -count=1 -run '^TestGolangciLint' ./internal/repocheck
 
   test:
     # GitHub-hosted runner: the repository is public, so standard runners cost nothing and no

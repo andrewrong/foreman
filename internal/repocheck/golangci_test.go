@@ -31,6 +31,9 @@ func TestGolangciLint(t *testing.T) {
 // forms (an error value, a compiled regexp, a function returning the table).
 func TestGolangciLintDetectsViolations(t *testing.T) {
 	t.Parallel()
+	if os.Getenv("FOREMAN_LINT_JOB") == "separate" {
+		t.Skip("golangci-lint runs in the CI lint job")
+	}
 	root := repoRoot(t)
 	which, err := exec.Command("go", "tool", "-n", "golangci-lint").Output()
 	if err != nil {
