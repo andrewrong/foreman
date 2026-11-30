@@ -4,13 +4,12 @@
 package supervise
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
+	"net/http"
 	neturl "net/url"
 	"os"
 	"os/exec"
@@ -114,36 +113,34 @@ func writePid(dir string, p PidFile) error {
 	return os.Rename(tmp, filepath.Join(rd, PidFileName))
 }
 
-// Healthy reports whether url answers with a 2xx within two seconds. It sends
-// one HTTP/1.0 GET over a loopback TCP connection and reads the status line:
-// only 127.0.0.1 and localhost are probed (services.toml refuses others), so
-// this is not an outbound HTTP client in the sense of D-097.
+// healthClient probes loopback health URLs: no proxy, no redirects followed,
+// two seconds per probe.
+func healthClient() *http.Client {
+	return &http.Client{
+		Timeout:       2 * time.Second,
+		Transport:     &http.Transport{Proxy: nil, DisableKeepAlives: true},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
+
+// Healthy reports whether url answers with a 2xx within two seconds. Only
+// 127.0.0.1 and localhost are probed (services.toml refuses others).
 func Healthy(ctx context.Context, rawURL string) bool {
 	u, err := neturl.Parse(rawURL)
 	if err != nil || u.Scheme != "http" || (u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost") {
 		return false
 	}
-	port := u.Port()
-	if port == "" {
-		port = "80"
-	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	var d net.Dialer
-	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(u.Hostname(), port))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return false
 	}
-	defer conn.Close()
-	if dl, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(dl)
-	}
-	if _, err := fmt.Fprintf(conn, "GET %s HTTP/1.0\r\nHost: %s\r\nConnection: close\r\n\r\n", u.RequestURI(), u.Host); err != nil {
+	resp, err := healthClient().Do(req)
+	if err != nil {
 		return false
 	}
-	status, err := bufio.NewReader(conn).ReadString('\n')
-	f := strings.Fields(status)
-	return err == nil && len(f) >= 2 && strings.HasPrefix(f[0], "HTTP/") && strings.HasPrefix(f[1], "2")
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	return resp.StatusCode >= 200 && resp.StatusCode < 300
 }
 
 // RotateFile copies path to path.1 and truncates it once it is over max bytes.
