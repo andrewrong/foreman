@@ -1,7 +1,6 @@
 package app
 
 import (
-	"os"
 	"strings"
 	"testing"
 
@@ -16,7 +15,7 @@ import (
 // carries those of the project's roots; the reviewer's form carries none.
 func TestContextCarriesRulesOfTouchedLanguages(t *testing.T) {
 	t.Parallel()
-	ps, err := schema.LoadProfiles(os.DirFS("../../profiles"))
+	ps, err := schema.LoadEmbedded()
 	if err != nil {
 		t.Fatal(err)
 	}

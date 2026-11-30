@@ -60,7 +60,12 @@ type Inputs struct {
 	// created under the system temp root, writable and readable for this Run
 	// only, so project tests can bind unix sockets below it. Empty means
 	// TMPDIR is RunTmp.
-	ShortTmp    string
+	ShortTmp string
+	// CacheRoot is writable and readable and holds GOCACHE, GOMODCACHE and the
+	// language caches; empty means RunTmp. Only the cache warm-up sets it, to the
+	// staging directory it builds the master in (D-135): RunTmp must stay short
+	// (unix socket), the staging directory is not.
+	CacheRoot   string
 	ForemanHome string // denyWrite: foremand's home (mirror, db, caches); empty when DenyWrite lists subdirectories instead
 	// DenyWrite lists denyWrite subdirectories of FOREMAN_HOME (access.yaml
 	// layout: db/, config/, projects/<p>/repo.git/, projects/<p>/integrate/).
@@ -196,7 +201,7 @@ func checkPaths(in Inputs) ([]string, error) {
 			return nil, err
 		}
 	}
-	for name, p := range map[string]string{"ProjectCacheDir": in.ProjectCacheDir, "OwnerHome": in.OwnerHome, "MirrorRepo": in.MirrorRepo, "ShortTmp": in.ShortTmp} {
+	for name, p := range map[string]string{"ProjectCacheDir": in.ProjectCacheDir, "OwnerHome": in.OwnerHome, "MirrorRepo": in.MirrorRepo, "ShortTmp": in.ShortTmp, "CacheRoot": in.CacheRoot} {
 		if p != "" {
 			if err := absPath(name, p); err != nil {
 				return nil, err
@@ -311,6 +316,9 @@ func (p Policy) DenyReadPaths() []string {
 // AllowReadPaths returns the sorted allowRead list (D-080, D-081).
 func (p Policy) AllowReadPaths() []string {
 	set := map[string]bool{p.in.SessionRepo: true, p.in.RunTmp: true}
+	if p.in.CacheRoot != "" {
+		set[p.in.CacheRoot] = true
+	}
 	if p.in.ShortTmp != "" {
 		set[p.in.ShortTmp] = true
 	}
@@ -355,16 +363,24 @@ func (p Policy) ProjectCacheDir() string { return p.in.ProjectCacheDir }
 const DefaultGoFlags = "-trimpath -modcacherw"
 
 // GoCache is the session's writable clone of the project Go build cache.
-func (p Policy) GoCache() string { return filepath.Join(p.in.RunTmp, "gocache") }
+func (p Policy) GoCache() string { return filepath.Join(p.cacheBase(), "gocache") }
+
+// cacheBase is the directory the caches live in.
+func (p Policy) cacheBase() string {
+	if p.in.CacheRoot != "" {
+		return p.in.CacheRoot
+	}
+	return p.in.RunTmp
+}
 
 // LangCache is the run's writable clone of the language cache called name.
-func (p Policy) LangCache(name string) string { return filepath.Join(p.in.RunTmp, name) }
+func (p Policy) LangCache(name string) string { return filepath.Join(p.cacheBase(), name) }
 
 // LangCaches returns the variable to cache name mapping of Inputs.
 func (p Policy) LangCaches() map[string]string { return p.in.LangCaches }
 
 // GoModCache is the session's writable clone of the project module cache.
-func (p Policy) GoModCache() string { return filepath.Join(p.in.RunTmp, "gomodcache") }
+func (p Policy) GoModCache() string { return filepath.Join(p.cacheBase(), "gomodcache") }
 
 // SettingsPath is where the launcher writes the srt settings file.
 func (p Policy) SettingsPath() string { return filepath.Join(p.in.RunTmp, "srt-settings.json") }
@@ -432,6 +448,9 @@ func (p Policy) SettingsJSON() ([]byte, error) {
 	}
 	if p.in.ShortTmp != "" {
 		s.Filesystem.AllowWrite = append(s.Filesystem.AllowWrite, p.in.ShortTmp)
+	}
+	if p.in.CacheRoot != "" {
+		s.Filesystem.AllowWrite = append(s.Filesystem.AllowWrite, p.in.CacheRoot)
 	}
 	sort.Strings(s.Filesystem.AllowWrite)
 	return json.MarshalIndent(s, "", "  ")

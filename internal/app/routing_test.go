@@ -51,8 +51,8 @@ func TestFailureRoutingHealthGateAndRepair(t *testing.T) {
 	if !r.app.HealthTick(ctx, io.Discard) {
 		t.Fatal("health check did not run")
 	}
-	if !ha.Open() || len(ha.lines()) != 0 {
-		t.Fatalf("a failure of the project's own tests closed the gate (lines %q)", ha.lines())
+	if !ha.Open() || len(ha.Lines()) != 0 {
+		t.Fatalf("a failure of the project's own tests closed the gate (lines %q)", ha.Lines())
 	}
 	want := "修复主干上失败的测试 example.test/sum: TestA, TestSum"
 	if got := r.requirements(); len(got) != 1 || got[0] != want {
@@ -120,7 +120,7 @@ func TestFailureRoutingMainFailedExcusesOtherSteps(t *testing.T) {
 	r := newHealthRig(t)
 	ha := r.app.Projects[0].health
 	rep := &failure.Repairs{DB: r.stores.Global, Clock: r.clk, Sched: func() *sched.Scheduler { return r.sched }, Logf: t.Logf}
-	rt := failure.Routing{Project: "a", Healthy: ha.passedAt, Issues: r.issues, Repairs: rep}
+	rt := failure.Routing{Project: "a", Healthy: ha.PassedAt, Issues: r.issues, Repairs: rep}
 	f := stagecheck.MainFailure{Step: "R-a-7/S1", Base: "abc", Failures: []stagecheck.PkgFailure{{Pkg: "p/x", Tests: []string{"TestX"}}}}
 	if !rt.MainFailed(ctx, f) || !rt.MainFailed(ctx, f) {
 		t.Fatal("another step was not excused for a failure on the base")

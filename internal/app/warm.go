@@ -53,7 +53,7 @@ func (a *Project) warm(ctx context.Context, cfg Config, sha string) recover.Chec
 	if err := a.Integ.ExportCheckout(ctx, sha, src); err != nil {
 		return warmBad("checkout %s: %v", sha[:12], err)
 	}
-	path := cfg.Path
+	path, in := cfg.Path, a.checkEnv.Policy
 	if cfg.Toolchain != nil {
 		tc, err := cfg.Toolchain.Toolchain(ctx, src) // D-085: the checkout's mise.toml
 		if err != nil {
@@ -62,8 +62,10 @@ func (a *Project) warm(ctx context.Context, cfg Config, sha string) recover.Chec
 		if len(tc.Path) > 0 {
 			path = strings.Join(tc.Path, ":") + ":" + path
 		}
+		in = in.WithToolchain(tc.Path, tc.Read)
 	}
-	res, err := launch.WarmCache(ctx, launch.Warm{Master: a.CacheDir, Src: src, Commit: sha, Path: path, Environ: cfg.Environ, Langs: stagecheck.LangWarms(cfg.Profiles, src)})
+	res, err := launch.WarmCache(ctx, launch.Warm{Master: a.CacheDir, Src: src, Commit: sha, Path: path, Environ: cfg.Environ, Langs: stagecheck.LangWarms(cfg.Profiles, src),
+		Sandbox: &launch.LangSandbox{Launcher: a.checkEnv.Launcher, Inputs: in}})
 	if err != nil {
 		return warmBad("%v", err)
 	}

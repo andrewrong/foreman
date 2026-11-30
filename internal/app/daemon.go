@@ -66,7 +66,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 	if len(projects) == 0 {
 		return Config{}, fmt.Errorf("config/%s: every project is tracking_only; at least one must be served", schema.ProjectsDir)
 	}
-	profiles, profilesPath, err := schema.LoadDefaultProfiles()
+	profiles, err := schema.LoadEmbedded()
 	if err != nil {
 		return Config{}, fmt.Errorf("profiles: %w", err)
 	}
@@ -75,7 +75,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 	return Config{
 		Home: home, Project: first.Name, Remote: first.Remote, Repo: first.Repo,
 		RepoPath: first.RepoPath, DefaultBranch: first.DefaultBranch,
-		L0: first.L0, L0FullOn: first.L0FullOn, Profile: first.Profile, Profiles: profiles, ProfilesDir: profilesPath, PRBodyMustMatch: first.PRBodyMustMatch, PRBodyAppend: first.PRBodyAppend, LocalBind: first.LocalBind, More: projects[1:],
+		L0: first.L0, L0FullOn: first.L0FullOn, Profile: first.Profile, Profiles: profiles, PRBodyMustMatch: first.PRBodyMustMatch, PRBodyAppend: first.PRBodyAppend, LocalBind: first.LocalBind, More: projects[1:],
 		Tracked: tracked,
 		Clock:   clock.Real(), Harness: "claude", Models: eff.Models(),
 		SrtPath: rt.Sandbox.SrtPath, NodeDir: rt.Sandbox.NodeDir,

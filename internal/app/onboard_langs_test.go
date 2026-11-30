@@ -79,7 +79,7 @@ func TestOnboardingDetectsLanguages(t *testing.T) {
 	hub := newWorkflowHub(t)
 	hub.set("secrets.yml", scanWorkflow)
 	home := shortHome(t)
-	profiles, err := schema.LoadProfiles(os.DirFS("../../profiles"))
+	profiles, err := schema.LoadEmbedded()
 	if err != nil || len(profiles) != 3 {
 		t.Fatalf("profiles: %d, %v", len(profiles), err)
 	}

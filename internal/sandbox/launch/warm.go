@@ -17,9 +17,11 @@ import (
 // ErrWarming is returned when another warm-up of the same master is running.
 var ErrWarming = errors.New("launch: the project cache is already being warmed")
 
-// Warm describes one warm-up of the project cache master. It runs outside the
-// sandbox, in foremand, so it must never execute project code: only commands
-// that download modules and compile (see warmSteps).
+// Warm describes one warm-up of the project cache master. The Go steps run
+// outside the sandbox, in foremand, so they must never execute project code:
+// only commands that download modules and compile (see warmSteps). The commands
+// of other languages run project dependency code and run in the sandbox
+// (LangSandbox).
 type Warm struct {
 	Master string // FOREMAN_HOME/cache/<p>
 	Src    string // checkout of the default branch (its toolchain already resolved)
@@ -32,6 +34,9 @@ type Warm struct {
 	// Langs are the warm-ups of the language roots other than Go (D-135); the
 	// Go steps run as before whenever Src has a go.mod.
 	Langs []LangWarm
+	// Sandbox runs the language warm-ups (D-135); nil: they fail, none runs
+	// outside the sandbox.
+	Sandbox *LangSandbox
 }
 
 // WarmResult reports what a warm-up did.
@@ -67,8 +72,13 @@ func warmSteps(execTrue string) []struct {
 func forwardedEnv() []string {
 	return []string{"GOPROXY", "GONOPROXY", "GONOSUMDB", "GOPRIVATE", "GOSUMDB", "GOINSECURE",
 		"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR",
-		// package registries of the language profiles (D-135)
-		"NPM_CONFIG_REGISTRY", "npm_config_registry", "COREPACK_NPM_REGISTRY", "UV_INDEX_URL", "UV_DEFAULT_INDEX", "UV_EXTRA_INDEX_URL", "PIP_INDEX_URL"}
+	}
+}
+
+// registryEnv names the package registry settings forwarded to the language
+// warm-ups (D-135).
+func registryEnv() []string {
+	return []string{"NPM_CONFIG_REGISTRY", "npm_config_registry", "COREPACK_NPM_REGISTRY", "UV_INDEX_URL", "UV_DEFAULT_INDEX", "UV_EXTRA_INDEX_URL", "PIP_INDEX_URL"}
 }
 
 // WarmCache fills master/warm for w.Commit unless it already holds it. The
@@ -120,7 +130,7 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 			return WarmResult{Log: log.String()}, err
 		}
 	}
-	langFailed := runLangWarm(ctx, w, dirs, env, &log)
+	langFailed := runLangWarm(ctx, w, stage, &log)
 	for _, n := range []string{"home", "tmp"} {
 		if err := os.RemoveAll(dirs[n]); err != nil {
 			return WarmResult{}, err

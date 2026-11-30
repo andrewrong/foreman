@@ -1,7 +1,6 @@
 package schema
 
 import (
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -12,7 +11,7 @@ import (
 
 func realProfiles(t *testing.T) []model.Profile {
 	t.Helper()
-	ps, err := LoadProfiles(os.DirFS("../../../profiles"))
+	ps, err := LoadEmbedded()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -68,7 +68,7 @@ type Project struct {
 	checkEnv   stagecheck.Env                   // the L0 sandbox, for the OB-13 base runs
 	override   map[string]model.ProfileOverride // [profile.<lang>] of the project (D-135)
 	// health is the D-104 health state; nil only in tests.
-	health *projectHealth
+	health *failure.Health
 }
 
 // projectConfigs lists every project of cfg, the first one from Config's own
@@ -163,7 +163,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	a.issues = failure.NewIssueLog(cfg.Home, cfg.Clock)
 	a.issues.Log = cfg.Log
 	a.log = cfg.Log
-	a.breaker = failure.NewBreaker(a.Stores.Global, cfg.Clock, a.issues, foremanVersion(), breakerConfig(cfg))
+	a.breaker = failure.NewBreaker(a.Stores.Global, cfg.Clock, a.issues, failure.Version(), breakerConfig(cfg))
 	a.breaker.Logf = failure.LogfOr(cfg.Logf)
 	if cleared, err := a.breaker.Load(ctx); err != nil {
 		return err
@@ -253,16 +253,16 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	check := checkStage{integ: p.Integ, termsPath: TermsPath(cfg.Home), projectTerms: ProjectTermsPath(cfg.Home, cfg.Project), launcher: sh.launcher, toolchain: cfg.Toolchain, policy: policyIn, forbidden: cfg.Forbidden,
 		l0: cfg.L0, l0FullOn: cfg.L0FullOn, profiles: cfg.Profiles, override: cfg.Profile}
 	p.checkEnv = check.env()
-	p.health = &projectHealth{db: a.Stores.Global, clock: cfg.Clock, project: cfg.Project, config: healthConfig(cfg.L0, cfg.LocalBind),
-		head: p.readyHead, run: newHealthRunner(cfg.Home, cfg.Project, p, check), enabled: len(cfg.L0) > 0, issues: a.issues}
+	p.health = &failure.Health{DB: a.Stores.Global, Clock: cfg.Clock, Project: cfg.Project, Config: failure.HealthConfig(cfg.L0, cfg.LocalBind),
+		Head: p.readyHead, Run: newHealthRunner(cfg.Home, cfg.Project, p, check), Enabled: len(cfg.L0) > 0, Issues: a.issues}
 	rep := &failure.Repairs{DB: a.Stores.Global, Clock: cfg.Clock, Sched: func() *sched.Scheduler { return a.Sched }, Logf: failure.LogfOr(cfg.Logf)}
-	p.health.repair = func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool {
+	p.health.Repair = func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool {
 		return rep.Report(ctx, cfg.Project, step, fs)
 	}
 	onEnv := func() { a.breaker.EnvFailure(cfg.Project) }
-	p.health.onEnv = onEnv
-	check.routing = failure.Routing{Project: cfg.Project, Healthy: p.health.passedAt, Issues: a.issues, Repairs: rep, OnEnv: onEnv}
-	if err := p.health.load(ctx); err != nil {
+	p.health.OnEnv = onEnv
+	check.routing = failure.Routing{Project: cfg.Project, Healthy: p.health.PassedAt, Issues: a.issues, Repairs: rep, OnEnv: onEnv}
+	if err := p.health.Load(ctx); err != nil {
 		return nil, sched.Project{}, err
 	}
 	return p, sched.Project{
@@ -336,7 +336,7 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 func breakerConfig(cfg Config) string {
 	var parts []string
 	for _, pc := range cfg.projectConfigs() {
-		parts = append(parts, pc.Name+"="+healthConfig(pc.L0, pc.LocalBind))
+		parts = append(parts, pc.Name+"="+failure.HealthConfig(pc.L0, pc.LocalBind))
 	}
 	slices.Sort(parts)
 	sum := sha256.Sum256([]byte(strings.Join(parts, ";")))

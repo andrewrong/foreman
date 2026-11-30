@@ -3,18 +3,17 @@ package schema
 // Language profiles (D-020, D-135): profiles/<lang>/profile.toml and rules.md
 // of foreman's own repository, read into model.Profile values. They are data
 // of the repository (CD-03), changed by PR like prompts/; the daemon reads the
-// directory its binary ships with (see app.ProfilesDir).
+// embedded in the binary (package profiles).
 
 import (
 	"fmt"
 	"io/fs"
-	"os"
-	"path/filepath"
 	"sort"
 
 	"github.com/BurntSushi/toml"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/profiles"
 )
 
 // profileFile is profile.toml.
@@ -87,46 +86,8 @@ func loadOne(fsys fs.FS, dir string) (model.Profile, error) {
 		OptionalTools: f.OptionalTools, Rules: string(rules)}, nil
 }
 
-// ProfilesEnv names the directory to read the profiles from; it wins over the
-// search of FindProfilesDir.
-const ProfilesEnv = "FOREMAN_PROFILES_DIR"
-
-// FindProfilesDir finds foreman's profiles/ directory: ProfilesEnv, else the
-// first <dir>/profiles with go/profile.toml in it among the directory of the
-// running binary and its three ancestors (a build in the repository, or a
-// release directory shipping profiles/ beside the binary). Empty when none.
-func FindProfilesDir() string {
-	if d := os.Getenv(ProfilesEnv); d != "" {
-		return d
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return ""
-	}
-	if real, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = real
-	}
-	dir := filepath.Dir(exe)
-	for i := 0; i < 4; i++ {
-		cand := filepath.Join(dir, "profiles")
-		if _, err := os.Stat(filepath.Join(cand, "go", "profile.toml")); err == nil {
-			return cand
-		}
-		dir = filepath.Dir(dir)
-	}
-	return ""
-}
-
-// LoadDefaultProfiles reads the profiles of FindProfilesDir. No directory is
-// not an error: the daemon then behaves as before D-135 (the project's l0 as
-// configured, no language rules) and says so in its startup checks.
-func LoadDefaultProfiles() (ps []model.Profile, dir string, err error) {
-	if dir = FindProfilesDir(); dir == "" {
-		return nil, "", nil
-	}
-	ps, err = LoadProfiles(os.DirFS(dir))
-	return ps, dir, err
-}
+// LoadEmbedded reads the profiles embedded in the binary (package profiles).
+func LoadEmbedded() ([]model.Profile, error) { return LoadProfiles(profiles.FS) }
 
 // ProfileOverrides is the project's [profile.<lang>] tables; the legacy
 // top-level l0 is [profile.go] l0 (D-135), unless that is set too (validation

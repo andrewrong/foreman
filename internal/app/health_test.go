@@ -151,14 +151,14 @@ func newHealthRig(t *testing.T) *healthRig {
 
 // newHealth is project a's health state over the rig's database, as a daemon
 // start builds it (config identifies the settings the verdicts depend on).
-func (r *healthRig) newHealth(config string) *projectHealth {
-	h := &projectHealth{db: r.stores.Global, clock: r.clk, project: "a", config: config, enabled: true,
-		head: r.script.ready, run: r.script.run, issues: r.issues}
+func (r *healthRig) newHealth(config string) *failure.Health {
+	h := &failure.Health{DB: r.stores.Global, Clock: r.clk, Project: "a", Config: config, Enabled: true,
+		Head: r.script.ready, Run: r.script.run, Issues: r.issues}
 	rep := &failure.Repairs{DB: r.stores.Global, Clock: r.clk, Sched: func() *sched.Scheduler { return r.sched }, Logf: r.t.Logf}
-	h.repair = func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool {
+	h.Repair = func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool {
 		return rep.Report(ctx, "a", step, fs)
 	}
-	if err := h.load(context.Background()); err != nil {
+	if err := h.Load(context.Background()); err != nil {
 		r.t.Fatal(err)
 	}
 	return h
@@ -243,7 +243,7 @@ func TestProjectHealthGatesCode(t *testing.T) {
 
 	// A restart does not unblock the project: the verdict is persisted.
 	restarted := r.newHealth("cfg-1")
-	if restarted.Open() || len(restarted.lines()) == 0 {
+	if restarted.Open() || len(restarted.Lines()) == 0 {
 		t.Fatal("a restarted daemon forgot the failed health check")
 	}
 	r.tick()
@@ -276,9 +276,9 @@ func TestProjectHealthSchedule(t *testing.T) {
 	ctx := context.Background()
 	r := newHealthRig(t)
 	ha := r.app.Projects[0].health
-	due := func(h *projectHealth) bool {
+	due := func(h *failure.Health) bool {
 		t.Helper()
-		_, ok, err := h.due(ctx)
+		_, ok, err := h.Due(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}

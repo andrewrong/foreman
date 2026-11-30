@@ -292,17 +292,3 @@ func (p LangProbe) baseState(ctx context.Context, sha string, f LangFacts) map[s
 	}
 	return out
 }
-
-// ProfilesCheck is the startup line about the language profiles: where they
-// were read from, or that none were found (l0 then runs as configured).
-func ProfilesCheck(ps []model.Profile, dir, env string) Check {
-	const name = "language-profiles"
-	if len(ps) == 0 {
-		return Check{Name: name, Detail: "no profiles/ directory found (set " + env + " or ship profiles/ beside the binary): l0 runs as configured, no language rules or per-language caches"}
-	}
-	var langs []string
-	for _, p := range ps {
-		langs = append(langs, p.Lang)
-	}
-	return Check{Name: name, OK: true, Detail: strings.Join(langs, ", ") + " from " + dir}
-}

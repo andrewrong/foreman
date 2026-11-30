@@ -3,8 +3,10 @@ package launch
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,7 +25,7 @@ func TestLangWarmFillsCacheAndRunClonesIt(t *testing.T) {
 	}
 	t.Cleanup(func() { removeAllWritable(root) })
 	master, src, run, bin := filepath.Join(root, "cache"), filepath.Join(root, "src"), filepath.Join(root, "run"), filepath.Join(root, "bin")
-	for _, d := range []string{master, filepath.Join(src, "web"), run, bin} {
+	for _, d := range []string{master, filepath.Join(src, "web"), run, bin, filepath.Join(root, "db")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -34,7 +36,9 @@ func TestLangWarmFillsCacheAndRunClonesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := bin + ":/usr/bin:/bin"
-	res, err := WarmCache(context.Background(), Warm{Master: master, Src: src, Commit: "c1", Path: path, Langs: []LangWarm{
+	sb := &LangSandbox{Launcher: Launcher{PassThrough: true}, Inputs: policy.Inputs{Path: path, DenyWrite: []string{filepath.Join(root, "db")},
+		SessionGit: policy.SessionGit{Name: "n", Email: "n@users.noreply.example", DefaultBranch: "main"}}}
+	res, err := WarmCache(context.Background(), Warm{Master: master, Src: src, Commit: "c1", Path: path, Sandbox: sb, Langs: []LangWarm{
 		{Lang: "typescript", Dir: "web", Caches: map[string]string{"FAKE_STORE": "fake-store"}, Commands: [][]string{{"fakepm", "install"}}},
 		{Lang: "python", Dir: ".", Caches: map[string]string{"UV_CACHE_DIR": "uv"}, Commands: [][]string{{"no-such-tool", "sync"}}},
 	}})
@@ -132,4 +136,84 @@ func TestLangFactsFromCheckout(t *testing.T) {
 	if got := DeclaredTools(t.TempDir()); got == nil || len(got) != 0 {
 		t.Errorf("no mise.toml: %v, want an empty non-nil set", got)
 	}
+}
+
+// The language warm-up runs project dependency code, so without a launcher that
+// sandboxes (or the test pass-through) nothing runs: the languages fail with a
+// reason, and the cache of the others is still built.
+func TestLangWarmNeverRunsOutsideSandbox(t *testing.T) {
+	t.Parallel()
+	root, err := os.MkdirTemp("/tmp", "fml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { removeAllWritable(root) })
+	master, src, marker := filepath.Join(root, "cache"), filepath.Join(root, "src"), filepath.Join(root, "ran")
+	for _, d := range []string{master, src} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lw := []LangWarm{{Lang: "typescript", Dir: ".", Commands: [][]string{{"sh", "-c", "touch " + marker}}}}
+	res, err := WarmCache(context.Background(), Warm{Master: master, Src: src, Commit: "c1", Path: "/usr/bin:/bin", Langs: lw})
+	if err != nil || !res.Warmed || len(res.LangFailed) != 1 || !strings.Contains(res.LangFailed[0], "needs the sandbox launcher") {
+		t.Fatalf("warm = %+v, %v", res, err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the language command ran outside the sandbox")
+	}
+}
+
+// The srt policy of a warm-up writes only the checkout, the run directory and the
+// staging directory the caches are built in.
+func TestLangWarmPolicyWritesOnlyCheckoutAndStage(t *testing.T) {
+	t.Parallel()
+	root, err := os.MkdirTemp("/tmp", "fml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { removeAllWritable(root) })
+	src, stage := filepath.Join(root, "src"), filepath.Join(root, "stage")
+	for _, d := range []string{src, stage, filepath.Join(root, "db")} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := Warm{Src: src, Langs: []LangWarm{{Lang: "python", Caches: map[string]string{"UV_CACHE_DIR": "uv"}}},
+		Sandbox: &LangSandbox{Launcher: Launcher{SrtPath: "/bin/true"}, Inputs: policy.Inputs{Path: "/usr/bin:/bin", DenyWrite: []string{filepath.Join(root, "db")},
+			SessionGit: policy.SessionGit{Name: "n", Email: "n@users.noreply.example", DefaultBranch: "main"}, Families: policy.AllFamilies()}}}
+	pol, cleanup, err := langPolicy(w, stage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := pol.RunTmp()
+	defer cleanup()
+	raw, err := pol.SettingsJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Filesystem struct{ AllowWrite []string }
+		Network    struct{ AllowedDomains []string }
+	}
+	if err := json.Unmarshal(raw, &s); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{filepath.Join(rootReal(t, root), "src"), filepath.Join(rootReal(t, root), "stage"), rootReal(t, run)}
+	slices.Sort(want)
+	if !slices.Equal(s.Filesystem.AllowWrite, want) || len(s.Network.AllowedDomains) == 0 {
+		t.Errorf("allowWrite %v, want %v; hosts %v", s.Filesystem.AllowWrite, want, s.Network.AllowedDomains)
+	}
+	if pol.LangCache("uv") != filepath.Join(rootReal(t, stage), "uv") || len(pol.RunTmp()) > 70 {
+		t.Errorf("caches at %s, run dir %s", pol.LangCache("uv"), run)
+	}
+}
+
+func rootReal(t *testing.T, p string) string {
+	t.Helper()
+	r, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
 }

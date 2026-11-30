@@ -166,10 +166,10 @@ func langProbe(cfg Config, m *session.Mirror, p *Project) recover.LangProbe {
 
 // goBase is the go verdict of OB-13: the latest project health record (D-104).
 func (p *Project) goBase() (model.LangBase, bool) {
-	if p.health == nil || p.health.rec == nil {
+	if p.health == nil || p.health.Last() == nil {
 		return model.LangBase{}, false
 	}
-	r := p.health.rec
+	r := p.health.Last()
 	return model.LangBase{OK: r.OK, Detail: "项目体检在 " + short12(r.Head) + " " + strings.Join(r.Command, " ")}, true
 }
 

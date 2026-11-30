@@ -1,0 +1,279 @@
+package failure
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"runtime/debug"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
+)
+
+// HealthEvery is the minimum distance between two health checks of a project
+// (D-104: at most one per day).
+const HealthEvery = 24 * time.Hour
+
+// healthLogLines is how many lines of the failing log `foreman status` shows.
+const healthLogLines = 6
+
+// HealthRecord is what is kept of a project's last health check, in the meta
+// table of global.db under health/<project>, so a restart does not unblock an
+// unhealthy project without a new check.
+type HealthRecord struct {
+	Head   string `json:"head"`
+	At     string `json:"at"` // RFC 3339, UTC
+	Config string `json:"config"`
+	OK     bool   `json:"ok"`
+	// Env is true when the failure is environment-class (D-105 1): only that
+	// closes the code gate.
+	Env     bool     `json:"env,omitempty"`
+	Command []string `json:"command,omitempty"`
+	Detail  string   `json:"detail,omitempty"`
+	LogTail string   `json:"log_tail,omitempty"`
+}
+
+// Health is the D-104 state of one project. The scheduler asks Open
+// before it dispatches a code step; the daemon loop asks due and calls check.
+type Health struct {
+	DB      *sqlite.DB
+	Clock   clock.Clock
+	Project string
+	// config identifies what a verdict was reached with (the l0 commands, the
+	// loopback switch and the foreman version); a different one is checked again.
+	Config string
+	// Head returns the default branch head that is ready to check: its cache is
+	// warmed (or the warm-up of that very head failed). ok is false when there
+	// is none yet.
+	Head func(ctx context.Context) (sha string, ok bool, err error)
+	// Run checks out sha and runs the project's l0 on it.
+	Run func(ctx context.Context, sha string) (stagecheck.Health, error)
+	// Enabled is false for a project without l0 commands.
+	Enabled bool
+	// Issues is the foreman issue log an environment failure is appended to
+	// (D-105 1); nil in tests that do not look at it.
+	Issues *IssueLog
+	// Repair routes the failing tests of a non-environment failure to a repair
+	// requirement (D-105 2); nil switches it off.
+	Repair func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool
+	// OnEnv is told of an environment-class failure (D-110 1); nil in tests.
+	OnEnv func()
+
+	mu  sync.Mutex
+	rec *HealthRecord
+}
+
+func healthKey(project string) string { return "health/" + project }
+
+// HealthConfig is the identity of the settings a verdict depends on.
+func HealthConfig(l0 [][]string, localBind bool) string {
+	raw, _ := json.Marshal(struct {
+		L0        [][]string
+		LocalBind bool
+		Version   string
+	}{l0, localBind, Version()})
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:8])
+}
+
+// Version is the module version or VCS revision this binary was built from.
+func Version() string {
+	bi, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "unknown"
+	}
+	v := bi.Main.Version
+	for _, s := range bi.Settings {
+		if s.Key == "vcs.revision" {
+			v += "+" + s.Value
+		}
+	}
+	return v
+}
+
+// Load reads the persisted record; a missing one means never checked.
+func (h *Health) Load(ctx context.Context) error {
+	var raw string
+	err := h.DB.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, healthKey(h.Project)).Scan(&raw)
+	})
+	if err == sql.ErrNoRows {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var rec HealthRecord
+	if err := json.Unmarshal([]byte(raw), &rec); err != nil {
+		return nil // unreadable: as if never checked
+	}
+	h.mu.Lock()
+	h.rec = &rec
+	h.mu.Unlock()
+	return nil
+}
+
+func (h *Health) save(ctx context.Context, rec HealthRecord) error {
+	raw, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	if err := h.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO meta (key, value) VALUES (?, ?)
+			ON CONFLICT (key) DO UPDATE SET value = excluded.value`, healthKey(h.Project), string(raw))
+		return err
+	}); err != nil {
+		return err
+	}
+	h.mu.Lock()
+	h.rec = &rec
+	h.mu.Unlock()
+	return nil
+}
+
+// Open is the scheduler's gate (sched.Project.CodeOpen): false while the last
+// health check of the project failed with an environment-class failure. A
+// failure of the project's own tests leaves it open (D-105 2): a repair
+// requirement is submitted for it instead.
+func (h *Health) Open() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.rec == nil || h.rec.OK || !h.rec.Env
+}
+
+// PassedAt reports whether the health record says that sha passed within the
+// last day (D-105 3: the baseline comparison is then not needed).
+func (h *Health) PassedAt(sha string) bool {
+	h.mu.Lock()
+	rec := h.rec
+	h.mu.Unlock()
+	if rec == nil || !rec.OK || rec.Head != sha {
+		return false
+	}
+	at, err := time.Parse(time.RFC3339, rec.At)
+	return err == nil && h.Clock.Now().Sub(at) < HealthEvery
+}
+
+// Due reports whether a check should start now, and for which head: once per
+// head and at most once a day, except that a project never checked, or last
+// checked under other settings, is checked at once.
+func (h *Health) Due(ctx context.Context) (string, bool, error) {
+	if !h.Enabled {
+		return "", false, nil
+	}
+	sha, ok, err := h.Head(ctx)
+	if err != nil || !ok {
+		return "", false, err
+	}
+	h.mu.Lock()
+	rec := h.rec
+	h.mu.Unlock()
+	switch {
+	case rec == nil || rec.Config != h.Config:
+		return sha, true, nil
+	case rec.Head == sha:
+		return "", false, nil
+	case !rec.OK:
+		// An unhealthy project is checked again on every new head, so a fix on
+		// the default branch lifts the gate without waiting a day.
+		return sha, true, nil
+	}
+	at, err := time.Parse(time.RFC3339, rec.At)
+	if err == nil && h.Clock.Now().Sub(at) < HealthEvery {
+		return "", false, nil
+	}
+	return sha, true, nil
+}
+
+// Check runs the health check of sha and records the verdict. An error means
+// no verdict could be made; nothing is recorded and a later tick retries.
+func (h *Health) Check(ctx context.Context, sha string) (HealthRecord, error) {
+	res, err := h.Run(ctx, sha)
+	if err == nil {
+		err = ctx.Err() // a check cut short by shutdown is no verdict
+	}
+	if err != nil {
+		return HealthRecord{}, err
+	}
+	rec := HealthRecord{Head: sha, At: h.Clock.Now().UTC().Format(time.RFC3339), Config: h.Config, OK: res.OK,
+		Command: res.Command, Detail: res.Detail, LogTail: res.LogTail, Env: !res.OK && res.Env}
+	if err := h.save(ctx, rec); err != nil {
+		return rec, err
+	}
+	h.route(ctx, rec, res)
+	return rec, nil
+}
+
+// route hands a failed verdict to its handler (D-105): an environment failure
+// to the issue log, failing tests of the project itself to a repair
+// requirement. Neither can change the verdict; their errors are not returned.
+func (h *Health) route(ctx context.Context, rec HealthRecord, res stagecheck.Health) {
+	switch {
+	case rec.OK:
+	case rec.Env:
+		if h.OnEnv != nil {
+			h.OnEnv()
+		}
+		if h.Issues != nil {
+			why := rec.Detail
+			if sig := stagecheck.EnvSignature(rec.LogTail); sig != "" {
+				why = sig
+			}
+			_ = h.Issues.Add(IssueEntry{Project: h.Project, Where: "health", Class: ClassEnv, Command: strings.Join(rec.Command, " "),
+				Head: rec.Head, Reason: why, Log: LogLines(rec.LogTail)})
+		}
+	case h.Repair != nil && len(res.Failing) > 0:
+		h.Repair(ctx, "", res.Failing)
+	}
+}
+
+// Lines is the `foreman status` text of an unhealthy project (Chinese, for
+// the owner); nil when the project is healthy or not checked.
+func (h *Health) Lines() []string {
+	h.mu.Lock()
+	rec := h.rec
+	h.mu.Unlock()
+	if rec == nil || rec.OK || !rec.Env {
+		return nil
+	}
+	short := rec.Head
+	if len(short) > 7 {
+		short = short[:7]
+	}
+	why := strings.Join(rec.Command, " ")
+	if why == "" {
+		why = "（无命令信息）"
+	}
+	if rec.Detail != "" {
+		why += "：" + rec.Detail
+	}
+	out := []string{fmt.Sprintf("项目 %s 体检未通过（%s）：%s", h.Project, short, why)}
+	tail := strings.Split(strings.TrimRight(rec.LogTail, "\n"), "\n")
+	if len(tail) > healthLogLines {
+		tail = tail[len(tail)-healthLogLines:]
+	}
+	for _, l := range tail {
+		if l != "" {
+			out = append(out, "  "+l)
+		}
+	}
+	return append(out, "  该项目暂停派发新的 code 会话，下次体检通过后恢复")
+}
+
+// Last returns a copy of the last verdict; nil when the project was never checked.
+func (h *Health) Last() *HealthRecord {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.rec == nil {
+		return nil
+	}
+	r := *h.rec
+	return &r
+}
