@@ -2,11 +2,13 @@ package deploy
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -23,6 +25,32 @@ version) [ "` + mode + `" != nocheck ] ;;
 daemon) exec sleep 3600 ;;
 esac
 `
+}
+
+// A fresh copy of the binary can be momentarily busy for exec; the selfcheck
+// retries that, but gives up on a persistent ETXTBSY and on other errors.
+func TestSelfcheckRetriesTextFileBusy(t *testing.T) {
+	r := newRig(t)
+	busy := &os.PathError{Op: "fork/exec", Path: "bin/foreman", Err: syscall.ETXTBSY}
+	calls := 0
+	out, err := r.dep.retryTextBusy(context.Background(), func() ([]byte, error) {
+		calls++
+		if calls < 3 {
+			return nil, busy
+		}
+		return []byte("ok"), nil
+	})
+	if err != nil || string(out) != "ok" || calls != 3 || r.waits != 2 {
+		t.Fatalf("out=%q err=%v calls=%d waits=%d", out, err, calls, r.waits)
+	}
+	calls = 0
+	if _, err := r.dep.retryTextBusy(context.Background(), func() ([]byte, error) { calls++; return nil, busy }); !errors.Is(err, syscall.ETXTBSY) || calls != 5 {
+		t.Fatalf("err=%v calls=%d", err, calls)
+	}
+	calls = 0
+	if _, err := r.dep.retryTextBusy(context.Background(), func() ([]byte, error) { calls++; return nil, os.ErrNotExist }); calls != 1 || err == nil {
+		t.Fatalf("err=%v calls=%d", err, calls)
+	}
 }
 
 func commitForeman(r *rig, mode string) string {
