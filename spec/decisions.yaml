@@ -781,3 +781,9 @@ decisions:
     statement: "CI 门禁：向 dev/v1 或 main 推送时，pre-push 钩子查询 GitHub（公开 API，不读 token）被推送提交的 workflow 运行，test workflow 只认最新一次运行（run id 最大）；它未完成或未成功、或没有运行就拒绝推送；一次推送多个 ref 时 pre-commit 只检查第一个，由分支保护兜底，并提示先推到 ci/<名字> 跑 CI。推送 ci/** 与其他分支不检查；API 不可达或返回异常时拒绝（fail closed）。CI 失败的摘要由 workflow 写成 annotation，一次 API 调用即可读到失败的测试名与断言。原因：foreman 自己的 CI 两次红了很久无人发现（58f9b91 起连续 7 次推送），提醒依赖有人在场，门禁不依赖"
     enforced_by: "test:prepush-refuses-untested-commit"
     status: active
+
+  - id: D-116
+    date: 2026-11-30
+    statement: "无效结果带出信息：会话结果无法识别（未知 status、校验失败）或是 access_request 时，按 bad_result 处理，但 detail 带上原始 status 与会话自己写的说明（note、summary、reason、access 的 resource 与 reason），经 privguard 脱敏、折叠控制字符、截到 300 字符，记入 runs.note，显示在 foreman status 与救援笔记里。access_request 的分级、owner 批准与授予（access.yaml、S78–S82）暂不接入：沙箱尚不能应用授予、资源到等级没有结构化映射、永久授予不写回项目声明，接入只会让 R1 重跑到上限、让 owner 批准一个不生效的按钮；等第一次真实申请时再补这三项后接入。原因：owner 2026-11-30 要求识别不了也要把信息提供出来"
+    enforced_by: "test:bad-result-detail-reaches-rescue-and-status"
+    status: active

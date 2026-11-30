@@ -85,6 +85,9 @@ tests:
 - name: test:backup-rotation
   covers:
   - D-047
+- name: test:bad-result-detail-reaches-rescue-and-status
+  covers:
+  - D-116
 - name: test:budget-fallback-default
   covers:
   - protocol-run:PP-5
