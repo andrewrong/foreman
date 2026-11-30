@@ -107,6 +107,21 @@ func (w workspaceAdapter) CreateSessionRepo(ctx context.Context, reqID, dir stri
 	return repo.Dir, nil
 }
 
+// Packet is the review packet of a step, read in the integration directory
+// (D-155); the diff is capped like Diff.
+func (w workspaceAdapter) Packet(ctx context.Context, d sched.DiffSpec) sched.ReviewPacket {
+	base := d.Base
+	if base == "" {
+		base = "refs/remotes/mirror/" + w.integ.Default
+	}
+	head := integrate.StepRefPrefix + "steps/" + d.StepID
+	if d.Branch != "" {
+		head = "refs/heads/" + d.Branch
+	}
+	p := w.integ.ReviewPacket(ctx, base, head, maxDiffBytes)
+	return sched.ReviewPacket{Stat: p.Stat, Diff: p.Diff, Mode: p.Mode, Refs: p.Refs}
+}
+
 // Diff is read in the integration directory (never with a session repo as cwd).
 func (w workspaceAdapter) Diff(ctx context.Context, d sched.DiffSpec) string {
 	base := d.Base
@@ -130,7 +145,7 @@ func (w workspaceAdapter) Diff(ctx context.Context, d sched.DiffSpec) string {
 // briefInput converts the scheduler's Brief to the input of context.md.
 func briefInput(b sched.Brief) ctxmd.Input {
 	in := ctxmd.Input{Role: b.Role, Constitution: b.Constitution, Goal: b.Goal, Boundaries: b.Boundaries,
-		StepID: b.StepID, StepGoal: b.StepGoal, Diff: b.Diff, Guidance: b.Guidance, Hint: b.Hint}
+		StepID: b.StepID, StepGoal: b.StepGoal, Diff: b.Diff, Stat: b.Stat, DiffMode: b.DiffMode, Refs: b.Refs, Checks: b.Checks, Guidance: b.Guidance, Hint: b.Hint}
 	for _, a := range b.Outcome {
 		in.Outcome = append(in.Outcome, ctxmd.Acc(a))
 	}

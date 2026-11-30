@@ -283,7 +283,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		Forge:     forgeAdapter{ops: a.Ops, repo: cfg.Repo, integ: p.Integ},
 		Workspace: workspaceAdapter{git: a.Git, mirror: p.Mirror, integ: p.Integ, ident: sh.session},
 		Code:      failure.AuthWatch{SessionStage: stage(ctxmd.CoderPrompt(), codeFinish), Project: cfg.Project, B: a.breaker},
-		Review:    failure.AuthWatch{SessionStage: stage(ctxmd.ReviewerPrompt(), merger.finish), Project: cfg.Project, B: a.breaker},
+		Review:    failure.AuthWatch{SessionStage: reviewStage(stage(ctxmd.ReviewerPrompt(), merger.finish), cfg.ReviewMaxTurns), Project: cfg.Project, B: a.breaker},
 		Plan:      failure.AuthWatch{SessionStage: newPlannerStage(roleStage), Project: cfg.Project, B: a.breaker},
 		Rescue:    failure.AuthWatch{SessionStage: newRescuerStage(roleStage), Project: cfg.Project, B: a.breaker},
 		Intake:    failure.AuthWatch{SessionStage: newIntakeStage(roleStage), Project: cfg.Project, B: a.breaker},
@@ -363,4 +363,13 @@ func stateDeadlines(d schema.Deadlines) state.Deadlines {
 		out.Infra = ladder
 	}
 	return out
+}
+
+// reviewStage gives the reviewer its own turn budget (D-155); zero keeps the
+// session default.
+func reviewStage(s sessionStage, maxTurns int) sessionStage {
+	if maxTurns > 0 {
+		s.maxTurns = maxTurns
+	}
+	return s
 }

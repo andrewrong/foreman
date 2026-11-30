@@ -173,6 +173,7 @@ type Role struct {
 	Model     string   `toml:"model"`
 	Effort    string   `toml:"effort"`     // "", low, medium, high, xhigh, max
 	MaxTokens int      `toml:"max_tokens"` // 0 = bounded by max_turns and timeout only (PP-5)
+	MaxTurns  int      `toml:"max_turns"`  // 0 = the harness default (D-155)
 	Timeout   Duration `toml:"timeout"`
 	// Advisor: whether a session may consult the advisor model (D-044 ②).
 	Advisor      bool   `toml:"advisor"`

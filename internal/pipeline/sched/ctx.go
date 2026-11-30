@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -40,7 +41,8 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 		return in, err
 	}
 	if role == RoleReviewer {
-		in.Diff = s.diff(ctx, st, req)
+		s.fillPacket(ctx, st, req, &in)
+		in.Checks = checksText(req, st)
 		return in, nil
 	}
 	tests, tail, ok, err := s.lastCheckFailure(ctx, st.ID)
@@ -82,6 +84,47 @@ func (s *Scheduler) silentHint(ctx context.Context, stepID string) (hint string,
 // the check stage fetched. An unreadable diff is empty: the reviewer then
 // reads the repository.
 func (s *Scheduler) diff(ctx context.Context, st stepRow, req reqRow) string {
+	p, spec, err := s.diffSpec(ctx, st, req)
+	if err != nil {
+		return ""
+	}
+	return p.Workspace.Diff(ctx, spec)
+}
+
+// fillPacket puts the review packet into the brief (D-155): the diff with the
+// widest context that fits, the stat and the symbol usages when the workspace
+// can build them, else the plain diff.
+func (s *Scheduler) fillPacket(ctx context.Context, st stepRow, req reqRow, in *Brief) {
+	p, spec, err := s.diffSpec(ctx, st, req)
+	if err != nil {
+		return
+	}
+	if pk, ok := p.Workspace.(Packeter); ok {
+		if r := pk.Packet(ctx, spec); r.Diff != "" {
+			in.Diff, in.Stat, in.DiffMode, in.Refs = r.Diff, r.Stat, r.Mode, r.Refs
+			return
+		}
+	}
+	in.Diff = p.Workspace.Diff(ctx, spec)
+}
+
+// checksText says what the program already proved (a review runs only after
+// the check stage passed on this head) and how each acceptance item of the
+// step is verified.
+func checksText(req reqRow, st stepRow) string {
+	var b strings.Builder
+	b.WriteString("Lint, build and tests (L0) passed on this head before this review; do not run them again.\n")
+	for _, a := range req.Spec.Outcome {
+		for _, id := range st.Acceptance {
+			if a.ID == id {
+				fmt.Fprintf(&b, "- %s verify: %s %s\n", a.ID, a.Verify, a.VerifyDetail)
+			}
+		}
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+func (s *Scheduler) diffSpec(ctx context.Context, st stepRow, req reqRow) (*Project, DiffSpec, error) {
 	spec := DiffSpec{StepID: st.ID, Base: st.LastReviewed}
 	if st.Type == "integrate" {
 		// The integrate step's review reads the pull request: its branch,
@@ -92,8 +135,5 @@ func (s *Scheduler) diff(ctx context.Context, st stepRow, req reqRow) string {
 		}
 	}
 	p, err := s.pjOf(req.ID)
-	if err != nil {
-		return ""
-	}
-	return p.Workspace.Diff(ctx, spec)
+	return p, spec, err
 }

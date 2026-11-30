@@ -56,6 +56,31 @@ type Facts struct {
 	GitErr                  bool
 	CostYesterday, CostWeek float64
 	RunsYesterday, RunsWeek int
+	// ReviewYesterday and ReviewWeek measure the reviewer Runs (D-155): the
+	// cache-write tokens are the new content a review had to put into the
+	// model's context, which is what the review packet is meant to cut.
+	ReviewYesterday, ReviewWeek ReviewStats
+}
+
+// ReviewStats sums the reviewer Runs of a period.
+type ReviewStats struct {
+	Runs       int
+	CacheWrite int64 // cache_creation tokens
+	Cost       float64
+}
+
+// AvgCacheWrite is the mean cache-write tokens per review (0 without runs).
+func (r ReviewStats) AvgCacheWrite() int64 {
+	if r.Runs == 0 {
+		return 0
+	}
+	return r.CacheWrite / int64(r.Runs)
+}
+
+func (r *ReviewStats) add(cacheWrite int64, usd float64) {
+	r.Runs++
+	r.CacheWrite += cacheWrite
+	r.Cost += usd
 }
 
 type reqRow struct {
@@ -360,7 +385,8 @@ func loadHeld(ctx context.Context, tx *sql.Tx, get func(string) *Facts) error {
 }
 
 func loadCosts(ctx context.Context, tx *sql.Tx, get func(string) *Facts, yesterday, today, week time.Time) error {
-	rows, err := tx.QueryContext(ctx, `SELECT req_id, started_at, COALESCE(json_extract(usage, '$.cost_usd'), 0)
+	rows, err := tx.QueryContext(ctx, `SELECT req_id, started_at, COALESCE(json_extract(usage, '$.cost_usd'), 0),
+		role, COALESCE(json_extract(usage, '$.cache_creation_tokens'), 0)
 		FROM runs WHERE usage IS NOT NULL AND started_at >= ?`, fmtTime(earliest(week, yesterday)))
 	if err != nil {
 		return err
@@ -369,15 +395,23 @@ func loadCosts(ctx context.Context, tx *sql.Tx, get func(string) *Facts, yesterd
 	for rows.Next() {
 		var id, at string
 		var usd float64
-		if err := rows.Scan(&id, &at, &usd); err != nil {
+		var role string
+		var cacheWrite int64
+		if err := rows.Scan(&id, &at, &usd, &role, &cacheWrite); err != nil {
 			return err
 		}
 		f := get(model.ProjectOf(id))
 		if t := parseTime(sql.NullString{String: at, Valid: true}); !t.Before(week) {
 			f.CostWeek, f.RunsWeek = f.CostWeek+usd, f.RunsWeek+1
+			if role == "reviewer" {
+				f.ReviewWeek.add(cacheWrite, usd)
+			}
 		}
 		if t := parseTime(sql.NullString{String: at, Valid: true}); !t.Before(yesterday) && t.Before(today) {
 			f.CostYesterday, f.RunsYesterday = f.CostYesterday+usd, f.RunsYesterday+1
+			if role == "reviewer" {
+				f.ReviewYesterday.add(cacheWrite, usd)
+			}
 		}
 	}
 	return rows.Err()

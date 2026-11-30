@@ -61,6 +61,17 @@ type Workspace interface {
 	Diff(ctx context.Context, d DiffSpec) string
 }
 
+// ReviewPacket is what the program reads from the repository for a reviewer
+// (D-155): the stat, the diff with as much context as fits, and where the
+// changed symbols are used.
+type ReviewPacket struct{ Stat, Diff, Mode, Refs string }
+
+// Packeter is the optional Workspace extension that builds a ReviewPacket; a
+// Workspace without it gives reviewers the plain Diff.
+type Packeter interface {
+	Packet(ctx context.Context, d DiffSpec) ReviewPacket
+}
+
 // Proc is a session process the scheduler started and waits for.
 type Proc interface {
 	Done() <-chan struct{}
@@ -98,8 +109,11 @@ type Brief struct {
 	Attempts                 []Attempt // coder only: earlier coder Runs of the step, newest first (D-111)
 	OpenFindings             []FindingLine
 	Diff                     string // reviewers only
-	Guidance                 string // coder only: the rescuer guidance injected into the step (inject_guidance)
-	Hint                     string // both roles: the previous Run of the step went silent and was ended (D-141 2)
+	// Reviewers only (D-155): the rest of the review packet. Checks says what
+	// the checks already proved and how each acceptance item is verified.
+	Stat, DiffMode, Refs, Checks string
+	Guidance                     string // coder only: the rescuer guidance injected into the step (inject_guidance)
+	Hint                         string // both roles: the previous Run of the step went silent and was ended (D-141 2)
 }
 
 // MergeBack is the squash merge a reviewer's approval of a build or fix step

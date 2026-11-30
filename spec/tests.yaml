@@ -604,13 +604,31 @@ tests:
 - name: test:retryable-api-error-classified
   covers:
   - D-141
+- name: test:review-cache-write-measured
+  covers:
+  - D-155
+- name: test:review-packet-bounded
+  covers:
+  - D-155
+- name: test:review-packet-complete
+  covers:
+  - D-155
+- name: test:reviewer-brief-has-packet
+  covers:
+  - D-155
 - name: test:reviewer-context-delta-only
   covers:
   - D-046
+- name: test:reviewer-context-renders-packet
+  covers:
+  - D-155
 - name: test:reviewer-sees-boundaries
   covers:
   - D-111
   - protocol-run:PF-CTX
+- name: test:reviewer-turn-budget-default
+  covers:
+  - D-155
 - name: test:run-config-snapshot
   covers:
   - C-13

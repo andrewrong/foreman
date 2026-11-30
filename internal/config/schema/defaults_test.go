@@ -126,6 +126,18 @@ func TestConfigOwnerKeysRequired(t *testing.T) {
 	}
 }
 
+// test:reviewer-turn-budget-default (D-155): the reviewer has a small turn
+// budget from the keys table; other roles keep the harness default (0).
+func TestReviewerTurnBudgetDefault(t *testing.T) {
+	roles := DefaultRoles()
+	if got := roles["reviewer"].MaxTurns; got != 8 {
+		t.Errorf("reviewer max_turns = %d, want 8", got)
+	}
+	if got := roles["coder"].MaxTurns; got != 0 {
+		t.Errorf("coder max_turns = %d, want the harness default (0)", got)
+	}
+}
+
 // test:deadline-config-defaults (D-153): the deadlines come from the keys
 // table and the infra backoff ladder parses to the owner-approved values.
 func TestDeadlineConfigDefaults(t *testing.T) {

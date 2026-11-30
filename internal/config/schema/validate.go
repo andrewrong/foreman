@@ -137,6 +137,7 @@ func validateRoles(file string, roles map[string]Role) []error {
 			c.bad(k+"effort", "invalid effort %q (low, medium, high, xhigh, max or empty)", r.Effort)
 		}
 		c.rangeInt(k+"max_tokens", r.MaxTokens, 0, 100_000_000)
+		c.rangeInt(k+"max_turns", r.MaxTurns, 0, 1000)
 		if d := r.Timeout.D(); d != 0 && (d < time.Minute || d > 24*time.Hour) {
 			c.bad(k+"timeout", "%s out of range [1m, 24h]", d)
 		}

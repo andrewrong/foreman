@@ -1045,3 +1045,9 @@ decisions:
     statement: "（owner 2026-12-01；事因：R-optdesk-23 的 L0 一直报 pnpm: command not found，因为沙箱工具链读自分支的 mise.toml，而 pnpm 是需求分支切出之后才写进 main 的；R-optdesk-28 同因合并冲突）会话分支与需求分支停在切出时的 main 上；基础问题由程序处理，不重跑 coder：① 步骤的 check 在 L0 之前由程序更新镜像，并用 git merge-tree 把最新默认分支并入步骤 head（不动工作区与任何 ref，会话仓库不被触碰；合并提交只存在于集成目录，步骤 head 为第一父提交）。能干净合并就在合并后的 head 上跑 L0（工具链读合并后的 mise.toml），事件的 Head 仍是会话 head，coder 不被重派；因旧基线造成的工具链缺失由此自然重试。② 真冲突走 D-150 的路径：把需求分支（含最新默认分支）取进会话仓库的 refs/foreman/base，check_fail（失败名 base-merge conflict）带冲突文件列表与 rebase 指令，计 check_fail。③ integrate 步骤在需求分支首次或再次推送之前，同样更新镜像并把默认分支以合并提交并入需求分支（Dir.SyncBranch，只合并不 rebase，所以已经推送到 GitHub 的分支仍是快进，永不强制推送）；真冲突为 l1_fail（失败名 base-merge conflict）并把 refs/foreman/base 放进需求的会话仓库，由修复步骤的 coder 处理。④ 未做：新步骤的 code 派发前不单独刷新会话仓库——会话仓库在创建与每次合回时都由刚更新的镜像重建，其基线只会在同一步骤的重试期间变旧，这由 ① 覆盖；合并阶段原有的 GitHub update-branch 不变"
     enforced_by: "test:base-merged-into-step-head；test:base-conflict-names-files；test:requirement-branch-merges-main；test:check-syncs-main-before-l0；test:check-base-conflict-uses-base-ref"
     status: active
+
+  - id: D-155
+    date: 2026-12-01
+    statement: "（owner 2026-12-01；事因：对 5 次近期 reviewer 运行的实测——平均每次 cache_creation 约 3 万 token，回合里 git diff/log/show、grep、cat 读文件占绝大多数，评审在自己探索仓库）评审读得更少，由程序把评审需要的东西一次备齐：① 评审包写进 context.md：已通过的检查（L0 在该 head 上已过，评审不再跑）、本步验收项及其 verify 方式、变更文件 stat、带上下文的 diff（优先整函数 -W，超过上限降为 10 行再降为 3 行，仍超则截断并注明）、变更符号在未改动文件中的使用位置（git grep -w，最多 8 个符号）；② 复审只给自 last_reviewed_sha 起的增量（S42/S52 写入，已生效，ACR-15）；③ prompts/reviewer.md 告知评审包已完整、只在能说出具体疑问时才读文件、回合预算很小；④ reviewer 的回合上限来自配置 role.reviewer.max_turns，默认 8（其他角色沿用 harness 默认 60）；⑤ 每日简报按项目给出昨天与本周的评审次数、平均 cache_creation token 与费用，用于对比评审包上线前后"
+    enforced_by: "test:review-packet-complete；test:review-packet-bounded；test:reviewer-brief-has-packet；test:reviewer-context-renders-packet；test:reviewer-turn-budget-default；test:review-cache-write-measured"
+    status: active
