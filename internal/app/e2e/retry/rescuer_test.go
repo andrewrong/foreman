@@ -31,7 +31,7 @@ func rescuerWrites(fields string) scripted.Script {
 func exhaust(t *testing.T, s *Scenario) {
 	t.Helper()
 	for i := 1; i <= 4; i++ {
-		s.Q.Push("coder", CoderCommits(fmt.Sprintf("attempt %d", i), map[string]string{"sum.go": SumGo, "sum_test.go": brokenTst,
+		s.Q.Push("coder", CoderCommits(fmt.Sprintf("attempt %d", i), map[string]string{"sum.go": SumGo, "sum_test.go": brokenTest(i),
 			"attempt.txt": fmt.Sprintf("%d\n", i)}))
 	}
 	s.Until(60, "escalation", func() bool { _, _, reason := s.StepPos(Step1); return reason == "rescue" })

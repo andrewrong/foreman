@@ -311,6 +311,11 @@ func (s *Scheduler) dispatch(ctx context.Context) (bool, error) {
 		if err != nil {
 			return progressed, err
 		}
+		if over {
+			if ask, err = s.withFailures(ctx, req, ask); err != nil {
+				return progressed, err
+			}
+		}
 		ev, lease, err := s.dispatchEvent(ctx, st, req, all, over)
 		ev.Ask = ask
 		if err != nil {

@@ -2,6 +2,7 @@ package state
 
 import (
 	"database/sql"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -77,9 +78,14 @@ func TestScenarioCheckFailCapEscalates(t *testing.T) {
 	e := newEnv(t)
 	e.req("R-t-2")
 	st := e.step("R-t-2", model.StepBuild, model.StateRunning, model.StageCheck)
-	fail := Event{Name: "check_fail", FailingTests: []string{"TestX"}, LogTail: "FAIL TestX\nboom"}
+	// Each failure differs: a repeated signature goes straight to rescue (D-138).
+	failN := func(i int) Event {
+		return Event{Name: "check_fail", FailingTests: []string{fmt.Sprintf("TestX%c", 'a'+i)}, LogTail: "FAIL TestX\nboom"}
+	}
+	fail := failN(9)
 
 	for i := 1; i <= 3; i++ {
+		fail := failN(i)
 		wantRow(t, e.transition(st, fail).RowID, "S50")
 		info := e.info(st)
 		wantInfo(t, info, "queued", "code", "")
@@ -117,7 +123,7 @@ func TestScenarioCheckFailCapEscalates(t *testing.T) {
 	}
 	var tests, tail string
 	e.read(`SELECT failing_tests, log_tail FROM findings WHERE scope = ? AND round = 1`, []any{st}, &tests, &tail)
-	if tests != `["TestX"]` || tail != "FAIL TestX\nboom" {
+	if tests != `["TestXb"]` || tail != "FAIL TestX\nboom" {
 		t.Errorf("finding payload %q %q", tests, tail)
 	}
 }

@@ -83,7 +83,11 @@ func renderRescuer(in model.RescueInput, c rescueCaps) string {
 		capList(c.findings, "Open blocking findings:", lines(in.Findings, func(f model.RescueFinding) string {
 			return fmt.Sprintf("- %s at %s: %s", f.ID, f.Location, f.Problem)
 		})),
-		failureLines(in.Failure, c))
+		failureLines(in.Failure, c),
+		capList(c.tests, "All check failures of this requirement (same signature twice means the cause is not in the code):",
+			lines(in.History, func(f model.RescueFailureLine) string {
+				return fmt.Sprintf("- %s on %s: %s", f.ID, f.StepID, f.Signature)
+			})))
 	section("4. Current state",
 		capList(c.steps, "Steps:", lines(in.Steps, func(s model.RescueStep) string {
 			return fmt.Sprintf("- %s [%s]: %s/%s/%s", s.ID, s.Type, s.State, s.Stage, orDash(s.Reason, "-"))

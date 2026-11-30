@@ -96,6 +96,8 @@ func inputs(assign map[string]string, salt int) (ReqView, Event, map[string]int)
 			ev.SingleStep = v
 		case d == "budget":
 			ev.Budget = v
+		case d == "repeat":
+			ev.Repeat = v
 		case d == "decision":
 			ev.Decision = v
 		case d == "answer":
