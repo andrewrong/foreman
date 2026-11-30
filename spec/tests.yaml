@@ -69,6 +69,9 @@ tests:
   covers:
   - C-06
   - D-117
+- name: test:abnormal-usage-alerts-owner
+  covers:
+  - D-120
 - name: test:acceptance-executed-in-check
   covers:
   - D-055
@@ -96,6 +99,9 @@ tests:
   covers:
   - D-073
   - protocol-run:PF-CTX
+- name: test:ci-watch-polls-at-bounded-interval
+  covers:
+  - D-119
 - name: test:config-defaults-generated
   covers:
   - D-074
@@ -266,6 +272,7 @@ tests:
 - name: test:prepush-refuses-untested-commit
   covers:
   - D-115
+  - D-118
 - name: test:privguard-binary-rejected
   covers:
   - privguard:P3
@@ -442,9 +449,11 @@ not_testable_or_v2:
 - 'D-023 (phase: v2)'
 - 'D-028 (none: 交付流程，记录在 docs/reviews/)'
 not_in_code:
+- test:abnormal-usage-alerts-owner
 - test:acceptance-executed-in-check
 - test:access-request-routing
 - test:backup-rotation
+- test:ci-watch-polls-at-bounded-interval
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
 - test:feedback-report-generated

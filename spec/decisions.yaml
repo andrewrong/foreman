@@ -800,3 +800,15 @@ decisions:
     statement: "（补充 D-115）pre-push 门禁默认用公开 API；环境变量 FOREMAN_GATE_TOKEN_FILE 指向 token 文件时带 Authorization 请求头查询（未登录额度每地址每小时 60 次，被本机其他脚本用完后门禁会拒绝一切推送）；额度用完时拒绝并在提示中说明原因。开发会话推送时设置该变量；轮询 CI 一律带 token"
     enforced_by: "test:prepush-refuses-untested-commit"
     status: active
+
+  - id: D-119
+    date: 2026-11-30
+    statement: "外部调用节制：① 等待 CI（waiting ci）与合并阶段的轮询不跟随 daemon tick（5s）：同一步骤两次 GitHub 轮询至少间隔 60s，进入等待满 15 分钟后至少间隔 180s；分支头变化或 PR 事件后回到 60s。② integrate 只在需求分支头与上次成功推送的提交不同时才 push（连同 push 前后对默认分支的 ls-remote），否则跳过。③ 没有需求在等待 CI 或合并时，除 /rate_limit 的过期刷新外不调用 GitHub。原因：实测设计为每 5s 一次 push、两次 ls-remote、4 次 REST，一个需求等 CI 一小时约 2000 次 git 网络操作与 2900 次 REST 请求（owner 2026-11-30 要求降低对 GitHub 的固定调用量）"
+    enforced_by: "test:ci-watch-polls-at-bounded-interval"
+    status: active
+
+  - id: D-120
+    date: 2026-11-30
+    statement: "公共资源监控（补全 design/resources.yaml 已规定而未实现的部分）：① History 接入 Gate，按小时写 resource_usage（GitHub REST/GraphQL 调用数、模型 token 与 cost_usd，按项目与调用方归因）。② foreman status 显示 GitHub REST/GraphQL 剩余/上限与重置时间、模型各窗口剩余，以及最近一小时的 GitHub 调用数。③ 告警：资源低于 warn 每 6 小时最多一次、低于 floor 或被标记耗尽时立即，发 Telegram 给 owner 并写入 status；异常消耗：最近一小时 GitHub REST 调用数超过过去 7 天同项目小时中位数的 5 倍且不少于 300 次，或当天模型费用超过过去 7 天日中位数的 3 倍且不少于 5 美元，告警一次（同类 6 小时内不重复）。④ 单个需求累计模型费用超过该项目最近 20 个已合并需求费用中位数的 5 倍（不少于 1 美元、样本不足 5 个时按 3 美元）时，该需求进入 owner hold（与 H4 同一询问，说明费用与中位数）。原因：owner 2026-11-30 要求对 GitHub、模型 token 等公共资源有监控，防止不正常消耗"
+    enforced_by: "test:abnormal-usage-alerts-owner"
+    status: active
