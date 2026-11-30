@@ -778,6 +778,6 @@ decisions:
 
   - id: D-115
     date: 2026-11-30
-    statement: "CI 门禁：向 dev/v1 或 main 推送时，pre-push 钩子查询 GitHub（公开 API，不读 token）被推送提交的 check run，只认每个 workflow 最新一次运行；该提交没有已完成且全部成功的 test 运行就拒绝推送，并提示先推到 ci/<名字> 跑 CI。推送 ci/** 与其他分支不检查；API 不可达或返回异常时拒绝（fail closed）。CI 失败的摘要由 workflow 写成 annotation，一次 API 调用即可读到失败的测试名与断言。原因：foreman 自己的 CI 两次红了很久无人发现（58f9b91 起连续 7 次推送），提醒依赖有人在场，门禁不依赖"
+    statement: "CI 门禁：向 dev/v1 或 main 推送时，pre-push 钩子查询 GitHub（公开 API，不读 token）被推送提交的 workflow 运行，test workflow 只认最新一次运行（run id 最大）；它未完成或未成功、或没有运行就拒绝推送；一次推送多个 ref 时 pre-commit 只检查第一个，由分支保护兜底，并提示先推到 ci/<名字> 跑 CI。推送 ci/** 与其他分支不检查；API 不可达或返回异常时拒绝（fail closed）。CI 失败的摘要由 workflow 写成 annotation，一次 API 调用即可读到失败的测试名与断言。原因：foreman 自己的 CI 两次红了很久无人发现（58f9b91 起连续 7 次推送），提醒依赖有人在场，门禁不依赖"
     enforced_by: "test:prepush-refuses-untested-commit"
     status: active
