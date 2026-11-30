@@ -6,7 +6,7 @@ import (
 )
 
 // A content checksum is public by nature: it is the value of a manifest key
-// whose name says so, and its length is the one the algorithm produces. The
+// whose name says so (sha256, sha1), and its length is the one the algorithm produces. The
 // long-hex rule skips exactly that shape (D-160); the same hex under any other
 // key, with another length, or in prose is still reported.
 
@@ -21,12 +21,12 @@ var checksumKeyRe = regexp.MustCompile(`(?i)(^|.*?[\s{\[,-])["']?([a-z][a-z0-9_.
 var checksumTailRe = regexp.MustCompile(
 	`^["']?\s*(?:[,}\]]\s*)*(?:(?:#|//).*)?$|^["']?\s*,\s*["']?[A-Za-z_][\w.-]*["']?\s*[:=]`)
 
-// checksumLengths maps a checksum key suffix to the hex lengths it may have.
-func checksumLengths() map[string][]int {
-	return map[string][]int{
-		"sha256": {64}, "sha1": {40}, "sha512": {128}, "md5": {32},
-		"checksum": {32, 40, 64, 128}, "digest": {32, 40, 64, 128}, "hash": {32, 40, 64, 128},
-	}
+// checksumLengths maps a key suffix to the one hex length it may have. Only
+// the two algorithms whose names say what the value is are listed: a generic
+// key (hash, digest, checksum) or md5 / 32 hex says nothing about the value,
+// and many real API keys are 32 hex.
+func checksumLengths() map[string]int {
+	return map[string]int{"sha256": 64, "sha1": 40}
 }
 
 // notChecksumValue is the long-hex filter: it drops a match that is the whole
@@ -41,14 +41,9 @@ func notChecksumValue(line string, s, e int) bool {
 		return true // the key follows prose: "the hash: <hex>"
 	}
 	key := strings.ToLower(m[2])
-	for suffix, lens := range checksumLengths() {
-		if !strings.HasSuffix(key, suffix) {
-			continue
-		}
-		for _, n := range lens {
-			if e-s == n {
-				return false
-			}
+	for suffix, n := range checksumLengths() {
+		if strings.HasSuffix(key, suffix) && e-s == n {
+			return false
 		}
 	}
 	return true

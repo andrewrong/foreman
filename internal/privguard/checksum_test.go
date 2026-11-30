@@ -17,20 +17,15 @@ func hexOf(sum []byte) string { return hex.EncodeToString(sum) }
 func TestPrivguardChecksumKeyPasses(t *testing.T) {
 	s256 := sha256.Sum256([]byte("fixture"))
 	s1 := sha1.Sum([]byte("fixture"))
-	s512 := sha512.Sum512([]byte("fixture"))
-	m5 := md5.Sum([]byte("fixture"))
-	h256, h1, h512, h5 := hexOf(s256[:]), hexOf(s1[:]), hexOf(s512[:]), hexOf(m5[:])
+	h256, h1 := hexOf(s256[:]), hexOf(s1[:])
 	lines := []string{
 		fmt.Sprintf(`{"path": "page.v2.ok.json", "sha256": %q}`, h256),
 		fmt.Sprintf(`    "sha256":"%s",`, h256),
 		fmt.Sprintf(`{"name": "a", "content_sha256": "%s"}`, h256),
 		fmt.Sprintf(`{"fileSHA256": "%s"}`, h256),
 		fmt.Sprintf(`sha1: %s`, h1),
-		fmt.Sprintf(`- sha512: "%s"`, h512),
-		fmt.Sprintf(`md5 = "%s"`, h5),
-		fmt.Sprintf(`digest: '%s'  # pinned`, h256),
-		fmt.Sprintf(`"checksum": "%s"`, h1),
-		fmt.Sprintf(`hash = "%s" // generated`, h5),
+		fmt.Sprintf(`sha1 = "%s" // generated`, h1),
+		fmt.Sprintf(`sha256: '%s'  # pinned`, h256),
 		fmt.Sprintf(`"SHA256": "%s"`, h256),
 	}
 	for _, l := range lines {
@@ -44,7 +39,18 @@ func TestPrivguardChecksumKeyLimits(t *testing.T) {
 	s256 := sha256.Sum256([]byte("fixture"))
 	s1 := sha1.Sum([]byte("fixture"))
 	h256, h1 := hexOf(s256[:]), hexOf(s1[:])
+	s512 := sha512.Sum512([]byte("fixture"))
+	m5 := md5.Sum([]byte("fixture"))
+	h512, h5 := hexOf(s512[:]), hexOf(m5[:])
 	cases := []struct{ name, line string }{
+		{"md5 key", fmt.Sprintf(`{"md5": "%s"}`, h5)},
+		{"sha512 key", fmt.Sprintf(`sha512: "%s"`, h512)},
+		{"hash key, 32 hex", fmt.Sprintf(`hash = "%s"`, h5)},
+		{"hash key, sha256 length", fmt.Sprintf(`{"hash": "%s"}`, h256)},
+		{"digest key", fmt.Sprintf(`digest: %s`, h256)},
+		{"digest key, sha1 length", fmt.Sprintf(`"digest": "%s"`, h1)},
+		{"checksum key", fmt.Sprintf(`"checksum": "%s"`, h256)},
+		{"checksum key, 32 hex", fmt.Sprintf(`checksum: %s`, h5)},
 		{"other key", fmt.Sprintf(`{"id": "%s"}`, h256)},
 		{"key merely containing sha", fmt.Sprintf(`{"sha": "%s"}`, h256)},
 		{"sha256 key, sha1 length", fmt.Sprintf(`{"sha256": "%s"}`, h1)},
