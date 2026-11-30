@@ -97,6 +97,8 @@ func TestConfigSchemaRejectsBadInput(t *testing.T) {
 		{"advisor without model", RolesFile, "[role.planner]\nadvisor = true\n", "role.planner.advisor_model"},
 		{"project needs repo", "projects/p.toml", "default_branch = \"main\"\n", "repo_path: required"},
 		{"project relative repo", "projects/p.toml", "repo_path = \"rel\"\n", "repo_path: must be an absolute"},
+		{"tracking without branch", "projects/p.toml", "repo_path = \"/r\"\ntracking_only = true\n", "tracked_branch: required when tracking_only"},
+		{"branch without tracking", "projects/p.toml", "repo_path = \"/r\"\ntracked_branch = \"dev/v1\"\n", "tracked_branch: only meaningful with tracking_only"},
 		{"project bad regex", "projects/p.toml", "repo_path = \"/r\"\npii_mask = [\"(\"]\n", "pii_mask[0]"},
 		{"project bad repo slug", "projects/p.toml", "repo_path = \"/r\"\ngithub_repo = \"nope\"\n", "github_repo"},
 		{"project unknown key", "projects/p.toml", "repo_path = \"/r\"\ntoken = \"abc\"\n", `unknown key "token"`},

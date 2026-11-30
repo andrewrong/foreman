@@ -469,8 +469,6 @@ not_in_code:
 - test:backup-rotation
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
-- test:daily-digest-from-records
-- test:digest-redacts-local-terms
 - test:feedback-report-generated
 - test:guardrail-improve-evidence
 - test:guardrail-reviewer-metric-split

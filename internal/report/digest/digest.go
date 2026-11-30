@@ -1,0 +1,205 @@
+// Package digest builds the owner's daily digest (D-124 ③): one Chinese
+// Telegram message per day, grouped by project, made only from records
+// (work.db, global.db and the git history of tracked branches). It never
+// calls a model. The package knows nothing of Telegram or of privguard: the
+// composition root hands it a sender, the quiet-window test and the redactor.
+package digest
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
+)
+
+const (
+	// SendHour is the local hour (project time zone) the digest goes out.
+	SendHour = 9
+	// StallAfter is the idle time after which a requirement is marked.
+	StallAfter = 3 * 24 * time.Hour
+	// MaxPerSection caps each list of a project; the rest is counted.
+	MaxPerSection = 5
+	// maxRunes keeps the message inside Telegram's 4096-character limit.
+	maxRunes = 3800
+	// retryAfter spaces the attempts after a failed send.
+	retryAfter = 10 * time.Minute
+
+	metaLastSent = "digest.last_sent"
+	metaSeenPre  = "digest.seen."
+)
+
+// Merged is a requirement the tracked branch of a tracking-only project says
+// is done: a commit with its Req trailer, at time At.
+type Merged struct {
+	ReqID string
+	At    time.Time
+}
+
+// Quota is one model quota window of the status resources section (D-120 2).
+type Quota struct {
+	Name      string
+	Remaining int64 // percent
+	ResetsAt  time.Time
+}
+
+// Digester builds and sends the digest.
+type Digester struct {
+	Work, Global *sqlite.DB
+	Clock        clock.Clock
+	// Loc is the project time zone: it decides "09:00", "yesterday", "today"
+	// and "this week". Nil means UTC.
+	Loc *time.Location
+	// Projects lists the projects to show even when they have no requirement.
+	Projects []string
+	// Tracking is the set of tracking-only projects. Trailers returns the
+	// requirements of one of them that the tracked branch marks done.
+	Tracking map[string]bool
+	Trailers func(ctx context.Context, project string) ([]Merged, error)
+	// Quota returns the model quota windows; nil or empty when there is no
+	// reading.
+	Quota func(ctx context.Context) []Quota
+	// Send delivers the text; Quiet reports whether the owner's quiet window is
+	// active at a time (nil: never); Redact replaces lines that must not leave
+	// the machine and says how many (nil: leaves the text alone). An error from
+	// Redact means nothing is sent: the text might hold a term.
+	Send   func(ctx context.Context, text string) error
+	Quiet  func(time.Time) bool
+	Redact func(string) (string, int, error)
+	// Logf receives failures; the text never contains record content.
+	Logf func(format string, args ...any)
+
+	nextTry time.Time // in memory: do not hammer a failing sender
+}
+
+func (d *Digester) logf(format string, args ...any) {
+	if d.Logf != nil {
+		d.Logf(format, args...)
+	}
+}
+
+func (d *Digester) loc() *time.Location {
+	if d.Loc == nil {
+		return time.UTC
+	}
+	return d.Loc
+}
+
+// Tick sends the digest when it is due: the local time is at or after 09:00,
+// no digest went out on this local date (persisted in global.db, so a restart
+// does not repeat it), and the quiet window is not active. A due digest that
+// meets the quiet window goes out at the first tick after the window ends,
+// the same day. It reports whether a digest was sent.
+func (d *Digester) Tick(ctx context.Context) (bool, error) {
+	if d.Send == nil {
+		return false, nil
+	}
+	now := d.Clock.Now()
+	local := now.In(d.loc())
+	if local.Hour() < SendHour {
+		return false, nil
+	}
+	date := local.Format("2006-01-02")
+	last, err := d.meta(ctx, metaLastSent)
+	if err != nil || last == date {
+		return false, err
+	}
+	if d.Quiet != nil && d.Quiet(now) {
+		return false, nil
+	}
+	if now.Before(d.nextTry) {
+		return false, nil
+	}
+	text, err := d.Build(ctx)
+	if err != nil {
+		d.nextTry = now.Add(retryAfter)
+		return false, err
+	}
+	if err := d.Send(ctx, text); err != nil {
+		d.nextTry = now.Add(retryAfter)
+		return false, fmt.Errorf("digest: send: %w", err)
+	}
+	if err := d.setMeta(ctx, metaLastSent, date); err != nil {
+		return true, fmt.Errorf("digest: sent, but the date was not saved (it may repeat after a restart): %w", err)
+	}
+	return true, nil
+}
+
+// Build reads the records and returns the message text, after redaction.
+func (d *Digester) Build(ctx context.Context) (string, error) {
+	now := d.Clock.Now()
+	done := map[string]map[string]time.Time{}
+	gitErr := map[string]bool{}
+	for p := range d.Tracking {
+		if d.Trailers == nil {
+			gitErr[p] = true
+			continue
+		}
+		ms, err := d.Trailers(ctx, p)
+		if err != nil {
+			d.logf("digest: reading the tracked branch of project %s failed: %v", p, err)
+			gitErr[p] = true
+			continue
+		}
+		done[p] = map[string]time.Time{}
+		for _, m := range ms {
+			done[p][m.ReqID] = m.At.In(d.loc())
+		}
+	}
+	facts, err := d.loadFacts(ctx, now, done, gitErr)
+	if err != nil {
+		return "", err
+	}
+	var q []Quota
+	if d.Quota != nil {
+		q = d.Quota(ctx)
+	}
+	text := render(now.In(d.loc()), facts, q)
+	if d.Redact != nil {
+		var n int
+		var err error
+		if text, n, err = d.Redact(text); err != nil {
+			return "", fmt.Errorf("digest: redaction unavailable, nothing sent: %w", err)
+		}
+		if n > 0 {
+			text += fmt.Sprintf("\n注：%d 行含敏感内容，已隐去", n)
+		}
+	}
+	return text, nil
+}
+
+func (d *Digester) meta(ctx context.Context, key string) (string, error) {
+	var v string
+	err := d.Global.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, key).Scan(&v)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return v, err
+}
+
+func (d *Digester) setMeta(ctx context.Context, key, value string) error {
+	return d.Global.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO meta (key, value) VALUES (?, ?)
+			ON CONFLICT (key) DO UPDATE SET value = excluded.value`, key, value)
+		return err
+	})
+}
+
+// firstSeen is when the digest first saw a requirement that has no Run, ask
+// or other record with a time: the schema keeps no creation time, so the idle
+// time of such a requirement (a tracking-only one) counts from this moment.
+func (d *Digester) firstSeen(ctx context.Context, id string, now time.Time) (time.Time, error) {
+	v, err := d.meta(ctx, metaSeenPre+id)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if t, perr := time.Parse(time.RFC3339, v); perr == nil {
+		return t, nil
+	}
+	return now, d.setMeta(ctx, metaSeenPre+id, now.UTC().Format(time.RFC3339))
+}

@@ -177,7 +177,10 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: launchProcs{}, Halted: a.breaker.Halted,
 		Usage: a.History, IntakeModel: intakeModel(cfg), Constitution: cfg.Constitution, OnTransition: cfg.OnTransition, Logf: cfg.Logf, Log: cfg.Log,
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	return a.wireTracked(ctx, cfg)
 }
 
 // wireProject opens the mirror and the integration directory of one project
@@ -258,9 +261,10 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		Rescue:    failure.AuthWatch{SessionStage: newRescuerStage(roleStage), Project: cfg.Project, B: a.breaker},
 		Intake:    failure.AuthWatch{SessionStage: newIntakeStage(roleStage), Project: cfg.Project, B: a.breaker},
 		Check:     check,
-		Integrate: integrateStage{integ: p.Integ, ops: a.Ops, repo: cfg.Repo, bodyAppend: cfg.PRBodyAppend, bodyMustMatch: cfg.PRBodyMustMatch},
-		Cleanup:   projectCleaner{ops: a.Ops, project: cfg.Project, repo: cfg.Repo},
-		Merge:     mergeStage{ops: a.Ops, repo: cfg.Repo, integ: p.Integ, mirror: p.Mirror, guardrails: cfg.Guardrails, coAuthor: sh.session},
+		Integrate: integrateStage{integ: p.Integ, ops: a.Ops, repo: cfg.Repo, bodyAppend: cfg.PRBodyAppend, bodyMustMatch: cfg.PRBodyMustMatch,
+			redact: func(t string) (string, int, error) { return RedactText(cfg.Home, t) }},
+		Cleanup: projectCleaner{ops: a.Ops, project: cfg.Project, repo: cfg.Repo},
+		Merge:   mergeStage{ops: a.Ops, repo: cfg.Repo, integ: p.Integ, mirror: p.Mirror, guardrails: cfg.Guardrails, coAuthor: sh.session},
 	}, nil
 }
 

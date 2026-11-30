@@ -156,7 +156,15 @@ type Project struct {
 	L0Budget      L0Budget   `toml:"l0_budget"`  // CF-12
 	Access        Access     `toml:"access"`     // CF-06
 	Prod          Prod       `toml:"prod"`       // CF-07
+	// TrackingOnly marks a project foremand only tracks (D-124 ②): no
+	// sessions, no dispatch, no merge. TrackedBranch is the branch whose git
+	// history carries the Req trailers; it is required with TrackingOnly.
+	TrackingOnly  bool   `toml:"tracking_only"`
+	TrackedBranch string `toml:"tracked_branch"`
 }
+
+// TermsFile is the project-local sensitive-terms list inside Dir (CF-13).
+const TermsFile = "sensitive-terms.txt"
 
 // Service declares a service of the project and where its logs are.
 type Service struct {

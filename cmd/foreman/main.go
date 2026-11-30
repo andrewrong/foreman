@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"flag"
 	"fmt"
@@ -31,10 +32,10 @@ type command func(args []string, stdout, stderr io.Writer) int
 // leak table test (privguard P5) requires an entry for each name.
 func commands() map[string]command {
 	return map[string]command{"version": runVersion, "daemon": runDaemon, "status": runStatus,
-		"resume": runResume, "cancel": runCancel, "resume-all": runResumeAll}
+		"resume": runResume, "cancel": runCancel, "resume-all": runResumeAll, "req": runReq}
 }
 
-const usage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all"
+const usage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all | req add <project> <title>"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
@@ -77,11 +78,35 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "foreman status: FOREMAN_HOME is not set")
 		return 1
 	}
-	if err := client.Status(context.Background(), home, clock.Real(), time.Local, stdout); err != nil {
+	// The text goes through P2 and the owner's terms list before it is printed
+	// (D-124 ④); if the list cannot be read nothing is printed.
+	var raw bytes.Buffer
+	if err := client.Status(context.Background(), home, clock.Real(), time.Local, &raw); err != nil {
 		fmt.Fprintf(stderr, "foreman status: %v\n", err)
 		return 1
 	}
+	text, n, err := app.RedactText(home, raw.String())
+	if err != nil {
+		fmt.Fprintf(stderr, "foreman status: 无法读取本地敏感词表，未输出内容：%v\n", err)
+		return 1
+	}
+	_, _ = io.WriteString(stdout, text)
+	if n > 0 {
+		_, _ = io.WriteString(stdout, app.RedactNotice(n))
+	}
 	return 0
+}
+
+// runReq is `foreman req add <project> <title>` (D-124 ②): a requirement of a
+// tracking-only project, created by the daemon.
+func runReq(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 3 || args[0] != "add" || args[1] == "" || args[2] == "" {
+		fmt.Fprintln(stderr, `usage: foreman req add <project> "<title>"`)
+		return 2
+	}
+	return runSocket("req", func(ctx context.Context, socket string) (string, error) {
+		return client.AddRequirement(ctx, socket, args[1], args[2])
+	}, stdout, stderr)
 }
 
 // runResume and runCancel answer the held requirement's ask through the

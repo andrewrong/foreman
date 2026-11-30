@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -135,6 +136,20 @@ func Collect(ctx context.Context, work *sqlite.DB, now time.Time, loc *time.Loca
 		return err
 	})
 	return st, err
+}
+
+// PhaseTracking is the phase shown for a requirement of a tracking-only
+// project (D-124 ②): nothing is planned or built for it.
+const PhaseTracking = "tracking"
+
+// markTracking sets the tracking phase on the requirements of the named
+// tracking-only projects.
+func markTracking(st *Status, projects []string) {
+	for i, r := range st.Requirements {
+		if slices.Contains(projects, model.ProjectOf(r.ID)) {
+			st.Requirements[i].Phase = PhaseTracking
+		}
+	}
 }
 
 func parseTime(s sql.NullString) time.Time {

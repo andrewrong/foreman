@@ -49,6 +49,11 @@ config:   # owner 直接改
     item: "资源层的限额、阈值、保留量、磁盘上限（design/resources.yaml 中的数值）"
     file: runtime.toml
 
+  - id: CF-13
+    item: "本地敏感词表（D-124 ④）：每行一个词或短语（账户与网关别名、持仓标的等），# 开头为注释；简报、foreman status 与 PR 标题和正文发出前，命中的行替换为占位；文件不存在表示没有词表"
+    file: sensitive-terms.txt
+    secret: false
+
 code:     # foreman 仓库，走 PR
   - id: CD-01
     item: "Go 源码"
@@ -130,7 +135,9 @@ keys:
   - { key: repo_path,                                 file: projects/<p>.toml, type: path,   default: "owner", source: CF-01 }
   - { key: github_repo,                               file: projects/<p>.toml, type: string, default: "owner", source: CF-01 }
   - { key: default_branch,                            file: projects/<p>.toml, type: string, default: "owner", source: CF-01 }
-  - { key: l0,                                        file: projects/<p>.toml, type: argv_list, default: "owner", source: CF-01 }
+  - { key: l0,                                        file: projects/<p>.toml, type: argv_list, default: "owner", source: CF-01, note: "tracking_only 项目不需要" }
+  - { key: tracking_only,                             file: projects/<p>.toml, type: bool,   default: "false", source: D-124, note: "只跟踪项目：foremand 不为它启动会话、不派发、不合并；需求由 foreman req add 创建，提交信息带 Req: <需求 id> trailer" }
+  - { key: tracked_branch,                            file: projects/<p>.toml, type: string, default: "unset", source: D-124, note: "tracking_only 时必填：foremand 读取其 git 历史中的 Req trailer" }
   - { key: l0_full_on,                                file: projects/<p>.toml, type: string_list, default: "unset", source: D-100, note: "glob 列表；l0 命令含 {affected_go_packages} 时，改动文件命中其中任一条就改用 ./..." }
   - { key: pr.body_append,                            file: projects/<p>.toml, type: string,      default: "unset", source: D-101, note: "追加到每个 PR 正文末尾的纯文本" }
   - { key: pr.body_must_match,                        file: projects/<p>.toml, type: string_list, default: "unset", source: D-100, note: "正则列表；开 PR 前正文必须逐条匹配（多行模式）" }

@@ -1,0 +1,152 @@
+package digest
+
+import (
+	"fmt"
+	"strings"
+	"time"
+)
+
+func weekday(d time.Weekday) string {
+	return [...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}[d]
+}
+
+func phaseText(phase string) string {
+	switch phase {
+	case "planning":
+		return "规划中"
+	case "building":
+		return "开发中"
+	case "integrating":
+		return "合并中"
+	case "parked":
+		return "已搁置"
+	case "stalled":
+		return "停滞"
+	case "tracking":
+		return "跟踪中"
+	}
+	return phase
+}
+
+func stateText(state string) string {
+	switch state {
+	case "queued":
+		return "排队"
+	case "running":
+		return "运行"
+	case "waiting":
+		return "等待"
+	}
+	return state
+}
+
+// render lays the facts out as one message. Projects come in name order; a
+// project with nothing to say still gets its line with the costs, so the
+// owner sees it was looked at.
+func render(now time.Time, facts map[string]*Facts, quota []Quota) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "每日简报 %s（%s）\n", now.Format("2006-01-02"), weekday(now.Weekday()))
+	names := sortedProjects(facts)
+	if len(names) == 0 {
+		b.WriteString("\n没有登记的项目。\n")
+	}
+	for _, p := range names {
+		projectText(&b, facts[p])
+	}
+	if len(quota) > 0 {
+		b.WriteString("\n模型额度\n")
+		for _, q := range quota {
+			line := fmt.Sprintf("  %s 剩余 %d%%", q.Name, q.Remaining)
+			if !q.ResetsAt.IsZero() {
+				line += "，重置于 " + q.ResetsAt.In(now.Location()).Format("01-02 15:04")
+			}
+			b.WriteString(line + "\n")
+		}
+	}
+	return clip(b.String())
+}
+
+func projectText(b *strings.Builder, f *Facts) {
+	fmt.Fprintf(b, "\n【%s】", f.Project)
+	if f.Tracking {
+		b.WriteString("（只跟踪）")
+	}
+	b.WriteString("\n")
+	if f.GitErr {
+		b.WriteString("  注：读取被跟踪分支失败，已完成的需求可能未列出\n")
+	}
+	section(b, "昨天合并", len(f.Merged), func(i int) string { return itemText(f.Merged[i]) })
+	section(b, "进行中", len(f.Active), func(i int) string {
+		it := f.Active[i]
+		return itemText(it) + " — " + stageText(it)
+	})
+	section(b, "等你处理", len(f.Waiting), func(i int) string {
+		w := f.Waiting[i]
+		s := w.ReqID + " " + w.Ref
+		if w.Text != "" {
+			s += " " + oneLine(w.Text, 60)
+		}
+		return s
+	})
+	section(b, "超过 3 天无变化", len(f.Stalled), func(i int) string {
+		it := f.Stalled[i]
+		return "[停滞] " + itemText(it) + fmt.Sprintf("（%d 天）", int((it.Idle+12*time.Hour)/(24*time.Hour)))
+	})
+	fmt.Fprintf(b, "  费用 今日 $%.2f（%d 次）本周 $%.2f（%d 次）\n", f.CostToday, f.RunsToday, f.CostWeek, f.RunsWeek)
+}
+
+// section writes "<title>（n）" and at most MaxPerSection lines; an empty
+// section is left out, a cut one says how many were left out.
+func section(b *strings.Builder, title string, n int, line func(i int) string) {
+	if n == 0 {
+		return
+	}
+	fmt.Fprintf(b, "  %s（%d）\n", title, n)
+	for i := 0; i < n && i < MaxPerSection; i++ {
+		fmt.Fprintf(b, "    · %s\n", line(i))
+	}
+	if n > MaxPerSection {
+		fmt.Fprintf(b, "    · 另有 %d 项未列出\n", n-MaxPerSection)
+	}
+}
+
+func itemText(it Item) string {
+	if it.Title == "" {
+		return it.ID
+	}
+	return it.ID + " " + oneLine(it.Title, 60)
+}
+
+func stageText(it Item) string {
+	s := phaseText(it.Phase)
+	if it.Stage != "" {
+		st, stage, _ := strings.Cut(it.Stage, "/")
+		s += "，" + stage + " " + stateText(st)
+	}
+	if it.Hold != "" && it.Hold != "none" {
+		s += "，hold=" + it.Hold
+	}
+	return s
+}
+
+// oneLine folds line breaks and cuts to n characters.
+func oneLine(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return s
+}
+
+// clip keeps the message inside Telegram's limit, cutting at a line end.
+func clip(s string) string {
+	r := []rune(s)
+	if len(r) <= maxRunes {
+		return s
+	}
+	cut := string(r[:maxRunes])
+	if i := strings.LastIndex(cut, "\n"); i > 0 {
+		cut = cut[:i]
+	}
+	return cut + "\n（内容过长，后面的部分未列出）\n"
+}

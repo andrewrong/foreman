@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -326,11 +327,25 @@ type integrateStage struct {
 	// pr.body_must_match (D-100, D-101).
 	bodyAppend    string
 	bodyMustMatch []string
+	// redact replaces the lines of the PR title and body that privguard P2 or
+	// the owner's terms list hit (D-124 ④); an error stops the PR text from
+	// going out.
+	redact func(string) (string, int, error)
 }
 
 func (i integrateStage) Run(ctx context.Context, job sched.IntegrateJob) (sched.IntegrateResult, error) {
+	title, body := job.Title, stageintegrate.JoinBody(job.Body, i.bodyAppend)
+	if i.redact != nil {
+		var err error
+		if title, _, err = i.redact(title); err != nil {
+			return sched.IntegrateResult{}, fmt.Errorf("pull request text not sent, the sensitive-terms list is unreadable: %w", err)
+		}
+		if body, _, err = i.redact(body); err != nil {
+			return sched.IntegrateResult{}, fmt.Errorf("pull request text not sent, the sensitive-terms list is unreadable: %w", err)
+		}
+	}
 	res, err := stageintegrate.Run(ctx, stageintegrate.Env{Integ: i.integ, Ops: i.ops, Repo: i.repo},
-		stageintegrate.Request{ReqID: job.ReqID, Title: job.Title, Body: stageintegrate.JoinBody(job.Body, i.bodyAppend), BodyMustMatch: i.bodyMustMatch, PR: job.PR, Priority: job.Call.Priority,
+		stageintegrate.Request{ReqID: job.ReqID, Title: title, Body: body, BodyMustMatch: i.bodyMustMatch, PR: job.PR, Priority: job.Call.Priority,
 			Caller: job.Call.Caller, DeadlinePassed: job.DeadlinePassed, Reruns: job.Reruns, MarkRerun: job.MarkRerun,
 			PushedHead: job.PushedHead, PollDue: job.PollDue})
 	return sched.IntegrateResult{PR: res.PR, Head: res.Head, Event: res.Event, Pushed: res.Pushed, Polled: res.Polled}, err
