@@ -95,8 +95,7 @@ func Finish(ctx context.Context, env Env, req Request, res ctxmd.Result) (model.
 	if err != nil {
 		var ce *integrate.ConflictError
 		if errors.As(err, &ce) {
-			ev.Name, ev.Detail = model.EventMergeBackConfl, strings.Join(ce.Files, ", ")
-			return ev, nil
+			return conflictEvent(ctx, env, *req.MergeBack, ev, ce)
 		}
 		return model.Event{}, err
 	}
@@ -133,4 +132,30 @@ func mergeBack(ctx context.Context, env Env, m MergeBack) (string, error) {
 		return "", err
 	}
 	return res.SHA, nil
+}
+
+// conflictLead is the first line foreman writes into the "previous failure"
+// section of the coder's next context.md (the failing "test" name).
+const conflictLead = "merge-back conflict"
+
+// conflictEvent is merge_back_conflict for a step whose changes truly
+// conflict with the requirement branch (D-150). The squash was already
+// rebased onto the branch by the program, so what is left is a content
+// conflict only the coder can resolve. The coder's session repo has no
+// remote, so the target is first put into it as integrate.BaseRef, and the
+// event carries the files and the instruction to rebase onto that ref.
+func conflictEvent(ctx context.Context, env Env, m MergeBack, ev model.Event, ce *integrate.ConflictError) (model.Event, error) {
+	if _, err := env.Integ.SessionBase(ctx, m.SessionRepo, m.ReqID); err != nil {
+		return model.Event{}, err
+	}
+	files := strings.Join(ce.Files, ", ")
+	ev.Name, ev.Detail = model.EventMergeBackConfl, "real content conflict in: "+files
+	ev.FailingTests = []string{conflictLead}
+	ev.LogTail = "Real content conflict: this step's changes do not apply onto the requirement branch, " +
+		"which moved on after your session branch was cut (other requirements changed the same files).\n" +
+		"Conflicting files: " + files + "\n" +
+		"The current target is in your repository as the ref " + integrate.BaseRef + ". There is no remote and you cannot fetch.\n" +
+		"Run: git rebase " + integrate.BaseRef + "\n" +
+		"Resolve the conflicts in the files above so that both sides' intent is kept, finish the rebase, and make sure the checks still pass."
+	return ev, nil
 }
