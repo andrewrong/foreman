@@ -49,7 +49,10 @@ func TestResultCoderRules(t *testing.T) {
 	ctx.AcceptanceIDs = []string{"A3"}
 	wantProblem(t, strings.Replace(coderOK, `"commits":["a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"]`, `"commits":[]`, 1), ctx, "commits")
 	wantProblem(t, strings.Replace(coderOK, `"pass"`, `"maybe"`, 1), ctx, "result")
-	wantProblem(t, strings.Replace(coderOK, `"evidence":{"cmd":"go test","output_line":"ok"}`, `"evidence":{"cmd":"go test"}`, 1), ctx, "evidence")
+	// A discovery without usable evidence is dropped, not a bad_result (D-152).
+	if r, err := ValidateResult([]byte(strings.Replace(coderOK, `"evidence":{"cmd":"go test","output_line":"ok"}`, `"evidence":{"cmd":"go test"}`, 1)), ctx); err != nil || len(r.Discoveries) != 0 || len(r.Dropped) != 1 {
+		t.Fatalf("discovery without evidence: err %v, result %+v", err, r)
+	}
 	// non-ok statuses need no commits or acceptance
 	spec := `{"schema_version":1,"run_id":"R-foreman-12/S2/r1","role":"coder","status":"spec_conflict"}`
 	if _, err := ValidateResult([]byte(spec), ctx); err != nil {

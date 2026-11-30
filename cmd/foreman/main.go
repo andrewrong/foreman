@@ -35,10 +35,10 @@ type command func(args []string, stdout, stderr io.Writer) int
 func commands() map[string]command {
 	return map[string]command{"version": runVersion, "daemon": runDaemon, "status": runStatus,
 		"resume": runResume, "cancel": runCancel, "resume-all": runResumeAll, "req": runReq, "onboard": runOnboard,
-		"keeper": runKeeper, "deploy": runDeploy}
+		"keeper": runKeeper, "deploy": runDeploy, "result": runResult}
 }
 
-const usage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all | req add <project> <title> | onboard <project> | keeper | deploy <service> [commit]"
+const usage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all | req add <project> <title> | onboard <project> | keeper | deploy <service> [commit] | result check <result.json>"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"unicode/utf8"
 
@@ -35,7 +36,10 @@ type Result struct {
 	PRBodyExtra   string           `json:"pr_body_extra,omitempty"` // D-100 ③: reviewer only
 	// Truncated lists the free-text fields cut to their limit (D-107); set
 	// by ValidateResult, never read from the file.
-	Truncated   []string        `json:"-"`
+	Truncated []string `json:"-"`
+	// Dropped lists the auxiliary entries (discoveries) left out because they
+	// were malformed (D-152); set by ValidateResult, never read from the file.
+	Dropped     []string        `json:"-"`
 	Discoveries []Discovery     `json:"discoveries,omitempty"`
 	Decision    string          `json:"decision,omitempty"`
 	Guidance    string          `json:"guidance,omitempty"`
@@ -142,6 +146,7 @@ func in(v string, set []string) bool {
 // error for undecodable JSON).
 func ValidateResult(raw []byte, ctx ResultContext) (*Result, error) {
 	raw = evidenceAsText(raw)
+	raw, rawDiscs := splitDiscoveries(raw)
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	var r Result
 	if err := dec.Decode(&r); err != nil {
@@ -193,12 +198,10 @@ func ValidateResult(raw []byte, ctx ResultContext) (*Result, error) {
 	if ok && ctx.Role == RoleRescuer {
 		validateRescuer(&r, ctx, bad)
 	}
-	for i, d := range r.Discoveries {
-		validateDiscovery(i, d, bad)
-	}
 	if len(p) > 0 {
 		return nil, &ValidationError{Problems: p}
 	}
+	keepDiscoveries(&r, rawDiscs)
 	return &r, nil
 }
 
@@ -341,19 +344,61 @@ func validateForemanDefect(r *Result, ctx ResultContext, bad func(string, ...any
 	clip(&d.Workaround, maxDefectWorkaround, "foreman_defect.workaround", &r.Truncated)
 }
 
-func validateDiscovery(i int, d Discovery, bad func(string, ...any)) {
+// splitDiscoveries takes the discoveries array out of the raw result so that
+// a malformed entry (wrong JSON types included) cannot fail the decoding of
+// the whole file (D-152): discoveries are auxiliary, the core fields are not.
+func splitDiscoveries(raw []byte) ([]byte, []json.RawMessage) {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(raw, &top) != nil {
+		return raw, nil
+	}
+	field, ok := top["discoveries"]
+	if !ok {
+		return raw, nil
+	}
+	delete(top, "discoveries")
+	out, err := json.Marshal(top)
+	if err != nil {
+		return raw, nil
+	}
+	var entries []json.RawMessage
+	if json.Unmarshal(field, &entries) != nil {
+		return out, []json.RawMessage{field} // not a list: one malformed entry
+	}
+	return out, entries
+}
+
+// keepDiscoveries decodes and checks each discovery; a malformed one is
+// dropped and recorded in r.Dropped, never an error (D-152).
+func keepDiscoveries(r *Result, entries []json.RawMessage) {
+	for i, e := range entries {
+		var d Discovery
+		if err := json.Unmarshal(e, &d); err != nil {
+			r.Dropped = append(r.Dropped, fmt.Sprintf("discovery %d: unreadable (%v)", i, err))
+			continue
+		}
+		if why := discoveryProblem(d); why != "" {
+			r.Dropped = append(r.Dropped, fmt.Sprintf("discovery %d: %s", i, why))
+			continue
+		}
+		r.Discoveries = append(r.Discoveries, d)
+	}
+}
+
+func discoveryProblem(d Discovery) string {
 	if !in(d.Kind, discKinds()) {
-		bad("discovery %d: kind %q unknown", i, d.Kind)
+		return fmt.Sprintf("kind %q unknown", d.Kind)
 	}
 	if d.Text == "" || utf8.RuneCountInString(d.Text) > 500 {
-		bad("discovery %d: text required, max 500", i)
+		return "text required, max 500"
 	}
 	if in(d.Kind, []string{"answer", "spec_conflict", "extra_file"}) {
 		e := d.Evidence
 		if e == nil || !((e.Path != "" && e.Line > 0) || (e.Cmd != "" && e.OutputLine != "")) {
-			bad("discovery %d: evidence {path,line} or {cmd,output_line} required for kind %s", i, d.Kind)
+			return fmt.Sprintf("evidence {path,line} or {cmd,output_line} required for kind %s", d.Kind)
 		}
 	}
+	return ""
 }
 
 // fullSHA reports whether s is a full 40-character lowercase hex object id.
@@ -406,4 +451,29 @@ func evidenceAsText(raw []byte) []byte {
 		return raw
 	}
 	return out
+}
+
+// CheckResultFile validates the result.json at path as a session would see it
+// judged (D-152). It returns the problems (empty when the file is accepted)
+// and the warnings of an accepted file (entries dropped or cut).
+func CheckResultFile(path string, ctx ResultContext) (problems, warnings []string) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return []string{"result.json is missing: write it to " + path + " as context.md describes"}, nil
+	}
+	res, err := ValidateResult(raw, ctx)
+	if err != nil {
+		var ve *ValidationError
+		if errors.As(err, &ve) {
+			return ve.Problems, nil
+		}
+		return []string{err.Error()}, nil
+	}
+	for _, d := range res.Dropped {
+		warnings = append(warnings, "will be dropped: "+d)
+	}
+	for _, t := range res.Truncated {
+		warnings = append(warnings, "will be cut: "+t)
+	}
+	return nil, warnings
 }

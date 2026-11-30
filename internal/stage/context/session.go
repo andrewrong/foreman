@@ -110,6 +110,7 @@ func (e Env) Prepare(ctx context.Context, r Request) (Prepared, error) {
 	inv, err := e.Adapter.BuildInvocation(api.RunSpec{
 		RunID: r.RunID, Role: r.Role, Model: r.Model, MaxTurns: turns, Timeout: timeout,
 		WorkDir: r.SessionRepo, RunDir: r.RunDir, PromptFiles: []string{promptFile, ctxFile}, Extra: r.Extra,
+		AcceptanceIDs: r.AcceptanceIDs,
 	})
 	if err != nil {
 		return Prepared{}, fmt.Errorf("context: build invocation: %w", err)
@@ -246,9 +247,14 @@ func (e Env) readResult(r Request, res Result) Result {
 		return res
 	}
 	res.Parsed = parsed
-	if len(parsed.Truncated) > 0 { // D-107: logged with the transition
-		res.Event.Detail = "truncated " + strings.Join(parsed.Truncated, ", ")
+	var notes []string // D-107, D-152: logged with the transition
+	if len(parsed.Truncated) > 0 {
+		notes = append(notes, "truncated "+strings.Join(parsed.Truncated, ", "))
 	}
+	if len(parsed.Dropped) > 0 {
+		notes = append(notes, "dropped malformed "+strings.Join(parsed.Dropped, "; "))
+	}
+	res.Event.Detail = strings.Join(notes, "; ")
 	return res
 }
 

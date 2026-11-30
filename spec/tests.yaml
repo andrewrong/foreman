@@ -530,6 +530,21 @@ tests:
 - name: test:restart-recovery
   covers:
   - D-011
+- name: test:result-check-command-exit-codes
+  covers:
+  - D-152
+- name: test:result-check-file-messages
+  covers:
+  - D-152
+- name: test:result-check-stop-hook-in-settings
+  covers:
+  - D-152
+- name: test:result-core-field-still-rejected
+  covers:
+  - D-152
+- name: test:result-malformed-discovery-dropped
+  covers:
+  - D-152
 - name: test:result-severity-normalized
   covers:
   - D-109
@@ -701,6 +716,9 @@ tests:
 - name: test:step-resume-leaves-infra-backoff
   covers:
   - D-151
+- name: test:stop-hook-blocks-invalid-result-then-releases
+  covers:
+  - D-152
 - name: test:store-single-writer
   covers:
   - D-004

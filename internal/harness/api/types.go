@@ -68,6 +68,10 @@ type RunSpec struct {
 	// Tools overrides the adapter's per-role tool list.
 	Tools []string
 
+	// AcceptanceIDs are the step's acceptance ids; the result self-check
+	// (D-152) requires a coder ok result to cover them.
+	AcceptanceIDs []string
+
 	WorkDir string // session repo (cwd of the session)
 	RunDir  string // run directory holding context.md, result.json
 
