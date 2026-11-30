@@ -65,6 +65,27 @@ func TestServicesRejects(t *testing.T) {
 	}
 }
 
+// test:services-lifecycle-validated (D-140): lifecycle is an optional loopback
+// http URL, and a service that declares it does not also declare busy_check.
+func TestServicesLifecycleValidated(t *testing.T) {
+	t.Parallel()
+	ok := strings.Replace(good, "boot = true", `boot = true
+lifecycle = "http://127.0.0.1:8080/lifecycle"`, 1)
+	all, err := Parse("/h", ok)
+	if err != nil || all["serve"].Lifecycle != "http://127.0.0.1:8080/lifecycle" {
+		t.Fatalf("valid lifecycle: %v %+v", err, all["serve"])
+	}
+	for name, tc := range map[string]struct{ line, want string }{
+		"remote":    {`lifecycle = "http://example.com/lifecycle"`, "127.0.0.1"},
+		"https":     {`lifecycle = "https://127.0.0.1/lifecycle"`, "http URL"},
+		"busy both": {"lifecycle = \"http://localhost:1/l\"\nbusy_check = [\"./bin/idle\"]", "exclusive"},
+	} {
+		if _, err := Parse("/h", strings.Replace(good, "boot = true", "boot = true\n"+tc.line, 1)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want %q", name, err, tc.want)
+		}
+	}
+}
+
 func TestServicesDecide(t *testing.T) {
 	t.Parallel()
 	all, err := Parse("/h", good)

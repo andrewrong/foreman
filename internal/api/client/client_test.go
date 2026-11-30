@@ -78,6 +78,23 @@ func TestStatusRenderShowsUnhealthyProjects(t *testing.T) {
 	}
 }
 
+// The drain line says why nothing is dispatched, what the daemon waits for and
+// until when; there is none once the drain is over (D-140).
+func TestStatusRenderShowsDrain(t *testing.T) {
+	st := fixture()
+	if got := Render(st, time.UTC); strings.Contains(got, "排空") {
+		t.Fatalf("drain line without a drain:\n%s", got)
+	}
+	until := tnow().Add(time.Hour)
+	st.Drain = &server.DrainInfo{Draining: true, WaitingOn: []string{"coder run r1"}, Until: until}
+	got := Render(st, time.UTC)
+	for _, want := range []string{"部署排空中", "coder run r1", until.Format("01-02 15:04")} {
+		if !strings.Contains(got, want) {
+			t.Errorf("status lacks %q:\n%s", want, got)
+		}
+	}
+}
+
 func TestStatusRenderDown(t *testing.T) {
 	st := fixture()
 	st.Daemon, st.StartupKnown, st.Startup = server.DaemonDown, false, nil

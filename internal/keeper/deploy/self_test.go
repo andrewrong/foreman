@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"context"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -12,17 +13,13 @@ import (
 	"github.com/andrewrong/foreman/internal/keeper/services"
 )
 
-// foremanScript is a stand-in for the foreman binary: `status` reports the
-// sessions found in $KEEPER_SERVICE_DIR/sessions and is healthy only in mode
-// ok; `version` is the selfcheck; `daemon` just runs.
+// foremanScript is a stand-in for the foreman binary: `version` is the
+// selfcheck and `daemon` just runs. Health and drain are the fake service's
+// (svc_test.go), not the binary's.
 func foremanScript(mode string) string {
 	return `#!/bin/sh
 case "$1" in
 version) [ "` + mode + `" != nocheck ] ;;
-status)
-  n=0; [ -r "$KEEPER_SERVICE_DIR/sessions" ] && n=$(cat "$KEEPER_SERVICE_DIR/sessions")
-  echo "sessions ($n running)"
-  [ "` + mode + `" = ok ] ;;
 daemon) exec sleep 3600 ;;
 esac
 `
@@ -39,14 +36,17 @@ func commitForeman(r *rig, mode string) string {
 	return runGit(r.t, r.remote, "rev-parse", "HEAD")
 }
 
+// test:selfupdate-rollback (D-140): foreman is deployed like any service. The
+// switch waits for the service's drain to report ready, a release whose
+// /health answers 503 is rolled back, and a release that fails `foreman
+// version` is never switched in.
 func TestSelfupdateRollback(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	runGit(t, r.remote, "checkout", "-q", "-b", SelfRef)
-	s := Self(r.home, "acme/foreman")
-	s.Build = []string{"sh", "-c", "mkdir -p bin && cp foreman bin/foreman && chmod +x bin/foreman"}
-	SelfHooks(r.dep, s)
-	t.Cleanup(func() { r.sup.Stop(s.Name, 0) })
+	svc := newFakeSvc(t)
+	svc.set(func(f *fakeSvc) { f.ready = true })
+	s := selfOn(r, svc)
 	ctx := context.Background()
 
 	v1 := commitForeman(r, "ok")
@@ -54,29 +54,27 @@ func TestSelfupdateRollback(t *testing.T) {
 		t.Fatalf("first deploy: %+v", res)
 	}
 
-	// Sessions are running: the switch waits until status reports none.
-	sessions := filepath.Join(s.Dir, "sessions")
-	if err := os.WriteFile(sessions, []byte("2"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	// Work is running: the switch waits until the service says it is ready.
+	svc.set(func(f *fakeSvc) { f.ready = false })
 	v2 := commitForeman(r, "ok")
 	var currentWhileBusy string
 	r.dep.Wait = func(context.Context, time.Duration) error {
 		if currentWhileBusy == "" {
 			currentWhileBusy = CurrentSHA(s)
-			return os.WriteFile(sessions, []byte("0"), 0o600)
+			svc.set(func(f *fakeSvc) { f.ready = true })
 		}
 		return nil
 	}
 	if res := one(t, r.dep.Deploy(ctx, []*services.Service{s}, "", false)); res.Result != ResultOK || res.To != v2 {
-		t.Fatalf("update with sessions running: %+v", res)
+		t.Fatalf("update with work running: %+v", res)
 	}
 	if currentWhileBusy != v1 {
-		t.Fatalf("switched to %s while sessions were running", currentWhileBusy)
+		t.Fatalf("switched to %s while the service was not ready", currentWhileBusy)
 	}
 
-	// The new binary starts but `foreman status` is not healthy: switch back.
+	// The new binary starts but the service's /health says 503: switch back.
 	r.dep.Wait = func(context.Context, time.Duration) error { return nil }
+	svc.set(func(f *fakeSvc) { f.ready, f.healthCode = true, http.StatusServiceUnavailable })
 	bad := commitForeman(r, "sick")
 	res := one(t, r.dep.Deploy(ctx, []*services.Service{s}, "", false))
 	if res.Result != ResultRolledBack || res.To != bad || CurrentSHA(s) != v2 {
@@ -90,6 +88,7 @@ func TestSelfupdateRollback(t *testing.T) {
 	}
 
 	// A binary that fails its selfcheck is never switched in.
+	svc.set(func(f *fakeSvc) { f.healthCode = http.StatusOK })
 	r.clk.Advance(Cooldown + time.Minute)
 	commitForeman(r, "nocheck")
 	res = one(t, r.dep.Deploy(ctx, []*services.Service{s}, "", false))
@@ -109,10 +108,9 @@ func TestSelfDeploysFromDevBranchNotMain(t *testing.T) {
 	if mainHead == dev {
 		t.Fatal("fixture: branches did not diverge")
 	}
-	s := Self(r.home, "acme/foreman")
-	s.Build = []string{"sh", "-c", "mkdir -p bin && cp foreman bin/foreman && chmod +x bin/foreman"}
-	SelfHooks(r.dep, s)
-	t.Cleanup(func() { r.sup.Stop(s.Name, 0) })
+	svc := newFakeSvc(t)
+	svc.set(func(f *fakeSvc) { f.ready = true })
+	s := selfOn(r, svc)
 	res := one(t, r.dep.Deploy(context.Background(), []*services.Service{s}, "", true))
 	if res.To != dev {
 		t.Fatalf("deployed %s, want the dev/v1 head %s (main is %s)", res.To, dev, mainHead)
@@ -123,11 +121,10 @@ func TestSelfDeploysOnlyOnGreenCI(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	runGit(t, r.remote, "checkout", "-q", "-b", SelfRef)
-	s := Self(r.home, "acme/foreman")
-	s.Build = []string{"sh", "-c", "mkdir -p bin && cp foreman bin/foreman && chmod +x bin/foreman"}
+	svc := newFakeSvc(t)
+	svc.set(func(f *fakeSvc) { f.ready = true })
+	s := selfOn(r, svc)
 	k, owner := newKeeper(r, s)
-	SelfHooks(r.dep, s)
-	t.Cleanup(func() { r.sup.Stop(s.Name, 0) })
 	ctx := context.Background()
 	head := commitForeman(r, "ok")
 	_ = Enqueue(r.home, Request{ID: "m1", Repo: "acme/foreman", Files: []string{"main.go"}})

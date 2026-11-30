@@ -46,16 +46,11 @@ type Deployer struct {
 	// Wait pauses between polls; default waits on Clock.
 	Wait         func(ctx context.Context, d time.Duration) error
 	BuildTimeout time.Duration
-	// Probes, Busy and Check override, per service name, the HTTP health URL,
-	// the busy_check argv and add a check of the new release before the switch
-	// (foreman itself: `foreman status`, selfcheck).
+	// Probes replaces the HTTP health probe of a service by name (tests);
+	// Check adds a check of the new release before the switch (foreman
+	// itself: `foreman version`).
 	Probes map[string]func(ctx context.Context) bool
-	Busy   map[string]func(ctx context.Context) (bool, error)
 	Check  map[string]func(ctx context.Context, release string) error
-	// Drain marks the services that are not switched under running work: they
-	// build while busy, then write <home>/keeper/drain.json so no new work
-	// starts, and wait there for busy_check (drain.go, D-139).
-	Drain map[string]bool
 	// Gate decides, per commit, whether a service may be deployed (foreman
 	// itself: CI green on the commit). Not ok means "not now": the keeper asks
 	// again later. Nil allows everything.
@@ -201,13 +196,17 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 			return res
 		}
 	}
-	// A busy self (sessions running) must not be switched under: ask again,
-	// right before switching.
-	if d.Drain[s.Name] {
-		defer ClearDrain(d.Home) // after the switch and settle, or on any failure
-	}
-	if err := d.finalWait(ctx, s, sha); errors.Is(err, errDrainTimeout) {
-		return fail("等了 %g 小时仍有会话在跑，放弃本次部署并恢复派发；下次合并或 foreman deploy %s 会再试", DrainMax.Hours(), s.Name)
+	// A busy service must not be switched under: ask again, right before
+	// switching. A service with a lifecycle is drained and resumed after the
+	// deploy, whatever its outcome (lifecycle.go, D-140).
+	drained := false
+	defer func() {
+		if drained {
+			d.resume(ctx, s)
+		}
+	}()
+	if err := d.finalWait(ctx, s, &drained); errors.Is(err, errDrainTimeout) {
+		return fail("等了 %g 小时服务仍未排空，放弃本次部署并让服务恢复正常工作；下次合并或 foreman deploy %s 会再试", DrainMax.Hours(), s.Name)
 	} else if err != nil {
 		return fail("%v", err)
 	}
@@ -245,9 +244,6 @@ func (d *Deployer) waitIdle(ctx context.Context, s *services.Service) error {
 }
 
 func (d *Deployer) busy(ctx context.Context, s *services.Service) (bool, error) {
-	if f := d.Busy[s.Name]; f != nil {
-		return f(ctx)
-	}
 	if len(s.BusyCheck) == 0 {
 		return false, nil
 	}

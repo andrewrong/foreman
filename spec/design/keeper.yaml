@@ -19,12 +19,13 @@ declaration:
     - { key: artifacts, rule: "新增：构建产物相对路径列表（如 bin/ot、web/dist），拷进 releases/<sha>/；不再把整个工作区当版本" }
     - { key: run, rule: "argv，在 current/ 下执行" }
     - { key: env, rule: "表；额外注入 KEEPER_SERVICE、KEEPER_SERVICE_DIR、KEEPER_SECRETS（只是路径，keeper 不读密钥内容）" }
-    - { key: health, rule: "只允许 127.0.0.1 或 localhost 的 http URL" }
+    - { key: health, rule: "只允许 127.0.0.1 或 localhost 的 http URL；健康由服务自己定义，keeper 只读状态码（2xx 健康，其余或连不上不健康），不解释响应体，不为任何服务定义健康的含义（D-140）" }
+    - { key: lifecycle, rule: "可选；服务的生命周期 URL 前缀（同样只允许 127.0.0.1 或 localhost 的 http URL，如 http://127.0.0.1:7410/lifecycle），部署前后 keeper 通过它与服务说话（下方 lifecycle 一节，D-140）；与 busy_check 互斥（同时声明则拒绝）" }
     - { key: boot, rule: "keeper 启动时拉起" }
     - { key: deploy, rule: "auto | owner；auto 才在合并后自动部署" }
     - { key: deploy_paths, rule: "合并改动命中其中之一才部署" }
     - { key: deploy_hold_paths, rule: "命中则不部署，问 owner（D-134 B 类）" }
-    - { key: busy_check, rule: "argv；退出码 75 表示忙，构建前与切换前各查一次，忙则等待" }
+    - { key: busy_check, rule: "argv；退出码 75 表示忙，构建前与切换前各查一次，忙则等待；声明了 lifecycle 的服务不用它" }
     - { key: settle_wait/settle_every/settle_ok, rule: "默认 3m / 5s / 3 次连续健康" }
     - { key: restart_unhealthy, rule: "健康连续失败 5 分钟则重启，每小时最多 2 次" }
     - { key: keep, rule: "新增：保留的版本数，默认 5" }
@@ -37,12 +38,14 @@ deploy:
     - "构建工作区：<FOREMAN_HOME>/keeper/build/<仓库>，git 工作区复用（fetch + checkout 到目标提交），增量构建"
     - "share_build 的服务对同一提交只构建一次"
     - "构建超时 30 分钟；失败不切换，发通知"
-    - "busy_check；artifacts 拷进 <服务目录>/releases/<sha>/"
+    - "busy_check（声明了 lifecycle 的服务跳过：它们边运行边构建）；artifacts 拷进 <服务目录>/releases/<sha>/"
+    - "声明了 lifecycle 的服务：构建、selfcheck 之后、切换之前，keeper 对服务发 drain 并轮询到服务报告 ready 或期限（drain.max）到；到期则放弃本次部署（见 lifecycle 一节）"
     - "原子切换 current 软链（current.new → rename），停旧进程（SIGTERM，30 秒后 SIGKILL 整个进程组），起新进程"
-    - "settle：连续 settle_ok 次健康（且进程未换）算成功；失败自动回滚到上一个成功版本，发通知，同一服务 1 小时冷却"
+    - "settle：连续 settle_ok 次健康（health 的状态码，且进程未换）算成功；失败自动回滚到上一个成功版本，发通知，同一服务 1 小时冷却"
+    - "部署以任何结果结束（成功、失败、回滚、放弃、取消）后，对已发过 drain 的服务发 resume（尽力而为，用不随 keeper 取消的短超时 context）"
     - "保留 keep 个版本加当前与上一个成功版本，其余删除"
   drain:
-    max: "2h"   # foreman 自部署等会话排空的上限（foreman_self.drain，D-139）
+    max: "2h"   # 等服务报告 ready 的上限（lifecycle，D-140；取代 D-139）
   limits: "每个服务每小时最多 10 次部署；owner 停止的服务不自动部署也不拉起"
   record: "deploy.jsonl 一行一次：时间、服务、从哪个提交到哪个提交、结果、耗时；foreman status 显示每个服务的当前版本、状态与最近一次部署"
 
@@ -51,16 +54,31 @@ supervise:
   exit75: "新版本首次启动退出码 75 不计入次数（与 crew 相同）"
   port_busy: "健康接口已有响应时不重复启动（迁移期 crew 还在管的进程）"
 
+lifecycle:
+  # 服务与 keeper 之间的通用部署前协议（D-140，取代 D-139 的 drain.json 文件标记）；keeper 不读写服务的状态文件。
+  # 地址：services.toml 的 lifecycle 前缀（<L>），均为 127.0.0.1 或 localhost 的 http；keeper 只看状态码与下列 JSON 字段。
+  health: "GET <health> → 200 健康；503（可带 JSON {ok:false, reason}）不健康。健康的含义由服务定义"
+  drain: "POST <L>/drain，可带 JSON {ttl_seconds}：服务开始排空（不再开始新工作，已在做的做完），幂等，200 即可；服务在 ttl 过后自行撤销排空（崩溃的 keeper 不会永久停掉服务的新工作），keeper 发 drain.max + 15 分钟"
+  poll: "GET <L>/drain → 200 JSON {draining, ready, waiting_on[]}：ready 表示已在排空且可以被替换；waiting_on 是还在等的事（给 owner 看，keeper 不解释）。draining=false（服务重启丢了状态）时 keeper 重发 drain，绝不当作 ready"
+  resume: "POST <L>/resume：撤销排空，恢复正常；幂等"
+  unreachable: "服务进程没在运行（keeper 看护的进程不在）：无需排空，直接切换；进程在运行但接口出错或超时：算未 ready，继续轮询到期限，到期放弃；出错永远不算 ready"
+  deadline: "drain.max（默认 2h）从发出 drain 起算；到期仍未 ready：放弃本次部署、发 resume、经 Outbox 通知 owner，不自动重试，下一次合并触发的部署请求或 foreman deploy <服务> 重新开始"
+  keeper_start: "keeper 启动时对每个声明了 lifecycle 的服务发 resume（上一个 keeper 可能崩在排空中途）"
+
 foreman_self:
   service: "foremand 作为名为 foreman 的服务由 keeper 看护；deploy 源为 foreman 仓库 dev/v1 的 CI 通过的头（不是 main）"
-  update: "D-055 ⑤ 的自更新由 keeper 执行：构建到 releases/<sha>/，selfcheck（这些都不要求空闲），然后排空（drain），等 foremand 没有会话在跑，切换，60 秒内 foreman status 不正常则切回（D-139 修订）"
+  declaration: "内置声明与其他服务一样：health = http://<api.listen>/health，lifecycle = http://<api.listen>/lifecycle，没有 busy_check，没有特殊探针；api.listen 取自 runtime.toml（config.yaml）"
+  update: "构建到 releases/<sha>/，selfcheck（foreman version，新版本切换前运行；这是 foreman 特有的，保留），这些都不要求空闲；然后按 lifecycle 排空，等 foremand 报告 ready，切换，60 秒内 /health 连续 3 次 200，否则切回（D-140 修订 D-139、D-136）"
+  health:
+    where: "foremand 在 api.listen（loopback TCP，只绑 127.0.0.1）提供 GET /health、/lifecycle/*；这个 listener 只有这几条路由，状态、命令类接口只在 Unix socket 上"
+    rule: "200 当且仅当：① 主循环近期跑过调度（距上一次调度开始或结束不超过 3 分钟，即 HeartbeatStale，启动时从 Serve 开始起算）；② 会话启动没有在坏：最近 10 分钟内有启动失败（StartDetached 返回错误，如 fork/exec）且其后没有成功启动，则不健康。其余一律健康——包括正在排空、熔断、项目体检失败（那些是状态，不是服务坏了）"
+    reason: "503 的 JSON {ok:false, reason} 写明哪一条不满足（含最后一次启动错误的前 200 字符）"
+    restart: "health 现在对 foremand 生效，restart_unhealthy 与 port_busy 照常适用：连续 5 分钟 503 则重启（每小时最多 2 次）"
   drain:
-    marker: "<FOREMAN_HOME>/keeper/drain.json（原子写），内容 {service, sha, deadline}；deploy.drain.max（默认 2h）自写入起算"
-    scheduler: "foremand 在启动任何新 Run（会话或 L0）之前检查标记：存在且未过期则不启动（接在 Halted 钩子上，与全局熔断同一处）；运行中的会话不杀，轮询、CI 观察、通知、合并照常"
-    removal: "切换并 settle 后、部署失败、回滚、取消时 keeper 删除标记；keeper 启动时删除遗留标记"
-    expiry: "过期或无法读取的标记被 foremand 忽略，崩溃的 keeper 不会永久停掉派发"
-    give_up: "期限已过仍有会话在跑：放弃本次部署，删除标记，经 Outbox 通知 owner；不自动重试，下一次合并触发的部署请求或 foreman deploy foreman 重新开始"
-    status: "foreman status 显示排空中的目标 sha 与期限"
+    scheduler: "drain 期间 foremand 在启动任何新 Run（会话或 L0）之前检查（接在 Halted 钩子上，与全局熔断同一处）；运行中的会话不杀，轮询、CI 观察、通知、合并照常"
+    ready: "排空中且没有 status=running 的 Run；未启动的 pending Run 在排空期间不会被启动，不算占用"
+    expiry: "drain 的 ttl 过后 foremand 自行撤销排空（用自己的时钟）"
+    status: "foreman status 显示排空中的剩余期限与 waiting_on（经 Unix socket 的 status，不读文件）"
   main: "main 每周一次快照（keeper 不从 main 部署）"
 
 migration:

@@ -30,7 +30,7 @@ modules:
 
   - { module: report,    layer: 4, uses: [clock, spec, store], packages: [internal/report/feedback, internal/report/metrics, internal/report/improve, internal/report/digest], duty: "反馈报告（v1）、指标定义（v1）、改进触发（improve 为 phase: v2，D-010）" }
   - { module: keeper,    layer: 4, uses: [clock, spec, store, config, forge, notify, privguard], packages: [internal/keeper/services, internal/keeper/deploy, internal/keeper/supervise], duty: "服务看护、合并后自动部署、回滚（keeper.yaml，D-136）；foreman keeper 子命令在 cli 中接线" }
-  - { module: api,       layer: 4, uses: [clock, spec, store, config, pipeline, report], packages: [internal/api/server, internal/api/client],         duty: "Unix socket HTTP API；CLI 与 web 的唯一入口" }
+  - { module: api,       layer: 4, uses: [clock, spec, store, config, pipeline, report], packages: [internal/api/server, internal/api/client],         duty: "Unix socket HTTP API；CLI 与 web 的唯一入口。另有 loopback TCP listener（runtime.toml api.listen），只提供 /health 与 /lifecycle/*（服务与 keeper 之间的协议，D-140），不含状态与命令接口" }
 
   - { module: web,       layer: 5, uses: [api], packages: [internal/web],                                     duty: "web 页面的 Go 侧（静态资源服务 + 代理到 api）；前端源码在 web/", phase: v2 }
   - { module: cli,       layer: 5, uses: ["*"], packages: [cmd/foreman, internal/app, internal/app/failure, internal/app/e2e, internal/app/e2e/retry, internal/app/e2e/merge, internal/app/e2e/loop, internal/app/e2e/live, internal/app/e2e/kit], duty: "命令行入口（cmd/foreman）与 daemon 组装（internal/app，composition root）；internal/app/failure 是失败处理簇（issue log、全局熔断 D-110、失败路由 D-105，从 internal/app 拆出，不导入 internal/app）；internal/app/e2e 及其 retry、merge、loop、live 子 package 只放场景测试与真实环境测试（D-093；按 C-03 与 C-06 拆开）；e2e/kit 是这些测试共用的夹具（只被这些测试 package 导入）" }

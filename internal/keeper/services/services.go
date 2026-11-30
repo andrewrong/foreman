@@ -35,19 +35,25 @@ type Service struct {
 	// Dir is the service directory (current, releases/, run/, logs/); it
 	// defaults to <home>/services/<name>, and a migrated service names the
 	// directory crew used so keeper takes over the same current.
-	Dir             string            `toml:"dir"`
-	Way             string            `toml:"way"`
-	Repo            string            `toml:"repo"`
-	Build           []string          `toml:"build"`
-	Artifacts       []string          `toml:"artifacts"`
-	Run             []string          `toml:"run"`
-	Env             map[string]string `toml:"env"`
-	Health          string            `toml:"health"`
-	Boot            bool              `toml:"boot"`
-	Deploy          string            `toml:"deploy"`
-	DeployPaths     []string          `toml:"deploy_paths"`
-	DeployHoldPaths []string          `toml:"deploy_hold_paths"`
-	BusyCheck       []string          `toml:"busy_check"`
+	Dir       string            `toml:"dir"`
+	Way       string            `toml:"way"`
+	Repo      string            `toml:"repo"`
+	Build     []string          `toml:"build"`
+	Artifacts []string          `toml:"artifacts"`
+	Run       []string          `toml:"run"`
+	Env       map[string]string `toml:"env"`
+	// Health is an http URL on loopback; the service defines what healthy
+	// means and keeper reads only the status code (D-140).
+	Health string `toml:"health"`
+	// Lifecycle is the URL prefix of the service's deploy-time protocol
+	// (POST and GET prefix/drain, POST prefix/resume; D-140). Optional; it
+	// replaces busy_check.
+	Lifecycle       string   `toml:"lifecycle"`
+	Boot            bool     `toml:"boot"`
+	Deploy          string   `toml:"deploy"`
+	DeployPaths     []string `toml:"deploy_paths"`
+	DeployHoldPaths []string `toml:"deploy_hold_paths"`
+	BusyCheck       []string `toml:"busy_check"`
 	// MigrateCheck runs in the new release before the switch; a non-zero exit
 	// means a migration is pending, so the owner is asked (like a hold path).
 	MigrateCheck      []string `toml:"migrate_check"`
@@ -113,6 +119,11 @@ func Parse(home, text string) (map[string]*Service, error) {
 	return f.Services, nil
 }
 
+func loopbackHTTP(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost")
+}
+
 func parseDur(s string, def time.Duration, what string) (time.Duration, error) {
 	if s == "" {
 		return def, nil
@@ -157,11 +168,13 @@ func (s *Service) Finish(home string) error {
 	if s.Deploy != "auto" && s.Deploy != "owner" {
 		add("deploy %q is not auto or owner", s.Deploy)
 	}
-	if s.Health != "" {
-		u, err := url.Parse(s.Health)
-		if err != nil || u.Scheme != "http" || (u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost") {
-			add("health %q must be an http URL on 127.0.0.1 or localhost", s.Health)
+	for _, u := range []struct{ key, val string }{{"health", s.Health}, {"lifecycle", s.Lifecycle}} {
+		if u.val != "" && !loopbackHTTP(u.val) {
+			add("%s %q must be an http URL on 127.0.0.1 or localhost", u.key, u.val)
 		}
+	}
+	if s.Lifecycle != "" && len(s.BusyCheck) > 0 {
+		add("lifecycle and busy_check are exclusive: a service with a lifecycle is drained, not polled")
 	}
 	if s.Keep == 0 {
 		s.Keep = DefaultKeep

@@ -144,13 +144,16 @@ tests:
   - D-124
 - name: test:deploy-drain-builds-then-drains
   covers:
-  - D-139
-- name: test:deploy-drain-cleared-without-switch
-  covers:
-  - D-139
+  - D-140
 - name: test:deploy-drain-gives-up-at-deadline
   covers:
-  - D-139
+  - D-140
+- name: test:deploy-drain-over-http
+  covers:
+  - D-140
+- name: test:deploy-drain-resumed-without-switch
+  covers:
+  - D-140
 - name: test:derived-phase-total
   covers:
   - D-054
@@ -160,9 +163,6 @@ tests:
 - name: test:digest-redacts-only-secrets
   covers:
   - D-132
-- name: test:drain-marker-expires
-  covers:
-  - D-139
 - name: test:effects-all-executed
   covers:
   - D-070
@@ -191,6 +191,15 @@ tests:
 - name: test:foreman-defect-result-validated
   covers:
   - protocol-run:PF-RESULT
+- name: test:foreman-drain-expires
+  covers:
+  - D-140
+- name: test:foreman-health-follows-launches
+  covers:
+  - D-140
+- name: test:foreman-health-needs-recent-tick
+  covers:
+  - D-140
 - name: test:foreman-hold-owner-drop
   covers:
   - state-machine:H29
@@ -255,18 +264,24 @@ tests:
 - name: test:keeper-adopts-running-service
   covers:
   - D-136
-- name: test:keeper-clears-stale-drain
-  covers:
-  - D-139
 - name: test:keeper-deploy-rollback
   covers:
   - D-136
+- name: test:keeper-health-is-status-code
+  covers:
+  - D-140
 - name: test:keeper-hold-path-asks-owner
   covers:
   - D-136
 - name: test:keeper-prunes-releases
   covers:
   - D-136
+- name: test:keeper-resumes-drained-on-start
+  covers:
+  - D-140
+- name: test:keeper-self-declared-over-http
+  covers:
+  - D-140
 - name: test:keeper-shares-build
   covers:
   - D-136
@@ -299,6 +314,9 @@ tests:
 - name: test:leak-table-covers-commands
   covers:
   - privguard:P5
+- name: test:lifecycle-listener-loopback-only
+  covers:
+  - D-140
 - name: test:local-bind-per-project
   covers:
   - D-103
@@ -472,7 +490,7 @@ tests:
   - D-090
 - name: test:scheduler-starts-nothing-while-draining
   covers:
-  - D-139
+  - D-140
 - name: test:secret-file-check
   covers:
   - D-026
@@ -483,6 +501,10 @@ tests:
   covers:
   - D-047
   - D-136
+  - D-140
+- name: test:services-lifecycle-validated
+  covers:
+  - D-140
 - name: test:session-context-self-contained
   covers:
   - D-091
@@ -538,7 +560,7 @@ tests:
   - D-095
 - name: test:status-shows-drain
   covers:
-  - D-139
+  - D-140
 - name: test:store-single-writer
   covers:
   - D-004

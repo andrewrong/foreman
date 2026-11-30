@@ -23,6 +23,10 @@ func Render(st server.Status, loc *time.Location) string {
 		fmt.Fprintf(&b, "\n全局熔断：%s，所有项目暂停派发\n", st.Breaker)
 	}
 
+	if d := st.Drain; d != nil {
+		b.WriteString(drainText(d, loc))
+	}
+
 	b.WriteString("\nstartup checks\n")
 	switch {
 	case !st.StartupKnown:
@@ -68,6 +72,23 @@ func Render(st server.Status, loc *time.Location) string {
 	fmt.Fprintf(&b, "  today  $%.2f  (%d runs)\n", st.Cost.TodayUSD, st.Cost.TodayRuns)
 	fmt.Fprintf(&b, "  week   $%.2f  (%d runs)\n", st.Cost.WeekUSD, st.Cost.WeekRuns)
 	return b.String()
+}
+
+// drainText says why nothing is dispatched while keeper deploys (D-140).
+func drainText(d *server.DrainInfo, loc *time.Location) string {
+	state := "等运行中的会话结束后切换"
+	if d.Ready {
+		state = "已排空，即将切换"
+	}
+	text := fmt.Sprintf("\n部署排空中：不派发新会话，%s（运行中的会话继续", state)
+	if !d.Until.IsZero() {
+		text += fmt.Sprintf("；%s 前没有切换则自动恢复", d.Until.In(loc).Format("01-02 15:04"))
+	}
+	text += "）\n"
+	for _, w := range d.WaitingOn {
+		text += "  等待：" + w + "\n"
+	}
+	return text
 }
 
 func daemonLine(st server.Status) string {

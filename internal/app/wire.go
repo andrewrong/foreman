@@ -253,11 +253,12 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	merger := reviewMerger{integ: p.Integ, mirror: p.Mirror, ident: sh.session}
 	rules := a.rulesFor(cfg, p)
 	p.override = cfg.Profile
+	onLaunch := a.lifecycleOf(cfg.Clock).Launched
 	roleStage := sessionStage{launcher: sh.launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: sh.newAdapter,
-		runExtra: sh.runExtra, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns, rules: rules}
+		runExtra: sh.runExtra, onLaunch: onLaunch, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns, rules: rules}
 	stage := func(prompt string, finish func(context.Context, ctxmd.Env, sched.SessionJob, ctxmd.Request, ctxmd.Result) (model.Event, error)) sessionStage {
 		return sessionStage{prompt: prompt, launcher: sh.launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: sh.newAdapter,
-			runExtra: sh.runExtra, finish: finish, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns, rules: rules}
+			runExtra: sh.runExtra, onLaunch: onLaunch, finish: finish, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns, rules: rules}
 	}
 	check := checkStage{integ: p.Integ, termsPath: TermsPath(cfg.Home), projectTerms: ProjectTermsPath(cfg.Home, cfg.Project), launcher: sh.launcher, toolchain: cfg.Toolchain, policy: policyIn, forbidden: cfg.Forbidden,
 		l0: cfg.L0, l0FullOn: cfg.L0FullOn, profiles: cfg.Profiles, override: cfg.Profile}

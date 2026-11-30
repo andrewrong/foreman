@@ -77,6 +77,7 @@ func validateRuntime(file string, r *Runtime) []error {
 	c.absPath("secrets_dir", r.SecretsDir, false)
 	c.sandbox(r.Sandbox)
 	c.sessionGit(r.SessionGit)
+	c.api(r.API)
 	// Owner-required keys at zero are reported by missingOwnerKeys, not here.
 	if r.Parallel.Workers != 0 {
 		c.rangeInt("parallel.workers", r.Parallel.Workers, 1, 64)
@@ -265,6 +266,12 @@ func (c *checker) sandbox(s Sandbox) {
 }
 
 var noreplyRE = regexp.MustCompile(`^[A-Za-z0-9._+-]+@(users\.)?noreply(\.[A-Za-z0-9.-]+)?$`)
+
+func (c *checker) api(a API) {
+	if err := CheckLoopbackListen(a.Listen); err != nil {
+		c.bad("api.listen", "%v", err)
+	}
+}
 
 func (c *checker) sessionGit(g SessionGit) {
 	if g.Name != "" && (strings.ContainsAny(g.Name, "\n\r\x00") || strings.TrimSpace(g.Name) != g.Name) {
