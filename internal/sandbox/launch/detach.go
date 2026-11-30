@@ -112,7 +112,7 @@ func (h *Handle) Exit() Exit { return h.exit }
 // Detached carries what a detached session needs besides the policy.
 type Detached struct {
 	RunDir string
-	// Exe is the foreman binary that serves FlagRunSession; default os.Args[0].
+	// Exe is the foreman binary that serves FlagRunSession; default SelfExe().
 	Exe        string
 	Stdin      []byte
 	ExtraEnv   map[string]string
@@ -141,7 +141,9 @@ func (l Launcher) StartDetached(pol policy.Policy, argv []string, d Detached) (*
 	}
 	exe := d.Exe
 	if exe == "" {
-		exe = os.Args[0]
+		if exe, err = SelfExe(); err != nil {
+			return nil, err
+		}
 	}
 	stdin, err := os.CreateTemp(d.RunDir, "stdin-*")
 	if err != nil {
@@ -259,4 +261,15 @@ func runSession(runDir string, argv []string) error {
 		return err
 	}
 	return syscall.Exec(path, argv, os.Environ())
+}
+
+// SelfExe is the absolute path of the running foreman binary. os.Args[0] is
+// not enough: keeper starts foremand as ./bin/foreman, and a relative path is
+// resolved against the child's working directory, not the parent's.
+func SelfExe() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("launch: own binary: %w", err)
+	}
+	return exe, nil
 }
