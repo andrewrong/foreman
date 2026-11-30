@@ -331,8 +331,9 @@ type integrateStage struct {
 func (i integrateStage) Run(ctx context.Context, job sched.IntegrateJob) (sched.IntegrateResult, error) {
 	res, err := stageintegrate.Run(ctx, stageintegrate.Env{Integ: i.integ, Ops: i.ops, Repo: i.repo},
 		stageintegrate.Request{ReqID: job.ReqID, Title: job.Title, Body: stageintegrate.JoinBody(job.Body, i.bodyAppend), BodyMustMatch: i.bodyMustMatch, PR: job.PR, Priority: job.Call.Priority,
-			Caller: job.Call.Caller, DeadlinePassed: job.DeadlinePassed, Reruns: job.Reruns, MarkRerun: job.MarkRerun})
-	return sched.IntegrateResult{PR: res.PR, Head: res.Head, Event: res.Event}, err
+			Caller: job.Call.Caller, DeadlinePassed: job.DeadlinePassed, Reruns: job.Reruns, MarkRerun: job.MarkRerun,
+			PushedHead: job.PushedHead, PollDue: job.PollDue})
+	return sched.IntegrateResult{PR: res.PR, Head: res.Head, Event: res.Event, Pushed: res.Pushed, Polled: res.Polled}, err
 }
 
 // mergeStage is sched.MergeStage over stage/merge.

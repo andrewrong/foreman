@@ -22,8 +22,8 @@ import (
 func tickUntilDone(t *testing.T, ctx context.Context, app *app.App, clk *clock.Fake) bool {
 	t.Helper()
 	done := false
-	for tick := 1; tick <= 40 && !done; tick++ {
-		clk.Advance(time.Second)
+	for tick := 1; tick <= 120 && !done; tick++ {
+		clk.Advance(5 * time.Second) // D-119: CI is polled once a minute
 		if _, err := app.Sched.Tick(ctx); err != nil {
 			t.Fatalf("tick %d: %v", tick, err)
 		}

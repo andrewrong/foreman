@@ -453,7 +453,6 @@ not_in_code:
 - test:acceptance-executed-in-check
 - test:access-request-routing
 - test:backup-rotation
-- test:ci-watch-polls-at-bounded-interval
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
 - test:feedback-report-generated

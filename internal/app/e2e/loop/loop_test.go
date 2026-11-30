@@ -78,22 +78,22 @@ func TestServeRunsRequirementToDoneAndRewarms(t *testing.T) {
 		t.Fatal("fixture: the cache was already warmed at the new head")
 	}
 
-	sv := serve(t, s.App, s.Cfg, s.Clk, time.Second, s.App.Sched.WaitSessions)
+	sv := serve(t, s.App, s.Cfg, s.Clk, app.DefaultTick, s.App.Sched.WaitSessions) // D-119: CI is polled once a minute
 	progressedTicks := 0
 	if <-sv.ticks { // the first tick runs at once
 		progressedTicks++
 	}
-	for i := 0; i < 80 && !s.AllDone(); i++ {
-		if sv.step(time.Second) {
+	for i := 0; i < 200 && !s.AllDone(); i++ {
+		if sv.step(app.DefaultTick) {
 			progressedTicks++
 		}
 	}
 	if !s.AllDone() {
-		t.Fatalf("requirement not done after 80 ticks; rows %v\n%s", s.Rows, sv.out.String())
+		t.Fatalf("requirement not done after 200 ticks; rows %v\n%s", s.Rows, sv.out.String())
 	}
 	before := sv.out.String()
 	for i := 0; i < 3; i++ {
-		if sv.step(time.Second) {
+		if sv.step(app.DefaultTick) {
 			t.Fatal("an idle daemon reported progress")
 		}
 	}

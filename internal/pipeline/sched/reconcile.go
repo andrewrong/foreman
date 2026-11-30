@@ -31,6 +31,14 @@ func (s *Scheduler) reconcile(ctx context.Context) (bool, error) {
 			todo = append(todo, st)
 		}
 	}
+	active := map[string]bool{}
+	for _, st := range todo {
+		active[st.ID] = true
+	}
+	for _, st := range waiting {
+		active[st.ID] = active[st.ID] || (st.Reason == "quota" && st.Stage == "merge")
+	}
+	s.prunePolls(active)
 	progressed := false
 	for _, st := range todo {
 		did, err := s.reconcileStep(ctx, st)
@@ -225,9 +233,18 @@ func (s *Scheduler) runIntegrate(ctx context.Context, st stepRow, req reqRow) (*
 	}
 	res, err := p.Integrate.Run(ctx, IntegrateJob{ReqID: req.ID, Title: req.Spec.Title, Body: req.Spec.Goal, PR: row.Number,
 		Call: s.opsCall(req, st), DeadlinePassed: s.deadlinePassed(st), Reruns: row.Reruns,
+		PushedHead: s.pushedHead(st.ID), PollDue: s.pollDue(st, pollCI),
 		MarkRerun: func(ctx context.Context, head string) error { return s.markRerun(ctx, req.ID, head) }})
 	if err != nil {
 		return nil, err
+	}
+	// D-119: a new push or a new pull request restarts the 60s interval.
+	if res.Pushed {
+		s.setPushed(st.ID, pollCI, res.Head)
+		s.pollRestart(st.ID, pollCI)
+	}
+	if res.Polled {
+		s.pollMark(st.ID, pollCI, res.PR != row.Number || (row.Head != "" && res.Head != row.Head))
 	}
 	if res.PR > 0 {
 		if err := s.savePR(ctx, req, res.PR, res.Head); err != nil {
@@ -240,6 +257,9 @@ func (s *Scheduler) runIntegrate(ctx context.Context, st stepRow, req reqRow) (*
 func (s *Scheduler) runMerge(ctx context.Context, st stepRow, req reqRow) (*model.Event, error) {
 	if lease, err := s.leaseFor(ctx, st, req); err != nil || lease == nil {
 		return nil, err // no merge slot / base health yet: never merge without them
+	}
+	if !s.pollDue(st, pollMerge) {
+		return nil, nil // D-119 1: the merge path polls GitHub, at most once per interval
 	}
 	row, err := s.loadPRRow(ctx, req.ID)
 	if err != nil {
@@ -259,6 +279,7 @@ func (s *Scheduler) runMerge(ctx context.Context, st stepRow, req reqRow) (*mode
 	for _, w := range res.Warnings {
 		s.logf("%s", w)
 	}
+	s.pollMark(st.ID, pollMerge, res.Head != "" && res.Head != row.Head)
 	// The head moves under update-branch; the merge pins it and S43 reads it
 	// back as last_reviewed_sha, so it is stored before any event is applied.
 	if res.Head != "" && res.Head != row.Head {

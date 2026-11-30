@@ -44,14 +44,21 @@ type Request struct {
 	// before it is issued (see ctxmd.L1Request).
 	Reruns    map[string]int
 	MarkRerun func(ctx context.Context, head string) error
+	// PushedHead is the head of the last successful push (D-119 2): the
+	// branch is pushed only when its head differs. PollDue says GitHub may be
+	// polled now (D-119 1); when false the call makes no GitHub request.
+	PushedHead string
+	PollDue    bool
 }
 
 // Result is what the call learned. PR and Head are facts for the
 // pull_requests row; Event is nil while L1 is still running.
 type Result struct {
-	PR    int
-	Head  string
-	Event *model.Event
+	PR     int
+	Head   string
+	Event  *model.Event
+	Pushed bool // the branch was pushed this call
+	Polled bool // GitHub was asked about the PR this call
 }
 
 // Run pushes, finds or creates the PR and polls L1 once.
@@ -60,14 +67,21 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if err := env.Integ.Push(ctx, r.ReqID); err != nil {
-		return Result{}, fmt.Errorf("integrate: push: %w", err)
-	}
 	head, err := env.Integ.BranchSHA(ctx, r.ReqID)
 	if err != nil {
 		return Result{}, err
 	}
 	res := Result{PR: r.PR, Head: head}
+	if head != r.PushedHead { // D-119 2: an unchanged head needs no push and no ls-remote
+		if err := env.Integ.Push(ctx, r.ReqID); err != nil {
+			return Result{}, fmt.Errorf("integrate: push: %w", err)
+		}
+		res.Pushed = true
+	}
+	if !r.PollDue {
+		return res, nil
+	}
+	res.Polled = true
 	call := ops.Call{Priority: r.Priority, Caller: r.Caller}
 
 	watch := map[int]bool{}

@@ -206,7 +206,7 @@ func newWorld(t *testing.T) *world {
 }
 
 func (w *world) req(deadlinePassed bool, pr int) Request {
-	return Request{ReqID: "r1", Title: "r1: add b", PR: pr, Priority: gate.P2, DeadlinePassed: deadlinePassed}
+	return Request{ReqID: "r1", Title: "r1: add b", PR: pr, Priority: gate.P2, DeadlinePassed: deadlinePassed, PollDue: true}
 }
 
 func TestIntegrateStagePushesCreatesPRAndPollsL1(t *testing.T) {

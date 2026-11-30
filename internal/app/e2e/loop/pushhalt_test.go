@@ -35,7 +35,7 @@ func TestPushHaltSurvivesRestart(t *testing.T) {
 	Seed(t, app1, e.clk)
 	var moved *integrate.DefaultBranchMovedError
 	for i := 0; i < 60 && moved == nil; i++ {
-		e.clk.Advance(time.Second)
+		e.clk.Advance(5 * time.Second)
 		if _, err := app1.Sched.Tick(context.Background()); err != nil && !errors.As(err, &moved) {
 			t.Fatal(err)
 		}

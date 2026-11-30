@@ -98,6 +98,7 @@ type Scheduler struct {
 	mu     sync.Mutex
 	leases map[string]*gate.Lease // step id -> lease held while the step runs
 	procs  map[string]Proc        // run id -> session started by this process
+	polls  map[string]*pollRec    // step id -> GitHub poll throttle (pollthrottle.go)
 
 	dr *lifecycle.Drafts // the inbox and the owner's intake; built by index
 	pl lifecycle.Planning
@@ -268,8 +269,9 @@ func (s *Scheduler) leaseFree(ctx context.Context, st stepRow) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if st.Stage == "merge" {
+	if st.Stage == "merge" && s.pollDue(st, pollQuota) {
 		s.refreshBase(ctx, req, st)
+		s.pollMark(st.ID, pollQuota, false)
 	}
 	dec, err := s.d.Gate.Acquire(ctx, s.demand(st, req))
 	if err != nil {

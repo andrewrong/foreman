@@ -33,7 +33,7 @@ func TestM1RedBaseHoldsMergeUntilGreen(t *testing.T) {
 
 	tick := func() {
 		t.Helper()
-		clk.Advance(time.Second)
+		clk.Advance(5 * time.Second) // D-119: CI is polled once a minute
 		if _, err := app.Sched.Tick(ctx); err != nil {
 			t.Fatal(err)
 		}

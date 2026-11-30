@@ -78,20 +78,22 @@ func (e *crashEnv) release() {
 	w.Close()
 }
 
-// drive ticks until cond holds, at most 60 times. After each Tick it waits
+// drive ticks until cond holds, at most 150 times, one daemon tick
+// (app.DefaultTick) apart: CI is polled once a minute (D-119). After each Tick it waits
 // for the sessions this daemon started to really exit (a goroutine on
 // os.Process.Wait, no sleeping).
 func (e *crashEnv) drive(app *app.App, cond func() bool) {
 	e.t.Helper()
-	for i := 0; i < 60; i++ {
+	for i := 0; i < 150; i++ {
 		if cond() {
 			return
 		}
+		e.clk.Advance(4 * time.Second)
 		e.tick(app)
 		app.Sched.WaitSessions()
 	}
 	if !cond() {
-		e.t.Fatalf("condition not reached in 60 ticks; events: %v", e.events)
+		e.t.Fatalf("condition not reached in 150 ticks; events: %v", e.events)
 	}
 }
 

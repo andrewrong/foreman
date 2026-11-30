@@ -150,14 +150,21 @@ type IntegrateJob struct {
 	DeadlinePassed     bool
 	Reruns             map[string]int // E-PR.l1_reruns: head sha -> count
 	MarkRerun          func(ctx context.Context, head string) error
+	// PushedHead is the head of the last successful push; the stage pushes
+	// only when the branch head differs (D-119 2). PollDue is the throttle's
+	// answer: without it the stage makes no GitHub request (D-119 1).
+	PushedHead string
+	PollDue    bool
 }
 
 // IntegrateResult is what the integrate stage learned; Event is nil when
 // there is nothing to report yet.
 type IntegrateResult struct {
-	PR    int
-	Head  string
-	Event *model.Event
+	PR     int
+	Head   string
+	Event  *model.Event
+	Pushed bool // the branch was pushed (Head is what was pushed)
+	Polled bool // GitHub was polled
 }
 
 // IntegrateStage pushes the requirement branch, finds or opens the pull

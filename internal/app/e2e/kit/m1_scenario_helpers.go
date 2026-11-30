@@ -138,6 +138,10 @@ func (s *Scenario) Until(max int, what string, cond func() bool) {
 		if cond() {
 			return
 		}
+		// D-119: GitHub is polled at most once a minute per step; waiting for
+		// it takes simulated time, so a loop iteration is one daemon tick
+		// (app.DefaultTick) rather than one second.
+		s.Clk.Advance(app.DefaultTick - time.Second)
 		s.Tick()
 	}
 	if !cond() {
