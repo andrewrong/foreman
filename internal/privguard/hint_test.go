@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// D-142 1: the refusal a coder sees says what each rule matches and how to fix
+// D-160 1: the refusal a coder sees says what each rule matches and how to fix
 // it, and still holds no matched text.
 func TestPrivguardRefusalExplainsRules(t *testing.T) {
 	digest := strings.Repeat("9a3f", 16) // 64 hex characters, built at run time

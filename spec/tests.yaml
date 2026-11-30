@@ -487,14 +487,27 @@ tests:
   - D-118
 - name: test:privacy-repeat-asks-owner
   covers:
-  - D-142
+  - D-160
   - state-machine:S50d
 - name: test:privacy-repeat-restated-to-coder
   covers:
-  - D-142
+  - D-160
+- name: test:privacy-resume-rechecks-first
+  covers:
+  - D-160
+  - state-machine:S50d
 - name: test:privguard-binary-rejected
   covers:
   - privguard:P3
+- name: test:privguard-checksum-does-not-hide-other-match
+  covers:
+  - D-160
+- name: test:privguard-checksum-key-limits
+  covers:
+  - D-160
+- name: test:privguard-checksum-key-passes
+  covers:
+  - D-160
 - name: test:privguard-commit-metadata
   covers:
   - privguard:P4
@@ -506,7 +519,7 @@ tests:
   - privguard:P1
 - name: test:privguard-refusal-explains-rules
   covers:
-  - D-142
+  - D-160
 - name: test:profile-selected-by-extension
   covers:
   - D-020

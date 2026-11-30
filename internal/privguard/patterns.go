@@ -43,7 +43,7 @@ func builtinRules() []rule {
 			`(?:^|[^\w.-])((?:localhost|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}):\d{2,5})\b`),
 			keep: notFileLine},
 		{rule: RuleIdentity, kind: "chat-id", re: regexp.MustCompile(`(?:^|[^\w])(-100\d{9,})\b`)},
-		{rule: RuleIdentity, kind: "long-hex", re: regexp.MustCompile(`\b[0-9A-Fa-f]{32,}\b`), keep: notRepeated},
+		{rule: RuleIdentity, kind: "long-hex", re: regexp.MustCompile(`\b[0-9A-Fa-f]{32,}\b`), keep: keepLongHex},
 		{rule: RuleIdentity, kind: "long-base64", re: regexp.MustCompile(
 			`(?:^|[^A-Za-z0-9+/_=-])([A-Za-z0-9+/_-]{40,}={0,2})`), keep: looksRandom},
 	}

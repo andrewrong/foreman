@@ -10,7 +10,7 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
-// D-142 2: when the requirement was already refused by privguard for the same
+// D-160 2: when the requirement was already refused by privguard for the same
 // file and rule, the coder's next context restates it; a first refusal and a
 // refusal of another file carry no restatement.
 func TestPrivacyRepeatRestatedToCoder(t *testing.T) {
