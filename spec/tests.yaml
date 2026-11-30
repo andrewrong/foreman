@@ -166,6 +166,21 @@ tests:
 - name: test:digest-redacts-only-secrets
   covers:
   - D-132
+- name: test:digest-reports-doc-lag-and-drift
+  covers:
+  - D-143
+- name: test:doc-drift-finds-missing-paths
+  covers:
+  - D-143
+- name: test:doc-drift-finds-superseded-refs
+  covers:
+  - D-143
+- name: test:doc-drift-repo-clean
+  covers:
+  - D-143
+- name: test:docs-status-from-tracked-mirror
+  covers:
+  - D-143
 - name: test:effects-all-executed
   covers:
   - D-070
@@ -326,6 +341,9 @@ tests:
 - name: test:merge-cleans-up
   covers:
   - D-094
+- name: test:merges-since-counts-merges-after-the-last-doc-commit
+  covers:
+  - D-143
 - name: test:module-deps
   covers:
   - C-04

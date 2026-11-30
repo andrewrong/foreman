@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/andrewrong/foreman/internal/workspace/git"
 )
 
 // Reading the default branch of the mirror without a checkout (onboarding,
@@ -31,6 +33,30 @@ func (m *Mirror) TreeFiles(ctx context.Context, sha string) ([]string, error) {
 		}
 	}
 	return files, nil
+}
+
+// MergesSince counts the merge commits on the first-parent line of
+// refs/heads/<branch> that came after the newest commit touching path, or all
+// of them when no commit ever touched it (D-143: how far a document lags the
+// merges that should have updated it).
+func (m *Mirror) MergesSince(ctx context.Context, branch, path string) (int, error) {
+	if err := git.ValidateName(branch); err != nil {
+		return 0, err
+	}
+	ref := "refs/heads/" + branch
+	last, err := m.r.Line(ctx, m.Dir, "log", "--first-parent", "-n", "1", "--format=%H", "--end-of-options", ref, "--", path)
+	if err != nil {
+		return 0, err
+	}
+	rng := ref
+	if last != "" {
+		rng = last + ".." + ref
+	}
+	out, err := m.r.Run(ctx, m.Dir, "log", "--first-parent", "--merges", "--format=%H", "--end-of-options", rng)
+	if err != nil {
+		return 0, err
+	}
+	return len(strings.Fields(out)), nil
 }
 
 // Blob returns the content of path at commit sha.

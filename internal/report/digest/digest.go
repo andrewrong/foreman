@@ -54,6 +54,9 @@ type Digester struct {
 	// Quota returns the model quota windows; nil or empty when there is no
 	// reading.
 	Quota func(ctx context.Context) []Quota
+	// Docs reports how far foreman's plan lags the merges and which documents
+	// drifted from the code (D-143); nil, or a nil result, adds nothing.
+	Docs func(ctx context.Context) *DocStatus
 	// Send delivers the text; Quiet reports whether the owner's quiet window is
 	// active at a time (nil: never); Redact replaces lines that must not leave
 	// the machine and says how many (nil: leaves the text alone). An error from
@@ -131,7 +134,11 @@ func (d *Digester) Build(ctx context.Context) (string, error) {
 	if d.Quota != nil {
 		q = d.Quota(ctx)
 	}
-	text := render(now.In(d.loc()), facts, q)
+	var docs *DocStatus
+	if d.Docs != nil {
+		docs = d.Docs(ctx)
+	}
+	text := render(now.In(d.loc()), facts, q, docsText(docs))
 	if d.Redact != nil {
 		var n int
 		var err error

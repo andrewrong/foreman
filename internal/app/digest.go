@@ -9,6 +9,7 @@ import (
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/report/digest"
+	"github.com/andrewrong/foreman/internal/spec/lint"
 )
 
 // TermsPath is the owner's sensitive-terms list under home (CF-13).
@@ -74,6 +75,7 @@ func (a *App) SetupDigest(cfg Config, n *notifyRun) (*digest.Digester, error) {
 		d.Tracking[t.Name] = true
 	}
 	d.Quota = a.quotaWindows
+	d.Docs = a.docsStatus
 	return d, nil
 }
 
@@ -91,6 +93,44 @@ func (a *App) quotaWindows(ctx context.Context) []digest.Quota {
 		out = append(out, digest.Quota{Name: l.Resource, Remaining: l.Remaining, ResetsAt: l.ResetsAt})
 	}
 	return out
+}
+
+// foremanProject is the tracking-only project that is foreman's own
+// repository (D-124 2).
+const foremanProject = "foreman"
+
+// docsStatus is digest.Digester.Docs (D-143): merges on the tracked branch
+// since docs/dev/plan.md last changed, and the doc drift of its newest commit,
+// both read from the mirror. Nil when foreman is not tracked or a read fails.
+func (a *App) docsStatus(ctx context.Context) *digest.DocStatus {
+	for _, t := range a.Tracked {
+		if t.Name != foremanProject {
+			continue
+		}
+		st, err := docsOf(ctx, t)
+		if err != nil && a.log != nil {
+			a.log.Warn("digest: docs: " + err.Error())
+		}
+		return st
+	}
+	return nil
+}
+
+func docsOf(ctx context.Context, t *Tracked) (*digest.DocStatus, error) {
+	lag, err := t.Mirror.MergesSince(ctx, t.Branch, lint.PlanDoc)
+	if err != nil {
+		return nil, err
+	}
+	sha, err := t.Mirror.BranchSHA(ctx, t.Branch)
+	if err != nil {
+		return nil, err
+	}
+	files, err := t.Mirror.TreeFiles(ctx, sha)
+	if err != nil {
+		return nil, err
+	}
+	read := func(p string) (string, error) { return t.Mirror.Blob(ctx, sha, p) }
+	return &digest.DocStatus{Lag: lag, Drift: lint.DocDrift(lint.Tree{Files: files, Read: read})}, nil
 }
 
 // tickDigest runs the digest check once per scheduler round. A failure is

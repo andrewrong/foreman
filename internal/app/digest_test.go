@@ -376,3 +376,42 @@ func TestDigestRedactsOnlySecrets(t *testing.T) {
 		t.Fatalf("status text %q (%d lines), err %v", out, n, err)
 	}
 }
+
+// D-143: the app reads merges-since-plan.md and the doc drift of the tracked
+// branch from the mirror.
+func TestDocsStatusFromTrackedMirror(t *testing.T) {
+	r := newDigestRig(t, "")
+	run := func(args ...string) {
+		t.Helper()
+		if _, err := r.g.Run(r.ctx, r.work, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put := func(name, body string) {
+		t.Helper()
+		p := filepath.Join(r.work, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		run("add", "-A")
+		run("commit", "-m", "change "+name)
+	}
+	put("docs/dev/plan.md", "plan, see internal/gone/old.go\n")
+	for _, b := range []string{"t1", "t2"} {
+		run("checkout", "-b", b)
+		put(b+".txt", b)
+		run("checkout", "dev/v1")
+		run("merge", "--no-ff", "-m", "merge "+b, b)
+	}
+	run("push", r.remote, "HEAD:refs/heads/dev/v1")
+	if err := r.tracked.Mirror.Update(r.ctx); err != nil {
+		t.Fatal(err)
+	}
+	st, err := docsOf(r.ctx, r.tracked)
+	if err != nil || st.Lag != 2 || len(st.Drift) != 1 || !strings.Contains(st.Drift[0], "internal/gone/old.go") {
+		t.Fatalf("docs status = %+v, err %v; want lag 2 and one drift on internal/gone/old.go", st, err)
+	}
+}
