@@ -818,3 +818,11 @@ decisions:
     statement: "会话的 context.md 末尾写明运行目录的绝对路径，并说明 result.json、plan.json、draft.json、reply.md 写在那里而不是仓库里。原因：提示词只说\"写在 run directory\"，环境里也没有任何变量指出它；owner 首次从 Telegram 提需求时 intake 会话把 draft.json 写进了仓库副本，foreman 报 draft.json missing"
     enforced_by: "test:context-names-run-directory"
     status: active
+
+  - id: D-122
+    date: 2026-11-30
+    statement: "（owner 2026-11-30）foreman 经 Telegram 找 owner 时（intake 的提问、救援的 ask_owner），owner 做的是选择，不是验证：会话能查到的事实（代码、历史、可读的日志与数据）自己查；查不到的事实写成 unknowns，由开发或部署后验证，不让 owner 去执行查询、看日志或查资料。提问必须让 owner 不做调研就能回答：问题、现状、基本原因、两到三个方案及优缺点、推荐方案。查不到的生产数据今后由诊断器提供：程序确定、可配置的只读权限（读日志、读数据），AI 只在其结果上分析；模型会话本身不持有凭据与数据访问权限（模型不可控，即使有限制），由程序代为读取、脱敏后交给模型（诊断器另立决定，见 docs/dev/plan.md）。当前落点：intake.go 的 How to draft 与 prompts/rescuer.md"
+    enforced_by: "none"
+    coverage:
+      D-122: "none: 提示词规则，模型行为无法用确定性测试判定；诊断器落地时补测试"
+    status: active
