@@ -103,7 +103,7 @@ var stepRows = []stepRow{
 	{ID: "S20", Event: "hold_drop", States: []string{"waiting"}, Reason: "hold", Types: []string{"build", "find_cause", "fix", "integrate"}, Stages: nil,
 		Guard: nil, To: target{"dropped", "", ""}, Effects: nil},
 	{ID: "S21", Event: "rescue_decision", States: []string{"waiting"}, Reason: "rescue", Types: []string{"build", "find_cause", "fix", "integrate"}, Stages: nil,
-		Guard: []guard{{"decision", "retry"}}, To: target{"queued", "first_stage", ""}, Effects: []string{"grant_one:check_fail,review_rounds,merge_conflict,silent", "inject_guidance"}},
+		Guard: []guard{{"decision", "retry"}}, To: target{"queued", "first_stage", ""}, Effects: []string{"grant_one:check_fail,review_rounds,merge_conflict,silent", "fix_step_l1", "inject_guidance"}},
 	{ID: "S22", Event: "rescue_decision", States: []string{"waiting"}, Reason: "rescue", Types: []string{"build", "find_cause", "fix", "integrate"}, Stages: nil,
 		Guard: []guard{{"decision", "drop_step"}}, To: target{"dropped", "", ""}, Effects: nil},
 	{ID: "S23", Event: "rescue_decision", States: []string{"waiting"}, Reason: "rescue", Types: []string{"build", "find_cause", "fix", "integrate"}, Stages: nil,

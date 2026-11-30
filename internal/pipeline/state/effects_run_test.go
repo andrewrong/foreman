@@ -263,17 +263,18 @@ func TestParkedReminderRepeats(t *testing.T) {
 	if e.hold("R-t-1") != "owner" || srs != "active" || parked != 0 || hd != "" {
 		t.Errorf("hold %s repo %s parked %d hold_deadline %q: the requirement must stay held, unparked, without a further deadline", e.hold("R-t-1"), srs, parked, hd)
 	}
-	if e.count(`SELECT COUNT(*) FROM notify_queue WHERE kind = 'notify'`) != 1 {
-		t.Error("the ask deadline did not send one reminder")
+	if e.count(`SELECT COUNT(*) FROM notify_queue WHERE kind = 'notify'`) != 0 {
+		t.Error("a technical hold (H7) got an owner reminder (D-110 2)")
 	}
 	// a parked requirement left over from before D-153 is reminded again and again
+	e.exec(`UPDATE asks SET h_item = 'H1' WHERE req_id = 'R-t-1'`)                   // test setup only: an owner-facing ask
 	e.exec(`UPDATE requirements SET hold = 'parked', parked = 1 WHERE id = 'R-t-1'`) // test setup only
 	wantRow(t, e.transitionReq("R-t-1", Event{Name: "deadline_passed"}).RowID, "H18")
 	e.read(`SELECT COALESCE(hold_deadline, '') FROM requirements WHERE id = 'R-t-1'`, nil, &hd)
 	if want := fmtTime(e.clk.Now().Add(24 * time.Hour)); hd != want {
 		t.Errorf("parked hold_deadline %q, want now+1d %q", hd, want)
 	}
-	if e.count(`SELECT COUNT(*) FROM notify_queue WHERE kind = 'notify'`) != 2 {
+	if e.count(`SELECT COUNT(*) FROM notify_queue WHERE kind = 'notify'`) != 1 {
 		t.Error("the parked deadline did not remind")
 	}
 	// H14 from parked: the ask is still answerable and resume unparks.
@@ -349,5 +350,29 @@ func TestInfraLadderHoldsAtCapWithNotice(t *testing.T) {
 	}
 	if e.count(`SELECT COUNT(*) FROM notify_queue WHERE kind = 'hold_notice'`) != 1 {
 		t.Error("no Chinese hold notice at the cap")
+	}
+}
+
+// test:ask-reminder-owner-only (D-153, D-110 2): the 4h reminder goes to
+// owner-facing asks once; an H5/H7 ask is for the development session and
+// queues no Telegram reminder.
+func TestAskReminderOwnerOnly(t *testing.T) {
+	run := func(t *testing.T, hitem string) int {
+		e := newEnv(t)
+		e.req("R-t-1")
+		st := e.step("R-t-1", model.StepBuild, model.StateRunning, model.StageCode,
+			func(s *model.Step) { s.Counters = model.Counters{"infra": 4} })
+		e.transition(st, Event{Name: "infra"})
+		e.exec(`UPDATE asks SET h_item = ? WHERE req_id = 'R-t-1'`, hitem) // test setup only
+		wantRow(t, e.transitionReq("R-t-1", Event{Name: "deadline_passed"}).RowID, "H17")
+		return e.count(`SELECT COUNT(*) FROM notify_queue WHERE kind = 'notify'`)
+	}
+	if n := run(t, "H1"); n != 1 {
+		t.Errorf("owner-facing ask: %d reminders, want 1", n)
+	}
+	for _, h := range []string{"H5", "H7"} {
+		if n := run(t, h); n != 0 {
+			t.Errorf("%s: %d reminders, want 0", h, n)
+		}
 	}
 }

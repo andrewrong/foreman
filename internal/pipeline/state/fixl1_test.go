@@ -55,3 +55,34 @@ func TestRescueRetryWithoutL1FailureReleases(t *testing.T) {
 		t.Errorf("%d fix steps created without an L1 failure", n)
 	}
 }
+
+// test:step-rescue-retry-after-l1-makes-fix-step (D-156): the same for the
+// step-level rescue (S21): an integrate step with an open check finding and no
+// live fix step waits for a new fix step instead of re-watching the head; with
+// nothing to fix it goes back to check as before.
+func TestStepRescueRetryAfterL1MakesFixStep(t *testing.T) {
+	setup := func(t *testing.T, id string, withFinding bool) (*env, string) {
+		e := newEnv(t)
+		e.req(id)
+		integ := e.step(id, model.StepIntegrate, model.StateWaiting, model.StageCheck, func(s *model.Step) { s.Reason = "ci" })
+		e.transition(integ, Event{Name: "l1_fail", FailingTests: []string{"lint.ratchet"}, LogTail: "ratchet: file too long"})
+		if !withFinding {
+			e.exec(`DELETE FROM findings`)
+		}
+		e.exec(`UPDATE steps SET state = 'done' WHERE type = 'fix'`)
+		e.exec(`UPDATE steps SET state = 'waiting', stage = 'check', reason = 'rescue' WHERE id = ?`, integ)
+		return e, integ
+	}
+	retry := Event{Name: "rescue_decision", Decision: "retry", Guidance: "split the file under the ratchet limit"}
+	e, integ := setup(t, "R-t-42", true)
+	wantRow(t, e.transition(integ, retry).RowID, "S21")
+	wantInfo(t, e.info(integ), "waiting", "check", "fix")
+	var guidance string
+	e.read(`SELECT guidance FROM steps WHERE fix_for = ? AND state = 'queued'`, []any{integ}, &guidance)
+	if guidance != retry.Guidance {
+		t.Errorf("fix step guidance %q, want the rescuer's", guidance)
+	}
+	e2, integ2 := setup(t, "R-t-43", false)
+	wantRow(t, e2.transition(integ2, retry).RowID, "S21")
+	wantInfo(t, e2.info(integ2), "queued", "check", "")
+}

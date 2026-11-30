@@ -65,7 +65,7 @@ var keyTable = []keyRow{
 	{"role.*.effort", "roles.toml", "string", "unset", "CF-02", ""},
 	{"role.*.max_tokens", "roles.toml", "int", "unset", "CF-02, PP-5", ""},
 	{"role.*.max_turns", "roles.toml", "int", "unset", "D-155, PP-5", ""},
-	{"role.reviewer.max_turns", "roles.toml", "int", "8", "D-155", ""},
+	{"role.reviewer.max_turns", "roles.toml", "int", "60", "D-157", ""},
 	{"chat_id", "notify.toml", "int", "unset", "CF-08, D-098", ""},
 	{"quiet_start", "notify.toml", "string", "unset", "CF-08", ""},
 	{"quiet_end", "notify.toml", "string", "unset", "CF-08", ""},

@@ -19,7 +19,6 @@ import (
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 	"github.com/andrewrong/foreman/internal/workspace/git"
 	wsintegrate "github.com/andrewrong/foreman/internal/workspace/integrate"
-	"github.com/andrewrong/foreman/internal/workspace/session"
 )
 
 // Env is what the stage needs.
@@ -32,7 +31,9 @@ type Env struct {
 	Check privguard.Checker
 	// Mirror, if set, lets the stage merge the default branch into the
 	// requirement branch before the first send (D-154); nil skips it.
-	Mirror *session.Mirror
+	Mirror interface {
+		Update(ctx context.Context) error
+	}
 }
 
 // Request is one reconcile of a waiting(ci) integrate step.

@@ -142,7 +142,7 @@ keys:
   - { key: "role.*.effort",                           file: roles.toml,   type: string,   default: "unset",  source: CF-02, note: "不设置时由 harness 决定" }
   - { key: "role.*.max_tokens",                       file: roles.toml,   type: int,      default: "unset",  source: "CF-02, PP-5", note: "不设置时只由 max_turns 与 timeout 约束" }
   - { key: "role.*.max_turns",                        file: roles.toml,   type: int,      default: "unset",  source: "D-155, PP-5", note: "不设置时用 harness 默认（60 轮）；reviewer 默认 8" }
-  - { key: role.reviewer.max_turns,                   file: roles.toml,   type: int,      default: "8",      source: "D-155", note: "评审包已含 diff、检查结果与引用位置；评审只做判断，不探索仓库" }
+  - { key: role.reviewer.max_turns,                   file: roles.toml,   type: int,      default: "60",     source: "D-157", note: "与 harness 默认相同：被上限截断的评审会作废重跑，所以上限暂不收紧；上限与 usage 的 turns 同为结果事件的 num_turns" }
   # notify.toml（D-098 ⑤；bot token 不在此文件，D-026）
   - { key: chat_id,                                   file: notify.toml,  type: int,      default: "unset", source: "CF-08, D-098", note: "owner 的 Telegram chat；不设置表示通知与 intake 都关闭，设置后只接受这个 chat" }
   - { key: quiet_start,                               file: notify.toml,  type: string,   default: "unset", source: "CF-08", note: "HH:MM；与 quiet_end 同时设置，免打扰窗口内的通知排队，窗口外发出" }

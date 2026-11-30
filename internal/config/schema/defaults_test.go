@@ -126,12 +126,12 @@ func TestConfigOwnerKeysRequired(t *testing.T) {
 	}
 }
 
-// test:reviewer-turn-budget-default (D-155): the reviewer has a small turn
-// budget from the keys table; other roles keep the harness default (0).
+// test:reviewer-turn-budget-default (D-155): the reviewer turn budget equals the harness
+// default (60, D-157) from the keys table; other roles leave it unset (0).
 func TestReviewerTurnBudgetDefault(t *testing.T) {
 	roles := DefaultRoles()
-	if got := roles["reviewer"].MaxTurns; got != 8 {
-		t.Errorf("reviewer max_turns = %d, want 8", got)
+	if got := roles["reviewer"].MaxTurns; got != 60 {
+		t.Errorf("reviewer max_turns = %d, want 60", got)
 	}
 	if got := roles["coder"].MaxTurns; got != 0 {
 		t.Errorf("coder max_turns = %d, want the harness default (0)", got)

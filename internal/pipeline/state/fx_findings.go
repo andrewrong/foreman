@@ -147,19 +147,9 @@ func fxAddFixStep(c *txc, _ string) error {
 	if len(c.newFindings) == 0 {
 		return fmt.Errorf("add_fix_step: no findings written before it")
 	}
-	var seq int
-	if err := c.tx.QueryRowContext(c.ctx, `SELECT COALESCE(MAX(seq), 0) + 1 FROM steps WHERE req_id = ?`, c.req.id).Scan(&seq); err != nil {
-		return err
-	}
 	var problem string
 	if err := c.tx.QueryRowContext(c.ctx, `SELECT problem FROM findings WHERE id = ?`, c.newFindings[0]).Scan(&problem); err != nil {
 		return err
 	}
-	goal := truncRunes(fmt.Sprintf("fix for %s: %s", in.id, problem), 300)
-	_, err := c.tx.ExecContext(c.ctx, `INSERT INTO steps (id, req_id, seq, type, code_role, goal, acceptance,
-		depends_on, touches, state, stage, deadline, counters, fix_for)
-		VALUES (?, ?, ?, 'fix', 'coder', ?, ?, '[]', ?, 'queued', 'code', ?, '{}', ?)`,
-		fmt.Sprintf("%s/S%d", c.req.id, seq), c.req.id, seq, goal, jsonText(c.newFindings),
-		jsonText(in.touches), fmtTime(c.now.Add(c.e.cfg.Deadlines.Queued)), in.id)
-	return err
+	return c.insertFix(in.id, jsonText(in.touches), c.newFindings, problem, "")
 }

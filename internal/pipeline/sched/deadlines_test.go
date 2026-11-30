@@ -162,8 +162,8 @@ func TestAskReminderFiresOnce(t *testing.T) {
 	clk.Advance(48 * time.Hour)
 	tick(t, s)
 	tick(t, s)
-	if n := notices(t, s, "notify"); n != 1 {
-		t.Errorf("%d reminders, want exactly 1", n)
+	if n := notices(t, s, "notify"); n != 0 {
+		t.Errorf("%d reminders, want none: an H7 ask is for the development session (D-110 2)", n)
 	}
 	if h := reqHold(t, s); h != "owner" {
 		t.Errorf("hold = %s, the requirement must stay held for the owner", h)

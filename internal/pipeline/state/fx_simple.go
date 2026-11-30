@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // subjectStep is the step a step-level effect applies to: the transitioning
@@ -267,6 +268,12 @@ func fxAlertStarved(c *txc, _ string) error {
 func fxRemindOwner(c *txc, _ string) error {
 	if c.req.hold == HoldOwner {
 		c.req.holdDeadline, c.req.dirty = "", true
+	}
+	// An open ask of a technical hold (H5, H7) is for the development session,
+	// never the owner's Telegram (D-110 2): no reminder is queued for it.
+	var dev int
+	if err := c.tx.QueryRowContext(c.ctx, `SELECT COUNT(*) FROM asks WHERE req_id = ? AND status = 'open' AND h_item IN `+model.DevHoldsSQL(), c.req.id).Scan(&dev); err != nil || dev > 0 {
+		return err
 	}
 	return c.enqueue("notify", c.req.id, fmt.Sprintf("需求 %s 还在等你的回答（已等待 %s 以上）；回答前它保持暂停，不会被自动放弃", c.req.id, c.e.cfg.Deadlines.AskReminder))
 }

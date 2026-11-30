@@ -98,6 +98,9 @@ tests:
 - name: test:ask-reminder-fires-once
   covers:
   - D-153
+- name: test:ask-reminder-owner-only
+  covers:
+  - D-157
 - name: test:backup-rotation
   covers:
   - D-047
@@ -632,6 +635,7 @@ tests:
 - name: test:reviewer-turn-budget-default
   covers:
   - D-155
+  - D-157
 - name: test:run-config-snapshot
   covers:
   - C-13
@@ -774,6 +778,9 @@ tests:
 - name: test:step-and-run-end-together
   covers:
   - D-151
+- name: test:step-rescue-retry-after-l1-makes-fix-step
+  covers:
+  - D-158
 - name: test:step-resume-leaves-infra-backoff
   covers:
   - D-151
