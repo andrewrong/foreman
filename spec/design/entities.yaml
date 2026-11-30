@@ -120,6 +120,7 @@ entities:
       - { name: reason, type: "waiting：enum deps|quota|infra|access|rescue|hold|ci|fix；dropped：自由文本", required_when: "state ∈ {waiting, dropped}" }
       - { name: deadline, type: time, required_when: "state ∈ {queued, running, waiting}" }
       - { name: counters, type: Counters, required: true }
+      - { name: last_error, type: string, required: false, note: "D-151：最近一次处理器错误的签名（tick_error 写入，tick_ok 与结果事件清空）；与 counters.tick_errors 一起判断「同一错误第 2 次」" }
       - { name: session_repo, type: string, required: false, note: "v1 为空（使用需求的会话仓库）；phase: v2 并行时为步骤的临时会话仓库" }
       - { name: commit, type: string, required: false, note: "done 时为合回需求分支后的单个 commit sha" }
       - { name: last_reviewed_sha, type: string, required: false, note: "work 步骤增量 review 的起点（S42/S52 写入）；integrate 步骤用 E-PR.last_reviewed_sha（S29/S43 写入）" }

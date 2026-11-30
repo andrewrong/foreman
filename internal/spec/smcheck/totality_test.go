@@ -47,7 +47,7 @@ func TestOutcomeTotalityHolesAreReported(t *testing.T) {
 		wantErrors(t, got, "event without an outcome class: hold_drop")
 	})
 	t.Run("waiting(ci) handler error is not swallowed", func(t *testing.T) {
-		got := checkWith(t, dropLine(`- { states: [waiting], reasons: [ci], events: [infra]`))
+		got := checkWith(t, chain(dropLine(`- { id: S100,`), dropLine(`- { id: S101,`)))
 		wantErrors(t, got, "uncovered: waiting/check/integrate/ci event=infra")
 	})
 }

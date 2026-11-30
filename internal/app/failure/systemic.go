@@ -119,10 +119,22 @@ func systemicText(sig string, runs []sched.RunFailure, lastErr string) string {
 // signature, at once. The step retries by itself once the error is gone. The
 // set is in memory, so a restart may repeat the message.
 func (s *Systemic) recordTickError(f sched.RunFailure) (text string, handled bool) {
+	if reason, ok := strings.CutPrefix(f.Detail, model.NeedsActionPrefix); ok { // D-151
+		return s.once(f, reason+"\n处理好之后运行 foreman resume 继续（或 foreman cancel 放弃）；这个错误不会自己消失，所以没有重试。"), true
+	}
 	msg, ok := strings.CutPrefix(f.Detail, model.TickErrorPrefix)
 	if !ok {
 		return "", false
 	}
+	excerpt := strings.Join(strings.Fields(msg), " ")
+	if r := []rune(excerpt); len(r) > maxExcerpt {
+		excerpt = string(r[:maxExcerpt]) + "…"
+	}
+	return s.once(f, fmt.Sprintf("步骤 %s 连续两次出错，已暂停并按退避重试：\n%s\n原因解除后会自动继续；若错误是缺少工具，请按提示安装（foremand 不会自己安装）。也可用 foreman resume 处理。", f.StepID, excerpt)), true
+}
+
+// once returns text the first time a step and signature are reported, "" after.
+func (s *Systemic) once(f sched.RunFailure, text string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.tickSeen == nil {
@@ -130,12 +142,8 @@ func (s *Systemic) recordTickError(f sched.RunFailure) (text string, handled boo
 	}
 	key := f.StepID + " " + f.Signature
 	if s.tickSeen[key] {
-		return "", true
+		return ""
 	}
 	s.tickSeen[key] = true
-	excerpt := strings.Join(strings.Fields(msg), " ")
-	if r := []rune(excerpt); len(r) > maxExcerpt {
-		excerpt = string(r[:maxExcerpt]) + "…"
-	}
-	return fmt.Sprintf("步骤 %s 连续两次出错，已暂停并按退避重试：\n%s\n原因解除后会自动继续；若错误是缺少工具，请按提示安装（foremand 不会自己安装）。也可用 foreman resume 处理。", f.StepID, excerpt), true
+	return text
 }

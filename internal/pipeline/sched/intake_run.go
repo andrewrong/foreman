@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -31,15 +32,19 @@ func (s *Scheduler) intake(ctx context.Context) (bool, error) {
 		return started, err
 	}
 	runs, err := dr.OpenRuns(ctx, s.opens)
-	progressed := started
-	for i := 0; err == nil && i < len(runs); i++ {
-		var did bool
-		if did, err = s.reconcileIntake(ctx, runs[i], reply); err != nil {
-			err = fmt.Errorf("sched: intake run %s of %s: %w", runs[i].ID, runs[i].ReqID, err)
-		}
-		progressed = progressed || did
+	if err != nil {
+		return started, err
 	}
-	return progressed, err
+	progressed := started
+	var errs []error // one draft's failing Run does not hold the other drafts back (D-151)
+	for _, run := range runs {
+		did, err := s.reconcileIntake(ctx, run, reply)
+		progressed = progressed || did
+		if err != nil {
+			errs = append(errs, fmt.Errorf("sched: intake run %s of %s: %w", run.ID, run.ReqID, err))
+		}
+	}
+	return progressed, errors.Join(errs...)
 }
 
 // reconcileIntake runs the reconciler action of one intake Run: lease, a

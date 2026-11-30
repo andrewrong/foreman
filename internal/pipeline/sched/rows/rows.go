@@ -25,6 +25,7 @@ type Step struct {
 	Deadline              time.Time // zero when none
 	LastReviewed          string
 	FixFor                string // fix step: the integrate step it repairs
+	TickErrors            int    // counters.tick_errors: handler errors in a row (D-151)
 }
 
 // Req is the part of a requirement the scheduler reads.
@@ -41,13 +42,13 @@ type Run struct {
 	ID, Role, Status, Model string
 }
 
-const StepColumns = `id, req_id, seq, type, goal, state, stage, reason, acceptance, depends_on, deadline, last_reviewed_sha, fix_for`
+const StepColumns = `id, req_id, seq, type, goal, state, stage, reason, acceptance, depends_on, deadline, last_reviewed_sha, fix_for, counters`
 
 func ScanStep(sc interface{ Scan(...any) error }) (Step, error) {
 	var s Step
 	var reason, deadline, last, fixFor sql.NullString
-	var acc, deps string
-	if err := sc.Scan(&s.ID, &s.ReqID, &s.Seq, &s.Type, &s.Goal, &s.State, &s.Stage, &reason, &acc, &deps, &deadline, &last, &fixFor); err != nil {
+	var acc, deps, counters string
+	if err := sc.Scan(&s.ID, &s.ReqID, &s.Seq, &s.Type, &s.Goal, &s.State, &s.Stage, &reason, &acc, &deps, &deadline, &last, &fixFor, &counters); err != nil {
 		return s, err
 	}
 	s.Reason, s.LastReviewed, s.FixFor = reason.String, last.String, fixFor.String
@@ -58,6 +59,11 @@ func ScanStep(sc interface{ Scan(...any) error }) (Step, error) {
 		}
 		s.Deadline = t
 	}
+	var cs map[string]int
+	if err := json.Unmarshal([]byte(counters), &cs); err != nil {
+		return s, err
+	}
+	s.TickErrors = cs["tick_errors"]
 	if err := json.Unmarshal([]byte(acc), &s.Acceptance); err != nil {
 		return s, err
 	}

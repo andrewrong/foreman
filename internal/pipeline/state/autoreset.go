@@ -16,7 +16,13 @@ func resultEvents() []string {
 // on any result that is not infra. It runs before the row's effects, so an
 // inc: of the same row is not undone.
 func (c *txc) autoResetCounters() {
-	if c.step == nil || !slices.Contains(resultEvents(), c.ev.Name) {
+	if c.step == nil {
+		return
+	}
+	if n := c.ev.Name; slices.Contains(resultEvents(), n) || n == "ci_progress" || n == "lease_wait" {
+		c.step.counters["tick_errors"], c.step.lastError = 0, "" // the handler worked (D-151)
+	}
+	if !slices.Contains(resultEvents(), c.ev.Name) {
 		return
 	}
 	if c.ev.Name != "bad_result" {
@@ -33,4 +39,21 @@ func (c *txc) closeOnL1Pass() error {
 		return nil
 	}
 	return c.closeFindings("check")
+}
+
+// trackError keeps the persisted repeat count of handler errors (D-151): a
+// tick_error with another signature than the last starts the count over, and
+// tick_ok (the handler worked this Tick) clears it. Both are written even
+// though tick_ok is an ignored event.
+func (c *txc) trackError() error {
+	s, ev := c.step, c.ev
+	switch {
+	case ev.Name == "tick_ok" && (s.lastError != "" || s.counters["tick_errors"] > 0):
+		s.counters["tick_errors"], s.lastError = 0, ""
+	case ev.Name == "tick_error" && s.lastError != ev.ErrSig:
+		s.counters["tick_errors"], s.lastError = 0, ev.ErrSig
+	default:
+		return nil
+	}
+	return c.saveStep(s)
 }

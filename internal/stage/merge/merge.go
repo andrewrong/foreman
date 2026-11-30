@@ -106,7 +106,8 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 		return res, nil
 	}
 	if pr.State != "open" {
-		return res, fmt.Errorf("merge: PR %d is %s and not merged", r.PR, pr.State)
+		return res, model.NeedsAction("合并时发现 pull request 已被关闭且没有合并；请确认是否被手动关闭，需要的话重开，处理好之后用 foreman resume 继续",
+			fmt.Errorf("merge: PR %d is %s and not merged", r.PR, pr.State))
 	}
 	ev, ok, err := guarded(ctx, env, r, call, pr)
 	if err != nil {
@@ -279,7 +280,8 @@ func Merge(ctx context.Context, env Env, call ops.Call, pr int, head string) (*m
 		return &model.Event{Name: model.EventMerged, PR: pr, Head: head}, nil
 	}
 	if p.State != "open" {
-		return nil, fmt.Errorf("merge: PR %d is %s and not merged", pr, p.State)
+		return nil, model.NeedsAction("合并时发现 pull request 已被关闭且没有合并；请确认是否被手动关闭，需要的话重开，处理好之后用 foreman resume 继续",
+			fmt.Errorf("merge: PR %d is %s and not merged", pr, p.State))
 	}
 	return merge(ctx, env, call, Request{PR: pr}, head)
 }
@@ -288,7 +290,7 @@ func merge(ctx context.Context, env Env, call ops.Call, r Request, head string) 
 	pr := r.PR
 	msg, err := ops.Check(env.Check, squashMessage(env, r.ReqID))
 	if err != nil {
-		return nil, fmt.Errorf("merge: squash message not sent: %w", err)
+		return nil, model.NeedsAction("合并提交信息没有通过隐私检查（owner 词表或隐私规则）；请检查需求标题与目标文字", fmt.Errorf("merge: squash message not sent: %w", err))
 	}
 	res, err := env.Ops.PRMerge(ctx, call, env.Repo, pr, head, Method, msg)
 	if err != nil {

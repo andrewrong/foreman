@@ -83,6 +83,14 @@ type Request struct {
 // It returns check_pass, or check_fail with the failing tests and the log
 // tail, or infra when a command cannot be started or is killed.
 func Run(ctx context.Context, env Env, r Request) (model.Event, error) {
+	ev, err := run(ctx, env, r)
+	if errors.Is(err, launch.ErrToolchain) { // D-151: only the owner can install or declare the tool
+		err = model.NeedsAction("沙箱里缺少项目声明的工具链或 mise 配置不可用（见错误文本）；请安装或在 mise.toml 里声明，foremand 不会自己安装", err)
+	}
+	return ev, err
+}
+
+func run(ctx context.Context, env Env, r Request) (model.Event, error) {
 	ref := integrate.StepRefPrefix + "steps/" + r.StepID
 	head, err := env.Integ.FetchFromSession(ctx, r.SessionRepo, r.SessionBranch, ref)
 	if err != nil {

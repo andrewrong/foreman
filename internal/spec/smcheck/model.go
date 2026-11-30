@@ -52,6 +52,16 @@ type guards []Guard
 func (g *guards) UnmarshalYAML(n *yaml.Node) error {
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		k, v := n.Content[i].Value, n.Content[i+1]
+		if k == "counters" { // several counters in one guard: counters: [{name, is}, ...]
+			var cs []struct{ Name, Is string }
+			if err := v.Decode(&cs); err != nil {
+				return err
+			}
+			for _, c := range cs {
+				*g = append(*g, Guard{"counter:" + c.Name, c.Is})
+			}
+			continue
+		}
 		if v.Kind != yaml.MappingNode {
 			*g = append(*g, Guard{k, v.Value})
 			continue

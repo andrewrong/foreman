@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -90,23 +91,6 @@ func (c *txc) mootAsks(where string, args ...any) error {
 	return err
 }
 
-// defaultOptions are the choices offered when the event gives none.
-func defaultOptions(hitem, subject, reqID string) []AskOption {
-	resume := AskOption{ID: "resume", Label: "resume"}
-	drop := AskOption{ID: "drop", Label: "terminate requirement"}
-	switch hitem {
-	case "H6":
-		return []AskOption{{ID: "grant", Label: "grant"}, {ID: "deny", Label: "deny"}}
-	case "H5":
-		return []AskOption{resume, {ID: "replan", Label: "replan"}, drop}
-	case "H7":
-		if subject != reqID {
-			return []AskOption{resume, {ID: "drop_step", Label: "drop this step"}, drop}
-		}
-	}
-	return []AskOption{resume, drop}
-}
-
 // fxCreateOwnerAsk inserts one open E-ASK and moves the owner deadline. The
 // H item comes from the effect (create_owner_ask:H5), else from the
 // req_hold:owner:<H> effect of the step row that raised the trigger, else
@@ -126,7 +110,7 @@ func fxCreateOwnerAsk(c *txc, arg string) error {
 	}
 	opts := content.Options
 	if len(opts) == 0 {
-		opts = defaultOptions(hitem, subject, c.req.id)
+		opts = decide.DefaultOptions(hitem, subject, c.req.id)
 	}
 	if len(opts) < 2 || len(opts) > 3 {
 		return fmt.Errorf("create_owner_ask: %d options (want 2..3)", len(opts))

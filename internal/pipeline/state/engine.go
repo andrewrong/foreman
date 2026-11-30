@@ -4,11 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
@@ -198,11 +198,15 @@ func (c *txc) transitionStep(stepID string) (Outcome, error) {
 			c.ev.Detail = "repeated failure, same signature as an earlier one: " + c.repeatSig
 		}
 	}
+	if err := c.trackError(); err != nil {
+		return Outcome{}, err
+	}
 	out, err := Decide(step.view(), req.view(), c.ev)
 	if err != nil {
 		return Outcome{}, err
 	}
 	c.out, c.rowID, c.prevStage = &out, out.RowID, step.stage
+	before := *step
 	if !out.Ignored {
 		c.autoResetCounters()
 		if err := c.closeOnL1Pass(); err != nil {
@@ -217,6 +221,9 @@ func (c *txc) transitionStep(stepID string) (Outcome, error) {
 			}
 		}
 		if err := c.finishStep(); err != nil {
+			return Outcome{}, fmt.Errorf("%s: %w", out.RowID, err)
+		}
+		if err := c.endRun(before); err != nil {
 			return Outcome{}, fmt.Errorf("%s: %w", out.RowID, err)
 		}
 	}
@@ -316,7 +323,7 @@ func (c *txc) transitionReq(reqID string) (ReqOutcome, error) {
 		return ReqOutcome{}, err
 	}
 	if ro.Ignored {
-		if isTriggerEvent(c.ev.Name) && holdIsSet(req.hold) {
+		if decide.IsTriggerEvent(c.ev.Name) && holdIsSet(req.hold) {
 			if err := c.recordPending(c.ev.Name, "", c.ev.Subject, nil); err != nil {
 				return ReqOutcome{}, err
 			}
@@ -337,23 +344,6 @@ func (c *txc) transitionReq(reqID string) (ReqOutcome, error) {
 		return ReqOutcome{}, err
 	}
 	return ro, nil
-}
-
-func isTriggerEvent(name string) bool {
-	return slices.Contains([]string{"replan_trigger", "rescue_trigger", "owner_trigger", "foreman_trigger"}, name)
-}
-
-// holdPriority orders triggers: owner > foreman > rescue > replan.
-func holdPriority(trigger string) int {
-	switch trigger {
-	case "owner_trigger":
-		return 4
-	case "foreman_trigger":
-		return 3
-	case "rescue_trigger":
-		return 2
-	}
-	return 1
 }
 
 func joinCauses(cs []string) string { return strings.Join(cs, ",") }

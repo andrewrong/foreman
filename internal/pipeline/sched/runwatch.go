@@ -172,6 +172,8 @@ func (s *Scheduler) failedEvent(ctx context.Context, run runRow, st stepRow, ev 
 	switch ev.Name {
 	case model.EventInfra, model.EventBadResult, model.EventSessionSilent:
 		s.runFailed(ctx, job, ev.Name, nil, ev.Detail)
+	case model.EventNeedsAction: // D-151: told to the owner once, not counted as a systemic failure
+		s.runFailed(ctx, job, ev.Name, nil, model.NeedsActionPrefix+ev.Detail)
 	case model.EventCheckFail, model.EventL1Fail:
 		s.runFailed(ctx, job, ev.Name, ev.FailingTests, ev.LogTail)
 	}

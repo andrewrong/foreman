@@ -15,7 +15,7 @@ import (
 func (s *Scheduler) stepsIn(ctx context.Context, state string) ([]stepRow, error) {
 	var out []stepRow
 	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT s.id, s.req_id, s.seq, s.type, s.goal, s.state, s.stage, s.reason, s.acceptance, s.depends_on, s.deadline, s.last_reviewed_sha, s.fix_for
+		rows, err := tx.QueryContext(ctx, `SELECT s.id, s.req_id, s.seq, s.type, s.goal, s.state, s.stage, s.reason, s.acceptance, s.depends_on, s.deadline, s.last_reviewed_sha, s.fix_for, s.counters
 			FROM steps s JOIN requirements r ON r.id = s.req_id
 			WHERE s.state = ? AND r.status = 'submitted' ORDER BY r.priority, s.req_id, s.seq`, state)
 		if err != nil {

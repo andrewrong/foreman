@@ -28,6 +28,10 @@ const (
 	EventIntakeOK       = "intake_ok"       // an intake Run left a readable draft.json and reply.md (Event.Intake)
 	EventRescueDecision = "rescue_decision" // a rescuer Run left a valid decision (Event.Decision, Event.Guidance)
 	EventRescueFailed   = "rescue_failed"   // the rescuer session failed or its result is unusable (S26, H11)
+	EventTickError      = "tick_error"      // a handler error that is probably transient (S91-S96, D-151); Detail is the error text
+	EventNeedsAction    = "needs_action"    // a handler error only a person can fix (S97, S98, D-151); Detail is the Chinese reason
+	EventTickOK         = "tick_ok"         // a handler call without error: clears the repeat count (implicit write, D-151)
+	EventStepResume     = "step_resume"     // foreman resume on a waiting(infra) step (S99, D-151)
 )
 
 // Event is the value a stage returns after it acted (MD-7: stage packages
@@ -75,3 +79,7 @@ type Usage struct {
 // when a program Run's Tick fails twice in a row with the same error (D-149);
 // the error text follows.
 const TickErrorPrefix = "tick error: "
+
+// NeedsActionPrefix starts the Detail of the failure report of a needs_action
+// event (D-151); the Chinese reason, which already names the step, follows.
+const NeedsActionPrefix = "needs action: "

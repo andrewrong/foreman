@@ -3,11 +3,13 @@ package sched
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/resource/gate"
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // RolePlanner is the role of the Runs of the planner stage.
@@ -51,29 +53,47 @@ func (s *Scheduler) reconcilePlanner(ctx context.Context, run lifecycle.PlannerR
 	if err != nil || lease == nil {
 		return true, err // the Gate asks to wait: try again next Tick
 	}
+	// An error before or after the session that no retry will fix is the Run's failure, not the Tick's
+	// (D-151): the planner Run ends with planner_failed, which table B counts (H04, H05).
+	end := func(ev model.Event) (bool, error) {
+		if err := s.planning().Apply(ctx, req.ID, ev); err != nil {
+			return true, err
+		}
+		return true, s.finishRun(ctx, run.ID, ev)
+	}
 	repo, err := s.ensureSessionRepo(ctx, req)
 	if err != nil {
-		return true, err
+		return end(failedEvent(model.EventPlannerFailed, err))
 	}
 	in, err := s.planning().Input(ctx, run.ID, req.ID, req.Spec)
 	if err != nil {
-		return true, err
+		return end(failedEvent(model.EventPlannerFailed, err))
 	}
 	job := SessionJob{RunID: run.ID, Role: RolePlanner, Model: run.Model, RunDir: s.runDir(run.ID), SessionRepo: repo, Plan: &in, Lease: lease}
 	ev, done, err := s.driveSession(ctx, p.Plan, job)
+	if errors.Is(err, errCollect) {
+		return end(failedEvent(model.EventPlannerFailed, err))
+	}
 	if err != nil || !done {
 		return true, err
 	}
-	if err := s.planning().Apply(ctx, req.ID, ev); err != nil {
-		return true, err
+	return end(ev)
+}
+
+// failedEvent is the Run-level failure event of a planner or rescuer Run, with the redacted error.
+func failedEvent(name string, err error) model.Event {
+	return model.Event{Name: name, Detail: recover.Redact(err.Error())}
+}
+
+// finishRun ends a Run that has no step: the Run row, its lease, its directory.
+func (s *Scheduler) finishRun(ctx context.Context, runID string, ev model.Event) error {
+	if err := s.endRun(ctx, runID, ev); err != nil {
+		return err
 	}
-	if err := s.endRun(ctx, run.ID, ev); err != nil {
-		return true, err
+	if err := s.settle(ctx, s.takeLease(runID)); err != nil {
+		return err
 	}
-	if err := s.settle(ctx, s.takeLease(run.ID)); err != nil {
-		return true, err
-	}
-	return true, s.removeRunFiles(run.ID, lifecycle.OutcomeOf(ev.Name))
+	return s.removeRunFiles(runID, lifecycle.OutcomeOf(ev.Name))
 }
 
 // sessionLease returns the session-slot lease of a Run of a requirement-level

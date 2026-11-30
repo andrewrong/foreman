@@ -51,7 +51,7 @@ type stepRec struct {
 	grants                         []string
 	touches                        []string
 	acceptance                     []string
-	lastReviewed                   string
+	lastReviewed, lastError        string
 	dirty                          bool
 }
 
@@ -67,18 +67,18 @@ func (s *stepRec) view() StepView {
 }
 
 const stepCols = `id, req_id, seq, type, code_role, goal, state, stage, resume_stage, reason, deadline,
-	counters, guidance, denial, access_grants, touches, acceptance, last_reviewed_sha`
+	counters, guidance, denial, access_grants, touches, acceptance, last_reviewed_sha, last_error`
 
 func scanStep(row interface{ Scan(...any) error }) (*stepRec, error) {
 	var s stepRec
-	var resume, reason, deadline, guidance, denial, last sql.NullString
+	var resume, reason, deadline, guidance, denial, last, lastErr sql.NullString
 	var counters, grants, touches, acc string
 	if err := row.Scan(&s.id, &s.reqID, &s.seq, &s.typ, &s.codeRole, &s.goal, &s.state, &s.stage, &resume,
-		&reason, &deadline, &counters, &guidance, &denial, &grants, &touches, &acc, &last); err != nil {
+		&reason, &deadline, &counters, &guidance, &denial, &grants, &touches, &acc, &last, &lastErr); err != nil {
 		return nil, err
 	}
 	s.resume, s.reason, s.deadline = resume.String, reason.String, deadline.String
-	s.guidance, s.denial, s.lastReviewed = guidance.String, denial.String, last.String
+	s.guidance, s.denial, s.lastReviewed, s.lastError = guidance.String, denial.String, last.String, lastErr.String
 	s.counters = map[string]int{}
 	for _, p := range []struct {
 		text string
@@ -119,10 +119,10 @@ func loadSteps(ctx context.Context, q execer, reqID string) ([]*stepRec, error) 
 
 func (c *txc) saveStep(s *stepRec) error {
 	_, err := c.tx.ExecContext(c.ctx, `UPDATE steps SET state = ?, stage = ?, resume_stage = ?, reason = ?,
-		deadline = ?, counters = ?, guidance = ?, denial = ?, access_grants = ?, last_reviewed_sha = ?
+		deadline = ?, counters = ?, guidance = ?, denial = ?, access_grants = ?, last_reviewed_sha = ?, last_error = ?
 		WHERE id = ?`,
 		s.state, s.stage, nullStr(s.resume), nullStr(s.reason), nullStr(s.deadline), jsonText(s.counters),
-		nullStr(s.guidance), nullStr(s.denial), jsonText(nonNil(s.grants)), nullStr(s.lastReviewed), s.id)
+		nullStr(s.guidance), nullStr(s.denial), jsonText(nonNil(s.grants)), nullStr(s.lastReviewed), nullStr(s.lastError), s.id)
 	s.dirty = false
 	return err
 }

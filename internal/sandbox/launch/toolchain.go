@@ -114,15 +114,18 @@ func (m Mise) binary() (string, error) {
 	if bin == "" {
 		found, err := exec.LookPath("mise")
 		if err != nil {
-			return "", errors.New("toolchain: the repo declares tools in mise.toml but mise is not on foremand's PATH (D-085); install mise or remove mise.toml")
+			return "", fmt.Errorf("%w: the repo declares tools in mise.toml but mise is not on foremand's PATH (D-085); install mise or remove mise.toml", ErrToolchain)
 		}
 		bin = found
 	}
 	return filepath.Abs(bin)
 }
 
+// ErrToolchain marks a toolchain that is missing or misconfigured: only the owner can fix it (D-151).
+var ErrToolchain = errors.New("toolchain")
+
 func missingErr(tool string) error {
-	return fmt.Errorf("toolchain: %s is declared in mise.toml but not installed; run `mise install` and retry (foremand does not install tools, D-085)", tool)
+	return fmt.Errorf("%w: %s is declared in mise.toml but not installed; run `mise install` and retry (foremand does not install tools, D-085)", ErrToolchain, tool)
 }
 
 // env is mise's environment: the owner's HOME/XDG/MISE_* locate the installed

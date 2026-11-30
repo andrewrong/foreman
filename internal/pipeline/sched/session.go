@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -95,8 +96,14 @@ func (s *Scheduler) collectExited(ctx context.Context, stage SessionStage, job S
 		return model.Event{}, false, err
 	}
 	ev, err := stage.Collect(ctx, job, exited, false)
+	if err != nil {
+		err = fmt.Errorf("%w: %w", errCollect, err)
+	}
 	return ev, err == nil, err
 }
+
+// errCollect marks an error of reading a finished session's result (D-151).
+var errCollect = errors.New("collect the session result")
 
 // startSession takes launch.lock (O_EXCL), starts the session through the
 // stage and, once pid.json exists, records the pid in the Run.

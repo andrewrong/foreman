@@ -165,3 +165,16 @@ func fxKillRun(c *txc, _ string) error {
 }
 
 func fxKillRuns(c *txc, _ string) error { return c.killRuns(`req_id = ?`, c.req.id) }
+
+// endRun closes the Run the event carries once the step has left the state it
+// was in (a step that stays, like ci_progress or a first tick_error, keeps its
+// Run), in the same transaction as the step (D-151). A repeat is a no-op.
+func (c *txc) endRun(before stepRec) error {
+	r, s := c.ev.RunEnd, c.step
+	if r == nil || (s.state == before.state && s.stage == before.stage && s.reason == before.reason) {
+		return nil
+	}
+	_, err := c.tx.ExecContext(c.ctx, `UPDATE runs SET status = 'ended', ended_at = ?, outcome = ?, usage = ?, note = ?, reserved = '[]'
+		WHERE id = ? AND status IN ('pending', 'running')`, fmtTime(c.now), r.Outcome, nullStr(r.Usage), nullStr(r.Note), r.RunID)
+	return err
+}

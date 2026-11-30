@@ -6,7 +6,7 @@ package decide
 var (
 	dimStates     = []string{"queued", "running", "waiting", "done", "dropped"}
 	dimTerminal   = []string{"done", "dropped"}
-	dimEvents     = []string{"dispatch", "deadline_passed", "deps_done", "dep_dropped", "lease_granted", "access_granted", "access_denied", "hold_released", "hold_drop", "rescue_decision", "rescue_failed", "l1_pass", "l1_fail", "fix_done", "fix_dropped", "run_ok", "check_pass", "review_approve", "merged", "guardrail_hit", "needs_rereview", "lease_wait", "ci_progress", "check_fail", "review_changes", "merge_back_conflict", "merge_conflict", "spec_conflict", "infra", "bad_result", "budget_exceeded", "access_request", "session_silent", "foreman_defect", "drop"}
+	dimEvents     = []string{"dispatch", "deadline_passed", "deps_done", "dep_dropped", "lease_granted", "access_granted", "access_denied", "hold_released", "hold_drop", "rescue_decision", "rescue_failed", "l1_pass", "l1_fail", "fix_done", "fix_dropped", "run_ok", "check_pass", "review_approve", "merged", "guardrail_hit", "needs_rereview", "lease_wait", "ci_progress", "check_fail", "review_changes", "merge_back_conflict", "merge_conflict", "spec_conflict", "infra", "bad_result", "budget_exceeded", "access_request", "tick_error", "needs_action", "step_resume", "session_silent", "foreman_defect", "drop", "tick_ok"}
 	dimHoldValues = []string{"none", "replan", "rescue", "owner", "parked", "foreman"}
 )
 
@@ -42,6 +42,7 @@ var dimCounters = map[string]int{
 	"rescues":        2,
 	"review_rounds":  2,
 	"silent":         1,
+	"tick_errors":    1,
 }
 
 var dimReqCounters = map[string]int{
@@ -233,6 +234,28 @@ var stepRows = []stepRow{
 		Guard: []guard{{"counter:access_denied", "at_cap"}}, To: target{"waiting", "", "hold"}, Effects: []string{"req_hold:replan", "record_resume_stage"}},
 	{ID: "S82", Event: "access_request", States: []string{"running"}, Reason: "", Types: []string{"build", "find_cause", "fix"}, Stages: []string{"code", "review"},
 		Guard: []guard{{"counter:access_denied", "below"}, {"req_counter:access_requests", "at_cap"}}, To: target{"escalate", "", ""}, Effects: nil},
+	{ID: "S91", Event: "tick_error", States: []string{"running"}, Reason: "", Types: []string{"build", "find_cause", "fix", "integrate"}, Stages: nil,
+		Guard: []guard{{"counter:tick_errors", "below"}}, To: target{"running", "same", ""}, Effects: []string{"inc:tick_errors"}},
+	{ID: "S92", Event: "tick_error", States: []string{"running"}, Reason: "", Types: []string{"build", "find_cause", "fix", "integrate"}, Stages: nil,
+		Guard: []guard{{"counter:tick_errors", "at_cap"}, {"counter:infra", "below"}}, To: target{"waiting", "", "infra"}, Effects: []string{"inc:infra", "reset:tick_errors"}},
+	{ID: "S93", Event: "tick_error", States: []string{"running"}, Reason: "", Types: []string{"build", "find_cause", "fix", "integrate"}, Stages: nil,
+		Guard: []guard{{"counter:tick_errors", "at_cap"}, {"counter:infra", "at_cap"}}, To: target{"waiting", "", "hold"}, Effects: []string{"req_hold:owner:H7", "reset:tick_errors", "record_resume_stage"}},
+	{ID: "S94", Event: "tick_error", States: []string{"waiting"}, Reason: "ci", Types: []string{"integrate"}, Stages: []string{"check"},
+		Guard: []guard{{"counter:tick_errors", "below"}}, To: target{"waiting", "", "ci"}, Effects: []string{"inc:tick_errors"}},
+	{ID: "S95", Event: "tick_error", States: []string{"waiting"}, Reason: "ci", Types: []string{"integrate"}, Stages: []string{"check"},
+		Guard: []guard{{"counter:tick_errors", "at_cap"}, {"counter:infra", "below"}}, To: target{"waiting", "", "infra"}, Effects: []string{"inc:infra", "reset:tick_errors"}},
+	{ID: "S96", Event: "tick_error", States: []string{"waiting"}, Reason: "ci", Types: []string{"integrate"}, Stages: []string{"check"},
+		Guard: []guard{{"counter:tick_errors", "at_cap"}, {"counter:infra", "at_cap"}}, To: target{"waiting", "", "hold"}, Effects: []string{"req_hold:owner:H7", "reset:tick_errors", "record_resume_stage"}},
+	{ID: "S97", Event: "needs_action", States: []string{"running"}, Reason: "", Types: []string{"build", "find_cause", "fix", "integrate"}, Stages: nil,
+		Guard: nil, To: target{"waiting", "", "hold"}, Effects: []string{"req_hold:owner:H7", "record_resume_stage"}},
+	{ID: "S98", Event: "needs_action", States: []string{"waiting"}, Reason: "ci", Types: []string{"integrate"}, Stages: []string{"check"},
+		Guard: nil, To: target{"waiting", "", "hold"}, Effects: []string{"req_hold:owner:H7", "record_resume_stage"}},
+	{ID: "S99", Event: "step_resume", States: []string{"waiting"}, Reason: "infra", Types: []string{"build", "find_cause", "fix", "integrate"}, Stages: nil,
+		Guard: nil, To: target{"queued", "same", ""}, Effects: nil},
+	{ID: "S100", Event: "infra", States: []string{"waiting"}, Reason: "ci", Types: []string{"integrate"}, Stages: []string{"check"},
+		Guard: []guard{{"counter:infra", "below"}}, To: target{"waiting", "", "infra"}, Effects: []string{"inc:infra"}},
+	{ID: "S101", Event: "infra", States: []string{"waiting"}, Reason: "ci", Types: []string{"integrate"}, Stages: []string{"check"},
+		Guard: []guard{{"counter:infra", "at_cap"}}, To: target{"waiting", "", "hold"}, Effects: []string{"req_hold:owner:H7", "record_resume_stage"}},
 	{ID: "S84", Event: "session_silent", States: []string{"running"}, Reason: "", Types: []string{"build", "find_cause", "fix", "integrate"}, Stages: []string{"code", "review"},
 		Guard: []guard{{"counter:silent", "below"}}, To: target{"queued", "same", ""}, Effects: []string{"inc:silent"}},
 	{ID: "S85", Event: "session_silent", States: []string{"running"}, Reason: "", Types: []string{"build", "find_cause", "fix", "integrate"}, Stages: []string{"code", "review"},
@@ -252,12 +275,12 @@ var escRows = []escRow{
 // ignoreEntries is the step-table ignored list.
 var ignoreEntries = []ignoreEntry{
 	{States: []string{"done", "dropped"}, Reasons: nil, Events: nil, AllEvents: true, Rule: ""},
-	{States: []string{"queued"}, Reasons: nil, Events: []string{"foreman_defect", "guardrail_hit", "ci_progress", "needs_rereview", "lease_wait", "deps_done", "dep_dropped", "lease_granted", "access_granted", "access_denied", "hold_released", "hold_drop", "fix_done", "fix_dropped", "rescue_decision", "rescue_failed", "l1_pass", "l1_fail", "run_ok", "check_pass", "check_fail", "review_approve", "review_changes", "merge_back_conflict", "merged", "merge_conflict", "spec_conflict", "infra", "bad_result", "budget_exceeded", "access_request", "session_silent"}, AllEvents: false, Rule: ""},
+	{States: []string{"queued", "running", "waiting"}, Reasons: nil, Events: []string{"tick_ok"}, AllEvents: false, Rule: ""},
+	{States: []string{"queued"}, Reasons: nil, Events: []string{"tick_error", "needs_action", "step_resume", "foreman_defect", "guardrail_hit", "ci_progress", "needs_rereview", "lease_wait", "deps_done", "dep_dropped", "lease_granted", "access_granted", "access_denied", "hold_released", "hold_drop", "fix_done", "fix_dropped", "rescue_decision", "rescue_failed", "l1_pass", "l1_fail", "run_ok", "check_pass", "check_fail", "review_approve", "review_changes", "merge_back_conflict", "merged", "merge_conflict", "spec_conflict", "infra", "bad_result", "budget_exceeded", "access_request", "session_silent"}, AllEvents: false, Rule: ""},
 	{States: []string{"waiting"}, Reasons: nil, Events: []string{"foreman_defect", "guardrail_hit", "needs_rereview", "dispatch", "run_ok", "check_pass", "check_fail", "review_approve", "review_changes", "merge_back_conflict", "merged", "merge_conflict", "spec_conflict", "budget_exceeded", "access_request"}, AllEvents: false, Rule: ""},
-	{States: []string{"waiting"}, Reasons: []string{"deps", "quota", "infra", "access", "rescue", "hold", "fix"}, Events: []string{"infra", "bad_result", "session_silent"}, AllEvents: false, Rule: ""},
-	{States: []string{"waiting"}, Reasons: []string{"ci"}, Events: []string{"infra"}, AllEvents: false, Rule: ""},
+	{States: []string{"waiting"}, Reasons: []string{"deps", "quota", "infra", "access", "rescue", "hold", "fix"}, Events: []string{"infra", "bad_result", "session_silent", "tick_error", "needs_action"}, AllEvents: false, Rule: ""},
 	{States: []string{"waiting"}, Reasons: []string{"ci"}, Events: []string{"bad_result", "session_silent"}, AllEvents: false, Rule: ""},
-	{States: []string{"running"}, Reasons: nil, Events: []string{"dispatch", "deps_done", "dep_dropped", "lease_granted", "access_granted", "access_denied", "hold_released", "hold_drop", "fix_done", "fix_dropped", "rescue_decision", "rescue_failed", "l1_pass"}, AllEvents: false, Rule: ""},
+	{States: []string{"running"}, Reasons: nil, Events: []string{"step_resume", "dispatch", "deps_done", "dep_dropped", "lease_granted", "access_granted", "access_denied", "hold_released", "hold_drop", "fix_done", "fix_dropped", "rescue_decision", "rescue_failed", "l1_pass"}, AllEvents: false, Rule: ""},
 	{States: nil, Reasons: nil, Events: nil, AllEvents: false, Rule: "waiting_foreign_exit"},
 	{States: nil, Reasons: nil, Events: nil, AllEvents: false, Rule: "running_foreign_result"},
 }
