@@ -8,7 +8,7 @@ import (
 )
 
 // failureOf builds the coder's "Previous failure"; for a privguard refusal it
-// restates the files and rules refused earlier (D-142).
+// restates the files and rules refused earlier (D-160).
 func (s *Scheduler) failureOf(ctx context.Context, reqID string, tests []string, tail string) (*Failure, error) {
 	f := &Failure{FailingTests: tests, LogTail: tail}
 	if len(tests) == 0 || tests[0] != state.PrivacyCheck {

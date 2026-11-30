@@ -30,7 +30,7 @@ type Attempt struct{ Outcome, Note string }
 type Failure struct {
 	FailingTests []string
 	LogTail      string   // already redacted by the caller
-	Repeats      []string // refusals the requirement already had before, restated (D-142)
+	Repeats      []string // refusals the requirement already had before, restated (D-160)
 }
 
 // FindingLine is one open finding.

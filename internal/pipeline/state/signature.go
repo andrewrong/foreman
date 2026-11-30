@@ -19,7 +19,7 @@ const (
 	RepeatHeld = "held"
 	// RepeatPrivacy is a privguard refusal of a file and rule the requirement
 	// was already refused for: another coder attempt cannot fix it without the
-	// owner (D-142).
+	// owner (D-160).
 	RepeatPrivacy = "privacy"
 )
 
@@ -52,7 +52,7 @@ func (c *txc) repeatOf() (string, error) {
 	if len(tests) > 0 && tests[0] == failures.PrivacyCheck {
 		// Every privguard refusal opens with the same line, so the signature
 		// cannot tell two refusals apart: compare the files and rules instead.
-		earlier := failures.PrivacyTails(prior)
+		earlier := failures.LivePrivacyTails(prior)
 		tail := tailLines(privguard.Redact(c.ev.LogTail))
 		if reps := privguard.Repeats(earlier, tail); len(reps) > 0 {
 			c.repeatSig = sig

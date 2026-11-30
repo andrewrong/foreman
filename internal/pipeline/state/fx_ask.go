@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
+	"github.com/andrewrong/foreman/internal/pipeline/state/failures"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -43,8 +44,10 @@ func (c *txc) resolveAskFor(ro ReqOutcome) error {
 		answer = "retry"
 	}
 	c.ask = ask
-	_, err = c.tx.ExecContext(c.ctx, `UPDATE asks SET status = 'answered', answer = ? WHERE id = ?`, answer, ask.id)
-	return err
+	if _, err = c.tx.ExecContext(c.ctx, `UPDATE asks SET status = 'answered', answer = ? WHERE id = ?`, answer, ask.id); err != nil {
+		return err
+	}
+	return failures.AckPrivacy(c.ctx, c.tx, c.req.id, ask.id, answer)
 }
 
 func (c *txc) findAsk() (*askRec, error) {
