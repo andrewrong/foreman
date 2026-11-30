@@ -1,11 +1,12 @@
 name: test
 
-# The full suite runs here only, once per pushed commit (no extra pull_request run: PRs
-# come from branches already tested on push). ci/** branches are pushed by the dev
-# session to test a branch before it is merged into dev/v1; they are deleted after.
+# The full suite runs once per commit, on ci/** branches only. A commit reaches dev/v1
+# or main only after its ci/** run is green: the pre-push gate (D-115) and branch
+# protection (required check "test") refuse it otherwise, so a second run there would
+# repeat the same test. ci/** branches are deleted after use.
 on:
   push:
-    branches: [main, dev/v1, 'ci/**']
+    branches: ['ci/**']
 
 concurrency:
   group: test-${{ github.ref }}
