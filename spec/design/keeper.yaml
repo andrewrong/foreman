@@ -20,7 +20,7 @@ declaration:
     - { key: run, rule: "argv，在 current/ 下执行" }
     - { key: env, rule: "表；额外注入 KEEPER_SERVICE、KEEPER_SERVICE_DIR、KEEPER_SECRETS（只是路径，keeper 不读密钥内容）" }
     - { key: health, rule: "只允许 127.0.0.1 或 localhost 的 http URL；健康由服务自己定义，keeper 只读状态码（2xx 健康，其余或连不上不健康），不解释响应体，不为任何服务定义健康的含义（D-140）" }
-    - { key: lifecycle, rule: "可选；服务的生命周期 URL 前缀（同样只允许 127.0.0.1 或 localhost 的 http URL，如 http://127.0.0.1:7410/lifecycle），部署前后 keeper 通过它与服务说话（下方 lifecycle 一节，D-140）；与 busy_check 互斥（同时声明则拒绝）" }
+    - { key: lifecycle, rule: "可选；服务的生命周期 URL 前缀（同样只允许 127.0.0.1 或 localhost 的 http URL，如 http://127.0.0.1:27410/lifecycle），部署前后 keeper 通过它与服务说话（下方 lifecycle 一节，D-140）；与 busy_check 互斥（同时声明则拒绝）" }
     - { key: boot, rule: "keeper 启动时拉起" }
     - { key: deploy, rule: "auto | owner；auto 才在合并后自动部署" }
     - { key: deploy_paths, rule: "合并改动命中其中之一才部署" }

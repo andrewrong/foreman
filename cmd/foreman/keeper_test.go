@@ -103,7 +103,7 @@ func TestKeeperSelfDeclaredOverHttp(t *testing.T) {
 		t.Fatal(err)
 	}
 	self := all["foreman"]
-	if self == nil || self.Health != "http://127.0.0.1:7740/health" || self.Lifecycle != "http://127.0.0.1:7740/lifecycle" || len(self.BusyCheck) != 0 {
+	if self == nil || self.Health != "http://127.0.0.1:27740/health" || self.Lifecycle != "http://127.0.0.1:27740/lifecycle" || len(self.BusyCheck) != 0 {
 		t.Fatalf("default declaration: %+v", self)
 	}
 	writeConfig(t, home, map[string]string{"runtime.toml": keeperRuntimeTOML + "[api]\nlisten = \"127.0.0.1:9123\"\n"})

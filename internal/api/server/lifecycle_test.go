@@ -90,7 +90,7 @@ func TestLifecycleListenerLoopbackOnly(t *testing.T) {
 		t.Errorf("a daemon without hooks answered health: %d", code)
 	}
 
-	for _, addr := range []string{"example.com" + ":7740", "127.0.0.1", "[::]:7740", "[::1]:7740"} {
+	for _, addr := range []string{"example.com" + ":27740", "127.0.0.1", "[::]:27740", "[::1]:27740"} {
 		if ln, err := ListenService(addr); err == nil {
 			_ = ln.Close()
 			t.Errorf("ListenService(%q) bound a non-loopback address", addr)

@@ -38,7 +38,7 @@ var keyTable = []keyRow{
 	{"sandbox.deny_roots", "runtime.toml", "string_list", "owner", "D-080", ""},
 	{"session_git.name", "runtime.toml", "string", "owner", "D-082", ""},
 	{"session_git.email", "runtime.toml", "string", "owner", "D-082", ""},
-	{"api.listen", "runtime.toml", "string", "127.0.0.1:7740", "D-140", ""},
+	{"api.listen", "runtime.toml", "string", "127.0.0.1:27740", "D-140", ""},
 	{"role.intake.model", "roles.toml", "string", "sonnet", "skills.yaml, D-065", ""},
 	{"role.planner.model", "roles.toml", "string", "opus", "skills.yaml", ""},
 	{"role.coder.model", "roles.toml", "string", "sonnet", "skills.yaml, D-040", ""},
