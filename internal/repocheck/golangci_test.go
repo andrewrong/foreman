@@ -13,6 +13,12 @@ import (
 // only gochecknoglobals (MD-13), gocognit (MD-14) and forbidigo (C-05).
 func TestGolangciLint(t *testing.T) {
 	t.Parallel()
+	// CI runs golangci-lint as its own job, in parallel with the tests: it is a
+	// whole-module analysis that would otherwise hold this package near the C-06
+	// budget. Locally (and in the pre-commit hook) it runs as before.
+	if os.Getenv("FOREMAN_LINT_JOB") == "separate" {
+		t.Skip("golangci-lint runs in the CI lint job")
+	}
 	cmd := exec.Command("go", "tool", "golangci-lint", "run", "./...")
 	cmd.Dir = repoRoot(t)
 	if out, err := cmd.CombinedOutput(); err != nil {

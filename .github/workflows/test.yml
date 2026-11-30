@@ -40,6 +40,25 @@ jobs:
       - name: gitleaks over the commits not yet on dev/v1
         run: '"$RUNNER_TEMP/gl/gitleaks" git --redact --no-banner --exit-code 1 --log-opts "origin/dev/v1..HEAD" .'
 
+  lint:
+    # check:golangci-lint (C-05, MD-13, MD-14): a whole-module analysis, run as its own job in
+    # parallel with the tests so it does not count against a package's C-06 test budget.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      # golangci-lint keeps per-package analysis results between runs.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ hashFiles('go.sum', '.golangci.yml') }}-${{ github.sha }}
+          restore-keys: golangci-lint-${{ hashFiles('go.sum', '.golangci.yml') }}-
+      - run: go tool golangci-lint run ./...
+
   test:
     # GitHub-hosted runner: the repository is public, so standard runners cost nothing and no
     # outside code runs on the owner's machine.
@@ -52,13 +71,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      # golangci-lint keeps per-package analysis results; restoring them lets TestGolangciLint
-      # (internal/repocheck) re-analyse only changed packages instead of the whole module (C-06 budget).
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/golangci-lint
-          key: golangci-lint-${{ hashFiles('go.sum', '.golangci.yml') }}-${{ github.sha }}
-          restore-keys: golangci-lint-${{ hashFiles('go.sum', '.golangci.yml') }}-
       - name: gofmt
         run: |
           files=$(gofmt -l .)
@@ -71,6 +83,8 @@ jobs:
           # the go command's build files stay on disk.
           export TMPDIR=/dev/shm/foreman-test && mkdir -p "$TMPDIR"
           export GOTMPDIR="$RUNNER_TEMP"
+          # golangci-lint (check:golangci-lint) runs in the lint job instead (C-06 budget).
+          export FOREMAN_LINT_JOB=separate
           # -json keeps per-package timings for the budget step; the text log the other steps read is
           # rebuilt from the same events.
           go test -v -race -json -timeout 15m ./... | tee "$RUNNER_TEMP/go-test.json" \
@@ -82,6 +96,14 @@ jobs:
           [ -f "$RUNNER_TEMP/go-test.json" ] || exit 0
           export TMPDIR=/dev/shm/foreman-test && mkdir -p "$TMPDIR"
           FOREMAN_TEST_BUDGET_JSON="$RUNNER_TEMP/go-test.json" go test -count=1 -run '^TestTestBudget$' ./internal/repocheck
+      - name: budget early warning
+        # A package over 120s is flagged before it reaches the 180s limit and starts
+        # passing or failing depending on runner load: speed it up or split it then.
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/go-test.json" ] || exit 0
+          jq -rR 'fromjson? | objects | select(.Action == "pass" or .Action == "fail") | select(.Test == null) | select(.Elapsed > 120) | "\(.Elapsed) \(.Package)"' "$RUNNER_TEMP/go-test.json" \
+            | while read -r secs pkg; do echo "::warning title=test budget (C-06)::$pkg took ${secs}s (limit 180s; speed it up or split it)"; done
       - name: failures as annotations
         # Annotations are readable through the public API without a token, so a failure's cause
         # can be read without opening the run page.

@@ -101,11 +101,15 @@ type Inputs struct {
 	LocalBind  bool     // per-role localhost binding (default false)
 
 	// Environment values, supplied by the caller (never read from os).
-	Path      string // PATH for the session
-	Lang      string // default en_US.UTF-8
-	GoFlags   string // optional
-	Model     *ModelToken
-	TestCreds []TestCred
+	Path    string // PATH for the session
+	Lang    string // default en_US.UTF-8
+	GoFlags string // optional
+	// GoMaxProcs, if positive, is GOMAXPROCS for every process of the run:
+	// it caps the CPUs a session or L0 uses, including the go command's
+	// parallel builds (l0_budget.gomaxprocs, CF-12).
+	GoMaxProcs int
+	Model      *ModelToken
+	TestCreds  []TestCred
 }
 
 // Policy is a validated policy.

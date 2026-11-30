@@ -107,6 +107,9 @@ type Config struct {
 	// LocalBind is access.local_bind (D-103): sessions and L0 may bind
 	// loopback ports.
 	LocalBind bool
+	// L0MaxProcs is l0_budget.gomaxprocs (CF-12, D-049 ④): GOMAXPROCS for
+	// every L0 command, which also caps the go command's parallel builds.
+	L0MaxProcs int
 	// More are the projects beyond the first, which the fields above and
 	// Project, Remote, Repo, RepoPath and DefaultBranch describe (D-100: one
 	// daemon serves every project of config/projects/).

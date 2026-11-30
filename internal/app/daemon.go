@@ -61,7 +61,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 			// checkout, which foremand never touches (D-050).
 			Remote: "https://github.com/" + p.GitHubRepo + ".git", Repo: ops.Repo{Owner: owner, Name: repo},
 			RepoPath: p.RepoPath, DefaultBranch: p.DefaultBranch,
-			L0: p.L0, L0FullOn: p.L0FullOn, PRBodyMustMatch: p.PR.BodyMustMatch, PRBodyAppend: p.PR.BodyAppend, LocalBind: p.Access.LocalBind})
+			L0: p.L0, L0FullOn: p.L0FullOn, PRBodyMustMatch: p.PR.BodyMustMatch, PRBodyAppend: p.PR.BodyAppend, LocalBind: p.Access.LocalBind, L0MaxProcs: p.L0Budget.GoMaxProcs})
 	}
 	if len(projects) == 0 {
 		return Config{}, fmt.Errorf("config/%s: every project is tracking_only; at least one must be served", schema.ProjectsDir)
@@ -71,7 +71,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 	return Config{
 		Home: home, Project: first.Name, Remote: first.Remote, Repo: first.Repo,
 		RepoPath: first.RepoPath, DefaultBranch: first.DefaultBranch,
-		L0: first.L0, L0FullOn: first.L0FullOn, PRBodyMustMatch: first.PRBodyMustMatch, PRBodyAppend: first.PRBodyAppend, LocalBind: first.LocalBind, More: projects[1:],
+		L0: first.L0, L0FullOn: first.L0FullOn, PRBodyMustMatch: first.PRBodyMustMatch, PRBodyAppend: first.PRBodyAppend, LocalBind: first.LocalBind, L0MaxProcs: first.L0MaxProcs, More: projects[1:],
 		Tracked: tracked,
 		Clock:   clock.Real(), Harness: "claude", Models: eff.Models(),
 		SrtPath: rt.Sandbox.SrtPath, NodeDir: rt.Sandbox.NodeDir,

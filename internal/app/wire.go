@@ -49,6 +49,7 @@ type ProjectConfig struct {
 	L0FullOn                []string
 	PRBodyMustMatch         []string
 	LocalBind               bool // access.local_bind (D-103)
+	L0MaxProcs              int  // l0_budget.gomaxprocs (CF-12)
 	PRBodyAppend            string
 }
 
@@ -72,7 +73,7 @@ type Project struct {
 // fields.
 func (c Config) projectConfigs() []ProjectConfig {
 	first := ProjectConfig{Name: c.Project, Remote: c.Remote, Repo: c.Repo, RepoPath: c.RepoPath, DefaultBranch: c.DefaultBranch,
-		L0: c.L0, L0FullOn: c.L0FullOn, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, LocalBind: c.LocalBind}
+		L0: c.L0, L0FullOn: c.L0FullOn, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, LocalBind: c.LocalBind, L0MaxProcs: c.L0MaxProcs}
 	return append([]ProjectConfig{first}, c.More...)
 }
 
@@ -95,7 +96,7 @@ func (c Config) forProject(pc ProjectConfig) Config {
 		}
 	}
 	c.Project, c.Remote, c.Repo, c.RepoPath, c.DefaultBranch = pc.Name, pc.Remote, pc.Repo, pc.RepoPath, pc.DefaultBranch
-	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.LocalBind = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.LocalBind
+	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.LocalBind, c.L0MaxProcs = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.LocalBind, pc.L0MaxProcs
 	return c
 }
 
@@ -319,6 +320,7 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 		ProjectCacheDir: filepath.Join(cfg.Home, "cache", cfg.Project),
 		Path:            cfg.Path,
 		GoFlags:         policy.DefaultGoFlags,
+		GoMaxProcs:      cfg.L0MaxProcs,       // CF-12: sessions and L0 share the project's CPU budget
 		Families:        policy.AllFamilies(), // access.yaml R0: package hosts, always granted
 		LocalBind:       cfg.LocalBind,        // D-103
 	}

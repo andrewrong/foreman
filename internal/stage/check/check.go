@@ -210,6 +210,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		if r.Failed != nil {
 			*r.Failed = shown
 		}
+		// The project's CPU budget reaches L0 through the policy (GOMAXPROCS, CF-12).
 		exit, err := env.Launcher.Run(ctx, pol, argv, launch.IO{Stdout: &log, Stderr: &log, Nice: r.Nice})
 		switch {
 		case err != nil:

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -391,6 +392,23 @@ func TestSessionGitconfigGenerated(t *testing.T) {
 		bad.SessionGit = g
 		if _, err := New(bad); err == nil {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// CF-12: the project's CPU budget reaches every process of a session or L0
+// as GOMAXPROCS (which also caps the go command's parallel builds); unset
+// when no budget is given.
+func TestSandboxEnvCarriesCPUBudget(t *testing.T) {
+	in := base(t)
+	in.GoMaxProcs = 2
+	if !slices.Contains(mustNew(t, in).Env(), "GOMAXPROCS=2") {
+		t.Errorf("env lacks GOMAXPROCS=2: %v", mustNew(t, in).Env())
+	}
+	in.GoMaxProcs = 0
+	for _, kv := range mustNew(t, in).Env() {
+		if strings.HasPrefix(kv, "GOMAXPROCS=") {
+			t.Errorf("GOMAXPROCS set without a budget: %s", kv)
 		}
 	}
 }

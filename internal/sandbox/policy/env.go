@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -13,7 +14,7 @@ var envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 func reserved() map[string]bool {
 	return map[string]bool{
 		"PATH": true, "HOME": true, "TMPDIR": true, "LANG": true, "TERM": true,
-		"GOCACHE": true, "GOMODCACHE": true, "GOFLAGS": true,
+		"GOCACHE": true, "GOMODCACHE": true, "GOFLAGS": true, "GOMAXPROCS": true,
 		"CLAUDE_TMPDIR": true, "CLAUDE_CODE_TMPDIR": true, "TMPPREFIX": true,
 		"GIT_CONFIG_GLOBAL": true, "GIT_CONFIG_NOSYSTEM": true,
 	}
@@ -87,6 +88,9 @@ func (p Policy) Env() []string {
 	}
 	if in.GoFlags != "" {
 		m["GOFLAGS"] = in.GoFlags
+	}
+	if in.GoMaxProcs > 0 {
+		m["GOMAXPROCS"] = strconv.Itoa(in.GoMaxProcs)
 	}
 	if in.Model != nil {
 		m[in.Model.Name] = in.Model.Value

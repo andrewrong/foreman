@@ -222,6 +222,9 @@ func (e Env) RunSession(ctx context.Context, r Request) (Result, error) {
 	defer cancel()
 	exit, err := e.Launcher.Run(runCtx, prep.Policy, prep.Inv.Argv, launch.IO{
 		Stdin: bytes.NewReader(prep.Inv.Stdin), Stdout: stdout, Stderr: stderr, ExtraEnv: prep.Inv.Env,
+		// Sessions run at low priority: their builds and tests must not take
+		// the machine from the owner (with GOMAXPROCS from the policy, CF-12).
+		Nice: true,
 	})
 	timedOut := runCtx.Err() != nil && ctx.Err() == nil
 	if err != nil && !timedOut {
