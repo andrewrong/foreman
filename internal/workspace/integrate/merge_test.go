@@ -114,3 +114,25 @@ func TestSquashMergeBackRejectsBadNames(t *testing.T) {
 		}
 	}
 }
+
+// The session repo has no remote: SessionBase is how the coder gets the
+// commit it must rebase onto, including commits that exist only in the
+// integration directory (earlier steps merged back).
+func TestSessionBaseRefLetsCoderRebase(t *testing.T) {
+	w := newWorld(t, "main")
+	ctx := context.Background()
+	w.commitOnBranch("step/s1", w.sess.Branch, map[string]string{"one.txt": "1\n"}, "s1")
+	w.fetchStep("step/s1", "s1")
+	res, err := w.merge("s1", StepRefPrefix+"steps/s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha, err := w.integ.SessionBase(ctx, w.sess.Dir, "r1")
+	if err != nil || sha != res.SHA {
+		t.Fatalf("SessionBase = %q, %v; want the requirement tip %s", sha, err, res.SHA)
+	}
+	gd := w.sess.Dir + "/.git"
+	if got := must(w.r.Line(ctx, "", "--git-dir", gd, "show", BaseRef+":one.txt")); got != "1" {
+		t.Fatalf("session cannot read the merged file through %s: %q", BaseRef, got)
+	}
+}

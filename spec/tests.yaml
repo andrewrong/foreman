@@ -345,6 +345,15 @@ tests:
 - name: test:local-bind-per-project
   covers:
   - D-103
+- name: test:merge-back-clean-after-main-moved
+  covers:
+  - D-150
+- name: test:merge-back-conflict-hands-coder-the-base
+  covers:
+  - D-150
+- name: test:merge-back-conflict-writes-finding
+  covers:
+  - D-150
 - name: test:merge-cleans-up
   covers:
   - D-094
@@ -576,6 +585,9 @@ tests:
 - name: test:services-lifecycle-validated
   covers:
   - D-140
+- name: test:session-base-ref-lets-coder-rebase
+  covers:
+  - D-150
 - name: test:session-context-self-contained
   covers:
   - D-091
