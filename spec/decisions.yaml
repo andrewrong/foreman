@@ -912,3 +912,9 @@ decisions:
     statement: "（D-123 的后续：结构化问题对象，由程序校验）① 救援会话 decision=ask_owner 时，结果必须带 ask 对象：category（A–F，含义同 D-123 ②）、title（≤60 字，一句话说要选什么）、situation（≤300 字，现状与原因）、options（2–3 项，每项 id、label ≤20 字、effect ≤120 字写选了之后会发生什么与代价）、recommended（某个 option id）、facts（[]{text, source}，source 为代码位置、日志原文或查询，没有来源的写进 inferred）、inferred（[]string）。缺 ask、category 不在 A–F、字段超长、recommended 不在 options 中，foremand 判为 bad_result（按现有 bad_result 规则重跑）；category 不属于 A–F 的事由会话按推荐自己决定，不得 ask_owner。② 救援会话不得直接选 drop_requirement（属 E 类）：需求级救援要放弃需求时必须 ask_owner 且 category=E；直接给出 drop_requirement 判为 bad_result。owner 的回答仍可选择放弃。③ 程序自己发起的问题同样带类别：H4 费用超线为 D，H6 护栏改动为 F，其余 H 项按其触发原因在代码中写定类别。④ Telegram 只发紧凑形式：类别标签、title、situation、各选项（label + effect，推荐项标出）、按钮；总长 ≤1200 字，超出时 situation 截断并注明完整内容见 foreman status；facts 与 inferred 不发 Telegram，只在 foreman status 的待 owner 一节与需求记录中显示。⑤ asks 表增加 category 列与结构化内容（JSON），旧记录 category 为空、照常显示"
     enforced_by: "test:ask-owner-needs-category；test:rescuer-cannot-drop-requirement；test:telegram-ask-compact"
     status: active
+
+  - id: D-135
+    date: 2026-11-30
+    statement: "（D-020 的落地）语言 profile 按 spec/design/profiles.yaml：一种语言一个 profiles/<lang>/（profile.toml 机器读 + rules.md 短规则），首批 go、typescript、python。识别以清单文件所在目录为语言根，一个仓库可有多个根；生成代码不计入。L0 只对本步骤改动涉及的语言与根运行该 profile 的命令（受影响范围：go 沿用 D-100 的包判定；typescript 用 tsc 全量类型检查加 eslint 与 vitest related 针对改动文件；python 用 ruff 针对改动文件加该根全部 pytest），命中 full_on 改跑全量；项目可用 [profile.<lang>] 覆盖命令，旧的顶层 l0 等价于 [profile.go] l0。工具版本只来自 mise.toml，依赖在预热阶段装入每项目缓存，L0 在沙箱内断网运行。OB-9、OB-10、OB-12、OB-13、OB-18 按此逐语言检查"
+    enforced_by: "test:onboarding-detects-languages；test:profile-selected-by-extension；test:l0-runs-only-touched-languages"
+    status: active

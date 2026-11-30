@@ -228,6 +228,9 @@ tests:
   - D-046
   - D-055
   - state-machine:state-machine
+- name: test:l0-runs-only-touched-languages
+  covers:
+  - D-135
 - name: test:l0-runs-outside-integration-dir
   covers:
   - D-072
@@ -279,6 +282,7 @@ tests:
 - name: test:onboarding-detects-languages
   covers:
   - D-133
+  - D-135
 - name: test:one-merge-at-a-time
   covers:
   - resources:RES-SLOTS
@@ -313,6 +317,7 @@ tests:
 - name: test:profile-selected-by-extension
   covers:
   - D-020
+  - D-135
 - name: test:project-health-gates-code
   covers:
   - D-104
@@ -508,6 +513,7 @@ not_in_code:
 - test:guardrail-improve-evidence
 - test:guardrail-reviewer-metric-split
 - test:l0-covers-l1
+- test:l0-runs-only-touched-languages
 - test:nightly-flaky-rerun
 - test:onboarding-detects-languages
 - test:profile-selected-by-extension

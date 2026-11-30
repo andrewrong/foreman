@@ -1,0 +1,70 @@
+# 语言 profile（D-020、D-135）。一种语言一个 profile，放在仓库 profiles/<lang>/：
+#   profile.toml  机器读：识别、工具、L0 命令、受影响范围、全量触发、缓存与预热、沙箱路径
+#   rules.md      ≤1.5k token 的短规则，步骤改动了该语言的文件时注入 context.md（D-020）
+# 首批 go、typescript、python（D-135）。L0 只跑本步骤改动涉及的语言（test:l0-runs-only-touched-languages）。
+schema: foreman.profiles/1
+
+common:
+  detect: "语言 = 某个清单文件（markers）所在目录为根，根下 tracked 文件扩展名命中 exts；一个仓库可有多个根（如 go 在仓库根、typescript 在 web/、python 在 pyside/）"
+  generated: "profile 的 generated globs 与仓库 .gitattributes 中 linguist-generated 的路径不计入识别，也不触发 L0"
+  threshold: "某语言 tracked 文件少于 5 个且不是任何根的清单所在语言时，只报告不要求 profile（脚本类零散文件）"
+  placeholders:
+    - "{files}：本步骤改动的、属于该语言该根的文件（相对根目录）"
+    - "{affected_go_packages}：go 专用，沿用 D-100 的受影响包判定"
+    - "{root}：该语言根目录（相对仓库根）"
+    - "{pm}：typescript 专用，包管理器，取根下 package.json 的 packageManager 字段，缺省 npm"
+  full_run: "改动命中该 profile 的 full_on 或项目配置的 l0_full_on 时，该语言改跑全量命令（full 字段）"
+  override: "项目配置 [profile.<lang>] l0 / full 可替换该语言的命令；旧的顶层 l0（D-100）等价于 [profile.go] l0，保留兼容"
+  tools: "工具版本只来自项目的 mise.toml（D-085）；profile 列出它需要 mise 提供的工具，缺失即 OB-9 不通过"
+  sandbox: "L0 在沙箱内断网运行（D-085）；依赖必须在预热阶段（联网、不跑项目代码以外的脚本）装入缓存；profile 声明沙箱需读的工具路径与可写的缓存路径"
+
+profiles:
+  - lang: go
+    markers: [go.mod]
+    exts: [.go]
+    generated: ["**/*.pb.go", "**/*_gen.go"]
+    tools: [go]
+    l0:
+      - [go, vet, "{affected_go_packages}"]
+      - [go, test, "{affected_go_packages}"]
+    full:
+      - [go, vet, ./...]
+      - [go, test, ./...]
+    full_on: [go.mod, go.sum]
+    caches: { GOCACHE: "cache/<项目>/go-build", GOMODCACHE: "cache/<项目>/go-mod" }
+    warm: [[go, mod, download], [go, build, ./...]]
+
+  - lang: typescript
+    markers: [package.json]
+    require_also: [tsconfig.json]       # 只有 package.json 没有 tsconfig.json 的根按 javascript 处理，首批不支持，走 threshold 或 languages_excluded
+    exts: [.ts, .tsx, .mts, .cts]
+    generated: ["**/generated/**", "**/*.d.ts"]
+    tools: [node]                        # pnpm/yarn 由 corepack 按 packageManager 提供
+    l0:
+      - ["{pm}", exec, tsc, --noEmit]
+      - ["{pm}", exec, eslint, "{files}"]
+      - ["{pm}", exec, vitest, related, --run, "{files}"]
+    full:
+      - ["{pm}", exec, tsc, --noEmit]
+      - ["{pm}", exec, eslint, .]
+      - ["{pm}", exec, vitest, run]
+    full_on: [package.json, pnpm-lock.yaml, package-lock.json, yarn.lock, "tsconfig*.json", "vite.config.*", "vitest.config.*", "eslint.config.*"]
+    optional_tools: "根下 devDependencies 没有 eslint 或 vitest 时，对应命令跳过并在接入报告中写明"
+    caches: { npm_config_cache: "cache/<项目>/npm", PNPM_STORE_DIR: "cache/<项目>/pnpm-store" }
+    warm: [["{pm}", install, --frozen-lockfile]]
+
+  - lang: python
+    markers: [pyproject.toml]
+    exts: [.py, .pyi]
+    generated: ["**/genpb/**", "**/*_pb2.py", "**/*_pb2_grpc.py"]
+    tools: [uv]                          # python 版本由 uv 按 requires-python / .python-version 提供
+    l0:
+      - [uv, run, --frozen, ruff, check, "{files}"]
+      - [uv, run, --frozen, pytest]      # 首批不做测试选择：改动了该根的 .py 就跑该根的 testpaths
+    full:
+      - [uv, run, --frozen, ruff, check, .]
+      - [uv, run, --frozen, pytest]
+    full_on: [pyproject.toml, uv.lock]
+    optional_tools: "pyproject 的依赖里没有 ruff 或 pytest 时，对应命令跳过并在接入报告中写明"
+    caches: { UV_CACHE_DIR: "cache/<项目>/uv" }
+    warm: [[uv, sync, --frozen]]
