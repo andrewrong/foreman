@@ -7,14 +7,16 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/privguard"
 )
 
 // Sender carries messages to the owner. Implementations never log message
-// text. Every text it takes is Checked (D-126 3, 5): a raw string does not
-// compile.
+// text. Every text it takes is privguard.Checked (D-126 3, D-131 3): a raw
+// string does not compile. SendAsk gets the ask for its ids and options, the
+// checked body, and one checked label per option.
 type Sender interface {
-	SendAsk(ctx context.Context, a CheckedAsk) error
-	SendText(ctx context.Context, text Checked) error
+	SendAsk(ctx context.Context, a Ask, text privguard.Checked, labels []privguard.Checked) error
+	SendText(ctx context.Context, text privguard.Checked) error
 }
 
 // DefaultEvery is how often the Pump looks for new asks and notices.
@@ -29,7 +31,7 @@ type Pump struct {
 	Out   Sender
 	// Check makes every message Checked before it goes to Out. Nil, or an
 	// error from it, sends nothing and the message is retried on the next tick.
-	Check Checker
+	Check privguard.Checker
 	Quiet Quiet
 	Clock clock.Clock
 	Every time.Duration                    // zero: DefaultEvery
@@ -54,11 +56,11 @@ func (p *Pump) Tick(ctx context.Context) (int, error) {
 			p.refuse(a.ID, verr)
 			continue
 		}
-		ca, err := a.Check(p.Check)
+		text, labels, err := a.CheckedTexts(p.Check)
 		if err != nil {
 			return sent, fmt.Errorf("check ask %s: %w", a.ID, err)
 		}
-		if err := p.Out.SendAsk(ctx, ca); err != nil {
+		if err := p.Out.SendAsk(ctx, a, text, labels); err != nil {
 			return sent, fmt.Errorf("send ask %s: %w", a.ID, err)
 		}
 		if err := p.Store.MarkAskSent(ctx, a); err != nil {
@@ -71,7 +73,7 @@ func (p *Pump) Tick(ctx context.Context) (int, error) {
 		return sent, err
 	}
 	for _, n := range notices {
-		text, err := Check(p.Check, fmt.Sprintf("%s: %s (%s)", n.Kind, n.Msg, n.Subject))
+		text, _, err := privguard.CheckText(p.Check, fmt.Sprintf("%s: %s (%s)", n.Kind, n.Msg, n.Subject))
 		if err != nil {
 			return sent, fmt.Errorf("check notice %d: %w", n.ID, err)
 		}

@@ -130,6 +130,7 @@ type world struct {
 	clk       *clock.Fake
 	headSHA   string
 	termsPath string
+	sess      *session.Repo
 }
 
 func newWorld(t *testing.T) *world { return newWorldWith(t, map[string]string{"b.txt": "b\n"}) }
@@ -216,8 +217,8 @@ func newWorldWith(t *testing.T, files map[string]string) *world {
 		t.Fatal(err)
 	}
 	return &world{t: t, root: root, remote: remote, git: gr, integ: integ, gh: gh, clk: clk, headSHA: res.SHA,
-		termsPath: termsPath,
-		env:       Env{Integ: integ, Ops: o, Repo: ops.Repo{Owner: "acme", Name: "widgets"}, Check: privguard.TermsChecker{Path: termsPath}}}
+		termsPath: termsPath, sess: sess,
+		env: Env{Integ: integ, Ops: o, Repo: ops.Repo{Owner: "acme", Name: "widgets"}, Check: privguard.TermsChecker{Path: termsPath}}}
 }
 
 func (w *world) req(deadlinePassed bool, pr int) Request {

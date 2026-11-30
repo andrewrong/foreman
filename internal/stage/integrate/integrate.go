@@ -150,14 +150,10 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 	return res, nil
 }
 
-// pushRefused is the l1_fail event of a refused push: one line per finding,
-// "file:line: kind [rule]" or "commit:<sha> ...", and no matched text.
+// pushRefused is the l1_fail event of a refused push (D-126 1, D-131 2): one
+// line per finding and no matched text.
 func pushRefused(head string, pr int, r *privguard.Refusal) *model.Event {
-	lines := []string{"push refused by privguard: the diff or commit metadata holds something that must not be published; remove it (the matched text is not shown)"}
-	for _, f := range r.Findings {
-		lines = append(lines, f.String())
-	}
-	return &model.Event{Name: model.EventL1Fail, PR: pr, Head: head, FailingTests: []string{"privguard"}, LogTail: strings.Join(lines, "\n")}
+	return &model.Event{Name: model.EventL1Fail, PR: pr, Head: head, FailingTests: []string{"privguard"}, LogTail: r.Report("push")}
 }
 
 // pending is "GitHub has not seen the head yet": no check run exists, so at

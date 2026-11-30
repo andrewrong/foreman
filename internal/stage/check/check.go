@@ -7,6 +7,7 @@ package check
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -47,6 +48,10 @@ type Env struct {
 	// Routing is the failure routing of D-105 (issue log, baseline
 	// comparison, main-branch failures); nil switches it off.
 	Routing Routing
+	// Gate scans the step's changes before they can be merged back (D-131 1):
+	// P2, P3, P4 and the owner's terms list over every commit of the step.
+	// Required: a zero Gate fails every check.
+	Gate privguard.PushGate
 }
 
 // DefaultForbidden is guardrail G-05: the PAT has no workflows permission
@@ -77,6 +82,9 @@ func Run(ctx context.Context, env Env, r Request) (model.Event, error) {
 		return model.Event{}, fmt.Errorf("check: fetch session head: %w", err)
 	}
 	if ev, bad, err := forbidden(ctx, env, head); err != nil || bad {
+		return ev, err
+	}
+	if ev, bad, err := privacy(ctx, env, r, head); err != nil || bad {
 		return ev, err
 	}
 	j := l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: head, Commands: r.Commands, FullOn: r.FullOn}
@@ -247,6 +255,27 @@ func failedCommand(ctx context.Context, j l0Job, shown []string, out string) (ev
 		}
 	}
 	return model.Event{Name: model.EventCheckFail, Head: j.Head, FailingTests: ctxmd.FailingTests(out), LogTail: logTail(out)}, false
+}
+
+// privacy is the check-stage scan of D-131 1: the step's commits since the
+// squash base go through the same gate as a push. A finding is check_fail (the
+// coder fixes it before merge-back); a scan that cannot run is an error.
+func privacy(ctx context.Context, env Env, r Request, head string) (model.Event, bool, error) {
+	reqID := strings.TrimPrefix(r.SessionBranch, "foreman/")
+	base, err := env.Integ.StepBase(ctx, reqID, integrate.StepRefPrefix+"steps/"+r.StepID)
+	if err != nil {
+		return model.Event{}, false, fmt.Errorf("check: privacy scan base: %w", err)
+	}
+	err = env.Gate.Check(ctx, env.Integ.Path, base, head)
+	var refused *privguard.Refusal
+	switch {
+	case err == nil:
+		return model.Event{}, false, nil
+	case errors.As(err, &refused):
+		return model.Event{Name: model.EventCheckFail, Head: head, FailingTests: []string{"privguard"},
+			LogTail: refused.Report("step")}, true, nil
+	}
+	return model.Event{}, false, fmt.Errorf("check: privacy scan: %w", err)
 }
 
 // forbidden is check:forbidden-paths: a head whose real diff against the

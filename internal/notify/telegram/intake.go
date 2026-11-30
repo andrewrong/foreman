@@ -8,6 +8,7 @@ import (
 	"github.com/go-telegram/bot/models"
 
 	"github.com/andrewrong/foreman/internal/notify/ask"
+	"github.com/andrewrong/foreman/internal/privguard"
 )
 
 // Labels of the two buttons under an intake reply that offers a submit
@@ -19,7 +20,7 @@ const (
 
 // SendIntakeReply sends the reply of an intake turn. A non-empty runID adds
 // the [提交] and [继续修改] buttons bound to that Run.
-func (n *Notifier) SendIntakeReply(ctx context.Context, text ask.Checked, runID string) error {
+func (n *Notifier) SendIntakeReply(ctx context.Context, text privguard.Checked, runID string) error {
 	p := &bot.SendMessageParams{ChatID: n.cfg.ChatID, Text: text.String()}
 	if runID != "" {
 		p.ReplyMarkup = &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{{

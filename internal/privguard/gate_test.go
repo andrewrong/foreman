@@ -43,6 +43,9 @@ func (r *gateRepo) commit(msg, author string, files map[string]string) {
 
 func (r *gateRepo) check(terms string) error {
 	r.t.Helper()
+	if terms == "" {
+		terms = filepath.Join(r.t.TempDir(), "absent-terms.txt")
+	}
 	return PushGate{TermsPath: terms}.Check(context.Background(), r.dir, "base", "HEAD")
 }
 
@@ -75,7 +78,7 @@ func TestPushGateScansAddedLinesWithFileAndLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := describe(refusal(t, r.check(terms)))
-	for _, want := range []string{"a.txt:3: owner-literal [P2]", "sub/b.txt:2: abs-path [P2]"} {
+	for _, want := range []string{"a.txt@", ":3: owner-literal [P2]", "sub/b.txt@", ":2: abs-path [P2]"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
@@ -85,23 +88,51 @@ func TestPushGateScansAddedLinesWithFileAndLine(t *testing.T) {
 	}
 	// Without the terms list the term is just a word; the path still hits.
 	got = describe(refusal(t, r.check(filepath.Join(t.TempDir(), "absent.txt"))))
-	if strings.Contains(got, "owner-literal") || !strings.Contains(got, "sub/b.txt:2") {
+	if strings.Contains(got, "owner-literal") || !strings.Contains(got, ":2: abs-path") {
 		t.Errorf("without terms:\n%s", got)
 	}
 }
 
-func TestPushGateIgnoresRemovedLinesAndOwnTrailers(t *testing.T) {
+func TestPushGateScansEveryCommitAndBlanksOwnTrailers(t *testing.T) {
 	r := newGateRepo(t, map[string]string{"a.txt": "keep\n"})
 	r.commit("add", noreplyAddr, map[string]string{"a.txt": "keep\n" + homePath() + "\n"})
 	r.commit("remove", noreplyAddr, map[string]string{"a.txt": "keep\n"})
-	// The net diff base..HEAD is clean: the gate judges what the range adds.
-	// (The history still holds the line; see the report on D-126.)
-	if err := r.check(""); err != nil {
-		t.Fatalf("clean net diff: %v", err)
+	// The net diff base..HEAD is clean, but the first commit is in the history
+	// that a push would publish (D-131 2).
+	if got := describe(refusal(t, r.check(""))); !strings.Contains(got, "a.txt@") || !strings.Contains(got, ":2: abs-path [P2]") {
+		t.Errorf("findings:\n%s", got)
 	}
-	r.commit("squash\n\nStep-Head: "+strings.Repeat("ab12", 10), noreplyAddr, nil)
+
+	r = newGateRepo(t, map[string]string{"a.txt": "keep\n"})
+	r.commit("squash\n\nStep-Head: "+strings.Repeat("ab12", 10), noreplyAddr, map[string]string{"a.txt": "keep\nmore\n"})
 	if err := r.check(""); err != nil {
 		t.Fatalf("foreman's own Step-Head trailer must pass: %v", err)
+	}
+}
+
+func TestPushGateAppliesP3ToEachCommit(t *testing.T) {
+	r := newGateRepo(t, map[string]string{"a.txt": "keep\n"})
+	r.commit("add blob", noreplyAddr, map[string]string{"x.bin": "\x00\x01", "big.txt": strings.Repeat("a ", MaxFileBytes)})
+	r.commit("remove blob", noreplyAddr, map[string]string{"a.txt": "keep\n"})
+	if err := os.Remove(filepath.Join(r.dir, "x.bin")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(r.dir, "big.txt")); err != nil {
+		t.Fatal(err)
+	}
+	r.commit("gone", noreplyAddr, nil)
+	got := describe(refusal(t, r.check("")))
+	for _, want := range []string{"x.bin@", "file-type-not-allowed [P3]", "binary [P3]", "big.txt@", "too-large [P3]"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}
+
+func TestPushGateNeedsATermsPath(t *testing.T) {
+	r := newGateRepo(t, map[string]string{"a.txt": "keep\n"})
+	if err := (PushGate{}).Check(context.Background(), r.dir, "base", "HEAD"); err == nil {
+		t.Fatal("a gate without a terms path must not pass anything")
 	}
 }
 
@@ -137,7 +168,7 @@ func TestPushGateAllowMarkersComeFromBaseOnly(t *testing.T) {
 		"bad.txt":               line("mine"),
 	})
 	got := describe(refusal(t, r.check("")))
-	if !strings.Contains(got, "bad.txt:1") || strings.Contains(got, "ok.txt") {
+	if !strings.Contains(got, "bad.txt@") || strings.Contains(got, "ok.txt") {
 		t.Errorf("findings:\n%s", got)
 	}
 }

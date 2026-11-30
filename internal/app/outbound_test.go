@@ -14,18 +14,16 @@ import (
 	"github.com/andrewrong/foreman/internal/notify/telegram"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/privguard"
 )
 
-// The Telegram sender takes ask.Checked and ask.CheckedAsk only, so a raw
-// string does not compile; ask.Checked is made by ask.Check from the checker
-// the composition root fills with privguard (D-126 3, 5).
+// The Telegram sender takes privguard.Checked only, so a raw
+// string does not compile; privguard.Checked is made only by a privguard checker (D-126 3, 5).
 var (
-	_ ask.Sender                                         = (*telegram.Notifier)(nil)
-	_ func(context.Context, ask.Checked) error           = (*telegram.Notifier)(nil).SendText
-	_ func(context.Context, ask.CheckedAsk) error        = (*telegram.Notifier)(nil).SendAsk
-	_ func(context.Context, ask.Checked, string) error   = (*telegram.Notifier)(nil).SendIntakeReply
-	_ func(ask.Checker, string) (ask.Checked, error)     = ask.Check
-	_ func(ask.Ask, ask.Checker) (ask.CheckedAsk, error) = ask.Ask.Check
+	_ ask.Sender                                                                   = (*telegram.Notifier)(nil)
+	_ func(context.Context, privguard.Checked) error                               = (*telegram.Notifier)(nil).SendText
+	_ func(context.Context, ask.Ask, privguard.Checked, []privguard.Checked) error = (*telegram.Notifier)(nil).SendAsk
+	_ func(context.Context, privguard.Checked, string) error                       = (*telegram.Notifier)(nil).SendIntakeReply
 )
 
 // test:outbound-text-requires-checked (D-126 3, 5), Telegram side: every

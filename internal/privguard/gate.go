@@ -3,6 +3,7 @@ package privguard
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"regexp"
@@ -19,17 +20,37 @@ func (r *Refusal) Error() string {
 	return fmt.Sprintf("privguard: push refused, %d finding(s)", len(r.Findings))
 }
 
-// PushGate scans what a push would publish (D-126 1): the lines base..head
-// adds and the metadata of every commit in the range, with P2/P4 plus the
-// owner's terms list at TermsPath. Inline allow markers are honoured only for
+// Report is the finding text shown to the coder: one "file@commit:line: kind
+// [rule]" line per finding and a short instruction. It holds no matched text.
+func (r *Refusal) Report(what string) string {
+	lines := []string{what + " refused by privguard: the changes hold something that must not be published; remove it (the matched text is not shown)"}
+	seen := map[string]bool{}
+	for _, f := range r.Findings {
+		if l := f.String(); !seen[l] {
+			seen[l] = true
+			lines = append(lines, l)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// PushGate scans a commit range (D-126 1, D-131): every non-merge commit's
+// added lines (P2 and the owner's terms list at TermsPath), the files it adds
+// or changes (P3: type, size, binary), and every commit's metadata (P4). The
+// same gate runs on a step before merge-back (check stage) and on the
+// requirement branch before a push. Inline allow markers are honoured only for
 // reasons registered in .privguard/allow.yaml as it is at base, so the code
-// being pushed cannot exempt itself.
+// being scanned cannot exempt itself. A zero TermsPath is a configuration
+// error, not "no terms".
 type PushGate struct{ TermsPath string }
 
 // Check scans base..head in dir. It returns *Refusal when something matched
 // and another error when the scan could not be done (an unreadable terms
-// list, git failing); in both cases nothing may be pushed.
+// list, the repository failing); in both cases nothing may be pushed or merged.
 func (g PushGate) Check(ctx context.Context, dir, base, head string) error {
+	if g.TermsPath == "" {
+		return errors.New("privguard: gate has no terms path configured")
+	}
 	terms, err := LoadTerms(g.TermsPath)
 	if err != nil {
 		return err
@@ -38,13 +59,17 @@ func (g PushGate) Check(ctx context.Context, dir, base, head string) error {
 	if err != nil {
 		return err
 	}
-	added, err := addedLines(ctx, dir, base, head)
+	ids, err := gitOut(ctx, dir, "rev-list", "--no-merges", "--reverse", base+".."+head, "--")
 	if err != nil {
 		return err
 	}
 	var out []Finding
-	for _, a := range added {
-		out = append(out, sc.scanLine(a.file, a.line, a.text)...)
+	for _, id := range strings.Fields(string(ids)) {
+		fs, err := sc.scanCommit(ctx, dir, id)
+		if err != nil {
+			return err
+		}
+		out = append(out, fs...)
 	}
 	meta, err := sc.CheckRange(ctx, dir, base+".."+head)
 	if err != nil {
@@ -54,6 +79,41 @@ func (g PushGate) Check(ctx context.Context, dir, base, head string) error {
 		return &Refusal{Findings: out}
 	}
 	return nil
+}
+
+// scanCommit applies the text rules to the lines commit id adds and P3 to the
+// files it adds or changes. Findings are named path@<short id>.
+func (sc *Scanner) scanCommit(ctx context.Context, dir, id string) ([]Finding, error) {
+	short := id
+	if len(short) > 8 {
+		short = short[:8]
+	}
+	added, err := addedLines(ctx, dir, id+"^", id)
+	if err != nil {
+		return nil, err
+	}
+	var out []Finding
+	for _, a := range added {
+		out = append(out, sc.scanLine(a.file+"@"+short, a.line, a.text)...)
+	}
+	names, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "diff", "--name-only", "-z", "--diff-filter=AM", "--no-renames", id+"^", id, "--")
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range strings.Split(string(names), "\x00") {
+		if name == "" {
+			continue
+		}
+		blob, err := gitOut(ctx, dir, "cat-file", "blob", id+":"+name)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range checkFile(name, blob) {
+			f.File = name + "@" + short
+			out = append(out, f)
+		}
+	}
+	return out, nil
 }
 
 // allowReasonsAt reads the registered reason ids from base. Any failure means

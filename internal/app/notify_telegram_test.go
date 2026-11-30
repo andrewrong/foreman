@@ -17,6 +17,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/notify/telegram"
+	"github.com/andrewrong/foreman/internal/privguard"
 )
 
 const (
@@ -328,7 +329,7 @@ func TestTelegramErrorsDoNotLeakToken(t *testing.T) {
 	r := newRig(t)
 	n := r.notifier()
 	r.api.srv.Close()
-	x, cerr := ask.Check(ownerTextChecker(t.TempDir()), "x")
+	x, _, cerr := privguard.CheckText(ownerTextChecker(t.TempDir()), "x")
 	if cerr != nil {
 		t.Fatal(cerr)
 	}

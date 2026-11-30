@@ -11,6 +11,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
@@ -132,7 +133,7 @@ type recorder struct {
 	fail        error
 }
 
-func (r *recorder) SendAsk(_ context.Context, a ask.CheckedAsk) error {
+func (r *recorder) SendAsk(_ context.Context, a ask.Ask, _ privguard.Checked, _ []privguard.Checked) error {
 	if r.fail != nil {
 		return r.fail
 	}
@@ -140,7 +141,7 @@ func (r *recorder) SendAsk(_ context.Context, a ask.CheckedAsk) error {
 	return nil
 }
 
-func (r *recorder) SendText(_ context.Context, s ask.Checked) error {
+func (r *recorder) SendText(_ context.Context, s privguard.Checked) error {
 	r.texts = append(r.texts, s.String())
 	return nil
 }

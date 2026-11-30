@@ -16,6 +16,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/privguard"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 )
 
@@ -39,13 +40,13 @@ func (f *fakeCleaner) RefDelete(_ context.Context, reqID, branch string) error {
 }
 
 // recSender records what the pump sends to the owner.
-type recSender struct{ asks []ask.CheckedAsk }
+type recSender struct{ asks []ask.Ask }
 
-func (s *recSender) SendAsk(_ context.Context, a ask.CheckedAsk) error {
+func (s *recSender) SendAsk(_ context.Context, a ask.Ask, _ privguard.Checked, _ []privguard.Checked) error {
 	s.asks = append(s.asks, a)
 	return nil
 }
-func (s *recSender) SendText(context.Context, ask.Checked) error { return nil }
+func (s *recSender) SendText(context.Context, privguard.Checked) error { return nil }
 
 // writeStream writes the stdout.log of a session whose final result is text.
 func writeStream(t *testing.T, text string) string {
@@ -200,7 +201,7 @@ func ffDevHolds(t *testing.T) {
 	if _, err := pump.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(out.asks) != 1 || !strings.Contains(out.asks[0].Text.String(), "(H1)") {
+	if len(out.asks) != 1 || out.asks[0].HItem != "H1" {
 		t.Fatalf("pump sent %+v, want only the H1 ask", out.asks)
 	}
 	r.app.recordDevHolds(ctx)

@@ -27,6 +27,42 @@ func (d *Dir) lastMergedHead(ctx context.Context, reqRef, stepRef string) (strin
 	return "", nil
 }
 
+// stepBase is where the squash of stepRef starts: the newest session head an
+// earlier step recorded, else the merge base with the requirement branch.
+func (d *Dir) stepBase(ctx context.Context, reqRef, stepRef string) (string, error) {
+	mb, err := d.r.Line(ctx, d.Path, "merge-base", reqRef, stepRef)
+	if err != nil {
+		return "", fmt.Errorf("integrate: no merge base between %s and %s: %w", reqRef, stepRef, err)
+	}
+	if prev, err := d.lastMergedHead(ctx, reqRef, stepRef); err != nil {
+		return "", err
+	} else if prev != "" {
+		mb = prev
+	}
+	return mb, nil
+}
+
+// StepBase is the commit the step at stepRef (a ref under refs/foreman/, from
+// FetchFromSession) starts from; stepRef's commits since StepBase are what
+// the step changes. reqID names the requirement branch.
+func (d *Dir) StepBase(ctx context.Context, reqID, stepRef string) (string, error) {
+	branch, err := git.RequirementBranch(reqID)
+	if err != nil {
+		return "", err
+	}
+	if err := git.ValidateName(stepRef); err != nil || !strings.HasPrefix(stepRef, StepRefPrefix) {
+		return "", git.ErrInvalidName
+	}
+	// The branch is not created here: the check stage calls this long before
+	// the merge-back, and the branch must start from the default branch as it
+	// is then.
+	reqRef := "refs/heads/" + branch
+	if _, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", "--quiet", reqRef); err != nil {
+		reqRef = d.startRef(ctx, branch)
+	}
+	return d.stepBase(ctx, reqRef, stepRef)
+}
+
 // ErrMergeConflict is wrapped by *ConflictError.
 var ErrMergeConflict = errors.New("integrate: merge-back conflict")
 
@@ -94,14 +130,9 @@ func (d *Dir) SquashMergeBack(ctx context.Context, s MergeSpec) (MergeResult, er
 	} else if prev != "" {
 		return MergeResult{SHA: tip, AlreadyMerged: true}, nil
 	}
-	mb, err := d.r.Line(ctx, d.Path, "merge-base", reqRef, s.StepRef)
+	mb, err := d.stepBase(ctx, reqRef, s.StepRef)
 	if err != nil {
-		return MergeResult{}, fmt.Errorf("integrate: no merge base between %s and %s: %w", branch, s.StepRef, err)
-	}
-	if prev, err := d.lastMergedHead(ctx, reqRef, s.StepRef); err != nil {
 		return MergeResult{}, err
-	} else if prev != "" {
-		mb = prev
 	}
 	stepHead, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", s.StepRef+"^{commit}")
 	if err != nil {

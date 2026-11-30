@@ -9,6 +9,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	wsintegrate "github.com/andrewrong/foreman/internal/workspace/integrate"
 )
 
 // Private strings are built at run time: this file must not contain what the
@@ -49,7 +50,7 @@ func TestPushRefusedOnPrivateDiff(t *testing.T) {
 	if w.remoteHas("foreman/r1") {
 		t.Fatal("the branch reached the remote although its diff holds private text")
 	}
-	for _, want := range []string{"notes.txt:3: owner-literal [P2]", "paths.txt:2: abs-path [P2]"} {
+	for _, want := range []string{"notes.txt@", ":3: owner-literal [P2]", "paths.txt@", ":2: abs-path [P2]"} {
 		if !strings.Contains(ev.LogTail, want) {
 			t.Errorf("finding %q missing from:\n%s", want, ev.LogTail)
 		}
@@ -87,6 +88,38 @@ func TestPushRefusedOnPrivateDiff(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), localTerm()) || strings.Contains(err.Error(), filepath.Base(w.termsPath)+"/") {
 		t.Errorf("error leaks: %v", err)
+	}
+}
+
+// D-131 2: the line a later step removes is still in the history the push
+// would publish, so the push is refused although the net diff is clean.
+func TestPushRefusedWhenALaterStepRemovesTheLine(t *testing.T) {
+	ctx := context.Background()
+	w := newWorldWith(t, map[string]string{"notes.txt": "alpha\nsee " + localTerm() + "\n"})
+	if err := os.WriteFile(w.termsPath, []byte(localTerm()+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(w.sess.Dir, "notes.txt"), []byte("alpha\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "remove it"}} {
+		if _, err := w.git.Run(ctx, w.sess.Dir, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ref := wsintegrate.StepRefPrefix + "steps/r1/S2"
+	if _, err := w.integ.FetchFromSession(ctx, w.sess.Dir, w.sess.Branch, ref); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.integ.SquashMergeBack(ctx, wsintegrate.MergeSpec{ReqID: "r1", StepID: "r1/S2", StepRef: ref, Subject: "remove"}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Run(ctx, w.env, w.req(false, 0))
+	if err != nil || res.Event == nil || res.Event.Name != model.EventL1Fail || res.Pushed || w.remoteHas("foreman/r1") {
+		t.Fatalf("result %+v err %v, want l1_fail and nothing pushed", res, err)
+	}
+	if !strings.Contains(res.Event.LogTail, "notes.txt@") || strings.Contains(res.Event.LogTail, localTerm()) {
+		t.Errorf("finding:\n%s", res.Event.LogTail)
 	}
 }
 

@@ -18,6 +18,7 @@ import (
 	"github.com/go-telegram/bot/models"
 
 	"github.com/andrewrong/foreman/internal/notify/ask"
+	"github.com/andrewrong/foreman/internal/privguard"
 )
 
 // Config configures a Notifier.
@@ -39,7 +40,7 @@ type Config struct {
 	// Notifier composes itself (command replies, the text of an edited message)
 	// goes through it; the messages it is handed are already ask.Checked.
 	// Required: New refuses a Config without one.
-	Check ask.Checker
+	Check privguard.Checker
 	// Logf receives errors. It never gets the token or message text.
 	Logf func(format string, args ...any)
 }
@@ -57,7 +58,7 @@ type Notifier struct {
 // New builds a Notifier. It does not touch the network.
 func New(cfg Config) (*Notifier, error) {
 	if cfg.Check == nil {
-		return nil, ask.ErrNoChecker
+		return nil, privguard.ErrNoChecker
 	}
 	n := &Notifier{cfg: cfg}
 	if cfg.OffsetFile != "" {
@@ -98,32 +99,35 @@ func New(cfg Config) (*Notifier, error) {
 func (n *Notifier) Run(ctx context.Context) { n.bot.Start(ctx) }
 
 // SendAsk sends the ask with one button per option.
-func (n *Notifier) SendAsk(ctx context.Context, a ask.CheckedAsk) error {
-	row := make([]models.InlineKeyboardButton, 0, len(a.Buttons))
-	for _, b := range a.Buttons {
-		row = append(row, models.InlineKeyboardButton{Text: b.Label.String(), CallbackData: b.Data})
+func (n *Notifier) SendAsk(ctx context.Context, a ask.Ask, text privguard.Checked, labels []privguard.Checked) error {
+	if len(labels) != len(a.Options) {
+		return errors.New("telegram: one checked label per option is required")
+	}
+	row := make([]models.InlineKeyboardButton, 0, len(labels))
+	for i, o := range a.Options {
+		row = append(row, models.InlineKeyboardButton{Text: labels[i].String(), CallbackData: ask.CallbackData(a.ID, o.ID)})
 	}
 	_, err := n.bot.SendMessage(ctx, &bot.SendMessageParams{
 		ChatID:      n.cfg.ChatID,
-		Text:        a.Text.String(),
+		Text:        text.String(),
 		ReplyMarkup: &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{row}},
 	})
 	return n.scrub(err)
 }
 
 // SendText sends a plain message.
-func (n *Notifier) SendText(ctx context.Context, text ask.Checked) error {
+func (n *Notifier) SendText(ctx context.Context, text privguard.Checked) error {
 	_, err := n.bot.SendMessage(ctx, &bot.SendMessageParams{ChatID: n.cfg.ChatID, Text: text.String()})
 	return n.scrub(err)
 }
 
 // checked is the privacy check for text the Notifier composes itself. On a
 // failure it logs (no text) and reports false: nothing is sent.
-func (n *Notifier) checked(text string) (ask.Checked, bool) {
-	c, err := ask.Check(n.cfg.Check, text)
+func (n *Notifier) checked(text string) (privguard.Checked, bool) {
+	c, _, err := privguard.CheckText(n.cfg.Check, text)
 	if err != nil {
 		n.logf("telegram: message not sent, privacy check failed: %v", err)
-		return ask.Checked{}, false
+		return privguard.Checked{}, false
 	}
 	return c, true
 }

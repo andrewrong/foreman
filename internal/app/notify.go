@@ -24,29 +24,20 @@ const telegramTokenName = "telegram.token"
 type notifyRun struct {
 	pump  *ask.Pump
 	tg    *telegram.Notifier
-	check ask.Checker
+	check privguard.Checker
 }
 
 // ownerTextChecker is the owner's privacy check for every outbound message:
 // privguard P2 plus the local sensitive-terms list, a hit line replaced by a
 // placeholder, an unreadable list sending nothing (D-126 3).
-func ownerTextChecker(home string) ask.Checker {
-	return textChecker{privguard.TermsChecker{Path: TermsPath(home)}}
-}
-
-// textChecker adapts a privguard.Checker to ask.Checker (notify does not import
-// privguard).
-type textChecker struct{ c privguard.Checker }
-
-func (t textChecker) Check(text string) (string, int, error) {
-	c, n, err := privguard.CheckText(t.c, text)
-	return c.String(), n, err
+func ownerTextChecker(home string) privguard.Checker {
+	return privguard.TermsChecker{Path: TermsPath(home)}
 }
 
 // sendText is a plain-string notice (digest, resource alerts) made Checked on
 // the way out.
 func (n *notifyRun) sendText(ctx context.Context, text string) error {
-	c, err := ask.Check(n.check, text)
+	c, _, err := privguard.CheckText(n.check, text)
 	if err != nil {
 		return err
 	}
