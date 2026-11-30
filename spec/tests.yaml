@@ -220,6 +220,21 @@ tests:
 - name: test:intake-telegram-turn
   covers:
   - D-098
+- name: test:keeper-adopts-running-service
+  covers:
+  - D-136
+- name: test:keeper-deploy-rollback
+  covers:
+  - D-136
+- name: test:keeper-hold-path-asks-owner
+  covers:
+  - D-136
+- name: test:keeper-prunes-releases
+  covers:
+  - D-136
+- name: test:keeper-shares-build
+  covers:
+  - D-136
 - name: test:l0-affected-packages
   covers:
   - D-100
@@ -421,6 +436,7 @@ tests:
 - name: test:selfupdate-rollback
   covers:
   - D-047
+  - D-136
 - name: test:session-context-self-contained
   covers:
   - D-091
@@ -511,6 +527,11 @@ not_in_code:
 - test:feedback-report-generated
 - test:guardrail-improve-evidence
 - test:guardrail-reviewer-metric-split
+- test:keeper-adopts-running-service
+- test:keeper-deploy-rollback
+- test:keeper-hold-path-asks-owner
+- test:keeper-prunes-releases
+- test:keeper-shares-build
 - test:l0-covers-l1
 - test:l0-runs-only-touched-languages
 - test:nightly-flaky-rerun
