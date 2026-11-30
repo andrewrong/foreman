@@ -75,6 +75,9 @@ tests:
 - name: test:acceptance-executed-in-check
   covers:
   - D-055
+- name: test:access-deadline-holds-with-notice
+  covers:
+  - D-153
 - name: test:access-request-routing
   covers:
   - D-017
@@ -92,6 +95,9 @@ tests:
 - name: test:ask-owner-needs-category
   covers:
   - D-134
+- name: test:ask-reminder-fires-once
+  covers:
+  - D-153
 - name: test:backup-rotation
   covers:
   - D-047
@@ -149,6 +155,12 @@ tests:
   covers:
   - D-124
   - D-144
+- name: test:deadline-config-defaults
+  covers:
+  - D-153
+- name: test:deadline-senders-wired
+  covers:
+  - D-153
 - name: test:deploy-drain-builds-then-drains
   covers:
   - D-140
@@ -289,6 +301,9 @@ tests:
 - name: test:inbox-submits-requirement
   covers:
   - D-092
+- name: test:infra-ladder-holds-at-cap-with-notice
+  covers:
+  - D-153
 - name: test:intake-model-selection
   covers:
   - D-065
@@ -426,9 +441,13 @@ tests:
 - name: test:outcome-totality-holes-are-reported
   covers:
   - D-151
+- name: test:parked-reminder-repeats
+  covers:
+  - D-153
 - name: test:pending-deadline-senders-are-listed
   covers:
   - D-151
+  - D-153
 - name: test:planner-prestep-error-is-planner-failed
   covers:
   - D-151
@@ -496,6 +515,9 @@ tests:
   covers:
   - D-126
   - D-132
+- name: test:queued-too-long-alerts-once
+  covers:
+  - D-153
 - name: test:quota-all-windows-gate
   covers:
   - D-051
@@ -518,6 +540,9 @@ tests:
 - name: test:repeated-tick-error-ends-the-run
   covers:
   - D-151
+- name: test:rescue-deadline-holds
+  covers:
+  - D-153
 - name: test:rescuer-cannot-drop-requirement
   covers:
   - D-134

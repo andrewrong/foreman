@@ -104,7 +104,9 @@ func (c *txc) holdChanged(old, now string) error {
 	switch now {
 	case HoldParked:
 		r.holdDeadline = fmtTime(c.now.Add(c.e.cfg.Deadlines.Parked))
-	case HoldNone, HoldReplan, HoldRescue, HoldForeman: // foreman: no deadline, no answer keeps it held
+	case HoldRescue: // H12: the requirement-level rescuer has this long (D-153)
+		r.holdDeadline = fmtTime(c.now.Add(c.e.cfg.Deadlines.Rescue))
+	case HoldNone, HoldReplan, HoldForeman: // foreman: no deadline, no answer keeps it held
 		r.holdDeadline = ""
 	}
 	if old == HoldReplan && now != HoldReplan {

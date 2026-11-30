@@ -165,13 +165,13 @@ func TestDeadlines(t *testing.T) {
 	st := e.step("R-t-1", model.StepBuild, model.StateRunning, model.StageCode,
 		func(s *model.Step) { s.Counters = model.Counters{"infra": 2} })
 	wantRow(t, e.transition(st, Event{Name: "infra"}).RowID, "S71")
-	// infra counter 3 -> third backoff step, 30m
-	if d := deadline(st); !d.Equal(now.Add(30 * time.Minute)) {
-		t.Errorf("infra deadline %v, want now+30m", d)
+	// infra counter 3 -> third backoff step, 15m (ladder 1m, 5m, 15m, 30m)
+	if d := deadline(st); !d.Equal(now.Add(15 * time.Minute)) {
+		t.Errorf("infra deadline %v, want now+15m", d)
 	}
 	wantRow(t, e.transition(st, Event{Name: "deadline_passed"}).RowID, "S14")
-	if d := deadline(st); !d.Equal(now.Add(24 * time.Hour)) {
-		t.Errorf("queued deadline %v, want now+24h", d)
+	if d := deadline(st); !d.Equal(now.Add(time.Hour)) {
+		t.Errorf("queued deadline %v, want now+1h", d)
 	}
 	// quota wait uses resets_at + 5m
 	q := e.step("R-t-1", model.StepBuild, model.StateQueued, model.StageCode)
@@ -182,9 +182,9 @@ func TestDeadlines(t *testing.T) {
 	}
 	// extend_deadline on a starved queued step, alerting at most once per 6h
 	wantRow(t, e.transition(q, Event{Name: "lease_granted"}).RowID, "S12")
-	e.clk.Advance(25 * time.Hour)
+	e.clk.Advance(2 * time.Hour)
 	wantRow(t, e.transition(q, Event{Name: "deadline_passed"}).RowID, "S09")
-	if d := deadline(q); !d.Equal(e.clk.Now().Add(24 * time.Hour)) {
+	if d := deadline(q); !d.Equal(e.clk.Now().Add(time.Hour)) {
 		t.Errorf("extended deadline %v", d)
 	}
 	wantRow(t, e.transition(q, Event{Name: "deadline_passed"}).RowID, "S09")
@@ -239,30 +239,43 @@ func TestOwnerAnswersAndDrops(t *testing.T) {
 	}
 }
 
+// test:ask-reminder-fires-once, test:parked-reminder-repeats (D-153)
 func TestParkingAndAskDeadline(t *testing.T) {
 	e := newEnv(t)
 	e.req("R-t-1", func(r *model.Requirement) { r.SessionRepo = "sessions/x" })
 	e.exec(`UPDATE requirements SET session_repo_state = 'active' WHERE id = 'R-t-1'`) // test setup only
 	st := e.step("R-t-1", model.StepBuild, model.StateRunning, model.StageCode,
-		func(s *model.Step) { s.Counters = model.Counters{"infra": 6} })
+		func(s *model.Step) { s.Counters = model.Counters{"infra": 4} })
 	e.transition(st, Event{Name: "infra"})
 	var dl string
 	e.read(`SELECT deadline FROM asks WHERE req_id = 'R-t-1'`, nil, &dl)
-	if want := fmtTime(e.clk.Now().Add(72 * time.Hour)); dl != want {
-		t.Errorf("ask deadline %s, want sent_at+72h %s", dl, want)
+	if want := fmtTime(e.clk.Now().Add(4 * time.Hour)); dl != want {
+		t.Errorf("ask deadline %s, want sent_at+4h %s", dl, want)
+	}
+	if e.count(`SELECT COUNT(*) FROM notify_queue WHERE kind = 'hold_notice'`) != 1 {
+		t.Error("infra cap did not send the hold notice")
 	}
 	ro := e.transitionReq("R-t-1", Event{Name: "deadline_passed"})
 	wantRow(t, ro.RowID, "H17")
-	var srs string
+	var srs, hd string
 	var parked int
-	e.read(`SELECT session_repo_state, parked FROM requirements WHERE id = 'R-t-1'`, nil, &srs, &parked)
-	if e.hold("R-t-1") != "parked" || srs != "releasing" || parked != 1 {
-		t.Errorf("hold %s repo %s parked %d", e.hold("R-t-1"), srs, parked)
+	e.read(`SELECT session_repo_state, parked, COALESCE(hold_deadline, '') FROM requirements WHERE id = 'R-t-1'`, nil, &srs, &parked, &hd)
+	if e.hold("R-t-1") != "owner" || srs != "active" || parked != 0 || hd != "" {
+		t.Errorf("hold %s repo %s parked %d hold_deadline %q: the requirement must stay held, unparked, without a further deadline", e.hold("R-t-1"), srs, parked, hd)
 	}
 	if e.count(`SELECT COUNT(*) FROM notify_queue WHERE kind = 'notify'`) != 1 {
-		t.Error("park did not notify")
+		t.Error("the ask deadline did not send one reminder")
 	}
+	// a parked requirement left over from before D-153 is reminded again and again
+	e.exec(`UPDATE requirements SET hold = 'parked', parked = 1 WHERE id = 'R-t-1'`) // test setup only
 	wantRow(t, e.transitionReq("R-t-1", Event{Name: "deadline_passed"}).RowID, "H18")
+	e.read(`SELECT COALESCE(hold_deadline, '') FROM requirements WHERE id = 'R-t-1'`, nil, &hd)
+	if want := fmtTime(e.clk.Now().Add(24 * time.Hour)); hd != want {
+		t.Errorf("parked hold_deadline %q, want now+1d %q", hd, want)
+	}
+	if e.count(`SELECT COUNT(*) FROM notify_queue WHERE kind = 'notify'`) != 2 {
+		t.Error("the parked deadline did not remind")
+	}
 	// H14 from parked: the ask is still answerable and resume unparks.
 	wantRow(t, e.transitionReq("R-t-1", Event{Name: "owner_answer", Answer: "resume"}).RowID, "H14")
 	e.read(`SELECT parked FROM requirements WHERE id = 'R-t-1'`, nil, &parked)
@@ -310,5 +323,31 @@ func TestAccessAskGrantAndDeny(t *testing.T) {
 	e.read(`SELECT denial FROM steps WHERE id = ?`, []any{st}, &denial)
 	if denial != "access denied: prod:db" || e.info(st).Counters["access_denied"] != 1 {
 		t.Errorf("denial %q counters %v", denial, e.info(st).Counters)
+	}
+}
+
+// test:infra-ladder-holds-at-cap-with-notice (D-153): the infra backoff is
+// 1m, 5m, 15m, 30m and the next infra failure holds the requirement (H7) with
+// a Chinese notice.
+func TestInfraLadderHoldsAtCapWithNotice(t *testing.T) {
+	e := newEnv(t)
+	e.req("R-t-1")
+	st := e.step("R-t-1", model.StepBuild, model.StateRunning, model.StageCode)
+	for i, want := range []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, 30 * time.Minute} {
+		wantRow(t, e.transition(st, Event{Name: "infra"}).RowID, "S71")
+		var d string
+		e.read(`SELECT deadline FROM steps WHERE id = ?`, []any{st}, &d)
+		if d != fmtTime(e.clk.Now().Add(want)) {
+			t.Errorf("backoff %d: deadline %s, want now+%v", i+1, d, want)
+		}
+		wantRow(t, e.transition(st, Event{Name: "deadline_passed"}).RowID, "S14")
+		e.exec(`UPDATE steps SET state = 'running' WHERE id = ?`, st) // test setup only: the next Run
+	}
+	wantRow(t, e.transition(st, Event{Name: "infra"}).RowID, "S72")
+	if e.hold("R-t-1") != "owner" {
+		t.Errorf("hold %s, want owner (H7)", e.hold("R-t-1"))
+	}
+	if e.count(`SELECT COUNT(*) FROM notify_queue WHERE kind = 'hold_notice'`) != 1 {
+		t.Error("no Chinese hold notice at the cap")
 	}
 }

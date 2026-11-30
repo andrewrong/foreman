@@ -201,8 +201,9 @@ func (s *Scheduler) apply(ctx context.Context, stepID string, ev state.Event) (s
 
 // wake sends the exit events of waiting steps whose condition holds:
 // deps_done (S10), fix_done / fix_dropped when the fix step of a waiting(fix)
-// integrate step ended (S35, S36) and deadline_passed for quota and infra
-// waits (S13, S14).
+// integrate step ended (S35, S36) and deadline_passed for the timed waits
+// (quota, infra, access, rescue: S13, S14, S17, S25), queued steps (S09) and
+// requirement holds (H12, H17, H18).
 func (s *Scheduler) wake(ctx context.Context) (bool, error) {
 	steps, err := s.stepsIn(ctx, "waiting")
 	if err != nil {
@@ -232,7 +233,7 @@ func (s *Scheduler) wake(ctx context.Context) (bool, error) {
 				continue
 			}
 			ev = state.Event{Name: name}
-		case "quota", "infra":
+		case "quota", "infra", "access", "rescue":
 			name, err := s.timedWakeEvent(ctx, st, now)
 			if err != nil {
 				return progressed, err
@@ -250,10 +251,18 @@ func (s *Scheduler) wake(ctx context.Context) (bool, error) {
 		}
 		progressed = progressed || !out.Ignored
 	}
+	// The other deadlines of D-153: queued steps (S09) and requirement holds (H12, H17, H18).
+	for _, f := range []func(context.Context) (bool, error){s.wakeQueued, s.wakeHolds} {
+		p, err := f(ctx)
+		progressed = progressed || p
+		if err != nil {
+			return progressed, err
+		}
+	}
 	return progressed, nil
 }
 
-// timedWakeEvent is the exit event of a waiting(quota) or waiting(infra) step:
+// timedWakeEvent is the exit event of a timed waiting step (quota, infra, access, rescue):
 // deadline_passed once the deadline is due, lease_granted (S12) for a quota
 // wait whose lease the Gate would grant now, else "".
 func (s *Scheduler) timedWakeEvent(ctx context.Context, st stepRow, now time.Time) (string, error) {

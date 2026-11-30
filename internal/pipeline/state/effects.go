@@ -41,6 +41,8 @@ func executors() map[string]executor {
 		"append_trigger_to_rescuer_input": fxAppendRescuerInput,
 		"create_owner_ask":                fxCreateOwnerAsk,
 		"notify":                          fxNotify,
+		"remind_owner":                    fxRemindOwner,
+		"notice_hold":                     fxNoticeHold,
 		"release_session_repo":            fxReleaseSessionRepo,
 		"record_foreman_defect":           fxRecordForemanDefect,
 		"mark_foreman_resumed":            fxMarkForemanResumed,

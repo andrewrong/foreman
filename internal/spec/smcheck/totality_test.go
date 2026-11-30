@@ -55,20 +55,50 @@ func TestOutcomeTotalityHolesAreReported(t *testing.T) {
 // test:pending-deadline-senders-are-listed (D-151): every deadline_passed row
 // declares its sender, and a row without one in code is listed in no_outcome.
 func TestPendingDeadlineSendersAreListed(t *testing.T) {
+	const s09 = `出口仍是 dispatch", sender: sched.wake }`
 	t.Run("unlisted pending sender", func(t *testing.T) {
-		got := checkWith(t, replace(`rows: [S09, S17,`, `rows: [S17,`))
+		got := checkWith(t, replace(s09, `出口仍是 dispatch", sender: pending }`))
 		wantErrors(t, got, "pending deadline sender not listed in no_outcome: S09")
 	})
 	t.Run("listed but wired", func(t *testing.T) {
-		got := checkWith(t, replace(`rows: [S09, S17,`, `rows: [S09, S13, S17,`))
+		got := checkWith(t, replace(`  - { from: { state: running }, classes: [timeout],`,
+			`  - { rows: [S13], classes: [timeout], reason: "x" }
+  - { from: { state: running }, classes: [timeout],`))
 		wantErrors(t, got, "no_outcome lists a row whose sender is wired: S13 (sched.wake)")
 	})
 	t.Run("row without a sender", func(t *testing.T) {
-		got := checkWith(t, replace(`出口仍是 dispatch", sender: pending }`, `出口仍是 dispatch" }`))
+		got := checkWith(t, replace(s09, `出口仍是 dispatch" }`))
 		wantErrors(t, got, "deadline_passed row without sender: S09")
 	})
 	t.Run("deadline without a row", func(t *testing.T) {
 		got := checkWith(t, dropLine(`- { id: S13,`))
 		wantErrors(t, got, "no deadline_passed row: waiting/code/build/quota")
 	})
+}
+
+// test:deadline-senders-wired (D-153): every deadline_passed row of the real
+// table has a sender in code, none is pending, and no_outcome lists no row.
+func TestDeadlineSendersWired(t *testing.T) {
+	s, err := Parse([]byte(readSpec(t, "state-machine.yaml")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, r := range s.Rows {
+		if r.Event != "deadline_passed" {
+			continue
+		}
+		n++
+		if r.Sender == "" || r.Sender == "pending" {
+			t.Errorf("row %s: sender %q, want a wired sender", r.ID, r.Sender)
+		}
+	}
+	if n == 0 {
+		t.Fatal("no deadline_passed rows")
+	}
+	for _, e := range s.NoOutcome {
+		if len(e.Rows) > 0 {
+			t.Errorf("no_outcome lists pending rows %v", e.Rows)
+		}
+	}
 }

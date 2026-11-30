@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/config/schema"
 	"io"
 	"os"
 	"path/filepath"
@@ -137,7 +138,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	if a.Git, err = wsgit.New(wsgit.Config{Home: filepath.Join(cfg.Home, "githome"), Clock: cfg.Clock, Ident: &sh.foreman}); err != nil {
 		return err
 	}
-	a.Engine = state.NewEngine(cfg.Clock, state.Config{Models: cfg.Models, Harness: cfg.Harness, RunsDir: filepath.Join(cfg.Home, "runs")})
+	a.Engine = state.NewEngine(cfg.Clock, state.Config{Models: cfg.Models, Harness: cfg.Harness, RunsDir: filepath.Join(cfg.Home, "runs"), Deadlines: stateDeadlines(cfg.Deadlines)})
 	if sh.launcher, err = (launch.Launcher{SrtPath: cfg.SrtPath, NodeDir: cfg.NodeDir, PassThrough: cfg.SrtPath == ""}).Resolve(); err != nil {
 		return err
 	}
@@ -352,4 +353,14 @@ func breakerConfig(cfg Config) string {
 	slices.Sort(parts)
 	sum := sha256.Sum256([]byte(strings.Join(parts, ";")))
 	return hex.EncodeToString(sum[:8])
+}
+
+// stateDeadlines maps the deadlines.* configuration (D-153) onto the engine's
+// durations; a zero value (no configuration, tests) keeps the engine defaults.
+func stateDeadlines(d schema.Deadlines) state.Deadlines {
+	out := state.Deadlines{Queued: d.QueuedAlert.D(), Rescue: d.Rescue.D(), AskReminder: d.AskReminder.D(), Parked: d.ParkedReminder.D()}
+	if ladder, err := d.InfraLadder(); err == nil && d.InfraBackoff != "" {
+		out.Infra = ladder
+	}
+	return out
 }

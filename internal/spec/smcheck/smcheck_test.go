@@ -25,7 +25,7 @@ func TestStateTableExhaustive(t *testing.T) {
 	if len(res.Errors) != 0 {
 		t.Fatalf("%d errors:\n%s", len(res.Errors), strings.Join(res.Errors, "\n"))
 	}
-	if res.Configs != 101 || res.Events != 39 || res.Rows != 101 || res.Expanded != 110 {
+	if res.Configs != 101 || res.Events != 39 || res.Rows != 98 || res.Expanded != 107 {
 		t.Fatalf("counts changed: %s", res.Summary())
 	}
 }

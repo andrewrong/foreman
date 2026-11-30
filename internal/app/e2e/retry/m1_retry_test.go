@@ -198,6 +198,8 @@ func TestM1CheckFailCapEscalatesToRescue(t *testing.T) {
 		t.Errorf("coder models %v: want the upgrade from the third Run on", got)
 	}
 
+	// The rescuer has the 30m of D-153 to answer; let it do so before the clock jumps.
+	s.Until(60, "rescuer asked the owner", func() bool { _, _, reason := s.StepPos(Step1); return reason == "hold" })
 	for i := 0; i < 12; i++ { // a day of ticks
 		s.Clk.Advance(2 * time.Hour)
 		s.Tick()

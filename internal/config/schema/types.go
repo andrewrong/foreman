@@ -10,6 +10,7 @@ package schema
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -62,6 +63,30 @@ type Runtime struct {
 	SessionGit SessionGit  `toml:"session_git"` // D-082
 	API        API         `toml:"api"`         // D-140
 	Run        Run         `toml:"run"`         // D-141
+	Deadlines  Deadlines   `toml:"deadlines"`   // D-153
+}
+
+// Deadlines are the waiting periods of D-153. InfraBackoff is a comma
+// separated list of durations (the generated defaults carry strings only).
+type Deadlines struct {
+	QueuedAlert    Duration `toml:"queued_alert"`
+	Rescue         Duration `toml:"rescue"`
+	AskReminder    Duration `toml:"ask_reminder"`
+	ParkedReminder Duration `toml:"parked_reminder"`
+	InfraBackoff   string   `toml:"infra_backoff"`
+}
+
+// InfraLadder parses InfraBackoff.
+func (d Deadlines) InfraLadder() ([]time.Duration, error) {
+	var out []time.Duration
+	for _, p := range strings.Split(d.InfraBackoff, ",") {
+		v, err := time.ParseDuration(strings.TrimSpace(p))
+		if err != nil || v <= 0 {
+			return nil, fmt.Errorf("bad duration %q", p)
+		}
+		out = append(out, v)
+	}
+	return out, nil
 }
 
 // Run holds the Run lifecycle thresholds of D-141: how long a session may be

@@ -258,7 +258,30 @@ func fxAlertStarved(c *txc, _ string) error {
 	if n > 0 {
 		return nil // at most one alert per step per window
 	}
-	return c.enqueue("starved", c.step.id, "step queued longer than "+c.e.cfg.Deadlines.Queued.String())
+	return c.enqueue("starved", c.step.id, fmt.Sprintf("步骤 %s（需求 %s）已排队超过 %s 仍未派发", c.step.id, c.req.id, c.e.cfg.Deadlines.Queued))
+}
+
+// fxRemindOwner queues one Chinese reminder that the requirement still waits
+// for the owner (H17, H18; D-153). An owner hold's deadline is cleared, so the
+// reminder is sent once; extend_deadline of the parked row sets the next one.
+func fxRemindOwner(c *txc, _ string) error {
+	if c.req.hold == HoldOwner {
+		c.req.holdDeadline, c.req.dirty = "", true
+	}
+	return c.enqueue("notify", c.req.id, fmt.Sprintf("需求 %s 还在等你的回答（已等待 %s 以上）；回答前它保持暂停，不会被自动放弃", c.req.id, c.e.cfg.Deadlines.AskReminder))
+}
+
+// fxNoticeHold tells the owner in Chinese that a step was held (H7). A
+// technical hold has no Telegram ask (D-110 2), so this is the only message.
+func fxNoticeHold(c *txc, _ string) error {
+	if c.step == nil {
+		return fmt.Errorf("notice_hold needs a step")
+	}
+	why := "基础设施故障重试已到上限"
+	if c.ev.Name == "deadline_passed" && c.step.reason == "access" {
+		why = "访问申请超时没有结果"
+	}
+	return c.enqueue("hold_notice", c.step.id, fmt.Sprintf("步骤 %s（需求 %s）已暂停：%s。修复后用 foreman resume %s 继续", c.step.id, c.req.id, why, c.req.id))
 }
 
 func fxNotify(c *txc, _ string) error {

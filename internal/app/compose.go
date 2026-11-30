@@ -56,6 +56,8 @@ type Config struct {
 	SessionMaxTurns int
 	// Run is the Run lifecycle configuration (run.*, D-141).
 	Run schema.Run
+	// Deadlines are the waiting periods (deadlines.*, D-153).
+	Deadlines schema.Deadlines
 
 	Clock clock.Clock
 	// LockWait is how long Compose retries the FOREMAN_HOME lock when

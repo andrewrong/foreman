@@ -124,7 +124,7 @@ func fxCreateOwnerAsk(c *txc, arg string) error {
 	if err != nil {
 		return err
 	}
-	deadline := c.now.Add(c.e.cfg.Deadlines.Ask)
+	deadline := c.now.Add(c.e.cfg.Deadlines.AskReminder)
 	_, err = c.tx.ExecContext(c.ctx, `INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked,
 		options, recommended, status, cause_counter, sent_at, deadline, category, content)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)`,

@@ -13,21 +13,21 @@ import (
 )
 
 // defaultQueued is how long a step may sit queued before alert_starved (S09).
-const defaultQueued = 24 * time.Hour
+const defaultQueued = time.Hour
 
 // Deadlines are the durations behind the deadline column (state-machine.yaml
 // dims.waiting_reasons). Zero values take the defaults below.
 type Deadlines struct {
-	Queued       time.Duration // queued longer than this: alert_starved (S09), default 24h
+	Queued       time.Duration // queued longer than this: alert_starved (S09), default 1h (D-153)
 	Running      time.Duration // a running Run's deadline, default 60m
 	QuotaUnknown time.Duration // waiting(quota) without a known reset time, default 30m
 	QuotaMargin  time.Duration // added to resets_at, default 5m
 	Infra        []time.Duration
 	Access       time.Duration // default 10m
-	Rescue       time.Duration // rescuer timeout (CF-02), default 2h
+	Rescue       time.Duration // rescuer deadline (S25, H12), default 30m (D-153)
 	CI           time.Duration // default 35m
-	Ask          time.Duration // OwnerAsk deadline, default 72h
-	Parked       time.Duration // parked reminder period, default 7d
+	AskReminder  time.Duration // owner ask: one reminder after this, default 4h (D-153)
+	Parked       time.Duration // parked reminder period, default 1d (D-153)
 	StarvedAlert time.Duration // alert_starved dedupe window, default 6h
 }
 
@@ -68,13 +68,13 @@ func (c Config) withDefaults() Config {
 	def(&d.QuotaUnknown, 30*time.Minute)
 	def(&d.QuotaMargin, 5*time.Minute)
 	def(&d.Access, 10*time.Minute)
-	def(&d.Rescue, 2*time.Hour)
+	def(&d.Rescue, 30*time.Minute)
 	def(&d.CI, 35*time.Minute)
-	def(&d.Ask, 72*time.Hour)
-	def(&d.Parked, 7*24*time.Hour)
+	def(&d.AskReminder, 4*time.Hour)
+	def(&d.Parked, 24*time.Hour)
 	def(&d.StarvedAlert, 6*time.Hour)
 	if len(d.Infra) == 0 {
-		d.Infra = []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour, 2 * time.Hour, 2 * time.Hour}
+		d.Infra = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, 30 * time.Minute}
 	}
 	return c
 }
