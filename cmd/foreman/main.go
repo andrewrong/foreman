@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/api/client"
@@ -32,10 +34,11 @@ type command func(args []string, stdout, stderr io.Writer) int
 // leak table test (privguard P5) requires an entry for each name.
 func commands() map[string]command {
 	return map[string]command{"version": runVersion, "daemon": runDaemon, "status": runStatus,
-		"resume": runResume, "cancel": runCancel, "resume-all": runResumeAll, "req": runReq, "onboard": runOnboard}
+		"resume": runResume, "cancel": runCancel, "resume-all": runResumeAll, "req": runReq, "onboard": runOnboard,
+		"keeper": runKeeper, "deploy": runDeploy}
 }
 
-const usage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all | req add <project> <title> | onboard <project>"
+const usage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all | req add <project> <title> | onboard <project> | keeper | deploy <service> [commit]"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
@@ -94,6 +97,43 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 	if n > 0 {
 		_, _ = io.WriteString(stdout, app.RedactNotice(n))
 	}
+	_, _ = io.WriteString(stdout, KeeperStatus(home))
+	return 0
+}
+
+// runKeeper is `foreman keeper` (D-136): the owner starts it in a terminal; it
+// supervises foremand and the declared services until interrupted.
+func runKeeper(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 0 {
+		fmt.Fprintln(stderr, "usage: foreman keeper")
+		return 2
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return RunKeeper(ctx, os.Getenv("FOREMAN_HOME"), stdout, stderr)
+}
+
+// runDeploy is `foreman deploy <service> [commit]`: the owner's deploy, queued
+// for the keeper (the first deploy of every service is the owner's).
+func runDeploy(args []string, stdout, stderr io.Writer) int {
+	if len(args) < 1 || len(args) > 2 || args[0] == "" {
+		fmt.Fprintln(stderr, "usage: foreman deploy <service> [commit]")
+		return 2
+	}
+	home := os.Getenv("FOREMAN_HOME")
+	if home == "" {
+		fmt.Fprintln(stderr, "foreman deploy: FOREMAN_HOME is not set")
+		return 1
+	}
+	sha := ""
+	if len(args) == 2 {
+		sha = args[1]
+	}
+	if err := RequestDeploy(home, args[0], sha); err != nil {
+		fmt.Fprintf(stderr, "foreman deploy: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "已提交 %s 的部署请求；结果见 foreman status 或 keeper 的输出\n", args[0])
 	return 0
 }
 

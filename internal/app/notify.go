@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/notify/telegram"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
@@ -74,7 +75,7 @@ func (a *App) SetupNotify(cfg Config) (*notifyRun, recover.Check, error) {
 	check := ownerTextChecker(cfg.Home)
 	tg, err := telegram.New(telegram.Config{
 		Token: tok.Reveal(), ChatID: nc.ChatID, OffsetFile: TelegramOffsetFile(cfg.Home),
-		Answerer: ask.Answerer{Store: store, Deliver: a.ownerAnswer}, Logf: cfg.Logf,
+		Answerer: ask.Answerer{Store: store, Deliver: a.ownerAnswer, Fallback: deploy.AskBook{Dir: deploy.AskBookDir(cfg.Home)}.Tap}, Logf: cfg.Logf,
 		ServerURL: cfg.TelegramURL, Intake: intakeBridge{s: a.Sched}, Check: check,
 	})
 	if err != nil {

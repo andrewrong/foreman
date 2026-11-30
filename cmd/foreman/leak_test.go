@@ -53,6 +53,12 @@ func leakTable() map[string][]leakScenario {
 		"onboard": {
 			{name: "daemon not running", args: []string{"onboard", "demo"}, secret: shortSentinel, fileMode: 0o600},
 		},
+		"keeper": {
+			{name: "nothing to supervise", args: []string{"keeper"}, secret: shortSentinel, fileMode: 0o600},
+		},
+		"deploy": {
+			{name: "unknown service", args: []string{"deploy", "svc"}, secret: shortSentinel, fileMode: 0o600},
+		},
 		"resume-all": {
 			{name: "daemon not running", args: []string{"resume-all"}, secret: shortSentinel, fileMode: 0o600},
 		},

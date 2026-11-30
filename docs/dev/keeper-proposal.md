@@ -1,4 +1,4 @@
-# keeper 提案（草案，待 owner 定）
+# keeper 提案（owner 2026-11-30 已定，见文末）
 
 keeper 负责三件事：合并后自动部署、看护服务（挂了拉起）、版本回滚。
 它取代 agent-crew 的 `crew cap` 与 `crew host up`。第一个服务是 foreman 自己，然后是 optdesk 的三个服务。
@@ -36,7 +36,7 @@ keeper 负责三件事：合并后自动部署、看护服务（挂了拉起）�
    - keeper 看护 foremand：挂了拉起。
    - dev/v1 的 CI 通过后，keeper 构建新版 foreman、等没有会话在跑、切换、重启、检查 `foreman status` 正常；不正常就回滚。
    - keeper 与 foremand 是同一个二进制：keeper 发现二进制变了就重新执行自己。
-6. **开机启动**：keeper 用一个 launchd LaunchAgent（KeepAlive）启动，开机或登录就跑，不再需要手动开终端。服务本身不进 launchd，由 keeper 管。
+6. **开机启动**：不做（owner 定：它依赖的 IB 网关等本来就不随开机启动）。开机后由 owner 手动启动 keeper，keeper 再拉起各服务。
 7. **权限**：
    - 自动部署只对声明了 `deploy = "auto"` 的服务；首次部署、停止服务、改 env 与密钥、数据库迁移由 owner 决定。
    - keeper 不读密钥内容，只把密钥目录路径传给服务（与 crew 相同）。
@@ -50,8 +50,8 @@ keeper 负责三件事：合并后自动部署、看护服务（挂了拉起）�
 ## 规模估计
 非测试代码约 2.5–3.5k 行（crew 6.4k）；不做 docker、own 服务，也不做看板按钮与 Telegram 口令重启流程。
 
-## 需要 owner 定
-1. **launchd**：agent-crew 的规则禁止用 launchd 管服务。本提案只用一个 LaunchAgent 启动 keeper（服务仍由 keeper 管），是否同意？不同意就沿用 Terminal 登录项。
-2. **optdesk 服务默认自动部署**：合并后自动上线（迁移类仍问你）。还是先保留手动，观察一周再开？
-3. **main 分支的角色**：foreman 从 dev/v1 自动部署，main 改为每周快照，还是别的安排？
-4. **迁移顺序**：按上面 1→4，每切一个观察一天，可以吗？
+## owner 的决定（2026-11-30）
+1. 不做开机自启（依赖的东西本来就不自动启动）。
+2. optdesk 服务合并后自动部署（迁移类仍按 D-134 B 类问 owner）。
+3. foreman 从 dev/v1 自动部署；main 每周一次快照。
+4. 迁移顺序 foreman → optdesk-serve → optdesk-scheduler → optdesk-pyside，每切一个观察一天。

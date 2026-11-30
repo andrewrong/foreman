@@ -1,0 +1,65 @@
+# keeper：服务看护、合并后自动部署、回滚（D-136；owner 2026-11-30 定，提案 docs/dev/keeper-proposal.md）。
+# 取代 agent-crew 的 crew cap / crew host up。v1 只支持 host 方式的服务（本机进程）；docker、own 不做。
+schema: foreman.keeper/1
+
+process:
+  start: "owner 在终端运行 foreman keeper（不做开机自启：launchd 启动的程序打不开数据卷，依赖的 IB 网关等也不随开机启动，D-136）"
+  single: "<FOREMAN_HOME>/run/keeper.lock 单实例锁"
+  children: "foremand 与每个 boot=true 的服务都是 keeper 启动的子进程，各自新的进程组（setsid），pid 与启动时间写入 <服务目录>/run/pid.json；keeper 重启（含二进制更新后重新执行自己）时按 pid.json 认领仍在运行的进程，不杀不重启"
+  reexec: "keeper 发现自己的二进制被替换后，在没有部署进行中时重新执行自己"
+  logs: "服务的 stdout/stderr 写 <服务目录>/logs/<服务>.log（0600，追加）；超过 log_max（默认 50MB）时轮转为 .log.1；部署记录 deploy.jsonl 同样轮转"
+
+declaration:
+  file: "<FOREMAN_HOME>/config/services.toml"
+  format: "与 agent-crew services.toml 的 host 服务字段兼容，迁移时原样拷贝；未知键拒绝"
+  fields:
+    - { key: way, rule: "只接受 host" }
+    - { key: repo, rule: "GitHub owner/name；必须是 foreman 服务的项目（projects/<p>.toml 的 github_repo）" }
+    - { key: build, rule: "argv；在构建工作区执行；工具版本来自该仓库 mise.toml，PATH 由 mise 解析，不写绝对安装路径" }
+    - { key: artifacts, rule: "新增：构建产物相对路径列表（如 bin/ot、web/dist），拷进 releases/<sha>/；不再把整个工作区当版本" }
+    - { key: run, rule: "argv，在 current/ 下执行" }
+    - { key: env, rule: "表；额外注入 KEEPER_SERVICE、KEEPER_SERVICE_DIR、KEEPER_SECRETS（只是路径，keeper 不读密钥内容）" }
+    - { key: health, rule: "只允许 127.0.0.1 或 localhost 的 http URL" }
+    - { key: boot, rule: "keeper 启动时拉起" }
+    - { key: deploy, rule: "auto | owner；auto 才在合并后自动部署" }
+    - { key: deploy_paths, rule: "合并改动命中其中之一才部署" }
+    - { key: deploy_hold_paths, rule: "命中则不部署，问 owner（D-134 B 类）" }
+    - { key: busy_check, rule: "argv；退出码 75 表示忙，构建前与切换前各查一次，忙则等待" }
+    - { key: settle_wait/settle_every/settle_ok, rule: "默认 3m / 5s / 3 次连续健康" }
+    - { key: restart_unhealthy, rule: "健康连续失败 5 分钟则重启，每小时最多 2 次" }
+    - { key: keep, rule: "新增：保留的版本数，默认 5" }
+    - { key: share_build, rule: "新增：同仓库同提交的服务共用一次构建（scheduler 与 serve）" }
+    - { key: settle_ignore_health, rule: "新增：部署判定只看进程存活、不看健康接口（pyside：IB 网关未登录时健康接口失败，不能算部署失败）" }
+
+deploy:
+  trigger: "foreman 合并某项目的 PR 后（合并阶段成功的事件），对该仓库 deploy=auto 的服务按 deploy_paths 判定；也可 foreman deploy <服务> [提交] 手动触发（owner）"
+  steps:
+    - "构建工作区：<FOREMAN_HOME>/keeper/build/<仓库>，git 工作区复用（fetch + checkout 到目标提交），增量构建"
+    - "share_build 的服务对同一提交只构建一次"
+    - "构建超时 30 分钟；失败不切换，发通知"
+    - "busy_check；artifacts 拷进 <服务目录>/releases/<sha>/"
+    - "原子切换 current 软链（current.new → rename），停旧进程（SIGTERM，30 秒后 SIGKILL 整个进程组），起新进程"
+    - "settle：连续 settle_ok 次健康（且进程未换）算成功；失败自动回滚到上一个成功版本，发通知，同一服务 1 小时冷却"
+    - "保留 keep 个版本加当前与上一个成功版本，其余删除"
+  limits: "每个服务每小时最多 10 次部署；owner 停止的服务不自动部署也不拉起"
+  record: "deploy.jsonl 一行一次：时间、服务、从哪个提交到哪个提交、结果、耗时；foreman status 显示每个服务的当前版本、状态与最近一次部署"
+
+supervise:
+  restart: "进程退出则按退避拉起：10 分钟内 5 次之后改为 5 分钟起翻倍至 60 分钟，并通知 owner"
+  exit75: "新版本首次启动退出码 75 不计入次数（与 crew 相同）"
+  port_busy: "健康接口已有响应时不重复启动（迁移期 crew 还在管的进程）"
+
+foreman_self:
+  service: "foremand 作为名为 foreman 的服务由 keeper 看护；deploy 源为 foreman 仓库 dev/v1 的 CI 通过的头（不是 main）"
+  update: "D-055 ⑤ 的自更新由 keeper 执行：构建到 releases/<sha>/，selfcheck，等 foremand 没有会话在跑，切换，60 秒内 foreman status 不正常则切回"
+  main: "main 每周一次快照（keeper 不从 main 部署）"
+
+migration:
+  order: [foreman, optdesk-serve, optdesk-scheduler, optdesk-pyside]
+  per_service: "owner 把 crew 那边该服务设为 deploy=owner 并停止 crew 看护后，keeper 接管同一服务目录与 current；每切一个观察一天"
+  first_deploy: "每个服务在 keeper 下的第一次部署由 owner 执行 foreman deploy <服务>"
+
+permissions:
+  - "keeper 不读密钥内容，不改 env 文件，不执行数据库迁移"
+  - "部署命中 deploy_hold_paths、停止服务、首次部署由 owner 决定"
+  - "keeper 访问 GitHub 只经 internal/forge；构建不在沙箱内（构建的是已合并、已评审的代码）"

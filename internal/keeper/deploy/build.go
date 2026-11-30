@@ -1,0 +1,195 @@
+// Package deploy builds, installs, settles and rolls back service versions
+// after a merge or on the owner's request (spec/design/keeper.yaml, D-136).
+package deploy
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/keeper/services"
+)
+
+// DefaultBuildTimeout is the longest a build may run (keeper.yaml deploy).
+const DefaultBuildTimeout = 30 * time.Minute
+
+// git runs git in dir and returns trimmed stdout. Prompts are off: a build
+// workspace must never wait for a password.
+func git(ctx context.Context, dir string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, tail(errb.String(), 400))
+	}
+	return strings.TrimSpace(out.String()), nil
+}
+
+func tail(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if len(s) > n {
+		return "..." + s[len(s)-n:]
+	}
+	return s
+}
+
+// workspaceDir is the reusable build checkout of a repository.
+func (d *Deployer) workspaceDir(repo string) string {
+	return filepath.Join(d.Home, "keeper", "build", filepath.FromSlash(repo))
+}
+
+func (d *Deployer) remote(repo string) string {
+	if d.Remote != nil {
+		return d.Remote(repo)
+	}
+	return "https://github.com/" + repo + ".git"
+}
+
+// checkout brings the workspace of svc.Repo to sha (empty: the head of the
+// service's ref, or of the default branch) and returns the commit it is at.
+func (d *Deployer) checkout(ctx context.Context, svc *services.Service, sha string) (string, error) {
+	dir := d.workspaceDir(svc.Repo)
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+		if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+			return "", err
+		}
+		if _, err := git(ctx, filepath.Dir(dir), "clone", "--no-checkout", d.remote(svc.Repo), dir); err != nil {
+			return "", err
+		}
+	}
+	if _, err := git(ctx, dir, "fetch", "--prune", "--tags", "origin"); err != nil {
+		return "", err
+	}
+	if sha == "" {
+		rev := "origin/" + svc.Ref
+		if svc.Ref == "" {
+			_, _ = git(ctx, dir, "remote", "set-head", "origin", "--auto")
+			rev = "origin/HEAD"
+		}
+		var err error
+		if sha, err = git(ctx, dir, "rev-parse", "--verify", rev+"^{commit}"); err != nil {
+			return "", err
+		}
+	} else {
+		var err error
+		if sha, err = git(ctx, dir, "rev-parse", "--verify", sha+"^{commit}"); err != nil {
+			return "", err
+		}
+	}
+	if _, err := git(ctx, dir, "checkout", "-q", "-f", "--detach", sha); err != nil {
+		return "", err
+	}
+	return sha, nil
+}
+
+// build runs the declared build argv in the workspace. The repository's
+// mise.toml decides the tool versions: with one present the argv runs under
+// `mise exec --`, so no absolute tool path is ever written down.
+func (d *Deployer) build(ctx context.Context, svc *services.Service) error {
+	dir := d.workspaceDir(svc.Repo)
+	argv := svc.Build
+	if _, err := os.Stat(filepath.Join(dir, "mise.toml")); err == nil {
+		if mise, err := exec.LookPath("mise"); err == nil {
+			argv = append([]string{mise, "exec", "--"}, argv...)
+		}
+	}
+	timeout := d.BuildTimeout
+	if timeout <= 0 {
+		timeout = DefaultBuildTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Dir = dir
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Run(); err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return fmt.Errorf("构建超过 %s：%s", timeout, tail(out.String(), 300))
+		}
+		return fmt.Errorf("构建失败：%v：%s", err, tail(out.String(), 300))
+	}
+	return nil
+}
+
+// install copies the built artifacts into releases/<sha>/ of the service,
+// replacing a half-made or older copy of the same version atomically.
+func (d *Deployer) install(svc *services.Service, sha string) error {
+	src := d.workspaceDir(svc.Repo)
+	rel := filepath.Join(svc.Dir, "releases")
+	tmp := filepath.Join(rel, "."+sha+".tmp")
+	if err := os.RemoveAll(tmp); err != nil {
+		return err
+	}
+	for _, a := range svc.Artifacts {
+		if err := copyTree(filepath.Join(src, a), filepath.Join(tmp, a)); err != nil {
+			os.RemoveAll(tmp)
+			return fmt.Errorf("artifact %s: %w", a, err)
+		}
+	}
+	stamp := fmt.Sprint(d.Clock.Now().UnixNano())
+	if err := os.WriteFile(filepath.Join(tmp, stampFile), []byte(stamp), 0o600); err != nil {
+		return err
+	}
+	final := filepath.Join(rel, sha)
+	if err := os.RemoveAll(final); err != nil {
+		return err
+	}
+	return os.Rename(tmp, final)
+}
+
+const stampFile = ".deployed"
+
+func copyTree(src, dst string) error {
+	return filepath.WalkDir(src, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		r, _ := filepath.Rel(src, p)
+		to := filepath.Join(dst, r)
+		info, err := e.Info()
+		if err != nil {
+			return err
+		}
+		switch {
+		case e.IsDir():
+			return os.MkdirAll(to, info.Mode().Perm()|0o700)
+		case info.Mode()&fs.ModeSymlink != 0:
+			target, err := os.Readlink(p)
+			if err != nil {
+				return err
+			}
+			if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+				return err
+			}
+			return os.Symlink(target, to)
+		}
+		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+			return err
+		}
+		in, err := os.Open(p)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		out, err := os.OpenFile(to, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, info.Mode().Perm())
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(out, in); err != nil {
+			out.Close()
+			return err
+		}
+		return out.Close()
+	})
+}

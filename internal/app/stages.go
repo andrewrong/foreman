@@ -9,6 +9,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/harness/api"
+	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/privguard"
@@ -363,6 +364,9 @@ type mergeStage struct {
 	guardrails []model.Guardrail
 	coAuthor   wsgit.Identity
 	check      privguard.Checker
+	// home is FOREMAN_HOME: a merged pull request is reported to the keeper
+	// there (D-136); empty turns that off.
+	home string
 }
 
 func (m mergeStage) Run(ctx context.Context, job sched.MergeJob) (sched.MergeResult, error) {
@@ -370,5 +374,23 @@ func (m mergeStage) Run(ctx context.Context, job sched.MergeJob) (sched.MergeRes
 		stagemerge.Request{ReqID: job.ReqID, PR: job.PR, Head: job.Head, Priority: job.Call.Priority, Caller: job.Call.Caller,
 			LastReviewed: job.LastReviewed, GuardrailApproved: job.GuardrailApproved, Reruns: job.Reruns,
 			MarkRerun: job.MarkRerun, DeadlinePassed: job.DeadlinePassed})
+	if err == nil && m.home != "" && res.Event != nil && res.Event.Name == model.EventMerged {
+		res.Warnings = append(res.Warnings, m.queueDeploy(ctx, job.Head)...)
+	}
 	return sched.MergeResult{Head: res.Head, Event: res.Event, Warnings: res.Warnings}, err
+}
+
+// queueDeploy lists the files the merged head changed (the local mirror has not
+// seen the squash commit yet, so the diff is the pull request's) and queues
+// them. Failures are warnings: the merge itself is done.
+func (m mergeStage) queueDeploy(ctx context.Context, head string) (warnings []string) {
+	files, err := m.integ.PRFiles(ctx, head)
+	if err != nil {
+		warnings = append(warnings, "keeper: changed files unknown, hold paths assumed: "+err.Error())
+		files = nil
+	}
+	if err := deploy.Enqueue(m.home, deploy.Request{Repo: m.repo.String(), Files: files}); err != nil {
+		warnings = append(warnings, "keeper: deploy request not queued: "+err.Error())
+	}
+	return warnings
 }

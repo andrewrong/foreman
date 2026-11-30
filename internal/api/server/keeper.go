@@ -1,0 +1,120 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+)
+
+// Routes of the keeper's calls (D-136): the keeper is a separate process and
+// reaches the owner through foremand.
+const (
+	KeeperNoticePath = "/v1/keeper/notice" // POST KeeperNotice
+	KeeperAskPath    = "/v1/keeper/ask"    // POST KeeperAsk
+	KeeperAnswerPath = "/v1/keeper/answer" // GET ?id=<ask id>
+	KeeperCIPath     = "/v1/keeper/ci"     // GET ?repo=<owner/name>&sha=<commit>
+)
+
+// KeeperNotice is the body of a notice: plain text for the owner.
+type KeeperNotice struct {
+	Text string `json:"text"`
+}
+
+// KeeperOption is one option of a KeeperAsk.
+type KeeperOption struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Effect string `json:"effect"`
+}
+
+// KeeperAsk is the structured question of D-134 (category B for a deploy that
+// may need a migration).
+type KeeperAsk struct {
+	ID          string         `json:"id"`
+	Category    string         `json:"category"`
+	Title       string         `json:"title"`
+	Situation   string         `json:"situation"`
+	What        string         `json:"what"`
+	Changes     string         `json:"changes"`
+	Checked     string         `json:"checked"`
+	Options     []KeeperOption `json:"options"`
+	Recommended string         `json:"recommended"`
+}
+
+// KeeperAnswer is the reply to GET KeeperAnswerPath: Option is "" while the ask
+// is open. KeeperCI replies with State.
+type KeeperAnswer struct {
+	Option string `json:"option"`
+}
+
+// KeeperState is the reply to GET KeeperCIPath.
+type KeeperState struct {
+	State string `json:"state"`
+}
+
+// KeeperHooks is what foremand offers the keeper; a nil func answers 501.
+type KeeperHooks struct {
+	// Notice sends text through the normal notify path.
+	Notice func(ctx context.Context, text string) error
+	// Ask opens the ask (idempotent by id) and sends it to the owner.
+	Ask func(ctx context.Context, a KeeperAsk) error
+	// Answer is the chosen option id, "" while open.
+	Answer func(ctx context.Context, id string) (string, error)
+	// CI is the state of the commit's newest "test" run: green, pending,
+	// failed or none.
+	CI func(ctx context.Context, repo, sha string) (string, error)
+}
+
+func (s Source) mountKeeper(mux *http.ServeMux) {
+	k := s.Keeper
+	if k == nil {
+		k = &KeeperHooks{}
+	}
+	reply := func(w http.ResponseWriter, v any, err error) {
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(v)
+	}
+	body := func(w http.ResponseWriter, r *http.Request, v any) bool {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(v); err != nil {
+			http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+			return false
+		}
+		return true
+	}
+	mux.HandleFunc("POST "+KeeperNoticePath, func(w http.ResponseWriter, r *http.Request) {
+		var n KeeperNotice
+		if k.Notice == nil {
+			http.Error(w, "not available", http.StatusNotImplemented)
+		} else if body(w, r, &n) {
+			reply(w, Reply{Message: "ok"}, k.Notice(r.Context(), n.Text))
+		}
+	})
+	mux.HandleFunc("POST "+KeeperAskPath, func(w http.ResponseWriter, r *http.Request) {
+		var a KeeperAsk
+		if k.Ask == nil {
+			http.Error(w, "not available", http.StatusNotImplemented)
+		} else if body(w, r, &a) {
+			reply(w, Reply{Message: "ok"}, k.Ask(r.Context(), a))
+		}
+	})
+	mux.HandleFunc("GET "+KeeperAnswerPath, func(w http.ResponseWriter, r *http.Request) {
+		if k.Answer == nil {
+			http.Error(w, "not available", http.StatusNotImplemented)
+			return
+		}
+		opt, err := k.Answer(r.Context(), r.URL.Query().Get("id"))
+		reply(w, KeeperAnswer{Option: opt}, err)
+	})
+	mux.HandleFunc("GET "+KeeperCIPath, func(w http.ResponseWriter, r *http.Request) {
+		if k.CI == nil {
+			http.Error(w, "not available", http.StatusNotImplemented)
+			return
+		}
+		st, err := k.CI(r.Context(), r.URL.Query().Get("repo"), r.URL.Query().Get("sha"))
+		reply(w, KeeperState{State: st}, err)
+	})
+}

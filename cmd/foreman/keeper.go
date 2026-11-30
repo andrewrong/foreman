@@ -1,0 +1,123 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"github.com/andrewrong/foreman/internal/api/server"
+	"io"
+	"os"
+	"path/filepath"
+	"syscall"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/keeper/deploy"
+	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/keeper/supervise"
+)
+
+// loadKeeperServices is services.toml plus the built-in foreman service (when
+// a project named foreman exists), refused unless every repo is a project.
+func loadKeeperServices(home string) (map[string]*services.Service, error) {
+	all, _, err := loadKeeper(home)
+	return all, err
+}
+
+func loadKeeper(home string) (map[string]*services.Service, *schema.Effective, error) {
+	eff, err := schema.Load(home)
+	if err != nil {
+		return nil, nil, err
+	}
+	all, err := services.Load(home, filepath.Join(home, "config", "services.toml"))
+	if err != nil {
+		return nil, nil, err
+	}
+	var served []string
+	for _, p := range eff.Projects {
+		served = append(served, p.GitHubRepo)
+	}
+	if err := services.CheckRepos(all, served); err != nil {
+		return nil, nil, err
+	}
+	if p, ok := eff.Projects["foreman"]; ok && all[deploy.SelfName] == nil {
+		all[deploy.SelfName] = deploy.Self(home, p.GitHubRepo)
+	}
+	return all, eff, nil
+}
+
+// KeeperStatus is the keeper section of `foreman status`; "" without services.
+func KeeperStatus(home string) string {
+	all, err := loadKeeperServices(home)
+	if err != nil {
+		return "\nkeeper：" + err.Error() + "\n"
+	}
+	return deploy.StatusText(all)
+}
+
+// RequestDeploy is `foreman deploy <service> [commit]`: the owner's deploy.
+func RequestDeploy(home, service, sha string) error {
+	all, err := loadKeeperServices(home)
+	if err != nil {
+		return err
+	}
+	if all[service] == nil {
+		return fmt.Errorf("no service %q declared in config/services.toml", service)
+	}
+	return deploy.Enqueue(home, deploy.Request{Service: service, SHA: sha, Manual: true})
+}
+
+// RunKeeper is `foreman keeper`: one keeper per home (run/keeper.lock) that
+// supervises foremand and the declared services until ctx is done. Children
+// keep running when it exits and are adopted by the next keeper.
+func RunKeeper(ctx context.Context, home string, stdout, stderr io.Writer) int {
+	if home == "" {
+		fmt.Fprintln(stderr, "foreman keeper: FOREMAN_HOME is not set")
+		return 1
+	}
+	if err := os.MkdirAll(filepath.Join(home, "run"), 0o700); err != nil {
+		fmt.Fprintln(stderr, "foreman keeper:", err)
+		return 1
+	}
+	all, eff, err := loadKeeper(home)
+	if err == nil && len(all) == 0 {
+		err = errors.New("no services: config/services.toml declares none and there is no foreman project")
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "foreman keeper:", err)
+		return 1
+	}
+	lock, err := os.OpenFile(filepath.Join(home, "run", "keeper.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err == nil {
+		err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "foreman keeper: another keeper holds run/keeper.lock or it cannot be opened:", err)
+		return 1
+	}
+	defer lock.Close()
+	clk := clock.Real()
+	owner := socketOwner{socket: server.SocketPath(home)}
+	out := &deploy.Outbox{Home: home, Out: stdout, Clock: clk, Owner: owner}
+	sup := &supervise.Supervisor{Clock: clk, SecretsDir: eff.Runtime.SecretsDir, Notify: out.Send}
+	dep := &deploy.Deployer{Home: home, Clock: clk, Sup: sup, Notify: out.Send, Gate: deploy.OwnerGate(owner)}
+	if self := all[deploy.SelfName]; self != nil {
+		deploy.SelfHooks(dep, self)
+	}
+	k := &deploy.Keeper{Home: home, Clock: clk, Dep: dep, Sup: sup, Owner: owner, Out: out, Notify: out.Send,
+		Services: func() (map[string]*services.Service, error) {
+			m, err := loadKeeperServices(home)
+			if err == nil && m[deploy.SelfName] != nil && all[deploy.SelfName] != nil {
+				m[deploy.SelfName] = all[deploy.SelfName] // keep the one with hooks
+			}
+			return m, err
+		}}
+	if self := all[deploy.SelfName]; self != nil {
+		k.SelfBin = filepath.Join(self.Dir, "current", "bin", "foreman")
+	}
+	if err := k.Run(ctx); err != nil {
+		fmt.Fprintln(stderr, "foreman keeper:", err)
+		return 1
+	}
+	return 0
+}

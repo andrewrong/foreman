@@ -173,7 +173,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	defer func() { <-apiDone }()
 	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Startup: func() []string { return startup }, Health: app.HealthLines, Issues: app.IssueLines, Resources: app.ResourceStatus,
 		Breaker: app.breaker.Reason, Resume: app.Resume, Cancel: app.Cancel, ResumeAll: app.ResumeAll, Onboard: app.OnboardCommand, OnboardLines: app.OnboardLines,
-		ReqAdd: app.AddRequirement, Tracking: app.TrackingProjects}
+		ReqAdd: app.AddRequirement, Tracking: app.TrackingProjects, Keeper: app.keeperHooks(notify, home)}
 	// The first signal ends the loop; stop() then restores the default
 	// action, so a second one kills the process at once.
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)

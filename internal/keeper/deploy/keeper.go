@@ -1,0 +1,216 @@
+package deploy
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/keeper/supervise"
+)
+
+// Request is one deploy trigger, a file in <home>/keeper/inbox. foremand
+// writes one after a merge (Files = what the merge changed); `foreman deploy`
+// writes one with Manual set.
+type Request struct {
+	ID      string   `json:"id"`
+	Repo    string   `json:"repo,omitempty"`
+	Files   []string `json:"files,omitempty"`
+	Service string   `json:"service,omitempty"`
+	SHA     string   `json:"sha,omitempty"`
+	Manual  bool     `json:"manual,omitempty"`
+}
+
+func inbox(home string) string { return filepath.Join(home, "keeper", "inbox") }
+
+// Enqueue writes r into the inbox atomically; the keeper picks it up on its
+// next poll. A zero ID is filled in.
+func Enqueue(home string, r Request) error {
+	dir := inbox(home)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".req-*")
+	if err != nil {
+		return err
+	}
+	if r.ID == "" {
+		r.ID = strings.TrimPrefix(filepath.Base(f.Name()), ".req-")
+	}
+	raw, _ := json.Marshal(r)
+	_, werr := f.Write(raw)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		os.Remove(f.Name())
+		return werr
+	}
+	return os.Rename(f.Name(), filepath.Join(dir, r.ID+".json"))
+}
+
+// Keeper is the loop: it drains the inbox, deploys, keeps services running
+// and re-executes itself when its binary was replaced.
+type Keeper struct {
+	Home     string
+	Clock    clock.Clock
+	Dep      *Deployer
+	Sup      *supervise.Supervisor
+	Services func() (map[string]*services.Service, error)
+	// Owner takes questions and notices to the owner (nil: log only); Out is
+	// the notice outbox the Notify func of the other parts writes to.
+	Owner  Owner
+	Out    *Outbox
+	Notify func(string)
+	// SelfBin is the binary the keeper runs from after an update; when its
+	// file changes the keeper executes it again (nothing deploying).
+	SelfBin string
+	Reexec  func(path string) error
+	Tick    time.Duration
+
+	selfID string
+	pend   map[string]*pending // deploys the Gate said not yet to
+}
+
+func fileID(p string) string {
+	fi, err := os.Stat(p)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%d/%d", fi.ModTime().UnixNano(), fi.Size())
+}
+
+func (k *Keeper) notify(format string, a ...any) {
+	if k.Notify != nil {
+		k.Notify(fmt.Sprintf(format, a...))
+	}
+}
+
+func sorted(m map[string]*services.Service) []*services.Service {
+	out := make([]*services.Service, 0, len(m))
+	for _, s := range m {
+		out = append(out, s)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// Run adopts what still runs, then polls until ctx ends.
+func (k *Keeper) Run(ctx context.Context) error {
+	k.selfID = fileID(k.SelfBin)
+	if m, err := k.Services(); err == nil {
+		for _, s := range sorted(m) {
+			k.Sup.Adopt(Spec(s))
+		}
+	}
+	tick := k.Tick
+	if tick <= 0 {
+		tick = 5 * time.Second
+	}
+	for {
+		if err := k.Poll(ctx); err != nil {
+			k.notify("keeper：%v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-k.Clock.After(tick):
+		}
+	}
+}
+
+// Poll is one round: inbox, supervision, self re-execution.
+func (k *Keeper) Poll(ctx context.Context) error {
+	m, err := k.Services()
+	if err != nil {
+		return fmt.Errorf("services.toml: %w", err)
+	}
+	all := sorted(m)
+	if k.Out != nil {
+		k.Out.Flush(ctx)
+	}
+	if err := k.drain(ctx, m, all); err != nil {
+		return err
+	}
+	k.processHolds(ctx, m)
+	k.retryPending(ctx, m)
+	var specs []supervise.Spec
+	for _, s := range all {
+		if s.Boot {
+			specs = append(specs, Spec(s))
+		}
+	}
+	k.Sup.Reconcile(ctx, specs)
+	if k.SelfBin != "" && fileID(k.SelfBin) != k.selfID {
+		re := k.Reexec
+		if re == nil {
+			re = func(p string) error { return syscall.Exec(p, os.Args, os.Environ()) }
+		}
+		return re(k.SelfBin)
+	}
+	return nil
+}
+
+func (k *Keeper) drain(ctx context.Context, m map[string]*services.Service, all []*services.Service) error {
+	ents, _ := os.ReadDir(inbox(k.Home))
+	for _, e := range ents {
+		if e.IsDir() || strings.HasPrefix(e.Name(), ".") || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		p := filepath.Join(inbox(k.Home), e.Name())
+		raw, err := os.ReadFile(p)
+		var r Request
+		if err == nil {
+			err = json.Unmarshal(raw, &r)
+		}
+		if err != nil {
+			_ = os.Rename(p, p+".bad")
+			k.notify("keeper：请求 %s 无法读取：%v", e.Name(), err)
+			continue
+		}
+		_ = os.Remove(p)
+		k.handle(ctx, r, m, all)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+	return nil
+}
+
+func (k *Keeper) handle(ctx context.Context, r Request, m map[string]*services.Service, all []*services.Service) {
+	if r.Service != "" {
+		s := m[r.Service]
+		if s == nil {
+			k.notify("foreman deploy：没有声明的服务 %s", r.Service)
+			return
+		}
+		k.after(ctx, k.Dep.Deploy(ctx, []*services.Service{s}, r.SHA, true), m)
+		return
+	}
+	var auto []*services.Service
+	for _, s := range all {
+		if s.Repo != r.Repo {
+			continue
+		}
+		dec, hits := s.Decide(r.Files)
+		if len(r.Files) == 0 && s.Deploy == "auto" && len(s.DeployHoldPaths) > 0 {
+			dec, hits = services.Hold, []string{"（改动的文件未知）"} // cannot rule the hold paths out
+		}
+		switch dec {
+		case services.Auto:
+			auto = append(auto, s)
+		case services.Hold:
+			k.openHold(s, r.ID, "已合并的改动命中 deploy_hold_paths："+strings.Join(hits, "、"))
+		}
+	}
+	if len(auto) > 0 {
+		k.after(ctx, k.Dep.Deploy(ctx, auto, r.SHA, false), m)
+	}
+}
