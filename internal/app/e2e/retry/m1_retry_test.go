@@ -174,7 +174,7 @@ func TestM1RetryModelEscalation(t *testing.T) {
 func TestM1CheckFailCapEscalatesToRescue(t *testing.T) {
 	t.Parallel()
 	s := NewScenario(t)
-	s.Q.Push("rescuer", rescuerWrites(`"status":"ok","decision":"ask_owner"`))
+	s.Q.Push("rescuer", rescuerWrites(askOwnerFields))
 	for i := 1; i <= 4; i++ { // a repeated identical commit would be "nothing to commit"
 		s.Q.Push("coder", CoderCommits(fmt.Sprintf("attempt %d", i), map[string]string{"sum.go": SumGo, "sum_test.go": brokenTst,
 			"attempt.txt": fmt.Sprintf("%d\n", i)}))
@@ -249,7 +249,7 @@ func TestM1BadResultRerunsAndResets(t *testing.T) {
 func TestM1BadResultCapEscalates(t *testing.T) {
 	t.Parallel()
 	s := NewScenario(t)
-	s.Q.Push("rescuer", rescuerWrites(`"status":"ok","decision":"ask_owner"`))
+	s.Q.Push("rescuer", rescuerWrites(askOwnerFields))
 	s.Q.Push("coder", CoderBadResult())
 	s.Until(40, "escalation", func() bool { _, _, reason := s.StepPos(Step1); return reason == "rescue" })
 	s.WantRows("S75", "S75", "S76+esc")

@@ -66,7 +66,11 @@ func OpenRescuerRuns(ctx context.Context, db *sqlite.DB, wanted func(reqID strin
 // result or a failed session, S26, H11).
 func RescueEvent(ev model.Event) state.Event {
 	if ev.Name == model.EventRescueDecision {
-		return state.Event{Name: model.EventRescueDecision, Decision: ev.Decision, Guidance: ev.Guidance, Detail: ev.Detail}
+		out := state.Event{Name: model.EventRescueDecision, Decision: ev.Decision, Guidance: ev.Guidance, Detail: ev.Detail}
+		if ev.Ask != nil {
+			out.Ask = rescueAsk(ev.Ask)
+		}
+		return out
 	}
 	return state.Event{Name: model.EventRescueFailed, Detail: "rescuer failed (" + ev.Name + "): " + ev.Detail}
 }
@@ -255,4 +259,24 @@ func sortedKeys(m map[string]int) []string {
 	}
 	slices.Sort(keys)
 	return keys
+}
+
+// rescueAsk turns the question a rescuer wrote into the content of the owner
+// ask. It is raised under H1 (a decision for the owner): H5 and H7 asks are
+// left to the development session and never reach the owner's chat (D-110 2).
+// The old what/changes/checked fields get the situation, the effect of the
+// recommended option and a pointer to the facts.
+func rescueAsk(a *model.OwnerAsk) *state.AskContent {
+	changes := "nothing changes until you answer"
+	for _, o := range a.Options {
+		if o.ID == a.Recommended {
+			changes = "recommended " + o.Label + ": " + o.Effect
+		}
+	}
+	return &state.AskContent{
+		HItem: "H1", Category: a.Category, Title: a.Title, Situation: a.Situation,
+		Options: a.Options, Recommended: a.Recommended, Facts: a.Facts, Inferred: a.Inferred,
+		What: a.Title + ": " + a.Situation, Changes: changes,
+		Checked: strconv.Itoa(len(a.Facts)) + " sourced facts, " + strconv.Itoa(len(a.Inferred)) + " inferred (rescuer)",
+	}
 }

@@ -94,6 +94,26 @@ func sections(b *strings.Builder, st server.Status) {
 	}
 }
 
+// askLines adds the full content of a structured ask under its line: the
+// title, situation, options with effects, and the facts (with sources) and
+// inferred statements that Telegram does not carry (D-134 4).
+func askLines(b *strings.Builder, w server.Wait) {
+	if w.Category == "" || w.Title == "" {
+		return
+	}
+	fmt.Fprintf(b, "    [%s %s] %s\n", w.Category, model.CategoryLabel(w.Category), w.Title)
+	fmt.Fprintf(b, "    现状：%s\n", w.Situation)
+	for _, o := range w.Options {
+		fmt.Fprintf(b, "    选项 %s：%s — %s\n", o.ID, o.Label, o.Effect)
+	}
+	for _, f := range w.Facts {
+		fmt.Fprintf(b, "    事实：%s（来源：%s）\n", f.Text, f.Source)
+	}
+	for _, s := range w.Inferred {
+		fmt.Fprintf(b, "    推断：%s\n", s)
+	}
+}
+
 func waitLines(b *strings.Builder, st server.Status, ws []server.Wait) {
 	for _, w := range ws {
 		line := fmt.Sprintf("  %s  %s  %s", w.Kind, w.ReqID, w.Ref)
@@ -104,5 +124,6 @@ func waitLines(b *strings.Builder, st server.Status, ws []server.Wait) {
 			line += "  " + until(st.Now, w.Deadline)
 		}
 		b.WriteString(line + "\n")
+		askLines(b, w)
 	}
 }

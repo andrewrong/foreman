@@ -8,7 +8,7 @@ import (
 
 func goodAsk() Ask {
 	return Ask{ID: "Q-p-1", HItem: "H5", What: "w", Changes: "c", Checked: "k", Recommended: "resume",
-		Options: []Option{{"resume", "resume"}, {"drop", "terminate"}}}
+		Options: []Option{{ID: "resume", Label: "resume"}, {ID: "drop", Label: "terminate"}}}
 }
 
 func TestAskFormatValidation(t *testing.T) {
@@ -17,7 +17,7 @@ func TestAskFormatValidation(t *testing.T) {
 	}
 	bad := map[string]func(*Ask){
 		"one option":      func(a *Ask) { a.Options = a.Options[:1] },
-		"four options":    func(a *Ask) { a.Options = append(a.Options, Option{"a", "a"}, Option{"b", "b"}) },
+		"four options":    func(a *Ask) { a.Options = append(a.Options, Option{ID: "a", Label: "a"}, Option{ID: "b", Label: "b"}) },
 		"no recommended":  func(a *Ask) { a.Recommended = "" },
 		"unknown rec":     func(a *Ask) { a.Recommended = "zzz" },
 		"empty what":      func(a *Ask) { a.What = " " },

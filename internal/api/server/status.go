@@ -7,6 +7,7 @@ package server
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -83,11 +84,19 @@ type Session struct {
 
 // Wait is something that needs the owner: an open ask or an owner/parked hold.
 type Wait struct {
-	Kind     string    `json:"kind"` // ask | hold
-	ReqID    string    `json:"req_id"`
-	Ref      string    `json:"ref"`  // ask id, or the hold name
-	Text     string    `json:"text"` // ask.what, or empty
-	Deadline time.Time `json:"deadline"`
+	Kind  string `json:"kind"` // ask | hold
+	ReqID string `json:"req_id"`
+	Ref   string `json:"ref"`  // ask id, or the hold name
+	Text  string `json:"text"` // ask.what, or empty
+	// The structured question (D-134); empty for asks made before it. Facts
+	// and inferred are shown here only, never sent to Telegram.
+	Category  string            `json:"category,omitempty"`
+	Title     string            `json:"title,omitempty"`
+	Situation string            `json:"situation,omitempty"`
+	Options   []model.AskOption `json:"options,omitempty"`
+	Facts     []model.AskFact   `json:"facts,omitempty"`
+	Inferred  []string          `json:"inferred,omitempty"`
+	Deadline  time.Time         `json:"deadline"`
 	// Dev is true for a technical hold (H5, H7): it waits for the development
 	// session, not the owner (D-110 2).
 	Dev bool `json:"dev,omitempty"`
@@ -286,16 +295,27 @@ func loadSessions(ctx context.Context, tx *sql.Tx) ([]Session, error) {
 func loadWaiting(ctx context.Context, tx *sql.Tx, reqs []Req) ([]Wait, error) {
 	out := []Wait{}
 	devReqs := map[string]bool{} // requirements whose open ask is a technical hold
-	rows, err := tx.QueryContext(ctx, `SELECT id, req_id, h_item, what, deadline FROM asks WHERE status = 'open' ORDER BY sent_at, id`)
+	rows, err := tx.QueryContext(ctx, `SELECT id, req_id, h_item, what, deadline, COALESCE(category, ''), COALESCE(content, ''), options FROM asks WHERE status = 'open' ORDER BY sent_at, id`)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var w Wait
-		var h, dl string
-		if err := rows.Scan(&w.Ref, &w.ReqID, &h, &w.Text, &dl); err != nil {
+		var h, dl, content, opts string
+		if err := rows.Scan(&w.Ref, &w.ReqID, &h, &w.Text, &dl, &w.Category, &content, &opts); err != nil {
 			_ = rows.Close()
 			return nil, err
+		}
+		if content != "" {
+			var c struct {
+				Title, Situation string
+				Facts            []model.AskFact
+				Inferred         []string
+			}
+			if err := json.Unmarshal([]byte(content), &c); err == nil {
+				w.Title, w.Situation, w.Facts, w.Inferred = c.Title, c.Situation, c.Facts, c.Inferred
+				_ = json.Unmarshal([]byte(opts), &w.Options)
+			}
 		}
 		w.Kind, w.Ref, w.Dev = "ask", w.Ref+" "+h, model.DevHold(h)
 		if w.Dev {

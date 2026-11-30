@@ -28,6 +28,7 @@ type (
 	FindingIn  = decide.FindingIn
 	AskContent = decide.AskContent
 	AskOption  = decide.AskOption
+	AskFact    = decide.AskFact
 )
 
 // Decide and DecideReq are the pure transition functions (tables A and B).
