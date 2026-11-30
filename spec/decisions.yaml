@@ -882,7 +882,7 @@ decisions:
     amends: D-127
     statement: "（取代 D-129 全文；owner 2026-11-30）项目接入流程为 spec/design/onboarding.yaml 的 OB-1..OB-18：先识别语言（OB-18），再声明、隐私、工具链与环境、基线、入口与通知，每项由 foremand 检查并记录，命令 foreman onboard <项目> 立即执行并按编号列出结果与由谁处理。每种语言由语言 profile（D-020）提供工具、L0 命令、受影响范围判定、缓存与沙箱路径，OB-9、OB-10、OB-12、OB-13 按语言逐一检查；没有 profile 的语言须先补 profile，或由 languages_excluded 声明其目录不归 foreman 改动。敏感词表不一定有内容：全局表与项目表不存在时 foremand 按模板自动创建（只有注释），status 标为\"未经 owner 确认\"，不阻断。生效分两档：隐私项（OB-4..OB-8）立即对所有项目（含现有项目）强制，不通过即不服务；其余各项对新接入项目强制，对现有项目（optdesk、foreman-sandbox）在各语言 profile 实现前只报告不阻断，profile 全部实现后转为强制"
     enforced_by: "test:project-not-served-until-onboarded；test:onboarding-detects-languages；test:project-not-served-without-privacy-config"
-    status: active
+    status: superseded
 
   - id: D-131
     date: 2026-11-30
@@ -897,4 +897,12 @@ decisions:
     amends: D-126
     statement: "（取代 D-131 全文；owner 2026-11-30：代码开源，GitHub 那边隐私要管牢；Telegram 有 token 验证、owner 自己要看账户信息，只要不发密钥即可，不要过度）出站检查分两档。一、进入 GitHub 的内容（推送的提交、PR 文本、合并信息）保持全量：P2、P3（文件类型、大文件 >1 MiB、二进制）、P4 与本地敏感词表。D-126 推送前只扫净 diff 有漏洞（前一步骤加入、后一修复步骤删除的行随分支历史公开），故：① check 阶段对步骤的改动（新增行、每个提交的元数据、P3）跑同一扫描，命中即 check_fail，finding 给出文件@提交:行与规则，coder 在步骤合回之前修好；② 推送闸门对 base..head 每个提交逐一扫描新增行、元数据与 P3，作为兜底，命中按 l1_fail 进入修复步骤（推送发生在 integrate 步骤 waiting(ci)），修复无法清除历史中的命中时按 fix_steps 上限进入 rescue；P3 的允许类型 = 内置白名单加该项目在扫描基点已有的文件类型，新类型与禁止类型照拦；③ foremand 自己写入提交信息的 Step-Head trailer 在扫描前去掉。二、只给 owner 看的内容（Telegram 全部消息、每日简报、foreman status）只拦密钥（token、私钥、URL 中的凭据），路径、账户名与敏感词表不拦；仍只接受 privguard.Checked（notify 可导入 privguard）。D-124 ④ 中简报与 status 套用敏感词表的部分由本决定取代，其测试改为 test:digest-redacts-only-secrets"
     enforced_by: "test:check-refuses-private-step-diff；test:push-refused-on-private-diff；test:outbound-text-requires-checked；test:digest-redacts-only-secrets"
+    status: active
+
+  - id: D-133
+    date: 2026-11-30
+    supersedes: D-130
+    amends: D-127
+    statement: "（取代 D-130 全文；OB-8 改为报告加基线：optdesk 默认分支实扫 4060 处命中，绝大多数是锁文件哈希与测试假数据，逐条确认不可行）项目接入流程为 spec/design/onboarding.yaml 的 OB-1..OB-18：先识别语言（OB-18），再声明、隐私、工具链与环境、基线、入口与通知，每项由 foremand 检查并记录，命令 foreman onboard <项目> 立即执行并按编号列出结果与由谁处理。每种语言由语言 profile（D-020）提供工具、L0 命令、受影响范围判定、缓存与沙箱路径，OB-9、OB-10、OB-12、OB-13 按语言逐一检查；没有 profile 的语言须先补 profile，或由 languages_excluded 声明其目录不归 foreman 改动。敏感词表不一定有内容：全局表与项目表不存在时 foremand 按模板自动创建（只有注释），status 标为\"未经 owner 确认\"，不阻断。生效分两档：隐私项（OB-4..OB-8）立即对所有项目（含现有项目）强制，不通过即不服务；其余各项对新接入项目强制，对现有项目（optdesk、foreman-sandbox）在各语言 profile 实现前只报告不阻断，profile 全部实现后转为强制。OB-8 的做法：接入时对默认分支全部 tracked 文件跑一次 privguard P2 与敏感词表，结果按规则与类别汇总（每类处数与命中最多的文件）写入接入报告并作为该项目的隐私基线；只有敏感词表（全局与项目）命中阻断，须修复或由 owner 从词表删除该词后才算通过；其余类别只报告，因为 D-132 的闸门只放行不含命中的新增内容，存量不会增加"
+    enforced_by: "test:project-not-served-until-onboarded；test:onboarding-detects-languages；test:project-not-served-without-privacy-config"
     status: active
