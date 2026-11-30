@@ -874,4 +874,12 @@ decisions:
     amends: D-127
     statement: "（取代 D-128 全文；owner 2026-11-30：接入项目后的标准流程一定要走完才能用，并且要看项目用什么语言开发、做到兼容）项目接入流程定为 spec/design/onboarding.yaml 的 OB-1..OB-18：先识别语言（OB-18），再声明、隐私、工具链与环境、基线、入口与通知；每一项由 foremand 检查并记录，全部通过前项目不被服务，已接入项目复查不通过即停止派发新会话。每种语言由语言 profile（D-020）提供工具、L0 命令、受影响范围判定、缓存与沙箱路径，工具链、缓存预热、沙箱探测、L0 基线（OB-9、OB-10、OB-12、OB-13）按语言逐一检查；没有 profile 的语言须先补 profile，或由项目配置 languages_excluded 声明其目录不归 foreman 改动。隐私检查（OB-4..OB-8，即 D-127 四项加全量扫描）与语言无关，对所有文件生效。命令 foreman onboard <项目> 立即执行全部检查并按编号列出结果与由谁处理"
     enforced_by: "test:project-not-served-until-onboarded；test:onboarding-detects-languages；test:project-not-served-without-privacy-config"
+    status: superseded
+
+  - id: D-130
+    date: 2026-11-30
+    supersedes: D-129
+    amends: D-127
+    statement: "（取代 D-129 全文；owner 2026-11-30）项目接入流程为 spec/design/onboarding.yaml 的 OB-1..OB-18：先识别语言（OB-18），再声明、隐私、工具链与环境、基线、入口与通知，每项由 foremand 检查并记录，命令 foreman onboard <项目> 立即执行并按编号列出结果与由谁处理。每种语言由语言 profile（D-020）提供工具、L0 命令、受影响范围判定、缓存与沙箱路径，OB-9、OB-10、OB-12、OB-13 按语言逐一检查；没有 profile 的语言须先补 profile，或由 languages_excluded 声明其目录不归 foreman 改动。敏感词表不一定有内容：全局表与项目表不存在时 foremand 按模板自动创建（只有注释），status 标为\"未经 owner 确认\"，不阻断。生效分两档：隐私项（OB-4..OB-8）立即对所有项目（含现有项目）强制，不通过即不服务；其余各项对新接入项目强制，对现有项目（optdesk、foreman-sandbox）在各语言 profile 实现前只报告不阻断，profile 全部实现后转为强制"
+    enforced_by: "test:project-not-served-until-onboarded；test:onboarding-detects-languages；test:project-not-served-without-privacy-config"
     status: active

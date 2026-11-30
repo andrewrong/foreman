@@ -1,4 +1,4 @@
-# 项目接入流程（D-129）。一个项目只有在下面全部检查通过后才被服务：调度器不为它派任何会话、不推送、不开 PR。
+# 项目接入流程（D-130）。一个项目只有在下面全部检查通过后才被服务：调度器不为它派任何会话、不推送、不开 PR。
 # 检查由 foremand 执行（启动时、项目配置变化时、每天一次），结果写入 global.db，foreman status 与 Telegram 按项目列出未通过项。
 # 现有项目（optdesk、foreman-sandbox）同样适用；tracking_only 项目只检查标注了 tracking 的项。
 schema: foreman.onboarding/1
@@ -19,8 +19,8 @@ steps:
   - step: 2
     name: 隐私（D-127）
     checks:
-      - { id: OB-4, check: "全局敏感词表（CF-13）可读", actor: foremand, tracking: true }
-      - { id: OB-5, check: "项目敏感词表 config/projects/<项目>.terms.txt 存在且可读；只有注释表示 owner 已确认没有额外敏感词", actor: owner 确认内容, tracking: true }
+      - { id: OB-4, check: "全局敏感词表（CF-13）可读；不存在时按模板自动创建（D-130）", actor: foremand, tracking: true }
+      - { id: OB-5, check: "项目敏感词表 config/projects/<项目>.terms.txt 可读；不存在时按模板自动创建（只有注释），status 标为未经 owner 确认，不阻断（D-130）", actor: foremand 创建 / owner 补充内容, tracking: true }
       - { id: OB-6, check: "出站隐私闸门（D-126）对该项目开启；配置中没有关闭它的键", actor: foremand, tracking: true }
       - { id: OB-7, check: "仓库的 .github/workflows 中有在 PR 或推送上运行密钥扫描（gitleaks 或同等工具）的 workflow", actor: owner 添加 workflow, tracking: true }
       - { id: OB-8, check: "接入时对默认分支全部 tracked 文件跑一次 privguard P2 + 敏感词表；命中项列给 owner（不阻断接入，但必须逐条确认或修复后才算通过）", actor: foremand 扫描 / owner 确认 }
