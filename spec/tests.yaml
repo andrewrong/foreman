@@ -95,6 +95,9 @@ tests:
 - name: test:bad-result-detail-reaches-rescue-and-status
   covers:
   - D-116
+- name: test:budget-ask-shows-failures
+  covers:
+  - D-138
 - name: test:budget-fallback-default
   covers:
   - protocol-run:PP-5
@@ -165,6 +168,9 @@ tests:
 - name: test:feedback-report-generated
   covers:
   - D-061
+- name: test:foreman-defect-holds-requirement
+  covers:
+  - D-138
 - name: test:forge-batch-poll
   covers:
   - forge:FG-7
@@ -370,6 +376,9 @@ tests:
   covers:
   - D-067
   - resources:RES-BASE
+- name: test:repeat-failure-goes-to-rescue
+  covers:
+  - D-138
 - name: test:rescuer-cannot-drop-requirement
   covers:
   - D-134
@@ -521,13 +530,16 @@ not_in_code:
 - test:acceptance-executed-in-check
 - test:access-request-routing
 - test:backup-rotation
+- test:budget-ask-shows-failures
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
 - test:digest-redacts-local-terms
 - test:feedback-report-generated
+- test:foreman-defect-holds-requirement
 - test:guardrail-improve-evidence
 - test:guardrail-reviewer-metric-split
 - test:l0-covers-l1
 - test:nightly-flaky-rerun
 - test:project-not-served-until-onboarded
+- test:repeat-failure-goes-to-rescue
 - test:web-no-github-import
