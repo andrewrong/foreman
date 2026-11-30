@@ -22,7 +22,7 @@ type Config struct {
 	ReadFile func(string) ([]byte, error) // default os.ReadFile (prompt assembly)
 	Tools    map[api.Role][]string        // per-role tool lists; default DefaultTools
 	// Validator is the foreman binary that runs "result check" for sessions
-	// (D-151); default: the running executable.
+	// (D-152); default: the running executable.
 	Validator string
 }
 
@@ -161,7 +161,7 @@ func (a *Adapter) BuildInvocation(s api.RunSpec) (api.Invocation, error) {
 		settings["advisorModel"] = s.AdvisorModel
 	}
 	if check, hook, bin := a.resultCheck(s); check != "" {
-		// D-151: the session can run the check itself and may not stop with a
+		// D-152: the session can run the check itself and may not stop with a
 		// result.json that fails it (a Stop hook; exit 2 sends it back).
 		env[ResultCheckEnv] = check
 		readPaths = append(readPaths, bin, filepath.Dir(bin))
@@ -183,7 +183,7 @@ func (a *Adapter) BuildInvocation(s api.RunSpec) (api.Invocation, error) {
 }
 
 // ResultCheckEnv names the environment variable holding the command line that
-// checks the run's result.json (D-151); the prompts tell the session to run it.
+// checks the run's result.json (D-152); the prompts tell the session to run it.
 const ResultCheckEnv = "FOREMAN_RESULT_CHECK"
 
 // resultCheck builds the "foreman result check" command line of a run and the

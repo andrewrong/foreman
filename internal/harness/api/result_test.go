@@ -49,7 +49,7 @@ func TestResultCoderRules(t *testing.T) {
 	ctx.AcceptanceIDs = []string{"A3"}
 	wantProblem(t, strings.Replace(coderOK, `"commits":["a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"]`, `"commits":[]`, 1), ctx, "commits")
 	wantProblem(t, strings.Replace(coderOK, `"pass"`, `"maybe"`, 1), ctx, "result")
-	// A discovery without usable evidence is dropped, not a bad_result (D-151).
+	// A discovery without usable evidence is dropped, not a bad_result (D-152).
 	if r, err := ValidateResult([]byte(strings.Replace(coderOK, `"evidence":{"cmd":"go test","output_line":"ok"}`, `"evidence":{"cmd":"go test"}`, 1)), ctx); err != nil || len(r.Discoveries) != 0 || len(r.Dropped) != 1 {
 		t.Fatalf("discovery without evidence: err %v, result %+v", err, r)
 	}

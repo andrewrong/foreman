@@ -14,11 +14,11 @@ import (
 
 // maxStopBlocks is how many times the Stop hook may send a session back to fix
 // result.json; after that the session may end and foremand judges the file
-// (D-151): a model that cannot fix it must not loop forever.
+// (D-152): a model that cannot fix it must not loop forever.
 const maxStopBlocks = 3
 
 // runResult is "foreman result check": the self-check of result.json that
-// sessions run themselves and that the Stop hook runs for them (D-151).
+// sessions run themselves and that the Stop hook runs for them (D-152).
 func runResult(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] != "check" {
 		fmt.Fprintln(stderr, "usage: foreman result check [--role r --run-id id --acceptance a,b --hook] <result.json>")

@@ -38,7 +38,7 @@ type Result struct {
 	// by ValidateResult, never read from the file.
 	Truncated []string `json:"-"`
 	// Dropped lists the auxiliary entries (discoveries) left out because they
-	// were malformed (D-151); set by ValidateResult, never read from the file.
+	// were malformed (D-152); set by ValidateResult, never read from the file.
 	Dropped     []string        `json:"-"`
 	Discoveries []Discovery     `json:"discoveries,omitempty"`
 	Decision    string          `json:"decision,omitempty"`
@@ -346,7 +346,7 @@ func validateForemanDefect(r *Result, ctx ResultContext, bad func(string, ...any
 
 // splitDiscoveries takes the discoveries array out of the raw result so that
 // a malformed entry (wrong JSON types included) cannot fail the decoding of
-// the whole file (D-151): discoveries are auxiliary, the core fields are not.
+// the whole file (D-152): discoveries are auxiliary, the core fields are not.
 func splitDiscoveries(raw []byte) ([]byte, []json.RawMessage) {
 	var top map[string]json.RawMessage
 	if json.Unmarshal(raw, &top) != nil {
@@ -369,7 +369,7 @@ func splitDiscoveries(raw []byte) ([]byte, []json.RawMessage) {
 }
 
 // keepDiscoveries decodes and checks each discovery; a malformed one is
-// dropped and recorded in r.Dropped, never an error (D-151).
+// dropped and recorded in r.Dropped, never an error (D-152).
 func keepDiscoveries(r *Result, entries []json.RawMessage) {
 	for i, e := range entries {
 		var d Discovery
@@ -454,7 +454,7 @@ func evidenceAsText(raw []byte) []byte {
 }
 
 // CheckResultFile validates the result.json at path as a session would see it
-// judged (D-151). It returns the problems (empty when the file is accepted)
+// judged (D-152). It returns the problems (empty when the file is accepted)
 // and the warnings of an accepted file (entries dropped or cut).
 func CheckResultFile(path string, ctx ResultContext) (problems, warnings []string) {
 	raw, err := os.ReadFile(path)

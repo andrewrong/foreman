@@ -69,7 +69,7 @@ type RunSpec struct {
 	Tools []string
 
 	// AcceptanceIDs are the step's acceptance ids; the result self-check
-	// (D-151) requires a coder ok result to cover them.
+	// (D-152) requires a coder ok result to cover them.
 	AcceptanceIDs []string
 
 	WorkDir string // session repo (cwd of the session)

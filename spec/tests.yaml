@@ -508,19 +508,19 @@ tests:
   - D-011
 - name: test:result-check-command-exit-codes
   covers:
-  - D-151
+  - D-152
 - name: test:result-check-file-messages
   covers:
-  - D-151
+  - D-152
 - name: test:result-check-stop-hook-in-settings
   covers:
-  - D-151
+  - D-152
 - name: test:result-core-field-still-rejected
   covers:
-  - D-151
+  - D-152
 - name: test:result-malformed-discovery-dropped
   covers:
-  - D-151
+  - D-152
 - name: test:result-severity-normalized
   covers:
   - D-109
@@ -684,7 +684,7 @@ tests:
   - D-148
 - name: test:stop-hook-blocks-invalid-result-then-releases
   covers:
-  - D-151
+  - D-152
 - name: test:store-single-writer
   covers:
   - D-004

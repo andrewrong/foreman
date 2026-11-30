@@ -247,7 +247,7 @@ func (e Env) readResult(r Request, res Result) Result {
 		return res
 	}
 	res.Parsed = parsed
-	var notes []string // D-107, D-151: logged with the transition
+	var notes []string // D-107, D-152: logged with the transition
 	if len(parsed.Truncated) > 0 {
 		notes = append(notes, "truncated "+strings.Join(parsed.Truncated, ", "))
 	}
