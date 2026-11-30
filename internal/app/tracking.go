@@ -2,13 +2,15 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"os"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
-	"github.com/andrewrong/foreman/internal/report/digest"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/workspace/session"
 )
@@ -76,35 +78,56 @@ func (a *App) AddRequirement(ctx context.Context, project, title string) (string
 	return fmt.Sprintf("已创建 %s；提交信息里加一行 Req: %s", id, id), nil
 }
 
-// trailers is digest.Digester.Trailers: the requirements of a tracking-only
-// project that carry a Req trailer on its tracked branch. The mirror is
-// fetched first; when the fetch fails the last fetched state is read.
-func (a *App) trailers(logf func(string, ...any)) func(context.Context, string) ([]digest.Merged, error) {
-	return func(ctx context.Context, project string) ([]digest.Merged, error) {
-		i := slices.IndexFunc(a.Tracked, func(t *Tracked) bool { return t.Name == project })
-		if i < 0 {
-			return nil, fmt.Errorf("project %s is not tracked", project)
-		}
-		t := a.Tracked[i]
+// TrackedSyncEvery is the period of the tracked-branch scan (D-125).
+const TrackedSyncEvery = time.Hour
+
+// SyncTracked fetches each tracking-only project's mirror and records, in
+// tracked_done, every existing requirement that has a Req trailer on the
+// tracked branch (D-125). It runs at startup and then once per
+// TrackedSyncEvery on the injected clock; calls in between do nothing. A
+// failing project is logged (no commit content) and retried next period.
+func (a *App) SyncTracked(ctx context.Context, clk clock.Clock, logf func(string, ...any)) {
+	now := clk.Now()
+	if !a.lastTrackedSync.IsZero() && now.Sub(a.lastTrackedSync) < TrackedSyncEvery {
+		return
+	}
+	a.lastTrackedSync = now
+	for _, t := range a.Tracked {
 		if err := t.Mirror.Update(ctx); err != nil && logf != nil {
-			logf("tracked project %s: fetch failed, reading the last fetched state: %v", project, err)
+			logf("tracked project %s: fetch failed, reading the last fetched state: %v", t.Name, err)
 		}
-		return readTrailers(ctx, t)
+		if err := a.recordTrailers(ctx, t); err != nil && logf != nil {
+			logf("tracked project %s: reading the tracked branch failed: %v", t.Name, err)
+		}
 	}
 }
 
-func readTrailers(ctx context.Context, t *Tracked) ([]digest.Merged, error) {
+// recordTrailers upserts a tracked_done row for each requirement of t's
+// project named by a Req trailer; ids without a requirement are ignored.
+func (a *App) recordTrailers(ctx context.Context, t *Tracked) error {
 	commits, err := t.Mirror.TrailerCommits(ctx, t.Branch, "Req", trailerScanLimit)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var out []digest.Merged
-	for _, c := range commits {
-		for _, v := range c.Values {
-			if id := strings.TrimSpace(v); model.ProjectOf(id) == t.Name {
-				out = append(out, digest.Merged{ReqID: id, At: c.At})
+	return a.Stores.Work.Write(ctx, func(tx *sql.Tx) error {
+		// oldest commit first, so the earliest commit naming a requirement wins
+		for i := len(commits) - 1; i >= 0; i-- {
+			c := commits[i]
+			for _, v := range c.Values {
+				id := strings.TrimSpace(v)
+				if model.ProjectOf(id) != t.Name {
+					continue
+				}
+				if _, err := tx.ExecContext(ctx, `INSERT INTO tracked_done (req_id, sha, committed_at)
+					SELECT id, ?, ? FROM requirements WHERE id = ?
+					ON CONFLICT (req_id) DO NOTHING`, c.SHA, c.At.UTC().Format(trackedTimeLayout), id); err != nil {
+					return err
+				}
 			}
 		}
-	}
-	return out, nil
+		return nil
+	})
 }
+
+// trackedTimeLayout is the layout of the work.db time columns.
+const trackedTimeLayout = "2006-01-02T15:04:05.000000000Z07:00"

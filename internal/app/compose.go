@@ -153,7 +153,8 @@ type App struct {
 	*Project
 	Projects []*Project
 	// Tracked are the mirrors of the tracking-only projects.
-	Tracked []*Tracked
+	Tracked         []*Tracked
+	lastTrackedSync time.Time
 	// Digest is the daily digest (D-124 ③); nil when notification is off.
 	Digest *digest.Digester
 	// Startup is the list of D-047 check lines (what `foreman status` prints).

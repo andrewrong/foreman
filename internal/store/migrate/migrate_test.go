@@ -141,3 +141,18 @@ func TestWorkMigrationsAddRunNote(t *testing.T) {
 		t.Fatalf("runs.note columns = %d, %v", n, err)
 	}
 }
+
+func TestWorkMigrationsAddTrackedDone(t *testing.T) {
+	db := openRaw(t)
+	fsys, err := FS(Work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Apply(context.Background(), db, fsys, clock.NewFake(time.Unix(1_800_000_000, 0))); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('tracked_done')`).Scan(&n); err != nil || n != 3 {
+		t.Fatalf("tracked_done columns = %d, %v", n, err)
+	}
+}

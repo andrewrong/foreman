@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
@@ -33,6 +34,10 @@ type digestRig struct {
 	loc     *time.Location
 	home    string
 	runs    int
+	app     *App
+	g       *wsgit.Runner
+	remote  string
+	work    string
 	d       *digest.Digester
 	tracked *Tracked
 }
@@ -100,9 +105,9 @@ func newDigestRig(t *testing.T, termsFile string) *digestRig {
 		}
 	}
 	r.seedGit(now.AddDate(0, 0, -1).Add(-7 * time.Hour))
-	a := &App{Tracked: []*Tracked{r.tracked}}
+	r.app = &App{Stores: r.st, Tracked: []*Tracked{r.tracked}}
 	r.d = &digest.Digester{Work: r.st.Work, Global: r.st.Global, Clock: r.clk, Loc: loc, Projects: []string{"demo", "fore"},
-		Tracking: map[string]bool{"fore": true}, Trailers: a.trailers(nil),
+		Tracking: map[string]bool{"fore": true},
 		Quota: func(context.Context) []digest.Quota {
 			return []digest.Quota{{Name: "model/week", Remaining: 42, ResetsAt: now.Add(48 * time.Hour)}}
 		},
@@ -122,6 +127,7 @@ func (r *digestRig) seedGit(at time.Time) {
 		r.t.Fatal(err)
 	}
 	remote, work := filepath.Join(root, "remote.git"), filepath.Join(root, "work")
+	r.g, r.remote, r.work = g, remote, work
 	for _, d := range []string{work} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			r.t.Fatal(err)
@@ -153,6 +159,21 @@ func (r *digestRig) seedGit(at time.Time) {
 	r.tracked = &Tracked{Name: "fore", Branch: "dev/v1", Mirror: m}
 }
 
+// commitTrailer adds a commit with a Req trailer to the remote's tracked
+// branch, made at the given time.
+func (r *digestRig) commitTrailer(at time.Time, id string) {
+	r.t.Helper()
+	g := r.g.WithEnv(fmt.Sprintf("GIT_AUTHOR_DATE=@%d +0000", at.Unix()), fmt.Sprintf("GIT_COMMITTER_DATE=@%d +0000", at.Unix()))
+	if err := os.WriteFile(filepath.Join(r.work, id+".txt"), []byte(id), 0o600); err != nil {
+		r.t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "-m", "work\n\nReq: " + id}, {"push", r.remote, "HEAD:refs/heads/dev/v1"}} {
+		if _, err := g.Run(r.ctx, r.work, args...); err != nil {
+			r.t.Fatal(err)
+		}
+	}
+}
+
 // seedRecords writes the situation of the digest test.
 func (r *digestRig) seedRecords() {
 	now := r.clk.Now()
@@ -166,7 +187,8 @@ func (r *digestRig) seedRecords() {
 	// R-demo-2 is being built; a coder Run started this morning.
 	r.req("R-demo-2")
 	r.step("R-demo-2", model.StepBuild, model.StateRunning, model.StageCode)
-	r.run("R-demo-2", "coder", "ok", now.Add(-time.Hour), now.Add(-50*time.Minute), 0.5)
+	r.run("R-demo-2", "coder", "ok", yesterday.Add(2*time.Hour), yesterday.Add(3*time.Hour), 0.5)
+	r.run("R-demo-2", "coder", "ok", now.Add(-time.Hour), now.Add(-50*time.Minute), 2) // today: in the week, not in "yesterday"
 	// R-demo-3 has not moved for five days.
 	r.req("R-demo-3")
 	r.step("R-demo-3", model.StepBuild, model.StateQueued, model.StageCode)
@@ -187,6 +209,7 @@ func (r *digestRig) seedRecords() {
 			r.t.Fatal(err)
 		}
 	}
+	r.app.SyncTracked(r.ctx, r.clk, nil) // what the hourly job does
 }
 
 func TestDailyDigestFromRecords(t *testing.T) {
@@ -218,7 +241,7 @@ func TestDailyDigestFromRecords(t *testing.T) {
 		"进行中（", "R-demo-2", "开发中，code 运行",
 		"等你处理（1）", "Q-demo-1 H1", "choose the database engine",
 		"超过 3 天无变化（1）", "[停滞] R-demo-3", "（5 天）",
-		"今日 $0.50（1 次）", "本周 $0.50（2 次）") // R-demo-3's Run is last week (this Monday is 11-30)
+		"费用 昨天 $0.50（2 次）", "本周 $2.50（3 次）") // today's $2 counts in the week only; R-demo-3 is last week (this Monday is 11-30)
 	if strings.Contains(demo, "Q-demo-2") {
 		t.Errorf("a technical hold (H5) is not waiting on the owner:\n%s", demo)
 	}
@@ -243,22 +266,82 @@ func TestDailyDigestFromRecords(t *testing.T) {
 	}
 }
 
-func TestTrackingOnlyReqsComeFromTrailersAndReqAdd(t *testing.T) {
+func TestTrackingOnlyReqDoneFromTrailer(t *testing.T) {
 	r := newDigestRig(t, "")
-	a := &App{Stores: r.st, Tracked: []*Tracked{r.tracked}}
-	if _, err := a.AddRequirement(r.ctx, "demo", "not allowed"); err == nil {
+	if _, err := r.app.AddRequirement(r.ctx, "demo", "not allowed"); err == nil {
 		t.Fatal("req add accepted a project that is not tracking-only")
 	}
-	msg, err := a.AddRequirement(r.ctx, "fore", "write the digest")
-	if err != nil || !strings.Contains(msg, "R-fore-1") || !strings.Contains(msg, "Req: R-fore-1") {
-		t.Fatalf("req add = %q, %v", msg, err)
+	var ids []string
+	for _, title := range []string{"first", "second", "third"} {
+		msg, err := r.app.AddRequirement(r.ctx, "fore", title)
+		if err != nil || !strings.Contains(msg, "Req: R-fore-") {
+			t.Fatalf("req add = %q, %v", msg, err)
+		}
+		ids = append(ids, "R-fore-"+fmt.Sprint(len(ids)+1))
 	}
-	got, err := readTrailers(r.ctx, r.tracked)
-	if err != nil || len(got) != 1 || got[0].ReqID != "R-fore-1" {
-		t.Fatalf("trailers = %+v, %v", got, err)
+	done := func() map[string]string {
+		got := map[string]string{}
+		err := r.st.Work.Read(r.ctx, func(tx *sql.Tx) error {
+			rows, err := tx.QueryContext(r.ctx, `SELECT req_id, committed_at FROM tracked_done`)
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var id, at string
+				if err := rows.Scan(&id, &at); err != nil {
+					return err
+				}
+				got[id] = at
+			}
+			return rows.Err()
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
 	}
-	if want := r.clk.Now().AddDate(0, 0, -1).Add(-7 * time.Hour); !got[0].At.Equal(want) {
-		t.Fatalf("trailer commit time %s, want %s", got[0].At, want)
+	// Startup run: the seed commit names R-fore-1 (made yesterday 02:00).
+	r.app.SyncTracked(r.ctx, r.clk, nil)
+	want := ts(r.clk.Now().AddDate(0, 0, -1).Add(-7 * time.Hour))
+	if got := done(); len(got) != 1 || got["R-fore-1"] != want {
+		t.Fatalf("tracked_done = %v, want only R-fore-1 at %s", got, want)
+	}
+	// A trailer for an id with no requirement is ignored; one for R-fore-2 lands
+	// on the remote, but the job does not look again within the hour.
+	r.commitTrailer(r.clk.Now(), "R-fore-77")
+	r.commitTrailer(r.clk.Now(), "R-fore-2")
+	r.clk.Advance(59 * time.Minute)
+	r.app.SyncTracked(r.ctx, r.clk, nil)
+	if got := done(); len(got) != 1 {
+		t.Fatalf("the scan ran again within the hour: %v", got)
+	}
+	r.clk.Advance(time.Minute)
+	r.app.SyncTracked(r.ctx, r.clk, nil)
+	got := done()
+	if len(got) != 2 || got["R-fore-2"] == "" || got["R-fore-77"] != "" {
+		t.Fatalf("tracked_done after the hour = %v, want R-fore-1 and R-fore-2", got)
+	}
+	// `foreman status` no longer lists the finished ones as active.
+	st, err := server.Collect(r.ctx, r.st.Work, r.clk.Now(), r.loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Requirements) != 1 || st.Requirements[0].ID != ids[2] {
+		t.Fatalf("active requirements = %+v, want only %s", st.Requirements, ids[2])
+	}
+	// The digest lists R-fore-1 under merged yesterday and R-fore-3 in progress.
+	text, err := r.d.Build(r.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, fore, _ := strings.Cut(text, "【fore】")
+	merged, progress, _ := strings.Cut(fore, "进行中")
+	if !strings.Contains(merged, "昨天合并（1）") || !strings.Contains(merged, "R-fore-1") || strings.Contains(merged, "R-fore-2") {
+		t.Fatalf("merged yesterday wrong:\n%s", fore)
+	}
+	if strings.Contains(progress, "R-fore-1") || strings.Contains(progress, "R-fore-2") || !strings.Contains(progress, "R-fore-3") {
+		t.Fatalf("in progress wrong:\n%s", fore)
 	}
 }
 

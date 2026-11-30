@@ -47,9 +47,9 @@ type Facts struct {
 	Waiting  []Wait
 	Stalled  []Item
 	// GitErr is set when the tracked branch could not be read.
-	GitErr              bool
-	CostToday, CostWeek float64
-	RunsToday, RunsWeek int
+	GitErr                  bool
+	CostYesterday, CostWeek float64
+	RunsYesterday, RunsWeek int
 }
 
 type reqRow struct {
@@ -61,7 +61,7 @@ type reqRow struct {
 // loadFacts reads work.db into per-project facts. now and loc decide
 // "yesterday", "today" and "this week"; doneByGit holds, per tracking-only
 // project, the requirements whose Req trailer is on the tracked branch.
-func (d *Digester) loadFacts(ctx context.Context, now time.Time, doneByGit map[string]map[string]time.Time, gitErr map[string]bool) (map[string]*Facts, error) {
+func (d *Digester) loadFacts(ctx context.Context, now time.Time) (map[string]*Facts, error) {
 	loc := d.Loc
 	n := now.In(loc)
 	today := time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, loc)
@@ -74,7 +74,7 @@ func (d *Digester) loadFacts(ctx context.Context, now time.Time, doneByGit map[s
 		}
 		f := byProject[p]
 		if f == nil {
-			f = &Facts{Project: p, Tracking: d.Tracking[p], GitErr: gitErr[p]}
+			f = &Facts{Project: p, Tracking: d.Tracking[p]}
 			byProject[p] = f
 		}
 		return f
@@ -82,7 +82,11 @@ func (d *Digester) loadFacts(ctx context.Context, now time.Time, doneByGit map[s
 	for _, p := range d.Projects {
 		get(p)
 	}
+	doneByGit := map[string]map[string]time.Time{}
 	err := d.Work.Read(ctx, func(tx *sql.Tx) error {
+		if err := loadTrackedDone(ctx, tx, doneByGit); err != nil {
+			return err
+		}
 		rows, err := loadRows(ctx, tx)
 		if err != nil {
 			return err
@@ -99,7 +103,7 @@ func (d *Digester) loadFacts(ctx context.Context, now time.Time, doneByGit map[s
 		if err := loadWaits(ctx, tx, get); err != nil {
 			return err
 		}
-		return loadCosts(ctx, tx, get, today, week)
+		return loadCosts(ctx, tx, get, yesterday, today, week)
 	})
 	for p, ids := range doneByGit {
 		f := get(p)
@@ -110,6 +114,29 @@ func (d *Digester) loadFacts(ctx context.Context, now time.Time, doneByGit map[s
 		}
 	}
 	return byProject, err
+}
+
+// loadTrackedDone reads the tracked_done table (D-125): requirement id to the
+// commit time of its Req trailer, per project.
+func loadTrackedDone(ctx context.Context, tx *sql.Tx, into map[string]map[string]time.Time) error {
+	rows, err := tx.QueryContext(ctx, `SELECT req_id, committed_at FROM tracked_done`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, at string
+		if err := rows.Scan(&id, &at); err != nil {
+			return err
+		}
+		p := model.ProjectOf(id)
+		if into[p] == nil {
+			into[p] = map[string]time.Time{}
+		}
+		t, _ := time.Parse(timeLayout, at)
+		into[p][id] = t.In(time.UTC)
+	}
+	return rows.Err()
 }
 
 func appendMerged(list []Item, id, title string) []Item {
@@ -300,9 +327,9 @@ func loadWaits(ctx context.Context, tx *sql.Tx, get func(string) *Facts) error {
 	return hr.Err()
 }
 
-func loadCosts(ctx context.Context, tx *sql.Tx, get func(string) *Facts, today, week time.Time) error {
+func loadCosts(ctx context.Context, tx *sql.Tx, get func(string) *Facts, yesterday, today, week time.Time) error {
 	rows, err := tx.QueryContext(ctx, `SELECT req_id, started_at, COALESCE(json_extract(usage, '$.cost_usd'), 0)
-		FROM runs WHERE usage IS NOT NULL AND started_at >= ?`, fmtTime(week))
+		FROM runs WHERE usage IS NOT NULL AND started_at >= ?`, fmtTime(earliest(week, yesterday)))
 	if err != nil {
 		return err
 	}
@@ -314,9 +341,11 @@ func loadCosts(ctx context.Context, tx *sql.Tx, get func(string) *Facts, today, 
 			return err
 		}
 		f := get(model.ProjectOf(id))
-		f.CostWeek, f.RunsWeek = f.CostWeek+usd, f.RunsWeek+1
-		if t := parseTime(sql.NullString{String: at, Valid: true}); !t.Before(today) {
-			f.CostToday, f.RunsToday = f.CostToday+usd, f.RunsToday+1
+		if t := parseTime(sql.NullString{String: at, Valid: true}); !t.Before(week) {
+			f.CostWeek, f.RunsWeek = f.CostWeek+usd, f.RunsWeek+1
+		}
+		if t := parseTime(sql.NullString{String: at, Valid: true}); !t.Before(yesterday) && t.Before(today) {
+			f.CostYesterday, f.RunsYesterday = f.CostYesterday+usd, f.RunsYesterday+1
 		}
 	}
 	return rows.Err()
@@ -329,4 +358,11 @@ func sortedProjects(m map[string]*Facts) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+func earliest(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
 }

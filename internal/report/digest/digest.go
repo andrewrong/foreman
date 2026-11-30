@@ -32,13 +32,6 @@ const (
 	metaSeenPre  = "digest.seen."
 )
 
-// Merged is a requirement the tracked branch of a tracking-only project says
-// is done: a commit with its Req trailer, at time At.
-type Merged struct {
-	ReqID string
-	At    time.Time
-}
-
 // Quota is one model quota window of the status resources section (D-120 2).
 type Quota struct {
 	Name      string
@@ -55,10 +48,9 @@ type Digester struct {
 	Loc *time.Location
 	// Projects lists the projects to show even when they have no requirement.
 	Projects []string
-	// Tracking is the set of tracking-only projects. Trailers returns the
-	// requirements of one of them that the tracked branch marks done.
+	// Tracking is the set of tracking-only projects (shown as such). Their
+	// finished requirements are read from the tracked_done table (D-125).
 	Tracking map[string]bool
-	Trailers func(ctx context.Context, project string) ([]Merged, error)
 	// Quota returns the model quota windows; nil or empty when there is no
 	// reading.
 	Quota func(ctx context.Context) []Quota
@@ -131,25 +123,7 @@ func (d *Digester) Tick(ctx context.Context) (bool, error) {
 // Build reads the records and returns the message text, after redaction.
 func (d *Digester) Build(ctx context.Context) (string, error) {
 	now := d.Clock.Now()
-	done := map[string]map[string]time.Time{}
-	gitErr := map[string]bool{}
-	for p := range d.Tracking {
-		if d.Trailers == nil {
-			gitErr[p] = true
-			continue
-		}
-		ms, err := d.Trailers(ctx, p)
-		if err != nil {
-			d.logf("digest: reading the tracked branch of project %s failed: %v", p, err)
-			gitErr[p] = true
-			continue
-		}
-		done[p] = map[string]time.Time{}
-		for _, m := range ms {
-			done[p][m.ReqID] = m.At.In(d.loc())
-		}
-	}
-	facts, err := d.loadFacts(ctx, now, done, gitErr)
+	facts, err := d.loadFacts(ctx, now)
 	if err != nil {
 		return "", err
 	}

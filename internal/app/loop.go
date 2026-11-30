@@ -82,7 +82,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			progressed, err := a.tickOnce(context.WithoutCancel(ctx), cfg, o.Out, &lastErr)
 			a.recordDevHolds(context.WithoutCancel(ctx))
 			a.watchResources(context.WithoutCancel(ctx))
-			a.tickDigest(context.WithoutCancel(ctx))
+			a.tickDigest(context.WithoutCancel(ctx), cfg)
 			a.startHealth(ctx, o.Out)
 			tick.Reset(o.Tick)
 			if o.OnTick != nil {

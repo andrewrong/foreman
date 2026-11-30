@@ -72,9 +72,6 @@ func projectText(b *strings.Builder, f *Facts) {
 		b.WriteString("（只跟踪）")
 	}
 	b.WriteString("\n")
-	if f.GitErr {
-		b.WriteString("  注：读取被跟踪分支失败，已完成的需求可能未列出\n")
-	}
 	section(b, "昨天合并", len(f.Merged), func(i int) string { return itemText(f.Merged[i]) })
 	section(b, "进行中", len(f.Active), func(i int) string {
 		it := f.Active[i]
@@ -92,7 +89,7 @@ func projectText(b *strings.Builder, f *Facts) {
 		it := f.Stalled[i]
 		return "[停滞] " + itemText(it) + fmt.Sprintf("（%d 天）", int((it.Idle+12*time.Hour)/(24*time.Hour)))
 	})
-	fmt.Fprintf(b, "  费用 今日 $%.2f（%d 次）本周 $%.2f（%d 次）\n", f.CostToday, f.RunsToday, f.CostWeek, f.RunsWeek)
+	fmt.Fprintf(b, "  费用 昨天 $%.2f（%d 次）本周 $%.2f（%d 次）\n", f.CostYesterday, f.RunsYesterday, f.CostWeek, f.RunsWeek)
 }
 
 // section writes "<title>（n）" and at most MaxPerSection lines; an empty

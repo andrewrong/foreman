@@ -63,7 +63,6 @@ func (a *App) SetupDigest(cfg Config, n *notifyRun) (*digest.Digester, error) {
 		d.Projects = append(d.Projects, t.Name)
 		d.Tracking[t.Name] = true
 	}
-	d.Trailers = a.trailers(cfg.Logf)
 	d.Quota = a.quotaWindows
 	return d, nil
 }
@@ -86,7 +85,8 @@ func (a *App) quotaWindows(ctx context.Context) []digest.Quota {
 
 // tickDigest runs the digest check once per scheduler round. A failure is
 // logged without record content and never stops the loop.
-func (a *App) tickDigest(ctx context.Context) {
+func (a *App) tickDigest(ctx context.Context, cfg Config) {
+	a.SyncTracked(ctx, cfg.Clock, cfg.Logf)
 	if a.Digest == nil {
 		return
 	}

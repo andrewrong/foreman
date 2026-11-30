@@ -476,5 +476,4 @@ not_in_code:
 - test:nightly-flaky-rerun
 - test:profile-selected-by-extension
 - test:selfupdate-rollback
-- test:tracking-only-req-done-from-trailer
 - test:web-no-github-import
