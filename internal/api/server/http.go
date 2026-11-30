@@ -24,6 +24,7 @@ const (
 	CancelPath    = "/v1/cancel"
 	ResumeAllPath = "/v1/resume-all"
 	ReqAddPath    = "/v1/req-add" // D-124 ②: body AddCommand
+	OnboardPath   = "/v1/onboard" // OB-4..OB-8 now: body Command with Project
 )
 
 // AddCommand is the body of a POST to ReqAddPath: a requirement of a
@@ -36,6 +37,8 @@ type AddCommand struct {
 // Command is the body of a POST to ResumePath or CancelPath.
 type Command struct {
 	Req string `json:"req"`
+	// Project is the project of an onboard command.
+	Project string `json:"project,omitempty"`
 }
 
 // Reply is the body of a successful command.
@@ -81,6 +84,11 @@ type Source struct {
 	// ReqAdd creates a requirement of a tracking-only project (D-124 ②) and
 	// returns the line to show the caller; nil answers 501.
 	ReqAdd func(ctx context.Context, project, title string) (string, error)
+	// Onboard runs the onboarding privacy checks of a project now and returns
+	// the report by OB id (D-127); nil answers 501. OnboardLines are the failed
+	// or unconfirmed items shown by status.
+	Onboard      func(ctx context.Context, project string) (string, error)
+	OnboardLines func() []string
 	// Tracking lists the tracking-only projects: their requirements have no
 	// steps, so their phase reads "tracking" instead of the derived one.
 	Tracking func() []string
@@ -122,6 +130,9 @@ func (s Source) Snapshot(ctx context.Context) (Status, error) {
 	}
 	if s.Resources != nil {
 		st.Resources = s.Resources(ctx)
+	}
+	if s.OnboardLines != nil {
+		st.Onboarding = s.OnboardLines()
 	}
 	if s.Tracking != nil {
 		markTracking(&st, s.Tracking())
@@ -174,6 +185,24 @@ func (s Source) Handler() http.Handler {
 			return
 		}
 		msg, err := s.ReqAdd(r.Context(), c.Project, c.Title)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(Reply{Message: msg})
+	})
+	mux.HandleFunc("POST "+OnboardPath, func(w http.ResponseWriter, r *http.Request) {
+		if s.Onboard == nil {
+			http.Error(w, "not available", http.StatusNotImplemented)
+			return
+		}
+		var c Command
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&c); err != nil {
+			http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		msg, err := s.Onboard(r.Context(), c.Project)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return

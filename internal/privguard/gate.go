@@ -43,7 +43,12 @@ func (r *Refusal) Report(what string) string {
 // reasons registered in .privguard/allow.yaml as it is at base, so the code
 // being scanned cannot exempt itself. A zero TermsPath is a configuration
 // error, not "no terms".
-type PushGate struct{ TermsPath string }
+type PushGate struct {
+	TermsPath string
+	// ProjectTermsPath is the project's own list (D-127 2); empty means none.
+	// Its terms are added to those of TermsPath.
+	ProjectTermsPath string
+}
 
 // Check scans base..head in dir. It returns *Refusal when something matched
 // and another error when the scan could not be done (an unreadable terms
@@ -52,7 +57,7 @@ func (g PushGate) Check(ctx context.Context, dir, base, head string) error {
 	if g.TermsPath == "" {
 		return errors.New("privguard: gate has no terms path configured")
 	}
-	terms, err := LoadTerms(g.TermsPath)
+	terms, err := LoadTermsAll(g.TermsPath, g.ProjectTermsPath)
 	if err != nil {
 		return err
 	}

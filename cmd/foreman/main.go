@@ -32,10 +32,10 @@ type command func(args []string, stdout, stderr io.Writer) int
 // leak table test (privguard P5) requires an entry for each name.
 func commands() map[string]command {
 	return map[string]command{"version": runVersion, "daemon": runDaemon, "status": runStatus,
-		"resume": runResume, "cancel": runCancel, "resume-all": runResumeAll, "req": runReq}
+		"resume": runResume, "cancel": runCancel, "resume-all": runResumeAll, "req": runReq, "onboard": runOnboard}
 }
 
-const usage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all | req add <project> <title>"
+const usage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all | req add <project> <title> | onboard <project>"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
@@ -107,6 +107,36 @@ func runReq(args []string, stdout, stderr io.Writer) int {
 	return runSocket("req", func(ctx context.Context, socket string) (string, error) {
 		return client.AddRequirement(ctx, socket, args[1], args[2])
 	}, stdout, stderr)
+}
+
+// runOnboard is `foreman onboard <project>` (D-127): the daemon runs the
+// onboarding privacy checks now and the report is printed by OB id. The text is
+// for the owner, so only secrets are redacted from it (D-132).
+func runOnboard(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 1 || args[0] == "" {
+		fmt.Fprintln(stderr, "usage: foreman onboard <project>")
+		return 2
+	}
+	home := os.Getenv("FOREMAN_HOME")
+	if home == "" {
+		fmt.Fprintln(stderr, "foreman onboard: FOREMAN_HOME is not set")
+		return 1
+	}
+	msg, err := client.Onboard(context.Background(), server.SocketPath(home), args[0])
+	if err != nil {
+		fmt.Fprintf(stderr, "foreman onboard: %v\n", err)
+		return 1
+	}
+	text, n, err := app.RedactSecrets(msg)
+	if err != nil {
+		fmt.Fprintf(stderr, "foreman onboard: %v\n", err)
+		return 1
+	}
+	_, _ = io.WriteString(stdout, text)
+	if n > 0 {
+		_, _ = io.WriteString(stdout, app.RedactNotice(n))
+	}
+	return 0
 }
 
 // runResume and runCancel answer the held requirement's ask through the

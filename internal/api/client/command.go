@@ -40,6 +40,12 @@ func AddRequirement(ctx context.Context, socket, project, title string) (string,
 	return post(ctx, socket, server.ReqAddPath, server.AddCommand{Project: project, Title: title})
 }
 
+// Onboard runs the onboarding privacy checks of project now and returns the
+// report by OB id (D-127).
+func Onboard(ctx context.Context, socket, project string) (string, error) {
+	return post(ctx, socket, server.OnboardPath, server.Command{Project: project})
+}
+
 func post(ctx context.Context, socket, path string, body any) (string, error) {
 	hc := &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {

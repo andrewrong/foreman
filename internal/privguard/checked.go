@@ -44,11 +44,15 @@ func (r *LineRedactor) Check(text string) (Checked, int, error) {
 // TermsChecker is a Checker that reads the owner's terms list at Path on
 // every call, so an edit takes effect at once and an unreadable list stops the
 // text (D-124 4).
-type TermsChecker struct{ Path string }
+type TermsChecker struct {
+	Path string
+	// ProjectPath is the project's own list, added to Path's terms; empty: none.
+	ProjectPath string
+}
 
 // Check implements Checker.
 func (t TermsChecker) Check(text string) (Checked, int, error) {
-	terms, err := LoadTerms(t.Path)
+	terms, err := LoadTermsAll(t.Path, t.ProjectPath)
 	if err != nil {
 		return Checked{}, 0, err
 	}

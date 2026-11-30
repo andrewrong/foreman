@@ -51,6 +51,9 @@ func (s *Scheduler) reconcile(ctx context.Context) (bool, error) {
 }
 
 func (s *Scheduler) reconcileStep(ctx context.Context, st stepRow) (bool, error) {
+	if !s.opens(st.ReqID) { // D-127: no Run is driven, no push, no PR while the project is not served
+		return false, nil
+	}
 	run, ok, err := s.currentRun(ctx, st.ID)
 	if err != nil || !ok {
 		return false, err

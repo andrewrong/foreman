@@ -163,8 +163,13 @@ type Project struct {
 	TrackedBranch string `toml:"tracked_branch"`
 }
 
-// TermsFile is the project-local sensitive-terms list inside Dir (CF-13).
+// TermsFile is the global sensitive-terms list inside Dir (CF-13).
 const TermsFile = "sensitive-terms.txt"
+
+// ProjectTermsSuffix ends the name of a project's own terms list,
+// config/projects/<project>.terms.txt (D-127 2). It is not a config file, so
+// Load skips it.
+const ProjectTermsSuffix = ".terms.txt"
 
 // Service declares a service of the project and where its logs are.
 type Service struct {

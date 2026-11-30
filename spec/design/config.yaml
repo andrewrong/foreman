@@ -50,7 +50,7 @@ config:   # owner 直接改
     file: runtime.toml
 
   - id: CF-13
-    item: "本地敏感词表（D-124 ④）：每行一个词或短语（账户与网关别名、持仓标的等），# 开头为注释；简报、foreman status 与 PR 标题和正文发出前，命中的行替换为占位；文件不存在表示没有词表"
+    item: "本地敏感词表（D-124 ④、D-132、D-133）：每行一个词或短语（账号、主机名等），# 开头为注释；只用于进入 GitHub 的内容（推送闸门、check 阶段扫描、PR 标题与正文），命中即拦下或替换为占位；简报、foreman status 与 Telegram 只拦密钥，不用此表。文件不存在时 foremand 按模板创建（只有注释）；项目表 config/projects/<项目>.terms.txt 在全局表之上追加"
     file: sensitive-terms.txt
     secret: false
 

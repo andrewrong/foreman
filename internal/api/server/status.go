@@ -40,9 +40,10 @@ type Status struct {
 	HeartbeatAt   time.Time  `json:"heartbeat_at"` // zero: no heartbeat file
 	StartupKnown  bool       `json:"startup_known"`
 	Startup       []string   `json:"startup,omitempty"`
-	Breaker       string     `json:"breaker,omitempty"` // why the global circuit breaker is open (D-110 1); empty when closed
-	Health        []string   `json:"health,omitempty"`  // lines of unhealthy projects (D-104)
-	Issues        []string   `json:"issues,omitempty"`  // open foreman issues (D-105 1)
+	Breaker       string     `json:"breaker,omitempty"`    // why the global circuit breaker is open (D-110 1); empty when closed
+	Health        []string   `json:"health,omitempty"`     // lines of unhealthy projects (D-104)
+	Issues        []string   `json:"issues,omitempty"`     // open foreman issues (D-105 1)
+	Onboarding    []string   `json:"onboarding,omitempty"` // failed or unconfirmed privacy onboarding items (D-127)
 	Requirements  []Req      `json:"requirements"`
 	Sessions      []Session  `json:"sessions"`
 	Waiting       []Wait     `json:"waiting"`

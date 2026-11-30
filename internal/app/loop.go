@@ -84,6 +84,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			a.watchResources(context.WithoutCancel(ctx))
 			a.tickDigest(context.WithoutCancel(ctx), cfg)
 			a.startHealth(ctx, o.Out)
+			a.startOnboardRecheck(ctx, clk)
 			tick.Reset(o.Tick)
 			if o.OnTick != nil {
 				o.OnTick(progressed, err)

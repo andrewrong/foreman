@@ -302,19 +302,20 @@ func (w reviewMerger) finish(ctx context.Context, env ctxmd.Env, job sched.Sessi
 
 // checkStage is sched.CheckStage over stage/check.
 type checkStage struct {
-	integ     *integrate.Dir
-	launcher  launch.Launcher
-	toolchain launch.ToolchainSource
-	policy    policy.Inputs // L0 runs AI-written code in a throwaway checkout: the session's deny-write list, integrate/ included
-	forbidden []string
-	l0        [][]string
-	l0FullOn  []string
-	routing   stagecheck.Routing // D-105; nil in tests
-	termsPath string             // the owner's terms list, for the privacy scan (D-131 1)
+	integ        *integrate.Dir
+	launcher     launch.Launcher
+	toolchain    launch.ToolchainSource
+	policy       policy.Inputs // L0 runs AI-written code in a throwaway checkout: the session's deny-write list, integrate/ included
+	forbidden    []string
+	l0           [][]string
+	l0FullOn     []string
+	routing      stagecheck.Routing // D-105; nil in tests
+	termsPath    string             // the owner's terms list, for the privacy scan (D-131 1)
+	projectTerms string             // the project's own list, added to termsPath (D-127 2)
 }
 
 func (c checkStage) Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {
-	return stagecheck.Run(ctx, stagecheck.Env{Integ: c.integ, Launcher: c.launcher, Policy: c.policy, Toolchain: c.toolchain, Forbidden: c.forbidden, Gate: privguard.PushGate{TermsPath: c.termsPath}, Routing: c.routing},
+	return stagecheck.Run(ctx, stagecheck.Env{Integ: c.integ, Launcher: c.launcher, Policy: c.policy, Toolchain: c.toolchain, Forbidden: c.forbidden, Gate: privguard.PushGate{TermsPath: c.termsPath, ProjectTermsPath: c.projectTerms}, Routing: c.routing},
 		stagecheck.Request{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo, SessionBranch: job.SessionBranch,
 			RunDir: job.RunDir, Commands: c.l0, FullOn: c.l0FullOn})
 }

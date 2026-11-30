@@ -39,7 +39,17 @@ type Project struct {
 	// branch fails its own L0, so a session's L0 failures would be the base's).
 	// Review, integrate and merge are not affected.
 	CodeOpen func() bool
+
+	// Served, if set, is asked before anything of this project moves: a step
+	// is dispatched, a Run reconciled (so nothing is pushed and no pull
+	// request opened), a planner, rescuer or intake session started. False
+	// holds all of it; Runs already started are not killed. Onboarding
+	// (OB-4..OB-8, D-127) is what answers; nil means served.
+	Served func() bool
 }
+
+// open reports whether the project may be served now (Project.Served).
+func (p *Project) open() bool { return p.Served == nil || p.Served() }
 
 // projects returns the projects of deps: the legacy single-project fields of
 // Deps (when Project is set) first, then Deps.Projects.
@@ -184,6 +194,12 @@ func (s *Scheduler) resolve(reqID string) (string, bool) {
 
 // serves reports whether the requirement's project is served.
 func (s *Scheduler) serves(reqID string) bool { return s.pj(reqID) != nil }
+
+// opens is serves and the project's Served gate is open.
+func (s *Scheduler) opens(reqID string) bool {
+	p := s.pj(reqID)
+	return p != nil && p.open()
+}
 
 // pjOf is pj for call sites that need a project to go on: an unserved
 // requirement is an error there.

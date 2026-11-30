@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/workspace/session"
@@ -18,6 +19,7 @@ import (
 // TrackedConfig is one tracking-only project (tracking_only, D-124 ②).
 type TrackedConfig struct {
 	Name, Remote, Branch string
+	Repo                 ops.Repo
 }
 
 // Tracked is the wired side of a tracking-only project: only its mirror. No
@@ -25,6 +27,7 @@ type TrackedConfig struct {
 // scheduler does not know the project, so nothing is ever dispatched or merged.
 type Tracked struct {
 	Name, Branch string
+	Repo         ops.Repo
 	Mirror       *session.Mirror
 }
 
@@ -50,7 +53,7 @@ func (a *App) wireTracked(ctx context.Context, cfg Config) error {
 				return fmt.Errorf("tracked project %s: %w", tc.Name, err)
 			}
 		}
-		a.Tracked = append(a.Tracked, &Tracked{Name: tc.Name, Branch: tc.Branch, Mirror: m})
+		a.Tracked = append(a.Tracked, &Tracked{Name: tc.Name, Branch: tc.Branch, Repo: tc.Repo, Mirror: m})
 	}
 	return nil
 }

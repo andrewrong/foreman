@@ -1,6 +1,7 @@
 package kit
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,6 +13,9 @@ import (
 
 	"github.com/andrewrong/foreman/internal/forge/ops"
 )
+
+// secretScanWorkflow is the one workflow the fake repository has (OB-7).
+const secretScanWorkflow = "name: secrets\non:\n  pull_request:\n  push:\njobs:\n  scan:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: gitleaks/gitleaks-action@v2\n"
 
 // CreatedPR is a pull request as the fake received it (ops.NewPR holds
 // privguard.Checked, which has no JSON form).
@@ -136,6 +140,10 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		out(map[string]any{"resources": map[string]any{
 			"core":    map[string]any{"limit": 5000, "remaining": 5000, "reset": 1_800_003_600},
 			"graphql": map[string]any{"limit": 5000, "remaining": 5000, "reset": 1_800_003_600}}})
+	case "GET " + base + "/contents/.github/workflows": // OB-7: the project scans for secrets
+		out([]map[string]any{{"name": "secrets.yml", "type": "file", "path": ".github/workflows/secrets.yml"}})
+	case "GET " + base + "/contents/.github/workflows/secrets.yml":
+		out(map[string]any{"name": "secrets.yml", "type": "file", "encoding": "base64", "content": base64.StdEncoding.EncodeToString([]byte(secretScanWorkflow))})
 	case "GET " + base + "/pulls":
 		f.ListPulls(w, out)
 	case "POST " + base + "/pulls":

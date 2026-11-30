@@ -26,11 +26,11 @@ func (s *Scheduler) intake(ctx context.Context) (bool, error) {
 	if !s.anyIntake() || reply == nil {
 		return false, nil
 	}
-	started, err := dr.StartRuns(ctx, func(reqID string) bool { p := s.pj(reqID); return p != nil && p.Intake != nil }, s.d.IntakeModel)
+	started, err := dr.StartRuns(ctx, func(reqID string) bool { p := s.pj(reqID); return p != nil && p.Intake != nil && p.open() }, s.d.IntakeModel)
 	if err != nil {
 		return started, err
 	}
-	runs, err := dr.OpenRuns(ctx, s.serves)
+	runs, err := dr.OpenRuns(ctx, s.opens)
 	progressed := started
 	for i := 0; err == nil && i < len(runs); i++ {
 		var did bool
