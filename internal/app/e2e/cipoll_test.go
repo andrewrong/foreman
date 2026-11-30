@@ -12,12 +12,14 @@ import (
 
 const prListRequest = "GET /repos/acme/widgets/pulls"
 
-// pollWatch ticks the daemon one second at a time for d and returns the
-// instants at which the fake GitHub saw a poll round (one PR list each).
+// pollWatch ticks the daemon every 30 seconds for d (the throttle intervals,
+// 60s and 180s, are multiples of it) and returns the instants at which the
+// fake GitHub saw a poll round (one PR list each).
 func pollWatch(s *Scenario, d time.Duration) []time.Time {
 	var at []time.Time
 	seen := s.Gh.Count(prListRequest)
 	for end := s.Clk.Now().Add(d); s.Clk.Now().Before(end); {
+		s.Clk.Advance(29 * time.Second) // Tick adds the 30th second
 		s.Tick()
 		if n := s.Gh.Count(prListRequest); n > seen {
 			at = append(at, s.Clk.Now())
