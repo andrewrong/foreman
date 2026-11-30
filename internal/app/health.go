@@ -114,5 +114,5 @@ func (p *Project) readyHead(ctx context.Context) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	return sha, launch.WarmedCommit(p.CacheDir) == sha || p.warmFailed.Load() == sha, nil
+	return sha, launch.WarmCurrent(p.CacheDir, sha) || p.warmFailed.Load() == sha, nil
 }

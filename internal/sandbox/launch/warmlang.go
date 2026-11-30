@@ -76,6 +76,9 @@ func runLangWarm(ctx context.Context, w Warm, stage string, log *bytes.Buffer) [
 		if err == nil {
 			err = runLangCommands(ctx, w, pol, l, log)
 		}
+		if err == nil {
+			err = checkLangFilled(stage, l)
+		}
 		if err != nil {
 			fmt.Fprintf(log, "(continuing: %s: %v)\n", l.Lang, err)
 			failed = append(failed, fmt.Sprintf("%s %s: %v", l.Lang, l.Dir, err))
@@ -143,6 +146,25 @@ func runLangCommands(ctx context.Context, w Warm, pol policy.Policy, l LangWarm,
 		}
 	}
 	return nil
+}
+
+// checkLangFilled fails a language warm-up whose commands succeeded but left
+// every cache directory of the root empty (D-159): nothing a later offline run
+// could use was produced (the package manager wrote its store somewhere else),
+// which must be reported, not recorded as a warm cache.
+func checkLangFilled(stage string, l LangWarm) error {
+	if len(l.Caches) == 0 || len(l.Commands) == 0 {
+		return nil
+	}
+	var names []string
+	for _, n := range l.Caches {
+		if es, err := os.ReadDir(filepath.Join(stage, n)); err != nil || len(es) > 0 {
+			return nil
+		}
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	return fmt.Errorf("warm commands succeeded but filled no cache (%s empty)", strings.Join(names, ", "))
 }
 
 // stageLangDirs creates, in stage, the directory of every language cache,

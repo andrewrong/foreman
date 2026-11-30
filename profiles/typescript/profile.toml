@@ -31,5 +31,5 @@ vitest = "package.json"
 # there, and the offline sandbox cannot download it.
 [caches]
 npm_config_cache = "cache/<project>/npm"
-PNPM_STORE_DIR = "cache/<project>/pnpm-store"
+npm_config_store_dir = "cache/<project>/pnpm-store"
 COREPACK_HOME = "cache/<project>/corepack"

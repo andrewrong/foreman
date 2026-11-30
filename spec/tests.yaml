@@ -375,6 +375,9 @@ tests:
 - name: test:l1-verdict-ignores-superseded-attempt
   covers:
   - D-114
+- name: test:lang-warm-empty-cache-counts-as-failed
+  covers:
+  - D-159
 - name: test:leak-table-covers-commands
   covers:
   - privguard:P5
@@ -466,6 +469,9 @@ tests:
 - name: test:planner-prestep-error-is-planner-failed
   covers:
   - D-151
+- name: test:pnpm-warm-store-serves-offline-install
+  covers:
+  - D-159
 - name: test:pr-body-line-from-trailer
   covers:
   - D-137
@@ -815,6 +821,9 @@ tests:
 - name: test:warm-cache-runs-no-project-code
   covers:
   - D-089
+- name: test:warm-rebuilds-cache-of-older-format
+  covers:
+  - D-159
 - name: test:web-no-github-import
   covers:
   - D-013

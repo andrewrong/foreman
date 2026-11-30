@@ -1071,3 +1071,10 @@ decisions:
     statement: "D-156 的 fix 步骤处理同样适用于步骤级救援的 retry（S21）：integrate 步骤带未关闭的 check finding 且没有进行中的 fix 步骤时，建 fix 步骤（guidance 为 rescuer 的指导）并让本步骤等待它（waiting/fix），不回到 check 重新观察同一个 head；没有可修的 finding 时仍回到 check"
     enforced_by: "test:step-rescue-retry-after-l1-makes-fix-step"
     status: active
+
+  - id: D-159
+    date: 2026-12-01
+    amends: D-135
+    statement: "（owner 规则：环境问题由程序处理，不得触发模型重做；事因：optdesk 的 L0 在 pnpm install --frozen-lockfile --offline 报 ERR_PNPM_NO_OFFLINE_TARBALL，而预热记为成功）typescript profile 的 pnpm 存储变量写成了 PNPM_STORE_DIR，pnpm 不读它（读 npm_config_store_dir），预热把存储装进了预热会话的 HOME 并随之删除，缓存里 pnpm-store 为空。改为 npm_config_store_dir（profiles.yaml、profiles/typescript/profile.toml）。另：预热的语言根命令都成功、但该根的缓存目录全部为空时，按失败记入 lang-failed 并写明原因（不再是 ok）；预热缓存带格式版本（warm/format），格式与当前不符的缓存即使提交相同也重建，健康检查的就绪判定同此（D-088），这样修复上线后已有的空缓存自动重建，无需人工触发。真实 pnpm 的端到端测试由 FOREMAN_TEST_PNPM_DIR 控制"
+    enforced_by: "test:lang-warm-empty-cache-counts-as-failed；test:warm-rebuilds-cache-of-older-format；test:pnpm-warm-store-serves-offline-install"
+    status: active
