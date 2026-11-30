@@ -103,6 +103,23 @@ func Finish(ctx context.Context, env Env, req Request, res ctxmd.Result) (model.
 	return ev, nil
 }
 
+// MergeOnly is the merge-back of a fix step whose check passed and that gets no
+// review of its own because the integrate review follows (S41f, D-162). It
+// returns the check_pass event with the merge-back commit in Merged, or
+// merge_back_conflict for a real content conflict (S54c).
+func MergeOnly(ctx context.Context, env Env, m MergeBack, pass model.Event) (model.Event, error) {
+	merged, err := mergeBack(ctx, env, m)
+	if err != nil {
+		var ce *integrate.ConflictError
+		if errors.As(err, &ce) {
+			return conflictEvent(ctx, env, m, model.Event{Usage: pass.Usage}, ce)
+		}
+		return model.Event{}, err
+	}
+	pass.Merged = merged
+	return pass, nil
+}
+
 // mergeBack refreshes the mirror view (Mirror.Update, then SyncFromMirror,
 // in that order), fetches the step's head from the session repo with the
 // hardened fetch and squashes it onto the requirement branch. SquashMergeBack

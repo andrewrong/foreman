@@ -93,6 +93,7 @@ func TestConfigSchemaRejectsBadInput(t *testing.T) {
 		{"unknown role", RolesFile, "[role.wizard]\nmodel = \"opus\"\n", `unknown role "wizard"`},
 		{"unknown role key", RolesFile, "[role.coder]\ntemperature = 1\n", "role.coder.temperature"},
 		{"bad effort", RolesFile, "[role.coder]\neffort = \"turbo\"\n", "role.coder.effort"},
+		{"bad cache ttl", RolesFile, "[role.reviewer]\ncache_ttl = \"10m\"\n", "role.reviewer.cache_ttl"},
 		{"bad model", RolesFile, "[role.coder]\nmodel = \"bad model!\"\n", "role.coder.model"},
 		{"bad duration", RolesFile, "[role.coder]\ntimeout = \"soon\"\n", "invalid duration"},
 		{"timeout too small", RolesFile, "[role.coder]\ntimeout = \"1s\"\n", "role.coder.timeout"},

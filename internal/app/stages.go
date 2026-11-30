@@ -38,8 +38,8 @@ import (
 const (
 	// modelTokenEnv is the variable the claude CLI reads its token from.
 	modelTokenEnv = "CLAUDE_CODE_OAUTH_TOKEN"
-	// maxDiffBytes caps the diff given to a reviewer.
-	maxDiffBytes = 100 << 10
+	// maxDiffBytes caps the diff given to a reviewer (D-162).
+	maxDiffBytes = 40 << 10
 )
 
 // MergeSlot is the Gate resource of the merge slot of a repository. The Gate
@@ -108,36 +108,26 @@ func (w workspaceAdapter) CreateSessionRepo(ctx context.Context, reqID, dir stri
 }
 
 // Packet is the review packet of a step, read in the integration directory
-// (D-155); the diff is capped like Diff.
+// (D-155, D-162).
 func (w workspaceAdapter) Packet(ctx context.Context, d sched.DiffSpec) sched.ReviewPacket {
-	base := d.Base
-	if base == "" {
-		base = "refs/remotes/mirror/" + w.integ.Default
-	}
-	head := integrate.StepRefPrefix + "steps/" + d.StepID
-	if d.Branch != "" {
-		head = "refs/heads/" + d.Branch
-	}
+	base, head := w.integ.StepRange(ctx, d.StepID, d.Branch, d.Base)
 	p := w.integ.ReviewPacket(ctx, base, head, maxDiffBytes)
-	return sched.ReviewPacket{Stat: p.Stat, Diff: p.Diff, Mode: p.Mode, Refs: p.Refs}
+	out := sched.ReviewPacket{Stat: p.Stat, Diff: p.Diff, Truncated: p.Truncated, DiffBytes: p.DiffBytes, Range: p.Range}
+	for _, o := range p.Omitted {
+		out.Omitted = append(out.Omitted, sched.OmittedFile(o))
+	}
+	return out
 }
 
 // Diff is read in the integration directory (never with a session repo as cwd).
 func (w workspaceAdapter) Diff(ctx context.Context, d sched.DiffSpec) string {
-	base := d.Base
-	if base == "" {
-		base = "refs/remotes/mirror/" + w.integ.Default
-	}
-	head := integrate.StepRefPrefix + "steps/" + d.StepID
-	if d.Branch != "" {
-		head = "refs/heads/" + d.Branch
-	}
+	base, head := w.integ.StepRange(ctx, d.StepID, d.Branch, d.Base)
 	out, err := w.git.Run(ctx, w.integ.Path, "diff", "--no-color", base+"..."+head)
 	if err != nil {
 		return ""
 	}
 	if len(out) > maxDiffBytes {
-		out = out[:maxDiffBytes]
+		out = out[:maxDiffBytes] + "\n... diff cut here; read the rest from the repository\n"
 	}
 	return out
 }
@@ -145,7 +135,10 @@ func (w workspaceAdapter) Diff(ctx context.Context, d sched.DiffSpec) string {
 // briefInput converts the scheduler's Brief to the input of context.md.
 func briefInput(b sched.Brief) ctxmd.Input {
 	in := ctxmd.Input{Role: b.Role, Constitution: b.Constitution, Goal: b.Goal, Boundaries: b.Boundaries,
-		StepID: b.StepID, StepGoal: b.StepGoal, Diff: b.Diff, Stat: b.Stat, DiffMode: b.DiffMode, Refs: b.Refs, Checks: b.Checks, Guidance: b.Guidance, Hint: b.Hint}
+		StepID: b.StepID, StepGoal: b.StepGoal, Diff: b.Diff, Stat: b.Stat, Truncated: b.Truncated, Range: b.Range, Checks: b.Checks, Guidance: b.Guidance, Hint: b.Hint}
+	for _, o := range b.Omitted {
+		in.Omitted = append(in.Omitted, ctxmd.Omitted(o))
+	}
 	for _, a := range b.Outcome {
 		in.Outcome = append(in.Outcome, ctxmd.Acc(a))
 	}
@@ -342,6 +335,7 @@ type checkStage struct {
 	profiles     []model.Profile                  // D-135; nil: l0 runs as configured
 	override     map[string]model.ProfileOverride // [profile.<lang>] and the legacy l0 as [profile.go] l0
 	routing      stagecheck.Routing               // D-105; nil in tests
+	ident        wsgit.Identity                   // identity of the session repo a merge-back refreshes (S41f)
 	termsPath    string                           // the owner's terms list, for the privacy scan (D-131 1)
 	projectTerms string                           // the project's own list, added to termsPath (D-127 2)
 }
@@ -351,6 +345,15 @@ func (c checkStage) env() stagecheck.Env {
 }
 
 func (c checkStage) Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {
+	ev, err := c.l0Run(ctx, job)
+	if mb := job.MergeBack; err == nil && mb != nil && ev.Name == model.EventCheckPass { // S41f: no review follows this step, so merge it back now
+		return stagereview.MergeOnly(ctx, stagereview.Env{Integ: c.integ, Mirror: c.mirror}, stagereview.MergeBack{ReqID: mb.ReqID, StepID: mb.StepID,
+			SessionRepo: mb.SessionRepo, SessionBranch: mb.SessionBranch, Subject: mb.Subject, Identity: c.ident}, ev)
+	}
+	return ev, err
+}
+
+func (c checkStage) l0Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {
 	return stagecheck.Run(ctx, stagecheck.Env{Integ: c.integ, Mirror: c.mirror, Launcher: c.launcher, Policy: c.policy, Toolchain: c.toolchain, Forbidden: c.forbidden, Gate: privguard.PushGate{TermsPath: c.termsPath, ProjectTermsPath: c.projectTerms}, Routing: c.routing},
 		stagecheck.Request{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo, SessionBranch: job.SessionBranch,
 			RunDir: job.RunDir, Commands: c.l0, FullOn: c.l0FullOn, Profiles: c.profiles, Override: c.override})

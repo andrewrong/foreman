@@ -179,7 +179,9 @@ step_table:
 
   # ---- 运行中：正常推进 ----
   - { id: S40, from: { state: running, stages: [code], types: work },   event: run_ok,          to: { state: queued, stage: check } }
-  - { id: S41, from: { state: running, stages: [check], types: work },  event: check_pass,      to: { state: queued, stage: review }, effects: ["reset:check_fail"] }
+  - { id: S41, from: { state: running, stages: [check], types: [build, find_cause] },  event: check_pass,      to: { state: queued, stage: review }, effects: ["reset:check_fail"] }
+  - { id: S41f, from: { state: running, stages: [check], types: [fix] },  event: check_pass, guard: { single_step: many }, to: { state: done }, effects: ["reset:check_fail"], note: "D-162：fix 步骤本身不评审，因为有 fix 步骤的需求 single_step 恒为 many，之后的 integrate 步骤 L1 通过必走 S30 的最终评审，评审的是整个 PR。与 S42 一样，reconciler 在 L0 通过后先合回需求分支（squash、rebase、快进），成功才发本事件，Event.Merged 为合回提交；冲突发 merge_back_conflict（S54c、S55c）。不写 last_reviewed_sha：fix 步骤没有被评审过" }
+  - { id: S41g, from: { state: running, stages: [check], types: [fix] },  event: check_pass, guard: { single_step: one }, to: { state: queued, stage: review }, effects: ["reset:check_fail"], note: "D-162：之后没有 integrate 评审（S29）时 fix 步骤保留自己的评审。single_step 对含 fix 步骤的需求恒为 many，所以现行规则下不会走到这一行；保留它，使表对守卫取值穷尽，且规则变化（如 S29 放宽）时 fix 步骤不会失去评审" }
   - { id: S42, from: { state: running, stages: [review], types: work }, event: review_approve,  to: { state: done }, effects: ["set:last_reviewed_sha=head"], note: "reconciler 先合回需求分支（squash 为一个 commit、rebase、快进）；成功才发本事件" }
   - { id: S43, from: { state: running, stages: [review], types: [integrate] }, event: review_approve, to: { state: queued, stage: merge }, effects: ["set:last_reviewed_sha=head"] }
   - { id: S44, from: { state: running, stages: [merge], types: [integrate] },  event: merged,         to: { state: done } }
@@ -205,6 +207,8 @@ step_table:
   - { id: S53, from: { state: running, stages: [review], types: work }, event: review_changes,      guard: { counter: { name: review_rounds, is: at_cap } }, to: { state: escalate }, effects: [add_findings] }
   - { id: S54, from: { state: running, stages: [review], types: work }, event: merge_back_conflict, guard: { counter: { name: merge_conflict, is: below } }, to: { state: queued, stage: code }, effects: ["inc:merge_conflict", "add_findings:check"], note: "D-150：真实内容冲突；Finding 写入冲突文件与 rebase 指令，下一个 coder Run 的 context.md 在上一次失败小节渲染" }
   - { id: S55, from: { state: running, stages: [review], types: work }, event: merge_back_conflict, guard: { counter: { name: merge_conflict, is: at_cap } }, to: { state: escalate }, effects: ["add_findings:check"], note: "D-150：救援笔记附冲突文件，原因是真实内容冲突，不是 foreman 缺陷" }
+  - { id: S54c, from: { state: running, stages: [check], types: [fix] }, event: merge_back_conflict, guard: { counter: { name: merge_conflict, is: below } }, to: { state: queued, stage: code }, effects: ["inc:merge_conflict", "add_findings:check"], note: "D-162：S41f 的合回遇到真实内容冲突，同 S54" }
+  - { id: S55c, from: { state: running, stages: [check], types: [fix] }, event: merge_back_conflict, guard: { counter: { name: merge_conflict, is: at_cap } }, to: { state: escalate }, effects: ["add_findings:check"], note: "D-162：同 S55" }
   - { id: S56, from: { state: running, stages: [review], types: [integrate] }, event: review_changes, guard: { req_counter: { name: fix_steps, is: below } },  to: { state: waiting, reason: fix }, effects: [add_findings, add_fix_step, "inc:fix_steps"] }
   - { id: S57, from: { state: running, stages: [review], types: [integrate] }, event: review_changes, guard: { req_counter: { name: fix_steps, is: at_cap } }, to: { state: waiting, reason: hold }, effects: [add_findings, "req_hold:rescue", record_resume_stage] }
   - { id: S58, from: { state: running, stages: [merge], types: [integrate] },  event: merge_conflict, guard: { req_counter: { name: fix_steps, is: below } },  to: { state: waiting, reason: fix }, effects: ["add_findings:check", add_fix_step, "inc:fix_steps"] }

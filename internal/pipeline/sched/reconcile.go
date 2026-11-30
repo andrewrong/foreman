@@ -12,6 +12,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
+	rw "github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -259,7 +260,11 @@ func (s *Scheduler) runReview(ctx context.Context, st stepRow, req reqRow, run r
 	if err != nil {
 		return fail(err)
 	}
-	return session(s.driveSession(ctx, p.Review, job))
+	out := session(s.driveSession(ctx, p.Review, job))
+	if out.Event != nil { // D-162: cost is compared with the size of the diff the reviewer got
+		out.Event.Usage.DiffBytes, out.Event.Usage.DiffCut = job.Brief.DiffBytes, job.Brief.Truncated
+	}
+	return out
 }
 
 func (s *Scheduler) runCheck(ctx context.Context, st stepRow, req reqRow, run runRow) model.Outcome {
@@ -276,8 +281,17 @@ func (s *Scheduler) runCheck(ctx context.Context, st stepRow, req reqRow, run ru
 	if err := s.markRunning(ctx, run.ID); err != nil { // D-148: running only once the L0 starts
 		return fail(err)
 	}
-	ev, err := p.Check.Run(ctx, CheckJob{RunID: run.ID, StepID: st.ID, SessionRepo: req.SessionRepo, SessionBranch: req.Branch,
-		RunDir: s.runDir(run.ID)})
+	job := CheckJob{RunID: run.ID, StepID: st.ID, SessionRepo: req.SessionRepo, SessionBranch: req.Branch, RunDir: s.runDir(run.ID)}
+	if st.Type == "fix" { // S41f: a fix step the integrate review follows is merged back by its check, without a review of its own (D-162)
+		all, err := s.stepsOf(ctx, st.ReqID)
+		if err != nil {
+			return fail(err)
+		}
+		if singleStep(all) == "many" {
+			job.MergeBack = &MergeBack{ReqID: req.ID, StepID: st.ID, SessionRepo: req.SessionRepo, SessionBranch: req.Branch, Subject: firstLine(st.Goal)}
+		}
+	}
+	ev, err := p.Check.Run(ctx, job)
 	if err != nil {
 		return fail(err)
 	}
@@ -365,7 +379,7 @@ func (s *Scheduler) deadlinePassed(st stepRow) bool {
 // event ends when the step leaves its state (the same transaction, D-151).
 func (s *Scheduler) stateEvent(ev model.Event, single, runID string) (state.Event, error) {
 	out := state.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, FailingTests: ev.FailingTests, LogTail: ev.LogTail, Defect: ev.Defect}
-	usage, err := usageJSON(ev.Usage)
+	usage, err := rw.UsageJSON(ev.Usage)
 	if err != nil {
 		return out, err
 	}
@@ -380,7 +394,7 @@ func (s *Scheduler) stateEvent(ev model.Event, single, runID string) (state.Even
 			Checked: "处理器报告了只有人能解决的错误，没有重试，也没有等退避"}
 	case model.EventTickError:
 		out.ErrSig = state.FailureSignature([]string{"tick"}, ev.Detail)
-	case model.EventL1Pass:
+	case model.EventL1Pass, model.EventCheckPass:
 		out.SingleStep = single
 	}
 	for _, f := range ev.Findings {
@@ -396,6 +410,10 @@ func (s *Scheduler) recordFacts(ctx context.Context, st stepRow, ev model.Event)
 	return s.d.DB.Write(ctx, func(tx *sql.Tx) error {
 		switch ev.Name {
 		case model.EventCheckPass:
+			if ev.Merged != "" { // S41f: the check merged the step back; its commit is the merge-back commit
+				_, err := tx.ExecContext(ctx, `UPDATE steps SET commit_sha = ? WHERE id = ?`, ev.Merged, st.ID)
+				return err
+			}
 			_, err := tx.ExecContext(ctx, `UPDATE requirements SET last_l0_sha = ? WHERE id = ?`, ev.Head, st.ReqID)
 			return err
 		case model.EventReviewApprove:

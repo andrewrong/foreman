@@ -19,7 +19,7 @@ func (*packetWorkspace) Diff(context.Context, DiffSpec) string { return "plain d
 
 func (w *packetWorkspace) Packet(_ context.Context, d DiffSpec) ReviewPacket {
 	w.specs = append(w.specs, d)
-	return ReviewPacket{Stat: " a.go | 2 +-", Diff: "packet diff", Mode: "whole changed functions", Refs: "Sum (1 lines):\n  b.go:3: Sum()"}
+	return ReviewPacket{Stat: " a.go | 2 +-", Diff: "packet diff", Truncated: true, DiffBytes: 99999, Omitted: []OmittedFile{{Path: "big.go", Added: 5, Deleted: 1}}}
 }
 
 // test:reviewer-brief-has-packet (D-155, D-047 5): a reviewer's brief carries
@@ -60,7 +60,7 @@ func TestReviewerBriefHasPacket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Diff != "packet diff" || b.Stat == "" || b.DiffMode == "" || !strings.Contains(b.Refs, "b.go:3") {
+	if b.Diff != "packet diff" || b.Stat == "" || !b.Truncated || b.DiffBytes != 99999 || len(b.Omitted) != 1 || b.Omitted[0].Path != "big.go" {
 		t.Errorf("brief lacks the packet: %+v", b)
 	}
 	if len(ws.specs) != 1 || ws.specs[0].Base != "abc123" {
@@ -73,7 +73,7 @@ func TestReviewerBriefHasPacket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Checks != "" || c.Refs != "" || c.Stat != "" {
+	if c.Checks != "" || c.Stat != "" || c.Truncated || len(c.Omitted) != 0 {
 		t.Errorf("a coder brief carries review packet fields: %+v", c)
 	}
 }

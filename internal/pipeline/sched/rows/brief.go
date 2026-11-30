@@ -1,8 +1,11 @@
 package rows
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // The briefs a session is told and the diff and review packet selectors the
@@ -16,9 +19,23 @@ type DiffSpec struct {
 }
 
 // ReviewPacket is what the program reads from the repository for a reviewer
-// (D-155): the stat, the diff with as much context as fits, and where the
-// changed symbols are used.
-type ReviewPacket struct{ Stat, Diff, Mode, Refs string }
+// (D-155, D-162): the stat and the diff with 3 lines of context. When
+// Truncated, Omitted lists the files the diff leaves out; DiffBytes is the
+// size of the whole diff.
+type ReviewPacket struct {
+	Stat, Diff string
+	Truncated  bool
+	Omitted    []OmittedFile
+	DiffBytes  int
+	Range      string // base...head the diff was taken between
+}
+
+// OmittedFile is a changed file left out of a cut diff; Added and Deleted are
+// its changed lines (-1 for a binary file).
+type OmittedFile struct {
+	Path           string
+	Added, Deleted int
+}
 
 // Acc is one acceptance item of a Brief.
 type Acc struct{ ID, EARS string }
@@ -52,11 +69,15 @@ type Brief struct {
 	Attempts                 []Attempt // coder only: earlier coder Runs of the step, newest first (D-111)
 	OpenFindings             []FindingLine
 	Diff                     string // reviewers only
-	// Reviewers only (D-155): the rest of the review packet. Checks says what
-	// the checks already proved and how each acceptance item is verified.
-	Stat, DiffMode, Refs, Checks string
-	Guidance                     string // coder only: the rescuer guidance injected into the step (inject_guidance)
-	Hint                         string // both roles: the previous Run of the step went silent and was ended (D-141 2)
+	// Reviewers only (D-155, D-162): the rest of the review packet. Checks says
+	// what the checks already proved and how each acceptance item is verified.
+	Stat, Checks string
+	Truncated    bool
+	Omitted      []OmittedFile
+	DiffBytes    int
+	Range        string
+	Guidance     string // coder only: the rescuer guidance injected into the step (inject_guidance)
+	Hint         string // both roles: the previous Run of the step went silent and was ended (D-141 2)
 }
 
 // ChecksText says what the program already proved (a review runs only after
@@ -73,4 +94,29 @@ func ChecksText(req Req, st Step) string {
 		}
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// The token keys of runs.usage; the scheduler's budget guard sums them in SQL,
+// so writer and reader cannot drift apart.
+const (
+	UsageKeyInput  = "input_tokens"
+	UsageKeyOutput = "output_tokens"
+)
+
+// UsageJSON is the runs.usage column: NULL when the model reported nothing
+// (unknown is not zero, D-091), otherwise the keys of entities.yaml E-RUN plus
+// the turns and cost of the stream's result event. A reviewer's Run also
+// records the size of the diff it was given and whether it was cut (D-162), so
+// cost can be compared with diff size.
+func UsageJSON(u model.Usage) (any, error) {
+	if !u.Known {
+		return nil, nil
+	}
+	m := map[string]any{UsageKeyInput: u.Input, UsageKeyOutput: u.Output,
+		"cache_read_tokens": u.CacheRead, "cache_creation_tokens": u.CacheWrite, "turns": u.Turns, "cost_usd": u.CostUSD}
+	if u.DiffBytes > 0 {
+		m["diff_bytes"], m["diff_truncated"] = u.DiffBytes, u.DiffCut
+	}
+	raw, err := json.Marshal(m)
+	return string(raw), err
 }

@@ -147,7 +147,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	}
 	sh.newAdapter = func(role api.Role, lease *gate.Lease) (api.Adapter, error) {
 		if cfg.Harness == "claude" {
-			return claude.New(lease, claude.Config{})
+			return claude.New(lease, claude.Config{CacheTTL: cfg.CacheTTL, Effort: cfg.Effort})
 		}
 		return scripted.New(lease, scripted.Config{})
 	}
@@ -261,7 +261,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		return sessionStage{prompt: prompt, launcher: sh.launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: sh.newAdapter,
 			runExtra: sh.runExtra, onLaunch: onLaunch, finish: finish, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns, rules: rules}
 	}
-	check := checkStage{integ: p.Integ, mirror: p.Mirror, termsPath: TermsPath(cfg.Home), projectTerms: ProjectTermsPath(cfg.Home, cfg.Project), launcher: sh.launcher, toolchain: cfg.Toolchain, policy: policyIn, forbidden: cfg.Forbidden,
+	check := checkStage{integ: p.Integ, mirror: p.Mirror, ident: sh.session, termsPath: TermsPath(cfg.Home), projectTerms: ProjectTermsPath(cfg.Home, cfg.Project), launcher: sh.launcher, toolchain: cfg.Toolchain, policy: policyIn, forbidden: cfg.Forbidden,
 		l0: cfg.L0, l0FullOn: cfg.L0FullOn, profiles: cfg.Profiles, override: cfg.Profile}
 	p.checkEnv = check.env()
 	p.health = &failure.Health{DB: a.Stores.Global, Clock: cfg.Clock, Project: cfg.Project, Config: failure.HealthConfig(cfg.L0, cfg.LocalBind),

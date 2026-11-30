@@ -45,6 +45,14 @@ func KeepOKStream(home, runID string, now time.Time, keep int) error {
 		_ = removeTree(tmp)
 		return err
 	}
+	// D-162: the exact text the session was given, so what a review cost can be
+	// read against what it was shown.
+	if ctxMd := filepath.Join(RunsDir(home), runID, "context.md"); regular(ctxMd) {
+		if err := copyFile(ctxMd, filepath.Join(tmp, "context.md")); err != nil {
+			_ = removeTree(tmp)
+			return err
+		}
+	}
 	if err := os.Chtimes(tmp, now, now); err != nil {
 		_ = removeTree(tmp)
 		return err
@@ -57,6 +65,11 @@ func KeepOKStream(home, runID string, now time.Time, keep int) error {
 		return err
 	}
 	return pruneOKStreams(root, keep)
+}
+
+func regular(path string) bool {
+	fi, err := os.Lstat(path)
+	return err == nil && fi.Mode().IsRegular()
 }
 
 // pruneOKStreams removes the oldest entries of root beyond keep. Age is the

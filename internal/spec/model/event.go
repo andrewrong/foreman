@@ -41,6 +41,7 @@ const (
 type Event struct {
 	Name         string
 	Head         string // head sha the event refers to (set:last_reviewed_sha=head)
+	Merged       string // check_pass of a fix step the check merged back (S41f, D-162): the merge-back commit
 	Detail       string // free text: why (bad_result, infra, merge conflict files)
 	Note         string // coder result note, stored as runs.note (D-111)
 	PR           int    // pull request number (l1_pass, merged)
@@ -73,6 +74,10 @@ type Usage struct {
 	Input, Output, CacheRead, CacheWrite int64
 	Turns                                int
 	CostUSD                              float64
+	// A reviewer Run only (D-162): the size of the diff in its review packet
+	// and whether it was cut to the limit.
+	DiffBytes int
+	DiffCut   bool
 }
 
 // TickErrorPrefix starts the Detail of the infra event the scheduler makes

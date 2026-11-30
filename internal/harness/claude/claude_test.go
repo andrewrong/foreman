@@ -306,8 +306,14 @@ func TestResultCheckStopHookInSettings(t *testing.T) {
 	if h.Type != "command" || h.Command != want {
 		t.Errorf("hook %+v; want command %s", h, want)
 	}
-	if !strings.Contains(inv.Env[ResultCheckEnv], "result check") || strings.Contains(inv.Env[ResultCheckEnv], "--hook") {
-		t.Errorf("env %q must hold the plain check command", inv.Env[ResultCheckEnv])
+	var script string
+	for _, f := range inv.Files {
+		if f.Path == inv.Env[ResultCheckEnv] {
+			script = string(f.Content)
+		}
+	}
+	if !strings.Contains(script, "result check") || strings.Contains(script, "--hook") {
+		t.Errorf("script %q (env %q) must hold the plain check command", script, inv.Env[ResultCheckEnv])
 	}
 	found := false
 	for _, p := range inv.ReadPaths {

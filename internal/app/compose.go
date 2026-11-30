@@ -56,7 +56,8 @@ type Config struct {
 	SessionMaxTurns int
 	// ReviewMaxTurns bounds a reviewer session (role.reviewer.max_turns, D-155);
 	// zero means SessionMaxTurns.
-	ReviewMaxTurns int
+	ReviewMaxTurns   int
+	CacheTTL, Effort map[string]string // role -> role.*.cache_ttl, role.*.effort (D-162)
 	// Run is the Run lifecycle configuration (run.*, D-141).
 	Run schema.Run
 	// Deadlines are the waiting periods (deadlines.*, D-153).
