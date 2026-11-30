@@ -19,8 +19,9 @@ func Run(ctx context.Context, env ctxmd.Env, r ctxmd.Request) (model.Event, erro
 
 // EventOf maps a finished coder session to its event.
 //
-// An access_request result is reported as bad_result in M1: the R1/R2/R3
-// tiering (S78-S82) needs the project declaration, which is not wired yet.
+// An access_request result is reported as bad_result in M1 (grants are not
+// applied to the sandbox yet); like any unknown status it keeps the status and
+// the session's text in the detail.
 func EventOf(res ctxmd.Result) model.Event {
 	if res.Parsed == nil {
 		return res.Event
@@ -35,8 +36,10 @@ func EventOf(res ctxmd.Result) model.Event {
 		}
 	case "spec_conflict":
 		ev.Name, ev.Detail = model.EventSpecConflict, res.Parsed.Note
+	case "access_request":
+		return ctxmd.AccessRequestEvent(res)
 	default:
-		ev.Name, ev.Detail = model.EventBadResult, "unsupported result status "+res.Parsed.Status
+		return ctxmd.UnsupportedEvent(res)
 	}
 	return ev
 }

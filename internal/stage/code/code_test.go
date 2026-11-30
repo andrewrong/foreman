@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -170,5 +171,57 @@ func TestClaudeSessionRefusedWithoutSandbox(t *testing.T) {
 	w.env.Launcher = launch.Launcher{SrtPath: filepath.Join(w.root, "no-such-srt")}
 	if _, err := Run(context.Background(), w.env, w.request()); errors.Is(err, ctxmd.ErrNeedsSandbox) {
 		t.Fatal("sandboxed launcher refused")
+	}
+}
+
+func resultOf(body string) []scripted.Action {
+	return []scripted.Action{{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: body}}}
+}
+
+const accessBody = `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"access_request",` +
+	`"access":{"resource":"RES","reason":"need it to run the integration test"}}`
+
+func TestAccessRequestIsBadResultWithResourceAndReason(t *testing.T) {
+	w := newWorld(t, "scripted")
+	body := strings.Replace(accessBody, "RES", "net:sandbox-api.example.com", 1)
+	ev, err := Run(context.Background(), w.env, w.request(resultOf(body)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "access_request: net:sandbox-api.example.com: need it to run the integration test"
+	if ev.Name != model.EventBadResult || ev.Detail != want {
+		t.Fatalf("event %+v, want bad_result %q", ev, want)
+	}
+}
+
+func TestUnknownStatusKeepsStatusAndSummary(t *testing.T) {
+	w := newWorld(t, "scripted")
+	token := "ghp" + "_abcdefghijklmnopqrstuvwxyz0123456789"
+	body := `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"needs_human",` +
+		`"note":"the fixture dir is read-only, token ` + token + ` is needed"}`
+	ev, err := Run(context.Background(), w.env, w.request(resultOf(body)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev.Name != model.EventBadResult {
+		t.Fatalf("event %+v, want bad_result", ev)
+	}
+	for _, want := range []string{"needs_human", "fixture dir is read-only"} {
+		if !strings.Contains(ev.Detail, want) {
+			t.Errorf("detail %q lacks %q", ev.Detail, want)
+		}
+	}
+	if strings.Contains(ev.Detail, token) {
+		t.Errorf("detail %q was not redacted", ev.Detail)
+	}
+}
+
+func TestAccessRequestWithoutResourceStaysBadResultWithReason(t *testing.T) {
+	w := newWorld(t, "scripted")
+	body := `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"access_request","note":"cannot reach the registry"}`
+	ev, err := Run(context.Background(), w.env, w.request(resultOf(body)...))
+	if err != nil || ev.Name != model.EventBadResult || !strings.Contains(ev.Detail, "access_request") ||
+		!strings.Contains(ev.Detail, "cannot reach the registry") {
+		t.Fatalf("event %+v err %v", ev, err)
 	}
 }

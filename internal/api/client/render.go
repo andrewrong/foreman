@@ -88,6 +88,9 @@ func stepText(r server.Req) string {
 	if r.Hold != "" && r.Hold != "none" {
 		s += "  hold=" + r.Hold
 	}
+	if r.Note != "" {
+		s += "  最近一次无效结果：" + r.Note
+	}
 	return s
 }
 

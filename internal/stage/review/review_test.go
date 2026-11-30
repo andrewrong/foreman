@@ -225,3 +225,12 @@ func (w *world) commitOnIntegration(file, body string) {
 		}
 	}
 }
+
+func TestReviewUnknownStatusKeepsSummary(t *testing.T) {
+	w := newWorld(t)
+	body := `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"reviewer","status":"blocked","note":"cannot read the diff"}`
+	ev, err := Run(context.Background(), w.env, w.request(body, true))
+	if err != nil || ev.Name != model.EventBadResult || !strings.Contains(ev.Detail, "blocked") || !strings.Contains(ev.Detail, "cannot read the diff") {
+		t.Fatalf("event %+v err %v", ev, err)
+	}
+}

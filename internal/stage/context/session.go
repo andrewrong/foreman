@@ -235,7 +235,7 @@ func (e Env) readResult(r Request, res Result) Result {
 	}
 	parsed, err := api.ValidateResult(raw, api.ResultContext{RunID: r.RunID, Role: r.Role, Scope: "step", AcceptanceIDs: r.AcceptanceIDs})
 	if err != nil {
-		res.Event = model.Event{Name: model.EventBadResult, Detail: err.Error()}
+		res.Event = model.Event{Name: model.EventBadResult, Detail: err.Error() + rawDiagnosis(raw)}
 		return res
 	}
 	res.Parsed = parsed

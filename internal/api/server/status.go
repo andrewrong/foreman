@@ -63,6 +63,9 @@ type Req struct {
 	// LastRun is the start of the requirement's latest Run. The schema keeps
 	// no "entered this state at" time, so this is the closest honest "since".
 	LastRun time.Time `json:"last_run"`
+	// Note is what the latest ended Run said when it ended as bad_result: the
+	// status value and the session's own text, already redacted and bounded.
+	Note string `json:"note,omitempty"`
 }
 
 // Session is a Run that has not ended.
@@ -147,7 +150,9 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id),
 		NOT EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id AND p.state <> 'merged'),
 		EXISTS (SELECT 1 FROM runs u WHERE u.req_id = r.id AND u.role = 'planner' AND u.status IN ('pending', 'running')),
-		(SELECT MAX(started_at) FROM runs u WHERE u.req_id = r.id)
+		(SELECT MAX(started_at) FROM runs u WHERE u.req_id = r.id),
+		(SELECT CASE WHEN u.outcome = 'bad_result' THEN u.note END FROM runs u
+			WHERE u.req_id = r.id AND u.status = 'ended' ORDER BY u.ended_at DESC, u.id DESC LIMIT 1)
 		FROM requirements r ORDER BY r.id`)
 	if err != nil {
 		return nil, err
@@ -161,14 +166,14 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		var x row
 		var status, hold string
 		var parked bool
-		var last sql.NullString
+		var last, note sql.NullString
 		if err := rows.Scan(&x.req.ID, &x.req.Title, &x.req.Priority, &status, &x.in.HasDroppedReason, &parked, &hold,
-			&x.in.HasPR, &x.in.AllPRsMerged, &x.in.PlannerRunActive, &last); err != nil {
+			&x.in.HasPR, &x.in.AllPRsMerged, &x.in.PlannerRunActive, &last, &note); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
 		x.in.Status, x.in.Parked, x.in.Hold = model.ReqStatus(status), parked, model.Hold(hold)
-		x.req.Hold, x.req.LastRun = hold, parseTime(last)
+		x.req.Hold, x.req.LastRun, x.req.Note = hold, parseTime(last), note.String
 		all = append(all, x)
 	}
 	if err := rows.Close(); err != nil {

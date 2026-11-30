@@ -66,13 +66,26 @@ func (s *Scheduler) endRun(ctx context.Context, runID string, ev model.Event) er
 	err = s.d.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'ended', ended_at = ?, outcome = ?, usage = ?, note = ?, reserved = '[]'
 			WHERE id = ? AND status IN ('pending', 'running')`,
-			s.d.Clock.Now().UTC().Format(timeLayout), outcomeOf(ev.Name), usage, nullIfEmpty(ev.Note), runID)
+			s.d.Clock.Now().UTC().Format(timeLayout), outcomeOf(ev.Name), usage, nullIfEmpty(runNote(ev)), runID)
 		return err
 	})
 	if err == nil {
 		s.logRunEnd(runID, ev)
 	}
 	return err
+}
+
+// runNote is E-RUN.note: the session's own note, and for a bad_result the
+// detail, so that what the session said about an unusable result shows in
+// status, the issue log and the rescuer notebook.
+func runNote(ev model.Event) string {
+	if ev.Name == model.EventBadResult && ev.Detail != "" {
+		if ev.Note == "" {
+			return ev.Detail
+		}
+		return ev.Detail + " | note: " + ev.Note
+	}
+	return ev.Note
 }
 
 func nullIfEmpty(s string) any {

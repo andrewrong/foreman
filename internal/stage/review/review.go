@@ -59,9 +59,10 @@ func Finish(ctx context.Context, env Env, req Request, res ctxmd.Result) (model.
 	case res.Parsed.Status == "spec_conflict":
 		ev.Name, ev.Detail = model.EventSpecConflict, res.Parsed.Note
 		return ev, nil
+	case res.Parsed.Status == "access_request":
+		return ctxmd.AccessRequestEvent(res), nil
 	case res.Parsed.Status != "ok":
-		ev.Name, ev.Detail = model.EventBadResult, "unsupported result status "+res.Parsed.Status
-		return ev, nil
+		return ctxmd.UnsupportedEvent(res), nil
 	case res.Parsed.Verdict == "changes":
 		ev.Name = model.EventReviewChanges
 		if mb := req.MergeBack; mb != nil {
