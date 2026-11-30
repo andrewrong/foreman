@@ -58,10 +58,10 @@ jobs:
         # can be read without opening the run page.
         if: failure()
         run: |
-          [ -f "$RUNNER_TEMP/go-test.log" ] || exit 0
-          grep -nE -A8 '^[[:space:]]*--- FAIL|^panic:|^FAIL[[:space:]]|test timed out' "$RUNNER_TEMP/go-test.log" \
-            | head -150 | awk 'BEGIN{ORS="%0A"} {print}' | fold -w 4000 | head -9 \
-            | while IFS= read -r chunk; do echo "::error title=go test failure::$chunk"; done
+          [ -f "$RUNNER_TEMP/go-test.json" ] || exit 0
+          # One annotation per failing test (title = test name, message = its assertion lines),
+          # built from the -json events; see tools/ci/failure-annotations.sh.
+          tools/ci/failure-annotations.sh < "$RUNNER_TEMP/go-test.json"
       - name: slowest tests
         if: always()
         run: |

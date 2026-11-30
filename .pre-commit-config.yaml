@@ -47,3 +47,10 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-push]
+      - id: prepush-ci-gate
+        name: dev/v1 and main need a green test run on GitHub (D-115)
+        language: system
+        entry: tools/hooks/prepush-ci-gate.sh
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]

@@ -448,7 +448,6 @@ not_in_code:
 - test:guardrail-reviewer-metric-split
 - test:l0-covers-l1
 - test:nightly-flaky-rerun
-- test:prepush-refuses-untested-commit
 - test:profile-selected-by-extension
 - test:selfupdate-rollback
 - test:web-no-github-import
