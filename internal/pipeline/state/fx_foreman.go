@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/andrewrong/foreman/internal/pipeline/state/failures"
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
@@ -36,7 +37,7 @@ func (c *txc) defectSignature(d model.ForemanDefect) (string, error) {
 	if c.failSig != "" {
 		return c.failSig, nil
 	}
-	fails, err := RequirementFailures(c.ctx, c.tx, c.req.id)
+	fails, err := failures.Of(c.ctx, c.tx, c.req.id)
 	if err != nil {
 		return "", err
 	}

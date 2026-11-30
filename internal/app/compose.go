@@ -54,8 +54,13 @@ type Config struct {
 	// zero means the stage defaults.
 	SessionTimeout  time.Duration
 	SessionMaxTurns int
+	// ReviewMaxTurns bounds a reviewer session (role.reviewer.max_turns, D-155);
+	// zero means SessionMaxTurns.
+	ReviewMaxTurns int
 	// Run is the Run lifecycle configuration (run.*, D-141).
 	Run schema.Run
+	// Deadlines are the waiting periods (deadlines.*, D-153).
+	Deadlines schema.Deadlines
 
 	Clock clock.Clock
 	// LockWait is how long Compose retries the FOREMAN_HOME lock when

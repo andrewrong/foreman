@@ -2,9 +2,11 @@ package schema
 
 import (
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 // leafKeys lists the toml leaf keys of struct type t. A slice of tables
@@ -121,5 +123,37 @@ func TestConfigOwnerKeysRequired(t *testing.T) {
 	}
 	if e.Runtime.Parallel.Workers != 2 || e.Runtime.Parallel.StepsPerRequirement != 1 {
 		t.Errorf("parallel = %+v", e.Runtime.Parallel)
+	}
+}
+
+// test:reviewer-turn-budget-default (D-155): the reviewer turn budget equals the harness
+// default (60, D-157) from the keys table; other roles leave it unset (0).
+func TestReviewerTurnBudgetDefault(t *testing.T) {
+	roles := DefaultRoles()
+	if got := roles["reviewer"].MaxTurns; got != 60 {
+		t.Errorf("reviewer max_turns = %d, want 60", got)
+	}
+	if got := roles["coder"].MaxTurns; got != 0 {
+		t.Errorf("coder max_turns = %d, want the harness default (0)", got)
+	}
+}
+
+// test:deadline-config-defaults (D-153): the deadlines come from the keys
+// table and the infra backoff ladder parses to the owner-approved values.
+func TestDeadlineConfigDefaults(t *testing.T) {
+	d := DefaultRuntime().Deadlines
+	if d.QueuedAlert.D() != time.Hour || d.Rescue.D() != 30*time.Minute || d.AskReminder.D() != 4*time.Hour || d.ParkedReminder.D() != 24*time.Hour {
+		t.Errorf("deadlines = %+v", d)
+	}
+	ladder, err := d.InfraLadder()
+	want := []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, 30 * time.Minute}
+	if err != nil || !slices.Equal(ladder, want) {
+		t.Errorf("ladder = %v, %v; want %v", ladder, err, want)
+	}
+	if DefaultRuntime().Limits.Infra != len(want) {
+		t.Errorf("limits.infra = %d, want one per ladder step", DefaultRuntime().Limits.Infra)
+	}
+	if _, err := (Deadlines{InfraBackoff: "1m,soon"}).InfraLadder(); err == nil {
+		t.Error("a bad ladder was accepted")
 	}
 }

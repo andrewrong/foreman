@@ -64,6 +64,9 @@ const md12MaxFanOut = 8
 const (
 	md8Pkg  = "internal/pipeline/state"
 	md8Leaf = "internal/pipeline/state/decide"
+	// md8Reader is the second leaf state may import: the read-only failure
+	// records (C-03 split); it may import decide and lower layers.
+	md8Reader = "internal/pipeline/state/failures"
 )
 
 // D-099 (2): internal/app/e2e/kit may be imported only by _test.go files
@@ -184,8 +187,8 @@ func edgeViolation(from, to string, fm, tm *moduleDef) string {
 		return edge + ": state/decide may import only internal/spec/... of this repository (MD-8, D-099)"
 	}
 	if fm == tm {
-		if from == md8Pkg && to != from && to != md8Leaf && fm.Module == "pipeline" {
-			return edge + ": pipeline/state must not import other pipeline packages except state/decide (MD-8)"
+		if from == md8Pkg && to != from && to != md8Leaf && to != md8Reader && fm.Module == "pipeline" {
+			return edge + ": pipeline/state must not import other pipeline packages except state/decide and state/failures (MD-8)"
 		}
 		return ""
 	}

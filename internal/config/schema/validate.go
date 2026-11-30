@@ -79,6 +79,7 @@ func validateRuntime(file string, r *Runtime) []error {
 	c.sessionGit(r.SessionGit)
 	c.api(r.API)
 	c.run(r.Run)
+	c.deadlines(r.Deadlines)
 	// Owner-required keys at zero are reported by missingOwnerKeys, not here.
 	if r.Parallel.Workers != 0 {
 		c.rangeInt("parallel.workers", r.Parallel.Workers, 1, 64)
@@ -136,6 +137,7 @@ func validateRoles(file string, roles map[string]Role) []error {
 			c.bad(k+"effort", "invalid effort %q (low, medium, high, xhigh, max or empty)", r.Effort)
 		}
 		c.rangeInt(k+"max_tokens", r.MaxTokens, 0, 100_000_000)
+		c.rangeInt(k+"max_turns", r.MaxTurns, 0, 1000)
 		if d := r.Timeout.D(); d != 0 && (d < time.Minute || d > 24*time.Hour) {
 			c.bad(k+"timeout", "%s out of range [1m, 24h]", d)
 		}
@@ -320,4 +322,19 @@ func (c *checker) run(r Run) {
 		c.bad("run.silent_bash_grace", "%s out of range [0, 24h]", d)
 	}
 	c.rangeInt("run.keep_ok_streams", r.KeepOKStreams, 0, 10_000)
+}
+
+func (c *checker) deadlines(d Deadlines) {
+	for _, x := range []struct {
+		key string
+		v   Duration
+	}{{"deadlines.queued_alert", d.QueuedAlert}, {"deadlines.rescue", d.Rescue},
+		{"deadlines.ask_reminder", d.AskReminder}, {"deadlines.parked_reminder", d.ParkedReminder}} {
+		if v := x.v.D(); v < time.Minute || v > 30*24*time.Hour {
+			c.bad(x.key, "%s out of range [1m, 720h]", v)
+		}
+	}
+	if _, err := d.InfraLadder(); err != nil {
+		c.bad("deadlines.infra_backoff", "%v", err)
+	}
 }

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+
+	"github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 )
 
 // contextInput gathers the PF-CTX inputs of a step from the database.
@@ -40,7 +42,8 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 		return in, err
 	}
 	if role == RoleReviewer {
-		in.Diff = s.diff(ctx, st, req)
+		s.fillPacket(ctx, st, req, &in)
+		in.Checks = rows.ChecksText(req, st)
 		return in, nil
 	}
 	tests, tail, ok, err := s.lastCheckFailure(ctx, st.ID)
@@ -78,10 +81,22 @@ func (s *Scheduler) silentHint(ctx context.Context, stepID string) (hint string,
 	return hint, err
 }
 
-// diff is the step's change since the requirement started, read from the head
-// the check stage fetched. An unreadable diff is empty: the reviewer then
-// reads the repository.
-func (s *Scheduler) diff(ctx context.Context, st stepRow, req reqRow) string {
+// fillPacket puts the review packet (D-155) into the brief, else the plain diff.
+func (s *Scheduler) fillPacket(ctx context.Context, st stepRow, req reqRow, in *Brief) {
+	p, spec, err := s.diffSpec(ctx, st, req)
+	if err != nil {
+		return
+	}
+	if pk, ok := p.Workspace.(Packeter); ok {
+		if r := pk.Packet(ctx, spec); r.Diff != "" {
+			in.Diff, in.Stat, in.DiffMode, in.Refs = r.Diff, r.Stat, r.Mode, r.Refs
+			return
+		}
+	}
+	in.Diff = p.Workspace.Diff(ctx, spec)
+}
+
+func (s *Scheduler) diffSpec(ctx context.Context, st stepRow, req reqRow) (*Project, DiffSpec, error) {
 	spec := DiffSpec{StepID: st.ID, Base: st.LastReviewed}
 	if st.Type == "integrate" {
 		// The integrate step's review reads the pull request: its branch,
@@ -92,8 +107,5 @@ func (s *Scheduler) diff(ctx context.Context, st stepRow, req reqRow) string {
 		}
 	}
 	p, err := s.pjOf(req.ID)
-	if err != nil {
-		return ""
-	}
-	return p.Workspace.Diff(ctx, spec)
+	return p, spec, err
 }

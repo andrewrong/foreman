@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/config/schema"
 	"io"
 	"os"
 	"path/filepath"
@@ -137,7 +138,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	if a.Git, err = wsgit.New(wsgit.Config{Home: filepath.Join(cfg.Home, "githome"), Clock: cfg.Clock, Ident: &sh.foreman}); err != nil {
 		return err
 	}
-	a.Engine = state.NewEngine(cfg.Clock, state.Config{Models: cfg.Models, Harness: cfg.Harness, RunsDir: filepath.Join(cfg.Home, "runs")})
+	a.Engine = state.NewEngine(cfg.Clock, state.Config{Models: cfg.Models, Harness: cfg.Harness, RunsDir: filepath.Join(cfg.Home, "runs"), Deadlines: stateDeadlines(cfg.Deadlines)})
 	if sh.launcher, err = (launch.Launcher{SrtPath: cfg.SrtPath, NodeDir: cfg.NodeDir, PassThrough: cfg.SrtPath == ""}).Resolve(); err != nil {
 		return err
 	}
@@ -260,7 +261,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		return sessionStage{prompt: prompt, launcher: sh.launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: sh.newAdapter,
 			runExtra: sh.runExtra, onLaunch: onLaunch, finish: finish, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns, rules: rules}
 	}
-	check := checkStage{integ: p.Integ, termsPath: TermsPath(cfg.Home), projectTerms: ProjectTermsPath(cfg.Home, cfg.Project), launcher: sh.launcher, toolchain: cfg.Toolchain, policy: policyIn, forbidden: cfg.Forbidden,
+	check := checkStage{integ: p.Integ, mirror: p.Mirror, termsPath: TermsPath(cfg.Home), projectTerms: ProjectTermsPath(cfg.Home, cfg.Project), launcher: sh.launcher, toolchain: cfg.Toolchain, policy: policyIn, forbidden: cfg.Forbidden,
 		l0: cfg.L0, l0FullOn: cfg.L0FullOn, profiles: cfg.Profiles, override: cfg.Profile}
 	p.checkEnv = check.env()
 	p.health = &failure.Health{DB: a.Stores.Global, Clock: cfg.Clock, Project: cfg.Project, Config: failure.HealthConfig(cfg.L0, cfg.LocalBind),
@@ -282,12 +283,12 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		Forge:     forgeAdapter{ops: a.Ops, repo: cfg.Repo, integ: p.Integ},
 		Workspace: workspaceAdapter{git: a.Git, mirror: p.Mirror, integ: p.Integ, ident: sh.session},
 		Code:      failure.AuthWatch{SessionStage: stage(ctxmd.CoderPrompt(), codeFinish), Project: cfg.Project, B: a.breaker},
-		Review:    failure.AuthWatch{SessionStage: stage(ctxmd.ReviewerPrompt(), merger.finish), Project: cfg.Project, B: a.breaker},
+		Review:    failure.AuthWatch{SessionStage: reviewStage(stage(ctxmd.ReviewerPrompt(), merger.finish), cfg.ReviewMaxTurns), Project: cfg.Project, B: a.breaker},
 		Plan:      failure.AuthWatch{SessionStage: newPlannerStage(roleStage), Project: cfg.Project, B: a.breaker},
 		Rescue:    failure.AuthWatch{SessionStage: newRescuerStage(roleStage), Project: cfg.Project, B: a.breaker},
 		Intake:    failure.AuthWatch{SessionStage: newIntakeStage(roleStage), Project: cfg.Project, B: a.breaker},
 		Check:     check,
-		Integrate: integrateStage{integ: p.Integ, ops: a.Ops, repo: cfg.Repo, bodyAppend: cfg.PRBodyAppend, bodyMustMatch: cfg.PRBodyMustMatch,
+		Integrate: integrateStage{integ: p.Integ, mirror: p.Mirror, ops: a.Ops, repo: cfg.Repo, bodyAppend: cfg.PRBodyAppend, bodyMustMatch: cfg.PRBodyMustMatch,
 			check: privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project)}},
 		Served:  func() bool { return a.Onboard.Served(cfg.Project) },
 		Cleanup: projectCleaner{ops: a.Ops, project: cfg.Project, repo: cfg.Repo},
@@ -352,4 +353,23 @@ func breakerConfig(cfg Config) string {
 	slices.Sort(parts)
 	sum := sha256.Sum256([]byte(strings.Join(parts, ";")))
 	return hex.EncodeToString(sum[:8])
+}
+
+// stateDeadlines maps the deadlines.* configuration (D-153) onto the engine's
+// durations; a zero value (no configuration, tests) keeps the engine defaults.
+func stateDeadlines(d schema.Deadlines) state.Deadlines {
+	out := state.Deadlines{Queued: d.QueuedAlert.D(), Rescue: d.Rescue.D(), AskReminder: d.AskReminder.D(), Parked: d.ParkedReminder.D()}
+	if ladder, err := d.InfraLadder(); err == nil && d.InfraBackoff != "" {
+		out.Infra = ladder
+	}
+	return out
+}
+
+// reviewStage gives the reviewer its own turn budget (D-155); zero keeps the
+// session default.
+func reviewStage(s sessionStage, maxTurns int) sessionStage {
+	if maxTurns > 0 {
+		s.maxTurns = maxTurns
+	}
+	return s
 }

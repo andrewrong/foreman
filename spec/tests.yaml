@@ -75,6 +75,9 @@ tests:
 - name: test:acceptance-executed-in-check
   covers:
   - D-055
+- name: test:access-deadline-holds-with-notice
+  covers:
+  - D-153
 - name: test:access-request-routing
   covers:
   - D-017
@@ -92,18 +95,33 @@ tests:
 - name: test:ask-owner-needs-category
   covers:
   - D-134
+- name: test:ask-reminder-fires-once
+  covers:
+  - D-153
+- name: test:ask-reminder-owner-only
+  covers:
+  - D-157
 - name: test:backup-rotation
   covers:
   - D-047
 - name: test:bad-result-detail-reaches-rescue-and-status
   covers:
   - D-116
+- name: test:base-conflict-names-files
+  covers:
+  - D-154
+- name: test:base-merged-into-step-head
+  covers:
+  - D-154
 - name: test:budget-ask-shows-failures
   covers:
   - D-138
 - name: test:budget-fallback-default
   covers:
   - protocol-run:PP-5
+- name: test:check-base-conflict-uses-base-ref
+  covers:
+  - D-154
 - name: test:check-fail-reaches-next-context
   covers:
   - D-073
@@ -114,6 +132,9 @@ tests:
 - name: test:check-stage-runs-l0-at-low-priority
   covers:
   - D-147
+- name: test:check-syncs-main-before-l0
+  covers:
+  - D-154
 - name: test:ci-watch-polls-at-bounded-interval
   covers:
   - D-119
@@ -149,6 +170,12 @@ tests:
   covers:
   - D-124
   - D-144
+- name: test:deadline-config-defaults
+  covers:
+  - D-153
+- name: test:deadline-senders-wired
+  covers:
+  - D-153
 - name: test:deploy-drain-builds-then-drains
   covers:
   - D-140
@@ -289,6 +316,9 @@ tests:
 - name: test:inbox-submits-requirement
   covers:
   - D-092
+- name: test:infra-ladder-holds-at-cap-with-notice
+  covers:
+  - D-153
 - name: test:intake-model-selection
   covers:
   - D-065
@@ -426,9 +456,13 @@ tests:
 - name: test:outcome-totality-holes-are-reported
   covers:
   - D-151
+- name: test:parked-reminder-repeats
+  covers:
+  - D-153
 - name: test:pending-deadline-senders-are-listed
   covers:
   - D-151
+  - D-153
 - name: test:planner-prestep-error-is-planner-failed
   covers:
   - D-151
@@ -496,6 +530,9 @@ tests:
   covers:
   - D-126
   - D-132
+- name: test:queued-too-long-alerts-once
+  covers:
+  - D-153
 - name: test:quota-all-windows-gate
   covers:
   - D-051
@@ -518,6 +555,15 @@ tests:
 - name: test:repeated-tick-error-ends-the-run
   covers:
   - D-151
+- name: test:requirement-branch-merges-main
+  covers:
+  - D-154
+- name: test:rescue-deadline-holds
+  covers:
+  - D-153
+- name: test:rescue-retry-after-l1-makes-fix-step
+  covers:
+  - D-156
 - name: test:rescuer-cannot-drop-requirement
   covers:
   - D-134
@@ -564,13 +610,32 @@ tests:
 - name: test:retryable-api-error-classified
   covers:
   - D-141
+- name: test:review-cache-write-measured
+  covers:
+  - D-155
+- name: test:review-packet-bounded
+  covers:
+  - D-155
+- name: test:review-packet-complete
+  covers:
+  - D-155
+- name: test:reviewer-brief-has-packet
+  covers:
+  - D-155
 - name: test:reviewer-context-delta-only
   covers:
   - D-046
+- name: test:reviewer-context-renders-packet
+  covers:
+  - D-155
 - name: test:reviewer-sees-boundaries
   covers:
   - D-111
   - protocol-run:PF-CTX
+- name: test:reviewer-turn-budget-default
+  covers:
+  - D-155
+  - D-157
 - name: test:run-config-snapshot
   covers:
   - C-13
@@ -713,6 +778,9 @@ tests:
 - name: test:step-and-run-end-together
   covers:
   - D-151
+- name: test:step-rescue-retry-after-l1-makes-fix-step
+  covers:
+  - D-158
 - name: test:step-resume-leaves-infra-backoff
   covers:
   - D-151

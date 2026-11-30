@@ -105,6 +105,17 @@ func projectText(b *strings.Builder, f *Facts) {
 		return "[停滞] " + itemText(it) + fmt.Sprintf("（%d 天）", int((it.Idle+12*time.Hour)/(24*time.Hour)))
 	})
 	fmt.Fprintf(b, "  费用 昨天 $%.2f（%d 次）本周 $%.2f（%d 次）\n", f.CostYesterday, f.RunsYesterday, f.CostWeek, f.RunsWeek)
+	if f.ReviewWeek.Runs > 0 { // D-155: before and after the review packet can be compared
+		fmt.Fprintf(b, "  评审 昨天 %s 本周 %s\n", reviewText(f.ReviewYesterday), reviewText(f.ReviewWeek))
+	}
+}
+
+// reviewText is "<n> 次，平均新写入缓存 <k>k token，$<cost>".
+func reviewText(r ReviewStats) string {
+	if r.Runs == 0 {
+		return "0 次"
+	}
+	return fmt.Sprintf("%d 次，平均新写入缓存 %dk token，$%.2f", r.Runs, r.AvgCacheWrite()/1000, r.Cost)
 }
 
 // section writes "<title>（n）" and at most MaxPerSection lines; an empty

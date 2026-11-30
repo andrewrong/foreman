@@ -45,13 +45,6 @@ type Forge interface {
 	RefreshBase(ctx context.Context, call Call)
 }
 
-// DiffSpec selects the diff a reviewer reads. Base empty means the default
-// branch of the mirror; Branch set means the requirement branch (the
-// integrate step reviews the pull request) instead of the step's own ref.
-type DiffSpec struct {
-	StepID, Branch, Base string
-}
-
 // Workspace is what the scheduler needs from the repositories.
 type Workspace interface {
 	// CreateSessionRepo creates the requirement's session repository in dir
@@ -61,45 +54,14 @@ type Workspace interface {
 	Diff(ctx context.Context, d DiffSpec) string
 }
 
+// Packeter is the optional Workspace extension that builds a ReviewPacket (D-155).
+type Packeter interface {
+	Packet(ctx context.Context, d DiffSpec) ReviewPacket
+}
+
 // Proc is a session process the scheduler started and waits for.
 type Proc interface {
 	Done() <-chan struct{}
-}
-
-// Acc is one acceptance item of a Brief.
-type Acc struct{ ID, EARS string }
-
-// StepLine is one line about another step of the requirement.
-type StepLine struct{ ID, Type, Goal, State string }
-
-// Failure is the open kind=check finding of the previous attempt (ACR-01).
-type Failure struct {
-	FailingTests []string
-	LogTail      string
-	Repeats      []string // privguard refusals restated because the requirement was refused for them before (D-142)
-}
-
-// FindingLine is one open finding.
-type FindingLine struct{ ID, Severity, Location, Problem, CloseWhen string }
-
-// Attempt is an earlier coder Run of a step: how it ended and what it wrote.
-type Attempt struct{ Outcome, Note string }
-
-// Brief is what a session is told, gathered from the database (protocol-run
-// PF-CTX); the stage renders it.
-type Brief struct {
-	Role, Constitution, Goal string
-	Outcome                  []Acc
-	Boundaries               []string
-	StepID, StepGoal         string
-	StepAcceptance           []Acc
-	Others                   []StepLine
-	LastFailure              *Failure
-	Attempts                 []Attempt // coder only: earlier coder Runs of the step, newest first (D-111)
-	OpenFindings             []FindingLine
-	Diff                     string // reviewers only
-	Guidance                 string // coder only: the rescuer guidance injected into the step (inject_guidance)
-	Hint                     string // both roles: the previous Run of the step went silent and was ended (D-141 2)
 }
 
 // MergeBack is the squash merge a reviewer's approval of a build or fix step
@@ -157,6 +119,9 @@ type IntegrateJob struct {
 	// answer: without it the stage makes no GitHub request (D-119 1).
 	PushedHead string
 	PollDue    bool
+	// SessionRepo is the requirement's session repo (D-154): a conflict with
+	// the default branch puts the base ref there.
+	SessionRepo string
 }
 
 // IntegrateResult is what the integrate stage learned; Event is nil when

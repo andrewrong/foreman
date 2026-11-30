@@ -64,7 +64,7 @@ func TestRetryContextCarriesPriorNotes(t *testing.T) {
 	addRun("r1", "coder", "check_failed", "first note")
 	addRun("r2", "coder", "check_failed", "second note")
 	addRun("r3", "reviewer", "review_changes", "")
-	want := []Attempt{{"check_failed", "second note"}, {"check_failed", "first note"}}
+	want := []Attempt{{Outcome: "check_failed", Note: "second note"}, {Outcome: "check_failed", Note: "first note"}}
 	got := brief(RoleCoder).Attempts
 	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("attempts = %v, want %v", got, want)

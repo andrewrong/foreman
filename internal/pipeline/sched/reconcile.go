@@ -298,7 +298,7 @@ func (s *Scheduler) runIntegrate(ctx context.Context, st stepRow, req reqRow, ru
 	}
 	res, err := p.Integrate.Run(ctx, IntegrateJob{ReqID: req.ID, Title: req.Spec.Title, Body: req.Spec.Goal, PR: row.Number,
 		Call: s.opsCall(req, st), DeadlinePassed: s.deadlinePassed(st), Reruns: row.Reruns,
-		PushedHead: s.pushedHead(st.ID), PollDue: s.pollDue(st, pollCI),
+		PushedHead: s.pushedHead(st.ID), PollDue: s.pollDue(st, pollCI), SessionRepo: req.SessionRepo,
 		MarkRerun: func(ctx context.Context, head string) error { return s.markRerun(ctx, req.ID, head) }})
 	// D-119: a new push or a new pull request restarts the 60s interval.
 	if res.Pushed {

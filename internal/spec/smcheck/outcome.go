@@ -147,7 +147,9 @@ func (c *checker) deadlines() {
 	}
 	bounded := func(w WaitingReason) bool { return w.Deadline != "" && w.Deadline != "none_bounded" }
 	for _, cf := range c.Configs {
-		need := cf.State == "queued" || cf.State == "running"
+		// running has no deadline_passed row (D-153): a session is bounded by the silence watchdog,
+		// the check and merge handlers by their handler timeouts (D-151).
+		need := cf.State == "queued"
 		for _, w := range c.WaitingReasons {
 			if cf.State == "waiting" && w.Name == cf.Reason && bounded(w) {
 				need = true

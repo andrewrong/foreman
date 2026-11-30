@@ -66,6 +66,9 @@ type Input struct {
 
 	// Diff is the reviewer's diff since last_reviewed_sha.
 	Diff string
+	// The rest of the review packet (D-155): the stat, what the diff's context
+	// is, where the changed symbols are used, and what the checks proved.
+	Stat, DiffMode, Refs, Checks string
 }
 
 // Render returns context.md. The reviewer gets the reduced form of
@@ -138,7 +141,7 @@ func Render(in Input) string {
 	}
 	section("Open findings", open...)
 	if reviewer {
-		section("Diff since last review", "```diff", strings.TrimRight(in.Diff, "\n"), "```")
+		reviewPacket(section, in)
 		section("Writing result.json", resultSection(in)...)
 		return b.String()
 	}
