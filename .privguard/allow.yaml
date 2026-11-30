@@ -3,3 +3,5 @@
 reasons:
   - id: rule-definition
     why: the line defines or documents a privguard rule; it is not a leak
+  - id: release-checksum
+    why: the line pins the published SHA-256 of a tool release for download verification; it is public, not a secret
