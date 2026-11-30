@@ -860,3 +860,10 @@ decisions:
     statement: "（owner 2026-11-30：隐私扫描是接入的标准配置，必须配置，现有项目同样适用）项目接入的隐私必备项，由 foremand 启动检查与每次重载配置时按项目检查，缺任何一项该项目不被服务（不派任何会话、不推送），status 与 Telegram 写明缺什么：① 全局敏感词表（CF-13）可读；② 项目敏感词表 config/projects/<项目>.terms.txt 存在且可读（可以只有注释，表示已确认该项目没有额外敏感词），扫描用全局与项目词表的并集；③ 出站隐私闸门（D-126）对所有项目始终开启，配置中没有关闭它的键；④ 项目仓库在 PR 与推送上运行密钥扫描（gitleaks 或同等工具）的 workflow，接入时经 GitHub API 读取 .github/workflows 判定，没有则为缺项（workflow 由 owner 添加，foreman 的 token 没有 workflows 权限）。接入流程的第一步就是这四项；现有的 optdesk、foreman-sandbox 在本决定实现时同样检查"
     enforced_by: "test:project-not-served-without-privacy-config"
     status: active
+
+  - id: D-128
+    date: 2026-11-30
+    amends: D-127
+    statement: "（owner 2026-11-30：接入项目后的标准流程一定要走完才能用）项目接入流程定为 spec/design/onboarding.yaml 的五步共 OB-1..OB-17（声明、隐私、工具链与环境、基线、入口与通知），每一项由 foremand 检查并记录；全部通过前项目不被服务，已接入项目复查不通过即停止派发新会话。D-127 的隐私四项即 OB-4..OB-7。命令 foreman onboard <项目> 立即执行全部检查并按编号列出结果与由谁处理"
+    enforced_by: "test:project-not-served-until-onboarded；test:project-not-served-without-privacy-config"
+    status: active

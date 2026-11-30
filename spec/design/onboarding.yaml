@@ -1,0 +1,47 @@
+# 项目接入流程（D-128）。一个项目只有在下面全部检查通过后才被服务：调度器不为它派任何会话、不推送、不开 PR。
+# 检查由 foremand 执行（启动时、项目配置变化时、每天一次），结果写入 global.db，foreman status 与 Telegram 按项目列出未通过项。
+# 现有项目（optdesk、foreman-sandbox）同样适用；tracking_only 项目只检查标注了 tracking 的项。
+schema: foreman.onboarding/1
+
+steps:
+  - step: 1
+    name: 声明
+    checks:
+      - { id: OB-1, check: "config/projects/<项目>.toml 通过 schema 校验（repo_path、github_repo、default_branch、l0 等必填项，D-100、CF-01）", actor: 开发会话写配置, tracking: true }
+      - { id: OB-2, check: "GitHub token 对该仓库可读、可推非默认分支、可开 PR（经 forge 探测，不改任何东西）", actor: foremand, tracking: true }
+      - { id: OB-3, check: "默认分支保护状态已读取并记录（OP-12）；protection: unavailable 不阻断，但写入 status 并通知 owner（D-045）", actor: foremand }
+
+  - step: 2
+    name: 隐私（D-127）
+    checks:
+      - { id: OB-4, check: "全局敏感词表（CF-13）可读", actor: foremand, tracking: true }
+      - { id: OB-5, check: "项目敏感词表 config/projects/<项目>.terms.txt 存在且可读；只有注释表示 owner 已确认没有额外敏感词", actor: owner 确认内容, tracking: true }
+      - { id: OB-6, check: "出站隐私闸门（D-126）对该项目开启；配置中没有关闭它的键", actor: foremand, tracking: true }
+      - { id: OB-7, check: "仓库的 .github/workflows 中有在 PR 或推送上运行密钥扫描（gitleaks 或同等工具）的 workflow", actor: owner 添加 workflow, tracking: true }
+      - { id: OB-8, check: "接入时对默认分支全部 tracked 文件跑一次 privguard P2 + 敏感词表；命中项列给 owner（不阻断接入，但必须逐条确认或修复后才算通过）", actor: foremand 扫描 / owner 确认 }
+
+  - step: 3
+    name: 工具链与环境
+    checks:
+      - { id: OB-9, check: "仓库根目录有 mise.toml，声明的工具能解析到已安装版本（D-085）", actor: owner 合入 mise.toml }
+      - { id: OB-10, check: "会话沙箱探测通过：按该项目的访问策略逐格验证（access.yaml，crew sandbox probe 同类）", actor: foremand }
+      - { id: OB-11, check: "会话 git 身份为项目声明的 noreply 地址（P7）", actor: foremand }
+      - { id: OB-12, check: "镜像已建立，依赖缓存已预热（cache-warm）", actor: foremand }
+
+  - step: 4
+    name: 基线
+    checks:
+      - { id: OB-13, check: "默认分支头的 L0 在沙箱内、预算内通过（项目体检 D-104 同一做法）", actor: foremand }
+      - { id: OB-14, check: "仓库有在 PR 上触发的 CI，默认分支最近一次 CI 为通过", actor: foremand 读取 }
+      - { id: OB-15, check: "pr.body_must_match 的正则都能编译；PR 模板要求的行能由 pr_body_extra 或 pr.body_append 满足", actor: foremand }
+
+  - step: 5
+    name: 入口与通知
+    checks:
+      - { id: OB-16, check: "Telegram 可达；项目出现在 /new 的项目列表与每日简报中", actor: foremand, tracking: true }
+      - { id: OB-17, check: "服务部署声明（keeper）存在时：服务名、健康检查与部署方式已声明；没有服务的项目跳过", actor: owner }
+
+result:
+  - "全部通过：项目状态 onboarded，开始被服务"
+  - "任一未通过：项目状态 onboarding，status 按 OB 编号列出未通过项、原因与由谁处理；不派会话"
+  - "已接入项目在每日复查中出现未通过项：停止派发新会话（进行中的会话不打断），通知 owner"

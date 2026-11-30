@@ -32,7 +32,7 @@ func (f Finding) String() string {
 // access levels, A1/N1/T1 examples) are deliberately absent.
 var idPattern = regexp.MustCompile(`\b(?:` +
 	`(?:D|C|Q|G)-\d+|S\d+b?|H\d+|F\d+|` +
-	`(?:OP|CF|MD|PV|PI|GR|FG|DT|M|PP|AC|RT|PA|CD|RC|GHP|TX|PR|LIB|DI|HOLD|DO)-\d+|` +
+	`(?:OP|CF|MD|PV|PI|GR|FG|DT|M|PP|AC|RT|PA|CD|RC|GHP|TX|PR|LIB|DI|HOLD|DO|OB)-\d+|` +
 	`E-[A-Z]+|PF-[A-Z]+|RES(?:-[A-Z]+)+` +
 	`)\b`)
 
@@ -57,7 +57,7 @@ func knownPrefixes() map[string]bool {
 		"OP": true, "CF": true, "MD": true, "PV": true, "PI": true, "GR": true,
 		"FG": true, "DT": true, "PP": true, "AC": true, "RT": true, "PA": true,
 		"CD": true, "RC": true, "GHP": true, "TX": true, "PR": true, "LIB": true,
-		"DI": true, "HOLD": true, "DO": true, "PF": true, "RES": true,
+		"DI": true, "HOLD": true, "DO": true, "PF": true, "RES": true, "OB": true,
 		"SHA": true, "UTF": true, // not ids
 	}
 }
