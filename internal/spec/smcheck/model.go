@@ -410,7 +410,7 @@ func (s *Spec) enum(name string) []string {
 func fixedDims() map[string][]string {
 	return map[string][]string{
 		"hold": {"set", "none"}, "deps": {"done", "pending"}, "lease": {"ok", "wait"},
-		"tier": {"R1", "R2", "R3"}, "single_step": {"one", "many"}, "budget": {"ok", "over"}, "repeat": {"new", "seen", "held"},
+		"tier": {"R1", "R2", "R3"}, "single_step": {"one", "many"}, "budget": {"ok", "over"}, "repeat": {"new", "seen", "held", "privacy"},
 	}
 }
 

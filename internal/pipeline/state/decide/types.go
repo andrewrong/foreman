@@ -61,7 +61,7 @@ type Event struct {
 	Tier          string // R1|R2|R3
 	SingleStep    string // one|many
 	Budget        string // ok|over
-	Repeat        string // new|seen|held: l1_fail / check_fail whose failure signature was seen before (D-138)
+	Repeat        string // new|seen|held|privacy: l1_fail / check_fail whose failure signature was seen before (D-138)
 	Deps          string // done|pending
 	Lease         string // ok|wait
 

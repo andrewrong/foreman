@@ -43,7 +43,9 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 		return in, err
 	}
 	if ok {
-		in.LastFailure = &Failure{FailingTests: tests, LogTail: tail}
+		if in.LastFailure, err = s.failureOf(ctx, st.ReqID, tests, tail); err != nil {
+			return in, err
+		}
 	}
 	if in.Attempts, err = s.priorAttempts(ctx, st.ID); err != nil {
 		return in, err

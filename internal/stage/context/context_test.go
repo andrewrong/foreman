@@ -110,3 +110,13 @@ func TestPreviousAttemptsSectionCoderOnly(t *testing.T) {
 		t.Fatal("section rendered without attempts")
 	}
 }
+
+func TestContextRestatesRepeatedRefusals(t *testing.T) {
+	in := sample()
+	in.LastFailure = &Failure{FailingTests: []string{"privguard"}, LogTail: "refused", Repeats: []string{"- fixtures/m.json:9: long-hex [P2] was already refused 1 earlier time(s)"}}
+	out := Render(in)
+	i, j := idx(out, "## Previous failure"), idx(out, "Refused again, do not repeat these:")
+	if i < 0 || j < i || idx(out, "- fixtures/m.json:9") < j {
+		t.Fatalf("restatement missing or misplaced:\n%s", out)
+	}
+}
