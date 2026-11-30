@@ -10,10 +10,11 @@ import (
 )
 
 // Sender carries messages to the owner. Implementations never log message
-// text.
+// text. Every text it takes is Checked (D-126 3, 5): a raw string does not
+// compile.
 type Sender interface {
-	SendAsk(ctx context.Context, a Ask) error
-	SendText(ctx context.Context, text string) error
+	SendAsk(ctx context.Context, a CheckedAsk) error
+	SendText(ctx context.Context, text Checked) error
 }
 
 // DefaultEvery is how often the Pump looks for new asks and notices.
@@ -26,6 +27,9 @@ const DefaultEvery = 10 * time.Second
 type Pump struct {
 	Store Store
 	Out   Sender
+	// Check makes every message Checked before it goes to Out. Nil, or an
+	// error from it, sends nothing and the message is retried on the next tick.
+	Check Checker
 	Quiet Quiet
 	Clock clock.Clock
 	Every time.Duration                    // zero: DefaultEvery
@@ -50,7 +54,11 @@ func (p *Pump) Tick(ctx context.Context) (int, error) {
 			p.refuse(a.ID, verr)
 			continue
 		}
-		if err := p.Out.SendAsk(ctx, a); err != nil {
+		ca, err := a.Check(p.Check)
+		if err != nil {
+			return sent, fmt.Errorf("check ask %s: %w", a.ID, err)
+		}
+		if err := p.Out.SendAsk(ctx, ca); err != nil {
 			return sent, fmt.Errorf("send ask %s: %w", a.ID, err)
 		}
 		if err := p.Store.MarkAskSent(ctx, a); err != nil {
@@ -63,7 +71,10 @@ func (p *Pump) Tick(ctx context.Context) (int, error) {
 		return sent, err
 	}
 	for _, n := range notices {
-		text := fmt.Sprintf("%s: %s (%s)", n.Kind, n.Msg, n.Subject)
+		text, err := Check(p.Check, fmt.Sprintf("%s: %s (%s)", n.Kind, n.Msg, n.Subject))
+		if err != nil {
+			return sent, fmt.Errorf("check notice %d: %w", n.ID, err)
+		}
 		if err := p.Out.SendText(ctx, text); err != nil {
 			return sent, fmt.Errorf("send notice %d: %w", n.ID, err)
 		}

@@ -16,6 +16,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/client"
 	"github.com/andrewrong/foreman/internal/forge/ops"
+	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/resource/meter"
@@ -57,7 +58,12 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		out(list)
 	case "POST /repos/acme/widgets/pulls":
-		var in ops.NewPR
+		var in struct {
+			Title string `json:"title"`
+			Head  string `json:"head"`
+			Base  string `json:"base"`
+			Body  string `json:"body"`
+		}
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		f.createdBody = in.Body
 		f.pr = &ops.PR{Number: 7, State: "open", Title: in.Title, Head: ops.Ref{Ref: in.Head, SHA: f.headOf(in.Head)}, Base: ops.Ref{Ref: in.Base}}
@@ -114,18 +120,22 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 type world struct {
-	t       *testing.T
-	root    string
-	remote  string
-	git     *wsgit.Runner
-	integ   *wsintegrate.Dir
-	gh      *fakeGitHub
-	env     Env
-	clk     *clock.Fake
-	headSHA string
+	t         *testing.T
+	root      string
+	remote    string
+	git       *wsgit.Runner
+	integ     *wsintegrate.Dir
+	gh        *fakeGitHub
+	env       Env
+	clk       *clock.Fake
+	headSHA   string
+	termsPath string
 }
 
-func newWorld(t *testing.T) *world {
+func newWorld(t *testing.T) *world { return newWorldWith(t, map[string]string{"b.txt": "b\n"}) }
+
+// newWorldWith is newWorld where the one merged-back step adds files.
+func newWorldWith(t *testing.T, files map[string]string) *world {
 	t.Helper()
 	root, err := os.MkdirTemp("/tmp", "fm")
 	if err != nil {
@@ -165,14 +175,18 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
+	termsPath := filepath.Join(root, "sensitive-terms.txt") // absent until a test writes it
+	integ.UsePushGuard(privguard.PushGate{TermsPath: termsPath}.Check)
 	sess, err := session.Create(ctx, gr, m, filepath.Join(root, "sess"), session.Spec{ReqID: "r1", BaseBranch: "main",
 		Identity: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A merged-back step so that foreman/r1 exists in the integration dir.
-	if err := os.WriteFile(filepath.Join(sess.Dir, "b.txt"), []byte("b\n"), 0o600); err != nil {
-		t.Fatal(err)
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(sess.Dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	must(gr.Run(ctx, sess.Dir, "add", "-A"))
 	must(gr.Run(ctx, sess.Dir, "commit", "-q", "-m", "step"))
@@ -202,7 +216,8 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	return &world{t: t, root: root, remote: remote, git: gr, integ: integ, gh: gh, clk: clk, headSHA: res.SHA,
-		env: Env{Integ: integ, Ops: o, Repo: ops.Repo{Owner: "acme", Name: "widgets"}}}
+		termsPath: termsPath,
+		env:       Env{Integ: integ, Ops: o, Repo: ops.Repo{Owner: "acme", Name: "widgets"}, Check: privguard.TermsChecker{Path: termsPath}}}
 }
 
 func (w *world) req(deadlinePassed bool, pr int) Request {
@@ -217,7 +232,7 @@ func TestIntegrateStagePushesCreatesPRAndPollsL1(t *testing.T) {
 	// Round 1: push and create the PR; L1 has not started.
 	res, err := Run(ctx, w.env, w.req(false, 0))
 	if err != nil || res.Event != nil || res.PR != 7 || res.Head != w.headSHA {
-		t.Fatalf("round 1: %+v err %v", res, err)
+		t.Fatalf("round 1: %+v err %v ev %+v", res, err, res.Event)
 	}
 	if got, _ := w.git.Line(ctx, w.remote, "rev-parse", "refs/heads/foreman/r1"); got != w.headSHA {
 		t.Fatalf("remote foreman/r1 = %s, want %s", got, w.headSHA)

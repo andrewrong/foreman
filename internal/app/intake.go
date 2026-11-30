@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/notify/telegram"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
@@ -116,8 +117,15 @@ func (b intakeBridge) Submit(ctx context.Context, runID string) (string, error) 
 }
 
 // intakeReplier is lifecycle.Replier over Telegram.
-type intakeReplier struct{ tg *telegram.Notifier }
+type intakeReplier struct {
+	tg    *telegram.Notifier
+	check ask.Checker
+}
 
 func (r intakeReplier) Reply(ctx context.Context, rep lifecycle.IntakeReply) error {
-	return r.tg.SendIntakeReply(ctx, rep.Text, rep.RunID)
+	text, err := ask.Check(r.check, rep.Text)
+	if err != nil {
+		return err
+	}
+	return r.tg.SendIntakeReply(ctx, text, rep.RunID)
 }

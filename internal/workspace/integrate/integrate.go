@@ -29,6 +29,7 @@ type Dir struct {
 	halted bool
 	store  HaltStore // nil: the halt lives in memory only
 	token  string    // push credential (UseToken); never written anywhere
+	guard  PushGuard // UsePushGuard; nil refuses every push
 }
 
 // Init clones the mirror (--shared) into path. The "mirror" remote is the

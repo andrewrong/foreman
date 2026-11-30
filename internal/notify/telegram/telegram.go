@@ -35,6 +35,11 @@ type Config struct {
 	// Intake handles the owner's text messages and the buttons of intake
 	// replies (D-098). Nil: text messages are ignored.
 	Intake ask.Intake
+	// Check is the owner's privacy check (D-126 3). Every message the
+	// Notifier composes itself (command replies, the text of an edited message)
+	// goes through it; the messages it is handed are already ask.Checked.
+	// Required: New refuses a Config without one.
+	Check ask.Checker
 	// Logf receives errors. It never gets the token or message text.
 	Logf func(format string, args ...any)
 }
@@ -51,6 +56,9 @@ type Notifier struct {
 
 // New builds a Notifier. It does not touch the network.
 func New(cfg Config) (*Notifier, error) {
+	if cfg.Check == nil {
+		return nil, ask.ErrNoChecker
+	}
 	n := &Notifier{cfg: cfg}
 	if cfg.OffsetFile != "" {
 		raw, err := os.ReadFile(cfg.OffsetFile)
@@ -90,23 +98,34 @@ func New(cfg Config) (*Notifier, error) {
 func (n *Notifier) Run(ctx context.Context) { n.bot.Start(ctx) }
 
 // SendAsk sends the ask with one button per option.
-func (n *Notifier) SendAsk(ctx context.Context, a ask.Ask) error {
-	row := make([]models.InlineKeyboardButton, 0, len(a.Options))
-	for _, o := range a.Options {
-		row = append(row, models.InlineKeyboardButton{Text: a.ButtonLabel(o), CallbackData: ask.CallbackData(a.ID, o.ID)})
+func (n *Notifier) SendAsk(ctx context.Context, a ask.CheckedAsk) error {
+	row := make([]models.InlineKeyboardButton, 0, len(a.Buttons))
+	for _, b := range a.Buttons {
+		row = append(row, models.InlineKeyboardButton{Text: b.Label.String(), CallbackData: b.Data})
 	}
 	_, err := n.bot.SendMessage(ctx, &bot.SendMessageParams{
 		ChatID:      n.cfg.ChatID,
-		Text:        a.Text(),
+		Text:        a.Text.String(),
 		ReplyMarkup: &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{row}},
 	})
 	return n.scrub(err)
 }
 
 // SendText sends a plain message.
-func (n *Notifier) SendText(ctx context.Context, text string) error {
-	_, err := n.bot.SendMessage(ctx, &bot.SendMessageParams{ChatID: n.cfg.ChatID, Text: text})
+func (n *Notifier) SendText(ctx context.Context, text ask.Checked) error {
+	_, err := n.bot.SendMessage(ctx, &bot.SendMessageParams{ChatID: n.cfg.ChatID, Text: text.String()})
 	return n.scrub(err)
+}
+
+// checked is the privacy check for text the Notifier composes itself. On a
+// failure it logs (no text) and reports false: nothing is sent.
+func (n *Notifier) checked(text string) (ask.Checked, bool) {
+	c, err := ask.Check(n.cfg.Check, text)
+	if err != nil {
+		n.logf("telegram: message not sent, privacy check failed: %v", err)
+		return ask.Checked{}, false
+	}
+	return c, true
 }
 
 // onTap handles a button press: ignore other chats, apply the answer, close
@@ -127,10 +146,15 @@ func (n *Notifier) onTap(ctx context.Context, b *bot.Bot, u *models.Update) {
 		_, _ = b.AnswerCallbackQuery(ctx, &bot.AnswerCallbackQueryParams{CallbackQueryID: cq.ID, Text: "Not applied, try again", ShowAlert: true})
 		return
 	}
-	_, _ = b.AnswerCallbackQuery(ctx, &bot.AnswerCallbackQueryParams{CallbackQueryID: cq.ID, Text: res.Summary()})
+	summary, _ := n.checked(res.Summary()) // on a failed check the zero Checked shows nothing
+	_, _ = b.AnswerCallbackQuery(ctx, &bot.AnswerCallbackQueryParams{CallbackQueryID: cq.ID, Text: summary.String()})
+	edited, ok := n.checked(res.Ask.Text() + "\n\n" + res.Summary())
+	if !ok {
+		return
+	}
 	_, err = b.EditMessageText(ctx, &bot.EditMessageTextParams{
 		ChatID: msg.Chat.ID, MessageID: msg.ID,
-		Text:        res.Ask.Text() + "\n\n" + res.Summary(),
+		Text:        edited.String(),
 		ReplyMarkup: &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{}},
 	})
 	if err != nil {

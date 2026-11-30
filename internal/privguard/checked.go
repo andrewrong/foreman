@@ -1,0 +1,60 @@
+package privguard
+
+import "errors"
+
+// Checked is text that has passed the P2 rules and the owner's terms list: a
+// line that matched is already replaced by Placeholder. It can only be made by
+// a Checker (LineRedactor.Check or TermsChecker.Check), so a function that
+// takes Checked cannot be handed a raw string (D-126 5). The zero value is the
+// empty text.
+type Checked struct{ text string }
+
+// String is the checked text.
+func (c Checked) String() string { return c.text }
+
+// Checker turns text into Checked and says how many lines it replaced. An
+// error means the text must not leave the machine (for example the terms list
+// cannot be read).
+type Checker interface {
+	Check(text string) (Checked, int, error)
+}
+
+// ErrNoChecker is returned when a sender was built without a Checker: nothing
+// is sent.
+var ErrNoChecker = errors.New("privguard: no checker configured, nothing is sent")
+
+// CheckText is c.Check, failing closed on a nil Checker.
+func CheckText(c Checker, text string) (Checked, int, error) {
+	if c == nil {
+		return Checked{}, 0, ErrNoChecker
+	}
+	return c.Check(text)
+}
+
+// Check redacts text by whole lines, like Redact, and returns it as Checked. A
+// nil receiver is an error (unlike Redact, which then changes nothing).
+func (r *LineRedactor) Check(text string) (Checked, int, error) {
+	if r == nil {
+		return Checked{}, 0, ErrNoChecker
+	}
+	out, n := r.Redact(text)
+	return Checked{text: out}, n, nil
+}
+
+// TermsChecker is a Checker that reads the owner's terms list at Path on
+// every call, so an edit takes effect at once and an unreadable list stops the
+// text (D-124 4).
+type TermsChecker struct{ Path string }
+
+// Check implements Checker.
+func (t TermsChecker) Check(text string) (Checked, int, error) {
+	terms, err := LoadTerms(t.Path)
+	if err != nil {
+		return Checked{}, 0, err
+	}
+	r, err := NewLineRedactor(terms)
+	if err != nil {
+		return Checked{}, 0, err
+	}
+	return r.Check(text)
+}

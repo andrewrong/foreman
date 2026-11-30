@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
+	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/role/planner"
 	"github.com/andrewrong/foreman/internal/role/rescuer"
@@ -327,25 +327,15 @@ type integrateStage struct {
 	// pr.body_must_match (D-100, D-101).
 	bodyAppend    string
 	bodyMustMatch []string
-	// redact replaces the lines of the PR title and body that privguard P2 or
-	// the owner's terms list hit (D-124 ④); an error stops the PR text from
-	// going out.
-	redact func(string) (string, int, error)
+	// check makes the PR title and body privguard.Checked: P2 plus the owner's
+	// terms list, a hit line replaced (D-124 4, D-126 2); an error stops the PR
+	// text from going out.
+	check privguard.Checker
 }
 
 func (i integrateStage) Run(ctx context.Context, job sched.IntegrateJob) (sched.IntegrateResult, error) {
-	title, body := job.Title, stageintegrate.JoinBody(job.Body, i.bodyAppend)
-	if i.redact != nil {
-		var err error
-		if title, _, err = i.redact(title); err != nil {
-			return sched.IntegrateResult{}, fmt.Errorf("pull request text not sent, the sensitive-terms list is unreadable: %w", err)
-		}
-		if body, _, err = i.redact(body); err != nil {
-			return sched.IntegrateResult{}, fmt.Errorf("pull request text not sent, the sensitive-terms list is unreadable: %w", err)
-		}
-	}
-	res, err := stageintegrate.Run(ctx, stageintegrate.Env{Integ: i.integ, Ops: i.ops, Repo: i.repo},
-		stageintegrate.Request{ReqID: job.ReqID, Title: title, Body: body, BodyMustMatch: i.bodyMustMatch, PR: job.PR, Priority: job.Call.Priority,
+	res, err := stageintegrate.Run(ctx, stageintegrate.Env{Integ: i.integ, Ops: i.ops, Repo: i.repo, Check: i.check},
+		stageintegrate.Request{ReqID: job.ReqID, Title: job.Title, Body: stageintegrate.JoinBody(job.Body, i.bodyAppend), BodyMustMatch: i.bodyMustMatch, PR: job.PR, Priority: job.Call.Priority,
 			Caller: job.Call.Caller, DeadlinePassed: job.DeadlinePassed, Reruns: job.Reruns, MarkRerun: job.MarkRerun,
 			PushedHead: job.PushedHead, PollDue: job.PollDue})
 	return sched.IntegrateResult{PR: res.PR, Head: res.Head, Event: res.Event, Pushed: res.Pushed, Polled: res.Polled}, err
@@ -359,10 +349,11 @@ type mergeStage struct {
 	mirror     *session.Mirror
 	guardrails []model.Guardrail
 	coAuthor   wsgit.Identity
+	check      privguard.Checker
 }
 
 func (m mergeStage) Run(ctx context.Context, job sched.MergeJob) (sched.MergeResult, error) {
-	res, err := stagemerge.Run(ctx, stagemerge.Env{Ops: m.ops, Repo: m.repo, Integ: m.integ, Mirror: m.mirror, Guardrails: m.guardrails, CoAuthor: m.coAuthor},
+	res, err := stagemerge.Run(ctx, stagemerge.Env{Ops: m.ops, Repo: m.repo, Integ: m.integ, Mirror: m.mirror, Guardrails: m.guardrails, CoAuthor: m.coAuthor, Check: m.check},
 		stagemerge.Request{ReqID: job.ReqID, PR: job.PR, Head: job.Head, Priority: job.Call.Priority, Caller: job.Call.Caller,
 			LastReviewed: job.LastReviewed, GuardrailApproved: job.GuardrailApproved, Reruns: job.Reruns,
 			MarkRerun: job.MarkRerun, DeadlinePassed: job.DeadlinePassed})

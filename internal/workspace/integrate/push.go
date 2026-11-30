@@ -15,7 +15,23 @@ var (
 	// ErrPushHalted: a previous push changed the default branch; all pushes of
 	// this project stop until the owner resolves H6.
 	ErrPushHalted = errors.New("integrate: pushes halted after default branch changed")
+	// ErrNoPushGuard: no PushGuard is set. Nothing is pushed without one
+	// (D-126 1).
+	ErrNoPushGuard = errors.New("integrate: no push guard set, nothing is pushed")
 )
+
+// PushGuard inspects what a push would publish: dir is the integration
+// checkout and base..head the commits it would send. A non-nil error refuses
+// the push; the error is returned by Push unchanged (wrapped only with %w) so
+// the caller can tell a refusal from a failure to check.
+type PushGuard func(ctx context.Context, dir, base, head string) error
+
+// UsePushGuard sets the guard every Push runs before it sends anything.
+func (d *Dir) UsePushGuard(g PushGuard) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.guard = g
+}
 
 // DefaultBranchMovedError is returned when ls-remote shows the default branch
 // sha differs before and after a push. The caller raises H6.
@@ -50,6 +66,9 @@ func (d *Dir) Push(ctx context.Context, reqID string) error {
 		return fmt.Errorf("integrate: requirement branch %s not present: %w", branch, err)
 	}
 	if _, err := d.r.Run(ctx, d.Path, "checkout", "--quiet", "--force", branch); err != nil {
+		return err
+	}
+	if err := d.runGuard(ctx, branch); err != nil {
 		return err
 	}
 	pr, err := d.authRunner(ctx)
@@ -94,4 +113,25 @@ func (d *Dir) remoteDefaultSHA(ctx context.Context, r *git.Runner) (string, erro
 		return "", nil
 	}
 	return f[0], nil
+}
+
+// runGuard shows the guard the commits between the merge base with the default
+// branch and the tip of the requirement branch. Without a guard, or when the
+// range cannot be determined, the push is refused.
+func (d *Dir) runGuard(ctx context.Context, branch string) error {
+	d.mu.Lock()
+	g := d.guard
+	d.mu.Unlock()
+	if g == nil {
+		return ErrNoPushGuard
+	}
+	head, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", "refs/heads/"+branch+"^{commit}")
+	if err != nil {
+		return err
+	}
+	base, err := d.MergeBase(ctx, head)
+	if err != nil {
+		return fmt.Errorf("integrate: push guard range: %w", err)
+	}
+	return g(ctx, d.Path, base, head)
 }

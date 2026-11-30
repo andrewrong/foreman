@@ -56,7 +56,7 @@ func (a *App) SetupDigest(cfg Config, n *notifyRun) (*digest.Digester, error) {
 		}
 	}
 	d := &digest.Digester{Work: a.Stores.Work, Global: a.Stores.Global, Clock: cfg.Clock, Loc: loc,
-		Tracking: map[string]bool{}, Send: n.tg.SendText, Quiet: n.pump.Quiet.Active, Logf: cfg.Logf,
+		Tracking: map[string]bool{}, Send: n.sendText, Quiet: n.pump.Quiet.Active, Logf: cfg.Logf,
 		Redact: func(text string) (string, int, error) { return RedactText(cfg.Home, text) }}
 	d.Projects = append(d.Projects, cfg.ProjectNames()...)
 	for _, t := range a.Tracked {

@@ -39,13 +39,13 @@ func (f *fakeCleaner) RefDelete(_ context.Context, reqID, branch string) error {
 }
 
 // recSender records what the pump sends to the owner.
-type recSender struct{ asks []ask.Ask }
+type recSender struct{ asks []ask.CheckedAsk }
 
-func (s *recSender) SendAsk(_ context.Context, a ask.Ask) error {
+func (s *recSender) SendAsk(_ context.Context, a ask.CheckedAsk) error {
 	s.asks = append(s.asks, a)
 	return nil
 }
-func (s *recSender) SendText(context.Context, string) error { return nil }
+func (s *recSender) SendText(context.Context, ask.Checked) error { return nil }
 
 // writeStream writes the stdout.log of a session whose final result is text.
 func writeStream(t *testing.T, text string) string {
@@ -196,11 +196,11 @@ func ffDevHolds(t *testing.T) {
 	r.holdAsk("R-b-1", "H1")
 
 	var out recSender
-	pump := &ask.Pump{Store: ask.Store{DB: r.stores.Work, Clock: r.clk}, Out: &out, Clock: r.clk}
+	pump := &ask.Pump{Store: ask.Store{DB: r.stores.Work, Clock: r.clk}, Out: &out, Check: ownerTextChecker(t.TempDir()), Clock: r.clk}
 	if _, err := pump.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(out.asks) != 1 || out.asks[0].HItem != "H1" {
+	if len(out.asks) != 1 || !strings.Contains(out.asks[0].Text.String(), "(H1)") {
 		t.Fatalf("pump sent %+v, want only the H1 ask", out.asks)
 	}
 	r.app.recordDevHolds(ctx)

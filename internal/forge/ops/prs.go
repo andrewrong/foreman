@@ -9,6 +9,7 @@ import (
 	"github.com/google/go-github/v93/github"
 
 	"github.com/andrewrong/foreman/internal/forge/client"
+	"github.com/andrewrong/foreman/internal/privguard"
 )
 
 // PR is the subset of a pull request foreman reads.
@@ -31,13 +32,14 @@ type Ref struct {
 	SHA string `json:"sha"`
 }
 
-// NewPR is the OP-01 request.
+// NewPR is the OP-01 request. Title and Body are the free text that reaches
+// GitHub, so they are privguard.Checked (D-126 5).
 type NewPR struct {
-	Title string `json:"title"`
-	Head  string `json:"head"`
-	Base  string `json:"base"`
-	Body  string `json:"body,omitempty"`
-	Draft bool   `json:"draft,omitempty"`
+	Title privguard.Checked
+	Head  string
+	Base  string
+	Body  privguard.Checked
+	Draft bool
 }
 
 // MergeResult is the OP-04 response.
@@ -56,12 +58,23 @@ func toPR(p *github.PullRequest) PR {
 	}
 }
 
+// Checker makes the free text of the write operations privguard.Checked
+// (P2 plus the owner's terms list, D-126 5).
+type Checker = privguard.Checker
+
+// Check is c.Check for one text; a nil Checker fails closed.
+func Check(c Checker, text string) (privguard.Checked, error) {
+	out, _, err := privguard.CheckText(c, text)
+	return out, err
+}
+
 // PRCreate is OP-01.
 func (o *Ops) PRCreate(ctx context.Context, call Call, r Repo, in NewPR) (PR, error) {
 	var pr PR
+	title, body := in.Title.String(), in.Body.String()
 	err := o.do(ctx, call, opPRCreate(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
 		p, resp, err := gh.PullRequests.Create(ctx, r.Owner, r.Name, github.CreatePullRequest{
-			Title: &in.Title, Head: in.Head, Base: in.Base, Body: &in.Body, Draft: &in.Draft,
+			Title: &title, Head: in.Head, Base: in.Base, Body: &body, Draft: &in.Draft,
 		})
 		if p != nil {
 			pr = toPR(p)
@@ -103,13 +116,13 @@ func (o *Ops) PRGet(ctx context.Context, call Call, r Repo, n int) (PR, error) {
 // PRMerge is OP-04. sha pins the head: a changed head gives client.Conflict
 // (409). GitHub's 405 "not mergeable" is also reported as client.Conflict.
 // message is the body of the squash commit (empty: GitHub's default).
-func (o *Ops) PRMerge(ctx context.Context, call Call, r Repo, n int, sha, method, message string) (MergeResult, error) {
+func (o *Ops) PRMerge(ctx context.Context, call Call, r Repo, n int, sha, method string, message privguard.Checked) (MergeResult, error) {
 	if method == "" {
 		method = "squash"
 	}
 	var res MergeResult
 	err := o.do(ctx, call, opPRMerge(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
-		m, resp, err := gh.PullRequests.Merge(ctx, r.Owner, r.Name, n, message, &github.PullRequestOptions{SHA: sha, MergeMethod: method})
+		m, resp, err := gh.PullRequests.Merge(ctx, r.Owner, r.Name, n, message.String(), &github.PullRequestOptions{SHA: sha, MergeMethod: method})
 		if m != nil {
 			res = MergeResult{SHA: m.GetSHA(), Merged: m.GetMerged(), Message: m.GetMessage()}
 		}
@@ -147,9 +160,9 @@ func (o *Ops) PRUpdateBranch(ctx context.Context, call Call, r Repo, n int, expe
 }
 
 // PRComment is OP-06.
-func (o *Ops) PRComment(ctx context.Context, call Call, r Repo, n int, text string) error {
+func (o *Ops) PRComment(ctx context.Context, call Call, r Repo, n int, text privguard.Checked) error {
 	return o.do(ctx, call, opPRComment(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
-		_, resp, err := gh.Issues.CreateComment(ctx, r.Owner, r.Name, n, github.IssueCommentRequest{Body: text})
+		_, resp, err := gh.Issues.CreateComment(ctx, r.Owner, r.Name, n, github.IssueCommentRequest{Body: text.String()})
 		return resp, err
 	})
 }

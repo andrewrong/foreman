@@ -13,6 +13,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/forge/client"
 	"github.com/andrewrong/foreman/internal/forge/ops"
+	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
@@ -25,6 +26,9 @@ type Env struct {
 	Integ *wsintegrate.Dir
 	Ops   *ops.Ops
 	Repo  ops.Repo
+	// Check turns the PR title and body into privguard.Checked (P2 plus the
+	// owner's terms list, D-126 2). Nil, or an error from it, sends no PR text.
+	Check privguard.Checker
 }
 
 // Request is one reconcile of a waiting(ci) integrate step.
@@ -74,6 +78,13 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 	res := Result{PR: r.PR, Head: head}
 	if head != r.PushedHead { // D-119 2: an unchanged head needs no push and no ls-remote
 		if err := env.Integ.Push(ctx, r.ReqID); err != nil {
+			var refused *privguard.Refusal
+			if errors.As(err, &refused) {
+				// Nothing was pushed. The findings go back as a check failure
+				// (S31/S32) so the coder fixes them; they carry no matched text.
+				res.Event = pushRefused(head, r.PR, refused)
+				return res, nil
+			}
 			return Result{}, fmt.Errorf("integrate: push: %w", err)
 		}
 		res.Pushed = true
@@ -99,7 +110,17 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 		}
 	}
 	if pr == nil {
-		probs, err := BodyProblems(r.Body, r.BodyMustMatch)
+		title, _, err := privguard.CheckText(env.Check, r.Title)
+		if err != nil {
+			return res, fmt.Errorf("pull request text not sent: %w", err)
+		}
+		body, _, err := privguard.CheckText(env.Check, r.Body)
+		if err != nil {
+			return res, fmt.Errorf("pull request text not sent: %w", err)
+		}
+		// The required lines are matched against the checked body: a line the
+		// redaction replaced no longer matches, and that fails the check.
+		probs, err := BodyProblems(body.String(), r.BodyMustMatch)
 		if err != nil {
 			return res, err
 		}
@@ -108,7 +129,7 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 				LogTail: "pull request not opened: " + strings.Join(probs, "; ")}
 			return res, nil
 		}
-		created, err := env.Ops.PRCreate(ctx, call, env.Repo, ops.NewPR{Title: r.Title, Head: branch, Base: env.Integ.Default, Body: r.Body})
+		created, err := env.Ops.PRCreate(ctx, call, env.Repo, ops.NewPR{Title: title, Head: branch, Base: env.Integ.Default, Body: body})
 		if err != nil {
 			return res, quotaOrError(err, r, &res)
 		}
@@ -127,6 +148,16 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 	}
 	res.Event = l1.Event
 	return res, nil
+}
+
+// pushRefused is the l1_fail event of a refused push: one line per finding,
+// "file:line: kind [rule]" or "commit:<sha> ...", and no matched text.
+func pushRefused(head string, pr int, r *privguard.Refusal) *model.Event {
+	lines := []string{"push refused by privguard: the diff or commit metadata holds something that must not be published; remove it (the matched text is not shown)"}
+	for _, f := range r.Findings {
+		lines = append(lines, f.String())
+	}
+	return &model.Event{Name: model.EventL1Fail, PR: pr, Head: head, FailingTests: []string{"privguard"}, LogTail: strings.Join(lines, "\n")}
 }
 
 // pending is "GitHub has not seen the head yet": no check run exists, so at

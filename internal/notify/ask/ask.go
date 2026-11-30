@@ -88,6 +88,38 @@ func (a Ask) ButtonLabel(o Option) string {
 	return o.Label
 }
 
+// CheckedAsk is an ask whose texts have passed the owner's privacy check: the
+// message body and the label of each button. It can only be made by Ask.Check.
+type CheckedAsk struct {
+	ID      string // the ask's id; not free text
+	Text    Checked
+	Buttons []CheckedButton
+}
+
+// CheckedButton is one button: its checked label and the callback data.
+type CheckedButton struct {
+	Label Checked
+	Data  string
+}
+
+// Check redacts the message and the button labels with c. An error means the
+// ask must not be sent.
+func (a Ask) Check(c Checker) (CheckedAsk, error) {
+	text, err := Check(c, a.Text())
+	if err != nil {
+		return CheckedAsk{}, err
+	}
+	out := CheckedAsk{ID: a.ID, Text: text}
+	for _, o := range a.Options {
+		label, err := Check(c, a.ButtonLabel(o))
+		if err != nil {
+			return CheckedAsk{}, err
+		}
+		out.Buttons = append(out.Buttons, CheckedButton{Label: label, Data: CallbackData(a.ID, o.ID)})
+	}
+	return out, nil
+}
+
 // CallbackData encodes a tap on option optionID of ask askID.
 func CallbackData(askID, optionID string) string { return callbackPrefix + askID + "|" + optionID }
 

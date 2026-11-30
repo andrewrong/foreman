@@ -51,8 +51,8 @@ func TestTelegramLive(t *testing.T) {
 	var logged []string
 	offsetFile := filepath.Join(t.TempDir(), "offset")
 	n, err := telegram.New(telegram.Config{Token: strings.TrimSpace(string(raw)), ChatID: chat, OffsetFile: offsetFile,
-		Answerer: ask.Answerer{Store: st, Deliver: a.ownerAnswer},
-		Logf:     func(f string, args ...any) { mu.Lock(); logged = append(logged, fmt.Sprintf(f, args...)); mu.Unlock() }})
+		Answerer: ask.Answerer{Store: st, Deliver: a.ownerAnswer}, Check: ownerTextChecker(t.TempDir()),
+		Logf: func(f string, args ...any) { mu.Lock(); logged = append(logged, fmt.Sprintf(f, args...)); mu.Unlock() }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestTelegramLive(t *testing.T) {
 	done := make(chan struct{})
 	go func() { n.Run(ctx); close(done) }()
 
-	pump := &ask.Pump{Store: st, Out: n, Clock: clk}
+	pump := &ask.Pump{Store: st, Out: n, Check: ownerTextChecker(t.TempDir()), Clock: clk}
 	if sent, err := pump.Tick(ctx); sent != 1 || err != nil {
 		t.Fatalf("send: %d, %v", sent, err)
 	}

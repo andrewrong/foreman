@@ -122,6 +122,7 @@ func newWorld(t *testing.T, def string) *world {
 	mustErr(t, err)
 	d, err := Init(ctx, r, m, filepath.Join(t.TempDir(), "integ"), integIdent())
 	mustErr(t, err)
+	d.UsePushGuard(allowAll)
 	repo, err := session.Create(ctx, r, m, filepath.Join(t.TempDir(), "sess"),
 		session.Spec{ReqID: "r1", BaseBranch: def, Identity: sessIdent()})
 	mustErr(t, err)
@@ -152,3 +153,8 @@ func (w *world) integLine(args ...string) string {
 	w.t.Helper()
 	return must(w.r.Line(context.Background(), w.integ.Path, args...))
 }
+
+// allowAll is the guard of tests that are about something other than the
+// privacy scan (the scan itself is tested in internal/privguard and through
+// the integrate stage).
+func allowAll(context.Context, string, string, string) error { return nil }

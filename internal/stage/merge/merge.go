@@ -40,6 +40,9 @@ type Env struct {
 	// CoAuthor (session_git.name and email) is credited in a Co-authored-by
 	// line at the end of the squash commit message (D-094 1); empty adds none.
 	CoAuthor wsgit.Identity
+	// Check turns the squash commit message into privguard.Checked (D-126 5);
+	// without it, or when it fails, nothing is merged.
+	Check ops.Checker
 }
 
 // Request is one merge attempt.
@@ -283,7 +286,11 @@ func Merge(ctx context.Context, env Env, call ops.Call, pr int, head string) (*m
 
 func merge(ctx context.Context, env Env, call ops.Call, r Request, head string) (*model.Event, error) {
 	pr := r.PR
-	res, err := env.Ops.PRMerge(ctx, call, env.Repo, pr, head, Method, squashMessage(env, r.ReqID))
+	msg, err := ops.Check(env.Check, squashMessage(env, r.ReqID))
+	if err != nil {
+		return nil, fmt.Errorf("merge: squash message not sent: %w", err)
+	}
+	res, err := env.Ops.PRMerge(ctx, call, env.Repo, pr, head, Method, msg)
 	if err != nil {
 		var c client.Conflict
 		if errors.As(err, &c) {
