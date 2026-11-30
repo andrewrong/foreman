@@ -17,6 +17,7 @@ const (
 	EventMergeConflict  = "merge_conflict"
 	EventSpecConflict   = "spec_conflict"
 	EventForemanDefect  = "foreman_defect" // a coder or reviewer Run declared a foreman defect (Event.Defect, D-138 2)
+	EventSessionSilent  = "session_silent" // a code or review session left no new event for the silence limit and was ended (D-141 2)
 	EventInfra          = "infra"
 	EventBadResult      = "bad_result"
 	EventGuardrailHit   = "guardrail_hit"   // merge: the diff touches a guardrail path (S47)

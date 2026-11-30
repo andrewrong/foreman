@@ -78,6 +78,7 @@ func validateRuntime(file string, r *Runtime) []error {
 	c.sandbox(r.Sandbox)
 	c.sessionGit(r.SessionGit)
 	c.api(r.API)
+	c.run(r.Run)
 	// Owner-required keys at zero are reported by missingOwnerKeys, not here.
 	if r.Parallel.Workers != 0 {
 		c.rangeInt("parallel.workers", r.Parallel.Workers, 1, 64)
@@ -309,4 +310,14 @@ func (c *checker) profileTables(p *Project) {
 // ProfileLangs are the languages of [profile.<lang>] (the first profiles, D-135).
 func ProfileLangs() map[string]bool {
 	return map[string]bool{"go": true, "typescript": true, "python": true}
+}
+
+func (c *checker) run(r Run) {
+	if d := r.SilentAfter.D(); d != 0 && (d < time.Minute || d > 24*time.Hour) {
+		c.bad("run.silent_after", "%s out of range [1m, 24h] (0 switches it off)", d)
+	}
+	if d := r.SilentBashGrace.D(); d < 0 || d > 24*time.Hour {
+		c.bad("run.silent_bash_grace", "%s out of range [0, 24h]", d)
+	}
+	c.rangeInt("run.keep_ok_streams", r.KeepOKStreams, 0, 10_000)
 }

@@ -113,6 +113,10 @@ keys:
   - { key: session_git.email,                         file: runtime.toml, type: string,      default: "owner", source: D-082, note: "须为 noreply 地址（privguard P4）" }
   # foremand 的 loopback HTTP（D-140）：GET /health 与 /lifecycle/*，供 keeper 使用；状态与命令接口只在 Unix socket
   - { key: api.listen,                                file: runtime.toml, type: string,      default: "127.0.0.1:27740", source: D-140, note: "host:port，host 只允许 127.0.0.1（或 localhost）；keeper 内置的 foreman 声明从这里推出 health 与 lifecycle 的 URL；端口被占用则 foremand 拒绝启动" }
+  # Run 生命周期（D-141）
+  - { key: run.silent_after,                          file: runtime.toml, type: duration,    default: "15m",   source: D-141, note: "会话的 stdout.log 这么久没有新事件视为静默并被终止、重新开一个会话；0 关闭静默检测" }
+  - { key: run.silent_bash_grace,                     file: runtime.toml, type: duration,    default: "5m",    source: D-141, note: "末条事件是带 timeout 参数的未完成 Bash tool_use 时，静默期限取 timeout + 本值与 silent_after 中较大者" }
+  - { key: run.keep_ok_streams,                       file: runtime.toml, type: int,         default: "20",    source: D-141, note: "保留最近这么多个正常结束（outcome ok）的 Run 的 stdout.log（FOREMAN_HOME/runs-ok/），用于校准阈值；0 不保留" }
   # roles.toml（role.<name>.<键>；未列出的 角色×键 组合取 unset）
   - { key: role.intake.model,                         file: roles.toml,   type: string,   default: "sonnet", source: "skills.yaml, D-065" }
   - { key: role.planner.model,                        file: roles.toml,   type: string,   default: "opus",   source: skills.yaml }

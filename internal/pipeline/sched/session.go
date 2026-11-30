@@ -24,6 +24,11 @@ func (s *Scheduler) driveSession(ctx context.Context, stage SessionStage, job Se
 	if err != nil {
 		return model.Event{}, false, err
 	}
+	defer func() {
+		if done {
+			s.forgetSilent(job.RunID)
+		}
+	}()
 	switch p.Phase {
 	case recover.NotStarted:
 		if _, err := os.Stat(filepath.Join(job.RunDir, "result.json")); err == nil {
@@ -53,6 +58,9 @@ func (s *Scheduler) watchSession(ctx context.Context, stage SessionStage, job Se
 	if err := s.recordPid(ctx, job.RunID, p.Pid); err != nil {
 		return model.Event{}, false, err
 	}
+	if last, silent := s.silent(job, now); silent { // D-141 2
+		return s.endSilent(ctx, stage, job, last)
+	}
 	if p.Since.IsZero() || now.Sub(p.Since) < stage.Timeout() {
 		return model.Event{}, false, nil
 	}
@@ -77,6 +85,9 @@ func (s *Scheduler) collectExited(ctx context.Context, stage SessionStage, job S
 		<-h.Done() // already exited: waiting only lets the reaper finish
 		exited = h
 	}
+	if again, err := s.rerunAfterAPIError(ctx, stage, job); again || err != nil { // D-141 3
+		return model.Event{}, false, err
+	}
 	ev, err := stage.Collect(ctx, job, exited, false)
 	return ev, err == nil, err
 }
@@ -98,6 +109,7 @@ func (s *Scheduler) startSession(ctx context.Context, stage SessionStage, job Se
 		if errors.Is(err, recover.ErrLockExists) {
 			return model.Event{}, false, nil // another start is in flight
 		}
+		s.runFailed(ctx, job, "launch", nil, err.Error()) // D-141 4
 		return model.Event{}, false, err
 	}
 	s.mu.Lock()

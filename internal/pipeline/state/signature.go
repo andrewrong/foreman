@@ -65,6 +65,10 @@ func FailureSignature(failingTests []string, logTail string) string {
 	return name + ": " + FailureReason(logTail)
 }
 
+// Redact is privguard.Redact, for the scheduler: failure text that leaves the
+// process (a Run note, the owner's report) is redacted first.
+func Redact(s string) string { return privguard.Redact(s) }
+
 // FailureLine is one recorded check failure of a requirement.
 type FailureLine struct {
 	ID, StepID, Signature, Reason string

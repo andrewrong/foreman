@@ -28,7 +28,7 @@ func outcomeOf(name string) string {
 		return "review_changes"
 	case model.EventSpecConflict, model.EventForemanDefect: // no run outcome of its own: the note says foreman_defect
 		return "spec_conflict"
-	case model.EventInfra, model.EventDeadlinePassed:
+	case model.EventInfra, model.EventDeadlinePassed, model.EventSessionSilent:
 		return "infra"
 	case model.EventBadResult:
 		return "bad_result"
@@ -80,6 +80,9 @@ func (s *Scheduler) endRun(ctx context.Context, runID string, ev model.Event) er
 // detail, so that what the session said about an unusable result shows in
 // status, the issue log and the rescuer notebook.
 func runNote(ev model.Event) string {
+	if ev.Name == model.EventSessionSilent {
+		return ev.Detail // the next Run of the step is told (Brief.Hint)
+	}
 	if ev.Name == model.EventBadResult && ev.Detail != "" {
 		if ev.Note == "" {
 			return ev.Detail

@@ -43,6 +43,7 @@ dims:
     infra:           { cap: 6, reset: [any_non_infra_result] }
     access_denied:   { cap: 1, reset: [never] }
     rescues:         { cap: 2, reset: [never] }
+    silent:          { cap: 1, reset: [never], note: "D-141 ②：会话静默被终止的次数；第 1 次重新开一个会话，第 2 次交给 rescuer；rescuer retry 时 grant_one" }
     ci_extensions:   { cap: 12, reset: [l1_pass, l1_fail], note: "waiting(ci) 延长 deadline 的次数；只在 35m deadline 到期时由 reconciler 发出 ci_progress/lease_wait，12 × 35m ≈ 7h" }
     merge_waits:     { cap: 6, reset: [merged], note: "running(merge) 延长 deadline 的次数" }
     rereviews:       { cap: 2, reset: [never], note: "S46 增量 review 的次数" }
@@ -143,7 +144,7 @@ step_table:
   - { id: S18, from: { state: waiting, reason: access, stages: [code, review], types: work }, event: deadline_passed, guard: { counter: { name: infra, is: at_cap } }, to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H7", record_resume_stage] }
   - { id: S19, from: { state: waiting, reason: hold, stages: all, types: all }, event: hold_released, to: { state: queued, stage: resume_stage } }
   - { id: S20, from: { state: waiting, reason: hold, stages: all, types: all }, event: hold_drop,     to: { state: dropped } }
-  - { id: S21, from: { state: waiting, reason: rescue, stages: all, types: all }, event: rescue_decision, guard: { decision: retry },     to: { state: queued, stage: first_stage }, effects: ["grant_one:check_fail,review_rounds,merge_conflict", inject_guidance], note: "grant_one：对每个计数 c 取 min(c, cap − 1)，只给已触顶的计数多一轮，不抬高未触顶的计数（ACR-31）" }
+  - { id: S21, from: { state: waiting, reason: rescue, stages: all, types: all }, event: rescue_decision, guard: { decision: retry },     to: { state: queued, stage: first_stage }, effects: ["grant_one:check_fail,review_rounds,merge_conflict,silent", inject_guidance], note: "grant_one：对每个计数 c 取 min(c, cap − 1)，只给已触顶的计数多一轮，不抬高未触顶的计数（ACR-31）" }
   - { id: S22, from: { state: waiting, reason: rescue, stages: all, types: all }, event: rescue_decision, guard: { decision: drop_step }, to: { state: dropped } }
   - { id: S23, from: { state: waiting, reason: rescue, stages: all, types: all }, event: rescue_decision, guard: { decision: replan },    to: { state: waiting, reason: hold }, effects: ["req_hold:replan", record_resume_stage] }
   - { id: S24, from: { state: waiting, reason: rescue, stages: all, types: all }, event: rescue_decision, guard: { decision: ask_owner }, to: { state: waiting, reason: hold }, effects: ["req_hold:owner", record_resume_stage] }
@@ -214,6 +215,10 @@ step_table:
   - { id: S81, from: { state: running, stages: [code, review], types: work }, event: access_request, guard: { counter: { name: access_denied, is: at_cap } },           to: { state: waiting, reason: hold }, effects: ["req_hold:replan", record_resume_stage], note: "被拒后再次申请 → 视为 spec 与环境冲突，重新规划" }
   - { id: S82, from: { state: running, stages: [code, review], types: work }, event: access_request, guard: { counter: { name: access_denied, is: below }, req_counter: { name: access_requests, is: at_cap } }, to: { state: escalate }, note: "同一需求访问申请次数到上限（含反复申请已自动批准的 R1）：交给 rescuer 判断是否缺资源或方案错误" }
 
+  # ---- 会话静默（D-141 ②）----
+  - { id: S84, from: { state: running, stages: [code, review], types: all }, event: session_silent, guard: { counter: { name: silent, is: below } },  to: { state: queued, stage: same }, effects: ["inc:silent"], note: "reconciler 发现会话在静默期限内没有新事件，终止进程组后发出本事件；重新派发的 Run 的 context.md 带一行提示（上次静默在哪里），会话分支上已有的提交保留。test:silent-session-restarted-with-hint" }
+  - { id: S85, from: { state: running, stages: [code, review], types: all }, event: session_silent, guard: { counter: { name: silent, is: at_cap } }, to: { state: escalate }, note: "同一步骤第二次静默：交给 rescuer。test:second-silent-session-goes-to-rescue" }
+
   # ---- foreman 缺陷（D-138 ②）----
   - { id: S83, from: { state: running, stages: all, types: all }, event: foreman_defect, to: { state: waiting, reason: hold }, effects: ["req_hold:foreman", record_resume_stage], note: "会话在结果中声明 foreman_defect（coder、reviewer）：需求进入 hold=foreman，不耗任何重试计数；恢复后该步骤回到当前阶段重做。test:foreman-defect-holds-requirement" }
 
@@ -228,8 +233,8 @@ escalate:
 # 明确忽略的组合（只记日志）。smcheck：任何未命中行且未被忽略的组合都报错。
 ignored:
   - { states: [done, dropped], events: all }
-  - { states: [queued], events: [foreman_defect, guardrail_hit, ci_progress, needs_rereview, lease_wait, deps_done, dep_dropped, lease_granted, access_granted, access_denied, hold_released, hold_drop, fix_done, fix_dropped, rescue_decision, rescue_failed, l1_pass, l1_fail, run_ok, check_pass, check_fail, review_approve, review_changes, merge_back_conflict, merged, merge_conflict, spec_conflict, infra, bad_result, budget_exceeded, access_request] }
-  - { states: [waiting], events: [foreman_defect, guardrail_hit, needs_rereview, dispatch, run_ok, check_pass, check_fail, review_approve, review_changes, merge_back_conflict, merged, merge_conflict, spec_conflict, infra, bad_result, budget_exceeded, access_request] }
+  - { states: [queued], events: [foreman_defect, guardrail_hit, ci_progress, needs_rereview, lease_wait, deps_done, dep_dropped, lease_granted, access_granted, access_denied, hold_released, hold_drop, fix_done, fix_dropped, rescue_decision, rescue_failed, l1_pass, l1_fail, run_ok, check_pass, check_fail, review_approve, review_changes, merge_back_conflict, merged, merge_conflict, spec_conflict, infra, bad_result, budget_exceeded, access_request, session_silent] }
+  - { states: [waiting], events: [foreman_defect, guardrail_hit, needs_rereview, dispatch, run_ok, check_pass, check_fail, review_approve, review_changes, merge_back_conflict, merged, merge_conflict, spec_conflict, infra, bad_result, budget_exceeded, access_request, session_silent] }
   - { states: [running], events: [dispatch, deps_done, dep_dropped, lease_granted, access_granted, access_denied, hold_released, hold_drop, fix_done, fix_dropped, rescue_decision, rescue_failed, l1_pass], note: "lease_wait 只在 running(merge) 有行，其它 running 配置按 running_foreign_result 忽略；running(merge) 内部等待 L1 由 reconciler 处理，l1_pass 不触发转移" }
   - { note: "waiting 下不属于该 reason 的出口事件（如 waiting(quota) 收到 deps_done）忽略", rule: waiting_foreign_exit }
   - { note: "running 下不适用于该阶段/类型的结果事件（如 running(code) 收到 review_approve）记为 bad_result 由 reconciler 处理，表中忽略", rule: running_foreign_result }
@@ -304,6 +309,8 @@ req_hold:
 
 reconciler:   # TX-1 的外部动作；每项都必须幂等
   - { when: "running(code|review)，Run 无存活进程且无结果", action: "启动会话：foremand 先在运行目录以 O_EXCL 创建 launch.lock，再 fork 启动器（foreman run-session，setsid）；启动器在 exec 会话前写 pid.json（pid、start_time），之后 foremand 才把 pid 写入 Run", idempotency: "恢复时：有 pid.json → 以 pid + start_time 判存活；有 launch.lock 无 pid.json 且 lock 早于 60s → 视为启动失败，删除 lock 后重启；lock 在 60s 内 → 等待。同一运行目录永远只有一个会话（GEM-6）" }
+  - { when: "running(code|review)，会话存活但 stdout.log 在静默期限内（run.silent_after，默认 15m；末条事件是带 timeout 参数的未完成 Bash tool_use 时取 timeout + run.silent_bash_grace 与 silent_after 中较大者）没有增长（D-141 ②）", action: "终止进程组，读入已写的结果；没有结果文件则发 session_silent（detail 为 previous attempt went silent after <末条事件摘要>），由 S84/S85 重新派发或升级。planner、rescuer、intake 会话静默时按超时处理（infra / planner_failed / rescue_failed）", idempotency: "run_id；静默计时器只在内存中，foremand 重启后从重启时刻重新计" }
+  - { when: "running(*)，进程已退出、没有结果文件，且 stdout.log 的最终 result 事件是可重试的 API 错误（D-141 ③）", action: "把本次的 stdout.log、stderr.log 改名留存，在同一个 Run 里重新启动会话一次（运行目录 relaunch.json 记次数）；第二次仍如此则按原流程（bad_result / infra）", idempotency: "relaunch.json 记录 api 次数，同一 Run 至多一次" }
   - { when: "running(*)，进程已退出且有 result.json", action: "校验并读入，发出对应事件", idempotency: "run_id（PP-3）" }
   - { when: "running(check)", action: "在集成目录中检出会话仓库 head（经禁钩子 fetch，D-045）后于沙箱内跑 L0（lint 命令与 L1 workflow 相同，test:l0-covers-l1）；再执行当前步骤 verify ∈ {test, command} 的验收条目（argv 须在只读白名单内），与 coder 自报结果比对，不一致即 check_fail（ACR-09、ACR-10）", idempotency: "run_id + head sha" }
   - { when: "waiting(ci) 或 running(merge)，L1 结论为失败", action: "先分类：job 结论 cancelled、退出码 137、没有失败的测试、或同样的失败在 base 最近一次 run 也出现 → 用 OP-09 重跑失败的 job 一次，不发事件；重跑仍失败才发 l1_fail（ACR-10）", idempotency: "每个 head sha 最多重跑一次（记录在 PR 行）" }
