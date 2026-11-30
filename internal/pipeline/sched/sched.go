@@ -75,6 +75,10 @@ type Deps struct {
 	// global circuit breaker). Running sessions are not interrupted.
 	Halted func() bool
 
+	// Watch configures the Run lifecycle (D-141): silence, API-error reruns,
+	// failure reports and kept streams. The zero value switches it all off.
+	Watch RunWatch
+
 	// Logf, if set, receives failures that do not stop a requirement (a
 	// remote branch that could not be deleted after the merge, D-094).
 	Logf func(format string, args ...any)
@@ -103,6 +107,8 @@ type Scheduler struct {
 	leases map[string]*gate.Lease // step id -> lease held while the step runs
 	procs  map[string]Proc        // run id -> session started by this process
 	polls  map[string]*pollRec    // step id -> GitHub poll throttle (pollthrottle.go)
+
+	silentRecs map[string]*silentRec // run id -> what was seen of its stream (runwatch.go); guarded by mu
 
 	dr *lifecycle.Drafts // the inbox and the owner's intake; built by index
 	pl lifecycle.Planning

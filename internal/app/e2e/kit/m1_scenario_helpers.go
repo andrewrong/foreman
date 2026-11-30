@@ -274,6 +274,13 @@ func NewScenario(t *testing.T) *Scenario { return NewScenarioSeeded(t, Seed) }
 // NewScenarioSeeded is newScenario with another requirement and step set.
 func NewScenarioSeeded(t *testing.T, seedFn func(*testing.T, *app.App, clock.Clock)) *Scenario {
 	t.Helper()
+	return NewScenarioTuned(t, seedFn, nil)
+}
+
+// NewScenarioTuned is NewScenarioSeeded with a last look at the Config before
+// the daemon is composed (tune may be nil).
+func NewScenarioTuned(t *testing.T, seedFn func(*testing.T, *app.App, clock.Clock), tune func(*app.Config)) *Scenario {
+	t.Helper()
 	f := NewFixture(t)
 	s := &Scenario{T: t, F: f, Clk: clock.NewFake(time.Unix(1_800_000_000, 0)), Q: NewScriptQueue(t)}
 	gh, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
@@ -288,6 +295,9 @@ func NewScenarioSeeded(t *testing.T, seedFn func(*testing.T, *app.App, clock.Clo
 	cfg.Models = map[string]string{"coder": "sonnet", "reviewer": "opus"}
 	cfg.ScriptFor = s.Q.Pick
 	cfg.Guardrails = RepoGuardrails(t)
+	if tune != nil {
+		tune(&cfg)
+	}
 	s.Cfg = cfg
 	app, err := app.Compose(context.Background(), cfg)
 	if err != nil {

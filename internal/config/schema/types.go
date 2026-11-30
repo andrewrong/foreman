@@ -61,6 +61,15 @@ type Runtime struct {
 	Sandbox    Sandbox     `toml:"sandbox"`     // D-080, D-081
 	SessionGit SessionGit  `toml:"session_git"` // D-082
 	API        API         `toml:"api"`         // D-140
+	Run        Run         `toml:"run"`         // D-141
+}
+
+// Run holds the Run lifecycle thresholds of D-141: how long a session may be
+// silent, and how many streams of Runs that ended well are kept.
+type Run struct {
+	SilentAfter     Duration `toml:"silent_after"`      // 0 switches silence detection off
+	SilentBashGrace Duration `toml:"silent_bash_grace"` // added to a pending Bash timeout
+	KeepOKStreams   int      `toml:"keep_ok_streams"`   // 0 keeps none
 }
 
 // API is the loopback HTTP of foremand that keeper talks to (D-140): /health

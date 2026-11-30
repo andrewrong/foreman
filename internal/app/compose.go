@@ -54,6 +54,8 @@ type Config struct {
 	// zero means the stage defaults.
 	SessionTimeout  time.Duration
 	SessionMaxTurns int
+	// Run is the Run lifecycle configuration (run.*, D-141).
+	Run schema.Run
 
 	Clock clock.Clock
 	// LockWait is how long Compose retries the FOREMAN_HOME lock when
@@ -170,6 +172,7 @@ type App struct {
 
 	log        *slog.Logger      // nil: lines go to LoopOptions.Out
 	issues     *failure.IssueLog // the foreman issue log (D-105 1)
+	systemic   *failure.Systemic // reports failures that several Runs share (D-141 4)
 	breaker    *failure.Breaker  // the global circuit breaker (D-110 1); nil in tests that do not look at it
 	healthBusy atomic.Bool
 	// Onboard holds the results of the privacy onboarding checks (OB-4..OB-8);

@@ -97,6 +97,7 @@ func (s *Scheduler) reconcileStep(ctx context.Context, st stepRow) (bool, error)
 	if err := s.endRun(ctx, run.ID, *ev); err != nil {
 		return true, err
 	}
+	s.failedEvent(ctx, run, st, *ev)
 	if lease := s.takeLease(st.ID); lease != nil {
 		if err := s.settle(ctx, lease); err != nil {
 			return true, err
@@ -354,6 +355,11 @@ func (s *Scheduler) removeRunFiles(runID, outcome string) error {
 	if outcome != "ok" { // D-108: keep the evidence of a failed Run before it goes
 		if err := recover.KeepFailedRun(s.d.Home, runID, s.d.Clock.Now()); err != nil {
 			s.logf("keep evidence of failed run %s: %v", runID, err)
+		}
+	}
+	if outcome == "ok" && s.d.Watch.KeepOK > 0 { // D-141 5: calibration material
+		if err := recover.KeepOKStream(s.d.Home, runID, s.d.Clock.Now(), s.d.Watch.KeepOK); err != nil {
+			s.logf("keep stream of run %s: %v", runID, err)
 		}
 	}
 	err := recover.RemoveRunDir(s.d.Home, runID)

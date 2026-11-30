@@ -99,6 +99,7 @@ type Brief struct {
 	OpenFindings             []FindingLine
 	Diff                     string // reviewers only
 	Guidance                 string // coder only: the rescuer guidance injected into the step (inject_guidance)
+	Hint                     string // both roles: the previous Run of the step went silent and was ended (D-141 2)
 }
 
 // MergeBack is the squash merge a reviewer's approval of a build or fix step

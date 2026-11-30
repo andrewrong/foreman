@@ -1,0 +1,110 @@
+package failure
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/pipeline/sched"
+)
+
+// Systemic failures (D-141 4). One Run failing says little; two different
+// Runs failing with the same failure signature (D-138) within a few minutes
+// say that something under all of them is broken, like the 2026-11-30 16:29
+// launch failure that went unnoticed for an hour and a half. The owner gets
+// one message per signature. Nothing is halted: this only reports, and it
+// leaves /health, the breaker and dispatch alone.
+const (
+	systemicWindow = 10 * time.Minute // failures this close together count as one incident
+	systemicQuiet  = time.Hour        // a notified signature is quiet this long before it may notify again
+	systemicRuns   = 2                // distinct Runs that make an incident
+	maxExcerpt     = 300              // runes of the last error put in the message
+)
+
+// Systemic finds failure signatures that several Runs share.
+type Systemic struct {
+	// Send delivers the message to the owner (the notify path); nil keeps it
+	// to the log.
+	Send func(ctx context.Context, text string) error
+	Logf func(format string, args ...any)
+
+	wg       sync.WaitGroup // sends in flight
+	mu       sync.Mutex
+	recent   map[string][]sched.RunFailure // signature -> failures inside the window, one per Run
+	lastSeen map[string]time.Time          // signature -> its latest failure
+	notified map[string]bool
+}
+
+// Wait blocks until the notices sent so far are delivered (tests, shutdown).
+func (s *Systemic) Wait() { s.wg.Wait() }
+
+// Observe is sched.RunWatch.Failed. The notice goes out in the background: a
+// slow Telegram must not hold up the scheduler's Tick.
+func (s *Systemic) Observe(ctx context.Context, f sched.RunFailure) {
+	text := s.record(f)
+	if text == "" {
+		return
+	}
+	if s.Send == nil {
+		s.logf("systemic failure (not sent, notify is off): %s", text)
+		return
+	}
+	ctx = context.WithoutCancel(ctx) // the Tick that saw the failure may end before the send does
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		if err := s.Send(ctx, text); err != nil {
+			s.logf("systemic failure notice not sent: %v", err)
+		}
+	}()
+}
+
+func (s *Systemic) logf(format string, args ...any) {
+	if s.Logf != nil {
+		s.Logf(format, args...)
+	}
+}
+
+// record notes f and returns the message to send when f completes an incident
+// that was not reported yet.
+func (s *Systemic) record(f sched.RunFailure) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.recent == nil {
+		s.recent, s.lastSeen, s.notified = map[string][]sched.RunFailure{}, map[string]time.Time{}, map[string]bool{}
+	}
+	sig := f.Signature
+	if prev, ok := s.lastSeen[sig]; ok && f.At.Sub(prev) >= systemicQuiet {
+		delete(s.notified, sig) // a new incident of the same signature
+	}
+	s.lastSeen[sig] = f.At
+	var keep []sched.RunFailure
+	for _, o := range s.recent[sig] {
+		if f.At.Sub(o.At) <= systemicWindow && o.RunID != f.RunID {
+			keep = append(keep, o)
+		}
+	}
+	keep = append(keep, f)
+	s.recent[sig] = keep
+	if len(keep) < systemicRuns || s.notified[sig] {
+		return ""
+	}
+	s.notified[sig] = true
+	return systemicText(sig, keep, f.Detail)
+}
+
+// systemicText is the owner's message (Chinese, D-141 4).
+func systemicText(sig string, runs []sched.RunFailure, lastErr string) string {
+	var list []string
+	for _, r := range runs {
+		list = append(list, fmt.Sprintf("%s（步骤 %s，%s）", r.RunID, r.StepID, r.Role))
+	}
+	excerpt := strings.Join(strings.Fields(lastErr), " ")
+	if r := []rune(excerpt); len(r) > maxExcerpt {
+		excerpt = string(r[:maxExcerpt]) + "…"
+	}
+	return fmt.Sprintf("系统性失败：%d 分钟内有 %d 个不同的 Run 以同一签名失败。\n签名：%s\n涉及的 Run：%s\n最近一条错误：%s\n只是通知，没有暂停派发；请检查 foreman 或环境。",
+		int(systemicWindow/time.Minute), len(runs), sig, strings.Join(list, "、"), excerpt)
+}

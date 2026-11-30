@@ -128,7 +128,7 @@ func (w workspaceAdapter) Diff(ctx context.Context, d sched.DiffSpec) string {
 // briefInput converts the scheduler's Brief to the input of context.md.
 func briefInput(b sched.Brief) ctxmd.Input {
 	in := ctxmd.Input{Role: b.Role, Constitution: b.Constitution, Goal: b.Goal, Boundaries: b.Boundaries,
-		StepID: b.StepID, StepGoal: b.StepGoal, Diff: b.Diff, Guidance: b.Guidance}
+		StepID: b.StepID, StepGoal: b.StepGoal, Diff: b.Diff, Guidance: b.Guidance, Hint: b.Hint}
 	for _, a := range b.Outcome {
 		in.Outcome = append(in.Outcome, ctxmd.Acc(a))
 	}

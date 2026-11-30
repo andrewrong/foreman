@@ -57,6 +57,7 @@ type Input struct {
 	LastFailure  *Failure  // coder only
 	Attempts     []Attempt // coder only: earlier coder Runs of the step, newest first
 	Guidance     string    // rescuer guidance injected into the next Run; coder only
+	Hint         string    // the previous Run of the step went silent and was ended (D-141 2); both roles
 	OpenFindings []FindingLine
 	Resources    []string // access.yaml context_pack_section
 	Files        []string // relevant paths, listed by the program
@@ -102,6 +103,10 @@ func Render(in Input) string {
 		step = append(step, fmt.Sprintf("- %s: %s", a.ID, a.EARS))
 	}
 	section("Current step "+in.StepID, step...)
+
+	if in.Hint != "" {
+		section("About the previous attempt", in.Hint+". Commits already on the session branch are kept. Avoid whatever made it hang.")
+	}
 
 	if !reviewer {
 		var lines []string
