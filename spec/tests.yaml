@@ -452,6 +452,7 @@ not_testable_or_v2:
 - 'D-023 (phase: v2)'
 - 'D-028 (none: 交付流程，记录在 docs/reviews/)'
 - 'D-122 (none: 提示词规则，模型行为无法用确定性测试判定；诊断器落地时补测试)'
+- 'D-123 (none: 分类与详略由提示词约束；结构化问题对象（类别字段 A–F、程序校验）作为后续任务)'
 not_in_code:
 - test:acceptance-executed-in-check
 - test:access-request-routing
