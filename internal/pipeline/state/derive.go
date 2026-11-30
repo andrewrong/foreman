@@ -4,23 +4,21 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
-	"slices"
-	"strings"
 
+	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
 // Derived says which derived trigger of state-machine.yaml derived_triggers
-// Derive fired.
-type Derived string
+// Derive fired; the type and the pure derivation live in package decide.
+type Derived = decide.Derived
 
 // The derived triggers Derive evaluates.
 const (
-	DerivedNone      Derived = ""
-	DerivedReplan    Derived = "DT-1" // an outcome no done step covers: replan_trigger
-	DerivedIntegrate Derived = "DT-2" // create_integrate_steps
+	DerivedNone      = decide.DerivedNone
+	DerivedReplan    = decide.DerivedReplan
+	DerivedIntegrate = decide.DerivedIntegrate
 )
 
 // Derive evaluates DT-1 and DT-2 for one requirement (the reconciler checks
@@ -72,48 +70,10 @@ func derivation(ctx context.Context, q execer, reqID string) (Derived, *model.St
 	if err := json.Unmarshal([]byte(spec), &sp); err != nil {
 		return DerivedNone, nil, err
 	}
-	covered := map[string]bool{}
-	var doneIDs, touches []string
-	work, openIntegrate := 0, false
-	for _, s := range steps {
-		switch {
-		case s.typ == "integrate":
-			if s.state == "done" {
-				return DerivedNone, nil, nil
-			}
-			openIntegrate = openIntegrate || s.state != "dropped"
-		case s.state != "done" && s.state != "dropped":
-			return DerivedNone, nil, nil // a work step is still open
-		default:
-			work++
-		}
-		if s.typ != "integrate" && s.state == "done" {
-			doneIDs = append(doneIDs, s.id)
-			touches = append(touches, s.touches...)
-			for _, a := range s.acceptance {
-				covered[a] = true
-			}
-		}
+	views := make([]decide.DeriveStep, len(steps))
+	for i, s := range steps {
+		views[i] = decide.DeriveStep{ID: s.id, Type: s.typ, State: s.state, Touches: s.touches, Acceptance: s.acceptance}
 	}
-	// A dropped requirement (drop_all_steps) has nothing left to derive; one
-	// without any work step is the planner's business.
-	if status != string(model.StatusSubmitted) || hold != HoldNone || dropped.String != "" || work == 0 {
-		return DerivedNone, nil, nil
-	}
-	var missing, all []string
-	for _, o := range sp.Outcome {
-		all = append(all, o.ID)
-		if !covered[o.ID] {
-			missing = append(missing, o.ID)
-		}
-	}
-	if len(missing) > 0 {
-		return DerivedReplan, &model.Step{Goal: fmt.Sprintf("outcome %s is not covered by any done step", strings.Join(missing, ", "))}, nil
-	}
-	if openIntegrate {
-		return DerivedNone, nil, nil
-	}
-	slices.Sort(touches)
-	return DerivedIntegrate, &model.Step{ReqID: reqID, Type: model.StepIntegrate, Goal: "integrate " + reqID,
-		Acceptance: all, Touches: slices.Compact(touches), DependsOn: doneIDs}, nil
+	d, step := decide.Derivation(reqID, status, hold, dropped.String, sp, views)
+	return d, step, nil
 }

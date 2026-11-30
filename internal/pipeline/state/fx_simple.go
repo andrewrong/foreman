@@ -4,9 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
@@ -54,16 +52,6 @@ func (c *txc) counterMap(name string) (m map[string]int, limit int, err error) {
 	return nil, 0, fmt.Errorf("unknown counter %q", name)
 }
 
-func splitList(arg string) []string {
-	var out []string
-	for _, p := range strings.Split(arg, ",") {
-		if p = strings.TrimSpace(p); p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
 func fxInc(c *txc, arg string) error {
 	m, _, err := c.counterMap(arg)
 	if err != nil {
@@ -74,7 +62,7 @@ func fxInc(c *txc, arg string) error {
 }
 
 func fxGrantOne(c *txc, arg string) error {
-	for _, name := range splitList(arg) {
+	for _, name := range decide.SplitList(arg) {
 		m, limit, err := c.counterMap(name)
 		if err != nil {
 			return err
@@ -85,12 +73,12 @@ func fxGrantOne(c *txc, arg string) error {
 }
 
 func fxReset(c *txc, arg string) error {
-	names := splitList(arg)
+	names := decide.SplitList(arg)
 	if arg == "ask.cause_counter" {
 		if c.ask == nil {
 			return nil // owner_retry with no open ask: nothing to clear
 		}
-		names = splitList(c.ask.cause)
+		names = decide.SplitList(c.ask.cause)
 	}
 	for _, name := range names {
 		if name == "budget" { // H4: resume adds one original budget
@@ -204,23 +192,11 @@ func fxRecordResumeStage(c *txc, _ string) error {
 	return nil
 }
 
-// parseDays parses "7d" style durations; other durations use time.ParseDuration.
-func parseDays(arg string) (time.Duration, error) {
-	if n, ok := strings.CutSuffix(arg, "d"); ok {
-		days, err := strconv.Atoi(n)
-		if err != nil || days < 1 {
-			return 0, fmt.Errorf("bad duration %q", arg)
-		}
-		return time.Duration(days) * 24 * time.Hour, nil
-	}
-	return time.ParseDuration(arg)
-}
-
 func fxExtendDeadline(c *txc, arg string) error {
 	if c.step == nil || c.inReq { // requirement level (H18): the hold deadline
 		dur := c.e.cfg.Deadlines.Parked
 		if arg != "" {
-			d, err := parseDays(arg)
+			d, err := decide.ParseDays(arg)
 			if err != nil {
 				return err
 			}

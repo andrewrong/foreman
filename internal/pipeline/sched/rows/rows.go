@@ -1,6 +1,8 @@
 // Package rows holds the plain row types the scheduler reads from work.db and
 // the pure guard computations over them (deps, fix outcome, single_step). It
-// never writes: only internal/pipeline/state does (C-01).
+// never writes: only internal/pipeline/state does (C-01). It also holds the
+// ports the scheduler asks of stages, the workspace and the forge (ports.go,
+// project.go, runwatch.go) and the read queries (query.go).
 package rows
 
 import (

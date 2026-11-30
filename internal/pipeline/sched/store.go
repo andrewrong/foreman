@@ -3,83 +3,11 @@ package sched
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 
 	rw "github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 )
-
-// stepsIn lists steps in the given state ordered by requirement priority,
-// then requirement id and seq, so P0 work dispatches first.
-func (s *Scheduler) stepsIn(ctx context.Context, state string) ([]stepRow, error) {
-	var out []stepRow
-	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT s.id, s.req_id, s.seq, s.type, s.goal, s.state, s.stage, s.reason, s.acceptance, s.depends_on, s.deadline, s.last_reviewed_sha, s.fix_for, s.counters
-			FROM steps s JOIN requirements r ON r.id = s.req_id
-			WHERE s.state = ? AND r.status = 'submitted' ORDER BY r.priority, s.req_id, s.seq`, state)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			st, err := rw.ScanStep(rows)
-			if err != nil {
-				return err
-			}
-			if s.serves(st.ReqID) { // a requirement of a removed project file waits
-				out = append(out, st)
-			}
-		}
-		return rows.Err()
-	})
-	return out, err
-}
-
-func (s *Scheduler) loadReq(ctx context.Context, id string) (reqRow, error) {
-	var r reqRow
-	var spec string
-	var session sql.NullString
-	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT id, priority, branch, hold, session_repo, spec, budget_tokens, budget_extensions
-			FROM requirements WHERE id = ?`, id).Scan(&r.ID, &r.Priority, &r.Branch, &r.Hold, &session, &spec, &r.BudgetTokens, &r.BudgetExtensions)
-	})
-	if err != nil {
-		return r, err
-	}
-	r.SessionRepo = session.String
-	return r, json.Unmarshal([]byte(spec), &r.Spec)
-}
-
-func (s *Scheduler) loadStep(ctx context.Context, id string) (stepRow, error) {
-	var st stepRow
-	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		var err error
-		st, err = rw.ScanStep(tx.QueryRowContext(ctx, `SELECT `+rw.StepColumns+` FROM steps WHERE id = ?`, id))
-		return err
-	})
-	return st, err
-}
-
-func (s *Scheduler) stepsOf(ctx context.Context, reqID string) ([]stepRow, error) {
-	var out []stepRow
-	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT `+rw.StepColumns+` FROM steps WHERE req_id = ? ORDER BY seq`, reqID)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			st, err := rw.ScanStep(rows)
-			if err != nil {
-				return err
-			}
-			out = append(out, st)
-		}
-		return rows.Err()
-	})
-	return out, err
-}
 
 // overBudget is the guard budget (H4): cumulative usage above twice the
 // requirement budget (budget 0 means unlimited), or cumulative model cost far
@@ -133,89 +61,34 @@ func (s *Scheduler) withFailures(ctx context.Context, r reqRow, ask *state.AskCo
 	return ask, nil
 }
 
-// currentRun returns the newest Run of a step that has not ended.
+func (s *Scheduler) stepsIn(ctx context.Context, state string) ([]stepRow, error) {
+	return rw.StepsIn(ctx, s.d.DB, state, s.serves)
+}
+
+func (s *Scheduler) loadReq(ctx context.Context, id string) (reqRow, error) {
+	return rw.LoadReq(ctx, s.d.DB, id)
+}
+
+func (s *Scheduler) loadStep(ctx context.Context, id string) (stepRow, error) {
+	return rw.LoadStep(ctx, s.d.DB, id)
+}
+
+func (s *Scheduler) stepsOf(ctx context.Context, reqID string) ([]stepRow, error) {
+	return rw.StepsOf(ctx, s.d.DB, reqID)
+}
+
 func (s *Scheduler) currentRun(ctx context.Context, stepID string) (runRow, bool, error) {
-	var r runRow
-	var model sql.NullString
-	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT id, role, status, model FROM runs
-			WHERE step_id = ? AND status IN ('pending', 'running') ORDER BY started_at DESC, id DESC LIMIT 1`, stepID).
-			Scan(&r.ID, &r.Role, &r.Status, &model)
-	})
-	r.Model = model.String
-	if err == sql.ErrNoRows {
-		return r, false, nil
-	}
-	return r, err == nil, err
+	return rw.CurrentRun(ctx, s.d.DB, stepID)
 }
 
-// lastCheckFailure returns the open kind=check finding of a step (ACR-01).
 func (s *Scheduler) lastCheckFailure(ctx context.Context, stepID string) (tests []string, tail string, ok bool, err error) {
-	var ft, lt string
-	err = s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT failing_tests, log_tail FROM findings
-			WHERE scope = ? AND kind = 'check' AND status = 'open' ORDER BY CAST(SUBSTR(id, 2) AS INTEGER) DESC LIMIT 1`, stepID).Scan(&ft, &lt)
-	})
-	if err == sql.ErrNoRows {
-		return nil, "", false, nil
-	}
-	if err != nil {
-		return nil, "", false, err
-	}
-	if err := json.Unmarshal([]byte(ft), &tests); err != nil {
-		return nil, "", false, err
-	}
-	return tests, lt, true, nil
+	return rw.LastCheckFailure(ctx, s.d.DB, stepID)
 }
 
-// priorAttempts returns the last two ended coder Runs of the step, newest
-// first (D-111). Run ids are r<base36 seq>, so length then text orders them.
-func (s *Scheduler) priorAttempts(ctx context.Context, stepID string) (out []Attempt, err error) {
-	err = s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT COALESCE(outcome, ''), COALESCE(note, '') FROM runs
-			WHERE step_id = ? AND role = 'coder' AND status = 'ended'
-			ORDER BY LENGTH(id) DESC, id DESC LIMIT 2`, stepID)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var a Attempt
-			if err := rows.Scan(&a.Outcome, &a.Note); err != nil {
-				return err
-			}
-			out = append(out, a)
-		}
-		return rows.Err()
-	})
-	return out, err
+func (s *Scheduler) priorAttempts(ctx context.Context, stepID string) ([]Attempt, error) {
+	return rw.PriorAttempts(ctx, s.d.DB, stepID)
 }
 
-// openReviewFindings returns the step's open kind=review findings, oldest first.
 func (s *Scheduler) openReviewFindings(ctx context.Context, stepID string) ([]FindingLine, error) {
-	var out []FindingLine
-	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id, severity, location, problem, close_when FROM findings
-			WHERE scope = ? AND kind = 'review' AND status = 'open' ORDER BY CAST(SUBSTR(id, 2) AS INTEGER)`, stepID)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var f FindingLine
-			var loc sql.NullString
-			if err := rows.Scan(&f.ID, &f.Severity, &loc, &f.Problem, &f.CloseWhen); err != nil {
-				return err
-			}
-			var l struct {
-				Path string `json:"path"`
-				Line int    `json:"line"`
-			}
-			_ = json.Unmarshal([]byte(loc.String), &l)
-			f.Location = fmt.Sprintf("%s:%d", l.Path, l.Line)
-			out = append(out, f)
-		}
-		return rows.Err()
-	})
-	return out, err
+	return rw.OpenReviewFindings(ctx, s.d.DB, stepID)
 }

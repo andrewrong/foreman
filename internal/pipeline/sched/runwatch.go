@@ -12,37 +12,6 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
-// RunWatch configures the Run lifecycle (D-141): silent sessions, the rerun
-// after a retryable API error, failure reports and kept streams. The zero
-// value switches all of it off.
-type RunWatch struct {
-	// SilentAfter is how long stdout.log may stay unchanged; zero disables
-	// silence detection. BashGrace is added to the timeout of a pending Bash
-	// call, which may legitimately keep the stream quiet for that long.
-	SilentAfter, BashGrace time.Duration
-	// Activity reads what a live session's stream shows (the harness adapter).
-	Activity func(runDir string) (model.Activity, error)
-	// RetryableEnd says whether a session that left no result ended on a
-	// retryable API error (the harness adapter); reason is the error line.
-	RetryableEnd func(runDir string) (reason string, ok bool)
-	// KeepOK is how many streams of Runs that ended well are kept (D-141 5).
-	KeepOK int
-	// Failed, if set, is told about every Run that failed or could not be
-	// started, to find failures the Runs share (D-141 4).
-	Failed func(ctx context.Context, f RunFailure)
-}
-
-// RunFailure is one failed Run: Signature is the failure signature of D-138
-// and Detail the error text it was made from.
-type RunFailure struct {
-	RunID, StepID, Role, Signature, Detail string
-	At                                     time.Time
-}
-
-// SilentNotePrefix starts the note of a Run that was ended for going silent;
-// the next Run of the step is told the rest (Brief.Hint).
-const SilentNotePrefix = "previous attempt went silent after "
-
 // silentRec is what the scheduler has seen of one live session's stream.
 type silentRec struct {
 	size   int64     // size of stdout.log when last looked at

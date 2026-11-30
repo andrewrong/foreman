@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
@@ -126,7 +127,7 @@ func insertStepTx(ctx context.Context, tx *sql.Tx, clk clock.Clock, s model.Step
 	}
 	var deadline any
 	if state == "queued" {
-		deadline = fmtTime(clk.Now().Add(defaultQueued))
+		deadline = fmtTime(clk.Now().Add(decide.DefaultQueued))
 	}
 	counters := map[string]int(s.Counters)
 	if counters == nil {

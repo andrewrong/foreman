@@ -24,7 +24,7 @@ func (s *Scheduler) plan(ctx context.Context) (bool, error) {
 	if !s.anyPlan() {
 		return false, nil
 	}
-	runs, err := s.planning().OpenRuns(ctx, func(reqID string) bool { p := s.pj(reqID); return p != nil && p.Plan != nil && p.open() })
+	runs, err := s.planning().OpenRuns(ctx, func(reqID string) bool { p := s.pj(reqID); return p != nil && p.Plan != nil && p.Open() })
 	if err != nil {
 		return false, err
 	}

@@ -27,7 +27,7 @@ func (s *Scheduler) intake(ctx context.Context) (bool, error) {
 	if !s.anyIntake() || reply == nil {
 		return false, nil
 	}
-	started, err := dr.StartRuns(ctx, func(reqID string) bool { p := s.pj(reqID); return p != nil && p.Intake != nil && p.open() }, s.d.IntakeModel)
+	started, err := dr.StartRuns(ctx, func(reqID string) bool { p := s.pj(reqID); return p != nil && p.Intake != nil && p.Open() }, s.d.IntakeModel)
 	if err != nil {
 		return started, err
 	}
