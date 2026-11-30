@@ -89,6 +89,11 @@ func (m *smMachine) act(name string, ticks bool, f func(rt *rapid.T)) func(*rapi
 		for _, v := range after.reqs {
 			m.seen["req "+v]++
 		}
+		for _, a := range w.applied[napplied:] {
+			if !a.out.Ignored {
+				m.seen["row "+a.out.RowID]++
+			}
+		}
 		bad := w.checkSnap(after, m.spec, ticks)
 		bad = append(bad, w.checkApplied(before, after, w.applied[napplied:], name)...)
 		bad = append(bad, w.problems[nproblems:]...)
@@ -415,8 +420,8 @@ func (m *smMachine) stuck(sn smSnap) string {
 		}
 		parked := hold == state.HoldParked
 		if hold == state.HoldOwner || hold == state.HoldForeman {
-			for _, a := range sn.asks {
-				parked = parked || a == "open"
+			for ask, a := range sn.asks {
+				parked = parked || (a == "open" && sn.askOf[ask] == id) // a hold with nothing asked about it is not parked
 			}
 		}
 		if !parked {

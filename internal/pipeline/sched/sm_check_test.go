@@ -31,6 +31,7 @@ type smSnap struct {
 	reqs  map[string]string // id -> status/hold
 	runs  []smRun
 	asks  map[string]string // id -> status
+	askOf map[string]string // id -> requirement
 }
 
 func (st smStep) config() string {
@@ -56,7 +57,7 @@ func each(tx *sql.Tx, query string, fn func(sc *sql.Rows) error) error {
 }
 
 func (w *smWorld) snap() (smSnap, error) {
-	sn := smSnap{steps: map[string]smStep{}, reqs: map[string]string{}, asks: map[string]string{}}
+	sn := smSnap{steps: map[string]smStep{}, reqs: map[string]string{}, asks: map[string]string{}, askOf: map[string]string{}}
 	err := w.stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
 		return errors.Join(
 			each(tx, `SELECT id, type, state, COALESCE(stage, ''), COALESCE(reason, ''), COALESCE(deadline, ''), counters FROM steps ORDER BY id`,
@@ -84,10 +85,10 @@ func (w *smWorld) snap() (smSnap, error) {
 				sn.runs = append(sn.runs, r)
 				return err
 			}),
-			each(tx, `SELECT id, status FROM asks ORDER BY id`, func(sc *sql.Rows) error {
-				var id, v string
-				err := sc.Scan(&id, &v)
-				sn.asks[id] = v
+			each(tx, `SELECT id, status, req_id FROM asks ORDER BY id`, func(sc *sql.Rows) error {
+				var id, v, req string
+				err := sc.Scan(&id, &v, &req)
+				sn.asks[id], sn.askOf[id] = v, req
 				return err
 			}))
 	})
@@ -178,7 +179,7 @@ func (w *smWorld) checkLeases(sn smSnap) []string {
 		found := false
 		for _, r := range sn.runs {
 			live := r.status == "pending" || r.status == "running" || (smTolerateKilling && (r.status == "killing" || r.status == "killed"))
-			if live && (r.id == key || r.step == key) {
+			if live && (r.id == key || (r.step == key && r.role != "rescuer")) { // a rescuer's lease is kept under its run id
 				owners[r.id] = append(owners[r.id], key)
 				found = true
 			}
@@ -262,10 +263,15 @@ func (w *smWorld) checkApplied(before, after smSnap, applied []smApplied, action
 		req := id[:strings.Index(id, "/")]
 		// 4: only Transition changes state; a change is either one it reported or
 		// the fan-out of a requirement transition (HOLD-1, owner answers).
-		if !explained[id] && !holdMoved[req] && action != "answer" {
+		if !explained[id] && !holdMoved[req] {
 			bad = append(bad, fmt.Sprintf("I4: step %s moved %s -> %s in %q without a Transition", id, b.config(), st.config(), action))
 		}
-		if last, ok := cur[id]; explained[id] && ok && last.config() != st.config() && !holdMoved[req] && action != "answer" {
+		// 5: an owner answer lifts the hold and resumes the step where the hold was
+		// set (an acknowledged privguard refusal is re-checked, not coded again).
+		if action == "answer" && b.state == "waiting" && b.reason == "hold" && st.state == "queued" && st.stage != b.stage {
+			bad = append(bad, fmt.Sprintf("I5: the owner's answer resumed %s at %s, the hold was set at %s", id, st.stage, b.stage))
+		}
+		if last, ok := cur[id]; explained[id] && ok && last.config() != st.config() && !holdMoved[req] {
 			bad = append(bad, fmt.Sprintf("I4: step %s is %s but the last Transition said %s", id, st.config(), last.config()))
 		}
 	}

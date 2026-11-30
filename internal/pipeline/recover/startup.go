@@ -148,7 +148,7 @@ type Deps struct {
 type Report struct {
 	Checks []Check
 	// Leases are the reservations re-adopted from Runs that were pending or
-	// running at the crash, by step id (a planner Run has no step: by run id).
+	// running at the crash, by step id (a planner or rescuer Run: by run id, D-163).
 	// sched takes them over.
 	Leases map[string]*gate.Lease
 }
