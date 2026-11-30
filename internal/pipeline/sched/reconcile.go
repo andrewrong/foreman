@@ -71,9 +71,9 @@ func (s *Scheduler) reconcileStep(ctx context.Context, st stepRow) (bool, error)
 	if err != nil {
 		return false, err
 	}
-	if s.halted() && (st.State == "waiting" || st.Stage == "merge") {
-		// Drain or breaker (D-148, D-151): a Run of foremand's own (ci_watch, merge) has no process to wait for,
-		// so it goes back to pending and is driven again once the hold lifts or the daemon restarts.
+	if s.halted() && (st.State == "waiting" || st.Stage == "merge" || st.Stage == "check") {
+		// Drain or breaker (D-148, D-151, D-163): a Run of foremand's own (ci_watch, merge, an L0 left running by
+		// a first error) has no process to wait for: back to pending, driven again once the hold lifts or on restart.
 		return true, s.setRunStatus(ctx, run.ID, "running", "pending")
 	}
 	s.logRunStart(run, st.ReqID, st.ID)
