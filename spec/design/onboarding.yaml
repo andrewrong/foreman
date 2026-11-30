@@ -1,4 +1,4 @@
-# 项目接入流程（D-128）。一个项目只有在下面全部检查通过后才被服务：调度器不为它派任何会话、不推送、不开 PR。
+# 项目接入流程（D-129）。一个项目只有在下面全部检查通过后才被服务：调度器不为它派任何会话、不推送、不开 PR。
 # 检查由 foremand 执行（启动时、项目配置变化时、每天一次），结果写入 global.db，foreman status 与 Telegram 按项目列出未通过项。
 # 现有项目（optdesk、foreman-sandbox）同样适用；tracking_only 项目只检查标注了 tracking 的项。
 schema: foreman.onboarding/1
