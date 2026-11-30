@@ -274,6 +274,9 @@ tests:
   covers:
   - C-01
   - D-070
+- name: test:outbound-text-requires-checked
+  covers:
+  - D-126
 - name: test:pr-body-must-match
   covers:
   - D-100
@@ -307,6 +310,9 @@ tests:
   covers:
   - D-050
   - D-056
+- name: test:push-refused-on-private-diff
+  covers:
+  - D-126
 - name: test:quota-all-windows-gate
   covers:
   - D-051
@@ -476,7 +482,9 @@ not_in_code:
 - test:guardrail-reviewer-metric-split
 - test:l0-covers-l1
 - test:nightly-flaky-rerun
+- test:outbound-text-requires-checked
 - test:profile-selected-by-extension
+- test:push-refused-on-private-diff
 - test:selfupdate-rollback
 - test:tracking-only-req-done-from-trailer
 - test:web-no-github-import

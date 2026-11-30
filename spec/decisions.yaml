@@ -848,3 +848,9 @@ decisions:
     statement: "只跟踪项目的需求\"完成\"不走状态机（E-REQ 不持有状态，状态机没有无步骤需求到终态的转移）：foremand 每小时 fetch 一次被跟踪分支（与 D-119 节流同一量级），把带 Req: <需求 id> trailer 的提交记入 work.db 表 tracked_done(req_id, sha, committed_at)；foreman status、每日简报与 web 读这张表判定完成。简报的费用改为\"昨天\"与\"本周\"（09:00 发出时\"今天\"只有 9 小时，没有意义）"
     enforced_by: "test:tracking-only-req-done-from-trailer"
     status: active
+
+  - id: D-126
+    date: 2026-11-30
+    statement: "（owner 2026-11-30：隐私必须自动、走程序）所有出站通道在离开本机前由程序过 privguard（P2、P4 与项目本地敏感词表（D-124 ④）），不靠模型自觉。2026-11-30 核查：dev/v1 上 privguard 只用于 Redact（日志、findings 进 context），会话分支推送的 diff 与提交信息、PR 文本、Telegram 消息均未扫描（被管项目只有推送后的 CI gitleaks）。① 推送：foremand 推送会话分支与集成分支前扫描 base..head 新增行与提交元数据；命中则拒绝推送，记一条 check finding（文件:行、规则 id，不含命中内容）交给 coder 修复，按 check 失败重试计数。② PR 标题、正文与评论：命中行替换为占位，pr.body_must_match 必需行被替换时按其检查失败。③ Telegram：所有出站消息（提问、intake 回复、通知、简报）命中行替换为占位。④ foreman status 等 CLI 输出同 ③。⑤ 类型强制：forge 的写操作与 Telegram 发送只接受 privguard.Checked，该类型只能由 privguard 的扫描或脱敏函数构造；新增出站通道不经它即编译失败"
+    enforced_by: "test:push-refused-on-private-diff；test:outbound-text-requires-checked"
+    status: active
