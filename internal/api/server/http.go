@@ -67,6 +67,10 @@ type Source struct {
 	// Health returns the status lines of the projects whose health check
 	// failed (D-104); nil when none.
 	Health func() []string
+	// Config returns the configuration lines of status (D-161): the revision
+	// in force, a refused edit, files that wait for a restart; nil when the
+	// daemon follows no config files.
+	Config func() []string
 	// Issues returns the open foreman issues (D-105 1), Chinese lines; nil
 	// when none.
 	Issues func() []string
@@ -133,6 +137,9 @@ func (s Source) Snapshot(ctx context.Context) (Status, error) {
 	}
 	if s.Issues != nil {
 		st.Issues = s.Issues()
+	}
+	if s.Config != nil {
+		st.Config = s.Config()
 	}
 	if s.Breaker != nil {
 		st.Breaker = s.Breaker()

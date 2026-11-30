@@ -147,6 +147,15 @@ tests:
 - name: test:config-owner-keys-required
   covers:
   - D-074
+- name: test:config-reload-applies-project-key
+  covers:
+  - D-161
+- name: test:config-reload-flags-restart-keys
+  covers:
+  - D-161
+- name: test:config-reload-rejects-invalid-edit
+  covers:
+  - D-161
 - name: test:config-revision-rollback
   covers:
   - D-022
@@ -579,6 +588,15 @@ tests:
 - name: test:rescuer-runs-and-decides
   covers:
   - D-112
+- name: test:restart-command-queues-keeper-restart
+  covers:
+  - D-161
+- name: test:restart-drains-then-restarts-same-version
+  covers:
+  - D-161
+- name: test:restart-gives-up-at-drain-deadline
+  covers:
+  - D-161
 - name: test:restart-recovery
   covers:
   - D-011
@@ -769,6 +787,9 @@ tests:
   - D-057
   - D-060
   - D-151
+- name: test:status-shows-config-revision
+  covers:
+  - D-161
 - name: test:status-shows-daemon-state
   covers:
   - D-095

@@ -132,3 +132,20 @@ func TestStatusShowsDrain(t *testing.T) {
 		t.Fatalf("status drain: %+v", d)
 	}
 }
+
+// test:status-shows-config-revision (D-161): status carries the configuration
+// lines the daemon reports (revision in force, files waiting for a restart).
+func TestStatusShowsConfigRevision(t *testing.T) {
+	home := t.TempDir()
+	now := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+	writeBeat(t, home, now)
+	lines := []string{"配置 revision：7", "配置已改，需重启生效（foreman restart）：runtime.toml"}
+	src := Source{Work: newWork(t), Clock: clock.NewFake(now), Home: home, Loc: time.UTC, Config: func() []string { return lines }}
+	st, err := src.Snapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Config) != 2 || st.Config[0] != lines[0] || st.Config[1] != lines[1] {
+		t.Fatalf("status config: %v", st.Config)
+	}
+}

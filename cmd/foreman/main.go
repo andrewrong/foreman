@@ -16,6 +16,7 @@ import (
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/app"
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 )
 
@@ -35,10 +36,10 @@ type command func(args []string, stdout, stderr io.Writer) int
 func commands() map[string]command {
 	return map[string]command{"version": runVersion, "daemon": runDaemon, "status": runStatus,
 		"resume": runResume, "cancel": runCancel, "resume-all": runResumeAll, "req": runReq, "onboard": runOnboard,
-		"keeper": runKeeper, "deploy": runDeploy, "result": runResult}
+		"keeper": runKeeper, "deploy": runDeploy, "restart": runRestart, "result": runResult}
 }
 
-const usage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all | req add <project> <title> | onboard <project> | keeper | deploy <service> [commit] | result check <result.json>"
+const usage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all | req add <project> <title> | onboard <project> | keeper | deploy <service> [commit] | restart [service] | result check <result.json>"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
@@ -134,6 +135,31 @@ func runDeploy(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintf(stdout, "已提交 %s 的部署请求；结果见 foreman status 或 keeper 的输出\n", args[0])
+	return 0
+}
+
+// runRestart is `foreman restart [service]` (D-161): restart a service, by
+// default foremand, on the version it runs, through the keeper's drain path
+// (never kill foremand directly, D-140).
+func runRestart(args []string, stdout, stderr io.Writer) int {
+	service := deploy.SelfName
+	if len(args) > 1 || (len(args) == 1 && args[0] == "") {
+		fmt.Fprintln(stderr, "usage: foreman restart [service]")
+		return 2
+	}
+	if len(args) == 1 {
+		service = args[0]
+	}
+	home := os.Getenv("FOREMAN_HOME")
+	if home == "" {
+		fmt.Fprintln(stderr, "foreman restart: FOREMAN_HOME is not set")
+		return 1
+	}
+	if err := RequestRestart(home, service); err != nil {
+		fmt.Fprintf(stderr, "foreman restart: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "已提交 %s 的重启请求：keeper 会先让它排空、做完手头的 Run，再重启并检查健康；结果见 foreman status 或 keeper 的输出\n", service)
 	return 0
 }
 

@@ -33,7 +33,7 @@ declaration:
     - { key: settle_ignore_health, rule: "新增：部署判定只看进程存活、不看健康接口（pyside：IB 网关未登录时健康接口失败，不能算部署失败）" }
 
 deploy:
-  trigger: "foreman 合并某项目的 PR 后（合并阶段成功的事件），对该仓库 deploy=auto 的服务按 deploy_paths 判定；也可 foreman deploy <服务> [提交] 手动触发（owner）"
+  trigger: "foreman 合并某项目的 PR 后（合并阶段成功的事件），对该仓库 deploy=auto 的服务按 deploy_paths 判定；也可 foreman deploy <服务> [提交] 手动触发（owner）；foreman restart [服务]（默认 foreman）在当前版本上重启：不构建，其余同下（drain、settle、失败回到上一个成功版本、resume，D-161）。不得直接给 foremand 发信号来重启"
   steps:
     - "构建工作区：<FOREMAN_HOME>/keeper/build/<仓库>，git 工作区复用（fetch + checkout 到目标提交），增量构建"
     - "share_build 的服务对同一提交只构建一次"

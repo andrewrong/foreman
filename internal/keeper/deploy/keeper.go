@@ -26,6 +26,10 @@ type Request struct {
 	Service string   `json:"service,omitempty"`
 	SHA     string   `json:"sha,omitempty"`
 	Manual  bool     `json:"manual,omitempty"`
+	// Restart asks for a restart of Service on its current version
+	// (`foreman restart`, D-161): same drain, health check and resume as a
+	// deploy, no build.
+	Restart bool `json:"restart,omitempty"`
 }
 
 func inbox(home string) string { return filepath.Join(home, "keeper", "inbox") }
@@ -193,6 +197,10 @@ func (k *Keeper) handle(ctx context.Context, r Request, m map[string]*services.S
 		s := m[r.Service]
 		if s == nil {
 			k.notify("foreman deploy：没有声明的服务 %s", r.Service)
+			return
+		}
+		if r.Restart {
+			k.Dep.Restart(ctx, s) // leaves a deploy that waits for CI alone
 			return
 		}
 		k.after(ctx, k.Dep.Deploy(ctx, []*services.Service{s}, r.SHA, true), m)

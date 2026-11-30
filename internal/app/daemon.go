@@ -16,6 +16,7 @@ import (
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/app/logging"
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/config/revision"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/harness/claude"
@@ -142,6 +143,13 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	defer closeLog.Close()
 	cfg.Log = log
 	cfg.LockWait = lockWait
+	var rl *revision.Reloader // created once the database is open; PR keys follow the files (D-161)
+	cfg.PRLive = func(p string) (string, []string) {
+		if rl == nil {
+			return eff.Projects[p].PR.BodyAppend, eff.Projects[p].PR.BodyMustMatch
+		}
+		return rl.PR(p)
+	}
 	cfg.Logf = func(format string, args ...any) { log.Warn(fmt.Sprintf(format, args...)) }
 	app, err := Compose(ctx, cfg)
 	if err != nil {
@@ -149,6 +157,15 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	}
 	defer app.Close()
 	notify, nc, err := app.SetupNotify(cfg)
+	if err != nil {
+		return fail(err)
+	}
+	rl, err = revision.NewReloader(ctx, revision.New(app.Stores.Global, home, cfg.Clock), eff, func(text string) {
+		log.Info(text)
+		if notify != nil {
+			_ = notify.sendText(ctx, text)
+		}
+	})
 	if err != nil {
 		return fail(err)
 	}
@@ -180,7 +197,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	}
 	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Alive: ProcAlive, Startup: func() []string { return startup }, Health: app.HealthLines, Issues: app.IssueLines, Resources: app.ResourceStatus,
 		Breaker: app.breaker.Reason, Resume: app.Resume, Cancel: app.Cancel, ResumeAll: app.ResumeAll, Onboard: app.OnboardCommand, OnboardLines: app.OnboardLines,
-		ReqAdd: app.AddRequirement, Tracking: app.TrackingProjects, Keeper: app.keeperHooks(notify, home), Lifecycle: app.LifecycleHooks(cfg.Clock)}
+		ReqAdd: app.AddRequirement, Tracking: app.TrackingProjects, Keeper: app.keeperHooks(notify, home), Lifecycle: app.LifecycleHooks(cfg.Clock), Config: rl.StatusLines}
 	// The first signal ends the loop; stop() then restores the default
 	// action, so a second one kills the process at once.
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
@@ -204,7 +221,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 			log.Error(fmt.Sprintf("service api: %v", err))
 		}
 	}()
-	if err := app.Serve(ctx, cfg, LoopOptions{Tick: tick, Out: io.Discard}); err != nil {
+	if err := app.Serve(ctx, cfg, LoopOptions{Tick: tick, Out: io.Discard, OnTick: func(bool, error) { rl.Tick(ctx) }}); err != nil {
 		return fail(err)
 	}
 	return 0

@@ -114,8 +114,10 @@ type Config struct {
 	// language profiles (D-135; nil only in unit tests, which keep l0 as given).
 	Profile  map[string]model.ProfileOverride
 	Profiles []model.Profile
-	// PRBodyAppend is pr.body_append (D-101).
+	// PRBodyAppend is pr.body_append (D-101). PRLive, when set, gives the
+	// current values of a project's two PR keys and takes precedence (D-161).
 	PRBodyAppend string
+	PRLive       func(project string) (bodyAppend string, mustMatch []string)
 	// LocalBind is access.local_bind (D-103): sessions and L0 may bind
 	// loopback ports.
 	LocalBind bool
