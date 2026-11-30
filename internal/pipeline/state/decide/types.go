@@ -193,6 +193,7 @@ type escRow struct {
 
 type ignoreEntry struct {
 	States    []string
+	Reasons   []string
 	Events    []string
 	AllEvents bool
 	Rule      string

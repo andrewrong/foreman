@@ -35,6 +35,12 @@ dims:
   running_stages:
     work: [code, check, review]
     integrate: [review, merge]
+  outcome_classes:   # 结果类别（totality，D-151）：每个活动配置对每一类都必须至少有一行非忽略的出口，否则必须列入 no_outcome 并写明原因；每个事件恰属一类
+    ok:      [dispatch, run_ok, check_pass, review_approve, merged, l1_pass, deps_done, lease_granted, access_granted, fix_done, hold_released, rescue_decision, ci_progress, lease_wait, access_denied]
+    fail:    [check_fail, review_changes, merge_back_conflict, merge_conflict, l1_fail, needs_rereview, guardrail_hit, spec_conflict, access_request, dep_dropped, fix_dropped, budget_exceeded, foreman_defect]
+    error:   [infra, bad_result, session_silent, rescue_failed]
+    timeout: [deadline_passed]
+    halt:    [drop, hold_drop]
   counters:   # 步骤级
     check_fail:      { cap: 3, reset: [check_pass], note: "rescuer retry 时 grant_one" }
     review_rounds:   { cap: 2, reset: [never], note: "rescuer retry 时 grant_one" }
@@ -130,18 +136,18 @@ step_table:
   - { id: S06, from: { state: queued, stages: [review], types: all }, event: dispatch, guard: { hold: none, budget: ok, deps: done, lease: ok },     to: { state: running, stage: same }, effects: ["create_run:reviewer"] }
   - { id: S07, from: { state: queued, stages: [check], types: [integrate] }, event: dispatch, guard: { hold: none, budget: ok, deps: done, lease: ok }, to: { state: waiting, reason: ci }, effects: ["create_run:ci_watch"] }
   - { id: S08, from: { state: queued, stages: [merge], types: [integrate] }, event: dispatch, guard: { hold: none, budget: ok, deps: done, lease: ok }, to: { state: running, stage: same }, effects: ["create_run:merge"], note: "lease 含 local/slots/merge/<repo>、github/base-health/<repo>、github/content-create；合并槽持有到 merged 或 Run 结束" }
-  - { id: S09, from: { state: queued, stages: all, types: all }, event: deadline_passed,                                                to: { state: queued, stage: same }, effects: [alert_starved, extend_deadline], note: "排队超过 24h：告警并计入改进指标；出口仍是 dispatch" }
+  - { id: S09, from: { state: queued, stages: all, types: all }, event: deadline_passed,                                                to: { state: queued, stage: same }, effects: [alert_starved, extend_deadline], note: "排队超过 24h：告警并计入改进指标；出口仍是 dispatch", sender: pending }
 
   # ---- 等待的出口 ----
   - { id: S10, from: { state: waiting, reason: deps, stages: all, types: all }, event: deps_done,     to: { state: queued, stage: same } }
   - { id: S11, from: { state: waiting, reason: deps, stages: all, types: all }, event: dep_dropped,   to: { state: waiting, reason: hold }, effects: ["req_hold:replan", record_resume_stage] }
   - { id: S12, from: { state: waiting, reason: quota, stages: all, types: all }, event: lease_granted, to: { state: queued, stage: same } }
-  - { id: S13, from: { state: waiting, reason: quota, stages: all, types: all }, event: deadline_passed, to: { state: queued, stage: same } }
-  - { id: S14, from: { state: waiting, reason: infra, stages: all, types: all }, event: deadline_passed, to: { state: queued, stage: same } }
+  - { id: S13, from: { state: waiting, reason: quota, stages: all, types: all }, event: deadline_passed, to: { state: queued, stage: same }, sender: sched.wake }
+  - { id: S14, from: { state: waiting, reason: infra, stages: all, types: all }, event: deadline_passed, to: { state: queued, stage: same }, sender: sched.wake }
   - { id: S15, from: { state: waiting, reason: access, stages: [code, review], types: work }, event: access_granted, to: { state: queued, stage: same } }
   - { id: S16, from: { state: waiting, reason: access, stages: [code, review], types: work }, event: access_denied,  to: { state: queued, stage: same }, effects: ["inc:access_denied", inject_denial] }
-  - { id: S17, from: { state: waiting, reason: access, stages: [code, review], types: work }, event: deadline_passed, guard: { counter: { name: infra, is: below } },  to: { state: waiting, reason: infra }, effects: ["inc:infra"] }
-  - { id: S18, from: { state: waiting, reason: access, stages: [code, review], types: work }, event: deadline_passed, guard: { counter: { name: infra, is: at_cap } }, to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H7", record_resume_stage] }
+  - { id: S17, from: { state: waiting, reason: access, stages: [code, review], types: work }, event: deadline_passed, guard: { counter: { name: infra, is: below } },  to: { state: waiting, reason: infra }, effects: ["inc:infra"], sender: pending }
+  - { id: S18, from: { state: waiting, reason: access, stages: [code, review], types: work }, event: deadline_passed, guard: { counter: { name: infra, is: at_cap } }, to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H7", record_resume_stage], sender: pending }
   - { id: S19, from: { state: waiting, reason: hold, stages: all, types: all }, event: hold_released, to: { state: queued, stage: resume_stage } }
   - { id: S20, from: { state: waiting, reason: hold, stages: all, types: all }, event: hold_drop,     to: { state: dropped } }
   - { id: S21, from: { state: waiting, reason: rescue, stages: all, types: all }, event: rescue_decision, guard: { decision: retry },     to: { state: queued, stage: first_stage }, effects: ["grant_one:check_fail,review_rounds,merge_conflict,silent", inject_guidance], note: "grant_one：对每个计数 c 取 min(c, cap − 1)，只给已触顶的计数多一轮，不抬高未触顶的计数（ACR-31）" }
@@ -149,7 +155,7 @@ step_table:
   - { id: S23, from: { state: waiting, reason: rescue, stages: all, types: all }, event: rescue_decision, guard: { decision: replan },    to: { state: waiting, reason: hold }, effects: ["req_hold:replan", record_resume_stage] }
   - { id: S24, from: { state: waiting, reason: rescue, stages: all, types: all }, event: rescue_decision, guard: { decision: ask_owner }, to: { state: waiting, reason: hold }, effects: ["req_hold:owner", record_resume_stage] }
   - { id: S27, from: { state: waiting, reason: rescue, stages: all, types: all }, event: rescue_decision, guard: { decision: foreman_defect }, to: { state: waiting, reason: hold }, effects: ["req_hold:foreman", record_resume_stage], note: "D-138 ②：救援会话判定原因在 foreman 控制的产物上" }
-  - { id: S25, from: { state: waiting, reason: rescue, stages: all, types: all }, event: deadline_passed,                               to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H5", record_resume_stage] }
+  - { id: S25, from: { state: waiting, reason: rescue, stages: all, types: all }, event: deadline_passed,                               to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H5", record_resume_stage], sender: pending }
   - { id: S26, from: { state: waiting, reason: rescue, stages: all, types: all }, event: rescue_failed,                                 to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H5", record_resume_stage], note: "rescuer 会话 bad_result 或 infra" }
 
   # ---- integrate 的 CI 与 fix ----
@@ -160,8 +166,8 @@ step_table:
   - { id: S31c, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_fail, guard: { req_counter: { name: fix_steps, is: below }, repeat: held },  to: { state: waiting, reason: hold }, effects: ["reset:ci_extensions", "add_findings:check", "req_hold:foreman", record_resume_stage], note: "D-138 ②：foreman 修复后同一签名再次出现，回到 hold=foreman" }
   - { id: S31d, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_fail, guard: { req_counter: { name: fix_steps, is: below }, repeat: privacy },  to: { state: waiting, reason: hold }, effects: ["reset:ci_extensions", "add_findings:check", "req_hold:owner:H6", record_resume_stage], note: "D-142" }
   - { id: S32, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_fail, guard: { req_counter: { name: fix_steps, is: at_cap } }, to: { state: waiting, reason: hold }, effects: ["reset:ci_extensions", "add_findings:check", "req_hold:rescue", record_resume_stage] }
-  - { id: S33, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: deadline_passed, guard: { counter: { name: infra, is: below } },  to: { state: waiting, reason: infra }, effects: ["inc:infra"] }
-  - { id: S34, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: deadline_passed, guard: { counter: { name: infra, is: at_cap } }, to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H7", record_resume_stage] }
+  - { id: S33, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: deadline_passed, guard: { counter: { name: infra, is: below } },  to: { state: waiting, reason: infra }, effects: ["inc:infra"], sender: stage.integrate }
+  - { id: S34, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: deadline_passed, guard: { counter: { name: infra, is: at_cap } }, to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H7", record_resume_stage], sender: stage.integrate }
   - { id: S35, from: { state: waiting, reason: fix, stages: [check, review, merge], types: [integrate] }, event: fix_done,    to: { state: queued, stage: check } }
   - { id: S36, from: { state: waiting, reason: fix, stages: [check, review, merge], types: [integrate] }, event: fix_dropped, to: { state: waiting, reason: hold }, effects: ["req_hold:replan", record_resume_stage] }
 
@@ -207,8 +213,8 @@ step_table:
   - { id: S70, from: { state: running, stages: all, types: all }, event: spec_conflict,                                                        to: { state: waiting, reason: hold }, effects: ["req_hold:replan", record_resume_stage] }
   - { id: S71, from: { state: running, stages: all, types: all }, event: infra,           guard: { counter: { name: infra, is: below } },      to: { state: waiting, reason: infra }, effects: ["inc:infra"] }
   - { id: S72, from: { state: running, stages: all, types: all }, event: infra,           guard: { counter: { name: infra, is: at_cap } },     to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H7", record_resume_stage] }
-  - { id: S73, from: { state: running, stages: all, types: all }, event: deadline_passed, guard: { counter: { name: infra, is: below } },      to: { state: waiting, reason: infra }, effects: ["inc:infra", kill_run] }
-  - { id: S74, from: { state: running, stages: all, types: all }, event: deadline_passed, guard: { counter: { name: infra, is: at_cap } },     to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H7", kill_run, record_resume_stage] }
+  - { id: S73, from: { state: running, stages: all, types: all }, event: deadline_passed, guard: { counter: { name: infra, is: below } },      to: { state: waiting, reason: infra }, effects: ["inc:infra", kill_run], sender: pending }
+  - { id: S74, from: { state: running, stages: all, types: all }, event: deadline_passed, guard: { counter: { name: infra, is: at_cap } },     to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H7", kill_run, record_resume_stage], sender: pending }
   - { id: S75, from: { state: running, stages: all, types: all }, event: bad_result,      guard: { counter: { name: bad_result, is: below } }, to: { state: queued, stage: same }, effects: ["inc:bad_result"] }
   - { id: S76, from: { state: running, stages: all, types: all }, event: bad_result,      guard: { counter: { name: bad_result, is: at_cap } }, to: { state: escalate } }
   - { id: S77, from: { state: running, stages: all, types: all }, event: budget_exceeded,                                                      to: { state: escalate }, note: "budget_exceeded 上限为 1，第一次即升级" }
@@ -237,10 +243,28 @@ escalate:
 ignored:
   - { states: [done, dropped], events: all }
   - { states: [queued], events: [foreman_defect, guardrail_hit, ci_progress, needs_rereview, lease_wait, deps_done, dep_dropped, lease_granted, access_granted, access_denied, hold_released, hold_drop, fix_done, fix_dropped, rescue_decision, rescue_failed, l1_pass, l1_fail, run_ok, check_pass, check_fail, review_approve, review_changes, merge_back_conflict, merged, merge_conflict, spec_conflict, infra, bad_result, budget_exceeded, access_request, session_silent] }
-  - { states: [waiting], events: [foreman_defect, guardrail_hit, needs_rereview, dispatch, run_ok, check_pass, check_fail, review_approve, review_changes, merge_back_conflict, merged, merge_conflict, spec_conflict, infra, bad_result, budget_exceeded, access_request, session_silent] }
+  - { states: [waiting], events: [foreman_defect, guardrail_hit, needs_rereview, dispatch, run_ok, check_pass, check_fail, review_approve, review_changes, merge_back_conflict, merged, merge_conflict, spec_conflict, budget_exceeded, access_request], note: "waiting 下没有会话或结果事件" }
+  - { states: [waiting], reasons: [deps, quota, infra, access, rescue, hold, fix], events: [infra, bad_result, session_silent], note: "这些等待原因下没有 foremand 内的处理器在跑：rescue 的会话失败走 rescue_failed（S26），其余没有 Run" }
+  - { states: [waiting], reasons: [ci], events: [infra], note: "漏洞（D-151 第二步补行后删除本项）：waiting(ci) 的处理器出错时没有 infra 出口" }
+  - { states: [waiting], reasons: [ci], events: [bad_result, session_silent], note: "waiting(ci) 的处理器是程序（push、开 PR、轮询），不产生 bad_result 与 session_silent；它的错误是 infra" }
   - { states: [running], events: [dispatch, deps_done, dep_dropped, lease_granted, access_granted, access_denied, hold_released, hold_drop, fix_done, fix_dropped, rescue_decision, rescue_failed, l1_pass], note: "lease_wait 只在 running(merge) 有行，其它 running 配置按 running_foreign_result 忽略；running(merge) 内部等待 L1 由 reconciler 处理，l1_pass 不触发转移" }
   - { note: "waiting 下不属于该 reason 的出口事件（如 waiting(quota) 收到 deps_done）忽略", rule: waiting_foreign_exit }
   - { note: "running 下不适用于该阶段/类型的结果事件（如 running(code) 收到 review_approve）记为 bad_result 由 reconciler 处理，表中忽略", rule: running_foreign_result }
+
+# 结果类别的豁免（totality，D-151）：某配置对某一类没有出口时必须写在这里并说明原因；已有出口的配置列在这里是错误（smcheck），补上出口时必须删除对应项。
+# rows 项：deadline_passed 行的 sender 为 pending（代码里没有发送者），待 owner 审阅后接线；列表与行上的 sender: pending 必须一致。
+no_outcome:
+  - { from: { state: queued }, classes: [fail, error], reason: "排队中没有 Run，也没有处理器在跑，不会产生失败或错误结果" }
+  - { from: { state: waiting, reason: deps }, classes: [error, timeout], reason: "只等依赖步骤终止，无处理器、无期限（none_bounded）" }
+  - { from: { state: waiting, reason: fix }, classes: [error, timeout], reason: "只等 fix 步骤终止，无处理器、无期限（none_bounded）" }
+  - { from: { state: waiting, reason: hold }, classes: [fail, error, timeout], reason: "由表 B 保证终止（none_bounded）；hold 期间没有处理器在跑" }
+  - { from: { state: waiting, reason: quota }, classes: [fail, error], reason: "只等额度，没有 Run 与处理器" }
+  - { from: { state: waiting, reason: access }, classes: [fail, error], reason: "只等访问申请的回答，没有 Run 与处理器" }
+  - { from: { state: waiting, reason: rescue }, classes: [fail], reason: "rescuer 会话的失败走 error 类的 rescue_failed（S26），没有检查类的 fail" }
+  - { from: { state: waiting, reason: infra }, classes: [fail, error], reason: "退避等待中没有 Run 与处理器" }
+  - { from: { state: waiting, reason: infra }, classes: [ok], reason: "漏洞：退避期间没有手动出口，foreman resume 无法让已修好的原因立刻生效；D-151 补 step_resume（第二步）" }
+  - { from: { state: waiting, reason: ci }, classes: [error], reason: "漏洞：waiting(ci) 没有 infra 出口，push 或轮询失败时步骤永远停在 waiting(ci)；D-151 补 infra 行（第二步）" }
+  - { rows: [S09, S17, S18, S25, S73, S74, H12, H17, H18], classes: [timeout], reason: "deadline sender pending owner review：表里有行但代码里没有任何地方发出 deadline_passed" }
 
 # ---------------------------------------------------------------------------
 # B. Requirement hold 表
@@ -260,7 +284,7 @@ req_hold:
     - { id: H09, from: rescue, event: rescue_decision, guard: { decision: drop_requirement }, to: none,   effects: [drop_all_steps] }
     - { id: H10, from: rescue, event: rescue_decision, guard: { decision: ask_owner },        to: owner,  effects: [create_owner_ask] }
     - { id: H11, from: rescue, event: rescue_failed,                                          to: owner,  effects: ["create_owner_ask:H5"] }
-    - { id: H12, from: rescue, event: deadline_passed,                                        to: owner,  effects: ["create_owner_ask:H5"] }
+    - { id: H12, from: rescue, event: deadline_passed,                                        to: owner,  effects: ["create_owner_ask:H5"], sender: pending }
     - { id: H26, from: [none, replan, rescue], event: foreman_trigger,                        to: foreman, effects: [record_foreman_defect, "create_owner_ask:H1"], note: "D-138 ②：不检查任何上限，不消耗重试；询问为类别 F，选项 wait（推荐、默认）/ drop / workaround（仅当给出了绕过办法）；没有 deadline，不回答就保持暂停（不进入 parked）。test:foreman-defect-holds-requirement" }
     - { id: H27, from: rescue, event: rescue_decision, guard: { decision: foreman_defect }, to: foreman, effects: [record_foreman_defect, "create_owner_ask:H1"], note: "需求级救援判定 foreman 缺陷" }
     - { id: H28, from: foreman, event: owner_answer, guard: { foreman_answer: wait },       to: foreman, note: "等 foreman 修复：询问已回答，hold 不变，不再追问；新版本启动时仍会自动恢复一次" }
@@ -276,8 +300,8 @@ req_hold:
     - { id: H23, from: [owner, parked], event: owner_answer, guard: { answer: drop_step }, to: none, effects: [drop_held_step, release_steps, "set:parked=false"], note: "H7 的 [放弃该步骤]：只放弃引发 ask 的 work 步骤（ask.subject），需求继续，之后 DT-1 检查 outcome 覆盖。subject 为 integrate 步骤时 ask 不提供此选项（放弃 integrate 等于终止需求，选项为 [终止需求]，走 H16）；若仍收到则按 H16 处理" }
     - { id: H24, from: [none, replan, rescue, owner, parked, foreman], event: owner_drop, to: none, effects: [kill_runs, drop_all_steps, "set:parked=false"], note: "web/Telegram 的 [终止需求] 按钮（ACR-25）；drop_all_steps 同时写 dropped_reason" }
     - { id: H25, from: [owner, parked], event: owner_retry, to: none, effects: ["reset:ask.cause_counter", release_steps, "set:parked=false"], note: "[重试] 按钮，等同 resume" }
-    - { id: H17, from: owner,  event: deadline_passed,                                        to: parked, effects: ["set:parked=true", release_session_repo, notify], note: "D-036" }
-    - { id: H18, from: parked, event: deadline_passed,                                        to: parked, effects: [notify, "extend_deadline:7d"] }
+    - { id: H17, from: owner,  event: deadline_passed,                                        to: parked, effects: ["set:parked=true", release_session_repo, notify], note: "D-036", sender: pending }
+    - { id: H18, from: parked, event: deadline_passed,                                        to: parked, effects: [notify, "extend_deadline:7d"], sender: pending }
     - { id: H19, from: replan, event: replan_trigger,                                         to: replan, effects: [append_trigger_to_planner_input], note: "同一需求只有一个 planner 运行；新触发的原因并入其输入，若已启动则在 planner_ok 后再触发一次" }
     - { id: H20, from: rescue, event: rescue_trigger,                                         to: rescue, effects: [append_trigger_to_rescuer_input] }
   ignored:   # (hold, event) 组合中明确忽略的（只记日志）；smcheck 检查表 B 全覆盖

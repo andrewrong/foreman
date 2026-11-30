@@ -89,6 +89,7 @@ type Row struct {
 	Guard     guards
 	To        Target
 	Effects   []string
+	Sender    string // deadline_passed rows: the code that sends it, or "pending"
 }
 
 func (r *Row) UnmarshalYAML(n *yaml.Node) error {
@@ -101,12 +102,13 @@ func (r *Row) UnmarshalYAML(n *yaml.Node) error {
 		Guard   guards
 		To      Target
 		Effects []string
+		Sender  string
 	}
 	if err := n.Decode(&raw); err != nil {
 		return err
 	}
 	f := raw.From
-	*r = Row{raw.ID, raw.Event, f.State, f.Reason, f.Types, f.Stages, raw.Guard, raw.To, raw.Effects}
+	*r = Row{raw.ID, raw.Event, f.State, f.Reason, f.Types, f.Stages, raw.Guard, raw.To, raw.Effects, raw.Sender}
 	return nil
 }
 
@@ -121,6 +123,7 @@ type EscRow struct {
 // the rule-based entries (waiting_foreign_exit, running_foreign_result).
 type Ignore struct {
 	States    strs
+	Reasons   strs // waiting only: the entry applies to these reasons; nil means all
 	Events    strs
 	AllEvents bool `yaml:"-"`
 	Rule      string
@@ -136,9 +139,10 @@ type TypeDef struct {
 
 // WaitingReason is one dims.waiting_reasons entry; Stages is nil for "all".
 type WaitingReason struct {
-	Name   string
-	Types  strs
-	Stages strs
+	Name     string
+	Types    strs
+	Stages   strs
+	Deadline string
 }
 
 // Counter is a counter with its cap and the events that reset it.
@@ -162,6 +166,7 @@ type HoldRow struct {
 	Guard     guards
 	To        string
 	Effects   []string
+	Sender    string
 }
 
 // HoldEsc is one expansion of rescue_or_owner.
@@ -187,6 +192,8 @@ type Spec struct {
 	Rows             []Row
 	Escalate         []EscRow
 	Ignored          []Ignore
+	Classes          []Class
+	NoOutcome        []NoOutcome
 
 	HoldValues   []string
 	HoldRows     []HoldRow
@@ -203,11 +210,15 @@ type rawDoc struct {
 	Dims struct {
 		States, Terminal []string
 		Types            ordered[struct{ Stages []string }]
-		TypeGroups       ordered[[]string]                     `yaml:"type_groups"`
-		FirstStage       map[string]string                     `yaml:"first_stage"`
-		RunningStages    map[string][]string                   `yaml:"running_stages"`
-		WaitingReasons   ordered[struct{ Types, Stages strs }] `yaml:"waiting_reasons"`
-		Counters         ordered[struct {
+		TypeGroups       ordered[[]string]   `yaml:"type_groups"`
+		FirstStage       map[string]string   `yaml:"first_stage"`
+		RunningStages    map[string][]string `yaml:"running_stages"`
+		WaitingReasons   ordered[struct {
+			Types, Stages strs
+			Deadline      string
+		}] `yaml:"waiting_reasons"`
+		OutcomeClasses ordered[[]string] `yaml:"outcome_classes"`
+		Counters       ordered[struct {
 			Cap   int
 			Reset []string
 		}]
@@ -217,6 +228,7 @@ type rawDoc struct {
 	StepTable []Row `yaml:"step_table"`
 	Escalate  []EscRow
 	Ignored   []Ignore
+	NoOutcome []NoOutcome `yaml:"no_outcome"`
 	ReqHold   struct {
 		Values        []string
 		Table         []HoldRow
@@ -282,7 +294,7 @@ func Parse(data []byte) (*Spec, error) {
 		s.Types = append(s.Types, TypeDef{t.Name, t.V.Stages, d.Dims.RunningStages[grp], d.Dims.FirstStage[grp]})
 	}
 	for _, w := range d.Dims.WaitingReasons {
-		s.WaitingReasons = append(s.WaitingReasons, WaitingReason{w.Name, s.expand(w.V.Types), allOrNil(uniq(w.V.Stages))})
+		s.WaitingReasons = append(s.WaitingReasons, WaitingReason{w.Name, s.expand(w.V.Types), allOrNil(uniq(w.V.Stages)), w.V.Deadline})
 	}
 	for _, c := range d.Dims.Counters {
 		s.Counters = append(s.Counters, Counter{c.Name, c.V.Cap, c.V.Reset})
@@ -293,7 +305,12 @@ func Parse(data []byte) (*Spec, error) {
 	for _, e := range d.Dims.GuardEnums {
 		s.GuardEnums = append(s.GuardEnums, Enum{e.Name, e.V})
 	}
+	for _, c := range d.Dims.OutcomeClasses {
+		s.Classes = append(s.Classes, Class{c.Name, c.V})
+	}
+	s.NoOutcome = d.NoOutcome
 	s.normalize()
+	s.normalizeOutcome()
 	if err := s.checkDims(); err != nil {
 		return nil, err
 	}
@@ -457,7 +474,7 @@ func rowMatches(r *Row, cf Config) bool {
 func (s *Spec) isIgnored(cf Config, ev string) bool {
 	for _, ig := range s.Ignored {
 		if ig.States != nil {
-			if slices.Contains(ig.States, cf.State) && (ig.AllEvents || slices.Contains(ig.Events, ev)) {
+			if slices.Contains(ig.States, cf.State) && (ig.Reasons == nil || slices.Contains(ig.Reasons, cf.Reason)) && (ig.AllEvents || slices.Contains(ig.Events, ev)) {
 				return true
 			}
 			continue

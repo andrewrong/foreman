@@ -251,12 +251,15 @@ var escRows = []escRow{
 
 // ignoreEntries is the step-table ignored list.
 var ignoreEntries = []ignoreEntry{
-	{States: []string{"done", "dropped"}, Events: nil, AllEvents: true, Rule: ""},
-	{States: []string{"queued"}, Events: []string{"foreman_defect", "guardrail_hit", "ci_progress", "needs_rereview", "lease_wait", "deps_done", "dep_dropped", "lease_granted", "access_granted", "access_denied", "hold_released", "hold_drop", "fix_done", "fix_dropped", "rescue_decision", "rescue_failed", "l1_pass", "l1_fail", "run_ok", "check_pass", "check_fail", "review_approve", "review_changes", "merge_back_conflict", "merged", "merge_conflict", "spec_conflict", "infra", "bad_result", "budget_exceeded", "access_request", "session_silent"}, AllEvents: false, Rule: ""},
-	{States: []string{"waiting"}, Events: []string{"foreman_defect", "guardrail_hit", "needs_rereview", "dispatch", "run_ok", "check_pass", "check_fail", "review_approve", "review_changes", "merge_back_conflict", "merged", "merge_conflict", "spec_conflict", "infra", "bad_result", "budget_exceeded", "access_request", "session_silent"}, AllEvents: false, Rule: ""},
-	{States: []string{"running"}, Events: []string{"dispatch", "deps_done", "dep_dropped", "lease_granted", "access_granted", "access_denied", "hold_released", "hold_drop", "fix_done", "fix_dropped", "rescue_decision", "rescue_failed", "l1_pass"}, AllEvents: false, Rule: ""},
-	{States: nil, Events: nil, AllEvents: false, Rule: "waiting_foreign_exit"},
-	{States: nil, Events: nil, AllEvents: false, Rule: "running_foreign_result"},
+	{States: []string{"done", "dropped"}, Reasons: nil, Events: nil, AllEvents: true, Rule: ""},
+	{States: []string{"queued"}, Reasons: nil, Events: []string{"foreman_defect", "guardrail_hit", "ci_progress", "needs_rereview", "lease_wait", "deps_done", "dep_dropped", "lease_granted", "access_granted", "access_denied", "hold_released", "hold_drop", "fix_done", "fix_dropped", "rescue_decision", "rescue_failed", "l1_pass", "l1_fail", "run_ok", "check_pass", "check_fail", "review_approve", "review_changes", "merge_back_conflict", "merged", "merge_conflict", "spec_conflict", "infra", "bad_result", "budget_exceeded", "access_request", "session_silent"}, AllEvents: false, Rule: ""},
+	{States: []string{"waiting"}, Reasons: nil, Events: []string{"foreman_defect", "guardrail_hit", "needs_rereview", "dispatch", "run_ok", "check_pass", "check_fail", "review_approve", "review_changes", "merge_back_conflict", "merged", "merge_conflict", "spec_conflict", "budget_exceeded", "access_request"}, AllEvents: false, Rule: ""},
+	{States: []string{"waiting"}, Reasons: []string{"deps", "quota", "infra", "access", "rescue", "hold", "fix"}, Events: []string{"infra", "bad_result", "session_silent"}, AllEvents: false, Rule: ""},
+	{States: []string{"waiting"}, Reasons: []string{"ci"}, Events: []string{"infra"}, AllEvents: false, Rule: ""},
+	{States: []string{"waiting"}, Reasons: []string{"ci"}, Events: []string{"bad_result", "session_silent"}, AllEvents: false, Rule: ""},
+	{States: []string{"running"}, Reasons: nil, Events: []string{"dispatch", "deps_done", "dep_dropped", "lease_granted", "access_granted", "access_denied", "hold_released", "hold_drop", "fix_done", "fix_dropped", "rescue_decision", "rescue_failed", "l1_pass"}, AllEvents: false, Rule: ""},
+	{States: nil, Reasons: nil, Events: nil, AllEvents: false, Rule: "waiting_foreign_exit"},
+	{States: nil, Reasons: nil, Events: nil, AllEvents: false, Rule: "running_foreign_result"},
 }
 
 // holdRows is req_hold.table (table B), in file order.

@@ -411,6 +411,12 @@ tests:
   covers:
   - D-126
   - D-132
+- name: test:outcome-totality-holes-are-reported
+  covers:
+  - D-151
+- name: test:pending-deadline-senders-are-listed
+  covers:
+  - D-151
 - name: test:pr-body-line-from-trailer
   covers:
   - D-137
@@ -655,6 +661,7 @@ tests:
   - D-054
   - D-057
   - D-060
+  - D-151
 - name: test:status-shows-daemon-state
   covers:
   - D-095
