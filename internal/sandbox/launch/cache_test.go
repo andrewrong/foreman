@@ -94,6 +94,7 @@ func files(t *testing.T, dir string) map[string]bool {
 // writes only a handful of new cache files (a cold cache writes ~1000), and
 // the master is not touched by the run.
 func TestSessionGoCacheCloned(t *testing.T) {
+	t.Parallel()
 	e := newCacheEnv(t)
 	if res, err := e.warm(t, e.repo, "c1", nil); err != nil || !res.Warmed {
 		t.Fatalf("warm = %+v, %v", res, err)
@@ -126,6 +127,7 @@ func TestSessionGoCacheCloned(t *testing.T) {
 // TestSessionGoCacheEmptyWithoutWarm: no warm cache yet (or no master at all)
 // means empty cache directories and a run that still succeeds.
 func TestSessionGoCacheEmptyWithoutWarm(t *testing.T) {
+	t.Parallel()
 	e := newCacheEnv(t)
 	var out bytes.Buffer
 	ex, err := Launcher{PassThrough: true}.Run(context.Background(), e.policy(t), []string{e.goBin, "test", "-count=1", "./..."}, IO{Stdout: &out, Stderr: &out})
@@ -140,6 +142,7 @@ func TestSessionGoCacheEmptyWithoutWarm(t *testing.T) {
 // TestWarmCacheRunsNoProjectCode: the warm-up compiles the fixture (library
 // init, TestMain, test init, a go:generate line) but starts none of it.
 func TestWarmCacheRunsNoProjectCode(t *testing.T) {
+	t.Parallel()
 	e := newCacheEnv(t)
 	marker := filepath.Join(e.root, "marker")
 	write := "os.WriteFile(" + `"` + marker + `"` + ", []byte(\"ran\"), 0o600)"
@@ -171,6 +174,7 @@ func TestWarmCacheRunsNoProjectCode(t *testing.T) {
 // be downloaded) leaves the live cache and its recorded commit as they were
 // and no staging directory behind; an unchanged head is a no-op.
 func TestWarmCacheFailureKeepsLiveCache(t *testing.T) {
+	t.Parallel()
 	e := newCacheEnv(t)
 	if _, err := e.warm(t, e.repo, "c1", nil); err != nil {
 		t.Fatal(err)
@@ -196,6 +200,7 @@ func TestWarmCacheFailureKeepsLiveCache(t *testing.T) {
 
 // TestWarmCacheIsIncremental: a second warm-up starts from the live cache.
 func TestWarmCacheIsIncremental(t *testing.T) {
+	t.Parallel()
 	e := newCacheEnv(t)
 	if _, err := e.warm(t, e.repo, "c1", nil); err != nil {
 		t.Fatal(err)

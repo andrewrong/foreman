@@ -52,6 +52,13 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      # golangci-lint keeps per-package analysis results; restoring them lets TestGolangciLint
+      # (internal/repocheck) re-analyse only changed packages instead of the whole module (C-06 budget).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ hashFiles('go.sum', '.golangci.yml') }}-${{ github.sha }}
+          restore-keys: golangci-lint-${{ hashFiles('go.sum', '.golangci.yml') }}-
       - name: gofmt
         run: |
           files=$(gofmt -l .)
