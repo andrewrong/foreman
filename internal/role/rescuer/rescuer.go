@@ -35,6 +35,7 @@ func Finish(raw []byte, ev model.Event, in model.RescueInput) model.Event {
 		return ev
 	}
 	ev.Name, ev.Decision, ev.Guidance, ev.Detail = model.EventRescueDecision, res.Decision, res.Guidance, res.Note
+	ev.Ask = res.Ask
 	ev.Note = "decision " + res.Decision
 	if res.Guidance != "" {
 		ev.Note += "; guidance: " + strings.Join(strings.Fields(res.Guidance), " ")

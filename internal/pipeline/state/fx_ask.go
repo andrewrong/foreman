@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // askRec is the answered OwnerAsk of an owner_answer / owner_retry event.
@@ -129,6 +131,7 @@ func fxCreateOwnerAsk(c *txc, arg string) error {
 	if len(opts) < 2 || len(opts) > 3 {
 		return fmt.Errorf("create_owner_ask: %d options (want 2..3)", len(opts))
 	}
+	category := firstNonEmpty(content.Category, model.HItemCategory(hitem))
 	recommended := firstNonEmpty(content.Recommended, opts[0].ID)
 	if !slices.ContainsFunc(opts, func(o AskOption) bool { return o.ID == recommended }) {
 		return fmt.Errorf("create_owner_ask: recommended %q is not an option", recommended)
@@ -139,16 +142,37 @@ func fxCreateOwnerAsk(c *txc, arg string) error {
 	}
 	deadline := c.now.Add(c.e.cfg.Deadlines.Ask)
 	_, err = c.tx.ExecContext(c.ctx, `INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked,
-		options, recommended, status, cause_counter, sent_at, deadline)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`,
+		options, recommended, status, cause_counter, sent_at, deadline, category, content)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)`,
 		fmt.Sprintf("Q-%s-%d", c.req.project, n), c.req.id, hitem, subject,
 		firstNonEmpty(content.What, fmt.Sprintf("%s: %s needs a decision (%s)", hitem, subject, c.rowID)),
 		firstNonEmpty(content.Changes, "nothing changes until you answer"),
 		firstNonEmpty(content.Checked, "state machine row "+c.rowID),
-		jsonText(opts), recommended, nullStr(cause), fmtTime(c.now), fmtTime(deadline))
+		jsonText(opts), recommended, nullStr(cause), fmtTime(c.now), fmtTime(deadline), nullStr(category), nullStr(structured(content)))
 	if err != nil {
 		return err
 	}
 	c.req.holdDeadline, c.req.dirty = fmtTime(deadline.Truncate(time.Nanosecond)), true
 	return nil
+}
+
+// structured is the JSON of the structured part of an ask (asks.content), ""
+// for an ask the program raised with no title or situation.
+func structured(c *AskContent) string {
+	if c.Title == "" && c.Situation == "" && len(c.Facts) == 0 && len(c.Inferred) == 0 {
+		return ""
+	}
+	return jsonText(struct {
+		Title     string    `json:"title"`
+		Situation string    `json:"situation"`
+		Facts     []AskFact `json:"facts"`
+		Inferred  []string  `json:"inferred"`
+	}{c.Title, c.Situation, orEmpty(c.Facts), orEmpty(c.Inferred)})
+}
+
+func orEmpty[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
 }

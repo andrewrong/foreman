@@ -36,21 +36,32 @@ type Notice struct {
 	Kind, ReqID, Subject, Msg string
 }
 
-const askColumns = `id, req_id, h_item, subject, what, changes, checked, options, recommended, status, COALESCE(answer, '')`
+const askColumns = `id, req_id, h_item, subject, what, changes, checked, options, recommended, status, COALESCE(answer, ''), COALESCE(category, ''), COALESCE(content, '')`
 
 func scanAsk(row interface{ Scan(...any) error }) (Row, error) {
 	var r Row
-	var opts string
+	var opts, content string
 	if err := row.Scan(&r.ID, &r.ReqID, &r.HItem, &r.Subject, &r.What, &r.Changes, &r.Checked, &opts,
-		&r.Recommended, &r.Status, &r.Answer); err != nil {
+		&r.Recommended, &r.Status, &r.Answer, &r.Category, &content); err != nil {
 		return Row{}, err
 	}
-	var raw []struct{ ID, Label string }
+	var raw []model.AskOption
 	if err := json.Unmarshal([]byte(opts), &raw); err != nil {
 		return Row{}, fmt.Errorf("ask %s: options: %w", r.ID, err)
 	}
 	for _, o := range raw {
 		r.Options = append(r.Options, Option(o))
+	}
+	if content != "" {
+		var c struct {
+			Title, Situation string
+			Facts            []model.AskFact
+			Inferred         []string
+		}
+		if err := json.Unmarshal([]byte(content), &c); err != nil {
+			return Row{}, fmt.Errorf("ask %s: content: %w", r.ID, err)
+		}
+		r.Title, r.Situation, r.Facts, r.Inferred = c.Title, c.Situation, c.Facts, c.Inferred
 	}
 	return r, nil
 }

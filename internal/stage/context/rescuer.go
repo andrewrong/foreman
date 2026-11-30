@@ -165,7 +165,7 @@ func where2(r model.RescueRunLine) string {
 func rescueResultLines(in model.RescueInput) []string {
 	decisions := "`retry`, `drop_step`, `replan` or `ask_owner`"
 	if in.Scope != "step" {
-		decisions = "`retry`, `replan`, `drop_requirement` or `ask_owner`"
+		decisions = "`retry`, `replan` or `ask_owner` (a requirement is never dropped by you: ask the owner with category E)"
 	}
 	return []string{
 		fmt.Sprintf("This run: `run_id` = `%s`, `role` = `rescuer`, scope = %s. Copy run_id and role into result.json exactly.", in.RunID, in.Scope),
@@ -178,8 +178,9 @@ func rescueResultLines(in model.RescueInput) []string {
 		"- `decision` (string; required): one of " + decisions,
 		"- `guidance` (string; required for `retry`, at most 1000 characters): what the next coder session must do differently; it is shown to that session",
 		"- `note` (string; optional, at most 500 characters): why, for the owner",
+		"- `ask` (object; required for `ask_owner`): `category` (A permissions, B data, C irreversible or external, D cost, E scope, F guardrails; a question outside A-F is yours to decide), `title` (at most 60 characters), `situation` (at most 300), `options` (2-3 items of `id` (one of `resume` = continue the work as it is or with your changes, `replan` = ask the planner for a new plan, `drop` = end the requirement; at step scope also `drop_step` = give up this step), `label` at most 20, `effect` at most 120: what happens after the choice and what it costs), `recommended` (an option id), `facts` (`{text, source}`: code location, log line or query; no source means it goes to `inferred`), `inferred` (list of strings)",
 		"",
-		"Meaning: `retry` runs the work again with your guidance and one more round of the exhausted limits; `replan` asks the planner for a new plan; `ask_owner` hands the question to the owner; `drop_step` or `drop_requirement` gives the work up.",
+		"Meaning: `retry` runs the work again with your guidance and one more round of the exhausted limits; `replan` asks the planner for a new plan; `ask_owner` hands the question to the owner; `drop_step` gives a step up.",
 		"",
 		"A valid example:",
 		"",

@@ -137,6 +137,11 @@ type FindingIn struct {
 // generate defaults from the H item.
 type AskContent struct {
 	HItem       string // H1..H7; used when the effect names none
+	Category    string // A..F (D-134); empty: the fixed category of the H item
+	Title       string // structured asks only (D-134)
+	Situation   string
+	Facts       []AskFact
+	Inferred    []string
 	What        string
 	Changes     string
 	Checked     string
@@ -145,10 +150,10 @@ type AskContent struct {
 }
 
 // AskOption is one choice of an OwnerAsk.
-type AskOption struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
-}
+type AskOption = model.AskOption
+
+// AskFact is a sourced statement of a structured ask (D-134).
+type AskFact = model.AskFact
 
 // Row types of the generated tables.
 

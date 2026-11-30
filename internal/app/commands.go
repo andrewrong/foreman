@@ -36,7 +36,7 @@ func (a *App) openAskOf(ctx context.Context, req string) (*heldAsk, error) {
 	if err != nil {
 		return nil, err
 	}
-	var raw []struct{ ID, Label string }
+	var raw []model.AskOption
 	if err := json.Unmarshal([]byte(opts), &raw); err != nil {
 		return nil, err
 	}

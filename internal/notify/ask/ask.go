@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // MaxCallbackData is Telegram's limit for a button's callback data, in bytes.
@@ -18,7 +19,7 @@ const MaxCallbackData = 64
 const callbackPrefix = "ask|"
 
 // Option is one button of an ask.
-type Option struct{ ID, Label string }
+type Option struct{ ID, Label, Effect string }
 
 // Ask is the owner-facing content of one E-ASK row.
 type Ask struct {
@@ -26,6 +27,12 @@ type Ask struct {
 	What, Changes, Checked    string
 	Options                   []Option
 	Recommended               string
+
+	// The structured question (D-134); Category is empty for rows made before
+	// it, which keep the what/changes/checked text.
+	Category, Title, Situation string
+	Facts                      []model.AskFact // shown by foreman status, never sent
+	Inferred                   []string
 }
 
 // Validate enforces the one ask format of D-012: 2 or 3 options, exactly one
@@ -69,6 +76,9 @@ func (a Ask) Validate() error {
 
 // Text is the message body: plain text, so nothing needs escaping.
 func (a Ask) Text() string {
+	if a.Category != "" && a.Title != "" {
+		return a.compactText()
+	}
 	return fmt.Sprintf("%s (%s) needs you\nWhat: %s\nChanges: %s\nChecked: %s\nRecommended: %s",
 		a.ID, a.HItem, a.What, a.Changes, a.Checked, a.label(a.Recommended))
 }

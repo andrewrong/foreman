@@ -45,6 +45,7 @@ type Event struct {
 	Intake       *IntakeOut // intake_ok
 	Decision     string     // rescue_decision: retry|drop_step|drop_requirement|replan|ask_owner
 	Guidance     string     // rescue_decision retry: what the next coder Run is told
+	Ask          *OwnerAsk  // rescue_decision ask_owner: the validated question (D-134)
 	Usage        Usage
 }
 

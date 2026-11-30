@@ -12,6 +12,13 @@ import (
 
 // rescuerWrites is a rescuer session that writes result.json with body (the
 // JSON fields after role and status) and finishes.
+// askOwnerFields is the body of a valid ask_owner result (D-134).
+const askOwnerFields = `"status":"ok","decision":"ask_owner","note":"the test and the spec disagree","ask":{"category":"E","title":"Drop the sum requirement?",` +
+	`"situation":"The test and the spec disagree about Sum and the coder cannot satisfy both.",` +
+	`"options":[{"id":"replan","label":"Replan","effect":"The planner rewrites the steps; costs one more planner run."},` +
+	`{"id":"drop","label":"Drop it","effect":"The requirement ends and its work is discarded."}],` +
+	`"recommended":"replan","facts":[{"text":"sum_test.go fails","source":"sum_test.go:12"}],"inferred":["the spec is out of date"]}`
+
 func rescuerWrites(fields string) scripted.Script {
 	return scripted.Script{Actions: []scripted.Action{
 		{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"rescuer",` + fields + `}`}},
@@ -93,7 +100,7 @@ func rescuerAsksOwner(t *testing.T) {
 	{
 		t.Parallel()
 		s := NewScenario(t)
-		s.Q.Push("rescuer", rescuerWrites(`"status":"ok","decision":"ask_owner","note":"the test and the spec disagree"`))
+		s.Q.Push("rescuer", rescuerWrites(askOwnerFields))
 		exhaust(t, s)
 		s.Until(10, "decision applied", func() bool { _, _, reason := s.StepPos(Step1); return reason == "hold" })
 		s.WantRows("S51+esc", "S24")
@@ -107,6 +114,14 @@ func rescuerAsksOwner(t *testing.T) {
 		Query(t, s.App, `SELECT COUNT(*) FROM asks WHERE status = 'open'`, &open)
 		if open != 1 {
 			t.Errorf("%d open asks, want exactly the owner's question", open)
+		}
+		// The question the rescuer wrote is the one stored for the owner (D-134).
+		var h, category, recommended, options, content string
+		Query(t, s.App, `SELECT h_item, category, recommended, options, content FROM asks WHERE status = 'open'`,
+			&h, &category, &recommended, &options, &content)
+		if h != "H1" || category != "E" || recommended != "replan" || !strings.Contains(options, "costs one more planner run") ||
+			!strings.Contains(content, "sum_test.go:12") {
+			t.Errorf("stored ask: %s %s %s\n%s\n%s", h, category, recommended, options, content)
 		}
 	}
 }

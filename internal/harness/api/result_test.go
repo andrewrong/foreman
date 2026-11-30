@@ -117,9 +117,7 @@ func TestResultRescuer(t *testing.T) {
 	wantProblem(t, mk("retry", ""), step, "guidance")
 	wantProblem(t, mk("drop_requirement", ""), step, "decision")
 	wantProblem(t, mk("drop_step", ""), req, "decision")
-	if _, err := ValidateResult([]byte(mk("drop_requirement", "")), req); err != nil {
-		t.Fatal(err)
-	}
+	wantProblem(t, mk("drop_requirement", ""), req, "drop_requirement") // D-134 2; see TestRescuerCannotDropRequirement
 	if _, err := ValidateResult([]byte(mk("drop_step", "")), step); err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // Result file schema versions foremand accepts (protocol-run compat: the
@@ -33,12 +35,13 @@ type Result struct {
 	PRBodyExtra   string           `json:"pr_body_extra,omitempty"` // D-100 ③: reviewer only
 	// Truncated lists the free-text fields cut to their limit (D-107); set
 	// by ValidateResult, never read from the file.
-	Truncated   []string       `json:"-"`
-	Discoveries []Discovery    `json:"discoveries,omitempty"`
-	Decision    string         `json:"decision,omitempty"`
-	Guidance    string         `json:"guidance,omitempty"`
-	Access      *AccessRequest `json:"access,omitempty"`
-	Note        string         `json:"note,omitempty"`
+	Truncated   []string        `json:"-"`
+	Discoveries []Discovery     `json:"discoveries,omitempty"`
+	Decision    string          `json:"decision,omitempty"`
+	Guidance    string          `json:"guidance,omitempty"`
+	Access      *AccessRequest  `json:"access,omitempty"`
+	Ask         *model.OwnerAsk `json:"ask,omitempty"`
+	Note        string          `json:"note,omitempty"`
 }
 
 // AcceptanceItem is one coder acceptance self-report.
@@ -288,6 +291,12 @@ func validateRescuer(r *Result, ctx ResultContext, bad func(string, ...any)) {
 	}
 	if !in(r.Decision, set) {
 		bad("decision %q not in %v for %s scope", r.Decision, set, ctx.Scope)
+	}
+	if r.Decision == "drop_requirement" {
+		bad("decision drop_requirement is not allowed: dropping a requirement is an owner decision (category E); use ask_owner with ask.category E (D-134 2)")
+	}
+	if r.Decision == "ask_owner" {
+		validateAsk(r.Ask, ctx.Scope, bad)
 	}
 	if r.Decision == "retry" && r.Guidance == "" {
 		bad("guidance required when decision == retry")

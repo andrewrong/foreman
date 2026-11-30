@@ -499,7 +499,6 @@ not_testable_or_v2:
 not_in_code:
 - test:acceptance-executed-in-check
 - test:access-request-routing
-- test:ask-owner-needs-category
 - test:backup-rotation
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
@@ -513,7 +512,5 @@ not_in_code:
 - test:profile-selected-by-extension
 - test:project-not-served-until-onboarded
 - test:project-not-served-without-privacy-config
-- test:rescuer-cannot-drop-requirement
 - test:selfupdate-rollback
-- test:telegram-ask-compact
 - test:web-no-github-import

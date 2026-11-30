@@ -39,3 +39,17 @@ func TestFinishJudgesTheDecision(t *testing.T) {
 		t.Errorf("a session without a file keeps its event, got %s", missing.Name)
 	}
 }
+
+func TestFinishCarriesTheAsk(t *testing.T) {
+	t.Parallel()
+	req := model.RescueInput{RunID: "r1", Scope: "requirement"}
+	head := `{"schema_version":1,"run_id":"r1","role":"rescuer","status":"ok","decision":"ask_owner"`
+	ask := `,"ask":{"category":"E","title":"t","situation":"s","options":[{"id":"replan","label":"l","effect":"e"},{"id":"drop","label":"d","effect":"e"}],"recommended":"drop"}}`
+	ev := Finish([]byte(head+ask), model.Event{}, req)
+	if ev.Name != model.EventRescueDecision || ev.Ask == nil || ev.Ask.Category != "E" || ev.Ask.Recommended != "drop" || len(ev.Ask.Options) != 2 {
+		t.Errorf("event %+v ask %+v", ev, ev.Ask)
+	}
+	if bad := Finish([]byte(head+"}"), model.Event{}, req); bad.Name != model.EventBadResult || bad.Ask != nil {
+		t.Errorf("ask_owner without ask: %+v", bad)
+	}
+}

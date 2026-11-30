@@ -211,11 +211,13 @@ entities:
       - { name: what, type: string, required: true }
       - { name: changes, type: string, required: true }
       - { name: checked, type: string, required: true }
-      - { name: options, type: "[]{id, label}", required: true, min_items: 2, max_items: 3 }
+      - { name: options, type: "[]{id, label, effect}", required: true, min_items: 2, max_items: 3, note: "effect 只有结构化问题（D-134）带" }
       - { name: recommended, type: "option id", required: true }
       - { name: answer, type: "option id", required: false }
       - { name: status, type: "enum open|answered|moot|expired", required: true, rule: "只由 Transition 写；subject 进入终态或 hold 被其它路径解除时置 moot（ACR-06）" }
       - { name: cause_counter, type: string, required: false, note: "H14 resume 时清零的计数（GEM-2）" }
+      - { name: category, type: "enum A|B|C|D|E|F", required: false, note: "D-134：旧记录为空，照常显示；程序发起的问题按 H 项写定（model.HItemCategory）" }
+      - { name: content, type: "JSON {title, situation, facts: [{text, source}], inferred: [string]}", required: false, note: "D-134：结构化内容；Telegram 只发紧凑形式，facts 与 inferred 只在 foreman status 显示" }
       - { name: sent_at, type: time, required: true }
       - { name: deadline, type: time, required: true, default: "sent_at + 72h" }
 

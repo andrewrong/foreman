@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // serveCommands serves src on a socket under a short temp home and returns the
@@ -111,5 +112,22 @@ func TestStatusRenderBreakerAndDevHolds(t *testing.T) {
 	dev := strings.Index(got, "等待开发会话（1）")
 	if owner < 0 || dev < owner || strings.Index(got, "Q-a-2 H1") > dev || strings.Index(got, "Q-a-1 H7") < dev {
 		t.Errorf("holds under the wrong heading:\n%s", got)
+	}
+}
+
+// D-134 4: the waiting-on-owner section carries what Telegram leaves out: the
+// facts with their sources and the inferred statements.
+func TestStatusRenderShowsAskFacts(t *testing.T) {
+	st := fixture()
+	st.Waiting = []server.Wait{{Kind: "ask", ReqID: "R-a-2", Ref: "Q-a-2 H1", Text: "w", Category: "B", Title: "Run the backfill?",
+		Situation: "Old rows are empty.", Options: []model.AskOption{{ID: "resume", Label: "Run it", Effect: "Backfills once."}},
+		Facts:    []model.AskFact{{Text: "40k rows lack the value", Source: "query: count"}},
+		Inferred: []string{"the backfill is idempotent"}}}
+	got := Render(st, time.UTC)
+	for _, want := range []string{"[B 数据] Run the backfill?", "现状：Old rows are empty.", "选项 resume：Run it — Backfills once.",
+		"事实：40k rows lack the value（来源：query: count）", "推断：the backfill is idempotent"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("status lacks %q:\n%s", want, got)
+		}
 	}
 }

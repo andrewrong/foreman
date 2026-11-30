@@ -29,7 +29,7 @@ func coderUnknownStatus() scripted.Script {
 func TestBadResultDetailReachesRescueAndStatus(t *testing.T) {
 	t.Parallel()
 	s := NewScenario(t)
-	s.Q.Push("rescuer", rescuerWrites(`"status":"ok","decision":"ask_owner"`))
+	s.Q.Push("rescuer", rescuerWrites(askOwnerFields))
 	s.Q.Push("coder", coderUnknownStatus())
 	s.Until(40, "escalation", func() bool { _, _, reason := s.StepPos(Step1); return reason == "rescue" })
 
