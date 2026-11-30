@@ -34,19 +34,20 @@ const timeLayout = "2006-01-02T15:04:05.000000000Z07:00"
 // Status is what `foreman status` shows. Times are absolute; ages are
 // computed from Now when rendering.
 type Status struct {
-	Now           time.Time `json:"now"`
-	Daemon        string    `json:"daemon"`
-	HeartbeatAt   time.Time `json:"heartbeat_at"` // zero: no heartbeat file
-	StartupKnown  bool      `json:"startup_known"`
-	Startup       []string  `json:"startup,omitempty"`
-	Breaker       string    `json:"breaker,omitempty"` // why the global circuit breaker is open (D-110 1); empty when closed
-	Health        []string  `json:"health,omitempty"`  // lines of unhealthy projects (D-104)
-	Issues        []string  `json:"issues,omitempty"`  // open foreman issues (D-105 1)
-	Requirements  []Req     `json:"requirements"`
-	Sessions      []Session `json:"sessions"`
-	Waiting       []Wait    `json:"waiting"`
-	Cost          Cost      `json:"cost"`
-	DBUnavailable string    `json:"db_unavailable,omitempty"` // why the database could not be read
+	Now           time.Time  `json:"now"`
+	Daemon        string     `json:"daemon"`
+	HeartbeatAt   time.Time  `json:"heartbeat_at"` // zero: no heartbeat file
+	StartupKnown  bool       `json:"startup_known"`
+	Startup       []string   `json:"startup,omitempty"`
+	Breaker       string     `json:"breaker,omitempty"` // why the global circuit breaker is open (D-110 1); empty when closed
+	Health        []string   `json:"health,omitempty"`  // lines of unhealthy projects (D-104)
+	Issues        []string   `json:"issues,omitempty"`  // open foreman issues (D-105 1)
+	Requirements  []Req      `json:"requirements"`
+	Sessions      []Session  `json:"sessions"`
+	Waiting       []Wait     `json:"waiting"`
+	Cost          Cost       `json:"cost"`
+	Resources     *Resources `json:"resources,omitempty"`      // nil: the daemon is not serving it
+	DBUnavailable string     `json:"db_unavailable,omitempty"` // why the database could not be read
 }
 
 // Req is one active requirement.

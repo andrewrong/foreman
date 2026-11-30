@@ -130,3 +130,17 @@ func (s *Store) Refresh(ctx context.Context, resource string) error {
 	s.Observe(r)
 	return nil
 }
+
+// Exhausted returns every resource marked exhausted and still so at now,
+// with its deadline.
+func (s *Store) Exhausted(now time.Time) map[string]time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string]time.Time{}
+	for res, until := range s.exhausted {
+		if now.Before(until) {
+			out[res] = until
+		}
+	}
+	return out
+}

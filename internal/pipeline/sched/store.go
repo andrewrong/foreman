@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -190,18 +191,24 @@ func singleStep(all []stepRow) string {
 	return "many"
 }
 
-// overBudget is the guard budget: cumulative usage above twice the
-// requirement budget (H4); budget 0 means unlimited.
-func (s *Scheduler) overBudget(ctx context.Context, r reqRow) (bool, error) {
-	if r.BudgetTokens <= 0 {
-		return false, nil
+// overBudget is the guard budget (H4): cumulative usage above twice the
+// requirement budget (budget 0 means unlimited), or cumulative model cost far
+// above what the project's merged requirements cost (D-120 4). ask carries the
+// cost reason for the second case.
+func (s *Scheduler) overBudget(ctx context.Context, r reqRow) (over bool, ask *state.AskContent, err error) {
+	if r.BudgetTokens > 0 {
+		var used int64
+		err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `SELECT `+usageTokensSQL+` FROM runs WHERE req_id = ?`, r.ID).Scan(&used)
+		})
+		if err != nil {
+			return false, nil, err
+		}
+		if used > int64(r.BudgetTokens)*int64(1+r.BudgetExtensions)*2 {
+			return true, nil, nil
+		}
 	}
-	var used int64
-	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT `+usageTokensSQL+` FROM runs WHERE req_id = ?`, r.ID).Scan(&used)
-	})
-	limit := int64(r.BudgetTokens) * int64(1+r.BudgetExtensions) * 2
-	return used > limit, err
+	return s.overCost(ctx, r)
 }
 
 // currentRun returns the newest Run of a step that has not ended.
