@@ -21,7 +21,7 @@ func (s *Scheduler) rescue(ctx context.Context) (bool, error) {
 	if !s.anyRescue() {
 		return false, nil
 	}
-	runs, err := lifecycle.OpenRescuerRuns(ctx, s.d.DB, func(reqID string) bool { p := s.pj(reqID); return p != nil && p.Rescue != nil && p.open() })
+	runs, err := lifecycle.OpenRescuerRuns(ctx, s.d.DB, func(reqID string) bool { p := s.pj(reqID); return p != nil && p.Rescue != nil && p.Open() })
 	if err != nil {
 		return false, err
 	}

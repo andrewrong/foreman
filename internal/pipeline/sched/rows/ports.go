@@ -1,4 +1,4 @@
-package sched
+package rows
 
 import (
 	"context"
@@ -8,8 +8,9 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
-// The interfaces below are everything the scheduler asks of stages, the
-// workspace and the forge (D-078, MD-12). The composition root (internal/app)
+// The interfaces below (re-exported by package sched, portsalias.go) are
+// everything the scheduler asks of stages, the workspace and the forge
+// (D-078, MD-12). The composition root (internal/app)
 // implements them over the stage, workspace, forge, harness and sandbox
 // packages and injects them; this package imports none of those. Stages hand
 // back event values (model.Event) and the scheduler alone calls

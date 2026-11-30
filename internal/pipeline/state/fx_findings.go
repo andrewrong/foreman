@@ -12,8 +12,6 @@ import (
 const (
 	maxProblem   = 300
 	maxCloseWhen = 200
-	maxLogLines  = 80
-	maxLogBytes  = 8000
 )
 
 func (c *txc) nextRound(scope, kind string) (int, error) {
@@ -88,23 +86,6 @@ func fxAddFindings(c *txc, _ string) error {
 	return nil
 }
 
-// tailLines keeps the last maxLogLines lines and at most maxLogBytes bytes.
-func tailLines(s string) string {
-	s = strings.TrimRight(s, "\n")
-	lines := strings.Split(s, "\n")
-	if len(lines) > maxLogLines {
-		lines = lines[len(lines)-maxLogLines:]
-	}
-	s = strings.Join(lines, "\n")
-	if len(s) > maxLogBytes {
-		s = s[len(s)-maxLogBytes:]
-		for !utf8.ValidString(s) { // do not start in the middle of a rune
-			s = s[1:]
-		}
-	}
-	return s
-}
-
 // fxAddCheckFindings inserts one kind=check finding: failing tests and the
 // tail of the log (PF-CTX renders it as "previous failure").
 func fxAddCheckFindings(c *txc, _ string) error {
@@ -123,7 +104,7 @@ func fxAddCheckFindings(c *txc, _ string) error {
 	if len(tests) > 0 {
 		problem = "check failed: " + strings.Join(tests, ", ")
 	}
-	return c.insertFinding("check", c.step.id, "blocking", nil, jsonText(tests), tailLines(privguard.Redact(c.ev.LogTail)),
+	return c.insertFinding("check", c.step.id, "blocking", nil, jsonText(tests), decide.TailLines(privguard.Redact(c.ev.LogTail)),
 		truncRunes(problem, maxProblem), "the failing checks pass", round)
 }
 

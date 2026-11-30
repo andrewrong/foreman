@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"sort"
+	rw "github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/pipeline/state"
@@ -64,7 +64,7 @@ func (s *Scheduler) overCost(ctx context.Context, r reqRow) (bool, *state.AskCon
 	}
 	limit, median := costFallbackUSD, 0.0
 	if len(costs) >= costMinSamples {
-		median = medianOf(costs)
+		median = rw.Median(costs)
 		limit = max(costFactor*median, costFloorUSD)
 	}
 	limit *= float64(1 + r.BudgetExtensions)
@@ -82,42 +82,6 @@ func (s *Scheduler) overCost(ctx context.Context, r reqRow) (bool, *state.AskCon
 		Checked: "费用取自各次运行记录的 cost_usd 之和"}, nil
 }
 
-// mergedCosts returns the cumulative cost of the project's last costSamples
-// merged requirements (all pull requests merged), newest first, skipping the
-// requirement being judged.
 func (s *Scheduler) mergedCosts(ctx context.Context, reqID string) ([]float64, error) {
-	project := model.ProjectOf(reqID)
-	var out []float64
-	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT r.id, (SELECT `+runCostSQL+` FROM runs WHERE req_id = r.id)
-			FROM requirements r
-			WHERE r.id <> ? AND EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id)
-			AND NOT EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id AND p.state <> 'merged')
-			ORDER BY (SELECT MAX(u.ended_at) FROM runs u WHERE u.req_id = r.id) DESC, r.id DESC`, reqID)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() && len(out) < costSamples {
-			var id string
-			var cost float64
-			if err := rows.Scan(&id, &cost); err != nil {
-				return err
-			}
-			if model.ProjectOf(id) == project {
-				out = append(out, cost)
-			}
-		}
-		return rows.Err()
-	})
-	return out, err
-}
-
-func medianOf(v []float64) float64 {
-	v = append([]float64(nil), v...)
-	sort.Float64s(v)
-	if m := len(v) / 2; len(v)%2 == 1 {
-		return v[m]
-	}
-	return (v[len(v)/2-1] + v[len(v)/2]) / 2
+	return rw.MergedCosts(ctx, s.d.DB, reqID, runCostSQL, costSamples)
 }

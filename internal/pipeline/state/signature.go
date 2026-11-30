@@ -44,7 +44,7 @@ func (c *txc) repeatOf() (string, error) {
 	for _, t := range c.ev.FailingTests {
 		tests = append(tests, privguard.Redact(t))
 	}
-	sig := FailureSignature(tests, tailLines(privguard.Redact(c.ev.LogTail)))
+	sig := FailureSignature(tests, decide.TailLines(privguard.Redact(c.ev.LogTail)))
 	c.failSig = sig
 	if f := c.req.foreman; f != nil && f.Resumed && f.Signature == sig {
 		return RepeatHeld, nil
@@ -53,7 +53,7 @@ func (c *txc) repeatOf() (string, error) {
 		// Every privguard refusal opens with the same line, so the signature
 		// cannot tell two refusals apart: compare the files and rules instead.
 		earlier := failures.LivePrivacyTails(prior)
-		tail := tailLines(privguard.Redact(c.ev.LogTail))
+		tail := decide.TailLines(privguard.Redact(c.ev.LogTail))
 		if reps := privguard.Repeats(earlier, tail); len(reps) > 0 {
 			c.repeatSig = sig
 			if c.ev.Ask == nil {
