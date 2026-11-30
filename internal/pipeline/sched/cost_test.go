@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/resource/history"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
@@ -56,8 +57,10 @@ func spend(t *testing.T, s *Scheduler, req string, usd float64) string {
 func merged(t *testing.T, s *Scheduler, n int, usd float64) {
 	t.Helper()
 	id := fmt.Sprintf("R-a-%d", n)
-	execSQL(t, s, `INSERT INTO requirements (id, kind, source, priority, spec_version, spec, branch, status, size)
-		VALUES (?, 'feature', 'owner', 'P2', 1, '{}', ?, 'submitted', 's')`, id, "b-"+id)
+	req := model.Requirement{ID: id, Kind: "feature", Source: "owner", Priority: "P2", SpecVersion: 1, Branch: "b-" + id, Size: "s", Status: "submitted"}
+	if err := state.InsertRequirement(context.Background(), s.d.DB, req); err != nil {
+		t.Fatal(err)
+	}
 	execSQL(t, s, `INSERT INTO pull_requests (req_id, head_branch, state) VALUES (?, ?, 'merged')`, id, "b-"+id)
 	spend(t, s, id, usd)
 }
