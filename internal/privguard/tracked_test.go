@@ -5,7 +5,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -77,16 +79,43 @@ func TestPrivguard(t *testing.T) {
 	if len(files) == 0 {
 		t.Fatal("git ls-files returned nothing")
 	}
-	for _, name := range files {
-		p := filepath.Join(root, filepath.FromSlash(name))
-		if fi, err := os.Lstat(p); err != nil || !fi.Mode().IsRegular() {
-			continue // deleted in the work tree, or a symlink
+	// The files are scanned by one worker per CPU: CI runs this under -race,
+	// where matching every tracked file in one goroutine takes minutes.
+	type result struct {
+		findings []Finding
+		err      error
+	}
+	work := make(chan string)
+	results := make(chan result)
+	workers := runtime.GOMAXPROCS(0)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for name := range work {
+				p := filepath.Join(root, filepath.FromSlash(name))
+				if fi, err := os.Lstat(p); err != nil || !fi.Mode().IsRegular() {
+					continue // deleted in the work tree, or a symlink
+				}
+				content, err := os.ReadFile(p)
+				results <- result{sc.Scan(name, content), err}
+			}
+		}()
+	}
+	go func() {
+		for _, name := range files {
+			work <- name
 		}
-		content, err := os.ReadFile(p)
-		if err != nil {
-			t.Fatal(err)
+		close(work)
+		wg.Wait()
+		close(results)
+	}()
+	for r := range results {
+		if r.err != nil {
+			t.Error(r.err)
 		}
-		for _, f := range sc.Scan(name, content) {
+		for _, f := range r.findings {
 			t.Errorf("%s", f)
 		}
 	}

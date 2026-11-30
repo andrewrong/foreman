@@ -124,8 +124,8 @@ func Redact(text string) string { return defaultScanner().Redact(text) }
 func (sc *Scanner) Scan(name string, content []byte) []Finding {
 	out := checkFile(name, content)
 	for _, f := range out {
-		if f.Kind == "binary" {
-			return out // not text: nothing else to read
+		if f.Kind == "binary" || f.Kind == "too-large" {
+			return out // refused already; not read line by line
 		}
 	}
 	return append(out, sc.ScanText(name, string(content))...)
@@ -135,11 +135,31 @@ var allowMarker = regexp.MustCompile(`privguard:allow\s+([A-Za-z0-9_-]+)`)
 
 // ScanText applies the P1/P2 text rules only (commit messages, PR text).
 func (sc *Scanner) ScanText(name, text string) []Finding {
+	sc = sc.matching(text)
+	if len(sc.rules) == 0 {
+		return nil
+	}
 	var out []Finding
 	for i, line := range strings.Split(text, "\n") {
 		out = append(out, sc.scanLine(name, i+1, line)...)
 	}
 	return out
+}
+
+// matching is sc keeping only the rules that match somewhere in text. No
+// pattern can match across a newline (every class excludes it, and a newline
+// satisfies the start and end guards), so a rule matches some line exactly
+// when it matches the whole text: one pass per rule instead of one per line,
+// with the same findings.
+func (sc *Scanner) matching(text string) *Scanner {
+	cp := *sc
+	cp.rules = nil
+	for _, r := range sc.rules {
+		if r.re.MatchString(text) {
+			cp.rules = append(cp.rules, r)
+		}
+	}
+	return &cp
 }
 
 // scanLine applies the text rules to one line reported as name:lineNo.

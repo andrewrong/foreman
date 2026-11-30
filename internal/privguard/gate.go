@@ -93,18 +93,14 @@ func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, known map[str
 	if len(short) > 8 {
 		short = short[:8]
 	}
-	added, err := addedLines(ctx, dir, id+"^", id)
-	if err != nil {
-		return nil, err
-	}
-	var out []Finding
-	for _, a := range added {
-		out = append(out, sc.scanLine(a.file+"@"+short, a.line, a.text)...)
-	}
 	names, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "diff", "--name-only", "-z", "--diff-filter=AM", "--no-renames", id+"^", id, "--")
 	if err != nil {
 		return nil, err
 	}
+	// P3 first: a file refused as too large or binary is not read line by line
+	// (it is refused anyway, and a huge line is slow to match).
+	var out []Finding
+	skip := map[string]bool{}
 	for _, name := range strings.Split(string(names), "\x00") {
 		if name == "" {
 			continue
@@ -114,8 +110,20 @@ func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, known map[str
 			return nil, err
 		}
 		for _, f := range checkFileKnown(name, blob, known) {
+			if f.Kind == "too-large" || f.Kind == "binary" {
+				skip[name] = true
+			}
 			f.File = name + "@" + short
 			out = append(out, f)
+		}
+	}
+	added, err := addedLines(ctx, dir, id+"^", id)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range added {
+		if !skip[a.file] {
+			out = append(out, sc.scanLine(a.file+"@"+short, a.line, a.text)...)
 		}
 	}
 	return out, nil
