@@ -3,7 +3,6 @@ package sched
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"path/filepath"
 
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
@@ -25,30 +24,14 @@ func (s *Scheduler) markRunning(ctx context.Context, runID string) error {
 	return s.setRunStatus(ctx, runID, "pending", "running")
 }
 
-// The token keys of runs.usage; usageTokensSQL sums them over the selected
-// runs (the budget guard), so writer and reader cannot drift apart.
-const (
-	usageKeyInput  = "input_tokens"
-	usageKeyOutput = "output_tokens"
-	usageTokensSQL = `COALESCE(SUM(COALESCE(json_extract(usage, '$.` + usageKeyInput + `'), 0) + COALESCE(json_extract(usage, '$.` + usageKeyOutput + `'), 0)), 0)`
-)
-
-// usageJSON is the runs.usage column: NULL when the model reported nothing
-// (unknown is not zero, D-091), otherwise the keys of entities.yaml E-RUN plus
-// the turns and cost of the stream's result event.
-func usageJSON(u model.Usage) (any, error) {
-	if !u.Known {
-		return nil, nil
-	}
-	raw, err := json.Marshal(map[string]any{usageKeyInput: u.Input, usageKeyOutput: u.Output,
-		"cache_read_tokens": u.CacheRead, "cache_creation_tokens": u.CacheWrite, "turns": u.Turns, "cost_usd": u.CostUSD})
-	return string(raw), err
-}
+// usageTokensSQL sums the token keys of runs.usage over the selected runs
+// (the budget guard); the writer is rw.UsageJSON.
+const usageTokensSQL = `COALESCE(SUM(COALESCE(json_extract(usage, '$.` + rw.UsageKeyInput + `'), 0) + COALESCE(json_extract(usage, '$.` + rw.UsageKeyOutput + `'), 0)), 0)`
 
 // endRun closes a Run once its event was applied (PP-3: a Run is ended once;
 // the status filter makes a repeat a no-op).
 func (s *Scheduler) endRun(ctx context.Context, runID string, ev model.Event) error {
-	usage, err := usageJSON(ev.Usage)
+	usage, err := rw.UsageJSON(ev.Usage)
 	if err != nil {
 		return err
 	}

@@ -62,7 +62,7 @@ func TestM1L1FailBecomesFixStep(t *testing.T) {
 	s.Q.Push("coder", CoderFor("document Sum", map[string]string{"sum.go": sumDocGo}, ids[0]))
 	s.Finish()
 	s.WantRows("S04", "S40", "S05", "S41", "S06", "S42", "S10", "S07", "S31",
-		"S04", "S40", "S05", "S41", "S06", "S42", "S35", "S07", "S30", "S06", "S43", "S08", "S44")
+		"S04", "S40", "S05", "S41f", "S35", "S07", "S30", "S06", "S43", "S08", "S44")
 	if s.Count("S29") != 0 || s.Count("S60") != 0 {
 		t.Errorf("rows %v: a many-step requirement took the single-step path", s.Rows)
 	}

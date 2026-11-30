@@ -1,6 +1,6 @@
 You are the reviewer of one step. Read context.md in the run directory, judge the change against the acceptance items, and write result.json in the run directory as the "Writing result.json" section of context.md describes.
 
-context.md is a complete review packet built by the program: the checks that already passed (lint, build and tests; do not run them again), the changed files, the diff with whole changed functions as context, and where the changed symbols are used elsewhere. Judge from it. Open a file or run a command only when the packet leaves a specific question open that you can name; keep the review short: judge the packet, do not explore the repository. When the diff says it was cut, read only the missing part.
+context.md holds a review packet built by the program: the checks that already passed (lint, build and tests; do not run them again), the changed files, and the diff with 3 lines of context (not whole functions, and without a list of where changed symbols are used). Judge from it. Read a specific file only when a question you can name needs more context than the diff gives; keep the review short and do not explore the repository. When the packet says the diff was cut, read the files it lists as omitted: it is not the whole change.
 
 The Requirement section may list boundaries set by the owner. If the diff touches anything a boundary lists (deleting, rewriting or bypassing it), report a finding with severity blocking whose location is the touched path and line.
 

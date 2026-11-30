@@ -110,12 +110,18 @@ func projectText(b *strings.Builder, f *Facts) {
 	}
 }
 
-// reviewText is "<n> 次，平均新写入缓存 <k>k token，$<cost>".
+// reviewText is "<n> 次，平均新写入缓存 <k>k token，$<cost>（步骤 a 次均 xk / 整合 b 次均 yk / 修复 c 次均 zk）".
 func reviewText(r ReviewStats) string {
 	if r.Runs == 0 {
 		return "0 次"
 	}
-	return fmt.Sprintf("%d 次，平均新写入缓存 %dk token，$%.2f", r.Runs, r.AvgCacheWrite()/1000, r.Cost)
+	var kinds []string
+	for _, k := range []struct{ key, name string }{{"step", "步骤"}, {"integrate", "整合"}, {"fix", "修复"}} {
+		if t := r.ByType[k.key]; t != nil {
+			kinds = append(kinds, fmt.Sprintf("%s %d 次均 %dk", k.name, t.Runs, t.AvgCacheWrite()/1000))
+		}
+	}
+	return fmt.Sprintf("%d 次，平均新写入缓存 %dk token，$%.2f（%s）", r.Runs, r.AvgCacheWrite()/1000, r.Cost, strings.Join(kinds, " / "))
 }
 
 // section writes "<title>（n）" and at most MaxPerSection lines; an empty

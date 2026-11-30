@@ -88,8 +88,8 @@ func (s *Scheduler) fillPacket(ctx context.Context, st stepRow, req reqRow, in *
 		return
 	}
 	if pk, ok := p.Workspace.(Packeter); ok {
-		if r := pk.Packet(ctx, spec); r.Diff != "" {
-			in.Diff, in.Stat, in.DiffMode, in.Refs = r.Diff, r.Stat, r.Mode, r.Refs
+		if r := pk.Packet(ctx, spec); r.DiffBytes > 0 || r.Diff != "" {
+			in.Diff, in.Stat, in.Truncated, in.Omitted, in.DiffBytes = r.Diff, r.Stat, r.Truncated, r.Omitted, r.DiffBytes
 			return
 		}
 	}

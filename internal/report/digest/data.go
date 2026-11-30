@@ -67,6 +67,9 @@ type ReviewStats struct {
 	Runs       int
 	CacheWrite int64 // cache_creation tokens
 	Cost       float64
+	// ByType splits the reviews by what they reviewed (D-162): a work step
+	// ("step"), the pull request ("integrate") or a fix step ("fix").
+	ByType map[string]*ReviewStats
 }
 
 // AvgCacheWrite is the mean cache-write tokens per review (0 without runs).
@@ -77,10 +80,21 @@ func (r ReviewStats) AvgCacheWrite() int64 {
 	return r.CacheWrite / int64(r.Runs)
 }
 
-func (r *ReviewStats) add(cacheWrite int64, usd float64) {
+func (r *ReviewStats) add(kind string, cacheWrite int64, usd float64) {
 	r.Runs++
 	r.CacheWrite += cacheWrite
 	r.Cost += usd
+	if r.ByType == nil {
+		r.ByType = map[string]*ReviewStats{}
+	}
+	t := r.ByType[kind]
+	if t == nil {
+		t = &ReviewStats{}
+		r.ByType[kind] = t
+	}
+	t.Runs++
+	t.CacheWrite += cacheWrite
+	t.Cost += usd
 }
 
 type reqRow struct {
@@ -385,32 +399,34 @@ func loadHeld(ctx context.Context, tx *sql.Tx, get func(string) *Facts) error {
 }
 
 func loadCosts(ctx context.Context, tx *sql.Tx, get func(string) *Facts, yesterday, today, week time.Time) error {
-	rows, err := tx.QueryContext(ctx, `SELECT req_id, started_at, COALESCE(json_extract(usage, '$.cost_usd'), 0),
-		role, COALESCE(json_extract(usage, '$.cache_creation_tokens'), 0)
-		FROM runs WHERE usage IS NOT NULL AND started_at >= ?`, fmtTime(earliest(week, yesterday)))
+	// kind: what a review reviewed (D-162); a Run without a step counts as a work step.
+	rows, err := tx.QueryContext(ctx, `SELECT r.req_id, r.started_at, COALESCE(json_extract(r.usage, '$.cost_usd'), 0),
+		r.role, COALESCE(json_extract(r.usage, '$.cache_creation_tokens'), 0),
+		CASE COALESCE(s.type, 'build') WHEN 'integrate' THEN 'integrate' WHEN 'fix' THEN 'fix' ELSE 'step' END
+		FROM runs r LEFT JOIN steps s ON s.id = r.step_id WHERE r.usage IS NOT NULL AND r.started_at >= ?`, fmtTime(earliest(week, yesterday)))
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id, at string
+		var id, at, kind string
 		var usd float64
 		var role string
 		var cacheWrite int64
-		if err := rows.Scan(&id, &at, &usd, &role, &cacheWrite); err != nil {
+		if err := rows.Scan(&id, &at, &usd, &role, &cacheWrite, &kind); err != nil {
 			return err
 		}
 		f := get(model.ProjectOf(id))
 		if t := parseTime(sql.NullString{String: at, Valid: true}); !t.Before(week) {
 			f.CostWeek, f.RunsWeek = f.CostWeek+usd, f.RunsWeek+1
 			if role == "reviewer" {
-				f.ReviewWeek.add(cacheWrite, usd)
+				f.ReviewWeek.add(kind, cacheWrite, usd)
 			}
 		}
 		if t := parseTime(sql.NullString{String: at, Valid: true}); !t.Before(yesterday) && t.Before(today) {
 			f.CostYesterday, f.RunsYesterday = f.CostYesterday+usd, f.RunsYesterday+1
 			if role == "reviewer" {
-				f.ReviewYesterday.add(cacheWrite, usd)
+				f.ReviewYesterday.add(kind, cacheWrite, usd)
 			}
 		}
 	}

@@ -8,6 +8,7 @@ type (
 	runRow       = rows.Run
 	DiffSpec     = rows.DiffSpec
 	ReviewPacket = rows.ReviewPacket
+	OmittedFile  = rows.OmittedFile
 	Acc          = rows.Acc
 	StepLine     = rows.StepLine
 	Failure      = rows.Failure

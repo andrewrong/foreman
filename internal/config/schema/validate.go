@@ -136,6 +136,9 @@ func validateRoles(file string, roles map[string]Role) []error {
 		if !efforts()[r.Effort] {
 			c.bad(k+"effort", "invalid effort %q (low, medium, high, xhigh, max or empty)", r.Effort)
 		}
+		if r.CacheTTL != "" && r.CacheTTL != "5m" && r.CacheTTL != "1h" {
+			c.bad(k+"cache_ttl", "invalid cache_ttl %q (5m, 1h or empty)", r.CacheTTL)
+		}
 		c.rangeInt(k+"max_tokens", r.MaxTokens, 0, 100_000_000)
 		c.rangeInt(k+"max_turns", r.MaxTurns, 0, 1000)
 		if d := r.Timeout.D(); d != 0 && (d < time.Minute || d > 24*time.Hour) {

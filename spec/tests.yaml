@@ -212,6 +212,9 @@ tests:
 - name: test:digest-reports-doc-lag-and-drift
   covers:
   - D-143
+- name: test:digest-review-counts-by-type
+  covers:
+  - D-162
 - name: test:doc-drift-finds-missing-paths
   covers:
   - D-143
@@ -244,6 +247,18 @@ tests:
 - name: test:feedback-report-generated
   covers:
   - D-061
+- name: test:fix-step-check-merges-back-and-skips-review
+  covers:
+  - D-162
+- name: test:fix-step-makes-requirement-multi-step
+  covers:
+  - D-162
+- name: test:fix-step-merge-conflict-goes-to-coder
+  covers:
+  - D-162
+- name: test:fix-step-skips-review-before-integrate-review
+  covers:
+  - D-162
 - name: test:foreman-defect-holds-requirement
   covers:
   - D-138
@@ -310,6 +325,9 @@ tests:
 - name: test:harness-binary-from-path
   covers:
   - D-084
+- name: test:harness-cache-ttl-env
+  covers:
+  - D-162
 - name: test:harness-claude-argv
   covers:
   - D-066
@@ -438,6 +456,9 @@ tests:
 - name: test:nightly-flaky-rerun
   covers:
   - D-008
+- name: test:ok-run-keeps-context
+  covers:
+  - D-162
 - name: test:ok-run-streams-kept-last-20
   covers:
   - D-141
@@ -653,18 +674,30 @@ tests:
 - name: test:review-packet-bounded
   covers:
   - D-155
+  - D-162
 - name: test:review-packet-complete
   covers:
   - D-155
+  - D-162
+- name: test:review-usage-records-diff-size
+  covers:
+  - D-162
 - name: test:reviewer-brief-has-packet
   covers:
   - D-155
 - name: test:reviewer-context-delta-only
   covers:
   - D-046
+- name: test:reviewer-context-lists-omitted-files
+  covers:
+  - D-162
 - name: test:reviewer-context-renders-packet
   covers:
   - D-155
+  - D-162
+- name: test:reviewer-result-section-reviewer-fields
+  covers:
+  - D-162
 - name: test:reviewer-sees-boundaries
   covers:
   - D-111
@@ -818,6 +851,9 @@ tests:
 - name: test:step-and-run-end-together
   covers:
   - D-151
+- name: test:step-diff-starts-at-requirement-branch
+  covers:
+  - D-162
 - name: test:step-rescue-retry-after-l1-makes-fix-step
   covers:
   - D-158

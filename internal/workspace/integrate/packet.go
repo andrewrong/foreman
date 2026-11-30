@@ -2,58 +2,145 @@ package integrate
 
 import (
 	"context"
-	"fmt"
-	"regexp"
-	"sort"
+	"strconv"
 	"strings"
 )
 
-// Packet is what the program reads from the repository for a reviewer (D-155):
-// the reviewer is told it is complete, so it need not explore the repository
-// to find the change, the code around it or where the changed symbols are used.
+// Packet is what the program reads from the repository for a reviewer
+// (D-155, D-162): the stat and the diff with 3 lines of context. It is not
+// complete when Truncated is set: Omitted then lists what the diff leaves out
+// and the reviewer must read those files itself.
 type Packet struct {
-	Stat string // diff --stat of the change
-	Diff string // the change with the widest context that fits MaxBytes
-	Mode string // what Diff's context is: whole functions, or N lines
-	Refs string // where the changed symbols are used outside the changed files
+	Stat      string        // diff --stat of the change
+	Diff      string        // the change with 3 lines of context, whole files only, at most maxBytes
+	Truncated bool          // some changed files are not in Diff
+	Omitted   []OmittedFile // the files left out of Diff, with their changed lines
+	DiffBytes int           // size of the full diff, before any cut
 }
 
-// Limits of a Packet. Diff is cut at MaxBytes; Refs keeps at most refSymbols
-// symbols, refLines lines each and refBytes bytes in all.
+// OmittedFile is a changed file that did not fit into the packet's diff.
+type OmittedFile struct {
+	Path           string
+	Added, Deleted int // changed lines; -1 for a binary file
+}
+
 const (
-	statBytes  = 4 << 10
-	refSymbols = 8
-	refLines   = 10
-	refBytes   = 6 << 10
-	refLineLen = 200
+	statBytes = 4 << 10 // cap of the stat
 )
 
+// StepRange is the base and head a step's diff is read between. A step's first
+// review (base empty) starts at the requirement branch, so it shows the step's
+// own change and not the steps already merged into that branch (D-046 5,
+// D-162); the default branch is the base while that branch does not exist yet.
+// branch, when set, is the head instead (the integrate step reviews the pull
+// request).
+func (d *Dir) StepRange(ctx context.Context, stepID, branch, base string) (string, string) {
+	if base == "" {
+		base = "refs/remotes/mirror/" + d.Default
+		if req, _, ok := strings.Cut(stepID, "/"); ok && branch == "" {
+			ref := "refs/heads/foreman/" + req
+			if _, err := d.r.Run(ctx, d.Path, "rev-parse", "--verify", "-q", ref); err == nil {
+				base = ref
+			}
+		}
+	}
+	if branch != "" {
+		return base, "refs/heads/" + branch
+	}
+	return base, StepRefPrefix + "steps/" + stepID
+}
+
 // ReviewPacket reads the change base...head from the integration directory.
-// The diff is taken with whole changed functions as context (-W) when that
-// fits maxBytes, else with 10 lines, else with 3, and cut with a note as the
-// last resort. A failing git call leaves the matching part empty: the
-// reviewer then reads the repository itself, as before.
+// The diff has 3 lines of context. When it exceeds maxBytes, whole files are
+// kept in path order while they fit and the others are listed in Omitted; a
+// git call that fails leaves the matching part empty and the reviewer reads
+// the repository itself.
 func (d *Dir) ReviewPacket(ctx context.Context, base, head string, maxBytes int) Packet {
 	var p Packet
 	rng := base + "..." + head
-	if out, err := d.r.Run(ctx, d.Path, "diff", "--no-color", "--no-ext-diff", "--stat=100", rng); err == nil {
+	git := func(args ...string) (string, error) {
+		return d.r.Run(ctx, d.Path, append([]string{"diff", "--no-color", "--no-ext-diff", "--no-renames"}, append(args, rng)...)...)
+	}
+	if out, err := git("--stat=100"); err == nil {
 		p.Stat = clipTo(strings.TrimRight(out, "\n"), statBytes)
 	}
-	for _, m := range []struct{ mode, arg string }{{"whole changed functions", "-W"}, {"10 lines of context", "-U10"}, {"3 lines of context", "-U3"}} {
-		out, err := d.r.Run(ctx, d.Path, "diff", "--no-color", "--no-ext-diff", m.arg, rng)
-		if err != nil {
-			break
-		}
-		p.Diff, p.Mode = out, m.mode
-		if len(out) <= maxBytes {
-			break
-		}
+	full, err := git("-U3")
+	if err != nil {
+		return p
 	}
-	if len(p.Diff) > maxBytes {
-		p.Diff = p.Diff[:maxBytes] + "\n... (diff cut here; read the rest from the repository)\n"
+	p.DiffBytes = len(full)
+	if len(full) <= maxBytes {
+		p.Diff = full
+		return p
 	}
-	p.Refs = d.symbolRefs(ctx, rng, head)
+	nums, _ := git("--numstat")
+	p.Diff, p.Omitted = cutFiles(full, numstat(nums), maxBytes)
+	p.Truncated = true
 	return p
+}
+
+// cutFiles keeps the per-file parts of a unified diff, in order, while they fit
+// into maxBytes, and returns the parts that did not as OmittedFile entries.
+func cutFiles(full string, lines map[string][2]int, maxBytes int) (string, []OmittedFile) {
+	var kept strings.Builder
+	var omitted []OmittedFile
+	for _, part := range splitFiles(full) {
+		if kept.Len()+len(part) <= maxBytes {
+			kept.WriteString(part)
+			continue
+		}
+		path := partPath(part)
+		n, ok := lines[path]
+		if !ok {
+			n = [2]int{-1, -1}
+		}
+		omitted = append(omitted, OmittedFile{Path: path, Added: n[0], Deleted: n[1]})
+	}
+	return kept.String(), omitted
+}
+
+// splitFiles splits a unified diff into its per-file parts, each starting at
+// its "diff --git" line.
+func splitFiles(diff string) []string {
+	var parts []string
+	for len(diff) > 0 {
+		i := strings.Index(diff[1:], "\ndiff --git ")
+		if i < 0 {
+			parts, diff = append(parts, diff), ""
+			break
+		}
+		parts, diff = append(parts, diff[:i+2]), diff[i+2:]
+	}
+	return parts
+}
+
+// partPath is the new path named by the first line of a per-file part.
+func partPath(part string) string {
+	first, _, _ := strings.Cut(part, "\n")
+	if _, b, ok := strings.Cut(first, " b/"); ok {
+		return b
+	}
+	return strings.TrimPrefix(first, "diff --git ")
+}
+
+// numstat parses `git diff --numstat` into path -> {added, deleted}; a binary
+// file is {-1, -1}.
+func numstat(out string) map[string][2]int {
+	m := map[string][2]int{}
+	for _, l := range strings.Split(out, "\n") {
+		f := strings.SplitN(l, "\t", 3)
+		if len(f) != 3 {
+			continue
+		}
+		a, errA := strconv.Atoi(f[0])
+		del, errD := strconv.Atoi(f[1])
+		if errA != nil || errD != nil {
+			a, del = -1, -1
+		}
+		path := f[2]
+		m[path] = [2]int{a, del}
+	}
+	return m
 }
 
 func clipTo(s string, n int) string {
@@ -61,92 +148,4 @@ func clipTo(s string, n int) string {
 		return s
 	}
 	return s[:n] + "\n..."
-}
-
-// declRE matches a declaration line of a changed (+/-) line in a zero-context
-// diff: Go func, method, type; Python def and class; TypeScript function,
-// class, interface, type and exported const.
-var declRE = regexp.MustCompile(`^[+-]\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?` +
-	`(?:func\s+(?:\([^)]*\)\s*)?|type\s+|def\s+|class\s+|function\s+\*?|interface\s+|const\s+)([A-Za-z_][A-Za-z0-9_]{2,})`)
-
-// changedSymbols returns, sorted and capped, the symbols a zero-context diff
-// declares, removes, or sits inside of (the hunk header names the function).
-func changedSymbols(zero string) []string {
-	seen := map[string]bool{}
-	var syms []string
-	for _, line := range strings.Split(zero, "\n") {
-		if strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---") {
-			continue
-		}
-		if strings.HasPrefix(line, "@@") {
-			if _, fn, ok := strings.Cut(strings.TrimPrefix(line, "@@"), "@@"); ok {
-				line = "+" + strings.TrimSpace(fn)
-			}
-		}
-		if m := declRE.FindStringSubmatch(line); m != nil && !seen[m[1]] {
-			seen[m[1]] = true
-			syms = append(syms, m[1])
-		}
-	}
-	sort.Strings(syms)
-	if len(syms) > refSymbols {
-		syms = syms[:refSymbols]
-	}
-	return syms
-}
-
-// symbolRefs lists, for the symbols declared or removed by the change, the
-// lines outside the changed files that mention them. It is a plain word match
-// (git grep -w) at head, so it can over-report; the reviewer judges.
-func (d *Dir) symbolRefs(ctx context.Context, rng, head string) string {
-	zero, err := d.r.Run(ctx, d.Path, "diff", "--no-color", "--no-ext-diff", "-U0", rng)
-	if err != nil {
-		return ""
-	}
-	files, err := d.r.Run(ctx, d.Path, "diff", "--name-only", rng)
-	if err != nil {
-		return ""
-	}
-	spec := []string{"--"}
-	for i, f := range strings.Fields(files) {
-		if i == 200 {
-			break
-		}
-		spec = append(spec, ":(exclude,literal)"+f)
-	}
-	if len(spec) == 1 {
-		spec = append(spec, ".")
-	}
-	var b strings.Builder
-	for _, sym := range changedSymbols(zero) {
-		args := append([]string{"grep", "-n", "-w", "-I", "--no-color", "-e", sym, head}, spec...)
-		out, err := d.r.Run(ctx, d.Path, args...)
-		if err != nil || strings.TrimSpace(out) == "" {
-			continue
-		}
-		b.WriteString(refBlock(sym, head, out))
-		if b.Len() > refBytes {
-			b.WriteString("(more symbols cut)\n")
-			break
-		}
-	}
-	return strings.TrimRight(b.String(), "\n")
-}
-
-func refBlock(sym, head, out string) string {
-	var b strings.Builder
-	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	fmt.Fprintf(&b, "%s (%d lines):\n", sym, len(lines))
-	for i, l := range lines {
-		if i == refLines {
-			fmt.Fprintf(&b, "  ... %d more\n", len(lines)-refLines)
-			break
-		}
-		l = strings.TrimPrefix(l, head+":")
-		if len(l) > refLineLen {
-			l = l[:refLineLen] + "..."
-		}
-		fmt.Fprintf(&b, "  %s\n", l)
-	}
-	return b.String()
 }

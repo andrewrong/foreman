@@ -21,10 +21,10 @@ func frobnicate(mid string) string {
 	return b.String()
 }
 
-// test:review-packet-complete (D-155): the packet carries the stat, the whole
-// changed function as diff context, and the lines outside the changed files
-// that use the changed symbol; the base is the last reviewed head, so only
-// the increment is in it.
+// test:review-packet-complete (D-155, D-162): the packet carries the stat and
+// the diff with 3 lines of context (no whole-function context, no symbol usage
+// section) and is not truncated when it fits; the base is the last reviewed
+// head, so only the increment is in it.
 func TestReviewPacketComplete(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t, "main")
@@ -33,38 +33,85 @@ func TestReviewPacketComplete(t *testing.T) {
 	w.commitOnBranch("foreman/r1", "foreman/r1", map[string]string{"lib.go": frobnicate("mid := 99")}, "second")
 	head := w.fetchStep("foreman/r1", "S1")
 
-	p := w.integ.ReviewPacket(ctx, first, head, 100<<10)
+	p := w.integ.ReviewPacket(ctx, first, head, 40<<10)
 	if !strings.Contains(p.Stat, "lib.go") || strings.Contains(p.Stat, "use.go") {
 		t.Errorf("stat should list only the increment:\n%s", p.Stat)
 	}
-	if p.Mode != "whole changed functions" || !strings.Contains(p.Diff, "func Frobnicate() int {") || !strings.Contains(p.Diff, "v29 := 29") || !strings.Contains(p.Diff, "+\tmid := 99") {
-		t.Errorf("mode %q; diff lacks the whole function:\n%s", p.Mode, p.Diff)
+	if !strings.Contains(p.Diff, "+\tmid := 99") || !strings.Contains(p.Diff, "v14 := 14") || !strings.Contains(p.Diff, "v18 := 18") {
+		t.Errorf("diff lacks the change or its 3 context lines:\n%s", p.Diff)
 	}
-	if !strings.Contains(p.Refs, "Frobnicate") || !strings.Contains(p.Refs, "use.go:3:var _ = Frobnicate()") {
-		t.Errorf("refs lack the use outside the changed files:\n%s", p.Refs)
+	if strings.Contains(p.Diff, "v29 := 29") || strings.Contains(p.Diff, "v10 := 10") {
+		t.Errorf("diff has more than 3 lines of context:\n%s", p.Diff)
 	}
-	if strings.Contains(p.Refs, "lib.go") {
-		t.Errorf("a changed file is listed as a use:\n%s", p.Refs)
+	if p.Truncated || len(p.Omitted) != 0 || p.DiffBytes != len(p.Diff) || p.DiffBytes == 0 {
+		t.Errorf("a diff that fits is whole: truncated=%v omitted=%v bytes=%d/%d", p.Truncated, p.Omitted, p.DiffBytes, len(p.Diff))
 	}
 }
 
-// test:review-packet-bounded (D-155): a diff over the cap falls back to less
-// context and, as the last resort, is cut with a note.
+func lines(n int) string {
+	var b strings.Builder
+	for i := 0; i < n; i++ {
+		fmt.Fprintf(&b, "line %d of a long generated file\n", i)
+	}
+	return b.String()
+}
+
+// test:review-packet-bounded (D-162): a diff over the cap keeps whole files
+// that fit, says it was cut and lists every omitted file with its changed
+// lines, so the reviewer reads those itself; it never presents a partial diff
+// as the whole.
 func TestReviewPacketBounded(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t, "main")
 	w.commitOnBranch("foreman/r1", "main", map[string]string{"lib.go": frobnicate("mid := 15")}, "first")
 	first := w.fetchStep("foreman/r1", "S1")
-	w.commitOnBranch("foreman/r1", "foreman/r1", map[string]string{"lib.go": frobnicate("mid := 99")}, "second")
+	w.commitOnBranch("foreman/r1", "foreman/r1", map[string]string{"big.go": lines(400), "lib.go": frobnicate("mid := 99"), "small.txt": "one line\n"}, "second")
 	head := w.fetchStep("foreman/r1", "S1")
 
-	whole := w.integ.ReviewPacket(ctx, first, head, 100<<10)
-	p := w.integ.ReviewPacket(ctx, first, head, len(whole.Diff)-1)
-	if p.Mode == "whole changed functions" || strings.Contains(p.Diff, "v29 := 29") {
-		t.Errorf("mode %q: context was not reduced:\n%s", p.Mode, p.Diff)
+	whole := w.integ.ReviewPacket(ctx, first, head, 1<<20)
+	if whole.Truncated {
+		t.Fatalf("a generous cap must not cut: %+v", whole.Omitted)
 	}
-	small := w.integ.ReviewPacket(ctx, first, head, 80)
-	if len(small.Diff) > 80+120 || !strings.Contains(small.Diff, "diff cut here") {
-		t.Errorf("a diff over the cap must be cut with a note (%d bytes):\n%s", len(small.Diff), small.Diff)
+	p := w.integ.ReviewPacket(ctx, first, head, 3<<10)
+	if !p.Truncated || p.DiffBytes != len(whole.Diff) || len(p.Diff) > 3<<10 {
+		t.Fatalf("truncated=%v bytes=%d (want %d) shown=%d", p.Truncated, p.DiffBytes, len(whole.Diff), len(p.Diff))
+	}
+	if strings.Contains(p.Diff, "big.go") || !strings.Contains(p.Diff, "small.txt") || !strings.Contains(p.Diff, "mid := 99") {
+		t.Errorf("whole files that fit stay, the big one goes:\n%s", p.Diff)
+	}
+	if len(p.Omitted) != 1 || p.Omitted[0].Path != "big.go" || p.Omitted[0].Added != 400 || p.Omitted[0].Deleted != 0 {
+		t.Errorf("omitted = %+v, want big.go +400 -0", p.Omitted)
+	}
+	none := w.integ.ReviewPacket(ctx, first, head, 10)
+	if !none.Truncated || none.Diff != "" || len(none.Omitted) != 3 {
+		t.Errorf("with no room every file is omitted and listed: %+v", none)
+	}
+}
+
+// test:step-diff-starts-at-requirement-branch (D-046 5, D-162): the first
+// review of a step shows the step's own change, not the steps already merged
+// into the requirement branch; an explicit base (a re-review) is kept.
+func TestStepDiffStartsAtRequirementBranch(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t, "main")
+	w.commitOnBranch("foreman/r1", "main", map[string]string{"one.go": "package one\n"}, "step one")
+	w.fetchStep("foreman/r1", "r1/S1")
+	// The requirement branch of the integration directory holds step one.
+	mustErr(t, w.integ.ensureBranch(ctx, "foreman/r1"))
+	one := w.integLine("rev-parse", StepRefPrefix+"steps/r1/S1")
+	_ = must(w.r.Run(ctx, w.integ.Path, "update-ref", "refs/heads/foreman/r1", one))
+	w.commitOnBranch("foreman/r1", "foreman/r1", map[string]string{"two.go": "package two\n"}, "step two")
+	w.fetchStep("foreman/r1", "r1/S2")
+
+	base, head := w.integ.StepRange(ctx, "r1/S2", "", "")
+	p := w.integ.ReviewPacket(ctx, base, head, 40<<10)
+	if !strings.Contains(p.Diff, "two.go") || strings.Contains(p.Diff, "one.go") {
+		t.Errorf("first review of step two must show only its change (base %s):\n%s", base, p.Diff)
+	}
+	if b, _ := w.integ.StepRange(ctx, "r1/S2", "", "abc"); b != "abc" {
+		t.Errorf("an explicit base is kept, got %s", b)
+	}
+	if b, _ := w.integ.StepRange(ctx, "r9/S1", "", ""); b != "refs/remotes/mirror/main" {
+		t.Errorf("without a requirement branch the default branch is the base, got %s", b)
 	}
 }

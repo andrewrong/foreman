@@ -66,9 +66,11 @@ type Input struct {
 
 	// Diff is the reviewer's diff since last_reviewed_sha.
 	Diff string
-	// The rest of the review packet (D-155): the stat, what the diff's context
-	// is, where the changed symbols are used, and what the checks proved.
-	Stat, DiffMode, Refs, Checks string
+	// The rest of the review packet (D-155, D-162): the stat, what the checks
+	// proved, and, when the diff was cut, the files it leaves out.
+	Stat, Checks string
+	Truncated    bool
+	Omitted      []Omitted
 }
 
 // Render returns context.md. The reviewer gets the reduced form of

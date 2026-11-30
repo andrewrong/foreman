@@ -60,6 +60,9 @@ func checkSelfContained(t *testing.T, role, runID, prompt string, fieldNames []s
 		t.Errorf("%s: context.md does not state run_id and role", role)
 	}
 	for _, name := range fieldNames {
+		if role == "reviewer" && !reviewerField(name) { // D-162: only the fields a reviewer uses
+			continue
+		}
 		if !strings.Contains(out, "`"+name+"`") {
 			t.Errorf("%s: result.json field %s not described in context.md", role, name)
 		}

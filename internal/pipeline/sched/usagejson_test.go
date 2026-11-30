@@ -7,16 +7,17 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	rw "github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // D-091: unknown usage is NULL in runs.usage, known usage carries turns and
 // cost next to the tokens.
 func TestRunUsageUnknownIsNullNotZero(t *testing.T) {
-	if v, err := usageJSON(model.Usage{}); err != nil || v != nil {
+	if v, err := rw.UsageJSON(model.Usage{}); err != nil || v != nil {
 		t.Errorf("unknown usage = %v, %v; want nil", v, err)
 	}
-	v, err := usageJSON(model.Usage{Known: true, Input: 5, Output: 7, Turns: 3, CostUSD: 0.5})
+	v, err := rw.UsageJSON(model.Usage{Known: true, Input: 5, Output: 7, Turns: 3, CostUSD: 0.5})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +42,7 @@ func TestBudgetGuardSumsStoredUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, u := range []model.Usage{{Known: true, Input: 100, Output: 40}, {Known: true, Input: 1, Output: 2}, {}} {
-		v, err := usageJSON(u)
+		v, err := rw.UsageJSON(u)
 		if err != nil {
 			t.Fatal(err)
 		}

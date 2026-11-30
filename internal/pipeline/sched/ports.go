@@ -99,6 +99,8 @@ type SessionStage interface {
 // CheckJob is one L0 run.
 type CheckJob struct {
 	RunID, StepID, SessionRepo, SessionBranch, RunDir string
+	// MergeBack: merge the step back once L0 passes, no review of its own (S41f, D-162).
+	MergeBack *MergeBack
 }
 
 // CheckStage runs L0 on the head of a step.

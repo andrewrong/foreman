@@ -50,6 +50,17 @@ func (e *Effective) Models() map[string]string {
 	return m
 }
 
+// CacheTTLs returns role -> cache_ttl for the roles that set one (D-162).
+func (e *Effective) CacheTTLs() map[string]string {
+	m := map[string]string{}
+	for name, r := range e.Roles {
+		if r.CacheTTL != "" {
+			m[name] = r.CacheTTL
+		}
+	}
+	return m
+}
+
 // Runtime is runtime.toml.
 type Runtime struct {
 	// SecretsDir is the directory holding foreman.<name> secret files
@@ -181,6 +192,9 @@ type Role struct {
 	// RetryUpgradeModel is the model of the Run after the retry cap − 1
 	// (D-044 ①); only meaningful for coder.
 	RetryUpgradeModel string `toml:"retry_upgrade_model"`
+	// CacheTTL is the prompt-cache lifetime of the role's sessions (D-162):
+	// "5m" or "1h"; empty leaves the claude default.
+	CacheTTL string `toml:"cache_ttl"`
 }
 
 // Project is projects/<name>.toml. Name comes from the file name.

@@ -57,6 +57,8 @@ type Config struct {
 	// ReviewMaxTurns bounds a reviewer session (role.reviewer.max_turns, D-155);
 	// zero means SessionMaxTurns.
 	ReviewMaxTurns int
+	// CacheTTL is the prompt-cache lifetime per role (role.*.cache_ttl, D-162).
+	CacheTTL map[string]string
 	// Run is the Run lifecycle configuration (run.*, D-141).
 	Run schema.Run
 	// Deadlines are the waiting periods (deadlines.*, D-153).

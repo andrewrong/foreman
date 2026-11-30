@@ -24,6 +24,9 @@ type Config struct {
 	// Validator is the foreman binary that runs "result check" for sessions
 	// (D-152); default: the running executable.
 	Validator string
+	// CacheTTL is the prompt-cache lifetime per role ("5m" or "1h", D-162);
+	// a role without an entry keeps the claude default.
+	CacheTTL map[string]string
 }
 
 // Command is the executable name looked up on foremand's own PATH (D-084).
@@ -168,6 +171,9 @@ func (a *Adapter) BuildInvocation(s api.RunSpec) (api.Invocation, error) {
 		settings["hooks"] = map[string]any{"Stop": []any{map[string]any{
 			"hooks": []any{map[string]any{"type": "command", "command": hook}}}}}
 	}
+	if ttl := a.cfg.CacheTTL[string(s.Role)]; ttl != "" {
+		env[CacheTTLEnv] = ttl // the spawned session only, never a user-level setting
+	}
 	if len(settings) > 0 {
 		data, err := json.Marshal(settings)
 		if err != nil {
@@ -181,6 +187,9 @@ func (a *Adapter) BuildInvocation(s api.RunSpec) (api.Invocation, error) {
 	}
 	return api.Invocation{Argv: argv, Stdin: prompt, Env: env, Timeout: s.Timeout, ReadPaths: readPaths, ModelHost: ModelHost}, nil
 }
+
+// CacheTTLEnv is the variable claude reads the prompt-cache lifetime from.
+const CacheTTLEnv = "CLAUDE_CODE_PROMPT_CACHE_TTL"
 
 // ResultCheckEnv names the environment variable holding the command line that
 // checks the run's result.json (D-152); the prompts tell the session to run it.

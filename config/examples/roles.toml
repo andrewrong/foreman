@@ -13,6 +13,7 @@ timeout = "45m"
 
 [role.reviewer]
 model = "opus"
+cache_ttl = "5m"           # prompt cache lifetime: 5m | 1h, or omit for the claude default
 timeout = "30m"
 
 [role.rescuer]
