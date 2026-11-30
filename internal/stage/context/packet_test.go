@@ -12,9 +12,9 @@ func TestReviewerContextRendersPacket(t *testing.T) {
 	in := sample()
 	in.Role = "reviewer"
 	in.Checks, in.Stat = "L0 passed", " sum.go | 2 +-"
-	in.Diff = "+func Sum() {}"
+	in.Diff, in.Range = "+func Sum() {}", "abc123...def456"
 	out := Render(in)
-	for _, want := range []string{"## Checks already done", "L0 passed", "## Changed files", "sum.go | 2", "## Diff since last review", "+func Sum() {}"} {
+	for _, want := range []string{"## Checks already done", "L0 passed", "## Changed files", "sum.go | 2", "## Diff since last review", "+func Sum() {}", "git diff abc123...def456"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("reviewer context lacks %q", want)
 		}

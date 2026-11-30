@@ -24,7 +24,11 @@ func reviewPacket(section func(string, ...string), in Input) {
 	if in.Stat != "" {
 		section("Changed files", "```", in.Stat, "```")
 	}
-	section("Diff since last review", "```diff", strings.TrimRight(in.Diff, "\n"), "```")
+	var head []string
+	if in.Range != "" {
+		head = append(head, "Taken by the program as `git diff "+in.Range+"` (the changes of the right side since it left the left side). Do not work out the base yourself or run this diff again.", "")
+	}
+	section("Diff since last review", append(head, "```diff", strings.TrimRight(in.Diff, "\n"), "```")...)
 	if in.Truncated {
 		section("Diff cut: files not shown", omittedLines(in.Omitted)...)
 	}

@@ -16,6 +16,7 @@ type Packet struct {
 	Truncated bool          // some changed files are not in Diff
 	Omitted   []OmittedFile // the files left out of Diff, with their changed lines
 	DiffBytes int           // size of the full diff, before any cut
+	Range     string        // base...head as short shas: exactly what the diff was taken between
 }
 
 // OmittedFile is a changed file that did not fit into the packet's diff.
@@ -58,6 +59,13 @@ func (d *Dir) StepRange(ctx context.Context, stepID, branch, base string) (strin
 func (d *Dir) ReviewPacket(ctx context.Context, base, head string, maxBytes int) Packet {
 	var p Packet
 	rng := base + "..." + head
+	sha := func(ref string) string {
+		if s, err := d.r.Line(ctx, d.Path, "rev-parse", "--short=12", ref); err == nil {
+			return s
+		}
+		return ref
+	}
+	p.Range = sha(base) + "..." + sha(head)
 	git := func(args ...string) (string, error) {
 		return d.r.Run(ctx, d.Path, append([]string{"diff", "--no-color", "--no-ext-diff", "--no-renames"}, append(args, rng)...)...)
 	}

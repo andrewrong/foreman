@@ -637,6 +637,9 @@ tests:
 - name: test:result-check-command-exit-codes
   covers:
   - D-152
+- name: test:result-check-env-runs-without-eval
+  covers:
+  - D-162
 - name: test:result-check-file-messages
   covers:
   - D-152
@@ -706,6 +709,9 @@ tests:
   covers:
   - D-155
   - D-157
+- name: test:role-effort-reaches-argv
+  covers:
+  - D-162
 - name: test:run-config-snapshot
   covers:
   - C-13

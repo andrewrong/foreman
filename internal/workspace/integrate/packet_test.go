@@ -43,6 +43,9 @@ func TestReviewPacketComplete(t *testing.T) {
 	if strings.Contains(p.Diff, "v29 := 29") || strings.Contains(p.Diff, "v10 := 10") {
 		t.Errorf("diff has more than 3 lines of context:\n%s", p.Diff)
 	}
+	if want := first[:12] + "..." + head[:12]; p.Range != want {
+		t.Errorf("range %q, want %q: the reviewer must not have to guess the base", p.Range, want)
+	}
 	if p.Truncated || len(p.Omitted) != 0 || p.DiffBytes != len(p.Diff) || p.DiffBytes == 0 {
 		t.Errorf("a diff that fits is whole: truncated=%v omitted=%v bytes=%d/%d", p.Truncated, p.Omitted, p.DiffBytes, len(p.Diff))
 	}
@@ -107,6 +110,9 @@ func TestStepDiffStartsAtRequirementBranch(t *testing.T) {
 	p := w.integ.ReviewPacket(ctx, base, head, 40<<10)
 	if !strings.Contains(p.Diff, "two.go") || strings.Contains(p.Diff, "one.go") {
 		t.Errorf("first review of step two must show only its change (base %s):\n%s", base, p.Diff)
+	}
+	if b, h := w.integ.StepRange(ctx, "r1/S2", "foreman/r1", ""); b != "refs/remotes/mirror/main" || h != "refs/heads/foreman/r1" {
+		t.Errorf("the integrate review reads the whole requirement branch against the default branch, got %s...%s", b, h)
 	}
 	if b, _ := w.integ.StepRange(ctx, "r1/S2", "", "abc"); b != "abc" {
 		t.Errorf("an explicit base is kept, got %s", b)

@@ -50,6 +50,17 @@ func (e *Effective) Models() map[string]string {
 	return m
 }
 
+// Efforts returns role -> effort for the roles that set one (D-162).
+func (e *Effective) Efforts() map[string]string {
+	m := map[string]string{}
+	for name, r := range e.Roles {
+		if r.Effort != "" {
+			m[name] = r.Effort
+		}
+	}
+	return m
+}
+
 // CacheTTLs returns role -> cache_ttl for the roles that set one (D-162).
 func (e *Effective) CacheTTLs() map[string]string {
 	m := map[string]string{}

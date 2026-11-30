@@ -112,7 +112,7 @@ func (w workspaceAdapter) CreateSessionRepo(ctx context.Context, reqID, dir stri
 func (w workspaceAdapter) Packet(ctx context.Context, d sched.DiffSpec) sched.ReviewPacket {
 	base, head := w.integ.StepRange(ctx, d.StepID, d.Branch, d.Base)
 	p := w.integ.ReviewPacket(ctx, base, head, maxDiffBytes)
-	out := sched.ReviewPacket{Stat: p.Stat, Diff: p.Diff, Truncated: p.Truncated, DiffBytes: p.DiffBytes}
+	out := sched.ReviewPacket{Stat: p.Stat, Diff: p.Diff, Truncated: p.Truncated, DiffBytes: p.DiffBytes, Range: p.Range}
 	for _, o := range p.Omitted {
 		out.Omitted = append(out.Omitted, sched.OmittedFile(o))
 	}
@@ -135,7 +135,7 @@ func (w workspaceAdapter) Diff(ctx context.Context, d sched.DiffSpec) string {
 // briefInput converts the scheduler's Brief to the input of context.md.
 func briefInput(b sched.Brief) ctxmd.Input {
 	in := ctxmd.Input{Role: b.Role, Constitution: b.Constitution, Goal: b.Goal, Boundaries: b.Boundaries,
-		StepID: b.StepID, StepGoal: b.StepGoal, Diff: b.Diff, Stat: b.Stat, Truncated: b.Truncated, Checks: b.Checks, Guidance: b.Guidance, Hint: b.Hint}
+		StepID: b.StepID, StepGoal: b.StepGoal, Diff: b.Diff, Stat: b.Stat, Truncated: b.Truncated, Range: b.Range, Checks: b.Checks, Guidance: b.Guidance, Hint: b.Hint}
 	for _, o := range b.Omitted {
 		in.Omitted = append(in.Omitted, ctxmd.Omitted(o))
 	}

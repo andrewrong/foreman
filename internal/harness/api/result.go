@@ -473,7 +473,7 @@ func CheckResultFile(path string, ctx ResultContext) (problems, warnings []strin
 		warnings = append(warnings, "will be dropped: "+d)
 	}
 	for _, t := range res.Truncated {
-		warnings = append(warnings, "will be cut: "+t)
+		warnings = append(warnings, "cut to the limit by the program, not an error and nothing to rewrite: "+t)
 	}
 	return nil, warnings
 }

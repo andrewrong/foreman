@@ -2,6 +2,7 @@
 package claude
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,6 +28,8 @@ type Config struct {
 	// CacheTTL is the prompt-cache lifetime per role ("5m" or "1h", D-162);
 	// a role without an entry keeps the claude default.
 	CacheTTL map[string]string
+	// Effort is the effort per role (roles.toml role.*.effort, D-162).
+	Effort map[string]string
 }
 
 // Command is the executable name looked up on foremand's own PATH (D-084).
@@ -154,10 +157,12 @@ func (a *Adapter) BuildInvocation(s api.RunSpec) (api.Invocation, error) {
 		"--tools", strings.Join(tools, ","),
 		"--permission-mode", "bypassPermissions", // inside the OS sandbox (D-056)
 	}
-	if s.Effort != "" {
-		argv = append(argv, "--effort", s.Effort)
+	// The role's effort from roles.toml applies unless the run names its own (D-162).
+	if effort := cmp.Or(s.Effort, a.cfg.Effort[string(s.Role)]); effort != "" {
+		argv = append(argv, "--effort", effort)
 	}
 	env := map[string]string{}
+	var files []api.File
 	readPaths := []string{binary, filepath.Dir(binary)}
 	settings := map[string]any{}
 	if s.AdvisorModel != "" {
@@ -166,7 +171,11 @@ func (a *Adapter) BuildInvocation(s api.RunSpec) (api.Invocation, error) {
 	if check, hook, bin := a.resultCheck(s); check != "" {
 		// D-152: the session can run the check itself and may not stop with a
 		// result.json that fails it (a Stop hook; exit 2 sends it back).
-		env[ResultCheckEnv] = check
+		// The variable is one executable path (a script in the run directory that
+		// runs the command), so the session runs it as written, without eval (D-162).
+		script := filepath.Join(s.RunDir, ResultCheckScript)
+		files = append(files, api.File{Path: script, Content: []byte("#!/bin/sh\nexec " + check + "\n"), Mode: 0o700})
+		env[ResultCheckEnv] = script
 		readPaths = append(readPaths, bin, filepath.Dir(bin))
 		settings["hooks"] = map[string]any{"Stop": []any{map[string]any{
 			"hooks": []any{map[string]any{"type": "command", "command": hook}}}}}
@@ -185,15 +194,19 @@ func (a *Adapter) BuildInvocation(s api.RunSpec) (api.Invocation, error) {
 	if err != nil {
 		return api.Invocation{}, err
 	}
-	return api.Invocation{Argv: argv, Stdin: prompt, Env: env, Timeout: s.Timeout, ReadPaths: readPaths, ModelHost: ModelHost}, nil
+	return api.Invocation{Argv: argv, Stdin: prompt, Env: env, Timeout: s.Timeout, Files: files, ReadPaths: readPaths, ModelHost: ModelHost}, nil
 }
 
 // CacheTTLEnv is the variable claude reads the prompt-cache lifetime from.
 const CacheTTLEnv = "CLAUDE_CODE_PROMPT_CACHE_TTL"
 
-// ResultCheckEnv names the environment variable holding the command line that
-// checks the run's result.json (D-152); the prompts tell the session to run it.
-const ResultCheckEnv = "FOREMAN_RESULT_CHECK"
+// ResultCheckEnv names the environment variable holding the path of the script
+// that checks the run's result.json (D-152, D-162); the prompts tell the
+// session to run it. ResultCheckScript is the script's name in the run directory.
+const (
+	ResultCheckEnv    = "FOREMAN_RESULT_CHECK"
+	ResultCheckScript = "result-check.sh"
+)
 
 // resultCheck builds the "foreman result check" command line of a run and the
 // binary it runs; "" for roles whose result is not judged by ValidateResult

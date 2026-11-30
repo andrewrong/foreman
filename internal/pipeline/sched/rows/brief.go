@@ -27,6 +27,7 @@ type ReviewPacket struct {
 	Truncated  bool
 	Omitted    []OmittedFile
 	DiffBytes  int
+	Range      string // base...head the diff was taken between
 }
 
 // OmittedFile is a changed file left out of a cut diff; Added and Deleted are
@@ -74,6 +75,7 @@ type Brief struct {
 	Truncated    bool
 	Omitted      []OmittedFile
 	DiffBytes    int
+	Range        string
 	Guidance     string // coder only: the rescuer guidance injected into the step (inject_guidance)
 	Hint         string // both roles: the previous Run of the step went silent and was ended (D-141 2)
 }

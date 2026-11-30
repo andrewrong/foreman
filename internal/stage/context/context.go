@@ -71,6 +71,7 @@ type Input struct {
 	Stat, Checks string
 	Truncated    bool
 	Omitted      []Omitted
+	Range        string // base...head the diff was taken between
 }
 
 // Render returns context.md. The reviewer gets the reduced form of

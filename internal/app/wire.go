@@ -147,7 +147,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	}
 	sh.newAdapter = func(role api.Role, lease *gate.Lease) (api.Adapter, error) {
 		if cfg.Harness == "claude" {
-			return claude.New(lease, claude.Config{CacheTTL: cfg.CacheTTL})
+			return claude.New(lease, claude.Config{CacheTTL: cfg.CacheTTL, Effort: cfg.Effort})
 		}
 		return scripted.New(lease, scripted.Config{})
 	}
