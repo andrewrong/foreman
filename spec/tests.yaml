@@ -135,6 +135,12 @@ tests:
 - name: test:check-syncs-main-before-l0
   covers:
   - D-154
+- name: test:ci-checks-validate-and-fold-into-overrides
+  covers:
+  - D-167
+- name: test:ci-same-as-follows-profile-override
+  covers:
+  - D-167
 - name: test:ci-watch-polls-at-bounded-interval
   covers:
   - D-119
@@ -394,11 +400,18 @@ tests:
 - name: test:l0-affected-packages
   covers:
   - D-100
+- name: test:l0-base-sha-reaches-project-commands
+  covers:
+  - D-167
 - name: test:l0-covers-l1
   covers:
   - D-046
   - D-055
+  - D-167
   - state-machine:state-machine
+- name: test:l0-project-command-failure-fails-check
+  covers:
+  - D-167
 - name: test:l0-runs-only-touched-languages
   covers:
   - D-135
@@ -976,7 +989,6 @@ not_in_code:
 - test:feedback-report-generated
 - test:guardrail-improve-evidence
 - test:guardrail-reviewer-metric-split
-- test:l0-covers-l1
 - test:nightly-flaky-rerun
 - test:project-not-served-until-onboarded
 - test:web-no-github-import

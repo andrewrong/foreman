@@ -48,6 +48,11 @@ func ProfileByLang(ps []Profile, lang string) (Profile, bool) {
 	return Profile{}, false
 }
 
+// ProjectWide is the key of the Override entry that holds the project's own
+// L0 commands (the [[ci]] l0 of D-167): they run in the checkout root on every
+// check, whatever languages the step touched.
+const ProjectWide = "*"
+
 // ProfileOverride is the project's [profile.<lang>] table: nil means "use the
 // profile's commands", a non-nil empty list switches the commands off.
 type ProfileOverride struct {
