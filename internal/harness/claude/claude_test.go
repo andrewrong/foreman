@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -266,4 +267,53 @@ func shortDir(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return real
+}
+
+func TestResultCheckStopHookInSettings(t *testing.T) {
+	useFakeClaude(t)
+	a, err := New(testLease(t), Config{ReadFile: files(promptFS()), Validator: "/opt/foreman bin/foreman"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := coderSpec()
+	spec.RunDir, spec.AcceptanceIDs = "/runs/R-1", []string{"A1", "A2"}
+	inv, err := a.BuildInvocation(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw string
+	for i, arg := range inv.Argv {
+		if arg == "--settings" {
+			raw = inv.Argv[i+1]
+		}
+	}
+	var got struct {
+		AdvisorModel string `json:"advisorModel"`
+		Hooks        struct {
+			Stop []struct {
+				Hooks []struct{ Type, Command string }
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(raw), &got); err != nil {
+		t.Fatalf("settings %q: %v", raw, err)
+	}
+	if got.AdvisorModel != "opus" || len(got.Hooks.Stop) != 1 || len(got.Hooks.Stop[0].Hooks) != 1 {
+		t.Fatalf("settings %q lack the advisor or exactly one Stop hook", raw)
+	}
+	h := got.Hooks.Stop[0].Hooks[0]
+	want := `'/opt/foreman bin/foreman' result check --role coder --run-id 'R-1/S1/r1' --acceptance 'A1,A2' --hook '/runs/R-1/result.json'`
+	if h.Type != "command" || h.Command != want {
+		t.Errorf("hook %+v; want command %s", h, want)
+	}
+	if !strings.Contains(inv.Env[ResultCheckEnv], "result check") || strings.Contains(inv.Env[ResultCheckEnv], "--hook") {
+		t.Errorf("env %q must hold the plain check command", inv.Env[ResultCheckEnv])
+	}
+	found := false
+	for _, p := range inv.ReadPaths {
+		found = found || p == "/opt/foreman bin/foreman"
+	}
+	if !found {
+		t.Errorf("sandbox cannot read the validator: %q", inv.ReadPaths)
+	}
 }

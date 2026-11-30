@@ -59,6 +59,9 @@ func leakTable() map[string][]leakScenario {
 		"deploy": {
 			{name: "unknown service", args: []string{"deploy", "svc"}, secret: shortSentinel, fileMode: 0o600},
 		},
+		"result": {
+			{name: "no such file", args: []string{"result", "check", "/nonexistent/result.json"}, secret: shortSentinel, fileMode: 0o600},
+		},
 		"resume-all": {
 			{name: "daemon not running", args: []string{"resume-all"}, secret: shortSentinel, fileMode: 0o600},
 		},

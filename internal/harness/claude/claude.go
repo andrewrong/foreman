@@ -21,6 +21,9 @@ import (
 type Config struct {
 	ReadFile func(string) ([]byte, error) // default os.ReadFile (prompt assembly)
 	Tools    map[api.Role][]string        // per-role tool lists; default DefaultTools
+	// Validator is the foreman binary that runs "result check" for sessions
+	// (D-151); default: the running executable.
+	Validator string
 }
 
 // Command is the executable name looked up on foremand's own PATH (D-084).
@@ -151,19 +154,67 @@ func (a *Adapter) BuildInvocation(s api.RunSpec) (api.Invocation, error) {
 	if s.Effort != "" {
 		argv = append(argv, "--effort", s.Effort)
 	}
+	env := map[string]string{}
+	readPaths := []string{binary, filepath.Dir(binary)}
+	settings := map[string]any{}
 	if s.AdvisorModel != "" {
-		settings, err := json.Marshal(map[string]string{"advisorModel": s.AdvisorModel})
+		settings["advisorModel"] = s.AdvisorModel
+	}
+	if check, hook, bin := a.resultCheck(s); check != "" {
+		// D-151: the session can run the check itself and may not stop with a
+		// result.json that fails it (a Stop hook; exit 2 sends it back).
+		env[ResultCheckEnv] = check
+		readPaths = append(readPaths, bin, filepath.Dir(bin))
+		settings["hooks"] = map[string]any{"Stop": []any{map[string]any{
+			"hooks": []any{map[string]any{"type": "command", "command": hook}}}}}
+	}
+	if len(settings) > 0 {
+		data, err := json.Marshal(settings)
 		if err != nil {
 			return api.Invocation{}, err
 		}
-		argv = append(argv, "--settings", string(settings))
+		argv = append(argv, "--settings", string(data))
 	}
 	prompt, err := a.assemblePrompt(s)
 	if err != nil {
 		return api.Invocation{}, err
 	}
-	return api.Invocation{Argv: argv, Stdin: prompt, Timeout: s.Timeout, ReadPaths: []string{binary, filepath.Dir(binary)}, ModelHost: ModelHost}, nil
+	return api.Invocation{Argv: argv, Stdin: prompt, Env: env, Timeout: s.Timeout, ReadPaths: readPaths, ModelHost: ModelHost}, nil
 }
+
+// ResultCheckEnv names the environment variable holding the command line that
+// checks the run's result.json (D-151); the prompts tell the session to run it.
+const ResultCheckEnv = "FOREMAN_RESULT_CHECK"
+
+// resultCheck builds the "foreman result check" command line of a run and the
+// binary it runs; "" for roles whose result is not judged by ValidateResult
+// the way coder and reviewer results are.
+func (a *Adapter) resultCheck(s api.RunSpec) (cmdline, hook, bin string) {
+	if (s.Role != api.RoleCoder && s.Role != api.RoleReviewer) || s.RunDir == "" || s.RunID == "" {
+		return "", "", ""
+	}
+	bin = a.cfg.Validator
+	if bin == "" {
+		exe, err := os.Executable()
+		if err != nil {
+			return "", "", ""
+		}
+		bin = exe
+	}
+	flags := []string{"--role", string(s.Role), "--run-id", shQuote(s.RunID)}
+	if len(s.AcceptanceIDs) > 0 {
+		flags = append(flags, "--acceptance", shQuote(strings.Join(s.AcceptanceIDs, ",")))
+	}
+	build := func(extra ...string) string {
+		parts := append([]string{shQuote(bin), "result", "check"}, flags...)
+		parts = append(parts, extra...)
+		return strings.Join(append(parts, shQuote(filepath.Join(s.RunDir, "result.json"))), " ")
+	}
+	return build(), build("--hook"), bin
+}
+
+// shQuote quotes s for a POSIX shell.
+func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // assemblePrompt builds role prompt, then the role's skills, then the
 // remaining files (context.md): stable content first for prompt caching
