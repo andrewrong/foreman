@@ -58,7 +58,17 @@ func fxAddFindings(c *txc, _ string) error {
 		return fmt.Errorf("add_findings needs a step")
 	}
 	if len(c.ev.Findings) == 0 {
-		return fmt.Errorf("add_findings: event %s carries no findings", c.ev.Name)
+		// review_changes may only keep earlier findings open (the reviewer
+		// closed some and raised none): nothing to add. Without any open
+		// finding the coder would be sent back with nothing to change.
+		var open int
+		if err := c.tx.QueryRowContext(c.ctx, `SELECT count(*) FROM findings WHERE scope = ? AND kind = 'review' AND status = 'open'`, c.step.id).Scan(&open); err != nil {
+			return err
+		}
+		if open == 0 {
+			return fmt.Errorf("add_findings: event %s carries no findings and none is open", c.ev.Name)
+		}
+		return nil
 	}
 	round, err := c.nextRound(c.step.id, "review")
 	if err != nil {

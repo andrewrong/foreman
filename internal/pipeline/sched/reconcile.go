@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -39,15 +40,19 @@ func (s *Scheduler) reconcile(ctx context.Context) (bool, error) {
 		active[st.ID] = active[st.ID] || (st.Reason == "quota" && st.Stage == "merge")
 	}
 	s.prunePolls(active)
+	// One step that fails does not hold the others back: its error is
+	// reported and the next step is driven (2026-11-30: one bad review result
+	// stopped every requirement).
 	progressed := false
+	var errs []error
 	for _, st := range todo {
 		did, err := s.reconcileStep(ctx, st)
 		progressed = progressed || did
 		if err != nil {
-			return progressed, err
+			errs = append(errs, err)
 		}
 	}
-	return progressed, nil
+	return progressed, errors.Join(errs...)
 }
 
 func (s *Scheduler) reconcileStep(ctx context.Context, st stepRow) (bool, error) {
