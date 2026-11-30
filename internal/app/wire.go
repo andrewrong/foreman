@@ -47,6 +47,7 @@ type ProjectConfig struct {
 	RepoPath, DefaultBranch string
 	L0                      [][]string
 	L0FullOn                []string
+	Profile                 map[string]model.ProfileOverride // D-135
 	PRBodyMustMatch         []string
 	LocalBind               bool // access.local_bind (D-103)
 	L0MaxProcs              int  // l0_budget.gomaxprocs (CF-12)
@@ -64,16 +65,18 @@ type Project struct {
 	CacheDir  string // FOREMAN_HOME/cache/<project>, the warm cache master
 	// warmFailed is the head whose warm-up failed; it is not retried until
 	// the head moves (read by the health goroutine too, hence atomic).
-	warmFailed atomic.Value // string
+	warmFailed atomic.Value                     // string
+	checkEnv   stagecheck.Env                   // the L0 sandbox, for the OB-13 base runs
+	override   map[string]model.ProfileOverride // [profile.<lang>] of the project (D-135)
 	// health is the D-104 health state; nil only in tests.
-	health *projectHealth
+	health *failure.Health
 }
 
 // projectConfigs lists every project of cfg, the first one from Config's own
 // fields.
 func (c Config) projectConfigs() []ProjectConfig {
 	first := ProjectConfig{Name: c.Project, Remote: c.Remote, Repo: c.Repo, RepoPath: c.RepoPath, DefaultBranch: c.DefaultBranch,
-		L0: c.L0, L0FullOn: c.L0FullOn, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, LocalBind: c.LocalBind, L0MaxProcs: c.L0MaxProcs}
+		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, LocalBind: c.LocalBind, L0MaxProcs: c.L0MaxProcs}
 	return append([]ProjectConfig{first}, c.More...)
 }
 
@@ -96,7 +99,9 @@ func (c Config) forProject(pc ProjectConfig) Config {
 		}
 	}
 	c.Project, c.Remote, c.Repo, c.RepoPath, c.DefaultBranch = pc.Name, pc.Remote, pc.Repo, pc.RepoPath, pc.DefaultBranch
-	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.LocalBind, c.L0MaxProcs = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.LocalBind, pc.L0MaxProcs
+	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.LocalBind = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.LocalBind
+	c.Profile = pc.Profile
+	c.L0MaxProcs = pc.L0MaxProcs
 	return c
 }
 
@@ -160,7 +165,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	a.issues = failure.NewIssueLog(cfg.Home, cfg.Clock)
 	a.issues.Log = cfg.Log
 	a.log = cfg.Log
-	a.breaker = failure.NewBreaker(a.Stores.Global, cfg.Clock, a.issues, foremanVersion(), breakerConfig(cfg))
+	a.breaker = failure.NewBreaker(a.Stores.Global, cfg.Clock, a.issues, failure.Version(), breakerConfig(cfg))
 	a.breaker.Logf = failure.LogfOr(cfg.Logf)
 	if cleared, err := a.breaker.Load(ctx); err != nil {
 		return err
@@ -239,24 +244,27 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		sessionIn.Model = &policy.ModelToken{Name: modelTokenEnv, Value: cfg.ModelToken}
 	}
 	merger := reviewMerger{integ: p.Integ, mirror: p.Mirror, ident: sh.session}
+	rules := a.rulesFor(cfg, p)
+	p.override = cfg.Profile
 	roleStage := sessionStage{launcher: sh.launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: sh.newAdapter,
-		runExtra: sh.runExtra, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns}
+		runExtra: sh.runExtra, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns, rules: rules}
 	stage := func(prompt string, finish func(context.Context, ctxmd.Env, sched.SessionJob, ctxmd.Request, ctxmd.Result) (model.Event, error)) sessionStage {
 		return sessionStage{prompt: prompt, launcher: sh.launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: sh.newAdapter,
-			runExtra: sh.runExtra, finish: finish, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns}
+			runExtra: sh.runExtra, finish: finish, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns, rules: rules}
 	}
 	check := checkStage{integ: p.Integ, termsPath: TermsPath(cfg.Home), projectTerms: ProjectTermsPath(cfg.Home, cfg.Project), launcher: sh.launcher, toolchain: cfg.Toolchain, policy: policyIn, forbidden: cfg.Forbidden,
-		l0: cfg.L0, l0FullOn: cfg.L0FullOn}
-	p.health = &projectHealth{db: a.Stores.Global, clock: cfg.Clock, project: cfg.Project, config: healthConfig(cfg.L0, cfg.LocalBind),
-		head: p.readyHead, run: newHealthRunner(cfg.Home, cfg.Project, p, check), enabled: len(cfg.L0) > 0, issues: a.issues}
+		l0: cfg.L0, l0FullOn: cfg.L0FullOn, profiles: cfg.Profiles, override: cfg.Profile}
+	p.checkEnv = check.env()
+	p.health = &failure.Health{DB: a.Stores.Global, Clock: cfg.Clock, Project: cfg.Project, Config: failure.HealthConfig(cfg.L0, cfg.LocalBind),
+		Head: p.readyHead, Run: newHealthRunner(cfg.Home, cfg.Project, p, check), Enabled: len(cfg.L0) > 0, Issues: a.issues}
 	rep := &failure.Repairs{DB: a.Stores.Global, Clock: cfg.Clock, Sched: func() *sched.Scheduler { return a.Sched }, Logf: failure.LogfOr(cfg.Logf)}
-	p.health.repair = func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool {
+	p.health.Repair = func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool {
 		return rep.Report(ctx, cfg.Project, step, fs)
 	}
 	onEnv := func() { a.breaker.EnvFailure(cfg.Project) }
-	p.health.onEnv = onEnv
-	check.routing = failure.Routing{Project: cfg.Project, Healthy: p.health.passedAt, Issues: a.issues, Repairs: rep, OnEnv: onEnv}
-	if err := p.health.load(ctx); err != nil {
+	p.health.OnEnv = onEnv
+	check.routing = failure.Routing{Project: cfg.Project, Healthy: p.health.PassedAt, Issues: a.issues, Repairs: rep, OnEnv: onEnv}
+	if err := p.health.Load(ctx); err != nil {
 		return nil, sched.Project{}, err
 	}
 	return p, sched.Project{
@@ -323,6 +331,7 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 		GoMaxProcs:      cfg.L0MaxProcs,       // CF-12: sessions and L0 share the project's CPU budget
 		Families:        policy.AllFamilies(), // access.yaml R0: package hosts, always granted
 		LocalBind:       cfg.LocalBind,        // D-103
+		LangCaches:      model.LangCaches(cfg.Profiles),
 	}
 }
 
@@ -330,7 +339,7 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 func breakerConfig(cfg Config) string {
 	var parts []string
 	for _, pc := range cfg.projectConfigs() {
-		parts = append(parts, pc.Name+"="+healthConfig(pc.L0, pc.LocalBind))
+		parts = append(parts, pc.Name+"="+failure.HealthConfig(pc.L0, pc.LocalBind))
 	}
 	slices.Sort(parts)
 	sum := sha256.Sum256([]byte(strings.Join(parts, ";")))

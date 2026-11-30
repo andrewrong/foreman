@@ -1,0 +1,26 @@
+# Language profile: python (D-020, D-135; spec/design/profiles.yaml).
+lang = "python"
+markers = ["pyproject.toml"]
+exts = [".py", ".pyi"]
+generated = ["**/genpb/**", "**/*_pb2.py", "**/*_pb2_grpc.py"]
+tools = ["uv"] # the python version comes from uv (requires-python, .python-version)
+l0 = [
+  ["uv", "run", "--frozen", "ruff", "check", "{files}"],
+  ["uv", "run", "--frozen", "pytest"], # no test selection yet: the root's testpaths run
+]
+full = [
+  ["uv", "run", "--frozen", "ruff", "check", "."],
+  ["uv", "run", "--frozen", "pytest"],
+]
+full_on = ["pyproject.toml", "uv.lock"]
+warm = [["uv", "sync", "--frozen"]]
+
+[optional_tools]
+ruff = "pyproject"
+pytest = "pyproject"
+
+# UV_PYTHON_INSTALL_DIR is not in profiles.yaml: uv stores the interpreters it
+# downloads there, and the offline sandbox cannot download one.
+[caches]
+UV_CACHE_DIR = "cache/<project>/uv"
+UV_PYTHON_INSTALL_DIR = "cache/<project>/uv-python"

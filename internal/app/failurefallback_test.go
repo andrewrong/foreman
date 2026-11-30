@@ -168,7 +168,7 @@ func ffEnvTrips(t *testing.T) {
 	r.clk.Advance(29 * time.Minute)
 	// The real hooks: a health check of project a and a step check of project b.
 	ha := r.app.Projects[0].health
-	ha.onEnv = func() { r.brk.EnvFailure("a") }
+	ha.OnEnv = func() { r.brk.EnvFailure("a") }
 	r.script.broken[r.script.head] = true
 	if !r.app.HealthTick(ctx, io.Discard) {
 		t.Fatal("health check did not run")

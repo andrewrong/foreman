@@ -102,6 +102,10 @@ type Config struct {
 	L0              [][]string
 	L0FullOn        []string
 	PRBodyMustMatch []string
+	// Profile: [profile.<lang>] with l0 as [profile.go] l0; Profiles: the
+	// language profiles (D-135; nil only in unit tests, which keep l0 as given).
+	Profile  map[string]model.ProfileOverride
+	Profiles []model.Profile
 	// PRBodyAppend is pr.body_append (D-101).
 	PRBodyAppend string
 	// LocalBind is access.local_bind (D-103): sessions and L0 may bind

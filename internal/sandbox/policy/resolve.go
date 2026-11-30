@@ -49,6 +49,7 @@ func resolveInputs(in Inputs) (Inputs, error) {
 	in.SessionRepo = r.one("SessionRepo", in.SessionRepo)
 	in.RunTmp = r.one("RunTmp", in.RunTmp)
 	in.ShortTmp = r.one("ShortTmp", in.ShortTmp)
+	in.CacheRoot = r.one("CacheRoot", in.CacheRoot)
 	in.ForemanHome = r.one("ForemanHome", in.ForemanHome)
 	in.DenyWrite = r.list("DenyWrite", in.DenyWrite)
 	in.ProjectCacheDir = r.one("ProjectCacheDir", in.ProjectCacheDir)

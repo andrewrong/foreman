@@ -1,0 +1,86 @@
+package check
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/spec/model"
+)
+
+// LangWarms derives the warm-up of every non-go root of the checkout src
+// (D-135): the profile's warm commands with {pm} and {root} expanded, and the
+// caches its profile declares. Go keeps its own steps (launch.WarmCache).
+func LangWarms(ps []model.Profile, src string) []launch.LangWarm {
+	files, err := launch.TreeFiles(src)
+	if err != nil {
+		return nil
+	}
+	attrs, _ := os.ReadFile(filepath.Join(src, ".gitattributes"))
+	var out []launch.LangWarm
+	for _, r := range model.Detect(ps, files, string(attrs)).Roots {
+		p, ok := model.ProfileByLang(ps, r.Lang)
+		if !ok || r.Lang == "go" || len(p.Warm) == 0 {
+			continue
+		}
+		sub := strings.NewReplacer(model.PlaceholderPM, launch.PackageManager(src, r.Dir), model.PlaceholderRoot, r.Dir)
+		lw := launch.LangWarm{Lang: r.Lang, Dir: r.Dir, Caches: map[string]string{}}
+		for v, dir := range p.Caches {
+			lw.Caches[v] = model.CacheName(dir)
+		}
+		for _, argv := range p.Warm {
+			var c []string
+			for _, a := range argv {
+				c = append(c, sub.Replace(a))
+			}
+			lw.Commands = append(lw.Commands, c)
+		}
+		out = append(out, lw)
+	}
+	return out
+}
+
+// BaseRequest is the OB-13 run of one language.
+type BaseRequest struct {
+	Head string
+	// RunDir is the directory the run's files go to; "-<lang>" is added.
+	RunDir   string
+	Profile  model.Profile
+	Override map[string]model.ProfileOverride
+	// Mise are the tools mise.toml declares.
+	Mise map[string]bool
+}
+
+// BaseLang runs the whole-project L0 of one non-go language on a clean checkout
+// of req.Head, in the check stage's sandbox at low priority, and says what
+// happened. A language whose tools mise.toml does not declare is not run (the
+// step L0 skips it the same way), which is not a pass.
+func BaseLang(ctx context.Context, env Env, req BaseRequest) model.LangBase {
+	p := req.Profile
+	if o := req.Override[p.Lang]; o.L0 == nil && o.Full == nil {
+		for _, t := range p.Tools {
+			if !req.Mise[t] {
+				return model.LangBase{Detail: "未运行：mise.toml 未声明 " + t}
+			}
+		}
+	}
+	if err := env.Integ.SyncFromMirror(ctx); err != nil {
+		return model.LangBase{Detail: "未能运行：" + err.Error()}
+	}
+	dir := req.RunDir + "-" + p.Lang
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return model.LangBase{Detail: "未能运行：" + err.Error()}
+	}
+	h, err := RunHealth(ctx, env, HealthRequest{RunID: "hc", Head: req.Head, RunDir: dir,
+		Profiles: []model.Profile{p}, Override: req.Override})
+	switch {
+	case err != nil:
+		return model.LangBase{Detail: "未能运行：" + err.Error()}
+	case h.OK:
+		return model.LangBase{OK: true, Detail: fmt.Sprintf("在 %.12s 通过", req.Head)}
+	}
+	return model.LangBase{Detail: strings.TrimSpace(strings.Join(h.Command, " ") + " " + h.Detail)}
+}

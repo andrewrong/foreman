@@ -70,6 +70,13 @@ type Request struct {
 	// FullOn is the project's l0_full_on: a changed file matching one of these
 	// globs makes AffectedPlaceholder expand to ./... (D-100 ②).
 	FullOn []string
+	// Profiles are the language profiles (D-135). When set, L0 runs the
+	// commands of the profile of every language root the step changed
+	// (Commands is then ignored: the caller folds the project's top-level l0
+	// into Override["go"]); when nil, Commands run as they are, in the checkout root.
+	Profiles []model.Profile
+	// Override is the project's [profile.<lang>] tables, by language.
+	Override map[string]model.ProfileOverride
 }
 
 // Run fetches and checks out the session head and runs every L0 command.
@@ -87,7 +94,8 @@ func Run(ctx context.Context, env Env, r Request) (model.Event, error) {
 	if ev, bad, err := privacy(ctx, env, r, head); err != nil || bad {
 		return ev, err
 	}
-	j := l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: head, Commands: r.Commands, FullOn: r.FullOn}
+	j := l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: head, Commands: r.Commands, FullOn: r.FullOn,
+		Profiles: r.Profiles, Override: r.Override}
 	if env.Routing != nil {
 		j.OnEnv = func(is Issue) { is.Step = r.StepID; env.Routing.Issue(is) }
 		j.Route = routeFailure(env, r, head)
@@ -101,6 +109,9 @@ type l0Job struct {
 	RunID, RunDir, Head string
 	Commands            [][]string
 	FullOn              []string
+	// Profiles and Override: see Request. With Profiles set, Commands is unused.
+	Profiles []model.Profile
+	Override map[string]model.ProfileOverride
 	// All makes the affected-packages placeholder ./... without asking which
 	// files changed (the health check has no diff).
 	All bool
@@ -184,39 +195,37 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		}
 		_ = os.WriteFile(filepath.Join(r.RunDir, L0LogFile), []byte(privguard.Redact(log.String())), 0o600)
 	}()
-	var affected []string
-	if hasPlaceholder(r.Commands) && r.All {
-		affected = []string{allPackages}
-		fmt.Fprintf(&log, "# l0: whole project\n")
-	} else if hasPlaceholder(r.Commands) {
-		files, err := env.Integ.PRFiles(ctx, head)
-		if err != nil {
-			return model.Event{}, fmt.Errorf("check: list changed files: %w", err)
-		}
-		var note string
-		affected, note = resolveAffected(ctx, env, pol, files, r.FullOn)
-		fmt.Fprintf(&log, "# l0: %s\n", note)
+	var steps []l0Step
+	if len(r.Profiles) > 0 {
+		steps, err = planLangSteps(ctx, env, pol, r, &log)
+	} else {
+		steps, err = planLegacySteps(ctx, env, pol, r, &log)
 	}
-	for _, argv := range r.Commands {
-		if hasPlaceholder([][]string{argv}) {
-			if len(affected) == 0 {
-				fmt.Fprintf(&log, "$ %s\n# skipped: no affected Go packages\n", strings.Join(argv, " "))
-				continue
-			}
-			argv = expand(argv, affected)
+	if err != nil {
+		return model.Event{}, err
+	}
+	for _, st := range steps {
+		argv := st.argv
+		if st.dir != "." {
+			fmt.Fprintf(&log, "$ (%s) %s\n", st.dir, strings.Join(argv, " "))
+		} else {
+			fmt.Fprintf(&log, "$ %s\n", strings.Join(argv, " "))
 		}
-		fmt.Fprintf(&log, "$ %s\n", strings.Join(argv, " "))
 		shown := argv
 		if r.Failed != nil {
 			*r.Failed = shown
 		}
 		// The project's CPU budget reaches L0 through the policy (GOMAXPROCS, CF-12).
-		exit, err := env.Launcher.Run(ctx, pol, argv, launch.IO{Stdout: &log, Stderr: &log, Nice: r.Nice})
+		exit, err := env.Launcher.Run(ctx, pol, argv, launch.IO{Stdout: &log, Stderr: &log, Nice: r.Nice, Dir: st.dir})
 		switch {
 		case err != nil:
 			return model.Event{Name: model.EventInfra, Head: head, Detail: fmt.Sprintf("L0 command %q: %v", shown[0], err)}, nil
 		case exit.Signaled:
 			return model.Event{Name: model.EventInfra, Head: head, Detail: fmt.Sprintf("L0 command %q was killed", shown[0])}, nil
+		case exit.Code != 0 && st.prepare:
+			// Installing from the warmed store failed: the environment, not the change.
+			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(privguard.Redact(log.String())),
+				Detail: fmt.Sprintf("L0 prepare %q failed in %s (dependency cache not warm?)", shown[0], st.dir)}, nil
 		case exit.Code != 0:
 			// The log comes from a session-controlled build: redact it before
 			// anything is taken from it (C-09).

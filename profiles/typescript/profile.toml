@@ -1,0 +1,35 @@
+# Language profile: typescript (D-020, D-135; spec/design/profiles.yaml).
+lang = "typescript"
+markers = ["package.json"]
+require_also = ["tsconfig.json"]
+exts = [".ts", ".tsx", ".mts", ".cts"]
+generated = ["**/generated/**", "**/*.d.ts"]
+tools = ["node"] # pnpm and yarn come from corepack, per packageManager
+l0 = [
+  ["{pm}", "exec", "tsc", "--noEmit"],
+  ["{pm}", "exec", "eslint", "{files}"],
+  ["{pm}", "exec", "vitest", "related", "--run", "{files}"],
+]
+full = [
+  ["{pm}", "exec", "tsc", "--noEmit"],
+  ["{pm}", "exec", "eslint", "."],
+  ["{pm}", "exec", "vitest", "run"],
+]
+full_on = ["package.json", "pnpm-lock.yaml", "package-lock.json", "yarn.lock", "tsconfig*.json", "vite.config.*", "vitest.config.*", "eslint.config.*"]
+warm = [["{pm}", "install", "--frozen-lockfile"]]
+# Not in profiles.yaml: the L0 sandbox is offline and its checkout is fresh, so
+# node_modules is rebuilt from the warmed store before the first L0 command.
+prepare = [["{pm}", "install", "--frozen-lockfile", "--offline"]]
+
+# A command naming one of these tools is skipped when the root does not declare
+# it (file kinds: package.json, pyproject).
+[optional_tools]
+eslint = "package.json"
+vitest = "package.json"
+
+# COREPACK_HOME is not in profiles.yaml: corepack caches the package manager
+# there, and the offline sandbox cannot download it.
+[caches]
+npm_config_cache = "cache/<project>/npm"
+PNPM_STORE_DIR = "cache/<project>/pnpm-store"
+COREPACK_HOME = "cache/<project>/corepack"
