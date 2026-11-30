@@ -309,10 +309,15 @@ tests:
   covers:
   - D-126
   - D-132
+- name: test:pr-body-line-from-trailer
+  covers:
+  - D-137
 - name: test:pr-body-must-match
   covers:
   - D-100
-  - D-101
+- name: test:pr-body-updated-on-open-pr
+  covers:
+  - D-137
 - name: test:prepush-refuses-untested-commit
   covers:
   - D-115
@@ -529,5 +534,7 @@ not_in_code:
 - test:guardrail-reviewer-metric-split
 - test:l0-covers-l1
 - test:nightly-flaky-rerun
+- test:pr-body-line-from-trailer
+- test:pr-body-updated-on-open-pr
 - test:project-not-served-until-onboarded
 - test:web-no-github-import
