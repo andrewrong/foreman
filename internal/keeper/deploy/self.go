@@ -2,9 +2,12 @@ package deploy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"syscall"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
 )
@@ -43,9 +46,26 @@ func SelfHooks(d *Deployer, s *services.Service) {
 	}
 	d.Check[s.Name] = func(ctx context.Context, release string) error {
 		bin := filepath.Join(release, "bin", "foreman")
-		if out, err := exec.CommandContext(ctx, bin, "version").CombinedOutput(); err != nil {
+		run := func() ([]byte, error) { return exec.CommandContext(ctx, bin, "version").CombinedOutput() }
+		if out, err := d.retryTextBusy(ctx, run); err != nil {
 			return fmt.Errorf("foreman version: %w: %s", err, tail(string(out), 200))
 		}
 		return nil
+	}
+}
+
+// retryTextBusy runs run, retrying a few times while exec fails with ETXTBSY.
+// install copies the binary in-process just before it is selfchecked, and a
+// concurrent fork elsewhere in the process can briefly inherit the write fd
+// (golang/go#22315), so the first exec of a fresh copy may see "text file busy".
+func (d *Deployer) retryTextBusy(ctx context.Context, run func() ([]byte, error)) ([]byte, error) {
+	for i := 0; ; i++ {
+		out, err := run()
+		if err == nil || !errors.Is(err, syscall.ETXTBSY) || i == 4 {
+			return out, err
+		}
+		if werr := d.wait(ctx, 50*time.Millisecond<<i); werr != nil {
+			return out, err
+		}
 	}
 }
