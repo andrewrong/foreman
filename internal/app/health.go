@@ -359,8 +359,7 @@ func newHealthRunner(home, project string, p *Project, c checkStage) func(contex
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return stagecheck.Health{}, err
 		}
-		env := stagecheck.Env{Integ: c.integ, Launcher: c.launcher, Policy: c.policy, Toolchain: c.toolchain, Forbidden: c.forbidden}
-		return stagecheck.RunHealth(ctx, env, stagecheck.HealthRequest{RunID: healthRunID, Head: sha, RunDir: dir, Commands: c.l0})
+		return stagecheck.RunHealth(ctx, c.env(), stagecheck.HealthRequest{RunID: healthRunID, Head: sha, RunDir: dir, Commands: c.l0})
 	}
 }
 

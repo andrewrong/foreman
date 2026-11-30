@@ -24,6 +24,8 @@ const (
 	swapLockName   = ".lock"
 	goCacheName    = "gocache"
 	goModCacheName = "gomodcache"
+	// langFailedName lists the language warm-ups that failed (warm/<name>).
+	langFailedName = "lang-failed"
 )
 
 // WarmedCommit returns the commit the warm cache in master was built from, or
@@ -55,6 +57,9 @@ func flock(path string, how int) (func(), error) {
 // A cache directory that already exists is kept (second command of a Run).
 func prepareCaches(pol policy.Policy, empty bool) {
 	dsts := map[string]string{goCacheName: pol.GoCache(), goModCacheName: pol.GoModCache()}
+	for _, name := range pol.LangCaches() { // language profile caches (D-135)
+		dsts[name] = pol.LangCache(name)
+	}
 	var missing []string
 	for name, dst := range dsts {
 		if _, err := os.Lstat(dst); err != nil {
@@ -91,7 +96,11 @@ func cloneFromMaster(master string, names []string, dsts map[string]string) (err
 		}
 	}()
 	for _, n := range names {
-		if err = CloneTree(filepath.Join(master, warmDirName, n), dsts[n]); err != nil {
+		src := filepath.Join(master, warmDirName, n)
+		if _, serr := os.Stat(src); serr != nil && n != goCacheName && n != goModCacheName {
+			continue // a language cache this master was not warmed for: the run starts empty
+		}
+		if err = CloneTree(src, dsts[n]); err != nil {
 			return err
 		}
 	}

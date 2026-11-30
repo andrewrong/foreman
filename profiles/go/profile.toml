@@ -1,0 +1,22 @@
+# Language profile: go (D-020, D-135; spec/design/profiles.yaml).
+lang = "go"
+markers = ["go.mod"]
+exts = [".go"]
+generated = ["**/*.pb.go", "**/*_gen.go"]
+tools = ["go"]
+l0 = [
+  ["go", "vet", "{affected_go_packages}"],
+  ["go", "test", "{affected_go_packages}"],
+]
+full = [
+  ["go", "vet", "./..."],
+  ["go", "test", "./..."],
+]
+full_on = ["go.mod", "go.sum"]
+# Documentation only for go: the go caches and the go warm-up are the existing
+# gocache/gomodcache mechanism of D-088 (internal/sandbox/launch), unchanged.
+warm = [["go", "mod", "download"], ["go", "build", "./..."]]
+
+[caches]
+GOCACHE = "cache/<project>/go-build"
+GOMODCACHE = "cache/<project>/go-mod"

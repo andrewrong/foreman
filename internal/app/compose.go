@@ -102,6 +102,11 @@ type Config struct {
 	L0              [][]string
 	L0FullOn        []string
 	PRBodyMustMatch []string
+	// Profile: [profile.<lang>] with l0 as [profile.go] l0; Profiles: the
+	// language profiles from ProfilesDir, nil when none (D-135).
+	Profile     map[string]model.ProfileOverride
+	Profiles    []model.Profile
+	ProfilesDir string
 	// PRBodyAppend is pr.body_append (D-101).
 	PRBodyAppend string
 	// LocalBind is access.local_bind (D-103): sessions and L0 may bind
@@ -246,7 +251,7 @@ func Compose(ctx context.Context, cfg Config) (*App, error) {
 	// Warming the project cache is an optimisation: a failure is reported in
 	// the startup checks, never a reason to refuse the start (runs then use
 	// empty caches).
-	app.Startup = append(app.Startup, app.WarmCache(ctx, cfg))
+	app.Startup = append(app.Startup, app.WarmCache(ctx, cfg), recover.ProfilesCheck(cfg.Profiles, cfg.ProfilesDir, schema.ProfilesEnv))
 	return app, nil
 }
 

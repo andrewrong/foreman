@@ -84,6 +84,9 @@ func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *wo
 		t.Fatal(err)
 	}
 	for name, body := range seed {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(work, name)), 0o700); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(work, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}

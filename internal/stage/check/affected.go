@@ -114,8 +114,9 @@ func hasPlaceholder(cmds [][]string) bool {
 // resolveAffected computes the package set once for a Run: ./... when a
 // changed file matches fullOn (or go list fails: the narrowing is an
 // optimisation, never a reason to skip tests), else the affected packages,
-// which may be none. note says why, for the log.
-func resolveAffected(ctx context.Context, env Env, pol policy.Policy, files, fullOn []string) (pkgs []string, note string) {
+// which may be none. dir is the Go root (relative to the checkout) and files
+// are relative to it. note says why, for the log.
+func resolveAffected(ctx context.Context, env Env, pol policy.Policy, dir string, files, fullOn []string) (pkgs []string, note string) {
 	var rules []model.Guardrail
 	for _, g := range fullOn {
 		rules = append(rules, model.Guardrail{ID: g, Glob: g})
@@ -124,7 +125,7 @@ func resolveAffected(ctx context.Context, env Env, pol policy.Policy, files, ful
 		return []string{allPackages}, "l0_full_on matched " + strings.Join(hits, ", ")
 	}
 	var out, errOut bytes.Buffer
-	exit, err := env.Launcher.Run(ctx, pol, goListArgv(), launch.IO{Stdout: &out, Stderr: &errOut})
+	exit, err := env.Launcher.Run(ctx, pol, goListArgv(), launch.IO{Stdout: &out, Stderr: &errOut, Dir: dir})
 	if err != nil || exit.Signaled || exit.Code != 0 {
 		return []string{allPackages}, "go list failed, running everything: " + strings.TrimSpace(tail(errOut.String()))
 	}

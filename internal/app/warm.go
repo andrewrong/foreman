@@ -9,6 +9,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 )
 
 const warmCheck = "cache-warm"
@@ -62,8 +63,12 @@ func (a *Project) warm(ctx context.Context, cfg Config, sha string) recover.Chec
 			path = strings.Join(tc.Path, ":") + ":" + path
 		}
 	}
-	if _, err := launch.WarmCache(ctx, launch.Warm{Master: a.CacheDir, Src: src, Commit: sha, Path: path, Environ: cfg.Environ}); err != nil {
+	res, err := launch.WarmCache(ctx, launch.Warm{Master: a.CacheDir, Src: src, Commit: sha, Path: path, Environ: cfg.Environ, Langs: stagecheck.LangWarms(cfg.Profiles, src)})
+	if err != nil {
 		return warmBad("%v", err)
+	}
+	if len(res.LangFailed) > 0 { // the Go cache is warm; a language that failed starts empty (OB-12)
+		return recover.Check{Name: warmCheck, OK: true, Detail: "warmed at " + sha[:12] + "; language warm-up failed: " + strings.Join(res.LangFailed, "; ")}
 	}
 	return recover.Check{Name: warmCheck, OK: true, Detail: "warmed at " + sha[:12]}
 }

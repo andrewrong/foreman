@@ -47,6 +47,7 @@ type ProjectConfig struct {
 	RepoPath, DefaultBranch string
 	L0                      [][]string
 	L0FullOn                []string
+	Profile                 map[string]model.ProfileOverride // D-135
 	PRBodyMustMatch         []string
 	LocalBind               bool // access.local_bind (D-103)
 	PRBodyAppend            string
@@ -63,7 +64,9 @@ type Project struct {
 	CacheDir  string // FOREMAN_HOME/cache/<project>, the warm cache master
 	// warmFailed is the head whose warm-up failed; it is not retried until
 	// the head moves (read by the health goroutine too, hence atomic).
-	warmFailed atomic.Value // string
+	warmFailed atomic.Value                     // string
+	checkEnv   stagecheck.Env                   // the L0 sandbox, for the OB-13 base runs
+	override   map[string]model.ProfileOverride // [profile.<lang>] of the project (D-135)
 	// health is the D-104 health state; nil only in tests.
 	health *projectHealth
 }
@@ -72,7 +75,7 @@ type Project struct {
 // fields.
 func (c Config) projectConfigs() []ProjectConfig {
 	first := ProjectConfig{Name: c.Project, Remote: c.Remote, Repo: c.Repo, RepoPath: c.RepoPath, DefaultBranch: c.DefaultBranch,
-		L0: c.L0, L0FullOn: c.L0FullOn, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, LocalBind: c.LocalBind}
+		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, LocalBind: c.LocalBind}
 	return append([]ProjectConfig{first}, c.More...)
 }
 
@@ -96,6 +99,7 @@ func (c Config) forProject(pc ProjectConfig) Config {
 	}
 	c.Project, c.Remote, c.Repo, c.RepoPath, c.DefaultBranch = pc.Name, pc.Remote, pc.Repo, pc.RepoPath, pc.DefaultBranch
 	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.LocalBind = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.LocalBind
+	c.Profile = pc.Profile
 	return c
 }
 
@@ -238,14 +242,17 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		sessionIn.Model = &policy.ModelToken{Name: modelTokenEnv, Value: cfg.ModelToken}
 	}
 	merger := reviewMerger{integ: p.Integ, mirror: p.Mirror, ident: sh.session}
+	rules := a.rulesFor(cfg, p)
+	p.override = cfg.Profile
 	roleStage := sessionStage{launcher: sh.launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: sh.newAdapter,
-		runExtra: sh.runExtra, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns}
+		runExtra: sh.runExtra, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns, rules: rules}
 	stage := func(prompt string, finish func(context.Context, ctxmd.Env, sched.SessionJob, ctxmd.Request, ctxmd.Result) (model.Event, error)) sessionStage {
 		return sessionStage{prompt: prompt, launcher: sh.launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: sh.newAdapter,
-			runExtra: sh.runExtra, finish: finish, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns}
+			runExtra: sh.runExtra, finish: finish, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns, rules: rules}
 	}
 	check := checkStage{integ: p.Integ, termsPath: TermsPath(cfg.Home), projectTerms: ProjectTermsPath(cfg.Home, cfg.Project), launcher: sh.launcher, toolchain: cfg.Toolchain, policy: policyIn, forbidden: cfg.Forbidden,
-		l0: cfg.L0, l0FullOn: cfg.L0FullOn}
+		l0: cfg.L0, l0FullOn: cfg.L0FullOn, profiles: cfg.Profiles, override: cfg.Profile}
+	p.checkEnv = check.env()
 	p.health = &projectHealth{db: a.Stores.Global, clock: cfg.Clock, project: cfg.Project, config: healthConfig(cfg.L0, cfg.LocalBind),
 		head: p.readyHead, run: newHealthRunner(cfg.Home, cfg.Project, p, check), enabled: len(cfg.L0) > 0, issues: a.issues}
 	rep := &failure.Repairs{DB: a.Stores.Global, Clock: cfg.Clock, Sched: func() *sched.Scheduler { return a.Sched }, Logf: failure.LogfOr(cfg.Logf)}
@@ -321,6 +328,7 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 		GoFlags:         policy.DefaultGoFlags,
 		Families:        policy.AllFamilies(), // access.yaml R0: package hosts, always granted
 		LocalBind:       cfg.LocalBind,        // D-103
+		LangCaches:      model.LangCaches(cfg.Profiles),
 	}
 }
 

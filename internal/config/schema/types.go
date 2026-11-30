@@ -152,15 +152,25 @@ type Project struct {
 	PIIMask       []string   `toml:"pii_mask"`   // regular expressions
 	L0            [][]string `toml:"l0"`         // argv lists
 	L0FullOn      []string   `toml:"l0_full_on"` // D-100: globs that turn {affected_go_packages} into ./...
-	PR            PR         `toml:"pr"`         // D-100 ③
-	L0Budget      L0Budget   `toml:"l0_budget"`  // CF-12
-	Access        Access     `toml:"access"`     // CF-06
-	Prod          Prod       `toml:"prod"`       // CF-07
+	// Profile is [profile.<lang>] (D-135): per-language command overrides.
+	Profile  map[string]ProfileTable `toml:"profile"`
+	PR       PR                      `toml:"pr"`        // D-100 ③
+	L0Budget L0Budget                `toml:"l0_budget"` // CF-12
+	Access   Access                  `toml:"access"`    // CF-06
+	Prod     Prod                    `toml:"prod"`      // CF-07
 	// TrackingOnly marks a project foremand only tracks (D-124 ②): no
 	// sessions, no dispatch, no merge. TrackedBranch is the branch whose git
 	// history carries the Req trailers; it is required with TrackingOnly.
 	TrackingOnly  bool   `toml:"tracking_only"`
 	TrackedBranch string `toml:"tracked_branch"`
+}
+
+// ProfileTable is one [profile.<lang>] table (D-135): l0 and full replace the
+// language profile's commands; an empty list switches that set off, an absent
+// key keeps the profile's.
+type ProfileTable struct {
+	L0   *[][]string `toml:"l0"`
+	Full *[][]string `toml:"full"`
 }
 
 // TermsFile is the global sensitive-terms list inside Dir (CF-13).

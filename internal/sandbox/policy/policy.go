@@ -101,11 +101,15 @@ type Inputs struct {
 	LocalBind  bool     // per-role localhost binding (default false)
 
 	// Environment values, supplied by the caller (never read from os).
-	Path      string // PATH for the session
-	Lang      string // default en_US.UTF-8
-	GoFlags   string // optional
-	Model     *ModelToken
-	TestCreds []TestCred
+	Path    string // PATH for the session
+	Lang    string // default en_US.UTF-8
+	GoFlags string // optional
+	// LangCaches maps an environment variable of a language profile's cache
+	// (npm_config_cache, UV_CACHE_DIR ...) to the name of its directory in the
+	// project cache master; the run gets a clone at RunTmp/<name> (D-135).
+	LangCaches map[string]string
+	Model      *ModelToken
+	TestCreds  []TestCred
 }
 
 // Policy is a validated policy.
@@ -352,6 +356,12 @@ const DefaultGoFlags = "-trimpath -modcacherw"
 
 // GoCache is the session's writable clone of the project Go build cache.
 func (p Policy) GoCache() string { return filepath.Join(p.in.RunTmp, "gocache") }
+
+// LangCache is the run's writable clone of the language cache called name.
+func (p Policy) LangCache(name string) string { return filepath.Join(p.in.RunTmp, name) }
+
+// LangCaches returns the variable to cache name mapping of Inputs.
+func (p Policy) LangCaches() map[string]string { return p.in.LangCaches }
 
 // GoModCache is the session's writable clone of the project module cache.
 func (p Policy) GoModCache() string { return filepath.Join(p.in.RunTmp, "gomodcache") }

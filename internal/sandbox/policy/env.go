@@ -22,7 +22,8 @@ func reserved() map[string]bool {
 func checkCreds(in Inputs) error {
 	seen := map[string]bool{}
 	add := func(kind, name, value string) error {
-		if !envNameRE.MatchString(name) || reserved()[name] {
+		_, cache := in.LangCaches[name]
+		if !envNameRE.MatchString(name) || reserved()[name] || cache {
 			return fmt.Errorf("policy: invalid %s name %q", kind, name)
 		}
 		if seen[name] {
@@ -84,6 +85,9 @@ func (p Policy) Env() []string {
 		// D-082: git reads no owner or system config, only the generated file.
 		"GIT_CONFIG_GLOBAL":   p.GitConfigPath(),
 		"GIT_CONFIG_NOSYSTEM": "1",
+	}
+	for v, name := range in.LangCaches {
+		m[v] = p.LangCache(name)
 	}
 	if in.GoFlags != "" {
 		m["GOFLAGS"] = in.GoFlags

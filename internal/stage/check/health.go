@@ -35,6 +35,9 @@ type HealthRequest struct {
 	Head     string
 	RunDir   string
 	Commands [][]string
+	// Profiles and Override: see Request; every root is checked (D-135).
+	Profiles []model.Profile
+	Override map[string]model.ProfileOverride
 }
 
 // RunHealth runs the project's L0 commands on the clean checkout of Head in
@@ -46,7 +49,7 @@ func RunHealth(ctx context.Context, env Env, r HealthRequest) (Health, error) {
 	var failed []string
 	var failing []PkgFailure
 	ev, err := runL0(ctx, env, l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: r.Head, Commands: r.Commands,
-		All: true, Nice: true, Failed: &failed, Failures: &failing})
+		Profiles: r.Profiles, Override: r.Override, All: true, Nice: true, Failed: &failed, Failures: &failing})
 	if err != nil {
 		return Health{}, err
 	}

@@ -6,13 +6,21 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
+	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
+	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/spec/model"
+	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
+	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
+	"github.com/andrewrong/foreman/internal/workspace/integrate"
 	"github.com/andrewrong/foreman/internal/workspace/session"
 )
 
@@ -25,10 +33,12 @@ func ProjectTermsPath(home, project string) string {
 }
 
 // onboardTarget builds the check target of one project over its mirror.
-func (a *App) onboardTarget(home, name string, repo ops.Repo, m *session.Mirror, tracking bool) recover.ObTarget {
+func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.Mirror, p *Project) recover.ObTarget {
+	home, tracking := cfg.Home, p == nil
 	call := ops.Call{Priority: gate.P1, Caller: gate.Caller{Project: name, Role: "foreman"}}
 	return recover.ObTarget{
 		Project: name, Tracking: tracking, GlobalTerms: TermsPath(home), ProjectTerms: ProjectTermsPath(home, name),
+		Langs: langProbe(cfg, m, p).Facts,
 		Workflows: func(ctx context.Context) (map[string]string, error) {
 			branch, err := m.DefaultBranch(ctx)
 			if err != nil {
@@ -55,10 +65,10 @@ func (a *App) onboardTarget(home, name string, repo ops.Repo, m *session.Mirror,
 func (a *App) wireOnboarding(cfg Config) {
 	a.obTargets = map[string]recover.ObTarget{}
 	for _, p := range a.Projects {
-		a.obTargets[p.ProjectID] = a.onboardTarget(cfg.Home, p.ProjectID, p.Repo, p.Mirror, false)
+		a.obTargets[p.ProjectID] = a.onboardTarget(cfg, p.ProjectID, p.Repo, p.Mirror, p)
 	}
 	for _, t := range a.Tracked {
-		a.obTargets[t.Name] = a.onboardTarget(cfg.Home, t.Name, t.Repo, t.Mirror, true)
+		a.obTargets[t.Name] = a.onboardTarget(cfg, t.Name, t.Repo, t.Mirror, nil)
 	}
 }
 
@@ -66,15 +76,18 @@ func (a *App) wireOnboarding(cfg Config) {
 // that cannot be written is logged; the result in memory still decides.
 func (a *App) CheckOnboarding(ctx context.Context) {
 	for _, n := range a.onboardNames() {
-		a.checkOne(ctx, n)
+		a.checkOne(ctx, n, false)
 	}
 }
 
-func (a *App) checkOne(ctx context.Context, name string) (string, error) {
+// checkOne runs the checks of one project; base also runs the base L0 of every
+// language (OB-13), which only an explicit `foreman onboard` does.
+func (a *App) checkOne(ctx context.Context, name string, base bool) (string, error) {
 	t, ok := a.obTargets[name]
 	if !ok {
 		return "", fmt.Errorf("项目 %q 不存在（config/projects/ 里没有它）", name)
 	}
+	t.Base = base
 	if _, err := a.Onboard.Check(ctx, t); err != nil && a.log != nil {
 		a.log.Warn("onboarding: record not saved: " + err.Error())
 	}
@@ -96,7 +109,7 @@ func (a *App) OnboardCommand(ctx context.Context, project string) (string, error
 	if a.Onboard == nil {
 		return "", errors.New("接入检查未启用")
 	}
-	return a.checkOne(ctx, project)
+	return a.checkOne(ctx, project, true)
 }
 
 // OnboardLines are the failed or unconfirmed items for `foreman status`.
@@ -123,8 +136,50 @@ func (a *App) startOnboardRecheck(ctx context.Context, clk clock.Clock) {
 				return
 			}
 			if a.Onboard.Due(n, clk.Now()) {
-				_, _ = a.checkOne(ctx, n)
+				_, _ = a.checkOne(ctx, n, false)
 			}
 		}
 	}()
+}
+
+// langProbe gathers the language facts of a project's default branch (OB-9,
+// OB-12, OB-13, OB-18; D-135); p is nil for a tracking-only project, which gets
+// OB-18 only.
+func langProbe(cfg Config, m *session.Mirror, p *Project) recover.LangProbe {
+	pr := recover.LangProbe{Tree: m, Profiles: cfg.Profiles, Tracking: p == nil}
+	if p == nil {
+		return pr
+	}
+	pr.ParseMise = launch.ParseMiseTools
+	pr.CheckMise = func(ctx context.Context, body string) error {
+		return launch.CheckMise(ctx, cfg.Toolchain, filepath.Join(cfg.Home, "githome"), body)
+	}
+	pr.CacheWarm = func(name string) bool { return launch.WarmCacheHas(p.CacheDir, name) }
+	pr.WarmNotes = func() map[string]string { return launch.WarmNotes(p.CacheDir) }
+	pr.GoBase = p.goBase
+	pr.Base = func(ctx context.Context, sha string, lp model.Profile, mise map[string]bool) (model.LangBase, bool) {
+		req := stagecheck.BaseRequest{Head: sha, RunDir: filepath.Join(cfg.Home, "health", cfg.Project), Profile: lp, Override: p.override, Mise: mise}
+		return stagecheck.BaseLang(ctx, p.checkEnv, req), true
+	}
+	return pr
+}
+
+// goBase is the go verdict of OB-13: the latest project health record (D-104).
+func (p *Project) goBase() (model.LangBase, bool) {
+	if p.health == nil || p.health.rec == nil {
+		return model.LangBase{}, false
+	}
+	r := p.health.rec
+	return model.LangBase{OK: r.OK, Detail: "项目体检在 " + short12(r.Head) + " " + strings.Join(r.Command, " ")}, true
+}
+
+// rulesFor is sessionStage.rules of a project: the language rules of the files
+// the step changed so far, else of the project's language roots (D-020).
+func (a *App) rulesFor(cfg Config, p *Project) func(sched.SessionJob) []string {
+	return func(job sched.SessionJob) []string {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		changed, _ := p.Integ.PRFiles(ctx, integrate.StepRefPrefix+"steps/"+job.StepID)
+		return ctxmd.LanguageRules(cfg.Profiles, a.Onboard.Roots(cfg.Project), changed)
+	}
 }

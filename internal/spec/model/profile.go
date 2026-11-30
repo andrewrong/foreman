@@ -1,0 +1,81 @@
+package model
+
+import "strings"
+
+// Profile is one language profile (D-020, D-135, spec/design/profiles.yaml):
+// the machine-read part of profiles/<lang>/profile.toml plus the short rules
+// of rules.md. The profiles package loads it; stages receive it as a value.
+type Profile struct {
+	Lang        string
+	Markers     []string // manifest file names; their directory is a root
+	RequireAlso []string // files that must sit next to a marker for it to count
+	Exts        []string
+	Generated   []string // globs, relative to the repository root
+	Tools       []string // tools mise.toml must declare (OB-9)
+	L0          [][]string
+	Full        [][]string
+	FullOn      []string // globs relative to the root
+	// Prepare runs before the L0 commands of a root (e.g. install from the
+	// warmed offline store); Warm fills the caches with network access.
+	Prepare [][]string
+	Warm    [][]string
+	// Caches maps an environment variable to the cache directory it points at,
+	// "cache/<project>/<name>"; <name> is the directory inside the warm cache.
+	Caches map[string]string
+	// OptionalTools maps a tool named in a command to the file kind that
+	// declares it ("package.json", "pyproject"); a command naming a tool the
+	// root does not declare is skipped.
+	OptionalTools map[string]string
+	Rules         string
+}
+
+// CacheName is the directory name inside the project's warm cache for the
+// cache value of Caches ("cache/<project>/uv" gives "uv").
+func CacheName(v string) string {
+	if i := strings.LastIndex(v, "/"); i >= 0 {
+		return v[i+1:]
+	}
+	return v
+}
+
+// ProfileByLang returns the profile of lang.
+func ProfileByLang(ps []Profile, lang string) (Profile, bool) {
+	for _, p := range ps {
+		if p.Lang == lang {
+			return p, true
+		}
+	}
+	return Profile{}, false
+}
+
+// ProfileOverride is the project's [profile.<lang>] table: nil means "use the
+// profile's commands", a non-nil empty list switches the commands off.
+type ProfileOverride struct {
+	L0   *[][]string
+	Full *[][]string
+}
+
+// LangBase is the base L0 of one language (OB-13).
+type LangBase struct {
+	OK     bool
+	Detail string // the failing command and a note, or why it did not run
+}
+
+// LangCaches maps the cache variables of the profiles other than go to their
+// directory names in the project cache (go keeps its own gocache/gomodcache);
+// nil when there are none.
+func LangCaches(ps []Profile) map[string]string {
+	out := map[string]string{}
+	for _, p := range ps {
+		if p.Lang == "go" {
+			continue
+		}
+		for v, dir := range p.Caches {
+			out[v] = CacheName(dir)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}

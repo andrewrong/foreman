@@ -1,0 +1,136 @@
+package schema
+
+import (
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
+)
+
+func realProfiles(t *testing.T) []model.Profile {
+	t.Helper()
+	ps, err := LoadProfiles(os.DirFS("../../../profiles"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ps
+}
+
+// The shipped profiles load, name the three first languages (D-135), carry
+// rules short enough for context.md (<= 1.5k tokens, checked as 6000 bytes) and
+// build the commands of profiles.yaml.
+func TestProfilesLoadAndBuildCommands(t *testing.T) {
+	t.Parallel()
+	ps := realProfiles(t)
+	var langs []string
+	for _, p := range ps {
+		langs = append(langs, p.Lang)
+		if n := len(p.Rules); n == 0 || n > 6000 {
+			t.Errorf("%s rules are %d bytes", p.Lang, n)
+		}
+	}
+	if !slices.Equal(langs, []string{"go", "python", "typescript"}) {
+		t.Fatalf("languages %v", langs)
+	}
+	files := []string{"go.mod", "main.go", "web/package.json", "web/tsconfig.json", "web/src/a.ts", "pyside/pyproject.toml", "pyside/uv.lock", "pyside/app.py"}
+	det := model.Detect(ps, files, "")
+	plan := model.PlanL0(model.L0Spec{Profiles: ps, Roots: det.Roots, Changed: []string{"web/src/a.ts", "pyside/app.py", "main.go"},
+		PM: func(model.Root) string { return "pnpm" }})
+	got := map[string][]string{}
+	for _, r := range plan {
+		for _, c := range r.Cmds {
+			got[r.Root.Lang] = append(got[r.Root.Lang], strings.Join(c.Argv, " "))
+		}
+	}
+	want := map[string][]string{
+		"go":         {"go vet " + model.PlaceholderGoPackages, "go test " + model.PlaceholderGoPackages},
+		"typescript": {"pnpm install --frozen-lockfile --offline", "pnpm exec tsc --noEmit", "pnpm exec eslint src/a.ts", "pnpm exec vitest related --run src/a.ts"},
+		"python":     {"uv run --frozen ruff check app.py", "uv run --frozen pytest"},
+	}
+	for l, w := range want {
+		if !slices.Equal(got[l], w) {
+			t.Errorf("%s commands %q, want %q", l, got[l], w)
+		}
+	}
+	ts, _ := model.ProfileByLang(ps, "typescript")
+	if model.CacheName(ts.Caches["PNPM_STORE_DIR"]) != "pnpm-store" || ts.Warm[0][0] != "{pm}" {
+		t.Errorf("typescript caches/warm: %+v %+v", ts.Caches, ts.Warm)
+	}
+}
+
+func TestProfileFilesAreStrict(t *testing.T) {
+	t.Parallel()
+	fsys := func(toml string) fstest.MapFS {
+		return fstest.MapFS{"go/profile.toml": {Data: []byte(toml)}, "go/rules.md": {Data: []byte("rules")}}
+	}
+	good := "lang = \"go\"\nmarkers = [\"go.mod\"]\nexts = [\".go\"]\nl0 = [[\"go\", \"test\"]]\nfull = [[\"go\", \"test\"]]\n"
+	if _, err := LoadProfiles(fsys(good)); err != nil {
+		t.Fatalf("good profile: %v", err)
+	}
+	for name, bad := range map[string]string{
+		"unknown key": good + "colour = 1\n",
+		"wrong lang":  strings.Replace(good, `lang = "go"`, `lang = "rust"`, 1),
+		"no l0":       strings.Replace(good, "l0 = [[\"go\", \"test\"]]\n", "", 1),
+	} {
+		if _, err := LoadProfiles(fsys(bad)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// [profile.<lang>] in a project file: known languages only, argv programs, an
+// explicit empty list stays distinguishable from an absent key, and the legacy
+// top-level l0 cannot be combined with [profile.go] l0.
+func TestProjectProfileTables(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	writeOwner(t, home, nil)
+	base := "repo_path = \"/work/demo\"\ngithub_repo = \"someone/demo\"\ndefault_branch = \"main\"\n"
+	write(t, home, "projects/demo.toml", base+`
+l0 = [["go", "test", "{affected_go_packages}"]]
+l0_full_on = ["go.mod"]
+
+[profile.typescript]
+l0 = []
+full = [["pnpm", "exec", "tsc"]]
+
+[profile.python]
+l0 = [["pytest", "-q"]]
+`)
+	e, err := Load(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := e.Projects["demo"]
+	ts, py := p.Profile["typescript"], p.Profile["python"]
+	if ts.L0 == nil || len(*ts.L0) != 0 || ts.Full == nil || py.Full != nil || py.L0 == nil {
+		t.Fatalf("tables %+v", p.Profile)
+	}
+
+	for name, body := range map[string]string{
+		"unknown language": "l0 = [[\"go\", \"test\"]]\n[profile.cobol]\nl0 = [[\"x\"]]\n",
+		"empty argv":       "l0 = [[\"go\", \"test\"]]\n[profile.python]\nl0 = [[]]\n",
+		"both go l0":       "l0 = [[\"go\", \"test\"]]\n[profile.go]\nl0 = [[\"go\", \"vet\"]]\n",
+		"unknown key":      "l0 = [[\"go\", \"test\"]]\n[profile.python]\nl1 = [[\"x\"]]\n",
+	} {
+		home := t.TempDir()
+		writeOwner(t, home, nil)
+		write(t, home, "projects/demo.toml", base+body)
+		if _, err := Load(home); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestProfileOverridesFoldTopLevelL0(t *testing.T) {
+	t.Parallel()
+	l0 := [][]string{{"go", "test", "./..."}}
+	off := [][]string{}
+	o := ProfileOverrides(Project{L0: l0, Profile: map[string]ProfileTable{"typescript": {L0: &off}}})
+	if o["go"].L0 == nil || len(*o["go"].L0) != 1 || o["typescript"].L0 == nil || len(*o["typescript"].L0) != 0 || o["python"].L0 != nil {
+		t.Errorf("overrides %+v", o)
+	}
+}

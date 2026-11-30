@@ -63,6 +63,10 @@ type IO struct {
 	// CPU priority (nice -n 10, D-104). It is applied outside the sandbox: a
 	// sandboxed process may not call setpriority.
 	Nice bool
+	// Dir is the working directory, relative to the policy's SessionRepo ("" or
+	// "." means the repo itself): the root of a language profile (D-135). It
+	// must stay inside the repo.
+	Dir string
 }
 
 // NicePath is nice(1), which lowers the priority of a process started with
@@ -152,7 +156,11 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 	if io.Nice {
 		path, args = NicePath, append([]string{"-n", "10", path}, args...)
 	}
-	return Spec{Path: path, Args: args, Env: env, Dir: pol.SessionRepo(), Stdin: io.Stdin, Stdout: io.Stdout, Stderr: io.Stderr}, nil
+	dir, err := workDir(pol.SessionRepo(), io.Dir)
+	if err != nil {
+		return Spec{}, err
+	}
+	return Spec{Path: path, Args: args, Env: env, Dir: dir, Stdin: io.Stdin, Stdout: io.Stdout, Stderr: io.Stderr}, nil
 }
 
 // Run starts argv and waits for it to finish.

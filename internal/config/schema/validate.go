@@ -169,6 +169,7 @@ func validateProject(file string, p *Project) []error {
 			c.bad(fmt.Sprintf("l0[%d]", i), "argv must have a program")
 		}
 	}
+	c.profileTables(p)
 	for i, g := range p.L0FullOn {
 		if g == "" {
 			c.bad(fmt.Sprintf("l0_full_on[%d]", i), "empty glob")
@@ -272,4 +273,33 @@ func (c *checker) sessionGit(g SessionGit) {
 	if g.Email != "" && !noreplyRE.MatchString(g.Email) {
 		c.bad("session_git.email", "must be a noreply address, got %q", g.Email)
 	}
+}
+
+// profileTables checks [profile.<lang>] (D-135): known languages, non-empty
+// argv programs, and no clash with the legacy top-level l0 (= [profile.go] l0).
+func (c *checker) profileTables(p *Project) {
+	for lang, t := range p.Profile {
+		if !ProfileLangs()[lang] {
+			c.bad("profile."+lang, "unknown language (known: go, typescript, python)")
+			continue
+		}
+		for name, set := range map[string]*[][]string{"l0": t.L0, "full": t.Full} {
+			if set == nil {
+				continue
+			}
+			for i, argv := range *set {
+				if len(argv) == 0 || argv[0] == "" {
+					c.bad(fmt.Sprintf("profile.%s.%s[%d]", lang, name, i), "argv must have a program")
+				}
+			}
+		}
+		if lang == "go" && t.L0 != nil && len(p.L0) > 0 {
+			c.bad("profile.go.l0", "l0 is the same setting (D-135): set only one of l0 and [profile.go] l0")
+		}
+	}
+}
+
+// ProfileLangs are the languages of [profile.<lang>] (the first profiles, D-135).
+func ProfileLangs() map[string]bool {
+	return map[string]bool{"go": true, "typescript": true, "python": true}
 }

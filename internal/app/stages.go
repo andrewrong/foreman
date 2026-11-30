@@ -162,7 +162,9 @@ type sessionStage struct {
 	runExtra   func(role api.Role, stepID string) map[string]string
 	// contextOf renders context.md; nil means the step context of ctxmd.Render.
 	contextOf func(job sched.SessionJob) string
-	finish    func(ctx context.Context, env ctxmd.Env, job sched.SessionJob, req ctxmd.Request, res ctxmd.Result) (model.Event, error)
+	// rules returns the language rules to put into context.md (D-020); nil: none.
+	rules  func(job sched.SessionJob) []string
+	finish func(ctx context.Context, env ctxmd.Env, job sched.SessionJob, req ctxmd.Request, res ctxmd.Result) (model.Event, error)
 }
 
 func (s sessionStage) Timeout() time.Duration {
@@ -184,6 +186,9 @@ func (s sessionStage) env(job sched.SessionJob) (ctxmd.Env, error) {
 func (s sessionStage) request(job sched.SessionJob) ctxmd.Request {
 	in := briefInput(job.Brief)
 	in.RunID = job.RunID
+	if s.rules != nil {
+		in.Rules = s.rules(job)
+	}
 	text := ctxmd.Render(in)
 	if s.contextOf != nil {
 		text = s.contextOf(job)
@@ -309,15 +314,21 @@ type checkStage struct {
 	forbidden    []string
 	l0           [][]string
 	l0FullOn     []string
-	routing      stagecheck.Routing // D-105; nil in tests
-	termsPath    string             // the owner's terms list, for the privacy scan (D-131 1)
-	projectTerms string             // the project's own list, added to termsPath (D-127 2)
+	profiles     []model.Profile                  // D-135; nil: l0 runs as configured
+	override     map[string]model.ProfileOverride // [profile.<lang>] and the legacy l0 as [profile.go] l0
+	routing      stagecheck.Routing               // D-105; nil in tests
+	termsPath    string                           // the owner's terms list, for the privacy scan (D-131 1)
+	projectTerms string                           // the project's own list, added to termsPath (D-127 2)
+}
+
+func (c checkStage) env() stagecheck.Env {
+	return stagecheck.Env{Integ: c.integ, Launcher: c.launcher, Policy: c.policy, Toolchain: c.toolchain, Forbidden: c.forbidden}
 }
 
 func (c checkStage) Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {
 	return stagecheck.Run(ctx, stagecheck.Env{Integ: c.integ, Launcher: c.launcher, Policy: c.policy, Toolchain: c.toolchain, Forbidden: c.forbidden, Gate: privguard.PushGate{TermsPath: c.termsPath, ProjectTermsPath: c.projectTerms}, Routing: c.routing},
 		stagecheck.Request{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo, SessionBranch: job.SessionBranch,
-			RunDir: job.RunDir, Commands: c.l0, FullOn: c.l0FullOn})
+			RunDir: job.RunDir, Commands: c.l0, FullOn: c.l0FullOn, Profiles: c.profiles, Override: c.override})
 }
 
 // integrateStage is sched.IntegrateStage over stage/integrate.

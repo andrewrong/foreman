@@ -59,7 +59,7 @@ type Input struct {
 	OpenFindings []FindingLine
 	Resources    []string // access.yaml context_pack_section
 	Files        []string // relevant paths, listed by the program
-	Rules        []string // language profile short rules
+	Rules        []string // language profile short rules, one markdown block per language, sorted
 	Headroom     []string // touched-package line headroom (ACR-27)
 
 	// Diff is the reviewer's diff since last_reviewed_sha.
@@ -84,7 +84,7 @@ func Render(in Input) string {
 	}
 	reviewer := in.Role == "reviewer"
 	if !reviewer {
-		section("Language rules", bullets(in.Rules)...)
+		section("Language rules", in.Rules...)
 	}
 	req := []string{"Goal: " + in.Goal}
 	for _, a := range in.Outcome {

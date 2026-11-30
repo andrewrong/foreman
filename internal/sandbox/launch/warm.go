@@ -29,12 +29,18 @@ type Warm struct {
 	// Environ supplies the proxy and TLS settings forwarded to go (GOPROXY ...);
 	// nil means the process environment. Nothing else is inherited.
 	Environ func() []string
+	// Langs are the warm-ups of the language roots other than Go (D-135); the
+	// Go steps run as before whenever Src has a go.mod.
+	Langs []LangWarm
 }
 
 // WarmResult reports what a warm-up did.
 type WarmResult struct {
 	Warmed bool   // false: the master was already warm for Commit
 	Log    string // output of the steps; a failed compile is noted here
+	// LangFailed lists the language warm-ups that failed (they do not fail the
+	// warm-up): "<lang> <dir>: <reason>".
+	LangFailed []string
 }
 
 // warmSteps are the go invocations that fill the cache. None of them runs a
@@ -60,7 +66,9 @@ func warmSteps(execTrue string) []struct {
 
 func forwardedEnv() []string {
 	return []string{"GOPROXY", "GONOPROXY", "GONOSUMDB", "GOPRIVATE", "GOSUMDB", "GOINSECURE",
-		"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR"}
+		"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR",
+		// package registries of the language profiles (D-135)
+		"NPM_CONFIG_REGISTRY", "npm_config_registry", "COREPACK_NPM_REGISTRY", "UV_INDEX_URL", "UV_DEFAULT_INDEX", "UV_EXTRA_INDEX_URL", "PIP_INDEX_URL"}
 }
 
 // WarmCache fills master/warm for w.Commit unless it already holds it. The
@@ -102,6 +110,9 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 			return WarmResult{}, err
 		}
 	}
+	if err := stageLangDirs(w, stage, dirs); err != nil {
+		return WarmResult{}, err
+	}
 	env := warmEnv(w, dirs)
 	var log bytes.Buffer
 	if _, err := os.Stat(filepath.Join(w.Src, "go.mod")); err == nil {
@@ -109,6 +120,7 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 			return WarmResult{Log: log.String()}, err
 		}
 	}
+	langFailed := runLangWarm(ctx, w, dirs, env, &log)
 	for _, n := range []string{"home", "tmp"} {
 		if err := os.RemoveAll(dirs[n]); err != nil {
 			return WarmResult{}, err
@@ -117,7 +129,10 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 	if err := os.WriteFile(filepath.Join(stage, warmCommitName), []byte(w.Commit), 0o600); err != nil {
 		return WarmResult{}, err
 	}
-	return WarmResult{Warmed: true, Log: log.String()}, swapIn(w.Master, stage)
+	if err := os.WriteFile(filepath.Join(stage, langFailedName), []byte(strings.Join(langFailed, "\n")), 0o600); err != nil {
+		return WarmResult{}, err
+	}
+	return WarmResult{Warmed: true, Log: log.String(), LangFailed: langFailed}, swapIn(w.Master, stage)
 }
 
 // runWarmSteps runs warmSteps in w.Src with env, logging to log.

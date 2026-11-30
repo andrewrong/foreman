@@ -18,6 +18,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
@@ -27,6 +28,7 @@ const (
 	ObFail        = "fail"        // the project is not served
 	ObUnconfirmed = "unconfirmed" // passes, but the owner has not confirmed the list (D-133)
 	ObUnchecked   = "unchecked"   // not implemented yet: reported, never blocks
+	ObWarn        = "warn"        // does not pass but is only reported until every language has a profile (D-133)
 )
 
 // Recheck periods: a project that is not served is looked at again soon (the
@@ -60,12 +62,19 @@ type ObTarget struct {
 	// Scan scans the default branch of the project with the given terms
 	// (OB-8); nil fails the check.
 	Scan func(ctx context.Context, terms []string) (privguard.Baseline, error)
+	// Langs gathers the facts of the language checks OB-9, OB-12, OB-13 and
+	// OB-18 (D-135); base asks for the base L0 of every language too. Nil
+	// leaves those items unchecked.
+	Langs func(ctx context.Context, base bool) (LangFacts, error)
+	// Base is true for an explicit `foreman onboard`: the base L0 runs.
+	Base bool
 }
 
 type obState struct {
 	results  []ObResult
 	baseline *privguard.Baseline
 	at       time.Time
+	langs    *LangFacts // OB-18: what was detected (nil when not checked)
 }
 
 // Onboarding keeps the latest results of every project it checked.
@@ -80,7 +89,7 @@ type Onboarding struct {
 
 // notYetChecked are the OB items outside this task: listed, not enforced.
 func notYetChecked() []string {
-	return []string{"OB-1", "OB-2", "OB-3", "OB-9", "OB-10", "OB-11", "OB-12", "OB-13", "OB-14", "OB-15", "OB-16", "OB-17", "OB-18"}
+	return []string{"OB-1", "OB-2", "OB-3", "OB-10", "OB-11", "OB-14", "OB-15", "OB-16", "OB-17"}
 }
 
 // Check runs OB-4..OB-8 for t, replaces the project's record and returns the
@@ -100,7 +109,9 @@ func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) 
 		r8, base = baselineCheck(ctx, t)
 		res = append(res, r8)
 	}
-	st := &obState{results: res, baseline: base, at: o.Clock.Now()}
+	st := &obState{baseline: base, at: o.Clock.Now()}
+	res = append(res, langItems(ctx, t, st)...)
+	st.results = res
 	o.mu.Lock()
 	if o.state == nil {
 		o.state = map[string]*obState{}
@@ -179,6 +190,20 @@ func baselineCheck(ctx context.Context, t ObTarget) (ObResult, *privguard.Baseli
 	return r, &b
 }
 
+// langItems runs the language checks (D-135); a target without Langs leaves
+// them unchecked, a failure to gather the facts is reported as a warning.
+func langItems(ctx context.Context, t ObTarget, st *obState) []ObResult {
+	if t.Langs == nil {
+		return nil
+	}
+	f, err := t.Langs(ctx, t.Base)
+	if err != nil {
+		return []ObResult{{ID: "OB-18", Status: ObWarn, Detail: "无法读取默认分支来识别语言：" + trunc(err.Error(), 200), Actor: "foremand 稍后重试"}}
+	}
+	st.langs = &f
+	return LangResults(f, t.Tracking)
+}
+
 func (o *Onboarding) save(ctx context.Context, project string, st *obState) error {
 	at := st.at.UTC().Format(time.RFC3339)
 	var summary []byte
@@ -197,6 +222,9 @@ func (o *Onboarding) save(ctx context.Context, project string, st *obState) erro
 				project, r.ID, r.Status, r.Detail, r.Actor, at); err != nil {
 				return err
 			}
+		}
+		if err := saveLangs(ctx, tx, project, st, at); err != nil {
+			return err
 		}
 		if st.baseline == nil {
 			return nil
@@ -265,6 +293,8 @@ func (o *Onboarding) Lines() []string {
 				out = append(out, fmt.Sprintf("%s：不服务（未通过接入检查）%s 未通过：%s（由 %s 处理）", n, r.ID, r.Detail, r.Actor))
 			case ObUnconfirmed:
 				out = append(out, fmt.Sprintf("%s：%s 未经 owner 确认：%s", n, r.ID, r.Detail))
+			case ObWarn:
+				out = append(out, fmt.Sprintf("%s：%s 未通过（只报告，不阻断，D-133）：%s（由 %s 处理）", n, r.ID, r.Detail, r.Actor))
 			}
 		}
 	}
@@ -284,8 +314,8 @@ func (o *Onboarding) Report(project string) string {
 	if len(failed(st.results)) > 0 {
 		verdict = "未通过，不服务（不派会话、不推送、不开 PR）"
 	}
-	fmt.Fprintf(&b, "项目 %s 接入检查（隐私项 OB-4..OB-8）：%s\n", project, verdict)
-	label := map[string]string{ObPass: "通过", ObFail: "未通过", ObUnconfirmed: "通过（未经 owner 确认）", ObUnchecked: "尚未检查"}
+	fmt.Fprintf(&b, "项目 %s 接入检查（隐私项 OB-4..OB-8 强制；语言项 OB-9、OB-12、OB-13、OB-18 只报告）：%s\n", project, verdict)
+	label := map[string]string{ObPass: "通过", ObFail: "未通过", ObUnconfirmed: "通过（未经 owner 确认）", ObUnchecked: "尚未检查", ObWarn: "未通过（只报告，不阻断）"}
 	for _, r := range st.results {
 		fmt.Fprintf(&b, "  %s  %s  %s\n", r.ID, label[r.Status], r.Detail)
 		if r.Status != ObPass {
@@ -325,3 +355,49 @@ func trunc(s string, n int) string {
 }
 
 func short(sha string) string { return trunc(sha, 8) }
+
+// Roots returns the language roots detected for project by the latest check.
+func (o *Onboarding) Roots(project string) []model.Root {
+	if st := o.get(project); st != nil && st.langs != nil {
+		return st.langs.Det.Roots
+	}
+	return nil
+}
+
+func saveLangs(ctx context.Context, tx *sql.Tx, project string, st *obState, at string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM onboarding_languages WHERE project = ?`, project); err != nil {
+		return err
+	}
+	if st.langs == nil {
+		return nil
+	}
+	for _, r := range st.langs.Det.Roots {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO onboarding_languages(project, lang, root, head, checked_at) VALUES (?, ?, ?, ?, ?)`,
+			project, r.Lang, r.Dir, st.langs.Head, at); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// SavedRoots reads the roots the latest check of a previous daemon recorded
+// for project.
+func (o *Onboarding) SavedRoots(ctx context.Context, project string) ([]model.Root, error) {
+	var out []model.Root
+	err := o.DB.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT lang, root FROM onboarding_languages WHERE project = ? ORDER BY lang, root`, project)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var r model.Root
+			if err := rows.Scan(&r.Lang, &r.Dir); err != nil {
+				return err
+			}
+			out = append(out, r)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
