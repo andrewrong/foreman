@@ -43,7 +43,7 @@ func stateText(state string) string {
 // render lays the facts out as one message. Projects come in name order; a
 // project with nothing to say still gets its line with the costs, so the
 // owner sees it was looked at.
-func render(now time.Time, facts map[string]*Facts, quota []Quota) string {
+func render(now time.Time, facts map[string]*Facts, quota []Quota, docs string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "每日简报 %s（%s）\n", now.Format("2006-01-02"), weekday(now.Weekday()))
 	names := sortedProjects(facts)
@@ -63,6 +63,7 @@ func render(now time.Time, facts map[string]*Facts, quota []Quota) string {
 			b.WriteString(line + "\n")
 		}
 	}
+	b.WriteString(docs)
 	return clip(b.String())
 }
 

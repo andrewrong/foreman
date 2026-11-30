@@ -25,8 +25,10 @@ foreman 管被管项目；foreman 自己由开发会话方式修改（分支 →
 ## 下一步（按顺序）
 
 1. D-138 ②（foreman 缺陷暂停需求）。
-2. 文档整理（LSM 式，owner 提议，2026-11-30 提前）：合并时只追加"改了什么"（合并提交信息即追加日志），
-   定期压缩进本文件与设计文档，并检查文档与代码是否脱节。先写决定（谁压缩、多久一次、查哪些脱节），owner 看过再实现。
+2. 文档整理（D-143，LSM 式）：合并提交就是追加日志；每日简报在 plan.md 落后合并时写「plan.md 落后 N 次合并」，
+   并报告文档脱节（路径不存在、引用已取代的决定；CI 的 `go test ./internal/spec/...` 同样检查）。
+   现由开发会话压缩：看到落后行后，按 dev/v1 上上次改 plan.md 之后的合并提交重写本文件与受影响的设计文档，作为独立提交。
+   之后：keeper 定时启动维护会话接手压缩；testtrace 的 not_in_code 接入简报。
 3. 补上 D-124 ②：开发会话每个任务先 `foreman req add`，提交带 `Req:` trailer，由 foremand 标完成。
    2026-11-30 核对：D-135..D-138 的提交都没有 Req trailer，foreman 项目的进度因此不进简报。
 4. optdesk 三个服务交接给 keeper（L1）。
@@ -53,9 +55,11 @@ foreman 管被管项目；foreman 自己由开发会话方式修改（分支 →
   `ruby tools/testtrace.rb` 的 not_in_code 列出对应测试。
 - sandbox.read_paths 空列表被当作未设置（D-085 后工具链来自 mise，空列表应合法）。
 - 接入检查：foreman 仓库缺密钥扫描 workflow（OB-7，需 owner 添加）；optdesk 的 mise.toml 未声明 uv（OB-9，python L0 跳过）。
-- 被管项目文档与代码脱节：评审抓到过（R-6、R-7），见下一步 2。
+- 被管项目文档与代码脱节：评审抓到过（R-6、R-7）；D-143 只覆盖 foreman 自身的文档。
 
 ## 历史
 
 第 1–2 阶段（探测、地基 T1–T11）、M1 场景、逐层真实可运行（第 1–6 层）已完成，细节见 git 历史与 spec/decisions.yaml。
-2026-11-28..30 的决定 D-115..D-138（CI 门禁、隐私出站闸门、项目接入、语言 profile、keeper、PR 正文、重复失败）见 decisions.yaml。
+2026-11-28..30 的决定 D-115..D-143 见 decisions.yaml：CI 门禁、隐私出站闸门（D-126、D-127、D-132）、项目接入（D-133）、
+结构化询问（D-134）、语言 profile（D-135）、keeper（D-136）、PR 正文（D-137）、重复失败（D-138、D-142）、
+服务与 keeper 的 HTTP 协议与排空式部署（D-140）、Run 生命周期与静默（D-141）、文档整理（D-143）。

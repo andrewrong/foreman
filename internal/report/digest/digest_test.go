@@ -153,6 +153,37 @@ func TestDigestSectionsAreCapped(t *testing.T) {
 	}
 }
 
+// D-143: the digest says "plan.md 落后 N 次合并" and lists drift only when
+// there is something to say; a current plan adds no section.
+func TestDigestReportsDocLagAndDrift(t *testing.T) {
+	r := newRig(t, "")
+	r.clk.Advance(5 * time.Minute)
+	build := func(s *DocStatus) string {
+		t.Helper()
+		r.d.Docs = func(context.Context) *DocStatus { return s }
+		out, err := r.d.Build(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if out := build(&DocStatus{}); strings.Contains(out, "文档") {
+		t.Fatalf("a current plan must add nothing:\n%s", out)
+	}
+	if out := build(nil); strings.Contains(out, "文档") {
+		t.Fatalf("no reading must add nothing:\n%s", out)
+	}
+	out := build(&DocStatus{Lag: 7, Drift: []string{"spec/design/x.yaml:3: cited path internal/gone does not exist"}})
+	for _, want := range []string{"plan.md 落后 7 次合并", "文档与代码脱节（1）", "internal/gone does not exist"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("digest lacks %q:\n%s", want, out)
+		}
+	}
+	if out = build(&DocStatus{Drift: []string{"a"}}); strings.Contains(out, "落后") {
+		t.Fatalf("lag line shown with no lag:\n%s", out)
+	}
+}
+
 // D-138 2: a requirement that waits for a foreman fix is listed with the
 // session's reason, in a section of its own.
 func TestDigestListsForemanHeldRequirements(t *testing.T) {
