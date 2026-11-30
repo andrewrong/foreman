@@ -114,7 +114,11 @@ func run(ctx context.Context, env Env, r Request) (model.Event, error) {
 		}
 		return model.Event{}, err
 	}
-	j := l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: head, Commands: r.Commands, FullOn: r.FullOn,
+	base, err := env.Integ.MergeBase(ctx, head) // D-167: what the pull request is compared with
+	if err != nil {
+		return model.Event{}, fmt.Errorf("check: base of the head: %w", err)
+	}
+	j := l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: head, Base: base, Commands: r.Commands, FullOn: r.FullOn,
 		Profiles: r.Profiles, Override: r.Override, Nice: true}
 	if env.Routing != nil {
 		j.OnEnv = func(is Issue) { is.Step = r.StepID; env.Routing.Issue(is) }
@@ -131,8 +135,11 @@ func run(ctx context.Context, env Env, r Request) (model.Event, error) {
 // directory; the check stage and the project health check (D-104) share it.
 type l0Job struct {
 	RunID, RunDir, Head string
-	Commands            [][]string
-	FullOn              []string
+	// Base is the default-branch commit the head is compared with (the pull
+	// request base of CI): FOREMAN_BASE_SHA and {base_sha} in L0 commands (D-167).
+	Base     string
+	Commands [][]string
+	FullOn   []string
 	// Profiles and Override: see Request. With Profiles set, Commands is unused.
 	Profiles []model.Profile
 	Override map[string]model.ProfileOverride
@@ -228,8 +235,9 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 	if err != nil {
 		return model.Event{}, err
 	}
+	steps = append(steps, projectWideSteps(r)...)
 	for _, st := range steps {
-		argv := st.argv
+		argv := withBase(st.argv, r.Base)
 		if st.dir != "." {
 			fmt.Fprintf(&log, "$ (%s) %s\n", st.dir, strings.Join(argv, " "))
 		} else {
@@ -240,7 +248,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 			*r.Failed = shown
 		}
 		// The project's CPU budget reaches L0 through the policy (GOMAXPROCS, CF-12).
-		exit, err := env.Launcher.Run(ctx, pol, argv, launch.IO{Stdout: &log, Stderr: &log, Nice: r.Nice, Dir: st.dir})
+		exit, err := env.Launcher.Run(ctx, pol, argv, launch.IO{Stdout: &log, Stderr: &log, Nice: r.Nice, Dir: st.dir, ExtraEnv: baseEnv(r.Base)})
 		switch {
 		case err != nil:
 			return model.Event{Name: model.EventInfra, Head: head, Detail: fmt.Sprintf("L0 command %q: %v", shown[0], err)}, nil

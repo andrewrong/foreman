@@ -48,7 +48,7 @@ type HealthRequest struct {
 func RunHealth(ctx context.Context, env Env, r HealthRequest) (Health, error) {
 	var failed []string
 	var failing []PkgFailure
-	ev, err := runL0(ctx, env, l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: r.Head, Commands: r.Commands,
+	ev, err := runL0(ctx, env, l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: r.Head, Base: r.Head, Commands: r.Commands,
 		Profiles: r.Profiles, Override: r.Override, All: true, Nice: true, Failed: &failed, Failures: &failing})
 	if err != nil {
 		return Health{}, err

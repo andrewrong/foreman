@@ -177,6 +177,7 @@ func validateProject(file string, p *Project) []error {
 		}
 	}
 	c.profileTables(p)
+	c.ciChecks(p.CI)
 	for i, g := range p.L0FullOn {
 		if g == "" {
 			c.bad(fmt.Sprintf("l0_full_on[%d]", i), "empty glob")
@@ -339,5 +340,36 @@ func (c *checker) deadlines(d Deadlines) {
 	}
 	if _, err := d.InfraLadder(); err != nil {
 		c.bad("deadlines.infra_backoff", "%v", err)
+	}
+}
+
+// ciChecks checks the [[ci]] entries (D-167): a unique name and at most one of
+// l0, same_as and waive.
+func (c *checker) ciChecks(ci []CICheck) {
+	seen := map[string]bool{}
+	for i, e := range ci {
+		key := fmt.Sprintf("ci[%d]", i)
+		switch {
+		case e.Name == "":
+			c.bad(key+".name", "required")
+		case seen[e.Name]:
+			c.bad(key+".name", "duplicate check name %q", e.Name)
+		}
+		seen[e.Name] = true
+		set := 0
+		for _, argv := range [][]string{e.L0, e.SameAs} {
+			if len(argv) > 0 {
+				set++
+				if argv[0] == "" {
+					c.bad(key, "argv must have a program")
+				}
+			}
+		}
+		if e.Waive != "" {
+			set++
+		}
+		if set > 1 {
+			c.bad(key, "set at most one of l0, same_as and waive")
+		}
 	}
 }

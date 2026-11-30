@@ -220,16 +220,34 @@ type Project struct {
 	L0            [][]string `toml:"l0"`         // argv lists
 	L0FullOn      []string   `toml:"l0_full_on"` // D-100: globs that turn {affected_go_packages} into ./...
 	// Profile is [profile.<lang>] (D-135): per-language command overrides.
-	Profile  map[string]ProfileTable `toml:"profile"`
-	PR       PR                      `toml:"pr"`        // D-100 ③
-	L0Budget L0Budget                `toml:"l0_budget"` // CF-12
-	Access   Access                  `toml:"access"`    // CF-06
-	Prod     Prod                    `toml:"prod"`      // CF-07
+	Profile map[string]ProfileTable `toml:"profile"`
+	// CI lists the checks the project's CI runs on a pull request (D-167).
+	CI       []CICheck `toml:"ci"`
+	PR       PR        `toml:"pr"`        // D-100 ③
+	L0Budget L0Budget  `toml:"l0_budget"` // CF-12
+	Access   Access    `toml:"access"`    // CF-06
+	Prod     Prod      `toml:"prod"`      // CF-07
 	// TrackingOnly marks a project foremand only tracks (D-124 ②): no
 	// sessions, no dispatch, no merge. TrackedBranch is the branch whose git
 	// history carries the Req trailers; it is required with TrackingOnly.
 	TrackingOnly  bool   `toml:"tracking_only"`
 	TrackedBranch string `toml:"tracked_branch"`
+}
+
+// CICheck is one [[ci]] entry (D-167): a check CI runs on a pull request and
+// how L0 covers it. At most one of L0, SameAs and Waive is set; none means
+// the check is declared but not covered, which status reports.
+type CICheck struct {
+	Name string `toml:"name"`
+	// L0 is a command foreman runs in every L0, in the checkout root, after the
+	// language commands. {base_sha} is the default-branch commit the step is
+	// compared with (the pull request base of CI).
+	L0 []string `toml:"l0"`
+	// SameAs is a command the project's language L0 already runs (an element
+	// of l0, [profile.<lang>] l0/full, or of the language profile).
+	SameAs []string `toml:"same_as"`
+	// Waive is why L0 does not run the check (needs docker, network, a browser).
+	Waive string `toml:"waive"`
 }
 
 // ProfileTable is one [profile.<lang>] table (D-135): l0 and full replace the

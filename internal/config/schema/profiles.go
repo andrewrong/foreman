@@ -97,6 +97,15 @@ func ProfileOverrides(p Project) map[string]model.ProfileOverride {
 	for lang, t := range p.Profile {
 		out[lang] = model.ProfileOverride{L0: t.L0, Full: t.Full}
 	}
+	var wide [][]string
+	for _, c := range p.CI {
+		if len(c.L0) > 0 {
+			wide = append(wide, c.L0)
+		}
+	}
+	if len(wide) > 0 {
+		out[model.ProjectWide] = model.ProfileOverride{L0: &wide}
+	}
 	if o := out["go"]; len(p.L0) > 0 && o.L0 == nil {
 		l0 := p.L0
 		o.L0 = &l0

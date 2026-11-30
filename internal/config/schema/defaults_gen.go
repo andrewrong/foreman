@@ -76,6 +76,7 @@ var keyTable = []keyRow{
 	{"default_branch", "projects/<p>.toml", "string", "owner", "CF-01", ""},
 	{"l0", "projects/<p>.toml", "argv_list", "owner", "CF-01", ""},
 	{"profile", "projects/<p>.toml", "table_list", "unset", "D-135", ""},
+	{"ci", "projects/<p>.toml", "table_list", "unset", "D-167", ""},
 	{"tracking_only", "projects/<p>.toml", "bool", "false", "D-124", ""},
 	{"tracked_branch", "projects/<p>.toml", "string", "unset", "D-124", ""},
 	{"l0_full_on", "projects/<p>.toml", "string_list", "unset", "D-100", ""},
