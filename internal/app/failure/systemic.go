@@ -30,13 +30,18 @@ type Systemic struct {
 	Send func(ctx context.Context, text string) error
 	Logf func(format string, args ...any)
 
+	wg       sync.WaitGroup // sends in flight
 	mu       sync.Mutex
 	recent   map[string][]sched.RunFailure // signature -> failures inside the window, one per Run
 	lastSeen map[string]time.Time          // signature -> its latest failure
 	notified map[string]bool
 }
 
-// Observe is sched.RunWatch.Failed.
+// Wait blocks until the notices sent so far are delivered (tests, shutdown).
+func (s *Systemic) Wait() { s.wg.Wait() }
+
+// Observe is sched.RunWatch.Failed. The notice goes out in the background: a
+// slow Telegram must not hold up the scheduler's Tick.
 func (s *Systemic) Observe(ctx context.Context, f sched.RunFailure) {
 	text := s.record(f)
 	if text == "" {
@@ -46,9 +51,14 @@ func (s *Systemic) Observe(ctx context.Context, f sched.RunFailure) {
 		s.logf("systemic failure (not sent, notify is off): %s", text)
 		return
 	}
-	if err := s.Send(ctx, text); err != nil {
-		s.logf("systemic failure notice not sent: %v", err)
-	}
+	ctx = context.WithoutCancel(ctx) // the Tick that saw the failure may end before the send does
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		if err := s.Send(ctx, text); err != nil {
+			s.logf("systemic failure notice not sent: %v", err)
+		}
+	}()
 }
 
 func (s *Systemic) logf(format string, args ...any) {

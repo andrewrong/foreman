@@ -29,7 +29,8 @@ type Attempt struct{ Outcome, Note string }
 // Failure is the open kind=check finding of the previous attempt (ACR-01).
 type Failure struct {
 	FailingTests []string
-	LogTail      string // already redacted by the caller
+	LogTail      string   // already redacted by the caller
+	Repeats      []string // refusals the requirement already had before, restated (D-142)
 }
 
 // FindingLine is one open finding.
@@ -119,6 +120,10 @@ func Render(in Input) string {
 		}
 		if f := in.LastFailure; f != nil {
 			lines := []string{"Failing tests: " + strings.Join(f.FailingTests, ", "), "", "```", tail(f.LogTail, MaxLogLines), "```"}
+			if len(f.Repeats) > 0 {
+				lines = append(lines, "", "Refused again, do not repeat these:")
+				lines = append(lines, f.Repeats...)
+			}
 			section("Previous failure", lines...)
 		}
 		var prev []string

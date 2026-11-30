@@ -35,6 +35,6 @@ func (s *Scheduler) fixContext(ctx context.Context, st stepRow, in *Brief) error
 	if err != nil || !ok {
 		return err
 	}
-	in.LastFailure = &Failure{FailingTests: tests, LogTail: tail}
-	return nil
+	in.LastFailure, err = s.failureOf(ctx, st.ReqID, tests, tail)
+	return err
 }

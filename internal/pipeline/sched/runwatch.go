@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"path/filepath"
@@ -11,15 +12,9 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
-// The Run lifecycle (D-141): foreman answers for every session it starts. A
-// session that never starts is handled by the launch lock (recover.StartGrace),
-// one that goes silent is ended and started again here, one that ends on a
-// retryable API error is started once more, and failures that several Runs
-// share are reported to the owner.
-
-// RunWatch configures the Run lifecycle. The zero value switches all of it
-// off: no silence detection, no API-error rerun, no failure report, no kept
-// streams.
+// RunWatch configures the Run lifecycle (D-141): silent sessions, the rerun
+// after a retryable API error, failure reports and kept streams. The zero
+// value switches all of it off.
 type RunWatch struct {
 	// SilentAfter is how long stdout.log may stay unchanged; zero disables
 	// silence detection. BashGrace is added to the timeout of a pending Bash
@@ -103,7 +98,7 @@ func (s *Scheduler) silent(job SessionJob, now time.Time) (last string, silent b
 	if now.Sub(since) < silentLimit(w, rec.act) {
 		return "", false
 	}
-	return rec.act.Last, true
+	return cmp.Or(rec.act.Last, "its start"), true
 }
 
 func (s *Scheduler) forgetSilent(runID string) {
@@ -126,7 +121,7 @@ func (s *Scheduler) endSilent(ctx context.Context, stage SessionStage, job Sessi
 		return ev, false, err
 	}
 	if ev.Name == model.EventInfra {
-		ev.Detail = SilentNotePrefix + state.Redact(orUnknown(last))
+		ev.Detail = SilentNotePrefix + recover.Redact(last)
 		if job.Role == RoleCoder || job.Role == RoleReviewer {
 			ev.Name = model.EventSessionSilent
 		}
@@ -135,29 +130,14 @@ func (s *Scheduler) endSilent(ctx context.Context, stage SessionStage, job Sessi
 	return ev, true, nil
 }
 
-func orUnknown(s string) string {
-	if s == "" {
-		return "its start"
-	}
-	return s
-}
-
-// outputFiles are the files a session of any role leaves its result in.
-func outputFiles() []string { return []string{"result.json", "plan.json", "draft.json"} }
-
 // rerunAfterAPIError starts the session of an ended Run once more when it
 // left no output and its final result was a retryable API error (D-141 3).
 // The logs of the first launch are kept next to the new ones. It reports
 // whether it relaunched.
 func (s *Scheduler) rerunAfterAPIError(ctx context.Context, stage SessionStage, job SessionJob) (bool, error) {
 	w := s.d.Watch
-	if w.RetryableEnd == nil || recover.APIReruns(job.RunDir) > 0 {
+	if w.RetryableEnd == nil || !recover.APIRerunDue(job.RunDir) {
 		return false, nil
-	}
-	for _, f := range outputFiles() {
-		if _, err := os.Stat(filepath.Join(job.RunDir, f)); err == nil {
-			return false, nil
-		}
 	}
 	reason, ok := w.RetryableEnd(job.RunDir)
 	if !ok {
@@ -166,7 +146,7 @@ func (s *Scheduler) rerunAfterAPIError(ctx context.Context, stage SessionStage, 
 	if err := recover.PrepareAPIRerun(s.d.Procs, job.RunDir); err != nil {
 		return false, err
 	}
-	s.logf("run %s of %s ended on a retryable API error, starting it again: %s", job.RunID, job.StepID, state.Redact(reason))
+	s.logf("run %s of %s ended on a retryable API error, starting it again: %s", job.RunID, job.StepID, recover.Redact(reason))
 	_, _, err := s.startSession(ctx, stage, job, 1)
 	return true, err
 }
@@ -182,7 +162,7 @@ func (s *Scheduler) runFailed(ctx context.Context, job SessionJob, event string,
 		tests = []string{event}
 	}
 	s.d.Watch.Failed(ctx, RunFailure{RunID: job.RunID, StepID: job.StepID, Role: job.Role,
-		Signature: state.FailureSignature(tests, state.Redact(text)), Detail: state.Redact(text), At: s.d.Clock.Now()})
+		Signature: state.FailureSignature(tests, recover.Redact(text)), Detail: recover.Redact(text), At: s.d.Clock.Now()})
 }
 
 // failedEvent reports the Run that ended with ev when that is a failure of

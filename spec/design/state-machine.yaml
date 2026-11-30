@@ -66,7 +66,7 @@ dims:
 #   counter: {name, is: below|at_cap}
 #   req_counter: {name, is: below|at_cap}
 #   tier: R1|R2|R3
-#   repeat: new|seen|held —— l1_fail / check_fail 的失败签名（检查名 + 去掉数字与提交号的首条失败原因，D-138 ①）此前在本需求出现过；held = 同一签名，且该需求的 hold=foreman 已被新版本自动恢复过、尚未再次暂停（D-138 ②：回到 hold=foreman，而不是救援）
+#   repeat: new|seen|held|privacy —— l1_fail / check_fail 的失败签名（检查名 + 去掉数字与提交号的首条失败原因，D-138 ①）此前在本需求出现过；held = 同一签名，且该需求的 hold=foreman 已被新版本自动恢复过、尚未再次暂停（D-138 ②：回到 hold=foreman，而不是救援）；privacy = privguard 拒绝，且同一文件的同一规则（kind）在本需求已被拒绝过（D-142：privguard 签名不区分文件，故改比较文件与规则；不满足时为 new）
 #   budget: ok|over      —— 需求累计成本是否超过 Requirement.budget × 2（H4）
 #   single_step: one|many—— 需求只有一个 done 的 work 步骤且无 fix 步骤
 #   decision: 步骤表取 guard_enums.step_decision，表 B 取 guard_enums.req_decision（与 protocol-run PF-RESULT 一致，smcheck 交叉检查）
@@ -158,6 +158,7 @@ step_table:
   - { id: S31, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_fail, guard: { req_counter: { name: fix_steps, is: below }, repeat: new },  to: { state: waiting, reason: fix }, effects: ["reset:ci_extensions", "add_findings:check", add_fix_step, "inc:fix_steps"] }
   - { id: S31b, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_fail, guard: { req_counter: { name: fix_steps, is: below }, repeat: seen },  to: { state: waiting, reason: hold }, effects: ["reset:ci_extensions", "add_findings:check", "req_hold:rescue", record_resume_stage], note: "D-138 ①：同一失败签名第 2 次出现，不再插入 fix 步骤，直接需求级救援" }
   - { id: S31c, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_fail, guard: { req_counter: { name: fix_steps, is: below }, repeat: held },  to: { state: waiting, reason: hold }, effects: ["reset:ci_extensions", "add_findings:check", "req_hold:foreman", record_resume_stage], note: "D-138 ②：foreman 修复后同一签名再次出现，回到 hold=foreman" }
+  - { id: S31d, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_fail, guard: { req_counter: { name: fix_steps, is: below }, repeat: privacy },  to: { state: waiting, reason: hold }, effects: ["reset:ci_extensions", "add_findings:check", "req_hold:owner:H6", record_resume_stage], note: "D-142" }
   - { id: S32, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: l1_fail, guard: { req_counter: { name: fix_steps, is: at_cap } }, to: { state: waiting, reason: hold }, effects: ["reset:ci_extensions", "add_findings:check", "req_hold:rescue", record_resume_stage] }
   - { id: S33, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: deadline_passed, guard: { counter: { name: infra, is: below } },  to: { state: waiting, reason: infra }, effects: ["inc:infra"] }
   - { id: S34, from: { state: waiting, reason: ci, stages: [check], types: [integrate] }, event: deadline_passed, guard: { counter: { name: infra, is: at_cap } }, to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H7", record_resume_stage] }
@@ -186,6 +187,7 @@ step_table:
   - { id: S50, from: { state: running, stages: [check], types: work },  event: check_fail,          guard: { counter: { name: check_fail, is: below }, repeat: new },     to: { state: queued, stage: code }, effects: ["inc:check_fail", "add_findings:check"] }
   - { id: S50b, from: { state: running, stages: [check], types: work }, event: check_fail,          guard: { counter: { name: check_fail, is: below }, repeat: seen },    to: { state: escalate }, effects: ["add_findings:check"], note: "D-138 ①：同一失败签名第 2 次出现，不再派 code 步骤，直接救援（救援笔记附历次失败原因）" }
   - { id: S50c, from: { state: running, stages: [check], types: work }, event: check_fail,          guard: { counter: { name: check_fail, is: below }, repeat: held },    to: { state: waiting, reason: hold }, effects: ["add_findings:check", "req_hold:foreman", record_resume_stage], note: "D-138 ②" }
+  - { id: S50d, from: { state: running, stages: [check], types: work }, event: check_fail,          guard: { counter: { name: check_fail, is: below }, repeat: privacy }, to: { state: waiting, reason: hold }, effects: ["add_findings:check", "req_hold:owner:H6", record_resume_stage], note: "D-142：privguard 第 2 次拒绝同一文件的同一规则，不派 code 步骤、不救援、不耗计数；发 owner 询问（H6，经 Telegram）。test:privacy-repeat-asks-owner" }
   - { id: S51, from: { state: running, stages: [check], types: work },  event: check_fail,          guard: { counter: { name: check_fail, is: at_cap } },    to: { state: escalate }, effects: ["add_findings:check"] }
   - { id: S52, from: { state: running, stages: [review], types: work }, event: review_changes,      guard: { counter: { name: review_rounds, is: below } },  to: { state: queued, stage: code }, effects: ["inc:review_rounds", add_findings, "set:last_reviewed_sha=head"] }
   - { id: S53, from: { state: running, stages: [review], types: work }, event: review_changes,      guard: { counter: { name: review_rounds, is: at_cap } }, to: { state: escalate }, effects: [add_findings] }
@@ -198,6 +200,7 @@ step_table:
   - { id: S60, from: { state: running, stages: [merge], types: [integrate] },  event: l1_fail,        guard: { req_counter: { name: fix_steps, is: below }, repeat: new },  to: { state: waiting, reason: fix }, effects: ["add_findings:check", add_fix_step, "inc:fix_steps"] }
   - { id: S60b, from: { state: running, stages: [merge], types: [integrate] },  event: l1_fail,        guard: { req_counter: { name: fix_steps, is: below }, repeat: seen },  to: { state: waiting, reason: hold }, effects: ["add_findings:check", "req_hold:rescue", record_resume_stage], note: "D-138 ①" }
   - { id: S60c, from: { state: running, stages: [merge], types: [integrate] },  event: l1_fail,        guard: { req_counter: { name: fix_steps, is: below }, repeat: held },  to: { state: waiting, reason: hold }, effects: ["add_findings:check", "req_hold:foreman", record_resume_stage], note: "D-138 ②" }
+  - { id: S60d, from: { state: running, stages: [merge], types: [integrate] },  event: l1_fail,        guard: { req_counter: { name: fix_steps, is: below }, repeat: privacy },  to: { state: waiting, reason: hold }, effects: ["add_findings:check", "req_hold:owner:H6", record_resume_stage], note: "D-142" }
   - { id: S61, from: { state: running, stages: [merge], types: [integrate] },  event: l1_fail,        guard: { req_counter: { name: fix_steps, is: at_cap } }, to: { state: waiting, reason: hold }, effects: ["add_findings:check", "req_hold:rescue", record_resume_stage] }
 
   # ---- 运行中：任意阶段的通用事件 ----

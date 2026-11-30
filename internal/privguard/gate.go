@@ -32,6 +32,10 @@ func (r *Refusal) Report(what string) string {
 			lines = append(lines, l)
 		}
 	}
+	if hints := hintLines(r.Findings); len(hints) > 0 {
+		lines = append(lines, "What the rules match and how to fix it:")
+		lines = append(lines, hints...)
+	}
 	return strings.Join(lines, "\n")
 }
 

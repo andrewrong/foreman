@@ -381,6 +381,13 @@ tests:
   covers:
   - D-115
   - D-118
+- name: test:privacy-repeat-asks-owner
+  covers:
+  - D-142
+  - state-machine:S50d
+- name: test:privacy-repeat-restated-to-coder
+  covers:
+  - D-142
 - name: test:privguard-binary-rejected
   covers:
   - privguard:P3
@@ -393,6 +400,9 @@ tests:
 - name: test:privguard-no-path-exemption
   covers:
   - privguard:P1
+- name: test:privguard-refusal-explains-rules
+  covers:
+  - D-142
 - name: test:profile-selected-by-extension
   covers:
   - D-020

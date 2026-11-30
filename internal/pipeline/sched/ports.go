@@ -76,6 +76,7 @@ type StepLine struct{ ID, Type, Goal, State string }
 type Failure struct {
 	FailingTests []string
 	LogTail      string
+	Repeats      []string // privguard refusals restated because the requirement was refused for them before (D-142)
 }
 
 // FindingLine is one open finding.

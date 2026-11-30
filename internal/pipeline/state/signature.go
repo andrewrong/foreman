@@ -19,7 +19,15 @@ const (
 	// RepeatHeld is a failure with the signature of the foreman defect a
 	// requirement was resumed from: the foreman fix did not help (D-138 2).
 	RepeatHeld = "held"
+	// RepeatPrivacy is a privguard refusal of a file and rule the requirement
+	// was already refused for: another coder attempt cannot fix it without the
+	// owner (D-142).
+	RepeatPrivacy = "privacy"
 )
+
+// PrivacyCheck is the failing-check name of a privguard refusal (the check
+// stage and the push gate both use it).
+const PrivacyCheck = "privguard"
 
 var (
 	hexRunRE   = regexp.MustCompile(`\b[0-9a-fA-F]{7,40}\b`)
@@ -65,13 +73,11 @@ func FailureSignature(failingTests []string, logTail string) string {
 	return name + ": " + FailureReason(logTail)
 }
 
-// Redact is privguard.Redact, for the scheduler: failure text that leaves the
-// process (a Run note, the owner's report) is redacted first.
-func Redact(s string) string { return privguard.Redact(s) }
-
 // FailureLine is one recorded check failure of a requirement.
 type FailureLine struct {
 	ID, StepID, Signature, Reason string
+	Tests                         []string
+	Tail                          string
 }
 
 // Querier is the read side shared by *sql.DB and *sql.Tx.
@@ -102,6 +108,7 @@ func RequirementFailures(ctx context.Context, q Querier, reqID string) ([]Failur
 		}
 		f.Signature = FailureSignature(names, tail)
 		f.Reason = FailureReason(tail)
+		f.Tests, f.Tail = names, tail
 		out = append(out, f)
 	}
 	return out, rows.Err()
@@ -124,6 +131,28 @@ func (c *txc) repeatOf() (string, error) {
 	c.failSig = sig
 	if f := c.req.foreman; f != nil && f.Resumed && f.Signature == sig {
 		return RepeatHeld, nil
+	}
+	if len(tests) > 0 && tests[0] == PrivacyCheck {
+		// Every privguard refusal opens with the same line, so the signature
+		// cannot tell two refusals apart: compare the files and rules instead.
+		var earlier []string
+		for _, p := range prior {
+			if len(p.Tests) > 0 && p.Tests[0] == PrivacyCheck {
+				earlier = append(earlier, p.Tail)
+			}
+		}
+		tail := tailLines(privguard.Redact(c.ev.LogTail))
+		if reps := privguard.Repeats(earlier, tail); len(reps) > 0 {
+			c.repeatSig = sig
+			if c.ev.Ask == nil {
+				c.ev.Ask = privacyAsk(c.step.id, reps)
+			}
+			if c.ev.Detail == "" {
+				c.ev.Detail = "privguard refused the same file and rule again"
+			}
+			return RepeatPrivacy, nil
+		}
+		return RepeatNew, nil
 	}
 	for _, p := range prior {
 		if p.Signature == sig {

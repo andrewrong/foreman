@@ -5,7 +5,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+
+	"github.com/andrewrong/foreman/internal/privguard"
 )
+
+// Redact is privguard.Redact for the scheduler: failure text that leaves the
+// process (a Run note, the owner's report) is redacted first.
+func Redact(s string) string { return privguard.Redact(s) }
 
 // RelaunchFile in a run directory counts the relaunches of the Run's session
 // (D-141 3).
@@ -23,6 +29,20 @@ func APIReruns(runDir string) int {
 		_ = json.Unmarshal(raw, &r)
 	}
 	return r.API
+}
+
+// APIRerunDue is true while a Run that left none of the output files of any
+// role (result.json, plan.json, draft.json) has not been rerun yet.
+func APIRerunDue(runDir string) bool {
+	if APIReruns(runDir) > 0 {
+		return false
+	}
+	for _, f := range []string{"result.json", "plan.json", "draft.json"} {
+		if _, err := os.Stat(filepath.Join(runDir, f)); err == nil {
+			return false
+		}
+	}
+	return true
 }
 
 // PrepareAPIRerun readies runDir for the second launch of its session: the

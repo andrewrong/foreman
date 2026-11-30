@@ -21,15 +21,20 @@ func lifecycleConfig(c *app.Config) {
 	c.Run = schema.Run{SilentAfter: schema.Duration(15 * time.Minute), SilentBashGrace: schema.Duration(5 * time.Minute), KeepOKStreams: 20}
 }
 
-// silentCoder says one thing and then waits on a FIFO nobody opens: a real
-// process that goes silent until it is killed.
-func silentCoder(t *testing.T) scripted.Script {
+// silentCoder says one thing, tells the test it did by writing to a FIFO the
+// test reads (the write blocks until the test is there), and then waits on a
+// FIFO nobody opens: a real process that goes silent until it is killed.
+func silentCoder(t *testing.T) (sc scripted.Script, said string) {
 	t.Helper()
-	fifo := filepath.Join(t.TempDir(), "never")
-	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-		t.Fatal(err)
+	dir := t.TempDir()
+	said, never := filepath.Join(dir, "said"), filepath.Join(dir, "never")
+	for _, f := range []string{said, never} {
+		if err := syscall.Mkfifo(f, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	return scripted.Script{Actions: []scripted.Action{{Say: "working on it"}, {Block: fifo}}}
+	return scripted.Script{Actions: []scripted.Action{{Say: "working on it"},
+		{Write: &scripted.Write{Path: said, Content: "x", NonAtomic: true}}, {Block: never}}}, said
 }
 
 // tickNoWait is Tick without waiting for the sessions to exit: a silent
@@ -49,7 +54,8 @@ func tickNoWait(t *testing.T, s *Scenario) {
 func TestSilentSessionRestartedWithHint(t *testing.T) {
 	t.Parallel()
 	s := NewScenarioTuned(t, Seed, lifecycleConfig)
-	s.Q.Push("coder", silentCoder(t))
+	silent, said := silentCoder(t)
+	s.Q.Push("coder", silent)
 	s.Q.Push("coder", CoderCommits("second try", OkFiles()))
 
 	var first RunInfo
@@ -62,11 +68,8 @@ func TestSilentSessionRestartedWithHint(t *testing.T) {
 	if first.ID == "" {
 		t.Fatal("the coder session did not start")
 	}
-	stdout := filepath.Join(s.F.Home, "runs", first.ID, "stdout.log")
-	for i := 0; i < 2_000_000; i++ { // the child writes its lines on its own time: spin until both are there
-		if raw, _ := os.ReadFile(stdout); strings.Contains(string(raw), "working on it") {
-			break
-		}
+	if _, err := os.ReadFile(said); err != nil { // returns once the session has written its line
+		t.Fatal(err)
 	}
 	tickNoWait(t, s) // the scheduler sees the stream as it is now
 	s.Clk.Advance(14 * time.Minute)
