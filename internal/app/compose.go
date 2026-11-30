@@ -20,6 +20,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/report/digest"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/resource/history"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
@@ -109,7 +110,10 @@ type Config struct {
 	// More are the projects beyond the first, which the fields above and
 	// Project, Remote, Repo, RepoPath and DefaultBranch describe (D-100: one
 	// daemon serves every project of config/projects/).
-	More         []ProjectConfig
+	More []ProjectConfig
+	// Tracked are the tracking-only projects (D-124 ②): foremand opens their
+	// mirror to read the tracked branch and nothing else.
+	Tracked      []TrackedConfig
 	peers        []string // set by forProject: the other projects' names
 	Constitution string
 	// Guardrails and Forbidden come from spec/guardrails.yaml (the config
@@ -148,6 +152,11 @@ type App struct {
 	// are promoted, so a single-project caller reads them off the App.
 	*Project
 	Projects []*Project
+	// Tracked are the mirrors of the tracking-only projects.
+	Tracked         []*Tracked
+	lastTrackedSync time.Time
+	// Digest is the daily digest (D-124 ③); nil when notification is off.
+	Digest *digest.Digester
 	// Startup is the list of D-047 check lines (what `foreman status` prints).
 	Startup []recover.Check
 

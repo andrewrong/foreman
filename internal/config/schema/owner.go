@@ -36,6 +36,9 @@ func missingOwnerKeys(e *Effective, kind Kind, rel, name string) []string {
 		if r.Default != defOwner || r.Phase == "v2" {
 			continue
 		}
+		if kind == KindProject && r.Key == "l0" && e.Projects[name].TrackingOnly {
+			continue // nothing runs for a tracking-only project (D-124)
+		}
 		switch {
 		case kind == KindRuntime && r.File == RuntimeFile:
 			rt := e.Runtime

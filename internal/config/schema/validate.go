@@ -156,6 +156,7 @@ func validateProject(file string, p *Project) []error {
 	if p.DefaultBranch != "" && !branchRE.MatchString(p.DefaultBranch) || strings.Contains(p.DefaultBranch, "..") {
 		c.bad("default_branch", "invalid branch name %q", p.DefaultBranch)
 	}
+	c.tracking(p)
 	c.services(p.Services)
 	c.databases(p.Databases)
 	for i, re := range p.PIIMask {
@@ -202,6 +203,18 @@ func validateProject(file string, p *Project) []error {
 	}
 	c.rangeInt("prod.rows_max", p.Prod.RowsMax, 1, 10000)
 	return c.errs
+}
+
+// tracking checks tracking_only and tracked_branch (D-124 ②).
+func (c *checker) tracking(p *Project) {
+	switch {
+	case p.TrackingOnly && p.TrackedBranch == "":
+		c.bad("tracked_branch", "required when tracking_only is true")
+	case p.TrackedBranch != "" && !p.TrackingOnly:
+		c.bad("tracked_branch", "only meaningful with tracking_only = true")
+	case p.TrackedBranch != "" && (!branchRE.MatchString(p.TrackedBranch) || strings.Contains(p.TrackedBranch, "..")):
+		c.bad("tracked_branch", "invalid branch name %q", p.TrackedBranch)
+	}
 }
 
 func (c *checker) services(list []Service) {

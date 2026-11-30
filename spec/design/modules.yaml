@@ -56,7 +56,6 @@ planned:   # MD-15：已列出、尚无代码的 package
   - { package: internal/role/improver,   by: "phase v2（D-010）" }
   - { package: internal/report/feedback, by: "反馈报告任务（v1，未排期）" }
   - { package: internal/report/metrics,  by: "指标任务（v1，未排期）" }
-  - { package: internal/report/digest,   by: "每日简报任务（D-124，task/digest）" }
   - { package: internal/report/improve,  by: "phase v2（D-010）" }
   - { package: internal/prod/tools,      by: "线上只读访问任务（prod-access.yaml，未排期）" }
   - { package: internal/prod/actions,    by: "线上只读访问任务（prod-access.yaml，未排期）" }

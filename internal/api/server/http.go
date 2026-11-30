@@ -23,7 +23,15 @@ const (
 	ResumePath    = "/v1/resume"
 	CancelPath    = "/v1/cancel"
 	ResumeAllPath = "/v1/resume-all"
+	ReqAddPath    = "/v1/req-add" // D-124 ②: body AddCommand
 )
+
+// AddCommand is the body of a POST to ReqAddPath: a requirement of a
+// tracking-only project, from a title alone.
+type AddCommand struct {
+	Project string `json:"project"`
+	Title   string `json:"title"`
+}
 
 // Command is the body of a POST to ResumePath or CancelPath.
 type Command struct {
@@ -70,6 +78,12 @@ type Source struct {
 	// to show the caller; an error is a refusal. A nil func answers 501.
 	Resume, Cancel func(ctx context.Context, req string) (string, error)
 	ResumeAll      func(ctx context.Context) (string, error)
+	// ReqAdd creates a requirement of a tracking-only project (D-124 ②) and
+	// returns the line to show the caller; nil answers 501.
+	ReqAdd func(ctx context.Context, project, title string) (string, error)
+	// Tracking lists the tracking-only projects: their requirements have no
+	// steps, so their phase reads "tracking" instead of the derived one.
+	Tracking func() []string
 	// Loc decides "today" and "this week"; nil means time.Local.
 	Loc *time.Location
 }
@@ -109,6 +123,9 @@ func (s Source) Snapshot(ctx context.Context) (Status, error) {
 	if s.Resources != nil {
 		st.Resources = s.Resources(ctx)
 	}
+	if s.Tracking != nil {
+		markTracking(&st, s.Tracking())
+	}
 	return st, nil
 }
 
@@ -146,6 +163,24 @@ func (s Source) Handler() http.Handler {
 			_ = json.NewEncoder(w).Encode(Reply{Message: msg})
 		})
 	}
+	mux.HandleFunc("POST "+ReqAddPath, func(w http.ResponseWriter, r *http.Request) {
+		if s.ReqAdd == nil {
+			http.Error(w, "not available", http.StatusNotImplemented)
+			return
+		}
+		var c AddCommand
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&c); err != nil {
+			http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		msg, err := s.ReqAdd(r.Context(), c.Project, c.Title)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(Reply{Message: msg})
+	})
 	post(ResumePath, s.Resume)
 	post(CancelPath, s.Cancel)
 	var all func(ctx context.Context, _ string) (string, error)

@@ -34,7 +34,13 @@ func ResumeAll(ctx context.Context, socket string) (string, error) {
 	return post(ctx, socket, server.ResumeAllPath, server.Command{})
 }
 
-func post(ctx context.Context, socket, path string, body server.Command) (string, error) {
+// AddRequirement creates a requirement of a tracking-only project from a title
+// (D-124 ②) and returns the line the daemon answers with.
+func AddRequirement(ctx context.Context, socket, project, title string) (string, error) {
+	return post(ctx, socket, server.ReqAddPath, server.AddCommand{Project: project, Title: title})
+}
+
+func post(ctx context.Context, socket, path string, body any) (string, error) {
 	hc := &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", socket)

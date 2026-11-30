@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -137,6 +138,20 @@ func Collect(ctx context.Context, work *sqlite.DB, now time.Time, loc *time.Loca
 	return st, err
 }
 
+// PhaseTracking is the phase shown for a requirement of a tracking-only
+// project (D-124 ②): nothing is planned or built for it.
+const PhaseTracking = "tracking"
+
+// markTracking sets the tracking phase on the requirements of the named
+// tracking-only projects.
+func markTracking(st *Status, projects []string) {
+	for i, r := range st.Requirements {
+		if slices.Contains(projects, model.ProjectOf(r.ID)) {
+			st.Requirements[i].Phase = PhaseTracking
+		}
+	}
+}
+
 func parseTime(s sql.NullString) time.Time {
 	if !s.Valid {
 		return time.Time{}
@@ -152,6 +167,7 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		NOT EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id AND p.state <> 'merged'),
 		EXISTS (SELECT 1 FROM runs u WHERE u.req_id = r.id AND u.role = 'planner' AND u.status IN ('pending', 'running')),
 		(SELECT MAX(started_at) FROM runs u WHERE u.req_id = r.id),
+		EXISTS (SELECT 1 FROM tracked_done t WHERE t.req_id = r.id),
 		(SELECT CASE WHEN u.outcome = 'bad_result' THEN u.note END FROM runs u
 			WHERE u.req_id = r.id AND u.status = 'ended' ORDER BY u.ended_at DESC, u.id DESC LIMIT 1)
 		FROM requirements r ORDER BY r.id`)
@@ -159,8 +175,9 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		return nil, err
 	}
 	type row struct {
-		req Req
-		in  validate.PhaseInput
+		req     Req
+		in      validate.PhaseInput
+		trackOK bool // D-125: the tracked branch carries its Req trailer
 	}
 	var all []row
 	for rows.Next() {
@@ -169,7 +186,7 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		var parked bool
 		var last, note sql.NullString
 		if err := rows.Scan(&x.req.ID, &x.req.Title, &x.req.Priority, &status, &x.in.HasDroppedReason, &parked, &hold,
-			&x.in.HasPR, &x.in.AllPRsMerged, &x.in.PlannerRunActive, &last, &note); err != nil {
+			&x.in.HasPR, &x.in.AllPRsMerged, &x.in.PlannerRunActive, &last, &x.trackOK, &note); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
@@ -185,6 +202,9 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 	}
 	out := []Req{}
 	for _, x := range all {
+		if x.trackOK && x.in.Status == model.StatusSubmitted && !x.in.HasDroppedReason {
+			continue // done by trailer (D-125): phase done, not an active requirement
+		}
 		steps, err := loadSteps(ctx, tx, x.req.ID)
 		if err != nil {
 			return nil, err

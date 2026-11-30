@@ -45,8 +45,13 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 		return Config{}, fmt.Errorf("config/%s: no project file", schema.ProjectsDir)
 	}
 	var projects []ProjectConfig
+	var tracked []TrackedConfig
 	for _, n := range names {
 		p := eff.Projects[n]
+		if p.TrackingOnly { // D-124 ②: never served by the scheduler, only read
+			tracked = append(tracked, TrackedConfig{Name: p.Name, Remote: "https://github.com/" + p.GitHubRepo + ".git", Branch: p.TrackedBranch})
+			continue
+		}
 		owner, repo, ok := strings.Cut(p.GitHubRepo, "/")
 		if !ok || owner == "" || repo == "" {
 			return Config{}, fmt.Errorf("config/%s/%s.toml: github_repo %q is not owner/name", schema.ProjectsDir, p.Name, p.GitHubRepo)
@@ -58,13 +63,17 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 			RepoPath: p.RepoPath, DefaultBranch: p.DefaultBranch,
 			L0: p.L0, L0FullOn: p.L0FullOn, PRBodyMustMatch: p.PR.BodyMustMatch, PRBodyAppend: p.PR.BodyAppend, LocalBind: p.Access.LocalBind})
 	}
+	if len(projects) == 0 {
+		return Config{}, fmt.Errorf("config/%s: every project is tracking_only; at least one must be served", schema.ProjectsDir)
+	}
 	rt := eff.Runtime
 	first := projects[0]
 	return Config{
 		Home: home, Project: first.Name, Remote: first.Remote, Repo: first.Repo,
 		RepoPath: first.RepoPath, DefaultBranch: first.DefaultBranch,
 		L0: first.L0, L0FullOn: first.L0FullOn, PRBodyMustMatch: first.PRBodyMustMatch, PRBodyAppend: first.PRBodyAppend, LocalBind: first.LocalBind, More: projects[1:],
-		Clock: clock.Real(), Harness: "claude", Models: eff.Models(),
+		Tracked: tracked,
+		Clock:   clock.Real(), Harness: "claude", Models: eff.Models(),
 		SrtPath: rt.Sandbox.SrtPath, NodeDir: rt.Sandbox.NodeDir,
 		ReadPaths: rt.Sandbox.ReadPaths, DenyRoots: rt.Sandbox.DenyRoots, OwnerHome: ownerHome,
 		SessionGit: wsgit.Identity{Name: rt.SessionGit.Name, Email: rt.SessionGit.Email},
@@ -139,6 +148,9 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		return fail(err)
 	}
 	app.attachAlerts(notify)
+	if app.Digest, err = app.SetupDigest(cfg, notify); err != nil {
+		return fail(err)
+	}
 	app.Startup = append(app.Startup, nc)
 	for _, c := range app.Startup {
 		log.Info(c.String(), "check", c.Name, "ok", c.OK)
@@ -156,7 +168,8 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	apiDone := make(chan struct{})
 	defer func() { <-apiDone }()
 	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Startup: func() []string { return startup }, Health: app.HealthLines, Issues: app.IssueLines, Resources: app.ResourceStatus,
-		Breaker: app.breaker.Reason, Resume: app.Resume, Cancel: app.Cancel, ResumeAll: app.ResumeAll}
+		Breaker: app.breaker.Reason, Resume: app.Resume, Cancel: app.Cancel, ResumeAll: app.ResumeAll,
+		ReqAdd: app.AddRequirement, Tracking: app.TrackingProjects}
 	// The first signal ends the loop; stop() then restores the default
 	// action, so a second one kills the process at once.
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
