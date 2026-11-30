@@ -604,6 +604,9 @@ tests:
 - name: test:rescuer-cannot-drop-requirement
   covers:
   - D-134
+- name: test:rescuer-lease-survives-restart
+  covers:
+  - D-163
 - name: test:rescuer-notebook-sections
   covers:
   - protocol-run:PF-CTX

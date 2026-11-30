@@ -284,7 +284,7 @@ func rebuildLedger(ctx context.Context, d Deps, rep *Report) (int, error) {
 			return 0, err
 		}
 		key := h.step
-		if key == "" { // a planner Run belongs to the requirement; its lease is kept under the run id
+		if key == "" || h.role == "rescuer" { // a planner Run belongs to the requirement, a rescuer Run may belong to a step: either lease is kept under the run id (D-163)
 			key = h.run
 		}
 		rep.Leases[key] = lease

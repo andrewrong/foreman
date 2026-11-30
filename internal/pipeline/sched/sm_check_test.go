@@ -156,7 +156,42 @@ func (w *smWorld) checkSnap(sn smSnap, spec *smcheck.Spec, afterTick bool) []str
 			add("I3: %s Run %s is running while the daemon drains and no process backs it, so the drain cannot complete", r.role, r.id)
 		}
 	}
+	if afterTick {
+		bad = append(bad, w.checkLeases(sn)...)
+	}
 	bad = append(bad, w.checkConfigs(sn, spec)...)
+	return bad
+}
+
+// checkLeases is invariant 7: a lease the scheduler holds belongs to a live Run
+// (kept under its step id, or its run id for a planner or rescuer), and no Run
+// holds two. A lease of anything else keeps a session slot or the merge slot
+// from every other requirement until the next restart. The lease of a Run that
+// was killed (a kill marks the Run and nothing settles its lease) is BUG-KILL's
+// and tolerated; the restart that settle does clears it.
+func (w *smWorld) checkLeases(sn smSnap) []string {
+	var bad []string
+	w.s.mu.Lock()
+	defer w.s.mu.Unlock()
+	owners := map[string][]string{}
+	for key := range w.s.leases {
+		found := false
+		for _, r := range sn.runs {
+			live := r.status == "pending" || r.status == "running" || (smTolerateKilling && (r.status == "killing" || r.status == "killed"))
+			if live && (r.id == key || r.step == key) {
+				owners[r.id] = append(owners[r.id], key)
+				found = true
+			}
+		}
+		if !found {
+			bad = append(bad, fmt.Sprintf("I7: lease %s belongs to no live Run", key))
+		}
+	}
+	for run, keys := range owners {
+		if len(keys) > 1 {
+			bad = append(bad, fmt.Sprintf("I7: Run %s holds %d leases (%v): one is leaked until a restart", run, len(keys), keys))
+		}
+	}
 	return bad
 }
 
@@ -293,4 +328,11 @@ func (w *smWorld) openAsks() (ids, reqs []string, opts [][]string, err error) {
 		return rows.Err()
 	})
 	return
+}
+
+// holdsLease: the scheduler still holds a lease for the Run.
+func (w *smWorld) holdsLease(r smRun) bool {
+	w.s.mu.Lock()
+	defer w.s.mu.Unlock()
+	return w.s.leases[r.id] != nil || (r.step != "" && w.s.leases[r.step] != nil)
 }

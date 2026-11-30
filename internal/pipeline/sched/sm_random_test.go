@@ -93,7 +93,7 @@ func (m *smMachine) act(name string, ticks bool, f func(rt *rapid.T)) func(*rapi
 		bad = append(bad, w.checkApplied(before, after, w.applied[napplied:], name)...)
 		bad = append(bad, w.problems[nproblems:]...)
 		if len(bad) > 0 {
-			rt.Fatalf("after %s:\n  %s", name, strings.Join(bad, "\n  "))
+			rt.Fatalf("after %s:\n  %s\n%s", name, strings.Join(bad, "\n  "), m.describe(after))
 		}
 	}
 }
@@ -367,7 +367,7 @@ func (m *smMachine) settle(rt *rapid.T) {
 		for _, dir := range w.liveDirs() {
 			m.endSession(rt, dir, false)
 		}
-		if sn, err := w.snap(); err == nil && smTolerateKilling && slices.ContainsFunc(sn.runs, func(r smRun) bool { return r.status == "killing" }) {
+		if sn, err := w.snap(); err == nil && smTolerateKilling && slices.ContainsFunc(sn.runs, func(r smRun) bool { return r.status == "killing" || (r.status == "killed" && w.holdsLease(r)) }) {
 			rt.Logf("settle: restart reclaims the Runs marked killing (BUG-KILL)")
 			if err := w.restart(); err != nil {
 				rt.Fatalf("restart: %v", err)
