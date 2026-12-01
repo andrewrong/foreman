@@ -11,3 +11,16 @@
 
 # rapid 属性测试写出的失败文件；缩小后的失败序列在报告里给出，不进仓库
 **/testdata/rapid/
+
+# 本机环境变量与凭据文件，不进仓库
+.env
+.env.*
+*.pem
+*.key
+*.p12
+
+# 操作系统与编辑器本地文件
+.DS_Store
+.idea/
+.vscode/
+*.swp
