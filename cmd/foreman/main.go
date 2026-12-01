@@ -40,7 +40,7 @@ func commands() map[string]command {
 		"keeper": runKeeper, "deploy": runDeploy, "restart": runRestart, "result": runResult, "runs": runRuns}
 }
 
-const usage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all | req add <project> <title> | onboard <project> | keeper | deploy <service> [commit] | restart [service] | result check <result.json> | runs waste [--since 24h]"
+const usage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all | req add <project> <title> | onboard <project> | keeper | deploy <service> [commit] | restart [service] | result check <result.json> | runs waste [--since 24h] | runs time <req>"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {

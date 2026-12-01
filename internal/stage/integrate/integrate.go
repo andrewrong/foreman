@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/forge/client"
 	"github.com/andrewrong/foreman/internal/forge/ops"
@@ -83,6 +84,9 @@ type Result struct {
 	Event  *model.Event
 	Pushed bool // the branch was pushed this call
 	Polled bool // GitHub was asked about the PR this call
+	// Opened is when GitHub created the pull request this call created; zero
+	// when it only found or updated one (D-186).
+	Opened time.Time
 }
 
 // Run pushes, finds or creates the PR and polls L1 once.
@@ -156,7 +160,7 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 		if err != nil {
 			return res, quotaOrError(err, r, &res)
 		}
-		res.PR = created.Number
+		res.PR, res.Opened = created.Number, created.CreatedAt
 		return res, nil // L1 starts now; the next poll reads it
 	}
 	res.PR = pr.Number

@@ -140,6 +140,7 @@ func (s *Scheduler) pauseOnQuota(ctx context.Context, job SessionJob) (bool, err
 		return false, err
 	}
 	s.forgetSilent(job.RunID)
+	s.noteCause("", job.StepID, "pause", "quota")
 	s.logf("run %s of %s hit the model usage limit: dispatch is paused, the Run starts again after the reset", job.RunID, job.StepID)
 	return true, s.setRunStatus(ctx, job.RunID, "running", "pending")
 }

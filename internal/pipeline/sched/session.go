@@ -40,6 +40,7 @@ func (s *Scheduler) driveSession(ctx context.Context, stage SessionStage, job Se
 		// whatever the Run's status says: held, back to pending; else this
 		// start is the retry.
 		if s.halted() {
+			s.noteCause("", job.StepID, "pause", "halt")
 			return model.Event{}, false, s.setRunStatus(ctx, job.RunID, "running", "pending")
 		}
 		return s.startSession(ctx, stage, job, 1)
@@ -131,6 +132,7 @@ func (s *Scheduler) startSession(ctx context.Context, stage SessionStage, job Se
 	s.mu.Lock()
 	s.procs[job.RunID] = h
 	s.mu.Unlock()
+	s.noteCause("", job.StepID, "pause", "")
 	pf, ok, err := s.d.Procs.ReadPid(job.RunDir)
 	if err != nil || !ok {
 		return model.Event{}, false, err

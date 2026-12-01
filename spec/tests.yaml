@@ -943,6 +943,24 @@ tests:
 - name: test:running-run-needs-process
   covers:
   - D-148
+- name: test:runs-time-command
+  covers:
+  - D-186
+- name: test:runs-time-in-progress
+  covers:
+  - D-186
+- name: test:runs-time-log-reader
+  covers:
+  - D-186
+- name: test:runs-time-old-requirement
+  covers:
+  - D-186
+- name: test:runs-time-sum-across-restart
+  covers:
+  - D-186
+- name: test:runs-time-wait-cause-changes
+  covers:
+  - D-186
 - name: test:runs-waste-command
   covers:
   - D-166
@@ -1220,6 +1238,9 @@ tests:
 - name: test:uv-cache-unknown-layout-falls-back-to-clone
   covers:
   - D-178
+- name: test:wait-cause-logged-on-change
+  covers:
+  - D-186
 - name: test:warm-cache-runs-no-project-code
   covers:
   - D-089

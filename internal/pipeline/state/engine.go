@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -25,6 +26,7 @@ type Engine struct {
 	clk  clock.Clock
 	cfg  Config
 	exec map[string]executor
+	log  *slog.Logger // D-186; nil logs nothing
 }
 
 // NewEngine returns an Engine. A nil clk means the real clock.
@@ -52,8 +54,9 @@ func TransitionReq(ctx context.Context, db *sqlite.DB, reqID string, ev Event) (
 // Transition is the method form of the package-level Transition.
 func (e *Engine) Transition(ctx context.Context, db *sqlite.DB, stepID string, ev Event) (Outcome, error) {
 	var out Outcome
+	var c *txc
 	err := db.Write(ctx, func(tx *sql.Tx) error {
-		c := e.newTxc(ctx, tx, ev)
+		c = e.newTxc(ctx, tx, ev)
 		o, err := c.transitionStep(stepID)
 		out = o
 		return err
@@ -61,14 +64,16 @@ func (e *Engine) Transition(ctx context.Context, db *sqlite.DB, stepID string, e
 	if err != nil {
 		return Outcome{}, err
 	}
+	e.emit(c)
 	return out, nil
 }
 
 // TransitionReq is the method form of the package-level TransitionReq.
 func (e *Engine) TransitionReq(ctx context.Context, db *sqlite.DB, reqID string, ev Event) (ReqOutcome, error) {
 	var out ReqOutcome
+	var c *txc
 	err := db.Write(ctx, func(tx *sql.Tx) error {
-		c := e.newTxc(ctx, tx, ev)
+		c = e.newTxc(ctx, tx, ev)
 		o, err := c.transitionReq(reqID)
 		out = o
 		return err
@@ -76,6 +81,7 @@ func (e *Engine) TransitionReq(ctx context.Context, db *sqlite.DB, reqID string,
 	if err != nil {
 		return ReqOutcome{}, err
 	}
+	e.emit(c)
 	return out, nil
 }
 
@@ -103,8 +109,9 @@ type txc struct {
 	newFindings []string // findings inserted by this step event, in order
 	nested      []ReqOutcome
 	depth       int
-	repeatSig   string // signature of a repeated l1_fail / check_fail (D-138 1)
-	failSig     string // signature of the l1_fail / check_fail being handled
+	repeatSig   string    // signature of a repeated l1_fail / check_fail (D-138 1)
+	failSig     string    // signature of the l1_fail / check_fail being handled
+	holds       []holdRec // hold changes of this transaction, logged after commit (D-186)
 }
 
 func (e *Engine) newTxc(ctx context.Context, tx *sql.Tx, ev Event) *txc {

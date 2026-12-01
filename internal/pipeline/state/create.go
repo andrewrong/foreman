@@ -27,7 +27,8 @@ func InsertRequirement(ctx context.Context, db *sqlite.DB, r model.Requirement) 
 // (create_run_when_drained). Either everything exists afterwards or nothing
 // does. The steps' ReqID is set to r.ID; a dependency must name its full step id.
 func (e *Engine) SubmitRequirement(ctx context.Context, db *sqlite.DB, r model.Requirement, steps []model.Step) error {
-	return db.Write(ctx, func(tx *sql.Tx) error {
+	var c *txc
+	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if len(steps) == 0 {
 			r.Hold = model.HoldNone
 		}
@@ -43,9 +44,15 @@ func (e *Engine) SubmitRequirement(ctx context.Context, db *sqlite.DB, r model.R
 		if len(steps) > 0 {
 			return nil
 		}
-		_, err := e.newTxc(ctx, tx, Event{Name: "replan_trigger", Detail: "submitted by the owner without steps (" + string(r.Size) + ")"}).transitionReq(r.ID)
+		c = e.newTxc(ctx, tx, Event{Name: "replan_trigger", Detail: "submitted by the owner without steps (" + string(r.Size) + ")"})
+		_, err := c.transitionReq(r.ID)
 		return err
 	})
+	if err == nil {
+		e.logAccepted(r, len(steps))
+		e.emit(c)
+	}
+	return err
 }
 
 func insertRequirementTx(ctx context.Context, tx *sql.Tx, r model.Requirement) error {
