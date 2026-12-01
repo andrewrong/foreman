@@ -3,8 +3,10 @@ package stages
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/forge/client"
@@ -28,13 +30,26 @@ type Cleaner struct {
 	Ops     remoteCleaner
 	Project string
 	Repo    ops.Repo
+	// SessionsDir is projects/<project>/sessions: the only place a session
+	// repository may be removed from (D-179).
+	SessionsDir string
 }
 
 func (c Cleaner) call(reqID string) ops.Call {
 	return ops.Call{Priority: gate.P1, Caller: gate.Caller{Project: c.Project, RequirementID: reqID, Role: "foreman"}}
 }
 
+// RemoveSessionRepo deletes the session repository at dir. It refuses a dir
+// that is not strictly inside SessionsDir (the path comes from the database),
+// and session.Remove refuses one that is not a git working repo.
 func (c Cleaner) RemoveSessionRepo(dir string) error {
+	if c.SessionsDir == "" || !filepath.IsAbs(dir) {
+		return fmt.Errorf("stages: session repo %q: no sessions directory to check against", dir)
+	}
+	rel, err := filepath.Rel(filepath.Clean(c.SessionsDir), filepath.Clean(dir))
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("stages: session repo %q is outside %s", dir, c.SessionsDir)
+	}
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}

@@ -175,15 +175,19 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 	return progressed, errors.Join(errs...)
 }
 
-// cleanup is the reconciler row for dropped requirements (lifecycle.CleanDropped).
+// cleanup is the reconciler rows for dropped requirements
+// (lifecycle.CleanDropped) and for merged ones (lifecycle.CleanMerged, D-179).
 // It never fails and is not held back by Halted: it only removes things.
 func (s *Scheduler) cleanup(ctx context.Context) (bool, error) {
-	return lifecycle.CleanDropped(ctx, s.d.DB, func(reqID string) lifecycle.Cleaner {
+	cleanerOf := func(reqID string) lifecycle.Cleaner {
 		if p := s.pj(reqID); p != nil && p.Cleanup != nil {
 			return p.Cleanup
 		}
 		return nil
-	}, s.logf), nil
+	}
+	dropped := lifecycle.CleanDropped(ctx, s.d.DB, cleanerOf, s.logf)
+	merged := lifecycle.CleanMerged(ctx, s.d.DB, cleanerOf, s.logf, mergedCleanPerPass)
+	return dropped || merged, nil
 }
 
 func (s *Scheduler) logf(format string, args ...any) {
@@ -471,3 +475,8 @@ func sortedStrings(in []string) []string {
 	sort.Strings(out)
 	return out
 }
+
+// mergedCleanPerPass bounds the session repositories deleted per reconciler
+// pass for merged requirements (D-179): the first pass after a deployment may
+// find dozens of ~4,000-file directories; the rest follow on the next passes.
+const mergedCleanPerPass = 8
