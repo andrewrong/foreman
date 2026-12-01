@@ -1256,3 +1256,9 @@ decisions:
     statement: "（owner 2026-12-02；事因：R-optdesk-50 的合并 Run 每约 90 秒收到 422 merge conflict between base and head，update-branch 的冲突没有进入 S58，合并槽一直被占）D-191 补充 D-094（合并）与 D-151（处理器错误），不改其余；被引用的条目不写 amends 字段。① forge 边界：服务端对 update-branch 与合并答 422 且消息含 merge conflict 是 client.Conflict，与 405/409 同样处理；其他 422（校验失败、expected head sha 不符）仍是 client.Unprocessable，不当作冲突。② 合并阶段把 Conflict 变成 merge_conflict 事件（S58、S59），不再是处理器错误（S91）。③ e2e 的假服务端对无法合并的 update-branch 答与真实一致的 422 消息。"
     enforced_by: "test:forge-422-merge-conflict-is-conflict；test:update-branch-conflict-reaches-fix-step"
     status: active
+
+  - id: D-193
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：R-optdesk-50 的合并 Run 每约 90 秒收到同一个错误共 50 多分钟，一直占着唯一的合并槽；原因是两次失败之间只是等待（拉取间隔 D-119、Gate 等待）的 Tick 被记成 tick_ok，清掉了 D-151 的重复计数，S91 永远到不了 S92）D-193 补充 D-151（处理器错误），不改其余；被引用的条目不写 amends 字段。① 只有处理器真的做了事的 Tick 才清零 tick_errors：Outcome.Idle 标记没做事的调用（等租约、Gate 等待、拉取间隔内跳过 forge、熔断打开、等 CI 时没轮询也没推送），idle 且无事件、无错误的 Tick 不发 tick_ok，计数保持不变；有事件（run_ok、merged 等结果事件、ci_progress、lease_wait）仍按 autoResetCounters 清零。② 底线沿用已有行不新增状态：同一错误（签名稳定）第 2 次走 S92（infra 退避，释放 Run 与租约），infra 到 cap 4 走 S93（H7 hold，释放合并槽与租约）；所以同一错误每个 Run 周期出现 2 次，至多 5 个周期（约 10 次处理器调用）后停下，不是无限重试。瞬时错误（网络、5xx、限流）沿用同一路径：第 1 次留在原处，是否算真进展只看处理器有没有做事，不按错误类别区分。③ hold 通知（fxNoticeHold，中文，每次 hold 一条）写明步骤、需求、错误摘要（不超过 120 字符）、已到重试上限且名额与租约已释放，以及用 foreman resume 继续。④ S59（merge_conflict 在 fix_steps 到 cap）进 rescue hold，补测试。⑤ 没有消费者的 deadline 列不在本条范围，另行报告。"
+    enforced_by: "test:waiting-tick-keeps-error-count；test:retry-after-infra-is-bounded；test:merge-conflict-at-fix-cap-holds"
+    status: active

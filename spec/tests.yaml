@@ -588,6 +588,9 @@ tests:
 - name: test:merge-cleans-up
   covers:
   - D-094
+- name: test:merge-conflict-at-fix-cap-holds
+  covers:
+  - D-193
 - name: test:merges-since-counts-merges-after-the-last-doc-commit
   covers:
   - D-143
@@ -972,6 +975,9 @@ tests:
 - name: test:resume-leaves-infra-backoff
   covers:
   - D-151
+- name: test:retry-after-infra-is-bounded
+  covers:
+  - D-193
 - name: test:retry-context-carries-prior-notes
   covers:
   - protocol-run:PF-CTX
@@ -1346,6 +1352,9 @@ tests:
 - name: test:wait-cause-logged-on-change
   covers:
   - D-186
+- name: test:waiting-tick-keeps-error-count
+  covers:
+  - D-193
 - name: test:wake-failure-does-not-stop-other-steps
   covers:
   - D-189

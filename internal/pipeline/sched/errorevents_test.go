@@ -9,6 +9,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/resource/meter"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -36,6 +37,8 @@ type errCase struct {
 	project                   func(tp testProject, err error) Project
 	// wantFirst is where a plain (transient) error leaves the step after one Tick.
 	wantFirst string
+	// meters, when set, is the Gate's meter store (a merge step needs readings to get its lease).
+	meters *meter.Store
 }
 
 func errCases() []errCase {
@@ -64,7 +67,10 @@ func errCases() []errCase {
 // errEnv is a scheduler with one step in the configuration of c and a Run for it.
 func errEnv(t *testing.T, c errCase, err error) *Scheduler {
 	t.Helper()
-	s, _ := multiEnv(t, c.project(newTestProject(), err))
+	if c.meters == nil {
+		c.meters = meter.NewStore()
+	}
+	s, _ := multiEnvMeters(t, c.meters, c.project(newTestProject(), err))
 	ctx := context.Background()
 	req := model.Requirement{ID: "R-a-1", Kind: "feature", Source: "owner", Priority: "P2", SpecVersion: 1, Branch: "b", Size: "s", Status: "submitted"}
 	if err := state.InsertRequirement(ctx, s.d.DB, req); err != nil {

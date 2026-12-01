@@ -264,6 +264,13 @@ func fxNoticeHold(c *txc, _ string) error {
 	if c.ev.Name == "deadline_passed" && c.step.reason == "access" {
 		why = "访问申请超时没有结果"
 	}
+	if c.ev.Name == "tick_error" && c.ev.Detail != "" { // the repeated handler error ends here (D-193)
+		detail := []rune(c.ev.Detail)
+		if len(detail) > 120 {
+			detail = append(detail[:120], '…')
+		}
+		why = fmt.Sprintf("同一错误「%s」重复出现，已重试到上限，合并名额与租约已释放", string(detail))
+	}
 	return c.enqueue("hold_notice", c.step.id, fmt.Sprintf("步骤 %s（需求 %s）已暂停：%s。修复后用 foreman resume %s 继续", c.step.id, c.req.id, why, c.req.id))
 }
 

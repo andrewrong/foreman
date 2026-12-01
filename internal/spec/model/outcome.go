@@ -45,4 +45,8 @@ func ActionReason(err error) (string, bool) {
 type Outcome struct {
 	Event *Event
 	Err   error
+	// Idle marks a call that did no work: the Gate asked to wait, the poll throttle skipped the
+	// forge, the breaker is open. Only a call that worked clears the repeat count of handler
+	// errors; an idle one leaves it unchanged (D-193).
+	Idle bool
 }
