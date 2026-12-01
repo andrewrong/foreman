@@ -1,4 +1,4 @@
-package app
+package stages
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -45,13 +46,13 @@ func TestDriveSessionPollsDoNotConsultRunExtra(t *testing.T) {
 	}
 	calls := 0
 	errStop := errors.New("stop before launch")
-	stage := sessionStage{
-		launcher: launch.Launcher{PassThrough: true},
-		policy: policy.Inputs{DenyWrite: []string{short()}, Path: "/usr/bin",
+	stage := Session{
+		Launcher: launch.Launcher{PassThrough: true},
+		Policy: policy.Inputs{DenyWrite: []string{short()}, Path: "/usr/bin",
 			SessionGit: policy.SessionGit{Name: "s", Email: "s@users.noreply.example", DefaultBranch: "main"}},
-		newAdapter: func(api.Role, *gate.Lease) (api.Adapter, error) { return stubAdapter{}, nil },
-		runExtra:   func(api.Role, string) map[string]string { calls++; return nil },
-		finish:     codeFinish,
+		NewAdapter: func(api.Role, *gate.Lease) (api.Adapter, error) { return stubAdapter{}, nil },
+		RunExtra:   func(api.Role, string) map[string]string { calls++; return nil },
+		Finish:     CodeFinish,
 	}
 	job := sched.SessionJob{RunID: "r1", StepID: "S1", Role: sched.RoleCoder, RunDir: short(), SessionRepo: short()}
 	t.Cleanup(func() { // D-102: Prepare made the Run's short TMPDIR
@@ -91,7 +92,7 @@ func TestInspectTellsLiveFromGoneAndRecycledPid(t *testing.T) {
 		}
 	}
 	phase := func() recover.Phase {
-		p, err := recover.Inspect(launchProcs{}, dir, clk.Now())
+		p, err := recover.Inspect(LaunchProcs{}, dir, clk.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -108,5 +109,15 @@ func TestInspectTellsLiveFromGoneAndRecycledPid(t *testing.T) {
 	write(1<<22+12345, own) // no such process
 	if p := phase(); p != recover.Exited {
 		t.Errorf("missing pid: %v, want Exited", p)
+	}
+}
+
+// The scheduler's job reaches context.md through Session.Rules.
+func TestSessionStageRendersRules(t *testing.T) {
+	t.Parallel()
+	s := Session{Rules: func(sched.SessionJob) []string { return []string{"### Go rules\n\n- be kind"} }}
+	req := s.request(sched.SessionJob{RunID: "r1", StepID: "r/S1", Role: "coder", Brief: sched.Brief{Role: "coder", StepID: "r/S1", Goal: "g"}})
+	if !strings.Contains(req.Context, "## Language rules\n\n### Go rules\n\n- be kind") {
+		t.Errorf("context lacks the rules:\n%s", req.Context)
 	}
 }

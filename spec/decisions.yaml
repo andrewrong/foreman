@@ -1131,3 +1131,9 @@ decisions:
     statement: "（owner 2026-12-01；事因：D-163 的随机序列测试发现 BUG-KILL：kill_run 与 kill_runs 只把 Run 标成 killing，进程要到下次重启才被终止，其间会话继续耗费 token、租约与会话槽不释放、部署排空不能完成）D-168 落实 state-machine.yaml reconciler 中「Run 被 kill_run 标记」一行，不增加状态机的行：sched.Tick 在 wake 之后（dispatch 之前）与末尾各运行一次 reclaim 阶段，对每个 killing 的 Run：终止进程组并扫描 TMPDIR 残留进程（launch.KillRun）、丢弃内存中的进程句柄、结算其租约（步骤的 Run 按步骤 id，planner 与 rescuer 按 run id；同一步骤已有更新的 pending 或 running Run 时不动步骤租约）、删除运行目录与短 TMPDIR、把 Run 写成 killed 并清空 reserved。kill_run 对从未启动的 pending Run 直接写 killed，其租约（若已取得）由同一阶段凭非空 reserved 找到并结算。每一步都幂等：进程已退出即直接完成，中途失败的下个 Tick 重来。随机序列测试不再在 settle 时重启守护进程，I1、I7 在每次 Tick 之后不容许 killing Run 与属于已结束 Run 的租约。"
     enforced_by: "test:killed-run-is-reclaimed-without-restart；test:state-machine-random-sequences"
     status: active
+
+  - id: D-169
+    date: 2026-12-01
+    statement: "（owner 要求；事因：internal/app 非测试代码正好 3000 行，每个新功能都要在那里省一行）纯搬移，行为不变：把 sched 端口的适配器（会话阶段 Session/Raw/IntakeStage、检查、集成、合并阶段，forge 与 workspace 适配器，远端清理，推送停止存储，进程查看）从 internal/app 拆到 internal/app/stages，另外 internal/app 的组装留在原处；新 package 属 cli 模块，不导入 internal/app（同 D-108 的拆法）。"
+    enforced_by: "test:module-deps"
+    status: active

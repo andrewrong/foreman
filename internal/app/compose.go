@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/app/stages"
 	"log/slog"
 	"path/filepath"
 	"sync"
@@ -255,7 +256,7 @@ func Compose(ctx context.Context, cfg Config) (*App, error) {
 	}
 	// Compose may run on a FOREMAN_HOME a previous daemon used: rebuild the
 	// ledger from the Runs that hold reservations and hand the leases over.
-	rep, err := recover.Startup(ctx, recover.Deps{Stores: stores, Gate: app.Gate, Ledger: cfg.Ledger, Project: names[0], Home: cfg.Home, TmpRoot: shortTmpRoot(), Procs: launchProcs{}})
+	rep, err := recover.Startup(ctx, recover.Deps{Stores: stores, Gate: app.Gate, Ledger: cfg.Ledger, Project: names[0], Home: cfg.Home, TmpRoot: shortTmpRoot(), Procs: stages.LaunchProcs{}})
 	app.Startup = append(app.Startup, rep.Checks...)
 	if err != nil {
 		_ = stores.Close()

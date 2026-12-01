@@ -471,6 +471,7 @@ tests:
   - D-078
   - D-093
   - D-099
+  - D-169
   - forge:FG-1
   - forge:FG-6
 - name: test:modules-packages-exist-or-planned
