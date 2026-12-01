@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/google/go-github/v93/github"
 
@@ -14,17 +15,18 @@ import (
 
 // PR is the subset of a pull request foreman reads.
 type PR struct {
-	Number         int    `json:"number"`
-	State          string `json:"state"`
-	Title          string `json:"title"`
-	Body           string `json:"body"`
-	Draft          bool   `json:"draft"`
-	Merged         bool   `json:"merged"`
-	Mergeable      *bool  `json:"mergeable"`
-	MergeableState string `json:"mergeable_state"`
-	HTMLURL        string `json:"html_url"`
-	Head           Ref    `json:"head"`
-	Base           Ref    `json:"base"`
+	Number         int       `json:"number"`
+	State          string    `json:"state"`
+	Title          string    `json:"title"`
+	Body           string    `json:"body"`
+	Draft          bool      `json:"draft"`
+	Merged         bool      `json:"merged"`
+	Mergeable      *bool     `json:"mergeable"`
+	MergeableState string    `json:"mergeable_state"`
+	HTMLURL        string    `json:"html_url"`
+	Head           Ref       `json:"head"`
+	Base           Ref       `json:"base"`
+	CreatedAt      time.Time `json:"created_at"` // D-186
 }
 
 // Ref is a PR head or base.
@@ -54,8 +56,9 @@ func toPR(p *github.PullRequest) PR {
 	return PR{
 		Number: p.GetNumber(), State: p.GetState(), Title: p.GetTitle(), Body: p.GetBody(), Draft: p.GetDraft(), Merged: p.GetMerged(),
 		Mergeable: p.Mergeable, MergeableState: p.GetMergeableState(), HTMLURL: p.GetHTMLURL(),
-		Head: Ref{Ref: p.GetHead().GetRef(), SHA: p.GetHead().GetSHA()},
-		Base: Ref{Ref: p.GetBase().GetRef(), SHA: p.GetBase().GetSHA()},
+		Head:      Ref{Ref: p.GetHead().GetRef(), SHA: p.GetHead().GetSHA()},
+		Base:      Ref{Ref: p.GetBase().GetRef(), SHA: p.GetBase().GetSHA()},
+		CreatedAt: p.GetCreatedAt().Time,
 	}
 }
 

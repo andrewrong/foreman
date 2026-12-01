@@ -121,8 +121,9 @@ type Scheduler struct {
 	dr *lifecycle.Drafts // the inbox and the owner's intake; built by index
 	pl lifecycle.Planning
 
-	obsMu sync.Mutex
-	obs   map[string]runAttrs // run id -> attributes of its log records (obs.go)
+	obsMu  sync.Mutex
+	obs    map[string]runAttrs // run id -> attributes of its log records (obs.go)
+	causes map[string]string   // open wait causes by kind and step (waitcause.go)
 }
 
 // New validates deps and returns a Scheduler.
@@ -328,8 +329,10 @@ func (s *Scheduler) dispatch(ctx context.Context) (bool, error) {
 			return progressed, err
 		}
 		if !s.codeOpen(req, st) {
+			s.noteCause(req.ID, st.ID, "queue", s.queueCause(req, st))
 			continue // D-104: the project's base fails its own L0; the step stays queued
 		}
+		s.noteCause(req.ID, st.ID, "queue", "")
 		all, err := s.stepsOf(ctx, st.ReqID)
 		if err != nil {
 			return progressed, err
@@ -390,6 +393,7 @@ func (s *Scheduler) dispatchEvent(ctx context.Context, st stepRow, req reqRow, a
 			ev.Lease, lease = "ok", dec.Lease
 		} else {
 			ev.Lease, ev.ResetsAt = "wait", dec.Wait.Until
+			s.noteCause(req.ID, st.ID, "queue", "lease "+dec.Wait.Reason)
 		}
 	}
 	return ev, lease, nil

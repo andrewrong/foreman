@@ -66,7 +66,7 @@ func ReadL1(ctx context.Context, env L1Env, r L1Request) (L1Result, error) {
 	runs = r.Runs
 	switch Verdict(r.Checks, runs) {
 	case "pass":
-		return L1Result{State: L1Pass, Event: &model.Event{Name: model.EventL1Pass, Head: r.Head, PR: r.PR}}, nil
+		return L1Result{State: L1Pass, Event: &model.Event{Name: model.EventL1Pass, Head: r.Head, PR: r.PR, CI: ciTiming(runs)}}, nil
 	case "fail":
 		return readFailure(ctx, env, r)
 	}
@@ -135,7 +135,7 @@ func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) 
 		tail = t // redacted job log lines, headed by the job names
 	}
 	return L1Result{State: L1Fail, Event: &model.Event{Name: model.EventL1Fail, Head: r.Head, PR: r.PR, FailingTests: tests,
-		LogTail: tail}}, nil
+		LogTail: tail, CI: ciTiming(runs)}}, nil
 }
 
 func failedRuns(checks []ops.CheckRun) []ops.CheckRun {

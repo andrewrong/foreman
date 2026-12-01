@@ -3,6 +3,7 @@ package stages
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -386,6 +387,7 @@ type Integrate struct {
 	// live (Config.PRLive) overrides all three with the configuration in force.
 	Live    func(project string) schema.PR
 	Project string
+	Log     *slog.Logger // D-186: pr_opened and ci_timing records; nil logs nothing
 	// check makes the PR title and body privguard.Checked: P2 plus the owner's
 	// terms list, a hit line replaced (D-124 4, D-126 2); an error stops the PR
 	// text from going out.
@@ -401,6 +403,7 @@ func (i Integrate) Run(ctx context.Context, job sched.IntegrateJob) (sched.Integ
 		stageintegrate.Request{ReqID: job.ReqID, Title: job.Title, Body: job.Body, BodyAppend: i.BodyAppend, BodyMustMatch: i.BodyMustMatch, BodyCheck: i.BodyCheck, PR: job.PR, Priority: job.Call.Priority,
 			Caller: job.Call.Caller, DeadlinePassed: job.DeadlinePassed, Reruns: job.Reruns, MarkRerun: job.MarkRerun,
 			PushedHead: job.PushedHead, PollDue: job.PollDue, SessionRepo: job.SessionRepo})
+	i.logTiming(job.ReqID, res)
 	return sched.IntegrateResult{PR: res.PR, Head: res.Head, Event: res.Event, Pushed: res.Pushed, Polled: res.Polled}, err
 }
 

@@ -12,16 +12,20 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/report/timeline"
 	"github.com/andrewrong/foreman/internal/report/turns"
 	"github.com/andrewrong/foreman/internal/store/migrate"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
-const runsUsage = "usage: foreman runs waste [--since 24h]"
+const runsUsage = "usage: foreman runs waste [--since 24h] | foreman runs time <requirement id>"
 
 // runRuns is `foreman runs waste` (D-166): where the turns of recent Runs
 // went. It reads work.db and runs-ok/ and changes nothing.
 func runRuns(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 2 && args[0] == "time" {
+		return runsTime(args[1], stdout, stderr)
+	}
 	if len(args) == 0 || args[0] != "waste" {
 		fmt.Fprintln(stderr, runsUsage)
 		return 2
@@ -44,6 +48,27 @@ func runRuns(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return runsWaste(context.Background(), home, clock.Real().Now(), window, *since, stdout, stderr)
+}
+
+// runsTime is `foreman runs time <req>` (D-186): where the wall time of one
+// requirement went. It reads work.db and the logs and changes nothing.
+func runsTime(req string, stdout, stderr io.Writer) int {
+	home := os.Getenv("FOREMAN_HOME")
+	if home == "" {
+		fmt.Fprintln(stderr, "foreman runs time: FOREMAN_HOME is not set")
+		return 1
+	}
+	return runsTimeAt(home, req, clock.Real().Now(), time.Local, stdout, stderr)
+}
+
+func runsTimeAt(home, req string, now time.Time, loc *time.Location, stdout, stderr io.Writer) int {
+	text, err := timeline.Text(context.Background(), home, req, now, loc)
+	if err != nil {
+		fmt.Fprintf(stderr, "foreman runs time: %v\n", err)
+		return 1
+	}
+	_, _ = io.WriteString(stdout, text)
+	return 0
 }
 
 func runsWaste(ctx context.Context, home string, now time.Time, window time.Duration, label string, stdout, stderr io.Writer) int {

@@ -76,6 +76,7 @@ func (c *txc) applyReqOutcome(ro *ReqOutcome) ([]ReqOutcome, error) {
 	r.hold = ro.To
 	r.dirty = true
 	if ro.To != old {
+		c.noteHold(old, ro.To)
 		if err := c.holdChanged(old, ro.To); err != nil {
 			return nil, err
 		}

@@ -1,5 +1,7 @@
 package model
 
+import "time"
+
 // Event names a stage returns to its caller (state-machine.yaml step_table
 // events produced by the reconciler).
 const (
@@ -55,7 +57,11 @@ type Event struct {
 	Ask          *OwnerAsk      // rescue_decision ask_owner: the validated question (D-134)
 	Defect       *ForemanDefect // foreman_defect, and rescue_decision foreman_defect (D-138 2)
 	Usage        Usage
+	CI           *CITiming // l1_pass, l1_fail: when the CI of the head was queued, started and ended (D-186)
 }
+
+// CITiming is read from the workflow runs of a head.
+type CITiming struct{ Created, Started, Ended time.Time }
 
 // Finding is one review finding carried by review_changes (PF-RESULT).
 type Finding struct {
