@@ -37,7 +37,7 @@ func TestUvCacheFarmLinksEntriesBelowTheTopLevel(t *testing.T) {
 	t.Parallel()
 	src, dst := filepath.Join(t.TempDir(), "uv"), filepath.Join(t.TempDir(), "uv")
 	mkUv(t, src)
-	if err := cloneCache(src, dst); err != nil {
+	if err := cloneCache(src, dst, true); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"archive-v0/h1", "archive-v0/h1/pkg", "archive-v0/h1/pkg-1.dist-info"} {
@@ -59,21 +59,35 @@ func TestUvCacheFarmLinksEntriesBelowTheTopLevel(t *testing.T) {
 }
 
 // TestRunEnvSetsUvLinkModeOnlyForLinkedFarm: through the launcher, a Run whose
-// uv cache links into the warm version gets UV_LINK_MODE=symlink (clone and copy
-// mode fail on that layout); a Run whose cache fell back to a whole clone does
-// not, and a caller cannot set the name.
+// checkout dies with its run dir and whose uv cache links into the warm version
+// gets UV_LINK_MODE=symlink (clone and copy mode fail on that layout). A Run whose
+// checkout outlives it (a session's: its .venv would link into a deleted cache)
+// or whose cache fell back to a whole clone gets a real clone and no variable,
+// and a caller cannot set the name.
 func TestRunEnvSetsUvLinkModeOnlyForLinkedFarm(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
-		name  string
-		extra []string
-		want  string
-	}{{"known layout", nil, "symlink"}, {"unknown layout", []string{"brand-new-v1/data"}, ""}} {
+		name      string
+		extra     []string
+		repoInRun bool
+		want      string
+	}{
+		{"checkout in the run dir", nil, true, "symlink"},
+		{"checkout outlives the run dir", nil, false, ""},
+		{"unknown layout", []string{"brand-new-v1/data"}, true, ""},
+	} {
 		e := newCacheEnv(t)
 		publish(t, e.master, "1")
 		v, _ := LiveVersion(e.master)
 		mkUv(t, filepath.Join(e.master, v, "uv"), c.extra...)
-		pol, err := policy.New(policy.Inputs{SessionRepo: e.repo, RunTmp: e.run, ProjectCacheDir: e.master, DenyWrite: []string{e.master}, Path: e.path,
+		repo := e.repo
+		if c.repoInRun {
+			repo = filepath.Join(e.run, "repo")
+			if err := os.MkdirAll(repo, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		pol, err := policy.New(policy.Inputs{SessionRepo: repo, RunTmp: e.run, ProjectCacheDir: e.master, DenyWrite: []string{e.master}, Path: e.path,
 			LangCaches: map[string]string{"UV_CACHE_DIR": "uv"}, SessionGit: policy.SessionGit{Name: "n", Email: "n@users.noreply.example", DefaultBranch: "main"}})
 		if err != nil {
 			t.Fatal(err)
@@ -82,6 +96,13 @@ func TestRunEnvSetsUvLinkModeOnlyForLinkedFarm(t *testing.T) {
 		ex, err := Launcher{PassThrough: true}.Run(context.Background(), pol, []string{"sh", "-c", `printf %s "$UV_LINK_MODE"`}, IO{Stdout: &out, Stderr: &out})
 		if err != nil || ex.Code != 0 || out.String() != c.want {
 			t.Errorf("%s: UV_LINK_MODE %q, want %q (%+v, %v)", c.name, out.String(), c.want, ex, err)
+		}
+		fi, err := os.Lstat(filepath.Join(pol.LangCache("uv"), "archive-v0", "h1", "pkg", "mod.py"))
+		if err != nil || (fi.Mode()&os.ModeSymlink != 0) != (c.want != "") {
+			t.Errorf("%s: archive entry %v, %v: linked only when the variable is set", c.name, fi, err)
+		}
+		if _, err := os.Lstat(filepath.Join(pol.LangCache("uv"), uvLinkedMarker)); (err == nil) != (c.want != "") {
+			t.Errorf("%s: farm marker present = %v, want %v", c.name, err == nil, c.want != "")
 		}
 		if _, err := (Launcher{PassThrough: true}).Run(context.Background(), pol, []string{"true"}, IO{ExtraEnv: map[string]string{"UV_LINK_MODE": "hardlink"}}); err == nil && c.want != "" {
 			t.Errorf("%s: a caller set UV_LINK_MODE over the launcher's", c.name)
@@ -95,7 +116,7 @@ func TestUvCacheUnknownLayoutFallsBackToClone(t *testing.T) {
 	t.Parallel()
 	src, dst := filepath.Join(t.TempDir(), "uv"), filepath.Join(t.TempDir(), "uv")
 	mkUv(t, src, "brand-new-v1/data")
-	if err := cloneCache(src, dst); err != nil {
+	if err := cloneCache(src, dst, true); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"brand-new-v1/data", "archive-v0/h1/pkg/mod.py"} {

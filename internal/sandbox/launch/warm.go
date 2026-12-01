@@ -153,7 +153,7 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 	if err := saveLangHashes(root, next); err != nil {
 		return WarmResult{}, err
 	}
-	if err := writeDepInputs(root, w.Src, w.Langs); err != nil {
+	if err := WriteDepInputs(root, w.Src, w.Langs, langFailed); err != nil {
 		return WarmResult{}, err
 	}
 	for name, data := range map[string]string{warmFormatName: warmFormat, langFailedName: strings.Join(langFailed, "\n"), warmCommitName: w.Commit} {

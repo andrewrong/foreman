@@ -112,10 +112,24 @@ func dependencyInputs(src string, langs []LangWarm) map[string][]string {
 	return m
 }
 
-// writeDepInputs records what the shared caches of root were built from.
-func writeDepInputs(root, src string, langs []LangWarm) error {
+// WriteDepInputs (exported for the acceptance test) records what the shared caches of root were built from. A
+// cache that any failed root maps to is left out (it may be incomplete, and a Run
+// must then have a private writable one); the file is written whole, so an older
+// record of that cache does not survive either.
+func WriteDepInputs(root, src string, langs []LangWarm, failed []string) error {
 	rec := map[string]depRecord{}
+	incomplete := map[string]bool{}
+	for _, l := range langs {
+		if failedLang(failed, l) {
+			for _, n := range l.Caches {
+				incomplete[n] = true
+			}
+		}
+	}
 	for name, files := range dependencyInputs(src, langs) {
+		if incomplete[name] {
+			continue
+		}
 		slices.Sort(files)
 		files = slices.Compact(files)
 		if sum, _, ok := hashInputs(src, files); ok {

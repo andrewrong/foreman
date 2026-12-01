@@ -184,3 +184,40 @@ func TestLangWarmCanWriteOnlyItsLanguageCaches(t *testing.T) {
 		t.Error("the Go caches of the language warm-up are in the warm version")
 	}
 }
+
+// TestFailedLanguageWarmLeavesItsCacheOutOfTheRecord: D-178 ④, a cache a failed
+// root maps to may be incomplete, so no Run reads it in place: the record of it is
+// left out, and an older record of it does not survive an in-place warm-up that
+// failed, while the other caches stay shared.
+func TestFailedLanguageWarmLeavesItsCacheOutOfTheRecord(t *testing.T) {
+	t.Parallel()
+	e, l := depsEnv(t)
+	shared := func(pol policy.Policy) (mod, store bool) {
+		_, p := l.leaseWarm(pol, false)
+		return p.IsShared(goModCacheName), p.IsShared("pnpm-store")
+	}
+	if mod, store := shared(e.depsPolicy(t)); !mod || !store {
+		t.Fatalf("after the first warm-up: gomodcache shared=%v pnpm-store shared=%v, want both", mod, store)
+	}
+	// The lock changes and the package manager now fails after writing part of the store.
+	if err := os.WriteFile(filepath.Join(e.root, "bin", "fakepm"), []byte("#!/bin/sh\necho x > \"$PNPM_STORE/partial\"\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFiles(t, e.repo, map[string]string{"pnpm-lock.yaml": "lock-2\n"})
+	sb := &LangSandbox{Launcher: Launcher{PassThrough: true}, Inputs: policy.Inputs{Path: e.path, DenyWrite: []string{filepath.Join(e.root, "db")},
+		SessionGit: policy.SessionGit{Name: "n", Email: "n@users.noreply.example", DefaultBranch: "main"}}}
+	w := Warm{Master: e.master, Src: e.repo, Commit: "c2", Path: e.path, Sandbox: sb, Langs: []LangWarm{
+		{Lang: "typescript", Dir: ".", Caches: map[string]string{"PNPM_STORE": "pnpm-store"}, Commands: [][]string{{"fakepm"}}}}}
+	res, err := WarmCache(context.Background(), w)
+	if err != nil || !res.Warmed || len(res.LangFailed) != 1 {
+		t.Fatalf("warm = %+v, %v, want a warm-up with one failed language", res, err)
+	}
+	if mod, store := shared(e.depsPolicy(t)); !mod || store {
+		t.Fatalf("after a failed language warm-up: gomodcache shared=%v pnpm-store shared=%v, want the store private only", mod, store)
+	}
+	// The same lock as the old record: the old record must be gone, not matched.
+	writeFiles(t, e.repo, map[string]string{"pnpm-lock.yaml": "lock-1\n"})
+	if _, store := shared(e.depsPolicy(t)); store {
+		t.Fatal("an older record of the failed cache survived")
+	}
+}

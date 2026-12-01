@@ -265,6 +265,9 @@ tests:
   - D-070
   - D-071
   - D-073
+- name: test:failed-language-warm-leaves-its-cache-out-of-the-record
+  covers:
+  - D-178
 - name: test:failed-run-kept
   covers:
   - D-108
