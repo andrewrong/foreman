@@ -100,7 +100,11 @@ type Breaker struct {
 
 	mu  sync.Mutex
 	rec *tripRecord
-	env map[string]time.Time // project -> its latest environment-class failure
+	// pauseUntil and pauseReason are a timed pause of all dispatch (the model
+	// usage limit, D-173): not persisted, lifted by the clock or by Reset.
+	pauseUntil  time.Time
+	pauseReason string
+	env         map[string]time.Time // project -> its latest environment-class failure
 }
 
 // NewBreaker returns a closed breaker; config identifies the daemon start (see Breaker).
@@ -146,7 +150,21 @@ func (b *Breaker) Forget(ctx context.Context) error {
 func (b *Breaker) Halted() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.rec != nil
+	return b.rec != nil || b.clock.Now().Before(b.pauseUntil)
+}
+
+// Pause holds all dispatch until the given time (D-173) and reports whether it
+// started a pause rather than extended or kept one. A tripped breaker is not
+// touched. Nothing is persisted: a restarted daemon that dispatches into the
+// same limit pauses again.
+func (b *Breaker) Pause(until time.Time, reason string) (started bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	started = !b.clock.Now().Before(b.pauseUntil)
+	if until.After(b.pauseUntil) {
+		b.pauseUntil, b.pauseReason = until, reason
+	}
+	return started
 }
 
 // Reason is the Chinese cause for `foreman status`; "" when not tripped.
@@ -154,6 +172,9 @@ func (b *Breaker) Reason() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.rec == nil {
+		if b.clock.Now().Before(b.pauseUntil) {
+			return b.pauseReason
+		}
 		return ""
 	}
 	return b.rec.Reason
@@ -217,6 +238,8 @@ func (b *Breaker) Reset(ctx context.Context) (bool, error) {
 	b.mu.Lock()
 	was := b.rec != nil
 	b.rec = nil
+	was = was || b.clock.Now().Before(b.pauseUntil)
+	b.pauseUntil = time.Time{}
 	b.env = map[string]time.Time{}
 	b.mu.Unlock()
 	return was, b.Forget(ctx)

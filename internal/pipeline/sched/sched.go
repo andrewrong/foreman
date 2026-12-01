@@ -77,6 +77,11 @@ type Deps struct {
 	// global circuit breaker). Running sessions are not interrupted.
 	Halted func() bool
 
+	// QueuedAlert is deadlines.queued_alert (D-153), also how long a planner or
+	// rescuer Run may stay pending before alertStalled reports it (D-172); zero
+	// means the default of one hour.
+	QueuedAlert time.Duration
+
 	// Watch configures the Run lifecycle (D-141): silence, API-error reruns,
 	// failure reports and kept streams. The zero value switches it all off.
 	Watch RunWatch
@@ -110,7 +115,8 @@ type Scheduler struct {
 	procs  map[string]Proc        // run id -> session started by this process
 	polls  map[string]*pollRec    // step id -> GitHub poll throttle (pollthrottle.go)
 
-	silentRecs map[string]*silentRec // run id -> what was seen of its stream (runwatch.go); guarded by mu
+	stalledSeen map[string]time.Time  // requirement id -> first Tick that saw it stalled (stalled.go); guarded by mu
+	silentRecs  map[string]*silentRec // run id -> what was seen of its stream (runwatch.go); guarded by mu
 
 	dr *lifecycle.Drafts // the inbox and the owner's intake; built by index
 	pl lifecycle.Planning

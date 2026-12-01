@@ -262,6 +262,9 @@ tests:
 - name: test:feedback-report-generated
   covers:
   - D-061
+- name: test:finished-requirement-is-not-stalled
+  covers:
+  - D-172
 - name: test:fix-step-check-merges-back-and-skips-review
   covers:
   - D-162
@@ -520,6 +523,12 @@ tests:
   covers:
   - C-01
   - D-070
+- name: test:orphan-planner-run-is-reclaimed
+  covers:
+  - D-172
+- name: test:orphan-rescuer-run-is-reclaimed
+  covers:
+  - D-172
 - name: test:outbound-text-requires-checked
   covers:
   - D-126
@@ -537,6 +546,9 @@ tests:
 - name: test:planner-prestep-error-is-planner-failed
   covers:
   - D-151
+- name: test:planner-run-ends-with-its-hold
+  covers:
+  - D-172
 - name: test:pnpm-warm-store-serves-offline-install
   covers:
   - D-159
@@ -638,6 +650,9 @@ tests:
 - name: test:quota-daily-pacing
   covers:
   - D-051
+- name: test:quota-fallback-default
+  covers:
+  - D-173
 - name: test:reconcile-dropped-cleanup
   covers:
   - state-machine:state-machine
@@ -878,6 +893,12 @@ tests:
   covers:
   - D-003
   - D-070
+- name: test:stalled-planner-run-alerts-once
+  covers:
+  - D-172
+- name: test:stalled-requirement-alerts-once
+  covers:
+  - D-172
 - name: test:startup-integrity-check
   covers:
   - D-047
@@ -886,6 +907,7 @@ tests:
   covers:
   - D-163
   - D-168
+  - D-172
   - modules:modules
 - name: test:state-machine-world-completes-requirement
   covers:
@@ -973,6 +995,18 @@ tests:
 - name: test:unix-sockets-follow-local-bind
   covers:
   - D-106
+- name: test:usage-limit-pauses-once
+  covers:
+  - D-173
+- name: test:usage-limit-pauses-without-infra
+  covers:
+  - D-173
+- name: test:usage-limit-reset-time
+  covers:
+  - D-173
+- name: test:usage-limit-result-is-quota-outcome
+  covers:
+  - D-173
 - name: test:warm-cache-runs-no-project-code
   covers:
   - D-089

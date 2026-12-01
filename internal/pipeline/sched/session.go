@@ -92,6 +92,9 @@ func (s *Scheduler) collectExited(ctx context.Context, stage SessionStage, job S
 		<-h.Done() // already exited: waiting only lets the reaper finish
 		exited = h
 	}
+	if paused, err := s.pauseOnQuota(ctx, job); paused || err != nil { // D-173
+		return model.Event{}, false, err
+	}
 	if again, err := s.rerunAfterAPIError(ctx, stage, job); again || err != nil { // D-141 3
 		return model.Event{}, false, err
 	}

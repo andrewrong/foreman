@@ -19,6 +19,9 @@ import (
 // was still pending (kill_run closes it at once) may already hold a lease: it is
 // found by its non-empty reserved list and settled the same way.
 func (s *Scheduler) reclaim(ctx context.Context) (bool, error) {
+	if err := s.orphanRuns(ctx); err != nil {
+		return false, err
+	}
 	type killing struct{ id, step string }
 	var todo []killing
 	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
@@ -81,6 +84,32 @@ func (s *Scheduler) reclaimRun(ctx context.Context, runID, stepID string) error 
 	return s.d.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'killed', ended_at = ?, reserved = '[]' WHERE id = ? AND status IN ('killing', 'killed')`,
 			s.d.Clock.Now().UTC().Format(rw.TimeLayout), runID)
+		return err
+	})
+}
+
+// orphanRuns marks for reclaim the live planner Runs whose requirement is no
+// longer in hold=replan, and the requirement-level rescuer Runs whose
+// requirement is no longer in hold=rescue (D-172). plan and rescue only drive
+// the Runs of a requirement in their hold, so without this the process, session
+// lease and run directory of such a Run would stay for ever. A hold that moves
+// on (rescue, owner or foreman trigger) or a crash between a planner_ok and the
+// end of its Run leaves one behind.
+func (s *Scheduler) orphanRuns(ctx context.Context) error {
+	const orphan = `((role = 'planner' AND req_id IN (SELECT id FROM requirements WHERE status <> 'submitted' OR hold <> 'replan'))
+		OR (role = 'rescuer' AND step_id IS NULL AND req_id IN (SELECT id FROM requirements WHERE status <> 'submitted' OR hold <> 'rescue')))`
+	var found bool
+	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM runs WHERE status IN ('pending', 'running') AND `+orphan+`)`).Scan(&found)
+	})
+	if err != nil || !found {
+		return err
+	}
+	return s.d.DB.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'killing' WHERE status = 'running' AND `+orphan); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'killed' WHERE status = 'pending' AND `+orphan)
 		return err
 	})
 }
