@@ -37,10 +37,14 @@ const (
 )
 
 // WarmCurrent reports whether the warm cache in master was built from commit by
-// a warm-up of the current format, so that nothing needs rebuilding.
+// a warm-up of the current format, so that nothing needs rebuilding. A cache
+// without a readable dep-inputs record is not current (D-178): one adopted from
+// before the record existed gets it from the next warm-up, which extends that
+// version in place. The record may be empty; it must exist.
 func WarmCurrent(master, commit string) bool {
 	b, err := os.ReadFile(filepath.Join(master, warmDirName, warmFormatName))
-	return commit != "" && WarmedCommit(master) == commit && err == nil && string(b) == warmFormat
+	return commit != "" && WarmedCommit(master) == commit && err == nil && string(b) == warmFormat &&
+		depInputsReadable(filepath.Join(master, warmDirName))
 }
 
 // WarmedCommit returns the commit the warm cache in master was built from, or

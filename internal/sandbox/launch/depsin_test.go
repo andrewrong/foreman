@@ -221,3 +221,76 @@ func TestFailedLanguageWarmLeavesItsCacheOutOfTheRecord(t *testing.T) {
 		t.Fatal("an older record of the failed cache survived")
 	}
 }
+
+// TestAdoptedWarmCacheWithoutRecordIsExtendedInPlace: D-178, a warm cache that
+// was adopted as v-0 (same commit, current format) but has no dep-inputs record
+// is not current: the next warm-up extends that version in place, writes the
+// record, leaves the entries already there alone, and the pass after it is a
+// no-op, so every Run reads gomodcache and pnpm-store in place.
+func TestAdoptedWarmCacheWithoutRecordIsExtendedInPlace(t *testing.T) {
+	t.Parallel()
+	e, l := depsEnv(t)
+	live, err := LiveVersion(e.master)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(e.master, live)
+	if err := os.Remove(filepath.Join(dir, depInputsName)); err != nil { // the cache as an older foreman left it
+		t.Fatal(err)
+	}
+	if WarmCurrent(e.master, "c1") {
+		t.Fatal("a cache without a dep-inputs record must not be current")
+	}
+	if _, p := l.leaseWarm(e.depsPolicy(t), false); p.IsShared(goModCacheName) || p.IsShared("pnpm-store") {
+		t.Fatal("without a record a Run must clone the caches")
+	}
+	before := files(t, dir)
+	old, err := os.ReadFile(filepath.Join(dir, "pnpm-store", "pkg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sb := &LangSandbox{Launcher: Launcher{PassThrough: true}, Inputs: policy.Inputs{Path: e.path, DenyWrite: []string{filepath.Join(e.root, "db")},
+		SessionGit: policy.SessionGit{Name: "n", Email: "n@users.noreply.example", DefaultBranch: "main"}}}
+	w := Warm{Master: e.master, Src: e.repo, Commit: "c1", Path: e.path, Sandbox: sb, Langs: []LangWarm{
+		{Lang: "typescript", Dir: ".", Caches: map[string]string{"PNPM_STORE": "pnpm-store"}, Commands: [][]string{{"fakepm"}}}}}
+	if res, err := WarmCache(context.Background(), w); err != nil || !res.Warmed {
+		t.Fatalf("warm = %+v, %v, want the record to be written", res, err)
+	}
+	if again, _ := LiveVersion(e.master); again != live {
+		t.Errorf("live version %s -> %s: the pass must extend it in place", live, again)
+	}
+	for f := range before {
+		if _, err := os.Lstat(filepath.Join(dir, f)); err != nil {
+			t.Errorf("entry %s is gone: %v", f, err)
+		}
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "pnpm-store", "pkg")); string(got) != string(old) {
+		t.Errorf("entry rewritten: %q -> %q", old, got)
+	}
+	if !WarmCurrent(e.master, "c1") {
+		t.Fatal("the record is written, the cache must be current")
+	}
+	if _, p := l.leaseWarm(e.depsPolicy(t), false); !p.IsShared(goModCacheName) || !p.IsShared("pnpm-store") {
+		t.Fatal("after the pass both caches must be read in place")
+	}
+	if res, err := WarmCache(context.Background(), w); err != nil || res.Warmed {
+		t.Fatalf("second pass = %+v, %v, want a no-op", res, err)
+	}
+}
+
+// A project with no shared caches still gets a record (an empty one), so its
+// warm cache is current once warmed and no pass repeats.
+func TestWarmWritesAnEmptyRecordForAProjectWithoutDependencies(t *testing.T) {
+	t.Parallel()
+	master, src, sb, path := fillEnv(t, "#!/bin/sh\n")
+	w := Warm{Master: master, Src: src, Commit: "c1", Path: path, Sandbox: sb}
+	if res, err := WarmCache(context.Background(), w); err != nil || !res.Warmed {
+		t.Fatalf("warm = %+v, %v", res, err)
+	}
+	if !WarmCurrent(master, "c1") {
+		t.Fatal("a project without shared caches must be current after one warm-up")
+	}
+	if res, err := WarmCache(context.Background(), w); err != nil || res.Warmed {
+		t.Fatalf("second warm = %+v, %v, want a no-op", res, err)
+	}
+}
