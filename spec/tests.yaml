@@ -1086,7 +1086,7 @@ tests:
 - name: test:usage-limit-result-is-quota-outcome
   covers:
   - D-173
-- name: test:uv-cache-farm-links-archives-and-keeps-private-parts
+- name: test:uv-cache-farm-clones-archives-and-keeps-private-parts
   covers:
   - D-178
 - name: test:uv-cache-unknown-layout-falls-back-to-clone

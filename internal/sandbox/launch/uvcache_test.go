@@ -25,24 +25,21 @@ func mkUv(t *testing.T, root string, extra ...string) {
 	}
 }
 
-func TestUvCacheFarmLinksArchivesAndKeepsPrivateParts(t *testing.T) {
+func TestUvCacheFarmClonesArchivesAndKeepsPrivateParts(t *testing.T) {
 	t.Parallel()
 	src, dst := filepath.Join(t.TempDir(), "uv"), filepath.Join(t.TempDir(), "uv")
 	mkUv(t, src)
 	if err := cloneCache(src, dst); err != nil {
 		t.Fatal(err)
 	}
+	// uv installs a wheel by cloning its archive entry with clonefile, which
+	// does not follow a final link: an entry must be a real directory.
 	for _, h := range []string{"h1", "h2"} {
-		l := filepath.Join(dst, "archive-v0", h)
-		if fi, err := os.Lstat(l); err != nil || fi.Mode()&os.ModeSymlink == 0 {
-			t.Errorf("archive entry %s is not a link: %v", h, err)
+		for _, p := range []string{filepath.Join(dst, "archive-v0", h), filepath.Join(dst, "archive-v0", h, "lib.py")} {
+			if fi, err := os.Lstat(p); err != nil || fi.Mode()&os.ModeSymlink != 0 {
+				t.Errorf("%s is a link or missing (%v), want a real clone", p, err)
+			}
 		}
-		if b, err := os.ReadFile(filepath.Join(l, "lib.py")); err != nil || len(b) == 0 {
-			t.Errorf("archive entry %s unreadable through the link: %v", h, err)
-		}
-	}
-	if fi, err := os.Lstat(filepath.Join(dst, "archive-v0")); err != nil || fi.Mode()&os.ModeSymlink != 0 {
-		t.Error("archive-v0 itself must be a private real directory so new entries can be added")
 	}
 	if exists(filepath.Join(dst, "sdists-v9", "editable", "x")) {
 		t.Error("the editable sdists are not private and empty")

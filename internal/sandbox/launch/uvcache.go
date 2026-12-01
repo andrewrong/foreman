@@ -11,7 +11,10 @@ import (
 // editable build), so a Run needs a private one; copying all of it costs
 // 20k files. The measured layout (D-178) lets a Run link what uv only reads:
 //
-//	archive-v0/<entry>                 one link per entry (unpacked wheels)
+//	archive-v0                         cloned: uv installs a wheel by cloning its
+//	                                   unpacked entry, and clonefile does not follow
+//	                                   a link, so entries (and their top-level
+//	                                   directories) cannot be links (acceptance, D-178)
 //	sdists-v9/<index>/<pkg>/<ver>/<x>  one link per built-sdist directory; the
 //	                                   files beside them (.lock, revision.*) are copies
 //	sdists-v9/editable                 private, empty
@@ -55,7 +58,7 @@ func uvFarm(src, dst string) error {
 		case !e.IsDir():
 			err = copyFile(from, to)
 		case e.Name() == uvLinked:
-			err = linkEntries(from, to)
+			err = CloneTree(from, to)
 		case e.Name() == uvSdists:
 			err = sdistsFarm(from, to, 0)
 		case cloned[e.Name()]:
@@ -64,23 +67,6 @@ func uvFarm(src, dst string) error {
 			err = fmt.Errorf("%w: bucket %s", errUvLayout, e.Name())
 		}
 		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// linkEntries makes dst a real directory holding one link per entry of src.
-func linkEntries(src, dst string) error {
-	entries, err := os.ReadDir(src)
-	if err != nil {
-		return err
-	}
-	if err := os.Mkdir(dst, 0o700); err != nil {
-		return err
-	}
-	for _, e := range entries {
-		if err := os.Symlink(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())); err != nil {
 			return err
 		}
 	}
