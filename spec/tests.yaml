@@ -1270,7 +1270,6 @@ not_testable_or_v2:
 not_in_code:
 - test:acceptance-executed-in-check
 - test:access-request-routing
-- test:backup-rotation
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
 - test:digest-redacts-local-terms
