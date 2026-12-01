@@ -532,6 +532,9 @@ tests:
 - name: test:lifecycle-listener-loopback-only
   covers:
   - D-140
+- name: test:linked-node-modules-in-srt
+  covers:
+  - D-180
 - name: test:local-bind-per-project
   covers:
   - D-103
@@ -578,6 +581,39 @@ tests:
 - name: test:nightly-flaky-rerun
   covers:
   - D-008
+- name: test:node-modules-adopted-cache-is-extended-in-place
+  covers:
+  - D-180
+- name: test:node-modules-capture-needs-the-root-and-reuses-a-stored-unit
+  covers:
+  - D-180
+- name: test:node-modules-link-every-position-of-a-unit
+  covers:
+  - D-180
+- name: test:node-modules-links-dropped-when-inputs-change
+  covers:
+  - D-180
+- name: test:node-modules-missing-inputs-mean-no-link
+  covers:
+  - D-180
+- name: test:node-modules-never-fails-a-run-over-a-real-directory
+  covers:
+  - D-180
+- name: test:node-modules-never-touches-a-real-directory
+  covers:
+  - D-180
+- name: test:node-modules-plan-covers-the-workspace
+  covers:
+  - D-180
+- name: test:node-modules-plan-refuses-nested-and-pattern-members
+  covers:
+  - D-180
+- name: test:node-modules-refuses-planted-links
+  covers:
+  - D-180
+- name: test:node-modules-run-links-the-warm-install-and-skips-prepare
+  covers:
+  - D-180
 - name: test:ok-run-keeps-context
   covers:
   - D-162

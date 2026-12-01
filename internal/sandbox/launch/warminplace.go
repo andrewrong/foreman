@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/sandbox/nodemods"
 )
 
 // warmMaxFiles bounds a live warm version. Warm-ups extend it in place (D-178
@@ -92,7 +94,7 @@ func langKey(l LangWarm) string { return l.Lang + " " + l.Dir }
 // mapping (a changed command or toolchain must not keep the old caches). ""
 // when no input file exists or one cannot be read (never skipped).
 func langHash(src string, l LangWarm) string {
-	sum, found, ok := hashInputs(src, langInputFiles(l))
+	sum, found, ok := nodemods.HashInputs(src, langInputFiles(l))
 	if !ok || !found {
 		return ""
 	}

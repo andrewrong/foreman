@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/andrewrong/foreman/internal/sandbox/nodemods"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
@@ -44,7 +45,14 @@ const (
 func WarmCurrent(master, commit string) bool {
 	b, err := os.ReadFile(filepath.Join(master, warmDirName, warmFormatName))
 	return commit != "" && WarmedCommit(master) == commit && err == nil && string(b) == warmFormat &&
-		depInputsReadable(filepath.Join(master, warmDirName))
+		depInputsReadable(filepath.Join(master, warmDirName)) && nodeRecordReadable(filepath.Join(master, warmDirName))
+}
+
+// nodeRecordReadable reports whether version dir holds a node-inputs record
+// (D-180); a cache without one is extended in place by the next warm-up.
+func nodeRecordReadable(dir string) bool {
+	_, ok := nodemods.LoadRecord(dir)
+	return ok
 }
 
 // WarmedCommit returns the commit the warm cache in master was built from, or

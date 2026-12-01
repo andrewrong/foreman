@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/andrewrong/foreman/internal/sandbox/nodemods"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
@@ -64,7 +65,7 @@ func langConcurrency() map[string]string {
 // failure never fails the warm-up (the Go cache is still useful, and an
 // unreadable language must not stop the others): it is returned per language
 // for the report (OB-12).
-func runLangWarm(ctx context.Context, w Warm, stage string, done map[string]string, log *bytes.Buffer) []string {
+func runLangWarm(ctx context.Context, w Warm, stage string, done map[string]string, nodes nodemods.Record, log *bytes.Buffer) []string {
 	if len(w.Langs) == 0 {
 		return nil
 	}
@@ -72,7 +73,8 @@ func runLangWarm(ctx context.Context, w Warm, stage string, done map[string]stri
 	defer cleanup()
 	var failed []string
 	for _, l := range w.Langs {
-		if h := langHash(w.Src, l); h != "" && done[langKey(l)] == h {
+		plan, planned := nodePlan(w.Src, l)
+		if h := langHash(w.Src, l); h != "" && done[langKey(l)] == h && (!planned || nodes.Captured(stage, l.Dir, plan)) {
 			fmt.Fprintf(log, "(%s: inputs unchanged, caches kept)\n", l.Lang)
 			continue
 		}
@@ -82,6 +84,9 @@ func runLangWarm(ctx context.Context, w Warm, stage string, done map[string]stri
 		}
 		if err == nil {
 			err = checkLangFilled(stage, l)
+		}
+		if err == nil && planned {
+			captureNode(w.Src, stage, l, plan, nodes, log)
 		}
 		if err != nil {
 			fmt.Fprintf(log, "(continuing: %s: %v)\n", l.Lang, err)
