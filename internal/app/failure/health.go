@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/spec/model"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
@@ -72,13 +73,18 @@ type Health struct {
 
 func healthKey(project string) string { return "health/" + project }
 
-// HealthConfig is the identity of the settings a verdict depends on.
-func HealthConfig(l0 [][]string, localBind bool) string {
+// HealthConfig is the identity of the settings a verdict depends on: the l0
+// commands, the language profiles, the project's [profile.<lang>] and [[ci]]
+// overrides, the loopback switch and the foreman version. encoding/json writes
+// map keys sorted, so the same settings always give the same identity.
+func HealthConfig(l0 [][]string, localBind bool, profiles []model.Profile, override map[string]model.ProfileOverride) string {
 	raw, _ := json.Marshal(struct {
 		L0        [][]string
 		LocalBind bool
+		Profiles  []model.Profile
+		Override  map[string]model.ProfileOverride
 		Version   string
-	}{l0, localBind, Version()})
+	}{l0, localBind, profiles, override, Version()})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:8])
 }
