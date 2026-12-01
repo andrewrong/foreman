@@ -861,6 +861,9 @@ tests:
 - name: test:req-after-command-and-status-text
   covers:
   - D-188
+- name: test:req-after-concurrent-add-and-remove-keep-both
+  covers:
+  - D-188
 - name: test:req-after-concurrent-add-keeps-graph-acyclic
   covers:
   - D-188
@@ -871,6 +874,9 @@ tests:
   covers:
   - D-188
 - name: test:req-after-dropped-prereq-asks-once
+  covers:
+  - D-188
+- name: test:req-after-hold-ended-without-resume-keeps-edge
   covers:
   - D-188
 - name: test:req-after-inbox-order-and-cycles
@@ -1334,6 +1340,9 @@ tests:
 - name: test:wait-cause-logged-on-change
   covers:
   - D-186
+- name: test:wake-failure-does-not-stop-other-steps
+  covers:
+  - D-189
 - name: test:wake-follows-dispatch-order
   covers:
   - D-189

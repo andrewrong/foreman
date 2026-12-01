@@ -215,3 +215,37 @@ func TestDispatchFailureDoesNotStopLaterCandidates(t *testing.T) {
 		t.Fatalf("%s started %d Runs in the Tick where %s failed, want 1", good, n, bad)
 	}
 }
+
+// test:wake-failure-does-not-stop-other-steps (D-189): a waiting step whose
+// requirement cannot be read is reported with its step id, and the other
+// waiting steps still wake and run to merge.
+func TestWakeFailureDoesNotStopOtherSteps(t *testing.T) {
+	w := newTestWorld(t)
+	ctx := context.Background()
+	first := w.submitPrio(t, "")
+	bad := w.submitPrio(t, "", first)
+	good := w.submitPrio(t, "", first)
+	w.until(t, "both dependants wait for the prerequisite", func(smSnap) bool {
+		return w.count(t, `SELECT COUNT(*) FROM steps WHERE state = 'waiting' AND req_id IN (?, ?)`, bad, good) == 2
+	})
+	err := w.stores.Work.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO pull_requests (req_id, number, head_branch, head_sha, state) VALUES (?, 1, 'b', 'h', 'merged')`, first); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE requirements SET spec = '[]' WHERE id = ?`, bad)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = w.s.wake(ctx)
+	if err == nil || !strings.Contains(err.Error(), bad+"/S1") {
+		t.Fatalf("wake error %v, want it to name %s/S1", err, bad)
+	}
+	for _, ap := range w.applied {
+		if ap.ev.Name == "deps_done" && ap.step == good+"/S1" {
+			return
+		}
+	}
+	t.Fatalf("%s/S1 was not woken although only %s could not be read: %v", good, bad, w.applied)
+}

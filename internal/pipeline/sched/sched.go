@@ -222,38 +222,47 @@ func (s *Scheduler) apply(ctx context.Context, stepID string, ev state.Event) (s
 // requirement holds (H12, H17, H18).
 func (s *Scheduler) wake(ctx context.Context) (bool, error) {
 	steps, err := s.stepsIn(ctx, "waiting")
-	if err == nil {
-		steps, err = s.inOrder(ctx, steps) // the order of dispatch (D-189)
-	}
 	if err != nil {
 		return false, err
 	}
+	// A step or requirement that cannot be read is reported, not fatal: the
+	// other steps and the deadlines below still run (like dispatch).
+	steps, orderErr := s.inOrder(ctx, steps) // the order of dispatch (D-189)
+	errs := []error{orderErr}
 	progressed := false
 	now := s.d.Clock.Now()
 	for _, st := range steps {
-		name, err := s.wakeEvent(ctx, st, now)
+		did, err := s.wakeStep(ctx, st, now)
+		progressed = progressed || did
 		if err != nil {
-			return progressed, err
+			errs = append(errs, fmt.Errorf("sched: wake %s: %w", st.ID, err))
+			if ctx.Err() != nil {
+				return progressed, errors.Join(errs...) // the Tick is being cancelled
+			}
 		}
-		if name == "" {
-			continue
-		}
-		ev := state.Event{Name: name}
-		out, err := s.apply(ctx, st.ID, ev)
-		if err != nil {
-			return progressed, err
-		}
-		progressed = progressed || !out.Ignored
 	}
 	// The other deadlines of D-153: queued steps (S09) and requirement holds (H12, H17, H18).
 	for _, f := range []func(context.Context) (bool, error){s.wakeQueued, s.wakeHolds} {
 		p, err := f(ctx)
 		progressed = progressed || p
 		if err != nil {
-			return progressed, err
+			errs = append(errs, err)
+			if ctx.Err() != nil {
+				break
+			}
 		}
 	}
-	return progressed, nil
+	return progressed, errors.Join(errs...)
+}
+
+// wakeStep sends the exit event of one waiting step when its condition holds.
+func (s *Scheduler) wakeStep(ctx context.Context, st stepRow, now time.Time) (bool, error) {
+	name, err := s.wakeEvent(ctx, st, now)
+	if err != nil || name == "" {
+		return false, err
+	}
+	out, err := s.apply(ctx, st.ID, state.Event{Name: name})
+	return err == nil && !out.Ignored, err
 }
 
 // wakeEvent is the exit event of one waiting step, or "" while its condition
@@ -335,11 +344,14 @@ func (s *Scheduler) dispatch(ctx context.Context) (bool, error) {
 	// One order for everything that wants a slot (D-189): queued steps and the
 	// planner and rescuer Runs that have none yet.
 	cands, err := s.candidates(ctx, steps)
-	if err != nil {
+	if err != nil && cands == nil {
 		return false, err
 	}
 	progressed := false
 	var errs []error // one candidate failing does not stop the ones after it
+	if err != nil {
+		errs = append(errs, err) // a step that could not be ordered; the others go on
+	}
 	for _, c := range cands {
 		var did bool
 		switch {

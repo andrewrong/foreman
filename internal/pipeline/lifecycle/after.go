@@ -85,15 +85,12 @@ func prereqState(ctx context.Context, tx *sql.Tx, id string) (string, error) {
 // CheckAfter is every reason the requirement reqID may not have the
 // prerequisites after (D-188): the rules of validate (shape), and with the
 // database that each exists, is submitted and not dropped, and that the
-// dependency edges stay acyclic. batch holds the prerequisites of drafts that
-// are about to be submitted in the same inbox pass (their ids count as existing
-// and their edges as present); nil otherwise.
-func CheckAfter(ctx context.Context, tx *sql.Tx, reqID string, after []string, batch map[string][]string) ([]string, error) {
+// dependency edges stay acyclic. Drafts of one inbox pass are submitted
+// prerequisites first (orderInbox), so each is already stored when a later
+// draft is checked.
+func CheckAfter(ctx context.Context, tx *sql.Tx, reqID string, after []string) ([]string, error) {
 	var problems []string
 	for _, id := range after {
-		if _, inBatch := batch[id]; inBatch {
-			continue
-		}
 		st, err := prereqState(ctx, tx, id)
 		if err != nil {
 			return nil, err
@@ -109,9 +106,6 @@ func CheckAfter(ctx context.Context, tx *sql.Tx, reqID string, after []string, b
 	}
 	// A cycle: reqID reachable from one of its prerequisites.
 	edges := func(id string) ([]string, error) {
-		if e, ok := batch[id]; ok {
-			return e, nil
-		}
 		var raw sql.NullString
 		err := tx.QueryRowContext(ctx, `SELECT after FROM requirements WHERE id = ?`, id).Scan(&raw)
 		if err == sql.ErrNoRows {
@@ -146,13 +140,13 @@ func CheckAfter(ctx context.Context, tx *sql.Tx, reqID string, after []string, b
 }
 
 // afterProblems is CheckAfter over the database, for a draft not yet stored.
-func (dr *Drafts) afterProblems(ctx context.Context, reqID string, after []string, batch map[string][]string) []string {
+func (dr *Drafts) afterProblems(ctx context.Context, reqID string, after []string) []string {
 	if len(after) == 0 {
 		return nil
 	}
 	var problems []string
 	err := dr.d.DB.Read(ctx, func(tx *sql.Tx) (err error) {
-		problems, err = CheckAfter(ctx, tx, reqID, after, batch)
+		problems, err = CheckAfter(ctx, tx, reqID, after)
 		return
 	})
 	if err != nil {
@@ -195,7 +189,7 @@ func (dr *Drafts) AddAfter(ctx context.Context, reqID string, add []string) (str
 		}
 		edges, problems := validate.AfterShape(reqID, model.AfterOf(all))
 		if len(problems) == 0 {
-			problems, err = CheckAfter(ctx, tx, reqID, all, nil)
+			problems, err = CheckAfter(ctx, tx, reqID, all)
 			if err != nil {
 				return fmt.Errorf("after：无法检查前置：%w", err)
 			}
@@ -218,22 +212,27 @@ func (dr *Drafts) AddAfter(ctx context.Context, reqID string, add []string) (str
 // rm`): the wait on them ends at once, the next Tick starts what was held. A
 // prerequisite that is not listed is an error. It returns the line for the owner.
 func (dr *Drafts) RemoveAfter(ctx context.Context, reqID string, rm []string) (string, error) {
-	var cur []model.After
-	err := dr.d.DB.Read(ctx, func(tx *sql.Tx) (err error) { cur, err = After(ctx, tx, reqID); return })
+	var left []string
+	// Read and write in one write transaction, like AddAfter, so a concurrent
+	// add is not overwritten.
+	err := dr.d.DB.Write(ctx, func(tx *sql.Tx) error {
+		cur, err := After(ctx, tx, reqID)
+		if err != nil {
+			return err
+		}
+		left = model.AfterIDs(cur)
+		for _, id := range rm {
+			if !slices.Contains(left, id) {
+				return fmt.Errorf("需求 %s 没有在等 %s", reqID, id)
+			}
+			left = slices.DeleteFunc(left, func(x string) bool { return x == id })
+		}
+		return dr.d.Engine.SetAfterTx(ctx, tx, reqID, model.AfterOf(left))
+	})
 	if err == sql.ErrNoRows {
 		return "", fmt.Errorf("需求 %s 不存在", reqID)
 	}
 	if err != nil {
-		return "", err
-	}
-	left := model.AfterIDs(cur)
-	for _, id := range rm {
-		if !slices.Contains(left, id) {
-			return "", fmt.Errorf("需求 %s 没有在等 %s", reqID, id)
-		}
-		left = slices.DeleteFunc(left, func(x string) bool { return x == id })
-	}
-	if err := dr.d.Engine.SetAfter(ctx, dr.d.DB, reqID, model.AfterOf(left)); err != nil {
 		return "", err
 	}
 	if len(left) == 0 {

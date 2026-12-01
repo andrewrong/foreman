@@ -171,3 +171,35 @@ func TestReqAfterConcurrentAddKeepsGraphAcyclic(t *testing.T) {
 		}
 	}
 }
+
+// test:req-after-concurrent-add-and-remove-keep-both (D-188): `req after rm`
+// reads and writes in one transaction, so a concurrent `req after add` is not
+// lost: the requirement ends up waiting for exactly the added prerequisite.
+func TestReqAfterConcurrentAddAndRemoveKeepBoth(t *testing.T) {
+	e := newInboxEnv(t)
+	ctx := context.Background()
+	const reqs = 30
+	e.put("a.json", "R-p-1", "s")
+	e.put("b.json", "R-p-2", "s")
+	for i := 0; i < reqs; i++ {
+		e.put(fmt.Sprintf("x%02d.json", i), fmt.Sprintf("R-p-%d", i+3), "s", "R-p-1")
+	}
+	if _, err := e.s.Inbox(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < reqs; i++ {
+		id := fmt.Sprintf("R-p-%d", i+3)
+		wg.Add(2)
+		go func() { defer wg.Done(); _, _ = e.s.RemoveAfter(ctx, id, []string{"R-p-1"}) }()
+		go func() { defer wg.Done(); _, _ = e.s.AddAfter(ctx, id, []string{"R-p-2"}) }()
+	}
+	wg.Wait()
+	for i := 0; i < reqs; i++ {
+		var after string
+		e.row(fmt.Sprintf(`SELECT after FROM requirements WHERE id = 'R-p-%d'`, i+3), &after)
+		if after != `[{"req":"R-p-2","until":"merged"}]` {
+			t.Errorf("R-p-%d after = %s, want only R-p-2 (the concurrent add was lost)", i+3, after)
+		}
+	}
+}

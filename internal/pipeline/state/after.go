@@ -44,9 +44,14 @@ const AfterDroppedKind = "after_dropped"
 func (e *Engine) RaiseAfterDropped(ctx context.Context, db *sqlite.DB, reqID, prereq string, ask *AskContent) (bool, error) {
 	raised := false
 	err := db.Write(ctx, func(tx *sql.Tx) error {
-		var n int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM notify_queue WHERE kind = ? AND req_id = ? AND subject = ?`,
-			AfterDroppedKind, reqID, prereq).Scan(&n); err != nil || n > 0 {
+		waived, err := afterWaivedTx(ctx, tx, reqID, prereq, ask.What)
+		if err != nil || waived {
+			return err
+		}
+		// A marker without a resume answer (the hold ended some other way, e.g. a
+		// retry) is stale: ask again.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM notify_queue WHERE kind = ? AND req_id = ? AND subject = ?`,
+			AfterDroppedKind, reqID, prereq); err != nil {
 			return err
 		}
 		// Only a requirement that holds nothing can be asked: while it already waits
@@ -63,18 +68,25 @@ func (e *Engine) RaiseAfterDropped(ctx context.Context, db *sqlite.DB, reqID, pr
 			return err
 		}
 		raised = true
-		_, err := tx.ExecContext(ctx, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at, sent_at)
+		_, err = tx.ExecContext(ctx, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at, sent_at)
 			VALUES (?, ?, ?, ?, ?, ?)`, AfterDroppedKind, reqID, prereq, "前置需求 "+prereq+" 已放弃或不存在", fmtTime(e.clk.Now()), fmtTime(e.clk.Now()))
 		return err
 	})
 	return raised, err
 }
 
-// AfterWaived reports whether the owner was already asked about the
-// prerequisite (the marker of RaiseAfterDropped).
-func AfterWaived(ctx context.Context, tx *sql.Tx, reqID, prereq string) (bool, error) {
+// AfterWaived reports whether the owner answered resume to the ask about the
+// prerequisite (`what` is the ask's text). The marker alone is not enough: a
+// hold can end without that answer (a retry, another ask answered), and then
+// the prerequisite is still owed.
+func AfterWaived(ctx context.Context, tx *sql.Tx, reqID, prereq, what string) (bool, error) {
+	return afterWaivedTx(ctx, tx, reqID, prereq, what)
+}
+
+func afterWaivedTx(ctx context.Context, tx *sql.Tx, reqID, prereq, what string) (bool, error) {
 	var n int
-	err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM notify_queue WHERE kind = ? AND req_id = ? AND subject = ?`,
-		AfterDroppedKind, reqID, prereq).Scan(&n)
+	err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM notify_queue q WHERE q.kind = ? AND q.req_id = ? AND q.subject = ?
+		AND EXISTS (SELECT 1 FROM asks WHERE req_id = q.req_id AND what = ? AND status = 'answered' AND answer = 'resume')`,
+		AfterDroppedKind, reqID, prereq, what).Scan(&n)
 	return n > 0, err
 }

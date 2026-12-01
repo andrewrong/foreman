@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -190,10 +192,7 @@ func stepClass(st stepRow) int {
 // and rescuer Runs that hold no lease yet (a Run with a lease is driven by its
 // own phase: it already has its slot).
 func (s *Scheduler) candidates(ctx context.Context, steps []stepRow) ([]cand, error) {
-	out, err := s.stepCands(ctx, steps)
-	if err != nil {
-		return nil, err
-	}
+	out, stepErr := s.stepCands(ctx, steps) // a step that cannot be read is reported, the rest still go
 	plans, err := s.leaselessPlans(ctx)
 	if err != nil {
 		return nil, err
@@ -219,37 +218,41 @@ func (s *Scheduler) candidates(ctx context.Context, steps []stepRow) ([]cand, er
 		out = append(out, c)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].before(out[j]) })
-	return out, nil
+	return out, stepErr
 }
 
-// stepCands are the steps as candidates of the dispatch order.
+// stepCands are the steps as candidates of the dispatch order. A step whose
+// requirement cannot be read is left out and named in the error; the others
+// are still returned.
 func (s *Scheduler) stepCands(ctx context.Context, steps []stepRow) ([]cand, error) {
 	var out []cand
+	var errs []error
 	for i := range steps {
 		st := steps[i]
 		req, err := s.loadReq(ctx, st.ReqID)
 		if err != nil {
-			return nil, err
+			errs = append(errs, fmt.Errorf("sched: order %s: %w", st.ID, err))
+			if ctx.Err() != nil {
+				break
+			}
+			continue
 		}
 		out = append(out, cand{level: s.effLevel(req.ID, req.Priority, st.QueuedAt), class: stepClass(st), seq: st.Seq,
 			since: st.QueuedAt, reqID: req.ID, num: reqNum(req.ID), step: &steps[i]})
 	}
-	return out, nil
+	return out, errors.Join(errs...)
 }
 
 // inOrder sorts steps into the dispatch order (D-189), for the phases that
 // send events to many steps in one Tick (wake) so that they too go by priority.
 func (s *Scheduler) inOrder(ctx context.Context, steps []stepRow) ([]stepRow, error) {
 	cs, err := s.stepCands(ctx, steps)
-	if err != nil {
-		return nil, err
-	}
 	sort.SliceStable(cs, func(i, j int) bool { return cs[i].before(cs[j]) })
 	out := make([]stepRow, len(cs))
 	for i, c := range cs {
 		out[i] = *c.step
 	}
-	return out, nil
+	return out, err // the steps that could be ordered, and the error for those that could not
 }
 
 func (s *Scheduler) runCand(ctx context.Context, runID, reqID string, class int) (cand, error) {

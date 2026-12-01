@@ -36,7 +36,10 @@ func (s *Scheduler) afterOpen(ctx context.Context, req reqRow) (bool, error) {
 		case p.Satisfied():
 		case p.Gone() && req.Hold == state.HoldNone:
 			asked := false
-			err := s.d.DB.Read(ctx, func(tx *sql.Tx) (err error) { asked, err = state.AfterWaived(ctx, tx, req.ID, p.ID); return })
+			err := s.d.DB.Read(ctx, func(tx *sql.Tx) (err error) {
+				asked, err = state.AfterWaived(ctx, tx, req.ID, p.ID, afterDroppedAsk(req.ID, p.ID).What)
+				return
+			})
 			if err != nil {
 				return false, err
 			}

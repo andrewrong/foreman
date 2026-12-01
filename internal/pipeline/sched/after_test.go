@@ -210,6 +210,40 @@ func TestReqAfterDroppedPrereqAsksOnce(t *testing.T) {
 	}
 }
 
+// test:req-after-hold-ended-without-resume-keeps-edge (D-188): the hold of the
+// dropped-prerequisite ask ends some other way than the answer resume (a
+// retry); the edge is not dropped silently, the owner is asked again, and the
+// requirement starts nothing until resume.
+func TestReqAfterHoldEndedWithoutResumeKeepsEdge(t *testing.T) {
+	w := newTestWorld(t)
+	ctx := context.Background()
+	first := w.submitAfter(t, "s")
+	second := w.submitAfter(t, "s", first)
+	w.step(t)
+	if _, err := w.s.d.Engine.TransitionReq(ctx, w.stores.Work, first, state.Event{Name: "owner_drop", DropReason: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 4; i++ {
+		w.step(t)
+	}
+	if _, err := w.s.d.Engine.TransitionReq(ctx, w.stores.Work, second, state.Event{Name: "owner_retry"}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 4; i++ {
+		w.step(t)
+	}
+	if n := w.count(t, `SELECT COUNT(*) FROM runs WHERE req_id = ?`, second); n != 0 {
+		t.Fatalf("the requirement started %d Runs without the owner resuming", n)
+	}
+	if n := w.count(t, `SELECT COUNT(*) FROM requirements WHERE id = ? AND hold = 'owner' AND after <> '[]'`, second); n != 1 {
+		t.Fatal("the edge was dropped or the owner was not asked again")
+	}
+	if _, err := w.s.d.Engine.TransitionReq(ctx, w.stores.Work, second, state.Event{Name: "owner_answer", Answer: "resume"}); err != nil {
+		t.Fatal(err)
+	}
+	w.until(t, "the requirement is merged", func(smSnap) bool { return w.merged(t, second) })
+}
+
 // test:req-after-two-dropped-prereqs-asked-each (D-188): a requirement whose two
 // prerequisites were both dropped is asked about each of them, one ask at a
 // time, across a restart; it starts only after the owner resumed both, and the

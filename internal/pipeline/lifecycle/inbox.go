@@ -69,10 +69,9 @@ func (dr *Drafts) Inbox(ctx context.Context) (bool, error) {
 		}
 	}
 	ordered, stuck := orderInbox(files, afterOf, idOf)
-	batch := map[string][]string{}
 	for _, name := range ordered {
 		path := filepath.Join(dir, name)
-		problems, req, steps := dr.judgeDraft(ctx, raws[name], batch)
+		problems, req, steps := dr.judgeDraft(ctx, raws[name])
 		if len(problems) == 0 {
 			if err := dr.d.Engine.SubmitRequirement(ctx, dr.d.DB, req, steps); err != nil {
 				// A write failure is the daemon's, not the draft's: keep the file.
@@ -117,7 +116,7 @@ func readLimited(path string) ([]byte, error) {
 // the Requirement and steps to store. The rules of the file itself are
 // validate.Draft's, shared with the intake Runs; the req_id's prefix and
 // whether it is taken need the database.
-func (dr *Drafts) judgeDraft(ctx context.Context, raw []byte, batch map[string][]string) ([]string, model.Requirement, []model.Step) {
+func (dr *Drafts) judgeDraft(ctx context.Context, raw []byte) ([]string, model.Requirement, []model.Step) {
 	d, err := validate.DecodeDraft(raw)
 	if err != nil {
 		return []string{err.Error()}, model.Requirement{}, nil
@@ -126,7 +125,7 @@ func (dr *Drafts) judgeDraft(ctx context.Context, raw []byte, batch map[string][
 	if p := dr.reqIDProblem(ctx, d.ReqID); p != "" {
 		problems = append(problems, p)
 	}
-	problems = append(problems, dr.afterProblems(ctx, d.ReqID, model.AfterIDs(d.After), batch)...)
+	problems = append(problems, dr.afterProblems(ctx, d.ReqID, model.AfterIDs(d.After))...)
 	return problems, req, steps
 }
 
