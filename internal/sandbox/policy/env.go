@@ -14,7 +14,7 @@ var envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 func reserved() map[string]bool {
 	return map[string]bool{
 		"PATH": true, "HOME": true, "TMPDIR": true, "LANG": true, "TERM": true,
-		"GOCACHE": true, "GOMODCACHE": true, "GOFLAGS": true, "GOMAXPROCS": true,
+		"GOCACHE": true, "GOMODCACHE": true, "GOCACHEPROG": true, EnvGoCacheBase: true, "GOFLAGS": true, "GOMAXPROCS": true,
 		"CLAUDE_TMPDIR": true, "CLAUDE_CODE_TMPDIR": true, "TMPPREFIX": true,
 		"GIT_CONFIG_GLOBAL": true, "GIT_CONFIG_NOSYSTEM": true,
 	}
@@ -86,6 +86,10 @@ func (p Policy) Env() []string {
 		// D-082: git reads no owner or system config, only the generated file.
 		"GIT_CONFIG_GLOBAL":   p.GitConfigPath(),
 		"GIT_CONFIG_NOSYSTEM": "1",
+	}
+	if prog := p.GoCacheProg(); prog != "" && quotable(in.warm.ProgExe) {
+		m["GOCACHEPROG"] = prog // D-178: private overlay over the read-only warm base
+		m[EnvGoCacheBase] = p.GoCacheBase()
 	}
 	for v, name := range in.LangCaches {
 		m[v] = p.LangCache(name)

@@ -99,6 +99,7 @@ type Inputs struct {
 	systemRoots   []string // resolved by New: SystemDenyRoots (D-090 ⑥)
 	ownerSecrets  []string // resolved by New: OwnerHome/<secret dirs>
 	mirrorObjects string   // resolved by New: MirrorRepo/objects (access.yaml R0)
+	warm          Warm     // set per Run by WithWarm (D-178)
 
 	Families   []Family // R0 package hosts
 	ModelHost  string   // declared by the harness adapter
@@ -329,6 +330,12 @@ func (p Policy) AllowReadPaths() []string {
 	if p.in.mirrorObjects != "" {
 		set[p.in.mirrorObjects] = true
 	}
+	if p.in.warm.Dir != "" {
+		set[p.in.warm.Dir] = true
+	}
+	if p.in.warm.ProgExe != "" {
+		set[p.in.warm.ProgExe] = true
+	}
 	for _, l := range [][]string{p.in.HarnessPaths, p.in.ReadPaths} {
 		for _, d := range l {
 			set[d] = true
@@ -378,13 +385,18 @@ func (p Policy) cacheBase() string {
 }
 
 // LangCache is the run's writable clone of the language cache called name.
-func (p Policy) LangCache(name string) string { return filepath.Join(p.cacheBase(), name) }
+func (p Policy) LangCache(name string) string {
+	if d := p.sharedDir(name); d != "" {
+		return d // D-178: read in place from the leased warm version
+	}
+	return filepath.Join(p.cacheBase(), name)
+}
 
 // LangCaches returns the variable to cache name mapping of Inputs.
 func (p Policy) LangCaches() map[string]string { return p.in.LangCaches }
 
 // GoModCache is the session's writable clone of the project module cache.
-func (p Policy) GoModCache() string { return filepath.Join(p.cacheBase(), "gomodcache") }
+func (p Policy) GoModCache() string { return p.LangCache("gomodcache") }
 
 // SettingsPath is where the launcher writes the srt settings file.
 func (p Policy) SettingsPath() string { return filepath.Join(p.in.RunTmp, "srt-settings.json") }

@@ -69,7 +69,13 @@ func SeedWarmCache(t *testing.T, home, project, sha string) {
 	if _, err := os.Lstat(filepath.Join(master, "warm")); err == nil {
 		return // seeded by an earlier config of the same home
 	}
-	if err := launch.CloneTree(filepath.Join(root, "master", "warm"), filepath.Join(master, "warm")); err != nil {
+	// warm is a symlink to a versioned directory (D-178); the copy is a plain
+	// directory that launch migrates to a version on first use.
+	seed, err := filepath.EvalSymlinks(filepath.Join(root, "master", "warm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := launch.CloneTree(seed, filepath.Join(master, "warm")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(master, "warm", "commit"), []byte(sha), 0o600); err != nil {

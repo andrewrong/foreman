@@ -89,17 +89,20 @@ func files(t *testing.T, dir string) map[string]bool {
 }
 
 // TestSessionGoCacheCloned: after the project cache is warmed, an L0 style
-// `go test` started through the launcher runs on a clone of it. The clone
-// holds the standard library and the fixture's packages already, so the run
-// writes only a handful of new cache files (a cold cache writes ~1000), and
-// the master is not touched by the run.
+// `go test` started through the launcher reads the warm GOCACHE and GOMODCACHE
+// in place (D-178): the run directory holds no copy of either, only the few
+// entries the run itself produced, and the warm version is not touched.
 func TestSessionGoCacheCloned(t *testing.T) {
 	t.Parallel()
 	e := newCacheEnv(t)
 	if res, err := e.warm(t, e.repo, "c1", nil); err != nil || !res.Warmed {
 		t.Fatalf("warm = %+v, %v", res, err)
 	}
-	masterCache := filepath.Join(e.master, "warm", "gocache")
+	live, err := LiveVersion(e.master)
+	if err != nil {
+		t.Fatal(err)
+	}
+	masterCache := filepath.Join(e.master, live, "gocache")
 	before := files(t, masterCache)
 	if len(before) < 100 {
 		t.Fatalf("warm cache holds %d files, want the standard library compiled", len(before))
@@ -109,18 +112,14 @@ func TestSessionGoCacheCloned(t *testing.T) {
 	if err != nil || ex.Code != 0 {
 		t.Fatalf("go test = %+v, %v\n%s", ex, err, out.String())
 	}
-	cloned := files(t, filepath.Join(e.run, "gocache"))
-	fresh := 0
-	for f := range cloned {
-		if !before[f] {
-			fresh++
-		}
+	if n := len(files(t, e.run)); n > 40 {
+		t.Errorf("run dir holds %d files: a cache was cloned into it", n)
 	}
-	if len(cloned) < len(before) || fresh > 12 {
-		t.Errorf("run cache has %d files (%d new), master %d: not a warm clone", len(cloned), fresh, len(before))
+	if n := len(files(t, filepath.Join(e.run, "gocache"))); n == 0 || n > 20 {
+		t.Errorf("private gocache holds %d files, want only this run's few new entries", n)
 	}
 	if after := files(t, masterCache); len(after) != len(before) {
-		t.Errorf("master changed during the run: %d -> %d files", len(before), len(after))
+		t.Errorf("warm version changed during the run: %d -> %d files", len(before), len(after))
 	}
 }
 

@@ -3,6 +3,7 @@ package probe
 import (
 	"context"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -42,20 +43,60 @@ func TestSessionGoCacheClonedInSrt(t *testing.T) {
 		})
 		return n
 	}
-	warm := count(filepath.Join(master, "warm", "gocache"))
+	live, err := launch.LiveVersion(master)
+	if err != nil {
+		t.Fatal(err)
+	}
+	warmDir := filepath.Join(master, live)
+	warm := count(filepath.Join(warmDir, "gocache"))
 	if r := e.sh(`cd sub && go test -count=1 ./...`); r.code != 0 || !strings.Contains(r.stdout, "ok") {
 		t.Fatalf("go test in srt = %+v", r)
 	}
-	if got := count(filepath.Join(e.runDir, "gocache")); got < warm || got > warm+12 {
-		t.Errorf("run cache has %d files, warm master %d: not a warm clone", got, warm)
+	// D-178: the run reads the warm caches in place; its directory holds only
+	// the few entries it produced, and no copy of the module cache.
+	if got := count(filepath.Join(e.runDir, "gocache")); got == 0 || got > 20 {
+		t.Errorf("private gocache has %d files, want only this run's few new entries", got)
 	}
-	if got := count(filepath.Join(master, "warm", "gocache")); got != warm {
-		t.Errorf("master changed during the run: %d -> %d", warm, got)
+	if _, err := os.Lstat(filepath.Join(e.runDir, "gomodcache")); err == nil {
+		if got := count(filepath.Join(e.runDir, "gomodcache")); got > 0 {
+			t.Errorf("run dir holds a gomodcache copy of %d files", got)
+		}
 	}
-	if r := e.sh(`touch "$1"`, filepath.Join(master, "warm", "x")); r.code == 0 {
-		t.Error("the sandboxed process could write the project cache master")
+	if got := count(filepath.Join(warmDir, "gocache")); got != warm {
+		t.Errorf("warm version changed during the run: %d -> %d", warm, got)
+	}
+	// No sandboxed process may write a shared path, directly or through a
+	// symlink, and a session cannot alter what another run reads.
+	link := filepath.Join(e.runDir, "gocache", "lnk")
+	for _, p := range []string{master, warmDir, filepath.Join(warmDir, "gocache"), filepath.Join(warmDir, "gomodcache")} {
+		if r := e.sh(`touch "$1/x"`, p); r.code == 0 {
+			t.Errorf("the sandboxed process could write %s", p)
+		}
+		if r := e.sh(`ln -s "$1" "$2" && touch "$2/x"`, p, link); r.code == 0 {
+			t.Errorf("the sandboxed process could write %s through a symlink", p)
+		}
+		_ = os.Remove(link)
+	}
+	if r := e.sh(`echo x > "$1"`, filepath.Join(warmDir, "gocache", entrySome(t, filepath.Join(warmDir, "gocache")))); r.code == 0 {
+		t.Error("the sandboxed process could overwrite a shared GOCACHE entry")
 	}
 	if r := e.sh(`touch "$1"`, filepath.Join(e.runDir, "gocache", "x")); r.code != 0 {
-		t.Errorf("the run's own cache copy is not writable: %+v", r)
+		t.Errorf("the run's own cache is not writable: %+v", r)
 	}
+}
+
+// entrySome returns the relative path of some regular file under dir.
+func entrySome(t *testing.T, dir string) string {
+	t.Helper()
+	var found string
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && found == "" {
+			found, _ = filepath.Rel(dir, p)
+		}
+		return nil
+	})
+	if found == "" {
+		t.Fatal("no cache entry to attack")
+	}
+	return found
 }

@@ -65,60 +65,54 @@ func flock(path string, how int) (func(), error) {
 	return func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN); f.Close() }, nil
 }
 
-// prepareCaches gives the run its own writable GOCACHE and GOMODCACHE: a
-// clone of the project's warm cache, or empty directories when there is no
-// warm cache or cloning fails (a run must never fail because of the cache).
-// A cache directory that already exists is kept (second command of a Run).
-func prepareCaches(pol policy.Policy, empty bool) {
+// prepareCaches gives the run its caches (D-178). Under the lease on the warm
+// version: GOMODCACHE and the pnpm store are read in place (pol.IsShared),
+// GOCACHE is a private overlay directory over the read-only base (empty when
+// the base is not served), a uv cache is a private tree that links into the
+// version (uvFarm) and any other cache is a clone. Without a lease or warm
+// cache (or with noClone) every cache is an empty private directory, and a
+// failed preparation leaves one too: a run must never fail because of its
+// cache. A cache directory that already exists is kept (second command of a Run).
+func prepareCaches(pol policy.Policy, lease *Lease, noClone bool) {
 	dsts := map[string]string{goCacheName: pol.GoCache(), goModCacheName: pol.GoModCache()}
 	for _, name := range pol.LangCaches() { // language profile caches (D-135)
 		dsts[name] = pol.LangCache(name)
 	}
-	var missing []string
 	for name, dst := range dsts {
-		if _, err := os.Lstat(dst); err != nil {
-			missing = append(missing, name)
+		if pol.IsShared(name) {
+			continue // read in place from the leased version
 		}
-	}
-	if len(missing) == 0 {
-		return
-	}
-	if master := pol.ProjectCacheDir(); master != "" && !empty {
-		_ = cloneFromMaster(master, missing, dsts)
-	}
-	for _, name := range missing {
-		if _, err := os.Lstat(dsts[name]); err != nil {
-			_ = os.MkdirAll(dsts[name], 0o700)
+		if _, err := os.Lstat(dst); err == nil {
+			continue
+		}
+		if lease != nil && !noClone && name != goCacheName {
+			if src := filepath.Join(lease.Dir, name); isDir(src) {
+				if err := cloneCache(src, dst); err != nil {
+					_ = os.RemoveAll(dst)
+				}
+			}
+		}
+		if _, err := os.Lstat(dst); err != nil {
+			_ = os.MkdirAll(dst, 0o700)
 		}
 	}
 }
 
-// cloneFromMaster clones warm/<name> to dsts[name] for every name, under the
-// shared lock so a swap never renames the tree away mid-copy. On any error the
-// partial copies are removed.
-func cloneFromMaster(master string, names []string, dsts map[string]string) (err error) {
-	unlock, err := flock(filepath.Join(master, swapLockName), syscall.LOCK_SH)
-	if err != nil {
-		return err
+// cloneCache makes dst from the warm cache src: a uv cache as a tree of links
+// (uvFarm) when its layout is the known one, a clone of the whole tree otherwise.
+func cloneCache(src, dst string) error {
+	if isUvCache(src) {
+		if err := uvFarm(src, dst); err == nil {
+			return nil
+		}
+		_ = os.RemoveAll(dst) // unknown layout or a failure: fall back to the clone
 	}
-	defer unlock()
-	defer func() {
-		if err != nil {
-			for _, n := range names {
-				_ = os.RemoveAll(dsts[n])
-			}
-		}
-	}()
-	for _, n := range names {
-		src := filepath.Join(master, warmDirName, n)
-		if _, serr := os.Stat(src); serr != nil && n != goCacheName && n != goModCacheName {
-			continue // a language cache this master was not warmed for: the run starts empty
-		}
-		if err = CloneTree(src, dsts[n]); err != nil {
-			return err
-		}
-	}
-	return nil
+	return CloneTree(src, dst)
+}
+
+func isDir(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && fi.IsDir()
 }
 
 // CloneTree copies the directory src to the new path dst. On macOS (the
