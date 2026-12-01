@@ -232,6 +232,7 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		return nil, err
 	}
 	out := []Req{}
+	waiters := map[string][]string{} // prerequisite -> active requirements still waiting for its merge
 	for _, x := range all {
 		if x.trackOK && x.in.Status == model.StatusSubmitted && !x.in.HasDroppedReason {
 			continue // done by trailer (D-125): phase done, not an active requirement
@@ -261,9 +262,13 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 				x.req.Gone = append(x.req.Gone, p.ID)
 			case !p.Satisfied():
 				x.req.WaitFor = append(x.req.WaitFor, p.ID)
+				waiters[p.ID] = append(waiters[p.ID], x.req.ID)
 			}
 		}
 		out = append(out, x.req)
+	}
+	for i := range out {
+		out[i].WaitedBy = waiters[out[i].ID]
 	}
 	return out, nil
 }

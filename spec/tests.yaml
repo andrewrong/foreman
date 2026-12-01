@@ -259,6 +259,9 @@ tests:
 - name: test:digest-waste-line
   covers:
   - D-166
+- name: test:dispatch-failure-does-not-stop-later-candidates
+  covers:
+  - D-189
 - name: test:dispatch-order-is-priority-class-wait-number
   covers:
   - D-189
@@ -401,6 +404,9 @@ tests:
 - name: test:guardrail-stale-deny-is-drop
   covers:
   - D-170
+- name: test:halted-scheduler-starts-no-planner-or-rescuer-session
+  covers:
+  - D-189
 - name: test:handler-error-becomes-event
   covers:
   - D-151
@@ -855,6 +861,9 @@ tests:
 - name: test:req-after-command-and-status-text
   covers:
   - D-188
+- name: test:req-after-concurrent-add-keeps-graph-acyclic
+  covers:
+  - D-188
 - name: test:req-after-defers-planning
   covers:
   - D-188
@@ -882,10 +891,16 @@ tests:
 - name: test:req-after-survives-restart
   covers:
   - D-188
+- name: test:req-after-two-dropped-prereqs-asked-each
+  covers:
+  - D-188
 - name: test:req-after-until-deployed-refused
   covers:
   - D-188
 - name: test:req-priority-command-changes-stored-priority
+  covers:
+  - D-187
+- name: test:req-priority-refuses-finished-requirement
   covers:
   - D-187
 - name: test:requirement-branch-merges-main
@@ -1319,6 +1334,9 @@ tests:
 - name: test:wait-cause-logged-on-change
   covers:
   - D-186
+- name: test:wake-follows-dispatch-order
+  covers:
+  - D-189
 - name: test:warm-cache-runs-no-project-code
   covers:
   - D-089

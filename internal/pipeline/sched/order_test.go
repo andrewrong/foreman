@@ -1,10 +1,13 @@
 package sched
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,36 +96,122 @@ func (w *smWorld) submitPrio(t *testing.T, prio string, after ...string) string 
 	return id
 }
 
-// test:free-slot-goes-to-first-in-order (D-189): one session slot, three
-// requirements taken in from the inbox in one batch; the slot goes to them in
-// the order of priority, not of requirement number, and never to two at once.
+// jump moves the requirement counter so that the next submitted id is R-a-n.
+func (w *smWorld) jump(n int) { w.nextReq = n - 1 }
+
+// firstRuns lists the requirements in the order their first Run began.
+func (w *smWorld) firstRuns(t *testing.T) []string {
+	t.Helper()
+	var out []string
+	seen := map[string]bool{}
+	err := w.stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
+		return each(tx, `SELECT req_id FROM runs ORDER BY started_at, id`, func(sc *sql.Rows) error {
+			var id string
+			if err := sc.Scan(&id); err != nil {
+				return err
+			}
+			if !seen[id] {
+				seen[id] = true
+				out = append(out, id)
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// test:free-slot-goes-to-first-in-order (D-189): one session slot; the slot goes
+// by the one order, not by requirement id and not by priority alone. R-a-200 is
+// P3 but a P0 requirement waits for it (inherited priority), R-a-44 and R-a-100
+// are P2 and wait equally (44 first: a number, not a string), R-a-7 is P2 too
+// but queued later (a shorter wait goes after a longer one whatever its number).
 func TestFreeSlotGoesToFirstInOrder(t *testing.T) {
 	w := newTestWorld(t)
 	w.slots = 1
 	if err := w.restart(); err != nil {
 		t.Fatal(err)
 	}
-	ids := map[string]string{w.submitPrio(t, "P3"): "R-a-1", w.submitPrio(t, "P1"): "R-a-2", w.submitPrio(t, "P0"): "R-a-3"}
-	var started []string
-	seen := map[string]bool{}
-	for i := 0; i < 40 && len(started) < len(ids); i++ {
-		sn := w.step(t)
-		running := 0
-		for id := range ids {
-			st, ok := sn.steps[id+"/S1"]
-			if ok && st.state == "running" {
-				running++
-				if !seen[id] {
-					seen[id] = true
-					started = append(started, id)
-				}
-			}
-		}
-		if running > 1 {
-			t.Fatalf("one slot, %d steps running", running)
+	w.jump(100)
+	r100 := w.submitPrio(t, "P2")
+	w.jump(44)
+	r44 := w.submitPrio(t, "P2")
+	w.jump(200)
+	r200 := w.submitPrio(t, "P3")
+	w.jump(300)
+	r300 := w.submitPrio(t, "P0", r200)
+	w.step(t)
+	w.jump(7)
+	r7 := w.submitPrio(t, "P2")
+	w.until(t, "everything is merged", func(smSnap) bool {
+		return w.merged(t, r100) && w.merged(t, r44) && w.merged(t, r200) && w.merged(t, r300) && w.merged(t, r7)
+	})
+	var got []string
+	for _, id := range w.firstRuns(t) {
+		if id != r300 { // it can only start after R-a-200 merged: no order to read from it
+			got = append(got, id)
 		}
 	}
-	if got, want := fmt.Sprint(started), "[R-a-3 R-a-2 R-a-1]"; got != want {
-		t.Fatalf("slot order %s, want %s (P0, P1, P3)", got, want)
+	if want := fmt.Sprint([]string{r200, r44, r100, r7}); fmt.Sprint(got) != want {
+		t.Fatalf("slot order %v, want %s", got, want)
+	}
+}
+
+// test:wake-follows-dispatch-order (D-189): waiting steps whose prerequisite
+// merged wake in the dispatch order (priority, then requirement number as a
+// number), not in the string order of their ids.
+func TestWakeFollowsDispatchOrder(t *testing.T) {
+	w := newTestWorld(t)
+	first := w.submitPrio(t, "")
+	w.jump(9)
+	a := w.submitPrio(t, "", first)
+	b := w.submitPrio(t, "", first)   // R-a-10
+	c := w.submitPrio(t, "P0", first) // R-a-11
+	w.until(t, "the prerequisite is merged", func(smSnap) bool { return w.merged(t, first) })
+	var woken []string
+	for i := 0; i < 10 && len(woken) < 3; i++ {
+		w.step(t)
+		woken = woken[:0]
+		for _, ap := range w.applied {
+			if ap.ev.Name == "deps_done" {
+				woken = append(woken, ap.step)
+			}
+		}
+	}
+	want := []string{c + "/S1", a + "/S1", b + "/S1"}
+	if fmt.Sprint(woken) != fmt.Sprint(want) {
+		t.Fatalf("deps_done order %v, want %v", woken, want)
+	}
+}
+
+// test:dispatch-failure-does-not-stop-later-candidates (D-189): one candidate
+// that cannot be dispatched (its prerequisite list is unreadable) is reported in
+// the Tick's error, and the candidates after it in the order are still
+// dispatched in the same Tick.
+func TestDispatchFailureDoesNotStopLaterCandidates(t *testing.T) {
+	w := newTestWorld(t)
+	ctx := context.Background()
+	w.s.d.Halted = func() bool { return true } // the drafts are taken in, nothing starts
+	bad := w.submitPrio(t, "")
+	good := w.submitPrio(t, "")
+	if _, err := w.s.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	err := w.stores.Work.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE requirements SET after = '{}' WHERE id = ?`, bad)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.s.d.Halted = nil
+	_, err = w.s.Tick(ctx)
+	if err == nil || !strings.Contains(err.Error(), bad) {
+		t.Fatalf("Tick error %v, want it to name %s", err, bad)
+	}
+	if n := w.count(t, `SELECT COUNT(*) FROM runs WHERE req_id = ?`, good); n != 1 {
+		t.Fatalf("%s started %d Runs in the Tick where %s failed, want 1", good, n, bad)
 	}
 }

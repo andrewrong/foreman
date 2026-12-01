@@ -100,11 +100,11 @@ func CheckAfter(ctx context.Context, tx *sql.Tx, reqID string, after []string, b
 		}
 		switch st {
 		case PrereqMissing:
-			problems = append(problems, fmt.Sprintf("after: %q does not exist", id))
+			problems = append(problems, fmt.Sprintf("after：%q 不存在", id))
 		case PrereqDraft:
-			problems = append(problems, fmt.Sprintf("after: %q is not submitted yet", id))
+			problems = append(problems, fmt.Sprintf("after：%q 还没有提交（草稿态，可能永远不提交）", id))
 		case PrereqDropped:
-			problems = append(problems, fmt.Sprintf("after: %q was dropped and will never merge", id))
+			problems = append(problems, fmt.Sprintf("after：%q 已被放弃，永远不会合并", id))
 		}
 	}
 	// A cycle: reqID reachable from one of its prerequisites.
@@ -129,7 +129,7 @@ func CheckAfter(ctx context.Context, tx *sql.Tx, reqID string, after []string, b
 		id := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		if id == reqID {
-			problems = append(problems, fmt.Sprintf("after: the prerequisites of %s lead back to %s (cycle)", reqID, reqID))
+			problems = append(problems, fmt.Sprintf("after：%s 的前置最终又指回 %s，形成环", reqID, reqID))
 			break
 		}
 		if seen[id] {
@@ -165,39 +165,50 @@ func (dr *Drafts) afterProblems(ctx context.Context, reqID string, after []strin
 // `foreman req after`), with the validation a draft gets. A prerequisite
 // already listed is kept once. It returns the line for the owner.
 func (dr *Drafts) AddAfter(ctx context.Context, reqID string, add []string) (string, error) {
-	var cur []model.After
-	var dropped, hasPR, allMerged bool
-	err := dr.d.DB.Read(ctx, func(tx *sql.Tx) (err error) {
-		if cur, err = After(ctx, tx, reqID); err != nil {
+	var all []string
+	// Read, validate and write in one write transaction: SQLite serialises
+	// writers, so of A after B and B after A at once the second sees the
+	// first's edge and is refused as a cycle.
+	err := dr.d.DB.Write(ctx, func(tx *sql.Tx) error {
+		cur, err := After(ctx, tx, reqID)
+		if err != nil {
 			return err
 		}
-		return tx.QueryRowContext(ctx, `SELECT COALESCE(dropped_reason, '') <> '',
+		var dropped, hasPR, allMerged bool
+		err = tx.QueryRowContext(ctx, `SELECT COALESCE(dropped_reason, '') <> '',
 			EXISTS (SELECT 1 FROM pull_requests WHERE req_id = ?1),
 			NOT EXISTS (SELECT 1 FROM pull_requests WHERE req_id = ?1 AND state <> 'merged') FROM requirements WHERE id = ?1`, reqID).Scan(&dropped, &hasPR, &allMerged)
+		if err == sql.ErrNoRows {
+			return fmt.Errorf("需求 %s 不存在", reqID)
+		}
+		if err != nil {
+			return err
+		}
+		if dropped || (hasPR && allMerged) {
+			return fmt.Errorf("需求 %s 已放弃或已合并，不能再加前置", reqID)
+		}
+		all = model.AfterIDs(cur)
+		for _, id := range add {
+			if !slices.Contains(all, id) {
+				all = append(all, id)
+			}
+		}
+		edges, problems := validate.AfterShape(reqID, model.AfterOf(all))
+		if len(problems) == 0 {
+			problems, err = CheckAfter(ctx, tx, reqID, all, nil)
+			if err != nil {
+				return fmt.Errorf("after：无法检查前置：%w", err)
+			}
+		}
+		if len(problems) > 0 {
+			return fmt.Errorf("%s", strings.Join(problems, "；"))
+		}
+		return dr.d.Engine.SetAfterTx(ctx, tx, reqID, edges)
 	})
 	if err == sql.ErrNoRows {
 		return "", fmt.Errorf("需求 %s 不存在", reqID)
 	}
 	if err != nil {
-		return "", err
-	}
-	if dropped || (hasPR && allMerged) {
-		return "", fmt.Errorf("需求 %s 已放弃或已合并，不能再加前置", reqID)
-	}
-	all := model.AfterIDs(cur)
-	for _, id := range add {
-		if !slices.Contains(all, id) {
-			all = append(all, id)
-		}
-	}
-	edges, problems := validate.AfterShape(reqID, model.AfterOf(all))
-	if len(problems) == 0 {
-		problems = dr.afterProblems(ctx, reqID, all, nil)
-	}
-	if len(problems) > 0 {
-		return "", fmt.Errorf("%s", strings.Join(problems, "；"))
-	}
-	if err := dr.d.Engine.SetAfter(ctx, dr.d.DB, reqID, edges); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("%s 现在等待 %s 合并后再继续", reqID, strings.Join(all, "、")), nil

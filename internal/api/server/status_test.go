@@ -160,9 +160,9 @@ func TestStatusStaleHeartbeatIsNotUp(t *testing.T) {
 	}
 }
 
-// test:req-after-status-lists-prerequisites (D-173): status lists, per requirement, the
-// prerequisites that are not merged yet and those that are dropped; a merged
-// one is not listed.
+// test:req-after-status-lists-prerequisites (D-188): status lists, per requirement, the
+// prerequisites that are not merged yet and those that are dropped (a merged
+// one is not listed), and on the prerequisite the requirements waiting for it.
 func TestReqAfterStatusListsPrerequisites(t *testing.T) {
 	db := newWork(t)
 	ctx := context.Background()
@@ -181,13 +181,21 @@ func TestReqAfterStatusListsPrerequisites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	got := map[string]Req{}
 	for _, r := range st.Requirements {
-		if r.ID == "R-p-4" {
-			if len(r.WaitFor) != 1 || r.WaitFor[0] != "R-p-1" || len(r.Gone) != 1 || r.Gone[0] != "R-p-2" {
-				t.Errorf("WaitFor=%v Gone=%v, want [R-p-1] and [R-p-2]", r.WaitFor, r.Gone)
-			}
-			return
-		}
+		got[r.ID] = r
 	}
-	t.Fatal("R-p-4 is not in status")
+	dep, ok := got["R-p-4"]
+	if !ok {
+		t.Fatal("R-p-4 is not in status")
+	}
+	if len(dep.WaitFor) != 1 || dep.WaitFor[0] != "R-p-1" || len(dep.Gone) != 1 || dep.Gone[0] != "R-p-2" {
+		t.Errorf("WaitFor=%v Gone=%v, want [R-p-1] and [R-p-2]", dep.WaitFor, dep.Gone)
+	}
+	if w := got["R-p-1"].WaitedBy; len(w) != 1 || w[0] != "R-p-4" {
+		t.Errorf("R-p-1 WaitedBy=%v, want [R-p-4]", w)
+	}
+	if w := dep.WaitedBy; len(w) != 0 {
+		t.Errorf("R-p-4 WaitedBy=%v, want none", w)
+	}
 }

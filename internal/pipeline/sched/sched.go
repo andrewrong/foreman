@@ -165,11 +165,13 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 	for _, n := range s.order {
 		_ = s.projects[n].Forge.EnsureFresh(ctx)
 	}
-	ferr := s.refreshFloors(ctx)
 	// The owner's inbox first (D-092), so a draft submitted now is scheduled
 	// in this same round. A failing inbox does not hold the other phases back.
 	// A failing phase does not hold the later ones back either.
 	progressed, ierr := s.Drafts().Inbox(ctx)
+	// After the inbox, so that the prerequisites a draft just named already
+	// carry the priority of the requirement waiting for them (D-188).
+	ferr := s.refreshFloors(ctx)
 	errs := []error{ierr, ferr}
 	for _, phase := range []func(context.Context) (bool, error){s.cleanup, s.plan, s.rescue, s.intake, s.derive, s.wake, s.reclaim, s.dispatch, s.reconcile, s.reclaim} {
 		p, err := phase(ctx)
@@ -220,6 +222,9 @@ func (s *Scheduler) apply(ctx context.Context, stepID string, ev state.Event) (s
 // requirement holds (H12, H17, H18).
 func (s *Scheduler) wake(ctx context.Context) (bool, error) {
 	steps, err := s.stepsIn(ctx, "waiting")
+	if err == nil {
+		steps, err = s.inOrder(ctx, steps) // the order of dispatch (D-189)
+	}
 	if err != nil {
 		return false, err
 	}
@@ -334,6 +339,7 @@ func (s *Scheduler) dispatch(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	progressed := false
+	var errs []error // one candidate failing does not stop the ones after it
 	for _, c := range cands {
 		var did bool
 		switch {
@@ -349,13 +355,19 @@ func (s *Scheduler) dispatch(ctx context.Context) (bool, error) {
 			}
 		default:
 			did, err = s.dispatchStep(ctx, *c.step)
+			if err != nil {
+				err = fmt.Errorf("sched: dispatch %s: %w", c.step.ID, err)
+			}
 		}
 		progressed = progressed || did
 		if err != nil {
-			return progressed, err
+			errs = append(errs, err)
+			if ctx.Err() != nil {
+				break // the Tick is being cancelled: nothing after it can run
+			}
 		}
 	}
-	return progressed, nil
+	return progressed, errors.Join(errs...)
 }
 
 // dispatchStep sends the dispatch event of one queued step.

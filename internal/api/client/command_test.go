@@ -132,7 +132,7 @@ func TestStatusRenderShowsAskFacts(t *testing.T) {
 	}
 }
 
-// test:req-after-command-and-status-text (D-173): `foreman req after` reaches the
+// test:req-after-command-and-status-text (D-188): `foreman req after` reaches the
 // daemon's handler with the requirement and every prerequisite; a refusal comes
 // back as an error; status text says which requirement each one waits for.
 func TestReqAfterCommandAndStatusText(t *testing.T) {

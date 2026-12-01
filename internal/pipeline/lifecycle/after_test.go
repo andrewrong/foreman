@@ -2,7 +2,9 @@ package lifecycle
 
 import (
 	"context"
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/pipeline/state"
@@ -41,7 +43,7 @@ func TestReqAfterDraftValidation(t *testing.T) {
 	if _, err := e.s.Inbox(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]string{"bad-missing.json": "does not exist", "bad-self.json": "itself",
+	for name, want := range map[string]string{"bad-missing.json": "不存在", "bad-self.json": "itself",
 		"bad-other.json": "another project", "bad-dup.json": "twice"} {
 		if got := e.rejectedReason(name); !strings.Contains(got, want) {
 			t.Errorf("%s rejected with %q, want mention of %q", name, got, want)
@@ -71,7 +73,7 @@ func TestReqAfterDraftValidation(t *testing.T) {
 	if _, err := e.s.Inbox(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := e.rejectedReason("8.json"); !strings.Contains(got, "dropped") {
+	if got := e.rejectedReason("8.json"); !strings.Contains(got, "已被放弃") {
 		t.Errorf("a dropped prerequisite was accepted: %q", got)
 	}
 }
@@ -99,7 +101,7 @@ func TestReqAfterInboxOrderAndCycles(t *testing.T) {
 		}
 	}
 	// R-p-1 waits for R-p-2: pointing R-p-2 back at R-p-1 closes a cycle.
-	if _, err := e.s.AddAfter(ctx, "R-p-2", []string{"R-p-1"}); err == nil || !strings.Contains(err.Error(), "cycle") {
+	if _, err := e.s.AddAfter(ctx, "R-p-2", []string{"R-p-1"}); err == nil || !strings.Contains(err.Error(), "环") {
 		t.Errorf("AddAfter closing a cycle: %v", err)
 	}
 	e.put("e.json", "R-p-5", "s")
@@ -136,5 +138,36 @@ func TestReqAfterUntilDeployedRefused(t *testing.T) {
 	e.row(`SELECT COUNT(*) FROM requirements WHERE id = 'R-p-2'`, &n)
 	if n != 0 {
 		t.Errorf("a refused draft created %d requirements", n)
+	}
+}
+
+// test:req-after-concurrent-add-keeps-graph-acyclic (D-188): `req after add`
+// validates and writes in one transaction, so two commands that would close a
+// cycle between them (A after B, B after A) cannot both succeed.
+func TestReqAfterConcurrentAddKeepsGraphAcyclic(t *testing.T) {
+	e := newInboxEnv(t)
+	ctx := context.Background()
+	const pairs = 25
+	for i := 0; i < 2*pairs; i++ {
+		e.put(fmt.Sprintf("%02d.json", i), fmt.Sprintf("R-p-%d", i+1), "s")
+	}
+	if _, err := e.s.Inbox(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < pairs; i++ {
+		a, b := fmt.Sprintf("R-p-%d", 2*i+1), fmt.Sprintf("R-p-%d", 2*i+2)
+		var wg sync.WaitGroup
+		errs := make([]error, 2)
+		for k, edge := range [][2]string{{a, b}, {b, a}} {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_, errs[k] = e.s.AddAfter(ctx, edge[0], []string{edge[1]})
+			}()
+		}
+		wg.Wait()
+		if errs[0] == nil && errs[1] == nil {
+			t.Fatalf("%s after %s and %s after %s were both accepted: a cycle", a, b, b, a)
+		}
 	}
 }

@@ -209,3 +209,58 @@ func TestReqAfterDroppedPrereqAsksOnce(t *testing.T) {
 		t.Errorf("asks=%d after resume, want still 1", asks())
 	}
 }
+
+// test:req-after-two-dropped-prereqs-asked-each (D-188): a requirement whose two
+// prerequisites were both dropped is asked about each of them, one ask at a
+// time, across a restart; it starts only after the owner resumed both, and the
+// second prerequisite is never given up without being asked.
+func TestReqAfterTwoDroppedPrereqsAskedEach(t *testing.T) {
+	w := newTestWorld(t)
+	ctx := context.Background()
+	p1 := w.submitAfter(t, "s")
+	p2 := w.submitAfter(t, "s")
+	waiter := w.submitAfter(t, "s", p1, p2)
+	w.step(t)
+	for _, p := range []string{p1, p2} {
+		if _, err := w.s.d.Engine.TransitionReq(ctx, w.stores.Work, p, state.Event{Name: "owner_drop", DropReason: "test"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asks := func() int { return w.count(t, `SELECT COUNT(*) FROM asks WHERE req_id = ?`, waiter) }
+	held := func() bool {
+		return w.count(t, `SELECT COUNT(*) FROM requirements WHERE id = ? AND hold = 'owner'`, waiter) == 1
+	}
+	resume := func() {
+		t.Helper()
+		if _, err := w.s.d.Engine.TransitionReq(ctx, w.stores.Work, waiter, state.Event{Name: "owner_answer", Answer: "resume"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 4; i++ {
+		w.step(t)
+	}
+	if asks() != 1 || !held() {
+		t.Fatalf("asks=%d held=%v, want one ask with hold=owner", asks(), held())
+	}
+	if err := w.restart(); err != nil {
+		t.Fatal(err)
+	}
+	resume()
+	for i := 0; i < 4; i++ {
+		w.step(t)
+	}
+	if n := w.count(t, `SELECT COUNT(*) FROM asks WHERE req_id = ? AND what LIKE ?`, waiter, "%"+p2+"%"); n != 1 {
+		t.Fatalf("%d asks name the second prerequisite %s, want one", n, p2)
+	}
+	if asks() != 2 || !held() {
+		t.Fatalf("after the first resume asks=%d held=%v, want the second prerequisite asked too", asks(), held())
+	}
+	if n := w.count(t, `SELECT COUNT(*) FROM runs WHERE req_id = ?`, waiter); n != 0 {
+		t.Fatalf("the requirement started %d Runs before the second answer", n)
+	}
+	resume()
+	w.until(t, "the requirement is merged", func(smSnap) bool { return w.merged(t, waiter) })
+	if asks() != 2 {
+		t.Errorf("asks=%d at the end, want 2", asks())
+	}
+}

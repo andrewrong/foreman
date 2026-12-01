@@ -17,7 +17,7 @@ func (e *Engine) SetPriority(ctx context.Context, db *sqlite.DB, reqID, priority
 	switch priority {
 	case "P0", "P1", "P2", "P3":
 	default:
-		return "", fmt.Errorf("priority %q is not one of P0, P1, P2, P3", priority)
+		return "", fmt.Errorf("优先级 %q 不合法，只能是 P0、P1、P2、P3", priority)
 	}
 	var prev string
 	err := db.Write(ctx, func(tx *sql.Tx) error {
@@ -27,13 +27,13 @@ func (e *Engine) SetPriority(ctx context.Context, db *sqlite.DB, reqID, priority
 			NOT EXISTS (SELECT 1 FROM pull_requests WHERE req_id = ?1 AND state <> 'merged') FROM requirements WHERE id = ?1`,
 			reqID).Scan(&prev, &dropped, &hasPR, &allMerged)
 		if err == sql.ErrNoRows {
-			return fmt.Errorf("requirement %s does not exist", reqID)
+			return fmt.Errorf("需求 %s 不存在", reqID)
 		}
 		if err != nil {
 			return err
 		}
 		if dropped || (hasPR && allMerged) {
-			return fmt.Errorf("requirement %s is finished (dropped or merged)", reqID)
+			return fmt.Errorf("需求 %s 已结束（已放弃或已合并），不能改优先级", reqID)
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE requirements SET priority = ? WHERE id = ?`, priority, reqID)
 		return err

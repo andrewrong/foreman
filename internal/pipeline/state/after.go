@@ -12,16 +12,21 @@ import (
 // SetAfter replaces the prerequisite list of a requirement (D-188). Validation
 // is the caller's (lifecycle); this only writes.
 func (e *Engine) SetAfter(ctx context.Context, db *sqlite.DB, reqID string, after []model.After) error {
-	return db.Write(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE requirements SET after = ? WHERE id = ?`, jsonText(orEmpty(after)), reqID)
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return fmt.Errorf("requirement %s does not exist", reqID)
-		}
-		return nil
-	})
+	return db.Write(ctx, func(tx *sql.Tx) error { return e.SetAfterTx(ctx, tx, reqID, after) })
+}
+
+// SetAfterTx is SetAfter inside the caller's write transaction, so that the
+// caller can validate and write in one transaction (two requests adding
+// A after B and B after A at once cannot both pass the cycle check).
+func (e *Engine) SetAfterTx(ctx context.Context, tx *sql.Tx, reqID string, after []model.After) error {
+	res, err := tx.ExecContext(ctx, `UPDATE requirements SET after = ? WHERE id = ?`, jsonText(orEmpty(after)), reqID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("需求 %s 不存在", reqID)
+	}
+	return nil
 }
 
 // AfterDroppedKind is the notify_queue kind of the marker that the owner was
@@ -33,7 +38,9 @@ const AfterDroppedKind = "after_dropped"
 // prerequisite was dropped (D-188): owner_trigger (H13) with the options resume
 // (stop waiting for it) and drop. It does so once per (requirement,
 // prerequisite): the marker row is written in the same transaction as the hold,
-// and only when the hold really became owner. It reports whether it raised.
+// and only when the hold really became owner. A requirement that already holds
+// something is not asked (the next pass asks, once the hold is over). It reports
+// whether it raised.
 func (e *Engine) RaiseAfterDropped(ctx context.Context, db *sqlite.DB, reqID, prereq string, ask *AskContent) (bool, error) {
 	raised := false
 	err := db.Write(ctx, func(tx *sql.Tx) error {
@@ -42,10 +49,16 @@ func (e *Engine) RaiseAfterDropped(ctx context.Context, db *sqlite.DB, reqID, pr
 			AfterDroppedKind, reqID, prereq).Scan(&n); err != nil || n > 0 {
 			return err
 		}
+		// Only a requirement that holds nothing can be asked: while it already waits
+		// for the owner (another prerequisite asked first) nothing is raised and no
+		// marker is written, so the prerequisite is asked once the hold is over.
+		var hold string
+		if err := tx.QueryRowContext(ctx, `SELECT hold FROM requirements WHERE id = ?`, reqID).Scan(&hold); err != nil || hold != HoldNone {
+			return err
+		}
 		if _, err := e.newTxc(ctx, tx, Event{Name: "owner_trigger", Ask: ask}).transitionReq(reqID); err != nil {
 			return err
 		}
-		var hold string
 		if err := tx.QueryRowContext(ctx, `SELECT hold FROM requirements WHERE id = ?`, reqID).Scan(&hold); err != nil || hold != HoldOwner {
 			return err
 		}

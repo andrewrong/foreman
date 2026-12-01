@@ -190,15 +190,9 @@ func stepClass(st stepRow) int {
 // and rescuer Runs that hold no lease yet (a Run with a lease is driven by its
 // own phase: it already has its slot).
 func (s *Scheduler) candidates(ctx context.Context, steps []stepRow) ([]cand, error) {
-	var out []cand
-	for i := range steps {
-		st := steps[i]
-		req, err := s.loadReq(ctx, st.ReqID)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, cand{level: s.effLevel(req.ID, req.Priority, st.QueuedAt), class: stepClass(st), seq: st.Seq,
-			since: st.QueuedAt, reqID: req.ID, num: reqNum(req.ID), step: &steps[i]})
+	out, err := s.stepCands(ctx, steps)
+	if err != nil {
+		return nil, err
 	}
 	plans, err := s.leaselessPlans(ctx)
 	if err != nil {
@@ -228,6 +222,36 @@ func (s *Scheduler) candidates(ctx context.Context, steps []stepRow) ([]cand, er
 	return out, nil
 }
 
+// stepCands are the steps as candidates of the dispatch order.
+func (s *Scheduler) stepCands(ctx context.Context, steps []stepRow) ([]cand, error) {
+	var out []cand
+	for i := range steps {
+		st := steps[i]
+		req, err := s.loadReq(ctx, st.ReqID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, cand{level: s.effLevel(req.ID, req.Priority, st.QueuedAt), class: stepClass(st), seq: st.Seq,
+			since: st.QueuedAt, reqID: req.ID, num: reqNum(req.ID), step: &steps[i]})
+	}
+	return out, nil
+}
+
+// inOrder sorts steps into the dispatch order (D-189), for the phases that
+// send events to many steps in one Tick (wake) so that they too go by priority.
+func (s *Scheduler) inOrder(ctx context.Context, steps []stepRow) ([]stepRow, error) {
+	cs, err := s.stepCands(ctx, steps)
+	if err != nil {
+		return nil, err
+	}
+	sort.SliceStable(cs, func(i, j int) bool { return cs[i].before(cs[j]) })
+	out := make([]stepRow, len(cs))
+	for i, c := range cs {
+		out[i] = *c.step
+	}
+	return out, nil
+}
+
 func (s *Scheduler) runCand(ctx context.Context, runID, reqID string, class int) (cand, error) {
 	req, err := s.loadReq(ctx, reqID)
 	if err != nil {
@@ -241,7 +265,10 @@ func (s *Scheduler) runCand(ctx context.Context, runID, reqID string, class int)
 		return cand{}, err
 	}
 	since, _ := time.Parse(rows.TimeLayout, started)
-	return cand{level: s.effLevel(reqID, req.Priority, since), class: class, since: since, reqID: reqID, num: reqNum(reqID)}, nil
+	// D-187 ④ ages queued steps only: a planner or rescuer Run does not age, so
+	// its level matches the Gate priority it demands (zero since); the wait
+	// still breaks ties.
+	return cand{level: s.effLevel(reqID, req.Priority, time.Time{}), class: class, since: since, reqID: reqID, num: reqNum(reqID)}, nil
 }
 
 // leaselessPlans are the open planner Runs that have no slot yet.

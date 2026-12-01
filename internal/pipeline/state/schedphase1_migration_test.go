@@ -1,14 +1,16 @@
-package migrate
+package state
 
 import (
 	"context"
 	"database/sql"
 	"io/fs"
+	"path/filepath"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/store/migrate"
 )
 
 // test:work-migration-sched-phase1-keeps-old-rows (D-187, D-188): migration 10
@@ -17,34 +19,45 @@ import (
 // timestamp (so they do not age retroactively).
 func TestWorkMigrationSchedPhase1KeepsOldRows(t *testing.T) {
 	ctx := context.Background()
-	db := openRaw(t)
-	full, err := FS(Work)
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "w.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { db.Close() })
+	full, err := migrate.FS(migrate.Work)
 	if err != nil {
 		t.Fatal(err)
 	}
 	old := fstest.MapFS{}
-	entries, _ := fs.ReadDir(full, ".")
+	entries, err := fs.ReadDir(full, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, e := range entries {
 		if e.Name() < "0010_" { // the schema before scheduling phase 1
-			b, _ := fs.ReadFile(full, e.Name())
-			old[e.Name()] = &fstest.MapFile{Data: b}
+			raw, err := fs.ReadFile(full, e.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			old[e.Name()] = &fstest.MapFile{Data: raw}
 		}
 	}
-	// the rows of the old schema; the guard on step state writes (C-01) covers production code
-	ins := "INSERT INTO "
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
-	if err := Apply(ctx, db, old, clk); err != nil {
+	if err := migrate.Apply(ctx, db, old, clk); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(ins + `requirements (id, kind, source, priority, spec_version, spec, branch, status, size)
-		VALUES ('R-a-1', 'feature', 'owner', 'P1', 1, '{}', 'b', 'submitted', 's')`); err != nil {
-		t.Fatal(err)
+	for _, q := range []string{
+		`INSERT INTO requirements (id, kind, source, priority, spec_version, spec, branch, status, size)
+			VALUES ('R-a-1', 'feature', 'owner', 'P1', 1, '{}', 'b', 'submitted', 's')`,
+		`INSERT INTO steps (id, req_id, seq, type, code_role, goal, acceptance, touches, state, stage)
+			VALUES ('R-a-1/S1', 'R-a-1', 1, 'build', 'coder', 'g', '[]', '[]', 'queued', 'code')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
 	}
-	if _, err := db.Exec(ins + `steps (id, req_id, seq, type, code_role, goal, acceptance, touches, state, stage)
-		VALUES ('R-a-1/S1', 'R-a-1', 1, 'build', 'coder', 'g', '[]', '[]', 'queued', 'code')`); err != nil {
-		t.Fatal(err)
-	}
-	if err := Apply(ctx, db, full, clk); err != nil {
+	if err := migrate.Apply(ctx, db, full, clk); err != nil {
 		t.Fatal(err)
 	}
 	var after, prio string
