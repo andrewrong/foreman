@@ -98,9 +98,11 @@ func CloneMirror(ctx context.Context, r *git.Runner, dir, source string) (*Mirro
 // fetch already running on this mirror, as long as ctx lives.
 func (m *Mirror) Update(ctx context.Context) error { return m.fetch(ctx, true) }
 
-// Refetch is Update without --prune, for the idle refresh: it never deletes a
-// ref, so a branch ImportBranch put into the mirror (not yet on the remote)
-// survives it. Branches deleted on the remote linger until the next Update.
+// Refetch is the idle refresh: it fetches only the default branch, with an
+// explicit forced refspec, and prunes nothing. Every other ref is left alone,
+// so a foreman/<req> branch ImportBranch put into the mirror (newer than, or
+// absent from, the remote) is neither deleted nor reset to the remote's older
+// tip. Other branches catch up at the next stage's Update.
 func (m *Mirror) Refetch(ctx context.Context) error { return m.fetch(ctx, false) }
 
 func (m *Mirror) fetch(ctx context.Context, prune bool) error {
@@ -113,10 +115,18 @@ func (m *Mirror) fetch(ctx context.Context, prune bool) error {
 		return err
 	}
 	args := []string{"-c", "fetch.fsckObjects=true", "fetch"}
+	var refspec []string
 	if prune {
 		args = append(args, "--prune")
+	} else {
+		def, derr := m.DefaultBranch(ctx)
+		if derr != nil {
+			return derr
+		}
+		refspec = []string{"+refs/heads/" + def + ":refs/heads/" + def}
 	}
-	_, err = r.Run(ctx, m.Dir, append(args, "--no-tags", "origin")...)
+	args = append(args, "--no-tags", "origin")
+	_, err = r.Run(ctx, m.Dir, append(args, refspec...)...)
 	if err = m.scrub(err); err != nil {
 		return err
 	}
@@ -128,8 +138,9 @@ func (m *Mirror) fetch(ctx context.Context, prune bool) error {
 // (the integration directory) into the same branch of the mirror, so a later
 // clone --shared sees it. The source is only a path argument; the hardened
 // -c options reach the spawned upload-pack. A failure leaves the mirror as it
-// was. Mirror.Update (not Refetch) prunes branches absent from the remote, so the imported
-// branch lives only until the next Update (the PR push publishes it).
+// was. Mirror.Update prunes branches absent from the remote and force-updates
+// the rest, so the imported branch lives only until the next Update (the PR
+// push publishes it); Refetch never touches it.
 func (m *Mirror) ImportBranch(ctx context.Context, srcRepo, branch string) error {
 	if err := git.ValidateName(branch); err != nil {
 		return err

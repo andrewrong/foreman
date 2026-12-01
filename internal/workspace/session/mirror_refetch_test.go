@@ -74,6 +74,44 @@ func TestMirrorRefetchKeepsImportedBranch(t *testing.T) {
 	}
 }
 
+// The remote already has an older foreman/r1 (an earlier PR push); a stage
+// imported a newer one. The background fetch must not move it back.
+func TestMirrorRefetchDoesNotMoveImportedBranchBack(t *testing.T) {
+	ctx := context.Background()
+	r := newRunner(t)
+	remote := seedRemote(t, r)
+	work := remoteWork(t, r, remote)
+	mustErr(t, os.WriteFile(filepath.Join(work, "old.txt"), []byte("old\n"), 0o600))
+	must(r.Run(ctx, work, "add", "-A"))
+	must(r.Run(ctx, work, "commit", "-q", "-m", "old step"))
+	old := must(r.Line(ctx, work, "rev-parse", "HEAD"))
+	must(r.Run(ctx, work, "push", "-q", "origin", "HEAD:refs/heads/foreman/r1"))
+	must(r.Run(ctx, work, "reset", "-q", "--hard", "origin/main"))
+
+	m, err := CloneMirror(ctx, r, filepath.Join(t.TempDir(), "repo.git"), remote)
+	mustErr(t, err)
+	integ := filepath.Join(t.TempDir(), "integ")
+	must(r.Run(ctx, "", "clone", "--no-checkout", "--", m.Dir, integ))
+	must(r.Run(ctx, integ, "checkout", "-q", "-b", "foreman/r1", "origin/main"))
+	mustErr(t, os.WriteFile(filepath.Join(integ, "new.txt"), []byte("new\n"), 0o600))
+	must(r.Run(ctx, integ, "add", "-A"))
+	must(r.Run(ctx, integ, "commit", "-q", "-m", "new step"))
+	tip := must(r.Line(ctx, integ, "rev-parse", "HEAD"))
+	mustErr(t, m.ImportBranch(ctx, integ, "foreman/r1"))
+	if tip == old {
+		t.Fatal("test setup: imported tip equals the remote's")
+	}
+
+	head := pushCommit(t, r, work, "owner.txt")
+	mustErr(t, m.Refetch(ctx))
+	if got, err := m.BranchSHA(ctx, "main"); err != nil || got != head {
+		t.Fatalf("main after Refetch = %q, %v; want %s", got, err, head)
+	}
+	if got, err := m.BranchSHA(ctx, "foreman/r1"); err != nil || got != tip {
+		t.Fatalf("imported branch after Refetch = %q, %v; want %s (remote has %s)", got, err, tip, old)
+	}
+}
+
 func TestMirrorFetchesAreSerialised(t *testing.T) {
 	ctx := context.Background()
 	r := newRunner(t)
