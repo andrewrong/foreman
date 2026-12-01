@@ -1124,3 +1124,9 @@ decisions:
     statement: "（owner 规则：非代码问题不得导致模型重跑；事因：R-optdesk-31 通过本地 L0 却在 CI 的行数 ratchet 检查上失败，该检查只在 CI 里跑，耗一轮救援与修复）D-167 落实 test:l0-covers-l1，不改 D-156 的取向：程序仍不解析 CI 工作流来推导命令，而由项目在 projects/<p>.toml 的 [[ci]] 表里声明 CI 在 PR 上跑的每一项检查（name），并说明 L0 如何覆盖：① l0 = argv：foreman 在每次 L0 里于检出根目录运行该命令，排在各语言命令之后，不论本步骤改动了哪些语言根（CI 的仓库级检查对每个 PR 都跑）；② same_as = argv：语言 L0 已经运行的同一条命令（来自顶层 l0、[profile.<lang>] 或语言 profile），程序核对其确实存在；③ waive = 原因：L0 不跑（需要 docker、联网、浏览器）。三者至多一个；都没有即未覆盖。未覆盖的检查在 foreman status 的「配置」一节按项目用中文列出名字，配置加载时校验名字唯一、argv 非空。② L0 命令的 argv 与环境里可用 {base_sha}（argv 整个元素）与环境变量 FOREMAN_BASE_SHA：默认分支上本步骤所对比的提交，等于 CI 的 PR base sha；由 stage/check 在会话头与默认分支同步之后对集成目录取 merge-base 得到，体检时等于被检的头自己"
     enforced_by: "test:l0-covers-l1；test:ci-same-as-follows-profile-override；test:ci-checks-validate-and-fold-into-overrides；test:l0-base-sha-reaches-project-commands；test:l0-project-command-failure-fails-check"
     status: active
+
+  - id: D-169
+    date: 2026-12-01
+    statement: "（owner 要求；事因：internal/app 非测试代码正好 3000 行，每个新功能都要在那里省一行）纯搬移，行为不变：把 sched 端口的适配器（会话阶段 Session/Raw/IntakeStage、检查、集成、合并阶段，forge 与 workspace 适配器，远端清理，推送停止存储，进程查看）从 internal/app 拆到 internal/app/stages，另外 internal/app 的组装留在原处；新 package 属 cli 模块，不导入 internal/app（同 D-108 的拆法）。"
+    enforced_by: "test:module-deps"
+    status: active

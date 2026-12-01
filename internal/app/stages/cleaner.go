@@ -1,4 +1,4 @@
-package app
+package stages
 
 import (
 	"context"
@@ -20,21 +20,21 @@ type remoteCleaner interface {
 	RefDelete(ctx context.Context, call ops.Call, r ops.Repo, branch string) error
 }
 
-// projectCleaner is lifecycle.Cleaner over the forge and the session
+// Cleaner is lifecycle.Cleaner over the forge and the session
 // repositories of one project (reconciler: a dropped requirement with a
 // session repo, a pull request or a remote branch, D-110). A resource that is
 // already gone counts as cleaned.
-type projectCleaner struct {
-	ops     remoteCleaner
-	project string
-	repo    ops.Repo
+type Cleaner struct {
+	Ops     remoteCleaner
+	Project string
+	Repo    ops.Repo
 }
 
-func (c projectCleaner) call(reqID string) ops.Call {
-	return ops.Call{Priority: gate.P1, Caller: gate.Caller{Project: c.project, RequirementID: reqID, Role: "foreman"}}
+func (c Cleaner) call(reqID string) ops.Call {
+	return ops.Call{Priority: gate.P1, Caller: gate.Caller{Project: c.Project, RequirementID: reqID, Role: "foreman"}}
 }
 
-func (c projectCleaner) RemoveSessionRepo(dir string) error {
+func (c Cleaner) RemoveSessionRepo(dir string) error {
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -43,8 +43,8 @@ func (c projectCleaner) RemoveSessionRepo(dir string) error {
 
 // PRClose: GitHub answers a close of a closed pull request with success; a
 // pull request that does not exist is done.
-func (c projectCleaner) PRClose(ctx context.Context, reqID string, number int) error {
-	err := c.ops.PRClose(ctx, c.call(reqID), c.repo, number)
+func (c Cleaner) PRClose(ctx context.Context, reqID string, number int) error {
+	err := c.Ops.PRClose(ctx, c.call(reqID), c.Repo, number)
 	var nf client.NotFound
 	if errors.As(err, &nf) {
 		return nil
@@ -54,8 +54,8 @@ func (c projectCleaner) PRClose(ctx context.Context, reqID string, number int) e
 
 // RefDelete: deleting a branch that is not there is 422 "Reference does not
 // exist" (404 when the repository is gone).
-func (c projectCleaner) RefDelete(ctx context.Context, reqID, branch string) error {
-	err := c.ops.RefDelete(ctx, c.call(reqID), c.repo, branch)
+func (c Cleaner) RefDelete(ctx context.Context, reqID, branch string) error {
+	err := c.Ops.RefDelete(ctx, c.call(reqID), c.Repo, branch)
 	var nf client.NotFound
 	var un client.Unprocessable
 	switch {
