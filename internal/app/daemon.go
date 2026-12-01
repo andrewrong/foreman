@@ -151,6 +151,12 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		}
 		return rl.PR(p)
 	}
+	cfg.CILive = func(p string) schema.Project {
+		if rl == nil {
+			return eff.Projects[p]
+		}
+		return rl.Current().Projects[p]
+	}
 	cfg.Logf = func(format string, args ...any) { log.Warn(fmt.Sprintf(format, args...)) }
 	app, err := Compose(ctx, cfg)
 	if err != nil {
@@ -172,6 +178,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	}
 	app.attachAlerts(notify)
 	app.attachSystemic(notify)
+	app.attachCIKit(notify)
 	if app.Digest, err = app.SetupDigest(cfg, notify); err != nil {
 		return fail(err)
 	}

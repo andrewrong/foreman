@@ -120,7 +120,7 @@ func (r *Reloader) StatusLines() []string {
 		out = append(out, "配置已改，需重启生效（foreman restart）："+strings.Join(r.restart, "、"))
 	}
 	if profiles, err := schema.LoadEmbedded(); err == nil { // D-167: CI checks that only CI would catch
-		out = append(out, schema.CIGaps(r.cur.Projects, profiles)...)
+		out = append(out, schema.CIGaps(r.cur.Projects, profiles, r.store.clk.Now())...)
 	}
 	return out
 }

@@ -87,6 +87,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			a.recordDevHolds(context.WithoutCancel(ctx))
 			a.watchResources(context.WithoutCancel(ctx))
 			a.tickDigest(context.WithoutCancel(ctx), cfg)
+			a.tickCIKit(context.WithoutCancel(ctx), cfg)
 			a.tickMirrors(ctx, clk, cfg.Logf) // background; stops with ctx
 			a.tickBackup(context.WithoutCancel(ctx), cfg, o.Out)
 			a.startHealth(ctx, o.Out)
