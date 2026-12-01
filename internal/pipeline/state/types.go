@@ -43,3 +43,6 @@ func DecideReq(req ReqView, ev Event) (ReqOutcome, error) { return decide.Decide
 func holdIsSet(h string) bool { return decide.HoldIsSet(h) }
 
 func firstStageOf(typ string) string { return decide.FirstStageOf(typ) }
+
+// GuardrailOptions are the options of the merge guardrail ask (S47, D-170).
+func GuardrailOptions() []AskOption { return decide.GuardrailOptions() }

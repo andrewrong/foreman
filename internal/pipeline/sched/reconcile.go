@@ -388,7 +388,7 @@ func (s *Scheduler) stateEvent(ev model.Event, single, runID string) (state.Even
 	switch ev.Name {
 	case model.EventGuardrailHit:
 		out.Ask = &state.AskContent{HItem: "H6", What: "The pull request changes guardrail paths and needs your approval before it is merged",
-			Changes: "Granting approves this head only; a new head asks again", Checked: ev.Detail}
+			Changes: "Granting approves this head only; a new head asks again", Checked: ev.Detail, Options: state.GuardrailOptions()}
 	case model.EventNeedsAction:
 		out.Ask = &state.AskContent{HItem: "H7", What: ev.Detail, Changes: "resume：处理好之后重新派发该步骤；drop_step 放弃该步骤；drop 终止需求",
 			Checked: "处理器报告了只有人能解决的错误，没有重试，也没有等退避"}

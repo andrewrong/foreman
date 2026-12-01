@@ -1124,3 +1124,9 @@ decisions:
     statement: "（owner 规则：非代码问题不得导致模型重跑；事因：R-optdesk-31 通过本地 L0 却在 CI 的行数 ratchet 检查上失败，该检查只在 CI 里跑，耗一轮救援与修复）D-167 落实 test:l0-covers-l1，不改 D-156 的取向：程序仍不解析 CI 工作流来推导命令，而由项目在 projects/<p>.toml 的 [[ci]] 表里声明 CI 在 PR 上跑的每一项检查（name），并说明 L0 如何覆盖：① l0 = argv：foreman 在每次 L0 里于检出根目录运行该命令，排在各语言命令之后，不论本步骤改动了哪些语言根（CI 的仓库级检查对每个 PR 都跑）；② same_as = argv：语言 L0 已经运行的同一条命令（来自顶层 l0、[profile.<lang>] 或语言 profile），程序核对其确实存在；③ waive = 原因：L0 不跑（需要 docker、联网、浏览器）。三者至多一个；都没有即未覆盖。未覆盖的检查在 foreman status 的「配置」一节按项目用中文列出名字，配置加载时校验名字唯一、argv 非空。② L0 命令的 argv 与环境里可用 {base_sha}（argv 整个元素）与环境变量 FOREMAN_BASE_SHA：默认分支上本步骤所对比的提交，等于 CI 的 PR base sha；由 stage/check 在会话头与默认分支同步之后对集成目录取 merge-base 得到，体检时等于被检的头自己"
     enforced_by: "test:l0-covers-l1；test:ci-same-as-follows-profile-override；test:ci-checks-validate-and-fold-into-overrides；test:l0-base-sha-reaches-project-commands；test:l0-project-command-failure-fails-check"
     status: active
+
+  - id: D-170
+    date: 2026-12-01
+    statement: "（owner 2026-12-01 批准；事因：随机序列测试发现 BUG-DENY，见 D-163：合并守卫（spec/guardrails.yaml，D-039）命中时 S47 让需求停在 owner 处，询问提供 grant 与 deny；deny 走 H22（为访问申请而写），把集成步骤放回 merge，同一 head 再次命中守卫，再次询问，access_denied 超过 cap 1，违反 C-02；guardrail_approved_sha 只在 grant 时写入）D-170 补充 D-163（BUG-DENY 的设计决定）与 D-039（守卫），不改其余；D-163 是被引用的条目，本条不写 amends 字段。① 守卫询问（S47，H6）的选项恰为 grant（H21，批准当前 head）、replan（H15）、drop（H16），标签为中文，不提供 deny；选项由 sched 在 guardrail_hit 事件的 Ask 里给出（state.GuardrailOptions），不再取 H6 的默认选项。② 状态机增加守卫维度 ask_kind（access|guardrail）：被回答的询问同时提供 grant 与 replan 即为 guardrail，其余为 access；H22（deny，计 access_denied、注入拒绝说明、放回步骤）只用于 access；新增行 H22b（deny 且 ask_kind=guardrail）按 drop 处理（kill_runs、drop_all_steps），先例是 H23 对 integrate 步骤的处理；仍到达的 deny（陈旧按钮、API）因此不会放回 merge，也不被当作选项错误拒绝。③ 复现测试 TestGuardrailDenyDoesNotLoop 去掉 skip 改为断言需求结束且不再询问、不再合并；随机序列测试删除常量 smTolerateDenyLoop，owner 回答可再选 deny"
+    enforced_by: "test:guardrail-deny-does-not-loop；test:guardrail-ask-options；test:guardrail-stale-deny-is-drop"
+    status: active

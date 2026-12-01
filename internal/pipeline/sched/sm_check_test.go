@@ -102,12 +102,6 @@ func (w *smWorld) snap() (smSnap, error) {
 // skipped reproduction; the random test restarts the daemon when it settles.
 const smTolerateKilling = true
 
-// smTolerateDenyLoop gates out BUG-DENY (D-163): the owner's deny of a guardrail
-// ask (H22) sends the integrate step back to merge, where the same guardrail
-// hits again and asks again, and every deny counts access_denied past its cap
-// of 1 (C-02: a loop needs a bound). The random test never answers deny.
-const smTolerateDenyLoop = true
-
 // The configuration a step must be in while a Run of the role is live.
 func smRunConfig(role string) (string, bool) {
 	c, ok := map[string]string{"coder": "running/code/", "reviewer": "running/review/", "check": "running/check/",

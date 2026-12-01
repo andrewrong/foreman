@@ -37,7 +37,8 @@ func (c *txc) resolveAskFor(ro ReqOutcome) error {
 		return nil
 	}
 	answer := firstNonEmpty(c.ev.AnswerOption, c.ev.Answer)
-	if c.ev.Name == "owner_answer" && !slices.ContainsFunc(ask.options, func(o AskOption) bool { return o.ID == answer }) {
+	staleDeny := answer == "deny" && c.ev.AskKind == decide.AskGuardrail // H22b: handled as drop
+	if c.ev.Name == "owner_answer" && !staleDeny && !slices.ContainsFunc(ask.options, func(o AskOption) bool { return o.ID == answer }) {
 		return fmt.Errorf("owner_answer: %q is not an option of ask %s", answer, ask.id)
 	}
 	if answer == "" {

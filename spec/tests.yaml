@@ -322,9 +322,14 @@ tests:
 - name: test:forge-updates-meter-from-headers
   covers:
   - forge:FG-2
+- name: test:guardrail-ask-options
+  covers:
+  - D-170
 - name: test:guardrail-deny-does-not-loop
   covers:
   - D-163
+  - D-170
+  - state-machine:H22b
 - name: test:guardrail-diff-needs-h6
   covers:
   - D-053
@@ -337,6 +342,9 @@ tests:
 - name: test:guardrail-reviewer-metric-split
   covers:
   - guardrails:GR-2
+- name: test:guardrail-stale-deny-is-drop
+  covers:
+  - D-170
 - name: test:handler-error-becomes-event
   covers:
   - D-151
