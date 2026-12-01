@@ -1,0 +1,80 @@
+package deploy
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/keeper/services"
+)
+
+// migrateStep runs the service's migration before its switch (D-171). The
+// migration runs at most once per commit and repository, whichever service
+// reaches it first, and only when a file under migrate_paths changed since the
+// service's live version (or that cannot be told). A failure is remembered for
+// the commit: the services after it do not switch either, and nothing is
+// restarted. A declared migrate_check then has to pass (every migration of the
+// commit applied). It returns nil when the switch may go on.
+func (d *Deployer) migrateStep(ctx context.Context, s *services.Service, from, sha string) error {
+	if len(s.Migrate) == 0 {
+		return nil
+	}
+	key := s.Repo + "@" + sha
+	if d.migrated == nil {
+		d.migrated = map[string]error{}
+	}
+	err, done := d.migrated[key]
+	if !done {
+		files, known := d.changedFiles(ctx, s.Repo, from, sha)
+		if known && !s.MigrationChanged(files) {
+			err = nil
+		} else {
+			err = d.runIn(ctx, s, d.workspaceDir(s.Repo), s.Migrate, sha, s.MigrateTimeout, "迁移")
+			if err == nil {
+				d.notify("服务 %s 的新版本 %s 已先执行数据库迁移", s.Name, short(sha))
+			}
+		}
+		d.migrated[key] = err
+	}
+	if err != nil {
+		return fmt.Errorf("数据库迁移失败，没有重启任何服务：%w", err)
+	}
+	if len(s.MigrateCheck) > 0 {
+		if err := d.runIn(ctx, s, filepath.Join(s.Dir, "releases", sha), s.MigrateCheck, sha, time.Minute, "迁移检查"); err != nil {
+			return fmt.Errorf("迁移后检查未通过：%w", err)
+		}
+	}
+	return nil
+}
+
+// runIn runs argv (with {sha} expanded) in dir with the service's own env, the
+// KEEPER_* variables and KEEPER_SHA. The keeper reads no secret: a command that
+// needs one names the file itself (a shell sourcing $KEEPER_SECRETS/...). The
+// error carries only the tail of the output.
+func (d *Deployer) runIn(ctx context.Context, s *services.Service, dir string, argv []string, sha string, limit time.Duration, what string) error {
+	ws := d.workspaceDir(s.Repo)
+	argv = expand(argv, sha, ws)
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "KEEPER_SERVICE="+s.Name, "KEEPER_SERVICE_DIR="+s.Dir, "KEEPER_SHA="+sha, "KEEPER_WORKSPACE="+ws)
+	if d.Sup != nil {
+		cmd.Env = append(cmd.Env, "KEEPER_SECRETS="+d.Sup.SecretsDir)
+	}
+	for k, v := range s.Env {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
+	out, err := cmd.CombinedOutput()
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return fmt.Errorf("%s超过 %s：%s", what, limit, tail(string(out), 200))
+	}
+	return fmt.Errorf("%s：%v：%s", what, err, tail(string(out), 200))
+}

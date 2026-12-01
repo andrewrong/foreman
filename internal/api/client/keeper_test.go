@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/api/server"
@@ -45,7 +46,9 @@ func TestKeeperAPIRoundTrip(t *testing.T) {
 			}
 			return "", errors.New("unknown ask")
 		},
-		CI: func(_ context.Context, repo, sha string) (string, error) { return repo + "@" + sha, nil },
+		CI: func(_ context.Context, repo, sha string, workflows []string) (string, error) {
+			return repo + "@" + sha + "#" + strings.Join(workflows, "+"), nil
+		},
 	}
 	sock := keeperSocket(t, hooks)
 	ctx := context.Background()
@@ -63,8 +66,11 @@ func TestKeeperAPIRoundTrip(t *testing.T) {
 	if _, err := KeeperAnswer(ctx, sock, "other"); err == nil {
 		t.Fatal("an unknown ask must be an error")
 	}
-	if got, err := KeeperCI(ctx, sock, "acme/app", "abc123"); err != nil || got != "acme/app@abc123" {
+	if got, err := KeeperCI(ctx, sock, "acme/app", "abc123"); err != nil || got != "acme/app@abc123#" {
 		t.Fatalf("ci: %q, %v", got, err)
+	}
+	if got, err := KeeperCI(ctx, sock, "acme/app", "abc123", "checks", "ci-go"); err != nil || got != "acme/app@abc123#checks+ci-go" {
+		t.Fatalf("ci with workflows: %q, %v", got, err)
 	}
 	// A foremand without the hooks answers 501, not a state.
 	bare := keeperSocket(t, nil)

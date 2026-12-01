@@ -117,6 +117,7 @@ func (k *Keeper) Run(ctx context.Context) error {
 		// One keeper per home (keeper.lock): a service still draining now was
 		// drained by a keeper that died.
 		k.Dep.ResumeAll(ctx, all)
+		k.loadPending(all)
 	}
 	tick := k.Tick
 	if tick <= 0 {

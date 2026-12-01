@@ -25,8 +25,9 @@ type Owner interface {
 	Ask(ctx context.Context, a ask.Ask) error
 	// Answer is the chosen option id of the ask, "" while it is open.
 	Answer(ctx context.Context, id string) (string, error)
-	// CI is ops.CITestState of the commit: green, pending, failed or none.
-	CI(ctx context.Context, repo, sha string) (string, error)
+	// CI is ops.CIWorkflowsState of the commit over the named workflows (none:
+	// "test"): green, pending, failed or none.
+	CI(ctx context.Context, repo, sha string, workflows []string) (string, error)
 }
 
 // Outbox records every notice in notices.log and the output, and delivers it
@@ -154,30 +155,44 @@ const (
 	RetryFor   = 6 * time.Hour
 )
 
-type pending struct{ since, next time.Time }
-
-// after handles what a Deploy call reports: gate waits are retried later,
-// migrate_check holds become owner questions.
+// after handles what a Deploy call reports: waits (CI, busy service, deploy
+// window) are retried later and kept on disk, migrate_check holds become owner
+// questions.
 func (k *Keeper) after(ctx context.Context, rs []Result, m map[string]*services.Service) {
 	now := k.Clock.Now()
 	for _, r := range rs {
+		s := m[r.Service]
 		switch {
 		case r.Retry:
 			if k.pend == nil {
 				k.pend = map[string]*pending{}
 			}
 			if k.pend[r.Service] == nil {
-				k.pend[r.Service] = &pending{since: now}
+				k.pend[r.Service] = &pending{since: now, limit: RetryFor}
 			}
-			k.pend[r.Service].next = now.Add(RetryEvery)
+			p := k.pend[r.Service]
+			p.next, p.why = now.Add(RetryEvery), r.Detail
+			if r.RetryFor > 0 {
+				p.limit = r.RetryFor
+			}
+			if s != nil {
+				savePending(s, p)
+			}
 		case r.Hold:
-			delete(k.pend, r.Service)
-			if s := m[r.Service]; s != nil {
+			k.dropPending(r.Service, s)
+			if s != nil {
 				k.openHold(s, fmt.Sprintf("%s-%d", short(r.To), now.Unix()), r.Detail)
 			}
 		default:
-			delete(k.pend, r.Service)
+			k.dropPending(r.Service, s)
 		}
+	}
+}
+
+func (k *Keeper) dropPending(name string, s *services.Service) {
+	delete(k.pend, name)
+	if s != nil {
+		clearPending(s)
 	}
 }
 
@@ -194,9 +209,9 @@ func (k *Keeper) retryPending(ctx context.Context, m map[string]*services.Servic
 		switch {
 		case s == nil:
 			delete(k.pend, n)
-		case now.Sub(p.since) > RetryFor:
-			delete(k.pend, n)
-			k.notify("服务 %s 的新版本 %s 内没有等到 CI 通过，不再重试", n, RetryFor)
+		case now.Sub(p.since) > p.limit:
+			k.dropPending(n, s)
+			k.notify("服务 %s 的新版本等了 %s 仍没能部署（%s），不再自动重试；有新的合并或 foreman deploy %s 会再试", n, p.limit, p.why, n)
 		case !now.Before(p.next):
 			k.after(ctx, k.Dep.Deploy(ctx, []*services.Service{s}, "", false), m)
 		}
@@ -204,13 +219,14 @@ func (k *Keeper) retryPending(ctx context.Context, m map[string]*services.Servic
 }
 
 // OwnerGate is the Deployer Gate that requires CI green on the commit for
-// services that deploy from a named branch (foreman itself, from dev/v1).
+// services that deploy from a named branch (foreman itself, from dev/v1) or
+// name the workflows that must pass (ci_workflows, D-171).
 func OwnerGate(o Owner) func(context.Context, *services.Service, string) (bool, string) {
 	return func(ctx context.Context, s *services.Service, sha string) (bool, string) {
-		if s.Ref == "" {
+		if s.Ref == "" && len(s.CIWorkflows) == 0 {
 			return true, ""
 		}
-		state, err := o.CI(ctx, s.Repo, sha)
+		state, err := o.CI(ctx, s.Repo, sha, s.CIWorkflows)
 		switch {
 		case err != nil:
 			return false, "无法确认 CI 状态：" + err.Error()

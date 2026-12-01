@@ -29,6 +29,6 @@ func (o socketOwner) Answer(ctx context.Context, id string) (string, error) {
 	return client.KeeperAnswer(ctx, o.socket, id)
 }
 
-func (o socketOwner) CI(ctx context.Context, repo, sha string) (string, error) {
-	return client.KeeperCI(ctx, o.socket, repo, sha)
+func (o socketOwner) CI(ctx context.Context, repo, sha string, workflows []string) (string, error) {
+	return client.KeeperCI(ctx, o.socket, repo, sha, workflows...)
 }

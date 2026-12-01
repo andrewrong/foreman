@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
-	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
 
 // Restart restarts s on the version that is current, through the same path a
@@ -43,10 +42,7 @@ func (d *Deployer) Restart(ctx context.Context, s *services.Service) Result {
 		res.Detail = err.Error()
 		return fail("%v", err)
 	}
-	grace := d.StopGrace
-	if grace == 0 {
-		grace = supervise.StopGrace
-	}
+	grace := d.stopGrace(s)
 	d.Sup.Stop(s.Name, grace)
 	why := d.startAndSettle(ctx, s)
 	if why == "" {

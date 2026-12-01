@@ -47,12 +47,12 @@ func (a *App) keeperHooks(n *notifyRun, home string) *server.KeeperHooks {
 			return book.MarkSent(q.ID)
 		},
 		Answer: func(_ context.Context, id string) (string, error) { return book.Answer(id) },
-		CI: func(ctx context.Context, repo, sha string) (string, error) {
+		CI: func(ctx context.Context, repo, sha string, workflows []string) (string, error) {
 			owner, name, ok := strings.Cut(repo, "/")
 			if !ok || sha == "" {
 				return "", fmt.Errorf("ci: repo %q or commit %q is not valid", repo, sha)
 			}
-			return a.Ops.CITestState(ctx, ops.Call{Priority: gate.P1, Caller: gate.Caller{Role: "foreman"}}, ops.Repo{Owner: owner, Name: name}, sha)
+			return a.Ops.CIWorkflowsState(ctx, ops.Call{Priority: gate.P1, Caller: gate.Caller{Role: "foreman"}}, ops.Repo{Owner: owner, Name: name}, sha, workflows)
 		},
 	}
 }

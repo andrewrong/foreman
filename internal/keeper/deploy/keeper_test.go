@@ -22,7 +22,8 @@ type fakeOwner struct {
 	notices []string
 	asks    []ask.Ask
 	answers map[string]string
-	ci      string // CI state answered for every commit
+	ci      string   // CI state answered for every commit
+	ciAsked []string // the workflows asked about, comma-joined, per call
 }
 
 func (o *fakeOwner) check() error {
@@ -63,9 +64,10 @@ func (o *fakeOwner) Answer(_ context.Context, id string) (string, error) {
 	return o.answers[id], o.check()
 }
 
-func (o *fakeOwner) CI(context.Context, string, string) (string, error) {
+func (o *fakeOwner) CI(_ context.Context, _, _ string, workflows []string) (string, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	o.ciAsked = append(o.ciAsked, strings.Join(workflows, ","))
 	return o.ci, o.check()
 }
 
@@ -157,7 +159,7 @@ func TestKeeperHoldPathAsksOwner(t *testing.T) {
 
 	// Without the hold path the same service deploys by itself; unaffected
 	// changes and other repositories deploy nothing.
-	next := r.commit("ok", "n1")
+	next := r.commit("ok", "main.go") // the commit really changes a deployable file
 	_ = Enqueue(r.home, Request{ID: "r3", Repo: "acme/app", Files: []string{"main.go"}})
 	poll()
 	if len(owner.asked()) != 2 || CurrentSHA(s) != next {

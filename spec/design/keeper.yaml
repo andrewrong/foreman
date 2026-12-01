@@ -31,6 +31,16 @@ declaration:
     - { key: keep, rule: "新增：保留的版本数，默认 5" }
     - { key: share_build, rule: "新增：同仓库同提交的服务共用一次构建（scheduler 与 serve）" }
     - { key: settle_ignore_health, rule: "新增：部署判定只看进程存活、不看健康接口（pyside：IB 网关未登录时健康接口失败，不能算部署失败）" }
+    # 以下是项目自有服务（optdesk）的可选键，D-171；都不写时行为与以前完全一致
+    - { key: stop_grace, rule: "新增：停旧进程时 SIGTERM 之后到 SIGKILL 的等待，默认 30s；服务自己的排空更久时（scheduler 30s 排空 + 5s 取消）必须写大于它的值" }
+    - { key: busy_exit, rule: "新增：busy_check 哪些退出码表示忙，默认 [75]；其余非 0 仍是检查本身失败" }
+    - { key: busy_max, rule: "新增：自动部署等待服务空闲的上限，默认 12h；自动部署遇忙不在 keeper 循环里等，而是延后重试（见 deploy.defer）；owner 手动部署仍在原地等" }
+    - { key: ci_workflows, rule: "新增：工作流名列表；目标提交上每个工作流的最新一次运行都成功才部署（缺失算未完成）；不写则只有从分支部署的服务（foreman）按 test 工作流判定，其余不看 CI" }
+    - { key: migrate, rule: "新增：argv，在构建工作区（已在目标提交、已构建）执行的数据库迁移命令，环境含服务的 env 与 KEEPER_SERVICE/KEEPER_SERVICE_DIR/KEEPER_SECRETS/KEEPER_SHA/KEEPER_WORKSPACE；argv 里的 {sha}、{workspace} 被替换；keeper 不读密钥——命令需要密钥时自己引用 $KEEPER_SECRETS 下的文件；与 deploy_hold_paths 互斥" }
+    - { key: migrate_paths, rule: "新增：自上线版本以来这些路径有改动才执行 migrate，默认 [migrations/]；无法判断（还没有上线版本、上线提交不在工作区）按有改动处理" }
+    - { key: migrate_timeout, rule: "新增：migrate 的时限，默认 10m" }
+    - { key: deploy_window, rule: "新增：HH:MM-HH:MM（可跨午夜），自动部署只在窗口内开始；deploy_zone 为 IANA 时区，默认本地；owner 手动部署不受限" }
+    - { key: exclusive, rule: "新增：切换前若不归 keeper 看护的进程已在 health 地址上应答（任何状态码）则拒绝，防止交接期间两个实例抢端口或 IB 会话；需要 health" }
 
 deploy:
   trigger: "foreman 合并某项目的 PR 后（合并阶段成功的事件），对该仓库 deploy=auto 的服务按 deploy_paths 判定；也可 foreman deploy <服务> [提交] 手动触发（owner）；foreman restart [服务]（默认 foreman）在当前版本上重启：不构建，其余同下（drain、settle、失败回到上一个成功版本、resume，D-161）。不得直接给 foremand 发信号来重启"
@@ -38,12 +48,21 @@ deploy:
     - "构建工作区：<FOREMAN_HOME>/keeper/build/<仓库>，git 工作区复用（fetch + checkout 到目标提交），增量构建"
     - "share_build 的服务对同一提交只构建一次"
     - "构建超时 30 分钟；失败不切换，发通知"
+    - "自动部署的前置判断（checkout 之后、构建之前，手动部署跳过）：自上线版本到目标提交的 git diff 不命中 deploy_paths 则不部署（按实际 diff 而不是最后一次合并的文件，部署的是头，可能跨多次合并）；不在 deploy_window 内则延后；busy_check 报忙则延后；服务名了 ci_workflows 或从分支部署时 CI 未绿则延后（见 deploy.defer）"
     - "busy_check（声明了 lifecycle 的服务跳过：它们边运行边构建）；artifacts 拷进 <服务目录>/releases/<sha>/"
     - "声明了 lifecycle 的服务：构建、selfcheck 之后、切换之前，keeper 对服务发 drain 并轮询到服务报告 ready 或期限（drain.max）到；到期则放弃本次部署（见 lifecycle 一节）"
-    - "原子切换 current 软链（current.new → rename），停旧进程（SIGTERM，30 秒后 SIGKILL 整个进程组），起新进程"
+    - "声明了 migrate 的服务：drain 或空闲确认之后、切换之前，按 (仓库, 提交) 只执行一次迁移（先到的服务执行，同批其余服务沿用结果）；失败即整批停止：不重启任何服务、记入 deploy.jsonl、通知 owner、该服务冷却 1 小时；成功后若还声明了 migrate_check 则它必须通过（此时它是核对，不再是询问 owner）"
+    - "exclusive 的服务在切换前确认没有别的进程占着 health 地址"
+    - "原子切换 current 软链（current.new → rename），停旧进程（SIGTERM，stop_grace 之后 SIGKILL 整个进程组，默认 30 秒），起新进程"
     - "settle：连续 settle_ok 次健康（health 的状态码，且进程未换）算成功；失败自动回滚到上一个成功版本，发通知，同一服务 1 小时冷却"
     - "部署以任何结果结束（成功、失败、回滚、放弃、取消）后，对已发过 drain 的服务发 resume（尽力而为，用不随 keeper 取消的短超时 context）"
     - "保留 keep 个版本加当前与上一个成功版本，其余删除"
+  defer:
+    # D-171：一个会等很久的条件不能占住 keeper 的循环（循环同时看护 foremand 与所有服务）
+    reasons: "CI 未绿、服务忙（busy_check）、窗口外"
+    rule: "自动部署遇到上述任一条件即返回“延后”：写入 <服务目录>/run/pending.json（since、原因、上限），keeper 每分钟重试，期限内条件满足即部署；pending.json 在 keeper 重启后恢复，部署成功、不再需要或到期则删除"
+    limits: "CI 默认 6h；服务忙为 busy_max；窗口外 26h；到期通知 owner“等了多久仍没能部署（原因）”，不再自动重试，下一次合并或 foreman deploy <服务> 重新开始"
+    status: "foreman status 对每个服务显示：已上线，或已合并未上线（落后 N 个提交，只在自上线版本以来有命中 deploy_paths 的改动时算）；有延后中的部署时加“部署等待中：原因”；只读本地构建工作区，不联网"
   drain:
     max: "2h"   # 等服务报告 ready 的上限（lifecycle，D-140；取代 D-139）
   limits: "每个服务每小时最多 10 次部署；owner 停止的服务不自动部署也不拉起"
@@ -85,8 +104,10 @@ migration:
   order: [foreman, optdesk-serve, optdesk-scheduler, optdesk-pyside]
   per_service: "owner 把 crew 那边该服务设为 deploy=owner 并停止 crew 看护后，keeper 接管同一服务目录与 current；每切一个观察一天"
   first_deploy: "每个服务在 keeper 下的第一次部署由 owner 执行 foreman deploy <服务>"
+  optdesk: "D-171：optdesk 的 serve、scheduler、pyside 用新服务目录（<FOREMAN_HOME>/services/<名>），不碰 crew 的目录，回退只需停 keeper 的、重新启动 crew 的；交接时 crew 的实例必须先停（crew cap --apply <服务> stop，同时把 optdesk 从 projects/optdesk.toml 的 [deploy] 去掉），再由 owner 执行 foreman deploy <服务>；exclusive = true 在 crew 的进程仍在应答时拒绝切换"
 
 permissions:
-  - "keeper 不读密钥内容，不改 env 文件，不执行数据库迁移"
+  - "keeper 不读密钥内容，不改 env 文件；数据库迁移只执行服务声明的 migrate 命令（D-171，owner 2026-12-01 决定：合并后自动迁移，取代“迁移永远留给 owner”）。命令需要的管理员 DSN 放在 owner 创建的 0600 文件里，由命令自己引用，keeper 只传路径"
+  - "迁移必须向后兼容（先扩后缩）：部署失败只回滚程序，不回滚库结构，服务也可能在迁移后、切换前被延后或放弃；破坏性迁移不适合自动执行，仍用 deploy_hold_paths 交给 owner（该服务不声明 migrate）"
   - "部署命中 deploy_hold_paths、停止服务、首次部署由 owner 决定"
   - "keeper 访问 GitHub 只经 internal/forge；构建不在沙箱内（构建的是已合并、已评审的代码）"

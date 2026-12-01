@@ -126,21 +126,33 @@ func healthClient() *http.Client {
 // Healthy reports whether url answers with a 2xx within two seconds. Only
 // 127.0.0.1 and localhost are probed (services.toml refuses others).
 func Healthy(ctx context.Context, rawURL string) bool {
+	code, ok := probe(ctx, rawURL)
+	return ok && code >= 200 && code < 300
+}
+
+// Answers reports whether anything answers url with an HTTP response of any
+// status: a listener is there even when the service says it is unhealthy.
+func Answers(ctx context.Context, rawURL string) bool {
+	_, ok := probe(ctx, rawURL)
+	return ok
+}
+
+func probe(ctx context.Context, rawURL string) (code int, ok bool) {
 	u, err := neturl.Parse(rawURL)
 	if err != nil || u.Scheme != "http" || (u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost") {
-		return false
+		return 0, false
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return false
+		return 0, false
 	}
 	resp, err := healthClient().Do(req)
 	if err != nil {
-		return false
+		return 0, false
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-	return resp.StatusCode >= 200 && resp.StatusCode < 300
+	return resp.StatusCode, true
 }
 
 // RotateFile copies path to path.1 and truncates it once it is over max bytes.

@@ -1,0 +1,145 @@
+package services
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// Defaults of the optional deploy keys.
+const (
+	DefaultBusyMax        = 12 * time.Hour
+	DefaultMigrateTimeout = 10 * time.Minute
+	// BusyExitDefault is the busy_check exit code that means "busy".
+	BusyExitDefault = 75
+)
+
+// DefaultMigratePaths is what migrate_paths means when it is not written.
+func DefaultMigratePaths() []string { return []string{"migrations/"} }
+
+// window is a daily time range in a zone; from == to is not allowed.
+type window struct {
+	from, to int // minutes after midnight
+	zone     *time.Location
+}
+
+func parseClock(s string) (int, error) {
+	t, err := time.Parse("15:04", strings.TrimSpace(s))
+	if err != nil {
+		return 0, fmt.Errorf("%q is not HH:MM", s)
+	}
+	return t.Hour()*60 + t.Minute(), nil
+}
+
+func parseWindow(spec, zone string) (*window, error) {
+	if spec == "" {
+		if zone != "" {
+			return nil, errors.New("deploy_zone needs deploy_window")
+		}
+		return nil, nil
+	}
+	a, b, ok := strings.Cut(spec, "-")
+	if !ok {
+		return nil, fmt.Errorf("deploy_window %q is not HH:MM-HH:MM", spec)
+	}
+	w := &window{zone: time.Local}
+	var err error
+	if w.from, err = parseClock(a); err != nil {
+		return nil, fmt.Errorf("deploy_window: %w", err)
+	}
+	if w.to, err = parseClock(b); err != nil {
+		return nil, fmt.Errorf("deploy_window: %w", err)
+	}
+	if w.from == w.to {
+		return nil, fmt.Errorf("deploy_window %q is empty", spec)
+	}
+	if zone != "" {
+		if w.zone, err = time.LoadLocation(zone); err != nil {
+			return nil, fmt.Errorf("deploy_zone %q: %w", zone, err)
+		}
+	}
+	return w, nil
+}
+
+// InWindow reports whether an automatic deploy may start at now; a service
+// with no deploy_window is always inside.
+func (s *Service) InWindow(now time.Time) bool {
+	w := s.window
+	if w == nil {
+		return true
+	}
+	t := now.In(w.zone)
+	m := t.Hour()*60 + t.Minute()
+	if w.from < w.to {
+		return m >= w.from && m < w.to
+	}
+	return m >= w.from || m < w.to // crosses midnight
+}
+
+// BusyCodes are the exit codes of busy_check that mean "busy".
+func (s *Service) BusyCodes() []int {
+	if len(s.BusyExit) == 0 {
+		return []int{BusyExitDefault}
+	}
+	return s.BusyExit
+}
+
+// Affected reports whether a change of the files (repo-relative) is one that
+// deploys this service: no deploy_paths means every change does.
+func (s *Service) Affected(changed []string) bool {
+	return len(s.DeployPaths) == 0 || len(matching(s.DeployPaths, changed)) > 0
+}
+
+// MigrationChanged reports whether a change of the files touches migrate_paths
+// (default migrations/).
+func (s *Service) MigrationChanged(changed []string) bool {
+	paths := s.MigratePaths
+	if len(paths) == 0 {
+		paths = DefaultMigratePaths()
+	}
+	return len(matching(paths, changed)) > 0
+}
+
+func (s *Service) finishDeploy() error {
+	var errs []error
+	for _, d := range []struct {
+		src  string
+		def  time.Duration
+		dst  *time.Duration
+		name string
+	}{{s.StopGraceS, 0, &s.StopGrace, "stop_grace"}, {s.BusyMaxS, DefaultBusyMax, &s.BusyMax, "busy_max"},
+		{s.MigrateTimeoutS, DefaultMigrateTimeout, &s.MigrateTimeout, "migrate_timeout"}} {
+		if d.src == "" {
+			*d.dst = d.def
+			continue
+		}
+		v, err := parseDur(d.src, d.def, d.name)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		*d.dst = v
+	}
+	if len(s.BusyCheck) == 0 && (len(s.BusyExit) > 0 || s.BusyMaxS != "") {
+		errs = append(errs, errors.New("busy_exit and busy_max need busy_check"))
+	}
+	if len(s.Migrate) == 0 && (len(s.MigratePaths) > 0 || s.MigrateTimeoutS != "") {
+		errs = append(errs, errors.New("migrate_paths and migrate_timeout need migrate"))
+	}
+	if len(s.Migrate) > 0 && len(s.DeployHoldPaths) > 0 {
+		errs = append(errs, errors.New("migrate and deploy_hold_paths are exclusive: a service that migrates by itself does not ask the owner about the same files"))
+	}
+	for _, c := range s.BusyExit {
+		if c <= 0 || c > 255 {
+			errs = append(errs, fmt.Errorf("busy_exit %d is not an exit code of 1 to 255", c))
+		}
+	}
+	if s.Exclusive && s.Health == "" {
+		errs = append(errs, errors.New("exclusive needs health"))
+	}
+	var err error
+	if s.window, err = parseWindow(s.DeployWindow, s.DeployZone); err != nil {
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}

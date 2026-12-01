@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -9,8 +10,10 @@ import (
 )
 
 // StatusText is the keeper section of `foreman status` (owner-facing): each
-// service's current version, whether it runs, and its latest deployment.
-func StatusText(m map[string]*services.Service) string {
+// service's current version, whether it runs, whether what was merged is live
+// ("已上线" or "已合并未上线"), what a waiting deploy waits for, and its latest
+// deployment.
+func StatusText(home string, m map[string]*services.Service) string {
 	if len(m) == 0 {
 		return ""
 	}
@@ -30,6 +33,12 @@ func StatusText(m map[string]*services.Service) string {
 			state = "运行中"
 		}
 		fmt.Fprintf(&b, "  %-18s 版本 %-9s %s", s.Name, cur, state)
+		if t := LiveState(context.Background(), home, s).Text(); t != "" {
+			b.WriteString("；" + t)
+		}
+		if p, ok := readPending(s); ok {
+			fmt.Fprintf(&b, "；部署等待中：%s", p.Why)
+		}
 		if recs := Records(s); len(recs) > 0 {
 			r := recs[len(recs)-1]
 			fmt.Fprintf(&b, "；最近部署 %s %s→%s %s", r.Time.Local().Format("01-02 15:04"), short(r.From), short(r.To), r.Result)
