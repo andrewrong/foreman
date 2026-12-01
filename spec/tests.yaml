@@ -347,6 +347,9 @@ tests:
 - name: test:foreman-resume-rechecks-committed-work
   covers:
   - D-177
+- name: test:forge-422-merge-conflict-is-conflict
+  covers:
+  - D-191
 - name: test:forge-batch-poll
   covers:
   - forge:FG-7
@@ -1319,6 +1322,9 @@ tests:
 - name: test:unix-sockets-follow-local-bind
   covers:
   - D-106
+- name: test:update-branch-conflict-reaches-fix-step
+  covers:
+  - D-191
 - name: test:usage-limit-pauses-once
   covers:
   - D-173

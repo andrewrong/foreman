@@ -3,7 +3,6 @@ package kit
 import (
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -173,8 +172,9 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := f.UpdateBranch(f.Pr.Head.Ref); err != nil {
+			// GitHub's wording for branches that cannot be merged, whatever git said.
 			w.WriteHeader(http.StatusUnprocessableEntity)
-			_, _ = w.Write([]byte(fmt.Sprintf(`{"message":%q}`, err.Error())))
+			_, _ = w.Write([]byte(`{"message":"merge conflict between base and head"}`))
 			return
 		}
 		w.WriteHeader(http.StatusAccepted)

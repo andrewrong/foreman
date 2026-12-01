@@ -342,6 +342,37 @@ func TestForgeOpsMergeNotMergeableIsConflict(t *testing.T) {
 	}
 }
 
+// test:forge-422-merge-conflict-is-conflict (D-191): GitHub's 422 "merge
+// conflict between base and head" from update-branch and merge is a Conflict;
+// another 422 (head sha mismatch) stays Unprocessable.
+func TestForge422MergeConflictIsConflict(t *testing.T) {
+	ctx := context.Background()
+	conflict := `{"message":"merge conflict between base and head"}`
+	other := `{"message":"expected head sha didn't match current head ref."}`
+	for _, c := range []struct {
+		name, body string
+		conflict   bool
+	}{{"conflict", conflict, true}, {"head mismatch", other, false}} {
+		for _, op := range []string{"update-branch", "merge"} {
+			t.Run(c.name+"/"+op, func(t *testing.T) {
+				r := newRig(t, false)
+				r.f.routes["PUT /repos/acme/widgets/pulls/7/"+op] = route{status: 422, body: c.body}
+				var err error
+				if op == "merge" {
+					_, err = r.o.PRMerge(ctx, call(), repo(), 7, "abc", "squash", checked(t, ""))
+				} else {
+					_, err = r.o.PRUpdateBranch(ctx, call(), repo(), 7, "abc")
+				}
+				_, isConflict := err.(client.Conflict)
+				_, isUnproc := err.(client.Unprocessable)
+				if isConflict != c.conflict || isUnproc == c.conflict {
+					t.Fatalf("err = %#v, want conflict=%v", err, c.conflict)
+				}
+			})
+		}
+	}
+}
+
 func TestForgeOpsEnsureFresh(t *testing.T) {
 	ctx := context.Background()
 	r := newRig(t, false)
