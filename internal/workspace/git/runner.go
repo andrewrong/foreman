@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
 )
@@ -74,6 +75,10 @@ type Result struct {
 // ExecFunc runs a Command. It is injectable so tests can observe argv and env.
 type ExecFunc func(ctx context.Context, c Command) (Result, error)
 
+// pipeWaitDelay is how long OSExec waits for the output pipes after git has
+// exited or been killed.
+const pipeWaitDelay = 5 * time.Second
+
 // OSExec runs the command with os/exec using exactly c.Env.
 func OSExec(ctx context.Context, c Command) (Result, error) {
 	cmd := exec.CommandContext(ctx, c.Path, c.Args...)
@@ -81,7 +86,13 @@ func OSExec(ctx context.Context, c Command) (Result, error) {
 	cmd.Env = c.Env
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
+	// A killed git whose child (git-remote-https, a detached gc) keeps the pipes
+	// open must not hold Run, and with it the daemon's exit, forever.
+	cmd.WaitDelay = pipeWaitDelay
 	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) { // git itself succeeded; only a lingering child held the pipes
+		err = nil
+	}
 	res := Result{Stdout: out.Bytes(), Stderr: errb.Bytes()}
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
