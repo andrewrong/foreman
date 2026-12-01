@@ -1191,3 +1191,15 @@ decisions:
     statement: "（owner 2026-12-01；事因：internal/sandbox/launch 非测试 2946 行、internal/pipeline/sched 非测试 2938 行、测试 4437 行，都贴着 C-03 的上限，继续按上限拆分只是为了省行数，不改变职责）D-181 补充 C-03 与 D-024，不改其余；C-03 是约束条目，D-024 是被引用的条目，本条不写 amends 字段。这两个 package 的上限提高为非测试 4000 行、测试 6000 行；单文件 ≤ 600 行、其余所有 package 的上限与 C-06（单 package 测试 ≤ 180s）不变。做法：design/modules.yaml 的 package_limits 增加 overrides 列表（package、non_test_lines、test_lines、source），check:size-limits 按它放宽；覆盖项必须指向存在的 package、不得重复、两个上限都必须高于默认值，否则该检查失败。覆盖项是 owner 批准的固定上限，不是渐进上限；新增或调高一条需要 owner 决定并写新的决定。C-03 的措辞相应补一句，AGENTS.md 加一句提示。被管项目不受影响：提示词里的 package 余量（stage/context 的 Headroom）目前没有程序给它赋值，没有别处读取这些上限。"
     enforced_by: "check:size-limits；test:size-limits-honour-overrides；test:size-limits-rejects-invalid-overrides"
     status: active
+
+  - id: D-182
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：R-optdesk-56 是 size=s，跳过 planner；draft 的 spec.change 写明 mise.toml 的四行、A1 的 verify_detail 逐行 grep，但 coder 的 context.md 只有 goal、outcome 的 EARS、boundaries 与步骤 goal，coder 自己编了两行不存在的工具声明）D-182 补充 PF-CTX（context.md 的内容）与 D-111（reviewer 与 rescuer 的形式），不改其余；D-111 是被引用的条目，本条不写 amends 字段。coder 的 context.md 在需求摘要里多一节 Change（spec.change 全文，每条一行），当前步骤的每条 acceptance 多一行 verify（种类）：verify_detail 全文；需求有多个步骤时注明 change 覆盖整个需求、会话只做当前步骤、其余步骤各有自己的会话。reviewer 与 rescuer 的形式不变；30000 token 的上限与稳定内容在前的顺序不变。"
+    enforced_by: "test:context-carries-change-and-verify-detail；test:coder-brief-carries-change-and-verify-detail；test:toolchain-edit-by-step-goes-back-to-coder"
+    status: active
+
+  - id: D-183
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：R-optdesk-56 的 coder 编出未安装的工具声明，检查 Run 约 1 秒后以 ErrToolchain 结束，按 D-151 变成 NeedsAction（S97，hold H7），错误原文没有保存在任何地方，owner 无从判断是配置还是 coder 的问题）D-183 补充 D-151（ErrToolchain 与 NeedsAction）、D-085（工具链只用已安装的）与 D-138（同签名重复的限制），不改其余；三条被引用的条目不写 amends 字段，也不新增状态机行（check_fail 在 check 阶段已有行）。① 以前：L0 沙箱解析工具链失败为 ErrToolchain，Run 返回 NeedsAction；mise env 本身被拒（配置语法或解析失败）是未归类的执行错误，由调度器按 tick_error 重试、重复后记为 infra。现在 launch 为后者定义 ErrMiseEnv，launch.IsToolchainError 同时识别两者。② 由程序判定“是步骤自己的改动造成”：步骤相对 PR 基线（D-167 的 MergeBase）的 diff 触及 foreman 解析所读的 mise 配置文件（launch.MiseProjectFiles），且基线自己的配置能解析；二者同时成立才算，此时检查阶段返回 check_fail，finding 首行固定为“toolchain: …”，FailingTests 为 toolchain（供 D-138 的同签名判定），正文含脱敏并截断的错误原文、触及的文件，以及三句话：foremand 不会安装工具；只能用已安装的工具并写已安装的版本；若需求本身就要求这个声明，不要重试，在 result.json 报 access_request。③ 否则（没改配置、基线也解析不了、上下文已结束）行为不变：ErrToolchain 仍是 NeedsAction，ErrMiseEnv 仍是普通错误；NeedsAction 的原因现在附带脱敏、截断（1500 字节）的错误原文，经 S97 的 Detail 进入 hold 的 ask。④ 下一个 coder Run 必须能启动：会话仓库自己的 mise 配置解析失败（IsToolchainError）时，coder 会话改用默认分支末端的工具链启动（工具链源就是原来那个，只换被解析的提交，授权的读与可执行范围不超过基线配置所给），解析仍失败则保留原错误；只对 coder 角色，reviewer、rescuer、planner 不变。⑤ 不新增重复限制：同一错误反复出现时 D-138 的同签名上限终止循环。L0、体检与基线检查的调用方行为不变。"
+    enforced_by: "test:check-toolchain-error-own-change；test:coder-session-falls-back-to-base-toolchain；test:toolchain-edit-by-step-goes-back-to-coder"
+    status: active

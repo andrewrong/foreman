@@ -48,8 +48,13 @@ type Env struct {
 	// Toolchain resolves the tools the session repo declares in mise.toml
 	// (D-085); nil means system tools only.
 	Toolchain launch.ToolchainSource
-	Timeout   time.Duration
-	MaxTurns  int
+	// BaseToolchain resolves the toolchain of the base the session repo started
+	// from. A coder Run falls back to it when the session repo's own mise config
+	// does not resolve, so the session can start and repair its own edit; it
+	// grants only what the base config grants (D-183). nil means no fallback.
+	BaseToolchain func(context.Context, Request) (launch.Toolchain, error)
+	Timeout       time.Duration
+	MaxTurns      int
 }
 
 // Request describes one session Run.
@@ -129,6 +134,11 @@ func (e Env) Prepare(ctx context.Context, r Request) (Prepared, error) {
 	}
 	if e.Toolchain != nil {
 		tc, err := e.Toolchain.Toolchain(ctx, r.SessionRepo) // D-085: refuses a missing tool
+		if err != nil && e.BaseToolchain != nil && ctx.Err() == nil && launch.IsToolchainError(err) {
+			if btc, berr := e.BaseToolchain(ctx, r); berr == nil {
+				tc, err = btc, nil
+			}
+		}
 		if err != nil {
 			return Prepared{}, err
 		}

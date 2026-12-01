@@ -29,8 +29,8 @@ files:
     max_tokens: 30000
     sections_in_order:
       - "宪法（项目 constitution 渲染，≤1k token）"
-      - "需求摘要：goal、outcome、boundaries"
-      - "当前步骤：goal、acceptance 全文、todo.json 的当前状态"
+      - "需求摘要：goal、outcome、boundaries，以及 spec.change 全文（D-182：size=s 跳过 planner，没有人转述；多步骤需求注明 change 覆盖整个需求、会话只做当前步骤；test:context-carries-change-and-verify-detail）"
+      - "当前步骤：goal、acceptance 全文（含 verify 种类与 verify_detail 全文，D-182）、todo.json 的当前状态"
       - "其他步骤：每个一行"
       - "已有 discoveries 与已回答的 unknowns"
       - "上一次失败（如有）：kind=check 的未关闭 Finding，失败测试名 + 日志尾部 ≤ 80 行，已脱敏（ACR-01；test:check-fail-reaches-next-context；L1 失败取失败 job 日志中报错附近的行，test:l1-failure-carries-redacted-log-tail）"

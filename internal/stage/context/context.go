@@ -20,6 +20,10 @@ const MaxLogLines = 80
 // Acc is one acceptance item.
 type Acc struct{ ID, EARS string }
 
+// StepAcc is one acceptance item of the current step with how it is verified
+// (E-ACC.verify and verify_detail, in full).
+type StepAcc struct{ ID, EARS, Verify, VerifyDetail string }
+
 // StepLine is one line about another step of the requirement.
 type StepLine struct{ ID, Type, Goal, State string }
 
@@ -47,10 +51,11 @@ type Input struct {
 	Goal         string
 	Outcome      []Acc
 	Boundaries   []string
+	Change       []string // spec.change of the whole requirement; coder only (D-182)
 
 	StepID         string
 	StepGoal       string
-	StepAcceptance []Acc
+	StepAcceptance []StepAcc
 
 	Others       []StepLine
 	Discoveries  []string  // coder only
@@ -102,11 +107,21 @@ func Render(in Input) string {
 		req = append(req, "Boundaries:")
 		req = append(req, bullets(in.Boundaries)...)
 	}
+	if len(in.Change) > 0 && !reviewer {
+		req = append(req, "Change:")
+		req = append(req, bullets(in.Change)...)
+		if len(in.Others) > 0 {
+			req = append(req, "The change list covers the whole requirement; you do only the current step "+in.StepID+" and leave the other steps to their own sessions.")
+		}
+	}
 	section("Requirement", req...)
 
 	step := []string{"Goal: " + in.StepGoal, "Acceptance:"}
 	for _, a := range in.StepAcceptance {
 		step = append(step, fmt.Sprintf("- %s: %s", a.ID, a.EARS))
+		if !reviewer && (a.Verify != "" || a.VerifyDetail != "") {
+			step = append(step, fmt.Sprintf("  verify (%s): %s", a.Verify, a.VerifyDetail))
+		}
 	}
 	section("Current step "+in.StepID, step...)
 

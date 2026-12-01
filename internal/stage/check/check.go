@@ -89,7 +89,8 @@ type Request struct {
 func Run(ctx context.Context, env Env, r Request) (model.Event, error) {
 	ev, err := run(ctx, env, r)
 	if errors.Is(err, launch.ErrToolchain) { // D-151: only the owner can install or declare the tool
-		err = model.NeedsAction("沙箱里缺少项目声明的工具链或 mise 配置不可用（见错误文本）；请安装或在 mise.toml 里声明，foremand 不会自己安装", err)
+		// The error text rides in the reason: it becomes the hold ask and the log, and nothing else keeps it (D-183).
+		err = model.NeedsAction("沙箱里缺少项目声明的工具链或 mise 配置不可用；请安装或在 mise.toml 里声明，foremand 不会自己安装。错误文本："+boundedErr(err), err)
 	}
 	return ev, err
 }
@@ -125,6 +126,12 @@ func run(ctx context.Context, env Env, r Request) (model.Event, error) {
 		j.Route = routeFailure(env, r, head)
 	}
 	ev, err := runL0(ctx, env, j)
+	if err != nil {
+		if tev, own := ownToolchainFailure(ctx, env, r, head, base, err); own { // D-183
+			tev.Head = checked
+			return tev, nil
+		}
+	}
 	if ev.Head != "" {
 		ev.Head = checked // the session head: the merge commit exists only in the integration directory
 	}

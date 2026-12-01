@@ -3,6 +3,7 @@ package code
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 )
 
 type fakeToolchain struct {
@@ -70,4 +72,57 @@ func TestSessionToolchainMissingToolRefusesLaunch(t *testing.T) {
 	if _, serr := os.Stat(filepath.Join(w.run, "stdout.log")); !os.IsNotExist(serr) {
 		t.Errorf("a session was started: %v", serr)
 	}
+}
+
+// test:coder-session-falls-back-to-base-toolchain (D-183): when the session
+// repo's own mise config does not resolve, a coder session starts on the base
+// toolchain; any other error, or a base that fails too, keeps the original error.
+func TestCoderSessionFallsBackToBaseToolchain(t *testing.T) {
+	broken := fmt.Errorf("%w: node@20.1.1 is declared in mise.toml but not installed", launch.ErrToolchain)
+	base := func(tc launch.Toolchain, err error) func(context.Context, ctxmd.Request) (launch.Toolchain, error) {
+		return func(context.Context, ctxmd.Request) (launch.Toolchain, error) { return tc, err }
+	}
+	pathOf := func(prep ctxmd.Prepared) string {
+		for _, kv := range prep.Policy.Env() {
+			if v, ok := strings.CutPrefix(kv, "PATH="); ok {
+				return v
+			}
+		}
+		return ""
+	}
+	t.Run("base resolves", func(t *testing.T) {
+		w := newWorld(t, "scripted")
+		w.env.Toolchain = &fakeToolchain{err: broken}
+		baseDir, err := filepath.EvalSymlinks(w.root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(baseDir, "bin"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		w.env.BaseToolchain = base(launch.Toolchain{Path: []string{baseDir + "/bin"}, Read: []string{baseDir}}, nil)
+		prep, err := w.env.Prepare(context.Background(), w.request())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(pathOf(prep), baseDir+"/bin:") || !slices.Contains(prep.Policy.AllowReadPaths(), baseDir) {
+			t.Errorf("session is not on the base toolchain: PATH %q read %v", pathOf(prep), prep.Policy.AllowReadPaths())
+		}
+	})
+	t.Run("base fails too", func(t *testing.T) {
+		w := newWorld(t, "scripted")
+		w.env.Toolchain = &fakeToolchain{err: broken}
+		w.env.BaseToolchain = base(launch.Toolchain{}, errors.New("base broken"))
+		if _, err := w.env.Prepare(context.Background(), w.request()); !errors.Is(err, launch.ErrToolchain) {
+			t.Fatalf("err = %v, want the original toolchain error", err)
+		}
+	})
+	t.Run("other errors do not fall back", func(t *testing.T) {
+		w := newWorld(t, "scripted")
+		w.env.Toolchain = &fakeToolchain{err: errors.New("disk on fire")}
+		w.env.BaseToolchain = base(launch.Toolchain{Path: []string{"/base/bin"}}, nil)
+		if _, err := w.env.Prepare(context.Background(), w.request()); err == nil || !strings.Contains(err.Error(), "disk on fire") {
+			t.Fatalf("err = %v, want the original error", err)
+		}
+	})
 }
