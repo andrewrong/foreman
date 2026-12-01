@@ -25,7 +25,7 @@ func ob19(res []recover.ObResult) recover.ObResult {
 // is not served and its report lists every gap with a pasteable [[ci]]; once the
 // rows cover them it is served; afterwards a new CI job only warns (the project
 // keeps being served); a workflow file that does not parse only warns.
-func TestOnboardingCIGate(t *testing.T) {
+func TestOnboardingCiGate(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
 	o := &recover.Onboarding{DB: e.k.DB, Clock: e.clk}

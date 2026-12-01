@@ -14,7 +14,7 @@ import (
 // test:onboarding-ci-grandfather (D-192): a project whose latest onboarding
 // check had no failure when OB-19 arrives is marked as onboarded; one with a
 // failure, or never checked, is not.
-func TestOnboardingCIGrandfather(t *testing.T) {
+func TestOnboardingCiGrandfather(t *testing.T) {
 	full, err := FS(Global)
 	if err != nil {
 		t.Fatal(err)
