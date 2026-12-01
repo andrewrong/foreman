@@ -271,7 +271,9 @@ func TestKeeperDeploysByDiffSinceLive(t *testing.T) {
 	s := r.service("svc", func(s *services.Service) { s.DeployPaths = []string{"src/"} })
 	ctx := context.Background()
 	r.commit("ok")
-	one(t, r.dep.Deploy(ctx, []*services.Service{s}, "", true))
+	if res := one(t, r.dep.Deploy(ctx, []*services.Service{s}, "", true)); res.Result != ResultOK {
+		t.Fatalf("first deploy: %+v", res)
+	}
 	live := CurrentSHA(s)
 	r.commit("ok", "docs/a.md")
 	res := one(t, r.dep.Deploy(ctx, []*services.Service{s}, "", false))
@@ -375,9 +377,13 @@ func TestKeeperStopGracePerService(t *testing.T) {
 		s.StopGraceS = "20s"
 	})
 	r.commit("ok")
-	one(t, r.dep.Deploy(context.Background(), []*services.Service{svc}, "", true))
+	if res := one(t, r.dep.Deploy(context.Background(), []*services.Service{svc}, "", true)); res.Result != ResultOK {
+		t.Fatalf("first deploy: %+v", res)
+	}
 	r.commit("ok", "n1")
-	one(t, r.dep.Deploy(context.Background(), []*services.Service{svc}, "", true))
+	if res := one(t, r.dep.Deploy(context.Background(), []*services.Service{svc}, "", true)); res.Result != ResultOK {
+		t.Fatalf("second deploy: %+v", res)
+	}
 	if _, err := os.Stat(marker); err != nil {
 		t.Fatalf("the old process was killed before it handled SIGTERM: %v", err)
 	}
@@ -397,18 +403,25 @@ func TestKeeperStatusShowsLiveVsMerged(t *testing.T) {
 		t.Fatalf("nothing deployed yet: %s", st)
 	}
 	r.commit("ok")
-	one(t, r.dep.Deploy(ctx, m2list(m), "", true))
+	if res := one(t, r.dep.Deploy(ctx, m2list(m), "", true)); res.Result != ResultOK {
+		t.Fatalf("first deploy: %+v", res)
+	}
 	if st := StatusText(r.home, m); !strings.Contains(st, "已上线") {
 		t.Fatalf("at the head: %s", st)
 	}
 	r.commit("ok", "docs/a.md") // merged, but not something that deploys the service
-	one(t, r.dep.Deploy(ctx, m2list(m), "", false))
+	if res := one(t, r.dep.Deploy(ctx, m2list(m), "", false)); res.Result != ResultSkipped || res.Retry {
+		t.Fatalf("a docs-only merge deployed or waits: %+v", res)
+	}
 	if st := StatusText(r.home, m); !strings.Contains(st, "已上线") {
 		t.Fatalf("a docs-only merge is not unlaunched work: %s", st)
 	}
 	r.commit("ok", "src/x.go")
 	r.commit("ok", "src/y.go")
-	one(t, r.dep.Deploy(ctx, m2list(m), "", false)) // outside the window: fetched, not deployed
+	// outside the window: fetched, not deployed
+	if res := one(t, r.dep.Deploy(ctx, m2list(m), "", false)); res.Result != ResultSkipped || !res.Retry {
+		t.Fatalf("outside the window: %+v", res)
+	}
 	if st := StatusText(r.home, m); !strings.Contains(st, "已合并未上线（落后 3 个提交）") {
 		t.Fatalf("merged but not live: %s", st)
 	}
