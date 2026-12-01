@@ -15,11 +15,15 @@ var shaRE = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
 // sandboxed process that must be able to write its working tree and .git
 // (L0). dst must not exist and must lie outside the integration directory.
 //
-// The checkout is a hardened "clone --shared --no-checkout" of the
-// integration directory (cwd outside dst) followed by a hardened
-// "checkout --detach"; both run before any sandbox starts. The objects are
-// borrowed through alternates, so the sandbox needs read access to the
-// integration directory only, which stays denyWrite (D-045, D-056).
+// The checkout is a hardened "clone --local --no-hardlinks --no-checkout" of
+// the integration directory (cwd outside dst) followed by a hardened
+// "checkout --detach"; both run before any sandbox starts. The integration
+// directory's own objects are copied (not linked: the sandbox may write dst,
+// never the integration directory), and its alternates file, which names the
+// mirror's objects, is copied with them. So the checkout reads everything
+// through its own objects and the mirror's objects, the only object store the
+// sandbox may read (access.yaml R0); the integration directory stays
+// unreadable and denyWrite (D-045, D-056).
 // foremand must not run git inside dst once the sandboxed process has been
 // given the directory: its .git/config is then untrusted.
 func (d *Dir) ExportCheckout(ctx context.Context, headSHA, dst string) error {
@@ -38,7 +42,7 @@ func (d *Dir) ExportCheckout(ctx context.Context, headSHA, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return err
 	}
-	if _, err := d.r.Run(ctx, "", "clone", "--shared", "--no-checkout", "--quiet", "--", d.Path, dst); err != nil {
+	if _, err := d.r.Run(ctx, "", "clone", "--local", "--no-hardlinks", "--no-checkout", "--quiet", "--", d.Path, dst); err != nil {
 		return err
 	}
 	_, err := d.r.Run(ctx, dst, "checkout", "--quiet", "--detach", headSHA)
