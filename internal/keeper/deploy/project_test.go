@@ -415,3 +415,57 @@ func TestKeeperStatusShowsLiveVsMerged(t *testing.T) {
 }
 
 func m2list(m map[string]*services.Service) []*services.Service { return sorted(m) }
+
+// test:keeper-share-build-needs-same-build (D-171): share_build shares a build
+// only between services that build the same way.
+func TestKeeperShareBuildNeedsSameBuild(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	a := r.service("a", func(s *services.Service) { s.ShareBuild = true })
+	b := r.service("b", func(s *services.Service) {
+		s.ShareBuild = true
+		s.Build = append(append([]string{}, s.Build...), "other")
+	})
+	c := r.service("c", func(s *services.Service) { s.ShareBuild = true })
+	r.commit("ok")
+	r.dep.Deploy(context.Background(), []*services.Service{a, b, c}, "", true)
+	if got := r.builds(); got != 2 {
+		t.Fatalf("builds = %d, want 2 (a and c share, b builds on its own)", got)
+	}
+}
+
+// A failed migration is shared within a batch only: after the owner fixed the
+// cause, deploying the same commit again runs the migration again.
+func TestKeeperMigrationRetriedInNextBatch(t *testing.T) {
+	t.Parallel()
+	m := newMigrationRig(t)
+	m.commit("ok")
+	m.deploy(true)
+	m.commit("ok", "migrations/0002.sql")
+	if err := os.WriteFile(m.failFlag, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.deploy(false)
+	_ = os.Remove(m.failFlag)
+	for _, res := range m.deploy(true) {
+		if res.Result != ResultOK {
+			t.Fatalf("after the fix: %+v", res)
+		}
+	}
+}
+
+// The exclusive refusal comes before the migration: the database must not
+// change for a switch that will not happen.
+func TestKeeperExclusiveRefusesBeforeMigrating(t *testing.T) {
+	t.Parallel()
+	m := newMigrationRig(t)
+	foreign := newFakeSvc(t)
+	m.a.Exclusive, m.a.Health = true, "http://"+foreign.addr()+"/health"
+	m.commit("ok")
+	if res := one(t, m.dep.Deploy(context.Background(), []*services.Service{m.a}, "", true)); res.Result != ResultFailed {
+		t.Fatalf("%+v", res)
+	}
+	if m.runs() != 0 {
+		t.Fatal("the migration ran although the switch was refused")
+	}
+}

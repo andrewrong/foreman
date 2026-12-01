@@ -124,6 +124,7 @@ func (d *Deployer) Deploy(ctx context.Context, svcs []*services.Service, sha str
 	if d.built == nil {
 		d.built, d.cooldown = map[string]string{}, map[string]time.Time{}
 	}
+	d.forgetFailedMigrations() // a failure is shared within one batch only: the owner may have fixed the cause
 	var out []Result
 	for _, s := range svcs {
 		start := d.Clock.Now()
@@ -209,7 +210,7 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 			d.resume(ctx, s)
 		}
 	}()
-	if err := d.finalWait(ctx, s, &drained); errors.Is(err, errDrainTimeout) {
+	if err := d.finalWait(ctx, s, &drained, manual); errors.Is(err, errDrainTimeout) {
 		return fail("等了 %g 小时服务仍未排空，放弃本次部署并让服务恢复正常工作；下次合并或 foreman deploy %s 会再试", DrainMax.Hours(), s.Name)
 	} else if err != nil {
 		return fail("%v", err)
@@ -248,12 +249,13 @@ func (d *Deployer) beforeDrain(ctx context.Context, s *services.Service, res Res
 // beforeSwitch runs the migration (a failure also cools the service down) and
 // refuses a switch beside a foreign instance of the service.
 func (d *Deployer) beforeSwitch(ctx context.Context, s *services.Service, from, sha string) error {
+	// Refuse before the migration: a database must not change for a switch that will not happen.
+	if why := d.foreignProcess(ctx, s); why != "" {
+		return errors.New(why)
+	}
 	if err := d.migrateStep(ctx, s, from, sha); err != nil {
 		d.cooldown[s.Name] = d.Clock.Now().Add(Cooldown)
 		return err
-	}
-	if why := d.foreignProcess(ctx, s); why != "" {
-		return errors.New(why)
 	}
 	return nil
 }
@@ -265,6 +267,10 @@ func (d *Deployer) beforeSwitch(ctx context.Context, s *services.Service, from, 
 func (d *Deployer) preChecks(ctx context.Context, s *services.Service, res Result, sha string, manual bool) (r Result, stop bool, err error) {
 	if manual {
 		return res, false, nil
+	}
+	if sha == res.From {
+		res.Result, res.Detail = ResultSkipped, "已是当前版本"
+		return res, true, nil
 	}
 	if why := d.notAffected(ctx, s, res.From, sha); why != "" {
 		res.Result, res.Detail = ResultSkipped, why
@@ -288,14 +294,17 @@ func (d *Deployer) preChecks(ctx context.Context, s *services.Service, res Resul
 // build1 builds the checked-out commit, once per commit for services with
 // share_build.
 func (d *Deployer) build1(ctx context.Context, s *services.Service, sha string) error {
-	if s.ShareBuild && d.built[s.Repo] == sha {
+	// The key holds the build argv: two services of one repository that build
+	// differently (pyside's uv sync, the Go binary) must not take each other's output.
+	key := s.Repo + "\x00" + strings.Join(s.Build, "\x00")
+	if s.ShareBuild && d.built[key] == sha {
 		return nil
 	}
-	delete(d.built, s.Repo)
+	delete(d.built, key)
 	if err := d.build(ctx, s); err != nil {
 		return err
 	}
-	d.built[s.Repo] = sha
+	d.built[key] = sha
 	return nil
 }
 

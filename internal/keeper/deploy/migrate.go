@@ -51,6 +51,29 @@ func (d *Deployer) migrateStep(ctx context.Context, s *services.Service, from, s
 	return nil
 }
 
+// forgetFailedMigrations drops the failures, keeps the successes: a failed
+// migration is not run again by the services of the same batch, but the next
+// batch (the owner fixed the cause and deployed again) runs it afresh.
+func (d *Deployer) forgetFailedMigrations() {
+	for k, err := range d.migrated {
+		if err != nil {
+			delete(d.migrated, k)
+		}
+	}
+}
+
+// Refresh fetches the build workspace of repo, if there is one, so that
+// `foreman status` compares the live version with what was just merged even
+// when no deploy runs (deploy = owner, cooldown, a deferred wait).
+func (d *Deployer) Refresh(ctx context.Context, repo string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	dir := d.workspaceDir(repo)
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+		_, _ = git(ctx, dir, "fetch", "--prune", "origin")
+	}
+}
+
 // runIn runs argv (with {sha} expanded) in dir with the service's own env, the
 // KEEPER_* variables and KEEPER_SHA. The keeper reads no secret: a command that
 // needs one names the file itself (a shell sourcing $KEEPER_SECRETS/...). The

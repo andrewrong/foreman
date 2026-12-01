@@ -415,6 +415,9 @@ tests:
 - name: test:keeper-self-declared-over-http
   covers:
   - D-140
+- name: test:keeper-share-build-needs-same-build
+  covers:
+  - D-171
 - name: test:keeper-shares-build
   covers:
   - D-136

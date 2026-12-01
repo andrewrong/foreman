@@ -35,7 +35,7 @@ declaration:
     - { key: stop_grace, rule: "新增：停旧进程时 SIGTERM 之后到 SIGKILL 的等待，默认 30s；服务自己的排空更久时（scheduler 30s 排空 + 5s 取消）必须写大于它的值" }
     - { key: busy_exit, rule: "新增：busy_check 哪些退出码表示忙，默认 [75]；其余非 0 仍是检查本身失败" }
     - { key: busy_max, rule: "新增：自动部署等待服务空闲的上限，默认 12h；自动部署遇忙不在 keeper 循环里等，而是延后重试（见 deploy.defer）；owner 手动部署仍在原地等" }
-    - { key: ci_workflows, rule: "新增：工作流名列表；目标提交上每个工作流的最新一次运行都成功才部署（缺失算未完成）；不写则只有从分支部署的服务（foreman）按 test 工作流判定，其余不看 CI" }
+    - { key: ci_workflows, rule: "新增：工作流名列表；目标提交上每个工作流的最新一次运行都成功才部署（缺失算未完成）；只能列在目标提交上必定会运行的工作流（带路径过滤的工作流在头提交没改对应路径时没有运行，会被读作缺失而一直等到期）；不写则只有从分支部署的服务（foreman）按 test 工作流判定，其余不看 CI" }
     - { key: migrate, rule: "新增：argv，在构建工作区（已在目标提交、已构建）执行的数据库迁移命令，环境含服务的 env 与 KEEPER_SERVICE/KEEPER_SERVICE_DIR/KEEPER_SECRETS/KEEPER_SHA/KEEPER_WORKSPACE；argv 里的 {sha}、{workspace} 被替换；keeper 不读密钥——命令需要密钥时自己引用 $KEEPER_SECRETS 下的文件；与 deploy_hold_paths 互斥" }
     - { key: migrate_paths, rule: "新增：自上线版本以来这些路径有改动才执行 migrate，默认 [migrations/]；无法判断（还没有上线版本、上线提交不在工作区）按有改动处理" }
     - { key: migrate_timeout, rule: "新增：migrate 的时限，默认 10m" }
@@ -104,7 +104,7 @@ migration:
   order: [foreman, optdesk-serve, optdesk-scheduler, optdesk-pyside]
   per_service: "owner 把 crew 那边该服务设为 deploy=owner 并停止 crew 看护后，keeper 接管同一服务目录与 current；每切一个观察一天"
   first_deploy: "每个服务在 keeper 下的第一次部署由 owner 执行 foreman deploy <服务>"
-  optdesk: "D-171：optdesk 的 serve、scheduler、pyside 用新服务目录（<FOREMAN_HOME>/services/<名>），不碰 crew 的目录，回退只需停 keeper 的、重新启动 crew 的；交接时 crew 的实例必须先停（crew cap --apply <服务> stop，同时把 optdesk 从 projects/optdesk.toml 的 [deploy] 去掉），再由 owner 执行 foreman deploy <服务>；exclusive = true 在 crew 的进程仍在应答时拒绝切换"
+  optdesk: "D-171：与上面“接管同一服务目录”不同，optdesk 的 serve、scheduler、pyside 在 keeper 下用新服务目录（<FOREMAN_HOME>/services/<名>），不碰 crew 的目录，回退只需停 keeper 的、让 crew 重新启动；交接时 crew 的实例必须先停（crew cap <服务> stop --apply，写停止记录，crew 的自动部署因此跳过该服务），再由 owner 执行 foreman deploy <服务>；exclusive = true 在 crew 的进程仍在应答时拒绝切换（先于迁移）。回退：keeper 停服务，crew cap <服务> restart --apply 解除停止并启动"
 
 permissions:
   - "keeper 不读密钥内容，不改 env 文件；数据库迁移只执行服务声明的 migrate 命令（D-171，owner 2026-12-01 决定：合并后自动迁移，取代“迁移永远留给 owner”）。命令需要的管理员 DSN 放在 owner 创建的 0600 文件里，由命令自己引用，keeper 只传路径"

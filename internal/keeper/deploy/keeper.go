@@ -208,11 +208,18 @@ func (k *Keeper) handle(ctx context.Context, r Request, m map[string]*services.S
 		return
 	}
 	var auto []*services.Service
+	k.Dep.Refresh(ctx, r.Repo)
 	for _, s := range all {
 		if s.Repo != r.Repo {
 			continue
 		}
 		dec, hits := s.Decide(r.Files)
+		if dec == services.Skip && s.Deploy == "auto" && len(s.DeployPaths) > 0 {
+			// The merge itself touched nothing that deploys the service, but the head may
+			// carry an earlier merge that was waiting or failed: the diff since the live
+			// version decides (Deployer.notAffected), not this request's files.
+			dec = services.Auto
+		}
 		if len(r.Files) == 0 && s.Deploy == "auto" && len(s.DeployHoldPaths) > 0 {
 			dec, hits = services.Hold, []string{"（改动的文件未知）"} // cannot rule the hold paths out
 		}
