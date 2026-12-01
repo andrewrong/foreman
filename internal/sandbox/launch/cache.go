@@ -83,7 +83,7 @@ func flock(path string, how int) (func(), error) {
 // GOCACHE is a private overlay directory over the read-only base (empty when
 // the base is not served), a uv cache is a private tree that links into the
 // version (uvFarm), with archive-v0 linked; a session checkout outlives the run
-// dir, so the .venv of an earlier Run whose links dangle is removed first (D-184)
+// dir, so a .venv linking into the farm of another Run is removed first (D-184)
 // and archive-v0 is cloned when that fails; and any other cache is a clone.
 // Without a lease or warm cache (or with noClone) every cache is an empty private directory, and a
 // failed preparation leaves one too: a run must never fail because of its
@@ -159,15 +159,15 @@ func CloneTree(src, dst string) error {
 }
 
 // uvLinkable reports whether the uv cache made from src links archive-v0:
-// the checkout dies with the run dir, or the stale .venv directories of a
-// session checkout were dropped (D-184). Only a uv cache is asked.
+// the checkout dies with the run dir, or the .venv directories of a
+// session checkout that link into another Run's farm were dropped (D-184). Only a uv cache is asked.
 func uvLinkable(pol policy.Policy, src string) bool {
 	return isUvCache(src) && (repoInRunTmp(pol) || sessionVenvsReady(pol.SessionRepo()))
 }
 
 // repoInRunTmp reports whether the checkout of pol lies inside the run
 // directory: it is then deleted with it, together with any .venv linking into
-// the uv cache there. A session checkout outlives the Run: its stale .venv is
+// the uv cache there. A session checkout outlives the Run: a .venv of another Run is
 // dropped before the cache links (D-184, D-178 ⑥).
 func repoInRunTmp(pol policy.Policy) bool {
 	repo, tmp := pol.SessionRepo(), pol.RunTmp()

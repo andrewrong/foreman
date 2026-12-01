@@ -1,37 +1,40 @@
 package launch
 
 import (
-	"context"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 // D-184: a session checkout outlives the run dir, and so does its uv-built
-// .venv, whose files link into the private uv cache of the Run that built it.
-// Before a Run links its own farm (archive-v0 linked, UV_LINK_MODE=symlink) the
-// links of such a .venv that no longer resolve are removed with the .venv, so
-// that `uv sync` rebuilds it from the warm cache instead of reporting
-// "Checked N packages" and leaving a venv that cannot import. Nothing here may
-// fail a Run: when a stale .venv cannot be removed the Run clones archive-v0 as
-// before (D-178 ⑥).
+// .venv, whose files link into the private uv cache (archive-v0 farm) of the Run
+// that built it. Before a Run links its own farm (archive-v0 linked,
+// UV_LINK_MODE=symlink) every uv .venv of the checkout that links into a farm
+// of another Run is removed, so that `uv sync` rebuilds it from the warm cache
+// instead of reporting "Checked N packages" and leaving a venv that cannot
+// import. Whether such a link still resolves is not asked: the policy of this
+// Run does not necessarily allow reading the other Run's directory. Nothing here
+// may fail a Run: whatever cannot be judged (a bound reached, a read error, a
+// farm whose Run is still alive) or removed sends the Run back to a cloned
+// archive-v0 (D-178 6).
 const (
-	venvScanDepth   = 3   // directories below the checkout root that may hold a uv project
-	venvScanDirs    = 400 // directories read when looking for uv projects
-	venvScanEntries = 4000
-	venvScanLinks   = 200
-	venvGitTimeout  = 10 * time.Second
+	venvScanDepth   = 3    // directories below the checkout root that may hold a uv project
+	venvScanDirs    = 2000 // directories read when looking for uv projects
+	venvScanEntries = 40000
 	venvName        = ".venv"
+	farmDir         = "/" + uvLinked + "/"
 )
 
-// sessionVenvsReady drops the stale uv-built .venv directories of the checkout
-// and reports whether a linked farm is safe: false when one could not be
-// judged or removed. An empty checkout (no session repo) has none.
+var errVenvBound = errors.New("scan bound reached")
+
+// sessionVenvsReady drops the uv-built .venv directories of the checkout that
+// link into the farm of another Run and reports whether a linked farm is safe:
+// false when anything could not be judged or removed. An empty checkout (no
+// session repo) has none.
 func sessionVenvsReady(repo string) bool {
 	if repo == "" {
 		return true
@@ -41,41 +44,59 @@ func sessionVenvsReady(repo string) bool {
 		return true // no checkout to protect
 	}
 	defer root.Close()
-	ready := true
-	for _, rel := range uvProjectVenvs(root) {
-		stale, err := venvStale(root, repo, rel)
-		if err != nil || !stale {
-			if err != nil {
-				slog.Warn("session .venv not checked: uv cache is cloned", "venv", rel, "err", err)
-				ready = false
-			}
+	venvs, err := uvProjectVenvs(root)
+	ready := err == nil
+	if err != nil {
+		slog.Warn("session checkout not fully scanned for .venv: uv cache is cloned", "err", err)
+	}
+	for _, rel := range venvs {
+		owners, err := venvFarmOwners(root, repo, rel)
+		if err != nil {
+			slog.Warn("session .venv not judged: uv cache is cloned", "venv", rel, "err", err)
+			ready = false
 			continue
 		}
-		if tracked, err := gitTracked(repo, rel); err != nil || tracked {
-			slog.Warn("session .venv is tracked or git is unusable: uv cache is cloned", "venv", rel, "err", err)
+		if len(owners) == 0 {
+			continue
+		}
+		if dir, busy := liveOwner(owners); busy {
+			slog.Warn("session .venv links into the farm of a Run still alive or unreadable: uv cache is cloned", "venv", rel, "run_dir", dir)
 			ready = false
 			continue
 		}
 		if err := root.RemoveAll(rel); err != nil {
-			slog.Warn("stale session .venv not removed: uv cache is cloned", "venv", rel, "err", err)
+			slog.Warn("session .venv not removed: uv cache is cloned", "venv", rel, "err", err)
 			ready = false
 		}
 	}
 	return ready
 }
 
+// liveOwner reports the first run directory in owners whose detached session is
+// alive, or whose pid.json cannot be read (then it cannot be told).
+func liveOwner(owners []string) (string, bool) {
+	for _, dir := range owners {
+		pf, ok, err := ReadPidFile(dir)
+		if err != nil || (ok && pf.Alive()) {
+			return dir, true
+		}
+	}
+	return "", false
+}
+
 // uvProjectVenvs lists, relative to root, the .venv directories that sit beside
 // a uv.lock or pyproject.toml, are real directories reached through real
 // directories only, and hold a pyvenv.cfg. The scan is bounded in depth and
-// size and never follows a link.
-func uvProjectVenvs(root *os.Root) []string {
+// size and never follows a link; a bound reached or a directory that cannot be
+// read is an error (the result then is partial).
+func uvProjectVenvs(root *os.Root) ([]string, error) {
 	var out []string
 	queue, seen := []string{"."}, 0
 	for depth := 0; depth <= venvScanDepth && len(queue) > 0; depth++ {
 		var next []string
 		for _, dir := range queue {
 			if seen++; seen > venvScanDirs {
-				return out
+				return out, errVenvBound
 			}
 			if venvBeside(root, dir) {
 				out = append(out, path.Join(dir, venvName))
@@ -85,7 +106,7 @@ func uvProjectVenvs(root *os.Root) []string {
 			}
 			ents, err := fs.ReadDir(root.FS(), dir)
 			if err != nil {
-				continue
+				return out, err
 			}
 			for _, e := range ents {
 				switch n := e.Name(); {
@@ -97,7 +118,7 @@ func uvProjectVenvs(root *os.Root) []string {
 		}
 		queue = next
 	}
-	return out
+	return out, nil
 }
 
 // venvBeside reports whether dir holds a uv project and a real .venv.
@@ -119,68 +140,53 @@ func venvBeside(root *os.Root, dir string) bool {
 	return err == nil && cfg.Mode().IsRegular()
 }
 
-// venvStale reports whether a link in the site-packages of the .venv at rel no
-// longer resolves, the mark of a venv built against a cache that is gone. A
-// venv of real files (the clone mode of before D-184) and one linking into a
-// farm that still exists (a reused run dir, the Run's own cache) are not stale.
-// Only the first venvScanLinks links of the first venvScanEntries entries are
-// looked at: every link of one venv points into the same farm.
-func venvStale(root *os.Root, repo, rel string) (bool, error) {
+// venvFarmOwners returns the run directories whose uv farm the links in the
+// site-packages of the .venv at rel point into: the directory holding the
+// "<cache>/archive-v0" a link target names. A .venv without such a link (real
+// files of the clone mode before D-184, links elsewhere) has none. Looking at
+// the whole tree is bounded by venvScanEntries; a bound reached or an entry that
+// cannot be read is an error.
+func venvFarmOwners(root *os.Root, repo, rel string) ([]string, error) {
 	venv, err := root.OpenRoot(rel)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	defer venv.Close()
 	libs, err := fs.Glob(venv.FS(), "lib/python*/site-packages")
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	entries, links, stale := 0, 0, false
+	entries, set := 0, map[string]bool{}
 	for _, sp := range libs {
-		_ = fs.WalkDir(venv.FS(), sp, func(p string, d fs.DirEntry, err error) error {
+		err := fs.WalkDir(venv.FS(), sp, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
-				return nil
+				return err
 			}
-			if entries++; entries > venvScanEntries || links >= venvScanLinks || stale {
-				return fs.SkipAll
+			if entries++; entries > venvScanEntries {
+				return errVenvBound
 			}
 			if d.Type()&fs.ModeSymlink == 0 {
 				return nil
 			}
-			links++
 			tgt, err := venv.Readlink(p)
 			if err != nil {
-				return nil
+				return err
 			}
 			if !filepath.IsAbs(tgt) {
 				tgt = filepath.Join(repo, rel, path.Dir(p), tgt)
 			}
-			if _, err := os.Stat(tgt); err != nil && os.IsNotExist(err) {
-				stale = true
+			if i := strings.Index(tgt, farmDir); i >= 0 {
+				set[filepath.Dir(tgt[:i])] = true // <run dir>/<cache name>/archive-v0/...
 			}
 			return nil
 		})
+		if err != nil {
+			return nil, err
+		}
 	}
-	return stale, nil
-}
-
-// gitTracked reports whether the index of the checkout lists anything at rel.
-// git runs outside the sandbox on a checkout the session controls, so the
-// config keys that make it run programs are overridden and the global and
-// system config are not read.
-func gitTracked(repo, rel string) (bool, error) {
-	git, err := exec.LookPath("git")
-	if err != nil {
-		return false, err
+	out := make([]string, 0, len(set))
+	for d := range set {
+		out = append(out, d)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), venvGitTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, git, "-C", repo, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
-		"ls-files", "-z", "--cached", "--", ":(literal)"+rel)
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_OPTIONAL_LOCKS=0")
-	out, err := cmd.Output()
-	if err != nil {
-		return false, err
-	}
-	return strings.TrimSpace(string(out)) != "", nil
+	return out, nil
 }
