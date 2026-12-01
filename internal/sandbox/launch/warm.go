@@ -153,6 +153,9 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 	if err := saveLangHashes(root, next); err != nil {
 		return WarmResult{}, err
 	}
+	if err := writeDepInputs(root, w.Src, w.Langs); err != nil {
+		return WarmResult{}, err
+	}
 	for name, data := range map[string]string{warmFormatName: warmFormat, langFailedName: strings.Join(langFailed, "\n"), warmCommitName: w.Commit} {
 		if err := writeFileAtomic(filepath.Join(root, name), []byte(data)); err != nil {
 			return WarmResult{}, err
@@ -208,9 +211,6 @@ func swapIn(master, stage string) error {
 	name := versionPrefix + strings.TrimPrefix(filepath.Base(stage), ".staging-")
 	if err := os.Rename(stage, filepath.Join(master, name)); err != nil {
 		return err
-	}
-	if f, err := os.OpenFile(filepath.Join(master, name, leaseName), os.O_RDONLY|os.O_CREATE, 0o600); err == nil {
-		f.Close()
 	}
 	unlock, err := flock(filepath.Join(master, swapLockName), syscall.LOCK_EX)
 	if err != nil {

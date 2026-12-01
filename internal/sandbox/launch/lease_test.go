@@ -189,7 +189,7 @@ func TestRetryMarkerPlantedBySessionIsIgnored(t *testing.T) {
 				t.Fatalf("planted %q: leased %v, want the live version", planted, l)
 			}
 			l.Close()
-			if exists(filepath.Join(outside, leaseName)) {
+			if exists(filepath.Join(outside, ".leases")) {
 				t.Fatalf("planted %q: a lease file was created outside the project cache", planted)
 			}
 		}
@@ -227,7 +227,7 @@ func TestLeaseVersionRejectsNamesThatAreNotVersionDirectories(t *testing.T) {
 			t.Errorf("LeaseVersion(%q) succeeded", name)
 		}
 	}
-	if exists(filepath.Join(outside, leaseName)) || exists(filepath.Join(e.master, "v-none")) {
+	if exists(filepath.Join(outside, ".leases")) || exists(filepath.Join(e.master, "v-none")) {
 		t.Error("a rejected name still created files")
 	}
 }
@@ -283,5 +283,51 @@ func TestStaleFarmLinkRemovalLeavesTargetAlone(t *testing.T) {
 	dropStaleFarms(pol)
 	if !exists(keep) {
 		t.Fatal("dropStaleFarms removed the target of a planted link")
+	}
+}
+
+// TestLeaseFileIsOutsideTheReadableVersion: D-178 ③, nothing inside a version
+// (readable by sessions) is a lock a session could hold exclusively; a lock held
+// on a lease file by someone else makes the launch fail within bounded retries
+// (the Run then starts with empty caches), and a removed version's lease file is
+// deleted with it.
+func TestLeaseFileIsOutsideTheReadableVersion(t *testing.T) {
+	t.Parallel()
+	e := newCacheEnv(t)
+	publish(t, e.master, "1")
+	v1, _ := LiveVersion(e.master)
+	l, err := LeaseVersion(e.master, v1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publish(t, e.master, "2") // v1 is no longer live
+	v2, _ := LiveVersion(e.master)
+	for _, p := range []string{filepath.Join(l.Dir, ".lease"), filepath.Join(e.master, v2, ".lease")} {
+		if exists(p) {
+			t.Errorf("lease file %s is inside a version a session can read", p)
+		}
+	}
+	if !exists(filepath.Join(e.master, leasesDirName, v1)) {
+		t.Error("no lease file under master/.leases")
+	}
+	// A holder of an exclusive lock on the lease file: the launch gives up.
+	f, err := openLeaseFile(e.master, v2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	if l2, err := LeaseVersion(e.master, v2); err == nil {
+		l2.Close()
+		t.Error("leased a version whose lease file is held exclusively")
+	}
+	f.Close()
+	l.Close() // v-1 is not live and now unleased: removed with its lease file
+	if exists(filepath.Join(e.master, v1)) || exists(filepath.Join(e.master, leasesDirName, v1)) {
+		t.Error("removed version left its directory or lease file")
+	}
+	if _, err := LeaseVersion(e.master, v1); err == nil {
+		t.Error("a removed version was leased")
 	}
 }

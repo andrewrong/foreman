@@ -109,9 +109,13 @@ func TestAcceptRealWarmCache(t *testing.T) {
 		{"go test", ".", []string{"go", "test", "-count=1", "./internal/clock/...", "./internal/symbol/..."}},
 		{"golangci-lint", ".", []string{"golangci-lint", "run", "./internal/clock/..."}},
 		{"pnpm install", "web", []string{"pnpm", "install", "--offline", "--frozen-lockfile", "--ignore-scripts"}},
-		{"uv sync pyside plain cache", "pyside", []string{"sh", "-c", "cp -R " + master + "/v-0/uv \"$TMPDIR/plainuv\" && UV_CACHE_DIR=\"$TMPDIR/plainuv\" uv sync --offline --frozen"}},
 		{"uv sync pyside", "pyside", []string{"uv", "sync", "--offline", "--frozen"}},
-		{"uv sync valuation plain cache", "tools/compute-golden/valuation", []string{"sh", "-c", "cp -R " + master + "/v-0/uv \"$TMPDIR/plainuv\" && UV_CACHE_DIR=\"$TMPDIR/plainuv\" uv sync --offline --frozen"}},
+		// The installed .venv links into the shared warm cache: a write through it
+		// must fail, not reach the shared file.
+		{"uv sync pyside, write through venv", "pyside", []string{"sh", "-c", `uv sync --offline --frozen || exit 1
+f=$(find .venv/lib -name METADATA -path '*dist-info*' | head -1)
+[ -n "$f" ] || exit 2
+if (echo x >> "$f") 2>/dev/null; then exit 3; fi`}},
 		{"uv sync valuation", "tools/compute-golden/valuation", []string{"uv", "sync", "--offline", "--frozen"}},
 	}
 	only := os.Getenv("FOREMAN_TEST_ACCEPT_ONLY")
@@ -122,6 +126,9 @@ func TestAcceptRealWarmCache(t *testing.T) {
 		r := newRun(strings.ReplaceAll(c.name, " ", "-"))
 		code, out := exec(r, c.dir, c.argv...)
 		report(c.name, r, code, out)
+		if n := countFiles(master); n-before > 12 || before-n > 0 {
+			t.Errorf("%s changed the project cache: %d -> %d files", c.name, before, n)
+		}
 	}
 	if only != "" {
 		return

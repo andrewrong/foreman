@@ -7,20 +7,52 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // D-178: master/warm is a symbolic link to the live version directory
 // master/v-<id>. A warm-up builds a new version and repoints the link with one
 // atomic rename; a Run leases the version it resolved with a shared flock on
-// <version>/.lease that it holds until it ends, and a version is removed only
-// by a process that gets LOCK_EX|LOCK_NB on that file, so nothing a Run reads
-// ever changes under it. A detached session inherits the lock descriptor
-// (cmd.ExtraFiles survives exec), so the lease also outlives a foremand
-// restart and ends with the last process holding the descriptor.
+// master/.leases/<version> that it holds until it ends, and a version is removed
+// only by a process that gets LOCK_EX|LOCK_NB on that file, so nothing a Run
+// reads ever changes under it. The lease files sit beside, not inside, the
+// versions: a version is readable by sessions, and a session that could open
+// its lease file could lock it exclusively and block every launch. A detached
+// session inherits the lock descriptor (cmd.ExtraFiles survives exec), so the
+// lease also outlives a foremand restart and ends with the last process holding
+// the descriptor.
 const (
 	versionPrefix = "v-"
-	leaseName     = ".lease"
+	leasesDirName = ".leases"
+	// A lock is taken without blocking, tried leaseTries times leaseWait apart:
+	// removers hold it exclusively only for a rename.
+	leaseTries = 10
+	leaseWait  = 20 * time.Millisecond
 )
+
+// openLeaseFile opens (creating) the lease file of version name.
+func openLeaseFile(master, name string) (*os.File, error) {
+	dir := filepath.Join(master, leasesDirName)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	return os.OpenFile(filepath.Join(dir, name), os.O_RDONLY|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
+}
+
+// lockLease takes the lock how on f without blocking, retrying a bounded number
+// of times.
+func lockLease(f *os.File, how int) error {
+	var err error
+	for i := range leaseTries {
+		if i > 0 {
+			time.Sleep(leaseWait)
+		}
+		if err = syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB); err != syscall.EWOULDBLOCK {
+			return err
+		}
+	}
+	return err
+}
 
 // ErrNoWarm is returned by LeaseWarm when the project has no warm cache.
 var ErrNoWarm = errors.New("launch: no warm cache")
@@ -126,20 +158,17 @@ func LeaseVersion(master, name string) (*Lease, error) {
 	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
 		return nil, fmt.Errorf("launch: warm version %s is not a directory", name)
 	}
-	path := filepath.Join(dir, leaseName)
-	f, err := os.OpenFile(path, os.O_RDONLY|os.O_CREATE, 0o600)
+	f, err := openLeaseFile(master, name)
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
+	if err := lockLease(f, syscall.LOCK_SH); err != nil {
 		f.Close()
 		return nil, err
 	}
-	// A remover holds LOCK_EX while it deletes: when it let go, the file we
-	// opened may be gone. The lease is good only if the path still names it.
-	a, errA := f.Stat()
-	b, errB := os.Stat(path)
-	if errA != nil || errB != nil || !os.SameFile(a, b) {
+	// A remover holds LOCK_EX until its rename is done: once we hold the lock,
+	// the directory is either still there for good or gone.
+	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
 		f.Close()
 		return nil, fmt.Errorf("launch: warm version %s was removed", name)
 	}
@@ -152,16 +181,21 @@ func removeVersion(master, name string) {
 		return
 	}
 	dir := filepath.Join(master, name)
-	f, err := os.OpenFile(filepath.Join(dir, leaseName), os.O_RDONLY|os.O_CREATE, 0o600)
+	f, err := openLeaseFile(master, name)
 	if err != nil {
 		return
 	}
-	defer f.Close()
-	if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+	if lockLease(f, syscall.LOCK_EX) != nil {
+		f.Close()
 		return // a Run (or a detached session) still holds it
 	}
 	dead := filepath.Join(master, ".dead-"+name)
-	if os.Rename(dir, dead) == nil {
+	renamed := os.Rename(dir, dead) == nil
+	if renamed {
+		_ = os.Remove(filepath.Join(master, leasesDirName, name))
+	}
+	f.Close() // a launch waiting for the lock now finds the directory gone
+	if renamed {
 		removeAllWritable(dead)
 	}
 }
@@ -175,6 +209,14 @@ func pruneVersions(master string) {
 	for _, e := range entries {
 		if e.IsDir() && strings.HasPrefix(e.Name(), versionPrefix) {
 			removeVersion(master, e.Name())
+		}
+	}
+	// Lease files of versions that are gone (a launch that raced a removal).
+	if ls, err := os.ReadDir(filepath.Join(master, leasesDirName)); err == nil {
+		for _, e := range ls {
+			if !isDir(filepath.Join(master, e.Name())) {
+				_ = os.Remove(filepath.Join(master, leasesDirName, e.Name()))
+			}
 		}
 	}
 }

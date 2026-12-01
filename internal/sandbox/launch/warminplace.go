@@ -81,28 +81,27 @@ func writeFileAtomic(path string, data []byte) error {
 // langInputNames are the files of a language root that decide its caches.
 func langInputNames() []string {
 	return []string{"pnpm-lock.yaml", "package-lock.json", "yarn.lock", "npm-shrinkwrap.json", "package.json",
-		"uv.lock", "pyproject.toml", "requirements.txt", ".python-version", ".node-version", ".nvmrc", "mise.toml", ".tool-versions"}
+		"uv.lock", "pyproject.toml", "requirements.txt", ".python-version", ".node-version", ".nvmrc", "mise.toml", ".tool-versions",
+		"pnpm-workspace.yaml", ".npmrc"}
 }
 
 func langKey(l LangWarm) string { return l.Lang + " " + l.Dir }
 
-// langHash hashes the input files of the root; "" when it has none (never skipped).
+// langHash hashes what decides the caches of the root: its input files, the
+// toolchain files at the repository root, the warm commands and the cache
+// mapping (a changed command or toolchain must not keep the old caches). ""
+// when no input file exists or one cannot be read (never skipped).
 func langHash(src string, l LangWarm) string {
-	h := sha256.New()
-	found := false
-	for _, n := range langInputNames() {
-		b, err := os.ReadFile(filepath.Join(src, l.Dir, n))
-		if err != nil {
-			continue
-		}
-		found = true
-		h.Write([]byte(n + "\x00"))
-		h.Write(b)
-		h.Write([]byte{0})
-	}
-	if !found {
+	sum, found, ok := hashInputs(src, langInputFiles(l))
+	if !ok || !found {
 		return ""
 	}
+	h := sha256.New()
+	h.Write([]byte(sum))
+	cmds, _ := json.Marshal(l.Commands)
+	h.Write(cmds)
+	caches, _ := json.Marshal(l.Caches) // map keys are sorted
+	h.Write(caches)
 	return hex.EncodeToString(h.Sum(nil))
 }
 

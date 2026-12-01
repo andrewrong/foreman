@@ -16,7 +16,7 @@ func reserved() map[string]bool {
 		"PATH": true, "HOME": true, "TMPDIR": true, "LANG": true, "TERM": true,
 		"GOCACHE": true, "GOMODCACHE": true, "GOCACHEPROG": true, EnvGoCacheBase: true, "GOFLAGS": true, "GOPROXY": true, "GOMAXPROCS": true,
 		"CLAUDE_TMPDIR": true, "CLAUDE_CODE_TMPDIR": true, "TMPPREFIX": true,
-		"GIT_CONFIG_GLOBAL": true, "GIT_CONFIG_NOSYSTEM": true,
+		"GIT_CONFIG_GLOBAL": true, "GIT_CONFIG_NOSYSTEM": true, "UV_LINK_MODE": true,
 	}
 }
 

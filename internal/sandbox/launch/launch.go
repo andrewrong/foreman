@@ -175,7 +175,11 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 	if err := writePrivate(pol.GitConfigPath(), pol.GitConfig()); err != nil {
 		return Spec{}, err
 	}
-	env, err := mergeEnv(pol.Env(), io.ExtraEnv)
+	base := pol.Env()
+	if uvLinkedFarm(pol) {
+		base = append(base, uvLinkEnv) // reserved: an ExtraEnv entry of that name is refused
+	}
+	env, err := mergeEnv(base, io.ExtraEnv)
 	if err != nil {
 		return Spec{}, err
 	}

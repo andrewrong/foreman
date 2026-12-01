@@ -34,28 +34,34 @@ func writeProxy(t *testing.T, dir string) {
 	f.Close()
 }
 
-// TestAddDependencyInSrt: a session adds a module the warm cache lacks. The
-// shared GOMODCACHE is read-only, so it must use a private one.
+// TestAddDependencyInSrt: D-178 ④. While the checkout has the dependency
+// inputs the warm cache was built from, the module cache is read-only. Once the
+// session has changed go.mod, the next Run of the same directory gets a private
+// writable module cache by itself: go build downloads the module, with no
+// GOMODCACHE or other cache override (only the offline source of the module,
+// a file proxy, is added).
 func TestAddDependencyInSrt(t *testing.T) {
 	e := newAllowlistEnv(t)
+	const rootMod = "module example.invalid/hello\n\ngo 1.21\n" // the session checkout's go.mod
 	src := filepath.Join(e.root, "warmsrc")
-	mustWrite(t, filepath.Join(src, "go.mod"), "module example.test/sum\n\ngo 1.21\n")
-	mustWrite(t, filepath.Join(src, "sum.go"), "package sum\n")
-	mustWrite(t, filepath.Join(e.session, "sub/go.mod"), "module example.test/sub\n\ngo 1.21\n")
-	mustWrite(t, filepath.Join(e.session, "sub/a.go"), "package sub\n\nimport \"example.test/dep\"\n\nvar X = dep.One()\n")
+	mustWrite(t, filepath.Join(src, "go.mod"), rootMod)
+	mustWrite(t, filepath.Join(src, "main.go"), "package main\n\nfunc main() {}\n")
 	writeProxy(t, filepath.Join(e.session, "proxy"))
 	master := filepath.Join(e.home, "cache/p")
 	if res, err := launch.WarmCache(context.Background(), launch.Warm{Master: master, Src: src, Commit: "c1",
 		Path: filepath.Join(e.goRoot, "bin") + ":/usr/bin:/bin"}); err != nil || !res.Warmed {
 		t.Fatalf("warm = %+v, %v", res, err)
 	}
-	// Read-only GOMODCACHE: adding a module fails (the regression D-178 names).
-	if r := e.sh(`cd sub && GOPROXY="${GOPROXY%%,*},file://` + filepath.Join(e.session, "proxy") + `" GOSUMDB=off go get example.test/dep@v1.0.0`); r.code == 0 {
+	proxy := `GOSUMDB=off GOPROXY="${GOPROXY%%,*},file://` + filepath.Join(e.session, "proxy") + `"`
+	// Same inputs as the warm-up: shared and read-only, adding a module fails.
+	if r := e.sh(`export ` + proxy + ` && go get example.test/dep@v1.0.0`); r.code == 0 {
 		t.Fatalf("go get succeeded into the read-only module cache: %+v", r)
 	}
-	// The documented way: a private GOMODCACHE, the shared downloads as file proxy.
-	r := e.sh(`cd sub && export GOMODCACHE="$TMPDIR/m" GOSUMDB=off GOFLAGS="$GOFLAGS -mod=mod" GOPROXY="${GOPROXY%%,*},file://` + filepath.Join(e.session, "proxy") + `" && go get example.test/dep@v1.0.0 && go build ./... && echo BUILD_OK`)
+	// The session now declares the dependency (it cannot download it itself).
+	mustWrite(t, filepath.Join(e.session, "go.mod"), rootMod+"\nrequire example.test/dep v1.0.0\n")
+	mustWrite(t, filepath.Join(e.session, "dep.go"), "package main\n\nimport \"example.test/dep\"\n\nvar X = dep.One()\n")
+	r := e.sh(`export GOFLAGS="$GOFLAGS -mod=mod" ` + proxy + ` && go build ./... && echo BUILD_OK`)
 	if r.code != 0 || !strings.Contains(r.stdout, "BUILD_OK") {
-		t.Fatalf("adding a dependency with a private module cache = %+v", r)
+		t.Fatalf("building after a dependency change (private module cache expected) = %+v", r)
 	}
 }

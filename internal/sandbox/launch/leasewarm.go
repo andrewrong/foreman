@@ -71,14 +71,24 @@ func (l Launcher) leaseWarm(pol policy.Policy, noCache bool) (*Lease, policy.Pol
 		}
 	}
 	writeMarker(master, base, lease.Name)
-	return lease, pol.WithWarm(l.warmFor(lease))
+	return lease, pol.WithWarm(l.warmFor(pol, lease))
 }
 
-// warmFor describes what the Run may read in place from lease's version.
-func (l Launcher) warmFor(lease *Lease) policy.Warm {
+// warmFor describes what the Run may read in place from lease's version. A
+// cache is shared only while the checkout has the dependency inputs the warm
+// cache was built from (depsUnchanged) and the Run dir has no private copy of it
+// yet; otherwise the Run clones it, as before D-178, so that a session which
+// adds a module or a package finds a writable cache.
+func (l Launcher) warmFor(pol policy.Policy, lease *Lease) policy.Warm {
 	w := policy.Warm{Dir: lease.Dir}
 	for _, n := range policy.SharedCaches() {
-		if isDir(filepath.Join(lease.Dir, n)) {
+		if !isDir(filepath.Join(lease.Dir, n)) {
+			continue
+		}
+		if _, err := os.Lstat(pol.LangCache(n)); err == nil {
+			continue // already private in this Run dir: it keeps it
+		}
+		if depsUnchanged(lease.Dir, pol.SessionRepo(), n) {
 			w.Shared = append(w.Shared, n)
 		}
 	}

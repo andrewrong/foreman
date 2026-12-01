@@ -92,8 +92,10 @@ func runLangWarm(ctx context.Context, w Warm, stage string, done map[string]stri
 }
 
 // langPolicy builds the policy of the language warm-ups: the checkout is the
-// session repo, the staging directory the cache root, and a short temporary
-// directory the run directory.
+// session repo, a short temporary directory the run directory and the language
+// caches of the roots the only writable parts of the warm version. The Go
+// caches and the version's record files are not writable from there: the
+// warm-up runs dependency code (lifecycle scripts, build backends).
 func langPolicy(w Warm, stage string) (policy.Policy, func(), error) {
 	noop := func() {}
 	sb := w.Sandbox
@@ -110,11 +112,13 @@ func langPolicy(w Warm, stage string) (policy.Policy, func(), error) {
 	}
 	cleanup := func() { removeAllWritable(run) }
 	in := sb.Inputs
-	in.SessionRepo, in.RunTmp, in.CacheRoot, in.ShortTmp, in.ProjectCacheDir = w.Src, run, stage, "", ""
+	in.SessionRepo, in.RunTmp, in.CacheRoot, in.ShortTmp, in.ProjectCacheDir = w.Src, run, "", "", ""
+	in.CacheDirs = map[string]string{}
 	in.LangCaches = map[string]string{}
 	for _, l := range w.Langs {
 		for v, name := range l.Caches {
 			in.LangCaches[v] = name
+			in.CacheDirs[name] = filepath.Join(stage, name)
 		}
 	}
 	pol, err := policy.New(in)

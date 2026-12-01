@@ -5,16 +5,21 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
 // A uv cache is written by every `uv sync` (markers, locks, the project's own
 // editable build), so a Run needs a private one; copying all of it costs
 // 20k files. The measured layout (D-178) lets a Run link what uv only reads:
 //
-//	archive-v0                         cloned: uv installs a wheel by cloning its
-//	                                   unpacked entry, and clonefile does not follow
-//	                                   a link, so entries (and their top-level
-//	                                   directories) cannot be links (acceptance, D-178)
+//	archive-v0/<hash>/<top>/<x>        the hash and top-level directories of an
+//	                                   unpacked wheel are real directories (uv
+//	                                   looks for the .dist-info there and copy mode
+//	                                   does not follow a linked directory); one
+//	                                   link per entry below. Installed with
+//	                                   UV_LINK_MODE=symlink (copy mode and clone
+//	                                   mode failed on this layout, acceptance, D-178)
 //	sdists-v9/<index>/<pkg>/<ver>/<x>  one link per built-sdist directory; the
 //	                                   files beside them (.lock, revision.*) are copies
 //	sdists-v9/editable                 private, empty
@@ -30,7 +35,27 @@ const (
 	uvEditable  = "editable"
 	uvSdistDeep = 3 // sdists-v9/<index>/<pkg>/<ver>
 	uvCopyMax   = 1 << 20
+	// uvLinkDepth: archive-v0/<hash>/<top> are real directories.
+	uvLinkDepth = 3
 )
+
+// uvLinkedMarker is the file that says the cache links into the warm version:
+// uv must then install by symlink (uvLinkEnv), because copy mode does not follow
+// a linked directory.
+const (
+	uvLinkedMarker = ".foreman-linked"
+	uvLinkEnv      = "UV_LINK_MODE=symlink"
+)
+
+// uvLinkedFarm reports whether one of the language caches of pol is a linked farm.
+func uvLinkedFarm(pol policy.Policy) bool {
+	for _, name := range pol.LangCaches() {
+		if _, err := os.Lstat(filepath.Join(pol.LangCache(name), uvLinkedMarker)); err == nil {
+			return true
+		}
+	}
+	return false
+}
 
 func uvCloned() []string {
 	return []string{"wheels-v6", "simple-v25", "interpreter-v4", "builds-v0"}
@@ -48,6 +73,9 @@ func uvFarm(src, dst string) error {
 	if err := os.Mkdir(dst, 0o700); err != nil {
 		return err
 	}
+	if err := os.WriteFile(filepath.Join(dst, uvLinkedMarker), nil, 0o600); err != nil {
+		return err
+	}
 	cloned := map[string]bool{}
 	for _, n := range uvCloned() {
 		cloned[n] = true
@@ -58,13 +86,37 @@ func uvFarm(src, dst string) error {
 		case !e.IsDir():
 			err = copyFile(from, to)
 		case e.Name() == uvLinked:
-			err = CloneTree(from, to)
+			err = linkEntries(from, to, uvLinkDepth)
 		case e.Name() == uvSdists:
 			err = sdistsFarm(from, to, 0)
 		case cloned[e.Name()]:
 			err = CloneTree(from, to)
 		default:
 			err = fmt.Errorf("%w: bucket %s", errUvLayout, e.Name())
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// linkEntries mirrors src down to depth levels as real directories and links
+// everything below.
+func linkEntries(src, dst string, depth int) error {
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return err
+	}
+	if err := os.Mkdir(dst, 0o700); err != nil {
+		return err
+	}
+	for _, e := range entries {
+		from, to := filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())
+		if depth > 1 && e.IsDir() {
+			err = linkEntries(from, to, depth-1)
+		} else {
+			err = os.Symlink(from, to)
 		}
 		if err != nil {
 			return err

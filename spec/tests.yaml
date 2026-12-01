@@ -200,6 +200,12 @@ tests:
 - name: test:deadline-senders-wired
   covers:
   - D-153
+- name: test:dependency-change-gives-private-cache
+  covers:
+  - D-178
+- name: test:dependency-change-in-same-run-dir-turns-private
+  covers:
+  - D-178
 - name: test:deploy-drain-builds-then-drains
   covers:
   - D-140
@@ -496,6 +502,12 @@ tests:
 - name: test:l1-verdict-ignores-superseded-attempt
   covers:
   - D-114
+- name: test:lang-hash-covers-commands-caches-and-root-files
+  covers:
+  - D-178
+- name: test:lang-warm-can-write-only-its-language-caches
+  covers:
+  - D-178
 - name: test:lang-warm-empty-cache-counts-as-failed
   covers:
   - D-159
@@ -855,6 +867,9 @@ tests:
 - name: test:run-dir-removed-after-run
   covers:
   - D-086
+- name: test:run-env-sets-uv-link-mode-only-for-linked-farm
+  covers:
+  - D-178
 - name: test:run-start-logged-after-launch
   covers:
   - D-151
@@ -1086,7 +1101,7 @@ tests:
 - name: test:usage-limit-result-is-quota-outcome
   covers:
   - D-173
-- name: test:uv-cache-farm-clones-archives-and-keeps-private-parts
+- name: test:uv-cache-farm-links-entries-below-the-top-level
   covers:
   - D-178
 - name: test:uv-cache-unknown-layout-falls-back-to-clone
