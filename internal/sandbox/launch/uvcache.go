@@ -13,7 +13,7 @@ import (
 // editable build), so a Run needs a private one; copying all of it costs
 // 20k files. The measured layout (D-178) lets a Run link what uv only reads:
 //
-//	archive-v0                         linked farm (checkout dies with the run dir):
+//	archive-v0                         linked farm:
 //	                                   <hash>/<top> are real directories (uv looks
 //	                                   for the .dist-info there and copy mode does
 //	                                   not follow a linked directory), one link per

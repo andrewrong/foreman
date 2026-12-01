@@ -61,9 +61,8 @@ func TestUvCacheFarmLinksEntriesBelowTheTopLevel(t *testing.T) {
 // TestRunEnvSetsUvLinkModeOnlyForLinkedFarm: through the launcher, a Run whose
 // checkout dies with its run dir and whose uv cache links into the warm version
 // gets UV_LINK_MODE=symlink (clone and copy mode fail on that layout). A Run whose
-// checkout outlives it (a session's: its .venv would link into a deleted cache)
-// gets a farm with archive-v0 cloned (sdists still linked), no marker and no
-// variable; a cache of unknown layout is cloned whole; a caller cannot set the name.
+// checkout outlives it (a session's) gets the same (D-184: its stale .venv is
+// dropped first); a cache of unknown layout is cloned whole; a caller cannot set the name.
 func TestRunEnvSetsUvLinkModeOnlyForLinkedFarm(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -74,7 +73,7 @@ func TestRunEnvSetsUvLinkModeOnlyForLinkedFarm(t *testing.T) {
 		farm      bool // the cache is a farm: built sdists linked, editable private and empty
 	}{
 		{"checkout in the run dir", nil, true, "symlink", true},
-		{"checkout outlives the run dir", nil, false, "", true},
+		{"checkout outlives the run dir", nil, false, "symlink", true},
 		{"unknown layout", []string{"brand-new-v1/data"}, true, "", false},
 	} {
 		e := newCacheEnv(t)
