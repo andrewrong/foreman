@@ -79,11 +79,23 @@ func fxRecordForemanDefect(c *txc, _ string) error {
 
 // fxMarkForemanResumed notes that a new foremand version resumed the hold: if
 // the same failure signature comes back, the requirement returns to the hold.
+//
+// The coder steps the hold keeps get guidance saying so: the check finding in
+// their context is older than the fix, so the session must not report the
+// defect again from it; finishing ok on the unchanged HEAD runs check again.
 func fxMarkForemanResumed(c *txc, _ string) error {
-	if f := c.req.foreman; f != nil {
-		f.Resumed, c.req.dirty = true, true
+	f := c.req.foreman
+	if f == nil {
+		return nil
 	}
-	return nil
+	f.Resumed, c.req.dirty = true, true
+	g := "A new foreman version was deployed after this defect was reported (" + truncRunes(f.Reason, maxDefectReason) +
+		"). Findings shown below may predate it: do not report this defect again from an old finding. " +
+		"If the work already committed on the branch is complete, finish with status ok and list the current HEAD " +
+		"in commits, so that the check runs again; report a foreman defect only if the problem happens in this run."
+	_, err := c.tx.ExecContext(c.ctx, `UPDATE steps SET guidance = ?
+		WHERE req_id = ? AND state = 'waiting' AND reason = 'hold' AND type IN ('build', 'find_cause', 'fix')`, g, c.req.id)
+	return err
 }
 
 // fxInjectWorkaround gives the steps the hold released the workaround the

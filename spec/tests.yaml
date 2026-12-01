@@ -306,6 +306,9 @@ tests:
 - name: test:foreman-hold-resumes-once-per-version
   covers:
   - state-machine:H31
+- name: test:foreman-resume-rechecks-committed-work
+  covers:
+  - D-177
 - name: test:forge-batch-poll
   covers:
   - forge:FG-7
