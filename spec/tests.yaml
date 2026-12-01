@@ -135,6 +135,9 @@ tests:
 - name: test:check-refuses-private-step-diff
   covers:
   - D-132
+- name: test:check-skips-prepare-at-a-linked-root
+  covers:
+  - D-180
 - name: test:check-stage-runs-l0-at-low-priority
   covers:
   - D-147
@@ -591,6 +594,9 @@ tests:
   covers:
   - D-180
 - name: test:node-modules-links-dropped-when-inputs-change
+  covers:
+  - D-180
+- name: test:node-modules-links-of-an-older-version-dropped
   covers:
   - D-180
 - name: test:node-modules-missing-inputs-mean-no-link

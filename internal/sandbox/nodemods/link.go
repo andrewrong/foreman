@@ -30,6 +30,12 @@ func Sync(ver, checkout string) map[string]bool {
 	linked := map[string]bool{}
 	for root, u := range rec {
 		if !unitValid(ver, u) {
+			// Not stored in this version (its capture failed, or the unit is
+			// gone): links of ours an older version left in a checkout that
+			// outlives it would dangle, so they are dropped.
+			if validRel(u.Base) && !slices.ContainsFunc(u.Members, func(m string) bool { return !validRel(m) }) {
+				drop(master, checkout, u)
+			}
 			continue
 		}
 		if sum, _, ok := HashInputs(checkout, u.Files); !ok || sum != u.Hash {

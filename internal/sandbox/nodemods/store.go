@@ -75,6 +75,13 @@ func (r Record) Captured(ver, root string, p Plan) bool {
 	return ok && u.Hash == p.Hash && unitValid(ver, u)
 }
 
+// Pending is the record entry of a planned root whose capture failed: it keeps
+// the positions (so Sync can drop links of an older version there) but has no
+// stored unit, so it is never Captured and the next warm-up retries.
+func (p Plan) Pending() Unit {
+	return Unit{Base: p.Base, Members: p.Members, Files: p.Files, Hash: p.Hash}
+}
+
 // Mover supplies the file operations of a capture (launch owns them).
 type Mover struct {
 	Clone     func(src, dst string) error // copy a tree when a rename crosses volumes

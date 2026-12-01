@@ -208,7 +208,7 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 		return Spec{}, err
 	}
 	ok = true
-	return Spec{Path: path, Args: args, Env: env, Dir: dir, Stdin: io.Stdin, Stdout: io.Stdout, Stderr: io.Stderr, Lease: lease, Skip: skipLinked(io, linked)}, nil
+	return Spec{Path: path, Args: args, Env: env, Dir: dir, Stdin: io.Stdin, Stdout: io.Stdout, Stderr: io.Stderr, Lease: lease, Skip: skipLinked(io, argv, linked)}, nil
 }
 
 // Run starts argv and waits for it to finish.

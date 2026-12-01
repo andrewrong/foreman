@@ -61,11 +61,29 @@ func isSymlink(p string) bool {
 
 func pathExists(p string) bool { _, err := os.Lstat(p); return err == nil }
 
-// prepareRun runs a prepare-like command in web the way the stage runner does.
+// prepareRun runs the prepare install the way the stage runner does: a pnpm
+// install that only leaves a marker file when it really runs.
 func prepareRun(t *testing.T, e *cacheEnv) {
 	t.Helper()
+	runPrepare(t, e, []string{prepnpm(t, e), "install", "--frozen-lockfile"})
+}
+
+func prepnpm(t *testing.T, e *cacheEnv) string {
+	t.Helper()
+	p := filepath.Join(e.root, "prebin", "pnpm")
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("#!/bin/sh\necho \"$*\" > prepared\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func runPrepare(t *testing.T, e *cacheEnv, argv []string) {
+	t.Helper()
 	var out bytes.Buffer
-	ex, err := Launcher{PassThrough: true}.Run(context.Background(), e.depsPolicy(t), []string{"sh", "-c", "echo ran > prepared"},
+	ex, err := Launcher{PassThrough: true}.Run(context.Background(), e.depsPolicy(t), argv,
 		IO{Dir: "web", Stdout: &out, Stderr: &out, SkipIfLinked: true})
 	if err != nil || ex.Code != 0 {
 		t.Fatalf("prepare = %+v, %v\n%s", ex, err, out.String())
@@ -106,6 +124,16 @@ func TestNodeModulesRunLinksTheWarmInstallAndSkipsPrepare(t *testing.T) {
 	}
 	if pathExists(filepath.Join(e.repo, "node_modules/.vite")) {
 		t.Error("a tool cache directory was linked")
+	}
+	// Only the install is redundant: any other command of the same root runs.
+	for _, argv := range [][]string{{prepnpm(t, e), "run", "build"}, {"sh", "-c", "echo other > prepared"}} {
+		runPrepare(t, e, argv)
+		if !pathExists(filepath.Join(e.repo, "web/prepared")) {
+			t.Fatalf("%v was skipped at a linked root", argv)
+		}
+		if err := os.Remove(filepath.Join(e.repo, "web/prepared")); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var out bytes.Buffer
 	ex, err := Launcher{PassThrough: true}.Run(context.Background(), e.depsPolicy(t), []string{"sh", "-c", "cat node_modules/dep/index.js"}, IO{Dir: "web", Stdout: &out, Stderr: &out})

@@ -6,6 +6,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/andrewrong/foreman/internal/sandbox/nodemods"
 )
@@ -51,6 +52,9 @@ func captureNode(src, ver string, l LangWarm, plan nodemods.Plan, nodes nodemods
 	u, err := nodemods.Capture(src, ver, plan, nodemods.Mover{Clone: CloneTree, RemoveAll: removeAllWritable})
 	if err != nil {
 		fmt.Fprintf(log, "(%s: node_modules not captured: %v)\n", l.Lang, err)
+		if _, ok := nodes[l.Dir]; !ok {
+			nodes[l.Dir] = plan.Pending()
+		}
 		return
 	}
 	nodes[l.Dir] = u
@@ -71,9 +75,19 @@ func linkNode(checkout string, lease *Lease) map[string]bool {
 }
 
 // skipLinked reports whether the command in io.Dir is an install the linked
-// tree makes redundant.
-func skipLinked(io IO, linked map[string]bool) bool {
-	return io.SkipIfLinked && linked[path.Clean(filepath.ToSlash(io.Dir))]
+// tree makes redundant: a pnpm install (install or i, flags aside) and nothing
+// else, so another prepare command in the same root still runs.
+func skipLinked(io IO, argv []string, linked map[string]bool) bool {
+	if !io.SkipIfLinked || len(argv) < 2 || filepath.Base(argv[0]) != "pnpm" || !linked[path.Clean(filepath.ToSlash(io.Dir))] {
+		return false
+	}
+	for _, a := range argv[1:] {
+		if strings.HasPrefix(a, "-") {
+			continue
+		}
+		return a == "install" || a == "i"
+	}
+	return false
 }
 
 // skipProc stands for a command that was not started: it exits 0 at once.
