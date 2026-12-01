@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -22,6 +23,7 @@ const (
 	systemicQuiet  = time.Hour        // a notified signature is quiet this long before it may notify again
 	systemicRuns   = 2                // distinct Runs that make an incident
 	maxExcerpt     = 300              // runes of the last error put in the message
+	maxErrLine     = 200              // runes of one error line in the message
 )
 
 // Systemic finds failure signatures that several Runs share.
@@ -97,21 +99,58 @@ func (s *Systemic) record(f sched.RunFailure) string {
 		return ""
 	}
 	s.notified[sig] = true
-	return systemicText(sig, keep, f.Detail)
+	return systemicText(keep, f.Detail)
 }
 
-// systemicText is the owner's message (Chinese, D-141 4).
-func systemicText(sig string, runs []sched.RunFailure, lastErr string) string {
-	var list []string
+// systemicText is the owner's message (Chinese, D-141 4): which steps, what
+// failed, the real error lines, how often and how fast, and that nothing was
+// paused. It is made for a reader who does not know foreman's internals, so
+// it has no signature and none of the log's summary lines.
+func systemicText(runs []sched.RunFailure, lastErr string) string {
+	var steps []string
+	seen := map[string]bool{}
+	first, last := runs[0].At, runs[0].At
 	for _, r := range runs {
-		list = append(list, fmt.Sprintf("%s（步骤 %s，%s）", r.RunID, r.StepID, r.Role))
+		if !seen[r.StepID] {
+			seen[r.StepID] = true
+			steps = append(steps, r.StepID)
+		}
+		if r.At.Before(first) {
+			first = r.At
+		}
+		if r.At.After(last) {
+			last = r.At
+		}
 	}
-	excerpt := strings.Join(strings.Fields(lastErr), " ")
-	if r := []rune(excerpt); len(r) > maxExcerpt {
-		excerpt = string(r[:maxExcerpt]) + "…"
+	mins := int((last.Sub(first) + time.Minute - 1) / time.Minute)
+	if mins < 1 {
+		mins = 1
 	}
-	return fmt.Sprintf("系统性失败：%d 分钟内有 %d 个不同的 Run 以同一签名失败。\n签名：%s\n涉及的 Run：%s\n最近一条错误：%s\n只是通知，没有暂停派发；请检查 foreman 或环境。",
-		int(systemicWindow/time.Minute), len(runs), sig, strings.Join(list, "、"), excerpt)
+	var b strings.Builder
+	if len(steps) == 1 {
+		fmt.Fprintf(&b, "步骤 %s 在 %d 分钟内以同样的方式失败了 %d 次。\n", steps[0], mins, len(runs))
+	} else {
+		fmt.Fprintf(&b, "%d 个步骤在 %d 分钟内以同样的方式失败了 %d 次：%s。\n", len(steps), mins, len(runs), strings.Join(steps, "、"))
+	}
+	cmd, lines := state.FailureDetail(lastErr)
+	if cmd != "" {
+		fmt.Fprintf(&b, "失败的命令：%s\n", cmd)
+	}
+	for _, l := range lines {
+		fmt.Fprintf(&b, "错误：%s\n", cutRunes(l, maxErrLine))
+	}
+	if len(lines) == 0 {
+		fmt.Fprintf(&b, "错误：%s\n", cutRunes(strings.Join(strings.Fields(lastErr), " "), maxExcerpt))
+	}
+	b.WriteString("foreman 没有因为这条通知暂停任何事情；请检查环境或这个步骤。")
+	return b.String()
+}
+
+func cutRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return s
 }
 
 // recordTickError is the notice of a step whose Tick failed twice the same way

@@ -35,6 +35,19 @@ func TestRepeatFailureGoesToRescue(t *testing.T) {
 		e.exec(`UPDATE steps SET state = 'running', stage = 'check' WHERE id = ?`, st)
 		wantRow(t, e.transition(st, Event{Name: "check_fail", FailingTests: []string{"TestA"}, LogTail: "different failure"}).RowID, "S50")
 	})
+	t.Run("different failing commands behind one L0 header are not a repeat", func(t *testing.T) {
+		e := newEnv(t)
+		e.req("R-t-23")
+		st := e.step("R-t-23", model.StepBuild, model.StateRunning, model.StageCheck)
+		const header = "# l0 go .: 3 changed file(s)\n# l0 python pyside: untouched\n"
+		vet := Event{Name: "check_fail", LogTail: header + "$ go vet ./...\n$ test -s AGENTS.md\nexit status 1\n"}
+		ratchet := Event{Name: "check_fail", LogTail: header + "$ go vet ./...\n$ go run ./scripts/ratchet\nratchet: no base revision: pass --base\nexit status 2\n"}
+		wantRow(t, e.transition(st, vet).RowID, "S50")
+		e.exec(`UPDATE steps SET state = 'running', stage = 'check' WHERE id = ?`, st)
+		wantRow(t, e.transition(st, ratchet).RowID, "S50") // another command: not a repeat
+		e.exec(`UPDATE steps SET state = 'running', stage = 'check' WHERE id = ?`, st)
+		wantRow(t, e.transition(st, ratchet).RowID, "S50b+esc") // the same one again is
+	})
 	t.Run("l1", func(t *testing.T) {
 		e := newEnv(t)
 		e.req("R-t-22")
