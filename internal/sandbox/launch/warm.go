@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/andrewrong/foreman/internal/sandbox/nodemods"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
@@ -141,7 +142,8 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 		}
 	}
 	hashes := loadLangHashes(root)
-	langFailed := runLangWarm(ctx, w, root, hashes, &log)
+	nodes := loadNodes(root, w.Langs)
+	langFailed := runLangWarm(ctx, w, root, hashes, nodes, &log)
 	next := map[string]string{}
 	for _, l := range w.Langs {
 		if h := langHash(w.Src, l); h != "" && !failedLang(langFailed, l) {
@@ -154,6 +156,9 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 		return WarmResult{}, err
 	}
 	if err := WriteDepInputs(root, w.Src, w.Langs, langFailed); err != nil {
+		return WarmResult{}, err
+	}
+	if err := nodemods.SaveRecord(root, nodes); err != nil {
 		return WarmResult{}, err
 	}
 	for name, data := range map[string]string{warmFormatName: warmFormat, langFailedName: strings.Join(langFailed, "\n"), warmCommitName: w.Commit} {

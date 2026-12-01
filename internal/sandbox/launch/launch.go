@@ -30,6 +30,8 @@ type Spec struct {
 	// launcher releases it when the process has been waited for, or hands the
 	// descriptor to a detached session.
 	Lease *Lease
+	// Skip: nothing is started; the command counts as done (D-180).
+	Skip bool
 }
 
 // Exit describes how a process ended.
@@ -71,6 +73,10 @@ type IO struct {
 	// "." means the repo itself): the root of a language profile (D-135). It
 	// must stay inside the repo.
 	Dir string
+	// SkipIfLinked makes the command a no-op when the node_modules of Dir was
+	// linked into the checkout for this Run (D-180): the install it stands for has
+	// nothing left to do. Set for prepare steps only; Start honours it.
+	SkipIfLinked bool
 }
 
 // NicePath is nice(1), which lowers the priority of a process started with
@@ -112,6 +118,9 @@ func (l Launcher) Start(ctx context.Context, pol policy.Policy, argv []string, i
 	spec, err := l.spec(pol, argv, io)
 	if err != nil {
 		return nil, err
+	}
+	if spec.Skip {
+		return &skipProc{lease: spec.Lease}, nil
 	}
 	r := l.Runner
 	if r == nil {
@@ -168,6 +177,7 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 		return Spec{}, err
 	}
 	prepareCaches(pol, lease, io.NoGoCache)
+	linked := linkNode(pol.SessionRepo(), lease)
 	if err := writePrivate(pol.SettingsPath(), settings); err != nil {
 		return Spec{}, err
 	}
@@ -198,7 +208,7 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 		return Spec{}, err
 	}
 	ok = true
-	return Spec{Path: path, Args: args, Env: env, Dir: dir, Stdin: io.Stdin, Stdout: io.Stdout, Stderr: io.Stderr, Lease: lease}, nil
+	return Spec{Path: path, Args: args, Env: env, Dir: dir, Stdin: io.Stdin, Stdout: io.Stdout, Stderr: io.Stderr, Lease: lease, Skip: skipLinked(io, argv, linked)}, nil
 }
 
 // Run starts argv and waits for it to finish.
