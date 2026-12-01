@@ -140,6 +140,17 @@ func WriteDepInputs(root, src string, langs []LangWarm, failed []string) error {
 	return writeFileAtomic(filepath.Join(root, depInputsName), b)
 }
 
+// depInputsReadable reports whether version dir holds a parseable dep-inputs
+// record (an empty one counts).
+func depInputsReadable(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, depInputsName))
+	if err != nil {
+		return false
+	}
+	var rec map[string]depRecord
+	return json.Unmarshal(b, &rec) == nil
+}
+
 // depsUnchanged reports whether the checkout repo still has the dependency
 // inputs the warm cache of version dir was built from. Without a record, or
 // with anything unreadable, it is false: the Run then clones the cache.

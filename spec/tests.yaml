@@ -84,6 +84,9 @@ tests:
 - name: test:add-dependency-in-srt
   covers:
   - D-178
+- name: test:adopted-warm-cache-without-record-is-extended-in-place
+  covers:
+  - D-178
 - name: test:api-error-session-rerun-once
   covers:
   - D-141
@@ -1148,6 +1151,9 @@ tests:
   covers:
   - D-178
 - name: test:warm-version-held-by-two-runs-survives-swap
+  covers:
+  - D-178
+- name: test:warm-writes-an-empty-record-for-a-project-without-dependencies
   covers:
   - D-178
 - name: test:web-no-github-import
