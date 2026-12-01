@@ -34,15 +34,29 @@ func APIReruns(runDir string) int {
 // APIRerunDue is true while a Run that left none of the output files of any
 // role (result.json, plan.json, draft.json) has not been rerun yet.
 func APIRerunDue(runDir string) bool {
-	if APIReruns(runDir) > 0 {
-		return false
-	}
+	return APIReruns(runDir) == 0 && NoOutput(runDir)
+}
+
+// NoOutput is true for a Run that left none of the output files of any role.
+func NoOutput(runDir string) bool {
 	for _, f := range []string{"result.json", "plan.json", "draft.json"} {
 		if _, err := os.Stat(filepath.Join(runDir, f)); err == nil {
 			return false
 		}
 	}
 	return true
+}
+
+// PrepareQuotaPause readies runDir of a Run that ended on the usage limit to be
+// started again later (D-173): the logs are kept as quota-<name> (the last
+// pause only), launch.lock and pid.json are dropped, and no rerun is counted.
+func PrepareQuotaPause(procs Procs, runDir string) error {
+	for _, f := range []string{"stdout.log", "stderr.log"} {
+		if err := os.Rename(filepath.Join(runDir, f), filepath.Join(runDir, "quota-"+f)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return DropLock(procs, runDir)
 }
 
 // PrepareAPIRerun readies runDir for the second launch of its session: the

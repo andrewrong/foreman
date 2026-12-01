@@ -184,6 +184,7 @@ type App struct {
 	log        *slog.Logger      // nil: lines go to LoopOptions.Out
 	issues     *failure.IssueLog // the foreman issue log (D-105 1)
 	systemic   *failure.Systemic // reports failures that several Runs share (D-141 4)
+	quota      *failure.Quota    // usage-limit pause (D-173); nil when there is no breaker
 	breaker    *failure.Breaker  // the global circuit breaker (D-110 1); nil in tests that do not look at it
 	healthBusy atomic.Bool
 	// Onboard holds the results of the privacy onboarding checks (OB-4..OB-8);

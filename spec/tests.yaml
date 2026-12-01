@@ -650,6 +650,9 @@ tests:
 - name: test:quota-daily-pacing
   covers:
   - D-051
+- name: test:quota-fallback-default
+  covers:
+  - D-173
 - name: test:reconcile-dropped-cleanup
   covers:
   - state-machine:state-machine
@@ -992,6 +995,18 @@ tests:
 - name: test:unix-sockets-follow-local-bind
   covers:
   - D-106
+- name: test:usage-limit-pauses-once
+  covers:
+  - D-173
+- name: test:usage-limit-pauses-without-infra
+  covers:
+  - D-173
+- name: test:usage-limit-reset-time
+  covers:
+  - D-173
+- name: test:usage-limit-result-is-quota-outcome
+  covers:
+  - D-173
 - name: test:warm-cache-runs-no-project-code
   covers:
   - D-089

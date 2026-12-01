@@ -41,6 +41,7 @@ var keyTable = []keyRow{
 	{"api.listen", "runtime.toml", "string", "127.0.0.1:27740", "D-140", ""},
 	{"run.silent_after", "runtime.toml", "duration", "15m", "D-141", ""},
 	{"run.silent_bash_grace", "runtime.toml", "duration", "5m", "D-141", ""},
+	{"run.quota_fallback", "runtime.toml", "duration", "30m", "D-173", ""},
 	{"run.keep_ok_streams", "runtime.toml", "int", "80", "D-141, D-162", ""},
 	{"deadlines.queued_alert", "runtime.toml", "duration", "1h", "D-153", ""},
 	{"deadlines.rescue", "runtime.toml", "duration", "30m", "D-153", ""},

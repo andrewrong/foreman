@@ -145,3 +145,20 @@ func RetryableEnd(runDir string) (reason string, ok bool) {
 	}
 	return api.RetryableAPIError(*sum.Result)
 }
+
+// QuotaEnd reports whether the session in runDir ended on the usage limit of
+// the model subscription (api.UsageLimit): the final result event of stdout.log
+// is that error. resetAt is when the limit resets, zero when the message does
+// not say; now resolves a clock time to its next occurrence.
+func QuotaEnd(runDir string, now time.Time) (resetAt time.Time, ok bool) {
+	f, err := os.Open(filepath.Join(runDir, "stdout.log"))
+	if err != nil {
+		return time.Time{}, false
+	}
+	defer f.Close()
+	sum := api.Collect(ParseStream(f), nil)
+	if sum.Result == nil {
+		return time.Time{}, false
+	}
+	return api.UsageLimit(*sum.Result, now)
+}

@@ -66,6 +66,10 @@ type ResultEvent struct {
 	ModelUsage     map[string]ModelUsage
 	TerminalReason string
 	Denials        int
+	// APIErrorStatus and APIError are the result line's api_error_status and
+	// api_error (429 and usage_limit_reached for a subscription limit).
+	APIErrorStatus int
+	APIError       string
 }
 
 // ErrorEvent is a stream line that could not be decoded.
