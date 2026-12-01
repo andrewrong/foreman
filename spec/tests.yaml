@@ -416,6 +416,21 @@ tests:
 - name: test:hung-handler-times-out
   covers:
   - D-151
+- name: test:idle-mirror-refresh-counts-any-update
+  covers:
+  - D-190
+- name: test:idle-mirror-refresh-failure-backs-off-and-stays-quiet
+  covers:
+  - D-190
+- name: test:idle-mirror-refresh-fetches-when-ten-minutes-stale
+  covers:
+  - D-190
+- name: test:idle-mirror-refresh-runs-from-the-loop
+  covers:
+  - D-190
+- name: test:idle-mirror-refresh-stops-with-the-daemon
+  covers:
+  - D-190
 - name: test:inbox-submits-requirement
   covers:
   - D-092
@@ -561,6 +576,15 @@ tests:
 - name: test:merges-since-counts-merges-after-the-last-doc-commit
   covers:
   - D-143
+- name: test:mirror-fetches-are-serialised
+  covers:
+  - D-190
+- name: test:mirror-refetch-keeps-imported-branch
+  covers:
+  - D-190
+- name: test:mirror-update-wait-ends-with-context
+  covers:
+  - D-190
 - name: test:module-deps
   covers:
   - C-04
