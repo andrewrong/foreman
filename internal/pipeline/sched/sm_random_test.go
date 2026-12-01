@@ -395,12 +395,6 @@ func (m *smMachine) settle(rt *rapid.T) {
 		for _, dir := range w.liveDirs() {
 			m.endSession(rt, dir, false)
 		}
-		if sn, err := w.snap(); err == nil && smTolerateKilling && slices.ContainsFunc(sn.runs, func(r smRun) bool { return r.status == "killing" || (r.status == "killed" && w.holdsLease(r)) }) {
-			rt.Logf("settle: restart reclaims the Runs marked killing (BUG-KILL)")
-			if err := w.restart(); err != nil {
-				rt.Fatalf("restart: %v", err)
-			}
-		}
 		np := len(w.problems)
 		progressed, err := w.s.Tick(context.Background())
 		if err != nil {

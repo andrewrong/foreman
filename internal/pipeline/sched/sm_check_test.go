@@ -95,13 +95,6 @@ func (w *smWorld) snap() (smSnap, error) {
 	return sn, err
 }
 
-// smTolerateKilling gates out BUG-KILL (D-163): kill_run and kill_runs only mark
-// a Run killing, and nothing but recover.Startup finishes the kill, so the
-// session keeps running, its lease stays held and a drain never completes
-// until the daemon restarts. TestKilledRunIsReclaimedWithoutRestart is the
-// skipped reproduction; the random test restarts the daemon when it settles.
-const smTolerateKilling = true
-
 // smTolerateDenyLoop gates out BUG-DENY (D-163): the owner's deny of a guardrail
 // ask (H22) sends the integrate step back to merge, where the same guardrail
 // hits again and asks again, and every deny counts access_denied past its cap
@@ -149,8 +142,8 @@ func (w *smWorld) checkSnap(sn smSnap, spec *smcheck.Spec, afterTick bool) []str
 				add("I1: %s Run %s is running with no live process after a Tick", r.role, r.id)
 			}
 		}
-		if r.status == "killing" && afterTick && !smTolerateKilling {
-			add("I1: Run %s (%s) is still killing after a Tick: its process is not reclaimed until a restart", r.id, r.role)
+		if r.status == "killing" && afterTick {
+			add("I1: Run %s (%s) is still killing after a Tick: its process is not reclaimed (BUG-KILL, D-168)", r.id, r.role)
 		}
 		// 3: a drain is over once the sessions are; no other Run may hold it up.
 		if r.status == "running" && afterTick && w.halted() && !smSessionRole(r.role) {
@@ -167,9 +160,8 @@ func (w *smWorld) checkSnap(sn smSnap, spec *smcheck.Spec, afterTick bool) []str
 // checkLeases is invariant 7: a lease the scheduler holds belongs to a live Run
 // (kept under its step id, or its run id for a planner or rescuer), and no Run
 // holds two. A lease of anything else keeps a session slot or the merge slot
-// from every other requirement until the next restart. The lease of a Run that
-// was killed (a kill marks the Run and nothing settles its lease) is BUG-KILL's
-// and tolerated; the restart that settle does clears it.
+// from every other requirement until the next restart. A killed Run's lease is
+// settled by the Tick that finds it killing (D-168).
 func (w *smWorld) checkLeases(sn smSnap) []string {
 	var bad []string
 	w.s.mu.Lock()
@@ -178,7 +170,7 @@ func (w *smWorld) checkLeases(sn smSnap) []string {
 	for key := range w.s.leases {
 		found := false
 		for _, r := range sn.runs {
-			live := r.status == "pending" || r.status == "running" || (smTolerateKilling && (r.status == "killing" || r.status == "killed"))
+			live := r.status == "pending" || r.status == "running"
 			if live && (r.id == key || (r.step == key && r.role != "rescuer")) { // a rescuer's lease is kept under its run id
 				owners[r.id] = append(owners[r.id], key)
 				found = true
