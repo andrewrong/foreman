@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -86,5 +87,76 @@ func TestWarmRebuildsCacheOfOlderFormat(t *testing.T) {
 	}
 	if WarmCurrent(master, "c1") {
 		t.Fatal("a cache without a format marker (built before it existed) must not be current")
+	}
+}
+
+// TestWarmSecondRunWithSameInputsCreatesNoEntries: D-178 ⑧, a warm-up extends
+// the live version in place. With unchanged inputs it creates nothing (counted
+// on disk, same version directory); after a small source change it adds only
+// that change's few build entries and no module file.
+func TestWarmSecondRunWithSameInputsCreatesNoEntries(t *testing.T) {
+	t.Parallel()
+	e := newCacheEnv(t)
+	if _, err := e.warm(t, e.repo, "c1", nil); err != nil {
+		t.Fatal(err)
+	}
+	live, _ := LiveVersion(e.master)
+	dir := filepath.Join(e.master, live)
+	before := files(t, dir)
+	if res, err := e.warm(t, e.repo, "c2", nil); err != nil || !res.Warmed {
+		t.Fatalf("second warm = %+v, %v", res, err)
+	}
+	if again, _ := LiveVersion(e.master); again != live {
+		t.Errorf("live version %s -> %s: the warm-up built a new version", live, again)
+	}
+	after := files(t, dir)
+	// The Go command may record a link or vet result of its own (a pair of
+	// build entries); never a module file, never more than a few entries.
+	created := 0
+	for f := range after {
+		if !before[f] {
+			created++
+			if !strings.HasPrefix(f, goCacheName+"/") {
+				t.Errorf("same inputs created %s", f)
+			}
+		}
+	}
+	if created > 4 {
+		t.Errorf("same inputs created %d files, want ~0", created)
+	}
+	writeFiles(t, e.repo, map[string]string{"sum.go": fxSum + "\nfunc Twice(a int) int { return 2 * a }\n"})
+	if _, err := e.warm(t, e.repo, "c3", nil); err != nil {
+		t.Fatal(err)
+	}
+	added := 0
+	for f := range files(t, dir) {
+		if !before[f] {
+			added++
+			if strings.HasPrefix(f, goModCacheName+"/") {
+				t.Errorf("a source-only change added module file %s", f)
+			}
+		}
+	}
+	if added == 0 || added > 40 {
+		t.Errorf("a one-function change added %d files, want a few build entries", added)
+	}
+	if WarmedCommit(e.master) != "c3" {
+		t.Errorf("commit = %q", WarmedCommit(e.master))
+	}
+}
+
+// TestWarmSuppressesGoTrimInSharedCache: the warm-up stamps trim.txt so the Go
+// command does not delete entries a Run's helper may be returning.
+func TestWarmSuppressesGoTrimInSharedCache(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	suppressGoTrim(dir)
+	b, err := os.ReadFile(filepath.Join(dir, "trim.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+	if err != nil || n < 1_700_000_000 {
+		t.Errorf("trim.txt = %q, want the current unix time", b)
 	}
 }

@@ -64,7 +64,7 @@ func langConcurrency() map[string]string {
 // failure never fails the warm-up (the Go cache is still useful, and an
 // unreadable language must not stop the others): it is returned per language
 // for the report (OB-12).
-func runLangWarm(ctx context.Context, w Warm, stage string, log *bytes.Buffer) []string {
+func runLangWarm(ctx context.Context, w Warm, stage string, done map[string]string, log *bytes.Buffer) []string {
 	if len(w.Langs) == 0 {
 		return nil
 	}
@@ -72,6 +72,10 @@ func runLangWarm(ctx context.Context, w Warm, stage string, log *bytes.Buffer) [
 	defer cleanup()
 	var failed []string
 	for _, l := range w.Langs {
+		if h := langHash(w.Src, l); h != "" && done[langKey(l)] == h {
+			fmt.Fprintf(log, "(%s: inputs unchanged, caches kept)\n", l.Lang)
+			continue
+		}
 		err := perr
 		if err == nil {
 			err = runLangCommands(ctx, w, pol, l, log)
@@ -88,8 +92,10 @@ func runLangWarm(ctx context.Context, w Warm, stage string, log *bytes.Buffer) [
 }
 
 // langPolicy builds the policy of the language warm-ups: the checkout is the
-// session repo, the staging directory the cache root, and a short temporary
-// directory the run directory.
+// session repo, a short temporary directory the run directory and the language
+// caches of the roots the only writable parts of the warm version. The Go
+// caches and the version's record files are not writable from there: the
+// warm-up runs dependency code (lifecycle scripts, build backends).
 func langPolicy(w Warm, stage string) (policy.Policy, func(), error) {
 	noop := func() {}
 	sb := w.Sandbox
@@ -106,11 +112,13 @@ func langPolicy(w Warm, stage string) (policy.Policy, func(), error) {
 	}
 	cleanup := func() { removeAllWritable(run) }
 	in := sb.Inputs
-	in.SessionRepo, in.RunTmp, in.CacheRoot, in.ShortTmp, in.ProjectCacheDir = w.Src, run, stage, "", ""
+	in.SessionRepo, in.RunTmp, in.CacheRoot, in.ShortTmp, in.ProjectCacheDir = w.Src, run, "", "", ""
+	in.CacheDirs = map[string]string{}
 	in.LangCaches = map[string]string{}
 	for _, l := range w.Langs {
 		for v, name := range l.Caches {
 			in.LangCaches[v] = name
+			in.CacheDirs[name] = filepath.Join(stage, name)
 		}
 	}
 	pol, err := policy.New(in)
@@ -167,18 +175,10 @@ func checkLangFilled(stage string, l LangWarm) error {
 	return fmt.Errorf("warm commands succeeded but filled no cache (%s empty)", strings.Join(names, ", "))
 }
 
-// stageLangDirs creates, in stage, the directory of every language cache,
-// starting from the live cache when there is one (incremental, like the Go
-// caches).
-func stageLangDirs(w Warm, stage string, dirs map[string]string) error {
+// stageLangDirs names the directory of every language cache under root.
+func stageLangDirs(w Warm, root string, dirs map[string]string) error {
 	for _, n := range langCacheNames(w.Langs) {
-		dirs[n] = filepath.Join(stage, n)
-		if WarmedCommit(w.Master) != "" && CloneTree(filepath.Join(w.Master, warmDirName, n), dirs[n]) == nil {
-			continue
-		}
-		if err := os.Mkdir(dirs[n], 0o700); err != nil {
-			return err
-		}
+		dirs[n] = filepath.Join(root, n)
 	}
 	return nil
 }

@@ -14,9 +14,9 @@ var envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 func reserved() map[string]bool {
 	return map[string]bool{
 		"PATH": true, "HOME": true, "TMPDIR": true, "LANG": true, "TERM": true,
-		"GOCACHE": true, "GOMODCACHE": true, "GOFLAGS": true, "GOMAXPROCS": true,
+		"GOCACHE": true, "GOMODCACHE": true, "GOCACHEPROG": true, EnvGoCacheBase: true, "GOFLAGS": true, "GOPROXY": true, "GOMAXPROCS": true,
 		"CLAUDE_TMPDIR": true, "CLAUDE_CODE_TMPDIR": true, "TMPPREFIX": true,
-		"GIT_CONFIG_GLOBAL": true, "GIT_CONFIG_NOSYSTEM": true,
+		"GIT_CONFIG_GLOBAL": true, "GIT_CONFIG_NOSYSTEM": true, "UV_LINK_MODE": true,
 	}
 }
 
@@ -86,6 +86,16 @@ func (p Policy) Env() []string {
 		// D-082: git reads no owner or system config, only the generated file.
 		"GIT_CONFIG_GLOBAL":   p.GitConfigPath(),
 		"GIT_CONFIG_NOSYSTEM": "1",
+	}
+	if prog := p.GoCacheProg(); prog != "" && quotable(in.warm.ProgExe) {
+		m["GOCACHEPROG"] = prog // D-178: private overlay over the read-only warm base
+		m[EnvGoCacheBase] = p.GoCacheBase()
+	}
+	if d := p.sharedDir("gomodcache"); d != "" && !strings.ContainsAny(d, " ,\t\"'\\") {
+		// D-178: the shared module cache is read-only. A session that must add a
+		// module sets GOMODCACHE to a private directory; the shared downloads
+		// stay reachable as a file proxy ahead of the registries (a miss falls through).
+		m["GOPROXY"] = "file://" + d + "/cache/download,https://proxy.golang.org,direct"
 	}
 	for v, name := range in.LangCaches {
 		m[v] = p.LangCache(name)

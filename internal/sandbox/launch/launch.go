@@ -26,6 +26,10 @@ type Spec struct {
 	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
+	// Lease pins the warm cache version the process reads (D-178). The
+	// launcher releases it when the process has been waited for, or hands the
+	// descriptor to a detached session.
+	Lease *Lease
 }
 
 // Exit describes how a process ended.
@@ -88,6 +92,9 @@ type Launcher struct {
 	// caller must refuse sandbox-requiring adapters (claude) when Sandboxed
 	// is false.
 	PassThrough bool
+	// GoCacheProg is the foreman binary that serves GOCACHEPROG inside the
+	// sandbox (D-178); "" means the running binary (SelfExe).
+	GoCacheProg string
 }
 
 // Sandboxed reports whether argv would run inside srt.
@@ -110,7 +117,26 @@ func (l Launcher) Start(ctx context.Context, pol policy.Policy, argv []string, i
 	if r == nil {
 		r = ExecRunner{}
 	}
-	return r.Start(ctx, spec)
+	p, err := r.Start(ctx, spec)
+	if err != nil {
+		spec.Lease.Close()
+		return nil, err
+	}
+	if spec.Lease == nil {
+		return p, nil
+	}
+	return &leasedProc{Process: p, lease: spec.Lease}, nil
+}
+
+// leasedProc holds the warm cache lease until the process has been waited for.
+type leasedProc struct {
+	Process
+	lease *Lease
+}
+
+func (p *leasedProc) Wait() (Exit, error) {
+	defer p.lease.Close()
+	return p.Process.Wait()
 }
 
 // spec resolves argv, policy and streams into the process to start.
@@ -121,6 +147,13 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 	if len(argv) == 0 || argv[0] == "" {
 		return Spec{}, errors.New("launch: empty argv")
 	}
+	lease, pol := l.leaseWarm(pol, io.NoGoCache)
+	ok := false
+	defer func() {
+		if !ok {
+			lease.Close()
+		}
+	}()
 	settings, err := pol.SettingsJSON()
 	if err != nil {
 		return Spec{}, err
@@ -134,7 +167,7 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 	if err := os.MkdirAll(pol.Home(), 0o700); err != nil {
 		return Spec{}, err
 	}
-	prepareCaches(pol, io.NoGoCache) // the run's own GOCACHE and GOMODCACHE, cloned from the warm cache
+	prepareCaches(pol, lease, io.NoGoCache)
 	if err := writePrivate(pol.SettingsPath(), settings); err != nil {
 		return Spec{}, err
 	}
@@ -142,7 +175,11 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 	if err := writePrivate(pol.GitConfigPath(), pol.GitConfig()); err != nil {
 		return Spec{}, err
 	}
-	env, err := mergeEnv(pol.Env(), io.ExtraEnv)
+	base := pol.Env()
+	if uvLinkedFarm(pol) {
+		base = append(base, uvLinkEnv) // reserved: an ExtraEnv entry of that name is refused
+	}
+	env, err := mergeEnv(base, io.ExtraEnv)
 	if err != nil {
 		return Spec{}, err
 	}
@@ -160,7 +197,8 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 	if err != nil {
 		return Spec{}, err
 	}
-	return Spec{Path: path, Args: args, Env: env, Dir: dir, Stdin: io.Stdin, Stdout: io.Stdout, Stderr: io.Stderr}, nil
+	ok = true
+	return Spec{Path: path, Args: args, Env: env, Dir: dir, Stdin: io.Stdin, Stdout: io.Stdout, Stderr: io.Stderr, Lease: lease}, nil
 }
 
 // Run starts argv and waits for it to finish.

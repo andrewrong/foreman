@@ -82,9 +82,8 @@ func registryEnv() []string {
 }
 
 // WarmCache fills master/warm for w.Commit unless it already holds it. The
-// new cache is built in a staging directory beside warm/ and swapped in with
-// two renames under the exclusive swap lock, which clones hold shared, so a
-// run never clones a half-written cache.
+// new cache is built in a staging directory beside warm/ and becomes the next
+// version (D-178: see lease.go); a warm-up writes only its own staging version.
 func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 	if w.Master == "" || w.Src == "" || w.Commit == "" || w.Path == "" {
 		return WarmResult{}, errors.New("launch: warm: Master, Src, Commit and Path are required")
@@ -101,28 +100,39 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 		return WarmResult{}, nil
 	}
 	sweepResidue(w.Master)
-	stage, err := os.MkdirTemp(w.Master, ".staging-")
+	_ = ensureVersioned(w.Master)
+	pruneVersions(w.Master)
+	// D-178 ⑧: extend the live version in place when it can take it; otherwise
+	// (none yet, an older format, past the size bound) build a fresh, empty one.
+	// Nothing is cloned from the live version either way.
+	root := extendable(w.Master)
+	stage := ""
+	if root == "" {
+		var err error
+		if stage, err = os.MkdirTemp(w.Master, ".staging-"); err != nil {
+			return WarmResult{}, err
+		}
+		defer removeAllWritable(stage)
+		root = stage
+	}
+	scratch, err := os.MkdirTemp(w.Master, ".scratch-")
 	if err != nil {
 		return WarmResult{}, err
 	}
-	defer removeAllWritable(stage)
-	var dirs = map[string]string{}
-	for _, n := range []string{goCacheName, goModCacheName, "home", "tmp"} {
-		dirs[n] = filepath.Join(stage, n)
-		// Incremental: start from the live cache when there is one. Only the
-		// holder of the warm lock swaps warm/, so reading it needs no swap lock.
-		if n == goCacheName || n == goModCacheName {
-			if WarmedCommit(w.Master) != "" && CloneTree(filepath.Join(w.Master, warmDirName, n), dirs[n]) == nil {
-				continue
-			}
-		}
-		if err := os.Mkdir(dirs[n], 0o700); err != nil {
+	defer removeAllWritable(scratch)
+	dirs := map[string]string{"home": filepath.Join(scratch, "home"), "tmp": filepath.Join(scratch, "tmp")}
+	for _, n := range []string{goCacheName, goModCacheName} {
+		dirs[n] = filepath.Join(root, n)
+	}
+	if err := stageLangDirs(w, root, dirs); err != nil {
+		return WarmResult{}, err
+	}
+	for _, d := range dirs {
+		if err := os.MkdirAll(d, 0o700); err != nil {
 			return WarmResult{}, err
 		}
 	}
-	if err := stageLangDirs(w, stage, dirs); err != nil {
-		return WarmResult{}, err
-	}
+	suppressGoTrim(dirs[goCacheName])
 	env := warmEnv(w, dirs)
 	var log bytes.Buffer
 	if _, err := os.Stat(filepath.Join(w.Src, "go.mod")); err == nil {
@@ -130,22 +140,41 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 			return WarmResult{Log: log.String()}, err
 		}
 	}
-	langFailed := runLangWarm(ctx, w, stage, &log)
-	for _, n := range []string{"home", "tmp"} {
-		if err := os.RemoveAll(dirs[n]); err != nil {
+	hashes := loadLangHashes(root)
+	langFailed := runLangWarm(ctx, w, root, hashes, &log)
+	next := map[string]string{}
+	for _, l := range w.Langs {
+		if h := langHash(w.Src, l); h != "" && !failedLang(langFailed, l) {
+			next[langKey(l)] = h
+		}
+	}
+	// Everything below marks the commit warmed: it happens only after the steps
+	// succeeded, and each file is replaced atomically.
+	if err := saveLangHashes(root, next); err != nil {
+		return WarmResult{}, err
+	}
+	if err := WriteDepInputs(root, w.Src, w.Langs, langFailed); err != nil {
+		return WarmResult{}, err
+	}
+	for name, data := range map[string]string{warmFormatName: warmFormat, langFailedName: strings.Join(langFailed, "\n"), warmCommitName: w.Commit} {
+		if err := writeFileAtomic(filepath.Join(root, name), []byte(data)); err != nil {
 			return WarmResult{}, err
 		}
 	}
-	if err := os.WriteFile(filepath.Join(stage, warmCommitName), []byte(w.Commit), 0o600); err != nil {
-		return WarmResult{}, err
+	res := WarmResult{Warmed: true, Log: log.String(), LangFailed: langFailed}
+	if stage == "" {
+		return res, nil
 	}
-	if err := os.WriteFile(filepath.Join(stage, warmFormatName), []byte(warmFormat), 0o600); err != nil {
-		return WarmResult{}, err
+	return res, swapIn(w.Master, stage)
+}
+
+func failedLang(failed []string, l LangWarm) bool {
+	for _, f := range failed {
+		if strings.HasPrefix(f, langKey(l)+":") {
+			return true
+		}
 	}
-	if err := os.WriteFile(filepath.Join(stage, langFailedName), []byte(strings.Join(langFailed, "\n")), 0o600); err != nil {
-		return WarmResult{}, err
-	}
-	return WarmResult{Warmed: true, Log: log.String(), LangFailed: langFailed}, swapIn(w.Master, stage)
+	return false
 }
 
 // runWarmSteps runs warmSteps in w.Src with env, logging to log.
@@ -172,28 +201,32 @@ func runWarmSteps(ctx context.Context, w Warm, env []string, log *bytes.Buffer) 
 	return nil
 }
 
-// swapIn makes stage the live warm/ directory.
+// swapIn makes stage the live warm version: it becomes master/v-<id> and the
+// warm link is repointed with one atomic rename (D-178). Runs that leased the
+// old version keep reading it; it is removed once none does.
 func swapIn(master, stage string) error {
+	if err := ensureVersioned(master); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	name := versionPrefix + strings.TrimPrefix(filepath.Base(stage), ".staging-")
+	if err := os.Rename(stage, filepath.Join(master, name)); err != nil {
+		return err
+	}
 	unlock, err := flock(filepath.Join(master, swapLockName), syscall.LOCK_EX)
 	if err != nil {
 		return err
 	}
-	live := filepath.Join(master, warmDirName)
-	old := ""
-	if _, err := os.Lstat(live); err == nil {
-		old = filepath.Join(master, fmt.Sprintf(".old-%d", os.Getpid()))
-		removeAllWritable(old)
-		if err := os.Rename(live, old); err != nil {
-			unlock()
-			return err
-		}
+	defer unlock()
+	tmp := filepath.Join(master, ".warm-new")
+	_ = os.Remove(tmp)
+	if err := os.Symlink(name, tmp); err != nil {
+		return err
 	}
-	err = os.Rename(stage, live)
-	unlock()
-	if old != "" {
-		removeAllWritable(old)
+	if err := os.Rename(tmp, filepath.Join(master, warmDirName)); err != nil {
+		return err
 	}
-	return err
+	pruneVersions(master)
+	return nil
 }
 
 // sweepResidue removes what a crashed warm-up left behind. The caller holds
@@ -204,7 +237,7 @@ func sweepResidue(master string) {
 		return
 	}
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".staging-") || strings.HasPrefix(e.Name(), ".old-") {
+		if strings.HasPrefix(e.Name(), ".staging-") || strings.HasPrefix(e.Name(), ".scratch-") || strings.HasPrefix(e.Name(), ".old-") || strings.HasPrefix(e.Name(), ".dead-") {
 			removeAllWritable(filepath.Join(master, e.Name()))
 		}
 	}

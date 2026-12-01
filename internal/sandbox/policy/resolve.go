@@ -50,6 +50,13 @@ func resolveInputs(in Inputs) (Inputs, error) {
 	in.RunTmp = r.one("RunTmp", in.RunTmp)
 	in.ShortTmp = r.one("ShortTmp", in.ShortTmp)
 	in.CacheRoot = r.one("CacheRoot", in.CacheRoot)
+	if in.CacheDirs != nil {
+		dirs := map[string]string{}
+		for n, d := range in.CacheDirs {
+			dirs[n] = r.one("CacheDirs "+n, d)
+		}
+		in.CacheDirs = dirs
+	}
 	in.ForemanHome = r.one("ForemanHome", in.ForemanHome)
 	in.DenyWrite = r.list("DenyWrite", in.DenyWrite)
 	in.ProjectCacheDir = r.one("ProjectCacheDir", in.ProjectCacheDir)

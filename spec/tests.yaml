@@ -81,6 +81,9 @@ tests:
 - name: test:access-request-routing
   covers:
   - D-017
+- name: test:add-dependency-in-srt
+  covers:
+  - D-178
 - name: test:api-error-session-rerun-once
   covers:
   - D-141
@@ -200,6 +203,12 @@ tests:
 - name: test:deadline-senders-wired
   covers:
   - D-153
+- name: test:dependency-change-gives-private-cache
+  covers:
+  - D-178
+- name: test:dependency-change-in-same-run-dir-turns-private
+  covers:
+  - D-178
 - name: test:deploy-drain-builds-then-drains
   covers:
   - D-140
@@ -215,6 +224,9 @@ tests:
 - name: test:derived-phase-total
   covers:
   - D-054
+- name: test:detached-session-keeps-warm-version-leased
+  covers:
+  - D-178
 - name: test:digest-lists-technical-holds
   covers:
   - D-144
@@ -256,6 +268,9 @@ tests:
   - D-070
   - D-071
   - D-073
+- name: test:failed-language-warm-leaves-its-cache-out-of-the-record
+  covers:
+  - D-178
 - name: test:failed-run-kept
   covers:
   - D-108
@@ -334,6 +349,18 @@ tests:
 - name: test:forge-updates-meter-from-headers
   covers:
   - forge:FG-2
+- name: test:go-cache-prog-concurrent-puts-of-one-entry-stay-valid
+  covers:
+  - D-178
+- name: test:go-cache-prog-malformed-or-short-entry-is-miss
+  covers:
+  - D-178
+- name: test:go-cache-prog-put-then-get-serves-overlay-and-base
+  covers:
+  - D-178
+- name: test:go-cache-prog-rejects-body-that-is-not-its-output-hash
+  covers:
+  - D-178
 - name: test:guardrail-ask-options
   covers:
   - D-170
@@ -481,12 +508,24 @@ tests:
 - name: test:l1-verdict-ignores-superseded-attempt
   covers:
   - D-114
+- name: test:lang-hash-covers-commands-caches-and-root-files
+  covers:
+  - D-178
+- name: test:lang-warm-can-write-only-its-language-caches
+  covers:
+  - D-178
 - name: test:lang-warm-empty-cache-counts-as-failed
   covers:
   - D-159
 - name: test:leak-table-covers-commands
   covers:
   - privguard:P5
+- name: test:lease-version-rejects-names-that-are-not-version-directories
+  covers:
+  - D-178
+- name: test:lease-without-warm-cache-is-nil
+  covers:
+  - D-178
 - name: test:lifecycle-listener-loopback-only
   covers:
   - D-140
@@ -588,6 +627,9 @@ tests:
 - name: test:planner-run-ends-with-its-hold
   covers:
   - D-172
+- name: test:planted-cache-link-is-replaced-not-filled
+  covers:
+  - D-178
 - name: test:pnpm-warm-store-serves-offline-install
   covers:
   - D-159
@@ -781,6 +823,9 @@ tests:
 - name: test:retry-context-carries-prior-notes
   covers:
   - protocol-run:PF-CTX
+- name: test:retry-marker-planted-by-session-is-ignored
+  covers:
+  - D-178
 - name: test:retry-model-escalation
   covers:
   - D-044
@@ -788,6 +833,9 @@ tests:
 - name: test:retryable-api-error-classified
   covers:
   - D-141
+- name: test:reused-run-dir-leases-same-version-while-it-exists
+  covers:
+  - D-178
 - name: test:review-cache-write-measured
   covers:
   - D-155
@@ -835,6 +883,9 @@ tests:
 - name: test:run-dir-removed-after-run
   covers:
   - D-086
+- name: test:run-env-sets-uv-link-mode-only-for-linked-farm
+  covers:
+  - D-178
 - name: test:run-start-logged-after-launch
   covers:
   - D-151
@@ -911,6 +962,10 @@ tests:
 - name: test:session-go-cache-cloned
   covers:
   - D-088
+  - D-178
+- name: test:session-go-cache-cloned-in-srt
+  covers:
+  - D-178
 - name: test:session-launch-failure-ends-as-infra
   covers:
   - D-141
@@ -948,6 +1003,9 @@ tests:
   covers:
   - D-003
   - D-070
+- name: test:stale-farm-link-removal-leaves-target-alone
+  covers:
+  - D-178
 - name: test:stalled-planner-run-alerts-once
   covers:
   - D-172
@@ -1062,12 +1120,36 @@ tests:
 - name: test:usage-limit-result-is-quota-outcome
   covers:
   - D-173
+- name: test:uv-cache-farm-links-entries-below-the-top-level
+  covers:
+  - D-178
+- name: test:uv-cache-unknown-layout-falls-back-to-clone
+  covers:
+  - D-178
 - name: test:warm-cache-runs-no-project-code
   covers:
   - D-089
+- name: test:warm-plain-directory-becomes-version-without-rebuild
+  covers:
+  - D-178
+- name: test:warm-policy-shares-caches-read-only-and-wires-helper
+  covers:
+  - D-178
+- name: test:warm-policy-without-helper-leaves-go-cache-private
+  covers:
+  - D-178
 - name: test:warm-rebuilds-cache-of-older-format
   covers:
   - D-159
+- name: test:warm-second-run-with-same-inputs-creates-no-entries
+  covers:
+  - D-178
+- name: test:warm-suppresses-go-trim-in-shared-cache
+  covers:
+  - D-178
+- name: test:warm-version-held-by-two-runs-survives-swap
+  covers:
+  - D-178
 - name: test:web-no-github-import
   covers:
   - D-013

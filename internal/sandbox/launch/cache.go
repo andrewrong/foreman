@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
@@ -65,60 +66,60 @@ func flock(path string, how int) (func(), error) {
 	return func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN); f.Close() }, nil
 }
 
-// prepareCaches gives the run its own writable GOCACHE and GOMODCACHE: a
-// clone of the project's warm cache, or empty directories when there is no
-// warm cache or cloning fails (a run must never fail because of the cache).
-// A cache directory that already exists is kept (second command of a Run).
-func prepareCaches(pol policy.Policy, empty bool) {
+// prepareCaches gives the run its caches (D-178). Under the lease on the warm
+// version: GOMODCACHE and the pnpm store are read in place (pol.IsShared),
+// GOCACHE is a private overlay directory over the read-only base (empty when
+// the base is not served), a uv cache is a private tree that links into the
+// version (uvFarm), with archive-v0 linked only when the checkout dies with the
+// run dir (the links of a session's .venv would dangle once it is gone) and
+// cloned otherwise, and any other cache is a clone. Without a lease or warm
+// cache (or with noClone) every cache is an empty private directory, and a
+// failed preparation leaves one too: a run must never fail because of its
+// cache. A cache directory that already exists is kept (second command of a Run).
+func prepareCaches(pol policy.Policy, lease *Lease, noClone bool) {
 	dsts := map[string]string{goCacheName: pol.GoCache(), goModCacheName: pol.GoModCache()}
 	for _, name := range pol.LangCaches() { // language profile caches (D-135)
 		dsts[name] = pol.LangCache(name)
 	}
-	var missing []string
 	for name, dst := range dsts {
-		if _, err := os.Lstat(dst); err != nil {
-			missing = append(missing, name)
+		if pol.IsShared(name) {
+			continue // read in place from the leased version
 		}
-	}
-	if len(missing) == 0 {
-		return
-	}
-	if master := pol.ProjectCacheDir(); master != "" && !empty {
-		_ = cloneFromMaster(master, missing, dsts)
-	}
-	for _, name := range missing {
-		if _, err := os.Lstat(dsts[name]); err != nil {
-			_ = os.MkdirAll(dsts[name], 0o700)
+		if fi, err := os.Lstat(dst); err == nil {
+			if fi.IsDir() {
+				continue
+			}
+			_ = os.Remove(dst) // a link or file planted in a reused run dir: never fill through it
+		}
+		if lease != nil && !noClone && name != goCacheName {
+			if src := filepath.Join(lease.Dir, name); isDir(src) {
+				if err := cloneCache(src, dst, repoInRunTmp(pol)); err != nil {
+					_ = os.RemoveAll(dst)
+				}
+			}
+		}
+		if _, err := os.Lstat(dst); err != nil {
+			_ = os.MkdirAll(dst, 0o700)
 		}
 	}
 }
 
-// cloneFromMaster clones warm/<name> to dsts[name] for every name, under the
-// shared lock so a swap never renames the tree away mid-copy. On any error the
-// partial copies are removed.
-func cloneFromMaster(master string, names []string, dsts map[string]string) (err error) {
-	unlock, err := flock(filepath.Join(master, swapLockName), syscall.LOCK_SH)
-	if err != nil {
-		return err
+// cloneCache makes dst from the warm cache src: a uv cache as a farm (uvFarm;
+// archive-v0 linked when linked is set, cloned otherwise) when its layout is the
+// known one, a clone of the whole tree otherwise.
+func cloneCache(src, dst string, linked bool) error {
+	if isUvCache(src) {
+		if err := uvFarm(src, dst, linked); err == nil {
+			return nil
+		}
+		_ = os.RemoveAll(dst) // unknown layout or a failure: fall back to the clone
 	}
-	defer unlock()
-	defer func() {
-		if err != nil {
-			for _, n := range names {
-				_ = os.RemoveAll(dsts[n])
-			}
-		}
-	}()
-	for _, n := range names {
-		src := filepath.Join(master, warmDirName, n)
-		if _, serr := os.Stat(src); serr != nil && n != goCacheName && n != goModCacheName {
-			continue // a language cache this master was not warmed for: the run starts empty
-		}
-		if err = CloneTree(src, dsts[n]); err != nil {
-			return err
-		}
-	}
-	return nil
+	return CloneTree(src, dst)
+}
+
+func isDir(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && fi.IsDir()
 }
 
 // CloneTree copies the directory src to the new path dst. On macOS (the
@@ -143,4 +144,17 @@ func CloneTree(src, dst string) error {
 		return errors.Join(fmt.Errorf("launch: clone %s: %w", src, err), errors.New(string(out)))
 	}
 	return nil
+}
+
+// repoInRunTmp reports whether the checkout of pol lies inside the run
+// directory: it is then deleted with it, together with any .venv linking into
+// the uv cache there. A session checkout outlives the Run and needs a cache
+// whose files the .venv can copy from (D-178 ⑥).
+func repoInRunTmp(pol policy.Policy) bool {
+	repo, tmp := pol.SessionRepo(), pol.RunTmp()
+	if repo == "" || tmp == "" {
+		return false
+	}
+	rel, err := filepath.Rel(tmp, repo)
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

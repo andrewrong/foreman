@@ -165,7 +165,7 @@ func TestLangWarmNeverRunsOutsideSandbox(t *testing.T) {
 }
 
 // The srt policy of a warm-up writes only the checkout, the run directory and the
-// staging directory the caches are built in.
+// language cache directories of the root inside the staging directory.
 func TestLangWarmPolicyWritesOnlyCheckoutAndStage(t *testing.T) {
 	t.Parallel()
 	root, err := os.MkdirTemp("/tmp", "fml")
@@ -174,7 +174,7 @@ func TestLangWarmPolicyWritesOnlyCheckoutAndStage(t *testing.T) {
 	}
 	t.Cleanup(func() { removeAllWritable(root) })
 	src, stage := filepath.Join(root, "src"), filepath.Join(root, "stage")
-	for _, d := range []string{src, stage, filepath.Join(root, "db")} {
+	for _, d := range []string{src, stage, filepath.Join(stage, "uv"), filepath.Join(root, "db")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -199,7 +199,7 @@ func TestLangWarmPolicyWritesOnlyCheckoutAndStage(t *testing.T) {
 	if err := json.Unmarshal(raw, &s); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{filepath.Join(rootReal(t, root), "src"), filepath.Join(rootReal(t, root), "stage"), rootReal(t, run)}
+	want := []string{filepath.Join(rootReal(t, root), "src"), filepath.Join(rootReal(t, root), "stage", "uv"), rootReal(t, run)}
 	slices.Sort(want)
 	if !slices.Equal(s.Filesystem.AllowWrite, want) || len(s.Network.AllowedDomains) == 0 {
 		t.Errorf("allowWrite %v, want %v; hosts %v", s.Filesystem.AllowWrite, want, s.Network.AllowedDomains)

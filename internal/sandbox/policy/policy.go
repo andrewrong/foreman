@@ -65,7 +65,12 @@ type Inputs struct {
 	// language caches; empty means RunTmp. Only the cache warm-up sets it, to the
 	// staging directory it builds the master in (D-135): RunTmp must stay short
 	// (unix socket), the staging directory is not.
-	CacheRoot   string
+	CacheRoot string
+	// CacheDirs names the directory of single language caches (name -> dir),
+	// each readable and writable, with CacheRoot empty: the language warm-ups
+	// (D-178 ⑧) write their package manager's store and nothing else of the
+	// warm version, not the Go caches or the version's own record files.
+	CacheDirs   map[string]string
 	ForemanHome string // denyWrite: foremand's home (mirror, db, caches); empty when DenyWrite lists subdirectories instead
 	// DenyWrite lists denyWrite subdirectories of FOREMAN_HOME (access.yaml
 	// layout: db/, config/, projects/<p>/repo.git/, projects/<p>/integrate/).
@@ -99,6 +104,7 @@ type Inputs struct {
 	systemRoots   []string // resolved by New: SystemDenyRoots (D-090 ⑥)
 	ownerSecrets  []string // resolved by New: OwnerHome/<secret dirs>
 	mirrorObjects string   // resolved by New: MirrorRepo/objects (access.yaml R0)
+	warm          Warm     // set per Run by WithWarm (D-178)
 
 	Families   []Family // R0 package hosts
 	ModelHost  string   // declared by the harness adapter
@@ -212,6 +218,11 @@ func checkPaths(in Inputs) ([]string, error) {
 			}
 		}
 	}
+	for name, p := range in.CacheDirs {
+		if err := absPath("CacheDirs "+name, p); err != nil {
+			return nil, err
+		}
+	}
 	for name, list := range map[string][]string{"DenyRead": in.DenyRead, "DenyRoots": in.DenyRoots,
 		"HarnessPaths": in.HarnessPaths, "ReadPaths": in.ReadPaths} {
 		for _, p := range list {
@@ -323,11 +334,20 @@ func (p Policy) AllowReadPaths() []string {
 	if p.in.CacheRoot != "" {
 		set[p.in.CacheRoot] = true
 	}
+	for _, d := range p.in.CacheDirs {
+		set[d] = true
+	}
 	if p.in.ShortTmp != "" {
 		set[p.in.ShortTmp] = true
 	}
 	if p.in.mirrorObjects != "" {
 		set[p.in.mirrorObjects] = true
+	}
+	if p.in.warm.Dir != "" {
+		set[p.in.warm.Dir] = true
+	}
+	if p.in.warm.ProgExe != "" {
+		set[p.in.warm.ProgExe] = true
 	}
 	for _, l := range [][]string{p.in.HarnessPaths, p.in.ReadPaths} {
 		for _, d := range l {
@@ -378,13 +398,21 @@ func (p Policy) cacheBase() string {
 }
 
 // LangCache is the run's writable clone of the language cache called name.
-func (p Policy) LangCache(name string) string { return filepath.Join(p.cacheBase(), name) }
+func (p Policy) LangCache(name string) string {
+	if d := p.sharedDir(name); d != "" {
+		return d // D-178: read in place from the leased warm version
+	}
+	if d := p.in.CacheDirs[name]; d != "" {
+		return d
+	}
+	return filepath.Join(p.cacheBase(), name)
+}
 
 // LangCaches returns the variable to cache name mapping of Inputs.
 func (p Policy) LangCaches() map[string]string { return p.in.LangCaches }
 
 // GoModCache is the session's writable clone of the project module cache.
-func (p Policy) GoModCache() string { return filepath.Join(p.cacheBase(), "gomodcache") }
+func (p Policy) GoModCache() string { return p.LangCache("gomodcache") }
 
 // SettingsPath is where the launcher writes the srt settings file.
 func (p Policy) SettingsPath() string { return filepath.Join(p.in.RunTmp, "srt-settings.json") }
@@ -455,6 +483,9 @@ func (p Policy) SettingsJSON() ([]byte, error) {
 	}
 	if p.in.CacheRoot != "" {
 		s.Filesystem.AllowWrite = append(s.Filesystem.AllowWrite, p.in.CacheRoot)
+	}
+	for _, d := range p.in.CacheDirs {
+		s.Filesystem.AllowWrite = append(s.Filesystem.AllowWrite, d)
 	}
 	sort.Strings(s.Filesystem.AllowWrite)
 	return json.MarshalIndent(s, "", "  ")

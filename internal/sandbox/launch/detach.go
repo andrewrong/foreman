@@ -139,6 +139,10 @@ func (l Launcher) StartDetached(pol policy.Policy, argv []string, d Detached) (*
 	if err != nil {
 		return nil, err
 	}
+	// D-178: the session inherits the lease descriptor (fd 4, not close-on-exec),
+	// so the warm version stays pinned while any process of the session lives,
+	// across a foremand restart; foremand's own copy is dropped after the start.
+	defer spec.Lease.Close()
 	exe := d.Exe
 	if exe == "" {
 		if exe, err = SelfExe(); err != nil {
@@ -178,6 +182,9 @@ func (l Launcher) StartDetached(pol policy.Policy, argv []string, d Detached) (*
 	cmd.Dir = spec.Dir
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, out, errf
 	cmd.ExtraFiles = []*os.File{pw}
+	if spec.Lease != nil {
+		cmd.ExtraFiles = append(cmd.ExtraFiles, spec.Lease.File())
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		_ = pw.Close()
@@ -229,9 +236,11 @@ func exitOf(err error) Exit {
 	return Exit{}
 }
 
-// MaybeRunSession serves FlagRunSession and never returns in that mode;
+// MaybeRunSession serves FlagRunSession and the GOCACHEPROG helper
+// (policy.FlagGoCacheProg) and never returns in those modes;
 // otherwise it returns immediately. Call it first in main and in TestMain.
 func MaybeRunSession() {
+	maybeRunGoCacheProg()
 	if len(os.Args) < 5 || os.Args[1] != FlagRunSession || os.Args[3] != "--" {
 		return
 	}
