@@ -3,6 +3,7 @@ package check
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -49,6 +50,10 @@ func TestBaseLangRunDirFitsSocketLimit(t *testing.T) {
 			Profile: p, Mise: mise})
 		if !got.OK {
 			t.Errorf("%s base run: %q", lang, got.Detail)
+		}
+		dir, _ := HealthRunDir(home, "optdesk-with-a-long-name", lang)
+		if _, err := os.Stat(filepath.Join(dir, "l0")); err == nil {
+			t.Errorf("%s base run left its checkout in %s", lang, dir)
 		}
 	}
 	dirs := map[string]string{}

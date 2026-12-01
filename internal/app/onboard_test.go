@@ -18,6 +18,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
+	"github.com/andrewrong/foreman/internal/spec/model"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
@@ -237,5 +238,15 @@ func TestOnboardingReadsWorkflowsOnTrackedBranch(t *testing.T) {
 		if len(hub.refs) == 0 || hub.refs[0] != c.want {
 			t.Errorf("tracked %q: read at ref %v, want %q", c.tracked, hub.refs, c.want)
 		}
+	}
+}
+
+// The base run of a language belongs to the project being checked, not to the
+// daemon config's first project: two projects must not share a run directory.
+func TestOnboardBaselineUsesTheCheckedProject(t *testing.T) {
+	p := &Project{ProjectID: "second"}
+	req := baseRequest(Config{Home: "/h", Project: "first"}, p, "abc", model.Profile{Lang: "python"}, nil)
+	if req.Project != "second" || req.Home != "/h" || req.Profile.Lang != "python" {
+		t.Errorf("base request %+v", req)
 	}
 }
