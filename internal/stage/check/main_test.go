@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/sandbox/launch"
 )
 
 // sharedCacheEnv names the environment variable that carries the directory of
@@ -16,19 +18,20 @@ const sharedCacheEnv = "FOREMAN_TEST_CHECK_CACHE"
 // directory and recompiles the standard library (the slowest tests of the
 // package, and on a two-core runner with -race the whole of its wall time).
 func TestMain(m *testing.M) {
+	launch.MaybeRunSession() // the test binary serves GOCACHEPROG for a world that has a warm cache
 	os.Exit(runWithSharedCache(m))
 }
 
 func runWithSharedCache(m *testing.M) int {
 	root, err := os.MkdirTemp("", "fmchk")
 	if err != nil {
-		return m.Run() // worlds fall back to a cache per run
+		return launch.RunTrackingShortTmp(m.Run) // worlds fall back to a cache per run
 	}
 	defer os.RemoveAll(root)
 	if warmCache(root) {
 		os.Setenv(sharedCacheEnv, root)
 	}
-	return m.Run()
+	return launch.RunTrackingShortTmp(m.Run)
 }
 
 // warmCache compiles and runs the fixture's test once into root/gocache, with
