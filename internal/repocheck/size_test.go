@@ -38,18 +38,53 @@ func sizeViolations(root string, lim limits) ([]string, error) {
 			nonTest[dir] += n
 		}
 	}
+	over, bad := overrideMap(lim, nonTest, test)
+	out = append(out, bad...)
 	for dir, n := range nonTest {
-		if n > lim.NonTest {
-			out = append(out, fmt.Sprintf("%s: %d non-test lines > %d", dir, n, lim.NonTest))
+		max := lim.NonTest
+		if o, ok := over[dir]; ok {
+			max = o.NonTest
+		}
+		if n > max {
+			out = append(out, fmt.Sprintf("%s: %d non-test lines > %d", dir, n, max))
 		}
 	}
 	for dir, n := range test {
-		if n > lim.Test {
-			out = append(out, fmt.Sprintf("%s: %d test lines > %d", dir, n, lim.Test))
+		max := lim.Test
+		if o, ok := over[dir]; ok {
+			max = o.Test
+		}
+		if n > max {
+			out = append(out, fmt.Sprintf("%s: %d test lines > %d", dir, n, max))
 		}
 	}
 	sort.Strings(out)
 	return out, nil
+}
+
+// overrideMap indexes the package overrides (D-181) and reports invalid ones:
+// unknown package, duplicate, missing source, or a limit that does not raise
+// the default.
+func overrideMap(lim limits, nonTest, test map[string]int) (map[string]limitOverride, []string) {
+	over := map[string]limitOverride{}
+	var bad []string
+	for _, o := range lim.Overrides {
+		_, hasNon := nonTest[o.Package]
+		_, hasTest := test[o.Package]
+		switch {
+		case !hasNon && !hasTest:
+			bad = append(bad, fmt.Sprintf("override %s: package has no Go files", o.Package))
+		case o.Source == "":
+			bad = append(bad, fmt.Sprintf("override %s: source is empty", o.Package))
+		case o.NonTest <= lim.NonTest || o.Test <= lim.Test:
+			bad = append(bad, fmt.Sprintf("override %s: limits %d/%d do not raise the default %d/%d", o.Package, o.NonTest, o.Test, lim.NonTest, lim.Test))
+		}
+		if _, dup := over[o.Package]; dup {
+			bad = append(bad, fmt.Sprintf("override %s: duplicated", o.Package))
+		}
+		over[o.Package] = o
+	}
+	return over, bad
 }
 
 func TestSizeLimits(t *testing.T) {
@@ -99,6 +134,65 @@ func TestSizeLimitsDetectsViolations(t *testing.T) {
 	for _, bad := range []string{"ok", "gen/"} {
 		if strings.Contains(joined, bad) {
 			t.Errorf("unexpected violation mentioning %q:\n%s", bad, joined)
+		}
+	}
+}
+
+func TestSizeLimitsHonourOverrides(t *testing.T) {
+	t.Parallel()
+	body := func(n int) string { return "package p\n" + strings.Repeat("var _ = 1\n", n-1) }
+	lim := limits{NonTest: 6, Test: 4, File: 5, Overrides: []limitOverride{
+		{Package: "big", NonTest: 10, Test: 8, Source: "D-181"},
+	}}
+	run := func(files map[string]string, lim limits) string {
+		t.Helper()
+		root := t.TempDir()
+		writeFiles(t, root, files)
+		v, err := sizeViolations(root, lim)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(v, "\n")
+	}
+	// Default package fails at the default; overridden one passes above it.
+	got := run(map[string]string{
+		"dflt/a.go": body(4), "dflt/b.go": body(4), // 8 > 6
+		"big/a.go": body(5), "big/b.go": body(5), // 10 <= 10
+		"big/a_test.go": body(4), "big/b_test.go": body(4), // 8 <= 8
+	}, lim)
+	if !strings.Contains(got, "dflt: 8 non-test lines > 6") || strings.Contains(got, "big") {
+		t.Errorf("unexpected violations:\n%s", got)
+	}
+	// Fails above its own override; the file limit still applies.
+	got = run(map[string]string{
+		"big/a.go": body(5), "big/b.go": body(5), "big/c.go": body(2), // 12 > 10
+		"big/a_test.go": body(4), "big/b_test.go": body(4), "big/c_test.go": body(2), // 10 > 8
+		"big/huge.go": body(7), // file limit 5
+	}, lim)
+	for _, want := range []string{"big: 19 non-test lines > 10", "big: 10 test lines > 8", "big/huge.go: 7 lines > file limit 5"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}
+
+func TestSizeLimitsRejectsInvalidOverrides(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{"pkg/a.go": "package p\n"}
+	for name, ov := range map[string][]limitOverride{
+		"missing package": {{Package: "nope", NonTest: 10, Test: 10, Source: "D-181"}},
+		"duplicate":       {{Package: "pkg", NonTest: 10, Test: 10, Source: "D-181"}, {Package: "pkg", NonTest: 11, Test: 11, Source: "D-181"}},
+		"not raised":      {{Package: "pkg", NonTest: 6, Test: 10, Source: "D-181"}},
+		"no source":       {{Package: "pkg", NonTest: 10, Test: 10}},
+	} {
+		root := t.TempDir()
+		writeFiles(t, root, files)
+		v, err := sizeViolations(root, limits{NonTest: 6, Test: 4, File: 5, Overrides: ov})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(v) == 0 {
+			t.Errorf("%s: want a violation, got none", name)
 		}
 	}
 }

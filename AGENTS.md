@@ -13,7 +13,7 @@ foreman 是 agent-crew 的 Go 重写：程序驱动的 AI 开发流水线。spec
 ## 写代码
 - 语言：代码、注释、提交信息、测试名、日志、给模型的提示词用英文；spec 中英文均可；给 owner 看的文字（Telegram 消息、foreman status 输出）用中文
 - Go 1.27，module 路径 github.com/<owner>/foreman；只在 modules.yaml 列出的 package 里写
-- package 非测试 ≤ 3000 行、测试 ≤ 4500 行、单文件 ≤ 600 行（C-03）
+- package 非测试 ≤ 3000 行、测试 ≤ 4500 行、单文件 ≤ 600 行（C-03；modules.yaml 点名的 owner 批准例外除外，D-181）
 - 测试里禁止 time.Sleep 与真实时钟，用 internal/clock（C-05）
 - 禁止的测试：只断言 mock 被调用、grep 源码或文案、断言常量等于自身（C-07）
 - 测试名与 spec/tests.yaml 一致：test:foo-bar → TestFooBar，写在对应 package
