@@ -212,6 +212,9 @@ tests:
 - name: test:derived-phase-total
   covers:
   - D-054
+- name: test:detached-session-keeps-warm-version-leased
+  covers:
+  - D-178
 - name: test:digest-lists-technical-holds
   covers:
   - D-144
@@ -331,6 +334,18 @@ tests:
 - name: test:forge-updates-meter-from-headers
   covers:
   - forge:FG-2
+- name: test:go-cache-prog-concurrent-puts-of-one-entry-stay-valid
+  covers:
+  - D-178
+- name: test:go-cache-prog-malformed-or-short-entry-is-miss
+  covers:
+  - D-178
+- name: test:go-cache-prog-put-then-get-serves-overlay-and-base
+  covers:
+  - D-178
+- name: test:go-cache-prog-rejects-body-that-is-not-its-output-hash
+  covers:
+  - D-178
 - name: test:guardrail-ask-options
   covers:
   - D-170
@@ -484,6 +499,9 @@ tests:
 - name: test:leak-table-covers-commands
   covers:
   - privguard:P5
+- name: test:lease-without-warm-cache-is-nil
+  covers:
+  - D-178
 - name: test:lifecycle-listener-loopback-only
   covers:
   - D-140
@@ -775,6 +793,9 @@ tests:
 - name: test:retryable-api-error-classified
   covers:
   - D-141
+- name: test:reused-run-dir-leases-same-version-while-it-exists
+  covers:
+  - D-178
 - name: test:review-cache-write-measured
   covers:
   - D-155
@@ -898,6 +919,10 @@ tests:
 - name: test:session-go-cache-cloned
   covers:
   - D-088
+  - D-178
+- name: test:session-go-cache-cloned-in-srt
+  covers:
+  - D-178
 - name: test:session-launch-failure-ends-as-infra
   covers:
   - D-141
@@ -1046,12 +1071,30 @@ tests:
 - name: test:usage-limit-result-is-quota-outcome
   covers:
   - D-173
+- name: test:uv-cache-farm-links-archives-and-keeps-private-parts
+  covers:
+  - D-178
+- name: test:uv-cache-unknown-layout-falls-back-to-clone
+  covers:
+  - D-178
 - name: test:warm-cache-runs-no-project-code
   covers:
   - D-089
+- name: test:warm-plain-directory-becomes-version-without-rebuild
+  covers:
+  - D-178
+- name: test:warm-policy-shares-caches-read-only-and-wires-helper
+  covers:
+  - D-178
+- name: test:warm-policy-without-helper-leaves-go-cache-private
+  covers:
+  - D-178
 - name: test:warm-rebuilds-cache-of-older-format
   covers:
   - D-159
+- name: test:warm-version-held-by-two-runs-survives-swap
+  covers:
+  - D-178
 - name: test:web-no-github-import
   covers:
   - D-013

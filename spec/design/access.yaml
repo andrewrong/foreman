@@ -7,13 +7,13 @@ layout:   # FOREMAN_HOME 目录布局与沙箱读写（D-068）
   - { path: "config/",                  sandbox: "denyRead + denyWrite" }
   - { path: "projects/<p>/repo.git/",   sandbox: "denyWrite（可读：clone --shared 的 alternates）" }
   - { path: "projects/<p>/integrate/",  sandbox: "denyWrite" }
-  - { path: "cache/<p>/",               sandbox: "denyWrite", note: "项目 Go 缓存母本；会话用 cp -c 克隆到自己的运行目录" }
+  - { path: "cache/<p>/",               sandbox: "denyWrite", note: "项目缓存：warm 是指向 v-<id> 版本目录的链接（D-178）；Run 以共享租约只读使用，gomodcache、pnpm-store 原地只读，其余私有" }
   - { path: "projects/<p>/sessions/<req id>/", sandbox: "只有该需求的会话 allowWrite", note: "会话仓库" }
   - { path: "heartbeat",                sandbox: "不在 allowRead 内（D-090 ⑥）", note: "常驻进程每分钟写入的心跳时间（D-047 ③）" }
   - { path: "inbox/",                   sandbox: "denyRead + denyWrite", note: "owner 的需求入口（D-092）；done/、rejected/ 为处理结果" }
   - { path: "logs/",                    sandbox: "denyRead + denyWrite", note: "D-108：foremand 的 JSON 日志（轮转）" }
   - { path: "runs-failed/<run id>/",    sandbox: "denyRead + denyWrite", note: "D-108：失败 Run 的现场，保留 7 天" }
-  - { path: "runs/<run id>/",           sandbox: "只有该 Run allowWrite", note: "TMPDIR、HOME、GOCACHE 副本、srt 设置文件；路径 ≤ 70 字节（srt 的 unix socket 路径上限），run id 用短编号；启动检查 FOREMAN_HOME 长度，超出则拒绝启动" }
+  - { path: "runs/<run id>/",           sandbox: "只有该 Run allowWrite", note: "TMPDIR、HOME、私有 GOCACHE 覆盖层与 uv 缓存、srt 设置文件；路径 ≤ 70 字节（srt 的 unix socket 路径上限），run id 用短编号；启动检查 FOREMAN_HOME 长度，超出则拒绝启动" }
   - { path: "<短临时目录>/fm-<run id>-<标签>/", sandbox: "只有该 Run allowWrite", note: "D-102：会话与 L0 的 TMPDIR（短路径，供项目测试建 unix socket）；Run 结束删除，启动时清理无主残留" }
   - { rule: "denyWrite 只列上面标出的子目录，不能是整个 FOREMAN_HOME（sandbox.New 拒绝位于 denyWrite 内的会话目录）；凭据目录在 FOREMAN_HOME 之外，denyRead" }
 
@@ -24,7 +24,7 @@ layout:   # FOREMAN_HOME 目录布局与沙箱读写（D-068）
       - "自己的会话仓库（D-045）与 TMPDIR 读写"
       - "foremand 镜像的对象目录 ~/.foreman/projects/<p>/repo.git/objects 只读（clone --shared 的 alternates 目标，D-045）"
       - "模型 API 主机（由 harness 适配器声明，如 claude 的 api.anthropic.com），仅供模型 CLI 使用（C-08 的模型 token 例外）"
-      - "GOCACHE / GOMODCACHE：每个项目一份专用缓存 FOREMAN_HOME/cache/<p>/（foremand 在沙箱外预热）；每个会话用 APFS 克隆 cp -c 得到可写副本（2026-11-28 探测：整机 GOCACHE 306G 克隆不可用，必须用项目级缓存；docs/probes/phase-1.md）"
+      - "项目缓存（D-178，取代 D-088 的克隆）：FOREMAN_HOME/cache/<p>/warm 指向版本目录 v-<id>，foremand 在沙箱外预热；Run 持该版本的共享租约，GOMODCACHE 与 pnpm store 只读原地使用，GOCACHE 用 GOCACHEPROG（先私有覆盖层、再只读基底，只写私有），uv 缓存是链接到版本内条目的私有目录；沙箱内进程不能写任何共享路径（含通过符号链接）。整机 GOCACHE 过大不可用，仍须项目级缓存（docs/probes/phase-1.md）"
       - "包仓库按主机族：go（proxy.golang.org、sum.golang.org、*.googleapis.com 下载落点）、npm（registry.npmjs.org、*.npmjs.org）、python（pypi.org、files.pythonhosted.org）、rust（crates.io、static.crates.io、index.crates.io）；GitHub 只读下载落点（objects.githubusercontent.com、codeload.github.com）（ACR-18）"
       - "被拒主机由沙箱代理记日志，按天聚合为一条 H6 询问（同一主机一天一次），不逐次询问"
       - "新增依赖（go.mod/package.json/Cargo.toml 变化）由 foremand 在沙箱外预取到共享缓存（只下载，不执行构建脚本）"
