@@ -34,3 +34,25 @@ func TestForgeCITestState(t *testing.T) {
 		t.Fatalf("a server error must not read as a state, got %q", got)
 	}
 }
+
+// test:ci-workflows-gate (D-171): a project whose CI is several workflows is
+// green only when every named workflow's newest run succeeded; any failure
+// wins over a pending one, a pending over a missing one.
+func TestCiWorkflowsGate(t *testing.T) {
+	const checks = `{"id":5,"name":"checks","status":"completed","conclusion":"success"}`
+	for name, tc := range map[string]struct{ body, want string }{
+		"all green":      {`{"workflow_runs":[` + checks + `,{"id":6,"name":"ci-go","status":"completed","conclusion":"success"}]}`, CIGreen},
+		"one missing":    {`{"workflow_runs":[` + checks + `]}`, CINone},
+		"one pending":    {`{"workflow_runs":[` + checks + `,{"id":6,"name":"ci-go","status":"queued","conclusion":""}]}`, CIPending},
+		"one failed":     {`{"workflow_runs":[` + checks + `,{"id":6,"name":"ci-go","status":"completed","conclusion":"failure"}]}`, CIFailed},
+		"failed beats":   {`{"workflow_runs":[{"id":4,"name":"checks","status":"in_progress","conclusion":""},{"id":6,"name":"ci-go","status":"completed","conclusion":"failure"}]}`, CIFailed},
+		"unnamed ignore": {`{"workflow_runs":[` + checks + `,{"id":6,"name":"ci-go","status":"completed","conclusion":"success"},{"id":7,"name":"ci-web","status":"completed","conclusion":"failure"}]}`, CIGreen},
+	} {
+		r := newRig(t, false)
+		r.f.routes[runsPath] = route{body: tc.body}
+		got, err := r.o.CIWorkflowsState(context.Background(), call(), repo(), "abc", []string{"checks", "ci-go"})
+		if err != nil || got != tc.want {
+			t.Errorf("%s: %q, %v; want %q", name, got, err, tc.want)
+		}
+	}
+}

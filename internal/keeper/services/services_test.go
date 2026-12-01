@@ -131,3 +131,102 @@ restart_unhealthy = "10m"`, 1)
 		}
 	}
 }
+
+const projectService = `
+[services.sched]
+way = "host"
+repo = "acme/tool"
+build = ["make"]
+artifacts = ["bin/tool"]
+run = ["./bin/tool"]
+health = "http://127.0.0.1:8080/health"
+deploy = "auto"
+deploy_paths = ["cmd/", "internal/", "migrations/"]
+busy_check = ["./bin/tool", "busy"]
+busy_exit = [1, 75]
+busy_max = "6h"
+stop_grace = "60s"
+ci_workflows = ["checks", "ci-go"]
+migrate = ["./bin/tool", "migrate"]
+migrate_paths = ["migrations/"]
+migrate_timeout = "5m"
+deploy_window = "22:00-06:00"
+deploy_zone = "UTC"
+exclusive = true
+`
+
+// test:services-project-deploy-keys (D-171): the optional keys of a project's
+// own services are read, defaulted and validated.
+func TestServicesProjectDeployKeys(t *testing.T) {
+	t.Parallel()
+	got, err := Parse("/h", projectService)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := got["sched"]
+	if s.StopGrace != time.Minute || s.BusyMax != 6*time.Hour || s.MigrateTimeout != 5*time.Minute || !s.Exclusive || len(s.CIWorkflows) != 2 {
+		t.Fatalf("fields: %+v", s)
+	}
+	if codes := s.BusyCodes(); len(codes) != 2 || codes[0] != 1 {
+		t.Fatalf("busy codes %v", codes)
+	}
+	plain, err := Parse("/h", good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := plain["serve"]
+	if p.StopGrace != 0 || p.BusyMax != DefaultBusyMax || p.BusyCodes()[0] != BusyExitDefault || !p.InWindow(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)) {
+		t.Fatalf("defaults: %+v", p)
+	}
+	for name, tc := range map[string]struct{ from, to, want string }{
+		"busy_exit alone":    {"busy_check = [\"./bin/tool\", \"busy\"]\n", "", "need busy_check"},
+		"migrate paths":      {"migrate = [\"./bin/tool\", \"migrate\"]\n", "", "need migrate"},
+		"migrate and hold":   {"exclusive = true", "exclusive = true\ndeploy_hold_paths = [\"migrations/\"]", "exclusive"},
+		"bad window":         {"22:00-06:00", "22:00", "deploy_window"},
+		"empty window":       {"22:00-06:00", "07:00-07:00", "empty"},
+		"bad zone":           {"UTC", "Nowhere/City", "deploy_zone"},
+		"bad busy exit":      {"[1, 75]", "[0]", "busy_exit"},
+		"exclusive no check": {"health = \"http://127.0.0.1:8080/health\"\n", "", "exclusive needs health"},
+	} {
+		if _, err := Parse("/h", strings.Replace(projectService, tc.from, tc.to, 1)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want %q", name, err, tc.want)
+		}
+	}
+}
+
+func TestServicesDeployWindowCrossesMidnight(t *testing.T) {
+	t.Parallel()
+	got, err := Parse("/h", projectService)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := got["sched"]
+	at := func(h, m int) time.Time { return time.Date(2026, 1, 1, h, m, 0, 0, time.UTC) }
+	for _, tc := range []struct {
+		t  time.Time
+		in bool
+	}{{at(21, 59), false}, {at(22, 0), true}, {at(23, 59), true}, {at(0, 0), true}, {at(5, 59), true}, {at(6, 0), false}, {at(12, 0), false}} {
+		if s.InWindow(tc.t) != tc.in {
+			t.Errorf("%s: in window = %v, want %v", tc.t.Format("15:04"), !tc.in, tc.in)
+		}
+	}
+}
+
+func TestServicesAffectedAndMigrationChanged(t *testing.T) {
+	t.Parallel()
+	got, err := Parse("/h", projectService)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := got["sched"]
+	if s.Affected([]string{"docs/a.md"}) || !s.Affected([]string{"internal/x/y.go"}) || !s.Affected([]string{"docs/a.md", "migrations/1.sql"}) {
+		t.Fatal("deploy_paths decide whether a change deploys the service")
+	}
+	if s.MigrationChanged([]string{"internal/x.go"}) || !s.MigrationChanged([]string{"migrations/0077_x.sql"}) {
+		t.Fatal("migrate_paths decide whether the migration runs")
+	}
+	all := &Service{}
+	if !all.Affected(nil) || !all.MigrationChanged([]string{"migrations/a.sql"}) {
+		t.Fatal("no deploy_paths means every change deploys; the default migrate path is migrations/")
+	}
+}

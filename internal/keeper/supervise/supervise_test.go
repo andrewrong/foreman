@@ -325,3 +325,21 @@ func TestSuperviseRestartsUnhealthyService(t *testing.T) {
 		t.Fatalf("restarts not announced: %v", *notes)
 	}
 }
+
+// Answers is true for any HTTP response, also an unhealthy one: a listener that
+// says 503 still holds the port.
+func TestSuperviseAnswersAnyStatus(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }))
+	url := srv.URL
+	if !Answers(context.Background(), url) || Healthy(context.Background(), url) {
+		t.Fatal("a 503 listener must answer but not be healthy")
+	}
+	srv.Close()
+	if Answers(context.Background(), url) {
+		t.Fatal("nothing listens any more")
+	}
+	if Answers(context.Background(), "http://example.invalid/") {
+		t.Fatal("only loopback is probed")
+	}
+}

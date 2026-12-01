@@ -52,7 +52,7 @@ func KeeperStatus(home string) string {
 	if err != nil {
 		return "\nkeeper：" + err.Error() + "\n"
 	}
-	return deploy.StatusText(all)
+	return deploy.StatusText(home, all)
 }
 
 // RequestDeploy is `foreman deploy <service> [commit]`: the owner's deploy.

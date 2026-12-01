@@ -66,6 +66,32 @@ type Service struct {
 	SettleIgnoreHlth  bool     `toml:"settle_ignore_health"`
 	LogMax            int64    `toml:"log_max"`
 
+	// The keys below are optional and mostly for a project's own services
+	// (D-171). StopGrace is how long a stopping process gets after SIGTERM
+	// before SIGKILL; BusyExit the busy_check exit codes that mean "busy"
+	// (default 75); BusyMax how long an automatic deploy keeps waiting for an
+	// idle service. CIWorkflows names the workflows that must have succeeded on
+	// the commit before it is deployed. Migrate runs once per commit, before
+	// the first switch, when a file under MigratePaths changed since the live
+	// version; MigrateTimeout bounds it. DeployWindow ("22:00-06:00", in
+	// DeployZone, default local time) limits when an automatic deploy may start.
+	StopGraceS      string   `toml:"stop_grace"`
+	BusyExit        []int    `toml:"busy_exit"`
+	BusyMaxS        string   `toml:"busy_max"`
+	CIWorkflows     []string `toml:"ci_workflows"`
+	Migrate         []string `toml:"migrate"`
+	MigratePaths    []string `toml:"migrate_paths"`
+	MigrateTimeoutS string   `toml:"migrate_timeout"`
+	DeployWindow    string   `toml:"deploy_window"`
+	DeployZone      string   `toml:"deploy_zone"`
+	// Exclusive refuses a switch while something that is not keeper's child
+	// answers on Health: a second instance would collide on the port or on a
+	// broker session (used while another manager still runs the service).
+	Exclusive bool `toml:"exclusive"`
+
+	StopGrace, BusyMax, MigrateTimeout time.Duration `toml:"-"`
+	window                             *window
+
 	SettleWait, SettleEvery, RestartUnhealthy time.Duration `toml:"-"`
 	// Ref is the branch to deploy from; empty means the repository's default
 	// branch. Only built-in services (foreman) set it.
@@ -202,6 +228,9 @@ func (s *Service) Finish(home string) error {
 	}
 	if s.Dir == "" {
 		s.Dir = filepath.Join(home, "services", s.Name)
+	}
+	if err := s.finishDeploy(); err != nil {
+		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }

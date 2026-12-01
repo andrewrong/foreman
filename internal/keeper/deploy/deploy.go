@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -60,6 +61,7 @@ type Deployer struct {
 
 	mu       sync.Mutex
 	built    map[string]string // repo -> commit the workspace was last built at, for share_build
+	migrated map[string]error  // repo@commit -> outcome of its migration (migrate.go)
 	cooldown map[string]time.Time
 }
 
@@ -70,6 +72,9 @@ type Result struct {
 	// Hold: skipped because migrate_check found a pending migration; the owner
 	// decides.
 	Retry, Hold bool
+	// RetryFor is how long a Retry is kept up; zero means RetryFor of the
+	// package (a wait for CI).
+	RetryFor time.Duration
 }
 
 func (d *Deployer) notify(format string, a ...any) {
@@ -119,6 +124,7 @@ func (d *Deployer) Deploy(ctx context.Context, svcs []*services.Service, sha str
 	if d.built == nil {
 		d.built, d.cooldown = map[string]string{}, map[string]time.Time{}
 	}
+	d.forgetFailedMigrations() // a failure is shared within one batch only: the owner may have fixed the cause
 	var out []Result
 	for _, s := range svcs {
 		start := d.Clock.Now()
@@ -158,7 +164,8 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 		res.Result, res.Detail = ResultSkipped, why
 		return res
 	}
-	if err := d.idleBefore(ctx, s); err != nil {
+	// The owner's own command waits for an idle service; an automatic deploy defers instead.
+	if err := d.idleIfManual(ctx, s, manual); err != nil {
 		return fail("%v", err)
 	}
 	var err error
@@ -166,11 +173,10 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 		return fail("%v", err)
 	}
 	res.To = sha
-	if d.Gate != nil && !manual {
-		if ok, why := d.Gate(ctx, s, sha); !ok {
-			res.Result, res.Detail, res.Retry = ResultSkipped, why, true
-			return res
-		}
+	if r, stop, err := d.preChecks(ctx, s, res, sha, manual); err != nil {
+		return fail("%v", err)
+	} else if stop {
+		return r
 	}
 	if err := d.build1(ctx, s, sha); err != nil {
 		return fail("%v", err)
@@ -179,7 +185,7 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 		res.Result, res.Detail = ResultSkipped, "已是当前版本"
 		return res
 	}
-	if err := d.idleBefore(ctx, s); err != nil {
+	if err := d.idleIfManual(ctx, s, manual); err != nil {
 		return fail("%v", err)
 	}
 	if err := d.install(s, sha); err != nil {
@@ -190,11 +196,10 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 			return fail("自检未通过：%v", err)
 		}
 	}
-	if len(s.MigrateCheck) > 0 && !manual {
-		if err := d.migrateCheck(ctx, s, sha); err != nil {
-			res.Result, res.Detail, res.Hold = ResultSkipped, err.Error(), true
-			return res
-		}
+	if r, stop, err := d.beforeDrain(ctx, s, res, sha, manual); err != nil {
+		return fail("%v", err)
+	} else if stop {
+		return r
 	}
 	// A busy service must not be switched under: ask again, right before
 	// switching. A service with a lifecycle is drained and resumed after the
@@ -205,25 +210,101 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 			d.resume(ctx, s)
 		}
 	}()
-	if err := d.finalWait(ctx, s, &drained); errors.Is(err, errDrainTimeout) {
+	if err := d.finalWait(ctx, s, &drained, manual); errors.Is(err, errDrainTimeout) {
 		return fail("等了 %g 小时服务仍未排空，放弃本次部署并让服务恢复正常工作；下次合并或 foreman deploy %s 会再试", DrainMax.Hours(), s.Name)
 	} else if err != nil {
+		return fail("%v", err)
+	}
+	if err := d.beforeSwitch(ctx, s, res.From, sha); err != nil {
 		return fail("%v", err)
 	}
 	return d.switchTo(ctx, s, res, sha)
 }
 
+// idleIfManual makes the owner's own deploy wait for an idle service.
+func (d *Deployer) idleIfManual(ctx context.Context, s *services.Service, manual bool) error {
+	if !manual {
+		return nil
+	}
+	return d.idleBefore(ctx, s)
+}
+
+// beforeDrain is what an automatic deploy still checks once the release is
+// installed: a pending migration the owner has to run (migrate_check without
+// migrate holds the deploy and asks) and a service that became busy meanwhile.
+func (d *Deployer) beforeDrain(ctx context.Context, s *services.Service, res Result, sha string, manual bool) (r Result, stop bool, err error) {
+	if manual {
+		return res, false, nil
+	}
+	if len(s.MigrateCheck) > 0 && len(s.Migrate) == 0 {
+		if err := d.migrateCheck(ctx, s, sha); err != nil {
+			res.Result, res.Detail, res.Hold = ResultSkipped, err.Error(), true
+			return res, true, nil
+		}
+	}
+	r, stop, err = d.busyDefer(ctx, s, res)
+	return r, stop, err
+}
+
+// beforeSwitch runs the migration (a failure also cools the service down) and
+// refuses a switch beside a foreign instance of the service.
+func (d *Deployer) beforeSwitch(ctx context.Context, s *services.Service, from, sha string) error {
+	// Refuse before the migration: a database must not change for a switch that will not happen.
+	if why := d.foreignProcess(ctx, s); why != "" {
+		return errors.New(why)
+	}
+	if err := d.migrateStep(ctx, s, from, sha); err != nil {
+		d.cooldown[s.Name] = d.Clock.Now().Add(Cooldown)
+		return err
+	}
+	return nil
+}
+
+// preChecks are the reasons an automatic deploy does not go on once the
+// commit is checked out: nothing that deploys the service changed, the deploy
+// window is closed, the service is busy, or CI of the commit is not green.
+// stop means r is the answer; the owner's manual deploy skips all of them.
+func (d *Deployer) preChecks(ctx context.Context, s *services.Service, res Result, sha string, manual bool) (r Result, stop bool, err error) {
+	if manual {
+		return res, false, nil
+	}
+	if sha == res.From {
+		res.Result, res.Detail = ResultSkipped, "已是当前版本"
+		return res, true, nil
+	}
+	if why := d.notAffected(ctx, s, res.From, sha); why != "" {
+		res.Result, res.Detail = ResultSkipped, why
+		return res, true, nil
+	}
+	if r, ok := d.outsideWindow(s, res); ok {
+		return r, true, nil
+	}
+	if r, ok, err := d.busyDefer(ctx, s, res); err != nil || ok {
+		return r, ok, err
+	}
+	if d.Gate != nil {
+		if ok, why := d.Gate(ctx, s, sha); !ok {
+			res.Result, res.Detail, res.Retry = ResultSkipped, why, true
+			return res, true, nil
+		}
+	}
+	return res, false, nil
+}
+
 // build1 builds the checked-out commit, once per commit for services with
 // share_build.
 func (d *Deployer) build1(ctx context.Context, s *services.Service, sha string) error {
-	if s.ShareBuild && d.built[s.Repo] == sha {
+	// The key holds the build argv: two services of one repository that build
+	// differently (pyside's uv sync, the Go binary) must not take each other's output.
+	key := s.Repo + "\x00" + strings.Join(s.Build, "\x00")
+	if s.ShareBuild && d.built[key] == sha {
 		return nil
 	}
-	delete(d.built, s.Repo)
+	delete(d.built, key)
 	if err := d.build(ctx, s); err != nil {
 		return err
 	}
-	d.built[s.Repo] = sha
+	d.built[key] = sha
 	return nil
 }
 
@@ -257,7 +338,7 @@ func (d *Deployer) busy(ctx context.Context, s *services.Service) (bool, error) 
 	switch {
 	case err == nil:
 		return false, nil
-	case errors.As(err, &ee) && ee.ExitCode() == BusyExit:
+	case errors.As(err, &ee) && slices.Contains(s.BusyCodes(), ee.ExitCode()):
 		return true, nil
 	}
 	return false, fmt.Errorf("busy_check: %w", err)
@@ -283,10 +364,7 @@ func link(dir, sha string) error {
 // rolls back to the version that was current.
 func (d *Deployer) switchTo(ctx context.Context, s *services.Service, res Result, sha string) Result {
 	prev := res.From
-	grace := d.StopGrace
-	if grace == 0 {
-		grace = supervise.StopGrace
-	}
+	grace := d.stopGrace(s)
 	d.Sup.Stop(s.Name, grace)
 	if err := link(s.Dir, sha); err != nil {
 		res.Detail = err.Error()
@@ -298,7 +376,7 @@ func (d *Deployer) switchTo(ctx context.Context, s *services.Service, res Result
 		d.markGood(s, prev, sha)
 		d.prune(s)
 		res.Result = ResultOK
-		d.notify("服务 %s 已部署 %s", s.Name, short(sha))
+		d.notify("服务 %s 已上线 %s", s.Name, short(sha))
 		return res
 	}
 	d.cooldown[s.Name] = d.Clock.Now().Add(Cooldown)

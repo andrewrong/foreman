@@ -53,8 +53,11 @@ func (d *Deployer) idleBefore(ctx context.Context, s *services.Service) error {
 // finalWait waits right before the switch. A service with a lifecycle is
 // drained and keeper polls it until it reports ready (drained is set once
 // drain was sent, so the caller resumes); others are asked by busy_check.
-func (d *Deployer) finalWait(ctx context.Context, s *services.Service, drained *bool) error {
+func (d *Deployer) finalWait(ctx context.Context, s *services.Service, drained *bool, manual bool) error {
 	if s.Lifecycle == "" {
+		if !manual {
+			return nil // busyDefer just asked; an automatic deploy never blocks the keeper loop
+		}
 		return d.waitIdle(ctx, s)
 	}
 	dl := d.Clock.Now().Add(DrainMax)

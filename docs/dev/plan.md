@@ -20,7 +20,7 @@ foreman 无人值守地开发被管项目（当前 optdesk、foreman-sandbox）�
 原则：每一层由更简单、更少变化的下一层看管；最底层 keeper 是纯程序，只由 owner 升级。
 foreman 管被管项目；foreman 自己由开发会话方式修改（分支 → ci/* → 门禁 → dev/v1 → keeper 部署）。
 
-永久留给 owner：数据库迁移、新增访问权限的批准、keeper 升级、产品决定、推送 main。
+永久留给 owner：新增访问权限的批准、keeper 升级、产品决定、推送 main，以及破坏性的数据库迁移（D-171 起，向后兼容的迁移由声明了 migrate 的服务在合并后自动执行）。
 
 ## 下一步（按顺序）
 

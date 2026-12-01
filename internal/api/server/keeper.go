@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 )
 
 // Routes of the keeper's calls (D-136): the keeper is a separate process and
@@ -12,7 +13,7 @@ const (
 	KeeperNoticePath = "/v1/keeper/notice" // POST KeeperNotice
 	KeeperAskPath    = "/v1/keeper/ask"    // POST KeeperAsk
 	KeeperAnswerPath = "/v1/keeper/answer" // GET ?id=<ask id>
-	KeeperCIPath     = "/v1/keeper/ci"     // GET ?repo=<owner/name>&sha=<commit>
+	KeeperCIPath     = "/v1/keeper/ci"     // GET ?repo=<owner/name>&sha=<commit>[&workflows=a,b]
 )
 
 // KeeperNotice is the body of a notice: plain text for the owner.
@@ -60,9 +61,9 @@ type KeeperHooks struct {
 	Ask func(ctx context.Context, a KeeperAsk) error
 	// Answer is the chosen option id, "" while open.
 	Answer func(ctx context.Context, id string) (string, error)
-	// CI is the state of the commit's newest "test" run: green, pending,
-	// failed or none.
-	CI func(ctx context.Context, repo, sha string) (string, error)
+	// CI is the state of the newest run of each named workflow of the commit
+	// (none named: "test"): green, pending, failed or none.
+	CI func(ctx context.Context, repo, sha string, workflows []string) (string, error)
 }
 
 func (s Source) mountKeeper(mux *http.ServeMux) {
@@ -114,7 +115,11 @@ func (s Source) mountKeeper(mux *http.ServeMux) {
 			http.Error(w, "not available", http.StatusNotImplemented)
 			return
 		}
-		st, err := k.CI(r.Context(), r.URL.Query().Get("repo"), r.URL.Query().Get("sha"))
+		var names []string
+		if w := r.URL.Query().Get("workflows"); w != "" {
+			names = strings.Split(w, ",")
+		}
+		st, err := k.CI(r.Context(), r.URL.Query().Get("repo"), r.URL.Query().Get("sha"), names)
 		reply(w, KeeperState{State: st}, err)
 	})
 }

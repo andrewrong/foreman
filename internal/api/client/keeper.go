@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/andrewrong/foreman/internal/api/server"
 )
@@ -28,11 +29,14 @@ func KeeperAnswer(ctx context.Context, socket, id string) (string, error) {
 	return r.Option, err
 }
 
-// KeeperCI is the state of the newest "test" run of a commit: green, pending,
-// failed or none.
-func KeeperCI(ctx context.Context, socket, repo, sha string) (string, error) {
+// KeeperCI is the state of the newest run of each named workflow of a commit
+// (none named: the one called "test"): green, pending, failed or none.
+func KeeperCI(ctx context.Context, socket, repo, sha string, workflows ...string) (string, error) {
 	var r server.KeeperState
-	q := url.Values{"repo": {repo}, "sha": {sha}}.Encode()
-	err := call(ctx, socket, http.MethodGet, server.KeeperCIPath+"?"+q, nil, &r)
+	q := url.Values{"repo": {repo}, "sha": {sha}}
+	if len(workflows) > 0 {
+		q.Set("workflows", strings.Join(workflows, ","))
+	}
+	err := call(ctx, socket, http.MethodGet, server.KeeperCIPath+"?"+q.Encode(), nil, &r)
 	return r.State, err
 }

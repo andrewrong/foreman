@@ -144,6 +144,9 @@ tests:
 - name: test:ci-watch-polls-at-bounded-interval
   covers:
   - D-119
+- name: test:ci-workflows-gate
+  covers:
+  - D-171
 - name: test:config-defaults-generated
   covers:
   - D-074
@@ -384,15 +387,36 @@ tests:
 - name: test:keeper-adopts-running-service
   covers:
   - D-136
+- name: test:keeper-busy-defers-without-blocking
+  covers:
+  - D-171
+- name: test:keeper-ci-workflows-gate
+  covers:
+  - D-171
 - name: test:keeper-deploy-rollback
   covers:
   - D-136
+- name: test:keeper-deploy-window
+  covers:
+  - D-171
+- name: test:keeper-deploys-by-diff-since-live
+  covers:
+  - D-171
+- name: test:keeper-exclusive-refuses-foreign-process
+  covers:
+  - D-171
 - name: test:keeper-health-is-status-code
   covers:
   - D-140
 - name: test:keeper-hold-path-asks-owner
   covers:
   - D-136
+- name: test:keeper-migrates-once-before-switch
+  covers:
+  - D-171
+- name: test:keeper-migration-failure-stops-restarts
+  covers:
+  - D-171
 - name: test:keeper-prunes-releases
   covers:
   - D-136
@@ -402,9 +426,18 @@ tests:
 - name: test:keeper-self-declared-over-http
   covers:
   - D-140
+- name: test:keeper-share-build-needs-same-build
+  covers:
+  - D-171
 - name: test:keeper-shares-build
   covers:
   - D-136
+- name: test:keeper-status-shows-live-vs-merged
+  covers:
+  - D-171
+- name: test:keeper-stop-grace-per-service
+  covers:
+  - D-171
 - name: test:killed-run-is-reclaimed-without-restart
   covers:
   - D-163
@@ -839,6 +872,9 @@ tests:
 - name: test:services-lifecycle-validated
   covers:
   - D-140
+- name: test:services-project-deploy-keys
+  covers:
+  - D-171
 - name: test:session-base-ref-lets-coder-rebase
   covers:
   - D-150
