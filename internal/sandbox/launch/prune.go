@@ -19,6 +19,12 @@ import (
 //     overlay is read before the base, so nothing the Run needs is lost: the
 //     base answers the same action id. Entries the base lacks stay: dropping
 //     them would make the next check compile again.
+//   - the whole overlay when, after that, it still holds more than
+//     overlayMaxFiles files. What stays after the pruning is what the warm
+//     version lacks (a test result, an entry of a head not warmed yet); the
+//     warm-up never catches up with some of it, so without a bound the
+//     directory grows with every new head. A reset costs one slower check, and
+//     only for entries the warm version does not have.
 //   - a uv cache that is a full copy (no link marker) of a warm one. The next
 //     Run finds the directory missing and links it from the warm version
 //     (prepareCaches), which costs no download and no build.
@@ -44,6 +50,7 @@ func PruneWarmCopies(pol policy.Policy) int {
 	}
 	defer lease.Close()
 	n := pruneOverlay(pol.GoCache(), filepath.Join(lease.Dir, goCacheName))
+	n += capOverlay(pol.GoCache(), overlayMaxFiles)
 	for _, name := range pol.LangCaches() {
 		dst, src := pol.LangCache(name), filepath.Join(lease.Dir, name)
 		if !isRealDir(dst) || !isUvCache(dst) || !isUvCache(src) {
@@ -55,6 +62,33 @@ func PruneWarmCopies(pol policy.Policy) int {
 		removeAllWritable(dst)
 		n++
 	}
+	return n
+}
+
+// overlayMaxFiles bounds the Go cache overlay of a kept Run directory: well
+// above what the entries a warm version lacks take at a time (about 16,000
+// files for the largest project at the time of writing), well below the
+// warmMaxFiles of the base.
+const overlayMaxFiles = 40_000
+
+// capOverlay empties the overlay when it holds more than max files and returns
+// the number of files removed.
+func capOverlay(overlay string, max int) int {
+	if !isRealDir(overlay) {
+		return 0
+	}
+	n := 0
+	_ = filepath.WalkDir(overlay, func(_ string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			n++
+		}
+		return nil
+	})
+	if n <= max {
+		return 0
+	}
+	removeAllWritable(overlay)
+	_ = os.MkdirAll(overlay, 0o700)
 	return n
 }
 

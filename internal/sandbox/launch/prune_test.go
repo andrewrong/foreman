@@ -179,3 +179,21 @@ func TestRunTrackingShortTmpRemovesWhatTestsCreated(t *testing.T) {
 		t.Error("a directory that existed before the tracked run was removed")
 	}
 }
+
+// The overlay of a kept Run directory has a bound: past it the directory is
+// emptied (what it held was only what the warm version lacks), and at or below
+// it nothing is touched.
+func TestCapOverlayEmptiesOnlyPastTheBound(t *testing.T) {
+	t.Parallel()
+	overlay := filepath.Join(t.TempDir(), "gocache")
+	for _, seed := range []string{"a", "b", "c"} {
+		cacheEntry(t, overlay, seed)
+	}
+	files := countFiles(t, overlay) // an action entry and an output file each
+	if n := capOverlay(overlay, files); n != 0 || countFiles(t, overlay) != files {
+		t.Fatalf("at the bound: removed %d, %d files left of %d", n, countFiles(t, overlay), files)
+	}
+	if n := capOverlay(overlay, files-1); n != files || countFiles(t, overlay) != 0 || !isRealDir(overlay) {
+		t.Fatalf("past the bound: removed %d of %d, %d left", n, files, countFiles(t, overlay))
+	}
+}
