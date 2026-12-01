@@ -2,6 +2,8 @@ package loop
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -90,6 +92,23 @@ func TestServeRunsRequirementToDoneAndRewarms(t *testing.T) {
 	}
 	if !s.AllDone() {
 		t.Fatalf("requirement not done after 200 ticks; rows %v\n%s", s.Rows, sv.out.String())
+	}
+	// D-179: the merged requirement's session repository is deleted by the
+	// reconciler pass after the merge; that pass is a progress tick and is
+	// counted. Once it is released the daemon is idle again.
+	var repoState, repoDir string
+	for i := 0; i < 10 && repoState != "released"; i++ {
+		Query(t, s.App, `SELECT session_repo_state, COALESCE(session_repo, '') FROM requirements WHERE id = '`+ReqID+`'`, &repoState, &repoDir)
+		if repoState != "released" && sv.step(app.DefaultTick) {
+			progressedTicks++
+		}
+	}
+	Query(t, s.App, `SELECT session_repo_state, COALESCE(session_repo, '') FROM requirements WHERE id = '`+ReqID+`'`, &repoState, &repoDir)
+	if repoState != "released" {
+		t.Fatalf("session_repo_state = %q after the requirement was done, want released\n%s", repoState, sv.out.String())
+	}
+	if _, err := os.Stat(filepath.Join(s.F.Home, "projects", "p", "sessions", ReqID)); !os.IsNotExist(err) {
+		t.Errorf("session repository still on disk after release: %v", err)
 	}
 	before := sv.out.String()
 	for i := 0; i < 3; i++ {
