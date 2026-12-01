@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -44,33 +45,57 @@ func feedMeters(m *meter.Store, now time.Time) {
 	m.IngestBaseHealth("a", true, now)
 }
 
-// test:waiting-tick-keeps-error-count (D-193): the merge step fails, then a Tick
-// that only waits (the poll throttle of D-119 lets the handler skip GitHub), then
-// fails again with the same error. The waiting Tick did no work, so it does not
-// clear the count: the second identical error ends the Run on the infra backoff
-// and gives the merge slot back, instead of the step failing every 90 s forever
-// (2026-12-02, a 422 for 50 minutes).
+// httpErr is a handler error with an HTTP status, like the forge errors.
+type httpErr struct {
+	status int
+	msg    string
+}
+
+func (e httpErr) Error() string   { return fmt.Sprintf("github: %d %s", e.status, e.msg) }
+func (e httpErr) HTTPStatus() int { return e.status }
+
+// detErrorsOf is the persisted det_errors counter of the step (D-193).
+func detErrorsOf(t *testing.T, s *Scheduler) int {
+	t.Helper()
+	var n int
+	if err := s.d.DB.Read(context.Background(), func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT COALESCE(json_extract(counters, '$.det_errors'), 0) FROM steps WHERE id = 'R-a-1/S1'`).Scan(&n)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// test:waiting-tick-keeps-error-count (D-193): the merge step fails with a deterministic
+// error, then a Tick that only waits (the poll throttle of D-119 lets the handler skip
+// GitHub), then fails again with the same error. The waiting Tick did no work, so it does
+// not clear the count: the second identical error stops the step in a hold, gives the merge
+// slot back and tells the owner once, instead of failing every 90 s forever (2026-12-02, a
+// 422 for 50 minutes).
 func TestWaitingTickKeepsErrorCount(t *testing.T) {
 	ctx := context.Background()
-	s, _ := mergeFloorEnv(t, errors.New("github: 422 merge conflict"), new(int))
+	s, _ := mergeFloorEnv(t, httpErr{422, "Validation Failed"}, new(int))
 	if _, err := s.Tick(ctx); err == nil {
 		t.Fatal("the first error was not reported")
 	}
-	if n := tickErrorsOf(t, s); n != 1 {
-		t.Fatalf("tick_errors = %d after one error, want 1", n)
+	if n := detErrorsOf(t, s); n != 1 {
+		t.Fatalf("det_errors = %d after one error, want 1", n)
+	}
+	if l := s.peekLease("R-a-1/S1"); l != nil {
+		t.Fatal("the merge slot is held while the step waits for its next try")
 	}
 	if _, err := s.Tick(ctx); err != nil { // within the poll interval: the handler waits
 		t.Fatalf("waiting Tick: %v", err)
 	}
-	if n := tickErrorsOf(t, s); n != 1 {
-		t.Fatalf("a Tick that only waited reset tick_errors to %d, want 1", n)
+	if n := detErrorsOf(t, s); n != 1 {
+		t.Fatalf("a Tick that only waited reset det_errors to %d, want 1", n)
 	}
 	s.d.Clock.(*clock.Fake).Advance(2 * pollInterval)
 	if _, err := s.Tick(ctx); err != nil {
 		t.Fatalf("the second identical error was still raised: %v", err)
 	}
-	if st, reason := stepRowOf(t, s, "R-a-1/S1"); st != "waiting" || reason != "infra" {
-		t.Fatalf("step is %s/%s, want waiting/infra", st, reason)
+	if st, reason := stepRowOf(t, s, "R-a-1/S1"); st != "waiting" || reason != "hold" {
+		t.Fatalf("step is %s/%s, want waiting/hold", st, reason)
 	}
 	if n := runningRuns(t, s); n != 0 {
 		t.Fatalf("%d Runs still running", n)
@@ -78,18 +103,35 @@ func TestWaitingTickKeepsErrorCount(t *testing.T) {
 	if l := s.peekLease("R-a-1/S1"); l != nil {
 		t.Fatal("the merge slot is still held")
 	}
+	if n := notices(t, s, "hold_notice"); n != 1 {
+		t.Fatalf("%d hold notices, want exactly one", n)
+	}
+	var msg string
+	if err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT message FROM notify_queue WHERE kind = 'hold_notice'`).Scan(&msg)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"R-a-1", "422", "已暂停", "foreman resume", "2 次"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("notice %q lacks %q", msg, want)
+		}
+	}
 }
 
-// test:retry-after-infra-is-bounded (D-193): the same error with waiting Ticks in
-// between, across the infra backoffs, ends in a hold for the owner after a bounded
-// number of merge calls; the merge slot is free and the Run is over. The loop
-// cannot restart forever across Runs.
+// test:retry-after-infra-is-bounded (D-193): a transient error repeated across the infra
+// backoffs is not counted by the deterministic cap, but each failing call gives the merge slot
+// back, and the backoff cap (H7) still ends it in one hold notice after a bounded number of
+// merge calls.
 func TestRetryAfterInfraIsBounded(t *testing.T) {
 	ctx := context.Background()
 	calls := 0
-	s, meters := mergeFloorEnv(t, errors.New("github: 422 merge conflict"), &calls)
+	s, meters := mergeFloorEnv(t, errors.New("read tcp: connection reset by peer"), &calls)
 	for i := 0; i < 60; i++ {
 		_, _ = s.Tick(ctx)
+		if l := s.peekLease("R-a-1/S1"); l != nil {
+			t.Fatal("the merge slot is held after a failed merge call")
+		}
 		if st, reason := stepRowOf(t, s, "R-a-1/S1"); st == "waiting" && reason == "hold" {
 			break
 		}
@@ -103,21 +145,62 @@ func TestRetryAfterInfraIsBounded(t *testing.T) {
 	if calls > 12 {
 		t.Fatalf("%d merge calls before the hold, want a small bound", calls)
 	}
-	if l := s.peekLease("R-a-1/S1"); l != nil || runningRuns(t, s) != 0 {
-		t.Fatal("the merge slot or a Run is still held")
+	if n := detErrorsOf(t, s); n != 0 {
+		t.Fatalf("a transient error counted det_errors = %d", n)
+	}
+	if runningRuns(t, s) != 0 {
+		t.Fatal("a Run is still running")
 	}
 	if n := notices(t, s, "hold_notice"); n != 1 {
 		t.Fatalf("%d hold notices, want exactly one", n)
 	}
-	var msg string
-	if err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT message FROM notify_queue WHERE kind = 'hold_notice'`).Scan(&msg)
-	}); err != nil {
-		t.Fatal(err)
+}
+
+// test:error-class-through-reconcile (D-193): the same merge step with a 502, a 429, a
+// connection reset and a 422 that is not a merge conflict. The first three are transient: not
+// counted by det_errors, the slot is free after each call, the second identical error is the
+// infra backoff. The 422 is deterministic: the second identical error is a hold.
+func TestErrorClassThroughReconcile(t *testing.T) {
+	cases := []struct {
+		name      string
+		err       error
+		det       bool
+		wantAfter string // step state/reason after the second identical error
+	}{
+		{"bad gateway", httpErr{502, "Bad Gateway"}, false, "waiting/infra"},
+		{"rate limited", httpErr{429, "slow down"}, false, "waiting/infra"},
+		{"connection reset", errors.New("read tcp: connection reset by peer"), false, "waiting/infra"},
+		{"unprocessable", httpErr{422, "Validation Failed"}, true, "waiting/hold"},
 	}
-	for _, want := range []string{"R-a-1", "422 merge conflict", "已暂停", "foreman resume"} {
-		if !strings.Contains(msg, want) {
-			t.Errorf("notice %q lacks %q", msg, want)
-		}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := context.Background()
+			s, meters := mergeFloorEnv(t, c.err, new(int))
+			if _, err := s.Tick(ctx); err == nil {
+				t.Fatal("the first error was not reported")
+			}
+			want := 0
+			if c.det {
+				want = 1
+			}
+			if n := detErrorsOf(t, s); n != want {
+				t.Fatalf("det_errors = %d after one error, want %d", n, want)
+			}
+			if l := s.peekLease("R-a-1/S1"); l != nil {
+				t.Fatal("the merge slot is held after the failed call")
+			}
+			s.d.Clock.(*clock.Fake).Advance(2 * pollInterval)
+			feedMeters(meters, s.d.Clock.Now())
+			if _, err := s.Tick(ctx); err != nil {
+				t.Fatalf("second Tick: %v", err)
+			}
+			st, reason := stepRowOf(t, s, "R-a-1/S1")
+			if got := st + "/" + reason; got != c.wantAfter {
+				t.Fatalf("step is %s after the second error, want %s", got, c.wantAfter)
+			}
+			if l := s.peekLease("R-a-1/S1"); l != nil {
+				t.Fatal("the merge slot is held after the step stopped")
+			}
+		})
 	}
 }

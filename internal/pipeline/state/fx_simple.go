@@ -57,6 +57,9 @@ func fxInc(c *txc, arg string) error {
 	if err != nil {
 		return err
 	}
+	if arg == "det_errors" && !strings.HasPrefix(c.ev.ErrSig, DeterministicPrefix) {
+		return nil // only a deterministic error counts towards the hold (D-193)
+	}
 	m[arg]++
 	return nil
 }
@@ -270,6 +273,9 @@ func fxNoticeHold(c *txc, _ string) error {
 			detail = append(detail[:120], '…')
 		}
 		why = fmt.Sprintf("同一错误「%s」重复出现，已重试到上限，合并名额与租约已释放", string(detail))
+		if n := c.step.counters["det_errors"] + 1; strings.HasPrefix(c.ev.ErrSig, DeterministicPrefix) { // this event is the one past the stored count
+			why = fmt.Sprintf("同一错误「%s」已连续出现 %d 次，不再重试，合并名额与租约已释放", string(detail), n)
+		}
 	}
 	return c.enqueue("hold_notice", c.step.id, fmt.Sprintf("步骤 %s（需求 %s）已暂停：%s。修复后用 foreman resume %s 继续", c.step.id, c.req.id, why, c.req.id))
 }

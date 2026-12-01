@@ -41,23 +41,24 @@ const (
 // state.Event and calls state.Transition). Only the fields the named event
 // needs are set.
 type Event struct {
-	Name         string
-	Head         string // head sha the event refers to (set:last_reviewed_sha=head)
-	Merged       string // check_pass of a fix step the check merged back (S41f, D-162): the merge-back commit
-	Detail       string // free text: why (bad_result, infra, merge conflict files)
-	Note         string // coder result note, stored as runs.note (D-111)
-	PR           int    // pull request number (l1_pass, merged)
-	FailingTests []string
-	LogTail      string // check_fail / l1_fail; the stage already cut it to <= 80 lines
-	Findings     []Finding
-	Plan         *PlanDiff      // planner_ok
-	Intake       *IntakeOut     // intake_ok
-	Decision     string         // rescue_decision: retry|drop_step|drop_requirement|replan|ask_owner
-	Guidance     string         // rescue_decision retry: what the next coder Run is told
-	Ask          *OwnerAsk      // rescue_decision ask_owner: the validated question (D-134)
-	Defect       *ForemanDefect // foreman_defect, and rescue_decision foreman_defect (D-138 2)
-	Usage        Usage
-	CI           *CITiming // l1_pass, l1_fail: when the CI of the head was queued, started and ended (D-186)
+	Name          string
+	Head          string // head sha the event refers to (set:last_reviewed_sha=head)
+	Merged        string // check_pass of a fix step the check merged back (S41f, D-162): the merge-back commit
+	Detail        string // free text: why (bad_result, infra, merge conflict files)
+	Deterministic bool   // tick_error: the error will repeat identically; counted across Runs (D-193)
+	Note          string // coder result note, stored as runs.note (D-111)
+	PR            int    // pull request number (l1_pass, merged)
+	FailingTests  []string
+	LogTail       string // check_fail / l1_fail; the stage already cut it to <= 80 lines
+	Findings      []Finding
+	Plan          *PlanDiff      // planner_ok
+	Intake        *IntakeOut     // intake_ok
+	Decision      string         // rescue_decision: retry|drop_step|drop_requirement|replan|ask_owner
+	Guidance      string         // rescue_decision retry: what the next coder Run is told
+	Ask           *OwnerAsk      // rescue_decision ask_owner: the validated question (D-134)
+	Defect        *ForemanDefect // foreman_defect, and rescue_decision foreman_defect (D-138 2)
+	Usage         Usage
+	CI            *CITiming // l1_pass, l1_fail: when the CI of the head was queued, started and ended (D-186)
 }
 
 // CITiming is read from the workflow runs of a head.

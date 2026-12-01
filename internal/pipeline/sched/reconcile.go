@@ -108,11 +108,16 @@ func (s *Scheduler) reconcileStep(ctx context.Context, st stepRow) (bool, error)
 		// step keeps its state; the Run and the lease it holds (the merge slot) go on. A first
 		// error is still reported to the loop's log.
 		if ev.Name == model.EventTickError {
+			if st.Stage == "merge" { // the merge slot is not kept while the error waits for its retry (D-193)
+				if lease := s.takeLease(st.ID); lease != nil {
+					_ = s.settle(ctx, lease)
+				}
+			}
 			return true, fmt.Errorf("sched: %s of %s: %w", stageRole(st.Type, st.Stage), st.ID, out.Err)
 		}
 		return true, nil
 	}
-	if ev.Name == model.EventTickError { // the second identical error: infra (S92, S95), reported once
+	if ev.Name == model.EventTickError && res.To.State == "waiting" { // the second identical error: infra or hold (S92, S93b, S95, S96b), reported once
 		ev = &model.Event{Name: model.EventInfra, Detail: model.TickErrorPrefix + ev.Detail}
 	}
 	s.logRunEnd(run.ID, *ev)
@@ -135,7 +140,7 @@ func (s *Scheduler) errorEvent(st stepRow, err error) model.Event {
 	if reason, ok := model.ActionReason(err); ok {
 		return model.Event{Name: model.EventNeedsAction, Detail: recover.Redact("步骤 " + st.ID + " 需要处理：" + reason)}
 	}
-	return model.Event{Name: model.EventTickError, Detail: recover.Redact(err.Error())}
+	return model.Event{Name: model.EventTickError, Detail: recover.Redact(err.Error()), Deterministic: deterministic(err)}
 }
 
 // staysPut reports whether an event left the step where it was: the deadline
@@ -399,7 +404,7 @@ func (s *Scheduler) stateEvent(ev model.Event, single, runID string) (state.Even
 		out.Ask = &state.AskContent{HItem: "H7", What: ev.Detail, Changes: "resume：处理好之后重新派发该步骤；drop_step 放弃该步骤；drop 终止需求",
 			Checked: "处理器报告了只有人能解决的错误，没有重试，也没有等退避"}
 	case model.EventTickError:
-		out.ErrSig = state.FailureSignature([]string{"tick"}, ev.Detail)
+		out.ErrSig = errorSignature(ev.Detail, ev.Deterministic)
 	case model.EventL1Pass, model.EventCheckPass:
 		out.SingleStep = single
 	}

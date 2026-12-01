@@ -288,6 +288,9 @@ tests:
   - D-070
   - D-071
   - D-073
+- name: test:error-class-through-reconcile
+  covers:
+  - D-193
 - name: test:failed-language-warm-leaves-its-cache-out-of-the-record
   covers:
   - D-178
@@ -446,6 +449,9 @@ tests:
 - name: test:idle-mirror-refresh-stops-with-the-daemon
   covers:
   - D-190
+- name: test:idle-tick-keeps-error-count
+  covers:
+  - D-193
 - name: test:inbox-submits-requirement
   covers:
   - D-092
@@ -716,6 +722,9 @@ tests:
   covers:
   - D-151
   - D-153
+- name: test:permanent-merge-error-frees-slot
+  covers:
+  - D-193
 - name: test:planner-prestep-error-is-planner-failed
   covers:
   - D-151

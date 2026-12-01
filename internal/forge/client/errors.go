@@ -21,6 +21,9 @@ type Base struct {
 	Message string
 }
 
+// HTTPStatus is the response status, 0 for a transport failure; the scheduler classifies errors by it (D-193).
+func (b Base) HTTPStatus() int { return b.Status }
+
 func (b Base) Error() string { return fmt.Sprintf("github: %d %s", b.Status, b.Message) }
 
 // RateLimited is the primary limit being exhausted; Reset is when it clears.

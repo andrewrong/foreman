@@ -1,6 +1,13 @@
 package state
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
+
+// DeterministicPrefix starts the error signature of a handler error that will fail the same way
+// every time (a 4xx the request caused, a non-network error); it is counted across Runs (D-193).
+const DeterministicPrefix = "det:"
 
 // resultEvents are the events that report the result of a Run; the counter
 // resets declared as any_valid_result and any_non_infra_result fire on them
@@ -20,7 +27,7 @@ func (c *txc) autoResetCounters() {
 		return
 	}
 	if n := c.ev.Name; slices.Contains(resultEvents(), n) || n == "ci_progress" || n == "lease_wait" {
-		c.step.counters["tick_errors"], c.step.lastError = 0, "" // the handler worked (D-151)
+		c.step.counters["tick_errors"], c.step.counters["det_errors"], c.step.lastError = 0, 0, "" // the handler worked (D-151, D-193)
 	}
 	if !slices.Contains(resultEvents(), c.ev.Name) {
 		return
@@ -48,10 +55,18 @@ func (c *txc) closeOnL1Pass() error {
 func (c *txc) trackError() error {
 	s, ev := c.step, c.ev
 	switch {
-	case ev.Name == "tick_ok" && (s.lastError != "" || s.counters["tick_errors"] > 0):
-		s.counters["tick_errors"], s.lastError = 0, ""
-	case ev.Name == "tick_error" && s.lastError != ev.ErrSig:
-		s.counters["tick_errors"], s.lastError = 0, ev.ErrSig
+	case ev.Name == "tick_ok" && (s.lastError != "" || s.counters["tick_errors"] > 0 || s.counters["det_errors"] > 0):
+		s.counters["tick_errors"], s.counters["det_errors"], s.lastError = 0, 0, ""
+	case ev.Name == "tick_error":
+		if s.lastError != ev.ErrSig {
+			s.counters["tick_errors"], s.counters["det_errors"], s.lastError = 0, 0, ev.ErrSig
+		}
+		// det_errors counts the same deterministic error across Runs and restarts (D-193): the rows
+		// S91/S94 and S93b/S96b increment it; the infra backoff (S92) does not clear it and a
+		// transient signature never counts.
+		if !strings.HasPrefix(ev.ErrSig, DeterministicPrefix) {
+			s.counters["det_errors"] = 0
+		}
 	default:
 		return nil
 	}
