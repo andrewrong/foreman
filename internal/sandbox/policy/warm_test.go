@@ -43,7 +43,7 @@ func TestWarmPolicySharesCachesReadOnlyAndWiresHelper(t *testing.T) {
 		t.Errorf("allowRead %v lacks the warm version or the helper", p.AllowReadPaths())
 	}
 	env := strings.Join(p.Env(), "\n")
-	for _, want := range []string{"GOCACHEPROG=" + exe + " " + FlagGoCacheProg, EnvGoCacheBase + "=" + filepath.Join(p.WarmDir(), "gocache")} {
+	for _, want := range []string{"GOPROXY=file://" + filepath.Join(p.WarmDir(), "gomodcache", "cache", "download") + ",https://proxy.golang.org,direct", "GOCACHEPROG=" + exe + " " + FlagGoCacheProg, EnvGoCacheBase + "=" + filepath.Join(p.WarmDir(), "gocache")} {
 		if !strings.Contains(env, want) {
 			t.Errorf("env lacks %q", want)
 		}

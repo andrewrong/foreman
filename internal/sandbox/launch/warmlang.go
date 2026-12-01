@@ -64,7 +64,7 @@ func langConcurrency() map[string]string {
 // failure never fails the warm-up (the Go cache is still useful, and an
 // unreadable language must not stop the others): it is returned per language
 // for the report (OB-12).
-func runLangWarm(ctx context.Context, w Warm, stage string, log *bytes.Buffer) []string {
+func runLangWarm(ctx context.Context, w Warm, stage string, done map[string]string, log *bytes.Buffer) []string {
 	if len(w.Langs) == 0 {
 		return nil
 	}
@@ -72,6 +72,10 @@ func runLangWarm(ctx context.Context, w Warm, stage string, log *bytes.Buffer) [
 	defer cleanup()
 	var failed []string
 	for _, l := range w.Langs {
+		if h := langHash(w.Src, l); h != "" && done[langKey(l)] == h {
+			fmt.Fprintf(log, "(%s: inputs unchanged, caches kept)\n", l.Lang)
+			continue
+		}
 		err := perr
 		if err == nil {
 			err = runLangCommands(ctx, w, pol, l, log)
@@ -167,18 +171,10 @@ func checkLangFilled(stage string, l LangWarm) error {
 	return fmt.Errorf("warm commands succeeded but filled no cache (%s empty)", strings.Join(names, ", "))
 }
 
-// stageLangDirs creates, in stage, the directory of every language cache,
-// starting from the live cache when there is one (incremental, like the Go
-// caches).
-func stageLangDirs(w Warm, stage string, dirs map[string]string) error {
+// stageLangDirs names the directory of every language cache under root.
+func stageLangDirs(w Warm, root string, dirs map[string]string) error {
 	for _, n := range langCacheNames(w.Langs) {
-		dirs[n] = filepath.Join(stage, n)
-		if WarmedCommit(w.Master) != "" && CloneTree(filepath.Join(w.Master, warmDirName, n), dirs[n]) == nil {
-			continue
-		}
-		if err := os.Mkdir(dirs[n], 0o700); err != nil {
-			return err
-		}
+		dirs[n] = filepath.Join(root, n)
 	}
 	return nil
 }

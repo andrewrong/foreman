@@ -81,6 +81,9 @@ tests:
 - name: test:access-request-routing
   covers:
   - D-017
+- name: test:add-dependency-in-srt
+  covers:
+  - D-178
 - name: test:api-error-session-rerun-once
   covers:
   - D-141
@@ -1104,6 +1107,12 @@ tests:
 - name: test:warm-rebuilds-cache-of-older-format
   covers:
   - D-159
+- name: test:warm-second-run-with-same-inputs-creates-no-entries
+  covers:
+  - D-178
+- name: test:warm-suppresses-go-trim-in-shared-cache
+  covers:
+  - D-178
 - name: test:warm-version-held-by-two-runs-survives-swap
   covers:
   - D-178
