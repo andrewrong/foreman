@@ -110,12 +110,24 @@ func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *wo
 	if err := os.MkdirAll(filepath.Join(root, "db"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return &world{t: t, root: root, git: gr, sess: sess, integ: integ, env: Env{Integ: integ, Gate: privguard.PushGate{TermsPath: filepath.Join(root, "sensitive-terms.txt")},
+	// The short TMPDIRs of the world's runs go with the world.
+	t.Cleanup(func() {
+		for _, id := range []string{"r1", "r2"} {
+			if d, err := launch.ShortTmpPath(id, filepath.Join(root, "runs", id)); err == nil {
+				os.RemoveAll(d)
+			}
+		}
+	})
+	w := &world{t: t, root: root, git: gr, sess: sess, integ: integ, env: Env{Integ: integ, Gate: privguard.PushGate{TermsPath: filepath.Join(root, "sensitive-terms.txt")},
 		Launcher: launch.Launcher{PassThrough: true},
 		// integrate/ stays denyWrite, as in the deployed policy.
 		Policy: policy.Inputs{DenyWrite: []string{filepath.Join(root, "db"), integ.Path},
 			Path:       filepath.Dir(goBin) + ":" + wsgit.SystemPath(),
 			SessionGit: policy.SessionGit{Name: "foreman-session", Email: "foreman-session@users.noreply.example", DefaultBranch: "main"}}}}
+	if c := os.Getenv(sharedCacheEnv); c != "" {
+		w.env.Policy.CacheRoot = c
+	}
+	return w
 }
 
 // commit stands in for the coder.
