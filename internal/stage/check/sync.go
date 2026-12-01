@@ -36,16 +36,11 @@ func syncBase(ctx context.Context, env Env, r Request, head string) (string, *mo
 	if !errors.As(err, &ce) {
 		return merged, nil, err
 	}
-	reqID := strings.TrimPrefix(r.SessionBranch, "foreman/")
-	if _, err := env.Integ.SessionBase(ctx, r.SessionRepo, reqID); err != nil {
+	if _, err := env.Integ.SessionDefault(ctx, r.SessionRepo); err != nil {
 		return "", nil, fmt.Errorf("check: base ref for the session: %w", err)
 	}
 	files := strings.Join(ce.Files, ", ")
 	return "", &model.Event{Name: model.EventCheckFail, Head: head, FailingTests: []string{"base-merge conflict"},
-		Detail: "real content conflict with the default branch in: " + files,
-		LogTail: "Real content conflict: this step's changes do not merge with the default branch, which moved on after your session branch was cut.\n" +
-			"Conflicting files: " + files + "\n" +
-			"The current target is in your repository as the ref " + integrate.BaseRef + ". There is no remote and you cannot fetch.\n" +
-			"Run: git rebase " + integrate.BaseRef + "\n" +
-			"Resolve the conflicts so that both sides' intent is kept, finish the rebase, and make sure the checks still pass."}, nil
+		Detail:  "real content conflict with the default branch in: " + files,
+		LogTail: integrate.DefaultConflictTail(ce.Files)}, nil
 }

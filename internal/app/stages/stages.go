@@ -165,7 +165,10 @@ func briefInput(b sched.Brief) ctxmd.Input {
 
 // Session is sched.SessionStage of the code and review stages.
 type Session struct {
-	Prompt    string
+	Prompt string
+	// Integ, when set, gives a coder session the default branch tip as
+	// integrate.DefaultRef before it starts (the ref a conflict brief names).
+	Integ     *integrate.Dir
 	Launcher  launch.Launcher
 	Toolchain launch.ToolchainSource
 	// BaseToolchain resolves the toolchain of the default branch under scratch
@@ -233,6 +236,11 @@ func (s Session) Start(ctx context.Context, job sched.SessionJob, beforeLaunch f
 		return nil, err
 	}
 	req := s.request(job)
+	if s.Integ != nil && job.Role == sched.RoleCoder && job.SessionRepo != "" {
+		// Best effort: without the ref a conflict brief cannot be followed, and
+		// the next check says so; the Run itself does not depend on it.
+		_, _ = s.Integ.SessionDefault(ctx, job.SessionRepo)
+	}
 	if s.RunExtra != nil {
 		req.Extra = s.RunExtra(req.Role, req.StepID)
 	}

@@ -1256,3 +1256,9 @@ decisions:
     statement: "（owner 2026-12-02；事因：R-optdesk-50 的合并 Run 每约 90 秒收到 422 merge conflict between base and head，update-branch 的冲突没有进入 S58，合并槽一直被占）D-191 补充 D-094（合并）与 D-151（处理器错误），不改其余；被引用的条目不写 amends 字段。① forge 边界：服务端对 update-branch 与合并答 422 且消息含 merge conflict 是 client.Conflict，与 405/409 同样处理；其他 422（校验失败、expected head sha 不符）仍是 client.Unprocessable，不当作冲突。② 合并阶段把 Conflict 变成 merge_conflict 事件（S58、S59），不再是处理器错误（S91）。③ e2e 的假服务端对无法合并的 update-branch 答与真实一致的 422 消息。"
     enforced_by: "test:forge-422-merge-conflict-is-conflict；test:update-branch-conflict-reaches-fix-step"
     status: active
+
+  - id: D-197
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：R-optdesk-50 的分支与默认分支真实内容冲突，S58 之后 coder 收到的是指向需求分支的 refs/foreman/base 与 rebase 指令，而该分支就是 coder 自己的起点，无事可做，报告无新提交；check 又把同样的冲突当作 coder 的失败）D-197 补充 D-150（基线 ref）、D-154（基线同步）与 D-094（合并），不改其余；被引用的条目不写 amends 字段。① 新 ref refs/foreman/default（integrate.DefaultRef，Dir.SessionDefault）：会话仓库里默认分支（镜像最近一次同步所见）的当前尖端。与默认分支冲突时（check 的 syncBase、合并阶段的 S58）coder 指令用它；refs/foreman/base（需求分支尖端）仍只给 integrate、review 的调用方，不变。② 指令是 git merge refs/foreman/default，不是 rebase：合回（SquashMergeBack）以最近一个已合回步骤的 Step-Head 祖先关系找压缩起点，rebase 会改写已发布的 head（D-154）；文本由 integrate.DefaultConflictTail 生成，第一行是给 owner 看的原因（含文件名），其后各行不含 fail、error、must、cannot 等词，使系统性失败通知（state.FailureDetail 取第一个含这类词的行）引用的是真实内容冲突而不是指令。③ 合并阶段的 merge_conflict 事件由程序在本地（merge-tree，真实 git）算出冲突文件并带上文本；coder 启动时（stages.Session.Integ）尽力刷新 refs/foreman/default，失败不阻止启动。④ 合回时若步骤 head 已含默认分支尖端而合回后的需求分支尖端不含，则合回结果是以默认分支尖端为第二父的合并提交（树不变）：压缩会丢掉 coder 的合并，没有这个父，推送前的同步会再把默认分支合进来，遇到 coder 已解决过的同一冲突（e2e 复现：coder 合并并把两边改动合在一起后 L1 又失败）。⑤ 不增加新的上限：coder 报告 ok 却没有提交时，修复步骤的 check 遇到同一冲突，按既有规则直接进救援（e2e 观察到的行为）。"
+    enforced_by: "test:check-conflict-ref-is-default-tip；test:merge-back-keeps-default-merge；test:systemic-notice-names-real-conflict；test:merge-conflict-coder-solves-and-merges；test:merge-conflict-coder-without-commit-escalates"
+    status: active
