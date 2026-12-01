@@ -388,6 +388,9 @@ type Integrate struct {
 	Live    func(project string) schema.PR
 	Project string
 	Log     *slog.Logger // D-186: pr_opened and ci_timing records; nil logs nothing
+	// CIObs sees every l1_pass and l1_fail event of a requirement (D-192: the
+	// first CI result); nil observes nothing.
+	CIObs func(ctx context.Context, req string, ev model.Event)
 	// check makes the PR title and body privguard.Checked: P2 plus the owner's
 	// terms list, a hit line replaced (D-124 4, D-126 2); an error stops the PR
 	// text from going out.
@@ -404,6 +407,9 @@ func (i Integrate) Run(ctx context.Context, job sched.IntegrateJob) (sched.Integ
 			Caller: job.Call.Caller, DeadlinePassed: job.DeadlinePassed, Reruns: job.Reruns, MarkRerun: job.MarkRerun,
 			PushedHead: job.PushedHead, PollDue: job.PollDue, SessionRepo: job.SessionRepo})
 	i.logTiming(job.ReqID, res)
+	if i.CIObs != nil && res.Event != nil {
+		i.CIObs(ctx, job.ReqID, *res.Event)
+	}
 	return sched.IntegrateResult{PR: res.PR, Head: res.Head, Event: res.Event, Pushed: res.Pushed, Polled: res.Polled}, err
 }
 

@@ -148,9 +148,30 @@ tests:
 - name: test:ci-checks-validate-and-fold-into-overrides
   covers:
   - D-167
+- name: test:ci-kit-coverage
+  covers:
+  - D-192
+- name: test:ci-kit-daemon
+  covers:
+  - D-192
+- name: test:ci-kit-first-run
+  covers:
+  - D-192
+- name: test:ci-kit-first-run-daemon
+  covers:
+  - D-192
+- name: test:ci-kit-inventory
+  covers:
+  - D-192
+- name: test:ci-kit-reminder
+  covers:
+  - D-192
 - name: test:ci-same-as-follows-profile-override
   covers:
   - D-167
+- name: test:ci-waive-expiry
+  covers:
+  - D-192
 - name: test:ci-watch-polls-at-bounded-interval
   covers:
   - D-119
@@ -673,6 +694,12 @@ tests:
 - name: test:ok-run-streams-kept-last-20
   covers:
   - D-141
+- name: test:onboarding-ci-gate
+  covers:
+  - D-192
+- name: test:onboarding-ci-grandfather
+  covers:
+  - D-192
 - name: test:onboarding-detects-languages
   covers:
   - D-133

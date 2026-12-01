@@ -77,3 +77,39 @@ func TestBaseLangRunDirFitsSocketLimit(t *testing.T) {
 		dirs[d] = strings.Join(c[:], "/")
 	}
 }
+
+// OB-13 and the [[ci]] candidates (D-192): once the owner has put a command
+// into [[ci]] l0, the base run of a language runs that exact argv through the
+// real launcher, and a failing one fails the language with the command in the
+// detail.
+func TestBaseLangRunsProjectCiCommands(t *testing.T) {
+	t.Parallel()
+	w := newWorldSeeded(t, nil, seedMultiLang())
+	head, err := w.git.Line(context.Background(), w.sess.Dir, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := longHome(t, 40)
+	t.Cleanup(func() {
+		if d, err := HealthRunDir(home, "ci-cmds", "python"); err == nil {
+			os.RemoveAll(d)
+		}
+	})
+	var p model.Profile
+	for _, c := range testProfiles() {
+		if c.Lang == "python" {
+			p = c
+		}
+	}
+	run := func(ov map[string]model.ProfileOverride) model.LangBase {
+		return BaseLang(context.Background(), w.env, BaseRequest{Head: head, Home: home, Project: "ci-cmds", Profile: p,
+			Override: ov, Mise: map[string]bool{"uv": true}})
+	}
+	if got := run(wideOverride([]string{"sh", "-c", "exit 0"})); !got.OK {
+		t.Errorf("passing [[ci]] command: %+v", got)
+	}
+	got := run(wideOverride([]string{"sh", "-c", "echo ci-candidate-broke; exit 3"}))
+	if got.OK || !strings.Contains(got.Detail, "ci-candidate-broke") {
+		t.Errorf("failing [[ci]] command: %+v", got)
+	}
+}

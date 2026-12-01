@@ -119,6 +119,7 @@ type shared struct {
 
 func (a *App) wire(ctx context.Context, cfg Config) error {
 	a.Onboard = &recover.Onboarding{DB: a.Stores.Global, Clock: cfg.Clock}
+	a.buildCIKit(cfg)
 	a.Meters = meter.NewStore()
 	mc := meter.DefaultConfig()
 	if cfg.Workers > 0 { // parallel.workers is global: one session slot per worker, whatever the project
@@ -302,7 +303,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		Rescue:    failure.AuthWatch{SessionStage: stages.NewRescuer(roleStage), Project: cfg.Project, B: a.breaker},
 		Intake:    failure.AuthWatch{SessionStage: stages.NewIntake(roleStage), Project: cfg.Project, B: a.breaker},
 		Check:     check,
-		Integrate: stages.Integrate{Integ: p.Integ, Mirror: p.Mirror, Ops: a.Ops, Repo: cfg.Repo, BodyAppend: cfg.PRBodyAppend, BodyMustMatch: cfg.PRBodyMustMatch, BodyCheck: cfg.PRBodyCheck, RunBodyCheck: check.Env().BodyChecker(filepath.Join(filepath.Dir(p.Integ.Path), "bodycheck")), Live: cfg.PRLive, Project: cfg.Project, Log: cfg.Log,
+		Integrate: stages.Integrate{Integ: p.Integ, Mirror: p.Mirror, Ops: a.Ops, Repo: cfg.Repo, BodyAppend: cfg.PRBodyAppend, BodyMustMatch: cfg.PRBodyMustMatch, BodyCheck: cfg.PRBodyCheck, RunBodyCheck: check.Env().BodyChecker(filepath.Join(filepath.Dir(p.Integ.Path), "bodycheck")), Live: cfg.PRLive, Project: cfg.Project, Log: cfg.Log, CIObs: a.ciObserve(cfg, p),
 			Check: privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project)}},
 		Served:  func() bool { return a.Onboard.Served(cfg.Project) },
 		Cleanup: stages.Cleaner{Ops: a.Ops, Project: cfg.Project, Repo: cfg.Repo, SessionsDir: filepath.Join(cfg.Home, "projects", cfg.Project, "sessions")},
