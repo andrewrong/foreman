@@ -145,6 +145,9 @@ tests:
 - name: test:check-syncs-main-before-l0
   covers:
   - D-154
+- name: test:check-toolchain-error-own-change
+  covers:
+  - D-183
 - name: test:ci-checks-validate-and-fold-into-overrides
   covers:
   - D-167
@@ -160,6 +163,12 @@ tests:
 - name: test:cleaner-removes-only-in-sessions
   covers:
   - D-179
+- name: test:coder-brief-carries-change-and-verify-detail
+  covers:
+  - D-182
+- name: test:coder-session-falls-back-to-base-toolchain
+  covers:
+  - D-183
 - name: test:config-defaults-generated
   covers:
   - D-074
@@ -188,6 +197,10 @@ tests:
   covers:
   - D-040
   - D-044
+- name: test:context-carries-change-and-verify-detail
+  covers:
+  - D-182
+  - protocol-run:PF-CTX
 - name: test:context-hides-superseded-discoveries
   covers:
   - entities:E-DISC
@@ -1138,6 +1151,10 @@ tests:
 - name: test:tick-error-repeat-counts
   covers:
   - D-151
+- name: test:toolchain-edit-by-step-goes-back-to-coder
+  covers:
+  - D-182
+  - D-183
 - name: test:tracking-only-req-done-from-trailer
   covers:
   - D-124

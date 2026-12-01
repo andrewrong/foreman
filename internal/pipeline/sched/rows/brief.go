@@ -40,6 +40,9 @@ type OmittedFile struct {
 // Acc is one acceptance item of a Brief.
 type Acc struct{ ID, EARS string }
 
+// StepAcc is an acceptance item of the current step with how it is verified.
+type StepAcc struct{ ID, EARS, Verify, VerifyDetail string }
+
 // StepLine is one line about another step of the requirement.
 type StepLine struct{ ID, Type, Goal, State string }
 
@@ -62,8 +65,9 @@ type Brief struct {
 	Role, Constitution, Goal string
 	Outcome                  []Acc
 	Boundaries               []string
+	Change                   []string // spec.change of the whole requirement (D-182)
 	StepID, StepGoal         string
-	StepAcceptance           []Acc
+	StepAcceptance           []StepAcc
 	Others                   []StepLine
 	LastFailure              *Failure
 	Attempts                 []Attempt // coder only: earlier coder Runs of the step, newest first (D-111)

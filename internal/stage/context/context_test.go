@@ -11,7 +11,7 @@ func sample() Input {
 		Role: "coder", Constitution: "C-01 only state writes", Goal: "add Sum",
 		Outcome:    []Acc{{"A1", "the system shall add"}},
 		Boundaries: []string{"no new deps"},
-		StepID:     "r1/S1", StepGoal: "implement Sum", StepAcceptance: []Acc{{"A1", "Sum(1,2)=3"}},
+		StepID:     "r1/S1", StepGoal: "implement Sum", StepAcceptance: []StepAcc{{"A1", "Sum(1,2)=3", "test", "Sum adds two ints"}},
 		Others:      []StepLine{{"r1/S2", "integrate", "open PR", "waiting"}},
 		Discoveries: []string{"X1 answer: go 1.21"},
 		Resources:   []string{"hosts: proxy.golang.org"},
@@ -118,5 +118,34 @@ func TestContextRestatesRepeatedRefusals(t *testing.T) {
 	i, j := idx(out, "## Previous failure"), idx(out, "Refused again, do not repeat these:")
 	if i < 0 || j < i || idx(out, "- fixtures/m.json:9") < j {
 		t.Fatalf("restatement missing or misplaced:\n%s", out)
+	}
+}
+
+// test:context-carries-change-and-verify-detail (D-182): the coder's context
+// has spec.change, the verify kind and detail of the step's acceptance and, for
+// a multi-step requirement, says the change covers the whole requirement; the
+// reviewer's form has none of it.
+func TestContextCarriesChangeAndVerifyDetail(t *testing.T) {
+	in := sample()
+	in.Change = []string{"mise.toml: add the go-arch-lint line", "sum.go"}
+	out := Render(in)
+	for _, want := range []string{"Change:", "- mise.toml: add the go-arch-lint line", "verify (test): Sum adds two ints",
+		"The change list covers the whole requirement; you do only the current step r1/S1"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("coder context lacks %q:\n%s", want, out)
+		}
+	}
+	if i := idx(out, "Change:"); i < idx(out, "## Requirement") || i > idx(out, "## Current step") {
+		t.Errorf("Change is not in the stable Requirement section:\n%s", out)
+	}
+	in.Others = nil
+	if out := Render(in); strings.Contains(out, "covers the whole requirement") {
+		t.Errorf("a single-step requirement gets the multi-step note:\n%s", out)
+	}
+	in.Role = "reviewer"
+	for _, no := range []string{"Change:", "go-arch-lint", "verify (test)"} {
+		if out := Render(in); strings.Contains(out, no) {
+			t.Errorf("reviewer context has %q", no)
+		}
 	}
 }

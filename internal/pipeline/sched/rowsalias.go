@@ -10,6 +10,7 @@ type (
 	ReviewPacket = rows.ReviewPacket
 	OmittedFile  = rows.OmittedFile
 	Acc          = rows.Acc
+	StepAcc      = rows.StepAcc
 	StepLine     = rows.StepLine
 	Failure      = rows.Failure
 	FindingLine  = rows.FindingLine

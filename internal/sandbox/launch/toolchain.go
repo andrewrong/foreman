@@ -48,6 +48,10 @@ type Mise struct {
 	Environ func() []string
 }
 
+// MiseProjectFiles are the project files the resolution reads (D-183 judges
+// whether a step changed them).
+func MiseProjectFiles() []string { return miseProjectFiles() }
+
 func miseProjectFiles() []string {
 	return []string{"mise.toml", ".mise.toml", "mise/config.toml", ".config/mise.toml", ".config/mise/config.toml"}
 }
@@ -88,7 +92,7 @@ func (m Mise) Toolchain(ctx context.Context, dir string) (Toolchain, error) {
 	}
 	out, stderr, err := run("env", "--json")
 	if err != nil {
-		return Toolchain{}, fmt.Errorf("toolchain: mise env --json in %s: %w: %s", dir, err, strings.TrimSpace(stderr))
+		return Toolchain{}, fmt.Errorf("%w: mise env --json in %s: %w: %s", ErrMiseEnv, dir, err, strings.TrimSpace(stderr))
 	}
 	if mm := missingRE.FindStringSubmatch(stderr); mm != nil {
 		return Toolchain{}, missingErr(mm[1])
@@ -123,6 +127,17 @@ func (m Mise) binary() (string, error) {
 
 // ErrToolchain marks a toolchain that is missing or misconfigured: only the owner can fix it (D-151).
 var ErrToolchain = errors.New("toolchain")
+
+// ErrMiseEnv marks `mise env` rejecting the project's config. Unlike
+// ErrToolchain it keeps its old handling (a plain error) unless the step's own
+// edit of the config is the cause (D-183).
+var ErrMiseEnv = errors.New("toolchain: mise env failed")
+
+// IsToolchainError says err is a toolchain that does not resolve: missing tool
+// or mise (ErrToolchain) or a config mise rejects (ErrMiseEnv).
+func IsToolchainError(err error) bool {
+	return errors.Is(err, ErrToolchain) || errors.Is(err, ErrMiseEnv)
+}
 
 func missingErr(tool string) error {
 	return fmt.Errorf("%w: %s is declared in mise.toml but not installed; run `mise install` and retry (foremand does not install tools, D-085)", ErrToolchain, tool)

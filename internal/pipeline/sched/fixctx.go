@@ -20,13 +20,13 @@ func (s *Scheduler) fixContext(ctx context.Context, st stepRow, in *Brief) error
 			return tx.QueryRowContext(ctx, `SELECT problem, close_when FROM findings WHERE id = ?`, id).Scan(&problem, &closeWhen)
 		})
 		if err == sql.ErrNoRows {
-			in.StepAcceptance = append(in.StepAcceptance, Acc{ID: id})
+			in.StepAcceptance = append(in.StepAcceptance, StepAcc{ID: id})
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		in.StepAcceptance = append(in.StepAcceptance, Acc{ID: id, EARS: problem + " (close when: " + closeWhen + ")"})
+		in.StepAcceptance = append(in.StepAcceptance, StepAcc{ID: id, EARS: problem + " (close when: " + closeWhen + ")"})
 	}
 	if st.FixFor == "" || in.Role == RoleReviewer {
 		return nil

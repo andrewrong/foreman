@@ -137,7 +137,7 @@ func (w Workspace) Diff(ctx context.Context, d sched.DiffSpec) string {
 // briefInput converts the scheduler's Brief to the input of context.md.
 func briefInput(b sched.Brief) ctxmd.Input {
 	in := ctxmd.Input{Role: b.Role, Constitution: b.Constitution, Goal: b.Goal, Boundaries: b.Boundaries,
-		StepID: b.StepID, StepGoal: b.StepGoal, Diff: b.Diff, Stat: b.Stat, Truncated: b.Truncated, Range: b.Range, Checks: b.Checks, Guidance: b.Guidance, Hint: b.Hint}
+		Change: b.Change, StepID: b.StepID, StepGoal: b.StepGoal, Diff: b.Diff, Stat: b.Stat, Truncated: b.Truncated, Range: b.Range, Checks: b.Checks, Guidance: b.Guidance, Hint: b.Hint}
 	for _, o := range b.Omitted {
 		in.Omitted = append(in.Omitted, ctxmd.Omitted(o))
 	}
@@ -145,7 +145,7 @@ func briefInput(b sched.Brief) ctxmd.Input {
 		in.Outcome = append(in.Outcome, ctxmd.Acc(a))
 	}
 	for _, a := range b.StepAcceptance {
-		in.StepAcceptance = append(in.StepAcceptance, ctxmd.Acc(a))
+		in.StepAcceptance = append(in.StepAcceptance, ctxmd.StepAcc(a))
 	}
 	for _, o := range b.Others {
 		in.Others = append(in.Others, ctxmd.StepLine(o))
@@ -164,9 +164,13 @@ func briefInput(b sched.Brief) ctxmd.Input {
 
 // Session is sched.SessionStage of the code and review stages.
 type Session struct {
-	Prompt         string
-	Launcher       launch.Launcher
-	Toolchain      launch.ToolchainSource
+	Prompt    string
+	Launcher  launch.Launcher
+	Toolchain launch.ToolchainSource
+	// BaseToolchain resolves the toolchain of the default branch under scratch
+	// (a directory it removes again); a coder Run starts on it when the step's
+	// own mise config does not resolve (D-183). nil: no fallback.
+	BaseToolchain  func(ctx context.Context, scratch string) (launch.Toolchain, error)
 	Policy         policy.Inputs
 	Exe            string // foreman binary serving launch.FlagRunSession; empty: os.Args[0]
 	NewAdapter     func(role api.Role, lease *gate.Lease) (api.Adapter, error)
@@ -195,8 +199,14 @@ func (s Session) env(job sched.SessionJob) (ctxmd.Env, error) {
 	if err != nil {
 		return ctxmd.Env{}, err
 	}
-	return ctxmd.Env{Launcher: s.Launcher, Adapter: ad, Policy: s.Policy, Toolchain: s.Toolchain,
-		Timeout: s.SessionTimeout, MaxTurns: s.MaxTurns}, nil
+	env := ctxmd.Env{Launcher: s.Launcher, Adapter: ad, Policy: s.Policy, Toolchain: s.Toolchain,
+		Timeout: s.SessionTimeout, MaxTurns: s.MaxTurns}
+	if s.BaseToolchain != nil && job.Role == sched.RoleCoder {
+		env.BaseToolchain = func(ctx context.Context, r ctxmd.Request) (launch.Toolchain, error) {
+			return s.BaseToolchain(ctx, filepath.Join(r.RunDir, "toolchain-base"))
+		}
+	}
+	return env, nil
 }
 
 func (s Session) request(job sched.SessionJob) ctxmd.Request {
