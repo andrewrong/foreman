@@ -1,0 +1,124 @@
+package launch
+
+import (
+	"encoding/hex"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/andrewrong/foreman/internal/sandbox/policy"
+)
+
+// PruneWarmCopies is run when a Run directory that outlives its Run (a health
+// check's, which keeps its caches for the next check) has just been used. It
+// removes what the warm version the directory was made from already provides,
+// so the directory does not grow by a copy of the warm cache for ever:
+//
+//   - GOCACHE overlay entries that the warm gocache also has (a copy from
+//     before D-178, or an entry the warm-up has since caught up with). The
+//     overlay is read before the base, so nothing the Run needs is lost: the
+//     base answers the same action id. Entries the base lacks stay: dropping
+//     them would make the next check compile again.
+//   - a uv cache that is a full copy (no link marker) of a warm one. The next
+//     Run finds the directory missing and links it from the warm version
+//     (prepareCaches), which costs no download and no build.
+//
+// It does nothing, and is safe to call, when it cannot prove the warm version
+// is there (no cache master, no record of the version, the version gone): then
+// the directory is the only copy of the caches. The caller must be the only
+// user of the directory (health checks run one at a time per directory). It
+// returns the number of entries and directories removed.
+func PruneWarmCopies(pol policy.Policy) int {
+	master := pol.ProjectCacheDir()
+	if master == "" {
+		return 0
+	}
+	runBase := filepath.Dir(pol.GoCache())
+	b, err := os.ReadFile(markerPath(master, runBase))
+	if err != nil {
+		return 0
+	}
+	lease, err := LeaseVersion(master, strings.TrimSpace(string(b)))
+	if err != nil {
+		return 0
+	}
+	defer lease.Close()
+	n := pruneOverlay(pol.GoCache(), filepath.Join(lease.Dir, goCacheName))
+	for _, name := range pol.LangCaches() {
+		dst, src := pol.LangCache(name), filepath.Join(lease.Dir, name)
+		if !isRealDir(dst) || !isUvCache(dst) || !isUvCache(src) {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(dst, uvLinkedMarker)); err == nil {
+			continue // a farm: links and what this Run added
+		}
+		removeAllWritable(dst)
+		n++
+	}
+	return n
+}
+
+func isRealDir(p string) bool {
+	fi, err := os.Lstat(p)
+	return err == nil && fi.IsDir()
+}
+
+// pruneOverlay removes from the Go disk cache overlay the action entries that
+// base answers too, then the output files no remaining entry names. Anything
+// that is not a well formed entry of the overlay is left alone.
+func pruneOverlay(overlay, base string) int {
+	if !isRealDir(overlay) || !isDir(base) {
+		return 0
+	}
+	n := 0
+	named := map[string]bool{} // output files that surviving entries use
+	var outputs []string
+	buckets, _ := os.ReadDir(overlay)
+	for _, bk := range buckets {
+		if bk.IsDir() && len(bk.Name()) == 2 {
+			n += pruneBucket(overlay, base, bk.Name(), named, &outputs)
+		}
+	}
+	for _, p := range outputs {
+		if !named[p] && os.Remove(p) == nil {
+			n++
+		}
+	}
+	return n
+}
+
+// pruneBucket removes the action entries of one bucket directory of overlay
+// that base answers, and collects into named the output files of the entries
+// that stay and into outputs every output file of the bucket.
+func pruneBucket(overlay, base, bucket string, named map[string]bool, outputs *[]string) int {
+	n := 0
+	files, _ := os.ReadDir(filepath.Join(overlay, bucket))
+	for _, f := range files {
+		name := f.Name()
+		p := filepath.Join(overlay, bucket, name)
+		if strings.HasSuffix(name, "-d") {
+			*outputs = append(*outputs, p)
+			continue
+		}
+		aid, ok := entryID(name, "-a")
+		if !ok || !strings.HasSuffix(name, "-a") {
+			continue
+		}
+		if _, _, _, _, ok := lookupEntry(base, aid); ok {
+			if os.Remove(p) == nil {
+				n++
+			}
+			continue
+		}
+		if oid, _, _, dp, ok := lookupEntry(overlay, aid); ok && oid != nil {
+			named[dp] = true
+		}
+	}
+	return n
+}
+
+// entryID is the id in the file name <64 hex digits><suffix> of a cache entry.
+func entryID(name, suffix string) ([]byte, bool) {
+	id, err := hex.DecodeString(strings.TrimSuffix(name, suffix))
+	return id, err == nil && len(id) == 32
+}

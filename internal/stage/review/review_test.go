@@ -26,7 +26,7 @@ import (
 
 func TestMain(m *testing.M) {
 	scripted.MaybeRunChild()
-	os.Exit(m.Run())
+	os.Exit(launch.RunTrackingShortTmp(m.Run)) // the Runs' short TMPDIRs live in /tmp: remove them
 }
 
 type world struct {

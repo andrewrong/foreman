@@ -83,8 +83,79 @@ func EnsureShortTmp(runID, runDir string) (string, error) {
 		if !ownedDir(dir) {
 			return "", fmt.Errorf("launch: %s exists and is not a directory of this user", dir)
 		}
+		return dir, nil
 	}
+	noteShortTmp(dir)
 	return dir, nil
+}
+
+// RemoveShortTmp removes the short TMPDIR of a Run (see ShortTmpPath), a
+// leftover of an earlier attempt that was killed. Only a directory of this user
+// is touched; a missing one is not an error. The caller must know that no
+// process of that Run is alive.
+func RemoveShortTmp(runID, runDir string) error {
+	dir, err := ShortTmpPath(runID, runDir)
+	if err != nil {
+		return err
+	}
+	if !ownedDir(dir) {
+		return nil
+	}
+	return os.RemoveAll(dir)
+}
+
+// shortTmpLogEnv names a file that EnsureShortTmp appends the directories it
+// creates to, when set. RunTrackingShortTmp sets it for a test binary; in
+// production it is unset and nothing is recorded. (A file named by the
+// environment, not a package variable: MD-13.)
+const shortTmpLogEnv = "FOREMAN_SHORT_TMP_LOG"
+
+// noteShortTmp records a directory that EnsureShortTmp has just created.
+func noteShortTmp(dir string) {
+	path := os.Getenv(shortTmpLogEnv)
+	if path == "" {
+		return
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	_, _ = f.WriteString(dir + "\n") // one short write: atomic under O_APPEND
+}
+
+// RunTrackingShortTmp is for TestMain: it calls run (m.Run) and afterwards
+// removes every short TMPDIR that EnsureShortTmp created meanwhile, in any
+// test of the binary, parallel or not, passing or failing. The short
+// directories live in the shared /tmp (their names are limited to
+// policy.MaxShortTmpLen bytes), so a test cannot put them under t.TempDir();
+// without this each test run leaves some behind for good.
+func RunTrackingShortTmp(run func() int) int {
+	logDir, err := os.MkdirTemp("", "fmtrack")
+	if err != nil {
+		return run()
+	}
+	defer os.RemoveAll(logDir)
+	logFile := filepath.Join(logDir, "dirs")
+	if os.WriteFile(logFile, nil, 0o600) != nil {
+		return run()
+	}
+	prev, had := os.LookupEnv(shortTmpLogEnv)
+	os.Setenv(shortTmpLogEnv, logFile)
+	defer func() {
+		if had {
+			os.Setenv(shortTmpLogEnv, prev)
+		} else {
+			os.Unsetenv(shortTmpLogEnv)
+		}
+		b, _ := os.ReadFile(logFile)
+		for _, d := range strings.Split(string(b), "\n") {
+			if d != "" {
+				removeAllWritable(d)
+			}
+		}
+	}()
+	return run()
 }
 
 // ownedDir reports whether p is a real directory (not a link) owned by this user.

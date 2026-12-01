@@ -146,6 +146,11 @@ type l0Job struct {
 	// All makes the affected-packages placeholder ./... without asking which
 	// files changed (the health check has no diff).
 	All bool
+	// Persistent says RunDir outlives the Run (the health check's, which keeps
+	// its caches): the Run's short TMPDIR left by a killed attempt is cleared
+	// before it starts, and what the warm cache already provides is pruned from
+	// the directory when it ends, however it ends.
+	Persistent bool
 	// Nice runs every command at low priority.
 	Nice bool
 	// Failed, if set, receives the argv of the command that failed.
@@ -216,10 +221,17 @@ const L0LogFile = "l0.log"
 // and runs the L0 commands there under the sandbox policy.
 func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 	head, r := j.Head, j
+	if r.Persistent {
+		// Nothing else uses this Run's TMPDIR: health checks of one directory run one at a time.
+		_ = launch.RemoveShortTmp(r.RunID, r.RunDir)
+	}
 	pol, cleanup, err := sandboxFor(ctx, env, r.RunID, r.RunDir, "l0", head, true, false)
 	defer cleanup()
 	if err != nil {
 		return model.Event{}, err
+	}
+	if r.Persistent {
+		defer launch.PruneWarmCopies(pol)
 	}
 	var log bytes.Buffer
 	// D-108: the log is also written to the Run directory, so a failed Run's
