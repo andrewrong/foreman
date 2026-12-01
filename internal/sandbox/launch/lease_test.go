@@ -159,3 +159,129 @@ func TestLeaseWithoutWarmCacheIsNil(t *testing.T) {
 		t.Error("lease without a warm cache")
 	}
 }
+
+// TestRetryMarkerPlantedBySessionIsIgnored: a session can write its run dir,
+// so nothing in it may steer foremand (which is not sandboxed): a planted
+// marker naming a path outside the project cache must not be leased, created
+// or allowed for reading.
+func TestRetryMarkerPlantedBySessionIsIgnored(t *testing.T) {
+	t.Parallel()
+	e := newCacheEnv(t)
+	publish(t, e.master, "1")
+	pol := e.policy(t)
+	outside := filepath.Join(e.root, "outside")
+	if err := os.MkdirAll(outside, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	rel, _ := filepath.Rel(e.master, outside)
+	secret := filepath.Join(e.root, "secret")
+	if err := os.WriteFile(secret, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{".warm-version"} {
+		for _, planted := range []string{rel, "../x", "v-1/../../outside"} {
+			os.Remove(filepath.Join(pol.GoCache(), "..", name))
+			if err := os.WriteFile(filepath.Join(filepath.Dir(pol.GoCache()), name), []byte(planted), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			l, p := (Launcher{GoCacheProg: os.Args[0]}).leaseWarm(pol, false)
+			if l == nil || l.Name != "v-1" || p.WarmDir() != l.Dir {
+				t.Fatalf("planted %q: leased %v, want the live version", planted, l)
+			}
+			l.Close()
+			if exists(filepath.Join(outside, leaseName)) {
+				t.Fatalf("planted %q: a lease file was created outside the project cache", planted)
+			}
+		}
+	}
+	// A symlink in the marker's old place must not make foremand write through it.
+	link := filepath.Join(filepath.Dir(pol.GoCache()), ".warm-version")
+	os.Remove(link)
+	if err := os.Symlink(secret, link); err != nil {
+		t.Fatal(err)
+	}
+	l, _ := (Launcher{GoCacheProg: os.Args[0]}).leaseWarm(pol, false)
+	l.Close()
+	if b, _ := os.ReadFile(secret); string(b) != "x" {
+		t.Errorf("foremand wrote through a symlink planted by the session: %q", b)
+	}
+}
+
+func TestLeaseVersionRejectsNamesThatAreNotVersionDirectories(t *testing.T) {
+	t.Parallel()
+	e := newCacheEnv(t)
+	publish(t, e.master, "1")
+	outside := filepath.Join(e.root, "outside")
+	if err := os.MkdirAll(outside, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(e.master, "v-evil")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.master, "v-file"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"../outside", "outside", "v-1/..", "v-evil", "v-file", "v-none", "", ".", "v-1/gocache"} {
+		if l, err := LeaseVersion(e.master, name); err == nil {
+			l.Close()
+			t.Errorf("LeaseVersion(%q) succeeded", name)
+		}
+	}
+	if exists(filepath.Join(outside, leaseName)) || exists(filepath.Join(e.master, "v-none")) {
+		t.Error("a rejected name still created files")
+	}
+}
+
+// A cache directory that is a link (planted by a session in a reused run dir)
+// is replaced by a real private one, never filled through the link.
+func TestPlantedCacheLinkIsReplacedNotFilled(t *testing.T) {
+	t.Parallel()
+	e := newCacheEnv(t)
+	publish(t, e.master, "1")
+	pol := e.policy(t)
+	outside := filepath.Join(e.root, "outside")
+	if err := os.MkdirAll(outside, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, pol.GoCache()); err != nil {
+		t.Fatal(err)
+	}
+	l, _ := (Launcher{GoCacheProg: os.Args[0]}).leaseWarm(pol, false)
+	prepareCaches(pol, l, false)
+	l.Close()
+	if fi, err := os.Lstat(pol.GoCache()); err != nil || fi.Mode()&os.ModeSymlink != 0 {
+		t.Errorf("GOCACHE is still a link: %v", err)
+	}
+	if n := len(files(t, outside)); n != 0 {
+		t.Errorf("foremand wrote %d files through the planted link", n)
+	}
+}
+
+// TestStaleFarmLinkRemovalLeavesTargetAlone: dropStaleFarms must remove a
+// planted link, never what it points at.
+func TestStaleFarmLinkRemovalLeavesTargetAlone(t *testing.T) {
+	t.Parallel()
+	e := newCacheEnv(t)
+	pol := e.policy(t)
+	outside := filepath.Join(e.root, "outside")
+	if err := os.MkdirAll(filepath.Join(outside, uvLinked), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	keep := filepath.Join(outside, uvLinked, "keep")
+	if err := os.WriteFile(keep, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range pol.LangCaches() {
+		dst := pol.LangCache(name)
+		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if os.Symlink(outside, dst) != nil {
+			t.Fatal("symlink")
+		}
+	}
+	dropStaleFarms(pol)
+	if !exists(keep) {
+		t.Fatal("dropStaleFarms removed the target of a planted link")
+	}
+}

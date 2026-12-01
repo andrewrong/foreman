@@ -1,6 +1,8 @@
 package launch
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"os"
@@ -10,9 +12,34 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
-// warmVersionMarker records, in the directory the Run's caches live in, the
-// warm version they were made from.
-const warmVersionMarker = ".warm-version"
+// runsDirName holds, under the project cache (which no sandboxed process can
+// write), one small file per Run directory naming the warm version its caches
+// were made from. It must not live in the Run directory: a session writes
+// there, and foremand (not sandboxed) trusts what it reads.
+const runsDirName = ".runs"
+
+// markerPath is the record of the Run directory base.
+func markerPath(master, base string) string {
+	h := sha256.Sum256([]byte(base))
+	return filepath.Join(master, runsDirName, hex.EncodeToString(h[:8]))
+}
+
+// writeMarker replaces the record with a temp file and a rename, so it never
+// writes through a link.
+func writeMarker(master, base, name string) {
+	p := markerPath(master, base)
+	if os.MkdirAll(filepath.Dir(p), 0o700) != nil {
+		return
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(p), ".tmp-")
+	if err != nil {
+		return
+	}
+	_, werr := tmp.WriteString(name)
+	if tmp.Close() != nil || werr != nil || os.Rename(tmp.Name(), p) != nil {
+		os.Remove(tmp.Name())
+	}
+}
 
 // leaseWarm leases the warm cache version for one process of a Run and returns
 // the policy extended with it (D-178). A Run directory reused by a retry or a
@@ -27,9 +54,8 @@ func (l Launcher) leaseWarm(pol policy.Policy, noCache bool) (*Lease, policy.Pol
 		return nil, pol
 	}
 	base := filepath.Dir(pol.GoCache())
-	marker := filepath.Join(base, warmVersionMarker)
 	var lease *Lease
-	if b, err := os.ReadFile(marker); err == nil {
+	if b, err := os.ReadFile(markerPath(master, base)); err == nil {
 		if lease, err = LeaseVersion(master, strings.TrimSpace(string(b))); err != nil {
 			dropStaleFarms(pol)
 			lease = nil
@@ -44,8 +70,7 @@ func (l Launcher) leaseWarm(pol policy.Policy, noCache bool) (*Lease, policy.Pol
 			return nil, pol
 		}
 	}
-	_ = os.MkdirAll(base, 0o700)
-	_ = os.WriteFile(marker, []byte(lease.Name), 0o600)
+	writeMarker(master, base, lease.Name)
 	return lease, pol.WithWarm(l.warmFor(lease))
 }
 

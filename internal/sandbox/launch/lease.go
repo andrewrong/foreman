@@ -111,10 +111,21 @@ func LeaseWarm(master string) (*Lease, error) {
 	return nil, last
 }
 
+// validVersionName: a plain v-<id> name, never a path.
+func validVersionName(name string) bool {
+	return name != "" && filepath.Base(name) == name && strings.HasPrefix(name, versionPrefix) && name != versionPrefix
+}
+
 // LeaseVersion leases the named version, live or not (a retried Run keeps the
 // version its private caches link into).
 func LeaseVersion(master, name string) (*Lease, error) {
+	if !validVersionName(name) {
+		return nil, fmt.Errorf("launch: %q is not a warm version name", name)
+	}
 	dir := filepath.Join(master, name)
+	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
+		return nil, fmt.Errorf("launch: warm version %s is not a directory", name)
+	}
 	path := filepath.Join(dir, leaseName)
 	f, err := os.OpenFile(path, os.O_RDONLY|os.O_CREATE, 0o600)
 	if err != nil {

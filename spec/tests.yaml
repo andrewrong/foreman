@@ -499,6 +499,9 @@ tests:
 - name: test:leak-table-covers-commands
   covers:
   - privguard:P5
+- name: test:lease-version-rejects-names-that-are-not-version-directories
+  covers:
+  - D-178
 - name: test:lease-without-warm-cache-is-nil
   covers:
   - D-178
@@ -603,6 +606,9 @@ tests:
 - name: test:planner-run-ends-with-its-hold
   covers:
   - D-172
+- name: test:planted-cache-link-is-replaced-not-filled
+  covers:
+  - D-178
 - name: test:pnpm-warm-store-serves-offline-install
   covers:
   - D-159
@@ -786,6 +792,9 @@ tests:
 - name: test:retry-context-carries-prior-notes
   covers:
   - protocol-run:PF-CTX
+- name: test:retry-marker-planted-by-session-is-ignored
+  covers:
+  - D-178
 - name: test:retry-model-escalation
   covers:
   - D-044
@@ -957,6 +966,9 @@ tests:
   covers:
   - D-003
   - D-070
+- name: test:stale-farm-link-removal-leaves-target-alone
+  covers:
+  - D-178
 - name: test:stalled-planner-run-alerts-once
   covers:
   - D-172

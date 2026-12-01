@@ -82,8 +82,11 @@ func prepareCaches(pol policy.Policy, lease *Lease, noClone bool) {
 		if pol.IsShared(name) {
 			continue // read in place from the leased version
 		}
-		if _, err := os.Lstat(dst); err == nil {
-			continue
+		if fi, err := os.Lstat(dst); err == nil {
+			if fi.IsDir() {
+				continue
+			}
+			_ = os.Remove(dst) // a link or file planted in a reused run dir: never fill through it
 		}
 		if lease != nil && !noClone && name != goCacheName {
 			if src := filepath.Join(lease.Dir, name); isDir(src) {
