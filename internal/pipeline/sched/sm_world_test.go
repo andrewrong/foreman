@@ -73,6 +73,7 @@ type smWorld struct {
 	integCalls map[string]int
 	nextPid    int
 	nextReq    int
+	slots      int64 // session slots; 0 means two
 	drainUntil time.Time
 
 	limitDirs map[string]bool // run dirs whose ended session left the usage-limit result (the world's QuotaEnd)
@@ -112,6 +113,9 @@ func (w *smWorld) boot() error {
 	w.meters = meter.NewStore()
 	mc := meter.DefaultConfig()
 	mc.SessionSlots = 2
+	if w.slots > 0 {
+		mc.SessionSlots = w.slots
+	}
 	led := ledger.New()
 	g := gate.New(gate.Options{Clock: w.clk, Config: mc, Meters: w.meters, Ledger: led})
 	proj := Project{Name: "a", Slots: Slots{REST: "github/rest", Write: "github/content-create", Merge: smMergeSlot},

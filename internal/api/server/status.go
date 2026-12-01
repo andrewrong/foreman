@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/spec/validate"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
@@ -66,6 +67,12 @@ type Req struct {
 	State    string `json:"state,omitempty"`
 	Stage    string `json:"stage,omitempty"`
 	Reason   string `json:"reason,omitempty"`
+	// WaitFor lists the prerequisite requirements not merged yet and Gone the
+	// ones that were dropped or do not exist (D-173).
+	WaitFor []string `json:"wait_for,omitempty"`
+	Gone    []string `json:"gone,omitempty"`
+	// WaitedBy lists the requirements still waiting for this one to merge.
+	WaitedBy []string `json:"waited_by,omitempty"`
 	// LastRun is the start of the requirement's latest Run. The schema keeps
 	// no "entered this state at" time, so this is the closest honest "since".
 	LastRun time.Time `json:"last_run"`
@@ -225,6 +232,7 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		return nil, err
 	}
 	out := []Req{}
+	waiters := map[string][]string{} // prerequisite -> active requirements still waiting for its merge
 	for _, x := range all {
 		if x.trackOK && x.in.Status == model.StatusSubmitted && !x.in.HasDroppedReason {
 			continue // done by trailer (D-125): phase done, not an active requirement
@@ -244,7 +252,23 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		if cur := currentStep(steps); cur != nil {
 			x.req.Step, x.req.State, x.req.Stage, x.req.Reason = cur.ID, string(cur.State), string(cur.Stage), cur.Reason
 		}
+		ps, err := lifecycle.PrereqStates(ctx, tx, x.req.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range ps {
+			switch {
+			case p.Gone():
+				x.req.Gone = append(x.req.Gone, p.ID)
+			case !p.Satisfied():
+				x.req.WaitFor = append(x.req.WaitFor, p.ID)
+				waiters[p.ID] = append(waiters[p.ID], x.req.ID)
+			}
+		}
 		out = append(out, x.req)
+	}
+	for i := range out {
+		out[i].WaitedBy = waiters[out[i].ID]
 	}
 	return out, nil
 }

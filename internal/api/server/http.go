@@ -23,9 +23,25 @@ const (
 	ResumePath    = "/v1/resume"
 	CancelPath    = "/v1/cancel"
 	ResumeAllPath = "/v1/resume-all"
-	ReqAddPath    = "/v1/req-add" // D-124 ②: body AddCommand
-	OnboardPath   = "/v1/onboard" // OB-4..OB-8 now: body Command with Project
+	ReqAddPath    = "/v1/req-add"      // D-124 ②: body AddCommand
+	OnboardPath   = "/v1/onboard"      // OB-4..OB-8 now: body Command with Project
+	ReqAfterPath  = "/v1/req-after"    // D-188: body AfterCommand
+	ReqPrioPath   = "/v1/req-priority" // D-187: body PriorityCommand
 )
+
+// AfterCommand is the body of a POST to ReqAfterPath: prerequisites to add to
+// ("add") or take off ("rm") an existing requirement.
+type AfterCommand struct {
+	Op    string   `json:"op"`
+	Req   string   `json:"req"`
+	After []string `json:"after"`
+}
+
+// PriorityCommand is the body of a POST to ReqPrioPath.
+type PriorityCommand struct {
+	Req      string `json:"req"`
+	Priority string `json:"priority"`
+}
 
 // AddCommand is the body of a POST to ReqAddPath: a requirement of a
 // tracking-only project, from a title alone.
@@ -88,6 +104,10 @@ type Source struct {
 	// ReqAdd creates a requirement of a tracking-only project (D-124 ②) and
 	// returns the line to show the caller; nil answers 501.
 	ReqAdd func(ctx context.Context, project, title string) (string, error)
+	// ReqAfter adds ("add") or removes ("rm") prerequisite requirements of an
+	// existing one (D-188); nil answers 501. ReqPriority sets its priority (D-187).
+	ReqAfter    func(ctx context.Context, op, req string, after []string) (string, error)
+	ReqPriority func(ctx context.Context, req, priority string) (string, error)
 	// Onboard runs the onboarding privacy checks of a project now and returns
 	// the report by OB id (D-127); nil answers 501. OnboardLines are the failed
 	// or unconfirmed items shown by status.
@@ -195,41 +215,17 @@ func (s Source) Handler() http.Handler {
 			_ = json.NewEncoder(w).Encode(Reply{Message: msg})
 		})
 	}
-	mux.HandleFunc("POST "+ReqAddPath, func(w http.ResponseWriter, r *http.Request) {
-		if s.ReqAdd == nil {
-			http.Error(w, "not available", http.StatusNotImplemented)
-			return
-		}
-		var c AddCommand
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&c); err != nil {
-			http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
-			return
-		}
-		msg, err := s.ReqAdd(r.Context(), c.Project, c.Title)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusConflict)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(Reply{Message: msg})
+	jsonPost(mux, ReqAddPath, s.ReqAdd != nil, func(ctx context.Context, c AddCommand) (string, error) {
+		return s.ReqAdd(ctx, c.Project, c.Title)
 	})
-	mux.HandleFunc("POST "+OnboardPath, func(w http.ResponseWriter, r *http.Request) {
-		if s.Onboard == nil {
-			http.Error(w, "not available", http.StatusNotImplemented)
-			return
-		}
-		var c Command
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&c); err != nil {
-			http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
-			return
-		}
-		msg, err := s.Onboard(r.Context(), c.Project)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusConflict)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(Reply{Message: msg})
+	jsonPost(mux, ReqAfterPath, s.ReqAfter != nil, func(ctx context.Context, c AfterCommand) (string, error) {
+		return s.ReqAfter(ctx, c.Op, c.Req, c.After)
+	})
+	jsonPost(mux, ReqPrioPath, s.ReqPriority != nil, func(ctx context.Context, c PriorityCommand) (string, error) {
+		return s.ReqPriority(ctx, c.Req, c.Priority)
+	})
+	jsonPost(mux, OnboardPath, s.Onboard != nil, func(ctx context.Context, c Command) (string, error) {
+		return s.Onboard(ctx, c.Project)
 	})
 	s.mountKeeper(mux)
 	post(ResumePath, s.Resume)
@@ -240,6 +236,30 @@ func (s Source) Handler() http.Handler {
 	}
 	post(ResumeAllPath, all)
 	return mux
+}
+
+// jsonPost mounts a POST route whose body is one JSON command C (at most 4 KiB)
+// and whose reply is {message}; a handler that is not wired answers 501, a bad
+// body 400 and a refused command 409.
+func jsonPost[C any](mux *http.ServeMux, path string, wired bool, do func(ctx context.Context, c C) (string, error)) {
+	mux.HandleFunc("POST "+path, func(w http.ResponseWriter, r *http.Request) {
+		if !wired {
+			http.Error(w, "not available", http.StatusNotImplemented)
+			return
+		}
+		var c C
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&c); err != nil {
+			http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		msg, err := do(r.Context(), c)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(Reply{Message: msg})
+	})
 }
 
 // Listen binds the API socket under home with mode 0600. The caller holds

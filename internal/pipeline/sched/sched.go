@@ -124,6 +124,8 @@ type Scheduler struct {
 	obsMu  sync.Mutex
 	obs    map[string]runAttrs // run id -> attributes of its log records (obs.go)
 	causes map[string]string   // open wait causes by kind and step (waitcause.go)
+
+	floors map[string]int // requirement id -> priority level inherited from the requirements waiting for it (order.go); guarded by mu
 }
 
 // New validates deps and returns a Scheduler.
@@ -167,7 +169,10 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 	// in this same round. A failing inbox does not hold the other phases back.
 	// A failing phase does not hold the later ones back either.
 	progressed, ierr := s.Drafts().Inbox(ctx)
-	errs := []error{ierr}
+	// After the inbox, so that the prerequisites a draft just named already
+	// carry the priority of the requirement waiting for them (D-188).
+	ferr := s.refreshFloors(ctx)
+	errs := []error{ierr, ferr}
 	for _, phase := range []func(context.Context) (bool, error){s.cleanup, s.plan, s.rescue, s.intake, s.derive, s.wake, s.reclaim, s.dispatch, s.reconcile, s.reclaim} {
 		p, err := phase(ctx)
 		progressed = progressed || p
@@ -220,57 +225,71 @@ func (s *Scheduler) wake(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	// A step or requirement that cannot be read is reported, not fatal: the
+	// other steps and the deadlines below still run (like dispatch).
+	steps, orderErr := s.inOrder(ctx, steps) // the order of dispatch (D-189)
+	errs := []error{orderErr}
 	progressed := false
 	now := s.d.Clock.Now()
 	for _, st := range steps {
-		var ev state.Event
-		switch st.Reason {
-		case "deps":
-			all, err := s.stepsOf(ctx, st.ReqID)
-			if err != nil {
-				return progressed, err
-			}
-			if !rw.DepsDone(st, all) {
-				continue
-			}
-			ev = state.Event{Name: "deps_done"}
-		case "fix":
-			all, err := s.stepsOf(ctx, st.ReqID)
-			if err != nil {
-				return progressed, err
-			}
-			name := fixOutcome(st, all)
-			if name == "" {
-				continue
-			}
-			ev = state.Event{Name: name}
-		case "quota", "infra", "access", "rescue":
-			name, err := s.timedWakeEvent(ctx, st, now)
-			if err != nil {
-				return progressed, err
-			}
-			if name == "" {
-				continue
-			}
-			ev = state.Event{Name: name}
-		default:
-			continue // ci is handled by reconcile; the other reasons are out of M1 scope
-		}
-		out, err := s.apply(ctx, st.ID, ev)
+		did, err := s.wakeStep(ctx, st, now)
+		progressed = progressed || did
 		if err != nil {
-			return progressed, err
+			errs = append(errs, fmt.Errorf("sched: wake %s: %w", st.ID, err))
+			if ctx.Err() != nil {
+				return progressed, errors.Join(errs...) // the Tick is being cancelled
+			}
 		}
-		progressed = progressed || !out.Ignored
 	}
 	// The other deadlines of D-153: queued steps (S09) and requirement holds (H12, H17, H18).
 	for _, f := range []func(context.Context) (bool, error){s.wakeQueued, s.wakeHolds} {
 		p, err := f(ctx)
 		progressed = progressed || p
 		if err != nil {
-			return progressed, err
+			errs = append(errs, err)
+			if ctx.Err() != nil {
+				break
+			}
 		}
 	}
-	return progressed, nil
+	return progressed, errors.Join(errs...)
+}
+
+// wakeStep sends the exit event of one waiting step when its condition holds.
+func (s *Scheduler) wakeStep(ctx context.Context, st stepRow, now time.Time) (bool, error) {
+	name, err := s.wakeEvent(ctx, st, now)
+	if err != nil || name == "" {
+		return false, err
+	}
+	out, err := s.apply(ctx, st.ID, state.Event{Name: name})
+	return err == nil && !out.Ignored, err
+}
+
+// wakeEvent is the exit event of one waiting step, or "" while its condition
+// does not hold: deps_done (S10, also gated on prerequisite requirements,
+// D-188), the fix outcome (S35, S36) or the timed events.
+func (s *Scheduler) wakeEvent(ctx context.Context, st stepRow, now time.Time) (string, error) {
+	switch st.Reason {
+	case "deps":
+		all, err := s.stepsOf(ctx, st.ReqID)
+		if err != nil || !rw.DepsDone(st, all) {
+			return "", err
+		}
+		ok, err := s.afterGate(ctx, st.ReqID)
+		if err != nil || !ok {
+			return "", err // a prerequisite requirement is not merged yet (D-188)
+		}
+		return "deps_done", nil
+	case "fix":
+		all, err := s.stepsOf(ctx, st.ReqID)
+		if err != nil {
+			return "", err
+		}
+		return fixOutcome(st, all), nil
+	case "quota", "infra", "access", "rescue":
+		return s.timedWakeEvent(ctx, st, now)
+	}
+	return "", nil // ci is handled by reconcile; the other reasons are out of M1 scope
 }
 
 // timedWakeEvent is the exit event of a timed waiting step (quota, infra, access, rescue):
@@ -322,49 +341,89 @@ func (s *Scheduler) dispatch(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	// One order for everything that wants a slot (D-189): queued steps and the
+	// planner and rescuer Runs that have none yet.
+	cands, err := s.candidates(ctx, steps)
+	if err != nil && cands == nil {
+		return false, err
+	}
 	progressed := false
-	for _, st := range steps {
-		req, err := s.loadReq(ctx, st.ReqID)
+	var errs []error // one candidate failing does not stop the ones after it
+	if err != nil {
+		errs = append(errs, err) // a step that could not be ordered; the others go on
+	}
+	for _, c := range cands {
+		var did bool
+		switch {
+		case c.plan != nil:
+			did, err = s.reconcilePlanner(ctx, *c.plan)
+			if err != nil {
+				err = fmt.Errorf("sched: planner run %s of %s: %w", c.plan.ID, c.plan.ReqID, err)
+			}
+		case c.rescue != nil:
+			did, err = s.reconcileRescuer(ctx, *c.rescue)
+			if err != nil {
+				err = fmt.Errorf("sched: rescuer run %s of %s: %w", c.rescue.ID, c.rescue.ReqID, err)
+			}
+		default:
+			did, err = s.dispatchStep(ctx, *c.step)
+			if err != nil {
+				err = fmt.Errorf("sched: dispatch %s: %w", c.step.ID, err)
+			}
+		}
+		progressed = progressed || did
 		if err != nil {
-			return progressed, err
+			errs = append(errs, err)
+			if ctx.Err() != nil {
+				break // the Tick is being cancelled: nothing after it can run
+			}
 		}
-		if !s.codeOpen(req, st) {
-			s.noteCause(req.ID, st.ID, "queue", s.queueCause(req, st))
-			continue // D-104: the project's base fails its own L0; the step stays queued
+	}
+	return progressed, errors.Join(errs...)
+}
+
+// dispatchStep sends the dispatch event of one queued step.
+func (s *Scheduler) dispatchStep(ctx context.Context, st stepRow) (bool, error) {
+	req, err := s.loadReq(ctx, st.ReqID)
+	if err != nil {
+		return false, err
+	}
+	if !s.codeOpen(req, st) {
+		s.noteCause(req.ID, st.ID, "queue", s.queueCause(req, st))
+		return false, nil // D-104: the project's base fails its own L0; the step stays queued
+	}
+	s.noteCause(req.ID, st.ID, "queue", "")
+	all, err := s.stepsOf(ctx, st.ReqID)
+	if err != nil {
+		return false, err
+	}
+	over, ask, err := s.overBudget(ctx, req)
+	if err != nil {
+		return false, err
+	}
+	if over {
+		if ask, err = s.withFailures(ctx, req, ask); err != nil {
+			return false, err
 		}
-		s.noteCause(req.ID, st.ID, "queue", "")
-		all, err := s.stepsOf(ctx, st.ReqID)
-		if err != nil {
-			return progressed, err
-		}
-		over, ask, err := s.overBudget(ctx, req)
-		if err != nil {
-			return progressed, err
-		}
-		if over {
-			if ask, err = s.withFailures(ctx, req, ask); err != nil {
+	}
+	ev, lease, err := s.dispatchEvent(ctx, st, req, all, over)
+	ev.Ask = ask
+	if err != nil {
+		return false, err
+	}
+	out, err := s.apply(ctx, st.ID, ev)
+	if err != nil {
+		s.release(lease)
+		return false, err
+	}
+	progressed := !out.Ignored
+	if lease != nil {
+		if out.To.State == "running" {
+			if err := s.holdRun(ctx, st.ID, lease); err != nil {
 				return progressed, err
 			}
-		}
-		ev, lease, err := s.dispatchEvent(ctx, st, req, all, over)
-		ev.Ask = ask
-		if err != nil {
-			return progressed, err
-		}
-		out, err := s.apply(ctx, st.ID, ev)
-		if err != nil {
-			s.release(lease)
-			return progressed, err
-		}
-		progressed = progressed || !out.Ignored
-		if lease != nil {
-			if out.To.State == "running" {
-				if err := s.holdRun(ctx, st.ID, lease); err != nil {
-					return progressed, err
-				}
-			} else {
-				s.release(lease) // S07 starts waiting(ci): forge ops take their own leases
-			}
+		} else {
+			s.release(lease) // S07 starts waiting(ci): forge ops take their own leases
 		}
 	}
 	return progressed, nil
@@ -379,6 +438,12 @@ func (s *Scheduler) dispatchEvent(ctx context.Context, st stepRow, req reqRow, a
 	}
 	if rw.DepsDone(st, all) {
 		ev.Deps = "done"
+		if ok, err := s.afterOpen(ctx, req); err != nil || !ok {
+			ev.Deps = "pending" // a prerequisite requirement is not merged yet (D-188)
+			if err != nil {
+				return ev, nil, err
+			}
+		}
 	}
 	var lease *gate.Lease
 	if req.Hold == state.HoldNone && !over && ev.Deps == "done" {

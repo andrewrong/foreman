@@ -16,6 +16,7 @@ entities:
       - { name: spec_version, type: int, required: true, rule: "首个版本为 1；spec 任一字段变化必须 +1；旧版本保存在 req_spec_versions 表（D-070）" }
       - { name: spec, type: Spec, required: true }
       - { name: branch, type: string, required: true, format: "foreman/<id>" }
+      - { name: after, type: "[]{req, until}", required: false, default: [], note: "D-188：前置需求（同一项目，至多 8 个，until 只支持 merged），全部合并进默认分支之前本需求不开始规划与构建；草稿字段 after 同名，owner 也可用 foreman req after add|rm 调整；priority 可用 foreman req priority 改（D-187）" }
       - { name: parked, type: bool, required: true, default: false, note: "见 state-machine 表 B（H17）" }
       - { name: hold, type: "enum none|replan|rescue|owner|parked|foreman", required: true, default: none, note: "state-machine 表 B" }
       - { name: foreman_defect, type: "{reason, evidence, workaround, signature, resumed, count, again} | null", required: false, note: "D-138 ②：hold=foreman 等待的 foreman 缺陷；恢复后保留，用来识别同一失败签名再次出现" }

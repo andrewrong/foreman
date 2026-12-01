@@ -15,14 +15,14 @@ type Reader interface {
 	Read(ctx context.Context, fn func(tx *sql.Tx) error) error
 }
 
-// StepsIn lists steps in the given state ordered by requirement priority,
-// then requirement id and seq, so P0 work dispatches first.
+// StepsIn lists steps in the given state ordered by requirement id and seq;
+// the dispatch order (effective priority first, D-189) is the scheduler's.
 func StepsIn(ctx context.Context, db Reader, state string, serves func(reqID string) bool) ([]Step, error) {
 	var out []Step
 	err := db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT s.id, s.req_id, s.seq, s.type, s.goal, s.state, s.stage, s.reason, s.acceptance, s.depends_on, s.deadline, s.last_reviewed_sha, s.fix_for, s.counters
+		rows, err := tx.QueryContext(ctx, `SELECT s.id, s.req_id, s.seq, s.type, s.goal, s.state, s.stage, s.reason, s.acceptance, s.depends_on, s.deadline, s.last_reviewed_sha, s.fix_for, s.counters, s.queued_at, EXISTS (SELECT 1 FROM runs WHERE runs.step_id = s.id)
 			FROM steps s JOIN requirements r ON r.id = s.req_id
-			WHERE s.state = ? AND r.status = 'submitted' ORDER BY r.priority, s.req_id, s.seq`, state)
+			WHERE s.state = ? AND r.status = 'submitted' ORDER BY s.req_id, s.seq`, state)
 		if err != nil {
 			return err
 		}

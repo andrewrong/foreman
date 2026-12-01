@@ -49,6 +49,10 @@ func (dr *Drafts) Inbox(ctx context.Context) (bool, error) {
 	sort.Strings(names)
 	handled := false
 	var firstErr error
+	// Read the candidates first: a draft may list a prerequisite that sits
+	// later in the same pass, so they are processed prerequisites first (D-188).
+	raws, afterOf, idOf := map[string][]byte{}, map[string][]string{}, map[string]string{}
+	var files []string
 	for _, name := range names {
 		path := filepath.Join(dir, name)
 		fi, err := os.Lstat(path)
@@ -59,7 +63,15 @@ func (dr *Drafts) Inbox(ctx context.Context) (bool, error) {
 		if err != nil {
 			continue
 		}
-		problems, req, steps := dr.judgeDraft(ctx, raw)
+		files, raws[name] = append(files, name), raw
+		if d, err := validate.DecodeDraft(raw); err == nil {
+			afterOf[name], idOf[name] = model.AfterIDs(d.After), d.ReqID
+		}
+	}
+	ordered, stuck := orderInbox(files, afterOf, idOf)
+	for _, name := range ordered {
+		path := filepath.Join(dir, name)
+		problems, req, steps := dr.judgeDraft(ctx, raws[name])
 		if len(problems) == 0 {
 			if err := dr.d.Engine.SubmitRequirement(ctx, dr.d.DB, req, steps); err != nil {
 				// A write failure is the daemon's, not the draft's: keep the file.
@@ -72,6 +84,13 @@ func (dr *Drafts) Inbox(ctx context.Context) (bool, error) {
 		} else {
 			err = dr.moveInbox(path, "rejected", strings.Join(problems, "\n")+"\n")
 		}
+		if err != nil && firstErr == nil {
+			firstErr = fmt.Errorf("inbox: %s: %w", name, err)
+		}
+		handled = true
+	}
+	for _, name := range stuck {
+		err := dr.moveInbox(filepath.Join(dir, name), "rejected", "after: the prerequisites of this draft form a cycle with other drafts, or depend on one\n")
 		if err != nil && firstErr == nil {
 			firstErr = fmt.Errorf("inbox: %s: %w", name, err)
 		}
@@ -106,6 +125,7 @@ func (dr *Drafts) judgeDraft(ctx context.Context, raw []byte) ([]string, model.R
 	if p := dr.reqIDProblem(ctx, d.ReqID); p != "" {
 		problems = append(problems, p)
 	}
+	problems = append(problems, dr.afterProblems(ctx, d.ReqID, model.AfterIDs(d.After))...)
 	return problems, req, steps
 }
 

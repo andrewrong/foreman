@@ -26,8 +26,10 @@ type Step struct {
 	Acceptance, DependsOn []string
 	Deadline              time.Time // zero when none
 	LastReviewed          string
-	FixFor                string // fix step: the integrate step it repairs
-	TickErrors            int    // counters.tick_errors: handler errors in a row (D-151)
+	FixFor                string    // fix step: the integrate step it repairs
+	TickErrors            int       // counters.tick_errors: handler errors in a row (D-151)
+	QueuedAt              time.Time // when it began waiting for a slot; zero when not (D-187)
+	Started               bool      // a Run of it has existed (an already-started code step ranks above a new one, D-189)
 }
 
 // Req is the part of a requirement the scheduler reads.
@@ -45,13 +47,13 @@ type Run struct {
 	ID, Role, Status, Model string
 }
 
-const StepColumns = `id, req_id, seq, type, goal, state, stage, reason, acceptance, depends_on, deadline, last_reviewed_sha, fix_for, counters`
+const StepColumns = `id, req_id, seq, type, goal, state, stage, reason, acceptance, depends_on, deadline, last_reviewed_sha, fix_for, counters, queued_at, EXISTS (SELECT 1 FROM runs WHERE runs.step_id = steps.id)`
 
 func ScanStep(sc interface{ Scan(...any) error }) (Step, error) {
 	var s Step
-	var reason, deadline, last, fixFor sql.NullString
+	var reason, deadline, last, fixFor, queued sql.NullString
 	var acc, deps, counters string
-	if err := sc.Scan(&s.ID, &s.ReqID, &s.Seq, &s.Type, &s.Goal, &s.State, &s.Stage, &reason, &acc, &deps, &deadline, &last, &fixFor, &counters); err != nil {
+	if err := sc.Scan(&s.ID, &s.ReqID, &s.Seq, &s.Type, &s.Goal, &s.State, &s.Stage, &reason, &acc, &deps, &deadline, &last, &fixFor, &counters, &queued, &s.Started); err != nil {
 		return s, err
 	}
 	s.Reason, s.LastReviewed, s.FixFor = reason.String, last.String, fixFor.String
@@ -61,6 +63,13 @@ func ScanStep(sc interface{ Scan(...any) error }) (Step, error) {
 			return s, fmt.Errorf("sched: step %s deadline: %w", s.ID, err)
 		}
 		s.Deadline = t
+	}
+	if queued.Valid {
+		t, err := time.Parse(TimeLayout, queued.String)
+		if err != nil {
+			return s, fmt.Errorf("sched: step %s queued_at: %w", s.ID, err)
+		}
+		s.QueuedAt = t
 	}
 	var cs map[string]int
 	if err := json.Unmarshal([]byte(counters), &cs); err != nil {

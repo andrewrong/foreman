@@ -198,7 +198,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	}
 	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Alive: stages.ProcAlive, Startup: func() []string { return startup }, Health: app.HealthLines, Issues: app.IssueLines, Resources: app.ResourceStatus,
 		Breaker: app.breaker.Reason, Resume: app.Resume, Cancel: app.Cancel, ResumeAll: app.ResumeAll, Onboard: app.OnboardCommand, OnboardLines: app.OnboardLines,
-		ReqAdd: app.AddRequirement, Tracking: app.TrackingProjects, Keeper: app.keeperHooks(notify, home), Lifecycle: app.LifecycleHooks(cfg.Clock), Config: rl.StatusLines}
+		ReqAdd: app.AddRequirement, ReqAfter: app.ReqAfter, ReqPriority: app.ReqPriority, Tracking: app.TrackingProjects, Keeper: app.keeperHooks(notify, home), Lifecycle: app.LifecycleHooks(cfg.Clock), Config: rl.StatusLines}
 	// The first signal ends the loop; stop() then restores the default
 	// action, so a second one kills the process at once.
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)

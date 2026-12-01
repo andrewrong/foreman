@@ -96,9 +96,9 @@ func (c *txc) insertFix(integrateID string, findings []string, problem, guidance
 		return err
 	}
 	_, err := c.tx.ExecContext(c.ctx, `INSERT INTO steps (id, req_id, seq, type, code_role, goal, acceptance,
-		depends_on, touches, state, stage, deadline, counters, fix_for, guidance)
-		VALUES (?, ?, ?, 'fix', 'coder', ?, ?, '[]', (SELECT touches FROM steps WHERE id = ?), 'queued', 'code', ?, '{}', ?, ?)`,
+		depends_on, touches, state, stage, deadline, counters, fix_for, guidance, queued_at)
+		VALUES (?, ?, ?, 'fix', 'coder', ?, ?, '[]', (SELECT touches FROM steps WHERE id = ?), 'queued', 'code', ?, '{}', ?, ?, ?)`,
 		fmt.Sprintf("%s/S%d", c.req.id, seq), c.req.id, seq, truncRunes(fmt.Sprintf("fix for %s: %s", integrateID, problem), 300),
-		jsonText(findings), integrateID, fmtTime(c.now.Add(c.e.cfg.Deadlines.Queued)), integrateID, guidance)
+		jsonText(findings), integrateID, fmtTime(c.now.Add(c.e.cfg.Deadlines.Queued)), integrateID, guidance, fmtTime(c.now))
 	return err
 }

@@ -223,3 +223,25 @@ func (a *App) IssueLines() []string {
 		return false
 	})...)
 }
+
+// ReqAfter is server.Source.ReqAfter: `foreman req after add|rm <req> <prereq>...` (D-188).
+func (a *App) ReqAfter(ctx context.Context, op, req string, after []string) (string, error) {
+	switch op {
+	case "add":
+		return a.Sched.Drafts().AddAfter(ctx, req, after)
+	case "rm":
+		return a.Sched.Drafts().RemoveAfter(ctx, req, after)
+	}
+	return "", fmt.Errorf("req after: unknown operation %q (add or rm)", op)
+}
+
+// ReqPriority is server.Source.ReqPriority: `foreman req priority <req> <P0..P3>` (D-187).
+// It is the state engine's write and takes effect from the next Tick; a running
+// session is not interrupted.
+func (a *App) ReqPriority(ctx context.Context, req, priority string) (string, error) {
+	prev, err := a.Engine.SetPriority(ctx, a.Stores.Work, req, priority)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s 优先级 %s -> %s（从下一轮调度起生效，已在跑的会话不打断）", req, prev, priority), nil
+}

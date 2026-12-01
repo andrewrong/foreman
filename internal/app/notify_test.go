@@ -32,16 +32,20 @@ func notifyApp(t *testing.T, start time.Time) (*App, *clock.Fake) {
 	return &App{Stores: s, Engine: state.NewEngine(clk, state.Config{})}, clk
 }
 
+// submittedReq is a submitted size-s requirement with one acceptance.
+func submittedReq(id string) model.Requirement {
+	return model.Requirement{ID: id, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2,
+		SpecVersion: 1, Branch: "foreman/" + id, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS,
+		Spec: model.Spec{Title: "t", Goal: "g", Change: []string{"c"},
+			Outcome: []model.Acceptance{{ID: "A1", EARS: "e", Verify: model.VerifyTest, VerifyDetail: "d", SandboxOK: true}}}}
+}
+
 // openAsk creates requirement id and lets Transition open an ask for it. It
 // returns the ask id.
 func openAsk(t *testing.T, a *App, id string, content ...*state.AskContent) string {
 	t.Helper()
 	ctx := context.Background()
-	r := model.Requirement{ID: id, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2,
-		SpecVersion: 1, Branch: "foreman/" + id, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS,
-		Spec: model.Spec{Title: "t", Goal: "g", Change: []string{"c"},
-			Outcome: []model.Acceptance{{ID: "A1", EARS: "e", Verify: model.VerifyTest, VerifyDetail: "d", SandboxOK: true}}}}
-	if err := state.InsertRequirement(ctx, a.Stores.Work, r); err != nil {
+	if err := state.InsertRequirement(ctx, a.Stores.Work, submittedReq(id)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.Engine.TransitionReq(ctx, a.Stores.Work, id, state.Event{Name: "owner_trigger", Ask: askOf(content)}); err != nil {

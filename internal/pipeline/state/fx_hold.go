@@ -162,7 +162,7 @@ func (c *txc) holdSteps() error {
 		skip = c.step.id
 	}
 	_, err := c.tx.ExecContext(c.ctx, `UPDATE steps SET resume_stage = stage, state = 'waiting', reason = 'hold',
-		deadline = NULL WHERE req_id = ? AND id <> ?
+		deadline = NULL, queued_at = NULL WHERE req_id = ? AND id <> ?
 		AND (state = 'queued' OR (state = 'waiting' AND reason IN ('deps', 'quota', 'infra', 'access')))`,
 		c.req.id, skip)
 	return err
@@ -201,8 +201,8 @@ func fxReleaseSteps(c *txc, _ string) error {
 	}
 	c.subj = nil
 	_, err := c.tx.ExecContext(c.ctx, `UPDATE steps SET state = 'queued', stage = resume_stage, reason = NULL,
-		resume_stage = NULL, deadline = ? WHERE req_id = ? AND state = 'waiting' AND reason = 'hold'`,
-		fmtTime(c.now.Add(c.e.cfg.Deadlines.Queued)), c.req.id)
+		resume_stage = NULL, deadline = ?, queued_at = ? WHERE req_id = ? AND state = 'waiting' AND reason = 'hold'`,
+		fmtTime(c.now.Add(c.e.cfg.Deadlines.Queued)), fmtTime(c.now), c.req.id)
 	return err
 }
 

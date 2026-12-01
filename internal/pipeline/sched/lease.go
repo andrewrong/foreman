@@ -38,7 +38,7 @@ func (s *Scheduler) demand(st stepRow, req reqRow) gate.Demand {
 	}
 	return gate.Demand{
 		Items:    items,
-		Priority: priorityOf(req.Priority),
+		Priority: s.effPriority(req.ID, req.Priority, st.QueuedAt),
 		Caller: gate.Caller{Project: s.nameOf(req.ID), RequirementID: req.ID, StepID: st.ID, Stage: st.Stage,
 			Role: stageRole(st.Type, st.Stage)},
 		Essential: st.Stage == "merge",
@@ -58,6 +58,6 @@ func priorityOf(p string) gate.Priority {
 }
 
 func (s *Scheduler) opsCall(req reqRow, st stepRow) Call {
-	return Call{Priority: priorityOf(req.Priority), Caller: gate.Caller{Project: s.nameOf(req.ID), RequirementID: req.ID,
+	return Call{Priority: s.effPriority(req.ID, req.Priority, st.QueuedAt), Caller: gate.Caller{Project: s.nameOf(req.ID), RequirementID: req.ID,
 		StepID: st.ID, Stage: st.Stage, Role: stageRole(st.Type, st.Stage)}}
 }

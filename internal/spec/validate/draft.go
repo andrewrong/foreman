@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -45,7 +46,18 @@ func Draft(d model.Draft) ([]string, model.Requirement, []model.Step) {
 	if len(d.OpenQuestions) > 0 {
 		add("open_questions: must be empty, has %d", len(d.OpenQuestions))
 	}
-	req := model.Requirement{ID: d.ReqID, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2,
+	after, shape := AfterShape(d.ReqID, d.After)
+	for _, p := range shape {
+		add("%s", p)
+	}
+	prio := model.P2
+	if d.Priority != "" {
+		if prio = model.Priority(d.Priority); !slices.Contains([]model.Priority{model.P0, model.P1, model.P2, model.P3}, prio) {
+			add("priority: %q is not one of P0, P1, P2, P3", d.Priority)
+			prio = model.P2
+		}
+	}
+	req := model.Requirement{ID: d.ReqID, After: after, Kind: model.KindFeature, Source: model.SourceOwner, Priority: prio,
 		SpecVersion: 1, Spec: d.Spec, Branch: "foreman/" + d.ReqID, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: d.Size}
 	for _, e := range Requirement(req) {
 		add("%s", e.Error())
@@ -94,4 +106,43 @@ func singleSteps(d model.Draft) ([]model.Step, []string) {
 	return []model.Step{
 		{ReqID: d.ReqID, Type: model.StepBuild, Goal: ss.Goal, Acceptance: ss.Acceptance, Touches: ss.Touches},
 	}, nil
+}
+
+// MaxAfter is the most prerequisites a requirement lists (D-188).
+const MaxAfter = 8
+
+// AfterShape checks the part of `after` that needs no database (D-188): at most
+// MaxAfter edges, each a requirement id of the requirement's own project, none
+// repeated and none the requirement itself, until merged (the default;
+// deployed is phase 3 and refused). It returns the edges with until filled in.
+func AfterShape(self string, after []model.After) ([]model.After, []string) {
+	var problems []string
+	if len(after) > MaxAfter {
+		problems = append(problems, fmt.Sprintf("after: %d prerequisites, at most %d", len(after), MaxAfter))
+	}
+	seen := map[string]bool{}
+	out := make([]model.After, 0, len(after))
+	for _, e := range after {
+		id := e.Req
+		switch e.Until {
+		case "", model.UntilMerged:
+		case "deployed":
+			problems = append(problems, fmt.Sprintf("after: %q until=deployed is not supported yet (phase 3); use until=merged", id))
+		default:
+			problems = append(problems, fmt.Sprintf("after: %q until=%q is not supported (only merged)", id, e.Until))
+		}
+		switch {
+		case id == self:
+			problems = append(problems, fmt.Sprintf("after: %q is the requirement itself", id))
+		case model.ProjectOf(id) == "" || strings.Contains(id, "/"):
+			problems = append(problems, fmt.Sprintf("after: %q is not a requirement id (R-<project>-<n>)", id))
+		case model.ProjectOf(id) != model.ProjectOf(self):
+			problems = append(problems, fmt.Sprintf("after: %q is in another project than %q", id, self))
+		case seen[id]:
+			problems = append(problems, fmt.Sprintf("after: %q is listed twice", id))
+		}
+		seen[id] = true
+		out = append(out, model.After{Req: id, Until: model.UntilMerged})
+	}
+	return out, problems
 }

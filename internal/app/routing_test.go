@@ -112,6 +112,17 @@ func TestFailureRoutingHealthGateAndRepair(t *testing.T) {
 	}
 }
 
+// test:red-main-repair-is-p0 (D-187): the repair of a red default branch is stored as P0.
+func TestRedMainRepairIsP0(t *testing.T) {
+	ctx := context.Background()
+	r := newHealthRig(t)
+	r.script.failing[r.script.head] = []stagecheck.PkgFailure{{Pkg: "example.test/sum", Tests: []string{"TestA"}}}
+	ran := r.app.HealthTick(ctx, io.Discard)
+	if got := r.query(`SELECT priority FROM requirements WHERE id = 'R-a-1'`); !ran || got != "P0" {
+		t.Errorf("health check ran %v, repair requirement priority %q, want P0", ran, got)
+	}
+}
+
 // D-105 3 (check side): the routing a check stage uses submits the repair of
 // failures found on the base once, excuses other steps for them, and never
 // excuses the repair itself.

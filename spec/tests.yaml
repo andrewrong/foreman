@@ -259,6 +259,12 @@ tests:
 - name: test:digest-waste-line
   covers:
   - D-166
+- name: test:dispatch-failure-does-not-stop-later-candidates
+  covers:
+  - D-189
+- name: test:dispatch-order-is-priority-class-wait-number
+  covers:
+  - D-189
 - name: test:doc-drift-finds-missing-paths
   covers:
   - D-143
@@ -363,6 +369,9 @@ tests:
 - name: test:forge-updates-meter-from-headers
   covers:
   - forge:FG-2
+- name: test:free-slot-goes-to-first-in-order
+  covers:
+  - D-189
 - name: test:go-cache-prog-concurrent-puts-of-one-entry-stay-valid
   covers:
   - D-178
@@ -395,6 +404,9 @@ tests:
 - name: test:guardrail-stale-deny-is-drop
   covers:
   - D-170
+- name: test:halted-scheduler-starts-no-planner-or-rescuer-session
+  covers:
+  - D-189
 - name: test:handler-error-becomes-event
   covers:
   - D-151
@@ -735,6 +747,9 @@ tests:
   covers:
   - D-115
   - D-118
+- name: test:priority-aging-raises-p2-p3-up-to-p1
+  covers:
+  - D-187
 - name: test:privacy-repeat-asks-owner
   covers:
   - D-160
@@ -831,12 +846,69 @@ tests:
   covers:
   - D-067
   - resources:RES-BASE
+- name: test:red-main-repair-is-p0
+  covers:
+  - D-187
 - name: test:repeat-failure-goes-to-rescue
   covers:
   - D-138
 - name: test:repeated-tick-error-ends-the-run
   covers:
   - D-151
+- name: test:req-after-blocks-until-merged
+  covers:
+  - D-188
+- name: test:req-after-command-and-status-text
+  covers:
+  - D-188
+- name: test:req-after-concurrent-add-and-remove-keep-both
+  covers:
+  - D-188
+- name: test:req-after-concurrent-add-keeps-graph-acyclic
+  covers:
+  - D-188
+- name: test:req-after-defers-planning
+  covers:
+  - D-188
+- name: test:req-after-draft-validation
+  covers:
+  - D-188
+- name: test:req-after-dropped-prereq-asks-once
+  covers:
+  - D-188
+- name: test:req-after-hold-ended-without-resume-keeps-edge
+  covers:
+  - D-188
+- name: test:req-after-inbox-order-and-cycles
+  covers:
+  - D-188
+- name: test:req-after-prereq-inherits-waiter-priority
+  covers:
+  - D-188
+- name: test:req-after-rm-releases-wait
+  covers:
+  - D-188
+- name: test:req-after-start-from-latest-main
+  covers:
+  - D-188
+- name: test:req-after-status-lists-prerequisites
+  covers:
+  - D-188
+- name: test:req-after-survives-restart
+  covers:
+  - D-188
+- name: test:req-after-two-dropped-prereqs-asked-each
+  covers:
+  - D-188
+- name: test:req-after-until-deployed-refused
+  covers:
+  - D-188
+- name: test:req-priority-command-changes-stored-priority
+  covers:
+  - D-187
+- name: test:req-priority-refuses-finished-requirement
+  covers:
+  - D-187
 - name: test:requirement-branch-merges-main
   covers:
   - D-154
@@ -1268,6 +1340,12 @@ tests:
 - name: test:wait-cause-logged-on-change
   covers:
   - D-186
+- name: test:wake-failure-does-not-stop-other-steps
+  covers:
+  - D-189
+- name: test:wake-follows-dispatch-order
+  covers:
+  - D-189
 - name: test:warm-cache-runs-no-project-code
   covers:
   - D-089
@@ -1295,6 +1373,9 @@ tests:
 - name: test:warm-writes-an-empty-record-for-a-project-without-dependencies
   covers:
   - D-178
+- name: test:work-migration-sched-phase1-keeps-old-rows
+  covers:
+  - D-187
 uncovered_active_items: []
 not_testable_or_v2:
 - 'D-001 (none: 语言选择)'

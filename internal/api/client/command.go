@@ -40,6 +40,16 @@ func AddRequirement(ctx context.Context, socket, project, title string) (string,
 	return post(ctx, socket, server.ReqAddPath, server.AddCommand{Project: project, Title: title})
 }
 
+// ReqAfter adds (op "add") or removes (op "rm") prerequisite requirements of req (D-188).
+func ReqAfter(ctx context.Context, socket, op, req string, after []string) (string, error) {
+	return post(ctx, socket, server.ReqAfterPath, server.AfterCommand{Op: op, Req: req, After: after})
+}
+
+// ReqPriority sets the priority of req (D-187).
+func ReqPriority(ctx context.Context, socket, req, priority string) (string, error) {
+	return post(ctx, socket, server.ReqPrioPath, server.PriorityCommand{Req: req, Priority: priority})
+}
+
 // Onboard runs the onboarding privacy checks of project now and returns the
 // report by OB id (D-127).
 func Onboard(ctx context.Context, socket, project string) (string, error) {

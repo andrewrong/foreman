@@ -41,8 +41,8 @@ func (e *Engine) SubmitRequirement(ctx context.Context, db *sqlite.DB, r model.R
 				return err
 			}
 		}
-		if len(steps) > 0 {
-			return nil
+		if len(steps) > 0 || len(r.After) > 0 {
+			return nil // with prerequisites the planner starts once they are merged (D-188, sched)
 		}
 		c = e.newTxc(ctx, tx, Event{Name: "replan_trigger", Detail: "submitted by the owner without steps (" + string(r.Size) + ")"})
 		_, err := c.transitionReq(r.ID)
@@ -70,13 +70,13 @@ func insertRequirementTx(ctx context.Context, tx *sql.Tx, r model.Requirement) e
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO requirements (id, kind, source, priority, spec_version, spec,
 		branch, parked, hold, req_counters, last_l0_sha, session_repo, base_fix_sha, status, size,
-		budget_tokens, budget_quota_pct)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		budget_tokens, budget_quota_pct, after)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET spec = excluded.spec, size = excluded.size, status = excluded.status,
-		hold = excluded.hold WHERE requirements.status = 'draft'`,
+		hold = excluded.hold, after = excluded.after WHERE requirements.status = 'draft'`,
 		r.ID, r.Kind, r.Source, r.Priority, r.SpecVersion, jsonText(r.Spec), r.Branch, parked, hold,
 		jsonText(r.ReqCounters), nullStr(r.LastL0SHA), nullStr(r.SessionRepo), nil, status, r.Size,
-		r.Budget.Tokens, r.Budget.QuotaPct)
+		r.Budget.Tokens, r.Budget.QuotaPct, jsonText(orEmpty(r.After)))
 	if err != nil {
 		return err
 	}
@@ -132,19 +132,20 @@ func insertStepTx(ctx context.Context, tx *sql.Tx, clk clock.Clock, s model.Step
 	if id == "" {
 		id = fmt.Sprintf("%s/S%d", s.ReqID, seq)
 	}
-	var deadline any
+	var deadline, queuedAt any
 	if state == "queued" {
 		deadline = fmtTime(clk.Now().Add(decide.DefaultQueued))
+		queuedAt = fmtTime(clk.Now())
 	}
 	counters := map[string]int(s.Counters)
 	if counters == nil {
 		counters = map[string]int{}
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO steps (id, req_id, seq, type, code_role, goal, acceptance,
-		depends_on, touches, state, stage, resume_stage, reason, deadline, counters, commit_sha)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		depends_on, touches, state, stage, resume_stage, reason, deadline, counters, commit_sha, queued_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, s.ReqID, seq, s.Type, role, s.Goal, jsonText(nonNil(s.Acceptance)), jsonText(nonNil(s.DependsOn)),
 		jsonText(nonNil(s.Touches)), state, stage, nullStr(string(s.ResumeStage)), nullStr(s.Reason),
-		deadline, jsonText(counters), nullStr(s.Commit))
+		deadline, jsonText(counters), nullStr(s.Commit), queuedAt)
 	return err
 }
