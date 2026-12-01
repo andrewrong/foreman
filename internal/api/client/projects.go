@@ -67,6 +67,15 @@ func sections(b *strings.Builder, st server.Status) {
 	for _, r := range st.Requirements {
 		fmt.Fprintf(b, "  %s  %s  %s  %s\n", r.ID, r.Priority, r.Phase, stepText(r))
 		fmt.Fprintf(b, "      %q  last run %s\n", r.Title, ago(st.Now, r.LastRun))
+		if len(r.WaitFor) > 0 {
+			fmt.Fprintf(b, "      等待 %s 合并\n", strings.Join(r.WaitFor, "、"))
+		}
+		if len(r.WaitedBy) > 0 {
+			fmt.Fprintf(b, "      被 %s 等待\n", strings.Join(r.WaitedBy, "、"))
+		}
+		if len(r.Gone) > 0 {
+			fmt.Fprintf(b, "      前置 %s 已放弃或不存在，等待 owner 处理\n", strings.Join(r.Gone, "、"))
+		}
 	}
 
 	fmt.Fprintf(b, "\nsessions (%d running)\n", len(st.Sessions))

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
@@ -24,12 +25,19 @@ func (s *Scheduler) plan(ctx context.Context) (bool, error) {
 	if !s.anyPlan() {
 		return false, nil
 	}
+	started, err := s.startDeferredPlans(ctx)
+	if err != nil {
+		return started, err
+	}
 	runs, err := s.planning().OpenRuns(ctx, func(reqID string) bool { p := s.pj(reqID); return p != nil && p.Plan != nil && p.Open() })
 	if err != nil {
 		return false, err
 	}
-	progressed := false
+	progressed := started
 	for _, run := range runs {
+		if s.peekLease(run.ID) == nil {
+			continue // it has no slot yet: dispatch orders it among the other candidates (D-189)
+		}
 		did, err := s.reconcilePlanner(ctx, run)
 		progressed = progressed || did
 		if err != nil {
@@ -105,7 +113,7 @@ func (s *Scheduler) sessionLease(ctx context.Context, runID string, p *Project, 
 	}
 	dec, err := s.d.Gate.Acquire(ctx, gate.Demand{
 		Items:    []gate.Item{{Resource: "local/slots/session", Amount: 1}},
-		Priority: priorityOf(req.Priority),
+		Priority: s.effPriority(req.ID, req.Priority, time.Time{}),
 		Caller:   gate.Caller{Project: p.Name, RequirementID: req.ID, Stage: stage, Role: role},
 	})
 	if err != nil || !dec.Allowed() {

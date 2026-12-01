@@ -159,3 +159,35 @@ func TestStatusStaleHeartbeatIsNotUp(t *testing.T) {
 		t.Errorf("stale heartbeat: %s", st.Daemon)
 	}
 }
+
+// test:req-after-status-lists-prerequisites (D-173): status lists, per requirement, the
+// prerequisites that are not merged yet and those that are dropped; a merged
+// one is not listed.
+func TestReqAfterStatusListsPrerequisites(t *testing.T) {
+	db := newWork(t)
+	ctx := context.Background()
+	addReq(t, db, "R-p-1", "first", "submitted", "none", 0)
+	addStep(t, db, "R-p-1", 1, "build", "running", "code", "")
+	addReq(t, db, "R-p-2", "dropped one", "submitted", "none", 0)
+	exec(t, db, `UPDATE requirements SET dropped_reason = 'x' WHERE id = 'R-p-2'`)
+	addReq(t, db, "R-p-3", "merged one", "submitted", "none", 0)
+	exec(t, db, `INSERT INTO pull_requests (req_id, number, head_branch, head_sha, state) VALUES ('R-p-3', 1, 'b', 'h', 'merged')`)
+	addReq(t, db, "R-p-4", "dependent", "submitted", "none", 0)
+	addStep(t, db, "R-p-4", 1, "build", "waiting", "code", "deps")
+	if err := state.NewEngine(clock.NewFake(time.Unix(1_700_000_000, 0)), state.Config{}).SetAfter(ctx, db, "R-p-4", model.AfterOf([]string{"R-p-1", "R-p-2", "R-p-3"})); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Collect(ctx, db, time.Unix(1_700_000_100, 0), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range st.Requirements {
+		if r.ID == "R-p-4" {
+			if len(r.WaitFor) != 1 || r.WaitFor[0] != "R-p-1" || len(r.Gone) != 1 || r.Gone[0] != "R-p-2" {
+				t.Errorf("WaitFor=%v Gone=%v, want [R-p-1] and [R-p-2]", r.WaitFor, r.Gone)
+			}
+			return
+		}
+	}
+	t.Fatal("R-p-4 is not in status")
+}

@@ -9,6 +9,7 @@ schema: foreman.state-machine/2
 
 rules:
   - { id: TX-1, rule: "Transition 的事务只写数据库（含插入 fix 步骤、创建 Run 记录）；一切外部动作由 reconciler 根据当前状态幂等执行，结果再以事件送回 Transition" }
+  - { id: TX-2, rule: "D-188：需求有未合并的前置需求（requirements.after）时，dispatch 事件的 deps 守卫按 pending 计（S05），前置全部合并后 wake 才发 deps_done（S10）；不增加行或等待原因。前置被放弃时由 sched 发 owner_trigger（H13，一次），owner 回答 resume 后不再等该前置。size m/l 的规划推迟到前置合并之后（提交时不发 replan_trigger）。D-189：dispatch、wake、规划、救援共用一个次序（有效优先级、离完成远近、等待时长、需求号数字、seq），只改候选排序，不改任何行" }
   - { id: HOLD-1, rule: "Requirement.hold ≠ none 时，Step 表算出的目标若是 queued(X)，改为 waiting(hold) 并记 resume_stage=X" }
 
 dims:
@@ -24,7 +25,7 @@ dims:
     all:  [build, find_cause, fix, integrate]
   first_stage: { work: code, integrate: check }
   waiting_reasons:
-    deps:   { types: all,       stages: all,                 deadline: none_bounded,  note: "依赖步骤终会到终态" }
+    deps:   { types: all,       stages: all,                 deadline: none_bounded,  note: "依赖步骤终会到终态；也用于等待前置需求合并（D-188，前置被放弃时转 H13）" }
     quota:  { types: all,       stages: all,                 deadline: "resets_at + 5m；未知时 30m" }
     infra:  { types: all,       stages: all,                 deadline: "退避 1m,5m,15m,30m（按 infra 计数取；cap 4，到顶转 hold H7，D-153）" }
     access: { types: work,      stages: [code, review],      deadline: "10m；到期转 hold H7 并通知 owner（D-153，不再走 infra）" }

@@ -179,6 +179,7 @@ type Requirement struct {
 	SpecVersion     int         `yaml:"spec_version" json:"spec_version"`
 	Spec            Spec        `yaml:"spec" json:"spec"`
 	Branch          string      `yaml:"branch" json:"branch"`
+	After           []After     `yaml:"after,omitempty" json:"after,omitempty"` // D-188: prerequisite edges
 	Parked          bool        `yaml:"parked" json:"parked"`
 	Hold            Hold        `yaml:"hold" json:"hold"`
 	PendingTriggers []Trigger   `yaml:"pending_triggers" json:"pending_triggers"`

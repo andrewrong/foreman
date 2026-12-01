@@ -155,10 +155,10 @@ func (c *txc) addStep(id string, seq int, ps PlanStep, deps []string) error {
 		role = "diagnoser"
 	}
 	_, err := c.tx.ExecContext(c.ctx, `INSERT INTO steps (id, req_id, seq, type, code_role, goal, acceptance,
-		depends_on, touches, state, stage, deadline, counters)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, '{}')`,
+		depends_on, touches, state, stage, deadline, counters, queued_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, '{}', ?)`,
 		id, c.req.id, seq, ps.Type, role, ps.Goal, jsonText(ps.Acceptance), jsonText(deps), jsonText(ps.Touches),
-		firstStageOf(ps.Type), fmtTime(c.now.Add(c.e.cfg.Deadlines.Queued)))
+		firstStageOf(ps.Type), fmtTime(c.now.Add(c.e.cfg.Deadlines.Queued)), fmtTime(c.now))
 	return err
 }
 

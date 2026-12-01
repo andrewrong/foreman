@@ -193,6 +193,7 @@ func (dr *Drafts) IntakeSubmit(ctx context.Context, runID string) (problems []st
 	if draft.ReqID != d.ReqID {
 		problems = append(problems, fmt.Sprintf("req_id: %q must be %q", draft.ReqID, d.ReqID))
 	}
+	problems = append(problems, dr.afterProblems(ctx, draft.ReqID, model.AfterIDs(draft.After), nil)...)
 	if len(problems) > 0 {
 		return problems, nil
 	}

@@ -112,6 +112,21 @@ func TestFailureRoutingHealthGateAndRepair(t *testing.T) {
 	}
 }
 
+// test:red-main-repair-is-p0 (D-187): the repair requirement the program submits
+// for failing tests on the default branch is stored with priority P0, so it
+// outranks all new work (an ordinary draft stays P2).
+func TestRedMainRepairIsP0(t *testing.T) {
+	ctx := context.Background()
+	r := newHealthRig(t)
+	r.script.failing[r.script.head] = []stagecheck.PkgFailure{{Pkg: "example.test/sum", Tests: []string{"TestA"}}}
+	if !r.app.HealthTick(ctx, io.Discard) {
+		t.Fatal("health check did not run")
+	}
+	if got := r.query(`SELECT priority FROM requirements WHERE id = 'R-a-1'`); got != "P0" {
+		t.Errorf("repair requirement priority %q, want P0", got)
+	}
+}
+
 // D-105 3 (check side): the routing a check stage uses submits the repair of
 // failures found on the base once, excuses other steps for them, and never
 // excuses the repair itself.

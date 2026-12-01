@@ -119,12 +119,20 @@ func loadSteps(ctx context.Context, q execer, reqID string) ([]*stepRec, error) 
 
 func (c *txc) saveStep(s *stepRec) error {
 	_, err := c.tx.ExecContext(c.ctx, `UPDATE steps SET state = ?, stage = ?, resume_stage = ?, reason = ?,
-		deadline = ?, counters = ?, guidance = ?, denial = ?, access_grants = ?, last_reviewed_sha = ?, last_error = ?
+		deadline = ?, counters = ?, guidance = ?, denial = ?, access_grants = ?, last_reviewed_sha = ?, last_error = ?,
+		queued_at = CASE WHEN ? THEN COALESCE(queued_at, ?) ELSE NULL END
 		WHERE id = ?`,
 		s.state, s.stage, nullStr(s.resume), nullStr(s.reason), nullStr(s.deadline), jsonText(s.counters),
-		nullStr(s.guidance), nullStr(s.denial), jsonText(nonNil(s.grants)), nullStr(s.lastReviewed), nullStr(s.lastError), s.id)
+		nullStr(s.guidance), nullStr(s.denial), jsonText(nonNil(s.grants)), nullStr(s.lastReviewed), nullStr(s.lastError), s.waitingForSlot(), fmtTime(c.now), s.id)
 	s.dirty = false
 	return err
+}
+
+// waitingForSlot is true while the step counts as queued for the dispatch
+// order: queued, or waiting for quota, infra or access (D-187). It is not while
+// it waits on dependencies or a hold.
+func (s *stepRec) waitingForSlot() bool {
+	return s.state == "queued" || (s.state == "waiting" && (s.reason == "quota" || s.reason == "infra" || s.reason == "access"))
 }
 
 func nonNil(s []string) []string {

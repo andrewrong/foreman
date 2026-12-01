@@ -131,3 +131,33 @@ func TestStatusRenderShowsAskFacts(t *testing.T) {
 		}
 	}
 }
+
+// test:req-after-command-and-status-text (D-173): `foreman req after` reaches the
+// daemon's handler with the requirement and every prerequisite; a refusal comes
+// back as an error; status text says which requirement each one waits for.
+func TestReqAfterCommandAndStatusText(t *testing.T) {
+	var gotOp, gotReq string
+	var gotAfter []string
+	sock := serveCommands(t, server.Source{ReqAfter: func(_ context.Context, op, req string, after []string) (string, error) {
+		if len(after) == 1 && after[0] == "R-x-9" {
+			return "", errors.New("after: \"R-x-9\" does not exist")
+		}
+		gotOp, gotReq, gotAfter = op, req, after
+		return "ok", nil
+	}})
+	ctx := context.Background()
+	if _, err := ReqAfter(ctx, sock, "rm", "R-x-41", []string{"R-x-33", "R-x-34"}); err != nil || gotOp != "rm" || gotReq != "R-x-41" || len(gotAfter) != 2 {
+		t.Errorf("ReqAfter: %v, got %s %v", err, gotReq, gotAfter)
+	}
+	if _, err := ReqAfter(ctx, sock, "add", "R-x-41", []string{"R-x-9"}); err == nil || !strings.Contains(err.Error(), "does not exist") {
+		t.Errorf("a refusal must come back: %v", err)
+	}
+	st := server.Status{Now: time.Unix(1_800_000_000, 0), Requirements: []server.Req{
+		{ID: "R-x-41", Phase: "building", WaitFor: []string{"R-x-33"}, Gone: []string{"R-x-7"}, WaitedBy: []string{"R-x-50"}}}}
+	out := Render(st, time.UTC)
+	for _, want := range []string{"等待 R-x-33 合并", "被 R-x-50 等待", "前置 R-x-7 已放弃或不存在"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("status lacks %q:\n%s", want, out)
+		}
+	}
+}

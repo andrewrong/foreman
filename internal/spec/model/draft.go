@@ -10,8 +10,42 @@ type Draft struct {
 	Spec          Spec        `json:"spec"`
 	Size          Size        `json:"size"`
 	SingleStep    *SingleStep `json:"single_step"`
-	OpenQuestions []string    `json:"open_questions"`
-	Ready         bool        `json:"ready"`
+	// After lists the requirements that must be merged before this one starts
+	// planning or building (D-188); optional.
+	After []After `json:"after,omitempty"`
+	// Priority is P0..P3; empty means P2 (D-187).
+	Priority      string   `json:"priority,omitempty"`
+	OpenQuestions []string `json:"open_questions"`
+	Ready         bool     `json:"ready"`
+}
+
+// After is one prerequisite edge (D-188): the requirement Req must reach Until
+// before the owner of the edge starts. Until is "merged" (the default); the
+// value "deployed" is reserved for phase 3 and rejected.
+type After struct {
+	Req   string `yaml:"req" json:"req"`
+	Until string `yaml:"until,omitempty" json:"until,omitempty"`
+}
+
+// UntilMerged is the only supported After.Until (D-188).
+const UntilMerged = "merged"
+
+// AfterIDs lists the prerequisite requirement ids of a.
+func AfterIDs(a []After) []string {
+	out := make([]string, 0, len(a))
+	for _, e := range a {
+		out = append(out, e.Req)
+	}
+	return out
+}
+
+// AfterOf builds merged-until edges from ids.
+func AfterOf(ids []string) []After {
+	out := make([]After, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, After{Req: id, Until: UntilMerged})
+	}
+	return out
 }
 
 // SingleStep is the fast lane step of a size s draft (D-046).

@@ -27,6 +27,9 @@ func (s *Scheduler) rescue(ctx context.Context) (bool, error) {
 	}
 	progressed := false
 	for _, run := range runs {
+		if s.peekLease(run.ID) == nil {
+			continue // no slot yet: dispatch orders it among the other candidates (D-189)
+		}
 		did, err := s.reconcileRescuer(ctx, run)
 		progressed = progressed || did
 		if err != nil {

@@ -40,7 +40,7 @@ func commands() map[string]command {
 		"keeper": runKeeper, "deploy": runDeploy, "restart": runRestart, "result": runResult, "runs": runRuns}
 }
 
-const usage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all | req add <project> <title> | onboard <project> | keeper | deploy <service> [commit] | restart [service] | result check <result.json> | runs waste [--since 24h] | runs time <req>"
+const usage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | keeper | deploy <service> [commit] | restart [service] | result check <result.json> | runs waste [--since 24h] | runs time <req>"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
@@ -167,8 +167,18 @@ func runRestart(args []string, stdout, stderr io.Writer) int {
 // runReq is `foreman req add <project> <title>` (D-124 ②): a requirement of a
 // tracking-only project, created by the daemon.
 func runReq(args []string, stdout, stderr io.Writer) int {
+	if len(args) >= 4 && args[0] == "after" && (args[1] == "add" || args[1] == "rm") {
+		return runSocket("req after", func(ctx context.Context, socket string) (string, error) {
+			return client.ReqAfter(ctx, socket, args[1], args[2], args[3:])
+		}, stdout, stderr)
+	}
+	if len(args) == 3 && args[0] == "priority" {
+		return runSocket("req priority", func(ctx context.Context, socket string) (string, error) {
+			return client.ReqPriority(ctx, socket, args[1], args[2])
+		}, stdout, stderr)
+	}
 	if len(args) != 3 || args[0] != "add" || args[1] == "" || args[2] == "" {
-		fmt.Fprintln(stderr, `usage: foreman req add <project> "<title>"`)
+		fmt.Fprintln(stderr, `usage: foreman req add <project> "<title>" | foreman req after add|rm <req> <prereq>... | foreman req priority <req> <P0..P3>`)
 		return 2
 	}
 	return runSocket("req", func(ctx context.Context, socket string) (string, error) {
