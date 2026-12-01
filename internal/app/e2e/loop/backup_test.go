@@ -108,3 +108,40 @@ func TestServeBackupHourlyAndFailureIsolated(t *testing.T) {
 	}
 	sv.stop()
 }
+
+// After the clock was set back the newest sets are dated in the future. The
+// loop makes exactly one new set within the hour (not one per tick), and
+// rotation keeps that set although its name sorts oldest.
+func TestServeBackupClockSetBack(t *testing.T) {
+	t.Parallel()
+	s := NewScenarioSeeded(t, noSeed)
+	bdir := app.BackupDir(s.Cfg.Home)
+	for d := 1; d <= sqlite.BackupKeep; d++ {
+		name := "auto-2099010" + string(rune('0'+d)) + "T000000Z"
+		if err := os.MkdirAll(filepath.Join(bdir, name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sv := serve(t, s.App, s.Cfg, s.Clk, 10*time.Minute, nil)
+	<-sv.ticks
+	for i := 0; i < 4; i++ {
+		sv.step(10 * time.Minute)
+	}
+	sv.stop()
+	sets, err := sqlite.BackupSets(bdir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fresh []string
+	for _, n := range sets {
+		if !strings.HasPrefix(n, "auto-2099") {
+			fresh = append(fresh, n)
+		}
+	}
+	if len(fresh) != 1 || len(sets) != sqlite.BackupKeep {
+		t.Fatalf("sets = %v, want one new set among %d", sets, sqlite.BackupKeep)
+	}
+	if _, err := os.Stat(filepath.Join(bdir, fresh[0], "work.db")); err != nil {
+		t.Errorf("the new set is not intact: %v", err)
+	}
+}

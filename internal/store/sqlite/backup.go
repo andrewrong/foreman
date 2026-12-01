@@ -59,20 +59,23 @@ func setTime(name string) (time.Time, error) {
 	return time.ParseInLocation(backupLayout, strings.TrimPrefix(name, backupPrefix), time.UTC)
 }
 
-// BackupDue reports whether the newest backup set under dir is at least every
-// old at now (or there is none). The age comes from the set's name, so a
-// daemon restarted every few minutes does not make a set each time. A set
-// dated in the future (clock set back) counts as due.
+// BackupDue reports whether the newest backup set under dir that is not after
+// now is at least every old (or there is none). The age comes from the set's
+// name, so a daemon restarted every few minutes does not make a set each time.
+// Sets dated in the future (the clock was set back) are ignored here.
 func BackupDue(dir string, now time.Time, every time.Duration) (bool, error) {
 	sets, err := BackupSets(dir)
-	if err != nil || len(sets) == 0 {
-		return err == nil, err
-	}
-	at, err := setTime(sets[len(sets)-1])
 	if err != nil {
-		return true, nil
+		return false, err
 	}
-	return now.Sub(at) >= every || at.After(now), nil
+	for i := len(sets) - 1; i >= 0; i-- {
+		at, err := setTime(sets[i])
+		if err != nil || at.After(now) {
+			continue
+		}
+		return now.Sub(at) >= every, nil
+	}
+	return true, nil
 }
 
 // Backup writes one backup set of the three databases into dir (created if
@@ -112,11 +115,18 @@ func (s *Stores) Backup(ctx context.Context, dir string, now time.Time, keep int
 	if err != nil {
 		return name, fmt.Errorf("backup rotation: %w", err)
 	}
-	for len(sets) > keep {
-		if err := os.RemoveAll(filepath.Join(dir, sets[0])); err != nil {
+	excess := len(sets) - keep
+	for _, old := range sets { // oldest first; the set just written is never removed
+		if excess <= 0 {
+			break
+		}
+		if old == name {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(dir, old)); err != nil {
 			return name, fmt.Errorf("backup rotation: %w", err)
 		}
-		sets = sets[1:]
+		excess--
 	}
 	return name, nil
 }

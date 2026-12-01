@@ -48,7 +48,8 @@ func (a *App) tickBackup(ctx context.Context, cfg Config, out io.Writer) {
 		}
 		return
 	}
-	if a.log != nil { // an idle daemon writes no line to out
+	a.backupNext = now.Add(sqlite.BackupEvery) // in-process floor, whatever the sets' names say
+	if a.log != nil {                          // an idle daemon writes no line to out
 		a.log.Info("backup: wrote "+name, "set", name)
 	}
 }
