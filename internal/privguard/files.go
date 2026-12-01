@@ -21,6 +21,7 @@ func allowedBases() map[string]bool {
 	return map[string]bool{
 		"Makefile": true, "LICENSE": true, "CODEOWNERS": true, "Dockerfile": true,
 		".gitignore": true, ".gitattributes": true, ".editorconfig": true,
+		".python-version": true,
 	}
 }
 

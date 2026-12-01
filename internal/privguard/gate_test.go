@@ -206,3 +206,25 @@ func TestPushGateAllowsFileTypesTrackedAtBase(t *testing.T) {
 		}
 	}
 }
+
+func TestPushGateAllowsPythonVersionPin(t *testing.T) {
+	r := newGateRepo(t, map[string]string{"a.txt": "keep\n"})
+	r.commit("pin python", noreplyAddr, map[string]string{"tools/valuation/.python-version": "3.13\n"})
+	if err := r.check(""); err != nil {
+		t.Fatalf(".python-version refused: %v", err)
+	}
+	r.commit("near miss and binary pin", noreplyAddr, map[string]string{
+		"x/.python-versions": "3.13\n",
+		"y/.python-version":  "3.13\x00\x01",
+		"z/a.python-version": "3.13\n",
+	})
+	got := describe(refusal(t, r.check("")))
+	for _, want := range []string{"x/.python-versions@", "z/a.python-version@", "y/.python-version@", "file-type-not-allowed [P3]", "binary [P3]"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "tools/valuation/.python-version@") {
+		t.Errorf("clean pin flagged:\n%s", got)
+	}
+}
