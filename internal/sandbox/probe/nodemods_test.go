@@ -61,12 +61,19 @@ func TestLinkedNodeModulesInSrt(t *testing.T) {
 		t.Fatalf("warm = %+v, %v", res, err)
 	}
 	workspaceFiles(t, e.session, wsLock)
+	fakeBin := filepath.Join(e.session, "fakebin", "pnpm") // a pnpm install is what a linked root skips
+	if err := os.MkdirAll(filepath.Dir(fakeBin), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fakeBin, []byte("#!/bin/sh\necho ran > prepared\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	prepare := func() {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
 		var out bytes.Buffer
-		ex, err := e.launcher.Run(ctx, e.pol, []string{"/bin/sh", "-c", "echo ran > prepared"}, launch.IO{Dir: "web", Stdout: &out, Stderr: &out, SkipIfLinked: true})
+		ex, err := e.launcher.Run(ctx, e.pol, []string{fakeBin, "install"}, launch.IO{Dir: "web", Stdout: &out, Stderr: &out, SkipIfLinked: true})
 		if err != nil || ex.Code != 0 {
 			t.Fatalf("prepare = %+v, %v\n%s", ex, err, out.String())
 		}
