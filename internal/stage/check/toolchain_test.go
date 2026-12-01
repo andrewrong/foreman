@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -21,6 +22,34 @@ func (b badToolchain) Toolchain(_ context.Context, dir string) (launch.Toolchain
 		return launch.Toolchain{}, fmt.Errorf("%w: bad@1 is declared in mise.toml but not installed", b.sentinel)
 	}
 	return launch.Toolchain{}, nil
+}
+
+// longToolchain fails with a long error of 3-byte runes and one invalid byte.
+type longToolchain struct{ prefix string }
+
+func (l longToolchain) Toolchain(_ context.Context, dir string) (launch.Toolchain, error) {
+	raw, _ := os.ReadFile(filepath.Join(dir, "mise.toml"))
+	if strings.Contains(string(raw), "bad") {
+		return launch.Toolchain{}, fmt.Errorf("%w: %s\xff%s", launch.ErrToolchain, l.prefix, strings.Repeat("工具", 600))
+	}
+	return launch.Toolchain{}, nil
+}
+
+func checkLongFinding(t *testing.T, prefix string) {
+	t.Helper()
+	w := newWorld(t)
+	w.env.Toolchain = longToolchain{prefix: prefix}
+	w.commit(map[string]string{"sum.go": sumGo("a + b"), "mise.toml": "[tools]\nbad = \"1\"\n"})
+	ev, err := Run(context.Background(), w.env, w.req())
+	if err != nil || ev.Name != model.EventCheckFail {
+		t.Fatalf("prefix %q: event %+v err %v", prefix, ev, err)
+	}
+	if !utf8.ValidString(ev.LogTail) {
+		t.Errorf("prefix %q: the finding is not valid UTF-8", prefix)
+	}
+	if !strings.Contains(ev.LogTail, "(cut)") {
+		t.Errorf("prefix %q: the long error was not cut", prefix)
+	}
 }
 
 // test:check-toolchain-error-own-change (D-183): a toolchain error caused by
@@ -47,6 +76,12 @@ func TestCheckToolchainErrorOwnChange(t *testing.T) {
 			}
 		})
 	}
+	t.Run("long multibyte error stays valid UTF-8", func(t *testing.T) {
+		// The prefixes shift the 1500-byte cut over every offset of a 3-byte rune.
+		for _, prefix := range []string{"", "x", "xx"} {
+			checkLongFinding(t, prefix)
+		}
+	})
 	t.Run("config untouched", func(t *testing.T) {
 		w := newWorldSeeded(t, nil, map[string]string{"mise.toml": "[tools]\nbad = \"1\"\n"})
 		w.env.Toolchain = badToolchain{launch.ErrToolchain}

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
@@ -23,9 +24,13 @@ const maxToolchainErrBytes = 1500
 // boundedErr is the redacted, bounded text of a toolchain error, kept where
 // the development session can read it (D-183).
 func boundedErr(err error) string {
-	s := privguard.Redact(err.Error())
+	s := strings.ToValidUTF8(privguard.Redact(err.Error()), "�")
 	if len(s) > maxToolchainErrBytes {
-		s = s[:maxToolchainErrBytes] + " ... (cut)"
+		cut := maxToolchainErrBytes
+		for cut > 0 && !utf8.RuneStart(s[cut]) { // never split a multi-byte character
+			cut--
+		}
+		s = s[:cut] + " ... (cut)"
 	}
 	return s
 }
