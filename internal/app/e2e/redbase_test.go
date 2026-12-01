@@ -3,13 +3,12 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"github.com/andrewrong/foreman/internal/app/stages"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/andrewrong/foreman/internal/app"
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/client"
@@ -39,7 +38,7 @@ func (r *baseRig) poll(t *testing.T) {
 func (r *baseRig) acquire(t *testing.T, baseFix bool) gate.Decision {
 	t.Helper()
 	d, err := r.gate.Acquire(context.Background(), gate.Demand{Priority: gate.P2, BaseFix: baseFix,
-		Items: []gate.Item{{Resource: app.MergeSlot(r.repo), Amount: 1}}})
+		Items: []gate.Item{{Resource: stages.MergeSlot(r.repo), Amount: 1}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +73,7 @@ func newBaseRig(t *testing.T) *baseRig {
 }
 
 // The key forge ingests for base health (ops.Repo.String) is the key the
-// Gate checks for the merge slot built by app.MergeSlot: a red base found by
+// Gate checks for the merge slot built by stages.MergeSlot: a red base found by
 // Poll blocks the merge lease with red_base, a green one releases it, and
 // only the base-fix merge passes a red base (D-067).
 func TestRedBaseFromPollBlocksMergeLease(t *testing.T) {

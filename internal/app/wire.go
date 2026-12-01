@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/app/stages"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"io"
 	"os"
@@ -185,7 +186,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	a.Project = a.Projects[0]
 	a.Sched, err = sched.New(sched.Deps{
 		DB: a.Stores.Work, Engine: a.Engine, Clock: cfg.Clock, Gate: a.Gate, Meters: a.Meters,
-		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: launchProcs{}, Halted: a.holdSessions(cfg), Watch: a.runWatch(cfg),
+		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: stages.LaunchProcs{}, Halted: a.holdSessions(cfg), QueuedAlert: cfg.Deadlines.QueuedAlert.D(), Watch: a.runWatch(cfg),
 		Usage: a.History, IntakeModel: intakeModel(cfg), Constitution: cfg.Constitution, OnTransition: cfg.OnTransition, Logf: cfg.Logf, Log: cfg.Log,
 	})
 	if err != nil {
@@ -240,7 +241,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 			return nil, sched.Project{}, err
 		}
 	}
-	if err := p.Integ.UseHaltStore(ctx, pushHalts{db: a.Stores.Global, project: cfg.Project, clock: cfg.Clock}); err != nil {
+	if err := p.Integ.UseHaltStore(ctx, stages.PushHalts{DB: a.Stores.Global, Project: cfg.Project, Clock: cfg.Clock}); err != nil {
 		return nil, sched.Project{}, err
 	}
 	policyIn, err := layoutPolicy(ctx, cfg, p, integDir)
@@ -250,21 +251,21 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	// L0 runs AI-written code and never gets the model token (C-08).
 	sessionIn := policyIn
 	if cfg.ModelToken != "" {
-		sessionIn.Model = &policy.ModelToken{Name: modelTokenEnv, Value: cfg.ModelToken}
+		sessionIn.Model = &policy.ModelToken{Name: stages.ModelTokenEnv, Value: cfg.ModelToken}
 	}
-	merger := reviewMerger{integ: p.Integ, mirror: p.Mirror, ident: sh.session}
+	merger := stages.ReviewMerger{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session}
 	rules := a.rulesFor(cfg, p)
 	p.override = cfg.Profile
 	onLaunch := a.lifecycleOf(cfg.Clock).Launched
-	roleStage := sessionStage{launcher: sh.launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: sh.newAdapter,
-		runExtra: sh.runExtra, onLaunch: onLaunch, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns, rules: rules}
-	stage := func(prompt string, finish func(context.Context, ctxmd.Env, sched.SessionJob, ctxmd.Request, ctxmd.Result) (model.Event, error)) sessionStage {
-		return sessionStage{prompt: prompt, launcher: sh.launcher, toolchain: cfg.Toolchain, policy: sessionIn, newAdapter: sh.newAdapter,
-			runExtra: sh.runExtra, onLaunch: onLaunch, finish: finish, timeout: cfg.SessionTimeout, maxTurns: cfg.SessionMaxTurns, rules: rules}
+	roleStage := stages.Session{Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: sessionIn, NewAdapter: sh.newAdapter,
+		RunExtra: sh.runExtra, OnLaunch: onLaunch, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules}
+	stage := func(prompt string, finish func(context.Context, ctxmd.Env, sched.SessionJob, ctxmd.Request, ctxmd.Result) (model.Event, error)) stages.Session {
+		return stages.Session{Prompt: prompt, Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: sessionIn, NewAdapter: sh.newAdapter,
+			RunExtra: sh.runExtra, OnLaunch: onLaunch, Finish: finish, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules}
 	}
-	check := checkStage{integ: p.Integ, mirror: p.Mirror, ident: sh.session, termsPath: TermsPath(cfg.Home), projectTerms: ProjectTermsPath(cfg.Home, cfg.Project), launcher: sh.launcher, toolchain: cfg.Toolchain, policy: policyIn, forbidden: cfg.Forbidden,
-		l0: cfg.L0, l0FullOn: cfg.L0FullOn, profiles: cfg.Profiles, override: cfg.Profile}
-	p.checkEnv = check.env()
+	check := stages.Check{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,
+		L0: cfg.L0, L0FullOn: cfg.L0FullOn, Profiles: cfg.Profiles, Override: cfg.Profile}
+	p.checkEnv = check.Env()
 	p.health = &failure.Health{DB: a.Stores.Global, Clock: cfg.Clock, Project: cfg.Project, Config: failure.HealthConfig(cfg.L0, cfg.LocalBind),
 		Head: p.readyHead, Run: newHealthRunner(cfg.Home, cfg.Project, p, check), Enabled: len(cfg.L0) > 0, Issues: a.issues}
 	rep := &failure.Repairs{DB: a.Stores.Global, Clock: cfg.Clock, Sched: func() *sched.Scheduler { return a.Sched }, Logf: failure.LogfOr(cfg.Logf)}
@@ -273,28 +274,28 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	}
 	onEnv := func() { a.breaker.EnvFailure(cfg.Project) }
 	p.health.OnEnv = onEnv
-	check.routing = failure.Routing{Project: cfg.Project, Healthy: p.health.PassedAt, Issues: a.issues, Repairs: rep, OnEnv: onEnv}
+	check.Routing = failure.Routing{Project: cfg.Project, Healthy: p.health.PassedAt, Issues: a.issues, Repairs: rep, OnEnv: onEnv}
 	if err := p.health.Load(ctx); err != nil {
 		return nil, sched.Project{}, err
 	}
 	return p, sched.Project{
 		Name:      cfg.Project,
 		CodeOpen:  p.health.Open,
-		Slots:     sched.Slots{REST: client.ResREST, Write: client.ResWrite, Merge: MergeSlot(cfg.Repo)},
-		Forge:     forgeAdapter{ops: a.Ops, repo: cfg.Repo, integ: p.Integ},
-		Workspace: workspaceAdapter{git: a.Git, mirror: p.Mirror, integ: p.Integ, ident: sh.session},
-		Code:      failure.AuthWatch{SessionStage: stage(ctxmd.CoderPrompt(), codeFinish), Project: cfg.Project, B: a.breaker},
-		Review:    failure.AuthWatch{SessionStage: reviewStage(stage(ctxmd.ReviewerPrompt(), merger.finish), cfg.ReviewMaxTurns), Project: cfg.Project, B: a.breaker},
-		Plan:      failure.AuthWatch{SessionStage: newPlannerStage(roleStage), Project: cfg.Project, B: a.breaker},
-		Rescue:    failure.AuthWatch{SessionStage: newRescuerStage(roleStage), Project: cfg.Project, B: a.breaker},
-		Intake:    failure.AuthWatch{SessionStage: newIntakeStage(roleStage), Project: cfg.Project, B: a.breaker},
+		Slots:     sched.Slots{REST: client.ResREST, Write: client.ResWrite, Merge: stages.MergeSlot(cfg.Repo)},
+		Forge:     stages.Forge{Ops: a.Ops, Repo: cfg.Repo, Integ: p.Integ},
+		Workspace: stages.Workspace{Git: a.Git, Mirror: p.Mirror, Integ: p.Integ, Ident: sh.session},
+		Code:      failure.AuthWatch{SessionStage: stage(ctxmd.CoderPrompt(), stages.CodeFinish), Project: cfg.Project, B: a.breaker},
+		Review:    failure.AuthWatch{SessionStage: reviewStage(stage(ctxmd.ReviewerPrompt(), merger.Finish), cfg.ReviewMaxTurns), Project: cfg.Project, B: a.breaker},
+		Plan:      failure.AuthWatch{SessionStage: stages.NewPlanner(roleStage), Project: cfg.Project, B: a.breaker},
+		Rescue:    failure.AuthWatch{SessionStage: stages.NewRescuer(roleStage), Project: cfg.Project, B: a.breaker},
+		Intake:    failure.AuthWatch{SessionStage: stages.NewIntake(roleStage), Project: cfg.Project, B: a.breaker},
 		Check:     check,
-		Integrate: integrateStage{integ: p.Integ, mirror: p.Mirror, ops: a.Ops, repo: cfg.Repo, bodyAppend: cfg.PRBodyAppend, bodyMustMatch: cfg.PRBodyMustMatch, bodyCheck: cfg.PRBodyCheck, runBodyCheck: check.env().BodyChecker(filepath.Join(filepath.Dir(p.Integ.Path), "bodycheck")), live: cfg.PRLive, project: cfg.Project,
-			check: privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project)}},
+		Integrate: stages.Integrate{Integ: p.Integ, Mirror: p.Mirror, Ops: a.Ops, Repo: cfg.Repo, BodyAppend: cfg.PRBodyAppend, BodyMustMatch: cfg.PRBodyMustMatch, BodyCheck: cfg.PRBodyCheck, RunBodyCheck: check.Env().BodyChecker(filepath.Join(filepath.Dir(p.Integ.Path), "bodycheck")), Live: cfg.PRLive, Project: cfg.Project,
+			Check: privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project)}},
 		Served:  func() bool { return a.Onboard.Served(cfg.Project) },
-		Cleanup: projectCleaner{ops: a.Ops, project: cfg.Project, repo: cfg.Repo},
-		Merge: mergeStage{ops: a.Ops, repo: cfg.Repo, integ: p.Integ, mirror: p.Mirror, guardrails: cfg.Guardrails, coAuthor: sh.session, home: cfg.Home,
-			check: privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project)}},
+		Cleanup: stages.Cleaner{Ops: a.Ops, Project: cfg.Project, Repo: cfg.Repo},
+		Merge: stages.Merge{Ops: a.Ops, Repo: cfg.Repo, Integ: p.Integ, Mirror: p.Mirror, Guardrails: cfg.Guardrails, CoAuthor: sh.session, Home: cfg.Home,
+			Check: privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project)}},
 	}, nil
 }
 
@@ -368,9 +369,9 @@ func stateDeadlines(d schema.Deadlines) state.Deadlines {
 
 // reviewStage gives the reviewer its own turn budget (D-155); zero keeps the
 // session default.
-func reviewStage(s sessionStage, maxTurns int) sessionStage {
+func reviewStage(s stages.Session, maxTurns int) stages.Session {
 	if maxTurns > 0 {
-		s.maxTurns = maxTurns
+		s.MaxTurns = maxTurns
 	}
 	return s
 }

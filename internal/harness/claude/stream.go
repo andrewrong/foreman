@@ -44,6 +44,8 @@ type rawLine struct {
 	ModelUsage     map[string]rawModel `json:"modelUsage"`
 	TerminalReason string              `json:"terminal_reason"`
 	Denials        []json.RawMessage   `json:"permission_denials"`
+	APIErrorStatus int                 `json:"api_error_status"`
+	APIError       string              `json:"api_error"`
 }
 
 type rawModel struct {
@@ -141,7 +143,7 @@ func result(l rawLine) api.ResultEvent {
 	ev := api.ResultEvent{
 		Subtype: l.Subtype, IsError: l.IsError, Turns: l.NumTurns, Text: l.Result,
 		CostUSD: l.TotalCostUSD, Usage: l.Usage, TerminalReason: l.TerminalReason,
-		Denials: len(l.Denials), ModelUsage: map[string]api.ModelUsage{},
+		Denials: len(l.Denials), APIErrorStatus: l.APIErrorStatus, APIError: l.APIError, ModelUsage: map[string]api.ModelUsage{},
 	}
 	for name, m := range l.ModelUsage {
 		ev.ModelUsage[name] = api.ModelUsage{

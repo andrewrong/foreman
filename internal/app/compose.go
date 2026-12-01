@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/app/stages"
 	"log/slog"
 	"path/filepath"
 	"sync"
@@ -183,6 +184,7 @@ type App struct {
 	log        *slog.Logger      // nil: lines go to LoopOptions.Out
 	issues     *failure.IssueLog // the foreman issue log (D-105 1)
 	systemic   *failure.Systemic // reports failures that several Runs share (D-141 4)
+	quota      *failure.Quota    // usage-limit pause (D-173); nil when there is no breaker
 	breaker    *failure.Breaker  // the global circuit breaker (D-110 1); nil in tests that do not look at it
 	healthBusy atomic.Bool
 	// Onboard holds the results of the privacy onboarding checks (OB-4..OB-8);
@@ -255,7 +257,7 @@ func Compose(ctx context.Context, cfg Config) (*App, error) {
 	}
 	// Compose may run on a FOREMAN_HOME a previous daemon used: rebuild the
 	// ledger from the Runs that hold reservations and hand the leases over.
-	rep, err := recover.Startup(ctx, recover.Deps{Stores: stores, Gate: app.Gate, Ledger: cfg.Ledger, Project: names[0], Home: cfg.Home, TmpRoot: shortTmpRoot(), Procs: launchProcs{}})
+	rep, err := recover.Startup(ctx, recover.Deps{Stores: stores, Gate: app.Gate, Ledger: cfg.Ledger, Project: names[0], Home: cfg.Home, TmpRoot: shortTmpRoot(), Procs: stages.LaunchProcs{}})
 	app.Startup = append(app.Startup, rep.Checks...)
 	if err != nil {
 		_ = stores.Close()

@@ -117,6 +117,7 @@ keys:
   # Run 生命周期（D-141）
   - { key: run.silent_after,                          file: runtime.toml, type: duration,    default: "15m",   source: D-141, note: "会话的 stdout.log 这么久没有新事件视为静默并被终止、重新开一个会话；0 关闭静默检测" }
   - { key: run.silent_bash_grace,                     file: runtime.toml, type: duration,    default: "5m",    source: D-141, note: "末条事件是带 timeout 参数的未完成 Bash tool_use 时，静默期限取 timeout + 本值与 silent_after 中较大者" }
+  - { key: run.quota_fallback,                        file: runtime.toml, type: duration,    default: "30m",   source: D-173, note: "模型订阅额度用完而消息里没有恢复时间时，全局暂停派发这么久后再试；消息里有恢复时间（含时区）时按该时间（加 1 分钟）" }
   - { key: run.keep_ok_streams,                       file: runtime.toml, type: int,         default: "80",    source: "D-141, D-162", note: "保留最近这么多个正常结束（outcome ok）的 Run 的 stdout.log 与 context.md（FOREMAN_HOME/runs-ok/；D-162 起带 context.md，默认 20 → 80，使 10 次评审的上下文可回看），用于校准阈值与对比评审费用；0 不保留" }
   # 等待期限（D-153）：到期的转移由 sched.wake 发出 deadline_passed
   - { key: deadlines.queued_alert,                    file: runtime.toml, type: duration,    default: "1h",    source: D-153, note: "步骤排队超过这么久告警（只告警，同一步骤 6h 内一条）" }

@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"github.com/andrewrong/foreman/internal/app/stages"
+	"io"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -52,16 +55,26 @@ func shortDir(t *testing.T) string {
 	return d
 }
 
+// stubAdapter builds an invocation that is never run.
+type stubAdapter struct{}
+
+func (stubAdapter) Name() string                   { return "stub" }
+func (stubAdapter) Capabilities() api.Capabilities { return api.Capabilities{} }
+func (stubAdapter) BuildInvocation(api.RunSpec) (api.Invocation, error) {
+	return api.Invocation{Argv: []string{"true"}, Timeout: time.Minute}, nil
+}
+func (stubAdapter) ParseStream(io.Reader) iter.Seq[api.Event] { return func(func(api.Event) bool) {} }
+
 // launchStage is the real session stage over the pass-through launcher, whose
 // launcher executable is exe ("": this test binary, which serves sessions).
-func launchStage(t *testing.T, exe string, onLaunch func(error), adapterErr error) (sessionStage, sched.SessionJob) {
+func launchStage(t *testing.T, exe string, onLaunch func(error), adapterErr error) (stages.Session, sched.SessionJob) {
 	t.Helper()
-	stage := sessionStage{
-		launcher: launch.Launcher{PassThrough: true}, exe: exe, onLaunch: onLaunch,
-		policy: policy.Inputs{DenyWrite: []string{shortDir(t)}, Path: "/usr/bin",
+	stage := stages.Session{
+		Launcher: launch.Launcher{PassThrough: true}, Exe: exe, OnLaunch: onLaunch,
+		Policy: policy.Inputs{DenyWrite: []string{shortDir(t)}, Path: "/usr/bin",
 			SessionGit: policy.SessionGit{Name: "s", Email: "s@users.noreply.example", DefaultBranch: "main"}},
-		newAdapter: func(api.Role, *gate.Lease) (api.Adapter, error) { return stubAdapter{}, adapterErr },
-		finish:     codeFinish,
+		NewAdapter: func(api.Role, *gate.Lease) (api.Adapter, error) { return stubAdapter{}, adapterErr },
+		Finish:     stages.CodeFinish,
 	}
 	job := sched.SessionJob{RunID: "r1", StepID: "S1", Role: sched.RoleCoder, RunDir: shortDir(t), SessionRepo: shortDir(t)}
 	t.Cleanup(func() {

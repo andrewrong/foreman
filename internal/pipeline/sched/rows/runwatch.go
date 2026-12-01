@@ -20,6 +20,13 @@ type RunWatch struct {
 	// RetryableEnd says whether a session that left no result ended on a
 	// retryable API error (the harness adapter); reason is the error line.
 	RetryableEnd func(runDir string) (reason string, ok bool)
+	// QuotaEnd says whether a session that left no result ended on the usage
+	// limit of the model subscription, and when it resets (zero: unknown); now
+	// resolves a clock time (the harness adapter, D-173).
+	QuotaEnd func(runDir string, now time.Time) (resetAt time.Time, ok bool)
+	// QuotaHit is told of such a session: it pauses all model dispatch until
+	// resetAt (or for a fallback when zero) and tells the owner once.
+	QuotaHit func(ctx context.Context, resetAt time.Time)
 	// KeepOK is how many streams of Runs that ended well are kept (D-141 5).
 	KeepOK int
 	// Failed, if set, is told about every Run that failed or could not be

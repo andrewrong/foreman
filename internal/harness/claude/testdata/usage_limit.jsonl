@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","session_id":"00000000-0000-0000-0000-000000000000","model":"claude-sonnet-4-5"}
+{"type":"result","subtype":"success","is_error":true,"api_error_status":429,"api_error":"usage_limit_reached","duration_ms":812,"num_turns":1,"result":"You've hit your 5-hour limit · resets 11:30am (Asia/Kuala_Lumpur)","total_cost_usd":0,"usage":{"input_tokens":0,"output_tokens":0},"permission_denials":[]}

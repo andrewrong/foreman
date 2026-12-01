@@ -79,6 +79,7 @@ dims:
 #   decision: 步骤表取 guard_enums.step_decision，表 B 取 guard_enums.req_decision（与 protocol-run PF-RESULT 一致，smcheck 交叉检查）
 #   answer: guard_enums.answer
 #   foreman_answer: guard_enums.foreman_answer（只用于 from=foreman 的 owner_answer 行）
+#   ask_kind: access|guardrail —— 被回答的 H6 询问的种类（D-170）：guardrail = 合并守卫询问（S47，选项为 grant、replan、drop），其余为 access（访问申请）；只用于 deny 的两行（H22、H22b）
 # 一组 (from, event) 下的多行，其守卫必须穷尽对应取值（smcheck 检查）。
 #
 # 效果词汇（只写数据库，TX-1）：
@@ -185,7 +186,7 @@ step_table:
   - { id: S42, from: { state: running, stages: [review], types: work }, event: review_approve,  to: { state: done }, effects: ["set:last_reviewed_sha=head"], note: "reconciler 先合回需求分支（squash 为一个 commit、rebase、快进）；成功才发本事件" }
   - { id: S43, from: { state: running, stages: [review], types: [integrate] }, event: review_approve, to: { state: queued, stage: merge }, effects: ["set:last_reviewed_sha=head"] }
   - { id: S44, from: { state: running, stages: [merge], types: [integrate] },  event: merged,         to: { state: done } }
-  - { id: S47, from: { state: running, stages: [merge], types: [integrate] }, event: guardrail_hit, to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H6", record_resume_stage], note: "reconciler 在合并前以真实 diff 匹配 spec/guardrails.yaml；E-PR.guardrail_approved_sha 等于当前 head 时不触发（H21 grant 时写入），避免批准后重复询问" }
+  - { id: S47, from: { state: running, stages: [merge], types: [integrate] }, event: guardrail_hit, to: { state: waiting, reason: hold }, effects: ["req_hold:owner:H6", record_resume_stage], note: "reconciler 在合并前以真实 diff 匹配 spec/guardrails.yaml；E-PR.guardrail_approved_sha 等于当前 head 时不触发（H21 grant 时写入），避免批准后重复询问；D-170：询问选项恰为 grant（H21）、replan（H15）、drop（H16），不提供 deny" }
   - { id: S46, from: { state: running, stages: [merge], types: [integrate] },  event: needs_rereview, guard: { counter: { name: rereviews, is: below } }, to: { state: queued, stage: review }, effects: ["inc:rereviews"], note: "update-branch 后 base 自 last_reviewed_sha 以来的改动与 PR 文件集相交：增量 review（只看新 delta）；不相交只重跑 L1、不发本事件（GEM-9、ACR-02）" }
   - { id: S46b, from: { state: running, stages: [merge], types: [integrate] }, event: needs_rereview, guard: { counter: { name: rereviews, is: at_cap } }, to: { state: escalate } }
   - { id: S45, from: { state: running, stages: [merge], types: [integrate] }, event: lease_wait, guard: { counter: { name: merge_waits, is: below } }, to: { state: running, stage: same }, effects: [extend_deadline, "inc:merge_waits"], note: "合并中途 GitHub 额度不足或 L1 仍在跑（ci_progress 同此）：保持 running 与合并槽，延长 deadline；仅在 deadline 到期时由 reconciler 发出" }
@@ -321,7 +322,8 @@ req_hold:
     - { id: H15, from: [owner, parked], event: owner_answer, guard: { answer: replan }, to: replan, effects: ["create_run_when_drained:planner", "set:parked=false"] }
     - { id: H16, from: [owner, parked], event: owner_answer, guard: { answer: drop },   to: none,   effects: [kill_runs, drop_all_steps, "set:parked=false"] }
     - { id: H21, from: [owner, parked], event: owner_answer, guard: { answer: grant },  to: none,   effects: [grant_access, release_steps, "set:parked=false"], note: "H6 访问申请：[永久允许] 写入项目配置，[仅本次] 只对该 Run 生效（ask.options 区分，事件相同）" }
-    - { id: H22, from: [owner, parked], event: owner_answer, guard: { answer: deny },   to: none,   effects: ["inc:access_denied", inject_denial, release_steps, "set:parked=false"], note: "再次申请同一资源走 S81（重新规划），不会循环" }
+    - { id: H22, from: [owner, parked], event: owner_answer, guard: { answer: deny, ask_kind: access },   to: none,   effects: ["inc:access_denied", inject_denial, release_steps, "set:parked=false"], note: "只用于访问申请（S79）；再次申请同一资源走 S81（重新规划），不会循环" }
+    - { id: H22b, from: [owner, parked], event: owner_answer, guard: { answer: deny, ask_kind: guardrail }, to: none, effects: [kill_runs, drop_all_steps, "set:parked=false"], note: "D-170：合并守卫询问（S47）只提供 grant、replan、drop，不提供 deny；仍收到的 deny（陈旧按钮、API）按 drop（H16）处理，不把步骤放回 merge（同一 head 会再次命中守卫，无限询问）。test:guardrail-deny-does-not-loop" }
     - { id: H23, from: [owner, parked], event: owner_answer, guard: { answer: drop_step }, to: none, effects: [drop_held_step, release_steps, "set:parked=false"], note: "H7 的 [放弃该步骤]：只放弃引发 ask 的 work 步骤（ask.subject），需求继续，之后 DT-1 检查 outcome 覆盖。subject 为 integrate 步骤时 ask 不提供此选项（放弃 integrate 等于终止需求，选项为 [终止需求]，走 H16）；若仍收到则按 H16 处理" }
     - { id: H24, from: [none, replan, rescue, owner, parked, foreman], event: owner_drop, to: none, effects: [kill_runs, drop_all_steps, "set:parked=false"], note: "web/Telegram 的 [终止需求] 按钮（ACR-25）；drop_all_steps 同时写 dropped_reason" }
     - { id: H25, from: [owner, parked], event: owner_retry, to: none, effects: ["reset:ask.cause_counter", release_steps, "set:parked=false"], note: "[重试] 按钮，等同 resume" }
@@ -370,4 +372,7 @@ reconciler:   # TX-1 的外部动作；每项都必须幂等
   - { when: "waiting(ci)", action: "push 需求分支；按 head 分支查找或创建 PR；轮询 L1", idempotency: "PR 以 head 分支名查找" }
   - { when: "running(merge)", action: "先向 Gate 申请 local/slots/merge/<repo>（容量 1）与 github/base-health/<repo>；拿到后 update-branch → 等 L1 → 带 head sha 合并，合并槽与 base-health 已在 dispatch 的 lease 中取得（S08），合并或 Run 结束时释放；合并前检查护栏（S47）；update-branch 后 base 新改动与 PR 文件集相交 → needs_rereview（S46），不相交 → 重跑 L1 后合并；L1 或额度等待到 deadline → ci_progress / lease_wait（S48、S45）", idempotency: "PR 已合并则直接发 merged" }
   - { when: "Run 被 kill_run 标记", action: "终止进程组；再扫描 TMPDIR 指向该运行目录的残留进程并终止（会话内 setsid 逃逸的子进程，ACR-28）", idempotency: "无存活进程即完成" }
+  - { when: "planner Run live（pending 或 running），而需求已不在 hold=replan；或需求级 rescuer Run live，而需求已不在 hold=rescue（hold 被 rescue、owner、foreman 触发改走，或 planner_ok 应用后、Run 结束前崩溃）", action: "标记 killing，由「Run 被 kill_run 标记」一行终止进程、结算租约、删除运行目录（D-172）；表 B 不为此增加效果行", idempotency: "Run 已 killed 即无事可做" }
+  - { when: "planner 或 rescuer Run 一直 pending（Gate 不给会话槽）超过 deadlines.queued_alert；或需求处于派生阶段 stalled（hold=none、所有步骤终态、PR 未合并）同样久（首次看到起算，内存记录，重启重算）", action: "各发一条中文通知（notify_queue，kind=stalled，经现有 notify 路径），不改变任何状态；排空期间不发（D-172）", idempotency: "Run 的通知以 Run id、需求的通知以需求 id 为 subject，notify_queue 已有 kind=stalled 同 subject 的行则不再发" }
+  - { when: "running(*) 的会话进程已退出、没有任何输出文件，且 stdout.log 的最终 result 是订阅额度用完（api_error=usage_limit_reached，或文本 hit your …limit，D-173）", action: "不发任何事件（不计 infra、不 hold、不询问、不进系统性失败统计）；日志改名为 quota-*.log，Run 回到 pending；Breaker.Pause 使全局派发暂停到文本里的恢复时间加 1 分钟（没有则 run.quota_fallback，默认 30m），并发一条中文通知「额度用完，预计 HH:MM 恢复派发」，一次暂停只发一条；暂停结束后同一 Run 重新启动", idempotency: "Run 已是 pending 且无 launch.lock 即无事可做；Pause 已在进行则不再通知" }
   - { when: "dropped 且有会话仓库 / 打开的 PR / 远端分支", action: "删除会话仓库；关闭 PR；删除远端分支", idempotency: "资源不存在即完成（test:reconcile-dropped-cleanup）" }

@@ -120,6 +120,30 @@ func (s *Scheduler) rerunAfterAPIError(ctx context.Context, stage SessionStage, 
 	return true, err
 }
 
+// pauseOnQuota is the outcome class of a session that ended on the usage limit
+// of the model subscription (D-173): no event, so no infra count and no hold.
+// The pause is global (QuotaHit), and the Run goes back to pending with its
+// logs aside, to start afresh once dispatch resumes. It reports whether it did.
+func (s *Scheduler) pauseOnQuota(ctx context.Context, job SessionJob) (bool, error) {
+	w := s.d.Watch
+	if w.QuotaEnd == nil || !recover.NoOutput(job.RunDir) {
+		return false, nil
+	}
+	resetAt, ok := w.QuotaEnd(job.RunDir, s.d.Clock.Now())
+	if !ok {
+		return false, nil
+	}
+	if w.QuotaHit != nil {
+		w.QuotaHit(ctx, resetAt)
+	}
+	if err := recover.PrepareQuotaPause(s.d.Procs, job.RunDir); err != nil {
+		return false, err
+	}
+	s.forgetSilent(job.RunID)
+	s.logf("run %s of %s hit the model usage limit: dispatch is paused, the Run starts again after the reset", job.RunID, job.StepID)
+	return true, s.setRunStatus(ctx, job.RunID, "running", "pending")
+}
+
 // runFailed tells Watch.Failed about a Run that failed. The signature is the
 // failure signature of D-138: the failing check (or the event) and the first
 // failure reason of the text.

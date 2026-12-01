@@ -126,5 +126,10 @@ func (s *Scheduler) saveReserved(ctx context.Context, runID string, l *gate.Leas
 
 // derive evaluates the derived triggers DT-1 and DT-2 (lifecycle.Planning.Derive).
 func (s *Scheduler) derive(ctx context.Context) (bool, error) {
-	return s.planning().Derive(ctx, s.serves)
+	progressed, err := s.planning().Derive(ctx, s.serves)
+	if err != nil {
+		return progressed, err
+	}
+	alerted, err := s.alertStalled(ctx) // what Derive could not fire is reported (D-172)
+	return progressed || alerted, err
 }

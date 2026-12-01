@@ -50,7 +50,7 @@ foreman 管被管项目；foreman 自己由开发会话方式修改（分支 →
 ## 已知技术债（处理前先核对是否仍成立）
 
 - 资源：RES-DISK/INODES/MEM/GH-ACTIONS 无读数；`foreman resources` 命令与 web 资源页未做。
-- 稳健性：planner 运行中 hold 变化或崩溃窗口的租约残留；stalled 阶段告警；再预热只在 Compose；srt 违规记录（violations.jsonl）未接。
+- 稳健性：再预热只在 Compose；srt 违规记录（violations.jsonl）未接。（planner 租约残留与停滞告警已由 D-172 处理）
 - spec 未实现部分：反馈报告、上下文补全（discoveries、资源、profile）、检查阶段的验收执行、运维（备份、nightly）。
   `ruby tools/testtrace.rb` 的 not_in_code 列出对应测试。
 - sandbox.read_paths 空列表被当作未设置（D-085 后工具链来自 mise，空列表应合法）。

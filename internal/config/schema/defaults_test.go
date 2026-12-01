@@ -157,3 +157,18 @@ func TestDeadlineConfigDefaults(t *testing.T) {
 		t.Error("a bad ladder was accepted")
 	}
 }
+
+// test:quota-fallback-default (D-173): run.quota_fallback comes from the keys
+// table, is 30m, and a value outside [1m, 24h] is refused.
+func TestQuotaFallbackDefault(t *testing.T) {
+	rt := DefaultRuntime()
+	if got := rt.Run.QuotaFallback.D(); got != 30*time.Minute {
+		t.Errorf("run.quota_fallback = %v, want 30m", got)
+	}
+	rt.Run.QuotaFallback = Duration(48 * time.Hour)
+	c := &checker{}
+	c.run(rt.Run)
+	if len(c.errs) == 0 {
+		t.Error("48h was accepted")
+	}
+}

@@ -75,6 +75,9 @@ type smWorld struct {
 	nextReq    int
 	drainUntil time.Time
 
+	limitDirs map[string]bool // run dirs whose ended session left the usage-limit result (the world's QuotaEnd)
+	limitHits int
+
 	launches, l0Runs, integrateRuns, mergeRuns int
 	applied                                    []smApplied
 	reqApplied                                 int // TransitionReq calls the test itself made
@@ -88,7 +91,7 @@ func newSMWorld(logf func(string, ...any)) (*smWorld, error) {
 	}
 	w := &smWorld{logf: logf, home: filepath.Join(root, "h"), clk: clock.NewFake(time.Unix(1_800_000_000, 0)),
 		procs: map[string]*smProc{}, finish: map[string]model.Event{}, collectErr: map[string]error{},
-		script: map[string][]smShot{}, integCalls: map[string]int{}, nextPid: 4000}
+		script: map[string][]smShot{}, integCalls: map[string]int{}, nextPid: 4000, limitDirs: map[string]bool{}}
 	if err := os.MkdirAll(w.home, 0o700); err != nil {
 		return nil, err
 	}
@@ -116,7 +119,7 @@ func (w *smWorld) boot() error {
 		Plan: &smSession{w: w, role: RolePlanner}, Rescue: &smSession{w: w, role: RoleRescuer},
 		Check: smCheck{w}, Integrate: smIntegrate{w}, Merge: smMerge{w}}
 	s, err := New(Deps{DB: stores.Work, Engine: state.NewEngine(w.clk, state.Config{}), Clock: w.clk, Gate: g, Meters: w.meters,
-		Home: w.home, Procs: smProcs{w}, Projects: []Project{proj}, Halted: w.halted,
+		Home: w.home, Procs: smProcs{w}, Projects: []Project{proj}, Halted: w.halted, Watch: w.watch(),
 		OnTransition: func(id string, ev state.Event, out state.Outcome) {
 			w.applied = append(w.applied, smApplied{id, ev, out})
 		}})
@@ -369,4 +372,16 @@ func causeOf(texts ...string) string {
 		}
 	}
 	return ""
+}
+
+// watch is the Run lifecycle seam of the usage limit: a session whose dir is in
+// limitDirs ended on it; a hit pauses dispatch for an hour, as the breaker does.
+func (w *smWorld) watch() RunWatch {
+	return RunWatch{
+		QuotaEnd: func(dir string, _ time.Time) (time.Time, bool) { return time.Time{}, w.limitDirs[dir] },
+		QuotaHit: func(_ context.Context, _ time.Time) {
+			w.limitHits++
+			w.drainUntil = w.clk.Now().Add(time.Hour)
+		},
+	}
 }

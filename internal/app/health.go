@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/app/stages"
 	"io"
 	"os"
 	"path/filepath"
@@ -90,7 +91,7 @@ func short12(sha string) string {
 
 // newHealthRunner builds the run function of a project: the check stage's
 // sandbox environment, a clean checkout of the head in <home>/health/<project>.
-func newHealthRunner(home, project string, p *Project, c checkStage) func(context.Context, string) (stagecheck.Health, error) {
+func newHealthRunner(home, project string, p *Project, c stages.Check) func(context.Context, string) (stagecheck.Health, error) {
 	return func(ctx context.Context, sha string) (stagecheck.Health, error) {
 		if err := p.Integ.SyncFromMirror(ctx); err != nil {
 			return stagecheck.Health{}, fmt.Errorf("sync integration dir: %w", err)
@@ -99,7 +100,7 @@ func newHealthRunner(home, project string, p *Project, c checkStage) func(contex
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return stagecheck.Health{}, err
 		}
-		return stagecheck.RunHealth(ctx, c.env(), stagecheck.HealthRequest{RunID: healthRunID, Head: sha, RunDir: dir, Commands: c.l0})
+		return stagecheck.RunHealth(ctx, c.Env(), stagecheck.HealthRequest{RunID: healthRunID, Head: sha, RunDir: dir, Commands: c.L0})
 	}
 }
 

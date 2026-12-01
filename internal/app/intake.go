@@ -3,8 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/notify/telegram"
@@ -13,34 +11,11 @@ import (
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/role/intake"
 	"github.com/andrewrong/foreman/internal/spec/model"
-	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 )
 
 // The intake conversation (D-098), wired: the owner's Telegram messages reach
 // the scheduler through intakeBridge, an intake Run's reply goes back through
-// intakeReplier, and the session itself is intakeStage.
-
-// intakeStage is sched.SessionStage of the intake: the session machinery of
-// sessionStage, but the context is the intake's and the output is draft.json
-// and reply.md, judged by role/intake.
-type intakeStage struct{ sessionStage }
-
-func newIntakeStage(base sessionStage) intakeStage {
-	base.prompt = ctxmd.IntakePrompt()
-	base.contextOf = func(job sched.SessionJob) string { return ctxmd.RenderIntake(*job.Intake) }
-	return intakeStage{base}
-}
-
-func (i intakeStage) Collect(_ context.Context, job sched.SessionJob, exited sched.Proc, timedOut bool) (model.Event, error) {
-	env, err := i.env(job)
-	if err != nil {
-		return model.Event{}, err
-	}
-	exit, timedOut := exitOf(exited, timedOut)
-	raw, ev := env.CollectRaw(i.request(job), exit, timedOut, intake.DraftFile)
-	reply, _ := os.ReadFile(filepath.Join(job.RunDir, intake.ReplyFile)) // nil when the session wrote none
-	return intake.Finish(raw, reply, ev, job.Intake.ReqID), nil
-}
+// intakeReplier, and the session itself is stages.IntakeStage.
 
 // intakeModel is sched.Deps.IntakeModel: the configured model of the role,
 // Opus once the draft is size l (PI-3).

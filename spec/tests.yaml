@@ -265,6 +265,9 @@ tests:
 - name: test:feedback-report-generated
   covers:
   - D-061
+- name: test:finished-requirement-is-not-stalled
+  covers:
+  - D-172
 - name: test:fix-step-check-merges-back-and-skips-review
   covers:
   - D-162
@@ -325,9 +328,14 @@ tests:
 - name: test:forge-updates-meter-from-headers
   covers:
   - forge:FG-2
+- name: test:guardrail-ask-options
+  covers:
+  - D-170
 - name: test:guardrail-deny-does-not-loop
   covers:
   - D-163
+  - D-170
+  - state-machine:H22b
 - name: test:guardrail-diff-needs-h6
   covers:
   - D-053
@@ -340,6 +348,9 @@ tests:
 - name: test:guardrail-reviewer-metric-split
   covers:
   - guardrails:GR-2
+- name: test:guardrail-stale-deny-is-drop
+  covers:
+  - D-170
 - name: test:handler-error-becomes-event
   covers:
   - D-151
@@ -430,6 +441,7 @@ tests:
 - name: test:killed-run-is-reclaimed-without-restart
   covers:
   - D-163
+  - D-168
 - name: test:l0-affected-packages
   covers:
   - D-100
@@ -503,6 +515,7 @@ tests:
   - D-078
   - D-093
   - D-099
+  - D-169
   - forge:FG-1
   - forge:FG-6
 - name: test:modules-packages-exist-or-planned
@@ -543,6 +556,12 @@ tests:
   covers:
   - C-01
   - D-070
+- name: test:orphan-planner-run-is-reclaimed
+  covers:
+  - D-172
+- name: test:orphan-rescuer-run-is-reclaimed
+  covers:
+  - D-172
 - name: test:outbound-text-requires-checked
   covers:
   - D-126
@@ -560,6 +579,9 @@ tests:
 - name: test:planner-prestep-error-is-planner-failed
   covers:
   - D-151
+- name: test:planner-run-ends-with-its-hold
+  covers:
+  - D-172
 - name: test:pnpm-warm-store-serves-offline-install
   covers:
   - D-159
@@ -661,6 +683,9 @@ tests:
 - name: test:quota-daily-pacing
   covers:
   - D-051
+- name: test:quota-fallback-default
+  covers:
+  - D-173
 - name: test:reconcile-dropped-cleanup
   covers:
   - state-machine:state-machine
@@ -904,6 +929,12 @@ tests:
   covers:
   - D-003
   - D-070
+- name: test:stalled-planner-run-alerts-once
+  covers:
+  - D-172
+- name: test:stalled-requirement-alerts-once
+  covers:
+  - D-172
 - name: test:startup-integrity-check
   covers:
   - D-047
@@ -911,6 +942,8 @@ tests:
 - name: test:state-machine-random-sequences
   covers:
   - D-163
+  - D-168
+  - D-172
   - modules:modules
 - name: test:state-machine-world-completes-requirement
   covers:
@@ -998,6 +1031,18 @@ tests:
 - name: test:unix-sockets-follow-local-bind
   covers:
   - D-106
+- name: test:usage-limit-pauses-once
+  covers:
+  - D-173
+- name: test:usage-limit-pauses-without-infra
+  covers:
+  - D-173
+- name: test:usage-limit-reset-time
+  covers:
+  - D-173
+- name: test:usage-limit-result-is-quota-outcome
+  covers:
+  - D-173
 - name: test:warm-cache-runs-no-project-code
   covers:
   - D-089

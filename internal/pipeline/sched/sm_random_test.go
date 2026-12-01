@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -187,9 +186,6 @@ func (m *smMachine) actions() map[string]func(*rapid.T) {
 			}
 			i := rapid.IntRange(0, len(ids)-1).Draw(rt, "ask")
 			choices := opts[i]
-			if smTolerateDenyLoop { // BUG-DENY: see TestGuardrailDenyDoesNotLoop
-				choices = slices.DeleteFunc(slices.Clone(choices), func(o string) bool { return o == "deny" })
-			}
 			opt := rapid.SampledFrom(choices).Draw(rt, "option")
 			out, err := w.s.d.Engine.TransitionReq(ctx, w.stores.Work, reqs[i], state.Event{Name: "owner_answer", Answer: opt, AnswerOption: opt, AskID: ids[i],
 				DropReason: "owner answered " + opt + " to " + ids[i]}) // as app.ownerAnswer
@@ -394,12 +390,6 @@ func (m *smMachine) settle(rt *rapid.T) {
 	for i := 0; i < maxTicks; i++ {
 		for _, dir := range w.liveDirs() {
 			m.endSession(rt, dir, false)
-		}
-		if sn, err := w.snap(); err == nil && smTolerateKilling && slices.ContainsFunc(sn.runs, func(r smRun) bool { return r.status == "killing" || (r.status == "killed" && w.holdsLease(r)) }) {
-			rt.Logf("settle: restart reclaims the Runs marked killing (BUG-KILL)")
-			if err := w.restart(); err != nil {
-				rt.Fatalf("restart: %v", err)
-			}
 		}
 		np := len(w.problems)
 		progressed, err := w.s.Tick(context.Background())
