@@ -38,6 +38,15 @@ func TestBaseLangRunDirFitsSocketLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	home := longHome(t, 55)
+	// HealthRunDir makes its short directories under /tmp, outside the home.
+	t.Cleanup(func() {
+		for _, c := range [][2]string{{"optdesk-with-a-long-name", "python"}, {"optdesk-with-a-long-name", "typescript"},
+			{"x", ""}, {"x", "python"}, {"x-python", ""}, {"y", "python"}} {
+			if d, err := HealthRunDir(home, c[0], c[1]); err == nil {
+				os.RemoveAll(d)
+			}
+		}
+	})
 	mise := map[string]bool{"go": true, "node": true, "uv": true}
 	for _, lang := range []string{"python", "typescript"} {
 		var p model.Profile
