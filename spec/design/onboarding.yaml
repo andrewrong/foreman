@@ -39,7 +39,7 @@ steps:
       - { id: OB-13, check: "默认分支头上每种语言的 L0（命令来自项目配置或 profile）在沙箱内、预算内通过（项目体检 D-104 同一做法）；受影响范围判定按语言 profile，profile 没有判定方法的语言跑该语言的全量 L0", actor: foremand }
       - { id: OB-14, check: "仓库有在 PR 上触发的 CI，默认分支最近一次 CI 为通过", actor: foremand 读取 }
       - { id: OB-15, check: "pr.body_must_match 的正则都能编译；PR 模板要求的行能由 pr_body_extra 或 pr.body_append 满足", actor: foremand }
-      - { id: OB-19, check: "默认分支 .github/workflows 里每个 CI job（及步骤）在项目配置的 [[ci]] 里都有对应行，且每行有 l0、same_as 或带原因的 waive（D-192）；没有任何 [[ci]] 即未覆盖。新项目有缺口则不通过，消息逐条列出缺口并给可直接粘贴的 [[ci]] 候选（候选只读自 workflow，不在沙箱里自动试跑，试跑仍属 OB-13）；已通过过接入的项目有缺口只警告，每天提醒一次；workflow 读取或解析失败只警告", actor: "owner 补 [[ci]]" }
+      - { id: OB-19, check: "默认分支 .github/workflows 里每个 CI job（及步骤）在项目配置的 [[ci]] 里都有对应行，且每行有 l0、same_as 或带原因的 waive（D-192）；没有任何 [[ci]] 即未覆盖。新项目有缺口则不通过，消息逐条列出缺口并给可直接粘贴的 [[ci]] 候选（候选只读自 workflow，不自动试跑；owner 贴进 [[ci]] 的 l0 后由 OB-13 在沙箱内试跑）；已通过过接入的项目有缺口只警告，每天提醒一次；workflow 读取或解析失败只警告", actor: "owner 补 [[ci]]" }
 
   - step: 5
     name: 入口与通知

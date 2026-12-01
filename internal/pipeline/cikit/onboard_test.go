@@ -45,7 +45,7 @@ func TestOnboardingCiGate(t *testing.T) {
 	if r.Status != recover.ObFail || o.Served("p") {
 		t.Fatalf("a new project with CI gaps must not be served: %+v served=%v", r, o.Served("p"))
 	}
-	for _, want := range []string{"ci.yml", "build", "lint", "scan.yml", "[[ci]]", "没有在沙箱里试跑过"} {
+	for _, want := range []string{"ci.yml", "build", "lint", "scan.yml", "[[ci]]", "foreman onboard"} {
 		if !strings.Contains(r.Detail, want) {
 			t.Fatalf("the gaps must be listed, missing %q:\n%s", want, r.Detail)
 		}

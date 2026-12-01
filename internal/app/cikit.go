@@ -30,8 +30,13 @@ func (a *App) attachCIKit(n *notifyRun) {
 	if n == nil {
 		return
 	}
-	a.ciSend = n.sendText
-	a.ciQuiet = func() bool { return n.pump.Quiet.Active(a.CIKit.Clock.Now()) }
+	a.SetCIKitNotify(n.sendText, func() bool { return n.pump.Quiet.Active(a.CIKit.Clock.Now()) })
+}
+
+// SetCIKitNotify sets where the kit's messages go and when it must stay quiet
+// (quiet may be nil). The daemon uses the owner's chat; tests use a recorder.
+func (a *App) SetCIKitNotify(send func(ctx context.Context, text string) error, quiet func() bool) {
+	a.ciSend, a.ciQuiet = send, quiet
 }
 
 // ciSource is one project as the kit reads it: the live [[ci]] rows and the

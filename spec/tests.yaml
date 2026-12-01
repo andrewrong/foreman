@@ -151,7 +151,13 @@ tests:
 - name: test:ci-kit-coverage
   covers:
   - D-192
+- name: test:ci-kit-daemon
+  covers:
+  - D-192
 - name: test:ci-kit-first-run
+  covers:
+  - D-192
+- name: test:ci-kit-first-run-daemon
   covers:
   - D-192
 - name: test:ci-kit-inventory

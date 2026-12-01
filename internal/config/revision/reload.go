@@ -119,9 +119,7 @@ func (r *Reloader) StatusLines() []string {
 	if len(r.restart) > 0 {
 		out = append(out, "配置已改，需重启生效（foreman restart）："+strings.Join(r.restart, "、"))
 	}
-	if profiles, err := schema.LoadEmbedded(); err == nil { // D-167: CI checks that only CI would catch
-		out = append(out, schema.CIGaps(r.cur.Projects, profiles, r.store.clk.Now())...)
-	}
+	out = append(out, schema.CIGaps(r.cur.Projects)...) // D-192: uncovered rows are OB-19's, not listed twice
 	return out
 }
 

@@ -249,8 +249,8 @@ type CICheck struct {
 	SameAs []string `toml:"same_as"`
 	// Waive is why L0 does not run the check (needs docker, network, a browser).
 	Waive string `toml:"waive"`
-	// WaiveUntil is the last day (YYYY-MM-DD) the waive holds (D-192); a waive
-	// without it keeps working and is reported as having no expiry.
+	// WaiveUntil is the optional last day (YYYY-MM-DD) the waive holds (D-192);
+	// a waive without it holds until the owner removes it.
 	WaiveUntil string `toml:"waive_until"`
 	// Workflow, Job and Step key the row to the project's CI workflows (D-192):
 	// the file under .github/workflows, a job id in it, and optionally one of

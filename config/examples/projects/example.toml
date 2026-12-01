@@ -35,7 +35,7 @@ name = "e2e"
 workflow = "ci.yml"
 job = "e2e"
 waive = "needs docker"                      # why L0 does not run it
-waive_until = "2027-01-15"                  # optional, at most 30 days ahead
+waive_until = "2027-01-15"                  # optional; without it the waive holds until removed
 
 [[service]]
 name = "api"

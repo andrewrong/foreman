@@ -4,14 +4,11 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
-
-	"github.com/andrewrong/foreman/internal/config/schema"
 )
 
 // NotRun is said wherever a candidate command is shown (OB-13, D-192): the
 // candidates come from reading the workflow files only.
-const NotRun = "候选命令只是从 workflow 文件里读出来的，foreman 没有在沙箱里试跑过；贴进 [[ci]] 后，它会随每个步骤的 check L0 在沙箱里运行，到那时才暴露能不能跑通（接入检查 OB-13 的沙箱真跑只覆盖语言的基础 L0，不含这些命令）。"
+const NotRun = "候选命令只是从 workflow 文件里读出来的，foreman 不会直接运行它们。你把它们贴进项目 toml 的 [[ci]] l0 之后，再执行 foreman onboard <项目>：接入检查 OB-13 会在沙箱里用同样的命令原样试跑（用真实的沙箱启动器），失败时报告里会写出失败的命令；之后每个步骤的 check L0 也会运行它们。"
 
 // Detail is the text of onboarding item OB-19 and of the daily reminder: every
 // gap, then a pasteable [[ci]] candidate for each gap that has one.
@@ -47,7 +44,7 @@ func (r Report) Detail() string {
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("\n可以贴进项目 toml 的 [[ci]]（waive 的到期日最长 30 天）：\n")
+	b.WriteString("\n可以贴进项目 toml 的 [[ci]]：\n")
 	b.WriteString(r.Snippets())
 	b.WriteString("\n" + NotRun)
 	if len(r.Unknown) > 0 {
@@ -59,7 +56,6 @@ func (r Report) Detail() string {
 // Snippets is the [[ci]] text for every gap.
 func (r Report) Snippets() string {
 	var parts []string
-	until := r.now.AddDate(0, 0, schema.MaxWaiveDays).Format(time.DateOnly)
 	for _, g := range r.Gaps {
 		head := func(name, step string) string {
 			s := fmt.Sprintf("[[ci]]\nname = %q\nworkflow = %q\njob = %q\n", name, g.Job.File, g.Job.ID)
@@ -68,7 +64,7 @@ func (r Report) Snippets() string {
 			}
 			return s
 		}
-		tail := fmt.Sprintf("# l0 = [...]   or   waive = \"reason\"  with  waive_until = %q\n", until)
+		tail := "# l0 = [...]   or   waive = \"reason\"   (waive_until = \"YYYY-MM-DD\" is optional)\n"
 		switch {
 		case len(g.Steps) == 1 && len(g.Job.Steps) == 1:
 			s := head(g.Job.Name, "")

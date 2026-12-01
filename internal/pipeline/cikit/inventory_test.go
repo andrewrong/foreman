@@ -110,7 +110,7 @@ func TestCiKitCoverage(t *testing.T) {
 		t.Fatalf("unknown rows: %v", r.Unknown)
 	}
 	d := r.Detail()
-	if !strings.Contains(d, "call") || !strings.Contains(d, "[[ci]]") || !strings.Contains(d, "没有在沙箱里试跑过") {
+	if !strings.Contains(d, "call") || !strings.Contains(d, "[[ci]]") || !strings.Contains(d, "foreman onboard") {
 		t.Fatalf("detail must list the gap, a snippet and the not-run notice:\n%s", d)
 	}
 	stepRows := schema.Project{CI: []schema.CICheck{

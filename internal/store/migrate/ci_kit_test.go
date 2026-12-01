@@ -65,4 +65,30 @@ func TestOnboardingCiGrandfather(t *testing.T) {
 	if len(got) != 1 || got[0] != "good" {
 		t.Fatalf("grandfathered projects = %v, want [good]", got)
 	}
+
+	// The upgrade kept the rows of the live schema, and a second start (the
+	// daemon restarting on the new binary) changes nothing and does not apply
+	// 0008 again.
+	count := func(q string) int {
+		var n int
+		if err := db.QueryRow(q).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := count(`SELECT COUNT(*) FROM onboarding_checks`); n != 4 {
+		t.Errorf("onboarding_checks rows after upgrade = %d, want 4", n)
+	}
+	if _, err := db.Exec(`INSERT INTO ci_kit(project, checked_at, inventory) VALUES ('good', '2026-12-02T00:00:00Z', 'ci.yml#test')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Apply(ctx, db, full, clk); err != nil {
+		t.Fatalf("second start: %v", err)
+	}
+	if n := count(`SELECT COUNT(*) FROM onboarding_ci`) + count(`SELECT COUNT(*) FROM ci_kit`) + count(`SELECT COUNT(*) FROM onboarding_checks`); n != 1+1+4 {
+		t.Errorf("rows after the second start = %d, want 6", n)
+	}
+	if n := count(`SELECT COUNT(*) FROM schema_migrations WHERE version = 8`); n != 1 {
+		t.Errorf("0008 recorded %d times", n)
+	}
 }
