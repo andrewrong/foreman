@@ -56,3 +56,50 @@ func TestFailureReasonNamesFailingCommand(t *testing.T) {
 		t.Errorf("detail = %q %q", cmd, lines)
 	}
 }
+
+// The affected package list differs between attempts and can be very long: it
+// must neither split one failure into two signatures nor use up the room of the
+// error line; ok lines of passing packages are never the reason (D-138 1).
+func TestFailureSignatureIgnoresPackageList(t *testing.T) {
+	pkgs := func(n int) string {
+		var b strings.Builder
+		for i := 0; i < n; i++ {
+			b.WriteString(" ./internal/some/long/package/path" + strings.Repeat("x", i%7) + "/sub")
+		}
+		return b.String()
+	}
+	log := func(list, out string) string {
+		return l0Header + "$ go test" + list + "\n" + out + "exit status 1\n"
+	}
+	undefined := "./a.go:12:3: undefined: foo\n"
+	one := FailureSignature(nil, log(pkgs(2), undefined))
+	if two := FailureSignature(nil, log(pkgs(40), undefined)); two != one {
+		t.Errorf("same error, two package lists: %q vs %q", two, one)
+	}
+	other := FailureSignature(nil, log(pkgs(40), "./b.go:9:1: undefined: bar\n"))
+	if other == one {
+		t.Errorf("two errors behind a long package list share %q", one)
+	}
+	if got := FailureSignature(nil, log(" github.com/x/y/internal/z/...", undefined)); got != one {
+		t.Errorf("module path list: %q vs %q", got, one)
+	}
+
+	// go run keeps its program; the base revision argument does not matter
+	r1 := FailureSignature(nil, l0Header+"$ go run ./scripts/ratchet --base 0123456789abcdef0123\nboom: x\n")
+	r2 := FailureSignature(nil, l0Header+"$ go run ./scripts/ratchet --base fedcba9876543210fedc\nboom: x\n")
+	h := FailureSignature(nil, l0Header+"$ go run ./scripts/hygiene --base 0123456789abcdef0123\nboom: x\n")
+	if r1 != r2 || r1 == h {
+		t.Errorf("go run signatures: %q %q %q", r1, r2, h)
+	}
+
+	// ok lines of packages named like a failure are not the reason
+	mixed := "ok  \tgithub.com/x/internal/app/failure\t0.3s\n?   \tgithub.com/x/internal/errors [no test files]\n" +
+		"--- FAIL: TestReal (0.00s)\n    real_test.go:5: wrong\nFAIL\tgithub.com/x/internal/real\t0.1s\n"
+	if got := FailureReason(l0Header + "$ go test ./...\n" + mixed); got != "go test: --- FAIL: TestReal (.s)" {
+		t.Errorf("reason with ok lines = %q", got)
+	}
+	_, lines := FailureDetail(l0Header + "$ go test ./...\nok  \tgithub.com/x/internal/app/failure\t0.3s\nexit status 1\n")
+	if len(lines) != 1 || lines[0] != "exit status 1" {
+		t.Errorf("an ok line became the reason: %q", lines)
+	}
+}
