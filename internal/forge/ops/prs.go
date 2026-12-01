@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/go-github/v93/github"
@@ -118,7 +119,8 @@ func (o *Ops) PRGet(ctx context.Context, call Call, r Repo, n int) (PR, error) {
 }
 
 // PRMerge is OP-04. sha pins the head: a changed head gives client.Conflict
-// (409). GitHub's 405 "not mergeable" is also reported as client.Conflict.
+// (409). GitHub's 405 "not mergeable" and 422 "merge conflict between base and
+// head" are also reported as client.Conflict.
 // message is the body of the squash commit (empty: GitHub's default).
 func (o *Ops) PRMerge(ctx context.Context, call Call, r Repo, n int, sha, method string, message privguard.Checked) (MergeResult, error) {
 	if method == "" {
@@ -136,7 +138,19 @@ func (o *Ops) PRMerge(ctx context.Context, call Call, r Repo, n int, sha, method
 	if errors.As(err, &api) && api.Status == http.StatusMethodNotAllowed {
 		return res, client.Conflict{Base: api.Base}
 	}
-	return res, err
+	return res, conflictOn422(err)
+}
+
+// conflictOn422 turns GitHub's 422 "merge conflict between base and head"
+// (what update-branch and merge answer when the branches cannot be merged) into
+// client.Conflict. Other 422s (validation, "expected head sha didn't match")
+// stay client.Unprocessable.
+func conflictOn422(err error) error {
+	var u client.Unprocessable
+	if errors.As(err, &u) && strings.Contains(strings.ToLower(u.Message), "merge conflict") {
+		return client.Conflict{Base: u.Base}
+	}
+	return err
 }
 
 // PRUpdateBranch is OP-05; it returns GitHub's message (202 when queued).
@@ -160,7 +174,7 @@ func (o *Ops) PRUpdateBranch(ctx context.Context, call Call, r Repo, n int, expe
 		}
 		return resp, err
 	})
-	return msg, err
+	return msg, conflictOn422(err)
 }
 
 // PRComment is OP-06.
