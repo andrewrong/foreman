@@ -1124,3 +1124,10 @@ decisions:
     statement: "（owner 规则：非代码问题不得导致模型重跑；事因：R-optdesk-31 通过本地 L0 却在 CI 的行数 ratchet 检查上失败，该检查只在 CI 里跑，耗一轮救援与修复）D-167 落实 test:l0-covers-l1，不改 D-156 的取向：程序仍不解析 CI 工作流来推导命令，而由项目在 projects/<p>.toml 的 [[ci]] 表里声明 CI 在 PR 上跑的每一项检查（name），并说明 L0 如何覆盖：① l0 = argv：foreman 在每次 L0 里于检出根目录运行该命令，排在各语言命令之后，不论本步骤改动了哪些语言根（CI 的仓库级检查对每个 PR 都跑）；② same_as = argv：语言 L0 已经运行的同一条命令（来自顶层 l0、[profile.<lang>] 或语言 profile），程序核对其确实存在；③ waive = 原因：L0 不跑（需要 docker、联网、浏览器）。三者至多一个；都没有即未覆盖。未覆盖的检查在 foreman status 的「配置」一节按项目用中文列出名字，配置加载时校验名字唯一、argv 非空。② L0 命令的 argv 与环境里可用 {base_sha}（argv 整个元素）与环境变量 FOREMAN_BASE_SHA：默认分支上本步骤所对比的提交，等于 CI 的 PR base sha；由 stage/check 在会话头与默认分支同步之后对集成目录取 merge-base 得到，体检时等于被检的头自己"
     enforced_by: "test:l0-covers-l1；test:ci-same-as-follows-profile-override；test:ci-checks-validate-and-fold-into-overrides；test:l0-base-sha-reaches-project-commands；test:l0-project-command-failure-fails-check"
     status: active
+
+  - id: D-168
+    date: 2026-12-01
+    amends: D-163
+    statement: "（owner 2026-12-01；事因：D-163 的随机序列测试发现 BUG-KILL：kill_run 与 kill_runs 只把 Run 标成 killing，进程要到下次重启才被终止，其间会话继续耗费 token、租约与会话槽不释放、部署排空不能完成）D-168 落实 state-machine.yaml reconciler 中「Run 被 kill_run 标记」一行，不增加状态机的行：sched.Tick 在 wake 之后（dispatch 之前）与末尾各运行一次 reclaim 阶段，对每个 killing 的 Run：终止进程组并扫描 TMPDIR 残留进程（launch.KillRun）、丢弃内存中的进程句柄、结算其租约（步骤的 Run 按步骤 id，planner 与 rescuer 按 run id；同一步骤已有更新的 pending 或 running Run 时不动步骤租约）、删除运行目录与短 TMPDIR、把 Run 写成 killed 并清空 reserved。kill_run 对从未启动的 pending Run 直接写 killed，其租约（若已取得）由同一阶段凭非空 reserved 找到并结算。每一步都幂等：进程已退出即直接完成，中途失败的下个 Tick 重来。随机序列测试不再在 settle 时重启守护进程，I1、I7 在每次 Tick 之后不容许 killing Run 与属于已结束 Run 的租约。"
+    enforced_by: "test:killed-run-is-reclaimed-without-restart；test:state-machine-random-sequences"
+    status: active

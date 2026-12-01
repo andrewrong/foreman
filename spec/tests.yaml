@@ -397,6 +397,7 @@ tests:
 - name: test:killed-run-is-reclaimed-without-restart
   covers:
   - D-163
+  - D-168
 - name: test:l0-affected-packages
   covers:
   - D-100
@@ -875,6 +876,7 @@ tests:
 - name: test:state-machine-random-sequences
   covers:
   - D-163
+  - D-168
   - modules:modules
 - name: test:state-machine-world-completes-requirement
   covers:

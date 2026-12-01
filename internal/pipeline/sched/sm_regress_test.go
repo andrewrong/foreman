@@ -141,15 +141,9 @@ func TestDrainResetsRunningCheckRun(t *testing.T) {
 }
 
 // test:killed-run-is-reclaimed-without-restart (BUG-KILL, found by the random
-// test, D-163): dropping a step marks its running Run killing (S90 kill_run),
-// and the process is to be killed by the reconciler. Nothing but
-// recover.Startup does it, so until the daemon restarts the session keeps
-// running, its lease stays held, and the drain (which counts killing Runs)
-// waits for it. The fix belongs in sched (a reconcile phase) and sched has no
-// room for it under C-03 (non-test lines); the test reproduces the sequence and
-// skips while the bug stands, and fails when it is fixed so that the gate
-// smTolerateKilling is removed with it. Minimal sequence: submit; Tick until the
-// coder session runs; drop the step; Tick.
+// test, D-163, fixed by D-168): dropping a step marks its running Run killing
+// (S90 kill_run); the next Tick kills the session, settles its lease and writes
+// the Run killed, without a daemon restart. A second Tick changes nothing.
 func TestKilledRunIsReclaimedWithoutRestart(t *testing.T) {
 	w := newTestWorld(t)
 	ctx := context.Background()
@@ -164,20 +158,28 @@ func TestKilledRunIsReclaimedWithoutRestart(t *testing.T) {
 	if len(w.liveDirs()) != 1 {
 		t.Fatalf("live sessions %v, want the coder", w.liveDirs())
 	}
+	first := w.liveDirs()[0]
 	if _, err := w.s.d.Engine.Transition(ctx, w.stores.Work, "R-a-1/S1", state.Event{Name: "drop"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.s.Tick(ctx); err != nil {
-		t.Fatal(err)
-	}
-	sn, err := w.snap()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range sn.runs {
-		if r.status == "killing" || (r.role == "coder" && len(w.liveDirs()) > 0) {
-			t.Skipf("BUG-KILL: Run %s is %s and the session still runs after the step was dropped; only a restart reclaims it", r.id, r.status)
+	for tick := 0; tick < 2; tick++ { // the second Tick is the idempotency check
+		if _, err := w.s.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+		sn, err := w.snap()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p := w.procs[first]; p != nil && p.alive {
+			t.Fatalf("tick %d: the dropped step's session still runs", tick)
+		}
+		for _, r := range sn.runs {
+			if r.id == "r1" && (r.status != "killed" || w.holdsLease(r)) {
+				t.Errorf("tick %d: Run %s is %s (lease held: %v), want killed with its lease settled", tick, r.id, r.status, w.holdsLease(r))
+			}
+			if r.status == "killing" {
+				t.Errorf("tick %d: Run %s is still killing", tick, r.id)
+			}
 		}
 	}
-	t.Fatal("BUG-KILL is fixed: remove smTolerateKilling and the restart in settle, and this skip")
 }

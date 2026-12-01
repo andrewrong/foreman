@@ -161,7 +161,7 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 	// A failing phase does not hold the later ones back either.
 	progressed, ierr := s.Drafts().Inbox(ctx)
 	errs := []error{ierr}
-	for _, phase := range []func(context.Context) (bool, error){s.cleanup, s.plan, s.rescue, s.intake, s.derive, s.wake, s.dispatch, s.reconcile} {
+	for _, phase := range []func(context.Context) (bool, error){s.cleanup, s.plan, s.rescue, s.intake, s.derive, s.wake, s.reclaim, s.dispatch, s.reconcile, s.reclaim} {
 		p, err := phase(ctx)
 		progressed = progressed || p
 		errs = append(errs, err)
