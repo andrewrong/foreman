@@ -1,27 +1,47 @@
 package integrate
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/andrewrong/foreman/internal/sandbox/launch"
-	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
-	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
-	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
+	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 )
 
-// withBodyCheck wires the real runner (the same sandboxed launcher path as L0,
-// pass-through here) to the world's integration directory.
+// withBodyCheck wires a test runner to the world's integration directory: the
+// command runs in a throwaway checkout of head with the default branch as
+// origin/<default>, body on stdin and in a file, like the sandboxed runner in
+// stage/check (which stage/integrate may not import, MD-11).
 func (w *world) withBodyCheck() {
-	w.env.BodyCheck = stagecheck.Env{
-		Integ:    w.integ,
-		Launcher: launch.Launcher{PassThrough: true},
-		Policy: policy.Inputs{DenyWrite: []string{w.integ.Path}, Path: wsgit.SystemPath(),
-			SessionGit: policy.SessionGit{Name: "foreman-session", Email: "foreman-session@users.noreply.example", DefaultBranch: "main"}},
-	}.BodyChecker(filepath.Join(w.root, "bodycheck"))
+	w.env.BodyCheck = func(ctx context.Context, argv []string, head, body string) (ctxmd.BodyCheckResult, error) {
+		dir := filepath.Join(w.t.TempDir(), "work")
+		if err := w.integ.ExportWithBase(ctx, head, dir); err != nil {
+			return ctxmd.BodyCheckResult{}, err
+		}
+		file := filepath.Join(filepath.Dir(dir), "pr-body.md")
+		if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
+			return ctxmd.BodyCheckResult{}, err
+		}
+		var out bytes.Buffer
+		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+		cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = dir, strings.NewReader(body), &out, &out
+		cmd.Env = append(os.Environ(), "FOREMAN_PR_BODY_FILE="+file, "FOREMAN_PR_HEAD="+head, "FOREMAN_PR_BASE="+w.integ.Default)
+		err := cmd.Run()
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			return ctxmd.BodyCheckResult{Code: ee.ExitCode(), Output: out.String()}, nil
+		}
+		if err != nil {
+			return ctxmd.BodyCheckResult{}, err
+		}
+		return ctxmd.BodyCheckResult{Passed: true, Output: out.String()}, nil
+	}
 }
 
 func (w *world) created() bool {
@@ -109,9 +129,9 @@ func TestPrBodyCheckUnrunnableHolds(t *testing.T) {
 // runs, whatever the Env carries.
 func TestPrBodyCheckUnsetUnchanged(t *testing.T) {
 	w := newWorld(t)
-	w.env.BodyCheck = func(context.Context, []string, string, string) (stagecheck.BodyCheckResult, error) {
+	w.env.BodyCheck = func(context.Context, []string, string, string) (ctxmd.BodyCheckResult, error) {
 		t.Error("the body check ran although none is configured")
-		return stagecheck.BodyCheckResult{}, nil
+		return ctxmd.BodyCheckResult{}, nil
 	}
 	res, err := Run(context.Background(), w.env, w.bodyReq())
 	if err != nil || res.Event != nil || res.PR != 7 || !w.created() {

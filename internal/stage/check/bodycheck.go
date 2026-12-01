@@ -10,6 +10,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 )
 
 // BodyCheck is one run of the project's pr.body_check (D-165): the command
@@ -27,13 +28,8 @@ type BodyCheck struct {
 	WorkRoot string
 }
 
-// BodyCheckResult is what the command said. Passed is exit code 0. Output is
-// the combined stdout and stderr, redacted (C-09) and cut to its last lines.
-type BodyCheckResult struct {
-	Passed bool
-	Code   int
-	Output string
-}
+// BodyCheckResult is what the command said (see stage/context).
+type BodyCheckResult = ctxmd.BodyCheckResult
 
 // BodyCheckBodyEnv, BodyCheckHeadEnv and BodyCheckBaseEnv name what the
 // command gets besides the body on stdin: the file holding the same body, the

@@ -16,7 +16,6 @@ import (
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/spec/model"
-	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 	"github.com/andrewrong/foreman/internal/workspace/git"
 	wsintegrate "github.com/andrewrong/foreman/internal/workspace/integrate"
@@ -38,7 +37,7 @@ type Env struct {
 	// BodyCheck runs the project's pr.body_check command (D-165) on the head
 	// and the body about to be sent. Nil with a configured command is a wiring
 	// error, never a pass.
-	BodyCheck func(ctx context.Context, argv []string, head, body string) (stagecheck.BodyCheckResult, error)
+	BodyCheck func(ctx context.Context, argv []string, head, body string) (ctxmd.BodyCheckResult, error)
 }
 
 // Request is one reconcile of a waiting(ci) integrate step.

@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -33,8 +34,12 @@ import (
 //
 //	go test ./internal/pipeline/sched -run TestStateMachineRandomSequences -rapid.checks=2000
 //
-// -rapid.seed=N replays a run; -rapid.failfile replays a saved failure file.
+// Under -race (CI) the default is smRaceChecks sequences instead of rapid's
+// 100, because the detector makes each sequence ~20x slower and the package
+// must stay inside the test time budget; an explicit -rapid.checks wins, and
+// the invariants are the same. -rapid.seed=N replays a run; -rapid.failfile replays a saved failure file.
 func TestStateMachineRandomSequences(t *testing.T) {
+	limitChecksUnderRace()
 	spec, err := smSpec()
 	if err != nil {
 		t.Fatal(err)
@@ -58,6 +63,24 @@ func TestStateMachineRandomSequences(t *testing.T) {
 		rt.Repeat(m.actions())
 		m.settle(rt)
 	})
+}
+
+// smRaceChecks is the default number of random sequences under -race.
+const smRaceChecks = "10"
+
+// limitChecksUnderRace lowers rapid's default check count in a race build
+// unless -rapid.checks was given on the command line.
+func limitChecksUnderRace() {
+	if !smRaceBuild {
+		return
+	}
+	given := false
+	flag.Visit(func(f *flag.Flag) { given = given || f.Name == "rapid.checks" })
+	if !given {
+		if err := flag.Set("rapid.checks", smRaceChecks); err != nil {
+			panic(err)
+		}
+	}
 }
 
 type smMachine struct {
