@@ -46,8 +46,8 @@ func LoadReq(ctx context.Context, db Reader, id string) (Req, error) {
 	var spec string
 	var session sql.NullString
 	err := db.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT id, priority, branch, hold, session_repo, spec, budget_tokens, budget_extensions
-			FROM requirements WHERE id = ?`, id).Scan(&r.ID, &r.Priority, &r.Branch, &r.Hold, &session, &spec, &r.BudgetTokens, &r.BudgetExtensions)
+		return tx.QueryRowContext(ctx, `SELECT id, priority, branch, hold, session_repo, session_repo_state, spec, budget_tokens, budget_extensions
+			FROM requirements WHERE id = ?`, id).Scan(&r.ID, &r.Priority, &r.Branch, &r.Hold, &session, &r.SessionRepoState, &spec, &r.BudgetTokens, &r.BudgetExtensions)
 	})
 	if err != nil {
 		return r, err

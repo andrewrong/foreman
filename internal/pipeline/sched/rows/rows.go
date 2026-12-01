@@ -34,6 +34,7 @@ type Step struct {
 type Req struct {
 	ID, Priority, Branch, Hold string
 	SessionRepo                string
+	SessionRepoState           string // none|active|releasing|released
 	Spec                       model.Spec
 	BudgetTokens               int
 	BudgetExtensions           int
