@@ -99,7 +99,8 @@ func newHealthRunner(home, project string, p *Project, c stages.Check) func(cont
 		if err != nil {
 			return stagecheck.Health{}, err
 		}
-		return stagecheck.RunHealth(ctx, c.Env(), stagecheck.HealthRequest{RunID: healthRunID, Head: sha, RunDir: dir, Commands: c.L0})
+		return stagecheck.RunHealth(ctx, c.Env(), stagecheck.HealthRequest{RunID: healthRunID, Head: sha, RunDir: dir, Commands: c.L0,
+			Profiles: c.Profiles, Override: c.Override}) // the same languages and [[ci]] commands as the check stage (D-135, D-167)
 	}
 }
 

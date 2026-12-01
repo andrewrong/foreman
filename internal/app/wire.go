@@ -276,7 +276,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	check := stages.Check{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,
 		L0: cfg.L0, L0FullOn: cfg.L0FullOn, Profiles: cfg.Profiles, Override: cfg.Profile}
 	p.checkEnv = check.Env()
-	p.health = &failure.Health{DB: a.Stores.Global, Clock: cfg.Clock, Project: cfg.Project, Config: failure.HealthConfig(cfg.L0, cfg.LocalBind),
+	p.health = &failure.Health{DB: a.Stores.Global, Clock: cfg.Clock, Project: cfg.Project, Config: failure.HealthConfig(cfg.L0, cfg.LocalBind, cfg.Profiles, cfg.Profile),
 		Head: p.readyHead, Run: newHealthRunner(cfg.Home, cfg.Project, p, check), Enabled: len(cfg.L0) > 0, Issues: a.issues}
 	rep := &failure.Repairs{DB: a.Stores.Global, Clock: cfg.Clock, Sched: func() *sched.Scheduler { return a.Sched }, Logf: failure.LogfOr(cfg.Logf)}
 	p.health.Repair = func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool {
@@ -360,7 +360,7 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 func breakerConfig(cfg Config) string {
 	var parts []string
 	for _, pc := range cfg.projectConfigs() {
-		parts = append(parts, pc.Name+"="+failure.HealthConfig(pc.L0, pc.LocalBind))
+		parts = append(parts, pc.Name+"="+failure.HealthConfig(pc.L0, pc.LocalBind, cfg.Profiles, pc.Profile))
 	}
 	slices.Sort(parts)
 	sum := sha256.Sum256([]byte(strings.Join(parts, ";")))

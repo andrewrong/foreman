@@ -7,11 +7,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
@@ -23,6 +25,7 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/model"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
 // healthStages are stand-ins for the stages of one project: they only count
@@ -317,5 +320,61 @@ func TestProjectHealthSchedule(t *testing.T) {
 	}
 	if changed := r.newHealth("cfg-2"); !due(changed) {
 		t.Error("a restart with changed settings is not due")
+	}
+	healthRunsConfiguredChecks(t)
+}
+
+// composeHealth is project p of a real Compose over a local remote, configured
+// the way the daemon configures it from a project file: l0 commands and [[ci]]
+// checks through schema.ProfileOverrides (D-167).
+func composeHealth(t *testing.T, ci ...schema.CICheck) (*Project, string) {
+	t.Helper()
+	hub := newWorkflowHub(t)
+	hub.set("secrets.yml", scanWorkflow)
+	cfg := Config{Home: shortHome(t), Project: "p", Repo: ops.Repo{Owner: "acme", Name: "widgets"},
+		Remote:     seedRemoteFiles(t, shortHome(t), map[string]string{"go.mod": "module example.test/x\n\ngo 1.21\n", "a.go": "package x\n"}),
+		GitHubBase: hub.srv.URL, GitHubToken: "test-token", Clock: clock.NewFake(time.Unix(1_800_000_000, 0)), Harness: "scripted",
+		Models:     map[string]string{},
+		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
+		Path:       wsgit.SystemPath(), Ledger: ledger.New(),
+		L0: [][]string{{"true"}}, Profile: schema.ProfileOverrides(schema.Project{CI: ci})}
+	a, err := Compose(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.Close() })
+	p := a.Projects[0]
+	head, err := p.Mirror.BranchSHA(context.Background(), "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p, head
+}
+
+// healthRunsConfiguredChecks: a project's [[ci]] l0 commands are part of its
+// health check, and changing them makes a check due again (D-104, D-167).
+func healthRunsConfiguredChecks(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	failing := schema.CICheck{Name: "agents", L0: []string{"test", "-s", "AGENTS.md"}}
+	p, head := composeHealth(t, failing)
+	rec, err := p.health.Check(ctx, head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.OK || strings.Join(rec.Command, " ") != "test -s AGENTS.md" {
+		t.Fatalf("health of a clean main whose [[ci]] l0 fails: ok=%v command=%q detail=%q", rec.OK, rec.Command, rec.Detail)
+	}
+	if !p.health.Open() {
+		t.Error("a failure of the project's own check closed the code gate")
+	}
+
+	passing, _ := composeHealth(t, schema.CICheck{Name: "agents", L0: []string{"true"}})
+	if passing.health.Config == p.health.Config {
+		t.Error("a changed [[ci]] entry left the health config as it was")
+	}
+	again, _ := composeHealth(t, failing)
+	if again.health.Config != p.health.Config {
+		t.Error("the same [[ci]] entry gives another health config")
 	}
 }
