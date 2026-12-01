@@ -24,6 +24,16 @@ type limits struct {
 	NonTest int `yaml:"non_test_lines"`
 	Test    int `yaml:"test_lines"`
 	File    int `yaml:"file_lines"`
+
+	Overrides []limitOverride `yaml:"overrides"`
+}
+
+// limitOverride is an owner-approved fixed limit for one package (D-181).
+type limitOverride struct {
+	Package string `yaml:"package"`
+	NonTest int    `yaml:"non_test_lines"`
+	Test    int    `yaml:"test_lines"`
+	Source  string `yaml:"source"`
 }
 
 type plannedPkg struct {

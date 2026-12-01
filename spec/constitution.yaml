@@ -11,7 +11,7 @@ articles:
     rule: "每个非终态（queued, running, waiting）都有 deadline（或有界的等待说明）和至少一个出口事件；自环必须有计数上限"
     enforced_by: test:state-table-exhaustive
   - id: C-03
-    rule: "模块可以大，package 必须小：每个 Go package 非测试代码 ≤ 3000 行、测试代码 ≤ 4500 行、单文件 ≤ 600 行；绝对上限，不设渐进上限；唯一例外：source=prod 且 P0 的修复可超出 50 行，下一个需求必须收回（D-049 ⑦）。模块 = 多个 package 的组合，在 design/modules.yaml 定义"
+    rule: "模块可以大，package 必须小：每个 Go package 非测试代码 ≤ 3000 行、测试代码 ≤ 4500 行、单文件 ≤ 600 行；绝对上限，不设渐进上限；唯一例外：source=prod 且 P0 的修复可超出 50 行，下一个需求必须收回（D-049 ⑦）。模块 = 多个 package 的组合，在 design/modules.yaml 定义；package_limits.overrides 中点名的 package 使用 owner 批准的固定上限（D-181），新增一条需要 owner 决定"
     enforced_by: check:size-limits
   - id: C-04
     rule: "package 依赖方向遵守 design/modules.yaml；不得出现环；模块只依赖 uses 白名单；兄弟 package 互不导入；只有 cli 组装具体实现（MD-10..MD-14，全部由程序检查）"
