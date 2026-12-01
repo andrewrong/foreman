@@ -221,6 +221,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	if err != nil {
 		return nil, sched.Project{}, err
 	}
+	p.Mirror.UseClock(cfg.Clock) // LastUpdate drives the idle refresh (D-190)
 	integDir := filepath.Join(cfg.Home, "projects", cfg.Project, "integrate")
 	if _, serr := os.Stat(integDir); serr == nil {
 		p.Integ, err = integrate.Open(ctx, a.Git, p.Mirror, integDir, sh.foreman)

@@ -70,6 +70,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 	for {
 		select {
 		case <-ctx.Done():
+			a.waitMirrors()   // background fetches are cancelled by ctx
 			a.healthWG.Wait() // a health check in flight is cancelled by ctx and records nothing
 			a.say(o.Out, "shutdown: signal received, sessions left running")
 			return nil
@@ -86,6 +87,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			a.recordDevHolds(context.WithoutCancel(ctx))
 			a.watchResources(context.WithoutCancel(ctx))
 			a.tickDigest(context.WithoutCancel(ctx), cfg)
+			a.tickMirrors(ctx, clk, cfg.Logf) // background; stops with ctx
 			a.tickBackup(context.WithoutCancel(ctx), cfg, o.Out)
 			a.startHealth(ctx, o.Out)
 			a.startOnboardRecheck(ctx, clk)
