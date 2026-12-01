@@ -136,6 +136,11 @@ func (w *smWorld) checkSnap(sn smSnap, spec *smcheck.Spec, afterTick bool) []str
 				add("I1: %s Run %s is running with no live process after a Tick", r.role, r.id)
 			}
 		}
+		// 8 (D-172): a planner Run is live only while its requirement is in hold=replan; any other hold
+		// has no reconciler row that would drive or end it.
+		if r.role == "planner" && live && afterTick && sn.reqs[r.req] != "submitted/replan" {
+			add("I8: planner Run %s is %s but its requirement is %s", r.id, r.status, sn.reqs[r.req])
+		}
 		if r.status == "killing" && afterTick {
 			add("I1: Run %s (%s) is still killing after a Tick: its process is not reclaimed (BUG-KILL, D-168)", r.id, r.role)
 		}
