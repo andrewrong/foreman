@@ -8,6 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // dirCleaner removes session repositories from the real disk; PR and branch
@@ -47,12 +50,6 @@ func mergedEnv(t *testing.T, ids ...string) (*Scheduler, *dirCleaner, map[string
 	s, home := multiEnv(t, p)
 	dirs := map[string]string{}
 	for _, id := range ids {
-		putInbox(t, home, id+".json", inboxDraft(id, "s"))
-	}
-	if _, err := s.Drafts().Inbox(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range ids {
 		dir := filepath.Join(home, "projects", "p", "sessions", id)
 		if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
 			t.Fatal(err)
@@ -61,12 +58,21 @@ func mergedEnv(t *testing.T, ids ...string) (*Scheduler, *dirCleaner, map[string
 			t.Fatal(err)
 		}
 		dirs[id] = dir
+		req := model.Requirement{ID: id, Kind: "feature", Source: "owner", Priority: "P2", SpecVersion: 1, Branch: "foreman/" + id, Size: "s", Status: "submitted"}
+		if err := state.InsertRequirement(context.Background(), s.d.DB, req); err != nil {
+			t.Fatal(err)
+		}
+		// a finished build step and the merged integrate step DT-2 created before the merge
+		for _, st := range []model.Step{
+			{ID: id + "/S1", ReqID: id, Type: "build", Goal: "g", State: "done", Stage: "review"},
+			{ID: id + "/S2", ReqID: id, Type: "integrate", Goal: "integrate", State: "done", Stage: "merge"},
+		} {
+			if err := state.InsertStep(context.Background(), s.d.DB, s.d.Clock, st); err != nil {
+				t.Fatal(err)
+			}
+		}
 		execSQL(t, s, `UPDATE requirements SET session_repo = ?, session_repo_state = 'active' WHERE id = ?`, dir, id)
 		execSQL(t, s, `INSERT INTO pull_requests (req_id, number, head_branch, head_sha, state) VALUES (?, 7, ?, 'abc', 'merged')`, id, "foreman/"+id)
-		execSQL(t, s, `UPDATE steps SET state = 'done' WHERE req_id = ?`, id)
-		// the merged integrate step DT-2 created before the merge
-		execSQL(t, s, `INSERT INTO steps (id, req_id, seq, type, code_role, goal, acceptance, touches, state, stage)
-			VALUES (?, ?, 99, 'integrate', 'coder', 'integrate', '[]', '[]', 'done', 'merge')`, id+"/S99", id)
 	}
 	return s, c, dirs
 }
@@ -95,7 +101,9 @@ func TestReconcileMergedSessionCleanup(t *testing.T) {
 	s, _, dirs := mergedEnv(t, "R-p-1", "R-p-2", "R-p-3", "R-p-4")
 	execSQL(t, s, `INSERT INTO runs (id, req_id, role, status, spec_version, dir, config_rev, started_at)
 		VALUES ('u2', 'R-p-2', 'coder', 'pending', 1, '/r/u2', 1, 't')`)
-	execSQL(t, s, `UPDATE steps SET state = 'queued' WHERE req_id = 'R-p-3'`)
+	if err := state.InsertStep(ctx, s.d.DB, s.d.Clock, model.Step{ID: "R-p-3/S3", ReqID: "R-p-3", Type: "build", Goal: "g", State: "queued"}); err != nil {
+		t.Fatal(err)
+	}
 	execSQL(t, s, `UPDATE pull_requests SET state = 'open' WHERE req_id = 'R-p-4'`)
 	if _, err := s.Tick(ctx); err != nil {
 		t.Fatal(err)
