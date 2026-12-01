@@ -67,3 +67,46 @@ func TestForemanDefectEndToEnd(t *testing.T) {
 		t.Errorf("%d coder runs, want the defect and the one after the resume", n)
 	}
 }
+
+// coderOkUnchanged ends ok without a new commit, reporting the HEAD that is
+// already on the branch.
+func coderOkUnchanged() scripted.Script {
+	return scripted.Script{Actions: []scripted.Action{
+		{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"ok","commits":["{{HEAD}}"],` +
+			`"acceptance":[{"id":"A1","result":"pass","evidence":"nothing to change"}]}`}},
+		{Finish: &scripted.Finish{Turns: 1, Input: 50, Output: 5, Text: "work already complete"}}}}
+}
+
+// A requirement held for a foreman defect that a coder blamed on a check
+// finding: after a new foremand version resumes it, the next coder is told the
+// finding may be fixed by that version, and finishing ok on the unchanged HEAD
+// sends the step to check again instead of repeating the defect report.
+func TestForemanResumeRechecksCommittedWork(t *testing.T) {
+	t.Parallel()
+	s := NewScenario(t)
+	s.Q.Push("coder", CoderCommits("first try", map[string]string{"sum.go": SumGo, "sum_test.go": brokenTst}))
+	s.Q.Push("coder", coderDefect())
+	s.Until(40, "held after a check finding", func() bool { return s.Hold() == "foreman" })
+	if n := len(s.RunsOf("check")); n != 1 {
+		t.Fatalf("%d check runs before the resume, want 1", n)
+	}
+	if r, err := failure.ResumeForemanHolds(context.Background(), s.App.Stores.Work, s.App.Engine, "version-2"); err != nil || len(r) != 1 {
+		t.Fatalf("resumed %v, %v", r, err)
+	}
+	s.Q.Push("coder", coderOkUnchanged())
+	s.Until(40, "the check runs again", func() bool { return len(s.RunsOf("check")) >= 2 })
+	coders := s.RunsOf("coder")
+	if len(coders) != 3 {
+		t.Fatalf("%d coder runs, want 3", len(coders))
+	}
+	ctx := s.ContextOf(coders[2].ID)
+	g := ctx["Guidance from the rescuer"]
+	for _, want := range []string{"new foreman version", "do not report", "status ok"} {
+		if !strings.Contains(g, want) {
+			t.Errorf("resumed coder guidance lacks %q: %q", want, g)
+		}
+	}
+	if !strings.Contains(ctx["Previous failure"], "TestSumBroken") {
+		t.Errorf("the check finding is no longer in the context: %v", ctx)
+	}
+}
