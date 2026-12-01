@@ -52,6 +52,7 @@ tests:
   covers:
   - C-03
   - D-024
+  - D-181
 - name: check:spec-lint
   covers:
   - C-12
@@ -1041,6 +1042,12 @@ tests:
   - D-141
   - protocol-run:PF-CTX
   - state-machine:S84
+- name: test:size-limits-honour-overrides
+  covers:
+  - D-181
+- name: test:size-limits-rejects-invalid-overrides
+  covers:
+  - D-181
 - name: test:skills-injected-by-role
   covers:
   - D-059
