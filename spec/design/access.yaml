@@ -24,7 +24,7 @@ layout:   # FOREMAN_HOME 目录布局与沙箱读写（D-068）
       - "自己的会话仓库（D-045）与 TMPDIR 读写"
       - "foremand 镜像的对象目录 ~/.foreman/projects/<p>/repo.git/objects 只读（clone --shared 的 alternates 目标，D-045）"
       - "模型 API 主机（由 harness 适配器声明，如 claude 的 api.anthropic.com），仅供模型 CLI 使用（C-08 的模型 token 例外）"
-      - "项目缓存（D-178，取代 D-088 的克隆）：FOREMAN_HOME/cache/<p>/warm 指向版本目录 v-<id>，foremand 在沙箱外预热；Run 持该版本的共享租约，GOMODCACHE 与 pnpm store 在依赖输入（go.mod、go.sum、锁文件）与预热时相同才只读原地使用、否则私有克隆，GOCACHE 用 GOCACHEPROG（先私有覆盖层、再只读基底，只写私有），uv 缓存是私有目录：检出在运行目录内的 Run（L0、检查、体检、基线）其 archive-v0 的条目链接到版本内（UV_LINK_MODE=symlink），会话检出的 Run 用整体克隆（其 .venv 跨 Run 保留，链接会悬空）；沙箱内进程不能写任何共享路径（含通过符号链接）。整机 GOCACHE 过大不可用，仍须项目级缓存（docs/probes/phase-1.md）"
+      - "项目缓存（D-178，取代 D-088 的克隆）：FOREMAN_HOME/cache/<p>/warm 指向版本目录 v-<id>，foremand 在沙箱外预热；Run 持该版本的共享租约，GOMODCACHE 与 pnpm store 在依赖输入（go.mod、go.sum、锁文件）与预热时相同才只读原地使用、否则私有克隆，GOCACHE 用 GOCACHEPROG（先私有覆盖层、再只读基底，只写私有），uv 缓存是私有目录：检出在运行目录内的 Run（L0、检查、体检、基线）其 archive-v0 的条目链接到版本内（UV_LINK_MODE=symlink），会话检出的 Run 的 archive-v0 为克隆（其 .venv 跨 Run 保留，链接会悬空），sdists 叶子仍链接；沙箱内进程不能写任何共享路径（含通过符号链接）。整机 GOCACHE 过大不可用，仍须项目级缓存（docs/probes/phase-1.md）"
       - "包仓库按主机族：go（proxy.golang.org、sum.golang.org、*.googleapis.com 下载落点）、npm（registry.npmjs.org、*.npmjs.org）、python（pypi.org、files.pythonhosted.org）、rust（crates.io、static.crates.io、index.crates.io）；GitHub 只读下载落点（objects.githubusercontent.com、codeload.github.com）（ACR-18）"
       - "被拒主机由沙箱代理记日志，按天聚合为一条 H6 询问（同一主机一天一次），不逐次询问"
       - "新增依赖（go.mod/package.json/Cargo.toml 变化）由 foremand 在沙箱外预取到共享缓存（只下载，不执行构建脚本）"

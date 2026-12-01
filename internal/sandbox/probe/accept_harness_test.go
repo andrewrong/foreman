@@ -23,7 +23,10 @@ type acceptHarness struct {
 	master string
 	root   string
 	newRun func(name string) acceptRun
-	exec   func(r acceptRun, dir string, argv ...string) (int, string)
+	// newRunIn is a Run whose checkout lies inside its run dir (RunTmp/l0), as
+	// for L0, check, health and baseline.
+	newRunIn func(name string) acceptRun
+	exec     func(r acceptRun, dir string, argv ...string) (int, string)
 }
 
 func newAcceptHarness(t *testing.T) *acceptHarness {
@@ -48,6 +51,13 @@ func newAcceptHarness(t *testing.T) *acceptHarness {
 	h.newRun = func(name string) acceptRun {
 		r := acceptRun{checkout: filepath.Join(root, name, "repo"), tmp: filepath.Join(root, name, "run")}
 		mustMkdir(t, r.tmp, filepath.Dir(r.checkout))
+		hostGit(t, root, "clone", "-q", "--shared", "--", mirror, r.checkout)
+		return r
+	}
+	h.newRunIn = func(name string) acceptRun {
+		r := acceptRun{tmp: filepath.Join(root, name, "run")}
+		r.checkout = filepath.Join(r.tmp, "l0")
+		mustMkdir(t, r.tmp)
 		hostGit(t, root, "clone", "-q", "--shared", "--", mirror, r.checkout)
 		return r
 	}

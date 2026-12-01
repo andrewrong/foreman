@@ -13,13 +13,14 @@ import (
 // editable build), so a Run needs a private one; copying all of it costs
 // 20k files. The measured layout (D-178) lets a Run link what uv only reads:
 //
-//	archive-v0/<hash>/<top>/<x>        the hash and top-level directories of an
-//	                                   unpacked wheel are real directories (uv
-//	                                   looks for the .dist-info there and copy mode
-//	                                   does not follow a linked directory); one
-//	                                   link per entry below. Installed with
-//	                                   UV_LINK_MODE=symlink (copy mode and clone
-//	                                   mode failed on this layout, acceptance, D-178)
+//	archive-v0                         linked farm (checkout dies with the run dir):
+//	                                   <hash>/<top> are real directories (uv looks
+//	                                   for the .dist-info there and copy mode does
+//	                                   not follow a linked directory), one link per
+//	                                   entry below, installed with UV_LINK_MODE=symlink
+//	                                   (copy and clone mode failed on this layout).
+//	                                   Otherwise (a session checkout, whose .venv
+//	                                   outlives the run dir) cloned, no marker.
 //	sdists-v9/<index>/<pkg>/<ver>/<x>  one link per built-sdist directory; the
 //	                                   files beside them (.lock, revision.*) are copies
 //	sdists-v9/editable                 private, empty
@@ -65,7 +66,8 @@ func uvCloned() []string {
 func isUvCache(src string) bool { return isDir(filepath.Join(src, uvLinked)) }
 
 // uvFarm builds the private cache dst from the warm uv cache src.
-func uvFarm(src, dst string) error {
+// linked says whether archive-v0 is linked (marker, UV_LINK_MODE) or cloned.
+func uvFarm(src, dst string, linked bool) error {
 	entries, err := os.ReadDir(src)
 	if err != nil {
 		return err
@@ -73,8 +75,10 @@ func uvFarm(src, dst string) error {
 	if err := os.Mkdir(dst, 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dst, uvLinkedMarker), nil, 0o600); err != nil {
-		return err
+	if linked {
+		if err := os.WriteFile(filepath.Join(dst, uvLinkedMarker), nil, 0o600); err != nil {
+			return err
+		}
 	}
 	cloned := map[string]bool{}
 	for _, n := range uvCloned() {
@@ -85,8 +89,10 @@ func uvFarm(src, dst string) error {
 		switch {
 		case !e.IsDir():
 			err = copyFile(from, to)
-		case e.Name() == uvLinked:
+		case e.Name() == uvLinked && linked:
 			err = linkEntries(from, to, uvLinkDepth)
+		case e.Name() == uvLinked:
+			err = CloneTree(from, to)
 		case e.Name() == uvSdists:
 			err = sdistsFarm(from, to, 0)
 		case cloned[e.Name()]:

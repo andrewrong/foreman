@@ -62,8 +62,8 @@ func TestUvCacheFarmLinksEntriesBelowTheTopLevel(t *testing.T) {
 // checkout dies with its run dir and whose uv cache links into the warm version
 // gets UV_LINK_MODE=symlink (clone and copy mode fail on that layout). A Run whose
 // checkout outlives it (a session's: its .venv would link into a deleted cache)
-// or whose cache fell back to a whole clone gets a real clone and no variable,
-// and a caller cannot set the name.
+// gets a farm with archive-v0 cloned (sdists still linked), no marker and no
+// variable; a cache of unknown layout is cloned whole; a caller cannot set the name.
 func TestRunEnvSetsUvLinkModeOnlyForLinkedFarm(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -71,10 +71,11 @@ func TestRunEnvSetsUvLinkModeOnlyForLinkedFarm(t *testing.T) {
 		extra     []string
 		repoInRun bool
 		want      string
+		farm      bool // the cache is a farm: built sdists linked, editable private and empty
 	}{
-		{"checkout in the run dir", nil, true, "symlink"},
-		{"checkout outlives the run dir", nil, false, ""},
-		{"unknown layout", []string{"brand-new-v1/data"}, true, ""},
+		{"checkout in the run dir", nil, true, "symlink", true},
+		{"checkout outlives the run dir", nil, false, "", true},
+		{"unknown layout", []string{"brand-new-v1/data"}, true, "", false},
 	} {
 		e := newCacheEnv(t)
 		publish(t, e.master, "1")
@@ -100,6 +101,10 @@ func TestRunEnvSetsUvLinkModeOnlyForLinkedFarm(t *testing.T) {
 		fi, err := os.Lstat(filepath.Join(pol.LangCache("uv"), "archive-v0", "h1", "pkg", "mod.py"))
 		if err != nil || (fi.Mode()&os.ModeSymlink != 0) != (c.want != "") {
 			t.Errorf("%s: archive entry %v, %v: linked only when the variable is set", c.name, fi, err)
+		}
+		leaf, err := os.Lstat(filepath.Join(pol.LangCache("uv"), "sdists-v9", "pypi", "pkg", "1.0", "hash"))
+		if err != nil || (leaf.Mode()&os.ModeSymlink != 0) != c.farm {
+			t.Errorf("%s: built sdist %v, %v: linked exactly when the cache is a farm", c.name, leaf, err)
 		}
 		if _, err := os.Lstat(filepath.Join(pol.LangCache("uv"), uvLinkedMarker)); (err == nil) != (c.want != "") {
 			t.Errorf("%s: farm marker present = %v, want %v", c.name, err == nil, c.want != "")

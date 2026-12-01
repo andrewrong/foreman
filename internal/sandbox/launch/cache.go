@@ -70,8 +70,9 @@ func flock(path string, how int) (func(), error) {
 // version: GOMODCACHE and the pnpm store are read in place (pol.IsShared),
 // GOCACHE is a private overlay directory over the read-only base (empty when
 // the base is not served), a uv cache is a private tree that links into the
-// version (uvFarm) when the checkout dies with the run dir, a clone otherwise
-// (the links of a .venv would dangle once the run dir is gone), and any other cache is a clone. Without a lease or warm
+// version (uvFarm), with archive-v0 linked only when the checkout dies with the
+// run dir (the links of a session's .venv would dangle once it is gone) and
+// cloned otherwise, and any other cache is a clone. Without a lease or warm
 // cache (or with noClone) every cache is an empty private directory, and a
 // failed preparation leaves one too: a run must never fail because of its
 // cache. A cache directory that already exists is kept (second command of a Run).
@@ -103,12 +104,12 @@ func prepareCaches(pol policy.Policy, lease *Lease, noClone bool) {
 	}
 }
 
-// cloneCache makes dst from the warm cache src: a uv cache as a tree of links
-// (uvFarm) when farm is set and its layout is the known one, a clone of the whole
-// tree otherwise.
-func cloneCache(src, dst string, farm bool) error {
-	if farm && isUvCache(src) {
-		if err := uvFarm(src, dst); err == nil {
+// cloneCache makes dst from the warm cache src: a uv cache as a farm (uvFarm;
+// archive-v0 linked when linked is set, cloned otherwise) when its layout is the
+// known one, a clone of the whole tree otherwise.
+func cloneCache(src, dst string, linked bool) error {
+	if isUvCache(src) {
+		if err := uvFarm(src, dst, linked); err == nil {
 			return nil
 		}
 		_ = os.RemoveAll(dst) // unknown layout or a failure: fall back to the clone

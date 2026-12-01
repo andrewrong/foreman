@@ -67,5 +67,5 @@ profiles:
       - [uv, run, --frozen, pytest]
     full_on: [pyproject.toml, uv.lock]
     optional_tools: "pyproject 的依赖里没有 ruff 或 pytest 时，对应命令跳过并在接入报告中写明"
-    caches: { UV_CACHE_DIR: "cache/<项目>/uv" }   # D-178：私有目录；检出在运行目录内时 archive-v0 条目链接到版本内，会话检出整体克隆
+    caches: { UV_CACHE_DIR: "cache/<项目>/uv" }   # D-178：私有目录；检出在运行目录内时 archive-v0 条目链接到版本内，会话检出时 archive-v0 克隆
     warm: [[uv, sync, --frozen]]
