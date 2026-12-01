@@ -39,3 +39,25 @@ func TestGuardrailGrantApprovesHead(t *testing.T) {
 		t.Errorf("hold %s after the grant", e.hold("R-t-1"))
 	}
 }
+
+// test:guardrail-stale-deny-is-drop (D-170): a deny that arrives on a guardrail
+// ask (a stale button, the API) is not an option of the ask but is handled as
+// drop (H22b): the requirement ends, nothing returns to merge, and
+// access_denied is not counted. A deny on an access request stays H22.
+func TestGuardrailStaleDenyIsDrop(t *testing.T) {
+	e := newEnv(t)
+	e.req("R-t-1")
+	e.exec(`INSERT INTO pull_requests (req_id, head_branch, head_sha, state) VALUES ('R-t-1', 'foreman/R-t-1', 'pr-head', 'open')`)
+	in := e.step("R-t-1", model.StepIntegrate, model.StateRunning, model.StageMerge)
+	e.transition(in, Event{Name: "guardrail_hit", Head: "pr-head",
+		Ask: &AskContent{HItem: "H6", Options: GuardrailOptions()}})
+
+	out := e.transitionReq("R-t-1", Event{Name: "owner_answer", Answer: "deny", DropReason: "denied"})
+	wantRow(t, out.RowID, "H22b")
+	wantInfo(t, e.info(in), "dropped", "merge", "denied")
+	var status, answer string
+	e.read(`SELECT status, answer FROM asks WHERE req_id = 'R-t-1'`, nil, &status, &answer)
+	if status != "answered" || answer != "deny" {
+		t.Errorf("ask %s %s", status, answer)
+	}
+}

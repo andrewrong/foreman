@@ -1137,3 +1137,9 @@ decisions:
     statement: "（owner 要求；事因：internal/app 非测试代码正好 3000 行，每个新功能都要在那里省一行）纯搬移，行为不变：把 sched 端口的适配器（会话阶段 Session/Raw/IntakeStage、检查、集成、合并阶段，forge 与 workspace 适配器，远端清理，推送停止存储，进程查看）从 internal/app 拆到 internal/app/stages，另外 internal/app 的组装留在原处；新 package 属 cli 模块，不导入 internal/app（同 D-108 的拆法）。"
     enforced_by: "test:module-deps"
     status: active
+
+  - id: D-170
+    date: 2026-12-01
+    statement: "（owner 2026-12-01 批准；事因：随机序列测试发现 BUG-DENY，见 D-163：合并守卫（spec/guardrails.yaml，D-039）命中时 S47 让需求停在 owner 处，询问提供 grant 与 deny；deny 走 H22（为访问申请而写），把集成步骤放回 merge，同一 head 再次命中守卫，再次询问，access_denied 超过 cap 1，违反 C-02；guardrail_approved_sha 只在 grant 时写入）D-170 补充 D-163（BUG-DENY 的设计决定）与 D-039（守卫），不改其余；D-163 是被引用的条目，本条不写 amends 字段。① 守卫询问（S47，H6）的选项恰为 grant（H21，批准当前 head）、replan（H15）、drop（H16），标签为中文，不提供 deny；选项由 sched 在 guardrail_hit 事件的 Ask 里给出（state.GuardrailOptions），不再取 H6 的默认选项。② 状态机增加守卫维度 ask_kind（access|guardrail）：被回答的询问同时提供 grant 与 replan 即为 guardrail，其余为 access；H22（deny，计 access_denied、注入拒绝说明、放回步骤）只用于 access；新增行 H22b（deny 且 ask_kind=guardrail）按 drop 处理（kill_runs、drop_all_steps），先例是 H23 对 integrate 步骤的处理；仍到达的 deny（陈旧按钮、API）因此不会放回 merge，也不被当作选项错误拒绝。③ 复现测试 TestGuardrailDenyDoesNotLoop 去掉 skip 改为断言需求结束且不再询问、不再合并；随机序列测试删除常量 smTolerateDenyLoop，owner 回答可再选 deny"
+    enforced_by: "test:guardrail-deny-does-not-loop；test:guardrail-ask-options；test:guardrail-stale-deny-is-drop"
+    status: active

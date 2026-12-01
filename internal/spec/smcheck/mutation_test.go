@@ -126,7 +126,7 @@ func mutations() []mutation {
 			want: []string{`guard gap: waiting/code/build/rescue event=rescue_decision {decision=extra}`, `protocol step_decision mismatch: [retry drop_step replan ask_owner foreman_defect] vs [retry drop_step replan ask_owner foreman_defect extra]`}},
 		{name: "answer enum gains an unhandled value",
 			edit: replace(`answer:        [resume, replan, drop, drop_step, grant, deny]`, `answer:        [resume, replan, drop, drop_step, grant, deny, extra]`),
-			want: []string{`req guard gap: owner owner_answer {answer=extra}`, `req guard gap: parked owner_answer {answer=extra}`}},
+			want: []string{`req guard gap: owner owner_answer {answer=extra, ask_kind=access}`, `req guard gap: parked owner_answer {answer=extra, ask_kind=guardrail}`}},
 	}
 }
 

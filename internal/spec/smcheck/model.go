@@ -42,7 +42,7 @@ func (o *ordered[T]) UnmarshalYAML(n *yaml.Node) error {
 }
 
 // Guard is one flattened guard condition: Dim is "hold", "deps", "lease",
-// "tier", "single_step", "budget", "repeat", "decision", "answer", "foreman_answer", "counter:<name>" or
+// "tier", "single_step", "budget", "repeat", "decision", "answer", "foreman_answer", "ask_kind", "counter:<name>" or
 // "req_counter:<name>"; Val is the required value.
 type Guard struct{ Dim, Val string }
 
@@ -438,6 +438,7 @@ func fixedDims() map[string][]string {
 	return map[string][]string{
 		"hold": {"set", "none"}, "deps": {"done", "pending"}, "lease": {"ok", "wait"},
 		"tier": {"R1", "R2", "R3"}, "single_step": {"one", "many"}, "budget": {"ok", "over"}, "repeat": {"new", "seen", "held", "privacy"},
+		"ask_kind": {"access", "guardrail"},
 	}
 }
 

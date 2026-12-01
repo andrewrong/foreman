@@ -257,6 +257,12 @@ func (c *txc) transitionReq(reqID string) (ReqOutcome, error) {
 	if req.hold == HoldForeman && c.ev.ForemanAnswer == "" {
 		c.ev.ForemanAnswer = firstNonEmpty(c.ev.AnswerOption, c.ev.Answer)
 	}
+	if c.ev.Name == "owner_answer" && c.ev.AskKind == "" {
+		c.ev.AskKind = decide.AskAccess
+		if ask, err := c.findAsk(); err == nil && ask != nil { // an error surfaces in resolveAskFor
+			c.ev.AskKind = decide.AskKindOf(ask.options)
+		}
+	}
 	ro, err := DecideReq(req.view(), c.ev)
 	if err != nil {
 		return ReqOutcome{}, err

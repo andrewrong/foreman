@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -187,9 +186,6 @@ func (m *smMachine) actions() map[string]func(*rapid.T) {
 			}
 			i := rapid.IntRange(0, len(ids)-1).Draw(rt, "ask")
 			choices := opts[i]
-			if smTolerateDenyLoop { // BUG-DENY: see TestGuardrailDenyDoesNotLoop
-				choices = slices.DeleteFunc(slices.Clone(choices), func(o string) bool { return o == "deny" })
-			}
 			opt := rapid.SampledFrom(choices).Draw(rt, "option")
 			out, err := w.s.d.Engine.TransitionReq(ctx, w.stores.Work, reqs[i], state.Event{Name: "owner_answer", Answer: opt, AnswerOption: opt, AskID: ids[i],
 				DropReason: "owner answered " + opt + " to " + ids[i]}) // as app.ownerAnswer
