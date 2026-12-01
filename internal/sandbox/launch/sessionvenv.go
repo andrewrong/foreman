@@ -1,13 +1,17 @@
 package launch
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // D-184: a session checkout outlives the run dir, and so does its uv-built
@@ -25,6 +29,8 @@ const (
 	venvScanDepth   = 3    // directories below the checkout root that may hold a uv project
 	venvScanDirs    = 2000 // directories read when looking for uv projects
 	venvScanEntries = 40000
+	venvOwnerLimit  = 16       // run dirs one .venv may name; each costs a ps
+	venvPidFileMax  = 64 << 10 // larger than any pid.json
 	venvName        = ".venv"
 	farmDir         = "/" + uvLinked + "/"
 )
@@ -40,8 +46,12 @@ func sessionVenvsReady(repo string) bool {
 		return true
 	}
 	root, err := os.OpenRoot(repo)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		return true // no checkout to protect
+	}
+	if err != nil {
+		slog.Warn("session checkout not opened: uv cache is cloned", "err", err)
+		return false
 	}
 	defer root.Close()
 	venvs, err := uvProjectVenvs(root)
@@ -73,15 +83,50 @@ func sessionVenvsReady(repo string) bool {
 }
 
 // liveOwner reports the first run directory in owners whose detached session is
-// alive, or whose pid.json cannot be read (then it cannot be told).
+// alive, or whose pid.json cannot be judged (then it cannot be told). owners
+// come from link targets in the checkout, which a session controls: more than
+// venvOwnerLimit of them are not judged.
 func liveOwner(owners []string) (string, bool) {
+	if len(owners) > venvOwnerLimit {
+		return owners[0], true
+	}
 	for _, dir := range owners {
-		pf, ok, err := ReadPidFile(dir)
+		pf, ok, err := readPidFileSafe(dir)
 		if err != nil || (ok && pf.Alive()) {
 			return dir, true
 		}
 	}
 	return "", false
+}
+
+// readPidFileSafe reads dir/pid.json for a dir that a session named: only a
+// regular file (opened without following a link and without blocking, so a FIFO
+// cannot stall foremand) of at most venvPidFileMax bytes is read. A missing
+// file is ok=false; anything else that is not a pid file is an error.
+func readPidFileSafe(dir string) (p PidFile, ok bool, err error) {
+	f, err := os.OpenFile(filepath.Join(dir, PidFileName), os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	if errors.Is(err, fs.ErrNotExist) {
+		return p, false, nil
+	}
+	if err != nil {
+		return p, false, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return p, false, err
+	}
+	if !fi.Mode().IsRegular() || fi.Size() > venvPidFileMax {
+		return p, false, fmt.Errorf("launch: %s in %s is not a pid file", PidFileName, dir)
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, venvPidFileMax+1))
+	if err != nil || len(raw) > venvPidFileMax {
+		return p, false, fmt.Errorf("launch: %s in %s unreadable", PidFileName, dir)
+	}
+	if err := json.Unmarshal(raw, &p); err != nil || p.Pid <= 0 {
+		return PidFile{}, false, fmt.Errorf("launch: bad %s in %s", PidFileName, dir)
+	}
+	return p, true, nil
 }
 
 // uvProjectVenvs lists, relative to root, the .venv directories that sit beside
@@ -98,7 +143,11 @@ func uvProjectVenvs(root *os.Root) ([]string, error) {
 			if seen++; seen > venvScanDirs {
 				return out, errVenvBound
 			}
-			if venvBeside(root, dir) {
+			beside, err := venvBeside(root, dir)
+			if err != nil {
+				return out, err
+			}
+			if beside {
 				out = append(out, path.Join(dir, venvName))
 			}
 			if depth == venvScanDepth {
@@ -121,23 +170,50 @@ func uvProjectVenvs(root *os.Root) ([]string, error) {
 	return out, nil
 }
 
-// venvBeside reports whether dir holds a uv project and a real .venv.
-func venvBeside(root *os.Root, dir string) bool {
+// venvBeside reports whether dir holds a uv project and a real .venv. Only a
+// missing entry means "no"; any other Lstat error cannot be judged.
+func venvBeside(root *os.Root, dir string) (bool, error) {
 	isProject := false
 	for _, f := range []string{"uv.lock", "pyproject.toml"} {
-		if fi, err := root.Lstat(path.Join(dir, f)); err == nil && fi.Mode().IsRegular() {
+		fi, err := root.Lstat(path.Join(dir, f))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return false, err
+		}
+		if err == nil && fi.Mode().IsRegular() {
 			isProject = true
 		}
 	}
 	if !isProject {
-		return false
+		return false, nil
 	}
 	fi, err := root.Lstat(path.Join(dir, venvName))
-	if err != nil || !fi.IsDir() {
-		return false
+	if errors.Is(err, fs.ErrNotExist) || err == nil && !fi.IsDir() {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
 	}
 	cfg, err := root.Lstat(path.Join(dir, venvName, "pyvenv.cfg"))
-	return err == nil && cfg.Mode().IsRegular()
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil && cfg.Mode().IsRegular(), err
+}
+
+// sitePackages lists lib/python*/site-packages of a venv. fs.Glob would turn an
+// unreadable lib into "no match"; only a missing lib means there are none.
+func sitePackages(venv *os.Root) ([]string, error) {
+	ents, err := fs.ReadDir(venv.FS(), "lib")
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	var libs []string
+	for _, e := range ents {
+		if e.IsDir() && strings.HasPrefix(e.Name(), "python") {
+			libs = append(libs, path.Join("lib", e.Name(), "site-packages"))
+		}
+	}
+	return libs, nil
 }
 
 // venvFarmOwners returns the run directories whose uv farm the links in the
@@ -152,13 +228,16 @@ func venvFarmOwners(root *os.Root, repo, rel string) ([]string, error) {
 		return nil, err
 	}
 	defer venv.Close()
-	libs, err := fs.Glob(venv.FS(), "lib/python*/site-packages")
+	libs, err := sitePackages(venv)
 	if err != nil {
 		return nil, err
 	}
 	entries, set := 0, map[string]bool{}
 	for _, sp := range libs {
 		err := fs.WalkDir(venv.FS(), sp, func(p string, d fs.DirEntry, err error) error {
+			if p == sp && errors.Is(err, fs.ErrNotExist) {
+				return nil // this python has no site-packages
+			}
 			if err != nil {
 				return err
 			}

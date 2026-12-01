@@ -1060,10 +1060,22 @@ tests:
 - name: test:session-venv-of-reused-run-dir-is-kept
   covers:
   - D-184
+- name: test:session-venv-owner-pid-file-not-regular-is-unjudgeable
+  covers:
+  - D-184
 - name: test:session-venv-removal-failure-falls-back-to-clone
   covers:
   - D-184
 - name: test:session-venv-scan-bound-falls-back-to-clone
+  covers:
+  - D-184
+- name: test:session-venv-stat-error-falls-back-to-clone
+  covers:
+  - D-184
+- name: test:session-venv-too-many-owners-is-unjudgeable
+  covers:
+  - D-184
+- name: test:session-venv-unreadable-lib-falls-back-to-clone
   covers:
   - D-184
 - name: test:silent-limit-follows-pending-bash-timeout
