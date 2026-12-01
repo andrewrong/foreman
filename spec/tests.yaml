@@ -150,6 +150,9 @@ tests:
 - name: test:ci-workflows-gate
   covers:
   - D-171
+- name: test:cleaner-removes-only-in-sessions
+  covers:
+  - D-179
 - name: test:config-defaults-generated
   covers:
   - D-074
@@ -734,6 +737,16 @@ tests:
 - name: test:reconcile-dropped-cleanup
   covers:
   - state-machine:state-machine
+- name: test:reconcile-merged-session-cleanup
+  covers:
+  - D-179
+  - state-machine:state-machine
+- name: test:reconcile-merged-session-cleanup-bounded
+  covers:
+  - D-179
+- name: test:reconcile-merged-session-cleanup-retries
+  covers:
+  - D-179
 - name: test:red-base-allows-base-fix-merge
   covers:
   - D-067
@@ -966,6 +979,9 @@ tests:
 - name: test:session-repo-no-upstream
   covers:
   - D-050
+- name: test:session-repo-recreated-after-release
+  covers:
+  - D-179
 - name: test:session-toolchain-from-mise
   covers:
   - D-085

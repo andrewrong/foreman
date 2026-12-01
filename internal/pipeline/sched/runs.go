@@ -56,9 +56,10 @@ func nullIfEmpty(s string) any {
 }
 
 // ensureSessionRepo creates the requirement's session repo from the mirror on
-// first use (D-045) and records it.
+// first use (D-045) and records it. A repository released after the merge
+// (D-179) is gone: work that comes back creates a new one.
 func (s *Scheduler) ensureSessionRepo(ctx context.Context, req reqRow) (string, error) {
-	if req.SessionRepo != "" {
+	if req.SessionRepo != "" && req.SessionRepoState != "released" {
 		return req.SessionRepo, nil
 	}
 	p, err := s.pjOf(req.ID)
