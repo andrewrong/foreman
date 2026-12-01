@@ -945,6 +945,7 @@ tests:
 - name: test:run-env-sets-uv-link-mode-only-for-linked-farm
   covers:
   - D-178
+  - D-184
 - name: test:run-start-logged-after-launch
   covers:
   - D-151
@@ -1041,9 +1042,42 @@ tests:
 - name: test:session-repo-recreated-after-release
   covers:
   - D-179
+- name: test:session-run-links-uv-cache-and-drops-foreign-farm-venv
+  covers:
+  - D-184
 - name: test:session-toolchain-from-mise
   covers:
   - D-085
+- name: test:session-venv-kept-when-no-foreign-farm-link
+  covers:
+  - D-184
+- name: test:session-venv-mixed-farm-is-dropped
+  covers:
+  - D-184
+- name: test:session-venv-of-live-run-is-kept-and-run-clones
+  covers:
+  - D-184
+- name: test:session-venv-of-reused-run-dir-is-kept
+  covers:
+  - D-184
+- name: test:session-venv-owner-pid-file-not-regular-is-unjudgeable
+  covers:
+  - D-184
+- name: test:session-venv-removal-failure-falls-back-to-clone
+  covers:
+  - D-184
+- name: test:session-venv-scan-bound-falls-back-to-clone
+  covers:
+  - D-184
+- name: test:session-venv-stat-error-falls-back-to-clone
+  covers:
+  - D-184
+- name: test:session-venv-too-many-owners-is-unjudgeable
+  covers:
+  - D-184
+- name: test:session-venv-unreadable-lib-falls-back-to-clone
+  covers:
+  - D-184
 - name: test:silent-limit-follows-pending-bash-timeout
   covers:
   - D-141
