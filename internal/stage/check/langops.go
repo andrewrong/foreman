@@ -46,10 +46,11 @@ func LangWarms(ps []model.Profile, src string) []launch.LangWarm {
 // BaseRequest is the OB-13 run of one language.
 type BaseRequest struct {
 	Head string
-	// RunDir is the directory the run's files go to; "-<lang>" is added.
-	RunDir   string
-	Profile  model.Profile
-	Override map[string]model.ProfileOverride
+	// Home is FOREMAN_HOME and Project the project's name; the run's files go
+	// to HealthRunDir(Home, Project, language).
+	Home, Project string
+	Profile       model.Profile
+	Override      map[string]model.ProfileOverride
 	// Mise are the tools mise.toml declares.
 	Mise map[string]bool
 }
@@ -70,8 +71,8 @@ func BaseLang(ctx context.Context, env Env, req BaseRequest) model.LangBase {
 	if err := env.Integ.SyncFromMirror(ctx); err != nil {
 		return model.LangBase{Detail: "未能运行：" + err.Error()}
 	}
-	dir := req.RunDir + "-" + p.Lang
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	dir, err := HealthRunDir(req.Home, req.Project, p.Lang)
+	if err != nil {
 		return model.LangBase{Detail: "未能运行：" + err.Error()}
 	}
 	h, err := RunHealth(ctx, env, HealthRequest{RunID: "hc", Head: req.Head, RunDir: dir,
@@ -83,4 +84,18 @@ func BaseLang(ctx context.Context, env Env, req BaseRequest) model.LangBase {
 		return model.LangBase{OK: true, Detail: fmt.Sprintf("在 %.12s 通过", req.Head)}
 	}
 	return model.LangBase{Detail: strings.TrimSpace(strings.Join(h.Command, " ") + " " + h.Detail)}
+}
+
+// HealthRunDir is the run directory of a health check (lang "") or of the base
+// run of one language of a project. It is the short directory under /tmp that
+// launch.EnsureShortTmp makes for the logical path <home>/health/<project>[/<lang>]
+// (RunTmp is a unix socket path, limited to 70 bytes after symlinks, so a path
+// built from the home and the names cannot be used): its length does not depend
+// on the home, project or language, and each (project, lang) has its own.
+func HealthRunDir(home, project, lang string) (string, error) {
+	logical := filepath.Join(home, "health", project)
+	if lang != "" {
+		logical = filepath.Join(logical, lang)
+	}
+	return launch.EnsureShortTmp("hl", logical)
 }

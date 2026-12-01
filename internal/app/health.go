@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"github.com/andrewrong/foreman/internal/app/stages"
 	"io"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
@@ -90,14 +88,15 @@ func short12(sha string) string {
 }
 
 // newHealthRunner builds the run function of a project: the check stage's
-// sandbox environment, a clean checkout of the head in <home>/health/<project>.
+// sandbox environment, a clean checkout of the head in the short run directory
+// of <home>/health/<project> (stagecheck.HealthRunDir).
 func newHealthRunner(home, project string, p *Project, c stages.Check) func(context.Context, string) (stagecheck.Health, error) {
 	return func(ctx context.Context, sha string) (stagecheck.Health, error) {
 		if err := p.Integ.SyncFromMirror(ctx); err != nil {
 			return stagecheck.Health{}, fmt.Errorf("sync integration dir: %w", err)
 		}
-		dir := filepath.Join(home, "health", project)
-		if err := os.MkdirAll(dir, 0o700); err != nil {
+		dir, err := stagecheck.HealthRunDir(home, project, "")
+		if err != nil {
 			return stagecheck.Health{}, err
 		}
 		return stagecheck.RunHealth(ctx, c.Env(), stagecheck.HealthRequest{RunID: healthRunID, Head: sha, RunDir: dir, Commands: c.L0})

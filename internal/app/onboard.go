@@ -161,7 +161,7 @@ func langProbe(cfg Config, m *session.Mirror, p *Project, tracked string) recove
 	pr.WarmNotes = func() map[string]string { return launch.WarmNotes(p.CacheDir) }
 	pr.GoBase = p.goBase
 	pr.Base = func(ctx context.Context, sha string, lp model.Profile, mise map[string]bool) (model.LangBase, bool) {
-		req := stagecheck.BaseRequest{Head: sha, RunDir: filepath.Join(cfg.Home, "health", cfg.Project), Profile: lp, Override: p.override, Mise: mise}
+		req := stagecheck.BaseRequest{Head: sha, Home: cfg.Home, Project: cfg.Project, Profile: lp, Override: p.override, Mise: mise}
 		return stagecheck.BaseLang(ctx, p.checkEnv, req), true
 	}
 	return pr
