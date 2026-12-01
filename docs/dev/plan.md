@@ -51,10 +51,10 @@ foreman 管被管项目；foreman 自己由开发会话方式修改（分支 →
 - spec 测试缺口（`ruby tools/testtrace.rb` 的 not_in_code）：
   - 未做：acceptance-executed-in-check、context-hides-superseded-discoveries、feedback-report-generated、nightly-flaky-rerun。
   - 部分做：context-pack-lists-resources、guardrail-reviewer-metric-split、project-not-served-until-onboarded。
-  - 已取代或推迟，测试名待 owner 决定是否退役：access-request-routing、digest-redacts-local-terms、guardrail-improve-evidence、web-no-github-import。
+  - 已取代或推迟的四个测试名（access-request-routing、digest-redacts-local-terms、guardrail-improve-evidence、web-no-github-import）已由 D-185 退役。
   - 数据库自动备份已做（每小时，保留 7 份，D-047 ②）。
 - sandbox.read_paths 空列表被当作未设置（D-085 后工具链来自 mise，空列表应合法）。
-- 接入检查：OB-7 已满足（两个仓库都有密钥扫描 workflow）；optdesk 的 mise.toml 是否声明 uv（OB-9，未声明则 python L0 跳过）无法从本仓库核对，以 `foreman onboard optdesk` 的结果为准。
+- 接入检查：OB-7 已满足（两个仓库都有密钥扫描 workflow）；OB-9 已满足（2026-12-02 核对，optdesk 的 mise.toml 声明了 uv）。
 - 被管项目文档与代码脱节：评审抓到过（R-6、R-7）；D-143 只覆盖 foreman 自身的文档。
 
 ## 历史
