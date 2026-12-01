@@ -105,7 +105,7 @@ effects:   # 每个 effect 的数据库写入（TX-1：Transition 的同一事�
   - { name: "fix_step_l1",              writes: "D-156：步骤级救援 retry（S21）时，integrate 步骤若有未关闭的 check finding 且没有进行中的 fix 步骤，插入 fix 步骤（同 fix_held_l1），本步骤记 waiting/fix 而不是回到 check" }
   - { name: "req_hold:<hold>[:<H 项>]", writes: "E-REQ.hold=<hold>；owner 时同时插入 E-ASK(H 项, subject=当前步骤, cause_counter=该行守卫中 at_cap 的计数, status=open)；foreman 时不派发会话、不耗任何重试计数，询问由表 B 的 foreman_trigger 行创建（D-138 ②）" }
   - { name: "record_foreman_defect",    writes: "E-REQ.foreman_defect = {reason, evidence, workaround, signature, resumed=false, count+1, again}：来自事件的 foreman_defect 载荷，或（失败签名重复触发时）沿用上一次的载荷；signature 为需求最近一次检查失败的签名（没有则取 reason 的签名）；again = 上一次已被自动恢复且签名相同；同时把结构化询问（类别 F，选项 wait / drop，有绕过办法时再加 workaround）写入随后的 create_owner_ask" }
-  - { name: "mark_foreman_resumed",     writes: "E-REQ.foreman_defect.resumed = true（下一次同一失败签名重复时 repeat=held）" }
+  - { name: "mark_foreman_resumed",     writes: "E-REQ.foreman_defect.resumed = true（下一次同一失败签名重复时 repeat=held）；并向该需求 waiting(hold) 的 build、find_cause、fix 步骤的 guidance 写入提示：新版本已部署，旧 finding 可能已修复，不要据其再报告，工作完整则以 ok 结束使 check 重新运行（D-177）" }
   - { name: "inject_workaround",        writes: "把 E-REQ.foreman_defect.workaround 写入该需求所有 waiting(hold) 步骤的 guidance，下一次 Run 的 context 渲染" }
   - { name: "record_resume_stage",      writes: "E-STEP.resume_stage = 当前 stage（若目标为 queued(X) 经 HOLD-1 改写，则为 X）" }
   - { name: "extend_deadline",          writes: "E-STEP.deadline = now + 该等待原因的 deadline" }
