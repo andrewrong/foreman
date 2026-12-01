@@ -47,6 +47,9 @@ Dir['spec/design/*.yaml', 'spec/guardrails.yaml', 'spec/format-rules.yaml'].sort
   walk.(YAML.load_file(path), File.basename(path, '.yaml'))
 end
 
+# retired test names (D-185): dropped from the result whichever item or design file names them
+names_in(cov['retired_tests']).each { |n| refs.delete(n) }
+
 # A test:/check: name counts as implemented only if a Go test function with the
 # mapped name exists (test:foo-bar / check:foo-bar -> TestFooBar).
 src = Dir['**/*_test.go'].reject { |f| f.start_with?('.claude/') }.map { |f| File.read(f) }.join("\n")

@@ -79,9 +79,6 @@ tests:
 - name: test:access-deadline-holds-with-notice
   covers:
   - D-153
-- name: test:access-request-routing
-  covers:
-  - D-017
 - name: test:add-dependency-in-srt
   covers:
   - D-178
@@ -250,9 +247,6 @@ tests:
 - name: test:digest-lists-technical-holds
   covers:
   - D-144
-- name: test:digest-redacts-local-terms
-  covers:
-  - D-124
 - name: test:digest-redacts-only-secrets
   covers:
   - D-132
@@ -395,9 +389,6 @@ tests:
   - D-061
   - D-063
   - guardrails:GR-1
-- name: test:guardrail-improve-evidence
-  covers:
-  - guardrails:GR-3
 - name: test:guardrail-reviewer-metric-split
   covers:
   - guardrails:GR-2
@@ -1256,26 +1247,22 @@ tests:
 - name: test:warm-writes-an-empty-record-for-a-project-without-dependencies
   covers:
   - D-178
-- name: test:web-no-github-import
-  covers:
-  - D-013
 uncovered_active_items: []
 not_testable_or_v2:
 - 'D-001 (none: 语言选择)'
+- 'D-013 (phase: v2)'
+- 'D-017 (none: access_request 的分级、owner 批准与授予暂不接入（D-116），等第一次真实申请再补测试)'
 - 'D-021 (phase: v2)'
 - 'D-023 (phase: v2)'
 - 'D-028 (none: 交付流程，记录在 docs/reviews/)'
 - 'D-122 (none: 提示词规则，模型行为无法用确定性测试判定；诊断器落地时补测试)'
 - 'D-123 (none: 分类与详略由提示词约束；结构化问题对象（类别字段 A–F、程序校验）作为后续任务)'
+- 'D-185 (none: 本条只退役四个测试名，由 tools/testtrace.rb 生成 spec/tests.yaml 时生效)'
 not_in_code:
 - test:acceptance-executed-in-check
-- test:access-request-routing
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
-- test:digest-redacts-local-terms
 - test:feedback-report-generated
-- test:guardrail-improve-evidence
 - test:guardrail-reviewer-metric-split
 - test:nightly-flaky-rerun
 - test:project-not-served-until-onboarded
-- test:web-no-github-import
