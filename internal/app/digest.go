@@ -77,6 +77,7 @@ func (a *App) SetupDigest(cfg Config, n *notifyRun) (*digest.Digester, error) {
 	}
 	d.Quota = a.quotaWindows
 	d.Docs = a.docsStatus
+	d.Runs = func(ctx context.Context) (string, func(context.Context) error, error) { return a.records.Section(ctx) }
 	d.Waste = turns.DigestFunc(a.Stores.Work, filepath.Join(cfg.Home, "runs-ok")) // D-166
 	return d, nil
 }

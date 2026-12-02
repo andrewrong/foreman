@@ -94,6 +94,7 @@ tests:
 - {"name":"test:digest-lists-technical-holds","covers":["D-144"]}
 - {"name":"test:digest-redacts-only-secrets","covers":["D-132"]}
 - {"name":"test:digest-reports-doc-lag-and-drift","covers":["D-143"]}
+- {"name":"test:digest-reports-run-record-numbers","covers":["D-194"]}
 - {"name":"test:digest-review-counts-by-type","covers":["D-162"]}
 - {"name":"test:digest-waste-line","covers":["D-166"]}
 - {"name":"test:dispatch-failure-does-not-stop-later-candidates","covers":["D-189"]}
@@ -113,6 +114,7 @@ tests:
 - {"name":"test:failure-routing","covers":["D-105"]}
 - {"name":"test:feedback-report-generated","covers":["D-061"]}
 - {"name":"test:finished-requirement-is-not-stalled","covers":["D-172"]}
+- {"name":"test:first-ci-result-persisted","covers":["D-194"]}
 - {"name":"test:fix-step-check-merges-back-and-skips-review","covers":["D-162"]}
 - {"name":"test:fix-step-makes-requirement-multi-step","covers":["D-162"]}
 - {"name":"test:fix-step-merge-conflict-goes-to-coder","covers":["D-162"]}
@@ -278,6 +280,7 @@ tests:
 - {"name":"test:orphan-rescuer-run-is-reclaimed","covers":["D-172"]}
 - {"name":"test:outbound-text-requires-checked","covers":["D-126","D-132"]}
 - {"name":"test:outcome-totality-holes-are-reported","covers":["D-151"]}
+- {"name":"test:owner-actions-leave-traces","covers":["D-194"]}
 - {"name":"test:parked-reminder-repeats","covers":["D-153"]}
 - {"name":"test:pending-deadline-senders-are-listed","covers":["D-151","D-153"]}
 - {"name":"test:permanent-merge-error-frees-slot","covers":["D-193"]}
@@ -390,6 +393,9 @@ tests:
 - {"name":"test:run-config-snapshot","covers":["C-13"]}
 - {"name":"test:run-dir-removed-after-run","covers":["D-086"]}
 - {"name":"test:run-env-sets-uv-link-mode-only-for-linked-farm","covers":["D-178","D-184"]}
+- {"name":"test:run-notes-capped-and-merged","covers":["D-194"]}
+- {"name":"test:run-record-fields","covers":["D-194"]}
+- {"name":"test:run-record-written-once-per-finished-requirement","covers":["D-194"]}
 - {"name":"test:run-start-logged-after-launch","covers":["D-151"]}
 - {"name":"test:running-run-needs-process","covers":["D-148"]}
 - {"name":"test:runs-time-command","covers":["D-186"]}

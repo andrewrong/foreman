@@ -61,6 +61,10 @@ type Digester struct {
 	// hunting for context, foreman housekeeping and the environment (D-166);
 	// nil, or an empty result, adds nothing.
 	Waste func(ctx context.Context, from, to time.Time) string
+	// Runs returns the "需求记录" section (D-194 4) and the function that marks
+	// the notes it shows as reported; Tick runs that after a successful send.
+	// Nil, or an empty text, adds nothing.
+	Runs func(ctx context.Context) (string, func(context.Context) error, error)
 	// Send delivers the text; Quiet reports whether the owner's quiet window is
 	// active at a time (nil: never); Redact replaces lines that must not leave
 	// the machine and says how many (nil: leaves the text alone). An error from
@@ -71,7 +75,8 @@ type Digester struct {
 	// Logf receives failures; the text never contains record content.
 	Logf func(format string, args ...any)
 
-	nextTry time.Time // in memory: do not hammer a failing sender
+	nextTry time.Time                   // in memory: do not hammer a failing sender
+	ackRuns func(context.Context) error // of the last Build: marks its run notes reported
 }
 
 func (d *Digester) logf(format string, args ...any) {
@@ -121,6 +126,12 @@ func (d *Digester) Tick(ctx context.Context) (bool, error) {
 		d.nextTry = now.Add(retryAfter)
 		return false, fmt.Errorf("digest: send: %w", err)
 	}
+	if d.ackRuns != nil {
+		if err := d.ackRuns(ctx); err != nil {
+			d.logf("digest: run notes were sent but not marked reported: %v", err)
+		}
+		d.ackRuns = nil
+	}
 	if err := d.setMeta(ctx, metaLastSent, date); err != nil {
 		return true, fmt.Errorf("digest: sent, but the date was not saved (it may repeat after a restart): %w", err)
 	}
@@ -148,6 +159,16 @@ func (d *Digester) Build(ctx context.Context) (string, error) {
 		today := time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, d.loc())
 		if w := d.Waste(ctx, today.AddDate(0, 0, -1), today); w != "" {
 			extra = "\n轮数\n" + w + extra
+		}
+	}
+	d.ackRuns = nil
+	if d.Runs != nil {
+		rt, ack, err := d.Runs(ctx)
+		if err != nil {
+			d.logf("digest: run records: %v", err)
+		} else if rt != "" {
+			extra += rt
+			d.ackRuns = ack
 		}
 	}
 	text := render(now.In(d.loc()), facts, q, extra)

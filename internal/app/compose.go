@@ -24,6 +24,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/report/digest"
+	"github.com/andrewrong/foreman/internal/report/runrecord"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/resource/history"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
@@ -195,6 +196,8 @@ type App struct {
 	mirrors         session.Refresher //the idle refresh of the project mirrors (D-190)
 	// Digest is the daily digest (D-124 ③); nil when notification is off.
 	Digest *digest.Digester
+	// records writes the run record of finished requirements (D-194).
+	records *runrecord.Recorder
 	// Startup is the list of D-047 check lines (what `foreman status` prints).
 	Startup []recover.Check
 
@@ -291,7 +294,7 @@ func Compose(ctx context.Context, cfg Config) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	app := &App{Stores: stores, Startup: checks}
+	app := &App{Stores: stores, Startup: checks, records: newRunRecorder(stores, cfg)}
 	if err := app.wire(ctx, cfg); err != nil {
 		_ = stores.Close()
 		return nil, err

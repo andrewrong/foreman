@@ -12,6 +12,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/report/runrecord"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -102,6 +103,7 @@ func (a *App) resumeBackoff(ctx context.Context, req string) (string, error) {
 			return "", err
 		}
 	}
+	a.traceOwner(ctx, req, runrecord.ActionResume, "backoff")
 	return fmt.Sprintf("已让 %s 在退避等待的步骤立即重试：%s", req, strings.Join(ids, "、")), nil
 }
 
@@ -132,6 +134,9 @@ func (a *App) Cancel(ctx context.Context, req string) (string, error) {
 		out, err = a.Engine.TransitionReq(ctx, a.Stores.Work, req, state.Event{Name: "owner_drop", DropReason: "cancelled by the development session"})
 		if err == nil && out.Ignored {
 			err = fmt.Errorf("%s 已结束或不接受取消", req)
+		}
+		if err == nil {
+			a.traceOwner(ctx, req, runrecord.ActionCancel, "owner_drop")
 		}
 	}
 	if err != nil {
