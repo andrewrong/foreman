@@ -45,6 +45,9 @@ type strictAPI struct {
 	faults   []fault // consumed one per sendMessage
 	times    []time.Time
 	lastSend time.Time
+	// latency is how long each request takes to arrive, consumed one per
+	// sendMessage: the fake clock moves by it before the request is judged.
+	latency []time.Duration
 }
 
 func newStrictAPI(t *testing.T, clk clock.Clock) *strictAPI {
@@ -93,6 +96,12 @@ func (f *strictAPI) handle(w http.ResponseWriter, r *http.Request) {
 func (f *strictAPI) judge(in map[string]any) (code int, desc string, retry int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if len(f.latency) > 0 {
+		if fake, ok := f.clk.(*clock.Fake); ok {
+			fake.Advance(f.latency[0])
+		}
+		f.latency = f.latency[1:]
+	}
 	now := f.clk.Now()
 	f.times = append(f.times, now)
 	tooFast := !f.lastSend.IsZero() && now.Sub(f.lastSend) < time.Second
@@ -381,6 +390,42 @@ func TestTelegramSendsArePaced(t *testing.T) {
 		if gap := b.api.times[i].Sub(b.api.times[i-1]); gap < time.Second {
 			t.Errorf("messages %d and %d only %v apart", i, i+1, gap)
 		}
+	}
+}
+
+// The interval counts from the answer: a request that took long to arrive must
+// not let the next one arrive less than a second after it (Telegram counts
+// arrival times, not the moments the sender started).
+func TestTelegramPacingFollowsArrivalNotStart(t *testing.T) {
+	b := newBoundary(t)
+	b.api.latency = []time.Duration{900 * time.Millisecond}
+	// The first send needs no pacing and so no clock help; the second waits on a
+	// timer, which the clock is moved to exactly (AdvanceToNext), never past.
+	if err := b.tg.SendText(context.Background(), b.text("first")); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- b.tg.SendText(context.Background(), b.text("second")) }()
+	ctx, cancel := context.WithTimeout(context.Background(), testWait)
+	defer cancel()
+	for waiting := true; waiting; {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+			waiting = false
+		case <-ctx.Done():
+			t.Fatal("send did not finish")
+		default:
+			b.clk.AdvanceToNext(2 * time.Second)
+			runtime.Gosched()
+		}
+	}
+	b.api.mu.Lock()
+	defer b.api.mu.Unlock()
+	if len(b.api.times) != 2 || len(b.api.rejected) != 0 {
+		t.Fatalf("%d requests for 2 messages, refused: %v", len(b.api.times), b.api.rejected)
 	}
 }
 

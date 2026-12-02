@@ -189,6 +189,10 @@ func (n *Notifier) sendOne(ctx context.Context, p *bot.SendMessageParams) error 
 			return err
 		}
 		_, err := n.bot.SendMessage(ctx, p)
+		// The interval runs from the answer, not from the start of the request: Telegram
+		// counts the moment the request arrives, which lies somewhere inside the call,
+		// so a stamp taken before it could let the next request arrive early.
+		n.last = n.clk().Now()
 		if err == nil {
 			return nil
 		}
@@ -241,7 +245,7 @@ func (n *Notifier) permanent(err error) error {
 	return fmt.Errorf("%w: %s", ask.ErrPermanent, err.Error())
 }
 
-// pace holds a send back until minInterval has passed since the last one
+// pace holds a send back until minInterval has passed since the last answer
 // (Telegram allows about one message per second to a chat).
 func (n *Notifier) pace(ctx context.Context) error {
 	if n.last != (time.Time{}) {
@@ -251,7 +255,6 @@ func (n *Notifier) pace(ctx context.Context) error {
 			}
 		}
 	}
-	n.last = n.clk().Now()
 	return nil
 }
 

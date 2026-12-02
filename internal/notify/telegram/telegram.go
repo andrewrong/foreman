@@ -67,7 +67,7 @@ type Notifier struct {
 	lastPerm string
 
 	sendMu sync.Mutex // one send sequence at a time: order and pacing
-	last   time.Time  // start of the last send attempt (guarded by sendMu)
+	last   time.Time  // end of the last send attempt (guarded by sendMu)
 }
 
 func (n *Notifier) clk() clock.Clock {
