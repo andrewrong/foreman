@@ -33,7 +33,7 @@ config:   # owner 直接改
     item: "线上只读工具开关与限额（prod.sql_ro 启用、行数上限）"
     file: projects/<p>.toml
   - id: CF-12
-    item: "每个项目的 L0 预算：时长、GOMAXPROCS、内存（默认 120s / 2 / 2GB，D-049 ④）"
+    item: "每个项目的 L0 预算：单条 L0 命令的时限、GOMAXPROCS（默认 120s / 2，D-195；内存上限已删）"
     file: "projects/<p>.toml"
     secret: false
   - id: CF-08
@@ -168,9 +168,8 @@ keys:
   - { key: service,                                   file: projects/<p>.toml, type: table_list, default: "unset", source: CF-01 }
   - { key: database,                                  file: projects/<p>.toml, type: table_list, default: "unset", source: CF-01 }
   - { key: pii_mask,                                  file: projects/<p>.toml, type: string_list, default: "unset", source: CF-01 }
-  - { key: l0_budget.timeout,                         file: projects/<p>.toml, type: duration, default: "120s", source: CF-12 }
+  - { key: l0_budget.timeout,                         file: projects/<p>.toml, type: duration, default: "120s", source: CF-12, note: "单条 L0 命令的时限，注入时钟计时，到点杀整个进程组，结果为 infra（D-195）" }
   - { key: l0_budget.gomaxprocs,                      file: projects/<p>.toml, type: int,      default: "2",    source: CF-12 }
-  - { key: l0_budget.memory_mb,                       file: projects/<p>.toml, type: int,      default: "2048", source: CF-12 }
   - { key: access.r1_declared,                        file: projects/<p>.toml, type: string_list, default: "unset", source: CF-06 }
   - { key: access.r2_approved,                        file: projects/<p>.toml, type: string_list, default: "unset", source: CF-06 }
   - { key: access.local_bind,                         file: projects/<p>.toml, type: bool,   default: "false", source: D-103, note: "会话与 L0 允许绑定本机回环端口（项目测试起本地服务时需要）" }

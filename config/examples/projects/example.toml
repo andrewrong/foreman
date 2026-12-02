@@ -49,7 +49,6 @@ path = "/srv/example/data/example.db"      # no credentials in locators
 [l0_budget]                                # CF-12
 timeout = "120s"
 gomaxprocs = 2
-memory_mb = 2048
 
 [access]                                   # CF-06
 r1_declared = ["dev-db"]

@@ -12,7 +12,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
@@ -56,6 +58,12 @@ type Env struct {
 	// P2, P3, P4 and the owner's terms list over every commit of the step.
 	// Required: a zero Gate fails every check.
 	Gate privguard.PushGate
+	// L0Timeout is l0_budget.timeout (CF-12, D-195): the longest one L0 command
+	// may run. A command over it is killed with its whole process group and the
+	// check ends as infra "timed out". Zero means no limit (tests, and callers
+	// without a project budget). Clock times it; nil is the real clock.
+	L0Timeout time.Duration
+	Clock     clock.Clock
 }
 
 // DefaultForbidden is guardrail G-05: the PAT has no workflows permission
@@ -271,8 +279,14 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 			*r.Failed = shown
 		}
 		// The project's CPU budget reaches L0 through the policy (GOMAXPROCS, CF-12).
-		exit, err := env.Launcher.Run(ctx, pol, argv, launch.IO{Stdout: &log, Stderr: &log, Nice: r.Nice, Dir: st.dir, ExtraEnv: baseEnv(r.Base), SkipIfLinked: st.prepare})
+		cctx, stop := commandContext(ctx, env)
+		exit, err := env.Launcher.Run(cctx, pol, argv, launch.IO{Stdout: &log, Stderr: &log, Nice: r.Nice, Dir: st.dir, ExtraEnv: baseEnv(r.Base), SkipIfLinked: st.prepare})
+		timedOut := ctx.Err() == nil && context.Cause(cctx) == context.DeadlineExceeded
+		stop()
 		switch {
+		case timedOut: // D-195: the launcher killed the process group when cctx ended
+			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(privguard.Redact(log.String())),
+				Detail: fmt.Sprintf("L0 command %q timed out after %s (l0_budget.timeout)", shown[0], env.L0Timeout)}, nil
 		case err != nil:
 			return model.Event{Name: model.EventInfra, Head: head, Detail: fmt.Sprintf("L0 command %q: %v", shown[0], err)}, nil
 		case exit.Signaled:
@@ -298,6 +312,19 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		}
 	}
 	return model.Event{Name: model.EventCheckPass, Head: head}, nil
+}
+
+// commandContext bounds one L0 command by Env.L0Timeout on the injected clock
+// (D-195); the launcher kills the command's process group when it ends.
+func commandContext(ctx context.Context, env Env) (context.Context, context.CancelFunc) {
+	if env.L0Timeout <= 0 {
+		return ctx, func() {}
+	}
+	clk := env.Clock
+	if clk == nil {
+		clk = clock.Real()
+	}
+	return clock.WithTimeout(ctx, clk, env.L0Timeout)
 }
 
 // failedCommand turns the failure of an L0 command into its event (D-105): an

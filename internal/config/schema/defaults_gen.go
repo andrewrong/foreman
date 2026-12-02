@@ -90,7 +90,6 @@ var keyTable = []keyRow{
 	{"pii_mask", "projects/<p>.toml", "string_list", "unset", "CF-01", ""},
 	{"l0_budget.timeout", "projects/<p>.toml", "duration", "120s", "CF-12", ""},
 	{"l0_budget.gomaxprocs", "projects/<p>.toml", "int", "2", "CF-12", ""},
-	{"l0_budget.memory_mb", "projects/<p>.toml", "int", "2048", "CF-12", ""},
 	{"access.r1_declared", "projects/<p>.toml", "string_list", "unset", "CF-06", ""},
 	{"access.r2_approved", "projects/<p>.toml", "string_list", "unset", "CF-06", ""},
 	{"access.local_bind", "projects/<p>.toml", "bool", "false", "D-103", ""},

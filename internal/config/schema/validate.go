@@ -202,7 +202,6 @@ func validateProject(file string, p *Project) []error {
 		c.bad("l0_budget.timeout", "%s out of range [1s, 1h]", d)
 	}
 	c.rangeInt("l0_budget.gomaxprocs", b.GoMaxProcs, 1, 64)
-	c.rangeInt("l0_budget.memory_mb", b.MemoryMB, 256, 1_048_576)
 	for _, l := range []struct {
 		k string
 		v []string

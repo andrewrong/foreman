@@ -302,11 +302,11 @@ type PR struct {
 	BodyCheck     []string `toml:"body_check"`      // argv run on the generated body before the PR is sent (D-165)
 }
 
-// L0Budget is CF-12 (default 120s / 2 / 2GB, D-049 ④).
+// L0Budget is CF-12 (default 120s / 2, D-195): the limit of one L0 command and
+// GOMAXPROCS. The memory limit of D-049 was removed by D-195.
 type L0Budget struct {
 	Timeout    Duration `toml:"timeout"`
 	GoMaxProcs int      `toml:"gomaxprocs"`
-	MemoryMB   int      `toml:"memory_mb"`
 }
 
 // Access is CF-06: resource grants. Tier definitions are code (access.yaml).

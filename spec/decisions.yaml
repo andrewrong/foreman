@@ -1332,3 +1332,9 @@ decisions:
     enforced_by: "test:target-branch-starts-and-opens-pr-on-target；test:target-branch-conflict-parent-is-target"
     status: active
     # end D-205
+  - id: D-195
+    date: 2026-12-02
+    statement: "（owner 2026-12-01：“memory 上限删、超时接”；事因：CF-12 的 l0_budget.timeout 有定义、有校验，却从未用于 L0 命令，L0 只受 D-202 的 1 小时整体时限约束；l0_budget.memory_mb 同样只被校验，没有任何代码按它限制内存）D-195 补充 D-049 ④、CF-12 与 D-202，不改其余；被引用的条目不写 amends 字段。① 内存上限删除：D-049 ④ 里 L0 预算的“内存（2GB）”不再成立，配置键 l0_budget.memory_mb、其校验、默认值与示例一并删除；L0 预算只剩 timeout 与 gomaxprocs。项目文件仍写 l0_budget.memory_mb 时配置校验拒绝，错误信息点名该键与 D-195，要求删除，不静默忽略。② 时限接通：l0_budget.timeout（默认 120s，范围 1s 到 1h）是单条 L0 命令的时限，由 check 阶段按项目配置用注入时钟计时；到点取消该命令的 context，由启动器杀掉其整个进程组（D-091），检查以 infra 事件结束，detail 为“L0 command <命令> timed out after <时限> (l0_budget.timeout)”，并带到点前的日志尾部；它与命令被信号杀死走同一条既有失败分类，不算代码失败。③ D-202 的整个检查 1 小时时限（checkTimeout）不变，是所有命令之上的外层兜底；外层先到时仍按 D-202 ② 处理。④ 健康检查（D-104）与基线运行共用同一 L0 执行，受同一时限约束。⑤ 已知缺口：项目的 prepare/warm 步骤不在单条命令时限内，沿用外层 1 小时。"
+    enforced_by: "test:l0-command-timeout-kills-and-reports；test:l0-command-within-timeout-passes；test:l0-memory-limit-rejected"
+    status: active
+    # end D-195
