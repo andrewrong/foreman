@@ -273,6 +273,16 @@ func (h *Health) Lines() []string {
 	return append(out, "  该项目暂停派发新的 code 会话，下次体检通过后恢复")
 }
 
+// RecordAt returns the last verdict only when it is of head sha under the
+// current settings; the record of an older head says nothing about sha (D-201).
+func (h *Health) RecordAt(sha string) (HealthRecord, bool) {
+	r := h.Last()
+	if r == nil || r.Head != sha || r.Config != h.Config {
+		return HealthRecord{}, false
+	}
+	return *r, true
+}
+
 // Last returns a copy of the last verdict; nil when the project was never checked.
 func (h *Health) Last() *HealthRecord {
 	h.mu.Lock()

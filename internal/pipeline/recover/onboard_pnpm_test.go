@@ -66,6 +66,35 @@ func TestOnboardingFlagsUndeclaredPnpm(t *testing.T) {
 	}
 }
 
+// test:onboarding-go-base-is-fresh (D-201, OB-13): when the project health has
+// no verdict of the checked head, OB-13 runs the base L0 of go on that head and
+// reports that run, not an older record.
+func TestOnboardingGoBaseIsFresh(t *testing.T) {
+	t.Parallel()
+	tree := &fakeTree{heads: map[string]string{"default": "newhead"}, files: map[string]map[string]string{
+		"newhead": {"go.mod": "module x\n", "a.go": "package x\n", "mise.toml": "x"}}}
+	var ran []string
+	p := LangProbe{Tree: tree,
+		Profiles:  []model.Profile{{Lang: "go", Markers: []string{"go.mod"}, Exts: []string{".go"}, Tools: []string{"go"}}},
+		ParseMise: func(string) map[string]bool { return map[string]bool{"go": true} },
+		CacheWarm: func(string) bool { return false }, WarmNotes: func() map[string]string { return nil },
+		GoBase: func(sha string) (model.LangBase, bool) { // the health record is of an older head
+			return model.LangBase{}, sha == "oldhead"
+		},
+		Base: func(_ context.Context, sha string, _ model.Profile, _ map[string]bool) (model.LangBase, bool) {
+			ran = append(ran, sha)
+			return model.LangBase{OK: true, Detail: "在 " + sha + " 通过"}, true
+		}}
+	f, err := p.Facts(context.Background(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := byID(LangResults(f, false))["OB-13"]
+	if len(ran) != 1 || ran[0] != "newhead" || r.Status != ObPass || !strings.Contains(r.Detail, "newhead") {
+		t.Errorf("ran %v, OB-13 %+v: want a fresh go run on newhead", ran, r)
+	}
+}
+
 // test:onboarding-detects-languages-on-tracked-branch (D-149, OB-18): a probe
 // with Head set reads that commit, not the mirror's default branch.
 func TestOnboardingDetectsLanguagesOnTrackedBranch(t *testing.T) {

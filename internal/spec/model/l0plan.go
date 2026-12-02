@@ -3,6 +3,7 @@ package model
 import (
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -96,12 +97,21 @@ func PlanL0(s L0Spec) []L0Root {
 	var out []L0Root
 	for _, r := range roots {
 		p, ok := ProfileByLang(s.Profiles, r.Lang)
-		if !ok {
+		if !ok || !s.Override[r.Lang].RootAllowed(r.Dir) {
 			continue
 		}
 		out = append(out, planRoot(s, p, r, roots))
 	}
 	return out
+}
+
+// RootAllowed tells whether the project's [profile.<lang>] roots and
+// exclude_roots (D-201) leave the root directory dir in.
+func (o ProfileOverride) RootAllowed(dir string) bool {
+	if slices.Contains(o.ExcludeRoots, dir) {
+		return false
+	}
+	return len(o.Roots) == 0 || slices.Contains(o.Roots, dir)
 }
 
 func planRoot(s L0Spec, p Profile, r Root, all []Root) L0Root {

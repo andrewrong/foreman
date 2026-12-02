@@ -15,7 +15,7 @@ common:
     - "{base_sha}：默认分支上本步骤所对比的提交（等于 CI 的 PR base sha），任何 L0 命令可用；同一值也在环境变量 FOREMAN_BASE_SHA 里（D-167）"
     - "{pm}：typescript 专用，包管理器，取根下 package.json 的 packageManager 字段，缺省 npm"
   full_run: "改动命中该 profile 的 full_on 或项目配置的 l0_full_on 时，该语言改跑全量命令（full 字段）"
-  override: "项目配置 [profile.<lang>] l0 / full 可替换该语言的命令；旧的顶层 l0（D-100）等价于 [profile.go] l0，保留兼容"
+  override: "项目配置 [profile.<lang>] l0 / full 可替换该语言的命令；旧的顶层 l0（D-100）等价于 [profile.go] l0，保留兼容；[profile.<lang>] roots / exclude_roots 限定或排除该语言的根目录（D-201）"
   tools: "工具版本只来自项目的 mise.toml（D-085）；profile 列出它需要 mise 提供的工具，缺失即 OB-9 不通过"
   sandbox: "L0 在沙箱内运行，网络与会话相同：只放行包仓库与 GitHub 下载落点的主机白名单（D-204，access.yaml R0），不是断网；依赖仍应在预热阶段（联网、不跑项目代码以外的脚本）装入缓存；profile 声明沙箱需读的工具路径与可写的缓存路径"
 

@@ -1320,3 +1320,9 @@ decisions:
     enforced_by: "test:policy-settings-structure"
     status: active
     # end D-204
+  - id: D-201
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：optdesk 只有 pyside/ 下有 mypy 配置，L0 却在 tools/compute-golden 也按 python 根运行，体检一直失败，只能在实盘配置里用 shell 门禁绕开；OB-13 的 go 项曾报告旧提交 56b0bb78 的结果）D-201 补充 D-135（语言 profile 与项目覆盖）与 D-104（项目体检），不改其余；被引用的条目不写 amends 字段。① 项目配置 [profile.<lang>] 增加 roots 与 exclude_roots，值为仓库相对的根目录列表（干净路径，“.” 为仓库根，不得绝对或含 ..）：roots 非空时该语言只跑列出的根，exclude_roots 列出的根不跑，两者都给时排除优先；被排除的根在步骤 L0、项目体检与 OB-13 基线里一律没有命令，改动了它的文件也不触发；只影响命令的规划，识别（OB-18）仍列出该根。② OB-13 的 go 结论只取默认分支当前头提交且设置一致的项目体检记录（healthy 项目一天才复查一次，记录可能是旧提交的）；没有这样的记录时与其他语言一样在沙箱内对当前头提交现跑基线 L0，不再沿用旧记录"
+    enforced_by: "test:l0-excluded-root-runs-nothing；test:onboarding-go-base-is-of-the-checked-head；test:onboarding-go-base-is-fresh；test:project-profile-tables"
+    status: active
+    # end D-201

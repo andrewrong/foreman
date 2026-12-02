@@ -98,6 +98,8 @@ full = [["pnpm", "exec", "tsc"]]
 
 [profile.python]
 l0 = [["pytest", "-q"]]
+roots = ["pyside"]
+exclude_roots = ["tools/golden"]
 `)
 	e, err := Load(home)
 	if err != nil {
@@ -108,11 +110,16 @@ l0 = [["pytest", "-q"]]
 	if ts.L0 == nil || len(*ts.L0) != 0 || ts.Full == nil || py.Full != nil || py.L0 == nil {
 		t.Fatalf("tables %+v", p.Profile)
 	}
+	if ov := ProfileOverrides(p)["python"]; ov.RootAllowed("tools/golden") || !ov.RootAllowed("pyside") || ov.RootAllowed("other") { // D-201
+		t.Errorf("python override %+v", ov)
+	}
 
 	for name, body := range map[string]string{
 		"unknown language": "l0 = [[\"go\", \"test\"]]\n[profile.cobol]\nl0 = [[\"x\"]]\n",
 		"empty argv":       "l0 = [[\"go\", \"test\"]]\n[profile.python]\nl0 = [[]]\n",
 		"both go l0":       "l0 = [[\"go\", \"test\"]]\n[profile.go]\nl0 = [[\"go\", \"vet\"]]\n",
+		"absolute root":    "l0 = [[\"go\", \"test\"]]\n[profile.python]\nexclude_roots = [\"/x\"]\n",
+		"escaping root":    "l0 = [[\"go\", \"test\"]]\n[profile.python]\nroots = [\"../x\"]\n",
 		"unknown key":      "l0 = [[\"go\", \"test\"]]\n[profile.python]\nl1 = [[\"x\"]]\n",
 	} {
 		home := t.TempDir()
