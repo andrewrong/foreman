@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/forge/cache"
@@ -52,8 +53,9 @@ type ProjectConfig struct {
 	L0FullOn                []string
 	Profile                 map[string]model.ProfileOverride // D-135
 	PRBodyMustMatch         []string
-	LocalBind               bool // access.local_bind (D-103)
-	L0MaxProcs              int  // l0_budget.gomaxprocs (CF-12)
+	LocalBind               bool          // access.local_bind (D-103)
+	L0MaxProcs              int           // l0_budget.gomaxprocs (CF-12)
+	L0Timeout               time.Duration // l0_budget.timeout (CF-12, D-195)
 	PRBodyAppend            string
 	PRBodyCheck             []string
 }
@@ -80,7 +82,7 @@ type Project struct {
 // fields.
 func (c Config) projectConfigs() []ProjectConfig {
 	first := ProjectConfig{Name: c.Project, Remote: c.Remote, Repo: c.Repo, RepoPath: c.RepoPath, DefaultBranch: c.DefaultBranch, TargetBranch: c.TargetBranch,
-		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, LocalBind: c.LocalBind, L0MaxProcs: c.L0MaxProcs}
+		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, LocalBind: c.LocalBind, L0MaxProcs: c.L0MaxProcs, L0Timeout: c.L0Timeout}
 	return append([]ProjectConfig{first}, c.More...)
 }
 
@@ -106,7 +108,7 @@ func (c Config) forProject(pc ProjectConfig) Config {
 	c.TargetBranch = pc.TargetBranch
 	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.PRBodyCheck, c.LocalBind = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.PRBodyCheck, pc.LocalBind
 	c.Profile = pc.Profile
-	c.L0MaxProcs = pc.L0MaxProcs
+	c.L0MaxProcs, c.L0Timeout = pc.L0MaxProcs, pc.L0Timeout
 	return c
 }
 
@@ -283,7 +285,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 			Integ: p.Integ, RunExtra: sh.runExtra, OnLaunch: onLaunch, Finish: finish, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules}
 	}
 	check := stages.Check{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,
-		L0: cfg.L0, L0FullOn: cfg.L0FullOn, Profiles: cfg.Profiles, Override: cfg.Profile}
+		L0: cfg.L0, L0FullOn: cfg.L0FullOn, L0Timeout: cfg.L0Timeout, Clock: cfg.Clock, Profiles: cfg.Profiles, Override: cfg.Profile}
 	p.checkEnv = check.Env()
 	p.health = &failure.Health{DB: a.Stores.Global, Clock: cfg.Clock, Project: cfg.Project, Config: failure.HealthConfig(cfg.L0, cfg.LocalBind, cfg.Profiles, cfg.Profile),
 		Head: p.readyHead, Run: newHealthRunner(cfg.Home, cfg.Project, p, check), Enabled: len(cfg.L0) > 0, Issues: a.issues}

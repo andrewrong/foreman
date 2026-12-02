@@ -204,8 +204,11 @@ tests:
 - {"name":"test:killed-run-is-reclaimed-without-restart","covers":["D-163","D-168"]}
 - {"name":"test:l0-affected-packages","covers":["D-100"]}
 - {"name":"test:l0-base-sha-reaches-project-commands","covers":["D-167"]}
+- {"name":"test:l0-command-timeout-kills-and-reports","covers":["D-195"]}
+- {"name":"test:l0-command-within-timeout-passes","covers":["D-195"]}
 - {"name":"test:l0-covers-l1","covers":["D-046","D-055","D-167","state-machine:state-machine"]}
 - {"name":"test:l0-excluded-root-runs-nothing","covers":["D-201"]}
+- {"name":"test:l0-memory-limit-rejected","covers":["D-195"]}
 - {"name":"test:l0-project-command-failure-fails-check","covers":["D-167"]}
 - {"name":"test:l0-runs-only-touched-languages","covers":["D-135"]}
 - {"name":"test:l0-runs-outside-integration-dir","covers":["D-072"]}

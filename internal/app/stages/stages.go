@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
+
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/harness/api"
@@ -353,6 +355,8 @@ type Check struct {
 	Forbidden    []string
 	L0           [][]string
 	L0FullOn     []string
+	L0Timeout    time.Duration                    // l0_budget.timeout: the limit of one L0 command (D-195)
+	Clock        clock.Clock                      // times L0Timeout
 	Profiles     []model.Profile                  // D-135; nil: l0 runs as configured
 	Override     map[string]model.ProfileOverride // [profile.<lang>] and the legacy l0 as [profile.go] l0
 	Routing      stagecheck.Routing               // D-105; nil in tests
@@ -362,7 +366,7 @@ type Check struct {
 }
 
 func (c Check) Env() stagecheck.Env {
-	return stagecheck.Env{Integ: c.Integ, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden}
+	return stagecheck.Env{Integ: c.Integ, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock}
 }
 
 func (c Check) Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {
@@ -375,7 +379,7 @@ func (c Check) Run(ctx context.Context, job sched.CheckJob) (model.Event, error)
 }
 
 func (c Check) l0Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {
-	return stagecheck.Run(ctx, stagecheck.Env{Integ: c.Integ, Mirror: c.Mirror, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, Gate: privguard.PushGate{TermsPath: c.TermsPath, ProjectTermsPath: c.ProjectTerms}, Routing: c.Routing},
+	return stagecheck.Run(ctx, stagecheck.Env{Integ: c.Integ, Mirror: c.Mirror, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock, Gate: privguard.PushGate{TermsPath: c.TermsPath, ProjectTermsPath: c.ProjectTerms}, Routing: c.Routing},
 		stagecheck.Request{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo, SessionBranch: job.SessionBranch,
 			RunDir: job.RunDir, Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override})
 }

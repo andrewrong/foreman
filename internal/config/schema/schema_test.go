@@ -163,7 +163,7 @@ rows_max = 200
 	if p.Name != "demo" || p.DefaultBranch != "main" || len(p.L0) != 2 || len(p.Services) != 1 {
 		t.Fatalf("project = %+v", p)
 	}
-	if p.L0Budget.Timeout.D() != 90*time.Second || p.L0Budget.GoMaxProcs != 2 || p.L0Budget.MemoryMB != 2048 {
+	if p.L0Budget.Timeout.D() != 90*time.Second || p.L0Budget.GoMaxProcs != 2 {
 		t.Errorf("budget = %+v (only timeout overridden)", p.L0Budget)
 	}
 	if !p.Prod.SQLReadOnly || p.Prod.RowsMax != 200 {
@@ -185,5 +185,17 @@ func TestConfigLoadReportsAllProblems(t *testing.T) {
 		if !strings.Contains(err.Error(), s) {
 			t.Errorf("error lacks %s: %v", s, err)
 		}
+	}
+}
+
+// test:l0-memory-limit-rejected (D-195): the L0 memory limit is gone; a project file that
+// still sets it is refused with a message that names the decision, not silently ignored.
+func TestL0MemoryLimitRejected(t *testing.T) {
+	err := ValidateFile("projects/p.toml", []byte("repo_path = \"/r\"\n[l0_budget]\ntimeout = \"90s\"\nmemory_mb = 2048\n"))
+	if err == nil || !strings.Contains(err.Error(), "l0_budget.memory_mb") || !strings.Contains(err.Error(), "D-195") {
+		t.Fatalf("err = %v, want the removed key named with D-195", err)
+	}
+	if err := ValidateFile("projects/p.toml", []byte("repo_path = \"/r\"\ngithub_repo = \"a/b\"\ndefault_branch = \"main\"\nl0 = [[\"go\", \"test\"]]\n[l0_budget]\ntimeout = \"90s\"\ngomaxprocs = 2\n")); err != nil {
+		t.Fatalf("budget without the memory key rejected: %v", err)
 	}
 }

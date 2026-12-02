@@ -99,6 +99,10 @@ func decodeStrict(rel string, data []byte, v any) []error {
 func undecoded(rel string, md toml.MetaData) []error {
 	var errs []error
 	for _, k := range md.Undecoded() {
+		if k.String() == "l0_budget.memory_mb" {
+			errs = append(errs, fmt.Errorf("%s: key %q was removed by D-195 (L0 has no memory limit); delete it", rel, k.String()))
+			continue
+		}
 		errs = append(errs, fmt.Errorf("%s: unknown key %q", rel, k.String()))
 	}
 	return errs
