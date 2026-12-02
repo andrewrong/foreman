@@ -58,7 +58,7 @@ func TestDecisionsUnionMerge(t *testing.T) {
 		cmd.Dir = dir
 		// A git hook exports GIT_DIR and GIT_INDEX_FILE; without this the test would act on the
 		// repository that runs the hook instead of the scratch one.
-		cmd.Env = append(cleanGitEnv(), "GIT_CONFIG_NOSYSTEM=1")
+		cmd.Env = append(cleanGitEnv(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
