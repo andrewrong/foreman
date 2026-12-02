@@ -1,0 +1,21 @@
+# Per-repo settings for the operator commands of the foreman binary (spec/design/ops.yaml, D-225).
+# Tracked: no absolute paths, hosts or users (C-09). Machine-local values go in .local/ops.toml.
+schema = "foreman.ops/1"
+base = "dev/v1"
+
+[verify]
+gomaxprocs = 2
+always = ["./internal/repocheck/...", "./internal/spec/..."]
+
+[[verify.suite]]
+name = "e2e"
+packages = ["./internal/app/e2e/..."]
+when = ["internal/pipeline", "internal/stage", "internal/harness", "internal/role", "prompts", "internal/app"]
+
+# Checks spec/tests.yaml is not stale; fix with: ruby tools/testtrace.rb --write </dev/null
+[[verify.step]]
+name = "testtrace"
+run = ["ruby", "tools/testtrace.rb", "--check"]
+
+[privacy]
+allow = ".privguard/allow.yaml"
