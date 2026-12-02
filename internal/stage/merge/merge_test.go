@@ -3,6 +3,7 @@ package merge
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -24,6 +25,7 @@ type fake struct {
 	mu        sync.Mutex
 	merged    bool
 	mergeCode int // 0 = success
+	mergeBody string
 	body      map[string]string
 }
 
@@ -39,7 +41,11 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&f.body)
 		if f.mergeCode != 0 {
 			w.WriteHeader(f.mergeCode)
-			_, _ = w.Write([]byte(`{"message":"Head branch was modified"}`))
+			body := f.mergeBody
+			if body == "" {
+				body = `{"message":"Head branch was modified. Review and try the merge again."}`
+			}
+			_, _ = w.Write([]byte(body))
 			return
 		}
 		f.merged = true
@@ -83,11 +89,81 @@ func TestMergeStagePinsHeadAndIsIdempotent(t *testing.T) {
 }
 
 func TestMergeStageConflictBecomesEvent(t *testing.T) {
-	for _, code := range []int{http.StatusConflict, http.StatusMethodNotAllowed} {
-		f := &fake{mergeCode: code}
-		ev, err := Merge(context.Background(), newEnv(t, f), ops.Call{Priority: gate.P2}, 7, "abc123")
-		if err != nil || ev == nil || ev.Name != model.EventMergeConflict {
-			t.Fatalf("status %d: %+v err %v", code, ev, err)
+	f := &fake{mergeCode: http.StatusUnprocessableEntity, mergeBody: `{"message":"merge conflict between base and head"}`}
+	ev, err := Merge(context.Background(), newEnv(t, f), ops.Call{Priority: gate.P2}, 7, "abc123")
+	if err != nil || ev == nil || ev.Name != model.EventMergeConflict {
+		t.Fatalf("%+v err %v", ev, err)
+	}
+}
+
+// test:merge-stage-github-answers (D-196): each answer the merge call can get
+// has one outcome. A moved head or base is looked at again (no event, no fix
+// step); a 405 that waiting cannot clear, a missing PR and a refused credential
+// go to the owner in Chinese; a transient failure is returned as an error.
+func TestMergeStageGithubAnswers(t *testing.T) {
+	const (
+		wait   = "wait"
+		owner  = "owner"
+		failed = "error"
+	)
+	for _, c := range []struct {
+		name string
+		code int
+		body string
+		want string
+	}{
+		{"head modified", 409, `{"message":"Head branch was modified. Review and try the merge again."}`, wait},
+		{"head sha mismatch", 422, `{"message":"expected head sha didn't match current head ref."}`, wait},
+		{"base modified", 405, `{"message":"Base branch was modified. Review and try the merge again."}`, wait},
+		{"not mergeable", 405, `{"message":"Pull Request is not mergeable"}`, wait},
+		{"checks pending", 405, `{"message":"Required status check \"ci\" is expected."}`, wait},
+		{"review required", 405, `{"message":"At least 1 approving review is required by reviewers with write access."}`, owner},
+		{"merge queue", 405, `{"message":"Repository rule violations found: merge queue required"}`, owner},
+		{"bad credentials", 401, `{"message":"Bad credentials"}`, owner},
+		{"permission", 403, `{"message":"Resource not accessible by personal access token"}`, owner},
+		{"missing", 404, `{"message":"Not Found"}`, owner},
+		{"server error", 502, `{"message":"Bad Gateway"}`, failed},
+		{"validation", 422, `{"message":"Validation Failed"}`, failed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := &fake{mergeCode: c.code, mergeBody: c.body}
+			ev, err := Merge(context.Background(), newEnv(t, f), ops.Call{Priority: gate.P2}, 7, "abc123")
+			var act *model.ActionError
+			switch c.want {
+			case wait:
+				if err != nil || ev != nil {
+					t.Fatalf("want a retry, got %+v err %v", ev, err)
+				}
+			case owner:
+				if !errors.As(err, &act) || !containsHan(act.Reason) {
+					t.Fatalf("want an owner-facing Chinese reason, got %+v err %v", ev, err)
+				}
+			default:
+				if err == nil || errors.As(err, &act) {
+					t.Fatalf("want a plain error, got %+v err %v", ev, err)
+				}
+			}
+		})
+	}
+}
+
+// A moved head is a pending wait: bounded by merge_waits through ci_progress at the deadline.
+func TestMergeStageMovedHeadCountsAsWait(t *testing.T) {
+	err := &client.HeadModified{}
+	ev, e := waitOrError(*err, Request{PR: 7, DeadlinePassed: true})
+	if e != nil || ev == nil || ev.Name != model.EventCIProgress {
+		t.Fatalf("%+v %v", ev, e)
+	}
+	if ev, e = waitOrError(*err, Request{PR: 7}); e != nil || ev != nil {
+		t.Fatalf("before the deadline: %+v %v", ev, e)
+	}
+}
+
+func containsHan(s string) bool {
+	for _, r := range s {
+		if r >= 0x4e00 && r <= 0x9fff {
+			return true
 		}
 	}
+	return false
 }

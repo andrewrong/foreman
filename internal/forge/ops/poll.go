@@ -58,7 +58,7 @@ func (o *Ops) Poll(ctx context.Context, call Call, in PollInput) (PollResult, er
 		}
 		res.Details[p.Number] = PRDetail{PR: full, Checks: checks}
 	}
-	runs, err := o.RunsList(ctx, call, in.Repo, RunsFilter{Branch: in.BaseBranch, Event: "push", PerPage: 1})
+	runs, err := o.RunsList(ctx, call, in.Repo, RunsFilter{Branch: in.BaseBranch, Event: "push", PerPage: 1, Limit: 1})
 	if err != nil {
 		return res, err
 	}

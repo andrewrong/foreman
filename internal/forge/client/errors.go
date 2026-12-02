@@ -51,6 +51,20 @@ type Unprocessable struct{ Base }
 // Unauthorized is 401 or a 403 that is not a rate limit.
 type Unauthorized struct{ Base }
 
+// HeadModified is a merge or update-branch refused because the PR head is no
+// longer the pinned sha (409 "Head branch was modified", 422 "expected head
+// sha didn't match"): look at the PR again.
+type HeadModified struct{ Base }
+
+// BaseModified is 405 "Base branch was modified": the target moved while the
+// request ran; try again.
+type BaseModified struct{ Base }
+
+// NotMergeable is any other 405 on merge: conflicts, unmet branch protection
+// or rules, a merge method the repository forbids, a merge queue. The message
+// does not say which; the caller reads the PR to tell.
+type NotMergeable struct{ Base }
+
 // Transient is a 5xx or a transport failure; the call may be retried.
 type Transient struct {
 	Base
@@ -111,7 +125,7 @@ func (c *Client) MapError(use Use, err error) error {
 
 func (c *Client) mapStatus(use Use, er *github.ErrorResponse, now time.Time) error {
 	status := statusOf(er.Response)
-	b := Base{Status: status, Message: er.Message}
+	b := Base{Status: status, Message: detailed(er)}
 	switch {
 	case status == http.StatusTooManyRequests: // 429 that is neither header-marked nor a secondary limit
 		reset := now.Add(DefaultSecondaryWait)
@@ -121,6 +135,18 @@ func (c *Client) mapStatus(use Use, er *github.ErrorResponse, now time.Time) err
 		target := meterResource(headerOf(er.Response, "X-RateLimit-Resource"), use.Resource)
 		c.meters.MarkExhausted(target, reset)
 		return RateLimited{Base: b, Resource: target, Reset: reset}
+	case status == http.StatusForbidden && (headerOf(er.Response, "Retry-After") != "" || strings.Contains(strings.ToLower(er.Message), "rate limit")):
+		// go-github recognises a secondary limit by its documentation_url only; a
+		// 403 that names a rate limit or says Retry-After is a wait, not a refused credential.
+		wait := DefaultSecondaryWait
+		if n, err := strconv.Atoi(headerOf(er.Response, "Retry-After")); err == nil && n > 0 {
+			wait = time.Duration(n) * time.Second
+		}
+		c.meters.MarkExhausted(use.Resource, now.Add(wait))
+		if use.Write {
+			c.meters.MarkExhausted(ResWrite, now.Add(wait))
+		}
+		return SecondaryLimited{Base: b, RetryAfter: wait}
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
 		return Unauthorized{b}
 	case status == http.StatusNotFound:
@@ -133,6 +159,19 @@ func (c *Client) mapStatus(use Use, er *github.ErrorResponse, now time.Time) err
 		return Transient{Base: b}
 	}
 	return APIError{b}
+}
+
+// detailed is GitHub's message plus the messages of its error list: a 422
+// "Validation Failed" says what failed only there ("A pull request already
+// exists for ...").
+func detailed(er *github.ErrorResponse) string {
+	out := er.Message
+	for _, e := range er.Errors {
+		if e.Message != "" {
+			out += ": " + e.Message
+		}
+	}
+	return out
 }
 
 func statusOf(r *http.Response) int {

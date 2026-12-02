@@ -2,9 +2,11 @@ package context
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 
+	"github.com/andrewrong/foreman/internal/forge/client"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -69,6 +71,9 @@ func ReadL1(ctx context.Context, env L1Env, r L1Request) (L1Result, error) {
 		return L1Result{State: L1Pass, Event: &model.Event{Name: model.EventL1Pass, Head: r.Head, PR: r.PR, CI: ciTiming(runs)}}, nil
 	case "fail":
 		return readFailure(ctx, env, r)
+	case "action_required":
+		return L1Result{}, model.NeedsAction("CI 的工作流需要人工批准才能运行（GitHub 上显示 action required，常见于外部贡献或受保护的环境）；请在 GitHub 的 Actions 页面批准该运行，之后 foreman 会继续等待 CI",
+			errors.New("l1: a workflow run needs approval in GitHub (action_required)"))
 	}
 	return L1Result{State: L1Pending, Event: pendingEvent(r)}, nil
 }
@@ -114,14 +119,14 @@ func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) 
 				return L1Result{}, err
 			}
 		}
-		for _, run := range runs {
-			if !slices.Contains([]string{"success", "neutral", "skipped"}, run.Conclusion) {
-				if err := env.Ops.RunRerunFailed(ctx, r.Call, env.Repo, run.ID); err != nil {
-					return L1Result{}, err
-				}
-			}
+		refused, err := rerunFailed(ctx, env, r, runs)
+		if err != nil {
+			return L1Result{}, err
 		}
-		return L1Result{State: L1Rerun}, nil
+		if !refused {
+			return L1Result{State: L1Rerun}, nil
+		}
+		// GitHub will not rerun (too old, already running, run gone): the failure stands.
 	}
 	names := failedChecks(r.Checks)
 	if len(names) == 0 { // a workflow that failed without any job
@@ -138,10 +143,37 @@ func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) 
 		LogTail: tail, CI: ciTiming(runs)}}, nil
 }
 
+// rerunFailed reruns the failed jobs of every failed run (OP-09). refused is
+// true when GitHub declined the rerun (422, 409, 404: the run is too old, is
+// running again or is gone); any other error is returned.
+func rerunFailed(ctx context.Context, env L1Env, r L1Request, runs []ops.Run) (refused bool, err error) {
+	for _, run := range runs {
+		if !conclusionFailed(run.Conclusion) {
+			continue
+		}
+		err := env.Ops.RunRerunFailed(ctx, r.Call, env.Repo, run.ID)
+		var un client.Unprocessable
+		var cf client.Conflict
+		var nf client.NotFound
+		switch {
+		case err == nil:
+		case errors.As(err, &un) || errors.As(err, &cf) || errors.As(err, &nf):
+			refused = true
+		default:
+			return false, err
+		}
+	}
+	return refused, nil
+}
+
+// transientConclusion: GitHub ended the job without a verdict on the code
+// (cancelled, or the runner never started), so one rerun is worth a try.
+func transientConclusion(c string) bool { return c == "cancelled" || c == "startup_failure" }
+
 func failedRuns(checks []ops.CheckRun) []ops.CheckRun {
 	var out []ops.CheckRun
 	for _, c := range checks {
-		if c.Status == "completed" && !slices.Contains([]string{"success", "neutral", "skipped"}, c.Conclusion) {
+		if c.Status == "completed" && conclusionFailed(c.Conclusion) {
 			out = append(out, c)
 		}
 	}
@@ -159,8 +191,15 @@ func classify(ctx context.Context, env L1Env, r L1Request, failed []ops.CheckRun
 	var tests []string
 	logs := map[int64]string{}
 	transient := len(failed) > 0
+	if len(failed) == 0 { // a workflow that failed without any job: transient only when GitHub never ran it
+		for _, w := range r.Runs {
+			if conclusionFailed(w.Conclusion) && transientConclusion(w.Conclusion) {
+				transient = true
+			}
+		}
+	}
 	for _, c := range failed {
-		if c.Conclusion == "cancelled" || slices.Contains(baseNames, c.Name) {
+		if transientConclusion(c.Conclusion) || slices.Contains(baseNames, c.Name) {
 			continue
 		}
 		log, err := env.Ops.JobLogs(ctx, r.Call, env.Repo, c.ID)
