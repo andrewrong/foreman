@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
@@ -156,8 +157,17 @@ func runL0Script(ctx context.Context, planPath string, out io.Writer) int {
 	both := io.MultiWriter(out, logf)
 	fmt.Fprint(both, plog.String())
 	var failed []l0Result
+	fixed := map[string]bool{}
 	for _, st := range steps {
 		argv := withBase(st.argv, base)
+		if fix, ok := autofixArgv(argv); ok && !fixed[st.dir+"\x00"+strings.Join(fix, "\x00")] {
+			// The coder's session fixes what golangci-lint can fix itself before
+			// the read-only run; the check stage never does (D-224 1).
+			fixed[st.dir+"\x00"+strings.Join(fix, "\x00")] = true
+			fr := runStep(ctx, req.Repo, st, fix, base, logf)
+			fmt.Fprintf(out, "autofix %s (exit %d)\n", fr.name(), fr.code)
+		}
+		argv = conciseArgv(argv)
 		res := runStep(ctx, req.Repo, st, argv, base, logf)
 		fmt.Fprintf(out, "%s\n", res.line())
 		if res.code != 0 {
@@ -165,8 +175,14 @@ func runL0Script(ctx context.Context, planPath string, out io.Writer) int {
 		}
 	}
 	pass := len(failed) == 0
+	var names []string
+	for _, f := range failed {
+		if k := toolKey(f.argv); !slices.Contains(names, k) {
+			names = append(names, k)
+		}
+	}
 	tree, _ := TreeHash(ctx, req.Repo, req.RunDir) // empty: the gate cannot compare and lets the result through
-	writeState(req.RunDir, L0State{Pass: pass, Tree: tree})
+	writeState(req.RunDir, L0State{Pass: pass, Tree: tree, Failed: names})
 	summary := summarize(failed, len(steps), filepath.Join(req.RunDir, L0CheckLog))
 	_, _ = io.WriteString(logf, summary)
 	_, _ = io.WriteString(out, summary)

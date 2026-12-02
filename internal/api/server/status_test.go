@@ -199,3 +199,20 @@ func TestReqAfterStatusListsPrerequisites(t *testing.T) {
 		t.Errorf("R-p-4 WaitedBy=%v, want none", w)
 	}
 }
+
+// test:status-counts-l0-waivers (D-224 3): Collect counts the l0_waivers of the
+// last 24 hours and leaves older ones out.
+func TestStatusCountsL0Waivers(t *testing.T) {
+	db := newWork(t)
+	now := time.Unix(1_700_000_000, 0)
+	for _, age := range []time.Duration{time.Hour, 23 * time.Hour, 25 * time.Hour} {
+		exec(t, db, `INSERT INTO l0_waivers (run_id, step_id, reason, at) VALUES ('r', 's', 'golangci-lint broke', ?)`, at(now.Add(-age)))
+	}
+	st, err := Collect(context.Background(), db, now, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.L0Waivers != 2 {
+		t.Errorf("L0Waivers = %d, want 2", st.L0Waivers)
+	}
+}

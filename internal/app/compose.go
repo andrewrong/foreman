@@ -134,8 +134,10 @@ type Config struct {
 	// PRLive, when set, gives the current pr table of a project and takes
 	// precedence (D-161).
 	PRBodyAppend string
-	PRBodyCheck  []string
-	PRLive       func(project string) schema.PR
+	// CoderContextFiles is coder.context_files (D-224): repo-relative files put verbatim into the coder context.
+	CoderContextFiles []string
+	PRBodyCheck       []string
+	PRLive            func(project string) schema.PR
 	// CILive gives the project table in force, with its [[ci]] rows (D-192);
 	// nil in unit tests, which then leave the CI kit off.
 	CILive func(project string) schema.Project

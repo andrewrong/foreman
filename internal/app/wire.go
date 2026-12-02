@@ -59,6 +59,7 @@ type ProjectConfig struct {
 	L0Timeout               time.Duration // l0_budget.timeout (CF-12, D-195)
 	PRBodyAppend            string
 	PRBodyCheck             []string
+	CoderContextFiles       []string // coder.context_files (D-224)
 }
 
 // Project is the wired side of one project: its mirror, integration
@@ -83,7 +84,7 @@ type Project struct {
 // fields.
 func (c Config) projectConfigs() []ProjectConfig {
 	first := ProjectConfig{Name: c.Project, Remote: c.Remote, Repo: c.Repo, RepoPath: c.RepoPath, DefaultBranch: c.DefaultBranch, TargetBranch: c.TargetBranch, Share: c.Share,
-		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, LocalBind: c.LocalBind, L0MaxProcs: c.L0MaxProcs, L0Timeout: c.L0Timeout}
+		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, CoderContextFiles: c.CoderContextFiles, LocalBind: c.LocalBind, L0MaxProcs: c.L0MaxProcs, L0Timeout: c.L0Timeout}
 	return append([]ProjectConfig{first}, c.More...)
 }
 
@@ -110,6 +111,7 @@ func (c Config) forProject(pc ProjectConfig) Config {
 	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.PRBodyCheck, c.LocalBind = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.PRBodyCheck, pc.LocalBind
 	c.Profile = pc.Profile
 	c.L0MaxProcs, c.L0Timeout = pc.L0MaxProcs, pc.L0Timeout
+	c.CoderContextFiles = pc.CoderContextFiles
 	return c
 }
 
@@ -288,7 +290,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	}
 	stage := func(prompt string, finish func(context.Context, ctxmd.Env, sched.SessionJob, ctxmd.Request, ctxmd.Result) (model.Event, error)) stages.Session {
 		return stages.Session{Prompt: prompt, Launcher: sh.launcher, Toolchain: cfg.Toolchain, BaseToolchain: baseToolchain, Policy: sessionIn, NewAdapter: sh.newAdapter,
-			Integ: p.Integ, RunExtra: sh.runExtra, OnLaunch: onLaunch, Finish: finish, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules,
+			Integ: p.Integ, RunExtra: sh.runExtra, OnLaunch: onLaunch, Finish: finish, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules, ContextFiles: cfg.CoderContextFiles,
 			L0: &stagecheck.ScriptRequest{Commands: cfg.L0, FullOn: cfg.L0FullOn, Profiles: cfg.Profiles, Override: cfg.Profile}}
 	}
 	check := stages.Check{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,
@@ -313,7 +315,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		Slots:     sched.Slots{REST: client.ResREST, Write: client.ResWrite, Merge: stages.MergeSlot(cfg.Repo)},
 		Forge:     stages.Forge{Ops: a.Ops, Repo: cfg.Repo, Integ: p.Integ},
 		Workspace: stages.Workspace{Git: a.Git, Mirror: p.Mirror, Integ: p.Integ, Ident: sh.session},
-		Code:      failure.AuthWatch{SessionStage: stage(ctxmd.CoderPrompt(), stages.CodeFinish), Project: cfg.Project, B: a.breaker},
+		Code:      failure.AuthWatch{SessionStage: stage(ctxmd.CoderPrompt(), a.recordWaivers(cfg, stages.CodeFinish)), Project: cfg.Project, B: a.breaker},
 		Review:    failure.AuthWatch{SessionStage: reviewStage(stage(ctxmd.ReviewerPrompt(), merger.Finish), cfg.ReviewMaxTurns), Project: cfg.Project, B: a.breaker},
 		Plan:      failure.AuthWatch{SessionStage: stages.NewPlanner(roleStage), Project: cfg.Project, B: a.breaker},
 		Rescue:    failure.AuthWatch{SessionStage: stages.NewRescuer(roleStage), Project: cfg.Project, B: a.breaker},
@@ -403,4 +405,12 @@ func reviewStage(s stages.Session, maxTurns int) stages.Session {
 		s.MaxTurns = maxTurns
 	}
 	return s
+}
+
+// recordWaivers wraps the coder finish so waived L0 scripts are counted (D-224 3).
+func (a *App) recordWaivers(cfg Config, finish func(context.Context, ctxmd.Env, sched.SessionJob, ctxmd.Request, ctxmd.Result) (model.Event, error)) func(context.Context, ctxmd.Env, sched.SessionJob, ctxmd.Request, ctxmd.Result) (model.Event, error) {
+	if a.Stores == nil {
+		return finish
+	}
+	return stages.RecordWaivers(a.Stores.Work, cfg.Clock.Now, finish)
 }

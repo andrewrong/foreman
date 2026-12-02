@@ -164,6 +164,7 @@ keys:
   - { key: tracking_only,                             file: projects/<p>.toml, type: bool,   default: "false", source: D-124, note: "只跟踪项目：foremand 不为它启动会话、不派发、不合并；需求由 foreman req add 创建，提交信息带 Req: <需求 id> trailer" }
   - { key: tracked_branch,                            file: projects/<p>.toml, type: string, default: "unset", source: D-124, note: "tracking_only 时必填：foremand 读取其 git 历史中的 Req trailer" }
   - { key: l0_full_on,                                file: projects/<p>.toml, type: string_list, default: "unset", source: D-100, note: "glob 列表；l0 命令含 {affected_go_packages} 时，改动文件命中其中任一条就改用 ./..." }
+  - { key: coder.context_files,                       file: projects/<p>.toml, type: string_list, default: "unset", source: D-224, note: "仓库内相对路径列表；coder 会话的 context.md 在“Project rules — read before creating packages or adding imports”下原文带上这些文件（每个文件最多约 8 KB，超出只带开头并注明路径；缺失的文件跳过并注明，不报错）。例：[\".go-arch-lint.yml\"]" }
   - { key: pr.body_append,                            file: projects/<p>.toml, type: string,      default: "unset", source: D-101, note: "追加到每个 PR 正文末尾的纯文本" }
   - { key: pr.body_must_match,                        file: projects/<p>.toml, type: string_list, default: "unset", source: D-100, note: "正则列表；开 PR 前正文必须逐条匹配（多行模式）" }
   - { key: pr.body_check,                             file: projects/<p>.toml, type: string_list, default: "unset", source: D-165, note: "argv；开 PR 或更新正文前在需求分支的沙箱检出里运行，正文走 stdin（也在 $FOREMAN_PR_BODY_FILE，另有 $FOREMAN_PR_HEAD、$FOREMAN_PR_BASE），退出码非 0 即不通过：需求停下等 owner（needs_action），不派模型" }
