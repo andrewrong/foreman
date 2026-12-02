@@ -17,7 +17,7 @@ common:
   full_run: "改动命中该 profile 的 full_on 或项目配置的 l0_full_on 时，该语言改跑全量命令（full 字段）"
   override: "项目配置 [profile.<lang>] l0 / full 可替换该语言的命令；旧的顶层 l0（D-100）等价于 [profile.go] l0，保留兼容"
   tools: "工具版本只来自项目的 mise.toml（D-085）；profile 列出它需要 mise 提供的工具，缺失即 OB-9 不通过"
-  sandbox: "L0 在沙箱内断网运行（D-085）；依赖必须在预热阶段（联网、不跑项目代码以外的脚本）装入缓存；profile 声明沙箱需读的工具路径与可写的缓存路径"
+  sandbox: "L0 在沙箱内运行，网络与会话相同：只放行包仓库与 GitHub 下载落点的主机白名单（D-204，access.yaml R0），不是断网；依赖仍应在预热阶段（联网、不跑项目代码以外的脚本）装入缓存；profile 声明沙箱需读的工具路径与可写的缓存路径"
 
 profiles:
   - lang: go

@@ -279,6 +279,7 @@ tests:
 - {"name":"test:planner-run-ends-with-its-hold","covers":["D-172"]}
 - {"name":"test:planted-cache-link-is-replaced-not-filled","covers":["D-178"]}
 - {"name":"test:pnpm-warm-store-serves-offline-install","covers":["D-159"]}
+- {"name":"test:policy-settings-structure","covers":["D-204"]}
 - {"name":"test:pr-body-check-failure-holds","covers":["D-165"]}
 - {"name":"test:pr-body-check-passes-and-opens","covers":["D-165"]}
 - {"name":"test:pr-body-check-unrunnable-holds","covers":["D-165"]}
