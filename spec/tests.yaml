@@ -663,6 +663,9 @@ tests:
 - name: test:merge-conflict-coder-without-commit-escalates
   covers:
   - D-197
+- name: test:merge-retry-refreshes-stale-base-health
+  covers:
+  - D-163
 - name: test:merges-since-counts-merges-after-the-last-doc-commit
   covers:
   - D-143
