@@ -34,7 +34,7 @@ declaration:
     # 以下是项目自有服务（optdesk）的可选键，D-171；都不写时行为与以前完全一致
     - { key: stop_grace, rule: "新增：停旧进程时 SIGTERM 之后到 SIGKILL 的等待，默认 30s；服务自己的排空更久时（scheduler 30s 排空 + 5s 取消）必须写大于它的值" }
     - { key: busy_exit, rule: "新增：busy_check 哪些退出码表示忙，默认 [75]；其余非 0 仍是检查本身失败" }
-    - { key: busy_max, rule: "新增：自动部署等待服务空闲的上限，默认 12h；自动部署遇忙不在 keeper 循环里等，而是延后重试（见 deploy.defer）；owner 手动部署仍在原地等" }
+    - { key: busy_max, rule: "新增：部署或重启等待服务空闲的上限，默认 1h（D-213）；到期后照常部署并通知 owner，不放弃；busy_check 出错按忙处理；自动部署遇忙不在 keeper 循环里等，而是延后重试（见 deploy.defer）；owner 手动部署与重启仍在原地等" }
     - { key: ci_workflows, rule: "新增：工作流名列表；目标提交上每个工作流的最新一次运行都成功才部署（缺失算未完成）；只能列在目标提交上必定会运行的工作流（带路径过滤的工作流在头提交没改对应路径时没有运行，会被读作缺失而一直等到期）；不写则只有从分支部署的服务（foreman）按 test 工作流判定，其余不看 CI" }
     - { key: migrate, rule: "新增：argv，在构建工作区（已在目标提交、已构建）执行的数据库迁移命令，环境含服务的 env 与 KEEPER_SERVICE/KEEPER_SERVICE_DIR/KEEPER_SECRETS/KEEPER_SHA/KEEPER_WORKSPACE；argv 里的 {sha}、{workspace} 被替换；keeper 不读密钥——命令需要密钥时自己引用 $KEEPER_SECRETS 下的文件；与 deploy_hold_paths 互斥" }
     - { key: migrate_paths, rule: "新增：自上线版本以来这些路径有改动才执行 migrate，默认 [migrations/]；无法判断（还没有上线版本、上线提交不在工作区）按有改动处理" }
@@ -61,7 +61,7 @@ deploy:
     # D-171：一个会等很久的条件不能占住 keeper 的循环（循环同时看护 foremand 与所有服务）
     reasons: "CI 未绿、服务忙（busy_check）、窗口外"
     rule: "自动部署遇到上述任一条件即返回“延后”：写入 <服务目录>/run/pending.json（since、原因、上限），keeper 每分钟重试，期限内条件满足即部署；pending.json 在 keeper 重启后恢复，部署成功、不再需要或到期则删除"
-    limits: "CI 默认 6h；服务忙为 busy_max；窗口外 26h；到期通知 owner“等了多久仍没能部署（原因）”，不再自动重试，下一次合并或 foreman deploy <服务> 重新开始"
+    limits: "CI 默认 6h；服务忙为 busy_max（到期不放弃，照常部署，D-213）；窗口外 26h；其余到期通知 owner“等了多久仍没能部署（原因）”，不再自动重试，下一次合并或 foreman deploy <服务> 重新开始"
     status: "foreman status 对每个服务显示：已上线，或已合并未上线（落后 N 个提交，只在自上线版本以来有命中 deploy_paths 的改动时算）；有延后中的部署时加“部署等待中：原因”；只读本地构建工作区，不联网"
   drain:
     max: "2h"   # 等服务报告 ready 的上限（lifecycle，D-140；取代 D-139）

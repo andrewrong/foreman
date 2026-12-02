@@ -63,6 +63,10 @@ type Deployer struct {
 	built    map[string]string // repo -> commit the workspace was last built at, for share_build
 	migrated map[string]error  // repo@commit -> outcome of its migration (migrate.go)
 	cooldown map[string]time.Time
+	// busyWaits: service -> its running wait for an idle moment; busyWhat
+	// names the action for the owner's notice. Both under mu.
+	busyWaits map[string]*busyWait
+	busyWhat  string
 }
 
 // Result is the outcome for one service.
@@ -128,7 +132,11 @@ func (d *Deployer) Deploy(ctx context.Context, svcs []*services.Service, sha str
 	var out []Result
 	for _, s := range svcs {
 		start := d.Clock.Now()
+		d.busyWhat = "部署 " + short(sha)
 		r := d.one(ctx, s, sha, manual)
+		if !r.Retry {
+			delete(d.busyWaits, s.Name) // the wait ended with this deploy; a deferred one keeps counting
+		}
 		out = append(out, r)
 		if r.Result != ResultSkipped {
 			record(s, r, start, d.Clock.Now())
@@ -308,14 +316,61 @@ func (d *Deployer) build1(ctx context.Context, s *services.Service, sha string) 
 	return nil
 }
 
-// waitIdle runs busy_check until it does not report busy (exit 75).
+// busyWait is one service's wait for an idle moment: when it began and
+// whether busy_max has passed (then the deploy goes on, D-213).
+type busyWait struct {
+	since time.Time
+	over  bool
+}
+
+// busyNow reports whether s is busy and, if so, why the deploy still waits.
+// A busy_check that fails counts as busy (its error is part of why). After
+// busy_max the answer is false, with one notice to the owner. A service the
+// owner stopped runs nothing, so it never waits (D-212).
+func (d *Deployer) busyNow(ctx context.Context, s *services.Service) (bool, string) {
+	if len(s.BusyCheck) == 0 || spec(s).OwnerStopped() {
+		return false, ""
+	}
+	if d.busyWaits == nil {
+		d.busyWaits = map[string]*busyWait{}
+	}
+	busy, err := d.busy(ctx, s)
+	if err == nil && !busy {
+		delete(d.busyWaits, s.Name)
+		return false, ""
+	}
+	w := d.busyWaits[s.Name]
+	if w == nil {
+		w = &busyWait{since: d.Clock.Now()}
+		d.busyWaits[s.Name] = w
+	}
+	if w.over {
+		return false, ""
+	}
+	waited := d.Clock.Now().Sub(w.since)
+	if waited >= s.BusyMax {
+		w.over = true
+		d.notify("服务 %s 忙了 %s，按上限照常%s", s.Name, humanDur(s.BusyMax), d.busyWhat)
+		return false, ""
+	}
+	why := fmt.Sprintf("等空闲（已等 %s，上限 %s）", humanDur(waited), humanDur(s.BusyMax))
+	if err != nil {
+		why += "；" + err.Error()
+	}
+	return true, why
+}
+
+func humanDur(v time.Duration) string {
+	if v >= time.Hour && v%time.Hour == 0 {
+		return fmt.Sprintf("%d 小时", v/time.Hour)
+	}
+	return fmt.Sprintf("%d 分钟", int(v.Minutes()))
+}
+
+// waitIdle waits while busy_check reports busy (or fails), at most busy_max.
 func (d *Deployer) waitIdle(ctx context.Context, s *services.Service) error {
 	for {
-		busy, err := d.busy(ctx, s)
-		if err != nil {
-			return err
-		}
-		if !busy {
+		if busy, _ := d.busyNow(ctx, s); !busy {
 			return nil
 		}
 		if err := d.wait(ctx, BusyEvery); err != nil {

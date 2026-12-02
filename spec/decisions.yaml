@@ -1375,3 +1375,10 @@ decisions:
     enforced_by: "test:deploy-respects-owner-stop"
     status: active
     # end D-212
+  - id: D-213
+    date: 2026-12-02
+    amends: D-171
+    statement: "（owner 2026-12-02：“最多推迟1小时，不要12个小时”；事因：服务忙时部署被无限期或 12 小时推迟，自动部署超时还会被放弃）D-213 补充 D-171（busy_check 与 busy_max），不改其余。服务忙最多推迟一次部署或重启 busy_max，之后照常进行：① busy_max 默认 1 小时（原 12 小时）。② 自动部署、手动部署、回滚、重启：busy_check 报忙就等，从开始等起算至多 busy_max；到期后继续部署或重启（仍然优雅：正常 stop_grace，先 SIGTERM 后 SIGKILL），并向 owner 发一条中文通知“服务 X 忙了 1 小时，按上限照常部署 <rev>”（重启为“照常重启 <rev>”）。自动部署的等待仍写 pending.json、不占 keeper 循环，到期的那次重试照常部署，而不是放弃并通知“不再自动重试”。③ busy_check 出错（非 0 且不是忙的退出码）按忙处理：错误写进延后原因，按正常间隔重试，到 busy_max 后同样继续，不再中止部署。④ 与 D-212：带 owner 停止标记的服务没有在运行的东西，跳过 busy 等待。⑤ 延后中的服务在 foreman status 的“部署等待中”里显示“等空闲（已等 N 分钟，上限 1 小时）”；手动部署的等待不进 status。声明了 lifecycle 的服务不受影响（它的上限是排空期限，D-140）。不引入新依赖。"
+    enforced_by: "test:keeper-busy-max-proceeds"
+    status: active
+    # end D-213

@@ -9,7 +9,7 @@ import (
 
 // Defaults of the optional deploy keys.
 const (
-	DefaultBusyMax        = 12 * time.Hour
+	DefaultBusyMax        = time.Hour
 	DefaultMigrateTimeout = 10 * time.Minute
 	// BusyExitDefault is the busy_check exit code that means "busy".
 	BusyExitDefault = 75
