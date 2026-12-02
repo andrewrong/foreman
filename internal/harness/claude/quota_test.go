@@ -43,6 +43,34 @@ func TestUsageLimitResultIsQuotaOutcome(t *testing.T) {
 	}
 }
 
+// test:claude-quota-and-overload-from-stderr (D-200): a session that died
+// before any result event, leaving only stderr, is still recognised as the
+// usage limit or a retryable API error.
+func TestClaudeQuotaAndOverloadFromStderr(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		name, stderr         string
+		wantQuota, wantRetry bool
+	}{
+		{"usage limit", "Claude AI usage limit reached|1764590400", true, false},
+		{"429", "API Error: status 429 rate_limit_error", true, false},
+		{"529", "API Error: 529 overloaded_error", false, true},
+		{"auth", "Invalid API key · Please run /login", false, false},
+		{"unknown", "exit status 1", false, false},
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "stderr.log"), []byte(c.stderr), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := QuotaEnd(dir, now); ok != c.wantQuota {
+			t.Errorf("%s: QuotaEnd = %v, want %v", c.name, ok, c.wantQuota)
+		}
+		if _, ok := RetryableEnd(dir); ok != c.wantRetry {
+			t.Errorf("%s: RetryableEnd = %v, want %v", c.name, ok, c.wantRetry)
+		}
+	}
+}
+
 // test:usage-limit-reset-time (D-173): the reset clock time is the next
 // occurrence (tomorrow when it already passed today), 12am and 12pm are read
 // right, a message without a time or zone still counts as the limit (zero

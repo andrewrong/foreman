@@ -181,6 +181,12 @@ tests:
 - name: test:ci-workflows-gate
   covers:
   - D-171
+- name: test:classify-session-failure-kinds
+  covers:
+  - D-200
+- name: test:claude-quota-and-overload-from-stderr
+  covers:
+  - D-200
 - name: test:cleaner-removes-only-in-sessions
   covers:
   - D-179
@@ -190,6 +196,9 @@ tests:
 - name: test:coder-session-falls-back-to-base-toolchain
   covers:
   - D-183
+- name: test:collect-keeps-failure-note-and-class
+  covers:
+  - D-200
 - name: test:config-defaults-generated
   covers:
   - D-074
@@ -321,6 +330,9 @@ tests:
 - name: test:failed-run-kept
   covers:
   - D-108
+- name: test:failed-start-keeps-output-tail
+  covers:
+  - D-200
 - name: test:failure-fallback-multi-project
   covers:
   - D-110
@@ -883,6 +895,9 @@ tests:
 - name: test:quota-fallback-default
   covers:
   - D-173
+- name: test:real-session-failures-are-classified
+  covers:
+  - D-200
 - name: test:reconcile-dropped-cleanup
   covers:
   - state-machine:state-machine
@@ -1179,6 +1194,9 @@ tests:
 - name: test:session-context-self-contained
   covers:
   - D-091
+- name: test:session-failure-reaches-run-note
+  covers:
+  - D-200
 - name: test:session-git-config-not-executed
   covers:
   - C-08
@@ -1216,6 +1234,9 @@ tests:
 - name: test:session-run-links-uv-cache-and-drops-foreign-farm-venv
   covers:
   - D-184
+- name: test:session-tail-keeps-end-of-output
+  covers:
+  - D-200
 - name: test:session-toolchain-from-mise
   covers:
   - D-085

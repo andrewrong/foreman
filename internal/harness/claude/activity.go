@@ -134,14 +134,11 @@ func oneLine(s string) string {
 // error: the final result event of stdout.log is an error that
 // api.RetryableAPIError recognises. reason is the error's first line.
 func RetryableEnd(runDir string) (reason string, ok bool) {
-	f, err := os.Open(filepath.Join(runDir, "stdout.log"))
-	if err != nil {
-		return "", false
-	}
-	defer f.Close()
-	sum := api.Collect(ParseStream(f), nil)
-	if sum.Result == nil {
-		return "", false
+	sum := resultOf(runDir)
+	if sum.Result == nil { // the CLI died before its result line: its stderr may name the API error (D-200)
+		tail, _, kind := model.SessionTail(runDir)
+		first, _, _ := strings.Cut(tail, "\n")
+		return first, kind == model.FailOverloaded
 	}
 	return api.RetryableAPIError(*sum.Result)
 }
@@ -151,14 +148,28 @@ func RetryableEnd(runDir string) (reason string, ok bool) {
 // is that error. resetAt is when the limit resets, zero when the message does
 // not say; now resolves a clock time to its next occurrence.
 func QuotaEnd(runDir string, now time.Time) (resetAt time.Time, ok bool) {
+	sum := resultOf(runDir)
+	if sum.Result == nil { // no result line: the CLI's stderr may carry the 429 or the limit text (D-200)
+		tail, _, kind := model.SessionTail(runDir)
+		if at, ok := api.UsageLimit(api.ResultEvent{IsError: true, Text: tail}, now); ok {
+			return at, true
+		}
+		return time.Time{}, kind == model.FailQuota
+	}
+	if at, ok := api.UsageLimit(*sum.Result, now); ok {
+		return at, true
+	}
+	// A 429 or rate_limit_error result is the same wait without a reset time (D-200).
+	return time.Time{}, sum.Result.IsError && model.ClassifyFailure(sum.Result.Text) == model.FailQuota
+}
+
+// resultOf is the summary of the session's stream; empty when stdout.log is
+// missing (a session that died before it wrote anything).
+func resultOf(runDir string) api.Summary {
 	f, err := os.Open(filepath.Join(runDir, "stdout.log"))
 	if err != nil {
-		return time.Time{}, false
+		return api.Summary{}
 	}
 	defer f.Close()
-	sum := api.Collect(ParseStream(f), nil)
-	if sum.Result == nil {
-		return time.Time{}, false
-	}
-	return api.UsageLimit(*sum.Result, now)
+	return api.Collect(ParseStream(f), nil)
 }
