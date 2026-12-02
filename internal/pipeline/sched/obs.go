@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
+	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
@@ -58,6 +59,9 @@ func (s *Scheduler) logRunEnd(runID string, ev model.Event) {
 	level := slog.LevelInfo
 	if outcome != "ok" {
 		level = slog.LevelWarn
+		if ev.Note != "" { // D-200: a failed session's output tail is in the log line too
+			args = append(args, "note", recover.Redact(ev.Note))
+		}
 	}
 	s.d.Log.Log(context.Background(), level, "run end: "+runID+" "+outcome, args...)
 }
