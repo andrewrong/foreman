@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
@@ -48,6 +49,8 @@ type Exec struct {
 	Host  Host
 	// Harness is the harness name recorded on the runs of the model roles.
 	Harness string
+	// MaxTurns is the session turn limit of the coder (the legacy bound).
+	MaxTurns int
 }
 
 // roleOf is the run role of a machine state that has one.
@@ -102,65 +105,143 @@ func (e *Exec) live(ctx context.Context) (ids []string, err error) {
 	return ids, err
 }
 
-func (e *Exec) load(ctx context.Context, id string) (m blueprint.Machine, branch string, deps bool, err error) {
+// view is what one Tick reads of a requirement.
+type view struct {
+	m      blueprint.Machine
+	branch string
+	deps   bool      // every prerequisite merged
+	gone   bool      // some prerequisite will never merge
+	due    time.Time // bp.due_at: when the wait bound of the state ends; zero when none
+}
+
+func (e *Exec) load(ctx context.Context, id string) (v view, err error) {
 	err = e.DB.Read(ctx, func(tx *sql.Tx) error {
 		var e error
-		if m, e = fx.Load(ctx, tx, id); e != nil {
+		if v.m, e = fx.Load(ctx, tx, id); e != nil {
 			return e
 		}
-		if e = tx.QueryRowContext(ctx, `SELECT branch FROM requirements WHERE id = ?`, id).Scan(&branch); e != nil {
+		var due string
+		if e = tx.QueryRowContext(ctx, `SELECT branch, COALESCE(json_extract(bp, '$.due_at'), '') FROM requirements WHERE id = ?`, id).Scan(&v.branch, &due); e != nil {
 			return e
 		}
+		v.due, _ = time.Parse(rows.TimeLayout, due)
 		ps, e := lifecycle.PrereqStates(ctx, tx, id)
-		deps = !slices.ContainsFunc(ps, func(p lifecycle.Prereq) bool { return !p.Satisfied() })
+		v.deps = !slices.ContainsFunc(ps, func(p lifecycle.Prereq) bool { return !p.Satisfied() })
+		v.gone = slices.ContainsFunc(ps, lifecycle.Prereq.Gone)
 		return e
 	})
 	return
 }
 
+// errorsToInfra is how many handler errors in a row (in one state) count as an
+// infra event.
+const errorsToInfra = 3
+
 // step does the one thing the requirement's state asks for.
 func (e *Exec) step(ctx context.Context, id string) (bool, error) {
-	m, branch, deps, err := e.load(ctx, id)
+	v, err := e.load(ctx, id)
 	if err != nil {
 		return false, err
 	}
+	m := v.m
+	if !v.due.IsZero() && !e.Clock.Now().Before(v.due) {
+		return e.deadline(ctx, id, m.State)
+	}
 	switch m.State {
 	case blueprint.Drafted:
-		_, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "draft_valid", Branch: branch})
+		_, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "draft_valid", Branch: v.branch})
 		return true, err
 	case blueprint.Queued:
-		if !deps {
-			return false, nil // stays queued; the deps wait is T4b2's (B04, B10)
+		ok := false
+		if v.deps {
+			if ok, err = e.Host.Acquire(ctx, id); err != nil {
+				return false, err
+			}
 		}
-		ok, err := e.Host.Acquire(ctx, id)
-		if err != nil || !ok {
-			return false, err
-		}
-		out, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "dispatch", DepsDone: true, LeaseOK: true, SessionID: fmt.Sprintf("%s-s%d", id, len(m.SessionIDs)+1)})
-		if err == nil && out.To != blueprint.Coding {
-			err = e.Host.Release(ctx, id) // the cost cap held it back: the slot is not used
+		out, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "dispatch", DepsDone: v.deps, LeaseOK: ok, SessionID: fmt.Sprintf("%s-s%d", id, len(m.SessionIDs)+1)})
+		if err == nil && ok && out.To != blueprint.Coding {
+			err = e.Host.Release(ctx, id) // held back (cost cap) or waiting: the slot is not used
 		}
 		return true, err
+	case blueprint.Waiting:
+		return e.waiting(ctx, id, v)
 	}
 	role, ok := roleOf(m.State)
 	if !ok {
-		return false, nil
+		return false, nil // a hold or a hand-off: only the owner (or the deadline) moves it
 	}
 	runID, err := e.openRun(ctx, id, role)
 	if err != nil {
 		return false, err
 	}
 	ev, err := e.Host.Exec(ctx, id, runID, m.State)
-	if err != nil || ev == nil {
-		return false, err // a handler error is retried next Tick; counting them is T4b2
+	if err != nil {
+		return e.handlerError(ctx, id, runID, role, m.State, err)
 	}
-	return e.finish(ctx, id, runID, role, *ev)
+	if ev == nil {
+		return false, nil
+	}
+	return e.finish(ctx, id, runID, role, m.State, *ev)
+}
+
+// waiting resumes a requirement whose wait ended by itself: its prerequisites
+// merged (or one is gone), or a session slot is free again (B10-B12).
+func (e *Exec) waiting(ctx context.Context, id string, v view) (bool, error) {
+	var ev blueprint.Event
+	switch v.m.Reason {
+	case "deps":
+		switch {
+		case v.gone:
+			ev.Name = "dep_dropped"
+		case v.deps:
+			ev.Name = "deps_done"
+		default:
+			return false, nil
+		}
+	case "quota":
+		ok, err := e.Host.Acquire(ctx, id)
+		if err != nil || !ok {
+			return false, err
+		}
+		ev.Name = "lease_granted"
+	default:
+		return false, nil // infra and access wait for their deadline
+	}
+	_, err := e.Life.Apply(ctx, id, ev)
+	return true, err
+}
+
+// deadline sends the event a passed wait bound means in state.
+func (e *Exec) deadline(ctx context.Context, id, state string) (bool, error) {
+	name := "deadline_passed"
+	if state == blueprint.CIWait {
+		name = "ci_progress" // B64: the CI is still running, the wait is extended
+	}
+	_, err := e.Life.Apply(ctx, id, blueprint.Event{Name: name, Detail: "wait bound of " + state + " passed"})
+	return true, err
+}
+
+// handlerError counts the stage handler's errors in a row in bp.errs (any
+// transition rewrites bp and so clears it); the third becomes an infra event,
+// which backs off and finally hands off (B27 and its siblings).
+func (e *Exec) handlerError(ctx context.Context, id, runID, role, state string, herr error) (bool, error) {
+	var n int
+	if err := e.DB.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `UPDATE requirements SET bp = json_set(bp, '$.errs', COALESCE(json_extract(bp, '$.errs'), 0) + 1)
+			WHERE id = ? RETURNING json_extract(bp, '$.errs')`, id).Scan(&n)
+	}); err != nil {
+		return false, err
+	}
+	if n < errorsToInfra {
+		return false, nil // retried next Tick
+	}
+	return e.finish(ctx, id, runID, role, state, model.Event{Name: model.EventInfra, Detail: herr.Error(), Note: herr.Error()})
 }
 
 // finish applies the stage's event, ends the run and books its cost, in that order:
 // a run that was not ended is found again next Tick.
-func (e *Exec) finish(ctx context.Context, id, runID, role string, ev model.Event) (bool, error) {
-	bev, ok := eventOf(ev)
+func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev model.Event) (bool, error) {
+	bev, ok := e.eventOf(state, ev)
 	if !ok {
 		return false, nil
 	}
@@ -200,7 +281,7 @@ func eventNames() map[string]string {
 
 // eventOf is the machine event of a stage event; events the machine has no row
 // for (lease waits, handler errors) are not events of it.
-func eventOf(ev model.Event) (blueprint.Event, bool) {
+func (e *Exec) eventOf(state string, ev model.Event) (blueprint.Event, bool) {
 	switch ev.Name {
 	case model.EventLeaseWait, model.EventTickError, model.EventTickOK, model.EventNeedsAction:
 		return blueprint.Event{}, false
@@ -210,6 +291,11 @@ func eventOf(ev model.Event) (blueprint.Event, bool) {
 		b.Name = n
 	}
 	b.Signature = signature(ev)
+	// A coder that ran out of turns leaves no result: the legacy path reports it
+	// as bad_result, its turns (from Usage) tell the two apart.
+	if state == blueprint.Coding && ev.Name == model.EventBadResult && e.MaxTurns > 0 && ev.Usage.Turns >= e.MaxTurns {
+		b.Name = "max_turns"
+	}
 	return b, true
 }
 

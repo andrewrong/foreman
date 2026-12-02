@@ -67,8 +67,15 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 	}
 	now := b.Clock.Now().UTC().Format(timeLayout)
 	due := b.Clock.Now().Add(askReminder).UTC().Format(timeLayout)
+	if err := setDue(ctx, tx, reqID, b.Clock.Now(), out.Deadline); err != nil {
+		return out, err
+	}
 	for _, e := range out.Effects {
 		switch e {
+		case "alert_starved":
+			err = queueNotice(ctx, tx, "starved", reqID, reqID+" 排队超过 1 小时仍未派发（等待会话名额）", now)
+		case "remind_owner":
+			err = queueNotice(ctx, tx, "remind", reqID, reqID+" 的询问还在等你回答（已超过 4 小时）", now)
 		case "create_owner_ask":
 			err = insertBlueprintAsk(ctx, tx, reqID, out.Machine, ev.Detail, now, due)
 		case "notify_handoff":
@@ -79,6 +86,18 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 		}
 	}
 	return out, nil
+}
+
+// setDue records when the wait bound of the machine's new state ends
+// (bp.due_at, empty when the state has no bound); bpexec sends deadline_passed
+// from it, so a restarted foreman keeps every deadline.
+func setDue(ctx context.Context, tx *sql.Tx, reqID string, now time.Time, bound time.Duration) error {
+	at := ""
+	if bound > 0 {
+		at = now.Add(bound).UTC().Format(timeLayout)
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE requirements SET bp = json_set(bp, '$.due_at', ?) WHERE id = ? AND flow = 'blueprint'`, at, reqID)
+	return err
 }
 
 func queueNotice(ctx context.Context, tx *sql.Tx, kind, reqID, msg, now string) error {
@@ -355,5 +374,5 @@ func firstNonEmpty(ss ...string) string {
 // EventOf is the machine's event for a stage's finish event: the name is the
 // same, the facts the owner is told travel along.
 func EventOf(ev model.Event) blueprint.Event {
-	return blueprint.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail}
+	return blueprint.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, Turns: ev.Usage.Turns}
 }

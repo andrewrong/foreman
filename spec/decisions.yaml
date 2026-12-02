@@ -1466,3 +1466,10 @@ decisions:
     enforced_by: "test:blueprint-single-session-to-merge"
     status: active
     # end D-229
+
+  - id: D-231
+    date: 2026-12-03
+    statement: "（T4b2；事因：D-229 的执行器只走主路径，hold、提醒、deadline、前置等待与重启后的租约都还没有接上）D-231 补充 D-223、D-226、D-229（只在文本里引用）。① deadline 与提醒：每次 Apply 后，lifecycle 把机器的 Outcome.Deadline 写入 requirements.bp 的 due_at（无上限时为空），重启后执行器照读，到期发 deadline_passed（ci_wait 的到期发 ci_progress）；effect alert_starved 与 remind_owner 各排一条中文通知（kind=starved、remind）。hold 状态只由 owner 回答（OwnerAnswer）或 B95、B96 的提醒移动。② 前置等待：queued 的需求前置未合并时 dispatch 带 DepsDone=false（B04 进入 waiting），前置合并后发 deps_done（B10）；前置被放弃发 dep_dropped（B11）。③ 处理器错误：bpexec 对每个需求在 bp.errs 里数连续的处理器错误，第 3 次转成 infra 事件（走 B27 等的退避与上限），任何成功的 Apply 清零。④ max_turns：coder 的 Usage.Turns 不小于 SessionMaxTurns 且结果无效时，发 max_turns（B25、B26）而不是 bad_result。⑤ 租约持久：每个阶段 run 的租约条目写入 runs.reserved，沿用 recover 的恢复形态。⑥ 清理：CleanMerged 也清理 flow=blueprint 且机器为 done、PR 全部已合并的需求的会话仓库（B70 不改 status）。⑦ BranchHead：internal/app/stages.BranchHead 读需求分支在会话仓库中的 head，供 B97 与 B94 的 head 判定。未接线的部分（见 D-229 之后的任务）：l0 豁免与 L0Failed 不进蓝图事件（旧路径由 stages.RecordWaivers 记录），access 的 owner 回答不在 waiting 中处理，修复轮的会话续接另见后续决定。"
+    enforced_by: "test:blueprint-hold-answered；test:blueprint-waits-for-predecessor；test:blueprint-cleanup-after-merged-and-deadline-persisted"
+    status: active
+    # end D-231

@@ -38,6 +38,7 @@ tests:
 - {"name":"test:blueprint-caps-reach-exit","covers":["D-223"]}
 - {"name":"test:blueprint-checks-session-starts-guarded","covers":["D-228"]}
 - {"name":"test:blueprint-ci-fail-repairs-then-full-recheck","covers":["D-223"]}
+- {"name":"test:blueprint-cleanup-after-merged-and-deadline-persisted","covers":["D-231"]}
 - {"name":"test:blueprint-cost-fuse-asks-owner","covers":["D-223"]}
 - {"name":"test:blueprint-cost-hold-continue-needs-raise","covers":["D-223"]}
 - {"name":"test:blueprint-cost-sums-all-sessions","covers":["D-223"]}
@@ -50,6 +51,7 @@ tests:
 - {"name":"test:blueprint-handoff-continue-to-merged","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-continue-transitions","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-message-content","covers":["D-223"]}
+- {"name":"test:blueprint-hold-answered","covers":["D-231"]}
 - {"name":"test:blueprint-hold-review-continue-restarts-reviewer","covers":["D-228"]}
 - {"name":"test:blueprint-infra-backoff-then-handoff","covers":["D-223"]}
 - {"name":"test:blueprint-infra-resume-rechecks-cost","covers":["D-228"]}
@@ -78,6 +80,7 @@ tests:
 - {"name":"test:blueprint-turn-hold-continue-grants-more","covers":["D-223"]}
 - {"name":"test:blueprint-turn-segments-resume","covers":["D-223"]}
 - {"name":"test:blueprint-turns-count-coder-only","covers":["D-223"]}
+- {"name":"test:blueprint-waits-for-predecessor","covers":["D-231"]}
 - {"name":"test:blueprint-waiver-without-reason-rejected","covers":["D-223"]}
 - {"name":"test:budget-ask-shows-failures","covers":["D-138"]}
 - {"name":"test:budget-fallback-default","covers":["protocol-run:PP-5"]}

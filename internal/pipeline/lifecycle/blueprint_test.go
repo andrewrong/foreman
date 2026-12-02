@@ -345,3 +345,39 @@ func TestBlueprintStatsRecorded(t *testing.T) {
 		}
 	}
 }
+
+// A blueprint requirement whose machine is done (B70 leaves status as it was)
+// with all pull requests merged loses its session repo; a live one keeps it.
+// Every applied event also persists the machine's deadline as bp.due_at, which
+// is what a restarted executor reads.
+func TestBlueprintCleanupAfterMergedAndDeadlinePersisted(t *testing.T) {
+	t.Parallel()
+	e := newBPEnv(t)
+	ctx := context.Background()
+	e.req("R-live", "")
+	e.req("R-done", "")
+	for _, id := range []string{"R-live", "R-done"} {
+		e.exec(`UPDATE requirements SET status = 'draft' WHERE id = ?`, id) // B70 leaves a blueprint requirement's status alone
+		e.exec(`UPDATE requirements SET session_repo = ?, session_repo_state = 'active' WHERE id = ?`, "/s/"+id, id)
+		e.exec(`INSERT INTO pull_requests (req_id, number, head_branch, state) VALUES (?, 1, ?, 'merged')`, id, "foreman/"+id)
+	}
+	if _, err := e.bp.Apply(ctx, "R-live", blueprint.Event{Name: "draft_valid", Branch: "foreman/R-live"}); err != nil {
+		t.Fatal(err)
+	}
+	var due string
+	e.scan(`SELECT COALESCE(json_extract(bp, '$.due_at'), '') FROM requirements WHERE id = 'R-live'`, &due)
+	if want := e.clk.Now().Add(time.Hour).UTC().Format(timeLayout); due != want {
+		t.Errorf("bp.due_at = %q, want %q (queued bound)", due, want)
+	}
+	m := e.machine("R-done")
+	m.State = blueprint.Done
+	e.seed("R-done", m)
+
+	c := &recCleaner{}
+	if !CleanMerged(ctx, e.stores.Work, func(string) Cleaner { return c }, func(f string, a ...any) { t.Logf(f, a...) }, 10) {
+		t.Fatal("nothing was cleaned")
+	}
+	if got := strings.Join(c.calls, " "); got != "repo:/s/R-done" {
+		t.Errorf("calls %q, want only the done requirement's repo", got)
+	}
+}

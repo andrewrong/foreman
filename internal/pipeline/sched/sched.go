@@ -71,7 +71,8 @@ type Deps struct {
 	Merge       MergeStage
 
 	Constitution string
-	Models       map[string]string // role to model, for the runs of blueprint requirements (D-229)
+	BranchHead   func(ctx context.Context, reqID string) (string, error) // blueprint holds (D-223)
+	Models       map[string]string                                       // role to model, for the runs of blueprint requirements (D-229)
 
 	// Halted, if set, is asked before anything starts a model session or an
 	// L0 run, for every project: true holds all of them back (D-110 1, the
