@@ -34,7 +34,7 @@ files:
       - "其他步骤：每个一行"
       - "已有 discoveries 与已回答的 unknowns"
       - "上一次失败（如有）：kind=check 的未关闭 Finding，失败测试名 + 日志尾部 ≤ 80 行，已脱敏（ACR-01；test:check-fail-reaches-next-context；L1 失败取失败 job 日志中报错附近的行，test:l1-failure-carries-redacted-log-tail）"
-      - "上次尝试的提示（D-141 ②）：上一个 Run 因会话静默被终止时，本 Run 的 context.md（coder 与 reviewer 都有）多一节，一行说明静默前最后一条事件（previous attempt went silent after …）；会话分支上已有的提交保留；不做会话续接（--resume），因为沙箱 HOME 是每个 Run 独立并在结束时清理的（test:silent-session-restarted-with-hint）"
+      - "上次尝试的提示（D-141 ②）：上一个 Run 因会话静默被终止时，本 Run 的 context.md（coder 与 reviewer 都有）多一节，一行说明静默前最后一条事件（previous attempt went silent after …）；会话分支上已有的提交保留；会话续接（--resume）只在 flow=blueprint 的 coder 会话上做（D-230，取代 D-141 ② 此处“不做会话续接”的部分）：沙箱 HOME 仍是每个 Run 独立并在结束时清理，续接靠 bpexec 在 Run 结束前把会话 transcript 存到 <foreman home>/bp-sessions/，下个 Run 开始前放回新 HOME；legacy 流程不续接（test:silent-session-restarted-with-hint；test:blueprint-max-turns-resumes-session）"
       - "之前的尝试（重试时）：本步骤最近 2 次 coder Run 的 note 与结局（outcome、事件名），每条 ≤ 500 字符（D-111；test:retry-context-carries-prior-notes）"
       - "未关闭的 findings（如有）"
       - "可用资源（access.yaml context_pack_section）"

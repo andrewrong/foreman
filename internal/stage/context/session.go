@@ -90,6 +90,10 @@ type Prepared struct {
 	Policy policy.Policy
 }
 
+// ResumeFile names the file of the run directory that holds the harness session
+// id the run continues (D-230).
+const ResumeFile = "resume_session"
+
 // Prepare writes context.md, prompt.md and the adapter's files into the run
 // directory and resolves the invocation and sandbox policy. It does not start
 // anything, so it is safe to repeat.
@@ -117,8 +121,15 @@ func (e Env) Prepare(ctx context.Context, r Request) (Prepared, error) {
 	if turns == 0 {
 		turns = DefaultMaxTurns
 	}
+	// D-230: the blueprint executor leaves the harness session id to continue in
+	// the run directory; its transcript is already in the session's home.
+	var resume string
+	if raw, err := os.ReadFile(filepath.Join(r.RunDir, ResumeFile)); err == nil {
+		resume = strings.TrimSpace(string(raw))
+	}
 	inv, err := e.Adapter.BuildInvocation(api.RunSpec{
-		RunID: r.RunID, Role: r.Role, Model: r.Model, MaxTurns: turns, Timeout: timeout,
+		ResumeSession: resume,
+		RunID:         r.RunID, Role: r.Role, Model: r.Model, MaxTurns: turns, Timeout: timeout,
 		WorkDir: r.SessionRepo, RunDir: r.RunDir, PromptFiles: []string{promptFile, ctxFile}, Extra: r.Extra,
 		AcceptanceIDs: r.AcceptanceIDs,
 	})

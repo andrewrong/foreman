@@ -203,7 +203,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	a.Sched.SetBlueprint((&bpexec.Exec{DB: a.Stores.Work, Clock: cfg.Clock, Life: a.Sched.Drafts().Blueprint(), Host: a.Sched.BlueprintHost(), Harness: cfg.Harness, MaxTurns: cfg.SessionMaxTurns}).Tick)
+	a.Sched.SetBlueprint((&bpexec.Exec{DB: a.Stores.Work, Clock: cfg.Clock, Life: a.Sched.Drafts().Blueprint(), Host: a.Sched.BlueprintHost(), Harness: cfg.Harness, MaxTurns: cfg.SessionMaxTurns, Sessions: &bpexec.Sessions{Dir: filepath.Join(cfg.Home, "bp-sessions", cfg.Project)}}).Tick)
 	if err := a.wireTracked(ctx, cfg); err != nil {
 		return err
 	}

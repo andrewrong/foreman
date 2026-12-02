@@ -33,6 +33,7 @@ tests:
 - {"name":"test:bad-result-detail-reaches-rescue-and-status","covers":["D-116"]}
 - {"name":"test:base-conflict-names-files","covers":["D-154"]}
 - {"name":"test:base-merged-into-step-head","covers":["D-154"]}
+- {"name":"test:blueprint-access-answer-takes-effect","covers":["D-230"]}
 - {"name":"test:blueprint-bad-result-resumes-same-session","covers":["D-223"]}
 - {"name":"test:blueprint-both-rounds-fail-handoff","covers":["D-223"]}
 - {"name":"test:blueprint-caps-reach-exit","covers":["D-223"]}
@@ -46,6 +47,7 @@ tests:
 - {"name":"test:blueprint-flow-routes-legacy-and-new","covers":["D-223","D-226"]}
 - {"name":"test:blueprint-guard-precedence-cost-deps-lease","covers":["D-223"]}
 - {"name":"test:blueprint-guardrail-hold-grant-or-drop","covers":["D-223"]}
+- {"name":"test:blueprint-handler-errors-become-infra","covers":["D-230"]}
 - {"name":"test:blueprint-handoff-continue-failure-rehands","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-continue-needs-moved-branch","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-continue-to-merged","covers":["D-223"]}
@@ -59,6 +61,7 @@ tests:
 - {"name":"test:blueprint-invalid-draft-rejected-telegram","covers":["D-223"]}
 - {"name":"test:blueprint-invariants-hold-after-every-transition","covers":["D-223"]}
 - {"name":"test:blueprint-legacy-drains-alongside-new","covers":["D-223","D-226"]}
+- {"name":"test:blueprint-max-turns-resumes-session","covers":["D-230","protocol-run:PF-CTX"]}
 - {"name":"test:blueprint-no-cycle-without-counter","covers":["D-223"]}
 - {"name":"test:blueprint-no-planner-or-rescuer-sessions","covers":["D-223"]}
 - {"name":"test:blueprint-no-stage-after-handoff","covers":["D-223"]}
@@ -66,6 +69,7 @@ tests:
 - {"name":"test:blueprint-repair-round-one-resumes","covers":["D-223"]}
 - {"name":"test:blueprint-repair-round-two-fresh-session","covers":["D-223"]}
 - {"name":"test:blueprint-repeat-signature-hands-off","covers":["D-223"]}
+- {"name":"test:blueprint-restart-keeps-lease-and-session","covers":["D-230"]}
 - {"name":"test:blueprint-restart-resumes-every-state","covers":["D-223"]}
 - {"name":"test:blueprint-review-reject-repairs-then-full-recheck","covers":["D-223"]}
 - {"name":"test:blueprint-reviewer-bad-result-retries-twice-then-asks-owner","covers":["D-228"]}
@@ -81,6 +85,7 @@ tests:
 - {"name":"test:blueprint-turn-segments-resume","covers":["D-223"]}
 - {"name":"test:blueprint-turns-count-coder-only","covers":["D-223"]}
 - {"name":"test:blueprint-waits-for-predecessor","covers":["D-231"]}
+- {"name":"test:blueprint-waiver-reaches-the-machine","covers":["D-230"]}
 - {"name":"test:blueprint-waiver-without-reason-rejected","covers":["D-223"]}
 - {"name":"test:budget-ask-shows-failures","covers":["D-138"]}
 - {"name":"test:budget-fallback-default","covers":["protocol-run:PP-5"]}
@@ -113,6 +118,7 @@ tests:
 - {"name":"test:ci-workflows-gate","covers":["D-171"]}
 - {"name":"test:classify-session-failure-kinds","covers":["D-200"]}
 - {"name":"test:claude-quota-and-overload-from-stderr","covers":["D-200"]}
+- {"name":"test:claude-resume-argv","covers":["D-230"]}
 - {"name":"test:cleaner-removes-only-in-sessions","covers":["D-179"]}
 - {"name":"test:coder-brief-carries-change-and-verify-detail","covers":["D-182"]}
 - {"name":"test:coder-context-includes-project-files","covers":["D-224"]}
@@ -283,6 +289,7 @@ tests:
 - {"name":"test:l0-concise-argv","covers":["D-224"]}
 - {"name":"test:l0-covers-l1","covers":["D-046","D-055","D-167","state-machine:state-machine"]}
 - {"name":"test:l0-excluded-root-runs-nothing","covers":["D-201"]}
+- {"name":"test:l0-facts-waiver","covers":["D-230"]}
 - {"name":"test:l0-memory-limit-rejected","covers":["D-195"]}
 - {"name":"test:l0-project-command-failure-fails-check","covers":["D-167"]}
 - {"name":"test:l0-runs-only-touched-languages","covers":["D-135"]}
@@ -381,6 +388,7 @@ tests:
 - {"name":"test:pr-body-line-from-trailer","covers":["D-137"]}
 - {"name":"test:pr-body-must-match","covers":["D-100"]}
 - {"name":"test:pr-body-updated-on-open-pr","covers":["D-137"]}
+- {"name":"test:prepare-reads-resume-session","covers":["D-230"]}
 - {"name":"test:prepush-refuses-untested-commit","covers":["D-115","D-118"]}
 - {"name":"test:prepush-scan-skips-known-commits","covers":["D-203"]}
 - {"name":"test:priority-aging-raises-p2-p3-up-to-p1","covers":["D-187"]}
@@ -537,6 +545,7 @@ tests:
 - {"name":"test:session-venv-stat-error-falls-back-to-clone","covers":["D-184"]}
 - {"name":"test:session-venv-too-many-owners-is-unjudgeable","covers":["D-184"]}
 - {"name":"test:session-venv-unreadable-lib-falls-back-to-clone","covers":["D-184"]}
+- {"name":"test:sessions-capture-restore-sweep","covers":["D-230"]}
 - {"name":"test:silent-limit-follows-pending-bash-timeout","covers":["D-141"]}
 - {"name":"test:silent-session-is-ended","covers":["D-141"]}
 - {"name":"test:silent-session-restarted-with-hint","covers":["D-141","protocol-run:PF-CTX","state-machine:S84"]}

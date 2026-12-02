@@ -1,0 +1,143 @@
+package bpexec
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// resumeFile is the run directory file that tells the model stage which
+// harness session to continue (read by stage/context, D-230).
+const resumeFile = "resume_session"
+
+// Sessions keeps the harness transcript of each requirement's coder session
+// outside the run directory (which is removed when the run ends), so a later
+// run of the same session line can continue it: repair round 1, max_turns
+// continue and a restart (D-230). Dir is <store>/<requirement>/; a nil
+// *Sessions turns resume off.
+type Sessions struct {
+	Dir string
+}
+
+// record maps a foreman session id to the harness's.
+type record struct {
+	Harness string `json:"harness"` // the harness's session id (the init event)
+	Project string `json:"project"` // the transcript's project directory name under ~/.claude/projects
+}
+
+func (s *Sessions) recordPath(reqID, session string) string {
+	return filepath.Join(s.Dir, reqID, session+".json")
+}
+
+// Capture records the harness session the run in runDir ran as foreman session
+// `session`, and keeps its transcript. A run without a readable init event or
+// transcript records nothing, so the next run starts fresh.
+func (s *Sessions) Capture(runDir, reqID, session string) error {
+	if s == nil || session == "" {
+		return nil
+	}
+	id := initSession(filepath.Join(runDir, "stdout.log"))
+	if id == "" {
+		return nil
+	}
+	hits, _ := filepath.Glob(filepath.Join(runDir, "home", ".claude", "projects", "*", id+".jsonl"))
+	if len(hits) == 0 {
+		return nil
+	}
+	body, err := os.ReadFile(hits[0])
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(s.Dir, reqID)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, id+".jsonl"), body, 0o600); err != nil {
+		return err
+	}
+	raw, _ := json.Marshal(record{Harness: id, Project: filepath.Base(filepath.Dir(hits[0]))})
+	return os.WriteFile(s.recordPath(reqID, session), raw, 0o600)
+}
+
+// Restore prepares runDir to continue foreman session `session`: the
+// transcript goes into the session's home and the harness id into resumeFile.
+// It reports whether a session was restored; a missing record or transcript is
+// not an error, the run starts fresh (and any stale resumeFile is removed).
+func (s *Sessions) Restore(runDir, reqID, session string) (bool, error) {
+	_ = os.Remove(filepath.Join(runDir, resumeFile))
+	if s == nil || session == "" {
+		return false, nil
+	}
+	raw, err := os.ReadFile(s.recordPath(reqID, session))
+	if err != nil {
+		return false, nil
+	}
+	var rec record
+	if json.Unmarshal(raw, &rec) != nil || rec.Harness == "" || rec.Project == "" {
+		return false, nil
+	}
+	body, err := os.ReadFile(filepath.Join(s.Dir, reqID, rec.Harness+".jsonl"))
+	if err != nil {
+		return false, nil
+	}
+	dst := filepath.Join(runDir, "home", ".claude", "projects", rec.Project)
+	if err := os.MkdirAll(dst, 0o700); err != nil {
+		return false, err
+	}
+	if err := os.WriteFile(filepath.Join(dst, rec.Harness+".jsonl"), body, 0o600); err != nil {
+		return false, err
+	}
+	return true, os.WriteFile(filepath.Join(runDir, resumeFile), []byte(rec.Harness), 0o600)
+}
+
+// Sweep removes the sessions of requirements for which keep is false
+// (merged, dropped or gone).
+func (s *Sessions) Sweep(keep func(reqID string) bool) error {
+	if s == nil {
+		return nil
+	}
+	ents, err := os.ReadDir(s.Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, e := range ents {
+		if e.IsDir() && !keep(e.Name()) {
+			if err := os.RemoveAll(filepath.Join(s.Dir, e.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// initSession reads the session id of the init event of a stream-json log.
+func initSession(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1<<20), 16<<20)
+	for n := 0; sc.Scan() && n < 50; n++ {
+		line := sc.Bytes()
+		if !strings.Contains(string(line), `"init"`) {
+			continue
+		}
+		var l struct {
+			Type, Subtype string
+			SessionID     string `json:"session_id"`
+		}
+		if json.Unmarshal(line, &l) == nil && l.Type == "system" && l.Subtype == "init" {
+			return l.SessionID
+		}
+	}
+	return ""
+}

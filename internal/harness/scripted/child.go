@@ -15,7 +15,10 @@ import (
 
 // Script is the JSON the child executes in order.
 type Script struct {
-	Actions []Action `json:"actions"`
+	// NeedResume makes the run fail (like claude --resume with nothing to resume)
+	// unless the harness was asked to resume a session (D-230).
+	NeedResume bool     `json:"need_resume,omitempty"`
+	Actions    []Action `json:"actions"`
 }
 
 // Action is exactly one of its fields.
@@ -96,7 +99,22 @@ func RunChild(env func(string) string, stdout, stderr io.Writer) int {
 		}
 	}
 	c := &child{env: env, out: stdout, errw: stderr}
-	c.line(map[string]any{"type": "system", "subtype": "init", "session_id": "scripted-" + env(EnvRunID), "model": c.model(), "tools": []string{}})
+	if sc.NeedResume && env(EnvResume) == "" {
+		fmt.Fprintln(stderr, "scripted: the script needs a resumed session and this run started fresh")
+		return 1
+	}
+	sid := "scripted-" + strings.ReplaceAll(env(EnvRunID), "/", "_")
+	if r := env(EnvResume); r != "" { // like claude --resume: the transcript must be in the home, the id stays
+		if m, _ := filepath.Glob(filepath.Join(env(EnvRunDir), "home", ".claude", "projects", "*", r+".jsonl")); len(m) == 0 {
+			fmt.Fprintf(stderr, "No conversation found with session ID: %s\n", r)
+			return 1
+		}
+		sid = r
+	} else if err := c.keepTranscript(sid); err != nil {
+		fmt.Fprintf(stderr, "scripted: transcript: %v\n", err)
+		return 3
+	}
+	c.line(map[string]any{"type": "system", "subtype": "init", "session_id": sid, "model": c.model(), "tools": []string{}})
 	finished := false
 	for i, a := range sc.Actions {
 		code, stop, err := c.do(a)
@@ -210,4 +228,14 @@ func (c *child) write(w *Write) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// keepTranscript writes the session transcript where claude keeps it, under the
+// run's home, so a resumed run can find it again (D-230).
+func (c *child) keepTranscript(sid string) error {
+	dir := filepath.Join(c.env(EnvRunDir), "home", ".claude", "projects", "scripted")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, strings.ReplaceAll(sid, "/", "_")+".jsonl"), []byte(`{"type":"user"}`+"\n"), 0o600)
 }

@@ -239,12 +239,13 @@ func rebuildLedger(ctx context.Context, d Deps, rep *Report) (int, error) {
 	}
 	type held struct {
 		run, step, req, role, stage string
+		blueprint                   bool
 		items                       []gate.Item
 	}
 	var all []held
 	err := d.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT r.id, COALESCE(r.step_id, ''), r.req_id, r.role, COALESCE(s.stage, ''), r.reserved
-			FROM runs r LEFT JOIN steps s ON s.id = r.step_id
+		rows, err := tx.QueryContext(ctx, `SELECT r.id, COALESCE(r.step_id, ''), r.req_id, r.role, COALESCE(s.stage, ''), r.reserved, COALESCE(q.flow, '') = 'blueprint'
+			FROM runs r LEFT JOIN steps s ON s.id = r.step_id LEFT JOIN requirements q ON q.id = r.req_id
 			WHERE r.status IN ('pending', 'running') AND r.reserved <> '[]' ORDER BY r.id`)
 		if err != nil {
 			return err
@@ -253,7 +254,7 @@ func rebuildLedger(ctx context.Context, d Deps, rep *Report) (int, error) {
 		for rows.Next() {
 			var h held
 			var raw string
-			if err := rows.Scan(&h.run, &h.step, &h.req, &h.role, &h.stage, &raw); err != nil {
+			if err := rows.Scan(&h.run, &h.step, &h.req, &h.role, &h.stage, &raw, &h.blueprint); err != nil {
 				return err
 			}
 			var items []struct {
@@ -284,6 +285,9 @@ func rebuildLedger(ctx context.Context, d Deps, rep *Report) (int, error) {
 			return 0, err
 		}
 		key := h.step
+		if key == "" && h.blueprint && h.role != "rescuer" { // a blueprint requirement runs on one pseudo step (D-229): its lease is kept under it (D-230)
+			key = h.req + "/S1"
+		}
 		if key == "" || h.role == "rescuer" { // a planner Run belongs to the requirement, a rescuer Run may belong to a step: either lease is kept under the run id (D-163)
 			key = h.run
 		}

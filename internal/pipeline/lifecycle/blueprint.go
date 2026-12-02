@@ -152,6 +152,11 @@ func askFor(m blueprint.Machine, detail string) holdAsk {
 		return map[string]string{"id": id, "label": label, "effect": effect}
 	}
 	drop := opt("drop", "放弃该需求", "需求置为 dropped，分支保留")
+	if m.State == blueprint.Waiting && m.Reason == "access" { // B31: the coder asked for access it does not have
+		return holdAsk{h: "H6", what: fmt.Sprintf("coder 申请额外访问权限（第 %d/%d 次）：%s", m.Counters["access_requests"], blueprint.Cap("access_requests"), firstNonEmpty(detail, "（coder 未附说明）")),
+			changes: "选批准则同一会话接着做；选拒绝则把拒绝告知 coder 后同一会话接着做；不回答则到期后交接",
+			options: []map[string]string{opt("grant", "批准访问", "同一会话接着做"), opt("deny", "拒绝访问", "告知 coder 被拒绝，同一会话接着做")}, recommended: "deny"}
+	}
 	switch m.Hold {
 	case "cost":
 		next := m.CostCap + blueprint.CostCapUSD
@@ -235,9 +240,15 @@ func (b *Blueprint) OwnerAnswer(ctx context.Context, reqID, askID, option string
 		switch option {
 		case "drop":
 			ev = blueprint.Event{Name: "owner_drop", Reason: "owner answered drop to " + askID}
+		case "deny":
+			ev = blueprint.Event{Name: "access_denied"}
 		case "raise":
 			ev = blueprint.Event{Name: "owner_raise_cost", Amount: m.CostCap + blueprint.CostCapUSD}
 		case "grant":
+			if m.State == blueprint.Waiting {
+				ev = blueprint.Event{Name: "access_granted"}
+				break
+			}
 			head, err := b.head(ctx, reqID)
 			if err != nil {
 				return err

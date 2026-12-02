@@ -26,7 +26,8 @@ const (
 	EnvScript = "FOREMAN_SCRIPTED_SCRIPT" // path of the script JSON
 	EnvRunDir = "FOREMAN_RUN_DIR"
 	EnvRunID  = "FOREMAN_RUN_ID"
-	EnvModel  = "FOREMAN_SCRIPTED_MODEL" // RunSpec.Model, echoed in the stream so tests can see which model a Run was given
+	EnvResume = "FOREMAN_SCRIPTED_RESUME" // RunSpec.ResumeSession: the child behaves like `claude --resume` (D-230)
+	EnvModel  = "FOREMAN_SCRIPTED_MODEL"  // RunSpec.Model, echoed in the stream so tests can see which model a Run was given
 )
 
 // ExtraScript is the RunSpec.Extra key holding the script path.
@@ -82,11 +83,13 @@ func (a *Adapter) BuildInvocation(s api.RunSpec) (api.Invocation, error) {
 	if script == "" {
 		return api.Invocation{}, errors.New("scripted: no script")
 	}
+	env := map[string]string{EnvChild: "1", EnvScript: script, EnvRunDir: s.RunDir, EnvRunID: s.RunID, EnvModel: s.Model}
+	if s.ResumeSession != "" {
+		env[EnvResume] = s.ResumeSession
+	}
 	return api.Invocation{
-		Argv: []string{a.cfg.Exe, "-foreman-scripted-child"},
-		Env: map[string]string{
-			EnvChild: "1", EnvScript: script, EnvRunDir: s.RunDir, EnvRunID: s.RunID, EnvModel: s.Model,
-		},
+		Argv:    []string{a.cfg.Exe, "-foreman-scripted-child"},
+		Env:     env,
 		Timeout: s.Timeout,
 	}, nil
 }

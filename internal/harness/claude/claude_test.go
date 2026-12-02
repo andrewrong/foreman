@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -93,6 +94,25 @@ func TestHarnessClaudeArgv(t *testing.T) {
 	// advisor is passed via --settings only, never as a tool (D-066 ②)
 	if strings.Contains(strings.Join(inv.Argv, " "), "advisor,") {
 		t.Fatal("advisor listed in --tools")
+	}
+}
+
+func TestClaudeResumeArgv(t *testing.T) {
+	a := newAdapter(t, promptFS())
+	s := coderSpec()
+	inv, err := a.BuildInvocation(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(inv.Argv, "--resume") {
+		t.Fatalf("a fresh run must not resume: %q", inv.Argv)
+	}
+	s.ResumeSession = "sess-42"
+	if inv, err = a.BuildInvocation(s); err != nil {
+		t.Fatal(err)
+	}
+	if i := slices.Index(inv.Argv, "--resume"); i < 0 || inv.Argv[i+1] != "sess-42" {
+		t.Fatalf("resume session missing: %q", inv.Argv)
 	}
 }
 

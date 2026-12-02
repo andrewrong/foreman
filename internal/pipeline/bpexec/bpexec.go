@@ -11,7 +11,10 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,6 +54,9 @@ type Exec struct {
 	Harness string
 	// MaxTurns is the session turn limit of the coder (the legacy bound).
 	MaxTurns int
+	// Sessions keeps coder transcripts so the same session line resumes
+	// (D-230); nil starts every coder run fresh.
+	Sessions *Sessions
 }
 
 // roleOf is the run role of a machine state that has one.
@@ -70,6 +76,9 @@ func (e *Exec) Tick(ctx context.Context) (bool, error) {
 	}
 	ids, err := e.live(ctx)
 	if err != nil {
+		return false, err
+	}
+	if err := e.sweepSessions(ctx); err != nil {
 		return false, err
 	}
 	progressed := false
@@ -174,7 +183,20 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	dir := e.Host.Dir(runID)
+	if role == "coder" {
+		if _, err := os.Stat(filepath.Join(dir, "stdout.log")); err != nil { // not started yet
+			if _, err := e.Sessions.Restore(dir, id, m.Active); err != nil {
+				return false, err
+			}
+		}
+	}
 	ev, err := e.Host.Exec(ctx, id, runID, m.State)
+	if role == "coder" {
+		if cerr := e.Sessions.Capture(dir, id, m.Active); cerr != nil {
+			return false, cerr
+		}
+	}
 	if err != nil {
 		return e.handlerError(ctx, id, runID, role, m.State, err)
 	}
@@ -241,11 +263,17 @@ func (e *Exec) handlerError(ctx context.Context, id, runID, role, state string, 
 // finish applies the stage's event, ends the run and books its cost, in that order:
 // a run that was not ended is found again next Tick.
 func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev model.Event) (bool, error) {
-	bev, ok := e.eventOf(state, ev)
+	bev, ok := e.eventOf(state, e.Host.Dir(runID), ev)
 	if !ok {
 		return false, nil
 	}
-	if _, err := e.Life.Apply(ctx, id, bev); err != nil {
+	if _, err := e.Life.Apply(ctx, id, bev); errors.Is(err, blueprint.ErrInvalid) && bev.Name == "coder_ok" {
+		// B20: failed L0 commands the result's waiver does not cover are a bad result.
+		_, err = e.Life.Apply(ctx, id, blueprint.Event{Name: "bad_result", Detail: err.Error()})
+		if err != nil {
+			return true, err
+		}
+	} else if err != nil {
 		return true, err
 	}
 	usage, err := rows.UsageJSON(ev.Usage)
@@ -281,7 +309,7 @@ func eventNames() map[string]string {
 
 // eventOf is the machine event of a stage event; events the machine has no row
 // for (lease waits, handler errors) are not events of it.
-func (e *Exec) eventOf(state string, ev model.Event) (blueprint.Event, bool) {
+func (e *Exec) eventOf(state, runDir string, ev model.Event) (blueprint.Event, bool) {
 	switch ev.Name {
 	case model.EventLeaseWait, model.EventTickError, model.EventTickOK, model.EventNeedsAction:
 		return blueprint.Event{}, false
@@ -291,6 +319,9 @@ func (e *Exec) eventOf(state string, ev model.Event) (blueprint.Event, bool) {
 		b.Name = n
 	}
 	b.Signature = signature(ev)
+	if b.Name == "coder_ok" {
+		b.L0Failed, b.Waiver = l0Facts(runDir)
+	}
 	// A coder that ran out of turns leaves no result: the legacy path reports it
 	// as bad_result, its turns (from Usage) tell the two apart.
 	if state == blueprint.Coding && ev.Name == model.EventBadResult && e.MaxTurns > 0 && ev.Usage.Turns >= e.MaxTurns {
@@ -343,4 +374,22 @@ func nullIf(s string) any {
 		return nil
 	}
 	return s
+}
+
+// sweepSessions drops the stored sessions of requirements that are merged,
+// dropped or gone (D-230).
+func (e *Exec) sweepSessions(ctx context.Context) error {
+	if e.Sessions == nil {
+		return nil
+	}
+	return e.Sessions.Sweep(func(id string) bool {
+		var state string
+		err := e.DB.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `SELECT COALESCE(json_extract(bp, '$.state'), 'drafted') FROM requirements WHERE id = ? AND flow = 'blueprint'`, id).Scan(&state)
+		})
+		if errors.Is(err, sql.ErrNoRows) {
+			return false
+		}
+		return err != nil || !slices.Contains([]string{blueprint.Done, blueprint.Dropped, blueprint.Rejected}, state)
+	})
 }
