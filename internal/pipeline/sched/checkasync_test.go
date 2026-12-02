@@ -118,15 +118,22 @@ func TestCheckResultSameTransitions(t *testing.T) {
 	} {
 		var got [2][2]string
 		for i, inline := range []bool{true, false} {
+			var spawned []func()
 			chk := newHoldCheck(tc.ev, tc.err)
 			close(chk.release)
 			s, _ := checkEnv(t, chk)
 			if !inline {
-				s.d.Spawn = nil
+				// The run is held back until the first Tick has returned: with a free
+				// goroutine it may end first and that Tick would collect its result
+				// (and the next one dispatch the queued step on), which is a timing
+				// the test must not depend on.
+				s.d.Spawn = func(f func()) { spawned = append(spawned, f) }
 			}
 			_, _ = s.Tick(context.Background())
 			if !inline { // the result is collected by the Tick after the run ended
-				s.WaitChecks()
+				for _, f := range spawned {
+					f()
+				}
 				_, _ = s.Tick(context.Background())
 			}
 			got[i][0], got[i][1] = stepRowOf(t, s, "R-a-1/S1")
