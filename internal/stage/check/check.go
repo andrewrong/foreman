@@ -259,7 +259,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 	}()
 	var steps []l0Step
 	if len(r.Profiles) > 0 {
-		steps, err = planLangSteps(ctx, env, pol, r, &log)
+		steps, err = planLangSteps(ctx, env, pol, pol.SessionRepo(), r, &log)
 	} else {
 		steps, err = planLegacySteps(ctx, env, pol, r, &log)
 	}

@@ -1416,3 +1416,10 @@ decisions:
     enforced_by: "test:single-step-for-every-size；test:coder-retry-keeps-model；test:retry-model-escalation；test:coder-retry-upgrade-switch"
     status: active
     # end D-220
+
+  - id: D-221
+    date: 2026-12-02
+    statement: "（owner 2026-12-02 批准；事因：optdesk 的两个需求都是 coder 只跑 go test 与 go vet，项目的 L0 规则（golangci-lint 的 exhaustive、forbidigo，go-arch-lint 的组件登记）要等 check 阶段才被发现，每轮只暴露一条，每轮都冷启动新会话，两个需求都撞到 H4 费用上限）D-221 补充 D-152 与 D-162（会话里的自检脚本），不改其余；被引用的条目不写 amends 字段。① 脚本：coder 会话启动时，程序在运行目录写可执行脚本 l0-check.sh（#!/bin/sh），路径放进环境变量 FOREMAN_L0_CHECK（与 FOREMAN_RESULT_CHECK 同一做法，只给 coder，reviewer 等不给）。脚本的命令清单来自 check 阶段自己的规划器（stagecheck.L0Script 复用 planLangSteps、planLegacySteps 与 projectWideSteps，不另存一份清单）：语言根的命令在先，项目级 [[ci]] l0 在后，顺序、工作目录与 {base_sha} 与 check 阶段一致；{base_sha} 取会话仓库里 refs/foreman/default 与 HEAD 的合并基。② 与 check 阶段的差别（有意的）：会话启动时还不知道改了哪些文件，所以所有语言根都运行，{affected_go_packages} 读作 ./...（即健康检查的整项目计划）；根在会话启动时按仓库内容确定一次；脚本不在第一个失败处停下，而是跑完全部命令并在末尾列出失败数，失败时退出 1，使一次运行暴露全部规则；项目没有 L0 命令时脚本打印说明并退出 0。③ 环境：会话与 L0 共用启动器、工具链（D-085）、缓存克隆（D-088）、TMPDIR（D-102）与 local_bind（D-103），所以同一组命令在会话沙箱里照常运行；两者仅有的差别是 L0 的策略多一条 integrate/ 的拒写，与在工作区里跑 lint 无关。④ 提示词：prompts/coder.md 要求 coder 在写 result.json 前运行 $FOREMAN_L0_CHECK，在同一会话里修好它报告的全部问题并重跑到通过；失败明显与本次改动无关或属环境问题时，不循环，在 result.json 的 note 里说明。⑤ 权威性不变：check 阶段不改，会话内的运行只是参考，不记为 check 通过或失败，不进事件与状态；脚本生成失败只是不设该变量，不使 Run 失败"
+    enforced_by: "test:l0-script-runs-check-commands；test:l0-script-without-commands-passes；test:coder-session-runs-l0-script"
+    status: active
+    # end D-221

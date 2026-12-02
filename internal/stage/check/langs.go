@@ -53,8 +53,7 @@ func planLegacySteps(ctx context.Context, env Env, pol policy.Policy, r l0Job, l
 // planLangSteps is the L0 of D-135: the checkout is read for its languages and
 // roots, and only the roots the step changed get their profile's commands, run
 // in the root's directory. Skips are written to the log (and so to l0.log).
-func planLangSteps(ctx context.Context, env Env, pol policy.Policy, r l0Job, log *bytes.Buffer) ([]l0Step, error) {
-	repo := pol.SessionRepo()
+func planLangSteps(ctx context.Context, env Env, pol policy.Policy, repo string, r l0Job, log *bytes.Buffer) ([]l0Step, error) {
 	files, err := launch.TreeFiles(repo)
 	if err != nil {
 		return nil, fmt.Errorf("check: list checkout: %w", err)
