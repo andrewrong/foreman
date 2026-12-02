@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -70,6 +72,7 @@ func hashFiles(files map[string]string) string {
 type Reloader struct {
 	store  *Store
 	notify func(string)
+	logf   func(format string, args ...any)
 
 	mu       sync.Mutex
 	baked    *schema.Effective // what foremand started with
@@ -77,6 +80,7 @@ type Reloader struct {
 	rev      int64
 	seen     string // hash of the files last examined
 	rejected string // why the last edit was refused; empty when the files in force are the files on disk
+	failed   string // why valid files could not be recorded as a revision (retried each tick)
 	restart  []string
 }
 
@@ -85,7 +89,8 @@ type Reloader struct {
 // revision when it differs from the latest one (so the revision shown is that
 // of the running configuration). notify takes owner-facing text; nil drops it.
 func NewReloader(ctx context.Context, s *Store, baked *schema.Effective, notify func(string)) (*Reloader, error) {
-	disk, err := scanDisk(s.root())
+	r := &Reloader{store: s, notify: notify, baked: baked, cur: baked}
+	disk, fp, err := r.observe()
 	if err != nil {
 		return nil, err
 	}
@@ -93,8 +98,13 @@ func NewReloader(ctx context.Context, s *Store, baked *schema.Effective, notify 
 	if err != nil {
 		return nil, err
 	}
-	return &Reloader{store: s, notify: notify, baked: baked, cur: baked, rev: rev, seen: hashFiles(disk)}, nil
+	r.rev, r.seen = rev, fp
+	return r, nil
 }
+
+// SetLogf sets where Tick reports what it could not do (operator log, not the
+// owner notice). Call it before the first Tick.
+func (r *Reloader) SetLogf(f func(format string, args ...any)) { r.logf = f }
 
 // Current is the configuration in force.
 func (r *Reloader) Current() *schema.Effective {
@@ -113,6 +123,9 @@ func (r *Reloader) StatusLines() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	out := []string{fmt.Sprintf("配置 revision：%d", r.rev)}
+	if r.failed != "" {
+		out = append(out, "配置文件有效，但未能记录为新 revision（每个 tick 重试），沿用 revision "+fmt.Sprint(r.rev)+" 的配置："+r.failed)
+	}
 	if r.rejected != "" {
 		out = append(out, "配置文件的最近一次修改有错误，已拒绝，沿用 revision "+fmt.Sprint(r.rev)+" 的配置："+r.rejected)
 	}
@@ -129,13 +142,54 @@ func (r *Reloader) say(format string, a ...any) {
 	}
 }
 
-// Tick looks at the config files once. It is cheap when nothing changed.
-func (r *Reloader) Tick(ctx context.Context) {
-	disk, err := scanDisk(r.store.root())
+// observe reads the config directory the way Tick judges it: the files that
+// are revisions (disk) and a fingerprint that also covers the stray files
+// schema.Load refuses, so adding or removing one counts as a change (D-207).
+func (r *Reloader) observe() (disk map[string]string, fp string, err error) {
+	disk, err = scanDisk(r.store.root())
 	if err != nil {
+		return nil, "", err
+	}
+	all := make(map[string]string, len(disk))
+	for k, v := range disk {
+		all[k] = v
+	}
+	root := r.store.root()
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, werr error) error {
+		if werr != nil {
+			if errors.Is(werr, fs.ErrNotExist) && p == root {
+				return nil
+			}
+			return werr
+		}
+		rel, _ := filepath.Rel(root, p)
+		rel = filepath.ToSlash(rel)
+		if _, ok := disk[rel]; !d.IsDir() && !ok {
+			all["\x00stray:"+rel] = ""
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return disk, hashFiles(all), nil
+}
+
+func (r *Reloader) log(format string, a ...any) {
+	if r.logf != nil {
+		r.logf(format, a...)
+	}
+}
+
+// Tick looks at the config files once. It is cheap when nothing changed. Every
+// way it can fail to apply a change is logged; a refusal or a failure to record
+// stays in StatusLines only until the next judged content replaces it.
+func (r *Reloader) Tick(ctx context.Context) {
+	disk, h, err := r.observe()
+	if err != nil {
+		r.log("config reload: cannot read the config directory, will look again: %v", err)
 		return // a directory in the middle of an edit: look again next tick
 	}
-	h := hashFiles(disk)
 	r.mu.Lock()
 	if h == r.seen {
 		r.mu.Unlock()
@@ -145,18 +199,20 @@ func (r *Reloader) Tick(ctx context.Context) {
 	r.mu.Unlock()
 
 	eff, err := schema.Load(r.store.home)
-	if again, serr := scanDisk(r.store.root()); serr != nil || hashFiles(again) != h {
+	if _, again, serr := r.observe(); serr != nil || again != h {
 		r.mu.Lock()
 		r.seen = "" // changed while it was read: judge the settled content next tick
 		r.mu.Unlock()
+		r.log("config reload: the config directory changed while it was read, judging it again next tick (read error: %v)", serr)
 		return
 	}
 	if err != nil {
 		msg := firstLines(err.Error(), 3)
 		r.mu.Lock()
-		r.rejected = msg
+		r.rejected, r.failed = msg, ""
 		rev := r.rev
 		r.mu.Unlock()
+		r.log("config reload: edit refused, revision %d stays in force: %s", rev, msg)
 		r.say("配置文件有错误，已拒绝这次修改，仍使用 revision %d 的配置：%s", rev, msg)
 		return
 	}
@@ -164,11 +220,16 @@ func (r *Reloader) Tick(ctx context.Context) {
 	if err != nil {
 		r.mu.Lock()
 		r.seen = "" // the revision could not be recorded: try again next tick
+		first := r.failed == ""
+		r.rejected, r.failed = "", firstLines(err.Error(), 3) // the files are valid now: the old refusal is stale
 		r.mu.Unlock()
+		if first { // retried every tick: report the first failure, not each retry
+			r.log("config reload: valid config could not be recorded as a revision, retrying each tick: %v", err)
+		}
 		return
 	}
 	r.mu.Lock()
-	r.cur, r.rev, r.rejected = eff, rev, ""
+	r.cur, r.rev, r.rejected, r.failed = eff, rev, "", ""
 	r.restart = schema.RestartFiles(r.baked, eff)
 	restart := r.restart
 	r.mu.Unlock()
