@@ -194,8 +194,8 @@ func TestM1CheckFailCapEscalatesToRescue(t *testing.T) {
 		t.Errorf("S50 hit %d times, want 3 (check_fail cap)", n)
 	}
 	coders := s.RunsOf("coder")
-	if got := Models(coders); strings.Join(got, ",") != "sonnet,sonnet,opus,opus" {
-		t.Errorf("coder models %v: want the upgrade from the third Run on", got)
+	if got := Models(coders); strings.Join(got, ",") != "sonnet,sonnet,sonnet,sonnet" {
+		t.Errorf("coder models %v: want no upgrade on retry (D-220)", got)
 	}
 
 	// The rescuer has the 30m of D-153 to answer; let it do so before the clock jumps.
