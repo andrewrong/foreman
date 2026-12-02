@@ -30,6 +30,10 @@ type Request struct {
 	// (`foreman restart`, D-161): same drain, health check and resume as a
 	// deploy, no build.
 	Restart bool `json:"restart,omitempty"`
+	// Stop and Start are `foreman stop|start <service>` (D-208): the owner's
+	// stop marker plus the process group, and its removal.
+	Stop  bool `json:"stop,omitempty"`
+	Start bool `json:"start,omitempty"`
 }
 
 func inbox(home string) string { return filepath.Join(home, "keeper", "inbox") }
@@ -198,6 +202,14 @@ func (k *Keeper) handle(ctx context.Context, r Request, m map[string]*services.S
 		s := m[r.Service]
 		if s == nil {
 			k.notify("foreman deploy：没有声明的服务 %s", r.Service)
+			return
+		}
+		if r.Stop {
+			k.Dep.StopService(ctx, s)
+			return
+		}
+		if r.Start {
+			k.Dep.StartService(ctx, s)
 			return
 		}
 		if r.Restart {

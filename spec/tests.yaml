@@ -454,7 +454,10 @@ tests:
 - {"name":"test:step-diff-starts-at-requirement-branch","covers":["D-162"]}
 - {"name":"test:step-rescue-retry-after-l1-makes-fix-step","covers":["D-158"]}
 - {"name":"test:step-resume-leaves-infra-backoff","covers":["D-151"]}
+- {"name":"test:stop-command-queues-keeper-stop","covers":["D-208"]}
 - {"name":"test:stop-hook-blocks-invalid-result-then-releases","covers":["D-152"]}
+- {"name":"test:stop-refuses-foreman","covers":["D-208"]}
+- {"name":"test:stop-start-service-through-keeper","covers":["D-208"]}
 - {"name":"test:store-single-writer","covers":["D-004"]}
 - {"name":"test:stream-activity-tracks-pending-bash","covers":["D-141"]}
 - {"name":"test:strict-fake-refuses-telegram-violations","covers":["D-199"]}

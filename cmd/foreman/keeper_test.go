@@ -158,3 +158,37 @@ func TestKeeperIsSingleInstance(t *testing.T) {
 		t.Fatalf("second keeper: code %d, stderr %q", code, errb.String())
 	}
 }
+
+// test:stop-command-queues-keeper-stop (D-208): `foreman stop|start` queue a
+// request for the keeper (never a signal), refuse undeclared services, and
+// refuse to stop foreman itself.
+func TestStopCommandQueuesKeeperStop(t *testing.T) {
+	home := keeperHome(t, appService)
+	t.Setenv("FOREMAN_HOME", home)
+	var out, errb bytes.Buffer
+	if code := runStop([]string{"foreman"}, &out, &errb); code == 0 || !strings.Contains(errb.String(), "不能停止") {
+		t.Fatalf("stop foreman: code %d err %q", code, errb.String())
+	}
+	if code := runStop([]string{"nope"}, &out, &errb); code == 0 {
+		t.Fatal("stop of an undeclared service was queued")
+	}
+	if ents, _ := os.ReadDir(filepath.Join(home, "keeper", "inbox")); len(ents) != 0 {
+		t.Fatalf("refused commands queued: %v", ents)
+	}
+	errb.Reset()
+	if code := runStop([]string{"web"}, &out, &errb); code != 0 {
+		t.Fatalf("stop web: code %d err %q", code, errb.String())
+	}
+	if code := runStart([]string{"web"}, &out, &errb); code != 0 {
+		t.Fatalf("start web: code %d err %q", code, errb.String())
+	}
+	ents, _ := os.ReadDir(filepath.Join(home, "keeper", "inbox"))
+	var all string
+	for _, e := range ents {
+		raw, _ := os.ReadFile(filepath.Join(home, "keeper", "inbox", e.Name()))
+		all += string(raw)
+	}
+	if len(ents) != 2 || !strings.Contains(all, `"stop":true`) || !strings.Contains(all, `"start":true`) || !strings.Contains(all, `"service":"web"`) {
+		t.Fatalf("inbox: %d files %s", len(ents), all)
+	}
+}
