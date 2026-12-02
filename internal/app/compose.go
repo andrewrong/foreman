@@ -112,6 +112,8 @@ type Config struct {
 	Harness string
 	// Models maps a role to its model name (skills.yaml in the daemon).
 	Models map[string]string
+	// RetryUpgrade is the coder's model on its last retries; empty = none (D-220).
+	RetryUpgrade string
 	// Scripts maps a role to its script path (scripted harness).
 	Scripts map[api.Role]string
 	// ScriptFor, if set, picks the script of each Run at launch (scripted

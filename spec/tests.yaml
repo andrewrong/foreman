@@ -65,6 +65,7 @@ tests:
 - {"name":"test:cleaner-removes-only-in-sessions","covers":["D-179"]}
 - {"name":"test:coder-brief-carries-change-and-verify-detail","covers":["D-182"]}
 - {"name":"test:coder-retry-keeps-model","covers":["D-220"]}
+- {"name":"test:coder-retry-upgrade-switch","covers":["D-220"]}
 - {"name":"test:coder-session-falls-back-to-base-toolchain","covers":["D-183"]}
 - {"name":"test:collect-keeps-failure-note-and-class","covers":["D-200"]}
 - {"name":"test:config-defaults-generated","covers":["D-074"]}

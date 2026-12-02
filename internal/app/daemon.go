@@ -80,7 +80,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 		RepoPath: first.RepoPath, DefaultBranch: first.DefaultBranch, TargetBranch: first.TargetBranch, Share: first.Share,
 		L0: first.L0, L0FullOn: first.L0FullOn, Profile: first.Profile, Profiles: profiles, PRBodyMustMatch: first.PRBodyMustMatch, PRBodyAppend: first.PRBodyAppend, PRBodyCheck: first.PRBodyCheck, LocalBind: first.LocalBind, L0MaxProcs: first.L0MaxProcs, L0Timeout: first.L0Timeout, More: projects[1:],
 		Tracked: tracked, CacheTTL: eff.CacheTTLs(), Effort: eff.Efforts(),
-		Clock: clock.Real(), Harness: "claude", Models: eff.Models(),
+		Clock: clock.Real(), Harness: "claude", Models: eff.Models(), RetryUpgrade: eff.CoderRetryUpgrade(),
 		SrtPath: rt.Sandbox.SrtPath, NodeDir: rt.Sandbox.NodeDir,
 		ReadPaths: rt.Sandbox.ReadPaths, DenyRoots: rt.Sandbox.DenyRoots, OwnerHome: ownerHome,
 		SessionGit:     wsgit.Identity{Name: rt.SessionGit.Name, Email: rt.SessionGit.Email},

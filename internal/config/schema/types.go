@@ -50,6 +50,15 @@ func (e *Effective) Models() map[string]string {
 	return m
 }
 
+// CoderRetryUpgrade is the model the coder's last retries run on, or "" for no
+// upgrade: the default "none" (and an empty value) mean none (D-220).
+func (e *Effective) CoderRetryUpgrade() string {
+	if m := e.Roles["coder"].RetryUpgradeModel; m != "none" {
+		return m
+	}
+	return ""
+}
+
 // Efforts returns role -> effort for the roles that set one (D-162).
 func (e *Effective) Efforts() map[string]string {
 	m := map[string]string{}
@@ -203,7 +212,7 @@ type Role struct {
 	Advisor      bool   `toml:"advisor"`
 	AdvisorModel string `toml:"advisor_model"`
 	// RetryUpgradeModel is the model of the Run after the retry cap − 1
-	// (D-044 ①); only meaningful for coder.
+	// (D-044 ①); only meaningful for coder. "none" = no upgrade (D-220).
 	RetryUpgradeModel string `toml:"retry_upgrade_model"`
 	// CacheTTL is the prompt-cache lifetime of the role's sessions (D-162):
 	// "5m" or "1h"; empty leaves the claude default.
