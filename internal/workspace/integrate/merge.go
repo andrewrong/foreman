@@ -13,9 +13,16 @@ import (
 var stepHeadRE = regexp.MustCompile(`(?m)^Step-Head: ([0-9a-f]{40})$`)
 
 // lastMergedHead returns the newest session head recorded on the requirement
-// branch (Step-Head trailer) that is an ancestor of stepRef, "" if none.
+// branch (Step-Head trailer) that is an ancestor of stepRef, "" if none. The
+// default branch's history is excluded: the requirement branch has it as a
+// second parent (withDefaultParent, sync merges), and a commit there that
+// carries a Step-Head line is not a step of this requirement (D-197).
 func (d *Dir) lastMergedHead(ctx context.Context, reqRef, stepRef string) (string, error) {
-	out, err := d.r.Run(ctx, d.Path, "log", "--format=%B%x00", "-E", "--grep=^Step-Head: [0-9a-f]{40}$", reqRef)
+	args := []string{"log", "--format=%B%x00", "-E", "--grep=^Step-Head: [0-9a-f]{40}$", reqRef}
+	if _, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", "--quiet", d.mirrorBase()); err == nil {
+		args = append(args, "^"+d.mirrorBase())
+	}
+	out, err := d.r.Run(ctx, d.Path, args...)
 	if err != nil {
 		return "", err
 	}
@@ -184,8 +191,33 @@ func (d *Dir) SquashMergeBack(ctx context.Context, s MergeSpec) (MergeResult, er
 	if rebased == tip {
 		return MergeResult{SHA: tip, Empty: true}, nil
 	}
-	if _, err := d.r.Run(ctx, d.Path, "merge", "--quiet", "--ff-only", rebased); err != nil {
+	// A step whose head contains the default branch (the coder merged it to
+	// resolve a conflict, D-197) must leave the requirement branch containing
+	// it too: the squash has dropped the merge, and without the default tip as
+	// a parent the push-time sync would merge the same change again and meet
+	// the same conflict.
+	final, err := d.withDefaultParent(ctx, s.StepID, stepHead, rebased)
+	if err != nil {
 		return MergeResult{}, err
 	}
-	return MergeResult{SHA: rebased}, nil
+	if _, err := d.r.Run(ctx, d.Path, "merge", "--quiet", "--ff-only", final); err != nil {
+		return MergeResult{}, err
+	}
+	return MergeResult{SHA: final}, nil
+}
+
+// withDefaultParent returns rebased, or a merge commit with the same tree and
+// the default branch tip as second parent when stepHead contains the default
+// branch and rebased does not.
+func (d *Dir) withDefaultParent(ctx context.Context, stepID, stepHead, rebased string) (string, error) {
+	stepBehind, err := d.BehindBase(ctx, stepHead)
+	if err != nil || stepBehind {
+		return rebased, err
+	}
+	behind, err := d.BehindBase(ctx, rebased)
+	if err != nil || !behind {
+		return rebased, err
+	}
+	return d.r.Line(ctx, d.Path, "commit-tree", rebased+"^{tree}", "-p", rebased, "-p", d.mirrorBase(),
+		"-m", "Merge the default branch\n\nStep-Id: "+stepID+"-sync")
 }
