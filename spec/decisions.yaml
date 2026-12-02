@@ -1350,3 +1350,9 @@ decisions:
     enforced_by: "test:run-noter-writes-capped-note；test:run-noter-model-error-keeps-digest"
     status: active
     # end D-206
+  - id: D-207
+    date: 2026-12-02
+    statement: "（owner 2026-12-02 派工；事因：线上 config/projects/ 下误留的 optdesk.toml.bak-20261202 使热加载拒绝（not a project file），文件删除、optdesk.toml 也改好后 foreman status 仍显示旧拒绝 3 分钟以上、没有任何新的配置事件，只有重启才清掉）D-207 补充 D-161 ②（配置热加载）与 D-022，不改其余；被引用的条目不写 amends 字段。根因：Reloader 的内容哈希只覆盖 scanDisk 认得的四类配置文件，而 schema.Load 还会因目录里多出的无关文件（如 .bak）拒绝整个目录；备份文件与改动同时出现被拒后，只删除该文件不改变哈希，Tick 当作没变化直接返回，拒绝永不清除。修：① 判定内容的指纹除配置文件内容外还包含 config 目录里所有不被识别的常规文件的相对路径，增删这类文件同样触发重新判定（每个不同的指纹仍只判一次）。② Tick 的每条失败路径都写日志（Reloader.SetLogf，foremand 接到 warn 级日志）：读目录失败、读取期间目录又变、校验拒绝、有效配置记为 revision 失败；记录失败每 tick 重试但只在首次出现时记日志。③ 有效配置记录 revision 失败时，status 配置段显示“配置文件有效，但未能记录为新 revision（每个 tick 重试）”及原因，并清除已过期的旧拒绝，直到记录成功。"
+    enforced_by: "test:config-reload-clears-stale-rejection；test:config-reload-surfaces-record-failure"
+    status: active
+    # end D-207

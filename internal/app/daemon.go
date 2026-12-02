@@ -176,6 +176,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	if err != nil {
 		return fail(err)
 	}
+	rl.SetLogf(func(format string, args ...any) { log.Warn(fmt.Sprintf(format, args...)) })
 	app.attachAlerts(notify)
 	app.attachSystemic(notify)
 	app.AttachCIKit(notify)

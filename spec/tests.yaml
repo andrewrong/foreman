@@ -71,8 +71,10 @@ tests:
 - {"name":"test:config-owner-keys-required","covers":["D-074"]}
 - {"name":"test:config-reload-applies-body-check","covers":["D-165"]}
 - {"name":"test:config-reload-applies-project-key","covers":["D-161"]}
+- {"name":"test:config-reload-clears-stale-rejection","covers":["D-207"]}
 - {"name":"test:config-reload-flags-restart-keys","covers":["D-161"]}
 - {"name":"test:config-reload-rejects-invalid-edit","covers":["D-161"]}
+- {"name":"test:config-reload-surfaces-record-failure","covers":["D-207"]}
 - {"name":"test:config-revision-rollback","covers":["D-022"]}
 - {"name":"test:config-role-model-defaults","covers":["D-040","D-044"]}
 - {"name":"test:context-carries-change-and-verify-detail","covers":["D-182","protocol-run:PF-CTX"]}
