@@ -471,10 +471,12 @@ tests:
 - {"name":"test:state-machine-random-sequences","covers":["D-163","D-168","D-172","modules:modules"]}
 - {"name":"test:state-machine-world-completes-requirement","covers":["D-163"]}
 - {"name":"test:state-table-exhaustive","covers":["C-02","D-033","D-034","D-035","D-036","D-046","D-053","D-054","D-057","D-060","D-151"]}
+- {"name":"test:status-clears-wait-when-deployed","covers":["D-215"]}
 - {"name":"test:status-shows-config-revision","covers":["D-161"]}
 - {"name":"test:status-shows-daemon-state","covers":["D-095"]}
 - {"name":"test:status-shows-drain","covers":["D-140"]}
 - {"name":"test:status-shows-launching","covers":["D-151"]}
+- {"name":"test:status-shows-manual-wait","covers":["D-215"]}
 - {"name":"test:status-shows-session-process","covers":["D-148"]}
 - {"name":"test:step-and-run-end-together","covers":["D-151"]}
 - {"name":"test:step-base-ignores-default-history","covers":["D-197"]}

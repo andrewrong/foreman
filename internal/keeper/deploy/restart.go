@@ -35,6 +35,7 @@ func (d *Deployer) Restart(ctx context.Context, s *services.Service) Result {
 	}
 	d.busyWhat = "重启 " + short(cur)
 	defer delete(d.busyWaits, s.Name)
+	defer clearManualWait(s)
 	drained := false
 	defer func() {
 		if drained {

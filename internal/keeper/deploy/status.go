@@ -36,10 +36,16 @@ func StatusText(home string, m map[string]*services.Service) string {
 		if t := LiveState(context.Background(), home, s).Text(); t != "" {
 			b.WriteString("；" + t)
 		}
-		if p, ok := readPending(s); ok {
+		if p, ok := readPending(s); ok && p.Manual != "" {
+			fmt.Fprintf(&b, "；手动%s等待中：%s", p.Manual, p.Why)
+		} else if ok {
 			fmt.Fprintf(&b, "；部署等待中：%s", p.Why)
 		}
-		if recs := Records(s); len(recs) > 0 {
+		recs := Records(s)
+		if full := CurrentSHA(s); full != "" && (len(recs) == 0 || recs[len(recs)-1].Result == ResultOK && recs[len(recs)-1].To != full) {
+			b.WriteString("；部署进行中（已切换到新版本，部署记录在完成后写入）")
+		}
+		if len(recs) > 0 {
 			r := recs[len(recs)-1]
 			fmt.Fprintf(&b, "；最近部署 %s %s→%s %s", r.Time.Local().Format("01-02 15:04"), short(r.From), short(r.To), r.Result)
 		}

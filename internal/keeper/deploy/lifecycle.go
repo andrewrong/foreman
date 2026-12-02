@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
@@ -83,6 +84,11 @@ func (d *Deployer) finalWait(ctx context.Context, s *services.Service, drained *
 		if !d.Clock.Now().Before(dl) {
 			return errDrainTimeout
 		}
+		why := "等服务排空"
+		if len(st.WaitingOn) > 0 {
+			why += "：" + strings.Join(st.WaitingOn, "、")
+		}
+		d.showWait(s, why, manual)
 		if err := d.wait(ctx, BusyEvery); err != nil {
 			return err
 		}
