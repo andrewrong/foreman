@@ -87,6 +87,7 @@ type Event struct {
 	Ask          *AskContent     // create_owner_ask text; defaults are generated when nil
 	Defect       *ForemanDefect  // foreman_defect, foreman_trigger and rescue_decision foreman_defect (D-138 2)
 	ErrSig       string          // tick_error: signature of the handler error (D-151)
+	CI           bool            // l1_pass, l1_fail: the verdict was read from a CI run of the head (D-194)
 	RunEnd       *RunEnd         // the Run this event ends, written in the same transaction when the step leaves its state
 }
 

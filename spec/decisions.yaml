@@ -1332,3 +1332,9 @@ decisions:
     enforced_by: "test:target-branch-starts-and-opens-pr-on-target；test:target-branch-conflict-parent-is-target"
     status: active
     # end D-205
+  - id: D-194
+    date: 2026-12-02
+    statement: "（owner 2026-12-01 批准；编号 D-194 此前预留未写；事因：要回答“流水线是否在变好”，却没有每个需求的耗时、重试、首轮 CI、人工介入与费用的统一记录，首轮 CI 结果、resume、cancel 与回答询问也不留痕）D-194 补充 D-186（时间去向）、D-166（轮数）与 D-124（每日简报），不改其余；被引用的条目不写 amends 字段。① 运行记录：需求结束（合并、放弃、取消）后由程序而不是模型写且只写一条 run_records（work.db，req_id 为主键，重复扫描不产生第二条）：每步耗时（该步第一个 Run 开始到最后一个 Run 结束）、每步 coder 或 diagnoser Run 数与重试数（Run 数减 1）、首轮 CI 结果、人工介入次数、费用（需求全部 Run 的 usage.cost_usd 之和）、结果（merged、dropped、cancelled）。守护进程循环每个 tick 扫描尚无记录的已结束需求并补写；草稿不记。② 补缺的留痕：pull_requests.first_ci 在需求的第一个 L1 结论（l1_pass 记 pass，带 CI 的 l1_fail 记 fail）由状态机事务内写一次，之后不改；owner 的 resume、cancel 与回答询问都写 owner_actions 一行（req_id、kind 为 resume、cancel 或 answer、detail、at），选项 resume 记 resume，drop 记 cancel；没有询问时的 foreman resume（退避重试）与 owner_drop 的取消同样写。写入发生在对应转移成功之后；人工介入次数就是该需求的 owner_actions 行数。③ 便宜模型只看异常：异常种类由程序判定，按优先级为 ci_first_fail（首轮 CI 失败）、manual（人工介入）、retries（重试达 3 次或以上）；没有异常的需求不调用模型。每个需求至多 1 条备注（取最高优先级的种类）；同一天同一种类的备注合并为一条（run_notes 以 day 与 kind 唯一，后来的需求并入 reqs，不再调用模型）；每天至多 3 条备注，超出的需求记为已处理、不再生成。备注只含一句建议文字，模型只提议：不建需求、不改代码、不改配置，备注文本不当作指令执行。模型访问只经 internal/harness 的适配器，由 internal/app 装配成 runrecord.Noter 接口注入；未装配时只写记录，不写备注。④ 每日简报（9:00）增加“需求记录”一节：昨天结束的需求数、其中人工介入次数合计、首轮 CI 通过数与总数（owner 的两个数字），并列出尚未报告的备注，发送成功后备注标为已报告。⑤ 已知缺口：便宜模型的真实会话装配（沙箱、租约、额度）不在本条的测试里用真实模型驱动，边界测试用注入的 Noter；第一轮 CI 对本条之前已结束的需求没有记录（记为 none）。"
+    enforced_by: "test:run-record-written-once-per-finished-requirement；test:run-record-fields；test:first-ci-result-persisted；test:owner-actions-leave-traces；test:run-notes-capped-and-merged；test:digest-reports-run-record-numbers"
+    status: active
+    # end D-194

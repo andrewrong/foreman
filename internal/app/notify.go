@@ -14,6 +14,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/foreman/internal/report/runrecord"
 	"github.com/andrewrong/foreman/internal/secrets"
 )
 
@@ -109,6 +110,9 @@ func (a *App) ownerAnswer(ctx context.Context, reqID, askID, option string) erro
 			DropReason: "owner answered " + option + " to " + askID}) // read only by the drop rows (ACR-05)
 	if err == nil && out.Ignored {
 		err = errors.New("owner_answer is ignored in the requirement's current state")
+	}
+	if err == nil {
+		a.traceOwner(ctx, reqID, runrecord.ActionFor(option), askID)
 	}
 	return err
 }

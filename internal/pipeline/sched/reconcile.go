@@ -395,7 +395,7 @@ func (s *Scheduler) deadlinePassed(st stepRow) bool {
 // stateEvent converts a stage event value into the Transition input; runID is the Run the
 // event ends when the step leaves its state (the same transaction, D-151).
 func (s *Scheduler) stateEvent(ev model.Event, single, runID string) (state.Event, error) {
-	out := state.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, FailingTests: ev.FailingTests, LogTail: ev.LogTail, Defect: ev.Defect}
+	out := state.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, FailingTests: ev.FailingTests, LogTail: ev.LogTail, Defect: ev.Defect, CI: ev.CI != nil}
 	usage, err := rw.UsageJSON(ev.Usage)
 	if err != nil {
 		return out, err

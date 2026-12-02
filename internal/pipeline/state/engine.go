@@ -155,7 +155,7 @@ func (c *txc) transitionStep(stepID string) (Outcome, error) {
 	before := *step
 	if !out.Ignored {
 		c.autoResetCounters()
-		if err := c.closeOnL1Pass(); err != nil {
+		if err := c.recordVerdict(); err != nil {
 			return Outcome{}, fmt.Errorf("%s: %w", out.RowID, err)
 		}
 		if err := c.applyStepTarget(out); err != nil {
