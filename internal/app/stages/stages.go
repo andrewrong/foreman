@@ -191,6 +191,8 @@ type Session struct {
 	// rules returns the language rules to put into context.md (D-020); nil: none.
 	Rules  func(job sched.SessionJob) []string
 	Finish func(ctx context.Context, env ctxmd.Env, job sched.SessionJob, req ctxmd.Request, res ctxmd.Result) (model.Event, error)
+	// L0, when set, gives coder sessions the advisory L0 script (D-221); Repo and BaseRef are filled per Run.
+	L0 *stagecheck.ScriptRequest
 }
 
 func (s Session) Timeout() time.Duration {
@@ -250,6 +252,7 @@ func (s Session) Start(ctx context.Context, job sched.SessionJob, beforeLaunch f
 	if err != nil {
 		return nil, err
 	}
+	s.withL0Script(ctx, job, &prep.Inv)
 	if err := beforeLaunch(); err != nil {
 		return nil, err
 	}

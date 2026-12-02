@@ -1,0 +1,82 @@
+package stages
+
+import (
+	"context"
+	"io"
+	"iter"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/harness/api"
+	"github.com/andrewrong/foreman/internal/pipeline/sched"
+	"github.com/andrewrong/foreman/internal/resource/gate"
+	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
+)
+
+// shAdapter's session is a shell that runs the script named by the variable,
+// the way the prompt tells a coder to, and records what it printed.
+type shAdapter struct{ out string }
+
+func (shAdapter) Name() string                   { return "stub" }
+func (shAdapter) Capabilities() api.Capabilities { return api.Capabilities{} }
+func (a shAdapter) BuildInvocation(api.RunSpec) (api.Invocation, error) {
+	return api.Invocation{Argv: []string{"/bin/sh", "-c", `"$FOREMAN_L0_CHECK" >"$0" 2>&1; echo "exit=$?" >>"$0"`, a.out}, Timeout: time.Minute}, nil
+}
+func (shAdapter) ParseStream(io.Reader) iter.Seq[api.Event] { return func(func(api.Event) bool) {} }
+
+// test:coder-session-runs-l0-script (D-221): a coder session started by the
+// stage gets FOREMAN_L0_CHECK, and running it executes the project's L0
+// commands in the session repository and reports their failure.
+func TestCoderSessionRunsL0Script(t *testing.T) {
+	short := func() string {
+		d, err := os.MkdirTemp("/tmp", "fms")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.RemoveAll(d) })
+		return d
+	}
+	runDir, repo := short(), short()
+	out := filepath.Join(runDir, "session.out")
+	stage := Session{
+		Launcher: launch.Launcher{PassThrough: true},
+		Policy: policy.Inputs{DenyWrite: []string{short()}, Path: "/usr/bin:/bin",
+			SessionGit: policy.SessionGit{Name: "s", Email: "s@users.noreply.example", DefaultBranch: "main"}},
+		NewAdapter: func(api.Role, *gate.Lease) (api.Adapter, error) { return shAdapter{out: out}, nil },
+		Finish:     CodeFinish,
+		L0:         &stagecheck.ScriptRequest{Commands: [][]string{{"pwd"}, {"sh", "-c", "echo lint-found; exit 7"}}},
+	}
+	job := sched.SessionJob{RunID: "r1", StepID: "S1", Role: sched.RoleCoder, RunDir: runDir, SessionRepo: repo}
+	t.Cleanup(func() {
+		if d, err := launch.ShortTmpPath(job.RunID, job.RunDir); err == nil {
+			os.RemoveAll(d)
+		}
+	})
+	h, err := stage.Start(context.Background(), job, func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-h.Done()
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{filepath.Base(repo), "lint-found", "FAILED (exit 7)", "exit=1"} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("session output lacks %q:\n%s", want, got)
+		}
+	}
+
+	// A reviewer gets no script.
+	stage.NewAdapter = func(api.Role, *gate.Lease) (api.Adapter, error) { return stubAdapter{}, nil }
+	var inv api.Invocation
+	stage.withL0Script(context.Background(), sched.SessionJob{Role: sched.RoleReviewer, RunDir: runDir, SessionRepo: repo}, &inv)
+	if inv.Env != nil {
+		t.Errorf("reviewer env = %v", inv.Env)
+	}
+}

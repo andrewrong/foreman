@@ -67,6 +67,7 @@ tests:
 - {"name":"test:coder-retry-keeps-model","covers":["D-220"]}
 - {"name":"test:coder-retry-upgrade-switch","covers":["D-220"]}
 - {"name":"test:coder-session-falls-back-to-base-toolchain","covers":["D-183"]}
+- {"name":"test:coder-session-runs-l0-script","covers":["D-221"]}
 - {"name":"test:collect-keeps-failure-note-and-class","covers":["D-200"]}
 - {"name":"test:config-defaults-generated","covers":["D-074"]}
 - {"name":"test:config-keys-match-schema","covers":["D-074"]}
@@ -223,6 +224,8 @@ tests:
 - {"name":"test:l0-project-command-failure-fails-check","covers":["D-167"]}
 - {"name":"test:l0-runs-only-touched-languages","covers":["D-135"]}
 - {"name":"test:l0-runs-outside-integration-dir","covers":["D-072"]}
+- {"name":"test:l0-script-runs-check-commands","covers":["D-221"]}
+- {"name":"test:l0-script-without-commands-passes","covers":["D-221"]}
 - {"name":"test:l0-short-tmpdir","covers":["D-102"]}
 - {"name":"test:l1-failure-carries-redacted-log-tail","covers":["protocol-run:PF-CTX"]}
 - {"name":"test:l1-failure-classification","covers":["D-055"]}
