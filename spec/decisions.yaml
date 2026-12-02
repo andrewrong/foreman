@@ -1313,3 +1313,10 @@ decisions:
     enforced_by: "test:prepush-scan-skips-known-commits"
     status: active
     # end D-203
+
+  - id: D-204
+    date: 2026-12-02
+    statement: "（owner 2026-12-01 决定：L0 保持现有网络行为，改 spec 不改代码；事因：spec/design/profiles.yaml 的 sandbox 一行写“L0 在沙箱内断网运行（D-085）”，但 D-085 并无此语，实现也不是断网）D-204 补充 D-085（工具链来自 mise.toml）、D-089（预热）与 access.yaml R0，不改其余；被引用的条目不写 amends 字段。实际行为（代码即事实）：① L0 与会话共用同一个沙箱策略（app/wire.go 的 sessionPolicy 经 check.Env.Policy 进入 stage/check 的 sandboxFor，再 policy.New），网络层是 srt 的主机白名单（policy.go 的 allowedDomains，来自 hostList）：包仓库主机族 go、npm、python、rust 与 GitHub 只读下载落点（policy.AllFamilies，access.yaml R0 与 ACR-18），L0 不带模型 API 主机（ModelHost 只在会话的 harness 调用里加入）；白名单之外的主机被沙箱代理拒绝并记日志（R0 的 H6 聚合），不是整体断网，也不是不受限。② 因此 L0 不是网络隔离的：L0 命令若自己访问白名单内的包仓库会成功。依赖仍应在预热阶段装入缓存（D-135、D-178），L0 的 Prepare 命令从预热存储离线安装（如 pnpm install --offline）是命令自己的选择，不是沙箱保证；L0 的结果不得依赖沙箱断网来保证可复现，可复现性来自 mise.toml 锁定的工具链与预热缓存。③ 取代的说法：profiles.yaml 的 sandbox 一行改为描述白名单，不再写“断网”。D-085 本身没有网络条款，其正文不变"
+    enforced_by: "test:policy-settings-structure"
+    status: active
+    # end D-204
