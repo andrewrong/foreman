@@ -25,7 +25,7 @@ roles:
 
   - role: coder         # 写代码：一次会话一个步骤
     model: sonnet      # D-040
-    retry_upgrade: { model: opus, when: "check_fail 或 review_rounds 达到 cap − 1 后的下一次 Run" }   # D-044 ①
+    # D-220：coder 重试不升级模型（原 retry_upgrade 取消）
     advisor: { model: opus, default: on, note: "D-044：会话内拿不准时咨询 Opus；每次调用记录成本与是否改变结果；harness 能力位 can_advise；claude 适配器以 --settings {'advisorModel': '<model>'} 按 Run 传入（与交互式 /advisor 写入的 settings 键相同），不修改 owner 的个人配置；headless 会话中 advisor 工具是否出现由 probe 确认一次" }
     skills:
       - name: tdd

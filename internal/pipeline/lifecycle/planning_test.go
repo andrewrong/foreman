@@ -49,8 +49,8 @@ func (e *env) row(q string, dst ...any) {
 	}
 }
 
-// submitM stores a size-m requirement through the inbox and returns its
-// planner Run (created by H01 in the same transaction) and its spec.
+// submitM stores a size-m requirement through the inbox, replans it and
+// returns its planner Run (created by H01) and its spec.
 func submitM(t *testing.T, e *env, reqID string) (PlannerRun, model.Spec) {
 	t.Helper()
 	doc := map[string]any{"schema_version": 1, "req_id": reqID, "size": "m", "ready": true,
@@ -71,6 +71,18 @@ func submitM(t *testing.T, e *env, reqID string) (PlannerRun, model.Spec) {
 		t.Fatal(err)
 	}
 	if _, err := e.in.Inbox(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	// D-220: the submit leaves one step and no planner. These tests exercise the
+	// planner path, so drop that step and replan (what a failed step's rescue
+	// or replan choice fires), which is what creates the planner Run.
+	if err := e.st.DB.Write(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`DELETE FROM steps WHERE req_id = ?`, reqID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.Engine.TransitionReq(context.Background(), e.st.DB, reqID, state.Event{Name: "replan_trigger", Detail: "submitted without steps (m)"}); err != nil {
 		t.Fatal(err)
 	}
 	runs, err := e.st.OpenRuns(context.Background(), func(id string) bool { return id == reqID })

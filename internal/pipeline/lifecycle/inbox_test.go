@@ -126,13 +126,13 @@ func TestInboxSubmitsRequirement(t *testing.T) {
 	}
 	var planners int
 	e.row(`SELECT status, size, hold FROM requirements WHERE id = 'R-p-2'`, &status, &size, &hold)
-	e.row(`SELECT COUNT(*) FROM runs WHERE req_id = 'R-p-2' AND role = 'planner' AND status = 'pending'`, &planners)
-	if status != "submitted" || size != "m" || hold != "replan" || planners != 1 {
-		t.Errorf("size m requirement: %s %s hold %s with %d planner Runs, want submitted m replan with one", status, size, hold, planners)
+	e.row(`SELECT COUNT(*) FROM runs WHERE req_id = 'R-p-2' AND role = 'planner'`, &planners)
+	if status != "submitted" || size != "m" || hold != "none" || planners != 0 {
+		t.Errorf("size m requirement: %s %s hold %s with %d planner Runs, want submitted m none with none (D-220)", status, size, hold, planners)
 	}
-	e.row(`SELECT COUNT(*) FROM steps WHERE req_id = 'R-p-2'`, &n)
-	if n != 0 {
-		t.Errorf("size m requirement has %d steps, the planner makes them", n)
+	e.row(`SELECT COUNT(*) FROM steps WHERE req_id = 'R-p-2' AND type = 'build'`, &n)
+	if n != 1 {
+		t.Errorf("size m requirement has %d build steps, want the one made from the requirement (D-220)", n)
 	}
 	if got := listDir(t, InboxDir(e.home)); got != "done" {
 		t.Errorf("inbox holds %v, want only done/", got)

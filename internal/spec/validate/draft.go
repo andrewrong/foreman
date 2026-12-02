@@ -67,8 +67,28 @@ func Draft(d model.Draft) ([]string, model.Requirement, []model.Step) {
 		ss, ssProblems := singleSteps(d)
 		problems = append(problems, ssProblems...)
 		steps = ss
+	} else {
+		steps = []model.Step{wholeRequirementStep(d)} // D-220: m and l are one coder session too
 	}
 	return problems, req, steps
+}
+
+// wholeRequirementStep is the one build step of a size m or l draft (D-220):
+// no planner runs before the build, so the step is the requirement itself. Its
+// goal is the spec goal (not held to the 300 characters of an explicit
+// single_step: the spec goal allows 500), it accepts every outcome and touches
+// the modules the spec names (possibly none: a new module, D-070).
+func wholeRequirementStep(d model.Draft) model.Step {
+	st := model.Step{ReqID: d.ReqID, Type: model.StepBuild, Goal: d.Spec.Goal}
+	for _, o := range d.Spec.Outcome {
+		st.Acceptance = append(st.Acceptance, o.ID)
+	}
+	for _, r := range d.Spec.Current {
+		if !slices.Contains(st.Touches, r.Module) {
+			st.Touches = append(st.Touches, r.Module)
+		}
+	}
+	return st
 }
 
 // singleSteps is the fast lane (D-046): the one build step of single_step. The

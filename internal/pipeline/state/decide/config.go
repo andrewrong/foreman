@@ -24,7 +24,7 @@ type Deadlines struct {
 // Config is what the effect executors need beyond the database.
 type Config struct {
 	Models       map[string]string // role -> model; defaults follow skills.yaml
-	RetryUpgrade string            // coder model after check_fail/review_rounds reach cap-1 (D-044), default opus
+	RetryUpgrade string            // coder model after check_fail/review_rounds reach cap-1 (D-044), default empty = no upgrade (D-220)
 	Harness      string            // Run.harness of AI roles, default claude
 	RunsDir      string            // Run.dir = RunsDir/<run id>, default "runs"
 	ConfigRev    int               // Run.config_rev
@@ -39,9 +39,6 @@ func (c Config) WithDefaults() Config {
 		models[k] = v
 	}
 	c.Models = models
-	if c.RetryUpgrade == "" {
-		c.RetryUpgrade = "opus"
-	}
 	if c.Harness == "" {
 		c.Harness = "claude"
 	}

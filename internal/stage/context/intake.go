@@ -41,7 +41,7 @@ func RenderIntake(in model.IntakeInput) string {
 		"- Describe what to change, not how: no file lists as constraints, no implementation steps in `change`. `outcome` items are observable results, each with how it is verified.",
 		"- After: only when the owner says this must wait for other requirements, list them in `after` as `[{\"req\":\"R-<project>-<n>\"}]` (same project, at most 8); the requirement then starts only once they are all merged. Leave it out otherwise. `until` may only be `merged`.",
 		"- Priority: leave `priority` out unless the owner names one (P0 urgent, P1 high, P2 normal, P3 low); the default is P2.",
-		"- Size: `s` means the change is at most about 150 lines and touches one module; fill `single_step` then, and the step is built without a planning pass. Anything bigger is `m`, a whole feature or a risky one is `l`. Say which size you chose and why in the reply.",
+		"- Size: `s` means the change is at most about 150 lines and touches one module; fill `single_step` then. Anything bigger is `m`, a whole feature or a risky one is `l`; leave `single_step` out for those. Whatever the size, the requirement is built as one coder session without a planning pass, so write the outcomes so that one session can satisfy all of them. Say which size you chose and why in the reply.",
 		"- Set `ready` to true only when nothing is left to ask and the draft is complete. foremand then checks it against the rules below; if it passes, the owner gets a Submit button. You cannot submit; only the owner can.",
 		"- Reply in the language the owner writes in. Plain text only, no tables, at most 3500 characters.")
 	if in.Draft != "" {

@@ -87,19 +87,19 @@ func TestReqAfterDefersPlanning(t *testing.T) {
 	w := newTestWorld(t)
 	first := w.submitAfter(t, "s")
 	second := w.submitAfter(t, "m", first)
-	planners := func() int {
-		return w.count(t, `SELECT COUNT(*) FROM runs WHERE req_id = ? AND role = 'planner'`, second)
+	planners := func() int { // D-220: the one coder Run is what must wait
+		return w.count(t, `SELECT COUNT(*) FROM runs WHERE req_id = ? AND role = 'coder'`, second)
 	}
 	for i := 0; i < 80 && !w.merged(t, first); i++ {
 		w.step(t)
 		if !w.merged(t, first) && (planners() != 0 || w.count(t, `SELECT COUNT(*) FROM requirements WHERE id = ? AND hold <> 'none'`, second) != 0) {
-			t.Fatalf("%s started planning before %s merged", second, first)
+			t.Fatalf("%s started before %s merged", second, first)
 		}
 	}
 	if !w.merged(t, first) {
 		t.Fatal("the prerequisite never merged")
 	}
-	w.until(t, "the planner Run exists", func(smSnap) bool { return planners() > 0 })
+	w.until(t, "the coder Run exists", func(smSnap) bool { return planners() > 0 })
 }
 
 // test:req-after-prereq-inherits-waiter-priority (D-188): a prerequisite is no

@@ -1408,3 +1408,11 @@ decisions:
     enforced_by: "test:status-shows-manual-wait；test:status-clears-wait-when-deployed"
     status: active
     # end D-215
+
+  - id: D-220
+    date: 2026-12-02
+    statement: "（owner 2026-12-02：每个需求只用一个 coder 会话，不再先拆；coder 一直用 Sonnet，不再重试升 Opus）D-220 修改 D-046 ①（D-046 已是补充条目，F8 不允许再 amends 它，故只在此引用）与 D-044 ①。① 单步构建：任何 size（s、m、l）的需求提交后都只有一个 build 步骤，不再先跑 planner。size=s 仍用 intake 写的 single_step；size=m 或 l 的步骤由需求本身合成（validate.Draft）：goal 取 spec.goal（不受 single_step.goal 的 300 字限制，spec.goal 本身上限 500），acceptance 为 spec.outcome 的全部 id，touches 为 spec.current 的模块（去重，可为空：新模块 D-070）；草稿里多写的 single_step 对 m、l 忽略。size 仍保留，只用于 intake 选模型（PI-3、D-065）。入口（inbox、intake 提交、程序自建需求）共用 validate.Draft，所以都得到这一步。planner 与 replan 路径不变：步骤失败后选择 rescue 或 replan、DT-1 覆盖不全、after 前置需求合并后的规划等触发 replan_trigger 的地方照旧；只是不再有“提交即无步骤、hold=replan”的初始规划（SubmitRequirement 收到零步骤时的旧分支保留给直接调用方）。② coder 不升级模型：state.modelFor 只在配置了 decide.Config.RetryUpgrade 时才升级，缺省为空即不升级（原缺省 opus），所以 coder 的每次重试（check_fail、review_rounds 到 cap − 1 之后）都用配置的 coder 模型；skills.yaml 的 coder.retry_upgrade 删除。D-053 兜底阶梯中“达到 cap − 1 后的下一次 coder Run 使用 Opus”随之取消，其余（rescuer 用 Opus + advisor、计数上限）不变；reviewer、rescuer、planner、diagnoser 的模型不变。roles.toml 的 role.coder.retry_upgrade_model 目前没有读取方，保留键，不需要改线上配置。"
+    amends: D-044
+    enforced_by: "test:single-step-for-every-size；test:coder-retry-keeps-model；test:retry-model-escalation"
+    status: active
+    # end D-220

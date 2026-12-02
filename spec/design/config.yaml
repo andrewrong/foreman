@@ -132,7 +132,7 @@ keys:
   - { key: role.coder.model,                          file: roles.toml,   type: string,   default: "sonnet", source: "skills.yaml, D-040" }
   - { key: role.coder.advisor,                        file: roles.toml,   type: bool,     default: "true",   source: "skills.yaml, D-044" }
   - { key: role.coder.advisor_model,                  file: roles.toml,   type: string,   default: "opus",   source: "skills.yaml, D-044" }
-  - { key: role.coder.retry_upgrade_model,            file: roles.toml,   type: string,   default: "opus",   source: "skills.yaml, D-053" }
+  - { key: role.coder.retry_upgrade_model,            file: roles.toml,   type: string,   default: "opus",   source: "skills.yaml, D-053", note: "D-220：该键目前不被消费，coder 重试不再升级模型（程序内缺省空 = 不升级）" }
   - { key: role.reviewer.model,                       file: roles.toml,   type: string,   default: "opus",   source: "skills.yaml, D-040" }
   - { key: role.rescuer.model,                        file: roles.toml,   type: string,   default: "opus",   source: "skills.yaml, D-053" }
   - { key: role.rescuer.advisor,                      file: roles.toml,   type: bool,     default: "true",   source: "skills.yaml, D-053" }

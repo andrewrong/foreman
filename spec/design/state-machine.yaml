@@ -89,14 +89,14 @@ dims:
 #   add_findings:check = 写一条 kind=check 的 Finding：失败测试名 + 日志尾部（≤ 80 行，经 privguard 脱敏）；下一次 Run 的 context.md 渲染于"上一次失败"小节（PF-CTX）
 #   req_hold:<replan|rescue|owner|foreman>[:<H 项>]  record_resume_stage  alert_starved  extend_deadline  kill_run(标记)
 #   inject_denial  inject_guidance  grant_one:<counter,...>
-#   create_run:<role> 的模型选择：步骤的 check_fail 或 review_rounds 达到 cap − 1 后的下一次 coder Run 使用 skills.yaml coder.retry_upgrade 的模型（默认 opus，D-044）；Run.model 记录实际模型
+#   create_run:<role> 的模型选择：coder Run 始终用配置的 coder 模型，不因重试升级（D-220 取消 D-044 ① 的 retry_upgrade）；Run.model 记录实际模型
 
 effects:   # 每个 effect 的数据库写入（TX-1：Transition 的同一事务内执行；外部动作由 reconciler 依据写入的状态完成）。执行器在 internal/pipeline/state（C-01）。
   - { name: "inc:<counter>",            writes: "E-STEP.counters[c] += 1；或 E-REQ.req_counters[c] += 1（按 dims.counters / req_counters 归属）" }
   - { name: "reset:<counter,...>",      writes: "对应计数置 0；ask.cause_counter 指 E-ASK.cause_counter 所指的计数" }
   - { name: "grant_one:<counter,...>",  writes: "每个计数 c := min(c, cap − 1)" }
   - { name: "set:<field>=<value>",      writes: "last_reviewed_sha=head → E-STEP.last_reviewed_sha（integrate 步骤写 E-PR.last_reviewed_sha）= 当前 head；parked=true|false → E-REQ.parked" }
-  - { name: "create_run:<role>",        writes: "插入 E-RUN(status=pending, role, model 按 skills.yaml 与 retry_upgrade, spec_version, snapshot_id)；reconciler 启动会话" }
+  - { name: "create_run:<role>",        writes: "插入 E-RUN(status=pending, role, model 按 skills.yaml, spec_version, snapshot_id)；reconciler 启动会话" }
   - { name: "create_run_when_drained:<role>", writes: "在 E-REQ 上记 pending_run=<role>；该需求没有 running 步骤、也没有 waiting(rescue|ci) 步骤时由 Transition 插入 E-RUN（R2-M3）" }
   - { name: "kill_run",                 writes: "当前步骤的 running E-RUN.status=killing；reconciler 终止进程后写 killed" }
   - { name: "kill_runs",                writes: "该需求所有 running E-RUN.status=killing" }

@@ -137,14 +137,14 @@ func TestReviewerContextDeltaOnly(t *testing.T) {
 	if status != "closed" {
 		t.Errorf("review finding status %s after approval, want closed", status)
 	}
-	// Review round 1 reached cap-1 of 2: the rerun coder uses the upgrade (D-044).
-	if got := Models(coders); strings.Join(got, ",") != "sonnet,opus" {
-		t.Errorf("coder models %v, want sonnet then opus", got)
+	// Review round 1 reached cap-1 of 2: the rerun coder keeps its model (D-220).
+	if got := Models(coders); strings.Join(got, ",") != "sonnet,sonnet" {
+		t.Errorf("coder models %v, want sonnet twice", got)
 	}
 }
 
 // retry_upgrade at the integration level: the Run row and the harness
-// invocation built for it carry opus once check_fail reached cap-1 (2 of 3),
+// invocation built for it carry sonnet even once check_fail reached cap-1 (2 of 3) (D-220),
 // and a passing check resets the counter.
 func TestM1RetryModelEscalation(t *testing.T) {
 	t.Parallel()
@@ -157,7 +157,7 @@ func TestM1RetryModelEscalation(t *testing.T) {
 	s.WantRows("S50", "S50", "S41", "S42")
 
 	coders := s.RunsOf("coder")
-	want := []string{"sonnet", "sonnet", "opus"}
+	want := []string{"sonnet", "sonnet", "sonnet"}
 	if got := Models(coders); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("coder run models %v, want %v", got, want)
 	}

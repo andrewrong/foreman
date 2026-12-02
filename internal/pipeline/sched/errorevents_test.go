@@ -176,6 +176,17 @@ func TestPlannerPrestepErrorIsPlannerFailed(t *testing.T) {
 	if handled, err := s.Drafts().Inbox(ctx); err != nil || !handled {
 		t.Fatalf("inbox = %v, %v", handled, err)
 	}
+	// D-220: the submit leaves one step; drop it and replan, as a failed step's
+	// replan choice does, to get the planner Run this test is about.
+	if err := s.d.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`DELETE FROM steps WHERE req_id = 'R-a-1'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.d.Engine.TransitionReq(ctx, s.d.DB, "R-a-1", state.Event{Name: "replan_trigger", Detail: "test"}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.Tick(ctx); err != nil {
 		t.Fatalf("the pre-step error was raised instead of becoming an event: %v", err)
 	}

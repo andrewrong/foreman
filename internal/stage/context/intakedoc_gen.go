@@ -8,7 +8,7 @@ var intakeDraftFieldLines = []string{
 	"- `req_id` (string; required)",
 	"- `spec` (Spec 的部分字段（E-SPEC）; required): draft 阶段字段可缺",
 	"- `size` (enum s|m|l; required): s：预计改动 ≤ 150 行且只触及一个模块",
-	"- `single_step` ({goal, acceptance, touches}; required when size == s): 快车道：直接作为唯一步骤，跳过 planner（D-046）",
+	"- `single_step` ({goal, acceptance, touches}; required when size == s): 直接作为唯一步骤（D-046）；size=m、l 也只有一个步骤，由需求本身合成（D-220）",
 	"- `after` ([]{req, until}; optional): D-188：前置需求（同一项目、已提交、未放弃、不成环，最多 8 个，until 只支持 merged，deployed 属第三期被拒绝）；它们全部合并进默认分支之前本需求不开始规划与构建",
 	"- `priority` (string; optional): D-187：P0 到 P3，缺省 P2，非法值被拒绝",
 	"- `open_questions` ([]string; optional): 还需要 owner 回答的问题；非空时不得 submit",
