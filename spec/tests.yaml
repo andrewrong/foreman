@@ -44,6 +44,10 @@ tests:
 - {"name":"test:blueprint-flow-routes-legacy-and-new","covers":["D-223"]}
 - {"name":"test:blueprint-guard-precedence-cost-deps-lease","covers":["D-223"]}
 - {"name":"test:blueprint-guardrail-hold-grant-or-drop","covers":["D-223"]}
+- {"name":"test:blueprint-handoff-continue-failure-rehands","covers":["D-223"]}
+- {"name":"test:blueprint-handoff-continue-needs-moved-branch","covers":["D-223"]}
+- {"name":"test:blueprint-handoff-continue-to-merged","covers":["D-223"]}
+- {"name":"test:blueprint-handoff-continue-transitions","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-message-content","covers":["D-223"]}
 - {"name":"test:blueprint-infra-backoff-then-handoff","covers":["D-223"]}
 - {"name":"test:blueprint-invalid-draft-rejected-inbox","covers":["D-223"]}
@@ -148,7 +152,8 @@ tests:
 - {"name":"test:doc-drift-repo-clean","covers":["D-143"]}
 - {"name":"test:docs-status-from-tracked-mirror","covers":["D-143"]}
 - {"name":"test:draft-reader-acceptance-needs-reviewer-verify","covers":["D-223"]}
-- {"name":"test:draft-rejection-short-reason-no-planner","covers":["D-223"]}
+- {"name":"test:draft-rejection-names-criteria-and-numbers","covers":["D-223"]}
+- {"name":"test:draft-rejection-no-planner-no-requirement","covers":["D-223"]}
 - {"name":"test:draft-rejects-mixed-kind-or-layers","covers":["D-223"]}
 - {"name":"test:draft-rejects-too-many-acceptance-items","covers":["D-223"]}
 - {"name":"test:draft-rejects-unexecutable-acceptance","covers":["D-223"]}
@@ -622,6 +627,10 @@ not_in_code:
 - test:blueprint-flow-routes-legacy-and-new
 - test:blueprint-guard-precedence-cost-deps-lease
 - test:blueprint-guardrail-hold-grant-or-drop
+- test:blueprint-handoff-continue-failure-rehands
+- test:blueprint-handoff-continue-needs-moved-branch
+- test:blueprint-handoff-continue-to-merged
+- test:blueprint-handoff-continue-transitions
 - test:blueprint-handoff-message-content
 - test:blueprint-infra-backoff-then-handoff
 - test:blueprint-invalid-draft-rejected-inbox
@@ -652,7 +661,8 @@ not_in_code:
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
 - test:draft-reader-acceptance-needs-reviewer-verify
-- test:draft-rejection-short-reason-no-planner
+- test:draft-rejection-names-criteria-and-numbers
+- test:draft-rejection-no-planner-no-requirement
 - test:draft-rejects-mixed-kind-or-layers
 - test:draft-rejects-too-many-acceptance-items
 - test:draft-rejects-unexecutable-acceptance
