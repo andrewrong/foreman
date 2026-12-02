@@ -70,13 +70,13 @@ func insertRequirementTx(ctx context.Context, tx *sql.Tx, r model.Requirement) e
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO requirements (id, kind, source, priority, spec_version, spec,
 		branch, parked, hold, req_counters, last_l0_sha, session_repo, base_fix_sha, status, size,
-		budget_tokens, budget_quota_pct, after)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		budget_tokens, budget_quota_pct, after, flow)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET spec = excluded.spec, size = excluded.size, status = excluded.status,
 		hold = excluded.hold, after = excluded.after WHERE requirements.status = 'draft'`,
 		r.ID, r.Kind, r.Source, r.Priority, r.SpecVersion, jsonText(r.Spec), r.Branch, parked, hold,
 		jsonText(r.ReqCounters), nullStr(r.LastL0SHA), nullStr(r.SessionRepo), nil, status, r.Size,
-		r.Budget.Tokens, r.Budget.QuotaPct, jsonText(orEmpty(r.After)))
+		r.Budget.Tokens, r.Budget.QuotaPct, jsonText(orEmpty(r.After)), flowOf(r))
 	if err != nil {
 		return err
 	}
@@ -148,4 +148,12 @@ func insertStepTx(ctx context.Context, tx *sql.Tx, clk clock.Clock, s model.Step
 		jsonText(nonNil(s.Touches)), state, stage, nullStr(string(s.ResumeStage)), nullStr(s.Reason),
 		deadline, jsonText(counters), nullStr(s.Commit), queuedAt)
 	return err
+}
+
+// flowOf is the flow a requirement is created with; an unset flow is legacy.
+func flowOf(r model.Requirement) string {
+	if r.Flow == model.FlowBlueprint {
+		return string(model.FlowBlueprint)
+	}
+	return string(model.FlowLegacy)
 }

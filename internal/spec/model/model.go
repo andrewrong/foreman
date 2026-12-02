@@ -170,6 +170,14 @@ type Budget struct {
 	QuotaPct int `yaml:"quota_pct" json:"quota_pct"`
 }
 
+// Flow names the state machine a requirement runs on (requirements.flow, D-223).
+type Flow string
+
+const (
+	FlowLegacy    Flow = "legacy"
+	FlowBlueprint Flow = "blueprint"
+)
+
 // Requirement is E-REQ.
 type Requirement struct {
 	ID              string      `yaml:"id" json:"id"`
@@ -188,6 +196,7 @@ type Requirement struct {
 	SessionRepo     string      `yaml:"session_repo,omitempty" json:"session_repo,omitempty"`
 	DroppedReason   string      `yaml:"dropped_reason,omitempty" json:"dropped_reason,omitempty"`
 	Status          ReqStatus   `yaml:"status" json:"status"`
+	Flow            Flow        `yaml:"flow,omitempty" json:"flow,omitempty"` // D-223: empty means legacy
 	Size            Size        `yaml:"size" json:"size"`
 	Budget          Budget      `yaml:"budget" json:"budget"`
 }
