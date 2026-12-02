@@ -175,6 +175,9 @@ tests:
 - name: test:ci-same-as-follows-profile-override
   covers:
   - D-167
+- name: test:ci-verdict-conclusion-classes
+  covers:
+  - D-196
 - name: test:ci-waive-expiry
   covers:
   - D-192
@@ -383,6 +386,9 @@ tests:
 - name: test:forge-batch-poll
   covers:
   - forge:FG-7
+- name: test:forge-ci-conclusion-classes
+  covers:
+  - D-196
 - name: test:forge-conditional-get
   covers:
   - forge:FG-3
@@ -402,6 +408,9 @@ tests:
 - name: test:forge-requires-lease
   covers:
   - forge:FG-4
+- name: test:forge-runs-list-pagination
+  covers:
+  - D-196
 - name: test:forge-status-table-merge
   covers:
   - D-196
@@ -414,12 +423,24 @@ tests:
 - name: test:forge-text-limits
   covers:
   - D-196
+- name: test:forge-unknown-conclusion-warns-once
+  covers:
+  - D-196
 - name: test:forge-updates-meter-from-headers
   covers:
   - forge:FG-2
 - name: test:free-slot-goes-to-first-in-order
   covers:
   - D-189
+- name: test:github-ci-action-required-reaches-owner
+  covers:
+  - D-196
+- name: test:github-ci-conclusions-decide-l1
+  covers:
+  - D-196
+- name: test:github-ci-not-yet-reported-keeps-waiting
+  covers:
+  - D-196
 - name: test:github-merge-moved-head-is-reread
   covers:
   - D-196
@@ -427,6 +448,9 @@ tests:
   covers:
   - D-196
 - name: test:github-merge-refusals-reach-owner
+  covers:
+  - D-196
+- name: test:github-merged-by-person-other-head
   covers:
   - D-196
 - name: test:github-pr-closed-while-waiting-for-ci

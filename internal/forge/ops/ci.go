@@ -1,6 +1,9 @@
 package ops
 
-import "context"
+import (
+	"context"
+	"slices"
+)
 
 // The answers of CITestState.
 const (
@@ -43,7 +46,10 @@ func (o *Ops) CIWorkflowsState(ctx context.Context, call Call, r Repo, sha strin
 			state = worse(state, CINone)
 		case newest.Status != "completed":
 			state = worse(state, CIPending)
-		case newest.Conclusion != "success":
+		case newest.Conclusion == "success":
+		case slices.Contains([]ConclusionClass{ConclAction, ConclWaiting, ConclUnknown}, ClassifyConclusion(newest.Conclusion)):
+			state = worse(state, CIPending) // stale, action_required and unknown are not yet a result
+		default: // only success is green (D-115): neutral and skipped are not, nor a failure
 			state = worse(state, CIFailed)
 		}
 	}

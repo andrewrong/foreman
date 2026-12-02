@@ -28,9 +28,10 @@ type CreatedPR struct {
 }
 
 // CiOutcome is how one attempt of the L1 workflow ends.
-
 type CiOutcome struct {
-	Conclusion string // success|failure|cancelled
+	// Conclusion is any value GitHub gives a completed run: success, failure, cancelled,
+	// timed_out, startup_failure, neutral, skipped, action_required, stale, or one it adds later.
+	Conclusion string
 	Log        string // job log text served by OP-10
 }
 
@@ -77,6 +78,10 @@ type FakeGitHub struct {
 	SecondaryLimit int
 	// Comments are the issue comments received (POST /issues/N/comments).
 	Comments []string
+
+	// MergedHead, when set, is the head sha a merged pull request keeps (a person merged a head
+	// other than the one foreman has); otherwise a PR's head follows its branch.
+	MergedHead string
 
 	Pr          *ops.PR         // the first pull request (#7)
 	Others      map[int]*ops.PR // pull requests of other branches (#8, ...)
@@ -141,6 +146,10 @@ func (f *FakeGitHub) WorkflowRuns(head string) []ops.Run {
 
 func (f *FakeGitHub) RefreshPR() {
 	for _, pr := range f.AllPRs() {
+		if pr.Merged && f.MergedHead != "" {
+			pr.Head.SHA = f.MergedHead
+			continue
+		}
 		pr.Head.SHA = f.HeadOf(pr.Head.Ref)
 	}
 }

@@ -101,6 +101,9 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 	}
 	res := Result{Head: pr.Head.SHA}
 	if pr.Merged {
+		if err := mergedHeadKnown(ctx, env, r.ReqID, r.PR, r.Head, pr.Head.SHA); err != nil {
+			return res, err
+		}
 		res.Event = &model.Event{Name: model.EventMerged, PR: r.PR, Head: r.Head}
 		res.Warnings = cleanUp(ctx, env, call, pr.Head.Ref)
 		return res, nil
@@ -123,6 +126,31 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 		res.Warnings = cleanUp(ctx, env, call, pr.Head.Ref)
 	}
 	return res, err
+}
+
+// mergedHeadKnown settles a PR that is already merged (D-196): when the head GitHub merged is
+// the one foreman knows (the recorded head, or the local tip of the requirement branch), the
+// merge step is done, the same as after foreman's own merge; when a person merged another head,
+// work foreman has may not be on the default branch, so the owner decides.
+func mergedHeadKnown(ctx context.Context, env Env, reqID string, pr int, known, merged string) error {
+	if known == "" || merged == "" || merged == known {
+		return nil
+	}
+	if reqID != "" && env.Integ != nil {
+		if local, err := env.Integ.BranchSHA(ctx, reqID); err == nil && local == merged {
+			return nil
+		}
+	}
+	return model.NeedsAction("pull request 已被人手动合并，但合并的提交（"+short(merged)+"）不是 foreman 当前的提交（"+short(known)+"）；"+
+		"foreman 的最新改动可能没有进入主分支。请确认主分支内容后用 foreman resume 继续，或取消该需求",
+		fmt.Errorf("merge: PR %d was merged by a person at head %s, foreman has %s", pr, merged, known))
+}
+
+func short(sha string) string {
+	if len(sha) > 8 {
+		return sha[:8]
+	}
+	return sha
 }
 
 // cleanUp deletes the requirement's remote branch after the merge (OP-14,
@@ -277,6 +305,9 @@ func Merge(ctx context.Context, env Env, call ops.Call, pr int, head string) (*m
 		return waitOrError(err, Request{})
 	}
 	if p.Merged {
+		if err := mergedHeadKnown(ctx, env, "", pr, head, p.Head.SHA); err != nil {
+			return nil, err
+		}
 		return &model.Event{Name: model.EventMerged, PR: pr, Head: head}, nil
 	}
 	if p.State != "open" {
