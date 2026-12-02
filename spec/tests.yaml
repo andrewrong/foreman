@@ -181,6 +181,9 @@ tests:
 - name: test:ci-kit-reminder
   covers:
   - D-192
+- name: test:ci-kit-reminder-short-no-retry
+  covers:
+  - D-198
 - name: test:ci-same-as-follows-profile-override
   covers:
   - D-167
