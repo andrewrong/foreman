@@ -13,9 +13,16 @@ import (
 var stepHeadRE = regexp.MustCompile(`(?m)^Step-Head: ([0-9a-f]{40})$`)
 
 // lastMergedHead returns the newest session head recorded on the requirement
-// branch (Step-Head trailer) that is an ancestor of stepRef, "" if none.
+// branch (Step-Head trailer) that is an ancestor of stepRef, "" if none. The
+// default branch's history is excluded: the requirement branch has it as a
+// second parent (withDefaultParent, sync merges), and a commit there that
+// carries a Step-Head line is not a step of this requirement (D-197).
 func (d *Dir) lastMergedHead(ctx context.Context, reqRef, stepRef string) (string, error) {
-	out, err := d.r.Run(ctx, d.Path, "log", "--format=%B%x00", "-E", "--grep=^Step-Head: [0-9a-f]{40}$", reqRef)
+	args := []string{"log", "--format=%B%x00", "-E", "--grep=^Step-Head: [0-9a-f]{40}$", reqRef}
+	if _, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", "--quiet", d.mirrorBase()); err == nil {
+		args = append(args, "^"+d.mirrorBase())
+	}
+	out, err := d.r.Run(ctx, d.Path, args...)
 	if err != nil {
 		return "", err
 	}

@@ -3,7 +3,12 @@ package integrate
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/workspace/git"
 )
 
 // test:merge-back-keeps-default-merge (D-197): the coder resolves a conflict
@@ -55,5 +60,48 @@ func TestMergeBackKeepsDefaultMerge(t *testing.T) {
 	}
 	if _, err := w.integ.SyncBranch(ctx, "r1"); err != nil {
 		t.Fatalf("sync before the push meets a conflict again: %v", err)
+	}
+}
+
+// test:step-base-ignores-default-history (D-197): the requirement branch has
+// the default branch as a second parent after a sync merge. A commit on the
+// default branch that happens to carry a Step-Head line (a squash merge of an
+// earlier pull request) is not a step of this requirement and must not become
+// the start of the next squash.
+func TestStepBaseIgnoresDefaultHistory(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t, "main")
+	w.commitOnBranch("step/s1", w.sess.Branch, map[string]string{"one.txt": "1\n"}, "s1")
+	h1 := w.fetchStep("step/s1", "s1")
+	if _, err := w.merge("s1", StepRefPrefix+"steps/s1"); err != nil {
+		t.Fatal(err)
+	}
+	w.commitOnBranch("step/s2", "step/s1", map[string]string{"two.txt": "2\n"}, "s2")
+	w.fetchStep("step/s2", "s2")
+
+	// The default branch moves with a commit quoting a Step-Head that is an
+	// ancestor of s2 but older than the real previous head h1.
+	old := w.integLine("rev-parse", h1+"^")
+	other := w.otherClone()
+	later, err := git.New(git.Config{Home: filepath.Join(t.TempDir(), "home"),
+		Clock: clock.NewFake(time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)), // newer than every commit of w.r
+		Ident: &git.Identity{Name: "seed", Email: "seed@users.noreply.example"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	must(later.Run(ctx, other, "checkout", "--quiet", "main"))
+	writeFiles(t, other, map[string]string{"main.txt": "m\n"})
+	must(later.Run(ctx, other, "add", "-A"))
+	must(later.Run(ctx, other, "commit", "-q", "-m", "earlier pull request\n\nStep-Head: "+old))
+	must(later.Run(ctx, other, "push", "-q", "origin", "HEAD:refs/heads/main"))
+	mustErr(t, w.mirror.Update(ctx))
+	mustErr(t, w.integ.SyncFromMirror(ctx))
+	if _, err := w.integ.SyncBranch(ctx, "r1"); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := w.integ.StepBase(ctx, "r1", StepRefPrefix+"steps/s2")
+	if err != nil || got != h1 {
+		t.Fatalf("StepBase = %q, %v; want the requirement's own previous head %s", got, err, h1)
 	}
 }

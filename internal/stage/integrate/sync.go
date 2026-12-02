@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
 	wsintegrate "github.com/andrewrong/foreman/internal/workspace/integrate"
@@ -28,19 +27,16 @@ func syncBranch(ctx context.Context, env Env, r Request) (string, *model.Event, 
 		return tip, nil, err
 	}
 	if r.SessionRepo != "" {
-		if _, err := env.Integ.SessionBase(ctx, r.SessionRepo, r.ReqID); err != nil {
-			return "", nil, fmt.Errorf("integrate: base ref for the session: %w", err)
+		// The default tip, not the requirement branch tip: the coder starts from
+		// the latter, so rebasing onto it is a no-op (D-197).
+		if _, err := env.Integ.SessionDefault(ctx, r.SessionRepo); err != nil {
+			return "", nil, fmt.Errorf("integrate: default ref for the session: %w", err)
 		}
 	}
 	head, err := env.Integ.BranchSHA(ctx, r.ReqID)
 	if err != nil {
 		return "", nil, err
 	}
-	files := strings.Join(ce.Files, ", ")
 	return "", &model.Event{Name: model.EventL1Fail, PR: r.PR, Head: head, FailingTests: []string{"base-merge conflict"},
-		LogTail: "Real content conflict: the requirement branch does not merge with the default branch, which moved on.\n" +
-			"Conflicting files: " + files + "\n" +
-			"The current target is in your repository as the ref " + wsintegrate.BaseRef + ". There is no remote and you cannot fetch.\n" +
-			"Run: git rebase " + wsintegrate.BaseRef + "\n" +
-			"Resolve the conflicts so that both sides' intent is kept, finish the rebase, and make sure the checks still pass."}, nil
+		LogTail: wsintegrate.DefaultConflictTail(ce.Files)}, nil
 }

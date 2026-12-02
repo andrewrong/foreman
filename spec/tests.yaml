@@ -461,6 +461,9 @@ tests:
 - name: test:intake-telegram-turn
   covers:
   - D-098
+- name: test:integrate-conflict-ref-is-default-tip
+  covers:
+  - D-197
 - name: test:keeper-adopts-running-service
   covers:
   - D-136
@@ -984,6 +987,9 @@ tests:
 - name: test:resume-leaves-infra-backoff
   covers:
   - D-151
+- name: test:resumed-fix-step-shows-merge-instruction
+  covers:
+  - D-197
 - name: test:retry-context-carries-prior-notes
   covers:
   - protocol-run:PF-CTX
@@ -1278,6 +1284,9 @@ tests:
 - name: test:step-and-run-end-together
   covers:
   - D-151
+- name: test:step-base-ignores-default-history
+  covers:
+  - D-197
 - name: test:step-diff-starts-at-requirement-branch
   covers:
   - D-162
