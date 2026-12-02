@@ -630,10 +630,6 @@ not_testable_or_v2:
 - 'D-185 (none: 本条只退役四个测试名，由 tools/testtrace.rb 生成 spec/tests.yaml 时生效)'
 not_in_code:
 - test:acceptance-executed-in-check
-- test:blueprint-handoff-message-content
-- test:blueprint-invalid-draft-rejected-telegram
-- test:blueprint-restart-resumes-every-state
-- test:blueprint-stats-recorded
 - test:check-stage-reruns-l0-despite-waiver
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
@@ -644,5 +640,4 @@ not_in_code:
 - test:l0-waiver-requires-reason-naming-command
 - test:nightly-flaky-rerun
 - test:project-not-served-until-onboarded
-- test:result-env-blocked-status-accepted
 - test:status-shows-waiver-count-24h

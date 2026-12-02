@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-const wantUsage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | keeper | deploy <service> [commit] | restart [service] | stop <service> | start <service> | result check <result.json> | runs waste [--since 24h] | runs time <req>\n"
+const wantUsage = "usage: foreman version | daemon | status | resume <req> | continue <req> | cancel <req> | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | keeper | deploy <service> [commit] | restart [service] | stop <service> | start <service> | result check <result.json> | runs waste [--since 24h] | runs time <req>\n"
 
 func TestRun(t *testing.T) {
 	t.Parallel()

@@ -133,6 +133,7 @@ type Event struct {
 	L0Failed  []string      // coder_ok: failing L0 commands in l0-check.state
 	ResetsIn  time.Duration // waiting(quota): time to the quota reset
 	Branch    string        // draft_valid: the requirement's branch
+	Detail    string        // failure output or the coder's env_blocked note; told to the owner as it came, never read by Decide
 }
 
 // Outcome is the result of one applied event.

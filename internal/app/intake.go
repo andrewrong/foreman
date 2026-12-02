@@ -86,7 +86,7 @@ func (b intakeBridge) Submit(ctx context.Context, runID string) (string, error) 
 	case err != nil:
 		return "", err
 	case len(problems) > 0:
-		return "Not submitted, the draft does not pass the checks:\n- " + strings.Join(problems, "\n- "), nil
+		return "未提交，草稿未通过检查：\n- " + strings.Join(problems, "\n- "), nil
 	}
 	return "Submitted.", nil
 }

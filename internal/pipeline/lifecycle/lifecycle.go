@@ -8,6 +8,7 @@
 package lifecycle
 
 import (
+	"context"
 	"sync"
 
 	"github.com/andrewrong/foreman/internal/clock"
@@ -29,6 +30,9 @@ type Deps struct {
 	// to its project name, false when that project is not served.
 	Names   func() []string
 	Resolve func(reqID string) (string, bool)
+	// BranchHead returns the head commit of a requirement's branch; nil
+	// where git is not reachable (Blueprint.Continue then fails).
+	BranchHead func(ctx context.Context, reqID string) (string, error)
 }
 
 // Drafts is the owner-facing intake and the inbox. Its methods are safe for
