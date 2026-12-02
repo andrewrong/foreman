@@ -235,16 +235,24 @@ type Project struct {
 	// Profile is [profile.<lang>] (D-135): per-language command overrides.
 	Profile map[string]ProfileTable `toml:"profile"`
 	// CI lists the checks the project's CI runs on a pull request (D-167).
-	CI       []CICheck `toml:"ci"`
-	PR       PR        `toml:"pr"`        // D-100 ③
-	L0Budget L0Budget  `toml:"l0_budget"` // CF-12
-	Access   Access    `toml:"access"`    // CF-06
-	Prod     Prod      `toml:"prod"`      // CF-07
+	CI       []CICheck    `toml:"ci"`
+	PR       PR           `toml:"pr"`        // D-100 ③
+	Coder    ProjectCoder `toml:"coder"`     // D-224
+	L0Budget L0Budget     `toml:"l0_budget"` // CF-12
+	Access   Access       `toml:"access"`    // CF-06
+	Prod     Prod         `toml:"prod"`      // CF-07
 	// TrackingOnly marks a project foremand only tracks (D-124 ②): no
 	// sessions, no dispatch, no merge. TrackedBranch is the branch whose git
 	// history carries the Req trailers; it is required with TrackingOnly.
 	TrackingOnly  bool   `toml:"tracking_only"`
 	TrackedBranch string `toml:"tracked_branch"`
+}
+
+// ProjectCoder is [coder] of a project (D-224).
+type ProjectCoder struct {
+	// ContextFiles are repo-relative files whose text goes verbatim into the
+	// coder's context.md (project rules the coder cannot learn from a failure).
+	ContextFiles []string `toml:"context_files"`
 }
 
 // CICheck is one [[ci]] entry (D-167): a check CI runs on a pull request and

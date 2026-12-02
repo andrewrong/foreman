@@ -165,3 +165,24 @@ func TestL0UnavailableDegradesToAdvice(t *testing.T) {
 		t.Errorf("after an unreadable plan: exit %d, %q", code, msg)
 	}
 }
+
+// test:result-check-waiver-names-command (D-224 3): after a failing L0 run, a
+// result with a waiver that does not name the failing command is rejected by
+// "foreman result check"; one that names it passes.
+func TestResultCheckWaiverNamesCommand(t *testing.T) {
+	_, runDir := l0Session(t, [][]string{{"sh", "-c", "exit 3"}})
+	var out, errb bytes.Buffer
+	if code := run([]string{"l0", "run", filepath.Join(runDir, stagecheck.L0PlanFile)}, &out, &errb); code != 1 {
+		t.Fatalf("failing script exit %d", code)
+	}
+	ok := strings.Replace(validResult, `"discoveries":[{"kind":"answer","text":"x","evidence":{"file":"nope"}}]`, `"notes":"n"`, 1)
+	waive := func(reason string) string {
+		return strings.Replace(ok, `"notes":"n"`, `"notes":"n","l0_waiver":"`+reason+`"`, 1)
+	}
+	if code, msg := checkResult(t, runDir, waive("the environment is broken")); code != 1 || !strings.Contains(msg, "names the failing command") {
+		t.Errorf("waiver without the command: exit %d, %q", code, msg)
+	}
+	if code, msg := checkResult(t, runDir, waive("sh cannot run here: sandbox denies it")); code != 0 {
+		t.Errorf("waiver naming the command: exit %d, %q", code, msg)
+	}
+}

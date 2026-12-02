@@ -284,7 +284,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 	}
 	steps = append(steps, projectWideSteps(r)...)
 	for _, st := range steps {
-		argv := withBase(st.argv, r.Base)
+		argv := conciseArgv(withBase(st.argv, r.Base))
 		if st.dir != "." {
 			fmt.Fprintf(&log, "$ (%s) %s\n", st.dir, strings.Join(argv, " "))
 		} else {

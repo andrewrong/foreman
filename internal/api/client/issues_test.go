@@ -19,3 +19,16 @@ func TestStatusRenderShowsForemanIssues(t *testing.T) {
 		t.Errorf("render lacks the issue:\n%s", got)
 	}
 }
+
+// test:status-shows-l0-waivers (D-224 3): status shows one Chinese line with the
+// count of coder L0 waivers of the last 24 hours, and none when there are none.
+func TestStatusShowsL0Waivers(t *testing.T) {
+	st := fixture()
+	if strings.Contains(Render(st, time.UTC), "豁免") {
+		t.Error("the waiver line is shown without a waiver")
+	}
+	st.L0Waivers = 3
+	if got := Render(st, time.UTC); !strings.Contains(got, "近 24 小时 coder 豁免 L0 检查 3 次") {
+		t.Errorf("render lacks the waiver count:\n%s", got)
+	}
+}

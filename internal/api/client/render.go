@@ -75,6 +75,10 @@ func Render(st server.Status, loc *time.Location) string {
 	projectSections(&b, st)
 	resourceSection(&b, st, loc)
 
+	if st.L0Waivers > 0 {
+		fmt.Fprintf(&b, "\n近 24 小时 coder 豁免 L0 检查 %d 次（l0_waiver）\n", st.L0Waivers)
+	}
+
 	b.WriteString("\ncost (USD, local time, week starts Monday)\n")
 	fmt.Fprintf(&b, "  today  $%.2f  (%d runs)\n", st.Cost.TodayUSD, st.Cost.TodayRuns)
 	fmt.Fprintf(&b, "  week   $%.2f  (%d runs)\n", st.Cost.WeekUSD, st.Cost.WeekRuns)

@@ -42,6 +42,7 @@ tests:
 - {"name":"test:check-refuses-private-step-diff","covers":["D-132"]}
 - {"name":"test:check-result-same-transitions","covers":["D-202"]}
 - {"name":"test:check-skips-prepare-at-a-linked-root","covers":["D-180"]}
+- {"name":"test:check-stage-lint-read-only-concise","covers":["D-224"]}
 - {"name":"test:check-stage-runs-l0-at-low-priority","covers":["D-147"]}
 - {"name":"test:check-survives-restart","covers":["D-202"]}
 - {"name":"test:check-syncs-main-before-l0","covers":["D-154"]}
@@ -64,10 +65,13 @@ tests:
 - {"name":"test:claude-quota-and-overload-from-stderr","covers":["D-200"]}
 - {"name":"test:cleaner-removes-only-in-sessions","covers":["D-179"]}
 - {"name":"test:coder-brief-carries-change-and-verify-detail","covers":["D-182"]}
+- {"name":"test:coder-context-includes-project-files","covers":["D-224"]}
+- {"name":"test:coder-l0-autofixes-before-lint","covers":["D-224"]}
 - {"name":"test:coder-retry-keeps-model","covers":["D-220"]}
 - {"name":"test:coder-retry-upgrade-switch","covers":["D-220"]}
 - {"name":"test:coder-session-falls-back-to-base-toolchain","covers":["D-183"]}
 - {"name":"test:coder-session-runs-l0-script","covers":["D-221"]}
+- {"name":"test:coder-waiver-recorded-on-run","covers":["D-224"]}
 - {"name":"test:collect-keeps-failure-note-and-class","covers":["D-200"]}
 - {"name":"test:config-defaults-generated","covers":["D-074"]}
 - {"name":"test:config-keys-match-schema","covers":["D-074"]}
@@ -219,6 +223,7 @@ tests:
 - {"name":"test:l0-binary-readable-in-session","covers":["D-222"]}
 - {"name":"test:l0-command-timeout-kills-and-reports","covers":["D-195"]}
 - {"name":"test:l0-command-within-timeout-passes","covers":["D-195"]}
+- {"name":"test:l0-concise-argv","covers":["D-224"]}
 - {"name":"test:l0-covers-l1","covers":["D-046","D-055","D-167","state-machine:state-machine"]}
 - {"name":"test:l0-excluded-root-runs-nothing","covers":["D-201"]}
 - {"name":"test:l0-memory-limit-rejected","covers":["D-195"]}
@@ -233,6 +238,7 @@ tests:
 - {"name":"test:l0-short-tmpdir","covers":["D-102"]}
 - {"name":"test:l0-subcommand-usage","covers":["D-222"]}
 - {"name":"test:l0-unavailable-degrades-to-advice","covers":["D-222"]}
+- {"name":"test:l0-waiver-must-name-failing-command","covers":["D-224"]}
 - {"name":"test:l1-failure-carries-redacted-log-tail","covers":["protocol-run:PF-CTX"]}
 - {"name":"test:l1-failure-classification","covers":["D-055"]}
 - {"name":"test:l1-verdict-ignores-superseded-attempt","covers":["D-114"]}
@@ -389,6 +395,7 @@ tests:
 - {"name":"test:result-check-file-messages","covers":["D-152"]}
 - {"name":"test:result-check-requires-l0","covers":["D-222"]}
 - {"name":"test:result-check-stop-hook-in-settings","covers":["D-152"]}
+- {"name":"test:result-check-waiver-names-command","covers":["D-224"]}
 - {"name":"test:result-core-field-still-rejected","covers":["D-152"]}
 - {"name":"test:result-malformed-discovery-dropped","covers":["D-152"]}
 - {"name":"test:result-severity-normalized","covers":["D-109"]}
@@ -485,9 +492,11 @@ tests:
 - {"name":"test:state-machine-world-completes-requirement","covers":["D-163"]}
 - {"name":"test:state-table-exhaustive","covers":["C-02","D-033","D-034","D-035","D-036","D-046","D-053","D-054","D-057","D-060","D-151"]}
 - {"name":"test:status-clears-wait-when-deployed","covers":["D-215"]}
+- {"name":"test:status-counts-l0-waivers","covers":["D-224"]}
 - {"name":"test:status-shows-config-revision","covers":["D-161"]}
 - {"name":"test:status-shows-daemon-state","covers":["D-095"]}
 - {"name":"test:status-shows-drain","covers":["D-140"]}
+- {"name":"test:status-shows-l0-waivers","covers":["D-224"]}
 - {"name":"test:status-shows-launching","covers":["D-151"]}
 - {"name":"test:status-shows-manual-wait","covers":["D-215"]}
 - {"name":"test:status-shows-session-process","covers":["D-148"]}

@@ -20,6 +20,40 @@ type L0State struct {
 	// executable in the sandbox, an unreadable plan): a broken wiring, not a
 	// verdict, so the result check lets the result through with a warning.
 	Unavailable string `json:"unavailable,omitempty"`
+	// Failed names the commands that failed in the last run (toolKey of each);
+	// an l0_waiver must name one of them (D-224 3).
+	Failed []string `json:"failed,omitempty"`
+}
+
+// toolKey is how a waiver names a command: the tool's base name, and for the
+// go tool its subcommand ("go vet", "golangci-lint", "go-arch-lint").
+func toolKey(argv []string) string {
+	for i, a := range argv {
+		name := filepath.Base(a)
+		switch name {
+		case "golangci-lint", "go-arch-lint":
+			return name
+		case "go":
+			if i+1 < len(argv) && !strings.HasPrefix(argv[i+1], "-") {
+				return "go " + argv[i+1]
+			}
+		}
+	}
+	if len(argv) == 0 {
+		return ""
+	}
+	return filepath.Base(argv[0])
+}
+
+// waiverNames reports whether the waiver mentions one of the failed commands.
+func waiverNames(waiver string, failed []string) bool {
+	w := strings.ToLower(waiver)
+	for _, f := range failed {
+		if strings.Contains(w, strings.ToLower(f)) {
+			return true
+		}
+	}
+	return false
 }
 
 // git runs git in repo (extra env entries in env) and returns its stdout.
@@ -103,6 +137,10 @@ func L0Gate(ctx context.Context, runDir, waiver string) (problem, warning string
 		return "", "the L0 script was unavailable (" + st.Unavailable + "), so the result is not held to it"
 	}
 	if strings.TrimSpace(waiver) != "" {
+		if haveState && !st.Pass && len(st.Failed) > 0 && !waiverNames(waiver, st.Failed) {
+			return "`l0_waiver` must give a reason that names the failing command (" + strings.Join(st.Failed, ", ") +
+				"): say which command fails and why it is environmental or unrelated to your change; otherwise fix it and rerun $FOREMAN_L0_CHECK", ""
+		}
 		return "", ""
 	}
 	cur, err := TreeHash(ctx, req.Repo, runDir)

@@ -64,7 +64,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 			// checkout, which foremand never touches (D-050).
 			Remote: "https://github.com/" + p.GitHubRepo + ".git", Repo: ops.Repo{Owner: owner, Name: repo},
 			RepoPath: p.RepoPath, DefaultBranch: p.DefaultBranch, TargetBranch: p.TargetBranch, Share: p.Share,
-			L0: p.L0, L0FullOn: p.L0FullOn, Profile: schema.ProfileOverrides(p), PRBodyMustMatch: p.PR.BodyMustMatch, PRBodyAppend: p.PR.BodyAppend, PRBodyCheck: p.PR.BodyCheck, LocalBind: p.Access.LocalBind, L0MaxProcs: p.L0Budget.GoMaxProcs, L0Timeout: p.L0Budget.Timeout.D()})
+			L0: p.L0, L0FullOn: p.L0FullOn, Profile: schema.ProfileOverrides(p), PRBodyMustMatch: p.PR.BodyMustMatch, PRBodyAppend: p.PR.BodyAppend, CoderContextFiles: p.Coder.ContextFiles, PRBodyCheck: p.PR.BodyCheck, LocalBind: p.Access.LocalBind, L0MaxProcs: p.L0Budget.GoMaxProcs, L0Timeout: p.L0Budget.Timeout.D()})
 	}
 	if len(projects) == 0 {
 		return Config{}, fmt.Errorf("config/%s: every project is tracking_only; at least one must be served", schema.ProjectsDir)
@@ -78,7 +78,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 	return Config{
 		Home: home, Project: first.Name, Remote: first.Remote, Repo: first.Repo,
 		RepoPath: first.RepoPath, DefaultBranch: first.DefaultBranch, TargetBranch: first.TargetBranch, Share: first.Share,
-		L0: first.L0, L0FullOn: first.L0FullOn, Profile: first.Profile, Profiles: profiles, PRBodyMustMatch: first.PRBodyMustMatch, PRBodyAppend: first.PRBodyAppend, PRBodyCheck: first.PRBodyCheck, LocalBind: first.LocalBind, L0MaxProcs: first.L0MaxProcs, L0Timeout: first.L0Timeout, More: projects[1:],
+		L0: first.L0, L0FullOn: first.L0FullOn, Profile: first.Profile, Profiles: profiles, PRBodyMustMatch: first.PRBodyMustMatch, PRBodyAppend: first.PRBodyAppend, CoderContextFiles: first.CoderContextFiles, PRBodyCheck: first.PRBodyCheck, LocalBind: first.LocalBind, L0MaxProcs: first.L0MaxProcs, L0Timeout: first.L0Timeout, More: projects[1:],
 		Tracked: tracked, CacheTTL: eff.CacheTTLs(), Effort: eff.Efforts(),
 		Clock: clock.Real(), Harness: "claude", Models: eff.Models(), RetryUpgrade: eff.CoderRetryUpgrade(),
 		SrtPath: rt.Sandbox.SrtPath, NodeDir: rt.Sandbox.NodeDir,

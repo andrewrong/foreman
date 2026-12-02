@@ -52,6 +52,7 @@ type Status struct {
 	Sessions      []Session  `json:"sessions"`
 	Waiting       []Wait     `json:"waiting"`
 	Cost          Cost       `json:"cost"`
+	L0Waivers     int        `json:"l0_waivers,omitempty"`     // coder results that waived the L0 script in the last 24 hours (D-224)
 	Resources     *Resources `json:"resources,omitempty"`      // nil: the daemon is not serving it
 	DBUnavailable string     `json:"db_unavailable,omitempty"` // why the database could not be read
 }
@@ -164,7 +165,12 @@ func Collect(ctx context.Context, work *sqlite.DB, now time.Time, loc *time.Loca
 			return err
 		}
 		st.Cost, err = loadCost(ctx, tx, now, loc)
-		return err
+		if err != nil {
+			return err
+		}
+		// Best effort: a database older than the table has none to count.
+		_ = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM l0_waivers WHERE at >= ?`, now.Add(-24*time.Hour).UTC().Format(timeLayout)).Scan(&st.L0Waivers)
+		return nil
 	})
 	return st, err
 }

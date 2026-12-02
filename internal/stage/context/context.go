@@ -67,6 +67,9 @@ type Input struct {
 	Resources    []string // access.yaml context_pack_section
 	Files        []string // relevant paths, listed by the program
 	Rules        []string // language profile short rules, one markdown block per language, sorted
+	// ProjectRules are the project files named by coder.context_files, rendered
+	// verbatim (D-224); coder only.
+	ProjectRules []string
 	Headroom     []string // touched-package line headroom (ACR-27)
 
 	// Diff is the reviewer's diff since last_reviewed_sha.
@@ -98,6 +101,7 @@ func Render(in Input) string {
 	reviewer := in.Role == "reviewer"
 	if !reviewer {
 		section("Language rules", in.Rules...)
+		section("Project rules — read before creating packages or adding imports", in.ProjectRules...)
 	}
 	req := []string{"Goal: " + in.Goal}
 	for _, a := range in.Outcome {
