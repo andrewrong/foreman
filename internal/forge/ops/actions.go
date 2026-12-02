@@ -43,47 +43,76 @@ type Run struct {
 }
 
 // RunsFilter narrows OP-08. Zero fields are omitted; PerPage defaults to 30.
+// A zero Limit follows every page; a positive Limit reads only the first page
+// and keeps at most that many runs (the "latest run" lookups).
 type RunsFilter struct {
 	Branch, Event, HeadSHA, Status string
 	PerPage                        int
+	Limit                          int
 }
 
 // ChecksForRef is OP-07 (conditional GET).
 func (o *Ops) ChecksForRef(ctx context.Context, call Call, r Repo, ref string) ([]CheckRun, error) {
 	var out []CheckRun
-	err := o.do(ctx, call, opChecksForRef(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
-		res, resp, err := gh.Checks.ListCheckRunsForRef(ctx, r.Owner, r.Name, ref, &github.ListCheckRunsOptions{
-			ListOptions: github.ListOptions{PerPage: 100},
-		})
-		if res != nil {
-			for _, c := range res.CheckRuns {
-				out = append(out, CheckRun{ID: c.GetID(), Name: c.GetName(), Status: c.GetStatus(), Conclusion: c.GetConclusion(), HeadSHA: c.GetHeadSHA(), SuiteID: c.GetCheckSuite().GetID()})
+	for page := 1; page > 0; { // a commit with more than 100 checks must not hide a failure on page 2
+		next := 0
+		err := o.do(ctx, call, opChecksForRef(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
+			res, resp, err := gh.Checks.ListCheckRunsForRef(ctx, r.Owner, r.Name, ref, &github.ListCheckRunsOptions{
+				ListOptions: github.ListOptions{PerPage: 100, Page: page},
+			})
+			if res != nil {
+				for _, c := range res.CheckRuns {
+					o.noteConclusion("check run", c.GetConclusion())
+					out = append(out, CheckRun{ID: c.GetID(), Name: c.GetName(), Status: c.GetStatus(), Conclusion: c.GetConclusion(), HeadSHA: c.GetHeadSHA(), SuiteID: c.GetCheckSuite().GetID()})
+				}
 			}
+			if resp != nil {
+				next = resp.NextPage
+			}
+			return resp, err
+		})
+		if err != nil {
+			return out, err
 		}
-		return resp, err
-	})
-	return out, err
+		page = next
+	}
+	return out, nil
 }
 
-// RunsList is OP-08 (conditional GET).
+// RunsList is OP-08 (conditional GET). Without a Limit it follows every page,
+// so a head with more runs than one page cannot hide a failed run on page 2.
 func (o *Ops) RunsList(ctx context.Context, call Call, r Repo, f RunsFilter) ([]Run, error) {
 	var out []Run
-	err := o.do(ctx, call, opRunsList(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
-		res, resp, err := gh.Actions.ListRepositoryWorkflowRuns(ctx, r.Owner, r.Name, &github.ListWorkflowRunsOptions{
-			Branch: f.Branch, Event: f.Event, HeadSHA: f.HeadSHA, Status: f.Status,
-			ListOptions: github.ListOptions{PerPage: f.PerPage},
-		})
-		if res != nil {
-			for _, w := range res.WorkflowRuns {
-				out = append(out, Run{ID: w.GetID(), Name: w.GetName(), Status: w.GetStatus(), Conclusion: w.GetConclusion(),
-					Event: w.GetEvent(), HeadBranch: w.GetHeadBranch(), HeadSHA: w.GetHeadSHA(),
-					WorkflowID: w.GetWorkflowID(), CheckSuiteID: w.GetCheckSuiteID(),
-					CreatedAt: w.GetCreatedAt().Time, RunStartedAt: w.GetRunStartedAt().Time, UpdatedAt: w.GetUpdatedAt().Time})
+	for page := 1; page > 0; {
+		next := 0
+		err := o.do(ctx, call, opRunsList(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
+			res, resp, err := gh.Actions.ListRepositoryWorkflowRuns(ctx, r.Owner, r.Name, &github.ListWorkflowRunsOptions{
+				Branch: f.Branch, Event: f.Event, HeadSHA: f.HeadSHA, Status: f.Status,
+				ListOptions: github.ListOptions{PerPage: f.PerPage, Page: page},
+			})
+			if res != nil {
+				for _, w := range res.WorkflowRuns {
+					o.noteConclusion("workflow run", w.GetConclusion())
+					out = append(out, Run{ID: w.GetID(), Name: w.GetName(), Status: w.GetStatus(), Conclusion: w.GetConclusion(),
+						Event: w.GetEvent(), HeadBranch: w.GetHeadBranch(), HeadSHA: w.GetHeadSHA(),
+						WorkflowID: w.GetWorkflowID(), CheckSuiteID: w.GetCheckSuiteID(),
+						CreatedAt: w.GetCreatedAt().Time, RunStartedAt: w.GetRunStartedAt().Time, UpdatedAt: w.GetUpdatedAt().Time})
+				}
 			}
+			if resp != nil {
+				next = resp.NextPage
+			}
+			return resp, err
+		})
+		if err != nil {
+			return out, err
 		}
-		return resp, err
-	})
-	return out, err
+		if f.Limit > 0 {
+			return out[:min(len(out), f.Limit)], nil
+		}
+		page = next
+	}
+	return out, nil
 }
 
 // RunRerunFailed is OP-09.

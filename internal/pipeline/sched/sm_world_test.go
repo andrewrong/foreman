@@ -123,7 +123,7 @@ func (w *smWorld) boot() error {
 		Plan: &smSession{w: w, role: RolePlanner}, Rescue: &smSession{w: w, role: RoleRescuer},
 		Check: smCheck{w}, Integrate: smIntegrate{w}, Merge: smMerge{w}}
 	s, err := New(Deps{DB: stores.Work, Engine: state.NewEngine(w.clk, state.Config{}), Clock: w.clk, Gate: g, Meters: w.meters,
-		Home: w.home, Procs: smProcs{w}, Projects: []Project{proj}, Halted: w.halted, Watch: w.watch(),
+		Home: w.home, Procs: smProcs{w}, Projects: []Project{proj}, Halted: w.halted, Watch: w.watch(), Spawn: func(f func()) { f() },
 		OnTransition: func(id string, ev state.Event, out state.Outcome) {
 			w.applied = append(w.applied, smApplied{id, ev, out})
 		}})

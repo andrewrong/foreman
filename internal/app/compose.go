@@ -157,6 +157,9 @@ type Config struct {
 	OnTransition func(stepID string, ev state.Event, out state.Outcome)
 	// Logf, if set, receives failures that do not stop a requirement.
 	Logf func(format string, args ...any)
+	// SpawnCheck, if set, starts the background L0 run (D-202) in place of a goroutine.
+	// Scenario tests pass an inline one so a Tick that dispatches a check also ends it.
+	SpawnCheck func(f func())
 	// Log, if set, is the structured logger (D-108): transitions, run start
 	// and end, health results and issue-log entries are recorded on it with
 	// project, req, step and run attributes. When set, the daemon's own

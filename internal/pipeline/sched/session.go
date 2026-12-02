@@ -48,7 +48,7 @@ func (s *Scheduler) driveSession(ctx context.Context, stage SessionStage, job Se
 		return model.Event{}, false, nil
 	case recover.StartFailed:
 		if p.Attempt >= recover.MaxStartAttempts {
-			return model.Event{Name: model.EventInfra, Detail: "session failed to start twice"}, true, nil
+			return startFailedEvent(job.RunDir), true, nil
 		}
 		if err := recover.DropLock(s.d.Procs, job.RunDir); err != nil {
 			return model.Event{}, false, err
@@ -197,4 +197,21 @@ func (s *Scheduler) AdoptLeases(leases map[string]*gate.Lease) {
 	for id, l := range leases {
 		s.hold(id, l)
 	}
+}
+
+// startFailedEvent is the infra event of a session that did not start twice:
+// the launcher's own error is in the run's stderr.log, so its redacted tail goes
+// into the run record, with the failure class when the tail names one (D-200;
+// a launch that failed is the environment's, never the step's).
+func startFailedEvent(runDir string) model.Event {
+	ev := model.Event{Name: model.EventInfra, Detail: "session failed to start twice"}
+	tail, from, kind := model.SessionTail(runDir)
+	if kind != "" {
+		ev.Detail += " (" + string(kind) + ")"
+	}
+	ev.Note = ev.Detail
+	if tail != "" {
+		ev.Note += " | " + from + " tail: " + recover.Redact(tail)
+	}
+	return ev
 }

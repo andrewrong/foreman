@@ -129,6 +129,9 @@ tests:
 - name: test:check-conflict-ref-is-default-tip
   covers:
   - D-197
+- name: test:check-does-not-block-tick
+  covers:
+  - D-202
 - name: test:check-fail-reaches-next-context
   covers:
   - D-073
@@ -136,15 +139,24 @@ tests:
 - name: test:check-refuses-private-step-diff
   covers:
   - D-132
+- name: test:check-result-same-transitions
+  covers:
+  - D-202
 - name: test:check-skips-prepare-at-a-linked-root
   covers:
   - D-180
 - name: test:check-stage-runs-l0-at-low-priority
   covers:
   - D-147
+- name: test:check-survives-restart
+  covers:
+  - D-202
 - name: test:check-syncs-main-before-l0
   covers:
   - D-154
+- name: test:check-timeout-kills-run
+  covers:
+  - D-202
 - name: test:check-toolchain-error-own-change
   covers:
   - D-183
@@ -175,6 +187,9 @@ tests:
 - name: test:ci-same-as-follows-profile-override
   covers:
   - D-167
+- name: test:ci-verdict-conclusion-classes
+  covers:
+  - D-196
 - name: test:ci-waive-expiry
   covers:
   - D-192
@@ -184,6 +199,12 @@ tests:
 - name: test:ci-workflows-gate
   covers:
   - D-171
+- name: test:classify-session-failure-kinds
+  covers:
+  - D-200
+- name: test:claude-quota-and-overload-from-stderr
+  covers:
+  - D-200
 - name: test:cleaner-removes-only-in-sessions
   covers:
   - D-179
@@ -193,6 +214,9 @@ tests:
 - name: test:coder-session-falls-back-to-base-toolchain
   covers:
   - D-183
+- name: test:collect-keeps-failure-note-and-class
+  covers:
+  - D-200
 - name: test:config-defaults-generated
   covers:
   - D-074
@@ -324,6 +348,9 @@ tests:
 - name: test:failed-run-kept
   covers:
   - D-108
+- name: test:failed-start-keeps-output-tail
+  covers:
+  - D-200
 - name: test:failure-fallback-multi-project
   covers:
   - D-110
@@ -383,6 +410,9 @@ tests:
 - name: test:forge-batch-poll
   covers:
   - forge:FG-7
+- name: test:forge-ci-conclusion-classes
+  covers:
+  - D-196
 - name: test:forge-conditional-get
   covers:
   - forge:FG-3
@@ -393,18 +423,69 @@ tests:
 - name: test:forge-graphql-cost
   covers:
   - forge:FG-8
+- name: test:forge-list-pagination
+  covers:
+  - D-196
 - name: test:forge-live-smoke
   covers:
   - D-075
 - name: test:forge-requires-lease
   covers:
   - forge:FG-4
+- name: test:forge-runs-list-pagination
+  covers:
+  - D-196
+- name: test:forge-status-table-merge
+  covers:
+  - D-196
+- name: test:forge-status-table-pr
+  covers:
+  - D-196
+- name: test:forge-status-table-update-noop
+  covers:
+  - D-196
+- name: test:forge-text-limits
+  covers:
+  - D-196
+- name: test:forge-unknown-conclusion-warns-once
+  covers:
+  - D-196
 - name: test:forge-updates-meter-from-headers
   covers:
   - forge:FG-2
 - name: test:free-slot-goes-to-first-in-order
   covers:
   - D-189
+- name: test:github-ci-action-required-reaches-owner
+  covers:
+  - D-196
+- name: test:github-ci-conclusions-decide-l1
+  covers:
+  - D-196
+- name: test:github-ci-not-yet-reported-keeps-waiting
+  covers:
+  - D-196
+- name: test:github-merge-moved-head-is-reread
+  covers:
+  - D-196
+- name: test:github-merge-pr-state-changed-by-human
+  covers:
+  - D-196
+- name: test:github-merge-refusals-reach-owner
+  covers:
+  - D-196
+- name: test:github-merged-by-person-other-head
+  covers:
+  - D-196
+- name: test:github-pr-closed-while-waiting-for-ci
+  covers:
+  - D-196
+- name: test:github-pr-merged-by-person-while-waiting-for-ci
+  covers:
+  - D-196
+- name: test:github-secondary-rate-limit-backs-off
+  covers:
+  - D-196
 - name: test:go-cache-prog-concurrent-puts-of-one-entry-stay-valid
   covers:
   - D-178
@@ -494,6 +575,12 @@ tests:
 - name: test:integrate-conflict-ref-is-default-tip
   covers:
   - D-197
+- name: test:integrate-github-answers
+  covers:
+  - D-196
+- name: test:integrate-push-refusal-needs-owner
+  covers:
+  - D-196
 - name: test:keeper-adopts-running-service
   covers:
   - D-136
@@ -612,6 +699,9 @@ tests:
 - name: test:local-bind-per-project
   covers:
   - D-103
+- name: test:loop-steps-bounded
+  covers:
+  - D-202
 - name: test:merge-back-clean-after-main-moved
   covers:
   - D-150
@@ -636,6 +726,12 @@ tests:
 - name: test:merge-conflict-coder-without-commit-escalates
   covers:
   - D-197
+- name: test:merge-stage-github-answers
+  covers:
+  - D-196
+- name: test:merged-head-covers-ours
+  covers:
+  - D-196
 - name: test:merges-since-counts-merges-after-the-last-doc-commit
   covers:
   - D-143
@@ -895,6 +991,9 @@ tests:
 - name: test:quota-fallback-default
   covers:
   - D-173
+- name: test:real-session-failures-are-classified
+  covers:
+  - D-200
 - name: test:reconcile-dropped-cleanup
   covers:
   - state-machine:state-machine
@@ -1191,6 +1290,9 @@ tests:
 - name: test:session-context-self-contained
   covers:
   - D-091
+- name: test:session-failure-reaches-run-note
+  covers:
+  - D-200
 - name: test:session-git-config-not-executed
   covers:
   - C-08
@@ -1228,6 +1330,9 @@ tests:
 - name: test:session-run-links-uv-cache-and-drops-foreign-farm-venv
   covers:
   - D-184
+- name: test:session-tail-keeps-end-of-output
+  covers:
+  - D-200
 - name: test:session-toolchain-from-mise
   covers:
   - D-085

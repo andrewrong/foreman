@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 )
 
@@ -90,12 +91,12 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			life.Ticked()
 			lastSweep = a.sweepFailed(cfg, o.Out, lastSweep)
 			progressed, err := a.tickOnce(context.WithoutCancel(ctx), cfg, o.Out, &lastErr)
-			a.recordDevHolds(context.WithoutCancel(ctx))
-			a.watchResources(context.WithoutCancel(ctx))
-			a.tickDigest(context.WithoutCancel(ctx), cfg)
-			a.tickCIKit(context.WithoutCancel(ctx), cfg)
+			bounded(ctx, clk, devHoldsLimit, a.recordDevHolds)
+			bounded(ctx, clk, resourcesLimit, a.watchResources)
+			bounded(ctx, clk, digestLimit, func(c context.Context) { a.tickDigest(c, cfg) })
+			bounded(ctx, clk, cikitLimit, func(c context.Context) { a.tickCIKit(c, cfg) })
 			a.tickMirrors(ctx, clk, cfg.Logf) // background; stops with ctx
-			a.tickBackup(context.WithoutCancel(ctx), cfg, o.Out)
+			bounded(ctx, clk, backupLimit, func(c context.Context) { a.tickBackup(c, cfg, o.Out) })
 			a.startHealth(ctx, o.Out)
 			a.startOnboardRecheck(ctx, clk)
 			life.Ticked()
@@ -105,6 +106,23 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			}
 		}
 	}
+}
+
+// Limits of the work the loop does after each scheduler round (D-202). The loop is one
+// goroutine and /health reads its pulse: a step that waits on a network or a disk
+// without end stops every requirement and reads as a dead daemon.
+const (
+	devHoldsLimit  = 30 * time.Second
+	resourcesLimit = 2 * time.Minute
+	digestLimit    = 2 * time.Minute
+	cikitLimit     = 2 * time.Minute
+	backupLimit    = 10 * time.Minute
+)
+
+// bounded runs one step of the loop with a deadline on the injected clock; the step
+// ends with the daemon's work, not with its shutdown signal, as before.
+func bounded(ctx context.Context, clk clock.Clock, limit time.Duration, step func(context.Context)) {
+	clock.Bounded(context.WithoutCancel(ctx), clk, limit, step)
 }
 
 // tickOnce runs one scheduler round and, when it did something, the re-warm

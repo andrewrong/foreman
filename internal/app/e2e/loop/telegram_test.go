@@ -17,9 +17,13 @@ import (
 const tgWait = 20 * time.Second
 
 // tgReach is how far ahead of now a pending wait of the daemon may be for the
-// test to end it (pacing, back-off, retry_after, the pump's interval); the
-// hour-long loop tick and the heartbeat stay out of reach.
-const tgReach = 30 * time.Second
+// test to end it (pacing, back-off, retry_after); the pump (10 s) stays out of reach
+// while the sends are driven, so the loop's 2 minute limits (D-202) are not used up;
+// hour-long loop tick and the heartbeat stay out of reach too.
+const tgReach = 5 * time.Second
+
+// tgPump also reaches the pump's interval, to show that later ticks send nothing again.
+const tgPump = 30 * time.Second
 
 // tgBudget is how much virtual time one wait may use. The GitHub reading goes
 // stale after ten minutes; a wait that ran the clock past that would fail the
@@ -119,7 +123,7 @@ func TestTelegramDaemonBoundary(t *testing.T) {
 	for i := 0; i < 6; i++ {
 		sv.step(time.Hour)
 		for j := 0; j < 100; j++ { // let the pump's tick and its paced sends run
-			w.Clk.AdvanceToNext(tgReach)
+			w.Clk.AdvanceToNext(tgPump)
 			runtime.Gosched()
 		}
 	}

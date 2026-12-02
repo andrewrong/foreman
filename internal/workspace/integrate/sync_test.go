@@ -78,3 +78,32 @@ func TestRequirementBranchMergesMain(t *testing.T) {
 		t.Errorf("second SyncBranch = %s, %v; want %s unchanged", again, err, tip)
 	}
 }
+
+// test:merged-head-covers-ours (D-196): a head a person merged counts as ours when it equals or
+// contains the step head (a commit made on top of it); an unrelated commit does not, and a commit
+// the object store does not have is "not shown", never a pass.
+func TestMergedHeadCoversOurs(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t, "main")
+	w.commitOnBranch("foreman/r1", "main", map[string]string{"step.txt": "step\n"}, "step work")
+	head := w.fetchStep("foreman/r1", "S1")
+	w.moveMain(w.otherClone(), map[string]string{"mise.toml": "[tools]\npnpm = \"9\"\n"})
+	over, err := w.integ.MergeBaseInto(ctx, head, "step S1")
+	if err != nil || over == head {
+		t.Fatalf("MergeBaseInto = %s, %v", over, err)
+	}
+	main := w.integLine("rev-parse", "refs/remotes/mirror/main")
+	for name, tc := range map[string]struct {
+		merged string
+		want   bool
+	}{
+		"equal":                    {head, true},
+		"contains our head":        {over, true},
+		"unrelated default branch": {main, false},
+		"unknown object":           {strings.Repeat("ab", 20), false},
+	} {
+		if got := w.integ.MergedCoversOurs(ctx, "", head, tc.merged); got != tc.want {
+			t.Errorf("%s: covers = %v, want %v", name, got, tc.want)
+		}
+	}
+}

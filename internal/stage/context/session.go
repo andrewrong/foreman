@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/harness/api"
+	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -171,7 +172,7 @@ func (e Env) Collect(r Request, exit *launch.Exit, timedOut bool) Result {
 	if _, err := os.Stat(filepath.Join(r.RunDir, "result.json")); err == nil {
 		res = e.readResult(r, res) // a result outranks how the process ended
 	} else {
-		res.Event.Name, res.Event.Detail = endedWithout(exit, timedOut, "result.json")
+		res.Event = endedWithout(r.RunDir, true, exit, timedOut, "result.json")
 	}
 	res.Event.Usage = usage
 	return res
@@ -179,16 +180,55 @@ func (e Env) Collect(r Request, exit *launch.Exit, timedOut bool) Result {
 
 // endedWithout is the event of a session that left no file: infra for a
 // timeout, an unknown or a non-zero exit, bad_result for a clean exit (PP-4).
-func endedWithout(exit *launch.Exit, timedOut bool, file string) (name, detail string) {
+// An infra event keeps the redacted end of the session's output in Note (the
+// run record) and is classed by it (D-200): see FailureEvent.
+func endedWithout(runDir string, holds bool, exit *launch.Exit, timedOut bool, file string) model.Event {
+	var detail string
 	switch {
 	case timedOut:
-		return model.EventInfra, "session timed out"
+		detail = "session timed out"
 	case exit == nil:
-		return model.EventInfra, "session ended without " + file + " (exit status unknown after restart)"
+		detail = "session ended without " + file + " (exit status unknown after restart)"
+	case exit.Signaled:
+		detail = fmt.Sprintf("session killed by a signal (exit %d)", exit.Code)
 	case exit.Code != 0:
-		return model.EventInfra, fmt.Sprintf("session exited with code %d", exit.Code)
+		detail = fmt.Sprintf("session exited with code %d", exit.Code)
+	default:
+		return model.Event{Name: model.EventBadResult, Detail: file + " missing"}
 	}
-	return model.EventBadResult, file + " missing"
+	return FailureEvent(runDir, detail, !timedOut, holds)
+}
+
+// FailureEvent is the event of a session that failed without a result (D-200):
+// Note carries what ended it plus the last SessionTailBytes of stderr (stdout
+// when stderr is empty), redacted, so a failure can be diagnosed from the run
+// record. When classify is set the tail also decides the class: with holds (a
+// work session) a credential failure and a prompt that is too long are needs_action (a hold with a
+// Chinese reason; retrying the same launch cannot help), the rest stay infra
+// with the class in Detail (quota and an overloaded API are handled before this
+// point by the scheduler's pause and single rerun; a sandbox failure is the
+// environment's).
+func FailureEvent(runDir, detail string, classify, holds bool) model.Event {
+	tail, from, kind := model.SessionTail(runDir)
+	if !classify {
+		kind = ""
+	}
+	ev := model.Event{Name: model.EventInfra, Detail: detail}
+	if kind != "" {
+		ev.Detail += " (" + string(kind) + ")"
+	}
+	switch {
+	case !holds:
+	case kind == model.FailAuth:
+		ev.Name, ev.Detail = model.EventNeedsAction, "模型会话认证失败（凭据过期或未登录）：请在运行 foreman 的账户上重新登录模型 CLI，然后 resume。输出尾部见该 Run 的 note。"
+	case kind == model.FailContext:
+		ev.Name, ev.Detail = model.EventNeedsAction, "模型会话因提示或上下文过长而失败，原样重试仍会失败：请缩小该步骤的范围或拆分步骤，再 resume 或 drop_step。输出尾部见该 Run 的 note。"
+	}
+	ev.Note = detail
+	if tail != "" {
+		ev.Note += " | " + from + " tail: " + privguard.Redact(tail)
+	}
+	return ev
 }
 
 // CollectRaw is Collect for a role whose output is another file than
@@ -199,7 +239,9 @@ func (e Env) CollectRaw(r Request, exit *launch.Exit, timedOut bool, file string
 	ev := model.Event{Usage: e.usage(filepath.Join(r.RunDir, "stdout.log"))}
 	raw, err := os.ReadFile(filepath.Join(r.RunDir, file))
 	if err != nil {
-		ev.Name, ev.Detail = endedWithout(exit, timedOut, file)
+		usage := ev.Usage
+		ev = endedWithout(r.RunDir, false, exit, timedOut, file)
+		ev.Usage = usage
 		return nil, ev
 	}
 	return raw, ev
