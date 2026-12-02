@@ -29,7 +29,7 @@ type HaltStore interface {
 // this (for example a clone cut short by a crash) is reported, never silently
 // repaired or deleted.
 func Open(ctx context.Context, r *git.Runner, m *session.Mirror, path string, id git.Identity) (*Dir, error) {
-	def, err := m.DefaultBranch(ctx)
+	def, err := m.TargetBranch(ctx)
 	if err != nil {
 		return nil, err
 	}

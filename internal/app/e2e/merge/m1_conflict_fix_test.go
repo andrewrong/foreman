@@ -24,7 +24,12 @@ func resultOK(ids []string, evidence string) scripted.Action {
 // acceptance ids (finding ids) so that the coder script can report them.
 func conflictScenario(t *testing.T) (*Scenario, []string) {
 	t.Helper()
-	s := NewScenario(t)
+	return conflictScenarioOn(t, NewScenario(t))
+}
+
+// conflictScenarioOn is conflictScenario over a scenario made by the caller.
+func conflictScenarioOn(t *testing.T, s *Scenario) (*Scenario, []string) {
+	t.Helper()
 	s.F.PushMain(map[string]string{"README.txt": readme("first", "last")}, "add readme")
 	s.Q.Push("coder", CoderCommits("edit readme", map[string]string{"sum.go": SumGo, "sum_test.go": SumTst,
 		"README.txt": readme("pr edit", "last")}))

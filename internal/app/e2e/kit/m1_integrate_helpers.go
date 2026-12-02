@@ -184,7 +184,38 @@ func (f *Fixture) PushMain(files map[string]string, msg string) {
 	}
 	f.Must(f.Git.Run(ctx, f.Work, "add", "-A"))
 	f.Must(f.Git.Run(ctx, f.Work, "commit", "-q", "-m", msg))
+	f.Must(f.Git.Run(ctx, f.Work, "push", "-q", f.Remote, "HEAD:refs/heads/"+f.TargetName()))
+}
+
+// TargetName is the branch the project's PRs are based on: Target, else main.
+func (f *Fixture) TargetName() string {
+	if f.Target == "" {
+		return "main"
+	}
+	return f.Target
+}
+
+// DivergeTarget makes name the project's target branch (D-205) and lets it
+// differ from the default branch: name is seed + release.txt, main is seed +
+// main-only.txt, and the work tree is left on name, so PushMain pushes there.
+func (f *Fixture) DivergeTarget(name string) {
+	f.T.Helper()
+	ctx := context.Background()
+	commit := func(file, msg string) {
+		if err := os.WriteFile(filepath.Join(f.Work, file), []byte(msg+"\n"), 0o600); err != nil {
+			f.T.Fatal(err)
+		}
+		f.Must(f.Git.Run(ctx, f.Work, "add", "-A"))
+		f.Must(f.Git.Run(ctx, f.Work, "commit", "-q", "-m", msg))
+	}
+	f.Must(f.Git.Run(ctx, f.Work, "checkout", "-q", "-b", name))
+	commit("release.txt", "target only")
+	f.Must(f.Git.Run(ctx, f.Work, "push", "-q", f.Remote, "HEAD:refs/heads/"+name))
+	f.Must(f.Git.Run(ctx, f.Work, "checkout", "-q", "main"))
+	commit("main-only.txt", "default only")
 	f.Must(f.Git.Run(ctx, f.Work, "push", "-q", f.Remote, "HEAD:refs/heads/main"))
+	f.Must(f.Git.Run(ctx, f.Work, "checkout", "-q", name))
+	f.Target = name
 }
 
 // GithubUpdateBranch is what GitHub's update-branch does, done for real in the
@@ -196,7 +227,7 @@ func (f *Fixture) GithubUpdateBranch(branch string) error {
 	if err != nil {
 		return err
 	}
-	main, err := f.Git.Line(ctx, f.Remote, "rev-parse", "refs/heads/main")
+	main, err := f.Git.Line(ctx, f.Remote, "rev-parse", "refs/heads/"+f.TargetName())
 	if err != nil {
 		return err
 	}
@@ -205,7 +236,7 @@ func (f *Fixture) GithubUpdateBranch(branch string) error {
 		return err
 	}
 	tree, _, _ := strings.Cut(strings.TrimSpace(out), "\n")
-	merge, err := f.Git.Line(ctx, f.Remote, "commit-tree", tree, "-p", head, "-p", main, "-m", "Merge branch 'main' into "+branch)
+	merge, err := f.Git.Line(ctx, f.Remote, "commit-tree", tree, "-p", head, "-p", main, "-m", "Merge branch '"+f.TargetName()+"' into "+branch)
 	if err != nil {
 		return err
 	}

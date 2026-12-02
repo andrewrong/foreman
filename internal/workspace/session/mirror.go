@@ -20,10 +20,11 @@ type Mirror struct {
 	Dir string
 	r   *git.Runner
 
-	mu    sync.Mutex
-	token string // fetch credential, see UseToken
-	clk   clock.Clock
-	last  time.Time // end of the last successful fetch, see LastUpdate
+	mu     sync.Mutex
+	token  string // fetch credential, see UseToken
+	clk    clock.Clock
+	last   time.Time // end of the last successful fetch, see LastUpdate
+	target string    // configured target_branch (D-205); empty: the HEAD branch
 
 	// gate keeps fetches and ImportBranch of this mirror one at a time within
 	// the process: two git processes writing the same ref fail on its lock.
@@ -124,6 +125,9 @@ func (m *Mirror) fetch(ctx context.Context, prune bool) error {
 			return derr
 		}
 		refspec = []string{"+refs/heads/" + def + ":refs/heads/" + def}
+		if tgt := m.target; tgt != "" && tgt != def { // D-205: the target branch is tracked like the default one
+			refspec = append(refspec, "+refs/heads/"+tgt+":refs/heads/"+tgt)
+		}
 	}
 	args = append(args, "--no-tags", "origin")
 	_, err = r.Run(ctx, m.Dir, append(args, refspec...)...)
@@ -155,6 +159,26 @@ func (m *Mirror) ImportBranch(ctx context.Context, srcRepo, branch string) error
 	_, err := m.r.Run(ctx, m.Dir, "-c", "fetch.fsckObjects=true", "fetch", "--no-tags", "--no-recurse-submodules",
 		"--", srcRepo, "+refs/heads/"+branch+":refs/heads/"+branch)
 	return err
+}
+
+// UseTarget sets the project's target_branch (D-205); empty restores the
+// default. It must be called before the mirror is shared with other goroutines.
+func (m *Mirror) UseTarget(branch string) {
+	m.mu.Lock()
+	m.target = branch
+	m.mu.Unlock()
+}
+
+// TargetBranch is the branch PRs are based on and requirement branches start
+// from (D-205): the configured target_branch, else the mirror's HEAD branch.
+func (m *Mirror) TargetBranch(ctx context.Context) (string, error) {
+	m.mu.Lock()
+	t := m.target
+	m.mu.Unlock()
+	if t != "" {
+		return t, nil
+	}
+	return m.DefaultBranch(ctx)
 }
 
 // DefaultBranch is the branch the mirror's HEAD points at.

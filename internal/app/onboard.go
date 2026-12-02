@@ -55,7 +55,7 @@ func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.M
 		},
 		Scan: func(ctx context.Context, terms []string) (privguard.Baseline, error) {
 			_ = m.Update(ctx) // best effort: without it the scan reads the mirror as it is
-			branch, err := m.DefaultBranch(ctx)
+			branch, err := m.TargetBranch(ctx)
 			if err != nil {
 				return privguard.Baseline{}, err
 			}

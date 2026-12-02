@@ -47,6 +47,7 @@ type ProjectConfig struct {
 	Repo         ops.Repo
 	// RepoPath and DefaultBranch: see Config.
 	RepoPath, DefaultBranch string
+	TargetBranch            string // D-205
 	L0                      [][]string
 	L0FullOn                []string
 	Profile                 map[string]model.ProfileOverride // D-135
@@ -78,7 +79,7 @@ type Project struct {
 // projectConfigs lists every project of cfg, the first one from Config's own
 // fields.
 func (c Config) projectConfigs() []ProjectConfig {
-	first := ProjectConfig{Name: c.Project, Remote: c.Remote, Repo: c.Repo, RepoPath: c.RepoPath, DefaultBranch: c.DefaultBranch,
+	first := ProjectConfig{Name: c.Project, Remote: c.Remote, Repo: c.Repo, RepoPath: c.RepoPath, DefaultBranch: c.DefaultBranch, TargetBranch: c.TargetBranch,
 		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, LocalBind: c.LocalBind, L0MaxProcs: c.L0MaxProcs}
 	return append([]ProjectConfig{first}, c.More...)
 }
@@ -102,6 +103,7 @@ func (c Config) forProject(pc ProjectConfig) Config {
 		}
 	}
 	c.Project, c.Remote, c.Repo, c.RepoPath, c.DefaultBranch = pc.Name, pc.Remote, pc.Repo, pc.RepoPath, pc.DefaultBranch
+	c.TargetBranch = pc.TargetBranch
 	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.PRBodyCheck, c.LocalBind = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.PRBodyCheck, pc.LocalBind
 	c.Profile = pc.Profile
 	c.L0MaxProcs = pc.L0MaxProcs
@@ -224,6 +226,9 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		return nil, sched.Project{}, err
 	}
 	p.Mirror.UseClock(cfg.Clock) // LastUpdate drives the idle refresh (D-190)
+	if err := useTarget(ctx, p.Mirror, cfg.TargetBranch); err != nil {
+		return nil, sched.Project{}, err
+	}
 	integDir := filepath.Join(cfg.Home, "projects", cfg.Project, "integrate")
 	if _, serr := os.Stat(integDir); serr == nil {
 		p.Integ, err = integrate.Open(ctx, a.Git, p.Mirror, integDir, sh.foreman)

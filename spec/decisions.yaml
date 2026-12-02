@@ -1313,3 +1313,10 @@ decisions:
     enforced_by: "test:prepush-scan-skips-known-commits"
     status: active
     # end D-203
+
+  - id: D-205
+    date: 2026-12-02
+    statement: "（owner 2026-12-01；事因：PR 基线、冲突父分支与需求分支起点都隐含取镜像 HEAD（仓库默认分支），没有独立配置；需要把需求合进非默认分支（如 release 线）的项目无法表达）D-205 补充 CF-01（项目声明）、D-150（基线 ref）、D-154（基线同步）与 D-197（refs/foreman/default），不改其余；被引用的条目不写 amends 字段。① 项目配置新增可选字段 target_branch（projects/<p>.toml，字符串，缺省 = 仓库默认分支，即镜像 HEAD 指向的分支；与 default_branch 同一分支名校验）。② 语义：target_branch 是 foreman 对这个项目的“目标分支”，下列各处一律取它，不再各自取镜像 HEAD：经 internal/forge 开 PR 的 base（OP-01）、冲突/合并的父分支（refs/foreman/default 与 DefaultConflictTail、推送前同步 syncBranch、合并阶段 update-branch 所对的基线、StepBase 查找的排除历史）、需求分支的起点（session.Create 的 BaseBranch）；新鲜度与基线健康检查（CI 轮询的 branch、预热的 head、onboard 对分支的读取）同样跟踪这个分支。实现上只有一个来源：session.Mirror.TargetBranch（配置值，缺省回落 DefaultBranch），integrate.Dir.Default 在 Init/Open 时取它，其余各处原本读 Dir.Default 或镜像默认分支的地方都经它。③ 镜像：Update 本来抓全部 heads；闲时 Refetch 除默认分支外同样用强制 refspec 抓 target_branch；组合时（wireProject）配置了 target_branch 而镜像没有该分支，先 Update 一次，仍没有则启动失败并指明分支名，不静默回落默认分支。④ 不改：default_branch 仍只做与镜像 HEAD 的一致性校验与沙箱 init.defaultBranch；最终 GitHub 合并仍恒为 squash 到 PR 的 base；foreman 仍不向 target_branch 或默认分支推送，只推 foreman/<req>（D-050）。⑤ 边界测试（e2e merge 包，target_branch 与默认分支内容不同）：需求分支从 target 分叉且不含默认分支独有提交、PR base 为 target（fake forge 记录）、冲突修复步骤的 refs/foreman/default 是 target 尖端。"
+    enforced_by: "test:target-branch-starts-and-opens-pr-on-target；test:target-branch-conflict-parent-is-target"
+    status: active
+    # end D-205

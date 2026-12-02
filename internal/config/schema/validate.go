@@ -163,6 +163,7 @@ func validateProject(file string, p *Project) []error {
 	if p.DefaultBranch != "" && !branchRE.MatchString(p.DefaultBranch) || strings.Contains(p.DefaultBranch, "..") {
 		c.bad("default_branch", "invalid branch name %q", p.DefaultBranch)
 	}
+	c.targetBranch(p.TargetBranch)
 	c.tracking(p)
 	c.services(p.Services)
 	c.databases(p.Databases)
@@ -216,6 +217,13 @@ func validateProject(file string, p *Project) []error {
 }
 
 // tracking checks tracking_only and tracked_branch (D-124 ②).
+// targetBranch checks target_branch (D-205): empty, or a valid branch name.
+func (c *checker) targetBranch(b string) {
+	if b != "" && !branchRE.MatchString(b) || strings.Contains(b, "..") {
+		c.bad("target_branch", "invalid branch name %q", b)
+	}
+}
+
 func (c *checker) tracking(p *Project) {
 	switch {
 	case p.TrackingOnly && p.TrackedBranch == "":
