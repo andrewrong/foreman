@@ -1480,3 +1480,11 @@ decisions:
     enforced_by: "test:claude-resume-argv；test:sessions-capture-restore-sweep；test:prepare-reads-resume-session；test:l0-facts-waiver；test:blueprint-access-answer-takes-effect；test:blueprint-max-turns-resumes-session；test:blueprint-restart-keeps-lease-and-session；test:blueprint-waiver-reaches-the-machine；test:blueprint-handler-errors-become-infra"
     status: active
     # end D-230
+
+  - id: D-232
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 要求；事因：D-230 的续接依赖 claude 按工作目录编码找 transcript，目录变了或 transcript 丢了不能把它当成 coder 的坏结果；蓝图流程要等 owner 决定才启用）D-232 补充 D-230。① 工作目录：Restore 带 coder 的工作目录（requirements.session_repo，跨 Run 稳定），把 transcript 放在该目录的编码名（非字母数字字符都换成 -）下，不再用 Capture 时记录的目录，所以目录变化也能续接。② 续接失败回退：coder 带 resume_session 启动而 stdout.log 或 stderr.log 出现 \"No conversation found\"，不是会话的结果：bpexec 删除该会话的记录，把本 Run 记为 infra 事件（走退避与上限），下一个 Run 没有记录即新会话，从不计入 bad_result。代价是一次 infra 退避。③ 配置：runtime.toml 的 [pipeline]，default_flow（legacy 或 blueprint，默认 legacy）只决定 SubmitRequirement 收到的没有写 flow 的需求走哪条状态机，需求自己写 flow 以需求为准，切换时间由 owner 定；session_resume（默认 true）为 false 时 Exec.Sessions 为 nil，不保存也不恢复 transcript。④ 真实核对：internal/pipeline/bpexec 的 live 测试用真实 claude（haiku）在目录 A 种下一个词，Capture，Restore 到目录 B 的编码名下再 --resume，答出该词；它用 CLI 自己的登录（沙箱 HOME 没有凭据，不在沙箱里跑），环境变量 FOREMAN_TEST_CLAUDE 未设时跳过。"
+    enforced_by: "test:sessions-restore-under-new-work-dir-and-lost-resume；test:blueprint-lost-transcript-starts-fresh；test:pipeline-default-flow-selects-state-machine；test:pipeline-session-resume-off-starts-fresh；test:live-claude-resume-from-restored-transcript"
+    amends: D-230
+    status: active
+    # end D-232

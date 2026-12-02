@@ -61,6 +61,7 @@ tests:
 - {"name":"test:blueprint-invalid-draft-rejected-telegram","covers":["D-223"]}
 - {"name":"test:blueprint-invariants-hold-after-every-transition","covers":["D-223"]}
 - {"name":"test:blueprint-legacy-drains-alongside-new","covers":["D-223","D-226"]}
+- {"name":"test:blueprint-lost-transcript-starts-fresh","covers":["D-232"]}
 - {"name":"test:blueprint-max-turns-resumes-session","covers":["D-230","protocol-run:PF-CTX"]}
 - {"name":"test:blueprint-no-cycle-without-counter","covers":["D-223"]}
 - {"name":"test:blueprint-no-planner-or-rescuer-sessions","covers":["D-223"]}
@@ -317,6 +318,7 @@ tests:
 - {"name":"test:lease-without-warm-cache-is-nil","covers":["D-178"]}
 - {"name":"test:lifecycle-listener-loopback-only","covers":["D-140"]}
 - {"name":"test:linked-node-modules-in-srt","covers":["D-180"]}
+- {"name":"test:live-claude-resume-from-restored-transcript","covers":["D-232"]}
 - {"name":"test:local-bind-per-project","covers":["D-103"]}
 - {"name":"test:loop-steps-bounded","covers":["D-202"]}
 - {"name":"test:merge-back-clean-after-main-moved","covers":["D-150"]}
@@ -376,6 +378,8 @@ tests:
 - {"name":"test:parked-reminder-repeats","covers":["D-153"]}
 - {"name":"test:pending-deadline-senders-are-listed","covers":["D-151","D-153"]}
 - {"name":"test:permanent-merge-error-frees-slot","covers":["D-193"]}
+- {"name":"test:pipeline-default-flow-selects-state-machine","covers":["D-232"]}
+- {"name":"test:pipeline-session-resume-off-starts-fresh","covers":["D-232"]}
 - {"name":"test:planner-prestep-error-is-planner-failed","covers":["D-151"]}
 - {"name":"test:planner-run-ends-with-its-hold","covers":["D-172"]}
 - {"name":"test:planted-cache-link-is-replaced-not-filled","covers":["D-178"]}
@@ -546,6 +550,7 @@ tests:
 - {"name":"test:session-venv-too-many-owners-is-unjudgeable","covers":["D-184"]}
 - {"name":"test:session-venv-unreadable-lib-falls-back-to-clone","covers":["D-184"]}
 - {"name":"test:sessions-capture-restore-sweep","covers":["D-230"]}
+- {"name":"test:sessions-restore-under-new-work-dir-and-lost-resume","covers":["D-232"]}
 - {"name":"test:silent-limit-follows-pending-bash-timeout","covers":["D-141"]}
 - {"name":"test:silent-session-is-ended","covers":["D-141"]}
 - {"name":"test:silent-session-restarted-with-hint","covers":["D-141","protocol-run:PF-CTX","state-machine:S84"]}

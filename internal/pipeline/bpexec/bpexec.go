@@ -186,13 +186,19 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 	dir := e.Host.Dir(runID)
 	if role == "coder" {
 		if _, err := os.Stat(filepath.Join(dir, "stdout.log")); err != nil { // not started yet
-			if _, err := e.Sessions.Restore(dir, id, m.Active); err != nil {
+			if _, err := e.Sessions.Restore(dir, id, m.Active, e.sessionRepo(ctx, id)); err != nil {
 				return false, err
 			}
 		}
 	}
 	ev, err := e.Host.Exec(ctx, id, runID, m.State)
-	if role == "coder" {
+	lost := role == "coder" && ev != nil && err == nil && resumeLost(dir)
+	if lost {
+		// The harness could not find the transcript: forget it so the next run
+		// starts fresh. This is the environment's fault, not a bad result.
+		e.Sessions.Forget(id, m.Active)
+		ev = &model.Event{Name: model.EventInfra, Detail: "resume failed: no conversation found", Note: "resume failed: no conversation found"}
+	} else if role == "coder" {
 		if cerr := e.Sessions.Capture(dir, id, m.Active); cerr != nil {
 			return false, cerr
 		}

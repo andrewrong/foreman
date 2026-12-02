@@ -67,10 +67,9 @@ type Config struct {
 	// zero means SessionMaxTurns.
 	ReviewMaxTurns   int
 	CacheTTL, Effort map[string]string // role -> role.*.cache_ttl, role.*.effort (D-162)
-	// Run is the Run lifecycle configuration (run.*, D-141).
-	Run schema.Run
-	// Deadlines are the waiting periods (deadlines.*, D-153).
-	Deadlines schema.Deadlines
+	Run              schema.Run        // run.* (D-141)
+	Deadlines        schema.Deadlines  // deadlines.* (D-153)
+	Pipeline         *schema.Pipeline  // pipeline.*; nil means the defaults (D-232)
 
 	Clock clock.Clock
 	// LockWait is how long Compose retries the FOREMAN_HOME lock when

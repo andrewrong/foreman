@@ -148,7 +148,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	if a.Git, err = wsgit.New(wsgit.Config{Home: filepath.Join(cfg.Home, "githome"), Clock: cfg.Clock, Ident: &sh.foreman}); err != nil {
 		return err
 	}
-	a.Engine = state.NewEngine(cfg.Clock, state.Config{Models: cfg.Models, RetryUpgrade: cfg.RetryUpgrade, Harness: cfg.Harness, RunsDir: filepath.Join(cfg.Home, "runs"), Deadlines: stateDeadlines(cfg.Deadlines)})
+	a.Engine = state.NewEngine(cfg.Clock, state.Config{Models: cfg.Models, RetryUpgrade: cfg.RetryUpgrade, Harness: cfg.Harness, RunsDir: filepath.Join(cfg.Home, "runs"), Deadlines: stateDeadlines(cfg.Deadlines), DefaultFlow: cfg.Pipeline.Flow()})
 	a.Engine.SetLog(cfg.Log)
 	if sh.launcher, err = (launch.Launcher{SrtPath: cfg.SrtPath, NodeDir: cfg.NodeDir, PassThrough: cfg.SrtPath == ""}).Resolve(); err != nil {
 		return err
@@ -203,7 +203,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	a.Sched.SetBlueprint((&bpexec.Exec{DB: a.Stores.Work, Clock: cfg.Clock, Life: a.Sched.Drafts().Blueprint(), Host: a.Sched.BlueprintHost(), Harness: cfg.Harness, MaxTurns: cfg.SessionMaxTurns, Sessions: &bpexec.Sessions{Dir: filepath.Join(cfg.Home, "bp-sessions", cfg.Project)}}).Tick)
+	a.Sched.SetBlueprint((&bpexec.Exec{DB: a.Stores.Work, Clock: cfg.Clock, Life: a.Sched.Drafts().Blueprint(), Host: a.Sched.BlueprintHost(), Harness: cfg.Harness, MaxTurns: cfg.SessionMaxTurns, Sessions: bpexec.NewSessions(filepath.Join(cfg.Home, "bp-sessions", cfg.Project), cfg.Pipeline.Resume())}).Tick)
 	if err := a.wireTracked(ctx, cfg); err != nil {
 		return err
 	}

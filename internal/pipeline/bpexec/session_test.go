@@ -29,20 +29,20 @@ func TestSessionsCaptureRestoreSweep(t *testing.T) {
 	writeFile(t, filepath.Join(run1, "stdout.log"), `{"type":"system","subtype":"init","session_id":"abc-123"}`+"\n")
 	writeFile(t, filepath.Join(run1, "home", ".claude", "projects", "proj-x", "abc-123.jsonl"), "transcript\n")
 
-	if ok, err := s.Restore(run2, "R-1", "R-1-s1"); ok || err != nil {
+	if ok, err := s.Restore(run2, "R-1", "R-1-s1", ""); ok || err != nil {
 		t.Fatalf("restore before any capture: %v %v, want a fresh start", ok, err)
 	}
 	if err := s.Capture(run1, "R-1", "R-1-s1"); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(run2, resumeFile), "stale")
-	if ok, err := s.Restore(run2, "R-1", "R-1-s2"); ok || err != nil {
+	if ok, err := s.Restore(run2, "R-1", "R-1-s2", ""); ok || err != nil {
 		t.Fatalf("another session restored: %v %v", ok, err)
 	}
 	if _, err := os.Stat(filepath.Join(run2, resumeFile)); err == nil {
 		t.Error("a stale resume_session survived a fresh start")
 	}
-	ok, err := s.Restore(run2, "R-1", "R-1-s1")
+	ok, err := s.Restore(run2, "R-1", "R-1-s1", "")
 	if err != nil || !ok {
 		t.Fatalf("restore: %v %v", ok, err)
 	}
@@ -53,7 +53,7 @@ func TestSessionsCaptureRestoreSweep(t *testing.T) {
 		t.Errorf("restored transcript %q", body)
 	}
 	var nilStore *Sessions
-	if ok, err := nilStore.Restore(run2, "R-1", "R-1-s1"); ok || err != nil || nilStore.Capture(run1, "R-1", "R-1-s1") != nil {
+	if ok, err := nilStore.Restore(run2, "R-1", "R-1-s1", ""); ok || err != nil || nilStore.Capture(run1, "R-1", "R-1-s1") != nil {
 		t.Error("a nil store must do nothing")
 	}
 	if err := s.Sweep(func(id string) bool { return id != "R-1" }); err != nil {
@@ -78,5 +78,47 @@ func TestL0FactsWaiver(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "l0-check.state"), `{"pass":false,"unavailable":"no foreman","failed":["go vet"]}`)
 	if failed, _ := l0Facts(dir); len(failed) != 0 {
 		t.Errorf("an unavailable L0 reported failures %v", failed)
+	}
+}
+
+// claude finds a transcript by the encoded working directory: a restored one
+// goes under the new directory's name, whatever it was captured under, and a
+// run that was resumed and lost its conversation is told apart from other failures.
+func TestSessionsRestoreUnderNewWorkDirAndLostResume(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	run1, run2 := filepath.Join(root, "run1"), filepath.Join(root, "run2")
+	proj := filepath.Join(run1, "home", ".claude", "projects", "old-dir")
+	if err := os.MkdirAll(proj, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(proj, "abc-123.jsonl"), []byte("transcript\n"), 0o600)
+	os.WriteFile(filepath.Join(run1, "stdout.log"), []byte(`{"type":"system","subtype":"init","session_id":"abc-123"}`+"\n"), 0o600)
+	s := &Sessions{Dir: filepath.Join(root, "store")}
+	if err := s.Capture(run1, "R-1", "R-1-s1"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.Restore(run2, "R-1", "R-1-s1", "/data/sessions/R-1.x"); !ok || err != nil {
+		t.Fatalf("restore: %v %v", ok, err)
+	}
+	if _, err := os.Stat(filepath.Join(run2, "home", ".claude", "projects", "-data-sessions-R-1-x", "abc-123.jsonl")); err != nil {
+		t.Errorf("transcript not under the encoded new directory: %v", err)
+	}
+	if resumeLost(run2) {
+		t.Error("a run without output was judged lost")
+	}
+	os.WriteFile(filepath.Join(run2, "stderr.log"), []byte("No conversation found with session ID: abc-123\n"), 0o600)
+	if !resumeLost(run2) {
+		t.Error("a resumed run that lost its conversation was not recognised")
+	}
+	s.Forget("R-1", "R-1-s1")
+	if ok, _ := s.Restore(filepath.Join(root, "run3"), "R-1", "R-1-s1", ""); ok {
+		t.Error("a forgotten session was restored")
+	}
+	fresh := filepath.Join(root, "run4")
+	os.MkdirAll(fresh, 0o700)
+	os.WriteFile(filepath.Join(fresh, "stderr.log"), []byte("No conversation found with session ID: x\n"), 0o600)
+	if resumeLost(fresh) {
+		t.Error("a fresh run (no resume_session) cannot have lost a resume")
 	}
 }

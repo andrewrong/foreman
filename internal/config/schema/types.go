@@ -95,7 +95,26 @@ type Runtime struct {
 	API        API         `toml:"api"`         // D-140
 	Run        Run         `toml:"run"`         // D-141
 	Deadlines  Deadlines   `toml:"deadlines"`   // D-153
+	Pipeline   Pipeline    `toml:"pipeline"`    // D-232
 }
+
+// Pipeline selects the state machine of new requirements and whether the
+// blueprint flow resumes its coder sessions (D-232).
+type Pipeline struct {
+	DefaultFlow   string `toml:"default_flow"`
+	SessionResume bool   `toml:"session_resume"`
+}
+
+// Flow is the default flow; a nil Pipeline (not configured) is legacy.
+func (p *Pipeline) Flow() string {
+	if p == nil || p.DefaultFlow == "" {
+		return "legacy"
+	}
+	return p.DefaultFlow
+}
+
+// Resume reports whether coder sessions are resumed; a nil Pipeline is yes.
+func (p *Pipeline) Resume() bool { return p == nil || p.SessionResume }
 
 // Deadlines are the waiting periods of D-153. InfraBackoff is a comma
 // separated list of durations (the generated defaults carry strings only).

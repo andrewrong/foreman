@@ -17,8 +17,10 @@ import (
 type Script struct {
 	// NeedResume makes the run fail (like claude --resume with nothing to resume)
 	// unless the harness was asked to resume a session (D-230).
-	NeedResume bool     `json:"need_resume,omitempty"`
-	Actions    []Action `json:"actions"`
+	NeedResume bool `json:"need_resume,omitempty"`
+	// NeedFresh is the opposite: the run fails if it was asked to resume.
+	NeedFresh bool     `json:"need_fresh,omitempty"`
+	Actions   []Action `json:"actions"`
 }
 
 // Action is exactly one of its fields.
@@ -101,6 +103,10 @@ func RunChild(env func(string) string, stdout, stderr io.Writer) int {
 	c := &child{env: env, out: stdout, errw: stderr}
 	if sc.NeedResume && env(EnvResume) == "" {
 		fmt.Fprintln(stderr, "scripted: the script needs a resumed session and this run started fresh")
+		return 1
+	}
+	if sc.NeedFresh && env(EnvResume) != "" {
+		fmt.Fprintln(stderr, "scripted: the script needs a fresh session and this run resumed one")
 		return 1
 	}
 	sid := "scripted-" + strings.ReplaceAll(env(EnvRunID), "/", "_")

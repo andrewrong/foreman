@@ -201,3 +201,32 @@ func TestBlueprintHandlerErrorsBecomeInfra(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestBlueprintLostTranscriptStartsFresh: when the harness cannot find the
+// session it was asked to resume (claude: "No conversation found"), that is
+// not the session's bad result: the record is dropped, the run ends as infra
+// and the retry starts a fresh session which finishes the requirement (D-230).
+func TestBlueprintLostTranscriptStartsFresh(t *testing.T) {
+	t.Parallel()
+	one := 1
+	lost := scripted.Script{NeedResume: true, Actions: []scripted.Action{
+		{Emit: json.RawMessage(`{"type":"result","subtype":"error_during_execution","is_error":true,"num_turns":0,"errors":["No conversation found with session ID: gone"]}`)},
+		{Exit: &one}}}
+	q := NewScriptQueue(t)
+	q.Push(api.RoleCoder, outOfTurns(60))
+	q.Push(api.RoleCoder, lost)
+	fresh := CoderCommits("implement Sum", OkFiles())
+	fresh.NeedFresh = true
+	q.Push(api.RoleCoder, fresh)
+	_, a, clk, _ := worldWith(t, q, 50)
+	insertBlueprintReq(t, a)
+	driveBlueprint(t, a, clk, 400, "done")
+	if bad := bpField(t, a, "$.counters.bad_result"); bad != "" && bad != "0" {
+		t.Errorf("bad_result count %s: a lost transcript was judged as the session's result", bad)
+	}
+	var coders int
+	Query(t, a, `SELECT count(*) FROM runs WHERE req_id = 'R-m1' AND role = 'coder'`, &coders)
+	if coders != 3 {
+		t.Errorf("%d coder runs, want 3 (first, lost resume, fresh)", coders)
+	}
+}

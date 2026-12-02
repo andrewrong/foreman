@@ -28,6 +28,9 @@ func InsertRequirement(ctx context.Context, db *sqlite.DB, r model.Requirement) 
 // does. The steps' ReqID is set to r.ID; a dependency must name its full step id.
 func (e *Engine) SubmitRequirement(ctx context.Context, db *sqlite.DB, r model.Requirement, steps []model.Step) error {
 	var c *txc
+	if r.Flow == "" {
+		r.Flow = model.Flow(e.cfg.DefaultFlow)
+	}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if len(steps) == 0 {
 			r.Hold = model.HoldNone

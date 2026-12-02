@@ -2,6 +2,8 @@ package bpexec
 
 import (
 	"bufio"
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -63,11 +65,41 @@ func (s *Sessions) Capture(runDir, reqID, session string) error {
 	return os.WriteFile(s.recordPath(reqID, session), raw, 0o600)
 }
 
+// NewSessions is the store under dir, or nil (no session resume) when on is false.
+func NewSessions(dir string, on bool) *Sessions {
+	if !on {
+		return nil
+	}
+	return &Sessions{Dir: dir}
+}
+
+// projectDir is the directory name claude keeps a working directory's
+// transcripts under: every character that is not a letter or digit becomes "-".
+func projectDir(workDir string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return '-'
+	}, workDir)
+}
+
+// Forget drops the record of a foreman session whose resume failed, so the
+// next run of it starts fresh.
+func (s *Sessions) Forget(reqID, session string) {
+	if s != nil && session != "" {
+		_ = os.Remove(s.recordPath(reqID, session))
+	}
+}
+
 // Restore prepares runDir to continue foreman session `session`: the
 // transcript goes into the session's home and the harness id into resumeFile.
+// claude finds a transcript by the encoded working directory, so with a
+// workDir the transcript is placed under that one (the directory may have
+// changed since Capture); without, under the one it was captured in.
 // It reports whether a session was restored; a missing record or transcript is
 // not an error, the run starts fresh (and any stale resumeFile is removed).
-func (s *Sessions) Restore(runDir, reqID, session string) (bool, error) {
+func (s *Sessions) Restore(runDir, reqID, session, workDir string) (bool, error) {
 	_ = os.Remove(filepath.Join(runDir, resumeFile))
 	if s == nil || session == "" {
 		return false, nil
@@ -84,7 +116,11 @@ func (s *Sessions) Restore(runDir, reqID, session string) (bool, error) {
 	if err != nil {
 		return false, nil
 	}
-	dst := filepath.Join(runDir, "home", ".claude", "projects", rec.Project)
+	proj := rec.Project
+	if workDir != "" {
+		proj = projectDir(workDir)
+	}
+	dst := filepath.Join(runDir, "home", ".claude", "projects", proj)
 	if err := os.MkdirAll(dst, 0o700); err != nil {
 		return false, err
 	}
@@ -140,4 +176,30 @@ func initSession(path string) string {
 		}
 	}
 	return ""
+}
+
+// resumeLost reports whether the run was started with resumeFile and the
+// harness said it has no such conversation.
+func resumeLost(runDir string) bool {
+	if _, err := os.Stat(filepath.Join(runDir, resumeFile)); err != nil {
+		return false
+	}
+	for _, name := range []string{"stderr.log", "stdout.log"} {
+		if b, err := os.ReadFile(filepath.Join(runDir, name)); err == nil && strings.Contains(string(b), "No conversation found") {
+			return true
+		}
+	}
+	return false
+}
+
+// sessionRepo is the requirement's session repository, the coder's working
+// directory ("" if unknown).
+func (e *Exec) sessionRepo(ctx context.Context, id string) string {
+	var repo sql.NullString
+	if e.DB.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT session_repo FROM requirements WHERE id = ?`, id).Scan(&repo)
+	}) != nil {
+		return ""
+	}
+	return repo.String
 }
