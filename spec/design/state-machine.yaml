@@ -1,6 +1,6 @@
 # 状态机（D-033，D-034）。两张表：
-# 注意（D-223，2026-12-02）：单分支蓝图流水线取代本表中的 planner 自动拆分、fix_step、rescuer、replan、rereview、H4 与 coder 升级；
-#   表保持旧模型原样，直到实现任务（见 D-223 ⑪）一并删改，期间以 D-223 为准。
+# 注意（D-223，2026-12-02）：本文件现有两台机器。文件末尾的 blueprint 节是新需求用的单分支蓝图状态机（flow=blueprint）；
+#   其余各表（step_table、req_hold、reconciler 等）是 legacy，只服务 D-223 部署前创建、仍在途的需求（flow=legacy），排空后整体删除（D-223 ⑪）。
 #   A. Step 表：每个步骤的状态。唯一写入者 internal/pipeline/state.Transition（C-01）。
 #   B. Requirement hold 表：需求级的暂停（重新规划、需求级救援、等 owner、搁置、等 foreman 修复）。写入者同一个包。
 # 规则 TX-1：Transition 的事务只写数据库（含插入 fix 步骤、创建 Run 记录）。一切外部动作（启动会话、跑检查、
@@ -383,3 +383,158 @@ reconciler:   # TX-1 的外部动作；每项都必须幂等
   - { when: "running(*) 的会话进程已退出、没有任何输出文件，且 stdout.log 的最终 result 是订阅额度用完（api_error=usage_limit_reached，或文本 hit your …limit，D-173）", action: "不发任何事件（不计 infra、不 hold、不询问、不进系统性失败统计）；日志改名为 quota-*.log，Run 回到 pending；Breaker.Pause 使全局派发暂停到文本里的恢复时间加 1 分钟（没有则 run.quota_fallback，默认 30m），并发一条中文通知「额度用完，预计 HH:MM 恢复派发」，一次暂停只发一条；暂停结束后同一 Run 重新启动", idempotency: "Run 已是 pending 且无 launch.lock 即无事可做；Pause 已在进行则不再通知" }
   - { when: "dropped 且有会话仓库 / 打开的 PR / 远端分支", action: "删除会话仓库；关闭 PR；删除远端分支", idempotency: "资源不存在即完成（test:reconcile-dropped-cleanup）" }
   - { when: "所有 PR 已合并，需求未 dropped，没有 pending/running/killing 的 Run，所有步骤为 done 或 dropped，hold=none，且有会话仓库（active 或 releasing）（D-179）", action: "删除会话仓库并写 session_repo_state=released；不碰远端分支、PR、runs-failed/、runs-ok/；每轮至多 8 个", idempotency: "资源不存在即完成；失败记日志下一轮重试（test:reconcile-merged-session-cleanup）" }
+
+# =====================================================================================================
+# 单分支蓝图状态机（D-223 ⑩，flow=blueprint）。需求级：一个需求 = 一个分支 = 一个 coder 会话线，没有步骤表。
+# 上面的 step_table、req_hold、reconciler 等是 legacy：只服务 flow=legacy 的在途需求（排空，D-223 ⑪）；新需求不再进入。
+# 写入者仍是 internal/pipeline/state.Transition（C-01）；TX-1 同样适用。smcheck 对本节做穷举检查（见 D-223 的测试清单）。
+# 规则：(state, event, guard 取值) 不在 table 中 = 显式拒绝：Transition 返回 ErrNotApplicable，不写库、记一条日志，状态不变。
+# =====================================================================================================
+flows:
+  legacy:    { tables: [step_table, req_hold], applies_to: "requirements.flow=legacy（D-223 部署前创建的在途需求）" }
+  blueprint: { tables: [blueprint], applies_to: "requirements.flow=blueprint（部署后提交的需求）；flow 创建时写入，之后不可改" }
+
+blueprint:
+  states:
+    initial: drafted     # 草稿到达、尚无需求行的瞬时状态
+    non_terminal: [queued, coding, checking, reviewing, ci_wait, merging, waiting, hold_turns, hold_cost, hold_env, hold_guardrail]
+    terminal: [done, handed_off, dropped, rejected]   # handed_off = 修复用尽或不可恢复，分支保留交 owner；rejected = 草稿被拒、不建需求行；终态不接受任何事件
+  events:
+    draft:    [draft_valid, draft_invalid]
+    start:    [dispatch, deps_done, lease_granted, dep_dropped]
+    coder:    [coder_ok, coder_env_blocked, max_turns, bad_result, silent, access_request, access_granted, access_denied]
+    stages:   [check_pass, check_fail, review_approve, review_changes, ci_pass, ci_fail, ci_progress, merged, merge_conflict, base_moved, guardrail_hit]
+    system:   [infra, deadline_passed]
+    owner:    [owner_continue, owner_raise_cost, owner_grant, owner_split, owner_drop]
+  notes_events: "infra = 会话或阶段的基础设施失败，也承载 ci_wait 的 35m deadline 到期；silent = 会话静默被终止；bad_result = result.json 无效（含无理由或未点名失败命令的 l0_waiver）、reviewer 结果无效；merge_conflict = 合并时基线冲突，与 check_fail 同样进入修复"
+  guard_enums:
+    cost:     [ok, over]                # 需求累计费用（所有模型会话）是否超过当前上限（初始 5 美元，owner 可提高）
+    deps:     [done, pending]
+    lease:    [ok, wait]
+    rounds:   [below, at_cap]           # repair_rounds 对 cap 2
+    repeat:   [new, seen]               # 失败签名在本需求的修复轮里是否已出现过（D-138 ① 的签名）
+    turns:    [below_ceiling, at_ceiling]  # coder 累计回合对当前上限（100，每次 owner 继续 +100）
+    counter:  [below, at_cap]           # 其余计数（bad_result、infra、silent、access_requests、ci_extensions、merge_waits、base_moves、env_blocks）
+    reason:   [deps, quota, infra, access]   # waiting 的原因
+    amount:   [raises, not_raises]      # owner_raise_cost 给的新上限是否高于当前累计费用
+    granted:  [new, already]            # guardrail_hit：该 head 是否已被 owner 批准过（已批准则不触发，S47 同理）
+    reminded: [no, yes]                 # hold 的 H17 式提醒是否已发过
+  caps:
+    repair_rounds:    { cap: 2,  reset: [never], note: "check_fail、review_changes、ci_fail、merge_conflict 共用；第 1 轮 resume 同一会话 + 失败输出；第 2 轮新会话 + 基线 diff + 失败摘要；用尽则交接" }
+    coder_turn_segment: { value: 40, note: "每段回合建议值；最后一段截到当前上限" }
+    coder_turn_ceiling: { initial: 100, step: 100, note: "只数 coder 回合（含修复轮会话），不含 reviewer、intake；owner 选继续则上限 += 100（owner 可另给数）；到 200 再问" }
+    cost_cap_usd:     { initial: 5, note: "累计所有模型会话（intake、coder、reviewer、修复）；只在启动模型会话前判断，不中途杀会话；owner 必须给出高于当前累计的新上限才继续" }
+    bad_result:       { cap: 2, reset: [any_valid_result], note: "同一会话 resume 重来，不算修复轮" }
+    infra:            { cap: 4, reset: [any_non_infra_result], note: "退避 1m、5m、15m、30m；到顶交接" }
+    silent:           { cap: 1, reset: [never], note: "第 1 次接着做（能 resume 则 resume，否则新会话带 diff），第 2 次交接；不算修复轮" }
+    access_requests:  { cap: 5, reset: [never], note: "访问申请流程沿用旧表语义（D-170 的 access 部分），挂在 waiting(access)，deadline 10m；到期或到顶交接" }
+    ci_extensions:    { cap: 12, reset: [ci_pass, ci_fail], note: "35m × 12 ≈ 7h" }
+    merge_waits:      { cap: 6, reset: [merged] }
+    base_moves:       { cap: 3, reset: [never], note: "合并前基线又前进、只需重跑 CI 的次数（不再有增量 review，D-223 ⑤）" }
+    env_blocks:       { cap: 3, reset: [never], note: "环境阻塞的次数；到顶交接" }
+    hold_reminders:   { cap: 1, reset: [hold_entered], note: "H17：hold 4h 无回答只提醒一次，之后保持 hold，不自动放弃" }
+  deadlines:
+    queued: "排队 1h 告警（沿用 S09）；出口 dispatch"
+    waiting: "deps：none_bounded（前置终会终态）；quota：resets_at + 5m 或 30m；infra：退避；access：10m"
+    coding: "会话自身的 max_turns 与静默检测（D-141）"
+    checking: "check 阶段 deadline（沿用 deadlines.check）；超时 = infra"
+    reviewing: "reviewer 回合上限 D-155、D-157；超时 = infra"
+    ci_wait: "35m，到期发 infra 或 ci_progress"
+    merging: "沿用 merge 槽 deadline；ci_progress 延长至 merge_waits 上限"
+    hold_*: "H17 提醒一次后保持，直到 owner 回答（有界的等待说明，C-02）"
+  table:
+    # ---- 草稿 ----
+    - { id: B01, from: [drafted], event: draft_valid,   to: queued,   effects: [create_requirement(flow=blueprint), create_branch, "set:next_session=initial"] }
+    - { id: B02, from: [drafted], event: draft_invalid, to: rejected, effects: [notify_reject_once], note: "不建需求行、不起 planner；短理由（第一条原因 + 总数）送 owner（D-209 一次）；inbox 草稿移 inbox/rejected/ 并写 .err.txt（D-092）" }
+    # ---- 派发（守卫优先级 cost > deps > lease）----
+    - { id: B03, from: [queued], event: dispatch, guard: { cost: over },                                   to: hold_cost, effects: ["req_hold:owner:cost", record_resume_stage, create_owner_ask] }
+    - { id: B04, from: [queued], event: dispatch, guard: { cost: ok, deps: pending },                      to: waiting,   effects: ["set:reason=deps", "set:resume_stage=queued"] }
+    - { id: B05, from: [queued], event: dispatch, guard: { cost: ok, deps: done, lease: wait },            to: waiting,   effects: ["set:reason=quota", "set:resume_stage=queued"] }
+    - { id: B06, from: [queued], event: dispatch, guard: { cost: ok, deps: done, lease: ok },              to: coding,    effects: ["create_run:coder(mode=next_session)"], note: "next_session ∈ initial | continue（同一会话 resume）| repair1（resume 同一会话 + 失败输出）| repair2（新会话 + diff + 失败摘要）" }
+    - { id: B07, from: [queued], event: deadline_passed, to: queued, effects: [alert_starved, extend_deadline], note: "只告警；出口只有 dispatch 事件", sender: sched.wake }
+    # ---- waiting ----
+    - { id: B10, from: [waiting], event: deps_done,       guard: { reason: deps },           to: resume_stage }
+    - { id: B11, from: [waiting], event: dep_dropped,     guard: { reason: deps },           to: handed_off, effects: [notify_handoff], note: "前置需求被放弃：停下交接，不再有 replan" }
+    - { id: B12, from: [waiting], event: lease_granted,   guard: { reason: quota },          to: resume_stage }
+    - { id: B13, from: [waiting], event: deadline_passed, guard: { reason: quota },          to: resume_stage, sender: sched.wake }
+    - { id: B14, from: [waiting], event: deadline_passed, guard: { reason: infra },          to: resume_stage, sender: sched.wake }
+    - { id: B15, from: [waiting], event: access_granted,  guard: { reason: access },         to: queued, effects: ["set:next_session=continue"] }
+    - { id: B16, from: [waiting], event: access_denied,   guard: { reason: access },         to: queued, effects: [inject_denial, "set:next_session=continue"] }
+    - { id: B17, from: [waiting], event: deadline_passed, guard: { reason: access },         to: handed_off, effects: [notify_handoff], note: "访问申请 10m 没有结果", sender: sched.wake }
+    # ---- coding：coder 会话 ----
+    - { id: B20, from: [coding], event: coder_ok, to: checking, effects: [record_waiver_if_any, "start_check"], note: "result ok 已通过 result check（L0 通过，或 l0_waiver 有效，D-223 ②）" }
+    - { id: B21, from: [coding], event: bad_result, guard: { counter: below },  to: queued,     effects: ["inc:bad_result", add_findings, "set:next_session=continue"], note: "无效 result（含无理由或未点名失败命令的 l0_waiver）：同一会话重来" }
+    - { id: B22, from: [coding], event: bad_result, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
+    - { id: B23, from: [coding], event: coder_env_blocked, guard: { counter: below },  to: hold_env,   effects: ["inc:env_blocks", "req_hold:owner:env", record_resume_stage, create_owner_ask], note: "环境性失败（工具缺失、沙箱 EPERM）：coder 写 status=env_blocked，不是 ok；当作环境问题，不进 check、不算修复轮" }
+    - { id: B24, from: [coding], event: coder_env_blocked, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
+    - { id: B25, from: [coding], event: max_turns, guard: { turns: below_ceiling }, to: queued,    effects: ["add_turns", "set:next_session=continue"], note: "不是失败、不是 infra、不算修复轮：同一上下文再给一段回合" }
+    - { id: B26, from: [coding], event: max_turns, guard: { turns: at_ceiling },    to: hold_turns, effects: ["add_turns", "req_hold:owner:turns", record_resume_stage, create_owner_ask], note: "询问附已完成什么、还剩什么、按 D-223 ⑧ 的拆分建议；选项 继续 / 拆分 / 放弃" }
+    - { id: B27, from: [coding], event: infra,  guard: { counter: below },  to: waiting,    effects: ["inc:infra", "set:reason=infra", "set:resume_stage=queued", "set:next_session=continue"] }
+    - { id: B28, from: [coding], event: infra,  guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
+    - { id: B29, from: [coding], event: silent, guard: { counter: below },  to: queued,     effects: ["inc:silent", "set:next_session=continue"] }
+    - { id: B30, from: [coding], event: silent, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
+    - { id: B31, from: [coding], event: access_request, guard: { counter: below },  to: waiting,    effects: ["inc:access_requests", "set:reason=access", create_owner_ask] }
+    - { id: B32, from: [coding], event: access_request, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
+    # ---- checking：foreman 跑 check 阶段（含重跑同一套 L0，权威闸门，不认任何豁免）----
+    - { id: B40, from: [checking], event: check_pass, guard: { cost: ok },   to: reviewing, effects: ["create_run:reviewer"] }
+    - { id: B41, from: [checking], event: check_pass, guard: { cost: over }, to: hold_cost, effects: ["req_hold:owner:cost", "set:resume_stage=reviewing", create_owner_ask] }
+    - { id: B42, from: [checking], event: check_fail, guard: { rounds: below, repeat: new },  to: queued,     effects: ["inc:repair_rounds", "add_findings:check", "set:next_session=repair"] }
+    - { id: B43, from: [checking], event: check_fail, guard: { rounds: below, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-138 ① 的签名在修复轮里再次出现：不再救援，直接交接" }
+    - { id: B44, from: [checking], event: check_fail, guard: { rounds: at_cap },              to: handed_off, effects: ["add_findings:check", notify_handoff] }
+    - { id: B45, from: [checking], event: infra, guard: { counter: below },  to: waiting,    effects: ["inc:infra", "set:reason=infra", "set:resume_stage=checking"] }
+    - { id: B46, from: [checking], event: infra, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
+    # ---- reviewing：reviewer（Opus）一次 ----
+    - { id: B50, from: [reviewing], event: review_approve, to: ci_wait, effects: ["set:last_reviewed_sha=head", "create_run:ci_watch"] }
+    - { id: B51, from: [reviewing], event: review_changes, guard: { rounds: below, repeat: new },  to: queued,     effects: ["inc:repair_rounds", add_findings, "set:next_session=repair"] }
+    - { id: B52, from: [reviewing], event: review_changes, guard: { rounds: below, repeat: seen }, to: handed_off, effects: [add_findings, notify_handoff] }
+    - { id: B53, from: [reviewing], event: review_changes, guard: { rounds: at_cap },              to: handed_off, effects: [add_findings, notify_handoff] }
+    - { id: B54, from: [reviewing], event: bad_result, guard: { counter: below },  to: reviewing,  effects: ["inc:bad_result", "create_run:reviewer"] }
+    - { id: B55, from: [reviewing], event: bad_result, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
+    - { id: B56, from: [reviewing], event: infra, guard: { counter: below },  to: waiting,    effects: ["inc:infra", "set:reason=infra", "set:resume_stage=reviewing"] }
+    - { id: B57, from: [reviewing], event: infra, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
+    # ---- ci_wait：GitHub CI 一次 ----
+    - { id: B60, from: [ci_wait], event: ci_pass, to: merging, effects: ["reset:ci_extensions", "create_run:merge"] }
+    - { id: B61, from: [ci_wait], event: ci_fail, guard: { rounds: below, repeat: new },  to: queued,     effects: ["reset:ci_extensions", "inc:repair_rounds", "add_findings:check", "set:next_session=repair"] }
+    - { id: B62, from: [ci_wait], event: ci_fail, guard: { rounds: below, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff] }
+    - { id: B63, from: [ci_wait], event: ci_fail, guard: { rounds: at_cap },              to: handed_off, effects: ["add_findings:check", notify_handoff] }
+    - { id: B64, from: [ci_wait], event: ci_progress, guard: { counter: below },  to: ci_wait,    effects: [extend_deadline, "inc:ci_extensions"] }
+    - { id: B65, from: [ci_wait], event: ci_progress, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
+    - { id: B66, from: [ci_wait], event: infra, guard: { counter: below },  to: waiting,    effects: ["inc:infra", "set:reason=infra", "set:resume_stage=ci_wait"] }
+    - { id: B67, from: [ci_wait], event: infra, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
+    # ---- merging ----
+    - { id: B70, from: [merging], event: merged, to: done, effects: [release_session_repo] }
+    - { id: B71, from: [merging], event: merge_conflict, guard: { rounds: below, repeat: new },  to: queued,     effects: ["inc:repair_rounds", "add_findings:check", "set:next_session=repair"] }
+    - { id: B72, from: [merging], event: merge_conflict, guard: { rounds: below, repeat: seen }, to: handed_off, effects: [notify_handoff] }
+    - { id: B73, from: [merging], event: merge_conflict, guard: { rounds: at_cap },              to: handed_off, effects: [notify_handoff] }
+    - { id: B74, from: [merging], event: guardrail_hit, guard: { granted: new }, to: hold_guardrail, effects: ["req_hold:owner:guardrail", record_resume_stage, create_owner_ask], note: "D-170 的合并守卫询问保留，选项只剩 批准 / 放弃（replan 选项随 D-223 ⑤ 取消）" }
+    - { id: B75, from: [merging], event: ci_progress, guard: { counter: below },  to: merging,    effects: [extend_deadline, "inc:merge_waits"], note: "含 lease_wait" }
+    - { id: B76, from: [merging], event: ci_progress, guard: { counter: at_cap }, to: handed_off, effects: [kill_run, notify_handoff] }
+    - { id: B77, from: [merging], event: base_moved, guard: { counter: below },  to: ci_wait,    effects: ["inc:base_moves", "create_run:ci_watch"], note: "合并前基线前进（update-branch）：只重跑 CI，不再有增量 review" }
+    - { id: B78, from: [merging], event: base_moved, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
+    - { id: B79, from: [merging], event: infra, guard: { counter: below },  to: waiting,    effects: ["inc:infra", "set:reason=infra", "set:resume_stage=merging"] }
+    - { id: B80, from: [merging], event: infra, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
+    # ---- owner 暂停 ----
+    - { id: B90, from: [hold_turns],     event: owner_continue, to: queued, effects: ["add_turn_ceiling", "set:next_session=continue", release_hold] }
+    - { id: B91, from: [hold_turns],     event: owner_split,    to: dropped, effects: [drop_requirement, "set:dropped_reason=owner_split", kill_run] }
+    - { id: B92, from: [hold_cost],      event: owner_raise_cost, guard: { amount: raises },     to: resume_stage, effects: ["set:cost_cap=owner", release_hold] }
+    - { id: B93, from: [hold_env],       event: owner_continue, to: queued, effects: ["set:next_session=continue", release_hold], note: "owner 确认环境已修好或给了绕过办法" }
+    - { id: B94, from: [hold_guardrail], event: owner_grant,    to: merging, effects: ["set:guardrail_approved_sha=head", release_hold, "create_run:merge"] }
+    - { id: B95, from: [hold_turns, hold_cost, hold_env, hold_guardrail], event: deadline_passed, guard: { reminded: no },  to: same, effects: [remind_owner, "inc:hold_reminders"], sender: sched.wake }
+    - { id: B96, from: [hold_turns, hold_cost, hold_env, hold_guardrail], event: deadline_passed, guard: { reminded: yes }, to: same, note: "已提醒过：保持原状（有界的等待说明），不自动放弃", sender: sched.wake }
+    # ---- owner 放弃：任何非终态 ----
+    - { id: B99, from: [queued, coding, checking, reviewing, ci_wait, merging, waiting, hold_turns, hold_cost, hold_env, hold_guardrail], event: owner_drop, to: dropped, effects: [kill_run, drop_requirement, release_session_repo], note: "dropped_reason 必填（ACR-05）" }
+  not_applicable: "table 之外的 (state, event, guard) 全部显式拒绝，含：终态的任何事件；hold_cost 的 owner_raise_cost(not_raises)（保持 hold，提示需要更高的上限）；hold_* 之外收到 owner_continue / owner_grant / owner_split；非 coding 状态收到 coder 事件；非 merging 状态收到 merged。拒绝本身不改状态，也不消耗任何计数"
+  invariants:   # Transition 之后在每个状态上都成立；测试在每次转移后检查（test:blueprint-invariants-hold-after-every-transition）
+    - { id: inv1,  rule: "repair_rounds ≤ 2；任何计数不超过其 cap" }
+    - { id: inv2,  rule: "每个需求恰有一个分支（一个 refs/foreman 分支与一个 PR）；修复轮、续行、第 2 轮新会话都在同一分支上，不新建分支" }
+    - { id: inv3,  rule: "同一需求同一时刻最多一个活动 coder 会话；第 1 轮修复的会话 id 等于原会话，第 2 轮修复的会话 id 不同于原会话" }
+    - { id: inv4,  rule: "状态进入 handed_off、dropped、done、rejected 之后，不再创建任何 Run、检查、CI 观察或合并动作" }
+    - { id: inv5,  rule: "状态属于声明的状态集；终态没有出口；每个非终态至少有一个出口事件，并有 deadline 或有界的等待说明（C-02）" }
+    - { id: inv6,  rule: "每次进入修复（queued with next_session=repair）之后，必走完整 checking → reviewing → ci_wait → merging，不跳过任何一段" }
+    - { id: inv7,  rule: "coder 累计回合单调不减；hold_turns 只在累计回合达到当前上限时进入；上限 = 100 × (1 + owner 继续次数)（或 owner 另给的数）" }
+    - { id: inv8,  rule: "hold_cost 只在启动模型会话之前进入（dispatch 或 check_pass），且当时累计费用高于当前上限；进入后没有新的模型会话开始，直到 owner_raise_cost 给出高于累计费用的新上限" }
+    - { id: inv9,  rule: "flow=blueprint 的需求没有 planner、fix、integrate 步骤、rescuer、replan 与 Opus 升级的 Run；flow 创建后不变" }
+    - { id: inv10, rule: "处于 hold_* 的需求恰有一条 open 的 owner 询问；离开 hold 时该询问被关闭" }
+    - { id: inv11, rule: "done 当且仅当 merged 事件发生过一次；合并只执行一次" }
+    - { id: inv12, rule: "有效 l0_waiver 的条数等于 Run 上记录的条数；每条 reason 非空，且点名的命令覆盖当次 l0-check.state 的全部失败命令（点名之外的失败不被豁免，使 result 无效）" }
+  recorded_per_requirement: [cost_usd_total, cost_by_role, size, non_test_diff_lines, coder_turns, repair_rounds, l0_waivers, env_blocks, session_ids]   # D-223 ⑦ 的统计；foreman status 与反馈报告读取
