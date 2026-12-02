@@ -287,8 +287,8 @@ tests:
 - {"name":"test:l0-short-tmpdir","covers":["D-102"]}
 - {"name":"test:l0-subcommand-usage","covers":["D-222"]}
 - {"name":"test:l0-unavailable-degrades-to-advice","covers":["D-222"]}
-- {"name":"test:l0-waiver-must-name-failing-command","covers":["D-224"]}
 - {"name":"test:l0-waiver-covers-only-named-commands","covers":["D-223"]}
+- {"name":"test:l0-waiver-must-name-failing-command","covers":["D-224"]}
 - {"name":"test:l0-waiver-recorded-on-run","covers":["D-223"]}
 - {"name":"test:l0-waiver-requires-reason-naming-command","covers":["D-223"]}
 - {"name":"test:l1-failure-carries-redacted-log-tail","covers":["protocol-run:PF-CTX"]}
@@ -642,7 +642,6 @@ not_in_code:
 - test:blueprint-handoff-continue-transitions
 - test:blueprint-handoff-message-content
 - test:blueprint-infra-backoff-then-handoff
-- test:blueprint-invalid-draft-rejected-inbox
 - test:blueprint-invalid-draft-rejected-telegram
 - test:blueprint-invariants-hold-after-every-transition
 - test:blueprint-legacy-drains-alongside-new
@@ -669,13 +668,6 @@ not_in_code:
 - test:check-stage-reruns-l0-despite-waiver
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
-- test:draft-reader-acceptance-needs-reviewer-verify
-- test:draft-rejection-names-criteria-and-numbers
-- test:draft-rejection-no-planner-no-requirement
-- test:draft-rejects-mixed-kind-or-layers
-- test:draft-rejects-too-many-acceptance-items
-- test:draft-rejects-unexecutable-acceptance
-- test:draft-validated-by-both-entries
 - test:feedback-report-generated
 - test:guardrail-reviewer-metric-split
 - test:l0-waiver-covers-only-named-commands

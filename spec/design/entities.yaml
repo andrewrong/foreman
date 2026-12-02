@@ -56,6 +56,7 @@ entities:
       - { name: unknowns, type: "[]Unknown", required: false }
       - { name: hints, type: "[]string", required: false, note: "预计改动的文件，无约束力" }
       - { name: bug, type: BugInfo, required_when: "kind == bug" }
+      - { name: sizing, type: "{kind, layers, est_lines, large}", required: false, note: "D-223 9：草稿声明的规模事实，入库时由 validate.Draft 写入，供统计；large = 估计行数 400 至 800" }
 
   - id: E-ACC
     name: Acceptance

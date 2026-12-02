@@ -60,7 +60,7 @@ func repairDraft(f stagecheck.PkgFailure) model.Draft {
 		title = string(r[:79]) + "…"
 	}
 	run := fmt.Sprintf("go test -run '%s' %s", stagecheck.RunPattern(f.Tests), f.Pkg)
-	return model.Draft{SchemaVersion: 1, Size: model.SizeS, Ready: true, Priority: string(model.P0), // D-187: a red default branch outranks all new work
+	return model.Draft{SchemaVersion: 1, Size: model.SizeS, Ready: true, Kind: "behavior", Layers: []string{"compute"}, EstLines: 100, Priority: string(model.P0), // D-187: a red default branch outranks all new work
 		Spec: model.Spec{
 			Title:  title,
 			Goal:   fmt.Sprintf("The default branch fails these tests of %s: %s. Make them pass without weakening them.", f.Pkg, list),

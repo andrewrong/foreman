@@ -2,17 +2,19 @@ package intake
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/spec/validate"
 )
 
 const id = "R-p-3"
 
 // ready is a draft that passes every check: size s with its single step.
 func ready() model.Draft {
-	return model.Draft{SchemaVersion: 1, ReqID: id, Size: model.SizeS, Ready: true,
+	return model.Draft{SchemaVersion: 1, ReqID: id, Size: model.SizeS, Ready: true, Kind: "behavior", Layers: []string{"compute"}, EstLines: 100,
 		Spec: model.Spec{Title: "poll interval", Goal: "the owner wants to slow polling when quota is tight",
 			Current: []model.Ref{{Module: "forge", Path: "internal/forge/ops"}},
 			Change:  []string{"read the interval from runtime.toml"},
@@ -125,5 +127,21 @@ func TestIntakeFinishReply(t *testing.T) {
 	ev := Finish(nil, nil, model.Event{Name: model.EventInfra, Detail: "session timed out"}, id)
 	if ev.Name != model.EventInfra || ev.Intake != nil {
 		t.Errorf("no files at all keeps the session's own event: %+v", ev)
+	}
+}
+
+// The Telegram intake and the inbox share validate.Draft: an oversized draft
+// is not submittable and carries the same numbered reasons the inbox writes.
+func TestDraftValidatedByBothEntries(t *testing.T) {
+	d := ready()
+	d.EstLines = 950
+	raw, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _, _ := validate.Draft(d)
+	ev := Finish(raw, []byte("ok"), model.Event{}, d.ReqID)
+	if ev.Intake == nil || ev.Intake.Submittable || !slices.Equal(ev.Intake.Problems, want) || len(want) != 1 || !strings.Contains(want[0], "估计行数 950 > 800") {
+		t.Fatalf("intake verdict %+v, want not submittable with %v", ev.Intake, want)
 	}
 }

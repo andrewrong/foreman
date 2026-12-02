@@ -30,6 +30,9 @@ file:
     - { name: single_step, type: "{goal, acceptance, touches}", required_when: "size == s", note: "直接作为唯一步骤（D-046）；size=m、l 也只有一个步骤，由需求本身合成（D-220）" }
     - { name: after, type: "[]{req, until}", required: false, note: "D-188：前置需求（同一项目、已提交、未放弃、不成环，最多 8 个，until 只支持 merged，deployed 属第三期被拒绝）；它们全部合并进默认分支之前本需求不开始规划与构建" }
     - { name: priority, type: string, required: false, note: "D-187：P0 到 P3，缺省 P2，非法值被拒绝" }
+    - { name: kind, type: "enum behavior|refactor|migration", required: true, note: "D-223 9：单一取值；重构、迁移须单独成需求，不与新行为混写" }
+    - { name: layers, type: "[]string", required: true, note: "D-223 9：触及的层（数据模型 / 计算 / API / 页面），至少 1 个、最多 2 个" }
+    - { name: est_lines, type: int, required: true, note: "D-223 9：估计的非测试代码行数，正整数；超过 800 被拒绝，400 至 800 仅记入统计；验收项最多 8 条，每条须给出 test 名或 command，只能靠阅读判断的标 verify=reading（reviewer）" }
     - { name: open_questions, type: "[]string", required: false, note: "还需要 owner 回答的问题；非空时不得 submit" }
     - { name: ready, type: bool, required: true, rule: "true 时 foremand 用 E-SPEC 完整校验；通过才向 owner 发 [提交] 按钮" }
 
@@ -43,7 +46,7 @@ submit:
 
 examples:
   - name: small_ready
-    value: { schema_version: 1, req_id: "R-foreman-20", size: s, ready: true, spec: { title: "forge 轮询间隔可配置", goal: "owner 需要在额度紧张时调慢 GitHub 轮询", current: [ { module: forge, path: "internal/forge/ops" } ], change: ["轮询间隔从常量改为读取 runtime.toml"], outcome: [ { id: A1, ears: "当 runtime.toml 的 forge.poll_interval 改变时，系统应当在下一轮轮询使用新值", verify: test, verify_detail: "改配置后下一次轮询的间隔等于新值", sandbox_ok: true } ] }, single_step: { goal: "forge 轮询间隔读取配置", acceptance: [A1], touches: [forge] } }
+    value: { schema_version: 1, req_id: "R-foreman-20", size: s, ready: true, kind: behavior, layers: [compute], est_lines: 60, spec: { title: "forge 轮询间隔可配置", goal: "owner 需要在额度紧张时调慢 GitHub 轮询", current: [ { module: forge, path: "internal/forge/ops" } ], change: ["轮询间隔从常量改为读取 runtime.toml"], outcome: [ { id: A1, ears: "当 runtime.toml 的 forge.poll_interval 改变时，系统应当在下一轮轮询使用新值", verify: test, verify_detail: "改配置后下一次轮询的间隔等于新值", sandbox_ok: true } ] }, single_step: { goal: "forge 轮询间隔读取配置", acceptance: [A1], touches: [forge] } }
   - name: invalid_small_without_step
     value: { schema_version: 1, req_id: "R-foreman-21", size: s, ready: true, spec: { title: "x", goal: "y", current: [], change: ["z"], outcome: [] } }
     expect: "校验失败：size=s 缺 single_step，且 outcome 为空（min_items 1）→ 不发 [提交] 按钮，intake 下一轮收到错误说明"
