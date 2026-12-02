@@ -69,17 +69,18 @@ func (d *Deployer) outsideWindow(s *services.Service, res Result) (Result, bool)
 
 // busyDefer is the Result of an automatic deploy of a busy service: it does
 // not wait inside the keeper's loop (other services must go on being watched,
-// foremand among them) but is asked again later, up to busy_max after it
-// first waited. A manual deploy is the owner's own command and waits here.
+// foremand among them) but is asked again later. After busy_max of waiting it
+// goes on (D-213). A manual deploy is the owner's own command and waits here.
 func (d *Deployer) busyDefer(ctx context.Context, s *services.Service, res Result) (Result, bool, error) {
 	if s.Lifecycle != "" || len(s.BusyCheck) == 0 {
 		return res, false, nil
 	}
-	busy, err := d.busy(ctx, s)
-	if err != nil || !busy {
-		return res, false, err
+	busy, why := d.busyNow(ctx, s)
+	if !busy {
+		return res, false, nil
 	}
-	return deferred(res, s.BusyMax, "服务正忙（busy_check），等空闲再部署"), true, nil
+	// One retry of slack: the retry at busy_max is the one that proceeds.
+	return deferred(res, s.BusyMax+RetryEvery, "服务正忙（busy_check）：%s", why), true, nil
 }
 
 // foreignProcess says why a switch must not start the service: nothing of

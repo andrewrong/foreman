@@ -185,7 +185,7 @@ func TestKeeperBusyDefersWithoutBlocking(t *testing.T) {
 	}
 	k2 := &Keeper{Home: r.home, Clock: r.clk, Dep: r.dep, Sup: r.sup}
 	k2.loadPending([]*services.Service{s})
-	if p := k2.pend["svc"]; p == nil || p.limit != 2*time.Hour {
+	if p := k2.pend["svc"]; p == nil || p.limit != 2*time.Hour+RetryEvery {
 		t.Fatalf("the wait did not survive a keeper restart: %+v", k2.pend)
 	}
 
@@ -210,16 +210,13 @@ func TestKeeperBusyDefersWithoutBlocking(t *testing.T) {
 	}
 
 	_ = os.Remove(idle)
-	r.commit("ok", "main2.go")
+	head := r.commit("ok", "main2.go")
 	_ = Enqueue(r.home, Request{ID: "m2", Repo: "acme/app", Files: []string{"main2.go"}})
 	poll()
-	r.clk.Advance(3 * time.Hour)
+	r.clk.Advance(2 * time.Hour) // busy_max (D-213): the deploy goes on, it is not given up
 	poll()
-	owner.mu.Lock()
-	told := strings.Join(owner.notices, "\n")
-	owner.mu.Unlock()
-	if _, ok := readPending(s); ok || !strings.Contains(told, "不再自动重试") {
-		t.Fatalf("a deploy busy for longer than busy_max is not given up: %q", told)
+	if _, ok := readPending(s); ok || CurrentSHA(s) != head || !strings.Contains(told(owner), "忙了 2 小时，按上限照常部署") {
+		t.Fatalf("a deploy busy for busy_max did not go on (current %s): %q", CurrentSHA(s), told(owner))
 	}
 }
 

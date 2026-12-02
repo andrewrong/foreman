@@ -33,6 +33,8 @@ func (d *Deployer) Restart(ctx context.Context, s *services.Service) Result {
 		res.Detail = "没有已部署的版本"
 		return fail("没有已部署的版本；先执行 foreman deploy %s", s.Name)
 	}
+	d.busyWhat = "重启 " + short(cur)
+	defer delete(d.busyWaits, s.Name)
 	drained := false
 	defer func() {
 		if drained {
