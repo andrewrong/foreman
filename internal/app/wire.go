@@ -22,6 +22,7 @@ import (
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/harness/claude"
 	"github.com/andrewrong/foreman/internal/harness/scripted"
+	"github.com/andrewrong/foreman/internal/pipeline/bpexec"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
@@ -71,8 +72,7 @@ type Project struct {
 	Mirror    *session.Mirror
 	Integ     *integrate.Dir
 	CacheDir  string // FOREMAN_HOME/cache/<project>, the warm cache master
-	// warmFailed is the head whose warm-up failed; it is not retried until
-	// the head moves (read by the health goroutine too, hence atomic).
+	// warmFailed is the head whose warm-up failed; retried once the head moves (atomic: health reads it).
 	warmFailed atomic.Value                     // string
 	checkEnv   stagecheck.Env                   // the L0 sandbox, for the OB-13 base runs
 	override   map[string]model.ProfileOverride // [profile.<lang>] of the project (D-135)
@@ -198,17 +198,17 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 		DB: a.Stores.Work, Engine: a.Engine, Clock: cfg.Clock, Gate: a.Gate, Meters: a.Meters,
 		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: stages.LaunchProcs{}, Halted: a.holdSessions(cfg), Scarce: func() bool { return a.quota != nil && a.quota.Scarce() }, QueuedAlert: cfg.Deadlines.QueuedAlert.D(), Watch: a.runWatch(cfg),
 		Usage: a.History, IntakeModel: intakeModel(cfg), Constitution: cfg.Constitution, OnTransition: cfg.OnTransition, Logf: cfg.Logf, Log: cfg.Log,
-		Spawn: cfg.SpawnCheck,
+		Spawn: cfg.SpawnCheck, Models: cfg.Models,
 	})
 	if err != nil {
 		return err
 	}
+	a.Sched.SetBlueprint((&bpexec.Exec{DB: a.Stores.Work, Clock: cfg.Clock, Life: a.Sched.Drafts().Blueprint(), Host: a.Sched.BlueprintHost(), Harness: cfg.Harness}).Tick)
 	if err := a.wireTracked(ctx, cfg); err != nil {
 		return err
 	}
 	a.wireOnboarding(cfg)
-	// A new foremand version gives every requirement held for a foreman defect
-	// one more try (D-138 2).
+	// A new foremand version retries every foreman-defect hold once (D-138 2).
 	if resumed, err := failure.ResumeForemanHolds(ctx, a.Stores.Work, a.Engine, failure.Version()); err != nil {
 		return err
 	} else if len(resumed) > 0 {

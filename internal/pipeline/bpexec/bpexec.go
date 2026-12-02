@@ -1,0 +1,260 @@
+// Package bpexec drives requirements on the blueprint flow (D-229): each Tick
+// it looks at every live blueprint requirement and does what its state asks
+// (queue, lease, run the stage, apply the stage's event). All state lives in
+// requirements.bp (through lifecycle.Blueprint and fx) and the runs table, so
+// a restarted foreman finds the same work. The stage handlers themselves are
+// the scheduler's; Host is the seam.
+package bpexec
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
+	"github.com/andrewrong/foreman/internal/pipeline/sched/rows"
+	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
+	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint/fx"
+	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
+)
+
+// Host is what the scheduler lends: the project check, the dispatch lease, the
+// stage handlers of a state and the model a role runs with.
+type Host interface {
+	Serves(reqID string) bool
+	// Acquire asks the Gate for the coder session slot; false: wait.
+	Acquire(ctx context.Context, reqID string) (bool, error)
+	// Release gives back the lease the stage held.
+	Release(ctx context.Context, reqID string) error
+	// Exec runs the stage handler of the machine state for the open run; a nil
+	// event means the stage has nothing to report yet.
+	Exec(ctx context.Context, reqID, runID, state string) (*model.Event, error)
+	Model(role string) string
+	Dir(runID string) string
+}
+
+// Exec is the blueprint executor.
+type Exec struct {
+	DB    *sqlite.DB
+	Clock clock.Clock
+	Life  *lifecycle.Blueprint
+	Host  Host
+	// Harness is the harness name recorded on the runs of the model roles.
+	Harness string
+}
+
+// roleOf is the run role of a machine state that has one.
+func roleOf(state string) (string, bool) {
+	r, ok := map[string]string{
+		blueprint.Coding: "coder", blueprint.Checking: "check", blueprint.Reviewing: "reviewer",
+		blueprint.CIWait: "ci_watch", blueprint.Merging: "merge",
+	}[state]
+	return r, ok
+}
+
+// Tick advances every live blueprint requirement by at most one step and
+// reports whether any did.
+func (e *Exec) Tick(ctx context.Context) (bool, error) {
+	if e == nil || e.Life == nil {
+		return false, nil
+	}
+	ids, err := e.live(ctx)
+	if err != nil {
+		return false, err
+	}
+	progressed := false
+	for _, id := range ids {
+		if !e.Host.Serves(id) {
+			continue
+		}
+		did, err := e.step(ctx, id)
+		progressed = progressed || did
+		if err != nil {
+			return progressed, fmt.Errorf("bpexec: %s: %w", id, err)
+		}
+	}
+	return progressed, nil
+}
+
+func (e *Exec) live(ctx context.Context) (ids []string, err error) {
+	err = e.DB.Read(ctx, func(tx *sql.Tx) error {
+		rs, err := tx.QueryContext(ctx, `SELECT id FROM requirements WHERE flow = 'blueprint' AND COALESCE(json_extract(bp, '$.state'), 'drafted') NOT IN ('done', 'dropped', 'rejected', 'handed_off') ORDER BY id`)
+		if err != nil {
+			return err
+		}
+		defer rs.Close()
+		for rs.Next() {
+			var id string
+			if err := rs.Scan(&id); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		}
+		return rs.Err()
+	})
+	return ids, err
+}
+
+func (e *Exec) load(ctx context.Context, id string) (m blueprint.Machine, branch string, deps bool, err error) {
+	err = e.DB.Read(ctx, func(tx *sql.Tx) error {
+		var e error
+		if m, e = fx.Load(ctx, tx, id); e != nil {
+			return e
+		}
+		if e = tx.QueryRowContext(ctx, `SELECT branch FROM requirements WHERE id = ?`, id).Scan(&branch); e != nil {
+			return e
+		}
+		ps, e := lifecycle.PrereqStates(ctx, tx, id)
+		deps = !slices.ContainsFunc(ps, func(p lifecycle.Prereq) bool { return !p.Satisfied() })
+		return e
+	})
+	return
+}
+
+// step does the one thing the requirement's state asks for.
+func (e *Exec) step(ctx context.Context, id string) (bool, error) {
+	m, branch, deps, err := e.load(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	switch m.State {
+	case blueprint.Drafted:
+		_, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "draft_valid", Branch: branch})
+		return true, err
+	case blueprint.Queued:
+		if !deps {
+			return false, nil // stays queued; the deps wait is T4b2's (B04, B10)
+		}
+		ok, err := e.Host.Acquire(ctx, id)
+		if err != nil || !ok {
+			return false, err
+		}
+		out, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "dispatch", DepsDone: true, LeaseOK: true, SessionID: fmt.Sprintf("%s-s%d", id, len(m.SessionIDs)+1)})
+		if err == nil && out.To != blueprint.Coding {
+			err = e.Host.Release(ctx, id) // the cost cap held it back: the slot is not used
+		}
+		return true, err
+	}
+	role, ok := roleOf(m.State)
+	if !ok {
+		return false, nil
+	}
+	runID, err := e.openRun(ctx, id, role)
+	if err != nil {
+		return false, err
+	}
+	ev, err := e.Host.Exec(ctx, id, runID, m.State)
+	if err != nil || ev == nil {
+		return false, err // a handler error is retried next Tick; counting them is T4b2
+	}
+	return e.finish(ctx, id, runID, role, *ev)
+}
+
+// finish applies the stage's event, ends the run and books its cost, in that order:
+// a run that was not ended is found again next Tick.
+func (e *Exec) finish(ctx context.Context, id, runID, role string, ev model.Event) (bool, error) {
+	bev, ok := eventOf(ev)
+	if !ok {
+		return false, nil
+	}
+	if _, err := e.Life.Apply(ctx, id, bev); err != nil {
+		return true, err
+	}
+	usage, err := rows.UsageJSON(ev.Usage)
+	if err != nil {
+		return true, err
+	}
+	err = e.DB.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'ended', ended_at = ?, outcome = ?, usage = ?, reserved = '[]'
+			WHERE id = ? AND status IN ('pending', 'running')`,
+			e.Clock.Now().UTC().Format(rows.TimeLayout), lifecycle.OutcomeOf(ev.Name), usage, runID); err != nil {
+			return err
+		}
+		if ev.Name == model.EventMerged { // what a prerequisite's merged state reads
+			if _, err := tx.ExecContext(ctx, `UPDATE pull_requests SET state = 'merged' WHERE req_id = ?`, id); err != nil {
+				return err
+			}
+		}
+		return fx.AddCost(ctx, tx, id, role, ev.Usage.CostUSD)
+	})
+	if err != nil {
+		return true, err
+	}
+	return true, e.Host.Release(ctx, id)
+}
+
+// eventNames maps the stage handlers' event names to the machine's.
+func eventNames() map[string]string {
+	return map[string]string{
+		model.EventRunOK: "coder_ok", model.EventL1Pass: "ci_pass", model.EventL1Fail: "ci_fail",
+		model.EventSessionSilent: "silent", model.EventNeedsRereview: "base_moved",
+	}
+}
+
+// eventOf is the machine event of a stage event; events the machine has no row
+// for (lease waits, handler errors) are not events of it.
+func eventOf(ev model.Event) (blueprint.Event, bool) {
+	switch ev.Name {
+	case model.EventLeaseWait, model.EventTickError, model.EventTickOK, model.EventNeedsAction:
+		return blueprint.Event{}, false
+	}
+	b := lifecycle.EventOf(ev)
+	if n, ok := eventNames()[ev.Name]; ok {
+		b.Name = n
+	}
+	b.Signature = signature(ev)
+	return b, true
+}
+
+// signature identifies a failure for the repeat check (inv: the same failure twice hands off).
+func signature(ev model.Event) string {
+	if ev.Name != model.EventCheckFail && ev.Name != model.EventReviewChanges && ev.Name != model.EventL1Fail && ev.Name != model.EventMergeConflict {
+		return ""
+	}
+	parts := slices.Clone(ev.FailingTests)
+	for _, f := range ev.Findings {
+		parts = append(parts, f.Path+":"+f.Problem)
+	}
+	slices.Sort(parts)
+	sum := sha256.Sum256([]byte(ev.Name + "|" + strings.Join(parts, "|") + ev.Detail))
+	return hex.EncodeToString(sum[:8])
+}
+
+// openRun returns the open run of role, creating it when there is none (the
+// first entry to the state, or a restart that lost the stage's in-memory work).
+func (e *Exec) openRun(ctx context.Context, reqID, role string) (id string, err error) {
+	err = e.DB.Write(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `SELECT id FROM runs WHERE req_id = ? AND role = ? AND step_id IS NULL AND status IN ('pending', 'running')`, reqID, role).Scan(&id)
+		if err != sql.ErrNoRows {
+			return err
+		}
+		var n int
+		if err := tx.QueryRowContext(ctx, `INSERT INTO id_seq (name, next) VALUES ('run', 2) ON CONFLICT (name) DO UPDATE SET next = next + 1 RETURNING next - 1`).Scan(&n); err != nil {
+			return err
+		}
+		id = "r" + strconv.FormatInt(int64(n), 36)
+		var mdl, harness any
+		if role == "coder" || role == "reviewer" {
+			mdl, harness = nullIf(e.Host.Model(role)), nullIf(e.Harness)
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO runs (id, req_id, step_id, role, status, model, scope, spec_version, harness, dir, config_rev, input, started_at)
+			VALUES (?, ?, NULL, ?, 'pending', ?, 'requirement', (SELECT spec_version FROM requirements WHERE id = ?), ?, ?, 0, '{}', ?)`,
+			id, reqID, role, mdl, reqID, harness, e.Host.Dir(id), e.Clock.Now().UTC().Format(rows.TimeLayout))
+		return err
+	})
+	return id, err
+}
+
+func nullIf(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}

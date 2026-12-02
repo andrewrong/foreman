@@ -68,7 +68,7 @@ tests:
 - {"name":"test:blueprint-review-reject-repairs-then-full-recheck","covers":["D-223"]}
 - {"name":"test:blueprint-reviewer-bad-result-retries-twice-then-asks-owner","covers":["D-228"]}
 - {"name":"test:blueprint-reviewer-retry-checks-cost","covers":["D-228"]}
-- {"name":"test:blueprint-single-session-to-merge","covers":["D-223"]}
+- {"name":"test:blueprint-single-session-to-merge","covers":["D-223","D-229"]}
 - {"name":"test:blueprint-spec-table-consistent","covers":["D-223","D-226","D-228"]}
 - {"name":"test:blueprint-stats-recorded","covers":["D-223"]}
 - {"name":"test:blueprint-table-exhaustive","covers":["D-223","D-226"]}

@@ -1459,3 +1459,10 @@ decisions:
     enforced_by: "test:blueprint-reviewer-bad-result-retries-twice-then-asks-owner；test:blueprint-reviewer-retry-checks-cost；test:blueprint-hold-review-continue-restarts-reviewer；test:blueprint-infra-resume-rechecks-cost；test:blueprint-checks-session-starts-guarded；test:blueprint-spec-table-consistent"
     status: active
     # end D-228
+
+  - id: D-229
+    date: 2026-12-03
+    statement: "（T4b1；事因：D-223 的蓝图机已有纯状态机与持久化，还没有执行它的程序）D-229 补充 D-223 与 D-226（只在文本里引用）：新 package internal/pipeline/bpexec 执行 flow=blueprint 的需求，调度器在每个 Tick 的 reconcile 之后加一个 blueprint 阶段调用它。① 状态只在 requirements.bp 与 runs 表里：每个 Tick 对每个未终结的蓝图需求做一件事——drafted 发 draft_valid（带需求分支）；queued 在前置（沿用 lifecycle.PrereqStates 的 legacy after 判定）都已合并后向 Gate 要 coder 会话槽，要到才发 dispatch（DepsDone 与 LeaseOK 为真）；coding、checking、reviewing、ci_wait、merging 各自找到或创建本需求的开放 run（scope=requirement，step_id 为空，角色 coder、check、reviewer、ci_watch、merge），调用调度器已有的阶段处理器，把阶段事件映射为蓝图事件（run_ok 为 coder_ok，l1_pass 为 ci_pass，l1_fail 为 ci_fail，session_silent 为 silent，needs_rereview 为 base_moved，其余同名；lease_wait、tick_error、tick_ok、needs_action 不是蓝图事件，下个 Tick 重试）并经 lifecycle.Blueprint.Apply 应用。② 阶段处理器借用：蓝图需求在调度器里对应一个伪步骤（编号为需求号加第一步的后缀），按机器状态取 code、check、review、merge 阶段或 integrate 的 waiting，复用 runCode、runCheck、runReview、runIntegrate、runMerge 与它们的租约、轮询节流、PR 与合并回写，不另写一套；调度器通过 bpexec.Host 接口把这些借给 bpexec，bpexec 不导入 sched。③ 事件应用之后，同一事务结束该 run（outcome、usage），把该 run 的 cost 记入 bp.cost_by_role（fx.AddCost，只记账，不经 Decide），merged 时把 pull_requests.state 置为 merged；之后归还该阶段的租约。dispatch 被费用守卫拦成 hold_cost 时立即归还刚得到的槽。④ 失败签名：check_fail、review_changes、l1_fail、merge_conflict 的事件按失败测试、发现与说明取摘要作为 Event.Signature，供 B42、B43 等的 repeat 守卫。⑤ 接线：sched.Deps 新增 Models 与 Harness（用于 run 记录的模型与 harness），internal/app 只在已有的 Deps 字面量里传入。本条不改默认 flow（T4c），不实现 hold 的 owner 回答、提醒与 deadline（T4b2）。"
+    enforced_by: "test:blueprint-single-session-to-merge"
+    status: active
+    # end D-229
