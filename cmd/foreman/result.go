@@ -49,7 +49,9 @@ func runResult(args []string, stdout, stderr io.Writer) int {
 	fillFromFile(path, &ctx)
 	problems, warnings := api.CheckResultFile(path, ctx)
 	if len(problems) == 0 {
-		problems = l0Problems(path)
+		var w []string
+		problems, w = l0Problems(path)
+		warnings = append(warnings, w...)
 	}
 	for _, w := range warnings {
 		fmt.Fprintln(stderr, "warning:", w)
@@ -105,20 +107,24 @@ func fillFromFile(path string, ctx *api.ResultContext) {
 // l0Problems holds an accepted coder result to the session's L0 script (D-222):
 // a result that reports ok must come with a passing run on the current code or
 // an explicit l0_waiver.
-func l0Problems(path string) []string {
+func l0Problems(path string) (problems, warnings []string) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	var res struct {
 		Status   string `json:"status"`
 		L0Waiver string `json:"l0_waiver"`
 	}
 	if json.Unmarshal(raw, &res) != nil || res.Status != "ok" {
-		return nil
+		return nil, nil
 	}
-	if p := stagecheck.L0Gate(context.Background(), filepath.Dir(path), res.L0Waiver); p != "" {
-		return []string{p}
+	p, w := stagecheck.L0Gate(context.Background(), filepath.Dir(path), res.L0Waiver)
+	if p != "" {
+		problems = []string{p}
 	}
-	return nil
+	if w != "" {
+		warnings = []string{w}
+	}
+	return problems, warnings
 }

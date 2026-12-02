@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,7 +33,11 @@ func l0Session(t *testing.T, cmds [][]string) (repo, runDir string) {
 	git("add", "-A")
 	git("commit", "-q", "-m", "work")
 	req := stagecheck.ScriptRequest{Repo: repo, RunDir: runDir, BaseRef: "refs/foreman/default", Commands: cmds}
-	if _, err := stagecheck.WriteScript(req, "/unused/foreman"); err != nil {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stagecheck.WriteScript(req, self); err != nil {
 		t.Fatal(err)
 	}
 	return repo, runDir
@@ -111,5 +116,52 @@ func TestL0SubcommandUsage(t *testing.T) {
 	out.Reset()
 	if code := run([]string{"l0", "run", filepath.Join(t.TempDir(), "none.json")}, &out, &errb); code != 2 || !strings.Contains(out.String()+errb.String(), "cannot read the plan") {
 		t.Errorf("missing plan: exit %d, %q %q", code, out.String(), errb.String())
+	}
+}
+
+// test:l0-unavailable-degrades-to-advice (D-222 ⑥): when the script cannot run
+// at all (foreman is not executable where the session is, or the plan is
+// unreadable) the result check lets the result through with a warning, and does
+// not reject every result for a broken wiring.
+func TestL0UnavailableDegradesToAdvice(t *testing.T) {
+	ok := strings.Replace(validResult, `"discoveries":[{"kind":"answer","text":"x","evidence":{"file":"nope"}}]`, `"notes":"n"`, 1)
+	_, runDir := l0Session(t, [][]string{{"true"}})
+	// The session's shell cannot start foreman: the script records that itself.
+	plan, err := os.ReadFile(filepath.Join(runDir, stagecheck.L0PlanFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := stagecheck.ScriptRequest{}
+	if err := json.Unmarshal(plan, &req); err != nil {
+		t.Fatal(err)
+	}
+	script, err := stagecheck.WriteScript(req, filepath.Join(t.TempDir(), "missing-foreman"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, msg := checkResult(t, runDir, ok); code != 0 || !strings.Contains(msg, "unavailable") {
+		t.Errorf("a binary that is not executable: exit %d, %q", code, msg)
+	}
+	_ = os.Remove(filepath.Join(runDir, stagecheck.L0StateFile))
+	out, err := exec.Command("/bin/sh", script).CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "L0 unavailable") {
+		t.Fatalf("script over a missing binary: %v\n%s", err, out)
+	}
+	if code, msg := checkResult(t, runDir, ok); code != 0 || !strings.Contains(msg, "unavailable") {
+		t.Errorf("after the script could not start foreman: exit %d, %q", code, msg)
+	}
+
+	// A plan the binary cannot read is the same: unavailable, not failed.
+	_ = os.Remove(filepath.Join(runDir, stagecheck.L0StateFile))
+	bad := filepath.Join(runDir, "bad.json")
+	if err := os.WriteFile(bad, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var o, e bytes.Buffer
+	if code := run([]string{"l0", "run", bad}, &o, &e); code != 2 {
+		t.Fatalf("bad plan: exit %d", code)
+	}
+	if code, msg := checkResult(t, runDir, ok); code != 0 || !strings.Contains(msg, "unavailable") {
+		t.Errorf("after an unreadable plan: exit %d, %q", code, msg)
 	}
 }

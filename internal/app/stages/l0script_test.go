@@ -94,3 +94,33 @@ func TestCoderSessionRunsL0Script(t *testing.T) {
 		t.Errorf("reviewer env = %v", inv.Env)
 	}
 }
+
+// test:l0-binary-readable-in-session (D-222 ⑥): a coder session's sandbox may
+// read the directory of the foreman binary the L0 script calls (resolved past
+// symlinks, so it is the release directory and not the link a deploy swaps);
+// other roles get nothing.
+func TestL0BinaryReadableInSession(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel := filepath.Join(root, "releases", "abc", "bin")
+	if err := os.MkdirAll(rel, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rel, "foreman"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cur := filepath.Join(root, "current")
+	if err := os.Symlink(filepath.Join(root, "releases", "abc"), cur); err != nil {
+		t.Fatal(err)
+	}
+	s := Session{L0: &stagecheck.ScriptRequest{Commands: [][]string{{"true"}}}, L0Bin: filepath.Join(cur, "bin", "foreman")}
+	coder := sched.SessionJob{Role: sched.RoleCoder, SessionRepo: root}
+	if got := s.request(coder).ReadPaths; len(got) != 1 || got[0] != rel {
+		t.Errorf("coder read paths = %v, want [%s]", got, rel)
+	}
+	if got := s.request(sched.SessionJob{Role: sched.RoleReviewer, SessionRepo: root}).ReadPaths; got != nil {
+		t.Errorf("reviewer read paths = %v", got)
+	}
+}

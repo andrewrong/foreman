@@ -169,7 +169,7 @@ func TestL0ScriptWithoutCommandsPasses(t *testing.T) {
 	if code != 0 {
 		t.Errorf("exit %d\n%s", code, out)
 	}
-	if p := L0Gate(context.Background(), runDir, ""); p != "" {
+	if p, _ := L0Gate(context.Background(), runDir, ""); p != "" {
 		t.Errorf("gate over a project without commands: %s", p)
 	}
 }

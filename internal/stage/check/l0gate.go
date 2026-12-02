@@ -16,6 +16,10 @@ import (
 type L0State struct {
 	Pass bool   `json:"pass"`
 	Tree string `json:"tree"`
+	// Unavailable is why the script could not run at all (foreman not
+	// executable in the sandbox, an unreadable plan): a broken wiring, not a
+	// verdict, so the result check lets the result through with a warning.
+	Unavailable string `json:"unavailable,omitempty"`
 }
 
 // git runs git in repo (extra env entries in env) and returns its stdout.
@@ -79,35 +83,43 @@ func TreeHash(ctx context.Context, repo, scratch string) (string, error) {
 
 // L0Gate holds a coder's result to the L0 script (D-222). runDir is the run
 // directory; waiver is the result's l0_waiver. It returns a problem to report
-// when the script has not passed on the current tree and there is no waiver.
-// A run without a script plan, a project without L0 commands, and a tree that
-// cannot be hashed are not held to it.
-func L0Gate(ctx context.Context, runDir, waiver string) (problem string) {
+// when the script has not passed on the current tree and there is no waiver,
+// or a warning when the script could not run at all (the gate then degrades to
+// advice, D-222 ⑥). A run without a script plan, a project without L0
+// commands, and a tree that cannot be hashed are not held to it.
+func L0Gate(ctx context.Context, runDir, waiver string) (problem, warning string) {
 	raw, err := os.ReadFile(filepath.Join(runDir, L0PlanFile))
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	var req ScriptRequest
-	if json.Unmarshal(raw, &req) != nil || !req.Enforce || strings.TrimSpace(waiver) != "" {
-		return ""
+	if json.Unmarshal(raw, &req) != nil || !req.Enforce {
+		return "", ""
+	}
+	var st L0State
+	data, rerr := os.ReadFile(filepath.Join(runDir, L0StateFile))
+	haveState := rerr == nil && json.Unmarshal(data, &st) == nil
+	if haveState && st.Unavailable != "" {
+		return "", "the L0 script was unavailable (" + st.Unavailable + "), so the result is not held to it"
+	}
+	if strings.TrimSpace(waiver) != "" {
+		return "", ""
 	}
 	cur, err := TreeHash(ctx, req.Repo, runDir)
 	if err != nil {
-		return ""
+		return "", ""
 	}
-	var st L0State
-	data, err := os.ReadFile(filepath.Join(runDir, L0StateFile))
 	var why string
 	switch {
-	case err != nil || json.Unmarshal(data, &st) != nil:
+	case !haveState:
 		why = "it has not been run"
 	case !st.Pass:
 		why = "its last run failed"
 	case st.Tree != "" && st.Tree != cur:
 		why = "the code changed after its last passing run"
 	default:
-		return ""
+		return "", ""
 	}
 	return "the project's L0 checks have not passed on the current code (" + why + "): run $FOREMAN_L0_CHECK, fix what it reports and rerun until it passes; " +
-		"if a failure is environmental or unrelated to your change, set `l0_waiver` in result.json to a short reason instead"
+		"if a failure is environmental or unrelated to your change, set `l0_waiver` in result.json to a short reason instead", ""
 }

@@ -216,6 +216,7 @@ tests:
 - {"name":"test:killed-run-is-reclaimed-without-restart","covers":["D-163","D-168"]}
 - {"name":"test:l0-affected-packages","covers":["D-100"]}
 - {"name":"test:l0-base-sha-reaches-project-commands","covers":["D-167"]}
+- {"name":"test:l0-binary-readable-in-session","covers":["D-222"]}
 - {"name":"test:l0-command-timeout-kills-and-reports","covers":["D-195"]}
 - {"name":"test:l0-command-within-timeout-passes","covers":["D-195"]}
 - {"name":"test:l0-covers-l1","covers":["D-046","D-055","D-167","state-machine:state-machine"]}
@@ -225,11 +226,13 @@ tests:
 - {"name":"test:l0-runs-only-touched-languages","covers":["D-135"]}
 - {"name":"test:l0-runs-outside-integration-dir","covers":["D-072"]}
 - {"name":"test:l0-script-runs-check-commands","covers":["D-221","D-222"]}
+- {"name":"test:l0-script-runs-in-real-sandbox","covers":["D-222"]}
 - {"name":"test:l0-script-skips-untouched-roots","covers":["D-222"]}
 - {"name":"test:l0-script-summary-survives-tail","covers":["D-222"]}
 - {"name":"test:l0-script-without-commands-passes","covers":["D-221"]}
 - {"name":"test:l0-short-tmpdir","covers":["D-102"]}
 - {"name":"test:l0-subcommand-usage","covers":["D-222"]}
+- {"name":"test:l0-unavailable-degrades-to-advice","covers":["D-222"]}
 - {"name":"test:l1-failure-carries-redacted-log-tail","covers":["protocol-run:PF-CTX"]}
 - {"name":"test:l1-failure-classification","covers":["D-055"]}
 - {"name":"test:l1-verdict-ignores-superseded-attempt","covers":["D-114"]}

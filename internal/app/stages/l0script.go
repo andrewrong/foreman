@@ -3,6 +3,7 @@ package stages
 import (
 	"context"
 	"os"
+	"path/filepath"
 
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
@@ -27,13 +28,9 @@ func (s Session) withL0Script(ctx context.Context, job sched.SessionJob, inv *ap
 	}
 	req := *s.L0
 	req.Repo, req.BaseRef, req.RunDir = job.SessionRepo, integrate.DefaultRef, job.RunDir
-	bin := s.L0Bin
+	bin := s.l0Bin()
 	if bin == "" {
-		exe, err := os.Executable()
-		if err != nil {
-			return
-		}
-		bin = exe
+		return
 	}
 	path, err := stagecheck.WriteScript(req, bin)
 	if err != nil {
@@ -44,4 +41,36 @@ func (s Session) withL0Script(ctx context.Context, job sched.SessionJob, inv *ap
 		env[k] = v
 	}
 	inv.Env = env
+}
+
+// l0Bin is the foreman binary the L0 script calls back into, symlinks resolved:
+// the release directory it lives in, not the "current" link, so a deploy while
+// the session runs cannot swap it (D-222 ⑥). Empty when it cannot be found.
+func (s Session) l0Bin() string {
+	bin := s.L0Bin
+	if bin == "" {
+		exe, err := os.Executable()
+		if err != nil {
+			return ""
+		}
+		bin = exe
+	}
+	if real, err := filepath.EvalSymlinks(bin); err == nil {
+		bin = real
+	}
+	return bin
+}
+
+// l0ReadPaths is the directory of the foreman binary, read-only inside a coder
+// session's sandbox: the L0 script has to run it, and the data volume that
+// holds the releases is a deny root (D-080). Not copied into the writable run
+// directory.
+func (s Session) l0ReadPaths(job sched.SessionJob) []string {
+	if s.L0 == nil || job.Role != sched.RoleCoder || job.SessionRepo == "" {
+		return nil
+	}
+	if bin := s.l0Bin(); bin != "" {
+		return []string{filepath.Dir(bin)}
+	}
+	return nil
 }

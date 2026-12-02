@@ -230,7 +230,7 @@ func (s Session) request(job sched.SessionJob) ctxmd.Request {
 		text = s.ContextOf(job)
 	}
 	return ctxmd.Request{RunID: job.RunID, StepID: job.StepID, Role: api.Role(job.Role), Model: job.Model, RunDir: job.RunDir,
-		SessionRepo: job.SessionRepo, Context: text, Prompt: s.Prompt, AcceptanceIDs: job.Acceptance}
+		SessionRepo: job.SessionRepo, Context: text, Prompt: s.Prompt, AcceptanceIDs: job.Acceptance, ReadPaths: s.l0ReadPaths(job)}
 }
 
 // Start adds the adapter settings of the Run only when a session is about to
