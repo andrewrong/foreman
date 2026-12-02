@@ -86,6 +86,10 @@ type Deps struct {
 	// failure reports and kept streams. The zero value switches it all off.
 	Watch RunWatch
 
+	// Spawn, if set, starts the background L0 run (D-202); the default is a goroutine.
+	// Tests that need the run to end inside the Tick pass a function that calls f.
+	Spawn func(f func())
+
 	// Logf, if set, receives failures that do not stop a requirement (a
 	// remote branch that could not be deleted after the merge, D-094).
 	Logf func(format string, args ...any)
@@ -113,6 +117,7 @@ type Scheduler struct {
 	mu     sync.Mutex
 	leases map[string]*gate.Lease // step id -> lease held while the step runs
 	procs  map[string]Proc        // run id -> session started by this process
+	checks map[string]*checkRun   // run id -> L0 run in flight in this process (checkrun.go); guarded by mu
 	polls  map[string]*pollRec    // step id -> GitHub poll throttle (pollthrottle.go)
 
 	stalledSeen map[string]time.Time  // requirement id -> first Tick that saw it stalled (stalled.go); guarded by mu
@@ -163,7 +168,11 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 	// fresh). A failed probe is not fatal: the Gate decides from what it has.
 	s.index()
 	for _, n := range s.order {
-		_ = s.projects[n].Forge.EnsureFresh(ctx)
+		// Bounded (D-202): a probe that hangs must not hold the Tick, and with it
+		// every requirement, for as long as the network does.
+		fctx, cancel := clock.WithTimeout(ctx, s.d.Clock, freshLimit)
+		_ = s.projects[n].Forge.EnsureFresh(fctx)
+		cancel()
 	}
 	// The owner's inbox first (D-092), so a draft submitted now is scheduled
 	// in this same round. A failing inbox does not hold the other phases back.

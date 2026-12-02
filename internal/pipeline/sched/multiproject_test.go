@@ -76,7 +76,7 @@ func multiEnvMeters(t *testing.T, meters *meter.Store, projects ...Project) (*Sc
 	g := gate.New(gate.Options{Clock: clk, Config: mc, Meters: meters, Ledger: ledger.New()})
 	home := t.TempDir()
 	s, err := New(Deps{DB: stores.Work, Engine: state.NewEngine(clk, state.Config{}), Clock: clk, Gate: g, Meters: meters,
-		Home: home, Procs: noPids{}, Projects: projects})
+		Home: home, Procs: noPids{}, Projects: projects, Spawn: func(f func()) { f() }}) // inline: the L0 run ends inside the Tick
 	if err != nil {
 		t.Fatal(err)
 	}
