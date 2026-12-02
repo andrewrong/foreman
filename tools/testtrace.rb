@@ -3,6 +3,10 @@
 # Usage: ruby tools/testtrace.rb [--write | --check]
 require 'yaml'
 
+# Psych 4 (ruby 3.1+) load_file is safe_load and rejects the unquoted dates in spec/; older Psych has no unsafe_load_file.
+def load_yaml(path)
+  YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(path) : YAML.load_file(path)
+end
 refs = Hash.new { |h, k| h[k] = [] }   # test name -> [item ids]
 uncovered = []
 
@@ -12,14 +16,14 @@ end
 
 # coverage addenda (D-058 style): id -> "tests" | "none: reason" | "phase: v2"
 cov = {}
-YAML.load_file('spec/decisions.yaml')['decisions'].each do |d|
+load_yaml('spec/decisions.yaml')['decisions'].each do |d|
   cov.merge!(d['coverage']) if d['coverage'] && d['status'] != 'superseded'
 end
 deferred = []
 
 # decisions and constitution: per item
 { 'spec/decisions.yaml' => 'decisions', 'spec/constitution.yaml' => nil }.each do |path, key|
-  y = YAML.load_file(path)
+  y = load_yaml(path)
   items = key ? y[key] : (y['articles'] || y['rules'] || y.values.find { |v| v.is_a?(Array) })
   items.each do |it|
     next if it['status'] == 'superseded'
@@ -44,7 +48,7 @@ Dir['spec/design/*.yaml', 'spec/guardrails.yaml', 'spec/format-rules.yaml'].sort
     when Array then node.each { |v| v.is_a?(String) ? names_in(v).each { |n| refs[n] << "#{File.basename(path, '.yaml')}:#{owner}" } : walk.(v, owner) }
     end
   end
-  walk.(YAML.load_file(path), File.basename(path, '.yaml'))
+  walk.(load_yaml(path), File.basename(path, '.yaml'))
 end
 
 # retired test names (D-185): dropped from the result whichever item or design file names them
