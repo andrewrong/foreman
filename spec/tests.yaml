@@ -129,6 +129,9 @@ tests:
 - name: test:check-conflict-ref-is-default-tip
   covers:
   - D-197
+- name: test:check-does-not-block-tick
+  covers:
+  - D-202
 - name: test:check-fail-reaches-next-context
   covers:
   - D-073
@@ -136,15 +139,24 @@ tests:
 - name: test:check-refuses-private-step-diff
   covers:
   - D-132
+- name: test:check-result-same-transitions
+  covers:
+  - D-202
 - name: test:check-skips-prepare-at-a-linked-root
   covers:
   - D-180
 - name: test:check-stage-runs-l0-at-low-priority
   covers:
   - D-147
+- name: test:check-survives-restart
+  covers:
+  - D-202
 - name: test:check-syncs-main-before-l0
   covers:
   - D-154
+- name: test:check-timeout-kills-run
+  covers:
+  - D-202
 - name: test:check-toolchain-error-own-change
   covers:
   - D-183
@@ -621,6 +633,9 @@ tests:
 - name: test:local-bind-per-project
   covers:
   - D-103
+- name: test:loop-steps-bounded
+  covers:
+  - D-202
 - name: test:merge-back-clean-after-main-moved
   covers:
   - D-150

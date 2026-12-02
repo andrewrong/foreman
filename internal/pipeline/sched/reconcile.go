@@ -44,6 +44,7 @@ func (s *Scheduler) reconcile(ctx context.Context) (bool, error) {
 		active[st.ID] = active[st.ID] || (st.Reason == "quota" && st.Stage == "merge")
 	}
 	s.prunePolls(active)
+	s.pruneChecks(active)
 	// One step that fails does not hold the others back: its error is
 	// reported and the next step is driven (2026-11-30: one bad review result
 	// stopped every requirement).
@@ -74,6 +75,7 @@ func (s *Scheduler) reconcileStep(ctx context.Context, st stepRow) (bool, error)
 	if s.halted() && (st.State == "waiting" || st.Stage == "merge" || st.Stage == "check") {
 		// Drain or breaker (D-148, D-151, D-163): a Run of foremand's own (ci_watch, merge, an L0 left running by
 		// a first error) has no process to wait for: back to pending, driven again once the hold lifts or on restart.
+		s.dropCheck(run.ID)
 		return true, s.setRunStatus(ctx, run.ID, "running", "pending")
 	}
 	s.logRunStart(run, st.ReqID, st.ID)
@@ -157,15 +159,13 @@ func staysPut(ev model.Event, st stepRow, out state.Outcome) bool {
 const (
 	checkTimeout = time.Hour
 	netTimeout   = 15 * time.Minute
+	freshLimit   = 2 * time.Minute // the forge freshness probe at the start of a Tick (D-202)
 )
 
 // execute performs the stage action of a step. An Outcome with neither event nor error means
 // "nothing to report yet". It has no error return: every error rides in the Outcome.
 func (s *Scheduler) execute(ctx context.Context, st stepRow, req reqRow, run runRow) model.Outcome {
-	limit := netTimeout
-	if st.Stage == "check" && st.State == "running" {
-		limit = checkTimeout
-	}
+	limit := netTimeout // the L0 run has its own limit, checkTimeout, in driveCheck (D-202)
 	ctx, cancel := clock.WithTimeout(ctx, s.d.Clock, limit)
 	defer cancel()
 	var out model.Outcome
@@ -300,11 +300,7 @@ func (s *Scheduler) runCheck(ctx context.Context, st stepRow, req reqRow, run ru
 			job.MergeBack = &MergeBack{ReqID: req.ID, StepID: st.ID, SessionRepo: req.SessionRepo, SessionBranch: req.Branch, Subject: firstLine(st.Goal)}
 		}
 	}
-	ev, err := p.Check.Run(ctx, job)
-	if err != nil {
-		return fail(err)
-	}
-	return model.Outcome{Event: &ev}
+	return s.driveCheck(ctx, p.Check, job) // D-202: the L0 run never blocks the Tick
 }
 
 func (s *Scheduler) runIntegrate(ctx context.Context, st stepRow, req reqRow, run runRow) model.Outcome {
