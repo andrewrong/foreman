@@ -1,4 +1,4 @@
-package ask
+package loop
 
 import (
 	"context"
@@ -9,7 +9,10 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/notify/ask"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
@@ -26,15 +29,15 @@ func (s *partSender) SendText(ctx context.Context, text privguard.Checked) error
 	return s.deliver(ctx, text.String())
 }
 
-func (s *partSender) SendAsk(ctx context.Context, a Ask, text privguard.Checked, _ []privguard.Checked) error {
+func (s *partSender) SendAsk(ctx context.Context, a ask.Ask, text privguard.Checked, _ []privguard.Checked) error {
 	return s.deliver(ctx, a.ID)
 }
 
 func (s *partSender) deliver(ctx context.Context, text string) error {
 	if s.refuse {
-		return ErrPermanent
+		return ask.ErrPermanent
 	}
-	from, report := ProgressFrom(ctx)
+	from, report := ask.ProgressFrom(ctx)
 	for i := from; i < 3; i++ {
 		if s.failAfter > 0 && i-from == s.failAfter {
 			s.failAfter = 0
@@ -57,8 +60,11 @@ type rig struct {
 func newRig(t *testing.T) *rig {
 	r := &rig{t: t, dir: t.TempDir(), clk: clock.NewFake(time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC))}
 	r.open()
-	r.exec(`INSERT INTO requirements (id, kind, source, priority, spec_version, spec, branch, size)
-		VALUES ('R1', 'feature', 'owner', 'P2', 1, '{}', 'b', 's')`)
+	req := model.Requirement{ID: "R1", Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2,
+		SpecVersion: 1, Branch: "b", Size: model.SizeS}
+	if err := state.InsertRequirement(context.Background(), r.st.Work, req); err != nil {
+		t.Fatal(err)
+	}
 	return r
 }
 
@@ -78,8 +84,8 @@ func (r *rig) restart() {
 	r.open()
 }
 
-func (r *rig) pump(out Sender) *Pump {
-	return &Pump{Store: Store{DB: r.st.Work, Clock: r.clk}, Out: out, Check: privguard.SecretsChecker{}, Clock: r.clk}
+func (r *rig) pump(out ask.Sender) *ask.Pump {
+	return &ask.Pump{Store: ask.Store{DB: r.st.Work, Clock: r.clk}, Out: out, Check: privguard.SecretsChecker{}, Clock: r.clk}
 }
 
 func (r *rig) exec(q string, args ...any) {
@@ -102,7 +108,7 @@ func (r *rig) queueAsk() {
 		VALUES ('Q-p-1', 'R1', 'H1', 'R1', 'w', 'c', 'k', '[{"id":"a","label":"a"},{"id":"b","label":"b"}]', 'a', 't', 't')`)
 }
 
-func (r *rig) tick(out Sender) (int, error) {
+func (r *rig) tick(out ask.Sender) (int, error) {
 	return r.pump(out).Tick(context.Background())
 }
 

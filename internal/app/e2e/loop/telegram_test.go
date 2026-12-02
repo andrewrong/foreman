@@ -11,6 +11,8 @@ import (
 
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // tgWait is the real-time budget of one wait for the daemon's goroutines.
@@ -85,8 +87,11 @@ func TestTelegramDaemonBoundary(t *testing.T) {
 	}
 	w.Gh.Set(func() { w.Gh.Workflows = map[string]string{"ci.yml": wf.String()} })
 
-	w.seedQueue(t, `INSERT INTO requirements (id, kind, source, priority, spec_version, spec, branch, size)
-		VALUES ('R1', 'feature', 'owner', 'P2', 1, '{}', 'b', 's')`)
+	req := model.Requirement{ID: "R1", Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2,
+		SpecVersion: 1, Branch: "b", Size: model.SizeS}
+	if err := state.InsertRequirement(context.Background(), w.App.Stores.Work, req); err != nil {
+		t.Fatal(err)
+	}
 	w.seedQueue(t, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('hold', 'R1', 'R1', ?, 't')`, "HOLDNOTICE\n"+longLines(70))
 	w.seedQueue(t, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('hold', 'R1', 'R1', ?, 't')`, "POISONNOTICE")
 	w.seedQueue(t, `INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked, options, recommended, sent_at, deadline)
