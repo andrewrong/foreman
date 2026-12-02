@@ -631,8 +631,6 @@ not_testable_or_v2:
 not_in_code:
 - test:acceptance-executed-in-check
 - test:blueprint-handoff-message-content
-- test:blueprint-invalid-draft-rejected-inbox
-- test:blueprint-infra-backoff-then-handoff
 - test:blueprint-invalid-draft-rejected-telegram
 - test:blueprint-restart-resumes-every-state
 - test:blueprint-stats-recorded
