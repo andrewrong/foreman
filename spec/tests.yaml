@@ -726,6 +726,9 @@ tests:
 - name: test:merge-conflict-coder-without-commit-escalates
   covers:
   - D-197
+- name: test:merge-retry-refreshes-stale-base-health
+  covers:
+  - D-163
 - name: test:merge-stage-github-answers
   covers:
   - D-196
