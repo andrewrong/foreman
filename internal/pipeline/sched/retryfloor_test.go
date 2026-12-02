@@ -5,7 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
+	"os/exec"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -171,6 +174,49 @@ func TestErrorClassThroughReconcile(t *testing.T) {
 		{"rate limited", httpErr{429, "slow down"}, false, "waiting/infra"},
 		{"connection reset", errors.New("read tcp: connection reset by peer"), false, "waiting/infra"},
 		{"unprocessable", httpErr{422, "Validation Failed"}, true, "waiting/hold"},
+	}
+	type extra struct {
+		name string
+		err  error
+		det  bool
+	}
+	for _, x := range []extra{
+		{"remote unreadable", errors.New("fatal: Could not read from remote repository."), false},
+		{"resolve host", errors.New("fatal: unable to access 'https://example.test/r.git/': Could not resolve host: example.test"), false},
+		{"failed connect", errors.New("fatal: unable to access 'https://example.test/r.git/': Failed to connect to example.test port 443"), false},
+		{"early eof", errors.New("fatal: early EOF"), false},
+		{"hung up", errors.New("fatal: the remote end hung up unexpectedly"), false},
+		{"http 502 text", errors.New("fatal: unable to access 'https://example.test/r.git/': The requested URL returned error: 502"), false},
+		{"http 429 text", errors.New("fatal: unable to access 'https://example.test/r.git/': The requested URL returned error: 429"), false},
+		{"403 rate limit text", errors.New("remote: API rate limit exceeded; The requested URL returned error: 403"), false},
+		{"plain eof", fmt.Errorf("read response: %w", io.EOF), false},
+		{"eof text", errors.New("Post \"https://example.test/x\": EOF"), false},
+		{"sqlite busy", errors.New("insert event: database is locked (5) (SQLITE_BUSY)"), false},
+		{"deadline text", errors.New("run: context deadline exceeded"), false},
+		{"signal killed", errors.New("fetch: signal: killed"), false},
+		{"disk full", fmt.Errorf("write pack: %w", syscall.ENOSPC), false},
+		{"disk full text", errors.New("write: no space left on device"), false},
+		{"exec start failure", &exec.Error{Name: "tool", Err: syscall.ENOMEM}, false},
+		{"too many files", fmt.Errorf("open: %w", syscall.EMFILE), false},
+		{"resource exhausted", errors.New("fork/exec: resource exhausted"), false},
+		{"sandbox launch", errors.New("launch: launcher did not record pid.json (err <nil>)"), false},
+		{"model overloaded", errors.New("harness: 529 overloaded_error: Overloaded"), false},
+		{"auth 403 text", errors.New("fatal: unable to access 'https://example.test/r.git/': The requested URL returned error: 403"), true},
+		{"missing repo 404 text", errors.New("fatal: unable to access 'https://example.test/r.git/': The requested URL returned error: 404"), true},
+		{"ssh denied", errors.New("host: Permission denied (publickey).\nfatal: Could not read from remote repository."), true},
+		{"operation not permitted", fmt.Errorf("chmod: %w", syscall.EPERM), true},
+		{"missing binary", &exec.Error{Name: "tool", Err: exec.ErrNotFound}, true},
+	} {
+		after := "waiting/infra"
+		if x.det {
+			after = "waiting/hold"
+		}
+		cases = append(cases, struct {
+			name      string
+			err       error
+			det       bool
+			wantAfter string
+		}{x.name, x.err, x.det, after})
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
