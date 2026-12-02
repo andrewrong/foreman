@@ -13,10 +13,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/privguard"
 )
@@ -41,6 +43,14 @@ type Config struct {
 	// goes through it; the messages it is handed are already ask.Checked.
 	// Required: New refuses a Config without one.
 	Check privguard.Checker
+	// Clock times the pacing and the retry waits. Nil: the real clock.
+	Clock clock.Clock
+	// MinInterval is the least gap between two sends (Telegram allows about
+	// one message per second to a chat). Zero: one second; negative: no pacing.
+	MinInterval time.Duration
+	// Backoff is the first wait after a 5xx or network error; it doubles per
+	// retry. Zero: one second.
+	Backoff time.Duration
 	// Logf receives errors. It never gets the token or message text.
 	Logf func(format string, args ...any)
 }
@@ -53,6 +63,18 @@ type Notifier struct {
 	mu      sync.Mutex
 	offset  int64
 	lastErr string
+	// lastPerm is the last permanent send failure logged (guarded by mu).
+	lastPerm string
+
+	sendMu sync.Mutex // one send sequence at a time: order and pacing
+	last   time.Time  // end of the last send attempt (guarded by sendMu)
+}
+
+func (n *Notifier) clk() clock.Clock {
+	if n.cfg.Clock != nil {
+		return n.cfg.Clock
+	}
+	return clock.Real()
 }
 
 // New builds a Notifier. It does not touch the network.
@@ -107,18 +129,13 @@ func (n *Notifier) SendAsk(ctx context.Context, a ask.Ask, text privguard.Checke
 	for i, o := range a.Options {
 		row = append(row, models.InlineKeyboardButton{Text: labels[i].String(), CallbackData: ask.CallbackData(a.ID, o.ID)})
 	}
-	_, err := n.bot.SendMessage(ctx, &bot.SendMessageParams{
-		ChatID:      n.cfg.ChatID,
-		Text:        text.String(),
-		ReplyMarkup: &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{row}},
-	})
-	return n.scrub(err)
+	return n.deliver(ctx, text.String(), &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{row}})
 }
 
-// SendText sends a plain message.
+// SendText sends a plain message; text over the Telegram limit is split
+// (see deliver). An error wrapping ask.ErrPermanent will not succeed on a retry.
 func (n *Notifier) SendText(ctx context.Context, text privguard.Checked) error {
-	_, err := n.bot.SendMessage(ctx, &bot.SendMessageParams{ChatID: n.cfg.ChatID, Text: text.String()})
-	return n.scrub(err)
+	return n.deliver(ctx, text.String(), nil)
 }
 
 // checked is the privacy check for text the Notifier composes itself. On a
@@ -151,18 +168,13 @@ func (n *Notifier) onTap(ctx context.Context, b *bot.Bot, u *models.Update) {
 		return
 	}
 	summary, _ := n.checked(res.Summary()) // on a failed check the zero Checked shows nothing
-	_, _ = b.AnswerCallbackQuery(ctx, &bot.AnswerCallbackQueryParams{CallbackQueryID: cq.ID, Text: summary.String()})
+	_, _ = b.AnswerCallbackQuery(ctx, &bot.AnswerCallbackQueryParams{CallbackQueryID: cq.ID, Text: clip(summary.String(), maxAnswerUnits)})
 	edited, ok := n.checked(res.Ask.Text() + "\n\n" + res.Summary())
 	if !ok {
 		return
 	}
-	_, err = b.EditMessageText(ctx, &bot.EditMessageTextParams{
-		ChatID: msg.Chat.ID, MessageID: msg.ID,
-		Text:        edited.String(),
-		ReplyMarkup: &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{}},
-	})
-	if err != nil {
-		n.logf("telegram: edit message of %s: %v", askID, n.scrub(err))
+	if err = n.editText(ctx, b, msg.Chat.ID, msg.ID, edited.String()); err != nil {
+		n.logf("telegram: edit message of %s: %v", askID, err)
 	}
 }
 

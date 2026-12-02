@@ -204,7 +204,7 @@ func newIntakeRig(t *testing.T) *intakeRig {
 		GitHubBase: githubStub(t), GitHubToken: "test-token", Clock: r.clk, Harness: "scripted", Models: map[string]string{"intake": "sonnet"},
 		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
 		ScriptFor:  r.q.pick, Path: wsgit.SystemPath(), Ledger: ledger.New(), SecretsDir: secrets, Logf: r.logs.logf,
-		Notify: schema.Notify{ChatID: ownerChat}, TelegramURL: r.api.srv.URL}
+		Notify: schema.Notify{ChatID: ownerChat}, TelegramURL: r.api.srv.URL, TelegramMinInterval: -1}
 	app, err := Compose(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)

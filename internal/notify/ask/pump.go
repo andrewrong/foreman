@@ -19,6 +19,13 @@ type Sender interface {
 	SendText(ctx context.Context, text privguard.Checked) error
 }
 
+// ErrPermanent marks a send failure that repeating cannot fix (bot blocked,
+// chat not found, a message Telegram refuses): the Sender has logged it once.
+// A caller that gets it must not send the same message again; the Pump skips
+// that message for good: the Pump marks it failed in the queue, which survives
+// a restart (D-199).
+var ErrPermanent = errors.New("permanent send failure")
+
 // DefaultEvery is how often the Pump looks for new asks and notices.
 const DefaultEvery = 10 * time.Second
 
@@ -52,6 +59,9 @@ func (p *Pump) Tick(ctx context.Context) (int, error) {
 		return sent, err
 	}
 	for _, a := range asks {
+		if p.bad["ask "+a.ID] {
+			continue
+		}
 		if verr := a.Validate(); verr != nil {
 			p.refuse(a.ID, verr)
 			continue
@@ -60,7 +70,19 @@ func (p *Pump) Tick(ctx context.Context) (int, error) {
 		if err != nil {
 			return sent, fmt.Errorf("check ask %s: %w", a.ID, err)
 		}
-		if err := p.Out.SendAsk(ctx, a, text, labels); err != nil {
+		from, err := p.Store.AskParts(ctx, a)
+		if err != nil {
+			return sent, err
+		}
+		sctx := WithProgress(ctx, from, p.remember(func(done int) error { return p.Store.SetAskParts(ctx, a, done) }))
+		err = p.Out.SendAsk(sctx, a, text, labels)
+		if errors.Is(err, ErrPermanent) {
+			if err := p.Store.MarkAskFailed(ctx, a); err != nil {
+				return sent, err
+			}
+			continue
+		}
+		if err != nil {
 			return sent, fmt.Errorf("send ask %s: %w", a.ID, err)
 		}
 		if err := p.Store.MarkAskSent(ctx, a); err != nil {
@@ -68,6 +90,13 @@ func (p *Pump) Tick(ctx context.Context) (int, error) {
 		}
 		sent++
 	}
+	more, err := p.tickNotices(ctx)
+	return sent + more, err
+}
+
+// tickNotices sends the queued notices and returns how many went out.
+func (p *Pump) tickNotices(ctx context.Context) (int, error) {
+	sent := 0
 	notices, err := p.Store.Notices(ctx)
 	if err != nil {
 		return sent, err
@@ -77,7 +106,15 @@ func (p *Pump) Tick(ctx context.Context) (int, error) {
 		if err != nil {
 			return sent, fmt.Errorf("check notice %d: %w", n.ID, err)
 		}
-		if err := p.Out.SendText(ctx, text); err != nil {
+		sctx := WithProgress(ctx, n.Parts, p.remember(func(done int) error { return p.Store.SetNoticeParts(ctx, n.ID, done) }))
+		err = p.Out.SendText(sctx, text)
+		if errors.Is(err, ErrPermanent) {
+			if err := p.Store.MarkNoticeFailed(ctx, n.ID); err != nil {
+				return sent, err
+			}
+			continue
+		}
+		if err != nil {
 			return sent, fmt.Errorf("send notice %d: %w", n.ID, err)
 		}
 		if err := p.Store.MarkNoticeSent(ctx, n.ID); err != nil {
@@ -95,6 +132,16 @@ func (p *Pump) refuse(id string, err error) {
 	if !p.bad[id] {
 		p.bad[id] = true
 		p.logf("notify: not sending %v", err)
+	}
+}
+
+// remember turns a store write into the progress report of WithProgress. A
+// write that fails is logged; the worst case is one part sent twice.
+func (p *Pump) remember(write func(done int) error) func(int) {
+	return func(done int) {
+		if err := write(done); err != nil {
+			p.logf("notify: cannot record sent part %d: %v", done, err)
+		}
 	}
 }
 

@@ -39,7 +39,7 @@ func (a *App) keeperHooks(n *notifyRun, home string) *server.KeeperHooks {
 			}
 			text, labels, err := q.CheckedTexts(n.check)
 			if err == nil {
-				err = n.tg.SendAsk(ctx, q, text, labels)
+				err = delivered(n.tg.SendAsk(ctx, q, text, labels))
 			}
 			if err != nil {
 				return err

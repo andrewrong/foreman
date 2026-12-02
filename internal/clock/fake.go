@@ -69,6 +69,27 @@ func (f *Fake) Advance(d time.Duration) {
 	}
 }
 
+// AdvanceToNext moves the clock to the earliest pending timer if that is at
+// most within away, and reports whether it did. A test that waits for a
+// goroutine blocked on the clock uses it to let exactly that wait end without
+// moving time further than the program asked for.
+func (f *Fake) AdvanceToNext(within time.Duration) bool {
+	f.mu.Lock()
+	var at time.Time
+	for _, t := range f.timers {
+		if at.IsZero() || t.deadline.Before(at) {
+			at = t.deadline
+		}
+	}
+	d := at.Sub(f.now)
+	f.mu.Unlock()
+	if at.IsZero() || d > within {
+		return false
+	}
+	f.Advance(max(d, 0))
+	return true
+}
+
 // schedule must be called with f.mu held.
 func (f *Fake) schedule(t *fakeTimer, d time.Duration) {
 	f.seq++

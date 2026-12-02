@@ -39,6 +39,26 @@ func TestFakeTimerFiresOnlyWhenDeadlinePassed(t *testing.T) {
 	}
 }
 
+func TestFakeAdvanceToNextStopsAtTheNearestTimer(t *testing.T) {
+	f := NewFake(start())
+	near, far := f.NewTimer(3*time.Second), f.NewTimer(time.Hour)
+	if f.AdvanceToNext(time.Second) {
+		t.Fatal("moved although the nearest timer is 3s away")
+	}
+	if !f.AdvanceToNext(5 * time.Second) {
+		t.Fatal("did not move to a timer within reach")
+	}
+	if _, ok := fired(near.C()); !ok || !f.Now().Equal(start().Add(3*time.Second)) {
+		t.Fatalf("near timer fired = %v, now = %v; want it fired at +3s", ok, f.Now())
+	}
+	if _, ok := fired(far.C()); ok {
+		t.Fatal("the far timer fired")
+	}
+	if f.AdvanceToNext(5 * time.Second) {
+		t.Fatal("moved with only a timer an hour away")
+	}
+}
+
 func TestFakeAfter(t *testing.T) {
 	f := NewFake(start())
 	c := f.After(time.Minute)
