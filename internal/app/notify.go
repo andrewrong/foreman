@@ -86,7 +86,8 @@ func (a *App) SetupNotify(cfg Config) (*notifyRun, recover.Check, error) {
 	tg, err := telegram.New(telegram.Config{
 		Token: tok.Reveal(), ChatID: nc.ChatID, OffsetFile: TelegramOffsetFile(cfg.Home),
 		Answerer: ask.Answerer{Store: store, Deliver: a.ownerAnswer, Fallback: deploy.AskBook{Dir: deploy.AskBookDir(cfg.Home)}.Tap}, Logf: cfg.Logf,
-		ServerURL: cfg.TelegramURL, Intake: intakeBridge{s: a.Sched}, Check: check,
+		ServerURL: cfg.TelegramURL, Intake: intakeBridge{s: a.Sched}, Check: check, Clock: cfg.Clock,
+		MinInterval: cfg.TelegramMinInterval,
 	})
 	if err != nil {
 		return nil, recover.Check{}, err

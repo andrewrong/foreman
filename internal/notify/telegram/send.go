@@ -130,17 +130,13 @@ func splitMessage(text string) []string {
 	return parts
 }
 
-// EscapeHTML escapes text for parse_mode HTML (Telegram needs & < > only).
-func EscapeHTML(s string) string {
-	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
-}
-
 // deliver sends text as one or more messages, in order. markup (buttons)
-// goes on the last part. html asks for parse_mode HTML, used only when the
-// text fits one message; a "can't parse entities" answer is resent once as
-// plain text. A permanent failure is logged once and returned wrapping
-// ask.ErrPermanent; a transient one is returned after the bounded retries.
-func (n *Notifier) deliver(ctx context.Context, text string, markup models.ReplyMarkup, html bool) error {
+// goes on the last part. When the context carries ask.WithProgress, parts
+// already delivered are skipped and each accepted part is reported, so a retry
+// resumes at the next part. A permanent failure is logged once and returned
+// wrapping ask.ErrPermanent; a transient one is returned after the bounded
+// retries.
+func (n *Notifier) deliver(ctx context.Context, text string, markup models.ReplyMarkup) error {
 	if strings.TrimSpace(text) == "" {
 		return n.permanent(errors.New("empty message"))
 	}
@@ -148,9 +144,11 @@ func (n *Notifier) deliver(ctx context.Context, text string, markup models.Reply
 		return n.permanent(err)
 	}
 	parts := splitMessage(text)
+	from, report := ask.ProgressFrom(ctx)
 	n.sendMu.Lock()
 	defer n.sendMu.Unlock()
-	for i, part := range parts {
+	for i := max(from, 0); i < len(parts); i++ {
+		part := parts[i]
 		if len(parts) > 1 {
 			part = fmt.Sprintf("（%d/%d）\n%s", i+1, len(parts), part)
 		}
@@ -158,12 +156,10 @@ func (n *Notifier) deliver(ctx context.Context, text string, markup models.Reply
 		if i == len(parts)-1 {
 			p.ReplyMarkup = markup
 		}
-		if html && len(parts) == 1 {
-			p.ParseMode = models.ParseModeHTML
-		}
 		if err := n.sendOne(ctx, p); err != nil {
 			return err
 		}
+		report(i + 1)
 	}
 	return nil
 }
@@ -208,9 +204,6 @@ func (n *Notifier) sendOne(ctx context.Context, p *bot.SendMessageParams) error 
 			if wait > maxRetryAfter {
 				return last
 			}
-		case p.ParseMode != "" && errors.Is(err, bot.ErrorBadRequest) && strings.Contains(err.Error(), "can't parse entities"):
-			p.ParseMode = ""
-			continue
 		case isPermanent(err):
 			return n.permanent(err)
 		default:

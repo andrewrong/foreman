@@ -28,7 +28,7 @@ func (n *Notifier) SendIntakeReply(ctx context.Context, text privguard.Checked, 
 			{Text: continueLabel, CallbackData: ask.IntakeCallbackData(ask.IntakeContinue, runID)},
 		}}}
 	}
-	return n.deliver(ctx, text.String(), markup, false)
+	return n.deliver(ctx, text.String(), markup)
 }
 
 // onMessage handles a text message: only the configured chat is heard, /new

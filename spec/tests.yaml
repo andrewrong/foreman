@@ -715,6 +715,15 @@ tests:
 - name: test:node-modules-run-links-the-warm-install-and-skips-prepare
   covers:
   - D-180
+- name: test:notify-ask-resumes-at-next-part-after-restart
+  covers:
+  - D-199
+- name: test:notify-permanent-failure-survives-restart
+  covers:
+  - D-199
+- name: test:notify-resumes-at-next-part-after-restart
+  covers:
+  - D-199
 - name: test:ok-run-keeps-context
   covers:
   - D-162
@@ -1365,13 +1374,13 @@ tests:
 - name: test:telegram-callback-data-limit
   covers:
   - D-199
+- name: test:telegram-daemon-boundary
+  covers:
+  - D-199
 - name: test:telegram-failure-semantics
   covers:
   - D-199
 - name: test:telegram-long-message-splits
-  covers:
-  - D-199
-- name: test:telegram-markup-falls-back-to-plain
   covers:
   - D-199
 - name: test:telegram-parts-are-capped
@@ -1380,10 +1389,7 @@ tests:
 - name: test:telegram-permanent-failure-is-logged-once
   covers:
   - D-199
-- name: test:telegram-pump-notice-boundary
-  covers:
-  - D-199
-- name: test:telegram-send-text-callers-do-not-loop
+- name: test:telegram-resumes-after-delivered-parts
   covers:
   - D-199
 - name: test:telegram-sends-are-paced

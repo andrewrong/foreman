@@ -126,8 +126,6 @@ func checkContent(in map[string]any) string {
 		return "Bad Request: message text is empty"
 	case units(text) > 4096:
 		return "Bad Request: message is too long"
-	case in["parse_mode"] == "HTML" && badHTML(text):
-		return "Bad Request: can't parse entities: Unsupported start tag"
 	}
 	kb, _ := in["reply_markup"].(map[string]any)
 	rows, _ := kb["inline_keyboard"].([]any)
@@ -139,28 +137,6 @@ func checkContent(in map[string]any) string {
 		}
 	}
 	return ""
-}
-
-// badHTML is true when a "<" does not start a tag Telegram knows or an "&"
-// is not an entity: what parse_mode HTML refuses.
-func badHTML(s string) bool {
-	for i, r := range s {
-		switch r {
-		case '<':
-			ok := false
-			for _, tag := range []string{"b>", "/b>", "i>", "/i>", "code>", "/code>"} {
-				ok = ok || strings.HasPrefix(s[i+1:], tag)
-			}
-			if !ok {
-				return true
-			}
-		case '&':
-			if !strings.HasPrefix(s[i:], "&amp;") && !strings.HasPrefix(s[i:], "&lt;") && !strings.HasPrefix(s[i:], "&gt;") {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 type boundary struct {
@@ -308,26 +284,22 @@ func TestTelegramCallbackDataLimit(t *testing.T) {
 	}
 }
 
-func TestTelegramMarkupFallsBackToPlain(t *testing.T) {
+// A retry that is told parts 1 and 2 were delivered sends part 3 only, and
+// each accepted part is reported so the queue can remember it.
+func TestTelegramResumesAfterDeliveredParts(t *testing.T) {
 	b := newBoundary(t)
-	// A caller that forgot to escape: "a < b & c" is not valid HTML for Telegram.
-	if err := b.drive(func() error { return b.tg.SendHTML(context.Background(), b.text("a < b & c")) }); err != nil {
+	var done []int
+	ctx := ask.WithProgress(context.Background(), 2, func(n int) { done = append(done, n) })
+	text := strings.Repeat(strings.Repeat("x", 99)+"\n", 100) // three parts
+	if err := b.drive(func() error { return b.tg.SendText(ctx, b.text(text)) }); err != nil {
 		t.Fatal(err)
 	}
-	if got := b.texts(); len(got) != 1 || got[0] != "a < b & c" || b.api.sent[0]["parse_mode"] != nil {
-		t.Fatalf("after the entity error the text must go once, plain: %v %v", got, b.api.sent)
+	got := b.texts()
+	if len(got) != 1 || !strings.HasPrefix(got[0], "（3/3）\n") {
+		t.Fatalf("want only part 3 on the wire, got %d messages", len(got))
 	}
-	if len(b.api.rejected) != 1 || !strings.Contains(b.api.rejected[0], "can't parse entities") {
-		t.Errorf("rejected = %v, want the one entity error", b.api.rejected)
-	}
-	// Escaped text keeps its parse mode.
-	if err := b.drive(func() error {
-		return b.tg.SendHTML(context.Background(), b.text("<b>"+EscapeHTML("a < b & c")+"</b>"))
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if b.api.sent[1]["parse_mode"] != "HTML" || len(b.api.rejected) != 1 {
-		t.Errorf("escaped HTML must be accepted as HTML: %v rejected %v", b.api.sent[1], b.api.rejected)
+	if len(done) != 1 || done[0] != 3 {
+		t.Errorf("reported parts = %v, want [3]", done)
 	}
 }
 
@@ -422,7 +394,6 @@ func TestStrictFakeRefusesTelegramViolations(t *testing.T) {
 	}{
 		{"too long in UTF-16 units", map[string]any{"text": strings.Repeat("😀", 2049)}, "message is too long"},
 		{"empty", map[string]any{"text": " \n"}, "text is empty"},
-		{"bad entities", map[string]any{"text": "1 < 2", "parse_mode": "HTML"}, "can't parse entities"},
 		{"callback data", map[string]any{"text": "x", "reply_markup": button}, "BUTTON_DATA_INVALID"},
 		{"fine", map[string]any{"text": strings.Repeat("a", 4096)}, ""},
 	}

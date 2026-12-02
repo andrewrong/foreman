@@ -129,19 +129,13 @@ func (n *Notifier) SendAsk(ctx context.Context, a ask.Ask, text privguard.Checke
 	for i, o := range a.Options {
 		row = append(row, models.InlineKeyboardButton{Text: labels[i].String(), CallbackData: ask.CallbackData(a.ID, o.ID)})
 	}
-	return n.deliver(ctx, text.String(), &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{row}}, false)
+	return n.deliver(ctx, text.String(), &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{row}})
 }
 
 // SendText sends a plain message; text over the Telegram limit is split
 // (see deliver). An error wrapping ask.ErrPermanent will not succeed on a retry.
 func (n *Notifier) SendText(ctx context.Context, text privguard.Checked) error {
-	return n.deliver(ctx, text.String(), nil, false)
-}
-
-// SendHTML sends text as parse_mode HTML. The caller escapes the plain parts
-// with EscapeHTML; if Telegram still cannot parse it, it goes out once as plain text.
-func (n *Notifier) SendHTML(ctx context.Context, text privguard.Checked) error {
-	return n.deliver(ctx, text.String(), nil, true)
+	return n.deliver(ctx, text.String(), nil)
 }
 
 // checked is the privacy check for text the Notifier composes itself. On a

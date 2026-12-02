@@ -38,44 +38,6 @@ type fakeAPI struct {
 	edits    []map[string]any
 	answered []map[string]any
 	wake     chan struct{}
-
-	// Strictness (D-199): sendMessage refuses text over 4096 UTF-16 units like
-	// the real API; faults are injected failures, consumed one per sendMessage.
-	faults []fault
-	reqs   int // sendMessage requests, accepted or not
-}
-
-// fault is an injected sendMessage failure.
-type fault struct {
-	code int
-	desc string
-}
-
-// refuse is the failure to answer a sendMessage with, or nil to accept it.
-func (f *fakeAPI) refuse(in map[string]any) *fault {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.reqs++
-	if len(f.faults) > 0 {
-		inj := f.faults[0]
-		f.faults = f.faults[1:]
-		return &inj
-	}
-	if text, _ := in["text"].(string); utf16Units(text) > 4096 {
-		return &fault{http.StatusBadRequest, "Bad Request: message is too long"}
-	}
-	return nil
-}
-
-func utf16Units(s string) int {
-	n := 0
-	for _, r := range s {
-		n++
-		if r >= 0x10000 {
-			n++
-		}
-	}
-	return n
 }
 
 func newFakeAPI(t *testing.T) *fakeAPI {
@@ -133,11 +95,6 @@ func (f *fakeAPI) handle(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	case "sendMessage":
-		if inj := f.refuse(in); inj != nil {
-			w.WriteHeader(inj.code)
-			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error_code": inj.code, "description": inj.desc})
-			return
-		}
 		f.mu.Lock()
 		f.sent = append(f.sent, in)
 		f.mu.Unlock()

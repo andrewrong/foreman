@@ -34,6 +34,7 @@ type Row struct {
 type Notice struct {
 	ID                        int64
 	Kind, ReqID, Subject, Msg string
+	Parts                     int // parts already delivered (D-199)
 }
 
 const askColumns = `id, req_id, h_item, subject, what, changes, checked, options, recommended, status, COALESCE(answer, ''), COALESCE(category, ''), COALESCE(content, '')`
@@ -87,7 +88,8 @@ func (s Store) Unsent(ctx context.Context) ([]Ask, error) {
 	var out []Ask
 	err := s.DB.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT `+askColumns+` FROM v_open_asks a
-			WHERE NOT EXISTS (SELECT 1 FROM notify_queue n WHERE n.kind = 'ask' AND n.subject = a.id)
+			WHERE NOT EXISTS (SELECT 1 FROM notify_queue n WHERE n.kind = 'ask' AND n.subject = a.id
+				AND (n.sent_at IS NOT NULL OR n.failed_at IS NOT NULL))
 			AND a.h_item NOT IN `+model.DevHoldsSQL()+`
 			ORDER BY sent_at, id`)
 		if err != nil {
@@ -118,10 +120,50 @@ func (s Store) OpenCount(ctx context.Context) (n int, err error) {
 // MarkAskSent records that the message for a went out, so a restart does not
 // send it again.
 func (s Store) MarkAskSent(ctx context.Context, a Ask) error {
+	return s.askRow(ctx, a, "sent_at", 0)
+}
+
+// MarkAskFailed records that Telegram refused the message for a for good, so
+// it is not sent again, not even after a restart (D-199). The ask itself stays
+// open and answerable by other means.
+func (s Store) MarkAskFailed(ctx context.Context, a Ask) error {
+	return s.askRow(ctx, a, "failed_at", 0)
+}
+
+// SetAskParts records how many parts of the message for a are delivered.
+func (s Store) SetAskParts(ctx context.Context, a Ask, done int) error {
+	return s.askRow(ctx, a, "", done)
+}
+
+// AskParts is how many parts of the message for a are already delivered.
+func (s Store) AskParts(ctx context.Context, a Ask) (n int, err error) {
+	err = s.DB.Read(ctx, func(tx *sql.Tx) error {
+		e := tx.QueryRowContext(ctx, `SELECT parts_sent FROM notify_queue WHERE kind = 'ask' AND subject = ?`, a.ID).Scan(&n)
+		if errors.Is(e, sql.ErrNoRows) {
+			return nil
+		}
+		return e
+	})
+	return n, err
+}
+
+// askRow writes the ask's queue row, creating it on the first write. stamp
+// names a time column to set ("sent_at", "failed_at"); with no stamp, parts is
+// the delivered part count (it never goes down).
+func (s Store) askRow(ctx context.Context, a Ask, stamp string, parts int) error {
 	now := s.Clock.Now().UTC().Format(timeLayout)
 	return s.DB.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at, sent_at)
-			VALUES ('ask', ?, ?, '', ?, ?)`, a.ReqID, a.ID, now, now)
+		_, err := tx.ExecContext(ctx, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at, parts_sent)
+			SELECT 'ask', ?, ?, '', ?, 0 WHERE NOT EXISTS (SELECT 1 FROM notify_queue WHERE kind = 'ask' AND subject = ?)`,
+			a.ReqID, a.ID, now, a.ID)
+		if err != nil {
+			return err
+		}
+		if stamp == "" {
+			_, err = tx.ExecContext(ctx, `UPDATE notify_queue SET parts_sent = MAX(parts_sent, ?) WHERE kind = 'ask' AND subject = ?`, parts, a.ID)
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE notify_queue SET `+stamp+` = ? WHERE kind = 'ask' AND subject = ?`, now, a.ID)
 		return err
 	})
 }
@@ -132,8 +174,8 @@ func (s Store) MarkAskSent(ctx context.Context, a Ask) error {
 func (s Store) Notices(ctx context.Context) ([]Notice, error) {
 	var out []Notice
 	err := s.DB.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id, kind, req_id, subject, message FROM notify_queue
-			WHERE sent_at IS NULL AND kind <> 'ask'
+		rows, err := tx.QueryContext(ctx, `SELECT id, kind, req_id, subject, message, parts_sent FROM notify_queue
+			WHERE sent_at IS NULL AND failed_at IS NULL AND kind <> 'ask'
 			AND NOT (kind = 'notify' AND EXISTS (SELECT 1 FROM v_open_asks a
 				WHERE a.req_id = notify_queue.req_id AND a.h_item IN `+model.DevHoldsSQL()+`))
 			ORDER BY id`)
@@ -143,7 +185,7 @@ func (s Store) Notices(ctx context.Context) ([]Notice, error) {
 		defer rows.Close()
 		for rows.Next() {
 			var n Notice
-			if err := rows.Scan(&n.ID, &n.Kind, &n.ReqID, &n.Subject, &n.Msg); err != nil {
+			if err := rows.Scan(&n.ID, &n.Kind, &n.ReqID, &n.Subject, &n.Msg, &n.Parts); err != nil {
 				return err
 			}
 			out = append(out, n)
@@ -158,6 +200,24 @@ func (s Store) MarkNoticeSent(ctx context.Context, id int64) error {
 	now := s.Clock.Now().UTC().Format(timeLayout)
 	return s.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE notify_queue SET sent_at = ? WHERE id = ?`, now, id)
+		return err
+	})
+}
+
+// SetNoticeParts records how many parts of a queue message are delivered.
+func (s Store) SetNoticeParts(ctx context.Context, id int64, done int) error {
+	return s.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE notify_queue SET parts_sent = MAX(parts_sent, ?) WHERE id = ?`, done, id)
+		return err
+	})
+}
+
+// MarkNoticeFailed stamps a queue message Telegram refused for good, so it is
+// not sent again, not even after a restart (D-199).
+func (s Store) MarkNoticeFailed(ctx context.Context, id int64) error {
+	now := s.Clock.Now().UTC().Format(timeLayout)
+	return s.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE notify_queue SET failed_at = ? WHERE id = ?`, now, id)
 		return err
 	})
 }
