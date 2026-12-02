@@ -81,12 +81,12 @@ func TestCheckBaseConflictUsesBaseRef(t *testing.T) {
 	if err != nil || ev.Name != model.EventCheckFail || len(ev.FailingTests) != 1 || ev.FailingTests[0] != "base-merge conflict" {
 		t.Fatalf("event %+v, %v; want check_fail base-merge conflict", ev, err)
 	}
-	for _, want := range []string{"shared.txt", integrate.BaseRef} {
+	for _, want := range []string{"shared.txt", integrate.DefaultRef} {
 		if !strings.Contains(ev.LogTail, want) {
 			t.Errorf("log tail lacks %q:\n%s", want, ev.LogTail)
 		}
 	}
-	if _, err := w.git.Line(ctx, "", "--git-dir", filepath.Join(w.sess.Dir, ".git"), "rev-parse", "--verify", integrate.BaseRef); err != nil {
-		t.Errorf("session repo has no %s: %v", integrate.BaseRef, err)
+	if _, err := w.git.Line(ctx, "", "--git-dir", filepath.Join(w.sess.Dir, ".git"), "rev-parse", "--verify", integrate.DefaultRef); err != nil {
+		t.Errorf("session repo has no %s: %v", integrate.DefaultRef, err)
 	}
 }

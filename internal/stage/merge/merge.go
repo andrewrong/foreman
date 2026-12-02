@@ -162,7 +162,7 @@ func guarded(ctx context.Context, env Env, r Request, call ops.Call, pr ops.PR) 
 		if _, err := env.Ops.PRUpdateBranch(ctx, call, env.Repo, r.PR, head); err != nil {
 			var c client.Conflict
 			if errors.As(err, &c) {
-				return &model.Event{Name: model.EventMergeConflict, PR: r.PR, Head: head, Detail: c.Message}, false, nil
+				return conflictEvent(ctx, env, r.PR, head, c.Message), false, nil
 			}
 			return nil, false, err
 		}
@@ -296,7 +296,7 @@ func merge(ctx context.Context, env Env, call ops.Call, r Request, head string) 
 	if err != nil {
 		var c client.Conflict
 		if errors.As(err, &c) {
-			return &model.Event{Name: model.EventMergeConflict, PR: pr, Detail: c.Message}, nil
+			return conflictEvent(ctx, env, pr, head, c.Message), nil
 		}
 		return waitOrError(err, r)
 	}
@@ -304,6 +304,27 @@ func merge(ctx context.Context, env Env, call ops.Call, r Request, head string) 
 		return nil, fmt.Errorf("merge: PR %d not merged: %s", pr, res.Message)
 	}
 	return &model.Event{Name: model.EventMerged, PR: pr, Head: res.SHA}, nil
+}
+
+// conflictEvent is merge_conflict (S58) for GitHub's answer that the PR does
+// not merge. GitHub names no files and the session repo is not at hand here,
+// so the files are computed locally (merge-tree in the integration directory)
+// and the text tells the coder what to do; the session's DefaultRef is
+// refreshed when its coder starts. When the local merge is clean or fails,
+// only GitHub's sentence is reported.
+func conflictEvent(ctx context.Context, env Env, pr int, head, msg string) *model.Event {
+	ev := &model.Event{Name: model.EventMergeConflict, PR: pr, Head: head, Detail: msg}
+	if env.Integ == nil {
+		return ev
+	}
+	_, err := env.Integ.MergeBaseInto(ctx, head, "pull request")
+	var ce *wsintegrate.ConflictError
+	if errors.As(err, &ce) {
+		ev.FailingTests = []string{"base-merge conflict"}
+		ev.Detail = msg + "; real content conflict with the default branch in: " + strings.Join(ce.Files, ", ")
+		ev.LogTail = wsintegrate.DefaultConflictTail(ce.Files)
+	}
+	return ev
 }
 
 // waitOrError maps a gate wait or a GitHub rate limit to "try again" (a nil

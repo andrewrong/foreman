@@ -126,6 +126,9 @@ tests:
 - name: test:check-base-conflict-uses-base-ref
   covers:
   - D-154
+- name: test:check-conflict-ref-is-default-tip
+  covers:
+  - D-197
 - name: test:check-fail-reaches-next-context
   covers:
   - D-073
@@ -485,6 +488,9 @@ tests:
 - name: test:intake-telegram-turn
   covers:
   - D-098
+- name: test:integrate-conflict-ref-is-default-tip
+  covers:
+  - D-197
 - name: test:keeper-adopts-running-service
   covers:
   - D-136
@@ -612,12 +618,21 @@ tests:
 - name: test:merge-back-conflict-writes-finding
   covers:
   - D-150
+- name: test:merge-back-keeps-default-merge
+  covers:
+  - D-197
 - name: test:merge-cleans-up
   covers:
   - D-094
 - name: test:merge-conflict-at-fix-cap-holds
   covers:
   - D-193
+- name: test:merge-conflict-coder-solves-and-merges
+  covers:
+  - D-197
+- name: test:merge-conflict-coder-without-commit-escalates
+  covers:
+  - D-197
 - name: test:merges-since-counts-merges-after-the-last-doc-commit
   covers:
   - D-143
@@ -1011,6 +1026,9 @@ tests:
 - name: test:resume-leaves-infra-backoff
   covers:
   - D-151
+- name: test:resumed-fix-step-shows-merge-instruction
+  covers:
+  - D-197
 - name: test:retry-after-infra-is-bounded
   covers:
   - D-193
@@ -1308,6 +1326,9 @@ tests:
 - name: test:step-and-run-end-together
   covers:
   - D-151
+- name: test:step-base-ignores-default-history
+  covers:
+  - D-197
 - name: test:step-diff-starts-at-requirement-branch
   covers:
   - D-162
@@ -1329,6 +1350,9 @@ tests:
 - name: test:systemic-failure-notified-once
   covers:
   - D-141
+- name: test:systemic-notice-names-real-conflict
+  covers:
+  - D-197
 - name: test:telegram-ask-compact
   covers:
   - D-134
