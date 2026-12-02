@@ -51,7 +51,16 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false # the caches below are refreshed on every run; setup-go's key (go.sum) never is
+      - name: Go caches
+        id: gocache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-lint-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: go-lint-${{ hashFiles('go.sum') }}-
       # golangci-lint keeps per-package analysis results between runs.
       - uses: actions/cache@v4
         with:
@@ -61,25 +70,45 @@ jobs:
       - run: go tool golangci-lint run ./...
       # The tests of the lint configuration need the golangci-lint binary this job already built.
       - run: go test -count=1 -run '^TestGolangciLint' ./internal/repocheck
+      - name: save Go caches
+        if: ${{ !cancelled() && steps.gocache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-lint-${{ hashFiles('go.sum') }}-${{ github.sha }}
 
   test-shard:
     # GitHub-hosted runner: the repository is public, so standard runners cost nothing and no
     # outside code runs on the owner's machine. The packages are split over parallel jobs: on
     # one 2-4 CPU runner the heavy packages (real git, sandbox, Go builds) slowed each other
-    # down towards the 180s package limit (C-06).
+    # down towards the 180s package limit (C-06). tools/ci/shard-packages.sh holds the split,
+    # balanced by measured time: the heaviest e2e packages run alone or in pairs, one shard
+    # takes every package no other shard names (so a new package is always tested).
     runs-on: ubuntu-latest
     timeout-minutes: 10 # C-06: the test job takes at most 10 minutes
     strategy:
       fail-fast: false
       matrix:
-        shard: [stage-sandbox, app, rest]
+        shard: [merge, retry, loop, app, stage-sandbox, rest]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
-        id: setup-go
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false # the caches below are refreshed on every run; setup-go's key (go.sum) never is
+      # Module cache by go.sum; build and test-result cache per shard, newest entry restored and a
+      # new one saved after the run, so a package no commit touched is neither rebuilt nor re-run.
+      - name: Go caches
+        id: gocache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ matrix.shard }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: go-${{ matrix.shard }}-${{ hashFiles('go.sum') }}-
       - name: gofmt
         if: matrix.shard == 'rest'
         run: |
@@ -98,11 +127,7 @@ jobs:
           export FOREMAN_LINT_JOB=separate
           # -json keeps per-package timings for the budget step; the text log the other steps read is
           # rebuilt from the same events.
-          case "${{ matrix.shard }}" in
-            stage-sandbox) pkgs=$(go list ./internal/stage/... ./internal/sandbox/...) ;;
-            app) pkgs=$(go list ./internal/app/... ./cmd/...) ;;
-            rest) pkgs=$(go list ./... | grep -vE '/internal/(stage|sandbox|app)(/|$)|/cmd/') ;;
-          esac
+          pkgs=$(tools/ci/shard-packages.sh "${{ matrix.shard }}")
           go test -v -race -json -timeout 15m $pkgs | tee "$RUNNER_TEMP/go-test.json" \
             | jq -Rrj 'fromjson? | select(.Action == "output") | .Output' | tee "$RUNNER_TEMP/go-test.log"
       - name: test budget (C-06)
@@ -111,7 +136,8 @@ jobs:
         run: |
           [ -f "$RUNNER_TEMP/go-test.json" ] || exit 0
           export TMPDIR=/dev/shm/foreman-test && mkdir -p "$TMPDIR"
-          FOREMAN_TEST_BUDGET_JSON="$RUNNER_TEMP/go-test.json" go test -count=1 -run '^TestTestBudget$' ./internal/repocheck
+          # -race like the test step, so the build cache of this shard serves the repocheck package.
+          FOREMAN_TEST_BUDGET_JSON="$RUNNER_TEMP/go-test.json" go test -race -count=1 -run '^TestTestBudget$' ./internal/repocheck
       - name: budget early warning
         # A package over 120s is flagged before it reaches the 180s limit and starts
         # passing or failing depending on runner load: speed it up or split it then.
@@ -139,15 +165,23 @@ jobs:
           pkgs=$(grep -E '^(ok|FAIL)[[:space:]]' "$RUNNER_TEMP/go-test.log" | awk '{print $NF, $2}' | sort -rn | head -10 | awk 'BEGIN{ORS="%0A"} {print}')
           tests=$(grep -E '^--- (PASS|FAIL)' "$RUNNER_TEMP/go-test.log" \
               | sed -E 's/^--- (PASS|FAIL): ([^ ]+) \(([0-9.]+)s\)/\3 \2/' | sort -rn | head -15 | awk 'BEGIN{ORS="%0A"} {print}')
-          echo "::notice title=slowest packages (cache-hit=${{ steps.setup-go.outputs.cache-hit }}, nproc=$(nproc))::$pkgs"
+          echo "::notice title=slowest packages (shard=${{ matrix.shard }}, cache-hit=${{ steps.gocache.outputs.cache-hit }}, nproc=$(nproc))::$pkgs"
           echo "::notice title=slowest tests::$tests"
+      - name: save Go caches
+        if: ${{ !cancelled() && steps.gocache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ matrix.shard }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
 
   test:
-    # The required check "test" (branch protection, pre-push gate D-115): green only when every
-    # shard is green.
+    # The required check "test" (branch protection, pre-push gate D-115): the single final
+    # conclusion, green only when the secret scan, lint and every test shard are green.
     runs-on: ubuntu-latest
-    needs: test-shard
+    needs: [secrets, lint, test-shard]
     if: always()
     timeout-minutes: 2
     steps:
-      - run: '[ "${{ needs.test-shard.result }}" = success ]'
+      - run: '[ "${{ needs.secrets.result }}" = success ] && [ "${{ needs.lint.result }}" = success ] && [ "${{ needs.test-shard.result }}" = success ]'

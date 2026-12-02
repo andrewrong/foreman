@@ -1,0 +1,8 @@
+# Parallel branches append to these spec files; a plain text merge conflicts on every pair.
+# The built-in union driver keeps both sides and needs no per-machine git config.
+# decisions.yaml: every entry from D-203 ends with a unique "    # end D-nnn" line (spec lint F7),
+#   so two appended entries merge as two whole entries; a duplicate id is caught by lint F1.
+# tests.yaml: generated, one line per test; after a merge run ruby tools/testtrace.rb --write
+#   (TestTestsYamlFresh and the pre-commit hook fail on a stale or damaged result).
+spec/decisions.yaml merge=union
+spec/tests.yaml merge=union

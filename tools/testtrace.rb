@@ -1,8 +1,12 @@
 #!/usr/bin/env ruby
 # testtrace: build spec/tests.yaml from every test:/check: reference in spec/, and list active items with none (F4).
-# Usage: ruby tools/testtrace.rb [--write]
+# Usage: ruby tools/testtrace.rb [--write | --check]
 require 'yaml'
 
+# Psych 4 (ruby 3.1+) load_file is safe_load and rejects the unquoted dates in spec/; older Psych has no unsafe_load_file.
+def load_yaml(path)
+  YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(path) : YAML.load_file(path)
+end
 refs = Hash.new { |h, k| h[k] = [] }   # test name -> [item ids]
 uncovered = []
 
@@ -12,14 +16,14 @@ end
 
 # coverage addenda (D-058 style): id -> "tests" | "none: reason" | "phase: v2"
 cov = {}
-YAML.load_file('spec/decisions.yaml')['decisions'].each do |d|
+load_yaml('spec/decisions.yaml')['decisions'].each do |d|
   cov.merge!(d['coverage']) if d['coverage'] && d['status'] != 'superseded'
 end
 deferred = []
 
 # decisions and constitution: per item
 { 'spec/decisions.yaml' => 'decisions', 'spec/constitution.yaml' => nil }.each do |path, key|
-  y = YAML.load_file(path)
+  y = load_yaml(path)
   items = key ? y[key] : (y['articles'] || y['rules'] || y.values.find { |v| v.is_a?(Array) })
   items.each do |it|
     next if it['status'] == 'superseded'
@@ -44,7 +48,7 @@ Dir['spec/design/*.yaml', 'spec/guardrails.yaml', 'spec/format-rules.yaml'].sort
     when Array then node.each { |v| v.is_a?(String) ? names_in(v).each { |n| refs[n] << "#{File.basename(path, '.yaml')}:#{owner}" } : walk.(v, owner) }
     end
   end
-  walk.(YAML.load_file(path), File.basename(path, '.yaml'))
+  walk.(load_yaml(path), File.basename(path, '.yaml'))
 end
 
 # retired test names (D-185): dropped from the result whichever item or design file names them
@@ -66,8 +70,21 @@ out = {
   'not_testable_or_v2' => deferred.sort,
   'not_in_code' => not_in_code,
 }
-if ARGV.include?('--write')
-  File.write('spec/tests.yaml', "# GENERATED — do not edit. Regenerate: ruby tools/testtrace.rb --write\n" + out.to_yaml)
+# One line per test, so a merge of two branches that add tests is a plain line merge
+# (.gitattributes uses the union driver for this file) and `--check` can tell a stale or
+# mangled result from a fresh one. The check ignores line order: a union merge appends the two
+# sides unsorted, which is harmless; the next --write sorts it.
+require 'json'
+keep_tail = %w[uncovered_active_items not_testable_or_v2 not_in_code]
+head = out.reject { |k, _| (keep_tail + ['tests']).include?(k) }
+tail = out.select { |k, _| keep_tail.include?(k) }
+text = "# GENERATED — do not edit. Regenerate: ruby tools/testtrace.rb --write\n" + head.to_yaml +
+       "tests:\n" + out['tests'].map { |t| "- #{JSON.generate(t)}\n" }.join +
+       tail.to_yaml.sub(/\A---\n/, '')
+File.write('spec/tests.yaml', text) if ARGV.include?('--write')
+if ARGV.include?('--check') && File.read('spec/tests.yaml').lines.sort != text.lines.sort
+  warn 'spec/tests.yaml is stale or was mangled by a merge: run ruby tools/testtrace.rb --write </dev/null'
+  exit 1
 end
 puts "tests=#{out['tests'].size} uncovered=#{uncovered.size} not_in_code=#{not_in_code.size}"
 puts "not in code: #{not_in_code.join(' ')}" unless not_in_code.empty?

@@ -65,6 +65,7 @@ func knownPrefixes() map[string]bool {
 type specFile struct {
 	rel  string
 	root any
+	raw  []byte // file bytes; nil for fixtures built in memory
 }
 
 // Lint runs all rules over specDir and returns the findings sorted by file,
@@ -75,6 +76,7 @@ func Lint(specDir string) []Finding {
 	out = append(out, errs...)
 	out = append(out, checkIDs(files)...)
 	out = append(out, checkDecisions(files)...)
+	out = append(out, checkDecisionEnds(files)...)
 	out = append(out, checkConstitution(files)...)
 	out = append(out, checkWords(files)...)
 	out = append(out, checkPhase(files)...)
@@ -113,7 +115,7 @@ func load(specDir string) ([]specFile, []Finding) {
 			errs = append(errs, Finding{Rule: "F1", File: rel, Message: "yaml: " + err.Error()})
 			return nil
 		}
-		files = append(files, specFile{rel: rel, root: root})
+		files = append(files, specFile{rel: rel, root: root, raw: b})
 		return nil
 	})
 	if walkErr != nil {
