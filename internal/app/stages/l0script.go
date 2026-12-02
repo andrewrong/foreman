@@ -3,7 +3,6 @@ package stages
 import (
 	"context"
 	"os"
-	"path/filepath"
 
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
@@ -15,7 +14,7 @@ import (
 // coder session (D-221); L0CheckScript is its name in the run directory.
 const (
 	L0CheckEnv    = "FOREMAN_L0_CHECK"
-	L0CheckScript = "l0-check.sh"
+	L0CheckScript = stagecheck.L0ScriptFile
 )
 
 // withL0Script writes the run's advisory L0 script and adds its path to the
@@ -27,13 +26,17 @@ func (s Session) withL0Script(ctx context.Context, job sched.SessionJob, inv *ap
 		return
 	}
 	req := *s.L0
-	req.Repo, req.BaseRef = job.SessionRepo, integrate.DefaultRef
-	script, _, err := stagecheck.L0Script(ctx, req)
-	if err != nil {
-		return
+	req.Repo, req.BaseRef, req.RunDir = job.SessionRepo, integrate.DefaultRef, job.RunDir
+	bin := s.L0Bin
+	if bin == "" {
+		exe, err := os.Executable()
+		if err != nil {
+			return
+		}
+		bin = exe
 	}
-	path := filepath.Join(job.RunDir, L0CheckScript)
-	if os.WriteFile(path, script, 0o700) != nil {
+	path, err := stagecheck.WriteScript(req, bin)
+	if err != nil {
 		return
 	}
 	env := map[string]string{L0CheckEnv: path}

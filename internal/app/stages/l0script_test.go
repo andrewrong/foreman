@@ -43,12 +43,22 @@ func TestCoderSessionRunsL0Script(t *testing.T) {
 	}
 	runDir, repo := short(), short()
 	out := filepath.Join(runDir, "session.out")
+	// "foreman l0 run" is this test binary re-run as the script's callback.
+	l0bin := filepath.Join(runDir, "foreman")
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(l0bin, []byte("#!/bin/sh\nFOREMAN_TEST_AS_L0=1 exec '"+self+"' \"$@\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	stage := Session{
 		Launcher: launch.Launcher{PassThrough: true},
 		Policy: policy.Inputs{DenyWrite: []string{short()}, Path: "/usr/bin:/bin",
 			SessionGit: policy.SessionGit{Name: "s", Email: "s@users.noreply.example", DefaultBranch: "main"}},
 		NewAdapter: func(api.Role, *gate.Lease) (api.Adapter, error) { return shAdapter{out: out}, nil },
 		Finish:     CodeFinish,
+		L0Bin:      l0bin,
 		L0:         &stagecheck.ScriptRequest{Commands: [][]string{{"pwd"}, {"sh", "-c", "echo lint-found; exit 7"}}},
 	}
 	job := sched.SessionJob{RunID: "r1", StepID: "S1", Role: sched.RoleCoder, RunDir: runDir, SessionRepo: repo}
@@ -66,10 +76,14 @@ func TestCoderSessionRunsL0Script(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{filepath.Base(repo), "lint-found", "FAILED (exit 7)", "exit=1"} {
+	for _, want := range []string{"lint-found", "FAILED (exit 7)", "exit=1", "full output: " + filepath.Join(runDir, stagecheck.L0CheckLog)} {
 		if !strings.Contains(string(got), want) {
 			t.Errorf("session output lacks %q:\n%s", want, got)
 		}
+	}
+
+	if logged, err := os.ReadFile(filepath.Join(runDir, stagecheck.L0CheckLog)); err != nil || !strings.Contains(string(logged), filepath.Base(repo)) {
+		t.Errorf("the log lacks the session repository as working directory: %v\n%s", err, logged)
 	}
 
 	// A reviewer gets no script.

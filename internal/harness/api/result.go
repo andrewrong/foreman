@@ -48,6 +48,9 @@ type Result struct {
 	// ForemanDefect is D-138 2: the cause lies in something foreman controls.
 	ForemanDefect *model.ForemanDefect `json:"foreman_defect,omitempty"`
 	Note          string               `json:"note,omitempty"`
+	// L0Waiver is the coder's reason for submitting without a passing L0 script
+	// run: an environmental or unrelated failure (D-222).
+	L0Waiver string `json:"l0_waiver,omitempty"`
 }
 
 // AcceptanceItem is one coder acceptance self-report.
@@ -176,6 +179,7 @@ func ValidateResult(raw []byte, ctx ResultContext) (*Result, error) {
 		bad("status %q must be ok, spec_conflict or access_request", r.Status)
 	}
 	clip(&r.Note, 500, "note", &r.Truncated)
+	clip(&r.L0Waiver, 500, "l0_waiver", &r.Truncated)
 	if r.PRBodyExtra != "" {
 		validatePRBodyExtra(&r, ctx, bad)
 	}
