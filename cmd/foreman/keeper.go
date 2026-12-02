@@ -138,7 +138,8 @@ func RunKeeper(ctx context.Context, home string, stdout, stderr io.Writer) int {
 	owner := socketOwner{socket: server.SocketPath(home)}
 	out := &deploy.Outbox{Home: home, Out: stdout, Clock: clk, Owner: owner}
 	sup := &supervise.Supervisor{Clock: clk, SecretsDir: eff.Runtime.SecretsDir, Notify: out.Send}
-	dep := &deploy.Deployer{Home: home, Clock: clk, Sup: sup, Notify: out.Send, Gate: deploy.OwnerGate(owner)}
+	dep := &deploy.Deployer{Home: home, Clock: clk, Sup: sup, Notify: out.Send}
+	dep.Gate = dep.OwnerGate(owner)
 	if self := all[deploy.SelfName]; self != nil {
 		deploy.SelfHooks(dep, self)
 	}

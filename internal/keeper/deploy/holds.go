@@ -218,25 +218,6 @@ func (k *Keeper) retryPending(ctx context.Context, m map[string]*services.Servic
 	}
 }
 
-// OwnerGate is the Deployer Gate that requires CI green on the commit for
-// services that deploy from a named branch (foreman itself, from dev/v1) or
-// name the workflows that must pass (ci_workflows, D-171).
-func OwnerGate(o Owner) func(context.Context, *services.Service, string) (bool, string) {
-	return func(ctx context.Context, s *services.Service, sha string) (bool, string) {
-		if s.Ref == "" && len(s.CIWorkflows) == 0 {
-			return true, ""
-		}
-		state, err := o.CI(ctx, s.Repo, sha, s.CIWorkflows)
-		switch {
-		case err != nil:
-			return false, "无法确认 CI 状态：" + err.Error()
-		case state == "green":
-			return true, ""
-		}
-		return false, fmt.Sprintf("提交 %s 的 CI 未通过或未完成（%s）", short(sha), state)
-	}
-}
-
 // HoldAsk is the structured question (D-134, category B: data) for a deploy
 // that may need a database migration: a merge that touched deploy_hold_paths,
 // or a migrate_check that found one pending. why says which.

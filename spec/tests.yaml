@@ -192,6 +192,8 @@ tests:
 - {"name":"test:keeper-adopts-running-service","covers":["D-136"]}
 - {"name":"test:keeper-busy-defers-without-blocking","covers":["D-171"]}
 - {"name":"test:keeper-busy-max-proceeds","covers":["D-213"]}
+- {"name":"test:keeper-ci-none-judged-by-ancestor","covers":["D-214"]}
+- {"name":"test:keeper-ci-none-waits-for-young-commit","covers":["D-214"]}
 - {"name":"test:keeper-ci-workflows-gate","covers":["D-171"]}
 - {"name":"test:keeper-deploy-rollback","covers":["D-136"]}
 - {"name":"test:keeper-deploy-window","covers":["D-171"]}
