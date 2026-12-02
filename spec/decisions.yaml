@@ -1368,3 +1368,10 @@ decisions:
     enforced_by: "test:inbox-reject-notifies-owner-once"
     status: active
     # end D-209
+  - id: D-212
+    date: 2026-12-02
+    amends: D-208
+    statement: "（owner 2026-12-02；事因：foreman stop 之后手动 foreman deploy 仍把服务拉起，owner 的停止被部署悄悄推翻）D-212 补充 D-208，不改其余。服务带 owner 停止标记（run/stopped）时：① 手动 deploy 与回滚（deploy 指定旧版本）照常准备、构建、切换 current，但不启动进程、不等健康检查，结果记为 ok，通知“服务 <名> 已部署 <rev>，服务保持停止；foreman start <名> 启动”；foreman status 的 keeper 段继续显示“已停止（owner）”与新版本。② foreman start 之后运行的是新的 current。③ restart 请求对带标记的服务一律拒绝，通知指向 foreman start，不改动任何东西。④ 自动部署与 Reconcile 早已见标记即跳过（D-208），不变；foremand 不可停止，不受影响。不引入新依赖。"
+    enforced_by: "test:deploy-respects-owner-stop"
+    status: active
+    # end D-212

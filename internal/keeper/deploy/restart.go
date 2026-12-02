@@ -25,6 +25,10 @@ func (d *Deployer) Restart(ctx context.Context, s *services.Service) Result {
 		d.notify("服务 "+s.Name+" 重启失败（未重启）："+format, a...)
 		return res
 	}
+	if spec(s).OwnerStopped() { // D-212
+		res.Detail = "服务由 owner 停止"
+		return fail("服务由 owner 停止；foreman start %s 启动", s.Name)
+	}
 	if cur == "" {
 		res.Detail = "没有已部署的版本"
 		return fail("没有已部署的版本；先执行 foreman deploy %s", s.Name)

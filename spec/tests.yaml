@@ -91,6 +91,7 @@ tests:
 - {"name":"test:deploy-drain-gives-up-at-deadline","covers":["D-140"]}
 - {"name":"test:deploy-drain-over-http","covers":["D-140"]}
 - {"name":"test:deploy-drain-resumed-without-switch","covers":["D-140"]}
+- {"name":"test:deploy-respects-owner-stop","covers":["D-212"]}
 - {"name":"test:derived-phase-total","covers":["D-054"]}
 - {"name":"test:detached-session-keeps-warm-version-leased","covers":["D-178"]}
 - {"name":"test:digest-lists-technical-holds","covers":["D-144"]}
