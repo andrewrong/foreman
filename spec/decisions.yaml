@@ -1356,3 +1356,9 @@ decisions:
     enforced_by: "test:config-reload-clears-stale-rejection；test:config-reload-surfaces-record-failure"
     status: active
     # end D-207
+  - id: D-208
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：optdesk-serve 迁到 keeper 后，回滚需手写 run/stopped 并手动发 SIGTERM）D-208 补充 D-136（keeper）、D-140（foremand 由 keeper 保活）与 D-161（owner 命令经 keeper 收件箱），不改其余；被引用的条目不写 amends 字段。① foreman stop <服务>：CLI 向 keeper 收件箱写 stop 请求（deploy.Request.Stop）；keeper 先写该服务的 owner 停止标记（supervise.Spec.StoppedMarker，即 run/stopped），再停进程组（SIGTERM，stop_grace 后 SIGKILL），通知 owner；Reconcile 与自动部署见标记即跳过，所以不会被拉起。② foreman start <服务>：写 start 请求；keeper 移除标记，服务没有在运行且已有部署版本则立即启动，否则通知原因。③ foreman 自身（foremand）不可停止：CLI 与 keeper 两侧都拒绝并提示用 foreman restart，因为 keeper 的职责是让它一直运行（D-140）。④ 未声明的服务拒绝。⑤ foreman status 的 keeper 段对带标记的服务显示“已停止（owner）”。输出与通知均为中文。不引入新依赖。"
+    enforced_by: "test:stop-start-service-through-keeper；test:stop-refuses-foreman；test:stop-command-queues-keeper-stop"
+    status: active
+    # end D-208

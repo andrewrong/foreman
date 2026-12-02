@@ -37,10 +37,10 @@ type command func(args []string, stdout, stderr io.Writer) int
 func commands() map[string]command {
 	return map[string]command{"version": runVersion, "daemon": runDaemon, "status": runStatus,
 		"resume": runResume, "cancel": runCancel, "resume-all": runResumeAll, "req": runReq, "onboard": runOnboard,
-		"keeper": runKeeper, "deploy": runDeploy, "restart": runRestart, "result": runResult, "runs": runRuns}
+		"keeper": runKeeper, "deploy": runDeploy, "restart": runRestart, "stop": runStop, "start": runStart, "result": runResult, "runs": runRuns}
 }
 
-const usage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | keeper | deploy <service> [commit] | restart [service] | result check <result.json> | runs waste [--since 24h] | runs time <req>"
+const usage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | keeper | deploy <service> [commit] | restart [service] | stop <service> | start <service> | result check <result.json> | runs waste [--since 24h] | runs time <req>"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
@@ -161,6 +161,34 @@ func runRestart(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintf(stdout, "已提交 %s 的重启请求：keeper 会先让它排空、做完手头的 Run，再重启并检查健康；结果见 foreman status 或 keeper 的输出\n", service)
+	return 0
+}
+
+// runStop and runStart are `foreman stop|start <service>` (D-208): the owner
+// stops a keeper-managed service until start, or brings it back.
+func runStop(args []string, stdout, stderr io.Writer) int {
+	return runLifecycle("stop", RequestStop, "停止", args, stdout, stderr)
+}
+
+func runStart(args []string, stdout, stderr io.Writer) int {
+	return runLifecycle("start", RequestStart, "启动", args, stdout, stderr)
+}
+
+func runLifecycle(name string, req func(home, service string) error, verb string, args []string, stdout, stderr io.Writer) int {
+	if len(args) != 1 || args[0] == "" {
+		fmt.Fprintf(stderr, "usage: foreman %s <service>\n", name)
+		return 2
+	}
+	home := os.Getenv("FOREMAN_HOME")
+	if home == "" {
+		fmt.Fprintf(stderr, "foreman %s: FOREMAN_HOME is not set\n", name)
+		return 1
+	}
+	if err := req(home, args[0]); err != nil {
+		fmt.Fprintf(stderr, "foreman %s: %v\n", name, err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "已提交 %s 的%s请求；结果见 foreman status 或 keeper 的输出\n", args[0], verb)
 	return 0
 }
 

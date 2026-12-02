@@ -80,6 +80,31 @@ func RequestRestart(home, service string) error {
 	return deploy.Enqueue(home, deploy.Request{Service: service, Manual: true, Restart: true})
 }
 
+// RequestStop and RequestStart are `foreman stop|start <service>` (D-208):
+// the keeper writes or removes the owner's stop marker and stops or starts
+// the process. foremand itself cannot be stopped.
+func RequestStop(home, service string) error {
+	if service == deploy.SelfName {
+		return fmt.Errorf("不能停止 %s：keeper 的职责就是让它一直运行；要重启请用 foreman restart", service)
+	}
+	return requestLifecycle(home, deploy.Request{Service: service, Manual: true, Stop: true})
+}
+
+func RequestStart(home, service string) error {
+	return requestLifecycle(home, deploy.Request{Service: service, Manual: true, Start: true})
+}
+
+func requestLifecycle(home string, r deploy.Request) error {
+	all, err := loadKeeperServices(home)
+	if err != nil {
+		return err
+	}
+	if all[r.Service] == nil {
+		return fmt.Errorf("no service %q declared in config/services.toml", r.Service)
+	}
+	return deploy.Enqueue(home, r)
+}
+
 // RunKeeper is `foreman keeper`: one keeper per home (run/keeper.lock) that
 // supervises foremand and the declared services until ctx is done. Children
 // keep running when it exits and are adopted by the next keeper.
