@@ -287,6 +287,7 @@ tests:
 - {"name":"test:pr-body-must-match","covers":["D-100"]}
 - {"name":"test:pr-body-updated-on-open-pr","covers":["D-137"]}
 - {"name":"test:prepush-refuses-untested-commit","covers":["D-115","D-118"]}
+- {"name":"test:prepush-scan-skips-known-commits","covers":["D-203"]}
 - {"name":"test:priority-aging-raises-p2-p3-up-to-p1","covers":["D-187"]}
 - {"name":"test:privacy-repeat-asks-owner","covers":["D-160","state-machine:S50d"]}
 - {"name":"test:privacy-repeat-restated-to-coder","covers":["D-160"]}
