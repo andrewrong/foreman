@@ -381,3 +381,18 @@ func TestBlueprintCleanupAfterMergedAndDeadlinePersisted(t *testing.T) {
 		t.Errorf("calls %q, want only the done requirement's repo", got)
 	}
 }
+
+func TestBlueprintCleanupWaitsForMachineDone(t *testing.T) {
+	t.Parallel()
+	e := newBPEnv(t)
+	ctx := context.Background()
+	e.req("R-merging", "")
+	// A blueprint requirement stores status submitted; its PR is merged but
+	// the machine has not reached done (B70): the repo must stay.
+	e.exec(`UPDATE requirements SET status = 'submitted', session_repo = '/s/R-merging', session_repo_state = 'active' WHERE id = 'R-merging'`)
+	e.exec(`INSERT INTO pull_requests (req_id, number, head_branch, state) VALUES ('R-merging', 1, 'foreman/R-merging', 'merged')`)
+	c := &recCleaner{}
+	if CleanMerged(ctx, e.stores.Work, func(string) Cleaner { return c }, func(f string, a ...any) { t.Logf(f, a...) }, 10) {
+		t.Errorf("cleaned early: %v", c.calls)
+	}
+}
