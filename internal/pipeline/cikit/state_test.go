@@ -3,6 +3,7 @@ package cikit
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -148,5 +149,46 @@ func TestCiKitFirstRun(t *testing.T) {
 	obs("R-6", fail("build"))
 	if len(e.sent) != 2 {
 		t.Fatalf("failures older than the window do not add up: %v", e.sent)
+	}
+}
+
+// test:ci-kit-reminder-short-no-retry (D-192): many gaps give a short reminder
+// with a "…还有 N 处" tail; a send that fails is not retried on the next tick.
+func TestCiKitReminderShortNoRetry(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	var wf strings.Builder
+	wf.WriteString("name: CI\non:\n  pull_request:\njobs:\n")
+	for i := 0; i < 300; i++ {
+		fmt.Fprintf(&wf, "  job%03d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make t%03d\n", i, i)
+	}
+	e.files = map[string]string{"ci.yml": wf.String()}
+	tries := 0
+	e.k.Notify = func(_ context.Context, s string) error {
+		tries++
+		if len([]rune(s)) > 1500 {
+			t.Errorf("reminder has %d chars", len([]rune(s)))
+		}
+		if !strings.Contains(s, "还有 292 处") || !strings.Contains(s, "300 处缺口") {
+			t.Errorf("summary lacks count or tail: %q", s)
+		}
+		return errors.New("bad request, Bad Request: message is too long")
+	}
+	if err := e.k.Tick(ctx, e.src()); err == nil {
+		t.Fatal("the failed send is not reported")
+	}
+	for i := 0; i < 3; i++ {
+		e.clk.Advance(2 * time.Hour)
+		if err := e.k.Tick(ctx, e.src()); err != nil {
+			t.Fatalf("retried: %v", err)
+		}
+	}
+	if tries != 1 {
+		t.Fatalf("%d send attempts within a day, want 1", tries)
+	}
+	e.clk.Advance(25 * time.Hour)
+	_ = e.k.Tick(ctx, e.src())
+	if tries != 2 {
+		t.Fatalf("%d attempts a day later, want 2", tries)
 	}
 }
