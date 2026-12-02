@@ -174,7 +174,7 @@ func (s Store) askRow(ctx context.Context, a Ask, stamp string, parts int) error
 func (s Store) Notices(ctx context.Context) ([]Notice, error) {
 	var out []Notice
 	err := s.DB.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id, kind, req_id, subject, message, parts_sent FROM notify_queue
+		rows, err := tx.QueryContext(ctx, `SELECT id, kind, COALESCE(req_id, ''), subject, message, parts_sent FROM notify_queue
 			WHERE sent_at IS NULL AND failed_at IS NULL AND kind <> 'ask'
 			AND NOT (kind = 'notify' AND EXISTS (SELECT 1 FROM v_open_asks a
 				WHERE a.req_id = notify_queue.req_id AND a.h_item IN `+model.DevHoldsSQL()+`))
