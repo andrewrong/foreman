@@ -75,6 +75,7 @@ var keyTable = []keyRow{
 	{"repo_path", "projects/<p>.toml", "path", "owner", "CF-01", ""},
 	{"github_repo", "projects/<p>.toml", "string", "owner", "CF-01", ""},
 	{"default_branch", "projects/<p>.toml", "string", "owner", "CF-01", ""},
+	{"target_branch", "projects/<p>.toml", "string", "unset", "D-205", ""},
 	{"l0", "projects/<p>.toml", "argv_list", "owner", "CF-01", ""},
 	{"profile", "projects/<p>.toml", "table_list", "unset", "D-135", ""},
 	{"ci", "projects/<p>.toml", "table_list", "unset", "D-167", ""},

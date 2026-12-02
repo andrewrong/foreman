@@ -465,6 +465,8 @@ tests:
 - {"name":"test:strict-fake-refuses-telegram-violations","covers":["D-199"]}
 - {"name":"test:systemic-failure-notified-once","covers":["D-141"]}
 - {"name":"test:systemic-notice-names-real-conflict","covers":["D-197"]}
+- {"name":"test:target-branch-conflict-parent-is-target","covers":["D-205"]}
+- {"name":"test:target-branch-starts-and-opens-pr-on-target","covers":["D-205"]}
 - {"name":"test:telegram-ask-compact","covers":["D-134"]}
 - {"name":"test:telegram-callback-data-limit","covers":["D-199"]}
 - {"name":"test:telegram-daemon-boundary","covers":["D-199"]}

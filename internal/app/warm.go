@@ -19,7 +19,7 @@ func warmBad(format string, args ...any) recover.Check {
 }
 
 func (a *Project) warmIfAdvanced(ctx context.Context, cfg Config) (recover.Check, bool) {
-	def, err := a.Mirror.DefaultBranch(ctx)
+	def, err := a.Mirror.TargetBranch(ctx)
 	if err != nil {
 		return warmBad("default branch: %v", err), true
 	}

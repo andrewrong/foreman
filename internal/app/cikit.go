@@ -48,7 +48,7 @@ func (a *App) ciSource(cfg Config, name string, repo ops.Repo, m *session.Mirror
 	call := ops.Call{Priority: gate.P1, Caller: gate.Caller{Project: name, Role: "foreman"}}
 	return cikit.Source{Project: name, Cfg: cfg.CILive(name), Profiles: cfg.Profiles,
 		Workflows: func(ctx context.Context) (map[string]string, error) {
-			branch, err := m.DefaultBranch(ctx)
+			branch, err := m.TargetBranch(ctx)
 			if err != nil {
 				return nil, err
 			}

@@ -281,7 +281,22 @@ func NewScenarioSeeded(t *testing.T, seedFn func(*testing.T, *app.App, clock.Clo
 // the daemon is composed (tune may be nil).
 func NewScenarioTuned(t *testing.T, seedFn func(*testing.T, *app.App, clock.Clock), tune func(*app.Config)) *Scenario {
 	t.Helper()
+	return newScenario(t, seedFn, tune, "")
+}
+
+// NewScenarioTarget is NewScenario for a project whose target_branch is
+// target, a branch that differs from the default branch (D-205).
+func NewScenarioTarget(t *testing.T, target string) *Scenario {
+	t.Helper()
+	return newScenario(t, Seed, nil, target)
+}
+
+func newScenario(t *testing.T, seedFn func(*testing.T, *app.App, clock.Clock), tune func(*app.Config), target string) *Scenario {
+	t.Helper()
 	f := NewFixture(t)
+	if target != "" {
+		f.DivergeTarget(target)
+	}
 	s := &Scenario{T: t, F: f, Clk: clock.NewFake(time.Unix(1_800_000_000, 0)), Q: NewScriptQueue(t)}
 	gh, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
 	s.Gh = gh

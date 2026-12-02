@@ -36,7 +36,7 @@ type Dir struct {
 // mirror; "origin" is re-pointed at the real remote URL, which is the only
 // push destination. Identity is the commit identity for squash/rebase.
 func Init(ctx context.Context, r *git.Runner, m *session.Mirror, path string, id git.Identity) (*Dir, error) {
-	def, err := m.DefaultBranch(ctx)
+	def, err := m.TargetBranch(ctx)
 	if err != nil {
 		return nil, err
 	}

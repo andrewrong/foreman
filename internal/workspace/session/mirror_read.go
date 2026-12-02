@@ -11,9 +11,10 @@ import (
 // Reading the default branch of the mirror without a checkout (onboarding,
 // D-135): its head, its tracked files and one blob.
 
-// DefaultHead is the commit of the mirror's default branch.
+// DefaultHead is the commit of the mirror's target branch (D-205; the default
+// branch unless target_branch is set).
 func (m *Mirror) DefaultHead(ctx context.Context) (string, error) {
-	branch, err := m.DefaultBranch(ctx)
+	branch, err := m.TargetBranch(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -26,7 +27,7 @@ func (m *Mirror) WorkBranch(ctx context.Context, tracked string) (string, error)
 	if tracked != "" {
 		return tracked, nil
 	}
-	return m.DefaultBranch(ctx)
+	return m.TargetBranch(ctx)
 }
 
 // TreeFiles lists the files of commit sha (slash-separated, repository-relative).

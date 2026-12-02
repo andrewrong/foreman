@@ -55,6 +55,8 @@ type Fixture struct {
 	Scripts map[api.Role]string
 	GoBin   string
 	Work    string // the seed working tree: pushes to main come from here
+	// Target is the project's target_branch (D-205); empty: main, the default.
+	Target string
 }
 
 func (f *Fixture) Must(_ string, err error) {
@@ -74,10 +76,10 @@ func (f *Fixture) RemoteSHA(ref string) string {
 }
 
 func (f *Fixture) Config(clk clock.Clock, ghURL string, on func(string, state.Event, state.Outcome)) app.Config {
-	SeedWarmCache(f.T, f.Home, "p", f.RemoteSHA("refs/heads/main"))
+	SeedWarmCache(f.T, f.Home, "p", f.RemoteSHA("refs/heads/"+f.TargetName()))
 	return app.Config{
 		Home: f.Home, Project: "p", Remote: f.Remote, Repo: ops.Repo{Owner: "acme", Name: "widgets"},
-		GitHubBase: ghURL, GitHubToken: "test-token", Clock: clk, Harness: "scripted",
+		TargetBranch: f.Target, GitHubBase: ghURL, GitHubToken: "test-token", Clock: clk, Harness: "scripted",
 		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
 		Models:     map[string]string{"coder": "scripted", "reviewer": "scripted"},
 		Scripts:    f.Scripts, Path: filepath.Dir(f.GoBin) + ":" + wsgit.SystemPath(),

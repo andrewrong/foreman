@@ -215,6 +215,7 @@ type Project struct {
 	RepoPath      string     `toml:"repo_path"`   // CF-01
 	GitHubRepo    string     `toml:"github_repo"` // owner/name
 	DefaultBranch string     `toml:"default_branch"`
+	TargetBranch  string     `toml:"target_branch"` // D-205
 	Services      []Service  `toml:"service"`
 	Databases     []Database `toml:"database"`
 	PIIMask       []string   `toml:"pii_mask"`   // regular expressions

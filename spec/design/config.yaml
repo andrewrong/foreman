@@ -12,7 +12,7 @@ schema: foreman.config-split/1
 
 config:   # owner 直接改
   - id: CF-01
-    item: "项目列表与项目声明：仓库路径、默认分支、服务、日志位置、数据库、PII 掩码、L0 命令"
+    item: "项目列表与项目声明：仓库路径、默认分支、目标分支 target_branch（可选，缺省=默认分支；PR base、冲突父分支、需求分支起点，D-205）、服务、日志位置、数据库、PII 掩码、L0 命令"
     file: projects/<p>.toml
   - id: CF-02
     item: "每个角色的模型、effort、token 上限、超时"
@@ -155,6 +155,7 @@ keys:
   - { key: repo_path,                                 file: projects/<p>.toml, type: path,   default: "owner", source: CF-01 }
   - { key: github_repo,                               file: projects/<p>.toml, type: string, default: "owner", source: CF-01 }
   - { key: default_branch,                            file: projects/<p>.toml, type: string, default: "owner", source: CF-01 }
+  - { key: target_branch,                             file: projects/<p>.toml, type: string, default: "unset", source: D-205 }
   - { key: l0,                                        file: projects/<p>.toml, type: argv_list, default: "owner", source: CF-01, note: "tracking_only 项目不需要" }
   - { key: profile,                                   file: projects/<p>.toml, type: table_list, default: "unset", source: D-135, note: "[profile.<lang>] 表（go、typescript、python）：l0 与 full（argv 列表）替换该语言 profile 的命令，空列表 = 关闭该语言的这组命令；顶层 l0 等价于 [profile.go] l0，二者不可同时给；roots（只跑这些根目录）与 exclude_roots（不跑这些根目录）为仓库相对的根目录列表（D-201）" }
   - { key: ci,                                        file: projects/<p>.toml, type: table_list, default: "unset", source: D-167, note: "[[ci]] 表：项目 CI 在 PR 上跑的每一项检查（name）及 L0 如何覆盖它：l0（argv，foreman 在每次 L0 里于检出根目录运行，可含 {base_sha}）、same_as（语言 L0 已运行的同一条命令）、waive（L0 不跑的原因）三选一；都没有即未覆盖，status 报告；D-192 增加：waive_until（YYYY-MM-DD，可选，须与 waive 同用；不写即永久有效，原因必填；写了则过期即缺口）与 workflow/job/step（对应 .github/workflows 的文件、job id、步骤；只写 job 即覆盖整个 job）；没有 [[ci]] 时 status 显示 CI 覆盖未启用" }

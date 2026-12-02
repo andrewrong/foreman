@@ -46,6 +46,9 @@ type Config struct {
 	// default_branch (CF-01). RepoPath is the owner's checkout, which foremand
 	// never touches; DefaultBranch, when set, must match the mirror's.
 	RepoPath, DefaultBranch string
+	// TargetBranch is target_branch (D-205): the PR base, the conflict parent and
+	// the requirement branch start point; empty means the mirror default branch.
+	TargetBranch string
 
 	GitHubBase  string // API base URL; empty means api.github.com
 	GitHubToken string // read by the secrets module in the daemon (D-026)
@@ -227,6 +230,25 @@ func NewGate(o gate.Options) (*gate.Gate, error) {
 		return nil, errors.New("compose: gate needs the daemon's ledger (RC-2); refusing the in-memory fallback")
 	}
 	return gate.New(o), nil
+}
+
+// useTarget applies the project's target_branch (D-205) to the mirror and
+// refuses one the remote does not have (after one fetch, for a mirror cloned
+// before the branch existed).
+func useTarget(ctx context.Context, m *session.Mirror, target string) error {
+	m.UseTarget(target)
+	if target == "" {
+		return nil
+	}
+	if _, err := m.BranchSHA(ctx, target); err != nil {
+		if uerr := m.Update(ctx); uerr != nil {
+			return fmt.Errorf("compose: target_branch %q: %w", target, uerr)
+		}
+		if _, err := m.BranchSHA(ctx, target); err != nil {
+			return fmt.Errorf("compose: target_branch %q: %w", target, err)
+		}
+	}
+	return nil
 }
 
 // openMirror reuses the mirror of an earlier run after checking that it is a

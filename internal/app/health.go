@@ -107,7 +107,7 @@ func newHealthRunner(home, project string, p *Project, c stages.Check) func(cont
 // readyHead is projectHealth.head over the mirror: the default branch head
 // once the cache warm-up of that head is over (D-088), whatever its outcome.
 func (p *Project) readyHead(ctx context.Context) (string, bool, error) {
-	def, err := p.Mirror.DefaultBranch(ctx)
+	def, err := p.Mirror.TargetBranch(ctx)
 	if err != nil {
 		return "", false, err
 	}
