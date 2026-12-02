@@ -198,8 +198,20 @@ func TestKeeperPendingMigrationAsksOwner(t *testing.T) {
 	if CurrentSHA(s) != "" {
 		t.Fatal("switched over a pending migration")
 	}
-	// The owner ran the migration and says deploy: the check is the owner's now.
-	owner.set(func() { owner.answers[asks[0].ID] = "deploy" })
+	// The owner says "recheck" before running the migration: the check still fails, nothing switches.
+	owner.set(func() { owner.answers[asks[0].ID] = "recheck" })
+	r.clk.Advance(time.Minute) // the owner taps later than the question was asked
+	for range 2 {
+		if err := k.Poll(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if CurrentSHA(s) != "" || len(owner.asked()) != 2 {
+		t.Fatalf("current %q, asks %d: an answer must not replace the check (D-227)", CurrentSHA(s), len(owner.asked()))
+	}
+	// The migration ran (the check passes now) and the owner rechecks.
+	s.MigrateCheck = []string{"true"}
+	owner.set(func() { owner.answers[owner.asks[1].ID] = "recheck" })
 	if err := k.Poll(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +225,7 @@ func TestKeeperPendingMigrationAsksOwner(t *testing.T) {
 	if err := k.Poll(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if CurrentSHA(s) != next || len(owner.asked()) != 1 {
+	if CurrentSHA(s) != next || len(owner.asked()) != 2 {
 		t.Fatalf("current %q, asks %d", CurrentSHA(s), len(owner.asked()))
 	}
 }

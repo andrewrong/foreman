@@ -135,7 +135,7 @@ func TestKeeperMigrateCheckVerifiesAfterMigrate(t *testing.T) {
 	})
 	r.commit("ok")
 	res := one(t, r.dep.Deploy(context.Background(), []*services.Service{s}, "", true))
-	if res.Result != ResultFailed || !strings.Contains(res.Detail, "迁移后检查未通过") || res.Hold || CurrentSHA(s) != "" {
+	if res.Result != ResultFailed || !strings.Contains(res.Detail, "迁移后检查未通过") || !res.Hold || CurrentSHA(s) != "" {
 		t.Fatalf("%+v", res)
 	}
 }
