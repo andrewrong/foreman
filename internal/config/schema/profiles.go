@@ -95,7 +95,7 @@ func LoadEmbedded() ([]model.Profile, error) { return LoadProfiles(profiles.FS) 
 func ProfileOverrides(p Project) map[string]model.ProfileOverride {
 	out := map[string]model.ProfileOverride{}
 	for lang, t := range p.Profile {
-		out[lang] = model.ProfileOverride{L0: t.L0, Full: t.Full}
+		out[lang] = model.ProfileOverride{L0: t.L0, Full: t.Full, Roots: t.Roots, ExcludeRoots: t.ExcludeRoots}
 	}
 	var wide [][]string
 	for _, c := range p.CI {

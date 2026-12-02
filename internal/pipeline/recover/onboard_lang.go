@@ -212,10 +212,12 @@ type LangProbe struct {
 	// failed, by language.
 	CacheWarm func(name string) bool
 	WarmNotes func() map[string]string
-	// GoBase is the go verdict of the project health check (D-104); Base runs
-	// the whole-project L0 of any other language on sha (mise is the tools
-	// mise.toml declares). false: no verdict.
-	GoBase func() (model.LangBase, bool)
+	// GoBase is the go verdict of the project health check (D-104) for sha
+	// only: a verdict of another head, or of other settings, is no verdict
+	// (D-201). Base runs the whole-project L0 of a language on sha (mise is
+	// the tools mise.toml declares), which is also go's answer when GoBase has
+	// none. false: no verdict.
+	GoBase func(sha string) (model.LangBase, bool)
 	Base   func(ctx context.Context, sha string, p model.Profile, mise map[string]bool) (model.LangBase, bool)
 }
 
@@ -298,9 +300,11 @@ func (p LangProbe) baseState(ctx context.Context, sha string, f LangFacts) map[s
 	for _, l := range f.Det.Langs() {
 		var b model.LangBase
 		var ok bool
-		if pr, _ := model.ProfileByLang(p.Profiles, l); l == "go" && p.GoBase != nil {
-			b, ok = p.GoBase()
-		} else if l != "go" && p.Base != nil {
+		pr, _ := model.ProfileByLang(p.Profiles, l)
+		if l == "go" && p.GoBase != nil {
+			b, ok = p.GoBase(sha)
+		}
+		if !ok && p.Base != nil {
 			b, ok = p.Base(ctx, sha, pr, f.Mise)
 		}
 		if ok {

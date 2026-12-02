@@ -267,6 +267,10 @@ type CICheck struct {
 type ProfileTable struct {
 	L0   *[][]string `toml:"l0"`
 	Full *[][]string `toml:"full"`
+	// Roots limits the language to these root directories and ExcludeRoots
+	// removes roots (repository-relative, D-201); the L0 and the base run skip the rest.
+	Roots        []string `toml:"roots"`
+	ExcludeRoots []string `toml:"exclude_roots"`
 }
 
 // TermsFile is the global sensitive-terms list inside Dir (CF-13).

@@ -58,6 +58,9 @@ const ProjectWide = "*"
 type ProfileOverride struct {
 	L0   *[][]string
 	Full *[][]string
+	// Roots, when non-empty, limits the language to these root directories
+	// (repository-relative); ExcludeRoots drops roots from it (D-201).
+	Roots, ExcludeRoots []string
 }
 
 // LangBase is the base L0 of one language (OB-13).

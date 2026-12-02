@@ -179,12 +179,17 @@ func baseRequest(cfg Config, p *Project, sha string, lp model.Profile, mise map[
 	return stagecheck.BaseRequest{Head: sha, Home: cfg.Home, Project: p.ProjectID, Profile: lp, Override: p.override, Mise: mise}
 }
 
-// goBase is the go verdict of OB-13: the latest project health record (D-104).
-func (p *Project) goBase() (model.LangBase, bool) {
-	if p.health == nil || p.health.Last() == nil {
+// goBase is the go verdict of OB-13: the latest project health record (D-104),
+// but only when it is of head sha under the current settings; an older record
+// (a healthy project is re-checked once a day) says nothing about sha (D-201).
+func (p *Project) goBase(sha string) (model.LangBase, bool) {
+	if p.health == nil {
 		return model.LangBase{}, false
 	}
-	r := p.health.Last()
+	r, ok := p.health.RecordAt(sha)
+	if !ok {
+		return model.LangBase{}, false
+	}
 	return model.LangBase{OK: r.OK, Detail: "项目体检在 " + short12(r.Head) + " " + strings.Join(r.Command, " ")}, true
 }
 

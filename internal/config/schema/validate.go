@@ -2,6 +2,7 @@ package schema
 
 import (
 	"fmt"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -305,6 +306,13 @@ func (c *checker) profileTables(p *Project) {
 			for i, argv := range *set {
 				if len(argv) == 0 || argv[0] == "" {
 					c.bad(fmt.Sprintf("profile.%s.%s[%d]", lang, name, i), "argv must have a program")
+				}
+			}
+		}
+		for name, dirs := range map[string][]string{"roots": t.Roots, "exclude_roots": t.ExcludeRoots} {
+			for i, d := range dirs {
+				if d == "" || path.IsAbs(d) || path.Clean(d) != d || d == ".." || strings.HasPrefix(d, "../") {
+					c.bad(fmt.Sprintf("profile.%s.%s[%d]", lang, name, i), "must be a clean repository-relative directory (\".\" is the repository root), got %q", d)
 				}
 			}
 		}

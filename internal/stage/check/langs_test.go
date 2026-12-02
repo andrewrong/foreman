@@ -133,6 +133,40 @@ func TestL0SkipsLanguageWithoutMiseTools(t *testing.T) {
 	mustHave(t, log, "own dir=pyside args=a.py")
 }
 
+// test:l0-excluded-root-runs-nothing (D-201): a root the project leaves out
+// with [profile.<lang>] exclude_roots (or does not list in roots) gets no
+// command, even when the step changed its files; the other roots of the same
+// language still run.
+func TestL0ExcludedRootRunsNothing(t *testing.T) {
+	t.Parallel()
+	seed := func() map[string]string {
+		s := seedMultiLang()
+		s["tools/golden/pyproject.toml"] = "[project]\nname = \"g\"\n"
+		s["tools/golden/g.py"] = "x = 1\n"
+		return s
+	}
+	change := map[string]string{"pyside/a.py": "x = 2\n", "tools/golden/g.py": "x = 2\n"}
+	own := [][]string{{"sh", "-c", `echo "own dir=$(basename "$PWD") args=$*"`, "sh", "{files}"}}
+	for name, ov := range map[string]model.ProfileOverride{
+		"exclude_roots": {L0: &own, ExcludeRoots: []string{"tools/golden"}},
+		"roots":         {L0: &own, Roots: []string{"pyside"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorldSeeded(t, nil, seed())
+			log := l0Log(t, w, map[string]model.ProfileOverride{"python": ov}, nil, change)
+			mustHave(t, log, "# l0 python pyside: 1 changed file(s)", "own dir=pyside args=a.py")
+			mustNot(t, log, "tools/golden", "dir=golden", "g.py")
+		})
+	}
+	t.Run("not excluded", func(t *testing.T) {
+		t.Parallel()
+		w := newWorldSeeded(t, nil, seed())
+		log := l0Log(t, w, map[string]model.ProfileOverride{"python": {L0: &own}}, nil, change)
+		mustHave(t, log, "own dir=pyside args=a.py", "own dir=golden args=g.py")
+	})
+}
+
 // Changes to a full_on file of the root, or to a file matching the project's
 // l0_full_on, make the language run its full commands.
 func TestL0FullOnRunsFullCommands(t *testing.T) {
