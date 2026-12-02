@@ -98,3 +98,30 @@ func argv(a []string) string {
 	}
 	return "[" + strings.Join(q, ", ") + "]"
 }
+
+// maxSummaryJobs bounds how many jobs the short reminder names.
+const maxSummaryJobs = 8
+
+// Summary is the short owner message of the daily reminder: the number of
+// gaps and which workflow/job, at most maxSummaryJobs of them with a "…还有 N
+// 处" tail, and where the full list with the [[ci]] snippets is printed. It
+// stays far below Telegram's 4096-character limit however many gaps exist.
+func (r Report) Summary(project string) string {
+	total := r.Count()
+	var b strings.Builder
+	fmt.Fprintf(&b, "项目 %s 的 CI 检查还有 %d 处缺口（每天提醒一次，不影响接需求）：", project, total)
+	shown := 0
+	for _, g := range r.Gaps {
+		if shown >= maxSummaryJobs {
+			break
+		}
+		n := max(1, len(g.Steps))
+		fmt.Fprintf(&b, "\n  - %s 的 job %s", trunc(g.Job.File, 80), trunc(g.Job.ID, 80))
+		shown += n
+	}
+	if rest := total - shown; rest > 0 && len(r.Gaps) > 0 {
+		fmt.Fprintf(&b, "\n  …还有 %d 处", rest)
+	}
+	fmt.Fprintf(&b, "\n完整清单和可贴进 toml 的 [[ci]]：在服务器上运行 foreman onboard %s（看 OB-19）", project)
+	return b.String()
+}

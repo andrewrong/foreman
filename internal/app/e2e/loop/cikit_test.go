@@ -2,6 +2,8 @@ package loop
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,15 +25,27 @@ const (
 
 // ciChat records what the CI kit sends to the owner.
 type ciChat struct {
-	mu   sync.Mutex
-	sent []string
+	mu    sync.Mutex
+	sent  []string
+	fail  bool // refuse every send like Telegram's "message is too long"
+	tries int
 }
 
 func (c *ciChat) send(_ context.Context, text string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.tries++
+	if c.fail {
+		return errors.New("bad request, Bad Request: message is too long")
+	}
 	c.sent = append(c.sent, text)
 	return nil
+}
+
+func (c *ciChat) attempts() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.tries
 }
 
 func (c *ciChat) all() []string {
@@ -232,6 +246,52 @@ func TestCiKitDaemonReadFailureDoesNotBlockRequirement(t *testing.T) {
 	}
 	if w.reads() < 2 {
 		t.Errorf("only %d workflow reads happened, the kit did not retry", w.reads())
+	}
+	sv.stop()
+}
+
+// test:ci-kit-reminder-short-no-retry (D-192): a project with very many CI
+// gaps gets a short reminder (far below Telegram's 4096 characters) that names
+// where the full list is, and a reminder the chat refuses is attempted once
+// that day, not on every tick.
+func TestCiKitReminderShortNoRetry(t *testing.T) {
+	t.Parallel()
+	var wf strings.Builder
+	wf.WriteString("name: CI\non:\n  pull_request:\njobs:\n")
+	for i := 0; i < 120; i++ {
+		fmt.Fprintf(&wf, "  job%03d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make target%03d\n", i, i)
+	}
+	w := newCIWorld(t, noSeed)
+	w.Gh.Set(func() { w.Gh.Workflows = map[string]string{"ci.yml": wf.String()} })
+	sv := serve(t, w.App, w.Cfg, w.Clk, time.Hour, nil)
+	<-sv.ticks
+	got := w.chat.all()
+	if len(got) != 1 {
+		t.Fatalf("first tick sent %d messages, want one reminder", len(got))
+	}
+	if n := len([]rune(got[0])); n > 1500 || !strings.Contains(got[0], "还有 ") || !strings.Contains(got[0], "foreman onboard p") {
+		t.Fatalf("reminder of %d chars lacks the tail or the command: %q", n, got[0])
+	}
+	sv.stop()
+
+	w2 := newCIWorld(t, noSeed)
+	w2.chat.fail = true
+	w2.Gh.Set(func() { w2.Gh.Workflows = map[string]string{"ci.yml": wf.String()} })
+	sv = serve(t, w2.App, w2.Cfg, w2.Clk, time.Hour, nil)
+	<-sv.ticks
+	first := w2.chat.attempts()
+	if first != 1 {
+		t.Fatalf("first tick tried %d sends, want 1", first)
+	}
+	for i := 0; i < 5; i++ {
+		sv.step(time.Hour)
+	}
+	if n := w2.chat.attempts(); n != first {
+		t.Fatalf("a refused reminder was retried: %d attempts after 5 more ticks", n)
+	}
+	sv.step(24 * time.Hour)
+	if n := w2.chat.attempts(); n != first+1 {
+		t.Fatalf("a day later %d attempts, want %d", n, first+1)
 	}
 	sv.stop()
 }

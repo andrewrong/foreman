@@ -130,15 +130,17 @@ func (k *Kit) Tick(ctx context.Context, s Source) error {
 	}
 	next := row
 	next.found, next.checked = true, now
+	var sendErr error
 	if perr != nil {
 		if perr.Error() != row.parseErr {
 			msg := fmt.Sprintf("项目 %s：读不懂默认分支的 CI workflow 文件，CI 覆盖检查暂停（只通知，不阻断）：%s", s.Project, trunc(perr.Error(), 300))
-			if err := k.Notify(ctx, msg); err != nil {
-				return err
-			}
+			sendErr = k.Notify(ctx, msg) // told once even when the send fails
 		}
 		next.parseErr = perr.Error()
-		return k.save(ctx, s.Project, next)
+		if err := k.save(ctx, s.Project, next); err != nil {
+			return err
+		}
+		return sendErr
 	}
 	next.parseErr = ""
 	keys := Keys(rep.Jobs)
@@ -151,17 +153,21 @@ func (k *Kit) Tick(ctx context.Context, s Source) error {
 			msg += fmt.Sprintf("\n现在有 %d 处检查没有本地 L0，见下一条每日提醒或 foreman status。", rep.Count())
 		}
 		if err := k.Notify(ctx, msg); err != nil {
-			return err
+			sendErr = err // the new inventory is still saved: no retry loop
 		}
 	}
 	if rep.Count() > 0 && (next.reminded.IsZero() || now.Sub(next.reminded) >= RemindEvery) {
-		msg := fmt.Sprintf("项目 %s 的 CI 检查还有缺口（每天提醒一次，不影响接需求）：\n%s", s.Project, rep.Detail())
-		if err := k.Notify(ctx, msg); err != nil {
-			return err
-		}
+		// A failed send counts as attempted today: a message Telegram refuses
+		// (too long, bad request) must not be retried every tick.
 		next.reminded = now
+		if err := k.Notify(ctx, rep.Summary(s.Project)); err != nil {
+			sendErr = err
+		}
 	}
-	return k.save(ctx, s.Project, next)
+	if err := k.save(ctx, s.Project, next); err != nil {
+		return err
+	}
+	return sendErr
 }
 
 func diff(old, cur []string) (added, removed []string) {
