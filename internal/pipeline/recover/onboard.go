@@ -66,6 +66,10 @@ type ObTarget struct {
 	// OB-18 (D-135); base asks for the base L0 of every language too. Nil
 	// leaves those items unchecked.
 	Langs func(ctx context.Context, base bool) (LangFacts, error)
+	// CIGaps compares the project's [[ci]] with the CI workflow files of the
+	// default branch (OB-19, D-192): the text to show and how many gaps there
+	// are. Nil leaves OB-19 out.
+	CIGaps func(ctx context.Context) (detail string, gaps int, err error)
 	// Base is true for an explicit `foreman onboard`: the base L0 runs.
 	Base bool
 }
@@ -111,6 +115,9 @@ func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) 
 	}
 	st := &obState{baseline: base, at: o.Clock.Now()}
 	res = append(res, langItems(ctx, t, st)...)
+	if !t.Tracking && t.CIGaps != nil {
+		res = append(res, o.ciItem(ctx, t))
+	}
 	st.results = res
 	o.mu.Lock()
 	if o.state == nil {
@@ -118,7 +125,13 @@ func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) 
 	}
 	o.state[t.Project] = st
 	o.mu.Unlock()
-	return res, o.save(ctx, t.Project, st)
+	err := o.save(ctx, t.Project, st)
+	if len(failed(res)) == 0 {
+		if merr := o.markOnboarded(ctx, t.Project, st.at); err == nil {
+			err = merr
+		}
+	}
+	return res, err
 }
 
 // termsCheck is OB-4 and OB-5: the list exists (created from the template

@@ -46,6 +46,13 @@ func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.M
 			}
 			return a.Ops.WorkflowsRead(ctx, call, repo, branch)
 		},
+		CIGaps: func(ctx context.Context) (string, int, error) {
+			s, ok := a.ciSource(cfg, name, repo, m)
+			if !ok {
+				return "", 0, nil
+			}
+			return a.CIKit.Check(ctx, s)
+		},
 		Scan: func(ctx context.Context, terms []string) (privguard.Baseline, error) {
 			_ = m.Update(ctx) // best effort: without it the scan reads the mirror as it is
 			branch, err := m.DefaultBranch(ctx)

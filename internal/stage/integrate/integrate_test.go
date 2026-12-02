@@ -289,7 +289,7 @@ func TestIntegrateStagePushesCreatesPRAndPollsL1(t *testing.T) {
 	}
 	w.gh.checks = []ops.CheckRun{{ID: 1, Name: "unit", Status: "completed", Conclusion: "failure", HeadSHA: w.headSHA}}
 	res, err = Run(ctx, w.env, w.req(false, 7))
-	if err != nil || res.Event == nil || res.Event.Name != model.EventL1Fail || fmt.Sprint(res.Event.FailingTests) != "[unit]" {
+	if err != nil || res.Event == nil || res.Event.Name != model.EventL1Fail || fmt.Sprint(res.Event.FailingTests) != "[unit]" || fmt.Sprint(res.Event.FailedChecks) != "[unit]" { // FailedChecks: D-192, the names the CI kit matches
 		t.Fatalf("failure: %+v err %v", res, err)
 	}
 }

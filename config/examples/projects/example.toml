@@ -7,6 +7,36 @@ default_branch = "main"
 pii_mask = ['\b\d{11}\b']                  # regular expressions
 l0 = [["go", "vet", "./..."], ["go", "test", "./..."]]
 
+# Per-language command overrides (D-135): replace the language profile's L0
+# or full commands; an empty list switches that set off. (Set the top-level l0
+# above or [profile.go] l0, not both.)
+[profile.go]
+full = [["go", "vet", "./..."], ["go", "test", "./..."]]
+
+# CI coverage (D-167, D-192): one row per check the project's CI runs on a pull
+# request. Each row needs exactly one of l0 / same_as / waive. A row keyed by
+# workflow + job (+ step) covers that job or step; a row with only a name
+# matches a job or step by its name. A new project is not accepted until every
+# CI job is covered; for a running project gaps are reminded once a day.
+[[ci]]
+name = "build"
+workflow = "ci.yml"
+job = "build"
+l0 = ["go", "build", "./..."]               # run in every L0; {base_sha} is allowed
+
+[[ci]]
+name = "unit tests"
+workflow = "ci.yml"
+job = "test"
+same_as = ["go", "test", "./..."]           # already run by the language L0
+
+[[ci]]
+name = "e2e"
+workflow = "ci.yml"
+job = "e2e"
+waive = "needs docker"                      # why L0 does not run it
+waive_until = "2027-01-15"                  # optional; without it the waive holds until removed
+
 [[service]]
 name = "api"
 log_path = "/srv/example/logs/api.log"

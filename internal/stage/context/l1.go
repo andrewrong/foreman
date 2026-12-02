@@ -134,7 +134,7 @@ func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) 
 	if t := logTail(failed, logs); t != "" {
 		tail = t // redacted job log lines, headed by the job names
 	}
-	return L1Result{State: L1Fail, Event: &model.Event{Name: model.EventL1Fail, Head: r.Head, PR: r.PR, FailingTests: tests,
+	return L1Result{State: L1Fail, Event: &model.Event{Name: model.EventL1Fail, Head: r.Head, PR: r.PR, FailingTests: tests, FailedChecks: names,
 		LogTail: tail, CI: ciTiming(runs)}}, nil
 }
 

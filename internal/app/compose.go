@@ -19,6 +19,7 @@ import (
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/harness/api"
+	"github.com/andrewrong/foreman/internal/pipeline/cikit"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
@@ -122,6 +123,9 @@ type Config struct {
 	PRBodyAppend string
 	PRBodyCheck  []string
 	PRLive       func(project string) schema.PR
+	// CILive gives the project table in force, with its [[ci]] rows (D-192);
+	// nil in unit tests, which then leave the CI kit off.
+	CILive func(project string) schema.Project
 	// LocalBind is access.local_bind (D-103): sessions and L0 may bind
 	// loopback ports.
 	LocalBind bool
@@ -191,8 +195,12 @@ type App struct {
 	healthBusy atomic.Bool
 	// Onboard holds the results of the privacy onboarding checks (OB-4..OB-8);
 	// a project is served only while none failed. obTargets are what it checks.
-	Onboard     *recover.Onboarding
-	obTargets   map[string]recover.ObTarget
+	Onboard   *recover.Onboarding
+	obTargets map[string]recover.ObTarget
+	// CIKit is the CI coverage kit (D-192); ciSend and ciQuiet are its chat.
+	CIKit       *cikit.Kit
+	ciSend      func(ctx context.Context, text string) error
+	ciQuiet     func() bool
 	onboardBusy atomic.Bool
 	healthWG    sync.WaitGroup
 	// life is what /health and /lifecycle/* answer from (D-140).

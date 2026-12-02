@@ -65,6 +65,11 @@ type FakeGitHub struct {
 	// MergeFail answers the merge of the pull request from head branch with (status, message)
 	// when it returns a status above 0 (D-193: a permanent error only a person can fix).
 	MergeFail func(branch string) (int, string)
+	// Workflows are more files of .github/workflows besides the secret scan
+	// (nil: none); WorkflowFail, when set, is the HTTP status the directory
+	// listing answers (403 is a primary rate limit).
+	Workflows    map[string]string
+	WorkflowFail int
 
 	Pr          *ops.PR         // the first pull request (#7)
 	Others      map[int]*ops.PR // pull requests of other branches (#8, ...)
@@ -197,9 +202,9 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"core":    map[string]any{"limit": 5000, "remaining": 5000, "reset": 1_800_003_600},
 			"graphql": map[string]any{"limit": 5000, "remaining": 5000, "reset": 1_800_003_600}}})
 	case "GET " + base + "/contents/.github/workflows": // OB-7: the project scans for secrets
-		out([]map[string]any{{"name": "secrets.yml", "type": "file", "path": ".github/workflows/secrets.yml"}})
+		f.ListWorkflows(w, out)
 	case "GET " + base + "/contents/.github/workflows/secrets.yml":
-		out(map[string]any{"name": "secrets.yml", "type": "file", "encoding": "base64", "content": base64.StdEncoding.EncodeToString([]byte(secretScanWorkflow))})
+		f.WorkflowFile(out, "secrets.yml", secretScanWorkflow)
 	case "GET " + base + "/pulls":
 		f.ListPulls(w, out)
 	case "POST " + base + "/pulls":
@@ -262,8 +267,39 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		out(map[string]any{"workflow_runs": []ops.Run{{ID: 1, Status: "completed", Conclusion: f.BaseConclusion,
 			Event: "push", HeadBranch: "main"}}})
 	default:
+		if name, ok := strings.CutPrefix(r.URL.Path, base+"/contents/.github/workflows/"); ok && f.Workflows[name] != "" {
+			f.WorkflowFile(out, name, f.Workflows[name])
+			return
+		}
 		f.ServeOther(w, r, base, out)
 	}
+}
+
+// ListWorkflows serves the workflow directory: the secret scan and Workflows,
+// or the failure WorkflowFail asks for.
+func (f *FakeGitHub) ListWorkflows(w http.ResponseWriter, out func(any)) {
+	switch f.WorkflowFail {
+	case 0:
+	case http.StatusForbidden:
+		w.Header().Set("X-RateLimit-Remaining", "0")
+		w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(f.ResetUnix+3600, 10))
+		w.WriteHeader(f.WorkflowFail)
+		_, _ = w.Write([]byte(`{"message":"API rate limit exceeded"}`))
+		return
+	default:
+		w.WriteHeader(f.WorkflowFail)
+		_, _ = w.Write([]byte(`{"message":"workflow listing failed"}`))
+		return
+	}
+	list := []map[string]any{{"name": "secrets.yml", "type": "file", "path": ".github/workflows/secrets.yml"}}
+	for name := range f.Workflows {
+		list = append(list, map[string]any{"name": name, "type": "file", "path": ".github/workflows/" + name})
+	}
+	out(list)
+}
+
+func (f *FakeGitHub) WorkflowFile(out func(any), name, text string) {
+	out(map[string]any{"name": name, "type": "file", "encoding": "base64", "content": base64.StdEncoding.EncodeToString([]byte(text))})
 }
 
 func (f *FakeGitHub) Count(req string) int {

@@ -381,5 +381,25 @@ func (c *checker) ciChecks(ci []CICheck) {
 		if set > 1 {
 			c.bad(key, "set at most one of l0, same_as and waive")
 		}
+		c.ciKeys(key, e)
+	}
+}
+
+// ciKeys checks what D-192 added to a [[ci]] row: the workflow/job/step key
+// chain and the waive expiry (a date, and only on a waive).
+func (c *checker) ciKeys(key string, e CICheck) {
+	if e.Step != "" && e.Job == "" {
+		c.bad(key+".step", "needs job")
+	}
+	if e.Job != "" && e.Workflow == "" {
+		c.bad(key+".job", "needs workflow")
+	}
+	if e.WaiveUntil == "" {
+		return
+	}
+	if strings.TrimSpace(e.Waive) == "" {
+		c.bad(key+".waive_until", "needs a waive reason")
+	} else if _, err := time.Parse(time.DateOnly, e.WaiveUntil); err != nil {
+		c.bad(key+".waive_until", "must be a date like 2026-12-31")
 	}
 }
