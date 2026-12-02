@@ -24,12 +24,15 @@ const (
 	RoleRescuer   Role = "rescuer"
 	RoleDiagnoser Role = "diagnoser"
 	RoleImprover  Role = "improver"
+	// RoleNoter is the cheap model that proposes about anomalous run records
+	// (D-206). It creates no Run row.
+	RoleNoter Role = "noter"
 )
 
 // Valid reports whether r is a known role.
 func (r Role) Valid() bool {
 	switch r {
-	case RoleIntake, RolePlanner, RoleCoder, RoleReviewer, RoleRescuer, RoleDiagnoser, RoleImprover:
+	case RoleIntake, RolePlanner, RoleCoder, RoleReviewer, RoleRescuer, RoleDiagnoser, RoleImprover, RoleNoter:
 		return true
 	}
 	return false

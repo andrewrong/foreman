@@ -190,6 +190,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 		a.Projects, projects = append(a.Projects, p), append(projects, sp)
 	}
 	a.Project = a.Projects[0]
+	a.SetRunNoter(a.newHarnessNoter(cfg, sh, *a.noterIn)) // D-206
 	a.Sched, err = sched.New(sched.Deps{
 		DB: a.Stores.Work, Engine: a.Engine, Clock: cfg.Clock, Gate: a.Gate, Meters: a.Meters,
 		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: stages.LaunchProcs{}, Halted: a.holdSessions(cfg), QueuedAlert: cfg.Deadlines.QueuedAlert.D(), Watch: a.runWatch(cfg),
@@ -263,6 +264,10 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	sessionIn := policyIn
 	if cfg.ModelToken != "" {
 		sessionIn.Model = &policy.ModelToken{Name: stages.ModelTokenEnv, Value: cfg.ModelToken}
+	}
+	if a.noterIn == nil { // the run-note session shares the first project's sandbox inputs (D-206)
+		in := sessionIn
+		a.noterIn = &in
 	}
 	merger := stages.ReviewMerger{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session}
 	rules := a.rulesFor(cfg, p)
