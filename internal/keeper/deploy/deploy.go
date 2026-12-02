@@ -561,13 +561,13 @@ func (d *Deployer) prune(s *services.Service) {
 }
 
 // migrateCheck runs s.MigrateCheck in the new release; any failure to report
-// "no migration pending" (non-zero exit, or not runnable) holds the deploy.
+// "no migration pending" (non-zero exit, or not runnable) holds the deploy. It
+// runs like the check after a migrate: {sha} is expanded and the command gets
+// KEEPER_SHA and the service's env, so it can name the commit it checks.
 func (d *Deployer) migrateCheck(ctx context.Context, s *services.Service, sha string) error {
-	cmd := exec.CommandContext(ctx, s.MigrateCheck[0], s.MigrateCheck[1:]...)
-	cmd.Dir = filepath.Join(s.Dir, "releases", sha)
-	cmd.Env = append(os.Environ(), "KEEPER_SERVICE="+s.Name, "KEEPER_SERVICE_DIR="+s.Dir)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("migrate_check 未通过（可能有待执行的数据库迁移）：%v：%s", err, tail(string(out), 200))
+	err := d.runIn(ctx, s, filepath.Join(s.Dir, "releases", sha), s.MigrateCheck, sha, time.Minute, "检查命令")
+	if err != nil {
+		return fmt.Errorf("migrate_check 未通过（可能有待执行的数据库迁移）：%w", err)
 	}
 	return nil
 }

@@ -140,6 +140,22 @@ func TestKeeperMigrateCheckVerifiesAfterMigrate(t *testing.T) {
 	}
 }
 
+// A migrate_check that names the commit ({sha}, KEEPER_SHA) gets it on the
+// automatic path too, as it does after a migrate: the held-deploy check of
+// optdesk runs `ot migrate check --commit {sha}` and failed with "no commit".
+func TestKeeperMigrateCheckGetsTheCommit(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	s := r.service("svc", func(s *services.Service) {
+		s.MigrateCheck = []string{"sh", "-c", "test -n \"$KEEPER_SHA\" && test \"{sha}\" = \"$KEEPER_SHA\""}
+	})
+	sha := r.commit("ok")
+	res := one(t, r.dep.Deploy(context.Background(), []*services.Service{s}, "", false))
+	if res.Result != ResultOK || res.Hold || CurrentSHA(s) != sha {
+		t.Fatalf("%+v", res)
+	}
+}
+
 // test:keeper-busy-defers-without-blocking (D-171): a busy service does not
 // hold the keeper's loop. The deploy waits on disk (it survives a keeper
 // restart), shows in status, goes out when the service is idle and is given up
