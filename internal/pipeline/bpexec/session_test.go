@@ -122,3 +122,42 @@ func TestSessionsRestoreUnderNewWorkDirAndLostResume(t *testing.T) {
 		t.Error("a fresh run (no resume_session) cannot have lost a resume")
 	}
 }
+
+// Tool output that happens to say "No conversation found" is not the CLI
+// losing its conversation: a good run stays a good run, while the CLI's own
+// error result is recognised (D-233).
+func TestResumeLostIgnoresToolOutput(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, resumeFile), "abc-123\n")
+	writeFile(t, filepath.Join(dir, "stdout.log"),
+		`{"type":"user","message":{"content":[{"type":"tool_result","content":"grep: No conversation found in the docs"}]}}`+"\n"+
+			`{"type":"result","subtype":"success","is_error":false,"result":"done: No conversation found is handled"}`+"\n")
+	if resumeLost(dir) {
+		t.Error("tool output and a good result were taken for a lost resume")
+	}
+	writeFile(t, filepath.Join(dir, "stdout.log"),
+		`{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["No conversation found with session ID: abc-123"]}`+"\n")
+	if !resumeLost(dir) {
+		t.Error("the CLI's own error result was not recognised")
+	}
+}
+
+// Only the latest transcript of a requirement is kept (D-233).
+func TestSessionsKeepOnlyLatestTranscript(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	s := &Sessions{Dir: filepath.Join(root, "store")}
+	for i, id := range []string{"aaa", "bbb", "ccc"} {
+		run := filepath.Join(root, "run"+id)
+		writeFile(t, filepath.Join(run, "stdout.log"), `{"type":"system","subtype":"init","session_id":"`+id+`"}`+"\n")
+		writeFile(t, filepath.Join(run, "home", ".claude", "projects", "p", id+".jsonl"), "t"+id)
+		if err := s.Capture(run, "R-1", "R-1-s"+string(rune('1'+i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left, _ := filepath.Glob(filepath.Join(s.Dir, "R-1", "*.jsonl"))
+	if len(left) != 1 || filepath.Base(left[0]) != "ccc.jsonl" {
+		t.Errorf("transcripts kept %v, want only ccc.jsonl", left)
+	}
+}

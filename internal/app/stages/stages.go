@@ -206,6 +206,16 @@ func (s Session) Timeout() time.Duration {
 	return ctxmd.DefaultTimeout
 }
 
+// CoderTurns is the turn limit a coder session really runs with: the
+// configured one, or the context stage's default when none is set. The
+// blueprint executor tells "out of turns" from a bad result by it.
+func CoderTurns(configured int) int {
+	if configured > 0 {
+		return configured
+	}
+	return ctxmd.DefaultMaxTurns
+}
+
 func (s Session) env(job sched.SessionJob) (ctxmd.Env, error) {
 	ad, err := s.NewAdapter(api.Role(job.Role), job.Lease)
 	if err != nil {

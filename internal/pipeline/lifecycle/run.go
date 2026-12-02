@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -216,7 +215,7 @@ func (dr *Drafts) apply(ctx context.Context, runID string, d Draft, ev model.Eve
 		if out.Draft != nil {
 			req := model.Requirement{ID: d.ReqID, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, SpecVersion: 1,
 				Spec: out.Draft.Spec, Branch: "foreman/" + d.ReqID, Hold: model.HoldNone, Status: model.StatusDraft, Size: out.Draft.Size}
-			if err := state.InsertRequirement(ctx, dr.d.DB, req); err != nil {
+			if err := dr.d.Engine.InsertDraft(ctx, dr.d.DB, req); err != nil {
 				return err
 			}
 			doc = string(out.Raw)

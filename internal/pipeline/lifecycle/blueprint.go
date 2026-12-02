@@ -56,6 +56,20 @@ func (b *Blueprint) Apply(ctx context.Context, reqID string, ev blueprint.Event)
 	return out, err
 }
 
+// ApplyWith is Apply plus work that must land with the transition or not at
+// all: with runs inside the same transaction, after the row was taken (D-233:
+// a crash cannot leave the transition applied and its run still open).
+func (b *Blueprint) ApplyWith(ctx context.Context, reqID string, ev blueprint.Event, with func(tx *sql.Tx) error) (blueprint.Outcome, error) {
+	var out blueprint.Outcome
+	err := b.DB.Write(ctx, func(tx *sql.Tx) (e error) {
+		if out, e = b.applyTx(ctx, tx, reqID, ev); e != nil {
+			return e
+		}
+		return with(tx)
+	})
+	return out, err
+}
+
 func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev blueprint.Event) (blueprint.Outcome, error) {
 	before, err := fx.Load(ctx, tx, reqID)
 	if err != nil {

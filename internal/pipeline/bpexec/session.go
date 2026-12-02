@@ -2,6 +2,7 @@ package bpexec
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -9,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -60,6 +62,15 @@ func (s *Sessions) Capture(runDir, reqID, session string) error {
 	}
 	if err := os.WriteFile(filepath.Join(dir, id+".jsonl"), body, 0o600); err != nil {
 		return err
+	}
+	// Only the latest transcript of the requirement is kept: the one just
+	// written is the line a resume continues, older ones only pile up.
+	if old, _ := filepath.Glob(filepath.Join(dir, "*.jsonl")); len(old) > 0 {
+		for _, f := range old {
+			if filepath.Base(f) != id+".jsonl" {
+				_ = os.Remove(f)
+			}
+		}
 	}
 	raw, _ := json.Marshal(record{Harness: id, Project: filepath.Base(filepath.Dir(hits[0]))})
 	return os.WriteFile(s.recordPath(reqID, session), raw, 0o600)
@@ -178,14 +189,35 @@ func initSession(path string) string {
 	return ""
 }
 
+// noConversation is what claude says of a --resume id it has no transcript for.
+const noConversation = "No conversation found"
+
 // resumeLost reports whether the run was started with resumeFile and the
-// harness said it has no such conversation.
+// harness said it has no such conversation. Only the CLI's own words count:
+// its stderr, and an error result event of its stream. The text inside tool
+// output (a file the coder printed, say) is in other events and never counts.
 func resumeLost(runDir string) bool {
 	if _, err := os.Stat(filepath.Join(runDir, resumeFile)); err != nil {
 		return false
 	}
-	for _, name := range []string{"stderr.log", "stdout.log"} {
-		if b, err := os.ReadFile(filepath.Join(runDir, name)); err == nil && strings.Contains(string(b), "No conversation found") {
+	if b, err := os.ReadFile(filepath.Join(runDir, "stderr.log")); err == nil && strings.Contains(string(b), noConversation) {
+		return true
+	}
+	b, err := os.ReadFile(filepath.Join(runDir, "stdout.log"))
+	if err != nil {
+		return false
+	}
+	for _, line := range bytes.Split(b, []byte("\n")) {
+		var ev struct {
+			Type    string   `json:"type"`
+			IsError bool     `json:"is_error"`
+			Errors  []string `json:"errors"`
+			Result  string   `json:"result"`
+		}
+		if json.Unmarshal(line, &ev) != nil || ev.Type != "result" || !ev.IsError {
+			continue
+		}
+		if strings.Contains(ev.Result, noConversation) || slices.ContainsFunc(ev.Errors, func(m string) bool { return strings.Contains(m, noConversation) }) {
 			return true
 		}
 	}

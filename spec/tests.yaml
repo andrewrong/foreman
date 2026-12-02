@@ -67,6 +67,7 @@ tests:
 - {"name":"test:blueprint-no-planner-or-rescuer-sessions","covers":["D-223"]}
 - {"name":"test:blueprint-no-stage-after-handoff","covers":["D-223"]}
 - {"name":"test:blueprint-owner-drop-from-every-non-terminal","covers":["D-223"]}
+- {"name":"test:blueprint-owner-intake-takes-default-flow","covers":["D-233"]}
 - {"name":"test:blueprint-repair-round-one-resumes","covers":["D-223"]}
 - {"name":"test:blueprint-repair-round-two-fresh-session","covers":["D-223"]}
 - {"name":"test:blueprint-repeat-signature-hands-off","covers":["D-223"]}
@@ -78,9 +79,11 @@ tests:
 - {"name":"test:blueprint-single-session-to-merge","covers":["D-223","D-229"]}
 - {"name":"test:blueprint-spec-table-consistent","covers":["D-223","D-226","D-228"]}
 - {"name":"test:blueprint-stats-recorded","covers":["D-223"]}
+- {"name":"test:blueprint-submit-runs-only-the-state-machine","covers":["D-233"]}
 - {"name":"test:blueprint-table-exhaustive","covers":["D-223","D-226"]}
 - {"name":"test:blueprint-table-rejects-unlisted-pairs","covers":["D-223"]}
 - {"name":"test:blueprint-terminal-states-reject-everything","covers":["D-223"]}
+- {"name":"test:blueprint-tick-isolates-broken-requirement","covers":["D-233"]}
 - {"name":"test:blueprint-turn-cap-asks-owner","covers":["D-223"]}
 - {"name":"test:blueprint-turn-hold-continue-grants-more","covers":["D-223"]}
 - {"name":"test:blueprint-turn-segments-resume","covers":["D-223"]}
@@ -474,6 +477,7 @@ tests:
 - {"name":"test:result-severity-normalized","covers":["D-109"]}
 - {"name":"test:result-text-cut-to-limit","covers":["D-107"]}
 - {"name":"test:resume-leaves-infra-backoff","covers":["D-151"]}
+- {"name":"test:resume-lost-ignores-tool-output","covers":["D-233"]}
 - {"name":"test:resumed-fix-step-shows-merge-instruction","covers":["D-197"]}
 - {"name":"test:retry-after-infra-is-bounded","covers":["D-193"]}
 - {"name":"test:retry-context-carries-prior-notes","covers":["protocol-run:PF-CTX"]}
@@ -550,6 +554,7 @@ tests:
 - {"name":"test:session-venv-too-many-owners-is-unjudgeable","covers":["D-184"]}
 - {"name":"test:session-venv-unreadable-lib-falls-back-to-clone","covers":["D-184"]}
 - {"name":"test:sessions-capture-restore-sweep","covers":["D-230"]}
+- {"name":"test:sessions-keep-only-latest-transcript","covers":["D-233"]}
 - {"name":"test:sessions-restore-under-new-work-dir-and-lost-resume","covers":["D-232"]}
 - {"name":"test:silent-limit-follows-pending-bash-timeout","covers":["D-141"]}
 - {"name":"test:silent-session-is-ended","covers":["D-141"]}

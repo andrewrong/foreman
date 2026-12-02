@@ -140,7 +140,7 @@ func (s Planning) Input(ctx context.Context, runID, reqID string, spec model.Spe
 func (s Planning) Derive(ctx context.Context, served func(reqID string) bool) (bool, error) {
 	var ids []string
 	err := s.DB.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id FROM requirements WHERE status = 'submitted' AND hold = 'none' ORDER BY priority, id`)
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM requirements WHERE status = 'submitted' AND hold = 'none' AND flow = 'legacy' ORDER BY priority, id`)
 		if err != nil {
 			return err
 		}

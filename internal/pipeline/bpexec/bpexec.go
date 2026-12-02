@@ -52,7 +52,7 @@ type Exec struct {
 	Host  Host
 	// Harness is the harness name recorded on the runs of the model roles.
 	Harness string
-	// MaxTurns is the session turn limit of the coder (the legacy bound).
+	// MaxTurns is the turn limit the coder session really runs with.
 	MaxTurns int
 	// Sessions keeps coder transcripts so the same session line resumes
 	// (D-230); nil starts every coder run fresh.
@@ -82,6 +82,7 @@ func (e *Exec) Tick(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	progressed := false
+	var errs []error
 	for _, id := range ids {
 		if !e.Host.Serves(id) {
 			continue
@@ -89,10 +90,13 @@ func (e *Exec) Tick(ctx context.Context) (bool, error) {
 		did, err := e.step(ctx, id)
 		progressed = progressed || did
 		if err != nil {
-			return progressed, fmt.Errorf("bpexec: %s: %w", id, err)
+			// One requirement's failure must not stall the ones after it: the
+			// loop goes on and every error is returned together for the log
+			// (a failing stage handler is counted in bp.errs, see handlerError).
+			errs = append(errs, fmt.Errorf("bpexec: %s: %w", id, err))
 		}
 	}
-	return progressed, nil
+	return progressed, errors.Join(errs...)
 }
 
 func (e *Exec) live(ctx context.Context) (ids []string, err error) {
@@ -161,17 +165,7 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 		_, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "draft_valid", Branch: v.branch})
 		return true, err
 	case blueprint.Queued:
-		ok := false
-		if v.deps {
-			if ok, err = e.Host.Acquire(ctx, id); err != nil {
-				return false, err
-			}
-		}
-		out, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "dispatch", DepsDone: v.deps, LeaseOK: ok, SessionID: fmt.Sprintf("%s-s%d", id, len(m.SessionIDs)+1)})
-		if err == nil && ok && out.To != blueprint.Coding {
-			err = e.Host.Release(ctx, id) // held back (cost cap) or waiting: the slot is not used
-		}
-		return true, err
+		return e.dispatch(ctx, id, v)
 	case blueprint.Waiting:
 		return e.waiting(ctx, id, v)
 	}
@@ -210,6 +204,26 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 		return false, nil
 	}
 	return e.finish(ctx, id, runID, role, m.State, *ev)
+}
+
+// dispatch asks for the coder slot once the prerequisites merged and sends
+// dispatch; a slot that ends up unused goes back at once.
+func (e *Exec) dispatch(ctx context.Context, id string, v view) (bool, error) {
+	var err error
+	ok := false
+	if v.deps {
+		if ok, err = e.Host.Acquire(ctx, id); err != nil {
+			return false, err
+		}
+	}
+	out, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "dispatch", DepsDone: v.deps, LeaseOK: ok, SessionID: fmt.Sprintf("%s-s%d", id, len(v.m.SessionIDs)+1)})
+	if ok && (err != nil || out.To != blueprint.Coding) {
+		// held back (cost cap), waiting, or the transition failed: the slot is not used
+		if rerr := e.Host.Release(ctx, id); rerr != nil {
+			err = errors.Join(err, rerr)
+		}
+	}
+	return true, err
 }
 
 // waiting resumes a requirement whose wait ended by itself: its prerequisites
@@ -266,27 +280,21 @@ func (e *Exec) handlerError(ctx context.Context, id, runID, role, state string, 
 	return e.finish(ctx, id, runID, role, state, model.Event{Name: model.EventInfra, Detail: herr.Error(), Note: herr.Error()})
 }
 
-// finish applies the stage's event, ends the run and books its cost, in that order:
-// a run that was not ended is found again next Tick.
+// finish applies the stage's event and, in the same transaction, ends the run
+// and books its cost and merged pull request.
 func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev model.Event) (bool, error) {
 	bev, ok := e.eventOf(state, e.Host.Dir(runID), ev)
 	if !ok {
 		return false, nil
 	}
-	if _, err := e.Life.Apply(ctx, id, bev); errors.Is(err, blueprint.ErrInvalid) && bev.Name == "coder_ok" {
-		// B20: failed L0 commands the result's waiver does not cover are a bad result.
-		_, err = e.Life.Apply(ctx, id, blueprint.Event{Name: "bad_result", Detail: err.Error()})
-		if err != nil {
-			return true, err
-		}
-	} else if err != nil {
-		return true, err
-	}
 	usage, err := rows.UsageJSON(ev.Usage)
 	if err != nil {
 		return true, err
 	}
-	err = e.DB.Write(ctx, func(tx *sql.Tx) error {
+	// The transition, the end of the run, its cost and the merged pull request
+	// are one transaction: a crash leaves either all of it or none, so a run
+	// is never replayed against a state that already moved on (D-229 3, D-233).
+	book := func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'ended', ended_at = ?, outcome = ?, usage = ?, reserved = '[]'
 			WHERE id = ? AND status IN ('pending', 'running')`,
 			e.Clock.Now().UTC().Format(rows.TimeLayout), lifecycle.OutcomeOf(ev.Name), usage, runID); err != nil {
@@ -298,8 +306,13 @@ func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev mod
 			}
 		}
 		return fx.AddCost(ctx, tx, id, role, ev.Usage.CostUSD)
-	})
-	if err != nil {
+	}
+	if _, err := e.Life.ApplyWith(ctx, id, bev, book); errors.Is(err, blueprint.ErrInvalid) && bev.Name == "coder_ok" {
+		// B20: failed L0 commands the result's waiver does not cover are a bad result.
+		if _, err = e.Life.ApplyWith(ctx, id, blueprint.Event{Name: "bad_result", Detail: err.Error()}, book); err != nil {
+			return true, err
+		}
+	} else if err != nil {
 		return true, err
 	}
 	return true, e.Host.Release(ctx, id)

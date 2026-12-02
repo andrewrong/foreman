@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/andrewrong/foreman/internal/clock"
@@ -10,6 +11,14 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
+
+// InsertDraft stores a draft; the flow is fixed here (D-233).
+func (e *Engine) InsertDraft(ctx context.Context, db *sqlite.DB, r model.Requirement) error {
+	if r.Flow == "" {
+		r.Flow = model.Flow(e.cfg.DefaultFlow)
+	}
+	return InsertRequirement(ctx, db, r)
+}
 
 // InsertRequirement stores a new requirement with the initial hold/counters
 // of r. This and InsertStep are the creation entry points of the rows
@@ -28,10 +37,18 @@ func InsertRequirement(ctx context.Context, db *sqlite.DB, r model.Requirement) 
 // does. The steps' ReqID is set to r.ID; a dependency must name its full step id.
 func (e *Engine) SubmitRequirement(ctx context.Context, db *sqlite.DB, r model.Requirement, steps []model.Step) error {
 	var c *txc
-	if r.Flow == "" {
-		r.Flow = model.Flow(e.cfg.DefaultFlow)
-	}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
+		stored := e.cfg.DefaultFlow // Scan leaves it when no row exists
+		if r.Flow != "" {
+			stored = string(r.Flow)
+		}
+		if qerr := tx.QueryRowContext(ctx, `SELECT flow FROM requirements WHERE id = ?`, r.ID).Scan(&stored); qerr != nil && !errors.Is(qerr, sql.ErrNoRows) {
+			return qerr
+		}
+		r.Flow = model.Flow(stored)
+		if r.Flow == model.FlowBlueprint {
+			steps = nil // no steps, no planner (D-233)
+		}
 		if len(steps) == 0 {
 			r.Hold = model.HoldNone
 		}
@@ -44,7 +61,7 @@ func (e *Engine) SubmitRequirement(ctx context.Context, db *sqlite.DB, r model.R
 				return err
 			}
 		}
-		if len(steps) > 0 || len(r.After) > 0 {
+		if r.Flow == model.FlowBlueprint || len(steps) > 0 || len(r.After) > 0 {
 			return nil // with prerequisites the planner starts once they are merged (D-188, sched)
 		}
 		c = e.newTxc(ctx, tx, Event{Name: "replan_trigger", Detail: "submitted by the owner without steps (" + string(r.Size) + ")"})

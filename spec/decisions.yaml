@@ -1488,3 +1488,10 @@ decisions:
     amends: D-230
     status: active
     # end D-232
+
+  - id: D-233
+    date: 2026-12-03
+    statement: "（独立评审的修复；事因：default_flow=blueprint 时旧阶段仍可能驱动蓝图需求，finish、Tick、会话续接与转录存储各有缺口）D-233 补充 D-223、D-229、D-230、D-232（只在文本里引用）。① 蓝图提交不产生 steps 与 replan_trigger，Derive 与 startDeferredPlans 的选择条件加 flow='legacy'，旧阶段不会碰蓝图需求。② flow 在第一次插入时就定：Engine.InsertDraft 在 flow 为空时取 pipeline.default_flow（Telegram 与 owner 收件箱的草稿走它），SubmitRequirement 沿用已存的 flow，不在 upsert 里改（flow 不可变触发器仍在）。③ finish 是一个事务：Blueprint.ApplyWith 在同一事务里应用事件、结束 run、置 PR 为 merged 并记 cost，崩溃不会留半截。④ Exec.Tick 把每个需求的错误隔离，收集后用 errors.Join 返回，一个坏需求不挡其他需求。⑤ dispatch 之后 Apply 失败或结果不是 coding 时归还刚得到的 coder 槽。⑥ resumeLost 只看 CLI 自己的话：stderr.log 与 stdout.log 里 is_error 的 result 事件，不搜工具输出。⑦ Capture 之后每个需求只保留最新的 transcript。⑧ max_turns 判断用 coder 的真实上限 stages.CoderTurns（配置为 0 时取 ctxmd.DefaultMaxTurns），原先 SessionMaxTurns 在生产为 0，判断从不触发。⑨ 未端到端覆盖：③ 的崩溃窗口、⑤ 的归还没有专用测试。"
+    enforced_by: "test:blueprint-submit-runs-only-the-state-machine；test:blueprint-owner-intake-takes-default-flow；test:blueprint-tick-isolates-broken-requirement；test:resume-lost-ignores-tool-output；test:sessions-keep-only-latest-transcript"
+    status: active
+    # end D-233
