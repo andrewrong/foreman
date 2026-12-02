@@ -24,6 +24,9 @@ type pendingFile struct {
 	Since        time.Time `json:"since"`
 	Why          string    `json:"why"`
 	LimitSeconds int64     `json:"limit_seconds"`
+	// Manual is what the owner's own command is doing ("部署 abc12345",
+	// "重启 abc12345") while it waits in the keeper; empty for an automatic wait.
+	Manual string `json:"manual,omitempty"`
 }
 
 func pendingPath(s *services.Service) string { return filepath.Join(s.Dir, "run", "pending.json") }
@@ -35,6 +38,30 @@ func savePending(s *services.Service, p *pending) {
 }
 
 func clearPending(s *services.Service) { _ = os.Remove(pendingPath(s)) }
+
+// showWait records, for `foreman status`, what a deploy or restart that is
+// blocking in the keeper waits for (busy service, drain). It reuses the
+// pending file: an automatic wait keeps its since and limit.
+func (d *Deployer) showWait(s *services.Service, why string, manual bool) {
+	f, _ := readPending(s)
+	if f.Since.IsZero() {
+		f.Since = d.Clock.Now()
+	}
+	f.Why, f.Manual = why, ""
+	if manual {
+		f.Manual = d.busyWhat
+	}
+	_ = os.MkdirAll(filepath.Dir(pendingPath(s)), 0o700)
+	raw, _ := json.Marshal(f)
+	_ = os.WriteFile(pendingPath(s), raw, 0o600)
+}
+
+// clearManualWait removes the status line of a manual command that is over.
+func clearManualWait(s *services.Service) {
+	if f, ok := readPending(s); ok && f.Manual != "" {
+		clearPending(s)
+	}
+}
 
 func readPending(s *services.Service) (pendingFile, bool) {
 	raw, err := os.ReadFile(pendingPath(s))
@@ -51,6 +78,10 @@ func (k *Keeper) loadPending(all []*services.Service) {
 	for _, s := range all {
 		f, ok := readPending(s)
 		if !ok {
+			continue
+		}
+		if f.Manual != "" { // the owner's command died with the keeper that ran it
+			clearPending(s)
 			continue
 		}
 		if k.pend == nil {

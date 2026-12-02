@@ -141,6 +141,9 @@ func (d *Deployer) Deploy(ctx context.Context, svcs []*services.Service, sha str
 		if r.Result != ResultSkipped {
 			record(s, r, start, d.Clock.Now())
 		}
+		if !r.Retry {
+			clearPending(s) // the wait is over now, not when the whole batch is: status must not show a live deploy as waiting
+		}
 	}
 	return out
 }
@@ -370,9 +373,11 @@ func humanDur(v time.Duration) string {
 // waitIdle waits while busy_check reports busy (or fails), at most busy_max.
 func (d *Deployer) waitIdle(ctx context.Context, s *services.Service) error {
 	for {
-		if busy, _ := d.busyNow(ctx, s); !busy {
+		busy, why := d.busyNow(ctx, s)
+		if !busy {
 			return nil
 		}
+		d.showWait(s, why, true)
 		if err := d.wait(ctx, BusyEvery); err != nil {
 			return err
 		}

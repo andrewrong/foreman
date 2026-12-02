@@ -1401,3 +1401,10 @@ decisions:
     enforced_by: "test:keeper-ci-none-judged-by-ancestor；test:keeper-ci-none-waits-for-young-commit"
     status: active
     # end D-214
+
+  - id: D-215
+    date: 2026-12-02
+    statement: "（owner 2026-12-02：foreman status 说 optdesk-pyside“部署等待中”，而它已经自动部署上线；foreman 自己那行的“最近部署”不更新；手动 foreman deploy 在等的时候 status 什么都不显示；事因：等待状态要等整批部署结束才清除，手动等待与自己切换后到记账前的时段 status 不知道）D-215 补充 D-213（其中“手动部署的等待不进 status”改为进 status），不改其余；D-213 已是补充条目，F8 不允许再 amends 它，故本条不写 amends 字段，只在此引用。① 一次部署有了结果（成功、失败、回滚、不需要部署，凡不是“稍后再试”的）就立刻清掉该服务的 run/pending.json，不等同一批里其余服务；status 因此不再把已上线的服务显示为“部署等待中”。② 手动部署或重启在 keeper 里等空闲（busy_check）或等服务排空（lifecycle）时，把原因写进同一个 run/pending.json（manual 字段为“部署 <rev>”或“重启 <rev>”），status 显示“手动部署 <rev> 等待中：等空闲（已等 N 分钟，上限 1 小时）”或“等服务排空：…”；命令结束就清掉；keeper 重启时丢弃带 manual 的残留（命令已随旧 keeper 结束），自动部署的等待照旧由 keeper 重新载入重试。手动部署不等 CI（D-171），所以没有“等 CI”一类。③ 自动部署在 keeper 里等排空时同样写原因，沿用自动等待的起点与期限。④ 新版本已切换（current 指向它）而部署记录要等稳定检查完成后才写时，status 在“最近部署”前显示“部署进行中”。不引入新依赖，不新增持久化文件。"
+    enforced_by: "test:status-shows-manual-wait；test:status-clears-wait-when-deployed"
+    status: active
+    # end D-215
