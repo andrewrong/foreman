@@ -71,6 +71,9 @@ func leakTable() map[string][]leakScenario {
 		"result": {
 			{name: "no such file", args: []string{"result", "check", "/nonexistent/result.json"}, secret: shortSentinel, fileMode: 0o600},
 		},
+		"l0": {
+			{name: "no plan", args: []string{"l0", "run", "/nonexistent/l0-plan.json"}, secret: shortSentinel, fileMode: 0o600},
+		},
 		"runs": {
 			{name: "no database", args: []string{"runs", "waste"}, secret: shortSentinel, fileMode: 0o600},
 		},

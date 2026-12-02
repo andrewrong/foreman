@@ -15,7 +15,7 @@ import (
 // coder session (D-221); L0CheckScript is its name in the run directory.
 const (
 	L0CheckEnv    = "FOREMAN_L0_CHECK"
-	L0CheckScript = "l0-check.sh"
+	L0CheckScript = stagecheck.L0ScriptFile
 )
 
 // withL0Script writes the run's advisory L0 script and adds its path to the
@@ -27,13 +27,13 @@ func (s Session) withL0Script(ctx context.Context, job sched.SessionJob, inv *ap
 		return
 	}
 	req := *s.L0
-	req.Repo, req.BaseRef = job.SessionRepo, integrate.DefaultRef
-	script, _, err := stagecheck.L0Script(ctx, req)
-	if err != nil {
+	req.Repo, req.BaseRef, req.RunDir = job.SessionRepo, integrate.DefaultRef, job.RunDir
+	bin := s.l0Bin()
+	if bin == "" {
 		return
 	}
-	path := filepath.Join(job.RunDir, L0CheckScript)
-	if os.WriteFile(path, script, 0o700) != nil {
+	path, err := stagecheck.WriteScript(req, bin)
+	if err != nil {
 		return
 	}
 	env := map[string]string{L0CheckEnv: path}
@@ -41,4 +41,36 @@ func (s Session) withL0Script(ctx context.Context, job sched.SessionJob, inv *ap
 		env[k] = v
 	}
 	inv.Env = env
+}
+
+// l0Bin is the foreman binary the L0 script calls back into, symlinks resolved:
+// the release directory it lives in, not the "current" link, so a deploy while
+// the session runs cannot swap it (D-222 ⑥). Empty when it cannot be found.
+func (s Session) l0Bin() string {
+	bin := s.L0Bin
+	if bin == "" {
+		exe, err := os.Executable()
+		if err != nil {
+			return ""
+		}
+		bin = exe
+	}
+	if real, err := filepath.EvalSymlinks(bin); err == nil {
+		bin = real
+	}
+	return bin
+}
+
+// l0ReadPaths is the directory of the foreman binary, read-only inside a coder
+// session's sandbox: the L0 script has to run it, and the data volume that
+// holds the releases is a deny root (D-080). Not copied into the writable run
+// directory.
+func (s Session) l0ReadPaths(job sched.SessionJob) []string {
+	if s.L0 == nil || job.Role != sched.RoleCoder || job.SessionRepo == "" {
+		return nil
+	}
+	if bin := s.l0Bin(); bin != "" {
+		return []string{filepath.Dir(bin)}
+	}
+	return nil
 }

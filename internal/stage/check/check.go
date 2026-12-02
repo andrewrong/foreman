@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,6 +65,8 @@ type Env struct {
 	// without a project budget). Clock times it; nil is the real clock.
 	L0Timeout time.Duration
 	Clock     clock.Clock
+
+	goList func(ctx context.Context, dir string, out, errOut io.Writer) (launch.Exit, error)
 }
 
 // DefaultForbidden is guardrail G-05: the PAT has no workflows permission
@@ -161,6 +164,11 @@ type l0Job struct {
 	// All makes the affected-packages placeholder ./... without asking which
 	// files changed (the health check has no diff).
 	All bool
+	// Files, when HaveFiles, are the changed files, instead of asking the
+	// integration directory for the pull request's (the session's L0 script
+	// knows them from its own checkout, D-222).
+	Files     []string
+	HaveFiles bool
 	// Persistent says RunDir outlives the Run (the health check's, which keeps
 	// its caches): the Run's short TMPDIR left by a killed attempt is cleared
 	// before it starts, and what the warm cache already provides is pruned from
@@ -178,6 +186,14 @@ type l0Job struct {
 	// Route, if set, decides what a non-environment failure with named tests
 	// means (D-105 3); an unhandled result keeps the original flow.
 	Route func(ctx context.Context, fails []PkgFailure, out string) Routed
+}
+
+// changedFiles are the files the L0 plan treats as changed.
+func (j l0Job) changedFiles(ctx context.Context, env Env) ([]string, error) {
+	if j.HaveFiles {
+		return j.Files, nil
+	}
+	return env.Integ.PRFiles(ctx, j.Head)
 }
 
 // sandboxFor exports head to <runDir>/<sub> and builds the sandbox policy over

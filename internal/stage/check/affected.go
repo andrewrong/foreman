@@ -125,7 +125,7 @@ func resolveAffected(ctx context.Context, env Env, pol policy.Policy, dir string
 		return []string{allPackages}, "l0_full_on matched " + strings.Join(hits, ", ")
 	}
 	var out, errOut bytes.Buffer
-	exit, err := env.Launcher.Run(ctx, pol, goListArgv(), launch.IO{Stdout: &out, Stderr: &errOut, Dir: dir})
+	exit, err := env.runGoList(ctx, pol, dir, &out, &errOut)
 	if err != nil || exit.Signaled || exit.Code != 0 {
 		return []string{allPackages}, "go list failed, running everything: " + strings.TrimSpace(tail(errOut.String()))
 	}
@@ -154,4 +154,14 @@ func expand(argv, pkgs []string) []string {
 		}
 	}
 	return out
+}
+
+// runGoList runs the package listing in dir: through the sandbox launcher, or
+// through env.goList where a caller already runs inside the sandbox (the
+// session's L0 script, D-221).
+func (e Env) runGoList(ctx context.Context, pol policy.Policy, dir string, out, errOut io.Writer) (launch.Exit, error) {
+	if e.goList != nil {
+		return e.goList(ctx, dir, out, errOut)
+	}
+	return e.Launcher.Run(ctx, pol, goListArgv(), launch.IO{Stdout: out, Stderr: errOut, Dir: dir})
 }

@@ -28,7 +28,7 @@ func planLegacySteps(ctx context.Context, env Env, pol policy.Policy, r l0Job, l
 		affected = []string{allPackages}
 		fmt.Fprintf(log, "# l0: whole project\n")
 	} else if hasPlaceholder(r.Commands) {
-		files, err := env.Integ.PRFiles(ctx, r.Head)
+		files, err := r.changedFiles(ctx, env)
 		if err != nil {
 			return nil, fmt.Errorf("check: list changed files: %w", err)
 		}
@@ -66,7 +66,7 @@ func planLangSteps(ctx context.Context, env Env, pol policy.Policy, repo string,
 	}
 	var changed []string
 	if !r.All {
-		if changed, err = env.Integ.PRFiles(ctx, r.Head); err != nil {
+		if changed, err = r.changedFiles(ctx, env); err != nil {
 			return nil, fmt.Errorf("check: list changed files: %w", err)
 		}
 	}

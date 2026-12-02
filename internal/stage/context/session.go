@@ -69,6 +69,10 @@ type Request struct {
 	Prompt        string // role prompt, placed before context.md
 	AcceptanceIDs []string
 	Extra         map[string]string // adapter-specific (scripted: script path)
+	// ReadPaths are extra directories the session may read and run programs
+	// from (the foreman binary the L0 script calls back into, D-222); they join
+	// the policy's allowRead like the harness's own.
+	ReadPaths []string
 }
 
 // Result is a finished session. Parsed is nil when no valid result.json
@@ -148,7 +152,7 @@ func (e Env) Prepare(ctx context.Context, r Request) (Prepared, error) {
 	if inv.ModelHost != "" {
 		in.ModelHost = inv.ModelHost
 	}
-	in.HarnessPaths = append(append([]string{}, in.HarnessPaths...), inv.ReadPaths...)
+	in.HarnessPaths = append(append(append([]string{}, in.HarnessPaths...), inv.ReadPaths...), r.ReadPaths...)
 	pol, err := policy.New(in)
 	if err != nil {
 		return Prepared{}, err

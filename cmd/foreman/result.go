@@ -1,15 +1,18 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/harness/api"
+	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 )
 
 // maxStopBlocks is how many times the Stop hook may send a session back to fix
@@ -45,6 +48,11 @@ func runResult(args []string, stdout, stderr io.Writer) int {
 	}
 	fillFromFile(path, &ctx)
 	problems, warnings := api.CheckResultFile(path, ctx)
+	if len(problems) == 0 {
+		var w []string
+		problems, w = l0Problems(path)
+		warnings = append(warnings, w...)
+	}
 	for _, w := range warnings {
 		fmt.Fprintln(stderr, "warning:", w)
 	}
@@ -94,4 +102,29 @@ func fillFromFile(path string, ctx *api.ResultContext) {
 	if ctx.Role == "" {
 		ctx.Role = own.Role
 	}
+}
+
+// l0Problems holds an accepted coder result to the session's L0 script (D-222):
+// a result that reports ok must come with a passing run on the current code or
+// an explicit l0_waiver.
+func l0Problems(path string) (problems, warnings []string) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil
+	}
+	var res struct {
+		Status   string `json:"status"`
+		L0Waiver string `json:"l0_waiver"`
+	}
+	if json.Unmarshal(raw, &res) != nil || res.Status != "ok" {
+		return nil, nil
+	}
+	p, w := stagecheck.L0Gate(context.Background(), filepath.Dir(path), res.L0Waiver)
+	if p != "" {
+		problems = []string{p}
+	}
+	if w != "" {
+		warnings = []string{w}
+	}
+	return problems, warnings
 }
