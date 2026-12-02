@@ -284,6 +284,7 @@ tests:
 - {"name":"test:outbound-text-requires-checked","covers":["D-126","D-132"]}
 - {"name":"test:outcome-totality-holes-are-reported","covers":["D-151"]}
 - {"name":"test:owner-actions-leave-traces","covers":["D-194"]}
+- {"name":"test:p0-preempts-project-share","covers":["D-211"]}
 - {"name":"test:parked-reminder-repeats","covers":["D-153"]}
 - {"name":"test:pending-deadline-senders-are-listed","covers":["D-151","D-153"]}
 - {"name":"test:permanent-merge-error-frees-slot","covers":["D-193"]}
@@ -318,6 +319,7 @@ tests:
 - {"name":"test:project-not-served-until-onboarded","covers":["D-133"]}
 - {"name":"test:project-not-served-without-privacy-config","covers":["D-127","D-133","D-146"]}
 - {"name":"test:project-profile-tables","covers":["D-201"]}
+- {"name":"test:projects-share-the-session-slots","covers":["D-211"]}
 - {"name":"test:push-asserts-default-unchanged","covers":["D-050"]}
 - {"name":"test:push-non-fast-forward-syncs-or-holds","covers":["D-151"]}
 - {"name":"test:push-refspec-only","covers":["D-050","D-056"]}
@@ -326,6 +328,8 @@ tests:
 - {"name":"test:quota-all-windows-gate","covers":["D-051"]}
 - {"name":"test:quota-daily-pacing","covers":["D-051"]}
 - {"name":"test:quota-fallback-default","covers":["D-173"]}
+- {"name":"test:quota-scarce-and-share-defaults","covers":["D-210","D-211"]}
+- {"name":"test:quota-scarce-lets-only-p0-p1-start","covers":["D-210"]}
 - {"name":"test:real-session-failures-are-classified","covers":["D-200"]}
 - {"name":"test:reconcile-dropped-cleanup","covers":["state-machine:state-machine"]}
 - {"name":"test:reconcile-merged-session-cleanup","covers":["D-179","state-machine:state-machine"]}
@@ -504,10 +508,12 @@ tests:
 - {"name":"test:turns-retry-and-sandbox-are-meta","covers":["D-166"]}
 - {"name":"test:unix-sockets-follow-local-bind","covers":["D-106"]}
 - {"name":"test:update-branch-conflict-reaches-fix-step","covers":["D-191"]}
+- {"name":"test:usage-limit-backs-off-and-turns-scarce","covers":["D-210"]}
 - {"name":"test:usage-limit-pauses-once","covers":["D-173"]}
 - {"name":"test:usage-limit-pauses-without-infra","covers":["D-173"]}
 - {"name":"test:usage-limit-reset-time","covers":["D-173"]}
 - {"name":"test:usage-limit-result-is-quota-outcome","covers":["D-173"]}
+- {"name":"test:usage-limit-waits-without-failing","covers":["D-210"]}
 - {"name":"test:uv-cache-farm-links-entries-below-the-top-level","covers":["D-178"]}
 - {"name":"test:uv-cache-unknown-layout-falls-back-to-clone","covers":["D-178"]}
 - {"name":"test:wait-cause-logged-on-change","covers":["D-186"]}

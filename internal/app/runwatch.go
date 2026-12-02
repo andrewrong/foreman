@@ -25,7 +25,7 @@ func (a *App) runWatch(cfg Config) sched.RunWatch {
 		if fallback <= 0 {
 			fallback = 30 * time.Minute
 		}
-		a.quota = &failure.Quota{B: a.breaker, Clock: cfg.Clock, Fallback: fallback, Logf: failure.LogfOr(cfg.Logf)}
+		a.quota = &failure.Quota{B: a.breaker, Clock: cfg.Clock, Fallback: fallback, ScarceFor: cfg.Run.QuotaScarceFor.D(), Logf: failure.LogfOr(cfg.Logf)}
 		w.QuotaEnd, w.QuotaHit = claude.QuotaEnd, a.quota.Hit
 	}
 	return w

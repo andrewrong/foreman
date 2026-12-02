@@ -77,6 +77,11 @@ type Deps struct {
 	// global circuit breaker). Running sessions are not interrupted.
 	Halted func() bool
 
+	// Scarce, if set, says the model quota is scarce right now (D-210): for
+	// a while after a usage limit only work of effective priority P0 and P1
+	// takes a session; the rest waits. Nil means never scarce.
+	Scarce func() bool
+
 	// QueuedAlert is deadlines.queued_alert (D-153), also how long a planner or
 	// rescuer Run may stay pending before alertStalled reports it (D-172); zero
 	// means the default of one hour.
@@ -130,7 +135,9 @@ type Scheduler struct {
 	obs    map[string]runAttrs // run id -> attributes of its log records (obs.go)
 	causes map[string]string   // open wait causes by kind and step (waitcause.go)
 
-	floors map[string]int // requirement id -> priority level inherited from the requirements waiting for it (order.go); guarded by mu
+	pass   map[string]int64 // project -> stride pass of the share picker (share.go); guarded by mu
+	vtime  int64            // pass of the project served last: a project that was idle starts here, not behind
+	floors map[string]int   // requirement id -> priority level inherited from the requirements waiting for it (order.go); guarded by mu
 }
 
 // New validates deps and returns a Scheduler.
@@ -361,30 +368,18 @@ func (s *Scheduler) dispatch(ctx context.Context) (bool, error) {
 	if err != nil {
 		errs = append(errs, err) // a step that could not be ordered; the others go on
 	}
-	for _, c := range cands {
-		var did bool
-		switch {
-		case c.plan != nil:
-			did, err = s.reconcilePlanner(ctx, *c.plan)
-			if err != nil {
-				err = fmt.Errorf("sched: planner run %s of %s: %w", c.plan.ID, c.plan.ReqID, err)
-			}
-		case c.rescue != nil:
-			did, err = s.reconcileRescuer(ctx, *c.rescue)
-			if err != nil {
-				err = fmt.Errorf("sched: rescuer run %s of %s: %w", c.rescue.ID, c.rescue.ReqID, err)
-			}
-		default:
-			did, err = s.dispatchStep(ctx, *c.step)
-			if err != nil {
-				err = fmt.Errorf("sched: dispatch %s: %w", c.step.ID, err)
-			}
+	pk := s.newPicker(cands) // D-211: across projects by share, within one by D-189
+	for {
+		c, ok := pk.next()
+		if !ok {
+			break
 		}
+		did, err := s.dispatchCand(ctx, c)
 		progressed = progressed || did
 		if err != nil {
 			errs = append(errs, err)
 			if ctx.Err() != nil {
-				break // the Tick is being cancelled: nothing after it can run
+				break
 			}
 		}
 	}
@@ -428,6 +423,7 @@ func (s *Scheduler) dispatchStep(ctx context.Context, st stepRow) (bool, error) 
 	progressed := !out.Ignored
 	if lease != nil {
 		if out.To.State == "running" {
+			s.chargeShare(req.ID) // D-211: a step took a session slot
 			if err := s.holdRun(ctx, st.ID, lease); err != nil {
 				return progressed, err
 			}

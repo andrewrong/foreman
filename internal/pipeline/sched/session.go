@@ -39,8 +39,8 @@ func (s *Scheduler) driveSession(ctx context.Context, stage SessionStage, job Se
 		// D-148 safety net: no lock and no pid means no launch in flight,
 		// whatever the Run's status says: held, back to pending; else this
 		// start is the retry.
-		if s.halted() {
-			s.noteCause("", job.StepID, "pause", "halt")
+		if why := s.launchHold(ctx, job.StepID); why != "" {
+			s.noteCause("", job.StepID, "pause", why)
 			return model.Event{}, false, s.setRunStatus(ctx, job.RunID, "running", "pending")
 		}
 		return s.startSession(ctx, stage, job, 1)
@@ -112,7 +112,7 @@ var errCollect = errors.New("collect the session result")
 // startSession takes launch.lock (O_EXCL), starts the session through the
 // stage and, once pid.json exists, records the pid in the Run.
 func (s *Scheduler) startSession(ctx context.Context, stage SessionStage, job SessionJob, attempt int) (model.Event, bool, error) {
-	if s.halted() { // D-110 1: no new session while the breaker is open; the Run stays pending
+	if s.launchHold(ctx, job.StepID) != "" { // D-110 1, D-210: no new session while held; the Run stays pending
 		return model.Event{}, false, nil
 	}
 	h, err := stage.Start(ctx, job, func() error {
