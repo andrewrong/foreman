@@ -1451,3 +1451,10 @@ decisions:
     enforced_by: "test:ops-config-rejects-absolute-paths；test:ops-config-rejects-unknown-keys；test:verify-tests-changed-and-dependents；test:verify-never-runs-all-packages；test:verify-conditional-suite-triggers；test:verify-privacy-violation-fails；test:verify-output-bounded；test:verify-state-records-tree；test:hook-pre-commit-blocks-stale-tree；test:hook-ignores-other-commands"
     status: active
     # end D-225
+
+  - id: D-227
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：optdesk 的 0077 迁移没有执行就上线了：keeper 对命中 deploy_hold_paths 的合并问 owner，选项“部署”的说明写着“迁移请先自行执行”，owner 以为 keeper 会执行迁移而点了部署；owner 点选走的是手动部署路径，手动部署跳过 migrate_check，服务又没有声明 migrate，于是没有任何一环确认迁移已执行）D-227 补充 D-171（migrate 与 migrate_check）与 D-134（询问），不改其余；这些条目有的本身是 amends 条目或已是 amends 的目标，F8 不允许再 amends，故本条不写 amends 字段。① migrate_check 对 owner 的手动部署（命令或点选）同样生效：声明了 migrate_check 而没有 migrate 的服务，切换前检查不通过则不切换，该部署再次进入询问；owner 的回答不能代替检查。② 声明了 migrate 的服务，owner 手动部署遇到迁移或迁移后的检查失败时，不切换、通知，并再次询问。③ 询问的选项按服务的声明给出，说明写明点下去会发生什么：有 migrate 为“部署（先执行迁移）”，keeper 先执行迁移、再核对、通过才切换；只有 migrate_check 为“我已执行迁移，重新检查”（回答 recheck），keeper 只运行检查；两者都没有时才是“我已执行迁移，部署”，说明 keeper 无法核对。"
+    enforced_by: "test:keeper-migrate-check-gates-manual-deploy；test:keeper-hold-answer-migrates-then-checks；test:keeper-hold-without-migrate-rechecks"
+    status: active
+    # end D-227

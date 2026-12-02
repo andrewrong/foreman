@@ -258,7 +258,10 @@ tests:
 - {"name":"test:keeper-deploys-by-diff-since-live","covers":["D-171"]}
 - {"name":"test:keeper-exclusive-refuses-foreign-process","covers":["D-171"]}
 - {"name":"test:keeper-health-is-status-code","covers":["D-140"]}
+- {"name":"test:keeper-hold-answer-migrates-then-checks","covers":["D-227"]}
 - {"name":"test:keeper-hold-path-asks-owner","covers":["D-136"]}
+- {"name":"test:keeper-hold-without-migrate-rechecks","covers":["D-227"]}
+- {"name":"test:keeper-migrate-check-gates-manual-deploy","covers":["D-227"]}
 - {"name":"test:keeper-migrates-once-before-switch","covers":["D-171"]}
 - {"name":"test:keeper-migration-failure-stops-restarts","covers":["D-171"]}
 - {"name":"test:keeper-prunes-releases","covers":["D-136"]}
@@ -289,8 +292,8 @@ tests:
 - {"name":"test:l0-short-tmpdir","covers":["D-102"]}
 - {"name":"test:l0-subcommand-usage","covers":["D-222"]}
 - {"name":"test:l0-unavailable-degrades-to-advice","covers":["D-222"]}
-- {"name":"test:l0-waiver-must-name-failing-command","covers":["D-224"]}
 - {"name":"test:l0-waiver-covers-only-named-commands","covers":["D-223"]}
+- {"name":"test:l0-waiver-must-name-failing-command","covers":["D-224"]}
 - {"name":"test:l0-waiver-recorded-on-run","covers":["D-223"]}
 - {"name":"test:l0-waiver-requires-reason-naming-command","covers":["D-223"]}
 - {"name":"test:l1-failure-carries-redacted-log-tail","covers":["protocol-run:PF-CTX"]}
