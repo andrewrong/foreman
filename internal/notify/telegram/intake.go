@@ -21,15 +21,14 @@ const (
 // SendIntakeReply sends the reply of an intake turn. A non-empty runID adds
 // the [提交] and [继续修改] buttons bound to that Run.
 func (n *Notifier) SendIntakeReply(ctx context.Context, text privguard.Checked, runID string) error {
-	p := &bot.SendMessageParams{ChatID: n.cfg.ChatID, Text: text.String()}
+	var markup models.ReplyMarkup
 	if runID != "" {
-		p.ReplyMarkup = &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{{
+		markup = &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{{
 			{Text: submitLabel, CallbackData: ask.IntakeCallbackData(ask.IntakeSubmit, runID)},
 			{Text: continueLabel, CallbackData: ask.IntakeCallbackData(ask.IntakeContinue, runID)},
 		}}}
 	}
-	_, err := n.bot.SendMessage(ctx, p)
-	return n.scrub(err)
+	return n.deliver(ctx, text.String(), markup)
 }
 
 // onMessage handles a text message: only the configured chat is heard, /new
@@ -106,11 +105,7 @@ func (n *Notifier) onIntakeTap(ctx context.Context, b *bot.Bot, u *models.Update
 	if !ok {
 		return
 	}
-	_, err := b.EditMessageText(ctx, &bot.EditMessageTextParams{
-		ChatID: msg.Chat.ID, MessageID: msg.ID, Text: edited.String(),
-		ReplyMarkup: &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{}},
-	})
-	if err != nil {
-		n.logf("telegram: edit message of %s: %v", runID, n.scrub(err))
+	if err := n.editText(ctx, b, msg.Chat.ID, msg.ID, edited.String()); err != nil {
+		n.logf("telegram: edit message of %s: %v", runID, err)
 	}
 }

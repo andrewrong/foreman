@@ -8,6 +8,7 @@ package ops
 import (
 	"context"
 	"net/http"
+	"sync"
 
 	"github.com/google/go-github/v93/github"
 
@@ -48,6 +49,8 @@ type Ops struct {
 	g      *gate.Gate
 	meters *meter.Store
 	clk    clock.Clock
+	// unknown holds the conclusion values already warned about (noteConclusion).
+	unknown sync.Map
 }
 
 // New returns Ops.

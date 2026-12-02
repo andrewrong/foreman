@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/andrewrong/foreman/internal/forge/ops"
 )
@@ -27,9 +28,10 @@ type CreatedPR struct {
 }
 
 // CiOutcome is how one attempt of the L1 workflow ends.
-
 type CiOutcome struct {
-	Conclusion string // success|failure|cancelled
+	// Conclusion is any value GitHub gives a completed run: success, failure, cancelled,
+	// timed_out, startup_failure, neutral, skipped, action_required, stale, or one it adds later.
+	Conclusion string
 	Log        string // job log text served by OP-10
 }
 
@@ -70,6 +72,16 @@ type FakeGitHub struct {
 	// listing answers (403 is a primary rate limit).
 	Workflows    map[string]string
 	WorkflowFail int
+	// SecondaryLimit answers the next n requests (rate_limit excepted) with
+	// GitHub's secondary rate limit: 403, a Retry-After header and the
+	// documentation url, and no x-ratelimit-remaining of 0 (D-196).
+	SecondaryLimit int
+	// Comments are the issue comments received (POST /issues/N/comments).
+	Comments []string
+
+	// MergedHead, when set, is the head sha a merged pull request keeps (a person merged a head
+	// other than the one foreman has); otherwise a PR's head follows its branch.
+	MergedHead string
 
 	Pr          *ops.PR         // the first pull request (#7)
 	Others      map[int]*ops.PR // pull requests of other branches (#8, ...)
@@ -134,6 +146,10 @@ func (f *FakeGitHub) WorkflowRuns(head string) []ops.Run {
 
 func (f *FakeGitHub) RefreshPR() {
 	for _, pr := range f.AllPRs() {
+		if pr.Merged && f.MergedHead != "" {
+			pr.Head.SHA = f.MergedHead
+			continue
+		}
 		pr.Head.SHA = f.HeadOf(pr.Head.Ref)
 	}
 }
@@ -191,6 +207,14 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		num, _ = strconv.Atoi(m[1])
 		path = strings.Replace(path, "/pulls/"+m[1], "/pulls/7", 1)
 	}
+	if f.SecondaryLimit > 0 && path != "/rate_limit" {
+		f.SecondaryLimit--
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"message":"You have exceeded a secondary rate limit. Please wait a few minutes before you try again.",` +
+			`"documentation_url":"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits"}`))
+		return
+	}
 	pr := f.prOf(num)
 	if pr == nil && num != 7 {
 		http.NotFound(w, r)
@@ -210,6 +234,9 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "POST " + base + "/pulls":
 		var in CreatedPR
 		_ = json.NewDecoder(r.Body).Decode(&in)
+		if tooLong(w, in.Title, in.Body) {
+			return
+		}
 		f.Created = append(f.Created, in)
 		created := f.newPR(in)
 		w.WriteHeader(http.StatusCreated)
@@ -219,6 +246,9 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Body *string `json:"body"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&in)
+		if in.Body != nil && tooLong(w, "", *in.Body) {
+			return
+		}
 		if in.Body != nil && pr != nil {
 			pr.Body = *in.Body
 		}
@@ -254,7 +284,7 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if body["sha"] != pr.Head.SHA { // GitHub pins the merge to the head sha
 			w.WriteHeader(http.StatusConflict)
-			_, _ = w.Write([]byte(`{"message":"Head branch was modified"}`))
+			_, _ = w.Write([]byte(`{"message":"Head branch was modified. Review and try the merge again."}`))
 			return
 		}
 		pr.State, pr.Merged = "closed", true
@@ -362,9 +392,38 @@ func (f *FakeGitHub) ServeOther(w http.ResponseWriter, r *http.Request, base str
 			}
 		}
 		w.WriteHeader(http.StatusCreated)
+	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, base+"/issues/") && strings.HasSuffix(r.URL.Path, "/comments"):
+		var in struct {
+			Body string `json:"body"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		if tooLong(w, "", in.Body) {
+			return
+		}
+		f.Comments = append(f.Comments, in.Body)
+		w.WriteHeader(http.StatusCreated)
+		out(map[string]any{"id": len(f.Comments), "body": in.Body})
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// tooLong answers 422 like GitHub for a title over 256 or a body over 65536
+// characters and reports whether it did (D-196).
+func tooLong(w http.ResponseWriter, title, body string) bool {
+	field, max := "", 0
+	switch {
+	case utf8.RuneCountInString(title) > 256:
+		field, max = "title", 256
+	case utf8.RuneCountInString(body) > 65536:
+		field, max = "body", 65536
+	default:
+		return false
+	}
+	w.WriteHeader(http.StatusUnprocessableEntity)
+	_, _ = w.Write([]byte(`{"message":"Validation Failed","errors":[{"resource":"PullRequest","code":"custom","field":"` + field +
+		`","message":"` + field + ` is too long (maximum is ` + strconv.Itoa(max) + ` characters)"}]}`))
+	return true
 }
 
 // ListPulls serves GET /pulls, or a rate-limit refusal when limited.

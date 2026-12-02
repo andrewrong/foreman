@@ -74,6 +74,11 @@ type ciWorld struct {
 }
 
 func newCIWorld(t *testing.T, seed func(*testing.T, *app.App, clock.Clock)) *ciWorld {
+	return newCIWorldTuned(t, seed, nil)
+}
+
+// newCIWorldTuned is newCIWorld with a last change to the daemon's config.
+func newCIWorldTuned(t *testing.T, seed func(*testing.T, *app.App, clock.Clock), tune func(*app.Config)) *ciWorld {
 	t.Helper()
 	w := &ciWorld{chat: &ciChat{}}
 	w.covered.Store(true)
@@ -86,6 +91,9 @@ func newCIWorld(t *testing.T, seed func(*testing.T, *app.App, clock.Clock)) *ciW
 				{Workflow: "secrets.yml", Job: "scan", Waive: "runs only on GitHub"},
 				{Workflow: "ci.yml", Job: "ci", Waive: "runs only on GitHub"},
 			}}
+		}
+		if tune != nil {
+			tune(cfg)
 		}
 	})
 	if !w.App.Onboard.Served("p") {

@@ -33,7 +33,7 @@ design:
     rule: "每次调用前经 resource Gate 申请（RES-GH-REST / RES-GH-GRAPHQL / RES-GH-WRITE）；写操作同时计入 RES-GH-WRITE"
     enforced_by: test:forge-requires-lease
   - id: FG-5
-    rule: "错误类型化：RateLimited{reset}、SecondaryLimited{retry_after}、NotFound、Conflict、Unprocessable、Unauthorized、Transient；RateLimited 与 SecondaryLimited 调用 Meter.MarkExhausted"
+    rule: "错误类型化：RateLimited{reset}、SecondaryLimited{retry_after}、NotFound、Conflict、HeadModified、BaseModified、NotMergeable、Unprocessable、Unauthorized、Transient（合并应答的分类与 PR 正文、标题长度限制见 D-196）；RateLimited 与 SecondaryLimited 调用 Meter.MarkExhausted"
     enforced_by: test:forge-error-mapping
   - id: FG-6
     rule: "只暴露固定的操作集合（下表 ops），其他代码不能拼任意 API 路径"

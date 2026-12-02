@@ -137,7 +137,7 @@ func (k *Kit) Tick(ctx context.Context, s Source) error {
 			sendErr = k.Notify(ctx, msg) // told once even when the send fails
 		}
 		next.parseErr = perr.Error()
-		if err := k.save(ctx, s.Project, next); err != nil {
+		if err := k.save(context.WithoutCancel(ctx), s.Project, next); err != nil {
 			return err
 		}
 		return sendErr
@@ -164,7 +164,9 @@ func (k *Kit) Tick(ctx context.Context, s Source) error {
 			sendErr = err
 		}
 	}
-	if err := k.save(ctx, s.Project, next); err != nil {
+	// Saved even when the loop's time limit (D-202) ended the send: a message
+	// that went out must not be sent again on the next tick (D-198).
+	if err := k.save(context.WithoutCancel(ctx), s.Project, next); err != nil {
 		return err
 	}
 	return sendErr

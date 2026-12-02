@@ -11,7 +11,7 @@ import (
 )
 
 // buildCIKit makes the CI coverage kit (D-192). Its notifications go through
-// a.ciSend, which attachCIKit sets once notification is wired; until then (and
+// a.ciSend, which AttachCIKit sets once notification is wired; until then (and
 // with notification off) they are dropped.
 func (a *App) buildCIKit(cfg Config) {
 	a.CIKit = &cikit.Kit{DB: a.Stores.Global, Clock: cfg.Clock,
@@ -25,8 +25,8 @@ func (a *App) buildCIKit(cfg Config) {
 	}
 }
 
-// attachCIKit connects the kit to the owner's chat (nil n: notification off).
-func (a *App) attachCIKit(n *notifyRun) {
+// AttachCIKit connects the kit to the owner's chat (nil n: notification off).
+func (a *App) AttachCIKit(n *notifyRun) {
 	if n == nil {
 		return
 	}

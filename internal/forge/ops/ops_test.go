@@ -59,6 +59,7 @@ type route struct {
 	body   string
 	etag   string
 	hdr    map[string]string
+	page2  *route // answer to ?page=2, when set
 }
 
 // fake is a recording fake GitHub. It never reads the wall clock.
@@ -82,6 +83,9 @@ func (f *fake) handler(w http.ResponseWriter, r *http.Request) {
 	rt, ok := f.routes[key]
 	if !ok {
 		rt = route{status: 404, body: `{"message":"Not Found"}`}
+	}
+	if rt.page2 != nil && r.URL.Query().Get("page") == "2" {
+		rt = *rt.page2
 	}
 	w.Header().Set("X-RateLimit-Limit", "5000")
 	w.Header().Set("X-RateLimit-Reset", resetS())
@@ -330,46 +334,6 @@ func TestForgeOpsPaths(t *testing.T) {
 	}
 	if r.settled(client.ResWrite) != 6 { // create, merge, update-branch, comment, rerun, delete
 		t.Fatalf("write settled = %d", r.settled(client.ResWrite))
-	}
-}
-
-func TestForgeOpsMergeNotMergeableIsConflict(t *testing.T) {
-	r := newRig(t, false)
-	r.f.routes["PUT /repos/acme/widgets/pulls/7/merge"] = route{status: 405, body: `{"message":"Pull Request is not mergeable"}`}
-	_, err := r.o.PRMerge(context.Background(), call(), repo(), 7, "abc", "squash", checked(t, ""))
-	if _, ok := err.(client.Conflict); !ok {
-		t.Fatalf("err = %#v", err)
-	}
-}
-
-// test:forge-422-merge-conflict-is-conflict (D-191): GitHub's 422 "merge
-// conflict between base and head" from update-branch and merge is a Conflict;
-// another 422 (head sha mismatch) stays Unprocessable.
-func TestForge422MergeConflictIsConflict(t *testing.T) {
-	ctx := context.Background()
-	conflict := `{"message":"merge conflict between base and head"}`
-	other := `{"message":"expected head sha didn't match current head ref."}`
-	for _, c := range []struct {
-		name, body string
-		conflict   bool
-	}{{"conflict", conflict, true}, {"head mismatch", other, false}} {
-		for _, op := range []string{"update-branch", "merge"} {
-			t.Run(c.name+"/"+op, func(t *testing.T) {
-				r := newRig(t, false)
-				r.f.routes["PUT /repos/acme/widgets/pulls/7/"+op] = route{status: 422, body: c.body}
-				var err error
-				if op == "merge" {
-					_, err = r.o.PRMerge(ctx, call(), repo(), 7, "abc", "squash", checked(t, ""))
-				} else {
-					_, err = r.o.PRUpdateBranch(ctx, call(), repo(), 7, "abc")
-				}
-				_, isConflict := err.(client.Conflict)
-				_, isUnproc := err.(client.Unprocessable)
-				if isConflict != c.conflict || isUnproc == c.conflict {
-					t.Fatalf("err = %#v, want conflict=%v", err, c.conflict)
-				}
-			})
-		}
 	}
 }
 

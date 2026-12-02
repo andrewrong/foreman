@@ -67,6 +67,46 @@ func (d *Dir) AdoptRemote(ctx context.Context, reqID string) (string, error) {
 	return tip, nil
 }
 
+// Contains reports whether commit b contains commit a (git merge-base
+// --is-ancestor a b). A commit missing from the local object store is an
+// error, not "no": the caller decides what an unknown answer means.
+func (d *Dir) Contains(ctx context.Context, b, a string) (bool, error) {
+	_, err := d.r.Run(ctx, d.Path, "merge-base", "--is-ancestor", a, b)
+	var ge *git.Error
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.As(err, &ge) && ge.ExitCode == 1:
+		return false, nil
+	}
+	return false, err
+}
+
+// MergedCoversOurs reports whether a pull request a person merged at head
+// merged holds all of foreman's work: merged equals, or contains, the head
+// foreman recorded (known) or the local tip of the requirement branch. An
+// object missing locally counts as "not shown", so the caller asks the owner.
+func (d *Dir) MergedCoversOurs(ctx context.Context, reqID, known, merged string) bool {
+	ours := []string{known}
+	if reqID != "" {
+		if tip, err := d.BranchSHA(ctx, reqID); err == nil {
+			ours = append(ours, tip)
+		}
+	}
+	for _, o := range ours {
+		if o == "" {
+			continue
+		}
+		if o == merged {
+			return true
+		}
+		if ok, err := d.Contains(ctx, merged, o); err == nil && ok {
+			return true
+		}
+	}
+	return false
+}
+
 // MergeBase is the commit of the default branch that head branched from.
 func (d *Dir) MergeBase(ctx context.Context, head string) (string, error) {
 	return d.r.Line(ctx, d.Path, "merge-base", d.mirrorBase(), head)

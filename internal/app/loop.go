@@ -16,6 +16,12 @@ import (
 // HeartbeatEvery is the heartbeat period (D-047 ③: every minute).
 const HeartbeatEvery = time.Minute
 
+// WaitBackground returns once the health checks and onboarding rechecks that
+// ticks have started are finished. A test that moves a fake clock waits for it
+// first: a recheck still reading GitHub when the clock jumps finds the reading
+// stale and takes the project out of service for the next ticks.
+func (a *App) WaitBackground() { a.healthWG.Wait() }
+
 // HeartbeatFile is where foremand writes its heartbeat. It is a file, not a
 // table: the database directory is locked by the running daemon, so a
 // `foreman status` process could not open the store to read it.

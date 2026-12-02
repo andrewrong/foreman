@@ -76,7 +76,7 @@ func Check(c Checker, text string) (privguard.Checked, error) {
 // PRCreate is OP-01.
 func (o *Ops) PRCreate(ctx context.Context, call Call, r Repo, in NewPR) (PR, error) {
 	var pr PR
-	title, body := in.Title.String(), in.Body.String()
+	title, body := LimitTitle(in.Title.String()), LimitBody(in.Body.String())
 	err := o.do(ctx, call, opPRCreate(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
 		p, resp, err := gh.PullRequests.Create(ctx, r.Owner, r.Name, github.CreatePullRequest{
 			Title: &title, Head: in.Head, Base: in.Base, Body: &body, Draft: &in.Draft,
@@ -89,20 +89,30 @@ func (o *Ops) PRCreate(ctx context.Context, call Call, r Repo, in NewPR) (PR, er
 	return pr, err
 }
 
-// PRListOpen is OP-02: one page (100) of open PRs, conditional GET. The list
+// PRListOpen is OP-02: all open PRs, 100 per page, conditional GET. The list
 // has no mergeable or check data (FG-7).
 func (o *Ops) PRListOpen(ctx context.Context, call Call, r Repo) ([]PR, error) {
 	var prs []PR
-	err := o.do(ctx, call, opPRListOpen(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
-		ps, resp, err := gh.PullRequests.List(ctx, r.Owner, r.Name, &github.PullRequestListOptions{
-			State: "open", ListOptions: github.ListOptions{PerPage: 100},
+	for page := 1; page > 0; {
+		next := 0
+		err := o.do(ctx, call, opPRListOpen(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
+			ps, resp, err := gh.PullRequests.List(ctx, r.Owner, r.Name, &github.PullRequestListOptions{
+				State: "open", ListOptions: github.ListOptions{PerPage: 100, Page: page},
+			})
+			for _, p := range ps {
+				prs = append(prs, toPR(p))
+			}
+			if resp != nil {
+				next = resp.NextPage
+			}
+			return resp, err
 		})
-		for _, p := range ps {
-			prs = append(prs, toPR(p))
+		if err != nil {
+			return prs, err
 		}
-		return resp, err
-	})
-	return prs, err
+		page = next
+	}
+	return prs, nil
 }
 
 // PRGet is OP-03.
@@ -118,9 +128,8 @@ func (o *Ops) PRGet(ctx context.Context, call Call, r Repo, n int) (PR, error) {
 	return pr, err
 }
 
-// PRMerge is OP-04. sha pins the head: a changed head gives client.Conflict
-// (409). GitHub's 405 "not mergeable" and 422 "merge conflict between base and
-// head" are also reported as client.Conflict.
+// PRMerge is OP-04. sha pins the head: a changed head gives
+// client.HeadModified (409). See refusal for the other refusals.
 // message is the body of the squash commit (empty: GitHub's default).
 func (o *Ops) PRMerge(ctx context.Context, call Call, r Repo, n int, sha, method string, message privguard.Checked) (MergeResult, error) {
 	if method == "" {
@@ -134,21 +143,34 @@ func (o *Ops) PRMerge(ctx context.Context, call Call, r Repo, n int, sha, method
 		}
 		return resp, err
 	})
-	var api client.APIError
-	if errors.As(err, &api) && api.Status == http.StatusMethodNotAllowed {
-		return res, client.Conflict{Base: api.Base}
-	}
-	return res, conflictOn422(err)
+	return res, refusal(err)
 }
 
-// conflictOn422 turns GitHub's 422 "merge conflict between base and head"
-// (what update-branch and merge answer when the branches cannot be merged) into
-// client.Conflict. Other 422s (validation, "expected head sha didn't match")
-// stay client.Unprocessable.
-func conflictOn422(err error) error {
+// refusal gives the refusals of merge and update-branch their class (D-196):
+// 409 or 422 on the pinned head sha is client.HeadModified; 405 "Base branch
+// was modified" is client.BaseModified; any other 405 is client.NotMergeable;
+// 422 "merge conflict between base and head" is client.Conflict. Other 422s
+// (validation) stay client.Unprocessable.
+func refusal(err error) error {
+	var c client.Conflict
 	var u client.Unprocessable
-	if errors.As(err, &u) && strings.Contains(strings.ToLower(u.Message), "merge conflict") {
-		return client.Conflict{Base: u.Base}
+	var api client.APIError
+	switch {
+	case errors.As(err, &c):
+		return client.HeadModified{Base: c.Base}
+	case errors.As(err, &u):
+		m := strings.ToLower(u.Message)
+		switch {
+		case strings.Contains(m, "merge conflict"):
+			return client.Conflict{Base: u.Base}
+		case strings.Contains(m, "head sha") || strings.Contains(m, "head branch was modified"):
+			return client.HeadModified{Base: u.Base}
+		}
+	case errors.As(err, &api) && api.Status == http.StatusMethodNotAllowed:
+		if strings.Contains(strings.ToLower(api.Message), "base branch was modified") {
+			return client.BaseModified{Base: api.Base}
+		}
+		return client.NotMergeable{Base: api.Base}
 	}
 	return err
 }
@@ -174,20 +196,24 @@ func (o *Ops) PRUpdateBranch(ctx context.Context, call Call, r Repo, n int, expe
 		}
 		return resp, err
 	})
-	return msg, conflictOn422(err)
+	var u client.Unprocessable
+	if errors.As(err, &u) && strings.Contains(strings.ToLower(u.Message), "no new commits") {
+		return "branch already up to date", nil // 422: nothing to merge in
+	}
+	return msg, refusal(err)
 }
 
 // PRComment is OP-06.
 func (o *Ops) PRComment(ctx context.Context, call Call, r Repo, n int, text privguard.Checked) error {
 	return o.do(ctx, call, opPRComment(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
-		_, resp, err := gh.Issues.CreateComment(ctx, r.Owner, r.Name, n, github.IssueCommentRequest{Body: text.String()})
+		_, resp, err := gh.Issues.CreateComment(ctx, r.Owner, r.Name, n, github.IssueCommentRequest{Body: LimitBody(text.String())})
 		return resp, err
 	})
 }
 
 // PRBodyUpdate is OP-16: replace the body of an open PR (D-137 4).
 func (o *Ops) PRBodyUpdate(ctx context.Context, call Call, r Repo, n int, body privguard.Checked) error {
-	text := body.String()
+	text := LimitBody(body.String())
 	return o.do(ctx, call, opPRBodyUpdate(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
 		_, resp, err := gh.PullRequests.Edit(ctx, r.Owner, r.Name, n, &github.PullRequest{Body: &text})
 		return resp, err

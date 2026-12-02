@@ -187,6 +187,9 @@ tests:
 - name: test:ci-same-as-follows-profile-override
   covers:
   - D-167
+- name: test:ci-verdict-conclusion-classes
+  covers:
+  - D-196
 - name: test:ci-waive-expiry
   covers:
   - D-192
@@ -407,6 +410,9 @@ tests:
 - name: test:forge-batch-poll
   covers:
   - forge:FG-7
+- name: test:forge-ci-conclusion-classes
+  covers:
+  - D-196
 - name: test:forge-conditional-get
   covers:
   - forge:FG-3
@@ -417,18 +423,69 @@ tests:
 - name: test:forge-graphql-cost
   covers:
   - forge:FG-8
+- name: test:forge-list-pagination
+  covers:
+  - D-196
 - name: test:forge-live-smoke
   covers:
   - D-075
 - name: test:forge-requires-lease
   covers:
   - forge:FG-4
+- name: test:forge-runs-list-pagination
+  covers:
+  - D-196
+- name: test:forge-status-table-merge
+  covers:
+  - D-196
+- name: test:forge-status-table-pr
+  covers:
+  - D-196
+- name: test:forge-status-table-update-noop
+  covers:
+  - D-196
+- name: test:forge-text-limits
+  covers:
+  - D-196
+- name: test:forge-unknown-conclusion-warns-once
+  covers:
+  - D-196
 - name: test:forge-updates-meter-from-headers
   covers:
   - forge:FG-2
 - name: test:free-slot-goes-to-first-in-order
   covers:
   - D-189
+- name: test:github-ci-action-required-reaches-owner
+  covers:
+  - D-196
+- name: test:github-ci-conclusions-decide-l1
+  covers:
+  - D-196
+- name: test:github-ci-not-yet-reported-keeps-waiting
+  covers:
+  - D-196
+- name: test:github-merge-moved-head-is-reread
+  covers:
+  - D-196
+- name: test:github-merge-pr-state-changed-by-human
+  covers:
+  - D-196
+- name: test:github-merge-refusals-reach-owner
+  covers:
+  - D-196
+- name: test:github-merged-by-person-other-head
+  covers:
+  - D-196
+- name: test:github-pr-closed-while-waiting-for-ci
+  covers:
+  - D-196
+- name: test:github-pr-merged-by-person-while-waiting-for-ci
+  covers:
+  - D-196
+- name: test:github-secondary-rate-limit-backs-off
+  covers:
+  - D-196
 - name: test:go-cache-prog-concurrent-puts-of-one-entry-stay-valid
   covers:
   - D-178
@@ -518,6 +575,12 @@ tests:
 - name: test:integrate-conflict-ref-is-default-tip
   covers:
   - D-197
+- name: test:integrate-github-answers
+  covers:
+  - D-196
+- name: test:integrate-push-refusal-needs-owner
+  covers:
+  - D-196
 - name: test:keeper-adopts-running-service
   covers:
   - D-136
@@ -666,6 +729,12 @@ tests:
 - name: test:merge-retry-refreshes-stale-base-health
   covers:
   - D-163
+- name: test:merge-stage-github-answers
+  covers:
+  - D-196
+- name: test:merged-head-covers-ours
+  covers:
+  - D-196
 - name: test:merges-since-counts-merges-after-the-last-doc-commit
   covers:
   - D-143
@@ -745,6 +814,15 @@ tests:
 - name: test:node-modules-run-links-the-warm-install-and-skips-prepare
   covers:
   - D-180
+- name: test:notify-ask-resumes-at-next-part-after-restart
+  covers:
+  - D-199
+- name: test:notify-permanent-failure-survives-restart
+  covers:
+  - D-199
+- name: test:notify-resumes-at-next-part-after-restart
+  covers:
+  - D-199
 - name: test:ok-run-keeps-context
   covers:
   - D-162
@@ -1389,6 +1467,9 @@ tests:
 - name: test:stream-activity-tracks-pending-bash
   covers:
   - D-141
+- name: test:strict-fake-refuses-telegram-violations
+  covers:
+  - D-199
 - name: test:systemic-failure-notified-once
   covers:
   - D-141
@@ -1398,6 +1479,30 @@ tests:
 - name: test:telegram-ask-compact
   covers:
   - D-134
+- name: test:telegram-callback-data-limit
+  covers:
+  - D-199
+- name: test:telegram-daemon-boundary
+  covers:
+  - D-199
+- name: test:telegram-failure-semantics
+  covers:
+  - D-199
+- name: test:telegram-long-message-splits
+  covers:
+  - D-199
+- name: test:telegram-parts-are-capped
+  covers:
+  - D-199
+- name: test:telegram-permanent-failure-is-logged-once
+  covers:
+  - D-199
+- name: test:telegram-resumes-after-delivered-parts
+  covers:
+  - D-199
+- name: test:telegram-sends-are-paced
+  covers:
+  - D-199
 - name: test:tick-error-notified-once
   covers:
   - D-151
