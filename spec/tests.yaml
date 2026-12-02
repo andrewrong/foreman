@@ -1347,6 +1347,9 @@ tests:
 - name: test:stream-activity-tracks-pending-bash
   covers:
   - D-141
+- name: test:strict-fake-refuses-telegram-violations
+  covers:
+  - D-199
 - name: test:systemic-failure-notified-once
   covers:
   - D-141
@@ -1356,6 +1359,33 @@ tests:
 - name: test:telegram-ask-compact
   covers:
   - D-134
+- name: test:telegram-callback-data-limit
+  covers:
+  - D-199
+- name: test:telegram-failure-semantics
+  covers:
+  - D-199
+- name: test:telegram-long-message-splits
+  covers:
+  - D-199
+- name: test:telegram-markup-falls-back-to-plain
+  covers:
+  - D-199
+- name: test:telegram-parts-are-capped
+  covers:
+  - D-199
+- name: test:telegram-permanent-failure-is-logged-once
+  covers:
+  - D-199
+- name: test:telegram-pump-notice-boundary
+  covers:
+  - D-199
+- name: test:telegram-send-text-callers-do-not-loop
+  covers:
+  - D-199
+- name: test:telegram-sends-are-paced
+  covers:
+  - D-199
 - name: test:tick-error-notified-once
   covers:
   - D-151

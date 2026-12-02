@@ -42,7 +42,17 @@ func (n *notifyRun) sendText(ctx context.Context, text string) error {
 	if err != nil {
 		return err
 	}
-	return n.tg.SendText(ctx, c)
+	return delivered(n.tg.SendText(ctx, c))
+}
+
+// delivered turns a permanent send failure (already logged once by the
+// sender) into success: the caller must not send the same notice again on
+// every tick (D-199).
+func delivered(err error) error {
+	if errors.Is(err, ask.ErrPermanent) {
+		return nil
+	}
+	return err
 }
 
 // TelegramOffsetFile keeps the last handled Telegram update id under home.

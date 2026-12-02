@@ -19,6 +19,12 @@ type Sender interface {
 	SendText(ctx context.Context, text privguard.Checked) error
 }
 
+// ErrPermanent marks a send failure that repeating cannot fix (bot blocked,
+// chat not found, a message Telegram refuses): the Sender has logged it once.
+// A caller that gets it must not send the same message again; the Pump skips
+// that message for the rest of the process.
+var ErrPermanent = errors.New("permanent send failure")
+
 // DefaultEvery is how often the Pump looks for new asks and notices.
 const DefaultEvery = 10 * time.Second
 
@@ -52,6 +58,9 @@ func (p *Pump) Tick(ctx context.Context) (int, error) {
 		return sent, err
 	}
 	for _, a := range asks {
+		if p.bad["ask "+a.ID] {
+			continue
+		}
 		if verr := a.Validate(); verr != nil {
 			p.refuse(a.ID, verr)
 			continue
@@ -73,11 +82,20 @@ func (p *Pump) Tick(ctx context.Context) (int, error) {
 		return sent, err
 	}
 	for _, n := range notices {
+		key := fmt.Sprintf("notice %d", n.ID)
+		if p.bad[key] {
+			continue
+		}
 		text, _, err := privguard.CheckText(p.Check, fmt.Sprintf("%s: %s (%s)", n.Kind, n.Msg, n.Subject))
 		if err != nil {
 			return sent, fmt.Errorf("check notice %d: %w", n.ID, err)
 		}
-		if err := p.Out.SendText(ctx, text); err != nil {
+		err = p.Out.SendText(ctx, text)
+		if errors.Is(err, ErrPermanent) {
+			p.skip(key, err)
+			continue
+		}
+		if err != nil {
 			return sent, fmt.Errorf("send notice %d: %w", n.ID, err)
 		}
 		if err := p.Store.MarkNoticeSent(ctx, n.ID); err != nil {
@@ -96,6 +114,16 @@ func (p *Pump) refuse(id string, err error) {
 		p.bad[id] = true
 		p.logf("notify: not sending %v", err)
 	}
+}
+
+// skip drops a message for good (until restart) after a permanent send
+// failure; the Sender has logged the cause, so this only keeps the tick from
+// trying it again.
+func (p *Pump) skip(key string, _ error) {
+	if p.bad == nil {
+		p.bad = map[string]bool{}
+	}
+	p.bad[key] = true
 }
 
 func (p *Pump) logf(format string, args ...any) {

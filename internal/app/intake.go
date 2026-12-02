@@ -102,5 +102,5 @@ func (r intakeReplier) Reply(ctx context.Context, rep lifecycle.IntakeReply) err
 	if err != nil {
 		return err
 	}
-	return r.tg.SendIntakeReply(ctx, text, rep.RunID)
+	return delivered(r.tg.SendIntakeReply(ctx, text, rep.RunID))
 }
