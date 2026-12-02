@@ -1,6 +1,6 @@
 #!/usr/bin/env ruby
 # testtrace: build spec/tests.yaml from every test:/check: reference in spec/, and list active items with none (F4).
-# Usage: ruby tools/testtrace.rb [--write]
+# Usage: ruby tools/testtrace.rb [--write | --check]
 require 'yaml'
 
 refs = Hash.new { |h, k| h[k] = [] }   # test name -> [item ids]
@@ -66,8 +66,21 @@ out = {
   'not_testable_or_v2' => deferred.sort,
   'not_in_code' => not_in_code,
 }
-if ARGV.include?('--write')
-  File.write('spec/tests.yaml', "# GENERATED — do not edit. Regenerate: ruby tools/testtrace.rb --write\n" + out.to_yaml)
+# One line per test, so a merge of two branches that add tests is a plain line merge
+# (.gitattributes uses the union driver for this file) and `--check` can tell a stale or
+# mangled result from a fresh one. The check ignores line order: a union merge appends the two
+# sides unsorted, which is harmless; the next --write sorts it.
+require 'json'
+keep_tail = %w[uncovered_active_items not_testable_or_v2 not_in_code]
+head = out.reject { |k, _| (keep_tail + ['tests']).include?(k) }
+tail = out.select { |k, _| keep_tail.include?(k) }
+text = "# GENERATED — do not edit. Regenerate: ruby tools/testtrace.rb --write\n" + head.to_yaml +
+       "tests:\n" + out['tests'].map { |t| "- #{JSON.generate(t)}\n" }.join +
+       tail.to_yaml.sub(/\A---\n/, '')
+File.write('spec/tests.yaml', text) if ARGV.include?('--write')
+if ARGV.include?('--check') && File.read('spec/tests.yaml').lines.sort != text.lines.sort
+  warn 'spec/tests.yaml is stale or was mangled by a merge: run ruby tools/testtrace.rb --write </dev/null'
+  exit 1
 end
 puts "tests=#{out['tests'].size} uncovered=#{uncovered.size} not_in_code=#{not_in_code.size}"
 puts "not in code: #{not_in_code.join(' ')}" unless not_in_code.empty?

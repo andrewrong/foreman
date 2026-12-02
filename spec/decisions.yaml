@@ -2,6 +2,8 @@
 # 规则：只追加。链接字段只有三种，都写在新条目上：supersedes（旧条目整体作废，其 status 改为 superseded）、
 #       amends（旧条目仍有效，与新条目合读）、resolves（解决的 open question id）。status: active | superseded。
 # 每条必须有 enforced_by（test:<名> | check:<名> | sandbox | program:<模块> | none）。
+# 追加格式（F7，.gitattributes 用 union 合并并行分支）：D-203 起每条以独占一行 "    # end D-nnn"（与本条 id 相同）收尾；
+#       新条目接在文件末尾，前面空一行；两个分支取到同一个编号时 lint F1 报重复，由后合并的一方改号。
 schema: foreman.decisions/1
 
 decisions:
