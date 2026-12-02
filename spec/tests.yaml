@@ -456,6 +456,9 @@ tests:
 - name: test:github-pr-closed-while-waiting-for-ci
   covers:
   - D-196
+- name: test:github-pr-merged-by-person-while-waiting-for-ci
+  covers:
+  - D-196
 - name: test:github-secondary-rate-limit-backs-off
   covers:
   - D-196
@@ -697,6 +700,9 @@ tests:
   covers:
   - D-197
 - name: test:merge-stage-github-answers
+  covers:
+  - D-196
+- name: test:merged-head-covers-ours
   covers:
   - D-196
 - name: test:merges-since-counts-merges-after-the-last-doc-commit

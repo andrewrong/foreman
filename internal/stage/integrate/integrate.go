@@ -152,7 +152,7 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 		return res, err
 	}
 	if pr == nil && r.PR > 0 { // it was open before: a human closed or merged it
-		return res, gonePR(ctx, env, call, r.PR)
+		return res, gonePR(ctx, env, call, r, head, &res)
 	}
 	if pr == nil {
 		return res, openPR(ctx, env, r, call, branch, body, &res)
@@ -315,17 +315,25 @@ func createRefused(err error, r Request, res *Result) error {
 	return quotaOrError(err, r, res)
 }
 
-// gonePR is the owner's answer when the PR the requirement was waiting on is
-// no longer open: a human closed or merged it. Opening a second PR would hide
-// that, so nothing is created (D-196).
-func gonePR(ctx context.Context, env Env, call ops.Call, n int) error {
+// gonePR settles the PR the requirement was waiting on when it is no longer
+// open (D-196). Merged by a person at a head that holds all our work (equal
+// to, or containing, the local tip): l1_pass goes on and the merge step
+// finishes it through its already-merged path. Merged at another head, or
+// closed unmerged: the owner decides; no second PR is opened.
+func gonePR(ctx context.Context, env Env, call ops.Call, r Request, head string, res *Result) error {
+	n := r.PR
 	p, err := env.Ops.PRGet(ctx, call, env.Repo, n)
 	if err != nil {
 		return err
 	}
 	if p.Merged {
-		return model.NeedsAction(fmt.Sprintf("pull request #%d 已被人工合并，foreman 不会再开新的 PR；请确认合并内容后处理这个需求（取消或重新提需求）", n),
-			fmt.Errorf("integrate: PR %d was merged outside foreman", n))
+		if env.Integ.MergedCoversOurs(ctx, r.ReqID, head, p.Head.SHA) {
+			res.Event = &model.Event{Name: model.EventL1Pass, Head: head, PR: n}
+			return nil
+		}
+		short := func(s string) string { return s[:min(len(s), 8)] }
+		return model.NeedsAction(fmt.Sprintf("pull request #%d 已被人工合并，但合并的提交（%s）不包含 foreman 当前的提交（%s）；foreman 不会再开新的 PR。请确认主分支内容后处理这个需求（取消或重新提需求）", n, short(p.Head.SHA), short(head)),
+			fmt.Errorf("integrate: PR %d was merged outside foreman at head %s, foreman has %s", n, p.Head.SHA, head))
 	}
 	return model.NeedsAction(fmt.Sprintf("pull request #%d 被人工关闭且没有合并，foreman 不会再开新的 PR；需要继续的话请重开它，处理好之后用 foreman resume 继续", n),
 		fmt.Errorf("integrate: PR %d was closed outside foreman", n))

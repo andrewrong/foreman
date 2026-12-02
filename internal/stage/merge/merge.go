@@ -136,10 +136,8 @@ func mergedHeadKnown(ctx context.Context, env Env, reqID string, pr int, known, 
 	if known == "" || merged == "" || merged == known {
 		return nil
 	}
-	if reqID != "" && env.Integ != nil {
-		if local, err := env.Integ.BranchSHA(ctx, reqID); err == nil && local == merged {
-			return nil
-		}
+	if env.Integ != nil && env.Integ.MergedCoversOurs(ctx, reqID, known, merged) {
+		return nil
 	}
 	return model.NeedsAction("pull request 已被人手动合并，但合并的提交（"+short(merged)+"）不是 foreman 当前的提交（"+short(known)+"）；"+
 		"foreman 的最新改动可能没有进入主分支。请确认主分支内容后用 foreman resume 继续，或取消该需求",
