@@ -68,13 +68,12 @@ func TestRetryModelEscalation(t *testing.T) {
 	}{
 		{"first run", RoleCoder, PlanInput{}, "sonnet", false},
 		{"check_fail 1 of cap 3", RoleCoder, PlanInput{CheckFail: 1}, "sonnet", false},
-		{"check_fail 2 = cap-1", RoleCoder, PlanInput{CheckFail: 2}, "opus", true},
-		{"review_rounds 1 = cap-1", RoleCoder, PlanInput{ReviewRounds: 1}, "opus", true},
-		{"explicit caps", RoleCoder, PlanInput{CheckFail: 3, CheckFailCap: 5}, "sonnet", false},
-		{"explicit caps reached", RoleCoder, PlanInput{CheckFail: 4, CheckFailCap: 5}, "opus", true},
+		{"check_fail 2 = cap-1 keeps sonnet (D-220)", RoleCoder, PlanInput{CheckFail: 2}, "sonnet", false},
+		{"review_rounds 1 = cap-1 keeps sonnet (D-220)", RoleCoder, PlanInput{ReviewRounds: 1}, "sonnet", false},
+		{"explicit caps reached", RoleCoder, PlanInput{CheckFail: 4, CheckFailCap: 5}, "sonnet", false},
 		{"reviewer never upgrades", RoleReviewer, PlanInput{CheckFail: 2}, "opus", false},
 		{"override applies below cap", RoleCoder, PlanInput{ModelOverride: "haiku"}, "haiku", false},
-		{"upgrade beats override", RoleCoder, PlanInput{ModelOverride: "haiku", CheckFail: 2}, "opus", true},
+		{"override holds on retry", RoleCoder, PlanInput{ModelOverride: "haiku", CheckFail: 2}, "haiku", false},
 	}
 	for _, tc := range cases {
 		p := plan(t, c, tc.role, tc.in)

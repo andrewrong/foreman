@@ -64,6 +64,8 @@ tests:
 - {"name":"test:claude-quota-and-overload-from-stderr","covers":["D-200"]}
 - {"name":"test:cleaner-removes-only-in-sessions","covers":["D-179"]}
 - {"name":"test:coder-brief-carries-change-and-verify-detail","covers":["D-182"]}
+- {"name":"test:coder-retry-keeps-model","covers":["D-220"]}
+- {"name":"test:coder-retry-upgrade-switch","covers":["D-220"]}
 - {"name":"test:coder-session-falls-back-to-base-toolchain","covers":["D-183"]}
 - {"name":"test:collect-keeps-failure-note-and-class","covers":["D-200"]}
 - {"name":"test:config-defaults-generated","covers":["D-074"]}
@@ -386,7 +388,7 @@ tests:
 - {"name":"test:retry-after-infra-is-bounded","covers":["D-193"]}
 - {"name":"test:retry-context-carries-prior-notes","covers":["protocol-run:PF-CTX"]}
 - {"name":"test:retry-marker-planted-by-session-is-ignored","covers":["D-178"]}
-- {"name":"test:retry-model-escalation","covers":["D-044","D-053"]}
+- {"name":"test:retry-model-escalation","covers":["D-044","D-053","D-220"]}
 - {"name":"test:retryable-api-error-classified","covers":["D-141"]}
 - {"name":"test:reused-run-dir-leases-same-version-while-it-exists","covers":["D-178"]}
 - {"name":"test:review-cache-write-measured","covers":["D-155"]}
@@ -460,6 +462,7 @@ tests:
 - {"name":"test:silent-limit-follows-pending-bash-timeout","covers":["D-141"]}
 - {"name":"test:silent-session-is-ended","covers":["D-141"]}
 - {"name":"test:silent-session-restarted-with-hint","covers":["D-141","protocol-run:PF-CTX","state-machine:S84"]}
+- {"name":"test:single-step-for-every-size","covers":["D-220"]}
 - {"name":"test:size-limits-honour-overrides","covers":["D-181"]}
 - {"name":"test:size-limits-rejects-invalid-overrides","covers":["D-181"]}
 - {"name":"test:skills-injected-by-role","covers":["D-059"]}

@@ -1,8 +1,6 @@
 package app
 
 import (
-	"context"
-	"database/sql"
 	"strings"
 	"testing"
 
@@ -65,25 +63,27 @@ func TestIntakeTelegramTurn(t *testing.T) {
 	}
 }
 
-// A size m draft is submitted without steps: the planner takes over (hold=replan).
-func TestIntakeSubmitSizeMGoesToPlanner(t *testing.T) {
-	r := newIntakeRig(t)
-	r.api.say(r.nextID(), ownerChat, "/new")
-	r.waitSent(1)
-	r.q.push(ready(model.SizeM), "Ready.")
-	r.write("a medium thing")
-	r.ownerTurns(1)
-	r.replied(2)
-	r.api.tap(r.nextID(), ownerChat, strings.SplitN(r.api.buttons(1)[0], "=", 2)[1])
-	r.waitEdits(1)
-	var hold string
-	if err := r.app.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT hold FROM requirements WHERE id = ?`, owner).Scan(&hold)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if hold != "replan" || r.count(`SELECT COUNT(*) FROM steps`) != 0 || r.count(`SELECT COUNT(*) FROM runs WHERE role = 'planner'`) != 1 {
-		t.Errorf("size m: hold %s, want replan with a planner Run and no steps", hold)
+// D-220: whatever the size, the owner's submit leaves one build step made from
+// the requirement itself and no planner Run; the long goal of a size l draft
+// is not held to the 300 characters of an explicit single_step.
+func TestSingleStepForEverySize(t *testing.T) {
+	for _, size := range []model.Size{model.SizeM, model.SizeL} {
+		t.Run(string(size), func(t *testing.T) {
+			r := newIntakeRig(t)
+			r.api.say(r.nextID(), ownerChat, "/new")
+			r.waitSent(1)
+			d := ready(size)
+			d.Spec.Goal = strings.Repeat("g", 450)
+			r.q.push(d, "Ready.")
+			r.write("a bigger thing")
+			r.ownerTurns(1)
+			r.replied(2)
+			r.api.tap(r.nextID(), ownerChat, strings.SplitN(r.api.buttons(1)[0], "=", 2)[1])
+			r.waitEdits(1)
+			if r.count(`SELECT COUNT(*) FROM requirements WHERE hold = 'none'`) != 1 || r.count(`SELECT COUNT(*) FROM steps WHERE type = 'build' AND goal = ?`, d.Spec.Goal) != 1 || r.count(`SELECT COUNT(*) FROM steps`) != 1 || r.count(`SELECT COUNT(*) FROM runs WHERE role = 'planner'`) != 0 {
+				t.Errorf("size %s: want one build step with the whole goal, no hold, no planner Run", size)
+			}
+		})
 	}
 }
 

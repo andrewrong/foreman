@@ -1,6 +1,7 @@
 package validate
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,8 +24,9 @@ func TestDraftValidation(t *testing.T) {
 	}
 	m := readyDraft()
 	m.Size, m.SingleStep = model.SizeM, nil
-	if problems, _, steps := Draft(m); len(problems) != 0 || len(steps) != 0 {
-		t.Errorf("size m has no step of its own: %v %v", problems, steps)
+	problems, _, steps = Draft(m)
+	if len(problems) != 0 || len(steps) != 1 || steps[0].Goal != "g" || !slices.Equal(steps[0].Acceptance, []string{"A1"}) || steps[0].Type != model.StepBuild {
+		t.Errorf("size m gets one step made from the requirement (D-220): %v %+v", problems, steps)
 	}
 	cases := map[string]func(*model.Draft){
 		"ready: must be true":                 func(d *model.Draft) { d.Ready = false },

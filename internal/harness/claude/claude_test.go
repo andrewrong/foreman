@@ -118,10 +118,10 @@ func TestArgvOptionalParts(t *testing.T) {
 	}
 }
 
-func TestEscalatedRunUsesOpusArgv(t *testing.T) {
+func TestRetriedCoderRunKeepsConfiguredModelArgv(t *testing.T) {
 	cat := loadCatalog(t)
 	p, err := cat.Plan(api.RoleCoder, api.PlanInput{CheckFail: 2})
-	if err != nil || !p.Upgraded {
+	if err != nil || p.Upgraded {
 		t.Fatalf("plan %+v %v", p, err)
 	}
 	s := coderSpec()
@@ -131,8 +131,8 @@ func TestEscalatedRunUsesOpusArgv(t *testing.T) {
 		t.Fatal(err)
 	}
 	i := indexOf(inv.Argv, "--model")
-	if inv.Argv[i+1] != "opus" {
-		t.Fatalf("model %q, want opus", inv.Argv[i+1])
+	if inv.Argv[i+1] != "sonnet" {
+		t.Fatalf("model %q, want sonnet", inv.Argv[i+1])
 	}
 }
 

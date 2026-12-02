@@ -22,9 +22,9 @@ func InsertRequirement(ctx context.Context, db *sqlite.DB, r model.Requirement) 
 
 // SubmitRequirement is the owner's submit (D-092, ACR-14) in ONE transaction:
 // it stores r (status submitted) with its steps; when there are no steps
-// (size m or l: the planner makes them) it then fires replan_trigger on the
-// requirement, so table B row H01 sets hold=replan and records the planner Run
-// (create_run_when_drained). Either everything exists afterwards or nothing
+// (a direct caller; intake gives every size one step, D-220) it then fires
+// replan_trigger on the requirement, so table B row H01 sets hold=replan and
+// records the planner Run (create_run_when_drained). Either everything exists afterwards or nothing
 // does. The steps' ReqID is set to r.ID; a dependency must name its full step id.
 func (e *Engine) SubmitRequirement(ctx context.Context, db *sqlite.DB, r model.Requirement, steps []model.Step) error {
 	var c *txc

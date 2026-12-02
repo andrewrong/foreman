@@ -27,7 +27,7 @@ file:
     - { name: req_id, type: string, required: true }
     - { name: spec, type: "Spec 的部分字段（E-SPEC）", required: true, note: "draft 阶段字段可缺" }
     - { name: size, type: "enum s|m|l", required: true, rule: "s：预计改动 ≤ 150 行且只触及一个模块" }
-    - { name: single_step, type: "{goal, acceptance, touches}", required_when: "size == s", note: "快车道：直接作为唯一步骤，跳过 planner（D-046）" }
+    - { name: single_step, type: "{goal, acceptance, touches}", required_when: "size == s", note: "直接作为唯一步骤（D-046）；size=m、l 也只有一个步骤，由需求本身合成（D-220）" }
     - { name: after, type: "[]{req, until}", required: false, note: "D-188：前置需求（同一项目、已提交、未放弃、不成环，最多 8 个，until 只支持 merged，deployed 属第三期被拒绝）；它们全部合并进默认分支之前本需求不开始规划与构建" }
     - { name: priority, type: string, required: false, note: "D-187：P0 到 P3，缺省 P2，非法值被拒绝" }
     - { name: open_questions, type: "[]string", required: false, note: "还需要 owner 回答的问题；非空时不得 submit" }
@@ -39,7 +39,7 @@ reply_file:   # D-098 ③
 
 submit:
   - "只有 owner 点 [提交]（web 卡片或 Telegram 按钮）才把 status 改为 submitted；intake 不能自行提交"
-  - "submitted 时：size=s → 直接创建单个 Step；否则 → hold=replan 触发 planner（state-machine H01）"
+  - "submitted 时：任何 size 都只创建一个 build Step、不先跑 planner（D-220）：size=s 用 single_step；size=m、l 由需求本身合成（goal = spec.goal，acceptance = 全部 outcome id，touches = spec.current 的模块），single_step 对它们忽略。planner 只在步骤失败后选 replan 等情形出场（state-machine H01）"
 
 examples:
   - name: small_ready

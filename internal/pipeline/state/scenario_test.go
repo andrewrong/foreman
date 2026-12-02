@@ -96,15 +96,15 @@ func TestScenarioCheckFailCapEscalates(t *testing.T) {
 		wantRow(t, e.transition(st, Event{Name: "run_ok"}).RowID, "S40")
 		wantRow(t, e.transition(st, dispatchOK()).RowID, "S05")
 	}
-	// Coder Runs: check_fail 1 -> sonnet; 2 and 3 (cap-1 reached) -> opus.
+	// Coder Runs keep the configured model on every retry (D-220).
 	var models []string
 	for _, r := range e.runs() {
 		if r.Role == "coder" {
 			models = append(models, r.Model)
 		}
 	}
-	if want := []string{"sonnet", "opus", "opus"}; !slices.Equal(models, want) {
-		t.Fatalf("coder models %v, want %v (D-044 retry_upgrade)", models, want)
+	if want := []string{"sonnet", "sonnet", "sonnet"}; !slices.Equal(models, want) {
+		t.Fatalf("coder models %v, want %v (D-220: no retry upgrade)", models, want)
 	}
 
 	out := e.transition(st, fail) // check_fail is at its cap of 3
@@ -342,5 +342,41 @@ func TestScenarioExecutorPanicRollsBack(t *testing.T) {
 		return tx.QueryRow(`SELECT COUNT(*) FROM findings`).Scan(&n)
 	}); err != nil || n != 1 {
 		t.Fatalf("findings after good transition: %d %v", n, err)
+	}
+}
+
+// D-220: the coder stays on its configured model on every retry; only an
+// explicitly configured RetryUpgrade brings the old escalation back.
+func TestCoderRetryKeepsModel(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		upgrade string
+		want    []string
+	}{
+		{"default", "", []string{"sonnet", "sonnet", "sonnet"}},
+		{"explicit upgrade", "opus", []string{"sonnet", "opus", "opus"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.eng = NewEngine(e.clk, Config{RetryUpgrade: tc.upgrade})
+			e.req("R-t-2")
+			st := e.step("R-t-2", model.StepBuild, model.StateRunning, model.StageCheck)
+			for i := 1; i <= 3; i++ {
+				fail := Event{Name: "check_fail", FailingTests: []string{fmt.Sprintf("TestX%c", 'a'+i)}, LogTail: "FAIL TestX\nboom"}
+				wantRow(t, e.transition(st, fail).RowID, "S50")
+				wantRow(t, e.transition(st, dispatchOK()).RowID, "S04")
+				wantRow(t, e.transition(st, Event{Name: "run_ok"}).RowID, "S40")
+				wantRow(t, e.transition(st, dispatchOK()).RowID, "S05")
+			}
+			var got []string
+			for _, r := range e.runs() {
+				if r.Role == "coder" {
+					got = append(got, r.Model)
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("coder models %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

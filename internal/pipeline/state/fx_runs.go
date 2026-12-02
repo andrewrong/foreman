@@ -12,14 +12,14 @@ func aiRoles() map[string]bool {
 		"rescuer": true, "diagnoser": true, "improver": true}
 }
 
-// modelFor picks Run.model: the configured model of the role, upgraded for a
-// coder Run once check_fail or review_rounds reached cap-1 (D-044 / skills.yaml
-// coder.retry_upgrade).
+// modelFor picks Run.model: the configured model of the role. A retry upgrade
+// (D-044) applies only when one is configured (cfg.RetryUpgrade, off by default
+// since D-220): the coder then stays on its own model on every retry.
 func (c *txc) modelFor(role string, s *stepRec) string {
 	if !aiRoles()[role] {
 		return ""
 	}
-	if (role == "coder" || role == "diagnoser") && s != nil {
+	if (role == "coder" || role == "diagnoser") && s != nil && c.e.cfg.RetryUpgrade != "" {
 		for _, n := range []string{"check_fail", "review_rounds"} {
 			if l, _ := decide.StepCounterCap(n); s.counters[n] >= l-1 {
 				return c.e.cfg.RetryUpgrade
