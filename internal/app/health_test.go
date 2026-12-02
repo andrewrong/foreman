@@ -169,7 +169,7 @@ func (r *healthRig) newHealth(config string) *failure.Health {
 
 func (r *healthRig) submit(reqID string) {
 	r.t.Helper()
-	draft := map[string]any{"schema_version": 1, "req_id": reqID, "size": "s", "ready": true,
+	draft := map[string]any{"schema_version": 1, "req_id": reqID, "size": "s", "ready": true, "kind": "behavior", "layers": []string{"compute"}, "est_lines": 100,
 		"spec": map[string]any{"title": "add Min", "goal": "Package calc gains Min.", "current": []any{},
 			"change": []any{"calc/calc.go"},
 			"outcome": []any{map[string]any{"id": "A1", "ears": "当调用 Min(2, 3) 时，系统应当返回 2",

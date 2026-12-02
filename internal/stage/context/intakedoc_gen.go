@@ -11,6 +11,9 @@ var intakeDraftFieldLines = []string{
 	"- `single_step` ({goal, acceptance, touches}; required when size == s): 直接作为唯一步骤（D-046）；size=m、l 也只有一个步骤，由需求本身合成（D-220）",
 	"- `after` ([]{req, until}; optional): D-188：前置需求（同一项目、已提交、未放弃、不成环，最多 8 个，until 只支持 merged，deployed 属第三期被拒绝）；它们全部合并进默认分支之前本需求不开始规划与构建",
 	"- `priority` (string; optional): D-187：P0 到 P3，缺省 P2，非法值被拒绝",
+	"- `kind` (enum behavior|refactor|migration; required): D-223 9：单一取值；重构、迁移须单独成需求，不与新行为混写",
+	"- `layers` ([]string; required): D-223 9：触及的层（数据模型 / 计算 / API / 页面），至少 1 个、最多 2 个",
+	"- `est_lines` (int; required): D-223 9：估计的非测试代码行数，正整数；超过 800 被拒绝，400 至 800 仅记入统计；验收项最多 8 条，每条须给出 test 名或 command，只能靠阅读判断的标 verify=reading（reviewer）",
 	"- `open_questions` ([]string; optional): 还需要 owner 回答的问题；非空时不得 submit",
 	"- `ready` (bool; required): true 时 foremand 用 E-SPEC 完整校验；通过才向 owner 发 [提交] 按钮",
 }
@@ -25,6 +28,7 @@ var intakeSpecFieldLines = []string{
 	"- `boundaries` ([]string; optional): 不许碰的地方；不得写成文件白名单",
 	"- `unknowns` ([]Unknown; optional)",
 	"- `hints` ([]string; optional): 预计改动的文件，无约束力",
+	"- `sizing` ({kind, layers, est_lines, large}; optional): D-223 9：草稿声明的规模事实，入库时由 validate.Draft 写入，供统计；large = 估计行数 400 至 800",
 }
 
 // intakeOutcomeFieldLines describe the fields of E-ACC (entities.yaml), in spec order.
@@ -55,5 +59,5 @@ const intakeReqIDPlaceholder = "{{req_id}}"
 
 // intakeExamples maps an example name to one valid draft.json.
 var intakeExamples = map[string]string{
-	"small_ready": "{\n  \"ready\": true,\n  \"req_id\": \"{{req_id}}\",\n  \"schema_version\": 1,\n  \"single_step\": {\n    \"acceptance\": [\n      \"A1\"\n    ],\n    \"goal\": \"forge 轮询间隔读取配置\",\n    \"touches\": [\n      \"forge\"\n    ]\n  },\n  \"size\": \"s\",\n  \"spec\": {\n    \"change\": [\n      \"轮询间隔从常量改为读取 runtime.toml\"\n    ],\n    \"current\": [\n      {\n        \"module\": \"forge\",\n        \"path\": \"internal/forge/ops\"\n      }\n    ],\n    \"goal\": \"owner 需要在额度紧张时调慢 GitHub 轮询\",\n    \"outcome\": [\n      {\n        \"ears\": \"当 runtime.toml 的 forge.poll_interval 改变时，系统应当在下一轮轮询使用新值\",\n        \"id\": \"A1\",\n        \"sandbox_ok\": true,\n        \"verify\": \"test\",\n        \"verify_detail\": \"改配置后下一次轮询的间隔等于新值\"\n      }\n    ],\n    \"title\": \"forge 轮询间隔可配置\"\n  }\n}",
+	"small_ready": "{\n  \"est_lines\": 60,\n  \"kind\": \"behavior\",\n  \"layers\": [\n    \"compute\"\n  ],\n  \"ready\": true,\n  \"req_id\": \"{{req_id}}\",\n  \"schema_version\": 1,\n  \"single_step\": {\n    \"acceptance\": [\n      \"A1\"\n    ],\n    \"goal\": \"forge 轮询间隔读取配置\",\n    \"touches\": [\n      \"forge\"\n    ]\n  },\n  \"size\": \"s\",\n  \"spec\": {\n    \"change\": [\n      \"轮询间隔从常量改为读取 runtime.toml\"\n    ],\n    \"current\": [\n      {\n        \"module\": \"forge\",\n        \"path\": \"internal/forge/ops\"\n      }\n    ],\n    \"goal\": \"owner 需要在额度紧张时调慢 GitHub 轮询\",\n    \"outcome\": [\n      {\n        \"ears\": \"当 runtime.toml 的 forge.poll_interval 改变时，系统应当在下一轮轮询使用新值\",\n        \"id\": \"A1\",\n        \"sandbox_ok\": true,\n        \"verify\": \"test\",\n        \"verify_detail\": \"改配置后下一次轮询的间隔等于新值\"\n      }\n    ],\n    \"title\": \"forge 轮询间隔可配置\"\n  }\n}",
 }

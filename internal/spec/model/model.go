@@ -212,6 +212,18 @@ type Spec struct {
 	Unknowns   []Unknown    `yaml:"unknowns,omitempty" json:"unknowns,omitempty"`
 	Hints      []string     `yaml:"hints,omitempty" json:"hints,omitempty"`
 	Bug        *BugInfo     `yaml:"bug,omitempty" json:"bug,omitempty"`
+	// Sizing is what the draft declared about its own size (D-223 9),
+	// kept for the statistics; absent on requirements that predate it.
+	Sizing *Sizing `yaml:"sizing,omitempty" json:"sizing,omitempty"`
+}
+
+// Sizing is the declared size facts of a draft. Large marks an estimate in the
+// advisory band (400 to 800 lines): accepted, only recorded.
+type Sizing struct {
+	Kind     string   `yaml:"kind" json:"kind"`
+	Layers   []string `yaml:"layers" json:"layers"`
+	EstLines int      `yaml:"est_lines" json:"est_lines"`
+	Large    bool     `yaml:"large,omitempty" json:"large,omitempty"`
 }
 
 // Acceptance is E-ACC.

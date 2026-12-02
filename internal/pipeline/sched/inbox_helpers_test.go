@@ -18,7 +18,7 @@ import (
 // inboxDraft is a valid draft.json (protocol-intake.yaml small_ready) as a map,
 // so a test can break one field at a time.
 func inboxDraft(reqID, size string) map[string]any {
-	d := map[string]any{"schema_version": 1, "req_id": reqID, "size": size, "ready": true,
+	d := map[string]any{"schema_version": 1, "req_id": reqID, "size": size, "ready": true, "kind": "behavior", "layers": []string{"compute"}, "est_lines": 100,
 		"spec": map[string]any{"title": "add Min", "goal": "Package calc gains Min.", "current": []any{},
 			"change": []any{"calc/calc.go"},
 			"outcome": []any{map[string]any{"id": "A1", "ears": "当调用 Min(2, 3) 时，系统应当返回 2",

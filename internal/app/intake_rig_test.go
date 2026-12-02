@@ -331,7 +331,7 @@ func partial(size model.Size) *model.Draft {
 }
 
 func ready(size model.Size) *model.Draft {
-	d := &model.Draft{SchemaVersion: 1, ReqID: owner, Size: size, Ready: true, Spec: spec("poll interval")}
+	d := &model.Draft{SchemaVersion: 1, ReqID: owner, Size: size, Ready: true, Kind: "behavior", Layers: []string{"compute"}, EstLines: 100, Spec: spec("poll interval")}
 	if size == model.SizeS {
 		d.SingleStep = &model.SingleStep{Goal: "read the interval", Acceptance: []string{"A1"}, Touches: []string{"root"}}
 	}

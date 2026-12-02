@@ -62,6 +62,9 @@ func Draft(d model.Draft) ([]string, model.Requirement, []model.Step) {
 	for _, e := range Requirement(req) {
 		add("%s", e.Error())
 	}
+	problems = append(problems, splitProblems(d)...)
+	req.Spec.Sizing = &model.Sizing{Kind: d.Kind, Layers: slices.Clone(d.Layers), EstLines: d.EstLines,
+		Large: d.EstLines >= LargeEstLines && d.EstLines <= MaxEstLines}
 	var steps []model.Step
 	if d.Size == model.SizeS {
 		ss, ssProblems := singleSteps(d)

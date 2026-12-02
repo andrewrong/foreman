@@ -53,7 +53,7 @@ func (e *env) row(q string, dst ...any) {
 // returns its planner Run (created by H01) and its spec.
 func submitM(t *testing.T, e *env, reqID string) (PlannerRun, model.Spec) {
 	t.Helper()
-	doc := map[string]any{"schema_version": 1, "req_id": reqID, "size": "m", "ready": true,
+	doc := map[string]any{"schema_version": 1, "req_id": reqID, "size": "m", "ready": true, "kind": "behavior", "layers": []string{"compute"}, "est_lines": 100,
 		"spec": map[string]any{"title": "add Min", "goal": "Package calc gains Min.",
 			"current": []any{map[string]any{"module": "calc", "path": "calc"}, map[string]any{"module": "app", "path": "app"}},
 			"change":  []any{"calc/calc.go"},
