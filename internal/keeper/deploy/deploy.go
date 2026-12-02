@@ -371,6 +371,11 @@ func (d *Deployer) switchTo(ctx context.Context, s *services.Service, res Result
 		d.notify("服务 %s 切换失败：%v", s.Name, err)
 		return res
 	}
+	if spec(s).OwnerStopped() { // D-212: the owner's stop outlives a deploy; foreman start runs the new current
+		res.Result, res.Detail = ResultOK, "服务保持停止"
+		d.notify("服务 %s 已部署 %s，服务保持停止；foreman start %s 启动", s.Name, short(sha), s.Name)
+		return res
+	}
 	why := d.startAndSettle(ctx, s)
 	if why == "" {
 		d.markGood(s, prev, sha)
