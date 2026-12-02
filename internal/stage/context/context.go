@@ -149,7 +149,7 @@ func Render(in Input) string {
 		}
 		var prev []string
 		for _, a := range in.Attempts {
-			prev = append(prev, fmt.Sprintf("- outcome %s: %s", a.Outcome, strings.TrimSpace(a.Note)))
+			prev = append(prev, fmt.Sprintf("- outcome %s: %s", a.Outcome, clipRunes(strings.TrimSpace(a.Note), 500)))
 		}
 		section("Previous attempts", prev...)
 	}
@@ -185,4 +185,13 @@ func tail(s string, n int) string {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// clipRunes cuts s to at most n runes: a failed Run's note carries the tail of
+// the session's output (D-200), which the next brief must not repeat whole.
+func clipRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "..."
+	}
+	return s
 }
