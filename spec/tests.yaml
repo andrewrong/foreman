@@ -393,6 +393,8 @@ tests:
 - {"name":"test:run-config-snapshot","covers":["C-13"]}
 - {"name":"test:run-dir-removed-after-run","covers":["D-086"]}
 - {"name":"test:run-env-sets-uv-link-mode-only-for-linked-farm","covers":["D-178","D-184"]}
+- {"name":"test:run-noter-model-error-keeps-digest","covers":["D-206"]}
+- {"name":"test:run-noter-writes-capped-note","covers":["D-206"]}
 - {"name":"test:run-notes-capped-and-merged","covers":["D-194"]}
 - {"name":"test:run-record-fields","covers":["D-194"]}
 - {"name":"test:run-record-written-once-per-finished-requirement","covers":["D-194"]}

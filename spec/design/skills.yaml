@@ -69,6 +69,9 @@ roles:
         status: trial
         metric: "改进需求达标率"
 
+  - role: noter         # 运行记录异常的一句建议（D-194、D-206）：不建需求、不改代码，不带 skill
+    model: haiku        # 全部角色中最便宜的模型；可由 role.noter.model 覆盖
+
 dropped:
   - name: pr
     reason: "PR 正文由程序从结构化数据生成"

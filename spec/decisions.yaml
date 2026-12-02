@@ -1344,3 +1344,9 @@ decisions:
     enforced_by: "test:run-record-written-once-per-finished-requirement；test:run-record-fields；test:first-ci-result-persisted；test:owner-actions-leave-traces；test:run-notes-capped-and-merged；test:digest-reports-run-record-numbers"
     status: active
     # end D-194
+  - id: D-206
+    date: 2026-12-02
+    statement: "（owner 2026-12-02 派工；事因：D-194 ③ 的 Noter 只有接口与注入点，没有真实装配，异常备注在生产里永远为空）D-206 补充 D-194 ③⑤（Noter 装配）、D-065（角色与模型）与 MD-3（会话取租约），不改其余；被引用的条目不写 amends 字段。① 新角色 noter（api.RoleNoter，skills.yaml 的 role: noter，默认模型 haiku，无技能、无 advisor）：skills.yaml 里没有现成的便宜角色，所以新增；工具只给 Write（claude.DefaultTools），不给 Bash、不给读其他文件的能力。模型取 Config.Models[noter]，缺省 haiku；roles.toml 暂不开放该角色的键，这是已知缺口。② 装配：internal/app 的 harnessNoter 实现 runrecord.Noter，由 wireProject 经 App.SetRunNoter 注入（沿用第一个项目的会话沙箱策略）；只经 internal/harness 的适配器与 ctxmd.RunSession 调用模型（C-10）。每次调用先取一个 local/slots/session 租约（优先级 P3，让位于 owner 的工作），拿不到租约或会话被暂停（holdSessions）则返回错误，不排队等待；结束时 Settle。③ 输入只有异常记录的数字（context.md 里一张表：需求号、结果、总秒数、重试数、首轮 CI、人工介入数、费用），不含需求正文、代码或日志。会话 5 分钟时限、5 轮；输出为运行目录里的 note.md（纯文本，一条简短中文建议，提示词 prompts/noter.md），最多读 4096 字节，经 privguard.Redact 脱敏并去空白，再由 recorder 截为 400 字。运行目录在 home/noter/<id>，用后删除（不放在 runs/ 下，免得被孤儿目录清理误扫）；id 取短形式，因为它命名沙箱 TMPDIR（32 字节上限）。④ 失败不挡简报：模型出错、超时、没写文件或写空文件都以错误返回，recorder 记日志并在约 10 分钟后重试，简报照常发送，只是没有“建议”行；备注文本仍不当作指令执行。⑤ 已知缺口：测试用脚本化的 harness 驱动整条装配（租约、沙箱启动器、context.md 与 note.md 往返、recorder、简报），没有用真实模型、真实 srt 沙箱或真实额度跑过。"
+    enforced_by: "test:run-noter-writes-capped-note；test:run-noter-model-error-keeps-digest"
+    status: active
+    # end D-206

@@ -30,6 +30,7 @@ import (
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/resource/meter"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
@@ -198,6 +199,9 @@ type App struct {
 	Digest *digest.Digester
 	// records writes the run record of finished requirements (D-194).
 	records *runrecord.Recorder
+	// noterIn is the sandbox policy of the first project, used by the
+	// run-note session (D-206).
+	noterIn *policy.Inputs
 	// Startup is the list of D-047 check lines (what `foreman status` prints).
 	Startup []recover.Check
 
