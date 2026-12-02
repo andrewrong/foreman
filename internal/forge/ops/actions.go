@@ -51,18 +51,28 @@ type RunsFilter struct {
 // ChecksForRef is OP-07 (conditional GET).
 func (o *Ops) ChecksForRef(ctx context.Context, call Call, r Repo, ref string) ([]CheckRun, error) {
 	var out []CheckRun
-	err := o.do(ctx, call, opChecksForRef(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
-		res, resp, err := gh.Checks.ListCheckRunsForRef(ctx, r.Owner, r.Name, ref, &github.ListCheckRunsOptions{
-			ListOptions: github.ListOptions{PerPage: 100},
-		})
-		if res != nil {
-			for _, c := range res.CheckRuns {
-				out = append(out, CheckRun{ID: c.GetID(), Name: c.GetName(), Status: c.GetStatus(), Conclusion: c.GetConclusion(), HeadSHA: c.GetHeadSHA(), SuiteID: c.GetCheckSuite().GetID()})
+	for page := 1; page > 0; { // a commit with more than 100 checks must not hide a failure on page 2
+		next := 0
+		err := o.do(ctx, call, opChecksForRef(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
+			res, resp, err := gh.Checks.ListCheckRunsForRef(ctx, r.Owner, r.Name, ref, &github.ListCheckRunsOptions{
+				ListOptions: github.ListOptions{PerPage: 100, Page: page},
+			})
+			if res != nil {
+				for _, c := range res.CheckRuns {
+					out = append(out, CheckRun{ID: c.GetID(), Name: c.GetName(), Status: c.GetStatus(), Conclusion: c.GetConclusion(), HeadSHA: c.GetHeadSHA(), SuiteID: c.GetCheckSuite().GetID()})
+				}
 			}
+			if resp != nil {
+				next = resp.NextPage
+			}
+			return resp, err
+		})
+		if err != nil {
+			return out, err
 		}
-		return resp, err
-	})
-	return out, err
+		page = next
+	}
+	return out, nil
 }
 
 // RunsList is OP-08 (conditional GET).

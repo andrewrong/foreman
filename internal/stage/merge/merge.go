@@ -298,6 +298,14 @@ func merge(ctx context.Context, env Env, call ops.Call, r Request, head string) 
 		if errors.As(err, &c) {
 			return conflictEvent(ctx, env, pr, head, c.Message), nil
 		}
+		var nm client.NotMergeable
+		if errors.As(err, &nm) && !needsHuman(nm.Message) {
+			// 405 does not say why: a real content conflict with the default
+			// branch is merge_conflict, anything else is a pending wait.
+			if ev := conflictEvent(ctx, env, pr, head, nm.Message); len(ev.FailingTests) > 0 {
+				return ev, nil
+			}
+		}
 		return waitOrError(err, r)
 	}
 	if !res.Merged {
@@ -330,15 +338,52 @@ func conflictEvent(ctx context.Context, env Env, pr int, head, msg string) *mode
 // waitOrError maps a gate wait or a GitHub rate limit to "try again" (a nil
 // event), or lease_wait once the deadline has passed (S45); other errors are
 // returned.
+//
+// The other answers GitHub can give on the merge path (D-196): a moved head or
+// base (client.HeadModified, client.BaseModified) is looked at again next Tick
+// and counts as a pending wait at the deadline (bounded by merge_waits); a 405
+// that names a review or rule only a human can satisfy, a missing PR (404) and
+// a refused credential (401/403 that is no rate limit) go to the owner.
 func waitOrError(err error, r Request) (*model.Event, error) {
 	var w ops.Waiting
 	var rl client.RateLimited
 	var sl client.SecondaryLimited
-	if errors.As(err, &w) || errors.As(err, &rl) || errors.As(err, &sl) {
+	var hm client.HeadModified
+	var bm client.BaseModified
+	var nm client.NotMergeable
+	var nf client.NotFound
+	var ua client.Unauthorized
+	switch {
+	case errors.As(err, &w) || errors.As(err, &rl) || errors.As(err, &sl):
 		if r.DeadlinePassed {
 			return &model.Event{Name: model.EventLeaseWait, PR: r.PR}, nil
 		}
 		return nil, nil
+	case errors.As(err, &hm) || errors.As(err, &bm):
+		return pendingAtDeadline(r), nil
+	case errors.As(err, &nm):
+		if needsHuman(nm.Message) {
+			return nil, model.NeedsAction("GitHub 拒绝合并：分支保护或仓库规则要求人工处理（例如需要审批或合并队列）；请在 GitHub 上满足后用 foreman resume 继续",
+				fmt.Errorf("merge: refused by protection: %w", err))
+		}
+		return pendingAtDeadline(r), nil
+	case errors.As(err, &nf):
+		return nil, model.NeedsAction("GitHub 找不到这个 pull request 或仓库（404）；请确认 PR 没被删除、token 有权访问，处理好之后用 foreman resume 继续",
+			fmt.Errorf("merge: %w", err))
+	case errors.As(err, &ua):
+		return nil, model.NeedsAction("GitHub 拒绝了 foreman 的凭据（401/403，不是限流）；请检查 token 是否过期或缺少权限，处理好之后用 foreman resume 继续",
+			fmt.Errorf("merge: %w", err))
 	}
 	return nil, err
+}
+
+// needsHuman reports a 405 text that waiting cannot clear.
+func needsHuman(msg string) bool {
+	m := strings.ToLower(msg)
+	for _, k := range []string{"approving review", "changes requested", "repository rule", "merge queue", "not allowed"} {
+		if strings.Contains(m, k) {
+			return true
+		}
+	}
+	return false
 }

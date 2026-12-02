@@ -151,20 +151,14 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 	if err := bodyCheck(ctx, env, r, pr, head, body.String()); err != nil {
 		return res, err
 	}
+	if pr == nil && r.PR > 0 { // it was open before: a human closed or merged it
+		return res, gonePR(ctx, env, call, r.PR)
+	}
 	if pr == nil {
-		title, _, err := privguard.CheckText(env.Check, r.Title)
-		if err != nil {
-			return res, model.NeedsAction("拉取请求的标题没有通过隐私检查（owner 词表或隐私规则）；请检查需求标题", fmt.Errorf("pull request text not sent: %w", err))
-		}
-		created, err := env.Ops.PRCreate(ctx, call, env.Repo, ops.NewPR{Title: title, Head: branch, Base: env.Integ.Default, Body: body})
-		if err != nil {
-			return res, quotaOrError(err, r, &res)
-		}
-		res.PR, res.Opened = created.Number, created.CreatedAt
-		return res, nil // L1 starts now; the next poll reads it
+		return res, openPR(ctx, env, r, call, branch, body, &res)
 	}
 	res.PR = pr.Number
-	if !SameBody(pr.Body, body.String()) { // D-137 4: the re-run CI reads the new body
+	if !SameBody(pr.Body, ops.LimitBody(body.String())) { // D-137 4: the re-run CI reads the new body; GitHub stores the cut text (D-196)
 		if err := env.Ops.PRBodyUpdate(ctx, call, env.Repo, pr.Number, body); err != nil {
 			return res, quotaOrError(err, r, &res)
 		}
@@ -180,6 +174,20 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 	}
 	res.Event = l1.Event
 	return res, nil
+}
+
+// openPR creates the pull request for the requirement branch; L1 starts now and the next poll reads it.
+func openPR(ctx context.Context, env Env, r Request, call ops.Call, branch string, body privguard.Checked, res *Result) error {
+	title, _, err := privguard.CheckText(env.Check, r.Title)
+	if err != nil {
+		return model.NeedsAction("拉取请求的标题没有通过隐私检查（owner 词表或隐私规则）；请检查需求标题", fmt.Errorf("pull request text not sent: %w", err))
+	}
+	created, err := env.Ops.PRCreate(ctx, call, env.Repo, ops.NewPR{Title: title, Head: branch, Base: env.Integ.Default, Body: body})
+	if err != nil {
+		return createRefused(err, r, res)
+	}
+	res.PR, res.Opened = created.Number, created.CreatedAt
+	return nil
 }
 
 // publish sends a changed requirement branch: first the default branch is
@@ -225,6 +233,10 @@ func syncAfterRefusedPush(ctx context.Context, env Env, reqID, local string, pus
 		return "", model.NeedsAction("需求分支在 foreman 之外被改动：远端分支与 foreman 本地的提交已分叉。foreman 不会强制推送；"+
 			"请查看远端 foreman/"+reqID+" 分支上多出的提交，处理好（合并或删除该分支）之后用 foreman resume 继续", err)
 	case err != nil || tip == local:
+		if pushNeedsHuman(pushErr) {
+			return "", model.NeedsAction("GitHub 拒绝了推送（分支保护、仓库规则、钩子或凭据）；foreman 不会绕过它，请检查 foreman/"+reqID+" 分支的规则与 token 权限，处理好之后用 foreman resume 继续",
+				fmt.Errorf("integrate: push refused: %w", pushErr))
+		}
 		return "", fmt.Errorf("integrate: push: %w", pushErr)
 	}
 	return tip, nil
@@ -263,15 +275,70 @@ func pending(r Request, res *Result) error {
 
 // quotaOrError maps a gate wait or a GitHub rate limit to lease_wait (only at
 // the deadline, S37); every other error is returned.
+//
+// A refused credential (401/403 that is no rate limit) or a missing repository
+// or PR (404) cannot clear by waiting: they go to the owner (D-196).
 func quotaOrError(err error, r Request, res *Result) error {
 	var w ops.Waiting
 	var rl client.RateLimited
 	var sl client.SecondaryLimited
-	if errors.As(err, &w) || errors.As(err, &rl) || errors.As(err, &sl) {
+	var ua client.Unauthorized
+	var nf client.NotFound
+	switch {
+	case errors.As(err, &w) || errors.As(err, &rl) || errors.As(err, &sl):
 		if r.DeadlinePassed {
 			res.Event = &model.Event{Name: model.EventLeaseWait, PR: res.PR}
 		}
 		return nil
+	case errors.As(err, &ua):
+		return model.NeedsAction("GitHub 拒绝了 foreman 的凭据（401/403，不是限流）；请检查 token 是否过期或缺少权限，处理好之后用 foreman resume 继续", err)
+	case errors.As(err, &nf):
+		return model.NeedsAction("GitHub 找不到仓库或 pull request（404）；请确认仓库存在、token 有权访问，处理好之后用 foreman resume 继续", err)
 	}
 	return err
+}
+
+// createRefused settles a 422 on pull request creation: a PR for this branch
+// already exists (the next poll finds it, nothing to do), or the branch has no
+// commit over the default branch (the owner decides); other answers stand.
+func createRefused(err error, r Request, res *Result) error {
+	var u client.Unprocessable
+	if errors.As(err, &u) {
+		m := strings.ToLower(u.Message)
+		switch {
+		case strings.Contains(m, "already exists"):
+			return nil
+		case strings.Contains(m, "no commits between"):
+			return model.NeedsAction("需求分支相对默认分支没有新提交，GitHub 不允许开 pull request；请确认需求是否已经完成或被合并，处理好之后用 foreman resume 继续", err)
+		}
+	}
+	return quotaOrError(err, r, res)
+}
+
+// gonePR is the owner's answer when the PR the requirement was waiting on is
+// no longer open: a human closed or merged it. Opening a second PR would hide
+// that, so nothing is created (D-196).
+func gonePR(ctx context.Context, env Env, call ops.Call, n int) error {
+	p, err := env.Ops.PRGet(ctx, call, env.Repo, n)
+	if err != nil {
+		return err
+	}
+	if p.Merged {
+		return model.NeedsAction(fmt.Sprintf("pull request #%d 已被人工合并，foreman 不会再开新的 PR；请确认合并内容后处理这个需求（取消或重新提需求）", n),
+			fmt.Errorf("integrate: PR %d was merged outside foreman", n))
+	}
+	return model.NeedsAction(fmt.Sprintf("pull request #%d 被人工关闭且没有合并，foreman 不会再开新的 PR；需要继续的话请重开它，处理好之后用 foreman resume 继续", n),
+		fmt.Errorf("integrate: PR %d was closed outside foreman", n))
+}
+
+// pushNeedsHuman reports a push error text that retrying cannot clear:
+// branch protection or rule refusals (GH006, GH013), a hook, a refused credential.
+func pushNeedsHuman(err error) bool {
+	m := strings.ToLower(err.Error())
+	for _, k := range []string{"gh006", "gh013", "protected branch", "hook declined", "authentication failed", "permission to", "could not read username", "repository not found", "permission denied"} {
+		if strings.Contains(m, k) {
+			return true
+		}
+	}
+	return false
 }

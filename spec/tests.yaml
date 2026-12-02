@@ -390,18 +390,48 @@ tests:
 - name: test:forge-graphql-cost
   covers:
   - forge:FG-8
+- name: test:forge-list-pagination
+  covers:
+  - D-196
 - name: test:forge-live-smoke
   covers:
   - D-075
 - name: test:forge-requires-lease
   covers:
   - forge:FG-4
+- name: test:forge-status-table-merge
+  covers:
+  - D-196
+- name: test:forge-status-table-pr
+  covers:
+  - D-196
+- name: test:forge-status-table-update-noop
+  covers:
+  - D-196
+- name: test:forge-text-limits
+  covers:
+  - D-196
 - name: test:forge-updates-meter-from-headers
   covers:
   - forge:FG-2
 - name: test:free-slot-goes-to-first-in-order
   covers:
   - D-189
+- name: test:github-merge-moved-head-is-reread
+  covers:
+  - D-196
+- name: test:github-merge-pr-state-changed-by-human
+  covers:
+  - D-196
+- name: test:github-merge-refusals-reach-owner
+  covers:
+  - D-196
+- name: test:github-pr-closed-while-waiting-for-ci
+  covers:
+  - D-196
+- name: test:github-secondary-rate-limit-backs-off
+  covers:
+  - D-196
 - name: test:go-cache-prog-concurrent-puts-of-one-entry-stay-valid
   covers:
   - D-178
@@ -491,6 +521,12 @@ tests:
 - name: test:integrate-conflict-ref-is-default-tip
   covers:
   - D-197
+- name: test:integrate-github-answers
+  covers:
+  - D-196
+- name: test:integrate-push-refusal-needs-owner
+  covers:
+  - D-196
 - name: test:keeper-adopts-running-service
   covers:
   - D-136
@@ -633,6 +669,9 @@ tests:
 - name: test:merge-conflict-coder-without-commit-escalates
   covers:
   - D-197
+- name: test:merge-stage-github-answers
+  covers:
+  - D-196
 - name: test:merges-since-counts-merges-after-the-last-doc-commit
   covers:
   - D-143
