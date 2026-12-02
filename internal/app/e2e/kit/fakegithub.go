@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -61,13 +62,17 @@ type FakeGitHub struct {
 	// updateBranch merges the default branch into the PR branch of the remote
 	// (what GitHub's update-branch does); nil answers 422.
 	UpdateBranch func(branch string) error
+	// MergeFail answers the merge of the pull request from head branch with (status, message)
+	// when it returns a status above 0 (D-193: a permanent error only a person can fix).
+	MergeFail func(branch string) (int, string)
 	// Workflows are more files of .github/workflows besides the secret scan
 	// (nil: none); WorkflowFail, when set, is the HTTP status the directory
 	// listing answers (403 is a primary rate limit).
 	Workflows    map[string]string
 	WorkflowFail int
 
-	Pr          *ops.PR
+	Pr          *ops.PR         // the first pull request (#7)
+	Others      map[int]*ops.PR // pull requests of other branches (#8, ...)
 	Heads       map[string]*CiHead
 	Logs        map[int64]string
 	Created     []CreatedPR
@@ -128,9 +133,51 @@ func (f *FakeGitHub) WorkflowRuns(head string) []ops.Run {
 }
 
 func (f *FakeGitHub) RefreshPR() {
-	if f.Pr != nil {
-		f.Pr.Head.SHA = f.HeadOf(f.Pr.Head.Ref)
+	for _, pr := range f.AllPRs() {
+		pr.Head.SHA = f.HeadOf(pr.Head.Ref)
 	}
+}
+
+// AllPRs is every pull request, #7 first.
+func (f *FakeGitHub) AllPRs() []*ops.PR {
+	var all []*ops.PR
+	if f.Pr != nil {
+		all = append(all, f.Pr)
+	}
+	for n := 8; n < 8+len(f.Others); n++ {
+		all = append(all, f.Others[n])
+	}
+	return all
+}
+
+// pullPath finds the number in /repos/acme/widgets/pulls/N[/...].
+var pullPath = regexp.MustCompile(`^/repos/acme/widgets/pulls/(\d+)`)
+
+// prOf is the pull request of number n; #7 is f.Pr.
+func (f *FakeGitHub) prOf(n int) *ops.PR {
+	if n == 7 {
+		return f.Pr
+	}
+	return f.Others[n]
+}
+
+// newPR registers a pull request for the head branch: the first branch is #7 (a PR opened again
+// for that branch replaces it), another branch gets the next number.
+func (f *FakeGitHub) newPR(in CreatedPR) *ops.PR {
+	pr := &ops.PR{Number: 7, State: "open", Title: in.Title, Body: in.Body, Head: ops.Ref{Ref: in.Head, SHA: f.HeadOf(in.Head)},
+		Base: ops.Ref{Ref: in.Base}}
+	if f.Pr == nil || f.Pr.Head.Ref == in.Head {
+		f.Pr = pr
+		return pr
+	}
+	pr.Number = 8 + len(f.Others)
+	for n, o := range f.Others {
+		if o.Head.Ref == in.Head {
+			pr.Number = n
+		}
+	}
+	f.Others[pr.Number] = pr
+	return pr
 }
 
 func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -139,7 +186,17 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.Requests = append(f.Requests, r.Method+" "+r.URL.Path)
 	out := func(v any) { _ = json.NewEncoder(w).Encode(v) }
 	const base = "/repos/acme/widgets"
-	switch r.Method + " " + r.URL.Path {
+	path, num := r.URL.Path, 7
+	if m := pullPath.FindStringSubmatch(path); m != nil { // the cases below name #7; the number picks the pull request
+		num, _ = strconv.Atoi(m[1])
+		path = strings.Replace(path, "/pulls/"+m[1], "/pulls/7", 1)
+	}
+	pr := f.prOf(num)
+	if pr == nil && num != 7 {
+		http.NotFound(w, r)
+		return
+	}
+	switch r.Method + " " + path {
 	case "GET /rate_limit":
 		out(map[string]any{"resources": map[string]any{
 			"core":    map[string]any{"limit": 5000, "remaining": 5000, "reset": 1_800_003_600},
@@ -154,29 +211,28 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var in CreatedPR
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		f.Created = append(f.Created, in)
-		f.Pr = &ops.PR{Number: 7, State: "open", Title: in.Title, Body: in.Body, Head: ops.Ref{Ref: in.Head, SHA: f.HeadOf(in.Head)},
-			Base: ops.Ref{Ref: in.Base}}
+		created := f.newPR(in)
 		w.WriteHeader(http.StatusCreated)
-		out(f.Pr)
+		out(created)
 	case "PATCH " + base + "/pulls/7": // OP-16: the body of the open PR
 		var in struct {
 			Body *string `json:"body"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&in)
-		if in.Body != nil && f.Pr != nil {
-			f.Pr.Body = *in.Body
+		if in.Body != nil && pr != nil {
+			pr.Body = *in.Body
 		}
-		out(f.Pr)
+		out(pr)
 	case "GET " + base + "/pulls/7":
 		f.RefreshPR()
-		out(f.Pr)
+		out(pr)
 	case "PUT " + base + "/pulls/7/update-branch":
 		if f.UpdateBranch == nil {
 			w.WriteHeader(http.StatusUnprocessableEntity)
 			_, _ = w.Write([]byte(`{"message":"merge conflict between base and head"}`))
 			return
 		}
-		if err := f.UpdateBranch(f.Pr.Head.Ref); err != nil {
+		if err := f.UpdateBranch(pr.Head.Ref); err != nil {
 			// GitHub's wording for branches that cannot be merged, whatever git said.
 			w.WriteHeader(http.StatusUnprocessableEntity)
 			_, _ = w.Write([]byte(`{"message":"merge conflict between base and head"}`))
@@ -189,12 +245,19 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.Merges = append(f.Merges, body)
 		f.RefreshPR()
-		if body["sha"] != f.Pr.Head.SHA { // GitHub pins the merge to the head sha
+		if f.MergeFail != nil {
+			if status, msg := f.MergeFail(pr.Head.Ref); status > 0 {
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(`{"message":"` + msg + `"}`))
+				return
+			}
+		}
+		if body["sha"] != pr.Head.SHA { // GitHub pins the merge to the head sha
 			w.WriteHeader(http.StatusConflict)
 			_, _ = w.Write([]byte(`{"message":"Head branch was modified"}`))
 			return
 		}
-		f.Pr.State, f.Pr.Merged = "closed", true
+		pr.State, pr.Merged = "closed", true
 		out(ops.MergeResult{SHA: f.MergeResult, Merged: true})
 	case "GET " + base + "/actions/runs":
 		if head := r.URL.Query().Get("head_sha"); head != "" {
@@ -314,9 +377,11 @@ func (f *FakeGitHub) ListPulls(w http.ResponseWriter, out func(any)) {
 		return
 	}
 	list := []ops.PR{}
-	if f.Pr != nil && f.Pr.State == "open" {
-		f.RefreshPR()
-		list = append(list, *f.Pr)
+	f.RefreshPR()
+	for _, pr := range f.AllPRs() {
+		if pr.State == "open" {
+			list = append(list, *pr)
+		}
 	}
 	out(list)
 }
@@ -324,7 +389,7 @@ func (f *FakeGitHub) ListPulls(w http.ResponseWriter, out func(any)) {
 func NewFakeGitHub(t *testing.T, headOf func(string) string) (*FakeGitHub, string) {
 	t.Helper()
 	f := &FakeGitHub{HeadOf: headOf, BaseConclusion: "success", MergeResult: "m3rged",
-		Heads: map[string]*CiHead{}, Logs: map[int64]string{}}
+		Heads: map[string]*CiHead{}, Logs: map[int64]string{}, Others: map[int]*ops.PR{}}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	return f, srv.URL

@@ -82,7 +82,7 @@ func (s *Scheduler) reconcileStep(ctx context.Context, st stepRow) (bool, error)
 	if out.Err != nil { // the one place a handler error becomes an event (D-151)
 		e := s.errorEvent(st, out.Err)
 		ev = &e
-	} else if ev == nil && st.TickErrors > 0 {
+	} else if ev == nil && st.TickErrors > 0 && !out.Idle { // a Tick that only waited is not progress (D-193)
 		ev = &model.Event{Name: model.EventTickOK}
 	}
 	if ev == nil { // L1 still running, or the Gate asked to wait: try again next Tick
@@ -108,11 +108,16 @@ func (s *Scheduler) reconcileStep(ctx context.Context, st stepRow) (bool, error)
 		// step keeps its state; the Run and the lease it holds (the merge slot) go on. A first
 		// error is still reported to the loop's log.
 		if ev.Name == model.EventTickError {
+			if st.Stage == "merge" { // the merge slot is not kept while the error waits for its retry (D-193)
+				if lease := s.takeLease(st.ID); lease != nil {
+					_ = s.settle(ctx, lease)
+				}
+			}
 			return true, fmt.Errorf("sched: %s of %s: %w", stageRole(st.Type, st.Stage), st.ID, out.Err)
 		}
 		return true, nil
 	}
-	if ev.Name == model.EventTickError { // the second identical error: infra (S92, S95), reported once
+	if ev.Name == model.EventTickError && res.To.State == "waiting" { // the second identical error: infra or hold (S92, S93b, S95, S96b), reported once
 		ev = &model.Event{Name: model.EventInfra, Detail: model.TickErrorPrefix + ev.Detail}
 	}
 	s.logRunEnd(run.ID, *ev)
@@ -135,7 +140,7 @@ func (s *Scheduler) errorEvent(st stepRow, err error) model.Event {
 	if reason, ok := model.ActionReason(err); ok {
 		return model.Event{Name: model.EventNeedsAction, Detail: recover.Redact("步骤 " + st.ID + " 需要处理：" + reason)}
 	}
-	return model.Event{Name: model.EventTickError, Detail: recover.Redact(err.Error())}
+	return model.Event{Name: model.EventTickError, Detail: recover.Redact(err.Error()), Deterministic: deterministic(err)}
 }
 
 // staysPut reports whether an event left the step where it was: the deadline
@@ -212,6 +217,10 @@ func (s *Scheduler) sessionJob(ctx context.Context, st stepRow, req reqRow, run 
 		SessionRepo: repo, Acceptance: st.Acceptance, Brief: brief, Lease: lease}, nil
 }
 
+// leaseWait is the Outcome of a handler that could not get its lease: an error, or (nil lease, no
+// error) the Gate asking to wait, which is not progress (D-193).
+func leaseWait(err error) model.Outcome { return model.Outcome{Err: err, Idle: err == nil} }
+
 // fail is the Outcome of a handler that stopped on an error.
 func fail(err error) model.Outcome { return model.Outcome{Err: err} }
 
@@ -226,7 +235,7 @@ func session(ev model.Event, done bool, err error) model.Outcome {
 func (s *Scheduler) runCode(ctx context.Context, st stepRow, req reqRow, run runRow) model.Outcome {
 	lease, err := s.leaseFor(ctx, st, req)
 	if err != nil || lease == nil {
-		return fail(err)
+		return leaseWait(err)
 	}
 	repo, err := s.ensureSessionRepo(ctx, req)
 	if err != nil {
@@ -246,7 +255,7 @@ func (s *Scheduler) runCode(ctx context.Context, st stepRow, req reqRow, run run
 func (s *Scheduler) runReview(ctx context.Context, st stepRow, req reqRow, run runRow) model.Outcome {
 	lease, err := s.leaseFor(ctx, st, req)
 	if err != nil || lease == nil {
-		return fail(err)
+		return leaseWait(err)
 	}
 	job, err := s.sessionJob(ctx, st, req, run, RoleReviewer, req.SessionRepo, lease)
 	if err != nil {
@@ -269,10 +278,10 @@ func (s *Scheduler) runReview(ctx context.Context, st stepRow, req reqRow, run r
 
 func (s *Scheduler) runCheck(ctx context.Context, st stepRow, req reqRow, run runRow) model.Outcome {
 	if s.halted() {
-		return model.Outcome{} // D-110 1: no new L0 while the breaker is open
+		return model.Outcome{Idle: true} // D-110 1: no new L0 while the breaker is open
 	}
 	if lease, err := s.leaseFor(ctx, st, req); err != nil || lease == nil {
-		return fail(err) // Gate wait: try again next Tick
+		return leaseWait(err) // Gate wait: try again next Tick
 	}
 	p, err := s.pjOf(req.ID)
 	if err != nil {
@@ -327,15 +336,17 @@ func (s *Scheduler) runIntegrate(ctx context.Context, st stepRow, req reqRow, ru
 			return fail(errors.Join(err, serr))
 		}
 	}
-	return model.Outcome{Event: res.Event, Err: err}
+	// PollDue false and no push: nothing was asked of the forge, so this Tick only waited (D-193).
+	idle := err == nil && res.Event == nil && !res.Polled && !res.Pushed
+	return model.Outcome{Event: res.Event, Err: err, Idle: idle}
 }
 
 func (s *Scheduler) runMerge(ctx context.Context, st stepRow, req reqRow, run runRow) model.Outcome {
 	if lease, err := s.leaseFor(ctx, st, req); err != nil || lease == nil {
-		return fail(err) // no merge slot / base health yet: never merge without them
+		return leaseWait(err) // no merge slot / base health yet: never merge without them
 	}
 	if !s.pollDue(st, pollMerge) {
-		return model.Outcome{} // D-119 1: the merge path polls GitHub, at most once per interval
+		return model.Outcome{Idle: true} // D-119 1: the merge path polls GitHub, at most once per interval
 	}
 	row, err := s.loadPRRow(ctx, req.ID)
 	if err != nil {
@@ -393,7 +404,7 @@ func (s *Scheduler) stateEvent(ev model.Event, single, runID string) (state.Even
 		out.Ask = &state.AskContent{HItem: "H7", What: ev.Detail, Changes: "resume：处理好之后重新派发该步骤；drop_step 放弃该步骤；drop 终止需求",
 			Checked: "处理器报告了只有人能解决的错误，没有重试，也没有等退避"}
 	case model.EventTickError:
-		out.ErrSig = state.FailureSignature([]string{"tick"}, ev.Detail)
+		out.ErrSig = errorSignature(ev.Detail, ev.Deterministic)
 	case model.EventL1Pass, model.EventCheckPass:
 		out.SingleStep = single
 	}

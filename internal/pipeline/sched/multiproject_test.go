@@ -59,6 +59,12 @@ func newTestProject() testProject { return testProject{code: &countingStage{}, w
 // Gate with a single session worker.
 func multiEnv(t *testing.T, projects ...Project) (*Scheduler, string) {
 	t.Helper()
+	return multiEnvMeters(t, meter.NewStore(), projects...)
+}
+
+// multiEnvMeters is multiEnv over the given meter store, for tests that feed the Gate readings.
+func multiEnvMeters(t *testing.T, meters *meter.Store, projects ...Project) (*Scheduler, string) {
+	t.Helper()
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
 	stores, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "db"), clk)
 	if err != nil {
@@ -67,7 +73,6 @@ func multiEnv(t *testing.T, projects ...Project) (*Scheduler, string) {
 	t.Cleanup(func() { stores.Close() })
 	mc := meter.DefaultConfig()
 	mc.SessionSlots = 1
-	meters := meter.NewStore()
 	g := gate.New(gate.Options{Clock: clk, Config: mc, Meters: meters, Ledger: ledger.New()})
 	home := t.TempDir()
 	s, err := New(Deps{DB: stores.Work, Engine: state.NewEngine(clk, state.Config{}), Clock: clk, Gate: g, Meters: meters,

@@ -44,8 +44,9 @@ func checkEnv(t *testing.T, chk CheckStage) (*Scheduler, *[]RunFailure) {
 }
 
 // test:repeated-tick-error-ends-the-run (D-149): a check step whose Tick fails
-// twice in a row with the same error ends its Run and waits on the infra
-// backoff, with the error in the event, instead of staying running; a
+// twice in a row with the same error ends its Run and, the error being
+// deterministic, stops in a hold for the owner (D-193), with the error in the
+// event, instead of staying running; a
 // different error in between, or a good Tick, starts the count over. The
 // cases are a missing tool and an unrelated error.
 func TestRepeatedTickErrorEndsTheRun(t *testing.T) {
@@ -68,8 +69,8 @@ func TestRepeatedTickErrorEndsTheRun(t *testing.T) {
 			t.Fatalf("%q: the second identical error was still raised: %v", msg, err)
 		}
 		st, reason := stepRowOf(t, s, "R-a-1/S1")
-		if st != "waiting" || reason != "infra" {
-			t.Fatalf("%q: step is %s/%s, want waiting/infra", msg, st, reason)
+		if st != "waiting" || reason != "hold" {
+			t.Fatalf("%q: step is %s/%s, want waiting/hold", msg, st, reason)
 		}
 		if _, status, _ := runOf(t, s, "R-a-1/S1"); status == "running" || status == "pending" {
 			t.Fatalf("%q: the Run is %s, want it ended", msg, status)

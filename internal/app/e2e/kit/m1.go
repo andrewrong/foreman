@@ -150,11 +150,22 @@ func NewFixture(t *testing.T) *Fixture {
 
 // Seed inserts the fast-lane requirement: size s, one build step and its
 // integrate step.
-func Seed(t *testing.T, app *app.App, clk clock.Clock) {
+func Seed(t *testing.T, app *app.App, clk clock.Clock) { SeedReq(t, app, clk, ReqID) }
+
+// SeedTwo inserts the fast-lane requirement R-m1 and a second one, R-m2, behind it (one merge
+// slot, so R-m2 waits for R-m1 at the merge).
+func SeedTwo(t *testing.T, app *app.App, clk clock.Clock) {
+	t.Helper()
+	SeedReq(t, app, clk, ReqID)
+	SeedReq(t, app, clk, "R-m2")
+}
+
+// SeedReq inserts one fast-lane requirement with its build and integrate step.
+func SeedReq(t *testing.T, app *app.App, clk clock.Clock, id string) {
 	t.Helper()
 	ctx := context.Background()
-	req := model.Requirement{ID: ReqID, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2,
-		SpecVersion: 1, Branch: "foreman/" + ReqID, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS,
+	req := model.Requirement{ID: id, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2,
+		SpecVersion: 1, Branch: "foreman/" + id, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS,
 		Spec: model.Spec{Title: "add Sum", Goal: "Sum adds two ints", Change: []string{"sum.go"},
 			Outcome: []model.Acceptance{{ID: "A1", EARS: "When Sum(1,2) is called the system shall return 3",
 				Verify: model.VerifyTest, VerifyDetail: "go test ./...", SandboxOK: true}}}}
@@ -162,9 +173,9 @@ func Seed(t *testing.T, app *app.App, clk clock.Clock) {
 		t.Fatal(err)
 	}
 	for _, s := range []model.Step{
-		{ReqID: ReqID, Type: model.StepBuild, Goal: "implement Sum", Acceptance: []string{"A1"}, Touches: []string{"root"}},
-		{ReqID: ReqID, Type: model.StepIntegrate, Goal: "integrate " + ReqID, Acceptance: []string{"A1"}, Touches: []string{"root"},
-			DependsOn: []string{Step1}},
+		{ReqID: id, Type: model.StepBuild, Goal: "implement Sum", Acceptance: []string{"A1"}, Touches: []string{"root"}},
+		{ReqID: id, Type: model.StepIntegrate, Goal: "integrate " + id, Acceptance: []string{"A1"}, Touches: []string{"root"},
+			DependsOn: []string{id + "/S1"}},
 	} {
 		if err := state.InsertStep(ctx, app.Stores.Work, clk, s); err != nil {
 			t.Fatal(err)
