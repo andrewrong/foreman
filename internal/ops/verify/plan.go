@@ -87,7 +87,17 @@ func MakePlan(root string, cfg ops.Config, changed []string, pkgs []listedPackag
 		}
 	}
 	changedSet := changedPackages(root, changed, pkgs)
-	p.Changed, p.Dependents = sorted(changedSet), sorted(dependents(pkgs, changedSet))
+	listed := map[string]bool{}
+	for _, pk := range pkgs {
+		listed[pk.ImportPath] = true
+	}
+	for ip := range changedSet {
+		if listed[ip] {
+			p.Changed = append(p.Changed, ip)
+		}
+	}
+	sort.Strings(p.Changed)
+	p.Dependents = sorted(dependents(pkgs, changedSet))
 	p.Always = append(p.Always, cfg.Verify.Always...)
 	args := map[string]bool{}
 	for _, a := range p.Always {
@@ -133,17 +143,39 @@ func anyUnder(files, prefixes []string) bool {
 }
 
 // changedPackages maps changed files to the import paths of the packages
-// that contain them.
+// that contain them. A .go file whose directory is no longer a package (the
+// package was deleted) maps to the import path it had, so that the packages
+// still importing it are found; such paths are not listed packages.
 func changedPackages(root string, changed []string, pkgs []listedPackage) map[string]bool {
 	byDir := map[string]string{} // repo-relative dir -> import path
+	module := ""
 	for _, pk := range pkgs {
-		if rel, err := filepath.Rel(root, pk.Dir); err == nil {
-			byDir[filepath.ToSlash(rel)] = pk.ImportPath
+		rel, err := filepath.Rel(root, pk.Dir)
+		if err != nil {
+			continue
+		}
+		rel = filepath.ToSlash(rel)
+		byDir[rel] = pk.ImportPath
+		if rel == "." {
+			module = pk.ImportPath
+		} else if strings.HasSuffix(pk.ImportPath, "/"+rel) {
+			module = strings.TrimSuffix(pk.ImportPath, "/"+rel)
 		}
 	}
 	set := map[string]bool{}
 	for _, f := range changed {
-		for d := path.Dir(f); ; d = path.Dir(d) {
+		d := path.Dir(f)
+		if strings.HasSuffix(f, ".go") && module != "" {
+			if ip, ok := byDir[d]; ok {
+				set[ip] = true
+			} else if d == "." {
+				set[module] = true
+			} else {
+				set[module+"/"+d] = true
+			}
+			continue
+		}
+		for ; ; d = path.Dir(d) {
 			if ip, ok := byDir[d]; ok {
 				set[ip] = true
 				break

@@ -42,7 +42,7 @@ verify:
     exit: "0 通过；1 有步骤失败；2 用法或配置错误（含没有 ops.toml）"
   hook:
     command: "foreman hook pre-commit（Claude Code PreToolUse 钩子，stdin 是钩子 JSON：tool_input.command、cwd）"
-    rule: "命令不含处于命令位置的 git commit → 放行；仓库根没有 ops.toml → 放行（不管理的仓库不拦）；有状态文件且 pass 且 tree 等于当前树 → 放行；否则退出码 2，stderr 一行说明（从未运行、上次失败、之后又改了），Claude Code 据此拒绝该次提交"
+    rule: "命令不含处于命令位置的 git commit → 放行；仓库根没有 ops.toml → 放行（不管理的仓库不拦）；有状态文件且 pass 且 tree 等于暂存区树（git write-tree；部分暂存、未暂存或未跟踪改动使其不等） → 放行；否则退出码 2，stderr 一行说明（从未运行、上次失败、之后又改了），Claude Code 据此拒绝该次提交"
     install: "不由 foreman 写入 .claude 设置；片段由 foreman init（planned）或主会话手工接线：{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":\"foreman hook pre-commit\"}]}]}}"
 
 module:

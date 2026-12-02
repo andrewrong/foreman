@@ -54,7 +54,7 @@ func PreCommit(ctx context.Context, in io.Reader, dir string, stderr io.Writer) 
 		return Block
 	}
 	st, ok := ops.ReadState(repo.StateDir(cfg))
-	cur, terr := repo.TreeHash(ctx)
+	cur, terr := repo.IndexTree(ctx) // what git commit would record
 	switch {
 	case terr != nil:
 		return Allow // cannot judge; do not block on our own fault
@@ -63,7 +63,7 @@ func PreCommit(ctx context.Context, in io.Reader, dir string, stderr io.Writer) 
 	case !st.Pass:
 		fmt.Fprintln(stderr, "commit blocked: the last foreman verify failed; fix it and run `foreman verify` again")
 	case st.Tree != cur:
-		fmt.Fprintln(stderr, "commit blocked: the code changed since the last foreman verify; run `foreman verify` again")
+		fmt.Fprintln(stderr, "commit blocked: the staged content is not the tree foreman verify tested (code changed since, or part of it is unstaged); run `git add -A` or `foreman verify` again")
 	default:
 		return Allow
 	}

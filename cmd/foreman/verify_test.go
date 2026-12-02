@@ -232,7 +232,8 @@ func hookCode(t *testing.T, dir, command string) (int, string) {
 func TestHookPreCommitBlocksStaleTree(t *testing.T) {
 	dir := fxRepo(t, fxFiles())
 	writeFx(t, dir, map[string]string{"a/a.go": editA})
-	const commit = `git add -A && git commit -m "change a"`
+	const commit = `git commit -m "change a"`
+	gitIn(t, dir, "add", "-A")
 	code, msg := hookCode(t, dir, commit)
 	if code != 2 || strings.Count(msg, "\n") != 1 || !strings.Contains(msg, "has not been run") {
 		t.Fatalf("before verify: %d %q", code, msg)
@@ -244,6 +245,7 @@ func TestHookPreCommitBlocksStaleTree(t *testing.T) {
 		t.Fatalf("after a passing verify: %d %q", code, msg)
 	}
 	writeFx(t, dir, map[string]string{"a/a.go": "package a\n\nfunc A() int { return 3 }\n"})
+	gitIn(t, dir, "add", "-A")
 	if code, msg := hookCode(t, dir, commit); code != 2 || !strings.Contains(msg, "changed since") {
 		t.Fatalf("stale tree: %d %q", code, msg)
 	}
@@ -251,6 +253,7 @@ func TestHookPreCommitBlocksStaleTree(t *testing.T) {
 	if c, _ := runVerifyCmd(t, dir); c != 1 {
 		t.Fatalf("a broken tree verified: %d", c)
 	}
+	gitIn(t, dir, "add", "-A")
 	if code, msg := hookCode(t, dir, commit); code != 2 || !strings.Contains(msg, "last foreman verify failed") {
 		t.Fatalf("failed verify: %d %q", code, msg)
 	}
@@ -268,5 +271,36 @@ func TestHookIgnoresOtherCommands(t *testing.T) {
 	plain := fxRepo(t, files)
 	if code, msg := hookCode(t, plain, "git commit -m x"); code != 0 {
 		t.Errorf("a repository without ops.toml was blocked: %d %q", code, msg)
+	}
+}
+
+func TestVerifyDeletedPackageFailsImporter(t *testing.T) {
+	dir := fxRepo(t, fxFiles())
+	if err := os.RemoveAll(filepath.Join(dir, "a")); err != nil {
+		t.Fatal(err)
+	}
+	_, out := runVerifyCmd(t, dir, "--plan")
+	if !strings.Contains(out, "example.test/fx/b") {
+		t.Fatalf("the importer of the deleted package is not in the plan:\n%s", out)
+	}
+	code, out := runVerifyCmd(t, dir)
+	if code != 1 || !strings.HasPrefix(out, "FAIL verify") {
+		t.Fatalf("verify = %d after deleting an imported package\n%s", code, out)
+	}
+}
+
+func TestHookBlocksPartiallyStagedTree(t *testing.T) {
+	dir := fxRepo(t, fxFiles())
+	writeFx(t, dir, map[string]string{"a/a.go": editA, "c/c.go": "package c\n\nfunc C() int { return 4 }\n"})
+	if c, out := runVerifyCmd(t, dir); c != 0 {
+		t.Fatalf("verify = %d\n%s", c, out)
+	}
+	gitIn(t, dir, "add", "a/a.go") // c/c.go stays unstaged: the commit is not what verify tested
+	if code, msg := hookCode(t, dir, `git commit -m "only a"`); code != 2 || !strings.Contains(msg, "staged") {
+		t.Fatalf("partial stage: %d %q", code, msg)
+	}
+	gitIn(t, dir, "add", "-A")
+	if code, msg := hookCode(t, dir, `git commit -m "all"`); code != 0 {
+		t.Fatalf("fully staged tree blocked: %d %q", code, msg)
 	}
 }

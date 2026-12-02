@@ -103,3 +103,10 @@ func (r Repo) ChangedFiles(ctx context.Context, mergeBase string) ([]string, err
 	}
 	return files, nil
 }
+
+// IndexTree is the tree git commit would record right now: the index, written
+// with write-tree. It differs from TreeHash whenever something is unstaged.
+func (r Repo) IndexTree(ctx context.Context) (string, error) {
+	out, err := Git(ctx, r.Root, nil, "write-tree")
+	return strings.TrimSpace(out), err
+}
