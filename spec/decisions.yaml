@@ -1306,3 +1306,10 @@ decisions:
     statement: "（owner 2026-12-02；事因：线上 L0 检查跑了 3 分钟以上，期间其他需求不前进，摘要、备份、ci-kit 的 tick 停摆，/health 误报调度循环 6 分钟没有 tick）D-202 补充 D-151（处理器时限）与 D-140（/health 的 tick 脉搏），不改其余；被引用的条目不写 amends 字段。① L0 检查不在 Tick 内同步跑：第一次轮到该 Run 时（sched.driveCheck）在后台启动，按 Run id 记为进行中，Tick 立即返回（Outcome.Idle，不清错误计数，D-193）；之后的 Tick 看到它已结束才取结果，得到与以前相同的事件或处理器错误（tick_error 计数、S91 等不变）。② 时限不变：checkTimeout 1 小时，用注入时钟计时，到点取消检查的 context，由检查阶段杀掉整个进程组；超时是计数的处理器错误，文案同 D-151。后台检查与会话互不相干：不随 Tick 的 context 取消（守护进程关闭时与会话一样留下，不在此处等待）。③ 并发：Run 的 L0 名额仍是 Gate 的 local/slots/l0-check 租约，已持有租约的 Run 才会启动检查，所以并发上限不变；halted、被取消或不再活动的 Run 的检查被取消并丢弃。④ 重启：守护进程重启后内存里没有上一代的检查，状态为 running(check) 的步骤按既有恢复路径（recover.Startup 采用租约）重新从步骤输入启动一次检查并收取结果；上一代进程若还在，其结果被丢弃，检查本身对同一输入幂等。⑤ 循环的其余工作加时限（app/loop.go bounded，注入时钟）：recordDevHolds 30 秒，watchResources、tickDigest、每个 tickCIKit 各 2 分钟，tickBackup 10 分钟；Tick 开头每个项目的 Forge.EnsureFresh 2 分钟（freshLimit）。到点按 context 取消，步骤自己返回；/health 的 TickStale 判据不变，真正卡死的循环仍报 503。⑥ 已知缺口：真实 L0 命令（沙箱内的进程组）的取消未在本条的测试里用真实进程驱动，测试用可控的检查桩，进程组杀死沿用 check 阶段既有测试；不会响应 context 的步骤（例如卡在无超时的系统调用）仍可挡住循环，bounded 不另开 goroutine 放弃它。"
     enforced_by: "test:check-does-not-block-tick；test:check-result-same-transitions；test:check-timeout-kills-run；test:check-survives-restart；test:loop-steps-bounded"
     status: active
+
+  - id: D-203
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：把已公开的 dev/v1 推到落后的 main 时，pre-push 隐私扫描重扫整段历史，把早已在远端的 privguard 规则提交误报为命中）D-203 补充 D-126（出站隐私扫描）与 C-09，不改其余；被引用的条目不写 amends 字段。pre-push 扫描的“被推送的提交”只指任何远端跟踪引用（--remotes）和被推引用的远端旧值都还没有的提交；已可从远端到达的历史不重扫。新提交仍按原规则扫描 diff、提交信息与身份。"
+    enforced_by: "test:prepush-scan-skips-known-commits"
+    status: active
+    # end D-203

@@ -5,11 +5,12 @@
 set -euo pipefail
 from=${PRE_COMMIT_FROM_REF:-}
 to=${PRE_COMMIT_TO_REF:-HEAD}
+# Only commits no remote-tracking ref has are "being pushed": history already
+# public (e.g. dev/v1 going to a main that is behind) is not rescanned.
 if [ -z "$from" ] || ! git cat-file -e "$from^{commit}" 2>/dev/null; then
-  # New branch on the remote: scan what no remote branch has yet.
   range=$(git rev-list "$to" --not --remotes)
 else
-  range=$(git rev-list "$from..$to")
+  range=$(git rev-list "$to" --not "$from" --remotes)
 fi
 pat='/Users/|/Volumes/|/private/tmp|@gmail|ghp_[A-Za-z0-9]|github_pat_|sk-ant-'  # privguard:allow rule-definition
 bad=0
