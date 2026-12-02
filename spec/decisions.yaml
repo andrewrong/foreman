@@ -1394,3 +1394,10 @@ decisions:
     enforced_by: "test:projects-share-the-session-slots；test:p0-preempts-project-share；test:quota-scarce-and-share-defaults"
     status: active
     # end D-211
+
+  - id: D-214
+    date: 2026-12-02
+    statement: "（owner 2026-12-02：optdesk-scheduler 与 optdesk-pyside 的自动部署卡在“CI 未通过或未完成（none）”；事因：这两个服务的 ci_workflows 点名了带 paths 过滤的工作流（ci-web、ci-pyside），目标提交只改了 internal/pages 与 docs，这些工作流根本没有被触发，forge 对该提交没有运行记录，状态永远是 none，D-171 的“最新运行都成功”因此永远不满足）D-214 补充 D-171（ci_workflows 的判定），不改其余；D-171 已被 D-213 补充，F8 不允许再有第二个 amends 它的条目，故本条不写 amends 字段，只在此引用。① 对声明了 ci_workflows 的服务，部署目标提交上某个工作流没有运行（none）时，该工作流改按自上线版本（不含）到目标提交（含）之间、最近一个确有该工作流运行的提交判定，要求它成功；该提交 pending 或 failed 就不部署，延后原因写明工作流与该提交。② 这个范围内没有任何提交运行过该工作流（范围完整走到上线版本）：该工作流的路径自上线版本以来没有改动，视为通过。③ 以下情形仍按 none 不部署：目标提交距现在不足 5 分钟（运行可能只是还没创建）；没有上线版本可比；范围超过 30 个提交；无法读取提交时间或历史。④ 各工作流分别判定，不改变 forge 的 CIWorkflowsState（仍是单个提交上的合并答案）；只有目标提交整体答案为 none 时才逐个工作流追溯，绿、pending、failed 的判定与原来一致。不引入新依赖。"
+    enforced_by: "test:keeper-ci-none-judged-by-ancestor；test:keeper-ci-none-waits-for-young-commit"
+    status: active
+    # end D-214

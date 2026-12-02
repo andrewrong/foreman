@@ -22,8 +22,9 @@ type fakeOwner struct {
 	notices []string
 	asks    []ask.Ask
 	answers map[string]string
-	ci      string   // CI state answered for every commit
-	ciAsked []string // the workflows asked about, comma-joined, per call
+	ci      string                                      // CI state answered for every commit
+	ciAsked []string                                    // the workflows asked about, comma-joined, per call
+	ciBy    func(sha string, workflows []string) string // when set, answers per commit and workflow
 }
 
 func (o *fakeOwner) check() error {
@@ -64,10 +65,13 @@ func (o *fakeOwner) Answer(_ context.Context, id string) (string, error) {
 	return o.answers[id], o.check()
 }
 
-func (o *fakeOwner) CI(_ context.Context, _, _ string, workflows []string) (string, error) {
+func (o *fakeOwner) CI(_ context.Context, _, sha string, workflows []string) (string, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.ciAsked = append(o.ciAsked, strings.Join(workflows, ","))
+	if o.ciBy != nil {
+		return o.ciBy(sha, workflows), o.check()
+	}
 	return o.ci, o.check()
 }
 
@@ -87,7 +91,7 @@ func newKeeper(r *rig, ss ...*services.Service) (*Keeper, *fakeOwner) {
 	o := &fakeOwner{answers: map[string]string{}, ci: "green"}
 	out := &Outbox{Home: r.home, Clock: r.clk, Owner: o}
 	r.dep.Notify = out.Send
-	r.dep.Gate = OwnerGate(o)
+	r.dep.Gate = r.dep.OwnerGate(o)
 	return &Keeper{Home: r.home, Clock: r.clk, Dep: r.dep, Sup: r.sup, Owner: o, Out: out,
 		Services: func() (map[string]*services.Service, error) { return m, nil },
 		Notify:   out.Send}, o
