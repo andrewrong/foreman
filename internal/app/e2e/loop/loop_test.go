@@ -160,7 +160,10 @@ func TestServeHeartbeatEveryMinute(t *testing.T) {
 	sv.clk.Advance(app.HeartbeatEvery)
 	<-sv.beats
 	check(start.Add(2 * app.HeartbeatEvery))
-	if got := sv.out.String(); got != "" {
+	// The one health check of the project's first head reports once (the fixture's
+	// repository has no Go package, so it fails; WaitBackground makes it land
+	// before this look); the idle loop writes nothing else.
+	if got := sv.out.String(); got != "" && !strings.HasPrefix(got, "health p: ") {
 		t.Errorf("an idle loop wrote %q", got)
 	}
 	sv.stop()
