@@ -178,7 +178,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	}
 	app.attachAlerts(notify)
 	app.attachSystemic(notify)
-	app.attachCIKit(notify)
+	app.AttachCIKit(notify)
 	if app.Digest, err = app.SetupDigest(cfg, notify); err != nil {
 		return fail(err)
 	}

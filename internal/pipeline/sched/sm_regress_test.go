@@ -183,3 +183,21 @@ func TestKilledRunIsReclaimedWithoutRestart(t *testing.T) {
 		}
 	}
 }
+
+// test:merge-retry-refreshes-stale-base-health (found by the random test, I2): a
+// merge that failed once with a transient error gives its slot back (D-193) and
+// keeps its Run running; when the retry comes after the base-health reading went
+// stale, the Gate refuses the new lease and, with nothing polling the repository,
+// the step waited for ever. The retry polls the base once per interval. Minimal
+// sequence: submit; ticks until the merge step runs; one transient merge error;
+// the clock moves three hours; Ticks.
+func TestMergeRetryRefreshesStaleBaseHealth(t *testing.T) {
+	w := newTestWorld(t)
+	if _, err := w.submit(); err != nil {
+		t.Fatal(err)
+	}
+	w.push("merge", errShot(errors.New("git: unable to create index.lock: file exists "+causeMark("infra")), "infra"))
+	w.until(t, "the merge failed once", func(sn smSnap) bool { return sn.steps["R-a-1/S2"].counters["tick_errors"] == 1 })
+	w.clk.Advance(3 * time.Hour)
+	w.until(t, "the requirement is done", allDone)
+}

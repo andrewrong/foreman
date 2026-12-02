@@ -338,7 +338,17 @@ func (s *Scheduler) runIntegrate(ctx context.Context, st stepRow, req reqRow, ru
 }
 
 func (s *Scheduler) runMerge(ctx context.Context, st stepRow, req reqRow, run runRow) model.Outcome {
-	if lease, err := s.leaseFor(ctx, st, req); err != nil || lease == nil {
+	lease, err := s.leaseFor(ctx, st, req)
+	if err == nil && lease == nil && s.pollDue(st, pollMerge) {
+		// The merge slot was given back (D-193) or lost in a restart, and the base-health
+		// reading the Gate wants may have gone stale meanwhile; only a poll renews it, so
+		// without one the step would wait for ever. At most once per interval (D-119 1).
+		s.refreshBase(ctx, req, st)
+		if lease, err = s.leaseFor(ctx, st, req); err == nil && lease == nil {
+			s.pollMark(st.ID, pollMerge, false)
+		}
+	}
+	if err != nil || lease == nil {
 		return leaseWait(err) // no merge slot / base health yet: never merge without them
 	}
 	if !s.pollDue(st, pollMerge) {
