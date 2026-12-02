@@ -1350,3 +1350,9 @@ decisions:
     enforced_by: "test:run-noter-writes-capped-note；test:run-noter-model-error-keeps-digest"
     status: active
     # end D-206
+  - id: D-209
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：收件箱里的草稿被拒后只移到 inbox/rejected/ 并写 .err.txt，没有人被告知，R-optdesk-62 就这样静静地躺了很久）D-209 补充 D-092（收件目录），不改其余；被引用的条目不写 amends 字段。① 收件箱每拒绝一个草稿（校验不过，或 D-188 的成环）就给 owner 发一条中文 Telegram 通知：被拒的文件名、需求号（取草稿的 req_id，读不出时取文件名里的 R-<项目>-<n>，都没有则省略）、错误文件的前 5 行（每行至多 200 字，超出注明共几行与 .err.txt 位置）。② 走现有 notify 出站路径（notify_queue，kind=intake_rejected，subject=文件在 rejected/ 里的最终名字，由 notify pump 经同一套分段、限速、永久失败与重启续发发出），不直接发送。③ 被拒草稿没有 requirements 行，所以 notify_queue.req_id 改为可空（迁移 0013 重建表，列与索引不变，仍引用 requirements；这类行的 req_id 为 NULL，读取时按空串处理）。选它而不是另设一张表：notify 的去重、限速、永久失败标记与重启续发已在这张表上，只放宽一列。④ 只通知一次：以 (kind, subject) 去重（state.Engine.QueueOwnerNotice 在一个事务里只在没有同键行时插入）；先入队再移动文件，崩溃后重试得到同一个文件名，仍是同一键，所以既不丢也不重；已在 rejected/ 里的旧文件不补发。⑤ 经 Telegram 提交的草稿（D-092 的 [提交] 按钮）不经收件目录，校验失败时由 intake 当场回复，不受本条影响，所以不会重复通知。⑥ 范围外：通知里不带文件内容；不为已通知的文件设重试或提醒。"
+    enforced_by: "test:inbox-reject-notifies-owner-once"
+    status: active
+    # end D-209

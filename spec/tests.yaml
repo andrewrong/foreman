@@ -178,6 +178,7 @@ tests:
 - {"name":"test:idle-mirror-refresh-runs-from-the-loop","covers":["D-190"]}
 - {"name":"test:idle-mirror-refresh-stops-with-the-daemon","covers":["D-190"]}
 - {"name":"test:idle-tick-keeps-error-count","covers":["D-193"]}
+- {"name":"test:inbox-reject-notifies-owner-once","covers":["D-209"]}
 - {"name":"test:inbox-submits-requirement","covers":["D-092"]}
 - {"name":"test:infra-ladder-holds-at-cap-with-notice","covers":["D-153"]}
 - {"name":"test:intake-model-selection","covers":["D-065"]}

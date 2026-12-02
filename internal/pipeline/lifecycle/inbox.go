@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -80,9 +81,9 @@ func (dr *Drafts) Inbox(ctx context.Context) (bool, error) {
 				}
 				continue
 			}
-			err = dr.moveInbox(path, "done", "")
+			err = dr.moveInbox(path, "done", dr.inboxName(path, "done"), "")
 		} else {
-			err = dr.moveInbox(path, "rejected", strings.Join(problems, "\n")+"\n")
+			err = dr.rejectInbox(ctx, path, raws[name], strings.Join(problems, "\n")+"\n")
 		}
 		if err != nil && firstErr == nil {
 			firstErr = fmt.Errorf("inbox: %s: %w", name, err)
@@ -90,7 +91,7 @@ func (dr *Drafts) Inbox(ctx context.Context) (bool, error) {
 		handled = true
 	}
 	for _, name := range stuck {
-		err := dr.moveInbox(filepath.Join(dir, name), "rejected", "after: the prerequisites of this draft form a cycle with other drafts, or depend on one\n")
+		err := dr.rejectInbox(ctx, filepath.Join(dir, name), raws[name], "after: the prerequisites of this draft form a cycle with other drafts, or depend on one\n")
 		if err != nil && firstErr == nil {
 			firstErr = fmt.Errorf("inbox: %s: %w", name, err)
 		}
@@ -155,20 +156,77 @@ func (dr *Drafts) reqIDUsed(ctx context.Context, id string) (bool, error) {
 	return n > 0, err
 }
 
-// moveInbox moves the file into inbox/<sub>/ (a name that is taken gets the
-// clock's time appended) and, for a rejection, writes the reasons beside it
-// first, so a crash in between never leaves a rejected file without them.
-func (dr *Drafts) moveInbox(path, sub, reasons string) error {
+// rejectInbox moves the draft to inbox/rejected/ with its reasons and tells the
+// owner once (D-209). The notice is queued before the move, under the name the
+// file will have there, so a crash in between loses nothing and the retry (same
+// name, same queue key) does not tell twice.
+func (dr *Drafts) rejectInbox(ctx context.Context, path string, raw []byte, reasons string) error {
+	name := dr.inboxName(path, "rejected")
+	if _, err := dr.d.Engine.QueueOwnerNotice(ctx, dr.d.DB, "intake_rejected", name, rejectNotice(name, raw, reasons)); err != nil {
+		return fmt.Errorf("queue notice: %w", err)
+	}
+	return dr.moveInbox(path, "rejected", name, reasons)
+}
+
+var (
+	jsonReqID = regexp.MustCompile(`"req_id"\s*:\s*"([^"\n]{1,80})"`)
+	nameReqID = regexp.MustCompile(`R-[A-Za-z0-9_]+-[0-9]+`)
+)
+
+// rejectNoticeLines and rejectLineRunes bound how much of the error file the
+// owner's message carries.
+const (
+	rejectNoticeLines = 5
+	rejectLineRunes   = 200
+)
+
+// rejectNotice is the owner's message (Chinese): the file, the requirement id
+// when the draft (or else the file name) gives one, and the first lines of the
+// error file.
+func rejectNotice(name string, raw []byte, reasons string) string {
+	id := nameReqID.FindString(name)
+	if m := jsonReqID.FindSubmatch(raw); m != nil {
+		id = string(m[1])
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "收件箱草稿被拒绝：文件 %s", name)
+	if id != "" {
+		fmt.Fprintf(&b, "（需求 %s）", id)
+	}
+	b.WriteString("\n原因：")
+	lines := strings.Split(strings.TrimRight(reasons, "\n"), "\n")
+	for i, l := range lines {
+		if i == rejectNoticeLines {
+			fmt.Fprintf(&b, "\n…（共 %d 行，见 inbox/rejected/%s.err.txt）", len(lines), name)
+			break
+		}
+		if r := []rune(l); len(r) > rejectLineRunes {
+			l = string(r[:rejectLineRunes]) + "…"
+		}
+		b.WriteString("\n" + l)
+	}
+	return b.String()
+}
+
+// inboxName is the name the file gets in inbox/<sub>/: its own, or, when that is
+// taken, with the clock's time appended.
+func (dr *Drafts) inboxName(path, sub string) string {
+	name := filepath.Base(path)
+	if _, err := os.Lstat(filepath.Join(InboxDir(dr.d.Home), sub, name)); err == nil {
+		name = fmt.Sprintf("%s.%d", name, dr.d.Clock.Now().UnixNano())
+	}
+	return name
+}
+
+// moveInbox moves the file into inbox/<sub>/ as name (see inboxName) and, for a
+// rejection, writes the reasons beside it first, so a crash in between never
+// leaves a rejected file without them.
+func (dr *Drafts) moveInbox(path, sub, name, reasons string) error {
 	dest := filepath.Join(InboxDir(dr.d.Home), sub)
 	if err := os.MkdirAll(dest, 0o700); err != nil {
 		return err
 	}
-	name := filepath.Base(path)
 	target := filepath.Join(dest, name)
-	if _, err := os.Lstat(target); err == nil {
-		name = fmt.Sprintf("%s.%d", name, dr.d.Clock.Now().UnixNano())
-		target = filepath.Join(dest, name)
-	}
 	if reasons != "" {
 		if err := os.WriteFile(target+".err.txt", []byte(reasons), 0o600); err != nil {
 			return err
