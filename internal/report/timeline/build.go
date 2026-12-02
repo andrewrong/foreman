@@ -82,11 +82,11 @@ func waitReason(r string) string {
 }
 
 func queueReason(r string) string {
-	return label(map[string]string{"not-served": "需求未被调度器放行", "halt": "排空或熔断，暂停派发", "health-gate": "健康门未放行"}, r)
+	return label(map[string]string{"not-served": "需求未被调度器放行", "halt": "排空或熔断，暂停派发", "health-gate": "健康门未放行", "quota-scarce": "额度紧张，只派 P0/P1"}, r)
 }
 
 func pauseReason(r string) string {
-	return label(map[string]string{"quota": "额度用尽，等待重置", "halt": "排空或熔断，Run 退回等待"}, r)
+	return label(map[string]string{"quota": "额度用尽，等待重置", "halt": "排空或熔断，Run 退回等待", "quota-scarce": "额度紧张，只派 P0/P1，Run 退回等待"}, r)
 }
 
 type stepSt struct{ state, reason, detail, queue, pause string }

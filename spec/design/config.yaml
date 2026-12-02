@@ -118,6 +118,7 @@ keys:
   - { key: run.silent_after,                          file: runtime.toml, type: duration,    default: "15m",   source: D-141, note: "会话的 stdout.log 这么久没有新事件视为静默并被终止、重新开一个会话；0 关闭静默检测" }
   - { key: run.silent_bash_grace,                     file: runtime.toml, type: duration,    default: "5m",    source: D-141, note: "末条事件是带 timeout 参数的未完成 Bash tool_use 时，静默期限取 timeout + 本值与 silent_after 中较大者" }
   - { key: run.quota_fallback,                        file: runtime.toml, type: duration,    default: "30m",   source: D-173, note: "模型订阅额度用完而消息里没有恢复时间时，全局暂停派发这么久后再试；消息里有恢复时间（含时区）时按该时间（加 1 分钟）" }
+  - { key: run.quota_scarce_for,                      file: runtime.toml, type: duration,    default: "1h",    source: D-210, note: "额度暂停结束后的这段时间内额度视为紧张，只派发有效优先级为 P0、P1 的工作（P2、P3 留在队列，老化到 P1 即放行）；没有恢复时间的暂停连续撞限时，下一次暂停时长翻倍（最多 8 倍 run.quota_fallback，且不超过 24h）；0 关闭紧张期" }
   - { key: run.keep_ok_streams,                       file: runtime.toml, type: int,         default: "80",    source: "D-141, D-162", note: "保留最近这么多个正常结束（outcome ok）的 Run 的 stdout.log 与 context.md（FOREMAN_HOME/runs-ok/；D-162 起带 context.md，默认 20 → 80，使 10 次评审的上下文可回看），用于校准阈值与对比评审费用；0 不保留" }
   # 等待期限（D-153）：到期的转移由 sched.wake 发出 deadline_passed
   - { key: deadlines.queued_alert,                    file: runtime.toml, type: duration,    default: "1h",    source: D-153, note: "步骤排队超过这么久告警（只告警，同一步骤 6h 内一条）" }
@@ -156,6 +157,7 @@ keys:
   - { key: github_repo,                               file: projects/<p>.toml, type: string, default: "owner", source: CF-01 }
   - { key: default_branch,                            file: projects/<p>.toml, type: string, default: "owner", source: CF-01 }
   - { key: target_branch,                             file: projects/<p>.toml, type: string, default: "unset", source: D-205 }
+  - { key: share,                                     file: projects/<p>.toml, type: int, default: "1", source: D-211, note: "项目份额（权重，1 到 100，缺省 1＝各项目均分）：多个项目同时有可派发的工作时，会话槽位按份额之比在项目之间分配，项目内仍按 D-189 的次序；P0 不受份额限制" }
   - { key: l0,                                        file: projects/<p>.toml, type: argv_list, default: "owner", source: CF-01, note: "tracking_only 项目不需要" }
   - { key: profile,                                   file: projects/<p>.toml, type: table_list, default: "unset", source: D-135, note: "[profile.<lang>] 表（go、typescript、python）：l0 与 full（argv 列表）替换该语言 profile 的命令，空列表 = 关闭该语言的这组命令；顶层 l0 等价于 [profile.go] l0，二者不可同时给；roots（只跑这些根目录）与 exclude_roots（不跑这些根目录）为仓库相对的根目录列表（D-201）" }
   - { key: ci,                                        file: projects/<p>.toml, type: table_list, default: "unset", source: D-167, note: "[[ci]] 表：项目 CI 在 PR 上跑的每一项检查（name）及 L0 如何覆盖它：l0（argv，foreman 在每次 L0 里于检出根目录运行，可含 {base_sha}）、same_as（语言 L0 已运行的同一条命令）、waive（L0 不跑的原因）三选一；都没有即未覆盖，status 报告；D-192 增加：waive_until（YYYY-MM-DD，可选，须与 waive 同用；不写即永久有效，原因必填；写了则过期即缺口）与 workflow/job/step（对应 .github/workflows 的文件、job id、步骤；只写 job 即覆盖整个 job）；没有 [[ci]] 时 status 显示 CI 覆盖未启用" }

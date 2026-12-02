@@ -172,3 +172,30 @@ func TestQuotaFallbackDefault(t *testing.T) {
 		t.Error("48h was accepted")
 	}
 }
+
+// test:quota-scarce-and-share-defaults (D-210, D-211): run.quota_scarce_for is
+// 1h and a value above 24h is refused; a project's share is 1 unless set, and
+// a share outside [1, 100] is refused.
+func TestQuotaScarceAndShareDefaults(t *testing.T) {
+	rt := DefaultRuntime()
+	if got := rt.Run.QuotaScarceFor.D(); got != time.Hour {
+		t.Errorf("run.quota_scarce_for = %v, want 1h", got)
+	}
+	rt.Run.QuotaScarceFor = Duration(48 * time.Hour)
+	c := &checker{}
+	c.run(rt.Run)
+	if len(c.errs) == 0 {
+		t.Error("48h was accepted")
+	}
+	p := DefaultProject("x")
+	if p.Share != 1 {
+		t.Errorf("default share = %d, want 1", p.Share)
+	}
+	for _, bad := range []int{0, 101, -3} {
+		c := &checker{}
+		c.rangeInt("share", bad, 1, 100)
+		if len(c.errs) == 0 {
+			t.Errorf("share %d was accepted", bad)
+		}
+	}
+}

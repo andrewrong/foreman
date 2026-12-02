@@ -1382,3 +1382,15 @@ decisions:
     enforced_by: "test:keeper-busy-max-proceeds"
     status: active
     # end D-213
+  - id: D-210
+    date: 2026-12-02
+    statement: "（owner 2026-12-02 批准调度第二阶段；事因：D-173 只在额度用尽的那一刻暂停，暂停一结束所有等待的步骤同时涌出，下一个窗口很可能立刻再被用完；没有 reset 时间时只有固定的 30 分钟）D-210 补充 D-173（额度暂停）、D-187（有效优先级）与 D-189（派发次序），不改其余；被引用的条目不写 amends 字段。① 不变的部分沿用 D-173：用量限制结果不算步骤失败，不进入重试、救援与 infra 计数，不问 owner；暂停期间不启动新会话，运行中的不打断；暂停结束后 Run 回到 pending 并按 D-189 的次序恢复；owner 每次暂停只收到一条通知。② 真实可用的信号只有：会话结果行的 usage_limit_reached 或“hit your … limit”文本（带或不带 reset 钟点，api.UsageLimit），以及 429 或 rate_limit_error 结果（没有 reset 时间）。没有“额度快用完”的信号，所以紧张态定义为命中之后的一段窗口，而不是命中之前的预判；这是已知缺口。③ 没有 reset 时间时有界退避：暂停 run.quota_fallback（默认 30 分钟）；若上一次暂停结束后仍在紧张窗口内又命中且同样没有 reset 时间，则翻倍，最长 6 小时（maxBackoff）；有 reset 时间时取 reset 加 1 分钟，不退避。④ 紧张窗口：暂停结束后 run.quota_scarce_for（默认 1h，范围 0 到 24h，0 关闭）内额度视为紧张，只有有效优先级为 P0 或 P1（D-187 老化之后）的工作占用会话；其余候选以排队原因 quota-scarce 等待，已排到启动环节的 Run 退回 pending（暂停原因 quota-scarce），不计数。窗口结束或老化提升后照常按 D-189 派发；Gate 的 priority_gate 不变。⑤ 紧张窗口只在内存，重启后清除，下一次命中重新设定；等待的原因在 foreman status 的时间线里显示（额度紧张，只派 P0/P1）。⑥ 已知缺口：没有用真实模型的真实用量限制消息与真实时钟验证；真实消息里 reset 钟点的格式依赖 api.UsageLimit 的解析；P2 及以下的工作最长可被挡 quota_scarce_for（老化是出口）。"
+    enforced_by: "test:usage-limit-backs-off-and-turns-scarce；test:quota-scarce-lets-only-p0-p1-start；test:usage-limit-waits-without-failing；test:quota-scarce-and-share-defaults"
+    status: active
+    # end D-210
+  - id: D-211
+    date: 2026-12-02
+    statement: "（owner 2026-12-02 批准调度第二阶段；事因：D-189 的次序跨项目只看优先级、依赖与编号，一个项目（optdesk）排满队列时，另一个项目（foreman 自身）的需求拿不到会话）D-211 补充 D-189（派发次序）、D-100（多项目共享 worker）与 CF-01（项目声明），不改其余；被引用的条目不写 amends 字段。① 项目配置新增可选整数 share（projects/<p>.toml，1 到 100，缺省 1，即各项目均分）；校验在 schema，越界拒绝。② 派发：候选先按 D-189 排好；项目内部仍严格按此序。跨项目用步幅调度（stride）：每个项目有一个 pass 值，每次真正占用一个会话时（步骤进入 running，或规划、救援会话启动）pass 增加 1000000/share；每轮取 pass 最小且仍有候选的项目的第一个候选，pass 相同则按 D-189 比较。所以同权重交替，share 1 与 3 得到 1 比 3。空闲的项目重新出现时 pass 取至最近被服务的项目的 pass，不补欠账。③ P0：有效优先级为 P0 的候选（D-187）不受 share 约束，先于所有项目的份额次序；因此 P0 可以让一个项目超出份额，这是有意的。④ share 压过跨项目的 P1 到 P3 次序：低 share 项目的 P1 可能排在高 share 项目的 P2 之后；要抢先请用 P0。⑤ 与 D-210：紧张窗口内只放行 P0 与 P1 的限制先于份额次序。⑥ pass 只在内存，重启后从零开始；这只影响重启后的第一轮，不影响正确性。⑦ 已知缺口：等待租约的步骤被批量唤醒时顺序不看份额（唤醒只是把它们放回排队，之后的派发按份额选）。"
+    enforced_by: "test:projects-share-the-session-slots；test:p0-preempts-project-share；test:quota-scarce-and-share-defaults"
+    status: active
+    # end D-211

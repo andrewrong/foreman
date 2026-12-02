@@ -7,8 +7,11 @@ import "github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 // the Gate, the quota meters, the Engine and the database are shared by all
 // projects, so priorities are compared across projects.
 type Project struct {
-	Name      string
-	Slots     Slots
+	Name  string
+	Slots Slots
+	// Share is the weight of the project in the dispatch across projects
+	// (D-211); zero or less counts as 1.
+	Share     int
 	Forge     Forge
 	Workspace Workspace
 

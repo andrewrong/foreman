@@ -165,6 +165,7 @@ func validateProject(file string, p *Project) []error {
 		c.bad("default_branch", "invalid branch name %q", p.DefaultBranch)
 	}
 	c.targetBranch(p.TargetBranch)
+	c.rangeInt("share", p.Share, 1, 100)
 	c.tracking(p)
 	c.services(p.Services)
 	c.databases(p.Databases)
@@ -343,6 +344,9 @@ func (c *checker) run(r Run) {
 	}
 	if d := r.QuotaFallback.D(); d != 0 && (d < time.Minute || d > 24*time.Hour) {
 		c.bad("run.quota_fallback", "%s out of range [1m, 24h]", d)
+	}
+	if d := r.QuotaScarceFor.D(); d < 0 || d > 24*time.Hour {
+		c.bad("run.quota_scarce_for", "%s out of range [0, 24h]", d)
 	}
 	c.rangeInt("run.keep_ok_streams", r.KeepOKStreams, 0, 10_000)
 }

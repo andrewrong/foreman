@@ -49,6 +49,7 @@ type ProjectConfig struct {
 	// RepoPath and DefaultBranch: see Config.
 	RepoPath, DefaultBranch string
 	TargetBranch            string // D-205
+	Share                   int    // D-211
 	L0                      [][]string
 	L0FullOn                []string
 	Profile                 map[string]model.ProfileOverride // D-135
@@ -81,7 +82,7 @@ type Project struct {
 // projectConfigs lists every project of cfg, the first one from Config's own
 // fields.
 func (c Config) projectConfigs() []ProjectConfig {
-	first := ProjectConfig{Name: c.Project, Remote: c.Remote, Repo: c.Repo, RepoPath: c.RepoPath, DefaultBranch: c.DefaultBranch, TargetBranch: c.TargetBranch,
+	first := ProjectConfig{Name: c.Project, Remote: c.Remote, Repo: c.Repo, RepoPath: c.RepoPath, DefaultBranch: c.DefaultBranch, TargetBranch: c.TargetBranch, Share: c.Share,
 		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, LocalBind: c.LocalBind, L0MaxProcs: c.L0MaxProcs, L0Timeout: c.L0Timeout}
 	return append([]ProjectConfig{first}, c.More...)
 }
@@ -105,7 +106,7 @@ func (c Config) forProject(pc ProjectConfig) Config {
 		}
 	}
 	c.Project, c.Remote, c.Repo, c.RepoPath, c.DefaultBranch = pc.Name, pc.Remote, pc.Repo, pc.RepoPath, pc.DefaultBranch
-	c.TargetBranch = pc.TargetBranch
+	c.TargetBranch, c.Share = pc.TargetBranch, pc.Share
 	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.PRBodyCheck, c.LocalBind = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.PRBodyCheck, pc.LocalBind
 	c.Profile = pc.Profile
 	c.L0MaxProcs, c.L0Timeout = pc.L0MaxProcs, pc.L0Timeout
@@ -193,7 +194,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	a.SetRunNoter(a.newHarnessNoter(cfg, sh, *a.noterIn)) // D-206
 	a.Sched, err = sched.New(sched.Deps{
 		DB: a.Stores.Work, Engine: a.Engine, Clock: cfg.Clock, Gate: a.Gate, Meters: a.Meters,
-		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: stages.LaunchProcs{}, Halted: a.holdSessions(cfg), QueuedAlert: cfg.Deadlines.QueuedAlert.D(), Watch: a.runWatch(cfg),
+		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: stages.LaunchProcs{}, Halted: a.holdSessions(cfg), Scarce: func() bool { return a.quota != nil && a.quota.Scarce() }, QueuedAlert: cfg.Deadlines.QueuedAlert.D(), Watch: a.runWatch(cfg),
 		Usage: a.History, IntakeModel: intakeModel(cfg), Constitution: cfg.Constitution, OnTransition: cfg.OnTransition, Logf: cfg.Logf, Log: cfg.Log,
 		Spawn: cfg.SpawnCheck,
 	})
@@ -306,6 +307,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	}
 	return p, sched.Project{
 		Name:      cfg.Project,
+		Share:     cfg.Share,
 		CodeOpen:  p.health.Open,
 		Slots:     sched.Slots{REST: client.ResREST, Write: client.ResWrite, Merge: stages.MergeSlot(cfg.Repo)},
 		Forge:     stages.Forge{Ops: a.Ops, Repo: cfg.Repo, Integ: p.Integ},

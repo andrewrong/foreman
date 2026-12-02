@@ -51,6 +51,8 @@ type Config struct {
 	// TargetBranch is target_branch (D-205): the PR base, the conflict parent and
 	// the requirement branch start point; empty means the mirror default branch.
 	TargetBranch string
+	// Share is the project's weight in the dispatch across projects (D-211).
+	Share int
 
 	GitHubBase  string // API base URL; empty means api.github.com
 	GitHubToken string // read by the secrets module in the daemon (D-026)

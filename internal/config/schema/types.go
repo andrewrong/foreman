@@ -118,6 +118,7 @@ type Run struct {
 	SilentBashGrace Duration `toml:"silent_bash_grace"` // added to a pending Bash timeout
 	KeepOKStreams   int      `toml:"keep_ok_streams"`   // 0 keeps none
 	QuotaFallback   Duration `toml:"quota_fallback"`    // pause when a usage-limit message names no reset time (D-173)
+	QuotaScarceFor  Duration `toml:"quota_scarce_for"`  // after a pause only P0/P1 dispatch for this long; 0 is off (D-210)
 }
 
 // API is the loopback HTTP of foremand that keeper talks to (D-140): /health
@@ -216,6 +217,7 @@ type Project struct {
 	GitHubRepo    string     `toml:"github_repo"` // owner/name
 	DefaultBranch string     `toml:"default_branch"`
 	TargetBranch  string     `toml:"target_branch"` // D-205
+	Share         int        `toml:"share"`         // D-211: weight 1..100 of the project's share of dispatch
 	Services      []Service  `toml:"service"`
 	Databases     []Database `toml:"database"`
 	PIIMask       []string   `toml:"pii_mask"`   // regular expressions
