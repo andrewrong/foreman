@@ -48,7 +48,8 @@ type Event struct {
 	Note         string // coder result note, stored as runs.note (D-111)
 	PR           int    // pull request number (l1_pass, merged)
 	FailingTests []string
-	LogTail      string // check_fail / l1_fail; the stage already cut it to <= 80 lines
+	FailedChecks []string // l1_fail: names of the failed check runs (D-192)
+	LogTail      string   // check_fail / l1_fail; the stage already cut it to <= 80 lines
 	Findings     []Finding
 	Plan         *PlanDiff      // planner_ok
 	Intake       *IntakeOut     // intake_ok
