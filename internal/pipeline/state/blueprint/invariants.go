@@ -8,7 +8,7 @@ import (
 
 func allStates() []string {
 	return []string{Drafted, Queued, Coding, Checking, Reviewing, CIWait, Merging, Waiting,
-		HoldTurns, HoldCost, HoldEnv, HoldGuardrail, HandedOff, Done, Dropped, Rejected}
+		HoldTurns, HoldCost, HoldReview, HoldEnv, HoldGuardrail, HandedOff, Done, Dropped, Rejected}
 }
 
 func isTerminal(state string) bool { return slices.Contains([]string{Done, Dropped, Rejected}, state) }
@@ -153,7 +153,7 @@ func inv8(prev Machine, out Outcome) error {
 	total := m.CostTotal()
 	creates := hasPrefixEffect(out.Effects, "create_run:")
 	if out.To == HoldCost && prev.State != HoldCost &&
-		(!slices.Contains([]string{Queued, Checking}, prev.State) || total <= m.CostCap || creates) {
+		(!slices.Contains([]string{Queued, Checking, Reviewing, HoldReview}, prev.State) || total <= m.CostCap || creates) {
 		return violation("inv8", "hold_cost from %s at %.2f of %.2f (create_run %v)", prev.State, total, m.CostCap, creates)
 	}
 	if m.CostCap < prev.CostCap {

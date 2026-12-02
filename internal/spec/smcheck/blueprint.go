@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -61,7 +60,8 @@ func (c *bpCheck) errorf(f string, a ...any) {
 // declared states, events and guard values, no two rows that can both match,
 // every state and event used, terminal states closed, every state reachable
 // from the initial one and able to reach a terminal state, and every counter
-// that is incremented has a cap. A non-nil error means the input is unusable.
+// that is incremented has a cap row that stops at an owner hold, and every
+// row that starts a model session is guarded by cost (D-228). A non-nil error means the input is unusable.
 func CheckBlueprint(stateMachineYAML []byte) (BlueprintResult, error) {
 	var c bpCheck
 	if err := yaml.Unmarshal(stateMachineYAML, &c.d); err != nil {
@@ -82,6 +82,7 @@ func CheckBlueprint(stateMachineYAML []byte) (BlueprintResult, error) {
 	c.usage()
 	c.graph()
 	c.counters()
+	c.sessionStarts()
 	return BlueprintResult{States: len(c.states), Events: len(c.events), Rows: len(b.Table), Errors: c.errs}, nil
 }
 
@@ -231,19 +232,4 @@ func (c *bpCheck) leadsToTerminal(from string) bool {
 		}
 	}
 	return false
-}
-
-// counters requires a cap for every inc: effect.
-func (c *bpCheck) counters() {
-	for _, r := range c.d.Blueprint.Table {
-		for _, e := range r.Effects {
-			name, ok := strings.CutPrefix(e, "inc:")
-			if !ok {
-				continue
-			}
-			if _, has := c.d.Blueprint.Caps[name]; !has {
-				c.errorf("%s: counter %s has no cap", r.ID, name)
-			}
-		}
-	}
 }

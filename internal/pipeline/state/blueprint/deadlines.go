@@ -20,7 +20,7 @@ func Bound(state string) string {
 		return "35m, then infra or ci_progress"
 	case Merging:
 		return "merge slot deadline; ci_progress extends up to merge_waits"
-	case HoldTurns, HoldCost, HoldEnv, HoldGuardrail, HandedOff:
+	case HoldTurns, HoldCost, HoldReview, HoldEnv, HoldGuardrail, HandedOff:
 		return "one owner reminder after 4h, then stays until the owner answers"
 	}
 	return ""
@@ -46,7 +46,7 @@ func BoundOf(m Machine, resetsIn time.Duration) time.Duration {
 		}
 	case CIWait:
 		return 35 * time.Minute
-	case HoldTurns, HoldCost, HoldEnv, HoldGuardrail, HandedOff:
+	case HoldTurns, HoldCost, HoldReview, HoldEnv, HoldGuardrail, HandedOff:
 		return 4 * time.Hour
 	}
 	return 0

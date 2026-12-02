@@ -1452,3 +1452,10 @@ decisions:
     enforced_by: "test:blueprint-spec-table-consistent；test:blueprint-table-exhaustive；test:blueprint-flow-routes-legacy-and-new；test:blueprint-legacy-drains-alongside-new"
     status: active
     # end D-226
+
+  - id: D-228
+    date: 2026-12-02
+    statement: "（owner 2026-12-02 B54 决定；事因：蓝图表里 reviewing 的 bad_result 重试（B54）不判费用，与 D-223 ⑦“费用只在启动模型会话之前判断”矛盾，也没有任何检查发现；owner：reviewer 结果无效反复出现本身就是异常，最多重试两次，之后停下用 Telegram 问 owner）D-228 补充 D-223 ⑦ 与 ⑩（只在文本里引用，F8 不允许 amends 一个 amends 条目；非终态由 12 个变为 13 个）。① reviewer 的 bad_result 只在“已重试次数低于 2 且费用未超上限”时重试（B54，带 cost: ok 守卫）；费用超限则进入 hold_cost（B58，询问写明原因是费用超限与已重试次数）；已重试 2 次则进入新状态 hold_review（B55，取代原先的交接），沿用既有的 owner 询问形态（req_hold:owner、create_owner_ask，一条 open 的询问，H17 提醒一次），询问用中文写明原因（reviewer 结果无效）与次数。② hold_review 的出口：owner_continue（B98：费用未超则 bad_result 计数清零并重新启动 reviewer；B100：费用已超则先进入 hold_cost，owner 提高上限后经 B92 回到 reviewing）与 owner_drop（B99）。③ coder 侧的 bad_result（B21/B22）已有上限 2，到顶交接（handed_off），与本条无关，不改。④ reviewing 的 infra 退避（B56）恢复时不再直接回 reviewing，而回 checking（不花模型费用），由 check_pass 的费用守卫（B40/B41）决定是否启动 reviewer。⑤ 机械检查：smcheck.CheckBlueprint 新增规则——每个创建 coder 或 reviewer 会话的行（create_run:coder、create_run:reviewer、目标为 coding 或 reviewing 的行）必须带 cost: ok 守卫，并有同 (状态, 事件)、其余守卫相同、cost: over 且目标 hold_cost 的兄弟行；set:resume_stage=reviewing 只允许出现在目标为 hold_cost 的行上；每个 inc: 计数器都必须有 at_cap 兄弟行指向 hold_* 或 handed_off（caps 条目标 exit: stay 的计数器除外，目前只有 hold_reminders）。inv8 同步扩写。"
+    enforced_by: "test:blueprint-reviewer-bad-result-retries-twice-then-asks-owner；test:blueprint-reviewer-retry-checks-cost；test:blueprint-hold-review-continue-restarts-reviewer；test:blueprint-infra-resume-rechecks-cost；test:blueprint-checks-session-starts-guarded；test:blueprint-spec-table-consistent"
+    status: active
+    # end D-228

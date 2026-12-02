@@ -24,6 +24,7 @@ const (
 	Waiting       = "waiting"
 	HoldTurns     = "hold_turns"
 	HoldCost      = "hold_cost"
+	HoldReview    = "hold_review"
 	HoldEnv       = "hold_env"
 	HoldGuardrail = "hold_guardrail"
 	HandedOff     = "handed_off"
@@ -94,7 +95,7 @@ type Machine struct {
 	Reason       string             `json:"reason,omitempty"`       // waiting: deps | quota | infra | access
 	ResumeStage  string             `json:"resume_stage,omitempty"` // waiting and hold_cost: where to go back to
 	NextSession  string             `json:"next_session,omitempty"` // initial | continue | repair
-	Hold         string             `json:"hold,omitempty"`         // cost | env | turns | guardrail
+	Hold         string             `json:"hold,omitempty"`         // cost | review | env | turns | guardrail
 	OpenAsk      bool               `json:"open_ask,omitempty"`
 	RepairRounds int                `json:"repair_rounds"`
 	Signatures   []string           `json:"signatures,omitempty"` // failure signatures seen in repair rounds

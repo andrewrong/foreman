@@ -21,7 +21,7 @@ func r(id, from, ev string, g G, to string, fx ...string) Row {
 }
 
 const (
-	holds   = "hold_turns hold_cost hold_env hold_guardrail"
+	holds   = "hold_turns hold_cost hold_review hold_env hold_guardrail"
 	allLive = "queued coding checking reviewing ci_wait merging waiting " + holds + " handed_off"
 	hs      = "handed_off"
 )
@@ -69,9 +69,10 @@ func Table() []Row {
 		r("B51", "reviewing", "review_changes", G{"rounds": "below", "repeat": "new"}, Queued, "inc:repair_rounds", "add_findings", "set:next_session=repair"),
 		r("B52", "reviewing", "review_changes", G{"rounds": "below", "repeat": "seen"}, HandedOff, "add_findings", "notify_handoff"),
 		r("B53", "reviewing", "review_changes", G{"rounds": "at_cap"}, HandedOff, "add_findings", "notify_handoff"),
-		r("B54", "reviewing", "bad_result", G{"counter": "below"}, Reviewing, "inc:bad_result", "create_run:reviewer"),
-		r("B55", "reviewing", "bad_result", G{"counter": "at_cap"}, HandedOff, "notify_handoff"),
-		r("B56", "reviewing", "infra", G{"counter": "below"}, Waiting, "inc:infra", "set:reason=infra", "set:resume_stage=reviewing"),
+		r("B54", "reviewing", "bad_result", G{"counter": "below", "cost": "ok"}, Reviewing, "inc:bad_result", "create_run:reviewer"),
+		r("B58", "reviewing", "bad_result", G{"counter": "below", "cost": "over"}, HoldCost, "req_hold:owner:cost", "set:resume_stage=reviewing", "create_owner_ask"),
+		r("B55", "reviewing", "bad_result", G{"counter": "at_cap"}, HoldReview, "req_hold:owner:review", "create_owner_ask"),
+		r("B56", "reviewing", "infra", G{"counter": "below"}, Waiting, "inc:infra", "set:reason=infra", "set:resume_stage=checking"),
 		r("B57", "reviewing", "infra", G{"counter": "at_cap"}, HandedOff, "notify_handoff"),
 		r("B60", "ci_wait", "ci_pass", nil, Merging, "reset:ci_extensions", "create_run:merge"),
 		r("B61", "ci_wait", "ci_fail", G{"rounds": "below", "repeat": "new"}, Queued, "reset:ci_extensions", "inc:repair_rounds", "add_findings:check", "set:next_session=repair"),
@@ -97,6 +98,8 @@ func Table() []Row {
 		r("B92", "hold_cost", "owner_raise_cost", G{"amount": "raises"}, "resume_stage", "set:cost_cap=owner", "release_hold"),
 		r("B93", "hold_env", "owner_continue", nil, Queued, "set:next_session=continue", "release_hold"),
 		r("B94", "hold_guardrail", "owner_grant", nil, Merging, "set:guardrail_approved_sha=head", "release_hold", "create_run:merge"),
+		r("B98", "hold_review", "owner_continue", G{"cost": "ok"}, Reviewing, "reset:bad_result", "release_hold", "create_run:reviewer"),
+		r("B100", "hold_review", "owner_continue", G{"cost": "over"}, HoldCost, "req_hold:owner:cost", "set:resume_stage=reviewing", "create_owner_ask"),
 		r("B95", holds+" "+hs, "deadline_passed", G{"reminded": "no"}, "same", "remind_owner", "inc:hold_reminders"),
 		r("B96", holds+" "+hs, "deadline_passed", G{"reminded": "yes"}, "same"),
 		r("B97", hs, "owner_continue", G{"branch": "moved"}, Checking, "set:repair_rounds=cap", "set:post_handoff=true", "start_check", "release_hold"),
