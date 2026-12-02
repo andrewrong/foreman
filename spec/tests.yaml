@@ -33,6 +33,13 @@ tests:
 - {"name":"test:bad-result-detail-reaches-rescue-and-status","covers":["D-116"]}
 - {"name":"test:base-conflict-names-files","covers":["D-154"]}
 - {"name":"test:base-merged-into-step-head","covers":["D-154"]}
+- {"name":"test:blueprint-cost-fuse-asks-owner","covers":["D-223"]}
+- {"name":"test:blueprint-repair-round-one-resumes","covers":["D-223"]}
+- {"name":"test:blueprint-repair-round-two-fresh-session","covers":["D-223"]}
+- {"name":"test:blueprint-single-session-to-merge","covers":["D-223"]}
+- {"name":"test:blueprint-stats-recorded","covers":["D-223"]}
+- {"name":"test:blueprint-turn-cap-asks-owner","covers":["D-223"]}
+- {"name":"test:blueprint-turn-segments-resume","covers":["D-223"]}
 - {"name":"test:budget-ask-shows-failures","covers":["D-138"]}
 - {"name":"test:budget-fallback-default","covers":["protocol-run:PP-5"]}
 - {"name":"test:check-base-conflict-uses-base-ref","covers":["D-154"]}
@@ -387,6 +394,7 @@ tests:
 - {"name":"test:result-check-command-exit-codes","covers":["D-152"]}
 - {"name":"test:result-check-env-runs-without-eval","covers":["D-162"]}
 - {"name":"test:result-check-file-messages","covers":["D-152"]}
+- {"name":"test:result-check-ignores-coder-l0-waiver","covers":["D-223"]}
 - {"name":"test:result-check-requires-l0","covers":["D-222"]}
 - {"name":"test:result-check-stop-hook-in-settings","covers":["D-152"]}
 - {"name":"test:result-core-field-still-rejected","covers":["D-152"]}
@@ -562,9 +570,17 @@ not_testable_or_v2:
 - 'D-185 (none: 本条只退役四个测试名，由 tools/testtrace.rb 生成 spec/tests.yaml 时生效)'
 not_in_code:
 - test:acceptance-executed-in-check
+- test:blueprint-cost-fuse-asks-owner
+- test:blueprint-repair-round-one-resumes
+- test:blueprint-repair-round-two-fresh-session
+- test:blueprint-single-session-to-merge
+- test:blueprint-stats-recorded
+- test:blueprint-turn-cap-asks-owner
+- test:blueprint-turn-segments-resume
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
 - test:feedback-report-generated
 - test:guardrail-reviewer-metric-split
 - test:nightly-flaky-rerun
 - test:project-not-served-until-onboarded
+- test:result-check-ignores-coder-l0-waiver

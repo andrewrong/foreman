@@ -1,4 +1,6 @@
 # 状态机（D-033，D-034）。两张表：
+# 注意（D-223，2026-12-02）：单分支蓝图流水线取代本表中的 planner 自动拆分、fix_step、rescuer、replan、rereview、H4 与 coder 升级；
+#   表保持旧模型原样，直到实现任务（见 D-223 ⑪）一并删改，期间以 D-223 为准。
 #   A. Step 表：每个步骤的状态。唯一写入者 internal/pipeline/state.Transition（C-01）。
 #   B. Requirement hold 表：需求级的暂停（重新规划、需求级救援、等 owner、搁置、等 foreman 修复）。写入者同一个包。
 # 规则 TX-1：Transition 的事务只写数据库（含插入 fix 步骤、创建 Run 记录）。一切外部动作（启动会话、跑检查、
