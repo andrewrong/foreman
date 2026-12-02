@@ -304,3 +304,37 @@ func TestHookBlocksPartiallyStagedTree(t *testing.T) {
 		t.Fatalf("fully staged tree blocked: %d %q", code, msg)
 	}
 }
+
+func TestHookAllowsStageAllAndCommit(t *testing.T) {
+	dir := fxRepo(t, fxFiles())
+	writeFx(t, dir, map[string]string{"a/a.go": editA})
+	if c, out := runVerifyCmd(t, dir); c != 0 {
+		t.Fatalf("verify = %d\n%s", c, out)
+	}
+	for _, cmd := range []string{
+		`git add -A && git commit -m "x"`,
+		`git add --all; git commit -m x`,
+		`git add . && git commit -m x`,
+		`git commit -am "x"`,
+		`git commit -a -m x`,
+		`git commit --all -m x`,
+	} {
+		if code, msg := hookCode(t, dir, cmd); code != 0 {
+			t.Errorf("%q blocked after verify: %d %q", cmd, code, msg)
+		}
+	}
+	// A plain commit with nothing staged is still judged by the index.
+	if code, _ := hookCode(t, dir, `git commit -m x`); code != 2 {
+		t.Errorf("plain commit with an unstaged change: %d", code)
+	}
+	writeFx(t, dir, map[string]string{"a/a.go": "package a\n\nfunc A() int { return 9 }\n"})
+	for _, cmd := range []string{`git add -A && git commit -m "x"`, `git commit -am "x"`, `git add -A; git -C . commit -m x`} {
+		if code, msg := hookCode(t, dir, cmd); code != 2 || !strings.Contains(msg, "changed since") {
+			t.Errorf("%q after an edit: %d %q", cmd, code, msg)
+		}
+	}
+	// Staging after the commit in the text does not count.
+	if code, _ := hookCode(t, dir, `git commit -m x && git add -A`); code != 2 {
+		t.Errorf("commit before add was treated as staging everything: %d", code)
+	}
+}
