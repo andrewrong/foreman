@@ -4,11 +4,15 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/harness/scripted"
 	"github.com/andrewrong/foreman/internal/notify/ask"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
 )
 
 // test:blueprint-plan-stage-runs-author (D-247): a requirement whose plan is
@@ -184,5 +188,40 @@ func TestBlueprintAuthorRunRecordsUsage(t *testing.T) {
 	Query(t, a, `SELECT COALESCE(json_extract(bp, '$.cost_by_role.author'), -1) FROM requirements WHERE id = 'R-m1'`, &byRole)
 	if byRole != 0.75 {
 		t.Errorf("requirement cost of the author = %v, want 0.75", byRole)
+	}
+}
+
+// test:blueprint-author-context-has-test-command-and-rules (D-279): from the
+// first draft to what the author receives. With a project test command and
+// context files configured, the author run's context.md names that command and
+// carries the project rules, like the coder's.
+func TestBlueprintAuthorContextHasTestCommandAndRules(t *testing.T) {
+	t.Parallel()
+	q := NewScriptQueue(t)
+	q.Push(api.RoleAuthor, AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst}))
+	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo}))
+	f := NewFixture(t)
+	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
+	_, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
+	cfg := f.Config(clk, ghURL, func(string, state.Event, state.Outcome) {})
+	cfg.ScriptFor = q.Pick
+	cfg.CoderContextFiles = []string{"go.mod"}
+	a, err := app.Compose(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.Close() })
+	insertBlueprintReq(t, a)
+	contexts := map[string]string{}
+	driveBlueprint(t, a, clk, 200, "done", collectContexts(f, contexts))
+
+	var author string
+	Query(t, a, `SELECT id FROM runs WHERE req_id = 'R-m1' AND role = 'author' ORDER BY length(id), id LIMIT 1`, &author)
+	secs := Sections(contexts[author])
+	if got := secs["Project test command"]; !strings.Contains(got, "test -count=1 ./...") {
+		t.Errorf("author's Project test command section lacks the L0 command:\n%s", got)
+	}
+	if got := secs["Project rules — read before creating packages or adding imports"]; !strings.Contains(got, "module ") {
+		t.Errorf("author's project rules lack the context file:\n%s", got)
 	}
 }
