@@ -257,6 +257,7 @@ tests:
 - {"name":"test:harness-claude-argv","covers":["D-066"]}
 - {"name":"test:harness-reports-skill-calls","covers":["D-059"]}
 - {"name":"test:harness-subagent-default-off","covers":["D-041"]}
+- {"name":"test:health-ok-before-cache-warm","covers":["D-241"]}
 - {"name":"test:hook-ignores-other-commands","covers":["D-225"]}
 - {"name":"test:hook-pre-commit-blocks-stale-tree","covers":["D-225","ops:ops"]}
 - {"name":"test:hung-handler-times-out","covers":["D-151"]}

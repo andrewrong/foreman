@@ -90,7 +90,12 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 		case <-tick.C():
 			life.Ticked()
 			lastSweep = a.sweepFailed(cfg, o.Out, lastSweep)
-			progressed, err := a.tickOnce(context.WithoutCancel(ctx), cfg, o.Out, &lastErr)
+			// D-241: no scheduler round while the startup warm-up runs; the caches are not ready.
+			var progressed bool
+			var err error
+			if !a.warming() {
+				progressed, err = a.tickOnce(context.WithoutCancel(ctx), cfg, o.Out, &lastErr)
+			}
 			bounded(ctx, clk, devHoldsLimit, a.recordDevHolds)
 			bounded(ctx, clk, resourcesLimit, a.watchResources)
 			bounded(ctx, clk, devHoldsLimit, a.tickRunRecords)
