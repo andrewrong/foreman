@@ -153,4 +153,36 @@ func TestBlueprintHandoffWithoutAskStaysPlain(t *testing.T) {
 	}
 }
 
+// TestBlueprintHandoffPermanentFailureStillGetsReminderWithButtons: when Telegram
+// refuses the hand-off message for good, the notice is marked failed and the
+// ask's reminder, with the keyboard, still goes out once at failed_at +
+// ask_remind_every, not at once and not never (D-271).
+func TestBlueprintHandoffPermanentFailureStillGetsReminderWithButtons(t *testing.T) {
+	t.Parallel()
+	r := handoffRig(t)
+	r.tg.Fail(400, "Bad Request: chat not found", 0)
+	r.clk.Advance(20 * time.Minute)
+	n, err := r.pump.Tick(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 || len(r.tg.Sent()) != 0 {
+		t.Fatalf("a refused hand-off counted as sent: tick=%d sent=%+v", n, r.tg.Sent())
+	}
+	if got := r.tick(59 * time.Minute); len(got) != 0 {
+		t.Fatalf("reminder only 59 minutes after the failed send: %+v", got)
+	}
+	got := r.tick(2 * time.Minute)
+	if len(got) != 1 || !strings.Contains(got[0].Text, "第 1 次提醒") || !strings.Contains(got[0].Text, sampleReason) {
+		t.Fatalf("reminder after the interval: %+v", got)
+	}
+	wantButtons := []string{ask.CallbackData(r.askID, "retry"), ask.CallbackData(r.askID, "drop")}
+	if strings.Join(got[0].Buttons, ",") != strings.Join(wantButtons, ",") {
+		t.Errorf("reminder buttons %v, want %v", got[0].Buttons, wantButtons)
+	}
+	if more := r.tick(time.Minute); len(more) != 0 {
+		t.Errorf("reminder sent twice: %+v", more)
+	}
+}
+
 var _ = kit.ReqID

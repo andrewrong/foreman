@@ -178,6 +178,20 @@ func (s Store) MarkHandoffSent(ctx context.Context, noticeID int64, askID string
 	})
 }
 
+// MarkHandoffFailed marks the hand-off notice failed for good and starts the
+// ask's reminder clock at that moment, so the owner still gets the buttons with
+// the first reminder, ask_remind_every after the failure (D-271).
+func (s Store) MarkHandoffFailed(ctx context.Context, noticeID int64, askID string) error {
+	now := s.Clock.Now().UTC().Format(timeLayout)
+	return s.DB.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE notify_queue SET failed_at = ? WHERE id = ?`, now, noticeID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE asks SET sent_at = ? WHERE id = ? AND status = 'open' AND reminded_at IS NULL`, now, askID)
+		return err
+	})
+}
+
 // withExtra scans the ask columns and then the extra destinations.
 type withExtra struct {
 	rows  interface{ Scan(...any) error }

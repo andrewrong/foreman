@@ -84,6 +84,7 @@ tests:
 - {"name":"test:blueprint-handoff-first-send-carries-buttons","covers":["D-271"]}
 - {"name":"test:blueprint-handoff-message-content","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-notice-not-lost-or-doubled-by-restart","covers":["D-271"]}
+- {"name":"test:blueprint-handoff-permanent-failure-still-gets-reminder-with-buttons","covers":["D-271"]}
 - {"name":"test:blueprint-handoff-reminder-clock-starts-at-send","covers":["D-271"]}
 - {"name":"test:blueprint-handoff-retry-button","covers":["D-243"]}
 - {"name":"test:blueprint-handoff-retry-without-push","covers":["D-243"]}
