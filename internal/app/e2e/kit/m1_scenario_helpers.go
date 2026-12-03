@@ -84,6 +84,16 @@ func CoderCommits(msg string, files map[string]string) scripted.Script {
 	return scripted.Script{Actions: acts}
 }
 
+// AuthorCommits is the author session of the test_planning stage (D-247): it
+// commits the given files and reports a test plan mapping item A1 to TestSum.
+func AuthorCommits(msg string, files map[string]string) scripted.Script {
+	s := CoderCommits(msg, files)
+	n := len(s.Actions)
+	s.Actions[n-2] = scripted.Action{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"author","status":"ok","commits":["{{HEAD}}"],` +
+		`"test_plan":[{"item":"A1","tests":[{"name":"TestSum","file":"sum_test.go","asserts":"Sum(1, 2) returns 3"}]}]}`}}
+	return s
+}
+
 // CoderBadResult exits cleanly after writing a result.json that fails
 // validation (PP-4: bad_result, not infra).
 func CoderBadResult() scripted.Script {

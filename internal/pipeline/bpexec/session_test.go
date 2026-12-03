@@ -143,21 +143,30 @@ func TestResumeLostIgnoresToolOutput(t *testing.T) {
 	}
 }
 
-// Only the latest transcript of a requirement is kept (D-233).
+// Each session keeps its latest transcript and no more: the author's and the
+// coder's both survive (D-247), while a session's older transcripts are dropped (D-233).
 func TestSessionsKeepOnlyLatestTranscript(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	s := &Sessions{Dir: filepath.Join(root, "store")}
-	for i, id := range []string{"aaa", "bbb", "ccc"} {
+	capture := func(id, session string) {
+		t.Helper()
 		run := filepath.Join(root, "run"+id)
 		writeFile(t, filepath.Join(run, "stdout.log"), `{"type":"system","subtype":"init","session_id":"`+id+`"}`+"\n")
 		writeFile(t, filepath.Join(run, "home", ".claude", "projects", "p", id+".jsonl"), "t"+id)
-		if err := s.Capture(run, "R-1", "R-1-s"+string(rune('1'+i))); err != nil {
+		if err := s.Capture(run, "R-1", session); err != nil {
 			t.Fatal(err)
 		}
 	}
+	capture("aaa", "R-1-s1") // the author
+	capture("bbb", "R-1-s2") // the coder
+	capture("ccc", "R-1-s1") // the author again, after a plan round
 	left, _ := filepath.Glob(filepath.Join(s.Dir, "R-1", "*.jsonl"))
-	if len(left) != 1 || filepath.Base(left[0]) != "ccc.jsonl" {
-		t.Errorf("transcripts kept %v, want only ccc.jsonl", left)
+	got := map[string]bool{}
+	for _, f := range left {
+		got[filepath.Base(f)] = true
+	}
+	if len(got) != 2 || !got["bbb.jsonl"] || !got["ccc.jsonl"] {
+		t.Errorf("transcripts kept %v, want bbb.jsonl (coder) and ccc.jsonl (author)", left)
 	}
 }

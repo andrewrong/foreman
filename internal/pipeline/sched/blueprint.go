@@ -3,7 +3,11 @@ package sched
 import (
 	"context"
 	"database/sql"
+	"errors"
+
+	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
+	rw "github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -28,7 +32,10 @@ func (h BPHost) step(req reqRow, state string) stepRow {
 	if stage, ok := map[string]string{"checking": "check", "reviewing": "review", "ci_wait": "check", "merging": "merge"}[state]; ok {
 		st.Stage = stage
 	}
-	if state == "checking" || state == "reviewing" { // D-238: the whole requirement's acceptance is this pseudo step's
+	if state == "test_planning" { // D-247: the author's findings live in their own scope
+		st.ID, st.Stage = lifecycle.PlanScope(req.ID), "plan"
+	}
+	if state == "checking" || state == "reviewing" || state == "test_planning" { // D-238: the whole requirement's acceptance is this pseudo step's
 		for _, a := range req.Spec.Outcome {
 			st.Acceptance = append(st.Acceptance, a.ID)
 		}
@@ -59,8 +66,38 @@ func (h BPHost) Exec(ctx context.Context, id, runID, state string) (*model.Event
 			return nil, err
 		}
 	}
-	out := h.s.execute(ctx, h.step(req, state), req, runRow{ID: runID, Model: h.s.d.Models[map[string]string{"coding": "coder", "reviewing": "reviewer"}[state]]})
+	out := h.s.execute(ctx, h.step(req, state), req, runRow{ID: runID, Model: h.s.d.Models[map[string]string{"coding": "coder", "reviewing": "reviewer", "test_planning": "author"}[state]]})
 	return out.Event, out.Err
+}
+
+// runPlan is the test plan stage (D-247): the author session writes the tests in
+// the requirement's session repo; its head then goes through the program's gate
+// (only test files, red for the right reason) in the stage's Finish. The lease
+// is the one dispatch took for the requirement.
+func (s *Scheduler) runPlan(ctx context.Context, st stepRow, req reqRow, run runRow) model.Outcome {
+	held := st
+	held.ID = lifecycle.BlueprintScope(req.ID)
+	lease, err := s.leaseFor(ctx, held, req)
+	if err != nil || lease == nil {
+		return leaseWait(err)
+	}
+	repo, err := s.ensureSessionRepo(ctx, req)
+	if err != nil {
+		return fail(err)
+	}
+	job, err := s.sessionJob(ctx, st, req, run, RoleAuthor, repo, lease)
+	if err != nil {
+		return fail(err)
+	}
+	job.SessionBranch, job.Executable = req.Branch, rw.ExecutableAcceptance(req.Spec.Outcome, st.Acceptance)
+	p, err := s.pjOf(req.ID)
+	if err != nil {
+		return fail(err)
+	}
+	if p.Author == nil {
+		return fail(errors.New("no author stage configured for the test plan"))
+	}
+	return session(s.driveSession(ctx, p.Author, job))
 }
 
 // bpActive adds to active the pseudo steps of the blueprint requirements in a state

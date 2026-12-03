@@ -63,17 +63,27 @@ func (s *Sessions) Capture(runDir, reqID, session string) error {
 	if err := os.WriteFile(filepath.Join(dir, id+".jsonl"), body, 0o600); err != nil {
 		return err
 	}
-	// Only the latest transcript of the requirement is kept: the one just
-	// written is the line a resume continues, older ones only pile up.
-	if old, _ := filepath.Glob(filepath.Join(dir, "*.jsonl")); len(old) > 0 {
-		for _, f := range old {
-			if filepath.Base(f) != id+".jsonl" {
-				_ = os.Remove(f)
-			}
+	raw, _ := json.Marshal(record{Harness: id, Project: filepath.Base(filepath.Dir(hits[0]))})
+	if err := os.WriteFile(s.recordPath(reqID, session), raw, 0o600); err != nil {
+		return err
+	}
+	// A transcript no session record points to is dropped: the author's and the
+	// coder's sessions each keep the one their next resume continues (D-247).
+	keep := map[string]bool{}
+	recs, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	for _, f := range recs {
+		var r record
+		if b, err := os.ReadFile(f); err == nil && json.Unmarshal(b, &r) == nil {
+			keep[r.Harness] = true
 		}
 	}
-	raw, _ := json.Marshal(record{Harness: id, Project: filepath.Base(filepath.Dir(hits[0]))})
-	return os.WriteFile(s.recordPath(reqID, session), raw, 0o600)
+	old, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))
+	for _, f := range old {
+		if !keep[strings.TrimSuffix(filepath.Base(f), ".jsonl")] {
+			_ = os.Remove(f)
+		}
+	}
+	return nil
 }
 
 // NewSessions is the store under dir, or nil (no session resume) when on is false.

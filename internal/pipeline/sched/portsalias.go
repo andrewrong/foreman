@@ -32,6 +32,7 @@ type (
 const (
 	RoleCoder    = rows.RoleCoder
 	RoleReviewer = rows.RoleReviewer
+	RoleAuthor   = rows.RoleAuthor
 
 	// SilentNotePrefix: see rows.SilentNotePrefix.
 	SilentNotePrefix = rows.SilentNotePrefix
