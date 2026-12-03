@@ -752,11 +752,9 @@ not_testable_or_v2:
 - 'D-185 (none: 本条只退役四个测试名，由 tools/testtrace.rb 生成 spec/tests.yaml 时生效)'
 not_in_code:
 - test:check-stage-reruns-l0-despite-waiver
-- test:config-rejects-dispatchable-role-without-model
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
 - test:feedback-report-generated
-- test:flow-roles-have-models
 - test:guardrail-reviewer-metric-split
 - test:l0-waiver-covers-only-named-commands
 - test:l0-waiver-recorded-on-run
