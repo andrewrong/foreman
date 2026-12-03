@@ -1508,3 +1508,10 @@ decisions:
     enforced_by: "test:keeper-migrate-check-gates-manual-deploy；test:keeper-hold-answer-migrates-then-checks；test:keeper-hold-without-migrate-rechecks"
     status: active
     # end D-227
+
+  - id: D-234
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 要求；事因：生产库里已被接受的草稿 R-optdesk-13 在 intake_drafts 里仍留着一行，按字段看像待处理草稿）D-234 补充 D-098、D-092（只在文本里引用）。需求从 status=draft 离开（owner 在 intake 提交，或任一路径插入时已非 draft）时，同一事务里删除它在 intake_drafts 的行，两种 flow 相同；对话仍留在 intake_turns。实现是 work 库的两个触发器（迁移 0016，UPDATE OF status 与 INSERT），迁移同时清掉已有的残留行。列出或提醒待处理草稿的查询原本就按 requirements.status='draft' 过滤，不变。"
+    enforced_by: "test:accepted-draft-leaves-no-pending-row"
+    status: active
+    # end D-234
