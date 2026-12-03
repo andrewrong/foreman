@@ -119,7 +119,9 @@ func (s Store) DueReminders(ctx context.Context, every time.Duration) ([]Ask, er
 	var out []Ask
 	err := s.DB.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT `+askColumns+`, COALESCE(reminded_at, sent_at, ''), remind_count FROM asks
-			WHERE status = 'open' AND req_id IN (SELECT id FROM requirements WHERE flow = 'blueprint' AND json_extract(bp, '$.state') = 'handed_off')
+			WHERE status = 'open' AND req_id IN (`+handedOffSQL+`)
+			AND NOT EXISTS (SELECT 1 FROM notify_queue n WHERE n.kind = 'handoff' AND n.req_id = asks.req_id
+				AND n.sent_at IS NULL AND n.failed_at IS NULL)
 			ORDER BY sent_at, id`)
 		if err != nil {
 			return err
@@ -142,6 +144,38 @@ func (s Store) DueReminders(ctx context.Context, every time.Duration) ([]Ask, er
 		return rows.Err()
 	})
 	return out, err
+}
+
+const handedOffSQL = `SELECT id FROM requirements WHERE flow = 'blueprint' AND json_extract(bp, '$.state') = 'handed_off'`
+
+// HandoffAsk returns the open hand-off ask of a requirement, whose buttons the
+// hand-off notice carries (D-271); false when there is none.
+func (s Store) HandoffAsk(ctx context.Context, reqID string) (Ask, bool, error) {
+	var r Row
+	err := s.DB.Read(ctx, func(tx *sql.Tx) error {
+		var err error
+		r, err = scanAsk(tx.QueryRowContext(ctx, `SELECT `+askColumns+` FROM asks
+			WHERE status = 'open' AND req_id = ? AND req_id IN (`+handedOffSQL+`) ORDER BY id DESC LIMIT 1`, reqID))
+		return err
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return Ask{}, false, nil
+	}
+	return r.Ask, err == nil, err
+}
+
+// MarkHandoffSent stamps the hand-off notice as sent and, in the same
+// transaction, the ask it carried: the ask counts as sent now, so its first
+// reminder is due one interval from this moment (D-271).
+func (s Store) MarkHandoffSent(ctx context.Context, noticeID int64, askID string) error {
+	now := s.Clock.Now().UTC().Format(timeLayout)
+	return s.DB.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE notify_queue SET sent_at = ? WHERE id = ?`, now, noticeID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE asks SET sent_at = ? WHERE id = ? AND status = 'open'`, now, askID)
+		return err
+	})
 }
 
 // withExtra scans the ask columns and then the extra destinations.
