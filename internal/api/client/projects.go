@@ -65,7 +65,7 @@ func projectNames(st server.Status) []string {
 func sections(b *strings.Builder, st server.Status) {
 	fmt.Fprintf(b, "\nrequirements (%d active)\n", len(st.Requirements))
 	for _, r := range st.Requirements {
-		fmt.Fprintf(b, "  %s  %s  %s  %s\n", r.ID, r.Priority, r.Phase, stepText(r))
+		fmt.Fprintf(b, "  %s  %s  %s  %s\n", r.ID, r.Priority, phaseLabel(r.Phase), stepText(r))
 		fmt.Fprintf(b, "      %q  last run %s\n", r.Title, ago(st.Now, r.LastRun))
 		if len(r.WaitFor) > 0 {
 			fmt.Fprintf(b, "      等待 %s 合并\n", strings.Join(r.WaitFor, "、"))
