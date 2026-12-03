@@ -151,7 +151,31 @@ func looksRandom(line string, s, e int) bool {
 	if digits < 3 {
 		return false
 	}
-	return entropy(tok) >= 4.2
+	return entropy(tok) >= 4.2 && !isIdentifier(tok)
+}
+
+// identWord is one word of an identifier: a capitalised or lower-case word, or
+// an upper-case acronym, of at least two letters, optionally followed by
+// digits (a trailing number such as Stage2), then an optional separator.
+var identWord = regexp.MustCompile(`(?:[A-Z][a-z]+|[a-z]{2,}|[A-Z]{2,})[0-9]*[_-]?`)
+
+// isIdentifier reports whether tok is made entirely of real-looking words
+// (camel-case or snake-case names such as long Go test functions) rather than
+// random characters. It needs at least six words, at least four of every five
+// with three or more letters; random base62 text essentially never splits
+// like that, and '/' or '+' never occur in identifiers.
+func isIdentifier(tok string) bool {
+	words := identWord.FindAllString(tok, -1)
+	if len(words) < 6 || strings.Join(words, "") != tok {
+		return false
+	}
+	long := 0
+	for _, w := range words {
+		if len(strings.TrimRight(w, "0123456789_-")) >= 3 {
+			long++
+		}
+	}
+	return long*5 >= len(words)*4
 }
 
 func entropy(s string) float64 {
