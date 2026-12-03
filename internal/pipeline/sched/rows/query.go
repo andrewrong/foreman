@@ -5,40 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"sort"
-
-	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // Reader is the read side of work.db (sqlite.DB satisfies it).
 type Reader interface {
 	Read(ctx context.Context, fn func(tx *sql.Tx) error) error
-}
-
-// StepsIn lists steps in the given state ordered by requirement id and seq;
-// the dispatch order (effective priority first, D-189) is the scheduler's.
-func StepsIn(ctx context.Context, db Reader, state string, serves func(reqID string) bool) ([]Step, error) {
-	var out []Step
-	err := db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT s.id, s.req_id, s.seq, s.type, s.goal, s.state, s.stage, s.reason, s.acceptance, s.depends_on, s.deadline, s.last_reviewed_sha, s.fix_for, s.counters, s.queued_at, EXISTS (SELECT 1 FROM runs WHERE runs.step_id = s.id)
-			FROM steps s JOIN requirements r ON r.id = s.req_id
-			WHERE s.state = ? AND r.status = 'submitted' ORDER BY s.req_id, s.seq`, state)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			st, err := ScanStep(rows)
-			if err != nil {
-				return err
-			}
-			if serves == nil || serves(st.ReqID) { // a requirement of a removed project file waits
-				out = append(out, st)
-			}
-		}
-		return rows.Err()
-	})
-	return out, err
 }
 
 func LoadReq(ctx context.Context, db Reader, id string) (Req, error) {
@@ -171,45 +142,4 @@ func OpenReviewFindings(ctx context.Context, db Reader, stepID string) ([]Findin
 		return rows.Err()
 	})
 	return out, err
-}
-
-// MergedCosts returns the cumulative cost (runCostSQL, summed per requirement) of the project's last limit
-// merged requirements (all pull requests merged), newest first, skipping the
-// requirement being judged.
-func MergedCosts(ctx context.Context, db Reader, reqID, runCostSQL string, limit int) ([]float64, error) {
-	project := model.ProjectOf(reqID)
-	var out []float64
-	err := db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT r.id, (SELECT `+runCostSQL+` FROM runs WHERE req_id = r.id)
-			FROM requirements r
-			WHERE r.id <> ? AND EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id)
-			AND NOT EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id AND p.state <> 'merged')
-			ORDER BY (SELECT MAX(u.ended_at) FROM runs u WHERE u.req_id = r.id) DESC, r.id DESC`, reqID)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() && len(out) < limit {
-			var id string
-			var cost float64
-			if err := rows.Scan(&id, &cost); err != nil {
-				return err
-			}
-			if model.ProjectOf(id) == project {
-				out = append(out, cost)
-			}
-		}
-		return rows.Err()
-	})
-	return out, err
-}
-
-// Median is the median of v (v is not modified).
-func Median(v []float64) float64 {
-	v = append([]float64(nil), v...)
-	sort.Float64s(v)
-	if m := len(v) / 2; len(v)%2 == 1 {
-		return v[m]
-	}
-	return (v[len(v)/2-1] + v[len(v)/2]) / 2
 }

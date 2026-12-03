@@ -33,8 +33,3 @@ func (s *Scenario) ArchiveRuns() {
 		return nil
 	})
 }
-
-// ArchivePath is where archiveRuns put file of a Run.
-func (s *Scenario) ArchivePath(runID, file string) string {
-	return filepath.Join(filepath.Dir(s.F.Home), "archive", runID, file)
-}

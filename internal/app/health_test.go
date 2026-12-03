@@ -194,13 +194,6 @@ func (r *healthRig) canStart(reqID string) bool {
 	return ok
 }
 
-func (r *healthRig) tick() {
-	r.t.Helper()
-	if _, err := r.sched.Tick(context.Background()); err != nil {
-		r.t.Fatal(err)
-	}
-}
-
 // endRuns ends every Run, so that the project is idle again.
 func (r *healthRig) endRuns() {
 	r.t.Helper()

@@ -12,8 +12,6 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/app/failure"
-	"github.com/andrewrong/foreman/internal/notify/ask"
-	"github.com/andrewrong/foreman/internal/privguard"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 )
 
@@ -35,15 +33,6 @@ func (f *fakeCleaner) RefDelete(_ context.Context, reqID, branch string) error {
 	f.deleted = append(f.deleted, reqID+":"+branch)
 	return nil
 }
-
-// recSender records what the pump sends to the owner.
-type recSender struct{ asks []ask.Ask }
-
-func (s *recSender) SendAsk(_ context.Context, a ask.Ask, _ privguard.Checked, _ []privguard.Checked) error {
-	s.asks = append(s.asks, a)
-	return nil
-}
-func (s *recSender) SendText(context.Context, privguard.Checked) error { return nil }
 
 // writeStream writes the stdout.log of a session whose final result is text.
 func writeStream(t *testing.T, text string) string {

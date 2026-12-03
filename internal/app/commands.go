@@ -3,12 +3,10 @@ package app
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 
 	"github.com/andrewrong/foreman/internal/app/failure"
-	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/report/runrecord"
@@ -17,41 +15,6 @@ import (
 
 // The commands of the development session (D-110 3), served on the socket:
 // `foreman resume <req>`, `foreman cancel <req>` and `foreman resume-all`.
-
-// heldAsk is the oldest open ask of a requirement.
-type heldAsk struct {
-	id      string
-	options []ask.Option
-}
-
-func (a *App) openAskOf(ctx context.Context, req string) (*heldAsk, error) {
-	var o heldAsk
-	var opts string
-	err := a.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT id, options FROM asks WHERE req_id = ? AND status = 'open'
-			ORDER BY sent_at, id LIMIT 1`, req).Scan(&o.id, &opts)
-	})
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var raw []model.AskOption
-	if err := json.Unmarshal([]byte(opts), &raw); err != nil {
-		return nil, err
-	}
-	for _, r := range raw {
-		o.options = append(o.options, ask.Option(r))
-	}
-	return &o, nil
-}
-
-// answerer is the code the owner's Telegram taps use (ask.Answerer over
-// ownerAnswer), independent of whether Telegram is on.
-func (a *App) answerer() ask.Answerer {
-	return ask.Answerer{Store: ask.Store{DB: a.Stores.Work}, Deliver: a.ownerAnswer}
-}
 
 // Resume is `foreman continue` of a handed-off blueprint requirement (D-243).
 // A requirement of the removed legacy flow is refused (D-262).

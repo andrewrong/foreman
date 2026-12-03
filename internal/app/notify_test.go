@@ -74,17 +74,6 @@ func askOf(content []*state.AskContent) *state.AskContent {
 	return &state.AskContent{HItem: "H1", Options: []state.AskOption{{ID: "resume", Label: "resume"}, {ID: "replan", Label: "replan"}, {ID: "drop", Label: "terminate requirement"}}}
 }
 
-func reqHold(t *testing.T, a *App, id string) (h string) {
-	t.Helper()
-	err := a.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT hold FROM requirements WHERE id = ?`, id).Scan(&h)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return h
-}
-
 // bpAsk makes blueprint requirement id and drives it to hold_cost, which opens
 // an owner ask (H4, cost) with a drop option; it returns the ask id and the blueprint that
 // answers it (the real lifecycle code, as ownerAnswer reaches it).

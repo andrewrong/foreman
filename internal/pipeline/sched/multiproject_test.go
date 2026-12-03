@@ -2,7 +2,6 @@ package sched
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -81,18 +80,6 @@ func multiEnvMeters(t *testing.T, meters *meter.Store, projects ...Project) (*Sc
 		t.Fatal(err)
 	}
 	return s, home
-}
-
-func stepRowOf(t *testing.T, s *Scheduler, id string) (state, reason string) {
-	t.Helper()
-	var r sql.NullString
-	err := s.d.DB.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT state, reason FROM steps WHERE id = ?`, id).Scan(&state, &r)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return state, r.String
 }
 
 // /new needs the project name once several are served; the numbers of a

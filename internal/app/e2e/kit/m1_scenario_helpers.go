@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -140,15 +139,6 @@ func CoderObjects(note string) scripted.Script {
 	}}
 }
 
-// CoderBadResult exits cleanly after writing a result.json that fails
-// validation (PP-4: bad_result, not infra).
-func CoderBadResult() scripted.Script {
-	return scripted.Script{Actions: []scripted.Action{
-		{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: `{"schema_version":1,"role":"coder","status":"ok"}`}},
-		{Finish: &scripted.Finish{Turns: 1, Input: 10, Output: 2, Text: "oops"}},
-	}}
-}
-
 // ReviewerSays writes a reviewer result; findings are blocking, at path:line.
 func ReviewerSays(verdict, path string, line int, problems ...string) scripted.Script {
 	var fs []string
@@ -211,21 +201,6 @@ func (s *Scenario) AllDone() bool {
 	return open == 0
 }
 
-func (s *Scenario) StepPos(id string) (st, stage, reason string) {
-	Query(s.T, s.App, fmt.Sprintf(`SELECT state, stage, COALESCE(reason, '') FROM steps WHERE id = '%s'`, id), &st, &stage, &reason)
-	return
-}
-
-func (s *Scenario) Counter(id, name string) int {
-	var raw string
-	Query(s.T, s.App, fmt.Sprintf(`SELECT counters FROM steps WHERE id = '%s'`, id), &raw)
-	m := map[string]int{}
-	if err := json.Unmarshal([]byte(raw), &m); err != nil {
-		s.T.Fatal(err)
-	}
-	return m[name]
-}
-
 // RunsOf lists the Runs of a role, oldest first (run ids are not ordered, so
 // by start time then rowid).
 func (s *Scenario) RunsOf(role string) []RunInfo {
@@ -250,79 +225,6 @@ func (s *Scenario) RunsOf(role string) []RunInfo {
 		s.T.Fatal(err)
 	}
 	return out
-}
-
-// ContextOf reads the context.md the Run's session was given.
-func (s *Scenario) ContextOf(runID string) map[string]string {
-	s.T.Helper()
-	raw, err := os.ReadFile(s.ArchivePath(runID, "context.md"))
-	if err != nil {
-		s.T.Fatal(err)
-	}
-	return Sections(string(raw))
-}
-
-// InvocationModel is the model the harness invocation of a Run carried: the
-// scripted child echoes it in the stream's init line.
-func (s *Scenario) InvocationModel(runID string) string {
-	s.T.Helper()
-	raw, err := os.ReadFile(s.ArchivePath(runID, "stdout.log"))
-	if err != nil {
-		s.T.Fatal(err)
-	}
-	first, _, _ := strings.Cut(string(raw), "\n")
-	var init struct {
-		Subtype string `json:"subtype"`
-		Model   string `json:"model"`
-	}
-	if err := json.Unmarshal([]byte(first), &init); err != nil || init.Subtype != "init" {
-		s.T.Fatalf("stdout.log of %s starts with %q", runID, first)
-	}
-	return init.Model
-}
-
-// WantRows checks that want is a subsequence of the transitions so far and
-// logs the RowIDs.
-func (s *Scenario) WantRows(want ...string) {
-	s.T.Helper()
-	s.T.Logf("RowIDs hit: %s", strings.Join(s.Rows, " "))
-	pos := 0
-	for _, r := range s.Rows {
-		if pos < len(want) && r == want[pos] {
-			pos++
-		}
-	}
-	if pos != len(want) {
-		s.T.Errorf("rows %v do not contain %v in order", s.Rows, want)
-	}
-}
-
-func (s *Scenario) Count(row string) int {
-	n := 0 // not strings.Count: " S50 S50 " has overlapping matches
-	for _, r := range s.Rows {
-		if r == row {
-			n++
-		}
-	}
-	return n
-}
-
-func (s *Scenario) SessionHead() string {
-	s.T.Helper()
-	out, err := s.F.Git.Line(context.Background(), filepath.Join(s.F.Home, "projects", "p", "sessions", ReqID), "rev-parse", "HEAD")
-	if err != nil {
-		s.T.Fatal(err)
-	}
-	return out
-}
-
-func (s *Scenario) RawContext(runID string) string {
-	s.T.Helper()
-	raw, err := os.ReadFile(s.ArchivePath(runID, "context.md"))
-	if err != nil {
-		s.T.Fatal(err)
-	}
-	return string(raw)
 }
 
 func NewScenario(t *testing.T) *Scenario { return NewScenarioSeeded(t, Seed) }
@@ -382,14 +284,6 @@ func newScenario(t *testing.T, seedFn func(*testing.T, *app.App, clock.Clock), t
 
 type RunInfo struct{ ID, Model, Status, Outcome string }
 
-func Models(rs []RunInfo) []string {
-	var out []string
-	for _, r := range rs {
-		out = append(out, r.Model)
-	}
-	return out
-}
-
 // Sections splits a context.md into its "## title" sections.
 func Sections(md string) map[string]string {
 	out := map[string]string{}
@@ -409,20 +303,5 @@ func Sections(md string) map[string]string {
 		body = append(body, line)
 	}
 	flush()
-	return out
-}
-
-// DiffFiles lists the files of a rendered diff section ("diff --git a/x b/x").
-func DiffFiles(section string) []string {
-	var out []string
-	for _, line := range strings.Split(section, "\n") {
-		if rest, ok := strings.CutPrefix(line, "diff --git a/"); ok {
-			name, _, _ := strings.Cut(rest, " b/")
-			if !slices.Contains(out, name) {
-				out = append(out, name)
-			}
-		}
-	}
-	sort.Strings(out)
 	return out
 }

@@ -156,14 +156,6 @@ func NewFixture(t *testing.T) *Fixture {
 // integrate step.
 func Seed(t *testing.T, app *app.App, clk clock.Clock) { SeedReq(t, app, clk, ReqID) }
 
-// SeedTwo inserts the fast-lane requirement R-m1 and a second one, R-m2, behind it (one merge
-// slot, so R-m2 waits for R-m1 at the merge).
-func SeedTwo(t *testing.T, app *app.App, clk clock.Clock) {
-	t.Helper()
-	SeedReq(t, app, clk, ReqID)
-	SeedReq(t, app, clk, "R-m2")
-}
-
 // SeedReq inserts one submitted blueprint requirement (D-260); the blueprint
 // machine drives it from drafted, so it has no steps.
 func SeedReq(t *testing.T, app *app.App, clk clock.Clock, id string) {

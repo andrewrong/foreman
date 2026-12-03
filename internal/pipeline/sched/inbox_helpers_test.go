@@ -2,7 +2,6 @@ package sched
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -71,12 +70,4 @@ func newInboxEnv(t *testing.T) *inboxEnv {
 	home := t.TempDir()
 	s := &Scheduler{d: Deps{DB: stores.Work, Engine: state.NewEngine(clk, state.Config{}), Clock: clk, Home: home, Project: "p", Forge: idleForge{}}}
 	return &inboxEnv{t: t, s: s, home: home}
-}
-
-func (e *inboxEnv) row(q string, dst ...any) {
-	e.t.Helper()
-	err := e.s.d.DB.Read(context.Background(), func(tx *sql.Tx) error { return tx.QueryRow(q).Scan(dst...) })
-	if err != nil {
-		e.t.Fatalf("%s: %v", q, err)
-	}
 }
