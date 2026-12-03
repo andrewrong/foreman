@@ -7,10 +7,10 @@ import (
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 )
 
-// test:blueprint-pr-closed-while-waiting-for-ci (D-266): a person closes the PR while
+// test:github-pr-closed-while-waiting-for-ci (D-196, D-266): a person closes the PR while
 // CI is being watched; the requirement hands off at once, the ask says the PR was
 // closed, no second PR is opened.
-func TestBlueprintPrClosedWhileWaitingForCi(t *testing.T) {
+func TestGithubPrClosedWhileWaitingForCi(t *testing.T) {
 	t.Parallel()
 	s := NewScenario(t)
 	s.Gh.Set(func() { s.Gh.Pending = true })
@@ -26,10 +26,10 @@ func TestBlueprintPrClosedWhileWaitingForCi(t *testing.T) {
 	}
 }
 
-// test:blueprint-ci-action-required-asks-owner (D-266): a workflow run that waits for
+// test:github-ci-action-required-reaches-owner (D-196, D-266): a workflow run that waits for
 // approval in GitHub is neither a pass nor a failure; the requirement hands off at once and
 // the ask tells the owner to approve the workflow.
-func TestBlueprintCiActionRequiredAsksOwner(t *testing.T) {
+func TestGithubCiActionRequiredReachesOwner(t *testing.T) {
 	t.Parallel()
 	s := NewScenario(t)
 	s.Gh.Set(func() { s.Gh.Plan = func(string, int) CiOutcome { return CiOutcome{Conclusion: "action_required"} } })
