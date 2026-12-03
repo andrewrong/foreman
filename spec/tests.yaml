@@ -110,6 +110,7 @@ tests:
 - {"name":"test:blueprint-turn-segments-resume","covers":["D-223"]}
 - {"name":"test:blueprint-turns-count-coder-only","covers":["D-223"]}
 - {"name":"test:blueprint-usage-limit-pauses-and-resumes","covers":["D-237"]}
+- {"name":"test:blueprint-waiting-without-due-resumes","covers":["D-252"]}
 - {"name":"test:blueprint-waits-for-predecessor","covers":["D-231"]}
 - {"name":"test:blueprint-waiver-reaches-the-machine","covers":["D-230"]}
 - {"name":"test:blueprint-waiver-without-reason-rejected","covers":["D-223"]}

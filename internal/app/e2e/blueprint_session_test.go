@@ -275,3 +275,22 @@ func TestBlueprintInfraWaitWithCostResumes(t *testing.T) {
 	}
 	driveBlueprint(t, a, clk, 160, "done")
 }
+
+// TestBlueprintWaitingWithoutDueResumes: a requirement already stuck in
+// waiting/infra whose bp lost its due_at (the D-251 fault, before the fix) is
+// treated as due: the next ticks resume it into its resume stage and a coder
+// run is dispatched, with no manual database write (D-252).
+func TestBlueprintWaitingWithoutDueResumes(t *testing.T) {
+	t.Parallel()
+	q := NewScriptQueue(t)
+	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
+	_, a, clk, _ := worldWith(t, q, 60)
+	insertBlueprintReq(t, a)
+	sqlExec(t, a, `UPDATE requirements SET bp = json_object('state', 'waiting', 'reason', 'infra', 'branch', 'foreman/R-m1', 'resume_stage', 'queued', 'counters', json_object('infra', 1), 'cost_cap', 5, 'turn_ceiling', 100, 'cost_by_role', json_object('coder', 0.5))`)
+	driveBlueprint(t, a, clk, 160, "done")
+	var coders int
+	Query(t, a, `SELECT count(*) FROM runs WHERE req_id = 'R-m1' AND role = 'coder'`, &coders)
+	if coders != 1 {
+		t.Errorf("%d coder runs, want 1 dispatched after the heal", coders)
+	}
+}
