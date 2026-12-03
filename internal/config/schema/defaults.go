@@ -12,7 +12,7 @@ import (
 
 // RoleNames lists the roles a roles.toml may configure (skills.yaml).
 func RoleNames() []string {
-	return []string{"intake", "planner", "coder", "reviewer", "rescuer", "diagnoser", "improver"}
+	return []string{"intake", "planner", "coder", "author", "reviewer", "rescuer", "diagnoser", "improver"}
 }
 
 // Defaults are not written in code (D-074). keyTable (defaults_gen.go) is

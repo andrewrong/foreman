@@ -1628,3 +1628,9 @@ decisions:
     enforced_by: "test:draft-valid-starts-plan-stage；test:context-renders-test-plan；test:blueprint-coder-gets-test-plan；test:blueprint-plan-retry-reenters-plan；test:plan-gate-accepts-red-tests；test:plan-gate-rejects-passing-tests；test:plan-gate-only-test-files；test:plan-gate-wrong-reason；test:plan-gate-is-test-file；test:plan-gate-falls-back-to-l0；test:plan-stage-event-mapping；test:sessions-keep-only-latest-transcript；test:blueprint-plan-stage-runs-author；test:blueprint-plan-feedback-same-session；test:blueprint-plan-over-cap-asks-owner；test:plan-dispatch-starts-author；test:plan-absent-dispatches-coder；test:plan-ok-queues-coder；test:plan-fail-resumes-same-author；test:plan-fail-twice-hands-off；test:plan-retry-reenters-author；test:plan-infra-waits-then-replans；test:blueprint-plan-findings-written-and-closed"
     status: active
     # end D-247
+  - id: D-259
+    date: 2026-12-03
+    statement: "（生产故障 2026-12-03；事因：D-247 新增 author 角色，但 schema.RoleNames 与 config.yaml 键表都没有它，live roles.toml 也无 author 段，Models[author] 为空，首个进入 test_planning 的需求在派发时报 claude: model required，两分钟内同样失败两次）D-259 补充 D-247（只在文本里引用，不写 amends：F8）。① 键表加 role.author.model，默认 opus（与 reviewer 同为强模型，owner 要求测试规划用强模型），author 加入 RoleNames，所以 roles.toml 不写 author 段也有模型；同时加 role.author.timeout 默认 60m（通配的 timeout 是 owner 必填键，live roles.toml 没有 author 段，不给默认就会拒绝启动）；owner 可用 [role.author] 覆盖这两项。② 启动校验：configFromFiles 对 blueprint.Stages() 中 Model=true 的每个阶段，其角色解析出的模型为空则拒绝启动（错误指名角色与阶段），部署因健康检查失败而不是在派发时才失败；今后新增带模型的阶段若忘了配置默认，启动即拒。③ 未覆盖：真实 harness 会话与真实 live 配置的启动（用与 live 同形的 roles.toml 检验）。"
+    enforced_by: "test:flow-roles-have-models；test:config-rejects-dispatchable-role-without-model"
+    status: active
+    # end D-259
