@@ -13,8 +13,16 @@ func TestBlueprintSpecTableConsistent(t *testing.T) {
 	if len(Table()) != len(d.Blueprint.Table) {
 		t.Fatalf("Go table has %d rows, spec %d", len(Table()), len(d.Blueprint.Table))
 	}
-	for i, want := range d.Blueprint.Table {
-		got := Table()[i]
+	byID := map[string]Row{}
+	for _, row := range Table() {
+		byID[row.ID] = row
+	}
+	for _, want := range d.Blueprint.Table {
+		got, ok := byID[want.ID]
+		if !ok {
+			t.Errorf("spec row %s is not in the Go table", want.ID)
+			continue
+		}
 		if got.ID != want.ID || got.Event != want.Event || !reflect.DeepEqual(got.From, want.From) {
 			t.Errorf("%s: header %v/%s/%v vs spec %v/%s/%v", want.ID, got.ID, got.Event, got.From, want.ID, want.Event, want.From)
 		}

@@ -600,6 +600,10 @@ tests:
 - {"name":"test:skill-bodies-match-registry","covers":["D-245"]}
 - {"name":"test:skills-injected-by-role","covers":["D-059"]}
 - {"name":"test:spec-validate-requirement","covers":["D-003","D-070"]}
+- {"name":"test:stage-insert-keeps-row-ids","covers":["D-246"]}
+- {"name":"test:stage-reject-edge-routes-to-target-session","covers":["D-246"]}
+- {"name":"test:stage-rows-equal-spec-rows","covers":["D-246"]}
+- {"name":"test:stage-table-has-no-duplicate-rows","covers":["D-246"]}
 - {"name":"test:stale-farm-link-removal-leaves-target-alone","covers":["D-178"]}
 - {"name":"test:stalled-planner-run-alerts-once","covers":["D-172"]}
 - {"name":"test:stalled-requirement-alerts-once","covers":["D-172"]}
