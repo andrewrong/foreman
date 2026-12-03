@@ -130,6 +130,15 @@ func AuthorCommits(msg string, files map[string]string) scripted.Script {
 		`"test_plan":[{"item":"A1","tests":[{"name":"TestSum","file":"sum_test.go","asserts":"Sum(1, 2) returns 3"}]}]}`)
 }
 
+// AuthorSpecConflict is an author session that cannot write the tests: no
+// commits, status spec_conflict and the reason as the note (D-275).
+func AuthorSpecConflict(note string) scripted.Script {
+	return scripted.Script{Actions: []scripted.Action{
+		{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"author","status":"spec_conflict","note":` + strconv.Quote(note) + `}`}},
+		{Finish: &scripted.Finish{Turns: 1, Input: 10, Output: 2, Text: "spec conflict"}},
+	}}
+}
+
 // CoderObjects reports that the author's tests cannot be satisfied (D-249): no
 // commits, status objection and the reason as the note.
 func CoderObjects(note string) scripted.Script {

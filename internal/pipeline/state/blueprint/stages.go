@@ -114,6 +114,7 @@ func exceptionRows() []Row {
 		r("B100", "hold_review", "owner_continue", G{"cost": "over"}, HoldCost, "req_hold:owner:cost", "set:resume_stage=reviewing", "create_owner_ask"),
 		r("B95", holds+" "+hs, "deadline_passed", G{"reminded": "no"}, "same", "remind_owner", "inc:hold_reminders"),
 		r("B96", holds+" "+hs, "deadline_passed", G{"reminded": "yes"}, "same"),
+		r("B117", TestPlanning, "plan_spec_conflict", nil, HandedOff, "add_findings:plan", "notify_handoff"),
 		r("B08", hs, "owner_continue", G{"plan": "pending"}, Queued, "reset:plan_rounds", "set:next_session=plan", "release_hold"),
 		r("B97", hs, "owner_continue", G{"plan": "done", "branch": "moved"}, Checking, "set:repair_rounds=cap", "set:post_handoff=true", "start_check", "release_hold"),
 		r("B101", hs, "owner_continue", G{"plan": "done", "branch": "unchanged"}, Queued, "set:repair_rounds=retry", "set:next_session=repair", "release_hold"),

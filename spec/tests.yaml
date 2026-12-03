@@ -112,10 +112,12 @@ tests:
 - {"name":"test:blueprint-no-stage-after-handoff","covers":["D-223"]}
 - {"name":"test:blueprint-owner-drop-from-every-non-terminal","covers":["D-223"]}
 - {"name":"test:blueprint-owner-intake-takes-default-flow","covers":["D-233"]}
+- {"name":"test:blueprint-plan-fail-keeps-two-rounds","covers":["D-275"]}
 - {"name":"test:blueprint-plan-feedback-same-session","covers":["D-247"]}
 - {"name":"test:blueprint-plan-findings-written-and-closed","covers":["D-247"]}
 - {"name":"test:blueprint-plan-over-cap-asks-owner","covers":["D-247"]}
 - {"name":"test:blueprint-plan-retry-reenters-plan","covers":["D-247"]}
+- {"name":"test:blueprint-plan-spec-conflict-hands-off","covers":["D-275"]}
 - {"name":"test:blueprint-plan-stage-runs-author","covers":["D-247"]}
 - {"name":"test:blueprint-repair-round-one-resumes","covers":["D-223"]}
 - {"name":"test:blueprint-repair-round-two-fresh-session","covers":["D-223"]}
@@ -430,6 +432,7 @@ tests:
 - {"name":"test:plan-ok-keeps-plan-head","covers":["D-249"]}
 - {"name":"test:plan-ok-queues-coder","covers":["D-247"]}
 - {"name":"test:plan-retry-reenters-author","covers":["D-247"]}
+- {"name":"test:plan-spec-conflict-event-mapping","covers":["D-275"]}
 - {"name":"test:plan-stage-event-mapping","covers":["D-247"]}
 - {"name":"test:planted-cache-link-is-replaced-not-filled","covers":["D-178"]}
 - {"name":"test:pnpm-warm-store-serves-offline-install","covers":["D-159"]}
