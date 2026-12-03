@@ -5,7 +5,7 @@ package blueprint
 // definition here; the rows every stage shares are generated from it.
 func Stages() []StageDef {
 	return []StageDef{
-		Define(Stage[struct{}, struct{}]{
+		{
 			Name: Coding, Role: "coder", Model: true, Queued: true, SessionKey: "coder", Mode: "initial",
 			Ok: &OkEdge{Event: "coder_ok", Effects: []string{"record_waiver_if_any"}},
 			Counted: []CountedEdge{
@@ -15,25 +15,25 @@ func Stages() []StageDef {
 				{Event: "silent", To: Queued, Effects: []string{"inc:silent", "set:next_session=continue"}},
 				{Event: "access_request", To: Waiting, Effects: []string{"inc:access_requests", "set:reason=access", "create_owner_ask"}},
 			},
-		}),
-		Define(Stage[struct{}, struct{}]{
+		},
+		{
 			Name: Checking, Enter: []string{"start_check"},
 			Ok:   &OkEdge{Event: "check_pass"},
 			Fail: &FailEdge{Event: "check_fail", Findings: "add_findings:check", Mode: "repair"},
 			Counted: []CountedEdge{
 				{Event: "infra", To: Waiting, Effects: []string{"inc:infra", "set:reason=infra", "set:resume_stage=checking"}},
 			},
-		}),
-		Define(Stage[struct{}, struct{}]{
+		},
+		{
 			Name: Reviewing, Role: "reviewer", Model: true, Enter: []string{"create_run:reviewer"},
 			Ok:   &OkEdge{Event: "review_approve", Effects: []string{"set:last_reviewed_sha=head"}},
 			Fail: &FailEdge{Event: "review_changes", Findings: "add_findings", Mode: "repair"},
 			Counted: []CountedEdge{
 				{Event: "infra", To: Waiting, Effects: []string{"inc:infra", "set:reason=infra", "set:resume_stage=checking"}},
 			},
-		}),
-		Define(Stage[struct{}, struct{}]{Name: CIWait, Role: "ci_watch", Enter: []string{"create_run:ci_watch"}}),
-		Define(Stage[struct{}, struct{}]{Name: Merging, Role: "merge", Enter: []string{"create_run:merge"}}),
+		},
+		{Name: CIWait, Role: "ci_watch", Enter: []string{"create_run:ci_watch"}},
+		{Name: Merging, Role: "merge", Enter: []string{"create_run:merge"}},
 	}
 }
 
