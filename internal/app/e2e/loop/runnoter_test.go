@@ -69,7 +69,7 @@ func TestRunNoterWritesCappedNote(t *testing.T) {
 	if n != 1 {
 		var rc int
 		Query(t, s.App, `SELECT COUNT(*) FROM run_records`, &rc)
-		t.Fatalf("%d run notes, want 1 (records %d, noter launches %d)\n%s", n, rc, s.Q.Launch[api.RoleNoter], sv.out.String())
+		t.Fatalf("%d run notes, want 1 (records %d, noter launches %d)\n%s", n, rc, s.Q.Launches(api.RoleNoter), sv.out.String())
 	}
 	Query(t, s.App, `SELECT note FROM run_notes`, &note)
 	if got := utf8.RuneCountInString(note); got != noteCap+1 || !strings.HasSuffix(note, "…") {
@@ -78,7 +78,7 @@ func TestRunNoterWritesCappedNote(t *testing.T) {
 	if !strings.HasPrefix(note, "字字字") {
 		t.Errorf("stored note %q does not come from the model's file", note)
 	}
-	if got := s.Q.Launch[api.RoleNoter]; got != 1 {
+	if got := s.Q.Launches(api.RoleNoter); got != 1 {
 		t.Errorf("%d noter sessions, want 1", got)
 	}
 	if text := digestOf(t, s); !strings.Contains(text, "建议（首轮 CI 失败）：字字字") {
@@ -96,7 +96,7 @@ func TestRunNoterModelErrorKeepsDigest(t *testing.T) {
 	<-sv.ticks
 	sv.step(25 * time.Hour)
 	sv.stop()
-	if got := s.Q.Launch[api.RoleNoter]; got < 1 {
+	if got := s.Q.Launches(api.RoleNoter); got < 1 {
 		t.Fatalf("the noter never ran\n%s", sv.out.String())
 	}
 	var notes, recs int

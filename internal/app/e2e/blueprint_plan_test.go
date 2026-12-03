@@ -138,8 +138,8 @@ func TestBlueprintPlanRetryReentersPlan(t *testing.T) {
 	_, a, clk, _ := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)
 	driveBlueprint(t, a, clk, 200, "handed_off")
-	if q.Launch[api.RoleCoder] != 0 {
-		t.Fatalf("%d coder launches before the retry, want 0", q.Launch[api.RoleCoder])
+	if q.Launches(api.RoleCoder) != 0 {
+		t.Fatalf("%d coder launches before the retry, want 0", q.Launches(api.RoleCoder))
 	}
 	ctx := context.Background()
 	var id string
@@ -154,7 +154,7 @@ func TestBlueprintPlanRetryReentersPlan(t *testing.T) {
 		t.Errorf("next_session %q after the retry, want plan", got)
 	}
 	driveBlueprint(t, a, clk, 200, "done")
-	if q.Launch[api.RoleAuthor] != 4 {
-		t.Errorf("%d author launches, want 4 (the retry re-entered the plan stage)", q.Launch[api.RoleAuthor])
+	if q.Launches(api.RoleAuthor) != 4 {
+		t.Errorf("%d author launches, want 4 (the retry re-entered the plan stage)", q.Launches(api.RoleAuthor))
 	}
 }

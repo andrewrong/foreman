@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,7 +28,32 @@ type ScriptQueue struct {
 	T      *testing.T
 	Dir    string
 	ByRole map[api.Role][]string
-	Launch map[api.Role]int
+	mu     sync.Mutex
+	launch map[api.Role]int
+	first  map[api.Role]chan struct{}
+}
+
+// FirstLaunch is closed once the first script of the role was handed out, so a
+// test can wait for the launch itself instead of guessing a tick count.
+func (q *ScriptQueue) FirstLaunch(role api.Role) <-chan struct{} {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.firstLocked(role)
+}
+
+func (q *ScriptQueue) firstLocked(role api.Role) chan struct{} {
+	if q.first[role] == nil {
+		q.first[role] = make(chan struct{})
+	}
+	return q.first[role]
+}
+
+// Launches is how many scripts of the role were handed out so far; the
+// session goroutines and the test goroutine both use it.
+func (q *ScriptQueue) Launches(role api.Role) int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.launch[role]
 }
 
 func (q *ScriptQueue) Push(role api.Role, sc scripted.Script) {
@@ -36,6 +62,8 @@ func (q *ScriptQueue) Push(role api.Role, sc scripted.Script) {
 	if err != nil {
 		q.T.Fatal(err)
 	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
 	p := filepath.Join(q.Dir, fmt.Sprintf("%s%d.json", role, len(q.ByRole[role])))
 	if err := os.WriteFile(p, raw, 0o600); err != nil {
 		q.T.Fatal(err)
@@ -45,12 +73,17 @@ func (q *ScriptQueue) Push(role api.Role, sc scripted.Script) {
 
 // Pick is Config.ScriptFor.
 func (q *ScriptQueue) Pick(role api.Role, _ string) string {
+	q.mu.Lock()
+	defer q.mu.Unlock()
 	list := q.ByRole[role]
 	if len(list) == 0 {
 		return ""
 	}
-	i := q.Launch[role]
-	q.Launch[role]++
+	i := q.launch[role]
+	if q.launch[role] == 0 {
+		close(q.firstLocked(role))
+	}
+	q.launch[role]++
 	return list[min(i, len(list)-1)]
 }
 
@@ -61,7 +94,7 @@ func NewScriptQueue(t *testing.T) *ScriptQueue {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	return &ScriptQueue{T: t, Dir: dir, ByRole: map[api.Role][]string{}, Launch: map[api.Role]int{}}
+	return &ScriptQueue{T: t, Dir: dir, ByRole: map[api.Role][]string{}, launch: map[api.Role]int{}, first: map[api.Role]chan struct{}{}}
 }
 
 // commitsScript writes files, commits them and writes resultJSON as the run's
