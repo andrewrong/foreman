@@ -33,9 +33,23 @@ func (e *ConflictError) Error() string {
 // failure the tree is restored to base (merge --abort, reset --hard base);
 // conflicting files are read first, while the merge state still exists.
 func (g Git) Merge(ctx context.Context, branch, base string) error {
-	_, err := g.Run(ctx, "merge", "--no-ff", "--no-edit", branch)
+	files, err := g.TryMerge(ctx, branch)
 	if err == nil {
 		return nil
+	}
+	g.Restore(ctx, base)
+	if len(files) > 0 {
+		return &ConflictError{Files: files}
+	}
+	return err
+}
+
+// TryMerge merges branch and, when it fails, leaves the merge state in place
+// and returns the conflicting files so the caller may still resolve them.
+func (g Git) TryMerge(ctx context.Context, branch string) ([]string, error) {
+	_, err := g.Run(ctx, "merge", "--no-ff", "--no-edit", branch)
+	if err == nil {
+		return nil, nil
 	}
 	out, _ := g.Run(ctx, "diff", "--name-only", "--diff-filter=U")
 	var files []string
@@ -44,11 +58,7 @@ func (g Git) Merge(ctx context.Context, branch, base string) error {
 			files = append(files, f)
 		}
 	}
-	g.Restore(ctx, base)
-	if len(files) > 0 {
-		return &ConflictError{Files: files}
-	}
-	return err
+	return files, err
 }
 
 // Restore abandons a merge in progress and resets the branch to base.

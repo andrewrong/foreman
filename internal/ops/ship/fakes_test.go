@@ -1,0 +1,209 @@
+package ship
+
+import (
+	"bytes"
+	"context"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/clock"
+)
+
+type fakeGates struct {
+	mu               sync.Mutex
+	fastErr, slowErr error
+	fast, slow       int
+	slowStarted      chan struct{} // closed when Slow starts, if non-nil
+	slowRelease      chan struct{} // Slow blocks until closed, if non-nil
+	input            GateInput
+	onFast           func()
+}
+
+func (f *fakeGates) Fast(_ context.Context, in GateInput) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.fast++
+	f.input = in
+	if f.onFast != nil {
+		f.onFast()
+	}
+	return f.fastErr
+}
+
+func (f *fakeGates) Slow(ctx context.Context, in GateInput) error {
+	f.mu.Lock()
+	f.slow++
+	f.mu.Unlock()
+	if f.slowStarted != nil {
+		close(f.slowStarted)
+	}
+	if f.slowRelease != nil {
+		select {
+		case <-f.slowRelease:
+		case <-ctx.Done():
+		}
+	}
+	return f.slowErr
+}
+
+type fakeSpec struct {
+	mu            sync.Mutex
+	regen, lint   int
+	lintErr       error
+	onRegenerated func()
+}
+
+func (f *fakeSpec) Regenerate(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.regen++
+	if f.onRegenerated != nil {
+		f.onRegenerated()
+	}
+	return nil
+}
+
+func (f *fakeSpec) Lint(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.lint++
+	return f.lintErr
+}
+
+// fakeCI answers each poll from script (the last entry repeats) and records
+// reruns.
+type fakeCI struct {
+	mu     sync.Mutex
+	script [][]Run
+	polls  int
+	reruns []int64
+	logs   []string
+	head   func() string // SHA given to runs scripted without one
+	onPoll func(n int)   // called before the n-th poll answers
+}
+
+func (f *fakeCI) Runs(context.Context, string) ([]Run, error) {
+	f.mu.Lock()
+	n := f.polls + 1
+	f.mu.Unlock()
+	if f.onPoll != nil {
+		f.onPoll(n)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	i := min(f.polls, len(f.script)-1)
+	f.polls++
+	out := append([]Run(nil), f.script[i]...)
+	for j := range out {
+		if out[j].SHA == "" && f.head != nil {
+			out[j].SHA = f.head()
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeCI) Rerun(_ context.Context, id int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reruns = append(f.reruns, id)
+	return nil
+}
+
+func (f *fakeCI) FailedLogs(context.Context, int64) ([]string, error) { return f.logs, nil }
+
+type fakeDeployer struct {
+	mu       sync.Mutex
+	deployed int
+	// current answers each poll; the last entry repeats.
+	current  []Current
+	polls    int
+	sha      func() string // fills an empty Current.SHA
+	onDeploy func()
+}
+
+func (f *fakeDeployer) Deploy(context.Context) error {
+	f.mu.Lock()
+	f.deployed++
+	f.mu.Unlock()
+	if f.onDeploy != nil {
+		f.onDeploy()
+	}
+	return nil
+}
+
+func (f *fakeDeployer) Current(context.Context) (Current, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	i := min(f.polls, len(f.current)-1)
+	f.polls++
+	c := f.current[i]
+	if c.SHA == "" && f.sha != nil {
+		c.SHA = f.sha()
+	}
+	return c, nil
+}
+
+// rig is a Ship wired to a real work clone, a fake clock and fake collaborators.
+type rig struct {
+	*Ship
+	work, remote Git
+	clk          *clock.Fake
+	gates        *fakeGates
+	spec         *fakeSpec
+	ci           *fakeCI
+	dep          *fakeDeployer
+	out          *bytes.Buffer
+	logDir       string
+}
+
+func newRig(t *testing.T) *rig {
+	t.Helper()
+	work, remote := fixture(t)
+	clk := clock.NewFake(time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC))
+	r := &rig{work: work, remote: remote, clk: clk, gates: &fakeGates{}, spec: &fakeSpec{}, ci: &fakeCI{}, dep: &fakeDeployer{}, out: &bytes.Buffer{}}
+	r.logDir = filepath.Join(t.TempDir(), "ship")
+	r.ci.head = func() string { return must(t, remote, "rev-parse", "ci/dev") }
+	r.Ship = &Ship{
+		Config: Config{
+			Remote: "origin", Dev: "dev/v1", CIBranch: "ci/dev",
+			CIPoll: 20 * time.Second, CITimeout: 25 * time.Minute, VerifyTimeout: 2 * time.Hour,
+			LockPath: filepath.Join(t.TempDir(), "ship.lock"), RecordDir: r.logDir,
+		},
+		Git: work, Clock: clk, CI: r.ci, Gates: r.gates, Spec: r.spec, Deploy: r.dep, Out: r.out,
+	}
+	return r
+}
+
+// taskBranch creates branch with one commit on top of dev and returns to dev.
+func (r *rig) taskBranch(t *testing.T, name, file, body string) {
+	t.Helper()
+	must(t, r.work, "checkout", "-b", name, "dev/v1")
+	commit(t, r.work, file, body)
+	must(t, r.work, "checkout", "dev/v1")
+}
+
+// drive advances the fake clock by step every time something waits on it, until
+// stop is called.
+func drive(clk *clock.Fake, step time.Duration) (stop func()) {
+	done := make(chan struct{})
+	var once sync.Once
+	go func() {
+		for {
+			select {
+			case <-done:
+				return
+			default:
+			}
+			clk.BlockUntil(1)
+			select {
+			case <-done:
+				return
+			default:
+			}
+			clk.Advance(step)
+		}
+	}()
+	return func() { once.Do(func() { close(done) }) }
+}
