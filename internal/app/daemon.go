@@ -165,6 +165,12 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		}
 		return rl.Current().Projects[p]
 	}
+	cfg.NotifyLive = func() schema.Notify {
+		if rl == nil {
+			return eff.Notify
+		}
+		return rl.Current().Notify
+	}
 	cfg.Logf = func(format string, args ...any) { log.Warn(fmt.Sprintf(format, args...)) }
 	cfg.WarmAsync = true // D-241
 	app, err := Compose(ctx, cfg)

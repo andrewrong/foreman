@@ -157,6 +157,7 @@ keys:
   - { key: quiet_start,                               file: notify.toml,  type: string,   default: "unset", source: "CF-08", note: "HH:MM；与 quiet_end 同时设置，免打扰窗口内的通知排队，窗口外发出" }
   - { key: quiet_end,                                 file: notify.toml,  type: string,   default: "unset", source: "CF-08", note: "HH:MM，窗口可跨午夜" }
   - { key: timezone,                                  file: notify.toml,  type: string,   default: "unset", source: "CF-08", note: "免打扰窗口的 IANA 时区名；不设置按 UTC" }
+  - { key: ask_remind_every,                          file: notify.toml,  type: duration, default: "1h",    source: D-265, note: "owner 没有回答的重试/放弃询问（需求 handed_off）每隔这么久重发一次，带“第 N 次提醒”；0 关闭提醒；改后无需重启" }
   # projects/<p>.toml
   - { key: repo_path,                                 file: projects/<p>.toml, type: path,   default: "owner", source: CF-01 }
   - { key: github_repo,                               file: projects/<p>.toml, type: string, default: "owner", source: CF-01 }

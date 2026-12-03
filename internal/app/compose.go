@@ -142,6 +142,9 @@ type Config struct {
 	// CILive gives the project table in force, with its [[ci]] rows (D-192);
 	// nil in unit tests, which then leave the CI kit off.
 	CILive func(project string) schema.Project
+	// NotifyLive gives the notify.toml in force (D-265: ask_remind_every is read
+	// from it on every pump tick); nil in unit tests, which then use Notify.
+	NotifyLive func() schema.Notify
 	// LocalBind is access.local_bind (D-103): sessions and L0 may bind
 	// loopback ports.
 	LocalBind bool

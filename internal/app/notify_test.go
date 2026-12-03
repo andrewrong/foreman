@@ -108,7 +108,7 @@ func TestNotifyTapReachesState(t *testing.T) {
 	if row, _ = st.Get(ctx, askID); row.Status != "answered" || row.Answer != "drop" {
 		t.Errorf("ask row %+v", row.Ask)
 	}
-	if res, err := an.Answer(ctx, askID, "resume"); err != nil || !res.Stale || !strings.Contains(res.Summary(), "Already handled") {
+	if res, err := an.Answer(ctx, askID, "resume"); err != nil || !res.Stale || !strings.Contains(res.Summary(), "已处理") {
 		t.Errorf("second tap: %+v, %v; want stale", res, err)
 	}
 	if _, err := an.Answer(ctx, "Q-none", "drop"); !errors.Is(err, ask.ErrUnknownAsk) {
