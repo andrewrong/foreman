@@ -57,7 +57,7 @@ func TestStageTableHasNoDuplicateRows(t *testing.T) {
 // edge of the stage before it and leaves every other row ID where it was.
 func TestStageInsertKeepsRowIds(t *testing.T) {
 	base := Stages()
-	extra := Define(Stage[struct{}, struct{}]{Name: "lint", Model: true, Enter: []string{"start_lint"}})
+	extra := StageDef{Name: "lint", Model: true, Enter: []string{"start_lint"}}
 	at := slices.IndexFunc(base, func(s StageDef) bool { return s.Name == Reviewing })
 	longer := slices.Insert(slices.Clone(base), at, extra)
 	ids := func(ss []StageDef) (m map[string]Row) {
@@ -95,10 +95,10 @@ func TestStageInsertKeepsRowIds(t *testing.T) {
 // whether that stage's counter starts over.
 func TestStageRejectEdgeRoutesToTargetSession(t *testing.T) {
 	ss := []StageDef{
-		Define(Stage[struct{}, struct{}]{Name: "plan", Queued: true, Mode: "plan", CounterKey: "plan_rounds"}),
-		Define(Stage[struct{}, struct{}]{Name: "code", Rejects: map[string]Reject{
+		{Name: "plan", Queued: true, Mode: "plan", CounterKey: "plan_rounds"},
+		{Name: "code", Rejects: map[string]Reject{
 			"objection": {Target: "plan", Findings: "add_findings:objection", Mode: "plan", ResetsCounter: true},
-		}}),
+		}},
 	}
 	got := rows(ss, 1)
 	if len(got) != 1 {
