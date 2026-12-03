@@ -37,7 +37,9 @@ tests:
 - {"name":"test:base-conflict-names-files","covers":["D-154"]}
 - {"name":"test:base-merged-into-step-head","covers":["D-154"]}
 - {"name":"test:blueprint-access-answer-takes-effect","covers":["D-230"]}
+- {"name":"test:blueprint-bad-result-finding-carries-raw-text","covers":["D-248"]}
 - {"name":"test:blueprint-bad-result-resumes-same-session","covers":["D-223"]}
+- {"name":"test:blueprint-bad-result-text-reaches-coder","covers":["D-248"]}
 - {"name":"test:blueprint-both-rounds-fail-handoff","covers":["D-223"]}
 - {"name":"test:blueprint-cancel-ends-run","covers":["D-240"]}
 - {"name":"test:blueprint-caps-reach-exit","covers":["D-223"]}
@@ -47,6 +49,7 @@ tests:
 - {"name":"test:blueprint-ci-fail-repairs-then-full-recheck","covers":["D-223"]}
 - {"name":"test:blueprint-cleanup-after-merged-and-deadline-persisted","covers":["D-231"]}
 - {"name":"test:blueprint-coder-gets-test-plan","covers":["D-247"]}
+- {"name":"test:blueprint-coder-over-cap-ask-carries-reason","covers":["D-248"]}
 - {"name":"test:blueprint-continue-retries-without-push","covers":["D-243"]}
 - {"name":"test:blueprint-continue-retry-machine","covers":["D-243"]}
 - {"name":"test:blueprint-cost-fuse-asks-owner","covers":["D-223"]}
@@ -81,6 +84,7 @@ tests:
 - {"name":"test:blueprint-lost-transcript-starts-fresh","covers":["D-232"]}
 - {"name":"test:blueprint-max-turns-non-zero-exit-is-max-turns","covers":["D-251"]}
 - {"name":"test:blueprint-max-turns-resumes-session","covers":["D-230","protocol-run:PF-CTX"]}
+- {"name":"test:blueprint-merge-conflict-handoff-keeps-finding","covers":["D-248"]}
 - {"name":"test:blueprint-no-cycle-without-counter","covers":["D-223"]}
 - {"name":"test:blueprint-no-planner-or-rescuer-sessions","covers":["D-223"]}
 - {"name":"test:blueprint-no-stage-after-handoff","covers":["D-223"]}

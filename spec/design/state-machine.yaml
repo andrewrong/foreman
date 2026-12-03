@@ -511,8 +511,8 @@ blueprint:
     # ---- merging ----
     - { id: B70, from: [merging], event: merged, to: done, effects: [release_session_repo] }
     - { id: B71, from: [merging], event: merge_conflict, guard: { rounds: below, repeat: new },  to: queued,     effects: ["inc:repair_rounds", "add_findings:check", "set:next_session=repair"] }
-    - { id: B72, from: [merging], event: merge_conflict, guard: { rounds: below, repeat: seen }, to: handed_off, effects: [notify_handoff] }
-    - { id: B73, from: [merging], event: merge_conflict, guard: { rounds: at_cap },              to: handed_off, effects: [notify_handoff] }
+    - { id: B72, from: [merging], event: merge_conflict, guard: { rounds: below, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-248：交接前也写 check finding，重试的 coder 看得到冲突原文" }
+    - { id: B73, from: [merging], event: merge_conflict, guard: { rounds: at_cap },              to: handed_off, effects: ["add_findings:check", notify_handoff] }
     - { id: B74, from: [merging], event: guardrail_hit, guard: { granted: new }, to: hold_guardrail, effects: ["req_hold:owner:guardrail", record_resume_stage, create_owner_ask], note: "D-170 的合并守卫询问保留，选项只剩 批准 / 放弃（replan 选项随 D-223 ⑤ 取消）" }
     - { id: B75, from: [merging], event: ci_progress, guard: { counter: below },  to: merging,    effects: [extend_deadline, "inc:merge_waits"], note: "含 lease_wait" }
     - { id: B76, from: [merging], event: ci_progress, guard: { counter: at_cap }, to: handed_off, effects: [kill_run, notify_handoff] }

@@ -101,6 +101,9 @@ func addReviewFindings(ctx context.Context, tx *sql.Tx, reqID string, ev bluepri
 		return err
 	}
 	items := ev.Findings
+	if len(items) == 0 && ev.Name == "bad_result" { // B21: the validator's words, not a reviewer's verdict (D-248)
+		items = []blueprint.Finding{{Severity: "blocking", Path: "-", Problem: "your result was rejected: " + firstNonEmpty(ev.Detail, "it is not valid"), CloseWhen: "the result passes the program's validation"}}
+	}
 	if len(items) == 0 {
 		items = []blueprint.Finding{{Severity: "blocking", Path: "-", Problem: "the reviewer asked for changes without itemising them: " + firstNonEmpty(ev.Detail, "see the review"), CloseWhen: "the next review approves"}}
 	}

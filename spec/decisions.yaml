@@ -1634,3 +1634,9 @@ decisions:
     enforced_by: "test:flow-roles-have-models；test:config-rejects-dispatchable-role-without-model"
     status: active
     # end D-259
+  - id: D-248
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 定的流程：退回路径都带原文、两轮不过 handed_off 并在 TG 说真实原因；事因：B72/B73 交接前不写 check finding，重试的 coder 看不到冲突原文；coder 结果不合格时 findings 为空，B21 重派的 coder 拿不到被拒原因；handed_off 的 ask 只有泛泛文案）D-248 补充 D-244 与 D-247（只在文本里引用，不写 amends：F8）。① B72、B73（merge_conflict 重复或到上限）在 notify_handoff 之前加 add_findings:check，owner 点“重试”后 coder 的 Previous failure 读到冲突原文。② B21（coder 的 bad_result，已计数且未到上限）的 add_findings 在事件没有评审条目时写一条 blocking finding，内容为程序对结果的拒绝原因原文（“your result was rejected: …”，脱敏），关闭条件为结果通过校验，下一轮同一 coder 会话在 Open findings 里读到。③ handed_off 的 Telegram ask 在“失败原因”里带真实原因：事件的 Detail，没有时用日志尾部（截断 600 字符、脱敏），不再只有泛泛文案；coder 两轮不过同样走这条。④ 每条退回路径的 e2e：coder 结果被拒原文到达 coder、coder 超上限 handed_off 的 ask 带原因；plan 阶段与 check、review 的退回已由 D-244、D-247 的 e2e 覆盖。未覆盖：真实 harness 的措辞（脚本化会话模拟）。"
+    enforced_by: "test:blueprint-merge-conflict-handoff-keeps-finding；test:blueprint-bad-result-finding-carries-raw-text；test:blueprint-bad-result-text-reaches-coder；test:blueprint-coder-over-cap-ask-carries-reason"
+    status: active
+    # end D-248
