@@ -287,6 +287,11 @@ func (e *Exec) handlerError(ctx context.Context, id, runID, role, state string, 
 	}); err != nil {
 		return false, err
 	}
+	if reason, ok := model.ActionReason(herr); ok && (state == blueprint.CIWait || state == blueprint.Merging) {
+		// D-266: only a person can fix it (the PR was closed, a workflow waits for
+		// approval): retrying is useless, so hand off now with the reason.
+		return e.finish(ctx, id, runID, role, state, model.Event{Name: model.EventNeedsAction, Detail: reason, Note: herr.Error()})
+	}
 	if n < errorsToInfra {
 		return false, nil // retried next Tick
 	}
@@ -350,8 +355,12 @@ func eventNames() map[string]string {
 // for (lease waits, handler errors) are not events of it.
 func (e *Exec) eventOf(state, runDir string, ev model.Event) (blueprint.Event, bool) {
 	switch ev.Name {
-	case model.EventLeaseWait, model.EventTickError, model.EventTickOK, model.EventNeedsAction:
+	case model.EventLeaseWait, model.EventTickError, model.EventTickOK:
 		return blueprint.Event{}, false
+	case model.EventNeedsAction:
+		if state != blueprint.CIWait && state != blueprint.Merging { // D-266: B81 only
+			return blueprint.Event{}, false
+		}
 	}
 	b := lifecycle.EventOf(ev)
 	if n, ok := eventNames()[ev.Name]; ok {
