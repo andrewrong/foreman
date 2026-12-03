@@ -1648,7 +1648,7 @@ decisions:
     # end D-249
   - id: D-250
     date: 2026-12-03
-    statement: "（owner 2026-12-03 定的流程：任一阶段 2 轮不过 handed_off，TG 带真实原因与 重试/放弃，重试回该阶段；事因：各阶段的退回只有零散单测与分段 e2e，没有一条从失败到 owner 点按钮再到终态的整条路径）D-250 补充 D-244、D-247、D-248 与 D-249（只在文本里引用，不写 amends：F8）。整条流程的端到端，首批只含失败路径，用真实接线（app、调度、状态机、脚本化 harness、真实 git 与 check），对 test_planning、coding（check 失败）与 reviewing 三个阶段各跑一遍：阶段连续失败到上限 → handed_off；Telegram 的 ask 与 handoff 通知都带失败原文，选项含 重试 与 放弃；owner 点“重试” → 同一阶段的会话被续接，其简报（Previous failure 或 Open findings）带失败原文，随后需求走到 done；owner 点“放弃” → 需求终止于 dropped，之后再 tick 也不再有新的 run 或 open ask。本次未发现生产代码缺陷，这些 e2e 在脚本正确后即绿（无生产红）。未覆盖：从 intake 到 done 的正常整条路径、check 失败与评审意见到同一 coder 的整条路径（已分别有 D-244 的 e2e 覆盖各段，整条串联留待后续追加到本条）；真实 harness 的措辞（脚本化会话模拟）。"
-    enforced_by: "test:blueprint-flow-two-rounds-asks-owner；test:blueprint-flow-abandon-ends-requirement"
+    statement: "（owner 2026-12-03 定的流程：任一阶段 2 轮不过 handed_off，TG 带真实原因与 重试/放弃，重试回该阶段；事因：各阶段的退回只有零散单测与分段 e2e，没有一条从失败到 owner 点按钮再到终态的整条路径）D-250 补充 D-244、D-247、D-248 与 D-249（只在文本里引用，不写 amends：F8）。整条流程的端到端，用真实接线（app、调度、状态机、脚本化 harness、真实 git 与 check），对 test_planning、coding（check 失败）与 reviewing 三个阶段各跑一遍：阶段连续失败到上限 → handed_off；Telegram 的 ask 与 handoff 通知都带失败原文，选项含 重试 与 放弃；owner 点“重试” → 同一阶段的会话被续接，其简报（Previous failure 或 Open findings）带失败原文，随后需求走到 done；owner 点“放弃” → 需求终止于 dropped，之后再 tick 也不再有新的 run 或 open ask。本次未发现生产代码缺陷，这些 e2e 在脚本正确后即绿（无生产红）。另有三条整条流程：已提交的草稿按默认流程进入蓝图，经 test_planning（author 写红测试，程序验红）、coding（coder 的 Test plan 含清单、测试名、文件与断言）、checking、reviewing、ci_wait、merging 走到 done，各角色的简报含该阶段所需内容；check 失败时程序自己的 go test 输出在同一 coder 会话的 Previous failure 里；评审意见在同一 coder 会话的 Open findings 里，评审通过后 findings 关闭。未覆盖：真实 harness 的措辞（脚本化会话模拟）与真实 GitHub（假服务）。"
+    enforced_by: "test:blueprint-flow-two-rounds-asks-owner；test:blueprint-flow-abandon-ends-requirement；test:blueprint-flow-intake-to-done；test:blueprint-flow-check-failure-reaches-coder；test:blueprint-flow-review-items-reach-same-coder"
     status: active
     # end D-250
