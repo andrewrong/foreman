@@ -126,6 +126,17 @@ keys:
   # 流水线（D-232）
   - { key: pipeline.default_flow,                     file: runtime.toml, type: string,      default: "blueprint", source: D-260, note: "需求没有写 flow 时走的状态机；只剩 blueprint（legacy 流程已移除，写 legacy 会拒绝启动，D-260）" }
   - { key: pipeline.session_resume,                   file: runtime.toml, type: bool,        default: "true",  source: D-232, note: "blueprint 流程的 coder 会话是否续接（保存会话记录并以 --resume 恢复）；false 时每次都是新会话" }
+  # foreman ship（D-267）：ship.sh 里写死的值
+  - { key: ship.remote,                               file: runtime.toml, type: string,      default: "origin",   source: D-267, note: "ship 推送与取回用的 git remote" }
+  - { key: ship.dev_branch,                           file: runtime.toml, type: string,      default: "dev/v1",   source: D-267, note: "合并目标与最终推送的分支；不得是 main" }
+  - { key: ship.ci_branch,                            file: runtime.toml, type: string,      default: "ci/dev",   source: D-267, note: "先推到这里触发 CI；须不同于 dev_branch" }
+  - { key: ship.workflow,                             file: runtime.toml, type: string,      default: "test",     source: D-267, note: "ship 等待的 CI workflow 名" }
+  - { key: ship.ci_poll,                              file: runtime.toml, type: duration,    default: "20s",      source: D-267, note: "CI 状态轮询间隔" }
+  - { key: ship.ci_timeout,                           file: runtime.toml, type: duration,    default: "25m",      source: D-267, note: "CI 等待总上限，含失败后自动重跑一次的时间" }
+  - { key: ship.verify_timeout,                       file: runtime.toml, type: duration,    default: "2h",       source: D-267, note: "部署后核验上限（含等旧进程排空）" }
+  - { key: ship.advisor_model,                        file: runtime.toml, type: string,      default: "opus",     source: D-267, note: "diff 评审门使用的模型" }
+  - { key: ship.advisor_timeout,                      file: runtime.toml, type: duration,    default: "5m",       source: D-267, note: "一次 diff 评审的上限；超时只告警" }
+  - { key: ship.github_api,                           file: runtime.toml, type: string,      default: "unset", source: D-267, note: "GitHub API 基址；不设置时用 forge 的默认地址；只有测试会改它" }
   # roles.toml（role.<name>.<键>；未列出的 角色×键 组合取 unset）
   - { key: role.intake.model,                         file: roles.toml,   type: string,   default: "sonnet", source: "skills.yaml, D-065" }
   - { key: role.coder.model,                          file: roles.toml,   type: string,   default: "sonnet", source: "skills.yaml, D-040" }

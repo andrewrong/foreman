@@ -98,6 +98,22 @@ type Runtime struct {
 	Run        Run         `toml:"run"`         // D-141
 	Deadlines  Deadlines   `toml:"deadlines"`   // D-153
 	Pipeline   Pipeline    `toml:"pipeline"`    // D-232
+	Ship       Ship        `toml:"ship"`        // D-267
+}
+
+// Ship configures "foreman ship" (D-267): the branches it merges into and
+// pushes, the CI workflow it waits for, and its time limits.
+type Ship struct {
+	Remote         string   `toml:"remote"`
+	DevBranch      string   `toml:"dev_branch"`
+	CIBranch       string   `toml:"ci_branch"`
+	Workflow       string   `toml:"workflow"`
+	CIPoll         Duration `toml:"ci_poll"`
+	CITimeout      Duration `toml:"ci_timeout"` // whole CI wait, including the one rerun
+	VerifyTimeout  Duration `toml:"verify_timeout"`
+	AdvisorModel   string   `toml:"advisor_model"`
+	AdvisorTimeout Duration `toml:"advisor_timeout"`
+	GithubAPI      string   `toml:"github_api"` // API base URL; empty = forge default; tests use a local server
 }
 
 // Pipeline selects the state machine of new requirements and whether the

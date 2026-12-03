@@ -1,0 +1,67 @@
+package claude
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// fakeClaude installs a "claude" executable on PATH that records its argv,
+// stdin and the advisor-disable env var, then prints out on stdout.
+func fakeClaude(t *testing.T, out string, exit int) (argv, stdin string) {
+	t.Helper()
+	dir := t.TempDir()
+	argv, stdin = filepath.Join(dir, "argv"), filepath.Join(dir, "stdin")
+	script := "#!/bin/sh\n" +
+		"printf '%s\\n' \"$@\" >" + argv + "\n" +
+		"cat >" + stdin + "\n" +
+		"printf '%s' \"$CLAUDE_CODE_DISABLE_ADVISOR_TOOL\" >" + argv + ".env\n" +
+		"cat <<'EOF'\n" + out + "\nEOF\n" +
+		"exit " + string(rune('0'+exit)) + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return argv, stdin
+}
+
+// test:harness-oneshot (D-267): Oneshot runs claude with no tools, no settings
+// and no MCP, feeds the prompt on stdin, and returns the reply text and cost.
+func TestHarnessOneshot(t *testing.T) {
+	argv, stdin := fakeClaude(t, `{"result":"VERDICT: PASS","total_cost_usd":0.01,"usage":{"input_tokens":5,"output_tokens":7}}`, 0)
+	a, err := New(testLease(t), Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := a.Oneshot(context.Background(), OneshotSpec{Model: "opus", System: "be brief", Prompt: "review this diff"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Text != "VERDICT: PASS" || res.CostUSD != 0.01 || res.InputTokens != 5 || res.OutputTokens != 7 {
+		t.Fatalf("result = %+v", res)
+	}
+	gotArgs, _ := os.ReadFile(argv)
+	for _, want := range []string{"-p", "--model\nopus", "--setting-sources\n", "--strict-mcp-config", "--disable-slash-commands", "--tools\n", "--system-prompt\nbe brief", "--output-format\njson"} {
+		if !strings.Contains(string(gotArgs), want) {
+			t.Errorf("argv lacks %q:\n%s", want, gotArgs)
+		}
+	}
+	if in, _ := os.ReadFile(stdin); strings.TrimSpace(string(in)) != "review this diff" {
+		t.Errorf("stdin = %q", in)
+	}
+	if env, _ := os.ReadFile(argv + ".env"); string(env) != "1" {
+		t.Errorf("CLAUDE_CODE_DISABLE_ADVISOR_TOOL = %q, want 1", env)
+	}
+}
+
+// test:harness-oneshot-failure (D-267): a failing claude is an error, not an
+// empty verdict, so the caller can tell infrastructure failure from BLOCK.
+func TestHarnessOneshotFailure(t *testing.T) {
+	fakeClaude(t, `boom`, 3)
+	a, _ := New(testLease(t), Config{})
+	if res, err := a.Oneshot(context.Background(), OneshotSpec{Model: "opus", Prompt: "x"}); err == nil {
+		t.Fatalf("want error, got %+v", res)
+	}
+}

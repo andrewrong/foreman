@@ -84,6 +84,7 @@ func validateRuntime(file string, r *Runtime) []error {
 	c.api(r.API)
 	c.run(r.Run)
 	c.deadlines(r.Deadlines)
+	c.ship(r.Ship)
 	switch f := r.Pipeline.DefaultFlow; f {
 	case "blueprint":
 	case "legacy":
@@ -359,6 +360,27 @@ func (c *checker) run(r Run) {
 		c.bad("run.quota_scarce_for", "%s out of range [0, 24h]", d)
 	}
 	c.rangeInt("run.keep_ok_streams", r.KeepOKStreams, 0, 10_000)
+}
+
+func (c *checker) ship(s Ship) {
+	for key, v := range map[string]string{"ship.remote": s.Remote, "ship.dev_branch": s.DevBranch, "ship.ci_branch": s.CIBranch,
+		"ship.workflow": s.Workflow, "ship.advisor_model": s.AdvisorModel} {
+		if v == "" || strings.ContainsAny(v, " \t\n\r\x00") {
+			c.bad(key, "%q must be non-empty without whitespace", v)
+		}
+	}
+	if s.DevBranch == s.CIBranch {
+		c.bad("ship.ci_branch", "must differ from ship.dev_branch")
+	}
+	if s.DevBranch == "main" || s.CIBranch == "main" {
+		c.bad("ship.dev_branch", "ship never pushes main")
+	}
+	for key, d := range map[string]time.Duration{"ship.ci_poll": s.CIPoll.D(), "ship.ci_timeout": s.CITimeout.D(),
+		"ship.verify_timeout": s.VerifyTimeout.D(), "ship.advisor_timeout": s.AdvisorTimeout.D()} {
+		if d <= 0 || d > 24*time.Hour {
+			c.bad(key, "%s out of range (0, 24h]", d)
+		}
+	}
 }
 
 func (c *checker) deadlines(d Deadlines) {

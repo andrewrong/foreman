@@ -163,6 +163,7 @@ tests:
 - {"name":"test:claude-quota-and-overload-from-stderr","covers":["D-200"]}
 - {"name":"test:claude-resume-argv","covers":["D-230"]}
 - {"name":"test:cleaner-removes-only-in-sessions","covers":["D-179"]}
+- {"name":"test:clock-fake-block-until","covers":["D-267"]}
 - {"name":"test:coder-brief-carries-change-and-verify-detail","covers":["D-182"]}
 - {"name":"test:coder-context-includes-project-files","covers":["D-224"]}
 - {"name":"test:coder-context-names-objection","covers":["D-249"]}
@@ -249,6 +250,7 @@ tests:
 - {"name":"test:forge-list-pagination","covers":["D-196"]}
 - {"name":"test:forge-live-smoke","covers":["D-075"]}
 - {"name":"test:forge-requires-lease","covers":["forge:FG-4"]}
+- {"name":"test:forge-run-number-attempt","covers":["D-267"]}
 - {"name":"test:forge-runs-list-pagination","covers":["D-196"]}
 - {"name":"test:forge-status-table-merge","covers":["D-196"]}
 - {"name":"test:forge-status-table-pr","covers":["D-196"]}
@@ -274,6 +276,8 @@ tests:
 - {"name":"test:harness-binary-from-path","covers":["D-084"]}
 - {"name":"test:harness-cache-ttl-env","covers":["D-162"]}
 - {"name":"test:harness-claude-argv","covers":["D-066"]}
+- {"name":"test:harness-oneshot","covers":["D-267"]}
+- {"name":"test:harness-oneshot-failure","covers":["D-267"]}
 - {"name":"test:harness-reports-skill-calls","covers":["D-059"]}
 - {"name":"test:harness-subagent-default-off","covers":["D-041"]}
 - {"name":"test:health-ok-before-cache-warm","covers":["D-241"]}
@@ -574,6 +578,8 @@ tests:
 - {"name":"test:session-venv-unreadable-lib-falls-back-to-clone","covers":["D-184"]}
 - {"name":"test:sessions-capture-restore-sweep","covers":["D-230"]}
 - {"name":"test:sessions-keep-only-latest-transcript","covers":["D-233","D-247"]}
+- {"name":"test:sessions-restore-under-new-work-dir-and-lost-resume","covers":["D-232"]}
+- {"name":"test:ship-config-defaults","covers":["D-267"]}
 - {"name":"test:silent-limit-follows-pending-bash-timeout","covers":["D-141"]}
 - {"name":"test:silent-session-is-ended","covers":["D-141"]}
 - {"name":"test:single-step-for-every-size","covers":["D-220"]}

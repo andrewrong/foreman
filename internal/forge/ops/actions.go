@@ -37,6 +37,10 @@ type Run struct {
 	// suite that holds its jobs' check runs. 0 when unknown.
 	WorkflowID   int64 `json:"workflow_id,omitempty"`
 	CheckSuiteID int64 `json:"check_suite_id,omitempty"`
+	// RunNumber orders runs of one workflow; RunAttempt counts reruns of one
+	// run (D-267). 0 when unknown.
+	RunNumber  int `json:"run_number,omitempty"`
+	RunAttempt int `json:"run_attempt,omitempty"`
 	// CreatedAt (queued), RunStartedAt and UpdatedAt come with the same call
 	// (D-186); zero when GitHub gave none.
 	CreatedAt, RunStartedAt, UpdatedAt time.Time
@@ -96,6 +100,7 @@ func (o *Ops) RunsList(ctx context.Context, call Call, r Repo, f RunsFilter) ([]
 					out = append(out, Run{ID: w.GetID(), Name: w.GetName(), Status: w.GetStatus(), Conclusion: w.GetConclusion(),
 						Event: w.GetEvent(), HeadBranch: w.GetHeadBranch(), HeadSHA: w.GetHeadSHA(),
 						WorkflowID: w.GetWorkflowID(), CheckSuiteID: w.GetCheckSuiteID(),
+						RunNumber: w.GetRunNumber(), RunAttempt: w.GetRunAttempt(),
 						CreatedAt: w.GetCreatedAt().Time, RunStartedAt: w.GetRunStartedAt().Time, UpdatedAt: w.GetUpdatedAt().Time})
 				}
 			}

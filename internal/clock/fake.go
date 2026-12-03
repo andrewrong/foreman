@@ -12,10 +12,25 @@ type Fake struct {
 	now    time.Time
 	seq    uint64
 	timers []*fakeTimer
+	added  *sync.Cond // broadcast when a timer is scheduled
 }
 
 // NewFake returns a Fake whose current time is start.
-func NewFake(start time.Time) *Fake { return &Fake{now: start} }
+func NewFake(start time.Time) *Fake {
+	f := &Fake{now: start}
+	f.added = sync.NewCond(&f.mu)
+	return f
+}
+
+// BlockUntil returns once at least n timers are pending. A test uses it to
+// advance the clock only after the code under test is really waiting on it.
+func (f *Fake) BlockUntil(n int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for len(f.timers) < n {
+		f.added.Wait()
+	}
+}
 
 // Now returns the fake current time.
 func (f *Fake) Now() time.Time {
@@ -100,6 +115,7 @@ func (f *Fake) schedule(t *fakeTimer, d time.Duration) {
 		return
 	}
 	f.timers = append(f.timers, t)
+	f.added.Broadcast()
 }
 
 // remove reports whether t was pending. f.mu must be held.
