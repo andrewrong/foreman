@@ -24,7 +24,10 @@ func syncBranch(ctx context.Context, env Env, r Request) (string, *model.Event, 
 	tip, err := env.Integ.SyncBranch(ctx, r.ReqID)
 	var ce *wsintegrate.ConflictError
 	if !errors.As(err, &ce) {
-		return tip, nil, err
+		if err != nil {
+			return tip, nil, err
+		}
+		return migrationClash(ctx, env, r, tip)
 	}
 	if r.SessionRepo != "" {
 		// The default tip, not the requirement branch tip: the coder starts from

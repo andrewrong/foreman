@@ -138,6 +138,7 @@ tests:
 - {"name":"test:config-keys-match-schema","covers":["D-074"]}
 - {"name":"test:config-owner-keys-required","covers":["D-074"]}
 - {"name":"test:config-reload-applies-body-check","covers":["D-165"]}
+- {"name":"test:config-reload-applies-migration-dirs","covers":["D-235"]}
 - {"name":"test:config-reload-applies-project-key","covers":["D-161"]}
 - {"name":"test:config-reload-clears-stale-rejection","covers":["D-207"]}
 - {"name":"test:config-reload-flags-restart-keys","covers":["D-161"]}
@@ -265,6 +266,7 @@ tests:
 - {"name":"test:intake-telegram-turn","covers":["D-098"]}
 - {"name":"test:integrate-conflict-ref-is-default-tip","covers":["D-197"]}
 - {"name":"test:integrate-github-answers","covers":["D-196"]}
+- {"name":"test:integrate-migration-number-collision","covers":["D-235"]}
 - {"name":"test:integrate-push-refusal-needs-owner","covers":["D-196"]}
 - {"name":"test:keeper-adopts-running-service","covers":["D-136"]}
 - {"name":"test:keeper-busy-defers-without-blocking","covers":["D-171"]}

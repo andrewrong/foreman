@@ -1518,7 +1518,7 @@ decisions:
 
   - id: D-235
     date: 2026-12-03
-    statement: "（owner 2026-12-03 要求；事因：四个小缺口）D-235 补充 D-137 ④（PR 正文随提交更新）。① 正文先于推送：需求分支有变化且已知有一个打开的 PR 时，integrate 在推送之前先按 D-137 重新生成正文（含 pr.body_must_match 与 pr.body_check），与 GitHub 上的正文不同就先更新，再推送，所以推送触发的 CI 与评审者读到的是新正文；正文无法生成或更新时（隐私、must_match、body_check 失败、GitHub 出错）不在此处处理，推送之后的原路径照旧报告或重试。"
-    enforced_by: "test:pr-body-updated-before-push"
+    statement: "（owner 2026-12-03 要求；事因：四个小缺口）D-235 补充 D-137 ④（PR 正文随提交更新）。① 正文先于推送：需求分支有变化且已知有一个打开的 PR 时，integrate 在推送之前先按 D-137 重新生成正文（含 pr.body_must_match 与 pr.body_check），与 GitHub 上的正文不同就先更新，再推送，所以推送触发的 CI 与评审者读到的是新正文；正文无法生成或更新时（隐私、must_match、body_check 失败、GitHub 出错）不在此处处理，推送之后的原路径照旧报告或重试。② 迁移编号冲突：项目配置 pr.migration_dirs（仓库内相对目录列表，热生效，不设则不检查，不写死任何项目的目录）；integrate 把默认分支合入需求分支且合并干净之后，列出本需求在这些目录新增的、文件名以数字开头的文件，若同目录另有文件的编号（按数值）相同，发 l1_fail（FailingTests=migration-number-collision），LogTail 写明两边的文件，并把默认分支的 tip 放进会话仓库（refs/foreman/default），要 coder 合入后把自己的迁移改成下一个空闲编号；未推送。需求分支上已有的合并提交保留。"
+    enforced_by: "test:pr-body-updated-before-push；test:integrate-migration-number-collision；test:config-reload-applies-migration-dirs"
     status: active
     # end D-235

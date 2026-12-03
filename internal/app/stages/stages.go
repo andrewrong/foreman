@@ -415,6 +415,7 @@ type Integrate struct {
 	BodyAppend    string
 	BodyMustMatch []string
 	BodyCheck     []string // pr.body_check (D-165); runBodyCheck runs it
+	MigrationDirs []string // pr.migration_dirs (D-235); set from Live
 	RunBodyCheck  func(ctx context.Context, argv []string, head, body string) (stagecheck.BodyCheckResult, error)
 	// live (Config.PRLive) overrides all three with the configuration in force.
 	Live    func(project string) schema.PR
@@ -432,10 +433,10 @@ type Integrate struct {
 func (i Integrate) Run(ctx context.Context, job sched.IntegrateJob) (sched.IntegrateResult, error) {
 	if i.Live != nil {
 		pr := i.Live(i.Project)
-		i.BodyAppend, i.BodyMustMatch, i.BodyCheck = pr.BodyAppend, pr.BodyMustMatch, pr.BodyCheck
+		i.BodyAppend, i.BodyMustMatch, i.BodyCheck, i.MigrationDirs = pr.BodyAppend, pr.BodyMustMatch, pr.BodyCheck, pr.MigrationDirs
 	}
 	res, err := stageintegrate.Run(ctx, stageintegrate.Env{Integ: i.Integ, Ops: i.Ops, Repo: i.Repo, Check: i.Check, Mirror: i.Mirror, BodyCheck: i.RunBodyCheck},
-		stageintegrate.Request{ReqID: job.ReqID, Title: job.Title, Body: job.Body, BodyAppend: i.BodyAppend, BodyMustMatch: i.BodyMustMatch, BodyCheck: i.BodyCheck, PR: job.PR, Priority: job.Call.Priority,
+		stageintegrate.Request{ReqID: job.ReqID, Title: job.Title, Body: job.Body, BodyAppend: i.BodyAppend, BodyMustMatch: i.BodyMustMatch, BodyCheck: i.BodyCheck, MigrationDirs: i.MigrationDirs, PR: job.PR, Priority: job.Call.Priority,
 			Caller: job.Call.Caller, DeadlinePassed: job.DeadlinePassed, Reruns: job.Reruns, MarkRerun: job.MarkRerun,
 			PushedHead: job.PushedHead, PollDue: job.PollDue, SessionRepo: job.SessionRepo})
 	i.logTiming(job.ReqID, res)

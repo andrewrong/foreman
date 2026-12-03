@@ -195,6 +195,9 @@ func newWorldWith(t *testing.T, files map[string]string) *world {
 	}
 	// A merged-back step so that foreman/r1 exists in the integration dir.
 	for name, body := range files {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(sess.Dir, name)), 0o700); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(sess.Dir, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
