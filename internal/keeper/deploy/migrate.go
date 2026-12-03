@@ -41,15 +41,21 @@ func (d *Deployer) migrateStep(ctx context.Context, s *services.Service, from, s
 		d.migrated[key] = err
 	}
 	if err != nil {
-		return fmt.Errorf("数据库迁移失败，没有重启任何服务：%w", err)
+		return &migrationError{fmt.Errorf("数据库迁移失败，没有重启任何服务：%w", err)}
 	}
 	if len(s.MigrateCheck) > 0 {
 		if err := d.runIn(ctx, s, filepath.Join(s.Dir, "releases", sha), s.MigrateCheck, sha, time.Minute, "迁移检查"); err != nil {
-			return fmt.Errorf("迁移后检查未通过：%w", err)
+			return &migrationError{fmt.Errorf("迁移后检查未通过：%w", err)}
 		}
 	}
 	return nil
 }
+
+// migrationError marks a failure of migrate or of the check after it: nothing
+// was switched and the owner's deploy that hit it is held again (D-227).
+type migrationError struct{ error }
+
+func (e *migrationError) Unwrap() error { return e.error }
 
 // forgetFailedMigrations drops the failures, keeps the successes: a failed
 // migration is not run again by the services of the same batch, but the next

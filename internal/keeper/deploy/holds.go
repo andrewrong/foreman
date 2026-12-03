@@ -111,8 +111,9 @@ func (k *Keeper) openHold(s *services.Service, reqID, why string) {
 	k.saveHold(hold{Ask: a, Service: s.Name})
 }
 
-// processHolds sends unsent questions and acts on answers: "deploy" runs the
-// owner's deploy, anything else leaves the service as it is. Without an Owner
+// processHolds sends unsent questions and acts on answers: "deploy" and
+// "recheck" run the owner's deploy (which runs migrate and migrate_check first,
+// D-227; a failure holds it again), anything else leaves the service as it is. Without an Owner
 // the question is only announced; `foreman deploy <service>` then decides.
 func (k *Keeper) processHolds(ctx context.Context, m map[string]*services.Service) {
 	ents, _ := os.ReadDir(k.holdsDir())
@@ -140,7 +141,7 @@ func (k *Keeper) processHolds(ctx context.Context, m map[string]*services.Servic
 			continue
 		}
 		_ = os.Remove(p)
-		if s := m[h.Service]; ans == "deploy" && s != nil {
+		if s := m[h.Service]; (ans == "deploy" || ans == "recheck") && s != nil {
 			k.after(ctx, k.Dep.Deploy(ctx, []*services.Service{s}, "", true), m)
 		} else {
 			k.notify("服务 %s 保持当前版本（owner 选择等一等）", h.Service)
@@ -220,22 +221,39 @@ func (k *Keeper) retryPending(ctx context.Context, m map[string]*services.Servic
 
 // HoldAsk is the structured question (D-134, category B: data) for a deploy
 // that may need a database migration: a merge that touched deploy_hold_paths,
-// or a migrate_check that found one pending. why says which.
+// or a migrate_check that found one pending. why says which. What a tap on
+// the first option does depends on the service (D-227): with migrate the
+// keeper runs the migration and then the check; with only migrate_check the
+// owner runs the migration and the keeper re-checks; with neither the keeper
+// has nothing to verify and the owner's word is all there is.
 func HoldAsk(s *services.Service, reqID, why string) ask.Ask {
 	if len([]rune(why)) > 160 {
 		why = string([]rune(why)[:160]) + "…"
 	}
-	return ask.Ask{
+	why = strings.TrimSpace(why)
+	wait := ask.Option{ID: "wait", Label: "等一等", Effect: "保持当前版本，不部署；之后可用 foreman deploy " + s.Name + " 手动部署"}
+	a := ask.Ask{
 		ID: "keeper-deploy-" + s.Name + "-" + reqID, HItem: "keeper", Subject: s.Name, Category: "B",
-		Title:     fmt.Sprintf("要部署 %s 吗？可能涉及数据库迁移", s.Name),
-		Situation: strings.TrimSpace(why) + "。迁移不由 keeper 执行，部署前需要你确认数据已就绪。",
-		What:      "keeper 没有自动部署 " + s.Name + "：" + why,
-		Changes:   "选部署：keeper 立即构建并切换，失败自动回滚；选等一等：服务保持当前版本",
-		Checked:   "只比对了合并改动的文件路径或 migrate_check 的退出码",
-		Options: []ask.Option{
-			{ID: "deploy", Label: "部署", Effect: "立即构建并切换，失败自动回滚；迁移请先自行执行"},
-			{ID: "wait", Label: "等一等", Effect: "保持当前版本，不部署；之后可用 foreman deploy " + s.Name + " 手动部署"},
-		},
+		Title:       fmt.Sprintf("要部署 %s 吗？可能涉及数据库迁移", s.Name),
+		What:        "keeper 没有自动部署 " + s.Name + "：" + why,
 		Recommended: "wait",
 	}
+	switch {
+	case len(s.Migrate) > 0:
+		a.Situation = why + "。选部署：keeper 会先替你执行数据库迁移。"
+		a.Changes = "选部署：keeper 先执行数据库迁移，再运行迁移检查，都通过才切换服务；任何一步失败都不切换，服务保持当前版本并再问你一次；选等一等：服务保持当前版本"
+		a.Checked = "迁移命令与 migrate_check 的退出码"
+		a.Options = []ask.Option{{ID: "deploy", Label: "部署（先执行迁移）", Effect: "keeper 先执行数据库迁移再核对，通过后才构建切换；失败则不切换"}, wait}
+	case len(s.MigrateCheck) > 0:
+		a.Situation = why + "。keeper 不会执行迁移，需要你先自己执行；选重新检查时 keeper 会再运行 migrate_check，通过才部署。"
+		a.Changes = "选重新检查：keeper 运行 migrate_check，通过才切换服务，未通过则不切换并再问你一次；选等一等：服务保持当前版本"
+		a.Checked = "migrate_check 的退出码"
+		a.Options = []ask.Option{{ID: "recheck", Label: "我已执行迁移，重新检查", Effect: "keeper 不执行迁移，只运行 migrate_check；通过才部署，未通过不部署"}, wait}
+	default:
+		a.Situation = why + "。keeper 不会执行迁移，也没有可核对的检查，无法确认迁移是否已执行；只有你已经自己执行过迁移才选部署。"
+		a.Changes = "选部署：keeper 立即构建并切换，失败自动回滚；迁移不由 keeper 执行，也不会被核对；选等一等：服务保持当前版本"
+		a.Checked = "只比对了合并改动的文件路径"
+		a.Options = []ask.Option{{ID: "deploy", Label: "我已执行迁移，部署", Effect: "不执行也不核对迁移，直接构建切换；没执行过迁移请选等一等"}, wait}
+	}
+	return a
 }

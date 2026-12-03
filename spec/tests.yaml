@@ -248,6 +248,8 @@ tests:
 - {"name":"test:harness-claude-argv","covers":["D-066"]}
 - {"name":"test:harness-reports-skill-calls","covers":["D-059"]}
 - {"name":"test:harness-subagent-default-off","covers":["D-041"]}
+- {"name":"test:hook-ignores-other-commands","covers":["D-225"]}
+- {"name":"test:hook-pre-commit-blocks-stale-tree","covers":["D-225","ops:ops"]}
 - {"name":"test:hung-handler-times-out","covers":["D-151"]}
 - {"name":"test:idle-mirror-refresh-counts-any-update","covers":["D-190"]}
 - {"name":"test:idle-mirror-refresh-failure-backs-off-and-stays-quiet","covers":["D-190"]}
@@ -274,7 +276,10 @@ tests:
 - {"name":"test:keeper-deploys-by-diff-since-live","covers":["D-171"]}
 - {"name":"test:keeper-exclusive-refuses-foreign-process","covers":["D-171"]}
 - {"name":"test:keeper-health-is-status-code","covers":["D-140"]}
+- {"name":"test:keeper-hold-answer-migrates-then-checks","covers":["D-227"]}
 - {"name":"test:keeper-hold-path-asks-owner","covers":["D-136"]}
+- {"name":"test:keeper-hold-without-migrate-rechecks","covers":["D-227"]}
+- {"name":"test:keeper-migrate-check-gates-manual-deploy","covers":["D-227"]}
 - {"name":"test:keeper-migrates-once-before-switch","covers":["D-171"]}
 - {"name":"test:keeper-migration-failure-stops-restarts","covers":["D-171"]}
 - {"name":"test:keeper-prunes-releases","covers":["D-136"]}
@@ -372,6 +377,8 @@ tests:
 - {"name":"test:onboarding-reads-workflows-on-tracked-branch","covers":["D-145"]}
 - {"name":"test:one-merge-at-a-time","covers":["resources:RES-SLOTS"]}
 - {"name":"test:only-transition-writes-state","covers":["C-01","D-070"]}
+- {"name":"test:ops-config-rejects-absolute-paths","covers":["D-225"]}
+- {"name":"test:ops-config-rejects-unknown-keys","covers":["D-225"]}
 - {"name":"test:orphan-planner-run-is-reclaimed","covers":["D-172"]}
 - {"name":"test:orphan-rescuer-run-is-reclaimed","covers":["D-172"]}
 - {"name":"test:outbound-text-requires-checked","covers":["D-126","D-132"]}
@@ -625,6 +632,12 @@ tests:
 - {"name":"test:usage-limit-waits-without-failing","covers":["D-210"]}
 - {"name":"test:uv-cache-farm-links-entries-below-the-top-level","covers":["D-178"]}
 - {"name":"test:uv-cache-unknown-layout-falls-back-to-clone","covers":["D-178"]}
+- {"name":"test:verify-conditional-suite-triggers","covers":["D-225"]}
+- {"name":"test:verify-never-runs-all-packages","covers":["D-225"]}
+- {"name":"test:verify-output-bounded","covers":["D-225"]}
+- {"name":"test:verify-privacy-violation-fails","covers":["D-225"]}
+- {"name":"test:verify-state-records-tree","covers":["D-225"]}
+- {"name":"test:verify-tests-changed-and-dependents","covers":["D-225","ops:ops"]}
 - {"name":"test:wait-cause-logged-on-change","covers":["D-186"]}
 - {"name":"test:waiting-tick-keeps-error-count","covers":["D-193"]}
 - {"name":"test:wake-failure-does-not-stop-other-steps","covers":["D-189"]}

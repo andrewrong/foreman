@@ -227,7 +227,11 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 		return fail("%v", err)
 	}
 	if err := d.beforeSwitch(ctx, s, res.From, sha); err != nil {
-		return fail("%v", err)
+		r := fail("%v", err)
+		// The owner's deploy that the migration stopped is asked again, not forgotten.
+		var me *migrationError
+		r.Hold = manual && errors.As(err, &me)
+		return r
 	}
 	return d.switchTo(ctx, s, res, sha)
 }
@@ -244,14 +248,16 @@ func (d *Deployer) idleIfManual(ctx context.Context, s *services.Service, manual
 // installed: a pending migration the owner has to run (migrate_check without
 // migrate holds the deploy and asks) and a service that became busy meanwhile.
 func (d *Deployer) beforeDrain(ctx context.Context, s *services.Service, res Result, sha string, manual bool) (r Result, stop bool, err error) {
-	if manual {
-		return res, false, nil
-	}
+	// migrate_check gates the owner's own deploy too (D-227): an answer or a command
+	// is not proof that the migration ran.
 	if len(s.MigrateCheck) > 0 && len(s.Migrate) == 0 {
 		if err := d.migrateCheck(ctx, s, sha); err != nil {
 			res.Result, res.Detail, res.Hold = ResultSkipped, err.Error(), true
 			return res, true, nil
 		}
+	}
+	if manual {
+		return res, false, nil
 	}
 	r, stop, err = d.busyDefer(ctx, s, res)
 	return r, stop, err

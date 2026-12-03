@@ -1,0 +1,51 @@
+# ops：开发者与开发会话的运维命令（D-225；owner 2026-12-02）。把原来散在脚本和 AGENTS.md 里的“记得做的事”变成 foreman 二进制里有测试的 Go。
+# 原则：判断交给模型；规则放 Go 并有测试；各项目的差异放配置。shell 只留一行调用，不含条件与输出解析。
+# 通用：不写死任何项目名；对不由 foreman 流水线管理的仓库同样可用（只需要仓库根有 ops.toml）。流水线里没有任何东西依赖 ops（C-10 之外的方向：ops 只往下依赖）。
+schema: foreman.ops/1
+
+commands:
+  - { name: "foreman verify", status: v1, spec: "下方 verify 一节", test: "test:verify-tests-changed-and-dependents" }
+  - { name: "foreman hook <name>", status: v1, spec: "hook 一节；现只有 pre-commit", test: "test:hook-pre-commit-blocks-stale-tree" }
+  - { name: "foreman brief", status: planned, spec: "一段话：打印会话开工所需的当前状态摘要（分支与基线的提交、未提交改动、上次 verify 结果、配置的开工提示），默认 ≤20 行；数据全部来自 git 与 verify 状态文件，不调模型" }
+  - { name: "foreman ship <branch>", status: planned, spec: "一段话：把分支送上 base（先要求 verify 在该分支当前树上通过，再做配置规定的合并方式），GitHub 部分只经 internal/forge（C-10），不执行 gh；合并后的清理（worktree、分支）按 ops.toml 的 [ship] 表" }
+  - { name: "foreman ask <project> \"<q>\"", status: planned, spec: "一段话：向项目的只读顾问会话提问（--advisor 用顾问模型）；模型只经 internal/harness（C-10），回答写入日志文件，标准输出只给摘要；project 由 ops.toml 的 [[ask.project]] 或 foreman 的项目配置解析" }
+  - { name: "foreman init", status: planned, spec: "一段话：给新项目生成模板文件（ops.toml、AGENTS.md 模板、.claude 的 hook 配置片段、dev-worker 定义）；只写不存在的文件，不覆盖；模板里没有任何绝对路径" }
+
+config:
+  file: "<仓库根>/ops.toml（tracked）"
+  rules:
+    - "C-09：tracked 的 ops.toml 不得含绝对路径、主机名、用户名、IP、token；加载时检查：命令 argv 与 when 前缀里出现绝对路径（以 / 开头或含盘符）即拒绝；owner 专属字面量（privacy.literals）只许写在本机文件里，写在 ops.toml 里即拒绝"
+    - "未知键拒绝（MetaData.Undecoded）；schema 必须是 foreman.ops/1"
+  local: "<仓库根>/.local/ops.toml（untracked，.gitignore 已含 .local/）与环境变量；仅允许键：base、state_dir、[privacy] literals；环境变量 FOREMAN_OPS_STATE_DIR 覆盖 state_dir，FOREMAN_PRIVGUARD_EXTRA（逗号分隔字面量）并入 literals（与 privguard 测试同一约定）"
+  keys:
+    - { key: schema, rule: "foreman.ops/1" }
+    - { key: base, rule: "基线分支名（本地分支，找不到则试 origin/<base>）；缺省 main；verify 的改动集合 = 与 merge-base(base, HEAD) 的差 + 工作树（含未跟踪文件）" }
+    - { key: "[verify] gomaxprocs", rule: "go test 的 GOMAXPROCS；缺省 2（本机负载约定）" }
+    - { key: "[verify] always", rule: "始终运行测试的包模式列表（必须以 ./ 开头）" }
+    - { key: "[[verify.suite]]", rule: "条件套件：name、packages（包模式）、when（仓库相对路径前缀，按路径段匹配，prefix 'a/b' 命中 'a/b' 与 'a/b/c'，不命中 'a/bc'）；改动文件命中任一前缀即加入测试" }
+    - { key: "[[verify.step]]", rule: "额外命令：name、run（argv，不经 shell；标准输入固定 /dev/null；在仓库根执行）；退出码非 0 即失败" }
+    - { key: "[privacy] allow", rule: "privguard 允许原因登记文件的仓库相对路径；缺省 .privguard/allow.yaml；文件不存在即没有允许原因" }
+
+verify:
+  command: "foreman verify [--full] [--plan] [--dir <path>] [--base <ref>]"
+  changed_set: "merge-base(base, HEAD)..工作树的文件（git diff --name-only <mb> 含已提交、暂存、未暂存与删除，加 git ls-files --others --exclude-standard）"
+  packages:
+    source: "go list -e -json ./...（不引入新依赖，D-077 无需自查）；每个文件归属其所在目录向上最近的包目录（含 testdata、嵌入文件）；go.mod 与 go.sum 的变化不扩大测试范围（构建覆盖编译）"
+    dependents: "直接反向依赖：Imports、TestImports、XTestImports 含已改包的本模块包（只一层，不传递）"
+    tested: "已改包 + 直接反向依赖 + [verify] always + 命中 when 的条件套件；一次 go test 调用，环境 GOMAXPROCS=<gomaxprocs>；永不运行 go test ./..."
+  steps: "按序：gofmt（改动且仍存在的 .go 文件，gofmt -l）→ build（go build ./...）→ vet（go vet 已改包与直接反向依赖；build 失败则跳过 vet 与 test）→ test → privacy → [[verify.step]] 逐条。失败的步骤不阻止后续独立步骤运行，使一次运行暴露全部问题"
+  privacy: "复用 internal/privguard：对改动且仍存在的文件做 Scan（P1–P3，allow 原因与 literals 来自配置），对 merge-base..HEAD 的提交做 CheckRange（P4）；不另写正则表"
+  output: "标准输出 ≤ 20 行：首行 PASS 或 FAIL（含包数、耗时、树哈希前 7 位、日志路径）；之后每个失败步骤一行标题加若干相关行（--- FAIL、FAIL、panic、文件:行号 优先，其次开头几行；每行 ≤ 160 字符；失败步骤多时每步行数减少，至少 1 行）；完整输出写日志文件（<state_dir>/verify.log，每次覆盖）；--full 把完整日志打到标准输出；--plan 只打印将运行的步骤与包，不运行"
+  state:
+    file: "<state_dir>/verify.state（JSON：pass、tree、base、at、failed）；state_dir 缺省 <git 目录>/foreman-ops，所以不进 tracked 内容，也不进树哈希"
+    tree: "树哈希 = 临时索引上 add -A 后 git write-tree（含未跟踪、不含被忽略；与是否已提交无关）；取运行开始时的树，运行中又改了文件则状态对新树过期"
+    exit: "0 通过；1 有步骤失败；2 用法或配置错误（含没有 ops.toml）"
+  hook:
+    command: "foreman hook pre-commit（Claude Code PreToolUse 钩子，stdin 是钩子 JSON：tool_input.command、cwd）"
+    rule: "命令不含处于命令位置的 git commit → 放行；仓库根没有 ops.toml → 放行（不管理的仓库不拦）；有状态文件且 pass 且 tree 等于暂存区树（git write-tree；部分暂存、未暂存或未跟踪改动使其不等） → 放行；命令里 git add -A/--all/. 排在 git commit 之前，或 commit 带 -a/--all/-am 时，比较对象改为工作树哈希；否则退出码 2，stderr 一行说明（从未运行、上次失败、之后又改了），Claude Code 据此拒绝该次提交"
+    install: "不由 foreman 写入 .claude 设置；片段由 foreman init（planned）或主会话手工接线：{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":\"foreman hook pre-commit\"}]}]}}"
+
+module:
+  name: ops
+  packages: [internal/ops, internal/ops/verify, internal/ops/hook]
+  direction: "ops 位于 layer 4；只依赖 clock、privguard，计划中的 brief/ship/ask 可依赖 config、forge、harness（C-10，改 modules.yaml uses 即 MD-10）；除 cli 外没有任何模块的 uses 含 ops，流水线不依赖它"
