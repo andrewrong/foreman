@@ -21,7 +21,7 @@ func OutcomeOf(name string) string {
 
 // RunNote is E-RUN.note: the session's own note, and for a bad_result the
 // detail, so that what the session said about an unusable result shows in
-// status, the issue log and the rescuer notebook.
+// status and the issue log.
 func RunNote(ev model.Event) string {
 	if ev.Name == model.EventSessionSilent {
 		return ev.Detail // the next Run of the step is told (Brief.Hint)

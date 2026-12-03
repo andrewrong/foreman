@@ -71,7 +71,7 @@ type Input struct {
 	LastFailure  *Failure   // coder only
 	Attempts     []Attempt  // coder only: earlier coder Runs of the step, newest first
 	TestPlan     []PlanItem // the author's committed tests per checklist item; coder only (D-247)
-	Guidance     string     // rescuer guidance injected into the next Run; coder only
+	Guidance     string     // guidance injected into the next Run; coder only
 	Hint         string     // the previous Run of the step went silent and was ended (D-141 2); both roles
 	OpenFindings []FindingLine
 	Resources    []string // access.yaml context_pack_section
@@ -152,7 +152,7 @@ func Render(in Input) string {
 		section("Test plan", testPlanLines(in.TestPlan)...)
 		section("Discoveries and answered unknowns", bullets(in.Discoveries)...)
 		if in.Guidance != "" {
-			section("Guidance from the rescuer", in.Guidance)
+			section("Guidance", in.Guidance)
 		}
 		if f := in.LastFailure; f != nil {
 			lines := []string{"Failing tests: " + strings.Join(f.FailingTests, ", "), "", "```", tail(f.LogTail, MaxLogLines), "```"}

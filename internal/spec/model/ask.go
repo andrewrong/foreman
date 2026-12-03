@@ -1,18 +1,5 @@
 package model
 
-// OwnerAsk is the structured owner question of D-134: what a rescuer writes
-// in result.ask and what the owner ask carries from there to Telegram and
-// foreman status.
-type OwnerAsk struct {
-	Category    string      `json:"category"` // A..F, see AskCategories
-	Title       string      `json:"title"`
-	Situation   string      `json:"situation"`
-	Options     []AskOption `json:"options"`
-	Recommended string      `json:"recommended"` // an option id
-	Facts       []AskFact   `json:"facts"`
-	Inferred    []string    `json:"inferred"`
-}
-
 // AskOption is one choice of an owner ask. Effect (what happens after the
 // choice, and the cost) is empty for asks the program raises by itself.
 type AskOption struct {
@@ -22,19 +9,11 @@ type AskOption struct {
 }
 
 // AskFact is a verified statement with its source (code location, log line or
-// query); statements without one belong in OwnerAsk.Inferred.
+// query); statements without one are inferred, not facts.
 type AskFact struct {
 	Text   string `json:"text"`
 	Source string `json:"source"`
 }
-
-// Limits of D-134 1, in characters (runes).
-const (
-	AskTitleMax     = 60
-	AskSituationMax = 300
-	AskLabelMax     = 20
-	AskEffectMax    = 120
-)
 
 // CategoryLabel is the Chinese label the owner sees for category code, "" when
 // it is not one of the kinds only the owner may decide (D-123 2): A permissions,

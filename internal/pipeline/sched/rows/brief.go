@@ -95,7 +95,7 @@ type Brief struct {
 	DiffBytes    int
 	Range        string
 	TestPlan     []PlanItem // coder only: the author's committed tests per checklist item (D-247)
-	Guidance     string     // coder only: the rescuer guidance injected into the step (inject_guidance)
+	Guidance     string     // coder only: the guidance injected into the step (inject_guidance)
 	Hint         string     // both roles: the previous Run of the step went silent and was ended (D-141 2)
 }
 

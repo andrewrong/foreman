@@ -85,7 +85,6 @@ type SessionJob struct {
 	Executable    []AccCmd
 	Plan          *model.PlanInput   // planner Runs only; StepID, Brief and Acceptance are empty then
 	Intake        *model.IntakeInput // intake Runs only; likewise
-	Rescue        *model.RescueInput // rescuer Runs only; likewise
 }
 
 // SessionStage is a stage that runs a model session in the background.
