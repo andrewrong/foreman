@@ -62,7 +62,9 @@ tests:
 - {"name":"test:blueprint-env-blocked-holds-owner","covers":["D-223"]}
 - {"name":"test:blueprint-every-data-effect-carried-out","covers":["D-244"]}
 - {"name":"test:blueprint-every-effect-has-handler","covers":["D-244"]}
+- {"name":"test:blueprint-flow-abandon-ends-requirement","covers":["D-250"]}
 - {"name":"test:blueprint-flow-routes-legacy-and-new","covers":["D-223","D-226"]}
+- {"name":"test:blueprint-flow-two-rounds-asks-owner","covers":["D-250"]}
 - {"name":"test:blueprint-guard-precedence-cost-deps-lease","covers":["D-223"]}
 - {"name":"test:blueprint-guardrail-hold-grant-or-drop","covers":["D-223"]}
 - {"name":"test:blueprint-handler-errors-become-infra","covers":["D-230"]}
