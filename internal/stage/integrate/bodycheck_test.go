@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -29,19 +29,19 @@ func (w *world) withBodyCheck() {
 		if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
 			return ctxmd.BodyCheckResult{}, err
 		}
-		var out, stdout bytes.Buffer
+		var st lockedStreams
 		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-		cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = dir, strings.NewReader(body), io.MultiWriter(&out, &stdout), &out
+		cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = dir, strings.NewReader(body), lockedWriter{&st, true}, lockedWriter{&st, false}
 		cmd.Env = append(os.Environ(), "FOREMAN_PR_BODY_FILE="+file, "FOREMAN_PR_HEAD="+head, "FOREMAN_PR_BASE="+w.integ.Default)
 		err := cmd.Run()
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
-			return ctxmd.BodyCheckResult{Code: ee.ExitCode(), Output: out.String(), Stdout: stdout.String()}, nil
+			return ctxmd.BodyCheckResult{Code: ee.ExitCode(), Output: st.out.String(), Stdout: st.stdout.String()}, nil
 		}
 		if err != nil {
 			return ctxmd.BodyCheckResult{}, err
 		}
-		return ctxmd.BodyCheckResult{Passed: true, Output: out.String(), Stdout: stdout.String()}, nil
+		return ctxmd.BodyCheckResult{Passed: true, Output: st.out.String(), Stdout: st.stdout.String()}, nil
 	}
 }
 
@@ -138,4 +138,25 @@ func TestPrBodyCheckUnsetUnchanged(t *testing.T) {
 	if err != nil || res.Event != nil || res.PR != 7 || !w.created() {
 		t.Fatalf("run: %+v err %v", res, err)
 	}
+}
+
+// lockedStreams collects stdout and stderr of a command; exec copies them from
+// two goroutines, so writes are locked.
+type lockedStreams struct {
+	mu          sync.Mutex
+	out, stdout bytes.Buffer
+}
+
+type lockedWriter struct {
+	s      *lockedStreams
+	stdout bool
+}
+
+func (w lockedWriter) Write(p []byte) (int, error) {
+	w.s.mu.Lock()
+	defer w.s.mu.Unlock()
+	if w.stdout {
+		w.s.stdout.Write(p)
+	}
+	return w.s.out.Write(p)
 }

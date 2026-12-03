@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
@@ -70,8 +70,8 @@ func RunBodyCheck(ctx context.Context, env Env, c BodyCheck) (BodyCheckResult, e
 	if err := os.WriteFile(bodyFile, []byte(c.Body), 0o600); err != nil {
 		return BodyCheckResult{}, err
 	}
-	var out, stdout bytes.Buffer
-	exit, err := env.Launcher.Run(ctx, pol, c.Argv, launch.IO{Stdin: strings.NewReader(c.Body), Stdout: io.MultiWriter(&out, &stdout), Stderr: &out,
+	var st bodyStreams
+	exit, err := env.Launcher.Run(ctx, pol, c.Argv, launch.IO{Stdin: strings.NewReader(c.Body), Stdout: streamWriter{&st, true}, Stderr: streamWriter{&st, false},
 		ExtraEnv: map[string]string{BodyCheckBodyEnv: bodyFile, BodyCheckHeadEnv: c.Head, BodyCheckBaseEnv: env.Integ.Default}})
 	switch {
 	case err != nil:
@@ -79,8 +79,8 @@ func RunBodyCheck(ctx context.Context, env Env, c BodyCheck) (BodyCheckResult, e
 	case exit.Signaled:
 		return BodyCheckResult{}, fmt.Errorf("body check %q was killed", c.Argv[0])
 	}
-	text := cutTail(logTail(privguard.Redact(out.String())), bodyCheckOutputBytes)
-	so := privguard.Redact(stdout.String())
+	text := cutTail(logTail(privguard.Redact(st.out.String())), bodyCheckOutputBytes)
+	so := privguard.Redact(st.stdout.String())
 	if len(so) > bodyDeriveStdoutBytes {
 		so = so[:bodyDeriveStdoutBytes]
 	}
@@ -93,4 +93,26 @@ func (e Env) BodyChecker(workRoot string) func(ctx context.Context, argv []strin
 	return func(ctx context.Context, argv []string, head, body string) (BodyCheckResult, error) {
 		return RunBodyCheck(ctx, e, BodyCheck{Argv: argv, Head: head, Body: body, WorkRoot: workRoot})
 	}
+}
+
+// bodyStreams collects the two output streams of the command: out holds both in
+// arrival order, stdout only the first. The launcher copies the streams from
+// separate goroutines, so every write is under one lock.
+type bodyStreams struct {
+	mu          sync.Mutex
+	out, stdout bytes.Buffer
+}
+
+type streamWriter struct {
+	s      *bodyStreams
+	stdout bool
+}
+
+func (w streamWriter) Write(p []byte) (int, error) {
+	w.s.mu.Lock()
+	defer w.s.mu.Unlock()
+	if w.stdout {
+		w.s.stdout.Write(p)
+	}
+	return w.s.out.Write(p)
 }
