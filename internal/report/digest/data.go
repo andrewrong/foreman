@@ -216,7 +216,8 @@ func loadRows(ctx context.Context, tx *sql.Tx) ([]reqRow, error) {
 		EXISTS (SELECT 1 FROM runs u WHERE u.req_id = r.id AND u.role = 'planner' AND u.status IN ('pending', 'running')),
 		(SELECT MAX(x) FROM (SELECT started_at AS x FROM runs WHERE req_id = r.id
 			UNION ALL SELECT ended_at FROM runs WHERE req_id = r.id
-			UNION ALL SELECT sent_at FROM asks WHERE req_id = r.id))
+			UNION ALL SELECT sent_at FROM asks WHERE req_id = r.id)),
+		CASE WHEN r.flow = 'blueprint' THEN COALESCE(json_extract(r.bp, '$.state'), 'drafted') END
 		FROM requirements r ORDER BY r.id`)
 	if err != nil {
 		return nil, err
@@ -226,13 +227,14 @@ func loadRows(ctx context.Context, tx *sql.Tx) ([]reqRow, error) {
 		var x reqRow
 		var status, hold, prio string
 		var parked bool
-		var last sql.NullString
+		var last, bp sql.NullString
 		if err := rows.Scan(&x.item.ID, &x.item.Title, &prio, &status, &x.in.HasDroppedReason, &parked, &hold,
-			&x.in.HasPR, &x.in.AllPRsMerged, &x.in.PlannerRunActive, &last); err != nil {
+			&x.in.HasPR, &x.in.AllPRsMerged, &x.in.PlannerRunActive, &last, &bp); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
 		x.in.Status, x.in.Parked, x.in.Hold = model.ReqStatus(status), parked, model.Hold(hold)
+		x.in.BPState = bp.String
 		x.item.Hold = hold
 		x.seen = parseTime(last)
 		all = append(all, x)

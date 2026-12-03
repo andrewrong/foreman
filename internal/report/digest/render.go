@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/spec/validate"
 )
 
 func weekday(d time.Weekday) string {
@@ -25,7 +27,7 @@ func phaseText(phase string) string {
 	case "tracking":
 		return "跟踪中"
 	}
-	return phase
+	return validate.PhaseLabel(phase)
 }
 
 func stateText(state string) string {

@@ -1609,3 +1609,10 @@ decisions:
     enforced_by: "test:status-blueprint-phase；test:status-render-blueprint-phase-labels"
     status: active
     # end D-253
+  - id: D-254
+    date: 2026-12-03
+    amends: D-253
+    statement: "（owner 要求每日简报一并修；事因：digest 的 loadRows 有同样的 DerivedPhase 调用，blueprint 需求在简报里显示“规划中”）D-254 修订 D-253 ③（digest 未改的说明作废）。① 阶段推导只此一处：validate.PhaseInput 增加 BPState（blueprint 流的 bp.state，legacy 为空），DerivedPhase 在 draft 与 dropped_reason 两行之后判定：done 为 done，dropped 与 rejected 为 dropped，其余取 bp.state 本身；status（api/server）与每日简报（report/digest）都把 flow=blueprint 的 bp.state 填入该字段，不再各自覆盖。② 中文标签也只此一处：validate.PhaseLabel 把 bp.state 译为中文，foreman status 文本与每日简报共用，其他阶段原样输出。③ 每日简报按 bp.state 列出 blueprint 需求（编码中、已移交等），done 的不列出。"
+    enforced_by: "test:digest-shows-blueprint-phase；test:status-blueprint-phase"
+    status: active
+    # end D-254

@@ -13,9 +13,10 @@ type PhaseInput struct {
 	AllPRsMerged         bool // meaningful only when HasPR
 	ReportGenerated      bool // feedback report exists
 	HasSteps             bool
-	PlannerRunActive     bool // a planner Run is in progress
-	NonTerminalIntegrate bool // an integrate step not in done/dropped
-	NonTerminalWork      bool // a build/find_cause/fix step not in done/dropped
+	PlannerRunActive     bool   // a planner Run is in progress
+	NonTerminalIntegrate bool   // an integrate step not in done/dropped
+	NonTerminalWork      bool   // a build/find_cause/fix step not in done/dropped
+	BPState              string // bp.state of a blueprint-flow requirement (D-254); empty on the legacy flow
 }
 
 // StepFlags summarises steps into the HasSteps / NonTerminalIntegrate /
@@ -45,6 +46,12 @@ func DerivedPhase(in PhaseInput) model.Phase {
 		return model.PhaseDraft
 	case in.HasDroppedReason:
 		return model.PhaseDropped
+	case in.BPState == "done":
+		return model.PhaseDone
+	case in.BPState == "dropped", in.BPState == "rejected":
+		return model.PhaseDropped
+	case in.BPState != "":
+		return model.Phase(in.BPState) // no steps rows on the blueprint flow: the phase is bp.state
 	case in.Parked:
 		return model.PhaseParked
 	case prsMerged && in.ReportGenerated:
