@@ -6,17 +6,12 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/forge/shipci"
 )
 
 // Run is one CI workflow run as the forge reports it.
-type Run struct {
-	ID                 int64
-	Name, Event        string
-	Status, Conclusion string
-	Number, Attempt    int
-	Created            time.Time
-	SHA                string
-}
+type Run = shipci.Run
 
 // CI is the slice of the forge the wait needs.
 type CI interface {

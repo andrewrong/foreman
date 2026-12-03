@@ -588,6 +588,7 @@ tests:
 - {"name":"test:ship-deploy-not-verified","covers":["D-267"]}
 - {"name":"test:ship-drift-before-push","covers":["D-267"]}
 - {"name":"test:ship-dry-run-restores","covers":["D-267"]}
+- {"name":"test:ship-forge-ci","covers":["D-267"]}
 - {"name":"test:ship-gate-failure-exit","covers":["D-267"]}
 - {"name":"test:ship-lock","covers":["D-267"]}
 - {"name":"test:ship-merge-conflict-files","covers":["D-267"]}

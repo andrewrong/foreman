@@ -130,29 +130,29 @@ func TestShipConflictExit(t *testing.T) {
 }
 
 // test:ship-spec-automerge (D-267): two branches that both append to
-// spec/decisions.yaml merge by union, tests.yaml is regenerated and the spec
+// the decisions file merge by union, tests.yaml is regenerated and the spec
 // lint runs; the merged file keeps both appended entries.
 func TestShipSpecAutomerge(t *testing.T) {
 	r := newRig(t)
-	if err := os.MkdirAll(filepath.Join(r.work.Dir, "spec"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(filepath.Join(r.work.Dir, specDecisions)), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	commit(t, r.work, "spec/decisions.yaml", "- id: D-1\n")
-	commit(t, r.work, "spec/tests.yaml", "tests: 0\n")
+	commit(t, r.work, specDecisions, "- id: D-1\n")
+	commit(t, r.work, specTests, "tests: 0\n")
 	must(t, r.work, "push", "origin", "dev/v1")
 	for _, b := range []string{"one", "two"} {
 		must(t, r.work, "checkout", "-b", "task/"+b, "dev/v1")
-		commit(t, r.work, "spec/decisions.yaml", "- id: D-1\n- id: D-"+b+"\n")
-		commit(t, r.work, "spec/tests.yaml", "tests: "+b+"\n")
+		commit(t, r.work, specDecisions, "- id: D-1\n- id: D-"+b+"\n")
+		commit(t, r.work, specTests, "tests: "+b+"\n")
 		must(t, r.work, "checkout", "dev/v1")
 	}
 	r.DryRun = true
 	r.spec.onRegenerated = func() {
-		_ = os.WriteFile(filepath.Join(r.work.Dir, "spec/tests.yaml"), []byte("tests: regenerated\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(r.work.Dir, specTests), []byte("tests: regenerated\n"), 0o644)
 	}
 	var seen string
 	r.gates.onFast = func() {
-		b, _ := os.ReadFile(filepath.Join(r.work.Dir, "spec/decisions.yaml"))
+		b, _ := os.ReadFile(filepath.Join(r.work.Dir, specDecisions))
 		seen = string(b)
 	}
 	if code := r.run(t, "task/one", "task/two"); code != 0 {

@@ -17,6 +17,9 @@ import (
 
 // Exit codes of "foreman ship" (D-267).
 const (
+	specDecisions = "spec/decisions.yaml"
+	specTests     = "spec/tests.yaml"
+
 	ExitOK           = 0
 	ExitPrecondition = 2
 	ExitConflict     = 10
@@ -365,8 +368,8 @@ func (s *Ship) mergeAll(ctx context.Context, rec *Record) int {
 		s.say("testtrace --write failed: %v", err)
 		return ExitGate
 	}
-	if _, err := s.Git.Run(ctx, "diff", "--quiet", "--", "spec/tests.yaml"); err != nil {
-		if _, err := s.Git.Run(ctx, "commit", "-q", "-m", "spec: regenerate tests.yaml after merge", "--", "spec/tests.yaml"); err != nil {
+	if _, err := s.Git.Run(ctx, "diff", "--quiet", "--", specTests); err != nil {
+		if _, err := s.Git.Run(ctx, "commit", "-q", "-m", "spec: regenerate tests.yaml after merge", "--", specTests); err != nil {
 			s.say("cannot commit tests.yaml: %v", err)
 			return ExitGate
 		}
@@ -380,7 +383,7 @@ func (s *Ship) mergeAll(ctx context.Context, rec *Record) int {
 // must pass the spec lint, otherwise it stays a real conflict.
 func (s *Ship) automerge(ctx context.Context, files []string) bool {
 	for _, f := range files {
-		if f != "spec/decisions.yaml" && f != "spec/tests.yaml" {
+		if f != specDecisions && f != specTests {
 			return false
 		}
 	}
@@ -389,10 +392,10 @@ func (s *Ship) automerge(ctx context.Context, files []string) bool {
 		return false
 	}
 	defer os.RemoveAll(dir)
-	if slices.Contains(files, "spec/decisions.yaml") {
+	if slices.Contains(files, specDecisions) {
 		var p [3]string
 		for i, stage := range []string{":1:", ":2:", ":3:"} {
-			body, err := s.Git.Run(ctx, "show", stage+"spec/decisions.yaml")
+			body, err := s.Git.Run(ctx, "show", stage+specDecisions)
 			if err != nil {
 				return false
 			}
@@ -405,13 +408,13 @@ func (s *Ship) automerge(ctx context.Context, files []string) bool {
 			return false
 		}
 		merged, err := os.ReadFile(p[1])
-		if err != nil || os.WriteFile(filepath.Join(s.Git.Dir, "spec/decisions.yaml"), merged, 0o644) != nil {
+		if err != nil || os.WriteFile(filepath.Join(s.Git.Dir, specDecisions), merged, 0o644) != nil {
 			return false
 		}
 	}
-	if slices.Contains(files, "spec/tests.yaml") {
-		ours, err := s.Git.Run(ctx, "show", ":2:spec/tests.yaml")
-		if err != nil || os.WriteFile(filepath.Join(s.Git.Dir, "spec/tests.yaml"), []byte(ours), 0o644) != nil {
+	if slices.Contains(files, specTests) {
+		ours, err := s.Git.Run(ctx, "show", ":2:"+specTests)
+		if err != nil || os.WriteFile(filepath.Join(s.Git.Dir, specTests), []byte(ours), 0o644) != nil {
 			return false
 		}
 	}
@@ -422,7 +425,7 @@ func (s *Ship) automerge(ctx context.Context, files []string) bool {
 		s.say("spec auto-merge failed lint: %v", err)
 		return false
 	}
-	if _, err := s.Git.Run(ctx, "add", "spec/decisions.yaml", "spec/tests.yaml"); err != nil {
+	if _, err := s.Git.Run(ctx, "add", specDecisions, specTests); err != nil {
 		return false
 	}
 	_, err = s.Git.Run(ctx, "commit", "-q", "--no-edit")
