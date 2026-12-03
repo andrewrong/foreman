@@ -1603,3 +1603,9 @@ decisions:
     enforced_by: "test:blueprint-waiting-without-due-resumes"
     status: active
     # end D-252
+  - id: D-253
+    date: 2026-12-03
+    statement: "（读代码发现，已用测试复现；事因：foreman status 用 DerivedPhase 推导阶段，不读 requirements.flow 与 bp；blueprint 需求没有 steps 行，于是 coding、checking、reviewing、waiting、handed_off 期间都落到“无步骤且无规划会话”而显示 planning，done、dropped、rejected 的也显示 planning 并混在活跃列表里）D-253 补充 D-223（只在文本里引用，不写 amends：F8）。① status 对 flow=blueprint、status=submitted、无 dropped_reason 的需求，阶段取 bp.state（空时为 drafted），JSON 的 phase 即该状态名；bp.state 为 done、dropped、rejected 的不列出（与已合并的 legacy 需求一致）。requirements.status 仍只取 draft/submitted，不改。② 给 owner 看的 foreman status 文本把 bp.state 译为中文（编码中、检查中、评审中、等待 CI、合并中、等待中、已移交、暂停等），其他阶段原样输出。③ 只改 status 路径（api/server、api/client）；digest 的 loadReqs 副本未改，仍有同样问题，另行处理。"
+    enforced_by: "test:status-blueprint-phase；test:status-render-blueprint-phase-labels"
+    status: active
+    # end D-253

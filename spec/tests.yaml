@@ -614,8 +614,10 @@ tests:
 - {"name":"test:state-machine-random-sequences","covers":["D-163","D-168","D-172","modules:modules"]}
 - {"name":"test:state-machine-world-completes-requirement","covers":["D-163"]}
 - {"name":"test:state-table-exhaustive","covers":["C-02","D-033","D-034","D-035","D-036","D-046","D-053","D-054","D-057","D-060","D-151"]}
+- {"name":"test:status-blueprint-phase","covers":["D-253"]}
 - {"name":"test:status-clears-wait-when-deployed","covers":["D-215"]}
 - {"name":"test:status-counts-l0-waivers","covers":["D-224"]}
+- {"name":"test:status-render-blueprint-phase-labels","covers":["D-253"]}
 - {"name":"test:status-shows-config-revision","covers":["D-161"]}
 - {"name":"test:status-shows-daemon-state","covers":["D-095"]}
 - {"name":"test:status-shows-drain","covers":["D-140"]}

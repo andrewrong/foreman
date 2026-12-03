@@ -37,3 +37,20 @@ func TestStatusRenderGroupsByProject(t *testing.T) {
 		t.Errorf("cost is global and comes last:\n%s", got)
 	}
 }
+
+// Blueprint requirements carry bp.state as their phase (D-253); status shows
+// it as an owner-facing Chinese label.
+func TestStatusRenderBlueprintPhaseLabels(t *testing.T) {
+	st := fixture()
+	st.Requirements = []server.Req{
+		{ID: "R-x-1", Priority: "P1", Phase: "coding", Title: "a", LastRun: tnow()},
+		{ID: "R-x-2", Priority: "P1", Phase: "handed_off", Title: "b", LastRun: tnow()},
+		{ID: "R-x-3", Priority: "P1", Phase: "building", Title: "c", LastRun: tnow()},
+	}
+	got := Render(st, time.UTC)
+	for _, want := range []string{"R-x-1  P1  编码中", "R-x-2  P1  已移交", "R-x-3  P1  building"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}

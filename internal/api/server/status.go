@@ -206,7 +206,8 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		(SELECT MAX(started_at) FROM runs u WHERE u.req_id = r.id),
 		EXISTS (SELECT 1 FROM tracked_done t WHERE t.req_id = r.id),
 		(SELECT CASE WHEN u.outcome = 'bad_result' THEN u.note END FROM runs u
-			WHERE u.req_id = r.id AND u.status = 'ended' ORDER BY u.ended_at DESC, u.id DESC LIMIT 1)
+			WHERE u.req_id = r.id AND u.status = 'ended' ORDER BY u.ended_at DESC, u.id DESC LIMIT 1),
+		CASE WHEN r.flow = 'blueprint' THEN COALESCE(json_extract(r.bp, '$.state'), 'drafted') END
 		FROM requirements r ORDER BY r.id`)
 	if err != nil {
 		return nil, err
@@ -214,7 +215,8 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 	type row struct {
 		req     Req
 		in      validate.PhaseInput
-		trackOK bool // D-125: the tracked branch carries its Req trailer
+		trackOK bool           // D-125: the tracked branch carries its Req trailer
+		bpState sql.NullString // D-253: bp.state of a blueprint requirement
 	}
 	var all []row
 	for rows.Next() {
@@ -223,7 +225,7 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		var parked bool
 		var last, note sql.NullString
 		if err := rows.Scan(&x.req.ID, &x.req.Title, &x.req.Priority, &status, &x.in.HasDroppedReason, &parked, &hold,
-			&x.in.HasPR, &x.in.AllPRsMerged, &x.in.PlannerRunActive, &last, &x.trackOK, &note); err != nil {
+			&x.in.HasPR, &x.in.AllPRsMerged, &x.in.PlannerRunActive, &last, &x.trackOK, &note, &x.bpState); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
@@ -251,6 +253,14 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		// No feedback-report table exists yet, so ReportGenerated stays false:
 		// a merged requirement reads "reporting" and is not listed as active.
 		x.req.Phase = string(validate.DerivedPhase(x.in))
+		if x.bpState.Valid && !x.in.HasDroppedReason && x.in.Status == model.StatusSubmitted {
+			// D-253: a blueprint requirement has no steps; its phase is bp.state.
+			switch x.bpState.String {
+			case "done", "dropped", "rejected":
+				continue
+			}
+			x.req.Phase = x.bpState.String
+		}
 		switch model.Phase(x.req.Phase) {
 		case model.PhaseDone, model.PhaseDropped, model.PhaseDraft, model.PhaseReporting:
 			continue
