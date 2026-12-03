@@ -247,7 +247,7 @@ func (g *Gate) advise(ctx context.Context, in ship.GateInput) error {
 	}
 	var blocked []string
 	for _, b := range in.Branches {
-		cctx, cancel := context.WithTimeout(ctx, advisorTimeout)
+		cctx, cancel := context.WithTimeout(ctx, advisorTimeout) // real-clock: bounds one claude subprocess, which the fake clock cannot drive
 		res, err := g.Advisor.Oneshot(cctx, claude.OneshotSpec{Model: g.AdvisorModel, Prompt: g.brief(ctx, b)})
 		cancel()
 		if err != nil {

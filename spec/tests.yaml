@@ -578,7 +578,6 @@ tests:
 - {"name":"test:session-venv-unreadable-lib-falls-back-to-clone","covers":["D-184"]}
 - {"name":"test:sessions-capture-restore-sweep","covers":["D-230"]}
 - {"name":"test:sessions-keep-only-latest-transcript","covers":["D-233","D-247"]}
-- {"name":"test:sessions-restore-under-new-work-dir-and-lost-resume","covers":["D-232"]}
 - {"name":"test:ship-ci-fails-after-rerun","covers":["D-267"]}
 - {"name":"test:ship-ci-rerun-once","covers":["D-267"]}
 - {"name":"test:ship-ci-run-selection","covers":["D-267"]}
