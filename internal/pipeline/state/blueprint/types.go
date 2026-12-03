@@ -135,6 +135,7 @@ type Event struct {
 	Branch       string        // draft_valid: the requirement's branch
 	FailingTests []string      // check_fail, ci_fail: the failed gates or tests, written to the findings (D-242)
 	LogTail      string        // check_fail, ci_fail: what the gate reported, written to the findings (D-242)
+	Findings     []Finding     // review_changes: the reviewer's items, written to the findings (D-244)
 	Detail       string        // failure output or the coder's env_blocked note; told to the owner as it came, never read by Decide
 }
 
@@ -148,4 +149,13 @@ type Outcome struct {
 	Segment  int           // dispatch into coding: turns this session may use
 	Session  string        // dispatch into coding: the session id to run
 	Deadline time.Duration // wait bound of the new state; 0 = bounded by other rows (see BoundOf)
+}
+
+// Finding is one item of a review_changes event (D-244).
+type Finding struct {
+	Severity  string // blocking | minor
+	Path      string
+	Line      int
+	Problem   string
+	CloseWhen string
 }

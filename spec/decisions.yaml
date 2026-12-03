@@ -1572,3 +1572,9 @@ decisions:
     enforced_by: "test:blueprint-continue-retries-without-push；test:blueprint-handoff-retry-button；test:blueprint-continue-retry-machine；test:blueprint-handoff-retry-without-push"
     status: active
     # end D-243
+  - id: D-244
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 线上故障；事因：R-optdesk-76 在 B53 转人工，评审两次 review_changes 同 3 条 blocking，findings 表却是 0 行，修复 coder 没看到评审意见；转人工通知的“失败原因”只有“truncated finding 0 problem 306→300”）D-244 补充 D-242 与 D-223（只在文本里引用，不写 amends：F8）。根因：状态表里 B21、B51、B52、B53 的 add_findings（kind=review）在 lifecycle.Blueprint 没有处理，effect 循环对不认识的 effect 静默跳过。修复：① Event 增加 Findings（评审的条目：severity、path、line、problem、close_when），EventOf 原样带上；add_findings 在同一事务里把每条写成 kind=review、scope 为蓝图伪步骤的 open finding，文本脱敏（C-09），problem 限 300 字、close_when 限 200 字，location 与旧流程同格式；评审的新清单取代更早的 open 条目；verdict 为 changes 但没有条目时写一条说明，不让 coder 空手回去；review_approve 关闭它们。读取沿用旧流程的 context.md“Open findings”，不另造。② inject_denial（B16）同样此前无处理，改为写一条 open finding 告知 coder 申请被拒；该路径只有单元级覆盖，未经端到端验证。③ 表里每个 effect 必须有人执行：blueprint.EffectKind 把 effect 分为 machine（Decide 改 Machine）、data（lifecycle 在事务里写行）、executor（bpexec、调度器或收件箱执行），Decide 遇到不属于任何一类的 effect 返回 ErrInvalid，lifecycle 对 data 类没有 case 的 effect 返回错误，不再跳过；测试遍历全表所有行的所有 effect。executor 类按状态进入后由 bpexec 与调度器执行，本决定未逐个核对其执行体，只保证它们被登记为 executor。④ 转人工通知的“失败原因”优先写评审条目（至多 5 条，文件:行 与问题），否则写脱敏截断后的 Detail，不再是截断说明。未覆盖：真实评审模型输出的条目格式差异；inject_denial 的端到端。"
+    enforced_by: "test:blueprint-review-findings-reach-coder；test:blueprint-every-effect-has-handler；test:blueprint-handoff-tells-review-reason；test:blueprint-every-data-effect-carried-out；test:blueprint-review-findings-rows-redacted"
+    status: active
+    # end D-244

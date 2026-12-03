@@ -434,3 +434,31 @@ func TestBlueprintHandoffRetryWithoutPush(t *testing.T) {
 		t.Fatalf("%d open check findings, want the failure kept for the coder", open)
 	}
 }
+
+// A hand-off after a review that asked for changes tells the owner the
+// reviewer's items (redacted), not the note about how they were shortened
+// (D-244: R-optdesk-76 showed only "truncated finding 0 problem 306→300").
+func TestBlueprintHandoffTellsReviewReason(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newBPEnv(t)
+	e.req("R-p-6", "")
+	m := blueprint.New()
+	m.State, m.Branch, m.RepairRounds = blueprint.Reviewing, "foreman/R-p-6", 2
+	e.seed("R-p-6", m)
+	ev := blueprint.Event{Name: "review_changes", Signature: "sigR", Head: "h1", Detail: "truncated finding 0 problem 306→300",
+		Findings: []blueprint.Finding{{Severity: "blocking", Path: "calc.go", Line: 7, Problem: "Min returns the wrong value", CloseWhen: "Min is fixed"}}}
+	if _, err := e.bp.Apply(ctx, "R-p-6", ev); err != nil {
+		t.Fatal(err)
+	}
+	var msg string
+	e.scan(`SELECT message FROM notify_queue WHERE req_id = 'R-p-6'`, &msg)
+	if !strings.Contains(msg, "calc.go:7 Min returns the wrong value") || strings.Contains(msg, "truncated finding") {
+		t.Errorf("hand-off message does not carry the reviewer's items:\n%s", msg)
+	}
+	var n int
+	e.scan(`SELECT count(*) FROM findings WHERE req_id = 'R-p-6' AND kind = 'review' AND status = 'open'`, &n)
+	if n != 1 {
+		t.Errorf("%d open review findings after the hand-off, want 1", n)
+	}
+}

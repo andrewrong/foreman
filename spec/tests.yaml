@@ -53,6 +53,8 @@ tests:
 - {"name":"test:blueprint-crash-after-dispatch-apply-failure","covers":["D-237"]}
 - {"name":"test:blueprint-crash-between-capture-and-commit","covers":["D-237"]}
 - {"name":"test:blueprint-env-blocked-holds-owner","covers":["D-223"]}
+- {"name":"test:blueprint-every-data-effect-carried-out","covers":["D-244"]}
+- {"name":"test:blueprint-every-effect-has-handler","covers":["D-244"]}
 - {"name":"test:blueprint-flow-routes-legacy-and-new","covers":["D-223","D-226"]}
 - {"name":"test:blueprint-guard-precedence-cost-deps-lease","covers":["D-223"]}
 - {"name":"test:blueprint-guardrail-hold-grant-or-drop","covers":["D-223"]}
@@ -64,6 +66,7 @@ tests:
 - {"name":"test:blueprint-handoff-message-content","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-retry-button","covers":["D-243"]}
 - {"name":"test:blueprint-handoff-retry-without-push","covers":["D-243"]}
+- {"name":"test:blueprint-handoff-tells-review-reason","covers":["D-244"]}
 - {"name":"test:blueprint-hold-answered","covers":["D-231"]}
 - {"name":"test:blueprint-hold-review-continue-restarts-reviewer","covers":["D-228"]}
 - {"name":"test:blueprint-infra-backoff-then-handoff","covers":["D-223"]}
@@ -84,6 +87,8 @@ tests:
 - {"name":"test:blueprint-repeat-signature-hands-off","covers":["D-223"]}
 - {"name":"test:blueprint-restart-keeps-lease-and-session","covers":["D-230"]}
 - {"name":"test:blueprint-restart-resumes-every-state","covers":["D-223"]}
+- {"name":"test:blueprint-review-findings-reach-coder","covers":["D-244"]}
+- {"name":"test:blueprint-review-findings-rows-redacted","covers":["D-244"]}
 - {"name":"test:blueprint-review-reject-repairs-then-full-recheck","covers":["D-223"]}
 - {"name":"test:blueprint-reviewer-bad-result-retries-twice-then-asks-owner","covers":["D-228"]}
 - {"name":"test:blueprint-reviewer-retry-checks-cost","covers":["D-228"]}

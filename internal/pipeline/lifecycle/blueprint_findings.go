@@ -66,3 +66,67 @@ func closeCheckFindings(ctx context.Context, tx *sql.Tx, reqID string) error {
 	_, err := tx.ExecContext(ctx, `UPDATE findings SET status = 'closed' WHERE scope = ? AND kind = 'check' AND status = 'open'`, BlueprintScope(reqID))
 	return err
 }
+
+const maxFindingCloseWhen = 200
+
+// addReviewFindings is the add_findings effect (D-244): the reviewer's items
+// of a review_changes event become open kind=review findings, redacted (C-09),
+// which the coder's brief lists under "Open findings" like a legacy step's.
+// The reviewer's list replaces the earlier open ones; a verdict of changes
+// without items still sends the coder back with one finding, never with none.
+func addReviewFindings(ctx context.Context, tx *sql.Tx, reqID string, ev blueprint.Event) error {
+	scope := BlueprintScope(reqID)
+	if err := closeReviewFindings(ctx, tx, reqID); err != nil {
+		return err
+	}
+	var round int
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(round), 0) + 1 FROM findings WHERE scope = ? AND kind = 'review'`, scope).Scan(&round); err != nil {
+		return err
+	}
+	items := ev.Findings
+	if len(items) == 0 {
+		items = []blueprint.Finding{{Severity: "blocking", Path: "-", Problem: "the reviewer asked for changes without itemising them: " + firstNonEmpty(ev.Detail, "see the review"), CloseWhen: "the next review approves"}}
+	}
+	for _, f := range items {
+		if err := insertReviewFinding(ctx, tx, reqID, scope, round, f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func insertReviewFinding(ctx context.Context, tx *sql.Tx, reqID, scope string, round int, f blueprint.Finding) error {
+	var n int
+	if err := tx.QueryRowContext(ctx, `INSERT INTO id_seq (name, next) VALUES ('finding', 2)
+		ON CONFLICT (name) DO UPDATE SET next = next + 1 RETURNING next - 1`).Scan(&n); err != nil {
+		return err
+	}
+	sev := f.Severity
+	if sev != "minor" {
+		sev = "blocking"
+	}
+	loc, err := json.Marshal(map[string]any{"path": state.Redact(firstNonEmpty(f.Path, "-")), "line": f.Line})
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO findings (id, req_id, kind, scope, severity, location, problem, close_when, status, round)
+		VALUES (?, ?, 'review', ?, ?, ?, ?, ?, 'open', ?)`,
+		fmt.Sprintf("F%d", n), reqID, scope, sev, string(loc),
+		decide.TruncRunes(state.Redact(f.Problem), maxFindingProblem),
+		decide.TruncRunes(state.Redact(firstNonEmpty(f.CloseWhen, "the next review approves")), maxFindingCloseWhen), round)
+	return err
+}
+
+// addDenialFinding is the inject_denial effect (B16): the owner's refusal of
+// the access the coder asked for reaches it as an open finding of its brief.
+func addDenialFinding(ctx context.Context, tx *sql.Tx, reqID string, ev blueprint.Event) error {
+	text := firstNonEmpty(ev.Detail, "the owner denied the access you asked for; carry on without it")
+	return insertReviewFinding(ctx, tx, reqID, BlueprintScope(reqID), 0, blueprint.Finding{Severity: "blocking", Path: "-", Problem: text, CloseWhen: "the work is done without the denied access"})
+}
+
+// closeReviewFindings closes the requirement's open review findings: an
+// approving review means the items it was shown were fixed.
+func closeReviewFindings(ctx context.Context, tx *sql.Tx, reqID string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE findings SET status = 'closed' WHERE scope = ? AND kind = 'review' AND status = 'open'`, BlueprintScope(reqID))
+	return err
+}
