@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
@@ -99,13 +100,16 @@ func newSMWorld(logf func(string, ...any)) (*smWorld, error) {
 	return w, w.boot()
 }
 
+// TestMain migrates the databases once; every test world copies them.
+func TestMain(m *testing.M) { os.Exit(sqlite.WithTemplate(m.Run)) }
+
 func (w *smWorld) dbDir() string { return filepath.Join(filepath.Dir(w.home), "db") }
 
 // boot opens the stores and builds a Scheduler over them, as a (re)started
 // daemon does: recover.Startup rebuilds the ledger and the leases are adopted.
 func (w *smWorld) boot() error {
 	ctx := context.Background()
-	stores, err := sqlite.Open(ctx, w.dbDir(), w.clk)
+	stores, err := sqlite.OpenTemplated(ctx, w.dbDir(), w.clk)
 	if err != nil {
 		return err
 	}

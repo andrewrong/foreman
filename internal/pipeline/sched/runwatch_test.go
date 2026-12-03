@@ -17,7 +17,7 @@ import (
 // workDB is a real work.db: the scheduler records the pid of a live session in it.
 func workDB(t *testing.T, clk clock.Clock) *sqlite.DB {
 	t.Helper()
-	stores, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "db"), clk)
+	stores, err := sqlite.OpenTemplated(context.Background(), filepath.Join(t.TempDir(), "db"), clk)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -66,7 +66,7 @@ func multiEnv(t *testing.T, projects ...Project) (*Scheduler, string) {
 func multiEnvMeters(t *testing.T, meters *meter.Store, projects ...Project) (*Scheduler, string) {
 	t.Helper()
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
-	stores, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "db"), clk)
+	stores, err := sqlite.OpenTemplated(context.Background(), filepath.Join(t.TempDir(), "db"), clk)
 	if err != nil {
 		t.Fatal(err)
 	}

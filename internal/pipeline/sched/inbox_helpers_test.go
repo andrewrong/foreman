@@ -63,7 +63,7 @@ type inboxEnv struct {
 func newInboxEnv(t *testing.T) *inboxEnv {
 	t.Helper()
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
-	stores, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "db"), clk)
+	stores, err := sqlite.OpenTemplated(context.Background(), filepath.Join(t.TempDir(), "db"), clk)
 	if err != nil {
 		t.Fatal(err)
 	}
