@@ -165,6 +165,7 @@ tests:
 - {"name":"test:config-defaults-generated","covers":["D-074"]}
 - {"name":"test:config-keys-match-schema","covers":["D-074"]}
 - {"name":"test:config-owner-keys-required","covers":["D-074"]}
+- {"name":"test:config-rejects-dispatchable-role-without-model","covers":["D-259"]}
 - {"name":"test:config-reload-applies-body-check","covers":["D-165"]}
 - {"name":"test:config-reload-applies-migration-dirs","covers":["D-235"]}
 - {"name":"test:config-reload-applies-project-key","covers":["D-161"]}
@@ -233,6 +234,7 @@ tests:
 - {"name":"test:fix-step-makes-requirement-multi-step","covers":["D-162"]}
 - {"name":"test:fix-step-merge-conflict-goes-to-coder","covers":["D-162"]}
 - {"name":"test:fix-step-skips-review-before-integrate-review","covers":["D-162"]}
+- {"name":"test:flow-roles-have-models","covers":["D-259"]}
 - {"name":"test:foreman-defect-holds-requirement","covers":["D-138","state-machine:H26","state-machine:S83"]}
 - {"name":"test:foreman-defect-recurs-after-resume","covers":["state-machine:H31"]}
 - {"name":"test:foreman-defect-result-validated","covers":["protocol-run:PF-RESULT"]}

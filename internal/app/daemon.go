@@ -21,6 +21,7 @@ import (
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/harness/claude"
+	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/secrets"
@@ -39,6 +40,13 @@ const modelTokenName = "claude.token"
 // daemon serves every project file of config/projects/ (D-100); none is
 // refused.
 func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, error) {
+	// A role the flow dispatches with a model must resolve to one, or the start
+	// is refused instead of the run failing at dispatch with "model required" (D-259).
+	for _, st := range blueprint.Stages() {
+		if st.Model && eff.Models()[st.Role] == "" {
+			return Config{}, fmt.Errorf("config/%s: role %q (stage %s) resolves to no model", schema.RolesFile, st.Role, st.Name)
+		}
+	}
 	names := make([]string, 0, len(eff.Projects))
 	for n := range eff.Projects {
 		names = append(names, n)

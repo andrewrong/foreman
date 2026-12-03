@@ -136,7 +136,9 @@ keys:
   - { key: role.coder.advisor,                        file: roles.toml,   type: bool,     default: "true",   source: "skills.yaml, D-044" }
   - { key: role.coder.advisor_model,                  file: roles.toml,   type: string,   default: "opus",   source: "skills.yaml, D-044" }
   - { key: role.coder.retry_upgrade_model,            file: roles.toml,   type: string,   default: "none",   source: "skills.yaml, D-053", note: "D-220：none = coder 重试不升级模型；填模型名则最后一次重试起改用该模型" }
-  - { key: role.reviewer.model,                       file: roles.toml,   type: string,   default: "opus",   source: "skills.yaml, D-040" }
+  - { key: role.author.model,                         file: roles.toml,   type: string,   default: "opus",   source: "D-259", note: "test_planning 的 author；与 reviewer 同为强模型" }
+  - { key: role.author.timeout,                       file: roles.toml,   type: duration, default: "60m",    source: "D-259", note: "author 与 coder 同样写代码并跑测试；live roles.toml 没有 author 段时仍可启动，owner 可在 [role.author] 覆盖" }
+  - { key: role.reviewer.model,                     file: roles.toml,   type: string,   default: "opus",   source: "skills.yaml, D-040" }
   - { key: role.rescuer.model,                        file: roles.toml,   type: string,   default: "opus",   source: "skills.yaml, D-053" }
   - { key: role.rescuer.advisor,                      file: roles.toml,   type: bool,     default: "true",   source: "skills.yaml, D-053" }
   - { key: role.rescuer.advisor_model,                file: roles.toml,   type: string,   default: "opus",   source: "skills.yaml, D-053" }
