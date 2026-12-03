@@ -3,6 +3,8 @@ package e2e
 import (
 	"context"
 	"database/sql"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -145,7 +147,7 @@ func blueprintWorld(t *testing.T) (*Fixture, *app.App, *clock.Fake) {
 }
 
 // driveBlueprint ticks until R-m1's machine is in want.
-func driveBlueprint(t *testing.T, a *app.App, clk *clock.Fake, max int, want string) {
+func driveBlueprint(t *testing.T, a *app.App, clk *clock.Fake, max int, want string, afterTick ...func()) {
 	t.Helper()
 	var st string
 	for tick := 1; tick <= max && st != want; tick++ {
@@ -154,10 +156,28 @@ func driveBlueprint(t *testing.T, a *app.App, clk *clock.Fake, max int, want str
 			t.Fatalf("tick %d: %v", tick, err)
 		}
 		a.Sched.WaitSessions()
+		for _, f := range afterTick {
+			f()
+		}
 		Query(t, a, `SELECT COALESCE(json_extract(bp, '$.state'), 'drafted') FROM requirements WHERE id = 'R-m1'`, &st)
 	}
 	if st != want {
-		t.Fatalf("blueprint state %q after %d ticks, want %s", st, max, want)
+		var bp string
+		Query(t, a, `SELECT bp FROM requirements WHERE id = 'R-m1'`, &bp)
+		t.Fatalf("blueprint state %q after %d ticks, want %s; bp=%s", st, max, want, bp)
+	}
+}
+
+// collectContexts is an afterTick hook that copies every run's context.md into
+// out before the run directory is removed (D-086).
+func collectContexts(f *Fixture, out map[string]string) func() {
+	return func() {
+		ms, _ := filepath.Glob(filepath.Join(f.Home, "runs", "*", "context.md"))
+		for _, m := range ms {
+			if b, err := os.ReadFile(m); err == nil {
+				out[filepath.Base(filepath.Dir(m))] = string(b)
+			}
+		}
 	}
 }
 

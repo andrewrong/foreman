@@ -2,44 +2,14 @@ package e2e
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/harness/scripted"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 )
-
-// driveCollecting is driveBlueprint that also copies every run's context.md out
-// before the run directory is removed.
-func driveCollecting(t *testing.T, f *Fixture, a *app.App, clk interface{ Advance(time.Duration) }, max int, want string, contexts map[string]string) {
-	t.Helper()
-	var st string
-	for tick := 1; tick <= max && st != want; tick++ {
-		clk.Advance(5 * time.Second)
-		if _, err := a.Sched.Tick(context.Background()); err != nil {
-			t.Fatalf("tick %d: %v", tick, err)
-		}
-		a.Sched.WaitSessions()
-		ms, _ := filepath.Glob(filepath.Join(f.Home, "runs", "*", "context.md"))
-		for _, m := range ms {
-			if b, err := os.ReadFile(m); err == nil {
-				contexts[filepath.Base(filepath.Dir(m))] = string(b)
-			}
-		}
-		Query(t, a, `SELECT COALESCE(json_extract(bp, '$.state'), 'drafted') FROM requirements WHERE id = 'R-m1'`, &st)
-	}
-	if st != want {
-		var bp string
-		Query(t, a, `SELECT bp FROM requirements WHERE id = 'R-m1'`, &bp)
-		t.Fatalf("blueprint state %q after %d ticks, want %s; bp=%s", st, max, want, bp)
-	}
-}
 
 // test:blueprint-plan-stage-runs-author (D-247): a requirement whose plan is
 // pending runs the author first, in its own session; the program checks the
@@ -49,9 +19,9 @@ func TestBlueprintPlanStageRunsAuthor(t *testing.T) {
 	q := NewScriptQueue(t)
 	q.Push(api.RoleAuthor, AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst}))
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo}))
-	f, a, clk, _ := worldWith(t, q, 0)
+	_, a, clk, _ := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)
-	driveCollecting(t, f, a, clk, 200, "done", map[string]string{})
+	driveBlueprint(t, a, clk, 200, "done")
 	var roles string
 	Query(t, a, `SELECT group_concat(role, ' ') FROM (SELECT role FROM runs WHERE req_id = 'R-m1' AND status = 'ended' AND step_id IS NULL ORDER BY length(id), id)`, &roles)
 	if !strings.HasPrefix(roles, "author coder check") {
@@ -77,7 +47,7 @@ func TestBlueprintCoderGetsTestPlan(t *testing.T) {
 	f, a, clk, _ := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)
 	contexts := map[string]string{}
-	driveCollecting(t, f, a, clk, 200, "done", contexts)
+	driveBlueprint(t, a, clk, 200, "done", collectContexts(f, contexts))
 
 	var coder string
 	Query(t, a, `SELECT id FROM runs WHERE req_id = 'R-m1' AND role = 'coder' ORDER BY length(id), id LIMIT 1`, &coder)
@@ -109,7 +79,7 @@ func TestBlueprintPlanFeedbackSameSession(t *testing.T) {
 	f, a, clk, _ := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)
 	contexts := map[string]string{}
-	driveCollecting(t, f, a, clk, 200, "done", contexts)
+	driveBlueprint(t, a, clk, 200, "done", collectContexts(f, contexts))
 
 	var second string
 	Query(t, a, `SELECT id FROM runs WHERE req_id = 'R-m1' AND role = 'author' ORDER BY length(id) DESC, id DESC LIMIT 1`, &second)
@@ -138,9 +108,9 @@ func TestBlueprintPlanOverCapAsksOwner(t *testing.T) {
 		s.NeedResume = i > 0 // later rounds go back to the same author session
 		q.Push(api.RoleAuthor, s)
 	}
-	f, a, clk, _ := worldWith(t, q, 0)
+	_, a, clk, _ := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)
-	driveCollecting(t, f, a, clk, 200, "handed_off", map[string]string{})
+	driveBlueprint(t, a, clk, 200, "handed_off")
 	var text string
 	Query(t, a, `SELECT message FROM notify_queue WHERE req_id = 'R-m1' AND kind = 'handoff'`, &text)
 	if !strings.Contains(text, "sum.go") || !strings.Contains(text, "test files") {
@@ -165,9 +135,9 @@ func TestBlueprintPlanRetryReentersPlan(t *testing.T) {
 	fix.NeedResume = true
 	q.Push(api.RoleAuthor, fix)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo}))
-	f, a, clk, _ := worldWith(t, q, 0)
+	_, a, clk, _ := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)
-	driveCollecting(t, f, a, clk, 200, "handed_off", map[string]string{})
+	driveBlueprint(t, a, clk, 200, "handed_off")
 	if q.Launch[api.RoleCoder] != 0 {
 		t.Fatalf("%d coder launches before the retry, want 0", q.Launch[api.RoleCoder])
 	}
@@ -183,7 +153,7 @@ func TestBlueprintPlanRetryReentersPlan(t *testing.T) {
 	if got := bpField(t, a, "$.next_session"); got != "plan" {
 		t.Errorf("next_session %q after the retry, want plan", got)
 	}
-	driveCollecting(t, f, a, clk, 200, "done", map[string]string{})
+	driveBlueprint(t, a, clk, 200, "done")
 	if q.Launch[api.RoleAuthor] != 4 {
 		t.Errorf("%d author launches, want 4 (the retry re-entered the plan stage)", q.Launch[api.RoleAuthor])
 	}
