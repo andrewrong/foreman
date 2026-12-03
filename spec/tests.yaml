@@ -23,6 +23,8 @@ tests:
 - {"name":"test:abnormal-usage-alerts-owner","covers":["D-120"]}
 - {"name":"test:acceptance-executed-in-check","covers":["D-055","D-238"]}
 - {"name":"test:acceptance-handed-to-check-in-both-flows","covers":["D-238"]}
+- {"name":"test:acceptance-run-names-must-run","covers":["D-272"]}
+- {"name":"test:acceptance-run-names-parse","covers":["D-272"]}
 - {"name":"test:accepted-draft-leaves-no-pending-row","covers":["D-234"]}
 - {"name":"test:add-dependency-in-srt","covers":["D-178"]}
 - {"name":"test:adopted-warm-cache-without-record-is-extended-in-place","covers":["D-178"]}
@@ -35,6 +37,7 @@ tests:
 - {"name":"test:backup-rotation","covers":["D-047"]}
 - {"name":"test:base-conflict-names-files","covers":["D-154"]}
 - {"name":"test:base-merged-into-step-head","covers":["D-154"]}
+- {"name":"test:blueprint-acceptance-missing-test-reaches-coder","covers":["D-272"]}
 - {"name":"test:blueprint-access-answer-takes-effect","covers":["D-230"]}
 - {"name":"test:blueprint-ask-reminder-fires","covers":["D-265"]}
 - {"name":"test:blueprint-ask-reminder-interval-is-live","covers":["D-265"]}

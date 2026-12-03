@@ -188,6 +188,9 @@ type l0Job struct {
 	Persistent bool
 	// Nice runs every command at low priority.
 	Nice bool
+	// Log, if set, receives the raw output of the commands when runL0 returns
+	// (acceptance reads the tests that ran from it, D-272).
+	Log *string
 	// Failed, if set, receives the argv of the command that failed.
 	Failed *[]string
 	// Failures, if set, receives the failing tests parsed from a failing go
@@ -277,6 +280,9 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		defer launch.PruneWarmCopies(pol)
 	}
 	var log bytes.Buffer
+	if r.Log != nil {
+		defer func() { *r.Log = log.String() }()
+	}
 	// D-108: the log is also written to the Run directory, so a failed Run's
 	// evidence can be kept. It is redacted like the log tail (C-09).
 	defer func() {

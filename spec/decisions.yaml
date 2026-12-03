@@ -1732,3 +1732,11 @@ decisions:
     enforced_by: "test:blueprint-handoff-first-send-carries-buttons；test:blueprint-handoff-text-is-chinese；test:blueprint-handoff-reminder-clock-starts-at-send；test:blueprint-handoff-notice-not-lost-or-doubled-by-restart；test:blueprint-handoff-without-ask-stays-plain；test:blueprint-handoff-permanent-failure-still-gets-reminder-with-buttons"
     status: active
     # end D-271
+
+  - id: D-272
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 批准的任务 274；事因：三个 optdesk 需求（编号 70、77、78）的验收项写成 `go test ./pkg/... -run TestFooBar`，coder 的测试起了别的名字，go 打印 no tests to run 并以 0 退出，D-238 的验收检查通过，PR 合并后命名的测试并不存在（分别缺 11、5、5 个））D-272 补充 D-238（只在文本里引用）。check 阶段执行 verify=command 验收项时，若命令含 `go test ... -run <pattern>`（可在 && ; | 连接的多段里，-run X 与 -run=X 两种写法），除退出码外还要求 pattern 里的每个名字至少在某个 package 里真的运行过：名字取 pattern 顶层 `|` 的各支（去掉 ^ $ 锚点与外层括号分组，/ 之后的子测试部分不计），每支按正则与日志里运行过的顶层测试名匹配。机制：程序把命令里的 `go test` 改为 `go test -v` 执行，读输出里的 `=== RUN`（命令自带 -json 时读 run 事件）取实际运行的顶层测试，不手写 go test 输出的其他解析。有名字未运行时该项失败，仍是 acceptance-<id> 失败，日志尾部写明 “exit 0, but these tests named by -run did not run in any package: <名字列表>”，coder 的修复轮像对待其他 check 失败一样收到这段文字（Previous failure）。没有 -run 的命令、非 go test 的命令不受影响。pytest -k 与 node 用例名：pytest 在无用例时退出码 5，验收包装 `exit $c` 已使其失败，不另处理；node 不处理。未覆盖：-run 的值含 shell 变量或命令替换时按字面处理；子测试名不检查。"
+    amends: D-238
+    enforced_by: "test:acceptance-run-names-must-run；test:acceptance-run-names-parse；test:blueprint-acceptance-missing-test-reaches-coder"
+    status: active
+    # end D-272

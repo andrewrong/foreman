@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -26,12 +27,24 @@ func runAcceptance(ctx context.Context, env Env, j l0Job, items []AcceptanceItem
 	var note []string
 	for _, it := range items {
 		aj := j
-		aj.Commands = [][]string{{"sh", "-c", acceptanceWrap, "acceptance", it.Command}}
+		cmd, log := it.Command, ""
+		if len(runNames(cmd)) > 0 { // D-272: read which tests the -run pattern really ran
+			cmd, aj.Log = withVerboseTests(cmd), &log
+		}
+		aj.Commands = [][]string{{"sh", "-c", acceptanceWrap, "acceptance", cmd}}
 		aj.Profiles, aj.Override, aj.Route, aj.Failures, aj.Failed = nil, nil, nil, nil, nil
 		aj.Nice = false // a command that cannot start is the item's failure, not the environment's
 		ev, err := runL0(ctx, env, aj)
 		if err != nil || ev.Name != model.EventCheckFail {
 			if err == nil && ev.Name == model.EventCheckPass {
+				if miss := missingTests(it.Command, log); len(miss) > 0 {
+					ev.Name = model.EventCheckFail
+					ev.FailingTests = []string{"acceptance-" + it.ID}
+					ev.LogTail = logTail(fmt.Sprintf("acceptance %s failed: %s\nexit 0, but these tests named by -run did not run in any package: %s\n"+
+						"A -run pattern that matches no test passes vacuously. Write tests with exactly these names (or fix the acceptance pattern).\n%s",
+						it.ID, it.Command, strings.Join(miss, ", "), privguard.Redact(log)))
+					return ev, nil
+				}
 				note = append(note, it.ID+" pass (exit 0)")
 				continue
 			}
