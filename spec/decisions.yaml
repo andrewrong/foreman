@@ -1515,3 +1515,10 @@ decisions:
     enforced_by: "test:accepted-draft-leaves-no-pending-row"
     status: active
     # end D-234
+
+  - id: D-235
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 要求；事因：四个小缺口）D-235 补充 D-137 ④（PR 正文随提交更新）。① 正文先于推送：需求分支有变化且已知有一个打开的 PR 时，integrate 在推送之前先按 D-137 重新生成正文（含 pr.body_must_match 与 pr.body_check），与 GitHub 上的正文不同就先更新，再推送，所以推送触发的 CI 与评审者读到的是新正文；正文无法生成或更新时（隐私、must_match、body_check 失败、GitHub 出错）不在此处处理，推送之后的原路径照旧报告或重试。"
+    enforced_by: "test:pr-body-updated-before-push"
+    status: active
+    # end D-235

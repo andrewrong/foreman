@@ -201,6 +201,7 @@ func publish(ctx context.Context, env Env, r Request, head string) (string, *mod
 		}
 		head = tip
 	}
+	updateBodyBeforePush(ctx, env, r, head) // the new body first, then the push that triggers CI
 	return pushBranch(ctx, env, r, head)
 }
 

@@ -108,3 +108,29 @@ func TestPrBodyUpdatedOnOpenPr(t *testing.T) {
 		t.Fatalf("a non-matching body must fail without an update: %+v err %v patches %d", res, err, patches())
 	}
 }
+
+// test:pr-body-updated-before-push: a changed requirement branch with an open
+// PR gets its new body before the push, so CI started by the push reads it.
+func TestPrBodyUpdatedBeforePush(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	if res, err := Run(ctx, w.env, w.bodyReq()); err != nil || res.PR != 7 {
+		t.Fatalf("create: %+v err %v", res, err)
+	}
+	pushed, err := w.git.Line(ctx, w.remote, "rev-parse", "refs/heads/foreman/r1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.stepWithTrailer("S2", "c.txt", "retire\n\nPR-Body: Contracts: held v1 retired")
+	req := w.bodyReq()
+	req.PR, req.PushedHead = 7, pushed
+	if res, err := Run(ctx, w.env, req); err != nil || res.Event != nil || !res.Pushed {
+		t.Fatalf("update: %+v err %v", res, err)
+	}
+	if !strings.Contains(w.gh.pr.Body, "held v1 retired") {
+		t.Fatalf("body not updated: %q", w.gh.pr.Body)
+	}
+	if w.gh.patchSawRemote != pushed {
+		t.Errorf("the body was edited after the push: remote tip %q at PATCH, want the old tip %q", w.gh.patchSawRemote, pushed)
+	}
+}

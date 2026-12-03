@@ -41,6 +41,8 @@ type fakeGitHub struct {
 	baseRun     *ops.Run
 	baseChecks  []ops.CheckRun
 	createdBody string // body of the last POST pulls
+	// patchSawRemote is the remote tip of foreman/r1 when the last PATCH of the PR arrived.
+	patchSawRemote string
 }
 
 func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -75,6 +77,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		f.pr.Body = in.Body
+		f.patchSawRemote = f.headOf("foreman/r1")
 		out(f.pr)
 	case "GET /repos/acme/widgets/pulls/7":
 		out(f.pr)
