@@ -1584,3 +1584,15 @@ decisions:
     enforced_by: "test:result-author-test-plan；test:author-run-has-result-check-hook；test:prepare-injects-skills；test:session-request-carries-role-skills；test:skill-bodies-match-registry；test:blueprint-runs-carry-skills"
     status: active
     # end D-245
+  - id: D-246
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 定的架构：流水线是有序的 stage 列表；事因：每加一个阶段都要手写一整组 ok、失败、上限、重试转移行，行 ID 随插入位置漂移）D-246 补充 D-223（只在文本里引用，不写 amends：F8），不改行为。① blueprint.Stages() 是 coding、checking、reviewing、ci_wait、merging 的有序列表，每个定义（Stage[I,O]，注册时擦除类型）写明：Name、Role、Model（启动前查成本）、Queued（经调度进入）、SessionKey（重试续哪条会话线）、Mode（进入该排队阶段时 next_session 的值）、CounterKey（自己的计数器，空则共用 repair_rounds）、Enter 效果、Ok/Fail/Counted 边、Rejects（非线性边：事件名到目标阶段，写明反馈写给哪个阶段的会话、是否重置目标阶段计数器）、Run 与 Verify（Verify 返回结构化的 Failure：闸门、签名、日志、条目，而不是 bool 加字符串）。② 通用转移只在生成器 rows() 里写一次：ok 到列表中的下一个阶段（下一阶段启动模型会话时先查成本，超额进 hold_cost）；失败回同一阶段并带原文，重复签名或到上限转 handed_off；带计数器的边在上限内走给定动作，到上限转 handed_off；Rejects 排序后生成。③ 行 ID 确定：<阶段>.<事件>.<序号>，插入阶段不移动其他行；spec 与测试已引用的 ID（B20..B57 中生成的行）由 legacyIDs 映射保留。④ 不符合阶段模式的行（起草、派发、等待、各 hold、max_turns、评审 bad_result、ci_wait 与 merging 的转移、owner 命令，含 B99 与 B101）写在 exceptionRows() 里，一处列全。⑤ state-machine.yaml 仍手写，不改；TestBlueprintSpecTableConsistent 改为按 ID 比对（不再依赖顺序），生成的行与 yaml 逐行一致由 TestStageRowsEqualSpecRows 保证。⑥ 本决定不含 test_planning 阶段本身（author 写红测试、程序验红、仅改测试检查、2 轮上限、coder 异议回该阶段），那是在这个列表上加一个定义，另行决定。" 
+    enforced_by: "test:stage-rows-equal-spec-rows；test:stage-table-has-no-duplicate-rows；test:stage-insert-keeps-row-ids；test:stage-reject-edge-routes-to-target-session"
+    status: active
+    # end D-246
+  - id: D-251
+    date: 2026-12-03
+    statement: "（线上故障，owner 要求立即修；事因：R-optdesk-78 的 coder 触顶 60 轮，会话事件 max_turns_reached）D-251 补充 D-223 与 D-230（只在文本里引用，不写 amends：F8）。① max_turns 的判定：claude -p 触顶时以非零码退出且没有 result.json，session 把它归为 infra，bpexec 只在 bad_result 时按轮数改判，于是被当作 infra 退避。现在 coding 阶段的 bad_result 与 infra 事件，只要本段轮数（Usage.Turns）达到 MaxTurns，都改判为 max_turns（B25/B26，续同一会话线）。② due_at 被抹掉：fx.AddCost 在 lifecycle 设好 bp.due_at 的同一事务里，经 fx.save 用不含 due_at 的结构整体重写 bp，成本大于 0 时等待期限丢失，infra/access 等待永不恢复。现在 save 对记账类写入（AddCost）保留已有的 due_at，转移类写入（Apply）仍整体重写（新状态由 setDue 重新设置）。已核对 applyTx 与 bpexec 其余写 bp 的位置：setDue 与 handlerError 都是 json_set 局部更新，不会覆盖其它字段。未覆盖：真实 claude 触顶时的退出码与用量行（用脚本化会话模拟）。"
+    enforced_by: "test:blueprint-max-turns-non-zero-exit-is-max-turns；test:blueprint-infra-wait-with-cost-resumes"
+    status: active
+    # end D-251

@@ -72,11 +72,13 @@ tests:
 - {"name":"test:blueprint-hold-review-continue-restarts-reviewer","covers":["D-228"]}
 - {"name":"test:blueprint-infra-backoff-then-handoff","covers":["D-223"]}
 - {"name":"test:blueprint-infra-resume-rechecks-cost","covers":["D-228"]}
+- {"name":"test:blueprint-infra-wait-with-cost-resumes","covers":["D-251"]}
 - {"name":"test:blueprint-invalid-draft-rejected-inbox","covers":["D-223"]}
 - {"name":"test:blueprint-invalid-draft-rejected-telegram","covers":["D-223"]}
 - {"name":"test:blueprint-invariants-hold-after-every-transition","covers":["D-223"]}
 - {"name":"test:blueprint-legacy-drains-alongside-new","covers":["D-223","D-226"]}
 - {"name":"test:blueprint-lost-transcript-starts-fresh","covers":["D-232"]}
+- {"name":"test:blueprint-max-turns-non-zero-exit-is-max-turns","covers":["D-251"]}
 - {"name":"test:blueprint-max-turns-resumes-session","covers":["D-230","protocol-run:PF-CTX"]}
 - {"name":"test:blueprint-no-cycle-without-counter","covers":["D-223"]}
 - {"name":"test:blueprint-no-planner-or-rescuer-sessions","covers":["D-223"]}
@@ -600,6 +602,10 @@ tests:
 - {"name":"test:skill-bodies-match-registry","covers":["D-245"]}
 - {"name":"test:skills-injected-by-role","covers":["D-059"]}
 - {"name":"test:spec-validate-requirement","covers":["D-003","D-070"]}
+- {"name":"test:stage-insert-keeps-row-ids","covers":["D-246"]}
+- {"name":"test:stage-reject-edge-routes-to-target-session","covers":["D-246"]}
+- {"name":"test:stage-rows-equal-spec-rows","covers":["D-246"]}
+- {"name":"test:stage-table-has-no-duplicate-rows","covers":["D-246"]}
 - {"name":"test:stale-farm-link-removal-leaves-target-alone","covers":["D-178"]}
 - {"name":"test:stalled-planner-run-alerts-once","covers":["D-172"]}
 - {"name":"test:stalled-requirement-alerts-once","covers":["D-172"]}

@@ -341,9 +341,10 @@ func (e *Exec) eventOf(state, runDir string, ev model.Event) (blueprint.Event, b
 	if b.Name == "coder_ok" {
 		b.L0Failed, b.Waiver = l0Facts(runDir)
 	}
-	// A coder that ran out of turns leaves no result: the legacy path reports it
-	// as bad_result, its turns (from Usage) tell the two apart.
-	if state == blueprint.Coding && ev.Name == model.EventBadResult && e.MaxTurns > 0 && ev.Usage.Turns >= e.MaxTurns {
+	// A coder that ran out of turns leaves no result: a clean exit reads as
+	// bad_result, a non-zero one (claude -p on error_max_turns) as infra; its
+	// turns (from Usage) tell them from the real thing (D-251).
+	if state == blueprint.Coding && (ev.Name == model.EventBadResult || ev.Name == model.EventInfra) && e.MaxTurns > 0 && ev.Usage.Turns >= e.MaxTurns {
 		b.Name = "max_turns"
 	}
 	return b, true

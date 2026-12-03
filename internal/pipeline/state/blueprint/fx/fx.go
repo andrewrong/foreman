@@ -46,12 +46,21 @@ func Load(ctx context.Context, tx *sql.Tx, reqID string) (blueprint.Machine, err
 	return m, nil
 }
 
-func save(ctx context.Context, tx *sql.Tx, reqID string, m blueprint.Machine) error {
+// save writes the machine. bp.due_at is not a machine field (lifecycle's setDue
+// owns it): a transition (keepDue false) starts a new state and so clears it, a
+// bookkeeping write such as AddCost (keepDue) must not drop the wait bound that
+// the same transaction's transition just set (D-251).
+func save(ctx context.Context, tx *sql.Tx, reqID string, m blueprint.Machine, keepDue bool) error {
 	b, err := json.Marshal(m)
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE requirements SET bp = ? WHERE id = ? AND flow = 'blueprint'`, string(b), reqID)
+	q := `UPDATE requirements SET bp = ? WHERE id = ? AND flow = 'blueprint'`
+	if keepDue {
+		q = `UPDATE requirements SET bp = CASE WHEN json_type(bp, '$.due_at') IS NULL THEN json(?1)
+			ELSE json_set(?1, '$.due_at', json_extract(bp, '$.due_at')) END WHERE id = ?2 AND flow = 'blueprint'`
+	}
+	_, err = tx.ExecContext(ctx, q, string(b), reqID)
 	return err
 }
 
@@ -70,7 +79,7 @@ func Apply(ctx context.Context, tx *sql.Tx, reqID string, ev blueprint.Event) (b
 	if err := blueprint.CheckInvariants(m, out); err != nil {
 		return blueprint.Outcome{}, err
 	}
-	if err := save(ctx, tx, reqID, out.Machine); err != nil {
+	if err := save(ctx, tx, reqID, out.Machine, false); err != nil {
 		return blueprint.Outcome{}, err
 	}
 	return out, nil
