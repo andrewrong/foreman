@@ -97,7 +97,11 @@ func (s *Scheduler) runPlan(ctx context.Context, st stepRow, req reqRow, run run
 	if p.Author == nil {
 		return fail(errors.New("no author stage configured for the test plan"))
 	}
-	return session(s.driveSession(ctx, p.Author, job))
+	ev, done, err := s.driveSession(ctx, p.Author, job)
+	if err == nil && done {
+		err = s.keepTestPlan(ctx, req.ID, job.RunDir)
+	}
+	return session(ev, done, err)
 }
 
 // bpActive adds to active the pseudo steps of the blueprint requirements in a state

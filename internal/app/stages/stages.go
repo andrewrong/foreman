@@ -160,6 +160,13 @@ func briefInput(b sched.Brief) ctxmd.Input {
 	for _, a := range b.Attempts {
 		in.Attempts = append(in.Attempts, ctxmd.Attempt(a))
 	}
+	for _, it := range b.TestPlan {
+		pi := ctxmd.PlanItem{Item: it.Item}
+		for _, t := range it.Tests {
+			pi.Tests = append(pi.Tests, ctxmd.PlanTest(t))
+		}
+		in.TestPlan = append(in.TestPlan, pi)
+	}
 	if b.LastFailure != nil {
 		in.LastFailure = &ctxmd.Failure{FailingTests: b.LastFailure.FailingTests, LogTail: modernConflictTail(b.LastFailure.LogTail), Repeats: b.LastFailure.Repeats}
 	}

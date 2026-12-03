@@ -59,6 +59,28 @@ func TestContextRendersPreviousFailureTailCut(t *testing.T) {
 	}
 }
 
+// The coder is told which tests the author already committed, per checklist
+// item with their files and what they assert, and that they are not its to
+// change; the reviewer's reduced form has none of it (D-247).
+func TestContextRendersTestPlan(t *testing.T) {
+	in := sample()
+	in.TestPlan = []PlanItem{{Item: "A1", Tests: []PlanTest{{Name: "TestSum", File: "sum_test.go", Asserts: "Sum(1, 2) returns 3"}}}}
+	_, sec, found := strings.Cut(Render(in), "## Test plan")
+	if !found {
+		t.Fatalf("no Test plan section:\n%s", Render(in))
+	}
+	sec, _, _ = strings.Cut(sec, "\n## ")
+	for _, want := range []string{"A1", "TestSum", "sum_test.go", "Sum(1, 2) returns 3", "do not modify"} {
+		if !strings.Contains(sec, want) {
+			t.Errorf("Test plan section lacks %q:\n%s", want, sec)
+		}
+	}
+	in.Role = "reviewer"
+	if strings.Contains(Render(in), "Test plan") || strings.Contains(Render(in), "TestSum") {
+		t.Errorf("the reviewer's context carries the test plan:\n%s", Render(in))
+	}
+}
+
 func TestContextReviewerOmitsCoderMaterial(t *testing.T) {
 	in := sample()
 	in.Role = "reviewer"

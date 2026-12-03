@@ -235,7 +235,7 @@ func TestBlueprintCrashAfterDispatchApplyFailure(t *testing.T) {
 	_, a, clk, cfg := worldTuned(t, q, func(c *app.Config) {})
 	insertBlueprintReq(t, a)
 	driveBlueprint(t, a, clk, 10, "queued")
-	failTransition(t, a, "coding")
+	failTransition(t, a, "test_planning") // the first dispatch goes to the plan stage (D-247)
 	if err := bpTick(t, a, clk, true); err == nil || !strings.Contains(err.Error(), "daemon died here") {
 		t.Fatalf("tick error %v, want the aborted dispatch", err)
 	}

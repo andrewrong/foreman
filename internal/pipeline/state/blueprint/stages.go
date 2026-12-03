@@ -63,7 +63,7 @@ func generatedRows() []Row {
 // special case in one place.
 func exceptionRows() []Row {
 	return []Row{
-		r("B01", "drafted", "draft_valid", nil, Queued, "create_requirement(flow=blueprint)", "create_branch", "set:next_session=initial"),
+		r("B01", "drafted", "draft_valid", nil, Queued, "create_requirement(flow=blueprint)", "create_branch", "set:plan=pending", "set:next_session=plan"),
 		r("B02", "drafted", "draft_invalid", nil, Rejected, "notify_reject_once"),
 		r("B03", "queued", "dispatch", G{"cost": "over"}, HoldCost, "req_hold:owner:cost", "record_resume_stage", "create_owner_ask"),
 		r("B04", "queued", "dispatch", G{"cost": "ok", "deps": "pending"}, Waiting, "set:reason=deps", "set:resume_stage=queued"),

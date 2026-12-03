@@ -449,7 +449,7 @@ blueprint:
     hold_*、handed_off: "H17 提醒一次后保持，直到 owner 回答（有界的等待说明，C-02）"
   table:
     # ---- 草稿 ----
-    - { id: B01, from: [drafted], event: draft_valid,   to: queued,   effects: [create_requirement(flow=blueprint), create_branch, "set:next_session=initial"] }
+    - { id: B01, from: [drafted], event: draft_valid,   to: queued,   effects: [create_requirement(flow=blueprint), create_branch, "set:plan=pending", "set:next_session=plan"], note: "D-247：每个需求先进 plan_tests（author 写测试计划与红测试），再派 coder" }
     - { id: B02, from: [drafted], event: draft_invalid, to: rejected, effects: [notify_reject_once], note: "不建需求行、不起 planner；短理由（第一条原因 + 总数）送 owner（D-209 一次）；inbox 草稿移 inbox/rejected/ 并写 .err.txt（D-092）" }
     # ---- 派发（守卫优先级 cost > deps > lease）----
     - { id: B03, from: [queued], event: dispatch, guard: { cost: over },                                   to: hold_cost, effects: ["req_hold:owner:cost", record_resume_stage, create_owner_ask] }

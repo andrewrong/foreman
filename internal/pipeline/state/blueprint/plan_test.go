@@ -44,6 +44,20 @@ func TestPlanDispatchStartsAuthor(t *testing.T) {
 	}
 }
 
+// A valid draft enters the plan stage: the requirement is queued with its plan
+// pending, so the first dispatch runs the author and not the coder (D-247).
+func TestDraftValidStartsPlanStage(t *testing.T) {
+	t.Parallel()
+	out := mustDecide(t, New(), Event{Name: "draft_valid", Branch: "foreman/R-1"})
+	if out.To != Queued || out.Machine.Plan != "pending" || out.Machine.NextSession != "plan" {
+		t.Fatalf("to %s plan %q next %q, want queued pending plan", out.To, out.Machine.Plan, out.Machine.NextSession)
+	}
+	d := mustDecide(t, out.Machine, dispatchEv("R-1-a1"))
+	if d.To != TestPlanning || !slices.Contains(d.Effects, "create_run:author") {
+		t.Errorf("first dispatch: to %s effects %v, want test_planning with create_run:author", d.To, d.Effects)
+	}
+}
+
 // A requirement without a plan flag (one that started before the stage existed)
 // still goes straight to the coder.
 func TestPlanAbsentDispatchesCoder(t *testing.T) {

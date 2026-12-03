@@ -99,7 +99,7 @@ func TestBlueprintRestartKeepsLeaseAndSession(t *testing.T) {
 	q.Push(api.RoleCoder, resumed(CoderCommits("implement Sum", OkFiles())))
 	_, a, clk, cfg := worldWith(t, q, 50)
 	insertBlueprintReq(t, a)
-	for i := 0; i < 10 && bpField(t, a, "$.state") != "coding"; i++ {
+	for i := 0; i < 40 && bpField(t, a, "$.state") != "coding"; i++ { // the plan stage runs first (D-247)
 		clk.Advance(5 * time.Second)
 		if _, err := a.Sched.Tick(context.Background()); err != nil {
 			t.Fatal(err)
@@ -177,7 +177,7 @@ func TestBlueprintHandlerErrorsBecomeInfra(t *testing.T) {
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
 	f, a, clk, _ := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)
-	driveBlueprint(t, a, clk, 10, "coding")
+	driveBlueprint(t, a, clk, 10, "test_planning") // the first stage prepares the session repo from the remote (D-247)
 	gone := f.Remote + ".away"
 	if err := os.Rename(f.Remote, gone); err != nil { // the workspace cannot be prepared
 		t.Fatal(err)
@@ -185,8 +185,8 @@ func TestBlueprintHandlerErrorsBecomeInfra(t *testing.T) {
 	for i, want := range []string{"1", "2"} {
 		clk.Advance(5 * time.Second)
 		_, _ = a.Sched.Tick(context.Background())
-		if st, errs := bpField(t, a, "$.state"), bpField(t, a, "$.errs"); st != "coding" || errs != want {
-			t.Fatalf("after failing tick %d: state %s errs %s, want coding %s", i+1, st, errs, want)
+		if st, errs := bpField(t, a, "$.state"), bpField(t, a, "$.errs"); st != "test_planning" || errs != want {
+			t.Fatalf("after failing tick %d: state %s errs %s, want test_planning %s", i+1, st, errs, want)
 		}
 	}
 	clk.Advance(5 * time.Second)

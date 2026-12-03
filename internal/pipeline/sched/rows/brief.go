@@ -59,6 +59,19 @@ type FindingLine struct{ ID, Severity, Location, Problem, CloseWhen string }
 // Attempt is an earlier coder Run of a step: how it ended and what it wrote.
 type Attempt struct{ Outcome, Note string }
 
+// PlanItem is the author's tests for one checklist item (D-247).
+type PlanItem struct {
+	Item  string     `json:"item"`
+	Tests []PlanTest `json:"tests"`
+}
+
+// PlanTest is one committed test: its name, its file and what it asserts.
+type PlanTest struct {
+	Name    string `json:"name"`
+	File    string `json:"file"`
+	Asserts string `json:"asserts"`
+}
+
 // Brief is what a session is told, gathered from the database (protocol-run
 // PF-CTX); the stage renders it.
 type Brief struct {
@@ -81,8 +94,9 @@ type Brief struct {
 	Omitted      []OmittedFile
 	DiffBytes    int
 	Range        string
-	Guidance     string // coder only: the rescuer guidance injected into the step (inject_guidance)
-	Hint         string // both roles: the previous Run of the step went silent and was ended (D-141 2)
+	TestPlan     []PlanItem // coder only: the author's committed tests per checklist item (D-247)
+	Guidance     string     // coder only: the rescuer guidance injected into the step (inject_guidance)
+	Hint         string     // both roles: the previous Run of the step went silent and was ended (D-141 2)
 }
 
 // ChecksText says what the program already proved (a review runs only after
