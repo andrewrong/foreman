@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -46,8 +47,9 @@ type harnessNoter struct {
 	toolchain  launch.ToolchainSource
 	halted     func() bool
 	clk        clock.Clock
-	logf       func(format string, args ...any)
-	dir        string // parent of the per-call run directories
+	logf       func(format string, args ...any) // WARN
+	log        *slog.Logger                     // INFO for normal events; may be nil
+	dir        string                           // parent of the per-call run directories
 	project    string
 	model      string
 	seq        atomic.Int64
@@ -60,7 +62,7 @@ func (a *App) newHarnessNoter(cfg Config, sh shared, in policy.Inputs) *harnessN
 		model = noterDefaultModel
 	}
 	return &harnessNoter{launcher: sh.launcher, newAdapter: sh.newAdapter, runExtra: sh.runExtra, gate: a.Gate, policy: in,
-		toolchain: cfg.Toolchain, halted: a.holdSessions(cfg), clk: cfg.Clock, logf: cfg.Logf,
+		toolchain: cfg.Toolchain, halted: a.holdSessions(cfg), clk: cfg.Clock, logf: cfg.Logf, log: cfg.Log,
 		dir: filepath.Join(cfg.Home, "noter"), project: cfg.Project, model: model}
 }
 
@@ -110,8 +112,8 @@ func (n *harnessNoter) session(ctx context.Context, lease *gate.Lease, kind stri
 		return "", err
 	}
 	raw, ev := env.CollectRaw(req, &res.Exit, false, noterFile)
-	if ev.Usage.Known && n.logf != nil {
-		n.logf("run notes: %s over %d records cost $%.4f", kind, len(facts), ev.Usage.CostUSD)
+	if ev.Usage.Known {
+		n.noteCost(kind, len(facts), ev.Usage.CostUSD)
 	}
 	if raw == nil {
 		return "", fmt.Errorf("the noter session left no note: %s", ev.Detail)
@@ -124,6 +126,18 @@ func (n *harnessNoter) session(ctx context.Context, lease *gate.Lease, kind stri
 		return "", errors.New("the noter session wrote an empty note")
 	}
 	return text, nil
+}
+
+// noteCost logs the cost of one noter session. It is a normal event (D-257),
+// so it goes to INFO; logf is WARN-only and is kept for the no-logger case.
+func (n *harnessNoter) noteCost(kind string, records int, costUSD float64) {
+	msg := fmt.Sprintf("run notes: %s over %d records cost $%.4f", kind, records, costUSD)
+	switch {
+	case n.log != nil:
+		n.log.Info(msg)
+	case n.logf != nil:
+		n.logf("%s", msg)
+	}
 }
 
 // noterContext is context.md: the anomaly kind and the numbers of the flagged

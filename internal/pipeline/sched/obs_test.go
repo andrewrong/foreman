@@ -58,4 +58,8 @@ func TestTransitionLogsRunAttributes(t *testing.T) {
 	if runEnd["outcome"] != "infra" || runEnd["detail"] != "boom" || runEnd["run"] != "u1" || runEnd["req"] != "R-p-1" {
 		t.Errorf("run end record = %v", runEnd)
 	}
+	s.logRunEnd("u2", model.Event{Name: model.EventReviewChanges}) // D-257: normal reviewer outcome, INFO
+	if !strings.Contains(buf.String(), `"level":"INFO","msg":"run end: u2 review_changes"`) {
+		t.Errorf("review_changes run end: %s", buf.String())
+	}
 }
