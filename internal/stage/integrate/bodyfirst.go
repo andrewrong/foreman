@@ -15,11 +15,11 @@ func updateBodyBeforePush(ctx context.Context, env Env, r Request, head string) 
 	if r.PR <= 0 {
 		return
 	}
-	lines, err := env.Integ.PRBodyLines(ctx, r.ReqID)
+	text, err := composedBody(ctx, env, r, head)
 	if err != nil {
 		return
 	}
-	body, probs, err := checkedBody(env, ComposeBody(r.Body, r.BodyAppend, lines), r.BodyMustMatch)
+	body, probs, err := checkedBody(env, text, r.BodyMustMatch)
 	if err != nil || len(probs) > 0 {
 		return
 	}

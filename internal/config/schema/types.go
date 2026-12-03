@@ -338,6 +338,9 @@ type PR struct {
 	BodyAppend    string   `toml:"body_append"`     // plain text appended to every PR body (D-101)
 	BodyMustMatch []string `toml:"body_must_match"` // regular expressions, each must match the body
 	BodyCheck     []string `toml:"body_check"`      // argv run on the generated body before the PR is sent (D-165)
+	// BodyDerive is an argv whose stdout lines (derived from the diff) replace the coder's
+	// PR-Body lines of the same prefix (D-258). Unset: the coder's lines are trusted.
+	BodyDerive []string `toml:"body_derive"`
 	// MigrationDirs are the repo-relative directories of numbered migration files (D-235); after
 	// the default branch is merged into a requirement branch, a new file there whose number is
 	// already taken goes back to the coder. Unset: not checked.

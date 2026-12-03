@@ -374,6 +374,9 @@ func (c *checker) bodyCheck(p *Project) {
 	if len(p.PR.BodyCheck) > 0 && p.PR.BodyCheck[0] == "" {
 		c.bad("pr.body_check", "argv must have a program")
 	}
+	if len(p.PR.BodyDerive) > 0 && p.PR.BodyDerive[0] == "" {
+		c.bad("pr.body_derive", "argv must have a program")
+	}
 }
 
 // ciChecks checks the [[ci]] entries (D-167): a unique name and at most one of

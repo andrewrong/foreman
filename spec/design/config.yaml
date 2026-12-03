@@ -173,7 +173,8 @@ keys:
   - { key: pr.body_append,                            file: projects/<p>.toml, type: string,      default: "unset", source: D-101, note: "追加到每个 PR 正文末尾的纯文本" }
   - { key: pr.body_must_match,                        file: projects/<p>.toml, type: string_list, default: "unset", source: D-100, note: "正则列表；开 PR 前正文必须逐条匹配（多行模式）" }
   - { key: pr.body_check,                             file: projects/<p>.toml, type: string_list, default: "unset", source: D-165, note: "argv；开 PR 或更新正文前在需求分支的沙箱检出里运行，正文走 stdin（也在 $FOREMAN_PR_BODY_FILE，另有 $FOREMAN_PR_HEAD、$FOREMAN_PR_BASE），退出码非 0 即不通过：需求停下等 owner（needs_action），不派模型" }
-  - { key: pr.migration_dirs,                         file: projects/<p>.toml, type: string_list, default: "unset", source: D-235, note: "仓库内相对目录列表（如 [\"migrations/\"]）；默认分支合入需求分支之后，这些目录里本需求新增的、文件名以数字开头的迁移文件若与别的文件编号相同，程序发 l1_fail 交回 coder 改号（热生效）；不设则不检查" }
+  - { key: pr.body_derive,                            file: projects/<p>.toml, type: string_list, default: "unset", source: D-258, note: "argv；与 pr.body_check 同一沙箱检出与环境（正文走 stdin，$FOREMAN_PR_HEAD、$FOREMAN_PR_BASE），把从 diff 能推出的 PR 正文行打到 stdout（每行 “前缀: 值”）；这些行取代 coder 提交 PR-Body 行里同前缀的行（被丢弃的写日志）；命令失败或无法运行则需求停下等 owner（needs_action），不发 PR；不设则 coder 的行照旧。例：[\"scripts/contracts\", \"--derive\"]" }
+  - { key: pr.migration_dirs,                        file: projects/<p>.toml, type: string_list, default: "unset", source: D-235, note: "仓库内相对目录列表（如 [\"migrations/\"]）；默认分支合入需求分支之后，这些目录里本需求新增的、文件名以数字开头的迁移文件若与别的文件编号相同，程序发 l1_fail 交回 coder 改号（热生效）；不设则不检查" }
   - { key: service,                                   file: projects/<p>.toml, type: table_list, default: "unset", source: CF-01 }
   - { key: database,                                  file: projects/<p>.toml, type: table_list, default: "unset", source: CF-01 }
   - { key: pii_mask,                                  file: projects/<p>.toml, type: string_list, default: "unset", source: CF-01 }
