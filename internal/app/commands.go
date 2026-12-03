@@ -11,7 +11,9 @@ import (
 
 	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/notify/ask"
+	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/report/runrecord"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
@@ -112,6 +114,21 @@ func (a *App) resumeBackoff(ctx context.Context, req string) (string, error) {
 // which the state machine allows from every hold. Then it closes the PR and
 // deletes the remote branch.
 func (a *App) Cancel(ctx context.Context, req string) (string, error) {
+	// A blueprint requirement has no steps: the machine's owner_drop ends it and
+	// its runs (D-240).
+	switch err := a.Sched.Drafts().Blueprint().Cancel(ctx, req); {
+	case err == nil:
+		// The coder slot of the pseudo step is the host's to give back.
+		if err := a.Sched.BlueprintHost().Release(ctx, req); err != nil {
+			return "", err
+		}
+		a.traceOwner(ctx, req, runrecord.ActionCancel, "owner_drop")
+		return fmt.Sprintf("已取消 %s（owner_drop）", req), nil
+	case errors.Is(err, blueprint.ErrNotApplicable):
+		return "", fmt.Errorf("%s 已结束或不接受取消", req)
+	case !errors.Is(err, lifecycle.ErrLegacyFlow):
+		return "", err
+	}
 	var live int
 	if err := a.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM steps WHERE req_id = ? AND state NOT IN ('done', 'dropped')`, req).Scan(&live)

@@ -180,3 +180,65 @@ func sqlExec(t *testing.T, a *app.App, q string) {
 		t.Fatalf("%s: %v", q, err)
 	}
 }
+
+// TestBlueprintCancelEndsRun: `foreman cancel` of a blueprint requirement in
+// checking with its L0 run in flight drops it (B99), ends the run and the
+// later Ticks neither restart the check nor leave the requirement live. A
+// blueprint requirement has no step, so the legacy cancel refused it for ever.
+func TestBlueprintCancelEndsRun(t *testing.T) {
+	t.Parallel()
+	var queued []func()
+	f := NewFixture(t)
+	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
+	_, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
+	cfg := f.Config(clk, ghURL, func(string, state.Event, state.Outcome) {})
+	cfg.SpawnCheck = func(run func()) { queued = append(queued, run) } // the L0 run never finishes by itself
+	a, err := app.Compose(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.Close() })
+	ctx := context.Background()
+	insertBlueprintReq(t, a)
+	var st string
+	for tick := 1; tick <= 60 && (st != "checking" || len(queued) == 0); tick++ {
+		clk.Advance(5 * time.Second)
+		if _, err := a.Sched.Tick(ctx); err != nil {
+			t.Fatalf("tick %d: %v", tick, err)
+		}
+		a.Sched.WaitSessions()
+		Query(t, a, `SELECT COALESCE(json_extract(bp, '$.state'), 'drafted') FROM requirements WHERE id = 'R-m1'`, &st)
+	}
+	if st != "checking" || len(queued) == 0 {
+		t.Fatalf("state %q with %d checks started, want checking with the L0 run in flight", st, len(queued))
+	}
+	msg, err := a.Cancel(ctx, ReqID)
+	if err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	if !strings.Contains(msg, ReqID) {
+		t.Errorf("cancel reply %q does not name %s", msg, ReqID)
+	}
+	for tick := 0; tick < 5; tick++ {
+		clk.Advance(5 * time.Second)
+		if _, err := a.Sched.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+		a.Sched.WaitSessions()
+	}
+	for _, run := range queued {
+		run() // the cancelled check ends without touching the dropped requirement
+	}
+	var live, started int
+	Query(t, a, `SELECT COALESCE(json_extract(bp, '$.state'), 'drafted'), (SELECT count(*) FROM runs WHERE req_id = 'R-m1' AND status IN ('pending', 'running', 'killing')),
+		(SELECT count(*) FROM runs WHERE req_id = 'R-m1' AND role = 'check') FROM requirements WHERE id = 'R-m1'`, &st, &live, &started)
+	if st != "dropped" || live != 0 {
+		t.Errorf("after cancel: state %q, %d runs still live, want dropped and none", st, live)
+	}
+	if started != 1 {
+		t.Errorf("%d check runs in all, want the one that was cancelled", started)
+	}
+	if _, err := a.Cancel(ctx, ReqID); err == nil {
+		t.Error("a second cancel of a dropped requirement was accepted")
+	}
+}
