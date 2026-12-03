@@ -74,7 +74,6 @@ type Config struct {
 	Branches, Skip        []string
 	DryRun, NoDeploy      bool
 	OnlyDeploy            bool
-	AckRollback           bool // accepted; rollback handling comes with 267b
 	LockPath, RecordDir   string
 }
 
