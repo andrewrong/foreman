@@ -167,7 +167,7 @@ func putEntry(overlay string, aid, oid, body []byte) (string, error) {
 	if err := writeAtomic(dp, body); err != nil {
 		return "", err
 	}
-	line := fmt.Sprintf("v1 %x %x %20d %20d\n", aid, oid, len(body), time.Now().UnixNano())
+	line := fmt.Sprintf("v1 %x %x %20d %20d\n", aid, oid, len(body), time.Now().UnixNano()) // real-clock: the Go command compares this stamp with its own wall clock
 	if err := writeAtomic(ap, []byte(line)); err != nil {
 		return "", err
 	}

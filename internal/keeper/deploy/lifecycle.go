@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
@@ -100,7 +101,7 @@ func (d *Deployer) resume(ctx context.Context, s *services.Service) {
 	if s.Lifecycle == "" {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	ctx, cancel := clock.WithTimeout(context.WithoutCancel(ctx), d.Clock, 15*time.Second)
 	defer cancel()
 	if err := lifecycleDo(ctx, s, http.MethodPost, "/resume", nil, nil); err != nil && d.up(s) {
 		d.notify("服务 %s 没能恢复正常工作（%v）；排空最迟 %s 后由服务自己撤销", s.Name, err, DrainMax+drainSlack)

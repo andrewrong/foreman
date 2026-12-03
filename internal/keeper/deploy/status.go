@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
@@ -33,7 +34,7 @@ func StatusText(home string, m map[string]*services.Service) string {
 			state = "运行中"
 		}
 		fmt.Fprintf(&b, "  %-18s 版本 %-9s %s", s.Name, cur, state)
-		if t := LiveState(context.Background(), home, s).Text(); t != "" {
+		if t := LiveState(context.Background(), clock.Real(), home, s).Text(); t != "" {
 			b.WriteString("；" + t)
 		}
 		if p, ok := readPending(s); ok && p.Manual != "" {

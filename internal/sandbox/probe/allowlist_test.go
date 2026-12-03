@@ -182,7 +182,7 @@ type shResult struct {
 // data is passed as positional arguments. No model is involved.
 func (e *allowlistEnv) sh(script string, args ...string) shResult {
 	e.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // hang-guard
 	defer cancel()
 	var out, errb bytes.Buffer
 	argv := append([]string{"/bin/sh", "-c", script, "sh"}, args...)

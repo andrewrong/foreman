@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/notify/telegram"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
@@ -56,7 +57,7 @@ func TestTelegramLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute) // hang-guard
 	defer cancel()
 	done := make(chan struct{})
 	go func() { n.Run(ctx); close(done) }()
@@ -69,8 +70,6 @@ func TestTelegramLive(t *testing.T) {
 
 	// Wait for the ask itself to be answered: messages already waiting on the bot
 	// (a "/start", a "hi") also advance the offset, so the offset is no signal.
-	tick := time.NewTicker(time.Second)
-	defer tick.Stop()
 	for {
 		row, err := st.Get(context.Background(), askID)
 		if err == nil && row.Status == "answered" {
@@ -83,7 +82,7 @@ func TestTelegramLive(t *testing.T) {
 		select {
 		case <-ctx.Done():
 			t.Fatal("no tap within 5 minutes")
-		case <-tick.C:
+		case <-clock.Real().After(time.Second): // live test: the owner taps a real chat, so real time is the point
 		}
 	}
 	cancel()

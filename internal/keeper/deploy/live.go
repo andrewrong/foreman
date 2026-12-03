@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 )
 
@@ -25,7 +26,7 @@ type Live struct {
 // as the build workspace last fetched it (the keeper fetches at every deploy
 // request, so after a merge it is current). It reads the local workspace only:
 // `foreman status` must not wait for the network.
-func LiveState(ctx context.Context, home string, s *services.Service) Live {
+func LiveState(ctx context.Context, clk clock.Clock, home string, s *services.Service) Live {
 	cur := CurrentSHA(s)
 	dir := filepath.Join(home, "keeper", "build", filepath.FromSlash(s.Repo))
 	if cur == "" {
@@ -34,7 +35,7 @@ func LiveState(ctx context.Context, home string, s *services.Service) Live {
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
 		return Live{}
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := clock.WithTimeout(ctx, clk, 5*time.Second)
 	defer cancel()
 	rev := "origin/" + s.Ref
 	if s.Ref == "" {

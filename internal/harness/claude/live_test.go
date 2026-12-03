@@ -38,7 +38,7 @@ func TestLiveClaude(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), inv.Timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), inv.Timeout) // hang-guard
 	defer cancel()
 	cmd := exec.CommandContext(ctx, inv.Argv[0], inv.Argv[1:]...)
 	cmd.Dir = dir

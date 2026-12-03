@@ -81,7 +81,7 @@ func live5AssertOtherTempDenied(t *testing.T, e live5Env, home, ownerHome string
 		t.Fatal(err)
 	}
 	runArgv := func(argv ...string) (int, string, string) {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // hang-guard
 		defer cancel()
 		var out, errb bytes.Buffer
 		ex, err := l.Run(ctx, pol, argv, launch.IO{Stdout: &out, Stderr: &errb})
@@ -98,7 +98,7 @@ func live5AssertOtherTempDenied(t *testing.T, e live5Env, home, ownerHome string
 		}
 	}
 	sh := func(script, path string) (int, string) {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // hang-guard
 		defer cancel()
 		var out bytes.Buffer
 		ex, err := l.Run(ctx, pol, []string{"/bin/sh", "-c", script, "sh", path}, launch.IO{Stdout: &out, Stderr: &bytes.Buffer{}})

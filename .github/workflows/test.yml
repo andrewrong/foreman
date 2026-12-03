@@ -137,7 +137,9 @@ jobs:
           [ -f "$RUNNER_TEMP/go-test.json" ] || exit 0
           export TMPDIR=/dev/shm/foreman-test && mkdir -p "$TMPDIR"
           # -race like the test step, so the build cache of this shard serves the repocheck package.
-          FOREMAN_TEST_BUDGET_JSON="$RUNNER_TEMP/go-test.json" go test -race -count=1 -run '^TestTestBudget$' ./internal/repocheck
+          # Also check:test-slow (D-268): no leaf test over 30s under -race (about 5s on a plain run); a
+          # test that waits for a real timeout shows up here whatever its source looks like.
+          FOREMAN_TEST_SLOW_SECONDS=30 FOREMAN_TEST_BUDGET_JSON="$RUNNER_TEMP/go-test.json" go test -race -count=1 -run '^TestTest(Budget|Slow)$' ./internal/repocheck
       - name: budget early warning
         # A package over 120s is flagged before it reaches the 180s limit and starts
         # passing or failing depending on runner load: speed it up or split it then.

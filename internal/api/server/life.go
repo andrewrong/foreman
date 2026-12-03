@@ -116,7 +116,7 @@ func (l *Life) State() DrainInfo {
 		return DrainInfo{}
 	}
 	info := DrainInfo{Draining: true, Until: until}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := clock.WithTimeout(context.Background(), l.clk, 5*time.Second)
 	defer cancel()
 	running, err := l.running(ctx)
 	if err != nil { // never ready on a guess

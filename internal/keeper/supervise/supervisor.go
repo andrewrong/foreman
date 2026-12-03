@@ -91,7 +91,7 @@ type Supervisor struct {
 	// Notify tells the owner (Chinese text).
 	Notify func(string)
 	// Pause waits for a process to die between liveness polls; it defaults to
-	// time.Sleep (an OS-level wait, not scheduling, so it is not the Clock).
+	// waiting on Clock.
 	Pause func(time.Duration)
 
 	mu    sync.Mutex
@@ -103,7 +103,7 @@ func (s *Supervisor) pause(d time.Duration) {
 		s.Pause(d)
 		return
 	}
-	time.Sleep(d)
+	<-s.Clock.After(d)
 }
 
 func (s *Supervisor) notify(msg string) {

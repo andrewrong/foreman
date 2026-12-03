@@ -151,7 +151,7 @@ func runLive6(t *testing.T, planned bool) {
 	if planned {
 		limit, models["planner"] = 2*live6Budget, "opus"
 	}
-	budget, cancelBudget := context.WithTimeout(context.Background(), limit)
+	budget, cancelBudget := context.WithTimeout(context.Background(), limit) // hang-guard
 	defer cancelBudget()
 	var sfx [3]byte
 	if _, err := rand.Read(sfx[:]); err != nil {
@@ -307,7 +307,7 @@ func live6Progress(app *app.App, planned bool) (done bool, stopped string) {
 // assertLive6 judges the outcome by program.
 func assertLive6(t *testing.T, app *app.App, e live5Env, w *live6Watch, cfg app.Config, reqID string, fns []string, branch, base, baseSHA, draftName string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute) // hang-guard
 	defer cancel()
 	git, mirror := app.Git, app.Mirror.Dir
 

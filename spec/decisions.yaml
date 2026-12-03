@@ -1701,3 +1701,9 @@ decisions:
       D-263: "none: 本条只退役测试名，由 tools/testtrace.rb 生成 spec/tests.yaml 时生效；缺口见 statement ② ③"
     status: active
     # end D-263
+  - id: D-268
+    date: 2026-12-03
+    statement: "（owner 2026-12-03：测试可以模拟超时，但绝不真等超时；不用 grep 式检查）D-268 补充 C-05（只在文本里引用，不写 amends：F8）。① 测试侧：_test.go 与测试夹具（不是 _test.go 但导入 testing 的文件，如 internal/app/e2e/kit）里不得调用 time.Sleep、time.After、time.AfterFunc、time.NewTimer、time.Tick、time.NewTicker、context.WithTimeout、context.WithDeadline（含 Cause 变体）；等待一律用 internal/clock 的假时钟驱动，或确定性的同步点。唯一例外是“卡死保险”：只在测试挂住时才触发、正常通过的运行中永远不会走完的上限，所在行写 `// hang-guard`，时长不小于 30s；环境变量门控的 live 测试的整体预算同样标 hang-guard。② 生产侧：internal/clock 之外的非测试代码不得调用上述函数，也不得调用 time.Now；需要时间一律经 internal/clock 的 Clock（clock.WithTimeout、Clock.After、Clock.Now），未注入时用 clock.Real()。确实无法经假时钟的 OS 级事实（flock 轮询、与 Go 命令自己的墙钟比较的缓存时间戳）所在行写 `// real-clock: <原因>`。③ 检查 check:no-real-wait：golang.org/x/tools/go/analysis 加 go/types，经 go/packages 加载整个模块（含测试变体），把每个标识符解析到 *types.Func 再判断，所以改名导入、点导入、别名与方法值（f := time.After）都抓得到，time.Time.After 这类方法不误报；分析器用 analysistest 和 testdata 夹具包测试。④ 效果兜底 check:test-slow：解析 go test -json（Go 实现，repocheck），任何叶子测试（没有子测试）超过上限即失败，除非在 slowTestAllow 里带原因登记；上限本机默认 5s，CI 在 -race 下设 FOREMAN_TEST_SLOW_SECONDS=30，按 -race 约 5 倍放宽。⑤ 已知缺口：e2e/loop 的等待循环仍是 runtime.Gosched 自旋加 hang-guard 上限（不是等钟，但占 CPU）；e2e 里个别测试因 CPU 受限在 GOMAXPROCS=2 下超过 5s，不是真等待，本机默认上限会提示它们，CI 上限放宽后不触发。⑥ testing/synctest 只做了评估，未采用：适合只含 goroutine 与 timer 的单元（纯逻辑、channel 与假时钟之外无 I/O），不适合会碰真实 I/O、子进程、sqlite 与 flock 的测试（这些不受 synctest 的虚拟时间控制）。"
+    enforced_by: "check:no-real-wait；check:test-slow"
+    status: active
+    # end D-268

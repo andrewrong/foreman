@@ -90,7 +90,7 @@ func TestL0ScriptRunsInRealSandbox(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // hang-guard
 		defer cancel()
 		var o bytes.Buffer
 		ex, err := lr.Run(ctx, pol, argv, launch.IO{Stdout: &o, Stderr: &o})

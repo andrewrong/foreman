@@ -92,7 +92,7 @@ func TestIntakeLive(t *testing.T) {
 		Constitution: "C-01: only the program changes state. C-08: no credentials in the repository or in logs.",
 		Logf:         func(format string, args ...any) { t.Log(redact(strings.TrimSpace(fmt.Sprintf(format, args...)))) },
 	}
-	budget, cancel := context.WithTimeout(context.Background(), liveIntakeBudget)
+	budget, cancel := context.WithTimeout(context.Background(), liveIntakeBudget) // hang-guard
 	defer cancel()
 	a, err := Compose(budget, cfg)
 	if err != nil {

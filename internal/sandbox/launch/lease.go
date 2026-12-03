@@ -45,7 +45,7 @@ func lockLease(f *os.File, how int) error {
 	var err error
 	for i := range leaseTries {
 		if i > 0 {
-			time.Sleep(leaseWait)
+			time.Sleep(leaseWait) // real-clock: flock polling on an OS lock; no fake clock can release it
 		}
 		if err = syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB); err != syscall.EWOULDBLOCK {
 			return err
