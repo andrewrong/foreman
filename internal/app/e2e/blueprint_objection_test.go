@@ -33,8 +33,8 @@ func TestBlueprintCoderObjectionReachesAuthor(t *testing.T) {
 	if prev := Sections(contexts[second])["Previous failure"]; !strings.Contains(prev, note) {
 		t.Errorf("the author's second Previous failure lacks the coder's note:\n%s", prev)
 	}
-	if q.Launch[api.RoleAuthor] != 2 || q.Launch[api.RoleCoder] != 2 {
-		t.Errorf("launches author %d coder %d, want 2 and 2", q.Launch[api.RoleAuthor], q.Launch[api.RoleCoder])
+	if q.Launches(api.RoleAuthor) != 2 || q.Launches(api.RoleCoder) != 2 {
+		t.Errorf("launches author %d coder %d, want 2 and 2", q.Launches(api.RoleAuthor), q.Launches(api.RoleCoder))
 	}
 	if got := bpField(t, a, "$.repair_rounds"); got != "" && got != "0" {
 		t.Errorf("repair_rounds = %q after an objection, want none spent", got)
@@ -69,8 +69,8 @@ func TestBlueprintCoderTestEditReachesCoder(t *testing.T) {
 			t.Errorf("the coder's second Previous failure lacks %q:\n%s", want, prev)
 		}
 	}
-	if q.Launch[api.RoleAuthor] != 1 {
-		t.Errorf("%d author launches, want 1: a test edit is the coder's to undo", q.Launch[api.RoleAuthor])
+	if q.Launches(api.RoleAuthor) != 1 {
+		t.Errorf("%d author launches, want 1: a test edit is the coder's to undo", q.Launches(api.RoleAuthor))
 	}
 }
 
@@ -95,7 +95,7 @@ func TestBlueprintSecondObjectionAsksOwner(t *testing.T) {
 	if !strings.Contains(text, note) {
 		t.Errorf("hand-off message lacks the coder's note:\n%s", text)
 	}
-	if q.Launch[api.RoleAuthor] != 2 {
-		t.Errorf("%d author launches, want 2", q.Launch[api.RoleAuthor])
+	if q.Launches(api.RoleAuthor) != 2 {
+		t.Errorf("%d author launches, want 2", q.Launches(api.RoleAuthor))
 	}
 }

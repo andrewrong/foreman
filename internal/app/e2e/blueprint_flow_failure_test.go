@@ -124,11 +124,11 @@ func TestBlueprintFlowTwoRoundsAsksOwner(t *testing.T) {
 			if !strings.Contains(opts, "重试") || !strings.Contains(opts, "放弃") {
 				t.Errorf("ask options lack retry and abandon: %s", opts)
 			}
-			before := q.Launch[fs.resumedRole]
+			before := q.Launches(fs.resumedRole)
 
 			tapHandoff(t, a, "retry")
 			drive("done")
-			if q.Launch[fs.resumedRole] <= before {
+			if q.Launches(fs.resumedRole) <= before {
 				t.Fatalf("%s launches stayed at %d: the retry did not resume the stage", fs.resumedRole, before)
 			}
 			var last string
@@ -150,7 +150,7 @@ func TestBlueprintFlowAbandonEndsRequirement(t *testing.T) {
 			a, clk, q, _, drive := handedOffWorld(t, fs)
 			launches := map[api.Role]int{}
 			for _, r := range []api.Role{api.RoleAuthor, api.RoleCoder, api.RoleReviewer} {
-				launches[r] = q.Launch[r]
+				launches[r] = q.Launches(r)
 			}
 			var runs int
 			Query(t, a, `SELECT count(*) FROM runs WHERE req_id = 'R-m1'`, &runs)
@@ -165,8 +165,8 @@ func TestBlueprintFlowAbandonEndsRequirement(t *testing.T) {
 				a.Sched.WaitSessions()
 			}
 			for r, n := range launches {
-				if q.Launch[r] != n {
-					t.Errorf("%s launches %d after the abandon, was %d", r, q.Launch[r], n)
+				if q.Launches(r) != n {
+					t.Errorf("%s launches %d after the abandon, was %d", r, q.Launches(r), n)
 				}
 			}
 			var after, open int

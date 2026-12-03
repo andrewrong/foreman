@@ -34,8 +34,8 @@ func TestBlueprintBadResultTextReachesCoder(t *testing.T) {
 	insertBlueprintReq(t, a)
 	contexts := map[string]string{}
 	driveBlueprint(t, a, clk, 200, "done", collectContexts(f, contexts))
-	if q.Launch[api.RoleCoder] != 2 {
-		t.Fatalf("%d coder launches, want 2", q.Launch[api.RoleCoder])
+	if q.Launches(api.RoleCoder) != 2 {
+		t.Fatalf("%d coder launches, want 2", q.Launches(api.RoleCoder))
 	}
 	var last string
 	Query(t, a, `SELECT id FROM runs WHERE req_id = 'R-m1' AND role = 'coder' ORDER BY length(id) DESC, id DESC LIMIT 1`, &last)
