@@ -95,6 +95,67 @@ func TestDraftCheckUsageAndIOErrors(t *testing.T) {
 	}
 }
 
+// A draft that only adds tests for behaviour that already shipped cannot go
+// red first: draft check warns (exit 0, the draft is still valid) and says why
+// and what to do instead.
+func TestDraftCheckWarnsTestsOnly(t *testing.T) {
+	t.Setenv("FOREMAN_HOME", "")
+	m := skillExample(t, "example-draft.json")
+	sp := m["spec"].(map[string]any)
+	sp["title"] = "Add tests for the summary CSV route"
+	sp["goal"] = "The CSV route already shipped in #4489; add tests for it so the behaviour is covered."
+	sp["change"] = []any{"Add route tests in internal/api/summary_test.go."}
+	p := writeDraft(t, t.TempDir(), "testsonly.json", m)
+	code, out, _ := draftCheck(t, p)
+	if code != 0 {
+		t.Fatalf("a warning must not block: code %d, stdout %q", code, out)
+	}
+	for _, want := range []string{"testsonly.json", "warning:", "spec_conflict", "new behavior"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q: %q", want, out)
+		}
+	}
+	if !strings.Contains(out, ": ok") {
+		t.Errorf("a warned draft is still ok: %q", out)
+	}
+}
+
+func TestDraftCheckWarnsTestFilesOnlyTouches(t *testing.T) {
+	t.Setenv("FOREMAN_HOME", "")
+	m := skillExample(t, "example-single-step.json")
+	m["single_step"].(map[string]any)["touches"] = []any{"internal/api/summary_test.go"}
+	p := writeDraft(t, t.TempDir(), "touches.json", m)
+	code, out, _ := draftCheck(t, p)
+	if code != 0 || !strings.Contains(out, "warning:") || !strings.Contains(out, "spec_conflict") {
+		t.Fatalf("code %d, stdout %q", code, out)
+	}
+}
+
+// Ordinary requirements with new behaviour are never warned, even when they
+// mention tests or already-shipped things in passing.
+func TestDraftCheckNoWarningForNewBehavior(t *testing.T) {
+	t.Setenv("FOREMAN_HOME", "")
+	dir := filepath.Join("..", "..", "skills", "foreman-submit")
+	code, out, _ := draftCheck(t, filepath.Join(dir, "example-draft.json"), filepath.Join(dir, "example-single-step.json"))
+	if code != 0 || strings.Contains(out, "warning") {
+		t.Fatalf("examples warned: code %d, stdout %q", code, out)
+	}
+	m := skillExample(t, "example-draft.json")
+	sp := m["spec"].(map[string]any)
+	sp["goal"] = "Add tests alongside a new CSV export: the route is not shipped yet, and the old JSON route (already shipped) stays."
+	p := writeDraft(t, t.TempDir(), "mixed.json", m)
+	code, out, _ = draftCheck(t, p)
+	if code != 0 || strings.Contains(out, "warning") {
+		t.Fatalf("new-behavior draft warned: code %d, stdout %q", code, out)
+	}
+	m = skillExample(t, "example-single-step.json")
+	m["single_step"].(map[string]any)["touches"] = []any{"internal/api", "internal/api/summary_test.go"}
+	p = writeDraft(t, t.TempDir(), "both.json", m)
+	if code, out, _ = draftCheck(t, p); code != 0 || strings.Contains(out, "warning") {
+		t.Fatalf("code + test touches warned: code %d, stdout %q", code, out)
+	}
+}
+
 // With a home the req_id prefix is judged against config/projects, as the inbox
 // does, and nothing is written there.
 func TestDraftCheckReqIDPrefixFromConfig(t *testing.T) {

@@ -21,7 +21,8 @@ const draftCheckUsage = "usage: foreman draft check <file>..."
 
 // runDraft is `foreman draft check <file>...`: the inbox's own judgement of
 // each draft, read-only, so an agent can fix a draft before dropping it in the
-// inbox. Exit 0: all valid; 1: some invalid; 2: usage or file error.
+// inbox. Exit 0: all valid (warnings, D-276, do not change it); 1: some
+// invalid; 2: usage or file error.
 func runDraft(args []string, stdout, stderr io.Writer) int {
 	if len(args) < 2 || args[0] != "check" {
 		fmt.Fprintln(stderr, draftCheckUsage)
@@ -47,6 +48,10 @@ func runDraft(args []string, stdout, stderr io.Writer) int {
 		}
 		if len(problems) == 0 {
 			fmt.Fprintf(stdout, "%s: ok\n", f)
+		}
+		// Warnings never change the exit code.
+		for _, w := range lifecycle.DraftWarnings(raws[i]) {
+			fmt.Fprintf(stdout, "%s: warning: %s\n", f, w)
 		}
 	}
 	for _, s := range skipped {

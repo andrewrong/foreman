@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/spec/validate"
 )
 
 // CheckDraft is every problem the inbox would reject the draft file for, in
@@ -14,6 +15,60 @@ import (
 func (dr *Drafts) CheckDraft(ctx context.Context, raw []byte) []string {
 	problems, _, _ := dr.judgeDraft(ctx, raw)
 	return problems
+}
+
+// DraftWarnings are the advisories `foreman draft check` prints for a draft
+// the inbox accepts but whose test-first stage cannot work: a requirement that
+// only adds tests for behaviour that already exists cannot make a new test fail
+// first, so the author reports spec_conflict. The heuristic prefers silence:
+// either every touches entry is a test file, or the title or goal names the
+// tests-only intent and every change item is about tests.
+func DraftWarnings(raw []byte) []string {
+	d, err := validate.DecodeDraft(raw)
+	if err != nil {
+		return nil
+	}
+	if !testsOnlyDraft(d) {
+		return nil
+	}
+	return []string{"this requirement only adds tests for behavior that already exists, so test-first cannot make a new test fail first and the author will report spec_conflict. Rewrite it around new behavior, or do not submit it"}
+}
+
+func testsOnlyDraft(d model.Draft) bool {
+	if s := d.SingleStep; s != nil && len(s.Touches) > 0 {
+		all := true
+		for _, t := range s.Touches {
+			if !strings.HasSuffix(t, "_test.go") && !strings.Contains(t, "testdata/") {
+				all = false
+			}
+		}
+		if all {
+			return true
+		}
+	}
+	// Phrases that say, in the title or goal, that the requirement adds tests
+	// for or covers behavior that exists already.
+	head := strings.ToLower(d.Spec.Title + "\n" + d.Spec.Goal)
+	if !containsAny(head, "add tests", "add test ", "add unit tests", "test coverage", "tests only",
+		"already shipped", "already implemented", "already merged",
+		"补测试", "补充测试", "只补", "已上线", "已实现") || len(d.Spec.Change) == 0 {
+		return false
+	}
+	for _, c := range d.Spec.Change {
+		if !containsAny(strings.ToLower(c), "test", "测试", "coverage", "覆盖") {
+			return false
+		}
+	}
+	return true
+}
+
+func containsAny(s string, subs ...string) bool {
+	for _, p := range subs {
+		if strings.Contains(s, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // ReqIDPrefixProblem is why the served projects names do not accept the req_id,

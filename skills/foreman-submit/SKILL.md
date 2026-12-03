@@ -87,7 +87,7 @@ Tick every line against the file you wrote.
 - [ ] size s: `single_step` goal ≤ 300, acceptance ids exist, touches non-empty
 - [ ] file is valid JSON, no comments, no extra fields, under 256 KiB
 
-Then run `foreman draft check <file>` on the dot-named file before the `mv` below. It runs the inbox's own validation read-only and prints every problem with its error code and a hint. Exit 0 means the inbox will accept the file's contents; 1 means fix the listed problems and run it again. It names any check it skipped (for example req_id reuse when `FOREMAN_HOME` or its database is not reachable). Lengths count characters, not bytes. The checklist still covers what no validator can see (for example that every `-run` name is a test the requirement creates).
+Then run `foreman draft check <file>` on the dot-named file before the `mv` below. It runs the inbox's own validation read-only and prints every problem with its error code and a hint. Exit 0 means the inbox will accept the file's contents; 1 means fix the listed problems and run it again. It names any check it skipped (for example req_id reuse when `FOREMAN_HOME` or its database is not reachable). It also prints `warning:` lines that never change the exit code: for example a requirement that only adds tests for behavior that already shipped cannot go red first, so the author would report spec_conflict; rewrite it around new behavior or do not submit it. Lengths count characters, not bytes. The checklist still covers what no validator can see (for example that every `-run` name is a test the requirement creates).
 
 ## Deliver
 
