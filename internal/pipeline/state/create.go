@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
@@ -115,13 +116,25 @@ func insertRequirementTx(ctx context.Context, tx *sql.Tx, r model.Requirement) e
 // non-empty runModel replaces the configured model. It returns the Run's id.
 func (e *Engine) StartIntakeRun(ctx context.Context, db *sqlite.DB, reqID, runModel string) (id string, err error) {
 	err = db.Write(ctx, func(tx *sql.Tx) error {
-		c := e.newTxc(ctx, tx, Event{})
-		if c.req, err = loadReq(ctx, tx, reqID); err != nil {
+		var spec int
+		if err := tx.QueryRowContext(ctx, `SELECT spec_version FROM requirements WHERE id = ?`, reqID).Scan(&spec); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("state: requirement %q not found", reqID)
+			}
 			return err
 		}
-		if id, err = c.createRun("intake", nil); err == nil {
-			_, err = tx.ExecContext(ctx, `UPDATE runs SET model = COALESCE(NULLIF(?, ''), model) WHERE id = ?`, runModel, id)
+		n, err := nextSeq(ctx, tx, "run")
+		if err != nil {
+			return err
 		}
+		id = "r" + strconv.FormatInt(int64(n), 36)
+		if runModel == "" {
+			runModel = e.cfg.Models["intake"]
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO runs (id, req_id, step_id, role, status, model, scope,
+			spec_version, snapshot_id, harness, dir, config_rev, input, started_at)
+			VALUES (?, ?, NULL, 'intake', 'pending', ?, NULL, ?, NULL, ?, ?, ?, '[]', ?)`,
+			id, reqID, nullStr(runModel), spec, e.cfg.Harness, e.cfg.RunsDir+"/"+id, e.cfg.ConfigRev, fmtTime(e.clk.Now()))
 		return err
 	})
 	return id, err

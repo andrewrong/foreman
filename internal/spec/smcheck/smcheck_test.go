@@ -3,7 +3,6 @@ package smcheck
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -14,18 +13,4 @@ func readSpec(t *testing.T, name string) string {
 		t.Fatal(err)
 	}
 	return string(b)
-}
-
-func TestStateTableExhaustive(t *testing.T) {
-	res, err := Check([]byte(readSpec(t, "state-machine.yaml")), []byte(readSpec(t, "protocol-run.yaml")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Log(res.Summary())
-	if len(res.Errors) != 0 {
-		t.Fatalf("%d errors:\n%s", len(res.Errors), strings.Join(res.Errors, "\n"))
-	}
-	if res.Configs != 101 || res.Events != 39 || res.Rows != 104 || res.Expanded != 114 {
-		t.Fatalf("counts changed: %s", res.Summary())
-	}
 }

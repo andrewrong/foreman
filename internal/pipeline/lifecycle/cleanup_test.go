@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/andrewrong/foreman/internal/pipeline/state"
 )
 
 // recCleaner records the calls of the cleanup and fails the first failN calls
@@ -65,9 +63,7 @@ func TestReconcileDroppedCleanup(t *testing.T) {
 		exec(`INSERT INTO pull_requests (req_id, number, head_branch, head_sha, state) VALUES (?, 7, ?, 'abc', 'open')`, id, "foreman/"+id)
 	}
 	for _, id := range []string{"R-p-1", "R-p-2", "R-p-4"} {
-		if _, err := e.s.d.Engine.TransitionReq(ctx, db, id, state.Event{Name: "owner_drop", DropReason: "test"}); err != nil {
-			t.Fatal(err)
-		}
+		exec(`UPDATE requirements SET dropped_reason = 'test' WHERE id = ?`, id)
 	}
 	// R-p-3 stays live (not dropped). R-p-4 is dropped with a Run that has not
 	// ended: its repo must stay, its PR need not wait.

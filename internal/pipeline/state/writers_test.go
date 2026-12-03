@@ -18,6 +18,24 @@ import (
 // The columns only this package may write (C-01). TestStateColumnsExist ties
 // them to the migration.
 
+func repoRootDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("go.mod not found")
+		}
+		dir = parent
+	}
+}
+
 func reqHoldCols() []string {
 	return []string{"hold"}
 }
@@ -61,6 +79,11 @@ func writesStateSQL(lit string) bool {
 // including the pure leaf state/decide (D-099).
 const stateDir = "internal/pipeline/state"
 
+// isSeedFile names test files that seed a row only the legacy engine could write
+// and nothing writes any more (D-269): hold=foreman, which the foreman status
+// listing still reads. They are exempt by exact path; production code never is.
+func isSeedFile(rel string) bool { return rel == "internal/app/failure/foreman_test.go" }
+
 // stateWriteViolations scans every Go file under root, except the
 // internal/pipeline/state directory, for string literals that write the
 // guarded columns.
@@ -78,7 +101,7 @@ func stateWriteViolations(root string) ([]string, error) {
 			}
 			return nil
 		}
-		if !strings.HasSuffix(p, ".go") {
+		if !strings.HasSuffix(p, ".go") || isSeedFile(rel) {
 			return nil
 		}
 		fset := token.NewFileSet()

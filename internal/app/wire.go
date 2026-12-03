@@ -209,12 +209,6 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 		return err
 	}
 	a.wireOnboarding(cfg)
-	// A new foremand version retries every foreman-defect hold once (D-138 2).
-	if resumed, err := failure.ResumeForemanHolds(ctx, a.Stores.Work, a.Engine, failure.Version()); err != nil {
-		return err
-	} else if len(resumed) > 0 {
-		a.say(io.Discard, "foreman-held requirements resumed by the new version", "requirements", resumed)
-	}
 	return nil
 }
 
