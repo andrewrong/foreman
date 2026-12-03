@@ -41,9 +41,15 @@ func TestBlueprintHandoffContinueTransitions(t *testing.T) {
 
 func TestBlueprintHandoffContinueNeedsMovedBranch(t *testing.T) {
 	r := handedOff(t)
-	r.reject("owner_continue", func(e *Event) { e.Head = "h9" })
-	r.reject("owner_continue", func(e *Event) { e.Head = "" })
-	r.want(HandedOff)
+	// D-243: an unmoved head is not refused any more, it is the retry row (B101).
+	if out := r.do("owner_continue", func(e *Event) { e.Head = "h9" }); out.RowID != "B101" {
+		t.Fatalf("unmoved head took %s", out.RowID)
+	}
+	r = handedOff(t)
+	if out := r.do("owner_continue", func(e *Event) { e.Head = "" }); out.RowID != "B101" {
+		t.Fatalf("unknown head took %s", out.RowID)
+	}
+	r = handedOff(t)
 	// Only the three exits of a handed-off requirement exist.
 	for _, name := range loadSpec(t).events() {
 		if slices.Contains([]string{"owner_continue", "owner_drop", "deadline_passed"}, name) {
@@ -90,8 +96,10 @@ func TestBlueprintHandoffContinueFailureRehands(t *testing.T) {
 		if len(r.m.SessionIDs) != 2 || r.m.NextSession == "repair" {
 			t.Errorf("%s: a repair session was prepared after the handoff", s.fail)
 		}
-		// A second continue needs a newer head again.
-		r.reject("owner_continue", func(e *Event) { e.Head = "h11" })
+		// A second continue on the same head is the retry row.
+		if out := r.do("owner_continue", func(e *Event) { e.Head = "h11" }); out.RowID != "B101" {
+			t.Errorf("%s: second continue took %s", s.fail, out.RowID)
+		}
 	}
 }
 
@@ -109,7 +117,7 @@ func TestBlueprintNoStageAfterHandoff(t *testing.T) {
 			}
 			if out.To != st {
 				// A leaving transition (continue, drop) is the only way out.
-				if st != HandedOff || !slices.Contains([]string{"B97", "B99"}, out.RowID) {
+				if st != HandedOff || !slices.Contains([]string{"B97", "B99", "B101"}, out.RowID) {
 					t.Errorf("%s left through %s", st, out.RowID)
 				}
 				continue
@@ -128,5 +136,24 @@ func TestBlueprintNoStageAfterHandoff(t *testing.T) {
 	}
 	if out := r.do("deadline_passed"); out.RowID != "B96" || len(out.Effects) != 0 || r.m.State != HandedOff {
 		t.Fatalf("second wake: %s %v", out.RowID, out.Effects)
+	}
+}
+
+// TestBlueprintContinueRetryMachine: the retry row resets the round counter and
+// the failure signatures, clears post_handoff and prepares a repair session; a
+// repeat of the old failure is repaired again instead of handing off at once.
+func TestBlueprintContinueRetryMachine(t *testing.T) {
+	r := handedOff(t)
+	out := r.do("owner_continue", func(e *Event) { e.Head = "h9" })
+	if out.RowID != "B101" || r.m.State != Queued || r.m.RepairRounds != 1 || r.m.PostHandoff || len(r.m.Signatures) != 0 || r.m.NextSession != "repair" {
+		t.Fatalf("row %s: %+v", out.RowID, r.m)
+	}
+	d := r.dispatch()
+	if d.Mode != "repair1" || d.Session != r.m.SessionIDs[0] {
+		t.Fatalf("mode %q session %q", d.Mode, d.Session)
+	}
+	r.toChecking()
+	if o := r.do("check_fail", sig("c")); o.RowID != "B42" {
+		t.Fatalf("the old failure after a retry took %s, want a new repair round", o.RowID)
 	}
 }

@@ -260,8 +260,10 @@ func TestBlueprintHandoffMessageContent(t *testing.T) {
 			t.Errorf("hand-off message lacks %q:\n%s", want, msg)
 		}
 	}
-	if _, err := e.bp.Continue(ctx, "R-p-5"); !errors.Is(err, ErrBranchNotMoved) {
-		t.Fatalf("continue with an unmoved head: %v", err)
+	var asks int
+	e.scan(`SELECT count(*) FROM asks WHERE req_id = 'R-p-5' AND status = 'open' AND options LIKE '%"retry"%'`, &asks)
+	if asks != 1 {
+		t.Fatalf("the hand-off carries %d retry asks, want 1", asks)
 	}
 	e.head = "h2"
 	line, err := e.bp.Continue(ctx, "R-p-5")
@@ -270,6 +272,10 @@ func TestBlueprintHandoffMessageContent(t *testing.T) {
 	}
 	if got := e.machine("R-p-5"); got.State != blueprint.Checking || got.RepairRounds != 2 || !got.PostHandoff {
 		t.Fatalf("after continue: %+v", got)
+	}
+	e.scan(`SELECT count(*) FROM asks WHERE req_id = 'R-p-5' AND status = 'open'`, &asks)
+	if asks != 0 {
+		t.Fatalf("%d asks stay open after the continue", asks)
 	}
 }
 
@@ -394,5 +400,37 @@ func TestBlueprintCleanupWaitsForMachineDone(t *testing.T) {
 	c := &recCleaner{}
 	if CleanMerged(ctx, e.stores.Work, func(string) Cleaner { return c }, func(f string, a ...any) { t.Logf(f, a...) }, 10) {
 		t.Errorf("cleaned early: %v", c.calls)
+	}
+}
+
+// D-243: the retry button of a hand-off (an answer "retry" to its ask) starts a
+// fresh repair round when the branch head did not move; the open check finding
+// stays so the repair coder sees the failure.
+func TestBlueprintHandoffRetryWithoutPush(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newBPEnv(t)
+	e.req("R-p-6", "")
+	m := blueprint.New()
+	m.State, m.Branch, m.RepairRounds = blueprint.Checking, "foreman/R-p-6", 2
+	m.SessionIDs = []string{"s1", "s2"}
+	e.seed("R-p-6", m)
+	if _, err := e.bp.Apply(ctx, "R-p-6", blueprint.Event{Name: "check_fail", Signature: "sigB", Head: "h1", Detail: "privguard: rule x"}); err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	e.scan(`SELECT id FROM asks WHERE req_id = 'R-p-6' AND status = 'open'`, &id)
+	e.head = "h1" // untouched
+	if err := e.bp.OwnerAnswer(ctx, "R-p-6", id, "retry"); err != nil {
+		t.Fatal(err)
+	}
+	got := e.machine("R-p-6")
+	if got.State != blueprint.Queued || got.RepairRounds != 1 || got.PostHandoff || got.NextSession != "repair" {
+		t.Fatalf("after the retry button: %+v", got)
+	}
+	var open int
+	e.scan(`SELECT count(*) FROM findings WHERE status = 'open' AND kind = 'check'`, &open)
+	if open != 1 {
+		t.Fatalf("%d open check findings, want the failure kept for the coder", open)
 	}
 }

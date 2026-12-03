@@ -399,7 +399,7 @@ blueprint:
     initial: drafted     # 草稿到达、尚无需求行的瞬时状态
     non_terminal: [queued, coding, checking, reviewing, ci_wait, merging, waiting, hold_turns, hold_cost, hold_review, hold_env, hold_guardrail, handed_off]
     terminal: [done, dropped, rejected]   # rejected = 草稿被拒、不建需求行；终态不接受任何事件
-    # handed_off 不是终态：修复用尽或不可恢复，分支保留交 owner；owner 手工修好后 foreman continue <req>（owner_continue）回到 checking，之后任何失败直接回到 handed_off（无自动修复）
+    # handed_off 不是终态：修复用尽或不可恢复，分支保留交 owner；owner 手工修好后 foreman continue <req>（owner_continue）回到 checking，之后任何失败直接回到 handed_off（无自动修复）；分支没动时 continue（或 Telegram 的“重试”按钮）走 B101，重新计数后再修一轮（D-243）
   events:
     draft:    [draft_valid, draft_invalid]
     start:    [dispatch, deps_done, lease_granted, dep_dropped]
@@ -528,15 +528,15 @@ blueprint:
     - { id: B96, from: [hold_turns, hold_cost, hold_review, hold_env, hold_guardrail, handed_off], event: deadline_passed, guard: { reminded: yes }, to: same, note: "已提醒过：保持原状（有界的等待说明），不自动放弃", sender: sched.wake }
     # ---- handed_off 之后：owner 手工修好，foreman continue <req> ----
     - { id: B97, from: [handed_off], event: owner_continue, guard: { branch: moved }, to: checking, effects: ["set:repair_rounds=cap", "set:post_handoff=true", "start_check", release_hold], note: "回到 checking，完整重走 check → review → CI → merge；repair_rounds 不清零并置为 cap，所以此后 check_fail、review_changes、ci_fail、merge_conflict 全部走 at_cap 行直接回到 handed_off（附失败输出），不再自动修复；其余计数（infra 等）沿用" }
-    # branch: unchanged 的 owner_continue 不在表内 = 显式拒绝（提示 owner 先推送修复）
+    - { id: B101, from: [handed_off], event: owner_continue, guard: { branch: unchanged }, to: queued, effects: ["set:repair_rounds=retry", "set:next_session=repair", release_hold], note: "D-243：分支没动也接受：repair_rounds 置 1、失败签名清空、post_handoff 清除，coder 以 repair1（resume 首个会话 + 未关闭的 check finding 即上次失败）重来；之后失败仍按 B42..B44 再修一轮后交接" }
     # ---- owner 放弃：任何非终态 ----
     - { id: B99, from: [queued, coding, checking, reviewing, ci_wait, merging, waiting, hold_turns, hold_cost, hold_review, hold_env, hold_guardrail, handed_off], event: owner_drop, to: dropped, effects: [kill_run, drop_requirement, release_session_repo], note: "dropped_reason 必填（ACR-05）" }
   not_applicable: "table 之外的 (state, event, guard) 全部显式拒绝，含：终态的任何事件；hold_cost 的 owner_raise_cost(not_raises)（保持 hold，提示需要更高的上限）；hold_* 之外收到 owner_continue / owner_grant / owner_split；非 coding 状态收到 coder 事件；非 merging 状态收到 merged。拒绝本身不改状态，也不消耗任何计数"
   invariants:   # Transition 之后在每个状态上都成立；测试在每次转移后检查（test:blueprint-invariants-hold-after-every-transition）
-    - { id: inv1,  rule: "repair_rounds ≤ 2；任何计数不超过其 cap；owner_continue 不重置 repair_rounds" }
+    - { id: inv1,  rule: "repair_rounds ≤ 2；任何计数不超过其 cap；owner_continue 不重置 repair_rounds（B101 例外：handed_off 且分支未前进时置 1，D-243）" }
     - { id: inv2,  rule: "每个需求恰有一个分支（一个 refs/foreman 分支与一个 PR）；修复轮、续行、第 2 轮新会话都在同一分支上，不新建分支" }
     - { id: inv3,  rule: "同一需求同一时刻最多一个活动 coder 会话；第 1 轮修复的会话 id 等于原会话，第 2 轮修复的会话 id 不同于原会话" }
-    - { id: inv4,  rule: "状态进入 handed_off、dropped、done、rejected 之后，不再创建任何 Run、检查、CI 观察或合并动作；handed_off 只有 owner_continue（branch=moved）与 owner_drop 两个出口" }
+    - { id: inv4,  rule: "状态进入 handed_off、dropped、done、rejected 之后，不再创建任何 Run、检查、CI 观察或合并动作；handed_off 只有 owner_continue（B97 branch=moved、B101 branch=unchanged）与 owner_drop 出口" }
     - { id: inv5,  rule: "状态属于声明的状态集；终态没有出口；每个非终态至少有一个出口事件，并有 deadline 或有界的等待说明（C-02）" }
     - { id: inv6,  rule: "每次进入修复（queued with next_session=repair）之后，必走完整 checking → reviewing → ci_wait → merging，不跳过任何一段" }
     - { id: inv7,  rule: "coder 累计回合单调不减；hold_turns 只在累计回合达到当前上限时进入；上限 = 100 × (1 + owner 继续次数)（或 owner 另给的数）" }
@@ -545,5 +545,5 @@ blueprint:
     - { id: inv10, rule: "处于 hold_* 的需求恰有一条 open 的 owner 询问；离开 hold 时该询问被关闭" }
     - { id: inv11, rule: "done 当且仅当 merged 事件发生过一次；合并只执行一次" }
     - { id: inv12, rule: "有效 l0_waiver 的条数等于 Run 上记录的条数；每条 reason 非空，且点名的命令覆盖当次 l0-check.state 的全部失败命令（点名之外的失败不被豁免，使 result 无效）" }
-    - { id: inv13, rule: "owner_continue 自 handed_off 之后（post_handoff=true）不再创建 coder 会话：任何触发修复的失败直接回到 handed_off，且交接消息带该次失败的原样输出" }
+    - { id: inv13, rule: "owner_continue（B97）自 handed_off 之后（post_handoff=true）不再创建 coder 会话：任何触发修复的失败直接回到 handed_off，且交接消息带该次失败的原样输出" }
   recorded_per_requirement: [cost_usd_total, cost_by_role, size, non_test_diff_lines, coder_turns, repair_rounds, l0_waivers, env_blocks, session_ids]   # D-223 ⑦ 的统计；foreman status 与反馈报告读取
