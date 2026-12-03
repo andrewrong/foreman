@@ -20,5 +20,5 @@ func AddCost(ctx context.Context, tx *sql.Tx, reqID, role string, usd float64) e
 		m.CostByRole = map[string]float64{}
 	}
 	m.CostByRole[role] += usd
-	return save(ctx, tx, reqID, m)
+	return save(ctx, tx, reqID, m, true)
 }

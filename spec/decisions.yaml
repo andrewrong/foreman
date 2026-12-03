@@ -1590,3 +1590,9 @@ decisions:
     enforced_by: "test:stage-rows-equal-spec-rows；test:stage-table-has-no-duplicate-rows；test:stage-insert-keeps-row-ids；test:stage-reject-edge-routes-to-target-session"
     status: active
     # end D-246
+  - id: D-251
+    date: 2026-12-03
+    statement: "（线上故障，owner 要求立即修；事因：R-optdesk-78 的 coder 触顶 60 轮，会话事件 max_turns_reached）D-251 补充 D-223 与 D-230（只在文本里引用，不写 amends：F8）。① max_turns 的判定：claude -p 触顶时以非零码退出且没有 result.json，session 把它归为 infra，bpexec 只在 bad_result 时按轮数改判，于是被当作 infra 退避。现在 coding 阶段的 bad_result 与 infra 事件，只要本段轮数（Usage.Turns）达到 MaxTurns，都改判为 max_turns（B25/B26，续同一会话线）。② due_at 被抹掉：fx.AddCost 在 lifecycle 设好 bp.due_at 的同一事务里，经 fx.save 用不含 due_at 的结构整体重写 bp，成本大于 0 时等待期限丢失，infra/access 等待永不恢复。现在 save 对记账类写入（AddCost）保留已有的 due_at，转移类写入（Apply）仍整体重写（新状态由 setDue 重新设置）。已核对 applyTx 与 bpexec 其余写 bp 的位置：setDue 与 handlerError 都是 json_set 局部更新，不会覆盖其它字段。未覆盖：真实 claude 触顶时的退出码与用量行（用脚本化会话模拟）。"
+    enforced_by: "test:blueprint-max-turns-non-zero-exit-is-max-turns；test:blueprint-infra-wait-with-cost-resumes"
+    status: active
+    # end D-251

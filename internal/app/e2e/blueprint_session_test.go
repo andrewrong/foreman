@@ -230,3 +230,48 @@ func TestBlueprintLostTranscriptStartsFresh(t *testing.T) {
 		t.Errorf("%d coder runs, want 3 (first, lost resume, fresh)", coders)
 	}
 }
+
+// crashed is a coder that spent its turns and cost, then died with a non-zero
+// exit and no result.json (what claude -p does on error_max_turns, D-251).
+func crashed(turns int, cost float64) scripted.Script {
+	one := 1
+	return scripted.Script{Actions: []scripted.Action{{Say: "still working"},
+		{Finish: &scripted.Finish{Turns: turns, CostUSD: cost, Input: 10, Output: 2, Text: "out of turns", IsError: true}},
+		{Exit: &one}}}
+}
+
+// TestBlueprintMaxTurnsNonZeroExitIsMaxTurns: a coder that hits the turn cap
+// and exits non-zero is max_turns (the session continues, no infra backoff),
+// not an infra failure (D-251).
+func TestBlueprintMaxTurnsNonZeroExitIsMaxTurns(t *testing.T) {
+	t.Parallel()
+	q := NewScriptQueue(t)
+	q.Push(api.RoleCoder, crashed(61, 0.5))
+	q.Push(api.RoleCoder, resumed(CoderCommits("implement Sum", OkFiles())))
+	_, a, clk, _ := worldWith(t, q, 60)
+	insertBlueprintReq(t, a)
+	driveBlueprint(t, a, clk, 160, "done")
+	if n := bpField(t, a, "$.counters.infra"); n != "" && n != "0" {
+		t.Errorf("infra count %s: a max-turns exit was classed as infra", n)
+	}
+	if turns := bpField(t, a, "$.turns"); turns != "63" {
+		t.Errorf("cumulative turns %s, want 63 (61 + 2)", turns)
+	}
+}
+
+// TestBlueprintInfraWaitWithCostResumes: an infra failure whose run also cost
+// money keeps the wait's due_at (the cost write must not rewrite it away), so
+// the requirement retries when the fake clock passes the backoff (D-251).
+func TestBlueprintInfraWaitWithCostResumes(t *testing.T) {
+	t.Parallel()
+	q := NewScriptQueue(t)
+	q.Push(api.RoleCoder, crashed(3, 0.5))
+	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
+	_, a, clk, _ := worldWith(t, q, 60)
+	insertBlueprintReq(t, a)
+	driveBlueprint(t, a, clk, 20, "waiting")
+	if due := bpField(t, a, "$.due_at"); due == "" {
+		t.Fatal("bp.due_at lost after the infra transition booked a cost")
+	}
+	driveBlueprint(t, a, clk, 160, "done")
+}

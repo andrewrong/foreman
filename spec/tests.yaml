@@ -72,11 +72,13 @@ tests:
 - {"name":"test:blueprint-hold-review-continue-restarts-reviewer","covers":["D-228"]}
 - {"name":"test:blueprint-infra-backoff-then-handoff","covers":["D-223"]}
 - {"name":"test:blueprint-infra-resume-rechecks-cost","covers":["D-228"]}
+- {"name":"test:blueprint-infra-wait-with-cost-resumes","covers":["D-251"]}
 - {"name":"test:blueprint-invalid-draft-rejected-inbox","covers":["D-223"]}
 - {"name":"test:blueprint-invalid-draft-rejected-telegram","covers":["D-223"]}
 - {"name":"test:blueprint-invariants-hold-after-every-transition","covers":["D-223"]}
 - {"name":"test:blueprint-legacy-drains-alongside-new","covers":["D-223","D-226"]}
 - {"name":"test:blueprint-lost-transcript-starts-fresh","covers":["D-232"]}
+- {"name":"test:blueprint-max-turns-non-zero-exit-is-max-turns","covers":["D-251"]}
 - {"name":"test:blueprint-max-turns-resumes-session","covers":["D-230","protocol-run:PF-CTX"]}
 - {"name":"test:blueprint-no-cycle-without-counter","covers":["D-223"]}
 - {"name":"test:blueprint-no-planner-or-rescuer-sessions","covers":["D-223"]}
