@@ -33,6 +33,10 @@ type Ask struct {
 	Category, Title, Situation string
 	Facts                      []model.AskFact // shown by foreman status, never sent
 	Inferred                   []string
+
+	// Reminder is the count of this send when it repeats an unanswered ask
+	// (D-265); 0 for the first send.
+	Reminder int
 }
 
 // Validate enforces the one ask format of D-012: 2 or 3 options, exactly one
@@ -76,6 +80,13 @@ func (a Ask) Validate() error {
 
 // Text is the message body: plain text, so nothing needs escaping.
 func (a Ask) Text() string {
+	if a.Reminder > 0 {
+		return fmt.Sprintf("第 %d 次提醒（仍在等你回答）\n", a.Reminder) + a.body()
+	}
+	return a.body()
+}
+
+func (a Ask) body() string {
 	if a.Category != "" && a.Title != "" {
 		return a.compactText()
 	}

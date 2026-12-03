@@ -1,7 +1,6 @@
 package integrate
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -28,19 +27,19 @@ func (w *world) withBodyCheck() {
 		if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
 			return ctxmd.BodyCheckResult{}, err
 		}
-		var out bytes.Buffer
+		var st ctxmd.BodyStreams // the production writer: exec copies the streams from two goroutines
 		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-		cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = dir, strings.NewReader(body), &out, &out
+		cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = dir, strings.NewReader(body), st.StdoutWriter(), st.StderrWriter()
 		cmd.Env = append(os.Environ(), "FOREMAN_PR_BODY_FILE="+file, "FOREMAN_PR_HEAD="+head, "FOREMAN_PR_BASE="+w.integ.Default)
 		err := cmd.Run()
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
-			return ctxmd.BodyCheckResult{Code: ee.ExitCode(), Output: out.String()}, nil
+			return ctxmd.BodyCheckResult{Code: ee.ExitCode(), Output: st.Combined(), Stdout: st.StdoutOnly()}, nil
 		}
 		if err != nil {
 			return ctxmd.BodyCheckResult{}, err
 		}
-		return ctxmd.BodyCheckResult{Passed: true, Output: out.String()}, nil
+		return ctxmd.BodyCheckResult{Passed: true, Output: st.Combined(), Stdout: st.StdoutOnly()}, nil
 	}
 }
 

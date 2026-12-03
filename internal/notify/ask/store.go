@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -106,6 +107,60 @@ func (s Store) Unsent(ctx context.Context) ([]Ask, error) {
 		return rows.Err()
 	})
 	return out, err
+}
+
+// DueReminders returns the open asks of blueprint requirements that are
+// handed off, whose last send (the ask's creation, or its last reminder) is at
+// least every ago. Reminder is the count of the send to make (D-265). The time
+// and count are columns of the ask, so a restart keeps them. Cancelling or
+// resuming the requirement closes its asks, which ends the reminders.
+func (s Store) DueReminders(ctx context.Context, every time.Duration) ([]Ask, error) {
+	now := s.Clock.Now()
+	var out []Ask
+	err := s.DB.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT `+askColumns+`, COALESCE(reminded_at, sent_at, ''), remind_count FROM asks
+			WHERE status = 'open' AND req_id IN (SELECT id FROM requirements WHERE flow = 'blueprint' AND json_extract(bp, '$.state') = 'handed_off')
+			ORDER BY sent_at, id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var last string
+			var n int
+			r, err := scanAsk(withExtra{rows, []any{&last, &n}})
+			if err != nil {
+				return err
+			}
+			at, perr := time.Parse(timeLayout, last)
+			if perr != nil || now.Sub(at) < every {
+				continue
+			}
+			r.Ask.Reminder = n + 1
+			out = append(out, r.Ask)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+// withExtra scans the ask columns and then the extra destinations.
+type withExtra struct {
+	rows  interface{ Scan(...any) error }
+	extra []any
+}
+
+func (w withExtra) Scan(dest ...any) error { return w.rows.Scan(append(dest, w.extra...)...) }
+
+// MarkReminded records that reminder a.Reminder of a went out. It only counts
+// from the count it was read at, so a second pump cannot double-count.
+func (s Store) MarkReminded(ctx context.Context, a Ask) error {
+	now := s.Clock.Now().UTC().Format(timeLayout)
+	return s.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE asks SET reminded_at = ?, remind_count = remind_count + 1 WHERE id = ? AND remind_count = ? AND status = 'open'`,
+			now, a.ID, a.Reminder-1)
+		return err
+	})
 }
 
 // OpenCount is the number of open asks. Every pending count (Telegram, CLI,

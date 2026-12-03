@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -39,6 +40,11 @@ type Env struct {
 	// and the body about to be sent. Nil with a configured command is a wiring
 	// error, never a pass.
 	BodyCheck func(ctx context.Context, argv []string, head, body string) (ctxmd.BodyCheckResult, error)
+	// Derived, if set, remembers the pr.body_derive output per head and
+	// command (D-258); nil runs the command on every body composition.
+	Derived *DeriveCache
+	// Log gets the dropped coder lines (D-258); nil logs nothing.
+	Log *slog.Logger
 }
 
 // Request is one reconcile of a waiting(ci) integrate step.
@@ -55,6 +61,10 @@ type Request struct {
 	// is opened or its body updated. A failing body holds the requirement for
 	// the owner (needs_action); no model is dispatched.
 	BodyCheck []string
+	// BodyDerive is pr.body_derive (D-258): a command whose output lines are
+	// derived from the diff and replace the coder's PR-Body lines of the same
+	// prefix.
+	BodyDerive []string
 	// MigrationDirs is pr.migration_dirs (D-235): see migrationClash.
 	MigrationDirs []string
 	// SessionRepo is where a conflict with the default branch hands the coder
@@ -133,11 +143,11 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 			pr = &poll.Open[i]
 		}
 	}
-	lines, err := env.Integ.PRBodyLines(ctx, r.ReqID)
+	text, err := composedBody(ctx, env, r, head)
 	if err != nil {
-		return res, fmt.Errorf("integrate: PR-Body trailers: %w", err)
+		return res, err
 	}
-	body, probs, err := checkedBody(env, ComposeBody(r.Body, r.BodyAppend, lines), r.BodyMustMatch)
+	body, probs, err := checkedBody(env, text, r.BodyMustMatch)
 	if err != nil {
 		return res, err
 	}

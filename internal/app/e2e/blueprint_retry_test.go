@@ -10,6 +10,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/harness/scripted"
 	"github.com/andrewrong/foreman/internal/notify/ask"
@@ -19,6 +20,13 @@ import (
 // the same signature (B43, handed_off) and whose retry round rewrites the commits
 // that hold the digest. step ticks until the requirement is in the given state.
 func retryWorld(t *testing.T) (a *app.App, contexts map[string]string, step func(until string, max int)) {
+	a, contexts, step, _, _ = retryWorldFull(t)
+	return a, contexts, step
+}
+
+// retryWorldFull is retryWorld that also returns the scenario clock and the
+// configuration the app was composed with.
+func retryWorldFull(t *testing.T) (a *app.App, contexts map[string]string, step func(until string, max int), clk *clock.Fake, cfg app.Config) {
 	digest := strings.Repeat("9f86d081", 8) // built at run time: the gate would refuse the file otherwise
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{
@@ -34,7 +42,7 @@ func retryWorld(t *testing.T) (a *app.App, contexts map[string]string, step func
 	fix.Actions = append([]scripted.Action{{Git: []string{"reset", "-q", "--soft", "HEAD~2"}}, {Git: []string{"rm", "-q", "-f", "rules.txt"}}}, fix.Actions...)
 	fix.NeedResume = true
 	q.Push(api.RoleCoder, fix)
-	f, a, clk, _ := worldWith(t, q, 0)
+	f, a, clk, cfg := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)
 
 	contexts = map[string]string{}
@@ -59,7 +67,7 @@ func retryWorld(t *testing.T) (a *app.App, contexts map[string]string, step func
 			t.Fatalf("blueprint state %q, want %s", st, until)
 		}
 	}
-	return a, contexts, step
+	return a, contexts, step, clk, cfg
 }
 
 // TestBlueprintContinueRetriesWithoutPush: a blueprint requirement whose check is

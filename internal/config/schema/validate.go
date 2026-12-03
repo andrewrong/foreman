@@ -70,6 +70,9 @@ func validateNotify(file string, n *Notify) []error {
 	if _, err := time.LoadLocation(n.Timezone); err != nil {
 		c.bad("timezone", "%q is not a time zone name", n.Timezone)
 	}
+	if n.AskRemindEvery.D() < 0 {
+		c.bad("ask_remind_every", "must not be negative (0 switches the reminders off)")
+	}
 	return c.errs
 }
 
@@ -377,6 +380,9 @@ func (c *checker) deadlines(d Deadlines) {
 func (c *checker) bodyCheck(p *Project) {
 	if len(p.PR.BodyCheck) > 0 && p.PR.BodyCheck[0] == "" {
 		c.bad("pr.body_check", "argv must have a program")
+	}
+	if len(p.PR.BodyDerive) > 0 && p.PR.BodyDerive[0] == "" {
+		c.bad("pr.body_derive", "argv must have a program")
 	}
 }
 

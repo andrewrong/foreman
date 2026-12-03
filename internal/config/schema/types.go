@@ -219,6 +219,8 @@ type Notify struct {
 	QuietStart string `toml:"quiet_start"` // "HH:MM"; with quiet_end, the window without messages
 	QuietEnd   string `toml:"quiet_end"`
 	Timezone   string `toml:"timezone"` // IANA name for the window; empty: UTC
+	// AskRemindEvery is how often an unanswered hand-off ask is sent again; 0 = never (D-265).
+	AskRemindEvery Duration `toml:"ask_remind_every"`
 }
 
 // Role is one entry of roles.toml (CF-02).
@@ -339,6 +341,9 @@ type PR struct {
 	BodyAppend    string   `toml:"body_append"`     // plain text appended to every PR body (D-101)
 	BodyMustMatch []string `toml:"body_must_match"` // regular expressions, each must match the body
 	BodyCheck     []string `toml:"body_check"`      // argv run on the generated body before the PR is sent (D-165)
+	// BodyDerive is an argv whose stdout lines (derived from the diff) replace the coder's
+	// PR-Body lines of the same prefix (D-258). Unset: the coder's lines are trusted.
+	BodyDerive []string `toml:"body_derive"`
 	// MigrationDirs are the repo-relative directories of numbered migration files (D-235); after
 	// the default branch is merged into a requirement branch, a new file there whose number is
 	// already taken goes back to the coder. Unset: not checked.

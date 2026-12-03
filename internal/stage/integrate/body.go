@@ -43,10 +43,7 @@ func JoinBody(goal, extra string) string {
 // and the other lines are added after it. Of several commit lines with one
 // prefix the last wins.
 func ComposeBody(goal, bodyAppend string, commitLines []string) string {
-	prefix := func(l string) string {
-		p, _, _ := strings.Cut(l, ": ")
-		return strings.TrimSpace(p)
-	}
+	prefix := linePrefix
 	last := map[string]string{}
 	var order []string // prefixes in the order of their last line
 	for _, l := range commitLines {

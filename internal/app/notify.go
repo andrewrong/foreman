@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/notify/ask"
@@ -92,13 +93,22 @@ func (a *App) SetupNotify(cfg Config) (*notifyRun, recover.Check, error) {
 		return nil, recover.Check{}, err
 	}
 	a.Sched.Drafts().EnableReplies(intakeReplier{tg: tg, check: check})
-	pump := &ask.Pump{Store: store, Out: tg, Check: check, Quiet: quiet, Clock: cfg.Clock, Logf: cfg.Logf}
+	remind := func() time.Duration { // read on every tick: the interval is hot-reloadable (D-265)
+		if cfg.NotifyLive != nil {
+			return cfg.NotifyLive().AskRemindEvery.D()
+		}
+		return nc.AskRemindEvery.D()
+	}
+	pump := &ask.Pump{Store: store, Out: tg, Check: check, Quiet: quiet, Clock: cfg.Clock, Logf: cfg.Logf, RemindEvery: remind}
 	detail := fmt.Sprintf("on: chat %d", nc.ChatID)
 	if nc.QuietStart != "" {
 		detail += fmt.Sprintf(", quiet %s-%s", nc.QuietStart, nc.QuietEnd)
 	}
 	return &notifyRun{pump: pump, tg: tg, check: check}, recover.Check{Name: "notify", OK: true, Detail: detail}, nil
 }
+
+// Pump is the ask pump, for tests that tick it by hand.
+func (n *notifyRun) Pump() *ask.Pump { return n.pump }
 
 // ownerAnswer is ask.Deliver: the owner's tap becomes an owner_answer event,
 // and Transition is the only writer of the result (C-01).
