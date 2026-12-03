@@ -158,3 +158,31 @@ func TestBlueprintPlanRetryReentersPlan(t *testing.T) {
 		t.Errorf("%d author launches, want 4 (the retry re-entered the plan stage)", q.Launches(api.RoleAuthor))
 	}
 }
+
+// test:blueprint-author-run-records-usage: the author run that ends ok (the
+// plan gate passes) keeps the session's tokens and cost on its runs row and in
+// the requirement's per-role cost, as the coder's does; the gate's verdict is
+// the event, the usage is the session's.
+func TestBlueprintAuthorRunRecordsUsage(t *testing.T) {
+	t.Parallel()
+	q := NewScriptQueue(t)
+	author := AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst})
+	author.Actions[len(author.Actions)-1] = scripted.Action{Finish: &scripted.Finish{Turns: 2, Input: 123, Output: 45, CostUSD: 0.75, Text: "done"}}
+	q.Push(api.RoleAuthor, author)
+	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo}))
+	_, a, clk, _ := worldWith(t, q, 0)
+	insertBlueprintReq(t, a)
+	driveBlueprint(t, a, clk, 200, "done")
+	var in, out int64
+	var cost float64
+	Query(t, a, `SELECT COALESCE(json_extract(usage, '$.input_tokens'), -1), COALESCE(json_extract(usage, '$.output_tokens'), -1), COALESCE(json_extract(usage, '$.cost_usd'), -1)
+		FROM runs WHERE req_id = 'R-m1' AND role = 'author' AND status = 'ended' ORDER BY length(id), id LIMIT 1`, &in, &out, &cost)
+	if in != 123 || out != 45 || cost != 0.75 {
+		t.Errorf("author run usage in=%d out=%d cost=%v, want 123/45/0.75", in, out, cost)
+	}
+	var byRole float64
+	Query(t, a, `SELECT COALESCE(json_extract(bp, '$.cost_by_role.author'), -1) FROM requirements WHERE id = 'R-m1'`, &byRole)
+	if byRole != 0.75 {
+		t.Errorf("requirement cost of the author = %v, want 0.75", byRole)
+	}
+}
