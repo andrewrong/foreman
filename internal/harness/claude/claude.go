@@ -69,7 +69,6 @@ func DefaultTools() map[api.Role][]string {
 		api.RoleCoder:     {"Bash", "Read", "Edit", "Write", "Glob", "Grep"},
 		api.RoleAuthor:    {"Bash", "Read", "Edit", "Write", "Glob", "Grep"},
 		api.RoleReviewer:  {"Bash", "Read", "Write", "Glob", "Grep"},
-		api.RoleRescuer:   {"Bash", "Read", "Write", "Glob", "Grep"},
 		api.RoleDiagnoser: {"Bash", "Read", "Write", "Glob", "Grep"},
 		api.RoleImprover:  {"Bash", "Read", "Edit", "Write", "Glob", "Grep"},
 		api.RoleNoter:     {"Write"},

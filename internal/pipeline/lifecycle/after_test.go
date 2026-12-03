@@ -2,12 +2,12 @@ package lifecycle
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 	"sync"
 	"testing"
 
-	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -66,7 +66,10 @@ func TestReqAfterDraftValidation(t *testing.T) {
 	if _, err := e.s.Inbox(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.s.d.Engine.TransitionReq(ctx, e.s.d.DB, "R-p-1", state.Event{Name: "owner_drop", DropReason: "x"}); err != nil {
+	if err := e.s.d.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE requirements SET dropped_reason = 'x' WHERE id = 'R-p-1'`)
+		return err
+	}); err != nil {
 		t.Fatal(err)
 	}
 	e.put("8.json", "R-p-8", "s", "R-p-1")

@@ -325,7 +325,7 @@ func (e Env) readResult(r Request, res Result) Result {
 		res.Event = model.Event{Name: model.EventBadResult, Detail: "result.json missing"} // PP-4
 		return res
 	}
-	parsed, err := api.ValidateResult(raw, api.ResultContext{RunID: r.RunID, Role: r.Role, Scope: "step", AcceptanceIDs: r.AcceptanceIDs})
+	parsed, err := api.ValidateResult(raw, api.ResultContext{RunID: r.RunID, Role: r.Role, AcceptanceIDs: r.AcceptanceIDs})
 	if err != nil {
 		res.Event = model.Event{Name: model.EventBadResult, Detail: err.Error() + rawDiagnosis(raw)}
 		return res

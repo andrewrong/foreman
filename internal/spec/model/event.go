@@ -30,8 +30,6 @@ const (
 	EventPlannerOK       = "planner_ok"      // a planner Run left a valid plan (Event.Plan)
 	EventPlannerFailed   = "planner_failed"  // table B: the plan is missing, unreadable or invalid
 	EventIntakeOK        = "intake_ok"       // an intake Run left a readable draft.json and reply.md (Event.Intake)
-	EventRescueDecision  = "rescue_decision" // a rescuer Run left a valid decision (Event.Decision, Event.Guidance)
-	EventRescueFailed    = "rescue_failed"   // the rescuer session failed or its result is unusable (S26, H11)
 	EventTickError       = "tick_error"      // a handler error that is probably transient (S91-S96, D-151); Detail is the error text
 	EventNeedsAction     = "needs_action"    // a handler error only a person can fix (S97, S98, D-151); Detail is the Chinese reason
 	EventTickOK          = "tick_ok"         // a handler call without error: clears the repeat count (implicit write, D-151)
@@ -56,10 +54,7 @@ type Event struct {
 	Findings      []Finding
 	Plan          *PlanDiff      // planner_ok
 	Intake        *IntakeOut     // intake_ok
-	Decision      string         // rescue_decision: retry|drop_step|drop_requirement|replan|ask_owner
-	Guidance      string         // rescue_decision retry: what the next coder Run is told
-	Ask           *OwnerAsk      // rescue_decision ask_owner: the validated question (D-134)
-	Defect        *ForemanDefect // foreman_defect, and rescue_decision foreman_defect (D-138 2)
+	Defect        *ForemanDefect // foreman_defect (D-138 2)
 	Usage         Usage
 	CI            *CITiming // l1_pass, l1_fail: when the CI of the head was queued, started and ended (D-186)
 }

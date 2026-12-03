@@ -15,7 +15,7 @@ const reviewerChanges = `{"schema_version":1,"run_id":"R-foreman-12/S2/r2","role
  "findings":[{"scope":"R-foreman-12/S2","severity":"blocking","location":{"path":"internal/resource/ledger/ledger.go","line":88},"problem":"p","close_when":"c"}]}`
 
 func ctxFor(run string, role Role) ResultContext {
-	return ResultContext{RunID: run, Role: role, Scope: "step"}
+	return ResultContext{RunID: run, Role: role}
 }
 
 func wantProblem(t *testing.T, raw string, ctx ResultContext, substr string) {
@@ -105,25 +105,6 @@ func TestResultReviewer(t *testing.T) {
 	wantProblem(t, strings.Replace(reviewerChanges, `"location":{"path":"internal/resource/ledger/ledger.go","line":88},`, ``, 1), ctx, "location")
 	wantProblem(t, strings.Replace(reviewerChanges, `"severity":"blocking"`, `"severity":"urgent"`, 1), ctx, "severity")
 	wantProblem(t, strings.Replace(reviewerChanges, `"verdict":"changes"`, `"verdict":"maybe"`, 1), ctx, "verdict")
-}
-
-func TestResultRescuer(t *testing.T) {
-	base := `{"schema_version":1,"run_id":"R/r1","role":"rescuer","status":"ok","decision":"DEC"GUID}`
-	mk := func(dec, guid string) string {
-		return strings.Replace(strings.Replace(base, "DEC", dec, 1), "GUID", guid, 1)
-	}
-	step := ResultContext{RunID: "R/r1", Role: RoleRescuer, Scope: "step"}
-	req := ResultContext{RunID: "R/r1", Role: RoleRescuer, Scope: "requirement"}
-	if _, err := ValidateResult([]byte(mk("retry", `,"guidance":"try X"`)), step); err != nil {
-		t.Fatal(err)
-	}
-	wantProblem(t, mk("retry", ""), step, "guidance")
-	wantProblem(t, mk("drop_requirement", ""), step, "decision")
-	wantProblem(t, mk("drop_step", ""), req, "decision")
-	wantProblem(t, mk("drop_requirement", ""), req, "drop_requirement") // D-134 2; see TestRescuerCannotDropRequirement
-	if _, err := ValidateResult([]byte(mk("drop_step", "")), step); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestSessionOutputOnlyResultFiles(t *testing.T) {

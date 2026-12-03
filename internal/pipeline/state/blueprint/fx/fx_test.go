@@ -98,29 +98,3 @@ func TestBlueprintFlowRoutesLegacyAndNew(t *testing.T) {
 		t.Fatalf("flow was changed: %v", err)
 	}
 }
-
-// Requirements created before the flow existed keep running on the old tables
-// and the old transition code while blueprint requirements are in flight.
-func TestBlueprintLegacyDrainsAlongsideNew(t *testing.T) {
-	e := newEnv(t)
-	e.req("R-t-3", model.FlowLegacy)
-	st := model.Step{ReqID: "R-t-3", Type: model.StepBuild, Goal: "goal", Acceptance: []string{"A1"},
-		Touches: []string{"pipeline"}, State: model.StateRunning, Stage: model.StageCode}
-	if err := state.InsertStep(e.ctx, e.db, e.clk, st); err != nil {
-		t.Fatal(err)
-	}
-	e.req("R-t-4", model.FlowBlueprint)
-	if _, err := fx.Transition(e.ctx, e.db, "R-t-4", blueprint.Event{Name: "draft_valid", Branch: "foreman/R-t-4"}); err != nil {
-		t.Fatal(err)
-	}
-	eng := state.NewEngine(e.clk, state.Config{})
-	out, err := eng.Transition(e.ctx, e.db, "R-t-3/S1", state.Event{Name: "session_silent", Detail: "went silent"})
-	if err != nil || out.RowID != "S84" {
-		t.Fatalf("legacy transition: %v %+v", err, out)
-	}
-	var m blueprint.Machine
-	err = e.db.Read(e.ctx, func(tx *sql.Tx) (xerr error) { m, xerr = fx.Load(e.ctx, tx, "R-t-4"); return xerr })
-	if err != nil || m.State != blueprint.Queued {
-		t.Fatalf("blueprint requirement moved by legacy work: %q %v", m.State, err)
-	}
-}

@@ -209,12 +209,6 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 		return err
 	}
 	a.wireOnboarding(cfg)
-	// A new foremand version retries every foreman-defect hold once (D-138 2).
-	if resumed, err := failure.ResumeForemanHolds(ctx, a.Stores.Work, a.Engine, failure.Version()); err != nil {
-		return err
-	} else if len(resumed) > 0 {
-		a.say(io.Discard, "foreman-held requirements resumed by the new version", "requirements", resumed)
-	}
 	return nil
 }
 
@@ -391,7 +385,7 @@ func breakerConfig(cfg Config) string {
 // stateDeadlines maps the deadlines.* configuration (D-153) onto the engine's
 // durations; a zero value (no configuration, tests) keeps the engine defaults.
 func stateDeadlines(d schema.Deadlines) state.Deadlines {
-	out := state.Deadlines{Queued: d.QueuedAlert.D(), Rescue: d.Rescue.D(), AskReminder: d.AskReminder.D(), Parked: d.ParkedReminder.D()}
+	out := state.Deadlines{Queued: d.QueuedAlert.D(), AskReminder: d.AskReminder.D(), Parked: d.ParkedReminder.D()}
 	if ladder, err := d.InfraLadder(); err == nil && d.InfraBackoff != "" {
 		out.Infra = ladder
 	}

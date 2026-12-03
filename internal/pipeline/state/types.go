@@ -1,48 +1,48 @@
 // Package state is the single writer of step state and requirement hold
-// (C-01). The pure decision core (StepView, Event, Decide, DecideReq and the
-// generated transition tables of spec/design/state-machine.yaml) lives in the
-// leaf package state/decide (D-099); the names below re-export it so callers
-// keep using state.X. Decide and DecideReq do no I/O and execute no effects
-// (TX-1: effects are returned as data for the transaction layer and the
-// reconciler).
+// (C-01). The blueprint machine's pure decision core lives in state/blueprint
+// and its persistence in state/blueprint/fx; this package keeps the creation
+// entry points of requirements, steps and intake Runs, the owner notice and
+// priority writers, and the names of the leaf package state/decide that
+// callers use as state.X (D-099).
 package state
 
 import "github.com/andrewrong/foreman/internal/pipeline/state/decide"
 
-// Hold values of Requirement.hold (req_hold.values).
+// Hold values of Requirement.hold. The blueprint tables still raise
+// req_hold:owner:* (a hold of the owner), so the values stay.
 const (
-	HoldNone    = decide.HoldNone
-	HoldReplan  = decide.HoldReplan
-	HoldRescue  = decide.HoldRescue
-	HoldOwner   = decide.HoldOwner
-	HoldParked  = decide.HoldParked
-	HoldForeman = decide.HoldForeman
+	HoldNone    = "none"
+	HoldReplan  = "replan"
+	HoldRescue  = "rescue"
+	HoldOwner   = "owner"
+	HoldParked  = "parked"
+	HoldForeman = "foreman"
 )
 
 type (
-	StepView   = decide.StepView
-	ReqView    = decide.ReqView
-	Event      = decide.Event
-	To         = decide.To
-	Outcome    = decide.Outcome
-	ReqOutcome = decide.ReqOutcome
-	FindingIn  = decide.FindingIn
 	AskContent = decide.AskContent
 	AskOption  = decide.AskOption
 	AskFact    = decide.AskFact
-	RunEnd     = decide.RunEnd
 )
 
-// Decide and DecideReq are the pure transition functions (tables A and B).
-func Decide(step StepView, req ReqView, ev Event) (Outcome, error) {
-	return decide.Decide(step, req, ev)
+// Event names a transition of a step; OnTransition reports it to observers.
+type Event struct{ Name string }
+
+// To is the target state of a transition.
+type To struct{ State, Stage, Reason string }
+
+// Outcome is what OnTransition reports of a transition: the table row that
+// matched and the state it led to.
+type Outcome struct {
+	RowID string
+	To    To
 }
 
-func DecideReq(req ReqView, ev Event) (ReqOutcome, error) { return decide.DecideReq(req, ev) }
-
-func holdIsSet(h string) bool { return decide.HoldIsSet(h) }
-
-func firstStageOf(typ string) string { return decide.FirstStageOf(typ) }
-
-// GuardrailOptions are the options of the merge guardrail ask (S47, D-170).
-func GuardrailOptions() []AskOption { return decide.GuardrailOptions() }
+// firstStageOf is the first stage of a step type: integrate steps start at
+// check, every other type at code.
+func firstStageOf(typ string) string {
+	if typ == "integrate" {
+		return "check"
+	}
+	return "code"
+}

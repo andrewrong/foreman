@@ -39,12 +39,9 @@ type Result struct {
 	Truncated []string `json:"-"`
 	// Dropped lists the auxiliary entries (discoveries) left out because they
 	// were malformed (D-152); set by ValidateResult, never read from the file.
-	Dropped     []string        `json:"-"`
-	Discoveries []Discovery     `json:"discoveries,omitempty"`
-	Decision    string          `json:"decision,omitempty"`
-	Guidance    string          `json:"guidance,omitempty"`
-	Access      *AccessRequest  `json:"access,omitempty"`
-	Ask         *model.OwnerAsk `json:"ask,omitempty"`
+	Dropped     []string       `json:"-"`
+	Discoveries []Discovery    `json:"discoveries,omitempty"`
+	Access      *AccessRequest `json:"access,omitempty"`
 	// ForemanDefect is D-138 2: the cause lies in something foreman controls.
 	ForemanDefect *model.ForemanDefect `json:"foreman_defect,omitempty"`
 	Note          string               `json:"note,omitempty"`
@@ -111,8 +108,6 @@ type AccessRequest struct {
 type ResultContext struct {
 	RunID string
 	Role  Role
-	// Scope is "step" or "requirement"; it selects the rescuer decision enum.
-	Scope string
 	// AcceptanceIDs are the current step's acceptance ids; a coder ok result
 	// must cover all of them (empty = no coverage check).
 	AcceptanceIDs []string
@@ -127,14 +122,6 @@ func (e *ValidationError) Error() string {
 
 func discKinds() []string {
 	return []string{"answer", "extra_file", "spec_conflict", "cause_proof", "access_request", "note"}
-}
-
-func reqDecisions() []string {
-	return []string{"retry", "replan", "drop_requirement", "ask_owner", "foreman_defect"}
-}
-
-func stepDecisions() []string {
-	return []string{"retry", "drop_step", "replan", "ask_owner", "foreman_defect"}
 }
 
 func in(v string, set []string) bool {
@@ -217,9 +204,6 @@ func ValidateResult(raw []byte, ctx ResultContext) (*Result, error) {
 	}
 	if ok && ctx.Role == RoleReviewer && r.ForemanDefect == nil {
 		validateReviewer(&r, ctx, bad)
-	}
-	if ok && ctx.Role == RoleRescuer {
-		validateRescuer(&r, ctx, bad)
 	}
 	if len(p) > 0 {
 		return nil, &ValidationError{Problems: p}
@@ -324,34 +308,6 @@ func validatePRBodyExtra(r *Result, ctx ResultContext, bad func(string, ...any))
 	}
 }
 
-func validateRescuer(r *Result, ctx ResultContext, bad func(string, ...any)) {
-	set := stepDecisions()
-	if ctx.Scope == "requirement" {
-		set = reqDecisions()
-	}
-	if !in(r.Decision, set) {
-		bad("decision %q not in %v for %s scope", r.Decision, set, ctx.Scope)
-	}
-	if r.Decision == "drop_requirement" {
-		bad("decision drop_requirement is not allowed: dropping a requirement is an owner decision (category E); use ask_owner with ask.category E (D-134 2)")
-	}
-	if r.Decision == "ask_owner" {
-		validateAsk(r.Ask, ctx.Scope, bad)
-	}
-	if r.Decision == "foreman_defect" && r.ForemanDefect == nil {
-		bad("foreman_defect {reason, evidence} required when decision == foreman_defect")
-	}
-	if r.ForemanDefect != nil && r.Decision != "foreman_defect" {
-		bad("a rescuer reports a foreman defect with decision foreman_defect, not %q", r.Decision)
-	}
-	if r.Decision == "retry" && r.Guidance == "" {
-		bad("guidance required when decision == retry")
-	}
-	if utf8.RuneCountInString(r.Guidance) > 1000 {
-		bad("guidance longer than 1000")
-	}
-}
-
 // Limits of the foreman_defect text (PF-RESULT); a longer text is cut (D-107).
 const (
 	maxDefectReason     = 300
@@ -360,8 +316,8 @@ const (
 )
 
 func validateForemanDefect(r *Result, ctx ResultContext, bad func(string, ...any)) {
-	if !in(string(ctx.Role), []string{string(RoleCoder), string(RoleReviewer), string(RoleRescuer)}) {
-		bad("foreman_defect may only be reported by a coder, reviewer or rescuer")
+	if !in(string(ctx.Role), []string{string(RoleCoder), string(RoleReviewer)}) {
+		bad("foreman_defect may only be reported by a coder or reviewer")
 		return
 	}
 	d := r.ForemanDefect

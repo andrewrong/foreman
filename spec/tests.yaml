@@ -27,10 +27,8 @@ tests:
 - {"name":"test:api-error-session-rerun-once","covers":["D-141"]}
 - {"name":"test:ask-counts-single-source","covers":["D-012","D-071","entities:entities"]}
 - {"name":"test:ask-format-validation","covers":["D-012"]}
-- {"name":"test:ask-owner-needs-category","covers":["D-134"]}
 - {"name":"test:ask-remind-config-default","covers":["D-265"]}
 - {"name":"test:ask-remind-config-live","covers":["D-265"]}
-- {"name":"test:ask-reminder-owner-only","covers":["D-157"]}
 - {"name":"test:author-run-has-result-check-hook","covers":["D-245"]}
 - {"name":"test:backup-rotation","covers":["D-047"]}
 - {"name":"test:base-conflict-names-files","covers":["D-154"]}
@@ -93,7 +91,6 @@ tests:
 - {"name":"test:blueprint-invalid-draft-rejected-inbox","covers":["D-223"]}
 - {"name":"test:blueprint-invalid-draft-rejected-telegram","covers":["D-223"]}
 - {"name":"test:blueprint-invariants-hold-after-every-transition","covers":["D-223"]}
-- {"name":"test:blueprint-legacy-drains-alongside-new","covers":["D-223","D-226"]}
 - {"name":"test:blueprint-max-turns-non-zero-exit-is-max-turns","covers":["D-251"]}
 - {"name":"test:blueprint-max-turns-resumes-session","covers":["D-230","protocol-run:PF-CTX"]}
 - {"name":"test:blueprint-merge-conflict-handoff-keeps-finding","covers":["D-248"]}
@@ -172,7 +169,6 @@ tests:
 - {"name":"test:coder-objection-finding-for-author","covers":["D-249"]}
 - {"name":"test:coder-objection-rows","covers":["D-249"]}
 - {"name":"test:coder-objection-status-accepted","covers":["D-249"]}
-- {"name":"test:coder-retry-keeps-model","covers":["D-220"]}
 - {"name":"test:coder-retry-upgrade-switch","covers":["D-220"]}
 - {"name":"test:coder-session-falls-back-to-base-toolchain","covers":["D-183"]}
 - {"name":"test:coder-session-runs-l0-script","covers":["D-221"]}
@@ -200,7 +196,6 @@ tests:
 - {"name":"test:daemon-waits-for-lock","covers":["D-113"]}
 - {"name":"test:daily-digest-from-records","covers":["D-124","D-144"]}
 - {"name":"test:deadline-config-defaults","covers":["D-153"]}
-- {"name":"test:deadline-senders-wired","covers":["D-153"]}
 - {"name":"test:dependency-change-gives-private-cache","covers":["D-178"]}
 - {"name":"test:dependency-change-in-same-run-dir-turns-private","covers":["D-178"]}
 - {"name":"test:deploy-drain-builds-then-drains","covers":["D-140"]}
@@ -233,24 +228,16 @@ tests:
 - {"name":"test:drain-ignores-run-without-process","covers":["D-255"]}
 - {"name":"test:drain-reverts-stuck-inprocess-run","covers":["D-255"]}
 - {"name":"test:drain-stops-live-session-after-grace","covers":["D-255"]}
-- {"name":"test:effects-all-executed","covers":["D-070","D-071","D-073"]}
 - {"name":"test:failed-language-warm-leaves-its-cache-out-of-the-record","covers":["D-178"]}
 - {"name":"test:failed-run-kept","covers":["D-108"]}
 - {"name":"test:failed-start-keeps-output-tail","covers":["D-200"]}
 - {"name":"test:failure-fallback-multi-project","covers":["D-110"]}
 - {"name":"test:failure-routing","covers":["D-105"]}
-- {"name":"test:first-ci-result-persisted","covers":["D-194"]}
-- {"name":"test:fix-step-merge-conflict-goes-to-coder","covers":["D-162"]}
-- {"name":"test:fix-step-skips-review-before-integrate-review","covers":["D-162"]}
 - {"name":"test:flow-roles-have-models","covers":["D-259"]}
-- {"name":"test:foreman-defect-holds-requirement","covers":["D-138","state-machine:H26","state-machine:S83"]}
-- {"name":"test:foreman-defect-recurs-after-resume","covers":["state-machine:H31"]}
 - {"name":"test:foreman-defect-result-validated","covers":["protocol-run:PF-RESULT"]}
 - {"name":"test:foreman-drain-expires","covers":["D-140"]}
 - {"name":"test:foreman-health-follows-launches","covers":["D-140"]}
 - {"name":"test:foreman-health-needs-recent-tick","covers":["D-140"]}
-- {"name":"test:foreman-hold-owner-drop","covers":["state-machine:H29"]}
-- {"name":"test:foreman-hold-resumes-once-per-version","covers":["state-machine:H31"]}
 - {"name":"test:forge-422-merge-conflict-is-conflict","covers":["D-191"]}
 - {"name":"test:forge-batch-poll","covers":["forge:FG-7"]}
 - {"name":"test:forge-ci-conclusion-classes","covers":["D-196"]}
@@ -282,7 +269,6 @@ tests:
 - {"name":"test:go-cache-prog-put-then-get-serves-overlay-and-base","covers":["D-178"]}
 - {"name":"test:go-cache-prog-rejects-body-that-is-not-its-output-hash","covers":["D-178"]}
 - {"name":"test:guardrail-diff-needs-h6","covers":["D-053","D-061","D-063","guardrails:GR-1"]}
-- {"name":"test:guardrail-stale-deny-is-drop","covers":["D-170"]}
 - {"name":"test:harness-binary-from-path","covers":["D-084"]}
 - {"name":"test:harness-cache-ttl-env","covers":["D-162"]}
 - {"name":"test:harness-claude-argv","covers":["D-066"]}
@@ -299,7 +285,6 @@ tests:
 - {"name":"test:idle-mirror-refresh-stops-with-the-daemon","covers":["D-190"]}
 - {"name":"test:inbox-reject-notifies-owner-once","covers":["D-209"]}
 - {"name":"test:inbox-submits-requirement","covers":["D-092"]}
-- {"name":"test:infra-ladder-holds-at-cap-with-notice","covers":["D-153"]}
 - {"name":"test:intake-model-selection","covers":["D-065"]}
 - {"name":"test:intake-telegram-turn","covers":["D-098"]}
 - {"name":"test:integrate-conflict-ref-is-default-tip","covers":["D-197"]}
@@ -369,10 +354,8 @@ tests:
 - {"name":"test:loop-steps-bounded","covers":["D-202"]}
 - {"name":"test:merge-back-clean-after-main-moved","covers":["D-150"]}
 - {"name":"test:merge-back-conflict-hands-coder-the-base","covers":["D-150"]}
-- {"name":"test:merge-back-conflict-writes-finding","covers":["D-150"]}
 - {"name":"test:merge-back-keeps-default-merge","covers":["D-197"]}
 - {"name":"test:merge-cleans-up","covers":["D-094"]}
-- {"name":"test:merge-conflict-at-fix-cap-holds","covers":["D-193"]}
 - {"name":"test:merge-conflict-coder-solves-and-merges","covers":["D-197"]}
 - {"name":"test:merge-conflict-coder-without-commit-escalates","covers":["D-197"]}
 - {"name":"test:merge-stage-github-answers","covers":["D-196"]}
@@ -384,7 +367,6 @@ tests:
 - {"name":"test:mirror-update-wait-ends-with-context","covers":["D-190"]}
 - {"name":"test:module-deps","covers":["C-04","C-10","D-002","D-027","D-030","D-041","D-064","D-075","D-078","D-093","D-099","D-169","forge:FG-1","forge:FG-6"]}
 - {"name":"test:modules-packages-exist-or-planned","covers":["modules:MD-15"]}
-- {"name":"test:needs-action-holds-at-once","covers":["D-151"]}
 - {"name":"test:nightly-flaky-rerun","covers":["D-008"]}
 - {"name":"test:node-modules-adopted-cache-is-extended-in-place","covers":["D-180"]}
 - {"name":"test:node-modules-capture-needs-the-root-and-reuses-a-stored-unit","covers":["D-180"]}
@@ -416,10 +398,7 @@ tests:
 - {"name":"test:ops-config-rejects-absolute-paths","covers":["D-225"]}
 - {"name":"test:ops-config-rejects-unknown-keys","covers":["D-225"]}
 - {"name":"test:outbound-text-requires-checked","covers":["D-126","D-132"]}
-- {"name":"test:outcome-totality-holes-are-reported","covers":["D-151"]}
 - {"name":"test:owner-actions-leave-traces","covers":["D-194"]}
-- {"name":"test:parked-reminder-repeats","covers":["D-153"]}
-- {"name":"test:pending-deadline-senders-are-listed","covers":["D-151","D-153"]}
 - {"name":"test:pipeline-default-flow-is-blueprint","covers":["D-260"]}
 - {"name":"test:pipeline-default-flow-selects-state-machine","covers":["D-260"]}
 - {"name":"test:plan-absent-dispatches-coder","covers":["D-247"]}
@@ -458,9 +437,7 @@ tests:
 - {"name":"test:prepush-refuses-untested-commit","covers":["D-115","D-118"]}
 - {"name":"test:prepush-scan-skips-known-commits","covers":["D-203"]}
 - {"name":"test:priority-aging-raises-p2-p3-up-to-p1","covers":["D-187"]}
-- {"name":"test:privacy-repeat-asks-owner","covers":["D-160","state-machine:S50d"]}
 - {"name":"test:privacy-repeat-restated-to-coder","covers":["D-160"]}
-- {"name":"test:privacy-resume-rechecks-first","covers":["D-160","state-machine:S50d"]}
 - {"name":"test:privguard-binary-rejected","covers":["privguard:P3"]}
 - {"name":"test:privguard-checksum-does-not-hide-other-match","covers":["D-160"]}
 - {"name":"test:privguard-checksum-key-limits","covers":["D-160"]}
@@ -490,7 +467,6 @@ tests:
 - {"name":"test:red-base-allows-base-fix-merge","covers":["D-067"]}
 - {"name":"test:red-base-blocks-merge","covers":["D-067","resources:RES-BASE"]}
 - {"name":"test:red-main-repair-is-p0","covers":["D-187"]}
-- {"name":"test:repeat-failure-goes-to-rescue","covers":["D-138"]}
 - {"name":"test:req-after-command-and-status-text","covers":["D-188"]}
 - {"name":"test:req-after-concurrent-add-and-remove-keep-both","covers":["D-188"]}
 - {"name":"test:req-after-concurrent-add-keeps-graph-acyclic","covers":["D-188"]}
@@ -506,8 +482,6 @@ tests:
 - {"name":"test:req-priority-command-changes-stored-priority","covers":["D-187"]}
 - {"name":"test:req-priority-refuses-finished-requirement","covers":["D-187"]}
 - {"name":"test:requirement-branch-merges-main","covers":["D-154"]}
-- {"name":"test:rescue-retry-after-l1-makes-fix-step","covers":["D-156"]}
-- {"name":"test:rescuer-cannot-drop-requirement","covers":["D-134"]}
 - {"name":"test:restart-command-queues-keeper-restart","covers":["D-161"]}
 - {"name":"test:restart-drains-then-restarts-same-version","covers":["D-161"]}
 - {"name":"test:restart-recovery","covers":["D-011"]}
@@ -565,7 +539,6 @@ tests:
 - {"name":"test:sandbox-read-allowlist","covers":["D-080","D-090"]}
 - {"name":"test:scheduler-drain-leaves-run-pending","covers":["D-148"]}
 - {"name":"test:scheduler-starts-nothing-while-draining","covers":["D-140","D-148"]}
-- {"name":"test:second-silent-session-goes-to-rescue","covers":["D-141","state-machine:S85"]}
 - {"name":"test:secret-file-check","covers":["D-026"]}
 - {"name":"test:secrets-dir-hygiene","covers":["privguard:P6"]}
 - {"name":"test:selfupdate-rollback","covers":["D-047","D-136","D-140"]}
@@ -614,7 +587,6 @@ tests:
 - {"name":"test:stale-farm-link-removal-leaves-target-alone","covers":["D-178"]}
 - {"name":"test:startup-integrity-check","covers":["D-047","D-068"]}
 - {"name":"test:startup-refuses-live-legacy-requirement","covers":["D-260","D-262"]}
-- {"name":"test:state-table-exhaustive","covers":["C-02","D-033","D-034","D-035","D-036","D-046","D-053","D-054","D-057","D-060","D-151"]}
 - {"name":"test:status-blueprint-phase","covers":["D-253","D-254","D-262"]}
 - {"name":"test:status-clears-wait-when-deployed","covers":["D-215"]}
 - {"name":"test:status-counts-l0-waivers","covers":["D-224"]}
@@ -626,11 +598,8 @@ tests:
 - {"name":"test:status-shows-launching","covers":["D-151"]}
 - {"name":"test:status-shows-manual-wait","covers":["D-215"]}
 - {"name":"test:status-shows-session-process","covers":["D-148"]}
-- {"name":"test:step-and-run-end-together","covers":["D-151"]}
 - {"name":"test:step-base-ignores-default-history","covers":["D-197"]}
 - {"name":"test:step-diff-starts-at-requirement-branch","covers":["D-162"]}
-- {"name":"test:step-rescue-retry-after-l1-makes-fix-step","covers":["D-158"]}
-- {"name":"test:step-resume-leaves-infra-backoff","covers":["D-151"]}
 - {"name":"test:stop-command-queues-keeper-stop","covers":["D-208"]}
 - {"name":"test:stop-hook-blocks-invalid-result-then-releases","covers":["D-152"]}
 - {"name":"test:stop-refuses-foreman","covers":["D-208"]}
@@ -652,7 +621,6 @@ tests:
 - {"name":"test:telegram-resumes-after-delivered-parts","covers":["D-199"]}
 - {"name":"test:telegram-sends-are-paced","covers":["D-199"]}
 - {"name":"test:tick-error-notified-once","covers":["D-151"]}
-- {"name":"test:tick-error-repeat-counts","covers":["D-151"]}
 - {"name":"test:tracking-only-req-done-from-trailer","covers":["D-124","D-125"]}
 - {"name":"test:turns-cache-write-attribution","covers":["D-166"]}
 - {"name":"test:turns-classify-review-run-waste","covers":["D-166"]}
@@ -696,6 +664,9 @@ not_testable_or_v2:
 - 'D-185 (none: 本条只退役四个测试名，由 tools/testtrace.rb 生成 spec/tests.yaml 时生效)'
 - 'D-263 (none: 本条只退役测试名，由 tools/testtrace.rb 生成 spec/tests.yaml 时生效；缺口见 statement
   ② ③)'
+- 'D-269 (none: 本条只删除 legacy 状态机并退役测试名；蓝图路径由 test:only-transition-writes-state、test:blueprint-table-checks、test:blueprint-check-finds-broken-spec
+  等既有测试保证)'
+- 'D-270 (none: 本条删除救援角色并退役测试名；由 tools/testtrace.rb 生成 spec/tests.yaml 时生效)'
 not_in_code:
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources

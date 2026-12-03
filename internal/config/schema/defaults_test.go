@@ -147,7 +147,7 @@ func TestReviewerTurnBudgetDefault(t *testing.T) {
 // table and the infra backoff ladder parses to the owner-approved values.
 func TestDeadlineConfigDefaults(t *testing.T) {
 	d := DefaultRuntime().Deadlines
-	if d.QueuedAlert.D() != time.Hour || d.Rescue.D() != 30*time.Minute || d.AskReminder.D() != 4*time.Hour || d.ParkedReminder.D() != 24*time.Hour {
+	if d.QueuedAlert.D() != time.Hour || d.AskReminder.D() != 4*time.Hour || d.ParkedReminder.D() != 24*time.Hour {
 		t.Errorf("deadlines = %+v", d)
 	}
 	ladder, err := d.InfraLadder()

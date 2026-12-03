@@ -43,20 +43,71 @@ func submittedReq(id string) model.Requirement {
 			Outcome: []model.Acceptance{{ID: "A1", EARS: "e", Verify: model.VerifyTest, VerifyDetail: "d", SandboxOK: true}}}}
 }
 
-// openAsk creates requirement id and lets Transition open an ask for it. It
-// returns the ask id.
+// openAsk creates requirement id and stores an open ask for it, as the columns
+// of a program-raised ask look (the legacy owner_trigger path that used to make
+// them is gone, D-263). It returns the ask id.
 func openAsk(t *testing.T, a *App, id string, content ...*state.AskContent) string {
 	t.Helper()
 	ctx := context.Background()
 	if err := state.InsertRequirement(ctx, a.Stores.Work, submittedReq(id)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Engine.TransitionReq(ctx, a.Stores.Work, id, state.Event{Name: "owner_trigger", Ask: askOf(content)}); err != nil {
+	c := askOf(content)
+	hitem := c.HItem
+	if hitem == "" {
+		hitem = "H5"
+	}
+	opts := c.Options
+	if len(opts) == 0 {
+		opts = askOf(nil).Options
+	}
+	recommended := c.Recommended
+	if recommended == "" {
+		recommended = opts[0].ID
+	}
+	rawOpts, err := json.Marshal(opts)
+	if err != nil {
 		t.Fatal(err)
 	}
-	var askID string
-	err := a.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT id FROM asks WHERE req_id = ?`, id).Scan(&askID)
+	var structured any
+	if c.Title != "" || c.Situation != "" || len(c.Facts) > 0 || len(c.Inferred) > 0 {
+		facts := c.Facts
+		if facts == nil {
+			facts = []state.AskFact{}
+		}
+		inferred := c.Inferred
+		if inferred == nil {
+			inferred = []string{}
+		}
+		raw, err := json.Marshal(map[string]any{"title": c.Title, "situation": c.Situation, "facts": facts, "inferred": inferred})
+		if err != nil {
+			t.Fatal(err)
+		}
+		structured = string(raw)
+	}
+	var category any
+	if c.Category != "" {
+		category = c.Category
+	} else if cat := model.HItemCategory(hitem); cat != "" {
+		category = cat
+	}
+	first := func(vals ...string) string {
+		for _, v := range vals {
+			if v != "" {
+				return v
+			}
+		}
+		return ""
+	}
+	askID := "Q-" + strings.TrimPrefix(id, "R-") + "-1"
+	err = a.Stores.Work.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked,
+			options, recommended, status, sent_at, deadline, category, content)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`,
+			askID, id, hitem, id, first(c.What, hitem+": "+id+" needs a decision"),
+			first(c.Changes, "nothing changes until you answer"), first(c.Checked, "test"),
+			string(rawOpts), recommended, "2026-11-28T00:00:00.000000000Z", "2099-01-01T00:00:00.000000000Z", category, structured)
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)

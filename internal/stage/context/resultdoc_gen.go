@@ -15,11 +15,8 @@ var resultFieldLines = []string{
 	"- `pr_body_extra` (string; optional): at most 2000 characters; 只有 reviewer 可写；纯文本（不含控制字符，换行除外）；integrate 步骤的评审给出项目要求出现在 PR 正文中的行（项目配置 pr.body_must_match，D-100）; 例：Contracts: unchanged",
 	"- `closed_findings` ([]finding id; optional): reviewer 第 2 轮起：本轮确认已解决的旧 finding",
 	"- `discoveries` ([]{kind, ref, text, evidence, supersedes}; optional)",
-	"- `decision` (step 级：enum retry|drop_step|replan|ask_owner|foreman_defect；需求级：enum retry|replan|drop_requirement|ask_owner|foreman_defect; required when role == rescuer && status == ok)",
-	"- `guidance` (string; required when role == rescuer && decision == retry): at most 1000 characters",
-	"- `foreman_defect` ({reason, evidence, workaround?}; required when role == rescuer && decision == foreman_defect): D-138 ②：coder、reviewer、rescuer 结果都可带；原因在 foreman 控制的产物上（PR 正文、CI 读取的 foreman 生成内容、沙箱或权限配置），任何会话都改不了。reason ≤300 字、evidence ≤500 字（命令与输出、日志原文或文件位置）、workaround ≤300 字（可选，会话找到的绕过办法）；reason 与 evidence 必填。coder / reviewer 带此字段时，commits、acceptance、findings、verdict 免填，结果按 foreman_defect 事件处理（需求进入 hold=foreman，不耗重试，不算 bad_result）；rescuer 的 decision 必须是 foreman_defect。内容经 privguard 脱敏后才写入问题记录与询问",
+	"- `foreman_defect` ({reason, evidence, workaround?}; optional): D-138 ②：coder、reviewer 结果都可带；原因在 foreman 控制的产物上（PR 正文、CI 读取的 foreman 生成内容、沙箱或权限配置），任何会话都改不了。reason ≤300 字、evidence ≤500 字（命令与输出、日志原文或文件位置）、workaround ≤300 字（可选，会话找到的绕过办法）；reason 与 evidence 必填。coder / reviewer 带此字段时，commits、acceptance、findings、verdict 免填，结果按 foreman_defect 事件处理（需求进入 hold=foreman，不耗重试，不算 bad_result）。内容经 privguard 脱敏后才写入问题记录与询问",
 	"- `access` ({resource, reason}; required when status == access_request)",
-	"- `ask` ({category: A|B|C|D|E|F, title, situation, options: [{id, label, effect}], recommended, facts: [{text, source}], inferred: []string}; required when role == rescuer && decision == ask_owner): D-134：title ≤60 字、situation ≤300 字、options 2–3 项（label ≤20 字、effect ≤120 字）、recommended 必须是某个 option id；违反即 bad_result",
 	"- `note` (string; optional): at most 500 characters",
 }
 

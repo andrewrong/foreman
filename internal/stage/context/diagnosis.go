@@ -10,13 +10,13 @@ import (
 )
 
 // SummaryMax bounds the session-written text that is copied into an event
-// detail (run note, failure finding, rescuer notebook).
+// detail (run note, failure finding).
 const SummaryMax = 300
 
 // AccessRequestEvent is the bad_result for a result with status access_request.
 // Granting access is not wired yet (the sandbox does not apply grants), so the
 // request is reported as an unusable result; the resource and the session's
-// reason stay in the detail for the run note, the rescuer and the owner.
+// reason stay in the detail for the run note and the owner.
 func AccessRequestEvent(res Result) model.Event {
 	ev := res.Event
 	ev.Note = res.Parsed.Note
@@ -32,7 +32,7 @@ func AccessRequestEvent(res Result) model.Event {
 // ForemanDefectEvent is the foreman_defect event of a coder or reviewer result
 // that carries foreman_defect (D-138 2). The text is the session's own, so it
 // is redacted and bounded before it reaches the state machine; the reason is
-// also the Run's note, which the rescuer notebook shows.
+// also the Run's note.
 func ForemanDefectEvent(res Result) model.Event {
 	ev := res.Event
 	d := res.Parsed.ForemanDefect

@@ -72,7 +72,7 @@ func checkSelfContained(t *testing.T, role, runID, prompt string, fieldNames []s
 		t.Fatalf("%s: no result.json example in context.md", role)
 	}
 	if _, err := api.ValidateResult([]byte(m[1]), api.ResultContext{RunID: runID, Role: api.Role(role),
-		Scope: "step", AcceptanceIDs: []string{"A3"}}); err != nil {
+		AcceptanceIDs: []string{"A3"}}); err != nil {
 		t.Errorf("%s: the example in context.md is rejected by the validator: %v\n%s", role, err, m[1])
 	}
 	readable := map[string]bool{"context.md": true, "result.json": true}

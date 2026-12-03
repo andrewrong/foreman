@@ -26,7 +26,10 @@ func TestReqPriorityCommandChangesStoredPriority(t *testing.T) {
 		}
 	}
 	home := shortDir(t)
-	_, err1 := a.Engine.TransitionReq(ctx, a.Stores.Work, "R-a-2", state.Event{Name: "owner_drop", DropReason: "test"})
+	err1 := a.Stores.Work.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE requirements SET dropped_reason = 'test' WHERE id = 'R-a-2'`)
+		return err
+	})
 	err2 := os.MkdirAll(filepath.Join(home, "db"), 0o700)
 	ln, err3 := server.Listen(home)
 	if err := errors.Join(err1, err2, err3); err != nil {

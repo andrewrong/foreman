@@ -49,13 +49,6 @@ roles:
         status: trial
         trial: "A/B 各 20 次，比较 findings 被修复比例与漏判（L2 失败归因到已 review 步骤）"
 
-  - role: rescuer       # 救援：读完整任务记录，决定修 spec / 换方案 / 放弃
-    model: opus
-    advisor: true
-    skills:
-      - name: diagnosing-bugs
-        metric: "救援后任务完成率"
-
   - role: diagnoser     # 线上诊断（见 design/prod-access.yaml）
     phase: v2
     model: opus

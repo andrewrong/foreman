@@ -5,7 +5,7 @@ import "testing"
 const authorHead = `{"schema_version":1,"run_id":"R-1/S1/r1","role":"author","status":"ok","commits":["a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],"test_plan":`
 
 func authorCtx() ResultContext {
-	return ResultContext{RunID: "R-1/S1/r1", Role: RoleAuthor, Scope: "requirement", AcceptanceIDs: []string{"A1", "A2"}}
+	return ResultContext{RunID: "R-1/S1/r1", Role: RoleAuthor, AcceptanceIDs: []string{"A1", "A2"}}
 }
 
 // D-245: the author's test plan is validated mechanically: every checklist item

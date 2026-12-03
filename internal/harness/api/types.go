@@ -21,7 +21,6 @@ const (
 	RolePlanner   Role = "planner"
 	RoleCoder     Role = "coder"
 	RoleReviewer  Role = "reviewer"
-	RoleRescuer   Role = "rescuer"
 	RoleDiagnoser Role = "diagnoser"
 	// RoleAuthor plans and writes the failing tests of a blueprint requirement
 	// before any production code (D-245).
@@ -35,7 +34,7 @@ const (
 // Valid reports whether r is a known role.
 func (r Role) Valid() bool {
 	switch r {
-	case RoleIntake, RolePlanner, RoleCoder, RoleAuthor, RoleReviewer, RoleRescuer, RoleDiagnoser, RoleImprover, RoleNoter:
+	case RoleIntake, RolePlanner, RoleCoder, RoleAuthor, RoleReviewer, RoleDiagnoser, RoleImprover, RoleNoter:
 		return true
 	}
 	return false

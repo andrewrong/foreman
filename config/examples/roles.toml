@@ -4,9 +4,6 @@
 [role.intake]
 timeout = "20m"
 
-[role.planner]
-timeout = "40m"
-
 [role.coder]
 effort = "medium"          # low | medium | high | xhigh | max, or omit
 timeout = "45m"
@@ -15,9 +12,6 @@ timeout = "45m"
 model = "opus"
 cache_ttl = "5m"           # prompt cache lifetime: 5m | 1h, or omit for the claude default
 timeout = "30m"
-
-[role.rescuer]
-timeout = "40m"
 
 [role.diagnoser]
 timeout = "30m"

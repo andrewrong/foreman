@@ -89,8 +89,6 @@ keys:
   - { key: limits.bad_result,                         file: runtime.toml, type: int,      default: "2",     source: D-053 }
   - { key: limits.infra,                              file: runtime.toml, type: int,      default: "4",     source: "D-053, D-153", note: "与 deadlines.infra_backoff 的档数一致；到顶转 hold H7" }
   - { key: limits.replans,                            file: runtime.toml, type: int,      default: "2",     source: D-053 }
-  - { key: limits.planner_failures,                   file: runtime.toml, type: int,      default: "2",     source: D-053 }
-  - { key: limits.req_rescues,                        file: runtime.toml, type: int,      default: "2",     source: D-053 }
   - { key: limits.fix_steps,                          file: runtime.toml, type: int,      default: "3",     source: D-053 }
   - { key: limits.pr_split_lines,                     file: runtime.toml, type: int,      default: "800",   source: "D-054, D-042", note: "拆多 PR 为 phase: v2；v1 一个需求一个 PR" }
   - { key: limits.h4_budget_multiplier,               file: runtime.toml, type: float,    default: "2",     source: D-053, note: "H4：单需求成本超过 budget 的 2 倍" }
@@ -122,7 +120,6 @@ keys:
   - { key: run.keep_ok_streams,                       file: runtime.toml, type: int,         default: "80",    source: "D-141, D-162", note: "保留最近这么多个正常结束（outcome ok）的 Run 的 stdout.log 与 context.md（FOREMAN_HOME/runs-ok/；D-162 起带 context.md，默认 20 → 80，使 10 次评审的上下文可回看），用于校准阈值与对比评审费用；0 不保留" }
   # 等待期限（D-153）：到期的转移由 sched.wake 发出 deadline_passed
   - { key: deadlines.queued_alert,                    file: runtime.toml, type: duration,    default: "1h",    source: D-153, note: "步骤排队超过这么久告警（只告警，同一步骤 6h 内一条）" }
-  - { key: deadlines.rescue,                          file: runtime.toml, type: duration,    default: "30m",   source: D-153, note: "rescuer 这么久没有结果：转 hold H5（步骤级与需求级）" }
   - { key: deadlines.ask_reminder,                    file: runtime.toml, type: duration,    default: "4h",    source: D-153, note: "owner 询问这么久无回答：发一条中文提醒，只一次，需求保持等待，永不自动放弃" }
   - { key: deadlines.parked_reminder,                 file: runtime.toml, type: duration,    default: "24h",   source: D-153, note: "遗留的 parked 需求每隔这么久提醒一次，永不自动放弃" }
   - { key: deadlines.infra_backoff,                   file: runtime.toml, type: string,      default: "1m,5m,15m,30m", source: D-153, note: "infra 退避梯度（逗号分隔的时长）；第 n 次取第 n 档，超过最后一档沿用最后一档；计数到 limits.infra 转 hold H7" }
@@ -131,7 +128,6 @@ keys:
   - { key: pipeline.session_resume,                   file: runtime.toml, type: bool,        default: "true",  source: D-232, note: "blueprint 流程的 coder 会话是否续接（保存会话记录并以 --resume 恢复）；false 时每次都是新会话" }
   # roles.toml（role.<name>.<键>；未列出的 角色×键 组合取 unset）
   - { key: role.intake.model,                         file: roles.toml,   type: string,   default: "sonnet", source: "skills.yaml, D-065" }
-  - { key: role.planner.model,                        file: roles.toml,   type: string,   default: "opus",   source: skills.yaml }
   - { key: role.coder.model,                          file: roles.toml,   type: string,   default: "sonnet", source: "skills.yaml, D-040" }
   - { key: role.coder.advisor,                        file: roles.toml,   type: bool,     default: "true",   source: "skills.yaml, D-044" }
   - { key: role.coder.advisor_model,                  file: roles.toml,   type: string,   default: "opus",   source: "skills.yaml, D-044" }
@@ -139,9 +135,6 @@ keys:
   - { key: role.author.model,                         file: roles.toml,   type: string,   default: "opus",   source: "D-259", note: "test_planning 的 author；与 reviewer 同为强模型" }
   - { key: role.author.timeout,                       file: roles.toml,   type: duration, default: "60m",    source: "D-259", note: "author 与 coder 同样写代码并跑测试；live roles.toml 没有 author 段时仍可启动，owner 可在 [role.author] 覆盖" }
   - { key: role.reviewer.model,                     file: roles.toml,   type: string,   default: "opus",   source: "skills.yaml, D-040" }
-  - { key: role.rescuer.model,                        file: roles.toml,   type: string,   default: "opus",   source: "skills.yaml, D-053" }
-  - { key: role.rescuer.advisor,                      file: roles.toml,   type: bool,     default: "true",   source: "skills.yaml, D-053" }
-  - { key: role.rescuer.advisor_model,                file: roles.toml,   type: string,   default: "opus",   source: "skills.yaml, D-053" }
   - { key: role.diagnoser.model,                      file: roles.toml,   type: string,   default: "opus",   source: skills.yaml, phase: v2 }
   - { key: role.improver.model,                       file: roles.toml,   type: string,   default: "opus",   source: skills.yaml, phase: v2 }
   - { key: role.improver.advisor,                     file: roles.toml,   type: bool,     default: "true",   source: skills.yaml, phase: v2 }

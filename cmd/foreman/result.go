@@ -31,7 +31,6 @@ func runResult(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	role := fs.String("role", "", "role of the run (default: read from the file)")
 	runID := fs.String("run-id", "", "run id (default: read from the file)")
-	scope := fs.String("scope", "step", "step or requirement")
 	acc := fs.String("acceptance", "", "comma-separated acceptance ids a coder result must cover")
 	hook := fs.Bool("hook", false, "run as a Claude Code Stop hook: exit 2 blocks the stop")
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 1 {
@@ -39,7 +38,7 @@ func runResult(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	path := fs.Arg(0)
-	ctx := api.ResultContext{RunID: *runID, Role: api.Role(*role), Scope: *scope}
+	ctx := api.ResultContext{RunID: *runID, Role: api.Role(*role)}
 	if *acc != "" {
 		ctx.AcceptanceIDs = strings.Split(*acc, ",")
 	}

@@ -15,7 +15,7 @@ import (
 // ahead of building and integrating. The repository is kept while anything the
 // state machine could still do needs it: a Run of the requirement that has not
 // ended (as CleanDropped defines), a step that is not done or dropped, a
-// pending planner or rescuer Run, or a hold. A blueprint requirement is merged when its machine is done (B70: its status
+// pending planner Run, or a hold. A blueprint requirement is merged when its machine is done (B70: its status
 // stays draft). A dropped requirement is
 // CleanDropped's. At most limit repositories are deleted per call so that the
 // first pass after a deployment does not stall the loop; the rest follow on

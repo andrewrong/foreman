@@ -37,7 +37,7 @@ type Project struct {
 
 	// Served, if set, is asked before anything of this project moves: a step
 	// is dispatched, a Run reconciled (so nothing is pushed and no pull
-	// request opened), a planner, rescuer or intake session started. False
+	// request opened), a planner or intake session started. False
 	// holds all of it; Runs already started are not killed. Onboarding
 	// (OB-4..OB-8, D-127) is what answers; nil means served.
 	Served func() bool
