@@ -1660,3 +1660,10 @@ decisions:
     enforced_by: "test:pipeline-default-flow-is-blueprint；test:pipeline-default-flow-selects-state-machine；test:legacy-requirement-creation-refused；test:startup-refuses-live-legacy-requirement"
     status: active
     # end D-260
+
+  - id: D-261
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 批准的五分支计划之二；事因：蓝图需求的 owner_drop 只写 bp 列，不写 requirements.dropped_reason，而 CleanDropped 以该列为键，所以被取消的蓝图需求留着开着的 PR、远程分支与会话仓库，也没有通知）D-261 补充 D-240 与 D-260（只在文本里引用，不写 amends：F8）。① cancel 按 flow 分支（蓝图走状态机的 owner_drop，B99），不再以 steps 计数判断。② 任何使蓝图机器进入 dropped 的事务（owner_drop，B91 owner_split，TG 的放弃按钮）同一事务内写 dropped_reason（取机器的 DropReason，空则为 dropped），并向 notify_queue 排一条 kind=cancelled 的通知（需求号与原因，PR 将关闭、分支与会话仓库将清理）；于是已有的 reconciler 清理（lifecycle.CleanDropped）关闭 PR、删除远程分支、释放会话仓库，运行中的 run 由 D-240 的 killing 路径停下。③ 幂等：对已结束的需求再次 cancel 不改任何东西，返回“已结束，无需取消”而非错误，不再排通知；不存在的需求仍是错误。④ TG 的重试与放弃按钮重复点击（Telegram 重投、双击）只生效一次：第二次是 stale 的空操作，不报错、不二次迁移；由 ask.Answerer 的 stale 判定保证，e2e 固定。⑤ 放弃按钮的说明改为“关闭 PR、删除远程分支”（原“分支保留”不再成立）。⑥ 未覆盖：真实 GitHub 的关闭与删分支（用 FakeGitHub），真实 Telegram 的送达（只检查 notify_queue 行）。"
+    enforced_by: "test:blueprint-cancel-cleans-up；test:blueprint-cancel-ends-run；test:blueprint-handoff-callbacks-are-idempotent"
+    status: active
+    # end D-261

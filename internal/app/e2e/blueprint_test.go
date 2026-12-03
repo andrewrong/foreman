@@ -258,7 +258,7 @@ func TestBlueprintCancelEndsRun(t *testing.T) {
 	if started != 1 {
 		t.Errorf("%d check runs in all, want the one that was cancelled", started)
 	}
-	if _, err := a.Cancel(ctx, ReqID); err == nil {
-		t.Error("a second cancel of a dropped requirement was accepted")
+	if _, err := a.Cancel(ctx, ReqID); err != nil {
+		t.Errorf("a second cancel of a dropped requirement must be a no-op (D-261), got %v", err)
 	}
 }

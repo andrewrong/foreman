@@ -116,7 +116,21 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 			return out, fmt.Errorf("%w: %q of %s", errNoHandler, e, out.RowID)
 		}
 	}
+	if out.To == blueprint.Dropped {
+		return out, b.afterDrop(ctx, tx, reqID, out.Machine.DropReason, now)
+	}
 	return out, nil
+}
+
+// afterDrop is what a dropped blueprint requirement leaves behind (D-261): the
+// dropped_reason column the reconciler's cleanup keys on (it closes the pull
+// request, deletes the remote branch and removes the session repository) and a
+// notice to the owner.
+func (b *Blueprint) afterDrop(ctx context.Context, tx *sql.Tx, reqID, reason, now string) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE requirements SET dropped_reason = ? WHERE id = ? AND flow = 'blueprint'`, firstNonEmpty(reason, "dropped"), reqID); err != nil {
+		return err
+	}
+	return queueNotice(ctx, tx, "cancelled", reqID, "需求 "+reqID+" 已取消（"+firstNonEmpty(reason, "dropped")+"）；PR 将被关闭、远程分支与会话仓库将被清理。", now)
 }
 
 var errNoHandler = errors.New("blueprint: effect has no handler")
@@ -213,7 +227,7 @@ func askFor(m blueprint.Machine, detail string) holdAsk {
 	opt := func(id, label, effect string) map[string]string {
 		return map[string]string{"id": id, "label": label, "effect": effect}
 	}
-	drop := opt("drop", "放弃该需求", "需求置为 dropped，分支保留")
+	drop := opt("drop", "放弃该需求", "需求置为 dropped，并关闭 PR、删除远程分支")
 	if m.State == blueprint.Waiting && m.Reason == "access" { // B31: the coder asked for access it does not have
 		return holdAsk{h: "H6", what: fmt.Sprintf("coder 申请额外访问权限（第 %d/%d 次）：%s", m.Counters["access_requests"], blueprint.Cap("access_requests"), firstNonEmpty(detail, "（coder 未附说明）")),
 			changes: "选批准则同一会话接着做；选拒绝则把拒绝告知 coder 后同一会话接着做；不回答则到期后交接",

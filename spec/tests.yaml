@@ -41,7 +41,8 @@ tests:
 - {"name":"test:blueprint-bad-result-resumes-same-session","covers":["D-223"]}
 - {"name":"test:blueprint-bad-result-text-reaches-coder","covers":["D-248"]}
 - {"name":"test:blueprint-both-rounds-fail-handoff","covers":["D-223"]}
-- {"name":"test:blueprint-cancel-ends-run","covers":["D-240"]}
+- {"name":"test:blueprint-cancel-cleans-up","covers":["D-261"]}
+- {"name":"test:blueprint-cancel-ends-run","covers":["D-240","D-261"]}
 - {"name":"test:blueprint-caps-reach-exit","covers":["D-223"]}
 - {"name":"test:blueprint-check-findings-reach-coder","covers":["D-242"]}
 - {"name":"test:blueprint-check-survives-ticks","covers":["D-239"]}
@@ -71,6 +72,7 @@ tests:
 - {"name":"test:blueprint-guard-precedence-cost-deps-lease","covers":["D-223"]}
 - {"name":"test:blueprint-guardrail-hold-grant-or-drop","covers":["D-223"]}
 - {"name":"test:blueprint-handler-errors-become-infra","covers":["D-230"]}
+- {"name":"test:blueprint-handoff-callbacks-are-idempotent","covers":["D-261"]}
 - {"name":"test:blueprint-handoff-continue-failure-rehands","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-continue-needs-moved-branch","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-continue-to-merged","covers":["D-223"]}

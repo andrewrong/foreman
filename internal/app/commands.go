@@ -126,7 +126,9 @@ func (a *App) Cancel(ctx context.Context, req string) (string, error) {
 		a.traceOwner(ctx, req, runrecord.ActionCancel, "owner_drop")
 		return fmt.Sprintf("已取消 %s（owner_drop）", req), nil
 	case errors.Is(err, blueprint.ErrNotApplicable):
-		return "", fmt.Errorf("%s 已结束或不接受取消", req)
+		// Idempotent (D-261): a second cancel, or one of a requirement that is
+		// over, changes nothing and says so.
+		return fmt.Sprintf("%s 已结束，无需取消（未做任何改动）", req), nil
 	case !errors.Is(err, lifecycle.ErrLegacyFlow):
 		return "", err
 	}
