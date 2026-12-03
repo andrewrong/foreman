@@ -401,3 +401,28 @@ func firstNonEmpty(ss ...string) string {
 func EventOf(ev model.Event) blueprint.Event {
 	return blueprint.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, Turns: ev.Usage.Turns}
 }
+
+// Cancel is `foreman cancel` of a blueprint requirement (D-240): the machine's
+// owner_drop (B99) in one transaction with the end of its work. Runs it has
+// open are marked for the reconciler to kill, the way kill_run does for a step
+// (a started one killing, one that never started killed), and its open asks are
+// closed. A requirement that is already over returns blueprint.ErrNotApplicable
+// and a legacy one ErrLegacyFlow.
+func (b *Blueprint) Cancel(ctx context.Context, reqID string) error {
+	if err := b.checkFlow(ctx, reqID); errors.Is(err, fx.ErrNoRequirement) {
+		return ErrLegacyFlow // the legacy path words an unknown requirement
+	} else if err != nil {
+		return err
+	}
+	_, err := b.ApplyWith(ctx, reqID, blueprint.Event{Name: "owner_drop", Reason: "cancelled by the development session"}, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'killing' WHERE status = 'running' AND req_id = ?`, reqID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'killed' WHERE status = 'pending' AND req_id = ?`, reqID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE asks SET status = 'answered', answer = 'drop' WHERE req_id = ? AND status = 'open'`, reqID)
+		return err
+	})
+	return err
+}

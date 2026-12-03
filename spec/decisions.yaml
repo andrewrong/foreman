@@ -1528,3 +1528,9 @@ decisions:
     enforced_by: "test:blueprint-check-survives-ticks"
     status: active
     # end D-239
+  - id: D-240
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 线上故障；事因：R-optdesk-76、77 卡在 checking，foreman cancel 报“不存在或已结束”，没有任何命令能停下它们）D-240 补充 D-110 3（cancel 命令）与 D-223（蓝图状态表），不改其余。根因：Cancel 先数 steps 表里未完成的行，蓝图需求没有 step 行，计数为 0 即被拒绝。修复：cancel 先走蓝图路径（lifecycle.Blueprint.Cancel），复用现有事件 owner_drop（B99，从任一 live 状态到 dropped），不新增事件、不改状态表：同一事务内应用 owner_drop，把该需求仍开着的 run 标为 killing（已启动）或 killed（未启动），与 kill_run 对 step 的做法一致，并关闭其未答的询问；之后 App 归还伪 step 的会话名额。后台 L0 run 与 CI 轮询因需求离开 checking/ci_wait 而不再被 reconcile 视为被驱动（D-239），由 pruneChecks 取消；reclaim 杀进程、结算租约。B99 不接受的状态（drafted 与 done、dropped、rejected 等终态）返回“已结束或不接受取消”；旧流程需求仍走原路径。"
+    enforced_by: "test:blueprint-cancel-ends-run"
+    status: active
+    # end D-240
