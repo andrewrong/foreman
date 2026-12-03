@@ -31,12 +31,13 @@ func reviewerField(name string) bool {
 
 // fieldLines are the field descriptions of a role's result.json.
 func fieldLines(role string) []string {
-	if role != "reviewer" {
-		return resultFieldLines
-	}
 	var out []string
 	for _, l := range resultFieldLines {
-		if name, _, ok := strings.Cut(strings.TrimPrefix(l, "- `"), "`"); ok && reviewerField(name) {
+		name, _, ok := strings.Cut(strings.TrimPrefix(l, "- `"), "`")
+		switch {
+		case ok && name == "test_plan" && role != "author": // author-only (D-274)
+		case ok && role == "reviewer" && !reviewerField(name):
+		default:
 			out = append(out, l)
 		}
 	}

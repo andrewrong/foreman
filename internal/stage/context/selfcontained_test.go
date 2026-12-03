@@ -63,6 +63,9 @@ func checkSelfContained(t *testing.T, role, runID, prompt string, fieldNames []s
 		if role == "reviewer" && !reviewerField(name) { // D-162: only the fields a reviewer uses
 			continue
 		}
+		if name == "test_plan" && role != "author" { // D-274: author-only field
+			continue
+		}
 		if !strings.Contains(out, "`"+name+"`") {
 			t.Errorf("%s: result.json field %s not described in context.md", role, name)
 		}
