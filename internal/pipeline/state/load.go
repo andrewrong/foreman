@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
-	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
 // execer is the part of *sql.Tx the package uses.
@@ -252,40 +251,6 @@ func nonNilTrig(p []pendingTrigger) []pendingTrigger {
 		return []pendingTrigger{}
 	}
 	return p
-}
-
-// LoadStepView reads a step and its requirement into the views Decide and
-// DecideReq take. It only reads.
-func LoadStepView(ctx context.Context, db *sqlite.DB, stepID string) (StepView, ReqView, error) {
-	var sv StepView
-	var rv ReqView
-	err := db.Read(ctx, func(tx *sql.Tx) error {
-		s, err := loadStep(ctx, tx, stepID)
-		if err != nil {
-			return err
-		}
-		r, err := loadReq(ctx, tx, s.reqID)
-		if err != nil {
-			return err
-		}
-		sv, rv = s.view(), r.view()
-		return nil
-	})
-	return sv, rv, err
-}
-
-// LoadReqView reads a requirement into a ReqView. It only reads.
-func LoadReqView(ctx context.Context, db *sqlite.DB, reqID string) (ReqView, error) {
-	var rv ReqView
-	err := db.Read(ctx, func(tx *sql.Tx) error {
-		r, err := loadReq(ctx, tx, reqID)
-		if err != nil {
-			return err
-		}
-		rv = r.view()
-		return nil
-	})
-	return rv, err
 }
 
 // nextSeq returns the next value of the named sequence, starting at 1.
