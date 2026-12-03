@@ -15,6 +15,7 @@ type (
 	SessionJob      = rows.SessionJob
 	SessionStage    = rows.SessionStage
 	CheckJob        = rows.CheckJob
+	AccCmd          = rows.AccCmd
 	CheckStage      = rows.CheckStage
 	IntegrateJob    = rows.IntegrateJob
 	IntegrateResult = rows.IntegrateResult

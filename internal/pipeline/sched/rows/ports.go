@@ -102,7 +102,12 @@ type CheckJob struct {
 	RunID, StepID, SessionRepo, SessionBranch, RunDir string
 	// MergeBack: merge the step back once L0 passes, no review of its own (S41f, D-162).
 	MergeBack *MergeBack
+	// Acceptance are the verify=test|command items the check stage executes after L0 (D-238).
+	Acceptance []AccCmd
 }
+
+// AccCmd is one executable acceptance item: its id and the shell command.
+type AccCmd struct{ ID, Command string }
 
 // CheckStage runs L0 on the head of a step.
 type CheckStage interface {

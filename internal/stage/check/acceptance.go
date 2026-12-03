@@ -1,0 +1,45 @@
+package check
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
+)
+
+// AcceptanceItem is one acceptance item the program executes (D-238): a
+// verify=test|command item whose verify_detail is a shell command.
+type AcceptanceItem struct{ ID, Command string }
+
+// acceptanceWrap runs the item's command in sh and prints its exit code, so a
+// failing item's log tail says how it ended.
+const acceptanceWrap = `sh -c "$1"; c=$?; echo "[acceptance exit $c]"; exit $c`
+
+// runAcceptance executes every item on the head after L0 passed (D-238). It
+// reuses runL0 with the item's command as the only L0 command, so the sandbox,
+// environment, timeout and log redaction are the L0 script's. The first
+// failing item fails the check with the failing test "acceptance-<id>" and the
+// command's tail; an infra event is returned as it is. On success the event is
+// check_pass whose Note records each item's result for the run.
+func runAcceptance(ctx context.Context, env Env, j l0Job, items []AcceptanceItem) (model.Event, error) {
+	var note []string
+	for _, it := range items {
+		aj := j
+		aj.Commands = [][]string{{"sh", "-c", acceptanceWrap, "acceptance", it.Command}}
+		aj.Profiles, aj.Override, aj.Route, aj.Failures, aj.Failed = nil, nil, nil, nil, nil
+		aj.Nice = false // a command that cannot start is the item's failure, not the environment's
+		ev, err := runL0(ctx, env, aj)
+		if err != nil || ev.Name != model.EventCheckFail {
+			if err == nil && ev.Name == model.EventCheckPass {
+				note = append(note, it.ID+" pass (exit 0)")
+				continue
+			}
+			return ev, err
+		}
+		ev.FailingTests = []string{"acceptance-" + it.ID}
+		ev.LogTail = logTail(fmt.Sprintf("acceptance %s failed: %s\n%s", it.ID, it.Command, ev.LogTail))
+		return ev, nil
+	}
+	return model.Event{Name: model.EventCheckPass, Head: j.Head, Note: "acceptance executed: " + strings.Join(note, "; ")}, nil
+}

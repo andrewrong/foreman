@@ -92,6 +92,8 @@ type Request struct {
 	Profiles []model.Profile
 	// Override is the project's [profile.<lang>] tables, by language.
 	Override map[string]model.ProfileOverride
+	// Acceptance are the verify=test|command items run after L0 passes (D-238).
+	Acceptance []AcceptanceItem
 }
 
 // Run fetches and checks out the session head and runs every L0 command.
@@ -137,6 +139,9 @@ func run(ctx context.Context, env Env, r Request) (model.Event, error) {
 		j.Route = routeFailure(env, r, head)
 	}
 	ev, err := runL0(ctx, env, j)
+	if err == nil && ev.Name == model.EventCheckPass && len(r.Acceptance) > 0 { // D-238
+		ev, err = runAcceptance(ctx, env, j, r.Acceptance)
+	}
 	if err != nil {
 		if tev, own := ownToolchainFailure(ctx, env, r, head, base, err); own { // D-183
 			tev.Head = checked
