@@ -7,7 +7,7 @@ import (
 	"fmt"
 )
 
-//go:embed *.md
+//go:embed *.md skills/*.md
 var files embed.FS
 
 // Role returns the prompt of a role ("planner", "intake", "coder", "reviewer").

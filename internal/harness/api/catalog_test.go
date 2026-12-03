@@ -36,12 +36,13 @@ func TestSkillsInjectedByRole(t *testing.T) {
 		in   PlanInput
 		want []string
 	}{
-		{RoleIntake, PlanInput{}, []string{"grilling", "domain-modeling"}},
+		{RoleIntake, PlanInput{}, []string{"grilling"}},
 		{RolePlanner, PlanInput{}, []string{"codebase-design", "domain-modeling"}},
-		{RoleCoder, PlanInput{}, []string{"tdd"}},
-		{RoleCoder, PlanInput{ReqKind: "bug", StepType: "find_cause"}, []string{"tdd", "diagnosing-bugs"}},
-		{RoleCoder, PlanInput{ReqKind: "bug", StepType: "fix"}, []string{"tdd"}},
-		{RoleCoder, PlanInput{ReqKind: "feature", StepType: "find_cause"}, []string{"tdd"}},
+		{RoleAuthor, PlanInput{}, []string{"codebase-design"}},
+		{RoleCoder, PlanInput{}, nil},
+		{RoleCoder, PlanInput{ReqKind: "bug", StepType: "find_cause"}, []string{"diagnosing-bugs"}},
+		{RoleCoder, PlanInput{ReqKind: "bug", StepType: "fix"}, []string{"diagnosing-bugs"}},
+		{RoleCoder, PlanInput{ReqKind: "feature", StepType: "find_cause"}, nil},
 		{RoleReviewer, PlanInput{}, []string{"codebase-design", "code-review"}},
 		{RoleRescuer, PlanInput{}, []string{"diagnosing-bugs"}},
 	}

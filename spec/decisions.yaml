@@ -1578,3 +1578,9 @@ decisions:
     enforced_by: "test:blueprint-review-findings-reach-coder；test:blueprint-every-effect-has-handler；test:blueprint-handoff-tells-review-reason；test:blueprint-every-data-effect-carried-out；test:blueprint-review-findings-rows-redacted"
     status: active
     # end D-244
+  - id: D-245
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 定；事因：蓝图流程里测试由 coder 自己写，红测试与验收没有程序化的对应，各角色的 skill 只写在 skills.yaml 里，适配器从不注入）D-245 补充 D-059 与 D-223，不改其余（只在文本里引用，不写 amends：F8）。① 新增角色 author（蓝图 test_planning 阶段用，只写测试计划与红测试，不写生产代码；模型 opus；工具与 coder 相同；与 coder 一样挂 Stop 钩子 resultCheck）。author 的结果多一项 test_plan：逐条验收项对应其测试（名称、文件、断言了什么），api.ValidateResult 对 author 角色要求每个验收项都有条目且至少一个测试、测试名不重复、不得出现清单之外的条目、commits 非空且为完整 SHA，不合格的结果被退回同一会话（foreman result check 与 Stop 钩子同一校验）。该映射检查只针对 author 的输出。② skills 真正注入：Brief 增加 ReqKind（requirement 有 bug 字段为 bug，否则 feature）；Session.request 按角色与 ReqKind 取 prompts.SkillsFor，经 context.Request.Skills 写入 <RunDir>/skills/<name>.md，作为 RunSpec.Skills，claude 适配器已有的 assemblePrompt 把它们放在角色提示词之后、context.md 之前。skills 正文放 prompts/skills/*.md（spec/ 不能被嵌入），是 mattpocock 1.3.1 的改写：去掉提问与子代理，写明仓库规范优先，diagnosing-bugs 去掉 sleep 注入、百次循环、问人、先写回归测试（流水线里已有失败的测试时），code-review 只留 Standards 与 Spec 两轴和坏味清单。prompts.SkillsFor 与 skills.yaml 的一致性由 TestSkillBodiesMatchRegistry 保证。③ skills.yaml 调整（v1.3.1）：intake 只带 grilling（去掉 domain-modeling）；coder 默认不带 skill（删 tdd；红测试先由 author 写），bug 需求带 diagnosing-bugs；author 带 codebase-design，不带 tdd 全文（其“与用户确认 seam”与本流程冲突），测试质量准则写进 author 提示词（随 test_planning 阶段）；reviewer 为 codebase-design 与 code-review。planner 的条目不变，也未接线。④ 未做：test_planning 阶段本身、红测验证、coder 不得改测试（后续决定）；真实模型是否调用这些 skill 没有验证。"
+    enforced_by: "test:result-author-test-plan；test:author-run-has-result-check-hook；test:prepare-injects-skills；test:session-request-carries-role-skills；test:skill-bodies-match-registry；test:blueprint-runs-carry-skills"
+    status: active
+    # end D-245

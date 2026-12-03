@@ -1,4 +1,4 @@
-# 角色 → skills（D-059）。来源：mattpocock/skills v1.3.2（agent-crew 的拷贝，sha256 见其 skills.lock）。
+# 角色 → skills（D-059）。来源：mattpocock/skills v1.3.1（agent-crew 的拷贝，sha256 见其 skills.lock）。
 # 规则：每个 skill 写明要改善的指标；去留规则见 D-059（v1 由 owner 在周报中决定）。
 # 每次运行只注入该角色的 skills；condition 不满足时不注入。
 # 起步按角色全部启用（D-059）。claude 原生按需加载 skill，未调用时只占描述的上下文。
@@ -12,8 +12,7 @@ roles:
     skills:
       - name: grilling
         metric: "入库后因 spec_conflict 触发重新规划的比例"
-      - name: domain-modeling
-        metric: "同上"
+      # D-245：不带 domain-modeling（其 GLOSSARY 与 spec 重复）
 
   - role: planner       # 拆解：步骤依赖图 + touches
     model: opus
@@ -28,11 +27,18 @@ roles:
     # D-220：coder 重试不升级模型（原 retry_upgrade 取消）
     advisor: { model: opus, default: on, note: "D-044：会话内拿不准时咨询 Opus；每次调用记录成本与是否改变结果；harness 能力位 can_advise；claude 适配器以 --settings {'advisorModel': '<model>'} 按 Run 传入（与交互式 /advisor 写入的 settings 键相同），不修改 owner 的个人配置；headless 会话中 advisor 工具是否出现由 probe 确认一次" }
     skills:
-      - name: tdd
-        metric: "L1/L2 失败中由本步骤引入的比例"
+      # D-245：coder 默认不带 skill（红测试由 author 先写，tdd 不适用）；bug 需求带 diagnosing-bugs
       - name: diagnosing-bugs
-        condition: "requirement.kind == bug && step.type == find_cause"
+        condition: "requirement.kind == bug"
         metric: "原因证明一次通过率"
+
+  - role: author        # D-245：蓝图 test_planning，只写测试计划与红测试，不写生产代码
+    model: opus
+    skills:
+      # D-245：不带 tdd 全文（其“与用户确认 seam”“先写全部测试是反模式”与本流程冲突）；
+      # 测试质量准则（无同义反复、不耦合实现、断言可见结果、先红后绿、时钟用 internal/clock）写在 author 提示词里
+      - name: codebase-design
+        metric: "红测试被 coder 实现为绿的比例；seam 选择导致的测试返工次数"
 
   - role: reviewer      # review：结构化 findings
     model: opus        # D-040：写与审用不同模型；默认值，CF-02 可改
