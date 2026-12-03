@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,7 +41,10 @@ const (
 	BodyCheckBaseEnv = "FOREMAN_PR_BASE"
 )
 
-const bodyCheckOutputBytes = 1500
+const (
+	bodyCheckOutputBytes  = 1500
+	bodyDeriveStdoutBytes = 8192 // pr.body_derive (D-258) reads stdout lines
+)
 
 // RunBodyCheck runs c. A non-zero exit is a result, not an error; an error
 // means the command could not be run at all (checkout, sandbox, no such
@@ -66,8 +70,8 @@ func RunBodyCheck(ctx context.Context, env Env, c BodyCheck) (BodyCheckResult, e
 	if err := os.WriteFile(bodyFile, []byte(c.Body), 0o600); err != nil {
 		return BodyCheckResult{}, err
 	}
-	var out bytes.Buffer
-	exit, err := env.Launcher.Run(ctx, pol, c.Argv, launch.IO{Stdin: strings.NewReader(c.Body), Stdout: &out, Stderr: &out,
+	var out, stdout bytes.Buffer
+	exit, err := env.Launcher.Run(ctx, pol, c.Argv, launch.IO{Stdin: strings.NewReader(c.Body), Stdout: io.MultiWriter(&out, &stdout), Stderr: &out,
 		ExtraEnv: map[string]string{BodyCheckBodyEnv: bodyFile, BodyCheckHeadEnv: c.Head, BodyCheckBaseEnv: env.Integ.Default}})
 	switch {
 	case err != nil:
@@ -76,7 +80,11 @@ func RunBodyCheck(ctx context.Context, env Env, c BodyCheck) (BodyCheckResult, e
 		return BodyCheckResult{}, fmt.Errorf("body check %q was killed", c.Argv[0])
 	}
 	text := cutTail(logTail(privguard.Redact(out.String())), bodyCheckOutputBytes)
-	return BodyCheckResult{Passed: exit.Code == 0, Code: exit.Code, Output: text}, nil
+	so := privguard.Redact(stdout.String())
+	if len(so) > bodyDeriveStdoutBytes {
+		so = so[:bodyDeriveStdoutBytes]
+	}
+	return BodyCheckResult{Passed: exit.Code == 0, Code: exit.Code, Output: text, Stdout: so}, nil
 }
 
 // BodyChecker is Env turned into the runner stage/integrate takes: the command

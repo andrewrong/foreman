@@ -9,4 +9,8 @@ type BodyCheckResult struct {
 	Passed bool
 	Code   int
 	Output string
+	// Stdout is the standard output alone, redacted and cut to its first
+	// 8 KB; pr.body_derive (D-258) reads its lines, where stderr must not
+	// become body text.
+	Stdout string
 }

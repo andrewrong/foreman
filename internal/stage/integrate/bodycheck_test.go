@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,19 +29,19 @@ func (w *world) withBodyCheck() {
 		if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
 			return ctxmd.BodyCheckResult{}, err
 		}
-		var out bytes.Buffer
+		var out, stdout bytes.Buffer
 		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-		cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = dir, strings.NewReader(body), &out, &out
+		cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = dir, strings.NewReader(body), io.MultiWriter(&out, &stdout), &out
 		cmd.Env = append(os.Environ(), "FOREMAN_PR_BODY_FILE="+file, "FOREMAN_PR_HEAD="+head, "FOREMAN_PR_BASE="+w.integ.Default)
 		err := cmd.Run()
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
-			return ctxmd.BodyCheckResult{Code: ee.ExitCode(), Output: out.String()}, nil
+			return ctxmd.BodyCheckResult{Code: ee.ExitCode(), Output: out.String(), Stdout: stdout.String()}, nil
 		}
 		if err != nil {
 			return ctxmd.BodyCheckResult{}, err
 		}
-		return ctxmd.BodyCheckResult{Passed: true, Output: out.String()}, nil
+		return ctxmd.BodyCheckResult{Passed: true, Output: out.String(), Stdout: stdout.String()}, nil
 	}
 }
 
