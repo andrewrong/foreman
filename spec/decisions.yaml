@@ -1596,3 +1596,10 @@ decisions:
     enforced_by: "test:blueprint-max-turns-non-zero-exit-is-max-turns；test:blueprint-infra-wait-with-cost-resumes"
     status: active
     # end D-251
+  - id: D-252
+    date: 2026-12-03
+    amends: D-251
+    statement: "（线上故障，owner 要求立即修；事因：R-optdesk-78 在 D-251 修复前已处于 waiting/infra 且 bp.due_at 丢失，foreman continue 与 resume 都因“不在 handed_off”拒绝，只能手工改库）D-252 修订 D-251：bpexec 的 waiting() 对 reason 为 infra 或 access 且没有 due_at（缺失或零）的需求，视为期限已到，发 deadline_passed（按 B14 回到 resume_stage；access 按 B17 转 handed_off），下一个 tick 即恢复，不需要人工写库。有 due_at 的等待不变，quota 与 deps 仍按原路径。未覆盖：access 等待丢失 due_at 时直接转 handed_off（与正常到期一致，无单独测试）。"
+    enforced_by: "test:blueprint-waiting-without-due-resumes"
+    status: active
+    # end D-252

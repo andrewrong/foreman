@@ -246,8 +246,13 @@ func (e *Exec) waiting(ctx context.Context, id string, v view) (bool, error) {
 			return false, err
 		}
 		ev.Name = "lease_granted"
+	case "infra", "access":
+		if v.due.IsZero() { // the deadline was lost (D-251): heal by treating it as passed (D-252)
+			return e.deadline(ctx, id, blueprint.Waiting)
+		}
+		return false, nil // waits for its deadline
 	default:
-		return false, nil // infra and access wait for their deadline
+		return false, nil
 	}
 	_, err := e.Life.Apply(ctx, id, ev)
 	return true, err
