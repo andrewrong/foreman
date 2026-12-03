@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint/fx"
+	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
@@ -88,31 +90,57 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 			return out, err
 		}
 	}
+	if ev.Name == "review_approve" {
+		if err := closeReviewFindings(ctx, tx, reqID); err != nil {
+			return out, err
+		}
+	}
 	if before.State == blueprint.HandedOff && out.To != blueprint.HandedOff { // the retry button is moot once it left
 		if _, err := tx.ExecContext(ctx, `UPDATE asks SET status = 'moot' WHERE req_id = ? AND status = 'open'`, reqID); err != nil {
 			return out, err
 		}
 	}
 	for _, e := range out.Effects {
-		switch e {
-		case "alert_starved":
-			err = queueNotice(ctx, tx, "starved", reqID, reqID+" 排队超过 1 小时仍未派发（等待会话名额）", now)
-		case "remind_owner":
-			err = queueNotice(ctx, tx, "remind", reqID, reqID+" 的询问还在等你回答（已超过 4 小时）", now)
-		case "create_owner_ask":
-			err = insertBlueprintAsk(ctx, tx, reqID, out.Machine, ev.Detail, now, due)
-		case "add_findings:check":
-			err = addCheckFinding(ctx, tx, reqID, ev)
-		case "notify_handoff":
-			if err = queueNotice(ctx, tx, "handoff", reqID, handoffMessage(reqID, before, out, ev), now); err == nil && out.To == blueprint.HandedOff {
-				err = insertBlueprintAsk(ctx, tx, reqID, out.Machine, ev.Detail, now, due)
+		switch blueprint.EffectKind(e) {
+		case blueprint.EffectData:
+			if err := dataEffect(ctx, tx, e, reqID, before, out, ev, now, due); err != nil {
+				return out, err
 			}
-		}
-		if err != nil {
-			return out, err
+		case blueprint.EffectMachine, blueprint.EffectExecutor: // Decide or bpexec carries these out
+		default: // D-244: an effect nobody carries out is an error, never a skip
+			return out, fmt.Errorf("%w: %q of %s", errNoHandler, e, out.RowID)
 		}
 	}
 	return out, nil
+}
+
+var errNoHandler = errors.New("blueprint: effect has no handler")
+
+// dataEffect carries out one effect that writes rows (blueprint.EffectData).
+func dataEffect(ctx context.Context, tx *sql.Tx, e, reqID string, before blueprint.Machine, out blueprint.Outcome, ev blueprint.Event, now, due string) error {
+	switch e {
+	case "alert_starved":
+		return queueNotice(ctx, tx, "starved", reqID, reqID+" 排队超过 1 小时仍未派发（等待会话名额）", now)
+	case "remind_owner":
+		return queueNotice(ctx, tx, "remind", reqID, reqID+" 的询问还在等你回答（已超过 4 小时）", now)
+	case "create_owner_ask":
+		return insertBlueprintAsk(ctx, tx, reqID, out.Machine, ev.Detail, now, due)
+	case "add_findings:check":
+		return addCheckFinding(ctx, tx, reqID, ev)
+	case "add_findings":
+		return addReviewFindings(ctx, tx, reqID, ev)
+	case "inject_denial":
+		return addDenialFinding(ctx, tx, reqID, ev)
+	case "notify_handoff":
+		if err := queueNotice(ctx, tx, "handoff", reqID, handoffMessage(reqID, before, out, ev), now); err != nil {
+			return err
+		}
+		if out.To == blueprint.HandedOff {
+			return insertBlueprintAsk(ctx, tx, reqID, out.Machine, ev.Detail, now, due)
+		}
+		return nil
+	}
+	return fmt.Errorf("%w: %q", errNoHandler, e)
 }
 
 // setDue records when the wait bound of the machine's new state ends
@@ -142,8 +170,8 @@ func handoffMessage(reqID string, before blueprint.Machine, out blueprint.Outcom
 	fmt.Fprintf(&sb, "已完成：分支 %s 保留，head %s；coder 共 %d 回合，修复 %d/%d 轮，累计费用 $%.2f。\n",
 		firstNonEmpty(m.Branch, "（未记录）"), firstNonEmpty(m.HandoffHead, ev.Head, "（未记录）"), m.Turns, m.RepairRounds, blueprint.RepairCap, m.CostTotal())
 	fmt.Fprintf(&sb, "失败：%s", failureOf(ev, m))
-	if ev.Detail != "" {
-		fmt.Fprintf(&sb, "\n失败输出原文：\n%s", ev.Detail)
+	if why := reasonText(ev); why != "" {
+		fmt.Fprintf(&sb, "\n失败原因：\n%s", why)
 	}
 	sb.WriteString("\n处理：在该分支上手工修好并推送后执行 foreman continue " + reqID + "；分支没动也可以执行，foreman 会带着上面的失败原因重新修一轮；或让 foreman 放弃该需求。")
 	return sb.String()
@@ -426,7 +454,30 @@ func firstNonEmpty(ss ...string) string {
 // EventOf is the machine's event for a stage's finish event: the name is the
 // same, the facts the owner is told travel along.
 func EventOf(ev model.Event) blueprint.Event {
-	return blueprint.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, Turns: ev.Usage.Turns, FailingTests: ev.FailingTests, LogTail: ev.LogTail}
+	b := blueprint.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, Turns: ev.Usage.Turns, FailingTests: ev.FailingTests, LogTail: ev.LogTail}
+	for _, f := range ev.Findings {
+		b.Findings = append(b.Findings, blueprint.Finding{Severity: f.Severity, Path: f.Path, Line: f.Line, Problem: f.Problem, CloseWhen: f.CloseWhen})
+	}
+	return b
+}
+
+// reasonText is what the hand-off notice tells the owner about the failure:
+// the reviewer's items when there are some (Detail then holds only the
+// result parser's truncation notes), else the failure output, redacted and
+// short (D-244).
+func reasonText(ev blueprint.Event) string {
+	var sb strings.Builder
+	for i, f := range ev.Findings {
+		if i == 5 {
+			fmt.Fprintf(&sb, "…还有 %d 条（见 foreman status）\n", len(ev.Findings)-i)
+			break
+		}
+		fmt.Fprintf(&sb, "- [%s] %s:%d %s\n", f.Severity, f.Path, f.Line, f.Problem)
+	}
+	if sb.Len() == 0 {
+		sb.WriteString(ev.Detail)
+	}
+	return decide.TruncRunes(state.Redact(strings.TrimSpace(sb.String())), 1500)
 }
 
 // Cancel is `foreman cancel` of a blueprint requirement (D-240): the machine's

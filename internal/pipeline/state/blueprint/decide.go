@@ -173,6 +173,9 @@ func Decide(m Machine, ev Event) (Outcome, error) {
 	}
 	for _, e := range row.Effects {
 		out.Effects = append(out.Effects, e)
+		if EffectKind(e) == "" {
+			return Outcome{}, fmt.Errorf("%w: %s names effect %q that nothing carries out", ErrInvalid, row.ID, e)
+		}
 		if err := applyEffect(&n, m, ev, e); err != nil {
 			return Outcome{}, fmt.Errorf("%s: %w", row.ID, err)
 		}
