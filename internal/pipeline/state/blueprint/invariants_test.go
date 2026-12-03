@@ -91,7 +91,9 @@ func TestBlueprintInvariantsHoldAfterEveryTransition(t *testing.T) {
 	seen := map[string]bool{}
 	reached := map[string]bool{}
 	start := New()
-	queue := []Machine{start}
+	planStart := planned() // a queued requirement whose test plan is still to be written
+	queue := []Machine{start, planStart}
+	seen[snapshot(t, planStart)] = true
 	seen[snapshot(t, start)] = true
 	transitions := 0
 	for len(queue) > 0 {

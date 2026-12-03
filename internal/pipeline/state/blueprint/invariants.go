@@ -7,7 +7,7 @@ import (
 )
 
 func allStates() []string {
-	return []string{Drafted, Queued, Coding, Checking, Reviewing, CIWait, Merging, Waiting,
+	return []string{Drafted, Queued, TestPlanning, Coding, Checking, Reviewing, CIWait, Merging, Waiting,
 		HoldTurns, HoldCost, HoldReview, HoldEnv, HoldGuardrail, HandedOff, Done, Dropped, Rejected}
 }
 
@@ -94,7 +94,7 @@ func inv4(prev Machine, out Outcome) error {
 		(hasPrefixEffect(out.Effects, "create_run:") || slices.Contains(out.Effects, "start_check")) {
 		return violation("inv4", "work started on the way into %s: %v", out.To, out.Effects)
 	}
-	if prev.State == HandedOff && !slices.Contains([]string{"B95", "B96", "B97", "B99", "B101"}, out.RowID) {
+	if prev.State == HandedOff && !slices.Contains([]string{"B08", "B95", "B96", "B97", "B99", "B101"}, out.RowID) {
 		return violation("inv4", "row %s ran in handed_off", out.RowID)
 	}
 	return nil
@@ -170,13 +170,13 @@ func inv8(prev Machine, out Outcome) error {
 	return nil
 }
 
-// inv9: only the four blueprint roles run.
+// inv9: only the blueprint roles (author, coder, reviewer, ci_watch, merge) run.
 func inv9(_ Machine, out Outcome) error {
 	forbidden := []string{"planner", "rescuer", "replan", "fix_step", "integrate", "upgrade", "rereview"}
 	for _, e := range out.Effects {
 		if role, ok := strings.CutPrefix(e, "create_run:"); ok {
 			role, _, _ = strings.Cut(role, "(")
-			if !slices.Contains([]string{"coder", "reviewer", "ci_watch", "merge"}, role) {
+			if !slices.Contains([]string{"author", "coder", "reviewer", "ci_watch", "merge"}, role) {
 				return violation("inv9", "role %q is not a blueprint role", role)
 			}
 		}

@@ -37,7 +37,7 @@ func stageOrder() []string { return []string{Checking, Reviewing, CIWait, Mergin
 // bad_result and infra counters (state-machine.yaml blueprint.caps).
 func isValidResult(event string) bool {
 	return slices.Contains([]string{"coder_ok", "max_turns", "check_pass", "check_fail", "review_approve",
-		"review_changes", "ci_pass", "ci_fail", "merged", "merge_conflict"}, event)
+		"review_changes", "ci_pass", "ci_fail", "merged", "merge_conflict", "plan_ok", "plan_fail"}, event)
 }
 
 func (m Machine) clone() Machine {
@@ -68,6 +68,8 @@ func counterOf(state, event string) string {
 			return "base_moves"
 		}
 		return event
+	case "plan_fail":
+		return "plan_rounds"
 	case "coder_env_blocked":
 		return "env_blocks"
 	case "access_request":
@@ -113,6 +115,8 @@ func guardValue(dim string, m Machine, ev Event) string {
 		return pick(ev.Head != "" && ev.Head == m.ApprovedSHA, "already", "new")
 	case "branch":
 		return pick(ev.Head != "" && ev.Head != m.HandoffHead, "moved", "unchanged")
+	case "plan":
+		return pick(m.Plan == "pending", "pending", "done")
 	case "reminded":
 		return pick(m.Counters["hold_reminders"] >= 1, "yes", "no")
 	}
@@ -188,6 +192,11 @@ func Decide(m Machine, ev Event) (Outcome, error) {
 	}
 	if row.ID == "B20" && len(ev.L0Failed) > 0 {
 		n.Waivers = append(n.Waivers, Waiver{Commands: slices.Clone(ev.Waiver.Commands), Reason: strings.TrimSpace(ev.Waiver.Reason), Failed: slices.Clone(ev.L0Failed)})
+	}
+	if to == TestPlanning {
+		if err := startPlan(&n, &out, ev); err != nil {
+			return Outcome{}, fmt.Errorf("%s: %w", row.ID, err)
+		}
 	}
 	if to == Coding {
 		if err := startSession(&n, &out, ev); err != nil {
@@ -295,6 +304,8 @@ func applySet(n *Machine, ev Event, kv string) error {
 			n.RepairRounds, n.Signatures, n.PostHandoff = 1, nil, false
 		}
 		n.Pending = stageOrder()
+	case "plan":
+		n.Plan = v
 	case "post_handoff":
 		b, err := strconv.ParseBool(v)
 		if err != nil {
@@ -353,13 +364,31 @@ func startSession(n *Machine, out *Outcome, ev Event) error {
 	return nil
 }
 
+// startPlan decides which author session a dispatch into test_planning runs: the
+// first attempt starts the requirement's one author session, every later one
+// (a failed plan, a retry) resumes it with the failure as findings.
+func startPlan(n *Machine, out *Outcome, ev Event) error {
+	if n.AuthorSession == "" {
+		if ev.SessionID == "" || slices.Contains(n.SessionIDs, ev.SessionID) {
+			return fmt.Errorf("%w: the first plan attempt needs a new session id, got %q", ErrInvalid, ev.SessionID)
+		}
+		n.AuthorSession = ev.SessionID
+		out.Mode = "initial"
+	} else {
+		out.Mode = "continue"
+	}
+	out.Session = n.AuthorSession
+	return nil
+}
+
 // enter finishes the move into state to: bookkeeping that follows from the
 // target state alone.
 func enter(n *Machine, old Machine, to string, ev Event) {
 	n.State = to
 	if to != Coding {
 		n.Active = ""
-	} else {
+	}
+	if to == Coding || to == TestPlanning {
 		n.NextSession = ""
 	}
 	if to != Waiting {

@@ -85,6 +85,7 @@ tests:
 - {"name":"test:blueprint-no-stage-after-handoff","covers":["D-223"]}
 - {"name":"test:blueprint-owner-drop-from-every-non-terminal","covers":["D-223"]}
 - {"name":"test:blueprint-owner-intake-takes-default-flow","covers":["D-233"]}
+- {"name":"test:blueprint-plan-findings-written-and-closed","covers":["D-247"]}
 - {"name":"test:blueprint-repair-round-one-resumes","covers":["D-223"]}
 - {"name":"test:blueprint-repair-round-two-fresh-session","covers":["D-223"]}
 - {"name":"test:blueprint-repeat-signature-hands-off","covers":["D-223"]}
@@ -418,6 +419,13 @@ tests:
 - {"name":"test:permanent-merge-error-frees-slot","covers":["D-193"]}
 - {"name":"test:pipeline-default-flow-selects-state-machine","covers":["D-232"]}
 - {"name":"test:pipeline-session-resume-off-starts-fresh","covers":["D-232"]}
+- {"name":"test:plan-absent-dispatches-coder","covers":["D-247"]}
+- {"name":"test:plan-dispatch-starts-author","covers":["D-247"]}
+- {"name":"test:plan-fail-resumes-same-author","covers":["D-247"]}
+- {"name":"test:plan-fail-twice-hands-off","covers":["D-247"]}
+- {"name":"test:plan-infra-waits-then-replans","covers":["D-247"]}
+- {"name":"test:plan-ok-queues-coder","covers":["D-247"]}
+- {"name":"test:plan-retry-reenters-author","covers":["D-247"]}
 - {"name":"test:planner-prestep-error-is-planner-failed","covers":["D-151"]}
 - {"name":"test:planner-run-ends-with-its-hold","covers":["D-172"]}
 - {"name":"test:planted-cache-link-is-replaced-not-filled","covers":["D-178"]}

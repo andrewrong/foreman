@@ -154,7 +154,7 @@ func TestBlueprintTableDeterministicAndLive(t *testing.T) {
 }
 
 func TestBlueprintNoPlannerOrRescuerSessions(t *testing.T) {
-	okRoles := []string{"coder", "reviewer", "ci_watch", "merge"}
+	okRoles := []string{"author", "coder", "reviewer", "ci_watch", "merge"}
 	for _, r := range Table() {
 		for _, e := range r.Effects {
 			low := strings.ToLower(e)
@@ -181,7 +181,7 @@ func TestBlueprintNoCycleWithoutCounter(t *testing.T) {
 	for _, r := range Table() {
 		counted := strings.HasPrefix(r.Event, "owner_") || slices.Contains(external, r.Event)
 		for _, e := range r.Effects {
-			if strings.HasPrefix(e, "inc:") || e == "add_turns" {
+			if strings.HasPrefix(e, "inc:") || e == "add_turns" || e == "set:plan=done" { // plan=done closes the dispatch-to-author branch for good
 				counted = true
 			}
 		}

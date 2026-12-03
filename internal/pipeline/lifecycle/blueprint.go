@@ -90,6 +90,11 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 			return out, err
 		}
 	}
+	if ev.Name == "plan_ok" {
+		if err := closeCheckFindingsIn(ctx, tx, PlanScope(reqID)); err != nil {
+			return out, err
+		}
+	}
 	if ev.Name == "review_approve" {
 		if err := closeReviewFindings(ctx, tx, reqID); err != nil {
 			return out, err
@@ -127,6 +132,8 @@ func dataEffect(ctx context.Context, tx *sql.Tx, e, reqID string, before bluepri
 		return insertBlueprintAsk(ctx, tx, reqID, out.Machine, ev.Detail, now, due)
 	case "add_findings:check":
 		return addCheckFinding(ctx, tx, reqID, ev)
+	case "add_findings:plan":
+		return addPlanFinding(ctx, tx, reqID, ev)
 	case "add_findings":
 		return addReviewFindings(ctx, tx, reqID, ev)
 	case "inject_denial":

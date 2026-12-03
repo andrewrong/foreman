@@ -92,6 +92,11 @@ func legacyIDs() map[string]string {
 		"reviewing.review_changes.3": "B53",
 		"reviewing.infra.1":          "B56",
 		"reviewing.infra.2":          "B57",
+		"test_planning.plan_ok.1":    "B110",
+		"test_planning.plan_fail.1":  "B111",
+		"test_planning.plan_fail.2":  "B112",
+		"test_planning.infra.1":      "B113",
+		"test_planning.infra.2":      "B114",
 	}
 }
 
@@ -154,7 +159,7 @@ func okRows(out *[]Row, add adder, s, next StageDef) {
 		to, enter = Queued, []string{"set:next_session=" + next.Mode}
 	}
 	fx := append(slices.Clone(s.Ok.Effects), enter...)
-	if !next.Model {
+	if !next.Model || next.Queued { // a queued stage is checked for cost at its dispatch
 		add(out, s.Ok.Event, nil, to, fx...)
 		return
 	}
