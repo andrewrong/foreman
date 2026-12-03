@@ -39,12 +39,13 @@ func TestRunsTimeCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	eng := state.NewEngine(clk, state.Config{})
-	eng.SetLog(slog.New(slog.NewJSONHandler(rotated, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+	lg := slog.New(slog.NewJSONHandler(rotated, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
 		if a.Key == slog.TimeKey {
 			a.Value = slog.TimeValue(clk.Now())
 		}
 		return a
-	}})))
+	}}))
+	eng.SetLog(lg)
 	req := model.Requirement{ID: "R-t-1", Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, SpecVersion: 1,
 		Spec: model.Spec{Title: "t", Goal: "g", Change: []string{"c"},
 			Outcome: []model.Acceptance{{ID: "A1", EARS: "e", Verify: model.VerifyTest, VerifyDetail: "d", SandboxOK: true}}},
@@ -52,13 +53,17 @@ func TestRunsTimeCommand(t *testing.T) {
 	if err := eng.SubmitRequirement(context.Background(), st.Work, req, nil); err != nil {
 		t.Fatal(err)
 	}
+	// Records of the retired legacy flow stay readable in old logs (D-269): no
+	// code writes a hold_change record any more, so the log gets one by hand.
+	lg.Info("hold changed", "req", "R-t-1", "event", "hold_change", "to", "replan", "trigger", "rescue_replan")
 	if err := rotated.Close(); err != nil {
 		t.Fatal(err)
 	}
 	clk.Advance(5 * time.Minute) // the daemon is restarted; the planner starts 40s after the acceptance
 	start, end := clk.Now().Add(-4*time.Minute-20*time.Second), clk.Now()
 	err = st.Work.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE runs SET status = 'ended', started_at = ?, ended_at = ? WHERE req_id = 'R-t-1' AND role = 'planner'`,
+		_, err := tx.Exec(`INSERT INTO runs (id, req_id, role, status, model, spec_version, snapshot_id, harness, dir, config_rev, reserved, started_at, ended_at)
+			VALUES ('r1', 'R-t-1', 'planner', 'ended', 'opus', 1, 'snap', 'claude', 'runs/r1', 1, '[]', ?, ?)`,
 			start.UTC().Format("2006-01-02T15:04:05.000000000Z"), end.UTC().Format("2006-01-02T15:04:05.000000000Z"))
 		return err
 	})
