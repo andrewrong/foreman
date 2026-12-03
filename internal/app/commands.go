@@ -62,7 +62,8 @@ func (a *App) Resume(ctx context.Context, req string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if o == nil { // a handed-off blueprint requirement continues; any other retries its backoff
+	// A handed-off blueprint requirement continues (its notice carries a retry ask, D-243); any other retries its backoff.
+	if o == nil || slices.ContainsFunc(o.options, func(x ask.Option) bool { return x.ID == "retry" }) {
 		return a.Sched.Drafts().Blueprint().ContinueOr(ctx, req, a.resumeBackoff)
 	}
 	if !slices.ContainsFunc(o.options, func(x ask.Option) bool { return x.ID == "resume" }) {

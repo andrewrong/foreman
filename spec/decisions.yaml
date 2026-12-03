@@ -1566,3 +1566,9 @@ decisions:
     enforced_by: "test:blueprint-check-findings-reach-coder；test:l0-script-runs-privacy-gate"
     status: active
     # end D-242
+  - id: D-243
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 批准；事因：R-optdesk-76 因 privguard 命中被转 handed_off，分支没有新提交，foreman continue 被拒绝“分支 head 没有前进”，owner 只能手工改写并推送）D-243 补充 D-223 ④ 与 D-242，不改其余（只在文本里引用，不写 amends：F8）。① foreman continue 对 handed_off 的蓝图需求，分支 head 没有前进时不再拒绝，新增状态表行 B101（handed_off，owner_continue，guard branch=unchanged，到 queued）：repair_rounds 重置为 1，失败签名清空，post_handoff 清除，next_session=repair（resume 同一个会话线，与第 1 轮修复相同），release_hold；于是 B43 不会在同一失败再现时立刻再触发，之后仍最多 1 次自动修复再转人工。修复 coder 收到的失败原因沿用 D-242：交接时写入的 open check finding 不关闭，进入 context.md 的“Previous failure”。分支 head 已前进时仍走 B97（回到 checking，repair_rounds=cap，post_handoff=true），不变。不变量 inv1（repair_rounds 只在 B101 可以下降）、inv13（post_handoff 只在 B101 清除）、inv4（handed_off 的出口行加入 B101）相应放宽。② 转人工的 Telegram 通知附带一个 ask：按钮“重试”（选项 id retry）与“放弃”（drop），沿用现有的 ask 机制（asks 表、ask|<askID>|<optionID> 回调数据、telegram.SendAsk、ownerAnswer 到 lifecycle.Blueprint.OwnerAnswer），不新增机制。点“重试”等于 foreman continue（读取当前分支 head 后发 owner_continue，分支没动走 B101，动了走 B97）。需求离开 handed_off（任一路径）时，该需求仍 open 的 ask 在同一事务里标为 moot，迟到的点击按“已处理”返回；foreman continue 在存在这个 ask 时直接走蓝图的 Continue，不要求 resume 选项。③ 强推核实：蓝图流程里 coder 在自己的会话仓库里工作，foreman 的集成目录把会话分支经强制 refspec 取回，再用 SquashMergeBack 在自己的 foreman/<req> 分支上追加一个新提交，Push 是快进推送；因此 coder 改写自己会话里的提交，在 check 之前（privguard 命中的情形）不需要强推，改写后的内容经新的 squash 提交到达分支。已经推送过的分支，其集成分支的历史只会向前增长，不存在改写它的路径，所以没有放开强推：Push 仍从不强制，main 与其它分支不受影响；这一缺口（已推送后需要改写历史）没有出现过，不在本决定内，若出现需另行决定带租约的强推。未覆盖：真实 GitHub 与 Telegram 的往返；点击发生在 foreman 重启期间。"
+    enforced_by: "test:blueprint-continue-retries-without-push；test:blueprint-handoff-retry-button；test:blueprint-continue-retry-machine；test:blueprint-handoff-retry-without-push"
+    status: active
+    # end D-243

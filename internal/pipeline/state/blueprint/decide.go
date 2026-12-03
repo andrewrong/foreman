@@ -288,6 +288,9 @@ func applySet(n *Machine, ev Event, kv string) error {
 		n.ApprovedSHA = ev.Head
 	case "repair_rounds":
 		n.RepairRounds = RepairCap
+		if v == "retry" { // D-243: the owner's retry starts over with one fresh round
+			n.RepairRounds, n.Signatures, n.PostHandoff = 1, nil, false
+		}
 		n.Pending = stageOrder()
 	case "post_handoff":
 		b, err := strconv.ParseBool(v)

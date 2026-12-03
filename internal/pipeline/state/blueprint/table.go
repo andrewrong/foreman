@@ -103,6 +103,7 @@ func Table() []Row {
 		r("B95", holds+" "+hs, "deadline_passed", G{"reminded": "no"}, "same", "remind_owner", "inc:hold_reminders"),
 		r("B96", holds+" "+hs, "deadline_passed", G{"reminded": "yes"}, "same"),
 		r("B97", hs, "owner_continue", G{"branch": "moved"}, Checking, "set:repair_rounds=cap", "set:post_handoff=true", "start_check", "release_hold"),
+		r("B101", hs, "owner_continue", G{"branch": "unchanged"}, Queued, "set:repair_rounds=retry", "set:next_session=repair", "release_hold"),
 		r("B99", allLive, "owner_drop", nil, Dropped, "kill_run", "drop_requirement", "release_session_repo"),
 	}
 }

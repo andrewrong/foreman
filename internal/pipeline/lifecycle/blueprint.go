@@ -41,9 +41,8 @@ func (d *Drafts) Blueprint() *Blueprint {
 // askReminder is when an unanswered hold ask is due for its reminder.
 const askReminder = 24 * time.Hour
 
-// ErrBranchNotMoved is Continue of a handed_off requirement whose branch head
-// is still the one handed over (D-223 4).
-var ErrBranchNotMoved = errors.New("the branch head has not moved since the hand-off")
+// ErrNotHandedOff is Continue of a requirement that is not handed off (D-223 4).
+var ErrNotHandedOff = errors.New("the requirement is not handed off")
 
 // Apply applies ev to the requirement and queues the owner-facing effects of
 // the row it took.
@@ -89,6 +88,11 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 			return out, err
 		}
 	}
+	if before.State == blueprint.HandedOff && out.To != blueprint.HandedOff { // the retry button is moot once it left
+		if _, err := tx.ExecContext(ctx, `UPDATE asks SET status = 'moot' WHERE req_id = ? AND status = 'open'`, reqID); err != nil {
+			return out, err
+		}
+	}
 	for _, e := range out.Effects {
 		switch e {
 		case "alert_starved":
@@ -100,7 +104,9 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 		case "add_findings:check":
 			err = addCheckFinding(ctx, tx, reqID, ev)
 		case "notify_handoff":
-			err = queueNotice(ctx, tx, "handoff", reqID, handoffMessage(reqID, before, out, ev), now)
+			if err = queueNotice(ctx, tx, "handoff", reqID, handoffMessage(reqID, before, out, ev), now); err == nil && out.To == blueprint.HandedOff {
+				err = insertBlueprintAsk(ctx, tx, reqID, out.Machine, ev.Detail, now, due)
+			}
 		}
 		if err != nil {
 			return out, err
@@ -139,7 +145,7 @@ func handoffMessage(reqID string, before blueprint.Machine, out blueprint.Outcom
 	if ev.Detail != "" {
 		fmt.Fprintf(&sb, "\n失败输出原文：\n%s", ev.Detail)
 	}
-	sb.WriteString("\n处理：在该分支上手工修好并推送后执行 foreman continue " + reqID + "（分支 head 没有前进会被拒绝）；或让 foreman 放弃该需求。")
+	sb.WriteString("\n处理：在该分支上手工修好并推送后执行 foreman continue " + reqID + "；分支没动也可以执行，foreman 会带着上面的失败原因重新修一轮；或让 foreman 放弃该需求。")
 	return sb.String()
 }
 
@@ -177,6 +183,11 @@ func askFor(m blueprint.Machine, detail string) holdAsk {
 		return holdAsk{h: "H6", what: fmt.Sprintf("coder 申请额外访问权限（第 %d/%d 次）：%s", m.Counters["access_requests"], blueprint.Cap("access_requests"), firstNonEmpty(detail, "（coder 未附说明）")),
 			changes: "选批准则同一会话接着做；选拒绝则把拒绝告知 coder 后同一会话接着做；不回答则到期后交接",
 			options: []map[string]string{opt("grant", "批准访问", "同一会话接着做"), opt("deny", "拒绝访问", "告知 coder 被拒绝，同一会话接着做")}, recommended: "deny"}
+	}
+	if m.State == blueprint.HandedOff { // D-243: the button of the hand-off notice
+		return holdAsk{h: "H5", what: fmt.Sprintf("需求已转人工接手（修复 %d/%d 轮）。点“重试”让 foreman 带着失败原因再修一轮；也可以放弃。", m.RepairRounds, blueprint.RepairCap),
+			changes: "选重试：分支没动也接受，修复轮重新计数；选放弃则需求结束",
+			options: []map[string]string{opt("retry", "重试", "再修一轮"), drop}, recommended: "retry"}
 	}
 	switch m.Hold {
 	case "cost":
@@ -275,6 +286,12 @@ func (b *Blueprint) OwnerAnswer(ctx context.Context, reqID, askID, option string
 				return err
 			}
 			ev = blueprint.Event{Name: "owner_grant", Head: head}
+		case "retry": // the button of a hand-off notice (D-243)
+			head, err := b.head(ctx, reqID)
+			if err != nil {
+				return err
+			}
+			ev = blueprint.Event{Name: "owner_continue", Head: head}
 		}
 		if _, err := b.applyTx(ctx, tx, reqID, ev); err != nil {
 			return err
@@ -315,9 +332,9 @@ func (b *Blueprint) checkFlow(ctx context.Context, reqID string) error {
 	})
 }
 
-// Continue is `foreman continue` of a handed_off requirement (D-223 4): the
-// owner fixed the branch by hand, the requirement goes back to checking. It is
-// refused while the branch head is the one handed over.
+// Continue is `foreman continue` of a handed_off requirement (D-223 4, D-243):
+// when the owner fixed the branch by hand the requirement goes back to checking
+// (B97); when the head did not move foreman starts a fresh repair round (B101).
 func (b *Blueprint) Continue(ctx context.Context, reqID string) (string, error) {
 	if err := b.checkFlow(ctx, reqID); err != nil {
 		return "", err
@@ -329,9 +346,12 @@ func (b *Blueprint) Continue(ctx context.Context, reqID string) (string, error) 
 	out, err := b.Apply(ctx, reqID, blueprint.Event{Name: "owner_continue", Head: head})
 	switch {
 	case errors.Is(err, blueprint.ErrNotApplicable):
-		return "", fmt.Errorf("%s 现在不能 continue：只有已转人工接手且分支 head 已前进的需求可以（%w）", reqID, ErrBranchNotMoved)
+		return "", fmt.Errorf("%s 现在不能 continue：只有已转人工接手的需求可以（%w）", reqID, ErrNotHandedOff)
 	case err != nil:
 		return "", err
+	}
+	if out.RowID == "B101" { // D-243: the branch did not move, foreman retries by itself
+		return fmt.Sprintf("已重试 %s：分支没有前进，修复轮重新计数，coder 会带着上次的失败原因再修一轮", reqID), nil
 	}
 	return fmt.Sprintf("已继续 %s：回到 %s，重新走 check、review、CI（修复轮不清零，再失败直接转人工）", reqID, out.To), nil
 }
