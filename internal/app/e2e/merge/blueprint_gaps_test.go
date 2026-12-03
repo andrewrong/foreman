@@ -31,10 +31,10 @@ func openAskText(s *Scenario) string {
 	return what
 }
 
-// test:blueprint-merge-refused-hands-off: GitHub refuses the merge for a reason only a
+// test:github-merge-refusals-reach-owner (D-196): GitHub refuses the merge for a reason only a
 // person can fix (D-193); the same refusal is not retried for ever, the owner is asked
 // with GitHub's words and the lease is released.
-func TestBlueprintMergeRefusedHandsOff(t *testing.T) {
+func TestGithubMergeRefusalsReachOwner(t *testing.T) {
 	t.Parallel()
 	s := NewScenario(t)
 	s.Gh.Set(func() {
