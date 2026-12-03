@@ -453,12 +453,12 @@ type Integrate struct {
 	// pr.body_must_match (D-100, D-101).
 	BodyAppend    string
 	BodyMustMatch []string
-	BodyCheck     []string // pr.body_check (D-165); runBodyCheck runs it
-	MigrationDirs []string // pr.migration_dirs (D-235); set from Live
-	BodyDerive    []string // pr.body_derive (D-258); set from Live
-	Derived       *stageintegrate.DeriveCache
+	BodyCheck     []string                    // pr.body_check (D-165); runBodyCheck runs it
+	MigrationDirs []string                    // pr.migration_dirs (D-235); set from Live
+	BodyDerive    []string                    // pr.body_derive (D-258); set from Live
+	Derived       *stageintegrate.DeriveCache // pr.body_derive output (D-258), kept across polls; one per project
 	RunBodyCheck  func(ctx context.Context, argv []string, head, body string) (stagecheck.BodyCheckResult, error)
-	// live (Config.PRLive) overrides all three with the configuration in force.
+	// live (Config.PRLive) overrides the five pr.* fields (BodyAppend, BodyMustMatch, BodyCheck, MigrationDirs, BodyDerive) with the configuration in force.
 	Live    func(project string) schema.PR
 	Project string
 	Log     *slog.Logger // D-186: pr_opened and ci_timing records; nil logs nothing
@@ -470,10 +470,6 @@ type Integrate struct {
 	// text from going out.
 	Check privguard.Checker
 }
-
-// NewDeriveCache is the cache of pr.body_derive output (D-258) one project's
-// Integrate keeps across polls.
-func NewDeriveCache() *stageintegrate.DeriveCache { return &stageintegrate.DeriveCache{} }
 
 func (i Integrate) Run(ctx context.Context, job sched.IntegrateJob) (sched.IntegrateResult, error) {
 	if i.Live != nil {
