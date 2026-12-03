@@ -70,7 +70,7 @@ func TestLinkedNodeModulesInSrt(t *testing.T) {
 	}
 	prepare := func() {
 		t.Helper()
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // hang-guard
 		defer cancel()
 		var out bytes.Buffer
 		ex, err := e.launcher.Run(ctx, e.pol, []string{fakeBin, "install"}, launch.IO{Dir: "web", Stdout: &out, Stderr: &out, SkipIfLinked: true})

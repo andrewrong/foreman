@@ -56,7 +56,7 @@ func (o *Outbox) Send(msg string) {
 	if o.Owner == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := clock.WithTimeout(context.Background(), o.Clock, 10*time.Second)
 	defer cancel()
 	if o.Owner.Notice(ctx, msg) == nil {
 		return

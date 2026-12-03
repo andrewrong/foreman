@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
@@ -56,6 +57,8 @@ type Env struct {
 	BaseToolchain func(context.Context, Request) (launch.Toolchain, error)
 	Timeout       time.Duration
 	MaxTurns      int
+	// Clock times the session timeout; nil means the real clock.
+	Clock clock.Clock
 }
 
 // Request describes one session Run.
@@ -303,7 +306,11 @@ func (e Env) RunSession(ctx context.Context, r Request) (Result, error) {
 	}
 	defer stderr.Close()
 
-	runCtx, cancel := context.WithTimeout(ctx, prep.Inv.Timeout)
+	clk := e.Clock
+	if clk == nil {
+		clk = clock.Real()
+	}
+	runCtx, cancel := clock.WithTimeout(ctx, clk, prep.Inv.Timeout)
 	defer cancel()
 	exit, err := e.Launcher.Run(runCtx, prep.Policy, prep.Inv.Argv, launch.IO{
 		Stdin: bytes.NewReader(prep.Inv.Stdin), Stdout: stdout, Stderr: stderr, ExtraEnv: prep.Inv.Env,

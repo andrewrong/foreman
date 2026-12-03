@@ -9,6 +9,7 @@ tests:
 - {"name":"check:forbidden-paths","covers":["D-063","guardrails:G-05"]}
 - {"name":"check:golangci-lint","covers":["C-05","D-078","modules:modules"]}
 - {"name":"check:no-gh-exec","covers":["D-031","forge:FG-1"]}
+- {"name":"check:no-real-wait","covers":["D-268","modules:modules"]}
 - {"name":"check:no-text-pin-tests","covers":["C-07","D-060"]}
 - {"name":"check:pre-commit-config","covers":["D-083"]}
 - {"name":"check:privguard","covers":["C-09","D-014","D-018"]}
@@ -18,6 +19,7 @@ tests:
 - {"name":"check:spec-lint","covers":["C-12","C-14","D-015","D-025","D-058","D-062","D-076"]}
 - {"name":"check:spec-phase-tags","covers":["D-042","format-rules:F10"]}
 - {"name":"check:test-budget","covers":["C-06","D-117"]}
+- {"name":"check:test-slow","covers":["D-268"]}
 - {"name":"test:abnormal-usage-alerts-owner","covers":["D-120"]}
 - {"name":"test:acceptance-executed-in-check","covers":["D-055","D-238"]}
 - {"name":"test:acceptance-handed-to-check-in-both-flows","covers":["D-238"]}

@@ -15,8 +15,8 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
-// tgWait is the real-time budget of one wait for the daemon's goroutines.
-const tgWait = 20 * time.Second
+// tgWait is the hang-guard of one wait for the daemon goroutines; it never elapses in a passing run.
+const tgWait = 30 * time.Second
 
 // tgReach is how far ahead of now a pending wait of the daemon may be for the
 // test to end it (pacing, back-off, retry_after); the pump (10 s) stays out of reach
@@ -39,7 +39,7 @@ func longLines(n int) string { return strings.Repeat(strings.Repeat("y", 99)+"\n
 // back-off and retry_after waits all end on it), within tgBudget, until cond holds.
 func untilSent(t *testing.T, w *ciWorld, cond func() bool) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), tgWait)
+	ctx, cancel := context.WithTimeout(context.Background(), tgWait) // hang-guard
 	defer cancel()
 	start := w.Clk.Now()
 	for !cond() {

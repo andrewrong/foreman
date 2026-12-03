@@ -42,7 +42,7 @@ func TestLiveClaudeResumeFromRestoredTranscript(t *testing.T) {
 		return d
 	}
 	run := func(dir string, args ...string) string {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute) // hang-guard
 		defer cancel()
 		cmd := exec.CommandContext(ctx, bin, append([]string{"-p", "--model", "haiku", "--max-turns", "2", "--output-format", "stream-json", "--verbose"}, args...)...)
 		cmd.Dir, cmd.Stdin = dir, strings.NewReader("")

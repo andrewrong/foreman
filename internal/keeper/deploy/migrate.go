@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 )
 
@@ -87,7 +88,7 @@ func (d *Deployer) Refresh(ctx context.Context, repo string) {
 func (d *Deployer) runIn(ctx context.Context, s *services.Service, dir string, argv []string, sha string, limit time.Duration, what string) error {
 	ws := d.workspaceDir(s.Repo)
 	argv = expand(argv, sha, ws)
-	ctx, cancel := context.WithTimeout(ctx, limit)
+	ctx, cancel := clock.WithTimeout(ctx, d.Clock, limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = dir

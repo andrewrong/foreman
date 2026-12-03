@@ -48,7 +48,7 @@ func TestSessionToolchainFromMise(t *testing.T) {
 	mustWrite(t, filepath.Join(repo, "go.mod"), "module example.invalid/hello\n\ngo 1.21\n")
 	mustWrite(t, filepath.Join(repo, "main.go"), "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Println(\"hello\") }\n")
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute) // hang-guard
 	defer cancel()
 	tc, err := launch.Mise{EmptyConfig: filepath.Join(home, "githome/mise/config.toml")}.Toolchain(ctx, repo)
 	if err != nil {

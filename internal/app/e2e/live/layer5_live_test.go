@@ -288,7 +288,7 @@ func takeSnapshot(t *testing.T, app *app.App, e live5Env, home string) live5Snap
 func TestLayer5CodeStageLive(t *testing.T) {
 	e := live5Inputs(t)
 	home := liveHome(t, "fm5")
-	ctx, cancel := context.WithTimeout(context.Background(), live5Budget)
+	ctx, cancel := context.WithTimeout(context.Background(), live5Budget) // hang-guard
 	defer cancel()
 
 	// What happened, in order: "<step> <event>".

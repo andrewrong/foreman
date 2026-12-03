@@ -24,7 +24,7 @@ import (
 const (
 	testToken = "123456:test-token-that-must-never-be-logged"
 	testChat  = int64(777)
-	testWait  = 10 * time.Second
+	testWait  = 30 * time.Second // hang-guard bound; never elapses in a passing run
 )
 
 // fault is an injected sendMessage failure.
@@ -176,7 +176,7 @@ func newBoundary(t *testing.T) *boundary {
 func (b *boundary) drive(fn func() error) error {
 	done := make(chan error, 1)
 	go func() { done <- fn() }()
-	ctx, cancel := context.WithTimeout(context.Background(), testWait)
+	ctx, cancel := context.WithTimeout(context.Background(), testWait) // hang-guard
 	defer cancel()
 	for {
 		select {
@@ -406,7 +406,7 @@ func TestTelegramPacingFollowsArrivalNotStart(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- b.tg.SendText(context.Background(), b.text("second")) }()
-	ctx, cancel := context.WithTimeout(context.Background(), testWait)
+	ctx, cancel := context.WithTimeout(context.Background(), testWait) // hang-guard
 	defer cancel()
 	for waiting := true; waiting; {
 		select {

@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 )
 
@@ -108,7 +109,7 @@ func (d *Deployer) build(ctx context.Context, svc *services.Service) error {
 	if timeout <= 0 {
 		timeout = DefaultBuildTimeout
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := clock.WithTimeout(ctx, d.Clock, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = dir

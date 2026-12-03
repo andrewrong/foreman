@@ -53,7 +53,7 @@ func extendable(master string) string {
 // shared cache that could remove an entry a Run's helper just found. The size
 // bound replaces it. Go reads the unix time in trim.txt.
 func suppressGoTrim(gocache string) {
-	_ = writeFileAtomic(filepath.Join(gocache, "trim.txt"), []byte(strconv.FormatInt(time.Now().Unix(), 10)))
+	_ = writeFileAtomic(filepath.Join(gocache, "trim.txt"), []byte(strconv.FormatInt(time.Now().Unix(), 10))) // real-clock: the Go command compares trim.txt with its own wall clock
 }
 
 // writeFileAtomic writes through a temp file and a rename: a reader sees the

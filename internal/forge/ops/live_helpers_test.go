@@ -231,7 +231,7 @@ func (e *liveEnv) untrackBranch(b string) {
 // cleanup closes leftover PRs and deletes leftover branches. Errors are only
 // logged.
 func (e *liveEnv) cleanup() {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // hang-guard
 	defer cancel()
 	e.mu.Lock()
 	prs, branches := slices.Collect(maps.Keys(e.openPRs)), slices.Clone(e.branches)

@@ -63,7 +63,7 @@ type liveFlow struct {
 // operation is logged with the HTTP statuses it produced.
 func TestForgeLiveSmoke(t *testing.T) {
 	e := newLiveEnv(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute) // hang-guard
 	defer cancel()
 	f := &liveFlow{liveEnv: e, t: t, ctx: ctx}
 	f.repoBasics()

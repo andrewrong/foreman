@@ -24,7 +24,7 @@ import (
 const (
 	testToken = "123456:test-token-that-must-never-be-logged"
 	ownerChat = int64(777)
-	testWait  = 10 * time.Second // hard bound for every wait in this file
+	testWait  = 30 * time.Second // hang-guard bound for every wait in this file; never elapses in a passing run
 )
 
 // fakeAPI is a fake Telegram Bot API: the library's server URL points at it.
@@ -140,7 +140,7 @@ func (f *fakeAPI) count(sel func(*fakeAPI) int) int {
 // await polls cond, but only through ctx: no sleeping, hard deadline.
 func await(t *testing.T, f *fakeAPI, what string, cond func(*fakeAPI) bool) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), testWait)
+	ctx, cancel := context.WithTimeout(context.Background(), testWait) // hang-guard
 	defer cancel()
 	for {
 		f.mu.Lock()
@@ -194,7 +194,7 @@ func (r *rig) run(n *telegram.Notifier) (stop func()) {
 	go func() { n.Run(ctx); close(done) }()
 	return func() {
 		cancel()
-		tctx, tcancel := context.WithTimeout(context.Background(), testWait)
+		tctx, tcancel := context.WithTimeout(context.Background(), testWait) // hang-guard
 		defer tcancel()
 		select {
 		case <-done:

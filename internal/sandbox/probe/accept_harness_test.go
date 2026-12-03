@@ -74,7 +74,7 @@ func newAcceptHarness(t *testing.T) *acceptHarness {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute) // hang-guard
 		defer cancel()
 		var out bytes.Buffer
 		ex, err := lau.Run(ctx, pol, argv, launch.IO{Stdout: &out, Stderr: &out, Dir: dir, ExtraEnv: extraEnv()})

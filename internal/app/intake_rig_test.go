@@ -242,7 +242,7 @@ func (r *intakeRig) count(query string, args ...any) (n int) {
 // waitDB spins (no sleeping) until query counts want rows, within testWait.
 func (r *intakeRig) waitDB(what, query string, want int) {
 	r.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), testWait)
+	ctx, cancel := context.WithTimeout(context.Background(), testWait) // hang-guard
 	defer cancel()
 	for r.count(query) != want {
 		select {

@@ -24,10 +24,10 @@ func TestMain(m *testing.M) {
 	case mode == "":
 		os.Exit(m.Run())
 	case mode == "block":
-		<-time.After(time.Hour)
+		<-time.After(time.Hour) // hang-guard
 	case mode == "ignore-term":
 		signal.Ignore(syscall.SIGTERM)
-		<-time.After(time.Hour)
+		<-time.After(time.Hour) // hang-guard
 	case strings.HasPrefix(mode, "exit:"):
 		n, _ := strconv.Atoi(strings.TrimPrefix(mode, "exit:"))
 		os.Exit(n)

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
@@ -193,7 +194,7 @@ func TestKeeperBusyDefersWithoutBlocking(t *testing.T) {
 	if p, ok := readPending(s); !ok || !strings.Contains(p.Why, "忙") {
 		t.Fatalf("the wait is not on disk: %+v %v", p, ok)
 	}
-	if live := LiveState(ctx, r.home, s); live.Behind != 1 || live.Text() != "已合并未上线（落后 1 个提交）" {
+	if live := LiveState(ctx, clock.Real(), r.home, s); live.Behind != 1 || live.Text() != "已合并未上线（落后 1 个提交）" {
 		t.Fatalf("live state while waiting: %+v", live)
 	}
 	if st := StatusText(r.home, map[string]*services.Service{"svc": s}); !strings.Contains(st, "已合并未上线") || !strings.Contains(st, "部署等待中") {
@@ -293,7 +294,7 @@ func TestKeeperDeploysByDiffSinceLive(t *testing.T) {
 	if res.Result != ResultSkipped || res.Retry || CurrentSHA(s) != live {
 		t.Fatalf("a docs-only change deployed or waits: %+v", res)
 	}
-	if text := LiveState(ctx, r.home, s).Text(); text != "已上线" {
+	if text := LiveState(ctx, clock.Real(), r.home, s).Text(); text != "已上线" {
 		t.Fatalf("docs only: status %q", text)
 	}
 	r.commit("ok", "src/x.go")

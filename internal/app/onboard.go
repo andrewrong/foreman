@@ -197,7 +197,7 @@ func (p *Project) goBase(sha string) (model.LangBase, bool) {
 // the step changed so far, else of the project's language roots (D-020).
 func (a *App) rulesFor(cfg Config, p *Project) func(sched.SessionJob) []string {
 	return func(job sched.SessionJob) []string {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := clock.WithTimeout(context.Background(), clock.Real(), 10*time.Second)
 		defer cancel()
 		changed, _ := p.Integ.PRFiles(ctx, integrate.StepRefPrefix+"steps/"+job.StepID)
 		return ctxmd.LanguageRules(cfg.Profiles, a.Onboard.Roots(cfg.Project), changed)

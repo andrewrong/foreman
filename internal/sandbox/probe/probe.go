@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
@@ -74,6 +75,8 @@ type Config struct {
 	BlockedHost string
 	// CheckTimeout bounds each sandboxed check (default 30s).
 	CheckTimeout time.Duration
+	// Clock times CheckTimeout; nil means the real clock.
+	Clock clock.Clock
 }
 
 // credLike matches variable names that look like credentials.
@@ -131,7 +134,11 @@ type outcome struct {
 }
 
 func sh(ctx context.Context, cfg Config, script string, args ...string) outcome {
-	ctx, cancel := context.WithTimeout(ctx, cfg.CheckTimeout)
+	clk := cfg.Clock
+	if clk == nil {
+		clk = clock.Real()
+	}
+	ctx, cancel := clock.WithTimeout(ctx, clk, cfg.CheckTimeout)
 	defer cancel()
 	var out, errb bytes.Buffer
 	argv := append([]string{"/bin/sh", "-c", script, "sh"}, args...)

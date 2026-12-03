@@ -56,7 +56,7 @@ func TestInboxRejectNotifiesOwnerOnce(t *testing.T) {
 	})
 	// The notice was queued by that tick; the pump takes it at its next
 	// interval, which untilSent does not reach.
-	wctx, wcancel := context.WithTimeout(context.Background(), tgWait)
+	wctx, wcancel := context.WithTimeout(context.Background(), tgWait) // hang-guard
 	defer wcancel()
 	for rejectNotices(tg) < 1 {
 		select {
