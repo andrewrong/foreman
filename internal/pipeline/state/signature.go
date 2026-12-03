@@ -23,10 +23,8 @@ const (
 	RepeatPrivacy = "privacy"
 )
 
-// FailureReason and FailureSignature are the pure computations of the leaf
+// FailureDetail and FailureSignature are the pure computations of the leaf
 // package decide (D-099); the names stay here for callers.
-func FailureReason(logTail string) string { return decide.FailureReason(logTail) }
-
 // FailureDetail is the failing command and the error lines of a log (D-138 1).
 func FailureDetail(log string) (command string, lines []string) { return decide.FailureDetail(log) }
 

@@ -1515,3 +1515,10 @@ decisions:
     enforced_by: "test:accepted-draft-leaves-no-pending-row"
     status: active
     # end D-234
+
+  - id: D-236
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 批准“提到 6000”；事因：internal/pipeline/sched 非测试 4000/4000、internal/pipeline/state 3000/3000、internal/app 2982/3000 都到顶，再加功能前只能拆 package，而这三个是装配与调度的主体，拆分只为省行数、不改变职责；先清掉确认无用的代码（deadcode 与 staticcheck U1000 的命中逐条核对：state 的包级 Transition、TransitionReq、LoadStepView、LoadReqView、FailureReason 与 app 的 projectOf、BreakerReason，共 65 行，纯删除））D-236 补充 D-181 与 C-03，不改其余；本条用 C-03 已有的 package_limits.overrides 机制，不改 constitution。internal/pipeline/sched、internal/pipeline/state、internal/app 的上限提高为非测试 6000 行、测试 6000 行（sched 原为 4000/6000，其余原为 3000/4500）；单文件 ≤ 600 行与其余 package 的上限不变。覆盖项是 owner 批准的固定上限，不是渐进上限；再调高需要 owner 另行决定。上限只是上界：不得因此把无关代码塞进这三个 package，新增职责仍应优先放进已登记的子 package。"
+    enforced_by: "check:size-limits；test:size-limits-honour-overrides"
+    status: active
+    # end D-236
