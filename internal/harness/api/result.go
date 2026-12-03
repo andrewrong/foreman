@@ -221,15 +221,21 @@ func ValidateResult(raw []byte, ctx ResultContext) (*Result, error) {
 	return &r, nil
 }
 
-func validateCoder(r *Result, ctx ResultContext, bad func(string, ...any)) {
+// validateCommits requires at least one commit and that every id is a full
+// 40-character hex sha; role names the result kind in the message.
+func validateCommits(r *Result, role string, bad func(string, ...any)) {
 	if len(r.Commits) < 1 {
-		bad("commits: at least 1 required for coder ok")
+		bad("commits: at least 1 required for %s ok", role)
 	}
 	for _, c := range r.Commits {
 		if !fullSHA(c) {
 			bad("commits: %q is not a full 40-character lowercase hex commit id (no abbreviations)", c)
 		}
 	}
+}
+
+func validateCoder(r *Result, ctx ResultContext, bad func(string, ...any)) {
+	validateCommits(r, "coder", bad)
 	seen := map[string]bool{}
 	for _, a := range r.Acceptance {
 		if a.ID == "" {

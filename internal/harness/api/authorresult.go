@@ -19,14 +19,7 @@ type PlannedTest struct {
 // validateAuthor checks the author's ok result: the tests are committed and the
 // plan covers every checklist item, each with at least one uniquely named test.
 func validateAuthor(r *Result, ctx ResultContext, bad func(string, ...any)) {
-	if len(r.Commits) < 1 {
-		bad("commits: at least 1 required for author ok (commit the tests)")
-	}
-	for _, c := range r.Commits {
-		if !fullSHA(c) {
-			bad("commits: %q is not a full 40-character lowercase hex commit id (no abbreviations)", c)
-		}
-	}
+	validateCommits(r, "author", bad)
 	if len(r.TestPlan) == 0 {
 		bad("test_plan required for author ok: one entry per checklist item")
 		return
