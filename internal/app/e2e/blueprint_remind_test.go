@@ -33,6 +33,16 @@ type remindRig struct {
 
 func newRemindRig(t *testing.T) *remindRig {
 	a, _, step, clk, cfg := retryWorldFull(t)
+	r := newRemindRigOn(t, a, clk, cfg)
+	step("handed_off", 200)
+	Query(t, a, `SELECT id FROM asks WHERE req_id = 'R-m1' AND status = 'open'`, &r.askID)
+	r.pump = r.startNotify()
+	return r
+}
+
+// newRemindRigOn wires the fake Telegram and the live notify settings into cfg
+// and returns a rig whose pump is not started yet.
+func newRemindRigOn(t *testing.T, a *app.App, clk *clock.Fake, cfg app.Config) *remindRig {
 	r := &remindRig{t: t, a: a, cfg: cfg, clk: clk, every: time.Hour}
 	r.tg = NewFakeTelegram(t, clk)
 	r.tg.Configure(t, &r.cfg)
@@ -41,9 +51,6 @@ func newRemindRig(t *testing.T) *remindRig {
 		defer r.mu.Unlock()
 		return schema.Notify{ChatID: r.tg.Chat, AskRemindEvery: schema.Duration(r.every)}
 	}
-	step("handed_off", 200)
-	Query(t, a, `SELECT id FROM asks WHERE req_id = 'R-m1' AND status = 'open'`, &r.askID)
-	r.pump = r.startNotify()
 	return r
 }
 

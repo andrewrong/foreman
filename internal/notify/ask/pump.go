@@ -152,6 +152,18 @@ func (p *Pump) tickNotices(ctx context.Context) (int, error) {
 		return sent, err
 	}
 	for _, n := range notices {
+		if n.Kind == "handoff" {
+			handled, ok, err := p.sendHandoff(ctx, n)
+			if err != nil {
+				return sent, err
+			}
+			if ok {
+				sent++
+			}
+			if handled {
+				continue
+			}
+		}
 		text, _, err := privguard.CheckText(p.Check, fmt.Sprintf("%s: %s (%s)", n.Kind, n.Msg, n.Subject))
 		if err != nil {
 			return sent, fmt.Errorf("check notice %d: %w", n.ID, err)
@@ -173,6 +185,40 @@ func (p *Pump) tickNotices(ctx context.Context) (int, error) {
 		sent++
 	}
 	return sent, nil
+}
+
+// sendHandoff sends the hand-off notice of a requirement as one message with
+// the buttons of its open ask (D-271). It reports false, having sent nothing,
+// when there is no usable ask: the notice then goes out as plain text. The
+// notice row keeps the part progress and the sent marker, so a restart neither
+// loses nor repeats the message. handled is false when the plain path must take
+// over; sent is true only when a message really went out (a refused one is
+// marked failed and left to the ask's reminder).
+func (p *Pump) sendHandoff(ctx context.Context, n Notice) (handled, sent bool, err error) {
+	a, ok, err := p.Store.HandoffAsk(ctx, n.ReqID)
+	if err != nil || !ok {
+		return false, false, err
+	}
+	if a.Validate() != nil {
+		return false, false, nil
+	}
+	_, labels, err := a.CheckedTexts(p.Check)
+	if err != nil {
+		return false, false, fmt.Errorf("check hand-off ask %s: %w", a.ID, err)
+	}
+	text, _, err := privguard.CheckText(p.Check, n.Msg)
+	if err != nil {
+		return false, false, fmt.Errorf("check notice %d: %w", n.ID, err)
+	}
+	sctx := WithProgress(ctx, n.Parts, p.remember(func(done int) error { return p.Store.SetNoticeParts(ctx, n.ID, done) }))
+	err = p.Out.SendAsk(sctx, a, text, labels)
+	if errors.Is(err, ErrPermanent) {
+		return true, false, p.Store.MarkHandoffFailed(ctx, n.ID, a.ID)
+	}
+	if err != nil {
+		return false, false, fmt.Errorf("send notice %d: %w", n.ID, err)
+	}
+	return true, true, p.Store.MarkHandoffSent(ctx, n.ID, a.ID)
 }
 
 func (p *Pump) refuse(id string, err error) {

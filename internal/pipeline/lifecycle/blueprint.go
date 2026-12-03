@@ -188,8 +188,16 @@ func handoffMessage(reqID string, before blueprint.Machine, out blueprint.Outcom
 	m := out.Machine
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "需求 %s 已转人工接手（卡在 %s，规则 %s）。\n", reqID, before.State, out.RowID)
-	fmt.Fprintf(&sb, "已完成：分支 %s 保留，head %s；coder 共 %d 回合，修复 %d/%d 轮，累计费用 $%.2f。\n",
-		firstNonEmpty(m.Branch, "（未记录）"), firstNonEmpty(m.HandoffHead, ev.Head, "（未记录）"), m.Turns, m.RepairRounds, blueprint.RepairCap, m.CostTotal())
+	done := "已完成：分支 " + firstNonEmpty(m.Branch, "（未记录）") + " 保留"
+	if head := firstNonEmpty(m.HandoffHead, ev.Head); head != "" {
+		done += "，head " + head
+	}
+	if before.State == blueprint.TestPlanning { // D-271: no coder ran yet, the plan rounds are what was spent
+		done += fmt.Sprintf("；规划 %d/%d 轮", m.Counters["plan_rounds"], blueprint.Cap("plan_rounds"))
+	} else {
+		done += fmt.Sprintf("；coder 共 %d 回合，修复 %d/%d 轮", m.Turns, m.RepairRounds, blueprint.RepairCap)
+	}
+	fmt.Fprintf(&sb, "%s，累计费用 $%.2f。\n", done, m.CostTotal())
 	fmt.Fprintf(&sb, "失败：%s", failureOf(ev, m))
 	if why := reasonText(ev); why != "" {
 		fmt.Fprintf(&sb, "\n失败原因：\n%s", why)
@@ -203,7 +211,7 @@ func failureOf(ev blueprint.Event, m blueprint.Machine) string {
 		"check_fail": "check 未通过", "review_changes": "评审要求修改", "ci_fail": "CI 未通过", "merge_conflict": "合并冲突",
 		"bad_result": "会话结果无效", "infra": "基础设施故障", "silent": "会话无响应", "coder_env_blocked": "运行环境受阻",
 		"access_request": "访问申请次数用尽", "ci_progress": "CI 迟迟不结束", "base_moved": "基线反复前进", "dep_dropped": "依赖的需求已放弃",
-		"deadline_passed": "等待超时", "needs_action": "需要人工处理", "coder_objection": "coder 对测试提出异议（已用完一次机会）",
+		"deadline_passed": "等待超时", "plan_fail": "测试计划未通过检查", "needs_action": "需要人工处理", "coder_objection": "coder 对测试提出异议（已用完一次机会）",
 	}[ev.Name]
 	if name == "" {
 		name = ev.Name
