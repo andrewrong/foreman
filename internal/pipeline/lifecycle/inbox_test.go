@@ -13,6 +13,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/spec/validate"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
@@ -226,5 +227,44 @@ func TestInboxRejectsInvalidDrafts(t *testing.T) {
 	}
 	if _, err := os.Stat(outside); err != nil {
 		t.Errorf("the file behind the link was touched: %v", err)
+	}
+}
+
+// D-234: a draft that is accepted into requirements leaves no pending draft
+// row behind, whichever way it is submitted.
+func TestAcceptedDraftLeavesNoPendingRow(t *testing.T) {
+	t.Parallel()
+	e := newInboxEnv(t)
+	ctx := context.Background()
+	id, err := e.s.IntakeNew(ctx, "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	e.row(`SELECT COUNT(*) FROM intake_drafts WHERE req_id = '`+id+`'`, &n)
+	if n != 1 {
+		t.Fatalf("draft rows before = %d, want 1", n)
+	}
+	raw, err := json.Marshal(inboxDraft(id, "s"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := validate.DecodeDraft(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	problems, req, steps := validate.Draft(d)
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	// IntakeSubmit's call: the draft's own row exists, the requirement is upserted
+	if err := e.s.d.Engine.SubmitRequirement(ctx, e.s.d.DB, req, steps); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	e.row(`SELECT status FROM requirements WHERE id = '`+id+`'`, &status)
+	e.row(`SELECT COUNT(*) FROM intake_drafts WHERE req_id = '`+id+`'`, &n)
+	if status != "submitted" || n != 0 {
+		t.Fatalf("status %s, draft rows %d, want submitted and 0", status, n)
 	}
 }

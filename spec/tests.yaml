@@ -20,6 +20,7 @@ tests:
 - {"name":"check:test-budget","covers":["C-06","D-117"]}
 - {"name":"test:abnormal-usage-alerts-owner","covers":["D-120"]}
 - {"name":"test:acceptance-executed-in-check","covers":["D-055"]}
+- {"name":"test:accepted-draft-leaves-no-pending-row","covers":["D-234"]}
 - {"name":"test:access-deadline-holds-with-notice","covers":["D-153"]}
 - {"name":"test:add-dependency-in-srt","covers":["D-178"]}
 - {"name":"test:adopted-warm-cache-without-record-is-extended-in-place","covers":["D-178"]}
