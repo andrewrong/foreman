@@ -1546,3 +1546,10 @@ decisions:
     enforced_by: "test:blueprint-silent-session-is-ended；test:blueprint-usage-limit-pauses-and-resumes；test:blueprint-crash-between-capture-and-commit；test:blueprint-crash-after-dispatch-apply-failure"
     status: active
     # end D-237
+
+  - id: D-238
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 定；事因：验收项的 verify=command 只写在 spec 里，程序从不执行，reviewer 只能靠阅读判断，D-055 的“验收由程序判定”落空）D-238 补充 D-055 与 D-223（只在文本里引用）。check 阶段在 L0 通过之后，对本步骤的每个 verify=command 验收项，在沙箱里的需求工作区运行 verify_detail（经 sh -c 的一行命令），复用 L0 的运行器，沙箱、环境与超时策略与 L0 脚本相同，两种 flow 相同：legacy 的 CheckJob 取步骤自己的验收 id，blueprint 的检查态取整个需求的验收（经蓝图的伪步骤）。某项失败则整个 check 失败，失败项为 acceptance-<id>，日志尾部含该命令与其输出，coder 像对待 L0 失败一样收到修复任务；基础设施故障照 L0 处理，不算验收失败。每项的通过记入该 run 的 note；失败时退出码在日志尾部的 “[acceptance exit N]” 行。reviewer 的简报写明这些项已由程序执行并通过，只留 verify=reading 的项给 reviewer。偏离与缺口：verify=test 的 verify_detail 是被测行为的描述而不是命令，不执行（其测试由 L0 与 coder 的测试覆盖）；verify=reading 仍由 reviewer 判断；各项串行运行，每项一次 L0 运行器调用。"
+    enforced_by: "test:acceptance-executed-in-check；test:acceptance-handed-to-check-in-both-flows"
+    status: active
+    # end D-238

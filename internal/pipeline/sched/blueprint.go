@@ -28,6 +28,11 @@ func (h BPHost) step(req reqRow, state string) stepRow {
 	if stage, ok := map[string]string{"checking": "check", "reviewing": "review", "ci_wait": "check", "merging": "merge"}[state]; ok {
 		st.Stage = stage
 	}
+	if state == "checking" || state == "reviewing" { // D-238: the whole requirement's acceptance is this pseudo step's
+		for _, a := range req.Spec.Outcome {
+			st.Acceptance = append(st.Acceptance, a.ID)
+		}
+	}
 	if state == "ci_wait" {
 		st.Type, st.State = "integrate", "waiting"
 	}

@@ -19,7 +19,8 @@ tests:
 - {"name":"check:spec-phase-tags","covers":["D-042","format-rules:F10"]}
 - {"name":"check:test-budget","covers":["C-06","D-117"]}
 - {"name":"test:abnormal-usage-alerts-owner","covers":["D-120"]}
-- {"name":"test:acceptance-executed-in-check","covers":["D-055"]}
+- {"name":"test:acceptance-executed-in-check","covers":["D-055","D-238"]}
+- {"name":"test:acceptance-handed-to-check-in-both-flows","covers":["D-238"]}
 - {"name":"test:accepted-draft-leaves-no-pending-row","covers":["D-234"]}
 - {"name":"test:access-deadline-holds-with-notice","covers":["D-153"]}
 - {"name":"test:add-dependency-in-srt","covers":["D-178"]}
@@ -674,7 +675,6 @@ not_testable_or_v2:
 - 'D-123 (none: 分类与详略由提示词约束；结构化问题对象（类别字段 A–F、程序校验）作为后续任务)'
 - 'D-185 (none: 本条只退役四个测试名，由 tools/testtrace.rb 生成 spec/tests.yaml 时生效)'
 not_in_code:
-- test:acceptance-executed-in-check
 - test:check-stage-reruns-l0-despite-waiver
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources

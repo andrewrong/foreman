@@ -293,7 +293,7 @@ func (s *Scheduler) runCheck(ctx context.Context, st stepRow, req reqRow, run ru
 	if err := s.markRunning(ctx, run.ID); err != nil { // D-148: running only once the L0 starts
 		return fail(err)
 	}
-	job := CheckJob{RunID: run.ID, StepID: st.ID, SessionRepo: req.SessionRepo, SessionBranch: req.Branch, RunDir: s.runDir(run.ID)}
+	job := CheckJob{RunID: run.ID, StepID: st.ID, SessionRepo: req.SessionRepo, SessionBranch: req.Branch, RunDir: s.runDir(run.ID), Acceptance: rw.ExecutableAcceptance(req.Spec.Outcome, st.Acceptance)}
 	if st.Type == "fix" { // S41f: a fix step the integrate review follows is merged back by its check, without a review of its own (D-162)
 		all, err := s.stepsOf(ctx, st.ReqID)
 		if err != nil {

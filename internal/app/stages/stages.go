@@ -401,7 +401,16 @@ func (c Check) Run(ctx context.Context, job sched.CheckJob) (model.Event, error)
 func (c Check) l0Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {
 	return stagecheck.Run(ctx, stagecheck.Env{Integ: c.Integ, Mirror: c.Mirror, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock, Gate: privguard.PushGate{TermsPath: c.TermsPath, ProjectTermsPath: c.ProjectTerms}, Routing: c.Routing},
 		stagecheck.Request{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo, SessionBranch: job.SessionBranch,
-			RunDir: job.RunDir, Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override})
+			RunDir: job.RunDir, Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override, Acceptance: accItems(job.Acceptance)})
+}
+
+// accItems is the executable acceptance of a check job as the check stage's items (D-238).
+func accItems(in []sched.AccCmd) []stagecheck.AcceptanceItem {
+	out := make([]stagecheck.AcceptanceItem, len(in))
+	for i, a := range in {
+		out[i] = stagecheck.AcceptanceItem{ID: a.ID, Command: a.Command}
+	}
+	return out
 }
 
 // Integrate is sched.IntegrateStage over stage/integrate.

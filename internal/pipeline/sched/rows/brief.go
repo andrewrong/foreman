@@ -97,7 +97,30 @@ func ChecksText(req Req, st Step) string {
 			}
 		}
 	}
+	if exec := ExecutableAcceptance(req.Spec.Outcome, st.Acceptance); len(exec) > 0 { // D-238
+		ids := make([]string, len(exec))
+		for i, a := range exec {
+			ids[i] = a.ID
+		}
+		fmt.Fprintf(&b, "Acceptance items %s (verify command) were executed by the check stage on this head and passed; do not run or re-judge them. Only verify=reading items are yours.\n", strings.Join(ids, ", "))
+	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// ExecutableAcceptance picks, of the step's acceptance ids, the items with
+// verify=command (D-238). A verify=test detail describes the behaviour, not a
+// command, and its tests run in L0; reading items stay with the reviewer. Ids
+// not in the outcome (fix-step findings) are skipped.
+func ExecutableAcceptance(outcome []model.Acceptance, ids []string) []AccCmd {
+	var out []AccCmd
+	for _, id := range ids {
+		for _, a := range outcome {
+			if a.ID == id && a.Verify == model.VerifyCommand && strings.TrimSpace(a.VerifyDetail) != "" {
+				out = append(out, AccCmd{ID: id, Command: a.VerifyDetail})
+			}
+		}
+	}
+	return out
 }
 
 // The token keys of runs.usage; the scheduler's budget guard sums them in SQL,
