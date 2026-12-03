@@ -1540,3 +1540,9 @@ decisions:
     enforced_by: "test:pr-body-updated-before-push；test:integrate-migration-number-collision；test:config-reload-applies-migration-dirs"
     status: active
     # end D-235
+  - id: D-237
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 要求；事因：蓝图流水线的静默、额度暂停、崩溃窗口只有单元测试）D-237 补充 D-233（只在文本里引用，不写 amends：F8）⑨ 与 D-141、D-173。只加端到端测试，不改行为：① 静默：蓝图 coder 会话静默超过 silent_after 被杀，silent 计数加一（B29），同一会话线在新 Run 里继续，与旧流程一致。② 额度：coder 会话以用量上限结束，同一 Run 回到 pending，暂停期内不启动会话，需求保持 coding、租约与 session id 不变；暂停结束后立即继续，不再等 scarce 窗口，因为需求已持有槽位，scarce 只约束新工作的 dispatch。③ 崩溃窗口：转录已 capture 而转移事务未提交（事务整体回滚，Run 仍开着、租约仍持有）时守护进程死亡，新进程接管 Run 的租约，读取会话留下的结果继续，只有一个 coder Run，一个会话；dispatch 的 Apply 失败后归还租约（D-233 ⑤），进程死亡后新进程从 queued 重新 dispatch，账本为空。崩溃用 SQLite 触发器中止转移事务来模拟，与进程在提交前死亡的数据库状态相同。④ 未覆盖：Apply 已提交而 Release 之前死亡的窗口：租约只在进程内存和 runs.reserved 里，该事务已把 reserved 清空，新进程账本本来就是空的，没有可观察的差别，故无专用测试。"
+    enforced_by: "test:blueprint-silent-session-is-ended；test:blueprint-usage-limit-pauses-and-resumes；test:blueprint-crash-between-capture-and-commit；test:blueprint-crash-after-dispatch-apply-failure"
+    status: active
+    # end D-237
