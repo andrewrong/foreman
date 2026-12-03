@@ -158,6 +158,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		return rl.Current().Projects[p]
 	}
 	cfg.Logf = func(format string, args ...any) { log.Warn(fmt.Sprintf(format, args...)) }
+	cfg.WarmAsync = true // D-241
 	app, err := Compose(ctx, cfg)
 	if err != nil {
 		return fail(err)
@@ -187,10 +188,6 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	for _, c := range app.Startup {
 		log.Info(c.String(), "check", c.Name, "ok", c.OK)
 	}
-	startup := make([]string, len(app.Startup))
-	for i, c := range app.Startup {
-		startup[i] = c.String()
-	}
 	apiLn, err := server.Listen(home)
 	if err != nil {
 		return fail(err)
@@ -204,7 +201,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		_ = apiLn.Close()
 		return fail(err)
 	}
-	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Alive: stages.ProcAlive, Startup: func() []string { return startup }, Health: app.HealthLines, Issues: app.IssueLines, Resources: app.ResourceStatus,
+	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Alive: stages.ProcAlive, Startup: app.StartupLines, Health: app.HealthLines, Issues: app.IssueLines, Resources: app.ResourceStatus,
 		Breaker: app.breaker.Reason, Resume: app.Resume, Cancel: app.Cancel, ResumeAll: app.ResumeAll, Onboard: app.OnboardCommand, OnboardLines: app.OnboardLines,
 		ReqAdd: app.AddRequirement, ReqAfter: app.ReqAfter, ReqPriority: app.ReqPriority, Tracking: app.TrackingProjects, Keeper: app.keeperHooks(notify, home), Lifecycle: app.LifecycleHooks(cfg.Clock), Config: rl.StatusLines}
 	// The first signal ends the loop; stop() then restores the default

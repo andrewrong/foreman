@@ -87,6 +87,8 @@ type Config struct {
 	// Toolchain resolves a session repo's mise.toml (D-085); nil means system
 	// tools only (scripted tests).
 	Toolchain launch.ToolchainSource
+	// WarmAsync warms the project caches in the background instead of inside Compose (D-241).
+	WarmAsync bool
 	// Environ supplies the proxy/TLS variables forwarded to the cache warm-up
 	// (nil: the process environment).
 	Environ func() []string
@@ -204,6 +206,8 @@ type App struct {
 	Digest *digest.Digester
 	// records writes the run record of finished requirements (D-194).
 	records *runrecord.Recorder
+	// bgWarm is the startup warm-up of WarmAsync (D-241).
+	bgWarm bgWarm
 	// noterIn is the sandbox policy of the first project, used by the
 	// run-note session (D-206).
 	noterIn *policy.Inputs
@@ -232,7 +236,10 @@ type App struct {
 }
 
 // Close releases the stores and their directory lock.
-func (a *App) Close() error { return a.Stores.Close() }
+func (a *App) Close() error {
+	a.stopWarm()
+	return a.Stores.Close()
+}
 
 // NewGate builds the Gate. gate.New falls back to a private in-memory ledger
 // when none is given (so forge and harness tests need not import ledger,
@@ -324,6 +331,11 @@ func Compose(ctx context.Context, cfg Config) (*App, error) {
 	// Warming the project cache is an optimisation: a failure is reported in
 	// the startup checks, never a reason to refuse the start (runs then use
 	// empty caches).
+	if cfg.WarmAsync {
+		// D-241: the daemon listens first; keeper's health check must not wait for a warm-up.
+		app.startWarm(ctx, cfg)
+		return app, nil
+	}
 	app.Startup = append(app.Startup, app.WarmCache(ctx, cfg))
 	return app, nil
 }

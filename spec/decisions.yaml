@@ -1553,3 +1553,10 @@ decisions:
     enforced_by: "test:acceptance-executed-in-check；test:acceptance-handed-to-check-in-both-flows"
     status: active
     # end D-238
+
+  - id: D-241
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 线上故障；事因：12-03 12:33 部署被 keeper 回滚，“健康检查未连续通过”：Compose 同步执行启动缓存预热，被管项目一有新提交预热就要约 42 秒，daemon 在 Compose 返回前不监听，超过 keeper 的 60 秒 settle 窗口（每 5 秒查一次、连续 3 次通过））D-241 补充 D-088（启动预热）与 D-140（/health），不改其余；被引用的条目不写 amends 字段。foremand 先监听、/health 先通过，启动预热放到后台：① daemon 的 Compose 以 Config.WarmAsync 启动后台预热（其他调用方仍同步预热）并立即返回；预热随 App.Close 取消并等待。② 预热进行中调度器的循环照常运行（心跳、健康脉搏、监听不受影响），但跳过调度轮次（不派发、不做 check、不做依赖缓存的工作），预热结束后下一个 tick 恢复，所以不会有出错的轮次，也不会读到半成品缓存（预热本身仍原子地换入 warm 目录，D-178）。③ 启动检查的 cache-warm 行如实显示：预热中为“warming in background”，结束后为预热的结果（成功、失败、跳过）；失败按原有方式报告（日志 warn，仍不拒绝启动，D-088），不被吞掉。④ 预热期间不再有第二路预热：Rewarm 只在调度轮次里触发，随调度器一起被跳过。⑤ 不改变 /health 的含义（D-140 ⑤）：spec 没有要求预热完成后 /health 才算 ok。未覆盖：真实 foremand 部署与 keeper settle、多项目同时预热的耗时。"
+    enforced_by: "test:health-ok-before-cache-warm"
+    status: active
+    # end D-241
