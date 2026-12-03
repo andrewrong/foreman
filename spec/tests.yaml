@@ -233,6 +233,9 @@ tests:
 - {"name":"test:doc-drift-finds-superseded-refs","covers":["D-143"]}
 - {"name":"test:doc-drift-repo-clean","covers":["D-143"]}
 - {"name":"test:docs-status-from-tracked-mirror","covers":["D-143"]}
+- {"name":"test:draft-check-no-warning-for-new-behavior","covers":["D-276"]}
+- {"name":"test:draft-check-warns-test-files-only-touches","covers":["D-276"]}
+- {"name":"test:draft-check-warns-tests-only","covers":["D-276"]}
 - {"name":"test:draft-reader-acceptance-needs-reviewer-verify","covers":["D-223"]}
 - {"name":"test:draft-rejection-names-criteria-and-numbers","covers":["D-223"]}
 - {"name":"test:draft-rejection-no-planner-no-requirement","covers":["D-223"]}

@@ -1762,3 +1762,10 @@ decisions:
     enforced_by: "test:blueprint-plan-spec-conflict-hands-off；test:blueprint-plan-fail-keeps-two-rounds；test:plan-spec-conflict-event-mapping"
     status: active
     # end D-275
+  - id: D-276
+    date: 2026-12-04
+    statement: "（owner 2026-12-04；事因：optdesk 的 86 号需求是“行为已在 #4489 上线，只补测试”的需求，author 在 test-first 阶段无法让新测试先红，报 spec_conflict，白跑三轮）D-276 修改 D-092（收件箱草稿的校验，foreman draft check 是它的只读入口）：draft check 在草稿通过校验后追加警告级别输出，不拦截。① 输出行 `<文件>: warning: <原因与建议>`，退出码不变（只有警告时仍为 0，该文件仍打印 ok）。② 判定偏向漏报：single_step.touches 非空且全是测试文件（_test.go 或 testdata/）；或 spec.title/goal 含补测试或已上线短语（add tests、test coverage、already shipped、补测试、已上线等）且 spec.change 的每一条都在讲测试。带新行为的普通需求不警告。③ 文案说明原因（test-first 无法先红，author 会报 spec_conflict）与建议（改写为带新行为的需求，或不投）。④ skills/foreman-submit/SKILL.md 说明警告不影响退出码。⑤ 未覆盖：真实 author 对被警告草稿的行为。"
+    amends: D-092
+    enforced_by: "test:draft-check-warns-tests-only；test:draft-check-warns-test-files-only-touches；test:draft-check-no-warning-for-new-behavior"
+    status: active
+    # end D-276
