@@ -10,7 +10,8 @@ import (
 )
 
 // A blueprint requirement has no steps rows: status shows it by bp.state
-// (D-253), and done or dropped ones stay hidden like merged legacy ones.
+// (D-253), and done or dropped ones stay hidden, and a historic legacy row reads
+// "legacy (archived)" with no steps expansion (D-262).
 func TestStatusBlueprintPhase(t *testing.T) {
 	db := newWork(t)
 	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
@@ -35,13 +36,18 @@ func TestStatusBlueprintPhase(t *testing.T) {
 	for _, r := range st.Requirements {
 		got[r.ID] = r.Phase
 	}
-	want := map[string]string{"R1": "coding", "R2": "handed_off", "R3": "waiting", "R4": "reviewing", "R8": "building"}
+	want := map[string]string{"R1": "coding", "R2": "handed_off", "R3": "waiting", "R4": "reviewing", "R8": "legacy (archived)"}
 	if len(got) != len(want) {
 		t.Fatalf("active requirements: %v, want %v", got, want)
 	}
 	for id, ph := range want {
 		if got[id] != ph {
 			t.Errorf("%s phase = %q, want %q", id, got[id], ph)
+		}
+	}
+	for _, r := range st.Requirements {
+		if r.ID == "R8" && (r.Step != "" || r.State != "" || r.Stage != "") { // D-262: no steps expansion for a historic legacy row
+			t.Errorf("legacy row expanded its steps: %+v", r)
 		}
 	}
 }

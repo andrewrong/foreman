@@ -84,8 +84,12 @@ func validateRuntime(file string, r *Runtime) []error {
 	c.api(r.API)
 	c.run(r.Run)
 	c.deadlines(r.Deadlines)
-	if f := r.Pipeline.DefaultFlow; f != "legacy" && f != "blueprint" {
-		c.bad("pipeline.default_flow", "%q is neither legacy nor blueprint", f)
+	switch f := r.Pipeline.DefaultFlow; f {
+	case "blueprint":
+	case "legacy":
+		c.bad("pipeline.default_flow", "%q: the legacy flow was removed; set \"blueprint\" or drop the key (D-260)", f)
+	default:
+		c.bad("pipeline.default_flow", "%q is not blueprint", f)
 	}
 	// Owner-required keys at zero are reported by missingOwnerKeys, not here.
 	if r.Parallel.Workers != 0 {

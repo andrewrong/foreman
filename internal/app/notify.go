@@ -12,11 +12,8 @@ import (
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/notify/telegram"
-	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
-	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/privguard"
-	"github.com/andrewrong/foreman/internal/report/runrecord"
 	"github.com/andrewrong/foreman/internal/secrets"
 )
 
@@ -116,19 +113,7 @@ func (n *notifyRun) Pump() *ask.Pump { return n.pump }
 // ownerAnswer is ask.Deliver: the owner's tap becomes an owner_answer event,
 // and Transition is the only writer of the result (C-01).
 func (a *App) ownerAnswer(ctx context.Context, reqID, askID, option string) error {
-	if err := a.Sched.Drafts().Blueprint().OwnerAnswer(ctx, reqID, askID, option); !errors.Is(err, lifecycle.ErrLegacyFlow) {
-		return err
-	}
-	out, err := a.Engine.TransitionReq(ctx, a.Stores.Work, reqID,
-		state.Event{Name: "owner_answer", Answer: option, AnswerOption: option, AskID: askID,
-			DropReason: "owner answered " + option + " to " + askID}) // read only by the drop rows (ACR-05)
-	if err == nil && out.Ignored {
-		err = errors.New("owner_answer is ignored in the requirement's current state")
-	}
-	if err == nil {
-		a.traceOwner(ctx, reqID, runrecord.ActionFor(option), askID)
-	}
-	return err
+	return flowError(reqID, a.Sched.Drafts().Blueprint().OwnerAnswer(ctx, reqID, askID, option))
 }
 
 // Start runs the pump and the poller until ctx is done; the returned function

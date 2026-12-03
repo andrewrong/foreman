@@ -50,8 +50,6 @@ func drainedRig(t *testing.T) (*healthRig, *server.LifecycleHooks) {
 	hooks := r.app.LifecycleHooks(r.clk)
 	r.submit("R-a-1")
 	hooks.Drain(time.Hour)
-	r.tick()
-	r.tick()
 	return r, hooks
 }
 
@@ -93,8 +91,7 @@ func TestDrainIgnoresRunWithoutProcess(t *testing.T) {
 // test:drain-reverts-stuck-inprocess-run (D-255): a check/ci_watch/merge Run
 // has no pid. It is waited for during the grace (its goroutine may still be
 // finishing); once the grace has passed the drain stops waiting and the row
-// goes back to pending, which is what a halted legacy step does, so the
-// owning step starts it afresh after resume.
+// goes back to pending, so the blueprint executor starts it afresh after resume.
 func TestDrainRevertsStuckInprocessRun(t *testing.T) {
 	r, hooks := drainedRig(t)
 	r.putRun("c1", "check", "running", t.TempDir(), 0, "")

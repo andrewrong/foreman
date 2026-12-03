@@ -75,14 +75,6 @@ func (e *Engine) RaiseAfterDropped(ctx context.Context, db *sqlite.DB, reqID, pr
 	return raised, err
 }
 
-// AfterWaived reports whether the owner answered resume to the ask about the
-// prerequisite (`what` is the ask's text). The marker alone is not enough: a
-// hold can end without that answer (a retry, another ask answered), and then
-// the prerequisite is still owed.
-func AfterWaived(ctx context.Context, tx *sql.Tx, reqID, prereq, what string) (bool, error) {
-	return afterWaivedTx(ctx, tx, reqID, prereq, what)
-}
-
 func afterWaivedTx(ctx context.Context, tx *sql.Tx, reqID, prereq, what string) (bool, error) {
 	var n int
 	err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM notify_queue q WHERE q.kind = ? AND q.req_id = ? AND q.subject = ?

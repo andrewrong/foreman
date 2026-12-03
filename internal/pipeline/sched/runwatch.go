@@ -158,17 +158,3 @@ func (s *Scheduler) runFailed(ctx context.Context, job SessionJob, event string,
 	s.d.Watch.Failed(ctx, RunFailure{RunID: job.RunID, StepID: job.StepID, Role: job.Role,
 		Signature: state.FailureSignature(tests, recover.Redact(text)), Detail: recover.Redact(text), At: s.d.Clock.Now()})
 }
-
-// failedEvent reports the Run that ended with ev when that is a failure of
-// the system or the project rather than a verdict on the work (D-141 4).
-func (s *Scheduler) failedEvent(ctx context.Context, run runRow, st stepRow, ev model.Event) {
-	job := SessionJob{RunID: run.ID, StepID: st.ID, Role: stageRole(st.Type, st.Stage)}
-	switch ev.Name {
-	case model.EventInfra, model.EventBadResult, model.EventSessionSilent:
-		s.runFailed(ctx, job, ev.Name, nil, ev.Detail)
-	case model.EventNeedsAction: // D-151: told to the owner once, not counted as a systemic failure
-		s.runFailed(ctx, job, ev.Name, nil, model.NeedsActionPrefix+ev.Detail)
-	case model.EventCheckFail, model.EventL1Fail:
-		s.runFailed(ctx, job, ev.Name, ev.FailingTests, ev.LogTail)
-	}
-}

@@ -2,7 +2,6 @@ package sched
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -10,152 +9,11 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
-	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	rw "github.com/andrewrong/foreman/internal/pipeline/sched/rows"
-	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
-
-// reconcile runs the reconciler action of every step that has one:
-// running(code|check|review|merge) and waiting(ci).
-func (s *Scheduler) reconcile(ctx context.Context) (bool, error) {
-	var todo []stepRow
-	running, err := s.stepsIn(ctx, "running")
-	if err != nil {
-		return false, err
-	}
-	todo = append(todo, running...)
-	waiting, err := s.stepsIn(ctx, "waiting")
-	if err != nil {
-		return false, err
-	}
-	for _, st := range waiting {
-		if st.Reason == "ci" && st.Type == "integrate" && st.Stage == "check" {
-			todo = append(todo, st)
-		}
-	}
-	active := map[string]bool{}
-	for _, st := range todo {
-		active[st.ID] = true
-	}
-	for _, st := range waiting {
-		active[st.ID] = active[st.ID] || (st.Reason == "quota" && st.Stage == "merge")
-	}
-	if err := s.bpActive(ctx, active); err != nil {
-		return false, err
-	}
-	s.prunePolls(active)
-	s.pruneChecks(active)
-	// One step that fails does not hold the others back: its error is
-	// reported and the next step is driven (2026-11-30: one bad review result
-	// stopped every requirement).
-	progressed := false
-	var errs []error
-	for _, st := range todo {
-		did, err := s.reconcileStep(ctx, st)
-		progressed = progressed || did
-		if err != nil {
-			errs = append(errs, err)
-		}
-	}
-	return progressed, errors.Join(errs...)
-}
-
-func (s *Scheduler) reconcileStep(ctx context.Context, st stepRow) (bool, error) {
-	if !s.opens(st.ReqID) { // D-127: no Run is driven, no push, no PR while the project is not served
-		return false, nil
-	}
-	run, ok, err := s.currentRun(ctx, st.ID)
-	if err != nil || !ok {
-		return false, err
-	}
-	req, err := s.loadReq(ctx, st.ReqID)
-	if err != nil {
-		return false, err
-	}
-	if s.halted() && (st.State == "waiting" || st.Stage == "merge" || st.Stage == "check") {
-		// Drain or breaker (D-148, D-151, D-163): a Run of foremand's own (ci_watch, merge, an L0 left running by
-		// a first error) has no process to wait for: back to pending, driven again once the hold lifts or on restart.
-		s.dropCheck(run.ID)
-		return true, s.setRunStatus(ctx, run.ID, "running", "pending")
-	}
-	s.logRunStart(run, st.ReqID, st.ID)
-	out := s.execute(ctx, st, req, run)
-	ev := out.Event
-	if out.Err != nil { // the one place a handler error becomes an event (D-151)
-		e := s.errorEvent(st, out.Err)
-		ev = &e
-	} else if ev == nil && st.TickErrors > 0 && !out.Idle { // a Tick that only waited is not progress (D-193)
-		ev = &model.Event{Name: model.EventTickOK}
-	}
-	if ev == nil { // L1 still running, or the Gate asked to wait: try again next Tick
-		return true, nil
-	}
-	if err := s.recordFacts(ctx, st, *ev); err != nil {
-		return true, err
-	}
-	all, err := s.stepsOf(ctx, st.ReqID)
-	if err != nil {
-		return true, err
-	}
-	se, err := s.stateEvent(*ev, singleStep(all), run.ID)
-	if err != nil {
-		return true, err
-	}
-	res, err := s.apply(ctx, st.ID, se)
-	if err != nil {
-		return true, err
-	}
-	if res.Ignored || staysPut(*ev, st, res) {
-		// S37, S38, S45, S48, S91, S94: the deadline was extended or the error counted and the
-		// step keeps its state; the Run and the lease it holds (the merge slot) go on. A first
-		// error is still reported to the loop's log.
-		if ev.Name == model.EventTickError {
-			if st.Stage == "merge" { // the merge slot is not kept while the error waits for its retry (D-193)
-				if lease := s.takeLease(st.ID); lease != nil {
-					_ = s.settle(ctx, lease)
-				}
-			}
-			return true, fmt.Errorf("sched: %s of %s: %w", stageRole(st.Type, st.Stage), st.ID, out.Err)
-		}
-		return true, nil
-	}
-	if ev.Name == model.EventTickError && res.To.State == "waiting" { // the second identical error: infra or hold (S92, S93b, S95, S96b), reported once
-		ev = &model.Event{Name: model.EventInfra, Detail: model.TickErrorPrefix + ev.Detail}
-	}
-	s.logRunEnd(run.ID, *ev)
-	s.recordUsage(ctx, run.ID, ev.Usage)
-	s.failedEvent(ctx, run, st, *ev)
-	// The step and its Run changed in one transaction. What follows cannot join it and is
-	// idempotent: the lease goes back, and the run directory (D-086), which a failure here
-	// leaves for the startup sweep.
-	var errs []error
-	if lease := s.takeLease(st.ID); lease != nil {
-		errs = append(errs, s.settle(ctx, lease))
-	}
-	errs = append(errs, s.removeRunFiles(run.ID, lifecycle.OutcomeOf(ev.Name)))
-	return true, errors.Join(errs...)
-}
-
-// errorEvent is the event of a handler error: needs_action when the handler tagged it as one
-// only a person can fix, else tick_error (D-151). The texts are redacted.
-func (s *Scheduler) errorEvent(st stepRow, err error) model.Event {
-	if reason, ok := model.ActionReason(err); ok {
-		return model.Event{Name: model.EventNeedsAction, Detail: recover.Redact("步骤 " + st.ID + " 需要处理：" + reason)}
-	}
-	return model.Event{Name: model.EventTickError, Detail: recover.Redact(err.Error()), Deterministic: deterministic(err)}
-}
-
-// staysPut reports whether an event left the step where it was: the deadline
-// extensions ci_progress and lease_wait below their cap.
-func staysPut(ev model.Event, st stepRow, out state.Outcome) bool {
-	if ev.Name != model.EventCIProgress && ev.Name != model.EventLeaseWait && ev.Name != model.EventTickError {
-		return false
-	}
-	return out.To.State == st.State && out.To.Stage == st.Stage && out.To.Reason == st.Reason
-}
 
 // Handler time limits (D-151): a hung handler must not freeze the Tick. The L0 run is the long one; the
 // rest talk to git and GitHub.
@@ -398,61 +256,6 @@ func (s *Scheduler) runMerge(ctx context.Context, st stepRow, req reqRow, run ru
 // deadlinePassed: the deadline of the step's current state has passed.
 func (s *Scheduler) deadlinePassed(st stepRow) bool {
 	return !st.Deadline.IsZero() && !s.d.Clock.Now().Before(st.Deadline)
-}
-
-// stateEvent converts a stage event value into the Transition input; runID is the Run the
-// event ends when the step leaves its state (the same transaction, D-151).
-func (s *Scheduler) stateEvent(ev model.Event, single, runID string) (state.Event, error) {
-	out := state.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, FailingTests: ev.FailingTests, LogTail: ev.LogTail, Defect: ev.Defect, CI: ev.CI != nil}
-	usage, err := rw.UsageJSON(ev.Usage)
-	if err != nil {
-		return out, err
-	}
-	u, _ := usage.(string)
-	out.RunEnd = &state.RunEnd{RunID: runID, Outcome: lifecycle.OutcomeOf(ev.Name), Usage: u, Note: lifecycle.RunNote(ev)}
-	switch ev.Name {
-	case model.EventGuardrailHit:
-		out.Ask = &state.AskContent{HItem: "H6", What: "The pull request changes guardrail paths and needs your approval before it is merged",
-			Changes: "Granting approves this head only; a new head asks again", Checked: ev.Detail, Options: state.GuardrailOptions()}
-	case model.EventNeedsAction:
-		out.Ask = &state.AskContent{HItem: "H7", What: ev.Detail, Changes: "resume：处理好之后重新派发该步骤；drop_step 放弃该步骤；drop 终止需求",
-			Checked: "处理器报告了只有人能解决的错误，没有重试，也没有等退避"}
-	case model.EventTickError:
-		out.ErrSig = errorSignature(ev.Detail, ev.Deterministic)
-	case model.EventL1Pass, model.EventCheckPass:
-		out.SingleStep = single
-	}
-	for _, f := range ev.Findings {
-		out.Findings = append(out.Findings, state.FindingIn{Severity: f.Severity, Path: f.Path, Line: f.Line,
-			Problem: f.Problem, CloseWhen: f.CloseWhen})
-	}
-	return out, nil
-}
-
-// recordFacts stores what an event learned in rows Transition does not own:
-// the pull request, the squashed commit of a step, the last L0 sha.
-func (s *Scheduler) recordFacts(ctx context.Context, st stepRow, ev model.Event) error {
-	return s.d.DB.Write(ctx, func(tx *sql.Tx) error {
-		switch ev.Name {
-		case model.EventCheckPass:
-			if ev.Merged != "" { // S41f: the check merged the step back; its commit is the merge-back commit
-				_, err := tx.ExecContext(ctx, `UPDATE steps SET commit_sha = ? WHERE id = ?`, ev.Merged, st.ID)
-				return err
-			}
-			_, err := tx.ExecContext(ctx, `UPDATE requirements SET last_l0_sha = ? WHERE id = ?`, ev.Head, st.ReqID)
-			return err
-		case model.EventReviewApprove:
-			if st.Type == "integrate" {
-				return nil
-			}
-			_, err := tx.ExecContext(ctx, `UPDATE steps SET commit_sha = ? WHERE id = ?`, ev.Head, st.ID)
-			return err
-		case model.EventMerged:
-			_, err := tx.ExecContext(ctx, `UPDATE pull_requests SET state = 'merged' WHERE req_id = ?`, st.ReqID)
-			return err
-		}
-		return nil
-	})
 }
 
 func firstLine(s string) string {

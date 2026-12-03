@@ -82,41 +82,6 @@ func ScanStep(sc interface{ Scan(...any) error }) (Step, error) {
 	return s, json.Unmarshal([]byte(deps), &s.DependsOn)
 }
 
-// DepsDone reports whether every dependency of st is done (guard deps).
-func DepsDone(st Step, all []Step) bool {
-	state := map[string]string{}
-	for _, o := range all {
-		state[o.ID] = o.State
-	}
-	for _, d := range st.DependsOn {
-		if state[d] != "done" {
-			return false
-		}
-	}
-	return true
-}
-
-// FixOutcome is the exit event of an integrate step waiting for its fix step:
-// fix_done once the newest fix step for it is done, fix_dropped if it was
-// dropped, "" while it is still open.
-func FixOutcome(integrate Step, all []Step) string {
-	var newest *Step
-	for i := range all {
-		if all[i].FixFor == integrate.ID && (newest == nil || all[i].Seq > newest.Seq) {
-			newest = &all[i]
-		}
-	}
-	switch {
-	case newest == nil:
-		return ""
-	case newest.State == "done":
-		return "fix_done"
-	case newest.State == "dropped":
-		return "fix_dropped"
-	}
-	return ""
-}
-
 // SingleStep computes the guard single_step: the requirement has exactly one
 // work step, it is done, and there is no fix step (S29/S30).
 func SingleStep(all []Step) string {

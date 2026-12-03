@@ -314,6 +314,10 @@ func Compose(ctx context.Context, cfg Config) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := refuseLiveLegacy(ctx, stores.Work); err != nil {
+		_ = stores.Close()
+		return nil, err
+	}
 	app := &App{Stores: stores, Startup: checks, records: newRunRecorder(stores, cfg)}
 	if err := app.wire(ctx, cfg); err != nil {
 		_ = stores.Close()

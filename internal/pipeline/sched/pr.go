@@ -22,8 +22,15 @@ func (s *Scheduler) loadPRRow(ctx context.Context, reqID string) (prRow, error) 
 	var head, last, approved sql.NullString
 	var reruns string
 	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT number, head_sha, last_reviewed_sha, guardrail_approved_sha, l1_reruns
+		err := tx.QueryRowContext(ctx, `SELECT number, head_sha, last_reviewed_sha, guardrail_approved_sha, l1_reruns
 			FROM pull_requests WHERE req_id = ?`, reqID).Scan(&n, &head, &last, &approved, &reruns)
+		if err != nil {
+			return err
+		}
+		if approved.String == "" { // a blueprint requirement keeps the owner's grant in its machine (B94)
+			err = tx.QueryRowContext(ctx, `SELECT COALESCE(json_extract(bp, '$.guardrail_approved_sha'), '') FROM requirements WHERE id = ?`, reqID).Scan(&approved)
+		}
+		return err
 	})
 	if err == sql.ErrNoRows {
 		return prRow{Reruns: map[string]int{}}, nil

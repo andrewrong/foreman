@@ -207,7 +207,7 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		EXISTS (SELECT 1 FROM tracked_done t WHERE t.req_id = r.id),
 		(SELECT CASE WHEN u.outcome = 'bad_result' THEN u.note END FROM runs u
 			WHERE u.req_id = r.id AND u.status = 'ended' ORDER BY u.ended_at DESC, u.id DESC LIMIT 1),
-		CASE WHEN r.flow = 'blueprint' THEN COALESCE(json_extract(r.bp, '$.state'), 'drafted') END
+		CASE WHEN r.flow = 'blueprint' THEN COALESCE(json_extract(r.bp, '$.state'), 'drafted') END, r.flow = 'legacy'
 		FROM requirements r ORDER BY r.id`)
 	if err != nil {
 		return nil, err
@@ -215,6 +215,7 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 	type row struct {
 		req     Req
 		in      validate.PhaseInput
+		legacy  bool // D-262: a historic row of the removed flow
 		trackOK bool // D-125: the tracked branch carries its Req trailer
 	}
 	var all []row
@@ -224,7 +225,7 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		var parked bool
 		var last, note, bp sql.NullString
 		if err := rows.Scan(&x.req.ID, &x.req.Title, &x.req.Priority, &status, &x.in.HasDroppedReason, &parked, &hold,
-			&x.in.HasPR, &x.in.AllPRsMerged, &x.in.PlannerRunActive, &last, &x.trackOK, &note, &bp); err != nil {
+			&x.in.HasPR, &x.in.AllPRsMerged, &x.in.PlannerRunActive, &last, &x.trackOK, &note, &bp, &x.legacy); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
@@ -245,9 +246,12 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		if x.trackOK && x.in.Status == model.StatusSubmitted && !x.in.HasDroppedReason {
 			continue // done by trailer (D-125): phase done, not an active requirement
 		}
-		steps, err := loadSteps(ctx, tx, x.req.ID)
-		if err != nil {
-			return nil, err
+		var steps []model.Step
+		if !x.legacy { // D-262: a legacy row is shown as archived, its steps are not expanded
+			var err error
+			if steps, err = loadSteps(ctx, tx, x.req.ID); err != nil {
+				return nil, err
+			}
 		}
 		x.in.HasSteps, x.in.NonTerminalIntegrate, x.in.NonTerminalWork = validate.StepFlags(steps)
 		// No feedback-report table exists yet, so ReportGenerated stays false:
@@ -256,6 +260,9 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		switch model.Phase(x.req.Phase) {
 		case model.PhaseDone, model.PhaseDropped, model.PhaseDraft, model.PhaseReporting:
 			continue
+		}
+		if x.legacy {
+			x.req.Phase = "legacy (archived)"
 		}
 		if cur := currentStep(steps); cur != nil {
 			x.req.Step, x.req.State, x.req.Stage, x.req.Reason = cur.ID, string(cur.State), string(cur.Stage), cur.Reason

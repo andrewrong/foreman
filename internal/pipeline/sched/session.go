@@ -215,3 +215,30 @@ func startFailedEvent(runDir string) model.Event {
 	}
 	return ev
 }
+
+// scarce reports whether the model quota is scarce now (D-210).
+func (s *Scheduler) scarce() bool { return s.d.Scarce != nil && s.d.Scarce() }
+
+// launchHold says why a session of stepID may not be started now: "halt" while
+// the breaker or a usage-limit pause is open (D-110), "quota-scarce" for a
+// step below P1 while the quota is scarce (D-210), else "".
+func (s *Scheduler) launchHold(ctx context.Context, stepID string) string {
+	if s.halted() {
+		return "halt"
+	}
+	if !s.scarce() {
+		return ""
+	}
+	st, err := s.loadStep(ctx, stepID)
+	if err != nil {
+		return "" // not a step row (a blueprint pseudo step): D-110 alone holds it
+	}
+	req, err := s.loadReq(ctx, st.ReqID)
+	if err != nil {
+		return ""
+	}
+	if s.effLevel(req.ID, req.Priority, st.QueuedAt) > 1 {
+		return "quota-scarce"
+	}
+	return ""
+}

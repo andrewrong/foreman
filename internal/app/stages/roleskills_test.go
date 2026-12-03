@@ -31,7 +31,6 @@ func TestSessionRequestCarriesRoleSkills(t *testing.T) {
 		{"author", "feature", "codebase-design"},
 		{"reviewer", "feature", "codebase-design,code-review"},
 		{"intake", "", "grilling"},
-		{"rescuer", "feature", ""},
 	} {
 		if got := strings.Join(req(c.role, c.kind), ","); got != c.want {
 			t.Errorf("%s/%s skills = %q, want %q", c.role, c.kind, got, c.want)

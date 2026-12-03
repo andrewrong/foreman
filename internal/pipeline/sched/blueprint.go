@@ -15,15 +15,24 @@ type Ticker func(ctx context.Context) (bool, error) // the blueprint executor (b
 
 // SetBlueprint installs the executor (the default does nothing); BlueprintHost
 // is the host it runs its stages on.
-func (s *Scheduler) SetBlueprint(t Ticker)                       { s.bp = t }
-func (s *Scheduler) BlueprintHost() BPHost                       { return BPHost{s} }
-func (s *Scheduler) blueprint(ctx context.Context) (bool, error) { return s.bp(ctx) }
+func (s *Scheduler) SetBlueprint(t Ticker) { s.bp = t }
+func (s *Scheduler) BlueprintHost() BPHost { return BPHost{s} }
+func (s *Scheduler) blueprint(ctx context.Context) (bool, error) {
+	active := map[string]bool{}
+	if err := s.bpActive(ctx, active); err != nil {
+		return false, err
+	}
+	s.prunePolls(active) // a cancelled or dropped requirement stops its L0 run and its CI poll
+	s.pruneChecks(active)
+	return s.bp(ctx)
+}
 
 type BPHost struct{ s *Scheduler } // lends the stage handlers via one pseudo step per requirement
 
-func (h BPHost) Serves(id string) bool    { return h.s.pj(id) != nil }
-func (h BPHost) Model(role string) string { return h.s.d.Models[role] }
-func (h BPHost) Dir(runID string) string  { return h.s.runDir(runID) }
+func (h BPHost) Serves(id string) bool                { return h.s.pj(id) != nil }
+func (h BPHost) Model(role string) string             { return h.s.d.Models[role] }
+func (h BPHost) Dir(runID string) string              { return h.s.runDir(runID) }
+func (h BPHost) Finished(runID, outcome string) error { return h.s.removeRunFiles(runID, outcome) }
 func (h BPHost) Release(ctx context.Context, id string) error {
 	return h.s.settle(ctx, h.s.takeLease(id+"/S1"))
 }
@@ -45,10 +54,21 @@ func (h BPHost) step(req reqRow, state string) stepRow {
 	}
 	return st
 }
+
+// Acquire takes the requirement's slot for a coding session. It is refused while
+// the project is not served (D-127: failing onboarding privacy items) or its
+// health gate is closed (D-104: the default branch fails its own L0, so the
+// session's L0 failures would be the base's); the caller then waits and asks again.
 func (h BPHost) Acquire(ctx context.Context, id string) (bool, error) {
 	req, err := h.s.loadReq(ctx, id)
 	if err != nil {
 		return false, err
+	}
+	if !h.s.opens(id) {
+		return false, nil
+	}
+	if p := h.s.pj(id); p != nil && p.CodeOpen != nil && !p.CodeOpen() {
+		return false, nil
 	}
 	l, err := h.s.leaseFor(ctx, h.step(req, "coding"), req)
 	return l != nil, err
@@ -115,9 +135,8 @@ func (s *Scheduler) planHead(ctx context.Context, reqID string) (string, error) 
 }
 
 // bpActive adds to active the pseudo steps of the blueprint requirements in a state
-// the executor drives with a background L0 run or a CI poll (D-239). They have no
-// step row, so the prune of runs the legacy reconciler does not drive would cancel
-// them every Tick.
+// the executor drives with a background L0 run or a CI poll (D-239); the prune of
+// polls and L0 runs of requirements no longer in those states keys on them.
 func (s *Scheduler) bpActive(ctx context.Context, active map[string]bool) error {
 	return s.d.DB.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id FROM requirements WHERE flow = 'blueprint' AND json_extract(bp, '$.state') IN ('checking', 'ci_wait')`)

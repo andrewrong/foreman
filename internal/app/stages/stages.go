@@ -19,8 +19,6 @@ import (
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/role/intake"
-	"github.com/andrewrong/foreman/internal/role/planner"
-	"github.com/andrewrong/foreman/internal/role/rescuer"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -104,6 +102,12 @@ type Workspace struct {
 
 func (w Workspace) CreateSessionRepo(ctx context.Context, reqID, dir string) (string, error) {
 	if err := w.Mirror.Update(ctx); err != nil {
+		return "", err
+	}
+	// The integration directory must see the same default branch the session starts
+	// from, or the plan gate's diff against it lists the owner's newer commits as the
+	// author's changes.
+	if err := w.Integ.SyncFromMirror(ctx); err != nil {
 		return "", err
 	}
 	repo, err := session.Create(ctx, w.Git, w.Mirror, dir, session.Spec{ReqID: reqID, BaseBranch: w.Integ.Default, Identity: w.Ident})
@@ -320,41 +324,6 @@ func (s Session) Collect(ctx context.Context, job sched.SessionJob, exited sched
 	exit, timedOut := exitOf(exited, timedOut)
 	req := s.request(job)
 	return s.Finish(ctx, env, job, req, env.Collect(req, exit, timedOut))
-}
-
-// Raw is sched.SessionStage of a role whose output is a file judged by its
-// role package: the planner's plan.json, the rescuer's result.json (D-112, run
-// under the reviewer's sandbox policy).
-type Raw struct {
-	Session
-	file   string
-	finish func(raw []byte, ev model.Event, job sched.SessionJob) model.Event
-}
-
-func NewPlanner(base Session) Raw {
-	base.Prompt = ctxmd.PlannerPrompt()
-	base.ContextOf = func(job sched.SessionJob) string { return ctxmd.RenderPlanner(*job.Plan) }
-	return Raw{base, planner.File, func(raw []byte, ev model.Event, job sched.SessionJob) model.Event {
-		return planner.Finish(raw, ev, *job.Plan)
-	}}
-}
-
-func NewRescuer(base Session) Raw {
-	base.Prompt = ctxmd.RescuerPrompt()
-	base.ContextOf = func(job sched.SessionJob) string { return ctxmd.RenderRescuer(*job.Rescue) }
-	return Raw{base, rescuer.File, func(raw []byte, ev model.Event, job sched.SessionJob) model.Event {
-		return rescuer.Finish(raw, ev, *job.Rescue)
-	}}
-}
-
-func (p Raw) Collect(_ context.Context, job sched.SessionJob, exited sched.Proc, timedOut bool) (model.Event, error) {
-	env, err := p.env(job)
-	if err != nil {
-		return model.Event{}, err
-	}
-	exit, timedOut := exitOf(exited, timedOut)
-	raw, ev := env.CollectRaw(p.request(job), exit, timedOut, p.file)
-	return p.finish(raw, ev, job), nil
 }
 
 func CodeFinish(_ context.Context, _ ctxmd.Env, _ sched.SessionJob, _ ctxmd.Request, res ctxmd.Result) (model.Event, error) {

@@ -58,8 +58,8 @@ func TestFailureRoutingHealthGateAndRepair(t *testing.T) {
 	if got := r.requirements(); len(got) != 1 || got[0] != want {
 		t.Fatalf("requirements %q, want exactly %q", got, want)
 	}
-	if st := r.stepState("R-a-1/S1"); st != "queued" {
-		t.Errorf("repair step is %q, want queued (single step, size s)", st)
+	if got := r.query(`SELECT flow || ':' || (SELECT count(*) FROM steps WHERE req_id = 'R-a-1') FROM requirements WHERE id = 'R-a-1'`); got != "blueprint:0" {
+		t.Errorf("repair requirement flow:steps = %q, want blueprint:0", got)
 	}
 
 	// The same failure on a later head, and after a restart: still one.

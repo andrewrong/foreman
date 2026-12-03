@@ -1486,7 +1486,7 @@ decisions:
     statement: "（owner 2026-12-03 要求；事因：D-230 的续接依赖 claude 按工作目录编码找 transcript，目录变了或 transcript 丢了不能把它当成 coder 的坏结果；蓝图流程要等 owner 决定才启用）D-232 补充 D-230。① 工作目录：Restore 带 coder 的工作目录（requirements.session_repo，跨 Run 稳定），把 transcript 放在该目录的编码名（非字母数字字符都换成 -）下，不再用 Capture 时记录的目录，所以目录变化也能续接。② 续接失败回退：coder 带 resume_session 启动而 stdout.log 或 stderr.log 出现 \"No conversation found\"，不是会话的结果：bpexec 删除该会话的记录，把本 Run 记为 infra 事件（走退避与上限），下一个 Run 没有记录即新会话，从不计入 bad_result。代价是一次 infra 退避。③ 配置：runtime.toml 的 [pipeline]，default_flow（legacy 或 blueprint，默认 legacy）只决定 SubmitRequirement 收到的没有写 flow 的需求走哪条状态机，需求自己写 flow 以需求为准，切换时间由 owner 定；session_resume（默认 true）为 false 时 Exec.Sessions 为 nil，不保存也不恢复 transcript。④ 真实核对：internal/pipeline/bpexec 的 live 测试用真实 claude（haiku）在目录 A 种下一个词，Capture，Restore 到目录 B 的编码名下再 --resume，答出该词；它用 CLI 自己的登录（沙箱 HOME 没有凭据，不在沙箱里跑），环境变量 FOREMAN_TEST_CLAUDE 未设时跳过。"
     enforced_by: "test:sessions-restore-under-new-work-dir-and-lost-resume；test:blueprint-lost-transcript-starts-fresh；test:pipeline-default-flow-selects-state-machine；test:pipeline-session-resume-off-starts-fresh；test:live-claude-resume-from-restored-transcript"
     amends: D-230
-    status: active
+    status: superseded
     # end D-232
 
   - id: D-233
@@ -1652,6 +1652,28 @@ decisions:
     enforced_by: "test:blueprint-flow-two-rounds-asks-owner；test:blueprint-flow-abandon-ends-requirement；test:blueprint-flow-intake-to-done；test:blueprint-flow-check-failure-reaches-coder；test:blueprint-flow-review-items-reach-same-coder"
     status: active
     # end D-250
+
+  - id: D-260
+    date: 2026-12-03
+    supersedes: D-232
+    statement: "（owner 2026-12-03 批准：只保留蓝图流程；事因：生产 default_flow 已是 blueprint，70 个 legacy 需求全部终态，legacy 运行时只剩维护负担）D-260 取代 D-232，分五个分支落地，本条是第一步。① runtime.toml 的 pipeline.default_flow 默认 blueprint，写 legacy 在配置加载时报错（指名键并说明 legacy 流程已移除），启动失败；session_resume（默认 true）沿用 D-232 ③ 不变。② 创建 legacy 需求是显式错误 state.ErrLegacyFlow：SubmitRequirement 与 InsertDraft 在需求自带 flow=legacy 或默认 flow 配成 legacy 时拒绝，不写库。未配置默认 flow 的引擎（只有测试夹具）暂时仍落到 legacy，随 legacy 运行时的删除取消。③ 启动断言：存在未终态的 legacy 需求（status=submitted 且 hold 非 none，或有 steps 不在 done、dropped，或有 PR 不在 merged、closed）则 Compose 拒绝启动并列出需求号。已终态的 legacy 行永久保留（flow 列有不可变触发器，迁移 0015）。后续各分支另立条目：蓝图 cancel、删除 legacy 运行时、删除 req_hold 状态表、调整体积上限。"
+    enforced_by: "test:pipeline-default-flow-is-blueprint；test:pipeline-default-flow-selects-state-machine；test:legacy-requirement-creation-refused；test:startup-refuses-live-legacy-requirement"
+    status: active
+    # end D-260
+
+  - id: D-261
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 批准的五分支计划之二；事因：蓝图需求的 owner_drop 只写 bp 列，不写 requirements.dropped_reason，而 CleanDropped 以该列为键，所以被取消的蓝图需求留着开着的 PR、远程分支与会话仓库，也没有通知）D-261 补充 D-240 与 D-260（只在文本里引用，不写 amends：F8）。① cancel 按 flow 分支（蓝图走状态机的 owner_drop，B99），不再以 steps 计数判断。② 任何使蓝图机器进入 dropped 的事务（owner_drop，B91 owner_split，TG 的放弃按钮）同一事务内写 dropped_reason（取机器的 DropReason，空则为 dropped），并向 notify_queue 排一条 kind=cancelled 的通知（需求号与原因，PR 将关闭、分支与会话仓库将清理）；于是已有的 reconciler 清理（lifecycle.CleanDropped）关闭 PR、删除远程分支、释放会话仓库，运行中的 run 由 D-240 的 killing 路径停下。③ 幂等：对已结束的需求再次 cancel 不改任何东西，返回“已结束，无需取消”而非错误，不再排通知；不存在的需求仍是错误。④ TG 的重试与放弃按钮重复点击（Telegram 重投、双击）只生效一次：第二次是 stale 的空操作，不报错、不二次迁移；由 ask.Answerer 的 stale 判定保证，e2e 固定。⑤ 放弃按钮的说明改为“关闭 PR、删除远程分支”（原“分支保留”不再成立）。⑥ 未覆盖：真实 GitHub 的关闭与删分支（用 FakeGitHub），真实 Telegram 的送达（只检查 notify_queue 行）。"
+    enforced_by: "test:blueprint-cancel-cleans-up；test:blueprint-cancel-ends-run；test:blueprint-handoff-callbacks-are-idempotent"
+    status: active
+    # end D-261
+
+  - id: D-262
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 批准的五分支计划之三；事因：生产 70 个 legacy 需求全部终态，旧流程的规划、救援、replan、续跑与步骤驱动只剩维护负担，且拖慢 e2e）D-262 取代 D-223 ⑪（在途需求按旧表运行到终态；只在文本里引用，F8 不允许再 amends 一个 amends 条目，D-223 其余仍有效），删除 legacy 运行时。① 删除 planner、rescuer、replan、Derive、ContinueOr 与 legacy 查询，连同其测试；配置的 SkipLegacyGuard 与引擎在 default_flow 为空时回退 legacy 的分支一并删除。② 每个 legacy 写入口返回错误（state.ErrLegacyFlow）：新建 legacy 需求、对 legacy 需求的 owner 回答、续跑；未知 flow 也是错误；启动时仍有活的 legacy 需求仍拒绝启动。③ 删除 legacy 的 e2e、loop/merge/retry、m1_* 与 live 测试；覆盖按下表保留——重启、Telegram、备份、runrecord、合并与 CI、配额、keeper 排空、死 run、notify_queue 都有蓝图测试（blueprint_*、TestBlueprintUsageLimitPausesAndResumes、TestBlueprintSilentSessionIsEnded、TestBlueprintHandlerErrorsBecomeInfra、TestBlueprintCheckFindingsReachCoder 等），无法移植的缺口见下。④ status 与 digest 把历史 legacy 行显示为“legacy (archived)”，不展开 steps；hold 仍按字符串解析，hold='none' 的扫描不变；不删表、不删迁移。⑤ 同时修了三处生产缺陷：蓝图 run 结束时没有删除运行目录文件（Host.Finished）；首轮 CI 失败的 first_ci 没写入；CreateSessionRepo 没把集成目录与镜像同步（plan gate 的 diff 把 owner 的新提交算成 author 的改动，test:req-after-start-from-latest-main 断言之）。⑥ 保留：steps 表与 step 派发、wake、reconcile 中仍被蓝图的伪步骤借用的部分（BPHost 借用 runCheck、runReview、runMerge、runIntegrate 及租约）；状态机 req_hold 与 step 表的删除留给后续分支。⑦ 已知覆盖缺口（蓝图尚无对应行为，不是回归）：D-196 的 owner 中文 ask（CI action_required、合并拒绝、PR 被人关闭或被人以别的 head 合并）、D-193 永久 422 的 hold、D-211 的份额与 P0 仲裁、guardrail hold H6 与 grant H21、冲突父为目标分支的简报（D-197、D-205）与 update-branch 冲突的 fix step（蓝图改为 waiting infra 并重跑 coder）、reviewer 增量上下文的 e2e、模型升级、check 失败上限转 rescue、toolchain 编辑回 coder。"
+    enforced_by: "test:legacy-requirement-creation-refused；test:startup-refuses-live-legacy-requirement；test:status-blueprint-phase；test:req-after-start-from-latest-main"
+    status: active
+    # end D-262
   - id: D-258
     date: 2026-12-03
     statement: "（owner 2026-12-03；事因：R-optdesk-71，coder 在提交里写 PR-Body: Contracts: obs.fx_rate r1 additive，foreman 原样抄进 PR 正文，而项目 CI 的 scripts/contracts 从 diff 推出的是 changed，CI 报 check_failed，白费几轮。原则：程序做确定性的部分，能从 diff 推出的正文行由程序生成，不信 coder）D-258 补充 D-165（pr.body_check）与 D-137（PR 正文由 PR-Body 行组成）、D-235（正文先于推送），不改其余；这些条目有的本身是 amends 条目，F8 不允许再 amends，故本条不写 amends 字段，只在此引用。① 项目配置新增 pr.body_derive（projects/<p>.toml，argv 列表，缺省不设；schema 校验程序不能为空；与 pr.body_check 一样整张 pr 表热加载）。② 配置后，integrate 每次组装 PR 正文（创建 PR、更新已开 PR 的正文、D-235 的推送前更新三处共用同一函数）时，先按 D-137 用目标、pr.body_append 与提交 PR-Body 行组出正文，再在需求分支头的一次性检出里运行该命令（与 pr.body_check 同一沙箱路径、同一环境：正文走 stdin，另有 FOREMAN_PR_BODY_FILE、FOREMAN_PR_HEAD、FOREMAN_PR_BASE，默认分支作为 origin/<默认分支> 可用于比较 diff）。命令的 stdout（仅 stdout，先脱敏、最多 8 KB；stderr 不进正文）每个非空行是一条“前缀: 值”的正文行，前缀同 D-137（第一个“: ”之前的文字）。③ 派生行取代 coder 提交 PR-Body 行里同前缀的行：同前缀的提交行被丢弃，派生行加入；pr.body_append 里同前缀的行再被它按 D-137 原有规则替换（位置不变）；前缀不同的提交行不受影响。被丢弃且文字与派生行不同的 coder 行写一条日志（含被丢弃的行与派生行）。命令成功但没有输出：不派生任何行，coder 的行照旧。④ 命令失败（退出码非 0）或无法运行：与 D-165 ② 同样，返回 needs_action（中文通知含命令、退出码、输出），不创建或更新 PR，也不把 coder 未经核对的行当后备发出，不派发模型；命令无法运行的措辞说明是环境或配置问题；配置热加载后 foreman resume 继续。⑤ 命令的结果只取决于头 sha 与命令本身，所以按 (头 sha, argv) 缓存最近一次结果，轮询时头与命令都没变就不再运行；缓存只在 foremand 进程内，头一变即重算。⑥ pr.body_derive 的输出之后仍过 pr.body_must_match 与 pr.body_check（D-165 ①），即 body_derive 先生成、body_check 后校验。未配置 pr.body_derive 的项目行为不变。⑦ 范围：只对 PR 正文，不涉及提交信息或 PR 标题；命令在沙箱内运行，不得依赖网络或沙箱外文件。"

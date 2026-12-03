@@ -17,6 +17,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/notify/telegram"
+	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/privguard"
 )
 
@@ -165,19 +166,21 @@ type rig struct {
 	st     ask.Store
 	offset string
 	askID  string
+	bp     *lifecycle.Blueprint
 }
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	a, clk := notifyApp(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
+	askID, bp := bpAsk(t, a, clk, "R1")
 	return &rig{t: t, api: newFakeAPI(t), app: a, clk: clk, st: ask.Store{DB: a.Stores.Work, Clock: clk},
-		offset: filepath.Join(t.TempDir(), "offset"), askID: openAsk(t, a, "R1")}
+		offset: filepath.Join(t.TempDir(), "offset"), askID: askID, bp: bp}
 }
 
 // notifier builds a Notifier whose answers go through the real state machine.
 func (r *rig) notifier() *telegram.Notifier {
 	n, err := telegram.New(telegram.Config{Token: testToken, ChatID: ownerChat, ServerURL: r.api.srv.URL, OffsetFile: r.offset,
-		Answerer: ask.Answerer{Store: r.st, Deliver: r.app.ownerAnswer}, Check: ownerTextChecker(r.t.TempDir())})
+		Answerer: ask.Answerer{Store: r.st, Deliver: r.bp.OwnerAnswer}, Check: ownerTextChecker(r.t.TempDir())})
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -231,11 +234,11 @@ func TestTelegramAskMessage(t *testing.T) {
 		t.Errorf("chat_id = %v", m["chat_id"])
 	}
 	buttons := m["reply_markup"].(map[string]any)["inline_keyboard"].([]any)[0].([]any)
-	if len(buttons) != 3 { // resume, replan, terminate requirement
+	if len(buttons) != 2 { // raise, drop (the cost ask)
 		t.Fatalf("%d buttons", len(buttons))
 	}
 	first := buttons[0].(map[string]any)
-	if first["callback_data"] != "ask|"+r.askID+"|resume" || !strings.Contains(first["text"].(string), "resume") {
+	if first["callback_data"] != "ask|"+r.askID+"|raise" || !strings.Contains(first["text"].(string), "提高上限") {
 		t.Errorf("first button %v", first)
 	}
 	if sent, _ := p.Tick(context.Background()); sent != 0 {
@@ -253,11 +256,11 @@ func TestTelegramTapAnswersAndClosesMessage(t *testing.T) {
 	if got := r.answeredWith(); got != "drop" {
 		t.Fatalf("answer in state = %q", got)
 	}
-	if h := reqHold(t, r.app, "R1"); h != "none" {
-		t.Errorf("requirement hold = %q: the tap did not reach Transition", h)
+	if got := bpState(t, r.app, "R1"); got != "dropped" {
+		t.Errorf("requirement state = %q: the tap did not reach the blueprint", got)
 	}
 	e := r.api.edits[0]
-	if !strings.Contains(e["text"].(string), "已回答：terminate requirement") {
+	if !strings.Contains(e["text"].(string), "已回答：放弃该需求") {
 		t.Errorf("edited text %q", e["text"])
 	}
 	if kb := e["reply_markup"].(map[string]any)["inline_keyboard"].([]any); len(kb) != 0 {
@@ -273,9 +276,9 @@ func TestTelegramForeignChatIgnored(t *testing.T) {
 	stop := r.run(r.notifier())
 	defer stop()
 	r.api.tap(10, ownerChat+1, "ask|"+r.askID+"|drop") // another chat
-	r.api.tap(11, ownerChat, "ask|"+r.askID+"|resume")
+	r.api.tap(11, ownerChat, "ask|"+r.askID+"|raise")
 	await(t, r.api, "second tap handled", func(f *fakeAPI) bool { return len(f.edits) == 1 })
-	if got := r.answeredWith(); got != "resume" {
+	if got := r.answeredWith(); got != "raise" {
 		t.Fatalf("answer = %q: the foreign tap must not count", got)
 	}
 	if len(r.api.answered) != 1 {
@@ -288,7 +291,7 @@ func TestTelegramDoubleTap(t *testing.T) {
 	stop := r.run(r.notifier())
 	defer stop()
 	r.api.tap(10, ownerChat, "ask|"+r.askID+"|drop")
-	r.api.tap(11, ownerChat, "ask|"+r.askID+"|resume")
+	r.api.tap(11, ownerChat, "ask|"+r.askID+"|raise")
 	await(t, r.api, "both taps handled", func(f *fakeAPI) bool { return len(f.edits) == 2 })
 	if got := r.answeredWith(); got != "drop" {
 		t.Fatalf("answer = %q: the second tap must not change it", got)

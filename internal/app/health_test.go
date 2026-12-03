@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -15,7 +14,6 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
-	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
@@ -167,42 +165,33 @@ func (r *healthRig) newHealth(config string) *failure.Health {
 	return h
 }
 
+// submit stores a blueprint requirement (the only flow left, D-262) for project
+// a or b by the id's prefix.
 func (r *healthRig) submit(reqID string) {
 	r.t.Helper()
-	draft := map[string]any{"schema_version": 1, "req_id": reqID, "size": "s", "ready": true, "kind": "behavior", "layers": []string{"compute"}, "est_lines": 100,
-		"spec": map[string]any{"title": "add Min", "goal": "Package calc gains Min.", "current": []any{},
-			"change": []any{"calc/calc.go"},
-			"outcome": []any{map[string]any{"id": "A1", "ears": "当调用 Min(2, 3) 时，系统应当返回 2",
-				"verify": "test", "verify_detail": "go test ./calc/... runs TestMin", "sandbox_ok": true}}},
-		"single_step": map[string]any{"goal": "add func Min to calc", "acceptance": []any{"A1"}, "touches": []any{"calc"}}}
-	raw, err := json.Marshal(draft)
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	if err := os.MkdirAll(lifecycle.InboxDir(r.home), 0o700); err != nil {
-		r.t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(lifecycle.InboxDir(r.home), reqID+".json"), raw, 0o600); err != nil {
+	req := model.Requirement{ID: reqID, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint,
+		SpecVersion: 1, Branch: "foreman/" + reqID, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS,
+		Spec: model.Spec{Title: "add Min", Goal: "Package calc gains Min.", Change: []string{"calc/calc.go"}}}
+	if err := state.InsertRequirement(context.Background(), r.stores.Work, req); err != nil {
 		r.t.Fatal(err)
 	}
 }
 
-func (r *healthRig) tick() {
+// canStart is whether the blueprint executor may start a coding session for
+// reqID now (the host's slot); a granted slot is handed back.
+func (r *healthRig) canStart(reqID string) bool {
 	r.t.Helper()
-	if _, err := r.sched.Tick(context.Background()); err != nil {
-		r.t.Fatal(err)
-	}
-}
-
-func (r *healthRig) stepState(id string) (st string) {
-	r.t.Helper()
-	err := r.stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT state FROM steps WHERE id = ?`, id).Scan(&st)
-	})
+	ctx := context.Background()
+	ok, err := r.sched.BlueprintHost().Acquire(ctx, reqID)
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	return st
+	if ok {
+		if err := r.sched.BlueprintHost().Release(ctx, reqID); err != nil {
+			r.t.Fatal(err)
+		}
+	}
+	return ok
 }
 
 // endRuns ends every Run, so that the project is idle again.
@@ -232,12 +221,8 @@ func TestProjectHealthGatesCode(t *testing.T) {
 	}
 	r.submit("R-a-1")
 	r.submit("R-b-1")
-	r.tick()
-	if r.b.starts != 1 || r.a.starts != 0 {
-		t.Fatalf("code sessions: a %d, b %d; want only the healthy project's", r.a.starts, r.b.starts)
-	}
-	if st := r.stepState("R-a-1/S1"); st != "queued" {
-		t.Errorf("gated step is %q, want it to stay queued", st)
+	if r.canStart("R-a-1") || !r.canStart("R-b-1") {
+		t.Fatal("code sessions: want only the healthy project's to be allowed (D-104 2)")
 	}
 	lines := r.app.HealthLines()
 	if len(lines) < 2 || lines[0] != "项目 a 体检未通过（a1a1a1a）：go test ./..." || lines[1] != "  --- FAIL: TestBind" {
@@ -249,12 +234,14 @@ func TestProjectHealthGatesCode(t *testing.T) {
 	if restarted.Open() || len(restarted.Lines()) == 0 {
 		t.Fatal("a restarted daemon forgot the failed health check")
 	}
-	r.tick()
-	if r.a.starts != 0 {
-		t.Fatalf("project a started a code session while unhealthy (%d)", r.a.starts)
+	if r.canStart("R-a-1") {
+		t.Fatal("project a may start a code session while unhealthy")
 	}
 
 	// Sessions are active: no new check starts, whatever the head and the day.
+	dir := t.TempDir()
+	pid, start, _ := liveSession(t, dir)
+	r.putRun("r1", "coder", "running", dir, pid, start)
 	r.script.head = good
 	r.clk.Advance(48 * time.Hour)
 	if r.app.HealthTick(ctx, io.Discard) {
@@ -267,9 +254,8 @@ func TestProjectHealthGatesCode(t *testing.T) {
 	if got := r.app.HealthLines(); len(got) != 0 {
 		t.Errorf("status lines after a passing check: %q", got)
 	}
-	r.tick()
-	if r.a.starts != 1 {
-		t.Errorf("project a code sessions %d after recovery, want dispatch to resume", r.a.starts)
+	if !r.canStart("R-a-1") {
+		t.Error("project a still held after recovery, want dispatch to resume")
 	}
 }
 

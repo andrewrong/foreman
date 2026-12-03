@@ -82,10 +82,6 @@ type FailureLine = failures.Line
 
 const PrivacyCheck = failures.PrivacyCheck
 
-func RequirementFailures(ctx context.Context, q failures.Querier, reqID string) ([]FailureLine, error) {
-	return failures.Of(ctx, q, reqID)
-}
-
 func PrivacyRestatement(ctx context.Context, q failures.Querier, reqID, tail string) ([]string, error) {
 	return failures.PrivacyRestatement(ctx, q, reqID, tail)
 }

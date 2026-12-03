@@ -34,14 +34,3 @@ func (s *Scheduler) noteCause(reqID, stepID, kind, cause string) {
 	s.d.Log.Info("wait cause "+stepID+" "+kind+": "+cause, "project", s.nameOf(reqID), "req", reqID,
 		"step", stepID, "event", "wait_cause", "kind", kind, "cause", cause)
 }
-
-// queueCause says why a queued step is not dispatched this Tick.
-func (s *Scheduler) queueCause(req reqRow, st stepRow) string {
-	switch {
-	case !s.opens(req.ID):
-		return "not-served"
-	case st.Type != "integrate" && s.halted() && (st.Stage == "code" || st.Stage == "review" || st.Stage == "check"):
-		return "halt" // drain or breaker (D-110)
-	}
-	return "health-gate" // D-104
-}

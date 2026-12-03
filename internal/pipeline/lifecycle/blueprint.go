@@ -116,7 +116,21 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 			return out, fmt.Errorf("%w: %q of %s", errNoHandler, e, out.RowID)
 		}
 	}
+	if out.To == blueprint.Dropped {
+		return out, b.afterDrop(ctx, tx, reqID, out.Machine.DropReason, now)
+	}
 	return out, nil
+}
+
+// afterDrop is what a dropped blueprint requirement leaves behind (D-261): the
+// dropped_reason column the reconciler's cleanup keys on (it closes the pull
+// request, deletes the remote branch and removes the session repository) and a
+// notice to the owner.
+func (b *Blueprint) afterDrop(ctx context.Context, tx *sql.Tx, reqID, reason, now string) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE requirements SET dropped_reason = ? WHERE id = ? AND flow = 'blueprint'`, firstNonEmpty(reason, "dropped"), reqID); err != nil {
+		return err
+	}
+	return queueNotice(ctx, tx, "cancelled", reqID, "需求 "+reqID+" 已取消（"+firstNonEmpty(reason, "dropped")+"）；PR 将被关闭、远程分支与会话仓库将被清理。", now)
 }
 
 var errNoHandler = errors.New("blueprint: effect has no handler")
@@ -213,7 +227,7 @@ func askFor(m blueprint.Machine, detail string) holdAsk {
 	opt := func(id, label, effect string) map[string]string {
 		return map[string]string{"id": id, "label": label, "effect": effect}
 	}
-	drop := opt("drop", "放弃该需求", "需求置为 dropped，分支保留")
+	drop := opt("drop", "放弃该需求", "需求置为 dropped，并关闭 PR、删除远程分支")
 	if m.State == blueprint.Waiting && m.Reason == "access" { // B31: the coder asked for access it does not have
 		return holdAsk{h: "H6", what: fmt.Sprintf("coder 申请额外访问权限（第 %d/%d 次）：%s", m.Counters["access_requests"], blueprint.Cap("access_requests"), firstNonEmpty(detail, "（coder 未附说明）")),
 			changes: "选批准则同一会话接着做；选拒绝则把拒绝告知 coder 后同一会话接着做；不回答则到期后交接",
@@ -238,6 +252,10 @@ func askFor(m blueprint.Machine, detail string) holdAsk {
 		return holdAsk{h: "H7", what: fmt.Sprintf("运行环境受阻（第 %d/%d 次）：coder 报告环境问题而不是代码问题，不算修复轮。命令与错误：%s", m.Counters["env_blocks"], blueprint.Cap("env_blocks"), firstNonEmpty(detail, "（coder 未附说明）")),
 			changes: "环境修好后选继续，同一会话接着做；选放弃则需求结束",
 			options: []map[string]string{opt("resume", "环境已修好，继续", "同一会话接着做"), drop}, recommended: "resume"}
+	case "guardrail": // D-039: the diff touches a path only the owner may approve (H6)
+		return holdAsk{h: "H6", what: fmt.Sprintf("改动触及护栏路径，合并前需要你批准：%s", firstNonEmpty(detail, "（未记录命中的路径）")),
+			changes: "选批准则按当前分支 head 合并，之后分支 head 变了会再次询问；选放弃则需求结束",
+			options: []map[string]string{opt("grant", "批准合并", "按当前分支 head 放行"), drop}, recommended: "grant"}
 	case "turns":
 		return holdAsk{h: "H5", what: fmt.Sprintf("coder 已用 %d 回合，达到上限 %d；修复轮 %d/%d，累计费用 $%.2f。", m.Turns, m.TurnCeiling, m.RepairRounds, blueprint.RepairCap, m.CostTotal()),
 			changes: fmt.Sprintf("选继续再放 %d 回合；选放弃则需求结束（需求偏大时可放弃后拆分重提）", blueprint.TurnCeilingMin),
@@ -353,13 +371,16 @@ func (b *Blueprint) head(ctx context.Context, reqID string) (string, error) {
 }
 
 // ErrLegacyFlow tells a caller that the requirement is not on the blueprint
-// flow and its own (legacy) path applies.
+// flow: the legacy flow was removed, nothing drives such a row (D-262).
 var ErrLegacyFlow = fx.ErrWrongFlow
+
+// ErrNoRequirement is returned for an id that names no requirement.
+var ErrNoRequirement = fx.ErrNoRequirement
 
 // checkFlow is nil for a blueprint requirement and ErrLegacyFlow for any other.
 func (b *Blueprint) checkFlow(ctx context.Context, reqID string) error {
-	if b == nil { // no scheduler wired: only the legacy flow exists
-		return ErrLegacyFlow
+	if b == nil {
+		return errors.New("lifecycle: no blueprint flow is wired")
 	}
 	return b.DB.Read(ctx, func(tx *sql.Tx) error {
 		_, err := fx.Load(ctx, tx, reqID)
@@ -389,16 +410,6 @@ func (b *Blueprint) Continue(ctx context.Context, reqID string) (string, error) 
 		return fmt.Sprintf("已重试 %s：分支没有前进，修复轮重新计数，coder 会带着上次的失败原因再修一轮", reqID), nil
 	}
 	return fmt.Sprintf("已继续 %s：回到 %s，重新走 check、review、CI（修复轮不清零，再失败直接转人工）", reqID, out.To), nil
-}
-
-// ContinueOr is Continue for a requirement of any flow: a legacy one goes to
-// legacy instead.
-func (b *Blueprint) ContinueOr(ctx context.Context, reqID string, legacy func(context.Context, string) (string, error)) (string, error) {
-	msg, err := b.Continue(ctx, reqID)
-	if errors.Is(err, ErrLegacyFlow) {
-		return legacy(ctx, reqID)
-	}
-	return msg, err
 }
 
 // Stats is what a blueprint requirement records for the statistics (D-223 7).
@@ -498,11 +509,9 @@ func reasonText(ev blueprint.Event) string {
 // open are marked for the reconciler to kill, the way kill_run does for a step
 // (a started one killing, one that never started killed), and its open asks are
 // closed. A requirement that is already over returns blueprint.ErrNotApplicable
-// and a legacy one ErrLegacyFlow.
+// a legacy one ErrLegacyFlow and an unknown id ErrNoRequirement.
 func (b *Blueprint) Cancel(ctx context.Context, reqID string) error {
-	if err := b.checkFlow(ctx, reqID); errors.Is(err, fx.ErrNoRequirement) {
-		return ErrLegacyFlow // the legacy path words an unknown requirement
-	} else if err != nil {
+	if err := b.checkFlow(ctx, reqID); err != nil {
 		return err
 	}
 	_, err := b.ApplyWith(ctx, reqID, blueprint.Event{Name: "owner_drop", Reason: "cancelled by the development session"}, func(tx *sql.Tx) error {

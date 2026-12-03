@@ -55,16 +55,19 @@ func TestIntakeTelegramTurn(t *testing.T) {
 	if _, size, status := r.stored(); status != "submitted" || size != "s" {
 		t.Errorf("after [提交]: status %s size %s", status, size)
 	}
-	if n := r.count(`SELECT COUNT(*) FROM steps WHERE req_id = ? AND type = 'build' AND goal = 'read the interval'`, owner); n != 1 {
-		t.Errorf("the size s requirement has %d single steps, want 1", n)
+	if n := r.count(`SELECT COUNT(*) FROM steps WHERE req_id = ?`, owner); n != 0 {
+		t.Errorf("the size s requirement has %d steps, want none (blueprint)", n)
+	}
+	if n := r.count(`SELECT COUNT(*) FROM requirements WHERE id = ? AND flow = 'blueprint'`, owner); n != 1 {
+		t.Errorf("the submitted requirement is not a blueprint requirement")
 	}
 	if e := r.api.editText(0); !strings.Contains(e, "Submitted") || strings.Contains(e, "Not submitted") {
 		t.Errorf("message after the tap: %q", e)
 	}
 }
 
-// D-220: whatever the size, the owner's submit leaves one build step made from
-// the requirement itself and no planner Run; the long goal of a size l draft
+// D-220, D-260: whatever the size, the owner's submit leaves one blueprint
+// requirement with no steps and no planner Run; the long goal of a size l draft
 // is not held to the 300 characters of an explicit single_step.
 func TestSingleStepForEverySize(t *testing.T) {
 	for _, size := range []model.Size{model.SizeM, model.SizeL} {
@@ -80,8 +83,8 @@ func TestSingleStepForEverySize(t *testing.T) {
 			r.replied(2)
 			r.api.tap(r.nextID(), ownerChat, strings.SplitN(r.api.buttons(1)[0], "=", 2)[1])
 			r.waitEdits(1)
-			if r.count(`SELECT COUNT(*) FROM requirements WHERE hold = 'none'`) != 1 || r.count(`SELECT COUNT(*) FROM steps WHERE type = 'build' AND goal = ?`, d.Spec.Goal) != 1 || r.count(`SELECT COUNT(*) FROM steps`) != 1 || r.count(`SELECT COUNT(*) FROM runs WHERE role = 'planner'`) != 0 {
-				t.Errorf("size %s: want one build step with the whole goal, no hold, no planner Run", size)
+			if r.count(`SELECT COUNT(*) FROM requirements WHERE hold = 'none'`) != 1 || r.count(`SELECT COUNT(*) FROM requirements WHERE flow = 'blueprint' AND hold = 'none' AND status = 'submitted'`) != 1 || r.count(`SELECT COUNT(*) FROM steps`) != 0 || r.count(`SELECT COUNT(*) FROM runs WHERE role = 'planner'`) != 0 {
+				t.Errorf("size %s: want one submitted blueprint requirement, no steps, no hold, no planner Run", size)
 			}
 		})
 	}

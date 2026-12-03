@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -10,7 +11,9 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/notify/ask"
+	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
@@ -71,21 +74,61 @@ func askOf(content []*state.AskContent) *state.AskContent {
 	return &state.AskContent{HItem: "H1", Options: []state.AskOption{{ID: "resume", Label: "resume"}, {ID: "replan", Label: "replan"}, {ID: "drop", Label: "terminate requirement"}}}
 }
 
-func reqHold(t *testing.T, a *App, id string) (h string) {
+// bpAsk makes blueprint requirement id and drives it to hold_cost, which opens
+// an owner ask (H4, cost) with a drop option; it returns the ask id and the blueprint that
+// answers it (the real lifecycle code, as ownerAnswer reaches it).
+func bpAsk(t *testing.T, a *App, clk *clock.Fake, id string) (string, *lifecycle.Blueprint) {
 	t.Helper()
-	err := a.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT hold FROM requirements WHERE id = ?`, id).Scan(&h)
+	ctx := context.Background()
+	r := submittedReq(id)
+	r.Flow = model.FlowBlueprint
+	if err := state.InsertRequirement(ctx, a.Stores.Work, r); err != nil {
+		t.Fatal(err)
+	}
+	bp := &lifecycle.Blueprint{DB: a.Stores.Work, Clock: clk, Head: func(context.Context, string) (string, error) { return "h1", nil }}
+	m := blueprint.New()
+	m.State, m.RepairRounds, m.Turns, m.NextSession, m.Branch = blueprint.Queued, 1, 57, "continue", "foreman/"+id
+	m.CostByRole = map[string]float64{"coder": 5.4, "intake": 0.3}
+	raw, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = a.Stores.Work.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE requirements SET bp = ? WHERE id = ?`, string(raw), id)
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return h
+	// dispatch finds the cost over the cap and opens the H4 ask
+	if _, err := bp.Apply(ctx, id, blueprint.Event{Name: "dispatch", DepsDone: true, LeaseOK: true, SessionID: id + "/c1"}); err != nil {
+		t.Fatal(err)
+	}
+	var askID string
+	err = a.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT id FROM asks WHERE req_id = ? AND status = 'open'`, id).Scan(&askID)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return askID, bp
+}
+
+func bpState(t *testing.T, a *App, id string) (st string) {
+	t.Helper()
+	err := a.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT COALESCE(json_extract(bp, '$.state'), '') FROM requirements WHERE id = ?`, id).Scan(&st)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
 }
 
 func TestNotifyTapReachesState(t *testing.T) {
 	a, clk := notifyApp(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	ctx := context.Background()
-	askID := openAsk(t, a, "R1")
+	askID, bp := bpAsk(t, a, clk, "R1")
 	st := ask.Store{DB: a.Stores.Work, Clock: clk}
 	row, err := st.Get(ctx, askID)
 	if err != nil {
@@ -94,16 +137,16 @@ func TestNotifyTapReachesState(t *testing.T) {
 	if err := row.Ask.Validate(); err != nil {
 		t.Fatalf("an ask made by the state machine must pass the D-012 format: %v", err)
 	}
-	if reqHold(t, a, "R1") != "owner" {
-		t.Fatalf("hold = %q before the tap", reqHold(t, a, "R1"))
+	if got := bpState(t, a, "R1"); got != "hold_cost" {
+		t.Fatalf("state = %q before the tap, want hold_cost", got)
 	}
-	an := ask.Answerer{Store: st, Deliver: a.ownerAnswer}
+	an := ask.Answerer{Store: st, Deliver: bp.OwnerAnswer}
 	res, err := an.Answer(ctx, askID, "drop")
 	if err != nil || res.Stale {
 		t.Fatalf("tap: %+v, %v", res, err)
 	}
-	if h := reqHold(t, a, "R1"); h != "none" {
-		t.Errorf("hold = %q after [drop]: the owner_answer did not reach the state machine", h)
+	if got := bpState(t, a, "R1"); got != "dropped" {
+		t.Errorf("state = %q after [drop]: the owner_answer did not reach the state machine", got)
 	}
 	if row, _ = st.Get(ctx, askID); row.Status != "answered" || row.Answer != "drop" {
 		t.Errorf("ask row %+v", row.Ask)
@@ -119,10 +162,10 @@ func TestNotifyTapReachesState(t *testing.T) {
 func TestAskCountsSingleSource(t *testing.T) {
 	a, clk := notifyApp(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	st := ask.Store{DB: a.Stores.Work, Clock: clk}
-	openAsk(t, a, "R1")
-	openAsk(t, a, "R2")
-	third := openAsk(t, a, "R3")
-	if _, err := (ask.Answerer{Store: st, Deliver: a.ownerAnswer}).Answer(context.Background(), third, "drop"); err != nil {
+	bpAsk(t, a, clk, "R1")
+	bpAsk(t, a, clk, "R2")
+	third, bp := bpAsk(t, a, clk, "R3")
+	if _, err := (ask.Answerer{Store: st, Deliver: bp.OwnerAnswer}).Answer(context.Background(), third, "drop"); err != nil {
 		t.Fatal(err)
 	}
 	n, err := st.OpenCount(context.Background())

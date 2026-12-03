@@ -144,7 +144,8 @@ func TestBlueprintAskReminderStopsAfterAnswer(t *testing.T) {
 	if err != nil || res.Stale {
 		t.Fatalf("first tap: %+v, %v", res, err)
 	}
-	if got := r.tick(5 * time.Hour); len(got) != 0 {
+	// D-261: a drop tells the owner once that the requirement was cancelled; no reminder follows.
+	if got := r.tick(5 * time.Hour); len(reminders(got)) != 0 || len(got) > 1 {
 		t.Fatalf("messages after the answer: %+v", got)
 	}
 	res, err = r.answer(r.askID, "retry") // a tap on an older copy, after the answer

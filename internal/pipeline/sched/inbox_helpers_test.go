@@ -2,7 +2,6 @@ package sched
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -71,32 +70,4 @@ func newInboxEnv(t *testing.T) *inboxEnv {
 	home := t.TempDir()
 	s := &Scheduler{d: Deps{DB: stores.Work, Engine: state.NewEngine(clk, state.Config{}), Clock: clk, Home: home, Project: "p", Forge: idleForge{}}}
 	return &inboxEnv{t: t, s: s, home: home}
-}
-
-func (e *inboxEnv) row(q string, dst ...any) {
-	e.t.Helper()
-	err := e.s.d.DB.Read(context.Background(), func(tx *sql.Tx) error { return tx.QueryRow(q).Scan(dst...) })
-	if err != nil {
-		e.t.Fatalf("%s: %v", q, err)
-	}
-}
-
-// The scheduler's own Tick reads the inbox first (D-092): a size-m draft put
-// there becomes a submitted requirement with its one build step and no planner
-// Run (D-220).
-func TestTickRunsInbox(t *testing.T) {
-	t.Parallel()
-	e := newInboxEnv(t)
-	putInbox(t, e.home, "plan.json", inboxDraft("R-p-2", "m"))
-	if progressed, err := e.s.Drafts().Inbox(context.Background()); err != nil || !progressed {
-		t.Fatalf("Inbox = %v, %v, want progress from the inbox", progressed, err)
-	}
-	var status, hold string
-	var planners, steps int
-	e.row(`SELECT status, hold FROM requirements WHERE id = 'R-p-2'`, &status, &hold)
-	e.row(`SELECT COUNT(*) FROM runs WHERE req_id = 'R-p-2' AND role = 'planner'`, &planners)
-	e.row(`SELECT COUNT(*) FROM steps WHERE req_id = 'R-p-2' AND type = 'build'`, &steps)
-	if status != "submitted" || hold != "none" || planners != 0 || steps != 1 {
-		t.Errorf("requirement: %s hold %s with %d planner Runs and %d build steps, want submitted none with 0 and 1", status, hold, planners, steps)
-	}
 }

@@ -18,5 +18,4 @@ type (
 	Brief        = rows.Brief
 )
 
-func fixOutcome(i stepRow, all []stepRow) string { return rows.FixOutcome(i, all) }
-func singleStep(all []stepRow) string            { return rows.SingleStep(all) }
+func singleStep(all []stepRow) string { return rows.SingleStep(all) }

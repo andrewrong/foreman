@@ -14,9 +14,9 @@ import (
 )
 
 // The claude adapter uses bypassPermissions (D-056) and may only run inside
-// srt. Composed without an srt path, the first coder dispatch is refused
-// before any process or run directory exists, and the step stays running(code)
-// with its lease still held for a retry once srt is configured.
+// srt. Composed without an srt path, the first dispatch (the author's
+// test plan) is refused before any process exists and the machine stays where it
+// was, to try again once srt is configured.
 func TestClaudeHarnessWithoutSrtIsRefused(t *testing.T) {
 	t.Parallel()
 	f := NewFixture(t)
@@ -32,14 +32,17 @@ func TestClaudeHarnessWithoutSrtIsRefused(t *testing.T) {
 	t.Cleanup(func() { app.Close() })
 	Seed(t, app, clk)
 
-	clk.Advance(time.Second)
-	_, err = app.Sched.Tick(ctx)
-	if !errors.Is(err, ctxmd.ErrNeedsSandbox) {
-		t.Fatalf("tick error = %v, want ErrNeedsSandbox", err)
+	for i := 0; i < 3; i++ {
+		clk.Advance(time.Second)
+		if _, err := app.Sched.Tick(ctx); err != nil && !errors.Is(err, ctxmd.ErrNeedsSandbox) {
+			t.Fatalf("tick error = %v, want nil or ErrNeedsSandbox", err)
+		}
 	}
-	var runs int
-	Query(t, app, `SELECT COUNT(*) FROM runs WHERE status = 'ended'`, &runs)
-	if runs != 0 {
-		t.Errorf("%d runs ended although nothing launched", runs)
+	var ok int
+	Query(t, app, `SELECT COUNT(*) FROM runs WHERE status = 'ended' AND outcome = 'ok'`, &ok)
+	var st string
+	Query(t, app, `SELECT COALESCE(json_extract(bp, '$.state'), '') FROM requirements WHERE id = '`+ReqID+`'`, &st)
+	if ok != 0 || st != "test_planning" {
+		t.Errorf("%d runs ended ok, state %s: nothing may launch or advance without srt", ok, st)
 	}
 }

@@ -83,14 +83,16 @@ type FakeGitHub struct {
 	// other than the one foreman has); otherwise a PR's head follows its branch.
 	MergedHead string
 
-	Pr          *ops.PR         // the first pull request (#7)
-	Others      map[int]*ops.PR // pull requests of other branches (#8, ...)
-	Heads       map[string]*CiHead
-	Logs        map[int64]string
-	Created     []CreatedPR
-	Merges      []map[string]string
-	Requests    []string
-	MergeResult string
+	Pr      *ops.PR         // the first pull request (#7)
+	Others  map[int]*ops.PR // pull requests of other branches (#8, ...)
+	Heads   map[string]*CiHead
+	Logs    map[int64]string
+	Created []CreatedPR
+	// DeletedBranches are the remote branches deleted (DELETE git/refs/heads/<branch>).
+	DeletedBranches []string
+	Merges          []map[string]string
+	Requests        []string
+	MergeResult     string
 }
 
 func (f *FakeGitHub) Outcome(head string, attempt int) CiOutcome {
@@ -241,18 +243,8 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		created := f.newPR(in)
 		w.WriteHeader(http.StatusCreated)
 		out(created)
-	case "PATCH " + base + "/pulls/7": // OP-16: the body of the open PR
-		var in struct {
-			Body *string `json:"body"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&in)
-		if in.Body != nil && tooLong(w, "", *in.Body) {
-			return
-		}
-		if in.Body != nil && pr != nil {
-			pr.Body = *in.Body
-		}
-		out(pr)
+	case "PATCH " + base + "/pulls/7": // OP-16 the body, OP-13 the state
+		f.patchPull(w, r, pr, out)
 	case "GET " + base + "/pulls/7":
 		f.RefreshPR()
 		out(pr)
@@ -392,6 +384,9 @@ func (f *FakeGitHub) ServeOther(w http.ResponseWriter, r *http.Request, base str
 			}
 		}
 		w.WriteHeader(http.StatusCreated)
+	case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, base+"/git/refs/heads/"): // OP-14
+		f.DeletedBranches = append(f.DeletedBranches, strings.TrimPrefix(r.URL.Path, base+"/git/refs/heads/"))
+		w.WriteHeader(http.StatusNoContent)
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, base+"/issues/") && strings.HasSuffix(r.URL.Path, "/comments"):
 		var in struct {
 			Body string `json:"body"`
@@ -452,4 +447,23 @@ func NewFakeGitHub(t *testing.T, headOf func(string) string) (*FakeGitHub, strin
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	return f, srv.URL
+}
+
+// patchPull edits the body and the state of the pull request (OP-16, OP-13).
+func (f *FakeGitHub) patchPull(w http.ResponseWriter, r *http.Request, pr *ops.PR, out func(any)) {
+	var in struct {
+		Body  *string `json:"body"`
+		State *string `json:"state"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&in)
+	if in.Body != nil && tooLong(w, "", *in.Body) {
+		return
+	}
+	if pr != nil && in.Body != nil {
+		pr.Body = *in.Body
+	}
+	if pr != nil && in.State != nil {
+		pr.State = *in.State
+	}
+	out(pr)
 }
