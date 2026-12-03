@@ -218,6 +218,8 @@ type Notify struct {
 	QuietStart string `toml:"quiet_start"` // "HH:MM"; with quiet_end, the window without messages
 	QuietEnd   string `toml:"quiet_end"`
 	Timezone   string `toml:"timezone"` // IANA name for the window; empty: UTC
+	// AskRemindEvery is how often an unanswered hand-off ask is sent again; 0 = never (D-265).
+	AskRemindEvery Duration `toml:"ask_remind_every"`
 }
 
 // Role is one entry of roles.toml (CF-02).

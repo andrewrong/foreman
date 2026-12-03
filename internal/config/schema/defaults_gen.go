@@ -77,6 +77,7 @@ var keyTable = []keyRow{
 	{"quiet_start", "notify.toml", "string", "unset", "CF-08", ""},
 	{"quiet_end", "notify.toml", "string", "unset", "CF-08", ""},
 	{"timezone", "notify.toml", "string", "unset", "CF-08", ""},
+	{"ask_remind_every", "notify.toml", "duration", "1h", "D-265", ""},
 	{"repo_path", "projects/<p>.toml", "path", "owner", "CF-01", ""},
 	{"github_repo", "projects/<p>.toml", "string", "owner", "CF-01", ""},
 	{"default_branch", "projects/<p>.toml", "string", "owner", "CF-01", ""},

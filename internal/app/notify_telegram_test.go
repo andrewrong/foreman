@@ -257,7 +257,7 @@ func TestTelegramTapAnswersAndClosesMessage(t *testing.T) {
 		t.Errorf("requirement hold = %q: the tap did not reach Transition", h)
 	}
 	e := r.api.edits[0]
-	if !strings.Contains(e["text"].(string), "Answered: terminate requirement") {
+	if !strings.Contains(e["text"].(string), "已回答：terminate requirement") {
 		t.Errorf("edited text %q", e["text"])
 	}
 	if kb := e["reply_markup"].(map[string]any)["inline_keyboard"].([]any); len(kb) != 0 {
@@ -293,7 +293,7 @@ func TestTelegramDoubleTap(t *testing.T) {
 	if got := r.answeredWith(); got != "drop" {
 		t.Fatalf("answer = %q: the second tap must not change it", got)
 	}
-	if !strings.Contains(r.api.edits[1]["text"].(string), "Already handled") {
+	if !strings.Contains(r.api.edits[1]["text"].(string), "已处理") {
 		t.Errorf("second edit %q", r.api.edits[1]["text"])
 	}
 }

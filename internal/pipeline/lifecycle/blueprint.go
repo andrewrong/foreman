@@ -484,6 +484,12 @@ func reasonText(ev blueprint.Event) string {
 	if sb.Len() == 0 {
 		sb.WriteString(firstNonEmpty(ev.Detail, ev.LogTail)) // a check failure carries its report in the log tail
 	}
+	if sb.Len() == 0 { // a gate failure has no Detail: the failing tests and the log tail are its output (D-265)
+		if len(ev.FailingTests) > 0 {
+			sb.WriteString("failing: " + strings.Join(ev.FailingTests, ", ") + "\n")
+		}
+		sb.WriteString(decide.TailLines(state.Redact(ev.LogTail)))
+	}
 	return decide.TruncRunes(state.Redact(strings.TrimSpace(sb.String())), 1500)
 }
 

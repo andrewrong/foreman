@@ -31,15 +31,29 @@ type Result struct {
 	Stale bool
 }
 
-// Summary is the line that replaces the buttons.
+// Summary is the line that replaces the buttons (owner-facing, so Chinese).
+// A tap on an older copy of an ask that was already answered gets a clear
+// no-op reply naming what was chosen (D-265).
 func (r Result) Summary() string {
 	if r.Stale {
 		if r.Ask.Answer != "" {
-			return fmt.Sprintf("Already handled: %s (%s)", r.Ask.label(r.Ask.Answer), r.Ask.Status)
+			return fmt.Sprintf("该询问已处理：%s（%s），本次点击无效", r.Ask.label(r.Ask.Answer), statusZh(r.Ask.Status))
 		}
-		return "Already handled: " + r.Ask.Status
+		return fmt.Sprintf("该询问已处理（%s），本次点击无效", statusZh(r.Ask.Status))
 	}
-	return "Answered: " + r.Ask.label(r.Option)
+	return "已回答：" + r.Ask.label(r.Option)
+}
+
+func statusZh(status string) string {
+	switch status {
+	case "answered":
+		return "已回答"
+	case "moot":
+		return "已失效"
+	case "expired":
+		return "已过期"
+	}
+	return status
 }
 
 // Answer applies option to ask askID. A tap on an ask that is no longer open

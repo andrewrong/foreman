@@ -70,6 +70,9 @@ func validateNotify(file string, n *Notify) []error {
 	if _, err := time.LoadLocation(n.Timezone); err != nil {
 		c.bad("timezone", "%q is not a time zone name", n.Timezone)
 	}
+	if n.AskRemindEvery.D() < 0 {
+		c.bad("ask_remind_every", "must not be negative (0 switches the reminders off)")
+	}
 	return c.errs
 }
 

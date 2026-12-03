@@ -29,6 +29,8 @@ tests:
 - {"name":"test:ask-counts-single-source","covers":["D-012","D-071","entities:entities"]}
 - {"name":"test:ask-format-validation","covers":["D-012"]}
 - {"name":"test:ask-owner-needs-category","covers":["D-134"]}
+- {"name":"test:ask-remind-config-default","covers":["D-265"]}
+- {"name":"test:ask-remind-config-live","covers":["D-265"]}
 - {"name":"test:ask-reminder-fires-once","covers":["D-153"]}
 - {"name":"test:ask-reminder-owner-only","covers":["D-157"]}
 - {"name":"test:author-run-has-result-check-hook","covers":["D-245"]}
@@ -37,6 +39,11 @@ tests:
 - {"name":"test:base-conflict-names-files","covers":["D-154"]}
 - {"name":"test:base-merged-into-step-head","covers":["D-154"]}
 - {"name":"test:blueprint-access-answer-takes-effect","covers":["D-230"]}
+- {"name":"test:blueprint-ask-reminder-fires","covers":["D-265"]}
+- {"name":"test:blueprint-ask-reminder-interval-is-live","covers":["D-265"]}
+- {"name":"test:blueprint-ask-reminder-stops-after-answer","covers":["D-265"]}
+- {"name":"test:blueprint-ask-reminder-stops-when-left-handed-off","covers":["D-265"]}
+- {"name":"test:blueprint-ask-reminder-survives-restart","covers":["D-265"]}
 - {"name":"test:blueprint-bad-result-finding-carries-raw-text","covers":["D-248"]}
 - {"name":"test:blueprint-bad-result-resumes-same-session","covers":["D-223"]}
 - {"name":"test:blueprint-bad-result-text-reaches-coder","covers":["D-248"]}
