@@ -33,6 +33,8 @@ tests:
 - {"name":"test:ask-format-validation","covers":["D-012"]}
 - {"name":"test:ask-remind-config-default","covers":["D-265"]}
 - {"name":"test:ask-remind-config-live","covers":["D-265"]}
+- {"name":"test:author-result-doc-has-test-plan","covers":["D-274"]}
+- {"name":"test:author-result-example-passes-validator","covers":["D-274"]}
 - {"name":"test:author-run-has-result-check-hook","covers":["D-245"]}
 - {"name":"test:backup-rotation","covers":["D-047"]}
 - {"name":"test:base-conflict-names-files","covers":["D-154"]}

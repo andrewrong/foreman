@@ -1748,3 +1748,10 @@ decisions:
     enforced_by: "test:session-resume-same-model-only；test:blueprint-resume-needs-same-model；test:claude-disables-advisor-tool-without-advisor"
     status: active
     # end D-273
+  - id: D-274
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 授权自我迭代；事因：optdesk 一次实测中首次 author 把 test_plan 条目的 item 写成 id，被 Stop 钩子拒绝，浪费一轮——author 的 context.md 的字段说明没有 test_plan，prompts/author.md 也没写 item 这个字段名）D-274 修改 D-245 ①：author 看到的 result.json 说明与校验器一致。① protocol-run.yaml PF-RESULT 新增字段 test_plan（role == author 且 status == ok 时必填，至少 1 项）：[]{item, tests: []{name, file, asserts}}，规则文字写明 item 是验收项 id 而不是 id、每个清单项都要有条目且不得有清单外条目、tests 至少一个、name（全计划不重复）file asserts 三项必填非空白，与 api.validateAuthor 一致；并新增 author_ok 示例。② resultgen 照常从 PF-RESULT 生成 resultdoc_gen.go（go generate，不手改），author 的 context.md 因此带 test_plan 说明与示例；test_plan 字段只出现在 author 的上下文里，coder 与 reviewer 的不含。③ prompts/author.md 写出条目结构与 item 字段名，并指向 context.md 的示例。④ 文档示例由真实校验器 api.ValidateResult 校验，文档与校验器不会漂移。⑤ 未覆盖：真实 author 会话是否照示例写。"
+    amends: D-245
+    enforced_by: "test:author-result-doc-has-test-plan；test:author-result-example-passes-validator"
+    status: active
+    # end D-274
