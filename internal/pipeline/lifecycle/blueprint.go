@@ -252,6 +252,10 @@ func askFor(m blueprint.Machine, detail string) holdAsk {
 		return holdAsk{h: "H7", what: fmt.Sprintf("运行环境受阻（第 %d/%d 次）：coder 报告环境问题而不是代码问题，不算修复轮。命令与错误：%s", m.Counters["env_blocks"], blueprint.Cap("env_blocks"), firstNonEmpty(detail, "（coder 未附说明）")),
 			changes: "环境修好后选继续，同一会话接着做；选放弃则需求结束",
 			options: []map[string]string{opt("resume", "环境已修好，继续", "同一会话接着做"), drop}, recommended: "resume"}
+	case "guardrail": // D-039: the diff touches a path only the owner may approve (H6)
+		return holdAsk{h: "H6", what: fmt.Sprintf("改动触及护栏路径，合并前需要你批准：%s", firstNonEmpty(detail, "（未记录命中的路径）")),
+			changes: "选批准则按当前分支 head 合并，之后分支 head 变了会再次询问；选放弃则需求结束",
+			options: []map[string]string{opt("grant", "批准合并", "按当前分支 head 放行"), drop}, recommended: "grant"}
 	case "turns":
 		return holdAsk{h: "H5", what: fmt.Sprintf("coder 已用 %d 回合，达到上限 %d；修复轮 %d/%d，累计费用 $%.2f。", m.Turns, m.TurnCeiling, m.RepairRounds, blueprint.RepairCap, m.CostTotal()),
 			changes: fmt.Sprintf("选继续再放 %d 回合；选放弃则需求结束（需求偏大时可放弃后拆分重提）", blueprint.TurnCeilingMin),
