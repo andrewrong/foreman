@@ -580,6 +580,10 @@ tests:
 - {"name":"test:sessions-keep-only-latest-transcript","covers":["D-233","D-247"]}
 - {"name":"test:sessions-restore-under-new-work-dir-and-lost-resume","covers":["D-232"]}
 - {"name":"test:ship-config-defaults","covers":["D-267"]}
+- {"name":"test:ship-lock","covers":["D-267"]}
+- {"name":"test:ship-merge-conflict-files","covers":["D-267"]}
+- {"name":"test:ship-push-lease","covers":["D-267"]}
+- {"name":"test:ship-record-latest","covers":["D-267"]}
 - {"name":"test:silent-limit-follows-pending-bash-timeout","covers":["D-141"]}
 - {"name":"test:silent-session-is-ended","covers":["D-141"]}
 - {"name":"test:single-step-for-every-size","covers":["D-220"]}
