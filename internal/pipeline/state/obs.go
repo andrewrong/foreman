@@ -23,10 +23,3 @@ func (e *Engine) logAccepted(r model.Requirement, steps int) {
 			"size", string(r.Size), "source", r.Source, "steps", steps)
 	}
 }
-
-func cutText(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n]
-}
