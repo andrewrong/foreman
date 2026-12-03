@@ -1,8 +1,7 @@
 package app
 
 import (
-	"context"
-	"database/sql"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/clock"
@@ -12,7 +11,8 @@ import (
 // created on first use during wiring, before any goroutine runs.
 func (a *App) lifecycleOf(clk clock.Clock) *server.Life {
 	if a.life == nil {
-		a.life = server.NewLife(clk, a.runningRuns)
+		a.drain.clk = clk
+		a.life = server.NewLife(clk, a.drainWaiting)
 	}
 	return a.life
 }
@@ -25,28 +25,19 @@ func (a *App) holdSessions(cfg Config) func() bool {
 	return func() bool { return a.breaker.Halted() || life.Draining() }
 }
 
-// LifecycleHooks is the daemon's answer to keeper's service protocol.
+// LifecycleHooks is the daemon's answer to keeper's service protocol. Drain
+// and Resume also mark the start and end of the drain grace (D-255).
 func (a *App) LifecycleHooks(clk clock.Clock) *server.LifecycleHooks {
-	return a.lifecycleOf(clk).Hooks()
-}
-
-// runningRuns lists the Runs that are executing, "<role> run <id>".
-func (a *App) runningRuns(ctx context.Context) ([]string, error) {
-	var out []string
-	err := a.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT role || ' run ' || id FROM runs WHERE status IN ('running', 'killing') ORDER BY id LIMIT 50`)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var s string
-			if err := rows.Scan(&s); err != nil {
-				return err
-			}
-			out = append(out, s)
-		}
-		return rows.Err()
-	})
-	return out, err
+	life := a.lifecycleOf(clk)
+	h := life.Hooks()
+	drain, resume := h.Drain, h.Resume
+	h.Drain = func(ttl time.Duration) {
+		a.drain.begin(life.Draining())
+		drain(ttl)
+	}
+	h.Resume = func() {
+		a.drain.end()
+		resume()
+	}
+	return h
 }

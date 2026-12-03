@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"github.com/andrewrong/foreman/internal/app/stages"
@@ -184,17 +183,9 @@ func TestSchedulerStartsNothingWhileDraining(t *testing.T) {
 		t.Fatalf("a drained daemon with nothing running: %+v (a pending Run is not waited for)", st)
 	}
 
-	run := func(status string) {
-		t.Helper()
-		err := r.stores.Work.Write(context.Background(), func(tx *sql.Tx) error {
-			_, err := tx.Exec(`INSERT OR REPLACE INTO runs (id, req_id, role, status, spec_version, dir, config_rev, started_at, pid, pid_start)
-				VALUES ('r9', 'R-a-1', 'coder', ?, 1, 'd', 1, '2026-01-01T00:00:00.000000000Z', 4242, 'x')`, status)
-			return err
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
+	dir := t.TempDir()
+	pid, start, _ := liveSession(t, dir) // D-255: only a Run whose process exists is waited for
+	run := func(status string) { t.Helper(); r.putRun("r9", "coder", status, dir, pid, start) }
 	run("running")
 	if st := hooks.State(); st.Ready || len(st.WaitingOn) != 1 || !strings.Contains(st.WaitingOn[0], "r9") {
 		t.Fatalf("a running Run must be waited for and named: %+v", st)

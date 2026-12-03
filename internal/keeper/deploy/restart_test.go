@@ -61,25 +61,25 @@ func TestRestartDrainsThenRestartsSameVersion(t *testing.T) {
 	}
 }
 
-// test:restart-gives-up-at-drain-deadline (D-161): a service that never gets
-// ready is left running untouched at the drain deadline, resumed, and the
-// owner is told; an unhealthy restart is reported and the service resumed.
-func TestRestartGivesUpAtDrainDeadline(t *testing.T) {
+// test:restart-switches-at-drain-deadline (D-255, D-161): a service that never
+// gets ready is restarted anyway at the drain deadline, resumed, and the owner
+// is told; an unhealthy restart is reported and the service resumed.
+func TestRestartSwitchesAtDrainDeadline(t *testing.T) {
 	t.Parallel()
 	r, s, svc, _ := drainRig(t)
 	pid0, _ := r.sup.Running(s.Name)
 	r.dep.Wait = func(_ context.Context, d time.Duration) error { r.clk.Advance(d); return nil }
 	res := r.dep.Restart(context.Background(), s)
-	if res.Result != ResultFailed {
+	if res.Result != ResultOK {
 		t.Fatalf("result %+v", res)
 	}
-	if pid, up := r.sup.Running(s.Name); !up || pid != pid0 {
-		t.Fatalf("a restart that gave up must leave the process alone (up %v, pid %d, was %d)", up, pid, pid0)
+	if pid, up := r.sup.Running(s.Name); !up || pid == pid0 {
+		t.Fatalf("a restart at the deadline must replace the process (up %v, pid %d, was %d)", up, pid, pid0)
 	}
 	if _, resumes, draining := svc.counts(); resumes != 1 || draining {
 		t.Fatalf("resumes %d draining %v", resumes, draining)
 	}
-	if n := r.notices(); !strings.Contains(n, "放弃") {
+	if n := r.notices(); !strings.Contains(n, "强制切换") {
 		t.Fatalf("owner notice: %q", n)
 	}
 

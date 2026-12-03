@@ -2,7 +2,6 @@ package deploy
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -11,15 +10,14 @@ import (
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
 
-// DrainMax is how long keeper lets a service drain before it gives up the
-// deploy (keeper.yaml deploy.drain.max, D-140).
-const DrainMax = 2 * time.Hour
+// DrainMax is how long keeper lets a service drain before it switches anyway
+// (keeper.yaml deploy.drain.max, D-255). A current service ends its own drain
+// after a grace of 10 minutes; this is the bound for one that does not.
+const DrainMax = 20 * time.Minute
 
 // drainSlack is added to DrainMax for the ttl keeper asks a service to hold
 // its drain for: the service lifts it itself if keeper never comes back.
 const drainSlack = 15 * time.Minute
-
-var errDrainTimeout = errors.New("drain deadline passed")
 
 // DrainState is the answer of GET <lifecycle>/drain (keeper.yaml lifecycle).
 // Draining false means the service is not draining (it may have restarted and
@@ -81,8 +79,9 @@ func (d *Deployer) finalWait(ctx context.Context, s *services.Service, drained *
 		case err == nil && !st.Draining:
 			_ = drain() // the service lost the drain (it restarted): ask again, never take it for ready
 		}
-		if !d.Clock.Now().Before(dl) {
-			return errDrainTimeout
+		if !d.Clock.Now().Before(dl) { // D-255: never give up the switch; a stopped Run is picked up again by the new version
+			d.notify("服务 %s 排空超过 %s 仍有任务未结束，强制切换到新版本；被中断的任务由新版本接手", s.Name, DrainMax)
+			return nil
 		}
 		why := "等服务排空"
 		if len(st.WaitingOn) > 0 {
