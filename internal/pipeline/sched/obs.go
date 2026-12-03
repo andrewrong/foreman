@@ -57,7 +57,7 @@ func (s *Scheduler) logRunEnd(runID string, ev model.Event) {
 	outcome := lifecycle.OutcomeOf(ev.Name)
 	args := append(a.args(), "outcome", outcome, "event", ev.Name, "detail", ev.Detail)
 	level := slog.LevelInfo
-	if outcome != "ok" {
+	if outcome != "ok" && outcome != "review_changes" { // D-257: the reviewer asking for changes is normal flow
 		level = slog.LevelWarn
 		if ev.Note != "" { // D-200: a failed session's output tail is in the log line too
 			args = append(args, "note", recover.Redact(ev.Note))

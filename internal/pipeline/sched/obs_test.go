@@ -35,7 +35,7 @@ func TestTransitionLogsRunAttributes(t *testing.T) {
 	if _, err := s.apply(ctx, "R-p-1/S1", state.Event{Name: model.EventRunOK, Detail: "why"}); err != nil {
 		t.Fatal(err)
 	}
-	s.logRunEnd("u1", model.Event{Name: model.EventInfra, Detail: "boom"})
+	s.logRunEnd("u1", model.Event{Name: model.EventReviewChanges, Detail: "boom"})
 
 	var transition, runEnd map[string]any
 	for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
@@ -55,7 +55,7 @@ func TestTransitionLogsRunAttributes(t *testing.T) {
 			t.Errorf("transition record %s = %v, want %s (record %v)", k, transition[k], want, transition)
 		}
 	}
-	if runEnd["outcome"] != "infra" || runEnd["detail"] != "boom" || runEnd["run"] != "u1" || runEnd["req"] != "R-p-1" {
+	if runEnd["outcome"] != "review_changes" || runEnd["level"] != "INFO" || runEnd["detail"] != "boom" || runEnd["run"] != "u1" || runEnd["req"] != "R-p-1" {
 		t.Errorf("run end record = %v", runEnd)
 	}
 }
