@@ -392,9 +392,11 @@ func (c Check) PlanFinish(ctx context.Context, _ ctxmd.Env, job sched.SessionJob
 	if ev.Name != model.EventRunOK {
 		return ev, nil
 	}
-	return stagecheck.PlanGate(ctx, c.runEnv(), stagecheck.PlanRequest{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo,
+	gate, err := stagecheck.PlanGate(ctx, c.runEnv(), stagecheck.PlanRequest{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo,
 		SessionBranch: job.SessionBranch, RunDir: job.RunDir, Acceptance: accItems(job.Executable),
 		Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override})
+	gate.Usage = ev.Usage // the verdict is the gate's, the tokens and cost are the author session's
+	return gate, err
 }
 
 func (c Check) l0Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {
