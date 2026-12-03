@@ -3,8 +3,10 @@ package sched
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
@@ -136,13 +138,39 @@ func (s *Scheduler) pauseOnQuota(ctx context.Context, job SessionJob) (bool, err
 	if w.QuotaHit != nil {
 		w.QuotaHit(ctx, resetAt)
 	}
+	why := quotaSummary(job.RunDir, resetAt)
 	if err := recover.PrepareQuotaPause(s.d.Procs, job.RunDir); err != nil {
 		return false, err
 	}
 	s.forgetSilent(job.RunID)
 	s.noteCause("", job.StepID, "pause", "quota")
-	s.logf("run %s of %s hit the model usage limit: dispatch is paused, the Run starts again after the reset", job.RunID, job.StepID)
+	s.logf("run %s of %s hit the model usage limit (%s): dispatch is paused, the Run starts again after the reset", job.RunID, job.StepID, why)
+	// D-277: the Run stays open, but its note says why it waits.
+	if err := s.d.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE runs SET note = ? WHERE id = ?`, "quota: "+why, job.RunID)
+		return err
+	}); err != nil {
+		return false, err
+	}
 	return true, s.setRunStatus(ctx, job.RunID, "running", "pending")
+}
+
+// quotaSummary is the CLI's last output line (redacted, at most 500 bytes) and
+// the reset time when it has one: the reason a quota pause records (D-277).
+func quotaSummary(runDir string, resetAt time.Time) string {
+	tail, _, _ := model.SessionTail(runDir)
+	last := tail
+	if i := strings.LastIndex(tail, "\n"); i >= 0 {
+		last = tail[i+1:]
+	}
+	last = recover.Redact(strings.TrimSpace(last))
+	if len(last) > 500 {
+		last = strings.ToValidUTF8(last[:500], "")
+	}
+	if !resetAt.IsZero() {
+		last += " | reset at " + resetAt.UTC().Format(time.RFC3339)
+	}
+	return last
 }
 
 // runFailed tells Watch.Failed about a Run that failed. The signature is the

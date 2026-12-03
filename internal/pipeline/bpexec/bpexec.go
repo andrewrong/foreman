@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -60,6 +61,48 @@ type Exec struct {
 	// Sessions keeps coder transcripts so the same session line resumes
 	// (D-230); nil starts every coder run fresh.
 	Sessions *Sessions
+	// Log gets one line when a run ends as infra, with its reason (D-277); nil
+	// logs nothing.
+	Log *slog.Logger
+}
+
+// logRunEnd logs the end of an infra run with its kind and the reason kept in
+// its note.
+func (e *Exec) logRunEnd(reqID, runID, role string, ev model.Event, kind, note string) {
+	if e.Log == nil || lifecycle.OutcomeOf(ev.Name) != "infra" {
+		return
+	}
+	e.Log.Warn("run end: "+runID+" infra", "req", reqID, "run", runID, "role", role, "outcome", "infra", "kind", kind, "event", ev.Name, "note", note)
+}
+
+// endWithoutEvent ends an infra run that the machine is not told about: the
+// requirement stays in its state, nothing counts, and the next tick opens a
+// fresh run (a lost transcript, D-277).
+func (e *Exec) endWithoutEvent(ctx context.Context, id, runID, role string, ev model.Event) error {
+	kind := lifecycle.InfraTranscriptLost
+	note := lifecycle.InfraNote(ev, kind)
+	if err := e.DB.Write(ctx, func(tx *sql.Tx) error {
+		return e.endRun(ctx, tx, id, runID, role, "infra", note, ev.Usage)
+	}); err != nil {
+		return err
+	}
+	e.logRunEnd(id, runID, role, ev, kind, note)
+	return errors.Join(e.Host.Finished(runID, "infra"), e.Host.Release(ctx, id))
+}
+
+// endRun is the part of a run's end that every path shares: the run row (status,
+// outcome, usage, note) and the cost booked to the requirement.
+func (e *Exec) endRun(ctx context.Context, tx *sql.Tx, id, runID, role, outcome, note string, u model.Usage) error {
+	usage, err := rows.UsageJSON(u)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'ended', ended_at = ?, outcome = ?, usage = ?, note = ?, reserved = '[]'
+		WHERE id = ? AND status IN ('pending', 'running')`,
+		e.Clock.Now().UTC().Format(rows.TimeLayout), outcome, usage, nullIf(note), runID); err != nil {
+		return err
+	}
+	return fx.AddCost(ctx, tx, id, role, u.CostUSD)
 }
 
 // roleOf is the run role of a machine state that has one.
@@ -199,7 +242,12 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 		// The harness could not find the transcript: forget it so the next run
 		// starts fresh. This is the environment's fault, not a bad result.
 		e.Sessions.Forget(id, session, e.Host.Model(role))
-		ev = &model.Event{Name: model.EventInfra, Detail: "resume failed: no conversation found", Note: "resume failed: no conversation found"}
+		why := "resume failed: no conversation found"
+		var usage model.Usage
+		if ev != nil {
+			usage = ev.Usage
+		}
+		return true, e.endWithoutEvent(ctx, id, runID, role, model.Event{Name: model.EventInfra, Detail: why, Note: why, Usage: usage})
 	} else if modelRun {
 		if cerr := e.Sessions.Capture(dir, id, session, e.Host.Model(role)); cerr != nil {
 			return false, cerr
@@ -295,7 +343,7 @@ func (e *Exec) handlerError(ctx context.Context, id, runID, role, state string, 
 	if n < errorsToInfra {
 		return false, nil // retried next Tick
 	}
-	return e.finish(ctx, id, runID, role, state, model.Event{Name: model.EventInfra, Detail: herr.Error(), Note: herr.Error()})
+	return e.finish(ctx, id, runID, role, state, model.Event{Name: model.EventInfra, Detail: herr.Error(), Note: "handler error (" + strconv.Itoa(n) + " in a row): " + herr.Error()})
 }
 
 // finish applies the stage's event and, in the same transaction, ends the run
@@ -305,17 +353,16 @@ func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev mod
 	if !ok {
 		return false, nil
 	}
-	usage, err := rows.UsageJSON(ev.Usage)
-	if err != nil {
-		return true, err
-	}
 	// The transition, the end of the run, its cost and the merged pull request
 	// are one transaction: a crash leaves either all of it or none, so a run
 	// is never replayed against a state that already moved on (D-229 3, D-233).
+	outcome := lifecycle.OutcomeOf(ev.Name)
+	note, kind := lifecycle.RunNote(ev), ""
+	if outcome == "infra" { // D-277: an infra run always says why; out of turns is not a crash (D-251)
+		kind, note = lifecycle.InfraRecord(ev, bev.Name == "max_turns")
+	}
 	book := func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'ended', ended_at = ?, outcome = ?, usage = ?, reserved = '[]'
-			WHERE id = ? AND status IN ('pending', 'running')`,
-			e.Clock.Now().UTC().Format(rows.TimeLayout), lifecycle.OutcomeOf(ev.Name), usage, runID); err != nil {
+		if err := e.endRun(ctx, tx, id, runID, role, outcome, note, ev.Usage); err != nil {
 			return err
 		}
 		if ev.Name == model.EventMerged { // what a prerequisite's merged state reads
@@ -330,7 +377,7 @@ func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev mod
 				return err
 			}
 		}
-		return fx.AddCost(ctx, tx, id, role, ev.Usage.CostUSD)
+		return nil
 	}
 	if _, err := e.Life.ApplyWith(ctx, id, bev, book); errors.Is(err, blueprint.ErrInvalid) && bev.Name == "coder_ok" {
 		// B20: failed L0 commands the result's waiver does not cover are a bad result.
@@ -340,6 +387,7 @@ func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev mod
 	} else if err != nil {
 		return true, err
 	}
+	e.logRunEnd(id, runID, role, ev, kind, note)
 	return true, errors.Join(e.Host.Finished(runID, lifecycle.OutcomeOf(ev.Name)), e.Host.Release(ctx, id))
 }
 
