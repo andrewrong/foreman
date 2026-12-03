@@ -36,12 +36,12 @@ type command func(args []string, stdout, stderr io.Writer) int
 // leak table test (privguard P5) requires an entry for each name.
 func commands() map[string]command {
 	return map[string]command{"version": runVersion, "daemon": runDaemon, "status": runStatus,
-		"resume": runResume, "cancel": runCancel, "resume-all": runResumeAll, "req": runReq, "onboard": runOnboard,
+		"resume": runResume, "continue": runResume, "cancel": runCancel, "resume-all": runResumeAll, "req": runReq, "onboard": runOnboard,
 		"keeper": runKeeper, "deploy": runDeploy, "restart": runRestart, "stop": runStop, "start": runStart, "result": runResult, "runs": runRuns, "l0": runL0,
 		"verify": runVerify, "hook": runHook}
 }
 
-const usage = "usage: foreman version | daemon | status | resume <req> | cancel <req> | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | keeper | deploy <service> [commit] | restart [service] | stop <service> | start <service> | result check <result.json> | runs waste [--since 24h] | runs time <req> | verify [--full] [--plan] | hook pre-commit"
+const usage = "usage: foreman version | daemon | status | resume <req> | continue <req> | cancel <req> | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | keeper | deploy <service> [commit] | restart [service] | stop <service> | start <service> | result check <result.json> | runs waste [--since 24h] | runs time <req> | verify [--full] [--plan] | hook pre-commit"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
@@ -245,7 +245,7 @@ func runOnboard(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// runResume and runCancel answer the held requirement's ask through the
+// runResume (also `foreman continue`, for a requirement handed off to the owner) and runCancel answer the held requirement's ask through the
 // daemon's socket (D-110 3); they refuse when no daemon answers.
 func runResume(args []string, stdout, stderr io.Writer) int {
 	return runReqCommand("resume", client.Resume, args, stdout, stderr)

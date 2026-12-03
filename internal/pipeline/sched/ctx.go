@@ -60,7 +60,7 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 		return in, err
 	}
 	err = s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT COALESCE(guidance, '') FROM steps WHERE id = ?`, st.ID).Scan(&in.Guidance)
+		return tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT guidance FROM steps WHERE id = ?), '')`, st.ID).Scan(&in.Guidance)
 	})
 	return in, err
 }

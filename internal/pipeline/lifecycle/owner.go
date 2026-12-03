@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/spec/validate"
 )
@@ -93,7 +92,7 @@ func (dr *Drafts) IntakeNew(ctx context.Context, project string) (string, error)
 	}
 	req := model.Requirement{ID: id, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, SpecVersion: 1,
 		Branch: "foreman/" + id, Hold: model.HoldNone, Status: model.StatusDraft, Size: model.SizeS}
-	if err := state.InsertRequirement(ctx, dr.d.DB, req); err != nil {
+	if err := dr.d.Engine.InsertDraft(ctx, dr.d.DB, req); err != nil {
 		return "", err
 	}
 	err = dr.d.DB.Write(ctx, func(tx *sql.Tx) error {

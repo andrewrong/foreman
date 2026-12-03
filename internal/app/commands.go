@@ -60,8 +60,8 @@ func (a *App) Resume(ctx context.Context, req string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if o == nil {
-		return a.resumeBackoff(ctx, req)
+	if o == nil { // a handed-off blueprint requirement continues; any other retries its backoff
+		return a.Sched.Drafts().Blueprint().ContinueOr(ctx, req, a.resumeBackoff)
 	}
 	if !slices.ContainsFunc(o.options, func(x ask.Option) bool { return x.ID == "resume" }) {
 		return "", fmt.Errorf("%s 的询问 %s 没有 resume 选项，需由 owner 回答", req, o.id)

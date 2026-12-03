@@ -82,7 +82,7 @@ func afterDroppedAsk(reqID, prereq string) *state.AskContent {
 func (s *Scheduler) startDeferredPlans(ctx context.Context) (bool, error) {
 	var ids []string
 	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id FROM requirements r WHERE status = 'submitted' AND hold = 'none'
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM requirements r WHERE status = 'submitted' AND hold = 'none' AND flow = 'legacy'
 			AND COALESCE(dropped_reason, '') = '' AND pending_run = 'none'
 			AND NOT EXISTS (SELECT 1 FROM steps WHERE req_id = r.id)
 			AND NOT EXISTS (SELECT 1 FROM runs WHERE req_id = r.id AND role = 'planner') ORDER BY id`)

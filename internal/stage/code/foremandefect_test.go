@@ -26,3 +26,12 @@ func TestCoderForemanDefectBecomesAnEvent(t *testing.T) {
 		t.Errorf("note %q", ev.Note)
 	}
 }
+
+// D-223 2: a coder result with status env_blocked is the coder_env_blocked
+// event carrying the coder's note; it is not a bad_result.
+func TestCoderEnvBlockedBecomesAnEvent(t *testing.T) {
+	ev := EventOf(ctxmd.Result{Parsed: &api.Result{Status: "env_blocked", Note: "go test: operation not permitted"}})
+	if ev.Name != model.EventCoderEnvBlocked || ev.Detail != "go test: operation not permitted" {
+		t.Fatalf("event %s (%s)", ev.Name, ev.Detail)
+	}
+}

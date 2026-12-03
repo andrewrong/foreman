@@ -1,0 +1,141 @@
+package e2e
+
+import (
+	"context"
+	"database/sql"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/app"
+	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/spec/model"
+)
+
+// TestBlueprintSingleSessionToMerge runs one blueprint requirement from the drafted
+// state to a merged pull request with the real wiring: Tick -> bpexec -> the
+// scripted coder, the real L0 check, the scripted reviewer, the fake GitHub's
+// CI and merge. Nothing here is a step: the requirement has none.
+func TestBlueprintSingleSessionToMerge(t *testing.T) {
+	t.Parallel()
+	f, a, clk := blueprintWorld(t)
+	ctx := context.Background()
+	insertBlueprintReq(t, a)
+	driveBlueprint(t, a, clk, 120, "done")
+	var roles string
+	Query(t, a, `SELECT group_concat(role, ' ') FROM (SELECT role FROM runs WHERE req_id = 'R-m1' AND status = 'ended' AND step_id IS NULL ORDER BY length(id), id)`, &roles)
+	if roles != "coder check reviewer ci_watch merge" {
+		t.Errorf("ended runs %q, want coder check reviewer ci_watch merge", roles)
+	}
+	var prState string
+	var n int
+	Query(t, a, `SELECT state, number FROM pull_requests WHERE req_id = 'R-m1'`, &prState, &n)
+	if prState != "merged" || n != 7 {
+		t.Errorf("pull request: state %s number %d, want merged 7", prState, n)
+	}
+	if commits, _ := f.Git.Line(ctx, f.Remote, "rev-list", "--count", "refs/heads/main..refs/heads/foreman/"+ReqID); strings.TrimSpace(commits) != "1" {
+		t.Errorf("requirement branch has %s commits beyond main, want 1", commits)
+	}
+}
+
+// TestBlueprintHoldAnswered: a requirement whose cost is already over its cap
+// holds at dispatch and asks the owner; the owner's raise (through the real
+// answer path) lets it run on to merged. A hold left alone is reminded once
+// after 4h and keeps waiting.
+func TestBlueprintHoldAnswered(t *testing.T) {
+	t.Parallel()
+	_, a, clk := blueprintWorld(t)
+	ctx := context.Background()
+	insertBlueprintReq(t, a)
+	sqlExec(t, a, `UPDATE requirements SET bp = json_object('state', 'drafted', 'cost_cap', 5, 'turn_ceiling', 100, 'cost_by_role', json_object('coder', 5.5))`)
+	driveBlueprint(t, a, clk, 10, "hold_cost")
+	var ask string
+	Query(t, a, `SELECT id FROM asks WHERE req_id = 'R-m1' AND status = 'open'`, &ask)
+	clk.Advance(5 * time.Hour)
+	driveBlueprint(t, a, clk, 3, "hold_cost")
+	var reminders int
+	Query(t, a, `SELECT count(*) FROM notify_queue WHERE kind = 'remind' AND req_id = 'R-m1'`, &reminders)
+	if reminders != 1 {
+		t.Fatalf("%d reminders after the hold passed 4h, want 1", reminders)
+	}
+	clk.Advance(5 * time.Hour)
+	driveBlueprint(t, a, clk, 3, "hold_cost")
+	Query(t, a, `SELECT count(*) FROM notify_queue WHERE kind = 'remind' AND req_id = 'R-m1'`, &reminders)
+	if reminders != 1 {
+		t.Fatalf("%d reminders after a second 4h, want still 1", reminders)
+	}
+	if err := a.Sched.Drafts().Blueprint().OwnerAnswer(ctx, ReqID, ask, "raise"); err != nil {
+		t.Fatal(err)
+	}
+	driveBlueprint(t, a, clk, 120, "done")
+}
+
+// TestBlueprintWaitsForPredecessor: a requirement behind an unmerged
+// prerequisite waits (B04) and goes on once the prerequisite merges (B10).
+func TestBlueprintWaitsForPredecessor(t *testing.T) {
+	t.Parallel()
+	_, a, clk := blueprintWorld(t)
+	insertBlueprintReq(t, a)
+	sqlExec(t, a, `UPDATE requirements SET after = '[{"req":"R-prior"}]'`)
+	driveBlueprint(t, a, clk, 6, "waiting")
+	prior := model.Requirement{ID: "R-prior", Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowLegacy,
+		SpecVersion: 1, Branch: "foreman/R-prior", Hold: model.HoldParked, Status: model.StatusSubmitted, Size: model.SizeS,
+		Spec: model.Spec{Title: "prior", Goal: "prior"}}
+	if err := state.InsertRequirement(context.Background(), a.Stores.Work, prior); err != nil {
+		t.Fatal(err)
+	}
+	sqlExec(t, a, `INSERT INTO pull_requests (req_id, number, head_branch, state) VALUES ('R-prior', 1, 'foreman/R-prior', 'merged')`)
+	driveBlueprint(t, a, clk, 120, "done")
+}
+
+func blueprintWorld(t *testing.T) (*Fixture, *app.App, *clock.Fake) {
+	f := NewFixture(t)
+	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
+	_, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
+	a, err := app.Compose(context.Background(), f.Config(clk, ghURL, func(string, state.Event, state.Outcome) {}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.Close() })
+	return f, a, clk
+}
+
+// driveBlueprint ticks until R-m1's machine is in want.
+func driveBlueprint(t *testing.T, a *app.App, clk *clock.Fake, max int, want string) {
+	t.Helper()
+	var st string
+	for tick := 1; tick <= max && st != want; tick++ {
+		clk.Advance(5 * time.Second)
+		if _, err := a.Sched.Tick(context.Background()); err != nil {
+			t.Fatalf("tick %d: %v", tick, err)
+		}
+		a.Sched.WaitSessions()
+		Query(t, a, `SELECT COALESCE(json_extract(bp, '$.state'), 'drafted') FROM requirements WHERE id = 'R-m1'`, &st)
+	}
+	if st != want {
+		t.Fatalf("blueprint state %q after %d ticks, want %s", st, max, want)
+	}
+}
+
+func insertBlueprintReq(t *testing.T, a *app.App) {
+	ctx := context.Background()
+	req := model.Requirement{ID: ReqID, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint,
+		SpecVersion: 1, Branch: "foreman/" + ReqID, Hold: model.HoldNone, Status: model.StatusDraft, Size: model.SizeS,
+		Spec: model.Spec{Title: "add Sum", Goal: "Sum adds two ints", Change: []string{"sum.go"},
+			Outcome: []model.Acceptance{{ID: "A1", EARS: "When Sum(1,2) is called the system shall return 3",
+				Verify: model.VerifyTest, VerifyDetail: "go test ./...", SandboxOK: true}}}}
+	if err := state.InsertRequirement(ctx, a.Stores.Work, req); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func sqlExec(t *testing.T, a *app.App, q string) {
+	t.Helper()
+	err := a.Stores.Work.Write(context.Background(), func(tx *sql.Tx) error { _, err := tx.Exec(q); return err })
+	if err != nil {
+		t.Fatalf("%s: %v", q, err)
+	}
+}

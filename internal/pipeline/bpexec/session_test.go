@@ -1,0 +1,163 @@
+package bpexec
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func writeFile(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A run's transcript is kept outside its directory under the foreman session,
+// restored into the next run's home with the harness id in resume_session, a
+// session that was never captured is a fresh start, and merged requirements'
+// sessions are swept (D-230).
+func TestSessionsCaptureRestoreSweep(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	s := &Sessions{Dir: filepath.Join(root, "store")}
+	run1, run2 := filepath.Join(root, "run1"), filepath.Join(root, "run2")
+	writeFile(t, filepath.Join(run1, "stdout.log"), `{"type":"system","subtype":"init","session_id":"abc-123"}`+"\n")
+	writeFile(t, filepath.Join(run1, "home", ".claude", "projects", "proj-x", "abc-123.jsonl"), "transcript\n")
+
+	if ok, err := s.Restore(run2, "R-1", "R-1-s1", ""); ok || err != nil {
+		t.Fatalf("restore before any capture: %v %v, want a fresh start", ok, err)
+	}
+	if err := s.Capture(run1, "R-1", "R-1-s1"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(run2, resumeFile), "stale")
+	if ok, err := s.Restore(run2, "R-1", "R-1-s2", ""); ok || err != nil {
+		t.Fatalf("another session restored: %v %v", ok, err)
+	}
+	if _, err := os.Stat(filepath.Join(run2, resumeFile)); err == nil {
+		t.Error("a stale resume_session survived a fresh start")
+	}
+	ok, err := s.Restore(run2, "R-1", "R-1-s1", "")
+	if err != nil || !ok {
+		t.Fatalf("restore: %v %v", ok, err)
+	}
+	if id, _ := os.ReadFile(filepath.Join(run2, resumeFile)); strings.TrimSpace(string(id)) != "abc-123" {
+		t.Errorf("resume_session %q", id)
+	}
+	if body, _ := os.ReadFile(filepath.Join(run2, "home", ".claude", "projects", "proj-x", "abc-123.jsonl")); string(body) != "transcript\n" {
+		t.Errorf("restored transcript %q", body)
+	}
+	var nilStore *Sessions
+	if ok, err := nilStore.Restore(run2, "R-1", "R-1-s1", ""); ok || err != nil || nilStore.Capture(run1, "R-1", "R-1-s1") != nil {
+		t.Error("a nil store must do nothing")
+	}
+	if err := s.Sweep(func(id string) bool { return id != "R-1" }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(s.Dir, "R-1")); err == nil {
+		t.Error("the merged requirement's sessions were not swept")
+	}
+}
+
+// The waiver of a coder result is matched to the failed L0 commands the way
+// the result check names them; a passing or unavailable L0 state fails nothing.
+func TestL0FactsWaiver(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "l0-check.state"), `{"pass":false,"failed":["go vet","golangci-lint"]}`)
+	writeFile(t, filepath.Join(dir, "result.json"), `{"l0_waiver":"Go Vet trips on generated code"}`)
+	failed, w := l0Facts(dir)
+	if len(failed) != 2 || w == nil || len(w.Commands) != 1 || w.Commands[0] != "go vet" || w.Reason == "" {
+		t.Fatalf("failed %v waiver %+v", failed, w)
+	}
+	writeFile(t, filepath.Join(dir, "l0-check.state"), `{"pass":false,"unavailable":"no foreman","failed":["go vet"]}`)
+	if failed, _ := l0Facts(dir); len(failed) != 0 {
+		t.Errorf("an unavailable L0 reported failures %v", failed)
+	}
+}
+
+// claude finds a transcript by the encoded working directory: a restored one
+// goes under the new directory's name, whatever it was captured under, and a
+// run that was resumed and lost its conversation is told apart from other failures.
+func TestSessionsRestoreUnderNewWorkDirAndLostResume(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	run1, run2 := filepath.Join(root, "run1"), filepath.Join(root, "run2")
+	proj := filepath.Join(run1, "home", ".claude", "projects", "old-dir")
+	if err := os.MkdirAll(proj, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(proj, "abc-123.jsonl"), []byte("transcript\n"), 0o600)
+	os.WriteFile(filepath.Join(run1, "stdout.log"), []byte(`{"type":"system","subtype":"init","session_id":"abc-123"}`+"\n"), 0o600)
+	s := &Sessions{Dir: filepath.Join(root, "store")}
+	if err := s.Capture(run1, "R-1", "R-1-s1"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.Restore(run2, "R-1", "R-1-s1", "/data/sessions/R-1.x"); !ok || err != nil {
+		t.Fatalf("restore: %v %v", ok, err)
+	}
+	if _, err := os.Stat(filepath.Join(run2, "home", ".claude", "projects", "-data-sessions-R-1-x", "abc-123.jsonl")); err != nil {
+		t.Errorf("transcript not under the encoded new directory: %v", err)
+	}
+	if resumeLost(run2) {
+		t.Error("a run without output was judged lost")
+	}
+	os.WriteFile(filepath.Join(run2, "stderr.log"), []byte("No conversation found with session ID: abc-123\n"), 0o600)
+	if !resumeLost(run2) {
+		t.Error("a resumed run that lost its conversation was not recognised")
+	}
+	s.Forget("R-1", "R-1-s1")
+	if ok, _ := s.Restore(filepath.Join(root, "run3"), "R-1", "R-1-s1", ""); ok {
+		t.Error("a forgotten session was restored")
+	}
+	fresh := filepath.Join(root, "run4")
+	os.MkdirAll(fresh, 0o700)
+	os.WriteFile(filepath.Join(fresh, "stderr.log"), []byte("No conversation found with session ID: x\n"), 0o600)
+	if resumeLost(fresh) {
+		t.Error("a fresh run (no resume_session) cannot have lost a resume")
+	}
+}
+
+// Tool output that happens to say "No conversation found" is not the CLI
+// losing its conversation: a good run stays a good run, while the CLI's own
+// error result is recognised (D-233).
+func TestResumeLostIgnoresToolOutput(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, resumeFile), "abc-123\n")
+	writeFile(t, filepath.Join(dir, "stdout.log"),
+		`{"type":"user","message":{"content":[{"type":"tool_result","content":"grep: No conversation found in the docs"}]}}`+"\n"+
+			`{"type":"result","subtype":"success","is_error":false,"result":"done: No conversation found is handled"}`+"\n")
+	if resumeLost(dir) {
+		t.Error("tool output and a good result were taken for a lost resume")
+	}
+	writeFile(t, filepath.Join(dir, "stdout.log"),
+		`{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["No conversation found with session ID: abc-123"]}`+"\n")
+	if !resumeLost(dir) {
+		t.Error("the CLI's own error result was not recognised")
+	}
+}
+
+// Only the latest transcript of a requirement is kept (D-233).
+func TestSessionsKeepOnlyLatestTranscript(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	s := &Sessions{Dir: filepath.Join(root, "store")}
+	for i, id := range []string{"aaa", "bbb", "ccc"} {
+		run := filepath.Join(root, "run"+id)
+		writeFile(t, filepath.Join(run, "stdout.log"), `{"type":"system","subtype":"init","session_id":"`+id+`"}`+"\n")
+		writeFile(t, filepath.Join(run, "home", ".claude", "projects", "p", id+".jsonl"), "t"+id)
+		if err := s.Capture(run, "R-1", "R-1-s"+string(rune('1'+i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left, _ := filepath.Glob(filepath.Join(s.Dir, "R-1", "*.jsonl"))
+	if len(left) != 1 || filepath.Base(left[0]) != "ccc.jsonl" {
+		t.Errorf("transcripts kept %v, want only ccc.jsonl", left)
+	}
+}

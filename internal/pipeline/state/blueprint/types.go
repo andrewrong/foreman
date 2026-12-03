@@ -1,0 +1,149 @@
+// Package blueprint is the pure state machine of the single-branch blueprint
+// flow (D-223 10, spec/design/state-machine.yaml section "blueprint"): one
+// requirement is one branch and one coder session line. Decide does no I/O
+// and executes no effect; effects are returned as data for the transaction
+// layer (state.TransitionBlueprint, which is the only writer, C-01). Any
+// (state, event, guard) outside the table is rejected with ErrNotApplicable:
+// nothing is written, no counter is consumed.
+package blueprint
+
+import (
+	"errors"
+	"time"
+)
+
+// States.
+const (
+	Drafted       = "drafted"
+	Queued        = "queued"
+	Coding        = "coding"
+	Checking      = "checking"
+	Reviewing     = "reviewing"
+	CIWait        = "ci_wait"
+	Merging       = "merging"
+	Waiting       = "waiting"
+	HoldTurns     = "hold_turns"
+	HoldCost      = "hold_cost"
+	HoldReview    = "hold_review"
+	HoldEnv       = "hold_env"
+	HoldGuardrail = "hold_guardrail"
+	HandedOff     = "handed_off"
+	Done          = "done"
+	Dropped       = "dropped"
+	Rejected      = "rejected"
+)
+
+// Limits (state-machine.yaml blueprint.caps).
+const (
+	RepairCap      = 2
+	TurnSegment    = 40
+	TurnCeilingMin = 100 // initial ceiling and the default step of owner_continue
+	CostCapUSD     = 5.0
+)
+
+// Cap is the cap of a plain counter (blueprint.caps); repair_rounds has
+// RepairCap. An unknown counter has cap 0.
+func Cap(counter string) int {
+	switch counter {
+	case "bad_result":
+		return 2
+	case "infra":
+		return 4
+	case "silent", "hold_reminders":
+		return 1
+	case "access_requests":
+		return 5
+	case "ci_extensions":
+		return 12
+	case "merge_waits":
+		return 6
+	case "base_moves", "env_blocks":
+		return 3
+	}
+	return 0
+}
+
+// Counters lists the counters that have a cap.
+func Counters() []string {
+	return []string{"bad_result", "infra", "silent", "access_requests", "ci_extensions", "merge_waits",
+		"base_moves", "env_blocks", "hold_reminders"}
+}
+
+// Backoff is the wait before the n-th infra retry (1m, 5m, 15m, 30m; n is clamped).
+func Backoff(n int) time.Duration {
+	return []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, 30 * time.Minute}[min(max(n, 1), 4)-1]
+}
+
+// ErrNotApplicable is returned for a (state, event, guard) outside the table.
+var ErrNotApplicable = errors.New("blueprint: event not applicable")
+
+// ErrInvalid is returned when the event's own input is unusable (for example a
+// coder_ok whose L0 failures are not waived); the caller sends bad_result.
+var ErrInvalid = errors.New("blueprint: invalid event input")
+
+// Waiver is a coder-signed L0 waiver (D-223 2): the commands and a reason that
+// names every one of them.
+type Waiver struct {
+	Commands []string `json:"commands"`
+	Reason   string   `json:"reason"`
+	Failed   []string `json:"failed,omitempty"` // the l0-check.state failures it covered, recorded at coder_ok
+}
+
+// Machine is the whole persisted state of one blueprint requirement.
+type Machine struct {
+	State        string             `json:"state"`
+	Reason       string             `json:"reason,omitempty"`       // waiting: deps | quota | infra | access
+	ResumeStage  string             `json:"resume_stage,omitempty"` // waiting and hold_cost: where to go back to
+	NextSession  string             `json:"next_session,omitempty"` // initial | continue | repair
+	Hold         string             `json:"hold,omitempty"`         // cost | review | env | turns | guardrail
+	OpenAsk      bool               `json:"open_ask,omitempty"`
+	RepairRounds int                `json:"repair_rounds"`
+	Signatures   []string           `json:"signatures,omitempty"` // failure signatures seen in repair rounds
+	Counters     map[string]int     `json:"counters,omitempty"`
+	Turns        int                `json:"turns"` // cumulative coder turns
+	TurnCeiling  int                `json:"turn_ceiling"`
+	CostByRole   map[string]float64 `json:"cost_by_role,omitempty"`
+	CostCap      float64            `json:"cost_cap"`
+	SessionIDs   []string           `json:"session_ids,omitempty"` // coder sessions in start order
+	Active       string             `json:"active_session,omitempty"`
+	PostHandoff  bool               `json:"post_handoff,omitempty"`
+	HandoffHead  string             `json:"handoff_head,omitempty"`
+	ApprovedSHA  string             `json:"guardrail_approved_sha,omitempty"`
+	ReviewedSHA  string             `json:"last_reviewed_sha,omitempty"`
+	Waivers      []Waiver           `json:"waivers,omitempty"`
+	Merged       int                `json:"merged,omitempty"`
+	DropReason   string             `json:"dropped_reason,omitempty"`
+	Branch       string             `json:"branch,omitempty"`  // the one branch of the requirement (inv2)
+	Pending      []string           `json:"pending,omitempty"` // stages a repair must still pass, in order (inv6)
+}
+
+// Event is one event with the facts the guards need.
+type Event struct {
+	Name      string
+	DepsDone  bool          // dispatch: all prerequisites merged
+	LeaseOK   bool          // dispatch: a session slot is available
+	Signature string        // failure events: signature of the failure (D-138 1)
+	Head      string        // branch head (handoff, guardrail, owner_continue)
+	Turns     int           // max_turns: turns the segment used
+	Amount    float64       // owner_raise_cost: the new cap in USD
+	TurnGrant int           // owner_continue from hold_turns: extra turns (0 = 100)
+	SessionID string        // dispatch: id of the session to start (initial, repair round 2)
+	Reason    string        // owner_drop: dropped_reason
+	Waiver    *Waiver       // coder_ok
+	L0Failed  []string      // coder_ok: failing L0 commands in l0-check.state
+	ResetsIn  time.Duration // waiting(quota): time to the quota reset
+	Branch    string        // draft_valid: the requirement's branch
+	Detail    string        // failure output or the coder's env_blocked note; told to the owner as it came, never read by Decide
+}
+
+// Outcome is the result of one applied event.
+type Outcome struct {
+	RowID    string
+	From, To string
+	Machine  Machine
+	Effects  []string      // the row's effects, verbatim, plus "resume:<stage>" when a wait or hold ends
+	Mode     string        // dispatch into coding: initial | continue | repair1 | repair2
+	Segment  int           // dispatch into coding: turns this session may use
+	Session  string        // dispatch into coding: the session id to run
+	Deadline time.Duration // wait bound of the new state; 0 = bounded by other rows (see BoundOf)
+}

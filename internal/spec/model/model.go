@@ -170,6 +170,14 @@ type Budget struct {
 	QuotaPct int `yaml:"quota_pct" json:"quota_pct"`
 }
 
+// Flow names the state machine a requirement runs on (requirements.flow, D-223).
+type Flow string
+
+const (
+	FlowLegacy    Flow = "legacy"
+	FlowBlueprint Flow = "blueprint"
+)
+
 // Requirement is E-REQ.
 type Requirement struct {
 	ID              string      `yaml:"id" json:"id"`
@@ -188,6 +196,7 @@ type Requirement struct {
 	SessionRepo     string      `yaml:"session_repo,omitempty" json:"session_repo,omitempty"`
 	DroppedReason   string      `yaml:"dropped_reason,omitempty" json:"dropped_reason,omitempty"`
 	Status          ReqStatus   `yaml:"status" json:"status"`
+	Flow            Flow        `yaml:"flow,omitempty" json:"flow,omitempty"` // D-223: empty means legacy
 	Size            Size        `yaml:"size" json:"size"`
 	Budget          Budget      `yaml:"budget" json:"budget"`
 }
@@ -203,6 +212,18 @@ type Spec struct {
 	Unknowns   []Unknown    `yaml:"unknowns,omitempty" json:"unknowns,omitempty"`
 	Hints      []string     `yaml:"hints,omitempty" json:"hints,omitempty"`
 	Bug        *BugInfo     `yaml:"bug,omitempty" json:"bug,omitempty"`
+	// Sizing is what the draft declared about its own size (D-223 9),
+	// kept for the statistics; absent on requirements that predate it.
+	Sizing *Sizing `yaml:"sizing,omitempty" json:"sizing,omitempty"`
+}
+
+// Sizing is the declared size facts of a draft. Large marks an estimate in the
+// advisory band (400 to 800 lines): accepted, only recorded.
+type Sizing struct {
+	Kind     string   `yaml:"kind" json:"kind"`
+	Layers   []string `yaml:"layers" json:"layers"`
+	EstLines int      `yaml:"est_lines" json:"est_lines"`
+	Large    bool     `yaml:"large,omitempty" json:"large,omitempty"`
 }
 
 // Acceptance is E-ACC.

@@ -10,6 +10,7 @@ import (
 
 func readyDraft() model.Draft {
 	return model.Draft{SchemaVersion: 1, ReqID: "R-p-1", Size: model.SizeS, Ready: true,
+		Kind: "behavior", Layers: []string{"compute"}, EstLines: 100,
 		Spec: model.Spec{Title: "t", Goal: "g", Change: []string{"c"},
 			Outcome: []model.Acceptance{{ID: "A1", EARS: "系统应当记录每次转移", Verify: model.VerifyReading, VerifyDetail: "read the log"}}},
 		SingleStep: &model.SingleStep{Goal: "log transitions", Acceptance: []string{"A1"}, Touches: []string{"state"}}}

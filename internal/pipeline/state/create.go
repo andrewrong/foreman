@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/andrewrong/foreman/internal/clock"
@@ -10,6 +11,14 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
+
+// InsertDraft stores a draft; the flow is fixed here (D-233).
+func (e *Engine) InsertDraft(ctx context.Context, db *sqlite.DB, r model.Requirement) error {
+	if r.Flow == "" {
+		r.Flow = model.Flow(e.cfg.DefaultFlow)
+	}
+	return InsertRequirement(ctx, db, r)
+}
 
 // InsertRequirement stores a new requirement with the initial hold/counters
 // of r. This and InsertStep are the creation entry points of the rows
@@ -29,6 +38,17 @@ func InsertRequirement(ctx context.Context, db *sqlite.DB, r model.Requirement) 
 func (e *Engine) SubmitRequirement(ctx context.Context, db *sqlite.DB, r model.Requirement, steps []model.Step) error {
 	var c *txc
 	err := db.Write(ctx, func(tx *sql.Tx) error {
+		stored := e.cfg.DefaultFlow // Scan leaves it when no row exists
+		if r.Flow != "" {
+			stored = string(r.Flow)
+		}
+		if qerr := tx.QueryRowContext(ctx, `SELECT flow FROM requirements WHERE id = ?`, r.ID).Scan(&stored); qerr != nil && !errors.Is(qerr, sql.ErrNoRows) {
+			return qerr
+		}
+		r.Flow = model.Flow(stored)
+		if r.Flow == model.FlowBlueprint {
+			steps = nil // no steps, no planner (D-233)
+		}
 		if len(steps) == 0 {
 			r.Hold = model.HoldNone
 		}
@@ -41,7 +61,7 @@ func (e *Engine) SubmitRequirement(ctx context.Context, db *sqlite.DB, r model.R
 				return err
 			}
 		}
-		if len(steps) > 0 || len(r.After) > 0 {
+		if r.Flow == model.FlowBlueprint || len(steps) > 0 || len(r.After) > 0 {
 			return nil // with prerequisites the planner starts once they are merged (D-188, sched)
 		}
 		c = e.newTxc(ctx, tx, Event{Name: "replan_trigger", Detail: "submitted by the owner without steps (" + string(r.Size) + ")"})
@@ -70,13 +90,13 @@ func insertRequirementTx(ctx context.Context, tx *sql.Tx, r model.Requirement) e
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO requirements (id, kind, source, priority, spec_version, spec,
 		branch, parked, hold, req_counters, last_l0_sha, session_repo, base_fix_sha, status, size,
-		budget_tokens, budget_quota_pct, after)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		budget_tokens, budget_quota_pct, after, flow)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET spec = excluded.spec, size = excluded.size, status = excluded.status,
 		hold = excluded.hold, after = excluded.after WHERE requirements.status = 'draft'`,
 		r.ID, r.Kind, r.Source, r.Priority, r.SpecVersion, jsonText(r.Spec), r.Branch, parked, hold,
 		jsonText(r.ReqCounters), nullStr(r.LastL0SHA), nullStr(r.SessionRepo), nil, status, r.Size,
-		r.Budget.Tokens, r.Budget.QuotaPct, jsonText(orEmpty(r.After)))
+		r.Budget.Tokens, r.Budget.QuotaPct, jsonText(orEmpty(r.After)), flowOf(r))
 	if err != nil {
 		return err
 	}
@@ -148,4 +168,12 @@ func insertStepTx(ctx context.Context, tx *sql.Tx, clk clock.Clock, s model.Step
 		jsonText(nonNil(s.Touches)), state, stage, nullStr(string(s.ResumeStage)), nullStr(s.Reason),
 		deadline, jsonText(counters), nullStr(s.Commit), queuedAt)
 	return err
+}
+
+// flowOf is the flow a requirement is created with; an unset flow is legacy.
+func flowOf(r model.Requirement) string {
+	if r.Flow == model.FlowBlueprint {
+		return string(model.FlowBlueprint)
+	}
+	return string(model.FlowLegacy)
 }

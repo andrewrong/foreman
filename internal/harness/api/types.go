@@ -75,6 +75,10 @@ type RunSpec struct {
 	// (D-152) requires a coder ok result to cover them.
 	AcceptanceIDs []string
 
+	// ResumeSession is the harness session id to continue (D-230); empty starts
+	// a fresh session. The transcript is already in the session's home.
+	ResumeSession string
+
 	WorkDir string // session repo (cwd of the session)
 	RunDir  string // run directory holding context.md, result.json
 

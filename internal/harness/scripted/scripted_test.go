@@ -143,8 +143,13 @@ func TestScriptedCoderEndToEnd(t *testing.T) {
 		t.Fatalf("commit %s, head %s", res.Commits[0], head)
 	}
 	// No stray files in the run dir, and no .tmp left behind (atomic write).
-	if err := api.CheckOutputs(os.DirFS(s.runDir)); err != nil {
+	// (home is the session's sandbox HOME with its transcript, D-230).
+	stray, err := api.StrayOutputs(os.DirFS(s.runDir))
+	if err != nil {
 		t.Fatal(err)
+	}
+	if len(stray) != 1 || stray[0] != "home" {
+		t.Fatalf("stray entries %v, want only home", stray)
 	}
 	if _, err := os.Stat(filepath.Join(s.runDir, "result.json.tmp")); err == nil {
 		t.Fatal("tmp file left behind")

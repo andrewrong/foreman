@@ -162,6 +162,9 @@ func (a *Adapter) BuildInvocation(s api.RunSpec) (api.Invocation, error) {
 	if effort := cmp.Or(s.Effort, a.cfg.Effort[string(s.Role)]); effort != "" {
 		argv = append(argv, "--effort", effort)
 	}
+	if s.ResumeSession != "" {
+		argv = append(argv, "--resume", s.ResumeSession)
+	}
 	env := map[string]string{}
 	var files []api.File
 	readPaths := []string{binary, filepath.Dir(binary)}

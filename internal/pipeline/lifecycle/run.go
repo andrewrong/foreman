@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -172,7 +171,7 @@ func (dr *Drafts) Input(ctx context.Context, runID string, d Draft) (model.Intak
 func (dr *Drafts) Finish(ctx context.Context, runID string, d Draft, ev model.Event, reply Replier) error {
 	text, out := failureText(ev), ev.Intake
 	if out != nil {
-		text = out.Reply
+		text = out.Reply + refusal(out)
 	}
 	if d.AppliedRun != runID {
 		if err := dr.apply(ctx, runID, d, ev); err != nil {
@@ -187,6 +186,16 @@ func (dr *Drafts) Finish(ctx context.Context, runID string, d Draft, ev model.Ev
 		return fmt.Errorf("send reply: %w", err)
 	}
 	return nil
+}
+
+// refusal tells the owner why a draft the model called ready got no [提交]
+// button, with the rule and the measured numbers of each problem. The same
+// reasons reach the model in the next turn's context.
+func refusal(out *model.IntakeOut) string {
+	if out.Draft == nil || !out.Draft.Ready || out.Submittable || len(out.Problems) == 0 {
+		return ""
+	}
+	return "\n\n草稿未通过检查，暂不能提交：\n- " + strings.Join(out.Problems, "\n- ")
 }
 
 // failureText is the reply when the session left nothing usable.
@@ -206,7 +215,7 @@ func (dr *Drafts) apply(ctx context.Context, runID string, d Draft, ev model.Eve
 		if out.Draft != nil {
 			req := model.Requirement{ID: d.ReqID, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, SpecVersion: 1,
 				Spec: out.Draft.Spec, Branch: "foreman/" + d.ReqID, Hold: model.HoldNone, Status: model.StatusDraft, Size: out.Draft.Size}
-			if err := state.InsertRequirement(ctx, dr.d.DB, req); err != nil {
+			if err := dr.d.Engine.InsertDraft(ctx, dr.d.DB, req); err != nil {
 				return err
 			}
 			doc = string(out.Raw)

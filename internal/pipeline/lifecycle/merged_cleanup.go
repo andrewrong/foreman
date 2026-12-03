@@ -15,7 +15,8 @@ import (
 // ahead of building and integrating. The repository is kept while anything the
 // state machine could still do needs it: a Run of the requirement that has not
 // ended (as CleanDropped defines), a step that is not done or dropped, a
-// pending planner or rescuer Run, or a hold. A dropped requirement is
+// pending planner or rescuer Run, or a hold. A blueprint requirement is merged when its machine is done (B70: its status
+// stays draft). A dropped requirement is
 // CleanDropped's. At most limit repositories are deleted per call so that the
 // first pass after a deployment does not stall the loop; the rest follow on
 // the next passes. Failures are logged, never returned, and do not count
@@ -27,7 +28,7 @@ func CleanMerged(ctx context.Context, db *sqlite.DB, cleanerOf func(reqID string
 	var list []todo
 	err := db.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT r.id, r.session_repo FROM requirements r
-			WHERE COALESCE(r.dropped_reason, '') = '' AND r.status = 'submitted' AND r.hold = 'none' AND r.pending_run = 'none'
+			WHERE COALESCE(r.dropped_reason, '') = '' AND ((r.flow = 'legacy' AND r.status = 'submitted') OR (r.flow = 'blueprint' AND json_extract(r.bp, '$.state') = 'done')) AND r.hold = 'none' AND r.pending_run = 'none'
 			  AND COALESCE(r.session_repo, '') <> '' AND r.session_repo_state IN ('active', 'releasing')
 			  AND EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id)
 			  AND NOT EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id AND p.state <> 'merged')

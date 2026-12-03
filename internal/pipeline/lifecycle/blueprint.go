@@ -1,0 +1,403 @@
+package lifecycle
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
+	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint/fx"
+	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
+)
+
+// Blueprint runs the owner-facing side of a blueprint requirement (D-223): it
+// applies an event through fx and, in the same transaction, turns the row's
+// effects that reach the owner into data (an ask row, a notify_queue row), so
+// the machine and what the owner was told cannot disagree. Starting sessions
+// and runs stays with the scheduler.
+type Blueprint struct {
+	DB    *sqlite.DB
+	Clock clock.Clock
+	// Head returns the head commit of the requirement's branch; nil when the
+	// caller cannot read it (owner_grant and handed_off continue then fail).
+	Head func(ctx context.Context, reqID string) (string, error)
+}
+
+// Blueprint returns the blueprint side of d.
+func (d *Drafts) Blueprint() *Blueprint {
+	if d == nil {
+		return nil
+	}
+	return &Blueprint{DB: d.d.DB, Clock: d.d.Clock, Head: d.d.BranchHead}
+}
+
+// askReminder is when an unanswered hold ask is due for its reminder.
+const askReminder = 24 * time.Hour
+
+// ErrBranchNotMoved is Continue of a handed_off requirement whose branch head
+// is still the one handed over (D-223 4).
+var ErrBranchNotMoved = errors.New("the branch head has not moved since the hand-off")
+
+// Apply applies ev to the requirement and queues the owner-facing effects of
+// the row it took.
+func (b *Blueprint) Apply(ctx context.Context, reqID string, ev blueprint.Event) (blueprint.Outcome, error) {
+	var out blueprint.Outcome
+	err := b.DB.Write(ctx, func(tx *sql.Tx) (e error) {
+		out, e = b.applyTx(ctx, tx, reqID, ev)
+		return e
+	})
+	return out, err
+}
+
+// ApplyWith is Apply plus work that must land with the transition or not at
+// all: with runs inside the same transaction, after the row was taken (D-233:
+// a crash cannot leave the transition applied and its run still open).
+func (b *Blueprint) ApplyWith(ctx context.Context, reqID string, ev blueprint.Event, with func(tx *sql.Tx) error) (blueprint.Outcome, error) {
+	var out blueprint.Outcome
+	err := b.DB.Write(ctx, func(tx *sql.Tx) (e error) {
+		if out, e = b.applyTx(ctx, tx, reqID, ev); e != nil {
+			return e
+		}
+		return with(tx)
+	})
+	return out, err
+}
+
+func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev blueprint.Event) (blueprint.Outcome, error) {
+	before, err := fx.Load(ctx, tx, reqID)
+	if err != nil {
+		return blueprint.Outcome{}, err
+	}
+	out, err := fx.Apply(ctx, tx, reqID, ev)
+	if err != nil {
+		return out, err
+	}
+	now := b.Clock.Now().UTC().Format(timeLayout)
+	due := b.Clock.Now().Add(askReminder).UTC().Format(timeLayout)
+	if err := setDue(ctx, tx, reqID, b.Clock.Now(), out.Deadline); err != nil {
+		return out, err
+	}
+	for _, e := range out.Effects {
+		switch e {
+		case "alert_starved":
+			err = queueNotice(ctx, tx, "starved", reqID, reqID+" 排队超过 1 小时仍未派发（等待会话名额）", now)
+		case "remind_owner":
+			err = queueNotice(ctx, tx, "remind", reqID, reqID+" 的询问还在等你回答（已超过 4 小时）", now)
+		case "create_owner_ask":
+			err = insertBlueprintAsk(ctx, tx, reqID, out.Machine, ev.Detail, now, due)
+		case "notify_handoff":
+			err = queueNotice(ctx, tx, "handoff", reqID, handoffMessage(reqID, before, out, ev), now)
+		}
+		if err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+// setDue records when the wait bound of the machine's new state ends
+// (bp.due_at, empty when the state has no bound); bpexec sends deadline_passed
+// from it, so a restarted foreman keeps every deadline.
+func setDue(ctx context.Context, tx *sql.Tx, reqID string, now time.Time, bound time.Duration) error {
+	at := ""
+	if bound > 0 {
+		at = now.Add(bound).UTC().Format(timeLayout)
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE requirements SET bp = json_set(bp, '$.due_at', ?) WHERE id = ? AND flow = 'blueprint'`, at, reqID)
+	return err
+}
+
+func queueNotice(ctx context.Context, tx *sql.Tx, kind, reqID, msg, now string) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES (?, ?, ?, ?, ?)`,
+		kind, reqID, reqID, msg, now)
+	return err
+}
+
+// handoffMessage is the owner's note when a requirement is handed off (D-223
+// 4): what was done, what failed and the failure output as it came.
+func handoffMessage(reqID string, before blueprint.Machine, out blueprint.Outcome, ev blueprint.Event) string {
+	m := out.Machine
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "需求 %s 已转人工接手（卡在 %s，规则 %s）。\n", reqID, before.State, out.RowID)
+	fmt.Fprintf(&sb, "已完成：分支 %s 保留，head %s；coder 共 %d 回合，修复 %d/%d 轮，累计费用 $%.2f。\n",
+		firstNonEmpty(m.Branch, "（未记录）"), firstNonEmpty(m.HandoffHead, ev.Head, "（未记录）"), m.Turns, m.RepairRounds, blueprint.RepairCap, m.CostTotal())
+	fmt.Fprintf(&sb, "失败：%s", failureOf(ev, m))
+	if ev.Detail != "" {
+		fmt.Fprintf(&sb, "\n失败输出原文：\n%s", ev.Detail)
+	}
+	sb.WriteString("\n处理：在该分支上手工修好并推送后执行 foreman continue " + reqID + "（分支 head 没有前进会被拒绝）；或让 foreman 放弃该需求。")
+	return sb.String()
+}
+
+func failureOf(ev blueprint.Event, m blueprint.Machine) string {
+	name := map[string]string{
+		"check_fail": "check 未通过", "review_changes": "评审要求修改", "ci_fail": "CI 未通过", "merge_conflict": "合并冲突",
+		"bad_result": "会话结果无效", "infra": "基础设施故障", "silent": "会话无响应", "coder_env_blocked": "运行环境受阻",
+		"access_request": "访问申请次数用尽", "ci_progress": "CI 迟迟不结束", "base_moved": "基线反复前进", "dep_dropped": "依赖的需求已放弃",
+		"deadline_passed": "等待超时",
+	}[ev.Name]
+	if name == "" {
+		name = ev.Name
+	}
+	if ev.Signature != "" {
+		name += "（失败签名 " + ev.Signature + "）"
+	}
+	return name
+}
+
+// holdAsk is the owner ask of a hold: the item, the Chinese text and the
+// options. The option ids are the ones the resume and cancel commands know:
+// resume continues, drop gives the requirement up.
+type holdAsk struct {
+	h, what, changes string
+	options          []map[string]string
+	recommended      string
+}
+
+func askFor(m blueprint.Machine, detail string) holdAsk {
+	opt := func(id, label, effect string) map[string]string {
+		return map[string]string{"id": id, "label": label, "effect": effect}
+	}
+	drop := opt("drop", "放弃该需求", "需求置为 dropped，分支保留")
+	if m.State == blueprint.Waiting && m.Reason == "access" { // B31: the coder asked for access it does not have
+		return holdAsk{h: "H6", what: fmt.Sprintf("coder 申请额外访问权限（第 %d/%d 次）：%s", m.Counters["access_requests"], blueprint.Cap("access_requests"), firstNonEmpty(detail, "（coder 未附说明）")),
+			changes: "选批准则同一会话接着做；选拒绝则把拒绝告知 coder 后同一会话接着做；不回答则到期后交接",
+			options: []map[string]string{opt("grant", "批准访问", "同一会话接着做"), opt("deny", "拒绝访问", "告知 coder 被拒绝，同一会话接着做")}, recommended: "deny"}
+	}
+	switch m.Hold {
+	case "cost":
+		next := m.CostCap + blueprint.CostCapUSD
+		return holdAsk{h: "H4", what: fmt.Sprintf("费用熔断：需求累计费用 $%.2f 已超过上限 $%.2f（所有模型会话合计，修复轮 %d/%d）。", m.CostTotal(), m.CostCap, m.RepairRounds, blueprint.RepairCap),
+			changes: fmt.Sprintf("选“提高上限”把上限提到 $%.2f 后继续；选放弃则需求结束", next),
+			options: []map[string]string{opt("raise", fmt.Sprintf("提高上限到 $%.2f", next), "继续被费用拦下的会话"), drop}, recommended: "raise"}
+	case "review":
+		return holdAsk{h: "H5", what: fmt.Sprintf("评审结果无效：reviewer 的结果连续 %d 次无法使用（修复轮 %d/%d，累计费用 $%.2f）。", blueprint.Cap("bad_result"), m.RepairRounds, blueprint.RepairCap, m.CostTotal()),
+			changes: "选继续则重新启动 reviewer（计数清零）；选放弃则需求结束",
+			options: []map[string]string{opt("resume", "继续评审", "重新启动 reviewer"), drop}, recommended: "resume"}
+	case "env":
+		return holdAsk{h: "H7", what: fmt.Sprintf("运行环境受阻（第 %d/%d 次）：coder 报告环境问题而不是代码问题，不算修复轮。命令与错误：%s", m.Counters["env_blocks"], blueprint.Cap("env_blocks"), firstNonEmpty(detail, "（coder 未附说明）")),
+			changes: "环境修好后选继续，同一会话接着做；选放弃则需求结束",
+			options: []map[string]string{opt("resume", "环境已修好，继续", "同一会话接着做"), drop}, recommended: "resume"}
+	case "turns":
+		return holdAsk{h: "H5", what: fmt.Sprintf("coder 已用 %d 回合，达到上限 %d；修复轮 %d/%d，累计费用 $%.2f。", m.Turns, m.TurnCeiling, m.RepairRounds, blueprint.RepairCap, m.CostTotal()),
+			changes: fmt.Sprintf("选继续再放 %d 回合；选放弃则需求结束（需求偏大时可放弃后拆分重提）", blueprint.TurnCeilingMin),
+			options: []map[string]string{opt("resume", fmt.Sprintf("再给 %d 回合", blueprint.TurnCeilingMin), "同一会话接着做"), drop}, recommended: "resume"}
+	}
+	return holdAsk{h: "H5", what: fmt.Sprintf("需求在 %s 状态等待决定（修复轮 %d/%d，累计费用 $%.2f）。", m.Hold, m.RepairRounds, blueprint.RepairCap, m.CostTotal()),
+		changes: "你回答之前不会有变化",
+		options: []map[string]string{opt("grant", "批准", "按当前分支 head 放行"), drop}, recommended: "grant"}
+}
+
+func projectOf(reqID string) string {
+	s := strings.TrimPrefix(reqID, "R-")
+	if i := strings.LastIndex(s, "-"); i > 0 {
+		return s[:i]
+	}
+	return s
+}
+
+func insertBlueprintAsk(ctx context.Context, tx *sql.Tx, reqID string, m blueprint.Machine, detail, now, due string) error {
+	a := askFor(m, detail)
+	project := projectOf(reqID)
+	var n int
+	if err := tx.QueryRowContext(ctx, `INSERT INTO id_seq (name, next) VALUES (?, 2)
+		ON CONFLICT (name) DO UPDATE SET next = next + 1 RETURNING next - 1`, "ask:"+project).Scan(&n); err != nil {
+		return err
+	}
+	opts, err := json.Marshal(a.options)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked,
+		options, recommended, status, sent_at, deadline) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`,
+		fmt.Sprintf("Q-%s-%d", project, n), reqID, a.h, reqID, a.what, a.changes, "蓝图状态机 hold_"+m.Hold,
+		string(opts), a.recommended, now, due)
+	return err
+}
+
+// OwnerAnswer is the owner's tap on a hold ask of a blueprint requirement:
+// the option becomes the machine's owner_* event and the ask is closed in the
+// same transaction. It may open the next ask (a continue that finds the cost
+// over its cap, B100).
+func (b *Blueprint) OwnerAnswer(ctx context.Context, reqID, askID, option string) error {
+	if err := b.checkFlow(ctx, reqID); err != nil {
+		return err
+	}
+	return b.DB.Write(ctx, func(tx *sql.Tx) error {
+		var opts string
+		err := tx.QueryRowContext(ctx, `SELECT options FROM asks WHERE id = ? AND req_id = ? AND status = 'open'`, askID, reqID).Scan(&opts)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("ask %s of %s is not open", askID, reqID)
+		}
+		if err != nil {
+			return err
+		}
+		var list []struct{ ID string }
+		if err := json.Unmarshal([]byte(opts), &list); err != nil {
+			return err
+		}
+		if !hasOption(list, option) {
+			return fmt.Errorf("%q is not an option of ask %s", option, askID)
+		}
+		m, err := fx.Load(ctx, tx, reqID)
+		if err != nil {
+			return err
+		}
+		ev := blueprint.Event{Name: "owner_continue"}
+		switch option {
+		case "drop":
+			ev = blueprint.Event{Name: "owner_drop", Reason: "owner answered drop to " + askID}
+		case "deny":
+			ev = blueprint.Event{Name: "access_denied"}
+		case "raise":
+			ev = blueprint.Event{Name: "owner_raise_cost", Amount: m.CostCap + blueprint.CostCapUSD}
+		case "grant":
+			if m.State == blueprint.Waiting {
+				ev = blueprint.Event{Name: "access_granted"}
+				break
+			}
+			head, err := b.head(ctx, reqID)
+			if err != nil {
+				return err
+			}
+			ev = blueprint.Event{Name: "owner_grant", Head: head}
+		}
+		if _, err := b.applyTx(ctx, tx, reqID, ev); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE asks SET status = 'answered', answer = ? WHERE id = ?`, option, askID)
+		return err
+	})
+}
+
+func hasOption(list []struct{ ID string }, id string) bool {
+	for _, o := range list {
+		if o.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *Blueprint) head(ctx context.Context, reqID string) (string, error) {
+	if b.Head == nil {
+		return "", errors.New("the branch head cannot be read here")
+	}
+	return b.Head(ctx, reqID)
+}
+
+// ErrLegacyFlow tells a caller that the requirement is not on the blueprint
+// flow and its own (legacy) path applies.
+var ErrLegacyFlow = fx.ErrWrongFlow
+
+// checkFlow is nil for a blueprint requirement and ErrLegacyFlow for any other.
+func (b *Blueprint) checkFlow(ctx context.Context, reqID string) error {
+	if b == nil { // no scheduler wired: only the legacy flow exists
+		return ErrLegacyFlow
+	}
+	return b.DB.Read(ctx, func(tx *sql.Tx) error {
+		_, err := fx.Load(ctx, tx, reqID)
+		return err
+	})
+}
+
+// Continue is `foreman continue` of a handed_off requirement (D-223 4): the
+// owner fixed the branch by hand, the requirement goes back to checking. It is
+// refused while the branch head is the one handed over.
+func (b *Blueprint) Continue(ctx context.Context, reqID string) (string, error) {
+	if err := b.checkFlow(ctx, reqID); err != nil {
+		return "", err
+	}
+	head, err := b.head(ctx, reqID)
+	if err != nil {
+		return "", err
+	}
+	out, err := b.Apply(ctx, reqID, blueprint.Event{Name: "owner_continue", Head: head})
+	switch {
+	case errors.Is(err, blueprint.ErrNotApplicable):
+		return "", fmt.Errorf("%s 现在不能 continue：只有已转人工接手且分支 head 已前进的需求可以（%w）", reqID, ErrBranchNotMoved)
+	case err != nil:
+		return "", err
+	}
+	return fmt.Sprintf("已继续 %s：回到 %s，重新走 check、review、CI（修复轮不清零，再失败直接转人工）", reqID, out.To), nil
+}
+
+// ContinueOr is Continue for a requirement of any flow: a legacy one goes to
+// legacy instead.
+func (b *Blueprint) ContinueOr(ctx context.Context, reqID string, legacy func(context.Context, string) (string, error)) (string, error) {
+	msg, err := b.Continue(ctx, reqID)
+	if errors.Is(err, ErrLegacyFlow) {
+		return legacy(ctx, reqID)
+	}
+	return msg, err
+}
+
+// Stats is what a blueprint requirement records for the statistics (D-223 7).
+type Stats struct {
+	Kind         string
+	Layers       int
+	EstLines     int
+	Large        bool
+	Turns        int
+	RepairRounds int
+	Waivers      int
+	Cost         float64
+	CostByRole   map[string]float64
+}
+
+// Stats reads the draft's sizing (requirements.spec $.sizing) and the machine's
+// counters.
+func (b *Blueprint) Stats(ctx context.Context, reqID string) (Stats, error) {
+	var s Stats
+	err := b.DB.Read(ctx, func(tx *sql.Tx) error {
+		m, err := fx.Load(ctx, tx, reqID)
+		if err != nil {
+			return err
+		}
+		var large sql.NullBool
+		var kind sql.NullString
+		var layers, lines sql.NullInt64
+		if err := tx.QueryRowContext(ctx, `SELECT json_extract(spec, '$.sizing.kind'), json_extract(spec, '$.sizing.layers'),
+			json_extract(spec, '$.sizing.est_lines'), json_extract(spec, '$.sizing.large') FROM requirements WHERE id = ?`, reqID).
+			Scan(&kind, &layers, &lines, &large); err != nil {
+			return err
+		}
+		s = Stats{Kind: kind.String, Layers: int(layers.Int64), EstLines: int(lines.Int64), Large: large.Bool, Turns: m.Turns,
+			RepairRounds: m.RepairRounds, Waivers: len(m.Waivers), Cost: m.CostTotal(), CostByRole: m.CostByRole}
+		return nil
+	})
+	return s, err
+}
+
+// Line is Stats as one Chinese line for foreman status.
+func (s Stats) Line() string {
+	roles := make([]string, 0, len(s.CostByRole))
+	for r, c := range s.CostByRole {
+		roles = append(roles, fmt.Sprintf("%s $%.2f", r, c))
+	}
+	sort.Strings(roles)
+	return fmt.Sprintf("规模 %s/%d 层/约 %d 行；coder %d 回合，修复 %d 轮，豁免 %d 条；费用 $%.2f（%s）",
+		s.Kind, s.Layers, s.EstLines, s.Turns, s.RepairRounds, s.Waivers, s.Cost, strings.Join(roles, "，"))
+}
+
+func firstNonEmpty(ss ...string) string {
+	for _, s := range ss {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// EventOf is the machine's event for a stage's finish event: the name is the
+// same, the facts the owner is told travel along.
+func EventOf(ev model.Event) blueprint.Event {
+	return blueprint.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, Turns: ev.Usage.Turns}
+}

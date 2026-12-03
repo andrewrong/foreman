@@ -29,6 +29,7 @@ type Config struct {
 	RunsDir      string            // Run.dir = RunsDir/<run id>, default "runs"
 	ConfigRev    int               // Run.config_rev
 	Deadlines    Deadlines
+	DefaultFlow  string // flow of a submitted requirement that names none: legacy (default) or blueprint (D-232)
 }
 
 // WithDefaults returns c with every zero field replaced by its default.

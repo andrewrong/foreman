@@ -71,6 +71,8 @@ type Deps struct {
 	Merge       MergeStage
 
 	Constitution string
+	BranchHead   func(ctx context.Context, reqID string) (string, error) // blueprint holds (D-223)
+	Models       map[string]string                                       // role to model, for the runs of blueprint requirements (D-229)
 
 	// Halted, if set, is asked before anything starts a model session or an
 	// L0 run, for every project: true holds all of them back (D-110 1, the
@@ -117,6 +119,7 @@ type Scheduler struct {
 	d        Deps
 	projects map[string]*Project // by name
 	order    []string            // names in configuration order
+	bp       Ticker              // blueprint executor (D-229)
 	once     sync.Once           // index
 
 	mu     sync.Mutex
@@ -164,7 +167,7 @@ func New(d Deps) (*Scheduler, error) {
 	for i, p := range list {
 		order[i] = p.Name
 	}
-	return &Scheduler{d: d, projects: byName, order: order, leases: map[string]*gate.Lease{}, procs: map[string]Proc{}}, nil
+	return &Scheduler{d: d, projects: byName, order: order, leases: map[string]*gate.Lease{}, procs: map[string]Proc{}, bp: func(context.Context) (bool, error) { return false, nil }}, nil
 }
 
 // Tick does one scheduling round and reports whether any Transition was
@@ -189,7 +192,7 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 	// carry the priority of the requirement waiting for them (D-188).
 	ferr := s.refreshFloors(ctx)
 	errs := []error{ierr, ferr}
-	for _, phase := range []func(context.Context) (bool, error){s.cleanup, s.plan, s.rescue, s.intake, s.derive, s.wake, s.reclaim, s.dispatch, s.reconcile, s.reclaim} {
+	for _, phase := range []func(context.Context) (bool, error){s.cleanup, s.plan, s.rescue, s.intake, s.derive, s.wake, s.reclaim, s.dispatch, s.reconcile, s.blueprint, s.reclaim} {
 		p, err := phase(ctx)
 		progressed = progressed || p
 		errs = append(errs, err)

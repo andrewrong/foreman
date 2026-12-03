@@ -16,7 +16,15 @@ type Draft struct {
 	// Priority is P0..P3; empty means P2 (D-187).
 	Priority      string   `json:"priority,omitempty"`
 	OpenQuestions []string `json:"open_questions"`
-	Ready         bool     `json:"ready"`
+	// Kind, Layers and EstLines are the drafter's own declarations the
+	// split criteria b-f are checked against mechanically (D-223 9): Kind is
+	// one of behavior, refactor, migration; Layers names the layers touched
+	// (data model, computation, API, page); EstLines is the estimated
+	// non-test lines.
+	Kind     string   `json:"kind"`
+	Layers   []string `json:"layers"`
+	EstLines int      `json:"est_lines"`
+	Ready    bool     `json:"ready"`
 }
 
 // After is one prerequisite edge (D-188): the requirement Req must reach Until

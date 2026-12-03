@@ -11,6 +11,7 @@ import (
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/notify/telegram"
+	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/privguard"
@@ -105,6 +106,9 @@ func (a *App) SetupNotify(cfg Config) (*notifyRun, recover.Check, error) {
 // ownerAnswer is ask.Deliver: the owner's tap becomes an owner_answer event,
 // and Transition is the only writer of the result (C-01).
 func (a *App) ownerAnswer(ctx context.Context, reqID, askID, option string) error {
+	if err := a.Sched.Drafts().Blueprint().OwnerAnswer(ctx, reqID, askID, option); !errors.Is(err, lifecycle.ErrLegacyFlow) {
+		return err
+	}
 	out, err := a.Engine.TransitionReq(ctx, a.Stores.Work, reqID,
 		state.Event{Name: "owner_answer", Answer: option, AnswerOption: option, AskID: askID,
 			DropReason: "owner answered " + option + " to " + askID}) // read only by the drop rows (ACR-05)
