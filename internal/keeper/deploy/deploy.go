@@ -221,9 +221,7 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 			d.resume(ctx, s)
 		}
 	}()
-	if err := d.finalWait(ctx, s, &drained, manual); errors.Is(err, errDrainTimeout) {
-		return fail("等了 %g 小时服务仍未排空，放弃本次部署并让服务恢复正常工作；下次合并或 foreman deploy %s 会再试", DrainMax.Hours(), s.Name)
-	} else if err != nil {
+	if err := d.finalWait(ctx, s, &drained, manual); err != nil {
 		return fail("%v", err)
 	}
 	if err := d.beforeSwitch(ctx, s, res.From, sha); err != nil {

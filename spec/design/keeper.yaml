@@ -50,7 +50,7 @@ deploy:
     - "构建超时 30 分钟；失败不切换，发通知"
     - "自动部署的前置判断（checkout 之后、构建之前，手动部署跳过）：自上线版本到目标提交的 git diff 不命中 deploy_paths 则不部署（按实际 diff 而不是最后一次合并的文件，部署的是头，可能跨多次合并）；不在 deploy_window 内则延后；busy_check 报忙则延后；服务名了 ci_workflows 或从分支部署时 CI 未绿则延后（见 deploy.defer）"
     - "busy_check（声明了 lifecycle 的服务跳过：它们边运行边构建）；artifacts 拷进 <服务目录>/releases/<sha>/"
-    - "声明了 lifecycle 的服务：构建、selfcheck 之后、切换之前，keeper 对服务发 drain 并轮询到服务报告 ready 或期限（drain.max）到；到期则放弃本次部署（见 lifecycle 一节）"
+    - "声明了 lifecycle 的服务：构建、selfcheck 之后、切换之前，keeper 对服务发 drain 并轮询到服务报告 ready 或期限（drain.max）到；到期则强制切换（D-255，见 lifecycle 一节）"
     - "声明了 migrate 的服务：drain 或空闲确认之后、切换之前，按 (仓库, 提交) 只执行一次迁移（先到的服务执行，同批其余服务沿用结果）；失败即整批停止：不重启任何服务、记入 deploy.jsonl、通知 owner、该服务冷却 1 小时；成功后若还声明了 migrate_check 则它必须通过（此时它是核对，不再是询问 owner）"
     - "exclusive 的服务在切换前确认没有别的进程占着 health 地址"
     - "原子切换 current 软链（current.new → rename），停旧进程（SIGTERM，stop_grace 之后 SIGKILL 整个进程组，默认 30 秒），起新进程"
@@ -64,7 +64,7 @@ deploy:
     limits: "CI 默认 6h；服务忙为 busy_max（到期不放弃，照常部署，D-213）；窗口外 26h；其余到期通知 owner“等了多久仍没能部署（原因）”，不再自动重试，下一次合并或 foreman deploy <服务> 重新开始"
     status: "foreman status 对每个服务显示：已上线，或已合并未上线（落后 N 个提交，只在自上线版本以来有命中 deploy_paths 的改动时算）；有延后中的部署时加“部署等待中：原因”；只读本地构建工作区，不联网"
   drain:
-    max: "2h"   # 等服务报告 ready 的上限（lifecycle，D-140；取代 D-139）
+    max: "20m"   # 等服务报告 ready 的上限，到期强制切换（lifecycle，D-140；D-255 由 2h 改为 20m）
   limits: "每个服务每小时最多 10 次部署；owner 停止的服务不自动部署也不拉起"
   record: "deploy.jsonl 一行一次：时间、服务、从哪个提交到哪个提交、结果、耗时；foreman status 显示每个服务的当前版本、状态与最近一次部署"
 
@@ -81,7 +81,7 @@ lifecycle:
   poll: "GET <L>/drain → 200 JSON {draining, ready, waiting_on[]}：ready 表示已在排空且可以被替换；waiting_on 是还在等的事（给 owner 看，keeper 不解释）。draining=false（服务重启丢了状态）时 keeper 重发 drain，绝不当作 ready"
   resume: "POST <L>/resume：撤销排空，恢复正常；幂等"
   unreachable: "服务进程没在运行（keeper 看护的进程不在）：无需排空，直接切换；进程在运行但接口出错或超时：算未 ready，继续轮询到期限，到期放弃；出错永远不算 ready"
-  deadline: "drain.max（默认 2h）从发出 drain 起算；到期仍未 ready：放弃本次部署、发 resume、经 Outbox 通知 owner，不自动重试，下一次合并触发的部署请求或 foreman deploy <服务> 重新开始"
+  deadline: "drain.max（默认 20m，D-255）从发出 drain 起算；到期仍未 ready：不放弃，经 Outbox 通知 owner（强制切换），照常切换新版本，部署结束后 resume；被打断的任务由新版本接手"
   keeper_start: "keeper 启动时对每个声明了 lifecycle 的服务发 resume（上一个 keeper 可能崩在排空中途）"
 
 foreman_self:
@@ -94,8 +94,8 @@ foreman_self:
     reason: "503 的 JSON {ok:false, reason} 写明哪一条不满足（含最后一次启动错误的前 200 字符）"
     restart: "health 现在对 foremand 生效，restart_unhealthy 与 port_busy 照常适用：连续 5 分钟 503 则重启（每小时最多 2 次）"
   drain:
-    scheduler: "drain 期间 foremand 在启动任何新 Run（会话或 L0）之前检查（接在 Halted 钩子上，与全局熔断同一处）；运行中的会话不杀，轮询、CI 观察、通知、合并照常"
-    ready: "排空中且没有 status=running 的 Run；未启动的 pending Run 在排空期间不会被启动，不算占用"
+    scheduler: "drain 期间 foremand 在启动任何新 Run（会话或 L0）之前检查（接在 Halted 钩子上，与全局熔断同一处）；运行中的会话在宽限内不杀（到期见 ready），轮询、CI 观察、通知、合并照常"
+    ready: "排空中且没有仍在等的 Run（D-255）：进程已不在的 running Run 立即算已结束；活着的给 10 分钟宽限，到期杀掉（会话）或改回 pending（进程内 Run）后不再等；未启动的 pending Run 不算占用"
     expiry: "drain 的 ttl 过后 foremand 自行撤销排空（用自己的时钟）"
     status: "foreman status 显示排空中的剩余期限与 waiting_on（经 Unix socket 的 status，不读文件）"
   main: "main 每周一次快照（keeper 不从 main 部署）"

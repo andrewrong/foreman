@@ -2,7 +2,6 @@ package deploy
 
 import (
 	"context"
-	"errors"
 	"path/filepath"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
@@ -42,10 +41,7 @@ func (d *Deployer) Restart(ctx context.Context, s *services.Service) Result {
 			d.resume(ctx, s)
 		}
 	}()
-	if err := d.finalWait(ctx, s, &drained, true); errors.Is(err, errDrainTimeout) {
-		res.Detail = "排空超时"
-		return fail("等了 %g 小时服务仍未排空，放弃本次重启并让服务恢复正常工作；可再执行 foreman restart %s", DrainMax.Hours(), s.Name)
-	} else if err != nil {
+	if err := d.finalWait(ctx, s, &drained, true); err != nil {
 		res.Detail = err.Error()
 		return fail("%v", err)
 	}

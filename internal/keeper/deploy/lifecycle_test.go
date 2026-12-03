@@ -130,15 +130,18 @@ func TestDeployDrainResumedWithoutSwitch(t *testing.T) {
 	}
 }
 
-// test:deploy-drain-gives-up-at-deadline (D-140): a service that never gets
-// ready makes keeper give up at the deadline, resume it, tell the owner and
-// leave the running version alone.
-func TestDeployDrainGivesUpAtDeadline(t *testing.T) {
+// test:deploy-switches-at-drain-deadline (D-255): a service that never gets
+// ready no longer holds the deploy: at the deadline (minutes, not hours) keeper
+// switches to the new version anyway, tells the owner, and resumes the service.
+func TestDeploySwitchesAtDrainDeadline(t *testing.T) {
 	t.Parallel()
-	r, s, svc, v1 := drainRig(t)
-	commitForeman(r, "ok")
+	r, s, svc, _ := drainRig(t)
+	v2 := commitForeman(r, "ok")
 	start := r.clk.Now()
 	r.dep.Wait = func(_ context.Context, d time.Duration) error {
+		if CurrentSHA(s) == v2 && r.clk.Now().Sub(start) < DrainMax {
+			t.Error("switched before the deadline")
+		}
 		if _, _, draining := svc.counts(); !draining {
 			t.Error("service not draining while keeper waits")
 		}
@@ -146,16 +149,16 @@ func TestDeployDrainGivesUpAtDeadline(t *testing.T) {
 		return nil
 	}
 	res := one(t, r.dep.Deploy(context.Background(), []*services.Service{s}, "", false))
-	if res.Result != ResultFailed || res.Retry || CurrentSHA(s) != v1 {
-		t.Fatalf("result %+v current %s", res, CurrentSHA(s))
+	if res.Result != ResultOK || res.To != v2 || CurrentSHA(s) != v2 {
+		t.Fatalf("result %+v current %s, want the new version %s", res, CurrentSHA(s), v2)
 	}
-	if got := r.clk.Now().Sub(start); got < DrainMax || got > DrainMax+BusyEvery {
-		t.Fatalf("gave up after %s, want about %s", got, DrainMax)
+	if got := r.clk.Now().Sub(start); got < DrainMax || got > DrainMax+BusyEvery || got > 30*time.Minute {
+		t.Fatalf("switched after %s, want about %s and under half an hour", got, DrainMax)
 	}
 	if _, resumes, draining := svc.counts(); resumes != 1 || draining {
-		t.Fatalf("resumes %d, draining %v after giving up", resumes, draining)
+		t.Fatalf("resumes %d, draining %v after the switch", resumes, draining)
 	}
-	if n := r.notices(); !strings.Contains(n, "放弃") || !strings.Contains(n, "恢复正常") {
+	if n := r.notices(); !strings.Contains(n, "强制切换") {
 		t.Fatalf("owner notice: %q", n)
 	}
 }

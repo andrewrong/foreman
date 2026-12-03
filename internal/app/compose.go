@@ -232,7 +232,8 @@ type App struct {
 	onboardBusy atomic.Bool
 	healthWG    sync.WaitGroup
 	// life is what /health and /lifecycle/* answer from (D-140).
-	life *server.Life
+	life  *server.Life
+	drain drainTrack // D-255: when the drain in force began
 }
 
 // Close releases the stores and their directory lock.
