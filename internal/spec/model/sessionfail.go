@@ -44,7 +44,7 @@ func failurePatterns() []struct {
 		re   *regexp.Regexp
 	}{
 		{FailContext, re(`prompt is too long|context[ _](length|window)[ _a-z]{0,20}(exceed|limit)|exceeds? the (maximum )?context|maximum context length|too many tokens|request_too_large|input is too long`)},
-		{FailQuota, re(`rate_limit_error|usage limit|hit your .{0,40}limit|too many requests|rate limit|` + code(`429`))},
+		{FailQuota, re(`rate_limit_error|usage limit|hit your .{0,40}limit|too many requests|rate limit|credit balance is too low|insufficient credits?|out of credits|` + code(`429`))},
 		{FailAuth, re(`not logged in|please run /login|invalid api key|invalid x-api-key|authentication_error|authentication failed|(oauth )?token (has )?(expired|revoked)|credentials? (have |has )?expired|unauthorized|` + code(`401`))},
 		{FailSandbox, re(`launcher did not record pid\.json|operation not permitted|sandbox-exec|sandbox_apply|^launcher:|\nlauncher:`)},
 		{FailOverloaded, re(`overloaded|internal server error|service unavailable|bad gateway|gateway time-?out|"type"\s*:\s*"api_error"|` + code(`500|502|503|504|529`))},

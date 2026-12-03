@@ -99,6 +99,11 @@ tests:
 - {"name":"test:blueprint-hold-answered","covers":["D-231"]}
 - {"name":"test:blueprint-hold-review-continue-restarts-reviewer","covers":["D-228"]}
 - {"name":"test:blueprint-infra-backoff-then-handoff","covers":["D-223"]}
+- {"name":"test:blueprint-infra-crashed-session-keeps-reason","covers":["D-277"]}
+- {"name":"test:blueprint-infra-handler-errors-keep-reason","covers":["D-277"]}
+- {"name":"test:blueprint-infra-lost-transcript-keeps-reason","covers":["D-277"]}
+- {"name":"test:blueprint-infra-max-turns-kind","covers":["D-277"]}
+- {"name":"test:blueprint-infra-quota-credit-pauses","covers":["D-277"]}
 - {"name":"test:blueprint-infra-resume-rechecks-cost","covers":["D-228"]}
 - {"name":"test:blueprint-infra-wait-with-cost-resumes","covers":["D-251"]}
 - {"name":"test:blueprint-invalid-draft-rejected-inbox","covers":["D-223"]}
@@ -173,7 +178,7 @@ tests:
 - {"name":"test:ci-waive-expiry","covers":["D-192"]}
 - {"name":"test:ci-watch-polls-at-bounded-interval","covers":["D-119"]}
 - {"name":"test:ci-workflows-gate","covers":["D-171"]}
-- {"name":"test:classify-session-failure-kinds","covers":["D-200"]}
+- {"name":"test:classify-session-failure-kinds","covers":["D-200","D-277"]}
 - {"name":"test:claude-disables-advisor-tool-without-advisor","covers":["D-273"]}
 - {"name":"test:claude-quota-and-overload-from-stderr","covers":["D-200"]}
 - {"name":"test:claude-resume-argv","covers":["D-230"]}
@@ -305,6 +310,7 @@ tests:
 - {"name":"test:idle-mirror-refresh-stops-with-the-daemon","covers":["D-190"]}
 - {"name":"test:inbox-reject-notifies-owner-once","covers":["D-209"]}
 - {"name":"test:inbox-submits-requirement","covers":["D-092"]}
+- {"name":"test:infra-kind-classes-every-cause","covers":["D-277"]}
 - {"name":"test:intake-model-selection","covers":["D-065"]}
 - {"name":"test:intake-telegram-turn","covers":["D-098"]}
 - {"name":"test:integrate-conflict-ref-is-default-tip","covers":["D-197"]}
@@ -540,6 +546,7 @@ tests:
 - {"name":"test:run-config-snapshot","covers":["C-13"]}
 - {"name":"test:run-dir-removed-after-run","covers":["D-086"]}
 - {"name":"test:run-env-sets-uv-link-mode-only-for-linked-farm","covers":["D-178","D-184"]}
+- {"name":"test:run-note-infra-falls-back-to-detail","covers":["D-277"]}
 - {"name":"test:run-noter-model-error-keeps-digest","covers":["D-206"]}
 - {"name":"test:run-noter-writes-capped-note","covers":["D-206"]}
 - {"name":"test:run-notes-capped-and-merged","covers":["D-194"]}
