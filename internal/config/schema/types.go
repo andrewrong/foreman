@@ -39,6 +39,8 @@ type Effective struct {
 	Roles    map[string]Role
 	Notify   Notify
 	Projects map[string]Project
+
+	ignored []string // legacy keys skipped while loading (D-262)
 }
 
 // Models returns role -> model name, the shape internal/app Config.Models uses.
@@ -121,7 +123,6 @@ func (p *Pipeline) Resume() bool { return p == nil || p.SessionResume }
 // separated list of durations (the generated defaults carry strings only).
 type Deadlines struct {
 	QueuedAlert    Duration `toml:"queued_alert"`
-	Rescue         Duration `toml:"rescue"`
 	AskReminder    Duration `toml:"ask_reminder"`
 	ParkedReminder Duration `toml:"parked_reminder"`
 	InfraBackoff   string   `toml:"infra_backoff"`
@@ -185,8 +186,6 @@ type Limits struct {
 	BadResult      int     `toml:"bad_result"`
 	Infra          int     `toml:"infra"`
 	Replans        int     `toml:"replans"`
-	PlannerFails   int     `toml:"planner_failures"`
-	ReqRescues     int     `toml:"req_rescues"`
 	FixSteps       int     `toml:"fix_steps"`
 	PRSplitLines   int     `toml:"pr_split_lines"`
 	H4BudgetFactor float64 `toml:"h4_budget_multiplier"`

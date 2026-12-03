@@ -40,7 +40,6 @@ func TestConfigRoleModelDefaults(t *testing.T) {
 	e := Defaults() // no files at all
 	want := map[string]string{
 		"coder": "sonnet", "reviewer": "opus", "intake": "sonnet",
-		"planner": "opus", "rescuer": "opus",
 	}
 	for role, model := range want {
 		if got := e.Roles[role].Model; got != model {
@@ -110,7 +109,7 @@ func TestConfigSchemaRejectsBadInput(t *testing.T) {
 		{"bad model", RolesFile, "[role.coder]\nmodel = \"bad model!\"\n", "role.coder.model"},
 		{"bad duration", RolesFile, "[role.coder]\ntimeout = \"soon\"\n", "invalid duration"},
 		{"timeout too small", RolesFile, "[role.coder]\ntimeout = \"1s\"\n", "role.coder.timeout"},
-		{"advisor without model", RolesFile, "[role.planner]\nadvisor = true\n", "role.planner.advisor_model"},
+		{"advisor without model", RolesFile, "[role.reviewer]\nadvisor = true\n", "role.reviewer.advisor_model"},
 		{"project needs repo", "projects/p.toml", "default_branch = \"main\"\n", "repo_path: required"},
 		{"project relative repo", "projects/p.toml", "repo_path = \"rel\"\n", "repo_path: must be an absolute"},
 		{"tracking without branch", "projects/p.toml", "repo_path = \"/r\"\ntracking_only = true\n", "tracked_branch: required when tracking_only"},

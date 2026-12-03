@@ -3,8 +3,10 @@ package schema
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -69,16 +71,16 @@ func applyFile(e *Effective, rel string, data []byte) error {
 	var errs []error
 	switch kind {
 	case KindRuntime:
-		errs = decodeStrict(rel, data, &e.Runtime)
+		errs = decodeStrict(rel, data, &e.Runtime, &e.ignored)
 		errs = append(errs, validateRuntime(rel, &e.Runtime)...)
 	case KindRoles:
 		errs = loadRoles(rel, data, e)
 	case KindNotify:
-		errs = decodeStrict(rel, data, &e.Notify)
+		errs = decodeStrict(rel, data, &e.Notify, &e.ignored)
 		errs = append(errs, validateNotify(rel, &e.Notify)...)
 	case KindProject:
 		p := DefaultProject(name)
-		errs = decodeStrict(rel, data, &p)
+		errs = decodeStrict(rel, data, &p, &e.ignored)
 		errs = append(errs, validateProject(rel, &p)...)
 		e.Projects[name] = p
 	default:
@@ -88,17 +90,38 @@ func applyFile(e *Effective, rel string, data []byte) error {
 	return errors.Join(errs...)
 }
 
-func decodeStrict(rel string, data []byte, v any) []error {
+func decodeStrict(rel string, data []byte, v any, ign *[]string) []error {
 	md, err := toml.Decode(string(data), v)
 	if err != nil {
 		return []error{fmt.Errorf("%s: %w", rel, err)}
 	}
-	return undecoded(rel, md)
+	return undecoded(rel, md, ign)
 }
 
-func undecoded(rel string, md toml.MetaData) []error {
+// legacyIgnored reports whether key belongs to the planner/rescuer surface of
+// the retired runtime (D-262): old config files keep loading with it ignored.
+func legacyIgnored(key string) bool {
+	switch key {
+	case "deadlines.rescue", "limits.planner_failures", "limits.req_rescues":
+		return true
+	}
+	for _, r := range legacyRoles() {
+		if key == "role."+r || strings.HasPrefix(key, "role."+r+".") {
+			return true
+		}
+	}
+	return false
+}
+
+func legacyRoles() []string { return []string{"planner", "rescuer"} }
+
+func undecoded(rel string, md toml.MetaData, ign *[]string) []error {
 	var errs []error
 	for _, k := range md.Undecoded() {
+		if legacyIgnored(k.String()) {
+			*ign = append(*ign, k.String())
+			continue
+		}
 		if k.String() == "l0_budget.memory_mb" {
 			errs = append(errs, fmt.Errorf("%s: key %q was removed by D-195 (L0 has no memory limit); delete it", rel, k.String()))
 			continue
@@ -124,6 +147,9 @@ func loadRoles(rel string, data []byte, e *Effective) []error {
 	sort.Strings(names)
 	for _, n := range names {
 		base, ok := e.Roles[n]
+		if !ok && slices.Contains(legacyRoles(), n) {
+			continue // keys are reported by undecoded
+		}
 		if !ok {
 			errs = append(errs, fmt.Errorf("%s: unknown role %q (known: %s)", rel, n, strings.Join(RoleNames(), ", ")))
 			continue
@@ -134,7 +160,7 @@ func loadRoles(rel string, data []byte, e *Effective) []error {
 		}
 		e.Roles[n] = base
 	}
-	errs = append(errs, undecoded(rel, md)...)
+	errs = append(errs, undecoded(rel, md, &e.ignored)...)
 	return append(errs, validateRoles(rel, e.Roles)...)
 }
 
@@ -190,6 +216,11 @@ func Load(home string) (*Effective, error) {
 	}
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
+	}
+	if len(e.ignored) > 0 {
+		slices.Sort(e.ignored)
+		slog.Warn("config: ignoring keys of the retired planner/rescuer runtime; delete them (D-262)",
+			"keys", strings.Join(slices.Compact(e.ignored), ", "))
 	}
 	return e, nil
 }

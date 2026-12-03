@@ -104,7 +104,6 @@ func validateRuntime(file string, r *Runtime) []error {
 		{"limits.check_fail", l.CheckFail}, {"limits.review_rounds", l.ReviewRounds},
 		{"limits.merge_conflict", l.MergeConflict}, {"limits.bad_result", l.BadResult},
 		{"limits.infra", l.Infra}, {"limits.replans", l.Replans},
-		{"limits.planner_failures", l.PlannerFails}, {"limits.req_rescues", l.ReqRescues},
 		{"limits.fix_steps", l.FixSteps},
 	} {
 		c.rangeInt(f.k, f.v, 1, 100)
@@ -366,7 +365,7 @@ func (c *checker) deadlines(d Deadlines) {
 	for _, x := range []struct {
 		key string
 		v   Duration
-	}{{"deadlines.queued_alert", d.QueuedAlert}, {"deadlines.rescue", d.Rescue},
+	}{{"deadlines.queued_alert", d.QueuedAlert},
 		{"deadlines.ask_reminder", d.AskReminder}, {"deadlines.parked_reminder", d.ParkedReminder}} {
 		if v := x.v.D(); v < time.Minute || v > 30*24*time.Hour {
 			c.bad(x.key, "%s out of range [1m, 720h]", v)
