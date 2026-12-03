@@ -618,6 +618,7 @@ tests:
 - {"name":"test:store-single-writer","covers":["D-004"]}
 - {"name":"test:stream-activity-tracks-pending-bash","covers":["D-141"]}
 - {"name":"test:strict-fake-refuses-telegram-violations","covers":["D-199"]}
+- {"name":"test:submit-skill-examples-valid","covers":["skills:skills"]}
 - {"name":"test:systemic-failure-notified-once","covers":["D-141"]}
 - {"name":"test:systemic-notice-names-real-conflict","covers":["D-197"]}
 - {"name":"test:target-branch-conflict-parent-is-target","covers":["D-205"]}
