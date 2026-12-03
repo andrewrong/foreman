@@ -84,6 +84,11 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 	if err := setDue(ctx, tx, reqID, b.Clock.Now(), out.Deadline); err != nil {
 		return out, err
 	}
+	if ev.Name == "check_pass" || ev.Name == "ci_pass" {
+		if err := closeCheckFindings(ctx, tx, reqID); err != nil { // a fixed failure must not show in a later brief
+			return out, err
+		}
+	}
 	for _, e := range out.Effects {
 		switch e {
 		case "alert_starved":
@@ -92,6 +97,8 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 			err = queueNotice(ctx, tx, "remind", reqID, reqID+" 的询问还在等你回答（已超过 4 小时）", now)
 		case "create_owner_ask":
 			err = insertBlueprintAsk(ctx, tx, reqID, out.Machine, ev.Detail, now, due)
+		case "add_findings:check":
+			err = addCheckFinding(ctx, tx, reqID, ev)
 		case "notify_handoff":
 			err = queueNotice(ctx, tx, "handoff", reqID, handoffMessage(reqID, before, out, ev), now)
 		}
@@ -399,7 +406,7 @@ func firstNonEmpty(ss ...string) string {
 // EventOf is the machine's event for a stage's finish event: the name is the
 // same, the facts the owner is told travel along.
 func EventOf(ev model.Event) blueprint.Event {
-	return blueprint.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, Turns: ev.Usage.Turns}
+	return blueprint.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, Turns: ev.Usage.Turns, FailingTests: ev.FailingTests, LogTail: ev.LogTail}
 }
 
 // Cancel is `foreman cancel` of a blueprint requirement (D-240): the machine's

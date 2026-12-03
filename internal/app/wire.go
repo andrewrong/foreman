@@ -291,7 +291,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	stage := func(prompt string, finish func(context.Context, ctxmd.Env, sched.SessionJob, ctxmd.Request, ctxmd.Result) (model.Event, error)) stages.Session {
 		return stages.Session{Prompt: prompt, Launcher: sh.launcher, Toolchain: cfg.Toolchain, BaseToolchain: baseToolchain, Policy: sessionIn, NewAdapter: sh.newAdapter,
 			Integ: p.Integ, RunExtra: sh.runExtra, OnLaunch: onLaunch, Finish: finish, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules, ContextFiles: cfg.CoderContextFiles,
-			L0: &stagecheck.ScriptRequest{Commands: cfg.L0, FullOn: cfg.L0FullOn, Profiles: cfg.Profiles, Override: cfg.Profile}}
+			L0: &stagecheck.ScriptRequest{Commands: cfg.L0, FullOn: cfg.L0FullOn, Profiles: cfg.Profiles, Override: cfg.Profile, Privacy: true}}
 	}
 	check := stages.Check{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,
 		L0: cfg.L0, L0FullOn: cfg.L0FullOn, L0Timeout: cfg.L0Timeout, Clock: cfg.Clock, Profiles: cfg.Profiles, Override: cfg.Profile}

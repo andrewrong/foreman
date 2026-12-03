@@ -173,3 +173,40 @@ func TestL0ScriptWithoutCommandsPasses(t *testing.T) {
 		t.Errorf("gate over a project without commands: %s", p)
 	}
 }
+
+// test:l0-script-runs-privacy-gate (D-242): the coder's own L0 run also runs
+// the built-in privguard rules over its commits, so a refusal shows before the
+// hand-off: the file and rule are named, a later commit that deletes the value
+// does not clear it (the scan is per commit), the gate holds the result to it,
+// and rewriting the commit passes.
+func TestL0ScriptRunsPrivacyGate(t *testing.T) {
+	digest := strings.Repeat("9f86d081", 8) // built at run time: the gate would refuse this file otherwise
+	repo, git := scriptRepo(t, map[string]string{"a.txt": "a"}, map[string]string{"rules.txt": "put_v3: " + digest + "\n"})
+	out, code, runDir := runScript(t, repo, ScriptRequest{Privacy: true})
+	if code != 1 {
+		t.Fatalf("exit = %d, want 1\n%s", code, out)
+	}
+	for _, w := range []string{"FAILED (exit 1) privguard", "rules.txt@", "long-hex", "Every commit is scanned on its own"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("output lacks %q:\n%s", w, out)
+		}
+	}
+	if strings.Contains(out, digest[:32]) {
+		t.Errorf("output holds the matched value:\n%s", out)
+	}
+	if p, _ := L0Gate(context.Background(), runDir, ""); p == "" {
+		t.Error("the gate let a result through after a refused privacy scan")
+	}
+
+	git("rm", "-q", "rules.txt")
+	git("commit", "-q", "-m", "delete it")
+	if _, code, _ = runScript(t, repo, ScriptRequest{Privacy: true}); code != 1 {
+		t.Errorf("exit = %d after a deleting commit on top, want 1 (the scan is per commit)", code)
+	}
+
+	git("reset", "-q", "--soft", "HEAD~2")
+	git("commit", "-q", "--allow-empty", "-m", "work without it")
+	if out, code, _ = runScript(t, repo, ScriptRequest{Privacy: true}); code != 0 {
+		t.Errorf("exit = %d after the commit was rewritten, want 0\n%s", code, out)
+	}
+}

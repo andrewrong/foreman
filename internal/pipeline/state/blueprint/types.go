@@ -119,21 +119,23 @@ type Machine struct {
 
 // Event is one event with the facts the guards need.
 type Event struct {
-	Name      string
-	DepsDone  bool          // dispatch: all prerequisites merged
-	LeaseOK   bool          // dispatch: a session slot is available
-	Signature string        // failure events: signature of the failure (D-138 1)
-	Head      string        // branch head (handoff, guardrail, owner_continue)
-	Turns     int           // max_turns: turns the segment used
-	Amount    float64       // owner_raise_cost: the new cap in USD
-	TurnGrant int           // owner_continue from hold_turns: extra turns (0 = 100)
-	SessionID string        // dispatch: id of the session to start (initial, repair round 2)
-	Reason    string        // owner_drop: dropped_reason
-	Waiver    *Waiver       // coder_ok
-	L0Failed  []string      // coder_ok: failing L0 commands in l0-check.state
-	ResetsIn  time.Duration // waiting(quota): time to the quota reset
-	Branch    string        // draft_valid: the requirement's branch
-	Detail    string        // failure output or the coder's env_blocked note; told to the owner as it came, never read by Decide
+	Name         string
+	DepsDone     bool          // dispatch: all prerequisites merged
+	LeaseOK      bool          // dispatch: a session slot is available
+	Signature    string        // failure events: signature of the failure (D-138 1)
+	Head         string        // branch head (handoff, guardrail, owner_continue)
+	Turns        int           // max_turns: turns the segment used
+	Amount       float64       // owner_raise_cost: the new cap in USD
+	TurnGrant    int           // owner_continue from hold_turns: extra turns (0 = 100)
+	SessionID    string        // dispatch: id of the session to start (initial, repair round 2)
+	Reason       string        // owner_drop: dropped_reason
+	Waiver       *Waiver       // coder_ok
+	L0Failed     []string      // coder_ok: failing L0 commands in l0-check.state
+	ResetsIn     time.Duration // waiting(quota): time to the quota reset
+	Branch       string        // draft_valid: the requirement's branch
+	FailingTests []string      // check_fail, ci_fail: the failed gates or tests, written to the findings (D-242)
+	LogTail      string        // check_fail, ci_fail: what the gate reported, written to the findings (D-242)
+	Detail       string        // failure output or the coder's env_blocked note; told to the owner as it came, never read by Decide
 }
 
 // Outcome is the result of one applied event.
