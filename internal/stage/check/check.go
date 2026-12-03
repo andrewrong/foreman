@@ -372,7 +372,9 @@ func failedCommand(ctx context.Context, j l0Job, shown []string, out string) (ev
 			return model.Event{Name: model.EventCheckFail, Head: j.Head, FailingTests: rt.New, LogTail: logTail(rt.Note + out)}, false
 		}
 	}
-	return model.Event{Name: model.EventCheckFail, Head: j.Head, FailingTests: ctxmd.FailingTests(out), LogTail: logTail(out)}, false
+	// The command comes first: a failure that is not a go test names no test, and
+	// the coder must still learn which gate failed (D-242).
+	return model.Event{Name: model.EventCheckFail, Head: j.Head, FailingTests: ctxmd.FailingTests(out), LogTail: logTail("command: " + strings.Join(shown, " ") + "\n" + out)}, false
 }
 
 // privacy is the check-stage scan of D-131 1: the step's commits since the

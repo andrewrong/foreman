@@ -134,3 +134,7 @@ func fxAddFixStep(c *txc, _ string) error {
 	}
 	return c.insertFix(in.id, c.newFindings, problem, "")
 }
+
+// Redact is privguard.Redact for callers that write findings outside this
+// package and may not import privguard themselves (module dependency cap, D-242).
+func Redact(s string) string { return privguard.Redact(s) }

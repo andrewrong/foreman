@@ -1560,3 +1560,9 @@ decisions:
     enforced_by: "test:health-ok-before-cache-warm"
     status: active
     # end D-241
+  - id: D-242
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 线上故障；事因：R-optdesk-76 的 check 两次被 privguard 拒绝，签名相同，转 handed_off；修复回合的 coder 看不到失败原因）D-242 补充 D-223（蓝图状态表）与 D-221（L0），不改其余。根因：状态表里 B42、B43、B44、B61、B62、B63、B71 都有 add_findings:check，但 lifecycle.Blueprint 只实现了几个对 owner 可见的 effect，没有这一个；EventOf 又把 check_fail 的 FailingTests 与 LogTail 丢掉，修复回合的 context.md 没有“Previous failure”，coder 在不知道原因的情况下重复提交，失败签名不变，B43 触发 handed_off。修复：① Event 增加 FailingTests、LogTail，EventOf 原样带上；② add_findings:check 在同一事务里写一条 kind=check、scope 为蓝图伪步骤的 open finding，problem 写失败的闸门或事件，log_tail 是脱敏后的失败输出（privguard 为文件、行、规则名与修法，不含命中的文本；L0 为命令与输出末尾），同时关闭该范围内更早的 open check finding；check_pass 与 ci_pass 关闭它；③ 读取沿用旧流程的路径（sched/ctx 经 LastCheckFailure 写入“Previous failure”），不另造；④ check 阶段 L0 以外的命令失败，输出前加一行 command: <命令>，保证非 go test 的失败也点名命令。L0 是否包含 privguard：spec 没有明说，也没有排除；本决定不改 coder 自检，留给 owner 决定（privguard 逐 commit 扫描，修复必须改写含命中文本的那个 commit，仅在其后追加删除不会通过，这一点尚未写进给 coder 的提示）。审查类 finding（B21、B51 的 add_findings，kind=review）在蓝图流程里同样未实现，不在本决定内。"
+    enforced_by: "test:blueprint-check-findings-reach-coder"
+    status: active
+    # end D-242
