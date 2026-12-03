@@ -43,6 +43,9 @@ func (s *Scheduler) reconcile(ctx context.Context) (bool, error) {
 	for _, st := range waiting {
 		active[st.ID] = active[st.ID] || (st.Reason == "quota" && st.Stage == "merge")
 	}
+	if err := s.bpActive(ctx, active); err != nil {
+		return false, err
+	}
 	s.prunePolls(active)
 	s.pruneChecks(active)
 	// One step that fails does not hold the others back: its error is

@@ -1522,3 +1522,9 @@ decisions:
     enforced_by: "check:size-limits；test:size-limits-honour-overrides"
     status: active
     # end D-236
+  - id: D-239
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 线上故障；事因：6950da4a 上线后 R-optdesk-76、77 的 check run 一直 running，没有 pid，阻塞需求与部署排空三个多小时）D-239 补充 D-202（check 在后台运行，不阻塞 Tick）与 D-229（蓝图执行器），不改其余。根因：每个 Tick 的 reconcile 阶段按 steps 表算出“仍被驱动的 step”，把其余的后台 L0 run 与 CI 轮询当作无人驱动而取消；蓝图需求没有 step 行，它登记用的伪 step 标识（需求 id 加固定后缀）永远不在其中，于是 L0 run 在下一个 Tick（5 秒后）被取消、重新启动，永远跑不完。修复：reconcile 在清理前把 flow=blueprint 且处于 checking 或 ci_wait 的需求的伪 step 并入仍被驱动的集合。check 的期限（checkTimeout，1 小时，注入的时钟）与重启后的接手不变：重启后内存里没有 check，openRun 沿用同一条未结束的 run，从输入重新开始。"
+    enforced_by: "test:blueprint-check-survives-ticks"
+    status: active
+    # end D-239

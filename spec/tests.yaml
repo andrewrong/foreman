@@ -38,6 +38,7 @@ tests:
 - {"name":"test:blueprint-bad-result-resumes-same-session","covers":["D-223"]}
 - {"name":"test:blueprint-both-rounds-fail-handoff","covers":["D-223"]}
 - {"name":"test:blueprint-caps-reach-exit","covers":["D-223"]}
+- {"name":"test:blueprint-check-survives-ticks","covers":["D-239"]}
 - {"name":"test:blueprint-checks-session-starts-guarded","covers":["D-228"]}
 - {"name":"test:blueprint-ci-fail-repairs-then-full-recheck","covers":["D-223"]}
 - {"name":"test:blueprint-cleanup-after-merged-and-deadline-persisted","covers":["D-231"]}

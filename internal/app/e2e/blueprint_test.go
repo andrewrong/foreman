@@ -91,6 +91,47 @@ func TestBlueprintWaitsForPredecessor(t *testing.T) {
 	driveBlueprint(t, a, clk, 120, "done")
 }
 
+// TestBlueprintCheckSurvivesTicks: an L0 run that is still in flight at the next
+// Tick is left alone (D-239). The run starts in one Tick and ends one Tick later
+// (the check outlives a Tick, as the real one does); the requirement has no step,
+// so the legacy reconciler's prune of runs it does not drive must not touch it.
+// Before D-239 every Tick cancelled and restarted it and the requirement stayed
+// in checking for good.
+func TestBlueprintCheckSurvivesTicks(t *testing.T) {
+	t.Parallel()
+	var late [][]func() // the L0 runs queued by the last Tick, run one Tick after
+	var queued []func()
+	f := NewFixture(t)
+	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
+	_, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
+	cfg := f.Config(clk, ghURL, func(string, state.Event, state.Outcome) {})
+	cfg.SpawnCheck = func(run func()) { queued = append(queued, run) }
+	a, err := app.Compose(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.Close() })
+	insertBlueprintReq(t, a)
+	var st string
+	for tick := 1; tick <= 150 && st != "done"; tick++ {
+		clk.Advance(5 * time.Second)
+		if _, err := a.Sched.Tick(context.Background()); err != nil {
+			t.Fatalf("tick %d: %v", tick, err)
+		}
+		a.Sched.WaitSessions()
+		for _, runs := range late { // started a Tick ago: ends now
+			for _, run := range runs {
+				run()
+			}
+		}
+		late, queued = [][]func(){queued}, nil
+		Query(t, a, `SELECT COALESCE(json_extract(bp, '$.state'), 'drafted') FROM requirements WHERE id = 'R-m1'`, &st)
+	}
+	if st != "done" {
+		t.Fatalf("blueprint state %q after 150 ticks, want done: the in-flight check was cancelled by a later Tick", st)
+	}
+}
+
 func blueprintWorld(t *testing.T) (*Fixture, *app.App, *clock.Fake) {
 	f := NewFixture(t)
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
