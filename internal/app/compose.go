@@ -40,10 +40,13 @@ import (
 // Config is what Compose wires together. Anything the daemon will later read
 // from config files and secrets is a plain field here.
 type Config struct {
-	Home    string // FOREMAN_HOME, absolute and short
-	Project string
-	Remote  string // clone URL or path of the project's remote
-	Repo    ops.Repo
+	Home string // FOREMAN_HOME, absolute and short
+	// SkipLegacyGuard turns the D-260 startup refusal off. Only the e2e kit of the
+	// legacy runtime sets it; it goes away with that runtime.
+	SkipLegacyGuard bool
+	Project         string
+	Remote          string // clone URL or path of the project's remote
+	Repo            ops.Repo
 	// RepoPath and DefaultBranch are the project's repo_path and
 	// default_branch (CF-01). RepoPath is the owner's checkout, which foremand
 	// never touches; DefaultBranch, when set, must match the mirror's.
@@ -309,6 +312,10 @@ func Compose(ctx context.Context, cfg Config) (*App, error) {
 	}
 	stores, err := sqlite.OpenWait(ctx, filepath.Join(cfg.Home, "db"), cfg.Clock, sqlite.LockWait{Max: cfg.LockWait, Logf: cfg.Logf})
 	if err != nil {
+		return nil, err
+	}
+	if err := refuseLiveLegacy(ctx, stores.Work); err != nil && !cfg.SkipLegacyGuard {
+		_ = stores.Close()
 		return nil, err
 	}
 	app := &App{Stores: stores, Startup: checks, records: newRunRecorder(stores, cfg)}

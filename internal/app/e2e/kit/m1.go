@@ -78,7 +78,8 @@ func (f *Fixture) RemoteSHA(ref string) string {
 func (f *Fixture) Config(clk clock.Clock, ghURL string, on func(string, state.Event, state.Outcome)) app.Config {
 	SeedWarmCache(f.T, f.Home, "p", f.RemoteSHA("refs/heads/"+f.TargetName()))
 	return app.Config{
-		Home: f.Home, Project: "p", Remote: f.Remote, Repo: ops.Repo{Owner: "acme", Name: "widgets"},
+		SkipLegacyGuard: true, // the legacy-runtime tests restart with live legacy rows; removed with them
+		Home:            f.Home, Project: "p", Remote: f.Remote, Repo: ops.Repo{Owner: "acme", Name: "widgets"},
 		TargetBranch: f.Target, GitHubBase: ghURL, GitHubToken: "test-token", Clock: clk, Harness: "scripted",
 		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
 		Models:     map[string]string{"coder": "scripted", "reviewer": "scripted"},

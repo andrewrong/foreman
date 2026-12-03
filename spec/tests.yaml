@@ -88,7 +88,6 @@ tests:
 - {"name":"test:blueprint-invalid-draft-rejected-telegram","covers":["D-223"]}
 - {"name":"test:blueprint-invariants-hold-after-every-transition","covers":["D-223"]}
 - {"name":"test:blueprint-legacy-drains-alongside-new","covers":["D-223","D-226"]}
-- {"name":"test:blueprint-lost-transcript-starts-fresh","covers":["D-232"]}
 - {"name":"test:blueprint-max-turns-non-zero-exit-is-max-turns","covers":["D-251"]}
 - {"name":"test:blueprint-max-turns-resumes-session","covers":["D-230","protocol-run:PF-CTX"]}
 - {"name":"test:blueprint-merge-conflict-handoff-keeps-finding","covers":["D-248"]}
@@ -384,9 +383,9 @@ tests:
 - {"name":"test:leak-table-covers-commands","covers":["privguard:P5"]}
 - {"name":"test:lease-version-rejects-names-that-are-not-version-directories","covers":["D-178"]}
 - {"name":"test:lease-without-warm-cache-is-nil","covers":["D-178"]}
+- {"name":"test:legacy-requirement-creation-refused","covers":["D-260"]}
 - {"name":"test:lifecycle-listener-loopback-only","covers":["D-140"]}
 - {"name":"test:linked-node-modules-in-srt","covers":["D-180"]}
-- {"name":"test:live-claude-resume-from-restored-transcript","covers":["D-232"]}
 - {"name":"test:local-bind-per-project","covers":["D-103"]}
 - {"name":"test:loop-steps-bounded","covers":["D-202"]}
 - {"name":"test:merge-back-clean-after-main-moved","covers":["D-150"]}
@@ -448,8 +447,8 @@ tests:
 - {"name":"test:parked-reminder-repeats","covers":["D-153"]}
 - {"name":"test:pending-deadline-senders-are-listed","covers":["D-151","D-153"]}
 - {"name":"test:permanent-merge-error-frees-slot","covers":["D-193"]}
-- {"name":"test:pipeline-default-flow-selects-state-machine","covers":["D-232"]}
-- {"name":"test:pipeline-session-resume-off-starts-fresh","covers":["D-232"]}
+- {"name":"test:pipeline-default-flow-is-blueprint","covers":["D-260"]}
+- {"name":"test:pipeline-default-flow-selects-state-machine","covers":["D-260"]}
 - {"name":"test:plan-absent-dispatches-coder","covers":["D-247"]}
 - {"name":"test:plan-dispatch-starts-author","covers":["D-247"]}
 - {"name":"test:plan-fail-resumes-same-author","covers":["D-247"]}
@@ -641,7 +640,6 @@ tests:
 - {"name":"test:session-venv-unreadable-lib-falls-back-to-clone","covers":["D-184"]}
 - {"name":"test:sessions-capture-restore-sweep","covers":["D-230"]}
 - {"name":"test:sessions-keep-only-latest-transcript","covers":["D-233","D-247"]}
-- {"name":"test:sessions-restore-under-new-work-dir-and-lost-resume","covers":["D-232"]}
 - {"name":"test:silent-limit-follows-pending-bash-timeout","covers":["D-141"]}
 - {"name":"test:silent-session-is-ended","covers":["D-141"]}
 - {"name":"test:silent-session-restarted-with-hint","covers":["D-141","protocol-run:PF-CTX","state-machine:S84"]}
@@ -659,6 +657,7 @@ tests:
 - {"name":"test:stalled-planner-run-alerts-once","covers":["D-172"]}
 - {"name":"test:stalled-requirement-alerts-once","covers":["D-172"]}
 - {"name":"test:startup-integrity-check","covers":["D-047","D-068"]}
+- {"name":"test:startup-refuses-live-legacy-requirement","covers":["D-260"]}
 - {"name":"test:state-machine-random-sequences","covers":["D-163","D-168","D-172","modules:modules"]}
 - {"name":"test:state-machine-world-completes-requirement","covers":["D-163"]}
 - {"name":"test:state-table-exhaustive","covers":["C-02","D-033","D-034","D-035","D-036","D-046","D-053","D-054","D-057","D-060","D-151"]}
@@ -751,9 +750,11 @@ not_testable_or_v2:
 - 'D-185 (none: 本条只退役四个测试名，由 tools/testtrace.rb 生成 spec/tests.yaml 时生效)'
 not_in_code:
 - test:check-stage-reruns-l0-despite-waiver
+- test:config-rejects-dispatchable-role-without-model
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
 - test:feedback-report-generated
+- test:flow-roles-have-models
 - test:guardrail-reviewer-metric-split
 - test:l0-waiver-covers-only-named-commands
 - test:l0-waiver-recorded-on-run

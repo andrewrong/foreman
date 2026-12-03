@@ -2,6 +2,8 @@ package e2e
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,17 +18,22 @@ import (
 )
 
 func worldPipeline(t *testing.T, q *ScriptQueue, p *schema.Pipeline) (*app.App, *clock.Fake) {
-	f := NewFixture(t)
-	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
-	_, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
-	cfg := f.Config(clk, ghURL, func(string, state.Event, state.Outcome) {})
-	cfg.ScriptFor, cfg.SessionMaxTurns, cfg.Pipeline = q.Pick, 50, p
+	cfg, clk := pipelineConfig(t, q, p)
 	a, err := app.Compose(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { a.Close() })
 	return a, clk
+}
+
+func pipelineConfig(t *testing.T, q *ScriptQueue, p *schema.Pipeline) (app.Config, *clock.Fake) {
+	f := NewFixture(t)
+	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
+	_, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
+	cfg := f.Config(clk, ghURL, func(string, state.Event, state.Outcome) {})
+	cfg.ScriptFor, cfg.SessionMaxTurns, cfg.Pipeline = q.Pick, 50, p
+	return cfg, clk
 }
 
 func submitUnflowed(t *testing.T, a *app.App) string {
@@ -36,6 +43,9 @@ func submitUnflowed(t *testing.T, a *app.App) string {
 			Outcome: []model.Acceptance{{ID: "A1", EARS: "When Sum(1,2) is called the system shall return 3",
 				Verify: model.VerifyTest, VerifyDetail: "go test ./...", SandboxOK: true}}}}
 	if err := a.Engine.SubmitRequirement(context.Background(), a.Stores.Work, req, nil); err != nil {
+		if errors.Is(err, state.ErrLegacyFlow) {
+			return "refused"
+		}
 		t.Fatal(err)
 	}
 	var flow string
@@ -44,19 +54,60 @@ func submitUnflowed(t *testing.T, a *app.App) string {
 }
 
 // TestPipelineDefaultFlowSelectsStateMachine: a submitted requirement that
-// names no flow gets pipeline.default_flow; unconfigured (or legacy) it stays
-// on the legacy machine, so the blueprint flow is used only when switched on (D-232).
+// names no flow gets pipeline.default_flow, which is blueprint by default; a
+// legacy default is refused when the requirement is created (D-260).
 func TestPipelineDefaultFlowSelectsStateMachine(t *testing.T) {
 	t.Parallel()
+	dp := schema.DefaultRuntime().Pipeline
 	for _, c := range []struct {
 		name string
 		p    *schema.Pipeline
 		want string
-	}{{"unconfigured", nil, "legacy"}, {"legacy", &schema.Pipeline{DefaultFlow: "legacy", SessionResume: true}, "legacy"},
+	}{{"defaults", &dp, "blueprint"}, {"legacy", &schema.Pipeline{DefaultFlow: "legacy", SessionResume: true}, "refused"},
 		{"blueprint", &schema.Pipeline{DefaultFlow: "blueprint", SessionResume: true}, "blueprint"}} {
 		a, _ := worldPipeline(t, NewScriptQueue(t), c.p)
 		if got := submitUnflowed(t, a); got != c.want {
 			t.Errorf("%s: flow %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// TestStartupRefusesLiveLegacyRequirement: the daemon refuses to start while
+// a legacy requirement is not terminal, and starts with only finished ones
+// (D-260).
+func TestStartupRefusesLiveLegacyRequirement(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name     string
+		stepSt   model.StepState
+		wantFail bool
+	}{{"live step", model.StateQueued, true}, {"finished", model.StateDone, false}} {
+		cfg, _ := pipelineConfig(t, NewScriptQueue(t), &schema.Pipeline{DefaultFlow: "blueprint", SessionResume: true})
+		cfg.SkipLegacyGuard = false
+		a, err := app.Compose(context.Background(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := model.Requirement{ID: ReqID, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, SpecVersion: 1,
+			Branch: "foreman/" + ReqID, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS,
+			Spec: model.Spec{Title: "t", Goal: "g", Change: []string{"c"}, Outcome: []model.Acceptance{{ID: "A1", EARS: "e", Verify: model.VerifyTest, VerifyDetail: "d", SandboxOK: true}}}}
+		if err := state.InsertRequirement(context.Background(), a.Stores.Work, req); err != nil {
+			t.Fatal(err)
+		}
+		step := model.Step{ReqID: ReqID, Type: model.StepBuild, Goal: "g", Acceptance: []string{"A1"}, Touches: []string{"root"}, State: c.stepSt, Stage: model.StageCode}
+		if err := state.InsertStep(context.Background(), a.Stores.Work, cfg.Clock, step); err != nil {
+			t.Fatal(err)
+		}
+		a.Close()
+		b, err := app.Compose(context.Background(), cfg)
+		if c.wantFail != (err != nil) {
+			t.Errorf("%s: Compose err = %v, want failure %v", c.name, err, c.wantFail)
+		}
+		if err != nil && !strings.Contains(err.Error(), "legacy") {
+			t.Errorf("%s: error does not say legacy: %v", c.name, err)
+		}
+		if b != nil {
+			b.Close()
 		}
 	}
 }

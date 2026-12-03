@@ -49,7 +49,7 @@ var keyTable = []keyRow{
 	{"deadlines.ask_reminder", "runtime.toml", "duration", "4h", "D-153", ""},
 	{"deadlines.parked_reminder", "runtime.toml", "duration", "24h", "D-153", ""},
 	{"deadlines.infra_backoff", "runtime.toml", "string", "1m,5m,15m,30m", "D-153", ""},
-	{"pipeline.default_flow", "runtime.toml", "string", "legacy", "D-232", ""},
+	{"pipeline.default_flow", "runtime.toml", "string", "blueprint", "D-260", ""},
 	{"pipeline.session_resume", "runtime.toml", "bool", "true", "D-232", ""},
 	{"role.intake.model", "roles.toml", "string", "sonnet", "skills.yaml, D-065", ""},
 	{"role.planner.model", "roles.toml", "string", "opus", "skills.yaml", ""},

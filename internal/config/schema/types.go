@@ -105,10 +105,11 @@ type Pipeline struct {
 	SessionResume bool   `toml:"session_resume"`
 }
 
-// Flow is the default flow; a nil Pipeline (not configured) is legacy.
+// Flow is the configured default flow; a nil Pipeline (not configured, only
+// test harnesses) leaves it empty and the engine falls back (D-260).
 func (p *Pipeline) Flow() string {
-	if p == nil || p.DefaultFlow == "" {
-		return "legacy"
+	if p == nil {
+		return ""
 	}
 	return p.DefaultFlow
 }

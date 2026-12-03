@@ -12,10 +12,17 @@ import (
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
+// ErrLegacyFlow: the legacy requirement flow was removed; a requirement that
+// asks for it, by its own flow or by the configured default, is refused (D-260).
+var ErrLegacyFlow = errors.New("state: the legacy requirement flow was removed; requirements run the blueprint flow only")
+
 // InsertDraft stores a draft; the flow is fixed here (D-233).
 func (e *Engine) InsertDraft(ctx context.Context, db *sqlite.DB, r model.Requirement) error {
 	if r.Flow == "" {
 		r.Flow = model.Flow(e.cfg.DefaultFlow)
+	}
+	if r.Flow == model.FlowLegacy {
+		return ErrLegacyFlow
 	}
 	return InsertRequirement(ctx, db, r)
 }
@@ -37,6 +44,9 @@ func InsertRequirement(ctx context.Context, db *sqlite.DB, r model.Requirement) 
 // does. The steps' ReqID is set to r.ID; a dependency must name its full step id.
 func (e *Engine) SubmitRequirement(ctx context.Context, db *sqlite.DB, r model.Requirement, steps []model.Step) error {
 	var c *txc
+	if r.Flow == model.FlowLegacy || (r.Flow == "" && e.cfg.DefaultFlow == string(model.FlowLegacy)) {
+		return ErrLegacyFlow
+	}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		stored := e.cfg.DefaultFlow // Scan leaves it when no row exists
 		if r.Flow != "" {

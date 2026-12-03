@@ -127,7 +127,7 @@ keys:
   - { key: deadlines.parked_reminder,                 file: runtime.toml, type: duration,    default: "24h",   source: D-153, note: "遗留的 parked 需求每隔这么久提醒一次，永不自动放弃" }
   - { key: deadlines.infra_backoff,                   file: runtime.toml, type: string,      default: "1m,5m,15m,30m", source: D-153, note: "infra 退避梯度（逗号分隔的时长）；第 n 次取第 n 档，超过最后一档沿用最后一档；计数到 limits.infra 转 hold H7" }
   # 流水线（D-232）
-  - { key: pipeline.default_flow,                     file: runtime.toml, type: string,      default: "legacy", source: D-232, note: "owner 提交的需求没有写 flow 时走哪条状态机：legacy 或 blueprint；默认 legacy，何时切换由 owner 定（需求自己写 flow 时以需求为准）" }
+  - { key: pipeline.default_flow,                     file: runtime.toml, type: string,      default: "blueprint", source: D-260, note: "需求没有写 flow 时走的状态机；只剩 blueprint（legacy 流程已移除，写 legacy 会拒绝启动，D-260）" }
   - { key: pipeline.session_resume,                   file: runtime.toml, type: bool,        default: "true",  source: D-232, note: "blueprint 流程的 coder 会话是否续接（保存会话记录并以 --resume 恢复）；false 时每次都是新会话" }
   # roles.toml（role.<name>.<键>；未列出的 角色×键 组合取 unset）
   - { key: role.intake.model,                         file: roles.toml,   type: string,   default: "sonnet", source: "skills.yaml, D-065" }

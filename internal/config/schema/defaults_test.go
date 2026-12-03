@@ -1,6 +1,8 @@
 package schema
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"sort"
@@ -199,6 +201,32 @@ func TestQuotaScarceAndShareDefaults(t *testing.T) {
 		c.rangeInt("share", bad, 1, 100)
 		if len(c.errs) == 0 {
 			t.Errorf("share %d was accepted", bad)
+		}
+	}
+}
+
+// test:pipeline-default-flow-is-blueprint (D-260): the keys table defaults new
+// requirements to the blueprint flow, and a runtime.toml that sets the legacy
+// flow fails to load with a message that says why.
+func TestPipelineDefaultFlowIsBlueprint(t *testing.T) {
+	if got := DefaultRuntime().Pipeline.DefaultFlow; got != "blueprint" {
+		t.Errorf("default_flow = %q, want blueprint", got)
+	}
+	for flow, wantErr := range map[string]bool{"legacy": true, "blueprint": false} {
+		home := t.TempDir()
+		writeOwner(t, home, nil)
+		p := filepath.Join(home, Dir, RuntimeFile)
+		body, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, home, RuntimeFile, string(body)+"[pipeline]\ndefault_flow = \""+flow+"\"\n")
+		_, err = Load(home)
+		if wantErr != (err != nil) {
+			t.Errorf("%s: Load err = %v", flow, err)
+		}
+		if err != nil && (!strings.Contains(err.Error(), "pipeline.default_flow") || !strings.Contains(err.Error(), "legacy flow was removed")) {
+			t.Errorf("%s: unclear error: %v", flow, err)
 		}
 	}
 }
