@@ -147,15 +147,6 @@ func (a *App) Cancel(ctx context.Context, req string) (string, error) {
 	return fmt.Sprintf("已取消 %s（%s）", req, how), nil
 }
 
-func (a *App) projectOf(req string) *Project {
-	for _, p := range a.Projects {
-		if p.ProjectID == model.ProjectOf(req) {
-			return p
-		}
-	}
-	return nil
-}
-
 // ResumeAll closes the global circuit breaker (D-110 1).
 func (a *App) ResumeAll(ctx context.Context) (string, error) {
 	if a.breaker == nil {
@@ -169,14 +160,6 @@ func (a *App) ResumeAll(ctx context.Context) (string, error) {
 		return "全局熔断未触发，无需解除", nil
 	}
 	return "已解除全局熔断，恢复派发", nil
-}
-
-// BreakerReason is the Chinese cause of an open breaker, "" when closed.
-func (a *App) BreakerReason() string {
-	if a.breaker == nil {
-		return ""
-	}
-	return a.breaker.Reason()
 }
 
 // recordDevHolds appends one issue-log entry per open technical-hold ask

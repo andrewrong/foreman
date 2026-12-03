@@ -57,3 +57,25 @@ func (h BPHost) Exec(ctx context.Context, id, runID, state string) (*model.Event
 	out := h.s.execute(ctx, h.step(req, state), req, runRow{ID: runID, Model: h.s.d.Models[map[string]string{"coding": "coder", "reviewing": "reviewer"}[state]]})
 	return out.Event, out.Err
 }
+
+// bpActive adds to active the pseudo steps of the blueprint requirements in a state
+// the executor drives with a background L0 run or a CI poll (D-239). They have no
+// step row, so the prune of runs the legacy reconciler does not drive would cancel
+// them every Tick.
+func (s *Scheduler) bpActive(ctx context.Context, active map[string]bool) error {
+	return s.d.DB.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM requirements WHERE flow = 'blueprint' AND json_extract(bp, '$.state') IN ('checking', 'ci_wait')`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			active[id+"/S1"] = true
+		}
+		return rows.Err()
+	})
+}

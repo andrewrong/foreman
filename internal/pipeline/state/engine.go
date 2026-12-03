@@ -19,9 +19,7 @@ type (
 	Deadlines = decide.Deadlines
 )
 
-// Engine runs transitions. The package-level Transition and TransitionReq
-// use an Engine with the real clock and default Config; callers that need an
-// injected clock (C-05) or other settings build one with NewEngine.
+// Engine runs transitions; build one with NewEngine (injected clock, C-05, and Config).
 type Engine struct {
 	clk  clock.Clock
 	cfg  Config
@@ -41,17 +39,6 @@ func NewEngine(clk clock.Clock, cfg Config) *Engine {
 // the step and its requirement, calls Decide, writes the new state and runs
 // every effect of the row (TX-1). It is the only writer of step state and
 // requirement hold (C-01). An error or panic rolls everything back.
-func Transition(ctx context.Context, db *sqlite.DB, stepID string, ev Event) (Outcome, error) {
-	return NewEngine(nil, Config{}).Transition(ctx, db, stepID, ev)
-}
-
-// TransitionReq applies one event to a requirement's hold (table B) in one
-// write transaction.
-func TransitionReq(ctx context.Context, db *sqlite.DB, reqID string, ev Event) (ReqOutcome, error) {
-	return NewEngine(nil, Config{}).TransitionReq(ctx, db, reqID, ev)
-}
-
-// Transition is the method form of the package-level Transition.
 func (e *Engine) Transition(ctx context.Context, db *sqlite.DB, stepID string, ev Event) (Outcome, error) {
 	var out Outcome
 	var c *txc
@@ -68,7 +55,8 @@ func (e *Engine) Transition(ctx context.Context, db *sqlite.DB, stepID string, e
 	return out, nil
 }
 
-// TransitionReq is the method form of the package-level TransitionReq.
+// TransitionReq applies one event to a requirement's hold (table B) in one
+// write transaction.
 func (e *Engine) TransitionReq(ctx context.Context, db *sqlite.DB, reqID string, ev Event) (ReqOutcome, error) {
 	var out ReqOutcome
 	var c *txc
