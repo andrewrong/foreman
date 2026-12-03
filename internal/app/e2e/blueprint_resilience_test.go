@@ -45,6 +45,18 @@ func bpTick(t *testing.T, a *app.App, clk *clock.Fake, wait bool) error {
 	return err
 }
 
+// waitSessionsOrLaunch returns when every session has ended or the launch
+// channel is closed, whichever is first; the session goroutine it leaves behind
+// ends with the app.
+func waitSessionsOrLaunch(a *app.App, launched <-chan struct{}) {
+	done := make(chan struct{})
+	go func() { a.Sched.WaitSessions(); close(done) }()
+	select {
+	case <-done:
+	case <-launched:
+	}
+}
+
 func coderRuns(t *testing.T, a *app.App) (n int, statuses string) {
 	t.Helper()
 	Query(t, a, `SELECT count(*), COALESCE(group_concat(status || ':' || COALESCE(outcome, ''), ' '), '') FROM runs WHERE req_id = 'R-m1' AND role = 'coder'`, &n, &statuses)
@@ -72,12 +84,16 @@ func TestBlueprintSilentSessionIsEnded(t *testing.T) {
 		c.Run = schema.Run{SilentAfter: schema.Duration(15 * time.Minute), SilentBashGrace: schema.Duration(5 * time.Minute), KeepOKStreams: 20}
 	})
 	insertBlueprintReq(t, a)
-	for i := 0; i < 20 && q.Launch[api.RoleCoder] == 0; i++ {
+	// Sessions before the coder (the test plan author) end by themselves, so each
+	// tick waits for them; the coder blocks on its fifo, so the wait also ends at
+	// its launch.
+	for i := 0; i < 40 && q.Launches(api.RoleCoder) == 0; i++ {
 		if err := bpTick(t, a, clk, false); err != nil {
 			t.Fatal(err)
 		}
+		waitSessionsOrLaunch(a, q.FirstLaunch(api.RoleCoder))
 	}
-	if q.Launch[api.RoleCoder] != 1 {
+	if q.Launches(api.RoleCoder) != 1 {
 		t.Fatal("the coder session did not start")
 	}
 	if _, err := os.ReadFile(said); err != nil { // returns once the session has written its line
@@ -118,14 +134,14 @@ func TestBlueprintUsageLimitPausesAndResumes(t *testing.T) {
 		c.Run = schema.Run{QuotaFallback: schema.Duration(30 * time.Minute), QuotaScarceFor: schema.Duration(time.Hour)}
 	})
 	insertBlueprintReq(t, a)
-	for i := 0; i < 20 && q.Launch[api.RoleCoder] == 0; i++ {
+	for i := 0; i < 20 && q.Launches(api.RoleCoder) == 0; i++ {
 		if err := bpTick(t, a, clk, true); err != nil {
 			t.Fatal(err)
 		}
 	}
 	_ = bpTick(t, a, clk, true)
-	if n, st := coderRuns(t, a); q.Launch[api.RoleCoder] != 1 || n != 1 || st != "pending:" {
-		t.Fatalf("after the usage limit: %d launches, runs %d %q; want one launch and the Run back to pending", q.Launch[api.RoleCoder], n, st)
+	if n, st := coderRuns(t, a); q.Launches(api.RoleCoder) != 1 || n != 1 || st != "pending:" {
+		t.Fatalf("after the usage limit: %d launches, runs %d %q; want one launch and the Run back to pending", q.Launches(api.RoleCoder), n, st)
 	}
 	if len(cfg.Ledger.Open()) == 0 {
 		t.Error("the lease was given back at the pause, the session slot is lost")
@@ -134,7 +150,7 @@ func TestBlueprintUsageLimitPausesAndResumes(t *testing.T) {
 		clk.Advance(wait)
 		_ = bpTick(t, a, clk, true)
 		_ = bpTick(t, a, clk, true)
-		if q.Launch[api.RoleCoder] != 1 {
+		if q.Launches(api.RoleCoder) != 1 {
 			t.Fatalf("a session started %v after the limit, want none during the pause", wait)
 		}
 		if st := bpField(t, a, "$.state"); st != "coding" {
@@ -213,8 +229,8 @@ func TestBlueprintCrashBetweenCaptureAndCommit(t *testing.T) {
 	if n, st := coderRuns(t, b); n != 1 || st != "ended:ok" {
 		t.Errorf("coder runs %d %q, want the one Run ended ok (no duplicate stage)", n, st)
 	}
-	if q.Launch[api.RoleCoder] != 1 {
-		t.Errorf("%d coder launches, want 1", q.Launch[api.RoleCoder])
+	if q.Launches(api.RoleCoder) != 1 {
+		t.Errorf("%d coder launches, want 1", q.Launches(api.RoleCoder))
 	}
 	if n := bpField(t, b, "$.session_ids"); n != `["R-m1-s1"]` {
 		t.Errorf("session ids %s, want the one session", n)
@@ -259,8 +275,8 @@ func TestBlueprintCrashAfterDispatchApplyFailure(t *testing.T) {
 	t.Cleanup(func() { b.Close() })
 	sqlExec(t, b, `DROP TRIGGER crash_window`)
 	driveBlueprint(t, b, clk, 160, "done")
-	if n, st := coderRuns(t, b); n != 1 || st != "ended:ok" || q.Launch[api.RoleCoder] != 1 {
-		t.Errorf("coder runs %d %q, %d launches, want one Run, one launch", n, st, q.Launch[api.RoleCoder])
+	if n, st := coderRuns(t, b); n != 1 || st != "ended:ok" || q.Launches(api.RoleCoder) != 1 {
+		t.Errorf("coder runs %d %q, %d launches, want one Run, one launch", n, st, q.Launches(api.RoleCoder))
 	}
 	if open := cfg.Ledger.Open(); len(open) != 0 {
 		t.Errorf("ledger not empty after the merge: %+v", open)

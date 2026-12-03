@@ -26,7 +26,7 @@ func TestUsageLimitWaitsWithoutFailing(t *testing.T) {
 	}})
 	s.Q.Push("coder", CoderCommits("after the reset", OkFiles()))
 
-	launched := func() int { return s.Q.Launch["coder"] }
+	launched := func() int { return s.Q.Launches("coder") }
 	for i := 0; i < 12 && !(launched() == 1 && pendingCoder(s)); i++ {
 		s.Tick()
 	}
