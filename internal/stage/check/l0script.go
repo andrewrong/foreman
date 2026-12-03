@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -44,6 +45,11 @@ type ScriptRequest struct {
 	// Enforce says the project has L0 commands, so a result is held to the
 	// script's outcome (D-222); WriteScript sets it.
 	Enforce bool
+	// Privacy runs the built-in privguard rules over the session's commits as
+	// one more L0 command, so the coder sees a refusal before handing off
+	// instead of in the check stage (D-242). The owner's terms list stays out
+	// of the session.
+	Privacy bool
 }
 
 // WriteScript writes the plan and the script into req.RunDir and returns the
@@ -52,7 +58,7 @@ type ScriptRequest struct {
 // planners and runs the commands (D-222).
 func WriteScript(req ScriptRequest, bin string) (string, error) {
 	j := l0Job{Commands: req.Commands, Override: req.Override}
-	req.Enforce = len(req.Commands) > 0 || len(req.Profiles) > 0 || len(projectWideSteps(j)) > 0
+	req.Enforce = req.Privacy || len(req.Commands) > 0 || len(req.Profiles) > 0 || len(projectWideSteps(j)) > 0
 	plan, err := json.Marshal(req)
 	if err != nil {
 		return "", err
@@ -174,6 +180,15 @@ func runL0Script(ctx context.Context, planPath string, out io.Writer) int {
 			failed = append(failed, res)
 		}
 	}
+	if req.Privacy && base != "" {
+		if res, ok := privacyStep(ctx, req.Repo, base); ok {
+			fmt.Fprintf(out, "%s\n", res.line())
+			fmt.Fprintf(logf, "%s\n%s\n", res.line(), res.output)
+			if res.code != 0 {
+				failed = append(failed, res)
+			}
+		}
+	}
 	pass := len(failed) == 0
 	var names []string
 	for _, f := range failed {
@@ -190,6 +205,23 @@ func runL0Script(ctx context.Context, planPath string, out io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// privacyStep runs the built-in privguard rules over base..HEAD of the session
+// repository. ok is false when the scan could not be done: the check stage
+// still runs the full gate, so that is not a verdict here.
+func privacyStep(ctx context.Context, repo, base string) (l0Result, bool) {
+	res := l0Result{dir: ".", argv: []string{"privguard"}}
+	err := privguard.PushGate{BuiltinOnly: true}.Check(ctx, repo, base, "HEAD")
+	var refused *privguard.Refusal
+	switch {
+	case err == nil:
+		return res, true
+	case errors.As(err, &refused):
+		res.code, res.output = 1, refused.Report("session")
+		return res, true
+	}
+	return res, false
 }
 
 // l0Result is one command's outcome with its combined output.

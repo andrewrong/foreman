@@ -68,7 +68,7 @@ func TestBlueprintCheckFindingsReachCoder(t *testing.T) {
 	if !strings.Contains(problem, "privguard") {
 		t.Errorf("finding problem %q does not name the gate", problem)
 	}
-	for _, want := range []string{"rules.txt@", "long-hex"} {
+	for _, want := range []string{"rules.txt@", "long-hex", "Every commit is scanned on its own", "amend or squash", "force-push", "_sha256"} {
 		if !strings.Contains(tail, want) {
 			t.Errorf("finding log tail lacks %q:\n%s", want, tail)
 		}
@@ -83,7 +83,7 @@ func TestBlueprintCheckFindingsReachCoder(t *testing.T) {
 	var second string
 	Query(t, a, `SELECT id FROM runs WHERE req_id = 'R-m1' AND role = 'coder' ORDER BY length(id) DESC, id DESC LIMIT 1`, &second)
 	prev := Sections(contexts[second])["Previous failure"]
-	for _, want := range []string{"privguard", "rules.txt@", "long-hex"} {
+	for _, want := range []string{"privguard", "rules.txt@", "long-hex", "amend or squash"} {
 		if !strings.Contains(prev, want) {
 			t.Errorf("repair coder's Previous failure lacks %q:\n%s", want, prev)
 		}

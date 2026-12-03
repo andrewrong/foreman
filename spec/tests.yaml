@@ -317,6 +317,7 @@ tests:
 - {"name":"test:l0-runs-outside-integration-dir","covers":["D-072"]}
 - {"name":"test:l0-script-runs-check-commands","covers":["D-221","D-222"]}
 - {"name":"test:l0-script-runs-in-real-sandbox","covers":["D-222"]}
+- {"name":"test:l0-script-runs-privacy-gate","covers":["D-242"]}
 - {"name":"test:l0-script-skips-untouched-roots","covers":["D-222"]}
 - {"name":"test:l0-script-summary-survives-tail","covers":["D-222"]}
 - {"name":"test:l0-script-without-commands-passes","covers":["D-221"]}

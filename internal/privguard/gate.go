@@ -36,6 +36,11 @@ func (r *Refusal) Report(what string) string {
 		lines = append(lines, "What the rules match and how to fix it:")
 		lines = append(lines, hints...)
 	}
+	if len(r.Findings) > 0 {
+		lines = append(lines, "Every commit is scanned on its own: a later commit that deletes or edits the value does not clear a hit in an earlier commit. "+
+			"Rewrite the offending commit (amend or squash, then force-push the foreman branch), or change the value itself "+
+			"(a digest whose key name ends with _sha256, 64 hex, or _sha1, 40 hex, is not matched).")
+	}
 	return strings.Join(lines, "\n")
 }
 
@@ -52,18 +57,25 @@ type PushGate struct {
 	// ProjectTermsPath is the project's own list (D-127 2); empty means none.
 	// Its terms are added to those of TermsPath.
 	ProjectTermsPath string
+	// BuiltinOnly scans with the built-in rules only and needs no terms list:
+	// the coder's own pre-submit run (D-242) must not read the owner's private
+	// terms; the check stage runs the full gate.
+	BuiltinOnly bool
 }
 
 // Check scans base..head in dir. It returns *Refusal when something matched
 // and another error when the scan could not be done (an unreadable terms
 // list, the repository failing); in both cases nothing may be pushed or merged.
 func (g PushGate) Check(ctx context.Context, dir, base, head string) error {
-	if g.TermsPath == "" {
-		return errors.New("privguard: gate has no terms path configured")
-	}
-	terms, err := LoadTermsAll(g.TermsPath, g.ProjectTermsPath)
-	if err != nil {
-		return err
+	var terms []string
+	if !g.BuiltinOnly {
+		if g.TermsPath == "" {
+			return errors.New("privguard: gate has no terms path configured")
+		}
+		var err error
+		if terms, err = LoadTermsAll(g.TermsPath, g.ProjectTermsPath); err != nil {
+			return err
+		}
 	}
 	sc, err := New(Config{Literals: terms, AllowReasons: allowReasonsAt(ctx, dir, base)})
 	if err != nil {
