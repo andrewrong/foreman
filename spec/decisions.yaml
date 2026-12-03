@@ -1755,3 +1755,10 @@ decisions:
     enforced_by: "test:author-result-doc-has-test-plan；test:author-result-example-passes-validator"
     status: active
     # end D-274
+  - id: D-275
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 定；事因：某项目一次实测中 author 连续三次报 spec_conflict（行为已随既有 PR 上线，Red-first 无法成立），bpexec 把 test_planning 阶段除 check_pass 与 infra 以外的事件都转成 plan_fail，白跑两轮才转人工）D-275 修改 D-247：author 在 test_planning 阶段的结果为 spec_conflict 时，bpexec 把它映射为专用事件 plan_spec_conflict（不再是 plan_fail）；状态表新增 B117（test_planning、plan_spec_conflict → handed_off，effects add_findings:plan、notify_handoff；无计数守卫，不 inc plan_rounds），所以 author 只跑一次，不重试。选 handed_off 而非 dropped：需求本身可能仍有价值（改写或改 spec 后重投），放弃与否由 owner 决定，且 B08 的“重试”仍回同一 author 会话（带 plan 范围里的 author 原话）。notify_handoff 对这个事件发专用中文通知：需求 id 与标题、author 的原话（截断 600 字符）、建议动作（放弃 / 改写重投 / 先改 spec）、回复方式；同时照常建 Q-<项目>-<n> 的 ask，按钮 重试 与 放弃（复用 D-243 的 handoff ask 与 ask.Answerer，不新增通道）。建议动作目前是固定文案：author 结果里没有结构化的建议字段，note 原文已在通知里。其他阶段的 spec_conflict（coder、reviewer）事件与行为不变。未覆盖：真实 author 会话的措辞与真实 Telegram。"
+    amends: D-247
+    enforced_by: "test:blueprint-plan-spec-conflict-hands-off；test:blueprint-plan-fail-keeps-two-rounds；test:plan-spec-conflict-event-mapping"
+    status: active
+    # end D-275

@@ -31,3 +31,18 @@ func TestPlanStageEventMapping(t *testing.T) {
 		}
 	}
 }
+
+// test:plan-spec-conflict-event-mapping (D-275): an author's spec_conflict is its
+// own event in test_planning, with the author's words; other stages keep theirs.
+func TestPlanSpecConflictEventMapping(t *testing.T) {
+	t.Parallel()
+	e := &Exec{}
+	got, ok := e.eventOf(blueprint.TestPlanning, "", model.Event{Name: model.EventSpecConflict, Detail: "already shipped"})
+	if !ok || got.Name != "plan_spec_conflict" || got.Detail != "already shipped" {
+		t.Errorf("test_planning: %+v (ok %v), want plan_spec_conflict with the detail", got, ok)
+	}
+	got, ok = e.eventOf(blueprint.Coding, "", model.Event{Name: model.EventSpecConflict})
+	if !ok || got.Name != model.EventSpecConflict {
+		t.Errorf("coding: %q (ok %v), want spec_conflict unchanged", got.Name, ok)
+	}
+}

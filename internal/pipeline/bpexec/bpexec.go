@@ -375,6 +375,8 @@ func (e *Exec) eventOf(state, runDir string, ev model.Event) (blueprint.Event, b
 		case model.EventCheckPass:
 			b.Name = "plan_ok"
 		case model.EventInfra:
+		case model.EventSpecConflict: // D-275: the author says the requirement cannot hold; a retry would say it again
+			b.Name = "plan_spec_conflict"
 		default:
 			b.Name = "plan_fail"
 		}
