@@ -38,10 +38,10 @@ func commands() map[string]command {
 	return map[string]command{"version": runVersion, "daemon": runDaemon, "status": runStatus,
 		"resume": runResume, "continue": runResume, "cancel": runCancel, "resume-all": runResumeAll, "req": runReq, "onboard": runOnboard,
 		"keeper": runKeeper, "deploy": runDeploy, "restart": runRestart, "stop": runStop, "start": runStart, "result": runResult, "runs": runRuns, "l0": runL0,
-		"verify": runVerify, "hook": runHook}
+		"verify": runVerify, "hook": runHook, "draft": runDraft}
 }
 
-const usage = "usage: foreman version | daemon | status | resume <req> | continue <req> | cancel <req> | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | keeper | deploy <service> [commit] | restart [service] | stop <service> | start <service> | result check <result.json> | runs waste [--since 24h] | runs time <req> | verify [--full] [--plan] | hook pre-commit"
+const usage = "usage: foreman version | daemon | status | resume <req> | continue <req> | cancel <req> | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | keeper | deploy <service> [commit] | restart [service] | stop <service> | start <service> | result check <result.json> | runs waste [--since 24h] | runs time <req> | verify [--full] [--plan] | hook pre-commit | draft check <file>..."
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
