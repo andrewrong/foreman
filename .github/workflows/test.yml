@@ -137,9 +137,15 @@ jobs:
           [ -f "$RUNNER_TEMP/go-test.json" ] || exit 0
           export TMPDIR=/dev/shm/foreman-test && mkdir -p "$TMPDIR"
           # -race like the test step, so the build cache of this shard serves the repocheck package.
-          # Also check:test-slow (D-268): no leaf test over 30s under -race (about 5s on a plain run); a
+          # Also check:test-slow (D-268): no leaf test over 60s under -race (about 5s on a plain run); a
           # test that waits for a real timeout shows up here whatever its source looks like.
-          FOREMAN_TEST_SLOW_SECONDS=60FOREMAN_TEST_BUDGET_JSON="$RUNNER_TEMP/go-test.json" go test -race -count=1 -run '^TestTest(Budget|Slow)$' ./internal/repocheck
+          # -v and the skip scan below make a dead gate (env not reaching the tests) fail instead of pass.
+          FOREMAN_TEST_SLOW_SECONDS=60 FOREMAN_TEST_BUDGET_JSON="$RUNNER_TEMP/go-test.json" go test -v -race -count=1 -run '^TestTest(Budget|Slow)$' ./internal/repocheck >"$RUNNER_TEMP/budget.log" 2>&1 && rc=0 || rc=$?
+          cat "$RUNNER_TEMP/budget.log"
+          for t in TestTestBudget TestTestSlow; do
+            grep -q -- "^--- PASS: $t " "$RUNNER_TEMP/budget.log" || [ "$rc" -ne 0 ] || { echo "::error::$t did not run to PASS (skipped?)"; rc=1; }
+          done
+          exit "$rc"
       - name: budget early warning
         # A package over 120s is flagged before it reaches the 180s limit and starts
         # passing or failing depending on runner load: speed it up or split it then.
