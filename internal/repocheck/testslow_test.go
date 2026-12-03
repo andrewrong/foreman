@@ -17,15 +17,26 @@ import (
 // (one without subtests) may run longer than the limit unless it is allowed with
 // a reason.
 
-// slowTestSeconds is the per-test limit on a plain run; CI runs under -race and
-// sets FOREMAN_TEST_SLOW_SECONDS higher (see slowTestLimit).
+// slowTestSeconds is the per-test limit on a plain run; CI runs under -race in
+// parallel shards and sets FOREMAN_TEST_SLOW_SECONDS higher (see slowTestLimit).
 const slowTestSeconds = 5.0
 
+// slowAllowCeiling bounds even an allowed test: a package has 180s in CI, so an
+// honest heavy test that passes 170s is hung or must be split.
+const slowAllowCeiling = 170.0
+
 // slowTestAllow lists tests allowed to exceed the limit, by "package.Test",
-// with the reason. Keep it short: a test waiting on the real clock belongs on
-// internal/clock, not here.
+// with the reason. Real waits on the clock are not allowed here: the analyzer
+// (check:no-real-wait) forbids them in source, so a test in this list is slow
+// because of work (real subprocesses, builds, exhaustive search), not waiting.
+// Times seen on CI under -race: stage/check 112s, blueprint 80s, launch 47s.
 func slowTestAllow() map[string]string {
-	return map[string]string{}
+	const mod = "github.com/andrewrong/foreman/internal/"
+	return map[string]string{
+		mod + "stage/check.TestHealthCheckPrunesWhatWarmProvides":                        "runs the real health check with a warmed Go cache: real go builds and vet per case",
+		mod + "pipeline/state/blueprint.TestBlueprintInvariantsHoldAfterEveryTransition": "exhaustive property check: every blueprint transition is replayed against the invariants",
+		mod + "sandbox/launch.TestWarmCacheRunsNoProjectCode":                            "real warm-cache run in a sandbox: go and node toolchains execute for real",
+	}
 }
 
 // slowTestLimit is the limit in seconds: FOREMAN_TEST_SLOW_SECONDS when set.
@@ -85,6 +96,8 @@ func slowTests(r io.Reader, limit float64, allow map[string]string) ([]string, e
 		}
 		if _, ok := allow[name]; !ok {
 			out = append(out, fmt.Sprintf("%s: %.1fs > %.0fs", name, sec, limit))
+		} else if sec > slowAllowCeiling {
+			out = append(out, fmt.Sprintf("%s: %.1fs > allowance ceiling %.0fs", name, sec, slowAllowCeiling))
 		}
 	}
 	sort.Strings(out)
@@ -123,14 +136,15 @@ func TestTestSlowDetectsViolations(t *testing.T) {
 		`{"Action":"fail","Package":"x/p","Test":"TestFailing","Elapsed":7}`,
 		`{"Action":"pass","Package":"x/p","Test":"TestAllowed","Elapsed":8}`,
 		`{"Action":"pass","Package":"x/p","Test":"TestEdge","Elapsed":5}`,
+		`{"Action":"pass","Package":"x/p","Test":"TestAllowedButHung","Elapsed":200}`,
 		`{"Action":"pass","Package":"x/p","Elapsed":40}`,
 		`not json`,
 	}, "\n")
-	v, err := slowTests(strings.NewReader(in), 5, map[string]string{"x/p.TestAllowed": "cpu bound"})
+	v, err := slowTests(strings.NewReader(in), 5, map[string]string{"x/p.TestAllowed": "cpu bound", "x/p.TestAllowedButHung": "cpu bound"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"x/p.TestFailing: 7.0s > 5s", "x/p.TestParent/sub: 6.0s > 5s", "x/p.TestSlow: 9.0s > 5s"}
+	want := []string{"x/p.TestAllowedButHung: 200.0s > allowance ceiling 170s", "x/p.TestFailing: 7.0s > 5s", "x/p.TestParent/sub: 6.0s > 5s", "x/p.TestSlow: 9.0s > 5s"}
 	if strings.Join(v, "|") != strings.Join(want, "|") {
 		t.Errorf("violations %q, want %q (parent, allowed, edge and package lines do not count)", v, want)
 	}
