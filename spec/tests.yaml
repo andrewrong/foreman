@@ -49,7 +49,9 @@ tests:
 - {"name":"test:blueprint-ci-fail-repairs-then-full-recheck","covers":["D-223"]}
 - {"name":"test:blueprint-cleanup-after-merged-and-deadline-persisted","covers":["D-231"]}
 - {"name":"test:blueprint-coder-gets-test-plan","covers":["D-247"]}
+- {"name":"test:blueprint-coder-objection-reaches-author","covers":["D-249"]}
 - {"name":"test:blueprint-coder-over-cap-ask-carries-reason","covers":["D-248"]}
+- {"name":"test:blueprint-coder-test-edit-reaches-coder","covers":["D-249"]}
 - {"name":"test:blueprint-continue-retries-without-push","covers":["D-243"]}
 - {"name":"test:blueprint-continue-retry-machine","covers":["D-243"]}
 - {"name":"test:blueprint-cost-fuse-asks-owner","covers":["D-223"]}
@@ -106,6 +108,7 @@ tests:
 - {"name":"test:blueprint-reviewer-bad-result-retries-twice-then-asks-owner","covers":["D-228"]}
 - {"name":"test:blueprint-reviewer-retry-checks-cost","covers":["D-228"]}
 - {"name":"test:blueprint-runs-carry-skills","covers":["D-245"]}
+- {"name":"test:blueprint-second-objection-asks-owner","covers":["D-249"]}
 - {"name":"test:blueprint-silent-session-is-ended","covers":["D-237"]}
 - {"name":"test:blueprint-single-session-to-merge","covers":["D-223","D-229"]}
 - {"name":"test:blueprint-spec-table-consistent","covers":["D-223","D-226","D-228"]}
@@ -131,6 +134,7 @@ tests:
 - {"name":"test:check-does-not-block-tick","covers":["D-202"]}
 - {"name":"test:check-fail-reaches-next-context","covers":["D-073","protocol-run:PF-CTX"]}
 - {"name":"test:check-refuses-private-step-diff","covers":["D-132"]}
+- {"name":"test:check-rejects-coder-test-edit","covers":["D-249"]}
 - {"name":"test:check-result-same-transitions","covers":["D-202"]}
 - {"name":"test:check-skips-prepare-at-a-linked-root","covers":["D-180"]}
 - {"name":"test:check-stage-lint-read-only-concise","covers":["D-224"]}
@@ -159,7 +163,12 @@ tests:
 - {"name":"test:cleaner-removes-only-in-sessions","covers":["D-179"]}
 - {"name":"test:coder-brief-carries-change-and-verify-detail","covers":["D-182"]}
 - {"name":"test:coder-context-includes-project-files","covers":["D-224"]}
+- {"name":"test:coder-context-names-objection","covers":["D-249"]}
 - {"name":"test:coder-l0-autofixes-before-lint","covers":["D-224"]}
+- {"name":"test:coder-objection-becomes-event","covers":["D-249"]}
+- {"name":"test:coder-objection-finding-for-author","covers":["D-249"]}
+- {"name":"test:coder-objection-rows","covers":["D-249"]}
+- {"name":"test:coder-objection-status-accepted","covers":["D-249"]}
 - {"name":"test:coder-retry-keeps-model","covers":["D-220"]}
 - {"name":"test:coder-retry-upgrade-switch","covers":["D-220"]}
 - {"name":"test:coder-session-falls-back-to-base-toolchain","covers":["D-183"]}
@@ -447,6 +456,7 @@ tests:
 - {"name":"test:plan-gate-rejects-passing-tests","covers":["D-247"]}
 - {"name":"test:plan-gate-wrong-reason","covers":["D-247"]}
 - {"name":"test:plan-infra-waits-then-replans","covers":["D-247"]}
+- {"name":"test:plan-ok-keeps-plan-head","covers":["D-249"]}
 - {"name":"test:plan-ok-queues-coder","covers":["D-247"]}
 - {"name":"test:plan-retry-reenters-author","covers":["D-247"]}
 - {"name":"test:plan-stage-event-mapping","covers":["D-247"]}

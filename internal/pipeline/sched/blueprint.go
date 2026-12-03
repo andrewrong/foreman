@@ -104,6 +104,16 @@ func (s *Scheduler) runPlan(ctx context.Context, st stepRow, req reqRow, run run
 	return session(ev, done, err)
 }
 
+// planHead is the head the test plan gate passed for a blueprint requirement ("" for
+// any other flow or before the plan), the baseline the check holds the tests to (D-249).
+func (s *Scheduler) planHead(ctx context.Context, reqID string) (string, error) {
+	var head string
+	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT COALESCE(json_extract(bp, '$.plan_head'), '') FROM requirements WHERE id = ?`, reqID).Scan(&head)
+	})
+	return head, err
+}
+
 // bpActive adds to active the pseudo steps of the blueprint requirements in a state
 // the executor drives with a background L0 run or a CI poll (D-239). They have no
 // step row, so the prune of runs the legacy reconciler does not drive would cancel

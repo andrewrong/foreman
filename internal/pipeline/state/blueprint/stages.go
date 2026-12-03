@@ -9,7 +9,7 @@ func Stages() []StageDef {
 			// The author writes the test plan and the red tests; the program checks they
 			// fail and touch only tests. A failure resumes the same author session.
 			Name: TestPlanning, Role: "author", Model: true, Queued: true, SessionKey: "author", Mode: "plan", CounterKey: "plan_rounds",
-			Ok:   &OkEdge{Event: "plan_ok", Effects: []string{"set:plan=done"}},
+			Ok:   &OkEdge{Event: "plan_ok", Effects: []string{"set:plan=done", "set:plan_head=head"}},
 			Fail: &FailEdge{Event: "plan_fail", Findings: "add_findings:plan", Mode: "plan"},
 			Counted: []CountedEdge{
 				{Event: "infra", To: Waiting, Effects: []string{"inc:infra", "set:reason=infra", "set:resume_stage=queued", "set:next_session=plan"}},
@@ -20,6 +20,7 @@ func Stages() []StageDef {
 			Ok: &OkEdge{Event: "coder_ok", Effects: []string{"record_waiver_if_any"}},
 			Counted: []CountedEdge{
 				{Event: "bad_result", To: Queued, Effects: []string{"inc:bad_result", "add_findings", "set:next_session=continue"}},
+				{Event: "coder_objection", To: Queued, Effects: []string{"inc:objections", "add_findings:plan", "set:plan=pending", "set:next_session=plan", "reset:plan_rounds"}},
 				{Event: "coder_env_blocked", To: HoldEnv, Effects: []string{"inc:env_blocks", "req_hold:owner:env", "record_resume_stage", "create_owner_ask"}},
 				{Event: "infra", To: Waiting, Effects: []string{"inc:infra", "set:reason=infra", "set:resume_stage=queued", "set:next_session=continue"}},
 				{Event: "silent", To: Queued, Effects: []string{"inc:silent", "set:next_session=continue"}},

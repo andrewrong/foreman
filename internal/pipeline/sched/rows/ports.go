@@ -109,6 +109,8 @@ type CheckJob struct {
 	MergeBack *MergeBack
 	// Acceptance are the verify=test|command items the check stage executes after L0 (D-238).
 	Acceptance []AccCmd
+	// TestsFrom is the head the plan gate passed; the check fails a test file changed since (D-249). Empty: no plan stage.
+	TestsFrom string
 }
 
 // AccCmd is one executable acceptance item: its id and the shell command.

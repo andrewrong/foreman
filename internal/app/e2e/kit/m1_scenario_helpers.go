@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -128,6 +129,15 @@ func CoderCommits(msg string, files map[string]string) scripted.Script {
 func AuthorCommits(msg string, files map[string]string) scripted.Script {
 	return commitsScript(msg, files, `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"author","status":"ok","commits":["{{HEAD}}"],`+
 		`"test_plan":[{"item":"A1","tests":[{"name":"TestSum","file":"sum_test.go","asserts":"Sum(1, 2) returns 3"}]}]}`)
+}
+
+// CoderObjects reports that the author's tests cannot be satisfied (D-249): no
+// commits, status objection and the reason as the note.
+func CoderObjects(note string) scripted.Script {
+	return scripted.Script{Actions: []scripted.Action{
+		{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"objection","note":` + strconv.Quote(note) + `}`}},
+		{Finish: &scripted.Finish{Turns: 1, Input: 10, Output: 2, Text: "objection"}},
+	}}
 }
 
 // CoderBadResult exits cleanly after writing a result.json that fails

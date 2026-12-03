@@ -41,6 +41,8 @@ func EventOf(res ctxmd.Result) model.Event {
 		ev.Name, ev.Detail = model.EventSpecConflict, res.Parsed.Note
 	case "env_blocked":
 		ev.Name, ev.Detail = model.EventCoderEnvBlocked, res.Parsed.Note
+	case "objection":
+		ev.Name, ev.Detail = model.EventCoderObjection, res.Parsed.Note
 	case "access_request":
 		return ctxmd.AccessRequestEvent(res)
 	default:

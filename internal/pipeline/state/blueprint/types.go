@@ -50,7 +50,7 @@ func Cap(counter string) int {
 		return 2
 	case "infra":
 		return 4
-	case "silent", "hold_reminders":
+	case "silent", "hold_reminders", "objections":
 		return 1
 	case "access_requests":
 		return 5
@@ -67,7 +67,7 @@ func Cap(counter string) int {
 // Counters lists the counters that have a cap.
 func Counters() []string {
 	return []string{"bad_result", "infra", "silent", "access_requests", "ci_extensions", "merge_waits",
-		"base_moves", "env_blocks", "hold_reminders", "plan_rounds"}
+		"base_moves", "env_blocks", "hold_reminders", "plan_rounds", "objections"}
 }
 
 // Backoff is the wait before the n-th infra retry (1m, 5m, 15m, 30m; n is clamped).
@@ -108,6 +108,7 @@ type Machine struct {
 	SessionIDs    []string           `json:"session_ids,omitempty"`    // coder sessions in start order
 	AuthorSession string             `json:"author_session,omitempty"` // the one author session; every plan attempt resumes it
 	Plan          string             `json:"plan,omitempty"`           // "" (no plan stage) | pending | done
+	PlanHead      string             `json:"plan_head,omitempty"`      // the head the plan gate passed: the check tells the coder's changes from the author's tests by it (D-249)
 	Active        string             `json:"active_session,omitempty"`
 	PostHandoff   bool               `json:"post_handoff,omitempty"`
 	HandoffHead   string             `json:"handoff_head,omitempty"`

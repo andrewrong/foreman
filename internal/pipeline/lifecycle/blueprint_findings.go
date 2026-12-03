@@ -35,6 +35,9 @@ func PlanScope(reqID string) string { return reqID + "/P1" }
 // addPlanFinding is the add_findings:plan effect: the gate's verdict on the
 // author's test plan, verbatim and redacted, for the same author session.
 func addPlanFinding(ctx context.Context, tx *sql.Tx, reqID string, ev blueprint.Event) error {
+	if ev.Name == "coder_objection" { // D-249: the coder's own words reach the author
+		return addFailureFinding(ctx, tx, reqID, PlanScope(reqID), "coder objected to the tests", "the tests can be satisfied by the requirement as written, or the coder's objection is answered", ev)
+	}
 	return addFailureFinding(ctx, tx, reqID, PlanScope(reqID), "test plan rejected", "the tests fail for the right reason and only test files changed", ev)
 }
 

@@ -181,8 +181,12 @@ func ValidateResult(raw []byte, ctx ResultContext) (*Result, error) {
 		if ctx.Role != RoleCoder {
 			bad("status env_blocked is for the coder only")
 		}
+	case "objection": // the coder cannot satisfy the author's tests (D-249)
+		if ctx.Role != RoleCoder {
+			bad("status objection is for the coder only")
+		}
 	default:
-		bad("status %q must be ok, spec_conflict, access_request or env_blocked", r.Status)
+		bad("status %q must be ok, spec_conflict, access_request, env_blocked or objection", r.Status)
 	}
 	clip(&r.Note, 500, "note", &r.Truncated)
 	clip(&r.L0Waiver, 500, "l0_waiver", &r.Truncated)
@@ -196,6 +200,9 @@ func ValidateResult(raw []byte, ctx ResultContext) (*Result, error) {
 	}
 	if r.Status == "env_blocked" && strings.TrimSpace(r.Note) == "" {
 		bad("note (the failing command and an error summary) required when status == env_blocked")
+	}
+	if r.Status == "objection" && strings.TrimSpace(r.Note) == "" {
+		bad("note (which test cannot be satisfied and why) required when status == objection")
 	}
 	if r.ForemanDefect != nil {
 		validateForemanDefect(&r, ctx, bad)
