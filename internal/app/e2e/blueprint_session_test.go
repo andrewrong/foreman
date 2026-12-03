@@ -104,6 +104,10 @@ func TestBlueprintRestartKeepsLeaseAndSession(t *testing.T) {
 		if _, err := a.Sched.Tick(context.Background()); err != nil {
 			t.Fatal(err)
 		}
+		a.Sched.WaitSessions() // the plan session is a real process: wait for its exit, not for a tick count
+	}
+	if st := bpField(t, a, "$.state"); st != "coding" {
+		t.Fatalf("blueprint state %s, want coding", st)
 	}
 	clk.Advance(5 * time.Second)
 	if _, err := a.Sched.Tick(context.Background()); err != nil { // starts the session
