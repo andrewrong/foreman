@@ -3,6 +3,7 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -22,11 +23,21 @@ import (
 // worldWith is blueprintWorld with the coder's scripts picked per launch and
 // the session turn limit set.
 func worldWith(t *testing.T, q *ScriptQueue, maxTurns int) (*Fixture, *app.App, *clock.Fake, app.Config) {
+	return worldModels(t, q, maxTurns, nil)
+}
+
+// worldModels is worldWith with some role models overridden.
+func worldModels(t *testing.T, q *ScriptQueue, maxTurns int, models map[string]string) (*Fixture, *app.App, *clock.Fake, app.Config) {
 	f := NewFixture(t)
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
 	_, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
 	cfg := f.Config(clk, ghURL, func(string, state.Event, state.Outcome) {})
 	cfg.ScriptFor, cfg.SessionMaxTurns = q.Pick, maxTurns
+	cfg.Models = maps.Clone(cfg.Models)
+	if cfg.Models == nil {
+		cfg.Models = map[string]string{}
+	}
+	maps.Copy(cfg.Models, models)
 	a, err := app.Compose(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +87,40 @@ func TestBlueprintMaxTurnsResumesSession(t *testing.T) {
 	Query(t, a, `SELECT count(*) FROM runs WHERE req_id = 'R-m1' AND role = 'coder'`, &coders)
 	if coders != 2 {
 		t.Errorf("%d coder runs, want 2", coders)
+	}
+}
+
+// TestBlueprintResumeNeedsSameModel: the coder continues the author's session
+// only when both run the same model. Author opus then coder sonnet: the coder
+// starts a fresh session (the scripted harness fails a coder that is handed
+// --resume); both sonnet: it resumes, as before (D-273).
+func TestBlueprintResumeNeedsSameModel(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		models map[string]string
+		coder  func() scripted.Script
+	}{
+		{"other model starts fresh", map[string]string{"author": "opus", "coder": "sonnet"}, func() scripted.Script {
+			s := CoderCommits("implement Sum", OkFiles())
+			s.NeedFresh = true
+			return s
+		}},
+		{"same model resumes", map[string]string{"author": "sonnet", "coder": "sonnet"}, func() scripted.Script {
+			return resumed(CoderCommits("implement Sum", OkFiles()))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			q := NewScriptQueue(t)
+			q.Push(api.RoleCoder, tc.coder())
+			_, a, clk, _ := worldModels(t, q, 0, tc.models)
+			insertBlueprintReq(t, a)
+			driveBlueprint(t, a, clk, 160, "done")
+			if bad := bpField(t, a, "$.counters.bad_result"); bad != "" && bad != "0" {
+				t.Errorf("bad_result count %s: the coder's session start did not match the models", bad)
+			}
+		})
 	}
 }
 

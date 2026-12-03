@@ -120,6 +120,7 @@ tests:
 - {"name":"test:blueprint-repeat-signature-hands-off","covers":["D-223"]}
 - {"name":"test:blueprint-restart-keeps-lease-and-session","covers":["D-230"]}
 - {"name":"test:blueprint-restart-resumes-every-state","covers":["D-223"]}
+- {"name":"test:blueprint-resume-needs-same-model","covers":["D-273"]}
 - {"name":"test:blueprint-review-findings-reach-coder","covers":["D-244"]}
 - {"name":"test:blueprint-review-findings-rows-redacted","covers":["D-244"]}
 - {"name":"test:blueprint-review-reject-repairs-then-full-recheck","covers":["D-223"]}
@@ -169,6 +170,7 @@ tests:
 - {"name":"test:ci-watch-polls-at-bounded-interval","covers":["D-119"]}
 - {"name":"test:ci-workflows-gate","covers":["D-171"]}
 - {"name":"test:classify-session-failure-kinds","covers":["D-200"]}
+- {"name":"test:claude-disables-advisor-tool-without-advisor","covers":["D-273"]}
 - {"name":"test:claude-quota-and-overload-from-stderr","covers":["D-200"]}
 - {"name":"test:claude-resume-argv","covers":["D-230"]}
 - {"name":"test:cleaner-removes-only-in-sessions","covers":["D-179"]}
@@ -568,6 +570,7 @@ tests:
 - {"name":"test:session-repo-no-upstream","covers":["D-050"]}
 - {"name":"test:session-repo-recreated-after-release","covers":["D-179"]}
 - {"name":"test:session-request-carries-role-skills","covers":["D-245"]}
+- {"name":"test:session-resume-same-model-only","covers":["D-273"]}
 - {"name":"test:session-run-links-uv-cache-and-drops-foreign-farm-venv","covers":["D-184"]}
 - {"name":"test:session-tail-keeps-end-of-output","covers":["D-200"]}
 - {"name":"test:session-toolchain-from-mise","covers":["D-085"]}

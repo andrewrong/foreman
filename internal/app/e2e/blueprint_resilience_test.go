@@ -206,7 +206,7 @@ func TestBlueprintCrashBetweenCaptureAndCommit(t *testing.T) {
 	if st := bpField(t, a, "$.state"); st != "coding" {
 		t.Fatalf("state %s after the aborted commit, want coding", st)
 	}
-	if recs, _ := filepath.Glob(filepath.Join(cfg.Home, "bp-sessions", cfg.Project, ReqID, "*.json")); len(recs) != 1 {
+	if recs, _ := filepath.Glob(filepath.Join(cfg.Home, "bp-sessions", cfg.Project, ReqID, "*@scripted.json")); len(recs) != 1 { // the coder's record; the author keeps its own (D-273)
 		t.Fatalf("session records %v, want the capture before the crash", recs)
 	}
 	if n, st := coderRuns(t, a); n != 1 || st != "running:" {

@@ -116,6 +116,33 @@ func TestClaudeResumeArgv(t *testing.T) {
 	}
 }
 
+// A session without a configured advisor says so in its environment: the
+// advisor tool stays off by an explicit switch, not only because
+// --setting-sources "" hides the user's settings. A role with an advisor
+// keeps it (CF-02, D-044) (D-273).
+func TestClaudeDisablesAdvisorToolWithoutAdvisor(t *testing.T) {
+	a := newAdapter(t, promptFS())
+	s := coderSpec()
+	s.AdvisorModel = ""
+	inv, err := a.BuildInvocation(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := inv.Env[DisableAdvisorEnv]; got != "1" {
+		t.Errorf("env %s = %q, want 1 (no advisor configured): %v", DisableAdvisorEnv, got, inv.Env)
+	}
+	s.AdvisorModel = "opus"
+	if inv, err = a.BuildInvocation(s); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := inv.Env[DisableAdvisorEnv]; ok {
+		t.Errorf("env %s = %q set although the role has an advisor", DisableAdvisorEnv, v)
+	}
+	if !slices.Contains(inv.Argv, "--settings") {
+		t.Errorf("advisor settings missing: %q", inv.Argv)
+	}
+}
+
 func TestArgvOptionalParts(t *testing.T) {
 	a := newAdapter(t, promptFS())
 	s := coderSpec()

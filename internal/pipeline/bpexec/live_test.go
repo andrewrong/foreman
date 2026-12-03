@@ -69,10 +69,10 @@ func TestLiveClaudeResumeFromRestoredTranscript(t *testing.T) {
 	writeFile(t, filepath.Join(run1, "home", ".claude", "projects", projectDir(dirA), id+".jsonl"), string(body))
 
 	s := &Sessions{Dir: t.TempDir()}
-	if err := s.Capture(run1, "R-live", "R-live-s1"); err != nil {
+	if err := s.Capture(run1, "R-live", "R-live-s1", "opus"); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := s.Restore(run2, "R-live", "R-live-s1", dirB); !ok || err != nil {
+	if ok, err := s.Restore(run2, "R-live", "R-live-s1", dirB, "opus"); !ok || err != nil {
 		t.Fatalf("restore: %v %v", ok, err)
 	}
 	restored, err := os.ReadFile(filepath.Join(run2, "home", ".claude", "projects", projectDir(dirB), id+".jsonl"))
