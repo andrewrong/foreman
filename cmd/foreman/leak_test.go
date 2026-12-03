@@ -86,6 +86,9 @@ func leakTable() map[string][]leakScenario {
 		"hook": {
 			{name: "unknown hook", args: []string{"hook", "nothing"}, secret: shortSentinel, fileMode: 0o600},
 		},
+		"ship": {
+			{name: "not a repository", args: []string{"ship", "--dir", "/nonexistent", "task/x"}, secret: shortSentinel, fileMode: 0o600},
+		},
 		"resume-all": {
 			{name: "daemon not running", args: []string{"resume-all"}, secret: shortSentinel, fileMode: 0o600},
 		},

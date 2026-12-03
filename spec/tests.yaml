@@ -583,6 +583,8 @@ tests:
 - {"name":"test:ship-ci-rerun-once","covers":["D-267"]}
 - {"name":"test:ship-ci-run-selection","covers":["D-267"]}
 - {"name":"test:ship-ci-timeout","covers":["D-267"]}
+- {"name":"test:ship-command-flow","covers":["D-267"]}
+- {"name":"test:ship-command-refusals","covers":["D-267"]}
 - {"name":"test:ship-config-defaults","covers":["D-267"]}
 - {"name":"test:ship-conflict-exit","covers":["D-267"]}
 - {"name":"test:ship-deploy-not-verified","covers":["D-267"]}
@@ -596,6 +598,7 @@ tests:
 - {"name":"test:ship-gate-redcheck","covers":["D-267"]}
 - {"name":"test:ship-gate-relevant-tests","covers":["D-267"]}
 - {"name":"test:ship-gate-size-report","covers":["D-267"]}
+- {"name":"test:ship-gate-spec-tools","covers":["D-267"]}
 - {"name":"test:ship-gate-srt","covers":["D-267"]}
 - {"name":"test:ship-lock","covers":["D-267"]}
 - {"name":"test:ship-merge-conflict-files","covers":["D-267"]}

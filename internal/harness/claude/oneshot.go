@@ -25,10 +25,14 @@ type OneshotResult struct {
 	OutputTokens int
 }
 
+// Consult runs oneshot consults. It holds no lease: a consult is the owner's
+// own tool-less command (foreman ship's advisor review), not a pipeline run.
+type Consult struct{}
+
 // Oneshot runs claude once and returns its reply. A non-zero exit, unparsable
 // output or an error result is an error: callers tell infrastructure failure
 // from a verdict.
-func (a *Adapter) Oneshot(ctx context.Context, s OneshotSpec) (OneshotResult, error) {
+func (Consult) Oneshot(ctx context.Context, s OneshotSpec) (OneshotResult, error) {
 	bin, err := Locate()
 	if err != nil {
 		return OneshotResult{}, err

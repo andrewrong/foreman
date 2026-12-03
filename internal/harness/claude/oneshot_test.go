@@ -31,11 +31,7 @@ func fakeClaude(t *testing.T, out string, exit int) (argv, stdin string) {
 // and no MCP, feeds the prompt on stdin, and returns the reply text and cost.
 func TestHarnessOneshot(t *testing.T) {
 	argv, stdin := fakeClaude(t, `{"result":"VERDICT: PASS","total_cost_usd":0.01,"usage":{"input_tokens":5,"output_tokens":7}}`, 0)
-	a, err := New(testLease(t), Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := a.Oneshot(context.Background(), OneshotSpec{Model: "opus", System: "be brief", Prompt: "review this diff"})
+	res, err := Consult{}.Oneshot(context.Background(), OneshotSpec{Model: "opus", System: "be brief", Prompt: "review this diff"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,8 +56,7 @@ func TestHarnessOneshot(t *testing.T) {
 // empty verdict, so the caller can tell infrastructure failure from BLOCK.
 func TestHarnessOneshotFailure(t *testing.T) {
 	fakeClaude(t, `boom`, 3)
-	a, _ := New(testLease(t), Config{})
-	if res, err := a.Oneshot(context.Background(), OneshotSpec{Model: "opus", Prompt: "x"}); err == nil {
+	if res, err := (Consult{}).Oneshot(context.Background(), OneshotSpec{Model: "opus", Prompt: "x"}); err == nil {
 		t.Fatalf("want error, got %+v", res)
 	}
 }
