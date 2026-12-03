@@ -5,9 +5,8 @@ import (
 	"testing"
 )
 
-// D-138 2: a coder, reviewer or rescuer result may carry foreman_defect; the
-// role's usual required fields are then waived, and the rescuer must say so
-// with its decision.
+// D-138 2: a coder or reviewer result may carry foreman_defect; the role's
+// usual required fields are then waived.
 func TestForemanDefectResultValidated(t *testing.T) {
 	const defect = `"foreman_defect":{"reason":"CI reads a PR body line foreman does not write","evidence":"log: missing line","workaround":"put it in the commit message"}`
 	t.Run("coder without commits", func(t *testing.T) {
@@ -52,17 +51,9 @@ func TestForemanDefectResultValidated(t *testing.T) {
 			t.Errorf("evidence has %d characters, want %d", n, maxDefectEvidence)
 		}
 	})
-	t.Run("a rescuer decides it", func(t *testing.T) {
-		for _, scope := range []string{"step", "requirement"} {
-			ctx := ResultContext{RunID: "R/r3", Role: RoleRescuer, Scope: scope}
-			if _, err := ValidateResult([]byte(`{"schema_version":1,"run_id":"R/r3","role":"rescuer","status":"ok","decision":"foreman_defect",`+defect+`}`), ctx); err != nil {
-				t.Errorf("%s scope: %v", scope, err)
-			}
-			wantProblem(t, `{"schema_version":1,"run_id":"R/r3","role":"rescuer","status":"ok","decision":"foreman_defect"}`, ctx, "foreman_defect {reason, evidence} required")
-			wantProblem(t, `{"schema_version":1,"run_id":"R/r3","role":"rescuer","status":"ok","decision":"retry","guidance":"g",`+defect+`}`, ctx, "decision foreman_defect")
-		}
-	})
 	t.Run("other roles may not report it", func(t *testing.T) {
-		wantProblem(t, `{"schema_version":1,"run_id":"R/p1","role":"planner","status":"ok",`+defect+`}`, ResultContext{RunID: "R/p1", Role: RolePlanner}, "coder, reviewer or rescuer")
+		wantProblem(t, `{"schema_version":1,"run_id":"R/p1","role":"planner","status":"ok",`+defect+`}`, ResultContext{RunID: "R/p1", Role: RolePlanner}, "coder or reviewer")
+		// the retired rescuer role (D-270) is no exception
+		wantProblem(t, `{"schema_version":1,"run_id":"R/r3","role":"rescuer","status":"ok","decision":"foreman_defect",`+defect+`}`, ResultContext{RunID: "R/r3", Role: Role("rescuer")}, "coder or reviewer")
 	})
 }

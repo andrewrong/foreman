@@ -27,7 +27,6 @@ tests:
 - {"name":"test:api-error-session-rerun-once","covers":["D-141"]}
 - {"name":"test:ask-counts-single-source","covers":["D-012","D-071","entities:entities"]}
 - {"name":"test:ask-format-validation","covers":["D-012"]}
-- {"name":"test:ask-owner-needs-category","covers":["D-134"]}
 - {"name":"test:ask-remind-config-default","covers":["D-265"]}
 - {"name":"test:ask-remind-config-live","covers":["D-265"]}
 - {"name":"test:author-run-has-result-check-hook","covers":["D-245"]}
@@ -483,7 +482,6 @@ tests:
 - {"name":"test:req-priority-command-changes-stored-priority","covers":["D-187"]}
 - {"name":"test:req-priority-refuses-finished-requirement","covers":["D-187"]}
 - {"name":"test:requirement-branch-merges-main","covers":["D-154"]}
-- {"name":"test:rescuer-cannot-drop-requirement","covers":["D-134"]}
 - {"name":"test:restart-command-queues-keeper-restart","covers":["D-161"]}
 - {"name":"test:restart-drains-then-restarts-same-version","covers":["D-161"]}
 - {"name":"test:restart-recovery","covers":["D-011"]}
@@ -668,6 +666,7 @@ not_testable_or_v2:
   ② ③)'
 - 'D-269 (none: 本条只删除 legacy 状态机并退役测试名；蓝图路径由 test:only-transition-writes-state、test:blueprint-table-checks、test:blueprint-check-finds-broken-spec
   等既有测试保证)'
+- 'D-270 (none: 本条删除救援角色并退役测试名；由 tools/testtrace.rb 生成 spec/tests.yaml 时生效)'
 not_in_code:
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources

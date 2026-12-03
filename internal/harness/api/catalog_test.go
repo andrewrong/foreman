@@ -44,7 +44,6 @@ func TestSkillsInjectedByRole(t *testing.T) {
 		{RoleCoder, PlanInput{ReqKind: "bug", StepType: "fix"}, []string{"diagnosing-bugs"}},
 		{RoleCoder, PlanInput{ReqKind: "feature", StepType: "find_cause"}, nil},
 		{RoleReviewer, PlanInput{}, []string{"codebase-design", "code-review"}},
-		{RoleRescuer, PlanInput{}, []string{"diagnosing-bugs"}},
 	}
 	for _, tc := range cases {
 		if got := plan(t, c, tc.role, tc.in).Skills; !reflect.DeepEqual(got, tc.want) {
@@ -91,9 +90,6 @@ func TestPlanAdvisor(t *testing.T) {
 	}
 	if got := plan(t, c, RoleCoder, PlanInput{AdvisorOff: true}).AdvisorModel; got != "" {
 		t.Errorf("coder advisor off: %q", got)
-	}
-	if got := plan(t, c, RoleRescuer, PlanInput{}).AdvisorModel; got != "opus" {
-		t.Errorf("rescuer advisor %q, want opus", got)
 	}
 	for _, r := range []Role{RoleIntake, RolePlanner, RoleReviewer} {
 		if got := plan(t, c, r, PlanInput{}).AdvisorModel; got != "" {

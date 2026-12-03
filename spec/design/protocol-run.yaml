@@ -44,7 +44,6 @@ files:
     order_rule: "稳定内容在前（宪法、语言规则、Spec），变化内容在后，便于同一需求连续会话命中提示词缓存"
     role_overrides:
       reviewer: "只含：宪法、Spec 的 goal、outcome 与 boundaries（D-111）、当前步骤 acceptance、自 last_reviewed_sha（work 步骤取 E-STEP，integrate 取 E-PR；首轮为步骤起点）起的 diff、未关闭 findings。不含 coder 的 note、evidence、discoveries 原文（避免锚定，ACR-15）"
-      rescuer: "需求笔记（D-112）：程序从已存数据拼成固定四节，不由模型撰写，不按时间流水排列——① 目标与约束：goal、outcome、boundaries、当前步骤 acceptance；② 关键决定：计划中每个步骤一行（id、goal），本需求此前每次救援的 decision 与 guidance 一行；③ 已排除的路：救援范围内每个已结束的 coder/reviewer Run 一行（role、model、outcome、note 前 200 字符），未关闭的 blocking finding 每条一行，最近一次检查失败的测试名与日志尾部 ≤ 80 行；④ 当前状态：各步骤 state/stage/reason，计数器当前值与上限，本次救援的触发原因（append_trigger_to_rescuer_input）。每节行数有上限，超出时保留最新的并注明省略条数；总长 ≤ 12k token（test:rescuer-notebook-sections）"
       reviewer_rules: "diff 触及 boundaries 所列内容时给 severity blocking 的 finding，location 指向触及处（D-111；test:reviewer-sees-boundaries）；round ≥ 2 时 location 不在本轮 delta 内的新 finding 一律存为 minor；去重键 (path, close_when 哈希)，重复的不入库"
 
   - id: PF-TODO
@@ -87,11 +86,8 @@ files:
       - { name: pr_body_extra, type: string, required: false, max_len: 2000, rule: "只有 reviewer 可写；纯文本（不含控制字符，换行除外）；integrate 步骤的评审给出项目要求出现在 PR 正文中的行（项目配置 pr.body_must_match，D-100）", note: "例：Contracts: unchanged" }
       - { name: closed_findings, type: "[]finding id", required: false, note: "reviewer 第 2 轮起：本轮确认已解决的旧 finding" }
       - { name: discoveries, type: "[]{kind, ref, text, evidence, supersedes}", required: false, rule: "字段与约束同 entities.yaml E-DISC：kind ∈ {answer, spec_conflict, extra_file} 时 evidence 必填" }
-      - { name: decision, type: "step 级：enum retry|drop_step|replan|ask_owner|foreman_defect；需求级：enum retry|replan|drop_requirement|ask_owner|foreman_defect", required_when: "role == rescuer && status == ok", rule: "Run.scope 为 step 时取前者，为 requirement 时取后者；取值必须与 state-machine dims.guard_enums 一致（smcheck 交叉检查）；救援会话给出 drop_requirement 判为 bad_result，放弃需求须 ask_owner 且 ask.category=E（D-134）" }
-      - { name: guidance, type: string, required_when: "role == rescuer && decision == retry", max_len: 1000 }
-      - { name: foreman_defect, type: "{reason, evidence, workaround?}", required_when: "role == rescuer && decision == foreman_defect", rule: "D-138 ②：coder、reviewer、rescuer 结果都可带；原因在 foreman 控制的产物上（PR 正文、CI 读取的 foreman 生成内容、沙箱或权限配置），任何会话都改不了。reason ≤300 字、evidence ≤500 字（命令与输出、日志原文或文件位置）、workaround ≤300 字（可选，会话找到的绕过办法）；reason 与 evidence 必填。coder / reviewer 带此字段时，commits、acceptance、findings、verdict 免填，结果按 foreman_defect 事件处理（需求进入 hold=foreman，不耗重试，不算 bad_result）；rescuer 的 decision 必须是 foreman_defect。内容经 privguard 脱敏后才写入问题记录与询问", test: "test:foreman-defect-result-validated" }
+      - { name: foreman_defect, type: "{reason, evidence, workaround?}", required: false, rule: "D-138 ②：coder、reviewer 结果都可带；原因在 foreman 控制的产物上（PR 正文、CI 读取的 foreman 生成内容、沙箱或权限配置），任何会话都改不了。reason ≤300 字、evidence ≤500 字（命令与输出、日志原文或文件位置）、workaround ≤300 字（可选，会话找到的绕过办法）；reason 与 evidence 必填。coder / reviewer 带此字段时，commits、acceptance、findings、verdict 免填，结果按 foreman_defect 事件处理（需求进入 hold=foreman，不耗重试，不算 bad_result）。内容经 privguard 脱敏后才写入问题记录与询问", test: "test:foreman-defect-result-validated" }
       - { name: access, type: "{resource, reason}", required_when: "status == access_request" }
-      - { name: ask, type: "{category: A|B|C|D|E|F, title, situation, options: [{id, label, effect}], recommended, facts: [{text, source}], inferred: []string}", required_when: "role == rescuer && decision == ask_owner", rule: "D-134：title ≤60 字、situation ≤300 字、options 2–3 项（label ≤20 字、effect ≤120 字）、recommended 必须是某个 option id；违反即 bad_result" }
       - { name: note, type: string, required: false, max_len: 500 }
     examples:
       - name: coder_ok

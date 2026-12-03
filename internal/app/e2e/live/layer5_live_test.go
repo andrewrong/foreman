@@ -381,7 +381,7 @@ func assertLive5(t *testing.T, app *app.App, e live5Env, home, base string, snap
 	if !strings.Contains(snap.contextMD, snap.runID) {
 		t.Errorf("context.md does not contain the run_id %s", snap.runID)
 	}
-	res, err := api.ValidateResult([]byte(snap.resultRaw), api.ResultContext{RunID: snap.runID, Role: api.RoleCoder, Scope: "step", AcceptanceIDs: []string{"A1"}})
+	res, err := api.ValidateResult([]byte(snap.resultRaw), api.ResultContext{RunID: snap.runID, Role: api.RoleCoder, AcceptanceIDs: []string{"A1"}})
 	if err != nil {
 		t.Fatalf("result.json is not valid: %v", err)
 	}

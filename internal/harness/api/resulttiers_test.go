@@ -18,7 +18,7 @@ const coderWithBadDiscovery = `{"schema_version":1,"run_id":"R-1/S1/r1","role":"
   {"kind":"answer","text":"wrong type","evidence":"wrapper.py line 1"}]}`
 
 func TestResultMalformedDiscoveryDropped(t *testing.T) {
-	ctx := ResultContext{RunID: "R-1/S1/r1", Role: RoleCoder, Scope: "step", AcceptanceIDs: []string{"A1"}}
+	ctx := ResultContext{RunID: "R-1/S1/r1", Role: RoleCoder, AcceptanceIDs: []string{"A1"}}
 	r, err := ValidateResult([]byte(coderWithBadDiscovery), ctx)
 	if err != nil {
 		t.Fatalf("a malformed discovery must not reject the result: %v", err)
@@ -35,7 +35,7 @@ func TestResultMalformedDiscoveryDropped(t *testing.T) {
 }
 
 func TestResultCoreFieldStillRejected(t *testing.T) {
-	ctx := ResultContext{RunID: "R-1/S1/r1", Role: RoleCoder, Scope: "step"}
+	ctx := ResultContext{RunID: "R-1/S1/r1", Role: RoleCoder}
 	bad := strings.Replace(coderWithBadDiscovery, "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", "abc123", 1)
 	wantProblem(t, bad, ctx, "not a full 40-character")
 	wantProblem(t, strings.Replace(coderWithBadDiscovery, `"status":"ok"`, `"status":"done"`, 1), ctx, "status")
@@ -50,7 +50,7 @@ func TestResultCoreFieldStillRejected(t *testing.T) {
 func TestResultCheckFileMessages(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "result.json")
-	ctx := ResultContext{RunID: "R-1/S1/r1", Role: RoleCoder, Scope: "step"}
+	ctx := ResultContext{RunID: "R-1/S1/r1", Role: RoleCoder}
 
 	problems, _ := CheckResultFile(path, ctx)
 	if len(problems) != 1 || !strings.Contains(problems[0], "missing") {
