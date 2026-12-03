@@ -194,7 +194,8 @@ func testPlanLines(plan []PlanItem) []string {
 	}
 	lines := []string{"The tests for the checklist are already written, committed on your branch and checked to fail. " +
 		"Write the production code that makes them pass; do not modify, delete or skip these test files. " +
-		"If a test seems wrong or cannot be satisfied, say so in your result notes instead of editing it."}
+		"Never edit them: the check rejects any change to a test file. If a test is wrong or cannot be satisfied, do not edit it and commit no production code for it: " +
+		"finish with result status \"objection\" and a note naming the test and why; the test author then revises the tests."}
 	for _, it := range plan {
 		lines = append(lines, "- "+it.Item+":")
 		for _, t := range it.Tests {

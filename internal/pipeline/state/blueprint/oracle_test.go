@@ -85,6 +85,8 @@ func counterName(state, event string) string {
 		return "plan_rounds"
 	case "coder_env_blocked":
 		return "env_blocks"
+	case "coder_objection":
+		return "objections"
 	case "infra":
 		return "infra"
 	case "silent":

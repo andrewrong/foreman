@@ -431,7 +431,7 @@ func (c Check) PlanFinish(ctx context.Context, _ ctxmd.Env, job sched.SessionJob
 func (c Check) l0Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {
 	return stagecheck.Run(ctx, c.runEnv(),
 		stagecheck.Request{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo, SessionBranch: job.SessionBranch,
-			RunDir: job.RunDir, Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override, Acceptance: accItems(job.Acceptance)})
+			RunDir: job.RunDir, Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override, Acceptance: accItems(job.Acceptance), TestsFrom: job.TestsFrom})
 }
 
 // accItems is the executable acceptance of a check job as the check stage's items (D-238).

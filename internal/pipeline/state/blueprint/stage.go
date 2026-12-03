@@ -97,6 +97,8 @@ func legacyIDs() map[string]string {
 		"test_planning.plan_fail.2":  "B112",
 		"test_planning.infra.1":      "B113",
 		"test_planning.infra.2":      "B114",
+		"coding.coder_objection.1":   "B115",
+		"coding.coder_objection.2":   "B116",
 	}
 }
 

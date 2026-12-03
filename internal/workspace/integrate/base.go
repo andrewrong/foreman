@@ -132,6 +132,12 @@ func (d *Dir) BaseFilesSince(ctx context.Context, reviewed string) ([]string, er
 	return d.diffNames(ctx, fork, d.mirrorBase())
 }
 
+// FilesBetween lists the files whose content differs between two commits of the
+// integration directory, sorted (the net change, not every commit's).
+func (d *Dir) FilesBetween(ctx context.Context, from, to string) ([]string, error) {
+	return d.diffNames(ctx, from, to)
+}
+
 func (d *Dir) diffNames(ctx context.Context, from, to string) ([]string, error) {
 	out, err := d.r.Run(ctx, d.Path, "diff", "--name-only", "-z", from, to)
 	if err != nil {

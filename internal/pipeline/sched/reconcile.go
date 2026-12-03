@@ -296,6 +296,9 @@ func (s *Scheduler) runCheck(ctx context.Context, st stepRow, req reqRow, run ru
 		return fail(err)
 	}
 	job := CheckJob{RunID: run.ID, StepID: st.ID, SessionRepo: req.SessionRepo, SessionBranch: req.Branch, RunDir: s.runDir(run.ID), Acceptance: rw.ExecutableAcceptance(req.Spec.Outcome, st.Acceptance)}
+	if job.TestsFrom, err = s.planHead(ctx, req.ID); err != nil {
+		return fail(err)
+	}
 	if st.Type == "fix" { // S41f: a fix step the integrate review follows is merged back by its check, without a review of its own (D-162)
 		all, err := s.stepsOf(ctx, st.ReqID)
 		if err != nil {

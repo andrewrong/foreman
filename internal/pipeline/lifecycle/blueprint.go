@@ -142,8 +142,8 @@ func dataEffect(ctx context.Context, tx *sql.Tx, e, reqID string, before bluepri
 		if err := queueNotice(ctx, tx, "handoff", reqID, handoffMessage(reqID, before, out, ev), now); err != nil {
 			return err
 		}
-		if out.To == blueprint.HandedOff {
-			return insertBlueprintAsk(ctx, tx, reqID, out.Machine, ev.Detail, now, due)
+		if out.To == blueprint.HandedOff { // D-248: the ask names why, as the notice does
+			return insertBlueprintAsk(ctx, tx, reqID, out.Machine, failureOf(ev, out.Machine)+"\n"+decide.TruncRunes(reasonText(ev), 600), now, due)
 		}
 		return nil
 	}
@@ -189,7 +189,7 @@ func failureOf(ev blueprint.Event, m blueprint.Machine) string {
 		"check_fail": "check 未通过", "review_changes": "评审要求修改", "ci_fail": "CI 未通过", "merge_conflict": "合并冲突",
 		"bad_result": "会话结果无效", "infra": "基础设施故障", "silent": "会话无响应", "coder_env_blocked": "运行环境受阻",
 		"access_request": "访问申请次数用尽", "ci_progress": "CI 迟迟不结束", "base_moved": "基线反复前进", "dep_dropped": "依赖的需求已放弃",
-		"deadline_passed": "等待超时",
+		"deadline_passed": "等待超时", "coder_objection": "coder 对测试提出异议（已用完一次机会）",
 	}[ev.Name]
 	if name == "" {
 		name = ev.Name
@@ -220,7 +220,7 @@ func askFor(m blueprint.Machine, detail string) holdAsk {
 			options: []map[string]string{opt("grant", "批准访问", "同一会话接着做"), opt("deny", "拒绝访问", "告知 coder 被拒绝，同一会话接着做")}, recommended: "deny"}
 	}
 	if m.State == blueprint.HandedOff { // D-243: the button of the hand-off notice
-		return holdAsk{h: "H5", what: fmt.Sprintf("需求已转人工接手（修复 %d/%d 轮）。点“重试”让 foreman 带着失败原因再修一轮；也可以放弃。", m.RepairRounds, blueprint.RepairCap),
+		return holdAsk{h: "H5", what: fmt.Sprintf("需求已转人工接手（修复 %d/%d 轮）。失败原因：%s\n点“重试”让 foreman 带着失败原因再修一轮；也可以放弃。", m.RepairRounds, blueprint.RepairCap, firstNonEmpty(detail, "（未记录）")),
 			changes: "选重试：分支没动也接受，修复轮重新计数；选放弃则需求结束",
 			options: []map[string]string{opt("retry", "重试", "再修一轮"), drop}, recommended: "retry"}
 	}
@@ -482,7 +482,7 @@ func reasonText(ev blueprint.Event) string {
 		fmt.Fprintf(&sb, "- [%s] %s:%d %s\n", f.Severity, f.Path, f.Line, f.Problem)
 	}
 	if sb.Len() == 0 {
-		sb.WriteString(ev.Detail)
+		sb.WriteString(firstNonEmpty(ev.Detail, ev.LogTail)) // a check failure carries its report in the log tail
 	}
 	return decide.TruncRunes(state.Redact(strings.TrimSpace(sb.String())), 1500)
 }

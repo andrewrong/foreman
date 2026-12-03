@@ -9,7 +9,7 @@ func Stages() []StageDef {
 			// The author writes the test plan and the red tests; the program checks they
 			// fail and touch only tests. A failure resumes the same author session.
 			Name: TestPlanning, Role: "author", Model: true, Queued: true, SessionKey: "author", Mode: "plan", CounterKey: "plan_rounds",
-			Ok:   &OkEdge{Event: "plan_ok", Effects: []string{"set:plan=done"}},
+			Ok:   &OkEdge{Event: "plan_ok", Effects: []string{"set:plan=done", "set:plan_head=head"}},
 			Fail: &FailEdge{Event: "plan_fail", Findings: "add_findings:plan", Mode: "plan"},
 			Counted: []CountedEdge{
 				{Event: "infra", To: Waiting, Effects: []string{"inc:infra", "set:reason=infra", "set:resume_stage=queued", "set:next_session=plan"}},
@@ -20,6 +20,7 @@ func Stages() []StageDef {
 			Ok: &OkEdge{Event: "coder_ok", Effects: []string{"record_waiver_if_any"}},
 			Counted: []CountedEdge{
 				{Event: "bad_result", To: Queued, Effects: []string{"inc:bad_result", "add_findings", "set:next_session=continue"}},
+				{Event: "coder_objection", To: Queued, Effects: []string{"inc:objections", "add_findings:plan", "set:plan=pending", "set:next_session=plan", "reset:plan_rounds"}},
 				{Event: "coder_env_blocked", To: HoldEnv, Effects: []string{"inc:env_blocks", "req_hold:owner:env", "record_resume_stage", "create_owner_ask"}},
 				{Event: "infra", To: Waiting, Effects: []string{"inc:infra", "set:reason=infra", "set:resume_stage=queued", "set:next_session=continue"}},
 				{Event: "silent", To: Queued, Effects: []string{"inc:silent", "set:next_session=continue"}},
@@ -94,8 +95,8 @@ func exceptionRows() []Row {
 		r("B67", "ci_wait", "infra", G{"counter": "at_cap"}, HandedOff, "notify_handoff"),
 		r("B70", "merging", "merged", nil, Done, "release_session_repo"),
 		r("B71", "merging", "merge_conflict", G{"rounds": "below", "repeat": "new"}, Queued, "inc:repair_rounds", "add_findings:check", "set:next_session=repair"),
-		r("B72", "merging", "merge_conflict", G{"rounds": "below", "repeat": "seen"}, HandedOff, "notify_handoff"),
-		r("B73", "merging", "merge_conflict", G{"rounds": "at_cap"}, HandedOff, "notify_handoff"),
+		r("B72", "merging", "merge_conflict", G{"rounds": "below", "repeat": "seen"}, HandedOff, "add_findings:check", "notify_handoff"),
+		r("B73", "merging", "merge_conflict", G{"rounds": "at_cap"}, HandedOff, "add_findings:check", "notify_handoff"),
 		r("B74", "merging", "guardrail_hit", G{"granted": "new"}, HoldGuardrail, "req_hold:owner:guardrail", "record_resume_stage", "create_owner_ask"),
 		r("B75", "merging", "ci_progress", G{"counter": "below"}, Merging, "extend_deadline", "inc:merge_waits"),
 		r("B76", "merging", "ci_progress", G{"counter": "at_cap"}, HandedOff, "kill_run", "notify_handoff"),

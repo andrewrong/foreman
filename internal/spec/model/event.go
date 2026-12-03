@@ -19,6 +19,7 @@ const (
 	EventMergeConflict   = "merge_conflict"
 	EventSpecConflict    = "spec_conflict"
 	EventCoderEnvBlocked = "coder_env_blocked" // a coder Run reported status env_blocked: the environment, not the code, failed (blueprint B23)
+	EventCoderObjection  = "coder_objection"   // a coder Run reported status objection: the author's tests cannot be satisfied (D-249)
 	EventForemanDefect   = "foreman_defect"    // a coder or reviewer Run declared a foreman defect (Event.Defect, D-138 2)
 	EventSessionSilent   = "session_silent"    // a code or review session left no new event for the silence limit and was ended (D-141 2)
 	EventInfra           = "infra"

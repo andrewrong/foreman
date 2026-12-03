@@ -1634,3 +1634,21 @@ decisions:
     enforced_by: "test:flow-roles-have-models；test:config-rejects-dispatchable-role-without-model"
     status: active
     # end D-259
+  - id: D-248
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 定的流程：退回路径都带原文、两轮不过 handed_off 并在 TG 说真实原因；事因：B72/B73 交接前不写 check finding，重试的 coder 看不到冲突原文；coder 结果不合格时 findings 为空，B21 重派的 coder 拿不到被拒原因；handed_off 的 ask 只有泛泛文案）D-248 补充 D-244 与 D-247（只在文本里引用，不写 amends：F8）。① B72、B73（merge_conflict 重复或到上限）在 notify_handoff 之前加 add_findings:check，owner 点“重试”后 coder 的 Previous failure 读到冲突原文。② B21（coder 的 bad_result，已计数且未到上限）的 add_findings 在事件没有评审条目时写一条 blocking finding，内容为程序对结果的拒绝原因原文（“your result was rejected: …”，脱敏），关闭条件为结果通过校验，下一轮同一 coder 会话在 Open findings 里读到。③ handed_off 的 Telegram ask 在“失败原因”里带真实原因：事件的 Detail，没有时用日志尾部（截断 600 字符、脱敏），不再只有泛泛文案；coder 两轮不过同样走这条。④ 每条退回路径的 e2e：coder 结果被拒原文到达 coder、coder 超上限 handed_off 的 ask 带原因；plan 阶段与 check、review 的退回已由 D-244、D-247 的 e2e 覆盖。未覆盖：真实 harness 的措辞（脚本化会话模拟）。"
+    enforced_by: "test:blueprint-merge-conflict-handoff-keeps-finding；test:blueprint-bad-result-finding-carries-raw-text；test:blueprint-bad-result-text-reaches-coder；test:blueprint-coder-over-cap-ask-carries-reason"
+    status: active
+    # end D-248
+  - id: D-249
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 定的流程：coder 只写生产代码、不得改测试，认为测试有误可提异议回 plan_tests；事因：D-247 只在 coder 的上下文里叮嘱“别改测试”，无程序强制，异议也只是结果 notes 里的自由文本，程序读不到）D-249 补充 D-245、D-247 与 D-248（只在文本里引用，不写 amends：F8）。① 结构化异议：coder 的结果新增 status=objection（仅 coder 可用，note 必填，写明哪条测试无法满足及原因，不要求提交；其他角色用它被拒绝），stage/code 把它变成事件 coder_objection，Detail 为 note 原文。② 状态表：coding 阶段新增带计数的边（B115 未到上限、B116 到上限，由 Stages() 生成）：coder_objection 在计数器 objections 未到上限（cap 1）时回 queued（inc:objections、add_findings:plan、set:plan=pending、set:next_session=plan、reset:plan_rounds），下一次 dispatch 走 B102 回同一 author 会话（模式 continue）；到上限转 handed_off（notify_handoff），Telegram 的 handoff 通知带 coder 的原话与 重试/放弃。异议不计 repair_rounds 与 bad_result，plan_rounds 清零（异议后的 plan 阶段重新有 2 轮）。每个需求只能异议一次（objections 不重置）。③ add_findings:plan 在异议时写进 author 的 plan 范围（<req>/P1）：problem 为“coder objected to the tests”，日志尾部为 coder 的 note 原文（脱敏），author 在 Previous failure 里原样读到；coder 的范围不动。④ 程序强制不改测试：plan_ok 增加 effect set:plan_head=head，机器记下通过计划闸的 head（Machine.PlanHead）；check 阶段（在 forbidden、privacy 之后、任何命令之前）对有 plan_head 的需求列出 plan_head 到当前 head 之间净改动的文件，其中有测试文件（IsTestFile）则 check_fail，Detail 与日志尾部列出这些文件并说明：把它们还原，或在结果里用 status=objection 说明；check_fail 照常走 B42..B44，同一 coder 会话带原文修复。异议后 plan_ok 再次通过时 plan_head 更新为新 head，coder 沿用自己的会话（startSession 对已有会话的 initial 视为 continue）接着做。⑤ coder 上下文的 Test plan 小节把“在结果 notes 里说明”改为结构化指令：测试无法满足时结果 status 写 objection、note 写明哪条测试与原因，不要改测试（check 会拒绝），异议时不要提交生产代码。⑥ 已知风险：异议时 coder 若已提交了生产代码，这些提交留在分支上，author 修订测试后 coder 接着用；程序不回滚。"
+    enforced_by: "test:coder-objection-status-accepted；test:coder-objection-becomes-event；test:coder-objection-rows；test:plan-ok-keeps-plan-head；test:coder-objection-finding-for-author；test:coder-context-names-objection；test:check-rejects-coder-test-edit；test:blueprint-coder-objection-reaches-author；test:blueprint-coder-test-edit-reaches-coder；test:blueprint-second-objection-asks-owner"
+    status: active
+    # end D-249
+  - id: D-250
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 定的流程：任一阶段 2 轮不过 handed_off，TG 带真实原因与 重试/放弃，重试回该阶段；事因：各阶段的退回只有零散单测与分段 e2e，没有一条从失败到 owner 点按钮再到终态的整条路径）D-250 补充 D-244、D-247、D-248 与 D-249（只在文本里引用，不写 amends：F8）。整条流程的端到端，首批只含失败路径，用真实接线（app、调度、状态机、脚本化 harness、真实 git 与 check），对 test_planning、coding（check 失败）与 reviewing 三个阶段各跑一遍：阶段连续失败到上限 → handed_off；Telegram 的 ask 与 handoff 通知都带失败原文，选项含 重试 与 放弃；owner 点“重试” → 同一阶段的会话被续接，其简报（Previous failure 或 Open findings）带失败原文，随后需求走到 done；owner 点“放弃” → 需求终止于 dropped，之后再 tick 也不再有新的 run 或 open ask。本次未发现生产代码缺陷，这些 e2e 在脚本正确后即绿（无生产红）。未覆盖：从 intake 到 done 的正常整条路径、check 失败与评审意见到同一 coder 的整条路径（已分别有 D-244 的 e2e 覆盖各段，整条串联留待后续追加到本条）；真实 harness 的措辞（脚本化会话模拟）。"
+    enforced_by: "test:blueprint-flow-two-rounds-asks-owner；test:blueprint-flow-abandon-ends-requirement"
+    status: active
+    # end D-250

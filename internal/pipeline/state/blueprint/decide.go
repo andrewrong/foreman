@@ -72,6 +72,8 @@ func counterOf(state, event string) string {
 		return "plan_rounds"
 	case "coder_env_blocked":
 		return "env_blocks"
+	case "coder_objection":
+		return "objections"
 	case "access_request":
 		return "access_requests"
 	case "ci_progress":
@@ -306,6 +308,8 @@ func applySet(n *Machine, ev Event, kv string) error {
 		n.Pending = stageOrder()
 	case "plan":
 		n.Plan = v
+	case "plan_head":
+		n.PlanHead = ev.Head
 	case "post_handoff":
 		b, err := strconv.ParseBool(v)
 		if err != nil {
@@ -344,7 +348,9 @@ func startSession(n *Machine, out *Outcome, ev Event) error {
 		if err := fresh(); err != nil {
 			return err
 		}
-	case next == "continue" && len(n.SessionIDs) > 0:
+	case (next == "continue" || next == "initial") && len(n.SessionIDs) > 0:
+		// initial with a session already is the coder after an objection (D-249): the
+		// plan passed again and its own session carries on with the revised tests.
 		out.Mode, out.Session = "continue", n.SessionIDs[len(n.SessionIDs)-1]
 	case next == "repair" && n.RepairRounds == 1 && len(n.SessionIDs) > 0:
 		out.Mode, out.Session = "repair1", n.SessionIDs[0]

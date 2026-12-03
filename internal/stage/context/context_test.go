@@ -81,6 +81,24 @@ func TestContextRendersTestPlan(t *testing.T) {
 	}
 }
 
+// test:coder-context-names-objection (D-249): the coder is told that a test it
+// cannot satisfy is reported as status objection with a note, and that the
+// check rejects an edit of the test files.
+func TestCoderContextNamesObjection(t *testing.T) {
+	in := sample()
+	in.TestPlan = []PlanItem{{Item: "A1", Tests: []PlanTest{{Name: "TestSum", File: "sum_test.go", Asserts: "Sum(1, 2) returns 3"}}}}
+	_, sec, _ := strings.Cut(Render(in), "## Test plan")
+	sec, _, _ = strings.Cut(sec, "\n## ")
+	for _, want := range []string{`"objection"`, "note", "the check rejects"} {
+		if !strings.Contains(sec, want) {
+			t.Errorf("Test plan section lacks %q:\n%s", want, sec)
+		}
+	}
+	if strings.Contains(sec, "result notes") {
+		t.Errorf("the old free-text instruction is still there:\n%s", sec)
+	}
+}
+
 func TestContextReviewerOmitsCoderMaterial(t *testing.T) {
 	in := sample()
 	in.Role = "reviewer"

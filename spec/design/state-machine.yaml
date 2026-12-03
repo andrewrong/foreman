@@ -403,7 +403,7 @@ blueprint:
   events:
     draft:    [draft_valid, draft_invalid]
     start:    [dispatch, deps_done, lease_granted, dep_dropped]
-    coder:    [coder_ok, coder_env_blocked, max_turns, bad_result, silent, access_request, access_granted, access_denied]
+    coder:    [coder_ok, coder_env_blocked, coder_objection, max_turns, bad_result, silent, access_request, access_granted, access_denied]
     stages:   [plan_ok, plan_fail, check_pass, check_fail, review_approve, review_changes, ci_pass, ci_fail, ci_progress, merged, merge_conflict, base_moved, guardrail_hit]
     system:   [infra, deadline_passed]
     owner:    [owner_continue, owner_raise_cost, owner_grant, owner_split, owner_drop]
@@ -415,7 +415,7 @@ blueprint:
     rounds:   [below, at_cap]           # repair_rounds 对 cap 2
     repeat:   [new, seen]               # 失败签名在本需求的修复轮里是否已出现过（D-138 ① 的签名）
     turns:    [below_ceiling, at_ceiling]  # coder 累计回合对当前上限（100，每次 owner 继续 +100）
-    counter:  [below, at_cap]           # 其余计数（plan_rounds、bad_result、infra、silent、access_requests、ci_extensions、merge_waits、base_moves、env_blocks）
+    counter:  [below, at_cap]           # 其余计数（plan_rounds、bad_result、infra、silent、access_requests、ci_extensions、merge_waits、base_moves、env_blocks、objections）
     reason:   [deps, quota, infra, access]   # waiting 的原因
     amount:   [raises, not_raises]      # owner_raise_cost 给的新上限是否高于当前累计费用
     granted:  [new, already]            # guardrail_hit：该 head 是否已被 owner 批准过（已批准则不触发，S47 同理）
@@ -436,6 +436,7 @@ blueprint:
     base_moves:       { cap: 3, reset: [never], note: "合并前基线又前进、只需重跑 CI 的次数（不再有增量 review，D-223 ⑤）" }
     env_blocks:       { cap: 3, reset: [never], note: "环境阻塞的次数；到顶交接" }
     plan_rounds:      { cap: 2, reset: [owner_continue], note: "D-247：plan_tests 失败（验红不过、改了非测试文件、结果无效）回同一 author 会话带原文；第 3 次失败交接，owner 重试回 plan_tests 并清零" }
+    objections:       { cap: 1, reset: [never], note: "D-249：coder 对 author 测试提出异议（结果 status=objection）的次数；1 次回 plan_tests，不计 coder 修复轮；第 2 次交接" }
     hold_reminders:   { cap: 1, reset: [hold_entered], exit: stay, note: "H17：hold 4h 无回答只提醒一次，之后保持 hold，不自动放弃" }
   deadlines:
     queued: "排队 1h 告警（沿用 S09）；出口 dispatch"
@@ -511,8 +512,8 @@ blueprint:
     # ---- merging ----
     - { id: B70, from: [merging], event: merged, to: done, effects: [release_session_repo] }
     - { id: B71, from: [merging], event: merge_conflict, guard: { rounds: below, repeat: new },  to: queued,     effects: ["inc:repair_rounds", "add_findings:check", "set:next_session=repair"] }
-    - { id: B72, from: [merging], event: merge_conflict, guard: { rounds: below, repeat: seen }, to: handed_off, effects: [notify_handoff] }
-    - { id: B73, from: [merging], event: merge_conflict, guard: { rounds: at_cap },              to: handed_off, effects: [notify_handoff] }
+    - { id: B72, from: [merging], event: merge_conflict, guard: { rounds: below, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-248：交接前也写 check finding，重试的 coder 看得到冲突原文" }
+    - { id: B73, from: [merging], event: merge_conflict, guard: { rounds: at_cap },              to: handed_off, effects: ["add_findings:check", notify_handoff] }
     - { id: B74, from: [merging], event: guardrail_hit, guard: { granted: new }, to: hold_guardrail, effects: ["req_hold:owner:guardrail", record_resume_stage, create_owner_ask], note: "D-170 的合并守卫询问保留，选项只剩 批准 / 放弃（replan 选项随 D-223 ⑤ 取消）" }
     - { id: B75, from: [merging], event: ci_progress, guard: { counter: below },  to: merging,    effects: [extend_deadline, "inc:merge_waits"], note: "含 lease_wait" }
     - { id: B76, from: [merging], event: ci_progress, guard: { counter: at_cap }, to: handed_off, effects: [kill_run, notify_handoff] }
@@ -537,11 +538,14 @@ blueprint:
     # ---- owner 放弃：任何非终态 ----
     - { id: B99, from: [queued, test_planning, coding, checking, reviewing, ci_wait, merging, waiting, hold_turns, hold_cost, hold_review, hold_env, hold_guardrail, handed_off], event: owner_drop, to: dropped, effects: [kill_run, drop_requirement, release_session_repo], note: "dropped_reason 必填（ACR-05）" }
     # ---- test_planning（D-247，由 Stages() 生成）----
-    - { id: B110, from: [test_planning], event: plan_ok, to: queued, effects: ["set:plan=done", "set:next_session=initial"], note: "程序已验红且只改了测试文件；coder 的首个会话在 dispatch 时带清单 + test_plan + 测试文件启动" }
+    - { id: B110, from: [test_planning], event: plan_ok, to: queued, effects: ["set:plan=done", "set:plan_head=head", "set:next_session=initial"], note: "程序已验红且只改了测试文件；plan_head 记下通过闸的 head，check 据此拒绝 coder 改测试（D-249）；coder 已有会话（异议之后）则接着用；coder 的首个会话在 dispatch 时带清单 + test_plan + 测试文件启动" }
     - { id: B111, from: [test_planning], event: plan_fail, guard: { counter: below }, to: queued, effects: ["inc:plan_rounds", "add_findings:plan", "set:next_session=plan"], note: "验红不过、改了非测试文件或结果无效：原文（门禁输出）作 finding 回同一 author 会话" }
     - { id: B112, from: [test_planning], event: plan_fail, guard: { counter: at_cap }, to: handed_off, effects: ["add_findings:plan", notify_handoff], note: "第 3 次失败交接；Telegram 带真实原因与 重试/放弃" }
     - { id: B113, from: [test_planning], event: infra, guard: { counter: below }, to: waiting, effects: ["inc:infra", "set:reason=infra", "set:resume_stage=queued", "set:next_session=plan"] }
     - { id: B114, from: [test_planning], event: infra, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
+    # ---- coder 异议（D-249，由 Stages() 生成）----
+    - { id: B115, from: [coding], event: coder_objection, guard: { counter: below }, to: queued, effects: ["inc:objections", "add_findings:plan", "set:plan=pending", "set:next_session=plan", "reset:plan_rounds"], note: "coder 认为 author 的测试无法满足：原话作 finding 回同一 author 会话，不计 coder 修复轮；plan_ok 之后同一 coder 会话接着做" }
+    - { id: B116, from: [coding], event: coder_objection, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff], note: "第 2 次异议交接，Telegram 带 coder 的原话与 重试/放弃" }
   not_applicable: "table 之外的 (state, event, guard) 全部显式拒绝，含：终态的任何事件；hold_cost 的 owner_raise_cost(not_raises)（保持 hold，提示需要更高的上限）；hold_* 之外收到 owner_continue / owner_grant / owner_split；非 coding 状态收到 coder 事件；非 merging 状态收到 merged。拒绝本身不改状态，也不消耗任何计数"
   invariants:   # Transition 之后在每个状态上都成立；测试在每次转移后检查（test:blueprint-invariants-hold-after-every-transition）
     - { id: inv1,  rule: "repair_rounds ≤ 2；任何计数不超过其 cap；owner_continue 不重置 repair_rounds（B101 例外：handed_off 且分支未前进时置 1，D-243）" }
