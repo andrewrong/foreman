@@ -16,6 +16,12 @@ import (
 // D-230: a resume_session file in the run directory makes the model session
 // continue that harness session; without it the run starts fresh.
 func TestPrepareReadsResumeSession(t *testing.T) {
+	// Prepare resolves claude on PATH (D-084); CI has none installed.
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	ad, err := claude.New(&gate.Lease{}, claude.Config{})
 	if err != nil {
 		t.Fatal(err)
