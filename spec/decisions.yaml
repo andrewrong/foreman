@@ -1776,3 +1776,10 @@ decisions:
     enforced_by: "test:blueprint-infra-handler-errors-keep-reason；test:blueprint-infra-lost-transcript-keeps-reason；test:blueprint-infra-crashed-session-keeps-reason；test:blueprint-infra-max-turns-kind；test:blueprint-infra-quota-credit-pauses；test:infra-kind-classes-every-cause；test:run-note-infra-falls-back-to-detail；test:classify-session-failure-kinds"
     status: active
     # end D-277
+  - id: D-279
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 定，任务 283；事因：prompts/author.md 叫 author“跑项目自己的测试命令”，但命令从未给出：L0 脚本只给 coder，ProjectRules 也只给 coder，author 的 context.md 没有这两项；owner 同时认为 author 只是把已商定的验收清单翻成红测试，不需要 opus）D-279 修改 D-259 ①（author 默认模型 opus 改 sonnet；角色键表其余不变），并补充 D-245（作者上下文）。① 默认：role.author.model 默认 sonnet（spec/design/config.yaml 与 defaults_gen.go），owner 仍可用 [role.author] model 覆盖。② author 的 context.md 新增小节“Project test command”（仅 author；每条项目 L0 命令一行，来自 Session.L0.Commands，与 coder 的 L0 同源），prompts/author.md 指名：在写完的测试上运行这些命令，必须失败且原因正确（无该小节时跑验收命令）。author 拿到的是命令文本而不是 coder 的强制 L0 脚本（FOREMAN_L0_CHECK）：L0Gate 要求脚本通过才放行 status=ok，而 author 的红测试必然让它失败，所以不给 author 脚本，也不给它二进制目录的只读路径。③ author 的 context.md 带与 coder 相同的 Project rules 小节（coder.context_files 渲染，reviewer 仍没有）。④ 未覆盖：真实 author 会话是否真的运行了这些命令；live roles.toml 的 [role.author] model 由部署时处理。"
+    amends: D-259
+    enforced_by: "test:author-context-has-test-command-and-rules；test:blueprint-author-context-has-test-command-and-rules；test:flow-roles-have-models"
+    status: active
+    # end D-279

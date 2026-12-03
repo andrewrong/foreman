@@ -33,6 +33,7 @@ tests:
 - {"name":"test:ask-format-validation","covers":["D-012"]}
 - {"name":"test:ask-remind-config-default","covers":["D-265"]}
 - {"name":"test:ask-remind-config-live","covers":["D-265"]}
+- {"name":"test:author-context-has-test-command-and-rules","covers":["D-279"]}
 - {"name":"test:author-result-doc-has-test-plan","covers":["D-274"]}
 - {"name":"test:author-result-example-passes-validator","covers":["D-274"]}
 - {"name":"test:author-run-has-result-check-hook","covers":["D-245"]}
@@ -46,6 +47,7 @@ tests:
 - {"name":"test:blueprint-ask-reminder-stops-after-answer","covers":["D-265"]}
 - {"name":"test:blueprint-ask-reminder-stops-when-left-handed-off","covers":["D-265"]}
 - {"name":"test:blueprint-ask-reminder-survives-restart","covers":["D-265"]}
+- {"name":"test:blueprint-author-context-has-test-command-and-rules","covers":["D-279"]}
 - {"name":"test:blueprint-bad-result-finding-carries-raw-text","covers":["D-248"]}
 - {"name":"test:blueprint-bad-result-resumes-same-session","covers":["D-223"]}
 - {"name":"test:blueprint-bad-result-text-reaches-coder","covers":["D-248"]}
@@ -258,7 +260,7 @@ tests:
 - {"name":"test:failed-start-keeps-output-tail","covers":["D-200"]}
 - {"name":"test:failure-fallback-multi-project","covers":["D-110"]}
 - {"name":"test:failure-routing","covers":["D-105"]}
-- {"name":"test:flow-roles-have-models","covers":["D-259"]}
+- {"name":"test:flow-roles-have-models","covers":["D-259","D-279"]}
 - {"name":"test:foreman-defect-result-validated","covers":["protocol-run:PF-RESULT"]}
 - {"name":"test:foreman-drain-expires","covers":["D-140"]}
 - {"name":"test:foreman-health-follows-launches","covers":["D-140"]}

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
@@ -249,8 +250,13 @@ func (s Session) request(job sched.SessionJob) ctxmd.Request {
 	if s.Rules != nil {
 		in.Rules = s.Rules(job)
 	}
-	if job.Role == sched.RoleCoder {
+	if job.Role == sched.RoleCoder || job.Role == sched.RoleAuthor {
 		in.ProjectRules = projectRules(job.SessionRepo, s.ContextFiles)
+	}
+	if job.Role == sched.RoleAuthor && s.L0 != nil {
+		for _, c := range s.L0.Commands {
+			in.TestCommands = append(in.TestCommands, strings.Join(c, " "))
+		}
 	}
 	text := ctxmd.Render(in)
 	if s.ContextOf != nil {

@@ -26,7 +26,7 @@ func modelTestEffective(t *testing.T) (string, *schema.Effective) {
 	return home, eff
 }
 
-// test:flow-roles-have-models (D-259): every role the blueprint flow dispatches
+// test:flow-roles-have-models (D-259, D-279 author default sonnet): every role the blueprint flow dispatches
 // with a model resolves to a non-empty model from a roles.toml that does not
 // mention it; the author (test_planning) was missing and failed at dispatch with
 // "claude: model required".
@@ -41,8 +41,8 @@ func TestFlowRolesHaveModels(t *testing.T) {
 			t.Errorf("stage %s: role %q resolves to no model", st.Name, st.Role)
 		}
 	}
-	if got := cfg.Models["author"]; got != "opus" {
-		t.Errorf("author model = %q, want the strong default opus", got)
+	if got := cfg.Models["author"]; got != "sonnet" {
+		t.Errorf("author model = %q, want the default sonnet (D-279)", got)
 	}
 }
 

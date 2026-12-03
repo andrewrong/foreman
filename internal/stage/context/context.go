@@ -80,6 +80,9 @@ type Input struct {
 	// ProjectRules are the project files named by coder.context_files, rendered
 	// verbatim (D-224); coder only.
 	ProjectRules []string
+	// TestCommands are the project's own test (L0) commands, one shell line
+	// each; author only (D-279): the author runs them on its red tests.
+	TestCommands []string
 	Headroom     []string // touched-package line headroom (ACR-27)
 
 	// Diff is the reviewer's diff since last_reviewed_sha.
@@ -109,6 +112,7 @@ func Render(in Input) string {
 		section("Constitution", in.Constitution)
 	}
 	reviewer := in.Role == "reviewer"
+	section("Project test command", testCommandLines(in)...)
 	if !reviewer {
 		section("Language rules", in.Rules...)
 		section("Project rules — read before creating packages or adding imports", in.ProjectRules...)
@@ -183,6 +187,19 @@ func Render(in Input) string {
 	section("Package headroom (C-03)", bullets(in.Headroom)...)
 	section("Writing result.json", resultSection(in)...)
 	return b.String()
+}
+
+// testCommandLines tells the author which commands to run on its red tests (D-279).
+func testCommandLines(in Input) []string {
+	cmds := in.TestCommands
+	if in.Role != "author" || len(cmds) == 0 {
+		return nil
+	}
+	lines := []string{"Run these on the tests you wrote, in the session repository, before you finish; they must fail for the right reason (the behaviour is missing), not for a typo or a bad import:"}
+	for _, c := range cmds {
+		lines = append(lines, "- `"+c+"`")
+	}
+	return lines
 }
 
 // testPlanLines says which tests already exist for each checklist item. They are
