@@ -405,7 +405,7 @@ blueprint:
     start:    [dispatch, deps_done, lease_granted, dep_dropped]
     coder:    [coder_ok, coder_env_blocked, coder_objection, max_turns, bad_result, silent, access_request, access_granted, access_denied]
     stages:   [plan_ok, plan_fail, check_pass, check_fail, review_approve, review_changes, ci_pass, ci_fail, ci_progress, merged, merge_conflict, base_moved, guardrail_hit]
-    system:   [infra, deadline_passed]
+    system:   [infra, deadline_passed, needs_action]
     owner:    [owner_continue, owner_raise_cost, owner_grant, owner_split, owner_drop]
   notes_events: "infra = 会话或阶段的基础设施失败，也承载 ci_wait 的 35m deadline 到期；silent = 会话静默被终止；bad_result = result.json 无效（含无理由或未点名失败命令的 l0_waiver）、reviewer 结果无效；merge_conflict = 合并时基线冲突，与 check_fail 同样进入修复"
   guard_enums:
@@ -521,6 +521,7 @@ blueprint:
     - { id: B78, from: [merging], event: base_moved, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
     - { id: B79, from: [merging], event: infra, guard: { counter: below },  to: waiting,    effects: ["inc:infra", "set:reason=infra", "set:resume_stage=merging"] }
     - { id: B80, from: [merging], event: infra, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
+    - { id: B81, from: [ci_wait, merging], event: needs_action, to: handed_off, effects: [notify_handoff], note: "D-266：阶段报告只有人能处理的错误（PR 被人关闭、CI 工作流需要批准、合并被拒），重试没有意义：立即交接，询问写明原因，不等 3 次错误与 infra 退避，也不等 ci_wait 的等待上限" }
     # ---- owner 暂停 ----
     - { id: B90, from: [hold_turns],     event: owner_continue, to: queued, effects: ["add_turn_ceiling", "set:next_session=continue", release_hold] }
     - { id: B91, from: [hold_turns],     event: owner_split,    to: dropped, effects: [drop_requirement, "set:dropped_reason=owner_split", kill_run] }

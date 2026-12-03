@@ -104,6 +104,7 @@ func exceptionRows() []Row {
 		r("B78", "merging", "base_moved", G{"counter": "at_cap"}, HandedOff, "notify_handoff"),
 		r("B79", "merging", "infra", G{"counter": "below"}, Waiting, "inc:infra", "set:reason=infra", "set:resume_stage=merging"),
 		r("B80", "merging", "infra", G{"counter": "at_cap"}, HandedOff, "notify_handoff"),
+		r("B81", "ci_wait merging", "needs_action", nil, HandedOff, "notify_handoff"),
 		r("B90", "hold_turns", "owner_continue", nil, Queued, "add_turn_ceiling", "set:next_session=continue", "release_hold"),
 		r("B91", "hold_turns", "owner_split", nil, Dropped, "drop_requirement", "set:dropped_reason=owner_split", "kill_run"),
 		r("B92", "hold_cost", "owner_raise_cost", G{"amount": "raises"}, "resume_stage", "set:cost_cap=owner", "release_hold"),

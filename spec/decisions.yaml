@@ -1686,3 +1686,9 @@ decisions:
     enforced_by: "test:ask-remind-config-default；test:ask-remind-config-live；test:blueprint-ask-reminder-fires；test:blueprint-ask-reminder-stops-after-answer；test:blueprint-ask-reminder-stops-when-left-handed-off；test:blueprint-ask-reminder-survives-restart；test:blueprint-ask-reminder-interval-is-live"
     status: active
     # end D-265
+  - id: D-266
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 \"别问，直接修\"；事因：蓝图 e2e 暴露两个稳定性缺口：ci_wait 期间 PR 被人关闭、CI 工作流 action_required，阶段都报 needs-action 错误，bpexec 把它当普通 handler 错误数满 3 次再按 infra 退避，最终只在等待上限到期才以“CI 迟迟不结束”交接，owner 看不到真正原因）D-266 补充蓝图状态机（D-223、D-243；只在文本里引用，不写 amends：F8）。① 状态表加 B81：ci_wait 或 merging 状态收到 needs_action 事件，立即进入 handed_off 并 notify_handoff；事件名加入 system 组。② bpexec 的 handler 错误若带 model.ActionReason（PR 被人关闭、人工合并但未覆盖当前提交、CI 工作流需要批准、合并时发现 PR 已关闭等），在 ci_wait 与 merging 不计入 3 次错误、不退避，直接发 needs_action，Detail 是阶段给 owner 的中文原因；handoff 询问与通知的失败原因写“需要人工处理”并附该原因（action_required 的原因文字指引 owner 去 GitHub Actions 页面批准运行）。③ 其余状态与不带 ActionReason 的错误保持原行为（3 次后 infra）。④ 交接发生在观察到该状态的那一次轮询（integrate 的 PollDue 节流，默认 60s），不等 ci_wait 的 35m 上限；测试用假时钟推进，不真等。⑤ 已知缺口：merging 的 needs_action 走同一 bpexec 分支，没有单独的 e2e；checking 等其它状态的 needs_action（如沙箱缺工具链）仍按旧行为计数后 infra，不在本条范围。"
+    enforced_by: "test:blueprint-pr-closed-while-waiting-for-ci；test:blueprint-ci-action-required-asks-owner；test:blueprint-handler-errors-become-infra"
+    status: active
+    # end D-266
