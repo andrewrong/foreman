@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "req_id": "R-myproj-12",
+  "size": "m",
+  "single_step": null,
+  "priority": "P2",
+  "kind": "behavior",
+  "layers": ["compute", "API"],
+  "est_lines": 250,
+  "ready": true,
+  "open_questions": [],
+  "spec": {
+    "title": "Export the monthly summary as CSV",
+    "goal": "Let a user download the monthly summary as a CSV file from the API, so the numbers can be opened in a spreadsheet without copying them by hand.",
+    "current": [
+      { "module": "internal/summary" },
+      { "module": "internal/api" }
+    ],
+    "change": [
+      "Add a CSV encoder for the monthly summary in internal/summary.",
+      "Add GET /summary/{month}.csv to internal/api, served from the same data as the JSON route."
+    ],
+    "outcome": [
+      {
+        "id": "A1",
+        "ears": "当用户请求 /summary/2026-01.csv 时，系统应当返回 Content-Type 为 text/csv 的响应，首行是列名",
+        "verify": "command",
+        "verify_detail": "go test ./internal/api/... -run 'TestSummaryCsvRoute'",
+        "sandbox_ok": true
+      },
+      {
+        "id": "A2",
+        "ears": "如果请求的月份没有数据，那么系统应当返回 404 且不生成 CSV 文件",
+        "verify": "command",
+        "verify_detail": "go test ./internal/api/... -run 'TestSummaryCsvMissingMonth'",
+        "sandbox_ok": true
+      },
+      {
+        "id": "A3",
+        "ears": "系统应当复用 JSON 路由使用的汇总函数，不另写第二份计算",
+        "verify": "reading",
+        "verify_detail": "The reviewer checks that the CSV route calls the same summary function as the JSON route."
+      }
+    ]
+  }
+}
