@@ -140,7 +140,8 @@ func NewFixture(t *testing.T) *Fixture {
 			`"status":"ok","verdict":"approve","findings":[]}`}},
 		{Finish: &scripted.Finish{Turns: 1, Input: 500, Output: 50, Text: "approved"}},
 	}}
-	for role, s := range map[api.Role]scripted.Script{api.RoleCoder: coder, api.RoleReviewer: reviewer} {
+	author := AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst}) // the test plan stage runs first (D-247)
+	for role, s := range map[api.Role]scripted.Script{api.RoleCoder: coder, api.RoleReviewer: reviewer, api.RoleAuthor: author} {
 		raw, _ := json.Marshal(s)
 		p := filepath.Join(root, string(role)+".json")
 		if err := os.WriteFile(p, raw, 0o600); err != nil {

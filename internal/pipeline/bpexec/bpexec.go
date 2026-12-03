@@ -62,7 +62,7 @@ type Exec struct {
 // roleOf is the run role of a machine state that has one.
 func roleOf(state string) (string, bool) {
 	r, ok := map[string]string{
-		blueprint.Coding: "coder", blueprint.Checking: "check", blueprint.Reviewing: "reviewer",
+		blueprint.TestPlanning: "author", blueprint.Coding: "coder", blueprint.Checking: "check", blueprint.Reviewing: "reviewer",
 		blueprint.CIWait: "ci_watch", blueprint.Merging: "merge",
 	}[state]
 	return r, ok
@@ -178,22 +178,27 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 		return false, err
 	}
 	dir := e.Host.Dir(runID)
-	if role == "coder" {
+	session := m.Active // the coder's session line; the author has its own (D-247)
+	if role == "author" {
+		session = m.AuthorSession
+	}
+	modelRun := role == "coder" || role == "author"
+	if modelRun {
 		if _, err := os.Stat(filepath.Join(dir, "stdout.log")); err != nil { // not started yet
-			if _, err := e.Sessions.Restore(dir, id, m.Active, e.sessionRepo(ctx, id)); err != nil {
+			if _, err := e.Sessions.Restore(dir, id, session, e.sessionRepo(ctx, id)); err != nil {
 				return false, err
 			}
 		}
 	}
 	ev, err := e.Host.Exec(ctx, id, runID, m.State)
-	lost := role == "coder" && ev != nil && err == nil && resumeLost(dir)
+	lost := modelRun && ev != nil && err == nil && resumeLost(dir)
 	if lost {
 		// The harness could not find the transcript: forget it so the next run
 		// starts fresh. This is the environment's fault, not a bad result.
-		e.Sessions.Forget(id, m.Active)
+		e.Sessions.Forget(id, session)
 		ev = &model.Event{Name: model.EventInfra, Detail: "resume failed: no conversation found", Note: "resume failed: no conversation found"}
-	} else if role == "coder" {
-		if cerr := e.Sessions.Capture(dir, id, m.Active); cerr != nil {
+	} else if modelRun {
+		if cerr := e.Sessions.Capture(dir, id, session); cerr != nil {
 			return false, cerr
 		}
 	}
@@ -217,7 +222,7 @@ func (e *Exec) dispatch(ctx context.Context, id string, v view) (bool, error) {
 		}
 	}
 	out, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "dispatch", DepsDone: v.deps, LeaseOK: ok, SessionID: fmt.Sprintf("%s-s%d", id, len(v.m.SessionIDs)+1)})
-	if ok && (err != nil || out.To != blueprint.Coding) {
+	if ok && (err != nil || (out.To != blueprint.Coding && out.To != blueprint.TestPlanning)) {
 		// held back (cost cap), waiting, or the transition failed: the slot is not used
 		if rerr := e.Host.Release(ctx, id); rerr != nil {
 			err = errors.Join(err, rerr)
@@ -343,6 +348,19 @@ func (e *Exec) eventOf(state, runDir string, ev model.Event) (blueprint.Event, b
 		b.Name = n
 	}
 	b.Signature = signature(ev)
+	if state == blueprint.TestPlanning {
+		// The plan gate's verdict: a pass is plan_ok, an environment fault is infra,
+		// anything else (the gate's refusal, a bad result) goes back to the author
+		// with its words as they are.
+		switch ev.Name {
+		case model.EventCheckPass:
+			b.Name = "plan_ok"
+		case model.EventInfra:
+		default:
+			b.Name = "plan_fail"
+		}
+		return b, true
+	}
 	if b.Name == "coder_ok" {
 		b.L0Failed, b.Waiver = l0Facts(runDir)
 	}
@@ -383,7 +401,7 @@ func (e *Exec) openRun(ctx context.Context, reqID, role string) (id string, err 
 		}
 		id = "r" + strconv.FormatInt(int64(n), 36)
 		var mdl, harness any
-		if role == "coder" || role == "reviewer" {
+		if role == "coder" || role == "reviewer" || role == "author" {
 			mdl, harness = nullIf(e.Host.Model(role)), nullIf(e.Harness)
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO runs (id, req_id, step_id, role, status, model, scope, spec_version, harness, dir, config_rev, input, started_at)

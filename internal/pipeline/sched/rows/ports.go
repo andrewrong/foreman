@@ -20,6 +20,7 @@ import (
 const (
 	RoleCoder    = "coder"
 	RoleReviewer = "reviewer"
+	RoleAuthor   = "author"
 )
 
 // Call names who a forge operation or a Gate lease is made for.
@@ -78,9 +79,13 @@ type SessionJob struct {
 	Brief                                           Brief
 	Lease                                           *gate.Lease
 	MergeBack                                       *MergeBack
-	Plan                                            *model.PlanInput   // planner Runs only; StepID, Brief and Acceptance are empty then
-	Intake                                          *model.IntakeInput // intake Runs only; likewise
-	Rescue                                          *model.RescueInput // rescuer Runs only; likewise
+	// SessionBranch and Executable are the author's: the branch its head is read
+	// from and the acceptance commands that must fail on it (D-247).
+	SessionBranch string
+	Executable    []AccCmd
+	Plan          *model.PlanInput   // planner Runs only; StepID, Brief and Acceptance are empty then
+	Intake        *model.IntakeInput // intake Runs only; likewise
+	Rescue        *model.RescueInput // rescuer Runs only; likewise
 }
 
 // SessionStage is a stage that runs a model session in the background.

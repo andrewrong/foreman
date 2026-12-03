@@ -25,8 +25,21 @@ const maxFindingProblem = 300
 // kind=check finding, redacted (C-09). Older open check findings are closed
 // first, so the brief shows only the latest failure.
 func addCheckFinding(ctx context.Context, tx *sql.Tx, reqID string, ev blueprint.Event) error {
-	scope := BlueprintScope(reqID)
-	if err := closeCheckFindings(ctx, tx, reqID); err != nil {
+	return addFailureFinding(ctx, tx, reqID, BlueprintScope(reqID), "check failed", "the failing checks pass", ev)
+}
+
+// PlanScope is the findings scope of the test plan stage: the author's retries
+// read the program's verdict from here (D-247), apart from the coder's scope.
+func PlanScope(reqID string) string { return reqID + "/P1" }
+
+// addPlanFinding is the add_findings:plan effect: the gate's verdict on the
+// author's test plan, verbatim and redacted, for the same author session.
+func addPlanFinding(ctx context.Context, tx *sql.Tx, reqID string, ev blueprint.Event) error {
+	return addFailureFinding(ctx, tx, reqID, PlanScope(reqID), "test plan rejected", "the tests fail for the right reason and only test files changed", ev)
+}
+
+func addFailureFinding(ctx context.Context, tx *sql.Tx, reqID, scope, what, closeWhen string, ev blueprint.Event) error {
+	if err := closeCheckFindingsIn(ctx, tx, scope); err != nil {
 		return err
 	}
 	var round int
@@ -46,24 +59,28 @@ func addCheckFinding(ctx context.Context, tx *sql.Tx, reqID string, ev blueprint
 	if raw == "" {
 		raw = ev.Detail // events without a gate report (merge conflict, CI) carry their text here
 	}
-	problem := "check failed (" + ev.Name + ")"
+	problem := what + " (" + ev.Name + ")"
 	if len(tests) > 0 {
-		problem = "check failed: " + strings.Join(tests, ", ")
+		problem = what + ": " + strings.Join(tests, ", ")
 	}
 	tj, err := json.Marshal(tests)
 	if err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO findings (id, req_id, kind, scope, severity, location, failing_tests, log_tail, problem, close_when, status, round)
-		VALUES (?, ?, 'check', ?, 'blocking', NULL, ?, ?, ?, 'the failing checks pass', 'open', ?)`,
-		fmt.Sprintf("F%d", n), reqID, scope, string(tj), decide.TailLines(state.Redact(raw)), decide.TruncRunes(problem, maxFindingProblem), round)
+		VALUES (?, ?, 'check', ?, 'blocking', NULL, ?, ?, ?, ?, 'open', ?)`,
+		fmt.Sprintf("F%d", n), reqID, scope, string(tj), decide.TailLines(state.Redact(raw)), decide.TruncRunes(problem, maxFindingProblem), closeWhen, round)
 	return err
 }
 
 // closeCheckFindings closes the requirement's open check findings: a passing
 // check or CI means the failure they describe was fixed.
 func closeCheckFindings(ctx context.Context, tx *sql.Tx, reqID string) error {
-	_, err := tx.ExecContext(ctx, `UPDATE findings SET status = 'closed' WHERE scope = ? AND kind = 'check' AND status = 'open'`, BlueprintScope(reqID))
+	return closeCheckFindingsIn(ctx, tx, BlueprintScope(reqID))
+}
+
+func closeCheckFindingsIn(ctx context.Context, tx *sql.Tx, scope string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE findings SET status = 'closed' WHERE scope = ? AND kind = 'check' AND status = 'open'`, scope)
 	return err
 }
 

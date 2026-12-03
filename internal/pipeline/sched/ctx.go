@@ -63,6 +63,11 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 	if in.Attempts, err = s.priorAttempts(ctx, st.ID); err != nil {
 		return in, err
 	}
+	if role == RoleCoder {
+		if in.TestPlan, err = s.testPlanOf(ctx, st.ReqID); err != nil {
+			return in, err
+		}
+	}
 	err = s.d.DB.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT guidance FROM steps WHERE id = ?), '')`, st.ID).Scan(&in.Guidance)
 	})

@@ -21,6 +21,9 @@ func newRun(t *testing.T) *run {
 	t.Helper()
 	r := &run{t: t, m: New()}
 	r.do("draft_valid", func(e *Event) { e.Branch = "br" })
+	r.do("dispatch", func(e *Event) { e.SessionID = "a1" }) // the plan stage comes first (D-247)
+	r.do("plan_ok")
+	r.visited = r.visited[:1] // the paths below start from the queued coder
 	return r
 }
 

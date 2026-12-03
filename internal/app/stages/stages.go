@@ -160,6 +160,13 @@ func briefInput(b sched.Brief) ctxmd.Input {
 	for _, a := range b.Attempts {
 		in.Attempts = append(in.Attempts, ctxmd.Attempt(a))
 	}
+	for _, it := range b.TestPlan {
+		pi := ctxmd.PlanItem{Item: it.Item}
+		for _, t := range it.Tests {
+			pi.Tests = append(pi.Tests, ctxmd.PlanTest(t))
+		}
+		in.TestPlan = append(in.TestPlan, pi)
+	}
 	if b.LastFailure != nil {
 		in.LastFailure = &ctxmd.Failure{FailingTests: b.LastFailure.FailingTests, LogTail: modernConflictTail(b.LastFailure.LogTail), Repeats: b.LastFailure.Repeats}
 	}
@@ -404,8 +411,25 @@ func (c Check) Run(ctx context.Context, job sched.CheckJob) (model.Event, error)
 	return ev, err
 }
 
+func (c Check) runEnv() stagecheck.Env {
+	return stagecheck.Env{Integ: c.Integ, Mirror: c.Mirror, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock, Gate: privguard.PushGate{TermsPath: c.TermsPath, ProjectTermsPath: c.ProjectTerms}, Routing: c.Routing}
+}
+
+// PlanFinish is the author stage's finish (D-247): a result that is well formed
+// goes through the program's gate (only test files, red for the right reason);
+// the gate's verdict is the stage's event.
+func (c Check) PlanFinish(ctx context.Context, _ ctxmd.Env, job sched.SessionJob, _ ctxmd.Request, res ctxmd.Result) (model.Event, error) {
+	ev := stagecode.EventOf(res)
+	if ev.Name != model.EventRunOK {
+		return ev, nil
+	}
+	return stagecheck.PlanGate(ctx, c.runEnv(), stagecheck.PlanRequest{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo,
+		SessionBranch: job.SessionBranch, RunDir: job.RunDir, Acceptance: accItems(job.Executable),
+		Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override})
+}
+
 func (c Check) l0Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {
-	return stagecheck.Run(ctx, stagecheck.Env{Integ: c.Integ, Mirror: c.Mirror, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock, Gate: privguard.PushGate{TermsPath: c.TermsPath, ProjectTermsPath: c.ProjectTerms}, Routing: c.Routing},
+	return stagecheck.Run(ctx, c.runEnv(),
 		stagecheck.Request{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo, SessionBranch: job.SessionBranch,
 			RunDir: job.RunDir, Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override, Acceptance: accItems(job.Acceptance)})
 }

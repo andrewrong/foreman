@@ -64,8 +64,9 @@ func NewScriptQueue(t *testing.T) *ScriptQueue {
 	return &ScriptQueue{T: t, Dir: dir, ByRole: map[api.Role][]string{}, Launch: map[api.Role]int{}}
 }
 
-// CoderCommits writes files, commits them and reports ok.
-func CoderCommits(msg string, files map[string]string) scripted.Script {
+// commitsScript writes files, commits them and writes resultJSON as the run's
+// result; the coder and the author differ only in that content.
+func commitsScript(msg string, files map[string]string, resultJSON string) scripted.Script {
 	names := make([]string, 0, len(files))
 	for n := range files {
 		names = append(names, n)
@@ -78,10 +79,22 @@ func CoderCommits(msg string, files map[string]string) scripted.Script {
 	acts = append(acts,
 		scripted.Action{Git: []string{"add", "-A"}},
 		scripted.Action{Git: []string{"commit", "-q", "-m", msg}},
-		scripted.Action{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"ok","commits":["{{HEAD}}"],` +
-			`"acceptance":[{"id":"A1","result":"pass","evidence":"go test"}]}`}},
+		scripted.Action{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: resultJSON}},
 		scripted.Action{Finish: &scripted.Finish{Turns: 2, Input: 100, Output: 20, Text: "done"}})
 	return scripted.Script{Actions: acts}
+}
+
+// CoderCommits writes files, commits them and reports ok.
+func CoderCommits(msg string, files map[string]string) scripted.Script {
+	return commitsScript(msg, files, `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"ok","commits":["{{HEAD}}"],`+
+		`"acceptance":[{"id":"A1","result":"pass","evidence":"go test"}]}`)
+}
+
+// AuthorCommits is the author session of the test_planning stage (D-247): it
+// commits the given files and reports a test plan mapping item A1 to TestSum.
+func AuthorCommits(msg string, files map[string]string) scripted.Script {
+	return commitsScript(msg, files, `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"author","status":"ok","commits":["{{HEAD}}"],`+
+		`"test_plan":[{"item":"A1","tests":[{"name":"TestSum","file":"sum_test.go","asserts":"Sum(1, 2) returns 3"}]}]}`)
 }
 
 // CoderBadResult exits cleanly after writing a result.json that fails

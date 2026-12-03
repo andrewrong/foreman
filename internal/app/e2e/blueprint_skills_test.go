@@ -10,6 +10,7 @@ import (
 
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/harness/api"
+	"github.com/andrewrong/foreman/prompts"
 )
 
 // TestBlueprintRunsCarrySkills: in a real blueprint run every session's run
@@ -55,13 +56,16 @@ func TestBlueprintRunsCarrySkills(t *testing.T) {
 	if len(skills[coder]) != 0 {
 		t.Errorf("feature coder run %s got skills %v, want none", coder, skills[coder])
 	}
-	for _, name := range []string{"codebase-design", "code-review"} {
-		body := skills[reviewer][name]
-		if strings.TrimSpace(body) == "" {
-			t.Errorf("reviewer run %s lacks skill %s (have %v)", reviewer, name, skills[reviewer])
-		}
+	want := map[string]string{}
+	for _, sk := range prompts.SkillsFor("reviewer", "feature") {
+		want[sk.Name] = sk.Body
 	}
-	if !strings.Contains(skills[reviewer]["code-review"], "repo standards") && !strings.Contains(strings.ToLower(skills[reviewer]["code-review"]), "repo standards") {
-		t.Errorf("reviewer code-review skill lacks the precedence note:\n%s", skills[reviewer]["code-review"])
+	if len(want) != 2 {
+		t.Fatalf("registry gives the reviewer %d skills, want 2", len(want))
+	}
+	for name, body := range want {
+		if got := skills[reviewer][name]; got != body {
+			t.Errorf("reviewer run %s skill %s differs from the embedded body (have %v)", reviewer, name, skills[reviewer])
+		}
 	}
 }

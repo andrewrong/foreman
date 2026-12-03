@@ -81,6 +81,8 @@ func counterName(state, event string) string {
 	switch event {
 	case "bad_result":
 		return "bad_result"
+	case "plan_fail":
+		return "plan_rounds"
 	case "coder_env_blocked":
 		return "env_blocks"
 	case "infra":
@@ -166,6 +168,8 @@ func applyGuard(m *Machine, ev *Event, dim, v string) {
 		if v == "unchanged" {
 			ev.Head = "h1"
 		}
+	case "plan":
+		m.Plan = v
 	case "reminded":
 		if v == "yes" {
 			m.Counters["hold_reminders"] = 1

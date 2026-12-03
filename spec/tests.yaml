@@ -46,6 +46,7 @@ tests:
 - {"name":"test:blueprint-checks-session-starts-guarded","covers":["D-228"]}
 - {"name":"test:blueprint-ci-fail-repairs-then-full-recheck","covers":["D-223"]}
 - {"name":"test:blueprint-cleanup-after-merged-and-deadline-persisted","covers":["D-231"]}
+- {"name":"test:blueprint-coder-gets-test-plan","covers":["D-247"]}
 - {"name":"test:blueprint-continue-retries-without-push","covers":["D-243"]}
 - {"name":"test:blueprint-continue-retry-machine","covers":["D-243"]}
 - {"name":"test:blueprint-cost-fuse-asks-owner","covers":["D-223"]}
@@ -85,6 +86,11 @@ tests:
 - {"name":"test:blueprint-no-stage-after-handoff","covers":["D-223"]}
 - {"name":"test:blueprint-owner-drop-from-every-non-terminal","covers":["D-223"]}
 - {"name":"test:blueprint-owner-intake-takes-default-flow","covers":["D-233"]}
+- {"name":"test:blueprint-plan-feedback-same-session","covers":["D-247"]}
+- {"name":"test:blueprint-plan-findings-written-and-closed","covers":["D-247"]}
+- {"name":"test:blueprint-plan-over-cap-asks-owner","covers":["D-247"]}
+- {"name":"test:blueprint-plan-retry-reenters-plan","covers":["D-247"]}
+- {"name":"test:blueprint-plan-stage-runs-author","covers":["D-247"]}
 - {"name":"test:blueprint-repair-round-one-resumes","covers":["D-223"]}
 - {"name":"test:blueprint-repair-round-two-fresh-session","covers":["D-223"]}
 - {"name":"test:blueprint-repeat-signature-hands-off","covers":["D-223"]}
@@ -172,6 +178,7 @@ tests:
 - {"name":"test:context-hides-superseded-discoveries","covers":["entities:E-DISC"]}
 - {"name":"test:context-names-run-directory","covers":["D-121"]}
 - {"name":"test:context-pack-lists-resources","covers":["access:access"]}
+- {"name":"test:context-renders-test-plan","covers":["D-247"]}
 - {"name":"test:daemon-waits-for-lock","covers":["D-113"]}
 - {"name":"test:daily-digest-from-records","covers":["D-124","D-144"]}
 - {"name":"test:deadline-config-defaults","covers":["D-153"]}
@@ -204,6 +211,7 @@ tests:
 - {"name":"test:draft-rejects-mixed-kind-or-layers","covers":["D-223"]}
 - {"name":"test:draft-rejects-too-many-acceptance-items","covers":["D-223"]}
 - {"name":"test:draft-rejects-unexecutable-acceptance","covers":["D-223"]}
+- {"name":"test:draft-valid-starts-plan-stage","covers":["D-247"]}
 - {"name":"test:draft-validated-by-both-entries","covers":["D-223"]}
 - {"name":"test:drain-grace-restarts-with-drain","covers":["D-255"]}
 - {"name":"test:drain-ignores-run-without-process","covers":["D-255"]}
@@ -422,6 +430,20 @@ tests:
 - {"name":"test:permanent-merge-error-frees-slot","covers":["D-193"]}
 - {"name":"test:pipeline-default-flow-selects-state-machine","covers":["D-232"]}
 - {"name":"test:pipeline-session-resume-off-starts-fresh","covers":["D-232"]}
+- {"name":"test:plan-absent-dispatches-coder","covers":["D-247"]}
+- {"name":"test:plan-dispatch-starts-author","covers":["D-247"]}
+- {"name":"test:plan-fail-resumes-same-author","covers":["D-247"]}
+- {"name":"test:plan-fail-twice-hands-off","covers":["D-247"]}
+- {"name":"test:plan-gate-accepts-red-tests","covers":["D-247"]}
+- {"name":"test:plan-gate-falls-back-to-l0","covers":["D-247"]}
+- {"name":"test:plan-gate-is-test-file","covers":["D-247"]}
+- {"name":"test:plan-gate-only-test-files","covers":["D-247"]}
+- {"name":"test:plan-gate-rejects-passing-tests","covers":["D-247"]}
+- {"name":"test:plan-gate-wrong-reason","covers":["D-247"]}
+- {"name":"test:plan-infra-waits-then-replans","covers":["D-247"]}
+- {"name":"test:plan-ok-queues-coder","covers":["D-247"]}
+- {"name":"test:plan-retry-reenters-author","covers":["D-247"]}
+- {"name":"test:plan-stage-event-mapping","covers":["D-247"]}
 - {"name":"test:planner-prestep-error-is-planner-failed","covers":["D-151"]}
 - {"name":"test:planner-run-ends-with-its-hold","covers":["D-172"]}
 - {"name":"test:planted-cache-link-is-replaced-not-filled","covers":["D-178"]}
@@ -597,7 +619,7 @@ tests:
 - {"name":"test:session-venv-too-many-owners-is-unjudgeable","covers":["D-184"]}
 - {"name":"test:session-venv-unreadable-lib-falls-back-to-clone","covers":["D-184"]}
 - {"name":"test:sessions-capture-restore-sweep","covers":["D-230"]}
-- {"name":"test:sessions-keep-only-latest-transcript","covers":["D-233"]}
+- {"name":"test:sessions-keep-only-latest-transcript","covers":["D-233","D-247"]}
 - {"name":"test:sessions-restore-under-new-work-dir-and-lost-resume","covers":["D-232"]}
 - {"name":"test:silent-limit-follows-pending-bash-timeout","covers":["D-141"]}
 - {"name":"test:silent-session-is-ended","covers":["D-141"]}

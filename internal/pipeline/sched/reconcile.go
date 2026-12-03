@@ -179,6 +179,8 @@ func (s *Scheduler) execute(ctx context.Context, st stepRow, req reqRow, run run
 		out = s.runMerge(ctx, st, req, run)
 	case st.Stage == "check":
 		out = s.runCheck(ctx, st, req, run)
+	case st.Stage == "plan":
+		out = s.runPlan(ctx, st, req, run)
 	case st.Stage == "code":
 		out = s.runCode(ctx, st, req, run)
 	case st.Stage == "review":

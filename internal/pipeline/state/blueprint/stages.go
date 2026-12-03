@@ -6,6 +6,16 @@ package blueprint
 func Stages() []StageDef {
 	return []StageDef{
 		{
+			// The author writes the test plan and the red tests; the program checks they
+			// fail and touch only tests. A failure resumes the same author session.
+			Name: TestPlanning, Role: "author", Model: true, Queued: true, SessionKey: "author", Mode: "plan", CounterKey: "plan_rounds",
+			Ok:   &OkEdge{Event: "plan_ok", Effects: []string{"set:plan=done"}},
+			Fail: &FailEdge{Event: "plan_fail", Findings: "add_findings:plan", Mode: "plan"},
+			Counted: []CountedEdge{
+				{Event: "infra", To: Waiting, Effects: []string{"inc:infra", "set:reason=infra", "set:resume_stage=queued", "set:next_session=plan"}},
+			},
+		},
+		{
 			Name: Coding, Role: "coder", Model: true, Queued: true, SessionKey: "coder", Mode: "initial",
 			Ok: &OkEdge{Event: "coder_ok", Effects: []string{"record_waiver_if_any"}},
 			Counted: []CountedEdge{
@@ -53,12 +63,13 @@ func generatedRows() []Row {
 // special case in one place.
 func exceptionRows() []Row {
 	return []Row{
-		r("B01", "drafted", "draft_valid", nil, Queued, "create_requirement(flow=blueprint)", "create_branch", "set:next_session=initial"),
+		r("B01", "drafted", "draft_valid", nil, Queued, "create_requirement(flow=blueprint)", "create_branch", "set:plan=pending", "set:next_session=plan"),
 		r("B02", "drafted", "draft_invalid", nil, Rejected, "notify_reject_once"),
 		r("B03", "queued", "dispatch", G{"cost": "over"}, HoldCost, "req_hold:owner:cost", "record_resume_stage", "create_owner_ask"),
 		r("B04", "queued", "dispatch", G{"cost": "ok", "deps": "pending"}, Waiting, "set:reason=deps", "set:resume_stage=queued"),
 		r("B05", "queued", "dispatch", G{"cost": "ok", "deps": "done", "lease": "wait"}, Waiting, "set:reason=quota", "set:resume_stage=queued"),
-		r("B06", "queued", "dispatch", G{"cost": "ok", "deps": "done", "lease": "ok"}, Coding, "create_run:coder(mode=next_session)"),
+		r("B06", "queued", "dispatch", G{"cost": "ok", "deps": "done", "lease": "ok", "plan": "done"}, Coding, "create_run:coder(mode=next_session)"),
+		r("B102", "queued", "dispatch", G{"cost": "ok", "deps": "done", "lease": "ok", "plan": "pending"}, TestPlanning, "create_run:author"),
 		r("B07", "queued", "deadline_passed", nil, Queued, "alert_starved", "extend_deadline"),
 		r("B10", "waiting", "deps_done", G{"reason": "deps"}, "resume_stage"),
 		r("B11", "waiting", "dep_dropped", G{"reason": "deps"}, HandedOff, "notify_handoff"),
@@ -101,8 +112,9 @@ func exceptionRows() []Row {
 		r("B100", "hold_review", "owner_continue", G{"cost": "over"}, HoldCost, "req_hold:owner:cost", "set:resume_stage=reviewing", "create_owner_ask"),
 		r("B95", holds+" "+hs, "deadline_passed", G{"reminded": "no"}, "same", "remind_owner", "inc:hold_reminders"),
 		r("B96", holds+" "+hs, "deadline_passed", G{"reminded": "yes"}, "same"),
-		r("B97", hs, "owner_continue", G{"branch": "moved"}, Checking, "set:repair_rounds=cap", "set:post_handoff=true", "start_check", "release_hold"),
-		r("B101", hs, "owner_continue", G{"branch": "unchanged"}, Queued, "set:repair_rounds=retry", "set:next_session=repair", "release_hold"),
+		r("B08", hs, "owner_continue", G{"plan": "pending"}, Queued, "reset:plan_rounds", "set:next_session=plan", "release_hold"),
+		r("B97", hs, "owner_continue", G{"plan": "done", "branch": "moved"}, Checking, "set:repair_rounds=cap", "set:post_handoff=true", "start_check", "release_hold"),
+		r("B101", hs, "owner_continue", G{"plan": "done", "branch": "unchanged"}, Queued, "set:repair_rounds=retry", "set:next_session=repair", "release_hold"),
 		r("B99", allLive, "owner_drop", nil, Dropped, "kill_run", "drop_requirement", "release_session_repo"),
 	}
 }

@@ -30,7 +30,7 @@ func EffectKind(e string) string {
 	switch e {
 	case "release_hold", "record_resume_stage", "add_turn_ceiling", "add_turns", "drop_requirement", "record_waiver_if_any":
 		return EffectMachine
-	case "create_owner_ask", "alert_starved", "remind_owner", "notify_handoff", "add_findings", "add_findings:check", "inject_denial":
+	case "create_owner_ask", "alert_starved", "remind_owner", "notify_handoff", "add_findings", "add_findings:check", "add_findings:plan", "inject_denial":
 		return EffectData
 	case "create_requirement(flow=blueprint)", "create_branch", "start_check", "kill_run", "release_session_repo", "extend_deadline", "notify_reject_once":
 		return EffectExecutor
