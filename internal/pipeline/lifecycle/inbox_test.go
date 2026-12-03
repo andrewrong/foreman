@@ -92,9 +92,8 @@ func (e *inboxEnv) row(q string, dst ...any) {
 	}
 }
 
-// A size-s draft becomes a submitted requirement with its build step only (the
-// integrate step is DT-2's, once the build step is done); a size-m draft becomes one on hold=replan with no
-// steps and a planner Run created (H01); both files end in inbox/done/ and
+// A size-s and a size-m draft each become a submitted blueprint requirement with
+// no steps and no planner run (D-220, D-260); both files end in inbox/done/ and
 // the inbox is empty (D-092).
 func TestInboxSubmitsRequirement(t *testing.T) {
 	t.Parallel()
@@ -104,20 +103,15 @@ func TestInboxSubmitsRequirement(t *testing.T) {
 	if handled, err := e.s.Inbox(ctx); err != nil || !handled {
 		t.Fatalf("inbox = %v, %v, want handled", handled, err)
 	}
-	var status, size, hold, kind, source, prio, branch string
-	e.row(`SELECT status, size, hold, kind, source, priority, branch FROM requirements WHERE id = 'R-p-1'`, &status, &size, &hold, &kind, &source, &prio, &branch)
-	if status != "submitted" || size != "s" || hold != "none" || kind != "feature" || source != "owner" || prio != "P2" || branch != "foreman/R-p-1" {
-		t.Errorf("requirement row: %s %s %s %s %s %s %s", status, size, hold, kind, source, prio, branch)
+	var status, size, hold, kind, source, prio, branch, flow string
+	e.row(`SELECT status, size, hold, kind, source, priority, branch, flow FROM requirements WHERE id = 'R-p-1'`, &status, &size, &hold, &kind, &source, &prio, &branch, &flow)
+	if status != "submitted" || size != "s" || hold != "none" || kind != "feature" || source != "owner" || prio != "P2" || branch != "foreman/R-p-1" || flow != "blueprint" {
+		t.Errorf("requirement row: %s %s %s %s %s %s %s %s", status, size, hold, kind, source, prio, branch, flow)
 	}
 	var n int
 	e.row(`SELECT COUNT(*) FROM steps WHERE req_id = 'R-p-1'`, &n)
-	if n != 1 {
-		t.Fatalf("%d steps, want the build step alone: DT-2 creates the integrate step", n)
-	}
-	var st, stage, typ string
-	e.row(`SELECT state, stage, type FROM steps WHERE id = 'R-p-1/S1'`, &st, &stage, &typ)
-	if st != "queued" || stage != "code" || typ != "build" {
-		t.Errorf("S1 is %s/%s of type %s; want a build step queued at code", st, stage, typ)
+	if n != 0 {
+		t.Fatalf("%d steps, want none: a blueprint requirement has no steps", n)
 	}
 
 	e = newInboxEnv(t)
@@ -126,14 +120,14 @@ func TestInboxSubmitsRequirement(t *testing.T) {
 		t.Fatalf("inbox = %v, %v, want handled", handled, err)
 	}
 	var planners int
-	e.row(`SELECT status, size, hold FROM requirements WHERE id = 'R-p-2'`, &status, &size, &hold)
+	e.row(`SELECT status, size, hold, flow FROM requirements WHERE id = 'R-p-2'`, &status, &size, &hold, &flow)
 	e.row(`SELECT COUNT(*) FROM runs WHERE req_id = 'R-p-2' AND role = 'planner'`, &planners)
-	if status != "submitted" || size != "m" || hold != "none" || planners != 0 {
-		t.Errorf("size m requirement: %s %s hold %s with %d planner Runs, want submitted m none with none (D-220)", status, size, hold, planners)
+	if status != "submitted" || size != "m" || hold != "none" || planners != 0 || flow != "blueprint" {
+		t.Errorf("size m requirement: %s %s hold %s flow %s with %d planner Runs", status, size, hold, flow, planners)
 	}
-	e.row(`SELECT COUNT(*) FROM steps WHERE req_id = 'R-p-2' AND type = 'build'`, &n)
-	if n != 1 {
-		t.Errorf("size m requirement has %d build steps, want the one made from the requirement (D-220)", n)
+	e.row(`SELECT COUNT(*) FROM steps WHERE req_id = 'R-p-2'`, &n)
+	if n != 0 {
+		t.Errorf("size m requirement has %d steps, want none", n)
 	}
 	if got := listDir(t, InboxDir(e.home)); got != "done" {
 		t.Errorf("inbox holds %v, want only done/", got)

@@ -2,11 +2,11 @@ package sched
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/pipeline/sched/rows"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -26,15 +26,11 @@ func accOutcome() []model.Acceptance {
 func TestAcceptanceHandedToCheckInBothFlows(t *testing.T) {
 	ctx := context.Background()
 
-	// Legacy: a step that lists A1 and A2 only gets A1.
-	spec, _ := json.Marshal(model.Spec{Goal: "g", Outcome: accOutcome()})
-	chk := &mergingCheck{}
-	s := fixCheckEnv(t, "build", chk)
-	execSQL(t, s, `UPDATE requirements SET spec = ? WHERE id = 'R-a-1'`, string(spec))
-	execSQL(t, s, `UPDATE steps SET acceptance = '["A1","A2"]' WHERE id = 'R-a-1/S2'`)
-	_, _ = s.Tick(ctx)
-	if len(chk.jobs) != 1 || len(chk.jobs[0].Acceptance) != 1 || chk.jobs[0].Acceptance[0] != (AccCmd{ID: "A1", Command: "test -f a.txt"}) {
-		t.Fatalf("legacy check jobs %+v, want exactly A1", chk.jobs)
+	s, _ := multiEnv(t, newTestProject().project("a"))
+	mreq := model.Requirement{ID: "R-a-1", Kind: "feature", Source: "owner", Priority: "P2", Flow: model.FlowBlueprint, SpecVersion: 1,
+		Branch: "b1", Size: "s", Status: "submitted", Spec: model.Spec{Goal: "g", Outcome: accOutcome()}}
+	if err := state.InsertRequirement(ctx, s.d.DB, mreq); err != nil {
+		t.Fatal(err)
 	}
 
 	// Blueprint: the pseudo step carries every outcome id, so both commands go.

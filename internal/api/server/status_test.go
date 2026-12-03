@@ -102,10 +102,10 @@ func TestStatusCollectsRequirementsSessionsWaitingAndCost(t *testing.T) {
 		t.Fatalf("active requirements (draft excluded, parked kept): %+v", st.Requirements)
 	}
 	r1 := st.Requirements[0]
-	if r1.Phase != "building" || r1.Step != "R1/S2" || r1.State != "running" || r1.Stage != "code" || r1.Title != "build it" {
+	if r1.Phase != "legacy (archived)" || r1.Step != "" || r1.State != "" || r1.Title != "build it" { // D-262: archived rows keep no steps expansion
 		t.Errorf("R1: %+v", r1)
 	}
-	if r2 := st.Requirements[1]; r2.Hold != "owner" || r2.State != "waiting" || r2.Reason != "hold" {
+	if r2 := st.Requirements[1]; r2.Hold != "owner" || r2.Phase != "legacy (archived)" || r2.State != "" {
 		t.Errorf("R2: %+v", r2)
 	}
 	if len(st.Sessions) != 1 || st.Sessions[0].RunID != "r1" || st.Sessions[0].Role != "coder" {

@@ -184,7 +184,7 @@ func collectContexts(f *Fixture, out map[string]string) func() {
 func insertBlueprintReq(t *testing.T, a *app.App) {
 	ctx := context.Background()
 	req := model.Requirement{ID: ReqID, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint,
-		SpecVersion: 1, Branch: "foreman/" + ReqID, Hold: model.HoldNone, Status: model.StatusDraft, Size: model.SizeS,
+		SpecVersion: 1, Branch: "foreman/" + ReqID, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS,
 		Spec: model.Spec{Title: "add Sum", Goal: "Sum adds two ints", Change: []string{"sum.go"},
 			Outcome: []model.Acceptance{{ID: "A1", EARS: "When Sum(1,2) is called the system shall return 3",
 				Verify: model.VerifyTest, VerifyDetail: "go test ./...", SandboxOK: true}}}}

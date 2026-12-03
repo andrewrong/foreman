@@ -66,16 +66,6 @@ func (s *Scheduler) driveCheck(ctx context.Context, stage CheckStage, job CheckJ
 	}
 }
 
-// dropCheck cancels the L0 run of a Run and forgets it (the breaker holds the Run back).
-func (s *Scheduler) dropCheck(runID string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if cr := s.checks[runID]; cr != nil {
-		cr.cancel()
-		delete(s.checks, runID)
-	}
-}
-
 // pruneChecks cancels the L0 runs of steps that are no longer driven (dropped, failed
 // elsewhere); active holds the ids of the steps reconcile drives.
 func (s *Scheduler) pruneChecks(active map[string]bool) {

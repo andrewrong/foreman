@@ -178,13 +178,14 @@ func TestServeShutdownLeavesSessionsDetached(t *testing.T) {
 	e := newCrashEnv(t, true)
 	app1, _ := e.open()
 	Seed(t, app1, e.clk)
+	// The author's test plan stage runs first; the daemon is shut down while the coder runs.
+	runID, _, pid := e.coderStarted(app1)
 	cfg := e.f.Config(e.clk, e.ghURL, nil)
 	e.clk.Advance(time.Second)
 	sv := serve(t, app1, cfg, e.clk, time.Second, nil)
 	<-sv.ticks
-	runID, _, status, pid := e.runRow(app1, "coder")
-	if status != "running" || pid == 0 {
-		t.Fatalf("coder run %s: %s pid %d after the first tick, want a running session", runID, status, pid)
+	if _, _, status, p := e.runRow(app1, "coder"); status != "running" || p != pid {
+		t.Fatalf("coder run %s: %s pid %d after the serve tick, want the running session %d", runID, status, p, pid)
 	}
 	sv.stop()
 	if !strings.Contains(sv.out.String(), "shutdown") {

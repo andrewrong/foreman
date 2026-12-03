@@ -54,7 +54,7 @@ func (s *Scheduler) reclaimRun(ctx context.Context, runID, stepID string) error 
 		return err
 	}
 	s.takeProc(runID)                                         // killed: its reaper finishes on its own
-	if err := s.settle(ctx, s.takeLease(runID)); err != nil { // a planner or rescuer keeps its lease under the run id
+	if err := s.settle(ctx, s.takeLease(runID)); err != nil { // a requirement-level run keeps its lease under the run id
 		return err
 	}
 	if stepID != "" {
@@ -88,16 +88,12 @@ func (s *Scheduler) reclaimRun(ctx context.Context, runID, stepID string) error 
 	})
 }
 
-// orphanRuns marks for reclaim the live planner Runs whose requirement is no
-// longer in hold=replan, and the requirement-level rescuer Runs whose
-// requirement is no longer in hold=rescue (D-172). plan and rescue only drive
-// the Runs of a requirement in their hold, so without this the process, session
-// lease and run directory of such a Run would stay for ever. A hold that moves
-// on (rescue, owner or foreman trigger) or a crash between a planner_ok and the
-// end of its Run leaves one behind.
+// orphanRuns marks for reclaim the live Runs of a historic legacy requirement
+// (D-262): nothing drives them any more, so without this their process, session
+// lease and run directory would stay for ever and keep Idle (and the keeper
+// drain) from finishing. Runs of a blueprint requirement are left alone.
 func (s *Scheduler) orphanRuns(ctx context.Context) error {
-	const orphan = `((role = 'planner' AND req_id IN (SELECT id FROM requirements WHERE status <> 'submitted' OR hold <> 'replan'))
-		OR (role = 'rescuer' AND step_id IS NULL AND req_id IN (SELECT id FROM requirements WHERE status <> 'submitted' OR hold <> 'rescue')))`
+	const orphan = `req_id IN (SELECT id FROM requirements WHERE flow = 'legacy')`
 	var found bool
 	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM runs WHERE status IN ('pending', 'running') AND `+orphan+`)`).Scan(&found)

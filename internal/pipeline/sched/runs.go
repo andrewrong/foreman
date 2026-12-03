@@ -24,10 +24,6 @@ func (s *Scheduler) markRunning(ctx context.Context, runID string) error {
 	return s.setRunStatus(ctx, runID, "pending", "running")
 }
 
-// usageTokensSQL sums the token keys of runs.usage over the selected runs
-// (the budget guard); the writer is rw.UsageJSON.
-const usageTokensSQL = `COALESCE(SUM(COALESCE(json_extract(usage, '$.` + rw.UsageKeyInput + `'), 0) + COALESCE(json_extract(usage, '$.` + rw.UsageKeyOutput + `'), 0)), 0)`
-
 // endRun closes a Run once its event was applied (PP-3: a Run is ended once;
 // the status filter makes a repeat a no-op).
 func (s *Scheduler) endRun(ctx context.Context, runID string, ev model.Event) error {

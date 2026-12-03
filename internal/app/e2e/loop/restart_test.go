@@ -100,7 +100,7 @@ func (e *crashEnv) drive(app *app.App, cond func() bool) {
 func (e *crashEnv) allDone(app *app.App) func() bool {
 	return func() bool {
 		var open int
-		Query(e.t, app, `SELECT COUNT(*) FROM steps WHERE state <> 'done'`, &open)
+		Query(e.t, app, `SELECT COUNT(*) FROM requirements WHERE flow = 'blueprint' AND COALESCE(json_extract(bp, '$.state'), 'drafted') NOT IN ('done', 'dropped')`, &open)
 		return open == 0
 	}
 }
@@ -164,7 +164,16 @@ func (e *crashEnv) assertOnce(app *app.App, led *ledger.Ledger, coderRuns int) {
 // coderStarted ticks the first daemon until the coder's session is running.
 func (e *crashEnv) coderStarted(app *app.App) (runID, dir string, pid int) {
 	e.t.Helper()
-	e.tick(app)
+	// The author's test plan stage runs first; tick until the coder's session starts.
+	// WaitSessions only while the coder has not started: once it blocks on the FIFO the
+	// wait would never return.
+	for i := 0; i < 20; i++ {
+		e.tick(app)
+		if e.count(app, `SELECT COUNT(*) FROM runs WHERE role = 'coder'`) > 0 {
+			break
+		}
+		app.Sched.WaitSessions()
+	}
 	runID, dir, status, pid := e.runRow(app, "coder")
 	if status != "running" || pid == 0 {
 		e.t.Fatalf("coder run %s: status %s pid %d after one Tick, want a running session with its pid recorded", runID, status, pid)
@@ -352,11 +361,11 @@ func restartKilledInCI(t *testing.T) {
 	app1, _ := e.open()
 	Seed(t, app1, e.clk)
 	inCI := func() bool {
-		var st, reason string
-		Query(t, app1, `SELECT state, COALESCE(reason, '') FROM steps WHERE id = 'R-m1/S2'`, &st, &reason)
+		var st string
+		Query(t, app1, `SELECT COALESCE(json_extract(bp, '$.state'), 'drafted') FROM requirements WHERE id = 'R-m1'`, &st)
 		e.gh.Mu.Lock()
 		defer e.gh.Mu.Unlock()
-		return st == "waiting" && reason == "ci" && len(e.gh.Created) == 1
+		return st == "ci_wait" && len(e.gh.Created) == 1
 	}
 	e.drive(app1, inCI)
 	e.crash(app1)

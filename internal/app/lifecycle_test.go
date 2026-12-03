@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/andrewrong/foreman/internal/app/stages"
 	"io"
 	"iter"
 	"net/http"
@@ -13,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/app/stages"
 
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/clock"
@@ -173,11 +174,13 @@ func TestSchedulerStartsNothingWhileDraining(t *testing.T) {
 	r := newHealthRig(t)
 	hooks := r.app.LifecycleHooks(r.clk)
 	r.submit("R-a-1")
+	held := r.app.holdSessions(Config{Clock: r.clk})
+	if held() {
+		t.Fatal("sessions held before the drain")
+	}
 	hooks.Drain(2 * time.Hour)
-	r.tick()
-	r.tick()
-	if r.a.starts != 0 || r.stepState("R-a-1/S1") != "queued" {
-		t.Fatalf("a session started while draining: %d starts, step %s", r.a.starts, r.stepState("R-a-1/S1"))
+	if !held() {
+		t.Fatal("a session may start while draining")
 	}
 	if st := hooks.State(); !st.Draining || !st.Ready {
 		t.Fatalf("a drained daemon with nothing running: %+v (a pending Run is not waited for)", st)
@@ -199,9 +202,8 @@ func TestSchedulerStartsNothingWhileDraining(t *testing.T) {
 	if st := hooks.State(); st.Draining {
 		t.Fatalf("still draining after resume: %+v", st)
 	}
-	r.tick()
-	if r.a.starts != 1 {
-		t.Fatalf("resume did not let work start: %d starts", r.a.starts)
+	if held() {
+		t.Fatal("resume did not let work start")
 	}
 }
 
@@ -211,17 +213,16 @@ func TestForemanDrainExpires(t *testing.T) {
 	r := newHealthRig(t)
 	hooks := r.app.LifecycleHooks(r.clk)
 	r.submit("R-a-1")
+	held := r.app.holdSessions(Config{Clock: r.clk})
 	hooks.Drain(time.Hour)
-	r.tick()
-	if r.a.starts != 0 {
-		t.Fatal("a session started while draining")
+	if !held() {
+		t.Fatal("a session may start while draining")
 	}
 	r.clk.Advance(time.Hour)
 	if hooks.State().Draining {
 		t.Fatal("still draining at the ttl")
 	}
-	r.tick()
-	if r.a.starts != 1 {
-		t.Fatalf("an expired drain still holds dispatch: %d starts", r.a.starts)
+	if held() {
+		t.Fatal("an expired drain still holds dispatch")
 	}
 }

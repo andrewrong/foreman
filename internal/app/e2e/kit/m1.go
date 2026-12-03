@@ -78,8 +78,7 @@ func (f *Fixture) RemoteSHA(ref string) string {
 func (f *Fixture) Config(clk clock.Clock, ghURL string, on func(string, state.Event, state.Outcome)) app.Config {
 	SeedWarmCache(f.T, f.Home, "p", f.RemoteSHA("refs/heads/"+f.TargetName()))
 	return app.Config{
-		SkipLegacyGuard: true, // the legacy-runtime tests restart with live legacy rows; removed with them
-		Home:            f.Home, Project: "p", Remote: f.Remote, Repo: ops.Repo{Owner: "acme", Name: "widgets"},
+		Home: f.Home, Project: "p", Remote: f.Remote, Repo: ops.Repo{Owner: "acme", Name: "widgets"},
 		TargetBranch: f.Target, GitHubBase: ghURL, GitHubToken: "test-token", Clock: clk, Harness: "scripted",
 		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
 		Models:     map[string]string{"coder": "scripted", "reviewer": "scripted"},
@@ -165,26 +164,17 @@ func SeedTwo(t *testing.T, app *app.App, clk clock.Clock) {
 	SeedReq(t, app, clk, "R-m2")
 }
 
-// SeedReq inserts one fast-lane requirement with its build and integrate step.
+// SeedReq inserts one submitted blueprint requirement (D-260); the blueprint
+// machine drives it from drafted, so it has no steps.
 func SeedReq(t *testing.T, app *app.App, clk clock.Clock, id string) {
 	t.Helper()
-	ctx := context.Background()
-	req := model.Requirement{ID: id, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2,
+	req := model.Requirement{ID: id, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint,
 		SpecVersion: 1, Branch: "foreman/" + id, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS,
 		Spec: model.Spec{Title: "add Sum", Goal: "Sum adds two ints", Change: []string{"sum.go"},
 			Outcome: []model.Acceptance{{ID: "A1", EARS: "When Sum(1,2) is called the system shall return 3",
 				Verify: model.VerifyTest, VerifyDetail: "go test ./...", SandboxOK: true}}}}
-	if err := state.InsertRequirement(ctx, app.Stores.Work, req); err != nil {
+	if err := state.InsertRequirement(context.Background(), app.Stores.Work, req); err != nil {
 		t.Fatal(err)
-	}
-	for _, s := range []model.Step{
-		{ReqID: id, Type: model.StepBuild, Goal: "implement Sum", Acceptance: []string{"A1"}, Touches: []string{"root"}},
-		{ReqID: id, Type: model.StepIntegrate, Goal: "integrate " + id, Acceptance: []string{"A1"}, Touches: []string{"root"},
-			DependsOn: []string{id + "/S1"}},
-	} {
-		if err := state.InsertStep(ctx, app.Stores.Work, clk, s); err != nil {
-			t.Fatal(err)
-		}
 	}
 }
 

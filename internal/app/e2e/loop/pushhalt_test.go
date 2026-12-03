@@ -33,26 +33,24 @@ func TestPushHaltSurvivesRestart(t *testing.T) {
 
 	app1, _ := e.open()
 	Seed(t, app1, e.clk)
-	var moved *integrate.DefaultBranchMovedError
-	for i := 0; i < 60 && moved == nil; i++ {
+	// The blueprint's publish step turns the failed push into an infra event, so the halt
+	// shows in the integration directory and global.db rather than in Tick's error.
+	for i := 0; i < 60 && !app1.Integ.Halted(); i++ {
 		e.clk.Advance(5 * time.Second)
-		if _, err := app1.Sched.Tick(context.Background()); err != nil && !errors.As(err, &moved) {
+		if _, err := app1.Sched.Tick(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 		app1.Sched.WaitSessions()
 	}
-	if moved == nil {
-		t.Fatal("the push never moved the default branch")
-	}
 	if !app1.Integ.Halted() {
-		t.Fatal("pushes not halted after the default branch moved")
+		t.Fatal("pushes not halted after the push moved the default branch")
 	}
 	var branch, after string
 	err = app1.Stores.Global.Read(context.Background(), func(tx *sql.Tx) error {
 		return tx.QueryRow(`SELECT branch, after_sha FROM push_halt WHERE project = 'p'`).Scan(&branch, &after)
 	})
-	if err != nil || branch != "main" || after != moved.After {
-		t.Fatalf("persisted halt: branch %q after %q err %v, want main %q", branch, after, err, moved.After)
+	if err != nil || branch != "main" || after != e.f.RemoteSHA("refs/heads/main") {
+		t.Fatalf("persisted halt: branch %q after %q err %v, want main %q", branch, after, err, e.f.RemoteSHA("refs/heads/main"))
 	}
 	e.crash(app1)
 
@@ -61,12 +59,18 @@ func TestPushHaltSurvivesRestart(t *testing.T) {
 		t.Fatal("the halt did not survive the restart")
 	}
 	tip := e.f.RemoteSHA("refs/heads/foreman/" + ReqID)
-	e.clk.Advance(time.Second)
-	if _, err := app2.Sched.Tick(context.Background()); !errors.Is(err, integrate.ErrPushHalted) {
-		t.Fatalf("Tick after restart = %v, want ErrPushHalted", err)
+	for i := 0; i < 5; i++ { // past every infra backoff: the daemon retries and is refused
+		e.clk.Advance(time.Hour)
+		if _, err := app2.Sched.Tick(context.Background()); err != nil && !errors.Is(err, integrate.ErrPushHalted) {
+			t.Fatal(err)
+		}
+		app2.Sched.WaitSessions()
 	}
 	if got := e.f.RemoteSHA("refs/heads/foreman/" + ReqID); got != tip {
 		t.Errorf("a halted daemon pushed: %s -> %s", tip, got)
+	}
+	if !app2.Integ.Halted() {
+		t.Error("the halt was lifted without the owner")
 	}
 	if err := app2.Integ.ResumePushes(context.Background()); err != nil {
 		t.Fatal(err)

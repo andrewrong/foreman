@@ -18,9 +18,7 @@ type Project struct {
 	Code   SessionStage
 	Review SessionStage
 	Author SessionStage // the test plan stage of a blueprint requirement (D-247)
-	// Plan, Rescue and Intake: see Deps.
-	Plan   SessionStage
-	Rescue SessionStage
+	// Intake: see Deps.
 	Intake SessionStage
 
 	Check     CheckStage

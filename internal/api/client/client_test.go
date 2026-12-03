@@ -194,7 +194,7 @@ func TestStatusShowsDaemonState(t *testing.T) {
 	if err := Status(ctx, home, clk, time.UTC, nil, &up); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"daemon: up  last heartbeat 20s ago", "  lock: ok", "R1  P1  building  step R1/S1 running/code",
+	for _, want := range []string{"daemon: up  last heartbeat 20s ago", "  lock: ok", "R1  P1  legacy (archived)  no step",
 		"r1  coder  claude-sonnet-5-5  R1  elapsed 3m12s", "today  $0.50  (1 runs)"} {
 		if !strings.Contains(up.String(), want) {
 			t.Errorf("up: missing %q in:\n%s", want, up.String())
@@ -215,7 +215,7 @@ func TestStatusShowsDaemonState(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"daemon: DOWN (not running)  last heartbeat 10m20s ago", "unavailable (daemon is not running)",
-		"R1  P1  building", "today  $0.50"} {
+		"R1  P1  legacy (archived)", "today  $0.50"} {
 		if !strings.Contains(down.String(), want) {
 			t.Errorf("down: missing %q in:\n%s", want, down.String())
 		}

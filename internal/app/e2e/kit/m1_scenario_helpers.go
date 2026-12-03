@@ -207,7 +207,7 @@ func (s *Scenario) Until(max int, what string, cond func() bool) {
 
 func (s *Scenario) AllDone() bool {
 	var open int
-	Query(s.T, s.App, `SELECT COUNT(*) FROM steps WHERE state <> 'done'`, &open)
+	Query(s.T, s.App, `SELECT COUNT(*) FROM requirements WHERE flow = 'blueprint' AND COALESCE(json_extract(bp, '$.state'), 'drafted') NOT IN ('done', 'dropped')`, &open)
 	return open == 0
 }
 

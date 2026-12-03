@@ -2,12 +2,10 @@ package sched
 
 import (
 	"context"
-	"database/sql"
 	"log/slog"
 
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
-	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -64,27 +62,4 @@ func (s *Scheduler) logRunEnd(runID string, ev model.Event) {
 		}
 	}
 	s.d.Log.Log(context.Background(), level, "run end: "+runID+" "+outcome, args...)
-}
-
-// logTransition logs an applied Transition of a step with the identity of its
-// requirement and current Run.
-func (s *Scheduler) logTransition(ctx context.Context, stepID string, ev state.Event, out state.Outcome) {
-	if s.d.Log == nil || out.Ignored {
-		return
-	}
-	a := runAttrs{step: stepID}
-	_ = s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT req_id FROM steps WHERE id = ?`, stepID).Scan(&a.req)
-	})
-	a.project = s.nameOf(a.req)
-	s.obsMu.Lock()
-	for _, o := range s.obs {
-		if o.step == stepID {
-			a.run = o.run
-		}
-	}
-	s.obsMu.Unlock()
-	msg := stepID + " " + ev.Name + " -> " + out.To.State + "/" + out.To.Stage + " " + out.To.Reason
-	s.d.Log.Info(msg, append(a.args(), "event", ev.Name, "state", out.To.State, "stage", out.To.Stage,
-		"reason", out.To.Reason, "row", out.RowID, "detail", ev.Detail)...)
 }

@@ -51,7 +51,11 @@ func TestReqAfterStartFromLatestMain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := Workspace{Git: r, Mirror: m, Integ: &integrate.Dir{Default: "main"},
+	integ, err := integrate.Init(ctx, r, m, filepath.Join(t.TempDir(), "integ"), git.Identity{Name: "foreman", Email: "foreman@users.noreply.example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := Workspace{Git: r, Mirror: m, Integ: integ,
 		Ident: git.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"}}
 
 	commit("prerequisite-merged.txt") // the prerequisite merges after the mirror was cloned
@@ -61,5 +65,14 @@ func TestReqAfterStartFromLatestMain(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "prerequisite-merged.txt")); err != nil {
 		t.Fatalf("the session repo does not start from the latest main: %v", err)
+	}
+	// The integration directory sees the same main the session started from, or the
+	// plan gate's diff against it would list the owner's newer commits as the author's.
+	want, err := r.Line(ctx, work, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.Line(ctx, integ.Path, "rev-parse", "refs/remotes/mirror/main"); err != nil || got != want {
+		t.Fatalf("integration dir sees main %q (%v), want %q", got, err, want)
 	}
 }

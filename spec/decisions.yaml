@@ -1667,3 +1667,10 @@ decisions:
     enforced_by: "test:blueprint-cancel-cleans-up；test:blueprint-cancel-ends-run；test:blueprint-handoff-callbacks-are-idempotent"
     status: active
     # end D-261
+
+  - id: D-262
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 批准的五分支计划之三；事因：生产 70 个 legacy 需求全部终态，旧流程的规划、救援、replan、续跑与步骤驱动只剩维护负担，且拖慢 e2e）D-262 取代 D-223 ⑪（在途需求按旧表运行到终态；只在文本里引用，F8 不允许再 amends 一个 amends 条目，D-223 其余仍有效），删除 legacy 运行时。① 删除 planner、rescuer、replan、Derive、ContinueOr 与 legacy 查询，连同其测试；配置的 SkipLegacyGuard 与引擎在 default_flow 为空时回退 legacy 的分支一并删除。② 每个 legacy 写入口返回错误（state.ErrLegacyFlow）：新建 legacy 需求、对 legacy 需求的 owner 回答、续跑；未知 flow 也是错误；启动时仍有活的 legacy 需求仍拒绝启动。③ 删除 legacy 的 e2e、loop/merge/retry、m1_* 与 live 测试；覆盖按下表保留——重启、Telegram、备份、runrecord、合并与 CI、配额、keeper 排空、死 run、notify_queue 都有蓝图测试（blueprint_*、TestBlueprintUsageLimitPausesAndResumes、TestBlueprintSilentSessionIsEnded、TestBlueprintHandlerErrorsBecomeInfra、TestBlueprintCheckFindingsReachCoder 等），无法移植的缺口见下。④ status 与 digest 把历史 legacy 行显示为“legacy (archived)”，不展开 steps；hold 仍按字符串解析，hold='none' 的扫描不变；不删表、不删迁移。⑤ 同时修了三处生产缺陷：蓝图 run 结束时没有删除运行目录文件（Host.Finished）；首轮 CI 失败的 first_ci 没写入；CreateSessionRepo 没把集成目录与镜像同步（plan gate 的 diff 把 owner 的新提交算成 author 的改动，test:req-after-start-from-latest-main 断言之）。⑥ 保留：steps 表与 step 派发、wake、reconcile 中仍被蓝图的伪步骤借用的部分（BPHost 借用 runCheck、runReview、runMerge、runIntegrate 及租约）；状态机 req_hold 与 step 表的删除留给后续分支。⑦ 已知覆盖缺口（蓝图尚无对应行为，不是回归）：D-196 的 owner 中文 ask（CI action_required、合并拒绝、PR 被人关闭或被人以别的 head 合并）、D-193 永久 422 的 hold、D-211 的份额与 P0 仲裁、guardrail hold H6 与 grant H21、冲突父为目标分支的简报（D-197、D-205）与 update-branch 冲突的 fix step（蓝图改为 waiting infra 并重跑 coder）、reviewer 增量上下文的 e2e、模型升级、check 失败上限转 rescue、toolchain 编辑回 coder。"
+    enforced_by: "test:legacy-requirement-creation-refused；test:startup-refuses-live-legacy-requirement；test:status-blueprint-phase；test:req-after-start-from-latest-main"
+    status: active
+    # end D-262

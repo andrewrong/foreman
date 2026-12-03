@@ -367,13 +367,16 @@ func (b *Blueprint) head(ctx context.Context, reqID string) (string, error) {
 }
 
 // ErrLegacyFlow tells a caller that the requirement is not on the blueprint
-// flow and its own (legacy) path applies.
+// flow: the legacy flow was removed, nothing drives such a row (D-262).
 var ErrLegacyFlow = fx.ErrWrongFlow
+
+// ErrNoRequirement is returned for an id that names no requirement.
+var ErrNoRequirement = fx.ErrNoRequirement
 
 // checkFlow is nil for a blueprint requirement and ErrLegacyFlow for any other.
 func (b *Blueprint) checkFlow(ctx context.Context, reqID string) error {
-	if b == nil { // no scheduler wired: only the legacy flow exists
-		return ErrLegacyFlow
+	if b == nil {
+		return errors.New("lifecycle: no blueprint flow is wired")
 	}
 	return b.DB.Read(ctx, func(tx *sql.Tx) error {
 		_, err := fx.Load(ctx, tx, reqID)
@@ -403,16 +406,6 @@ func (b *Blueprint) Continue(ctx context.Context, reqID string) (string, error) 
 		return fmt.Sprintf("已重试 %s：分支没有前进，修复轮重新计数，coder 会带着上次的失败原因再修一轮", reqID), nil
 	}
 	return fmt.Sprintf("已继续 %s：回到 %s，重新走 check、review、CI（修复轮不清零，再失败直接转人工）", reqID, out.To), nil
-}
-
-// ContinueOr is Continue for a requirement of any flow: a legacy one goes to
-// legacy instead.
-func (b *Blueprint) ContinueOr(ctx context.Context, reqID string, legacy func(context.Context, string) (string, error)) (string, error) {
-	msg, err := b.Continue(ctx, reqID)
-	if errors.Is(err, ErrLegacyFlow) {
-		return legacy(ctx, reqID)
-	}
-	return msg, err
 }
 
 // Stats is what a blueprint requirement records for the statistics (D-223 7).
@@ -506,11 +499,9 @@ func reasonText(ev blueprint.Event) string {
 // open are marked for the reconciler to kill, the way kill_run does for a step
 // (a started one killing, one that never started killed), and its open asks are
 // closed. A requirement that is already over returns blueprint.ErrNotApplicable
-// and a legacy one ErrLegacyFlow.
+// a legacy one ErrLegacyFlow and an unknown id ErrNoRequirement.
 func (b *Blueprint) Cancel(ctx context.Context, reqID string) error {
-	if err := b.checkFlow(ctx, reqID); errors.Is(err, fx.ErrNoRequirement) {
-		return ErrLegacyFlow // the legacy path words an unknown requirement
-	} else if err != nil {
+	if err := b.checkFlow(ctx, reqID); err != nil {
 		return err
 	}
 	_, err := b.ApplyWith(ctx, reqID, blueprint.Event{Name: "owner_drop", Reason: "cancelled by the development session"}, func(tx *sql.Tx) error {

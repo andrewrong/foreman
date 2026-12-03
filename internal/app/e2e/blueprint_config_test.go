@@ -83,7 +83,6 @@ func TestStartupRefusesLiveLegacyRequirement(t *testing.T) {
 		wantFail bool
 	}{{"live step", model.StateQueued, true}, {"finished", model.StateDone, false}} {
 		cfg, _ := pipelineConfig(t, NewScriptQueue(t), &schema.Pipeline{DefaultFlow: "blueprint", SessionResume: true})
-		cfg.SkipLegacyGuard = false
 		a, err := app.Compose(context.Background(), cfg)
 		if err != nil {
 			t.Fatal(err)
@@ -191,7 +190,7 @@ func TestBlueprintTickIsolatesBrokenRequirement(t *testing.T) {
 	_, a, clk := blueprintWorld(t)
 	insertBlueprintReq(t, a)
 	broken := model.Requirement{ID: "R-a0", Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint,
-		SpecVersion: 1, Branch: "foreman/R-a0", Hold: model.HoldNone, Status: model.StatusDraft, Size: model.SizeS, Spec: model.Spec{Title: "b", Goal: "b"}}
+		SpecVersion: 1, Branch: "foreman/R-a0", Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS, Spec: model.Spec{Title: "b", Goal: "b"}}
 	if err := state.InsertRequirement(context.Background(), a.Stores.Work, broken); err != nil {
 		t.Fatal(err)
 	}

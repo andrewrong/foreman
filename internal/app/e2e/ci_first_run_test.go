@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,8 +17,8 @@ const ciFirstWorkflow = "name: CI\non:\n  pull_request:\njobs:\n  ci:\n    runs-
 
 // test:ci-kit-first-run-daemon (D-192): the first CI run of a requirement fails
 // on a check that has no local L0; the real pipeline (CILive and the
-// integrate stage's CIObs hook, the fake GitHub's check runs) tells the owner
-// once, naming the check, and the second, passing run adds nothing.
+// blueprint's CI observation, the fake GitHub's check runs) tells the owner
+// once, naming the check; later rounds add no second notice.
 func TestCiKitFirstRunDaemon(t *testing.T) {
 	t.Parallel()
 	var covered atomic.Bool
@@ -55,10 +56,8 @@ func TestCiKitFirstRunDaemon(t *testing.T) {
 		return CiOutcome{Conclusion: "success"}
 	}
 	s.Q.Push("coder", CoderCommits("implement Sum", OkFiles()))
-	s.AtStep(Step2, "waiting", "check", "fix", 80)
-	s.Q.Push("coder", CoderFor("document Sum", map[string]string{"sum.go": sumDocGo}, fixFinding(s)))
-	s.Finish()
-
+	s.Q.Push("coder", CoderCommits("repair CI", map[string]string{"notes.txt": "ci repaired\n"}))
+	s.UntilTolerant(300, "settled", func() bool { return slices.Contains([]string{"done", "handed_off"}, s.Bp()) })
 	mu.Lock()
 	defer mu.Unlock()
 	n := 0
@@ -73,12 +72,4 @@ func TestCiKitFirstRunDaemon(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("first-run notices = %d, want 1; all messages: %q", n, sent)
 	}
-}
-
-// fixFinding is the finding id the integrate stage's L1 failure created, the
-// acceptance of the fix step.
-func fixFinding(s *Scenario) string {
-	var acc string
-	Query(s.T, s.App, `SELECT acceptance FROM steps WHERE id = '`+ReqID+`/S3'`, &acc)
-	return strings.Trim(strings.Trim(acc, `[]`), `"`)
 }

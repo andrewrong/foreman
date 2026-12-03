@@ -16,14 +16,30 @@ import (
 // asks for it, by its own flow or by the configured default, is refused (D-260).
 var ErrLegacyFlow = errors.New("state: the legacy requirement flow was removed; requirements run the blueprint flow only")
 
+// newFlow is the flow a new requirement gets: the one it names, else the
+// configured default, else blueprint. Legacy is refused and any other name is an
+// error (D-260, D-262).
+func (e *Engine) newFlow(named model.Flow) (model.Flow, error) {
+	f := named
+	if f == "" {
+		f = model.Flow(e.cfg.DefaultFlow)
+	}
+	switch f {
+	case "", model.FlowBlueprint:
+		return model.FlowBlueprint, nil
+	case model.FlowLegacy:
+		return "", ErrLegacyFlow
+	}
+	return "", fmt.Errorf("state: unknown requirement flow %q", f)
+}
+
 // InsertDraft stores a draft; the flow is fixed here (D-233).
 func (e *Engine) InsertDraft(ctx context.Context, db *sqlite.DB, r model.Requirement) error {
-	if r.Flow == "" {
-		r.Flow = model.Flow(e.cfg.DefaultFlow)
+	flow, err := e.newFlow(r.Flow)
+	if err != nil {
+		return err
 	}
-	if r.Flow == model.FlowLegacy {
-		return ErrLegacyFlow
-	}
+	r.Flow = flow
 	return InsertRequirement(ctx, db, r)
 }
 
@@ -43,44 +59,23 @@ func InsertRequirement(ctx context.Context, db *sqlite.DB, r model.Requirement) 
 // records the planner Run (create_run_when_drained). Either everything exists afterwards or nothing
 // does. The steps' ReqID is set to r.ID; a dependency must name its full step id.
 func (e *Engine) SubmitRequirement(ctx context.Context, db *sqlite.DB, r model.Requirement, steps []model.Step) error {
-	var c *txc
-	if r.Flow == model.FlowLegacy || (r.Flow == "" && e.cfg.DefaultFlow == string(model.FlowLegacy)) {
-		return ErrLegacyFlow
+	if _, err := e.newFlow(r.Flow); err != nil {
+		return err
 	}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
-		stored := e.cfg.DefaultFlow // Scan leaves it when no row exists
-		if r.Flow != "" {
-			stored = string(r.Flow)
-		}
+		flow, _ := e.newFlow(r.Flow) // checked above
+		stored := string(flow)       // Scan leaves it when no row exists
 		if qerr := tx.QueryRowContext(ctx, `SELECT flow FROM requirements WHERE id = ?`, r.ID).Scan(&stored); qerr != nil && !errors.Is(qerr, sql.ErrNoRows) {
 			return qerr
 		}
-		r.Flow = model.Flow(stored)
-		if r.Flow == model.FlowBlueprint {
-			steps = nil // no steps, no planner (D-233)
+		if stored != string(model.FlowBlueprint) {
+			return ErrLegacyFlow // a draft stored before D-260 keeps its flow
 		}
-		if len(steps) == 0 {
-			r.Hold = model.HoldNone
-		}
-		if err := insertRequirementTx(ctx, tx, r); err != nil {
-			return err
-		}
-		for _, s := range steps {
-			s.ReqID = r.ID
-			if err := insertStepTx(ctx, tx, e.clk, s); err != nil {
-				return err
-			}
-		}
-		if r.Flow == model.FlowBlueprint || len(steps) > 0 || len(r.After) > 0 {
-			return nil // with prerequisites the planner starts once they are merged (D-188, sched)
-		}
-		c = e.newTxc(ctx, tx, Event{Name: "replan_trigger", Detail: "submitted by the owner without steps (" + string(r.Size) + ")"})
-		_, err := c.transitionReq(r.ID)
-		return err
+		r.Flow, r.Hold = model.FlowBlueprint, model.HoldNone // no steps, no planner (D-233)
+		return insertRequirementTx(ctx, tx, r)
 	})
 	if err == nil {
-		e.logAccepted(r, len(steps))
-		e.emit(c)
+		e.logAccepted(r, 0)
 	}
 	return err
 }

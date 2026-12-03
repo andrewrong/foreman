@@ -42,6 +42,9 @@ type Host interface {
 	Exec(ctx context.Context, reqID, runID, state string) (*model.Event, error)
 	Model(role string) string
 	Dir(runID string) string
+	// Finished cleans up an ended run: its directory goes, the evidence of a
+	// failed run is kept first (D-086, D-108).
+	Finished(runID, outcome string) error
 }
 
 // Exec is the blueprint executor.
@@ -101,7 +104,7 @@ func (e *Exec) Tick(ctx context.Context) (bool, error) {
 
 func (e *Exec) live(ctx context.Context) (ids []string, err error) {
 	err = e.DB.Read(ctx, func(tx *sql.Tx) error {
-		rs, err := tx.QueryContext(ctx, `SELECT id FROM requirements WHERE flow = 'blueprint' AND COALESCE(json_extract(bp, '$.state'), 'drafted') NOT IN ('done', 'dropped', 'rejected', 'handed_off') ORDER BY id`)
+		rs, err := tx.QueryContext(ctx, `SELECT id FROM requirements WHERE flow = 'blueprint' AND status <> 'draft' AND COALESCE(json_extract(bp, '$.state'), 'drafted') NOT IN ('done', 'dropped', 'rejected', 'handed_off') ORDER BY id`)
 		if err != nil {
 			return err
 		}
@@ -315,6 +318,13 @@ func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev mod
 				return err
 			}
 		}
+		// D-194 2: the first CI verdict of the pull request is kept once; a
+		// failure without CI timing (a conflict, a stale head) says nothing about CI.
+		if first := map[string]string{model.EventL1Pass: "pass", model.EventL1Fail: "fail"}[ev.Name]; state == blueprint.CIWait && first != "" && (ev.Name == model.EventL1Pass || ev.CI != nil) {
+			if _, err := tx.ExecContext(ctx, `UPDATE pull_requests SET first_ci = ? WHERE req_id = ? AND first_ci IS NULL`, first, id); err != nil {
+				return err
+			}
+		}
 		return fx.AddCost(ctx, tx, id, role, ev.Usage.CostUSD)
 	}
 	if _, err := e.Life.ApplyWith(ctx, id, bev, book); errors.Is(err, blueprint.ErrInvalid) && bev.Name == "coder_ok" {
@@ -325,7 +335,7 @@ func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev mod
 	} else if err != nil {
 		return true, err
 	}
-	return true, e.Host.Release(ctx, id)
+	return true, errors.Join(e.Host.Finished(runID, lifecycle.OutcomeOf(ev.Name)), e.Host.Release(ctx, id))
 }
 
 // eventNames maps the stage handlers' event names to the machine's.

@@ -6,13 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
 
 	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
-	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/report/runrecord"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -56,58 +53,22 @@ func (a *App) answerer() ask.Answerer {
 	return ask.Answerer{Store: ask.Store{DB: a.Stores.Work}, Deliver: a.ownerAnswer}
 }
 
-// Resume answers the open hold ask of req with resume (state machine H14).
+// Resume is `foreman continue` of a handed-off blueprint requirement (D-243).
+// A requirement of the removed legacy flow is refused (D-262).
 func (a *App) Resume(ctx context.Context, req string) (string, error) {
-	o, err := a.openAskOf(ctx, req)
-	if err != nil {
-		return "", err
-	}
-	// A handed-off blueprint requirement continues (its notice carries a retry ask, D-243); any other retries its backoff.
-	if o == nil || slices.ContainsFunc(o.options, func(x ask.Option) bool { return x.ID == "retry" }) {
-		return a.Sched.Drafts().Blueprint().ContinueOr(ctx, req, a.resumeBackoff)
-	}
-	if !slices.ContainsFunc(o.options, func(x ask.Option) bool { return x.ID == "resume" }) {
-		return "", fmt.Errorf("%s 的询问 %s 没有 resume 选项，需由 owner 回答", req, o.id)
-	}
-	if _, err := a.answerer().Answer(ctx, o.id, "resume"); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("已继续 %s（回答 %s: resume）", req, o.id), nil
+	msg, err := a.Sched.Drafts().Blueprint().Continue(ctx, req)
+	return msg, flowError(req, err)
 }
 
-// resumeBackoff is Resume of a requirement with no open ask: its steps that wait on the infra
-// backoff are retried now (S99, D-151), so that a cause the owner just fixed does not wait out
-// the ladder.
-func (a *App) resumeBackoff(ctx context.Context, req string) (string, error) {
-	var ids []string
-	err := a.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id FROM steps WHERE req_id = ? AND state = 'waiting' AND reason = 'infra' ORDER BY seq`, req)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
-				return err
-			}
-			ids = append(ids, id)
-		}
-		return rows.Err()
-	})
-	if err != nil {
-		return "", err
+// flowError words the two ways a requirement id cannot be driven.
+func flowError(req string, err error) error {
+	switch {
+	case errors.Is(err, lifecycle.ErrLegacyFlow):
+		return fmt.Errorf("%s 是已归档的 legacy 流程需求，legacy 流程已移除，不再有任何操作；请用蓝图流程重新提交", req)
+	case errors.Is(err, lifecycle.ErrNoRequirement):
+		return fmt.Errorf("%s 不存在", req)
 	}
-	if len(ids) == 0 {
-		return "", fmt.Errorf("%s 没有等待回答的暂停询问，也没有在退避等待的步骤", req)
-	}
-	for _, id := range ids {
-		if _, err := a.Engine.Transition(ctx, a.Stores.Work, id, state.Event{Name: model.EventStepResume}); err != nil {
-			return "", err
-		}
-	}
-	a.traceOwner(ctx, req, runrecord.ActionResume, "backoff")
-	return fmt.Sprintf("已让 %s 在退避等待的步骤立即重试：%s", req, strings.Join(ids, "、")), nil
+	return err
 }
 
 // Cancel drops req. With an open hold ask that offers drop it answers drop
@@ -129,42 +90,9 @@ func (a *App) Cancel(ctx context.Context, req string) (string, error) {
 		// Idempotent (D-261): a second cancel, or one of a requirement that is
 		// over, changes nothing and says so.
 		return fmt.Sprintf("%s 已结束，无需取消（未做任何改动）", req), nil
-	case !errors.Is(err, lifecycle.ErrLegacyFlow):
-		return "", err
+	default:
+		return "", flowError(req, err)
 	}
-	var live int
-	if err := a.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM steps WHERE req_id = ? AND state NOT IN ('done', 'dropped')`, req).Scan(&live)
-	}); err != nil {
-		return "", err
-	}
-	if live == 0 {
-		return "", fmt.Errorf("%s 不存在或已结束", req)
-	}
-	o, err := a.openAskOf(ctx, req)
-	if err != nil {
-		return "", err
-	}
-	how := "owner_drop"
-	if o != nil && slices.ContainsFunc(o.options, func(x ask.Option) bool { return x.ID == "drop" }) {
-		how = "回答 " + o.id + ": drop"
-		_, err = a.answerer().Answer(ctx, o.id, "drop")
-	} else {
-		var out state.ReqOutcome
-		out, err = a.Engine.TransitionReq(ctx, a.Stores.Work, req, state.Event{Name: "owner_drop", DropReason: "cancelled by the development session"})
-		if err == nil && out.Ignored {
-			err = fmt.Errorf("%s 已结束或不接受取消", req)
-		}
-		if err == nil {
-			a.traceOwner(ctx, req, runrecord.ActionCancel, "owner_drop")
-		}
-	}
-	if err != nil {
-		return "", err
-	}
-	// The PR, the remote branch and the session repo are the scheduler's to
-	// clean up (the reconciler row for dropped requirements), on its next pass.
-	return fmt.Sprintf("已取消 %s（%s）", req, how), nil
 }
 
 // ResumeAll closes the global circuit breaker (D-110 1).
