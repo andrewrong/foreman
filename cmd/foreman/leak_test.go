@@ -83,6 +83,9 @@ func leakTable() map[string][]leakScenario {
 		"verify": {
 			{name: "not a repository", args: []string{"verify", "--dir", "/nonexistent"}, secret: shortSentinel, fileMode: 0o600},
 		},
+		"draft": {
+			{name: "missing file", args: []string{"draft", "check", "/nonexistent/draft.json"}, secret: shortSentinel, fileMode: 0o600},
+		},
 		"hook": {
 			{name: "unknown hook", args: []string{"hook", "nothing"}, secret: shortSentinel, fileMode: 0o600},
 		},
