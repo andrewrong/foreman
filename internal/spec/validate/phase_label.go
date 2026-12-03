@@ -1,8 +1,8 @@
-package client
+package validate
 
-// phaseLabel maps a blueprint bp.state shown as a requirement phase
-// (D-253) to its owner-facing label; any other phase prints as is.
-func phaseLabel(phase string) string {
+// PhaseLabel maps a blueprint bp.state shown as a requirement phase
+// (D-253, D-254) to its owner-facing label; any other phase prints as is.
+func PhaseLabel(phase string) string {
 	switch phase {
 	case "drafted":
 		return "待排队"

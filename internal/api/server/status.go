@@ -215,21 +215,21 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 	type row struct {
 		req     Req
 		in      validate.PhaseInput
-		trackOK bool           // D-125: the tracked branch carries its Req trailer
-		bpState sql.NullString // D-253: bp.state of a blueprint requirement
+		trackOK bool // D-125: the tracked branch carries its Req trailer
 	}
 	var all []row
 	for rows.Next() {
 		var x row
 		var status, hold string
 		var parked bool
-		var last, note sql.NullString
+		var last, note, bp sql.NullString
 		if err := rows.Scan(&x.req.ID, &x.req.Title, &x.req.Priority, &status, &x.in.HasDroppedReason, &parked, &hold,
-			&x.in.HasPR, &x.in.AllPRsMerged, &x.in.PlannerRunActive, &last, &x.trackOK, &note, &x.bpState); err != nil {
+			&x.in.HasPR, &x.in.AllPRsMerged, &x.in.PlannerRunActive, &last, &x.trackOK, &note, &bp); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
 		x.in.Status, x.in.Parked, x.in.Hold = model.ReqStatus(status), parked, model.Hold(hold)
+		x.in.BPState = bp.String
 		x.req.Hold, x.req.LastRun, x.req.Note = hold, parseTime(last), note.String
 		all = append(all, x)
 	}
@@ -253,14 +253,6 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		// No feedback-report table exists yet, so ReportGenerated stays false:
 		// a merged requirement reads "reporting" and is not listed as active.
 		x.req.Phase = string(validate.DerivedPhase(x.in))
-		if x.bpState.Valid && !x.in.HasDroppedReason && x.in.Status == model.StatusSubmitted {
-			// D-253: a blueprint requirement has no steps; its phase is bp.state.
-			switch x.bpState.String {
-			case "done", "dropped", "rejected":
-				continue
-			}
-			x.req.Phase = x.bpState.String
-		}
 		switch model.Phase(x.req.Phase) {
 		case model.PhaseDone, model.PhaseDropped, model.PhaseDraft, model.PhaseReporting:
 			continue
