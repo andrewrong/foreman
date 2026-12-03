@@ -51,6 +51,8 @@ type Result struct {
 	// L0Waiver is the coder's reason for submitting without a passing L0 script
 	// run: an environmental or unrelated failure (D-222).
 	L0Waiver string `json:"l0_waiver,omitempty"`
+	// TestPlan is the author's item-to-tests mapping (D-245).
+	TestPlan []TestPlanItem `json:"test_plan,omitempty"`
 }
 
 // AcceptanceItem is one coder acceptance self-report.
@@ -202,6 +204,9 @@ func ValidateResult(raw []byte, ctx ResultContext) (*Result, error) {
 	// role's usual required fields are waived.
 	if ok && ctx.Role == RoleCoder && r.ForemanDefect == nil {
 		validateCoder(&r, ctx, bad)
+	}
+	if ok && ctx.Role == RoleAuthor && r.ForemanDefect == nil {
+		validateAuthor(&r, ctx, bad)
 	}
 	if ok && ctx.Role == RoleReviewer && r.ForemanDefect == nil {
 		validateReviewer(&r, ctx, bad)

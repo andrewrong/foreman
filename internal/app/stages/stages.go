@@ -33,6 +33,7 @@ import (
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
 	"github.com/andrewrong/foreman/internal/workspace/session"
+	"github.com/andrewrong/foreman/prompts"
 )
 
 // The types in this file implement the interfaces internal/pipeline/sched
@@ -244,8 +245,13 @@ func (s Session) request(job sched.SessionJob) ctxmd.Request {
 	if s.ContextOf != nil {
 		text = s.ContextOf(job)
 	}
+	var skills []ctxmd.SkillText
+	for _, sk := range prompts.SkillsFor(job.Role, job.Brief.ReqKind) {
+		skills = append(skills, ctxmd.SkillText{Name: sk.Name, Body: sk.Body})
+	}
 	return ctxmd.Request{RunID: job.RunID, StepID: job.StepID, Role: api.Role(job.Role), Model: job.Model, RunDir: job.RunDir,
-		SessionRepo: job.SessionRepo, Context: text, Prompt: s.Prompt, AcceptanceIDs: job.Acceptance, ReadPaths: s.l0ReadPaths(job)}
+		SessionRepo: job.SessionRepo, Context: text, Prompt: s.Prompt, AcceptanceIDs: job.Acceptance, ReadPaths: s.l0ReadPaths(job),
+		Skills: skills}
 }
 
 // Start adds the adapter settings of the Run only when a session is about to

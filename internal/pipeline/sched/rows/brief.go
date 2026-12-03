@@ -63,6 +63,7 @@ type Attempt struct{ Outcome, Note string }
 // PF-CTX); the stage renders it.
 type Brief struct {
 	Role, Constitution, Goal string
+	ReqKind                  string // "bug" or "feature": picks the skills of the session (D-245)
 	Outcome                  []Acc
 	Boundaries               []string
 	Change                   []string // spec.change of the whole requirement (D-182)

@@ -13,6 +13,10 @@ import (
 // contextInput gathers the PF-CTX inputs of a step from the database.
 func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, role string) (Brief, error) {
 	in := Brief{Role: role, Constitution: s.d.Constitution, Goal: req.Spec.Goal, Boundaries: req.Spec.Boundaries, Change: req.Spec.Change, StepID: st.ID, StepGoal: st.Goal}
+	in.ReqKind = "feature"
+	if req.Spec.Bug != nil {
+		in.ReqKind = "bug"
+	}
 	accs := map[string]model.Acceptance{}
 	for _, a := range req.Spec.Outcome {
 		in.Outcome = append(in.Outcome, Acc{ID: a.ID, EARS: a.EARS})

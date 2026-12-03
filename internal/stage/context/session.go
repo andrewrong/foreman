@@ -73,7 +73,12 @@ type Request struct {
 	// from (the foreman binary the L0 script calls back into, D-222); they join
 	// the policy's allowRead like the harness's own.
 	ReadPaths []string
+	// Skills are skill bodies injected after the role prompt (D-245).
+	Skills []SkillText
 }
+
+// SkillText is one skill body to inject.
+type SkillText struct{ Name, Body string }
 
 // Result is a finished session. Parsed is nil when no valid result.json
 // exists; Event is then infra or bad_result.
@@ -114,6 +119,18 @@ func (e Env) Prepare(ctx context.Context, r Request) (Prepared, error) {
 			return Prepared{}, err
 		}
 	}
+	var skills []api.Skill
+	for _, sk := range r.Skills {
+		dir := filepath.Join(r.RunDir, "skills")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return Prepared{}, err
+		}
+		path := filepath.Join(dir, sk.Name+".md")
+		if err := os.WriteFile(path, []byte(sk.Body), 0o600); err != nil {
+			return Prepared{}, err
+		}
+		skills = append(skills, api.Skill{Name: sk.Name, Path: path})
+	}
 	timeout, turns := e.Timeout, e.MaxTurns
 	if timeout == 0 {
 		timeout = DefaultTimeout
@@ -131,7 +148,7 @@ func (e Env) Prepare(ctx context.Context, r Request) (Prepared, error) {
 		ResumeSession: resume,
 		RunID:         r.RunID, Role: r.Role, Model: r.Model, MaxTurns: turns, Timeout: timeout,
 		WorkDir: r.SessionRepo, RunDir: r.RunDir, PromptFiles: []string{promptFile, ctxFile}, Extra: r.Extra,
-		AcceptanceIDs: r.AcceptanceIDs,
+		AcceptanceIDs: r.AcceptanceIDs, Skills: skills,
 	})
 	if err != nil {
 		return Prepared{}, fmt.Errorf("context: build invocation: %w", err)

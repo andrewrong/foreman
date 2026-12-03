@@ -31,6 +31,7 @@ tests:
 - {"name":"test:ask-owner-needs-category","covers":["D-134"]}
 - {"name":"test:ask-reminder-fires-once","covers":["D-153"]}
 - {"name":"test:ask-reminder-owner-only","covers":["D-157"]}
+- {"name":"test:author-run-has-result-check-hook","covers":["D-245"]}
 - {"name":"test:backup-rotation","covers":["D-047"]}
 - {"name":"test:bad-result-detail-reaches-rescue-and-status","covers":["D-116"]}
 - {"name":"test:base-conflict-names-files","covers":["D-154"]}
@@ -92,6 +93,7 @@ tests:
 - {"name":"test:blueprint-review-reject-repairs-then-full-recheck","covers":["D-223"]}
 - {"name":"test:blueprint-reviewer-bad-result-retries-twice-then-asks-owner","covers":["D-228"]}
 - {"name":"test:blueprint-reviewer-retry-checks-cost","covers":["D-228"]}
+- {"name":"test:blueprint-runs-carry-skills","covers":["D-245"]}
 - {"name":"test:blueprint-silent-session-is-ended","covers":["D-237"]}
 - {"name":"test:blueprint-single-session-to-merge","covers":["D-223","D-229"]}
 - {"name":"test:blueprint-spec-table-consistent","covers":["D-223","D-226","D-228"]}
@@ -425,6 +427,7 @@ tests:
 - {"name":"test:pr-body-must-match","covers":["D-100"]}
 - {"name":"test:pr-body-updated-before-push","covers":["D-235"]}
 - {"name":"test:pr-body-updated-on-open-pr","covers":["D-137"]}
+- {"name":"test:prepare-injects-skills","covers":["D-245"]}
 - {"name":"test:prepare-reads-resume-session","covers":["D-230"]}
 - {"name":"test:prepush-refuses-untested-commit","covers":["D-115","D-118"]}
 - {"name":"test:prepush-scan-skips-known-commits","covers":["D-203"]}
@@ -495,6 +498,7 @@ tests:
 - {"name":"test:restart-drains-then-restarts-same-version","covers":["D-161"]}
 - {"name":"test:restart-gives-up-at-drain-deadline","covers":["D-161"]}
 - {"name":"test:restart-recovery","covers":["D-011"]}
+- {"name":"test:result-author-test-plan","covers":["D-245"]}
 - {"name":"test:result-check-command-exit-codes","covers":["D-152"]}
 - {"name":"test:result-check-env-runs-without-eval","covers":["D-162"]}
 - {"name":"test:result-check-file-messages","covers":["D-152"]}
@@ -570,6 +574,7 @@ tests:
 - {"name":"test:session-output-only-result-files","covers":["D-002","D-072"]}
 - {"name":"test:session-repo-no-upstream","covers":["D-050"]}
 - {"name":"test:session-repo-recreated-after-release","covers":["D-179"]}
+- {"name":"test:session-request-carries-role-skills","covers":["D-245"]}
 - {"name":"test:session-run-links-uv-cache-and-drops-foreign-farm-venv","covers":["D-184"]}
 - {"name":"test:session-tail-keeps-end-of-output","covers":["D-200"]}
 - {"name":"test:session-toolchain-from-mise","covers":["D-085"]}
@@ -592,6 +597,7 @@ tests:
 - {"name":"test:single-step-for-every-size","covers":["D-220"]}
 - {"name":"test:size-limits-honour-overrides","covers":["D-181","D-236"]}
 - {"name":"test:size-limits-rejects-invalid-overrides","covers":["D-181"]}
+- {"name":"test:skill-bodies-match-registry","covers":["D-245"]}
 - {"name":"test:skills-injected-by-role","covers":["D-059"]}
 - {"name":"test:spec-validate-requirement","covers":["D-003","D-070"]}
 - {"name":"test:stale-farm-link-removal-leaves-target-alone","covers":["D-178"]}
