@@ -55,6 +55,8 @@ type Request struct {
 	// is opened or its body updated. A failing body holds the requirement for
 	// the owner (needs_action); no model is dispatched.
 	BodyCheck []string
+	// MigrationDirs is pr.migration_dirs (D-235): see migrationClash.
+	MigrationDirs []string
 	// SessionRepo is where a conflict with the default branch hands the coder
 	// the base ref (D-150, D-154); empty skips that.
 	SessionRepo string
@@ -201,6 +203,7 @@ func publish(ctx context.Context, env Env, r Request, head string) (string, *mod
 		}
 		head = tip
 	}
+	updateBodyBeforePush(ctx, env, r, head) // the new body first, then the push that triggers CI
 	return pushBranch(ctx, env, r, head)
 }
 

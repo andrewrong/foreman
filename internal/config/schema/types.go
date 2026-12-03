@@ -338,6 +338,10 @@ type PR struct {
 	BodyAppend    string   `toml:"body_append"`     // plain text appended to every PR body (D-101)
 	BodyMustMatch []string `toml:"body_must_match"` // regular expressions, each must match the body
 	BodyCheck     []string `toml:"body_check"`      // argv run on the generated body before the PR is sent (D-165)
+	// MigrationDirs are the repo-relative directories of numbered migration files (D-235); after
+	// the default branch is merged into a requirement branch, a new file there whose number is
+	// already taken goes back to the coder. Unset: not checked.
+	MigrationDirs []string `toml:"migration_dirs"`
 }
 
 // L0Budget is CF-12 (default 120s / 2, D-195): the limit of one L0 command and

@@ -201,6 +201,7 @@ func validateProject(file string, p *Project) []error {
 		}
 	}
 	c.bodyCheck(p)
+	c.migrationDirs(p)
 	b := p.L0Budget
 	if d := b.Timeout.D(); d < time.Second || d > time.Hour {
 		c.bad("l0_budget.timeout", "%s out of range [1s, 1h]", d)
@@ -423,5 +424,14 @@ func (c *checker) ciKeys(key string, e CICheck) {
 		c.bad(key+".waive_until", "needs a waive reason")
 	} else if _, err := time.Parse(time.DateOnly, e.WaiveUntil); err != nil {
 		c.bad(key+".waive_until", "must be a date like 2026-12-31")
+	}
+}
+
+// migrationDirs checks pr.migration_dirs: repository-relative directories only (D-235).
+func (c *checker) migrationDirs(p *Project) {
+	for i, d := range p.PR.MigrationDirs {
+		if d == "" || filepath.IsAbs(d) || strings.HasPrefix(path.Clean(d), "..") {
+			c.bad(fmt.Sprintf("pr.migration_dirs[%d]", i), "must be a non-empty path relative to the repository")
+		}
 	}
 }
