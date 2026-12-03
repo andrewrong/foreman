@@ -171,6 +171,10 @@ func (a *Adapter) BuildInvocation(s api.RunSpec) (api.Invocation, error) {
 	settings := map[string]any{}
 	if s.AdvisorModel != "" {
 		settings["advisorModel"] = s.AdvisorModel
+	} else {
+		// D-273: no advisor for this role (CF-02): switch the tool off outright
+		// instead of relying on --setting-sources "" to hide it.
+		env[DisableAdvisorEnv] = "1"
 	}
 	if check, hook, bin := a.resultCheck(s); check != "" {
 		// D-152: the session can run the check itself and may not stop with a
@@ -203,6 +207,10 @@ func (a *Adapter) BuildInvocation(s api.RunSpec) (api.Invocation, error) {
 
 // CacheTTLEnv is the variable claude reads the prompt-cache lifetime from.
 const CacheTTLEnv = "CLAUDE_CODE_PROMPT_CACHE_TTL"
+
+// DisableAdvisorEnv is the variable that keeps claude from loading its advisor
+// tool (D-273).
+const DisableAdvisorEnv = "CLAUDE_CODE_DISABLE_ADVISOR_TOOL"
 
 // ResultCheckEnv names the environment variable holding the path of the script
 // that checks the run's result.json (D-152, D-162); the prompts tell the

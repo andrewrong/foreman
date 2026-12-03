@@ -1740,3 +1740,11 @@ decisions:
     enforced_by: "test:acceptance-run-names-must-run；test:acceptance-run-names-parse；test:blueprint-acceptance-missing-test-reaches-coder"
     status: active
     # end D-272
+
+  - id: D-273
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 选定；事因：optdesk 实测，D-230 让 author（opus）与 coder（sonnet）接着同一个会话，prompt cache 按模型隔离，coder 第一轮要把 49k 至 100k token 的 author 旧对话重新写进缓存，之后每轮都带着它；reviewer 每次开新会话，第一轮只有 17k 至 20k）D-273 修改 D-230 ①②：只有上一个会话与本次 Run 的模型相同才续接。① bpexec 的 Sessions 的会话记录按（foreman 会话号，模型）存放，文件名 <会话号>@<模型>.json，模型取该 Run 的 Host.Model(角色)（即 runs.model）；Restore 只找本次 Run 模型的记录，找不到（模型不同）就按新启动处理（不写 resume_session、不复制 transcript），别的模型的记录保留，所以 author 与 coder 共用会话号时各留各的，author 的下一次 Run 续接的是 author 自己的会话，不会误续 coder 的，也不会被 coder 的记录覆盖。author opus 到 coder sonnet 的交接只靠 prompt 与 context（author 的测试与计划本来就经 prompt 交给 coder）。同模型的 max_turns 续跑、修复轮、重启恢复照旧续接。② 文件名里没有模型的旧记录（本条之前写入）不再读取，视为模型未知，不续接。③ claude 适配器：没有配置 advisor 的会话在环境里显式设置 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1（此前 advisor 没加载，只是因为 --setting-sources 空值挡掉了设置）；配置了 advisor 的角色（CF-02、D-044 允许，rescuer 与默认 coder）不设该变量，仍经 --settings advisorModel 使用 advisor，所以与 D-044 不冲突。该变量由适配器经 Invocation.Env 给出，不在 policy 的固定白名单里（与 CLAUDE_CODE_PROMPT_CACHE_TTL 同路径）。"
+    amends: D-230
+    enforced_by: "test:session-resume-same-model-only；test:blueprint-resume-needs-same-model；test:claude-disables-advisor-tool-without-advisor"
+    status: active
+    # end D-273
