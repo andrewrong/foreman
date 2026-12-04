@@ -16,6 +16,7 @@ import (
 // integrate step reviews the pull request) instead of the step's own ref.
 type DiffSpec struct {
 	StepID, Branch, Base string
+	Items                []string // the acceptance items of the step, to find those with no new covers test (D-294)
 }
 
 // ReviewPacket is what the program reads from the repository for a reviewer
@@ -27,7 +28,8 @@ type ReviewPacket struct {
 	Truncated  bool
 	Omitted    []OmittedFile
 	DiffBytes  int
-	Range      string // base...head the diff was taken between
+	Range      string   // base...head the diff was taken between
+	Uncovered  []string // DiffSpec.Items no covers test of the history names (D-294)
 }
 
 // OmittedFile is a changed file left out of a cut diff; Added and Deleted are
@@ -81,8 +83,9 @@ type Brief struct {
 	Omitted      []OmittedFile
 	DiffBytes    int
 	Range        string
-	Guidance     string // coder only: the guidance injected into the step (inject_guidance)
-	Hint         string // both roles: the previous Run of the step went silent and was ended (D-141 2)
+	Uncovered    []string // reviewers only: acceptance items with no new covers test (D-294)
+	Guidance     string   // coder only: the guidance injected into the step (inject_guidance)
+	Hint         string   // both roles: the previous Run of the step went silent and was ended (D-141 2)
 }
 
 // ChecksText says what the program already proved (a review runs only after

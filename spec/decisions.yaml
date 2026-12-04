@@ -1866,3 +1866,9 @@ decisions:
     enforced_by: "test:squash-merge-back-repair-head；test:blueprint-ci-repair-moves-pr-head"
     status: active
     # end D-293
+  - id: D-294
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 299；D-282 已被 D-288 修订，F8 不允许再挂一条 amends，故只在文本里引用；事因：R-optdesk-92 的中间提交 go test 全绿、golangci-lint 在 legacyscan.go:70 报 slicessort，红绿门禁却报“不因正确原因失败”，门禁又在第一个坏提交处返回，coder 每轮只能修一个提交）D-294 修订 D-282 的红绿门禁：① 只有带 covers 标记的测试（新行为）必须先红；没有标记的测试是普通测试，改前已通过也不拦；需求至少要有 1 个 covers 测试，缺少时给出 finding；没有 covers 测试的验收条目不阻塞，PR 表中列为“无新测试：依赖既有测试/CI 或评审判断”，并写进 reviewer 的 context（Acceptance items without a new test），由 reviewer 判断是既有行为/难以表述（放行）还是确属新行为而缺测试（退回）。② 带 covers 标记的测试在其提交处已通过时，finding 写明“改前已通过：若只保护原有行为请去掉 covers，若是新行为请让它先红”。③ 提交处 L0 失败时按失败命令分类：失败的是 lint、编译等非测试命令，报该命令与 file:line 位置（“lint 失败”），不再归为“不因正确原因失败”；失败的是测试命令才按失败原因判断。④ 门禁不在第一个坏提交处返回，而在一条 check_fail 的 detail 中逐提交列出全部违规（混合提交、已绿的 covers 测试、lint 失败、错误原因的失败、缺少 covers 测试）；基础设施错误仍立即返回。⑤ coder 提示词与 tdd 技能同步 covers 规则。"
+    enforced_by: "test:red-green-reports-lint-failure-as-lint；test:red-green-lists-all-violations；test:red-green-allows-uncovered-item；test:red-green-plain-test-may-be-green；test:red-green-green-covers-test-says-how-to-fix；test:red-green-uncovered-items；test:red-green-requires-covers-marker；test:reviewer-context-lists-uncovered-items；test:reviewer-brief-has-uncovered-items；test:workspace-packet-reports-uncovered-items"
+    status: active
+    # end D-294

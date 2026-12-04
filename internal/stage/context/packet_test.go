@@ -66,3 +66,28 @@ func TestReviewerResultSectionReviewerFields(t *testing.T) {
 		t.Error("the coder's result section must still list commits")
 	}
 }
+
+// test:reviewer-context-lists-uncovered-items (D-294): the reviewer is told which
+// acceptance items no new covers test names, with their text, and is asked to
+// judge each; a coder's context.md has no such section.
+func TestReviewerContextListsUncoveredItems(t *testing.T) {
+	in := sample()
+	in.Role = "reviewer"
+	in.Outcome = []Acc{{ID: "A1", EARS: "the system shall sum"}, {ID: "A2", EARS: "the system shall diff"}}
+	in.Diff = "+x"
+	in.Uncovered = []string{"A2"}
+	out := Render(in)
+	for _, want := range []string{"## Acceptance items without a new test", "- A2: the system shall diff", "existing behaviour", "send it back"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("reviewer context lacks %q:\n%s", want, out)
+		}
+	}
+	i := strings.Index(out, "## Acceptance items without a new test")
+	if i >= 0 && strings.Contains(out[i:], "A1: the system shall sum") {
+		t.Errorf("a covered item is listed as uncovered:\n%s", out[i:])
+	}
+	in.Role = "coder"
+	if out := Render(in); strings.Contains(out, "without a new test") {
+		t.Errorf("coder context carries the uncovered section:\n%s", out)
+	}
+}
