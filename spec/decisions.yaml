@@ -1835,3 +1835,9 @@ decisions:
     enforced_by: "test:blueprint-coder-context-carries-acceptance"
     status: active
     # end D-288
+  - id: D-289
+    date: 2026-12-04
+    statement: "（dev 会话定，任务 294；事因：需求 R-optdesk-81 的 coder 返回 status ok 并带 foreman_defect（验收的 verify 命令按原样写法不可能通过），状态表在 coding 态没有 foreman_defect 的行，Decide 返回 not applicable，bpexec 的 finish 在结束 Run 之前就返回错误，于是 Run 一直是 running，需求停在 coding，每个 Tick 重复一条 “bpexec: ...: blueprint: event not applicable”，永远不会交接；D-138 ② 的 hold=foreman 只属于旧流程，D-282 去掉 author 之后蓝图流程里没有任何一行接住 foreman_defect 与 spec_conflict）D-289 补充 D-282：① 状态表新增 B33（coding 态 foreman_defect 到 handed_off，effect notify_handoff）、B34（coding 态 spec_conflict 到 handed_off，notify_handoff）：换一个 coder 会话修不了 foreman 缺陷或规格冲突，保守处理为交接，owner 的通知与 ask 带会话写的原因（失败名“会话报告 foreman 缺陷”“会话报告规格冲突”），owner 用 foreman continue 或重试按钮（B08、B97、B101）派新 coder 重试。② 新增系统事件 unexpected 与 B35（coding、checking、reviewing、ci_wait、merging 态 unexpected 到 handed_off，notify_handoff）；bpexec 的 finish 在 Decide 对某阶段事件返回 not applicable 时，改用 unexpected 事件，Detail 写明原事件名、所处状态与原因，并在同一事务里结束 Run、记账：已退出的 Run 不再因表里没有行而一直 running。③ 已经被卡住的线上 Run（running、会话已退出）：部署后下一个 Tick 重新收集它的结果，走 B33 交接。未覆盖：真实 claude 在 reviewer、merge 等其它阶段给出同类结果；unexpected 只在 bpexec 一处产生。"
+    enforced_by: "test:blueprint-coder-foreman-defect-hands-off；test:blueprint-unexpected-event-hands-off"
+    status: active
+    # end D-289

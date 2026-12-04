@@ -7,6 +7,7 @@
 package bpexec
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -381,12 +382,19 @@ func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev mod
 		}
 		return nil
 	}
-	if _, err := e.Life.ApplyWith(ctx, id, bev, book); errors.Is(err, blueprint.ErrInvalid) && bev.Name == "coder_ok" {
+	_, err := e.Life.ApplyWith(ctx, id, bev, book)
+	switch {
+	case errors.Is(err, blueprint.ErrInvalid) && bev.Name == "coder_ok":
 		// B20: failed L0 commands the result's waiver does not cover are a bad result.
-		if _, err = e.Life.ApplyWith(ctx, id, blueprint.Event{Name: "bad_result", Detail: err.Error()}, book); err != nil {
-			return true, err
-		}
-	} else if err != nil {
+		_, err = e.Life.ApplyWith(ctx, id, blueprint.Event{Name: "bad_result", Detail: err.Error()}, book)
+	case errors.Is(err, blueprint.ErrNotApplicable):
+		// D-289: the run has exited, so an event the table has no row for would
+		// leave it running for ever (every Tick failing the same way). End it and
+		// hand off, naming the event.
+		why := fmt.Sprintf("unexpected event %s in %s: %s", ev.Name, state, cmp.Or(ev.Detail, ev.Note))
+		_, err = e.Life.ApplyWith(ctx, id, blueprint.Event{Name: "unexpected", Detail: why, Turns: bev.Turns}, book)
+	}
+	if err != nil {
 		return true, err
 	}
 	e.logRunEnd(id, runID, role, ev, kind, note)

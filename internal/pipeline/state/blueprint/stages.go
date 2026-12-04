@@ -70,6 +70,12 @@ func exceptionRows() []Row {
 		r("B17", "waiting", "deadline_passed", G{"reason": "access"}, HandedOff, "notify_handoff"),
 		r("B25", "coding", "max_turns", G{"turns": "below_ceiling"}, Queued, "add_turns", "set:next_session=continue"),
 		r("B26", "coding", "max_turns", G{"turns": "at_ceiling"}, HoldTurns, "add_turns", "req_hold:owner:turns", "record_resume_stage", "create_owner_ask"),
+		// D-289: a coder that declares a foreman defect or a spec conflict cannot be helped by another
+		// session, and "unexpected" is bpexec's answer to any event of a finished run the table has no row
+		// for: both end the run and hand off, never leave the run open.
+		r("B33", "coding", "foreman_defect", nil, HandedOff, "notify_handoff"),
+		r("B34", "coding", "spec_conflict", nil, HandedOff, "notify_handoff"),
+		r("B35", "coding checking reviewing ci_wait merging", "unexpected", nil, HandedOff, "notify_handoff"),
 		r("B54", "reviewing", "bad_result", G{"counter": "below", "cost": "ok"}, Reviewing, "inc:bad_result", "create_run:reviewer"),
 		r("B58", "reviewing", "bad_result", G{"counter": "below", "cost": "over"}, HoldCost, "req_hold:owner:cost", "set:resume_stage=reviewing", "create_owner_ask"),
 		r("B55", "reviewing", "bad_result", G{"counter": "at_cap"}, HoldReview, "req_hold:owner:review", "create_owner_ask"),
