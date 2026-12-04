@@ -27,6 +27,8 @@ const (
 	OnboardPath   = "/v1/onboard"      // OB-4..OB-8 now: body Command with Project
 	ReqAfterPath  = "/v1/req-after"    // D-188: body AfterCommand
 	ReqPrioPath   = "/v1/req-priority" // D-187: body PriorityCommand
+	AnswerPath    = "/v1/answer"       // D-281: body AnswerCommand
+	AsksPath      = "/v1/asks"         // D-281: lists the open asks, body Command is ignored
 )
 
 // AfterCommand is the body of a POST to ReqAfterPath: prerequisites to add to
@@ -35,6 +37,12 @@ type AfterCommand struct {
 	Op    string   `json:"op"`
 	Req   string   `json:"req"`
 	After []string `json:"after"`
+}
+
+// AnswerCommand is the body of a POST to AnswerPath: one option of one ask.
+type AnswerCommand struct {
+	Ask    string `json:"ask"`
+	Option string `json:"option"`
 }
 
 // PriorityCommand is the body of a POST to ReqPrioPath.
@@ -108,6 +116,10 @@ type Source struct {
 	// existing one (D-188); nil answers 501. ReqPriority sets its priority (D-187).
 	ReqAfter    func(ctx context.Context, op, req string, after []string) (string, error)
 	ReqPriority func(ctx context.Context, req, priority string) (string, error)
+	// Answer answers an open ask the way a Telegram tap does and Asks lists the
+	// open ones (D-281); nil answers 501.
+	Answer func(ctx context.Context, askID, option string) (string, error)
+	Asks   func(ctx context.Context) (string, error)
 	// Onboard runs the onboarding privacy checks of a project now and returns
 	// the report by OB id (D-127); nil answers 501. OnboardLines are the failed
 	// or unconfirmed items shown by status.
@@ -224,6 +236,10 @@ func (s Source) Handler() http.Handler {
 	jsonPost(mux, ReqPrioPath, s.ReqPriority != nil, func(ctx context.Context, c PriorityCommand) (string, error) {
 		return s.ReqPriority(ctx, c.Req, c.Priority)
 	})
+	jsonPost(mux, AnswerPath, s.Answer != nil, func(ctx context.Context, c AnswerCommand) (string, error) {
+		return s.Answer(ctx, c.Ask, c.Option)
+	})
+	jsonPost(mux, AsksPath, s.Asks != nil, func(ctx context.Context, _ Command) (string, error) { return s.Asks(ctx) })
 	jsonPost(mux, OnboardPath, s.Onboard != nil, func(ctx context.Context, c Command) (string, error) {
 		return s.Onboard(ctx, c.Project)
 	})

@@ -45,6 +45,14 @@ func TestRunCommandsOverSocket(t *testing.T) {
 			calls = append(calls, "cancel "+r)
 			return "已取消 " + r, nil
 		},
+		Answer: func(_ context.Context, q, o string) (string, error) {
+			calls = append(calls, "answer "+q+" "+o)
+			return "已回答 " + q, nil
+		},
+		Asks: func(context.Context) (string, error) {
+			calls = append(calls, "asks")
+			return "Q-x-1  R-x-1", nil
+		},
 		ResumeAll: func(context.Context) (string, error) {
 			calls = append(calls, "resume-all")
 			return "已解除全局熔断", nil
@@ -59,6 +67,8 @@ func TestRunCommandsOverSocket(t *testing.T) {
 	}{
 		{[]string{"resume", "R-x-1"}, "已继续 R-x-1\n"},
 		{[]string{"cancel", "R-x-2"}, "已取消 R-x-2\n"},
+		{[]string{"answer", "Q-x-1", "raise"}, "已回答 Q-x-1\n"},
+		{[]string{"asks"}, "Q-x-1  R-x-1\n"},
 		{[]string{"resume-all"}, "已解除全局熔断\n"},
 	} {
 		out.Reset()
@@ -67,10 +77,10 @@ func TestRunCommandsOverSocket(t *testing.T) {
 			t.Errorf("%v: code %d, stdout %q, stderr %q", tt.args, code, out.String(), errb.String())
 		}
 	}
-	if got := strings.Join(calls, ","); got != "resume R-x-1,cancel R-x-2,resume-all" {
+	if got := strings.Join(calls, ","); got != "resume R-x-1,cancel R-x-2,answer Q-x-1 raise,asks,resume-all" {
 		t.Errorf("daemon saw %q", got)
 	}
-	for _, args := range [][]string{{"resume"}, {"cancel", "a", "b"}, {"resume-all", "x"}} {
+	for _, args := range [][]string{{"resume"}, {"cancel", "a", "b"}, {"resume-all", "x"}, {"answer", "Q-x-1"}, {"asks", "x"}} {
 		if code := run(args, &out, &errb); code != 2 {
 			t.Errorf("%v: code %d, want a usage error", args, code)
 		}

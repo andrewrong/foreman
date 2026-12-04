@@ -82,6 +82,28 @@ func (s Store) Get(ctx context.Context, id string) (Row, error) {
 	return r, err
 }
 
+// Open returns every open ask, technical holds included, oldest first: the
+// list `foreman asks` shows to whoever answers from the command line.
+func (s Store) Open(ctx context.Context) ([]Row, error) {
+	var out []Row
+	err := s.DB.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT `+askColumns+` FROM asks WHERE status = 'open' ORDER BY COALESCE(sent_at, ''), id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			r, err := scanAsk(rows)
+			if err != nil {
+				return err
+			}
+			out = append(out, r)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
 // Unsent returns the open asks that no message has been sent for yet. The asks
 // of technical holds (H5, H7) are left out: they are for the development
 // session, not the owner's chat (D-110 2); they stay open and answerable.

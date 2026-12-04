@@ -28,11 +28,14 @@ tests:
 - {"name":"test:accepted-draft-leaves-no-pending-row","covers":["D-234"]}
 - {"name":"test:add-dependency-in-srt","covers":["D-178"]}
 - {"name":"test:adopted-warm-cache-without-record-is-extended-in-place","covers":["D-178"]}
+- {"name":"test:answer-command-raise-reaches-state","covers":["D-281"]}
+- {"name":"test:answer-command-refuses-bad-input","covers":["D-281"]}
 - {"name":"test:api-error-session-rerun-once","covers":["D-141"]}
 - {"name":"test:ask-counts-single-source","covers":["D-012","D-071","entities:entities"]}
 - {"name":"test:ask-format-validation","covers":["D-012"]}
 - {"name":"test:ask-remind-config-default","covers":["D-265"]}
 - {"name":"test:ask-remind-config-live","covers":["D-265"]}
+- {"name":"test:asks-command-lists-open-asks","covers":["D-281"]}
 - {"name":"test:author-context-has-test-command-and-rules","covers":["D-279"]}
 - {"name":"test:author-result-doc-has-test-plan","covers":["D-274"]}
 - {"name":"test:author-result-example-passes-validator","covers":["D-274"]}
@@ -158,6 +161,7 @@ tests:
 - {"name":"test:blueprint-waiver-reaches-the-machine","covers":["D-230"]}
 - {"name":"test:blueprint-waiver-without-reason-rejected","covers":["D-223"]}
 - {"name":"test:budget-fallback-default","covers":["protocol-run:PP-5"]}
+- {"name":"test:cancel-closes-open-hold-ask","covers":["D-281"]}
 - {"name":"test:check-base-conflict-uses-base-ref","covers":["D-154"]}
 - {"name":"test:check-conflict-ref-is-default-tip","covers":["D-197"]}
 - {"name":"test:check-refuses-private-step-diff","covers":["D-132"]}
