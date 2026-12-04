@@ -133,7 +133,7 @@ func TestBlueprintFlowCheckFailureReachesCoder(t *testing.T) {
 	}
 	wantAll(t, "repair coder's Previous failure", Sections(contexts[second])["Previous failure"], "bad Sum", "sum_test.go")
 	// The repair script only runs as a resumed session, so it ran at all only in the first try's session.
-	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-s1"]` {
+	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-a1"]` {
 		t.Errorf("session ids %s, want the one coder session", n)
 	}
 }
@@ -162,7 +162,7 @@ func TestBlueprintFlowReviewItemsReachSameCoder(t *testing.T) {
 	}
 	wantAll(t, "repair coder's Open findings", Sections(contexts[second])["Open findings"], "Sum overflows on large inputs", "Sum lacks a doc comment", "sum.go")
 	// The repair script only runs as a resumed session, so it ran at all only in the first try's session.
-	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-s1"]` {
+	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-a1"]` {
 		t.Errorf("session ids %s, want the one coder session", n)
 	}
 	var open int

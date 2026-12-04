@@ -1,6 +1,7 @@
 package blueprint
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 )
@@ -87,9 +88,10 @@ func TestPlanOkQueuesCoder(t *testing.T) {
 	}
 }
 
-// plan_fail goes back to the same author session with the failure as findings;
-// it counts against plan_rounds, not repair_rounds.
-func TestPlanFailResumesSameAuthor(t *testing.T) {
+// test:plan-fail-starts-fresh-author (D-278): plan_fail goes back to a NEW author
+// session with the failure as findings (the transcript is not resumed); it counts
+// against plan_rounds, not repair_rounds.
+func TestPlanFailStartsFreshAuthor(t *testing.T) {
 	t.Parallel()
 	m := mustDecide(t, planned(), dispatchEv("R-1-a1")).Machine
 	out := mustDecide(t, m, Event{Name: "plan_fail", Signature: "red_check"})
@@ -103,8 +105,8 @@ func TestPlanFailResumesSameAuthor(t *testing.T) {
 		t.Errorf("plan_rounds %d repair_rounds %d next %q", out.Machine.Counters["plan_rounds"], out.Machine.RepairRounds, out.Machine.NextSession)
 	}
 	again := mustDecide(t, out.Machine, dispatchEv("R-1-a2"))
-	if again.To != TestPlanning || again.Mode != "continue" || again.Session != "R-1-a1" {
-		t.Errorf("redispatch: to %s mode %q session %q, want test_planning continue R-1-a1", again.To, again.Mode, again.Session)
+	if again.To != TestPlanning || again.Mode != "initial" || again.Session != "R-1-a2" || again.Machine.AuthorSession != "R-1-a2" {
+		t.Errorf("redispatch: to %s mode %q session %q, want test_planning initial R-1-a2", again.To, again.Mode, again.Session)
 	}
 }
 
@@ -114,7 +116,7 @@ func TestPlanFailTwiceHandsOff(t *testing.T) {
 	m := mustDecide(t, planned(), dispatchEv("R-1-a1")).Machine
 	for i := 0; i < Cap("plan_rounds"); i++ {
 		m = mustDecide(t, m, Event{Name: "plan_fail"}).Machine
-		m = mustDecide(t, m, dispatchEv("R-1-a1x")).Machine
+		m = mustDecide(t, m, dispatchEv(fmt.Sprintf("R-1-a%d", i+2))).Machine
 	}
 	out := mustDecide(t, m, Event{Name: "plan_fail", Detail: "the tests pass already"})
 	if out.To != HandedOff {
@@ -128,7 +130,7 @@ func TestPlanFailTwiceHandsOff(t *testing.T) {
 }
 
 // The owner's retry of a handed-off plan re-enters plan_tests: the counters
-// restart and the same author session continues.
+// restart and a new author session starts (D-278).
 func TestPlanRetryReentersAuthor(t *testing.T) {
 	t.Parallel()
 	m := planned()
@@ -140,8 +142,8 @@ func TestPlanRetryReentersAuthor(t *testing.T) {
 		t.Fatalf("to %s plan_rounds %d next %q, want queued 0 plan", out.To, out.Machine.Counters["plan_rounds"], out.Machine.NextSession)
 	}
 	again := mustDecide(t, out.Machine, dispatchEv("R-1-a9"))
-	if again.To != TestPlanning || again.Session != "R-1-a1" || again.Mode != "continue" {
-		t.Errorf("retry: to %s mode %q session %q, want test_planning continue R-1-a1", again.To, again.Mode, again.Session)
+	if again.To != TestPlanning || again.Session != "R-1-a9" || again.Mode != "initial" {
+		t.Errorf("retry: to %s mode %q session %q, want test_planning initial R-1-a9", again.To, again.Mode, again.Session)
 	}
 }
 
@@ -153,5 +155,54 @@ func TestPlanInfraWaitsThenReplans(t *testing.T) {
 	out := mustDecide(t, m, Event{Name: "infra"})
 	if out.To != Waiting || out.Machine.NextSession != "plan" || out.Machine.ResumeStage != Queued {
 		t.Fatalf("to %s next %q resume %q, want waiting plan queued", out.To, out.Machine.NextSession, out.Machine.ResumeStage)
+	}
+}
+
+// test:plan-infra-retry-starts-fresh-author (D-278): after an infra wait the
+// author starts a new session; the failure stays in the plan findings.
+func TestPlanInfraRetryStartsFreshAuthor(t *testing.T) {
+	t.Parallel()
+	m := mustDecide(t, planned(), dispatchEv("R-1-a1")).Machine
+	w := mustDecide(t, m, Event{Name: "infra"}).Machine
+	w.State = Queued // the wait ended (B10..B12 return to the resume stage)
+	out := mustDecide(t, w, dispatchEv("R-1-a2"))
+	if out.To != TestPlanning || out.Mode != "initial" || out.Session != "R-1-a2" {
+		t.Fatalf("to %s mode %q session %q, want test_planning initial R-1-a2", out.To, out.Mode, out.Session)
+	}
+}
+
+// test:plan-max-turns-resumes-author (D-278): an author cut off by its turn cap
+// has nothing to correct; its session is resumed, within plan_rounds.
+func TestPlanMaxTurnsResumesAuthor(t *testing.T) {
+	t.Parallel()
+	m := mustDecide(t, planned(), dispatchEv("R-1-a1")).Machine
+	out := mustDecide(t, m, Event{Name: "plan_max_turns"})
+	if out.To != Queued || out.Machine.NextSession != "continue" || out.Machine.Counters["plan_rounds"] != 1 {
+		t.Fatalf("to %s next %q plan_rounds %d, want queued continue 1", out.To, out.Machine.NextSession, out.Machine.Counters["plan_rounds"])
+	}
+	again := mustDecide(t, out.Machine, dispatchEv("R-1-a2"))
+	if again.To != TestPlanning || again.Mode != "continue" || again.Session != "R-1-a1" || again.Machine.AuthorSession != "R-1-a1" {
+		t.Errorf("redispatch: to %s mode %q session %q, want test_planning continue R-1-a1", again.To, again.Mode, again.Session)
+	}
+	// a cut-off that keeps coming back hands off at the cap
+	m = out.Machine
+	for range Cap("plan_rounds") - 1 {
+		m = mustDecide(t, mustDecide(t, m, dispatchEv("R-1-a3")).Machine, Event{Name: "plan_max_turns"}).Machine
+	}
+	if end := mustDecide(t, mustDecide(t, m, dispatchEv("R-1-a3")).Machine, Event{Name: "plan_max_turns"}); end.To != HandedOff {
+		t.Errorf("at the cap: to %s, want handed_off", end.To)
+	}
+}
+
+// test:plan-fresh-retry-needs-new-session (D-278): a fresh author retry needs a
+// session id it has not used.
+func TestPlanFreshRetryNeedsNewSession(t *testing.T) {
+	t.Parallel()
+	m := mustDecide(t, planned(), dispatchEv("R-1-a1")).Machine
+	q := mustDecide(t, m, Event{Name: "plan_fail"}).Machine
+	for _, id := range []string{"", "R-1-a1"} {
+		if _, err := Decide(q, dispatchEv(id)); err == nil {
+			t.Errorf("session id %q accepted for a fresh retry", id)
+		}
 	}
 }

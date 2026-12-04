@@ -46,3 +46,55 @@ func TestPlanSpecConflictEventMapping(t *testing.T) {
 		t.Errorf("coding: %q (ok %v), want spec_conflict unchanged", got.Name, ok)
 	}
 }
+
+// test:plan-max-turns-event-mapping (D-278): an author that ran out of turns (by
+// its turns or by the harness saying so) is plan_max_turns, whether it exited
+// clean or not; any other bad result stays plan_fail.
+func TestPlanMaxTurnsEventMapping(t *testing.T) {
+	t.Parallel()
+	e := &Exec{MaxTurns: 50}
+	cases := []struct {
+		in   model.Event
+		want string
+	}{
+		{model.Event{Name: model.EventBadResult, Detail: "no result", Usage: model.Usage{Turns: 50}}, "plan_max_turns"},
+		{model.Event{Name: model.EventInfra, Detail: "exit 1", Usage: model.Usage{Turns: 51}}, "plan_max_turns"},
+		{model.Event{Name: model.EventInfra, Detail: "Reached maximum number of turns (30)"}, "plan_max_turns"},
+		{model.Event{Name: model.EventBadResult, Detail: "test_plan required", Usage: model.Usage{Turns: 12}}, "plan_fail"},
+		{model.Event{Name: model.EventInfra, Detail: "sandbox down", Usage: model.Usage{Turns: 3}}, "infra"},
+	}
+	for _, c := range cases {
+		got, ok := e.eventOf(blueprint.TestPlanning, "", c.in)
+		if !ok || got.Name != c.want {
+			t.Errorf("%s %q (turns %d): event %q (ok %v), want %q", c.in.Name, c.in.Detail, c.in.Usage.Turns, got.Name, ok, c.want)
+		}
+	}
+}
+
+// test:dispatch-session-names (D-278): an author start names a new author session
+// each time; the coder's first session takes the author's last id, so a coder on
+// the author's model still continues it (D-273).
+func TestDispatchSessionNames(t *testing.T) {
+	t.Parallel()
+	m := blueprint.New()
+	m.Plan, m.State = "pending", blueprint.Queued
+	if got := dispatchSessionID("R-1", m); got != "R-1-a1" {
+		t.Errorf("first author: %q, want R-1-a1", got)
+	}
+	m.AuthorSession, m.AuthorStarts = "R-1-a1", 1
+	if got := dispatchSessionID("R-1", m); got != "R-1-a2" {
+		t.Errorf("author retry: %q, want R-1-a2", got)
+	}
+	m.AuthorSession, m.AuthorStarts, m.Plan = "R-1-a2", 2, "done"
+	if got := dispatchSessionID("R-1", m); got != "R-1-a2" {
+		t.Errorf("first coder: %q, want the author's R-1-a2", got)
+	}
+	m.SessionIDs = []string{"R-1-a2"}
+	if got := dispatchSessionID("R-1", m); got != "R-1-s2" {
+		t.Errorf("second coder session: %q, want R-1-s2", got)
+	}
+	m = blueprint.New() // a requirement without a plan stage
+	if got := dispatchSessionID("R-1", m); got != "R-1-s1" {
+		t.Errorf("no plan: %q, want R-1-s1", got)
+	}
+}

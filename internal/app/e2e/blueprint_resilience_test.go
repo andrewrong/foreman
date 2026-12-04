@@ -164,7 +164,7 @@ func TestBlueprintUsageLimitPausesAndResumes(t *testing.T) {
 			t.Errorf("counter %s = %s, a usage limit must not count against the requirement", c, n)
 		}
 	}
-	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-s1"]` {
+	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-a1"]` {
 		t.Errorf("session ids %s, want the one session kept", n)
 	}
 	if n, st := coderRuns(t, a); n != 1 || st != "ended:ok" {
@@ -232,7 +232,7 @@ func TestBlueprintCrashBetweenCaptureAndCommit(t *testing.T) {
 	if q.Launches(api.RoleCoder) != 1 {
 		t.Errorf("%d coder launches, want 1", q.Launches(api.RoleCoder))
 	}
-	if n := bpField(t, b, "$.session_ids"); n != `["R-m1-s1"]` {
+	if n := bpField(t, b, "$.session_ids"); n != `["R-m1-a1"]` {
 		t.Errorf("session ids %s, want the one session", n)
 	}
 	if open := cfg.Ledger.Open(); len(open) != 0 {

@@ -81,7 +81,7 @@ func counterName(state, event string) string {
 	switch event {
 	case "bad_result":
 		return "bad_result"
-	case "plan_fail":
+	case "plan_fail", "plan_max_turns":
 		return "plan_rounds"
 	case "coder_env_blocked":
 		return "env_blocks"

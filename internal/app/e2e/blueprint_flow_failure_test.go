@@ -35,12 +35,12 @@ func failStages() []failStage {
 				for i := range 3 { // the gate refuses a production file in every round
 					round := strings.Repeat("// round\n", i)
 					s := AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst + round, "sum.go": SumGo + round})
-					s.NeedResume = i > 0
+					s.NeedFresh = i > 0
 					q.Push(api.RoleAuthor, s)
 				}
 				fix := AuthorCommits("tests only", map[string]string{"sum_test.go": SumTst + "// fixed\n"})
 				fix.Actions = append([]scripted.Action{{Git: []string{"rm", "-q", "-f", "sum.go"}}}, fix.Actions...)
-				fix.NeedResume = true
+				fix.NeedFresh = true
 				q.Push(api.RoleAuthor, fix)
 				q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo}))
 			}},

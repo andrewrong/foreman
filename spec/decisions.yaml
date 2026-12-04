@@ -1783,3 +1783,9 @@ decisions:
     enforced_by: "test:author-context-has-test-command-and-rules；test:blueprint-author-context-has-test-command-and-rules；test:flow-roles-have-models"
     status: active
     # end D-279
+  - id: D-278
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 定方案 A；事因：author 重试续接同需求的旧会话，首轮上下文 17-24 万 token，新会话约 1.4 万）D-278 修改 D-230 的会话续接契约（D-230 已被 D-273 amends，D-247、D-249、D-273 本身是 amends 条目，F8 不允许再 amends，故只在文本里引用其“author 重试回同一会话”的部分）：test_planning 的每一次重新进入（plan_fail、infra 等待后、owner 的 B08 重试、coder 异议 B111 退回）都开新的 author 会话；上次的失败原文照旧进新会话的 Previous failure，不丢上下文。① 状态机：Machine.AuthorStarts 记 author 会话的开启次数；startPlan 在 next_session 不是 continue 时要求事件带全新的 SessionID（空、已用过或等于当前 author 会话都拒绝，ErrInvalid），记为 AuthorSession，模式 initial。② 例外：上一次 author 因回合用尽结束（D-277 的 max_turns 类别，或回合数达到 MaxTurns）时 bpexec 发新事件 plan_max_turns：状态表 B118（计数未满，inc plan_rounds，set next_session=continue，回 queued）与 B119（计数已满，handed_off，notify_handoff），下一次派发续接该 author 会话。plan_max_turns 与 plan_fail 共用 plan_rounds 计数。③ bpexec.dispatchSessionID：author 派发的会话 id 为 <需求>-a<AuthorStarts+1>；coder 第一个会话沿用最后一个 author 会话 id（D-273：同模型时仍续接 author 会话，换模型则新开），其余 <需求>-s<n>。④ coder 的重试、续接与换模型规则不变。⑤ 状态表 B111 与 plan_rounds 的文字同步为“新开 author 会话”。⑥ 未覆盖：真实 claude 在新会话里对 Previous failure 的反应；回合用尽的判断沿用 D-251 的启发式（回合数 ≥ MaxTurns）。"
+    enforced_by: "test:plan-fail-starts-fresh-author；test:plan-infra-retry-starts-fresh-author；test:plan-max-turns-resumes-author；test:plan-fresh-retry-needs-new-session；test:plan-max-turns-event-mapping；test:dispatch-session-names；test:blueprint-plan-fail-retry-fresh-session；test:blueprint-plan-max-turns-resumes-author"
+    status: active
+    # end D-278

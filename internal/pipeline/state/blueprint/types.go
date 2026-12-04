@@ -106,7 +106,8 @@ type Machine struct {
 	CostByRole    map[string]float64 `json:"cost_by_role,omitempty"`
 	CostCap       float64            `json:"cost_cap"`
 	SessionIDs    []string           `json:"session_ids,omitempty"`    // coder sessions in start order
-	AuthorSession string             `json:"author_session,omitempty"` // the one author session; every plan attempt resumes it
+	AuthorSession string             `json:"author_session,omitempty"` // the current author session; a retry starts a new one (D-278), only a max_turns cut-off resumes it
+	AuthorStarts  int                `json:"author_starts,omitempty"`  // author sessions started so far (names the next: <req>-a<n+1>)
 	Plan          string             `json:"plan,omitempty"`           // "" (no plan stage) | pending | done
 	PlanHead      string             `json:"plan_head,omitempty"`      // the head the plan gate passed: the check tells the coder's changes from the author's tests by it (D-249)
 	Active        string             `json:"active_session,omitempty"`

@@ -191,7 +191,7 @@ blueprint:
     draft:    [draft_valid, draft_invalid]
     start:    [dispatch, deps_done, lease_granted, dep_dropped]
     coder:    [coder_ok, coder_env_blocked, coder_objection, max_turns, bad_result, silent, access_request, access_granted, access_denied]
-    stages:   [plan_ok, plan_fail, plan_spec_conflict, check_pass, check_fail, review_approve, review_changes, ci_pass, ci_fail, ci_progress, merged, merge_conflict, base_moved, guardrail_hit]
+    stages:   [plan_ok, plan_fail, plan_spec_conflict, plan_max_turns, check_pass, check_fail, review_approve, review_changes, ci_pass, ci_fail, ci_progress, merged, merge_conflict, base_moved, guardrail_hit]
     system:   [infra, deadline_passed, needs_action]
     owner:    [owner_continue, owner_raise_cost, owner_grant, owner_split, owner_drop]
   notes_events: "infra = 会话或阶段的基础设施失败，也承载 ci_wait 的 35m deadline 到期；silent = 会话静默被终止；bad_result = result.json 无效（含无理由或未点名失败命令的 l0_waiver）、reviewer 结果无效；merge_conflict = 合并时基线冲突，与 check_fail 同样进入修复"
@@ -222,7 +222,7 @@ blueprint:
     merge_waits:      { cap: 6, reset: [merged] }
     base_moves:       { cap: 3, reset: [never], note: "合并前基线又前进、只需重跑 CI 的次数（不再有增量 review，D-223 ⑤）" }
     env_blocks:       { cap: 3, reset: [never], note: "环境阻塞的次数；到顶交接" }
-    plan_rounds:      { cap: 2, reset: [owner_continue], note: "D-247：plan_tests 失败（验红不过、改了非测试文件、结果无效）回同一 author 会话带原文；第 3 次失败交接，owner 重试回 plan_tests 并清零" }
+    plan_rounds:      { cap: 2, reset: [owner_continue], note: "D-247：plan_tests 失败（验红不过、改了非测试文件、结果无效）开新 author 会话带原文（D-278）；第 3 次失败交接，owner 重试回 plan_tests 并清零" }
     objections:       { cap: 1, reset: [never], note: "D-249：coder 对 author 测试提出异议（结果 status=objection）的次数；1 次回 plan_tests，不计 coder 修复轮；第 2 次交接" }
     hold_reminders:   { cap: 1, reset: [hold_entered], exit: stay, note: "H17：hold 4h 无回答只提醒一次，之后保持 hold，不自动放弃" }
   deadlines:
@@ -328,10 +328,12 @@ blueprint:
     - { id: B99, from: [queued, test_planning, coding, checking, reviewing, ci_wait, merging, waiting, hold_turns, hold_cost, hold_review, hold_env, hold_guardrail, handed_off], event: owner_drop, to: dropped, effects: [kill_run, drop_requirement, release_session_repo], note: "dropped_reason 必填（ACR-05）" }
     # ---- test_planning（D-247，由 Stages() 生成）----
     - { id: B110, from: [test_planning], event: plan_ok, to: queued, effects: ["set:plan=done", "set:plan_head=head", "set:next_session=initial"], note: "程序已验红且只改了测试文件；plan_head 记下通过闸的 head，check 据此拒绝 coder 改测试（D-249）；coder 已有会话（异议之后）则接着用；coder 的首个会话在 dispatch 时带清单 + test_plan + 测试文件启动" }
-    - { id: B111, from: [test_planning], event: plan_fail, guard: { counter: below }, to: queued, effects: ["inc:plan_rounds", "add_findings:plan", "set:next_session=plan"], note: "验红不过、改了非测试文件或结果无效：原文（门禁输出）作 finding 回同一 author 会话" }
+    - { id: B111, from: [test_planning], event: plan_fail, guard: { counter: below }, to: queued, effects: ["inc:plan_rounds", "add_findings:plan", "set:next_session=plan"], note: "验红不过、改了非测试文件或结果无效：原文（门禁输出）作 finding，下一轮开新的 author 会话（不续接旧转录，D-278）" }
     - { id: B112, from: [test_planning], event: plan_fail, guard: { counter: at_cap }, to: handed_off, effects: ["add_findings:plan", notify_handoff], note: "第 3 次失败交接；Telegram 带真实原因与 重试/放弃" }
     - { id: B113, from: [test_planning], event: infra, guard: { counter: below }, to: waiting, effects: ["inc:infra", "set:reason=infra", "set:resume_stage=queued", "set:next_session=plan"] }
     - { id: B114, from: [test_planning], event: infra, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
+    - { id: B118, from: [test_planning], event: plan_max_turns, guard: { counter: below }, to: queued, effects: ["inc:plan_rounds", "set:next_session=continue"], note: "D-278：author 因回合上限被截断，没有要纠正的东西：续接同一 author 会话（唯一续接的 author 重试），计 plan_rounds" }
+    - { id: B119, from: [test_planning], event: plan_max_turns, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
     # ---- coder 异议（D-249，由 Stages() 生成）----
     - { id: B115, from: [coding], event: coder_objection, guard: { counter: below }, to: queued, effects: ["inc:objections", "add_findings:plan", "set:plan=pending", "set:next_session=plan", "reset:plan_rounds"], note: "coder 认为 author 的测试无法满足：原话作 finding 回同一 author 会话，不计 coder 修复轮；plan_ok 之后同一 coder 会话接着做" }
     - { id: B116, from: [coding], event: coder_objection, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff], note: "第 2 次异议交接，Telegram 带 coder 的原话与 重试/放弃" }
