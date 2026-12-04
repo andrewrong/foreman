@@ -42,8 +42,6 @@ tests:
 - {"name":"test:ask-remind-config-default","covers":["D-290"]}
 - {"name":"test:ask-remind-config-live","covers":["D-290"]}
 - {"name":"test:asks-command-lists-open-asks","covers":["D-281"]}
-- {"name":"test:author-result-doc-has-test-plan","covers":["D-274"]}
-- {"name":"test:author-result-example-passes-validator","covers":["D-274"]}
 - {"name":"test:backup-rotation","covers":["D-047"]}
 - {"name":"test:base-conflict-names-files","covers":["D-154"]}
 - {"name":"test:base-merged-into-step-head","covers":["D-154"]}
@@ -129,12 +127,10 @@ tests:
 - {"name":"test:blueprint-owner-intake-takes-default-flow","covers":["D-233"]}
 - {"name":"test:blueprint-raise-above-spent","covers":["D-283"]}
 - {"name":"test:blueprint-red-green-gate-reaches-coder","covers":["D-300"]}
-- {"name":"test:blueprint-repair-round-one-resumes","covers":["D-223"]}
 - {"name":"test:blueprint-repair-round-two-fresh-session","covers":["D-223"]}
 - {"name":"test:blueprint-repeat-signature-hands-off","covers":["D-223"]}
 - {"name":"test:blueprint-restart-keeps-lease-and-session","covers":["D-230"]}
 - {"name":"test:blueprint-restart-resumes-every-state","covers":["D-223"]}
-- {"name":"test:blueprint-resume-needs-same-model","covers":["D-273"]}
 - {"name":"test:blueprint-review-findings-reach-coder","covers":["D-244"]}
 - {"name":"test:blueprint-review-findings-rows-redacted","covers":["D-244"]}
 - {"name":"test:blueprint-review-reject-repairs-then-full-recheck","covers":["D-223"]}
@@ -285,11 +281,8 @@ tests:
 - {"name":"test:github-ci-conclusions-decide-l1","covers":["D-196"]}
 - {"name":"test:github-ci-not-yet-reported-keeps-waiting","covers":["D-196"]}
 - {"name":"test:github-merge-moved-head-is-reread","covers":["D-196"]}
-- {"name":"test:github-merge-pr-state-changed-by-human","covers":["D-196"]}
 - {"name":"test:github-merge-refusals-reach-owner","covers":["D-196"]}
-- {"name":"test:github-merged-by-person-other-head","covers":["D-196"]}
 - {"name":"test:github-pr-closed-while-waiting-for-ci","covers":["D-196","D-266"]}
-- {"name":"test:github-pr-merged-by-person-while-waiting-for-ci","covers":["D-196"]}
 - {"name":"test:github-secondary-rate-limit-backs-off","covers":["D-196"]}
 - {"name":"test:go-cache-prog-concurrent-puts-of-one-entry-stay-valid","covers":["D-178"]}
 - {"name":"test:go-cache-prog-malformed-or-short-entry-is-miss","covers":["D-178"]}
@@ -304,7 +297,6 @@ tests:
 - {"name":"test:health-ok-before-cache-warm","covers":["D-241"]}
 - {"name":"test:hook-ignores-other-commands","covers":["D-225"]}
 - {"name":"test:hook-pre-commit-blocks-stale-tree","covers":["D-225","ops:ops"]}
-- {"name":"test:hung-handler-times-out","covers":["D-151"]}
 - {"name":"test:idle-mirror-refresh-counts-any-update","covers":["D-190"]}
 - {"name":"test:idle-mirror-refresh-failure-backs-off-and-stays-quiet","covers":["D-190"]}
 - {"name":"test:idle-mirror-refresh-fetches-when-ten-minutes-stale","covers":["D-190"]}
@@ -389,8 +381,6 @@ tests:
 - {"name":"test:merge-back-conflict-hands-coder-the-base","covers":["D-150"]}
 - {"name":"test:merge-back-keeps-default-merge","covers":["D-197"]}
 - {"name":"test:merge-cleans-up","covers":["D-094"]}
-- {"name":"test:merge-conflict-coder-solves-and-merges","covers":["D-197"]}
-- {"name":"test:merge-conflict-coder-without-commit-escalates","covers":["D-197"]}
 - {"name":"test:merge-requires-ci-job-success","covers":["D-296"]}
 - {"name":"test:merge-stage-github-answers","covers":["D-196"]}
 - {"name":"test:merged-head-covers-ours","covers":["D-196"]}
@@ -399,6 +389,8 @@ tests:
 - {"name":"test:mirror-refetch-does-not-move-imported-branch-back","covers":["D-190"]}
 - {"name":"test:mirror-refetch-keeps-imported-branch","covers":["D-190"]}
 - {"name":"test:mirror-update-wait-ends-with-context","covers":["D-190"]}
+- {"name":"test:missing-test-in-active-decision-is-error","covers":["D-303"]}
+- {"name":"test:missing-tests-baseline-allows-only-listed","covers":["D-303"]}
 - {"name":"test:module-deps","covers":["C-04","C-10","D-002","D-027","D-030","D-041","D-064","D-075","D-078","D-093","D-099","D-169","forge:FG-1","forge:FG-6"]}
 - {"name":"test:modules-packages-exist-or-planned","covers":["modules:MD-15"]}
 - {"name":"test:nightly-flaky-rerun","covers":["D-008"]}
@@ -458,9 +450,6 @@ tests:
 - {"name":"test:priority-aging-raises-p2-p3-up-to-p1","covers":["D-187"]}
 - {"name":"test:privacy-repeat-restated-to-coder","covers":["D-160"]}
 - {"name":"test:privguard-binary-rejected","covers":["privguard:P3"]}
-- {"name":"test:privguard-checksum-does-not-hide-other-match","covers":["D-160"]}
-- {"name":"test:privguard-checksum-key-limits","covers":["D-160"]}
-- {"name":"test:privguard-checksum-key-passes","covers":["D-160"]}
 - {"name":"test:privguard-commit-metadata","covers":["privguard:P4"]}
 - {"name":"test:privguard-embedded-rules-load","covers":["D-287"]}
 - {"name":"test:privguard-generic-key-advisory-only","covers":["D-287"]}
@@ -483,7 +472,6 @@ tests:
 - {"name":"test:quota-daily-pacing","covers":["D-051"]}
 - {"name":"test:quota-fallback-default","covers":["D-173"]}
 - {"name":"test:quota-scarce-and-share-defaults","covers":["D-210","D-211"]}
-- {"name":"test:quota-scarce-lets-only-p0-p1-start","covers":["D-210"]}
 - {"name":"test:real-session-failures-are-classified","covers":["D-200"]}
 - {"name":"test:reconcile-dropped-cleanup","covers":["state-machine:state-machine"]}
 - {"name":"test:reconcile-merged-session-cleanup","covers":["D-179","state-machine:state-machine"]}
@@ -516,13 +504,9 @@ tests:
 - {"name":"test:req-after-concurrent-add-and-remove-keep-both","covers":["D-188"]}
 - {"name":"test:req-after-concurrent-add-keeps-graph-acyclic","covers":["D-188"]}
 - {"name":"test:req-after-draft-validation","covers":["D-188"]}
-- {"name":"test:req-after-dropped-prereq-asks-once","covers":["D-188"]}
 - {"name":"test:req-after-inbox-order-and-cycles","covers":["D-188"]}
-- {"name":"test:req-after-prereq-inherits-waiter-priority","covers":["D-188"]}
-- {"name":"test:req-after-rm-releases-wait","covers":["D-188"]}
 - {"name":"test:req-after-start-from-latest-main","covers":["D-188","D-262"]}
 - {"name":"test:req-after-status-lists-prerequisites","covers":["D-188"]}
-- {"name":"test:req-after-two-dropped-prereqs-asked-each","covers":["D-188"]}
 - {"name":"test:req-after-until-deployed-refused","covers":["D-188"]}
 - {"name":"test:req-priority-command-changes-stored-priority","covers":["D-187"]}
 - {"name":"test:req-priority-refuses-finished-requirement","covers":["D-187"]}
@@ -544,6 +528,8 @@ tests:
 - {"name":"test:result-text-cut-to-limit","covers":["D-107"]}
 - {"name":"test:resume-lost-ignores-tool-output","covers":["D-233"]}
 - {"name":"test:resumed-fix-step-shows-merge-instruction","covers":["D-197"]}
+- {"name":"test:retired-test-needs-no-code","covers":["D-303"]}
+- {"name":"test:retires-tests-target-must-exist-earlier","covers":["D-303"]}
 - {"name":"test:retry-context-carries-prior-notes","covers":["protocol-run:PF-CTX"]}
 - {"name":"test:retry-marker-planted-by-session-is-ignored","covers":["D-178"]}
 - {"name":"test:retry-model-escalation","covers":["D-044","D-053","D-220"]}
@@ -628,6 +614,7 @@ tests:
 - {"name":"test:size-limits-honour-overrides","covers":["D-181","D-236"]}
 - {"name":"test:size-limits-rejects-invalid-overrides","covers":["D-181","D-297"]}
 - {"name":"test:skills-injected-by-role","covers":["D-059"]}
+- {"name":"test:spec-tests-in-code","covers":["D-303"]}
 - {"name":"test:spec-validate-requirement","covers":["D-003","D-070"]}
 - {"name":"test:squash-merge-back-repair-head","covers":["D-293"]}
 - {"name":"test:stage-insert-keeps-row-ids","covers":["D-246"]}
@@ -663,7 +650,6 @@ tests:
 - {"name":"test:submit-skill-examples-valid","covers":["skills:skills"]}
 - {"name":"test:systemic-failure-notified-once","covers":["D-141"]}
 - {"name":"test:systemic-notice-names-real-conflict","covers":["D-197"]}
-- {"name":"test:target-branch-conflict-parent-is-target","covers":["D-205"]}
 - {"name":"test:target-branch-starts-and-opens-pr-on-target","covers":["D-205"]}
 - {"name":"test:telegram-ask-compact","covers":["D-134"]}
 - {"name":"test:telegram-callback-data-limit","covers":["D-199"]}
@@ -674,6 +660,7 @@ tests:
 - {"name":"test:telegram-permanent-failure-is-logged-once","covers":["D-199"]}
 - {"name":"test:telegram-resumes-after-delivered-parts","covers":["D-199"]}
 - {"name":"test:telegram-sends-are-paced","covers":["D-199"]}
+- {"name":"test:testtrace-honours-retires-and-baseline","covers":["D-303"]}
 - {"name":"test:tick-error-notified-once","covers":["D-151"]}
 - {"name":"test:tracking-only-req-done-from-trailer","covers":["D-124","D-125"]}
 - {"name":"test:turns-cache-write-attribution","covers":["D-166"]}
@@ -724,25 +711,6 @@ not_testable_or_v2:
   等既有测试保证)'
 - 'D-270 (none: 本条删除救援角色并退役测试名；由 tools/testtrace.rb 生成 spec/tests.yaml 时生效)'
 not_in_code:
-- test:author-result-doc-has-test-plan
-- test:author-result-example-passes-validator
-- test:blueprint-repair-round-one-resumes
-- test:blueprint-resume-needs-same-model
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
-- test:github-merge-pr-state-changed-by-human
-- test:github-merged-by-person-other-head
-- test:github-pr-merged-by-person-while-waiting-for-ci
-- test:hung-handler-times-out
-- test:merge-conflict-coder-solves-and-merges
-- test:merge-conflict-coder-without-commit-escalates
 - test:nightly-flaky-rerun
-- test:privguard-checksum-does-not-hide-other-match
-- test:privguard-checksum-key-limits
-- test:privguard-checksum-key-passes
-- test:quota-scarce-lets-only-p0-p1-start
-- test:req-after-dropped-prereq-asks-once
-- test:req-after-prereq-inherits-waiter-priority
-- test:req-after-rm-releases-wait
-- test:req-after-two-dropped-prereqs-asked-each
-- test:target-branch-conflict-parent-is-target

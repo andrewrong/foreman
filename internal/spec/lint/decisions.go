@@ -23,6 +23,7 @@ func decisionKeys() map[string]bool {
 		"id": true, "date": true, "statement": true, "rationale": true,
 		"params": true, "enforced_by": true, "status": true, "coverage": true,
 		"supersedes": true, "amends": true, "resolves": true,
+		"retires_tests": true, // D-303: not a link, only test ids
 	}
 }
 
@@ -102,6 +103,7 @@ func checkDecisions(files []specFile) []Finding {
 			out = append(out, Finding{"F7", decisionsFile, id, "superseded entry must be targeted by exactly one supersedes"})
 		}
 	}
+	out = append(out, checkRetires(decs)...)
 	return append(out, checkAmends(decs, byID)...)
 }
 
