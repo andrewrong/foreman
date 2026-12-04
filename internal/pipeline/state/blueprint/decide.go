@@ -86,6 +86,8 @@ func counterOf(state, event string) string {
 		return "env_blocks"
 	case "access_request":
 		return "access_requests"
+	case "ci_fail": // D-304: only the at-cap rows that may grant the one extra round carry a counter guard
+		return "ci_extra_round"
 	case "ci_progress":
 		if state == Merging {
 			return "merge_waits"
@@ -118,6 +120,9 @@ func guardValue(dim string, m Machine, ev Event) string {
 		return pick(m.Turns+max(ev.Turns, 0) >= m.TurnCeiling, "at_ceiling", "below_ceiling")
 	case "counter":
 		name := counterOf(m.State, ev.Name)
+		if name == "ci_extra_round" && m.PostHandoff { // D-223 4: after the owner's continue nothing is repaired automatically
+			return "at_cap"
+		}
 		return pick(m.Counters[name] >= Cap(name), "at_cap", "below")
 	case "reason":
 		return m.Reason
@@ -271,8 +276,12 @@ func applyEffect(n *Machine, old Machine, ev Event, e string) error {
 	switch {
 	case strings.HasPrefix(e, "inc:"):
 		name := strings.TrimPrefix(e, "inc:")
-		if name == "repair_rounds" {
-			n.RepairRounds++
+		if name == "repair_rounds" || name == "ci_extra_round" {
+			if name == "repair_rounds" {
+				n.RepairRounds++
+			} else { // D-304: the extra CI round has its own counter, the general budget stays at its cap
+				n.Counters[name]++
+			}
 			n.RepairKind = ev.Name
 			if ev.Signature != "" {
 				n.Signatures = append(n.Signatures, ev.Signature)

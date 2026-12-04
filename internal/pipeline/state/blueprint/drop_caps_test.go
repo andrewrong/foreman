@@ -24,8 +24,8 @@ func TestBlueprintCapsReachExit(t *testing.T) {
 	d := loadSpec(t)
 	// Every capped event stops at an owner hold once its counter is at the cap.
 	for _, c := range allCombos(d) {
-		if c.Guard["counter"] != "at_cap" || c.Want == nil {
-			continue
+		if c.Guard["counter"] != "at_cap" || c.Want == nil || c.Want.Guard["counter"] != "at_cap" {
+			continue // a row that does not test the counter (B61: ci_fail with rounds below) is no cap exit
 		}
 		m, ev := scenario(c.State, c.Event, c.Guard)
 		out, err := Decide(m, ev)

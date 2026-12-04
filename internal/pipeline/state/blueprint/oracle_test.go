@@ -95,6 +95,8 @@ func counterName(state, event string) string {
 		return "access_requests"
 	case "base_moved":
 		return "base_moves"
+	case "ci_fail":
+		return "ci_extra_round" // D-304
 	case "ci_progress":
 		if state == Merging {
 			return "merge_waits"
