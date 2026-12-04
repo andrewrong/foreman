@@ -164,6 +164,8 @@ func (k *Keeper) after(ctx context.Context, rs []Result, m map[string]*services.
 	for _, r := range rs {
 		s := m[r.Service]
 		switch {
+		case r.Result == ResultDraining:
+			// the switch waits for the drain in Dep.parked; its status line stays until it is done (D-292)
 		case r.Retry:
 			if k.pend == nil {
 				k.pend = map[string]*pending{}

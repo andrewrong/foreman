@@ -18,30 +18,21 @@ func TestRestartDrainsThenRestartsSameVersion(t *testing.T) {
 	k, owner := newKeeper(r, s)
 	builds := r.builds()
 	pid0, _ := r.sup.Running(s.Name)
-	var pidWhileWaiting []int
-	var polls int
-	r.dep.Wait = func(context.Context, time.Duration) error {
-		polls++
-		pid, _ := r.sup.Running(s.Name)
-		pidWhileWaiting = append(pidWhileWaiting, pid)
-		if polls == 2 {
-			svc.set(func(f *fakeSvc) { f.ready = true })
-		}
-		return nil
-	}
 	if err := Enqueue(r.home, Request{Service: s.Name, Manual: true, Restart: true}); err != nil {
 		t.Fatal(err)
 	}
+	// Two polls while the service is busy: it stays draining, the process stays.
+	for range 2 {
+		if err := k.Poll(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if pid, _ := r.sup.Running(s.Name); pid != pid0 || !r.dep.Draining(s.Name) {
+			t.Fatalf("process replaced (pid %d, was %d) or restart gone (%v) while the service was still draining", pid, pid0, r.dep.Draining(s.Name))
+		}
+	}
+	svc.set(func(f *fakeSvc) { f.ready = true })
 	if err := k.Poll(context.Background()); err != nil {
 		t.Fatal(err)
-	}
-	if len(pidWhileWaiting) < 2 {
-		t.Fatalf("keeper did not wait for the drain: %d polls", len(pidWhileWaiting))
-	}
-	for _, p := range pidWhileWaiting[:2] {
-		if p != pid0 {
-			t.Fatalf("process replaced while the service was still draining (pid %d, was %d)", p, pid0)
-		}
 	}
 	if pid, up := r.sup.Running(s.Name); !up || pid == pid0 {
 		t.Fatalf("service not restarted (up %v, pid %d, was %d)", up, pid, pid0)
@@ -69,7 +60,7 @@ func TestRestartSwitchesAtDrainDeadline(t *testing.T) {
 	r, s, svc, _ := drainRig(t)
 	pid0, _ := r.sup.Running(s.Name)
 	r.dep.Wait = func(_ context.Context, d time.Duration) error { r.clk.Advance(d); return nil }
-	res := r.dep.Restart(context.Background(), s)
+	res := r.restart(context.Background(), s)
 	if res.Result != ResultOK {
 		t.Fatalf("result %+v", res)
 	}
@@ -84,7 +75,7 @@ func TestRestartSwitchesAtDrainDeadline(t *testing.T) {
 	}
 
 	svc.set(func(f *fakeSvc) { f.ready, f.healthCode, f.resumes = true, http.StatusServiceUnavailable, 0 })
-	res = r.dep.Restart(context.Background(), s)
+	res = r.restart(context.Background(), s)
 	if res.Result != ResultFailed || !strings.Contains(r.notices(), "健康检查未通过") {
 		t.Fatalf("unhealthy restart: %+v notices %q", res, r.notices())
 	}

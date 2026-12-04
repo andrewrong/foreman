@@ -67,6 +67,7 @@ type Deployer struct {
 	// names the action for the owner's notice. Both under mu.
 	busyWaits map[string]*busyWait
 	busyWhat  string
+	parked    map[string]*drainJob // service -> its switch waiting for a drain (drainpark.go)
 }
 
 // Result is the outcome for one service.
@@ -134,14 +135,15 @@ func (d *Deployer) Deploy(ctx context.Context, svcs []*services.Service, sha str
 		start := d.Clock.Now()
 		d.busyWhat = "部署 " + short(sha)
 		r := d.one(ctx, s, sha, manual)
-		if !r.Retry {
+		parked := r.Result == ResultDraining // Advance records and clears it when the switch is done
+		if !r.Retry && !parked {
 			delete(d.busyWaits, s.Name) // the wait ended with this deploy; a deferred one keeps counting
 		}
 		out = append(out, r)
-		if r.Result != ResultSkipped {
+		if r.Result != ResultSkipped && !parked {
 			record(s, r, start, d.Clock.Now())
 		}
-		if !r.Retry {
+		if !r.Retry && !parked {
 			clearPending(s) // the wait is over now, not when the whole batch is: status must not show a live deploy as waiting
 		}
 	}
@@ -173,6 +175,10 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 	}
 	if why := d.skipReason(s, manual); why != "" {
 		res.Result, res.Detail = ResultSkipped, why
+		return res
+	}
+	if d.parked[s.Name] != nil { // a switch is already waiting for this service's drain (D-292)
+		res.Result, res.Detail = ResultSkipped, "上一次部署或重启仍在等服务排空"
 		return res
 	}
 	// The owner's own command waits for an idle service; an automatic deploy defers instead.
@@ -221,17 +227,22 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 			d.resume(ctx, s)
 		}
 	}()
-	if err := d.finalWait(ctx, s, &drained, manual); err != nil {
+	job, err := d.finalWait(ctx, s, &drained, manual)
+	if err != nil {
 		return fail("%v", err)
 	}
-	if err := d.beforeSwitch(ctx, s, res.From, sha); err != nil {
-		r := fail("%v", err)
-		// The owner's deploy that the migration stopped is asked again, not forgotten.
-		var me *migrationError
-		r.Hold = manual && errors.As(err, &me)
-		return r
+	if job != nil { // the service is draining but not ready: the switch goes on in a later poll (D-292)
+		drained = false // finish resumes it
+		at := res       // the named result is overwritten by the return below
+		job.finish = func(ctx context.Context) Result {
+			defer d.resume(ctx, s)
+			return d.afterDrain(ctx, s, at, sha, manual)
+		}
+		pr := d.park(job)
+		pr.From, pr.To = res.From, sha
+		return pr
 	}
-	return d.switchTo(ctx, s, res, sha)
+	return d.afterDrain(ctx, s, res, sha, manual)
 }
 
 // idleIfManual makes the owner's own deploy wait for an idle service.

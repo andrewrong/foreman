@@ -50,49 +50,63 @@ func (d *Deployer) idleBefore(ctx context.Context, s *services.Service) error {
 	return d.waitIdle(ctx, s)
 }
 
-// finalWait waits right before the switch. A service with a lifecycle is
-// drained and keeper polls it until it reports ready (drained is set once
-// drain was sent, so the caller resumes); others are asked by busy_check.
-func (d *Deployer) finalWait(ctx context.Context, s *services.Service, drained *bool, manual bool) error {
+// finalWait is the wait right before the switch. A service with a lifecycle is
+// drained: keeper sends drain and asks once whether it is ready; when it is
+// not, the returned drainJob is for the caller to park (D-292) and Advance
+// asks again on each poll, so the keeper loop is never held. drained is set
+// once drain was sent, so the caller resumes. Others are asked by busy_check.
+func (d *Deployer) finalWait(ctx context.Context, s *services.Service, drained *bool, manual bool) (*drainJob, error) {
 	if s.Lifecycle == "" {
 		if !manual {
-			return nil // busyDefer just asked; an automatic deploy never blocks the keeper loop
+			return nil, nil // busyDefer just asked; an automatic deploy never blocks the keeper loop
 		}
-		return d.waitIdle(ctx, s)
+		return nil, d.waitIdle(ctx, s)
 	}
-	dl := d.Clock.Now().Add(DrainMax)
+	now := d.Clock.Now()
+	job := &drainJob{s: s, manual: manual, what: d.busyWhat, start: now, deadline: now.Add(DrainMax)}
+	*drained = true
+	if err := d.sendDrain(ctx, s); err != nil && !d.up(s) {
+		return nil, nil // nothing runs, nothing to drain
+	}
+	if d.drainReady(ctx, job) {
+		return nil, nil
+	}
+	return job, nil
+}
+
+// sendDrain asks s to drain and to hold it for DrainMax plus a slack: the
+// service lifts the drain itself if keeper never comes back.
+func (d *Deployer) sendDrain(ctx context.Context, s *services.Service) error {
 	ttl := int((DrainMax + drainSlack) / time.Second)
-	drain := func() error {
-		*drained = true
-		return lifecycleDo(ctx, s, http.MethodPost, "/drain", map[string]int{"ttl_seconds": ttl}, nil)
+	return lifecycleDo(ctx, s, http.MethodPost, "/drain", map[string]int{"ttl_seconds": ttl}, nil)
+}
+
+// drainReady asks once whether job's service may be replaced now: it says so,
+// it is not running, or the deadline has passed (D-255: never give up the
+// switch; a stopped Run is picked up again by the new version). A service that
+// lost the drain (it restarted) is asked again, never taken for ready.
+func (d *Deployer) drainReady(ctx context.Context, job *drainJob) bool {
+	s := job.s
+	var st DrainState
+	err := lifecycleDo(ctx, s, http.MethodGet, "/drain", nil, &st)
+	switch {
+	case err != nil && !d.up(s):
+		return true
+	case err == nil && st.Draining && st.Ready:
+		return true
+	case err == nil && !st.Draining:
+		_ = d.sendDrain(ctx, s)
 	}
-	if err := drain(); err != nil && !d.up(s) {
-		return nil // nothing runs, nothing to drain
+	if !d.Clock.Now().Before(job.deadline) {
+		d.notify("服务 %s 排空超过 %s 仍有任务未结束，强制切换到新版本；被中断的任务由新版本接手", s.Name, DrainMax)
+		return true
 	}
-	for {
-		var st DrainState
-		err := lifecycleDo(ctx, s, http.MethodGet, "/drain", nil, &st)
-		switch {
-		case err != nil && !d.up(s):
-			return nil
-		case err == nil && st.Draining && st.Ready:
-			return nil
-		case err == nil && !st.Draining:
-			_ = drain() // the service lost the drain (it restarted): ask again, never take it for ready
-		}
-		if !d.Clock.Now().Before(dl) { // D-255: never give up the switch; a stopped Run is picked up again by the new version
-			d.notify("服务 %s 排空超过 %s 仍有任务未结束，强制切换到新版本；被中断的任务由新版本接手", s.Name, DrainMax)
-			return nil
-		}
-		why := "等服务排空"
-		if len(st.WaitingOn) > 0 {
-			why += "：" + strings.Join(st.WaitingOn, "、")
-		}
-		d.showWait(s, why, manual)
-		if err := d.wait(ctx, BusyEvery); err != nil {
-			return err
-		}
+	why := "等服务排空"
+	if len(st.WaitingOn) > 0 {
+		why += "：" + strings.Join(st.WaitingOn, "、")
 	}
+	d.showWait(s, why, job.manual)
+	return false
 }
 
 // resume tells s to start working normally again. It runs after every deploy
