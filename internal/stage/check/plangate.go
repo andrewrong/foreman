@@ -116,8 +116,8 @@ func onlyTests(head string, files []string) (model.Event, bool) {
 	return model.Event{}, false
 }
 
-// redForRightReason: a named failing test, or the compiler's words for code
-// that does not exist yet.
+// redForRightReason: a named failing test, the compiler's words for code that
+// does not exist yet, or what pytest prints for either (D-285).
 func redForRightReason(ev model.Event) bool {
 	if len(ev.FailingTests) > 0 {
 		return true
@@ -127,7 +127,7 @@ func redForRightReason(ev model.Event) bool {
 			return true
 		}
 	}
-	return false
+	return pytestRed(ev.LogTail)
 }
 
 func runLog(runDir string) string {

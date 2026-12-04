@@ -1801,3 +1801,9 @@ decisions:
     enforced_by: "test:blueprint-raise-above-spent"
     status: active
     # end D-283
+  - id: D-285
+    date: 2026-12-04
+    statement: "（dev 会话定；事因：optdesk（Python，uv + pytest）的 R-optdesk-85、R-optdesk-87 在 test_planning 被判“fails, but not for the right reason”：计划门的“正确原因”判定只认 Go 的信号（FailingTests 来自 --- FAIL: 行、undefined:、has no field or method），pytest 输出两者都没有，每次合法的红都被拒）D-285 扩展 D-247 的“正确原因”判定（D-247 本身是 amends 条目，F8 不允许再 amends，故只在文本里引用）：Go 的判定不变，另认 pytest 的输出。① 认作正确原因：短摘要里的 FAILED <路径>::<测试名> 行（断言失败或测试体内任何失败）；ImportError、ModuleNotFoundError、AttributeError、NameError 命名了缺失的符号，不论出现在 ERROR <路径> - 收集错误行、FAILED 行的原因，还是回溯的 E 行。② 仍然拒绝：SyntaxError、IndentationError、TabError（出现在日志任何位置，含与 FAILED 并存时）；uv 自身的错误（以 error: 开头的行）、command not found、缺 pytest 本身（No module named 'pytest'）；fixture 错误（ERROR <路径>::<测试名>，无 FAILED 行）；零用例收集（无任何 FAILED 或符号错误行）。③ 实现为 internal/stage/check 内的小型解析（正则，表驱动测试用真实 pytest 输出样本），不引入依赖。④ 未覆盖：真实 uv + pytest 环境；-p no:terminal 等关闭短摘要的自定义命令（日志里没有 FAILED 行则仍按拒绝处理）。"
+    enforced_by: "test:plan-gate-pytest-red"
+    status: active
+    # end D-285

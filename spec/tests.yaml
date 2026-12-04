@@ -445,6 +445,7 @@ tests:
 - {"name":"test:plan-gate-falls-back-to-l0","covers":["D-247"]}
 - {"name":"test:plan-gate-is-test-file","covers":["D-247"]}
 - {"name":"test:plan-gate-only-test-files","covers":["D-247"]}
+- {"name":"test:plan-gate-pytest-red","covers":["D-285"]}
 - {"name":"test:plan-gate-rejects-passing-tests","covers":["D-247"]}
 - {"name":"test:plan-gate-wrong-reason","covers":["D-247"]}
 - {"name":"test:plan-infra-retry-starts-fresh-author","covers":["D-278"]}
