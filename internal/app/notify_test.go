@@ -253,7 +253,7 @@ func TestNotifyQuietHoursQueue(t *testing.T) {
 	}
 	openAsk(t, a, "R1")
 	err = a.Stores.Work.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('notify', 'R1', 'R1', 'parked', 't')`)
+		_, err := tx.Exec(`INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('remind', 'R1', 'R1', 'parked', 't')`)
 		return err
 	})
 	if err != nil {

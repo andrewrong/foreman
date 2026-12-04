@@ -37,24 +37,25 @@ const timeLayout = "2006-01-02T15:04:05.000000000Z07:00"
 // Status is what `foreman status` shows. Times are absolute; ages are
 // computed from Now when rendering.
 type Status struct {
-	Now           time.Time  `json:"now"`
-	Daemon        string     `json:"daemon"`
-	HeartbeatAt   time.Time  `json:"heartbeat_at"` // zero: no heartbeat file
-	StartupKnown  bool       `json:"startup_known"`
-	Startup       []string   `json:"startup,omitempty"`
-	Breaker       string     `json:"breaker,omitempty"`    // why the global circuit breaker is open (D-110 1); empty when closed
-	Drain         *DrainInfo `json:"drain,omitempty"`      // set while keeper has the daemon draining for a deploy (D-140)
-	Config        []string   `json:"config,omitempty"`     // revision in force, refused edit, restart-pending files (D-161)
-	Health        []string   `json:"health,omitempty"`     // lines of unhealthy projects (D-104)
-	Issues        []string   `json:"issues,omitempty"`     // open foreman issues (D-105 1)
-	Onboarding    []string   `json:"onboarding,omitempty"` // failed or unconfirmed privacy onboarding items (D-127)
-	Requirements  []Req      `json:"requirements"`
-	Sessions      []Session  `json:"sessions"`
-	Waiting       []Wait     `json:"waiting"`
-	Cost          Cost       `json:"cost"`
-	L0Waivers     int        `json:"l0_waivers,omitempty"`     // coder results that waived the L0 script in the last 24 hours (D-224)
-	Resources     *Resources `json:"resources,omitempty"`      // nil: the daemon is not serving it
-	DBUnavailable string     `json:"db_unavailable,omitempty"` // why the database could not be read
+	Now           time.Time   `json:"now"`
+	Daemon        string      `json:"daemon"`
+	HeartbeatAt   time.Time   `json:"heartbeat_at"` // zero: no heartbeat file
+	StartupKnown  bool        `json:"startup_known"`
+	Startup       []string    `json:"startup,omitempty"`
+	Breaker       string      `json:"breaker,omitempty"`    // why the global circuit breaker is open (D-110 1); empty when closed
+	Drain         *DrainInfo  `json:"drain,omitempty"`      // set while keeper has the daemon draining for a deploy (D-140)
+	Config        []string    `json:"config,omitempty"`     // revision in force, refused edit, restart-pending files (D-161)
+	Health        []string    `json:"health,omitempty"`     // lines of unhealthy projects (D-104)
+	Issues        []string    `json:"issues,omitempty"`     // open foreman issues (D-105 1)
+	Onboarding    []string    `json:"onboarding,omitempty"` // failed or unconfirmed privacy onboarding items (D-127)
+	Requirements  []Req       `json:"requirements"`
+	Sessions      []Session   `json:"sessions"`
+	Waiting       []Wait      `json:"waiting"`
+	Cost          Cost        `json:"cost"`
+	Rejections    []Rejection `json:"rejections,omitempty"`     // inbox drafts rejected in the last 24 hours, newest first (D-290)
+	L0Waivers     int         `json:"l0_waivers,omitempty"`     // coder results that waived the L0 script in the last 24 hours (D-224)
+	Resources     *Resources  `json:"resources,omitempty"`      // nil: the daemon is not serving it
+	DBUnavailable string      `json:"db_unavailable,omitempty"` // why the database could not be read
 }
 
 // Req is one active requirement.
@@ -168,11 +169,46 @@ func Collect(ctx context.Context, work *sqlite.DB, now time.Time, loc *time.Loca
 		if err != nil {
 			return err
 		}
+		if st.Rejections, err = loadRejections(ctx, tx, now); err != nil {
+			return err
+		}
 		// Best effort: a database older than the table has none to count.
 		_ = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM l0_waivers WHERE at >= ?`, now.Add(-24*time.Hour).UTC().Format(timeLayout)).Scan(&st.L0Waivers)
 		return nil
 	})
 	return st, err
+}
+
+// Rejection is an inbox draft that was rejected. Telegram is not told (D-290),
+// so status is where the development session finds it.
+type Rejection struct {
+	At      time.Time `json:"at"`
+	Subject string    `json:"subject"` // the draft's file name
+	Message string    `json:"message"` // first line of the recorded notice
+}
+
+// loadRejections reads the intake_rejected notices of the last 24 hours from
+// notify_queue, newest first, whether or not they were ever sent.
+func loadRejections(ctx context.Context, tx *sql.Tx, now time.Time) ([]Rejection, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT subject, message, created_at FROM notify_queue
+		WHERE kind = 'intake_rejected' AND created_at >= ? ORDER BY created_at DESC, id DESC`,
+		now.Add(-24*time.Hour).UTC().Format(timeLayout))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Rejection
+	for rows.Next() {
+		var r Rejection
+		var msg, at string
+		if err := rows.Scan(&r.Subject, &msg, &at); err != nil {
+			return nil, err
+		}
+		r.Message, _, _ = strings.Cut(msg, "\n")
+		r.At, _ = time.Parse(timeLayout, at)
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 // PhaseTracking is the phase shown for a requirement of a tracking-only
