@@ -18,18 +18,25 @@ import (
 // test:blueprint-plan-stage-runs-author (D-247): a requirement whose plan is
 // pending runs the author first, in its own session; the program checks the
 // head (only tests, red for the right reason) and only then does the coder run.
+// An author cut off by its turn cap is resumed in the same session (D-278: the
+// scripted harness fails a run that is not a real resume) and it costs a plan
+// round, not a bad result.
 func TestBlueprintPlanStageRunsAuthor(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
-	q.Push(api.RoleAuthor, AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst}))
+	q.Push(api.RoleAuthor, outOfTurns(60))
+	q.Push(api.RoleAuthor, resumed(AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst})))
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo}))
-	_, a, clk, _ := worldWith(t, q, 0)
+	_, a, clk, _ := worldWith(t, q, 50)
 	insertBlueprintReq(t, a)
 	driveBlueprint(t, a, clk, 200, "done")
 	var roles string
 	Query(t, a, `SELECT group_concat(role, ' ') FROM (SELECT role FROM runs WHERE req_id = 'R-m1' AND status = 'ended' AND step_id IS NULL ORDER BY length(id), id)`, &roles)
-	if !strings.HasPrefix(roles, "author coder check") {
-		t.Errorf("ended runs %q, want the author before the coder", roles)
+	if !strings.HasPrefix(roles, "author author coder check") {
+		t.Errorf("ended runs %q, want the author (cut off, then resumed) before the coder", roles)
+	}
+	if got := bpField(t, a, "$.author_session"); got != "R-m1-a1" {
+		t.Errorf("author session %q after max turns, want the same R-m1-a1", got)
 	}
 	if got := bpField(t, a, "$.plan"); got != "done" {
 		t.Errorf("plan = %q after the stage, want done", got)
@@ -79,12 +86,14 @@ func TestBlueprintPlanFeedbackSameSession(t *testing.T) {
 	fix.Actions = append([]scripted.Action{{Git: []string{"rm", "-q", "-f", "notes.md"}}}, fix.Actions...)
 	fix.NeedFresh = true // D-278: a retry is a new session, the gate finding is in its brief
 	q.Push(api.RoleAuthor, fix)
-	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo}))
 	f, a, clk, _ := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)
 	contexts := map[string]string{}
-	driveBlueprint(t, a, clk, 200, "done", collectContexts(f, contexts))
+	driveBlueprint(t, a, clk, 200, "coding", collectContexts(f, contexts))
 
+	if got := bpField(t, a, "$.author_session"); got != "R-m1-a2" {
+		t.Errorf("author session %q after one retry, want the new R-m1-a2 (D-278)", got)
+	}
 	var second string
 	Query(t, a, `SELECT id FROM runs WHERE req_id = 'R-m1' AND role = 'author' ORDER BY length(id) DESC, id DESC LIMIT 1`, &second)
 	prev := Sections(contexts[second])["Previous failure"]
@@ -138,7 +147,6 @@ func TestBlueprintPlanRetryReentersPlan(t *testing.T) {
 	fix.Actions = append([]scripted.Action{{Git: []string{"rm", "-q", "-f", "sum.go"}}}, fix.Actions...)
 	fix.NeedFresh = true
 	q.Push(api.RoleAuthor, fix)
-	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo}))
 	_, a, clk, _ := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)
 	driveBlueprint(t, a, clk, 200, "handed_off")
@@ -157,7 +165,7 @@ func TestBlueprintPlanRetryReentersPlan(t *testing.T) {
 	if got := bpField(t, a, "$.next_session"); got != "plan" {
 		t.Errorf("next_session %q after the retry, want plan", got)
 	}
-	driveBlueprint(t, a, clk, 200, "done")
+	driveBlueprint(t, a, clk, 200, "coding") // the plan passed the gate; the coder is next
 	if q.Launches(api.RoleAuthor) != 4 {
 		t.Errorf("%d author launches, want 4 (the retry re-entered the plan stage)", q.Launches(api.RoleAuthor))
 	}
@@ -173,10 +181,9 @@ func TestBlueprintAuthorRunRecordsUsage(t *testing.T) {
 	author := AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst})
 	author.Actions[len(author.Actions)-1] = scripted.Action{Finish: &scripted.Finish{Turns: 2, Input: 123, Output: 45, CostUSD: 0.75, Text: "done"}}
 	q.Push(api.RoleAuthor, author)
-	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo}))
 	_, a, clk, _ := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)
-	driveBlueprint(t, a, clk, 200, "done")
+	driveBlueprint(t, a, clk, 200, "coding") // the author is done once the plan gate passed
 	var in, out int64
 	var cost float64
 	Query(t, a, `SELECT COALESCE(json_extract(usage, '$.input_tokens'), -1), COALESCE(json_extract(usage, '$.output_tokens'), -1), COALESCE(json_extract(usage, '$.cost_usd'), -1)
@@ -199,7 +206,6 @@ func TestBlueprintAuthorContextHasTestCommandAndRules(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
 	q.Push(api.RoleAuthor, AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst}))
-	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo}))
 	f := NewFixture(t)
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
 	_, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
@@ -213,7 +219,7 @@ func TestBlueprintAuthorContextHasTestCommandAndRules(t *testing.T) {
 	t.Cleanup(func() { a.Close() })
 	insertBlueprintReq(t, a)
 	contexts := map[string]string{}
-	driveBlueprint(t, a, clk, 200, "done", collectContexts(f, contexts))
+	driveBlueprint(t, a, clk, 200, "coding", collectContexts(f, contexts))
 
 	var author string
 	Query(t, a, `SELECT id FROM runs WHERE req_id = 'R-m1' AND role = 'author' ORDER BY length(id), id LIMIT 1`, &author)
@@ -223,57 +229,5 @@ func TestBlueprintAuthorContextHasTestCommandAndRules(t *testing.T) {
 	}
 	if got := secs["Project rules — read before creating packages or adding imports"]; !strings.Contains(got, "module ") {
 		t.Errorf("author's project rules lack the context file:\n%s", got)
-	}
-}
-
-// test:blueprint-plan-fail-retry-fresh-session (D-278): a head the gate refuses
-// starts a NEW author session (the scripted harness fails a run that resumes
-// when it needs a fresh one); the gate's words are in the new session's brief,
-// and the author's session id changes with every start.
-func TestBlueprintPlanFailRetryFreshSession(t *testing.T) {
-	t.Parallel()
-	q := NewScriptQueue(t)
-	q.Push(api.RoleAuthor, AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst, "notes.md": "stray\n"}))
-	fix := AuthorCommits("remove the stray file", nil)
-	fix.Actions = append([]scripted.Action{{Git: []string{"rm", "-q", "-f", "notes.md"}}}, fix.Actions...)
-	fix.NeedFresh = true
-	q.Push(api.RoleAuthor, fix)
-	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo}))
-	f, a, clk, _ := worldWith(t, q, 0)
-	insertBlueprintReq(t, a)
-	contexts := map[string]string{}
-	driveBlueprint(t, a, clk, 200, "done", collectContexts(f, contexts))
-
-	if got := bpField(t, a, "$.author_session"); got != "R-m1-a2" {
-		t.Errorf("author session %q after one retry, want the new R-m1-a2", got)
-	}
-	var second string
-	Query(t, a, `SELECT id FROM runs WHERE req_id = 'R-m1' AND role = 'author' ORDER BY length(id) DESC, id DESC LIMIT 1`, &second)
-	prev := Sections(contexts[second])["Previous failure"]
-	for _, want := range []string{"only test files", "notes.md"} {
-		if !strings.Contains(prev, want) {
-			t.Errorf("fresh author's Previous failure lacks %q:\n%s", want, prev)
-		}
-	}
-}
-
-// test:blueprint-plan-max-turns-resumes-author (D-278): an author that ran out
-// of turns without a result is continued in the same session (the scripted
-// harness fails a run that is not a real resume), and it costs a plan round,
-// not a bad result.
-func TestBlueprintPlanMaxTurnsResumesAuthor(t *testing.T) {
-	t.Parallel()
-	q := NewScriptQueue(t)
-	q.Push(api.RoleAuthor, outOfTurns(60))
-	q.Push(api.RoleAuthor, resumed(AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst})))
-	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo}))
-	_, a, clk, _ := worldWith(t, q, 50)
-	insertBlueprintReq(t, a)
-	driveBlueprint(t, a, clk, 200, "done")
-	if got := bpField(t, a, "$.author_session"); got != "R-m1-a1" {
-		t.Errorf("author session %q, want the same R-m1-a1 after max turns", got)
-	}
-	if q.Launches(api.RoleAuthor) != 2 {
-		t.Errorf("%d author launches, want 2", q.Launches(api.RoleAuthor))
 	}
 }

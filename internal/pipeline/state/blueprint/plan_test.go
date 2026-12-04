@@ -206,3 +206,20 @@ func TestPlanFreshRetryNeedsNewSession(t *testing.T) {
 		}
 	}
 }
+
+// test:plan-max-turns-then-fail-starts-fresh-author (D-278): the continue
+// marker of a max_turns author does not leak: entering test_planning clears it,
+// so a plan_fail after the resumed run starts a new session.
+func TestPlanMaxTurnsThenFailStartsFreshAuthor(t *testing.T) {
+	t.Parallel()
+	m := mustDecide(t, planned(), dispatchEv("R-1-a1")).Machine
+	m = mustDecide(t, m, Event{Name: "plan_max_turns"}).Machine
+	m = mustDecide(t, m, dispatchEv("R-1-a2")).Machine
+	if m.NextSession != "" {
+		t.Fatalf("next_session %q after the continue dispatch, want cleared", m.NextSession)
+	}
+	m = mustDecide(t, m, Event{Name: "plan_fail"}).Machine
+	if out := mustDecide(t, m, dispatchEv("R-1-a3")); out.Mode != "initial" || out.Session != "R-1-a3" {
+		t.Errorf("after a fail: mode %q session %q, want initial R-1-a3", out.Mode, out.Session)
+	}
+}
