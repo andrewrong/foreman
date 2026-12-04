@@ -1948,3 +1948,9 @@ decisions:
     enforced_by: "test:retires-tests-target-must-exist-earlier；test:retired-test-needs-no-code；test:missing-test-in-active-decision-is-error；test:missing-tests-baseline-allows-only-listed；test:spec-tests-in-code；test:testtrace-honours-retires-and-baseline"
     status: active
     # end D-303
+  - id: D-304
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 313；只在文本里引用 D-223 ④、D-301、D-298（F8）；事因：R-optdesk-107 的两轮修复预算先被 check_fail 与 review_changes 用完，第一次 CI 失败到来时直接交接给 owner，coder 从没看到这次失败）D-304：① ci_wait 收到 ci_fail，且失败签名 coder 还没拿到过（repeat=new）时，即使通用修复预算 repair_rounds 已用尽，也给一轮修复：状态回到 queued，写入 CI 失败 finding（add_findings:check），下一个会话是新会话（D-301），Previous failure 里是这次 CI 失败。② 这一轮用独立计数 ci_extra_round（cap 1，不重置），不占 repair_rounds，repair_rounds 仍不超过 2（inv1）；之后的修复照旧经过 check、review、CI（inv6）。③ 签名已出现过（repeat=seen）的 CI 失败照旧在预算用尽时交接；额外一轮用过之后再来的 CI 失败（无论签名新旧）交接；owner 继续之后（post_handoff）不再自动修复（D-223 ④），Decide 此时把 ci_extra_round 当作 at_cap。④ 成本上限（$5）不动：费用守卫照旧在 dispatch 时判断，仍然优先。状态表：B63 加 repeat=seen，新增 B107（给额外一轮）与 B108（额外一轮已用或 owner 继续之后交接）。"
+    enforced_by: "test:blueprint-ci-fail-new-signature-extra-round；test:blueprint-ci-fail-repeat-signature-after-extra-round；test:blueprint-ci-fail-seen-signature-at-cap-hands-off；test:blueprint-ci-fail-after-owner-continue-no-extra-round；test:e2e-ci-fail-extra-round-reaches-coder；test:e2e-ci-fail-repeat-signature-hands-off"
+    status: active
+    # end D-304

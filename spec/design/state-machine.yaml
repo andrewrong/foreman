@@ -202,7 +202,7 @@ blueprint:
     rounds:   [below, at_cap]           # repair_rounds 对 cap 2
     repeat:   [new, seen]               # 失败签名在本需求的修复轮里是否已出现过（D-138 ① 的签名）
     turns:    [below_ceiling, at_ceiling]  # coder 累计回合对当前上限（100，每次 owner 继续 +100）
-    counter:  [below, at_cap]           # 其余计数（bad_result、infra、silent、access_requests、ci_extensions、merge_waits、base_moves、env_blocks）
+    counter:  [below, at_cap]           # 其余计数（bad_result、infra、silent、access_requests、ci_extensions、merge_waits、base_moves、env_blocks、ci_extra_round）
     reason:   [deps, quota, infra, access]   # waiting 的原因
     amount:   [raises, not_raises]      # owner_raise_cost 给的新上限是否高于当前累计费用
     granted:  [new, already]            # guardrail_hit：该 head 是否已被 owner 批准过（已批准则不触发，S47 同理）
@@ -223,6 +223,7 @@ blueprint:
     merge_waits:      { cap: 6, reset: [merged] }
     base_moves:       { cap: 3, reset: [never], note: "合并前基线又前进、只需重跑 CI 的次数（不再有增量 review，D-223 ⑤）" }
     env_blocks:       { cap: 3, reset: [never], note: "环境阻塞的次数；到顶交接" }
+    ci_extra_round:   { cap: 1, reset: [never], note: "D-304：repair_rounds 用尽时，coder 还没拿到的 CI 失败签名仍给的那一轮修复；owner 继续之后不再给" }
     hold_reminders:   { cap: 1, reset: [hold_entered], exit: stay, note: "H17：hold 4h 无回答只提醒一次，之后保持 hold，不自动放弃" }
   deadlines:
     queued: "排队 1h 告警（沿用 S09）；出口 dispatch"
@@ -292,7 +293,9 @@ blueprint:
     - { id: B60, from: [ci_wait], event: ci_pass, to: merging, effects: ["reset:ci_extensions", "create_run:merge"] }
     - { id: B61, from: [ci_wait], event: ci_fail, guard: { rounds: below, repeat: new },  to: queued,     effects: ["reset:ci_extensions", "inc:repair_rounds", "add_findings:check", "set:next_session=repair"] }
     - { id: B62, from: [ci_wait], event: ci_fail, guard: { rounds: below, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff] }
-    - { id: B63, from: [ci_wait], event: ci_fail, guard: { rounds: at_cap },              to: handed_off, effects: ["add_findings:check", notify_handoff] }
+    - { id: B63, from: [ci_wait], event: ci_fail, guard: { rounds: at_cap, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-304：失败签名 coder 已拿到过（重复）：照旧交接" }
+    - { id: B107, from: [ci_wait], event: ci_fail, guard: { rounds: at_cap, repeat: new, counter: below },  to: queued,     effects: ["reset:ci_extensions", "inc:ci_extra_round", "add_findings:check", "set:next_session=repair"], note: "D-304：coder 还没拿到的 CI 失败签名，通用修复预算用尽时仍给一轮修复（新会话，D-301）；一个需求只给一次，不占 repair_rounds；成本上限照旧在 dispatch 判断" }
+    - { id: B108, from: [ci_wait], event: ci_fail, guard: { rounds: at_cap, repeat: new, counter: at_cap }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-304：额外一轮已用过，或 owner 继续之后（D-223 ④，Decide 把 post_handoff 当作 at_cap）：交接" }
     - { id: B64, from: [ci_wait], event: ci_progress, guard: { counter: below },  to: ci_wait,    effects: [extend_deadline, "inc:ci_extensions"] }
     - { id: B65, from: [ci_wait], event: ci_progress, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
     - { id: B66, from: [ci_wait], event: infra, guard: { counter: below },  to: waiting,    effects: ["inc:infra", "set:reason=infra", "set:resume_stage=ci_wait"] }
