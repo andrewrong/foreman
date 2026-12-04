@@ -60,12 +60,7 @@ func TestRedGreenRejectsGreenAtCommit(t *testing.T) {
 	w := newWorldSeeded(t, nil, map[string]string{"sum.go": sumGo("a + b")})
 	w.commit(map[string]string{"sum_test.go": coveredSumTest})
 	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1"))
-	if err != nil || ev.Name != model.EventCheckFail {
-		t.Fatalf("event %+v, %v; want check_fail", ev, err)
-	}
-	if !strings.Contains(ev.Detail, "TestSum") || !strings.Contains(ev.Detail, "already passes") {
-		t.Errorf("detail %q does not name TestSum as green at its commit", ev.Detail)
-	}
+	wantWarning(t, ev, err, "TestSum", "already passes")
 }
 
 // test:redgreen-rejects-mixed-commit (D-282): a commit that adds a test and
@@ -75,14 +70,7 @@ func TestRedGreenRejectsMixedCommit(t *testing.T) {
 	w := newWorld(t)
 	w.commit(map[string]string{"sum_test.go": coveredSumTest, "sum.go": sumGo("a + b")})
 	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1"))
-	if err != nil || ev.Name != model.EventCheckFail {
-		t.Fatalf("event %+v, %v; want check_fail", ev, err)
-	}
-	for _, want := range []string{"TestSum", "sum.go", "test files only"} {
-		if !strings.Contains(ev.Detail, want) {
-			t.Errorf("detail %q lacks %q", ev.Detail, want)
-		}
-	}
+	wantWarning(t, ev, err, "TestSum", "sum.go", "test files only")
 }
 
 // test:redgreen-requires-covers-marker (D-282, D-294): a requirement needs at least
@@ -93,12 +81,7 @@ func TestRedGreenRequiresCoversMarker(t *testing.T) {
 	w.commit(map[string]string{"sum_test.go": sumTest})
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1", "A2"))
-	if err != nil || ev.Name != model.EventCheckFail {
-		t.Fatalf("event %+v, %v; want check_fail", ev, err)
-	}
-	if !strings.Contains(ev.Detail, "covers") || !strings.Contains(ev.Detail, "no test") {
-		t.Errorf("detail %q must say no covers test was added", ev.Detail)
-	}
+	wantWarning(t, ev, err, "covers", "no test")
 }
 
 // test:redgreen-table-rows (D-282): the table of the pull request body has one row

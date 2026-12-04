@@ -25,6 +25,12 @@ func (d *Dir) PRBodyLines(ctx context.Context, reqID string) ([]string, error) {
 	return d.trailerLines(ctx, d.mirrorBase()+"..refs/heads/"+branch, PRBodyKey)
 }
 
+// TrailerLines is trailerLines for other stages: the values of the trailers named
+// key on the commits of rng (a revision range), oldest commit first.
+func (d *Dir) TrailerLines(ctx context.Context, rng, key string) ([]string, error) {
+	return d.trailerLines(ctx, rng, key)
+}
+
 // trailerLines lists the single-line values of the trailers named key on the
 // commits of rng, oldest commit first.
 func (d *Dir) trailerLines(ctx context.Context, rng, key string) ([]string, error) {

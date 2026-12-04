@@ -126,6 +126,7 @@ tests:
 - {"name":"test:blueprint-owner-drop-from-every-non-terminal","covers":["D-223"]}
 - {"name":"test:blueprint-owner-intake-takes-default-flow","covers":["D-233"]}
 - {"name":"test:blueprint-raise-above-spent","covers":["D-283"]}
+- {"name":"test:blueprint-red-green-gate-reaches-coder","covers":["D-300"]}
 - {"name":"test:blueprint-repair-round-one-resumes","covers":["D-223"]}
 - {"name":"test:blueprint-repair-round-two-fresh-session","covers":["D-223"]}
 - {"name":"test:blueprint-repeat-signature-hands-off","covers":["D-223"]}
@@ -492,8 +493,10 @@ tests:
 - {"name":"test:red-green-green-covers-test-says-how-to-fix","covers":["D-294"]}
 - {"name":"test:red-green-head-covers-decide","covers":["D-295"]}
 - {"name":"test:red-green-lists-all-violations","covers":["D-294"]}
+- {"name":"test:red-green-no-red-reason-reaches-warning","covers":["D-300"]}
 - {"name":"test:red-green-plain-test-may-be-green","covers":["D-294"]}
 - {"name":"test:red-green-pytest-red","covers":["D-285"]}
+- {"name":"test:red-green-real-failure-still-blocks","covers":["D-300"]}
 - {"name":"test:red-green-rejects-green-at-commit","covers":["D-282"]}
 - {"name":"test:red-green-rejects-mixed-commit","covers":["D-282"]}
 - {"name":"test:red-green-reports-lint-failure-as-lint","covers":["D-294"]}
@@ -501,6 +504,7 @@ tests:
 - {"name":"test:red-green-requires-covers-marker","covers":["D-282","D-294"]}
 - {"name":"test:red-green-table-rows","covers":["D-282"]}
 - {"name":"test:red-green-uncovered-items","covers":["D-294"]}
+- {"name":"test:red-green-warning-absent-when-proven","covers":["D-300"]}
 - {"name":"test:red-main-repair-is-p0","covers":["D-187"]}
 - {"name":"test:req-after-command-and-status-text","covers":["D-188"]}
 - {"name":"test:req-after-concurrent-add-and-remove-keep-both","covers":["D-188"]}
@@ -544,8 +548,10 @@ tests:
 - {"name":"test:review-packet-complete","covers":["D-155","D-162"]}
 - {"name":"test:review-usage-records-diff-size","covers":["D-162"]}
 - {"name":"test:reviewer-brief-has-packet","covers":["D-155"]}
+- {"name":"test:reviewer-brief-has-red-green-warning","covers":["D-300"]}
 - {"name":"test:reviewer-brief-has-uncovered-items","covers":["D-294"]}
 - {"name":"test:reviewer-context-lists-omitted-files","covers":["D-162"]}
+- {"name":"test:reviewer-context-lists-red-green-warning","covers":["D-300"]}
 - {"name":"test:reviewer-context-lists-uncovered-items","covers":["D-294"]}
 - {"name":"test:reviewer-context-renders-packet","covers":["D-155","D-162"]}
 - {"name":"test:reviewer-result-section-reviewer-fields","covers":["D-162"]}

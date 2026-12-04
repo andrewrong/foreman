@@ -151,8 +151,15 @@ func run(ctx context.Context, env Env, r Request) (model.Event, error) {
 		ev.Note = deferredNote(ev.Note, r.CIItems)
 	}
 	if err == nil && ev.Name == model.EventCheckPass && len(r.RedGreen) > 0 { // D-282: the final head is green; now how it got there
-		if gev, bad, gerr := redGreen(ctx, env, r, checked, base); gerr != nil || bad {
-			return gev, gerr
+		warn, infra, gerr := redGreen(ctx, env, r, checked, base) // D-300: advisory, the reviewer reads the warning
+		if gerr != nil || infra != nil {
+			if infra == nil {
+				return model.Event{}, gerr
+			}
+			return *infra, gerr
+		}
+		if warn != "" {
+			ev.Note = strings.TrimPrefix(ev.Note+"\n"+warn, "\n")
 		}
 	}
 	if err != nil {

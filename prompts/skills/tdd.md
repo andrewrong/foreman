@@ -16,4 +16,4 @@ What a good test is:
 - No mocks of your own internal collaborators; no sleeps, and no real clock (use the project's clock package).
 - Do not write all the tests first and all the code after: one test, one implementation, repeat.
 
-The program checks this before your work becomes a PR: each commit that adds tests must contain only tests and the new tests must be red at that commit for the right reason; the requirement must have at least one `covers:` test, and a `covers:` test that already passes is rejected; the head must be green.
+The program records this before your work becomes a PR, as advice to the reviewer, not a gate: each commit that adds tests should contain only tests and the new tests should be red at that commit for the right reason; the requirement should have at least one `covers:` test, and a `covers:` test that already passes is flagged. When red is impossible, write the test anyway and add a `No-Red: <reason>` trailer to its commit. The head must be green: that is enforced.

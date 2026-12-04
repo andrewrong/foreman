@@ -1904,3 +1904,9 @@ decisions:
     enforced_by: "test:blueprint-first-cost-breach-auto-raises；test:blueprint-second-cost-breach-holds-and-asks；test:blueprint-cost-breach-after-earlier-manual-raise-asks；test:blueprint-first-cost-breach-raises-without-asking"
     status: active
     # end D-299
+  - id: D-300
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 307；D-282 已被多条修订，F8 不允许再挂 amends，故只在文本里引用 D-282、D-294、D-295、D-296；事因：红绿门禁把“历史里没有先红的证据”当作 check_fail，反复把 coder 退回去改写 git 历史，而改写历史本身不改善代码；真正需要的是让 reviewer 知道证明缺失并裁量）D-300：① 红绿证明改为建议性：D-282 ④ 及 D-294/D-295/D-296 的全部判定（混合提交、改前已通过、缺 covers 测试、tagged 测试 L0 未运行、提交处 lint 失败、错误原因的失败、新包缺失）不再产生 check_fail；check 在其余项都通过时为 check_pass，裁定写进该次 check Run 的 note，每条 finding 一行，前缀“red-green not proven: ”，含测试名与提交。提交处 L0 的 infra 结果仍立即结束 check。② reviewer 的 context 增加“Red-green not proven”一节：取该需求最近一次已结束 check Run 的 note 里这些行，说明这是建议、拒绝权在 reviewer（不成立就 request changes）；coder 的 context 没有此节。③ coder 可在任一提交写 trailer “No-Red: <原因>” 说明无法先红的原因，check 把它复制为 warning 中的“No-Red (the coder's reason why red was not possible): <原因>”行；coder 提示词与 tdd 技能改为建议性措辞并说明该 trailer，仍要求先写测试（不教它跳过测试）；reviewer 提示词说明裁量权。④ 仍然阻塞：最终 head 的 L0 构建/vet/lint/测试失败、验收命令失败、冲突、CI。⑤ warning 截断到 4000 字符；trailer 读取失败只丢原因，不影响 check。⑥ 作者规划阶段的“not for the right reason”退回不是同一机制：author 与 test_planning 已在 D-282 取消，dev/v1 上没有可改之处。未覆盖：真实 claude 会话是否使用 No-Red；reviewer 是否认真对待 warning；旧的非 blueprint 流程未单独检查。"
+    enforced_by: "test:red-green-no-red-reason-reaches-warning；test:red-green-warning-absent-when-proven；test:red-green-real-failure-still-blocks；test:reviewer-context-lists-red-green-warning；test:reviewer-brief-has-red-green-warning；test:blueprint-red-green-gate-reaches-coder"
+    status: active
+    # end D-300

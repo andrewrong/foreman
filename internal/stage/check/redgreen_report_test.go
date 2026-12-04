@@ -30,16 +30,9 @@ func TestRedGreenReportsLintFailureAsLint(t *testing.T) {
 	w.commit(map[string]string{"sum_test.go": lintedSumTest})
 	w.commit(map[string]string{"sum_test.go": coveredSumTest}) // the lint finding is fixed later: the head is green
 	ev, err := Run(context.Background(), w.env, w.lintReq("A1"))
-	if err != nil || ev.Name != model.EventCheckFail {
-		t.Fatalf("event %+v, %v; want check_fail", ev, err)
-	}
-	for _, want := range []string{"lint", "sum_test.go:3:1", "slicessort", "sh -c"} {
-		if !strings.Contains(ev.Detail, want) {
-			t.Errorf("detail lacks %q:\n%s", want, ev.Detail)
-		}
-	}
-	if strings.Contains(ev.Detail, "right reason") {
-		t.Errorf("a lint failure was reported as a wrong-reason test:\n%s", ev.Detail)
+	wantWarning(t, ev, err, "lint", "sum_test.go:3:1", "slicessort", "sh -c")
+	if strings.Contains(ev.Note, "right reason") {
+		t.Errorf("a lint failure was reported as a wrong-reason test:\n%s", ev.Note)
 	}
 }
 
@@ -51,14 +44,7 @@ func TestRedGreenListsAllViolations(t *testing.T) {
 	w.commit(map[string]string{"sum_test.go": coveredSumTest, "sum.go": sumGo("a + b")})
 	w.commit(map[string]string{"diff_test.go": coveredDiffTest})
 	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1", "A2"))
-	if err != nil || ev.Name != model.EventCheckFail {
-		t.Fatalf("event %+v, %v; want check_fail", ev, err)
-	}
-	for _, want := range []string{"TestSum", "sum.go", "test files only", "TestDiff", "already passes"} {
-		if !strings.Contains(ev.Detail, want) {
-			t.Errorf("detail lacks %q:\n%s", want, ev.Detail)
-		}
-	}
+	wantWarning(t, ev, err, "TestSum", "sum.go", "test files only", "TestDiff", "already passes")
 }
 
 // test:red-green-allows-uncovered-item (D-294): an acceptance item without a covers test
@@ -95,14 +81,7 @@ func TestRedGreenGreenCoversTestSaysHowToFix(t *testing.T) {
 	w := newWorldSeeded(t, nil, map[string]string{"sum.go": sumGo("a + b")})
 	w.commit(map[string]string{"sum_test.go": coveredSumTest})
 	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1"))
-	if err != nil || ev.Name != model.EventCheckFail {
-		t.Fatalf("event %+v, %v; want check_fail", ev, err)
-	}
-	for _, want := range []string{"TestSum", "passed before the change", "remove the covers marker", "new behaviour", "fail first"} {
-		if !strings.Contains(ev.Detail, want) {
-			t.Errorf("detail lacks %q:\n%s", want, ev.Detail)
-		}
-	}
+	wantWarning(t, ev, err, "TestSum", "passed before the change", "remove the covers marker", "new behaviour", "fail first")
 }
 
 // test:red-green-uncovered-items (D-294): the items with no covers test added in the

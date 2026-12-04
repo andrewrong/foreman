@@ -49,11 +49,11 @@ func TestRedGreenPytestRed(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if tc.pass && ev.Name != model.EventCheckPass {
-				t.Fatalf("event %+v; want check_pass (red for the right reason)", ev)
+			if tc.pass && (ev.Name != model.EventCheckPass || strings.Contains(ev.Note, RedGreenWarning)) {
+				t.Fatalf("event %+v; want a clean check_pass (red for the right reason)", ev)
 			}
-			if !tc.pass && (ev.Name != model.EventCheckFail || !strings.Contains(ev.Detail, "right reason")) {
-				t.Fatalf("event %+v; want check_fail about the right reason", ev)
+			if !tc.pass {
+				wantWarning(t, ev, nil, "right reason") // D-300: advisory
 			}
 		})
 	}
