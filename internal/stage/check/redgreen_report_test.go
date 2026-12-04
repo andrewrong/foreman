@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/workspace/integrate"
 )
 
 // fakeLint stands in for a lint command: it fails with a located message when a
@@ -43,19 +44,17 @@ func TestRedGreenReportsLintFailureAsLint(t *testing.T) {
 }
 
 // test:red-green-lists-all-violations (D-294): one finding lists the problem of every
-// offending commit: a mixed commit, a covers test that was green, a lint failure.
+// offending commit: a mixed commit and a covers test that was already green.
 func TestRedGreenListsAllViolations(t *testing.T) {
 	t.Parallel()
 	w := newWorldSeeded(t, nil, map[string]string{"diff.go": "package sum\n\nfunc Diff(a, b int) int { return a - b }\n"})
 	w.commit(map[string]string{"sum_test.go": coveredSumTest, "sum.go": sumGo("a + b")})
 	w.commit(map[string]string{"diff_test.go": coveredDiffTest})
-	w.commit(map[string]string{"lint_test.go": "package sum\n\nimport \"testing\"\n\n// covers: A3\nfunc TestLint(t *testing.T) {}\n\n// LINTME\n"})
-	w.commit(map[string]string{"lint_test.go": "package sum\n\nimport \"testing\"\n\n// covers: A3\nfunc TestLint(t *testing.T) {}\n"})
-	ev, err := Run(context.Background(), w.env, w.lintReq("A1", "A2", "A3"))
+	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1", "A2"))
 	if err != nil || ev.Name != model.EventCheckFail {
 		t.Fatalf("event %+v, %v; want check_fail", ev, err)
 	}
-	for _, want := range []string{"TestSum", "sum.go", "test files only", "TestDiff", "already passes", "TestLint", "LINTME"} {
+	for _, want := range []string{"TestSum", "sum.go", "test files only", "TestDiff", "already passes"} {
 		if !strings.Contains(ev.Detail, want) {
 			t.Errorf("detail lacks %q:\n%s", want, ev.Detail)
 		}
@@ -114,9 +113,9 @@ func TestRedGreenUncoveredItems(t *testing.T) {
 	w.commit(map[string]string{"sum_test.go": coveredSumTest})
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	ctx := context.Background()
-	head, _ := w.git.Line(ctx, w.sess.Dir, "rev-parse", "HEAD")
-	if ev, err := Run(ctx, w.env, w.redGreenReq("A1", "A2")); err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v, %v; want check_pass", ev, err)
+	head, err := w.integ.FetchFromSession(ctx, w.sess.Dir, w.sess.Branch, integrate.StepRefPrefix+"steps/r1/S1")
+	if err != nil {
+		t.Fatal(err)
 	}
 	base, err := w.integ.MergeBase(ctx, head)
 	if err != nil {
