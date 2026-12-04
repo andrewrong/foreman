@@ -1860,3 +1860,9 @@ decisions:
     enforced_by: "test:keeper-retries-pending-while-self-drains"
     status: active
     # end D-292
+  - id: D-293
+    date: 2026-12-04
+    statement: "（dev 会话定，任务 298；事因：optdesk R-optdesk-93 在 review 通过并合回后 CI 失败，coder 修复提交只到了 integrate 库的步骤 ref，PR 的 head 仍是旧提交，第二次 CI 跑的还是旧 head，修复轮用尽转人工；根因是蓝图步骤号恒为同一个值（需求 id 加固定后缀），合回幂等只按 Step-Id trailer 判断，同一步骤的修复提交被当作已合回）合回幂等改为 Step-Id 与 Step-Head 两个 trailer 同时匹配：需求分支上已有 commit 同时带本步骤 id 与本次会话 head 才算已合回（返回 AlreadyMerged，崩溃后重放仍不重复提交）；同一步骤 id 但会话 head 更新（修复轮）照常合回，压缩起点是此前记录的 Step-Head（stepBase 既有语义），所以只新增修复本身这一个 commit，PR 分支 head 随之推进，CI 针对新 head 运行。状态表 running(review) approve 行的 idempotency 文字同步修改。未覆盖：没有在真实 GitHub 上跑；步骤号仍是固定值，不改成逐轮递增（幂等键已含 head）。"
+    enforced_by: "test:squash-merge-back-repair-head；test:blueprint-ci-repair-moves-pr-head"
+    status: active
+    # end D-293

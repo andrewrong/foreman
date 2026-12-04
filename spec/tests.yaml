@@ -55,6 +55,7 @@ tests:
 - {"name":"test:blueprint-check-survives-ticks","covers":["D-239"]}
 - {"name":"test:blueprint-checks-session-starts-guarded","covers":["D-228"]}
 - {"name":"test:blueprint-ci-fail-repairs-then-full-recheck","covers":["D-223"]}
+- {"name":"test:blueprint-ci-repair-moves-pr-head","covers":["D-293"]}
 - {"name":"test:blueprint-cleanup-after-merged-and-deadline-persisted","covers":["D-231"]}
 - {"name":"test:blueprint-coder-context-carries-acceptance","covers":["D-288"]}
 - {"name":"test:blueprint-coder-foreman-defect-hands-off","covers":["D-289"]}
@@ -585,6 +586,7 @@ tests:
 - {"name":"test:size-limits-rejects-invalid-overrides","covers":["D-181"]}
 - {"name":"test:skills-injected-by-role","covers":["D-059"]}
 - {"name":"test:spec-validate-requirement","covers":["D-003","D-070"]}
+- {"name":"test:squash-merge-back-repair-head","covers":["D-293"]}
 - {"name":"test:stage-insert-keeps-row-ids","covers":["D-246"]}
 - {"name":"test:stage-reject-edge-routes-to-target-session","covers":["D-246"]}
 - {"name":"test:stage-rows-equal-spec-rows","covers":["D-246"]}

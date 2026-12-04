@@ -163,7 +163,7 @@ reconciler:   # TX-1 的外部动作；每项都必须幂等
   - { when: "running(*)，进程已退出且有 result.json", action: "校验并读入，发出对应事件", idempotency: "run_id（PP-3）" }
   - { when: "running(check)", action: "在集成目录中检出会话仓库 head（经禁钩子 fetch，D-045）后于沙箱内跑 L0（lint 命令与 L1 workflow 相同，test:l0-covers-l1）；再执行当前步骤 verify ∈ {test, command} 的验收条目（argv 须在只读白名单内），与 coder 自报结果比对，不一致即 check_fail（ACR-09、ACR-10）", idempotency: "run_id + head sha" }
   - { when: "waiting(ci) 或 running(merge)，L1 结论为失败", action: "先分类：job 结论 cancelled、退出码 137、没有失败的测试、或同样的失败在 base 最近一次 run 也出现 → 用 OP-09 重跑失败的 job 一次，不发事件；重跑仍失败才发 l1_fail（ACR-10）", idempotency: "每个 head sha 最多重跑一次（记录在 PR 行）" }
-  - { when: "running(review)，reviewer 结果为 approve", action: "合回需求分支，再发 review_approve 或 merge_back_conflict", idempotency: "需求分支上已存在 Step-Id trailer 等于本步骤 id 的 commit 则视为已合回" }
+  - { when: "running(review)，reviewer 结果为 approve", action: "合回需求分支，再发 review_approve 或 merge_back_conflict", idempotency: "需求分支上已存在 commit 同时带本步骤 id 的 Step-Id 与本次会话 head 的 Step-Head trailer 则视为已合回（D-293；同 id 但 head 更新的修复轮照常合回）" }
   - { when: "waiting(ci)", action: "push 需求分支；按 head 分支查找或创建 PR；轮询 L1", idempotency: "PR 以 head 分支名查找" }
   - { when: "running(merge)", action: "先向 Gate 申请 local/slots/merge/<repo>（容量 1）与 github/base-health/<repo>；拿到后 update-branch → 等 L1 → 带 head sha 合并，合并槽与 base-health 已在 dispatch 的 lease 中取得（S08），合并或 Run 结束时释放；合并前检查护栏（S47）；update-branch 后 base 新改动与 PR 文件集相交 → needs_rereview（S46），不相交 → 重跑 L1 后合并；L1 或额度等待到 deadline → ci_progress / lease_wait（S48、S45）", idempotency: "PR 已合并则直接发 merged" }
   - { when: "Run 被 kill_run 标记", action: "终止进程组；再扫描 TMPDIR 指向该运行目录的残留进程并终止（会话内 setsid 逃逸的子进程，ACR-28）", idempotency: "无存活进程即完成" }
