@@ -56,3 +56,21 @@ func runAcceptance(ctx context.Context, env Env, j l0Job, items []AcceptanceItem
 	}
 	return model.Event{Name: model.EventCheckPass, Head: j.Head, Note: "acceptance executed: " + strings.Join(note, "; ")}, nil
 }
+
+// CIItem is a verify=ci item (D-296): judged by its CI jobs, never run here.
+type CIItem struct {
+	ID   string
+	Jobs []string
+}
+
+// deferredNote appends "<id> deferred to CI (<jobs>)" per CI item to the note.
+func deferredNote(note string, items []CIItem) string {
+	if len(items) == 0 {
+		return note
+	}
+	s := note + "; acceptance deferred to CI:"
+	for _, it := range items {
+		s += " " + it.ID + " deferred to CI (" + strings.Join(it.Jobs, ", ") + ");"
+	}
+	return strings.TrimPrefix(strings.TrimSuffix(s, ";"), "; ")
+}

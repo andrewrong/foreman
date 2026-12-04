@@ -86,6 +86,9 @@ type Request struct {
 	// polled now (D-119 1); when false the call makes no GitHub request.
 	PushedHead string
 	PollDue    bool
+	// CIJobs are the CI jobs named by the requirement's verify=ci acceptance items
+	// (D-296): L1 passes only when each concluded success on the head.
+	CIJobs []string
 }
 
 // Result is what the call learned. PR and Head are facts for the
@@ -180,7 +183,7 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 		return res, pending(r, &res) // GitHub has not seen our head yet
 	}
 	l1, err := ctxmd.ReadL1(ctx, ctxmd.L1Env{Ops: env.Ops, Repo: env.Repo}, ctxmd.L1Request{Head: head, PR: pr.Number, Call: call, Checks: detail.Checks, BaseRun: poll.BaseRun,
-		Reruns: r.Reruns[head], MarkRerun: r.MarkRerun, DeadlinePassed: r.DeadlinePassed})
+		Reruns: r.Reruns[head], MarkRerun: r.MarkRerun, DeadlinePassed: r.DeadlinePassed, CIJobs: r.CIJobs})
 	if err != nil {
 		return res, quotaOrError(err, r, &res)
 	}

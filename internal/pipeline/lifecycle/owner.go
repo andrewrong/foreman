@@ -188,7 +188,7 @@ func (dr *Drafts) IntakeSubmit(ctx context.Context, runID string) (problems []st
 	if err != nil {
 		return []string{err.Error()}, nil
 	}
-	problems, req, steps := validate.Draft(draft)
+	problems, req, steps := dr.draftFor(draft.ReqID, draft)
 	if draft.ReqID != d.ReqID {
 		problems = append(problems, fmt.Sprintf("req_id: %q must be %q", draft.ReqID, d.ReqID))
 	}

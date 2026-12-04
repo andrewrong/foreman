@@ -3,6 +3,7 @@ package rows
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -108,7 +109,44 @@ func ChecksText(req Req, st Step) string {
 		}
 		fmt.Fprintf(&b, "Acceptance items %s (verify command) were executed by the check stage on this head and passed; do not run or re-judge them. Only verify=reading items are yours.\n", strings.Join(ids, ", "))
 	}
+	if ci := CIItems(req.Spec.Outcome, st.Acceptance); len(ci) > 0 { // D-296
+		ids := make([]string, len(ci))
+		for i, c := range ci {
+			ids[i] = c.ID
+		}
+		fmt.Fprintf(&b, "Acceptance items %s (verify ci) are verified by the CI jobs %s on the pull request head, not executed locally; do not re-judge them.\n", strings.Join(ids, ", "), strings.Join(CIJobs(ci), ", "))
+	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// CIItem is a verify=ci acceptance item with the CI jobs that prove it (D-296).
+type CIItem struct {
+	ID   string
+	Jobs []string
+}
+
+// CIItems picks, of the given acceptance ids, the verify=ci items of the outcome.
+func CIItems(outcome []model.Acceptance, ids []string) []CIItem {
+	var out []CIItem
+	for _, a := range outcome {
+		if a.Verify == model.VerifyCI && slices.Contains(ids, a.ID) {
+			out = append(out, CIItem{ID: a.ID, Jobs: model.CIJobs(a.VerifyDetail)})
+		}
+	}
+	return out
+}
+
+// CIJobs are the distinct job names of the items, in order.
+func CIJobs(items []CIItem) []string {
+	var out []string
+	for _, it := range items {
+		for _, j := range it.Jobs {
+			if !slices.Contains(out, j) {
+				out = append(out, j)
+			}
+		}
+	}
+	return out
 }
 
 // ExecutableAcceptance picks, of the step's acceptance ids, the items with

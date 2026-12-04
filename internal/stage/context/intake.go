@@ -104,7 +104,7 @@ func intakeSection(in model.IntakeInput) []string {
 	lines = append(lines, "", "Each entry of `spec.unknowns`:", "")
 	lines = append(lines, intakeUnknownFieldLines...)
 	lines = append(lines, "",
-		"When `ready` is true foremand rejects the draft, and the owner gets no Submit button, if `open_questions` is not empty, if a required `spec` field is missing or too long, if an `ears` sentence has none of the forms above, if `verify` is test or command and `sandbox_ok` is not true, or if `size` is s and `single_step` is missing, empty, or names an acceptance id that is not in `spec.outcome`. The reasons come back to you in the next turn under \"Fix this first\".",
+		"When `ready` is true foremand rejects the draft, and the owner gets no Submit button, if `open_questions` is not empty, if a required `spec` field is missing or too long, if an `ears` sentence has none of the forms above, if `verify` is test or command and `sandbox_ok` is not true, if a `verify=command` item needs a build tag, env var or service endpoint the project's local check does not provide (re-express it as `verify=ci` with `verify_detail` naming the CI job, which verifies it on the pull request head), if a `verify=ci` item names no CI job, or if `size` is s and `single_step` is missing, empty, or names an acceptance id that is not in `spec.outcome`. The reasons come back to you in the next turn under \"Fix this first\".",
 		"",
 		"A valid size s example (the title, goal, modules and ids are illustrative; use this draft's `req_id`):",
 		"", "```json", strings.ReplaceAll(intakeExamples["small_ready"], intakeReqIDPlaceholder, in.ReqID), "```")

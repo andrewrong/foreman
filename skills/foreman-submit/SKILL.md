@@ -48,11 +48,13 @@ Each item has `id`, `ears`, `verify`, `verify_detail`, and `sandbox_ok`.
   - `如果 <fault>，那么系统应当…`
   - `在具备 <feature> 的情况下，系统应当…`
   Use the full-width comma. Any other wording is rejected.
-- `verify` is `command`, `test` or `reading`. `verify_detail` is never empty.
+- `verify` is `command`, `test`, `reading` or `ci`. `verify_detail` is never empty.
 - `command`: `verify_detail` is a one-line shell command; foreman runs it in the sandbox and the item fails on a non-zero exit. `sandbox_ok` must be `true`: the command must run offline in the project workspace.
 - `test`: `verify_detail` describes the tested behavior; it is not executed. `sandbox_ok` must be `true`.
 - `reading`: a reviewer judges it. Use it only for what no command can check. `sandbox_ok` may be omitted.
-- Prefer `command`. It is the only kind foreman executes.
+- `ci`: for checks that need a real external environment (a database, a service endpoint, a build tag or env var the local check does not provide). `verify_detail` is `job[, job][: note]` naming the CI job(s); the item passes only when those jobs succeed on the pull request head. foreman does not run it locally. `sandbox_ok` may be omitted.
+- A `command` that needs a build tag (`-tags`), an env var assignment or a service endpoint the project's local check lacks is rejected (E-ACC.local_env): re-express it as `ci`.
+- Prefer `command` for anything that runs offline. It is the only kind foreman executes.
 
 ### Name tests exactly
 
@@ -82,6 +84,7 @@ Tick every line against the file you wrote.
 - [ ] `kind` is one of the three values, `layers` has 1 or 2 entries, `est_lines` is 1 to 800
 - [ ] 1 to 8 acceptance items, ids `A1`, `A2`, …
 - [ ] every `ears` starts with one of the five EARS forms, one line
+- [ ] no `command` item needs a build tag, env var or service the local check lacks (use `ci` naming the CI job)
 - [ ] every `command` and `test` item has `sandbox_ok: true` and a non-empty `verify_detail`
 - [ ] every `-run` name is a test this requirement creates
 - [ ] size s: `single_step` goal ≤ 300, acceptance ids exist, touches non-empty

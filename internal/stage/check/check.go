@@ -94,6 +94,8 @@ type Request struct {
 	Override map[string]model.ProfileOverride
 	// Acceptance are the verify=test|command items run after L0 passes (D-238).
 	Acceptance []AcceptanceItem
+	// CIItems (D-296): never run here, noted as deferred; covers tests exempt from red-green.
+	CIItems []CIItem
 	// RedGreen are the acceptance item ids (A1..An) of a blueprint requirement: when
 	// set, the check also walks the session history for red-green (D-282).
 	RedGreen []string
@@ -144,6 +146,9 @@ func run(ctx context.Context, env Env, r Request) (model.Event, error) {
 	ev, err := runL0(ctx, env, j)
 	if err == nil && ev.Name == model.EventCheckPass && len(r.Acceptance) > 0 { // D-238
 		ev, err = runAcceptance(ctx, env, j, r.Acceptance)
+	}
+	if err == nil && ev.Name == model.EventCheckPass {
+		ev.Note = deferredNote(ev.Note, r.CIItems)
 	}
 	if err == nil && ev.Name == model.EventCheckPass && len(r.RedGreen) > 0 { // D-282: the final head is green; now how it got there
 		if gev, bad, gerr := redGreen(ctx, env, r, checked, base); gerr != nil || bad {

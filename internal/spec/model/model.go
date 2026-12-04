@@ -3,7 +3,10 @@
 // E-REF, E-STEP). Enums are typed string constants.
 package model
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 type Kind string
 
@@ -88,7 +91,22 @@ const (
 	VerifyTest    Verify = "test"
 	VerifyCommand Verify = "command"
 	VerifyReading Verify = "reading"
+	// VerifyCI items are judged by named CI jobs on the pull request head and
+	// never executed locally (D-296).
+	VerifyCI Verify = "ci"
 )
+
+// CIJobs are the CI job names of a verify=ci detail: `job[, job...][: note]`.
+func CIJobs(detail string) []string {
+	head, _, _ := strings.Cut(detail, ":")
+	var out []string
+	for _, j := range strings.Split(head, ",") {
+		if j = strings.TrimSpace(j); j != "" {
+			out = append(out, j)
+		}
+	}
+	return out
+}
 
 type CauseStatus string
 
