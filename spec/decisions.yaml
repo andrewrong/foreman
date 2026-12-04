@@ -1885,3 +1885,9 @@ decisions:
     enforced_by: "test:acceptance-ci-kind-validates；test:acceptance-local-env-rejected；test:acceptance-ci-deferred-in-check；test:red-green-exempts-ci-covers；test:envclass-db-dial；test:l1-ci-job-verifies-acceptance；test:merge-requires-ci-job-success；test:ci-items-reach-stages-and-reviewer；test:inbox-rejects-local-env-acceptance；test:intake-rejects-local-env-acceptance"
     status: active
     # end D-296
+  - id: D-297
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 302；事因：internal/stage/check 非测试约 2995 行，D-296 之后贴着 C-03 的 3000 上限，继续加功能会被 check:size-limits 拦住；红绿门禁、验收条目与环境分类都在这个 package，拆分暂缓）D-297 补充 D-181 与 D-236 的 overrides 机制，不改 constitution：internal/stage/check 的非测试行数上限提高为 4000；测试行数（4500）、单文件 600 行与其余所有 package 的上限不变。机制上 overrides 的校验由“两个上限都必须高于默认值”改为“两个上限都不得低于默认值，且至少一个高于默认值”，使一条覆盖项可以只抬非测试行数（stage/check 的 test_lines 写 4500，即默认值）；其余校验（package 存在、不重复、有 source）不变。覆盖项是 owner 批准的固定上限，不是渐进上限；上限只是上界，新增职责仍应优先放进已登记的子 package。未覆盖：没有拆分 stage/check。"
+    enforced_by: "test:size-limits-allows-partial-override；test:size-limits-rejects-invalid-overrides；check:size-limits"
+    status: active
+    # end D-297

@@ -76,8 +76,8 @@ func overrideMap(lim limits, nonTest, test map[string]int) (map[string]limitOver
 			bad = append(bad, fmt.Sprintf("override %s: package has no Go files", o.Package))
 		case o.Source == "":
 			bad = append(bad, fmt.Sprintf("override %s: source is empty", o.Package))
-		case o.NonTest <= lim.NonTest || o.Test <= lim.Test:
-			bad = append(bad, fmt.Sprintf("override %s: limits %d/%d do not raise the default %d/%d", o.Package, o.NonTest, o.Test, lim.NonTest, lim.Test))
+		case o.NonTest < lim.NonTest || o.Test < lim.Test || (o.NonTest == lim.NonTest && o.Test == lim.Test):
+			bad = append(bad, fmt.Sprintf("override %s: limits %d/%d must not lower and must raise at least one of the default %d/%d", o.Package, o.NonTest, o.Test, lim.NonTest, lim.Test))
 		}
 		if _, dup := over[o.Package]; dup {
 			bad = append(bad, fmt.Sprintf("override %s: duplicated", o.Package))
@@ -176,13 +176,47 @@ func TestSizeLimitsHonourOverrides(t *testing.T) {
 	}
 }
 
+// An override may raise just one limit (D-297: non-test only); the other stays
+// at the default and still fails above it.
+func TestSizeLimitsAllowsPartialOverride(t *testing.T) {
+	t.Parallel()
+	body := func(n int) string { return "package p\n" + strings.Repeat("var _ = 1\n", n-1) }
+	lim := limits{NonTest: 6, Test: 4, File: 5, Overrides: []limitOverride{
+		{Package: "chk", NonTest: 10, Test: 4, Source: "D-297"},
+	}}
+	run := func(files map[string]string) string {
+		t.Helper()
+		root := t.TempDir()
+		writeFiles(t, root, files)
+		v, err := sizeViolations(root, lim)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(v, "\n")
+	}
+	if got := run(map[string]string{"chk/a.go": body(5), "chk/b.go": body(5), "oth/a.go": body(5), "oth/b.go": body(1)}); got != "" {
+		t.Errorf("unexpected violations:\n%s", got)
+	}
+	got := run(map[string]string{
+		"chk/a.go": body(5), "chk/b.go": body(5), "chk/c.go": body(2), // 12 > 10
+		"chk/a_test.go": body(3), "chk/b_test.go": body(3), // 6 > 4 (test limit unchanged)
+		"oth/a.go": body(5), "oth/b.go": body(2), // 7 > 6, no override
+	})
+	for _, want := range []string{"chk: 12 non-test lines > 10", "chk: 6 test lines > 4", "oth: 7 non-test lines > 6"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}
+
 func TestSizeLimitsRejectsInvalidOverrides(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{"pkg/a.go": "package p\n"}
 	for name, ov := range map[string][]limitOverride{
 		"missing package": {{Package: "nope", NonTest: 10, Test: 10, Source: "D-181"}},
 		"duplicate":       {{Package: "pkg", NonTest: 10, Test: 10, Source: "D-181"}, {Package: "pkg", NonTest: 11, Test: 11, Source: "D-181"}},
-		"not raised":      {{Package: "pkg", NonTest: 6, Test: 10, Source: "D-181"}},
+		"not raised":      {{Package: "pkg", NonTest: 6, Test: 4, Source: "D-181"}},
+		"lowered":         {{Package: "pkg", NonTest: 10, Test: 3, Source: "D-181"}},
 		"no source":       {{Package: "pkg", NonTest: 10, Test: 10}},
 	} {
 		root := t.TempDir()

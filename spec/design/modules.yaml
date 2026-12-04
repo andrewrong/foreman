@@ -68,12 +68,13 @@ package_limits:   # C-03
   non_test_lines: 3000
   test_lines: 4500
   file_lines: 600
-  # owner 批准的固定上限（D-181）；新增一条需要 owner 决定。package 必须存在，且两个上限都高于默认值。
+  # owner 批准的固定上限（D-181）；新增一条需要 owner 决定。package 必须存在，两个上限都不得低于默认值且至少一个高于默认值（D-297：可只抬非测试行数）。
   overrides:
     - { package: internal/sandbox/launch, non_test_lines: 4000, test_lines: 6000, source: D-181 }
     - { package: internal/pipeline/sched, non_test_lines: 6000, test_lines: 6000, source: D-236 }
     - { package: internal/pipeline/state, non_test_lines: 6000, test_lines: 6000, source: D-236 }
     - { package: internal/app, non_test_lines: 6000, test_lines: 6000, source: D-236 }
+    - { package: internal/stage/check, non_test_lines: 4000, test_lines: 4500, source: D-297 }
 
 # 外部依赖登记表（C-14、D-076）。go.mod 的直接依赖与 tool 指令必须与本表一致；required 的库必须被 used_by 中的模块导入；
 # kind: tool 的条目是 go.mod tool 指令固定版本的开发工具，不被导入，由 used_by 的模块的测试运行（D-078）。

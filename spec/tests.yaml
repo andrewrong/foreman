@@ -15,7 +15,7 @@ tests:
 - {"name":"check:privguard","covers":["C-09","D-014","D-018"]}
 - {"name":"check:prompts-size","covers":["D-020","D-062","format-rules:F9","modules:modules"]}
 - {"name":"check:service-hosts-confined","covers":["D-096","D-097"]}
-- {"name":"check:size-limits","covers":["C-03","D-024","D-181","D-236"]}
+- {"name":"check:size-limits","covers":["C-03","D-024","D-181","D-236","D-297"]}
 - {"name":"check:spec-lint","covers":["C-12","C-14","D-015","D-025","D-058","D-062","D-076"]}
 - {"name":"check:spec-phase-tags","covers":["D-042","format-rules:F10"]}
 - {"name":"check:test-budget","covers":["C-06","D-117"]}
@@ -602,8 +602,9 @@ tests:
 - {"name":"test:silent-limit-follows-pending-bash-timeout","covers":["D-141"]}
 - {"name":"test:silent-session-is-ended","covers":["D-141"]}
 - {"name":"test:single-step-for-every-size","covers":["D-220"]}
+- {"name":"test:size-limits-allows-partial-override","covers":["D-297"]}
 - {"name":"test:size-limits-honour-overrides","covers":["D-181","D-236"]}
-- {"name":"test:size-limits-rejects-invalid-overrides","covers":["D-181"]}
+- {"name":"test:size-limits-rejects-invalid-overrides","covers":["D-181","D-297"]}
 - {"name":"test:skills-injected-by-role","covers":["D-059"]}
 - {"name":"test:spec-validate-requirement","covers":["D-003","D-070"]}
 - {"name":"test:squash-merge-back-repair-head","covers":["D-293"]}
