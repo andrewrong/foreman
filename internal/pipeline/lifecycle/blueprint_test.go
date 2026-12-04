@@ -152,6 +152,45 @@ func TestBlueprintEnvBlockedAsksOwner(t *testing.T) {
 	}
 }
 
+// A requirement whose spend is far above twice the cap still leaves hold_cost
+// on raise (D-283): the ask names the real new cap, the stored cap exceeds the
+// spend, the stage resumes and the ask closes.
+func TestBlueprintRaiseAboveSpent(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newBPEnv(t)
+	e.req("R-p-7", "")
+	m := blueprint.New()
+	m.State, m.Branch, m.NextSession = blueprint.Queued, "foreman/R-p-7", "continue"
+	m.CostByRole = map[string]float64{"coder": 10.0, "intake": 0.3}
+	e.seed("R-p-7", m)
+	if _, err := e.bp.Apply(ctx, "R-p-7", blueprint.Event{Name: "dispatch", DepsDone: true, LeaseOK: true, SessionID: "s"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.machine("R-p-7"); got.State != blueprint.HoldCost {
+		t.Fatalf("state %s, want hold_cost", got.State)
+	}
+	var id, changes, opts string
+	e.scan(`SELECT id, changes, options FROM asks WHERE req_id = 'R-p-7' AND status = 'open'`, &id, &changes, &opts)
+	for _, s := range []string{changes, opts} {
+		if !strings.Contains(s, "$15.30") {
+			t.Errorf("ask text %q lacks the real new cap $15.30", s)
+		}
+	}
+	if err := e.bp.OwnerAnswer(ctx, "R-p-7", id, "raise"); err != nil {
+		t.Fatal(err)
+	}
+	got := e.machine("R-p-7")
+	if got.State == blueprint.HoldCost || got.OpenAsk || got.CostCap != 15.30 || got.CostCap <= got.CostTotal() {
+		t.Fatalf("after raise: %+v", got)
+	}
+	var st string
+	e.scan(`SELECT status FROM asks WHERE id = '`+id+`'`, &st)
+	if st != "answered" {
+		t.Fatalf("ask status %s", st)
+	}
+}
+
 // The owner's Chinese asks carry the reason and the counts; a tap on the
 // option moves the machine and closes the ask in one transaction: continue
 // restarts, raise lifts the cost cap above the spend, drop ends the requirement.
@@ -186,7 +225,7 @@ func TestBlueprintOwnerAnswers(t *testing.T) {
 	if err := e.bp.OwnerAnswer(ctx, "R-p-2", id, "raise"); err != nil {
 		t.Fatal(err)
 	}
-	if got := e.machine("R-p-2"); got.State != blueprint.Queued || got.CostCap != 10 || got.OpenAsk {
+	if got := e.machine("R-p-2"); got.State != blueprint.Queued || got.CostCap != 10.70 || got.OpenAsk {
 		t.Fatalf("after raise: %+v", got)
 	}
 	var st, ans string

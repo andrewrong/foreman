@@ -213,7 +213,7 @@ blueprint:
     repair_rounds:    { cap: 2,  reset: [never], note: "check_fail、review_changes、ci_fail、merge_conflict 共用；第 1 轮 resume 同一会话 + 失败输出；第 2 轮新会话 + 基线 diff + 失败摘要；用尽则交接" }
     coder_turn_segment: { value: 40, note: "每段回合建议值；最后一段截到当前上限" }
     coder_turn_ceiling: { initial: 100, step: 100, note: "只数 coder 回合（含修复轮会话），不含 reviewer、intake；owner 选继续则上限 += 100（owner 可另给数）；到 200 再问" }
-    cost_cap_usd:     { initial: 5, note: "累计所有模型会话（intake、coder、reviewer、修复）；只在启动模型会话前判断，不中途杀会话；owner 必须给出高于当前累计的新上限才继续" }
+    cost_cap_usd:     { initial: 5, note: "累计所有模型会话（intake、coder、reviewer、修复）；只在启动模型会话前判断，不中途杀会话；owner 必须给出高于当前累计的新上限才继续；owner_raise_cost 的新上限一律为 max(当前上限, 累计费用) + 初始上限（D-283），询问文字写明这个数" }
     bad_result:       { cap: 2, reset: [any_valid_result], note: "coder：同一会话 resume 重来，不算修复轮，到顶交接（B21/B22）；reviewer（D-228）：重试 2 次后 hold_review 问 owner（B54/B55）" }
     infra:            { cap: 4, reset: [any_non_infra_result], note: "退避 1m、5m、15m、30m；到顶交接" }
     silent:           { cap: 1, reset: [never], note: "第 1 次接着做（能 resume 则 resume，否则新会话带 diff），第 2 次交接；不算修复轮" }

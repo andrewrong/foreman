@@ -129,6 +129,7 @@ tests:
 - {"name":"test:blueprint-plan-retry-reenters-plan","covers":["D-247"]}
 - {"name":"test:blueprint-plan-spec-conflict-hands-off","covers":["D-275"]}
 - {"name":"test:blueprint-plan-stage-runs-author","covers":["D-247","D-278"]}
+- {"name":"test:blueprint-raise-above-spent","covers":["D-283"]}
 - {"name":"test:blueprint-repair-round-one-resumes","covers":["D-223"]}
 - {"name":"test:blueprint-repair-round-two-fresh-session","covers":["D-223"]}
 - {"name":"test:blueprint-repeat-signature-hands-off","covers":["D-223"]}
