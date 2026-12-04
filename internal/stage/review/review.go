@@ -167,7 +167,7 @@ func conflictEvent(ctx context.Context, env Env, m MergeBack, ev model.Event, ce
 	}
 	files := strings.Join(ce.Files, ", ")
 	ev.Name, ev.Detail = model.EventMergeBackConfl, "real content conflict in: "+files
-	ev.FailingTests = []string{conflictLead}
+	ev.FailingTests, ev.Conflict = []string{conflictLead}, true
 	ev.LogTail = "Real content conflict: this step's changes do not apply onto the requirement branch, " +
 		"which moved on after your session branch was cut (other requirements changed the same files).\n" +
 		"Conflicting files: " + files + "\n" +

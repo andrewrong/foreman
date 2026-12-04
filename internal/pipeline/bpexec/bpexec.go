@@ -439,7 +439,7 @@ func (e *Exec) eventOf(state, runDir string, ev model.Event) (blueprint.Event, b
 
 // signature identifies a failure for the repeat check (inv: the same failure twice hands off).
 func signature(ev model.Event) string {
-	if ev.Name != model.EventCheckFail && ev.Name != model.EventReviewChanges && ev.Name != model.EventL1Fail && ev.Name != model.EventMergeConflict {
+	if ev.Name != model.EventCheckFail && ev.Name != model.EventReviewChanges && ev.Name != model.EventL1Fail && ev.Name != model.EventMergeConflict && ev.Name != model.EventMergeBackConfl {
 		return ""
 	}
 	parts := slices.Clone(ev.FailingTests)

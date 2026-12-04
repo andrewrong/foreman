@@ -177,6 +177,7 @@ func applyGuard(m *Machine, ev *Event, dim, v string) {
 		if v == "coding" {
 			m.HandoffFrom = Coding
 		}
+		m.HandoffConflict = v == "conflict"
 	case "reminded":
 		if v == "yes" {
 			m.Counters["hold_reminders"] = 1

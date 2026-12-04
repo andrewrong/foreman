@@ -48,6 +48,7 @@ type Event struct {
 	Note          string // coder result note, stored as runs.note (D-111)
 	PR            int    // pull request number (l1_pass, merged)
 	FailingTests  []string
+	Conflict      bool     // a real content conflict with the default branch or the requirement branch (D-298)
 	FailedChecks  []string // l1_fail: names of the failed check runs (D-192)
 	LogTail       string   // check_fail / l1_fail; the stage already cut it to <= 80 lines
 	Findings      []Finding

@@ -63,6 +63,8 @@ tests:
 - {"name":"test:blueprint-coder-context-carries-acceptance","covers":["D-288"]}
 - {"name":"test:blueprint-coder-foreman-defect-hands-off","covers":["D-289"]}
 - {"name":"test:blueprint-coder-over-cap-ask-carries-reason","covers":["D-248"]}
+- {"name":"test:blueprint-conflict-retry-reaches-coder","covers":["D-298"]}
+- {"name":"test:blueprint-conflict-retry-starts-coder","covers":["D-298"]}
 - {"name":"test:blueprint-continue-after-coder-handoff-runs-coder","covers":["D-291"]}
 - {"name":"test:blueprint-continue-from-coding-keeps-cost-cap","covers":["D-291"]}
 - {"name":"test:blueprint-continue-from-coding-resumes-coder","covers":["D-291"]}
@@ -110,10 +112,14 @@ tests:
 - {"name":"test:blueprint-invariants-hold-after-every-transition","covers":["D-223"]}
 - {"name":"test:blueprint-max-turns-non-zero-exit-is-max-turns","covers":["D-251"]}
 - {"name":"test:blueprint-max-turns-resumes-session","covers":["D-230","protocol-run:PF-CTX"]}
+- {"name":"test:blueprint-merge-back-conflict-at-cap-hands-off","covers":["D-298"]}
+- {"name":"test:blueprint-merge-back-conflict-briefs-coder","covers":["D-298"]}
+- {"name":"test:blueprint-merge-back-conflict-repairs-in-reviewing","covers":["D-298"]}
 - {"name":"test:blueprint-merge-conflict-handoff-keeps-finding","covers":["D-248"]}
 - {"name":"test:blueprint-no-cycle-without-counter","covers":["D-223"]}
 - {"name":"test:blueprint-no-planner-or-rescuer-sessions","covers":["D-223"]}
 - {"name":"test:blueprint-no-stage-after-handoff","covers":["D-223"]}
+- {"name":"test:blueprint-non-conflict-retry-unchanged","covers":["D-298"]}
 - {"name":"test:blueprint-owner-drop-from-every-non-terminal","covers":["D-223"]}
 - {"name":"test:blueprint-owner-intake-takes-default-flow","covers":["D-233"]}
 - {"name":"test:blueprint-raise-above-spent","covers":["D-283"]}

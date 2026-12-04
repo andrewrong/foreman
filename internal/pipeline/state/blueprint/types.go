@@ -91,32 +91,33 @@ type Waiver struct {
 
 // Machine is the whole persisted state of one blueprint requirement.
 type Machine struct {
-	State        string             `json:"state"`
-	Reason       string             `json:"reason,omitempty"`       // waiting: deps | quota | infra | access
-	ResumeStage  string             `json:"resume_stage,omitempty"` // waiting and hold_cost: where to go back to
-	NextSession  string             `json:"next_session,omitempty"` // initial | continue | repair
-	Hold         string             `json:"hold,omitempty"`         // cost | review | env | turns | guardrail
-	OpenAsk      bool               `json:"open_ask,omitempty"`
-	RepairRounds int                `json:"repair_rounds"`
-	Signatures   []string           `json:"signatures,omitempty"` // failure signatures seen in repair rounds
-	Counters     map[string]int     `json:"counters,omitempty"`
-	Turns        int                `json:"turns"` // cumulative coder turns
-	TurnCeiling  int                `json:"turn_ceiling"`
-	CostByRole   map[string]float64 `json:"cost_by_role,omitempty"`
-	CostCap      float64            `json:"cost_cap"`
-	SessionIDs   []string           `json:"session_ids,omitempty"` // coder sessions in start order
-	Plan         string             `json:"plan,omitempty"`        // "" | pending (legacy: handed off before the test_planning stage was retired, D-282) | done
-	Active       string             `json:"active_session,omitempty"`
-	PostHandoff  bool               `json:"post_handoff,omitempty"`
-	HandoffHead  string             `json:"handoff_head,omitempty"`
-	HandoffFrom  string             `json:"handoff_from,omitempty"` // state the requirement was in when handed off (D-291)
-	ApprovedSHA  string             `json:"guardrail_approved_sha,omitempty"`
-	ReviewedSHA  string             `json:"last_reviewed_sha,omitempty"`
-	Waivers      []Waiver           `json:"waivers,omitempty"`
-	Merged       int                `json:"merged,omitempty"`
-	DropReason   string             `json:"dropped_reason,omitempty"`
-	Branch       string             `json:"branch,omitempty"`  // the one branch of the requirement (inv2)
-	Pending      []string           `json:"pending,omitempty"` // stages a repair must still pass, in order (inv6)
+	State           string             `json:"state"`
+	Reason          string             `json:"reason,omitempty"`       // waiting: deps | quota | infra | access
+	ResumeStage     string             `json:"resume_stage,omitempty"` // waiting and hold_cost: where to go back to
+	NextSession     string             `json:"next_session,omitempty"` // initial | continue | repair
+	Hold            string             `json:"hold,omitempty"`         // cost | review | env | turns | guardrail
+	OpenAsk         bool               `json:"open_ask,omitempty"`
+	RepairRounds    int                `json:"repair_rounds"`
+	Signatures      []string           `json:"signatures,omitempty"` // failure signatures seen in repair rounds
+	Counters        map[string]int     `json:"counters,omitempty"`
+	Turns           int                `json:"turns"` // cumulative coder turns
+	TurnCeiling     int                `json:"turn_ceiling"`
+	CostByRole      map[string]float64 `json:"cost_by_role,omitempty"`
+	CostCap         float64            `json:"cost_cap"`
+	SessionIDs      []string           `json:"session_ids,omitempty"` // coder sessions in start order
+	Plan            string             `json:"plan,omitempty"`        // "" | pending (legacy: handed off before the test_planning stage was retired, D-282) | done
+	Active          string             `json:"active_session,omitempty"`
+	PostHandoff     bool               `json:"post_handoff,omitempty"`
+	HandoffHead     string             `json:"handoff_head,omitempty"`
+	HandoffFrom     string             `json:"handoff_from,omitempty"`     // state the requirement was in when handed off (D-291)
+	HandoffConflict bool               `json:"handoff_conflict,omitempty"` // the hand-off was a real content conflict with the default branch (D-298)
+	ApprovedSHA     string             `json:"guardrail_approved_sha,omitempty"`
+	ReviewedSHA     string             `json:"last_reviewed_sha,omitempty"`
+	Waivers         []Waiver           `json:"waivers,omitempty"`
+	Merged          int                `json:"merged,omitempty"`
+	DropReason      string             `json:"dropped_reason,omitempty"`
+	Branch          string             `json:"branch,omitempty"`  // the one branch of the requirement (inv2)
+	Pending         []string           `json:"pending,omitempty"` // stages a repair must still pass, in order (inv6)
 }
 
 // Event is one event with the facts the guards need.
@@ -138,6 +139,7 @@ type Event struct {
 	FailingTests []string      // check_fail, ci_fail: the failed gates or tests, written to the findings (D-242)
 	LogTail      string        // check_fail, ci_fail: what the gate reported, written to the findings (D-242)
 	Findings     []Finding     // review_changes: the reviewer's items, written to the findings (D-244)
+	Conflict     bool          // check_fail, merge_conflict, merge_back_conflict: a real content conflict with the default branch (D-298)
 	Detail       string        // failure output or the coder's env_blocked note; told to the owner as it came, never read by Decide
 }
 

@@ -360,7 +360,7 @@ func conflictEvent(ctx context.Context, env Env, pr int, head, msg string) *mode
 	_, err := env.Integ.MergeBaseInto(ctx, head, "pull request")
 	var ce *wsintegrate.ConflictError
 	if errors.As(err, &ce) {
-		ev.FailingTests = []string{"base-merge conflict"}
+		ev.FailingTests, ev.Conflict = []string{"base-merge conflict"}, true
 		ev.Detail = msg + "; real content conflict with the default branch in: " + strings.Join(ce.Files, ", ")
 		ev.LogTail = wsintegrate.DefaultConflictTail(ce.Files)
 	}
