@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"syscall"
@@ -44,6 +45,12 @@ func SelfHooks(d *Deployer, s *services.Service) {
 	if d.Check == nil {
 		d.Check = map[string]func(context.Context, string) error{}
 	}
+	if d.ConfigCheck == nil {
+		d.ConfigCheck = map[string]func(context.Context, string) error{}
+	}
+	d.ConfigCheck[s.Name] = func(ctx context.Context, release string) error {
+		return ConfigCheckBin(d.Home)(ctx, filepath.Join(release, "bin", "foreman"))
+	}
 	d.Check[s.Name] = func(ctx context.Context, release string) error {
 		bin := filepath.Join(release, "bin", "foreman")
 		run := func() ([]byte, error) { return exec.CommandContext(ctx, bin, "version").CombinedOutput() }
@@ -68,4 +75,37 @@ func (d *Deployer) retryTextBusy(ctx context.Context, run func() ([]byte, error)
 			return out, err
 		}
 	}
+}
+
+// ConfigCheckBin returns the check that bin (a foreman binary) accepts the
+// live config of home: it runs `bin config check` with FOREMAN_HOME (D-307).
+// A non-zero exit refuses with the binary's own reason; exit 2 is usage, so a
+// release that predates the subcommand cannot be verified and is refused too.
+func ConfigCheckBin(home string) func(ctx context.Context, bin string) error {
+	return func(ctx context.Context, bin string) error {
+		cmd := exec.CommandContext(ctx, bin, "config", "check")
+		cmd.Env = append(os.Environ(), "FOREMAN_HOME="+home)
+		out, err := cmd.CombinedOutput()
+		if err == nil {
+			return nil
+		}
+		var ee *exec.ExitError
+		if errors.As(err, &ee) && ee.ExitCode() == 2 {
+			return fmt.Errorf("无法验证（该版本没有 config check 子命令）：%s", tail(string(out), 200))
+		}
+		return fmt.Errorf("config check: %w: %s", err, tail(string(out), 300))
+	}
+}
+
+// refuseRollback is why a rollback of s to release sha must not happen: the
+// release rejects the live config (D-307). "" means go ahead.
+func (d *Deployer) refuseRollback(ctx context.Context, s *services.Service, sha string) string {
+	chk := d.ConfigCheck[s.Name]
+	if chk == nil {
+		return ""
+	}
+	if err := chk(ctx, filepath.Join(s.Dir, "releases", sha)); err != nil {
+		return "版本 " + short(sha) + " 不接受现行配置：" + err.Error()
+	}
+	return ""
 }
