@@ -222,7 +222,8 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	if _, serr := os.Stat(mirrorDir); serr == nil {
 		p.Mirror, err = openMirror(ctx, a.Git, mirrorDir, cfg.Remote)
 	} else {
-		p.Mirror, err = session.CloneMirror(ctx, a.Git, mirrorDir, cfg.Remote)
+		// The first clone of a private repo needs the credential fetches use.
+		p.Mirror, err = session.CloneMirrorWithToken(ctx, a.Git, mirrorDir, cfg.Remote, cfg.GitHubToken)
 	}
 	if err != nil {
 		return nil, sched.Project{}, err

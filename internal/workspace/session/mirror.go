@@ -79,19 +79,48 @@ func (m *Mirror) stamp() {
 // CloneMirror creates the bare mirror from a remote URL or local path. Only
 // refs/heads/* are tracked: +refs/heads/*:refs/heads/*.
 func CloneMirror(ctx context.Context, r *git.Runner, dir, source string) (*Mirror, error) {
+	return CloneMirrorWithToken(ctx, r, dir, source, "")
+}
+
+// CloneMirrorWithToken is CloneMirror for a private https remote: the clone
+// authenticates exactly as Update does (git.AuthEnv, environment of the clone
+// process only; never argv, never the mirror's config), the error is scrubbed
+// of the token, and the returned mirror keeps the token for later fetches.
+// An empty token clones without credentials.
+func CloneMirrorWithToken(ctx context.Context, r *git.Runner, dir, source, token string) (*Mirror, error) {
+	if token != "" && !git.ValidToken(token) {
+		return nil, errors.New("session: invalid fetch token")
+	}
 	if _, err := os.Stat(dir); err == nil {
 		return nil, fmt.Errorf("session: mirror dir exists: %s", dir)
 	}
 	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
 		return nil, err
 	}
-	if _, err := r.Run(ctx, "", "clone", "--bare", "--no-tags", "--", source, dir); err != nil {
-		return nil, err
+	cr := r
+	if token != "" {
+		env, err := git.AuthEnv(source, token)
+		if errors.Is(err, git.ErrOriginCredentials) {
+			return nil, errors.New("session: remote URL embeds credentials")
+		}
+		if err != nil {
+			return nil, err
+		}
+		if env != nil {
+			cr = r.WithEnv(env...)
+		}
+	}
+	if _, err := cr.Run(ctx, "", "clone", "--bare", "--no-tags", "--", source, dir); err != nil {
+		return nil, git.ScrubToken(err, token)
 	}
 	if err := r.SetConfig(ctx, filepath.Join(dir, "config"), "remote.origin.fetch", "+refs/heads/*:refs/heads/*"); err != nil {
 		return nil, err
 	}
-	return OpenMirror(r, dir), nil
+	m := OpenMirror(r, dir)
+	if token != "" {
+		m.token = token
+	}
+	return m, nil
 }
 
 // Update fetches from the remote into the mirror (hardened, pruning),
