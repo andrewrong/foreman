@@ -196,7 +196,7 @@ blueprint:
     owner:    [owner_continue, owner_raise_cost, owner_grant, owner_split, owner_drop]
   notes_events: "infra = 会话或阶段的基础设施失败，也承载 ci_wait 的 35m deadline 到期；silent = 会话静默被终止；bad_result = result.json 无效（含无理由或未点名失败命令的 l0_waiver）、reviewer 结果无效；merge_conflict = 合并时基线冲突，与 check_fail 同样进入修复；merge_back_conflict = reviewer 批准后合回需求分支的真实内容冲突（仅 reviewing，D-298），同样进入修复；冲突类事件带 conflict 标记，交接后的 owner_continue 走 B106"
   guard_enums:
-    cost:     [ok, over]                # 需求累计费用（所有模型会话）是否超过当前上限（初始 5 美元，owner 可提高）
+    cost:     [ok, over]                # 需求累计费用（所有模型会话）是否超过当前上限（初始 5 美元，owner 可提高）；over 只在需求已提高过一次上限（自动或 owner）之后才成立，首次超限由 foreman 自动提高（D-299）
     deps:     [done, pending]
     lease:    [ok, wait]
     rounds:   [below, at_cap]           # repair_rounds 对 cap 2
@@ -214,7 +214,7 @@ blueprint:
     repair_rounds:    { cap: 2,  reset: [never], note: "check_fail、review_changes、ci_fail、merge_conflict 共用；第 1 轮 resume 同一会话 + 失败输出；第 2 轮新会话 + 基线 diff + 失败摘要；用尽则交接" }
     coder_turn_segment: { value: 40, note: "每段回合建议值；最后一段截到当前上限" }
     coder_turn_ceiling: { initial: 100, step: 100, note: "只数 coder 回合（含修复轮会话），不含 reviewer、intake；owner 选继续则上限 += 100（owner 可另给数）；到 200 再问" }
-    cost_cap_usd:     { initial: 5, note: "累计所有模型会话（intake、coder、reviewer、修复）；只在启动模型会话前判断，不中途杀会话；owner 必须给出高于当前累计的新上限才继续；owner_raise_cost 的新上限一律为 max(当前上限, 累计费用) + 初始上限（D-283），询问文字写明这个数" }
+    cost_cap_usd:     { initial: 5, note: "累计所有模型会话（intake、coder、reviewer、修复）；只在启动模型会话前判断，不中途杀会话；owner 必须给出高于当前累计的新上限才继续；owner_raise_cost 的新上限一律为 max(当前上限, 累计费用) + 初始上限（D-283），询问文字写明这个数；需求首次超限不进 hold_cost、不询问、不发 Telegram：Decide 自动应用同一个新上限（RaisedCap，effect auto_raise_cost）并计入 cost_raises，需求继续；已提高过一次（自动或 owner）后再超限才走 B03/B41/B58/B100 暂停并询问（D-299）" }
     bad_result:       { cap: 2, reset: [any_valid_result], note: "coder：同一会话 resume 重来，不算修复轮，到顶交接（B21/B22）；reviewer（D-228）：重试 2 次后 hold_review 问 owner（B54/B55）" }
     infra:            { cap: 4, reset: [any_non_infra_result], note: "退避 1m、5m、15m、30m；到顶交接" }
     silent:           { cap: 1, reset: [never], note: "第 1 次接着做（能 resume 则 resume，否则新会话带 diff），第 2 次交接；不算修复轮" }
@@ -340,7 +340,7 @@ blueprint:
     - { id: inv5,  rule: "状态属于声明的状态集；终态没有出口；每个非终态至少有一个出口事件，并有 deadline 或有界的等待说明（C-02）" }
     - { id: inv6,  rule: "每次进入修复（queued with next_session=repair）之后，必走完整 checking → reviewing → ci_wait → merging，不跳过任何一段" }
     - { id: inv7,  rule: "coder 累计回合单调不减；hold_turns 只在累计回合达到当前上限时进入；上限 = 100 × (1 + owner 继续次数)（或 owner 另给的数）" }
-    - { id: inv8,  rule: "hold_cost 只在启动模型会话之前进入（dispatch、check_pass、reviewing 的 bad_result 重试、hold_review 的 owner_continue），且当时累计费用高于当前上限；进入后没有新的模型会话开始，直到 owner_raise_cost 给出高于累计费用的新上限；每个启动 coder 或 reviewer 会话的行都带 cost: ok 守卫（smcheck 机械检查，D-228）" }
+    - { id: inv8,  rule: "hold_cost 只在启动模型会话之前进入（dispatch、check_pass、reviewing 的 bad_result 重试、hold_review 的 owner_continue），且当时累计费用高于当前上限；进入后没有新的模型会话开始，直到 owner_raise_cost 给出高于累计费用的新上限；每个启动 coder 或 reviewer 会话的行都带 cost: ok 守卫（smcheck 机械检查，D-228）；需求首次超限由 Decide 先自动提高上限（D-299），所以进入 hold_cost 时一定已提高过一次（cost_raises ≥ 1 或上限高于初始值）" }
     - { id: inv9,  rule: "flow=blueprint 的需求没有 planner、fix、integrate 步骤、rescuer、replan 与 Opus 升级的 Run；flow 创建后不变" }
     - { id: inv10, rule: "处于 hold_* 的需求恰有一条 open 的 owner 询问；离开 hold 时该询问被关闭" }
     - { id: inv11, rule: "done 当且仅当 merged 事件发生过一次；合并只执行一次" }

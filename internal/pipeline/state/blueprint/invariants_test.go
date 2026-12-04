@@ -102,6 +102,9 @@ func TestBlueprintInvariantsHoldAfterEveryTransition(t *testing.T) {
 		transitions += n
 		if m.State == Queued && m.CostTotal() < 6 {
 			next = append(next, withCost(m, "reviewer", 3))
+			over := withCost(m, "reviewer", 6) // D-299: over the cap after the automatic raise, so it holds
+			over.CostRaises = 1
+			next = append(next, over)
 		}
 		for _, nm := range next {
 			if nm.TurnCeiling > 200 || len(seen) >= walkCap {

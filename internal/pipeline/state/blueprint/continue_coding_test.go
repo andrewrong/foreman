@@ -44,6 +44,7 @@ func TestBlueprintContinueFromCodingResumesCoder(t *testing.T) {
 func TestBlueprintContinueFromCodingKeepsCostCap(t *testing.T) {
 	r := coderHandedOff(t)
 	r.do("owner_continue", func(e *Event) { e.Head = "h-moved" })
+	r.m.CostRaises = 1 // D-299: the first breach is raised by itself
 	r.m.CostByRole["coder"] = r.m.CostCap + 1
 	if out := r.do("dispatch"); out.To != HoldCost {
 		t.Fatalf("dispatch over the cap went to %s (row %s)", out.To, out.RowID)

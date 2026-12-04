@@ -129,7 +129,8 @@ func applyGuard(m *Machine, ev *Event, dim, v string) {
 	switch dim {
 	case "cost":
 		m.CostByRole["coder"] = 1
-		if v == "over" {
+		if v == "over" { // over after the automatic first raise (D-299)
+			m.CostRaises = 1
 			m.CostByRole["coder"] = m.CostCap + 1
 		}
 	case "deps":
@@ -157,6 +158,7 @@ func applyGuard(m *Machine, ev *Event, dim, v string) {
 	case "reason":
 		m.Reason = v
 	case "amount":
+		m.CostRaises = 1
 		m.CostByRole["coder"] = m.CostCap + 1
 		ev.Amount = 3
 		if v == "raises" {
