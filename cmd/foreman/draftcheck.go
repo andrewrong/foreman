@@ -38,7 +38,12 @@ func runDraft(args []string, stdout, stderr io.Writer) int {
 		}
 		raws[i] = raw
 	}
-	dr, skipped := draftChecker(os.Getenv("FOREMAN_HOME"))
+	home := os.Getenv("FOREMAN_HOME")
+	dr, skipped := draftChecker(home)
+	var eff *schema.Effective
+	if home != "" {
+		eff, _ = schema.Load(home) // unreadable config: the checker already said so, the wiring rule stays off
+	}
 	code := 0
 	for i, f := range files {
 		problems := dr(context.Background(), raws[i])
@@ -50,7 +55,7 @@ func runDraft(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "%s: ok\n", f)
 		}
 		// Warnings never change the exit code.
-		for _, w := range lifecycle.DraftWarnings(raws[i]) {
+		for _, w := range lifecycle.DraftWarnings(raws[i], wiringOf(raws[i], eff)) {
 			fmt.Fprintf(stdout, "%s: warning: %s\n", f, w)
 		}
 	}
@@ -58,6 +63,28 @@ func runDraft(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "skipped: %s\n", s)
 	}
 	return code
+}
+
+// wiringOf is the [draft] wiring config (D-305) of the project the draft's
+// req_id belongs to; zero (rule off) without config or project.
+func wiringOf(raw []byte, eff *schema.Effective) lifecycle.Wiring {
+	if eff == nil {
+		return lifecycle.Wiring{}
+	}
+	d, err := validate.DecodeDraft(raw)
+	if err != nil {
+		return lifecycle.Wiring{}
+	}
+	names := make([]string, 0, len(eff.Projects))
+	for n := range eff.Projects {
+		names = append(names, n)
+	}
+	name, ok := lifecycle.ResolveIn(names)(d.ReqID)
+	if !ok {
+		return lifecycle.Wiring{}
+	}
+	p := eff.Projects[name].Draft
+	return lifecycle.Wiring{Modules: p.WiringModules, Inputs: p.InputModules}
 }
 
 // draftChecker returns the inbox's check over what the home offers, read-only,

@@ -1954,3 +1954,9 @@ decisions:
     enforced_by: "test:blueprint-ci-fail-new-signature-extra-round；test:blueprint-ci-fail-repeat-signature-after-extra-round；test:blueprint-ci-fail-seen-signature-at-cap-hands-off；test:blueprint-ci-fail-after-owner-continue-no-extra-round；test:e2e-ci-fail-extra-round-reaches-coder；test:e2e-ci-fail-repeat-signature-hands-off"
     status: active
     # end D-304
+  - id: D-305
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 314；事因：optdesk 的 R-optdesk-112、R-optdesk-111 两次在页面包里新增输入（Config 字段、读取器），spec.current 却没有生产接线模块 cmd/ot，foreman 照草稿做完、合并、部署，生产行为没变，只能再提一个需求去接线）D-305 补充 D-276（draft check 的 warning，同一机制，不改退出码）：① 项目配置新增可选表 [draft]，键 draft.wiring_modules（生产接线模块路径前缀列表）与 draft.input_modules（页面、计算包的模块路径前缀列表），缺省为空；任一为空则规则关闭。前缀按完整路径段匹配（cmd/ot 匹配 cmd/ot 与 cmd/ot/x，不匹配 cmd/other）。② foreman draft check 对草稿所属项目（由 req_id 解析）的配置判断：spec.current 里有输入前缀下的模块而没有任何接线前缀下的模块时，输出 warning 行（英文，点名该输入模块与接线前缀，提示：current 里加入接线模块、change 里写明接线文件、outcome 里加一条测试接线的条目）。warning 不是错误，不改退出码，草稿仍是 ok。收件箱不记录 warning（D-276 同），故只有 draft check 与 foreman-submit 技能面向提交者。③ skills/foreman-submit 的交付清单加一行，并在 draft check 的 warning 说明里提到它。④ 本条只改代码、spec、测试与技能文档；optdesk 的 [draft] 值由 owner 在其 live projects/optdesk.toml 里设置。未覆盖：真实 optdesk 配置未设置，规则对它尚未生效。"
+    enforced_by: "test:draft-check-warns-missing-wiring-module；test:draft-check-wiring-module-in-current-no-warning；test:draft-check-wiring-rule-off-without-config；test:project-draft-wiring-keys-load"
+    status: active
+    # end D-305

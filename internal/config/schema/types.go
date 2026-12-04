@@ -267,6 +267,20 @@ type Project struct {
 	// history carries the Req trailers; it is required with TrackingOnly.
 	TrackingOnly  bool   `toml:"tracking_only"`
 	TrackedBranch string `toml:"tracked_branch"`
+	// Draft is [draft] (D-305): what `foreman draft check` knows about the
+	// project's module layout.
+	Draft ProjectDraft `toml:"draft"`
+}
+
+// ProjectDraft is [draft] of a project (D-305). Both lists empty: the wiring
+// warning of draft check is off.
+type ProjectDraft struct {
+	// WiringModules are module path prefixes of the production wiring (the
+	// main package that builds the pages and compute from config).
+	WiringModules []string `toml:"wiring_modules"`
+	// InputModules are module path prefixes of packages that take new inputs
+	// (page and compute packages) and only matter once wired.
+	InputModules []string `toml:"input_modules"`
 }
 
 // ProjectCoder is [coder] of a project (D-224).

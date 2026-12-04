@@ -1,0 +1,65 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+const wiringProjectTOML = "repo_path = \"/srv/foreman\"\ngithub_repo = \"acme/foreman\"\ndefault_branch = \"dev/v1\"\nl0 = [[\"true\"]]\n\n[draft]\nwiring_modules = [\"cmd/ot\"]\ninput_modules = [\"internal/pages\", \"internal/compute\"]\n"
+
+const plainProjectTOML = "repo_path = \"/srv/foreman\"\ngithub_repo = \"acme/foreman\"\ndefault_branch = \"dev/v1\"\nl0 = [[\"true\"]]\n"
+
+func wiringDraft(t *testing.T, modules ...string) string {
+	t.Helper()
+	m := skillExample(t, "example-draft.json")
+	m["req_id"] = "R-foreman-1"
+	cur := []any{}
+	for _, mod := range modules {
+		cur = append(cur, map[string]any{"module": mod})
+	}
+	m["spec"].(map[string]any)["current"] = cur
+	return writeDraft(t, t.TempDir(), "wiring.json", m)
+}
+
+func wiringHome(t *testing.T, projectTOML string) {
+	t.Helper()
+	home := keeperHome(t, "")
+	writeConfig(t, home, map[string]string{"projects/foreman.toml": projectTOML})
+	t.Setenv("FOREMAN_HOME", home)
+}
+
+// D-305: a draft whose current has an input module and no wiring module draws
+// a warning with the fix hint; the draft stays valid and the exit code is 0.
+func TestDraftCheckWarnsMissingWiringModule(t *testing.T) {
+	wiringHome(t, wiringProjectTOML)
+	code, out, _ := draftCheck(t, wiringDraft(t, "internal/pages/summary", "internal/api"))
+	if code != 0 || !strings.Contains(out, ": ok") {
+		t.Fatalf("a warning must not block: code %d, stdout %q", code, out)
+	}
+	for _, want := range []string{"warning:", "internal/pages/summary", "cmd/ot", "outcome item"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q: %q", want, out)
+		}
+	}
+}
+
+func TestDraftCheckWiringModuleInCurrentNoWarning(t *testing.T) {
+	wiringHome(t, wiringProjectTOML)
+	code, out, _ := draftCheck(t, wiringDraft(t, "internal/compute", "cmd/ot"))
+	if code != 0 || strings.Contains(out, "warning") {
+		t.Fatalf("code %d, stdout %q", code, out)
+	}
+	// A draft touching no input module is not about wiring either.
+	if code, out, _ = draftCheck(t, wiringDraft(t, "internal/api")); code != 0 || strings.Contains(out, "warning") {
+		t.Fatalf("code %d, stdout %q", code, out)
+	}
+}
+
+// Without the project's keys the rule is off.
+func TestDraftCheckWiringRuleOffWithoutConfig(t *testing.T) {
+	wiringHome(t, plainProjectTOML)
+	code, out, _ := draftCheck(t, wiringDraft(t, "internal/pages/summary"))
+	if code != 0 || strings.Contains(out, "warning") {
+		t.Fatalf("code %d, stdout %q", code, out)
+	}
+}
