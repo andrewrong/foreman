@@ -10,8 +10,6 @@ func Bound(state string) string {
 		return "1h starvation alert, exit is dispatch"
 	case Waiting:
 		return "deps: prerequisites reach a terminal state; quota: resets_at+5m or 30m; infra: backoff; access: 10m"
-	case TestPlanning:
-		return "author session max_turns and silence detection; timeout is infra"
 	case Coding:
 		return "session max_turns and silence detection"
 	case Checking:

@@ -165,13 +165,6 @@ func briefInput(b sched.Brief) ctxmd.Input {
 	for _, a := range b.Attempts {
 		in.Attempts = append(in.Attempts, ctxmd.Attempt(a))
 	}
-	for _, it := range b.TestPlan {
-		pi := ctxmd.PlanItem{Item: it.Item}
-		for _, t := range it.Tests {
-			pi.Tests = append(pi.Tests, ctxmd.PlanTest(t))
-		}
-		in.TestPlan = append(in.TestPlan, pi)
-	}
 	if b.LastFailure != nil {
 		in.LastFailure = &ctxmd.Failure{FailingTests: b.LastFailure.FailingTests, LogTail: modernConflictTail(b.LastFailure.LogTail), Repeats: b.LastFailure.Repeats}
 	}
@@ -250,13 +243,8 @@ func (s Session) request(job sched.SessionJob) ctxmd.Request {
 	if s.Rules != nil {
 		in.Rules = s.Rules(job)
 	}
-	if job.Role == sched.RoleCoder || job.Role == sched.RoleAuthor {
+	if job.Role == sched.RoleCoder {
 		in.ProjectRules = projectRules(job.SessionRepo, s.ContextFiles)
-	}
-	if job.Role == sched.RoleAuthor && s.L0 != nil {
-		for _, c := range s.L0.Commands {
-			in.TestCommands = append(in.TestCommands, strings.Join(c, " "))
-		}
 	}
 	text := ctxmd.Render(in)
 	if s.ContextOf != nil {
@@ -390,25 +378,10 @@ func (c Check) runEnv() stagecheck.Env {
 	return stagecheck.Env{Integ: c.Integ, Mirror: c.Mirror, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock, Gate: privguard.PushGate{TermsPath: c.TermsPath, ProjectTermsPath: c.ProjectTerms}, Routing: c.Routing}
 }
 
-// PlanFinish is the author stage's finish (D-247): a result that is well formed
-// goes through the program's gate (only test files, red for the right reason);
-// the gate's verdict is the stage's event.
-func (c Check) PlanFinish(ctx context.Context, _ ctxmd.Env, job sched.SessionJob, _ ctxmd.Request, res ctxmd.Result) (model.Event, error) {
-	ev := stagecode.EventOf(res)
-	if ev.Name != model.EventRunOK {
-		return ev, nil
-	}
-	gate, err := stagecheck.PlanGate(ctx, c.runEnv(), stagecheck.PlanRequest{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo,
-		SessionBranch: job.SessionBranch, RunDir: job.RunDir, Acceptance: accItems(job.Executable),
-		Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override})
-	gate.Usage = ev.Usage // the verdict is the gate's, the tokens and cost are the author session's
-	return gate, err
-}
-
 func (c Check) l0Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {
 	return stagecheck.Run(ctx, c.runEnv(),
 		stagecheck.Request{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo, SessionBranch: job.SessionBranch,
-			RunDir: job.RunDir, Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override, Acceptance: accItems(job.Acceptance), TestsFrom: job.TestsFrom})
+			RunDir: job.RunDir, Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override, Acceptance: accItems(job.Acceptance), RedGreen: job.RedGreen})
 }
 
 // accItems is the executable acceptance of a check job as the check stage's items (D-238).
@@ -453,8 +426,9 @@ func (i Integrate) Run(ctx context.Context, job sched.IntegrateJob) (sched.Integ
 		pr := i.Live(i.Project)
 		i.BodyAppend, i.BodyMustMatch, i.BodyCheck, i.MigrationDirs, i.BodyDerive = pr.BodyAppend, pr.BodyMustMatch, pr.BodyCheck, pr.MigrationDirs, pr.BodyDerive
 	}
+	body := i.withCoverage(ctx, job)
 	res, err := stageintegrate.Run(ctx, stageintegrate.Env{Integ: i.Integ, Ops: i.Ops, Repo: i.Repo, Check: i.Check, Mirror: i.Mirror, BodyCheck: i.RunBodyCheck, Derived: i.Derived, Log: i.Log},
-		stageintegrate.Request{ReqID: job.ReqID, Title: job.Title, Body: job.Body, BodyAppend: i.BodyAppend, BodyMustMatch: i.BodyMustMatch, BodyCheck: i.BodyCheck, BodyDerive: i.BodyDerive, MigrationDirs: i.MigrationDirs, PR: job.PR, Priority: job.Call.Priority,
+		stageintegrate.Request{ReqID: job.ReqID, Title: job.Title, Body: body, BodyAppend: i.BodyAppend, BodyMustMatch: i.BodyMustMatch, BodyCheck: i.BodyCheck, BodyDerive: i.BodyDerive, MigrationDirs: i.MigrationDirs, PR: job.PR, Priority: job.Call.Priority,
 			Caller: job.Call.Caller, DeadlinePassed: job.DeadlinePassed, Reruns: job.Reruns, MarkRerun: job.MarkRerun,
 			PushedHead: job.PushedHead, PollDue: job.PollDue, SessionRepo: job.SessionRepo})
 	i.logTiming(job.ReqID, res)
@@ -462,6 +436,33 @@ func (i Integrate) Run(ctx context.Context, job sched.IntegrateJob) (sched.Integ
 		i.CIObs(ctx, job.ReqID, *res.Event)
 	}
 	return sched.IntegrateResult{PR: res.PR, Head: res.Head, Event: res.Event, Pushed: res.Pushed, Polled: res.Polled}, err
+}
+
+// withCoverage is the job's body with the red-green table appended (D-282): one row per
+// acceptance item with its tests, the commit that made them red and the final verdict,
+// read from the requirement branch's history. A branch whose history cannot be read
+// sends the body without the table; the gate already judged the history.
+func (i Integrate) withCoverage(ctx context.Context, job sched.IntegrateJob) string {
+	if len(job.Coverage) == 0 || i.Integ == nil {
+		return job.Body
+	}
+	head, err := i.Integ.BranchSHA(ctx, job.ReqID)
+	if err != nil {
+		return job.Body
+	}
+	base, err := i.Integ.MergeBase(ctx, head)
+	if err != nil {
+		return job.Body
+	}
+	items := make([]stagecheck.CoverItem, len(job.Coverage))
+	for n, a := range job.Coverage {
+		items[n] = stagecheck.CoverItem{ID: a.ID, Text: a.Text}
+	}
+	table, err := stagecheck.CoverageTable(ctx, i.Integ, base, head, items)
+	if err != nil {
+		return job.Body
+	}
+	return strings.TrimRight(job.Body, "\n") + "\n\n## 验收条目与测试\n\n" + table
 }
 
 // Merge is sched.MergeStage over stage/merge.

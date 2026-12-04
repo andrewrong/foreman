@@ -10,7 +10,6 @@ import (
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/harness/api"
-	"github.com/andrewrong/foreman/internal/harness/scripted"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 )
 
@@ -30,24 +29,9 @@ type failStage struct {
 
 func failStages() []failStage {
 	return []failStage{
-		{name: "test_planning", reason: "sum.go", resumedRole: api.RoleAuthor, section: "Previous failure", carry: "sum.go",
-			setup: func(q *ScriptQueue) {
-				for i := range 3 { // the gate refuses a production file in every round
-					round := strings.Repeat("// round\n", i)
-					s := AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst + round, "sum.go": SumGo + round})
-					s.NeedFresh = i > 0
-					q.Push(api.RoleAuthor, s)
-				}
-				fix := AuthorCommits("tests only", map[string]string{"sum_test.go": SumTst + "// fixed\n"})
-				fix.Actions = append([]scripted.Action{{Git: []string{"rm", "-q", "-f", "sum.go"}}}, fix.Actions...)
-				fix.NeedFresh = true
-				q.Push(api.RoleAuthor, fix)
-				q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo}))
-			}},
 		{name: "coding", reason: "bad Sum", resumedRole: api.RoleCoder, section: "Previous failure", carry: "bad Sum",
 			setup: func(q *ScriptQueue) {
-				q.Push(api.RoleAuthor, AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst}))
-				q.Push(api.RoleCoder, CoderCommits("first try", map[string]string{"sum.go": "package sum\n\nfunc Sum(a, b int) int { return a - b }\n"}))
+				q.Push(api.RoleCoder, CoderCommits("first try", map[string]string{"sum_test.go": SumTst, "sum.go": "package sum\n\nfunc Sum(a, b int) int { return a - b }\n"}))
 				second := CoderCommits("second try", map[string]string{"sum.go": "package sum\n\nfunc Sum(a, b int) int { return a * b }\n"})
 				second.NeedResume = true
 				q.Push(api.RoleCoder, second)
@@ -57,8 +41,7 @@ func failStages() []failStage {
 			}},
 		{name: "reviewing", reason: "third problem", resumedRole: api.RoleCoder, section: "Open findings", carry: "third problem",
 			setup: func(q *ScriptQueue) {
-				q.Push(api.RoleAuthor, AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst}))
-				q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo}))
+				q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
 				for i, p := range []string{"first problem", "second problem", "third problem"} {
 					q.Push(api.RoleReviewer, ReviewerSays("changes", "sum.go", 3, p))
 					if i < 2 {
@@ -149,7 +132,7 @@ func TestBlueprintFlowAbandonEndsRequirement(t *testing.T) {
 			t.Parallel()
 			a, clk, q, _, drive := handedOffWorld(t, fs)
 			launches := map[api.Role]int{}
-			for _, r := range []api.Role{api.RoleAuthor, api.RoleCoder, api.RoleReviewer} {
+			for _, r := range []api.Role{api.RoleCoder, api.RoleReviewer} {
 				launches[r] = q.Launches(r)
 			}
 			var runs int

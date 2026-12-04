@@ -94,10 +94,9 @@ type Request struct {
 	Override map[string]model.ProfileOverride
 	// Acceptance are the verify=test|command items run after L0 passes (D-238).
 	Acceptance []AcceptanceItem
-	// TestsFrom is the head the plan gate passed (D-249): the author's tests. A test
-	// file the head changes against it fails the check, since the coder writes
-	// production code only. Empty means no plan stage ran.
-	TestsFrom string
+	// RedGreen are the acceptance item ids (A1..An) of a blueprint requirement: when
+	// set, the check also walks the session history for red-green (D-282).
+	RedGreen []string
 }
 
 // Run fetches and checks out the session head and runs every L0 command.
@@ -124,9 +123,6 @@ func run(ctx context.Context, env Env, r Request) (model.Event, error) {
 	if ev, bad, err := privacy(ctx, env, r, head); err != nil || bad {
 		return ev, err
 	}
-	if ev, bad, err := editedTests(ctx, env, r, head); err != nil || bad {
-		return ev, err
-	}
 	checked := head
 	head, conflict, err := syncBase(ctx, env, r, head)
 	if err != nil || conflict != nil {
@@ -148,6 +144,11 @@ func run(ctx context.Context, env Env, r Request) (model.Event, error) {
 	ev, err := runL0(ctx, env, j)
 	if err == nil && ev.Name == model.EventCheckPass && len(r.Acceptance) > 0 { // D-238
 		ev, err = runAcceptance(ctx, env, j, r.Acceptance)
+	}
+	if err == nil && ev.Name == model.EventCheckPass && len(r.RedGreen) > 0 { // D-282: the final head is green; now how it got there
+		if gev, bad, gerr := redGreen(ctx, env, r, checked, base); gerr != nil || bad {
+			return gev, gerr
+		}
 	}
 	if err != nil {
 		if tev, own := ownToolchainFailure(ctx, env, r, head, base, err); own { // D-183
@@ -414,32 +415,6 @@ func privacy(ctx context.Context, env Env, r Request, head string) (model.Event,
 // forbidden is check:forbidden-paths: a head whose real diff against the
 // default branch touches a forbidden path fails the check at once, before any
 // L0 command runs, and says what to do instead (G-05).
-// editedTests is the D-249 rule: the coder does not change the tests the author
-// wrote. It lists the test files whose content differs between the plan head and
-// the head and fails the check naming them and the way out, before any command.
-func editedTests(ctx context.Context, env Env, r Request, head string) (model.Event, bool, error) {
-	if r.TestsFrom == "" {
-		return model.Event{}, false, nil
-	}
-	files, err := env.Integ.FilesBetween(ctx, r.TestsFrom, head)
-	if err != nil {
-		return model.Event{}, false, fmt.Errorf("check: list files changed since the plan: %w", err)
-	}
-	var tests []string
-	for _, f := range files {
-		if IsTestFile(f) {
-			tests = append(tests, f)
-		}
-	}
-	if len(tests) == 0 {
-		return model.Event{}, false, nil
-	}
-	return model.Event{Name: model.EventCheckFail, Head: head, FailingTests: []string{"test-files-edited"},
-		LogTail: "test-files-edited: you changed test files the author wrote: " + strings.Join(tests, ", ") +
-			"\nThe tests are not yours to change. Revert these files to the state before your commits; if a test cannot be " +
-			"satisfied, report status \"objection\" with a note naming the test and why, and commit no production code for it."}, true, nil
-}
-
 func forbidden(ctx context.Context, env Env, head string) (model.Event, bool, error) {
 	globs := env.Forbidden
 	if globs == nil {

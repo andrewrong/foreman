@@ -52,7 +52,7 @@ type StageDef struct {
 	Role       string // the run role that does the model part; empty when the program does it all
 	Model      bool   // the stage runs a model session, so cost is checked before it starts (D-223 cost guard)
 	Queued     bool   // entered through the queue and dispatch (lease, deps, cost) rather than directly
-	SessionKey string // the session line a retry resumes: coder | author
+	SessionKey string // the session line a retry resumes: coder
 	Mode       string // next_session value the previous stage's ok sets to enter this queued stage
 	CounterKey string // the stage's own retry counter; empty: the shared repair_rounds
 	Enter      []string
@@ -68,39 +68,30 @@ type StageDef struct {
 // rows. Rows not listed here are named <stage>.<event>.<n>.
 func legacyIDs() map[string]string {
 	return map[string]string{
-		"coding.coder_ok.1":              "B20",
-		"coding.bad_result.1":            "B21",
-		"coding.bad_result.2":            "B22",
-		"coding.coder_env_blocked.1":     "B23",
-		"coding.coder_env_blocked.2":     "B24",
-		"coding.infra.1":                 "B27",
-		"coding.infra.2":                 "B28",
-		"coding.silent.1":                "B29",
-		"coding.silent.2":                "B30",
-		"coding.access_request.1":        "B31",
-		"coding.access_request.2":        "B32",
-		"checking.check_pass.1":          "B40",
-		"checking.check_pass.2":          "B41",
-		"checking.check_fail.1":          "B42",
-		"checking.check_fail.2":          "B43",
-		"checking.check_fail.3":          "B44",
-		"checking.infra.1":               "B45",
-		"checking.infra.2":               "B46",
-		"reviewing.review_approve.1":     "B50",
-		"reviewing.review_changes.1":     "B51",
-		"reviewing.review_changes.2":     "B52",
-		"reviewing.review_changes.3":     "B53",
-		"reviewing.infra.1":              "B56",
-		"reviewing.infra.2":              "B57",
-		"test_planning.plan_ok.1":        "B110",
-		"test_planning.plan_fail.1":      "B111",
-		"test_planning.plan_fail.2":      "B112",
-		"test_planning.infra.1":          "B113",
-		"test_planning.infra.2":          "B114",
-		"test_planning.plan_max_turns.1": "B118",
-		"test_planning.plan_max_turns.2": "B119",
-		"coding.coder_objection.1":       "B115",
-		"coding.coder_objection.2":       "B116",
+		"coding.coder_ok.1":          "B20",
+		"coding.bad_result.1":        "B21",
+		"coding.bad_result.2":        "B22",
+		"coding.coder_env_blocked.1": "B23",
+		"coding.coder_env_blocked.2": "B24",
+		"coding.infra.1":             "B27",
+		"coding.infra.2":             "B28",
+		"coding.silent.1":            "B29",
+		"coding.silent.2":            "B30",
+		"coding.access_request.1":    "B31",
+		"coding.access_request.2":    "B32",
+		"checking.check_pass.1":      "B40",
+		"checking.check_pass.2":      "B41",
+		"checking.check_fail.1":      "B42",
+		"checking.check_fail.2":      "B43",
+		"checking.check_fail.3":      "B44",
+		"checking.infra.1":           "B45",
+		"checking.infra.2":           "B46",
+		"reviewing.review_approve.1": "B50",
+		"reviewing.review_changes.1": "B51",
+		"reviewing.review_changes.2": "B52",
+		"reviewing.review_changes.3": "B53",
+		"reviewing.infra.1":          "B56",
+		"reviewing.infra.2":          "B57",
 	}
 }
 

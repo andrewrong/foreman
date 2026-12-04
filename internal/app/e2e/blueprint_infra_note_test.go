@@ -26,7 +26,7 @@ func runNote(t *testing.T, a *app.App, role, outcome string) (note string, n int
 	return
 }
 
-// TestBlueprintInfraHandlerErrorsKeepReason: the author run that ends as infra
+// TestBlueprintInfraHandlerErrorsKeepReason: the coder run that ends as infra
 // because its stage handler failed three times in a row keeps the category and
 // the handler's error in runs.note (D-277).
 func TestBlueprintInfraHandlerErrorsKeepReason(t *testing.T) {
@@ -36,7 +36,7 @@ func TestBlueprintInfraHandlerErrorsKeepReason(t *testing.T) {
 	lg := &lockedBuf{}
 	f, a, clk, _ := worldTuned(t, q, func(c *app.Config) { c.Log = slog.New(slog.NewTextHandler(lg, nil)) })
 	insertBlueprintReq(t, a)
-	driveBlueprint(t, a, clk, 10, "test_planning")
+	driveBlueprint(t, a, clk, 10, "coding")
 	gone := f.Remote + ".away"
 	if err := os.Rename(f.Remote, gone); err != nil {
 		t.Fatal(err)
@@ -45,9 +45,9 @@ func TestBlueprintInfraHandlerErrorsKeepReason(t *testing.T) {
 		clk.Advance(5 * time.Second)
 		_, _ = a.Sched.Tick(context.Background())
 	}
-	note, n := runNote(t, a, "author", "infra")
+	note, n := runNote(t, a, "coder", "infra")
 	if n != 1 || !strings.HasPrefix(note, "other: handler error (3 in a row): ") || len(note) < 40 {
-		t.Errorf("author infra runs %d, note %q, want the kind and the handler's error", n, note)
+		t.Errorf("coder infra runs %d, note %q, want the kind and the handler's error", n, note)
 	}
 	if c := bpField(t, a, "$.counters.infra"); c != "1" {
 		t.Errorf("infra count %q, an other-kind failure keeps counting", c)

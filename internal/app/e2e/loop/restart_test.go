@@ -164,7 +164,7 @@ func (e *crashEnv) assertOnce(app *app.App, led *ledger.Ledger, coderRuns int) {
 // coderStarted ticks the first daemon until the coder's session is running.
 func (e *crashEnv) coderStarted(app *app.App) (runID, dir string, pid int) {
 	e.t.Helper()
-	// The author's test plan stage runs first; tick until the coder's session starts.
+	// Tick until the coder's session starts.
 	// WaitSessions only while the coder has not started: once it blocks on the FIFO the
 	// wait would never return.
 	for i := 0; i < 20; i++ {

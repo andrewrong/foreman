@@ -53,8 +53,6 @@ var keyTable = []keyRow{
 	{"role.coder.advisor", "roles.toml", "bool", "true", "skills.yaml, D-044", ""},
 	{"role.coder.advisor_model", "roles.toml", "string", "opus", "skills.yaml, D-044", ""},
 	{"role.coder.retry_upgrade_model", "roles.toml", "string", "none", "skills.yaml, D-053", ""},
-	{"role.author.model", "roles.toml", "string", "sonnet", "D-259, D-279", ""},
-	{"role.author.timeout", "roles.toml", "duration", "60m", "D-259", ""},
 	{"role.reviewer.model", "roles.toml", "string", "opus", "skills.yaml, D-040", ""},
 	{"role.diagnoser.model", "roles.toml", "string", "opus", "skills.yaml", "v2"},
 	{"role.improver.model", "roles.toml", "string", "opus", "skills.yaml", "v2"},

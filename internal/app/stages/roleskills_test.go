@@ -26,9 +26,8 @@ func TestSessionRequestCarriesRoleSkills(t *testing.T) {
 	for _, c := range []struct {
 		role, kind, want string
 	}{
-		{"coder", "feature", ""},
-		{"coder", "bug", "diagnosing-bugs"},
-		{"author", "feature", "codebase-design"},
+		{"coder", "feature", "tdd,codebase-design"},
+		{"coder", "bug", "tdd,codebase-design,diagnosing-bugs"},
 		{"reviewer", "feature", "codebase-design,code-review"},
 		{"intake", "", "grilling"},
 	} {

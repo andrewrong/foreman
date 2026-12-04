@@ -67,7 +67,6 @@ func DefaultTools() map[api.Role][]string {
 		api.RoleIntake:    {"Read", "Write", "Glob", "Grep"},
 		api.RolePlanner:   {"Read", "Write", "Glob", "Grep", "Bash"},
 		api.RoleCoder:     {"Bash", "Read", "Edit", "Write", "Glob", "Grep"},
-		api.RoleAuthor:    {"Bash", "Read", "Edit", "Write", "Glob", "Grep"},
 		api.RoleReviewer:  {"Bash", "Read", "Write", "Glob", "Grep"},
 		api.RoleDiagnoser: {"Bash", "Read", "Write", "Glob", "Grep"},
 		api.RoleImprover:  {"Bash", "Read", "Edit", "Write", "Glob", "Grep"},
@@ -224,7 +223,7 @@ const (
 // binary it runs; "" for roles whose result is not judged by ValidateResult
 // the way coder and reviewer results are.
 func (a *Adapter) resultCheck(s api.RunSpec) (cmdline, hook, bin string) {
-	if (s.Role != api.RoleCoder && s.Role != api.RoleAuthor && s.Role != api.RoleReviewer) || s.RunDir == "" || s.RunID == "" {
+	if (s.Role != api.RoleCoder && s.Role != api.RoleReviewer) || s.RunDir == "" || s.RunID == "" {
 		return "", "", ""
 	}
 	bin = a.cfg.Validator

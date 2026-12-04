@@ -20,8 +20,8 @@ const (
 	sampleReason = "A1 needs Add(2, 3) == 6; protected TestAdd asserts 5"
 )
 
-// handoffRig is a requirement stuck at test_planning after two plan rounds, then
-// handed off by a third failed plan (the scrubbed sample of D-271), with the
+// handoffRig is a requirement in checking with every repair round spent, handed
+// off by one more failed check (the scrubbed sample of D-271), with the
 // real notification path on the fake Telegram. The hand-off has been applied
 // but nothing has been sent yet.
 func handoffRig(t *testing.T) *remindRig {
@@ -38,14 +38,13 @@ func handoffRig(t *testing.T) *remindRig {
 		t.Fatal(err)
 	}
 	m := blueprint.New()
-	m.State, m.Branch, m.Plan, m.AuthorSession = blueprint.TestPlanning, req.Branch, "pending", sampleReq+"-a1"
-	m.Counters = map[string]int{"plan_rounds": 2}
+	m.State, m.Branch, m.RepairRounds, m.SessionIDs = blueprint.Checking, req.Branch, blueprint.RepairCap, []string{sampleReq + "-s1"}
 	raw, err := json.Marshal(m)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sqlExec(t, a, `UPDATE requirements SET bp = '`+string(raw)+`' WHERE id = '`+sampleReq+`'`)
-	if _, err := a.Sched.Drafts().Blueprint().Apply(ctx, sampleReq, blueprint.Event{Name: "plan_fail", Detail: sampleReason}); err != nil {
+	if _, err := a.Sched.Drafts().Blueprint().Apply(ctx, sampleReq, blueprint.Event{Name: "check_fail", Detail: sampleReason}); err != nil {
 		t.Fatal(err)
 	}
 	Query(t, a, `SELECT id FROM asks WHERE req_id = '`+sampleReq+`' AND status = 'open'`, &r.askID)
@@ -79,19 +78,18 @@ func TestBlueprintHandoffFirstSendCarriesButtons(t *testing.T) {
 	}
 }
 
-// TestBlueprintHandoffTextIsChinese: a hand-off at the plan stage names the
-// failure in Chinese, shows plan rounds instead of the coder's fix rounds and
-// leaves out the head line when none is recorded (D-271).
+// TestBlueprintHandoffTextIsChinese: a hand-off names the failure in Chinese,
+// shows the coder's repair rounds and never the machine's event name (D-271).
 func TestBlueprintHandoffTextIsChinese(t *testing.T) {
 	t.Parallel()
 	r := handoffRig(t)
 	text := r.tick(5 * time.Second)[0].Text
-	for _, want := range []string{"规划 2/2 轮", "测试计划未通过"} {
+	for _, want := range []string{"已转人工接手", "修复 2/2 轮"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("message lacks %q:\n%s", want, text)
 		}
 	}
-	for _, bad := range []string{"plan_fail", "修复 0/2", "coder 共 0 回合", "head （未记录）"} {
+	for _, bad := range []string{"check_fail", "规划", "测试计划"} {
 		if strings.Contains(text, bad) {
 			t.Errorf("message still shows %q:\n%s", bad, text)
 		}

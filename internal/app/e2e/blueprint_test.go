@@ -29,8 +29,8 @@ func TestBlueprintSingleSessionToMerge(t *testing.T) {
 	driveBlueprint(t, a, clk, 120, "done")
 	var roles string
 	Query(t, a, `SELECT group_concat(role, ' ') FROM (SELECT role FROM runs WHERE req_id = 'R-m1' AND status = 'ended' AND step_id IS NULL ORDER BY length(id), id)`, &roles)
-	if roles != "author coder check reviewer ci_watch merge" {
-		t.Errorf("ended runs %q, want author coder check reviewer ci_watch merge", roles)
+	if roles != "coder check reviewer ci_watch merge" {
+		t.Errorf("ended runs %q, want coder check reviewer ci_watch merge", roles)
 	}
 	var prState string
 	var n int

@@ -90,11 +90,6 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 			return out, err
 		}
 	}
-	if ev.Name == "plan_ok" {
-		if err := closeCheckFindingsIn(ctx, tx, PlanScope(reqID)); err != nil {
-			return out, err
-		}
-	}
 	if ev.Name == "review_approve" {
 		if err := closeReviewFindings(ctx, tx, reqID); err != nil {
 			return out, err
@@ -146,22 +141,12 @@ func dataEffect(ctx context.Context, tx *sql.Tx, e, reqID string, before bluepri
 		return insertBlueprintAsk(ctx, tx, reqID, out.Machine, ev.Detail, now, due)
 	case "add_findings:check":
 		return addCheckFinding(ctx, tx, reqID, ev)
-	case "add_findings:plan":
-		return addPlanFinding(ctx, tx, reqID, ev)
 	case "add_findings":
 		return addReviewFindings(ctx, tx, reqID, ev)
 	case "inject_denial":
 		return addDenialFinding(ctx, tx, reqID, ev)
 	case "notify_handoff":
-		msg := handoffMessage(reqID, before, out, ev)
-		if ev.Name == "plan_spec_conflict" { // D-275
-			var title string
-			if err := tx.QueryRowContext(ctx, `SELECT COALESCE(json_extract(spec, '$.title'), '') FROM requirements WHERE id = ?`, reqID).Scan(&title); err != nil {
-				return err
-			}
-			msg = specConflictMessage(reqID, title, ev)
-		}
-		if err := queueNotice(ctx, tx, "handoff", reqID, msg, now); err != nil {
+		if err := queueNotice(ctx, tx, "handoff", reqID, handoffMessage(reqID, before, out, ev), now); err != nil {
 			return err
 		}
 		if out.To == blueprint.HandedOff { // D-248: the ask names why, as the notice does
@@ -200,11 +185,7 @@ func handoffMessage(reqID string, before blueprint.Machine, out blueprint.Outcom
 	if head := firstNonEmpty(m.HandoffHead, ev.Head); head != "" {
 		done += "，head " + head
 	}
-	if before.State == blueprint.TestPlanning { // D-271: no coder ran yet, the plan rounds are what was spent
-		done += fmt.Sprintf("；规划 %d/%d 轮", m.Counters["plan_rounds"], blueprint.Cap("plan_rounds"))
-	} else {
-		done += fmt.Sprintf("；coder 共 %d 回合，修复 %d/%d 轮", m.Turns, m.RepairRounds, blueprint.RepairCap)
-	}
+	done += fmt.Sprintf("；coder 共 %d 回合，修复 %d/%d 轮", m.Turns, m.RepairRounds, blueprint.RepairCap)
 	fmt.Fprintf(&sb, "%s，累计费用 $%.2f。\n", done, m.CostTotal())
 	fmt.Fprintf(&sb, "失败：%s", failureOf(ev, m))
 	if why := reasonText(ev); why != "" {
@@ -214,24 +195,12 @@ func handoffMessage(reqID string, before blueprint.Machine, out blueprint.Outcom
 	return sb.String()
 }
 
-// specConflictMessage is the owner's note when the author reports spec_conflict
-// in test_planning (D-275): the requirement, the author's reason as it came, a
-// suggested action and how to answer (the buttons of the ask that goes with it).
-func specConflictMessage(reqID, title string, ev blueprint.Event) string {
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "需求 %s「%s」在测试计划阶段被 author 报告 spec_conflict（需求与现状冲突），未重试，已转人工。\n", reqID, firstNonEmpty(title, "（无标题）"))
-	fmt.Fprintf(&sb, "冲突原因（author 原话）：\n%s\n", decide.TruncRunes(firstNonEmpty(ev.Detail, ev.LogTail, "（author 未附说明）"), 600))
-	sb.WriteString("建议：放弃该需求（行为已实现或需求不成立）；或改写需求后重新提交；或先修改 spec 再重试。\n")
-	sb.WriteString("回复：点下方按钮——重试 = 让同一 author 会话带着上面的原因再试一次，放弃 = 结束该需求；也可执行 foreman continue " + reqID + "。")
-	return sb.String()
-}
-
 func failureOf(ev blueprint.Event, m blueprint.Machine) string {
 	name := map[string]string{
 		"check_fail": "check 未通过", "review_changes": "评审要求修改", "ci_fail": "CI 未通过", "merge_conflict": "合并冲突",
 		"bad_result": "会话结果无效", "infra": "基础设施故障", "silent": "会话无响应", "coder_env_blocked": "运行环境受阻",
 		"access_request": "访问申请次数用尽", "ci_progress": "CI 迟迟不结束", "base_moved": "基线反复前进", "dep_dropped": "依赖的需求已放弃",
-		"deadline_passed": "等待超时", "plan_fail": "测试计划未通过检查", "plan_spec_conflict": "author 报告 spec_conflict", "needs_action": "需要人工处理", "coder_objection": "coder 对测试提出异议（已用完一次机会）",
+		"deadline_passed": "等待超时", "needs_action": "需要人工处理",
 	}[ev.Name]
 	if name == "" {
 		name = ev.Name

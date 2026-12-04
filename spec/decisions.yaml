@@ -1582,7 +1582,7 @@ decisions:
     date: 2026-12-03
     statement: "（owner 2026-12-03 定；事因：蓝图流程里测试由 coder 自己写，红测试与验收没有程序化的对应，各角色的 skill 只写在 skills.yaml 里，适配器从不注入）D-245 补充 D-059 与 D-223，不改其余（只在文本里引用，不写 amends：F8）。① 新增角色 author（蓝图 test_planning 阶段用，只写测试计划与红测试，不写生产代码；模型 opus；工具与 coder 相同；与 coder 一样挂 Stop 钩子 resultCheck）。author 的结果多一项 test_plan：逐条验收项对应其测试（名称、文件、断言了什么），api.ValidateResult 对 author 角色要求每个验收项都有条目且至少一个测试、测试名不重复、不得出现清单之外的条目、commits 非空且为完整 SHA，不合格的结果被退回同一会话（foreman result check 与 Stop 钩子同一校验）。该映射检查只针对 author 的输出。② skills 真正注入：Brief 增加 ReqKind（requirement 有 bug 字段为 bug，否则 feature）；Session.request 按角色与 ReqKind 取 prompts.SkillsFor，经 context.Request.Skills 写入 <RunDir>/skills/<name>.md，作为 RunSpec.Skills，claude 适配器已有的 assemblePrompt 把它们放在角色提示词之后、context.md 之前。skills 正文放 prompts/skills/*.md（spec/ 不能被嵌入），是 mattpocock 1.3.1 的改写：去掉提问与子代理，写明仓库规范优先，diagnosing-bugs 去掉 sleep 注入、百次循环、问人、先写回归测试（流水线里已有失败的测试时），code-review 只留 Standards 与 Spec 两轴和坏味清单。prompts.SkillsFor 与 skills.yaml 的一致性由 TestSkillBodiesMatchRegistry 保证。③ skills.yaml 调整（v1.3.1）：intake 只带 grilling（去掉 domain-modeling）；coder 默认不带 skill（删 tdd；红测试先由 author 写），bug 需求带 diagnosing-bugs；author 带 codebase-design，不带 tdd 全文（其“与用户确认 seam”与本流程冲突），测试质量准则写进 author 提示词（随 test_planning 阶段）；reviewer 为 codebase-design 与 code-review。planner 的条目不变，也未接线。④ 未做：test_planning 阶段本身、红测验证、coder 不得改测试（后续决定）；真实模型是否调用这些 skill 没有验证。"
     enforced_by: "test:result-author-test-plan；test:author-run-has-result-check-hook；test:prepare-injects-skills；test:session-request-carries-role-skills；test:skill-bodies-match-registry；test:blueprint-runs-carry-skills"
-    status: active
+    status: superseded
     # end D-245
   - id: D-246
     date: 2026-12-03
@@ -1626,13 +1626,13 @@ decisions:
     date: 2026-12-03
     statement: "（owner 2026-12-03 定的流程：TG 草稿定清单 → plan_tests → code → check → review → done；事因：测试由 coder 自己写，红测试与验收没有程序化的对应）D-247 补充 D-245 ④ 与 D-246 ⑥（只在文本里引用，不写 amends：F8）。蓝图在 queued 与 coding 之间加一个阶段 test_planning，是 Stages() 里的一个定义（Role author、Model、Queued、SessionKey author、Mode plan、CounterKey plan_rounds），上限 2 轮（Cap plan_rounds=2：第 1、2 次失败回同一 author 会话，第 3 次失败转 handed_off）。机器新增：状态 test_planning；字段 AuthorSession（author 会话 id，首次派发时由程序生成为 <req>-a<n>，之后每轮 plan_tests 都 resume 它）与 Plan（pending 或 done）；守卫维度 plan；事件 plan_ok、plan_fail；计数器 plan_rounds；effect add_findings:plan（data 类）。状态表：B102（queued、dispatch、plan=pending → test_planning，create_run:author，同样先查成本、依赖、租约）；B06 加 plan=done 守卫；B110 plan_ok → queued（set:plan=done，next_session=initial，coder 的首个会话照常派发）；B111 plan_fail 且未到上限 → queued（inc:plan_rounds、add_findings:plan、next_session=plan）；B112 到上限 → handed_off（add_findings:plan、notify_handoff，Telegram 带真实原因与 重试/放弃）；B113/B114 infra 走等待或交接；B08（handed_off、owner_continue、plan=pending → queued，reset:plan_rounds、next_session=plan、release_hold）使 owner 的“重试”回 plan_tests 而不看分支；B97、B101 加 plan=done 守卫（coder 之后的交接照旧）；B99 的 from 加 test_planning。lifecycle：add_findings:plan 在 专用的 plan 范围（<req> 加 /P1 后缀，与 coder 的范围分开）写一条 kind=check 的 open finding，内容为程序对 author 测试计划的裁决原文（脱敏，C-09，日志尾部），同时关闭该范围内更早的 open 条目，plan_ok 关闭该范围内的 open 条目。本决定的第一部分（单元 1）只含机器与状态表与 lifecycle；author 的运行、沙箱验红、仅改测试文件检查、author 提交上分支与 coder 的上下文（清单、test_plan、测试文件）、author 提示词、整条流程的端到端，在同一决定的后续提交里补，届时在本条追加。单元 1 时 B01 未设 plan=pending（单元 3 已切换，见后）。单元 2（author 的运行与程序裁决）：test_planning 状态由 bpexec 派发 author 会话（会话键 AuthorSession，租约沿用派发时取的，运行记录的 role 为 author，迁移 0017 给 runs.role 的 CHECK 加 author），在需求的 session 仓库里写测试并提交；Finish 把结果交给程序闸 PlanGate：先取 author 的分支头，只允许与默认分支相比改了测试文件（IsTestFile），否则整条拒绝并列出非测试文件；再对每条可执行验收命令（无命令时用项目 L0）在该头上跑，必须失败且原因正确（有名字的测试断言失败，或因行为缺失而编译不过：undefined 或 has no field or method），通过了或因别的原因失败都拒绝。裁决事件：通过 plan_ok，环境故障 infra，其余（闸的拒绝、坏结果）plan_fail，Detail 与日志尾部原文随事件进入 plan 范围的 finding，下一轮由同一 author 会话在“Previous failure”里原样读到；两轮不过 handed_off，Telegram 的 handoff 通知带闸的原因原文。会话转录按会话记录保留（author 与 coder 各留最新一份，不再整需求只留一份）。单元 3（coder 拿到计划，流程切换）：B01（drafted、draft_valid → queued）加 set:plan=pending 与 set:next_session=plan，每个蓝图需求先进 test_planning 再派 coder；author 的结果里的 test_plan 在 runPlan 结束时由程序存进需求的 test_plan 列（迁移 0017，JSON；运行目录在运行结束后被删，所以必须落库），最后一次存入的就是通过闸的那份；coder 的 context.md 新增 Test plan 小节（仅 coder，author 与 reviewer 的上下文没有）：每条验收一行，下列测试名、文件与断言，并写明测试已提交在分支上且已验红、coder 只写生产代码让它们通过、不得修改删除或跳过这些测试文件，认为测试有误就在结果 notes 里说明（回 plan_tests 的异议路径在后续分支补）。测试文件内容不内联，coder 从检出里读。单元 4：owner 对 plan 阶段交接点“重试”回到同一 author 会话（B08），e2e 覆盖。"
     enforced_by: "test:draft-valid-starts-plan-stage；test:context-renders-test-plan；test:blueprint-coder-gets-test-plan；test:blueprint-plan-retry-reenters-plan；test:plan-gate-accepts-red-tests；test:plan-gate-rejects-passing-tests；test:plan-gate-only-test-files；test:plan-gate-wrong-reason；test:plan-gate-is-test-file；test:plan-gate-falls-back-to-l0；test:plan-stage-event-mapping；test:sessions-keep-only-latest-transcript；test:blueprint-plan-stage-runs-author；test:blueprint-plan-feedback-same-session；test:blueprint-plan-over-cap-asks-owner；test:plan-dispatch-starts-author；test:plan-absent-dispatches-coder；test:plan-ok-queues-coder；test:plan-fail-resumes-same-author；test:plan-fail-twice-hands-off；test:plan-retry-reenters-author；test:plan-infra-waits-then-replans；test:blueprint-plan-findings-written-and-closed"
-    status: active
+    status: superseded
     # end D-247
   - id: D-259
     date: 2026-12-03
     statement: "（生产故障 2026-12-03；事因：D-247 新增 author 角色，但 schema.RoleNames 与 config.yaml 键表都没有它，live roles.toml 也无 author 段，Models[author] 为空，首个进入 test_planning 的需求在派发时报 claude: model required，两分钟内同样失败两次）D-259 补充 D-247（只在文本里引用，不写 amends：F8）。① 键表加 role.author.model，默认 opus（与 reviewer 同为强模型，owner 要求测试规划用强模型），author 加入 RoleNames，所以 roles.toml 不写 author 段也有模型；同时加 role.author.timeout 默认 60m（通配的 timeout 是 owner 必填键，live roles.toml 没有 author 段，不给默认就会拒绝启动）；owner 可用 [role.author] 覆盖这两项。② 启动校验：configFromFiles 对 blueprint.Stages() 中 Model=true 的每个阶段，其角色解析出的模型为空则拒绝启动（错误指名角色与阶段），部署因健康检查失败而不是在派发时才失败；今后新增带模型的阶段若忘了配置默认，启动即拒。③ 未覆盖：真实 harness 会话与真实 live 配置的启动（用与 live 同形的 roles.toml 检验）。"
     enforced_by: "test:flow-roles-have-models；test:config-rejects-dispatchable-role-without-model"
-    status: active
+    status: superseded
     # end D-259
   - id: D-248
     date: 2026-12-03
@@ -1644,7 +1644,7 @@ decisions:
     date: 2026-12-03
     statement: "（owner 2026-12-03 定的流程：coder 只写生产代码、不得改测试，认为测试有误可提异议回 plan_tests；事因：D-247 只在 coder 的上下文里叮嘱“别改测试”，无程序强制，异议也只是结果 notes 里的自由文本，程序读不到）D-249 补充 D-245、D-247 与 D-248（只在文本里引用，不写 amends：F8）。① 结构化异议：coder 的结果新增 status=objection（仅 coder 可用，note 必填，写明哪条测试无法满足及原因，不要求提交；其他角色用它被拒绝），stage/code 把它变成事件 coder_objection，Detail 为 note 原文。② 状态表：coding 阶段新增带计数的边（B115 未到上限、B116 到上限，由 Stages() 生成）：coder_objection 在计数器 objections 未到上限（cap 1）时回 queued（inc:objections、add_findings:plan、set:plan=pending、set:next_session=plan、reset:plan_rounds），下一次 dispatch 走 B102 回同一 author 会话（模式 continue）；到上限转 handed_off（notify_handoff），Telegram 的 handoff 通知带 coder 的原话与 重试/放弃。异议不计 repair_rounds 与 bad_result，plan_rounds 清零（异议后的 plan 阶段重新有 2 轮）。每个需求只能异议一次（objections 不重置）。③ add_findings:plan 在异议时写进 author 的 plan 范围（<req>/P1）：problem 为“coder objected to the tests”，日志尾部为 coder 的 note 原文（脱敏），author 在 Previous failure 里原样读到；coder 的范围不动。④ 程序强制不改测试：plan_ok 增加 effect set:plan_head=head，机器记下通过计划闸的 head（Machine.PlanHead）；check 阶段（在 forbidden、privacy 之后、任何命令之前）对有 plan_head 的需求列出 plan_head 到当前 head 之间净改动的文件，其中有测试文件（IsTestFile）则 check_fail，Detail 与日志尾部列出这些文件并说明：把它们还原，或在结果里用 status=objection 说明；check_fail 照常走 B42..B44，同一 coder 会话带原文修复。异议后 plan_ok 再次通过时 plan_head 更新为新 head，coder 沿用自己的会话（startSession 对已有会话的 initial 视为 continue）接着做。⑤ coder 上下文的 Test plan 小节把“在结果 notes 里说明”改为结构化指令：测试无法满足时结果 status 写 objection、note 写明哪条测试与原因，不要改测试（check 会拒绝），异议时不要提交生产代码。⑥ 已知风险：异议时 coder 若已提交了生产代码，这些提交留在分支上，author 修订测试后 coder 接着用；程序不回滚。"
     enforced_by: "test:coder-objection-status-accepted；test:coder-objection-becomes-event；test:coder-objection-rows；test:plan-ok-keeps-plan-head；test:coder-objection-finding-for-author；test:coder-context-names-objection；test:check-rejects-coder-test-edit；test:blueprint-coder-objection-reaches-author；test:blueprint-coder-test-edit-reaches-coder；test:blueprint-second-objection-asks-owner"
-    status: active
+    status: superseded
     # end D-249
   - id: D-250
     date: 2026-12-03
@@ -1760,7 +1760,7 @@ decisions:
     statement: "（owner 2026-12-04 定；事因：某项目一次实测中 author 连续三次报 spec_conflict（行为已随既有 PR 上线，Red-first 无法成立），bpexec 把 test_planning 阶段除 check_pass 与 infra 以外的事件都转成 plan_fail，白跑两轮才转人工）D-275 修改 D-247：author 在 test_planning 阶段的结果为 spec_conflict 时，bpexec 把它映射为专用事件 plan_spec_conflict（不再是 plan_fail）；状态表新增 B117（test_planning、plan_spec_conflict → handed_off，effects add_findings:plan、notify_handoff；无计数守卫，不 inc plan_rounds），所以 author 只跑一次，不重试。选 handed_off 而非 dropped：需求本身可能仍有价值（改写或改 spec 后重投），放弃与否由 owner 决定，且 B08 的“重试”仍回同一 author 会话（带 plan 范围里的 author 原话）。notify_handoff 对这个事件发专用中文通知：需求 id 与标题、author 的原话（截断 600 字符）、建议动作（放弃 / 改写重投 / 先改 spec）、回复方式；同时照常建 Q-<项目>-<n> 的 ask，按钮 重试 与 放弃（复用 D-243 的 handoff ask 与 ask.Answerer，不新增通道）。建议动作目前是固定文案：author 结果里没有结构化的建议字段，note 原文已在通知里。其他阶段的 spec_conflict（coder、reviewer）事件与行为不变。未覆盖：真实 author 会话的措辞与真实 Telegram。"
     amends: D-247
     enforced_by: "test:blueprint-plan-spec-conflict-hands-off；test:blueprint-plan-fail-keeps-two-rounds；test:plan-spec-conflict-event-mapping"
-    status: active
+    status: superseded
     # end D-275
   - id: D-276
     date: 2026-12-04
@@ -1781,7 +1781,7 @@ decisions:
     statement: "（owner 2026-12-04 定，任务 283；事因：prompts/author.md 叫 author“跑项目自己的测试命令”，但命令从未给出：L0 脚本只给 coder，ProjectRules 也只给 coder，author 的 context.md 没有这两项；owner 同时认为 author 只是把已商定的验收清单翻成红测试，不需要 opus）D-279 修改 D-259 ①（author 默认模型 opus 改 sonnet；角色键表其余不变），并补充 D-245（作者上下文）。① 默认：role.author.model 默认 sonnet（spec/design/config.yaml 与 defaults_gen.go），owner 仍可用 [role.author] model 覆盖。② author 的 context.md 新增小节“Project test command”（仅 author；每条项目 L0 命令一行，来自 Session.L0.Commands，与 coder 的 L0 同源），prompts/author.md 指名：在写完的测试上运行这些命令，必须失败且原因正确（无该小节时跑验收命令）。author 拿到的是命令文本而不是 coder 的强制 L0 脚本（FOREMAN_L0_CHECK）：L0Gate 要求脚本通过才放行 status=ok，而 author 的红测试必然让它失败，所以不给 author 脚本，也不给它二进制目录的只读路径。③ author 的 context.md 带与 coder 相同的 Project rules 小节（coder.context_files 渲染，reviewer 仍没有）。④ 未覆盖：真实 author 会话是否真的运行了这些命令；live roles.toml 的 [role.author] model 由部署时处理。"
     amends: D-259
     enforced_by: "test:author-context-has-test-command-and-rules；test:blueprint-author-context-has-test-command-and-rules；test:flow-roles-have-models"
-    status: active
+    status: superseded
     # end D-279
   - id: D-281
     date: 2026-12-04
@@ -1793,7 +1793,7 @@ decisions:
     date: 2026-12-04
     statement: "（owner 2026-12-04 定方案 A；事因：author 重试续接同需求的旧会话，首轮上下文 17-24 万 token，新会话约 1.4 万）D-278 修改 D-230 的会话续接契约（D-230 已被 D-273 amends，D-247、D-249、D-273 本身是 amends 条目，F8 不允许再 amends，故只在文本里引用其“author 重试回同一会话”的部分）：test_planning 的每一次重新进入（plan_fail、infra 等待后、owner 的 B08 重试、coder 异议 B111 退回）都开新的 author 会话；上次的失败原文照旧进新会话的 Previous failure，不丢上下文。① 状态机：Machine.AuthorStarts 记 author 会话的开启次数；startPlan 在 next_session 不是 continue 时要求事件带全新的 SessionID（空、已用过或等于当前 author 会话都拒绝，ErrInvalid），记为 AuthorSession，模式 initial。② 例外：上一次 author 因回合用尽结束（D-277 的 max_turns 类别，或回合数达到 MaxTurns）时 bpexec 发新事件 plan_max_turns：状态表 B118（计数未满，inc plan_rounds，set next_session=continue，回 queued）与 B119（计数已满，handed_off，notify_handoff），下一次派发续接该 author 会话。plan_max_turns 与 plan_fail 共用 plan_rounds 计数。③ bpexec.dispatchSessionID：author 派发的会话 id 为 <需求>-a<AuthorStarts+1>；coder 第一个会话沿用最后一个 author 会话 id（D-273：同模型时仍续接 author 会话，换模型则新开），其余 <需求>-s<n>。④ coder 的重试、续接与换模型规则不变。⑤ 状态表 B111 与 plan_rounds 的文字同步为“新开 author 会话”。⑥ 未覆盖：真实 claude 在新会话里对 Previous failure 的反应；回合用尽的判断沿用 D-251 的启发式（回合数 ≥ MaxTurns）。"
     enforced_by: "test:plan-fail-starts-fresh-author；test:plan-infra-retry-starts-fresh-author；test:plan-max-turns-resumes-author；test:plan-fresh-retry-needs-new-session；test:plan-max-turns-event-mapping；test:dispatch-session-names；test:blueprint-plan-feedback-same-session；test:blueprint-plan-stage-runs-author"
-    status: active
+    status: superseded
     # end D-278
   - id: D-283
     date: 2026-12-04
@@ -1801,3 +1801,16 @@ decisions:
     enforced_by: "test:blueprint-raise-above-spent"
     status: active
     # end D-283
+  - id: D-285
+    date: 2026-12-04
+    statement: "（dev 会话定；事因：optdesk（Python，uv + pytest）的 R-optdesk-85、R-optdesk-87 在 test_planning 被判“fails, but not for the right reason”：计划门的“正确原因”判定只认 Go 的信号（FailingTests 来自 --- FAIL: 行、undefined:、has no field or method），pytest 输出两者都没有，每次合法的红都被拒）D-285 扩展 D-247 的“正确原因”判定（D-247 本身是 amends 条目，F8 不允许再 amends，故只在文本里引用）：Go 的判定不变，另认 pytest 的输出。① 认作正确原因：短摘要里的 FAILED <路径>::<测试名> 行（断言失败或测试体内任何失败）；ImportError、ModuleNotFoundError、AttributeError、NameError 命名了缺失的符号，不论出现在 ERROR <路径> - 收集错误行、FAILED 行的原因，还是回溯的 E 行。② 仍然拒绝：SyntaxError、IndentationError、TabError（出现在日志任何位置，含与 FAILED 并存时）；uv 自身的错误（以 error: 开头的行）、command not found、缺 pytest 本身（No module named 'pytest'）；fixture 错误（ERROR <路径>::<测试名>，无 FAILED 行）；零用例收集（无任何 FAILED 或符号错误行）。③ 实现为 internal/stage/check 内的小型解析（正则，表驱动测试用真实 pytest 输出样本），不引入依赖。④ 未覆盖：真实 uv + pytest 环境；-p no:terminal 等关闭短摘要的自定义命令（日志里没有 FAILED 行则仍按拒绝处理）。"
+    enforced_by: "test:red-green-pytest-red"
+    status: active
+    # end D-285
+  - id: D-282
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 定方案 B，任务 286；事因：author 与 test_planning 把一个需求拆成两个会话和一条独立的 plan_rounds 链，24 小时内多次在 test_planning 空转、infra、被 coder 异议退回，且每次都要为 author 重读全仓上下文；D-223 的原设计是“coder 自己红绿开发 + 程序核验”，D-245 起的 author 阶段偏离了它）D-282 取消 author 角色与 test_planning 阶段，恢复 D-223 的设计，替代 D-245、D-247、D-249、D-259、D-275、D-278、D-279（这些条目 status 改为 superseded）。① 流程：queued 直接进 coding，没有 author Run，没有 plan_rounds；验收清单（A1..An 与验证命令）仍是 coder 的输入。B01 draft_valid 到 queued 并 set:next_session=initial，第一次派发就是 coder。删除 author 的接线、prompts/author.md、roles.toml 的 author 条目与 bp.cost_by_role 的 author 条目；旧 roles.toml 里残留的 [role.author] 只在加载时忽略。② 安全迁移：迁移 0019 把 bp.state=test_planning 的需求改为 queued、next_session=initial；handed_off 且 plan=pending 的需求在 foreman continue 或回答重试（B08）时进入 queued（set:plan=done、next_session=initial、release_hold），由 coder 接手。runs.role 的 CHECK 仍含 author，旧 Run 记录有效。③ coder 的提示词与技能：按 tdd 技能红绿循环，一次一个行为；每个验收项至少有一个带 covers: A<n> 标记的测试（Go 用 // covers: A1，Python 用 # covers: A1），标记在测试函数体内或其上一行；coder 可以修改自己的测试。coder 技能为 tdd、codebase-design，bug 需求再加 diagnosing-bugs（spec/design/skills.yaml，新 prompts/skills/tdd.md）。reviewer 提示词增加：核对每个验收项的 covers 测试是否真的断言了该项的内容（程序已核验存在性与先红后绿，核验不了断言内容）。④ 红绿闸门（internal/stage/check 的 RedGreen，在 L0 与验收命令通过之后，对 base..head 的提交历史做静态分析）：(a) 每个新增测试的提交（相对其父提交多出测试函数），其新增测试在该提交上跑 L0 必须是红的，且失败原因正确（失败输出点名新增测试，或是 undefined/not found 类符号缺失，或是 pytest 的 FAILED/符号缺失，而不是语法错误、没有 pytest、命令不存在）；(b) 新增测试的提交只能改测试文件与 testdata；(c) 每个 A<n> 都有 covers 测试（扫描最终 head 的测试文件）；(d) 最终 head 是绿的（即 L0 与验收命令通过）。违反任何一条产生 check_failed 和精确的 finding（提交、测试名、原因）。bug 需求适用同一闸门。⑤ PR 正文由程序追加表“验收条目 → 测试 → 先红提交 → 最终绿”，每次由 base..head 重新计算，不另存。⑥ 未覆盖：真实 claude 会话是否遵守 tdd 技能；闸门的红检查对 Go 与 pytest 的输出有判断，其他语言只看“失败输出点名新增测试”；每个测试提交跑一次 L0 的耗时只在 e2e 的小仓库上测过。"
+    supersedes: [D-245, D-247, D-249, D-259, D-275, D-278, D-279]
+    enforced_by: "test:draft-valid-queues-coder-first；test:legacy-plan-pending-continues-into-coder；test:stages-have-no-author；test:red-green-accepts-test-first-history；test:red-green-rejects-green-at-commit；test:red-green-rejects-mixed-commit；test:red-green-requires-covers-marker；test:red-green-table-rows；test:work-migration-test-planning-to-queued"
+    status: active
+    # end D-282

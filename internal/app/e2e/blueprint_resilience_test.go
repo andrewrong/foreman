@@ -84,7 +84,7 @@ func TestBlueprintSilentSessionIsEnded(t *testing.T) {
 		c.Run = schema.Run{SilentAfter: schema.Duration(15 * time.Minute), SilentBashGrace: schema.Duration(5 * time.Minute), KeepOKStreams: 20}
 	})
 	insertBlueprintReq(t, a)
-	// Sessions before the coder (the test plan author) end by themselves, so each
+	// Sessions before the coder (none now) end by themselves, so each
 	// tick waits for them; the coder blocks on its fifo, so the wait also ends at
 	// its launch.
 	for i := 0; i < 40 && q.Launches(api.RoleCoder) == 0; i++ {
@@ -164,7 +164,7 @@ func TestBlueprintUsageLimitPausesAndResumes(t *testing.T) {
 			t.Errorf("counter %s = %s, a usage limit must not count against the requirement", c, n)
 		}
 	}
-	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-a1"]` {
+	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-s1"]` {
 		t.Errorf("session ids %s, want the one session kept", n)
 	}
 	if n, st := coderRuns(t, a); n != 1 || st != "ended:ok" {
@@ -232,7 +232,7 @@ func TestBlueprintCrashBetweenCaptureAndCommit(t *testing.T) {
 	if q.Launches(api.RoleCoder) != 1 {
 		t.Errorf("%d coder launches, want 1", q.Launches(api.RoleCoder))
 	}
-	if n := bpField(t, b, "$.session_ids"); n != `["R-m1-a1"]` {
+	if n := bpField(t, b, "$.session_ids"); n != `["R-m1-s1"]` {
 		t.Errorf("session ids %s, want the one session", n)
 	}
 	if open := cfg.Ledger.Open(); len(open) != 0 {
@@ -251,7 +251,7 @@ func TestBlueprintCrashAfterDispatchApplyFailure(t *testing.T) {
 	_, a, clk, cfg := worldTuned(t, q, func(c *app.Config) {})
 	insertBlueprintReq(t, a)
 	driveBlueprint(t, a, clk, 10, "queued")
-	failTransition(t, a, "test_planning") // the first dispatch goes to the plan stage (D-247)
+	failTransition(t, a, "coding")
 	if err := bpTick(t, a, clk, true); err == nil || !strings.Contains(err.Error(), "daemon died here") {
 		t.Fatalf("tick error %v, want the aborted dispatch", err)
 	}

@@ -110,8 +110,6 @@ func (e *bpEnv) toCoding(id string) {
 	e.t.Helper()
 	ctx := context.Background()
 	for _, ev := range []blueprint.Event{{Name: "draft_valid", Branch: "foreman/" + id},
-		{Name: "dispatch", DepsDone: true, LeaseOK: true, SessionID: id + "/a1"}, // the plan stage comes first (D-247)
-		{Name: "plan_ok"},
 		{Name: "dispatch", DepsDone: true, LeaseOK: true, SessionID: id + "/c1"}} {
 		if _, err := e.bp.Apply(ctx, id, ev); err != nil {
 			e.t.Fatalf("%s: %v", ev.Name, err)

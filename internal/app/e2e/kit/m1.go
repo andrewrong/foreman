@@ -42,7 +42,7 @@ const (
 	Step2  = ReqID + "/S2"
 	GoMod  = "module example.test/sum\n\ngo 1.21\n"
 	SumGo  = "package sum\n\nfunc Sum(a, b int) int { return a + b }\n"
-	SumTst = "package sum\n\nimport \"testing\"\n\nfunc TestSum(t *testing.T) {\n\tif Sum(1, 2) != 3 {\n\t\tt.Fatal(\"bad Sum\")\n\t}\n}\n"
+	SumTst = "package sum\n\nimport \"testing\"\n\nfunc TestSum(t *testing.T) {\n\t// covers: A1\n\tif Sum(1, 2) != 3 {\n\t\tt.Fatal(\"bad Sum\")\n\t}\n}\n"
 )
 
 // Fixture is a project: a bare local "remote" with a tiny Go module, a short
@@ -125,23 +125,16 @@ func NewFixture(t *testing.T) *Fixture {
 	f.Must(gr.Run(ctx, work, "commit", "-m", "seed"))
 	f.Must(gr.Run(ctx, work, "push", f.Remote, "HEAD:refs/heads/main"))
 
-	coder := scripted.Script{Actions: []scripted.Action{
-		{Say: "implementing Sum"},
-		{Write: &scripted.Write{Path: "sum.go", Content: SumGo}},
-		{Write: &scripted.Write{Path: "sum_test.go", Content: SumTst}},
-		{Git: []string{"add", "-A"}},
-		{Git: []string{"commit", "-q", "-m", "implement Sum"}},
-		{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"ok","commits":["{{HEAD}}"],` +
-			`"acceptance":[{"id":"A1","result":"pass","evidence":"go test"}]}`}},
+	coder := scripted.Script{Actions: append(append([]scripted.Action{{Say: "implementing Sum"}}, TestFirst("implement Sum", OkFiles())...), []scripted.Action{
+		{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: CoderOkResult}},
 		{Finish: &scripted.Finish{Turns: 3, Input: 1000, Output: 200, Text: "done"}},
-	}}
+	}...)}
 	reviewer := scripted.Script{Actions: []scripted.Action{
 		{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"reviewer",` +
 			`"status":"ok","verdict":"approve","findings":[]}`}},
 		{Finish: &scripted.Finish{Turns: 1, Input: 500, Output: 50, Text: "approved"}},
 	}}
-	author := AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst}) // the test plan stage runs first (D-247)
-	for role, s := range map[api.Role]scripted.Script{api.RoleCoder: coder, api.RoleReviewer: reviewer, api.RoleAuthor: author} {
+	for role, s := range map[api.Role]scripted.Script{api.RoleCoder: coder, api.RoleReviewer: reviewer} {
 		raw, _ := json.Marshal(s)
 		p := filepath.Join(root, string(role)+".json")
 		if err := os.WriteFile(p, raw, 0o600); err != nil {

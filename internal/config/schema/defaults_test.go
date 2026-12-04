@@ -89,9 +89,6 @@ func TestConfigOwnerKeysRequired(t *testing.T) {
 	}
 	want := []string{"runtime.toml: secrets_dir", "runtime.toml: parallel.workers"}
 	for _, n := range RoleNames() {
-		if n == "author" { // D-259: defaulted, so a roles.toml without an author section still starts
-			continue
-		}
 		want = append(want, "roles.toml: role."+n+".timeout")
 	}
 	for _, w := range want {

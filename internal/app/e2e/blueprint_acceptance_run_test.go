@@ -14,15 +14,14 @@ import (
 )
 
 // test:blueprint-acceptance-missing-test-reaches-coder (D-272): the acceptance
-// command is `go test -run 'TestSum|TestPhantom'` and the author and coder
+// command is `go test -run 'TestSum|TestPhantom'` and the coder
 // wrote only TestSum. go exits 0 for that, but the check stage fails the item
 // and the resumed coder's brief lists the missing name under "Previous
 // failure" with the failing item id.
 func TestBlueprintAcceptanceMissingTestReachesCoder(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
-	q.Push(api.RoleAuthor, AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst}))
-	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo}))
+	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
 	fix := CoderCommits("touch Sum", map[string]string{"sum.go": SumGo + "// round two\n"})
 	fix.NeedResume = true
 	q.Push(api.RoleCoder, fix)

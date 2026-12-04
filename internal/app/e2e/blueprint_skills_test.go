@@ -53,8 +53,17 @@ func TestBlueprintRunsCarrySkills(t *testing.T) {
 	var coder, reviewer string
 	Query(t, a, `SELECT id FROM runs WHERE req_id = 'R-m1' AND role = 'coder' ORDER BY length(id), id LIMIT 1`, &coder)
 	Query(t, a, `SELECT id FROM runs WHERE req_id = 'R-m1' AND role = 'reviewer' ORDER BY length(id), id LIMIT 1`, &reviewer)
-	if len(skills[coder]) != 0 {
-		t.Errorf("feature coder run %s got skills %v, want none", coder, skills[coder])
+	wantCoder := map[string]string{}
+	for _, sk := range prompts.SkillsFor("coder", "feature") {
+		wantCoder[sk.Name] = sk.Body
+	}
+	if len(wantCoder) != 2 || wantCoder["tdd"] == "" || wantCoder["codebase-design"] == "" {
+		t.Fatalf("registry gives the feature coder %d skills, want tdd and codebase-design", len(wantCoder))
+	}
+	for name, body := range wantCoder {
+		if got := skills[coder][name]; got != body {
+			t.Errorf("coder run %s skill %s differs from the embedded body (have %v)", coder, name, skills[coder])
+		}
 	}
 	want := map[string]string{}
 	for _, sk := range prompts.SkillsFor("reviewer", "feature") {
