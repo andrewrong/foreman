@@ -2,7 +2,6 @@ package check
 
 import (
 	"context"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -52,35 +51,32 @@ func TestAcceptanceRunNamesMustRun(t *testing.T) {
 			t.Errorf("%s: %+v, want check_fail acceptance-A1", c.name, ev)
 			continue
 		}
-		want := "did not run in any package: " + strings.Join(c.missing, ", ") + "\n"
+		want := "no test matches -run " + strings.Join(c.missing, ", ") + "; name your test " + strings.Join(c.missing, ", ") + " "
 		if !strings.Contains(ev.LogTail, want) {
 			t.Errorf("%s: tail lacks %q:\n%s", c.name, want, ev.LogTail)
 		}
 	}
 }
 
-// test:acceptance-run-names-parse (D-272): the names a `go test -run` pattern
-// requires are its top-level `|` alternatives with anchors, a surrounding group
-// and any /subtest part removed; only go test commands are looked at.
-func TestAcceptanceRunNamesParse(t *testing.T) {
+// test:acceptance-pytest-selector-finding (D-302): pytest exits 5 when -k
+// selects nothing; the failure text then says no test matches the -k
+// expression and names the test to write, instead of a bare exit code.
+func TestAcceptancePytestSelectorFinding(t *testing.T) {
 	t.Parallel()
-	for cmd, want := range map[string][]string{
-		"go test ./pkg/... -run TestFooBar":                {"TestFooBar"},
-		"go test -run=TestA ./a && go test -run TestB ./b": {"TestA", "TestB"},
-		`go test --run "^(TestA|TestB)$" ./...`:            {"TestA", "TestB"},
-		"go test ./... -run 'TestA/sub|x'":                 {"TestA"},
-		"go test ./... -run 'TestA|^TestB$'":               {"TestA", "TestB"},
-		"go test ./... -run 'TestA$' -v -count=1":          {"TestA"},
-		"go test ./... -run TestA; echo x":                 {"TestA"},
-		"go test ./...":                                    nil,
-		"pytest -k test_a":                                 nil,
-		"echo go test -run TestA":                          nil,
-		"go vet ./... && grep -run TestA f":                nil,
-		"go test ./... -run 'Test(A|B)C'":                  {"Test(A|B)C"},
-	} {
-		got := runNames(cmd)
-		if !reflect.DeepEqual(got, want) {
-			t.Errorf("%q: %q, want %q", cmd, got, want)
-		}
+	w := newWorld(t)
+	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
+	r := w.req()
+	r.Acceptance = []AcceptanceItem{{ID: "A1", Command: "pytest() { exit 5; }; pytest tests -k test_ghost"}}
+	ev, err := Run(context.Background(), w.env, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "no test matches -k test_ghost; name your test test_ghost "
+	if ev.Name != model.EventCheckFail || len(ev.FailingTests) != 1 || ev.FailingTests[0] != "acceptance-A1" || !strings.Contains(ev.LogTail, want) {
+		t.Errorf("%+v, want check_fail acceptance-A1 with %q", ev, want)
+	}
+	r.Acceptance = []AcceptanceItem{{ID: "A1", Command: "pytest() { exit 1; }; pytest tests -k test_ghost"}}
+	if ev, err = Run(context.Background(), w.env, r); err != nil || strings.Contains(ev.LogTail, "no test matches") {
+		t.Errorf("a plain pytest failure (exit 1) was reported as an unmatched selector: %+v %v", ev, err)
 	}
 }

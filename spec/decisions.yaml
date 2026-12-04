@@ -1910,3 +1910,9 @@ decisions:
     enforced_by: "test:red-green-no-red-reason-reaches-warning；test:red-green-warning-absent-when-proven；test:red-green-real-failure-still-blocks；test:reviewer-context-lists-red-green-warning；test:reviewer-brief-has-red-green-warning；test:blueprint-red-green-gate-reaches-coder"
     status: active
     # end D-300
+  - id: D-302
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 308；只在文本里引用 D-238、D-272、D-288（F8）；事因：当日 optdesk 的 39 次非 ok 运行里有 7 次是验收命令的 go test -run 或 pytest -k 什么也没选中——coder 给测试起了与验收命令不同的名字，每次都白走一轮 check 加修复）D-302：① coder 的 context.md 在“Current step”下，对每个 verify=command 的验收项，在 verify 行之后加一行 “selects tests: <名字，逗号分隔>; name your tests so this command selects them”。名字由程序从命令里机械读出：go test 的 -run（规则同 D-272）、pytest 的 -k 表达式（去掉 and、or、not 与括号）、pytest 的显式用例 id（file::test[param] 取最后的 test 名）；读不出选择器的命令（npm test、没有 -k 的 pytest 等）只显示原命令，不加这一行。reviewer 的 context 不变。解析函数在 internal/spec/validate（selectors.go，原在 internal/stage/check，随之移出以免 check 继续增长，D-297）。② check 的验收执行里，选择器未选中任何测试的失败文本改为明确、可操作的发现：go test -run 的名字未运行时（D-272 的判定不变）写 “no test matches -run <名字>; name your test <名字> so the command selects it (or fix the acceptance selector).”，取代 D-272 的 “did not run in any package” 文案；pytest 命令带 -k 且退出码为 5（pytest 的“未收集到用例”）时，在失败日志前加 “pytest exit 5: no test matches -k <表达式>; name your test <名字> ...”。仍是 acceptance-<id> 失败，coder 的修复轮像对待其他 check 失败一样在 Previous failure 里收到。③ 不改变什么算通过验收，也不放宽验收；不加阶段、不加状态机事件，不另跑 go test -list（命令本身就是最便宜的选择检查，D-272 已读它的 -v 输出）。未覆盖：-k 的子串匹配语义（-k 名字只是子串，程序只列出名字，不检查是否真被某用例包含）；pytest 显式 id 指向不存在的文件时 pytest 退出码 4，不特殊处理；node 用例名不处理；真实 claude 会话读到这行后的行为。"
+    enforced_by: "test:acceptance-selected-tests-parse；test:coder-context-lists-acceptance-test-names；test:acceptance-run-names-must-run；test:acceptance-pytest-selector-finding；test:blueprint-acceptance-missing-test-reaches-coder"
+    status: active
+    # end D-302
