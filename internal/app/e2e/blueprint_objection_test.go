@@ -19,7 +19,7 @@ func TestBlueprintCoderObjectionReachesAuthor(t *testing.T) {
 	q := NewScriptQueue(t)
 	q.Push(api.RoleAuthor, AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst}))
 	fix := AuthorCommits("revise the tests", map[string]string{"sum_test.go": SumTst + "// revised\n"})
-	fix.NeedResume = true
+	fix.NeedFresh = true
 	q.Push(api.RoleAuthor, fix)
 	q.Push(api.RoleCoder, CoderObjects(note))
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo}))
@@ -83,7 +83,7 @@ func TestBlueprintSecondObjectionAsksOwner(t *testing.T) {
 	q := NewScriptQueue(t)
 	q.Push(api.RoleAuthor, AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst}))
 	fix := AuthorCommits("revise the tests", map[string]string{"sum_test.go": SumTst + "// revised\n"})
-	fix.NeedResume = true
+	fix.NeedFresh = true
 	q.Push(api.RoleAuthor, fix)
 	q.Push(api.RoleCoder, CoderObjects("first objection"))
 	q.Push(api.RoleCoder, CoderObjects(note))

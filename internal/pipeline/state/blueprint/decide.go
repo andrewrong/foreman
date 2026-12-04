@@ -68,7 +68,7 @@ func counterOf(state, event string) string {
 			return "base_moves"
 		}
 		return event
-	case "plan_fail":
+	case "plan_fail", "plan_max_turns":
 		return "plan_rounds"
 	case "coder_env_blocked":
 		return "env_blocks"
@@ -370,20 +370,22 @@ func startSession(n *Machine, out *Outcome, ev Event) error {
 	return nil
 }
 
-// startPlan decides which author session a dispatch into test_planning runs: the
-// first attempt starts the requirement's one author session, every later one
-// (a failed plan, a retry) resumes it with the failure as findings.
+// startPlan decides which author session a dispatch into test_planning runs. A
+// retry starts a NEW session (D-278): the failure travels in the plan findings,
+// and a resumed transcript would cost far more than it adds. The one exception
+// is an author cut off by its turn cap (next_session=continue): nothing to
+// correct, so its session carries on.
 func startPlan(n *Machine, out *Outcome, ev Event) error {
-	if n.AuthorSession == "" {
-		if ev.SessionID == "" || slices.Contains(n.SessionIDs, ev.SessionID) {
-			return fmt.Errorf("%w: the first plan attempt needs a new session id, got %q", ErrInvalid, ev.SessionID)
-		}
-		n.AuthorSession = ev.SessionID
-		out.Mode = "initial"
-	} else {
-		out.Mode = "continue"
+	if n.AuthorSession != "" && n.NextSession == "continue" {
+		out.Mode, out.Session = "continue", n.AuthorSession
+		return nil
 	}
-	out.Session = n.AuthorSession
+	if ev.SessionID == "" || slices.Contains(n.SessionIDs, ev.SessionID) || ev.SessionID == n.AuthorSession {
+		return fmt.Errorf("%w: a new author session needs a new session id, got %q", ErrInvalid, ev.SessionID)
+	}
+	n.AuthorSession = ev.SessionID
+	n.AuthorStarts++
+	out.Mode, out.Session = "initial", n.AuthorSession
 	return nil
 }
 

@@ -46,8 +46,8 @@ func TestCoderObjectionRows(t *testing.T) {
 			got.Counters["objections"], got.RepairRounds, got.Counters["bad_result"], got.Counters["plan_rounds"])
 	}
 	again := mustDecide(t, got, dispatchEv("R-1-a2"))
-	if again.To != TestPlanning || again.Mode != "continue" || again.Session != "R-1-a1" {
-		t.Errorf("redispatch: to %s mode %q session %q, want test_planning continue R-1-a1", again.To, again.Mode, again.Session)
+	if again.To != TestPlanning || again.Mode != "initial" || again.Session != "R-1-a2" {
+		t.Errorf("redispatch: to %s mode %q session %q, want test_planning initial R-1-a2 (D-278)", again.To, again.Mode, again.Session)
 	}
 
 	m2 := mustDecide(t, mustDecide(t, again.Machine, Event{Name: "plan_ok", Head: "plan-head-2"}).Machine, dispatchEv("R-1-s2")).Machine

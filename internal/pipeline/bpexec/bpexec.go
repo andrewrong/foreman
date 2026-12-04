@@ -272,7 +272,7 @@ func (e *Exec) dispatch(ctx context.Context, id string, v view) (bool, error) {
 			return false, err
 		}
 	}
-	out, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "dispatch", DepsDone: v.deps, LeaseOK: ok, SessionID: fmt.Sprintf("%s-s%d", id, len(v.m.SessionIDs)+1)})
+	out, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "dispatch", DepsDone: v.deps, LeaseOK: ok, SessionID: dispatchSessionID(id, v.m)})
 	if ok && (err != nil || (out.To != blueprint.Coding && out.To != blueprint.TestPlanning)) {
 		// held back (cost cap), waiting, or the transition failed: the slot is not used
 		if rerr := e.Host.Release(ctx, id); rerr != nil {
@@ -280,6 +280,19 @@ func (e *Exec) dispatch(ctx context.Context, id string, v view) (bool, error) {
 		}
 	}
 	return true, err
+}
+
+// dispatchSessionID names the session a dispatch would start (D-278): each author
+// start gets its own id, and the coder's first session takes the author's last id
+// so a coder on the author's model still continues that session (D-273).
+func dispatchSessionID(id string, m blueprint.Machine) string {
+	switch {
+	case m.Plan == "pending":
+		return fmt.Sprintf("%s-a%d", id, m.AuthorStarts+1)
+	case len(m.SessionIDs) == 0 && m.AuthorSession != "":
+		return m.AuthorSession
+	}
+	return fmt.Sprintf("%s-s%d", id, len(m.SessionIDs)+1)
 }
 
 // waiting resumes a requirement whose wait ended by itself: its prerequisites
@@ -422,7 +435,13 @@ func (e *Exec) eventOf(state, runDir string, ev model.Event) (blueprint.Event, b
 		switch ev.Name {
 		case model.EventCheckPass:
 			b.Name = "plan_ok"
-		case model.EventInfra:
+		case model.EventInfra, model.EventBadResult:
+			if ev.Name == model.EventBadResult {
+				b.Name = "plan_fail"
+			}
+			if lifecycle.InfraKind(ev) == lifecycle.InfraMaxTurns || (e.MaxTurns > 0 && ev.Usage.Turns >= e.MaxTurns) {
+				b.Name = "plan_max_turns" // D-278: the one author retry that resumes its session
+			}
 		case model.EventSpecConflict: // D-275: the author says the requirement cannot hold; a retry would say it again
 			b.Name = "plan_spec_conflict"
 		default:

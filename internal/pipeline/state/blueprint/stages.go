@@ -7,12 +7,13 @@ func Stages() []StageDef {
 	return []StageDef{
 		{
 			// The author writes the test plan and the red tests; the program checks they
-			// fail and touch only tests. A failure resumes the same author session.
+			// fail and touch only tests. A failure starts a new author session with the finding in its context (D-278).
 			Name: TestPlanning, Role: "author", Model: true, Queued: true, SessionKey: "author", Mode: "plan", CounterKey: "plan_rounds",
 			Ok:   &OkEdge{Event: "plan_ok", Effects: []string{"set:plan=done", "set:plan_head=head"}},
 			Fail: &FailEdge{Event: "plan_fail", Findings: "add_findings:plan", Mode: "plan"},
 			Counted: []CountedEdge{
 				{Event: "infra", To: Waiting, Effects: []string{"inc:infra", "set:reason=infra", "set:resume_stage=queued", "set:next_session=plan"}},
+				{Event: "plan_max_turns", To: Queued, Effects: []string{"inc:plan_rounds", "set:next_session=continue"}}, // D-278: cut off mid-work, resume it
 			},
 		},
 		{

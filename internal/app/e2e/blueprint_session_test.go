@@ -74,7 +74,7 @@ func TestBlueprintMaxTurnsResumesSession(t *testing.T) {
 	_, a, clk, _ := worldWith(t, q, 50)
 	insertBlueprintReq(t, a)
 	driveBlueprint(t, a, clk, 160, "done")
-	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-s1"]` {
+	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-a1"]` {
 		t.Errorf("session ids %s, want one session", n)
 	}
 	if bad := bpField(t, a, "$.counters.bad_result"); bad != "" && bad != "0" {

@@ -51,7 +51,7 @@ func TestBlueprintPlanFailKeepsTwoRounds(t *testing.T) {
 	for i := range 3 {
 		round := strings.Repeat("// round\n", i)
 		s := AuthorCommits("tests for Sum", map[string]string{"sum_test.go": SumTst + round, "sum.go": SumGo + round})
-		s.NeedResume = i > 0
+		s.NeedFresh = i > 0
 		q.Push(api.RoleAuthor, s)
 	}
 	_, a, clk, _ := worldWith(t, q, 0)
