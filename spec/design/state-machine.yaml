@@ -190,9 +190,9 @@ blueprint:
   events:
     draft:    [draft_valid, draft_invalid]
     start:    [dispatch, deps_done, lease_granted, dep_dropped]
-    coder:    [coder_ok, coder_env_blocked, max_turns, bad_result, silent, access_request, access_granted, access_denied]
+    coder:    [coder_ok, coder_env_blocked, max_turns, bad_result, silent, access_request, access_granted, access_denied, foreman_defect, spec_conflict]
     stages:   [check_pass, check_fail, review_approve, review_changes, ci_pass, ci_fail, ci_progress, merged, merge_conflict, base_moved, guardrail_hit]
-    system:   [infra, deadline_passed, needs_action]
+    system:   [infra, deadline_passed, needs_action, unexpected]
     owner:    [owner_continue, owner_raise_cost, owner_grant, owner_split, owner_drop]
   notes_events: "infra = 会话或阶段的基础设施失败，也承载 ci_wait 的 35m deadline 到期；silent = 会话静默被终止；bad_result = result.json 无效（含无理由或未点名失败命令的 l0_waiver）、reviewer 结果无效；merge_conflict = 合并时基线冲突，与 check_fail 同样进入修复"
   guard_enums:
@@ -265,6 +265,9 @@ blueprint:
     - { id: B30, from: [coding], event: silent, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
     - { id: B31, from: [coding], event: access_request, guard: { counter: below },  to: waiting,    effects: ["inc:access_requests", "set:reason=access", create_owner_ask] }
     - { id: B32, from: [coding], event: access_request, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
+    - { id: B33, from: [coding], event: foreman_defect, to: handed_off, effects: [notify_handoff], note: "D-289：coder 结果带 foreman_defect（原因在 foreman 控制的产物上，再派会话没有用）：本次 Run 结束，转人工接手，通知与询问附会话给出的原因；蓝图流没有 hold=foreman" }
+    - { id: B34, from: [coding], event: spec_conflict, to: handed_off, effects: [notify_handoff], note: "D-289：coder 以 status=spec_conflict 结束：同 B33，转人工接手" }
+    - { id: B35, from: [coding, checking, reviewing, ci_wait, merging], event: unexpected, to: handed_off, effects: [notify_handoff], note: "D-289：已结束的 Run 产生了状态表在该状态没有行的事件（例如 reviewer 的 foreman_defect）：bpexec 结束该 Run 并改发 unexpected，转人工接手，原因写明原事件，Run 不再永远停在 running" }
     # ---- checking：foreman 跑 check 阶段（含重跑同一套 L0，权威闸门，不认任何豁免）----
     - { id: B40, from: [checking], event: check_pass, guard: { cost: ok },   to: reviewing, effects: ["create_run:reviewer"] }
     - { id: B41, from: [checking], event: check_pass, guard: { cost: over }, to: hold_cost, effects: ["req_hold:owner:cost", "set:resume_stage=reviewing", create_owner_ask] }

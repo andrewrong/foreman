@@ -62,6 +62,7 @@ tests:
 - {"name":"test:blueprint-ci-fail-repairs-then-full-recheck","covers":["D-223"]}
 - {"name":"test:blueprint-cleanup-after-merged-and-deadline-persisted","covers":["D-231"]}
 - {"name":"test:blueprint-coder-context-carries-acceptance","covers":["D-288"]}
+- {"name":"test:blueprint-coder-foreman-defect-hands-off","covers":["D-289"]}
 - {"name":"test:blueprint-coder-over-cap-ask-carries-reason","covers":["D-248"]}
 - {"name":"test:blueprint-continue-retries-without-push","covers":["D-243"]}
 - {"name":"test:blueprint-continue-retry-machine","covers":["D-243"]}
@@ -143,6 +144,7 @@ tests:
 - {"name":"test:blueprint-turn-hold-continue-grants-more","covers":["D-223"]}
 - {"name":"test:blueprint-turn-segments-resume","covers":["D-223"]}
 - {"name":"test:blueprint-turns-count-coder-only","covers":["D-223"]}
+- {"name":"test:blueprint-unexpected-event-hands-off","covers":["D-289"]}
 - {"name":"test:blueprint-usage-limit-pauses-and-resumes","covers":["D-237"]}
 - {"name":"test:blueprint-waiting-without-due-resumes","covers":["D-252"]}
 - {"name":"test:blueprint-waits-for-predecessor","covers":["D-231"]}

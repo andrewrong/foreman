@@ -201,6 +201,7 @@ func failureOf(ev blueprint.Event, m blueprint.Machine) string {
 		"bad_result": "会话结果无效", "infra": "基础设施故障", "silent": "会话无响应", "coder_env_blocked": "运行环境受阻",
 		"access_request": "访问申请次数用尽", "ci_progress": "CI 迟迟不结束", "base_moved": "基线反复前进", "dep_dropped": "依赖的需求已放弃",
 		"deadline_passed": "等待超时", "needs_action": "需要人工处理",
+		"foreman_defect": "会话报告 foreman 缺陷", "spec_conflict": "会话报告规格冲突", "unexpected": "出现表中没有的事件",
 	}[ev.Name]
 	if name == "" {
 		name = ev.Name
