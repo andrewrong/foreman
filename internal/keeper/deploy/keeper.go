@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -81,10 +82,15 @@ type Keeper struct {
 	// file changes the keeper executes it again (nothing deploying).
 	SelfBin string
 	Reexec  func(path string) error
-	Tick    time.Duration
+	// ConfigCheck says whether the binary at path accepts the live config; a
+	// binary that does not is never executed (D-307). Nil: no check.
+	ConfigCheck func(ctx context.Context, bin string) error
+	Tick        time.Duration
 
-	selfID string
-	pend   map[string]*pending // deploys the Gate said not yet to
+	selfID     string
+	refusedID  string // binary and reason of the refusal the owner was last told
+	refusedWhy string
+	pend       map[string]*pending // deploys the Gate said not yet to
 }
 
 func fileID(p string) string {
@@ -163,6 +169,19 @@ func (k *Keeper) Poll(ctx context.Context) error {
 	}
 	k.Sup.Reconcile(ctx, specs)
 	if k.SelfBin != "" && fileID(k.SelfBin) != k.selfID {
+		if k.ConfigCheck != nil {
+			if err := k.ConfigCheck(ctx, k.SelfBin); errors.Is(err, ErrConfigUnverifiable) {
+				k.notify("keeper：新版本的 keeper 无法验证是否接受现行配置，照常切换：%v", err)
+			} else if err != nil {
+				// Executing a release that rejects the live config would end the
+				// keeper, and nothing would restart it (D-307): stay on this one.
+				if id := fileID(k.SelfBin); k.refusedID != id || k.refusedWhy != err.Error() {
+					k.refusedID, k.refusedWhy = id, err.Error()
+					k.notify("keeper：拒绝切换到新版本的 keeper（它不接受现行配置），继续运行当前版本：%v", err)
+				}
+				return nil
+			}
+		}
 		re := k.Reexec
 		if re == nil {
 			re = func(p string) error { return syscall.Exec(p, os.Args, os.Environ()) }

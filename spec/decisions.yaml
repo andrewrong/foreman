@@ -1966,6 +1966,12 @@ decisions:
     enforced_by: "test:project-wire-failure-skips-project；test:first-project-wire-failure-skips-project；test:all-projects-wire-failure-stops-daemon；test:tracked-wire-failure-skips-project"
     status: active
     # end D-306
+  - id: D-307
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 318；D-136、D-140 已被多条修订，F8 不允许再挂 amends，故只在文本里引用；事因：新 foremand 因无关缺陷起不来，keeper 回滚到旧 release，而旧 release 不认识之后新增的配置节（项目 toml 的 [draft]），旧 foremand 同样起不来；keeper 回滚时 exec 的也是旧 release 的自己，同样在读配置时退出，没有任何东西再拉起它，全部停了 30 分钟）D-307：keeper 在回滚到某个 release、或 exec 某个别的 release 的自己之前，先确认那个 release 接受当前的现行配置。① 新子命令 foreman config check：用本二进制自己的 schema 加载 FOREMAN_HOME 的现行配置（与 keeper 同一加载路径：schema、services.toml、repo 对照），成功退出 0，失败退出 1 并把原因写到 stderr；只读，没有副作用，不需要 daemon 在运行。② 自更新服务（foreman）的回滚（部署失败后回到 prev、重启失败后回到 prev_good）在切回之前运行 <目标 release>/bin/foreman config check（环境带 FOREMAN_HOME）；只有真正的拒绝（退出码 1、或无法运行）才拒绝：不切回、不启动，current 保持在失败的版本，服务停止（之后 supervisor 的 Reconcile 只会按退避重试失败的版本，不会链接或启动被拒绝的 release），通过现有 notice 路径给 owner 发中文通知，说明回滚被拒绝及原因（取检查输出的末尾）。目标 release 没有这个子命令（退出码 2，无法验证）不算拒绝：照旧回滚，但给 owner 发通知说明现行配置未能验证（否则下一次部署会因当前这代 release 没有该子命令而拒绝回滚、把 foreman 留在停止状态）。③ keeper 发现 SelfBin 变了要 exec 之前运行同一检查；拒绝则不 exec、不更新已记的 SelfBin 身份（无法验证则照常 exec 并通知 owner），keeper 继续运行并每一轮重新检查（配置修好后即放行），同一个二进制的同一个拒绝原因只通知一次。④ 检查通过 Deployer 与 Keeper 上可替换的函数执行，测试用假实现，不真的起二进制，只有一条测试跑真的 shell 脚本替身。⑤ 不覆盖：新 release 在切换前的配置检查（现有 foreman version 自检不变）；keeper 自己读配置失败时每轮提前返回的行为（不变）；上一代没有 config check 子命令的 release 无法验证，照旧放行（只通知）。未覆盖：真实 keeper 进程与真实旧 release 二进制的联合演练。"
+    enforced_by: "test:keeper-refuses-rollback-to-config-rejecting-release；test:keeper-refuses-restart-rollback-to-config-rejecting-release；test:keeper-rolls-back-when-release-accepts-config；test:keeper-reexec-refused-when-release-rejects-config；test:keeper-self-config-check-runs-release-binary；test:keeper-rolls-back-when-config-unverifiable；test:keeper-reexec-proceeds-when-config-unverifiable；test:keeper-refused-rollback-not-undone-by-reconcile；test:config-check-rejects-unknown-section"
+    status: active
+    # end D-307
 
   - id: D-308
     date: 2026-12-05
