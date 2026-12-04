@@ -1814,3 +1814,10 @@ decisions:
     enforced_by: "test:draft-valid-queues-coder-first；test:legacy-plan-pending-continues-into-coder；test:stages-have-no-author；test:red-green-accepts-test-first-history；test:red-green-rejects-green-at-commit；test:red-green-rejects-mixed-commit；test:red-green-requires-covers-marker；test:red-green-table-rows；test:work-migration-test-planning-to-queued"
     status: active
     # end D-282
+
+  - id: D-286
+    date: 2026-12-04
+    statement: "（开发会话 2026-12-04 定，任务 290；事因：需求 R-optdesk-81 的验收里写了 TestForceBackfillCoversIndexRv20FromNov27 这类 41、42 字符的测试名，author 报 spec_conflict，owner 询问文本里同一名字被替换成 [redacted:long-base64]；task 278 的标识符豁免要求至少六个单词且每五个里四个至少三个字母、整串只含标识符字符，含 Rv20、Q1、HTTPAPI 等缩写或数字段的名字、以及用 / 或 + 连接的多个名字、path:Name 形式仍被判为随机串）D-286 只在文本里引用 task 278 的 long-base64 标识符豁免并替换其判定（internal/privguard 的 isIdentifier，唯一的规则定义处，所以提交扫描、测试计划闸门、ask 与 notify 的 Redact 同时生效）：长串先按驼峰、缩写、数字段、分隔符切成段；至少四段读起来像单词（三个以上字母、含元音、辅音连续不超过三个、非全大写），它们覆盖整串至少一半的字符，散落的非单词字母（全大写缩写与数字不算）不超过整串的 15%，才视为标识符而不是密钥。随机 base62 串被误判为标识符的概率实测约十万分之二（TestPrivguardIdentifierCoverage 上限两千分之一）；固定种子的旧基线测试对“不比旧规则弱”的断言放宽为损失不超过两千分之一。其余规则（长度 40、大小写与数字、熵 4.2、摘要标签）不变；hex、JWT、AWS 形、带前缀的令牌仍照旧命中。未覆盖：真实 optdesk 需求与真实 Telegram 询问文本。"
+    enforced_by: "test:privguard-identifier-shapes-not-flagged；test:privguard-secret-shapes-still-flagged；test:privguard-identifier-coverage"
+    status: active
+    # end D-286

@@ -154,28 +154,87 @@ func looksRandom(line string, s, e int) bool {
 	return entropy(tok) >= 4.2 && !isIdentifier(tok)
 }
 
-// identWord is one word of an identifier: a capitalised or lower-case word, or
-// an upper-case acronym, of at least two letters, optionally followed by
-// digits (a trailing number such as Stage2), then an optional separator.
-var identWord = regexp.MustCompile(`(?:[A-Z][a-z]+|[a-z]{2,}|[A-Z]{2,})[0-9]*[_-]?`)
-
-// isIdentifier reports whether tok is made entirely of real-looking words
-// (camel-case or snake-case names such as long Go test functions) rather than
-// random characters. It needs at least six words, at least four of every five
-// with three or more letters; random base62 text essentially never splits
-// like that, and '/' or '+' never occur in identifiers.
-func isIdentifier(tok string) bool {
-	words := identWord.FindAllString(tok, -1)
-	if len(words) < 6 || strings.Join(words, "") != tok {
-		return false
+// identSegments splits tok into camel-case words, acronyms, number runs and
+// single separator characters ("TestHTTPAPIRv20" is Test, HTTPAPI, Rv, 20).
+func identSegments(tok string) []string {
+	class := func(c byte) int {
+		switch {
+		case c >= 'a' && c <= 'z':
+			return 0
+		case c >= 'A' && c <= 'Z':
+			return 1
+		case c >= '0' && c <= '9':
+			return 2
+		}
+		return 3
 	}
-	long := 0
-	for _, w := range words {
-		if len(strings.TrimRight(w, "0123456789_-")) >= 3 {
-			long++
+	var segs []string
+	for i := 0; i < len(tok); {
+		c, j := class(tok[i]), i+1
+		switch c {
+		case 3:
+		case 1:
+			for j < len(tok) && class(tok[j]) == 1 {
+				j++
+			}
+			if j < len(tok) && class(tok[j]) == 0 && j-i > 1 {
+				j-- // the last capital starts the next word
+			} else if j < len(tok) && class(tok[j]) == 0 {
+				for j < len(tok) && class(tok[j]) == 0 {
+					j++
+				}
+			}
+		default:
+			for j < len(tok) && class(tok[j]) == c {
+				j++
+			}
+		}
+		segs = append(segs, tok[i:j])
+		i = j
+	}
+	return segs
+}
+
+// isIdentifier reports whether tok is a program identifier or a path made of
+// them (a long Go or Python test name, camel-case or snake-case, possibly
+// joined with '/' or '+') rather than random characters (D-286). At least
+// three of its segments must read like words and they must cover at least 60%
+// of its characters. Number-bearing parts (Rv20, Q1, Nov27), acronyms without
+// vowels and one-letter words make up the rest. Random base62 text covers far
+// less (measured in TestPrivguardIdentifierCoverage).
+func isIdentifier(tok string) bool {
+	words, covered, junk := 0, 0, 0
+	for _, g := range identSegments(tok) {
+		switch {
+		case wordLike(g):
+			words++
+			covered += len(g)
+		case len(g) >= 3 && g == strings.ToUpper(g) && strings.Trim(g, "0123456789_-") == g:
+			// an acronym such as HTTPAPI: neither a word nor noise
+		case strings.Trim(g, "0123456789_-/+.=") == g:
+			junk += len(g) // stray letters, as random text has between its words
 		}
 	}
-	return long*5 >= len(words)*4
+	return words >= 4 && covered*10 >= len(tok)*5 && junk*100 <= len(tok)*15
+}
+
+// wordLike reports whether a segment reads like a word: three or more
+// letters, a vowel, and no run of more than three consonants. Random base62
+// text rarely makes such runs; all-capital acronyms without a vowel (RFC) do
+// not count, which only lowers an identifier's coverage a little.
+func wordLike(seg string) bool {
+	if len(seg) < 3 || strings.Trim(seg, "0123456789_-") != seg || seg == strings.ToUpper(seg) {
+		return false
+	}
+	vowel, cons := false, 0
+	for _, c := range strings.ToLower(seg) {
+		if strings.ContainsRune("aeiouy", c) {
+			vowel, cons = true, 0
+		} else if cons++; cons > 3 {
+			return false
+		}
+	}
+	return vowel
 }
 
 func entropy(s string) float64 {
