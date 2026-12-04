@@ -73,6 +73,8 @@ type Input struct {
 	// verbatim (D-224); coder only.
 	ProjectRules []string
 	Headroom     []string // touched-package line headroom (ACR-27)
+	// Handoff is set on the first session of a repair round (D-301); coder only.
+	Handoff *Handoff
 
 	// Diff is the reviewer's diff since last_reviewed_sha.
 	Diff string
@@ -130,6 +132,10 @@ func Render(in Input) string {
 	step := append([]string{"Goal: " + in.StepGoal, "Acceptance:"}, acceptanceLines(in.StepAcceptance, reviewer)...)
 	section("Current step "+in.StepID, step...)
 
+	if in.Handoff != nil && !reviewer {
+		section("Handoff note", handoffNote(in)...)
+	}
+
 	if in.Hint != "" {
 		section("About the previous attempt", in.Hint+". Commits already on the session branch are kept. Avoid whatever made it hang.")
 	}
@@ -156,7 +162,9 @@ func Render(in Input) string {
 		for _, a := range in.Attempts {
 			prev = append(prev, fmt.Sprintf("- outcome %s: %s", a.Outcome, clipRunes(strings.TrimSpace(a.Note), 500)))
 		}
-		section("Previous attempts", prev...)
+		if in.Handoff == nil { // the handoff note carries them
+			section("Previous attempts", prev...)
+		}
 	}
 	var open []string
 	for _, f := range in.OpenFindings {

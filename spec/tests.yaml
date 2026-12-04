@@ -726,10 +726,10 @@ not_testable_or_v2:
 not_in_code:
 - test:author-result-doc-has-test-plan
 - test:author-result-example-passes-validator
+- test:blueprint-repair-round-one-resumes
 - test:blueprint-resume-needs-same-model
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
-- test:e2e-repair-fresh-session
 - test:github-merge-pr-state-changed-by-human
 - test:github-merged-by-person-other-head
 - test:github-pr-merged-by-person-while-waiting-for-ci
@@ -741,8 +741,6 @@ not_in_code:
 - test:privguard-checksum-key-limits
 - test:privguard-checksum-key-passes
 - test:quota-scarce-lets-only-p0-p1-start
-- test:repair-handoff-note-sections
-- test:repair-round-fresh-session
 - test:req-after-dropped-prereq-asks-once
 - test:req-after-prereq-inherits-waiter-priority
 - test:req-after-rm-releases-wait

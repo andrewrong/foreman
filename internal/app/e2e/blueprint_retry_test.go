@@ -35,12 +35,12 @@ func retryWorldFull(t *testing.T) (a *app.App, contexts map[string]string, step 
 	}))
 	// Repair round 1 changes something else and leaves the digest: same signature, hand-off.
 	same := CoderCommits("tidy", map[string]string{"notes.txt": "tidy\n"})
-	same.NeedResume = true
+	same.NeedFresh = true // every repair round starts a new session (D-301)
 	q.Push(api.RoleCoder, same)
 	// The retry round rewrites the commits that hold the digest.
 	fix := CoderCommits("drop the digest", map[string]string{"sum.go": SumGo, "notes.txt": "tidy\n"})
 	fix.Actions = append([]scripted.Action{{Git: []string{"reset", "-q", "--soft", "HEAD~2"}}, {Git: []string{"rm", "-q", "-f", "rules.txt"}}}, fix.Actions...)
-	fix.NeedResume = true
+	fix.NeedFresh = true // every repair round starts a new session (D-301)
 	q.Push(api.RoleCoder, fix)
 	f, a, clk, cfg := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)

@@ -171,6 +171,9 @@ func briefInput(b sched.Brief) ctxmd.Input {
 	for _, a := range b.Attempts {
 		in.Attempts = append(in.Attempts, ctxmd.Attempt(a))
 	}
+	if b.Handoff != nil {
+		in.Handoff = &ctxmd.Handoff{Kind: b.Handoff.Kind, Round: b.Handoff.Round, Stat: b.Handoff.Stat, Range: b.Handoff.Range}
+	}
 	if b.LastFailure != nil {
 		in.LastFailure = &ctxmd.Failure{FailingTests: b.LastFailure.FailingTests, LogTail: modernConflictTail(b.LastFailure.LogTail), Repeats: b.LastFailure.Repeats}
 	}

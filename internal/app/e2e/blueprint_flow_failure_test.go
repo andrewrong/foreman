@@ -33,10 +33,10 @@ func failStages() []failStage {
 			setup: func(q *ScriptQueue) {
 				q.Push(api.RoleCoder, CoderCommits("first try", map[string]string{"sum_test.go": SumTst, "sum.go": "package sum\n\nfunc Sum(a, b int) int { return a - b }\n"}))
 				second := CoderCommits("second try", map[string]string{"sum.go": "package sum\n\nfunc Sum(a, b int) int { return a * b }\n"})
-				second.NeedResume = true
+				second.NeedFresh = true // every repair round starts a new session (D-301)
 				q.Push(api.RoleCoder, second)
 				fix := CoderCommits("third try", map[string]string{"sum.go": SumGo})
-				fix.NeedResume = true
+				fix.NeedFresh = true // every repair round starts a new session (D-301)
 				q.Push(api.RoleCoder, fix)
 			}},
 		{name: "reviewing", reason: "third problem", resumedRole: api.RoleCoder, section: "Open findings", carry: "third problem",
@@ -46,12 +46,12 @@ func failStages() []failStage {
 					q.Push(api.RoleReviewer, ReviewerSays("changes", "sum.go", 3, p))
 					if i < 2 {
 						fix := CoderCommits("fix "+p, map[string]string{"sum.go": SumGo + strings.Repeat("// fix\n", i+1)})
-						fix.NeedResume = i == 0 // the second repair round starts a new session (B51, repair2)
+						fix.NeedFresh = true // every repair round starts a new session (D-301)
 						q.Push(api.RoleCoder, fix)
 					}
 				}
 				fix := CoderCommits("fix third", map[string]string{"sum.go": SumGo + "// fixed\n"})
-				fix.NeedResume = true
+				fix.NeedFresh = true // every repair round starts a new session (D-301)
 				q.Push(api.RoleCoder, fix)
 				q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
 			}},

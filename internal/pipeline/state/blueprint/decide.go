@@ -273,6 +273,7 @@ func applyEffect(n *Machine, old Machine, ev Event, e string) error {
 		name := strings.TrimPrefix(e, "inc:")
 		if name == "repair_rounds" {
 			n.RepairRounds++
+			n.RepairKind = ev.Name
 			if ev.Signature != "" {
 				n.Signatures = append(n.Signatures, ev.Signature)
 			}
@@ -372,15 +373,18 @@ func startSession(n *Machine, out *Outcome, ev Event) error {
 		// initial with a session already is a legacy requirement resumed by the owner
 		// (D-282): its own session carries on.
 		out.Mode, out.Session = "continue", n.SessionIDs[len(n.SessionIDs)-1]
-	case next == "repair" && n.RepairRounds == 1 && len(n.SessionIDs) > 0:
-		out.Mode, out.Session = "repair1", n.SessionIDs[0]
-	case next == "repair" && n.RepairRounds == RepairCap && len(n.SessionIDs) > 0:
-		out.Mode = "repair2"
+	case next == "repair" && n.RepairRounds >= 1 && len(n.SessionIDs) > 0:
+		// D-301: every repair round is a new session; the handoff note carries the history.
+		out.Mode = "repair"
 		if err := fresh(); err != nil {
 			return err
 		}
+		n.FreshRepair = true
 	default:
 		return bad("cannot start a %s session (rounds %d, sessions %d)", next, n.RepairRounds, len(n.SessionIDs))
+	}
+	if out.Mode != "repair" {
+		n.FreshRepair = false
 	}
 	out.Segment = TurnSegment
 	if left := n.TurnCeiling - n.Turns; left > 0 {

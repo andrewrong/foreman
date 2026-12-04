@@ -20,7 +20,7 @@ func TestBlueprintConflictRetryReachesCoder(t *testing.T) {
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
 	retry := CoderCommits("merge main and resolve", map[string]string{"resolved.txt": "ok\n"})
-	retry.NeedResume = true
+	retry.NeedFresh = true // every repair round starts a new session (D-301)
 	q.Push(api.RoleCoder, retry)
 	f, a, clk, _ := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)

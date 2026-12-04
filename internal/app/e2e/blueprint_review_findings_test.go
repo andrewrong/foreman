@@ -23,7 +23,7 @@ func TestBlueprintReviewFindingsReachCoder(t *testing.T) {
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo, "sum_test.go": SumTst}))
 	q.Push(api.RoleReviewer, ReviewerSays("changes", "sum.go", 3, "Sum overflows on large inputs", "Sum lacks a doc comment"))
 	fix := CoderCommits("handle overflow", map[string]string{"sum.go": SumGo + "\n// Sum adds.\n"})
-	fix.NeedResume = true
+	fix.NeedFresh = true // every repair round starts a new session (D-301)
 	q.Push(api.RoleCoder, fix)
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
 	f, a, clk, _ := worldWith(t, q, 0)
