@@ -1960,3 +1960,9 @@ decisions:
     enforced_by: "test:draft-check-warns-missing-wiring-module；test:draft-check-wiring-module-in-current-no-warning；test:draft-check-wiring-rule-off-without-config；test:project-draft-wiring-keys-load"
     status: active
     # end D-305
+  - id: D-306
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 317；补充 D-047 ① 的启动语义，只在文本里引用 D-047、D-124、D-127；事因：一个新私有仓库的首次 clone 失败，Compose 整体返回错误，foremand 退出，所有项目停摆约 30 分钟）D-306：① 单个项目的接线（wireProject：mirror clone 或打开、target_branch、integrate 目录、health 加载等）失败时，该项目被跳过，foremand 照常启动并服务其余项目；只跟踪项目（tracking_only）的接线失败同样跳过。② 失败可见：foreman status 的启动检查里多一行非 ok 的 project-<名字>，Detail 为“skipped, not served until the next start: ”加已去掉 token 的错误文本（GitHub token 与 model token 的值替换为 [redacted]），同时写日志。③ 被跳过的项目不进调度器的项目表：不派发需求，requirements 表里它已有的需求不被调度；收件箱草稿（req_id 前缀或 /new）按“未知项目”走现有拒绝路径（草稿进 inbox/rejected/ 并带原因），不新增拒绝机制。不为它建隐私检查目标（D-127），foreman onboard 对它回答“项目不存在”。④ 重启重试：不做后台重试循环；项目目录与配置不动，下次启动再接线一次。⑤ 全局失败仍使整个启动失败：全局配置、数据库、锁、GitHub 限流探测、gate、harness、launcher；所有非 tracking 项目都接线失败时也失败（没有可服务的项目），错误里列出各项目的原因。⑥ 第一个项目失败时，后一个成为 App.Project（run-note 会话沿用它的沙箱输入）；被跳过项目不留下半成品状态（run-note 输入还原）。未覆盖：被跳过项目在 requirements 表里已有的需求没有单独的提示行；digest 仍按配置列出该项目名；真实私有仓库的首次 clone 未在真实环境验证。"
+    enforced_by: "test:project-wire-failure-skips-project；test:first-project-wire-failure-skips-project；test:all-projects-wire-failure-stops-daemon；test:tracked-wire-failure-skips-project"
+    status: active
+    # end D-306

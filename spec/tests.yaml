@@ -33,6 +33,7 @@ tests:
 - {"name":"test:accepted-draft-leaves-no-pending-row","covers":["D-234"]}
 - {"name":"test:add-dependency-in-srt","covers":["D-178"]}
 - {"name":"test:adopted-warm-cache-without-record-is-extended-in-place","covers":["D-178"]}
+- {"name":"test:all-projects-wire-failure-stops-daemon","covers":["D-306"]}
 - {"name":"test:answer-command-raise-reaches-state","covers":["D-281"]}
 - {"name":"test:answer-command-refuses-bad-input","covers":["D-281"]}
 - {"name":"test:api-error-session-rerun-once","covers":["D-141"]}
@@ -266,6 +267,7 @@ tests:
 - {"name":"test:failed-start-keeps-output-tail","covers":["D-200"]}
 - {"name":"test:failure-fallback-multi-project","covers":["D-110"]}
 - {"name":"test:failure-routing","covers":["D-105"]}
+- {"name":"test:first-project-wire-failure-skips-project","covers":["D-306"]}
 - {"name":"test:foreman-defect-result-validated","covers":["protocol-run:PF-RESULT"]}
 - {"name":"test:foreman-drain-expires","covers":["D-140"]}
 - {"name":"test:foreman-health-follows-launches","covers":["D-140"]}
@@ -474,6 +476,7 @@ tests:
 - {"name":"test:project-health-gates-code","covers":["D-104"]}
 - {"name":"test:project-not-served-without-privacy-config","covers":["D-127","D-133","D-146"]}
 - {"name":"test:project-profile-tables","covers":["D-201"]}
+- {"name":"test:project-wire-failure-skips-project","covers":["D-306"]}
 - {"name":"test:push-asserts-default-unchanged","covers":["D-050"]}
 - {"name":"test:push-non-fast-forward-syncs-or-holds","covers":["D-151"]}
 - {"name":"test:push-refspec-only","covers":["D-050","D-056"]}
@@ -672,6 +675,7 @@ tests:
 - {"name":"test:telegram-sends-are-paced","covers":["D-199"]}
 - {"name":"test:testtrace-honours-retires-and-baseline","covers":["D-303"]}
 - {"name":"test:tick-error-notified-once","covers":["D-151"]}
+- {"name":"test:tracked-wire-failure-skips-project","covers":["D-306"]}
 - {"name":"test:tracking-only-req-done-from-trailer","covers":["D-124","D-125"]}
 - {"name":"test:turns-cache-write-attribution","covers":["D-166"]}
 - {"name":"test:turns-classify-review-run-waste","covers":["D-166"]}

@@ -188,11 +188,17 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	}
 	var projects []sched.Project
 	for _, pc := range cfg.projectConfigs() {
+		noter := a.noterIn
 		p, sp, err := a.wireProject(ctx, cfg.forProject(pc), sh)
 		if err != nil {
-			return fmt.Errorf("project %s: %w", pc.Name, err)
+			a.noterIn = noter                // a skipped project lends nothing to the run-note session
+			a.skipProject(cfg, pc.Name, err) // D-306
+			continue
 		}
 		a.Projects, projects = append(a.Projects, p), append(projects, sp)
+	}
+	if len(a.Projects) == 0 {
+		return noProjectError(a)
 	}
 	a.Project = a.Projects[0]
 	a.SetRunNoter(a.newHarnessNoter(cfg, sh, *a.noterIn)) // D-206
