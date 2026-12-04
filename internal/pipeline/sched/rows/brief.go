@@ -62,6 +62,15 @@ type FindingLine struct{ ID, Severity, Location, Problem, CloseWhen string }
 // Attempt is an earlier coder Run of a step: how it ended and what it wrote.
 type Attempt struct{ Outcome, Note string }
 
+// Handoff is the mechanical facts of a repair round that starts a new coder
+// session (D-301): the event that opened it, the round number and the branch
+// diffstat against the base.
+type Handoff struct {
+	Kind        string
+	Round       int
+	Stat, Range string
+}
+
 // Brief is what a session is told, gathered from the database (protocol-run
 // PF-CTX); the stage renders it.
 type Brief struct {
@@ -88,8 +97,9 @@ type Brief struct {
 	// RedGreenWarning are the lines of the latest check Run's note that say the
 	// red-green proof failed, and why the coder says it could not (D-300); reviewers only.
 	RedGreenWarning []string
-	Guidance        string // coder only: the guidance injected into the step (inject_guidance)
-	Hint            string // both roles: the previous Run of the step went silent and was ended (D-141 2)
+	Guidance        string   // coder only: the guidance injected into the step (inject_guidance)
+	Hint            string   // both roles: the previous Run of the step went silent and was ended (D-141 2)
+	Handoff         *Handoff // coder only: set on the first session of a repair round (D-301)
 }
 
 // ChecksText says what the program already proved (a review runs only after

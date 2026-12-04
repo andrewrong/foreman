@@ -25,7 +25,7 @@ func TestBlueprintAcceptanceMissingTestReachesCoder(t *testing.T) {
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
 	fix := CoderCommits("touch Sum", map[string]string{"sum.go": SumGo + "// round two\n"})
-	fix.NeedResume = true
+	fix.NeedFresh = true // every repair round starts a new session (D-301)
 	q.Push(api.RoleCoder, fix)
 	f, a, clk, _ := worldWith(t, q, 0)
 	insertAcceptanceCommandReq(t, a, "go test ./... -run 'TestSum|TestPhantom'")

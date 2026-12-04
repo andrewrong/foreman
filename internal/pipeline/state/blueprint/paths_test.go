@@ -126,7 +126,7 @@ func fullRecheck(t *testing.T, visited []string, from int) {
 	}
 }
 
-func TestBlueprintRepairRoundOneResumes(t *testing.T) {
+func TestBlueprintRepairRoundOneFreshSession(t *testing.T) {
 	r := started(t)
 	r.toChecking()
 	r.do("check_fail", sig("a"))
@@ -136,8 +136,8 @@ func TestBlueprintRepairRoundOneResumes(t *testing.T) {
 	}
 	from := len(r.visited)
 	out := r.dispatch()
-	if out.Mode != "repair1" || out.Session != "s1" || len(r.m.SessionIDs) != 1 {
-		t.Fatalf("round 1 must resume the original session: %+v ids %v", out, r.m.SessionIDs)
+	if out.Mode != "repair" || out.Session != "s2" || !slices.Equal(r.m.SessionIDs, []string{"s1", "s2"}) {
+		t.Fatalf("round 1 must be a fresh session (D-301): %+v ids %v", out, r.m.SessionIDs)
 	}
 	r.toChecking()
 	r.throughStages()
@@ -162,8 +162,8 @@ func TestBlueprintRepairRoundTwoFreshSession(t *testing.T) {
 		t.Fatalf("round 2 without a session id: %v", err)
 	}
 	from := len(r.visited)
-	out := r.dispatch(func(e *Event) { e.SessionID = "s2" })
-	if out.Mode != "repair2" || out.Session != "s2" || !slices.Equal(r.m.SessionIDs, []string{"s1", "s2"}) {
+	out := r.dispatch(func(e *Event) { e.SessionID = "s3" })
+	if out.Mode != "repair" || out.Session != "s3" || !slices.Equal(r.m.SessionIDs, []string{"s1", "s2", "s3"}) {
 		t.Fatalf("round 2 must be a fresh session: %+v ids %v", out, r.m.SessionIDs)
 	}
 	r.toChecking()
@@ -181,7 +181,7 @@ func TestBlueprintBothRoundsFailHandoff(t *testing.T) {
 	r.dispatch()
 	r.toChecking()
 	r.do("check_fail", sig("b"))
-	r.dispatch(func(e *Event) { e.SessionID = "s2" })
+	r.dispatch()
 	r.toChecking()
 	out := r.do("check_fail", sig("c"), func(e *Event) { e.Head = "h9" })
 	if out.RowID != "B44" || r.m.State != HandedOff || r.m.RepairRounds != 2 || r.m.HandoffHead != "h9" {

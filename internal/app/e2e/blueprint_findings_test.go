@@ -32,7 +32,7 @@ func TestBlueprintCheckFindingsReachCoder(t *testing.T) {
 	// The gate scans every commit of the step, so the fix rewrites the single
 	// commit instead of adding a deletion on top of it.
 	fix.Actions = append([]scripted.Action{{Git: []string{"reset", "-q", "--soft", "HEAD~1"}}, {Git: []string{"rm", "-q", "-f", "rules.txt"}}}, fix.Actions...)
-	fix.NeedResume = true
+	fix.NeedFresh = true // every repair round starts a new session (D-301)
 	q.Push(api.RoleCoder, fix)
 	f, a, clk, _ := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)

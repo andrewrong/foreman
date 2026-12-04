@@ -117,8 +117,10 @@ type Machine struct {
 	Waivers         []Waiver           `json:"waivers,omitempty"`
 	Merged          int                `json:"merged,omitempty"`
 	DropReason      string             `json:"dropped_reason,omitempty"`
-	Branch          string             `json:"branch,omitempty"`  // the one branch of the requirement (inv2)
-	Pending         []string           `json:"pending,omitempty"` // stages a repair must still pass, in order (inv6)
+	Branch          string             `json:"branch,omitempty"`       // the one branch of the requirement (inv2)
+	Pending         []string           `json:"pending,omitempty"`      // stages a repair must still pass, in order (inv6)
+	RepairKind      string             `json:"repair_kind,omitempty"`  // event that opened the current repair round (D-301)
+	FreshRepair     bool               `json:"fresh_repair,omitempty"` // the active session is the first of a repair round: it gets the handoff note (D-301)
 }
 
 // Event is one event with the facts the guards need.
@@ -150,7 +152,7 @@ type Outcome struct {
 	From, To string
 	Machine  Machine
 	Effects  []string      // the row's effects, verbatim, plus "resume:<stage>" when a wait or hold ends
-	Mode     string        // dispatch into coding: initial | continue | repair1 | repair2
+	Mode     string        // dispatch into coding: initial | continue | repair
 	Segment  int           // dispatch into coding: turns this session may use
 	Session  string        // dispatch into coding: the session id to run
 	Deadline time.Duration // wait bound of the new state; 0 = bounded by other rows (see BoundOf)

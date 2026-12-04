@@ -115,7 +115,7 @@ func TestBlueprintFlowCheckFailureReachesCoder(t *testing.T) {
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("first try", map[string]string{"sum_test.go": SumTst, "sum.go": "package sum\n\nfunc Sum(a, b int) int { return a - b }\n"}))
 	fix := CoderCommits("fix Sum", map[string]string{"sum.go": SumGo})
-	fix.NeedResume = true
+	fix.NeedFresh = true // every repair round starts a new session (D-301)
 	q.Push(api.RoleCoder, fix)
 	f, a, clk := flowWorld(t, q)
 	submitUnflowed(t, a)
@@ -130,9 +130,9 @@ func TestBlueprintFlowCheckFailureReachesCoder(t *testing.T) {
 		t.Errorf("the first coder run already has a Previous failure:\n%s", got)
 	}
 	wantAll(t, "repair coder's Previous failure", Sections(contexts[second])["Previous failure"], "bad Sum", "sum_test.go")
-	// The repair script only runs as a resumed session, so it ran at all only in the first try's session.
-	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-s1"]` {
-		t.Errorf("session ids %s, want the one coder session", n)
+	// The repair script only runs as a fresh session (D-301): the round has its own session id.
+	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-s1","R-m1-s2"]` {
+		t.Errorf("session ids %s, want the first session and one repair session", n)
 	}
 }
 
@@ -145,7 +145,7 @@ func TestBlueprintFlowReviewItemsReachSameCoder(t *testing.T) {
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
 	q.Push(api.RoleReviewer, ReviewerSays("changes", "sum.go", 3, "Sum overflows on large inputs", "Sum lacks a doc comment"))
 	fix := CoderCommits("document Sum", map[string]string{"sum.go": SumGo + "\n// Sum adds.\n"})
-	fix.NeedResume = true
+	fix.NeedFresh = true // every repair round starts a new session (D-301)
 	q.Push(api.RoleCoder, fix)
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
 	f, a, clk := flowWorld(t, q)
@@ -158,9 +158,9 @@ func TestBlueprintFlowReviewItemsReachSameCoder(t *testing.T) {
 		t.Fatalf("the coder ran once")
 	}
 	wantAll(t, "repair coder's Open findings", Sections(contexts[second])["Open findings"], "Sum overflows on large inputs", "Sum lacks a doc comment", "sum.go")
-	// The repair script only runs as a resumed session, so it ran at all only in the first try's session.
-	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-s1"]` {
-		t.Errorf("session ids %s, want the one coder session", n)
+	// The repair script only runs as a fresh session (D-301): the round has its own session id.
+	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-s1","R-m1-s2"]` {
+		t.Errorf("session ids %s, want the first session and one repair session", n)
 	}
 	var open int
 	Query(t, a, `SELECT count(*) FROM findings WHERE req_id = 'R-m1' AND kind = 'review' AND status = 'open'`, &open)

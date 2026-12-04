@@ -254,6 +254,7 @@ tests:
 - {"name":"test:drain-ignores-run-without-process","covers":["D-255"]}
 - {"name":"test:drain-reverts-stuck-inprocess-run","covers":["D-255"]}
 - {"name":"test:drain-stops-live-session-after-grace","covers":["D-255"]}
+- {"name":"test:e2e-repair-fresh-session","covers":["D-301"]}
 - {"name":"test:envclass-db-dial","covers":["D-296"]}
 - {"name":"test:failed-language-warm-leaves-its-cache-out-of-the-record","covers":["D-178"]}
 - {"name":"test:failed-run-kept","covers":["D-108"]}
@@ -509,6 +510,8 @@ tests:
 - {"name":"test:red-green-uncovered-items","covers":["D-294"]}
 - {"name":"test:red-green-warning-absent-when-proven","covers":["D-300"]}
 - {"name":"test:red-main-repair-is-p0","covers":["D-187"]}
+- {"name":"test:repair-handoff-note-sections","covers":["D-301"]}
+- {"name":"test:repair-round-fresh-session","covers":["D-301"]}
 - {"name":"test:req-after-command-and-status-text","covers":["D-188"]}
 - {"name":"test:req-after-concurrent-add-and-remove-keep-both","covers":["D-188"]}
 - {"name":"test:req-after-concurrent-add-keeps-graph-acyclic","covers":["D-188"]}
@@ -723,6 +726,7 @@ not_testable_or_v2:
 not_in_code:
 - test:author-result-doc-has-test-plan
 - test:author-result-example-passes-validator
+- test:blueprint-repair-round-one-resumes
 - test:blueprint-resume-needs-same-model
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources

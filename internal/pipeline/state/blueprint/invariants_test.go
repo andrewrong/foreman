@@ -157,12 +157,7 @@ func TestBlueprintInvariantCheckerFlagsViolations(t *testing.T) {
 		{"inv3", func(p *Machine, o *Outcome) { o.Machine.Active = "s1" }},
 		{"inv3", func(p *Machine, o *Outcome) { o.Machine.SessionIDs = []string{"s1", "s1"} }},
 		{"inv3", func(p *Machine, o *Outcome) {
-			o.Mode, o.Session = "repair1", "s7"
-			o.Machine.State = Coding
-			o.Machine.Active = "s7"
-		}},
-		{"inv3", func(p *Machine, o *Outcome) {
-			o.Mode, o.Session = "repair2", "s1"
+			o.Mode, o.Session = "repair", "s1"
 			o.Machine.State = Coding
 			o.Machine.Active = "s1"
 		}},

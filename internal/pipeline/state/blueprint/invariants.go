@@ -74,15 +74,8 @@ func inv3(_ Machine, out Outcome) error {
 	if m.State == Coding && !slices.Contains(m.SessionIDs, m.Active) {
 		return violation("inv3", "active session %q is not a known session", m.Active)
 	}
-	first := ""
-	if len(m.SessionIDs) > 0 {
-		first = m.SessionIDs[0]
-	}
-	if out.Mode == "repair1" && (first == "" || out.Session != first) {
-		return violation("inv3", "repair round 1 must resume the first session, got %q", out.Session)
-	}
-	if out.Mode == "repair2" && (first == "" || out.Session == first) {
-		return violation("inv3", "repair round 2 must use a fresh session, got %q", out.Session)
+	if out.Mode == "repair" && (len(m.SessionIDs) < 2 || out.Session != m.SessionIDs[len(m.SessionIDs)-1]) {
+		return violation("inv3", "a repair round must start a new session, got %q", out.Session)
 	}
 	return nil
 }
