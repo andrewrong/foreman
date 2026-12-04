@@ -200,6 +200,7 @@ tests:
 - {"name":"test:coder-session-runs-l0-script","covers":["D-221"]}
 - {"name":"test:coder-waiver-recorded-on-run","covers":["D-224"]}
 - {"name":"test:collect-keeps-failure-note-and-class","covers":["D-200"]}
+- {"name":"test:config-check-rejects-unknown-section","covers":["D-307"]}
 - {"name":"test:config-defaults-generated","covers":["D-074"]}
 - {"name":"test:config-keys-match-schema","covers":["D-074"]}
 - {"name":"test:config-owner-keys-required","covers":["D-074"]}
@@ -342,8 +343,16 @@ tests:
 - {"name":"test:keeper-migrates-once-before-switch","covers":["D-171"]}
 - {"name":"test:keeper-migration-failure-stops-restarts","covers":["D-171"]}
 - {"name":"test:keeper-prunes-releases","covers":["D-136"]}
+- {"name":"test:keeper-reexec-proceeds-when-config-unverifiable","covers":["D-307"]}
+- {"name":"test:keeper-reexec-refused-when-release-rejects-config","covers":["D-307"]}
+- {"name":"test:keeper-refused-rollback-not-undone-by-reconcile","covers":["D-307"]}
+- {"name":"test:keeper-refuses-restart-rollback-to-config-rejecting-release","covers":["D-307"]}
+- {"name":"test:keeper-refuses-rollback-to-config-rejecting-release","covers":["D-307"]}
 - {"name":"test:keeper-resumes-drained-on-start","covers":["D-140"]}
 - {"name":"test:keeper-retries-pending-while-self-drains","covers":["D-292"]}
+- {"name":"test:keeper-rolls-back-when-config-unverifiable","covers":["D-307"]}
+- {"name":"test:keeper-rolls-back-when-release-accepts-config","covers":["D-307"]}
+- {"name":"test:keeper-self-config-check-runs-release-binary","covers":["D-307"]}
 - {"name":"test:keeper-self-declared-over-http","covers":["D-140"]}
 - {"name":"test:keeper-share-build-needs-same-build","covers":["D-171"]}
 - {"name":"test:keeper-shares-build","covers":["D-136"]}

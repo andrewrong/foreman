@@ -52,6 +52,8 @@ type Deployer struct {
 	// itself: `foreman version`).
 	Probes map[string]func(ctx context.Context) bool
 	Check  map[string]func(ctx context.Context, release string) error
+	// ConfigCheck: a rollback to a release that rejects the live config is refused (D-307).
+	ConfigCheck map[string]func(ctx context.Context, release string) error
 	// Gate decides, per commit, whether a service may be deployed (foreman
 	// itself: CI green on the commit). Not ok means "not now": the keeper asks
 	// again later. Nil allows everything.
@@ -464,6 +466,11 @@ func (d *Deployer) switchTo(ctx context.Context, s *services.Service, res Result
 	d.Sup.Stop(s.Name, grace)
 	if prev == "" {
 		d.notify("服务 %s 部署 %s 失败，没有可回滚的版本，服务已停止：%s", s.Name, short(sha), why)
+		return res
+	}
+	if refused := d.refuseRollback(ctx, s, prev); refused != "" {
+		d.notify("服务 %s 部署 %s 失败（%s），回滚被拒绝，没有切回 %s：%s；停在失败版本，由 supervisor 按退避重试", s.Name, short(sha), why, short(prev), refused)
+		res.Detail = why + "；回滚被拒绝：" + refused
 		return res
 	}
 	if err := link(s.Dir, prev); err != nil {
