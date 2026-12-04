@@ -18,9 +18,10 @@ func (dr *Drafts) CheckDraft(ctx context.Context, raw []byte) []string {
 }
 
 // DraftWarnings are the advisories `foreman draft check` prints for a draft
-// the inbox accepts but whose test-first stage cannot work: a requirement that
+// the inbox accepts but whose red-green proof cannot work: a requirement that
 // only adds tests for behaviour that already exists cannot make a new test fail
-// first, so the coder reports spec_conflict. The heuristic prefers silence:
+// first (D-282, D-300: red-green is advisory, the coder may explain with a
+// No-Red trailer, the reviewer decides). The heuristic prefers silence:
 // either every touches entry is a test file, or the title or goal names the
 // tests-only intent and every change item is about tests.
 func DraftWarnings(raw []byte) []string {
@@ -31,7 +32,7 @@ func DraftWarnings(raw []byte) []string {
 	if !testsOnlyDraft(d) {
 		return nil
 	}
-	return []string{"this requirement only adds tests for behavior that already exists, so test-first cannot make a new test fail first and the coder will report spec_conflict. Rewrite it around new behavior, or do not submit it"}
+	return []string{"this requirement only adds tests for behavior that already exists, so the coder cannot show a failing test first: red-green will not be proven, the coder is expected to explain it in a No-Red trailer, and the reviewer decides whether that is acceptable. Prefer rewriting it around new behavior"}
 }
 
 func testsOnlyDraft(d model.Draft) bool {

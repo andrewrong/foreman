@@ -110,7 +110,7 @@ func TestDraftCheckWarnsTestsOnly(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("a warning must not block: code %d, stdout %q", code, out)
 	}
-	for _, want := range []string{"testsonly.json", "warning:", "spec_conflict", "new behavior"} {
+	for _, want := range []string{"testsonly.json", "warning:"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q: %q", want, out)
 		}
@@ -126,7 +126,7 @@ func TestDraftCheckWarnsTestFilesOnlyTouches(t *testing.T) {
 	m["single_step"].(map[string]any)["touches"] = []any{"internal/api/summary_test.go"}
 	p := writeDraft(t, t.TempDir(), "touches.json", m)
 	code, out, _ := draftCheck(t, p)
-	if code != 0 || !strings.Contains(out, "warning:") || !strings.Contains(out, "spec_conflict") {
+	if code != 0 || !strings.Contains(out, "warning:") {
 		t.Fatalf("code %d, stdout %q", code, out)
 	}
 }
