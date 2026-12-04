@@ -1922,3 +1922,29 @@ decisions:
     enforced_by: "test:repair-round-fresh-session；test:repair-handoff-note-sections；test:e2e-repair-fresh-session"
     status: active
     # end D-301
+  - id: D-303
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 311；事因：决定只能追加，旧条目只能改 status；后来的决定替换了大决定里的一个条款（例：D-301 替换 D-223 的“修复第一轮续接旧会话”，D-223 却仍列着那条已删除的测试），被删测试的 id 永远留在旧条目的 enforced_by 里，在 spec/tests.yaml 的 not_in_code 里长期出现，该清单成了噪声，真正漏写的测试淹没其中）D-303：① 决定可带字段 retires_tests（测试 id 列表），写明本条替换了更早决定的哪些测试。spec lint 与 tools/testtrace.rb 从期望集合里减去这些 id；被退役的 id 必须出现在编号更小的某个决定的 enforced_by 里，否则 lint 报 F7；只有退役方自己的状态决定其是否生效（退役方被取代则退役作废）。该字段不是链接字段，不受 F8 约束，不改旧条目。② 新增检查 F11：有效决定的 enforced_by 里的 test:/check: id，若未被有效决定退役、不在冻结基线里、代码里又没有对应 Go 测试函数，则是错误（lint 的 CheckTestsInCode 与 testtrace 都报，testtrace 以非零退出），不再只是 not_in_code 里的一行。③ 对既有 22 条 not_in_code 逐条分诊：其后的有效决定已明确替换其行为的 19 条由本条的 retires_tests 退役（D-301 替换修复第一轮续接；D-262 删除 legacy 运行时及其测试，覆盖 PR 状态变化、人工合并、合并冲突交给 coder、挂起处理器超时、配额紧张、需求前置依赖与目标分支冲突共 12 条；D-282 取消 author 阶段，覆盖 author 结果文档两条与 author 到 coder 的同模型续接一条；D-287 取代校验和键豁免，覆盖 privguard 校验和三条）；另 3 条从未在 git 历史里出现过对应测试（各自规则的测试从未写过），不能凭猜测退役，列入冻结基线文件 spec/missing-tests-baseline.yaml，由 owner 决定补写或退役，基线只减不增。④ D-223 的 enforced_by 里 blueprint-repair-round-two-fresh-session 在代码中仍有对应测试，不退役。未覆盖：基线里的 3 个测试仍然缺失。"
+    retires_tests:
+      - "test:blueprint-repair-round-one-resumes"
+      - "test:github-merge-pr-state-changed-by-human"
+      - "test:github-merged-by-person-other-head"
+      - "test:github-pr-merged-by-person-while-waiting-for-ci"
+      - "test:hung-handler-times-out"
+      - "test:merge-conflict-coder-solves-and-merges"
+      - "test:merge-conflict-coder-without-commit-escalates"
+      - "test:quota-scarce-lets-only-p0-p1-start"
+      - "test:req-after-dropped-prereq-asks-once"
+      - "test:req-after-prereq-inherits-waiter-priority"
+      - "test:req-after-rm-releases-wait"
+      - "test:req-after-two-dropped-prereqs-asked-each"
+      - "test:target-branch-conflict-parent-is-target"
+      - "test:author-result-doc-has-test-plan"
+      - "test:author-result-example-passes-validator"
+      - "test:blueprint-resume-needs-same-model"
+      - "test:privguard-checksum-does-not-hide-other-match"
+      - "test:privguard-checksum-key-limits"
+      - "test:privguard-checksum-key-passes"
+    enforced_by: "test:retires-tests-target-must-exist-earlier；test:retired-test-needs-no-code；test:missing-test-in-active-decision-is-error；test:missing-tests-baseline-allows-only-listed；test:spec-tests-in-code；test:testtrace-honours-retires-and-baseline"
+    status: active
+    # end D-303
