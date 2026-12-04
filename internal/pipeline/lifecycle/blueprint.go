@@ -407,6 +407,9 @@ func (b *Blueprint) Continue(ctx context.Context, reqID string) (string, error) 
 	if out.RowID == "B101" { // D-243: the branch did not move, foreman retries by itself
 		return fmt.Sprintf("已重试 %s：分支没有前进，修复轮重新计数，coder 会带着上次的失败原因再修一轮", reqID), nil
 	}
+	if out.RowID == "B102" { // D-291: the coder never produced an accepted result, so a coder runs again
+		return fmt.Sprintf("已继续 %s：回到 coding，重新派 coder 会话（接着上次的会话，带着上次停下的原因）；修复轮不清零", reqID), nil
+	}
 	return fmt.Sprintf("已继续 %s：回到 %s，重新走 check、review、CI（修复轮不清零，再失败直接转人工）", reqID, out.To), nil
 }
 

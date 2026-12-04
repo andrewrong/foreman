@@ -59,6 +59,9 @@ tests:
 - {"name":"test:blueprint-coder-context-carries-acceptance","covers":["D-288"]}
 - {"name":"test:blueprint-coder-foreman-defect-hands-off","covers":["D-289"]}
 - {"name":"test:blueprint-coder-over-cap-ask-carries-reason","covers":["D-248"]}
+- {"name":"test:blueprint-continue-after-coder-handoff-runs-coder","covers":["D-291"]}
+- {"name":"test:blueprint-continue-from-coding-keeps-cost-cap","covers":["D-291"]}
+- {"name":"test:blueprint-continue-from-coding-resumes-coder","covers":["D-291"]}
 - {"name":"test:blueprint-continue-retries-without-push","covers":["D-243"]}
 - {"name":"test:blueprint-continue-retry-machine","covers":["D-243"]}
 - {"name":"test:blueprint-cost-fuse-asks-owner","covers":["D-223"]}
