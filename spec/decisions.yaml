@@ -1966,3 +1966,10 @@ decisions:
     enforced_by: "test:project-wire-failure-skips-project；test:first-project-wire-failure-skips-project；test:all-projects-wire-failure-stops-daemon；test:tracked-wire-failure-skips-project"
     status: active
     # end D-306
+
+  - id: D-308
+    date: 2026-12-05
+    statement: "（任务 321；补充 D-196 ⑥b 的检查结论分类，只在文本里引用 D-196、D-100；事因：optdesk PR 4528 的 gitleaks 检查在 GitHub 返回 status=in_progress，却带 conclusion=success 与 completed_at，其工作流运行与其余检查都已 success；L1 只看 status，需求在 ci_wait 里空等 2.5 小时直到转人工）D-308：检查运行（check run）同时带非空 conclusion 与 completed_at 时，视为已完成并按该 conclusion 分类（GitHub 只在运行结束时才写这两个字段，status 才是过期的那一个）；失败类结论在该状态下算失败，不算通过；status 不是 completed 且没有 conclusion（或没有 completed_at）的检查仍是未完成，行为与此前相同。判断在一处（context.checkStatus），verdict 与失败检查名单共用。ops.CheckRun 新增 CompletedAt。未覆盖：只有 completed_at 没有 conclusion 的状态按未完成处理；工作流运行（Run）不做此修正，其状态来自另一接口，事故中是一致的；真实 GitHub 的该矛盾状态未在真实环境复现。"
+    enforced_by: "test:ci-verdict-contradictory-check-run"
+    status: active
+    # end D-308

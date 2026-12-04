@@ -183,6 +183,7 @@ tests:
 - {"name":"test:ci-kit-reminder-short-no-retry","covers":["D-198"]}
 - {"name":"test:ci-same-as-follows-profile-override","covers":["D-167"]}
 - {"name":"test:ci-verdict-conclusion-classes","covers":["D-196"]}
+- {"name":"test:ci-verdict-contradictory-check-run","covers":["D-308"]}
 - {"name":"test:ci-waive-expiry","covers":["D-192"]}
 - {"name":"test:ci-watch-polls-at-bounded-interval","covers":["D-119"]}
 - {"name":"test:ci-workflows-gate","covers":["D-171"]}

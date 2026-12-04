@@ -22,6 +22,10 @@ type CheckRun struct {
 	// SuiteID is the check suite the check run belongs to; for an Actions
 	// workflow attempt it equals Run.CheckSuiteID. 0 when unknown.
 	SuiteID int64 `json:"suite_id,omitempty"`
+	// CompletedAt is when GitHub finished the check run; zero while it runs.
+	// A conclusion together with CompletedAt means the run finished even when
+	// Status still says otherwise (D-308).
+	CompletedAt time.Time `json:"completed_at,omitzero"`
 }
 
 // Run is one workflow run (OP-08).
@@ -63,7 +67,7 @@ func (o *Ops) ChecksForRef(ctx context.Context, call Call, r Repo, ref string) (
 			if res != nil {
 				for _, c := range res.CheckRuns {
 					o.noteConclusion("check run", c.GetConclusion())
-					out = append(out, CheckRun{ID: c.GetID(), Name: c.GetName(), Status: c.GetStatus(), Conclusion: c.GetConclusion(), HeadSHA: c.GetHeadSHA(), SuiteID: c.GetCheckSuite().GetID()})
+					out = append(out, CheckRun{ID: c.GetID(), Name: c.GetName(), Status: c.GetStatus(), Conclusion: c.GetConclusion(), HeadSHA: c.GetHeadSHA(), SuiteID: c.GetCheckSuite().GetID(), CompletedAt: c.GetCompletedAt().Time})
 				}
 			}
 			if resp != nil {
