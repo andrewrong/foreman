@@ -1979,3 +1979,9 @@ decisions:
     enforced_by: "test:ci-verdict-contradictory-check-run"
     status: active
     # end D-308
+  - id: D-310
+    date: 2026-12-05
+    statement: "（任务 324；补充 D-213 ②，只在文本里引用 D-213；事因：optdesk-scheduler 的部署排在 busy_check 后面等空闲，期间 keeper 因自身二进制变化而重新 exec，busy_max 的计时在内存里、随之清零；pending.json 的丢弃上限（busy_max 加一次重试）按原始开始时间算，先于重新计时的 busy_max 到期，部署被放弃，前后三次都没部署）D-310：busy 等待的开始时间随 pending.json 持久化（busy_since，等待内的第一次忙起算），keeper 重启后 busy_max 继续按它计，到期照常部署（D-213 ②），在丢弃上限之前发生。服务不再忙、等待被丢弃或部署完成时清掉这个开始时间（内存与 pending.json），之后再忙重新起算。未覆盖：重启后到期的“忙了 1 小时”通知若重启发生在通知之后会再发一次；真实 keeper 重新 exec 未在真实环境验证。"
+    enforced_by: "test:keeper-busy-wait-survives-restart；test:keeper-busy-wait-cleared-on-drop"
+    status: active
+    # end D-310
