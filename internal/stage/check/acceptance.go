@@ -51,11 +51,7 @@ func runAcceptance(ctx context.Context, env Env, j l0Job, items []AcceptanceItem
 			return ev, err
 		}
 		ev.FailingTests = []string{"acceptance-" + it.ID}
-		why := ""
-		if k := model.PytestK(it.Command); k != "" && strings.Contains(ev.LogTail, "[acceptance exit 5]") { // pytest: nothing collected
-			why = "pytest exit 5: " + noMatch("-k "+k, model.SelectedTests(it.Command)) + "\n"
-		}
-		ev.LogTail = logTail(fmt.Sprintf("acceptance %s failed: %s\n%s%s", it.ID, it.Command, why, ev.LogTail))
+		ev.LogTail = logTail(fmt.Sprintf("acceptance %s failed: %s\n%s%s", it.ID, it.Command, pytestNoMatch(it.Command, ev.LogTail), ev.LogTail))
 		return ev, nil
 	}
 	return model.Event{Name: model.EventCheckPass, Head: j.Head, Note: "acceptance executed: " + strings.Join(note, "; ")}, nil
@@ -66,6 +62,16 @@ func runAcceptance(ctx context.Context, env Env, j l0Job, items []AcceptanceItem
 func noMatch(selector string, names []string) string {
 	n := strings.Join(names, ", ")
 	return fmt.Sprintf("no test matches %s; name your test %s so the command selects it (or fix the acceptance selector).", selector, n)
+}
+
+// pytestNoMatch is the finding line for a pytest -k command that exited 5
+// (nothing collected), or "" for any other failure.
+func pytestNoMatch(cmd, tail string) string {
+	k := model.PytestK(cmd)
+	if k == "" || !strings.Contains(tail, "[acceptance exit 5]") {
+		return ""
+	}
+	return "pytest exit 5: " + noMatch("-k "+k, model.SelectedTests(cmd)) + "\n"
 }
 
 // CIItem is a verify=ci item (D-296): judged by its CI jobs, never run here.

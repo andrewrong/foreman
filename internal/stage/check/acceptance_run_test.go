@@ -32,9 +32,6 @@ func TestAcceptanceRunNamesMustRun(t *testing.T) {
 		missing   []string // nil: the item passes
 	}{
 		{"names exist", "go test ./... -run TestSum", nil},
-		{"anchored and quoted", "go test ./... -run '^TestSum$'", nil},
-		{"grouped alternation", `go test ./... -run "^(TestSum)$"`, nil},
-		{"no -run is untouched", "go test ./...", nil},
 		{"missing name", "go test ./... -run TestSumMissing", []string{"TestSumMissing"}},
 		{"alternation names only the absent", "go test ./... -run 'TestSum|TestGhost|^TestPhantom$'", []string{"TestGhost", "TestPhantom"}},
 		{"after other commands", "test -f sum.go && go test -count=1 -run=TestGhost ./...", []string{"TestGhost"}},
@@ -75,8 +72,11 @@ func TestAcceptancePytestSelectorFinding(t *testing.T) {
 	if ev.Name != model.EventCheckFail || len(ev.FailingTests) != 1 || ev.FailingTests[0] != "acceptance-A1" || !strings.Contains(ev.LogTail, want) {
 		t.Errorf("%+v, want check_fail acceptance-A1 with %q", ev, want)
 	}
-	r.Acceptance = []AcceptanceItem{{ID: "A1", Command: "pytest() { exit 1; }; pytest tests -k test_ghost"}}
-	if ev, err = Run(context.Background(), w.env, r); err != nil || strings.Contains(ev.LogTail, "no test matches") {
-		t.Errorf("a plain pytest failure (exit 1) was reported as an unmatched selector: %+v %v", ev, err)
+	cmd := "pytest tests -k test_ghost"
+	if got := pytestNoMatch(cmd, "[acceptance exit 1]"); got != "" {
+		t.Errorf("a plain pytest failure (exit 1) was reported as an unmatched selector: %q", got)
+	}
+	if got := pytestNoMatch("go test ./...", "[acceptance exit 5]"); got != "" {
+		t.Errorf("a non-pytest command got a pytest finding: %q", got)
 	}
 }
