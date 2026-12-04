@@ -87,13 +87,6 @@ func (s *Scheduler) silentHint(ctx context.Context, stepID string) (hint string,
 	return hint, err
 }
 
-// The lines the check stage writes into its note when the red-green proof failed
-// (check.RedGreenWarning, check.NoRedLine; D-300).
-const (
-	redGreenPrefix = "red-green not proven: "
-	noRedPrefix    = "No-Red ("
-)
-
 // redGreenWarning is the red-green warning in the note of the requirement's
 // latest ended check Run, one entry per line; nil when it proved or did not run.
 func (s *Scheduler) redGreenWarning(ctx context.Context, reqID string) (lines []string, err error) {
@@ -107,7 +100,7 @@ func (s *Scheduler) redGreenWarning(ctx context.Context, reqID string) (lines []
 		return e
 	})
 	for _, l := range strings.Split(note, "\n") {
-		if strings.HasPrefix(l, redGreenPrefix) || strings.HasPrefix(l, noRedPrefix) {
+		if strings.HasPrefix(l, model.RedGreenWarning) || strings.HasPrefix(l, model.NoRedLine) {
 			lines = append(lines, l)
 		}
 	}
