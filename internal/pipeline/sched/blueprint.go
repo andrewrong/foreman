@@ -38,7 +38,7 @@ func (h BPHost) step(req reqRow, state string) stepRow {
 	if stage, ok := map[string]string{"checking": "check", "reviewing": "review", "ci_wait": "check", "merging": "merge"}[state]; ok {
 		st.Stage = stage
 	}
-	if state == "checking" || state == "reviewing" { // D-238: the whole requirement's acceptance is this pseudo step's
+	if state == "coding" || state == "checking" || state == "reviewing" { // D-238, D-288: the whole requirement's acceptance is this pseudo step's, the coder's context included
 		for _, a := range req.Spec.Outcome {
 			st.Acceptance = append(st.Acceptance, a.ID)
 		}

@@ -1814,3 +1814,10 @@ decisions:
     enforced_by: "test:draft-valid-queues-coder-first；test:legacy-plan-pending-continues-into-coder；test:stages-have-no-author；test:red-green-accepts-test-first-history；test:red-green-rejects-green-at-commit；test:red-green-rejects-mixed-commit；test:red-green-requires-covers-marker；test:red-green-table-rows；test:work-migration-test-planning-to-queued"
     status: active
     # end D-282
+  - id: D-288
+    date: 2026-12-04
+    statement: "（dev 会话定；事因：D-282 之后第一个线上 coder（R-optdesk-85）的 context.md 里“Current step”的 Acceptance 为空，coder 在 note 里写“Step listed no acceptance; used the requirement A1-A3”：蓝图伪步骤（internal/pipeline/sched/blueprint.go 的 step）只在 checking、reviewing 态填验收，coding 态没有，而 D-282 取消 author 与 test_plan 后，这一节是 coder 唯一带 verify 与 verify_detail 的验收清单）D-288 补充 D-282 ③：blueprint 的 coding 态伪步骤同样带整个需求的全部验收项（D-238 的做法），coder 的 context.md 在“Current step”下逐项列出 A<n>、EARS 文本与 verify（verify_detail）。ci_wait、merging 态不变。未覆盖：真实 claude 会话读到该节后的行为。"
+    amends: D-282
+    enforced_by: "test:blueprint-coder-context-carries-acceptance"
+    status: active
+    # end D-288
