@@ -17,7 +17,9 @@ import (
 // command is `go test -run 'TestSum|TestPhantom'` and the coder
 // wrote only TestSum. go exits 0 for that, but the check stage fails the item
 // and the resumed coder's brief lists the missing name under "Previous
-// failure" with the failing item id.
+// failure" with the failing item id. D-302: the first coder's context.md already
+// names TestSum and TestPhantom under the item, and the finding reads "no test
+// matches -run TestPhantom; name your test TestPhantom".
 func TestBlueprintAcceptanceMissingTestReachesCoder(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
@@ -40,10 +42,14 @@ func TestBlueprintAcceptanceMissingTestReachesCoder(t *testing.T) {
 	if q.Launches(api.RoleCoder) != 2 {
 		t.Fatalf("%d coder launches, want 2: the vacuous acceptance pass was not refused", q.Launches(api.RoleCoder))
 	}
-	var second string
+	var first, second string
+	Query(t, a, `SELECT id FROM runs WHERE req_id = 'R-m1' AND role = 'coder' ORDER BY length(id), id LIMIT 1`, &first)
+	if got := Sections(contexts[first])["Current step "+ReqID+"/S1"]; !strings.Contains(got, "selects tests: TestSum, TestPhantom; name your tests so this command selects them") {
+		t.Errorf("first coder's Current step lacks the selected test names:\n%s", got)
+	}
 	Query(t, a, `SELECT id FROM runs WHERE req_id = 'R-m1' AND role = 'coder' ORDER BY length(id) DESC, id DESC LIMIT 1`, &second)
 	failure := Sections(contexts[second])["Previous failure"]
-	for _, want := range []string{"acceptance-A1", "did not run in any package: TestPhantom"} {
+	for _, want := range []string{"acceptance-A1", "no test matches -run TestPhantom; name your test TestPhantom "} {
 		if !strings.Contains(failure, want) {
 			t.Errorf("second coder's Previous failure lacks %q:\n%s", want, failure)
 		}

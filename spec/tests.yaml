@@ -26,8 +26,10 @@ tests:
 - {"name":"test:acceptance-executed-in-check","covers":["D-055","D-238"]}
 - {"name":"test:acceptance-handed-to-check-in-both-flows","covers":["D-238"]}
 - {"name":"test:acceptance-local-env-rejected","covers":["D-296"]}
-- {"name":"test:acceptance-run-names-must-run","covers":["D-272"]}
+- {"name":"test:acceptance-pytest-selector-finding","covers":["D-302"]}
+- {"name":"test:acceptance-run-names-must-run","covers":["D-272","D-302"]}
 - {"name":"test:acceptance-run-names-parse","covers":["D-272"]}
+- {"name":"test:acceptance-selected-tests-parse","covers":["D-302"]}
 - {"name":"test:accepted-draft-leaves-no-pending-row","covers":["D-234"]}
 - {"name":"test:add-dependency-in-srt","covers":["D-178"]}
 - {"name":"test:adopted-warm-cache-without-record-is-extended-in-place","covers":["D-178"]}
@@ -45,7 +47,7 @@ tests:
 - {"name":"test:backup-rotation","covers":["D-047"]}
 - {"name":"test:base-conflict-names-files","covers":["D-154"]}
 - {"name":"test:base-merged-into-step-head","covers":["D-154"]}
-- {"name":"test:blueprint-acceptance-missing-test-reaches-coder","covers":["D-272"]}
+- {"name":"test:blueprint-acceptance-missing-test-reaches-coder","covers":["D-272","D-302"]}
 - {"name":"test:blueprint-access-answer-takes-effect","covers":["D-230"]}
 - {"name":"test:blueprint-bad-result-finding-carries-raw-text","covers":["D-248"]}
 - {"name":"test:blueprint-bad-result-resumes-same-session","covers":["D-223"]}
@@ -190,6 +192,7 @@ tests:
 - {"name":"test:cleaner-removes-only-in-sessions","covers":["D-179"]}
 - {"name":"test:coder-brief-carries-change-and-verify-detail","covers":["D-182"]}
 - {"name":"test:coder-context-includes-project-files","covers":["D-224"]}
+- {"name":"test:coder-context-lists-acceptance-test-names","covers":["D-302"]}
 - {"name":"test:coder-l0-autofixes-before-lint","covers":["D-224"]}
 - {"name":"test:coder-retry-upgrade-switch","covers":["D-220"]}
 - {"name":"test:coder-session-falls-back-to-base-toolchain","covers":["D-183"]}

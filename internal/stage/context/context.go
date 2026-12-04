@@ -12,6 +12,8 @@ package context
 import (
 	"fmt"
 	"strings"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // MaxLogLines is the longest log tail rendered under "previous failure".
@@ -125,13 +127,7 @@ func Render(in Input) string {
 	}
 	section("Requirement", req...)
 
-	step := []string{"Goal: " + in.StepGoal, "Acceptance:"}
-	for _, a := range in.StepAcceptance {
-		step = append(step, fmt.Sprintf("- %s: %s", a.ID, a.EARS))
-		if !reviewer && (a.Verify != "" || a.VerifyDetail != "") {
-			step = append(step, fmt.Sprintf("  verify (%s): %s", a.Verify, a.VerifyDetail))
-		}
-	}
+	step := append([]string{"Goal: " + in.StepGoal, "Acceptance:"}, acceptanceLines(in.StepAcceptance, reviewer)...)
 	section("Current step "+in.StepID, step...)
 
 	if in.Hint != "" {
@@ -177,6 +173,25 @@ func Render(in Input) string {
 	section("Package headroom (C-03)", bullets(in.Headroom)...)
 	section("Writing result.json", resultSection(in)...)
 	return b.String()
+}
+
+// acceptanceLines lists the step's acceptance items. The coder also sees how
+// each is verified and, for a command, the tests it selects (D-302).
+func acceptanceLines(items []StepAcc, reviewer bool) []string {
+	var out []string
+	for _, a := range items {
+		out = append(out, fmt.Sprintf("- %s: %s", a.ID, a.EARS))
+		if reviewer {
+			continue
+		}
+		if a.Verify != "" || a.VerifyDetail != "" {
+			out = append(out, fmt.Sprintf("  verify (%s): %s", a.Verify, a.VerifyDetail))
+		}
+		if names := model.SelectedTests(a.VerifyDetail); a.Verify == string(model.VerifyCommand) && len(names) > 0 {
+			out = append(out, "  selects tests: "+strings.Join(names, ", ")+"; name your tests so this command selects them")
+		}
+	}
+	return out
 }
 
 func bullets(items []string) []string {
