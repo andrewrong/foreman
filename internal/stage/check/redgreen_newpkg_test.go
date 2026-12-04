@@ -53,9 +53,7 @@ func TestRedGreenRejectsMissingCodeOfOtherPackage(t *testing.T) {
 	r := w.redGreenReq("A1")
 	r.Commands = [][]string{{"go", "vet", "./..."}, {"go", "test", "./..."}}
 	ev, err := Run(context.Background(), w.env, r)
-	if err != nil || ev.Name != model.EventCheckFail || !strings.Contains(ev.Detail, "not a test failure") {
-		t.Fatalf("event %+v, %v; want check_fail not a test failure", ev, err)
-	}
+	wantWarning(t, ev, err, "not a test failure")
 }
 
 // A vet failure that is not about missing production code stays rejected.
@@ -68,7 +66,5 @@ func TestRedGreenRejectsUnrelatedVetFailure(t *testing.T) {
 	r := w.redGreenReq("A1")
 	r.Commands = [][]string{{"go", "vet", "./..."}}
 	ev, err := Run(context.Background(), w.env, r)
-	if err != nil || ev.Name != model.EventCheckFail || !strings.Contains(ev.Detail, "not a test failure") {
-		t.Fatalf("event %+v, %v; want check_fail not a test failure", ev, err)
-	}
+	wantWarning(t, ev, err, "not a test failure")
 }

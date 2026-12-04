@@ -83,6 +83,8 @@ type Input struct {
 	// Uncovered are the acceptance items no covers test of the history names
 	// (D-294); reviewer only.
 	Uncovered []string
+	// RedGreenWarning are the check's red-green warning lines (D-300); reviewer only.
+	RedGreenWarning []string
 }
 
 // Render returns context.md. The reviewer gets the reduced form of

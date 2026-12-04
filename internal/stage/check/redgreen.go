@@ -226,34 +226,60 @@ type testCommit struct {
 	tests []string // the covers tests it adds
 }
 
-// redGreen is the gate's verdict over base..head. A rejection is a check_fail
-// whose detail lists every offending commit and what to change (D-294); bad is
-// false when the history is sound.
-func redGreen(ctx context.Context, env Env, r Request, head, base string) (ev model.Event, bad bool, err error) {
+// redGreen is the proof of how the history got green. It is advisory (D-300): the
+// result is the warning text (empty when the history is sound) for the check's
+// note, which the reviewer reads, never a failure. A non-nil event is an infra
+// result of an L0 run at a test commit and ends the check.
+func redGreen(ctx context.Context, env Env, r Request, head, base string) (warning string, infra *model.Event, err error) {
 	findings, testCommits, err := scanHistory(ctx, env, r, base, head)
 	if err != nil {
-		return ev, false, err
+		return "", nil, err
 	}
-	var logs string
 	for _, tc := range testCommits {
-		f, tail, res, err := judgeTestCommit(ctx, env, r, base, tc)
+		f, _, res, err := judgeTestCommit(ctx, env, r, base, tc)
 		if err != nil || res != nil {
-			if res == nil {
-				return ev, true, err
-			}
-			return *res, true, err
+			return "", res, err
 		}
 		if f != "" {
 			findings = append(findings, f)
-			if logs == "" {
-				logs = tail
-			}
 		}
 	}
-	if len(findings) > 0 {
-		return rejectGate(head, findings, logs), true, nil
+	if len(findings) == 0 {
+		return "", nil, nil
 	}
-	return ev, false, nil
+	return warningText(findings, noRedReasons(ctx, env, base, head)), nil, nil
+}
+
+// maxWarning bounds the warning kept in the check's run note.
+const maxWarning = 4000
+
+// warningText is one RedGreenWarning line per finding, then the coder's `No-Red:`
+// reasons (D-300), cut to maxWarning.
+func warningText(findings, reasons []string) string {
+	var lines []string
+	for _, f := range findings {
+		lines = append(lines, RedGreenWarning+f)
+	}
+	for _, why := range reasons {
+		lines = append(lines, NoRedLine+why)
+	}
+	s := strings.Join(lines, "\n")
+	if r := []rune(s); len(r) > maxWarning {
+		s = string(r[:maxWarning]) + "..."
+	}
+	return s
+}
+
+// NoRedKey is the commit trailer in which the coder says why a test could not be
+// seen red (D-300); NoRedLine is how the reason reads in the warning.
+const (
+	NoRedKey  = "No-Red"
+	NoRedLine = "No-Red (the coder's reason why red was not possible): "
+)
+
+func noRedReasons(ctx context.Context, env Env, base, head string) []string {
+	rs, _ := env.Integ.TrailerLines(ctx, base+".."+head, NoRedKey) // the reason is a courtesy: an unreadable log loses only it
+	return rs
 }
 
 // scanHistory reads the commits of base..head: it lists the structural violations
@@ -409,11 +435,6 @@ func redAtCommit(ev model.Event, added []string) bool {
 	return len(ev.FailingTests) == 0 && redForRightReason(ev)
 }
 
-func rejectGate(head string, findings []string, log string) model.Event {
-	detail := "red-green history (D-282):\n- " + strings.Join(findings, "\n- ")
-	return model.Event{Name: model.EventCheckFail, Head: head, Detail: detail, LogTail: logTail(detail + "\n" + log)}
-}
-
 // NoNewTest is the PR table cell of an item no covers test of the history names.
 const NoNewTest = "无新测试：依赖既有测试/CI 或评审判断"
 
@@ -442,3 +463,6 @@ func CoverageTable(ctx context.Context, integ *integrate.Dir, base, head string,
 	}
 	return b.String(), nil
 }
+
+// RedGreenWarning marks, in a passing check's note, a finding of the red-green proof (D-300).
+const RedGreenWarning = "red-green not proven: "

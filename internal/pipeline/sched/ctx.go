@@ -49,7 +49,8 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 	if role == RoleReviewer {
 		s.fillPacket(ctx, st, req, &in)
 		in.Checks = rows.ChecksText(req, st)
-		return in, nil
+		in.RedGreenWarning, err = s.redGreenWarning(ctx, st.ReqID)
+		return in, err
 	}
 	tests, tail, ok, err := s.lastCheckFailure(ctx, st.ID)
 	if err != nil {
@@ -84,6 +85,33 @@ func (s *Scheduler) silentHint(ctx context.Context, stepID string) (hint string,
 		hint = ""
 	}
 	return hint, err
+}
+
+// The lines the check stage writes into its note when the red-green proof failed
+// (check.RedGreenWarning, check.NoRedLine; D-300).
+const (
+	redGreenPrefix = "red-green not proven: "
+	noRedPrefix    = "No-Red ("
+)
+
+// redGreenWarning is the red-green warning in the note of the requirement's
+// latest ended check Run, one entry per line; nil when it proved or did not run.
+func (s *Scheduler) redGreenWarning(ctx context.Context, reqID string) (lines []string, err error) {
+	var note string
+	err = s.d.DB.Read(ctx, func(tx *sql.Tx) error {
+		e := tx.QueryRowContext(ctx, `SELECT COALESCE(note, '') FROM runs WHERE req_id = ? AND role = 'check' AND status = 'ended'
+			ORDER BY LENGTH(id) DESC, id DESC LIMIT 1`, reqID).Scan(&note)
+		if errors.Is(e, sql.ErrNoRows) {
+			return nil
+		}
+		return e
+	})
+	for _, l := range strings.Split(note, "\n") {
+		if strings.HasPrefix(l, redGreenPrefix) || strings.HasPrefix(l, noRedPrefix) {
+			lines = append(lines, l)
+		}
+	}
+	return lines, err
 }
 
 // fillPacket puts the review packet (D-155) into the brief, else the plain diff.

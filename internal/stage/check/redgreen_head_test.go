@@ -49,15 +49,8 @@ func TestRedGreenReportsTaggedCoversTestNotRun(t *testing.T) {
 	w := newWorldSeeded(t, nil, map[string]string{"sum.go": sumGo("a + b")})
 	w.commit(map[string]string{"pg_test.go": pgTaggedTest})
 	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1"))
-	if err != nil || ev.Name != model.EventCheckFail {
-		t.Fatalf("event %+v, %v; want check_fail", ev, err)
-	}
-	for _, want := range []string{"TestPgSum", "not run by L0", "build tag", "CI", "fake"} {
-		if !strings.Contains(ev.Detail, want) {
-			t.Errorf("detail lacks %q:\n%s", want, ev.Detail)
-		}
-	}
-	if strings.Contains(ev.Detail, "already passes") {
-		t.Errorf("a test L0 never ran was reported as passing:\n%s", ev.Detail)
+	wantWarning(t, ev, err, "TestPgSum", "not run by L0", "build tag", "CI", "fake")
+	if strings.Contains(ev.Note, "already passes") {
+		t.Errorf("a test L0 never ran was reported as passing:\n%s", ev.Note)
 	}
 }

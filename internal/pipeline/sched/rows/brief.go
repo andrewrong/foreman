@@ -85,8 +85,11 @@ type Brief struct {
 	DiffBytes    int
 	Range        string
 	Uncovered    []string // reviewers only: acceptance items with no new covers test (D-294)
-	Guidance     string   // coder only: the guidance injected into the step (inject_guidance)
-	Hint         string   // both roles: the previous Run of the step went silent and was ended (D-141 2)
+	// RedGreenWarning are the lines of the latest check Run's note that say the
+	// red-green proof failed, and why the coder says it could not (D-300); reviewers only.
+	RedGreenWarning []string
+	Guidance        string // coder only: the guidance injected into the step (inject_guidance)
+	Hint            string // both roles: the previous Run of the step went silent and was ended (D-141 2)
 }
 
 // ChecksText says what the program already proved (a review runs only after

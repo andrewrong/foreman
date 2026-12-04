@@ -45,13 +45,11 @@ func TestRedGreenExemptsCiCovers(t *testing.T) {
 	w.commit(map[string]string{"pg_test.go": pgTaggedTest})
 	r := w.redGreenReq("A1")
 	ev, err := Run(context.Background(), w.env, r)
-	if err != nil || ev.Name != model.EventCheckFail {
-		t.Fatalf("event %+v, %v; want check_fail without the exemption", ev, err)
-	}
+	wantWarning(t, ev, err, "TestPgSum", "not run by L0") // D-300: without the exemption the proof warns
 	r.CIItems = []CIItem{{ID: "A1", Jobs: []string{"test-pg"}}}
 	ev, err = Run(context.Background(), w.env, r)
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v, %v; want check_pass, the tagged test belongs to a CI item:\n%s", ev, err, ev.Detail)
+	if err != nil || ev.Name != model.EventCheckPass || strings.Contains(ev.Note, RedGreenWarning) {
+		t.Fatalf("event %+v, %v; want a clean check_pass, the tagged test belongs to a CI item", ev, err)
 	}
 }
 
