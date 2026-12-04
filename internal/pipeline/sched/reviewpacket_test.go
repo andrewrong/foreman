@@ -12,14 +12,15 @@ import (
 
 type packetWorkspace struct {
 	Workspace
-	specs []DiffSpec
+	specs     []DiffSpec
+	uncovered []string
 }
 
 func (*packetWorkspace) Diff(context.Context, DiffSpec) string { return "plain diff" }
 
 func (w *packetWorkspace) Packet(_ context.Context, d DiffSpec) ReviewPacket {
 	w.specs = append(w.specs, d)
-	return ReviewPacket{Stat: " a.go | 2 +-", Diff: "packet diff", Truncated: true, DiffBytes: 99999, Omitted: []OmittedFile{{Path: "big.go", Added: 5, Deleted: 1}}}
+	return ReviewPacket{Stat: " a.go | 2 +-", Diff: "packet diff", Truncated: true, DiffBytes: 99999, Omitted: []OmittedFile{{Path: "big.go", Added: 5, Deleted: 1}}, Uncovered: w.uncovered}
 }
 
 // test:reviewer-brief-has-packet (D-155, D-047 5): a reviewer's brief carries
@@ -75,5 +76,37 @@ func TestReviewerBriefHasPacket(t *testing.T) {
 	}
 	if c.Checks != "" || c.Stat != "" || c.Truncated || len(c.Omitted) != 0 {
 		t.Errorf("a coder brief carries review packet fields: %+v", c)
+	}
+}
+
+// test:reviewer-brief-has-uncovered-items (D-294): the reviewer's brief carries the
+// acceptance items the workspace reports as having no new covers test, and the
+// diff spec names the step's items so the workspace can tell.
+func TestReviewerBriefHasUncoveredItems(t *testing.T) {
+	t.Parallel()
+	e := newInboxEnv(t)
+	ws := &packetWorkspace{uncovered: []string{"A2"}}
+	e.s.d.Workspace = ws
+	ctx := context.Background()
+	req := model.Requirement{ID: "R-p-2", Kind: "feature", Source: "owner", Priority: "P2", SpecVersion: 1, Branch: "b", Size: "s", Status: "submitted",
+		Spec: model.Spec{Outcome: []model.Acceptance{{ID: "A1", EARS: "sums", Verify: model.VerifyTest, VerifyDetail: "TestSum"}, {ID: "A2", EARS: "diffs", Verify: model.VerifyTest, VerifyDetail: "TestDiff"}}}}
+	if err := state.InsertRequirement(ctx, e.s.d.DB, req); err != nil {
+		t.Fatal(err)
+	}
+	step := model.Step{ID: "R-p-2/S1", ReqID: "R-p-2", Type: "build", Goal: "g", Acceptance: []string{"A1", "A2"}, State: "running", Stage: "review"}
+	if err := state.InsertStep(ctx, e.s.d.DB, e.s.d.Clock, step); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := e.s.loadStep(ctx, "R-p-2/S1")
+	rq, _ := e.s.loadReq(ctx, "R-p-2")
+	b, err := e.s.contextInput(ctx, st, rq, RoleReviewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(b.Uncovered, ",") != "A2" {
+		t.Errorf("brief.Uncovered = %v; want [A2]", b.Uncovered)
+	}
+	if len(ws.specs) != 1 || strings.Join(ws.specs[0].Items, ",") != "A1,A2" {
+		t.Errorf("diff specs = %+v; want the step's items A1,A2", ws.specs)
 	}
 }

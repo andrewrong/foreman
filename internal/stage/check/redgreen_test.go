@@ -85,19 +85,19 @@ func TestRedGreenRejectsMixedCommit(t *testing.T) {
 	}
 }
 
-// test:redgreen-requires-covers-marker (D-282): every acceptance item needs a test
-// with a "covers: A<n>" marker; the finding names the item that has none.
+// test:redgreen-requires-covers-marker (D-282, D-294): a requirement needs at least
+// one covers test that went red then green; a history with none is refused.
 func TestRedGreenRequiresCoversMarker(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	w.commit(map[string]string{"sum_test.go": coveredSumTest})
+	w.commit(map[string]string{"sum_test.go": sumTest})
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1", "A2"))
 	if err != nil || ev.Name != model.EventCheckFail {
 		t.Fatalf("event %+v, %v; want check_fail", ev, err)
 	}
-	if !strings.Contains(ev.Detail, "A2") || strings.Contains(ev.Detail, "A1") {
-		t.Errorf("detail %q must name A2 and only A2", ev.Detail)
+	if !strings.Contains(ev.Detail, "covers") || !strings.Contains(ev.Detail, "no test") {
+		t.Errorf("detail %q must say no covers test was added", ev.Detail)
 	}
 }
 

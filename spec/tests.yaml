@@ -468,11 +468,17 @@ tests:
 - {"name":"test:red-base-allows-base-fix-merge","covers":["D-067"]}
 - {"name":"test:red-base-blocks-merge","covers":["D-067","resources:RES-BASE"]}
 - {"name":"test:red-green-accepts-test-first-history","covers":["D-282"]}
+- {"name":"test:red-green-allows-uncovered-item","covers":["D-294"]}
+- {"name":"test:red-green-green-covers-test-says-how-to-fix","covers":["D-294"]}
+- {"name":"test:red-green-lists-all-violations","covers":["D-294"]}
+- {"name":"test:red-green-plain-test-may-be-green","covers":["D-294"]}
 - {"name":"test:red-green-pytest-red","covers":["D-285"]}
 - {"name":"test:red-green-rejects-green-at-commit","covers":["D-282"]}
 - {"name":"test:red-green-rejects-mixed-commit","covers":["D-282"]}
-- {"name":"test:red-green-requires-covers-marker","covers":["D-282"]}
+- {"name":"test:red-green-reports-lint-failure-as-lint","covers":["D-294"]}
+- {"name":"test:red-green-requires-covers-marker","covers":["D-282","D-294"]}
 - {"name":"test:red-green-table-rows","covers":["D-282"]}
+- {"name":"test:red-green-uncovered-items","covers":["D-294"]}
 - {"name":"test:red-main-repair-is-p0","covers":["D-187"]}
 - {"name":"test:req-after-command-and-status-text","covers":["D-188"]}
 - {"name":"test:req-after-concurrent-add-and-remove-keep-both","covers":["D-188"]}
@@ -516,7 +522,9 @@ tests:
 - {"name":"test:review-packet-complete","covers":["D-155","D-162"]}
 - {"name":"test:review-usage-records-diff-size","covers":["D-162"]}
 - {"name":"test:reviewer-brief-has-packet","covers":["D-155"]}
+- {"name":"test:reviewer-brief-has-uncovered-items","covers":["D-294"]}
 - {"name":"test:reviewer-context-lists-omitted-files","covers":["D-162"]}
+- {"name":"test:reviewer-context-lists-uncovered-items","covers":["D-294"]}
 - {"name":"test:reviewer-context-renders-packet","covers":["D-155","D-162"]}
 - {"name":"test:reviewer-result-section-reviewer-fields","covers":["D-162"]}
 - {"name":"test:reviewer-sees-boundaries","covers":["D-111","protocol-run:PF-CTX"]}
@@ -663,6 +671,7 @@ tests:
 - {"name":"test:warm-writes-an-empty-record-for-a-project-without-dependencies","covers":["D-178"]}
 - {"name":"test:work-migration-sched-phase1-keeps-old-rows","covers":["D-187"]}
 - {"name":"test:work-migration-test-planning-to-queued","covers":["D-282"]}
+- {"name":"test:workspace-packet-reports-uncovered-items","covers":["D-294"]}
 uncovered_active_items: []
 not_testable_or_v2:
 - 'D-001 (none: 语言选择)'

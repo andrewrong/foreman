@@ -21,6 +21,9 @@ func reviewPacket(section func(string, ...string), in Input) {
 	if in.Checks != "" {
 		section("Checks already done", strings.Split(in.Checks, "\n")...)
 	}
+	if len(in.Uncovered) > 0 {
+		section("Acceptance items without a new test", uncoveredLines(in)...)
+	}
 	if in.Stat != "" {
 		section("Changed files", "```", in.Stat, "```")
 	}
@@ -32,6 +35,21 @@ func reviewPacket(section func(string, ...string), in Input) {
 	if in.Truncated {
 		section("Diff cut: files not shown", omittedLines(in.Omitted)...)
 	}
+}
+
+// uncoveredLines lists the acceptance items no test with a covers marker was added
+// for, and asks the reviewer to judge each (D-294).
+func uncoveredLines(in Input) []string {
+	text := map[string]string{}
+	for _, a := range in.Outcome {
+		text[a.ID] = a.EARS
+	}
+	lines := []string{"No test added in this change carries a `covers:` marker for these items. For each, judge from the diff and the existing tests:",
+		"if it is existing behaviour or hard to state as a test, pass it; if it is really new behaviour with no test, send it back.", ""}
+	for _, id := range in.Uncovered {
+		lines = append(lines, fmt.Sprintf("- %s: %s", id, text[id]))
+	}
+	return lines
 }
 
 func omittedLines(files []Omitted) []string {

@@ -8,7 +8,7 @@ The loop, once per behaviour:
 3. Write the minimum production code that makes it pass. Run the tests, commit that code.
 4. Repeat for the next behaviour. Refactor only while everything is green, in its own commit.
 
-Every acceptance item needs at least one test that carries a marker comment `covers: A<n>` naming it (`// covers: A1` in Go, `# covers: A1` in Python). Put the marker in the test function's body or the line above it. You may edit your own tests when the requirement is better served by it; keep the red-then-green commit order for new behaviour.
+A test for new behaviour carries a marker comment `covers: A<n>` naming the acceptance item it asserts; the requirement needs at least one such test, and an item that is existing behaviour or hard to state as a test may have none. A test without the marker is an ordinary test and may already pass. The marker means "this is new behaviour": it must be red when committed. Marker syntax (`// covers: A1` in Go, `# covers: A1` in Python). Put the marker in the test function's body or the line above it. You may edit your own tests when the requirement is better served by it; keep the red-then-green commit order for new behaviour.
 
 What a good test is:
 - It verifies behaviour through the public interface and survives a refactor. A test that breaks when internals change but behaviour does not is implementation-coupled: do not write it.
@@ -16,4 +16,4 @@ What a good test is:
 - No mocks of your own internal collaborators; no sleeps, and no real clock (use the project's clock package).
 - Do not write all the tests first and all the code after: one test, one implementation, repeat.
 
-The program checks this before your work becomes a PR: each commit that adds tests must contain only tests and the new tests must be red at that commit for the right reason; every acceptance item must have a `covers:` test; the head must be green.
+The program checks this before your work becomes a PR: each commit that adds tests must contain only tests and the new tests must be red at that commit for the right reason; the requirement must have at least one `covers:` test, and a `covers:` test that already passes is rejected; the head must be green.

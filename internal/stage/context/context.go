@@ -80,6 +80,9 @@ type Input struct {
 	Truncated    bool
 	Omitted      []Omitted
 	Range        string // base...head the diff was taken between
+	// Uncovered are the acceptance items no covers test of the history names
+	// (D-294); reviewer only.
+	Uncovered []string
 }
 
 // Render returns context.md. The reviewer gets the reduced form of

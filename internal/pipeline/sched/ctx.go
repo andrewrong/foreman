@@ -94,7 +94,7 @@ func (s *Scheduler) fillPacket(ctx context.Context, st stepRow, req reqRow, in *
 	}
 	if pk, ok := p.Workspace.(Packeter); ok {
 		if r := pk.Packet(ctx, spec); r.DiffBytes > 0 || r.Diff != "" {
-			in.Diff, in.Stat, in.Truncated, in.Omitted, in.DiffBytes, in.Range = r.Diff, r.Stat, r.Truncated, r.Omitted, r.DiffBytes, r.Range
+			in.Diff, in.Stat, in.Truncated, in.Omitted, in.DiffBytes, in.Range, in.Uncovered = r.Diff, r.Stat, r.Truncated, r.Omitted, r.DiffBytes, r.Range, r.Uncovered
 			return
 		}
 	}
@@ -102,7 +102,7 @@ func (s *Scheduler) fillPacket(ctx context.Context, st stepRow, req reqRow, in *
 }
 
 func (s *Scheduler) diffSpec(ctx context.Context, st stepRow, req reqRow) (*Project, DiffSpec, error) {
-	spec := DiffSpec{StepID: st.ID, Base: st.LastReviewed}
+	spec := DiffSpec{StepID: st.ID, Base: st.LastReviewed, Items: st.Acceptance}
 	if st.Type == "integrate" {
 		// The integrate step's review reads the pull request: its branch,
 		// since E-PR.last_reviewed_sha (the increment after update-branch, S46).
