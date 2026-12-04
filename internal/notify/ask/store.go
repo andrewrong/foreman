@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -131,108 +130,6 @@ func (s Store) Unsent(ctx context.Context) ([]Ask, error) {
 	return out, err
 }
 
-// DueReminders returns the open asks of blueprint requirements that are
-// handed off, whose last send (the ask's creation, or its last reminder) is at
-// least every ago. Reminder is the count of the send to make (D-265). The time
-// and count are columns of the ask, so a restart keeps them. Cancelling or
-// resuming the requirement closes its asks, which ends the reminders.
-func (s Store) DueReminders(ctx context.Context, every time.Duration) ([]Ask, error) {
-	now := s.Clock.Now()
-	var out []Ask
-	err := s.DB.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT `+askColumns+`, COALESCE(reminded_at, sent_at, ''), remind_count FROM asks
-			WHERE status = 'open' AND req_id IN (`+handedOffSQL+`)
-			AND NOT EXISTS (SELECT 1 FROM notify_queue n WHERE n.kind = 'handoff' AND n.req_id = asks.req_id
-				AND n.sent_at IS NULL AND n.failed_at IS NULL)
-			ORDER BY sent_at, id`)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var last string
-			var n int
-			r, err := scanAsk(withExtra{rows, []any{&last, &n}})
-			if err != nil {
-				return err
-			}
-			at, perr := time.Parse(timeLayout, last)
-			if perr != nil || now.Sub(at) < every {
-				continue
-			}
-			r.Ask.Reminder = n + 1
-			out = append(out, r.Ask)
-		}
-		return rows.Err()
-	})
-	return out, err
-}
-
-const handedOffSQL = `SELECT id FROM requirements WHERE flow = 'blueprint' AND json_extract(bp, '$.state') = 'handed_off'`
-
-// HandoffAsk returns the open hand-off ask of a requirement, whose buttons the
-// hand-off notice carries (D-271); false when there is none.
-func (s Store) HandoffAsk(ctx context.Context, reqID string) (Ask, bool, error) {
-	var r Row
-	err := s.DB.Read(ctx, func(tx *sql.Tx) error {
-		var err error
-		r, err = scanAsk(tx.QueryRowContext(ctx, `SELECT `+askColumns+` FROM asks
-			WHERE status = 'open' AND req_id = ? AND req_id IN (`+handedOffSQL+`) ORDER BY id DESC LIMIT 1`, reqID))
-		return err
-	})
-	if errors.Is(err, sql.ErrNoRows) {
-		return Ask{}, false, nil
-	}
-	return r.Ask, err == nil, err
-}
-
-// MarkHandoffSent stamps the hand-off notice as sent and, in the same
-// transaction, the ask it carried: the ask counts as sent now, so its first
-// reminder is due one interval from this moment (D-271).
-func (s Store) MarkHandoffSent(ctx context.Context, noticeID int64, askID string) error {
-	now := s.Clock.Now().UTC().Format(timeLayout)
-	return s.DB.Write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE notify_queue SET sent_at = ? WHERE id = ?`, now, noticeID); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `UPDATE asks SET sent_at = ? WHERE id = ? AND status = 'open'`, now, askID)
-		return err
-	})
-}
-
-// MarkHandoffFailed marks the hand-off notice failed for good and starts the
-// ask's reminder clock at that moment, so the owner still gets the buttons with
-// the first reminder, ask_remind_every after the failure (D-271).
-func (s Store) MarkHandoffFailed(ctx context.Context, noticeID int64, askID string) error {
-	now := s.Clock.Now().UTC().Format(timeLayout)
-	return s.DB.Write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE notify_queue SET failed_at = ? WHERE id = ?`, now, noticeID); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `UPDATE asks SET sent_at = ? WHERE id = ? AND status = 'open' AND reminded_at IS NULL`, now, askID)
-		return err
-	})
-}
-
-// withExtra scans the ask columns and then the extra destinations.
-type withExtra struct {
-	rows  interface{ Scan(...any) error }
-	extra []any
-}
-
-func (w withExtra) Scan(dest ...any) error { return w.rows.Scan(append(dest, w.extra...)...) }
-
-// MarkReminded records that reminder a.Reminder of a went out. It only counts
-// from the count it was read at, so a second pump cannot double-count.
-func (s Store) MarkReminded(ctx context.Context, a Ask) error {
-	now := s.Clock.Now().UTC().Format(timeLayout)
-	return s.DB.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE asks SET reminded_at = ?, remind_count = remind_count + 1 WHERE id = ? AND remind_count = ? AND status = 'open'`,
-			now, a.ID, a.Reminder-1)
-		return err
-	})
-}
-
 // OpenCount is the number of open asks. Every pending count (Telegram, CLI,
 // web) reads the v_open_asks view and nothing else (D-012, D-071).
 func (s Store) OpenCount(ctx context.Context) (n int, err error) {
@@ -293,16 +190,19 @@ func (s Store) askRow(ctx context.Context, a Ask, stamp string, parts int) error
 	})
 }
 
-// Notices returns the unsent queue messages, oldest first, except the "your
-// requirement was parked" notice (H17) of a requirement whose open ask is a
-// technical hold (D-110 2).
+// ownerNoticeKinds are the queue kinds that are pushed to Telegram besides the
+// asks themselves: only what needs a decision from the owner (D-290). Every
+// other kind (handoff, cancelled, starved, intake_rejected, ...) stays recorded
+// in the queue for foreman status and is never sent.
+const ownerNoticeKinds = `('remind')`
+
+// Notices returns the unsent queue messages of the kinds in ownerNoticeKinds,
+// oldest first.
 func (s Store) Notices(ctx context.Context) ([]Notice, error) {
 	var out []Notice
 	err := s.DB.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id, kind, COALESCE(req_id, ''), subject, message, parts_sent FROM notify_queue
-			WHERE sent_at IS NULL AND failed_at IS NULL AND kind <> 'ask'
-			AND NOT (kind = 'notify' AND EXISTS (SELECT 1 FROM v_open_asks a
-				WHERE a.req_id = notify_queue.req_id AND a.h_item IN `+model.DevHoldsSQL()+`))
+			WHERE sent_at IS NULL AND failed_at IS NULL AND kind IN `+ownerNoticeKinds+`
 			ORDER BY id`)
 		if err != nil {
 			return err

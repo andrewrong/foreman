@@ -34,8 +34,8 @@ tests:
 - {"name":"test:app-own-secrets-reach-privacy-checks","covers":["D-287"]}
 - {"name":"test:ask-counts-single-source","covers":["D-012","D-071","entities:entities"]}
 - {"name":"test:ask-format-validation","covers":["D-012"]}
-- {"name":"test:ask-remind-config-default","covers":["D-265"]}
-- {"name":"test:ask-remind-config-live","covers":["D-265"]}
+- {"name":"test:ask-remind-config-default","covers":["D-290"]}
+- {"name":"test:ask-remind-config-live","covers":["D-290"]}
 - {"name":"test:asks-command-lists-open-asks","covers":["D-281"]}
 - {"name":"test:author-result-doc-has-test-plan","covers":["D-274"]}
 - {"name":"test:author-result-example-passes-validator","covers":["D-274"]}
@@ -44,11 +44,6 @@ tests:
 - {"name":"test:base-merged-into-step-head","covers":["D-154"]}
 - {"name":"test:blueprint-acceptance-missing-test-reaches-coder","covers":["D-272"]}
 - {"name":"test:blueprint-access-answer-takes-effect","covers":["D-230"]}
-- {"name":"test:blueprint-ask-reminder-fires","covers":["D-265"]}
-- {"name":"test:blueprint-ask-reminder-interval-is-live","covers":["D-265"]}
-- {"name":"test:blueprint-ask-reminder-stops-after-answer","covers":["D-265"]}
-- {"name":"test:blueprint-ask-reminder-stops-when-left-handed-off","covers":["D-265"]}
-- {"name":"test:blueprint-ask-reminder-survives-restart","covers":["D-265"]}
 - {"name":"test:blueprint-bad-result-finding-carries-raw-text","covers":["D-248"]}
 - {"name":"test:blueprint-bad-result-resumes-same-session","covers":["D-223"]}
 - {"name":"test:blueprint-bad-result-text-reaches-coder","covers":["D-248"]}
@@ -88,16 +83,11 @@ tests:
 - {"name":"test:blueprint-handoff-continue-needs-moved-branch","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-continue-to-merged","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-continue-transitions","covers":["D-223"]}
-- {"name":"test:blueprint-handoff-first-send-carries-buttons","covers":["D-271"]}
+- {"name":"test:blueprint-handoff-is-recorded-not-pushed","covers":["D-290"]}
 - {"name":"test:blueprint-handoff-message-content","covers":["D-223"]}
-- {"name":"test:blueprint-handoff-notice-not-lost-or-doubled-by-restart","covers":["D-271"]}
-- {"name":"test:blueprint-handoff-permanent-failure-still-gets-reminder-with-buttons","covers":["D-271"]}
-- {"name":"test:blueprint-handoff-reminder-clock-starts-at-send","covers":["D-271"]}
 - {"name":"test:blueprint-handoff-retry-button","covers":["D-243"]}
 - {"name":"test:blueprint-handoff-retry-without-push","covers":["D-243"]}
 - {"name":"test:blueprint-handoff-tells-review-reason","covers":["D-244"]}
-- {"name":"test:blueprint-handoff-text-is-chinese","covers":["D-271"]}
-- {"name":"test:blueprint-handoff-without-ask-stays-plain","covers":["D-271"]}
 - {"name":"test:blueprint-hold-answered","covers":["D-231"]}
 - {"name":"test:blueprint-hold-review-continue-restarts-reviewer","covers":["D-228"]}
 - {"name":"test:blueprint-infra-backoff-then-handoff","covers":["D-223"]}
@@ -134,6 +124,7 @@ tests:
 - {"name":"test:blueprint-silent-session-is-ended","covers":["D-237"]}
 - {"name":"test:blueprint-single-session-to-merge","covers":["D-223","D-229"]}
 - {"name":"test:blueprint-spec-table-consistent","covers":["D-223","D-226","D-228"]}
+- {"name":"test:blueprint-stale-tap-says-handled","covers":["D-290"]}
 - {"name":"test:blueprint-stats-recorded","covers":["D-223"]}
 - {"name":"test:blueprint-submit-runs-only-the-state-machine","covers":["D-233"]}
 - {"name":"test:blueprint-table-exhaustive","covers":["D-223","D-226"]}
@@ -295,7 +286,7 @@ tests:
 - {"name":"test:idle-mirror-refresh-fetches-when-ten-minutes-stale","covers":["D-190"]}
 - {"name":"test:idle-mirror-refresh-runs-from-the-loop","covers":["D-190"]}
 - {"name":"test:idle-mirror-refresh-stops-with-the-daemon","covers":["D-190"]}
-- {"name":"test:inbox-reject-notifies-owner-once","covers":["D-209"]}
+- {"name":"test:inbox-reject-is-recorded-once","covers":["D-290"]}
 - {"name":"test:inbox-submits-requirement","covers":["D-092"]}
 - {"name":"test:infra-kind-classes-every-cause","covers":["D-277"]}
 - {"name":"test:intake-model-selection","covers":["D-065"]}
@@ -396,6 +387,7 @@ tests:
 - {"name":"test:node-modules-run-links-the-warm-install-and-skips-prepare","covers":["D-180"]}
 - {"name":"test:notify-ask-resumes-at-next-part-after-restart","covers":["D-199"]}
 - {"name":"test:notify-permanent-failure-survives-restart","covers":["D-199"]}
+- {"name":"test:notify-pushes-only-owner-decisions","covers":["D-290"]}
 - {"name":"test:notify-resumes-at-next-part-after-restart","covers":["D-199"]}
 - {"name":"test:ok-run-keeps-context","covers":["D-162"]}
 - {"name":"test:ok-run-streams-kept-last-20","covers":["D-141"]}
@@ -599,6 +591,7 @@ tests:
 - {"name":"test:startup-refuses-live-legacy-requirement","covers":["D-260","D-262"]}
 - {"name":"test:status-blueprint-phase","covers":["D-253","D-254","D-262"]}
 - {"name":"test:status-clears-wait-when-deployed","covers":["D-215"]}
+- {"name":"test:status-collects-recent-rejections","covers":["D-290"]}
 - {"name":"test:status-counts-l0-waivers","covers":["D-224"]}
 - {"name":"test:status-render-blueprint-phase-labels","covers":["D-253"]}
 - {"name":"test:status-shows-config-revision","covers":["D-161"]}
@@ -607,6 +600,7 @@ tests:
 - {"name":"test:status-shows-l0-waivers","covers":["D-224"]}
 - {"name":"test:status-shows-launching","covers":["D-151"]}
 - {"name":"test:status-shows-manual-wait","covers":["D-215"]}
+- {"name":"test:status-shows-recent-rejections","covers":["D-290"]}
 - {"name":"test:status-shows-session-process","covers":["D-148"]}
 - {"name":"test:step-base-ignores-default-history","covers":["D-197"]}
 - {"name":"test:step-diff-starts-at-requirement-branch","covers":["D-162"]}

@@ -9,7 +9,6 @@ import (
 
 	"github.com/andrewrong/foreman/internal/app/e2e/kit"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
-	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -22,8 +21,8 @@ const (
 
 // handoffRig is a requirement in checking with every repair round spent, handed
 // off by one more failed check (the scrubbed sample of D-271), with the
-// real notification path on the fake Telegram. The hand-off has been applied
-// but nothing has been sent yet.
+// real notification path on the fake Telegram. The hand-off has been applied;
+// the notice is recorded and not sent (D-290).
 func handoffRig(t *testing.T) *remindRig {
 	t.Helper()
 	_, a, clk, cfg := worldWith(t, NewScriptQueue(t), 0)
@@ -52,134 +51,34 @@ func handoffRig(t *testing.T) *remindRig {
 	return r
 }
 
-// TestBlueprintHandoffFirstSendCarriesButtons: the owner gets ONE message for a
-// hand-off, the hand-off text with the retry and drop buttons whose callback
-// data is the one a reminder sends; no second plain notice or ask message
-// follows (D-271).
-func TestBlueprintHandoffFirstSendCarriesButtons(t *testing.T) {
+// TestBlueprintHandoffIsRecordedNotPushed: a hand-off stays in the queue and as
+// an open ask for the development session, with the Chinese text naming the
+// failure and the repair rounds and never the machine's event name, and nothing
+// reaches Telegram, not at once and not as a reminder later (D-290, text of D-271).
+func TestBlueprintHandoffIsRecordedNotPushed(t *testing.T) {
 	t.Parallel()
 	r := handoffRig(t)
-	got := r.tick(5 * time.Second)
-	if len(got) != 1 {
-		t.Fatalf("%d messages for the hand-off, want 1: %+v", len(got), got)
-	}
-	m := got[0]
-	for _, want := range []string{sampleReq + " 已转人工接手", sampleReason, "foreman continue " + sampleReq} {
-		if !strings.Contains(m.Text, want) {
-			t.Errorf("message lacks %q:\n%s", want, m.Text)
+	for _, d := range []time.Duration{5 * time.Second, 2 * time.Hour, 5 * time.Hour} {
+		if got := r.tick(d); len(got) != 0 {
+			t.Fatalf("hand-off reached Telegram: %+v", got)
 		}
 	}
-	wantButtons := []string{ask.CallbackData(r.askID, "retry"), ask.CallbackData(r.askID, "drop")}
-	if strings.Join(m.Buttons, ",") != strings.Join(wantButtons, ",") {
-		t.Errorf("buttons %v, want %v", m.Buttons, wantButtons)
+	var text string
+	var open int
+	Query(t, r.a, `SELECT message FROM notify_queue WHERE kind = 'handoff' AND req_id = '`+sampleReq+`' AND sent_at IS NULL AND failed_at IS NULL`, &text)
+	Query(t, r.a, `SELECT COUNT(*) FROM asks WHERE req_id = '`+sampleReq+`' AND status = 'open'`, &open)
+	if open != 1 {
+		t.Errorf("%d open asks, want the hand-off ask", open)
 	}
-	if more := r.tick(30 * time.Second); len(more) != 0 {
-		t.Errorf("a second message follows the hand-off: %+v", more)
-	}
-}
-
-// TestBlueprintHandoffTextIsChinese: a hand-off names the failure in Chinese,
-// shows the coder's repair rounds and never the machine's event name (D-271).
-func TestBlueprintHandoffTextIsChinese(t *testing.T) {
-	t.Parallel()
-	r := handoffRig(t)
-	text := r.tick(5 * time.Second)[0].Text
-	for _, want := range []string{"已转人工接手", "修复 2/2 轮"} {
+	for _, want := range []string{sampleReq + " 已转人工接手", sampleReason, "foreman continue " + sampleReq, "修复 2/2 轮"} {
 		if !strings.Contains(text, want) {
-			t.Errorf("message lacks %q:\n%s", want, text)
+			t.Errorf("recorded notice lacks %q:\n%s", want, text)
 		}
 	}
 	for _, bad := range []string{"check_fail", "规划", "测试计划"} {
 		if strings.Contains(text, bad) {
-			t.Errorf("message still shows %q:\n%s", bad, text)
+			t.Errorf("recorded notice still shows %q:\n%s", bad, text)
 		}
-	}
-}
-
-// TestBlueprintHandoffReminderClockStartsAtSend: the ask counts as sent when the
-// message goes out, so the first reminder is due ask_remind_every after that
-// send, not after the hand-off was queued (D-271).
-func TestBlueprintHandoffReminderClockStartsAtSend(t *testing.T) {
-	t.Parallel()
-	r := handoffRig(t)
-	if got := r.tick(20 * time.Minute); len(got) != 1 { // queued 20 minutes ago, sent now
-		t.Fatalf("%d messages at the first send, want 1", len(got))
-	}
-	if got := r.tick(59 * time.Minute); len(got) != 0 {
-		t.Fatalf("reminder %v after the queueing but only 59 minutes after the send: %+v", 79*time.Minute, got)
-	}
-	got := reminders(r.tick(2 * time.Minute))
-	if len(got) != 1 || !strings.Contains(got[0].Text, "第 1 次提醒") {
-		t.Fatalf("reminder after the interval: %+v", got)
-	}
-	wantButtons := []string{ask.CallbackData(r.askID, "retry"), ask.CallbackData(r.askID, "drop")}
-	if strings.Join(got[0].Buttons, ",") != strings.Join(wantButtons, ",") {
-		t.Errorf("reminder buttons %v, want %v", got[0].Buttons, wantButtons)
-	}
-}
-
-// TestBlueprintHandoffNoticeNotLostOrDoubledByRestart: a restart between queueing
-// and sending neither loses the hand-off nor sends it twice, and a restart after
-// the send does not send it again (D-271).
-func TestBlueprintHandoffNoticeNotLostOrDoubledByRestart(t *testing.T) {
-	t.Parallel()
-	r := handoffRig(t)
-	r.pump = r.startNotify() // restart before anything was sent
-	got := r.tick(5 * time.Second)
-	if len(got) != 1 || len(got[0].Buttons) != 2 {
-		t.Fatalf("after a restart before the send: %+v", got)
-	}
-	r.pump = r.startNotify() // restart after the send
-	if again := r.tick(10 * time.Minute); len(again) != 0 {
-		t.Fatalf("the restarted daemon sent the hand-off again: %+v", again)
-	}
-	if n := len(r.tg.Sent()); n != 1 {
-		t.Fatalf("%d messages in all, want 1", n)
-	}
-}
-
-// TestBlueprintHandoffWithoutAskStaysPlain: when the ask is already closed by the
-// time the notice goes out (the owner decided another way), the hand-off is sent
-// as plain text, with no buttons (D-271).
-func TestBlueprintHandoffWithoutAskStaysPlain(t *testing.T) {
-	t.Parallel()
-	r := handoffRig(t)
-	sqlExec(t, r.a, `UPDATE asks SET status = 'moot' WHERE req_id = '`+sampleReq+`'`)
-	got := r.tick(5 * time.Second)
-	if len(got) != 1 || len(got[0].Buttons) != 0 || !strings.Contains(got[0].Text, sampleReason) {
-		t.Fatalf("plain hand-off: %+v", got)
-	}
-}
-
-// TestBlueprintHandoffPermanentFailureStillGetsReminderWithButtons: when Telegram
-// refuses the hand-off message for good, the notice is marked failed and the
-// ask's reminder, with the keyboard, still goes out once at failed_at +
-// ask_remind_every, not at once and not never (D-271).
-func TestBlueprintHandoffPermanentFailureStillGetsReminderWithButtons(t *testing.T) {
-	t.Parallel()
-	r := handoffRig(t)
-	r.tg.Fail(400, "Bad Request: chat not found", 0)
-	r.clk.Advance(20 * time.Minute)
-	n, err := r.pump.Tick(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n != 0 || len(r.tg.Sent()) != 0 {
-		t.Fatalf("a refused hand-off counted as sent: tick=%d sent=%+v", n, r.tg.Sent())
-	}
-	if got := r.tick(59 * time.Minute); len(got) != 0 {
-		t.Fatalf("reminder only 59 minutes after the failed send: %+v", got)
-	}
-	got := r.tick(2 * time.Minute)
-	if len(got) != 1 || !strings.Contains(got[0].Text, "第 1 次提醒") || !strings.Contains(got[0].Text, sampleReason) {
-		t.Fatalf("reminder after the interval: %+v", got)
-	}
-	wantButtons := []string{ask.CallbackData(r.askID, "retry"), ask.CallbackData(r.askID, "drop")}
-	if strings.Join(got[0].Buttons, ",") != strings.Join(wantButtons, ",") {
-		t.Errorf("reminder buttons %v, want %v", got[0].Buttons, wantButtons)
-	}
-	if more := r.tick(time.Minute); len(more) != 0 {
-		t.Errorf("reminder sent twice: %+v", more)
 	}
 }
 

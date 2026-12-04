@@ -1366,7 +1366,7 @@ decisions:
     date: 2026-12-02
     statement: "（owner 2026-12-02；事因：收件箱里的草稿被拒后只移到 inbox/rejected/ 并写 .err.txt，没有人被告知，R-optdesk-62 就这样静静地躺了很久）D-209 补充 D-092（收件目录），不改其余；被引用的条目不写 amends 字段。① 收件箱每拒绝一个草稿（校验不过，或 D-188 的成环）就给 owner 发一条中文 Telegram 通知：被拒的文件名、需求号（取草稿的 req_id，读不出时取文件名里的 R-<项目>-<n>，都没有则省略）、错误文件的前 5 行（每行至多 200 字，超出注明共几行与 .err.txt 位置）。② 走现有 notify 出站路径（notify_queue，kind=intake_rejected，subject=文件在 rejected/ 里的最终名字，由 notify pump 经同一套分段、限速、永久失败与重启续发发出），不直接发送。③ 被拒草稿没有 requirements 行，所以 notify_queue.req_id 改为可空（迁移 0013 重建表，列与索引不变，仍引用 requirements；这类行的 req_id 为 NULL，读取时按空串处理）。选它而不是另设一张表：notify 的去重、限速、永久失败标记与重启续发已在这张表上，只放宽一列。④ 只通知一次：以 (kind, subject) 去重（state.Engine.QueueOwnerNotice 在一个事务里只在没有同键行时插入）；先入队再移动文件，崩溃后重试得到同一个文件名，仍是同一键，所以既不丢也不重；已在 rejected/ 里的旧文件不补发。⑤ 经 Telegram 提交的草稿（D-092 的 [提交] 按钮）不经收件目录，校验失败时由 intake 当场回复，不受本条影响，所以不会重复通知。⑥ 范围外：通知里不带文件内容；不为已通知的文件设重试或提醒。"
     enforced_by: "test:inbox-reject-notifies-owner-once"
-    status: active
+    status: superseded
     # end D-209
   - id: D-212
     date: 2026-12-02
@@ -1684,7 +1684,7 @@ decisions:
     date: 2026-12-03
     statement: "（owner 2026-12-03 要求；事因：蓝图需求 handed_off 后 TG 的 重试/放弃 询问发出一次就没人再提，owner 错过就卡住）D-265 补充 D-243（只在文本里引用，不写 amends：F8）。① handed_off 的蓝图需求若还有未回答的 handoff 询问，ask.Pump 每隔 notify.ask_remind_every（notify.toml，默认 1h，类型 duration，0 关闭，不许为负）重发一次：同样的按钮（同一 ask id，callback 数据不变）、同样的真实失败原因，文本前加“第 N 次提醒”；一直重复到 owner 点了重试或放弃，或需求被取消、被 continue 带出 handed_off（这些路径本来就关掉该询问，询问不再 open 即不再提醒）。② 驱动：pump 的 tick 加注入的 clock，不开 goroutine 定时器；间隔每个 tick 从 Pump.RemindEvery（app 接 Config.NotifyLive，daemon 取 revision.Reloader 当前配置）读，所以热加载，schema.RestartFiles 对只改 ask_remind_every 的 notify.toml 不报需要重启。③ 持久：asks 表加 reminded_at 与 remind_count（迁移 0018），上次提醒的时间与次数落库；到期以 coalesce(reminded_at, sent_at) 起算，发送成功之后才记（MarkReminded 按读到的次数条件更新，两个 pump 也不会重复计数）；重启既不重置时钟也不重发，次数接着数。发送与记录之间崩溃最多重复一条提醒，不丢。④ 回答之后：询问不再 open，不再提醒；老消息上的按钮仍幂等，点它走 Answerer 的 Stale 分支，不做任何事，回复改为中文“该询问已处理：<已选项>（已回答），本次点击无效”，成功回答的回复也改为中文“已回答：<选项>”（Result.Summary）。⑤ 真实失败原因：handoff 询问的 what 现在带“失败：…”与“失败原因：…”（handoffReason，与 handoff 通知同一来源）；reasonText 对没有 Detail 的 gate 失败（check_fail）改用失败测试名与日志尾部，此前 check_fail 的通知与询问都只有失败签名没有原因。⑥ 已知缺口：handoff 询问属于 H5，Store.Unsent 按 D-110 ② 不把 H5 当作技术挂起之外的普通询问发出，所以 owner 的第一次收到按钮是在第一次提醒（默认 1h 后）；handoff 通知本身没有按钮。是否让 handoff 询问首发即带按钮需另行决定，本条不改 Unsent。⑦ 未覆盖：真实 Telegram 服务端的限流与消息排队，用假 Bot API 检验；并发两个 foremand 实例的重复提醒靠条件更新，没有专门测试。"
     enforced_by: "test:ask-remind-config-default；test:ask-remind-config-live；test:blueprint-ask-reminder-fires；test:blueprint-ask-reminder-stops-after-answer；test:blueprint-ask-reminder-stops-when-left-handed-off；test:blueprint-ask-reminder-survives-restart；test:blueprint-ask-reminder-interval-is-live"
-    status: active
+    status: superseded
     # end D-265
   - id: D-266
     date: 2026-12-03
@@ -1730,7 +1730,7 @@ decisions:
     statement: "（owner 2026-12-03 批准；事因：D-265 ⑥ 的已知缺口——handoff 通知没有按钮，owner 第一次拿到按钮要等第一次提醒；样本 R-foreman-sandbox-903 在 test_planning 经 2 轮规划后交接，消息写“修复 0/2 轮 / coder 共 0 回合”、失败原因是事件名 plan_fail、head 行写“（未记录）”）D-271 修订 D-265 ⑥，取代其中“handoff 通知本身没有按钮”与“第一次收到按钮是在第一次提醒”。① 首发带按钮：owner 对一次交接只收到一条 Telegram 消息，即交接文本加该 handoff 询问的 重试/放弃 按钮，callback 数据与提醒发的完全相同（同一 ask id）；没有先发纯文本通知再发第二条询问消息。机制：notify_queue 的 handoff 通知行仍是持久载体，ask.Pump 的 tickNotices 发送它时，若该需求有 open 的 handoff 询问，就用 SendAsk 把通知文本连同询问按钮一次发出，不改 Store.Unsent（D-110 ② 不变）。② 提醒时钟：该条发出的那一刻 asks.sent_at 记为当前时间（与 notify_queue.sent_at 同一事务，MarkHandoffSent），第一次提醒到期在发送时刻 + ask_remind_every；DueReminders 在该需求还有未发出的 handoff 通知时不提醒，所以提醒不会先于交接消息。③ 重启安全：通知行的 sent_at 与 parts_sent 语义不变，发送成功之后才记；重启既不会把交接发两次，也不会丢。发送与记录之间崩溃最多重复一条，与 D-265 ③ 同。④ 没有询问（已关闭、已 moot 或校验不过）的交接仍按原路径发纯文本。永久发送失败（Telegram 永远不收这条消息）时通知行记 failed_at，同一事务把 asks.sent_at 记为当前时间（MarkHandoffFailed），tick 不把它算作已发送；DueReminders 只拦“既没发出也没失败”的通知，所以带按钮的第一次提醒在失败时刻 + ask_remind_every 照常发出，owner 最终仍拿到按钮。⑤ 文案：handoffMessage 把 plan_fail 写成中文“测试计划未通过检查”；交接发生在 test_planning 时显示“规划 N/M 轮”（plan_rounds 计数器与上限）而不是 coder 的修复轮与回合数；没有记录 head 时省略 head 一句，不写“（未记录）”。⑥ 未覆盖：真实 Telegram 服务端，用假 Bot API 检验；样本需求没有会话仓库，所以不在 e2e 里点按钮（点按钮路径由 D-265 与 D-243 的既有测试覆盖，按钮 callback 数据与提醒一致由本条断言）。"
     amends: D-265
     enforced_by: "test:blueprint-handoff-first-send-carries-buttons；test:blueprint-handoff-text-is-chinese；test:blueprint-handoff-reminder-clock-starts-at-send；test:blueprint-handoff-notice-not-lost-or-doubled-by-restart；test:blueprint-handoff-without-ask-stays-plain；test:blueprint-handoff-permanent-failure-still-gets-reminder-with-buttons"
-    status: active
+    status: superseded
     # end D-271
 
   - id: D-272
@@ -1841,3 +1841,10 @@ decisions:
     enforced_by: "test:blueprint-coder-foreman-defect-hands-off；test:blueprint-unexpected-event-hands-off"
     status: active
     # end D-289
+  - id: D-290
+    date: 2026-12-04
+    supersedes: [D-209, D-265, D-271]
+    statement: "（owner 2026-12-04 批准，任务 295；事因：线上 24 小时 notify_queue 的发送量是 handoff 14、intake_rejected 6、cancelled 5、ask 4、remind 3，其中技术交接、取消、草稿被拒都由开发会话处理，owner 只想在必须由他拍板时被 Telegram 打扰）D-290 取代 D-209、D-265、D-271（它们是被引用与被 amends 的条目，F7、F8 不允许再 amends 或改它们，故用 supersedes，并在此重述仍然有效的条款），D-110 ② 不变并推广：技术交接不推给 owner。① 推送白名单：Telegram 只收两类消息，一是 asks 表里 Store.Unsent 返回的询问（D-012；H4 成本暂停、H6 护栏批准与权限请求等必须由 owner 回答的 ask，H5、H7 仍按 D-110 ② 不发），二是 notify_queue 里 kind=remind 的提醒（owner 的询问超过 4 小时没回答，D-153）。判据是“是否需要 owner 做决定”：ask 与 remind 要，所以保留；handoff（技术交接，由开发会话用 foreman continue 处理）、cancelled（owner 自己的 drop 的回执）、intake_rejected（草稿被拒，写草稿的会话看 .err.txt）、starved（排队等名额，纯信息）不要，不再推送。② 机制：ask.Store.Notices 只选 kind 在白名单（ownerNoticeKinds，现为 remind）内的未发送行，其余种类的行照常入队、不发送、不标 sent_at 或 failed_at，所以部署前已入队未发的 handoff、cancelled、intake_rejected、starved 行部署后也不会冲出去，不需要迁移或清理；以后新增的 kind 默认不推送，要推必须在白名单里加并写决定。③ 停用 D-265 的提醒与 D-271 的首发带按钮：handed_off 的 handoff 询问不再每隔 ask_remind_every 重发，handoff 通知也不再借 SendAsk 带按钮首发；删除 Pump.tickReminders、sendHandoff 与 Store.DueReminders、HandoffAsk、MarkHandoffSent、MarkHandoffFailed、MarkReminded、Ask.Reminder 及“第 N 次提醒”文案。handoff 询问仍是 open 的 H5 ask，重试与放弃仍可经 foreman continue、foreman status 的“等待开发会话”与 owner 的其它入口回答，回答路径（Answerer、Stale 中文回复“该询问已处理：…（已回答），本次点击无效”、成功回复“已回答：…”）不变。配置键 notify.ask_remind_every 仍被接受与校验（不许为负）但不再有任何作用，只为旧 notify.toml 不报错；asks.reminded_at、remind_count 两列保留不用（不写迁移）。④ 仍然记账：被抑制的通知继续写 notify_queue（行内容不变），handoff 文本仍是 D-271 ⑤ 的中文文案（“已转人工接手”、失败原因、修复 N/M 轮，不出现事件名），handoff 询问的 what 仍带“失败：…”与“失败原因：…”（D-265 ⑤）。⑤ foreman status 照常显示 handed_off 的需求（阶段 handed_off，其 open 的 H5 询问列在“等待开发会话”）；新增一节“近 24 小时被拒绝的需求草稿（N）”，列出 24 小时内 kind=intake_rejected 的行（时间、文件名、通知首行），按时间新到旧，没有则不显示该节；cancelled 的需求按 D-261 仍是终态，不列。⑥ 收件箱拒草稿的记账规则沿用 D-209 ②③④⑤：被拒草稿写一行 notify_queue（kind=intake_rejected，subject 为文件在 rejected/ 里的最终名字，req_id 可空，迁移 0013），以 (kind, subject) 去重（Engine.QueueOwnerNotice，同一事务内只在没有同键行时插入），先入队再移动文件，重启既不丢也不重；文本为中文：被拒文件名、需求号、错误文件前 5 行；经 Telegram 提交的草稿由 intake 当场回复，不入队。⑦ 未覆盖：真实 Telegram 与真实 notify_queue 的存量行（只用假 Bot API 与测试库验证）；owner 如果以后想再收到交接或取消的推送，需要新决定把对应 kind 加进白名单；D-265、D-271 是 owner 2026-12-03 要求并批准的功能，这里按 owner 2026-12-04 的新指示取消，未再单独确认。"
+    enforced_by: "test:notify-pushes-only-owner-decisions；test:blueprint-handoff-is-recorded-not-pushed；test:inbox-reject-is-recorded-once；test:status-collects-recent-rejections；test:status-shows-recent-rejections；test:blueprint-stale-tap-says-handled；test:ask-remind-config-default；test:ask-remind-config-live"
+    status: active
+    # end D-290

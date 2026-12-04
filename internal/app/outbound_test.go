@@ -52,7 +52,7 @@ func TestOutboundTextRequiresChecked(t *testing.T) {
 		Changes: "none", Checked: "see " + userHome, Recommended: "resume",
 		Options: []state.AskOption{{ID: "resume", Label: "resume " + term}, {ID: "drop", Label: "terminate"}}})
 	err = a.Stores.Work.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('notify', 'R1', 'R1', ?, 't')`,
+		_, err := tx.Exec(`INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('remind', 'R1', 'R1', ?, 't')`,
 			"notice about "+term)
 		return err
 	})

@@ -100,7 +100,7 @@ func (r *rig) exec(q string, args ...any) {
 }
 
 func (r *rig) queueNotice(msg string) {
-	r.exec(`INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('notify', 'R1', 'R1', ?, 't')`, msg)
+	r.exec(`INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('remind', 'R1', 'R1', ?, 't')`, msg)
 }
 
 func (r *rig) queueAsk() {
@@ -128,7 +128,7 @@ func TestNotifyResumesAtNextPartAfterRestart(t *testing.T) {
 	if n, _ := r.tick(out); n != 0 {
 		t.Errorf("a delivered message was sent again")
 	}
-	want := []string{"notify: long (R1)#1", "notify: long (R1)#2", "notify: long (R1)#3"}
+	want := []string{"remind: long (R1)#1", "remind: long (R1)#2", "remind: long (R1)#3"}
 	if !slices.Equal(out.sentParts, want) {
 		t.Errorf("parts on the wire = %v, want each of %v once", out.sentParts, want)
 	}
@@ -171,7 +171,7 @@ func TestNotifyPermanentFailureSurvivesRestart(t *testing.T) {
 	if n, err := r.tick(ok); n != 1 || err != nil {
 		t.Fatalf("after restart: %d %v", n, err)
 	}
-	want := []string{"notify: fine (R1)#1", "notify: fine (R1)#2", "notify: fine (R1)#3"}
+	want := []string{"remind: fine (R1)#1", "remind: fine (R1)#2", "remind: fine (R1)#3"}
 	if !slices.Equal(ok.sentParts, want) {
 		t.Errorf("the refused messages must stay skipped, only the new one goes: %v", ok.sentParts)
 	}
