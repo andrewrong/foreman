@@ -268,7 +268,7 @@ func askFor(m blueprint.Machine, detail string) holdAsk {
 	}
 	switch m.Hold {
 	case "cost":
-		next := m.CostCap + blueprint.CostCapUSD
+		next := m.RaisedCap()
 		return holdAsk{h: "H4", what: fmt.Sprintf("费用熔断：需求累计费用 $%.2f 已超过上限 $%.2f（所有模型会话合计，修复轮 %d/%d）。", m.CostTotal(), m.CostCap, m.RepairRounds, blueprint.RepairCap),
 			changes: fmt.Sprintf("选“提高上限”把上限提到 $%.2f 后继续；选放弃则需求结束", next),
 			options: []map[string]string{opt("raise", fmt.Sprintf("提高上限到 $%.2f", next), "继续被费用拦下的会话"), drop}, recommended: "raise"}
@@ -356,7 +356,7 @@ func (b *Blueprint) OwnerAnswer(ctx context.Context, reqID, askID, option string
 		case "deny":
 			ev = blueprint.Event{Name: "access_denied"}
 		case "raise":
-			ev = blueprint.Event{Name: "owner_raise_cost", Amount: m.CostCap + blueprint.CostCapUSD}
+			ev = blueprint.Event{Name: "owner_raise_cost", Amount: m.RaisedCap()}
 		case "grant":
 			if m.State == blueprint.Waiting {
 				ev = blueprint.Event{Name: "access_granted"}

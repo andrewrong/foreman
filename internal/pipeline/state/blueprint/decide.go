@@ -3,6 +3,7 @@ package blueprint
 import (
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,6 +21,12 @@ func (m Machine) CostTotal() float64 {
 		t += c
 	}
 	return t
+}
+
+// RaisedCap is the cap an owner raise sets (D-283): one base cap above the
+// higher of the current cap and the spend, so the raise always leaves headroom.
+func (m Machine) RaisedCap() float64 {
+	return math.Max(m.CostCap, m.CostTotal()) + CostCapUSD
 }
 
 // AddCost records the cost of one finished model session under its role.

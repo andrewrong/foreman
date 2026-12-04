@@ -1795,3 +1795,9 @@ decisions:
     enforced_by: "test:plan-fail-starts-fresh-author；test:plan-infra-retry-starts-fresh-author；test:plan-max-turns-resumes-author；test:plan-fresh-retry-needs-new-session；test:plan-max-turns-event-mapping；test:dispatch-session-names；test:blueprint-plan-feedback-same-session；test:blueprint-plan-stage-runs-author"
     status: active
     # end D-278
+  - id: D-283
+    date: 2026-12-04
+    statement: "（开发会话 2026-12-04 定，任务 287；事因：需求 R-optdesk-81 在 hold_cost，累计 $10.30、上限 $5，回答 raise 把上限设为 $10（旧上限加 5），仍低于累计，B92 的 amount 守卫判为 not_raises，返回 event not applicable，询问无法回答）D-283 补充 D-281 ①（只在文本里引用，F8 不允许 amends 一个 amends 条目）关于 raise 的定义：owner 的 raise 选项把 cost_cap 设为 max(当前上限, 累计费用) + 初始上限（5 美元），因此新上限永远高于累计费用，B92 的 raises 守卫恒成立；累计未超过两倍上限时结果与旧规则“当前上限加 5”可以不同（累计 5.70、上限 5 时新上限为 10.70 而不是 10），以保证每次提高都至少留出 5 美元余量。H4 询问的“changes”与“提高上限到 $X”选项文字都显示这个实际新上限（同一个函数 Machine.RaisedCap 算出，询问文字与迁移事件不会不一致）。状态表 B92 不变（set:cost_cap=owner 的值由此规则给出），cost_cap_usd 的 note 同步。未覆盖：真实 Telegram 点击；只做了生命周期层面的端到端测试（Blueprint.OwnerAnswer，与命令行、Telegram 同一函数）。"
+    enforced_by: "test:blueprint-raise-above-spent"
+    status: active
+    # end D-283
