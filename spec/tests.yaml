@@ -470,12 +470,14 @@ tests:
 - {"name":"test:red-green-accepts-test-first-history","covers":["D-282"]}
 - {"name":"test:red-green-allows-uncovered-item","covers":["D-294"]}
 - {"name":"test:red-green-green-covers-test-says-how-to-fix","covers":["D-294"]}
+- {"name":"test:red-green-head-covers-decide","covers":["D-295"]}
 - {"name":"test:red-green-lists-all-violations","covers":["D-294"]}
 - {"name":"test:red-green-plain-test-may-be-green","covers":["D-294"]}
 - {"name":"test:red-green-pytest-red","covers":["D-285"]}
 - {"name":"test:red-green-rejects-green-at-commit","covers":["D-282"]}
 - {"name":"test:red-green-rejects-mixed-commit","covers":["D-282"]}
 - {"name":"test:red-green-reports-lint-failure-as-lint","covers":["D-294"]}
+- {"name":"test:red-green-reports-tagged-covers-test-not-run","covers":["D-295"]}
 - {"name":"test:red-green-requires-covers-marker","covers":["D-282","D-294"]}
 - {"name":"test:red-green-table-rows","covers":["D-282"]}
 - {"name":"test:red-green-uncovered-items","covers":["D-294"]}
