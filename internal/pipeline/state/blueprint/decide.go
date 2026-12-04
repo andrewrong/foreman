@@ -44,7 +44,7 @@ func stageOrder() []string { return []string{Checking, Reviewing, CIWait, Mergin
 // bad_result and infra counters (state-machine.yaml blueprint.caps).
 func isValidResult(event string) bool {
 	return slices.Contains([]string{"coder_ok", "max_turns", "check_pass", "check_fail", "review_approve",
-		"review_changes", "ci_pass", "ci_fail", "merged", "merge_conflict"}, event)
+		"review_changes", "ci_pass", "ci_fail", "merged", "merge_conflict", "merge_back_conflict"}, event)
 }
 
 func (m Machine) clone() Machine {
@@ -123,7 +123,13 @@ func guardValue(dim string, m Machine, ev Event) string {
 	case "plan":
 		return pick(m.Plan == "pending", "pending", "done")
 	case "from": // D-291: a hand-off from coding never produced an accepted result
-		return pick(m.HandoffFrom == Coding, "coding", "other")
+		switch {
+		case m.HandoffFrom == Coding:
+			return "coding"
+		case m.HandoffConflict: // D-298
+			return "conflict"
+		}
+		return "other"
 	case "reminded":
 		return pick(m.Counters["hold_reminders"] >= 1, "yes", "no")
 	}
@@ -400,6 +406,7 @@ func enter(n *Machine, old Machine, to string, ev Event) {
 		if old.State != HandedOff {
 			n.HandoffHead = ev.Head
 			n.HandoffFrom = old.State
+			n.HandoffConflict = ev.Conflict
 		}
 		n.Pending = nil
 	case Dropped:

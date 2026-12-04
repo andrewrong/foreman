@@ -1891,3 +1891,9 @@ decisions:
     enforced_by: "test:size-limits-allows-partial-override；test:size-limits-rejects-invalid-overrides；check:size-limits"
     status: active
     # end D-297
+  - id: D-298
+    date: 2026-12-04
+    statement: "（dev 会话定，任务 304；事因：optdesk R-optdesk-101 在 reviewing 收到 merge_back_conflict（合回需求分支时 internal/jobs/barsrefresh/job.go 真实内容冲突），状态表在 reviewing 没有该事件的行，bpexec 的 D-289 兜底把它当 unexpected 交给人工；owner 重试后 B97 又直接回到 checking，check 在没变的 head 上再次报与默认分支的真实内容冲突，耗掉最后一个修复轮（2/2）并再次交接，要第二次重试才派 coder）D-298：① reviewing 增加 merge_back_conflict 三行 B103/B104/B105，镜像 merging 的 B71/B72/B73：未见过的签名且修复轮未满则写 check finding（含 git rebase 指令与冲突文件）并回 queued 派 coder（next_session=repair），占一个修复轮；签名重复或轮数已满则写 finding 后交接。bpexec 对 merge_back_conflict 计算失败签名；merge_back_conflict 计入有效结果。② 事件新增 Conflict 标记（model.Event.Conflict 与 blueprint.Event.Conflict）：check 的 base-merge 冲突（check_fail）、merge 阶段本地确认的与默认分支冲突（merge_conflict）与 review 的合回冲突（merge_back_conflict）置位；交接时记入 Machine.HandoffConflict。③ owner_continue 的 from 守卫新增取值 conflict（优先级低于 coding）：由冲突引起的交接，B106 不论分支 head 是否前进（含 head 未知）都回到 queued 派 coder 合并默认分支并解决冲突，repair_rounds 置 1、签名清空、post_handoff 清除（同 B101，D-243），不再在未变的 head 上重跑 check；B97、B101 只处理 from=other。④ 记账不变：冲突事件与 check_fail、review_changes、ci_fail 共用 repair_rounds（cap 2）与签名，第一次出现不交接、不发 H5 询问。未覆盖：真实 GitHub 与线上 optdesk 的冲突；merge 阶段仅 GitHub 报冲突而本地合并无冲突时不置 Conflict，重试仍走 B97，由 check 的 base-merge 检测按原有记账再判。"
+    enforced_by: "test:blueprint-merge-back-conflict-repairs-in-reviewing；test:blueprint-merge-back-conflict-at-cap-hands-off；test:blueprint-conflict-retry-starts-coder；test:blueprint-non-conflict-retry-unchanged；test:blueprint-merge-back-conflict-briefs-coder；test:blueprint-conflict-retry-reaches-coder"
+    status: active
+    # end D-298

@@ -94,6 +94,11 @@ func exceptionRows() []Row {
 		r("B71", "merging", "merge_conflict", G{"rounds": "below", "repeat": "new"}, Queued, "inc:repair_rounds", "add_findings:check", "set:next_session=repair"),
 		r("B72", "merging", "merge_conflict", G{"rounds": "below", "repeat": "seen"}, HandedOff, "add_findings:check", "notify_handoff"),
 		r("B73", "merging", "merge_conflict", G{"rounds": "at_cap"}, HandedOff, "add_findings:check", "notify_handoff"),
+		// D-298: the reviewer's approval could not be merged back into the requirement branch (a real
+		// content conflict): repaired by the coder like a check failure, same counter and repeat guard.
+		r("B103", "reviewing", "merge_back_conflict", G{"rounds": "below", "repeat": "new"}, Queued, "inc:repair_rounds", "add_findings:check", "set:next_session=repair"),
+		r("B104", "reviewing", "merge_back_conflict", G{"rounds": "below", "repeat": "seen"}, HandedOff, "add_findings:check", "notify_handoff"),
+		r("B105", "reviewing", "merge_back_conflict", G{"rounds": "at_cap"}, HandedOff, "add_findings:check", "notify_handoff"),
 		r("B74", "merging", "guardrail_hit", G{"granted": "new"}, HoldGuardrail, "req_hold:owner:guardrail", "record_resume_stage", "create_owner_ask"),
 		r("B75", "merging", "ci_progress", G{"counter": "below"}, Merging, "extend_deadline", "inc:merge_waits"),
 		r("B76", "merging", "ci_progress", G{"counter": "at_cap"}, HandedOff, "kill_run", "notify_handoff"),
@@ -117,6 +122,10 @@ func exceptionRows() []Row {
 		// D-291: a hand-off from coding means the coder never produced an accepted result: continue starts
 		// a coder again (same session, the stop reason in its brief), whatever the branch head says.
 		r("B102", hs, "owner_continue", G{"plan": "done", "from": "coding"}, Queued, "set:next_session=continue", "release_hold"),
+		// D-298: a hand-off caused by a real content conflict with the default branch is retried through the
+		// coder (merge the default branch, resolve), never by running check on the unchanged head: that hits
+		// the same conflict, finds the rounds at the cap and hands off again. One fresh round, like B101.
+		r("B106", hs, "owner_continue", G{"plan": "done", "from": "conflict"}, Queued, "set:repair_rounds=retry", "set:next_session=repair", "release_hold"),
 		r("B99", allLive, "owner_drop", nil, Dropped, "kill_run", "drop_requirement", "release_session_repo"),
 	}
 }

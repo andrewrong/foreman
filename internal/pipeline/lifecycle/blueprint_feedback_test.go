@@ -51,6 +51,49 @@ func TestBlueprintMergeConflictHandoffKeepsFinding(t *testing.T) {
 	}
 }
 
+// A real content conflict found when the reviewer's approval is merged back
+// (merge_back_conflict in reviewing) is a repair like check_fail: the
+// requirement goes back to the coder with the conflict as an open check
+// finding, no hand-off (D-298). A repeat and the round cap still hand off,
+// keeping the finding.
+func TestBlueprintMergeBackConflictBriefsCoder(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		setup  func(m *blueprint.Machine)
+		wantTo string
+	}{
+		{"new", func(m *blueprint.Machine) {}, blueprint.Queued},
+		{"repeat", func(m *blueprint.Machine) { m.Signatures = []string{"sig1"} }, blueprint.HandedOff},
+		{"at_cap", func(m *blueprint.Machine) { m.RepairRounds = blueprint.RepairCap }, blueprint.HandedOff},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			e := newBPEnv(t)
+			e.req("R-f-3", "")
+			m := blueprint.New()
+			m.State, m.Branch, m.Plan = blueprint.Reviewing, "foreman/R-f-3", "done"
+			tc.setup(&m)
+			e.seed("R-f-3", m)
+			ev := blueprint.Event{Name: "merge_back_conflict", Signature: "sig1", Detail: "real content conflict in: job.go",
+				FailingTests: []string{"merge-back conflict"}, LogTail: "Run: git rebase refs/foreman/base"}
+			out, err := e.bp.Apply(ctx, "R-f-3", ev)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out.To != tc.wantTo {
+				t.Fatalf("moved to %s, want %s", out.To, tc.wantTo)
+			}
+			var tail, status string
+			e.scan(`SELECT log_tail, status FROM findings WHERE scope = 'R-f-3/S1' AND kind = 'check'`, &tail, &status)
+			if status != "open" || !strings.Contains(tail, "git rebase refs/foreman/base") {
+				t.Errorf("finding status %q log %q: want the coder's instruction", status, tail)
+			}
+		})
+	}
+}
+
 // A result the program rejects (B21) reaches the coder as the validator's own
 // words; the review finding's "the reviewer asked for changes" text would name
 // the wrong actor and drop the reason (D-248).

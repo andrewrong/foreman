@@ -197,7 +197,7 @@ func handoffMessage(reqID string, before blueprint.Machine, out blueprint.Outcom
 
 func failureOf(ev blueprint.Event, m blueprint.Machine) string {
 	name := map[string]string{
-		"check_fail": "check 未通过", "review_changes": "评审要求修改", "ci_fail": "CI 未通过", "merge_conflict": "合并冲突",
+		"check_fail": "check 未通过", "review_changes": "评审要求修改", "ci_fail": "CI 未通过", "merge_conflict": "合并冲突", "merge_back_conflict": "合并回需求分支冲突",
 		"bad_result": "会话结果无效", "infra": "基础设施故障", "silent": "会话无响应", "coder_env_blocked": "运行环境受阻",
 		"access_request": "访问申请次数用尽", "ci_progress": "CI 迟迟不结束", "base_moved": "基线反复前进", "dep_dropped": "依赖的需求已放弃",
 		"deadline_passed": "等待超时", "needs_action": "需要人工处理",
@@ -473,7 +473,7 @@ func firstNonEmpty(ss ...string) string {
 // EventOf is the machine's event for a stage's finish event: the name is the
 // same, the facts the owner is told travel along.
 func EventOf(ev model.Event) blueprint.Event {
-	b := blueprint.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, Turns: ev.Usage.Turns, FailingTests: ev.FailingTests, LogTail: ev.LogTail}
+	b := blueprint.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, Turns: ev.Usage.Turns, FailingTests: ev.FailingTests, LogTail: ev.LogTail, Conflict: ev.Conflict}
 	for _, f := range ev.Findings {
 		b.Findings = append(b.Findings, blueprint.Finding{Severity: f.Severity, Path: f.Path, Line: f.Line, Problem: f.Problem, CloseWhen: f.CloseWhen})
 	}
