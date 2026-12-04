@@ -52,7 +52,7 @@ func TestBlueprintHoldAnswered(t *testing.T) {
 	_, a, clk := blueprintWorld(t)
 	ctx := context.Background()
 	insertBlueprintReq(t, a)
-	sqlExec(t, a, `UPDATE requirements SET bp = json_object('state', 'drafted', 'cost_cap', 5, 'turn_ceiling', 100, 'cost_by_role', json_object('coder', 5.5))`)
+	sqlExec(t, a, `UPDATE requirements SET bp = json_object('state', 'drafted', 'cost_cap', 5, 'cost_raises', 1, 'turn_ceiling', 100, 'cost_by_role', json_object('coder', 5.5))`)
 	driveBlueprint(t, a, clk, 10, "hold_cost")
 	var ask string
 	Query(t, a, `SELECT id FROM asks WHERE req_id = 'R-m1' AND status = 'open'`, &ask)

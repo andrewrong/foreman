@@ -346,6 +346,7 @@ func TestBlueprintTurnsCountCoderOnly(t *testing.T) {
 
 func TestBlueprintCostFuseAsksOwner(t *testing.T) {
 	r := newRun(t)
+	r.m.CostRaises = 1 // D-299: the first breach is raised by itself, the hold is for a later one
 	r.m.CostByRole["intake"] = 5.01
 	out := r.do("dispatch")
 	if out.RowID != "B03" || r.m.State != HoldCost || len(r.m.SessionIDs) != 0 || out.Mode != "" || !r.m.OpenAsk {
@@ -353,6 +354,7 @@ func TestBlueprintCostFuseAsksOwner(t *testing.T) {
 	}
 	r = started(t)
 	r.toChecking()
+	r.m.CostRaises = 1
 	r.m.CostByRole["coder"] = 5.5
 	out = r.do("check_pass")
 	if out.RowID != "B41" || r.m.State != HoldCost || r.m.ResumeStage != Reviewing {
@@ -367,6 +369,7 @@ func TestBlueprintCostFuseAsksOwner(t *testing.T) {
 
 func TestBlueprintCostHoldContinueNeedsRaise(t *testing.T) {
 	r := newRun(t)
+	r.m.CostRaises = 1
 	r.m.CostByRole["coder"] = 6
 	r.do("dispatch")
 	r.want(HoldCost)
@@ -390,6 +393,7 @@ func TestBlueprintCostSumsAllSessions(t *testing.T) {
 		t.Fatalf("total %v", got)
 	}
 	r := newRun(t)
+	r.m.CostRaises = 1
 	r.m.AddCost("intake", 2)
 	r.m.AddCost("coder", 2)
 	r.dispatch() // 4: under the cap, not over for any single role either way
@@ -562,6 +566,7 @@ func TestBlueprintGuardPrecedenceCostDepsLease(t *testing.T) {
 	}
 	for _, c := range cases {
 		r := newRun(t)
+		r.m.CostRaises = 1
 		r.m.CostByRole["coder"] = c.cost
 		out := r.do("dispatch", func(e *Event) { e.DepsDone, e.LeaseOK = c.deps, c.lease })
 		if out.RowID != c.row || r.m.Reason != c.reason {

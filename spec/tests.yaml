@@ -70,6 +70,7 @@ tests:
 - {"name":"test:blueprint-continue-from-coding-resumes-coder","covers":["D-291"]}
 - {"name":"test:blueprint-continue-retries-without-push","covers":["D-243"]}
 - {"name":"test:blueprint-continue-retry-machine","covers":["D-243"]}
+- {"name":"test:blueprint-cost-breach-after-earlier-manual-raise-asks","covers":["D-299"]}
 - {"name":"test:blueprint-cost-fuse-asks-owner","covers":["D-223"]}
 - {"name":"test:blueprint-cost-hold-continue-needs-raise","covers":["D-223"]}
 - {"name":"test:blueprint-cost-sums-all-sessions","covers":["D-223"]}
@@ -78,6 +79,8 @@ tests:
 - {"name":"test:blueprint-env-blocked-holds-owner","covers":["D-223"]}
 - {"name":"test:blueprint-every-data-effect-carried-out","covers":["D-244"]}
 - {"name":"test:blueprint-every-effect-has-handler","covers":["D-244"]}
+- {"name":"test:blueprint-first-cost-breach-auto-raises","covers":["D-299"]}
+- {"name":"test:blueprint-first-cost-breach-raises-without-asking","covers":["D-299"]}
 - {"name":"test:blueprint-flow-abandon-ends-requirement","covers":["D-250"]}
 - {"name":"test:blueprint-flow-check-failure-reaches-coder","covers":["D-250"]}
 - {"name":"test:blueprint-flow-intake-to-done","covers":["D-250"]}
@@ -134,6 +137,7 @@ tests:
 - {"name":"test:blueprint-review-reject-repairs-then-full-recheck","covers":["D-223"]}
 - {"name":"test:blueprint-reviewer-bad-result-retries-twice-then-asks-owner","covers":["D-228"]}
 - {"name":"test:blueprint-reviewer-retry-checks-cost","covers":["D-228"]}
+- {"name":"test:blueprint-second-cost-breach-holds-and-asks","covers":["D-299"]}
 - {"name":"test:blueprint-silent-session-is-ended","covers":["D-237"]}
 - {"name":"test:blueprint-single-session-to-merge","covers":["D-223","D-229"]}
 - {"name":"test:blueprint-spec-table-consistent","covers":["D-223","D-226","D-228"]}

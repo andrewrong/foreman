@@ -1897,3 +1897,10 @@ decisions:
     enforced_by: "test:blueprint-merge-back-conflict-repairs-in-reviewing；test:blueprint-merge-back-conflict-at-cap-hands-off；test:blueprint-conflict-retry-starts-coder；test:blueprint-non-conflict-retry-unchanged；test:blueprint-merge-back-conflict-briefs-coder；test:blueprint-conflict-retry-reaches-coder"
     status: active
     # end D-298
+  - id: D-299
+    date: 2026-12-04
+    amends: D-290
+    statement: "（owner 2026-12-04 批准，任务 305；事因：每次需求首次费用熔断都 Telegram 打扰 owner，主会话只回“raise”）D-299 修订 D-290 对费用熔断（hold_cost，H4）的发送白名单与 hold 规则：① 需求首次超限（此前从未提高过上限）：不暂停、不创建 H4 ask、不发 Telegram；Decide 在匹配到 cost: over 行时先自动应用与 owner 答 raise 相同的效果（新上限 = max(当前上限, 累计费用) + 初始上限，复用 RaisedCap，例如累计 5.55 美元则上限变 10.55），记 effect auto_raise_cost 与 cost_raises 计数，再按提高后的上限重新匹配，需求照常启动会话并继续；状态与历史可见该需求已自动提高过一次。② 第二次及以后的超限（已提高过一次，无论自动还是 owner）：行为不变，进入 hold_cost、创建 H4 ask、经 asks Unsent 发 Telegram 给 owner。③ 已有需求若上限已高于初始值，视为已提高过。④ 状态表行 B03、B41、B58、B100、B92 与 inv8 不变（smcheck 约束照旧），只在 guard_enums.cost 与 caps.cost_cap_usd 的说明里补充首次自动提高。未覆盖：没有在真实 Telegram 上发送；foreman status 的自动提高计数未单独展示。"
+    enforced_by: "test:blueprint-first-cost-breach-auto-raises；test:blueprint-second-cost-breach-holds-and-asks；test:blueprint-cost-breach-after-earlier-manual-raise-asks；test:blueprint-first-cost-breach-raises-without-asking"
+    status: active
+    # end D-299

@@ -29,6 +29,13 @@ func (m Machine) RaisedCap() float64 {
 	return math.Max(m.CostCap, m.CostTotal()) + CostCapUSD
 }
 
+// Raised reports whether the requirement's cost cap was raised before, by the
+// owner or by the automatic first raise (D-299). A cap above the default with
+// no counter is a raise made before the counter existed.
+func (m Machine) Raised() bool {
+	return m.CostRaises > 0 || m.CostCap > CostCapUSD
+}
+
 // AddCost records the cost of one finished model session under its role.
 func (m *Machine) AddCost(role string, usd float64) {
 	if m.CostByRole == nil {
@@ -166,8 +173,16 @@ func Decide(m Machine, ev Event) (Outcome, error) {
 	if row == nil {
 		return Outcome{}, ErrNotApplicable
 	}
+	var auto []string
+	if row.Guard["cost"] == "over" && !m.Raised() { // D-299: the first breach raises the cap by itself, then the cost: ok row applies
+		m.CostCap, m.CostRaises = m.RaisedCap(), m.CostRaises+1
+		if row = match(m, ev); row == nil {
+			return Outcome{}, ErrNotApplicable
+		}
+		auto = []string{"auto_raise_cost"}
+	}
 	n := m.clone()
-	out := Outcome{RowID: row.ID, From: m.State}
+	out := Outcome{RowID: row.ID, From: m.State, Effects: auto}
 	to := row.To
 	switch to {
 	case "same":
@@ -304,6 +319,7 @@ func applySet(n *Machine, ev Event, kv string) error {
 		n.ReviewedSHA = ev.Head
 	case "cost_cap":
 		n.CostCap = ev.Amount
+		n.CostRaises++
 	case "guardrail_approved_sha":
 		n.ApprovedSHA = ev.Head
 	case "repair_rounds":

@@ -140,6 +140,7 @@ func bpAsk(t *testing.T, a *App, clk *clock.Fake, id string) (string, *lifecycle
 	m := blueprint.New()
 	m.State, m.RepairRounds, m.Turns, m.NextSession, m.Branch = blueprint.Queued, 1, 57, "continue", "foreman/"+id
 	m.CostByRole = map[string]float64{"coder": 5.4, "intake": 0.3}
+	m.CostRaises = 1 // D-299: the first breach is raised by itself, this one is the second
 	raw, err := json.Marshal(m)
 	if err != nil {
 		t.Fatal(err)

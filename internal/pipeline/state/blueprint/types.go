@@ -104,6 +104,7 @@ type Machine struct {
 	TurnCeiling     int                `json:"turn_ceiling"`
 	CostByRole      map[string]float64 `json:"cost_by_role,omitempty"`
 	CostCap         float64            `json:"cost_cap"`
+	CostRaises      int                `json:"cost_raises,omitempty"` // D-299: owner raises plus the one automatic raise; 0 = never raised
 	SessionIDs      []string           `json:"session_ids,omitempty"` // coder sessions in start order
 	Plan            string             `json:"plan,omitempty"`        // "" | pending (legacy: handed off before the test_planning stage was retired, D-282) | done
 	Active          string             `json:"active_session,omitempty"`

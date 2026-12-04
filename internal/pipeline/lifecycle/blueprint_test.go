@@ -161,6 +161,7 @@ func TestBlueprintRaiseAboveSpent(t *testing.T) {
 	m := blueprint.New()
 	m.State, m.Branch, m.NextSession = blueprint.Queued, "foreman/R-p-7", "continue"
 	m.CostByRole = map[string]float64{"coder": 10.0, "intake": 0.3}
+	m.CostRaises = 1 // D-299: the first breach is raised by itself, this one is the second
 	e.seed("R-p-7", m)
 	if _, err := e.bp.Apply(ctx, "R-p-7", blueprint.Event{Name: "dispatch", DepsDone: true, LeaseOK: true, SessionID: "s"}); err != nil {
 		t.Fatal(err)
@@ -200,6 +201,7 @@ func TestBlueprintOwnerAnswers(t *testing.T) {
 	m := blueprint.New()
 	m.State, m.RepairRounds, m.Turns, m.NextSession, m.Branch = blueprint.Queued, 1, 57, "continue", "foreman/R-p-2"
 	m.CostByRole = map[string]float64{"coder": 5.4, "intake": 0.3}
+	m.CostRaises = 1 // D-299: the first breach is raised by itself, this one is the second
 	e.seed("R-p-2", m)
 	if _, err := e.bp.Apply(ctx, "R-p-2", blueprint.Event{Name: "owner_continue"}); !errors.Is(err, blueprint.ErrNotApplicable) {
 		t.Fatalf("owner_continue from queued: %v", err)
