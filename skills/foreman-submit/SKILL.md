@@ -56,13 +56,14 @@ Each item has `id`, `ears`, `verify`, `verify_detail`, and `sandbox_ok`.
 - A `command` that needs a build tag (`-tags`), an env var assignment or a service endpoint the project's local check lacks is rejected (E-ACC.local_env): re-express it as `ci`.
 - Prefer `command` for anything that runs offline. It is the only kind foreman executes.
 
-### Name tests exactly
+### Write selectors that name the tests
 
-When a `command` is `go test ... -run <Name>`, every name in the pattern must be a test that really runs. Foreman fails the item when a named test did not run, even if the exit code is 0.
+foreman gives the coder, for each `command` item, a line `selects tests: <names>` read mechanically from the command: `go test -run` names, `pytest -k` terms or explicit `file::test` ids. The coder names its tests to match. A selector that matches nothing fails the item (`no test matches -run <Name>` or `pytest exit 5`), even with exit code 0, and costs a repair round.
 
-- In the default flow an author writes the failing tests first, then a coder writes production code and may not edit those tests. The author reads your acceptance, so the names you write are the names that get created.
-- Use real Go test names (`TestSummaryCsvRoute`), one per behavior, consistent across items. Alternation `-run 'TestA|TestB'` is fine; every branch must exist.
-- Do not name tests that exist only in your head, and do not write `-run` patterns that match nothing yet unless the test is part of this requirement.
+- Write the verify command so the selector names the tests the requirement will create: `go test ./internal/api/... -run 'TestSummaryMissingMonth404'`, `pytest tests/test_summary.py -k missing_month`. One real-looking name per behavior; alternation `-run 'TestA|TestB'` is fine, every branch must be created.
+- Commands foreman cannot read a selector from (`npm test`, `pytest` without `-k`) work but give the coder no names. Prefer a selector.
+- The coder writes the tests itself, test-first, and may edit them. Do not name tests that exist only in your head, and do not use a pattern that selects nothing unless this requirement creates the test.
+- Red-first is advisory: a test that never failed first no longer fails the check. The reviewer is told, and the coder may explain with a `No-Red: <reason>` commit trailer. Still describe new behavior; a requirement that only adds tests for behavior that already shipped draws a `draft check` warning.
 
 ## Size s
 
@@ -86,11 +87,11 @@ Tick every line against the file you wrote.
 - [ ] every `ears` starts with one of the five EARS forms, one line
 - [ ] no `command` item needs a build tag, env var or service the local check lacks (use `ci` naming the CI job)
 - [ ] every `command` and `test` item has `sandbox_ok: true` and a non-empty `verify_detail`
-- [ ] every `-run` name is a test this requirement creates
+- [ ] every `-run` / `-k` selector names a test this requirement creates
 - [ ] size s: `single_step` goal ≤ 300, acceptance ids exist, touches non-empty
 - [ ] file is valid JSON, no comments, no extra fields, under 256 KiB
 
-Then run `foreman draft check <file>` on the dot-named file before the `mv` below. It runs the inbox's own validation read-only and prints every problem with its error code and a hint. Exit 0 means the inbox will accept the file's contents; 1 means fix the listed problems and run it again. It names any check it skipped (for example req_id reuse when `FOREMAN_HOME` or its database is not reachable). It also prints `warning:` lines that never change the exit code: for example a requirement that only adds tests for behavior that already shipped cannot go red first, so the author would report spec_conflict; rewrite it around new behavior or do not submit it. Lengths count characters, not bytes. The checklist still covers what no validator can see (for example that every `-run` name is a test the requirement creates).
+Then run `foreman draft check <file>` on the dot-named file before the `mv` below. It runs the inbox's own validation read-only and prints every problem with its error code and a hint. Exit 0 means the inbox will accept the file's contents; 1 means fix the listed problems and run it again. It names any check it skipped (for example req_id reuse when `FOREMAN_HOME` or its database is not reachable). It also prints `warning:` lines that never change the exit code: for example a requirement that only adds tests for behavior that already shipped cannot go red first, so the coder cannot show red first; rewrite it around new behavior or do not submit it. Lengths count characters, not bytes. The checklist still covers what no validator can see (for example that every selector names a test the requirement creates).
 
 ## Deliver
 
@@ -110,8 +111,8 @@ Deliver one requirement per file. Do not use symlinks. Foreman reads the inbox e
 After `mv`, check the outcome until the file leaves the inbox.
 
 1. `ls "$FOREMAN_HOME/inbox/done/"` lists your file: accepted. Go to step 3.
-2. `ls "$FOREMAN_HOME/inbox/rejected/"` lists your file: rejected. Read `inbox/rejected/<file>.err.txt`, which lists every reason. Fix the draft, rename-deliver it again (same `req_id`), and repeat until it lands in `done/`. Never leave a rejected draft; the owner also gets a Telegram notice once, and expects a fix.
-3. `foreman status` shows the requirement, its state, waiting reasons and what needs the owner. Check it when you resume a session and when the owner asks.
+2. `ls "$FOREMAN_HOME/inbox/rejected/"` lists your file: rejected. Read `inbox/rejected/<file>.err.txt`, which lists every reason. Fix the draft, rename-deliver it again (same `req_id`), and repeat until it lands in `done/`. Never leave a rejected draft. The owner is not messaged about rejections (Telegram carries only owner decisions); the reasons are in the `.err.txt` and in `foreman status`.
+3. `foreman status` shows each requirement, its state, waiting reasons and recent rejections. Check it when you resume a session and when the owner asks.
 
 If neither directory holds the file after a few minutes, run `foreman status`: the daemon may be down. Tell the owner.
 
@@ -137,6 +138,22 @@ If neither directory holds the file after a few minutes, run `foreman status`: t
 
 ## After acceptance
 
-- An accepted draft runs without you. If the work needs a human, the owner gets a Telegram message with buttons: retry (same as `foreman continue <req>`) and drop. Do not click for the owner. Tell them what the requirement is when you report.
-- Change the order later with `foreman req after add|rm <req> <prereq>...` and the priority with `foreman req priority <req> P0..P3`.
-- When an acceptance check fails because a named test did not run, the coder gets the missing names in the next round. Make sure names in `verify_detail` match the tests this requirement creates before you submit; fix them in a new requirement when a merged one named wrong tests.
+An accepted draft runs without you: a fresh coder session writes the tests and code (L0 first), check, review, CI, merge. Every repair round is a new coder session with a mechanical hand-off note.
+
+Telegram carries only decisions that belong to the owner (a second cost cap raise, guardrail approvals, permission requests). Technical hand-offs are silent: you see them in `foreman status` (section "等待开发会话") and handle them through the CLI.
+
+| Command | Use |
+|---|---|
+| `foreman status` | requirements, states, waiting reasons, recent rejections |
+| `foreman asks` | open asks: Q-id, requirement, question, option ids |
+| `foreman answer <Q-id> <option-id>` | answer an ask as a Telegram tap would; option ids are the ones `asks` lists (`retry`, `drop`, `raise`, `resume`, `grant`, `deny`) |
+| `foreman continue <req>` (same as `resume`) | take a handed-off requirement back after you fixed the cause |
+| `foreman cancel <req>` | stop a requirement |
+| `foreman req after add\|rm <req> <prereq>...` | change the order |
+| `foreman req priority <req> P0..P3` | change the priority |
+
+Retry or continue a hand-off only when the cause is understood; do not loop. Do not answer owner decisions (cost raises past the first, `grant`/`deny` approvals) for the owner: tell them what the ask is.
+
+Done means the managed project's live service runs a version that contains the merge. A merged pull request is not done: check the project's deploy line in `foreman status` ("最近部署"), and report done only when the live version includes it.
+
+If a merged requirement named wrong test selectors, fix them in a new requirement.
