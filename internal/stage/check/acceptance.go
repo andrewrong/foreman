@@ -50,7 +50,7 @@ func runAcceptance(ctx context.Context, env Env, j l0Job, items []AcceptanceItem
 			return ev, err
 		}
 		ev.FailingTests = []string{"acceptance-" + it.ID}
-		ev.LogTail = logTail(fmt.Sprintf("acceptance %s failed: %s\n%s%s", it.ID, it.Command, pytestNoMatch(it.Command, ev.LogTail), ev.LogTail))
+		ev.LogTail = logTail(fmt.Sprintf("acceptance %s failed: %s\n%s%s", it.ID, it.Command, pytestNoMatch(it.Command, ev.LogTail)+programMissing(it.Command, ev.LogTail), ev.LogTail))
 		return ev, nil
 	}
 	return model.Event{Name: model.EventCheckPass, Head: j.Head, Note: "acceptance executed: " + strings.Join(note, "; ")}, nil
@@ -71,6 +71,28 @@ func pytestNoMatch(cmd, tail string) string {
 		return ""
 	}
 	return "pytest exit 5: " + noMatch("-k "+k, model.SelectedTests(cmd)) + "\n"
+}
+
+// programMissing is the finding line for an acceptance command that exited 127
+// because a program it starts is not on the check PATH (D-309): the acceptance
+// item is wrong for this environment, not the code; or "" for any other
+// failure. It names the programs the log reports as not found.
+func programMissing(cmd, tail string) string {
+	if !strings.Contains(tail, "[acceptance exit 127]") || !strings.Contains(tail, "not found") {
+		return ""
+	}
+	var names []string
+	for _, p := range model.AcceptancePrograms(cmd) {
+		if strings.Contains(tail, p+": ") || strings.Contains(tail, p+":") {
+			names = append(names, p)
+		}
+	}
+	which := "a program it starts"
+	if len(names) > 0 {
+		which = strings.Join(names, ", ")
+	}
+	return fmt.Sprintf("exit 127: the acceptance command itself references %s, which is not on the check PATH (command not found). "+
+		"This is a spec or environment problem, not a code failure: the item's verify_detail needs the project's runner (for example `uv run pytest`) or the tool must be added to the check environment.\n", which)
 }
 
 // CIItem is a verify=ci item (D-296): judged by its CI jobs, never run here.

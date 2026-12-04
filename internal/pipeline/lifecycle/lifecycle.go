@@ -38,6 +38,12 @@ type Deps struct {
 	// L0Env says what the project's local check provides (D-296); nil means
 	// nothing is known and no acceptance command is judged for its environment.
 	L0Env func(project string) validate.LocalEnv
+	// ProgramProbe resolves programs with `command -v` in the project's check
+	// environment (sandbox, env and PATH of the acceptance stage, on the
+	// project's main workspace) and returns those that do not resolve (D-309).
+	// An error means the environment could not be asked; nil means no
+	// environment is reachable here. Neither rejects a draft.
+	ProgramProbe func(ctx context.Context, project string, programs []string) (missing []string, err error)
 }
 
 // Drafts is the owner-facing intake and the inbox. Its methods are safe for

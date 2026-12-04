@@ -1,6 +1,8 @@
 package rows
 
 import (
+	"context"
+
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/spec/validate"
 )
@@ -17,7 +19,10 @@ type Project struct {
 	// LocalEnv is what the project's L0 provides, against which acceptance
 	// commands are judged at submission (D-296).
 	LocalEnv validate.LocalEnv
-	Slots    Slots
+	// ProgramProbe, if set, resolves programs in the project's check
+	// environment (D-309); nil means it cannot be asked here.
+	ProgramProbe func(ctx context.Context, programs []string) (missing []string, err error)
+	Slots        Slots
 	// Share is the weight of the project in the dispatch across projects
 	// (D-211); zero or less counts as 1.
 	Share     int

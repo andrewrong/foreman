@@ -17,6 +17,17 @@ func (dr *Drafts) CheckDraft(ctx context.Context, raw []byte) []string {
 	return problems
 }
 
+// CheckDraftNotes is CheckDraft plus the checks that were skipped (D-309): the
+// programs of command items are resolved in the project's check environment
+// when one is reachable, and a note says so when not.
+func (dr *Drafts) CheckDraftNotes(ctx context.Context, raw []byte) (problems, notes []string) {
+	problems, _, _, note := dr.judgeDraftNotes(ctx, raw)
+	if note != "" {
+		notes = append(notes, note)
+	}
+	return problems, notes
+}
+
 // DraftWarnings are the advisories `foreman draft check` prints for a draft
 // the inbox accepts but whose red-green proof cannot work: a requirement that
 // only adds tests for behaviour that already exists cannot make a new test fail
