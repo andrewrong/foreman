@@ -64,6 +64,9 @@ type Request struct {
 	// DeadlinePassed: only then do waiting for L1 or for quota become
 	// ci_progress / lease_wait (S48, S45).
 	DeadlinePassed bool
+	// CIJobs are the CI jobs named by verify=ci acceptance items (D-296): each must
+	// have concluded success on the head being merged.
+	CIJobs []string
 }
 
 // Result carries what the call learned. Head is the PR head GitHub reports
@@ -270,7 +273,7 @@ func l1(ctx context.Context, env Env, r Request, call ops.Call, head string) (*m
 	}
 	got, err := ctxmd.ReadL1(ctx, ctxmd.L1Env{Ops: env.Ops, Repo: env.Repo}, ctxmd.L1Request{
 		Head: head, PR: r.PR, Call: call, Checks: detail.Checks, BaseRun: poll.BaseRun, Reruns: r.Reruns[head],
-		MarkRerun: r.MarkRerun, DeadlinePassed: r.DeadlinePassed})
+		MarkRerun: r.MarkRerun, DeadlinePassed: r.DeadlinePassed, CIJobs: r.CIJobs})
 	if err != nil {
 		return nil, false, err
 	}

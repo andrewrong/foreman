@@ -122,7 +122,7 @@ func (dr *Drafts) judgeDraft(ctx context.Context, raw []byte) ([]string, model.R
 	if err != nil {
 		return []string{err.Error()}, model.Requirement{}, nil
 	}
-	problems, req, steps := validate.Draft(d)
+	problems, req, steps := dr.draftFor(d.ReqID, d)
 	if p := dr.reqIDProblem(ctx, d.ReqID); p != "" {
 		problems = append(problems, p)
 	}

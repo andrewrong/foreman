@@ -155,17 +155,25 @@ func loadHistory(ctx context.Context, integ *integrate.Dir, base, head string) (
 
 // coversAdded are the tests of commit i that the head still marks as covering an
 // item, split into those L0 runs and those in a build-tagged file.
-func (h *history) coversAdded(i int) (run, tagged []string) {
+func (h *history) coversAdded(i int, ci []CIItem) (run, tagged []string, hasCI bool) {
 	for _, t := range h.added[i] {
 		switch {
 		case len(h.covers[t.Key]) == 0:
+		case t.Tagged && onlyCI(h.covers[t.Key], ci):
+			hasCI = true // D-296: CI judges it; counts as covering, never reported
 		case t.Tagged:
 			tagged = append(tagged, t.Name)
 		default:
 			run = append(run, t.Name)
 		}
 	}
-	return run, tagged
+	return run, tagged, hasCI
+}
+
+func onlyCI(ids []string, ci []CIItem) bool {
+	return len(ids) > 0 && !slices.ContainsFunc(ids, func(id string) bool {
+		return !slices.ContainsFunc(ci, func(c CIItem) bool { return c.ID == id })
+	})
 }
 
 func nameOf(key string) string { return key[strings.Index(key, "\x00")+1:] }
@@ -261,8 +269,8 @@ func scanHistory(ctx context.Context, env Env, r Request, base, head string) ([]
 	var testCommits []testCommit
 	anyCovers := false
 	for i, c := range h.commits {
-		covers, tagged := h.coversAdded(i)
-		anyCovers = anyCovers || len(covers)+len(tagged) > 0
+		covers, tagged, hasCI := h.coversAdded(i, r.CIItems)
+		anyCovers = anyCovers || len(covers)+len(tagged) > 0 || hasCI
 		if c.Squash || len(covers)+len(tagged) == 0 { // the program's own squash of a judged round; a commit of plain tests
 			continue
 		}

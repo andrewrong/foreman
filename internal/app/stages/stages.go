@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/spec/validate"
 
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
@@ -388,7 +389,7 @@ func (c Check) runEnv() stagecheck.Env {
 func (c Check) l0Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {
 	return stagecheck.Run(ctx, c.runEnv(),
 		stagecheck.Request{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo, SessionBranch: job.SessionBranch,
-			RunDir: job.RunDir, Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override, Acceptance: accItems(job.Acceptance), RedGreen: job.RedGreen})
+			RunDir: job.RunDir, Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override, Acceptance: accItems(job.Acceptance), CIItems: ciItems(job.CIItems), RedGreen: job.RedGreen})
 }
 
 // accItems is the executable acceptance of a check job as the check stage's items (D-238).
@@ -396,6 +397,15 @@ func accItems(in []sched.AccCmd) []stagecheck.AcceptanceItem {
 	out := make([]stagecheck.AcceptanceItem, len(in))
 	for i, a := range in {
 		out[i] = stagecheck.AcceptanceItem{ID: a.ID, Command: a.Command}
+	}
+	return out
+}
+
+// ciItems is the verify=ci items of a check job as the check stage's items (D-296).
+func ciItems(in []sched.CIItem) []stagecheck.CIItem {
+	out := make([]stagecheck.CIItem, len(in))
+	for i, c := range in {
+		out[i] = stagecheck.CIItem{ID: c.ID, Jobs: c.Jobs}
 	}
 	return out
 }
@@ -437,7 +447,7 @@ func (i Integrate) Run(ctx context.Context, job sched.IntegrateJob) (sched.Integ
 	res, err := stageintegrate.Run(ctx, stageintegrate.Env{Integ: i.Integ, Ops: i.Ops, Repo: i.Repo, Check: i.Check, Mirror: i.Mirror, BodyCheck: i.RunBodyCheck, Derived: i.Derived, Log: i.Log},
 		stageintegrate.Request{ReqID: job.ReqID, Title: job.Title, Body: body, BodyAppend: i.BodyAppend, BodyMustMatch: i.BodyMustMatch, BodyCheck: i.BodyCheck, BodyDerive: i.BodyDerive, MigrationDirs: i.MigrationDirs, PR: job.PR, Priority: job.Call.Priority,
 			Caller: job.Call.Caller, DeadlinePassed: job.DeadlinePassed, Reruns: job.Reruns, MarkRerun: job.MarkRerun,
-			PushedHead: job.PushedHead, PollDue: job.PollDue, SessionRepo: job.SessionRepo})
+			PushedHead: job.PushedHead, PollDue: job.PollDue, SessionRepo: job.SessionRepo, CIJobs: job.CIJobs})
 	i.logTiming(job.ReqID, res)
 	if i.CIObs != nil && res.Event != nil {
 		i.CIObs(ctx, job.ReqID, *res.Event)
@@ -490,7 +500,7 @@ func (m Merge) Run(ctx context.Context, job sched.MergeJob) (sched.MergeResult, 
 	res, err := stagemerge.Run(ctx, stagemerge.Env{Ops: m.Ops, Repo: m.Repo, Integ: m.Integ, Mirror: m.Mirror, Guardrails: m.Guardrails, CoAuthor: m.CoAuthor, Check: m.Check},
 		stagemerge.Request{ReqID: job.ReqID, PR: job.PR, Head: job.Head, Priority: job.Call.Priority, Caller: job.Call.Caller,
 			LastReviewed: job.LastReviewed, GuardrailApproved: job.GuardrailApproved, Reruns: job.Reruns,
-			MarkRerun: job.MarkRerun, DeadlinePassed: job.DeadlinePassed})
+			MarkRerun: job.MarkRerun, DeadlinePassed: job.DeadlinePassed, CIJobs: job.CIJobs})
 	if err == nil && m.Home != "" && res.Event != nil && res.Event.Name == model.EventMerged {
 		res.Warnings = append(res.Warnings, m.queueDeploy(ctx, job.Head)...)
 	}
@@ -515,13 +525,16 @@ func (m Merge) queueDeploy(ctx context.Context, head string) (warnings []string)
 // IntakeStage is sched.SessionStage of the intake: the session machinery of
 // Session, but the context is the intake's and the output is draft.json and
 // reply.md, judged by role/intake.
-type IntakeStage struct{ Session }
+type IntakeStage struct {
+	Session
+	Env validate.LocalEnv // what the project's L0 provides (D-296)
+}
 
 // NewIntake derives the intake stage from the role base stage.
-func NewIntake(base Session) IntakeStage {
+func NewIntake(base Session, env validate.LocalEnv) IntakeStage {
 	base.Prompt = ctxmd.IntakePrompt()
 	base.ContextOf = func(job sched.SessionJob) string { return ctxmd.RenderIntake(*job.Intake) }
-	return IntakeStage{base}
+	return IntakeStage{base, env}
 }
 
 func (i IntakeStage) Collect(_ context.Context, job sched.SessionJob, exited sched.Proc, timedOut bool) (model.Event, error) {
@@ -532,5 +545,5 @@ func (i IntakeStage) Collect(_ context.Context, job sched.SessionJob, exited sch
 	exit, timedOut := exitOf(exited, timedOut)
 	raw, ev := env.CollectRaw(i.request(job), exit, timedOut, intake.DraftFile)
 	reply, _ := os.ReadFile(filepath.Join(job.RunDir, intake.ReplyFile)) // nil when the session wrote none
-	return intake.Finish(raw, reply, ev, job.Intake.ReqID), nil
+	return intake.Finish(raw, reply, ev, job.Intake.ReqID, i.Env), nil
 }

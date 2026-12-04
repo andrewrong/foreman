@@ -154,10 +154,13 @@ func acceptance(c *collector, p string, a model.Acceptance) {
 			c.add(p+".ears", "E-ACC.ears.rule", "text does not match any EARS form (F2): %q", a.EARS)
 		}
 	}
-	enum(c, p+".verify", "E-ACC", a.Verify, model.VerifyTest, model.VerifyCommand, model.VerifyReading)
+	enum(c, p+".verify", "E-ACC", a.Verify, model.VerifyTest, model.VerifyCommand, model.VerifyReading, model.VerifyCI)
 	c.required(p+".verify_detail", "E-ACC.verify_detail.required", a.VerifyDetail)
 	if (a.Verify == model.VerifyTest || a.Verify == model.VerifyCommand) && !a.SandboxOK {
 		c.add(p+".sandbox_ok", "E-ACC.sandbox_ok.rule", "verify %s requires sandbox_ok = true", a.Verify)
+	}
+	if a.Verify == model.VerifyCI && len(model.CIJobs(a.VerifyDetail)) == 0 {
+		c.add(p+".verify_detail", "E-ACC.ci.jobs", "verify ci needs verify_detail `<ci job>[, <ci job>][: note]` naming at least one CI job (D-296)")
 	}
 }
 

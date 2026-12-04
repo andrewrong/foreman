@@ -13,6 +13,8 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/spec/validate"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
@@ -33,6 +35,9 @@ type Deps struct {
 	// BranchHead returns the head commit of a requirement's branch; nil
 	// where git is not reachable (Blueprint.Continue then fails).
 	BranchHead func(ctx context.Context, reqID string) (string, error)
+	// L0Env says what the project's local check provides (D-296); nil means
+	// nothing is known and no acceptance command is judged for its environment.
+	L0Env func(project string) validate.LocalEnv
 }
 
 // Drafts is the owner-facing intake and the inbox. Its methods are safe for
@@ -43,6 +48,15 @@ type Drafts struct {
 
 	mu    sync.Mutex
 	reply Replier // nil until EnableReplies
+}
+
+// draftFor judges a draft of reqID with the project's local environment (D-296).
+func (dr *Drafts) draftFor(reqID string, d model.Draft) ([]string, model.Requirement, []model.Step) {
+	var env validate.LocalEnv
+	if p, ok := dr.d.Resolve(reqID); ok && dr.d.L0Env != nil {
+		env = dr.d.L0Env(p)
+	}
+	return validate.DraftFor(d, env)
 }
 
 // New returns Drafts over deps.

@@ -21,8 +21,11 @@ tests:
 - {"name":"check:test-budget","covers":["C-06","D-117"]}
 - {"name":"check:test-slow","covers":["D-268"]}
 - {"name":"test:abnormal-usage-alerts-owner","covers":["D-120"]}
+- {"name":"test:acceptance-ci-deferred-in-check","covers":["D-296"]}
+- {"name":"test:acceptance-ci-kind-validates","covers":["D-296"]}
 - {"name":"test:acceptance-executed-in-check","covers":["D-055","D-238"]}
 - {"name":"test:acceptance-handed-to-check-in-both-flows","covers":["D-238"]}
+- {"name":"test:acceptance-local-env-rejected","covers":["D-296"]}
 - {"name":"test:acceptance-run-names-must-run","covers":["D-272"]}
 - {"name":"test:acceptance-run-names-parse","covers":["D-272"]}
 - {"name":"test:accepted-draft-leaves-no-pending-row","covers":["D-234"]}
@@ -156,6 +159,7 @@ tests:
 - {"name":"test:check-syncs-main-before-l0","covers":["D-154"]}
 - {"name":"test:check-toolchain-error-own-change","covers":["D-183"]}
 - {"name":"test:ci-checks-validate-and-fold-into-overrides","covers":["D-167"]}
+- {"name":"test:ci-items-reach-stages-and-reviewer","covers":["D-296"]}
 - {"name":"test:ci-kit-coverage","covers":["D-192"]}
 - {"name":"test:ci-kit-daemon","covers":["D-192"]}
 - {"name":"test:ci-kit-first-run","covers":["D-192"]}
@@ -236,6 +240,7 @@ tests:
 - {"name":"test:drain-ignores-run-without-process","covers":["D-255"]}
 - {"name":"test:drain-reverts-stuck-inprocess-run","covers":["D-255"]}
 - {"name":"test:drain-stops-live-session-after-grace","covers":["D-255"]}
+- {"name":"test:envclass-db-dial","covers":["D-296"]}
 - {"name":"test:failed-language-warm-leaves-its-cache-out-of-the-record","covers":["D-178"]}
 - {"name":"test:failed-run-kept","covers":["D-108"]}
 - {"name":"test:failed-start-keeps-output-tail","covers":["D-200"]}
@@ -291,9 +296,11 @@ tests:
 - {"name":"test:idle-mirror-refresh-runs-from-the-loop","covers":["D-190"]}
 - {"name":"test:idle-mirror-refresh-stops-with-the-daemon","covers":["D-190"]}
 - {"name":"test:inbox-reject-is-recorded-once","covers":["D-290"]}
+- {"name":"test:inbox-rejects-local-env-acceptance","covers":["D-296"]}
 - {"name":"test:inbox-submits-requirement","covers":["D-092"]}
 - {"name":"test:infra-kind-classes-every-cause","covers":["D-277"]}
 - {"name":"test:intake-model-selection","covers":["D-065"]}
+- {"name":"test:intake-rejects-local-env-acceptance","covers":["D-296"]}
 - {"name":"test:intake-telegram-turn","covers":["D-098"]}
 - {"name":"test:integrate-conflict-ref-is-default-tip","covers":["D-197"]}
 - {"name":"test:integrate-github-answers","covers":["D-196"]}
@@ -347,6 +354,7 @@ tests:
 - {"name":"test:l0-subcommand-usage","covers":["D-222"]}
 - {"name":"test:l0-unavailable-degrades-to-advice","covers":["D-222"]}
 - {"name":"test:l0-waiver-must-name-failing-command","covers":["D-224"]}
+- {"name":"test:l1-ci-job-verifies-acceptance","covers":["D-296"]}
 - {"name":"test:l1-failure-carries-redacted-log-tail","covers":["protocol-run:PF-CTX"]}
 - {"name":"test:l1-failure-classification","covers":["D-055"]}
 - {"name":"test:l1-verdict-ignores-superseded-attempt","covers":["D-114"]}
@@ -368,6 +376,7 @@ tests:
 - {"name":"test:merge-cleans-up","covers":["D-094"]}
 - {"name":"test:merge-conflict-coder-solves-and-merges","covers":["D-197"]}
 - {"name":"test:merge-conflict-coder-without-commit-escalates","covers":["D-197"]}
+- {"name":"test:merge-requires-ci-job-success","covers":["D-296"]}
 - {"name":"test:merge-stage-github-answers","covers":["D-196"]}
 - {"name":"test:merged-head-covers-ours","covers":["D-196"]}
 - {"name":"test:merges-since-counts-merges-after-the-last-doc-commit","covers":["D-143"]}
@@ -469,6 +478,7 @@ tests:
 - {"name":"test:red-base-blocks-merge","covers":["D-067","resources:RES-BASE"]}
 - {"name":"test:red-green-accepts-test-first-history","covers":["D-282"]}
 - {"name":"test:red-green-allows-uncovered-item","covers":["D-294"]}
+- {"name":"test:red-green-exempts-ci-covers","covers":["D-296"]}
 - {"name":"test:red-green-green-covers-test-says-how-to-fix","covers":["D-294"]}
 - {"name":"test:red-green-head-covers-decide","covers":["D-295"]}
 - {"name":"test:red-green-lists-all-violations","covers":["D-294"]}

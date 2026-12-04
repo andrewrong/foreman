@@ -13,7 +13,7 @@ var intakeDraftFieldLines = []string{
 	"- `priority` (string; optional): D-187：P0 到 P3，缺省 P2，非法值被拒绝",
 	"- `kind` (enum behavior|refactor|migration; required): D-223 9：单一取值；重构、迁移须单独成需求，不与新行为混写",
 	"- `layers` ([]string; required): D-223 9：触及的层（数据模型 / 计算 / API / 页面），至少 1 个、最多 2 个",
-	"- `est_lines` (int; required): D-223 9：估计的非测试代码行数，正整数；超过 800 被拒绝，400 至 800 仅记入统计；验收项最多 8 条，每条须给出 test 名或 command，只能靠阅读判断的标 verify=reading（reviewer）",
+	"- `est_lines` (int; required): D-223 9：估计的非测试代码行数，正整数；超过 800 被拒绝，400 至 800 仅记入统计；验收项最多 8 条，每条须给出 test 名或 command，只能靠阅读判断的标 verify=reading（reviewer）；需要真实外部环境（数据库、服务端点、L0 没有的 build tag 或环境变量）的验收标 verify=ci 并在 verify_detail 点名 CI job，本地 command 依赖这些环境会在提交处被拒绝（D-296）",
 	"- `open_questions` ([]string; optional): 还需要 owner 回答的问题；非空时不得 submit",
 	"- `ready` (bool; required): true 时 foremand 用 E-SPEC 完整校验；通过才向 owner 发 [提交] 按钮",
 }
@@ -35,9 +35,9 @@ var intakeSpecFieldLines = []string{
 var intakeOutcomeFieldLines = []string{
 	"- `id` (string; required): format A<n>",
 	"- `ears` (string; required): 匹配 EARS 句式（F2）",
-	"- `verify` (enum test|command|reading; required)",
-	"- `verify_detail` (string; required): test：被测行为（不写测试名）；command：argv；reading：判断依据",
-	"- `sandbox_ok` (bool; required): verify ∈ {test, command} 时必须为 true，否则入库拒绝",
+	"- `verify` (enum test|command|reading|ci; required)",
+	"- `verify_detail` (string; required): test：被测行为（不写测试名）；command：argv；reading：判断依据；ci（D-296）：点名 CI job，格式 job[, job][: 说明]，该 job 在 PR head 上 success 才算通过，本地 L0 不执行",
+	"- `sandbox_ok` (bool; required): verify ∈ {test, command} 时必须为 true，否则入库拒绝；verify=ci 不要求（不在沙箱里跑）；verify=command 的命令依赖 L0 没有的 build tag、环境变量或服务端点时在提交处被拒绝（E-ACC.local_env，D-296）",
 }
 
 // intakeRefFieldLines describe the fields of E-REF (entities.yaml), in spec order.

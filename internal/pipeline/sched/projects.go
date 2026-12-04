@@ -51,7 +51,7 @@ func checkProjects(list []Project) (map[string]*Project, []string, error) {
 // without New (tests) still finds its projects.
 func (s *Scheduler) index() {
 	s.once.Do(func() {
-		s.dr = lifecycle.New(lifecycle.Deps{DB: s.d.DB, Engine: s.d.Engine, Clock: s.d.Clock, Home: s.d.Home, Constitution: s.d.Constitution, BranchHead: s.d.BranchHead,
+		s.dr = lifecycle.New(lifecycle.Deps{DB: s.d.DB, Engine: s.d.Engine, Clock: s.d.Clock, Home: s.d.Home, Constitution: s.d.Constitution, BranchHead: s.d.BranchHead, L0Env: s.l0Env,
 			Names: s.Projects, Resolve: s.resolve})
 		if s.projects != nil {
 			return
@@ -140,4 +140,13 @@ func (s *Scheduler) pjOf(reqID string) (*Project, error) {
 	}
 	return nil, fmt.Errorf("sched: %s belongs to project %q, which this foreman does not serve (serving %s)",
 		reqID, model.ProjectOf(reqID), strings.Join(s.Projects(), ", "))
+}
+
+// l0Env is what the named project's L0 provides (D-296); empty for an unknown one.
+func (s *Scheduler) l0Env(project string) LocalEnv {
+	s.index()
+	if p := s.projects[project]; p != nil {
+		return p.LocalEnv
+	}
+	return LocalEnv{}
 }

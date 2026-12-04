@@ -103,6 +103,8 @@ type CheckJob struct {
 	MergeBack *MergeBack
 	// Acceptance are the verify=test|command items the check stage executes after L0 (D-238).
 	Acceptance []AccCmd
+	// CIItems are the verify=ci items: deferred to CI, never run by the check (D-296).
+	CIItems []CIItem
 	// RedGreen are the requirement's acceptance item ids: the check walks the
 	// session history for red-green when set (D-282).
 	RedGreen []string
@@ -122,6 +124,7 @@ type IntegrateJob struct {
 	PR                 int
 	Call               Call
 	DeadlinePassed     bool
+	CIJobs             []string       // CI jobs of verify=ci items: each must succeed on the head (D-296)
 	Reruns             map[string]int // E-PR.l1_reruns: head sha -> count
 	MarkRerun          func(ctx context.Context, head string) error
 	// PushedHead is the head of the last successful push; the stage pushes
@@ -166,6 +169,7 @@ type MergeJob struct {
 	Reruns                          map[string]int
 	MarkRerun                       func(ctx context.Context, head string) error
 	DeadlinePassed                  bool
+	CIJobs                          []string // D-296, as IntegrateJob.CIJobs
 }
 
 // MergeResult is what the merge stage learned; Head is the pull request head
