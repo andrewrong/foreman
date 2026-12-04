@@ -163,6 +163,9 @@ func (r *glRule) compile() error {
 
 // hasKeyword is gitleaks' cheap prefilter: low is the lower-cased text.
 func (r *glRule) hasKeyword(low string) bool {
+	if r.raw.Regex == "" {
+		return false // path-only rule: an empty regexp never yields a hit
+	}
 	if len(r.low) == 0 {
 		return true
 	}

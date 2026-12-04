@@ -64,13 +64,17 @@ const minOwnSecret = 8
 const ownKind = "own-secret"
 
 type rule struct {
-	rule   string // P1 or P2
-	kind   string
-	re     *regexp.Regexp
+	rule string // P1 or P2
+	kind string
+	re   *regexp.Regexp
+	// pre is a necessary condition for re to match; nil means always.
+	pre    func(string) bool
 	secret bool // true: the inline marker cannot exempt it
 	// keep decides on a candidate span [s,e) of line; nil keeps all.
 	keep func(line string, s, e int) bool
 }
+
+func (r rule) may(s string) bool { return r.pre == nil || r.pre(s) }
 
 // Scanner is a compiled Config.
 type Scanner struct {
@@ -177,7 +181,7 @@ func (sc *Scanner) matching(text string) *Scanner {
 	cp := *sc
 	cp.rules = nil
 	for _, r := range sc.rules {
-		if r.re.MatchString(text) {
+		if r.may(text) && r.re.MatchString(text) {
 			cp.rules = append(cp.rules, r)
 		}
 	}
@@ -242,6 +246,9 @@ type hit struct {
 func (sc *Scanner) hits(line string) []hit {
 	var hs []hit
 	for _, r := range sc.rules {
+		if !r.may(line) {
+			continue
+		}
 		for _, m := range r.re.FindAllStringSubmatchIndex(line, -1) {
 			s, e := m[0], m[1]
 			if len(m) >= 4 && m[2] >= 0 {

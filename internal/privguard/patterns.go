@@ -25,21 +25,63 @@ func builtinRules() []rule {
 		// P1: known credential formats are the gitleaks rules (gitleaks.go,
 		// D-287); here only the shapes they do not cover on one line. The
 		// inline marker never exempts these.
-		{rule: RuleSecrets, kind: "private-key", secret: true, re: regexp.MustCompile(pemBegin)},
+		{rule: RuleSecrets, kind: "private-key", secret: true, re: regexp.MustCompile(pemBegin), pre: contains(`-----BEG`)},
 		{rule: RuleSecrets, kind: "url-credentials", secret: true, re: regexp.MustCompile(
-			`://[^/\s:@]+:([^/\s@]+)@`)},
+			`://[^/\s:@]+:([^/\s@]+)@`), pre: contains(`://`)},
 
 		// P2: local identity.
-		{rule: RuleIdentity, kind: "abs-path", re: regexp.MustCompile(pathRe)},
+		{rule: RuleIdentity, kind: "abs-path", re: regexp.MustCompile(pathRe),
+			pre: containsAny(join(`/Us`, `ers/`), join(`/ho`, `me/`), join(`/Vol`, `umes/`), join(`/priv`, `ate/tmp`), join(`:\Us`, `ers\`))},
 		{rule: RuleIdentity, kind: "email", re: regexp.MustCompile(
-			`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`), keep: notPlaceholderEmail},
+			`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`), pre: contains(`@`), keep: notPlaceholderEmail},
 		{rule: RuleIdentity, kind: "ipv4", re: regexp.MustCompile(
-			`(?:^|[^\w.])(` + ipv4 + `(?::\d{1,5})?)(?:$|[^\w])`), keep: validIPv4},
+			`(?:^|[^\w.])(` + ipv4 + `(?::\d{1,5})?)(?:$|[^\w])`), pre: hasDigitDotDigit, keep: validIPv4},
 		{rule: RuleIdentity, kind: "host-port", re: regexp.MustCompile(
 			`(?:^|[^\w.-])((?:localhost|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}):\d{2,5})\b`),
-			keep: notFileLine},
-		{rule: RuleIdentity, kind: "chat-id", re: regexp.MustCompile(`(?:^|[^\w])(-100\d{9,})\b`)},
+			pre: hasColonDigits, keep: notFileLine},
+		{rule: RuleIdentity, kind: "chat-id", re: regexp.MustCompile(`(?:^|[^\w])(-100\d{9,})\b`), pre: contains(`-100`)},
 	}
+}
+
+// The prefilters are cheap necessary conditions for a rule's regexp: when one
+// rejects a text, the regexp cannot match it. Go's regexp has no literal-prefix
+// shortcut for these patterns, so skipping the NFA on texts and lines that lack
+// the shape is most of the scan time.
+func contains(lit string) func(string) bool {
+	return func(s string) bool { return strings.Contains(s, lit) }
+}
+
+func containsAny(lits ...string) func(string) bool {
+	return func(s string) bool {
+		for _, l := range lits {
+			if strings.Contains(s, l) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+
+// hasDigitDotDigit: an IPv4 address holds a digit, a dot and a digit.
+func hasDigitDotDigit(s string) bool {
+	for i := 1; i+1 < len(s); i++ {
+		if s[i] == '.' && isDigit(s[i-1]) && isDigit(s[i+1]) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasColonDigits: host:port needs a colon and at least two port digits.
+func hasColonDigits(s string) bool {
+	for i := 0; i+2 < len(s); i++ {
+		if s[i] == ':' && isDigit(s[i+1]) && isDigit(s[i+2]) {
+			return true
+		}
+	}
+	return false
 }
 
 // notNoreply keeps an email match that is not a noreply address: a noreply
