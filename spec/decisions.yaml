@@ -1979,3 +1979,9 @@ decisions:
     enforced_by: "test:ci-verdict-contradictory-check-run"
     status: active
     # end D-308
+  - id: D-309
+    date: 2026-12-05
+    statement: "（任务 323；补充 D-238 的验收执行与 D-296 的提交期判断，只在文本里引用 D-238、D-296、D-276、D-305；事因：R-optdesk-122 的验收项 A5 命令是 pytest pyside/tests/ibkr/test_pacing.py -k error_100_backoff，check 阶段的 PATH 里没有裸 pytest（项目要用 uv run pytest），sh: pytest: command not found，退出码 127，两轮后交接；这个问题在提交时就能发现）D-309：① 硬门槛：收件箱校验（foreman draft check 同一份代码）对每条 verify=command 条目抽取它启动的程序（跳过开头的 cd X &&，a && b 按每段第一个词，忽略 shell 内建 cd、test、[、true、export、echo 等与带 / 的路径，去掉开头的 VAR=值），在项目的真实检查环境里用 command -v 解析：与验收阶段同一个沙箱、环境、PATH，在项目主工作区默认分支头的干净检出上运行（每份草稿多几秒）。任何程序解析不到则拒绝，错误码 E-ACC.cmd_missing，指明条目与程序，提示改用项目的运行器（例如 uv run pytest）。草稿本身已有其他问题时不探测。② 探测环境够不着（项目未接线、检出或沙箱失败）时不拒绝：记录检查被跳过；foreman draft check 命令行没有检查沙箱，所以永远不探测，对含程序的 command 条目打印 skipped: acceptance command programs ... 一行，退出码不变，真正的拒绝只在 daemon 的收件箱。③ check 阶段：验收命令退出 127 且日志含 not found 时，finding 明说验收命令自己引用的程序不在检查 PATH 上，是规格或环境问题，不是代码问题；envclass 分类与交接规则不变。④ skills/foreman-submit 的 Common rejections 表加 E-ACC.cmd_missing。未覆盖：程序在 cd 之后的子目录里才有（相对路径程序）不判断；真实沙箱与真实 optdesk 检出的探测未在真实环境运行；e2e 外的 daemon 收件箱用假探测函数测试。"
+    enforced_by: "test:acceptance-programs-extract；test:probe-programs-in-check-env；test:inbox-rejects-acceptance-program-missing；test:draft-check-skips-acceptance-program-probe；test:acceptance-command-not-found-names-spec-problem"
+    status: active
+    # end D-309

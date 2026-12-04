@@ -18,6 +18,13 @@ func wiringDraft(t *testing.T, modules ...string) string {
 		cur = append(cur, map[string]any{"module": mod})
 	}
 	m["spec"].(map[string]any)["current"] = cur
+	// The wiring rule is under test, not the acceptance programs (D-309): `true`
+	// is a shell builtin the program check ignores.
+	for _, o := range m["spec"].(map[string]any)["outcome"].([]any) {
+		if o := o.(map[string]any); o["verify"] == "command" {
+			o["verify_detail"] = "true"
+		}
+	}
 	return writeDraft(t, t.TempDir(), "wiring.json", m)
 }
 

@@ -54,6 +54,13 @@ func runDraft(args []string, stdout, stderr io.Writer) int {
 		if len(problems) == 0 {
 			fmt.Fprintf(stdout, "%s: ok\n", f)
 		}
+		// The command line has no check sandbox: the programs of command items
+		// are resolved only by the daemon's inbox (D-309). Say so, never reject.
+		if d, err := validate.DecodeDraft(raws[i]); err == nil && len(problems) == 0 {
+			if n := lifecycle.ProgramSkipNote(d, "the check sandbox is only reachable from the daemon's inbox, which rejects such a draft with E-ACC.cmd_missing"); n != "" {
+				fmt.Fprintf(stdout, "%s: skipped: %s\n", f, n)
+			}
+		}
 		// Warnings never change the exit code.
 		for _, w := range lifecycle.DraftWarnings(raws[i], wiringOf(raws[i], eff)) {
 			fmt.Fprintf(stdout, "%s: warning: %s\n", f, w)
@@ -143,6 +150,8 @@ var ruleCode = regexp.MustCompile(`\[(E-[A-Z]+\.[A-Za-z_.]+)\]|\((E-[A-Z]+\.[A-Z
 // draftHint is a one-line fix hint for a problem.
 func draftHint(problem string) string {
 	switch {
+	case strings.Contains(problem, "E-ACC.cmd_missing"):
+		return "the program is not on the check environment's PATH: run it through the project's runner (for example `uv run pytest ...`) or use a program the check environment provides"
 	case strings.Contains(problem, "max_len"), strings.Contains(problem, "characters, at most"):
 		return "shorten the field; limits count characters, not bytes (title 80, goal 500, single_step goal 300)"
 	case strings.Contains(problem, ".ears.rule"):

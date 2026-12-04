@@ -23,9 +23,11 @@ tests:
 - {"name":"test:abnormal-usage-alerts-owner","covers":["D-120"]}
 - {"name":"test:acceptance-ci-deferred-in-check","covers":["D-296"]}
 - {"name":"test:acceptance-ci-kind-validates","covers":["D-296"]}
+- {"name":"test:acceptance-command-not-found-names-spec-problem","covers":["D-309"]}
 - {"name":"test:acceptance-executed-in-check","covers":["D-055","D-238"]}
 - {"name":"test:acceptance-handed-to-check-in-both-flows","covers":["D-238"]}
 - {"name":"test:acceptance-local-env-rejected","covers":["D-296"]}
+- {"name":"test:acceptance-programs-extract","covers":["D-309"]}
 - {"name":"test:acceptance-pytest-selector-finding","covers":["D-302"]}
 - {"name":"test:acceptance-run-names-must-run","covers":["D-272","D-302"]}
 - {"name":"test:acceptance-run-names-parse","covers":["D-272"]}
@@ -243,6 +245,7 @@ tests:
 - {"name":"test:doc-drift-repo-clean","covers":["D-143"]}
 - {"name":"test:docs-status-from-tracked-mirror","covers":["D-143"]}
 - {"name":"test:draft-check-no-warning-for-new-behavior","covers":["D-276"]}
+- {"name":"test:draft-check-skips-acceptance-program-probe","covers":["D-309"]}
 - {"name":"test:draft-check-warns-missing-wiring-module","covers":["D-305"]}
 - {"name":"test:draft-check-warns-test-files-only-touches","covers":["D-276"]}
 - {"name":"test:draft-check-warns-tests-only","covers":["D-276"]}
@@ -316,6 +319,7 @@ tests:
 - {"name":"test:idle-mirror-refresh-runs-from-the-loop","covers":["D-190"]}
 - {"name":"test:idle-mirror-refresh-stops-with-the-daemon","covers":["D-190"]}
 - {"name":"test:inbox-reject-is-recorded-once","covers":["D-290"]}
+- {"name":"test:inbox-rejects-acceptance-program-missing","covers":["D-309"]}
 - {"name":"test:inbox-rejects-local-env-acceptance","covers":["D-296"]}
 - {"name":"test:inbox-submits-requirement","covers":["D-092"]}
 - {"name":"test:infra-kind-classes-every-cause","covers":["D-277"]}
@@ -481,6 +485,7 @@ tests:
 - {"name":"test:privguard-own-secret-blocks-push","covers":["D-287"]}
 - {"name":"test:privguard-own-secret-exact-match","covers":["D-287"]}
 - {"name":"test:privguard-refusal-explains-rules","covers":["D-160"]}
+- {"name":"test:probe-programs-in-check-env","covers":["D-309"]}
 - {"name":"test:profile-selected-by-extension","covers":["D-020","D-135"]}
 - {"name":"test:project-draft-wiring-keys-load","covers":["D-305"]}
 - {"name":"test:project-health-gates-code","covers":["D-104"]}
