@@ -1916,3 +1916,9 @@ decisions:
     enforced_by: "test:acceptance-selected-tests-parse；test:coder-context-lists-acceptance-test-names；test:acceptance-run-names-must-run；test:acceptance-pytest-selector-finding；test:blueprint-acceptance-missing-test-reaches-coder"
     status: active
     # end D-302
+  - id: D-301
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 309；只在文本里引用 D-230、D-273（F8：它们本身是被修订过的条目）；事因：续接旧会话会带着过期、过大的上下文和先前的错误尝试）D-301：每个修复轮都开新的 coder 会话，coder 不再 --resume 续接上一个会话。覆盖四类修复轮：review 要求修改、CI 失败、合并冲突、回到 coder 的 check 失败。新会话的 context 带一份由程序机械组装的交接说明，不经模型概括，不做 compact，四节：① 失败原因：review 发现、CI 日志尾部、冲突文件、check 发现，取触发本轮的那一种；② 本分支相对基线分支的改动：文件列表与 diffstat，由 git 得出；③ 原始需求及其验收项；④ 上一轮尝试了什么、为什么失败，取自已记录的运行数据。理由：续接会带来过期、过大的上下文与先前的走偏；新会话加确定性的交接成本相近且可复现。未覆盖：真实 claude 会话读到交接说明后的行为。"
+    enforced_by: "test:repair-round-fresh-session；test:repair-handoff-note-sections；test:e2e-repair-fresh-session"
+    status: active
+    # end D-301
