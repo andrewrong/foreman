@@ -49,7 +49,7 @@ func TestBlueprintReviewFindingsRowsRedacted(t *testing.T) {
 	m := blueprint.New()
 	m.State, m.Branch = blueprint.Reviewing, "foreman/R-p-7"
 	e.seed("R-p-7", m)
-	digest := strings.Repeat("9f86d081", 8)
+	digest := "gh" + "p_" + "R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a"
 	long := strings.Repeat("x", 400)
 	ev := blueprint.Event{Name: "review_changes", Signature: "s", Head: "h1", Findings: []blueprint.Finding{
 		{Severity: "blocking", Path: "a.go", Line: 4, Problem: "leaks " + digest, CloseWhen: "fixed"},

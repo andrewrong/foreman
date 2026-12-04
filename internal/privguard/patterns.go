@@ -1,7 +1,6 @@
 package privguard
 
 import (
-	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -23,12 +22,9 @@ func builtinRules() []rule {
 	pemBegin := join(`-----BEG`, `IN [A-Z ]*PRIV`, `ATE KEY-----`)
 
 	return []rule{
-		// P1: secrets by known prefix. The inline marker never exempts these.
-		{rule: RuleSecrets, kind: "token", secret: true, re: regexp.MustCompile(
-			`\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bsk-[A-Za-z0-9_-]{20,}` +
-				`|\bAKIA[0-9A-Z]{16}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}|\bAIza[0-9A-Za-z_-]{35}` +
-				`|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}` +
-				`|\b\d{8,10}:[A-Za-z0-9_-]{35}\b|\bBearer [A-Za-z0-9._~+/-]{20,}`)},
+		// P1: known credential formats are the gitleaks rules (gitleaks.go,
+		// D-287); here only the shapes they do not cover on one line. The
+		// inline marker never exempts these.
 		{rule: RuleSecrets, kind: "private-key", secret: true, re: regexp.MustCompile(pemBegin)},
 		{rule: RuleSecrets, kind: "url-credentials", secret: true, re: regexp.MustCompile(
 			`://[^/\s:@]+:([^/\s@]+)@`)},
@@ -43,9 +39,6 @@ func builtinRules() []rule {
 			`(?:^|[^\w.-])((?:localhost|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}):\d{2,5})\b`),
 			keep: notFileLine},
 		{rule: RuleIdentity, kind: "chat-id", re: regexp.MustCompile(`(?:^|[^\w])(-100\d{9,})\b`)},
-		{rule: RuleIdentity, kind: "long-hex", re: regexp.MustCompile(`\b[0-9A-Fa-f]{32,}\b`), keep: keepLongHex},
-		{rule: RuleIdentity, kind: "long-base64", re: regexp.MustCompile(
-			`(?:^|[^A-Za-z0-9+/_=-])([A-Za-z0-9+/_-]{40,}={0,2})`), keep: looksRandom},
 	}
 }
 
@@ -110,144 +103,4 @@ func notFileLine(line string, s, e int) bool {
 	host, _, _ := strings.Cut(line[s:e], ":")
 	i := strings.LastIndexByte(host, '.')
 	return i < 0 || !fileExts()[strings.ToLower(host[i+1:])]
-}
-
-func notRepeated(line string, s, e int) bool {
-	seen := map[byte]bool{}
-	for i := s; i < e; i++ {
-		seen[line[i]|0x20] = true
-	}
-	return len(seen) > 3
-}
-
-// looksRandom accepts a long run of base64 characters that has upper, lower
-// and digit characters, is not just hex, and has high entropy. Digest labels
-// (h1:, sha256:) mark content hashes, which are not secrets.
-func looksRandom(line string, s, e int) bool {
-	tok := line[s:e]
-	for _, p := range []string{"h1:", "sha256:", "sha256-", "sha512-", "sha1:"} {
-		if strings.HasSuffix(line[:s], p) {
-			return false
-		}
-	}
-	var lower, upper, digit bool
-	digits := 0
-	for _, c := range tok {
-		switch {
-		case c >= 'a' && c <= 'z':
-			lower = true
-		case c >= 'A' && c <= 'Z':
-			upper = true
-		case c >= '0' && c <= '9':
-			digit = true
-			digits++
-		}
-	}
-	if !(lower && upper && digit) || strings.Count(tok, "/") > 3 {
-		return false
-	}
-	// Identifiers (long camel-case test names) have few digits; random text
-	// has many.
-	if digits < 3 {
-		return false
-	}
-	return entropy(tok) >= 4.2 && !isIdentifier(tok)
-}
-
-// identSegments splits tok into camel-case words, acronyms, number runs and
-// single separator characters ("TestHTTPAPIRv20" is Test, HTTPAPI, Rv, 20).
-func identSegments(tok string) []string {
-	class := func(c byte) int {
-		switch {
-		case c >= 'a' && c <= 'z':
-			return 0
-		case c >= 'A' && c <= 'Z':
-			return 1
-		case c >= '0' && c <= '9':
-			return 2
-		}
-		return 3
-	}
-	var segs []string
-	for i := 0; i < len(tok); {
-		c, j := class(tok[i]), i+1
-		switch c {
-		case 3:
-		case 1:
-			for j < len(tok) && class(tok[j]) == 1 {
-				j++
-			}
-			if j < len(tok) && class(tok[j]) == 0 && j-i > 1 {
-				j-- // the last capital starts the next word
-			} else if j < len(tok) && class(tok[j]) == 0 {
-				for j < len(tok) && class(tok[j]) == 0 {
-					j++
-				}
-			}
-		default:
-			for j < len(tok) && class(tok[j]) == c {
-				j++
-			}
-		}
-		segs = append(segs, tok[i:j])
-		i = j
-	}
-	return segs
-}
-
-// isIdentifier reports whether tok is a program identifier or a path made of
-// them (a long Go or Python test name, camel-case or snake-case, possibly
-// joined with '/' or '+') rather than random characters (D-286). At least
-// three of its segments must read like words and they must cover at least 60%
-// of its characters. Number-bearing parts (Rv20, Q1, Nov27), acronyms without
-// vowels and one-letter words make up the rest. Random base62 text covers far
-// less (measured in TestPrivguardIdentifierCoverage).
-func isIdentifier(tok string) bool {
-	words, covered, junk := 0, 0, 0
-	for _, g := range identSegments(tok) {
-		switch {
-		case wordLike(g):
-			words++
-			covered += len(g)
-		case len(g) >= 3 && g == strings.ToUpper(g) && strings.Trim(g, "0123456789_-") == g:
-			// an acronym such as HTTPAPI: neither a word nor noise
-		case strings.Trim(g, "0123456789_-/+.=") == g:
-			junk += len(g) // stray letters, as random text has between its words
-		}
-	}
-	return words >= 4 && covered*10 >= len(tok)*5 && junk*100 <= len(tok)*15
-}
-
-// wordLike reports whether a segment reads like a word: three or more
-// letters, a vowel, and no run of more than three consonants. Random base62
-// text rarely makes such runs; all-capital acronyms without a vowel (RFC) do
-// not count, which only lowers an identifier's coverage a little.
-func wordLike(seg string) bool {
-	if len(seg) < 3 || strings.Trim(seg, "0123456789_-") != seg || seg == strings.ToUpper(seg) {
-		return false
-	}
-	vowel, cons := false, 0
-	for _, c := range strings.ToLower(seg) {
-		if strings.ContainsRune("aeiouy", c) {
-			vowel, cons = true, 0
-		} else if cons++; cons > 3 {
-			return false
-		}
-	}
-	return vowel
-}
-
-func entropy(s string) float64 {
-	freq := map[rune]float64{}
-	n := 0.0
-	for _, c := range s {
-		freq[c]++
-		n++
-	}
-	h := 0.0
-	for _, f := range freq {
-		p := f / n
-		h -= p * math.Log2(p)
-	}
-	return h
 }

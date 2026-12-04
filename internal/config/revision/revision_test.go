@@ -136,7 +136,7 @@ func TestConfigSaveRejectsInvalid(t *testing.T) {
 		{"runtime.toml", "workerz = 1\n"},
 		{"roles.toml", "[role.coder]\neffort = \"turbo\"\n"},
 		{"projects/demo.toml", "default_branch = \"main\"\n"},
-		{"projects/demo.toml", "repo_path = \"/r\"\ngithub_token = \"gh" + "p_abcdefghijklmnopqrstuvwxyz0123456789\"\n"},
+		{"projects/demo.toml", "repo_path = \"/r\"\ngithub_token = \"gh" + "p_R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a\"\n"},
 		{"../escape.toml", "x = 1\n"},
 		{"projects/../runtime.toml", "x = 1\n"},
 	} {

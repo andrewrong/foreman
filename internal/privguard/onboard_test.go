@@ -105,9 +105,9 @@ func TestPushGateGlobalTermsAlwaysApplyProjectTermsAdd(t *testing.T) {
 }
 
 func TestScanTreeBaselineGroupsByKindAndFindsTerms(t *testing.T) {
-	longHex := strings.Repeat("a1b2c3d4", 12)
+	path := homePath() // a report-only P2 hit in a lock-like file
 	r := newGateRepo(t, map[string]string{
-		"go.sum":    "mod " + longHex + "\nmod2 " + longHex + "\n",
+		"go.sum":    "mod " + path + "\nmod2 " + path + "\n",
 		"src/a.txt": "contact: someone@" + "example.org\nalias " + termA() + " here\n",
 		"bin.dat":   "head\x00\x01\x02",
 		"clean.txt": "nothing here\n",

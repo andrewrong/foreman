@@ -26,7 +26,7 @@ func TestRunNoteInfraFallsBackToDetail(t *testing.T) {
 	if len(long) > 5000 || !strings.HasPrefix(long, "other: é") {
 		t.Errorf("long note length %d, want bounded and valid UTF-8", len(long))
 	}
-	body := strings.Repeat("a", 36)
+	body := "R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a"
 	secret := RunNote(model.Event{Name: model.EventInfra, Detail: "failed with token " + "ghp" + "_" + body}) // built at run time so no scan sees a token literal
 	if strings.Contains(secret, body) {
 		t.Errorf("note kept a token: %q", secret)

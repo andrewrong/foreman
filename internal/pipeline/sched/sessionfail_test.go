@@ -14,7 +14,7 @@ import (
 // tail of what the launcher printed.
 func TestFailedStartKeepsOutputTail(t *testing.T) {
 	dir := t.TempDir()
-	body := "launcher: fork/exec: operation not permitted token ghp_" + strings.Repeat("b", 36)
+	body := "launcher: fork/exec: operation not permitted token ghp_" + "R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a"
 	if err := os.WriteFile(filepath.Join(dir, "stderr.log"), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}

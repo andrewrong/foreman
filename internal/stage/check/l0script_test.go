@@ -180,18 +180,18 @@ func TestL0ScriptWithoutCommandsPasses(t *testing.T) {
 // does not clear it (the scan is per commit), the gate holds the result to it,
 // and rewriting the commit passes.
 func TestL0ScriptRunsPrivacyGate(t *testing.T) {
-	digest := strings.Repeat("9f86d081", 8) // built at run time: the gate would refuse this file otherwise
-	repo, git := scriptRepo(t, map[string]string{"a.txt": "a"}, map[string]string{"rules.txt": "put_v3: " + digest + "\n"})
+	digest := strings.Join([]string{"gh", "p_", "R7kQ2mX9vL4tP8wZ", "3bN6cD1fG5hJ0sA2", "yU9a"}, "") // built at run time: the gate would refuse this file otherwise
+	repo, git := scriptRepo(t, map[string]string{"a.txt": "a"}, map[string]string{"rules.txt": "token: " + digest + "\n"})
 	out, code, runDir := runScript(t, repo, ScriptRequest{Privacy: true})
 	if code != 1 {
 		t.Fatalf("exit = %d, want 1\n%s", code, out)
 	}
-	for _, w := range []string{"FAILED (exit 1) privguard", "rules.txt@", "long-hex", "Every commit is scanned on its own"} {
+	for _, w := range []string{"FAILED (exit 1) privguard", "rules.txt@", "github-pat", "Every commit is scanned on its own"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("output lacks %q:\n%s", w, out)
 		}
 	}
-	if strings.Contains(out, digest[:32]) {
+	if strings.Contains(out, digest[:16]) {
 		t.Errorf("output holds the matched value:\n%s", out)
 	}
 	if p, _ := L0Gate(context.Background(), runDir, ""); p == "" {

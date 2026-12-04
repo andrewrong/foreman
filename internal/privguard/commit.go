@@ -43,7 +43,7 @@ func (sc *Scanner) CheckCommit(c Commit) []Finding {
 
 // ownTrailer is the "Step-Head: <sha>" line foreman writes into every squash
 // commit (workspace/integrate); a full object id there is not a secret and
-// would otherwise match the long-hex rule on every commit.
+// would otherwise be flagged as a value on every commit.
 var ownTrailer = regexp.MustCompile(`^Step-Head: [0-9a-f]{40}$`)
 
 // blankOwnTrailers empties foreman's own trailer lines, keeping line numbers.

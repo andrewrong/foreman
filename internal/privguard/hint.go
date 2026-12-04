@@ -19,7 +19,7 @@ const allowNote = " If the line really is a rule definition or a placeholder, an
 func kindHints() map[string]string {
 	return map[string]string{
 		// P1
-		"token":           "a known secret shape (API token, access key, JWT, bot token, bearer value). Remove it; secrets are read from outside the repository at run time. No marker can exempt it.",
+		"own-secret":      "a value foreman itself holds (a configured token or key). Remove it from the change; secrets are read from outside the repository at run time. No marker can exempt it.",
 		"private-key":     "a private key header. Remove the key from the change; keys never belong in the repository. No marker can exempt it.",
 		"url-credentials": "a URL with a user and password in it. Remove the credentials from the URL and read them from outside the repository. No marker can exempt it.",
 		// P2
@@ -28,8 +28,6 @@ func kindHints() map[string]string {
 		"ipv4":            "an IPv4 address other than loopback. Use loopback, a placeholder name, or a configuration value." + allowNote,
 		"host-port":       "a host name followed by a port. Use a placeholder name or build the address at run time in the test." + allowNote,
 		"chat-id":         "a chat id shape (a minus sign, 100, then nine or more digits). Use a short fake id or inject the id at run time." + allowNote,
-		"long-hex":        "32 or more consecutive hex characters (digest, key, long id). In fixtures, manifests and golden snapshots shorten the value (for example to 8-16 characters), replace it with an obviously fake one that uses at most three distinct characters, or compute it at run time instead of writing it down; do not commit generated data that contains real digests. A value under a sha256 key (64 hex) or a sha1 key (40 hex), in key: value form, is a content checksum and is not matched; md5, sha512 and generic keys such as hash or digest are still matched." + allowNote,
-		"long-base64":     "a run of 40 or more base64 characters with mixed case and digits (looks like a random secret). Shorten or replace it in fixtures, or generate it at run time; values labelled as digests (sha256 and similar) are not matched by this kind." + allowNote,
 		"owner-literal":   "a value from the owner's private terms list (a user, host or account name). Replace it with a neutral placeholder." + allowNote,
 		"project-pattern": "a project-declared private shape (business account or similar). Replace it with a neutral placeholder." + allowNote,
 		// P3
@@ -52,6 +50,16 @@ func Hint(kind string) string {
 	}
 	if rest, ok := strings.CutPrefix(kind, "name-"); ok {
 		return hints[rest]
+	}
+	if kind == genericKind {
+		return "a random-looking value after a key, secret, token or password name (advisory only: it does not refuse the push). If it is a credential, remove it and read it from outside the repository at run time."
+	}
+	if gl, err := loadGitleaks(); err == nil {
+		for _, r := range gl.blocking {
+			if r.id == kind {
+				return "a known credential format (" + kind + "). Remove it; secrets are read from outside the repository at run time. No marker can exempt it."
+			}
+		}
 	}
 	return ""
 }

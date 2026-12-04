@@ -14,7 +14,7 @@ func pem() string {
 }
 
 func ghToken() string {
-	return j("gh", "p_", strings.Repeat("a1B2", 9))
+	return j("gh", "p_", "R7kQ2mX9vL4tP8wZ", "3bN6cD1fG5hJ0sA2", "yU9a")
 }
 
 func ip() string {
@@ -65,12 +65,10 @@ func TestPrivguardTextRules(t *testing.T) {
 		{"ipv4", "host " + ip(), "ipv4"},
 		{"ipv4-port", "dial " + ip() + ":8080", "ipv4"},
 		{"host-port", "dial " + j("db.corp.", "io:5432"), "host-port"},
-		{"token", "key=" + ghToken(), "token"},
+		{"token", "key=" + ghToken(), "github-pat"},
 		{"private-key", pem(), "private-key"},
 		{"url-credentials", j("https://bot:", "s3cr3tvalue@host.invalid/x"), "url-credentials"},
 		{"chat-id", "chat " + j("-100", "1234567890"), "chat-id"},
-		{"hex", "digest " + strings.Repeat("9f3a", 10), "long-hex"},
-		{"base64", "secret " + j("Zm9vYmFy", "QmF6UXV4", "MTIzNDU2", "Nzg5MGFi", "Y2RlZmdo", "aWprbG1u"), "long-base64"},
 	}
 	for _, c := range cases {
 		if got := Scan("x.md", []byte(c.line)); !has(got, c.kind) {
@@ -132,14 +130,14 @@ func TestPrivguardNoDirExemption(t *testing.T) {
 	}
 	// A marker never exempts a secret.
 	line := ghToken() + " privguard:allow rule-definition"
-	if got := sc.Scan("x.md", []byte(line)); !has(got, "token") {
+	if got := sc.Scan("x.md", []byte(line)); !has(got, "github-pat") {
 		t.Fatalf("marker exempted a secret: %v", got)
 	}
 }
 
 func TestPrivguardNoPathExemption(t *testing.T) {
-	other := j("gh", "s_", strings.Repeat("Z9y8", 9))
-	cfg := Config{Fingerprints: []string{"token:" + Fingerprint(ghToken())}}
+	other := j("gh", "p_", "Q3wE7rT1yU5iO9pA", "2sD6fG0hJ4kL8zXc", "V1bN")
+	cfg := Config{Fingerprints: []string{"github-pat:" + Fingerprint(ghToken())}}
 	sc, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -149,7 +147,7 @@ func TestPrivguardNoPathExemption(t *testing.T) {
 		if got := sc.Scan(name, []byte("k "+ghToken())); len(got) != 0 {
 			t.Errorf("%s: fingerprinted secret still reported: %v", name, got)
 		}
-		if got := sc.Scan(name, []byte("k "+other)); !has(got, "token") {
+		if got := sc.Scan(name, []byte("k "+other)); !has(got, "github-pat") {
 			t.Errorf("%s: a different secret was exempted: %v", name, got)
 		}
 		// The fingerprint is for the token rule only.
@@ -221,7 +219,7 @@ func TestPrivguardRedact(t *testing.T) {
 			t.Errorf("redacted text still holds %q:\n%s", leak, out)
 		}
 	}
-	for _, keep := range []string{"user@users.noreply.github.com stays", "file util.go:42 stays", "[redacted:abs-path]", "[redacted:email]", "[redacted:token]", "[redacted:ipv4]"} {
+	for _, keep := range []string{"user@users.noreply.github.com stays", "file util.go:42 stays", "[redacted:abs-path]", "[redacted:email]", "[redacted:github-pat]", "[redacted:ipv4]"} {
 		if !strings.Contains(out, keep) {
 			t.Errorf("redacted text lacks %q:\n%s", keep, out)
 		}

@@ -90,7 +90,7 @@ func TestSilentSessionIsEnded(t *testing.T) {
 	log := filepath.Join(dir, "stdout.log")
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
 	pids := &livePids{}
-	secret := "sk-" + strings.Repeat("ab", 16) // built at run time: a literal would trip the repository scan
+	secret := "gh" + "p_" + "R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a" // built at run time: a literal would trip the repository scan
 	act := model.Activity{Last: "assistant tool_use Bash: go test ./... --key=" + secret}
 	reads := 0
 	s := &Scheduler{d: Deps{DB: workDB(t, clk), Clock: clk, Procs: pids, Watch: RunWatch{SilentAfter: 15 * time.Minute, BashGrace: 5 * time.Minute,
