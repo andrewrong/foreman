@@ -81,6 +81,8 @@ var keyTable = []keyRow{
 	{"tracked_branch", "projects/<p>.toml", "string", "unset", "D-124", ""},
 	{"l0_full_on", "projects/<p>.toml", "string_list", "unset", "D-100", ""},
 	{"coder.context_files", "projects/<p>.toml", "string_list", "unset", "D-224", ""},
+	{"draft.wiring_modules", "projects/<p>.toml", "string_list", "unset", "D-305", ""},
+	{"draft.input_modules", "projects/<p>.toml", "string_list", "unset", "D-305", ""},
 	{"pr.body_append", "projects/<p>.toml", "string", "unset", "D-101", ""},
 	{"pr.body_must_match", "projects/<p>.toml", "string_list", "unset", "D-100", ""},
 	{"pr.body_check", "projects/<p>.toml", "string_list", "unset", "D-165", ""},

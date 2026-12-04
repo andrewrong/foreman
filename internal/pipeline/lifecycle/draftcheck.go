@@ -24,15 +24,63 @@ func (dr *Drafts) CheckDraft(ctx context.Context, raw []byte) []string {
 // No-Red trailer, the reviewer decides). The heuristic prefers silence:
 // either every touches entry is a test file, or the title or goal names the
 // tests-only intent and every change item is about tests.
-func DraftWarnings(raw []byte) []string {
+//
+// Wiring (D-305) is the project's [draft] rule: a draft whose current names an
+// input module (a page or compute package) but no production wiring module
+// builds an input nothing reads. A zero Wiring turns that rule off.
+func DraftWarnings(raw []byte, wiring Wiring) []string {
 	d, err := validate.DecodeDraft(raw)
 	if err != nil {
 		return nil
 	}
-	if !testsOnlyDraft(d) {
-		return nil
+	var out []string
+	if testsOnlyDraft(d) {
+		out = append(out, "this requirement only adds tests for behavior that already exists, so the coder cannot show a failing test first: red-green will not be proven, the coder is expected to explain it in a No-Red trailer, and the reviewer decides whether that is acceptable. Prefer rewriting it around new behavior")
 	}
-	return []string{"this requirement only adds tests for behavior that already exists, so the coder cannot show a failing test first: red-green will not be proven, the coder is expected to explain it in a No-Red trailer, and the reviewer decides whether that is acceptable. Prefer rewriting it around new behavior"}
+	if w := wiring.missing(d); w != "" {
+		out = append(out, w)
+	}
+	return out
+}
+
+// Wiring is the project's [draft] config (D-305): module path prefixes of the
+// production wiring and of the input packages that need wiring to take effect.
+type Wiring struct {
+	Modules []string
+	Inputs  []string
+}
+
+// missing is the warning when current has an input module and no wiring one.
+func (w Wiring) missing(d model.Draft) string {
+	if len(w.Modules) == 0 || len(w.Inputs) == 0 {
+		return ""
+	}
+	input := ""
+	for _, r := range d.Spec.Current {
+		if underAny(r.Module, w.Modules) {
+			return ""
+		}
+		if input == "" && underAny(r.Module, w.Inputs) {
+			input = r.Module
+		}
+	}
+	if input == "" {
+		return ""
+	}
+	return fmt.Sprintf("spec.current has %s but no production wiring module (%s): a new input there changes nothing in production until it is wired. Include the wiring module in current, name the wiring file in change, and add an outcome item that tests the wiring", input, strings.Join(w.Modules, ", "))
+}
+
+// underAny is whether the module is one of the prefixes or below one (whole
+// path segments).
+func underAny(module string, prefixes []string) bool {
+	m := strings.Trim(module, "/")
+	for _, p := range prefixes {
+		p = strings.Trim(p, "/")
+		if m == p || strings.HasPrefix(m, p+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 func testsOnlyDraft(d model.Draft) bool {
