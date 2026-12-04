@@ -93,13 +93,15 @@ type MergeSpec struct {
 // MergeResult is the outcome of SquashMergeBack.
 type MergeResult struct {
 	SHA           string // requirement branch tip after the call
-	AlreadyMerged bool   // a commit with this Step-Id trailer already existed
+	AlreadyMerged bool   // a commit with this Step-Id and this session head already existed
 	Empty         bool   // the step introduced nothing; branch unchanged
 }
 
 // SquashMergeBack squashes the step's commits into one commit, rebases it onto
 // the requirement branch and fast-forwards the branch (state-machine S42
-// note). It is idempotent on the Step-Id trailer.
+// note). It is idempotent on the Step-Id and Step-Head trailers together: the
+// same step at the same session head is a no-op, a newer head of the same
+// step (a repair round after the review) is merged as a further commit (D-293).
 //
 // The squash starts where the session branch was when an earlier step of the
 // requirement was merged back: that step's session head is recorded in a
@@ -131,17 +133,21 @@ func (d *Dir) SquashMergeBack(ctx context.Context, s MergeSpec) (MergeResult, er
 	if err != nil {
 		return MergeResult{}, err
 	}
-	pat := "^Step-Id: " + regexp.QuoteMeta(s.StepID) + "$"
-	if prev, err := d.r.Line(ctx, d.Path, "log", "-n1", "--format=%H", "-E", "--grep="+pat, reqRef); err != nil {
+	stepHead, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", s.StepRef+"^{commit}")
+	if err != nil {
+		return MergeResult{}, err
+	}
+	// Already merged means this step at this session head: a Step-Id alone is
+	// not enough, a repair round after the review (same step id, newer head)
+	// must still reach the branch (D-293).
+	idPat := "^Step-Id: " + regexp.QuoteMeta(s.StepID) + "$"
+	if prev, err := d.r.Line(ctx, d.Path, "log", "-n1", "--format=%H", "-E", "--all-match",
+		"--grep="+idPat, "--grep=^Step-Head: "+stepHead+"$", reqRef); err != nil {
 		return MergeResult{}, err
 	} else if prev != "" {
 		return MergeResult{SHA: tip, AlreadyMerged: true}, nil
 	}
 	mb, err := d.stepBase(ctx, reqRef, s.StepRef)
-	if err != nil {
-		return MergeResult{}, err
-	}
-	stepHead, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", s.StepRef+"^{commit}")
 	if err != nil {
 		return MergeResult{}, err
 	}

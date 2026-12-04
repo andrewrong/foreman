@@ -100,6 +100,54 @@ func TestSquashMergeBack(t *testing.T) {
 	}
 }
 
+// test:squash-merge-back-repair-head: a step merged back and then given a
+// repair commit (same Step-Id, newer session head) merges the repair; the same
+// head merged again is still a no-op (D-293).
+func TestSquashMergeBackRepairHead(t *testing.T) {
+	w := newWorld(t, "main")
+	base := w.sess.Branch
+	ref := StepRefPrefix + "steps/s1"
+
+	w.commitOnBranch("step/s1", base, map[string]string{"one.txt": "1\n"}, "s1 work")
+	w.fetchStep("step/s1", "s1")
+	first, err := w.merge("s1", ref)
+	if err != nil || first.AlreadyMerged || first.Empty {
+		t.Fatalf("first merge = %+v, %v", first, err)
+	}
+
+	// The repair lands on the same session branch after the review passed.
+	w.commitOnBranch("step/s1", "step/s1", map[string]string{"fix.txt": "fixed\n"}, "ci repair")
+	repairHead := w.fetchStep("step/s1", "s1")
+	second, err := w.merge("s1", ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.AlreadyMerged || second.Empty || second.SHA == first.SHA {
+		t.Fatalf("repair merge = %+v, want a new commit after %s", second, first.SHA)
+	}
+	if got := w.integLine("rev-parse", "refs/heads/"+base); got != second.SHA {
+		t.Fatalf("branch tip %s, want %s", got, second.SHA)
+	}
+	if p := w.integLine("rev-parse", second.SHA+"^"); p != first.SHA {
+		t.Fatalf("repair parent = %s, want first merge %s", p, first.SHA)
+	}
+	if got := w.integLine("show", second.SHA+":fix.txt"); got != "fixed" {
+		t.Fatalf("fix.txt = %q", got)
+	}
+	if msg := w.integLine("log", "-1", "--format=%B", second.SHA); !strings.Contains(msg, "Step-Head: "+repairHead) || !strings.Contains(msg, "Step-Id: s1") {
+		t.Fatalf("repair message lacks trailers: %q", msg)
+	}
+
+	// The same head again changes nothing.
+	again, err := w.merge("s1", ref)
+	if err != nil || !again.AlreadyMerged || again.SHA != second.SHA {
+		t.Fatalf("repeat merge = %+v, %v", again, err)
+	}
+	if n := w.integLine("rev-list", "--count", first.SHA+".."+again.SHA); n != "1" {
+		t.Fatalf("commits after first merge = %s, want 1", n)
+	}
+}
+
 func TestSquashMergeBackRejectsBadNames(t *testing.T) {
 	w := newWorld(t, "main")
 	ctx := context.Background()
