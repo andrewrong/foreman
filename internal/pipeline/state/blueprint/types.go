@@ -109,6 +109,7 @@ type Machine struct {
 	Active       string             `json:"active_session,omitempty"`
 	PostHandoff  bool               `json:"post_handoff,omitempty"`
 	HandoffHead  string             `json:"handoff_head,omitempty"`
+	HandoffFrom  string             `json:"handoff_from,omitempty"` // state the requirement was in when handed off (D-291)
 	ApprovedSHA  string             `json:"guardrail_approved_sha,omitempty"`
 	ReviewedSHA  string             `json:"last_reviewed_sha,omitempty"`
 	Waivers      []Waiver           `json:"waivers,omitempty"`

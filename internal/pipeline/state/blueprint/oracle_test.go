@@ -172,6 +172,11 @@ func applyGuard(m *Machine, ev *Event, dim, v string) {
 		}
 	case "plan":
 		m.Plan = v
+	case "from":
+		m.HandoffFrom = Checking
+		if v == "coding" {
+			m.HandoffFrom = Coding
+		}
 	case "reminded":
 		if v == "yes" {
 			m.Counters["hold_reminders"] = 1

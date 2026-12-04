@@ -122,6 +122,8 @@ func guardValue(dim string, m Machine, ev Event) string {
 		return pick(ev.Head != "" && ev.Head != m.HandoffHead, "moved", "unchanged")
 	case "plan":
 		return pick(m.Plan == "pending", "pending", "done")
+	case "from": // D-291: a hand-off from coding never produced an accepted result
+		return pick(m.HandoffFrom == Coding, "coding", "other")
 	case "reminded":
 		return pick(m.Counters["hold_reminders"] >= 1, "yes", "no")
 	}
@@ -397,6 +399,7 @@ func enter(n *Machine, old Machine, to string, ev Event) {
 		n.NextSession = ""
 		if old.State != HandedOff {
 			n.HandoffHead = ev.Head
+			n.HandoffFrom = old.State
 		}
 		n.Pending = nil
 	case Dropped:

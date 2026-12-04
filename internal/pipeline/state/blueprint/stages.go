@@ -73,9 +73,12 @@ func exceptionRows() []Row {
 		// D-289: a coder that declares a foreman defect or a spec conflict cannot be helped by another
 		// session, and "unexpected" is bpexec's answer to any event of a finished run the table has no row
 		// for: both end the run and hand off, never leave the run open.
-		r("B33", "coding", "foreman_defect", nil, HandedOff, "notify_handoff"),
-		r("B34", "coding", "spec_conflict", nil, HandedOff, "notify_handoff"),
-		r("B35", "coding checking reviewing ci_wait merging", "unexpected", nil, HandedOff, "notify_handoff"),
+		// D-291: the coder-stage rows also keep the session's words as a check finding, the brief of the
+		// coder that the owner's continue starts (B102).
+		r("B33", "coding", "foreman_defect", nil, HandedOff, "add_findings:check", "notify_handoff"),
+		r("B34", "coding", "spec_conflict", nil, HandedOff, "add_findings:check", "notify_handoff"),
+		r("B35", "checking reviewing ci_wait merging", "unexpected", nil, HandedOff, "notify_handoff"),
+		r("B36", "coding", "unexpected", nil, HandedOff, "add_findings:check", "notify_handoff"),
 		r("B54", "reviewing", "bad_result", G{"counter": "below", "cost": "ok"}, Reviewing, "inc:bad_result", "create_run:reviewer"),
 		r("B58", "reviewing", "bad_result", G{"counter": "below", "cost": "over"}, HoldCost, "req_hold:owner:cost", "set:resume_stage=reviewing", "create_owner_ask"),
 		r("B55", "reviewing", "bad_result", G{"counter": "at_cap"}, HoldReview, "req_hold:owner:review", "create_owner_ask"),
@@ -109,8 +112,11 @@ func exceptionRows() []Row {
 		r("B95", holds+" "+hs, "deadline_passed", G{"reminded": "no"}, "same", "remind_owner", "inc:hold_reminders"),
 		r("B96", holds+" "+hs, "deadline_passed", G{"reminded": "yes"}, "same"),
 		r("B08", hs, "owner_continue", G{"plan": "pending"}, Queued, "set:plan=done", "set:next_session=initial", "release_hold"),
-		r("B97", hs, "owner_continue", G{"plan": "done", "branch": "moved"}, Checking, "set:repair_rounds=cap", "set:post_handoff=true", "start_check", "release_hold"),
-		r("B101", hs, "owner_continue", G{"plan": "done", "branch": "unchanged"}, Queued, "set:repair_rounds=retry", "set:next_session=repair", "release_hold"),
+		r("B97", hs, "owner_continue", G{"plan": "done", "from": "other", "branch": "moved"}, Checking, "set:repair_rounds=cap", "set:post_handoff=true", "start_check", "release_hold"),
+		r("B101", hs, "owner_continue", G{"plan": "done", "from": "other", "branch": "unchanged"}, Queued, "set:repair_rounds=retry", "set:next_session=repair", "release_hold"),
+		// D-291: a hand-off from coding means the coder never produced an accepted result: continue starts
+		// a coder again (same session, the stop reason in its brief), whatever the branch head says.
+		r("B102", hs, "owner_continue", G{"plan": "done", "from": "coding"}, Queued, "set:next_session=continue", "release_hold"),
 		r("B99", allLive, "owner_drop", nil, Dropped, "kill_run", "drop_requirement", "release_session_repo"),
 	}
 }

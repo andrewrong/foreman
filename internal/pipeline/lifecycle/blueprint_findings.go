@@ -25,6 +25,11 @@ const maxFindingProblem = 300
 // kind=check finding, redacted (C-09). Older open check findings are closed
 // first, so the brief shows only the latest failure.
 func addCheckFinding(ctx context.Context, tx *sql.Tx, reqID string, ev blueprint.Event) error {
+	switch ev.Name {
+	case "foreman_defect", "spec_conflict", "unexpected": // a coder-stage hand-off (D-291): the session stopped, no check ran
+		return addFailureFinding(ctx, tx, reqID, BlueprintScope(reqID), "the previous coder session stopped without an accepted result",
+			"the stop reason is resolved and the acceptance list passes", ev)
+	}
 	return addFailureFinding(ctx, tx, reqID, BlueprintScope(reqID), "check failed", "the failing checks pass", ev)
 }
 
