@@ -57,8 +57,10 @@ func checkLongFinding(t *testing.T, prefix string) {
 // config untouched, or a base that does not resolve either, it stays an error
 // (needs_action for ErrToolchain) that keeps the error text.
 func TestCheckToolchainErrorOwnChange(t *testing.T) {
+	t.Parallel()
 	for _, sentinel := range []error{launch.ErrToolchain, launch.ErrMiseEnv} {
 		t.Run("own edit "+sentinel.Error(), func(t *testing.T) {
+			t.Parallel()
 			w := newWorld(t)
 			w.env.Toolchain = badToolchain{sentinel}
 			w.commit(map[string]string{"sum.go": sumGo("a + b"), "mise.toml": "[tools]\nbad = \"1\"\n"})
@@ -77,12 +79,14 @@ func TestCheckToolchainErrorOwnChange(t *testing.T) {
 		})
 	}
 	t.Run("long multibyte error stays valid UTF-8", func(t *testing.T) {
+		t.Parallel()
 		// The prefixes shift the 1500-byte cut over every offset of a 3-byte rune.
 		for _, prefix := range []string{"", "x", "xx"} {
 			checkLongFinding(t, prefix)
 		}
 	})
 	t.Run("config untouched", func(t *testing.T) {
+		t.Parallel()
 		w := newWorldSeeded(t, nil, map[string]string{"mise.toml": "[tools]\nbad = \"1\"\n"})
 		w.env.Toolchain = badToolchain{launch.ErrToolchain}
 		w.commit(map[string]string{"sum.go": sumGo("a + b")})
@@ -92,6 +96,7 @@ func TestCheckToolchainErrorOwnChange(t *testing.T) {
 		}
 	})
 	t.Run("base broken too", func(t *testing.T) {
+		t.Parallel()
 		w := newWorldSeeded(t, nil, map[string]string{"mise.toml": "[tools]\nbad = \"1\"\n"})
 		w.env.Toolchain = badToolchain{launch.ErrToolchain}
 		w.commit(map[string]string{"sum.go": sumGo("a + b"), "mise.toml": "[tools]\nbad = \"2\"\n"})

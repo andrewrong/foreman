@@ -1,8 +1,3 @@
-//go:build !race
-
-// The whole-tree scan is too slow under the race detector; CI runs it without
-// -race in the lint job (.github/workflows/test.yml).
-
 package privguard
 
 import (
@@ -84,8 +79,8 @@ func TestPrivguard(t *testing.T) {
 	if len(files) == 0 {
 		t.Fatal("git ls-files returned nothing")
 	}
-	// The files are scanned by one worker per CPU: matching every tracked
-	// file in one goroutine is slow.
+	// The files are scanned by one worker per CPU: CI runs this under -race,
+	// where matching every tracked file in one goroutine takes minutes.
 	type result struct {
 		findings []Finding
 		err      error

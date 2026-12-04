@@ -48,6 +48,7 @@ type HealthRequest struct {
 // that cannot be started, is an unhealthy verdict; an error means the check
 // could not be made at all and says nothing about the project.
 func RunHealth(ctx context.Context, env Env, r HealthRequest) (Health, error) {
+	env = env.withScanner()
 	var failed []string
 	var failing []PkgFailure
 	ev, err := runL0(ctx, env, l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: r.Head, Base: r.Head, Commands: r.Commands,

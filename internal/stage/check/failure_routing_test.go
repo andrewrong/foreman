@@ -81,7 +81,10 @@ func TestFailureRouting(t *testing.T) {
 		{"a log without test names keeps the old flow", routingALogWithoutTestNamesKeepsTheOldFlow},
 		{"health verdict names the failing tests and is not environment", routingHealthVerdictNamesTheFailingTestsAndIsNotEnvironment},
 	} {
-		t.Run(sc.name, sc.run)
+		t.Run(sc.name, func(t *testing.T) {
+			t.Parallel() // each scenario builds its own world in its own temp directory
+			sc.run(t)
+		})
 	}
 }
 

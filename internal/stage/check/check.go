@@ -66,6 +66,9 @@ type Env struct {
 	L0Timeout time.Duration
 	Clock     clock.Clock
 
+	// scanner redacts the logs of one Run; built once per entry point (withScanner).
+	scanner *privguard.Scanner
+
 	goList func(ctx context.Context, dir string, out, errOut io.Writer) (launch.Exit, error)
 }
 
@@ -105,10 +108,11 @@ type Request struct {
 // It returns check_pass, or check_fail with the failing tests and the log
 // tail, or infra when a command cannot be started or is killed.
 func Run(ctx context.Context, env Env, r Request) (model.Event, error) {
+	env = env.withScanner()
 	ev, err := run(ctx, env, r)
 	if errors.Is(err, launch.ErrToolchain) { // D-151: only the owner can install or declare the tool
 		// The error text rides in the reason: it becomes the hold ask and the log, and nothing else keeps it (D-183).
-		err = model.NeedsAction("沙箱里缺少项目声明的工具链或 mise 配置不可用；请安装或在 mise.toml 里声明，foremand 不会自己安装。错误文本："+boundedErr(err), err)
+		err = model.NeedsAction("沙箱里缺少项目声明的工具链或 mise 配置不可用；请安装或在 mise.toml 里声明，foremand 不会自己安装。错误文本："+boundedErr(env, err), err)
 	}
 	return ev, err
 }
@@ -302,7 +306,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		if r.RunDir == "" {
 			return
 		}
-		_ = os.WriteFile(filepath.Join(r.RunDir, L0LogFile), []byte(privguard.Redact(log.String())), 0o600)
+		_ = os.WriteFile(filepath.Join(r.RunDir, L0LogFile), []byte(env.redact(log.String())), 0o600)
 	}()
 	var steps []l0Step
 	if len(r.Profiles) > 0 {
@@ -332,7 +336,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		stop()
 		switch {
 		case timedOut: // D-195: the launcher killed the process group when cctx ended
-			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(privguard.Redact(log.String())),
+			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(env.redact(log.String())),
 				Detail: fmt.Sprintf("L0 command %q timed out after %s (l0_budget.timeout)", shown[0], env.L0Timeout)}, nil
 		case err != nil:
 			return model.Event{Name: model.EventInfra, Head: head, Detail: fmt.Sprintf("L0 command %q: %v", shown[0], err)}, nil
@@ -341,16 +345,16 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		case r.Nice && (exit.Code == 126 || exit.Code == 127):
 			// nice(1) could not exec the command (not found, not executable): the
 			// environment, not the change; without nice this is a start error.
-			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(privguard.Redact(log.String())),
+			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(env.redact(log.String())),
 				Detail: fmt.Sprintf("L0 command %q cannot be started (exit %d)", shown[0], exit.Code)}, nil
 		case exit.Code != 0 && st.prepare:
 			// Installing from the warmed store failed: the environment, not the change.
-			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(privguard.Redact(log.String())),
+			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(env.redact(log.String())),
 				Detail: fmt.Sprintf("L0 prepare %q failed in %s (dependency cache not warm?)", shown[0], st.dir)}, nil
 		case exit.Code != 0:
 			// The log comes from a session-controlled build: redact it before
 			// anything is taken from it (C-09).
-			ev, excused := failedCommand(ctx, r, shown, privguard.Redact(log.String()))
+			ev, excused := failedCommand(ctx, r, shown, env.redact(log.String()))
 			if !excused {
 				return ev, nil
 			}
@@ -448,4 +452,25 @@ func forbidden(ctx context.Context, env Env, head string) (model.Event, bool, er
 		LogTail: "forbidden-paths: the diff touches " + strings.Join(hits, ", ") +
 			"\nThese paths cannot be changed by foreman (no workflows permission). Revert the change and " +
 			"write a discovery describing it for the owner."}, true, nil
+}
+
+// withScanner returns env with its privacy scanner built, once per Run: a
+// Scanner decodes the embedded rule set on construction and is read-only
+// afterwards, so every redaction of the Run's logs shares it.
+func (e Env) withScanner() Env {
+	if e.scanner == nil {
+		if s, err := privguard.New(privguard.Config{}); err == nil {
+			e.scanner = s
+		}
+	}
+	return e
+}
+
+// redact masks secrets in text with the Run's scanner (C-09); an Env that
+// never went through an entry point falls back to privguard.Redact.
+func (e Env) redact(text string) string {
+	if e.scanner == nil {
+		return privguard.Redact(text)
+	}
+	return e.scanner.Redact(text)
 }

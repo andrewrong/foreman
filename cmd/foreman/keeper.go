@@ -153,7 +153,6 @@ func RunKeeper(ctx context.Context, home string, stdout, stderr io.Writer) int {
 		}}
 	if self := all[deploy.SelfName]; self != nil {
 		k.SelfBin = filepath.Join(self.Dir, "current", "bin", "foreman")
-		k.ConfigCheck = deploy.ConfigCheckBin(home) // D-307
 	}
 	if err := k.Run(ctx); err != nil {
 		fmt.Fprintln(stderr, "foreman keeper:", err)
