@@ -141,6 +141,9 @@ func (w *world) commitMsg(msg string, files map[string]string) {
 	w.t.Helper()
 	ctx := context.Background()
 	for name, body := range files {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(w.sess.Dir, name)), 0o700); err != nil {
+			w.t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(w.sess.Dir, name), []byte(body), 0o600); err != nil {
 			w.t.Fatal(err)
 		}

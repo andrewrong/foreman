@@ -320,6 +320,9 @@ func judgeTestCommit(ctx context.Context, env Env, r Request, base string, tc te
 			return "", "", nil, nil
 		}
 		out := lastCommandOutput(res.LogTail)
+		if missingProdCode(out, testPaths(tc.c)) { // the package under test does not exist yet: the right red
+			return "", "", nil, nil
+		}
 		if !isTestRun(failed) && !testOutput.MatchString(out) && !pytestBroken.MatchString(out) && !pytestNoPytest.MatchString(out) {
 			return fmt.Sprintf("%s adds %s but its L0 command `%s` failed, which is not a test failure (lint, build or another check): %s. Fix that in the commit; the red check of this commit could not be judged",
 				at, names, commandText(failed), failureLocations(out)), res.LogTail, nil, nil
@@ -328,6 +331,16 @@ func judgeTestCommit(ctx context.Context, env Env, r Request, base string, tc te
 			at, names), res.LogTail, nil, nil
 	}
 	return "", "", &res, nil // infra: the environment, not the history
+}
+
+func testPaths(c integrate.Commit) []string {
+	var ps []string
+	for _, f := range c.Files {
+		if IsTestFile(f.Path) {
+			ps = append(ps, f.Path)
+		}
+	}
+	return ps
 }
 
 // isTestRun says whether the failed L0 command is a test runner.
