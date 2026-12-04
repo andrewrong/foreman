@@ -56,7 +56,7 @@ func TestDeployDrainOverHttp(t *testing.T) {
 		}
 		return nil
 	}
-	res := one(t, r.dep.Deploy(context.Background(), []*services.Service{s}, "", false))
+	res := one(t, r.deploy(context.Background(), []*services.Service{s}, "", false))
 	if res.Result != ResultOK || res.To != v2 {
 		t.Fatalf("deploy: %+v", res)
 	}
@@ -148,7 +148,7 @@ func TestDeploySwitchesAtDrainDeadline(t *testing.T) {
 		r.clk.Advance(d)
 		return nil
 	}
-	res := one(t, r.dep.Deploy(context.Background(), []*services.Service{s}, "", false))
+	res := one(t, r.deploy(context.Background(), []*services.Service{s}, "", false))
 	if res.Result != ResultOK || res.To != v2 || CurrentSHA(s) != v2 {
 		t.Fatalf("result %+v current %s, want the new version %s", res, CurrentSHA(s), v2)
 	}

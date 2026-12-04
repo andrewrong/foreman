@@ -1854,3 +1854,9 @@ decisions:
     enforced_by: "test:blueprint-continue-from-coding-resumes-coder；test:blueprint-continue-from-coding-keeps-cost-cap；test:blueprint-continue-after-coder-handoff-runs-coder"
     status: active
     # end D-291
+  - id: D-292
+    date: 2026-12-04
+    statement: "（dev 会话定，任务 297；只在文本里引用 D-140、D-161、D-255（F8：它们本身是 amends 条目）；事因：optdesk 合并 89f96689、f105861b 迟迟没部署：foreman 自己的 Deploy/Restart 在 finalWait 里持有 Deployer.mu 并在一个 Poll 内循环等服务排空，等待期间 retryPending 与 Sup.Reconcile 都不运行，其它服务排队的部署被卡住）D-292 把 foreman 自身的切换改为跨 Tick 状态机，排空协议、DrainMax 超时与强制切换（D-255）、重启语义（D-161）不变：① 发出 drain 并检查一次，没就绪则把任务停在 Deployer.parked（Result=draining，不写 deploy.jsonl，不清 pending），Deploy/Restart 立即返回；② 每个 Poll 在读 inbox 之前调用 Advance：不持锁等待地检查各停放任务的 GET /drain，就绪（或服务已不在）则切换、健康检查、resume、记账、清 pending 并通知，超过 DrainMax 则通知“强制切换”后切换，服务丢了 drain 则重发；③ 停放期间 retryPending、Sup.Reconcile、其它服务的部署照常运行；④ 同一服务已有停放任务时，手动 Deploy 与 Restart 被拒绝（skipped，提示仍在等服务排空）；⑤ 重启任务的结果不经 Advance 返回，以免 after() 丢掉 foreman 的自动 pending。⑥ 未覆盖：真实 foremand 与线上 keeper 的长时间排空；f105861b 的真实 CI 状态与线上 keeper 二进制是否含 D-214 未核实（路径过滤的 none 判定已由 D-214 的 cigate 覆盖，本决定不改）。"
+    enforced_by: "test:keeper-retries-pending-while-self-drains"
+    status: active
+    # end D-292

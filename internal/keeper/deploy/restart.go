@@ -13,13 +13,23 @@ import (
 // network or the remote does not. A restart that does not settle goes back to
 // the previous good version when there is one. It is always the owner's own
 // command: no cooldown and no hourly cap, like a manual deploy.
-func (d *Deployer) Restart(ctx context.Context, s *services.Service) Result {
+func (d *Deployer) Restart(ctx context.Context, s *services.Service) (out Result) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	start := d.Clock.Now()
 	cur := CurrentSHA(s)
 	res := Result{Service: s.Name, From: cur, To: cur, Result: ResultFailed}
-	defer func() { record(s, res, start, d.Clock.Now()) }()
+	if d.parked[s.Name] != nil { // a switch already waits for this service's drain (D-292)
+		d.notify("服务 %s 的重启没有开始：上一次部署或重启仍在等服务排空", s.Name)
+		res.Result, res.Detail = ResultSkipped, "上一次部署或重启仍在等服务排空"
+		return res
+	}
+	parked := false // Advance records, notifies and clears it when the restart is done
+	defer func() {
+		if !parked {
+			record(s, out, start, d.Clock.Now())
+		}
+	}()
 	fail := func(format string, a ...any) Result {
 		d.notify("服务 "+s.Name+" 重启失败（未重启）："+format, a...)
 		return res
@@ -33,18 +43,37 @@ func (d *Deployer) Restart(ctx context.Context, s *services.Service) Result {
 		return fail("没有已部署的版本；先执行 foreman deploy %s", s.Name)
 	}
 	d.busyWhat = "重启 " + short(cur)
-	defer delete(d.busyWaits, s.Name)
-	defer clearManualWait(s)
+	defer func() {
+		if !parked {
+			delete(d.busyWaits, s.Name)
+			clearManualWait(s)
+		}
+	}()
 	drained := false
 	defer func() {
 		if drained {
 			d.resume(ctx, s)
 		}
 	}()
-	if err := d.finalWait(ctx, s, &drained, true); err != nil {
+	job, err := d.finalWait(ctx, s, &drained, true)
+	if err != nil {
 		res.Detail = err.Error()
 		return fail("%v", err)
 	}
+	if job != nil { // draining but not ready: the restart goes on in a later poll (D-292)
+		drained, parked, job.restart = false, true, true
+		at := res
+		job.finish = func(ctx context.Context) Result {
+			defer d.resume(ctx, s)
+			return d.restartNow(ctx, s, at, cur)
+		}
+		return d.park(job)
+	}
+	return d.restartNow(ctx, s, res, cur)
+}
+
+// restartNow stops s, starts it on cur and settles; res is the outcome so far.
+func (d *Deployer) restartNow(ctx context.Context, s *services.Service, res Result, cur string) Result {
 	grace := d.stopGrace(s)
 	d.Sup.Stop(s.Name, grace)
 	why := d.startAndSettle(ctx, s)

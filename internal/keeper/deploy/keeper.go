@@ -149,6 +149,7 @@ func (k *Keeper) Poll(ctx context.Context) error {
 	if k.Out != nil {
 		k.Out.Flush(ctx)
 	}
+	k.after(ctx, k.Dep.Advance(ctx), m) // switches that waited for a drain (D-292)
 	if err := k.drain(ctx, m, all); err != nil {
 		return err
 	}

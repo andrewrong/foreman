@@ -317,6 +317,7 @@ tests:
 - {"name":"test:keeper-migration-failure-stops-restarts","covers":["D-171"]}
 - {"name":"test:keeper-prunes-releases","covers":["D-136"]}
 - {"name":"test:keeper-resumes-drained-on-start","covers":["D-140"]}
+- {"name":"test:keeper-retries-pending-while-self-drains","covers":["D-292"]}
 - {"name":"test:keeper-self-declared-over-http","covers":["D-140"]}
 - {"name":"test:keeper-share-build-needs-same-build","covers":["D-171"]}
 - {"name":"test:keeper-shares-build","covers":["D-136"]}

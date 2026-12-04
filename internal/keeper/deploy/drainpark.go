@@ -1,0 +1,92 @@
+package deploy
+
+import (
+	"context"
+	"errors"
+	"sort"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/keeper/services"
+)
+
+// ResultDraining is what Deploy and Restart return for a switch that waits for
+// its service to drain (D-292). It is not written to deploy.jsonl: the record
+// follows when the switch has happened.
+const ResultDraining = "draining"
+
+// drainJob is a switch whose service is draining but not ready yet. It lives
+// across keeper polls: Advance asks the service again each poll and runs
+// finish once it may be replaced. Nothing waits inside the keeper loop, so
+// pending retries and supervision go on meanwhile.
+type drainJob struct {
+	s        *services.Service
+	manual   bool
+	restart  bool
+	what     string    // the owner's command, for status
+	start    time.Time // when the deploy or restart began, for its record
+	deadline time.Time // DrainMax after the drain was sent
+	// finish does the switch (or restart), resumes the service and returns the
+	// outcome. It runs under mu.
+	finish func(ctx context.Context) Result
+}
+
+// park keeps job until Advance finds its service ready.
+func (d *Deployer) park(job *drainJob) Result {
+	if d.parked == nil {
+		d.parked = map[string]*drainJob{}
+	}
+	d.parked[job.s.Name] = job
+	return Result{Service: job.s.Name, Result: ResultDraining}
+}
+
+// Draining reports whether a switch of the named service waits for a drain.
+func (d *Deployer) Draining(name string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.parked[name] != nil
+}
+
+// Advance asks each draining service again and finishes the switches whose
+// service is ready (or whose deadline has passed). It returns the results of
+// the deploys it finished; a restart is recorded and notified but leaves the
+// keeper's pending deploys alone.
+func (d *Deployer) Advance(ctx context.Context) []Result {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	names := make([]string, 0, len(d.parked))
+	for n := range d.parked {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var out []Result
+	for _, n := range names {
+		job := d.parked[n]
+		d.busyWhat = job.what
+		if ctx.Err() != nil || !d.drainReady(ctx, job) {
+			continue
+		}
+		delete(d.parked, n)
+		r := job.finish(ctx)
+		record(job.s, r, job.start, d.Clock.Now())
+		delete(d.busyWaits, n)
+		clearPending(job.s) // the wait is over now
+		if !job.restart {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// afterDrain is the tail of a deploy once its service may be replaced:
+// migration, then the switch.
+func (d *Deployer) afterDrain(ctx context.Context, s *services.Service, res Result, sha string, manual bool) Result {
+	if err := d.beforeSwitch(ctx, s, res.From, sha); err != nil {
+		res.Detail = err.Error()
+		d.notify("服务 %s 部署失败（未切换）：%s", s.Name, res.Detail)
+		// The owner's deploy that the migration stopped is asked again, not forgotten.
+		var me *migrationError
+		res.Hold = manual && errors.As(err, &me)
+		return res
+	}
+	return d.switchTo(ctx, s, res, sha)
+}
