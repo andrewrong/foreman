@@ -357,3 +357,26 @@ func shortTmpRoot() string {
 	}
 	return root
 }
+
+// OwnSecrets are the secret values foreman holds in memory: the privacy
+// gates and owner-text checks match them exactly and refuse or mask them
+// whatever their shape (D-287). Empty values are left out; nothing prints them.
+func (c Config) OwnSecrets() []string {
+	var out []string
+	for _, v := range []string{c.GitHubToken, c.ModelToken} {
+		if v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// advisoryLogf is the Warn of a privacy gate: advisory findings go to the log
+// only (D-287).
+func advisoryLogf(cfg Config) func(string) {
+	return func(text string) {
+		if cfg.Logf != nil {
+			cfg.Logf("%s", text)
+		}
+	}
+}

@@ -359,6 +359,8 @@ type Check struct {
 	Ident        wsgit.Identity                   // identity of the session repo a merge-back refreshes (S41f)
 	TermsPath    string                           // the owner's terms list, for the privacy scan (D-131 1)
 	ProjectTerms string                           // the project's own list, added to termsPath (D-127 2)
+	OwnSecrets   []string                         // values foreman holds; a diff that adds one is refused (D-287)
+	Warn         func(string)                     // receives advisory privacy findings (D-287)
 }
 
 func (c Check) Env() stagecheck.Env {
@@ -375,7 +377,7 @@ func (c Check) Run(ctx context.Context, job sched.CheckJob) (model.Event, error)
 }
 
 func (c Check) runEnv() stagecheck.Env {
-	return stagecheck.Env{Integ: c.Integ, Mirror: c.Mirror, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock, Gate: privguard.PushGate{TermsPath: c.TermsPath, ProjectTermsPath: c.ProjectTerms}, Routing: c.Routing}
+	return stagecheck.Env{Integ: c.Integ, Mirror: c.Mirror, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock, Gate: privguard.PushGate{TermsPath: c.TermsPath, ProjectTermsPath: c.ProjectTerms, OwnSecrets: c.OwnSecrets, Warn: c.Warn}, Routing: c.Routing}
 }
 
 func (c Check) l0Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {

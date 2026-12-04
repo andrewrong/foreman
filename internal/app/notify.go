@@ -31,8 +31,8 @@ type notifyRun struct {
 // ownerTextChecker is the check for every outbound Telegram message: only
 // the owner reads them, so only secrets are stopped (D-132); paths and account
 // names stay visible.
-func ownerTextChecker(string) privguard.Checker {
-	return privguard.SecretsChecker{}
+func ownerTextChecker(_ string, own ...string) privguard.Checker {
+	return privguard.SecretsChecker{OwnSecrets: own}
 }
 
 // sendText is a plain-string notice (digest, resource alerts) made Checked on
@@ -82,7 +82,7 @@ func (a *App) SetupNotify(cfg Config) (*notifyRun, recover.Check, error) {
 		return nil, recover.Check{}, err
 	}
 	store := ask.Store{DB: a.Stores.Work, Clock: cfg.Clock}
-	check := ownerTextChecker(cfg.Home)
+	check := ownerTextChecker(cfg.Home, append(cfg.OwnSecrets(), tok.Reveal())...)
 	tg, err := telegram.New(telegram.Config{
 		Token: tok.Reveal(), ChatID: nc.ChatID, OffsetFile: TelegramOffsetFile(cfg.Home),
 		Answerer: ask.Answerer{Store: store, Deliver: a.ownerAnswer, Fallback: deploy.AskBook{Dir: deploy.AskBookDir(cfg.Home)}.Tap}, Logf: cfg.Logf,

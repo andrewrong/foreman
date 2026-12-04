@@ -53,9 +53,9 @@ func scrubPathErr(err error) error {
 type LineRedactor struct{ sc *Scanner }
 
 // NewLineRedactor compiles the default P2 rules plus terms (matched
-// case-insensitively as whole words).
-func NewLineRedactor(terms []string) (*LineRedactor, error) {
-	sc, err := New(Config{Literals: terms})
+// case-insensitively as whole words) and the exact own secrets, if any.
+func NewLineRedactor(terms []string, own ...string) (*LineRedactor, error) {
+	sc, err := New(Config{Literals: terms, OwnSecrets: own})
 	if err != nil {
 		return nil, err
 	}

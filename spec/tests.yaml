@@ -31,6 +31,7 @@ tests:
 - {"name":"test:answer-command-raise-reaches-state","covers":["D-281"]}
 - {"name":"test:answer-command-refuses-bad-input","covers":["D-281"]}
 - {"name":"test:api-error-session-rerun-once","covers":["D-141"]}
+- {"name":"test:app-own-secrets-reach-privacy-checks","covers":["D-287"]}
 - {"name":"test:ask-counts-single-source","covers":["D-012","D-071","entities:entities"]}
 - {"name":"test:ask-format-validation","covers":["D-012"]}
 - {"name":"test:ask-remind-config-default","covers":["D-265"]}
@@ -437,8 +438,14 @@ tests:
 - {"name":"test:privguard-checksum-key-limits","covers":["D-160"]}
 - {"name":"test:privguard-checksum-key-passes","covers":["D-160"]}
 - {"name":"test:privguard-commit-metadata","covers":["privguard:P4"]}
+- {"name":"test:privguard-embedded-rules-load","covers":["D-287"]}
+- {"name":"test:privguard-generic-key-advisory-only","covers":["D-287"]}
+- {"name":"test:privguard-known-formats-blocked-and-redacted","covers":["D-287"]}
 - {"name":"test:privguard-no-dir-exemption","covers":["privguard:P2"]}
 - {"name":"test:privguard-no-path-exemption","covers":["privguard:P1"]}
+- {"name":"test:privguard-not-secrets-left-alone","covers":["D-287"]}
+- {"name":"test:privguard-own-secret-blocks-push","covers":["D-287"]}
+- {"name":"test:privguard-own-secret-exact-match","covers":["D-287"]}
 - {"name":"test:privguard-refusal-explains-rules","covers":["D-160"]}
 - {"name":"test:profile-selected-by-extension","covers":["D-020","D-135"]}
 - {"name":"test:project-health-gates-code","covers":["D-104"]}
@@ -682,6 +689,9 @@ not_in_code:
 - test:merge-conflict-coder-solves-and-merges
 - test:merge-conflict-coder-without-commit-escalates
 - test:nightly-flaky-rerun
+- test:privguard-checksum-does-not-hide-other-match
+- test:privguard-checksum-key-limits
+- test:privguard-checksum-key-passes
 - test:quota-scarce-lets-only-p0-p1-start
 - test:req-after-dropped-prereq-asks-once
 - test:req-after-prereq-inherits-waiter-priority

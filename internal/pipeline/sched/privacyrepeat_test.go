@@ -60,16 +60,16 @@ func TestPrivacyRepeatRestatedToCoder(t *testing.T) {
 		return b.LastFailure.Repeats
 	}
 	head := "step refused by privguard: remove it\n"
-	addFinding("open", head+"fixtures/m.json@aaaa1111:4: long-hex [P2]")
+	addFinding("open", head+"fixtures/m.json@aaaa1111:4: email [P2]")
 	if got := repeats(); len(got) != 0 {
 		t.Fatalf("first refusal restated: %q", got)
 	}
-	addFinding("closed", head+"other.json@bbbb2222:1: long-hex [P2]")
+	addFinding("closed", head+"other.json@bbbb2222:1: email [P2]")
 	if got := repeats(); len(got) != 0 {
 		t.Fatalf("another file restated: %q", got)
 	}
 	// The newest finding (the one the coder sees) repeats the first one's file.
-	addFinding("open", head+"fixtures/m.json@cccc3333:9: long-hex [P2]\n- long-hex [P2] matches text")
+	addFinding("open", head+"fixtures/m.json@cccc3333:9: email [P2]\n- email [P2] matches text")
 	err := e.s.d.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE findings SET status = 'closed' WHERE id = 'F1'`)
 		return err
@@ -79,7 +79,7 @@ func TestPrivacyRepeatRestatedToCoder(t *testing.T) {
 	}
 	got := repeats()
 	if len(got) != 1 || !strings.Contains(got[0], "fixtures/m.json:9") || !strings.Contains(got[0], "already refused 1 earlier") ||
-		!strings.Contains(got[0], "32 or more consecutive hex characters") {
+		!strings.Contains(got[0], "an email address that is not a noreply") {
 		t.Fatalf("restatement = %q", got)
 	}
 }

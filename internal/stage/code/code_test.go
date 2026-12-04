@@ -196,7 +196,7 @@ func TestAccessRequestIsBadResultWithResourceAndReason(t *testing.T) {
 
 func TestUnknownStatusKeepsStatusAndSummary(t *testing.T) {
 	w := newWorld(t, "scripted")
-	token := "ghp" + "_abcdefghijklmnopqrstuvwxyz0123456789"
+	token := "gh" + "p_" + "R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a"
 	body := `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"needs_human",` +
 		`"note":"the fixture dir is read-only, token ` + token + ` is needed"}`
 	ev, err := Run(context.Background(), w.env, w.request(resultOf(body)...))

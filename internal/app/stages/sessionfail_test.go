@@ -74,7 +74,7 @@ func (failingAdapter) ParseStream(io.Reader) iter.Seq[api.Event] {
 // failure; the claude checks the scheduler uses before it counts an infra
 // failure (quota pause, single rerun) see the same output.
 func TestRealSessionFailuresAreClassified(t *testing.T) {
-	token := "ghp_" + strings.Repeat("c", 36)
+	token := "gh" + "p_" + "R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a"
 	cases := []struct {
 		name, stream, out string
 		wantEvent         string

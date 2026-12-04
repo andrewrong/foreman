@@ -27,11 +27,11 @@ func retryWorld(t *testing.T) (a *app.App, contexts map[string]string, step func
 // retryWorldFull is retryWorld that also returns the scenario clock and the
 // configuration the app was composed with.
 func retryWorldFull(t *testing.T) (a *app.App, contexts map[string]string, step func(until string, max int), clk *clock.Fake, cfg app.Config) {
-	digest := strings.Repeat("9f86d081", 8) // built at run time: the gate would refuse the file otherwise
+	digest := "gh" + "p_" + "R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a" // built at run time: the gate would refuse the file otherwise
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{
 		"sum.go": SumGo, "sum_test.go": SumTst,
-		"rules.txt": "put_v3: " + digest + "\n",
+		"rules.txt": "token: " + digest + "\n",
 	}))
 	// Repair round 1 changes something else and leaves the digest: same signature, hand-off.
 	same := CoderCommits("tidy", map[string]string{"notes.txt": "tidy\n"})

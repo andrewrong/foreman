@@ -353,7 +353,7 @@ func TestTrackingOnlyReqDoneFromTrailer(t *testing.T) {
 // everything else (account names, terms, addresses) stays visible.
 func TestDigestRedactsOnlySecrets(t *testing.T) {
 	r := newDigestRig(t, "# owner terms\nacct-alpha\n")
-	token := "gh" + "p_" + strings.Repeat("a1B2", 9) // built at run time: privguard scans tracked files
+	token := "gh" + "p_" + "R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a" // built at run time: privguard scans tracked files
 	r.req("R-demo-2")
 	r.step("R-demo-2", model.StepBuild, model.StateRunning, model.StageCode)
 	r.req("R-demo-6", func(q *model.Requirement) { q.Spec.Title = "rebalance acct-alpha holdings" })

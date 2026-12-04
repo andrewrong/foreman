@@ -38,8 +38,7 @@ func (r *Refusal) Report(what string) string {
 	}
 	if len(r.Findings) > 0 {
 		lines = append(lines, "Every commit is scanned on its own: a later commit that deletes or edits the value does not clear a hit in an earlier commit. "+
-			"Rewrite the offending commit (amend or squash, then force-push the foreman branch), or change the value itself "+
-			"(a digest whose key name ends with _sha256, 64 hex, or _sha1, 40 hex, is not matched).")
+			"Rewrite the offending commit (amend or squash, then force-push the foreman branch), or change the value itself.")
 	}
 	return strings.Join(lines, "\n")
 }
@@ -61,6 +60,12 @@ type PushGate struct {
 	// the coder's own pre-submit run (D-242) must not read the owner's private
 	// terms; the check stage runs the full gate.
 	BuiltinOnly bool
+	// OwnSecrets are values foreman holds; a commit that adds one is refused
+	// (D-287). Never printed.
+	OwnSecrets []string
+	// Warn receives the advisory findings as one text (no values); nil drops
+	// them. They never refuse the push.
+	Warn func(string)
 }
 
 // Check scans base..head in dir. It returns *Refusal when something matched
@@ -77,7 +82,7 @@ func (g PushGate) Check(ctx context.Context, dir, base, head string) error {
 			return err
 		}
 	}
-	sc, err := New(Config{Literals: terms, AllowReasons: allowReasonsAt(ctx, dir, base)})
+	sc, err := New(Config{Literals: terms, AllowReasons: allowReasonsAt(ctx, dir, base), OwnSecrets: g.OwnSecrets})
 	if err != nil {
 		return err
 	}
@@ -89,13 +94,17 @@ func (g PushGate) Check(ctx context.Context, dir, base, head string) error {
 	if err != nil {
 		return err
 	}
-	var out []Finding
+	var out, advice []Finding
 	for _, id := range strings.Fields(string(ids)) {
-		fs, err := sc.scanCommit(ctx, dir, id, known)
+		fs, adv, err := sc.scanCommit(ctx, dir, id, known)
 		if err != nil {
 			return err
 		}
 		out = append(out, fs...)
+		advice = append(advice, adv...)
+	}
+	if g.Warn != nil && len(advice) > 0 {
+		g.Warn(AdviceText(advice))
 	}
 	meta, err := sc.CheckRange(ctx, dir, base+".."+head)
 	if err != nil {
@@ -109,14 +118,14 @@ func (g PushGate) Check(ctx context.Context, dir, base, head string) error {
 
 // scanCommit applies the text rules to the lines commit id adds and P3 to the
 // files it adds or changes. Findings are named path@<short id>.
-func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, known map[string]bool) ([]Finding, error) {
+func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, known map[string]bool) ([]Finding, []Finding, error) {
 	short := id
 	if len(short) > 8 {
 		short = short[:8]
 	}
 	names, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "diff", "--name-only", "-z", "--diff-filter=AM", "--no-renames", id+"^", id, "--")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// P3 first: a file refused as too large or binary is not read line by line
 	// (it is refused anyway, and a huge line is slow to match).
@@ -128,7 +137,7 @@ func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, known map[str
 		}
 		blob, err := gitOut(ctx, dir, "cat-file", "blob", id+":"+name)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, f := range checkFileKnown(name, blob, known) {
 			if f.Kind == "too-large" || f.Kind == "binary" {
@@ -140,14 +149,21 @@ func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, known map[str
 	}
 	added, err := addedLines(ctx, dir, id+"^", id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	var advice []Finding
 	for _, a := range added {
-		if !skip[a.file] {
-			out = append(out, sc.scanLine(a.file+"@"+short, a.line, a.text)...)
+		if skip[a.file] {
+			continue
+		}
+		at := a.file + "@" + short
+		out = append(out, sc.scanLine(at, a.line, a.text)...)
+		for _, adv := range sc.Advise(at, a.text) {
+			adv.Line = a.line
+			advice = append(advice, adv)
 		}
 	}
-	return out, nil
+	return out, advice, nil
 }
 
 // typesAt returns the file extensions (lower case, with the dot) and the base
@@ -241,4 +257,18 @@ func gitOut(ctx context.Context, dir string, args ...string) ([]byte, error) {
 		return nil, fmt.Errorf("privguard: git failed: %v: %s", err, strings.TrimSpace(stderr.String()))
 	}
 	return out, nil
+}
+
+// AdviceText is the text of advisory findings: one "file:line: kind" line
+// each and a short note. It holds no matched text.
+func AdviceText(advice []Finding) string {
+	lines := []string{"privguard advisory (not blocking): a random-looking value follows a key/secret/token/password name; if it is a credential, remove it"}
+	seen := map[string]bool{}
+	for _, f := range advice {
+		if l := f.String(); !seen[l] {
+			seen[l] = true
+			lines = append(lines, l)
+		}
+	}
+	return strings.Join(lines, "\n")
 }

@@ -48,6 +48,8 @@ type TermsChecker struct {
 	Path string
 	// ProjectPath is the project's own list, added to Path's terms; empty: none.
 	ProjectPath string
+	// OwnSecrets are values foreman holds; a line holding one is replaced.
+	OwnSecrets []string
 }
 
 // Check implements Checker.
@@ -56,7 +58,7 @@ func (t TermsChecker) Check(text string) (Checked, int, error) {
 	if err != nil {
 		return Checked{}, 0, err
 	}
-	r, err := NewLineRedactor(terms)
+	r, err := NewLineRedactor(terms, t.OwnSecrets...)
 	if err != nil {
 		return Checked{}, 0, err
 	}
@@ -67,11 +69,11 @@ func (t TermsChecker) Check(text string) (Checked, int, error) {
 // foreman status; D-132): a line holding a secret (token, private key, URL
 // credentials) is replaced; paths, account names and the terms list are not
 // checked, because the owner needs to see them.
-type SecretsChecker struct{}
+type SecretsChecker struct{ OwnSecrets []string }
 
 // Check implements Checker.
-func (SecretsChecker) Check(text string) (Checked, int, error) {
-	sc, err := New(Config{SecretsOnly: true})
+func (c SecretsChecker) Check(text string) (Checked, int, error) {
+	sc, err := New(Config{SecretsOnly: true, OwnSecrets: c.OwnSecrets})
 	if err != nil {
 		return Checked{}, 0, err
 	}

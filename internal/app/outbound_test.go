@@ -32,7 +32,7 @@ var (
 // terms check, is TestForgeWritesAreCheckedText in internal/forge/ops.
 func TestOutboundTextRequiresChecked(t *testing.T) {
 	ctx := context.Background()
-	term := "gh" + "p_" + strings.Repeat("a1B2", 9) // a token-shaped secret, built at run time
+	term := "gh" + "p_" + "R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a" // a token-shaped secret, built at run time
 	home := t.TempDir()
 	userHome := "/" + "Us" + "ers/" + "someone/proj"
 

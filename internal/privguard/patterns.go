@@ -1,7 +1,6 @@
 package privguard
 
 import (
-	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -23,12 +22,9 @@ func builtinRules() []rule {
 	pemBegin := join(`-----BEG`, `IN [A-Z ]*PRIV`, `ATE KEY-----`)
 
 	return []rule{
-		// P1: secrets by known prefix. The inline marker never exempts these.
-		{rule: RuleSecrets, kind: "token", secret: true, re: regexp.MustCompile(
-			`\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bsk-[A-Za-z0-9_-]{20,}` +
-				`|\bAKIA[0-9A-Z]{16}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}|\bAIza[0-9A-Za-z_-]{35}` +
-				`|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}` +
-				`|\b\d{8,10}:[A-Za-z0-9_-]{35}\b|\bBearer [A-Za-z0-9._~+/-]{20,}`)},
+		// P1: known credential formats are the gitleaks rules (gitleaks.go,
+		// D-287); here only the shapes they do not cover on one line. The
+		// inline marker never exempts these.
 		{rule: RuleSecrets, kind: "private-key", secret: true, re: regexp.MustCompile(pemBegin)},
 		{rule: RuleSecrets, kind: "url-credentials", secret: true, re: regexp.MustCompile(
 			`://[^/\s:@]+:([^/\s@]+)@`)},
@@ -43,9 +39,6 @@ func builtinRules() []rule {
 			`(?:^|[^\w.-])((?:localhost|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}):\d{2,5})\b`),
 			keep: notFileLine},
 		{rule: RuleIdentity, kind: "chat-id", re: regexp.MustCompile(`(?:^|[^\w])(-100\d{9,})\b`)},
-		{rule: RuleIdentity, kind: "long-hex", re: regexp.MustCompile(`\b[0-9A-Fa-f]{32,}\b`), keep: keepLongHex},
-		{rule: RuleIdentity, kind: "long-base64", re: regexp.MustCompile(
-			`(?:^|[^A-Za-z0-9+/_=-])([A-Za-z0-9+/_-]{40,}={0,2})`), keep: looksRandom},
 	}
 }
 
@@ -110,85 +103,4 @@ func notFileLine(line string, s, e int) bool {
 	host, _, _ := strings.Cut(line[s:e], ":")
 	i := strings.LastIndexByte(host, '.')
 	return i < 0 || !fileExts()[strings.ToLower(host[i+1:])]
-}
-
-func notRepeated(line string, s, e int) bool {
-	seen := map[byte]bool{}
-	for i := s; i < e; i++ {
-		seen[line[i]|0x20] = true
-	}
-	return len(seen) > 3
-}
-
-// looksRandom accepts a long run of base64 characters that has upper, lower
-// and digit characters, is not just hex, and has high entropy. Digest labels
-// (h1:, sha256:) mark content hashes, which are not secrets.
-func looksRandom(line string, s, e int) bool {
-	tok := line[s:e]
-	for _, p := range []string{"h1:", "sha256:", "sha256-", "sha512-", "sha1:"} {
-		if strings.HasSuffix(line[:s], p) {
-			return false
-		}
-	}
-	var lower, upper, digit bool
-	digits := 0
-	for _, c := range tok {
-		switch {
-		case c >= 'a' && c <= 'z':
-			lower = true
-		case c >= 'A' && c <= 'Z':
-			upper = true
-		case c >= '0' && c <= '9':
-			digit = true
-			digits++
-		}
-	}
-	if !(lower && upper && digit) || strings.Count(tok, "/") > 3 {
-		return false
-	}
-	// Identifiers (long camel-case test names) have few digits; random text
-	// has many.
-	if digits < 3 {
-		return false
-	}
-	return entropy(tok) >= 4.2 && !isIdentifier(tok)
-}
-
-// identWord is one word of an identifier: a capitalised or lower-case word, or
-// an upper-case acronym, of at least two letters, optionally followed by
-// digits (a trailing number such as Stage2), then an optional separator.
-var identWord = regexp.MustCompile(`(?:[A-Z][a-z]+|[a-z]{2,}|[A-Z]{2,})[0-9]*[_-]?`)
-
-// isIdentifier reports whether tok is made entirely of real-looking words
-// (camel-case or snake-case names such as long Go test functions) rather than
-// random characters. It needs at least six words, at least four of every five
-// with three or more letters; random base62 text essentially never splits
-// like that, and '/' or '+' never occur in identifiers.
-func isIdentifier(tok string) bool {
-	words := identWord.FindAllString(tok, -1)
-	if len(words) < 6 || strings.Join(words, "") != tok {
-		return false
-	}
-	long := 0
-	for _, w := range words {
-		if len(strings.TrimRight(w, "0123456789_-")) >= 3 {
-			long++
-		}
-	}
-	return long*5 >= len(words)*4
-}
-
-func entropy(s string) float64 {
-	freq := map[rune]float64{}
-	n := 0.0
-	for _, c := range s {
-		freq[c]++
-		n++
-	}
-	h := 0.0
-	for _, f := range freq {
-		p := f / n
-		h -= p * math.Log2(p)
-	}
-	return h
 }
