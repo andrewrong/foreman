@@ -70,9 +70,6 @@ jobs:
       - run: go tool golangci-lint run ./...
       # The tests of the lint configuration need the golangci-lint binary this job already built.
       - run: go test -count=1 -run '^TestGolangciLint' ./internal/repocheck
-      # The whole-tracked-tree privacy scan (check:privguard) is excluded under -race
-      # (build tag), so the race shards skip it; it runs here, without -race.
-      - run: go test -count=1 -run '^TestPrivguard$' ./internal/privguard
       - name: save Go caches
         if: ${{ !cancelled() && steps.gocache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4

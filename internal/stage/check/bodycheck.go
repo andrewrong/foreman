@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 )
@@ -48,6 +47,7 @@ const (
 // means the command could not be run at all (checkout, sandbox, no such
 // program) or was killed, which is the environment and not the body.
 func RunBodyCheck(ctx context.Context, env Env, c BodyCheck) (BodyCheckResult, error) {
+	env = env.withScanner()
 	if len(c.Argv) == 0 || c.Argv[0] == "" {
 		return BodyCheckResult{}, fmt.Errorf("body check: empty command")
 	}
@@ -77,8 +77,8 @@ func RunBodyCheck(ctx context.Context, env Env, c BodyCheck) (BodyCheckResult, e
 	case exit.Signaled:
 		return BodyCheckResult{}, fmt.Errorf("body check %q was killed", c.Argv[0])
 	}
-	text := cutTail(logTail(privguard.Redact(st.Combined())), bodyCheckOutputBytes)
-	so := privguard.Redact(st.StdoutOnly())
+	text := cutTail(logTail(env.redact(st.Combined())), bodyCheckOutputBytes)
+	so := env.redact(st.StdoutOnly())
 	if len(so) > bodyDeriveStdoutBytes {
 		so = so[:bodyDeriveStdoutBytes]
 	}

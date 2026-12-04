@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 )
 
@@ -106,7 +105,7 @@ func rerunOnBase(ctx context.Context, env Env, r Request, base string, fails []P
 	case exit.Code == 0:
 		return nil, true
 	}
-	out := privguard.Redact(log.String())
+	out := env.redact(log.String())
 	if EnvSignature(out) != "" {
 		return nil, false
 	}

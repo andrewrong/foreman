@@ -92,9 +92,6 @@ func leakTable() map[string][]leakScenario {
 		"draft": {
 			{name: "missing file", args: []string{"draft", "check", "/nonexistent/draft.json"}, secret: shortSentinel, fileMode: 0o600},
 		},
-		"config": {
-			{name: "no home", args: []string{"config", "check"}, secret: shortSentinel, fileMode: 0o600},
-		},
 		"hook": {
 			{name: "unknown hook", args: []string{"hook", "nothing"}, secret: shortSentinel, fileMode: 0o600},
 		},

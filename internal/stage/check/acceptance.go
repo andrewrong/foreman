@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -42,7 +41,7 @@ func runAcceptance(ctx context.Context, env Env, j l0Job, items []AcceptanceItem
 					ev.FailingTests = []string{"acceptance-" + it.ID}
 					ev.LogTail = logTail(fmt.Sprintf("acceptance %s failed: %s\nexit 0, but %s\n"+
 						"A -run pattern that matches no test passes vacuously.\n%s",
-						it.ID, it.Command, noMatch("-run "+strings.Join(miss, ", "), miss), privguard.Redact(log)))
+						it.ID, it.Command, noMatch("-run "+strings.Join(miss, ", "), miss), env.redact(log)))
 					return ev, nil
 				}
 				note = append(note, it.ID+" pass (exit 0)")
