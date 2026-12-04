@@ -1872,3 +1872,10 @@ decisions:
     enforced_by: "test:red-green-reports-lint-failure-as-lint；test:red-green-lists-all-violations；test:red-green-allows-uncovered-item；test:red-green-plain-test-may-be-green；test:red-green-green-covers-test-says-how-to-fix；test:red-green-uncovered-items；test:red-green-requires-covers-marker；test:reviewer-context-lists-uncovered-items；test:reviewer-brief-has-uncovered-items；test:workspace-packet-reports-uncovered-items"
     status: active
     # end D-294
+  - id: D-295
+    date: 2026-12-04
+    amends: D-294
+    statement: "（dev 会话定，任务 300；D-282 已被 D-288 修订，F8 不允许再挂 amends，故只在文本里引用；事因：R-optdesk-98 的红绿门禁逐提交按“该提交当时的 covers 标记”判定，后续提交去掉 covers 或改名都无效，coder 只能改写历史，而 finding 却建议“去掉 covers 标记”；位于 //go:build pg 文件里的 covers 测试在 L0 的 go test 里没被运行，却被报“改前已通过”）D-295 修订 D-294：① 以最终 head 上仍带 covers 标记的测试为准：各历史提交只对这些测试判“先红”，历史里曾带标记而 head 已去掉标记、改名或删除的测试按普通测试处理；“需求至少一个 covers 测试”与 PR 表、reviewer 的未覆盖条目（D-294 ①）也按 head 的标记算。② 测试身份是“包目录加测试名”，不限单个文件：把测试移到新文件或改文件名不算新增。③ covers 测试所在的 Go 文件带 L0 不满足的 build constraint（如 //go:build pg）时，该提交单独报“not run by L0”，说明它从未被看到失败、不能作先红证据，需要真实外部环境的测试只在 CI 跑，应改用不依赖外部环境的 fake 测试带 covers，原 tag 测试去掉标记；此判断是静态的（读 //go:build 行），不另起 L0。④ 未覆盖：非 Go 语言的“测试未被运行”（pytest 的 deselect、jest 的 skip）只在测试失败输出里才看得出，未判断；文件名后缀类约束（_linux.go 等）不判断。"
+    enforced_by: "test:red-green-head-covers-decide；test:red-green-reports-tagged-covers-test-not-run"
+    status: active
+    # end D-295

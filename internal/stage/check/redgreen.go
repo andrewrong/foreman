@@ -3,7 +3,10 @@ package check
 import (
 	"context"
 	"fmt"
+	"go/build/constraint"
+	"path"
 	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -25,75 +28,161 @@ import (
 // CoverItem is one acceptance item of the PR body table.
 type CoverItem struct{ ID, Text string }
 
-// addedTest is a test a commit adds, with the items its covers marker names.
+// addedTest is a test a commit adds. Its identity is package directory plus name,
+// whatever file it sits in (a rename or a move to another file is not new).
 type addedTest struct {
-	Name   string
-	Covers []string
+	Key, Name string
+	Tagged    bool // in a Go file L0 does not build: a build constraint no default tag meets
 }
+
+func testKey(file, name string) string { return path.Dir(file) + "\x00" + name }
 
 // commitTests are the new tests a commit adds to its test files.
 func commitTests(ctx context.Context, integ *integrate.Dir, c integrate.Commit) ([]addedTest, error) {
-	var added []addedTest
+	before := map[string]bool{}
+	type src struct{ path, body string }
+	var now []src
 	for _, f := range c.Files {
-		if f.Deleted || !IsTestFile(f.Path) {
+		if !IsTestFile(f.Path) {
 			continue
 		}
-		now, ok, err := integ.FileAt(ctx, c.SHA, f.Path)
-		if err != nil || !ok {
-			return nil, err
-		}
-		var before map[string]bool
-		if !f.Added {
+		if !f.Added { // the old text of a modified or deleted file: its tests existed before
 			old, _, err := integ.FileAt(ctx, c.SHA+"^", f.Path)
 			if err != nil {
 				return nil, err
 			}
-			before = map[string]bool{}
 			for _, t := range scanTests(f.Path, old) {
-				before[t.Name] = true
+				before[testKey(f.Path, t.Name)] = true
 			}
 		}
-		for _, t := range scanTests(f.Path, now) {
-			if !before[t.Name] {
-				added = append(added, addedTest{t.Name, t.Covers})
+		if f.Deleted {
+			continue
+		}
+		body, ok, err := integ.FileAt(ctx, c.SHA, f.Path)
+		if err != nil || !ok {
+			return nil, err
+		}
+		now = append(now, src{f.Path, body})
+	}
+	var added []addedTest
+	for _, s := range now {
+		for _, t := range scanTests(s.path, s.body) {
+			if k := testKey(s.path, t.Name); !before[k] {
+				added = append(added, addedTest{k, t.Name, taggedOut(s.path, s.body)})
 			}
 		}
 	}
 	return added, nil
 }
 
-// coversTests are the added tests that carry a covers marker, by name.
-func coversTests(all []addedTest) []string {
-	var names []string
-	for _, t := range all {
-		if len(t.Covers) > 0 {
-			names = append(names, t.Name)
-		}
+// taggedOut says whether a Go test file carries a //go:build constraint that the
+// default tags of the L0 run do not meet (for example //go:build pg).
+func taggedOut(file, src string) bool {
+	if path.Ext(file) != ".go" {
+		return false
 	}
-	return names
+	for _, l := range strings.Split(src, "\n") {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "package ") {
+			return false
+		}
+		if !constraint.IsGoBuild(l) {
+			continue
+		}
+		expr, err := constraint.Parse(l)
+		if err != nil {
+			return false
+		}
+		return !expr.Eval(func(tag string) bool {
+			return tag == runtime.GOOS || tag == runtime.GOARCH || tag == "gc" || tag == "cgo" ||
+				strings.HasPrefix(tag, "go1.") || (tag == "unix" && runtime.GOOS != "windows" && runtime.GOOS != "js")
+		})
+	}
+	return false
 }
 
-// addedCovers maps each item to the covers tests the history base..head added,
-// and each such test to the commit that added it first.
-func addedCovers(ctx context.Context, integ *integrate.Dir, base, head string) (by map[string][]string, first map[string]string, err error) {
+// history is base..head read once: the tests each commit adds, the commit that
+// added each first, and the covers markers the tests carry at the head, which
+// decide what the gate asks of the history (D-295).
+type history struct {
+	commits []integrate.Commit
+	added   [][]addedTest
+	first   map[string]string   // test key -> short sha of the commit that added it first
+	covers  map[string][]string // test key -> items its marker names at the head
+}
+
+func loadHistory(ctx context.Context, integ *integrate.Dir, base, head string) (*history, error) {
 	commits, err := integ.CommitsBetween(ctx, base, head)
+	if err != nil {
+		return nil, fmt.Errorf("red-green: commits: %w", err)
+	}
+	h := &history{commits: commits, first: map[string]string{}, covers: map[string][]string{}}
+	files := map[string]bool{}
+	for _, c := range commits {
+		tests, err := commitTests(ctx, integ, c)
+		if err != nil {
+			return nil, fmt.Errorf("red-green: tests of %s: %w", short(c.SHA), err)
+		}
+		h.added = append(h.added, tests)
+		for _, t := range tests {
+			if _, ok := h.first[t.Key]; !ok {
+				h.first[t.Key] = short(c.SHA)
+			}
+		}
+		for _, f := range c.Files {
+			if IsTestFile(f.Path) {
+				files[f.Path] = true
+			}
+		}
+	}
+	for f := range files {
+		body, ok, err := integ.FileAt(ctx, head, f)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		for _, t := range scanTests(f, body) {
+			if len(t.Covers) > 0 {
+				k := testKey(f, t.Name)
+				h.covers[k] = append(h.covers[k], t.Covers...)
+			}
+		}
+	}
+	return h, nil
+}
+
+// coversAdded are the tests of commit i that the head still marks as covering an
+// item, split into those L0 runs and those in a build-tagged file.
+func (h *history) coversAdded(i int) (run, tagged []string) {
+	for _, t := range h.added[i] {
+		switch {
+		case len(h.covers[t.Key]) == 0:
+		case t.Tagged:
+			tagged = append(tagged, t.Name)
+		default:
+			run = append(run, t.Name)
+		}
+	}
+	return run, tagged
+}
+
+func nameOf(key string) string { return key[strings.Index(key, "\x00")+1:] }
+
+// addedCovers maps each item to the covers tests (by the markers at the head) the
+// history base..head added, and each such test name to the commit that added it first.
+func addedCovers(ctx context.Context, integ *integrate.Dir, base, head string) (by map[string][]string, first map[string]string, err error) {
+	h, err := loadHistory(ctx, integ, base, head)
 	if err != nil {
 		return nil, nil, err
 	}
 	by, first = map[string][]string{}, map[string]string{}
-	for _, c := range commits {
-		tests, err := commitTests(ctx, integ, c)
-		if err != nil {
-			return nil, nil, err
-		}
-		for _, t := range tests {
-			if _, ok := first[t.Name]; !ok {
-				first[t.Name] = short(c.SHA)
-			}
-			for _, id := range t.Covers {
-				if !slices.Contains(by[id], t.Name) {
-					by[id] = append(by[id], t.Name)
-				}
+	for k, c := range h.first {
+		first[nameOf(k)] = c
+		for _, id := range h.covers[k] {
+			if !slices.Contains(by[id], nameOf(k)) {
+				by[id] = append(by[id], nameOf(k))
 			}
 		}
 	}
@@ -160,24 +249,21 @@ func redGreen(ctx context.Context, env Env, r Request, head, base string) (ev mo
 }
 
 // scanHistory reads the commits of base..head: it lists the structural violations
-// (a mixed commit, no covers test at all) and returns the commits whose red
-// check still has to be run.
+// (a mixed commit, a covers test L0 does not run, no covers test at all) and
+// returns the commits whose red check still has to be run. Only the tests that
+// still carry a covers marker at the head are judged (D-295).
 func scanHistory(ctx context.Context, env Env, r Request, base, head string) ([]string, []testCommit, error) {
-	commits, err := env.Integ.CommitsBetween(ctx, base, head)
+	h, err := loadHistory(ctx, env.Integ, base, head)
 	if err != nil {
-		return nil, nil, fmt.Errorf("red-green: commits: %w", err)
+		return nil, nil, err
 	}
 	var findings []string
 	var testCommits []testCommit
 	anyCovers := false
-	for _, c := range commits {
-		tests, err := commitTests(ctx, env.Integ, c)
-		if err != nil {
-			return nil, nil, fmt.Errorf("red-green: tests of %s: %w", short(c.SHA), err)
-		}
-		covers := coversTests(tests)
-		anyCovers = anyCovers || len(covers) > 0
-		if c.Squash || len(covers) == 0 { // the program's own squash of a judged round; a commit of plain tests
+	for i, c := range h.commits {
+		covers, tagged := h.coversAdded(i)
+		anyCovers = anyCovers || len(covers)+len(tagged) > 0
+		if c.Squash || len(covers)+len(tagged) == 0 { // the program's own squash of a judged round; a commit of plain tests
 			continue
 		}
 		var other []string
@@ -188,13 +274,19 @@ func scanHistory(ctx context.Context, env Env, r Request, base, head string) ([]
 		}
 		if len(other) > 0 {
 			findings = append(findings, fmt.Sprintf("commit %s (%s) adds tests (%s) together with non-test files (%s): a commit that adds tests may contain test files only, so the test is seen failing before the production code exists. Split it: commit the tests alone first (red), then the production code",
-				short(c.SHA), c.Subject, strings.Join(covers, ", "), strings.Join(other, ", ")))
+				short(c.SHA), c.Subject, strings.Join(append(covers, tagged...), ", "), strings.Join(other, ", ")))
 			continue
 		}
-		testCommits = append(testCommits, testCommit{c, covers})
+		if len(tagged) > 0 {
+			findings = append(findings, fmt.Sprintf("commit %s (%s) adds covers test %s in a file with a build tag: it is not run by L0 (a build tag such as `//go:build pg` is not set), so it was never seen failing and cannot be red evidence. A test that needs a real external environment (a database, a service) runs only in CI. Put the covers marker on a test that needs no external environment, for example one against a fake, and keep the tagged test as an ordinary test",
+				short(c.SHA), c.Subject, strings.Join(tagged, ", ")))
+		}
+		if len(covers) > 0 {
+			testCommits = append(testCommits, testCommit{c, covers})
+		}
 	}
 	if !anyCovers && len(r.RedGreen) > 0 {
-		findings = append(findings, fmt.Sprintf("the history adds no test with a `covers: A<n>` marker (the requirement has %s): the new behaviour needs at least one test that asserts it, committed alone while red, with a marker comment `covers: A<n>` (`// covers: A1` in Go, `# covers: A1` in Python)", strings.Join(r.RedGreen, ", ")))
+		findings = append(findings, fmt.Sprintf("the history adds no test with a `covers: A<n>` marker (the requirement has %s): the new behaviour needs at least one test that asserts it, committed alone while red, with a marker comment `covers: A<n>` (`// covers: A1` in Go, `# covers: A1` in Python); the marker must still be on the test at the final head", strings.Join(r.RedGreen, ", ")))
 	}
 	return findings, testCommits, nil
 }
