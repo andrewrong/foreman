@@ -77,10 +77,15 @@ func (d *Deployer) retryTextBusy(ctx context.Context, run func() ([]byte, error)
 	}
 }
 
+// ErrConfigUnverifiable: the release has no config check subcommand, so it is
+// neither accepted nor rejected (D-307).
+var ErrConfigUnverifiable = errors.New("无法验证现行配置")
+
 // ConfigCheckBin returns the check that bin (a foreman binary) accepts the
 // live config of home: it runs `bin config check` with FOREMAN_HOME (D-307).
 // A non-zero exit refuses with the binary's own reason; exit 2 is usage, so a
-// release that predates the subcommand cannot be verified and is refused too.
+// release that predates the subcommand cannot be verified: the error wraps
+// ErrConfigUnverifiable and callers go ahead as before, telling the owner.
 func ConfigCheckBin(home string) func(ctx context.Context, bin string) error {
 	return func(ctx context.Context, bin string) error {
 		cmd := exec.CommandContext(ctx, bin, "config", "check")
@@ -91,7 +96,7 @@ func ConfigCheckBin(home string) func(ctx context.Context, bin string) error {
 		}
 		var ee *exec.ExitError
 		if errors.As(err, &ee) && ee.ExitCode() == 2 {
-			return fmt.Errorf("无法验证（该版本没有 config check 子命令）：%s", tail(string(out), 200))
+			return fmt.Errorf("%w（该版本没有 config check 子命令）：%s", ErrConfigUnverifiable, tail(string(out), 200))
 		}
 		return fmt.Errorf("config check: %w: %s", err, tail(string(out), 300))
 	}
@@ -104,7 +109,9 @@ func (d *Deployer) refuseRollback(ctx context.Context, s *services.Service, sha 
 	if chk == nil {
 		return ""
 	}
-	if err := chk(ctx, filepath.Join(s.Dir, "releases", sha)); err != nil {
+	if err := chk(ctx, filepath.Join(s.Dir, "releases", sha)); errors.Is(err, ErrConfigUnverifiable) {
+		d.notify("服务 %s：回滚目标 %s 无法验证是否接受现行配置，照常回滚：%v", s.Name, short(sha), err)
+	} else if err != nil {
 		return "版本 " + short(sha) + " 不接受现行配置：" + err.Error()
 	}
 	return ""

@@ -91,7 +91,7 @@ func (d *Deployer) restartNow(ctx context.Context, s *services.Service, res Resu
 	}
 	if refused := d.refuseRollback(ctx, s, prev); refused != "" {
 		res.Detail = why + "；回滚被拒绝：" + refused
-		d.notify("服务 %s 重启后健康检查未通过（%s），回滚被拒绝，没有切回 %s：%s；服务保持停止", s.Name, why, short(prev), refused)
+		d.notify("服务 %s 重启后健康检查未通过（%s），回滚被拒绝，没有切回 %s：%s；停在当前版本，由 supervisor 按退避重试", s.Name, why, short(prev), refused)
 		return res
 	}
 	if err := link(s.Dir, prev); err != nil {

@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -169,7 +170,9 @@ func (k *Keeper) Poll(ctx context.Context) error {
 	k.Sup.Reconcile(ctx, specs)
 	if k.SelfBin != "" && fileID(k.SelfBin) != k.selfID {
 		if k.ConfigCheck != nil {
-			if err := k.ConfigCheck(ctx, k.SelfBin); err != nil {
+			if err := k.ConfigCheck(ctx, k.SelfBin); errors.Is(err, ErrConfigUnverifiable) {
+				k.notify("keeper：新版本的 keeper 无法验证是否接受现行配置，照常切换：%v", err)
+			} else if err != nil {
 				// Executing a release that rejects the live config would end the
 				// keeper, and nothing would restart it (D-307): stay on this one.
 				if id := fileID(k.SelfBin); k.refusedID != id || k.refusedWhy != err.Error() {

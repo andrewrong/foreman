@@ -148,7 +148,7 @@ func TestKeeperReexecRefusedWhenReleaseRejectsConfig(t *testing.T) {
 
 // test:keeper-self-config-check-runs-release-binary (D-307): the self hook
 // runs <release>/bin/foreman config check with FOREMAN_HOME; a non-zero exit
-// and a binary without the subcommand (usage, exit 2) both refuse.
+// refuses; a binary without the subcommand (usage, exit 2) is unverifiable.
 func TestKeeperSelfConfigCheckRunsReleaseBinary(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -176,7 +176,7 @@ func TestKeeperSelfConfigCheckRunsReleaseBinary(t *testing.T) {
 		t.Fatalf("rejecting release accepted or reason lost: %v", err)
 	}
 	writeBin("#!/bin/sh\necho usage >&2\nexit 2\n")
-	if err := chk(context.Background(), rel); err == nil || !strings.Contains(err.Error(), "无法验证") {
-		t.Fatalf("release without the subcommand: %v", err)
+	if err := chk(context.Background(), rel); !errors.Is(err, ErrConfigUnverifiable) {
+		t.Fatalf("release without the subcommand must be unverifiable, not rejecting: %v", err)
 	}
 }
