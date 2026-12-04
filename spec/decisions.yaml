@@ -1783,3 +1783,9 @@ decisions:
     enforced_by: "test:author-context-has-test-command-and-rules；test:blueprint-author-context-has-test-command-and-rules；test:flow-roles-have-models"
     status: active
     # end D-279
+  - id: D-281
+    date: 2026-12-04
+    statement: "（owner 授权的任务 285；事因：H4 hold_cost（B92 owner_raise_cost）只能经 Telegram 按钮回答，foreman continue 对 hold_cost 返回 ErrNotApplicable，foreman cancel 会丢掉已做的工作；Telegram 不可用时无人能抬高费用上限）D-281 在 D-110 ③、D-144 的命令之外新增：开发会话可以在命令行回答任意未回答的询问。① foreman answer <Q-id> <option-id> 经 Unix socket（POST /v1/answer）调用与 Telegram 点击同一个函数 ask.Answerer.Answer（Deliver 为 app.ownerAnswer → Blueprint.OwnerAnswer）：选项校验、状态迁移（含 raise 把 cost_cap 抬高 CostCapUSD）、关闭询问都在该函数里，命令行不另写迁移逻辑；选项 id 不属于该询问、Q-id 不存在、询问已不是 open（重复回答）都报错退出并且不改任何状态。② foreman asks 经 POST /v1/asks 列出所有 open 询问（含 H5、H7 技术暂停），每个一行：Q-id、R-id、H 编号、问题首行、选项 id；没有则输出“没有未回答的询问”；输出为中文。③ 两个命令与 resume、cancel 一样要求 daemon 在运行，只读模式下拒绝。④ 核对：foreman cancel 经 Blueprint.Cancel 在同一事务里把该需求所有 open 询问置为 answered（answer=drop），不会留下 open 的询问；以测试固定，不是新行为。原因：技术交接由开发会话处理，不应依赖 owner 点按钮，也不应为抬高上限而丢弃工作"
+    enforced_by: "test:answer-command-raise-reaches-state；test:answer-command-refuses-bad-input；test:asks-command-lists-open-asks；test:cancel-closes-open-hold-ask"
+    status: active
+    # end D-281

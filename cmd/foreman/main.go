@@ -36,12 +36,12 @@ type command func(args []string, stdout, stderr io.Writer) int
 // leak table test (privguard P5) requires an entry for each name.
 func commands() map[string]command {
 	return map[string]command{"version": runVersion, "daemon": runDaemon, "status": runStatus,
-		"resume": runResume, "continue": runResume, "cancel": runCancel, "resume-all": runResumeAll, "req": runReq, "onboard": runOnboard,
+		"resume": runResume, "continue": runResume, "cancel": runCancel, "answer": runAnswer, "asks": runAsks, "resume-all": runResumeAll, "req": runReq, "onboard": runOnboard,
 		"keeper": runKeeper, "deploy": runDeploy, "restart": runRestart, "stop": runStop, "start": runStart, "result": runResult, "runs": runRuns, "l0": runL0,
 		"verify": runVerify, "hook": runHook, "draft": runDraft}
 }
 
-const usage = "usage: foreman version | daemon | status | resume <req> | continue <req> | cancel <req> | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | keeper | deploy <service> [commit] | restart [service] | stop <service> | start <service> | result check <result.json> | runs waste [--since 24h] | runs time <req> | verify [--full] [--plan] | hook pre-commit | draft check <file>..."
+const usage = "usage: foreman version | daemon | status | resume <req> | continue <req> | cancel <req> | answer <Q-id> <option-id> | asks | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | keeper | deploy <service> [commit] | restart [service] | stop <service> | start <service> | result check <result.json> | runs waste [--since 24h] | runs time <req> | verify [--full] [--plan] | hook pre-commit | draft check <file>..."
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
@@ -253,6 +253,25 @@ func runResume(args []string, stdout, stderr io.Writer) int {
 
 func runCancel(args []string, stdout, stderr io.Writer) int {
 	return runReqCommand("cancel", client.Cancel, args, stdout, stderr)
+}
+
+// runAnswer answers an open ask like a Telegram tap, runAsks lists them (D-281).
+func runAnswer(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 2 || args[0] == "" || args[1] == "" {
+		fmt.Fprintln(stderr, "usage: foreman answer <Q-id> <option-id>")
+		return 2
+	}
+	return runSocket("answer", func(ctx context.Context, socket string) (string, error) {
+		return client.Answer(ctx, socket, args[0], args[1])
+	}, stdout, stderr)
+}
+
+func runAsks(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 0 {
+		fmt.Fprintln(stderr, "usage: foreman asks")
+		return 2
+	}
+	return runSocket("asks", client.Asks, stdout, stderr)
 }
 
 func runResumeAll(args []string, stdout, stderr io.Writer) int {

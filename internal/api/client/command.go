@@ -29,6 +29,16 @@ func Cancel(ctx context.Context, socket, req string) (string, error) {
 	return post(ctx, socket, server.CancelPath, server.Command{Req: req})
 }
 
+// Answer answers the open ask askID with option, as a Telegram tap does (D-281).
+func Answer(ctx context.Context, socket, askID, option string) (string, error) {
+	return post(ctx, socket, server.AnswerPath, server.AnswerCommand{Ask: askID, Option: option})
+}
+
+// Asks lists the open asks (D-281).
+func Asks(ctx context.Context, socket string) (string, error) {
+	return post(ctx, socket, server.AsksPath, server.Command{})
+}
+
 // ResumeAll closes the global circuit breaker (D-110 1).
 func ResumeAll(ctx context.Context, socket string) (string, error) {
 	return post(ctx, socket, server.ResumeAllPath, server.Command{})

@@ -1,0 +1,164 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/andrewrong/foreman/internal/api/client"
+	"github.com/andrewrong/foreman/internal/api/server"
+)
+
+// answerRig serves the answer and asks commands of a real App over a real
+// socket, on a scheduler that owns the requirements it answers for.
+func answerRig(t *testing.T) (*healthRig, string) {
+	t.Helper()
+	r := newHealthRig(t)
+	home := shortDir(t)
+	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := server.Listen(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- server.Serve(ctx, ln, server.Source{Answer: r.app.Answer, Asks: r.app.Asks, Cancel: r.app.Cancel}.Handler())
+	}()
+	t.Cleanup(func() { cancel(); <-done })
+	return r, server.SocketPath(home)
+}
+
+func askRow(t *testing.T, a *App, id string) (status, answer string) {
+	t.Helper()
+	err := a.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT status, COALESCE(answer, '') FROM asks WHERE id = ?`, id).Scan(&status, &answer)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return status, answer
+}
+
+func costCap(t *testing.T, a *App, req string) (c float64) {
+	t.Helper()
+	err := a.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT json_extract(bp, '$.cost_cap') FROM requirements WHERE id = ?`, req).Scan(&c)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// test:answer-command-raise-reaches-state (D-281): `foreman answer <Q> raise`
+// of an H4 hold_cost ask takes the same path as the Telegram tap: the
+// requirement leaves hold_cost with the raised cap stored and the ask closed.
+func TestAnswerCommandRaiseReachesState(t *testing.T) {
+	ctx := context.Background()
+	r, sock := answerRig(t)
+	askID, _ := bpAsk(t, r.app, r.clk, "R-a-1")
+	before := costCap(t, r.app, "R-a-1")
+	if got := bpState(t, r.app, "R-a-1"); got != "hold_cost" {
+		t.Fatalf("state %q before, want hold_cost", got)
+	}
+	msg, err := client.Answer(ctx, sock, askID, "raise")
+	if err != nil || !strings.Contains(msg, "已回答") {
+		t.Fatalf("answer: %q, %v", msg, err)
+	}
+	if got := bpState(t, r.app, "R-a-1"); got == "hold_cost" {
+		t.Errorf("state is still hold_cost after raise")
+	}
+	if after := costCap(t, r.app, "R-a-1"); after <= before {
+		t.Errorf("cost cap %v -> %v: not raised", before, after)
+	}
+	if st, ans := askRow(t, r.app, askID); st != "answered" || ans != "raise" {
+		t.Errorf("ask %s/%s, want answered/raise", st, ans)
+	}
+}
+
+// test:answer-command-refuses-bad-input (D-281): an option the ask does not
+// offer, an unknown Q-id and a second answer are refused and change nothing.
+func TestAnswerCommandRefusesBadInput(t *testing.T) {
+	ctx := context.Background()
+	r, sock := answerRig(t)
+	askID, _ := bpAsk(t, r.app, r.clk, "R-a-2")
+	before := costCap(t, r.app, "R-a-2")
+	if _, err := client.Answer(ctx, sock, askID, "bogus"); err == nil || !strings.Contains(err.Error(), "bogus") {
+		t.Errorf("invalid option: %v", err)
+	}
+	if got := bpState(t, r.app, "R-a-2"); got != "hold_cost" || costCap(t, r.app, "R-a-2") != before {
+		t.Errorf("invalid option changed state to %q", got)
+	}
+	if st, _ := askRow(t, r.app, askID); st != "open" {
+		t.Errorf("invalid option closed the ask: %s", st)
+	}
+	if _, err := client.Answer(ctx, sock, "Q-none-1", "raise"); err == nil || !strings.Contains(err.Error(), "Q-none-1") {
+		t.Errorf("unknown ask: %v", err)
+	}
+	if _, err := client.Answer(ctx, sock, askID, "drop"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Answer(ctx, sock, askID, "raise"); err == nil || !strings.Contains(err.Error(), "已处理") {
+		t.Errorf("second answer: %v", err)
+	}
+	if got := bpState(t, r.app, "R-a-2"); got != "dropped" {
+		t.Errorf("second answer moved the requirement: %q", got)
+	}
+	if st, ans := askRow(t, r.app, askID); st != "answered" || ans != "drop" {
+		t.Errorf("ask %s/%s, want answered/drop", st, ans)
+	}
+}
+
+// test:asks-command-lists-open-asks (D-281): `foreman asks` prints Q-id, R-id,
+// H-code, the first line of the question and the option ids of each open ask,
+// and leaves answered ones out.
+func TestAsksCommandListsOpenAsks(t *testing.T) {
+	ctx := context.Background()
+	r, sock := answerRig(t)
+	if out, err := client.Asks(ctx, sock); err != nil || !strings.Contains(out, "没有") {
+		t.Fatalf("no asks: %q, %v", out, err)
+	}
+	q1, _ := bpAsk(t, r.app, r.clk, "R-a-3")
+	q2, _ := bpAsk(t, r.app, r.clk, "R-a-4")
+	if _, err := client.Answer(ctx, sock, q2, "drop"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := client.Asks(ctx, sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{q1, "R-a-3", "H4", "raise", "drop"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("listing lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, q2) || strings.Contains(out, "R-a-4") {
+		t.Errorf("listing shows an answered ask:\n%s", out)
+	}
+	if n := strings.Count(strings.TrimSpace(out), "\n"); n != 0 {
+		t.Errorf("one open ask must be one line, got %d extra lines:\n%s", n, out)
+	}
+}
+
+// test:cancel-closes-open-hold-ask (D-281): cancelling a requirement that waits
+// on a hold ask closes that ask, so it is not asked again.
+func TestCancelClosesOpenHoldAsk(t *testing.T) {
+	ctx := context.Background()
+	r, _ := answerRig(t)
+	askID, _ := bpAsk(t, r.app, r.clk, "R-a-5")
+	if _, err := r.app.Cancel(ctx, "R-a-5"); err != nil {
+		t.Fatal(err)
+	}
+	if st, ans := askRow(t, r.app, askID); st != "answered" || ans != "drop" {
+		t.Errorf("ask %s/%s after cancel, want answered/drop", st, ans)
+	}
+	if got := bpState(t, r.app, "R-a-5"); got != "dropped" {
+		t.Errorf("state %q after cancel", got)
+	}
+}

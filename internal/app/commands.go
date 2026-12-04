@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/andrewrong/foreman/internal/app/failure"
+	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/report/runrecord"
@@ -56,6 +58,49 @@ func (a *App) Cancel(ctx context.Context, req string) (string, error) {
 	default:
 		return "", flowError(req, err)
 	}
+}
+
+// Answer is `foreman answer <Q-id> <option-id>`: the same answer function a
+// Telegram tap reaches (D-281), so option validation, the state transition and
+// closing the ask are not repeated here.
+func (a *App) Answer(ctx context.Context, askID, option string) (string, error) {
+	an := ask.Answerer{Store: ask.Store{DB: a.Stores.Work}, Deliver: a.ownerAnswer}
+	res, err := an.Answer(ctx, askID, option)
+	switch {
+	case errors.Is(err, ask.ErrUnknownAsk):
+		return "", fmt.Errorf("询问 %s 不存在（用 foreman asks 查看未回答的询问）", askID)
+	case err != nil:
+		return "", err
+	case res.Stale:
+		return "", errors.New(res.Summary())
+	}
+	return fmt.Sprintf("%s（%s，%s）", res.Summary(), askID, res.Ask.ReqID), nil
+}
+
+// Asks is `foreman asks`: one line per open ask with its Q-id, requirement,
+// H-code, the first line of the question and its option ids (D-281).
+func (a *App) Asks(ctx context.Context) (string, error) {
+	rows, err := ask.Store{DB: a.Stores.Work}.Open(ctx)
+	if err != nil {
+		return "", err
+	}
+	if len(rows) == 0 {
+		return "没有未回答的询问", nil
+	}
+	lines := make([]string, 0, len(rows))
+	for _, r := range rows {
+		ids := make([]string, 0, len(r.Options))
+		for _, o := range r.Options {
+			ids = append(ids, o.ID)
+		}
+		q := r.What
+		if r.Title != "" {
+			q = r.Title
+		}
+		q, _, _ = strings.Cut(q, "\n")
+		lines = append(lines, fmt.Sprintf("%s  %s  %s  %s  选项：%s", r.ID, r.ReqID, r.HItem, q, strings.Join(ids, " / ")))
+	}
+	return strings.Join(lines, "\n"), nil
 }
 
 // ResumeAll closes the global circuit breaker (D-110 1).
