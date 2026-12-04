@@ -42,15 +42,6 @@ type FindingLine struct {
 	ID, Severity, Location, Problem, CloseWhen string
 }
 
-// PlanItem is the author's tests for one checklist item (D-247).
-type PlanItem struct {
-	Item  string
-	Tests []PlanTest
-}
-
-// PlanTest is one committed test: its name, its file and what it asserts.
-type PlanTest struct{ Name, File, Asserts string }
-
 // Input is everything a context.md is rendered from. The scheduler fills it
 // from the database; the renderer reads nothing else.
 type Input struct {
@@ -67,12 +58,11 @@ type Input struct {
 	StepAcceptance []StepAcc
 
 	Others       []StepLine
-	Discoveries  []string   // coder only
-	LastFailure  *Failure   // coder only
-	Attempts     []Attempt  // coder only: earlier coder Runs of the step, newest first
-	TestPlan     []PlanItem // the author's committed tests per checklist item; coder only (D-247)
-	Guidance     string     // guidance injected into the next Run; coder only
-	Hint         string     // the previous Run of the step went silent and was ended (D-141 2); both roles
+	Discoveries  []string  // coder only
+	LastFailure  *Failure  // coder only
+	Attempts     []Attempt // coder only: earlier coder Runs of the step, newest first
+	Guidance     string    // guidance injected into the next Run; coder only
+	Hint         string    // the previous Run of the step went silent and was ended (D-141 2); both roles
 	OpenFindings []FindingLine
 	Resources    []string // access.yaml context_pack_section
 	Files        []string // relevant paths, listed by the program
@@ -80,9 +70,6 @@ type Input struct {
 	// ProjectRules are the project files named by coder.context_files, rendered
 	// verbatim (D-224); coder only.
 	ProjectRules []string
-	// TestCommands are the project's own test (L0) commands, one shell line
-	// each; author only (D-279): the author runs them on its red tests.
-	TestCommands []string
 	Headroom     []string // touched-package line headroom (ACR-27)
 
 	// Diff is the reviewer's diff since last_reviewed_sha.
@@ -112,7 +99,6 @@ func Render(in Input) string {
 		section("Constitution", in.Constitution)
 	}
 	reviewer := in.Role == "reviewer"
-	section("Project test command", testCommandLines(in)...)
 	if !reviewer {
 		section("Language rules", in.Rules...)
 		section("Project rules — read before creating packages or adding imports", in.ProjectRules...)
@@ -153,7 +139,6 @@ func Render(in Input) string {
 			lines = append(lines, fmt.Sprintf("- %s [%s, %s]: %s", o.ID, o.Type, o.State, o.Goal))
 		}
 		section("Other steps", lines...)
-		section("Test plan", testPlanLines(in.TestPlan)...)
 		section("Discoveries and answered unknowns", bullets(in.Discoveries)...)
 		if in.Guidance != "" {
 			section("Guidance", in.Guidance)
@@ -187,39 +172,6 @@ func Render(in Input) string {
 	section("Package headroom (C-03)", bullets(in.Headroom)...)
 	section("Writing result.json", resultSection(in)...)
 	return b.String()
-}
-
-// testCommandLines tells the author which commands to run on its red tests (D-279).
-func testCommandLines(in Input) []string {
-	cmds := in.TestCommands
-	if in.Role != "author" || len(cmds) == 0 {
-		return nil
-	}
-	lines := []string{"Run these on the tests you wrote, in the session repository, before you finish; they must fail for the right reason (the behaviour is missing), not for a typo or a bad import:"}
-	for _, c := range cmds {
-		lines = append(lines, "- `"+c+"`")
-	}
-	return lines
-}
-
-// testPlanLines says which tests already exist for each checklist item. They are
-// committed on the branch you work on and were checked to fail; the coder makes
-// them pass by writing production code.
-func testPlanLines(plan []PlanItem) []string {
-	if len(plan) == 0 {
-		return nil
-	}
-	lines := []string{"The tests for the checklist are already written, committed on your branch and checked to fail. " +
-		"Write the production code that makes them pass; do not modify, delete or skip these test files. " +
-		"Never edit them: the check rejects any change to a test file. If a test is wrong or cannot be satisfied, do not edit it and commit no production code for it: " +
-		"finish with result status \"objection\" and a note naming the test and why; the test author then revises the tests."}
-	for _, it := range plan {
-		lines = append(lines, "- "+it.Item+":")
-		for _, t := range it.Tests {
-			lines = append(lines, fmt.Sprintf("  - %s (%s): %s", t.Name, t.File, t.Asserts))
-		}
-	}
-	return lines
 }
 
 func bullets(items []string) []string {

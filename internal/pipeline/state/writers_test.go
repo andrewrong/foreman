@@ -84,7 +84,8 @@ const stateDir = "internal/pipeline/state"
 // listing still reads. They are exempt by exact path; production code never is.
 func isSeedFile(rel string) bool {
 	// D-269: seeds legacy hold=foreman rows that no code can write any more.
-	return rel == "internal/app/failure/foreman_test.go"
+	// D-282: the migration test seeds a requirement parked in the retired test_planning stage.
+	return rel == "internal/app/failure/foreman_test.go" || rel == "internal/store/migrate/migrate_test.go"
 }
 
 // stateWriteViolations scans every Go file under root, except the

@@ -34,13 +34,13 @@ func TestConfigLegacyKeysIgnored(t *testing.T) {
 	home := t.TempDir()
 	writeOwner(t, home, map[string]string{})
 	appendFile(t, home, RuntimeFile, "[limits]\nplanner_failures = 3\nreq_rescues = 4\n[deadlines]\nrescue = \"45m\"\n")
-	appendFile(t, home, RolesFile, "[role.planner]\ntimeout = \"40m\"\nmodel = \"opus\"\n[role.rescuer]\ntimeout = \"40m\"\nadvisor = true\nadvisor_model = \"opus\"\n")
+	appendFile(t, home, RolesFile, "[role.planner]\ntimeout = \"40m\"\nmodel = \"opus\"\n[role.rescuer]\ntimeout = \"40m\"\nadvisor = true\nadvisor_model = \"opus\"\n[role.author]\ntimeout = \"60m\"\nmodel = \"sonnet\"\n")
 
 	e, err := Load(home)
 	if err != nil {
 		t.Fatalf("legacy keys must not fail the load: %v", err)
 	}
-	for _, n := range []string{"planner", "rescuer"} {
+	for _, n := range []string{"planner", "rescuer", "author"} {
 		if _, ok := e.Roles[n]; ok {
 			t.Errorf("role %s must not exist in the loaded config", n)
 		}
@@ -49,7 +49,7 @@ func TestConfigLegacyKeysIgnored(t *testing.T) {
 	if got := strings.Count(out, "level=WARN"); got != 1 {
 		t.Fatalf("want exactly one warning, got %d:\n%s", got, out)
 	}
-	for _, k := range []string{"deadlines.rescue", "limits.planner_failures", "limits.req_rescues", "role.planner.timeout", "role.rescuer.advisor_model"} {
+	for _, k := range []string{"deadlines.rescue", "limits.planner_failures", "limits.req_rescues", "role.planner.timeout", "role.rescuer.advisor_model", "role.author.model"} {
 		if !strings.Contains(out, k) {
 			t.Errorf("warning does not name %s:\n%s", k, out)
 		}

@@ -22,7 +22,7 @@ func TestSkillBodiesMatchRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, role := range []api.Role{api.RoleIntake, api.RoleAuthor, api.RoleCoder, api.RoleReviewer} {
+	for _, role := range []api.Role{api.RoleIntake, api.RoleCoder, api.RoleReviewer} {
 		for _, kind := range []string{"feature", "bug"} {
 			plan, err := cat.Plan(role, api.PlanInput{ReqKind: kind, StepType: "code"})
 			if err != nil {
@@ -31,8 +31,19 @@ func TestSkillBodiesMatchRegistry(t *testing.T) {
 			compareSkills(t, string(role)+"/"+kind, plan.Skills, prompts.SkillsFor(string(role), kind))
 		}
 	}
-	if got := prompts.SkillsFor("coder", "feature"); len(got) != 0 {
-		t.Errorf("coder gets no skill by default (D-245), got %v", got)
+	// D-282: the coder writes its own tests, so it always gets tdd; diagnosing-bugs only for bugs.
+	names := func(kind string) map[string]bool {
+		m := map[string]bool{}
+		for _, s := range prompts.SkillsFor("coder", kind) {
+			m[s.Name] = true
+		}
+		return m
+	}
+	if f := names("feature"); !f["tdd"] || !f["codebase-design"] || f["diagnosing-bugs"] {
+		t.Errorf("coder/feature skills = %v, want tdd and codebase-design only", f)
+	}
+	if b := names("bug"); !b["tdd"] || !b["codebase-design"] || !b["diagnosing-bugs"] {
+		t.Errorf("coder/bug skills = %v, want tdd, codebase-design and diagnosing-bugs", b)
 	}
 }
 

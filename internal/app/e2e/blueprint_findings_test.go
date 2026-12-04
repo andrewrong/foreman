@@ -28,7 +28,7 @@ func TestBlueprintCheckFindingsReachCoder(t *testing.T) {
 		"sum.go": SumGo, "sum_test.go": SumTst,
 		"rules.txt": "put_v3: " + digest + "\n",
 	}))
-	fix := CoderCommits("drop the digest", nil)
+	fix := CoderCommits("drop the digest", map[string]string{"sum.go": SumGo})
 	// The gate scans every commit of the step, so the fix rewrites the single
 	// commit instead of adding a deletion on top of it.
 	fix.Actions = append([]scripted.Action{{Git: []string{"reset", "-q", "--soft", "HEAD~1"}}, {Git: []string{"rm", "-q", "-f", "rules.txt"}}}, fix.Actions...)

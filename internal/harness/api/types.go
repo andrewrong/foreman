@@ -22,10 +22,7 @@ const (
 	RoleCoder     Role = "coder"
 	RoleReviewer  Role = "reviewer"
 	RoleDiagnoser Role = "diagnoser"
-	// RoleAuthor plans and writes the failing tests of a blueprint requirement
-	// before any production code (D-245).
-	RoleAuthor   Role = "author"
-	RoleImprover Role = "improver"
+	RoleImprover  Role = "improver"
 	// RoleNoter is the cheap model that proposes about anomalous run records
 	// (D-206). It creates no Run row.
 	RoleNoter Role = "noter"
@@ -34,7 +31,7 @@ const (
 // Valid reports whether r is a known role.
 func (r Role) Valid() bool {
 	switch r {
-	case RoleIntake, RolePlanner, RoleCoder, RoleAuthor, RoleReviewer, RoleDiagnoser, RoleImprover, RoleNoter:
+	case RoleIntake, RolePlanner, RoleCoder, RoleReviewer, RoleDiagnoser, RoleImprover, RoleNoter:
 		return true
 	}
 	return false

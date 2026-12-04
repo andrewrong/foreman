@@ -44,7 +44,7 @@ func stageOrder() []string { return []string{Checking, Reviewing, CIWait, Mergin
 // bad_result and infra counters (state-machine.yaml blueprint.caps).
 func isValidResult(event string) bool {
 	return slices.Contains([]string{"coder_ok", "max_turns", "check_pass", "check_fail", "review_approve",
-		"review_changes", "ci_pass", "ci_fail", "merged", "merge_conflict", "plan_ok", "plan_fail"}, event)
+		"review_changes", "ci_pass", "ci_fail", "merged", "merge_conflict"}, event)
 }
 
 func (m Machine) clone() Machine {
@@ -75,12 +75,8 @@ func counterOf(state, event string) string {
 			return "base_moves"
 		}
 		return event
-	case "plan_fail", "plan_max_turns":
-		return "plan_rounds"
 	case "coder_env_blocked":
 		return "env_blocks"
-	case "coder_objection":
-		return "objections"
 	case "access_request":
 		return "access_requests"
 	case "ci_progress":
@@ -202,11 +198,6 @@ func Decide(m Machine, ev Event) (Outcome, error) {
 	if row.ID == "B20" && len(ev.L0Failed) > 0 {
 		n.Waivers = append(n.Waivers, Waiver{Commands: slices.Clone(ev.Waiver.Commands), Reason: strings.TrimSpace(ev.Waiver.Reason), Failed: slices.Clone(ev.L0Failed)})
 	}
-	if to == TestPlanning {
-		if err := startPlan(&n, &out, ev); err != nil {
-			return Outcome{}, fmt.Errorf("%s: %w", row.ID, err)
-		}
-	}
 	if to == Coding {
 		if err := startSession(&n, &out, ev); err != nil {
 			return Outcome{}, fmt.Errorf("%s: %w", row.ID, err)
@@ -315,8 +306,6 @@ func applySet(n *Machine, ev Event, kv string) error {
 		n.Pending = stageOrder()
 	case "plan":
 		n.Plan = v
-	case "plan_head":
-		n.PlanHead = ev.Head
 	case "post_handoff":
 		b, err := strconv.ParseBool(v)
 		if err != nil {
@@ -356,8 +345,8 @@ func startSession(n *Machine, out *Outcome, ev Event) error {
 			return err
 		}
 	case (next == "continue" || next == "initial") && len(n.SessionIDs) > 0:
-		// initial with a session already is the coder after an objection (D-249): the
-		// plan passed again and its own session carries on with the revised tests.
+		// initial with a session already is a legacy requirement resumed by the owner
+		// (D-282): its own session carries on.
 		out.Mode, out.Session = "continue", n.SessionIDs[len(n.SessionIDs)-1]
 	case next == "repair" && n.RepairRounds == 1 && len(n.SessionIDs) > 0:
 		out.Mode, out.Session = "repair1", n.SessionIDs[0]
@@ -377,25 +366,6 @@ func startSession(n *Machine, out *Outcome, ev Event) error {
 	return nil
 }
 
-// startPlan decides which author session a dispatch into test_planning runs. A
-// retry starts a NEW session (D-278): the failure travels in the plan findings,
-// and a resumed transcript would cost far more than it adds. The one exception
-// is an author cut off by its turn cap (next_session=continue): nothing to
-// correct, so its session carries on.
-func startPlan(n *Machine, out *Outcome, ev Event) error {
-	if n.AuthorSession != "" && n.NextSession == "continue" {
-		out.Mode, out.Session = "continue", n.AuthorSession
-		return nil
-	}
-	if ev.SessionID == "" || slices.Contains(n.SessionIDs, ev.SessionID) || ev.SessionID == n.AuthorSession {
-		return fmt.Errorf("%w: a new author session needs a new session id, got %q", ErrInvalid, ev.SessionID)
-	}
-	n.AuthorSession = ev.SessionID
-	n.AuthorStarts++
-	out.Mode, out.Session = "initial", n.AuthorSession
-	return nil
-}
-
 // enter finishes the move into state to: bookkeeping that follows from the
 // target state alone.
 func enter(n *Machine, old Machine, to string, ev Event) {
@@ -403,7 +373,7 @@ func enter(n *Machine, old Machine, to string, ev Event) {
 	if to != Coding {
 		n.Active = ""
 	}
-	if to == Coding || to == TestPlanning {
+	if to == Coding {
 		n.NextSession = ""
 	}
 	if to != Waiting {

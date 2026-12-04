@@ -30,6 +30,7 @@ type Step struct {
 	TickErrors            int       // counters.tick_errors: handler errors in a row (D-151)
 	QueuedAt              time.Time // when it began waiting for a slot; zero when not (D-187)
 	Started               bool      // a Run of it has existed (an already-started code step ranks above a new one, D-189)
+	RedGreen              bool      // blueprint pseudo step: the check walks the history for red-green and the PR body gets the coverage table (D-282)
 }
 
 // Req is the part of a requirement the scheduler reads.

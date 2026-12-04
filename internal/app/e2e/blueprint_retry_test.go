@@ -38,7 +38,7 @@ func retryWorldFull(t *testing.T) (a *app.App, contexts map[string]string, step 
 	same.NeedResume = true
 	q.Push(api.RoleCoder, same)
 	// The retry round rewrites the commits that hold the digest.
-	fix := CoderCommits("drop the digest", nil)
+	fix := CoderCommits("drop the digest", map[string]string{"sum.go": SumGo, "notes.txt": "tidy\n"})
 	fix.Actions = append([]scripted.Action{{Git: []string{"reset", "-q", "--soft", "HEAD~2"}}, {Git: []string{"rm", "-q", "-f", "rules.txt"}}}, fix.Actions...)
 	fix.NeedResume = true
 	q.Push(api.RoleCoder, fix)

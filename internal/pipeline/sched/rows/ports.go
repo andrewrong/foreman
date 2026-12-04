@@ -20,7 +20,6 @@ import (
 const (
 	RoleCoder    = "coder"
 	RoleReviewer = "reviewer"
-	RoleAuthor   = "author"
 )
 
 // Call names who a forge operation or a Gate lease is made for.
@@ -79,12 +78,8 @@ type SessionJob struct {
 	Brief                                           Brief
 	Lease                                           *gate.Lease
 	MergeBack                                       *MergeBack
-	// SessionBranch and Executable are the author's: the branch its head is read
-	// from and the acceptance commands that must fail on it (D-247).
-	SessionBranch string
-	Executable    []AccCmd
-	Plan          *model.PlanInput   // planner Runs only; StepID, Brief and Acceptance are empty then
-	Intake        *model.IntakeInput // intake Runs only; likewise
+	Plan                                            *model.PlanInput   // planner Runs only; StepID, Brief and Acceptance are empty then
+	Intake                                          *model.IntakeInput // intake Runs only; likewise
 }
 
 // SessionStage is a stage that runs a model session in the background.
@@ -108,8 +103,9 @@ type CheckJob struct {
 	MergeBack *MergeBack
 	// Acceptance are the verify=test|command items the check stage executes after L0 (D-238).
 	Acceptance []AccCmd
-	// TestsFrom is the head the plan gate passed; the check fails a test file changed since (D-249). Empty: no plan stage.
-	TestsFrom string
+	// RedGreen are the requirement's acceptance item ids: the check walks the
+	// session history for red-green when set (D-282).
+	RedGreen []string
 }
 
 // AccCmd is one executable acceptance item: its id and the shell command.
@@ -136,7 +132,13 @@ type IntegrateJob struct {
 	// SessionRepo is the requirement's session repo (D-154): a conflict with
 	// the default branch puts the base ref there.
 	SessionRepo string
+	// Coverage are the acceptance items of a blueprint requirement: the PR body
+	// gets the table of their tests (D-282).
+	Coverage []AccText
 }
+
+// AccText is one acceptance item as the PR body table shows it.
+type AccText struct{ ID, Text string }
 
 // IntegrateResult is what the integrate stage learned; Event is nil when
 // there is nothing to report yet.

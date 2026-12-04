@@ -99,7 +99,7 @@ func decodeStrict(rel string, data []byte, v any, ign *[]string) []error {
 }
 
 // legacyIgnored reports whether key belongs to the planner/rescuer surface of
-// the retired runtime (D-262): old config files keep loading with it ignored.
+// the retired runtime (D-262); the author role went with D-282: old config files keep loading with it ignored.
 func legacyIgnored(key string) bool {
 	switch key {
 	case "deadlines.rescue", "limits.planner_failures", "limits.req_rescues":
@@ -113,7 +113,7 @@ func legacyIgnored(key string) bool {
 	return false
 }
 
-func legacyRoles() []string { return []string{"planner", "rescuer"} }
+func legacyRoles() []string { return []string{"planner", "rescuer", "author"} }
 
 func undecoded(rel string, md toml.MetaData, ign *[]string) []error {
 	var errs []error

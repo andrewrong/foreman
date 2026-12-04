@@ -14,8 +14,8 @@ import (
 )
 
 // The claude adapter uses bypassPermissions (D-056) and may only run inside
-// srt. Composed without an srt path, the first dispatch (the author's
-// test plan) is refused before any process exists and the machine stays where it
+// srt. Composed without an srt path, the first dispatch (the coder's
+// run) is refused before any process exists and the machine stays where it
 // was, to try again once srt is configured.
 func TestClaudeHarnessWithoutSrtIsRefused(t *testing.T) {
 	t.Parallel()
@@ -42,7 +42,7 @@ func TestClaudeHarnessWithoutSrtIsRefused(t *testing.T) {
 	Query(t, app, `SELECT COUNT(*) FROM runs WHERE status = 'ended' AND outcome = 'ok'`, &ok)
 	var st string
 	Query(t, app, `SELECT COALESCE(json_extract(bp, '$.state'), '') FROM requirements WHERE id = '`+ReqID+`'`, &st)
-	if ok != 0 || st != "test_planning" {
+	if ok != 0 || st != "coding" {
 		t.Errorf("%d runs ended ok, state %s: nothing may launch or advance without srt", ok, st)
 	}
 }

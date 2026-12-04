@@ -108,7 +108,7 @@ func (e *Exec) endRun(ctx context.Context, tx *sql.Tx, id, runID, role, outcome,
 // roleOf is the run role of a machine state that has one.
 func roleOf(state string) (string, bool) {
 	r, ok := map[string]string{
-		blueprint.TestPlanning: "author", blueprint.Coding: "coder", blueprint.Checking: "check", blueprint.Reviewing: "reviewer",
+		blueprint.Coding: "coder", blueprint.Checking: "check", blueprint.Reviewing: "reviewer",
 		blueprint.CIWait: "ci_watch", blueprint.Merging: "merge",
 	}[state]
 	return r, ok
@@ -224,11 +224,8 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 		return false, err
 	}
 	dir := e.Host.Dir(runID)
-	session := m.Active // the coder's session line; the author has its own (D-247)
-	if role == "author" {
-		session = m.AuthorSession
-	}
-	modelRun := role == "coder" || role == "author"
+	session := m.Active // the coder's session line
+	modelRun := role == "coder"
 	if modelRun {
 		if _, err := os.Stat(filepath.Join(dir, "stdout.log")); err != nil { // not started yet
 			if _, err := e.Sessions.Restore(dir, id, session, e.sessionRepo(ctx, id), e.Host.Model(role)); err != nil {
@@ -273,7 +270,7 @@ func (e *Exec) dispatch(ctx context.Context, id string, v view) (bool, error) {
 		}
 	}
 	out, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "dispatch", DepsDone: v.deps, LeaseOK: ok, SessionID: dispatchSessionID(id, v.m)})
-	if ok && (err != nil || (out.To != blueprint.Coding && out.To != blueprint.TestPlanning)) {
+	if ok && (err != nil || out.To != blueprint.Coding) {
 		// held back (cost cap), waiting, or the transition failed: the slot is not used
 		if rerr := e.Host.Release(ctx, id); rerr != nil {
 			err = errors.Join(err, rerr)
@@ -282,16 +279,8 @@ func (e *Exec) dispatch(ctx context.Context, id string, v view) (bool, error) {
 	return true, err
 }
 
-// dispatchSessionID names the session a dispatch would start (D-278): each author
-// start gets its own id, and the coder's first session takes the author's last id
-// so a coder on the author's model still continues that session (D-273).
+// dispatchSessionID names the session a dispatch would start: the coder's n-th session.
 func dispatchSessionID(id string, m blueprint.Machine) string {
-	switch {
-	case m.Plan == "pending":
-		return fmt.Sprintf("%s-a%d", id, m.AuthorStarts+1)
-	case len(m.SessionIDs) == 0 && m.AuthorSession != "":
-		return m.AuthorSession
-	}
 	return fmt.Sprintf("%s-s%d", id, len(m.SessionIDs)+1)
 }
 
@@ -428,27 +417,6 @@ func (e *Exec) eventOf(state, runDir string, ev model.Event) (blueprint.Event, b
 		b.Name = n
 	}
 	b.Signature = signature(ev)
-	if state == blueprint.TestPlanning {
-		// The plan gate's verdict: a pass is plan_ok, an environment fault is infra,
-		// anything else (the gate's refusal, a bad result) goes back to the author
-		// with its words as they are.
-		switch ev.Name {
-		case model.EventCheckPass:
-			b.Name = "plan_ok"
-		case model.EventInfra, model.EventBadResult:
-			if ev.Name == model.EventBadResult {
-				b.Name = "plan_fail"
-			}
-			if lifecycle.InfraKind(ev) == lifecycle.InfraMaxTurns || (e.MaxTurns > 0 && ev.Usage.Turns >= e.MaxTurns) {
-				b.Name = "plan_max_turns" // D-278: the one author retry that resumes its session
-			}
-		case model.EventSpecConflict: // D-275: the author says the requirement cannot hold; a retry would say it again
-			b.Name = "plan_spec_conflict"
-		default:
-			b.Name = "plan_fail"
-		}
-		return b, true
-	}
 	if b.Name == "coder_ok" {
 		b.L0Failed, b.Waiver = l0Facts(runDir)
 	}
@@ -489,7 +457,7 @@ func (e *Exec) openRun(ctx context.Context, reqID, role string) (id string, err 
 		}
 		id = "r" + strconv.FormatInt(int64(n), 36)
 		var mdl, harness any
-		if role == "coder" || role == "reviewer" || role == "author" {
+		if role == "coder" || role == "reviewer" {
 			mdl, harness = nullIf(e.Host.Model(role)), nullIf(e.Harness)
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO runs (id, req_id, step_id, role, status, model, scope, spec_version, harness, dir, config_rev, input, started_at)

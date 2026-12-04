@@ -133,13 +133,19 @@ func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *wo
 // commit stands in for the coder.
 func (w *world) commit(files map[string]string) {
 	w.t.Helper()
+	w.commitMsg("coder", files)
+}
+
+// commitMsg is commit with the given commit message.
+func (w *world) commitMsg(msg string, files map[string]string) {
+	w.t.Helper()
 	ctx := context.Background()
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(w.sess.Dir, name), []byte(body), 0o600); err != nil {
 			w.t.Fatal(err)
 		}
 	}
-	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "coder"}} {
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", msg}} {
 		if _, err := w.git.Run(ctx, w.sess.Dir, args...); err != nil {
 			w.t.Fatal(err)
 		}

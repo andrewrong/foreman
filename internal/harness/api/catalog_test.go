@@ -38,11 +38,10 @@ func TestSkillsInjectedByRole(t *testing.T) {
 	}{
 		{RoleIntake, PlanInput{}, []string{"grilling"}},
 		{RolePlanner, PlanInput{}, []string{"codebase-design", "domain-modeling"}},
-		{RoleAuthor, PlanInput{}, []string{"codebase-design"}},
-		{RoleCoder, PlanInput{}, nil},
-		{RoleCoder, PlanInput{ReqKind: "bug", StepType: "find_cause"}, []string{"diagnosing-bugs"}},
-		{RoleCoder, PlanInput{ReqKind: "bug", StepType: "fix"}, []string{"diagnosing-bugs"}},
-		{RoleCoder, PlanInput{ReqKind: "feature", StepType: "find_cause"}, nil},
+		{RoleCoder, PlanInput{}, []string{"tdd", "codebase-design"}},
+		{RoleCoder, PlanInput{ReqKind: "bug", StepType: "find_cause"}, []string{"tdd", "codebase-design", "diagnosing-bugs"}},
+		{RoleCoder, PlanInput{ReqKind: "bug", StepType: "fix"}, []string{"tdd", "codebase-design", "diagnosing-bugs"}},
+		{RoleCoder, PlanInput{ReqKind: "feature", StepType: "find_cause"}, []string{"tdd", "codebase-design"}},
 		{RoleReviewer, PlanInput{}, []string{"codebase-design", "code-review"}},
 	}
 	for _, tc := range cases {

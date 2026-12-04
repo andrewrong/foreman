@@ -12,11 +12,11 @@ const pytestHeader = "============================= test session starts ========
 
 const pytestSummary = "=========================== short test summary info ============================\n"
 
-// test:plan-gate-pytest-red (D-285): pytest reds are judged by what pytest
+// test:red-green-pytest-red (D-285): pytest reds are judged by what pytest
 // prints: a FAILED test (assertion or any failure in the body) and a collection
 // error naming a missing symbol are red for the right reason; a syntax error,
 // an environment failure, a fixture error and an empty collection are not.
-func TestPlanGatePytestRed(t *testing.T) {
+func TestRedGreenPytestRed(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		out  string
@@ -41,13 +41,16 @@ func TestPlanGatePytestRed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			w := newWorld(t)
-			w.commit(map[string]string{"sum_test.go": sumTest, "test_out.txt": tc.out})
-			ev, err := PlanGate(context.Background(), w.env, w.planReq("cat test_out.txt; exit 1"))
+			w.commit(map[string]string{"sum_test.go": coveredSumTest, "test_out.txt": tc.out})
+			w.commit(map[string]string{"prod.txt": "done\n"})
+			r := w.redGreenReq("A1")
+			r.Commands = [][]string{{"sh", "-c", "test -f prod.txt || { cat test_out.txt; exit 1; }"}}
+			ev, err := Run(context.Background(), w.env, r)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if tc.pass && (ev.Name != model.EventCheckPass || !strings.Contains(ev.Note, "A1 red")) {
-				t.Fatalf("event %+v; want check_pass noting A1 red", ev)
+			if tc.pass && ev.Name != model.EventCheckPass {
+				t.Fatalf("event %+v; want check_pass (red for the right reason)", ev)
 			}
 			if !tc.pass && (ev.Name != model.EventCheckFail || !strings.Contains(ev.Detail, "right reason")) {
 				t.Fatalf("event %+v; want check_fail about the right reason", ev)

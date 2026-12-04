@@ -74,7 +74,7 @@ func TestBlueprintMaxTurnsResumesSession(t *testing.T) {
 	_, a, clk, _ := worldWith(t, q, 50)
 	insertBlueprintReq(t, a)
 	driveBlueprint(t, a, clk, 160, "done")
-	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-a1"]` {
+	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-s1"]` {
 		t.Errorf("session ids %s, want one session", n)
 	}
 	if bad := bpField(t, a, "$.counters.bad_result"); bad != "" && bad != "0" {
@@ -87,40 +87,6 @@ func TestBlueprintMaxTurnsResumesSession(t *testing.T) {
 	Query(t, a, `SELECT count(*) FROM runs WHERE req_id = 'R-m1' AND role = 'coder'`, &coders)
 	if coders != 2 {
 		t.Errorf("%d coder runs, want 2", coders)
-	}
-}
-
-// TestBlueprintResumeNeedsSameModel: the coder continues the author's session
-// only when both run the same model. Author opus then coder sonnet: the coder
-// starts a fresh session (the scripted harness fails a coder that is handed
-// --resume); both sonnet: it resumes, as before (D-273).
-func TestBlueprintResumeNeedsSameModel(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name   string
-		models map[string]string
-		coder  func() scripted.Script
-	}{
-		{"other model starts fresh", map[string]string{"author": "opus", "coder": "sonnet"}, func() scripted.Script {
-			s := CoderCommits("implement Sum", OkFiles())
-			s.NeedFresh = true
-			return s
-		}},
-		{"same model resumes", map[string]string{"author": "sonnet", "coder": "sonnet"}, func() scripted.Script {
-			return resumed(CoderCommits("implement Sum", OkFiles()))
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			q := NewScriptQueue(t)
-			q.Push(api.RoleCoder, tc.coder())
-			_, a, clk, _ := worldModels(t, q, 0, tc.models)
-			insertBlueprintReq(t, a)
-			driveBlueprint(t, a, clk, 160, "done")
-			if bad := bpField(t, a, "$.counters.bad_result"); bad != "" && bad != "0" {
-				t.Errorf("bad_result count %s: the coder's session start did not match the models", bad)
-			}
-		})
 	}
 }
 
@@ -193,16 +159,12 @@ func TestBlueprintRestartKeepsLeaseAndSession(t *testing.T) {
 func TestBlueprintWaiverReachesTheMachine(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
-	acts := []scripted.Action{
-		{Write: &scripted.Write{Path: "sum.go", Content: SumGo}},
-		{Write: &scripted.Write{Path: "sum_test.go", Content: SumTst}},
-		{Git: []string{"add", "-A"}},
-		{Git: []string{"commit", "-q", "-m", "implement Sum"}},
+	acts := append(TestFirst("implement Sum", OkFiles()), []scripted.Action{
 		{Write: &scripted.Write{Path: "$RUN_DIR/l0-check.state", Content: `{"pass":false,"failed":["go vet"]}`}},
 		{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"ok","commits":["{{HEAD}}"],` +
 			`"acceptance":[{"id":"A1","result":"pass","evidence":"go test"}],"l0_waiver":"go vet fails on generated code that this change does not touch"}`}},
 		{Finish: &scripted.Finish{Turns: 2, Input: 10, Output: 2, Text: "done"}},
-	}
+	}...)
 	q.Push(api.RoleCoder, scripted.Script{Actions: acts})
 	_, a, clk, _ := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)
@@ -226,7 +188,7 @@ func TestBlueprintHandlerErrorsBecomeInfra(t *testing.T) {
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
 	f, a, clk, _ := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)
-	driveBlueprint(t, a, clk, 10, "test_planning") // the first stage prepares the session repo from the remote (D-247)
+	driveBlueprint(t, a, clk, 10, "coding")
 	gone := f.Remote + ".away"
 	if err := os.Rename(f.Remote, gone); err != nil { // the workspace cannot be prepared
 		t.Fatal(err)
@@ -234,8 +196,8 @@ func TestBlueprintHandlerErrorsBecomeInfra(t *testing.T) {
 	for i, want := range []string{"1", "2"} {
 		clk.Advance(5 * time.Second)
 		_, _ = a.Sched.Tick(context.Background())
-		if st, errs := bpField(t, a, "$.state"), bpField(t, a, "$.errs"); st != "test_planning" || errs != want {
-			t.Fatalf("after failing tick %d: state %s errs %s, want test_planning %s", i+1, st, errs, want)
+		if st, errs := bpField(t, a, "$.state"), bpField(t, a, "$.errs"); st != "coding" || errs != want {
+			t.Fatalf("after failing tick %d: state %s errs %s, want coding %s", i+1, st, errs, want)
 		}
 	}
 	clk.Advance(5 * time.Second)

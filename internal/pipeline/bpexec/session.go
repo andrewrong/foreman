@@ -34,7 +34,7 @@ type record struct {
 }
 
 // recordPath is the record of foreman session `session` as run by `model`. The
-// author and the coder can share one foreman session id but run different
+// coder and the reviewer can share one foreman session id but run different
 // models; each keeps its own record, so one never continues (or overwrites) the
 // other's conversation (D-273). A record without a model in its name (written
 // before D-273) is never read: its model is unknown.
@@ -78,8 +78,8 @@ func (s *Sessions) Capture(runDir, reqID, session, model string) error {
 	if err := os.WriteFile(s.recordPath(reqID, session, model), raw, 0o600); err != nil {
 		return err
 	}
-	// A transcript no session record points to is dropped: the author's and the
-	// coder's sessions each keep the one their next resume continues (D-247).
+	// A transcript no session record points to is dropped: each session
+	// keeps the one its next resume continues (D-247).
 	keep := map[string]bool{}
 	recs, _ := filepath.Glob(filepath.Join(dir, "*.json"))
 	for _, f := range recs {
