@@ -215,10 +215,7 @@ func (h *Health) Check(ctx context.Context, sha string) (HealthRecord, error) {
 		return HealthRecord{}, err
 	}
 	rec := HealthRecord{Head: sha, At: h.Clock.Now().UTC().Format(time.RFC3339), Config: h.Config, OK: res.OK,
-		Command: res.Command, Detail: res.Detail, LogTail: res.LogTail, Env: !res.OK && res.Env}
-	if rec.Env {
-		rec.EnvSig = res.EnvSig
-	}
+		Command: res.Command, Detail: res.Detail, LogTail: res.LogTail, Env: !res.OK && res.Env, EnvSig: res.EnvSig}
 	if err := h.save(ctx, rec); err != nil {
 		return rec, err
 	}
@@ -241,6 +238,8 @@ func (h *Health) route(ctx context.Context, rec HealthRecord, res stagecheck.Hea
 			if rec.EnvSig != "" {
 				why = rec.EnvSig
 			} else if sig := stagecheck.EnvSignature(rec.LogTail); sig != "" {
+				// Infra events that carry no EnvSig (warm-store prepare failure, nice
+				// exec failure, L0 timeout) can still have a signature in their log.
 				why = sig
 			}
 			_ = h.Issues.Add(IssueEntry{Project: h.Project, Where: "health", Class: ClassEnv, Command: strings.Join(rec.Command, " "),

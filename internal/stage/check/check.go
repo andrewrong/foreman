@@ -213,9 +213,6 @@ type l0Job struct {
 	// Failures, if set, receives the failing tests parsed from a failing go
 	// test log (nil when the log cannot be attributed to named tests).
 	Failures *[]PkgFailure
-	// EnvSig, if set, receives the environment signature of an
-	// environment-class failure (D-320).
-	EnvSig *string
 	// OnEnv, if set, is told of an environment-class failure (D-105 1).
 	OnEnv func(Issue)
 	// Route, if set, decides what a non-environment failure with named tests
@@ -385,34 +382,30 @@ func commandContext(ctx context.Context, env Env) (context.Context, context.Canc
 	return clock.WithTimeout(ctx, clk, env.L0Timeout)
 }
 
+// envEvent reports an environment-class failure (D-105 1) to OnEnv and returns
+// its infra event.
+func envEvent(j l0Job, shown []string, out, sig string) model.Event {
+	if j.OnEnv != nil {
+		j.OnEnv(Issue{Head: j.Head, Signature: sig, Command: shown, Log: logTail(out)})
+	}
+	return model.Event{Name: model.EventInfra, Head: j.Head, LogTail: logTail(out),
+		Detail: EnvDetailPrefix + sig + " in " + strings.Join(shown, " ")}
+}
+
 // failedCommand turns the failure of an L0 command into its event (D-105): an
 // environment-class log is infra; failing go tests are compared with the base
 // when the stage has a Route, which can excuse the command (excused is true
 // and the event is empty: the stage goes on with the next command).
 func failedCommand(ctx context.Context, j l0Job, shown []string, out, own string) (ev model.Event, excused bool) {
 	if sig := EnvSignature(own); sig != "" {
-		if j.EnvSig != nil {
-			*j.EnvSig = sig
-		}
-		if j.OnEnv != nil {
-			j.OnEnv(Issue{Head: j.Head, Signature: sig, Command: shown, Log: logTail(out)})
-		}
-		return model.Event{Name: model.EventInfra, Head: j.Head, LogTail: logTail(out),
-			Detail: EnvDetailPrefix + sig + " in " + strings.Join(shown, " ")}, false
+		return envEvent(j, shown, out, sig), false
 	}
 	fails := ParseGoFailures(out)
 	if real, sig := SplitEnvFailures(out, fails); sig != "" {
 		if len(real) == 0 {
 			// Every failing test is explained by an unreachable network (D-320):
 			// environment-class, nothing to repair.
-			if j.EnvSig != nil {
-				*j.EnvSig = sig
-			}
-			if j.OnEnv != nil {
-				j.OnEnv(Issue{Head: j.Head, Signature: sig, Command: shown, Log: logTail(out)})
-			}
-			return model.Event{Name: model.EventInfra, Head: j.Head, LogTail: logTail(out),
-				Detail: EnvDetailPrefix + sig + " in " + strings.Join(shown, " ")}, false
+			return envEvent(j, shown, out, sig), false
 		}
 		fails = real // mixed: only the real failures are routed
 	}

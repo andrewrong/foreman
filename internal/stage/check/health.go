@@ -56,7 +56,8 @@ func RunHealth(ctx context.Context, env Env, r HealthRequest) (Health, error) {
 	var failing []PkgFailure
 	var envSig string
 	ev, err := runL0(ctx, env, l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: r.Head, Base: r.Head, Commands: r.Commands,
-		Profiles: r.Profiles, Override: r.Override, All: true, Persistent: true, Nice: true, Failed: &failed, Failures: &failing, EnvSig: &envSig})
+		Profiles: r.Profiles, Override: r.Override, All: true, Persistent: true, Nice: true, Failed: &failed, Failures: &failing,
+		OnEnv: func(i Issue) { envSig = i.Signature }})
 	// The run directory keeps the warm caches and l0.log for the next run; the
 	// checkout is only a copy of Head and is not left behind.
 	_ = os.RemoveAll(filepath.Join(r.RunDir, "l0"))
@@ -71,9 +72,7 @@ func RunHealth(ctx context.Context, env Env, r HealthRequest) (Health, error) {
 		h.Command = failed
 		h.Env = ev.Name == model.EventInfra
 		h.Failing = failing
-		if h.Env {
-			h.EnvSig = envSig
-		}
+		h.EnvSig = envSig
 	}
 	return h, nil
 }
