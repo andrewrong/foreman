@@ -235,6 +235,9 @@ func (h *Health) route(ctx context.Context, rec HealthRecord, res stagecheck.Hea
 			why := rec.Detail
 			if sig := stagecheck.EnvSignature(rec.LogTail); sig != "" {
 				why = sig
+			} else if d, ok := strings.CutPrefix(rec.Detail, stagecheck.EnvDetailPrefix); ok {
+				// A network signature found per test (D-320): "environment: <sig> in <command>".
+				why, _, _ = strings.Cut(d, " in ")
 			}
 			_ = h.Issues.Add(IssueEntry{Project: h.Project, Where: "health", Class: ClassEnv, Command: strings.Join(rec.Command, " "),
 				Head: rec.Head, Reason: why, Log: LogLines(rec.LogTail)})

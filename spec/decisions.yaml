@@ -2051,3 +2051,10 @@ decisions:
     enforced_by: "test:ci-job-identity-observe"
     status: active
     # end D-319
+  - id: D-320
+    date: 2026-12-05
+    amends: D-105
+    statement: "（任务 338；事因：optdesk L0 新增 go test -tags pg ./...，体检在沙箱里跑，embedded-postgres 下载不到 PG 二进制，每个 pg 包的失败输出含 start embedded postgres: initdb template: unable to connect to https://repo1.maven.org/maven2；体检把它当主干测试失败，按 D-105 ② 为每个失败包提交一个修复需求，22 个误报，主干其实没坏）D-320 补充 D-105 ① 与 D-104 ②：环境类增加网络类特征，按单个失败测试判定。① 特征（代码常量，小写后匹配该测试的输出）：unable to connect to、connection refused、no such host、i/o timeout、dial tcp、tls handshake 失败、代理拒绝（proxyconnect，或同一行含 proxy 与 403、blocked、forbidden）。只在单个失败测试的输出里找（--- FAIL: 行起到下一个顶层 --- FAIL: 或包行之前），不扫整份日志，所以别的测试的真实断言失败不会被带成环境类。② 一个 L0 命令里，解析出的失败测试全部命中特征时，该命令的结果是环境类（check 阶段为 infra 事件，detail 为 environment: <特征> in <命令>；体检为 Env=true），走 D-105 ① 与 D-104 ②：记 foreman 问题记录（原因为该特征）、显示在 foreman status、暂停该项目新 code 会话、通知熔断器，不提交修复需求。③ 混合：失败测试里有环境类也有真实失败时，不是环境类；环境类的测试从失败清单里去掉，只有真实失败的包与测试名集合进入 D-105 ② 的修复与 ③ 的基线对比（同一包里的环境类测试不进签名）。④ 无法解析出失败测试名的日志（构建失败、超时、panic）不做逐测试判定，沿用既有整份日志特征。⑤ 已知取舍：测试本身断言网络错误文案、却因别的原因失败时可能被判为环境类，下次体检（新 head）会重判；未覆盖：沙箱里的 embedded-postgres 下载失败只用记录下来的真实错误行做了样例，未在真实 foremand 上重放"
+    enforced_by: "test:health-env-no-repair"
+    status: active
+    # end D-320

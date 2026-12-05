@@ -40,3 +40,81 @@ func EnvSignature(log string) string {
 	}
 	return ""
 }
+
+// netSignatures are the fragments of one failing test's output that say the
+// network, a proxy or a download was unreachable (D-320). They are matched per
+// test, not over the whole log, so a package with a real assertion failure
+// stays a code failure.
+func netSignatures() []string {
+	return []string{"unable to connect to", "connection refused", "no such host", "i/o timeout", "dial tcp", "tls: handshake", "tls handshake"}
+}
+
+// proxyRefusedRE: the sandbox proxy or an upstream proxy refused the request.
+var proxyRefusedRE = regexp.MustCompile(`proxyconnect|proxy[^\n]*\b403\b|\b403\b[^\n]*proxy|proxy[^\n]*(?:blocked|forbidden)`)
+
+// envTestSignature returns the network signature the output of one test
+// contains, or "".
+func envTestSignature(text string) string {
+	low := strings.ToLower(text)
+	for _, s := range netSignatures() {
+		if strings.Contains(low, s) {
+			return s
+		}
+	}
+	if proxyRefusedRE.MatchString(low) {
+		return "proxy refused"
+	}
+	return ""
+}
+
+// SplitEnvFailures separates the failing tests that only an unreachable
+// network explains (D-320) from the others. It returns the failures that
+// remain after those tests are taken out (a package left without tests is
+// gone) and the first network signature seen; sig is "" when no failing test
+// had one, and then real is fails itself. real is empty and sig set when
+// every failing test was environment-class.
+func SplitEnvFailures(out string, fails []PkgFailure) (real []PkgFailure, sig string) {
+	// Output of each top-level failing test, keyed by package and test name.
+	byTest := map[string]string{}
+	blocks := map[string]string{}
+	var cur string
+	var pending []string
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if m := goFailTest.FindStringSubmatch(line); m != nil {
+			cur = m[1]
+			pending = append(pending, cur)
+			blocks[cur] += line + "\n"
+			continue
+		}
+		if m := goFailPkg.FindStringSubmatch(line); m != nil {
+			for _, tn := range pending {
+				byTest[m[1]+"\x00"+tn] = blocks[tn]
+			}
+			pending, cur, blocks = nil, "", map[string]string{}
+			continue
+		}
+		if cur != "" {
+			blocks[cur] += line + "\n"
+		}
+	}
+	for _, f := range fails {
+		var keep []string
+		for _, tn := range f.Tests {
+			if s := envTestSignature(byTest[f.Pkg+"\x00"+tn]); s != "" {
+				if sig == "" {
+					sig = s
+				}
+				continue
+			}
+			keep = append(keep, tn)
+		}
+		if len(keep) > 0 {
+			real = append(real, PkgFailure{Pkg: f.Pkg, Tests: keep})
+		}
+	}
+	if sig == "" {
+		return fails, ""
+	}
+	return real, sig
+}
