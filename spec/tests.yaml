@@ -221,6 +221,7 @@ tests:
 - {"name":"test:context-hides-superseded-discoveries","covers":["entities:E-DISC"]}
 - {"name":"test:context-names-run-directory","covers":["D-121"]}
 - {"name":"test:context-pack-lists-resources","covers":["access:access"]}
+- {"name":"test:daemon-loads-guardrails","covers":["D-311"]}
 - {"name":"test:daemon-waits-for-lock","covers":["D-113"]}
 - {"name":"test:daily-digest-from-records","covers":["D-124","D-144"]}
 - {"name":"test:deadline-config-defaults","covers":["D-153"]}
@@ -305,6 +306,9 @@ tests:
 - {"name":"test:go-cache-prog-put-then-get-serves-overlay-and-base","covers":["D-178"]}
 - {"name":"test:go-cache-prog-rejects-body-that-is-not-its-output-hash","covers":["D-178"]}
 - {"name":"test:guardrail-diff-needs-h6","covers":["D-053","D-061","D-063","guardrails:GR-1"]}
+- {"name":"test:guardrail-extra-holds-merge","covers":["D-311"]}
+- {"name":"test:guardrail-extra-untouched-merges","covers":["D-311"]}
+- {"name":"test:guardrail-list-from-spec","covers":["D-311"]}
 - {"name":"test:harness-binary-from-path","covers":["D-084"]}
 - {"name":"test:harness-cache-ttl-env","covers":["D-162"]}
 - {"name":"test:harness-claude-argv","covers":["D-066"]}

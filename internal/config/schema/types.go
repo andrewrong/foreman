@@ -270,6 +270,16 @@ type Project struct {
 	// Draft is [draft] (D-305): what `foreman draft check` knows about the
 	// project's module layout.
 	Draft ProjectDraft `toml:"draft"`
+	// Guardrails is [guardrails] (D-311): the project's additions to the H6 list.
+	Guardrails Guardrails `toml:"guardrails"`
+}
+
+// Guardrails is [guardrails] of a project (D-311). Extra globs are appended to
+// the base list of spec/guardrails.yaml and never replace it; ForemanRepo marks
+// foreman's own repository, which also gets the entries with scope: foreman.
+type Guardrails struct {
+	Extra       []string `toml:"extra"`
+	ForemanRepo bool     `toml:"foreman_repo"`
 }
 
 // ProjectDraft is [draft] of a project (D-305). Both lists empty: the wiring

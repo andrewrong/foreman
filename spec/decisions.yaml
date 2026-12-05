@@ -1991,3 +1991,9 @@ decisions:
     enforced_by: "test:keeper-busy-wait-survives-restart；test:keeper-busy-wait-cleared-on-drop"
     status: active
     # end D-310
+  - id: D-311
+    date: 2026-12-05
+    statement: "（任务 325；补充 D-063，只在文本里引用 D-063；事因：守护进程组装 Config 时没有赋 Guardrails，生产里 H6 清单为空，merge 前的路径判定从不触发，只有 e2e 的测试辅助函数装了清单）D-311：① 守护进程把 spec/guardrails.yaml 用 go:embed 编进二进制（spec/spec.go，包 spec），按项目生成 H6 清单：base 里没有 scope 的条目对每个项目生效，scope: foreman 的条目（G-06..G-09）只对声明 foreman_repo = true 的项目生效，之后追加该项目的 extra；清单经 Config.Guardrails（第一个项目）与 ProjectConfig.Guardrails（其余）进入 merge 阶段，每个项目只看到自己的清单。② 项目声明新增表 [guardrails]（guardrails.yaml 已写明项目可追加 extra，不能删除 base）：extra = [glob, ...]，glob 语法同 model.MatchGlob（* 单段、** 多段、? 单字符，不支持花括号展开，需逐条写；Dockerfile* 与 internal/pool/** 合法）；foreman_repo = true 标明该项目是 foreman 自己的仓库。extra 项必须非空、相对仓库根、不含 ..，否则配置加载失败；extra 的 id 为 extra:<glob>。③ 未覆盖：Config.Forbidden（L0 的 check:forbidden-paths 清单）同样没有在守护进程里赋值，不属于本决定；真实 GitHub 与真实守护进程未跑。"
+    enforced_by: "test:guardrail-list-from-spec；test:daemon-loads-guardrails；test:guardrail-extra-holds-merge；test:guardrail-extra-untouched-merges"
+    status: active
+    # end D-311

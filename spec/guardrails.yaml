@@ -1,6 +1,6 @@
 # 护栏路径清单（D-039）。按 PR 的真实 diff 判定（git diff --name-only <merge-base>..<head>），不按需求字段判定。
 # 命中任一条 → 该需求在 integrate 的 merge 前必须经 H6（owner 批准）。清单要短：宁可窄而强（ACR-04）。
-# 本文件自身在清单内，修改它也走 H6。项目可在其声明中追加 extra，不能删除 base。
+# 本文件自身在清单内，修改它也走 H6。项目可在其声明中追加 extra（项目声明的 [guardrails] extra = [glob...]，D-311），不能删除 base；scope: foreman 的条目只对声明 foreman_repo = true 的项目（foreman 自己的仓库）生效。
 schema: foreman.guardrails/1
 
 base:   # foreman 自己仓库，以及所有接入项目都适用的部分

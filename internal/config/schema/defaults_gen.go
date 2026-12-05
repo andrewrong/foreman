@@ -83,6 +83,8 @@ var keyTable = []keyRow{
 	{"coder.context_files", "projects/<p>.toml", "string_list", "unset", "D-224", ""},
 	{"draft.wiring_modules", "projects/<p>.toml", "string_list", "unset", "D-305", ""},
 	{"draft.input_modules", "projects/<p>.toml", "string_list", "unset", "D-305", ""},
+	{"guardrails.extra", "projects/<p>.toml", "string_list", "unset", "D-311", ""},
+	{"guardrails.foreman_repo", "projects/<p>.toml", "bool", "false", "D-311", ""},
 	{"pr.body_append", "projects/<p>.toml", "string", "unset", "D-101", ""},
 	{"pr.body_must_match", "projects/<p>.toml", "string_list", "unset", "D-100", ""},
 	{"pr.body_check", "projects/<p>.toml", "string_list", "unset", "D-165", ""},

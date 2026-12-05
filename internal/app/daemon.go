@@ -67,7 +67,11 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 		if !ok || owner == "" || repo == "" {
 			return Config{}, fmt.Errorf("config/%s/%s.toml: github_repo %q is not owner/name", schema.ProjectsDir, p.Name, p.GitHubRepo)
 		}
-		projects = append(projects, ProjectConfig{Name: p.Name,
+		guardrails, err := ProjectGuardrails(p)
+		if err != nil {
+			return Config{}, err
+		}
+		projects = append(projects, ProjectConfig{Name: p.Name, Guardrails: guardrails,
 			// The mirror clones the GitHub remote; repo_path is the owner's own
 			// checkout, which foremand never touches (D-050).
 			Remote: "https://github.com/" + p.GitHubRepo + ".git", Repo: ops.Repo{Owner: owner, Name: repo},
@@ -86,7 +90,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 	return Config{
 		Home: home, Project: first.Name, Remote: first.Remote, Repo: first.Repo,
 		RepoPath: first.RepoPath, DefaultBranch: first.DefaultBranch, TargetBranch: first.TargetBranch, Share: first.Share,
-		L0: first.L0, L0FullOn: first.L0FullOn, Profile: first.Profile, Profiles: profiles, PRBodyMustMatch: first.PRBodyMustMatch, PRBodyAppend: first.PRBodyAppend, CoderContextFiles: first.CoderContextFiles, PRBodyCheck: first.PRBodyCheck, LocalBind: first.LocalBind, L0MaxProcs: first.L0MaxProcs, L0Timeout: first.L0Timeout, More: projects[1:],
+		L0: first.L0, L0FullOn: first.L0FullOn, Profile: first.Profile, Profiles: profiles, PRBodyMustMatch: first.PRBodyMustMatch, PRBodyAppend: first.PRBodyAppend, CoderContextFiles: first.CoderContextFiles, PRBodyCheck: first.PRBodyCheck, LocalBind: first.LocalBind, L0MaxProcs: first.L0MaxProcs, L0Timeout: first.L0Timeout, Guardrails: first.Guardrails, More: projects[1:],
 		Tracked: tracked, CacheTTL: eff.CacheTTLs(), Effort: eff.Efforts(),
 		Clock: clock.Real(), Harness: "claude", Models: eff.Models(), RetryUpgrade: eff.CoderRetryUpgrade(),
 		SrtPath: rt.Sandbox.SrtPath, NodeDir: rt.Sandbox.NodeDir,
