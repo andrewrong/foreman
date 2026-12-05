@@ -124,6 +124,9 @@ func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *wo
 		Policy: policy.Inputs{DenyWrite: []string{filepath.Join(root, "db"), integ.Path},
 			Path:       filepath.Dir(goBin) + ":" + wsgit.SystemPath(),
 			SessionGit: policy.SessionGit{Name: "foreman-session", Email: "foreman-session@users.noreply.example", DefaultBranch: "main"}}}}
+	// As deployed (internal/app/wire.go); the shared cache is warmed with the same flags,
+	// so -trimpath lets every world hit the compiled fixture instead of rebuilding it.
+	w.env.Policy.GoFlags = policy.DefaultGoFlags
 	if c := os.Getenv(sharedCacheEnv); c != "" {
 		w.env.Policy.CacheRoot = c
 	}
