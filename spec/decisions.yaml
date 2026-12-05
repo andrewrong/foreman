@@ -1997,3 +1997,10 @@ decisions:
     enforced_by: "test:guardrail-list-from-spec；test:daemon-loads-guardrails；test:guardrail-extra-holds-merge；test:guardrail-extra-untouched-merges"
     status: active
     # end D-311
+  - id: D-312
+    date: 2026-12-05
+    amends: D-292
+    statement: "（任务 326；事因：生产里两次，一次手动 foreman deploy foreman 恰好提交在上一次部署等服务排空期间，被 D-292 ④ 的“skipped”静默丢弃：请求文件已删、不写 deploy.jsonl、不通知，owner 毫不知情）D-312 修订 D-292 ④：同一服务已有停放任务时，到来的部署请求（手动或合并触发）不再被拒绝，而是排队（Deployer.queued，每服务一个，不写 deploy.jsonl、不清停放任务的等待状态）并通知 owner“已排队”；多个请求以最新目标为准（有任何一个是手动的，则按手动执行）；停放任务的 Advance 完成切换并记账之后，立即对排队的目标执行一次部署（照常记账与通知）。重启请求在停放期间仍被拒绝（D-292 ④ 对 Restart 不变）。未覆盖：排队只在内存里，keeper 重新 exec 会丢（与停放任务本身一样）；真实 foremand 的长时间排空未验证。"
+    enforced_by: "test:deploy-request-during-drain-queued"
+    status: active
+    # end D-312
