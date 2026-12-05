@@ -374,6 +374,7 @@ tests:
 - {"name":"test:keeper-refused-rollback-not-undone-by-reconcile","covers":["D-307"]}
 - {"name":"test:keeper-refuses-restart-rollback-to-config-rejecting-release","covers":["D-307"]}
 - {"name":"test:keeper-refuses-rollback-to-config-rejecting-release","covers":["D-307"]}
+- {"name":"test:keeper-publishes-service-availability","covers":["D-326"]}
 - {"name":"test:keeper-resumes-drained-on-start","covers":["D-140"]}
 - {"name":"test:keeper-retries-pending-while-self-drains","covers":["D-292"]}
 - {"name":"test:keeper-rolls-back-when-config-unverifiable","covers":["D-307"]}
@@ -383,6 +384,7 @@ tests:
 - {"name":"test:keeper-share-build-needs-same-build","covers":["D-171"]}
 - {"name":"test:keeper-shares-build","covers":["D-136"]}
 - {"name":"test:keeper-status-shows-live-vs-merged","covers":["D-171"]}
+- {"name":"test:keeper-status-shows-unavailable-service","covers":["D-326"]}
 - {"name":"test:keeper-stop-grace-per-service","covers":["D-171"]}
 - {"name":"test:l0-affected-packages","covers":["D-100"]}
 - {"name":"test:l0-base-sha-reaches-project-commands","covers":["D-167"]}

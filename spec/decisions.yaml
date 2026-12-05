@@ -2085,3 +2085,9 @@ decisions:
     enforced_by: "test:admission-s3-required-checks-unreadable-warns；test:admission-s5-s6-warn-only-owner-items；test:admission-rectification-requirement-capped；test:l0-try-collects-all-failures-without-side-effects；test:l0-try-command-reaches-daemon"
     status: active
     # end D-324
+  - id: D-326
+    date: 2026-12-06
+    statement: "（owner 2026-12-06；事因：optdesk-serve 健康检查失败后连续 4 小时重启失败、keeper 退避，foreman status 仍显示运行中）D-326 补充 D-136（keeper）与 D-171（status 显示），不改其余；被引用的条目不写 amends 字段。① 状态由看护它的 keeper 给出：每次 Reconcile 后 supervise 把服务的不可用状态写入 <服务目录>/run/state.json（reason health 或 start、since、next），可用即删除；owner 停止的服务不算不可用。② 不可用的判据：进程在运行但 health 检查失败（起点为首次失败，无论是否配了 restart_unhealthy）；进程不在且退避未到期、上次启动失败，或退避重启后未满 Window（10 分钟）又退出。起点跨重启保持，直到服务恢复。③ foreman status 的 keeper 一节读该文件，优先于进程存活判断：显示“不可用：健康检查失败（自 MM-DD HH:MM）”或“不可用：启动失败，下次重启 HH:MM（自 MM-DD HH:MM）”（无计划重启时省略下次重启）。④ 不改 keeper 的通知与重启策略。⑤ 已知缺口：keeper 自身停掉后 state.json 不会更新，status 仍显示最后一次发布的状态；未在真实服务上演练。"
+    enforced_by: "test:keeper-publishes-service-availability；test:keeper-status-shows-unavailable-service"
+    status: active
+    # end D-326
