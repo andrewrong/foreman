@@ -2024,3 +2024,9 @@ decisions:
     enforced_by: "test:rewarm-when-mirror-head-moves-while-idle"
     status: active
     # end D-315
+  - id: D-316
+    date: 2026-12-05
+    statement: "（任务 334；事因：R-pi-agent-lab-1 的 ci_watch 遇 GitHub 403，needs_action（D-266，B81）交接，事件不带 head，HandoffHead 存成空；owner 点重试后 B97 的 branch 守卫把空的交接 head 当作“分支已移动”，repair_rounds 被置为 cap，下一次失败直接交接，从未派 coder 修复）D-316 补充 D-243 ①（只在文本里引用，F8）：状态表不变。lifecycle 在应用任何非 owner 事件时，事件自己没带 head 就读需求分支的当前 head 补上（尽力而为，读不到则仍为空），于是 needs_action、ci 与 merge 的错误等不带 head 的事件触发的交接也记录交接时的 head；同一 head 上的重试走 B101，head 真的前进了仍走 B97。未覆盖：真实 GitHub 往返。"
+    enforced_by: "test:blueprint-needs-action-handoff-records-head"
+    status: active
+    # end D-316
