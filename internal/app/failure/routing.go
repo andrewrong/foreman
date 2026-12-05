@@ -175,20 +175,10 @@ func (r *Repairs) records(ctx context.Context, project string) map[string]repair
 	return out
 }
 
-// isOpen says whether requirement id is a repair that is still being worked:
-// it exists, is not dropped and is not merged (D-321).
-func (r *Repairs) isOpen(ctx context.Context, id string) (open bool) {
-	err := r.Work.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM requirements r WHERE r.id = ?
-			AND COALESCE(r.dropped_reason, '') = ''
-			AND NOT (EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id) AND NOT EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id AND p.state <> 'merged'))
-			AND NOT (r.flow = 'blueprint' AND COALESCE(json_extract(r.bp, '$.state'), '') IN ('done', 'dropped', 'rejected')))`, id).Scan(&open)
-	})
-	if err != nil {
-		r.Logf("failure routing: is %s open: %v", id, err)
-		return true // unknown: do not pile up another repair
-	}
-	return open
+// isOpen says whether requirement id is a repair that is still being worked
+// (D-321).
+func (r *Repairs) isOpen(ctx context.Context, id string) bool {
+	return reqOpen(ctx, r.Work, r.Logf, id)
 }
 
 func (r *Repairs) putRecord(ctx context.Context, project string, f stagecheck.PkgFailure, rec repairRecord, overwrite bool) {

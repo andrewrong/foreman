@@ -2078,3 +2078,10 @@ decisions:
     enforced_by: "test:admission-s1-offline-build-gate；test:admission-unsupported-pm-in-health-and-config-check；test:admission-s2-classifies-l0-failure-with-hint；test:admission-onboarded-grace-deadline-from-first-check"
     status: active
     # end D-323
+  - id: D-324
+    date: 2026-12-06
+    amends: D-323
+    statement: "（任务 342 B 部分；owner 2026-12-06 批准）D-324 补充 D-323，落地其 S3、S5、S6 与整改需求，并新增 foreman l0 try。① S3：默认分支 workflow 无 PR 触发、[[ci]] 有缺口、必需状态检查为空均为 fail（新项目停留 onboarding；已接入项目降为带截止日的警告）；分支保护读不到（token 无权）、读取出错、workflow 无法解析一律只是 warn，绝不为 fail。② S5：只检查每个服务有名称与 log_path（服务配置尚未接入 app 层的检查目标，部署方式与线上版本声明留待后续），只警告，actor 为 owner。③ S6：缺 AGENTS.md 与 CLAUDE.md（开发会话可修）、token 只读探测失败（列开 PR 的只读调用，不做写探测）、会话 git 身份不是 noreply、分支规则读不到，只警告；后三项只有 owner 能修。④ 整改需求：每次准入检查把不符合项交给整改提交器；只取 actor 含开发会话的项（owner 项与 S4 排除），一次失败事件一个需求，goal 按 S 编号分组且不超过 500 字，完整清单在验收项 A1；meta admission/<项目> 记录需求号，该需求未合并也未放弃时只记录不再建，关闭后下一次检查再建；与 D-321 的修复需求互不占名额。owner 项在 foreman status 里以“需 owner 处理”单列，并经 Telegram 通知一次（同一批 owner 项在进程内不重复通知，重启后可能再发一次）。⑤ foreman l0 try <项目> -- <命令...>：守护进程在该项目真实的检查沙箱里，对默认分支头把这一条候选 L0 命令跑一次，一次运行报出全部失败的包与测试，按 D-323 ② 的 H1..H3 分类并附固定提示，打印退出码（体检不保留命令自己的退出码，通过为 0，失败一律为 1）；只读：不写配置、不写体检记录、不通知熔断器、不建任何需求，也不暂停派发；运行目录与体检分开。客户端等待上限由 5 分钟放宽到 30 分钟。未覆盖：真实 GitHub 上的分支保护与 token 探测、真实沙箱里的 l0 try 运行（测试用脚本化的运行结果）。"
+    enforced_by: "test:admission-s3-required-checks-unreadable-warns；test:admission-s5-s6-warn-only-owner-items；test:admission-rectification-requirement-capped；test:l0-try-collects-all-failures-without-side-effects；test:l0-try-command-reaches-daemon"
+    status: active
+    # end D-324
