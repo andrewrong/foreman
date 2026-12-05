@@ -40,23 +40,24 @@ const (
 // state.Event and calls state.Transition). Only the fields the named event
 // needs are set.
 type Event struct {
-	Name          string
-	Head          string // head sha the event refers to (set:last_reviewed_sha=head)
-	Merged        string // check_pass of a fix step the check merged back (S41f, D-162): the merge-back commit
-	Detail        string // free text: why (bad_result, infra, merge conflict files)
-	Deterministic bool   // tick_error: the error will repeat identically; counted across Runs (D-193)
-	Note          string // coder result note, stored as runs.note (D-111)
-	PR            int    // pull request number (l1_pass, merged)
-	FailingTests  []string
-	Conflict      bool     // a real content conflict with the default branch or the requirement branch (D-298)
-	FailedChecks  []string // l1_fail: names of the failed check runs (D-192)
-	LogTail       string   // check_fail / l1_fail; the stage already cut it to <= 80 lines
-	Findings      []Finding
-	Plan          *PlanDiff      // planner_ok
-	Intake        *IntakeOut     // intake_ok
-	Defect        *ForemanDefect // foreman_defect (D-138 2)
-	Usage         Usage
-	CI            *CITiming // l1_pass, l1_fail: when the CI of the head was queued, started and ended (D-186)
+	Name            string
+	Head            string // head sha the event refers to (set:last_reviewed_sha=head)
+	Merged          string // check_pass of a fix step the check merged back (S41f, D-162): the merge-back commit
+	Detail          string // free text: why (bad_result, infra, merge conflict files)
+	Deterministic   bool   // tick_error: the error will repeat identically; counted across Runs (D-193)
+	Note            string // coder result note, stored as runs.note (D-111)
+	PR              int    // pull request number (l1_pass, merged)
+	FailingTests    []string
+	Conflict        bool     // a real content conflict with the default branch or the requirement branch (D-298)
+	FailedChecks    []string // l1_fail: names of the failed check runs (D-192)
+	FailedWorkflows []string // l1_fail: workflow file base name of each FailedChecks entry, "" when unknown (D-319)
+	LogTail         string   // check_fail / l1_fail; the stage already cut it to <= 80 lines
+	Findings        []Finding
+	Plan            *PlanDiff      // planner_ok
+	Intake          *IntakeOut     // intake_ok
+	Defect          *ForemanDefect // foreman_defect (D-138 2)
+	Usage           Usage
+	CI              *CITiming // l1_pass, l1_fail: when the CI of the head was queued, started and ended (D-186)
 }
 
 // CITiming is read from the workflow runs of a head.

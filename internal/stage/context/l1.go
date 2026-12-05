@@ -151,18 +151,19 @@ func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) 
 		}
 		// GitHub will not rerun (too old, already running, run gone): the failure stands.
 	}
-	names := failedChecks(r.Checks)
+	names, files, labels := failedChecksIn(r.Checks, runs)
 	if len(names) == 0 { // a workflow that failed without any job
 		names = failedRunNames(runs)
+		files, labels = make([]string, len(names)), names
 	}
 	if len(tests) == 0 {
-		tests = names
+		tests = labels
 	}
-	tail := "L1 check runs failed: " + strings.Join(names, ", ")
-	if t := logTail(failed, logs); t != "" {
+	tail := "L1 check runs failed: " + strings.Join(labels, ", ")
+	if t := logTail(labelled(failed, runs), logs); t != "" {
 		tail = t // redacted job log lines, headed by the job names
 	}
-	return L1Result{State: L1Fail, Event: &model.Event{Name: model.EventL1Fail, Head: r.Head, PR: r.PR, FailingTests: tests, FailedChecks: names,
+	return L1Result{State: L1Fail, Event: &model.Event{Name: model.EventL1Fail, Head: r.Head, PR: r.PR, FailingTests: tests, FailedChecks: names, FailedWorkflows: files,
 		LogTail: tail, CI: ciTiming(runs)}}, nil
 }
 

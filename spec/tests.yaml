@@ -178,6 +178,7 @@ tests:
 - {"name":"test:check-toolchain-error-own-change","covers":["D-183"]}
 - {"name":"test:ci-checks-validate-and-fold-into-overrides","covers":["D-167"]}
 - {"name":"test:ci-items-reach-stages-and-reviewer","covers":["D-296"]}
+- {"name":"test:ci-job-identity-observe","covers":["D-319"]}
 - {"name":"test:ci-kit-coverage","covers":["D-192"]}
 - {"name":"test:ci-kit-daemon","covers":["D-192"]}
 - {"name":"test:ci-kit-first-run","covers":["D-192"]}

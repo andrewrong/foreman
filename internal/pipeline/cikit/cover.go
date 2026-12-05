@@ -135,22 +135,37 @@ func MatchCheckName(j Job, name string) bool {
 }
 
 // RowFor finds the [[ci]] row and job a failing check run name belongs to.
-// job is false when the name matches no job of the workflow files.
-func (r Report) RowFor(name string) (j Job, row *schema.CICheck, job bool) {
+// job is false when the name matches no job of the workflow files. file is the
+// base name of the workflow file of the failing run, "" when unknown (D-319):
+// jobs of different workflows may share a name, so with file set only that
+// workflow's job counts; without it, a name that matches jobs in more than one
+// workflow is ambiguous (ambiguous true, job false): never guessed at.
+func (r Report) RowFor(name, file string) (j Job, row *schema.CICheck, job, ambiguous bool) {
+	var cands []Job
 	for _, jb := range r.Jobs {
-		if !MatchCheckName(jb, name) {
-			continue
+		if MatchCheckName(jb, name) && (file == "" || jb.File == file) {
+			cands = append(cands, jb)
 		}
-		j, job = jb, true
-		for i, c := range r.Rows {
-			if rj, st := rowTarget(c, jb); (rj || st != 0) && schema.RowCovered(c, r.have, r.now) {
-				row = &r.Rows[i]
-				if rj {
-					return
-				}
+	}
+	if len(cands) == 0 {
+		return
+	}
+	if len(cands) > 1 && file == "" {
+		for _, c := range cands[1:] {
+			if c.File != cands[0].File {
+				return j, nil, false, true
 			}
 		}
-		return
+	}
+	jb := cands[0]
+	j, job = jb, true
+	for i, c := range r.Rows {
+		if rj, st := rowTarget(c, jb); (rj || st != 0) && schema.RowCovered(c, r.have, r.now) {
+			row = &r.Rows[i]
+			if rj {
+				return
+			}
+		}
 	}
 	return
 }

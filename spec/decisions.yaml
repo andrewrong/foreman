@@ -2044,3 +2044,10 @@ decisions:
     enforced_by: "test:blueprint-retry-compares-remote-head"
     status: active
     # end D-318
+  - id: D-319
+    date: 2026-12-05
+    amends: D-192
+    statement: "（任务 337；事因：optdesk 的 checks.yml 与 ci-go.yml 都有 job test，R-optdesk-134 上 ci-go.yml#test 失败而 checks.yml#test 成功，cikit 的 RowFor 只按 check 名匹配并取字母序靠前的 workflow，于是把失败记到 checks.yml#test，发出错误的“有本地 L0 但首轮 CI 失败（漂移）”提醒）D-319：失败 CI 结果归属到 workflow#job，不再只按名字。(1) forge Run 增加 Path（workflow 文件路径，来自 workflow run 的 path）；check run 与 Actions jobs 回退路径（D-317）的结果都带 SuiteID（回退路径取 run 的 check_suite_id），所以用 SuiteID 与 run 的 CheckSuiteID 相连即得到失败 job 所属的 workflow 文件，两条读取路径同样适用。(2) l1_fail 事件新增 FailedWorkflows，与 FailedChecks 等长，每项是 workflow 文件名（取 path 去掉 @ref 后的 base），未知为空串；给 coder 的 FailingTests 与 LogTail 里已知 workflow 的 job 写成 file#job。(3) cikit.RowFor(name, file)：file 已知时只在该 workflow 的 job 里匹配；file 未知而同名 job 出现在多个 workflow 时返回 ambiguous，不归属、不计入漂移、不判作无本地 L0，只告诉 owner 无法确定是哪一个；只有一个候选时行为不变。无 L0 提醒里的 job 写成 file#job。未处理：verify=ci 验收项按裸 job 名匹配（D-296），L1 通过时所有检查都成功，不受影响；默认分支基线失败比对（baseFailures）仍按名字。"
+    enforced_by: "test:ci-job-identity-observe"
+    status: active
+    # end D-319

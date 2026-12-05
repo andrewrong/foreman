@@ -41,8 +41,11 @@ type Run struct {
 	HeadSHA    string `json:"head_sha"`
 	// WorkflowID and CheckSuiteID tie the run to its workflow and to the check
 	// suite that holds its jobs' check runs. 0 when unknown.
-	WorkflowID   int64 `json:"workflow_id,omitempty"`
-	CheckSuiteID int64 `json:"check_suite_id,omitempty"`
+	// Path is the workflow file of the run (".github/workflows/ci.yml",
+	// possibly with an "@ref" suffix); "" when unknown (D-319).
+	Path         string `json:"path,omitempty"`
+	WorkflowID   int64  `json:"workflow_id,omitempty"`
+	CheckSuiteID int64  `json:"check_suite_id,omitempty"`
 	// CreatedAt (queued), RunStartedAt and UpdatedAt come with the same call
 	// (D-186); zero when GitHub gave none.
 	CreatedAt, RunStartedAt, UpdatedAt time.Time
@@ -153,7 +156,7 @@ func (o *Ops) RunsList(ctx context.Context, call Call, r Repo, f RunsFilter) ([]
 					o.noteConclusion("workflow run", w.GetConclusion())
 					out = append(out, Run{ID: w.GetID(), Name: w.GetName(), Status: w.GetStatus(), Conclusion: w.GetConclusion(),
 						Event: w.GetEvent(), HeadBranch: w.GetHeadBranch(), HeadSHA: w.GetHeadSHA(),
-						WorkflowID: w.GetWorkflowID(), CheckSuiteID: w.GetCheckSuiteID(),
+						WorkflowID: w.GetWorkflowID(), CheckSuiteID: w.GetCheckSuiteID(), Path: w.GetPath(),
 						CreatedAt: w.GetCreatedAt().Time, RunStartedAt: w.GetRunStartedAt().Time, UpdatedAt: w.GetUpdatedAt().Time})
 				}
 			}
