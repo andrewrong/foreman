@@ -27,6 +27,10 @@ type LangFacts struct {
 	// Pnpm is true when the repository uses pnpm: a pnpm-lock.yaml, or a
 	// package.json whose packageManager is pnpm (OB-9).
 	Pnpm bool
+	// BadPM lists the files that name a node package manager the dependency
+	// prepare cannot install with (not npm, pnpm or yarn), e.g. "bun.lockb"
+	// or "package.json (packageManager bun)" (D-322).
+	BadPM []string
 	// ToolchainErr is why mise could not resolve the declared tools to installed
 	// versions ("" when it could).
 	ToolchainErr string
@@ -133,6 +137,11 @@ func toolsResult(f LangFacts) ObResult {
 // warmResult is OB-12.
 func warmResult(f LangFacts) ObResult {
 	r := ObResult{ID: "OB-12", Status: ObPass, Actor: "foremand"}
+	if len(f.BadPM) > 0 && len(f.Det.RootsOf("typescript")) > 0 {
+		r.Status, r.Actor = ObFail, "owner 改用 npm、pnpm 或 yarn（lockfile 与 packageManager），或开发会话为该管理器补 profile"
+		r.Detail = "依赖准备不支持该 node 包管理器（只支持 npm、pnpm、yarn），验收与 L0 都装不上依赖：" + strings.Join(f.BadPM, "、")
+		return r
+	}
 	langs := f.Det.Langs()
 	if len(langs) == 0 {
 		r.Detail = "没有识别到语言，无需预热"
@@ -247,6 +256,7 @@ func (p LangProbe) Facts(ctx context.Context, base bool) (LangFacts, error) {
 		return f, nil
 	}
 	f.Pnpm = p.usesPnpm(ctx, sha, files, f.Det)
+	f.BadPM = p.unsupportedPM(ctx, sha, files, f.Det)
 	if f.HasMise = hasFile(files, "mise.toml"); f.HasMise {
 		body, err := p.Tree.Blob(ctx, sha, "mise.toml")
 		switch {
@@ -339,3 +349,39 @@ func (p LangProbe) usesPnpm(ctx context.Context, sha string, files []string, det
 }
 
 var pnpmManager = regexp.MustCompile(`"packageManager"\s*:\s*"pnpm@`)
+
+var pmField = regexp.MustCompile(`"packageManager"\s*:\s*"([a-z]+)@`)
+
+// unsupportedPM is the D-322 fact of OB-12: lockfiles of an unsupported
+// manager anywhere, or a packageManager other than npm, pnpm or yarn in the
+// package.json of the root or of a typescript root.
+func (p LangProbe) unsupportedPM(ctx context.Context, sha string, files []string, det model.Detection) []string {
+	var out []string
+	// Lockfiles of package managers the dependency prepare (npm, pnpm, yarn) cannot install with.
+	for _, f := range files {
+		for _, l := range []string{"bun.lockb", "bun.lock", "deno.lock"} {
+			if f == l || strings.HasSuffix(f, "/"+l) {
+				out = append(out, f)
+			}
+		}
+	}
+	dirs := map[string]bool{".": true}
+	for _, r := range det.RootsOf("typescript") {
+		dirs[r.Dir] = true
+	}
+	for dir := range dirs {
+		name := path.Join(dir, "package.json")
+		if !hasFile(files, name) {
+			continue
+		}
+		body, err := p.Tree.Blob(ctx, sha, name)
+		if err != nil {
+			continue
+		}
+		if m := pmField.FindStringSubmatch(body); m != nil && m[1] != "npm" && m[1] != "pnpm" && m[1] != "yarn" {
+			out = append(out, name+"（packageManager "+m[1]+"）")
+		}
+	}
+	sort.Strings(out)
+	return out
+}

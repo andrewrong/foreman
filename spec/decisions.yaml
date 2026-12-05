@@ -2065,3 +2065,10 @@ decisions:
     enforced_by: "test:repair-cap-one-per-failure"
     status: active
     # end D-321
+  - id: D-322
+    date: 2026-12-06
+    # 补充 D-238、D-135 与 OB-12（F8：只在文本里引用，不用 amends 字段）
+    statement: "（任务 341；事因：pi-agent-lab（npm 项目）的 R-pi-agent-lab-2 在 L0 通过后，验收项 A1 的 npx tsx --test 报 ERR_MODULE_NOT_FOUND（xstate）：验收命令用没有 profile 的 L0 作业运行，依赖准备（prepare）没有执行）D-322 补充 D-238、D-135 与接入检查 OB-12，不改其余。① 验收命令与 L0 走同一条准备路径：有语言 profile 时，验收作业保留 profile，由同一个 runL0 规划各根的 prepare 步骤（安装、node_modules 链接、已链接则跳过，pnpm、npm、yarn 相同），只保留 prepare 步骤，再运行验收命令；没有 profile（旧式命令）时没有可准备的依赖，行为不变。验收按整个项目规划（所有已识别的根都准备），不看本次改动了哪些文件。prepare 失败照 L0 是基础设施故障，不算验收失败。② 验收的日志写 Run 目录的 acceptance.log，不再覆盖 l0.log。③ OB-12：识别出 typescript 的项目，若有 bun.lockb、bun.lock、deno.lock，或 package.json 的 packageManager 不是 npm、pnpm、yarn，则 OB-12 为 fail（不是静默跳过），详情写明文件与“不支持”，actor 为 owner；npm、pnpm、yarn 通过。已知缺口：项目体检与 foreman config check 尚未读这条事实，只有接入检查（foreman onboard）报告。"
+    enforced_by: "test:acceptance-runs-with-prepared-dependencies；test:onboarding-fails-unsupported-package-manager"
+    status: active
+    # end D-322
