@@ -35,6 +35,10 @@ tests:
 - {"name":"test:acceptance-selected-tests-parse","covers":["D-302"]}
 - {"name":"test:accepted-draft-leaves-no-pending-row","covers":["D-234"]}
 - {"name":"test:add-dependency-in-srt","covers":["D-178"]}
+- {"name":"test:admission-onboarded-grace-deadline-from-first-check","covers":["D-323"]}
+- {"name":"test:admission-s1-offline-build-gate","covers":["D-323"]}
+- {"name":"test:admission-s2-classifies-l0-failure-with-hint","covers":["D-323"]}
+- {"name":"test:admission-unsupported-pm-in-health-and-config-check","covers":["D-323"]}
 - {"name":"test:adopted-warm-cache-without-record-is-extended-in-place","covers":["D-178"]}
 - {"name":"test:all-projects-wire-failure-stops-daemon","covers":["D-306"]}
 - {"name":"test:answer-command-raise-reaches-state","covers":["D-281"]}

@@ -259,12 +259,13 @@ type Project struct {
 	// Profile is [profile.<lang>] (D-135): per-language command overrides.
 	Profile map[string]ProfileTable `toml:"profile"`
 	// CI lists the checks the project's CI runs on a pull request (D-167).
-	CI       []CICheck    `toml:"ci"`
-	PR       PR           `toml:"pr"`        // D-100 ③
-	Coder    ProjectCoder `toml:"coder"`     // D-224
-	L0Budget L0Budget     `toml:"l0_budget"` // CF-12
-	Access   Access       `toml:"access"`    // CF-06
-	Prod     Prod         `toml:"prod"`      // CF-07
+	CI        []CICheck    `toml:"ci"`
+	PR        PR           `toml:"pr"`        // D-100 ③
+	Coder     ProjectCoder `toml:"coder"`     // D-224
+	L0Budget  L0Budget     `toml:"l0_budget"` // CF-12
+	Access    Access       `toml:"access"`    // CF-06
+	Admission Admission    `toml:"admission"` // D-323
+	Prod      Prod         `toml:"prod"`      // CF-07
 	// TrackingOnly marks a project foremand only tracks (D-124 ②): no
 	// sessions, no dispatch, no merge. TrackedBranch is the branch whose git
 	// history carries the Req trailers; it is required with TrackingOnly.
@@ -381,6 +382,12 @@ type PR struct {
 type L0Budget struct {
 	Timeout    Duration `toml:"timeout"`
 	GoMaxProcs int      `toml:"gomaxprocs"`
+}
+
+// Admission is D-323: the project admission standard's rectification deadline.
+type Admission struct {
+	// RectifyUntil is YYYY-MM-DD; empty means first-check date + 30 days.
+	RectifyUntil string `toml:"rectify_until"`
 }
 
 // Access is CF-06: resource grants. Tier definitions are code (access.yaml).

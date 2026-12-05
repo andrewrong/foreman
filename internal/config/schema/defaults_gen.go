@@ -91,6 +91,7 @@ var keyTable = []keyRow{
 	{"pr.body_check", "projects/<p>.toml", "string_list", "unset", "D-165", ""},
 	{"pr.body_derive", "projects/<p>.toml", "string_list", "unset", "D-258", ""},
 	{"pr.migration_dirs", "projects/<p>.toml", "string_list", "unset", "D-235", ""},
+	{"admission.rectify_until", "projects/<p>.toml", "string", "unset", "D-323", ""},
 	{"service", "projects/<p>.toml", "table_list", "unset", "CF-01", ""},
 	{"database", "projects/<p>.toml", "table_list", "unset", "CF-01", ""},
 	{"pii_mask", "projects/<p>.toml", "string_list", "unset", "CF-01", ""},

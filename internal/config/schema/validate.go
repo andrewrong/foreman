@@ -223,8 +223,18 @@ func validateProject(file string, p *Project) []error {
 			}
 		}
 	}
+	c.admission(p)
 	c.rangeInt("prod.rows_max", p.Prod.RowsMax, 1, 10000)
 	return c.errs
+}
+
+// admission checks admission.rectify_until (D-323): empty, or a YYYY-MM-DD date.
+func (c *checker) admission(p *Project) {
+	if d := p.Admission.RectifyUntil; d != "" {
+		if _, err := time.Parse("2006-01-02", d); err != nil {
+			c.bad("admission.rectify_until", "%q is not a YYYY-MM-DD date", d)
+		}
+	}
 }
 
 // tracking checks tracking_only and tracked_branch (D-124 ②).
