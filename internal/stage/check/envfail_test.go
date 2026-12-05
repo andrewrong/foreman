@@ -82,3 +82,49 @@ func TestHealthEnvVerdictFromNetworkFailure(t *testing.T) {
 		t.Errorf("failing %+v, want only TestSum of example.test/mixed", h.Failing)
 	}
 }
+
+// buildFailLog: one package fails on the network, another does not build and
+// names no test.
+const buildFailLog = "--- FAIL: TestOpenStore (0.01s)\n" +
+	"    pg_test.go:21: start embedded postgres: initdb template: unable to connect to https://repo1.maven.org/maven2\n" +
+	"FAIL\nFAIL\texample.test/db\t0.02s\n" +
+	"FAIL\texample.test/broken [build failed]\n"
+
+// test:health-env-build-fail-is-real (D-320 3/4): a failing package that
+// names no test (build failure, TestMain, panic outside a test) is a real
+// failure; it must never be swallowed because another package is network-class.
+func TestHealthEnvBuildFailIsReal(t *testing.T) {
+	t.Parallel()
+	// The splitter itself: a package without parsed tests stays real.
+	fails := []PkgFailure{{Pkg: "example.test/db", Tests: []string{"TestOpenStore"}}, {Pkg: "example.test/broken"}}
+	real, sig := SplitEnvFailures(pgLog, fails)
+	if sig == "" || len(real) != 1 || real[0].Pkg != "example.test/broken" {
+		t.Errorf("real %+v sig %q, want only example.test/broken kept", real, sig)
+	}
+
+	// Through the health check with the log.
+	w := newWorld(t)
+	w.commit(map[string]string{"sum.go": sumGo("a + b")})
+	head := w.fetchHead()
+	h, err := RunHealth(context.Background(), w.env, w.healthReq(head, logCmd(buildFailLog)))
+	if err != nil || h.OK || h.Env {
+		t.Fatalf("health %+v err %v, want a plain (non-environment) failure", h, err)
+	}
+	if h.EnvSig != "" {
+		t.Errorf("EnvSig %q on a non-environment verdict", h.EnvSig)
+	}
+}
+
+// The environment verdict carries its signature as a field (D-320), so the
+// issue log needs no parsing of Detail.
+func TestHealthEnvVerdictCarriesSignature(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.commit(map[string]string{"sum.go": sumGo("a + b")})
+	head := w.fetchHead()
+	onlyPg := "--- FAIL: TestOpenStore (0.01s)\n    pg_test.go:21: unable to connect to https://repo1.maven.org/maven2\nFAIL\nFAIL\texample.test/db\t0.02s\n"
+	h, err := RunHealth(context.Background(), w.env, w.healthReq(head, logCmd(onlyPg)))
+	if err != nil || !h.Env || h.EnvSig != "unable to connect to" {
+		t.Fatalf("health %+v err %v, want Env with EnvSig", h, err)
+	}
+}
