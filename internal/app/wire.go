@@ -77,9 +77,10 @@ type Project struct {
 	Integ     *integrate.Dir
 	CacheDir  string // FOREMAN_HOME/cache/<project>, the warm cache master
 	// warmFailed is the head whose warm-up failed; retried once the head moves (atomic: health reads it).
-	warmFailed atomic.Value                     // string
-	checkEnv   stagecheck.Env                   // the L0 sandbox, for the OB-13 base runs
-	override   map[string]model.ProfileOverride // [profile.<lang>] of the project (D-135)
+	warmFailed atomic.Value                                        // string
+	warmFn     func(context.Context, Config, string) recover.Check // test seam: replaces warm
+	checkEnv   stagecheck.Env                                      // the L0 sandbox, for the OB-13 base runs
+	override   map[string]model.ProfileOverride                    // [profile.<lang>] of the project (D-135)
 	// health is the D-104 health state; nil only in tests.
 	health *failure.Health
 }
