@@ -320,7 +320,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	p.checkEnv = check.Env()
 	p.health = &failure.Health{DB: a.Stores.Global, Clock: cfg.Clock, Project: cfg.Project, Config: healthConfigFor(cfg, cfg.projectConfigs()[0]),
 		Head: p.readyHead, Run: newHealthRunner(cfg.Home, cfg.Project, p, check), Enabled: len(cfg.L0) > 0, Issues: a.issues}
-	rep := &failure.Repairs{DB: a.Stores.Global, Clock: cfg.Clock, Sched: func() *sched.Scheduler { return a.Sched }, Logf: failure.LogfOr(cfg.Logf)}
+	rep := &failure.Repairs{DB: a.Stores.Global, Work: a.Stores.Work, Clock: cfg.Clock, Sched: func() *sched.Scheduler { return a.Sched }, Logf: failure.LogfOr(cfg.Logf)}
 	p.health.Repair = func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool {
 		return rep.Report(ctx, cfg.Project, step, fs)
 	}
