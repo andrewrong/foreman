@@ -161,3 +161,17 @@ func TestReqAfterCommandAndStatusText(t *testing.T) {
 		}
 	}
 }
+
+// TestCommandTimeoutLongOnlyForL0Try: an ordinary command gives up after 5
+// minutes, and only l0 try, which runs a whole health check, waits 30 (D-324).
+func TestCommandTimeoutLongOnlyForL0Try(t *testing.T) {
+	t.Parallel()
+	for _, p := range []string{server.ResumePath, server.CancelPath, server.OnboardPath, server.AsksPath} {
+		if got := commandTimeout(p); got != 5*time.Minute {
+			t.Errorf("%s: timeout %v, want 5m0s", p, got)
+		}
+	}
+	if got := commandTimeout(server.L0TryPath); got != 30*time.Minute {
+		t.Errorf("l0 try: timeout %v, want 30m0s", got)
+	}
+}
