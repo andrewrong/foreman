@@ -162,9 +162,10 @@ type Config struct {
 	Tracked      []TrackedConfig
 	peers        []string // set by forProject: the other projects' names
 	Constitution string
-	// Guardrails and Forbidden come from spec/guardrails.yaml (the config
-	// module loads them in the daemon): the path list that needs H6 at merge,
-	// and the globs L0 refuses.
+	// Guardrails is the first project's H6 path list (merge needs the owner when
+	// the diff matches), built by the daemon from the embedded spec/guardrails.yaml
+	// and the project's [guardrails] (D-311); More projects carry their own.
+	// Forbidden is the globs L0 refuses.
 	Guardrails []model.Guardrail
 	Forbidden  []string
 

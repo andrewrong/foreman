@@ -62,7 +62,8 @@ type ProjectConfig struct {
 	L0Timeout               time.Duration // l0_budget.timeout (CF-12, D-195)
 	PRBodyAppend            string
 	PRBodyCheck             []string
-	CoderContextFiles       []string // coder.context_files (D-224)
+	Guardrails              []model.Guardrail // H6 list of this project (D-063, D-311)
+	CoderContextFiles       []string          // coder.context_files (D-224)
 }
 
 // Project is the wired side of one project: its mirror, integration
@@ -86,7 +87,7 @@ type Project struct {
 // fields.
 func (c Config) projectConfigs() []ProjectConfig {
 	first := ProjectConfig{Name: c.Project, Remote: c.Remote, Repo: c.Repo, RepoPath: c.RepoPath, DefaultBranch: c.DefaultBranch, TargetBranch: c.TargetBranch, Share: c.Share,
-		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, CoderContextFiles: c.CoderContextFiles, LocalBind: c.LocalBind, L0MaxProcs: c.L0MaxProcs, L0Timeout: c.L0Timeout}
+		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, CoderContextFiles: c.CoderContextFiles, Guardrails: c.Guardrails, LocalBind: c.LocalBind, L0MaxProcs: c.L0MaxProcs, L0Timeout: c.L0Timeout}
 	return append([]ProjectConfig{first}, c.More...)
 }
 
@@ -114,6 +115,7 @@ func (c Config) forProject(pc ProjectConfig) Config {
 	c.Profile = pc.Profile
 	c.L0MaxProcs, c.L0Timeout = pc.L0MaxProcs, pc.L0Timeout
 	c.CoderContextFiles = pc.CoderContextFiles
+	c.Guardrails = pc.Guardrails
 	return c
 }
 

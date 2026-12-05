@@ -7,7 +7,7 @@ binary: "单一可执行文件 foreman；foreman daemon 启动常驻进程，其
 
 modules:
   - { module: clock,     layer: 0, uses: [], packages: [internal/clock],                                   duty: "可注入时钟（C-05）" }
-  - { module: spec,      layer: 0, uses: [clock], packages: [internal/spec/model, internal/spec/validate, internal/spec/ears, internal/spec/lint, internal/spec/smcheck], duty: "Requirement/Spec/Step 的类型与入库校验（entities.yaml）；spec 文件 lint（format-rules F1–F10，foreman spec lint）；状态表检查（smcheck，C-02）；文档脱节检查 lint.DocDrift（D-143，CI 与每日简报共用）。读取 YAML 用 gopkg.in/yaml.v3" }
+  - { module: spec,      layer: 0, uses: [clock], packages: [spec, internal/spec/model, internal/spec/validate, internal/spec/ears, internal/spec/lint, internal/spec/smcheck], duty: "Requirement/Spec/Step 的类型与入库校验（entities.yaml）；spec 文件 lint（format-rules F1–F10，foreman spec lint）；状态表检查（smcheck，C-02）；文档脱节检查 lint.DocDrift（D-143，CI 与每日简报共用）。读取 YAML 用 gopkg.in/yaml.v3" }
   - { module: repocheck, layer: 0, uses: ["*"], packages: [internal/repocheck], duty: "仓库级检查，只有测试：package 行数（C-03）、模块依赖（C-04）、AGENTS.md 体积（C-11）、测试禁 time.Sleep（C-05）、禁执行 gh、禁止的测试类型（C-07）；不被任何 package 导入" }
   - { module: prompts,   layer: 0, uses: [], packages: [prompts, profiles],                                         duty: "角色提示词 prompts/<role>.md 与语言 profile profiles/<lang>/（D-135），go:embed 嵌入；体积由 check:prompts-size 限制（F9）" }
   - { module: privguard, layer: 0, uses: [], packages: [internal/privguard],                               duty: "隐私扫描与脱敏（privguard.yaml P1–P4，D-014，C-09）：Scan、Redact、提交元数据检查；owner 专属值只经 Config 传入；本 package 的测试扫描全部 tracked 文件" }
