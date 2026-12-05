@@ -282,6 +282,7 @@ tests:
 - {"name":"test:foreman-health-needs-recent-tick","covers":["D-140"]}
 - {"name":"test:forge-422-merge-conflict-is-conflict","covers":["D-191"]}
 - {"name":"test:forge-batch-poll","covers":["forge:FG-7"]}
+- {"name":"test:forge-checks-jobs-fallback","covers":["D-317"]}
 - {"name":"test:forge-ci-conclusion-classes","covers":["D-196"]}
 - {"name":"test:forge-conditional-get","covers":["forge:FG-3"]}
 - {"name":"test:forge-error-mapping","covers":["D-075","forge:FG-5"]}
