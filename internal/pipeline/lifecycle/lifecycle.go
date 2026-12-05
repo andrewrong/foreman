@@ -32,6 +32,10 @@ type Deps struct {
 	// to its project name, false when that project is not served.
 	Names   func() []string
 	Resolve func(reqID string) (string, bool)
+	// Accepting says whether a project takes new requirements (D-323: closed
+	// after the admission rectification deadline); the string is the reason. nil
+	// means always. Requirements already submitted are never affected.
+	Accepting func(project string) (bool, string)
 	// BranchHead returns the head commit of a requirement's branch; nil
 	// where git is not reachable (Blueprint.Continue then fails).
 	BranchHead func(ctx context.Context, reqID string) (string, error)

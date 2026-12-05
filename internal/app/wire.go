@@ -59,6 +59,7 @@ type ProjectConfig struct {
 	PRBodyMustMatch         []string
 	LocalBind               bool          // access.local_bind (D-103)
 	SysvIPC                 bool          // access.sysv_ipc (D-313)
+	RectifyUntil            string        // admission.rectify_until (D-323)
 	L0MaxProcs              int           // l0_budget.gomaxprocs (CF-12)
 	L0Timeout               time.Duration // l0_budget.timeout (CF-12, D-195)
 	PRBodyAppend            string
@@ -77,10 +78,11 @@ type Project struct {
 	Integ     *integrate.Dir
 	CacheDir  string // FOREMAN_HOME/cache/<project>, the warm cache master
 	// warmFailed is the head whose warm-up failed; retried once the head moves (atomic: health reads it).
-	warmFailed atomic.Value                                        // string
-	warmFn     func(context.Context, Config, string) recover.Check // test seam: replaces warm
-	checkEnv   stagecheck.Env                                      // the L0 sandbox, for the OB-13 base runs
-	override   map[string]model.ProfileOverride                    // [profile.<lang>] of the project (D-135)
+	warmFailed   atomic.Value                                        // string
+	warmFn       func(context.Context, Config, string) recover.Check // test seam: replaces warm
+	checkEnv     stagecheck.Env                                      // the L0 sandbox, for the OB-13 base runs
+	override     map[string]model.ProfileOverride                    // [profile.<lang>] of the project (D-135)
+	rectifyUntil string                                              // admission.rectify_until (D-323)
 	// health is the D-104 health state; nil only in tests.
 	health *failure.Health
 }
@@ -89,7 +91,7 @@ type Project struct {
 // fields.
 func (c Config) projectConfigs() []ProjectConfig {
 	first := ProjectConfig{Name: c.Project, Remote: c.Remote, Repo: c.Repo, RepoPath: c.RepoPath, DefaultBranch: c.DefaultBranch, TargetBranch: c.TargetBranch, Share: c.Share,
-		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, CoderContextFiles: c.CoderContextFiles, Guardrails: c.Guardrails, LocalBind: c.LocalBind, SysvIPC: c.SysvIPC, L0MaxProcs: c.L0MaxProcs, L0Timeout: c.L0Timeout}
+		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, CoderContextFiles: c.CoderContextFiles, Guardrails: c.Guardrails, LocalBind: c.LocalBind, SysvIPC: c.SysvIPC, RectifyUntil: c.RectifyUntil, L0MaxProcs: c.L0MaxProcs, L0Timeout: c.L0Timeout}
 	return append([]ProjectConfig{first}, c.More...)
 }
 
@@ -115,6 +117,7 @@ func (c Config) forProject(pc ProjectConfig) Config {
 	c.TargetBranch, c.Share = pc.TargetBranch, pc.Share
 	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.PRBodyCheck, c.LocalBind, c.SysvIPC = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.PRBodyCheck, pc.LocalBind, pc.SysvIPC
 	c.Profile = pc.Profile
+	c.RectifyUntil = pc.RectifyUntil
 	c.L0MaxProcs, c.L0Timeout = pc.L0MaxProcs, pc.L0Timeout
 	c.CoderContextFiles = pc.CoderContextFiles
 	c.Guardrails = pc.Guardrails
@@ -226,6 +229,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: stages.LaunchProcs{}, Halted: a.holdSessions(cfg), Scarce: func() bool { return a.quota != nil && a.quota.Scarce() }, QueuedAlert: cfg.Deadlines.QueuedAlert.D(), Watch: a.runWatch(cfg),
 		Usage: a.History, IntakeModel: intakeModel(cfg), Constitution: cfg.Constitution, OnTransition: cfg.OnTransition, Logf: cfg.Logf, Log: cfg.Log,
 		Spawn: cfg.SpawnCheck, Models: cfg.Models, BranchHead: stages.BranchHead(a.Stores.Work, a.Git), RemoteHead: stages.RemoteHead(a.Stores.Work, a.projectMirror),
+		Accepting: a.accepting,
 	})
 	if err != nil {
 		return err
@@ -297,6 +301,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	merger := stages.ReviewMerger{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session}
 	rules := a.rulesFor(cfg, p)
 	p.override = cfg.Profile
+	p.rectifyUntil = cfg.RectifyUntil
 	onLaunch := a.lifecycleOf(cfg.Clock).Launched
 	roleStage := stages.Session{Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: sessionIn, NewAdapter: sh.newAdapter,
 		RunExtra: sh.runExtra, OnLaunch: onLaunch, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules}

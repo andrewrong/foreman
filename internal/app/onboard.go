@@ -36,8 +36,12 @@ func ProjectTermsPath(home, project string) string {
 func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.Mirror, p *Project, tracked string) recover.ObTarget {
 	home, tracking := cfg.Home, p == nil
 	call := ops.Call{Priority: gate.P1, Caller: gate.Caller{Project: name, Role: "foreman"}}
+	rectify := ""
+	if p != nil {
+		rectify = p.rectifyUntil
+	}
 	return recover.ObTarget{
-		Project: name, Tracking: tracking, GlobalTerms: TermsPath(home), ProjectTerms: ProjectTermsPath(home, name),
+		Project: name, Tracking: tracking, RectifyUntil: rectify, GlobalTerms: TermsPath(home), ProjectTerms: ProjectTermsPath(home, name),
 		Langs: langProbe(cfg, m, p, tracked).Facts,
 		Workflows: func(ctx context.Context) (map[string]string, error) {
 			branch, err := m.WorkBranch(ctx, tracked) // OB-7 reads the branch the project works on (D-145)
@@ -119,6 +123,15 @@ func (a *App) OnboardCommand(ctx context.Context, project string) (string, error
 	return a.checkOne(ctx, project, true)
 }
 
+// accepting is the intake gate (D-323): closed only for a project past its
+// admission rectification deadline.
+func (a *App) accepting(project string) (bool, string) {
+	if a.Onboard == nil {
+		return true, ""
+	}
+	return a.Onboard.Accepting(project)
+}
+
 // OnboardLines are the failed or unconfirmed items for `foreman status`.
 func (a *App) OnboardLines() []string {
 	if a.Onboard == nil {
@@ -167,6 +180,7 @@ func langProbe(cfg Config, m *session.Mirror, p *Project, tracked string) recove
 	pr.CacheWarm = func(name string) bool { return launch.WarmCacheHas(p.CacheDir, name) }
 	pr.WarmNotes = func() map[string]string { return launch.WarmNotes(p.CacheDir) }
 	pr.GoBase = p.goBase
+	pr.Hygiene = p.hygiene
 	pr.Base = func(ctx context.Context, sha string, lp model.Profile, mise map[string]bool) (model.LangBase, bool) {
 		return stagecheck.BaseLang(ctx, p.checkEnv, baseRequest(cfg, p, sha, lp, mise)), true
 	}
@@ -191,6 +205,19 @@ func (p *Project) goBase(sha string) (model.LangBase, bool) {
 		return model.LangBase{}, false
 	}
 	return model.LangBase{OK: r.OK, Detail: "项目体检在 " + short12(r.Head) + " " + strings.Join(r.Command, " ")}, true
+}
+
+// hygiene is the S2 verdict (D-323): the last project health record's failing
+// tests, classified; unknown while the project was never checked.
+func (p *Project) hygiene() model.Hygiene {
+	if p.health == nil {
+		return model.Hygiene{}
+	}
+	r := p.health.Last()
+	if r == nil {
+		return model.Hygiene{}
+	}
+	return r.Hygiene()
 }
 
 // rulesFor is sessionStage.rules of a project: the language rules of the files

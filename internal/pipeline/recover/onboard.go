@@ -72,13 +72,20 @@ type ObTarget struct {
 	CIGaps func(ctx context.Context) (detail string, gaps int, err error)
 	// Base is true for an explicit `foreman onboard`: the base L0 runs.
 	Base bool
+	// RectifyUntil is the project's admission.rectify_until (YYYY-MM-DD, "" =
+	// unset): the last day an onboarded project only warns about a failed
+	// admission standard item (D-323 3).
+	RectifyUntil string
 }
 
 type obState struct {
-	results  []ObResult
-	baseline *privguard.Baseline
-	at       time.Time
-	langs    *LangFacts // OB-18: what was detected (nil when not checked)
+	// refuse is why intake is closed once deadline has passed: the failed
+	// required admission item of an onboarded project (D-323 3); "" when none.
+	refuse, deadline string
+	results          []ObResult
+	baseline         *privguard.Baseline
+	at               time.Time
+	langs            *LangFacts // OB-18: what was detected (nil when not checked)
 }
 
 // Onboarding keeps the latest results of every project it checked.
@@ -115,6 +122,9 @@ func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) 
 	}
 	st := &obState{baseline: base, at: o.Clock.Now()}
 	res = append(res, langItems(ctx, t, st)...)
+	if st.langs != nil && !t.Tracking {
+		res = o.applyAdmission(ctx, t, st, res)
+	}
 	if !t.Tracking && t.CIGaps != nil {
 		res = append(res, o.ciItem(ctx, t))
 	}

@@ -143,8 +143,14 @@ func (dr *Drafts) judgeDraftNotes(ctx context.Context, raw []byte) ([]string, mo
 
 // reqIDProblem is why a draft may not use the req_id, or "".
 func (dr *Drafts) reqIDProblem(ctx context.Context, id string) string {
-	if _, ok := dr.d.Resolve(id); !ok {
+	proj, ok := dr.d.Resolve(id)
+	if !ok {
 		return reqIDPrefixMessage(id, dr.d.Names())
+	}
+	if dr.d.Accepting != nil {
+		if open, why := dr.d.Accepting(proj); !open {
+			return "intake closed: " + why
+		}
 	}
 	used, err := dr.reqIDUsed(ctx, id)
 	switch {

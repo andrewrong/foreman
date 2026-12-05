@@ -31,6 +31,12 @@ type LangFacts struct {
 	// prepare cannot install with (not npm, pnpm or yarn), e.g. "bun.lockb"
 	// or "package.json (packageManager bun)" (D-322).
 	BadPM []string
+	// NoLock lists the roots that have no lockfile (D-323 S1), e.g.
+	// "go(.) 缺 go.sum".
+	NoLock []string
+	// Hygiene is the sandbox hygiene verdict of the last health record (D-323
+	// S2); zero (not Known) without one.
+	Hygiene model.Hygiene
 	// ToolchainErr is why mise could not resolve the declared tools to installed
 	// versions ("" when it could).
 	ToolchainErr string
@@ -106,21 +112,7 @@ func toolsResult(f LangFacts) ObResult {
 		r.Detail = "没有识别到语言，无需工具"
 		return r
 	}
-	var missing []string
-	for _, l := range langs {
-		p, ok := model.ProfileByLang(f.Profiles, l)
-		if !ok {
-			continue
-		}
-		for _, t := range p.Tools {
-			if !f.Mise[t] {
-				missing = append(missing, fmt.Sprintf("%s 需要 %s", l, t))
-			}
-		}
-	}
-	if f.Pnpm && !f.Mise["pnpm"] {
-		missing = append(missing, "仓库使用 pnpm（pnpm-lock.yaml 或 packageManager）但没有声明 pnpm，沙箱里会报 pnpm: command not found")
-	}
+	missing := missingTools(f)
 	switch {
 	case !f.HasMise:
 		r.Status, r.Detail = ObWarn, "仓库根目录没有 mise.toml（"+strings.Join(missing, "；")+"）"
@@ -228,6 +220,9 @@ type LangProbe struct {
 	// none. false: no verdict.
 	GoBase func(sha string) (model.LangBase, bool)
 	Base   func(ctx context.Context, sha string, p model.Profile, mise map[string]bool) (model.LangBase, bool)
+	// Hygiene classifies the last health record's failing output (D-323 S2);
+	// nil: no verdict.
+	Hygiene func() model.Hygiene
 }
 
 // Facts reads the default branch and fills LangFacts; base also runs the base L0.
@@ -257,6 +252,10 @@ func (p LangProbe) Facts(ctx context.Context, base bool) (LangFacts, error) {
 	}
 	f.Pnpm = p.usesPnpm(ctx, sha, files, f.Det)
 	f.BadPM = p.unsupportedPM(ctx, sha, files, f.Det)
+	f.NoLock = p.missingLocks(ctx, sha, files, f.Det)
+	if p.Hygiene != nil {
+		f.Hygiene = p.Hygiene()
+	}
 	if f.HasMise = hasFile(files, "mise.toml"); f.HasMise {
 		body, err := p.Tree.Blob(ctx, sha, "mise.toml")
 		switch {
@@ -347,6 +346,8 @@ func (p LangProbe) usesPnpm(ctx context.Context, sha string, files []string, det
 	}
 	return false
 }
+
+var requireRE = regexp.MustCompile(`(?m)^\s*require\b`)
 
 var pnpmManager = regexp.MustCompile(`"packageManager"\s*:\s*"pnpm@`)
 

@@ -154,6 +154,8 @@ type Config struct {
 	// SysvIPC is access.sysv_ipc (D-313): sessions and L0 may use System V
 	// shared memory and semaphores.
 	SysvIPC bool
+	// RectifyUntil is admission.rectify_until (D-323), "" when unset.
+	RectifyUntil string
 	// L0MaxProcs is l0_budget.gomaxprocs (CF-12, D-049 ④): GOMAXPROCS for
 	// every L0 command, which also caps the go command's parallel builds.
 	L0MaxProcs int

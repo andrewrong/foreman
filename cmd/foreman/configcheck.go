@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/andrewrong/foreman/internal/app"
 )
 
 const configCheckUsage = "usage: foreman config check"
@@ -22,10 +25,15 @@ func runConfig(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "foreman config check: FOREMAN_HOME is not set")
 		return 1
 	}
-	if _, _, err := loadKeeper(home); err != nil {
+	_, eff, err := loadKeeper(home)
+	if err != nil {
 		fmt.Fprintln(stderr, "foreman config check:", err)
 		return 1
 	}
 	fmt.Fprintln(stdout, "config ok")
+	// D-323: the admission standard is surfaced here, never enforced.
+	for _, l := range app.AdmissionLines(context.Background(), home, eff) {
+		fmt.Fprintln(stdout, l)
+	}
 	return 0
 }

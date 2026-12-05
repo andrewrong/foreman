@@ -65,6 +65,7 @@ type Deps struct {
 
 	Constitution string
 	BranchHead   func(ctx context.Context, reqID string) (string, error) // blueprint holds (D-223)
+	Accepting    func(project string) (bool, string)                     // intake gate (D-323); nil = always open
 	RemoteHead   func(ctx context.Context, reqID string) (string, error) // the same branch as the remote sees it (D-318)
 	Models       map[string]string                                       // role to model, for the runs of blueprint requirements (D-229)
 
