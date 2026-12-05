@@ -35,6 +35,9 @@ type Deps struct {
 	// BranchHead returns the head commit of a requirement's branch; nil
 	// where git is not reachable (Blueprint.Continue then fails).
 	BranchHead func(ctx context.Context, reqID string) (string, error)
+	// RemoteHead returns the head of the requirement's branch as the remote
+	// sees it (D-318); nil where the remote cannot be asked.
+	RemoteHead func(ctx context.Context, reqID string) (string, error)
 	// L0Env says what the project's local check provides (D-296); nil means
 	// nothing is known and no acceptance command is judged for its environment.
 	L0Env func(project string) validate.LocalEnv

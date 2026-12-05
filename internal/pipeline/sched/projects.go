@@ -52,7 +52,7 @@ func checkProjects(list []Project) (map[string]*Project, []string, error) {
 // without New (tests) still finds its projects.
 func (s *Scheduler) index() {
 	s.once.Do(func() {
-		s.dr = lifecycle.New(lifecycle.Deps{DB: s.d.DB, Engine: s.d.Engine, Clock: s.d.Clock, Home: s.d.Home, Constitution: s.d.Constitution, BranchHead: s.d.BranchHead, L0Env: s.l0Env, ProgramProbe: s.programProbe,
+		s.dr = lifecycle.New(lifecycle.Deps{DB: s.d.DB, Engine: s.d.Engine, Clock: s.d.Clock, Home: s.d.Home, Constitution: s.d.Constitution, BranchHead: s.d.BranchHead, RemoteHead: s.d.RemoteHead, L0Env: s.l0Env, ProgramProbe: s.programProbe,
 			Names: s.Projects, Resolve: s.resolve})
 		if s.projects != nil {
 			return

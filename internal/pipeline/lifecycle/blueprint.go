@@ -30,6 +30,9 @@ type Blueprint struct {
 	// Head returns the head commit of the requirement's branch; nil when the
 	// caller cannot read it (owner_grant and handed_off continue then fail).
 	Head func(ctx context.Context, reqID string) (string, error)
+	// RemoteHead returns the head of the requirement's branch as the remote
+	// sees it (D-318); nil when the remote cannot be asked.
+	RemoteHead func(ctx context.Context, reqID string) (string, error)
 }
 
 // Blueprint returns the blueprint side of d.
@@ -37,7 +40,7 @@ func (d *Drafts) Blueprint() *Blueprint {
 	if d == nil {
 		return nil
 	}
-	return &Blueprint{DB: d.d.DB, Clock: d.d.Clock, Head: d.d.BranchHead}
+	return &Blueprint{DB: d.d.DB, Clock: d.d.Clock, Head: d.d.BranchHead, RemoteHead: d.d.RemoteHead}
 }
 
 // askReminder is when an unanswered hold ask is due for its reminder.
@@ -308,6 +311,13 @@ func (b *Blueprint) OwnerAnswer(ctx context.Context, reqID, askID, option string
 	if err := b.checkFlow(ctx, reqID); err != nil {
 		return err
 	}
+	var retryHead string // read before the write transaction: it may ask the remote (D-318)
+	if option == "retry" {
+		var herr error
+		if retryHead, herr = b.continueHead(ctx, reqID); herr != nil {
+			return herr
+		}
+	}
 	return b.DB.Write(ctx, func(tx *sql.Tx) error {
 		var opts string
 		err := tx.QueryRowContext(ctx, `SELECT options FROM asks WHERE id = ? AND req_id = ? AND status = 'open'`, askID, reqID).Scan(&opts)
@@ -347,11 +357,7 @@ func (b *Blueprint) OwnerAnswer(ctx context.Context, reqID, askID, option string
 			}
 			ev = blueprint.Event{Name: "owner_grant", Head: head}
 		case "retry": // the button of a hand-off notice (D-243)
-			head, err := b.head(ctx, reqID)
-			if err != nil {
-				return err
-			}
-			ev = blueprint.Event{Name: "owner_continue", Head: head}
+			ev = blueprint.Event{Name: "owner_continue", Head: retryHead}
 		}
 		if _, err := b.applyTx(ctx, tx, reqID, ev); err != nil {
 			return err
@@ -375,6 +381,37 @@ func (b *Blueprint) head(ctx context.Context, reqID string) (string, error) {
 		return "", errors.New("the branch head cannot be read here")
 	}
 	return b.Head(ctx, reqID)
+}
+
+// continueHead is the head an owner_continue carries (D-318). The hand-off
+// recorded the head its event reported: the remote's PR head for a CI failure
+// (it can be a merge-main commit integrate pushed and the session repository
+// never saw), the session repository's branch head for a check or review
+// failure. The branch is unchanged when either source still shows the recorded
+// head; only a head neither shows is a human's push. Neither readable, or no
+// match, gives the session head (or the remote's when that is all there is).
+func (b *Blueprint) continueHead(ctx context.Context, reqID string) (string, error) {
+	local, lerr := b.head(ctx, reqID)
+	var handoff string
+	if lerr == nil || b.RemoteHead != nil {
+		err := b.DB.Read(ctx, func(tx *sql.Tx) error {
+			m, e := fx.Load(ctx, tx, reqID)
+			handoff = m.HandoffHead
+			return e
+		})
+		if err != nil {
+			return "", err
+		}
+	}
+	if lerr == nil && local == handoff {
+		return local, nil
+	}
+	if b.RemoteHead != nil {
+		if remote, rerr := b.RemoteHead(ctx, reqID); rerr == nil && remote != "" && (remote == handoff || lerr != nil) {
+			return remote, nil
+		}
+	}
+	return local, lerr
 }
 
 // ErrLegacyFlow tells a caller that the requirement is not on the blueprint
@@ -402,7 +439,7 @@ func (b *Blueprint) Continue(ctx context.Context, reqID string) (string, error) 
 	if err := b.checkFlow(ctx, reqID); err != nil {
 		return "", err
 	}
-	head, err := b.head(ctx, reqID)
+	head, err := b.continueHead(ctx, reqID)
 	if err != nil {
 		return "", err
 	}
