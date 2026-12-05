@@ -539,6 +539,7 @@ tests:
 - {"name":"test:red-green-uncovered-items","covers":["D-294"]}
 - {"name":"test:red-green-warning-absent-when-proven","covers":["D-300"]}
 - {"name":"test:red-main-repair-is-p0","covers":["D-187"]}
+- {"name":"test:repair-cap-one-per-failure","covers":["D-321"]}
 - {"name":"test:repair-handoff-note-sections","covers":["D-301"]}
 - {"name":"test:repair-round-fresh-session","covers":["D-301"]}
 - {"name":"test:req-after-command-and-status-text","covers":["D-188"]}
