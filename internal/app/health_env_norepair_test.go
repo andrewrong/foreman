@@ -76,3 +76,16 @@ func TestHealthEnvNoRepair(t *testing.T) {
 		t.Errorf("issues %+v, want none for a code failure", issues)
 	}
 }
+
+// test:health-env-build-fail-not-env (D-320 4): a package that fails to build
+// next to a network-class package makes the verdict a plain failure, with no
+// environment issue and the gate open.
+func TestHealthEnvBuildFailNotEnv(t *testing.T) {
+	rec, _, issues := healthWithLog(t, pgEnvLog+"FAIL\texample.test/broken [build failed]\n")
+	if rec.OK || rec.Env || rec.EnvSig != "" {
+		t.Fatalf("record %+v, want a plain failure when a package does not build", rec)
+	}
+	if len(issues) != 0 {
+		t.Errorf("issues %+v, want none: the build failure is the project's own", issues)
+	}
+}

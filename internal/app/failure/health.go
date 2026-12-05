@@ -35,7 +35,9 @@ type HealthRecord struct {
 	OK     bool   `json:"ok"`
 	// Env is true when the failure is environment-class (D-105 1): only that
 	// closes the code gate.
-	Env     bool     `json:"env,omitempty"`
+	Env bool `json:"env,omitempty"`
+	// EnvSig is the environment signature behind Env (D-320), "" when unknown.
+	EnvSig  string   `json:"env_sig,omitempty"`
 	Command []string `json:"command,omitempty"`
 	Detail  string   `json:"detail,omitempty"`
 	LogTail string   `json:"log_tail,omitempty"`
@@ -214,6 +216,9 @@ func (h *Health) Check(ctx context.Context, sha string) (HealthRecord, error) {
 	}
 	rec := HealthRecord{Head: sha, At: h.Clock.Now().UTC().Format(time.RFC3339), Config: h.Config, OK: res.OK,
 		Command: res.Command, Detail: res.Detail, LogTail: res.LogTail, Env: !res.OK && res.Env}
+	if rec.Env {
+		rec.EnvSig = res.EnvSig
+	}
 	if err := h.save(ctx, rec); err != nil {
 		return rec, err
 	}
@@ -233,11 +238,10 @@ func (h *Health) route(ctx context.Context, rec HealthRecord, res stagecheck.Hea
 		}
 		if h.Issues != nil {
 			why := rec.Detail
-			if sig := stagecheck.EnvSignature(rec.LogTail); sig != "" {
+			if rec.EnvSig != "" {
+				why = rec.EnvSig
+			} else if sig := stagecheck.EnvSignature(rec.LogTail); sig != "" {
 				why = sig
-			} else if d, ok := strings.CutPrefix(rec.Detail, stagecheck.EnvDetailPrefix); ok {
-				// A network signature found per test (D-320): "environment: <sig> in <command>".
-				why, _, _ = strings.Cut(d, " in ")
 			}
 			_ = h.Issues.Add(IssueEntry{Project: h.Project, Where: "health", Class: ClassEnv, Command: strings.Join(rec.Command, " "),
 				Head: rec.Head, Reason: why, Log: LogLines(rec.LogTail)})

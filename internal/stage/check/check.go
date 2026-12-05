@@ -213,6 +213,9 @@ type l0Job struct {
 	// Failures, if set, receives the failing tests parsed from a failing go
 	// test log (nil when the log cannot be attributed to named tests).
 	Failures *[]PkgFailure
+	// EnvSig, if set, receives the environment signature of an
+	// environment-class failure (D-320).
+	EnvSig *string
 	// OnEnv, if set, is told of an environment-class failure (D-105 1).
 	OnEnv func(Issue)
 	// Route, if set, decides what a non-environment failure with named tests
@@ -388,6 +391,9 @@ func commandContext(ctx context.Context, env Env) (context.Context, context.Canc
 // and the event is empty: the stage goes on with the next command).
 func failedCommand(ctx context.Context, j l0Job, shown []string, out, own string) (ev model.Event, excused bool) {
 	if sig := EnvSignature(own); sig != "" {
+		if j.EnvSig != nil {
+			*j.EnvSig = sig
+		}
 		if j.OnEnv != nil {
 			j.OnEnv(Issue{Head: j.Head, Signature: sig, Command: shown, Log: logTail(out)})
 		}
@@ -399,6 +405,9 @@ func failedCommand(ctx context.Context, j l0Job, shown []string, out, own string
 		if len(real) == 0 {
 			// Every failing test is explained by an unreachable network (D-320):
 			// environment-class, nothing to repair.
+			if j.EnvSig != nil {
+				*j.EnvSig = sig
+			}
 			if j.OnEnv != nil {
 				j.OnEnv(Issue{Head: j.Head, Signature: sig, Command: shown, Log: logTail(out)})
 			}

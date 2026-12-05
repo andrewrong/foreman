@@ -70,9 +70,10 @@ func envTestSignature(text string) string {
 // SplitEnvFailures separates the failing tests that only an unreachable
 // network explains (D-320) from the others. It returns the failures that
 // remain after those tests are taken out (a package left without tests is
-// gone) and the first network signature seen; sig is "" when no failing test
-// had one, and then real is fails itself. real is empty and sig set when
-// every failing test was environment-class.
+// gone; a package that had none to begin with is a real failure) and the
+// first network signature seen; sig is "" when no failing test had one, and
+// then real is fails itself. real is empty and sig set when every failing
+// package had tests and all of them were environment-class.
 func SplitEnvFailures(out string, fails []PkgFailure) (real []PkgFailure, sig string) {
 	// Output of each top-level failing test, keyed by package and test name.
 	byTest := map[string]string{}
@@ -99,6 +100,12 @@ func SplitEnvFailures(out string, fails []PkgFailure) (real []PkgFailure, sig st
 		}
 	}
 	for _, f := range fails {
+		if len(f.Tests) == 0 {
+			// No test was parsed for this failing package (build failure,
+			// TestMain, panic outside a test): never environment-class.
+			real = append(real, f)
+			continue
+		}
 		var keep []string
 		for _, tn := range f.Tests {
 			if s := envTestSignature(byTest[f.Pkg+"\x00"+tn]); s != "" {
