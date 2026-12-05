@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
 // sharedCacheEnv names the environment variable that carries the directory of
@@ -53,6 +54,6 @@ func warmCache(root string) bool {
 	cmd := exec.Command(goBin, "test", "./...")
 	cmd.Dir = mod
 	cmd.Env = append(os.Environ(), "GOCACHE="+filepath.Join(root, "gocache"), "GOMODCACHE="+filepath.Join(root, "gomodcache"),
-		"GOFLAGS=-modcacherw", "GOTOOLCHAIN=local")
+		"GOFLAGS="+policy.DefaultGoFlags, "GOTOOLCHAIN=local")
 	return cmd.Run() == nil
 }
