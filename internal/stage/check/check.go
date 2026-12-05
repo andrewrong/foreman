@@ -330,8 +330,12 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 			*r.Failed = shown
 		}
 		// The project's CPU budget reaches L0 through the policy (GOMAXPROCS, CF-12).
+		// own is this command's output alone: only it is classified (D-105 1), so
+		// a warning an earlier command printed cannot make this failure environment.
+		var own bytes.Buffer
+		w := io.MultiWriter(&log, &own)
 		cctx, stop := commandContext(ctx, env)
-		exit, err := env.Launcher.Run(cctx, pol, argv, launch.IO{Stdout: &log, Stderr: &log, Nice: r.Nice, Dir: st.dir, ExtraEnv: baseEnv(r.Base), SkipIfLinked: st.prepare})
+		exit, err := env.Launcher.Run(cctx, pol, argv, launch.IO{Stdout: w, Stderr: w, Nice: r.Nice, Dir: st.dir, ExtraEnv: baseEnv(r.Base), SkipIfLinked: st.prepare})
 		timedOut := ctx.Err() == nil && context.Cause(cctx) == context.DeadlineExceeded
 		stop()
 		switch {
@@ -354,7 +358,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		case exit.Code != 0:
 			// The log comes from a session-controlled build: redact it before
 			// anything is taken from it (C-09).
-			ev, excused := failedCommand(ctx, r, shown, env.redact(log.String()))
+			ev, excused := failedCommand(ctx, r, shown, env.redact(log.String()), env.redact(own.String()))
 			if !excused {
 				return ev, nil
 			}
@@ -382,8 +386,8 @@ func commandContext(ctx context.Context, env Env) (context.Context, context.Canc
 // environment-class log is infra; failing go tests are compared with the base
 // when the stage has a Route, which can excuse the command (excused is true
 // and the event is empty: the stage goes on with the next command).
-func failedCommand(ctx context.Context, j l0Job, shown []string, out string) (ev model.Event, excused bool) {
-	if sig := EnvSignature(out); sig != "" {
+func failedCommand(ctx context.Context, j l0Job, shown []string, out, own string) (ev model.Event, excused bool) {
+	if sig := EnvSignature(own); sig != "" {
 		if j.OnEnv != nil {
 			j.OnEnv(Issue{Head: j.Head, Signature: sig, Command: shown, Log: logTail(out)})
 		}
