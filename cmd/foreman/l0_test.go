@@ -190,22 +190,29 @@ func TestL0TryCommandReachesDaemon(t *testing.T) {
 	done := make(chan struct{})
 	var gotProject string
 	var gotArgv []string
+	reply := "试跑 demo @ abc：go\n退出码：1（失败）\nexample.test/alpha：TestNet"
 	src := server.Source{L0Try: func(_ context.Context, p string, argv []string) (string, error) {
 		gotProject, gotArgv = p, argv
-		return "退出码：1\nexample.test/alpha：TestNet", nil
+		return reply, nil
 	}}
 	go func() { defer close(done); _ = server.Serve(ctx, ln, src.Handler()) }()
 	defer func() { cancel(); <-done }()
 
 	var out, errb bytes.Buffer
-	if code := run([]string{"l0", "try", "demo", "--", "go", "test", "-tags", "pg", "./..."}, &out, &errb); code != 0 {
-		t.Fatalf("exit %d: %s", code, errb.String())
+	if code := run([]string{"l0", "try", "demo", "--", "go", "test", "-tags", "pg", "./..."}, &out, &errb); code != 1 {
+		t.Fatalf("failing report: exit %d, want 1: %s", code, errb.String())
 	}
 	if gotProject != "demo" || strings.Join(gotArgv, " ") != "go test -tags pg ./..." {
 		t.Errorf("daemon got %q %v", gotProject, gotArgv)
 	}
 	if !strings.Contains(out.String(), "example.test/alpha：TestNet") {
 		t.Errorf("report not printed: %q", out.String())
+	}
+	// A passing report exits 0.
+	reply = "试跑 demo @ abc：true\n退出码：0（通过）\n"
+	out.Reset()
+	if code := run([]string{"l0", "try", "demo", "--", "true"}, &out, &errb); code != 0 {
+		t.Errorf("passing report: exit %d, want 0", code)
 	}
 	gotProject = ""
 	for _, bad := range [][]string{{"l0", "try", "demo"}, {"l0", "try", "demo", "--"}, {"l0", "try", "go", "test"}} {
