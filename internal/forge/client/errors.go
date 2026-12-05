@@ -148,6 +148,11 @@ func (c *Client) mapStatus(use Use, er *github.ErrorResponse, now time.Time) err
 		}
 		return SecondaryLimited{Base: b, RetryAfter: wait}
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+		// A refused credential names the request (method and path, never the
+		// token) so the missing permission can be traced to its endpoint.
+		if rq := er.Response.Request; rq != nil && rq.URL != nil {
+			b.Message += " (" + rq.Method + " " + rq.URL.Path + ")"
+		}
 		return Unauthorized{b}
 	case status == http.StatusNotFound:
 		return NotFound{b}

@@ -2030,3 +2030,10 @@ decisions:
     enforced_by: "test:blueprint-needs-action-handoff-records-head"
     status: active
     # end D-316
+  - id: D-317
+    date: 2026-12-05
+    amends: D-196
+    statement: "（任务 335；事因：细粒度 PAT 没有 Checks 权限，私有仓库上 GET /commits/{sha}/check-runs 返回 403 \"Resource not accessible by personal access token\"，ci_watch 以 infra/needs_action 结束；公开仓库不需要权限所以读得通）D-317 落实 forge.yaml OP-07 的备注：ChecksForRef 在 check-runs 返回 403 且不是限流（429、Retry-After、消息含 rate limit 仍按限流处理）时，改读 Actions：GET /repos/{o}/{r}/actions/runs?head_sha=...（OP-08 的 RunsList），再对每个 run 取 GET .../actions/runs/{id}/jobs，转成同样的 CheckRun（job 的 id、name、status、conclusion、head_sha、completed_at；SuiteID 取 run 的 check_suite_id）。Actions 的 check run 名就是 job 名，所以 ci 验收项按名匹配、失败日志（OP-10 用 job id）、重跑的下游不变。进程内按仓库记住这次拒绝，之后直接走 Actions，不再先吃一个 403；重启后重新探测一次。check-runs 可读时行为不变。401/403 的错误消息追加失败请求的方法与路径（不含 token）。未覆盖：jobs 接口在私有仓库所需权限按文档为 Actions 读，没有在真实私有仓库验证；Actions 之外的外部检查（第三方 check app）在回退路径上读不到。"
+    enforced_by: "test:forge-checks-jobs-fallback"
+    status: active
+    # end D-317

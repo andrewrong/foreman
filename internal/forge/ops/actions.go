@@ -3,6 +3,8 @@ package ops
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"net/http"
 	"net/url"
 	"time"
 
@@ -55,8 +57,60 @@ type RunsFilter struct {
 	Limit                          int
 }
 
-// ChecksForRef is OP-07 (conditional GET).
+// ChecksForRef is OP-07 (conditional GET). A fine-grained PAT has no Checks
+// permission, so on a private repository check-runs answers 403: the checks are
+// then read from the Actions jobs of the runs of that sha (D-317), which carry
+// the same names, ids and conclusions, and the repository is remembered.
 func (o *Ops) ChecksForRef(ctx context.Context, call Call, r Repo, ref string) ([]CheckRun, error) {
+	if _, ok := o.noChecks.Load(r.String()); ok {
+		return o.checksFromJobs(ctx, call, r, ref)
+	}
+	out, err := o.checkRuns(ctx, call, r, ref)
+	var ua client.Unauthorized
+	if errors.As(err, &ua) && ua.Status == http.StatusForbidden {
+		slog.Warn("forge: check-runs refused, reading Actions jobs instead", "repo", r.String(), "error", err)
+		o.noChecks.Store(r.String(), true)
+		return o.checksFromJobs(ctx, call, r, ref)
+	}
+	return out, err
+}
+
+// checksFromJobs lists the workflow runs of ref and turns their jobs into
+// check runs; an Actions job is a check run of the same name and id.
+func (o *Ops) checksFromJobs(ctx context.Context, call Call, r Repo, ref string) ([]CheckRun, error) {
+	runs, err := o.RunsList(ctx, call, r, RunsFilter{HeadSHA: ref, PerPage: 100})
+	if err != nil {
+		return nil, err
+	}
+	var out []CheckRun
+	for _, run := range runs {
+		for page := 1; page > 0; {
+			next := 0
+			err := o.do(ctx, call, opChecksForRef(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
+				res, resp, err := gh.Actions.ListWorkflowJobs(ctx, r.Owner, r.Name, run.ID, &github.ListWorkflowJobsOptions{
+					ListOptions: github.ListOptions{PerPage: 100, Page: page},
+				})
+				if res != nil {
+					for _, j := range res.Jobs {
+						o.noteConclusion("check run", j.GetConclusion())
+						out = append(out, CheckRun{ID: j.GetID(), Name: j.GetName(), Status: j.GetStatus(), Conclusion: j.GetConclusion(), HeadSHA: j.GetHeadSHA(), SuiteID: run.CheckSuiteID, CompletedAt: j.GetCompletedAt().Time})
+					}
+				}
+				if resp != nil {
+					next = resp.NextPage
+				}
+				return resp, err
+			})
+			if err != nil {
+				return out, err
+			}
+			page = next
+		}
+	}
+	return out, nil
+}
+
+func (o *Ops) checkRuns(ctx context.Context, call Call, r Repo, ref string) ([]CheckRun, error) {
 	var out []CheckRun
 	for page := 1; page > 0; { // a commit with more than 100 checks must not hide a failure on page 2
 		next := 0
