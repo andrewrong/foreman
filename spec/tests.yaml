@@ -36,8 +36,11 @@ tests:
 - {"name":"test:accepted-draft-leaves-no-pending-row","covers":["D-234"]}
 - {"name":"test:add-dependency-in-srt","covers":["D-178"]}
 - {"name":"test:admission-onboarded-grace-deadline-from-first-check","covers":["D-323"]}
+- {"name":"test:admission-rectification-requirement-capped","covers":["D-324"]}
 - {"name":"test:admission-s1-offline-build-gate","covers":["D-323"]}
 - {"name":"test:admission-s2-classifies-l0-failure-with-hint","covers":["D-323"]}
+- {"name":"test:admission-s3-required-checks-unreadable-warns","covers":["D-324"]}
+- {"name":"test:admission-s5-s6-warn-only-owner-items","covers":["D-324"]}
 - {"name":"test:admission-unsupported-pm-in-health-and-config-check","covers":["D-323"]}
 - {"name":"test:adopted-warm-cache-without-record-is-extended-in-place","covers":["D-178"]}
 - {"name":"test:all-projects-wire-failure-stops-daemon","covers":["D-306"]}
@@ -402,6 +405,8 @@ tests:
 - {"name":"test:l0-script-without-commands-passes","covers":["D-221"]}
 - {"name":"test:l0-short-tmpdir","covers":["D-102"]}
 - {"name":"test:l0-subcommand-usage","covers":["D-222"]}
+- {"name":"test:l0-try-collects-all-failures-without-side-effects","covers":["D-324"]}
+- {"name":"test:l0-try-command-reaches-daemon","covers":["D-324"]}
 - {"name":"test:l0-unavailable-degrades-to-advice","covers":["D-222"]}
 - {"name":"test:l0-waiver-must-name-failing-command","covers":["D-224"]}
 - {"name":"test:l1-ci-job-verifies-acceptance","covers":["D-296"]}

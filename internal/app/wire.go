@@ -78,11 +78,12 @@ type Project struct {
 	Integ     *integrate.Dir
 	CacheDir  string // FOREMAN_HOME/cache/<project>, the warm cache master
 	// warmFailed is the head whose warm-up failed; retried once the head moves (atomic: health reads it).
-	warmFailed   atomic.Value                                        // string
-	warmFn       func(context.Context, Config, string) recover.Check // test seam: replaces warm
-	checkEnv     stagecheck.Env                                      // the L0 sandbox, for the OB-13 base runs
-	override     map[string]model.ProfileOverride                    // [profile.<lang>] of the project (D-135)
-	rectifyUntil string                                              // admission.rectify_until (D-323)
+	warmFailed   atomic.Value                                               // string
+	warmFn       func(context.Context, Config, string) recover.Check        // test seam: replaces warm
+	checkEnv     stagecheck.Env                                             // the L0 sandbox, for the OB-13 base runs
+	override     map[string]model.ProfileOverride                           // [profile.<lang>] of the project (D-135)
+	rectifyUntil string                                                     // admission.rectify_until (D-323)
+	try          func(context.Context, []string) (stagecheck.Health, error) // `foreman l0 try` (D-324); nil only in tests
 	// health is the D-104 health state; nil only in tests.
 	health *failure.Health
 }
@@ -150,6 +151,7 @@ func (a *App) projectMirror(project string) *session.Mirror {
 
 func (a *App) wire(ctx context.Context, cfg Config) error {
 	a.Onboard = &recover.Onboarding{DB: a.Stores.Global, Clock: cfg.Clock}
+	a.wireRectify(cfg.Clock, cfg.Logf)
 	a.buildCIKit(cfg)
 	a.Meters = meter.NewStore()
 	mc := meter.DefaultConfig()
@@ -323,6 +325,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	check := stages.Check{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,
 		L0: cfg.L0, L0FullOn: cfg.L0FullOn, L0Timeout: cfg.L0Timeout, Clock: cfg.Clock, Profiles: cfg.Profiles, Override: cfg.Profile}
 	p.checkEnv = check.Env()
+	p.try = newTryRunner(cfg.Home, cfg.Project, p, check)
 	p.health = &failure.Health{DB: a.Stores.Global, Clock: cfg.Clock, Project: cfg.Project, Config: healthConfigFor(cfg, cfg.projectConfigs()[0]),
 		Head: p.readyHead, Run: newHealthRunner(cfg.Home, cfg.Project, p, check), Enabled: len(cfg.L0) > 0, Issues: a.issues}
 	rep := &failure.Repairs{DB: a.Stores.Global, Work: a.Stores.Work, Clock: cfg.Clock, Sched: func() *sched.Scheduler { return a.Sched }, Logf: failure.LogfOr(cfg.Logf)}

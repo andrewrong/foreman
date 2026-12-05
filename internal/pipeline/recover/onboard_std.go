@@ -87,6 +87,15 @@ func AdmissionResults(f LangFacts) []ObResult {
 	return []ObResult{s1Result(f), s2Result(f)}
 }
 
+// admissionItems is S1..S3, S5 and S6 of one check (S4 is the health check's).
+func admissionItems(ctx context.Context, t ObTarget, f LangFacts) []ObResult {
+	ars := AdmissionResults(f)
+	if r, ok := s3Result(ctx, t); ok {
+		ars = append(ars, r)
+	}
+	return append(ars, s5Result(t), s6Result(ctx, t, f))
+}
+
 func s1Result(f LangFacts) ObResult {
 	r := ObResult{ID: "S1", Status: ObPass, Actor: "开发会话（缺 lockfile）；owner（换包管理器、补 mise.toml）"}
 	langs := f.Det.Langs()
@@ -96,20 +105,22 @@ func s1Result(f LangFacts) ObResult {
 	}
 	var bad, hints []string
 	if len(f.Det.RootsOf("typescript")) > 0 && len(f.BadPM) > 0 {
-		bad = append(bad, "不支持的包管理器："+strings.Join(f.BadPM, "、"))
-		hints = append(hints, "只支持 npm、pnpm、yarn：换用其一并提交对应 lockfile，去掉 bun.lockb、bun.lock、deno.lock 与 packageManager 里的其它取值")
+		why, hint := "不支持的包管理器："+strings.Join(f.BadPM, "、"), "只支持 npm、pnpm、yarn：换用其一并提交对应 lockfile，去掉 bun.lockb、bun.lock、deno.lock 与 packageManager 里的其它取值"
+		bad, hints = append(bad, why), append(hints, hint)
+		r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S1", Reason: why, Hint: hint, Touch: "package.json", Owner: true}) // the choice of package manager is the owner's
 	}
 	if len(f.NoLock) > 0 {
-		bad = append(bad, strings.Join(f.NoLock, "；"))
-		hints = append(hints, "提交 lockfile，沙箱不联网，没有 lockfile 无法离线安装依赖")
+		why, hint := strings.Join(f.NoLock, "；"), "提交 lockfile，沙箱不联网，没有 lockfile 无法离线安装依赖"
+		bad, hints = append(bad, why), append(hints, hint)
+		r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S1", Reason: why, Hint: hint, Touch: "lockfile"})
 	}
 	if tools := missingTools(f); !f.HasMise || len(tools) > 0 {
-		if !f.HasMise {
-			bad = append(bad, "仓库根目录没有 mise.toml")
-		} else {
-			bad = append(bad, "mise.toml 未声明："+strings.Join(tools, "；"))
+		why, hint := "仓库根目录没有 mise.toml", "在根目录 mise.toml 的 [tools] 声明各语言所需工具（含 pnpm，若使用）"
+		if f.HasMise {
+			why = "mise.toml 未声明：" + strings.Join(tools, "；")
 		}
-		hints = append(hints, "在根目录 mise.toml 的 [tools] 声明各语言所需工具（含 pnpm，若使用）")
+		bad, hints = append(bad, why), append(hints, hint)
+		r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S1", Reason: why, Hint: hint, Touch: "mise.toml"})
 	}
 	if len(bad) == 0 {
 		r.Detail = "离线构建与测试：lockfile、包管理器与 mise.toml 都满足：" + strings.Join(langs, "、")
@@ -141,6 +152,9 @@ func s2Result(f LangFacts) ObResult {
 			}
 			parts = append(parts, fmt.Sprintf("%s %s：%s %s（%s）", it.Class, hygieneNames()[it.Class], it.Pkg, it.Test, it.Hint))
 		}
+		for _, it := range h.Items {
+			r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S2", Reason: fmt.Sprintf("%s %s：%s %s", it.Class, hygieneNames()[it.Class], it.Pkg, it.Test), Hint: it.Hint, Touch: it.Pkg})
+		}
 		r.Detail = "沙箱测试卫生不满足（最近一次体检的失败输出）：" + strings.Join(parts, "；")
 	case h.OK:
 		r.Detail = "沙箱测试卫生：最近一次体检通过"
@@ -154,8 +168,10 @@ func s2Result(f LangFacts) ObResult {
 // applyAdmission adds S1 and S2 to res and decides what a fail means. A new
 // project keeps the fail (not served); a project that was onboarded has it
 // downgraded to a warning, the deadline shown and kept in st for Accepting.
-func (o *Onboarding) applyAdmission(ctx context.Context, t ObTarget, st *obState, res []ObResult) []ObResult {
-	ars := AdmissionResults(*st.langs)
+func (o *Onboarding) applyAdmission(ctx context.Context, t ObTarget, st *obState, res, ars []ObResult) []ObResult {
+	for _, a := range ars {
+		st.findings = append(st.findings, a.Findings...)
+	}
 	if !o.onboarded(ctx, t.Project) {
 		return append(res, ars...)
 	}

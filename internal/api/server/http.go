@@ -65,6 +65,15 @@ type Command struct {
 	Project string `json:"project,omitempty"`
 }
 
+// L0TryPath is `foreman l0 try` (D-324): body TryCommand.
+const L0TryPath = "/v1/l0-try"
+
+// TryCommand is the body of a POST to L0TryPath.
+type TryCommand struct {
+	Project string   `json:"project"`
+	Argv    []string `json:"argv"`
+}
+
 // Reply is the body of a successful command.
 type Reply struct {
 	Message string `json:"message"`
@@ -125,6 +134,9 @@ type Source struct {
 	// or unconfirmed items shown by status.
 	Onboard      func(ctx context.Context, project string) (string, error)
 	OnboardLines func() []string
+	// L0Try runs one candidate L0 command of a project on its default branch
+	// head and returns the report (D-324); nil answers 501.
+	L0Try func(ctx context.Context, project string, argv []string) (string, error)
 	// Tracking lists the tracking-only projects: their requirements have no
 	// steps, so their phase reads "tracking" instead of the derived one.
 	Tracking func() []string
@@ -242,6 +254,9 @@ func (s Source) Handler() http.Handler {
 	jsonPost(mux, AsksPath, s.Asks != nil, func(ctx context.Context, _ Command) (string, error) { return s.Asks(ctx) })
 	jsonPost(mux, OnboardPath, s.Onboard != nil, func(ctx context.Context, c Command) (string, error) {
 		return s.Onboard(ctx, c.Project)
+	})
+	jsonPost(mux, L0TryPath, s.L0Try != nil, func(ctx context.Context, c TryCommand) (string, error) {
+		return s.L0Try(ctx, c.Project, c.Argv)
 	})
 	s.mountKeeper(mux)
 	post(ResumePath, s.Resume)

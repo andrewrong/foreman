@@ -237,6 +237,7 @@ type App struct {
 	// a project is served only while none failed. obTargets are what it checks.
 	Onboard   *recover.Onboarding
 	obTargets map[string]recover.ObTarget
+	rectify   *failure.Rectifications // D-323 rectification requirement
 	// CIKit is the CI coverage kit (D-192); ciSend and ciQuiet are its chat.
 	CIKit       *cikit.Kit
 	ciSend      func(ctx context.Context, text string) error
