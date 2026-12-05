@@ -76,18 +76,27 @@ func formatTry(project string, argv []string, h stagecheck.Health) string {
 		return b.String()
 	}
 	if h.Detail != "" {
-		fmt.Fprintf(&b, "原因：%s\n", h.Detail)
+		// A timeout is an infra result (D-195), not an environment class.
+		label := "原因"
+		if strings.Contains(h.Detail, "timed out") {
+			label = "超时"
+		}
+		fmt.Fprintf(&b, "%s：%s\n", label, h.Detail)
 	}
-	if h.Env {
+	if h.Env && h.EnvSig != "" {
 		fmt.Fprintf(&b, "环境类失败（%s）：命令没能在沙箱里正常运行，不是项目自己的测试失败\n", h.EnvSig)
 	}
-	tests := 0
-	for _, f := range h.Failing {
-		tests += len(f.Tests)
-	}
-	fmt.Fprintf(&b, "失败的包与测试（%d 个包，%d 个测试）：\n", len(h.Failing), tests)
-	for _, f := range h.Failing {
-		fmt.Fprintf(&b, "  %s：%s\n", f.Pkg, strings.Join(f.Tests, " "))
+	if len(h.Failing) > 0 {
+		tests := 0
+		for _, f := range h.Failing {
+			tests += len(f.Tests)
+		}
+		fmt.Fprintf(&b, "失败的包与测试（%d 个包，%d 个测试）：\n", len(h.Failing), tests)
+		for _, f := range h.Failing {
+			fmt.Fprintf(&b, "  %s：%s\n", f.Pkg, strings.Join(f.Tests, " "))
+		}
+	} else if h.LogTail != "" {
+		fmt.Fprintf(&b, "没有解析出失败的包与测试，日志末尾（已脱敏）：\n%s\n", strings.TrimRight(h.LogTail, "\n"))
 	}
 	if hy := stagecheck.ClassifyHygiene(h.LogTail, false); len(hy.Items) > 0 {
 		b.WriteString("测试卫生分类（接入标准 S2）：\n")

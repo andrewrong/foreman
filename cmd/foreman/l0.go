@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
@@ -59,6 +60,10 @@ func runL0Try(args []string, stdout, stderr io.Writer) int {
 	_, _ = io.WriteString(stdout, text)
 	if n > 0 {
 		_, _ = io.WriteString(stdout, app.RedactNotice(n))
+	}
+	// The report is the only channel back: a failing run says "退出码：1".
+	if strings.Contains(text, "\n退出码：1") {
+		return 1
 	}
 	return 0
 }

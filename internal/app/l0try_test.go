@@ -24,6 +24,47 @@ FAIL
 FAIL	example.test/beta	0.01s
 `
 
+// A timeout is an infra result: the report prints it as a timeout (never an
+// empty "环境类失败（）") and shows the redacted log tail, so the owner sees how
+// far the run got.
+func TestL0TryTimeoutShowsLogTailNotEmptyEnvClass(t *testing.T) {
+	r := newHealthRig(t)
+	p := r.app.Projects[0]
+	p.try = func(context.Context, []string) (stagecheck.Health, error) {
+		return stagecheck.Health{Head: "c3c3c3c3c3c3c3c3c3", Env: true, Detail: `L0 command "env" timed out after 2m0s (l0_budget.timeout)`,
+			LogTail: "PATH=/usr/bin\nHOME=/work\nstill going at step 7"}, nil
+	}
+	out, err := r.app.L0Try(context.Background(), "a", []string{"env"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"退出码：1", "超时：", "timed out after 2m0s", "still going at step 7"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{"环境类失败", "0 个包，0 个测试"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("output has %q:\n%s", bad, out)
+		}
+	}
+}
+
+// A failure whose log names no failing package still shows the log tail.
+func TestL0TryUnparsedFailureShowsLogTail(t *testing.T) {
+	r := newHealthRig(t)
+	r.app.Projects[0].try = func(context.Context, []string) (stagecheck.Health, error) {
+		return stagecheck.Health{Head: "c3c3c3c3c3c3c3c3c3", LogTail: "make: *** [build] Error 2"}, nil
+	}
+	out, err := r.app.L0Try(context.Background(), "a", []string{"make"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "make: *** [build] Error 2") {
+		t.Errorf("log tail missing:\n%s", out)
+	}
+}
+
 // test:l0-try-collects-all-failures-without-side-effects (D-324): `foreman l0
 // try` runs the candidate command on the default-branch head and prints, from
 // the one run, the verdict with its exit code, EVERY failing package and test
