@@ -29,7 +29,8 @@ func (a *App) HealthLines() []string {
 
 // HealthTick starts at most one project health check (D-104), and only when
 // no session and no L0 run is active; otherwise a later tick retries. It
-// reports whether a check ran. A failing check is logged to out and gates the
+// reports whether a check ran; a project whose check cannot be made is passed
+// over for the next due one, so it cannot starve the rest. A failing check is logged to out and gates the
 // project's code steps; nothing is sent to the owner.
 func (a *App) HealthTick(ctx context.Context, out io.Writer) bool {
 	if a.breaker != nil && a.breaker.Halted() {
@@ -53,14 +54,17 @@ func (a *App) HealthTick(ctx context.Context, out io.Writer) bool {
 		rec, err := p.health.Check(ctx, sha)
 		switch {
 		case err != nil:
+			// No verdict could be made (e.g. toolchain missing): this project must
+			// not consume the tick's slot, so the next due project is tried.
 			a.say(out, fmt.Sprintf("health %s: check of %s not made: %v", p.ProjectID, short12(sha), err), "project", p.ProjectID, "head", sha, "error", err.Error())
+			continue
 		case rec.OK:
 			a.say(out, fmt.Sprintf("health %s: ok at %s", p.ProjectID, short12(sha)), "project", p.ProjectID, "head", sha, "ok", true)
 		default:
 			a.say(out, fmt.Sprintf("health %s: FAILED at %s: %s\n%s", p.ProjectID, short12(sha), strings.Join(rec.Command, " "), rec.LogTail),
 				"project", p.ProjectID, "head", sha, "ok", false, "command", strings.Join(rec.Command, " "))
 		}
-		return err == nil
+		return true
 	}
 	return false
 }
