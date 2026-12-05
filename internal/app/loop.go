@@ -148,6 +148,8 @@ func (a *App) tickOnce(ctx context.Context, cfg Config, out io.Writer, lastErr *
 		if c, ran := a.Rewarm(ctx, cfg); ran {
 			a.say(out, c.String(), "check", c.Name, "ok", c.OK)
 		}
+	} else if c, ran := a.rewarmIdle(ctx, cfg); ran { // D-315: the mirror may have moved on its own
+		a.say(out, c.String(), "check", c.Name, "ok", c.OK)
 	}
 	return progressed, err
 }

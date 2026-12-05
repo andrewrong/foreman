@@ -585,6 +585,7 @@ tests:
 - {"name":"test:reviewer-result-section-reviewer-fields","covers":["D-162"]}
 - {"name":"test:reviewer-sees-boundaries","covers":["D-111","protocol-run:PF-CTX"]}
 - {"name":"test:reviewer-turn-budget-default","covers":["D-155","D-157"]}
+- {"name":"test:rewarm-when-mirror-head-moves-while-idle","covers":["D-315"]}
 - {"name":"test:role-effort-reaches-argv","covers":["D-162"]}
 - {"name":"test:run-config-snapshot","covers":["C-13"]}
 - {"name":"test:run-dir-removed-after-run","covers":["D-086"]}

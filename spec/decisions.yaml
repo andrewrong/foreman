@@ -2017,3 +2017,10 @@ decisions:
     enforced_by: "test:health-due-when-sandbox-runtime-changes"
     status: active
     # end D-314
+  - id: D-315
+    date: 2026-12-05
+    amends: D-190
+    statement: "（任务 333；事因：github-runner 的 main 推到新 sha，后台镜像刷新已把镜像更新到新 sha，但 cache/<project>/warm/commit 仍是旧 sha；D-190 ④ 规定 Rewarm 只在有进展的一轮之后运行，空闲时没有重暖，体检（D-104，等待该 head 的预热结束）永不到期，失败的体检记录一直卡着项目）D-315 修改 D-190 ④：一轮调度没有进展时，主循环仍检查每个项目：镜像默认分支 head 既未预热成功、也未在该 head 上预热失败（readyHead 为未就绪）时，才对该项目预热一次（沿用 Rewarm 的 warmIfAdvanced：同一 head 预热失败后不重试，直到 head 再变）；已是最新或已失败的项目不动，所以安静的守护进程不编译。有进展的一轮仍照 D-088 的 Rewarm。预热结束（无论成败）后体检对新 head 到期。未覆盖：预热在循环里同步进行（与有进展时相同），真实 foremand 空闲部署未实测。"
+    enforced_by: "test:rewarm-when-mirror-head-moves-while-idle"
+    status: active
+    # end D-315
