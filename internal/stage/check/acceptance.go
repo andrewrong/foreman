@@ -30,8 +30,7 @@ func runAcceptance(ctx context.Context, env Env, j l0Job, items []AcceptanceItem
 		if len(model.GoRunPatterns(cmd)) > 0 { // D-272: read which tests the -run pattern really ran
 			cmd, aj.Log = withVerboseTests(cmd), &log
 		}
-		aj.Commands = [][]string{{"sh", "-c", acceptanceWrap, "acceptance", cmd}}
-		aj.Profiles, aj.Override, aj.Route, aj.Failures, aj.Failed = nil, nil, nil, nil, nil
+		aj = acceptanceJob(aj, [][]string{{"sh", "-c", acceptanceWrap, "acceptance", cmd}})
 		aj.Nice = false // a command that cannot start is the item's failure, not the environment's
 		ev, err := runL0(ctx, env, aj)
 		if err != nil || ev.Name != model.EventCheckFail {
@@ -54,6 +53,23 @@ func runAcceptance(ctx context.Context, env Env, j l0Job, items []AcceptanceItem
 		return ev, nil
 	}
 	return model.Event{Name: model.EventCheckPass, Head: j.Head, Note: "acceptance executed: " + strings.Join(note, "; ")}, nil
+}
+
+// acceptanceJob derives the job that runs one acceptance command from L0's job
+// j (D-322). With language profiles it keeps them, so runL0 plans the very
+// same prepare steps (install, linking, skip-if-linked) over every detected
+// root as it does for L0, then keeps only those and runs the command; without
+// profiles (legacy commands) there is nothing to prepare and the command is
+// the only L0 command. The log goes to its own file.
+func acceptanceJob(j l0Job, cmds [][]string) l0Job {
+	j.Route, j.Failures, j.Failed, j.Files, j.HaveFiles = nil, nil, nil, nil, false
+	j.LogFile = AcceptanceLogFile
+	if len(j.Profiles) == 0 {
+		j.Commands, j.Override = cmds, nil
+		return j
+	}
+	j.Commands, j.PrepareOnly, j.Extra, j.All = nil, true, cmds, true
+	return j
 }
 
 // noMatch is the finding for a selector that selected no test (D-302): it

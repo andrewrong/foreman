@@ -6,12 +6,14 @@ package check
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -203,6 +205,16 @@ type l0Job struct {
 	// before it starts, and what the warm cache already provides is pruned from
 	// the directory when it ends, however it ends.
 	Persistent bool
+	// PrepareOnly keeps only the profile prepare steps of the plan and drops
+	// the L0 commands and the project-wide steps; Extra then runs after them.
+	// Acceptance uses it so its command runs in a workspace prepared exactly as
+	// L0's is (D-322).
+	PrepareOnly bool
+	// Extra are commands run after the planned steps (with PrepareOnly: the
+	// only non-prepare steps).
+	Extra [][]string
+	// LogFile is the Run-directory log's name; empty means L0LogFile.
+	LogFile string
 	// Nice runs every command at low priority.
 	Nice bool
 	// Log, if set, receives the raw output of the commands when runL0 returns
@@ -280,6 +292,10 @@ func sandboxFor(ctx context.Context, env Env, runID, runDir, sub, head string, r
 // L0LogFile is the name of the L0 log inside the Run directory (D-108).
 const L0LogFile = "l0.log"
 
+// AcceptanceLogFile is the acceptance commands' log inside the Run directory;
+// it is separate so the acceptance run does not overwrite the L0 log.
+const AcceptanceLogFile = "acceptance.log"
+
 // runL0 exports the head to a throwaway checkout inside the Run's directory
 // and runs the L0 commands there under the sandbox policy.
 func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
@@ -306,7 +322,8 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		if r.RunDir == "" {
 			return
 		}
-		_ = os.WriteFile(filepath.Join(r.RunDir, L0LogFile), []byte(env.redact(log.String())), 0o600)
+		name := cmp.Or(r.LogFile, L0LogFile)
+		_ = os.WriteFile(filepath.Join(r.RunDir, name), []byte(env.redact(log.String())), 0o600)
 	}()
 	var steps []l0Step
 	if len(r.Profiles) > 0 {
@@ -317,7 +334,14 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 	if err != nil {
 		return model.Event{}, err
 	}
-	steps = append(steps, projectWideSteps(r)...)
+	if r.PrepareOnly {
+		steps = slices.DeleteFunc(steps, func(st l0Step) bool { return !st.prepare })
+	} else {
+		steps = append(steps, projectWideSteps(r)...)
+	}
+	for _, argv := range r.Extra {
+		steps = append(steps, l0Step{argv: argv, dir: "."})
+	}
 	for _, st := range steps {
 		argv := conciseArgv(withBase(st.argv, r.Base))
 		if st.dir != "." {

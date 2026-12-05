@@ -31,6 +31,7 @@ tests:
 - {"name":"test:acceptance-pytest-selector-finding","covers":["D-302"]}
 - {"name":"test:acceptance-run-names-must-run","covers":["D-272","D-302"]}
 - {"name":"test:acceptance-run-names-parse","covers":["D-272"]}
+- {"name":"test:acceptance-runs-with-prepared-dependencies","covers":["D-322"]}
 - {"name":"test:acceptance-selected-tests-parse","covers":["D-302"]}
 - {"name":"test:accepted-draft-leaves-no-pending-row","covers":["D-234"]}
 - {"name":"test:add-dependency-in-srt","covers":["D-178"]}
@@ -454,6 +455,7 @@ tests:
 - {"name":"test:onboarding-ci-grandfather","covers":["D-192"]}
 - {"name":"test:onboarding-detects-languages","covers":["D-133","D-135"]}
 - {"name":"test:onboarding-detects-languages-on-tracked-branch","covers":["D-151"]}
+- {"name":"test:onboarding-fails-unsupported-package-manager","covers":["D-322"]}
 - {"name":"test:onboarding-flags-undeclared-pnpm","covers":["D-151"]}
 - {"name":"test:onboarding-go-base-is-fresh","covers":["D-201"]}
 - {"name":"test:onboarding-go-base-is-of-the-checked-head","covers":["D-201"]}
