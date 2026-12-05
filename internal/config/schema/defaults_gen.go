@@ -31,6 +31,7 @@ var keyTable = []keyRow{
 	{"resources.model_quota_floor_percent", "runtime.toml", "int", "10", "RES-MODEL", ""},
 	{"resources.model_quota_warn_percent", "runtime.toml", "int", "30", "RES-MODEL", ""},
 	{"sandbox.srt_path", "runtime.toml", "path", "owner", "D-081", ""},
+	{"sandbox.srt_sysv_path", "runtime.toml", "path", "unset", "D-313", ""},
 	{"sandbox.node_dir", "runtime.toml", "path", "owner", "D-081", ""},
 	{"sandbox.read_paths", "runtime.toml", "string_list", "owner", "D-081", ""},
 	{"sandbox.deny_roots", "runtime.toml", "string_list", "owner", "D-080", ""},
@@ -98,6 +99,7 @@ var keyTable = []keyRow{
 	{"access.r1_declared", "projects/<p>.toml", "string_list", "unset", "CF-06", ""},
 	{"access.r2_approved", "projects/<p>.toml", "string_list", "unset", "CF-06", ""},
 	{"access.local_bind", "projects/<p>.toml", "bool", "false", "D-103", ""},
+	{"access.sysv_ipc", "projects/<p>.toml", "bool", "false", "D-313", ""},
 	{"prod.sql_ro", "projects/<p>.toml", "bool", "false", "CF-07, D-042", ""},
 	{"prod.rows_max", "projects/<p>.toml", "int", "500", "prod-access.yaml", ""},
 }

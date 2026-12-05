@@ -110,6 +110,10 @@ type Inputs struct {
 	ModelHost  string   // declared by the harness adapter
 	ExtraHosts []string // R1 declared external hosts
 	LocalBind  bool     // per-role localhost binding (default false)
+	// SysvIPC is access.sysv_ipc (D-313): the run needs System V shared
+	// memory and semaphores (an embedded Postgres). It cannot be expressed in
+	// the srt settings; the launcher picks the SysV-IPC srt build for it.
+	SysvIPC bool
 
 	// Environment values, supplied by the caller (never read from os).
 	Path    string // PATH for the session
@@ -306,6 +310,10 @@ func (p Policy) Tmp() string {
 
 // LocalBind reports whether localhost binding is allowed.
 func (p Policy) LocalBind() bool { return p.in.LocalBind }
+
+// SysvIPC reports whether the run may use System V shared memory and
+// semaphores (D-313).
+func (p Policy) SysvIPC() bool { return p.in.SysvIPC }
 
 // DenyReadPaths returns the sorted denyRead list.
 func (p Policy) DenyReadPaths() []string {

@@ -160,10 +160,13 @@ type API struct {
 // Sandbox holds the owner-supplied paths of the read allowlist (D-080, D-081).
 // Nothing here is inferred by the program.
 type Sandbox struct {
-	SrtPath   string   `toml:"srt_path"`   // srt executable
-	NodeDir   string   `toml:"node_dir"`   // real node directory, not a mise shim
-	ReadPaths []string `toml:"read_paths"` // extra readable paths (toolchains)
-	DenyRoots []string `toml:"deny_roots"` // owner home, data volume roots
+	SrtPath string `toml:"srt_path"` // srt executable
+	// SrtSysvPath is an srt build whose profile also allows System V IPC,
+	// used for projects with access.sysv_ipc (D-313); unset when none is.
+	SrtSysvPath string   `toml:"srt_sysv_path"`
+	NodeDir     string   `toml:"node_dir"`   // real node directory, not a mise shim
+	ReadPaths   []string `toml:"read_paths"` // extra readable paths (toolchains)
+	DenyRoots   []string `toml:"deny_roots"` // owner home, data volume roots
 }
 
 // SessionGit is the identity of the generated session .gitconfig (D-082).
@@ -386,6 +389,9 @@ type Access struct {
 	R2Approved []string `toml:"r2_approved"`
 	// LocalBind lets the project's sessions and L0 bind loopback ports (D-103).
 	LocalBind bool `toml:"local_bind"`
+	// SysvIPC lets the project's sessions and L0 use System V shared memory
+	// and semaphores, for an embedded Postgres (D-313).
+	SysvIPC bool `toml:"sysv_ipc"`
 }
 
 // Prod is CF-07: read-only production tools.

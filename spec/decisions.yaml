@@ -2004,3 +2004,9 @@ decisions:
     enforced_by: "test:deploy-request-during-drain-queued"
     status: active
     # end D-312
+  - id: D-313
+    date: 2026-12-05
+    statement: "（任务 329，owner 2026-12-05 批准；补充 D-103 的按项目访问声明，只在文本里引用 D-103；事因：内嵌 Postgres 在 srt 0.78 下 shmget 返回 EPERM，seatbelt 配置只放行 ipc-posix-shm 与 ipc-posix-sem，srt 没有开 SysV IPC 的配置项）D-313：① 项目声明新增 access.sysv_ipc（布尔，默认 false）；只有为 true 的项目，其 L0、check、health 沙箱允许 SysV 共享内存与信号量，其余项目不变。② 机制：srt 没有配置项，所以 tools/srt-sysv-patch.sh 把一份 srt 安装复制到新目录，并在其 seatbelt 配置里加 (allow ipc-sysv-shm) 与 (allow ipc-sysv-sem)；runtime.toml 新增 sandbox.srt_sysv_path（绝对路径，默认不设）指向这份补丁版 srt；Launcher 对 SysvIPC 的策略改用它，其余策略仍用 sandbox.srt_path。③ 失败即关闭：项目声明了 access.sysv_ipc 而 srt_sysv_path 未设时，守护进程启动即拒绝，Launcher 对该策略也拒绝启动，绝不静默退回不放行的 srt。④ 该开关进入 health 配置哈希（failure.HealthConfig），切换后健康基线重算。未覆盖：补丁脚本依赖 srt 0.78 的内部文件结构，srt 升级后需重新验证；真实 srt 实测是 live 测试（需环境变量提供两份 srt，默认跳过）；SysV 段由 PG 自行清理，崩溃遗留的段不由 foreman 回收。"
+    enforced_by: "test:sysv-ipc-selects-srt-build；test:sysv-ipc-without-build-refused；test:sysv-ipc-build-resolved；test:sysv-ipc-per-project；test:sysv-ipc-without-srt-build-refused-at-start；test:sysv-ipc-under-real-srt"
+    status: active
+    # end D-313

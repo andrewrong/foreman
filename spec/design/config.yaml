@@ -105,6 +105,7 @@ keys:
   - { key: resources.model_quota_warn_percent,        file: runtime.toml, type: int,      default: "30",    source: RES-MODEL }
   # 沙箱（D-080、D-081、D-082）
   - { key: sandbox.srt_path,                          file: runtime.toml, type: path,        default: "owner", source: D-081, note: "srt 可执行文件；按真实路径使用" }
+  - { key: sandbox.srt_sysv_path,                     file: runtime.toml, type: path,        default: "unset", source: D-313, note: "放行 ipc-sysv-shm 与 ipc-sysv-sem 的 srt 副本（tools/srt-sysv-patch.sh 生成）；只有 access.sysv_ipc 的项目用它" }
   - { key: sandbox.node_dir,                          file: runtime.toml, type: path,        default: "owner", source: D-081, note: "srt 是 node 脚本；给真实的 node 所在目录，不能是 mise shim" }
   - { key: sandbox.read_paths,                        file: runtime.toml, type: string_list, default: "owner", source: D-081, note: "会话额外可读的路径（工具链安装目录等）；会话仓库、运行目录、镜像、harness 安装目录由程序自动加入" }
   - { key: sandbox.deny_roots,                        file: runtime.toml, type: string_list, default: "owner", source: D-080, note: "整体禁读的根（owner 主目录、数据卷根）" }
@@ -179,5 +180,6 @@ keys:
   - { key: access.r1_declared,                        file: projects/<p>.toml, type: string_list, default: "unset", source: CF-06 }
   - { key: access.r2_approved,                        file: projects/<p>.toml, type: string_list, default: "unset", source: CF-06 }
   - { key: access.local_bind,                         file: projects/<p>.toml, type: bool,   default: "false", source: D-103, note: "会话与 L0 允许绑定本机回环端口（项目测试起本地服务时需要）" }
+  - { key: access.sysv_ipc,                           file: projects/<p>.toml, type: bool,   default: "false", source: D-313, note: "会话与 L0 允许 System V 共享内存与信号量（内嵌 Postgres 需要）；要求 runtime.toml 的 sandbox.srt_sysv_path" }
   - { key: prod.sql_ro,                               file: projects/<p>.toml, type: bool,   default: "false", source: "CF-07, D-042", note: "线上访问为 phase: v2" }
   - { key: prod.rows_max,                             file: projects/<p>.toml, type: int,    default: "500",   source: prod-access.yaml }

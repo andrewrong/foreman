@@ -685,6 +685,12 @@ tests:
 - {"name":"test:submit-skill-examples-valid","covers":["skills:skills"]}
 - {"name":"test:systemic-failure-notified-once","covers":["D-141"]}
 - {"name":"test:systemic-notice-names-real-conflict","covers":["D-197"]}
+- {"name":"test:sysv-ipc-build-resolved","covers":["D-313"]}
+- {"name":"test:sysv-ipc-per-project","covers":["D-313"]}
+- {"name":"test:sysv-ipc-selects-srt-build","covers":["D-313"]}
+- {"name":"test:sysv-ipc-under-real-srt","covers":["D-313"]}
+- {"name":"test:sysv-ipc-without-build-refused","covers":["D-313"]}
+- {"name":"test:sysv-ipc-without-srt-build-refused-at-start","covers":["D-313"]}
 - {"name":"test:target-branch-starts-and-opens-pr-on-target","covers":["D-205"]}
 - {"name":"test:telegram-ask-compact","covers":["D-134"]}
 - {"name":"test:telegram-callback-data-limit","covers":["D-199"]}
