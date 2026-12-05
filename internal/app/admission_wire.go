@@ -21,12 +21,11 @@ func (a *App) wireRectify(clk clock.Clock, logf func(string, ...any)) {
 		Sched: func() *sched.Scheduler { return a.Sched }}
 }
 
-// rectifyFn is the Rectify of project's onboarding target.
+// rectifyFn is the Rectify of project's onboarding target. Compose always runs
+// wireRectify before any onboarding target is built, so a.rectify is set.
 func (a *App) rectifyFn(project string) func(context.Context, []model.AdmissionFinding) {
 	return func(ctx context.Context, fs []model.AdmissionFinding) {
-		if a.rectify != nil {
-			a.rectify.Report(ctx, project, fs)
-		}
+		a.rectify.Report(ctx, project, fs)
 	}
 }
 

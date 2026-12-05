@@ -11,17 +11,6 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
-func (r *healthRig) acceptance() (out string) {
-	r.t.Helper()
-	err := r.stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT COALESCE(group_concat(json_extract(spec, '$.outcome[0].ears'), char(10)), '') FROM requirements WHERE json_extract(spec, '$.title') LIKE '整改项目准入标准%'`).Scan(&out)
-	})
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	return out
-}
-
 func (r *healthRig) admissionCount() (n int) {
 	r.t.Helper()
 	err := r.stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
