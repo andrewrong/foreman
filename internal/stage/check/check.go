@@ -395,6 +395,18 @@ func failedCommand(ctx context.Context, j l0Job, shown []string, out, own string
 			Detail: EnvDetailPrefix + sig + " in " + strings.Join(shown, " ")}, false
 	}
 	fails := ParseGoFailures(out)
+	if real, sig := SplitEnvFailures(out, fails); sig != "" {
+		if len(real) == 0 {
+			// Every failing test is explained by an unreachable network (D-320):
+			// environment-class, nothing to repair.
+			if j.OnEnv != nil {
+				j.OnEnv(Issue{Head: j.Head, Signature: sig, Command: shown, Log: logTail(out)})
+			}
+			return model.Event{Name: model.EventInfra, Head: j.Head, LogTail: logTail(out),
+				Detail: EnvDetailPrefix + sig + " in " + strings.Join(shown, " ")}, false
+		}
+		fails = real // mixed: only the real failures are routed
+	}
 	if j.Failures != nil {
 		*j.Failures = fails
 	}
