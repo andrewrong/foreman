@@ -139,6 +139,7 @@ tests:
 - {"name":"test:blueprint-repeat-signature-hands-off","covers":["D-223"]}
 - {"name":"test:blueprint-restart-keeps-lease-and-session","covers":["D-230"]}
 - {"name":"test:blueprint-restart-resumes-every-state","covers":["D-223"]}
+- {"name":"test:blueprint-retry-compares-remote-head","covers":["D-318"]}
 - {"name":"test:blueprint-review-findings-reach-coder","covers":["D-244"]}
 - {"name":"test:blueprint-review-findings-rows-redacted","covers":["D-244"]}
 - {"name":"test:blueprint-review-reject-repairs-then-full-recheck","covers":["D-223"]}

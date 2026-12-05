@@ -130,6 +130,21 @@ type shared struct {
 	session    wsgit.Identity
 }
 
+// projectMirror is the mirror of the served project of that name, nil when
+// there is none; an empty name is the only project of a single-project run
+// (as the scheduler resolves an id without a project).
+func (a *App) projectMirror(project string) *session.Mirror {
+	if project == "" && len(a.Projects) == 1 {
+		return a.Projects[0].Mirror
+	}
+	for _, p := range a.Projects {
+		if p.ProjectID == project {
+			return p.Mirror
+		}
+	}
+	return nil
+}
+
 func (a *App) wire(ctx context.Context, cfg Config) error {
 	a.Onboard = &recover.Onboarding{DB: a.Stores.Global, Clock: cfg.Clock}
 	a.buildCIKit(cfg)
@@ -210,7 +225,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 		DB: a.Stores.Work, Engine: a.Engine, Clock: cfg.Clock, Gate: a.Gate, Meters: a.Meters,
 		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: stages.LaunchProcs{}, Halted: a.holdSessions(cfg), Scarce: func() bool { return a.quota != nil && a.quota.Scarce() }, QueuedAlert: cfg.Deadlines.QueuedAlert.D(), Watch: a.runWatch(cfg),
 		Usage: a.History, IntakeModel: intakeModel(cfg), Constitution: cfg.Constitution, OnTransition: cfg.OnTransition, Logf: cfg.Logf, Log: cfg.Log,
-		Spawn: cfg.SpawnCheck, Models: cfg.Models, BranchHead: stages.BranchHead(a.Stores.Work, a.Git),
+		Spawn: cfg.SpawnCheck, Models: cfg.Models, BranchHead: stages.BranchHead(a.Stores.Work, a.Git), RemoteHead: stages.RemoteHead(a.Stores.Work, a.projectMirror),
 	})
 	if err != nil {
 		return err

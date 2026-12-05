@@ -65,6 +65,7 @@ type Deps struct {
 
 	Constitution string
 	BranchHead   func(ctx context.Context, reqID string) (string, error) // blueprint holds (D-223)
+	RemoteHead   func(ctx context.Context, reqID string) (string, error) // the same branch as the remote sees it (D-318)
 	Models       map[string]string                                       // role to model, for the runs of blueprint requirements (D-229)
 
 	// Halted, if set, is asked before anything starts a model session or an

@@ -27,6 +27,12 @@ func retryWorld(t *testing.T) (a *app.App, contexts map[string]string, step func
 // retryWorldFull is retryWorld that also returns the scenario clock and the
 // configuration the app was composed with.
 func retryWorldFull(t *testing.T) (a *app.App, contexts map[string]string, step func(until string, max int), clk *clock.Fake, cfg app.Config) {
+	_, a, contexts, step, clk, cfg = retryWorldFix(t)
+	return a, contexts, step, clk, cfg
+}
+
+// retryWorldFix is retryWorldFull that also returns the fixture (its remote).
+func retryWorldFix(t *testing.T) (f *Fixture, a *app.App, contexts map[string]string, step func(until string, max int), clk *clock.Fake, cfg app.Config) {
 	digest := "gh" + "p_" + "R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a" // built at run time: the gate would refuse the file otherwise
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{
@@ -42,7 +48,7 @@ func retryWorldFull(t *testing.T) (a *app.App, contexts map[string]string, step 
 	fix.Actions = append([]scripted.Action{{Git: []string{"reset", "-q", "--soft", "HEAD~2"}}, {Git: []string{"rm", "-q", "-f", "rules.txt"}}}, fix.Actions...)
 	fix.NeedFresh = true // every repair round starts a new session (D-301)
 	q.Push(api.RoleCoder, fix)
-	f, a, clk, cfg := worldWith(t, q, 0)
+	f, a, clk, cfg = worldWith(t, q, 0)
 	insertBlueprintReq(t, a)
 
 	contexts = map[string]string{}
@@ -67,7 +73,7 @@ func retryWorldFull(t *testing.T) (a *app.App, contexts map[string]string, step 
 			t.Fatalf("blueprint state %q, want %s", st, until)
 		}
 	}
-	return a, contexts, step, clk, cfg
+	return f, a, contexts, step, clk, cfg
 }
 
 // TestBlueprintContinueRetriesWithoutPush: a blueprint requirement whose check is

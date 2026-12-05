@@ -2037,3 +2037,10 @@ decisions:
     enforced_by: "test:forge-checks-jobs-fallback"
     status: active
     # end D-317
+  - id: D-318
+    date: 2026-12-05
+    amends: D-316
+    statement: "（任务 336；事因：R-optdesk-130 在 CI 失败、repair 2/2 交接后，owner 点“重试”，本应走 B101（分支没动、新一轮修复），却走了 B97（只重跑 check，没派 coder），CI 在同一 head 上再次以同一签名交接。交接 head 取自 CI 事件，即远端 PR head，那是 integrate 把默认分支合进来并推送的 merge 提交；重试时读的是 session 仓库里该分支的 ref，它从未见过这个合并提交，仍停在合并前的提交，两个来源不同，被判为“已移动”）D-318 补充 D-316 与 D-243（只在文本里引用，F8）：状态表不变。owner_continue（foreman continue 与“重试”按钮）携带的 head 同时看两个来源：session 仓库的分支 head 与远端分支 head（Mirror.RemoteHead，对 origin 做 ls-remote，不看镜像自己的 ref；先于写事务读取）。任一来源仍等于交接记录的 head 即视为分支没动（B101、B106、B102 照旧）；两者都不等于才是“已移动”（B97）。远端读不到（离线、分支不在远端）时退回只看 session 仓库的 head，即 D-316 的行为。owner_grant 不变。未覆盖：真实 GitHub 上的 ls-remote（测试用本地裸仓库）。"
+    enforced_by: "test:blueprint-retry-compares-remote-head"
+    status: active
+    # end D-318
