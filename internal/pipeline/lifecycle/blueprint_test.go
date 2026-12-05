@@ -503,3 +503,44 @@ func TestBlueprintHandoffTellsReviewReason(t *testing.T) {
 		t.Errorf("%d open review findings after the hand-off, want 1", n)
 	}
 }
+
+// A needs_action hand-off (D-266) carries no head of its own: the hand-off
+// records the branch head of that moment, so a retry on the same head is B101
+// (a fresh repair round), not B97 (repair_rounds=cap, task 334); a head that
+// really moved still goes to checking through B97.
+func TestBlueprintNeedsActionHandoffRecordsHead(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, head, row string
+		rounds          int
+		post            bool
+		state           string
+	}{
+		{"unchanged", "h1", "B101", 1, false, blueprint.Queued},
+		{"moved", "h2", "B97", blueprint.RepairCap, true, blueprint.Checking},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			e := newBPEnv(t)
+			e.req("R-p-7", "")
+			m := blueprint.New()
+			m.State, m.Branch, m.Plan = blueprint.CIWait, "foreman/R-p-7", "done"
+			m.SessionIDs = []string{"s1"}
+			e.seed("R-p-7", m)
+			if _, err := e.bp.Apply(ctx, "R-p-7", blueprint.Event{Name: "needs_action", Detail: "GitHub 403"}); err != nil {
+				t.Fatal(err)
+			}
+			if got := e.machine("R-p-7"); got.State != blueprint.HandedOff || got.HandoffHead != "h1" {
+				t.Fatalf("after needs_action: state %s handoff_head %q, want handed_off at h1", got.State, got.HandoffHead)
+			}
+			e.head = tc.head
+			if _, err := e.bp.Continue(ctx, "R-p-7"); err != nil {
+				t.Fatal(err)
+			}
+			got := e.machine("R-p-7")
+			if got.State != tc.state || got.RepairRounds != tc.rounds || got.PostHandoff != tc.post {
+				t.Fatalf("after continue (%s): state %s repair_rounds %d post_handoff %v", tc.row, got.State, got.RepairRounds, got.PostHandoff)
+			}
+		})
+	}
+}

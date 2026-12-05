@@ -126,6 +126,7 @@ tests:
 - {"name":"test:blueprint-merge-back-conflict-briefs-coder","covers":["D-298"]}
 - {"name":"test:blueprint-merge-back-conflict-repairs-in-reviewing","covers":["D-298"]}
 - {"name":"test:blueprint-merge-conflict-handoff-keeps-finding","covers":["D-248"]}
+- {"name":"test:blueprint-needs-action-handoff-records-head","covers":["D-316"]}
 - {"name":"test:blueprint-no-cycle-without-counter","covers":["D-223"]}
 - {"name":"test:blueprint-no-planner-or-rescuer-sessions","covers":["D-223"]}
 - {"name":"test:blueprint-no-stage-after-handoff","covers":["D-223"]}

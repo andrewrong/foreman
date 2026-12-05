@@ -76,6 +76,15 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 	if err != nil {
 		return blueprint.Outcome{}, err
 	}
+	// A hand-off records the branch head of that moment (B97/B101 compare the
+	// owner's retry with it); events that carry none (needs_action, ci and
+	// merge errors) would store an empty head and every retry would read as
+	// "moved" (task 334). Best effort: an unreadable head stays empty.
+	if ev.Head == "" && b.Head != nil && !strings.HasPrefix(ev.Name, "owner_") {
+		if head, herr := b.Head(ctx, reqID); herr == nil {
+			ev.Head = head
+		}
+	}
 	out, err := fx.Apply(ctx, tx, reqID, ev)
 	if err != nil {
 		return out, err
