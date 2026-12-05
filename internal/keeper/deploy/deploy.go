@@ -70,6 +70,7 @@ type Deployer struct {
 	busyWaits map[string]*busyWait
 	busyWhat  string
 	parked    map[string]*drainJob // service -> its switch waiting for a drain (drainpark.go)
+	queued    map[string]queuedDeploy
 }
 
 // Result is the outcome for one service.
@@ -132,6 +133,11 @@ func (d *Deployer) Deploy(ctx context.Context, svcs []*services.Service, sha str
 		d.built, d.cooldown = map[string]string{}, map[string]time.Time{}
 	}
 	d.forgetFailedMigrations() // a failure is shared within one batch only: the owner may have fixed the cause
+	return d.deployLocked(ctx, svcs, sha, manual)
+}
+
+// deployLocked is Deploy's body; the caller holds mu and has set up the maps.
+func (d *Deployer) deployLocked(ctx context.Context, svcs []*services.Service, sha string, manual bool) []Result {
 	var out []Result
 	for _, s := range svcs {
 		start := d.Clock.Now()
@@ -179,9 +185,8 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 		res.Result, res.Detail = ResultSkipped, why
 		return res
 	}
-	if d.parked[s.Name] != nil { // a switch is already waiting for this service's drain (D-292)
-		res.Result, res.Detail = ResultSkipped, "上一次部署或重启仍在等服务排空"
-		return res
+	if d.parked[s.Name] != nil { // a switch is already waiting for this service's drain: queue this one (D-312)
+		return d.queueDeploy(s, sha, manual)
 	}
 	// The owner's own command waits for an idle service; an automatic deploy defers instead.
 	if err := d.idleIfManual(ctx, s, manual); err != nil {

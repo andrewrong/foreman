@@ -229,6 +229,7 @@ tests:
 - {"name":"test:deploy-drain-builds-then-drains","covers":["D-140"]}
 - {"name":"test:deploy-drain-over-http","covers":["D-140"]}
 - {"name":"test:deploy-drain-resumed-without-switch","covers":["D-140"]}
+- {"name":"test:deploy-request-during-drain-queued","covers":["D-312"]}
 - {"name":"test:deploy-respects-owner-stop","covers":["D-212"]}
 - {"name":"test:deploy-switches-at-drain-deadline","covers":["D-140","D-255"]}
 - {"name":"test:derived-phase-total","covers":["D-054"]}

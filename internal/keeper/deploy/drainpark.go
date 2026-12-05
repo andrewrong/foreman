@@ -73,8 +73,32 @@ func (d *Deployer) Advance(ctx context.Context) []Result {
 		if !job.restart {
 			out = append(out, r)
 		}
+		if q, ok := d.queued[n]; ok { // a request that arrived during the drain runs now (D-312)
+			delete(d.queued, n)
+			out = append(out, d.deployLocked(ctx, []*services.Service{job.s}, q.sha, q.manual)...)
+		}
 	}
 	return out
+}
+
+// queuedDeploy is the newest deploy request that arrived while its service's
+// previous switch waited for a drain.
+type queuedDeploy struct {
+	sha    string
+	manual bool
+}
+
+// queueDeploy keeps a deploy request for a service whose switch is parked; the
+// newest target wins, and one manual request keeps the batch manual. It is
+// reported as draining so Deploy neither records nor clears the parked wait.
+func (d *Deployer) queueDeploy(s *services.Service, sha string, manual bool) Result {
+	if d.queued == nil {
+		d.queued = map[string]queuedDeploy{}
+	}
+	q := d.queued[s.Name]
+	d.queued[s.Name] = queuedDeploy{sha: sha, manual: manual || q.manual}
+	d.notify("服务 %s 的部署请求 %s 已排队：上一次部署或重启仍在等服务排空，排空结束后自动执行（多个请求以最新为准）", s.Name, short(sha))
+	return Result{Service: s.Name, Result: ResultDraining, Detail: "排队"}
 }
 
 // afterDrain is the tail of a deploy once its service may be replaced:
