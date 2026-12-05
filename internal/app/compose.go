@@ -78,6 +78,9 @@ type Config struct {
 	// SrtPath is the sandbox runtime. Empty runs scripted sessions and L0
 	// commands directly (pass-through) and refuses the claude adapter.
 	SrtPath string
+	// SrtSysvPath is sandbox.srt_sysv_path (D-313): the srt build that
+	// projects with SysvIPC run under.
+	SrtSysvPath string
 	// NodeDir is the real node directory srt starts with (sandbox.node_dir).
 	NodeDir string
 	// ReadPaths and DenyRoots are sandbox.read_paths and sandbox.deny_roots
@@ -148,6 +151,9 @@ type Config struct {
 	// LocalBind is access.local_bind (D-103): sessions and L0 may bind
 	// loopback ports.
 	LocalBind bool
+	// SysvIPC is access.sysv_ipc (D-313): sessions and L0 may use System V
+	// shared memory and semaphores.
+	SysvIPC bool
 	// L0MaxProcs is l0_budget.gomaxprocs (CF-12, D-049 ④): GOMAXPROCS for
 	// every L0 command, which also caps the go command's parallel builds.
 	L0MaxProcs int

@@ -283,6 +283,7 @@ func (c *checker) databases(list []Database) {
 // missingOwnerKeys, existence by the policy self-check at startup.
 func (c *checker) sandbox(s Sandbox) {
 	c.absPath("sandbox.srt_path", s.SrtPath, false)
+	c.absPath("sandbox.srt_sysv_path", s.SrtSysvPath, false)
 	c.absPath("sandbox.node_dir", s.NodeDir, false)
 	for i, p := range s.ReadPaths {
 		c.absPath(fmt.Sprintf("sandbox.read_paths[%d]", i), p, true)

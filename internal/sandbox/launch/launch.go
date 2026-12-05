@@ -86,6 +86,11 @@ const NicePath = "/usr/bin/nice"
 // Launcher starts sandboxed processes.
 type Launcher struct {
 	SrtPath string
+	// SrtSysvPath is the srt build whose seatbelt profile also allows
+	// ipc-sysv-shm and ipc-sysv-sem (sandbox.srt_sysv_path, D-313). A run
+	// whose policy has SysvIPC starts it instead of SrtPath; empty refuses
+	// such a run.
+	SrtSysvPath string
 	// NodeDir is the directory of the real node binary (sandbox.node_dir). srt
 	// is a node script ("#!/usr/bin/env node"); a mise shim found on PATH makes
 	// it fail to start (probe P4). It goes first in the PATH srt starts with,
@@ -197,6 +202,12 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 		env = withNodeFirst(env, l.NodeDir)
 	}
 	path, args := l.SrtPath, Command(pol.SettingsPath(), argv)
+	if pol.SysvIPC() && path != "" {
+		if l.SrtSysvPath == "" {
+			return Spec{}, errors.New("launch: access.sysv_ipc is set but sandbox.srt_sysv_path is not (D-313)")
+		}
+		path = l.SrtSysvPath
+	}
 	if path == "" {
 		path, args = argv[0], argv[1:]
 	}
@@ -239,7 +250,7 @@ func (l Launcher) Resolve() (Launcher, error) {
 	if l.SrtPath == "" {
 		return l, nil
 	}
-	for name, p := range map[string]*string{"srt path": &l.SrtPath, "node dir": &l.NodeDir} {
+	for name, p := range map[string]*string{"srt path": &l.SrtPath, "srt sysv path": &l.SrtSysvPath, "node dir": &l.NodeDir} {
 		if *p == "" {
 			continue
 		}
