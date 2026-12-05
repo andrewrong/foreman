@@ -2010,3 +2010,10 @@ decisions:
     enforced_by: "test:sysv-ipc-selects-srt-build；test:sysv-ipc-without-build-refused；test:sysv-ipc-build-resolved；test:sysv-ipc-per-project；test:sysv-ipc-without-srt-build-refused-at-start；test:sysv-ipc-under-real-srt"
     status: active
     # end D-313
+  - id: D-314
+    date: 2026-12-05
+    amends: D-313
+    statement: "（任务 332；事因：runtime.toml 的 sandbox.node_dir 从 24.22.1 改成 24.22.2 并重启后，head 未变、foreman 版本未变，体检不重查，旧的 node ENOENT 失败记录一直卡着项目）D-314：体检配置指纹（failure.HealthConfig，D-313 ④ 等所列的 l0、profiles、[[ci]] 覆盖、localBind、sysv 开关、foreman 版本）追加 L0 在沙箱里实际执行环境的运行时配置：sandbox.node_dir、sandbox.srt_path、沙箱基础 PATH（工作区 git 包的 SystemPath），以及仅在项目声明 access.sysv_ipc 时计入的 sandbox.srt_sysv_path。只取配置值与路径，不读文件内容；这些值变化后下一次体检 tick 即重查（与指纹其余部分一样无视 head）。同一指纹也进入全局熔断的配置标识（breakerConfig）。未覆盖：路径不变而其下文件内容被替换（如就地升级 node）不会触发重查。"
+    enforced_by: "test:health-due-when-sandbox-runtime-changes"
+    status: active
+    # end D-314
