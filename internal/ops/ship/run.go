@@ -42,6 +42,8 @@ type GateInput struct {
 
 // Gates are the local quality gates. Fast runs before CI starts, Slow beside it.
 type Gates interface {
+	// Red is the test-first check of one branch, run before it is merged.
+	Red(ctx context.Context, b Branch) error
 	Fast(ctx context.Context, in GateInput) error
 	Slow(ctx context.Context, in GateInput) error
 }
@@ -72,6 +74,9 @@ type Config struct {
 	CIPoll, CITimeout     time.Duration
 	VerifyTimeout         time.Duration
 	Branches, Skip        []string
+	NoRedCheck            []string // branches exempt from the red check (--no-red-check)
+	AllowRevert           bool     // SHIP_ALLOW_REVERT: a revert is reported, not refused
+	GateTokenFile         string   // exported as FOREMAN_GATE_TOKEN_FILE for the dev push
 	DryRun, NoDeploy      bool
 	OnlyDeploy            bool
 	LockPath, RecordDir   string
@@ -120,12 +125,18 @@ func (s *Ship) Run(ctx context.Context) int {
 
 func (s *Ship) validate() int {
 	if len(s.Branches) == 0 && !s.OnlyDeploy {
-		s.say("usage: foreman ship [--dry-run] [--no-deploy] [--only-deploy] [--skip <gate>] <branch>...")
+		s.say("usage: foreman ship [--dry-run] [--no-deploy] [--only-deploy] [--skip <gate>] [--no-red-check <branch>] <branch>...")
 		return ExitPrecondition
 	}
 	for _, b := range s.Branches {
 		if b == "main" || b == "design/v1-spec" || b == s.Dev {
 			s.say("refuse branch %s", b)
+			return ExitPrecondition
+		}
+	}
+	for _, b := range s.NoRedCheck {
+		if !slices.Contains(s.Branches, b) {
+			s.say("--no-red-check %q is not one of the branches being shipped", b)
 			return ExitPrecondition
 		}
 	}
@@ -270,21 +281,19 @@ func (s *Ship) run(ctx context.Context, rec *Record) (code int) {
 	}
 	remoteDev := s.Remote + "/" + s.Dev
 	if s.OnlyDeploy {
-		if _, err := s.Git.Run(ctx, "fetch", "-q", s.Remote, s.Dev); err != nil {
-			s.say("fetch failed: %v", err)
-			return ExitPrecondition
-		}
-		sha, err := s.Git.Run(ctx, "rev-parse", remoteDev)
-		if err != nil {
-			return ExitPrecondition
-		}
-		return s.deploy(ctx, rec, strings.TrimSpace(sha))
+		return s.onlyDeploy(ctx, rec, remoteDev)
 	}
 	in, code := s.preflight(ctx, rec)
 	if code != ExitOK {
 		return code
 	}
 	base := in.Base
+	if code := s.redPhase(ctx, rec, &in); code != ExitOK {
+		return code
+	}
+	if code := s.revertPhase(ctx, in); code != ExitOK {
+		return code
+	}
 	s.save(rec, "merge")
 
 	pushed := false
@@ -305,19 +314,14 @@ func (s *Ship) run(ctx context.Context, rec *Record) (code int) {
 		s.say("fast gate failed: %v", err)
 		return ExitGate
 	}
-	if s.DryRun {
-		if err := s.Gates.Slow(ctx, in); err != nil {
-			s.say("gate failed: %v", err)
-			return ExitGate
-		}
-		s.say("dry-run OK")
-		return ExitOK
-	}
 	tested, err := s.Git.Run(ctx, "rev-parse", "HEAD")
 	if err != nil {
 		return ExitGate
 	}
 	tested = strings.TrimSpace(tested)
+	if s.DryRun {
+		return s.dryRunTail(ctx, in, tested)
+	}
 	if _, err := s.Git.Run(ctx, "push", "-q", "--force-with-lease", s.Remote, "HEAD:refs/heads/"+s.CIBranch); err != nil {
 		s.say("push %s failed: %v", s.CIBranch, err)
 		return ExitCI
@@ -330,7 +334,11 @@ func (s *Ship) run(ctx context.Context, rec *Record) (code int) {
 		return code
 	}
 	s.say("CI=green")
-	if err := s.Git.Push(ctx, s.Remote, s.Dev, base, tested); err != nil {
+	devGit := s.Git
+	if s.GateTokenFile != "" {
+		devGit.Env = append(slices.Clone(s.Git.Env), "FOREMAN_GATE_TOKEN_FILE="+s.GateTokenFile)
+	}
+	if err := devGit.Push(ctx, s.Remote, s.Dev, base, tested); err != nil {
 		s.say("push %s refused: %v", s.Dev, err)
 		return ExitCI
 	}
@@ -343,6 +351,41 @@ func (s *Ship) run(ctx context.Context, rec *Record) (code int) {
 		return ExitOK
 	}
 	return s.deploy(ctx, rec, tested)
+}
+
+// onlyDeploy deploys and verifies the remote dev branch; a dry-run only says
+// which commit it would deploy.
+func (s *Ship) onlyDeploy(ctx context.Context, rec *Record, remoteDev string) int {
+	if _, err := s.Git.Run(ctx, "fetch", "-q", s.Remote, s.Dev); err != nil {
+		s.say("fetch failed: %v", err)
+		return ExitPrecondition
+	}
+	sha, err := s.Git.Run(ctx, "rev-parse", remoteDev)
+	if err != nil {
+		return ExitPrecondition
+	}
+	sha = strings.TrimSpace(sha)
+	if s.DryRun {
+		s.say("would deploy %.7s", sha)
+		return ExitOK
+	}
+	return s.deploy(ctx, rec, sha)
+}
+
+// dryRunTail runs the slow gate on the merged tree and prints what a real run
+// would push and deploy; nothing leaves the machine.
+func (s *Ship) dryRunTail(ctx context.Context, in GateInput, tested string) int {
+	if err := s.Gates.Slow(ctx, in); err != nil {
+		s.say("gate failed: %v", err)
+		return ExitGate
+	}
+	s.say("would push %s %.7s", s.CIBranch, tested)
+	s.say("would push %s %.7s once CI is green", s.Dev, tested)
+	if !s.NoDeploy {
+		s.say("would deploy %.7s", tested)
+	}
+	s.say("dry-run OK")
+	return ExitOK
 }
 
 func (s *Ship) mergeAll(ctx context.Context, rec *Record) int {

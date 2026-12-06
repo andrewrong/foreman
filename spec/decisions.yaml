@@ -2109,3 +2109,10 @@ decisions:
     enforced_by: "test:branch-protection-plan-unavailable-is-not-applicable；test:admission-branch-protection-not-applicable；test:admission-branch-protection-plan-unavailable-reaches-status；test:forge-error-mapping"
     status: active
     # end D-327
+  - id: D-329
+    date: 2026-12-06
+    amends: D-267
+    statement: "（任务 267a；owner 2026-12-06 接受，要求测试到位；事因：foreman ship 的 Go 版与 ship.sh 逐项对照后的缺口）D-329 补充 D-267，使 foreman ship 覆盖 ship.sh 的行为，不改其余。① 红测检查按分支进行，在合并前运行：某分支的红测失败只丢弃该分支（记入 run 记录 dropped，输出 dropped <分支>: red check failed 与提示），批内其余分支继续；全部被丢弃则以 11 退出（no branch left after red check）。② --no-red-check <分支>（可重复）跳过该分支的红测并输出 red check skipped for <分支>；该分支不在本次分支列表里为用法错误（退出 2）。③ 回退检查（ship.sh 的 revert gate 的 Go 移植）：分支把 dev 最近 15 个第一父提交里改过的文件改回旧内容时，输出 branch B reverts … 并以 11 退出；环境变量 SHIP_ALLOW_REVERT=1 时只提示并继续。④ 推 dev 时向 git（含 hook）传 FOREMAN_GATE_TOKEN_FILE，值为 secrets 目录里的 foreman.github.token。⑤ 清理分支 worktree 时先 unlock 再 remove，输出 worktree removed、branch deleted，并列出剩余的非主 worktree（worktrees left）。⑥ --dry-run 不产生副作用：引用、worktree、远端与 forge 调用都不变；输出与真实运行相同的决定（红测丢弃、合并、门禁），并以 would push <ci 分支> <sha>、would push <dev> <sha> once CI is green、would deploy <sha> 代替推送与部署；--only-deploy --dry-run 只输出 would deploy。预检的 git fetch 仍会执行，且 dry-run 合并留下的提交对象不可达（引用与工作树恢复原状）。⑦ 与 ship.sh 的已知差异（有意）：--skip 为全局而非按分支的 --no-deadcode/--no-advisor（D-267）；CI 失败时取消慢速门禁而不等它跑完；不打印 CI 用时与部署输出尾部；不执行 cleanup-worktrees.sh 清扫；回滚与锁定属 267b，不在此。未覆盖：真实 GitHub、真实 keeper 与 optdesk 分支上的真实红测脚本。"
+    enforced_by: "test:ship-red-drops-failing-branch；test:ship-red-all-dropped；test:ship-no-red-check；test:ship-revert-gate；test:ship-dev-push-token；test:ship-worktree-cleanup-lines；test:ship-dry-run-no-side-effects；test:ship-dry-run-same-decisions；test:ship-only-deploy-dry-run；test:ship-command-red-and-dry-run"
+    status: active
+    # end D-329

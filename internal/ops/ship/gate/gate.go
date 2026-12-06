@@ -127,13 +127,10 @@ func (g *Gate) Fast(ctx context.Context, _ ship.GateInput) error {
 	return nil
 }
 
-// Slow runs the checks that take minutes: the test-first red check, the quality
+// Slow runs the checks that take minutes: the quality
 // gates (size report, dead code, advisor review, the last running beside the
 // others), vet and test of the relevant packages, and the real-sandbox tests.
 func (g *Gate) Slow(ctx context.Context, in ship.GateInput) error {
-	if err := g.red(ctx, in); err != nil {
-		return err
-	}
 	if err := g.quality(ctx, in); err != nil {
 		return err
 	}
@@ -151,19 +148,17 @@ func lastLines(s string, n int) string {
 	return strings.Join(l, "\n")
 }
 
-// red runs the test-first script once per branch: new tests must fail on the
-// code before the branch.
-func (g *Gate) red(ctx context.Context, in ship.GateInput) error {
+// Red runs the test-first script for one branch: its new tests must fail on the
+// code before the branch (merge base). It runs before the branch is merged.
+func (g *Gate) Red(ctx context.Context, b ship.Branch) error {
 	if g.Redcheck == "" {
 		g.say("WARN: no red-check script configured; test-first check skipped")
 		return nil
 	}
-	for _, b := range in.Branches {
-		out, err := g.sh(ctx, g.Dir, nil, g.Redcheck, b.MergeBase, b.Name)
-		g.say("%s", strings.TrimSpace(out))
-		if err != nil {
-			return fmt.Errorf("red check failed for %s", b.Name)
-		}
+	out, err := g.sh(ctx, g.Dir, nil, g.Redcheck, b.MergeBase, b.Name)
+	g.say("%s", strings.TrimSpace(out))
+	if err != nil {
+		return fmt.Errorf("red check failed for %s", b.Name)
 	}
 	return nil
 }

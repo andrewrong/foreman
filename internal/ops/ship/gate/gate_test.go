@@ -234,7 +234,7 @@ func TestShipGateRedcheck(t *testing.T) {
 	}
 	r.g.Config.Redcheck = script
 	t.Setenv("REDRC", "0")
-	if err := r.g.red(context.Background(), in); err != nil {
+	if err := r.g.Red(context.Background(), in.Branches[0]); err != nil {
 		t.Fatalf("exit 0: %v", err)
 	}
 	got, _ := os.ReadFile(logf)
@@ -242,7 +242,7 @@ func TestShipGateRedcheck(t *testing.T) {
 		t.Errorf("script args = %q, want %q", got, in.Base+" task/red")
 	}
 	t.Setenv("REDRC", "1")
-	if err := r.g.red(context.Background(), in); err == nil {
+	if err := r.g.Red(context.Background(), in.Branches[0]); err == nil {
 		t.Error("a failing red check must fail the gate")
 	}
 }

@@ -27,6 +27,7 @@ type Record struct {
 	Phase     string    `json:"phase"`
 	Exit      int       `json:"exit"`
 	Conflicts []string  `json:"conflicts,omitempty"`
+	Dropped   []string  `json:"dropped,omitempty"` // branches the red check removed from this run
 	Pushed    string    `json:"pushed,omitempty"`
 	Flaky     []string  `json:"flaky,omitempty"`
 	Message   string    `json:"message,omitempty"`

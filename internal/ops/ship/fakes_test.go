@@ -19,6 +19,15 @@ type fakeGates struct {
 	slowRelease      chan struct{} // Slow blocks until closed, if non-nil
 	input            GateInput
 	onFast           func()
+	red              map[string]error // per-branch red-check verdicts
+	redCalls         []string
+}
+
+func (f *fakeGates) Red(_ context.Context, b Branch) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.redCalls = append(f.redCalls, b.Name)
+	return f.red[b.Name]
 }
 
 func (f *fakeGates) Fast(_ context.Context, in GateInput) error {

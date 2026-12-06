@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-const wantUsage = "usage: foreman version | daemon | status | resume <req> | continue <req> | cancel <req> | answer <Q-id> <option-id> | asks | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | keeper | deploy <service> [commit] | restart [service] | stop <service> | start <service> | result check <result.json> | runs waste [--since 24h] | runs time <req> | verify [--full] [--plan] | hook pre-commit | draft check <file>... | config check | ship [--dry-run] [--no-deploy] [--only-deploy] [--skip size|deadcode|advisor] <branch>...\n"
+const wantUsage = "usage: foreman version | daemon | status | resume <req> | continue <req> | cancel <req> | answer <Q-id> <option-id> | asks | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | keeper | deploy <service> [commit] | restart [service] | stop <service> | start <service> | result check <result.json> | runs waste [--since 24h] | runs time <req> | verify [--full] [--plan] | hook pre-commit | draft check <file>... | config check | ship [--dry-run] [--no-deploy] [--only-deploy] [--skip size|deadcode|advisor] [--no-red-check <branch>] <branch>...\n"
 
 func TestRun(t *testing.T) {
 	t.Parallel()

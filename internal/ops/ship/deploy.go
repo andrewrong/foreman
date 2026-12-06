@@ -62,14 +62,36 @@ func (s *Ship) dropWorktrees(ctx context.Context) {
 				s.say("worktree kept (dirty): %s (%s)", wt, b)
 				continue
 			}
+			_, _ = s.Git.Run(ctx, "worktree", "unlock", wt) // the agent harness locks its worktrees
 			if _, err := s.Git.Run(ctx, "worktree", "remove", wt); err != nil {
 				s.say("worktree kept: %s: %v", wt, err)
 				continue
 			}
+			s.say("worktree removed (%s)", b)
 		}
 		if _, err := s.Git.Run(ctx, "branch", "-d", b); err != nil {
 			s.say("branch %s kept: %v", b, err)
+			continue
 		}
+		s.say("branch deleted (%s)", b)
 	}
 	_, _ = s.Git.Run(ctx, "worktree", "prune")
+	if left := s.otherWorktrees(ctx); len(left) > 0 {
+		s.say("worktrees left:\n  %s", strings.Join(left, "\n  "))
+	}
+}
+
+// otherWorktrees lists the paths of the worktrees besides the main one.
+func (s *Ship) otherWorktrees(ctx context.Context) []string {
+	out, _ := s.Git.Run(ctx, "worktree", "list", "--porcelain")
+	var left []string
+	for _, l := range lines(out) {
+		if p, ok := strings.CutPrefix(l, "worktree "); ok {
+			left = append(left, p)
+		}
+	}
+	if len(left) > 0 {
+		left = left[1:] // git lists the main worktree first
+	}
+	return left
 }
