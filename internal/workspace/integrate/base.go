@@ -43,9 +43,13 @@ func (d *Dir) AdoptRemote(ctx context.Context, reqID string) (string, error) {
 		return "", err
 	}
 	ref := remoteRefPrefix + branch
-	if _, err := d.r.Run(ctx, d.Path, "-c", "fetch.fsckObjects=true", "fetch", "--no-tags", "--no-recurse-submodules",
-		"origin", "+refs/heads/"+branch+":"+ref); err != nil {
+	fr, err := d.authRunner(ctx) // a private origin rejects an unauthenticated fetch
+	if err != nil {
 		return "", err
+	}
+	if _, err := fr.Run(ctx, d.Path, "-c", "fetch.fsckObjects=true", "fetch", "--no-tags", "--no-recurse-submodules",
+		"origin", "+refs/heads/"+branch+":"+ref); err != nil {
+		return "", d.scrub(err)
 	}
 	tip, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", ref+"^{commit}")
 	if err != nil {
