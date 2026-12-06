@@ -150,9 +150,20 @@ type world struct {
 type fetchLog struct {
 	mu sync.Mutex
 	n  int
+	// serve, when set, may answer a command itself (a stand-in for a private
+	// origin); ok=false runs the command as is.
+	serve func(wsgit.Command) (wsgit.Result, bool)
 }
 
 func (f *fetchLog) exec(ctx context.Context, c wsgit.Command) (wsgit.Result, error) {
+	f.mu.Lock()
+	serve := f.serve
+	f.mu.Unlock()
+	if serve != nil {
+		if res, ok := serve(c); ok {
+			return res, nil
+		}
+	}
 	if slices.Contains(c.Args, "fetch") && slices.ContainsFunc(c.Args, func(a string) bool { return strings.Contains(a, "refs/foreman/remote/") }) {
 		f.mu.Lock()
 		f.n++

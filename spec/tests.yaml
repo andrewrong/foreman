@@ -554,6 +554,8 @@ tests:
 - {"name":"test:project-not-served-without-privacy-config","covers":["D-127","D-133","D-146"]}
 - {"name":"test:project-profile-tables","covers":["D-201"]}
 - {"name":"test:project-wire-failure-skips-project","covers":["D-306"]}
+- {"name":"test:publish-adopt-authenticates-the-fetch","covers":["D-333"]}
+- {"name":"test:publish-adopt-error-does-not-leak-token","covers":["D-333"]}
 - {"name":"test:publish-adopts-remote-before-base-merge","covers":["D-333"]}
 - {"name":"test:publish-equal-tree-divergence-adopts-remote","covers":["D-333"]}
 - {"name":"test:push-asserts-default-unchanged","covers":["D-050"]}
@@ -860,6 +862,8 @@ tests:
 - {"name":"test:warm-writes-an-empty-record-for-a-project-without-dependencies","covers":["D-178"]}
 - {"name":"test:work-migration-sched-phase1-keeps-old-rows","covers":["D-187"]}
 - {"name":"test:work-migration-test-planning-to-queued","covers":["D-282"]}
+- {"name":"test:workspace-adopt-remote-authenticates-the-fetch","covers":["D-333"]}
+- {"name":"test:workspace-adopt-remote-error-does-not-leak-token","covers":["D-333"]}
 - {"name":"test:workspace-adopt-remote-refreshes-session-repo","covers":["D-333"]}
 - {"name":"test:workspace-packet-reports-uncovered-items","covers":["D-294"]}
 uncovered_active_items: []
