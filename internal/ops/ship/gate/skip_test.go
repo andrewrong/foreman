@@ -128,6 +128,27 @@ func TestShipGateAdvisorPerBranch(t *testing.T) {
 	}
 }
 
+// test:ship-gate-srt-go-root (D-330): the sandbox tests get FOREMAN_TEST_GO_ROOT
+// derived from `go env GOROOT` (as ship.sh does), without any path in the
+// config; a value the config already sets is not overridden.
+func TestShipGateSrtGoRoot(t *testing.T) {
+	r := newRepo(t)
+	body := "package s\n\nimport (\n\t\"os\"\n\t\"path/filepath\"\n\t\"testing\"\n)\n\n" +
+		"func TestNeedsRoot(t *testing.T) {\n\troot := os.Getenv(\"FOREMAN_TEST_GO_ROOT\")\n\tif root == \"\" {\n\t\tt.Skip(\"FOREMAN_TEST_GO_ROOT not set\")\n\t}\n" +
+		"\tif _, err := os.Stat(filepath.Join(root, \"bin\", \"go\")); err != nil {\n\t\tt.Fatalf(\"not a Go root: %v\", err)\n\t}\n}\n"
+	r.write("s/s_test.go", body)
+	r.git("add", "-A")
+	r.git("commit", "-q", "-m", "s")
+	r.g.Config.SRT = SRT{Tests: []string{"TestNeedsRoot"}, Pkgs: []string{"./s"}}
+	if err := r.g.srt(context.Background()); err != nil {
+		t.Fatalf("derived Go root: %v\n%s", err, r.out)
+	}
+	r.g.Config.SRT.Env = []string{"FOREMAN_TEST_GO_ROOT=/nonexistent"}
+	if err := r.g.srt(context.Background()); err == nil {
+		t.Error("an explicit FOREMAN_TEST_GO_ROOT must win over the derived one")
+	}
+}
+
 // test:ship-gate-slow-collects-failures (D-330): a failing quality gate does not
 // hide a failing relevant test or sandbox test; Slow reports all of them.
 func TestShipGateSlowCollectsFailures(t *testing.T) {

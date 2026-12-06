@@ -714,6 +714,7 @@ tests:
 - {"name":"test:ship-gate-slow-collects-failures","covers":["D-330"]}
 - {"name":"test:ship-gate-spec-tools","covers":["D-267"]}
 - {"name":"test:ship-gate-srt","covers":["D-267"]}
+- {"name":"test:ship-gate-srt-go-root","covers":["D-330"]}
 - {"name":"test:ship-lock","covers":["D-267"]}
 - {"name":"test:ship-merge-conflict-files","covers":["D-267"]}
 - {"name":"test:ship-no-red-check","covers":["D-329"]}

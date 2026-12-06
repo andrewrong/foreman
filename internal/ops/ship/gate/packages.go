@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -83,7 +84,14 @@ func (g *Gate) srt(ctx context.Context) error {
 	}
 	re := "^(" + strings.Join(g.SRT.Tests, "|") + ")$"
 	args := append([]string{"test", "-count=1", "-p", "1", "-v", "-run", re}, g.SRT.Pkgs...)
-	out, runErr := g.sh(ctx, g.Dir, append([]string{"GOMAXPROCS=2"}, g.SRT.Env...), "go", args...)
+	env := append([]string{"GOMAXPROCS=2"}, g.SRT.Env...)
+	if !slices.ContainsFunc(env, func(e string) bool { return strings.HasPrefix(e, "FOREMAN_TEST_GO_ROOT=") }) {
+		// The sandbox tests read the toolchain from the Go root, as ship.sh passed it.
+		if root, err := g.sh(ctx, g.Dir, nil, "go", "env", "GOROOT"); err == nil && strings.TrimSpace(root) != "" {
+			env = append(env, "FOREMAN_TEST_GO_ROOT="+strings.TrimSpace(root))
+		}
+	}
+	out, runErr := g.sh(ctx, g.Dir, env, "go", args...)
 	var bad []string
 	for _, t := range g.SRT.Tests {
 		if !strings.Contains(out, "--- PASS: "+t+" ") {

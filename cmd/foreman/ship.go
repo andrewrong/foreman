@@ -119,6 +119,7 @@ func buildShip(home, dir string, out io.Writer) (*ship.Ship, error) {
 		return nil, err
 	}
 	cfg := eff.Runtime.Ship
+	out = ship.SyncWriter(out) // CI wait and slow gates print concurrently
 	clk := clock.Real()
 	fc := client.New(client.Config{BaseURL: cfg.GithubAPI, Token: tok.Reveal(), Clock: clk})
 	git := ship.Git{Dir: repo}
