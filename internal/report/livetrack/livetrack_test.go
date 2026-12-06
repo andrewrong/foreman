@@ -183,3 +183,37 @@ func TestLiveUnliveListsPending(t *testing.T) {
 		t.Fatalf("unlive = %+v (%v), want only demo-1 with a merge time", got, err)
 	}
 }
+
+// TestLiveUnaffectedServiceNeverAlarms: a merge whose files are all outside the
+// service's deploy paths is never deployed by the keeper, so it is complete at
+// merge (no_deploy) with the same classification as test and document paths,
+// and the alarm never names it (D-331).
+func TestLiveUnaffectedServiceNeverAlarms(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	r.tr.Affected = func(_ string, files []string) bool {
+		for _, f := range files {
+			if strings.HasPrefix(f, "server/") {
+				return true
+			}
+		}
+		return false
+	}
+	r.merged("R-demo-1", "只改前端", "aaa", "web/app.js")
+	r.merged("R-demo-2", "改服务端", "bbb", "server/main.go", "web/app.js")
+	r.clk.Advance(2 * time.Hour)
+
+	over, err := r.tr.Overdue(ctx, 30*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(titles(over), "|"); got != "改服务端" {
+		t.Fatalf("overdue %q, want only the one the service deploys", got)
+	}
+	if s, how, _ := r.row("R-demo-1"); s != "live" || how != "no_deploy" {
+		t.Fatalf("R-demo-1 = %s/%s, want live/no_deploy", s, how)
+	}
+	if s, _, _ := r.row("R-demo-2"); s != "pending" {
+		t.Fatalf("R-demo-2 = %s, want pending", s)
+	}
+}

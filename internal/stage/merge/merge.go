@@ -7,6 +7,7 @@
 package merge
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -107,7 +108,7 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 		if err := mergedHeadKnown(ctx, env, r.ReqID, r.PR, r.Head, pr.Head.SHA); err != nil {
 			return res, err
 		}
-		res.Event = &model.Event{Name: model.EventMerged, PR: r.PR, Head: r.Head}
+		res.Event = &model.Event{Name: model.EventMerged, PR: r.PR, Head: cmp.Or(pr.MergeSHA, r.Head)}
 		res.Warnings = cleanUp(ctx, env, call, pr.Head.Ref)
 		return res, nil
 	}
@@ -309,7 +310,7 @@ func Merge(ctx context.Context, env Env, call ops.Call, pr int, head string) (*m
 		if err := mergedHeadKnown(ctx, env, "", pr, head, p.Head.SHA); err != nil {
 			return nil, err
 		}
-		return &model.Event{Name: model.EventMerged, PR: pr, Head: head}, nil
+		return &model.Event{Name: model.EventMerged, PR: pr, Head: cmp.Or(p.MergeSHA, head)}, nil
 	}
 	if p.State != "open" {
 		return nil, model.NeedsAction("合并时发现 pull request 已被关闭且没有合并；请确认是否被手动关闭，需要的话重开，处理好之后用 foreman resume 继续",

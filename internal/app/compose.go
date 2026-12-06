@@ -103,6 +103,8 @@ type Config struct {
 	// parallel.workers (CF-04). Both are owner keys.
 	SecretsDir string
 	Workers    int
+	// LiveNoDeploy is live.no_deploy_paths per project (D-331); a missing entry means the defaults.
+	LiveNoDeploy map[string][]string
 	// Notify is notify.toml (CF-08, D-098 ⑤): the owner's chat and the quiet
 	// window. A zero ChatID switches notifications and intake off.
 	Notify schema.Notify
@@ -244,6 +246,8 @@ type App struct {
 	ciQuiet     func() bool
 	onboardBusy atomic.Bool
 	healthWG    sync.WaitGroup
+	// live is the merged-to-live tracking (D-331); nil in tests that do not look at it.
+	live *liveRun
 	// life is what /health and /lifecycle/* answer from (D-140).
 	life  *server.Life
 	drain drainTrack // D-255: when the drain in force began
@@ -329,6 +333,7 @@ func Compose(ctx context.Context, cfg Config) (*App, error) {
 		return nil, err
 	}
 	app := &App{Stores: stores, Startup: checks, records: newRunRecorder(stores, cfg)}
+	app.live = newLiveRun(cfg, stores)
 	if err := app.wire(ctx, cfg); err != nil {
 		_ = stores.Close()
 		return nil, err

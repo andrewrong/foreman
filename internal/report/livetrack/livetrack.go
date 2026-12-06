@@ -43,6 +43,10 @@ type Tracker struct {
 	// Served reports whether the project has a managed service; nil means yes.
 	// A project without one is complete at merge.
 	Served func(project string) bool
+	// Affected reports whether a change of files deploys the project's
+	// service; nil means every change does. A merge it refuses is never
+	// deployed by the keeper, so it is complete at merge like a test-only one.
+	Affected func(project string, files []string) bool
 }
 
 func (t *Tracker) now() string { return t.Clock.Now().UTC().Format(timeLayout) }
@@ -81,7 +85,8 @@ func (t *Tracker) Classify(ctx context.Context) error {
 			switch {
 			case t.Served != nil && !t.Served(r.project):
 				how = "no_service"
-			case onlyNoDeploy(files, t.patterns(r.project)):
+			case onlyNoDeploy(files, t.patterns(r.project)),
+				len(files) > 0 && t.Affected != nil && !t.Affected(r.project, files):
 				how = "no_deploy"
 			}
 			if how == "" {
