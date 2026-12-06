@@ -26,12 +26,12 @@ func StatusText(home string, m map[string]*services.Service) string {
 		if cur == "" {
 			cur = "未部署"
 		}
-		state := "已停止"
+		state, sick := "已停止", unavailable(s)
 		switch pf, ok, _ := supervise.ReadPid(s.Dir); {
 		case Spec(s).OwnerStopped():
 			state = "已停止（owner）"
-		case unavailable(s) != "":
-			state = unavailable(s)
+		case sick != "":
+			state = sick
 		case ok && pf.Alive():
 			state = "运行中"
 		}

@@ -54,9 +54,9 @@ func clearState(dir string) { _ = os.Remove(statePath(dir)) }
 // failed, or a restart that has not yet survived Window); healthy otherwise.
 // The outage starts when it was first seen and lasts until the service is
 // well again, across restarts.
-func (s *Supervisor) publish(spec Spec, p *proc, now time.Time) {
+func (s *Supervisor) publish(spec Spec, now time.Time) {
 	s.mu.Lock()
-	p = s.procs[spec.Name] // Start may have replaced p
+	p := s.procs[spec.Name] // Start may have replaced the proc Reconcile saw
 	if p == nil {
 		s.mu.Unlock()
 		return
@@ -67,8 +67,13 @@ func (s *Supervisor) publish(spec Spec, p *proc, now time.Time) {
 	case spec.OwnerStopped():
 	case alive && !p.failingSince.IsZero():
 		st = State{Reason: ReasonHealth, Since: p.failingSince}
-	case alive && !next.IsZero() && now.Sub(p.started) < Window:
+	case !next.IsZero() && now.Sub(p.started) < Window:
+		// a restart that has not yet survived Window, alive or already dead
+		// but not yet counted as an exit
 		st = State{Reason: ReasonStart}
+		if now.Before(next) {
+			st.Next = next
+		}
 	case !alive && p.startFailed:
 		st = State{Reason: ReasonStart}
 		if now.Before(next) {

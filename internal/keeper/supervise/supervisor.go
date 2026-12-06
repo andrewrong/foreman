@@ -270,7 +270,7 @@ func (s *Supervisor) Reconcile(ctx context.Context, specs []Spec) {
 		p := s.get(spec.Name)
 		s.mu.Unlock()
 		s.reconcileOne(ctx, p, spec, now)
-		s.publish(spec, p, now)
+		s.publish(spec, now)
 	}
 }
 
