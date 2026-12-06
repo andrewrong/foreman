@@ -39,7 +39,10 @@ type Config struct {
 	DeadcodeBin  string
 	Advisor      Advisor
 	AdvisorModel string
-	SRT          SRT
+	// AdvisorBatchBytes is the diff bytes per advisor call; 0 means
+	// defaultBatchBytes (D-334).
+	AdvisorBatchBytes int
+	SRT               SRT
 }
 
 // Gate implements ship.Gates.

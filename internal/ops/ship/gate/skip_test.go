@@ -108,7 +108,7 @@ func (f *recAdvisor) Oneshot(_ context.Context, s claude.OneshotSpec) (claude.On
 func TestShipGateAdvisorPerBranch(t *testing.T) {
 	r, in := twoBranches(t)
 	ctx := context.Background()
-	ad := &recAdvisor{reply: "bad code in a/db.go\nVERDICT: BLOCK"}
+	ad := &recAdvisor{reply: "FINDING {\"file\":\"a/db.go\",\"symbol\":\"Db\",\"line\":3,\"rule\":\"1\",\"reason\":\"bad code\"}\nVERDICT: BLOCK"}
 	r.g.Config.Advisor = ad
 	in.Branches[0].NoAdvisor = true
 	err := r.g.advise(ctx, in)

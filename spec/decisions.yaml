@@ -2146,3 +2146,9 @@ decisions:
     enforced_by: "test:adopt-remote-adopts-equal-tree-divergence；test:adopt-remote-keeps-a-local-branch-ahead-of-the-remote；test:publish-adopts-remote-before-base-merge；test:publish-equal-tree-divergence-adopts-remote；test:coder-round-adopts-remote-branch；test:workspace-adopt-remote-refreshes-session-repo；test:publish-adopt-authenticates-the-fetch；test:publish-adopt-error-does-not-leak-token；test:workspace-adopt-remote-authenticates-the-fetch；test:workspace-adopt-remote-error-does-not-leak-token"
     status: active
     # end D-333
+  - id: D-334
+    date: 2026-12-06
+    statement: "（任务 354；owner 2026-12-06 批准；事因：task/352 约 580 行改动时 ship 的 advisor 简报被截在约 12KB，主要代码体被截掉，ship.sh 的 advisor 在自己的日志写着“截断，无法检查”时仍判 PASS；Go 版 brief 与 ship.sh 同样截断，且 advisor 曾引用仓库里并不存在的测试名与代码而判 BLOCK）D-334 修改 D-267 的 advisor 门（只改 foreman ship 的 diff 评审，不涉及流水线的 Opus reviewer），不改其余；F8：D-267 已是被补充条目，只在文本里引用，本条不写 amends。① 完整输入：分支（合并基线到分支头）所有改动文件的完整 diff（源码、测试、spec 一并，仅不含生成的 spec/tests.yaml）都送给模型，永不静默截断；超过单次调用上限（gate.Config.AdvisorBatchBytes，默认 48000 字节 diff，不进配置文件）时按文件分批、逐批调用并合并结论；单个文件的 diff 本身超限时按行切成带编号的分段（[file part i/n]）分到相邻批次。每批带提交标题与批次序号 i/n。② 机械核实：要求模型把每个发现写成一行 FINDING {file,symbol,line,rule,reason}（经 harness.Oneshot，C-10）；程序逐条核实：file 必须在分支头里存在，symbol 非空时必须出现在该文件或分支的任一文件里；核实不过的发现（含不是合法 JSON 的 FINDING 行）丢弃并输出 dropped: unverifiable (<分支>) …。只有核实通过、且来自判 BLOCK 的那一批的发现才能让分支 BLOCK；模型判 BLOCK 但没有任何核实通过的发现则不阻断。③ 评审未完整：任一批调用失败、超时、没有 VERDICT 行，或 diff 无法取全，则该分支结论为 INCOMPLETE（输出 VERDICT: INCOMPLETE 未完整评审 与原因），它本身不阻断、也绝不输出 PASS；其他批已核实的 BLOCK 仍然阻断。只有所有批次都送达且有结论、无核实通过的 BLOCK 时才输出 PASS。④ 5 分钟的超时改为每批一次（门里的常量，未接 ship.advisor_timeout）。⑤ 未覆盖：真实模型的 FINDING 输出格式遵从度、真实大分支的耗时；ship.sh 的 advisor 另行修复（本机脚本，不进仓库）。"
+    enforced_by: "test:ship-advisor-complete-input；test:ship-advisor-drops-unverifiable；test:ship-advisor-incomplete；test:ship-gate-advisor；test:ship-gate-advisor-per-branch"
+    status: active
+    # end D-334
