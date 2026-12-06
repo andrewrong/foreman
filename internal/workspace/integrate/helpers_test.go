@@ -40,9 +40,20 @@ type recorder struct {
 	mu    sync.Mutex
 	cmds  []git.Command
 	after func(git.Command)
+	// serve, when set, may answer a command itself (a stand-in for the remote
+	// host); ok=false runs the command as is.
+	serve func(git.Command) (git.Result, bool)
 }
 
 func (rc *recorder) exec(ctx context.Context, c git.Command) (git.Result, error) {
+	rc.mu.Lock()
+	serve := rc.serve
+	rc.mu.Unlock()
+	if serve != nil {
+		if res, ok := serve(c); ok {
+			return res, nil
+		}
+	}
 	res, err := git.OSExec(ctx, c)
 	rc.mu.Lock()
 	rc.cmds = append(rc.cmds, c)

@@ -8,7 +8,7 @@ import (
 	"github.com/andrewrong/foreman/internal/workspace/git"
 )
 
-// UseToken sets the credential Push and its ls-remote checks authenticate
+// UseToken sets the credential Push, its ls-remote checks and AdoptRemote authenticate
 // with (C-08: only foremand pushes). The token reaches git only through the
 // environment of those processes (git.AuthEnv): never in argv, never in a
 // config file, scoped to the origin's host; an origin that is not https gets
@@ -23,7 +23,8 @@ func (d *Dir) UseToken(token string) error {
 	return nil
 }
 
-// authRunner returns the runner for the push: d.r when no token is set or the
+// authRunner returns the runner for the calls that talk to the origin (push,
+// ls-remote, AdoptRemote's fetch): d.r when no token is set or the
 // origin is not an https URL, otherwise a copy carrying the credential
 // environment. Only the copy has the credential; every other git call of the
 // directory (fetch from sessions, merge, rebase) runs without it.
