@@ -44,6 +44,8 @@ tests:
 - {"name":"test:admission-s3-required-checks-unreadable-warns","covers":["D-324"]}
 - {"name":"test:admission-s5-s6-warn-only-owner-items","covers":["D-324"]}
 - {"name":"test:admission-unsupported-pm-in-health-and-config-check","covers":["D-323"]}
+- {"name":"test:adopt-remote-adopts-equal-tree-divergence","covers":["D-333"]}
+- {"name":"test:adopt-remote-keeps-a-local-branch-ahead-of-the-remote","covers":["D-333"]}
 - {"name":"test:adopted-warm-cache-without-record-is-extended-in-place","covers":["D-178"]}
 - {"name":"test:all-projects-wire-failure-stops-daemon","covers":["D-306"]}
 - {"name":"test:answer-command-raise-reaches-state","covers":["D-281"]}
@@ -214,6 +216,7 @@ tests:
 - {"name":"test:coder-context-lists-acceptance-test-names","covers":["D-302"]}
 - {"name":"test:coder-l0-autofixes-before-lint","covers":["D-224"]}
 - {"name":"test:coder-retry-upgrade-switch","covers":["D-220"]}
+- {"name":"test:coder-round-adopts-remote-branch","covers":["D-333"]}
 - {"name":"test:coder-session-falls-back-to-base-toolchain","covers":["D-183"]}
 - {"name":"test:coder-session-runs-l0-script","covers":["D-221"]}
 - {"name":"test:coder-waiver-recorded-on-run","covers":["D-224"]}
@@ -551,6 +554,8 @@ tests:
 - {"name":"test:project-not-served-without-privacy-config","covers":["D-127","D-133","D-146"]}
 - {"name":"test:project-profile-tables","covers":["D-201"]}
 - {"name":"test:project-wire-failure-skips-project","covers":["D-306"]}
+- {"name":"test:publish-adopts-remote-before-base-merge","covers":["D-333"]}
+- {"name":"test:publish-equal-tree-divergence-adopts-remote","covers":["D-333"]}
 - {"name":"test:push-asserts-default-unchanged","covers":["D-050"]}
 - {"name":"test:push-non-fast-forward-syncs-or-holds","covers":["D-151"]}
 - {"name":"test:push-refspec-only","covers":["D-050","D-056"]}
@@ -855,6 +860,7 @@ tests:
 - {"name":"test:warm-writes-an-empty-record-for-a-project-without-dependencies","covers":["D-178"]}
 - {"name":"test:work-migration-sched-phase1-keeps-old-rows","covers":["D-187"]}
 - {"name":"test:work-migration-test-planning-to-queued","covers":["D-282"]}
+- {"name":"test:workspace-adopt-remote-refreshes-session-repo","covers":["D-333"]}
 - {"name":"test:workspace-packet-reports-uncovered-items","covers":["D-294"]}
 uncovered_active_items: []
 not_testable_or_v2:

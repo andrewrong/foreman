@@ -84,6 +84,7 @@ func TestAdoptRemoteFastForwardsAfterUpdateBranch(t *testing.T) {
 	}
 }
 
+// test:adopt-remote-adopts-equal-tree-divergence (D-333)
 // Two equivalent base merges (one made by GitHub's update-branch, one locally)
 // differ as commits but not as trees: the remote tip is adopted, not refused.
 func TestAdoptRemoteAdoptsEqualTreeDivergence(t *testing.T) {
@@ -114,6 +115,7 @@ func TestAdoptRemoteAdoptsEqualTreeDivergence(t *testing.T) {
 	}
 }
 
+// test:adopt-remote-keeps-a-local-branch-ahead-of-the-remote (D-333)
 // A local branch that is ahead of the remote one (work not pushed yet) has
 // nothing to adopt: it stays, and its tip is returned.
 func TestAdoptRemoteKeepsALocalBranchAheadOfTheRemote(t *testing.T) {
