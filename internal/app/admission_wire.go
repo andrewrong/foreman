@@ -52,6 +52,14 @@ func (a *App) protectionFn(call ops.Call, repo ops.Repo, m *session.Mirror) func
 		if err == nil && p.PlanUnavailable {
 			return false, nil, recover.ErrProtectionNA
 		}
+		if err == nil && p.Denied {
+			// A fine-grained token is refused before GitHub looks at the plan
+			// (D-328): on a private repository that is the same "no protection to
+			// read" as the plan 403; public or unknown visibility keeps the warning.
+			if private, perr := a.Ops.RepoPrivate(ctx, call, repo); perr == nil && private {
+				return false, nil, recover.ErrProtectionNA
+			}
+		}
 		if err != nil || !p.Available {
 			return false, nil, err
 		}

@@ -239,10 +239,27 @@ func (o *Ops) RefDelete(ctx context.Context, call Call, r Repo, branch string) e
 // Protection is the OP-12 outcome (D-050): Available is false when GitHub
 // answers 403 or 404 ("protection: unavailable"). PlanUnavailable is set when
 // the 403 says the repository's plan has no branch protection at all (D-327).
+// Denied is set when the token is refused the read (permission 403 or 401), so
+// the caller can tell "not allowed to look" from an unprotected branch (D-328).
 type Protection struct {
 	Available       bool
 	PlanUnavailable bool
+	Denied          bool
 	Raw             []byte
+}
+
+// RepoPrivate is OP-17: whether the repository is private (D-328). A failed
+// read is an error, never "public".
+func (o *Ops) RepoPrivate(ctx context.Context, call Call, r Repo) (bool, error) {
+	private := false
+	err := o.do(ctx, call, opRepoGet(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
+		rp, resp, err := gh.Repositories.Get(ctx, r.Owner, r.Name)
+		if err == nil {
+			private = rp.GetPrivate()
+		}
+		return resp, err
+	})
+	return private, err
 }
 
 // BranchProtectionGet is OP-12.
@@ -261,7 +278,10 @@ func (o *Ops) BranchProtectionGet(ctx context.Context, call Call, r Repo, branch
 	if errors.As(err, &pu) {
 		return Protection{PlanUnavailable: true}, nil
 	}
-	if errors.As(err, &nf) || errors.As(err, &ua) || errors.Is(err, github.ErrBranchNotProtected) {
+	if errors.As(err, &ua) {
+		return Protection{Denied: true}, nil
+	}
+	if errors.As(err, &nf) || errors.Is(err, github.ErrBranchNotProtected) {
 		return Protection{}, nil
 	}
 	if err != nil {

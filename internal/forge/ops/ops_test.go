@@ -344,21 +344,46 @@ func TestBranchProtectionPlanUnavailableIsNotApplicable(t *testing.T) {
 	ctx := context.Background()
 	const path = "GET /repos/acme/widgets/branches/main/protection"
 	for _, c := range []struct {
-		name      string
-		rt        route
-		wantNA    bool
-		wantAvail bool
+		name       string
+		rt         route
+		wantNA     bool
+		wantAvail  bool
+		wantDenied bool
 	}{
-		{"plan", route{status: 403, body: `{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature."}`}, true, false},
-		{"permission", route{status: 403, body: `{"message":"Resource not accessible by personal access token"}`}, false, false},
-		{"not-found", route{status: 404, body: `{"message":"Branch not protected"}`}, false, false},
-		{"protected", route{body: `{"required_status_checks":{"contexts":["ci"]}}`}, false, true},
+		{"plan", route{status: 403, body: `{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature."}`}, true, false, false},
+		{"permission", route{status: 403, body: `{"message":"Resource not accessible by personal access token"}`}, false, false, true},
+		{"not-found", route{status: 404, body: `{"message":"Branch not protected"}`}, false, false, false},
+		{"protected", route{body: `{"required_status_checks":{"contexts":["ci"]}}`}, false, true, false},
 	} {
 		r := newRig(t, false)
 		r.f.routes[path] = c.rt
 		p, err := r.o.BranchProtectionGet(ctx, call(), repo(), "main")
-		if err != nil || p.PlanUnavailable != c.wantNA || p.Available != c.wantAvail {
-			t.Errorf("%s: %+v %v, want PlanUnavailable=%v Available=%v", c.name, p, err, c.wantNA, c.wantAvail)
+		if err != nil || p.PlanUnavailable != c.wantNA || p.Available != c.wantAvail || p.Denied != c.wantDenied {
+			t.Errorf("%s: %+v %v, want PlanUnavailable=%v Available=%v Denied=%v", c.name, p, err, c.wantNA, c.wantAvail, c.wantDenied)
+		}
+	}
+}
+
+// test:repo-visibility-read (D-328): the repository read tells a private
+// repository from a public one; a failed read is an error, not "public".
+func TestRepoVisibilityRead(t *testing.T) {
+	ctx := context.Background()
+	const path = "GET /repos/acme/widgets"
+	for _, c := range []struct {
+		name    string
+		rt      route
+		private bool
+		wantErr bool
+	}{
+		{"private", route{body: `{"id":1,"private":true}`}, true, false},
+		{"public", route{body: `{"id":1,"private":false}`}, false, false},
+		{"refused", route{status: 403, body: `{"message":"Resource not accessible by personal access token"}`}, false, true},
+	} {
+		r := newRig(t, false)
+		r.f.routes[path] = c.rt
+		got, err := r.o.RepoPrivate(ctx, call(), repo())
+		if got != c.private || (err != nil) != c.wantErr {
+			t.Errorf("%s: private=%v err=%v, want private=%v err=%v", c.name, got, err, c.private, c.wantErr)
 		}
 	}
 }

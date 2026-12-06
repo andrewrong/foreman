@@ -2103,3 +2103,9 @@ decisions:
     enforced_by: "test:branch-protection-plan-unavailable-is-not-applicable；test:admission-branch-protection-not-applicable；test:admission-branch-protection-plan-unavailable-reaches-status；test:forge-error-mapping"
     status: active
     # end D-327
+  - id: D-328
+    date: 2026-12-06
+    statement: "（任务 348；owner 2026-12-06 决定；事因：生产实测，私有仓库读分支保护，foreman 的细粒度 PAT 得到 403“Resource not accessible by personal access token”（响应头 x-accepted-github-permissions: administration=read）；GitHub 先查 token 权限再查套餐，所以 D-327 的套餐 403 对这种 token 永远不出现；owner 是免费套餐、不升级、也不给 token 加权限，S3 与 S6 列出的 owner 动作无法完成）D-328 补充 D-327（F8：D-327 只在文本里引用），不改其余。① OP-12 的结果 Protection 增加 Denied（token 被拒读，即权限 403 或 401），与 PlanUnavailable、404、未保护分支互不相混；新增 OP-17 RepoGet（GET /repos/{o}/{r}，metadata 读权限），只取 private，读取失败返回错误而不是“公开”。② 分支保护读不到且仓库为私有时——PlanUnavailable，或 Denied 且 OP-17 报告 private——S3 与 S6 同 D-327 ②：该项“不适用”，文字为“私有仓库在当前 GitHub 套餐下没有分支保护，由 foreman 合并前核对 CI 代替”，无 owner 动作、不通知、不进“需 owner 处理”。③ 公开仓库读不到分支保护，或 OP-17 读取失败（可见性未知），保持原警告与 owner 动作（D-324）。未覆盖：真实私有仓库的 403 没有重放（httptest 按生产响应的形状构造）。"
+    enforced_by: "test:admission-branch-protection-plan-unavailable-reaches-status；test:branch-protection-plan-unavailable-is-not-applicable；test:repo-visibility-read"
+    status: active
+    # end D-328
