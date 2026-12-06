@@ -253,3 +253,11 @@ func (t *Tracker) mark(ctx context.Context, stmt string, rs []Req) error {
 		return nil
 	})
 }
+
+// LiveBetween lists the requirements that went live in [from, to).
+func (t *Tracker) LiveBetween(ctx context.Context, from, to time.Time) ([]Req, error) {
+	if err := t.Classify(ctx); err != nil {
+		return nil, err
+	}
+	return t.list(ctx, `l.state = 'live' AND l.live_at >= ? AND l.live_at < ?`, from.UTC().Format(timeLayout), to.UTC().Format(timeLayout))
+}

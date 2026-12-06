@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/report/livetrack"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
@@ -51,6 +52,9 @@ type Digester struct {
 	// Tracking is the set of tracking-only projects (shown as such). Their
 	// finished requirements are read from the tracked_done table (D-125).
 	Tracking map[string]bool
+	// Live is the req_live tracker (D-331): when set, "昨天合并" becomes
+	// "昨天上线" plus "已合并未上线" for the projects it tracks.
+	Live *livetrack.Tracker
 	// Quota returns the model quota windows; nil or empty when there is no
 	// reading.
 	Quota func(ctx context.Context) []Quota
@@ -216,4 +220,22 @@ func (d *Digester) firstSeen(ctx context.Context, id string, now time.Time) (tim
 		return t, nil
 	}
 	return now, d.setMeta(ctx, metaSeenPre+id, now.UTC().Format(time.RFC3339))
+}
+
+// Stuck lists the requirements the digest marks as stalled, with the time of
+// their last event; the live Runner escalates them after notify.stuck_after
+// (D-331 6).
+func (d *Digester) Stuck(ctx context.Context) ([]livetrack.Stuck, error) {
+	now := d.Clock.Now()
+	facts, err := d.loadFacts(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	var out []livetrack.Stuck
+	for _, p := range sortedProjects(facts) {
+		for _, it := range facts[p].Stalled {
+			out = append(out, livetrack.Stuck{ID: it.ID, Title: it.Title, Since: now.Add(-it.Idle)})
+		}
+	}
+	return out, nil
 }

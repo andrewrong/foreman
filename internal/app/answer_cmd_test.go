@@ -10,6 +10,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/report/livetrack"
 )
 
 // answerRig serves the answer and asks commands of a real App over a real
@@ -28,7 +29,7 @@ func answerRig(t *testing.T) (*healthRig, string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- server.Serve(ctx, ln, server.Source{Answer: r.app.Answer, Asks: r.app.Asks, Cancel: r.app.Cancel}.Handler())
+		done <- server.Serve(ctx, ln, server.Source{Answer: r.app.Answer, Asks: r.app.Asks, Cancel: r.app.Cancel, Keeper: r.app.keeperHooks(nil, home)}.Handler())
 	}()
 	t.Cleanup(func() { cancel(); <-done })
 	return r, server.SocketPath(home)
@@ -160,5 +161,26 @@ func TestCancelClosesOpenHoldAsk(t *testing.T) {
 	}
 	if got := bpState(t, r.app, "R-a-5"); got != "dropped" {
 		t.Errorf("state %q after cancel", got)
+	}
+}
+
+// TestKeeperLiveReachesRequirements: a good deploy the keeper reports over the
+// socket marks the merged requirement live in work.db and answers its title
+// for the keeper's one notice (D-331).
+func TestKeeperLiveReachesRequirements(t *testing.T) {
+	r, sock := answerRig(t)
+	r.app.live = &liveRun{Tracker: &livetrack.Tracker{DB: r.stores.Work, Clock: r.clk}, Repos: map[string]string{"acme/demo": "demo"}}
+	err := r.stores.Work.Write(context.Background(), func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO requirements (id, kind, source, priority, spec_version, spec, branch, size) VALUES ('R-demo-1', 'feature', 'owner', 'P2', 1, json_object('title', 'add the export button'), 'foreman/x', 's')`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO req_live (req_id, project, merged_at, merge_sha, files) VALUES ('R-demo-1', 'demo', '2026-01-01T00:00:00.000000000Z', 'sha-1', '["src/a.go"]')`)
+		return err
+	})
+	titles, kerr := client.KeeperLive(context.Background(), sock, "acme/demo", "d", []string{"d", "sha-1"})
+	var state string
+	_ = r.stores.Work.Read(context.Background(), func(tx *sql.Tx) error { return tx.QueryRow(`SELECT state FROM req_live`).Scan(&state) })
+	if err != nil || kerr != nil || strings.Join(titles, "|") != "add the export button" || state != "live" {
+		t.Fatalf("titles %q state %q errs %v %v", titles, state, err, kerr)
 	}
 }

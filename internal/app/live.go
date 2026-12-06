@@ -17,6 +17,7 @@ import (
 type liveRun struct {
 	Tracker *livetrack.Tracker
 	Repos   map[string]string // owner/name -> project
+	Runner  *livetrack.Runner // set with the digest, when notification is on
 	Alarm   time.Duration
 	Stuck   time.Duration
 }

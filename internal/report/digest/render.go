@@ -75,7 +75,12 @@ func projectText(b *strings.Builder, f *Facts) {
 		b.WriteString("（只跟踪）")
 	}
 	b.WriteString("\n")
-	section(b, "昨天合并", len(f.Merged), func(i int) string { return itemText(f.Merged[i]) })
+	if f.LiveTracked {
+		section(b, "昨天上线", len(f.Live), func(i int) string { return itemText(f.Live[i]) })
+		section(b, "已合并未上线", len(f.Unlived), func(i int) string { return itemText(f.Unlived[i]) })
+	} else {
+		section(b, "昨天合并", len(f.Merged), func(i int) string { return itemText(f.Merged[i]) })
+	}
 	section(b, "进行中", len(f.Active), func(i int) string {
 		it := f.Active[i]
 		return itemText(it) + " — " + stageText(it)
