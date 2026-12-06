@@ -1,0 +1,194 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/clock"
+)
+
+// shipEnv is a complete foreman ship setup: a work repository whose origin is
+// a bare repository, a FOREMAN_HOME with config and a keeper layout, a fake
+// GitHub (CI runs) and a fake service health endpoint that plays the keeper.
+type shipEnv struct {
+	t          *testing.T
+	home, repo string
+	remote     string
+	deployReqs int // inbox entries seen when the service was probed
+}
+
+func (e *shipEnv) git(dir string, args ...string) string {
+	e.t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		e.t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func (e *shipEnv) write(dir, rel, body string) {
+	e.t.Helper()
+	p := filepath.Join(dir, rel)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func newShipEnv(t *testing.T) *shipEnv {
+	t.Helper()
+	base := shortHome(t)
+	e := &shipEnv{t: t, home: shortHome(t), repo: filepath.Join(base, "work"), remote: filepath.Join(base, "remote.git")}
+	e.git(base, "init", "-q", "--bare", "-b", "dev/v1", e.remote)
+	e.git(base, "init", "-q", "-b", "dev/v1", e.repo)
+	e.git(e.repo, "config", "user.name", "t")
+	e.git(e.repo, "config", "user.email", "t@example.invalid")
+	e.git(e.repo, "remote", "add", "origin", e.remote)
+	e.write(e.repo, "go.mod", "module example.com/t\n\ngo 1.21\n")
+	e.write(e.repo, ".gitignore", ".local/\n")
+	e.write(e.repo, "tools/testtrace.rb", "# stand-in for the repository's test index generator\nputs \"specs=0 uncovered=0\"\n")
+	e.write(e.repo, "a/a.go", "package a\n\nfunc A() int { return 1 }\n")
+	e.git(e.repo, "add", "-A")
+	e.git(e.repo, "commit", "-q", "-m", "base")
+	e.git(e.repo, "push", "-q", "origin", "dev/v1")
+	e.git(e.repo, "checkout", "-q", "-b", "task/feature")
+	e.write(e.repo, "a/b.go", "package a\n\nfunc B() int { return 2 }\n")
+	e.git(e.repo, "add", "-A")
+	e.git(e.repo, "commit", "-q", "-m", "feature")
+	e.git(e.repo, "checkout", "-q", "dev/v1")
+
+	shipClk := clock.Real()
+	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/actions/runs") {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprintf(w, `{"total_count":1,"workflow_runs":[{"id":7,"name":"test","event":"push","status":"completed","conclusion":"success","run_number":1,"run_attempt":1,"created_at":%q}]}`,
+			shipClk.Now().UTC().Format(time.RFC3339))
+	}))
+	t.Cleanup(gh.Close)
+	health := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The keeper's part: once a deploy request is queued, the release of
+		// the pushed commit becomes current and the service answers.
+		ents, _ := os.ReadDir(filepath.Join(e.home, "keeper", "inbox"))
+		e.deployReqs = len(ents)
+		sha := e.git(e.remote, "rev-parse", "dev/v1")
+		cur := filepath.Join(e.home, "services", "foreman", "current")
+		_ = os.MkdirAll(filepath.Dir(cur), 0o700)
+		_ = os.Remove(cur)
+		_ = os.Symlink(filepath.Join("releases", sha), cur)
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(health.Close)
+
+	secrets := filepath.Join(shortHome(t), "secrets")
+	if err := os.MkdirAll(secrets, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(secrets, "foreman.github.token"), []byte(strings.Repeat("t", 40)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeConfig(t, e.home, map[string]string{
+		"runtime.toml": "secrets_dir = \"" + secrets + "\"\n[parallel]\nworkers = 1\n[api]\nlisten = \"" + strings.TrimPrefix(health.URL, "http://") + "\"\n" +
+			"[ship]\ngithub_api = \"" + gh.URL + "\"\nci_poll = \"1s\"\nci_timeout = \"1m\"\nverify_timeout = \"1m\"\n" +
+			"[sandbox]\nsrt_path = \"/srv/srt\"\nnode_dir = \"/srv/node\"\nread_paths = [\"/srv/go\"]\ndeny_roots = [\"/srv/home\"]\n[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n",
+		"roles.toml":            leakRolesTOML,
+		"projects/foreman.toml": "repo_path = \"/srv/foreman\"\ngithub_repo = \"acme/foreman\"\ndefault_branch = \"dev/v1\"\nl0 = [[\"true\"]]\n",
+	})
+	t.Setenv("FOREMAN_HOME", e.home)
+	return e
+}
+
+func (e *shipEnv) ship(args ...string) (code int, out string) {
+	var o, er bytes.Buffer
+	code = run(append([]string{"ship", "--dir", e.repo}, args...), &o, &er)
+	return code, o.String() + er.String()
+}
+
+// test:ship-command-flow (D-267): `foreman ship` from the program entry point
+// with real wiring (git, gates, forge client against a local GitHub, keeper
+// inbox and health) merges the branch, pushes the CI branch and dev with the
+// tested commit, queues the deploy and exits 0 only once the service reports
+// that commit live and healthy.
+func TestShipCommandFlow(t *testing.T) {
+	e := newShipEnv(t)
+	code, out := e.ship("--skip", "deadcode", "--skip", "advisor", "task/feature")
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	dev := e.git(e.remote, "rev-parse", "dev/v1")
+	if ci := e.git(e.remote, "rev-parse", "ci/dev"); ci != dev {
+		t.Errorf("ci/dev %s != dev/v1 %s: the tested commit must be the pushed one", ci, dev)
+	}
+	if got := e.git(e.remote, "show", "dev/v1:a/b.go"); !strings.Contains(got, "func B()") {
+		t.Errorf("the branch is not in dev/v1: %q", got)
+	}
+	if e.deployReqs != 1 {
+		t.Errorf("deploy requests queued = %d, want 1", e.deployReqs)
+	}
+	ents, _ := os.ReadDir(filepath.Join(e.home, "keeper", "inbox"))
+	var req struct{ Service string }
+	if len(ents) == 1 {
+		raw, _ := os.ReadFile(filepath.Join(e.home, "keeper", "inbox", ents[0].Name()))
+		_ = json.Unmarshal(raw, &req)
+	}
+	if req.Service != "foreman" {
+		t.Errorf("queued request = %+v", req)
+	}
+	if !strings.Contains(out, "deployed and healthy: "+dev[:7]) {
+		t.Errorf("output lacks the verified deploy:\n%s", out)
+	}
+	if recs, _ := filepath.Glob(filepath.Join(e.repo, ".local", "logs", "ship", "*.json")); len(recs) == 0 {
+		t.Error("no run record written")
+	}
+}
+
+// test:ship-command-refusals (D-267): the command refuses a protected branch,
+// a gate that may not be skipped, the removed --ack-rollback flag and a run
+// inside the live service's process group, each with exit 2 and nothing pushed.
+func TestShipCommandRefusals(t *testing.T) {
+	e := newShipEnv(t)
+	before := e.git(e.remote, "rev-parse", "dev/v1")
+	for name, args := range map[string][]string{
+		"protected branch": {"main"},
+		"dev branch":       {"dev/v1"},
+		"unskippable gate": {"--skip", "fast", "task/feature"},
+		"removed flag":     {"--ack-rollback", "task/feature"},
+		"no branch":        {},
+		"unknown flag":     {"--bogus", "task/feature"},
+	} {
+		if code, out := e.ship(args...); code != 2 {
+			t.Errorf("%s: exit %d, want 2:\n%s", name, code, out)
+		}
+	}
+	// A service living in this very process group: the deploy restart would
+	// signal ship too.
+	run := filepath.Join(e.home, "services", "foreman", "run")
+	if err := os.MkdirAll(run, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	pid := `{"pid":` + strconv.Itoa(os.Getpid()) + `}`
+	if err := os.WriteFile(filepath.Join(run, "pid.json"), []byte(pid), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := e.ship("task/feature"); code != 2 || !strings.Contains(out, "process group") {
+		t.Errorf("same process group: exit %d:\n%s", code, out)
+	}
+	if after := e.git(e.remote, "rev-parse", "dev/v1"); after != before {
+		t.Errorf("a refused ship moved dev/v1: %s -> %s", before, after)
+	}
+}
