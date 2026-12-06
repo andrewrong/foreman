@@ -209,6 +209,13 @@ func openPR(ctx context.Context, env Env, r Request, call ops.Call, branch strin
 // merged into it when it moved on (D-154), then it is pushed. The event is a
 // conflict with the default branch or a refused push.
 func publish(ctx context.Context, env Env, r Request, head string) (string, *model.Event, error) {
+	if r.PR > 0 || r.PushedHead != "" { // on GitHub already (D-333): its tip is the base of any local work
+		tip, err := adoptPublished(ctx, env, r.ReqID, head)
+		if err != nil {
+			return "", nil, err
+		}
+		head = tip
+	}
 	if env.Mirror != nil {
 		tip, ev, err := syncBranch(ctx, env, r)
 		if err != nil || ev != nil {
@@ -246,14 +253,38 @@ func syncAfterRefusedPush(ctx context.Context, env Env, reqID, local string, pus
 	tip, err := env.Integ.AdoptRemote(ctx, reqID)
 	switch {
 	case errors.Is(err, wsintegrate.ErrDiverged):
-		return "", model.NeedsAction("需求分支在 foreman 之外被改动：远端分支与 foreman 本地的提交已分叉。foreman 不会强制推送；"+
-			"请查看远端 foreman/"+reqID+" 分支上多出的提交，处理好（合并或删除该分支）之后用 foreman resume 继续", err)
+		return "", divergedHandoff(reqID, err)
 	case err != nil || tip == local:
 		if pushNeedsHuman(pushErr) {
 			return "", model.NeedsAction("GitHub 拒绝了推送（分支保护、仓库规则、钩子或凭据）；foreman 不会绕过它，请检查 foreman/"+reqID+" 分支的规则与 token 权限，处理好之后用 foreman resume 继续",
 				fmt.Errorf("integrate: push refused: %w", pushErr))
 		}
 		return "", fmt.Errorf("integrate: push: %w", pushErr)
+	}
+	return tip, nil
+}
+
+func divergedHandoff(reqID string, err error) error {
+	return model.NeedsAction("需求分支在 foreman 之外被改动：远端分支与 foreman 本地的提交已分叉。foreman 不会强制推送；"+
+		"请查看远端 foreman/"+reqID+" 分支上多出的提交，处理好（合并或删除该分支）之后用 foreman resume 继续", err)
+}
+
+// adoptPublished brings the local requirement branch to the remote tip before the base merge
+// and the push (D-333): GitHub's update-branch, or a person, may have added commits there, and
+// local work built beside them only ends in a refused push. A different history (genuine
+// divergence) is the same hand-off as after a refused push. Any other failure (the remote
+// branch was deleted, the network is down) leaves the branch alone: the push that follows
+// settles it, and syncAfterRefusedPush reports what it cannot.
+func adoptPublished(ctx context.Context, env Env, reqID, head string) (string, error) {
+	tip, err := env.Integ.AdoptRemote(ctx, reqID)
+	switch {
+	case errors.Is(err, wsintegrate.ErrDiverged):
+		return "", divergedHandoff(reqID, err)
+	case err != nil:
+		if env.Log != nil {
+			env.Log.Warn("adopt the remote requirement branch failed; going on with the local one", "req", reqID, "err", err)
+		}
+		return head, nil
 	}
 	return tip, nil
 }

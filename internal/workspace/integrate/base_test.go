@@ -84,6 +84,64 @@ func TestAdoptRemoteFastForwardsAfterUpdateBranch(t *testing.T) {
 	}
 }
 
+// test:adopt-remote-adopts-equal-tree-divergence (D-333)
+// Two equivalent base merges (one made by GitHub's update-branch, one locally)
+// differ as commits but not as trees: the remote tip is adopted, not refused.
+func TestAdoptRemoteAdoptsEqualTreeDivergence(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t, "main")
+	readyToPush(t, w)
+	mustErr(t, w.integ.Push(ctx, "r1"))
+	pushed := w.integLine("rev-parse", "refs/heads/foreman/r1")
+
+	other := w.otherClone()
+	must(w.r.Run(ctx, other, "checkout", "--quiet", "-B", "foreman/r1", "origin/foreman/r1"))
+	must(w.r.Run(ctx, other, "commit", "-q", "--allow-empty", "-m", "remote merge"))
+	want := w.integLineIn(other, "rev-parse", "HEAD")
+	must(w.r.Run(ctx, other, "push", "-q", "origin", "HEAD:refs/heads/foreman/r1"))
+	tree := w.integLine("rev-parse", pushed+"^{tree}")
+	localMerge := w.integLine("commit-tree", tree, "-p", pushed, "-m", "local merge")
+	must(w.r.Run(ctx, w.integ.Path, "update-ref", "refs/heads/foreman/r1", localMerge, pushed))
+
+	tip, err := w.integ.AdoptRemote(ctx, "r1")
+	if err != nil {
+		t.Fatalf("AdoptRemote refused an equal-tree divergence: %v", err)
+	}
+	if got := w.integLine("rev-parse", "refs/heads/foreman/r1"); tip != want || got != want {
+		t.Errorf("tip %s, local %s; want the remote tip %s", tip, got, want)
+	}
+	if err := w.integ.Push(ctx, "r1"); err != nil {
+		t.Errorf("push after adopting: %v", err)
+	}
+}
+
+// test:adopt-remote-keeps-a-local-branch-ahead-of-the-remote (D-333)
+// A local branch that is ahead of the remote one (work not pushed yet) has
+// nothing to adopt: it stays, and its tip is returned.
+func TestAdoptRemoteKeepsALocalBranchAheadOfTheRemote(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t, "main")
+	readyToPush(t, w)
+	mustErr(t, w.integ.Push(ctx, "r1"))
+	pushed := w.integLine("rev-parse", "refs/heads/foreman/r1")
+	tree := w.integLine("rev-parse", pushed+"^{tree}")
+	ahead := w.integLine("commit-tree", tree, "-p", pushed, "-m", "unpushed work")
+	must(w.r.Run(ctx, w.integ.Path, "update-ref", "refs/heads/foreman/r1", ahead, pushed))
+
+	tip, err := w.integ.AdoptRemote(ctx, "r1")
+	if err != nil || tip != ahead {
+		t.Fatalf("AdoptRemote = %s, %v; want the local tip %s", tip, err, ahead)
+	}
+	if got := w.integLine("rev-parse", "refs/heads/foreman/r1"); got != ahead {
+		t.Errorf("local branch moved to %s", got)
+	}
+}
+
+func (w *world) integLineIn(dir string, args ...string) string {
+	w.t.Helper()
+	return must(w.r.Line(context.Background(), dir, args...))
+}
+
 func TestAdoptRemoteRefusesDivergedBranch(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t, "main")

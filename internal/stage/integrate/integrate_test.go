@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -141,6 +142,40 @@ type world struct {
 	headSHA   string
 	termsPath string
 	sess      *session.Repo
+	fetches   *fetchLog
+}
+
+// fetchLog counts the fetches of the requirement branch from the real remote
+// into the adopt namespace (what AdoptRemote runs).
+type fetchLog struct {
+	mu sync.Mutex
+	n  int
+	// serve, when set, may answer a command itself (a stand-in for a private
+	// origin); ok=false runs the command as is.
+	serve func(wsgit.Command) (wsgit.Result, bool)
+}
+
+func (f *fetchLog) exec(ctx context.Context, c wsgit.Command) (wsgit.Result, error) {
+	f.mu.Lock()
+	serve := f.serve
+	f.mu.Unlock()
+	if serve != nil {
+		if res, ok := serve(c); ok {
+			return res, nil
+		}
+	}
+	if slices.Contains(c.Args, "fetch") && slices.ContainsFunc(c.Args, func(a string) bool { return strings.Contains(a, "refs/foreman/remote/") }) {
+		f.mu.Lock()
+		f.n++
+		f.mu.Unlock()
+	}
+	return wsgit.OSExec(ctx, c)
+}
+
+func (f *fetchLog) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.n
 }
 
 func newWorld(t *testing.T) *world { return newWorldWith(t, map[string]string{"b.txt": "b\n"}) }
@@ -155,7 +190,8 @@ func newWorldWith(t *testing.T, files map[string]string) *world {
 	t.Cleanup(func() { os.RemoveAll(root) })
 	ctx := context.Background()
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
-	gr, err := wsgit.New(wsgit.Config{Home: filepath.Join(root, "gh"), Clock: clk,
+	fl := &fetchLog{}
+	gr, err := wsgit.New(wsgit.Config{Home: filepath.Join(root, "gh"), Clock: clk, Exec: fl.exec,
 		Ident: &wsgit.Identity{Name: "seed", Email: "seed@users.noreply.example"}})
 	if err != nil {
 		t.Fatal(err)
@@ -230,7 +266,7 @@ func newWorldWith(t *testing.T, files map[string]string) *world {
 		t.Fatal(err)
 	}
 	return &world{t: t, root: root, remote: remote, git: gr, integ: integ, gh: gh, clk: clk, headSHA: res.SHA,
-		termsPath: termsPath, sess: sess,
+		termsPath: termsPath, sess: sess, fetches: fl,
 		env: Env{Integ: integ, Ops: o, Repo: ops.Repo{Owner: "acme", Name: "widgets"}, Check: privguard.TermsChecker{Path: termsPath}}}
 }
 

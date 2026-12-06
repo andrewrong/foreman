@@ -60,6 +60,13 @@ type Packeter interface {
 	Packet(ctx context.Context, d DiffSpec) ReviewPacket
 }
 
+// Adopter is the optional Workspace extension that brings the requirement
+// branch, and the coder's session repo with it, to the tip on GitHub before a
+// coder round (D-333): update-branch or a person may have added commits there.
+type Adopter interface {
+	AdoptRemote(ctx context.Context, reqID, sessionRepo, branch string) error
+}
+
 // Proc is a session process the scheduler started and waits for.
 type Proc interface {
 	Done() <-chan struct{}
