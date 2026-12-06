@@ -50,32 +50,26 @@ func (d *Deployer) workspaceDir(repo string) string {
 	return filepath.Join(d.Home, "keeper", "build", filepath.FromSlash(repo))
 }
 
-func (d *Deployer) remote(repo string) string {
-	if d.Remote != nil {
-		return d.Remote(repo)
+// fetchSource brings the build workspace dir of repo up to date with its
+// origin through the Fetch hook (`foreman source fetch`, D-332): the keeper
+// runs no network git itself and holds no credential.
+func (d *Deployer) fetchSource(ctx context.Context, repo, dir string) error {
+	if d.Fetch == nil {
+		return errors.New("no source fetcher configured")
 	}
-	return "https://github.com/" + repo + ".git"
+	return d.Fetch(ctx, repo, dir)
 }
 
 // checkout brings the workspace of svc.Repo to sha (empty: the head of the
 // service's ref, or of the default branch) and returns the commit it is at.
 func (d *Deployer) checkout(ctx context.Context, svc *services.Service, sha string) (string, error) {
 	dir := d.workspaceDir(svc.Repo)
-	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
-		if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
-			return "", err
-		}
-		if _, err := git(ctx, filepath.Dir(dir), "clone", "--no-checkout", d.remote(svc.Repo), dir); err != nil {
-			return "", err
-		}
-	}
-	if _, err := git(ctx, dir, "fetch", "--prune", "--tags", "origin"); err != nil {
+	if err := d.fetchSource(ctx, svc.Repo, dir); err != nil {
 		return "", err
 	}
 	if sha == "" {
 		rev := "origin/" + svc.Ref
 		if svc.Ref == "" {
-			_, _ = git(ctx, dir, "remote", "set-head", "origin", "--auto")
 			rev = "origin/HEAD"
 		}
 		var err error

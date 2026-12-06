@@ -41,8 +41,10 @@ type Deployer struct {
 	Home  string
 	Clock clock.Clock
 	Sup   *supervise.Supervisor
-	// Remote maps owner/name to a clone URL; default is the GitHub HTTPS URL.
-	Remote func(repo string) string
+	// Fetch clones or updates the build workspace dir of owner/name from its
+	// origin (SourceFetchBin: `foreman source fetch`, D-332). The keeper
+	// runs no network git itself.
+	Fetch  func(ctx context.Context, repo, dir string) error
 	Notify func(string) // owner-facing text
 	// Wait pauses between polls; default waits on Clock.
 	Wait         func(ctx context.Context, d time.Duration) error

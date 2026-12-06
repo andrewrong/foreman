@@ -81,7 +81,7 @@ func (d *Deployer) Refresh(ctx context.Context, repo string) {
 	defer d.mu.Unlock()
 	dir := d.workspaceDir(repo)
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-		_, _ = git(ctx, dir, "fetch", "--prune", "origin")
+		_ = d.fetchSource(ctx, repo, dir)
 	}
 }
 
