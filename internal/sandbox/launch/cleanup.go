@@ -1,0 +1,128 @@
+package launch
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/sandbox/policy"
+)
+
+// strayPoll is how often ReapStrays looks whether the terminated are gone.
+const strayPoll = 100 * time.Millisecond
+
+// ReapStrays ends the processes of this user whose TMPDIR lies in one of dirs
+// and that are still running: SIGTERM to each (and its own group), then, for
+// those alive when grace has passed on clk, SIGKILL (D-325). Postgres started
+// by pg_ctl calls setsid and so is out of the command's process group, but it
+// keeps the run's TMPDIR; SIGTERM lets it free its shared memory. It returns
+// how many processes it found.
+func ReapStrays(clk clock.Clock, grace time.Duration, dirs ...string) (int, error) {
+	var found []int
+	for _, d := range dirs {
+		pids, err := scanTmp(tmpMatcher{runDir: d})
+		if err != nil {
+			return 0, err
+		}
+		found = append(found, pids...)
+	}
+	if len(found) == 0 {
+		return 0, nil
+	}
+	signalAll(found, syscall.SIGTERM)
+	deadline := clk.NewTimer(grace)
+	defer deadline.Stop()
+	for len(alive(found)) > 0 {
+		select {
+		case <-deadline.C():
+			signalAll(alive(found), syscall.SIGKILL)
+			return len(found), nil
+		case <-clk.After(strayPoll):
+		}
+	}
+	return len(found), nil
+}
+
+func signalAll(pids []int, sig syscall.Signal) {
+	for _, pid := range pids {
+		_ = syscall.Kill(-pid, sig) // its own group, if it leads one
+		_ = syscall.Kill(pid, sig)
+	}
+}
+
+func alive(pids []int) []int {
+	var out []int
+	for _, pid := range pids {
+		if err := syscall.Kill(pid, 0); err == nil || errors.Is(err, syscall.EPERM) {
+			out = append(out, pid)
+		}
+	}
+	return out
+}
+
+// Cleanup is the end-of-command sweep of one L0 command (D-325).
+type Cleanup struct {
+	l       Launcher
+	tmp     string
+	base    ShmBaseline
+	baseErr error
+}
+
+// BeginCleanup records what exists before a command runs: the SysV shared
+// memory segments, so End removes only what the command leaves behind.
+func (l Launcher) BeginCleanup(pol policy.Policy) *Cleanup {
+	c := &Cleanup{l: l, tmp: pol.Tmp()}
+	c.base, c.baseErr = SnapshotShm(l.shm())
+	return c
+}
+
+func (l Launcher) shm() ShmTable {
+	if l.Shm != nil {
+		return l.Shm
+	}
+	return RealShm()
+}
+
+func (l Launcher) clk() clock.Clock {
+	if l.Clock != nil {
+		return l.Clock
+	}
+	return clock.Real()
+}
+
+// End runs when the command is over, whatever its outcome (including a kill at
+// the time limit): it terminates stray processes still carrying the run's
+// TMPDIR, then removes the shared memory segments created since BeginCleanup
+// with nobody attached. It returns one log line, "" when there was nothing to
+// clean.
+func (c *Cleanup) End() string {
+	grace := c.l.KillGrace
+	if grace <= 0 {
+		grace = DefaultKillGrace
+	}
+	strays, serr := ReapStrays(c.l.clk(), grace, c.tmp)
+	var removed []int
+	var rerr error
+	if c.baseErr == nil {
+		removed, rerr = SweepShm(c.l.shm(), c.base)
+	}
+	var parts []string
+	if strays > 0 {
+		parts = append(parts, fmt.Sprintf("terminated %d stray process(es) of the command", strays))
+	}
+	if len(removed) > 0 {
+		parts = append(parts, fmt.Sprintf("removed %d leftover SysV shared memory segment(s) %v", len(removed), removed))
+	}
+	for _, err := range []error{serr, rerr} {
+		if err != nil {
+			parts = append(parts, "cleanup error: "+err.Error())
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "# cleanup: " + strings.Join(parts, "; ")
+}

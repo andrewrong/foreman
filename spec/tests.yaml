@@ -280,6 +280,8 @@ tests:
 - {"name":"test:e2e-ci-fail-repeat-signature-hands-off","covers":["D-304"]}
 - {"name":"test:e2e-repair-fresh-session","covers":["D-301"]}
 - {"name":"test:envclass-db-dial","covers":["D-296"]}
+- {"name":"test:exec-runner-cancel-sends-sigterm-first","covers":["D-325"]}
+- {"name":"test:exec-runner-kills-group-after-grace","covers":["D-325"]}
 - {"name":"test:failed-language-warm-leaves-its-cache-out-of-the-record","covers":["D-178"]}
 - {"name":"test:failed-run-kept","covers":["D-108"]}
 - {"name":"test:failed-start-keeps-output-tail","covers":["D-200"]}
@@ -405,6 +407,9 @@ tests:
 - {"name":"test:l0-script-without-commands-passes","covers":["D-221"]}
 - {"name":"test:l0-short-tmpdir","covers":["D-102"]}
 - {"name":"test:l0-subcommand-usage","covers":["D-222"]}
+- {"name":"test:l0-sweeps-leaked-shared-memory-and-reports-it","covers":["D-325"]}
+- {"name":"test:l0-terminates-processes-that-escaped-the-group","covers":["D-325"]}
+- {"name":"test:l0-timeout-still-sweeps-shared-memory","covers":["D-325"]}
 - {"name":"test:l0-try-collects-all-failures-without-side-effects","covers":["D-324"]}
 - {"name":"test:l0-try-command-reaches-daemon","covers":["D-324"]}
 - {"name":"test:l0-unavailable-degrades-to-advice","covers":["D-222"]}
@@ -525,6 +530,8 @@ tests:
 - {"name":"test:quota-fallback-default","covers":["D-173"]}
 - {"name":"test:quota-scarce-and-share-defaults","covers":["D-210","D-211"]}
 - {"name":"test:real-session-failures-are-classified","covers":["D-200"]}
+- {"name":"test:real-shm-sweep-removes-new-segment-keeps-old","covers":["D-325"]}
+- {"name":"test:reap-strays-terms-then-kills-after-grace","covers":["D-325"]}
 - {"name":"test:reconcile-dropped-cleanup","covers":["state-machine:state-machine"]}
 - {"name":"test:reconcile-merged-session-cleanup","covers":["D-179","state-machine:state-machine"]}
 - {"name":"test:reconcile-merged-session-cleanup-bounded","covers":["D-179"]}
@@ -661,6 +668,7 @@ tests:
 - {"name":"test:session-venv-unreadable-lib-falls-back-to-clone","covers":["D-184"]}
 - {"name":"test:sessions-capture-restore-sweep","covers":["D-230"]}
 - {"name":"test:sessions-keep-only-latest-transcript","covers":["D-233"]}
+- {"name":"test:shm-sweep-removes-only-new-detached-orphans","covers":["D-325"]}
 - {"name":"test:silent-limit-follows-pending-bash-timeout","covers":["D-141"]}
 - {"name":"test:silent-session-is-ended","covers":["D-141"]}
 - {"name":"test:single-step-for-every-size","covers":["D-220"]}

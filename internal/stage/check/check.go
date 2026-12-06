@@ -358,10 +358,16 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		// a warning an earlier command printed cannot make this failure environment.
 		var own bytes.Buffer
 		w := io.MultiWriter(&log, &own)
+		// D-325: whatever the outcome (a kill at the time limit included), the
+		// command's stray processes and leaked SysV segments are cleaned up.
+		cl := env.Launcher.BeginCleanup(pol)
 		cctx, stop := commandContext(ctx, env)
 		exit, err := env.Launcher.Run(cctx, pol, argv, launch.IO{Stdout: w, Stderr: w, Nice: r.Nice, Dir: st.dir, ExtraEnv: baseEnv(r.Base), SkipIfLinked: st.prepare})
 		timedOut := ctx.Err() == nil && context.Cause(cctx) == context.DeadlineExceeded
 		stop()
+		if line := cl.End(); line != "" {
+			fmt.Fprintln(&log, line)
+		}
 		switch {
 		case timedOut: // D-195: the launcher killed the process group when cctx ended
 			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(env.redact(log.String())),
