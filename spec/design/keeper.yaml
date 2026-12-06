@@ -45,7 +45,7 @@ declaration:
 deploy:
   trigger: "foreman 合并某项目的 PR 后（合并阶段成功的事件），对该仓库 deploy=auto 的服务按 deploy_paths 判定；也可 foreman deploy <服务> [提交] 手动触发（owner）；foreman restart [服务]（默认 foreman）在当前版本上重启：不构建，其余同下（drain、settle、失败回到上一个成功版本、resume，D-161）。不得直接给 foremand 发信号来重启"
   steps:
-    - "构建工作区：<FOREMAN_HOME>/keeper/build/<仓库>，git 工作区复用（fetch + checkout 到目标提交），增量构建"
+    - "构建工作区：<FOREMAN_HOME>/keeper/build/<仓库>，git 工作区复用（取源码 + checkout 到目标提交），增量构建；取源码（clone 或 fetch）一律运行已安装的 foreman 二进制的 `foreman source fetch <owner/repo> --dir <构建目录>`，带 FOREMAN_HOME，不依赖 foremand（D-332）；keeper 自己只跑本地 git（checkout、rev-parse、log 等）"
     - "share_build 的服务对同一提交只构建一次"
     - "构建超时 30 分钟；失败不切换，发通知"
     - "自动部署的前置判断（checkout 之后、构建之前，手动部署跳过）：自上线版本到目标提交的 git diff 不命中 deploy_paths 则不部署（按实际 diff 而不是最后一次合并的文件，部署的是头，可能跨多次合并）；不在 deploy_window 内则延后；busy_check 报忙则延后；服务名了 ci_workflows 或从分支部署时 CI 未绿则延后（见 deploy.defer）"
@@ -112,4 +112,4 @@ permissions:
   - "迁移必须向后兼容（先扩后缩）：部署失败只回滚程序，不回滚库结构，服务也可能在迁移后、切换前被延后或放弃；破坏性迁移不适合自动执行，仍用 deploy_hold_paths 交给 owner（该服务不声明 migrate）"
   - "部署命中 deploy_hold_paths、停止服务、首次部署由 owner 决定"
   - "D-227：migrate_check 对 owner 的手动部署（命令或点选询问）同样生效，回答不能代替检查；询问的选项按服务声明给出：有 migrate 点“部署”先迁移再核对再切换，只有 migrate_check 点“重新检查”只运行检查，失败都再次询问"
-  - "keeper 访问 GitHub 只经 internal/forge；构建不在沙箱内（构建的是已合并、已评审的代码）"
+  - "keeper 自己不访问 GitHub：取源码交给 `foreman source fetch`（foreman 进程读 GitHub token 并以 git.AuthEnv 注入，token 不进 argv、输出与 .git/config；只写 keeper 传入的构建目录，不碰 projects/*/repo.git），keeper 不读 secrets（D-332）；构建不在沙箱内（构建的是已合并、已评审的代码）"

@@ -371,6 +371,9 @@ tests:
 - {"name":"test:keeper-deploy-window","covers":["D-171"]}
 - {"name":"test:keeper-deploys-by-diff-since-live","covers":["D-171"]}
 - {"name":"test:keeper-exclusive-refuses-foreign-process","covers":["D-171"]}
+- {"name":"test:keeper-fetch-failure-fails-the-deploy","covers":["D-332"]}
+- {"name":"test:keeper-fetch-never-opens-secrets","covers":["D-332"]}
+- {"name":"test:keeper-fetches-through-source-command","covers":["D-332"]}
 - {"name":"test:keeper-health-is-status-code","covers":["D-140"]}
 - {"name":"test:keeper-hold-answer-migrates-then-checks","covers":["D-227"]}
 - {"name":"test:keeper-hold-path-asks-owner","covers":["D-136"]}
@@ -761,6 +764,11 @@ tests:
 - {"name":"test:size-limits-honour-overrides","covers":["D-181","D-236"]}
 - {"name":"test:size-limits-rejects-invalid-overrides","covers":["D-181","D-297"]}
 - {"name":"test:skills-injected-by-role","covers":["D-059"]}
+- {"name":"test:source-fetch-authenticates-clone-and-fetch","covers":["D-332"]}
+- {"name":"test:source-fetch-leaks-no-token","covers":["D-332"]}
+- {"name":"test:source-fetch-needs-no-daemon","covers":["D-332"]}
+- {"name":"test:source-fetch-usage","covers":["D-332"]}
+- {"name":"test:source-fetch-without-token-fails","covers":["D-332"]}
 - {"name":"test:spec-tests-in-code","covers":["D-303"]}
 - {"name":"test:spec-validate-requirement","covers":["D-003","D-070"]}
 - {"name":"test:squash-merge-back-repair-head","covers":["D-293"]}

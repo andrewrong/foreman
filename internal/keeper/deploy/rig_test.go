@@ -54,11 +54,25 @@ func newRig(t *testing.T) *rig {
 	runGit(t, r.remote, "init", "-q", "-b", "main")
 	r.sup = &supervise.Supervisor{Clock: r.clk, Pause: func(time.Duration) {}}
 	r.dep = &Deployer{Home: r.home, Clock: r.clk, Sup: r.sup,
-		Remote: func(string) string { return r.remote },
+		Fetch:  r.localFetch,
 		Notify: func(s string) { r.mu.Lock(); r.notes = append(r.notes, s); r.mu.Unlock() },
 		Wait:   func(context.Context, time.Duration) error { r.mu.Lock(); r.waits++; r.mu.Unlock(); return nil },
 		Probes: map[string]func(context.Context) bool{}, Check: map[string]func(context.Context, string) error{}}
 	return r
+}
+
+// localFetch stands in for `foreman source fetch`: clone from the local
+// repository when the workspace is absent, else fetch.
+func (r *rig) localFetch(_ context.Context, _, dir string) error {
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+		if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+			return err
+		}
+		runGit(r.t, filepath.Dir(dir), "clone", "-q", "--no-checkout", r.remote, dir)
+		return nil
+	}
+	runGit(r.t, dir, "fetch", "-q", "--prune", "--tags", "origin")
+	return nil
 }
 
 // commit writes the app (a sleeping process) and its mode file and commits.

@@ -141,6 +141,14 @@ func RunKeeper(ctx context.Context, home string, stdout, stderr io.Writer) int {
 	dep := &deploy.Deployer{Home: home, Clock: clk, Sup: sup, Notify: out.Send}
 	dep.Gate = dep.OwnerGate(owner)
 	dep.Live = owner.Live
+	// D-332: the source is fetched by the foreman binary running now (the
+	// installed one), so a broken new build cannot break its own deploy.
+	bin, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(stderr, "foreman keeper:", err)
+		return 1
+	}
+	dep.Fetch = deploy.SourceFetchBin(home, bin)
 	if self := all[deploy.SelfName]; self != nil {
 		deploy.SelfHooks(dep, self)
 	}

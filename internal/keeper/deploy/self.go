@@ -102,6 +102,22 @@ func ConfigCheckBin(home string) func(ctx context.Context, bin string) error {
 	}
 }
 
+// SourceFetchBin returns the Deployer.Fetch hook that runs
+// `<bin> source fetch <repo> --dir <dir>` with FOREMAN_HOME (D-332). The
+// foreman process finds the GitHub token itself; the keeper passes no secret
+// and reads none. Output is kept only as a tail in the error.
+func SourceFetchBin(home, bin string) func(ctx context.Context, repo, dir string) error {
+	return func(ctx context.Context, repo, dir string) error {
+		cmd := exec.CommandContext(ctx, bin, "source", "fetch", repo, "--dir", dir)
+		cmd.Env = append(os.Environ(), "FOREMAN_HOME="+home)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("foreman source fetch %s: %w: %s", repo, err, tail(string(out), 400))
+		}
+		return nil
+	}
+}
+
 // refuseRollback is why a rollback of s to release sha must not happen: the
 // release rejects the live config (D-307). "" means go ahead.
 func (d *Deployer) refuseRollback(ctx context.Context, s *services.Service, sha string) string {
