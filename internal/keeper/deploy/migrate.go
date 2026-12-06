@@ -36,6 +36,10 @@ func (d *Deployer) migrateStep(ctx context.Context, s *services.Service, from, s
 		} else {
 			err = d.runIn(ctx, s, d.workspaceDir(s.Repo), s.Migrate, sha, s.MigrateTimeout, "迁移")
 			if err == nil {
+				if d.ranMigration == nil {
+					d.ranMigration = map[string]bool{}
+				}
+				d.ranMigration[key] = true
 				d.notify("服务 %s 的新版本 %s 已先执行数据库迁移", s.Name, short(sha))
 			}
 		}
