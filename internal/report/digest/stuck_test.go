@@ -7,8 +7,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/report/livetrack"
+	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
+
+// seedReq stores a submitted requirement with the sanctioned writer (C-01).
+func seedReq(t *testing.T, db *sqlite.DB, id, title string, hold model.Hold) {
+	t.Helper()
+	req := model.Requirement{ID: id, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint,
+		SpecVersion: 1, Branch: "foreman/x", Hold: hold, Status: model.StatusSubmitted, Size: model.SizeS, Spec: model.Spec{Title: title}}
+	if err := state.InsertRequirement(context.Background(), db, req); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // TestLiveStuckHandoffSource: the stuck Telegram of D-331 6 comes from the
 // hand-off state (hold=foreman, an open H5/H7 ask), measured from when it was
@@ -27,19 +40,16 @@ func TestLiveStuckHandoffSource(t *testing.T) {
 		}
 	}
 	at := func(ago time.Duration) string { return r.clk.Now().Add(-ago).UTC().Format(timeLayout) }
-	req := func(id, title, hold string) {
-		exec(`INSERT INTO requirements (id, kind, source, priority, spec_version, spec, branch, size, status, hold)
-			VALUES (?, 'feature', 'owner', 'P2', 1, json_object('title', ?), 'foreman/x', 's', 'submitted', ?)`, id, title, hold)
-	}
+	req := func(id, title string, hold model.Hold) { seedReq(t, r.st.Work, id, title, hold) }
 	ask := func(id, req, h, status string, ago time.Duration) {
 		exec(`INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked, options, recommended, status, sent_at, deadline)
 			VALUES (?, ?, ?, ?, 'w', 'c', 'k', '["a","b"]', 'a', ?, ?, ?)`, id, req, h, req, status, at(ago), at(-72*time.Hour))
 	}
-	req("R-demo-1", "held for a foreman fix", "foreman")
+	req("R-demo-1", "held for a foreman fix", model.HoldForeman)
 	ask("Q-demo-1", "R-demo-1", "H5", "answered", 24*time.Hour-time.Minute) // the hand-off, 23h59 ago
-	req("R-demo-2", "running fine", "none")
+	req("R-demo-2", "running fine", model.HoldNone)
 	ask("Q-demo-2", "R-demo-2", "H1", "answered", 30*time.Hour) // old activity, but no hand-off
-	req("R-demo-3", "owner waits on a technical hold", "none")
+	req("R-demo-3", "owner waits on a technical hold", model.HoldNone)
 	ask("Q-demo-3", "R-demo-3", "H7", "open", 25*time.Hour)
 	tick := func() {
 		t.Helper()
@@ -61,16 +71,15 @@ func TestLiveStuckHandoffSource(t *testing.T) {
 	if len(sent) != 2 {
 		t.Fatalf("a second tick of the same episode sent again: %q", sent)
 	}
-	exec(`UPDATE requirements SET hold = 'none' WHERE id = 'R-demo-1'`) // resumed
-	exec(`UPDATE asks SET status = 'answered' WHERE id = 'Q-demo-3'`)
+	exec(`UPDATE asks SET status = 'answered' WHERE id = 'Q-demo-3'`) // R-demo-3 resumed
 	r.clk.Advance(48 * time.Hour)
 	tick()
 	if len(sent) != 2 {
 		t.Fatalf("a resumed requirement escalated: %q", sent)
 	}
-	ask("Q-demo-4", "R-demo-1", "H5", "open", 25*time.Hour) // handed off again
+	ask("Q-demo-4", "R-demo-3", "H5", "open", 25*time.Hour) // handed off again
 	tick()
-	if len(sent) != 3 || !strings.Contains(sent[2], "R-demo-1") {
+	if len(sent) != 3 || !strings.Contains(sent[2], "R-demo-3") {
 		t.Fatalf("a new hand-off is a new episode, got %q", sent)
 	}
 }

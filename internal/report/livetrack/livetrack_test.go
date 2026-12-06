@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
@@ -35,11 +37,8 @@ func newRig(t *testing.T) *rig {
 // merged inserts a requirement and the row bpexec writes when its PR merges.
 func (r *rig) merged(id, title, sha string, files ...string) {
 	r.t.Helper()
+	seedReq(r.t, r.st.Work, id, title, model.HoldNone)
 	err := r.st.Work.Write(context.Background(), func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`INSERT INTO requirements (id, kind, source, priority, spec_version, spec, branch, size)
-			VALUES (?, 'feature', 'owner', 'P2', 1, json_object('title', ?), 'foreman/x', 's')`, id, title); err != nil {
-			return err
-		}
 		fj, _ := json.Marshal(files)
 		_, err := tx.Exec(`INSERT INTO req_live (req_id, project, merged_at, merge_sha, files) VALUES (?, ?, ?, ?, ?)`,
 			id, strings.Split(id, "-")[1], r.clk.Now().UTC().Format(timeLayout), sha, string(fj))
@@ -215,5 +214,15 @@ func TestLiveUnaffectedServiceNeverAlarms(t *testing.T) {
 	}
 	if s, _, _ := r.row("R-demo-2"); s != "pending" {
 		t.Fatalf("R-demo-2 = %s, want pending", s)
+	}
+}
+
+// seedReq stores a submitted requirement with the sanctioned writer (C-01).
+func seedReq(t *testing.T, db *sqlite.DB, id, title string, hold model.Hold) {
+	t.Helper()
+	req := model.Requirement{ID: id, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint,
+		SpecVersion: 1, Branch: "foreman/x", Hold: hold, Status: model.StatusSubmitted, Size: model.SizeS, Spec: model.Spec{Title: title}}
+	if err := state.InsertRequirement(context.Background(), db, req); err != nil {
+		t.Fatal(err)
 	}
 }

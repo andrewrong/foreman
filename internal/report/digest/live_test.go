@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/report/livetrack"
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // TestDigestLiveSections: with live tracking the digest lists what went live
@@ -19,11 +20,8 @@ func TestDigestLiveSections(t *testing.T) {
 	r.d.Projects = []string{"demo", "fore"}
 	row := func(id, title, mergedAt, state, liveAt string) {
 		t.Helper()
+		seedReq(t, r.st.Work, id, title, model.HoldNone)
 		err := r.st.Work.Write(context.Background(), func(tx *sql.Tx) error {
-			if _, err := tx.Exec(`INSERT INTO requirements (id, kind, source, priority, spec_version, spec, branch, size)
-				VALUES (?, 'feature', 'owner', 'P2', 1, json_object('title', ?), 'foreman/x', 's')`, id, title); err != nil {
-				return err
-			}
 			_, err := tx.Exec(`INSERT INTO req_live (req_id, project, merged_at, merge_sha, files, state, how, live_at)
 				VALUES (?, 'demo', ?, 's', '["src/a.go"]', ?, CASE WHEN ? = 'live' THEN 'deploy' ELSE '' END, NULLIF(?, ''))`,
 				id, mergedAt, state, state, liveAt)

@@ -10,7 +10,9 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
+	plstate "github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/report/livetrack"
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // answerRig serves the answer and asks commands of a real App over a real
@@ -170,10 +172,12 @@ func TestCancelClosesOpenHoldAsk(t *testing.T) {
 func TestKeeperLiveReachesRequirements(t *testing.T) {
 	r, sock := answerRig(t)
 	r.app.live = &liveRun{Tracker: &livetrack.Tracker{DB: r.stores.Work, Clock: r.clk}, Repos: map[string]string{"acme/demo": "demo"}}
+	seed := model.Requirement{ID: "R-demo-1", Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint, SpecVersion: 1,
+		Branch: "foreman/x", Status: model.StatusSubmitted, Size: model.SizeS, Spec: model.Spec{Title: "add the export button"}}
+	if e := plstate.InsertRequirement(context.Background(), r.stores.Work, seed); e != nil { // C-01: the sanctioned writer
+		t.Fatal(e)
+	}
 	err := r.stores.Work.Write(context.Background(), func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`INSERT INTO requirements (id, kind, source, priority, spec_version, spec, branch, size) VALUES ('R-demo-1', 'feature', 'owner', 'P2', 1, json_object('title', 'add the export button'), 'foreman/x', 's')`); err != nil {
-			return err
-		}
 		_, err := tx.Exec(`INSERT INTO req_live (req_id, project, merged_at, merge_sha, files) VALUES ('R-demo-1', 'demo', '2026-01-01T00:00:00.000000000Z', 'sha-1', '["src/a.go"]')`)
 		return err
 	})
