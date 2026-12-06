@@ -2097,3 +2097,9 @@ decisions:
     enforced_by: "test:keeper-publishes-service-availability；test:keeper-status-shows-unavailable-service"
     status: active
     # end D-326
+  - id: D-327
+    date: 2026-12-06
+    statement: "（任务 346；owner 2026-12-06 决定；事因：GitHub Free 账户的私有仓库读分支保护返回 403“Upgrade to GitHub Pro or make this repository public to enable this feature.”，准入 S3 与 S6 把它当成“token 无权或未开启保护”并列出 owner 动作“给 token 读分支保护的权限 / 开启分支保护”，该动作不可能做到，属误导）D-327 补充 D-324 ①③、D-050 与 OB-3（F8：D-050 只在文本里引用）：foreman 是唯一合并者并在合并前核对 PR 的 CI，所以此情形下分支保护“不适用”。① internal/forge/client 在唯一一处按 GitHub 响应（403 且消息含 Upgrade to GitHub Pro）区分出 PlanUnavailable，与真正的权限 403（Unauthorized）、404、未保护分支互不相混；OP-12 的结果 Protection 增加 PlanUnavailable，调用方不做字符串匹配。② S3 与 S6：分支保护为 PlanUnavailable 时该项为“不适用”，状态文字为“私有仓库在当前 GitHub 套餐下没有分支保护，由 foreman 合并前核对 CI 代替”，不产生 owner 动作与整改项、不通知 owner、不计入未满足项（S3 的必需状态检查、S6 的分支规则均不检查）；真正的权限 403、读取出错、分支未保护或保护读不到仍照 D-324 为 warn 并列 owner 动作。③ foreman onboard 的报告显示该文字；foreman status 不再为此出现任何 S3、S6 行。未覆盖：真实 GitHub Free 私有仓库的 403 没有重放（用 httptest 构造同样的响应）。"
+    enforced_by: "test:branch-protection-plan-unavailable-is-not-applicable；test:admission-branch-protection-not-applicable；test:admission-branch-protection-plan-unavailable-reaches-status；test:forge-error-mapping"
+    status: active
+    # end D-327

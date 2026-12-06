@@ -51,6 +51,12 @@ type Unprocessable struct{ Base }
 // Unauthorized is 401 or a 403 that is not a rate limit.
 type Unauthorized struct{ Base }
 
+// PlanUnavailable is the 403 GitHub sends when the feature does not exist on
+// the account's plan (branch protection of a private repository on a Free
+// account: "Upgrade to GitHub Pro or make this repository public ..."). It is
+// not a refused credential: no token permission fixes it (D-327).
+type PlanUnavailable struct{ Base }
+
 // HeadModified is a merge or update-branch refused because the PR head is no
 // longer the pinned sha (409 "Head branch was modified", 422 "expected head
 // sha didn't match"): look at the PR again.
@@ -147,6 +153,8 @@ func (c *Client) mapStatus(use Use, er *github.ErrorResponse, now time.Time) err
 			c.meters.MarkExhausted(ResWrite, now.Add(wait))
 		}
 		return SecondaryLimited{Base: b, RetryAfter: wait}
+	case status == http.StatusForbidden && strings.Contains(strings.ToLower(er.Message), "upgrade to github pro"):
+		return PlanUnavailable{b}
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
 		// A refused credential names the request (method and path, never the
 		// token) so the missing permission can be traced to its endpoint.

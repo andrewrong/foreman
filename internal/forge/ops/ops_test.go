@@ -337,6 +337,32 @@ func TestForgeOpsPaths(t *testing.T) {
 	}
 }
 
+// test:branch-protection-plan-unavailable-is-not-applicable (D-327): the 403
+// GitHub sends for a private repository on a plan without branch protection is
+// told apart from a refused credential and from an unprotected branch.
+func TestBranchProtectionPlanUnavailableIsNotApplicable(t *testing.T) {
+	ctx := context.Background()
+	const path = "GET /repos/acme/widgets/branches/main/protection"
+	for _, c := range []struct {
+		name      string
+		rt        route
+		wantNA    bool
+		wantAvail bool
+	}{
+		{"plan", route{status: 403, body: `{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature."}`}, true, false},
+		{"permission", route{status: 403, body: `{"message":"Resource not accessible by personal access token"}`}, false, false},
+		{"not-found", route{status: 404, body: `{"message":"Branch not protected"}`}, false, false},
+		{"protected", route{body: `{"required_status_checks":{"contexts":["ci"]}}`}, false, true},
+	} {
+		r := newRig(t, false)
+		r.f.routes[path] = c.rt
+		p, err := r.o.BranchProtectionGet(ctx, call(), repo(), "main")
+		if err != nil || p.PlanUnavailable != c.wantNA || p.Available != c.wantAvail {
+			t.Errorf("%s: %+v %v, want PlanUnavailable=%v Available=%v", c.name, p, err, c.wantNA, c.wantAvail)
+		}
+	}
+}
+
 func TestForgeOpsEnsureFresh(t *testing.T) {
 	ctx := context.Background()
 	r := newRig(t, false)
