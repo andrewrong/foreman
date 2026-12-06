@@ -1,6 +1,7 @@
 package check
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,6 +21,12 @@ const sharedCacheEnv = "FOREMAN_TEST_CHECK_CACHE"
 // package, and on a two-core runner with -race the whole of its wall time).
 func TestMain(m *testing.M) {
 	launch.MaybeRunSession() // the test binary serves GOCACHEPROG for a world that has a warm cache
+	if os.Getenv("FM_TEST_BLOCK") == "1" {
+		// A stray daemon stand-in that lives until its stdin closes; not an
+		// Apple platform binary, so `ps -E` shows its environment.
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		os.Exit(0)
+	}
 	os.Exit(runWithSharedCache(m))
 }
 
