@@ -41,6 +41,13 @@ func TestBlueprintSingleSessionToMerge(t *testing.T) {
 	if commits, _ := f.Git.Line(ctx, f.Remote, "rev-list", "--count", "refs/heads/main..refs/heads/foreman/"+ReqID); strings.TrimSpace(commits) != "1" {
 		t.Errorf("requirement branch has %s commits beyond main, want 1", commits)
 	}
+	// D-331: the merge is recorded for live tracking: the squash commit and the
+	// files the merge changed, which the path rules and the keeper's report read.
+	var sha, files, st string
+	Query(t, a, `SELECT merge_sha, files, state FROM req_live WHERE req_id = 'R-m1'`, &sha, &files, &st)
+	if sha != "m3rged" || files == "[]" || st != "pending" {
+		t.Errorf("req_live: sha %q files %s state %s, want m3rged, some files, pending", sha, files, st)
+	}
 }
 
 // TestBlueprintHoldAnswered: a requirement whose cost is already over its cap

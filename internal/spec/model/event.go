@@ -41,12 +41,13 @@ const (
 // needs are set.
 type Event struct {
 	Name            string
-	Head            string // head sha the event refers to (set:last_reviewed_sha=head)
-	Merged          string // check_pass of a fix step the check merged back (S41f, D-162): the merge-back commit
-	Detail          string // free text: why (bad_result, infra, merge conflict files)
-	Deterministic   bool   // tick_error: the error will repeat identically; counted across Runs (D-193)
-	Note            string // coder result note, stored as runs.note (D-111)
-	PR              int    // pull request number (l1_pass, merged)
+	Head            string   // head sha the event refers to (set:last_reviewed_sha=head)
+	Merged          string   // check_pass of a fix step the check merged back (S41f, D-162): the merge-back commit
+	Detail          string   // free text: why (bad_result, infra, merge conflict files)
+	Deterministic   bool     // tick_error: the error will repeat identically; counted across Runs (D-193)
+	Note            string   // coder result note, stored as runs.note (D-111)
+	PR              int      // pull request number (l1_pass, merged)
+	Files           []string // merged: the paths the merged pull request changed (D-331)
 	FailingTests    []string
 	Conflict        bool     // a real content conflict with the default branch or the requirement branch (D-298)
 	FailedChecks    []string // l1_fail: names of the failed check runs (D-192)

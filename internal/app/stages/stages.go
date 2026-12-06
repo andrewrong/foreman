@@ -505,7 +505,9 @@ func (m Merge) Run(ctx context.Context, job sched.MergeJob) (sched.MergeResult, 
 			LastReviewed: job.LastReviewed, GuardrailApproved: job.GuardrailApproved, Reruns: job.Reruns,
 			MarkRerun: job.MarkRerun, DeadlinePassed: job.DeadlinePassed, CIJobs: job.CIJobs})
 	if err == nil && m.Home != "" && res.Event != nil && res.Event.Name == model.EventMerged {
-		res.Warnings = append(res.Warnings, m.queueDeploy(ctx, job.Head)...)
+		files, warn := m.queueDeploy(ctx, job.Head)
+		res.Warnings = append(res.Warnings, warn...)
+		res.Event.Files = files // D-331: what decides complete-at-merge
 	}
 	return sched.MergeResult{Head: res.Head, Event: res.Event, Warnings: res.Warnings}, err
 }
@@ -513,7 +515,7 @@ func (m Merge) Run(ctx context.Context, job sched.MergeJob) (sched.MergeResult, 
 // queueDeploy lists the files the merged head changed (the local mirror has not
 // seen the squash commit yet, so the diff is the pull request's) and queues
 // them. Failures are warnings: the merge itself is done.
-func (m Merge) queueDeploy(ctx context.Context, head string) (warnings []string) {
+func (m Merge) queueDeploy(ctx context.Context, head string) (files []string, warnings []string) {
 	files, err := m.Integ.PRFiles(ctx, head)
 	if err != nil {
 		warnings = append(warnings, "keeper: changed files unknown, hold paths assumed: "+err.Error())
@@ -522,7 +524,7 @@ func (m Merge) queueDeploy(ctx context.Context, head string) (warnings []string)
 	if err := deploy.Enqueue(m.Home, deploy.Request{Repo: m.Repo.String(), Files: files}); err != nil {
 		warnings = append(warnings, "keeper: deploy request not queued: "+err.Error())
 	}
-	return warnings
+	return files, warnings
 }
 
 // IntakeStage is sched.SessionStage of the intake: the session machinery of
