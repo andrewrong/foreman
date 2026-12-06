@@ -35,8 +35,11 @@ var ErrDiverged = errors.New("integrate: remote branch diverged from the local t
 // AdoptRemote fetches the requirement branch from the real remote (GitHub's
 // update-branch added a merge commit there) and fast-forwards the local
 // branch to it, so that a later push is still a fast-forward. It returns the
-// remote tip. A remote branch that does not contain the local tip is an
-// error: foremand never rewinds its own work.
+// remote tip (the local tip when that is ahead of the remote, unpushed work). A
+// remote branch with different commits but the same tree as the local tip (two
+// equivalent base merges) is adopted too (D-333). A remote branch that
+// diverges in content is an error (ErrDiverged): foremand never rewinds its
+// own work.
 func (d *Dir) AdoptRemote(ctx context.Context, reqID string) (string, error) {
 	branch, err := git.RequirementBranch(reqID)
 	if err != nil {
@@ -63,12 +66,31 @@ func (d *Dir) AdoptRemote(ctx context.Context, reqID string) (string, error) {
 		return tip, nil
 	}
 	if _, err := d.r.Run(ctx, d.Path, "merge-base", "--is-ancestor", local, tip); err != nil {
+		if _, aerr := d.r.Run(ctx, d.Path, "merge-base", "--is-ancestor", tip, local); aerr == nil { // unpushed local work
+			return local, nil
+		}
+		if same, terr := d.sameTree(ctx, local, tip); terr == nil && same { // two equivalent base merges: no work is lost
+			if _, err := d.r.Run(ctx, d.Path, "update-ref", "refs/heads/"+branch, tip, local); err != nil {
+				return "", err
+			}
+			return tip, nil
+		}
 		return "", fmt.Errorf("integrate: remote %s (%s) does not contain the local tip %s: %w: %w", branch, tip, local, ErrDiverged, err)
 	}
 	if _, err := d.r.Run(ctx, d.Path, "update-ref", "refs/heads/"+branch, tip, local); err != nil {
 		return "", err
 	}
 	return tip, nil
+}
+
+// sameTree reports whether two commits have the identical tree.
+func (d *Dir) sameTree(ctx context.Context, a, b string) (bool, error) {
+	ta, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", a+"^{tree}")
+	if err != nil {
+		return false, err
+	}
+	tb, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", b+"^{tree}")
+	return err == nil && ta == tb, err
 }
 
 // Contains reports whether commit b contains commit a (git merge-base

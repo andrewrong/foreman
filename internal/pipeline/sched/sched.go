@@ -122,6 +122,8 @@ type Scheduler struct {
 	checks map[string]*checkRun   // run id -> L0 run in flight in this process (checkrun.go); guarded by mu
 	polls  map[string]*pollRec    // step id -> GitHub poll throttle (pollthrottle.go)
 
+	adopted map[string]bool // run id -> the remote branch was adopted for it (adoptremote.go); guarded by mu
+
 	silentRecs map[string]*silentRec // run id -> what was seen of its stream (runwatch.go); guarded by mu
 
 	dr *lifecycle.Drafts // the inbox and the owner's intake; built by index

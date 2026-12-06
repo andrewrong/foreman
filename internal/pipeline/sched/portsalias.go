@@ -10,6 +10,7 @@ type (
 	Forge           = rows.Forge
 	Workspace       = rows.Workspace
 	Packeter        = rows.Packeter
+	Adopter         = rows.Adopter
 	Proc            = rows.Proc
 	MergeBack       = rows.MergeBack
 	SessionJob      = rows.SessionJob

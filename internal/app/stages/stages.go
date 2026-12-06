@@ -119,6 +119,23 @@ func (w Workspace) CreateSessionRepo(ctx context.Context, reqID, dir string) (st
 	return repo.Dir, nil
 }
 
+// AdoptRemote brings the requirement branch to the tip on GitHub (D-333) and, when
+// that moved it, puts the new tip into the mirror and re-clones the coder's session
+// repo from it, the way a merge-back does. A branch that is up to date leaves the
+// session repo alone: its working tree may hold work that is not merged back yet.
+func (w Workspace) AdoptRemote(ctx context.Context, reqID, sessionRepo, branch string) error {
+	before, _ := w.Integ.BranchSHA(ctx, reqID)
+	tip, err := w.Integ.AdoptRemote(ctx, reqID)
+	if err != nil || tip == before {
+		return err
+	}
+	if err := w.Mirror.ImportBranch(ctx, w.Integ.Path, branch); err != nil {
+		return err
+	}
+	_, err = w.Mirror.Refresh(ctx, sessionRepo, session.Spec{ReqID: reqID, BaseBranch: branch, Identity: w.Ident})
+	return err
+}
+
 // Packet is the review packet of a step, read in the integration directory
 // (D-155, D-162).
 func (w Workspace) Packet(ctx context.Context, d sched.DiffSpec) sched.ReviewPacket {
