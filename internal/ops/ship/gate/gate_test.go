@@ -182,8 +182,8 @@ func (f *fakeAdvisor) Oneshot(_ context.Context, s claude.OneshotSpec) (claude.O
 	return claude.OneshotResult{Text: f.reply}, f.err
 }
 
-// test:ship-gate-advisor (D-267): the advisor gets a brief of at most 12 KB with
-// commit subjects and the diff; BLOCK fails the gate, PASS passes, and an
+// test:ship-gate-advisor (D-267, D-334): the advisor gets a brief with commit
+// subjects and the full diff, never truncated; BLOCK fails the gate, PASS passes, and an
 // infrastructure error or a missing verdict only warns.
 func TestShipGateAdvisor(t *testing.T) {
 	r := newRepo(t)
@@ -193,13 +193,13 @@ func TestShipGateAdvisor(t *testing.T) {
 	})
 	r.merge(in)
 	ctx := context.Background()
-	ad := &fakeAdvisor{reply: "problem in a/w.go\nVERDICT: BLOCK"}
+	ad := &fakeAdvisor{reply: "FINDING {\"file\":\"a/w.go\",\"symbol\":\"Widget\",\"line\":3,\"rule\":\"1\",\"reason\":\"problem in widget\"}\nVERDICT: BLOCK"}
 	r.g.Config.Advisor = ad
-	if err := r.g.advise(ctx, in); err == nil || !strings.Contains(err.Error(), "problem in a/w.go") {
+	if err := r.g.advise(ctx, in); err == nil || !strings.Contains(err.Error(), "problem in widget") {
 		t.Errorf("BLOCK: err = %v", err)
 	}
-	if len(ad.prompt) > 12*1024 || !strings.Contains(ad.prompt, "add the widget") || !strings.Contains(ad.prompt, "func Widget()") || !strings.Contains(ad.prompt, "truncated") {
-		t.Errorf("brief: %d bytes, subject/diff/truncation marker missing:\n%.300s", len(ad.prompt), ad.prompt)
+	if !strings.Contains(ad.prompt, "add the widget") || !strings.Contains(ad.prompt, "func Widget()") || strings.Contains(ad.prompt, "truncated") {
+		t.Errorf("brief: %d bytes, subject/diff missing or truncated:\n%.300s", len(ad.prompt), ad.prompt)
 	}
 	ad.reply = "fine\n**VERDICT: PASS**"
 	if err := r.g.advise(ctx, in); err != nil {

@@ -699,6 +699,9 @@ tests:
 - {"name":"test:session-venv-unreadable-lib-falls-back-to-clone","covers":["D-184"]}
 - {"name":"test:sessions-capture-restore-sweep","covers":["D-230"]}
 - {"name":"test:sessions-keep-only-latest-transcript","covers":["D-233"]}
+- {"name":"test:ship-advisor-complete-input","covers":["D-334"]}
+- {"name":"test:ship-advisor-drops-unverifiable","covers":["D-334"]}
+- {"name":"test:ship-advisor-incomplete","covers":["D-334"]}
 - {"name":"test:ship-ci-duration-line","covers":["D-330"]}
 - {"name":"test:ship-ci-fail-slow-passes","covers":["D-330"]}
 - {"name":"test:ship-ci-fail-waits-for-slow-gate","covers":["D-330"]}
@@ -723,8 +726,8 @@ tests:
 - {"name":"test:ship-dry-run-restores","covers":["D-267"]}
 - {"name":"test:ship-dry-run-same-decisions","covers":["D-329"]}
 - {"name":"test:ship-forge-ci","covers":["D-267"]}
-- {"name":"test:ship-gate-advisor","covers":["D-267"]}
-- {"name":"test:ship-gate-advisor-per-branch","covers":["D-330"]}
+- {"name":"test:ship-gate-advisor","covers":["D-267","D-334"]}
+- {"name":"test:ship-gate-advisor-per-branch","covers":["D-330","D-334"]}
 - {"name":"test:ship-gate-deadcode","covers":["D-267"]}
 - {"name":"test:ship-gate-deadcode-per-branch","covers":["D-330"]}
 - {"name":"test:ship-gate-failure-exit","covers":["D-267"]}

@@ -11,15 +11,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
-	"github.com/andrewrong/foreman/internal/harness/claude"
 	"github.com/andrewrong/foreman/internal/ops/ship"
-)
-
-const (
-	advisorBudget  = 11800 // bytes of brief, under the 12 KB cap
-	advisorTimeout = 5 * time.Minute
 )
 
 // quality runs the size report and the dead-code gate while the advisor review
@@ -217,108 +210,4 @@ func (g *Gate) excused(ctx context.Context, in ship.GateInput, line string) bool
 		touched = true
 	}
 	return touched
-}
-
-const advisorPrompt = `Review this Go branch diff for the foreman project (Go, spec-driven, small deep modules). Look for:
-1. garbage or duplicated code (copy-paste, dead branches, leftover debug);
-2. unnecessary abstraction or framework (an interface/wrapper/option struct with one use);
-3. code superseded by this change but not deleted;
-4. tests that break the rules: only asserting a mock was called, grepping source or text, asserting a constant equals itself, time.Sleep or the real clock.
-Only report real problems visible in the diff; do not nitpick style. Diff may be truncated (marked). Write findings in Chinese, one line each with file and reason, under 400 characters total.
-The LAST line of your reply must be exactly ` + "`VERDICT: PASS` or `VERDICT: BLOCK`" + ` (BLOCK only for a concrete problem from items 1-4).
-
-`
-
-func clip(s string, n int) string {
-	if n < 0 {
-		n = 0
-	}
-	if len(s) <= n {
-		return s
-	}
-	return s[:n] + fmt.Sprintf("\n[... truncated, %d bytes total]\n", len(s))
-}
-
-// brief builds the advisor input for one branch: commit subjects, diffstat, the
-// non-test diff and then the test diff, within advisorBudget bytes.
-func (g *Gate) brief(ctx context.Context, b ship.Branch) string {
-	rng := b.MergeBase + ".." + b.Name
-	log, _ := g.git(ctx, "log", "--no-merges", "--format=- %s", rng)
-	stat, _ := g.git(ctx, "diff", "--stat=100", rng)
-	var sb strings.Builder
-	sb.WriteString(advisorPrompt)
-	sb.WriteString("## commits\n" + clip(log, 1500) + "\n## diffstat\n" + clip(stat, 1800) + "\n## non-test diff\n")
-	nt, _ := g.git(ctx, "diff", "-U2", rng, "--", ".", ":!*_test.go", ":!spec/decisions.yaml", ":!spec/tests.yaml", ":!*/testdata/*")
-	t, _ := g.git(ctx, "diff", "-U2", rng, "--", "*_test.go")
-	room := advisorBudget - sb.Len() - 60
-	ntMax := room * 7 / 10
-	if room-len(t) > ntMax {
-		ntMax = room - len(t)
-	}
-	if ntMax > room {
-		ntMax = room
-	}
-	sb.WriteString(clip(nt, ntMax))
-	sb.WriteString("\n## test diff\n")
-	if left := advisorBudget - sb.Len() - 80; left > 200 {
-		sb.WriteString(clip(t, left))
-	}
-	return sb.String()
-}
-
-// advise sends each branch to the advisor. BLOCK fails; an infrastructure
-// failure, a timeout or a reply without a verdict only warns.
-func (g *Gate) advise(ctx context.Context, in ship.GateInput) error {
-	if in.Skip["advisor"] {
-		g.say("advisor skipped (--skip advisor)")
-		return nil
-	}
-	if g.Advisor == nil {
-		g.say("WARN: no advisor configured; review skipped")
-		return nil
-	}
-	var blocked []string
-	for _, b := range in.Branches {
-		if b.NoAdvisor {
-			g.say("advisor skipped (%s, --no-advisor)", b.Name)
-			continue
-		}
-		cctx, cancel := context.WithTimeout(ctx, advisorTimeout) // real-clock: bounds one claude subprocess, which the fake clock cannot drive
-		res, err := g.Advisor.Oneshot(cctx, claude.OneshotSpec{Model: g.AdvisorModel, Prompt: g.brief(ctx, b)})
-		cancel()
-		if err != nil {
-			g.say("WARN: advisor failed for %s (%v); continuing without review", b.Name, err)
-			continue
-		}
-		switch verdict(res.Text) {
-		case "PASS":
-			g.say("== advisor %s: VERDICT: PASS ==", b.Name)
-		case "BLOCK":
-			blocked = append(blocked, b.Name+":\n"+strings.TrimSpace(res.Text))
-		default:
-			g.say("WARN: advisor gave no explicit verdict for %s; continuing", b.Name)
-		}
-	}
-	if len(blocked) > 0 {
-		return fmt.Errorf("advisor review blocked:\n%s", strings.Join(blocked, "\n"))
-	}
-	return nil
-}
-
-// verdict returns PASS or BLOCK from the last non-empty line, or "".
-func verdict(text string) string {
-	ls := strings.Split(strings.TrimSpace(text), "\n")
-	last := strings.Map(func(r rune) rune {
-		if r == ' ' || r == '*' || r == '`' || r == '\t' || r == '\r' {
-			return -1
-		}
-		return r
-	}, ls[len(ls)-1])
-	switch last {
-	case "VERDICT:PASS":
-		return "PASS"
-	case "VERDICT:BLOCK":
-		return "BLOCK"
-	}
-	return ""
 }
