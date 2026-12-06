@@ -1,12 +1,14 @@
 package check
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
 // sharedCacheEnv names the environment variable that carries the directory of
@@ -19,6 +21,12 @@ const sharedCacheEnv = "FOREMAN_TEST_CHECK_CACHE"
 // package, and on a two-core runner with -race the whole of its wall time).
 func TestMain(m *testing.M) {
 	launch.MaybeRunSession() // the test binary serves GOCACHEPROG for a world that has a warm cache
+	if os.Getenv("FM_TEST_BLOCK") == "1" {
+		// A stray daemon stand-in that lives until its stdin closes; not an
+		// Apple platform binary, so `ps -E` shows its environment.
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		os.Exit(0)
+	}
 	os.Exit(runWithSharedCache(m))
 }
 
@@ -53,6 +61,6 @@ func warmCache(root string) bool {
 	cmd := exec.Command(goBin, "test", "./...")
 	cmd.Dir = mod
 	cmd.Env = append(os.Environ(), "GOCACHE="+filepath.Join(root, "gocache"), "GOMODCACHE="+filepath.Join(root, "gomodcache"),
-		"GOFLAGS=-modcacherw", "GOTOOLCHAIN=local")
+		"GOFLAGS="+policy.DefaultGoFlags, "GOTOOLCHAIN=local")
 	return cmd.Run() == nil
 }

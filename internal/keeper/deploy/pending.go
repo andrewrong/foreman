@@ -15,6 +15,9 @@ type pending struct {
 	since, next time.Time
 	limit       time.Duration
 	why         string
+	// busySince is when the service first turned busy for this wait; it is
+	// persisted so a keeper re-exec does not restart the busy_max clock.
+	busySince time.Time
 }
 
 // pendingFile is <service dir>/run/pending.json: the wait outlives a keeper
@@ -27,13 +30,15 @@ type pendingFile struct {
 	// Manual is what the owner's own command is doing ("部署 abc12345",
 	// "重启 abc12345") while it waits in the keeper; empty for an automatic wait.
 	Manual string `json:"manual,omitempty"`
+	// BusySince is the start of the busy_check wait (D-213), zero when none.
+	BusySince time.Time `json:"busy_since,omitzero"`
 }
 
 func pendingPath(s *services.Service) string { return filepath.Join(s.Dir, "run", "pending.json") }
 
 func savePending(s *services.Service, p *pending) {
 	_ = os.MkdirAll(filepath.Dir(pendingPath(s)), 0o700)
-	raw, _ := json.Marshal(pendingFile{Since: p.since, Why: p.why, LimitSeconds: int64(p.limit / time.Second)})
+	raw, _ := json.Marshal(pendingFile{Since: p.since, Why: p.why, LimitSeconds: int64(p.limit / time.Second), BusySince: p.busySince})
 	_ = os.WriteFile(pendingPath(s), raw, 0o600)
 }
 
@@ -91,6 +96,6 @@ func (k *Keeper) loadPending(all []*services.Service) {
 		if limit <= 0 {
 			limit = RetryFor
 		}
-		k.pend[s.Name] = &pending{since: f.Since, next: k.Clock.Now(), limit: limit, why: f.Why}
+		k.pend[s.Name] = &pending{since: f.Since, next: k.Clock.Now(), limit: limit, why: f.Why, busySince: f.BusySince}
 	}
 }

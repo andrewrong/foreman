@@ -1,0 +1,85 @@
+package loop
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/app/e2e/kit"
+	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
+	"github.com/andrewrong/foreman/internal/spec/model"
+)
+
+const (
+	sampleReq    = "R-foreman-sandbox-903"
+	sampleReason = "A1 needs Add(2, 3) == 6; protected TestAdd asserts 5"
+)
+
+// handoffRig is a requirement in checking with every repair round spent, handed
+// off by one more failed check (the scrubbed sample of D-271), with the
+// real notification path on the fake Telegram. The hand-off has been applied;
+// the notice is recorded and not sent (D-290).
+func handoffRig(t *testing.T) *remindRig {
+	t.Helper()
+	_, a, clk, cfg := worldWith(t, NewScriptQueue(t), 0)
+	r := newRemindRigOn(t, a, clk, cfg)
+	ctx := context.Background()
+	req := model.Requirement{ID: sampleReq, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint,
+		SpecVersion: 1, Branch: "foreman/" + sampleReq, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS,
+		Spec: model.Spec{Title: "add Add", Goal: "Add adds two ints", Change: []string{"add.go"},
+			Outcome: []model.Acceptance{{ID: "A1", EARS: "When Add(2, 3) is called the system shall return 5",
+				Verify: model.VerifyTest, VerifyDetail: "go test ./...", SandboxOK: true}}}}
+	if err := state.InsertRequirement(ctx, a.Stores.Work, req); err != nil {
+		t.Fatal(err)
+	}
+	m := blueprint.New()
+	m.State, m.Branch, m.RepairRounds, m.SessionIDs = blueprint.Checking, req.Branch, blueprint.RepairCap, []string{sampleReq + "-s1"}
+	raw, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlExec(t, a, `UPDATE requirements SET bp = '`+string(raw)+`' WHERE id = '`+sampleReq+`'`)
+	if _, err := a.Sched.Drafts().Blueprint().Apply(ctx, sampleReq, blueprint.Event{Name: "check_fail", Detail: sampleReason}); err != nil {
+		t.Fatal(err)
+	}
+	Query(t, a, `SELECT id FROM asks WHERE req_id = '`+sampleReq+`' AND status = 'open'`, &r.askID)
+	r.pump = r.startNotify()
+	return r
+}
+
+// TestBlueprintHandoffIsRecordedNotPushed: a hand-off stays in the queue and as
+// an open ask for the development session, with the Chinese text naming the
+// failure and the repair rounds and never the machine's event name, and nothing
+// reaches Telegram, not at once and not as a reminder later (D-290, text of D-271).
+func TestBlueprintHandoffIsRecordedNotPushed(t *testing.T) {
+	t.Parallel()
+	r := handoffRig(t)
+	for _, d := range []time.Duration{5 * time.Second, 2 * time.Hour, 5 * time.Hour} {
+		if got := r.tick(d); len(got) != 0 {
+			t.Fatalf("hand-off reached Telegram: %+v", got)
+		}
+	}
+	var text string
+	var open int
+	Query(t, r.a, `SELECT message FROM notify_queue WHERE kind = 'handoff' AND req_id = '`+sampleReq+`' AND sent_at IS NULL AND failed_at IS NULL`, &text)
+	Query(t, r.a, `SELECT COUNT(*) FROM asks WHERE req_id = '`+sampleReq+`' AND status = 'open'`, &open)
+	if open != 1 {
+		t.Errorf("%d open asks, want the hand-off ask", open)
+	}
+	for _, want := range []string{sampleReq + " 已转人工接手", sampleReason, "foreman continue " + sampleReq, "修复 2/2 轮"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("recorded notice lacks %q:\n%s", want, text)
+		}
+	}
+	for _, bad := range []string{"check_fail", "规划", "测试计划"} {
+		if strings.Contains(text, bad) {
+			t.Errorf("recorded notice still shows %q:\n%s", bad, text)
+		}
+	}
+}
+
+var _ = kit.ReqID

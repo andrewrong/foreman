@@ -237,10 +237,12 @@ func (o *Ops) RefDelete(ctx context.Context, call Call, r Repo, branch string) e
 }
 
 // Protection is the OP-12 outcome (D-050): Available is false when GitHub
-// answers 403 or 404 ("protection: unavailable").
+// answers 403 or 404 ("protection: unavailable"). PlanUnavailable is set when
+// the 403 says the repository's plan has no branch protection at all (D-327).
 type Protection struct {
-	Available bool
-	Raw       []byte
+	Available       bool
+	PlanUnavailable bool
+	Raw             []byte
 }
 
 // BranchProtectionGet is OP-12.
@@ -255,6 +257,10 @@ func (o *Ops) BranchProtectionGet(ctx context.Context, call Call, r Repo, branch
 	})
 	var nf client.NotFound
 	var ua client.Unauthorized
+	var pu client.PlanUnavailable
+	if errors.As(err, &pu) {
+		return Protection{PlanUnavailable: true}, nil
+	}
 	if errors.As(err, &nf) || errors.As(err, &ua) || errors.Is(err, github.ErrBranchNotProtected) {
 		return Protection{}, nil
 	}

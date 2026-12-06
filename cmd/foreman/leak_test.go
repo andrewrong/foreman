@@ -50,6 +50,12 @@ func leakTable() map[string][]leakScenario {
 		"cancel": {
 			{name: "daemon not running", args: []string{"cancel", "R-demo-1"}, secret: shortSentinel, fileMode: 0o600},
 		},
+		"answer": {
+			{name: "daemon not running", args: []string{"answer", "Q-demo-1", "raise"}, secret: shortSentinel, fileMode: 0o600},
+		},
+		"asks": {
+			{name: "daemon not running", args: []string{"asks"}, secret: shortSentinel, fileMode: 0o600},
+		},
 		"req": {
 			{name: "daemon not running", args: []string{"req", "add", "demo", "a title"}, secret: shortSentinel, fileMode: 0o600},
 		},
@@ -82,6 +88,12 @@ func leakTable() map[string][]leakScenario {
 		},
 		"verify": {
 			{name: "not a repository", args: []string{"verify", "--dir", "/nonexistent"}, secret: shortSentinel, fileMode: 0o600},
+		},
+		"draft": {
+			{name: "missing file", args: []string{"draft", "check", "/nonexistent/draft.json"}, secret: shortSentinel, fileMode: 0o600},
+		},
+		"config": {
+			{name: "no home", args: []string{"config", "check"}, secret: shortSentinel, fileMode: 0o600},
 		},
 		"hook": {
 			{name: "unknown hook", args: []string{"hook", "nothing"}, secret: shortSentinel, fileMode: 0o600},

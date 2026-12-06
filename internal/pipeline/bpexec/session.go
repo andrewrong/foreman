@@ -33,14 +33,25 @@ type record struct {
 	Project string `json:"project"` // the transcript's project directory name under ~/.claude/projects
 }
 
-func (s *Sessions) recordPath(reqID, session string) string {
-	return filepath.Join(s.Dir, reqID, session+".json")
+// recordPath is the record of foreman session `session` as run by `model`. The
+// coder and the reviewer can share one foreman session id but run different
+// models; each keeps its own record, so one never continues (or overwrites) the
+// other's conversation (D-273). A record without a model in its name (written
+// before D-273) is never read: its model is unknown.
+func (s *Sessions) recordPath(reqID, session, model string) string {
+	tag := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' {
+			return r
+		}
+		return '_'
+	}, model)
+	return filepath.Join(s.Dir, reqID, session+"@"+tag+".json")
 }
 
 // Capture records the harness session the run in runDir ran as foreman session
 // `session`, and keeps its transcript. A run without a readable init event or
 // transcript records nothing, so the next run starts fresh.
-func (s *Sessions) Capture(runDir, reqID, session string) error {
+func (s *Sessions) Capture(runDir, reqID, session, model string) error {
 	if s == nil || session == "" {
 		return nil
 	}
@@ -64,11 +75,11 @@ func (s *Sessions) Capture(runDir, reqID, session string) error {
 		return err
 	}
 	raw, _ := json.Marshal(record{Harness: id, Project: filepath.Base(filepath.Dir(hits[0]))})
-	if err := os.WriteFile(s.recordPath(reqID, session), raw, 0o600); err != nil {
+	if err := os.WriteFile(s.recordPath(reqID, session, model), raw, 0o600); err != nil {
 		return err
 	}
-	// A transcript no session record points to is dropped: the author's and the
-	// coder's sessions each keep the one their next resume continues (D-247).
+	// A transcript no session record points to is dropped: each session
+	// keeps the one its next resume continues (D-247).
 	keep := map[string]bool{}
 	recs, _ := filepath.Glob(filepath.Join(dir, "*.json"))
 	for _, f := range recs {
@@ -107,9 +118,9 @@ func projectDir(workDir string) string {
 
 // Forget drops the record of a foreman session whose resume failed, so the
 // next run of it starts fresh.
-func (s *Sessions) Forget(reqID, session string) {
+func (s *Sessions) Forget(reqID, session, model string) {
 	if s != nil && session != "" {
-		_ = os.Remove(s.recordPath(reqID, session))
+		_ = os.Remove(s.recordPath(reqID, session, model))
 	}
 }
 
@@ -118,14 +129,18 @@ func (s *Sessions) Forget(reqID, session string) {
 // claude finds a transcript by the encoded working directory, so with a
 // workDir the transcript is placed under that one (the directory may have
 // changed since Capture); without, under the one it was captured in.
-// It reports whether a session was restored; a missing record or transcript is
-// not an error, the run starts fresh (and any stale resumeFile is removed).
-func (s *Sessions) Restore(runDir, reqID, session, workDir string) (bool, error) {
+// Only a run of the model the session ran with continues it: the prompt cache
+// is per model, so another model would rewrite the whole conversation into its
+// cache (D-273); records are kept per model (recordPath).
+// It reports whether a session was restored; a missing record (including one
+// of another model) or transcript is not an error, the run starts fresh (and
+// any stale resumeFile is removed).
+func (s *Sessions) Restore(runDir, reqID, session, workDir, model string) (bool, error) {
 	_ = os.Remove(filepath.Join(runDir, resumeFile))
 	if s == nil || session == "" {
 		return false, nil
 	}
-	raw, err := os.ReadFile(s.recordPath(reqID, session))
+	raw, err := os.ReadFile(s.recordPath(reqID, session, model))
 	if err != nil {
 		return false, nil
 	}

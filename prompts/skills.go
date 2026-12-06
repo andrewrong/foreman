@@ -32,12 +32,11 @@ func skillNames(role, reqKind string) []string {
 	switch role {
 	case "intake":
 		return []string{"grilling"}
-	case "author":
-		return []string{"codebase-design"}
 	case "coder":
 		if reqKind == "bug" {
-			return []string{"diagnosing-bugs"}
+			return []string{"tdd", "codebase-design", "diagnosing-bugs"}
 		}
+		return []string{"tdd", "codebase-design"}
 	case "reviewer":
 		return []string{"codebase-design", "code-review"}
 	}

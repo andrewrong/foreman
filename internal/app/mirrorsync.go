@@ -8,8 +8,8 @@ import (
 
 // tickMirrors is the idle refresh of the project mirrors (D-190): each
 // ordinary project whose mirror is due is fetched in the background, off the
-// loop. Rewarm is untouched: it still runs only after a tick that progressed,
-// so an idle daemon compiles nothing.
+// loop. A refresh that moved the head is picked up by the next tick's
+// rewarmIdle (D-315), which warms only a head not yet warmed or failed.
 func (a *App) tickMirrors(ctx context.Context, clk clock.Clock, logf func(string, ...any)) {
 	for _, p := range a.Projects {
 		if p != nil && p.Mirror != nil {

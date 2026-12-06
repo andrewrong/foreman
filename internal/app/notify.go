@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/notify/ask"
@@ -31,8 +30,8 @@ type notifyRun struct {
 // ownerTextChecker is the check for every outbound Telegram message: only
 // the owner reads them, so only secrets are stopped (D-132); paths and account
 // names stay visible.
-func ownerTextChecker(string) privguard.Checker {
-	return privguard.SecretsChecker{}
+func ownerTextChecker(_ string, own ...string) privguard.Checker {
+	return privguard.SecretsChecker{OwnSecrets: own}
 }
 
 // sendText is a plain-string notice (digest, resource alerts) made Checked on
@@ -82,7 +81,7 @@ func (a *App) SetupNotify(cfg Config) (*notifyRun, recover.Check, error) {
 		return nil, recover.Check{}, err
 	}
 	store := ask.Store{DB: a.Stores.Work, Clock: cfg.Clock}
-	check := ownerTextChecker(cfg.Home)
+	check := ownerTextChecker(cfg.Home, append(cfg.OwnSecrets(), tok.Reveal())...)
 	tg, err := telegram.New(telegram.Config{
 		Token: tok.Reveal(), ChatID: nc.ChatID, OffsetFile: TelegramOffsetFile(cfg.Home),
 		Answerer: ask.Answerer{Store: store, Deliver: a.ownerAnswer, Fallback: deploy.AskBook{Dir: deploy.AskBookDir(cfg.Home)}.Tap}, Logf: cfg.Logf,
@@ -93,13 +92,7 @@ func (a *App) SetupNotify(cfg Config) (*notifyRun, recover.Check, error) {
 		return nil, recover.Check{}, err
 	}
 	a.Sched.Drafts().EnableReplies(intakeReplier{tg: tg, check: check})
-	remind := func() time.Duration { // read on every tick: the interval is hot-reloadable (D-265)
-		if cfg.NotifyLive != nil {
-			return cfg.NotifyLive().AskRemindEvery.D()
-		}
-		return nc.AskRemindEvery.D()
-	}
-	pump := &ask.Pump{Store: store, Out: tg, Check: check, Quiet: quiet, Clock: cfg.Clock, Logf: cfg.Logf, RemindEvery: remind}
+	pump := &ask.Pump{Store: store, Out: tg, Check: check, Quiet: quiet, Clock: cfg.Clock, Logf: cfg.Logf}
 	detail := fmt.Sprintf("on: chat %d", nc.ChatID)
 	if nc.QuietStart != "" {
 		detail += fmt.Sprintf(", quiet %s-%s", nc.QuietStart, nc.QuietEnd)

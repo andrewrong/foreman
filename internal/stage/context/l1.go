@@ -37,6 +37,9 @@ type L1Request struct {
 	// MarkRerun records the rerun for Head before the rerun is requested, so a
 	// crash in between cannot lead to a second rerun (at most one per head).
 	MarkRerun func(ctx context.Context, head string) error
+	// CIJobs are the CI jobs the requirement's verify=ci acceptance items name
+	// (D-296): after every check passed, each must have concluded success on Head.
+	CIJobs []string
 	// DeadlinePassed: only then does a pending L1 become an event (S38, S48).
 	DeadlinePassed bool
 }
@@ -68,6 +71,11 @@ func ReadL1(ctx context.Context, env L1Env, r L1Request) (L1Result, error) {
 	runs = r.Runs
 	switch Verdict(r.Checks, runs) {
 	case "pass":
+		if missing := unprovenJobs(r.Checks, r.CIJobs); len(missing) > 0 {
+			return L1Result{State: L1Fail, Event: &model.Event{Name: model.EventL1Fail, Head: r.Head, PR: r.PR, FailingTests: missing, FailedChecks: missing,
+				LogTail: "L1 passed, but the CI job(s) named by verify=ci acceptance items did not conclude success on this head: " + strings.Join(missing, ", ") +
+					" (the job did not run, was skipped, or is named differently); the acceptance item is not proven", CI: ciTiming(runs)}}, nil
+		}
 		return L1Result{State: L1Pass, Event: &model.Event{Name: model.EventL1Pass, Head: r.Head, PR: r.PR, CI: ciTiming(runs)}}, nil
 	case "fail":
 		return readFailure(ctx, env, r)
@@ -76,6 +84,21 @@ func ReadL1(ctx context.Context, env L1Env, r L1Request) (L1Result, error) {
 			errors.New("l1: a workflow run needs approval in GitHub (action_required)"))
 	}
 	return L1Result{State: L1Pending, Event: pendingEvent(r)}, nil
+}
+
+// unprovenJobs are the named CI jobs with no successful check run on the head
+// (D-296). A matrix job "name (args)" counts as the job "name".
+func unprovenJobs(checks []ops.CheckRun, jobs []string) []string {
+	var out []string
+	for _, j := range jobs {
+		ok := slices.ContainsFunc(checks, func(c ops.CheckRun) bool {
+			return (c.Name == j || strings.HasPrefix(c.Name, j+" (")) && c.Status == "completed" && c.Conclusion == "success"
+		})
+		if !ok && !slices.Contains(out, j) {
+			out = append(out, j)
+		}
+	}
+	return out
 }
 
 // pendingEvent follows ACR-24: a run in progress extends the deadline
@@ -128,18 +151,19 @@ func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) 
 		}
 		// GitHub will not rerun (too old, already running, run gone): the failure stands.
 	}
-	names := failedChecks(r.Checks)
+	names, files, labels := failedChecksIn(r.Checks, runs)
 	if len(names) == 0 { // a workflow that failed without any job
 		names = failedRunNames(runs)
+		files, labels = make([]string, len(names)), names
 	}
 	if len(tests) == 0 {
-		tests = names
+		tests = labels
 	}
-	tail := "L1 check runs failed: " + strings.Join(names, ", ")
-	if t := logTail(failed, logs); t != "" {
+	tail := "L1 check runs failed: " + strings.Join(labels, ", ")
+	if t := logTail(labelled(failed, runs), logs); t != "" {
 		tail = t // redacted job log lines, headed by the job names
 	}
-	return L1Result{State: L1Fail, Event: &model.Event{Name: model.EventL1Fail, Head: r.Head, PR: r.PR, FailingTests: tests, FailedChecks: names,
+	return L1Result{State: L1Fail, Event: &model.Event{Name: model.EventL1Fail, Head: r.Head, PR: r.PR, FailingTests: tests, FailedChecks: names, FailedWorkflows: files,
 		LogTail: tail, CI: ciTiming(runs)}}, nil
 }
 

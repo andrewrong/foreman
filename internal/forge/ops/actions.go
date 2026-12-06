@@ -3,6 +3,8 @@ package ops
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"net/http"
 	"net/url"
 	"time"
 
@@ -22,6 +24,10 @@ type CheckRun struct {
 	// SuiteID is the check suite the check run belongs to; for an Actions
 	// workflow attempt it equals Run.CheckSuiteID. 0 when unknown.
 	SuiteID int64 `json:"suite_id,omitempty"`
+	// CompletedAt is when GitHub finished the check run; zero while it runs.
+	// A conclusion together with CompletedAt means the run finished even when
+	// Status still says otherwise (D-308).
+	CompletedAt time.Time `json:"completed_at,omitzero"`
 }
 
 // Run is one workflow run (OP-08).
@@ -35,8 +41,11 @@ type Run struct {
 	HeadSHA    string `json:"head_sha"`
 	// WorkflowID and CheckSuiteID tie the run to its workflow and to the check
 	// suite that holds its jobs' check runs. 0 when unknown.
-	WorkflowID   int64 `json:"workflow_id,omitempty"`
-	CheckSuiteID int64 `json:"check_suite_id,omitempty"`
+	// Path is the workflow file of the run (".github/workflows/ci.yml",
+	// possibly with an "@ref" suffix); "" when unknown (D-319).
+	Path         string `json:"path,omitempty"`
+	WorkflowID   int64  `json:"workflow_id,omitempty"`
+	CheckSuiteID int64  `json:"check_suite_id,omitempty"`
 	// RunNumber orders runs of one workflow; RunAttempt counts reruns of one
 	// run (D-267). 0 when unknown.
 	RunNumber  int `json:"run_number,omitempty"`
@@ -55,8 +64,60 @@ type RunsFilter struct {
 	Limit                          int
 }
 
-// ChecksForRef is OP-07 (conditional GET).
+// ChecksForRef is OP-07 (conditional GET). A fine-grained PAT has no Checks
+// permission, so on a private repository check-runs answers 403: the checks are
+// then read from the Actions jobs of the runs of that sha (D-317), which carry
+// the same names, ids and conclusions, and the repository is remembered.
 func (o *Ops) ChecksForRef(ctx context.Context, call Call, r Repo, ref string) ([]CheckRun, error) {
+	if _, ok := o.noChecks.Load(r.String()); ok {
+		return o.checksFromJobs(ctx, call, r, ref)
+	}
+	out, err := o.checkRuns(ctx, call, r, ref)
+	var ua client.Unauthorized
+	if errors.As(err, &ua) && ua.Status == http.StatusForbidden {
+		slog.Warn("forge: check-runs refused, reading Actions jobs instead", "repo", r.String(), "error", err)
+		o.noChecks.Store(r.String(), true)
+		return o.checksFromJobs(ctx, call, r, ref)
+	}
+	return out, err
+}
+
+// checksFromJobs lists the workflow runs of ref and turns their jobs into
+// check runs; an Actions job is a check run of the same name and id.
+func (o *Ops) checksFromJobs(ctx context.Context, call Call, r Repo, ref string) ([]CheckRun, error) {
+	runs, err := o.RunsList(ctx, call, r, RunsFilter{HeadSHA: ref, PerPage: 100})
+	if err != nil {
+		return nil, err
+	}
+	var out []CheckRun
+	for _, run := range runs {
+		for page := 1; page > 0; {
+			next := 0
+			err := o.do(ctx, call, opChecksForRef(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
+				res, resp, err := gh.Actions.ListWorkflowJobs(ctx, r.Owner, r.Name, run.ID, &github.ListWorkflowJobsOptions{
+					ListOptions: github.ListOptions{PerPage: 100, Page: page},
+				})
+				if res != nil {
+					for _, j := range res.Jobs {
+						o.noteConclusion("check run", j.GetConclusion())
+						out = append(out, CheckRun{ID: j.GetID(), Name: j.GetName(), Status: j.GetStatus(), Conclusion: j.GetConclusion(), HeadSHA: j.GetHeadSHA(), SuiteID: run.CheckSuiteID, CompletedAt: j.GetCompletedAt().Time})
+					}
+				}
+				if resp != nil {
+					next = resp.NextPage
+				}
+				return resp, err
+			})
+			if err != nil {
+				return out, err
+			}
+			page = next
+		}
+	}
+	return out, nil
+}
+
+func (o *Ops) checkRuns(ctx context.Context, call Call, r Repo, ref string) ([]CheckRun, error) {
 	var out []CheckRun
 	for page := 1; page > 0; { // a commit with more than 100 checks must not hide a failure on page 2
 		next := 0
@@ -67,7 +128,7 @@ func (o *Ops) ChecksForRef(ctx context.Context, call Call, r Repo, ref string) (
 			if res != nil {
 				for _, c := range res.CheckRuns {
 					o.noteConclusion("check run", c.GetConclusion())
-					out = append(out, CheckRun{ID: c.GetID(), Name: c.GetName(), Status: c.GetStatus(), Conclusion: c.GetConclusion(), HeadSHA: c.GetHeadSHA(), SuiteID: c.GetCheckSuite().GetID()})
+					out = append(out, CheckRun{ID: c.GetID(), Name: c.GetName(), Status: c.GetStatus(), Conclusion: c.GetConclusion(), HeadSHA: c.GetHeadSHA(), SuiteID: c.GetCheckSuite().GetID(), CompletedAt: c.GetCompletedAt().Time})
 				}
 			}
 			if resp != nil {
@@ -99,7 +160,7 @@ func (o *Ops) RunsList(ctx context.Context, call Call, r Repo, f RunsFilter) ([]
 					o.noteConclusion("workflow run", w.GetConclusion())
 					out = append(out, Run{ID: w.GetID(), Name: w.GetName(), Status: w.GetStatus(), Conclusion: w.GetConclusion(),
 						Event: w.GetEvent(), HeadBranch: w.GetHeadBranch(), HeadSHA: w.GetHeadSHA(),
-						WorkflowID: w.GetWorkflowID(), CheckSuiteID: w.GetCheckSuiteID(),
+						WorkflowID: w.GetWorkflowID(), CheckSuiteID: w.GetCheckSuiteID(), Path: w.GetPath(),
 						RunNumber: w.GetRunNumber(), RunAttempt: w.GetRunAttempt(),
 						CreatedAt: w.GetCreatedAt().Time, RunStartedAt: w.GetRunStartedAt().Time, UpdatedAt: w.GetUpdatedAt().Time})
 				}

@@ -6,9 +6,11 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/spec/validate"
 
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
@@ -126,6 +128,11 @@ func (w Workspace) Packet(ctx context.Context, d sched.DiffSpec) sched.ReviewPac
 	for _, o := range p.Omitted {
 		out.Omitted = append(out.Omitted, sched.OmittedFile(o))
 	}
+	if len(d.Items) > 0 { // D-294: the items no covers test of the whole history names
+		if mb, err := w.Integ.MergeBase(ctx, head); err == nil {
+			out.Uncovered, _ = stagecheck.UncoveredItems(ctx, w.Integ, mb, head, d.Items)
+		}
+	}
 	return out
 }
 
@@ -145,7 +152,7 @@ func (w Workspace) Diff(ctx context.Context, d sched.DiffSpec) string {
 // briefInput converts the scheduler's Brief to the input of context.md.
 func briefInput(b sched.Brief) ctxmd.Input {
 	in := ctxmd.Input{Role: b.Role, Constitution: b.Constitution, Goal: b.Goal, Boundaries: b.Boundaries,
-		Change: b.Change, StepID: b.StepID, StepGoal: b.StepGoal, Diff: b.Diff, Stat: b.Stat, Truncated: b.Truncated, Range: b.Range, Checks: b.Checks, Guidance: b.Guidance, Hint: b.Hint}
+		Change: b.Change, StepID: b.StepID, StepGoal: b.StepGoal, Diff: b.Diff, Stat: b.Stat, Truncated: b.Truncated, Range: b.Range, Uncovered: b.Uncovered, RedGreenWarning: b.RedGreenWarning, Checks: b.Checks, Guidance: b.Guidance, Hint: b.Hint}
 	for _, o := range b.Omitted {
 		in.Omitted = append(in.Omitted, ctxmd.Omitted(o))
 	}
@@ -164,12 +171,8 @@ func briefInput(b sched.Brief) ctxmd.Input {
 	for _, a := range b.Attempts {
 		in.Attempts = append(in.Attempts, ctxmd.Attempt(a))
 	}
-	for _, it := range b.TestPlan {
-		pi := ctxmd.PlanItem{Item: it.Item}
-		for _, t := range it.Tests {
-			pi.Tests = append(pi.Tests, ctxmd.PlanTest(t))
-		}
-		in.TestPlan = append(in.TestPlan, pi)
+	if b.Handoff != nil {
+		in.Handoff = &ctxmd.Handoff{Kind: b.Handoff.Kind, Round: b.Handoff.Round, Stat: b.Handoff.Stat, Range: b.Handoff.Range}
 	}
 	if b.LastFailure != nil {
 		in.LastFailure = &ctxmd.Failure{FailingTests: b.LastFailure.FailingTests, LogTail: modernConflictTail(b.LastFailure.LogTail), Repeats: b.LastFailure.Repeats}
@@ -365,6 +368,8 @@ type Check struct {
 	Ident        wsgit.Identity                   // identity of the session repo a merge-back refreshes (S41f)
 	TermsPath    string                           // the owner's terms list, for the privacy scan (D-131 1)
 	ProjectTerms string                           // the project's own list, added to termsPath (D-127 2)
+	OwnSecrets   []string                         // values foreman holds; a diff that adds one is refused (D-287)
+	Warn         func(string)                     // receives advisory privacy findings (D-287)
 }
 
 func (c Check) Env() stagecheck.Env {
@@ -381,26 +386,13 @@ func (c Check) Run(ctx context.Context, job sched.CheckJob) (model.Event, error)
 }
 
 func (c Check) runEnv() stagecheck.Env {
-	return stagecheck.Env{Integ: c.Integ, Mirror: c.Mirror, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock, Gate: privguard.PushGate{TermsPath: c.TermsPath, ProjectTermsPath: c.ProjectTerms}, Routing: c.Routing}
-}
-
-// PlanFinish is the author stage's finish (D-247): a result that is well formed
-// goes through the program's gate (only test files, red for the right reason);
-// the gate's verdict is the stage's event.
-func (c Check) PlanFinish(ctx context.Context, _ ctxmd.Env, job sched.SessionJob, _ ctxmd.Request, res ctxmd.Result) (model.Event, error) {
-	ev := stagecode.EventOf(res)
-	if ev.Name != model.EventRunOK {
-		return ev, nil
-	}
-	return stagecheck.PlanGate(ctx, c.runEnv(), stagecheck.PlanRequest{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo,
-		SessionBranch: job.SessionBranch, RunDir: job.RunDir, Acceptance: accItems(job.Executable),
-		Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override})
+	return stagecheck.Env{Integ: c.Integ, Mirror: c.Mirror, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock, Gate: privguard.PushGate{TermsPath: c.TermsPath, ProjectTermsPath: c.ProjectTerms, OwnSecrets: c.OwnSecrets, Warn: c.Warn}, Routing: c.Routing}
 }
 
 func (c Check) l0Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {
 	return stagecheck.Run(ctx, c.runEnv(),
 		stagecheck.Request{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo, SessionBranch: job.SessionBranch,
-			RunDir: job.RunDir, Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override, Acceptance: accItems(job.Acceptance), TestsFrom: job.TestsFrom})
+			RunDir: job.RunDir, Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override, Acceptance: accItems(job.Acceptance), CIItems: ciItems(job.CIItems), RedGreen: job.RedGreen})
 }
 
 // accItems is the executable acceptance of a check job as the check stage's items (D-238).
@@ -408,6 +400,15 @@ func accItems(in []sched.AccCmd) []stagecheck.AcceptanceItem {
 	out := make([]stagecheck.AcceptanceItem, len(in))
 	for i, a := range in {
 		out[i] = stagecheck.AcceptanceItem{ID: a.ID, Command: a.Command}
+	}
+	return out
+}
+
+// ciItems is the verify=ci items of a check job as the check stage's items (D-296).
+func ciItems(in []sched.CIItem) []stagecheck.CIItem {
+	out := make([]stagecheck.CIItem, len(in))
+	for i, c := range in {
+		out[i] = stagecheck.CIItem{ID: c.ID, Jobs: c.Jobs}
 	}
 	return out
 }
@@ -445,15 +446,43 @@ func (i Integrate) Run(ctx context.Context, job sched.IntegrateJob) (sched.Integ
 		pr := i.Live(i.Project)
 		i.BodyAppend, i.BodyMustMatch, i.BodyCheck, i.MigrationDirs, i.BodyDerive = pr.BodyAppend, pr.BodyMustMatch, pr.BodyCheck, pr.MigrationDirs, pr.BodyDerive
 	}
+	body := i.withCoverage(ctx, job)
 	res, err := stageintegrate.Run(ctx, stageintegrate.Env{Integ: i.Integ, Ops: i.Ops, Repo: i.Repo, Check: i.Check, Mirror: i.Mirror, BodyCheck: i.RunBodyCheck, Derived: i.Derived, Log: i.Log},
-		stageintegrate.Request{ReqID: job.ReqID, Title: job.Title, Body: job.Body, BodyAppend: i.BodyAppend, BodyMustMatch: i.BodyMustMatch, BodyCheck: i.BodyCheck, BodyDerive: i.BodyDerive, MigrationDirs: i.MigrationDirs, PR: job.PR, Priority: job.Call.Priority,
+		stageintegrate.Request{ReqID: job.ReqID, Title: job.Title, Body: body, BodyAppend: i.BodyAppend, BodyMustMatch: i.BodyMustMatch, BodyCheck: i.BodyCheck, BodyDerive: i.BodyDerive, MigrationDirs: i.MigrationDirs, PR: job.PR, Priority: job.Call.Priority,
 			Caller: job.Call.Caller, DeadlinePassed: job.DeadlinePassed, Reruns: job.Reruns, MarkRerun: job.MarkRerun,
-			PushedHead: job.PushedHead, PollDue: job.PollDue, SessionRepo: job.SessionRepo})
+			PushedHead: job.PushedHead, PollDue: job.PollDue, SessionRepo: job.SessionRepo, CIJobs: job.CIJobs})
 	i.logTiming(job.ReqID, res)
 	if i.CIObs != nil && res.Event != nil {
 		i.CIObs(ctx, job.ReqID, *res.Event)
 	}
 	return sched.IntegrateResult{PR: res.PR, Head: res.Head, Event: res.Event, Pushed: res.Pushed, Polled: res.Polled}, err
+}
+
+// withCoverage is the job's body with the red-green table appended (D-282): one row per
+// acceptance item with its tests, the commit that made them red and the final verdict,
+// read from the requirement branch's history. A branch whose history cannot be read
+// sends the body without the table; the gate already judged the history.
+func (i Integrate) withCoverage(ctx context.Context, job sched.IntegrateJob) string {
+	if len(job.Coverage) == 0 || i.Integ == nil {
+		return job.Body
+	}
+	head, err := i.Integ.BranchSHA(ctx, job.ReqID)
+	if err != nil {
+		return job.Body
+	}
+	base, err := i.Integ.MergeBase(ctx, head)
+	if err != nil {
+		return job.Body
+	}
+	items := make([]stagecheck.CoverItem, len(job.Coverage))
+	for n, a := range job.Coverage {
+		items[n] = stagecheck.CoverItem{ID: a.ID, Text: a.Text}
+	}
+	table, err := stagecheck.CoverageTable(ctx, i.Integ, base, head, items)
+	if err != nil {
+		return job.Body
+	}
+	return strings.TrimRight(job.Body, "\n") + "\n\n## 验收条目与测试\n\n" + table
 }
 
 // Merge is sched.MergeStage over stage/merge.
@@ -474,7 +503,7 @@ func (m Merge) Run(ctx context.Context, job sched.MergeJob) (sched.MergeResult, 
 	res, err := stagemerge.Run(ctx, stagemerge.Env{Ops: m.Ops, Repo: m.Repo, Integ: m.Integ, Mirror: m.Mirror, Guardrails: m.Guardrails, CoAuthor: m.CoAuthor, Check: m.Check},
 		stagemerge.Request{ReqID: job.ReqID, PR: job.PR, Head: job.Head, Priority: job.Call.Priority, Caller: job.Call.Caller,
 			LastReviewed: job.LastReviewed, GuardrailApproved: job.GuardrailApproved, Reruns: job.Reruns,
-			MarkRerun: job.MarkRerun, DeadlinePassed: job.DeadlinePassed})
+			MarkRerun: job.MarkRerun, DeadlinePassed: job.DeadlinePassed, CIJobs: job.CIJobs})
 	if err == nil && m.Home != "" && res.Event != nil && res.Event.Name == model.EventMerged {
 		res.Warnings = append(res.Warnings, m.queueDeploy(ctx, job.Head)...)
 	}
@@ -499,13 +528,16 @@ func (m Merge) queueDeploy(ctx context.Context, head string) (warnings []string)
 // IntakeStage is sched.SessionStage of the intake: the session machinery of
 // Session, but the context is the intake's and the output is draft.json and
 // reply.md, judged by role/intake.
-type IntakeStage struct{ Session }
+type IntakeStage struct {
+	Session
+	Env validate.LocalEnv // what the project's L0 provides (D-296)
+}
 
 // NewIntake derives the intake stage from the role base stage.
-func NewIntake(base Session) IntakeStage {
+func NewIntake(base Session, env validate.LocalEnv) IntakeStage {
 	base.Prompt = ctxmd.IntakePrompt()
 	base.ContextOf = func(job sched.SessionJob) string { return ctxmd.RenderIntake(*job.Intake) }
-	return IntakeStage{base}
+	return IntakeStage{base, env}
 }
 
 func (i IntakeStage) Collect(_ context.Context, job sched.SessionJob, exited sched.Proc, timedOut bool) (model.Event, error) {
@@ -516,5 +548,5 @@ func (i IntakeStage) Collect(_ context.Context, job sched.SessionJob, exited sch
 	exit, timedOut := exitOf(exited, timedOut)
 	raw, ev := env.CollectRaw(i.request(job), exit, timedOut, intake.DraftFile)
 	reply, _ := os.ReadFile(filepath.Join(job.RunDir, intake.ReplyFile)) // nil when the session wrote none
-	return intake.Finish(raw, reply, ev, job.Intake.ReqID), nil
+	return intake.Finish(raw, reply, ev, job.Intake.ReqID, i.Env), nil
 }

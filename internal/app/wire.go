@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/andrewrong/foreman/internal/app/stages"
 	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/spec/validate"
 	"io"
 	"os"
 	"path/filepath"
@@ -57,11 +58,14 @@ type ProjectConfig struct {
 	Profile                 map[string]model.ProfileOverride // D-135
 	PRBodyMustMatch         []string
 	LocalBind               bool          // access.local_bind (D-103)
+	SysvIPC                 bool          // access.sysv_ipc (D-313)
+	RectifyUntil            string        // admission.rectify_until (D-323)
 	L0MaxProcs              int           // l0_budget.gomaxprocs (CF-12)
 	L0Timeout               time.Duration // l0_budget.timeout (CF-12, D-195)
 	PRBodyAppend            string
 	PRBodyCheck             []string
-	CoderContextFiles       []string // coder.context_files (D-224)
+	Guardrails              []model.Guardrail // H6 list of this project (D-063, D-311)
+	CoderContextFiles       []string          // coder.context_files (D-224)
 }
 
 // Project is the wired side of one project: its mirror, integration
@@ -74,9 +78,12 @@ type Project struct {
 	Integ     *integrate.Dir
 	CacheDir  string // FOREMAN_HOME/cache/<project>, the warm cache master
 	// warmFailed is the head whose warm-up failed; retried once the head moves (atomic: health reads it).
-	warmFailed atomic.Value                     // string
-	checkEnv   stagecheck.Env                   // the L0 sandbox, for the OB-13 base runs
-	override   map[string]model.ProfileOverride // [profile.<lang>] of the project (D-135)
+	warmFailed   atomic.Value                                               // string
+	warmFn       func(context.Context, Config, string) recover.Check        // test seam: replaces warm
+	checkEnv     stagecheck.Env                                             // the L0 sandbox, for the OB-13 base runs
+	override     map[string]model.ProfileOverride                           // [profile.<lang>] of the project (D-135)
+	rectifyUntil string                                                     // admission.rectify_until (D-323)
+	try          func(context.Context, []string) (stagecheck.Health, error) // `foreman l0 try` (D-324); nil only in tests
 	// health is the D-104 health state; nil only in tests.
 	health *failure.Health
 }
@@ -85,7 +92,7 @@ type Project struct {
 // fields.
 func (c Config) projectConfigs() []ProjectConfig {
 	first := ProjectConfig{Name: c.Project, Remote: c.Remote, Repo: c.Repo, RepoPath: c.RepoPath, DefaultBranch: c.DefaultBranch, TargetBranch: c.TargetBranch, Share: c.Share,
-		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, CoderContextFiles: c.CoderContextFiles, LocalBind: c.LocalBind, L0MaxProcs: c.L0MaxProcs, L0Timeout: c.L0Timeout}
+		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, CoderContextFiles: c.CoderContextFiles, Guardrails: c.Guardrails, LocalBind: c.LocalBind, SysvIPC: c.SysvIPC, RectifyUntil: c.RectifyUntil, L0MaxProcs: c.L0MaxProcs, L0Timeout: c.L0Timeout}
 	return append([]ProjectConfig{first}, c.More...)
 }
 
@@ -109,10 +116,12 @@ func (c Config) forProject(pc ProjectConfig) Config {
 	}
 	c.Project, c.Remote, c.Repo, c.RepoPath, c.DefaultBranch = pc.Name, pc.Remote, pc.Repo, pc.RepoPath, pc.DefaultBranch
 	c.TargetBranch, c.Share = pc.TargetBranch, pc.Share
-	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.PRBodyCheck, c.LocalBind = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.PRBodyCheck, pc.LocalBind
+	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.PRBodyCheck, c.LocalBind, c.SysvIPC = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.PRBodyCheck, pc.LocalBind, pc.SysvIPC
 	c.Profile = pc.Profile
+	c.RectifyUntil = pc.RectifyUntil
 	c.L0MaxProcs, c.L0Timeout = pc.L0MaxProcs, pc.L0Timeout
 	c.CoderContextFiles = pc.CoderContextFiles
+	c.Guardrails = pc.Guardrails
 	return c
 }
 
@@ -125,8 +134,24 @@ type shared struct {
 	session    wsgit.Identity
 }
 
+// projectMirror is the mirror of the served project of that name, nil when
+// there is none; an empty name is the only project of a single-project run
+// (as the scheduler resolves an id without a project).
+func (a *App) projectMirror(project string) *session.Mirror {
+	if project == "" && len(a.Projects) == 1 {
+		return a.Projects[0].Mirror
+	}
+	for _, p := range a.Projects {
+		if p.ProjectID == project {
+			return p.Mirror
+		}
+	}
+	return nil
+}
+
 func (a *App) wire(ctx context.Context, cfg Config) error {
 	a.Onboard = &recover.Onboarding{DB: a.Stores.Global, Clock: cfg.Clock}
+	a.wireRectify(cfg.Clock, cfg.Logf)
 	a.buildCIKit(cfg)
 	a.Meters = meter.NewStore()
 	mc := meter.DefaultConfig()
@@ -151,7 +176,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	}
 	a.Engine = state.NewEngine(cfg.Clock, state.Config{Models: cfg.Models, RetryUpgrade: cfg.RetryUpgrade, Harness: cfg.Harness, RunsDir: filepath.Join(cfg.Home, "runs"), Deadlines: stateDeadlines(cfg.Deadlines), DefaultFlow: cfg.Pipeline.Flow()})
 	a.Engine.SetLog(cfg.Log)
-	if sh.launcher, err = (launch.Launcher{SrtPath: cfg.SrtPath, NodeDir: cfg.NodeDir, PassThrough: cfg.SrtPath == ""}).Resolve(); err != nil {
+	if sh.launcher, err = (launch.Launcher{SrtPath: cfg.SrtPath, SrtSysvPath: cfg.SrtSysvPath, NodeDir: cfg.NodeDir, PassThrough: cfg.SrtPath == ""}).Resolve(); err != nil {
 		return err
 	}
 	if cfg.Harness != "scripted" && cfg.Harness != "claude" {
@@ -187,11 +212,17 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	}
 	var projects []sched.Project
 	for _, pc := range cfg.projectConfigs() {
+		noter := a.noterIn
 		p, sp, err := a.wireProject(ctx, cfg.forProject(pc), sh)
 		if err != nil {
-			return fmt.Errorf("project %s: %w", pc.Name, err)
+			a.noterIn = noter                // a skipped project lends nothing to the run-note session
+			a.skipProject(cfg, pc.Name, err) // D-306
+			continue
 		}
 		a.Projects, projects = append(a.Projects, p), append(projects, sp)
+	}
+	if len(a.Projects) == 0 {
+		return noProjectError(a)
 	}
 	a.Project = a.Projects[0]
 	a.SetRunNoter(a.newHarnessNoter(cfg, sh, *a.noterIn)) // D-206
@@ -199,12 +230,13 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 		DB: a.Stores.Work, Engine: a.Engine, Clock: cfg.Clock, Gate: a.Gate, Meters: a.Meters,
 		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: stages.LaunchProcs{}, Halted: a.holdSessions(cfg), Scarce: func() bool { return a.quota != nil && a.quota.Scarce() }, QueuedAlert: cfg.Deadlines.QueuedAlert.D(), Watch: a.runWatch(cfg),
 		Usage: a.History, IntakeModel: intakeModel(cfg), Constitution: cfg.Constitution, OnTransition: cfg.OnTransition, Logf: cfg.Logf, Log: cfg.Log,
-		Spawn: cfg.SpawnCheck, Models: cfg.Models, BranchHead: stages.BranchHead(a.Stores.Work, a.Git),
+		Spawn: cfg.SpawnCheck, Models: cfg.Models, BranchHead: stages.BranchHead(a.Stores.Work, a.Git), RemoteHead: stages.RemoteHead(a.Stores.Work, a.projectMirror),
+		Accepting: a.accepting,
 	})
 	if err != nil {
 		return err
 	}
-	a.Sched.SetBlueprint((&bpexec.Exec{DB: a.Stores.Work, Clock: cfg.Clock, Life: a.Sched.Drafts().Blueprint(), Host: a.Sched.BlueprintHost(), Harness: cfg.Harness, MaxTurns: stages.CoderTurns(cfg.SessionMaxTurns), Sessions: bpexec.NewSessions(filepath.Join(cfg.Home, "bp-sessions", cfg.Project), cfg.Pipeline.Resume())}).Tick)
+	a.Sched.SetBlueprint((&bpexec.Exec{DB: a.Stores.Work, Clock: cfg.Clock, Life: a.Sched.Drafts().Blueprint(), Host: a.Sched.BlueprintHost(), Harness: cfg.Harness, MaxTurns: stages.CoderTurns(cfg.SessionMaxTurns), Log: cfg.Log, Sessions: bpexec.NewSessions(filepath.Join(cfg.Home, "bp-sessions", cfg.Project), cfg.Pipeline.Resume())}).Tick)
 	if err := a.wireTracked(ctx, cfg); err != nil {
 		return err
 	}
@@ -221,7 +253,8 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	if _, serr := os.Stat(mirrorDir); serr == nil {
 		p.Mirror, err = openMirror(ctx, a.Git, mirrorDir, cfg.Remote)
 	} else {
-		p.Mirror, err = session.CloneMirror(ctx, a.Git, mirrorDir, cfg.Remote)
+		// The first clone of a private repo needs the credential fetches use.
+		p.Mirror, err = session.CloneMirrorWithToken(ctx, a.Git, mirrorDir, cfg.Remote, cfg.GitHubToken)
 	}
 	if err != nil {
 		return nil, sched.Project{}, err
@@ -240,7 +273,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		return nil, sched.Project{}, err
 	}
 	// Every push is scanned first (D-126 1); without a guard Push sends nothing.
-	p.Integ.UsePushGuard(privguard.PushGate{TermsPath: TermsPath(cfg.Home), ProjectTermsPath: ProjectTermsPath(cfg.Home, cfg.Project)}.Check)
+	p.Integ.UsePushGuard(privguard.PushGate{TermsPath: TermsPath(cfg.Home), ProjectTermsPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg)}.Check)
 	if cfg.GitHubToken != "" {
 		// Only foremand pushes (C-08); the token reaches git through the
 		// environment of the push process alone.
@@ -270,6 +303,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	merger := stages.ReviewMerger{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session}
 	rules := a.rulesFor(cfg, p)
 	p.override = cfg.Profile
+	p.rectifyUntil = cfg.RectifyUntil
 	onLaunch := a.lifecycleOf(cfg.Clock).Launched
 	roleStage := stages.Session{Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: sessionIn, NewAdapter: sh.newAdapter,
 		RunExtra: sh.runExtra, OnLaunch: onLaunch, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules}
@@ -288,12 +322,13 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 			Integ: p.Integ, RunExtra: sh.runExtra, OnLaunch: onLaunch, Finish: finish, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules, ContextFiles: cfg.CoderContextFiles,
 			L0: &stagecheck.ScriptRequest{Commands: cfg.L0, FullOn: cfg.L0FullOn, Profiles: cfg.Profiles, Override: cfg.Profile, Privacy: true}}
 	}
-	check := stages.Check{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,
+	check := stages.Check{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,
 		L0: cfg.L0, L0FullOn: cfg.L0FullOn, L0Timeout: cfg.L0Timeout, Clock: cfg.Clock, Profiles: cfg.Profiles, Override: cfg.Profile}
 	p.checkEnv = check.Env()
-	p.health = &failure.Health{DB: a.Stores.Global, Clock: cfg.Clock, Project: cfg.Project, Config: failure.HealthConfig(cfg.L0, cfg.LocalBind, cfg.Profiles, cfg.Profile),
+	p.try = newTryRunner(cfg.Home, cfg.Project, p, check)
+	p.health = &failure.Health{DB: a.Stores.Global, Clock: cfg.Clock, Project: cfg.Project, Config: healthConfigFor(cfg, cfg.projectConfigs()[0]),
 		Head: p.readyHead, Run: newHealthRunner(cfg.Home, cfg.Project, p, check), Enabled: len(cfg.L0) > 0, Issues: a.issues}
-	rep := &failure.Repairs{DB: a.Stores.Global, Clock: cfg.Clock, Sched: func() *sched.Scheduler { return a.Sched }, Logf: failure.LogfOr(cfg.Logf)}
+	rep := &failure.Repairs{DB: a.Stores.Global, Work: a.Stores.Work, Clock: cfg.Clock, Sched: func() *sched.Scheduler { return a.Sched }, Logf: failure.LogfOr(cfg.Logf)}
 	p.health.Repair = func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool {
 		return rep.Report(ctx, cfg.Project, step, fs)
 	}
@@ -304,23 +339,24 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		return nil, sched.Project{}, err
 	}
 	return p, sched.Project{
-		Name:      cfg.Project,
-		Share:     cfg.Share,
-		CodeOpen:  p.health.Open,
-		Slots:     sched.Slots{REST: client.ResREST, Write: client.ResWrite, Merge: stages.MergeSlot(cfg.Repo)},
-		Forge:     stages.Forge{Ops: a.Ops, Repo: cfg.Repo, Integ: p.Integ},
-		Workspace: stages.Workspace{Git: a.Git, Mirror: p.Mirror, Integ: p.Integ, Ident: sh.session},
-		Code:      failure.AuthWatch{SessionStage: stage(ctxmd.CoderPrompt(), a.recordWaivers(cfg, stages.CodeFinish)), Project: cfg.Project, B: a.breaker},
-		Author:    failure.AuthWatch{SessionStage: stage(ctxmd.AuthorPrompt(), check.PlanFinish), Project: cfg.Project, B: a.breaker},
-		Review:    failure.AuthWatch{SessionStage: reviewStage(stage(ctxmd.ReviewerPrompt(), merger.Finish), cfg.ReviewMaxTurns), Project: cfg.Project, B: a.breaker},
-		Intake:    failure.AuthWatch{SessionStage: stages.NewIntake(roleStage), Project: cfg.Project, B: a.breaker},
-		Check:     check,
+		Name:         cfg.Project,
+		LocalEnv:     validate.L0Env(cfg.L0),
+		ProgramProbe: newProgramProbe(cfg.Home, cfg.Project, p, check),
+		Share:        cfg.Share,
+		CodeOpen:     p.health.Open,
+		Slots:        sched.Slots{REST: client.ResREST, Write: client.ResWrite, Merge: stages.MergeSlot(cfg.Repo)},
+		Forge:        stages.Forge{Ops: a.Ops, Repo: cfg.Repo, Integ: p.Integ},
+		Workspace:    stages.Workspace{Git: a.Git, Mirror: p.Mirror, Integ: p.Integ, Ident: sh.session},
+		Code:         failure.AuthWatch{SessionStage: stage(ctxmd.CoderPrompt(), a.recordWaivers(cfg, stages.CodeFinish)), Project: cfg.Project, B: a.breaker},
+		Review:       failure.AuthWatch{SessionStage: reviewStage(stage(ctxmd.ReviewerPrompt(), merger.Finish), cfg.ReviewMaxTurns), Project: cfg.Project, B: a.breaker},
+		Intake:       failure.AuthWatch{SessionStage: stages.NewIntake(roleStage, validate.L0Env(cfg.L0)), Project: cfg.Project, B: a.breaker},
+		Check:        check,
 		Integrate: stages.Integrate{Integ: p.Integ, Mirror: p.Mirror, Ops: a.Ops, Repo: cfg.Repo, BodyAppend: cfg.PRBodyAppend, BodyMustMatch: cfg.PRBodyMustMatch, BodyCheck: cfg.PRBodyCheck, Derived: &stageintegrate.DeriveCache{}, RunBodyCheck: check.Env().BodyChecker(filepath.Join(filepath.Dir(p.Integ.Path), "bodycheck")), Live: cfg.PRLive, Project: cfg.Project, Log: cfg.Log, CIObs: a.ciObserve(cfg, p),
-			Check: privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project)}},
+			Check: privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets()}},
 		Served:  func() bool { return a.Onboard.Served(cfg.Project) },
 		Cleanup: stages.Cleaner{Ops: a.Ops, Project: cfg.Project, Repo: cfg.Repo, SessionsDir: filepath.Join(cfg.Home, "projects", cfg.Project, "sessions")},
 		Merge: stages.Merge{Ops: a.Ops, Repo: cfg.Repo, Integ: p.Integ, Mirror: p.Mirror, Guardrails: cfg.Guardrails, CoAuthor: sh.session, Home: cfg.Home,
-			Check: privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project)}},
+			Check: privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets()}},
 	}, nil
 }
 
@@ -367,15 +403,27 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 		GoMaxProcs:      cfg.L0MaxProcs,       // CF-12: sessions and L0 share the project's CPU budget
 		Families:        policy.AllFamilies(), // access.yaml R0: package hosts, always granted
 		LocalBind:       cfg.LocalBind,        // D-103
+		SysvIPC:         cfg.SysvIPC,          // D-313
 		LangCaches:      model.LangCaches(cfg.Profiles),
 	}
+}
+
+// healthConfigFor is the health identity of project pc under cfg: its own
+// settings plus the sandbox runtime L0 runs in (D-314). Values only, no files
+// are read; srt_sysv_path counts for a project that opted into SysV IPC.
+func healthConfigFor(cfg Config, pc ProjectConfig) string {
+	sb := []string{"node=" + cfg.NodeDir, "srt=" + cfg.SrtPath, "path=" + cfg.Path}
+	if pc.SysvIPC {
+		sb = append(sb, "srt_sysv="+cfg.SrtSysvPath)
+	}
+	return failure.HealthConfig(pc.L0, pc.LocalBind, pc.SysvIPC, cfg.Profiles, pc.Profile, strings.Join(sb, "\x00"))
 }
 
 // breakerConfig is the identity of the settings of every project.
 func breakerConfig(cfg Config) string {
 	var parts []string
 	for _, pc := range cfg.projectConfigs() {
-		parts = append(parts, pc.Name+"="+failure.HealthConfig(pc.L0, pc.LocalBind, cfg.Profiles, pc.Profile))
+		parts = append(parts, pc.Name+"="+healthConfigFor(cfg, pc))
 	}
 	slices.Sort(parts)
 	sum := sha256.Sum256([]byte(strings.Join(parts, ";")))

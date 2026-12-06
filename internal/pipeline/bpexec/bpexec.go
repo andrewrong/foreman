@@ -7,12 +7,14 @@
 package bpexec
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -60,12 +62,54 @@ type Exec struct {
 	// Sessions keeps coder transcripts so the same session line resumes
 	// (D-230); nil starts every coder run fresh.
 	Sessions *Sessions
+	// Log gets one line when a run ends as infra, with its reason (D-277); nil
+	// logs nothing.
+	Log *slog.Logger
+}
+
+// logRunEnd logs the end of an infra run with its kind and the reason kept in
+// its note.
+func (e *Exec) logRunEnd(reqID, runID, role string, ev model.Event, kind, note string) {
+	if e.Log == nil || lifecycle.OutcomeOf(ev.Name) != "infra" {
+		return
+	}
+	e.Log.Warn("run end: "+runID+" infra", "req", reqID, "run", runID, "role", role, "outcome", "infra", "kind", kind, "event", ev.Name, "note", note)
+}
+
+// endWithoutEvent ends an infra run that the machine is not told about: the
+// requirement stays in its state, nothing counts, and the next tick opens a
+// fresh run (a lost transcript, D-277).
+func (e *Exec) endWithoutEvent(ctx context.Context, id, runID, role string, ev model.Event) error {
+	kind := lifecycle.InfraTranscriptLost
+	note := lifecycle.InfraNote(ev, kind)
+	if err := e.DB.Write(ctx, func(tx *sql.Tx) error {
+		return e.endRun(ctx, tx, id, runID, role, "infra", note, ev.Usage)
+	}); err != nil {
+		return err
+	}
+	e.logRunEnd(id, runID, role, ev, kind, note)
+	return errors.Join(e.Host.Finished(runID, "infra"), e.Host.Release(ctx, id))
+}
+
+// endRun is the part of a run's end that every path shares: the run row (status,
+// outcome, usage, note) and the cost booked to the requirement.
+func (e *Exec) endRun(ctx context.Context, tx *sql.Tx, id, runID, role, outcome, note string, u model.Usage) error {
+	usage, err := rows.UsageJSON(u)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'ended', ended_at = ?, outcome = ?, usage = ?, note = ?, reserved = '[]'
+		WHERE id = ? AND status IN ('pending', 'running')`,
+		e.Clock.Now().UTC().Format(rows.TimeLayout), outcome, usage, nullIf(note), runID); err != nil {
+		return err
+	}
+	return fx.AddCost(ctx, tx, id, role, u.CostUSD)
 }
 
 // roleOf is the run role of a machine state that has one.
 func roleOf(state string) (string, bool) {
 	r, ok := map[string]string{
-		blueprint.TestPlanning: "author", blueprint.Coding: "coder", blueprint.Checking: "check", blueprint.Reviewing: "reviewer",
+		blueprint.Coding: "coder", blueprint.Checking: "check", blueprint.Reviewing: "reviewer",
 		blueprint.CIWait: "ci_watch", blueprint.Merging: "merge",
 	}[state]
 	return r, ok
@@ -181,14 +225,11 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 		return false, err
 	}
 	dir := e.Host.Dir(runID)
-	session := m.Active // the coder's session line; the author has its own (D-247)
-	if role == "author" {
-		session = m.AuthorSession
-	}
-	modelRun := role == "coder" || role == "author"
+	session := m.Active // the coder's session line
+	modelRun := role == "coder"
 	if modelRun {
 		if _, err := os.Stat(filepath.Join(dir, "stdout.log")); err != nil { // not started yet
-			if _, err := e.Sessions.Restore(dir, id, session, e.sessionRepo(ctx, id)); err != nil {
+			if _, err := e.Sessions.Restore(dir, id, session, e.sessionRepo(ctx, id), e.Host.Model(role)); err != nil {
 				return false, err
 			}
 		}
@@ -198,10 +239,15 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 	if lost {
 		// The harness could not find the transcript: forget it so the next run
 		// starts fresh. This is the environment's fault, not a bad result.
-		e.Sessions.Forget(id, session)
-		ev = &model.Event{Name: model.EventInfra, Detail: "resume failed: no conversation found", Note: "resume failed: no conversation found"}
+		e.Sessions.Forget(id, session, e.Host.Model(role))
+		why := "resume failed: no conversation found"
+		var usage model.Usage
+		if ev != nil {
+			usage = ev.Usage
+		}
+		return true, e.endWithoutEvent(ctx, id, runID, role, model.Event{Name: model.EventInfra, Detail: why, Note: why, Usage: usage})
 	} else if modelRun {
-		if cerr := e.Sessions.Capture(dir, id, session); cerr != nil {
+		if cerr := e.Sessions.Capture(dir, id, session, e.Host.Model(role)); cerr != nil {
 			return false, cerr
 		}
 	}
@@ -224,14 +270,19 @@ func (e *Exec) dispatch(ctx context.Context, id string, v view) (bool, error) {
 			return false, err
 		}
 	}
-	out, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "dispatch", DepsDone: v.deps, LeaseOK: ok, SessionID: fmt.Sprintf("%s-s%d", id, len(v.m.SessionIDs)+1)})
-	if ok && (err != nil || (out.To != blueprint.Coding && out.To != blueprint.TestPlanning)) {
+	out, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "dispatch", DepsDone: v.deps, LeaseOK: ok, SessionID: dispatchSessionID(id, v.m)})
+	if ok && (err != nil || out.To != blueprint.Coding) {
 		// held back (cost cap), waiting, or the transition failed: the slot is not used
 		if rerr := e.Host.Release(ctx, id); rerr != nil {
 			err = errors.Join(err, rerr)
 		}
 	}
 	return true, err
+}
+
+// dispatchSessionID names the session a dispatch would start: the coder's n-th session.
+func dispatchSessionID(id string, m blueprint.Machine) string {
+	return fmt.Sprintf("%s-s%d", id, len(m.SessionIDs)+1)
 }
 
 // waiting resumes a requirement whose wait ended by itself: its prerequisites
@@ -295,7 +346,7 @@ func (e *Exec) handlerError(ctx context.Context, id, runID, role, state string, 
 	if n < errorsToInfra {
 		return false, nil // retried next Tick
 	}
-	return e.finish(ctx, id, runID, role, state, model.Event{Name: model.EventInfra, Detail: herr.Error(), Note: herr.Error()})
+	return e.finish(ctx, id, runID, role, state, model.Event{Name: model.EventInfra, Detail: herr.Error(), Note: "handler error (" + strconv.Itoa(n) + " in a row): " + herr.Error()})
 }
 
 // finish applies the stage's event and, in the same transaction, ends the run
@@ -305,17 +356,16 @@ func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev mod
 	if !ok {
 		return false, nil
 	}
-	usage, err := rows.UsageJSON(ev.Usage)
-	if err != nil {
-		return true, err
-	}
 	// The transition, the end of the run, its cost and the merged pull request
 	// are one transaction: a crash leaves either all of it or none, so a run
 	// is never replayed against a state that already moved on (D-229 3, D-233).
+	outcome := lifecycle.OutcomeOf(ev.Name)
+	note, kind := lifecycle.RunNote(ev), ""
+	if outcome == "infra" { // D-277: an infra run always says why; out of turns is not a crash (D-251)
+		kind, note = lifecycle.InfraRecord(ev, bev.Name == "max_turns")
+	}
 	book := func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'ended', ended_at = ?, outcome = ?, usage = ?, reserved = '[]'
-			WHERE id = ? AND status IN ('pending', 'running')`,
-			e.Clock.Now().UTC().Format(rows.TimeLayout), lifecycle.OutcomeOf(ev.Name), usage, runID); err != nil {
+		if err := e.endRun(ctx, tx, id, runID, role, outcome, note, ev.Usage); err != nil {
 			return err
 		}
 		if ev.Name == model.EventMerged { // what a prerequisite's merged state reads
@@ -330,16 +380,24 @@ func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev mod
 				return err
 			}
 		}
-		return fx.AddCost(ctx, tx, id, role, ev.Usage.CostUSD)
+		return nil
 	}
-	if _, err := e.Life.ApplyWith(ctx, id, bev, book); errors.Is(err, blueprint.ErrInvalid) && bev.Name == "coder_ok" {
+	_, err := e.Life.ApplyWith(ctx, id, bev, book)
+	switch {
+	case errors.Is(err, blueprint.ErrInvalid) && bev.Name == "coder_ok":
 		// B20: failed L0 commands the result's waiver does not cover are a bad result.
-		if _, err = e.Life.ApplyWith(ctx, id, blueprint.Event{Name: "bad_result", Detail: err.Error()}, book); err != nil {
-			return true, err
-		}
-	} else if err != nil {
+		_, err = e.Life.ApplyWith(ctx, id, blueprint.Event{Name: "bad_result", Detail: err.Error()}, book)
+	case errors.Is(err, blueprint.ErrNotApplicable):
+		// D-289: the run has exited, so an event the table has no row for would
+		// leave it running for ever (every Tick failing the same way). End it and
+		// hand off, naming the event.
+		why := fmt.Sprintf("unexpected event %s in %s: %s", ev.Name, state, cmp.Or(ev.Detail, ev.Note))
+		_, err = e.Life.ApplyWith(ctx, id, blueprint.Event{Name: "unexpected", Detail: why, Turns: bev.Turns}, book)
+	}
+	if err != nil {
 		return true, err
 	}
+	e.logRunEnd(id, runID, role, ev, kind, note)
 	return true, errors.Join(e.Host.Finished(runID, lifecycle.OutcomeOf(ev.Name)), e.Host.Release(ctx, id))
 }
 
@@ -367,19 +425,6 @@ func (e *Exec) eventOf(state, runDir string, ev model.Event) (blueprint.Event, b
 		b.Name = n
 	}
 	b.Signature = signature(ev)
-	if state == blueprint.TestPlanning {
-		// The plan gate's verdict: a pass is plan_ok, an environment fault is infra,
-		// anything else (the gate's refusal, a bad result) goes back to the author
-		// with its words as they are.
-		switch ev.Name {
-		case model.EventCheckPass:
-			b.Name = "plan_ok"
-		case model.EventInfra:
-		default:
-			b.Name = "plan_fail"
-		}
-		return b, true
-	}
 	if b.Name == "coder_ok" {
 		b.L0Failed, b.Waiver = l0Facts(runDir)
 	}
@@ -394,7 +439,7 @@ func (e *Exec) eventOf(state, runDir string, ev model.Event) (blueprint.Event, b
 
 // signature identifies a failure for the repeat check (inv: the same failure twice hands off).
 func signature(ev model.Event) string {
-	if ev.Name != model.EventCheckFail && ev.Name != model.EventReviewChanges && ev.Name != model.EventL1Fail && ev.Name != model.EventMergeConflict {
+	if ev.Name != model.EventCheckFail && ev.Name != model.EventReviewChanges && ev.Name != model.EventL1Fail && ev.Name != model.EventMergeConflict && ev.Name != model.EventMergeBackConfl {
 		return ""
 	}
 	parts := slices.Clone(ev.FailingTests)
@@ -420,7 +465,7 @@ func (e *Exec) openRun(ctx context.Context, reqID, role string) (id string, err 
 		}
 		id = "r" + strconv.FormatInt(int64(n), 36)
 		var mdl, harness any
-		if role == "coder" || role == "reviewer" || role == "author" {
+		if role == "coder" || role == "reviewer" {
 			mdl, harness = nullIf(e.Host.Model(role)), nullIf(e.Harness)
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO runs (id, req_id, step_id, role, status, model, scope, spec_version, harness, dir, config_rev, input, started_at)

@@ -35,7 +35,9 @@ type HealthRecord struct {
 	OK     bool   `json:"ok"`
 	// Env is true when the failure is environment-class (D-105 1): only that
 	// closes the code gate.
-	Env     bool     `json:"env,omitempty"`
+	Env bool `json:"env,omitempty"`
+	// EnvSig is the environment signature behind Env (D-320), "" when unknown.
+	EnvSig  string   `json:"env_sig,omitempty"`
 	Command []string `json:"command,omitempty"`
 	Detail  string   `json:"detail,omitempty"`
 	LogTail string   `json:"log_tail,omitempty"`
@@ -75,16 +77,20 @@ func healthKey(project string) string { return "health/" + project }
 
 // HealthConfig is the identity of the settings a verdict depends on: the l0
 // commands, the language profiles, the project's [profile.<lang>] and [[ci]]
-// overrides, the loopback switch and the foreman version. encoding/json writes
-// map keys sorted, so the same settings always give the same identity.
-func HealthConfig(l0 [][]string, localBind bool, profiles []model.Profile, override map[string]model.ProfileOverride) string {
+// overrides, the loopback and SysV IPC switches, sandbox identifies the
+// sandbox runtime L0 executes in (D-314: node_dir, srt paths, base PATH, values
+// only) and the foreman version. encoding/json writes map keys sorted, so the
+// same settings always give the same identity.
+func HealthConfig(l0 [][]string, localBind, sysvIPC bool, profiles []model.Profile, override map[string]model.ProfileOverride, sandbox string) string {
 	raw, _ := json.Marshal(struct {
 		L0        [][]string
 		LocalBind bool
+		SysvIPC   bool
 		Profiles  []model.Profile
 		Override  map[string]model.ProfileOverride
+		Sandbox   string
 		Version   string
-	}{l0, localBind, profiles, override, Version()})
+	}{l0, localBind, sysvIPC, profiles, override, sandbox, Version()})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:8])
 }
@@ -209,7 +215,7 @@ func (h *Health) Check(ctx context.Context, sha string) (HealthRecord, error) {
 		return HealthRecord{}, err
 	}
 	rec := HealthRecord{Head: sha, At: h.Clock.Now().UTC().Format(time.RFC3339), Config: h.Config, OK: res.OK,
-		Command: res.Command, Detail: res.Detail, LogTail: res.LogTail, Env: !res.OK && res.Env}
+		Command: res.Command, Detail: res.Detail, LogTail: res.LogTail, Env: !res.OK && res.Env, EnvSig: res.EnvSig}
 	if err := h.save(ctx, rec); err != nil {
 		return rec, err
 	}
@@ -229,7 +235,11 @@ func (h *Health) route(ctx context.Context, rec HealthRecord, res stagecheck.Hea
 		}
 		if h.Issues != nil {
 			why := rec.Detail
-			if sig := stagecheck.EnvSignature(rec.LogTail); sig != "" {
+			if rec.EnvSig != "" {
+				why = rec.EnvSig
+			} else if sig := stagecheck.EnvSignature(rec.LogTail); sig != "" {
+				// Infra events that carry no EnvSig (warm-store prepare failure, nice
+				// exec failure, L0 timeout) can still have a signature in their log.
 				why = sig
 			}
 			_ = h.Issues.Add(IssueEntry{Project: h.Project, Where: "health", Class: ClassEnv, Command: strings.Join(rec.Command, " "),

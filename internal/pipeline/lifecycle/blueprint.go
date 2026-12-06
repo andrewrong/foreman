@@ -30,6 +30,9 @@ type Blueprint struct {
 	// Head returns the head commit of the requirement's branch; nil when the
 	// caller cannot read it (owner_grant and handed_off continue then fail).
 	Head func(ctx context.Context, reqID string) (string, error)
+	// RemoteHead returns the head of the requirement's branch as the remote
+	// sees it (D-318); nil when the remote cannot be asked.
+	RemoteHead func(ctx context.Context, reqID string) (string, error)
 }
 
 // Blueprint returns the blueprint side of d.
@@ -37,7 +40,7 @@ func (d *Drafts) Blueprint() *Blueprint {
 	if d == nil {
 		return nil
 	}
-	return &Blueprint{DB: d.d.DB, Clock: d.d.Clock, Head: d.d.BranchHead}
+	return &Blueprint{DB: d.d.DB, Clock: d.d.Clock, Head: d.d.BranchHead, RemoteHead: d.d.RemoteHead}
 }
 
 // askReminder is when an unanswered hold ask is due for its reminder.
@@ -76,6 +79,15 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 	if err != nil {
 		return blueprint.Outcome{}, err
 	}
+	// A hand-off records the branch head of that moment (B97/B101 compare the
+	// owner's retry with it); events that carry none (needs_action, ci and
+	// merge errors) would store an empty head and every retry would read as
+	// "moved" (task 334). Best effort: an unreadable head stays empty.
+	if ev.Head == "" && b.Head != nil && !strings.HasPrefix(ev.Name, "owner_") {
+		if head, herr := b.Head(ctx, reqID); herr == nil {
+			ev.Head = head
+		}
+	}
 	out, err := fx.Apply(ctx, tx, reqID, ev)
 	if err != nil {
 		return out, err
@@ -87,11 +99,6 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 	}
 	if ev.Name == "check_pass" || ev.Name == "ci_pass" {
 		if err := closeCheckFindings(ctx, tx, reqID); err != nil { // a fixed failure must not show in a later brief
-			return out, err
-		}
-	}
-	if ev.Name == "plan_ok" {
-		if err := closeCheckFindingsIn(ctx, tx, PlanScope(reqID)); err != nil {
 			return out, err
 		}
 	}
@@ -146,8 +153,6 @@ func dataEffect(ctx context.Context, tx *sql.Tx, e, reqID string, before bluepri
 		return insertBlueprintAsk(ctx, tx, reqID, out.Machine, ev.Detail, now, due)
 	case "add_findings:check":
 		return addCheckFinding(ctx, tx, reqID, ev)
-	case "add_findings:plan":
-		return addPlanFinding(ctx, tx, reqID, ev)
 	case "add_findings":
 		return addReviewFindings(ctx, tx, reqID, ev)
 	case "inject_denial":
@@ -188,8 +193,12 @@ func handoffMessage(reqID string, before blueprint.Machine, out blueprint.Outcom
 	m := out.Machine
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "需求 %s 已转人工接手（卡在 %s，规则 %s）。\n", reqID, before.State, out.RowID)
-	fmt.Fprintf(&sb, "已完成：分支 %s 保留，head %s；coder 共 %d 回合，修复 %d/%d 轮，累计费用 $%.2f。\n",
-		firstNonEmpty(m.Branch, "（未记录）"), firstNonEmpty(m.HandoffHead, ev.Head, "（未记录）"), m.Turns, m.RepairRounds, blueprint.RepairCap, m.CostTotal())
+	done := "已完成：分支 " + firstNonEmpty(m.Branch, "（未记录）") + " 保留"
+	if head := firstNonEmpty(m.HandoffHead, ev.Head); head != "" {
+		done += "，head " + head
+	}
+	done += fmt.Sprintf("；coder 共 %d 回合，修复 %d/%d 轮", m.Turns, m.RepairRounds, blueprint.RepairCap)
+	fmt.Fprintf(&sb, "%s，累计费用 $%.2f。\n", done, m.CostTotal())
 	fmt.Fprintf(&sb, "失败：%s", failureOf(ev, m))
 	if why := reasonText(ev); why != "" {
 		fmt.Fprintf(&sb, "\n失败原因：\n%s", why)
@@ -200,10 +209,11 @@ func handoffMessage(reqID string, before blueprint.Machine, out blueprint.Outcom
 
 func failureOf(ev blueprint.Event, m blueprint.Machine) string {
 	name := map[string]string{
-		"check_fail": "check 未通过", "review_changes": "评审要求修改", "ci_fail": "CI 未通过", "merge_conflict": "合并冲突",
+		"check_fail": "check 未通过", "review_changes": "评审要求修改", "ci_fail": "CI 未通过", "merge_conflict": "合并冲突", "merge_back_conflict": "合并回需求分支冲突",
 		"bad_result": "会话结果无效", "infra": "基础设施故障", "silent": "会话无响应", "coder_env_blocked": "运行环境受阻",
 		"access_request": "访问申请次数用尽", "ci_progress": "CI 迟迟不结束", "base_moved": "基线反复前进", "dep_dropped": "依赖的需求已放弃",
-		"deadline_passed": "等待超时", "needs_action": "需要人工处理", "coder_objection": "coder 对测试提出异议（已用完一次机会）",
+		"deadline_passed": "等待超时", "needs_action": "需要人工处理",
+		"foreman_defect": "会话报告 foreman 缺陷", "spec_conflict": "会话报告规格冲突", "unexpected": "出现表中没有的事件",
 	}[ev.Name]
 	if name == "" {
 		name = ev.Name
@@ -240,7 +250,7 @@ func askFor(m blueprint.Machine, detail string) holdAsk {
 	}
 	switch m.Hold {
 	case "cost":
-		next := m.CostCap + blueprint.CostCapUSD
+		next := m.RaisedCap()
 		return holdAsk{h: "H4", what: fmt.Sprintf("费用熔断：需求累计费用 $%.2f 已超过上限 $%.2f（所有模型会话合计，修复轮 %d/%d）。", m.CostTotal(), m.CostCap, m.RepairRounds, blueprint.RepairCap),
 			changes: fmt.Sprintf("选“提高上限”把上限提到 $%.2f 后继续；选放弃则需求结束", next),
 			options: []map[string]string{opt("raise", fmt.Sprintf("提高上限到 $%.2f", next), "继续被费用拦下的会话"), drop}, recommended: "raise"}
@@ -301,6 +311,13 @@ func (b *Blueprint) OwnerAnswer(ctx context.Context, reqID, askID, option string
 	if err := b.checkFlow(ctx, reqID); err != nil {
 		return err
 	}
+	var retryHead string // read before the write transaction: it may ask the remote (D-318)
+	if option == "retry" {
+		var herr error
+		if retryHead, herr = b.continueHead(ctx, reqID); herr != nil {
+			return herr
+		}
+	}
 	return b.DB.Write(ctx, func(tx *sql.Tx) error {
 		var opts string
 		err := tx.QueryRowContext(ctx, `SELECT options FROM asks WHERE id = ? AND req_id = ? AND status = 'open'`, askID, reqID).Scan(&opts)
@@ -328,7 +345,7 @@ func (b *Blueprint) OwnerAnswer(ctx context.Context, reqID, askID, option string
 		case "deny":
 			ev = blueprint.Event{Name: "access_denied"}
 		case "raise":
-			ev = blueprint.Event{Name: "owner_raise_cost", Amount: m.CostCap + blueprint.CostCapUSD}
+			ev = blueprint.Event{Name: "owner_raise_cost", Amount: m.RaisedCap()}
 		case "grant":
 			if m.State == blueprint.Waiting {
 				ev = blueprint.Event{Name: "access_granted"}
@@ -340,11 +357,7 @@ func (b *Blueprint) OwnerAnswer(ctx context.Context, reqID, askID, option string
 			}
 			ev = blueprint.Event{Name: "owner_grant", Head: head}
 		case "retry": // the button of a hand-off notice (D-243)
-			head, err := b.head(ctx, reqID)
-			if err != nil {
-				return err
-			}
-			ev = blueprint.Event{Name: "owner_continue", Head: head}
+			ev = blueprint.Event{Name: "owner_continue", Head: retryHead}
 		}
 		if _, err := b.applyTx(ctx, tx, reqID, ev); err != nil {
 			return err
@@ -368,6 +381,37 @@ func (b *Blueprint) head(ctx context.Context, reqID string) (string, error) {
 		return "", errors.New("the branch head cannot be read here")
 	}
 	return b.Head(ctx, reqID)
+}
+
+// continueHead is the head an owner_continue carries (D-318). The hand-off
+// recorded the head its event reported: the remote's PR head for a CI failure
+// (it can be a merge-main commit integrate pushed and the session repository
+// never saw), the session repository's branch head for a check or review
+// failure. The branch is unchanged when either source still shows the recorded
+// head; only a head neither shows is a human's push. Neither readable, or no
+// match, gives the session head (or the remote's when that is all there is).
+func (b *Blueprint) continueHead(ctx context.Context, reqID string) (string, error) {
+	local, lerr := b.head(ctx, reqID)
+	var handoff string
+	if lerr == nil || b.RemoteHead != nil {
+		err := b.DB.Read(ctx, func(tx *sql.Tx) error {
+			m, e := fx.Load(ctx, tx, reqID)
+			handoff = m.HandoffHead
+			return e
+		})
+		if err != nil {
+			return "", err
+		}
+	}
+	if lerr == nil && local == handoff {
+		return local, nil
+	}
+	if b.RemoteHead != nil {
+		if remote, rerr := b.RemoteHead(ctx, reqID); rerr == nil && remote != "" && (remote == handoff || lerr != nil) {
+			return remote, nil
+		}
+	}
+	return local, lerr
 }
 
 // ErrLegacyFlow tells a caller that the requirement is not on the blueprint
@@ -395,7 +439,7 @@ func (b *Blueprint) Continue(ctx context.Context, reqID string) (string, error) 
 	if err := b.checkFlow(ctx, reqID); err != nil {
 		return "", err
 	}
-	head, err := b.head(ctx, reqID)
+	head, err := b.continueHead(ctx, reqID)
 	if err != nil {
 		return "", err
 	}
@@ -408,6 +452,9 @@ func (b *Blueprint) Continue(ctx context.Context, reqID string) (string, error) 
 	}
 	if out.RowID == "B101" { // D-243: the branch did not move, foreman retries by itself
 		return fmt.Sprintf("已重试 %s：分支没有前进，修复轮重新计数，coder 会带着上次的失败原因再修一轮", reqID), nil
+	}
+	if out.RowID == "B102" { // D-291: the coder never produced an accepted result, so a coder runs again
+		return fmt.Sprintf("已继续 %s：回到 coding，重新派 coder 会话（接着上次的会话，带着上次停下的原因）；修复轮不清零", reqID), nil
 	}
 	return fmt.Sprintf("已继续 %s：回到 %s，重新走 check、review、CI（修复轮不清零，再失败直接转人工）", reqID, out.To), nil
 }
@@ -472,7 +519,7 @@ func firstNonEmpty(ss ...string) string {
 // EventOf is the machine's event for a stage's finish event: the name is the
 // same, the facts the owner is told travel along.
 func EventOf(ev model.Event) blueprint.Event {
-	b := blueprint.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, Turns: ev.Usage.Turns, FailingTests: ev.FailingTests, LogTail: ev.LogTail}
+	b := blueprint.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, Turns: ev.Usage.Turns, FailingTests: ev.FailingTests, LogTail: ev.LogTail, Conflict: ev.Conflict}
 	for _, f := range ev.Findings {
 		b.Findings = append(b.Findings, blueprint.Finding{Severity: f.Severity, Path: f.Path, Line: f.Line, Problem: f.Problem, CloseWhen: f.CloseWhen})
 	}

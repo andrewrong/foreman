@@ -1366,7 +1366,7 @@ decisions:
     date: 2026-12-02
     statement: "（owner 2026-12-02；事因：收件箱里的草稿被拒后只移到 inbox/rejected/ 并写 .err.txt，没有人被告知，R-optdesk-62 就这样静静地躺了很久）D-209 补充 D-092（收件目录），不改其余；被引用的条目不写 amends 字段。① 收件箱每拒绝一个草稿（校验不过，或 D-188 的成环）就给 owner 发一条中文 Telegram 通知：被拒的文件名、需求号（取草稿的 req_id，读不出时取文件名里的 R-<项目>-<n>，都没有则省略）、错误文件的前 5 行（每行至多 200 字，超出注明共几行与 .err.txt 位置）。② 走现有 notify 出站路径（notify_queue，kind=intake_rejected，subject=文件在 rejected/ 里的最终名字，由 notify pump 经同一套分段、限速、永久失败与重启续发发出），不直接发送。③ 被拒草稿没有 requirements 行，所以 notify_queue.req_id 改为可空（迁移 0013 重建表，列与索引不变，仍引用 requirements；这类行的 req_id 为 NULL，读取时按空串处理）。选它而不是另设一张表：notify 的去重、限速、永久失败标记与重启续发已在这张表上，只放宽一列。④ 只通知一次：以 (kind, subject) 去重（state.Engine.QueueOwnerNotice 在一个事务里只在没有同键行时插入）；先入队再移动文件，崩溃后重试得到同一个文件名，仍是同一键，所以既不丢也不重；已在 rejected/ 里的旧文件不补发。⑤ 经 Telegram 提交的草稿（D-092 的 [提交] 按钮）不经收件目录，校验失败时由 intake 当场回复，不受本条影响，所以不会重复通知。⑥ 范围外：通知里不带文件内容；不为已通知的文件设重试或提醒。"
     enforced_by: "test:inbox-reject-notifies-owner-once"
-    status: active
+    status: superseded
     # end D-209
   - id: D-212
     date: 2026-12-02
@@ -1582,7 +1582,7 @@ decisions:
     date: 2026-12-03
     statement: "（owner 2026-12-03 定；事因：蓝图流程里测试由 coder 自己写，红测试与验收没有程序化的对应，各角色的 skill 只写在 skills.yaml 里，适配器从不注入）D-245 补充 D-059 与 D-223，不改其余（只在文本里引用，不写 amends：F8）。① 新增角色 author（蓝图 test_planning 阶段用，只写测试计划与红测试，不写生产代码；模型 opus；工具与 coder 相同；与 coder 一样挂 Stop 钩子 resultCheck）。author 的结果多一项 test_plan：逐条验收项对应其测试（名称、文件、断言了什么），api.ValidateResult 对 author 角色要求每个验收项都有条目且至少一个测试、测试名不重复、不得出现清单之外的条目、commits 非空且为完整 SHA，不合格的结果被退回同一会话（foreman result check 与 Stop 钩子同一校验）。该映射检查只针对 author 的输出。② skills 真正注入：Brief 增加 ReqKind（requirement 有 bug 字段为 bug，否则 feature）；Session.request 按角色与 ReqKind 取 prompts.SkillsFor，经 context.Request.Skills 写入 <RunDir>/skills/<name>.md，作为 RunSpec.Skills，claude 适配器已有的 assemblePrompt 把它们放在角色提示词之后、context.md 之前。skills 正文放 prompts/skills/*.md（spec/ 不能被嵌入），是 mattpocock 1.3.1 的改写：去掉提问与子代理，写明仓库规范优先，diagnosing-bugs 去掉 sleep 注入、百次循环、问人、先写回归测试（流水线里已有失败的测试时），code-review 只留 Standards 与 Spec 两轴和坏味清单。prompts.SkillsFor 与 skills.yaml 的一致性由 TestSkillBodiesMatchRegistry 保证。③ skills.yaml 调整（v1.3.1）：intake 只带 grilling（去掉 domain-modeling）；coder 默认不带 skill（删 tdd；红测试先由 author 写），bug 需求带 diagnosing-bugs；author 带 codebase-design，不带 tdd 全文（其“与用户确认 seam”与本流程冲突），测试质量准则写进 author 提示词（随 test_planning 阶段）；reviewer 为 codebase-design 与 code-review。planner 的条目不变，也未接线。④ 未做：test_planning 阶段本身、红测验证、coder 不得改测试（后续决定）；真实模型是否调用这些 skill 没有验证。"
     enforced_by: "test:result-author-test-plan；test:author-run-has-result-check-hook；test:prepare-injects-skills；test:session-request-carries-role-skills；test:skill-bodies-match-registry；test:blueprint-runs-carry-skills"
-    status: active
+    status: superseded
     # end D-245
   - id: D-246
     date: 2026-12-03
@@ -1626,13 +1626,13 @@ decisions:
     date: 2026-12-03
     statement: "（owner 2026-12-03 定的流程：TG 草稿定清单 → plan_tests → code → check → review → done；事因：测试由 coder 自己写，红测试与验收没有程序化的对应）D-247 补充 D-245 ④ 与 D-246 ⑥（只在文本里引用，不写 amends：F8）。蓝图在 queued 与 coding 之间加一个阶段 test_planning，是 Stages() 里的一个定义（Role author、Model、Queued、SessionKey author、Mode plan、CounterKey plan_rounds），上限 2 轮（Cap plan_rounds=2：第 1、2 次失败回同一 author 会话，第 3 次失败转 handed_off）。机器新增：状态 test_planning；字段 AuthorSession（author 会话 id，首次派发时由程序生成为 <req>-a<n>，之后每轮 plan_tests 都 resume 它）与 Plan（pending 或 done）；守卫维度 plan；事件 plan_ok、plan_fail；计数器 plan_rounds；effect add_findings:plan（data 类）。状态表：B102（queued、dispatch、plan=pending → test_planning，create_run:author，同样先查成本、依赖、租约）；B06 加 plan=done 守卫；B110 plan_ok → queued（set:plan=done，next_session=initial，coder 的首个会话照常派发）；B111 plan_fail 且未到上限 → queued（inc:plan_rounds、add_findings:plan、next_session=plan）；B112 到上限 → handed_off（add_findings:plan、notify_handoff，Telegram 带真实原因与 重试/放弃）；B113/B114 infra 走等待或交接；B08（handed_off、owner_continue、plan=pending → queued，reset:plan_rounds、next_session=plan、release_hold）使 owner 的“重试”回 plan_tests 而不看分支；B97、B101 加 plan=done 守卫（coder 之后的交接照旧）；B99 的 from 加 test_planning。lifecycle：add_findings:plan 在 专用的 plan 范围（<req> 加 /P1 后缀，与 coder 的范围分开）写一条 kind=check 的 open finding，内容为程序对 author 测试计划的裁决原文（脱敏，C-09，日志尾部），同时关闭该范围内更早的 open 条目，plan_ok 关闭该范围内的 open 条目。本决定的第一部分（单元 1）只含机器与状态表与 lifecycle；author 的运行、沙箱验红、仅改测试文件检查、author 提交上分支与 coder 的上下文（清单、test_plan、测试文件）、author 提示词、整条流程的端到端，在同一决定的后续提交里补，届时在本条追加。单元 1 时 B01 未设 plan=pending（单元 3 已切换，见后）。单元 2（author 的运行与程序裁决）：test_planning 状态由 bpexec 派发 author 会话（会话键 AuthorSession，租约沿用派发时取的，运行记录的 role 为 author，迁移 0017 给 runs.role 的 CHECK 加 author），在需求的 session 仓库里写测试并提交；Finish 把结果交给程序闸 PlanGate：先取 author 的分支头，只允许与默认分支相比改了测试文件（IsTestFile），否则整条拒绝并列出非测试文件；再对每条可执行验收命令（无命令时用项目 L0）在该头上跑，必须失败且原因正确（有名字的测试断言失败，或因行为缺失而编译不过：undefined 或 has no field or method），通过了或因别的原因失败都拒绝。裁决事件：通过 plan_ok，环境故障 infra，其余（闸的拒绝、坏结果）plan_fail，Detail 与日志尾部原文随事件进入 plan 范围的 finding，下一轮由同一 author 会话在“Previous failure”里原样读到；两轮不过 handed_off，Telegram 的 handoff 通知带闸的原因原文。会话转录按会话记录保留（author 与 coder 各留最新一份，不再整需求只留一份）。单元 3（coder 拿到计划，流程切换）：B01（drafted、draft_valid → queued）加 set:plan=pending 与 set:next_session=plan，每个蓝图需求先进 test_planning 再派 coder；author 的结果里的 test_plan 在 runPlan 结束时由程序存进需求的 test_plan 列（迁移 0017，JSON；运行目录在运行结束后被删，所以必须落库），最后一次存入的就是通过闸的那份；coder 的 context.md 新增 Test plan 小节（仅 coder，author 与 reviewer 的上下文没有）：每条验收一行，下列测试名、文件与断言，并写明测试已提交在分支上且已验红、coder 只写生产代码让它们通过、不得修改删除或跳过这些测试文件，认为测试有误就在结果 notes 里说明（回 plan_tests 的异议路径在后续分支补）。测试文件内容不内联，coder 从检出里读。单元 4：owner 对 plan 阶段交接点“重试”回到同一 author 会话（B08），e2e 覆盖。"
     enforced_by: "test:draft-valid-starts-plan-stage；test:context-renders-test-plan；test:blueprint-coder-gets-test-plan；test:blueprint-plan-retry-reenters-plan；test:plan-gate-accepts-red-tests；test:plan-gate-rejects-passing-tests；test:plan-gate-only-test-files；test:plan-gate-wrong-reason；test:plan-gate-is-test-file；test:plan-gate-falls-back-to-l0；test:plan-stage-event-mapping；test:sessions-keep-only-latest-transcript；test:blueprint-plan-stage-runs-author；test:blueprint-plan-feedback-same-session；test:blueprint-plan-over-cap-asks-owner；test:plan-dispatch-starts-author；test:plan-absent-dispatches-coder；test:plan-ok-queues-coder；test:plan-fail-resumes-same-author；test:plan-fail-twice-hands-off；test:plan-retry-reenters-author；test:plan-infra-waits-then-replans；test:blueprint-plan-findings-written-and-closed"
-    status: active
+    status: superseded
     # end D-247
   - id: D-259
     date: 2026-12-03
     statement: "（生产故障 2026-12-03；事因：D-247 新增 author 角色，但 schema.RoleNames 与 config.yaml 键表都没有它，live roles.toml 也无 author 段，Models[author] 为空，首个进入 test_planning 的需求在派发时报 claude: model required，两分钟内同样失败两次）D-259 补充 D-247（只在文本里引用，不写 amends：F8）。① 键表加 role.author.model，默认 opus（与 reviewer 同为强模型，owner 要求测试规划用强模型），author 加入 RoleNames，所以 roles.toml 不写 author 段也有模型；同时加 role.author.timeout 默认 60m（通配的 timeout 是 owner 必填键，live roles.toml 没有 author 段，不给默认就会拒绝启动）；owner 可用 [role.author] 覆盖这两项。② 启动校验：configFromFiles 对 blueprint.Stages() 中 Model=true 的每个阶段，其角色解析出的模型为空则拒绝启动（错误指名角色与阶段），部署因健康检查失败而不是在派发时才失败；今后新增带模型的阶段若忘了配置默认，启动即拒。③ 未覆盖：真实 harness 会话与真实 live 配置的启动（用与 live 同形的 roles.toml 检验）。"
     enforced_by: "test:flow-roles-have-models；test:config-rejects-dispatchable-role-without-model"
-    status: active
+    status: superseded
     # end D-259
   - id: D-248
     date: 2026-12-03
@@ -1644,7 +1644,7 @@ decisions:
     date: 2026-12-03
     statement: "（owner 2026-12-03 定的流程：coder 只写生产代码、不得改测试，认为测试有误可提异议回 plan_tests；事因：D-247 只在 coder 的上下文里叮嘱“别改测试”，无程序强制，异议也只是结果 notes 里的自由文本，程序读不到）D-249 补充 D-245、D-247 与 D-248（只在文本里引用，不写 amends：F8）。① 结构化异议：coder 的结果新增 status=objection（仅 coder 可用，note 必填，写明哪条测试无法满足及原因，不要求提交；其他角色用它被拒绝），stage/code 把它变成事件 coder_objection，Detail 为 note 原文。② 状态表：coding 阶段新增带计数的边（B115 未到上限、B116 到上限，由 Stages() 生成）：coder_objection 在计数器 objections 未到上限（cap 1）时回 queued（inc:objections、add_findings:plan、set:plan=pending、set:next_session=plan、reset:plan_rounds），下一次 dispatch 走 B102 回同一 author 会话（模式 continue）；到上限转 handed_off（notify_handoff），Telegram 的 handoff 通知带 coder 的原话与 重试/放弃。异议不计 repair_rounds 与 bad_result，plan_rounds 清零（异议后的 plan 阶段重新有 2 轮）。每个需求只能异议一次（objections 不重置）。③ add_findings:plan 在异议时写进 author 的 plan 范围（<req>/P1）：problem 为“coder objected to the tests”，日志尾部为 coder 的 note 原文（脱敏），author 在 Previous failure 里原样读到；coder 的范围不动。④ 程序强制不改测试：plan_ok 增加 effect set:plan_head=head，机器记下通过计划闸的 head（Machine.PlanHead）；check 阶段（在 forbidden、privacy 之后、任何命令之前）对有 plan_head 的需求列出 plan_head 到当前 head 之间净改动的文件，其中有测试文件（IsTestFile）则 check_fail，Detail 与日志尾部列出这些文件并说明：把它们还原，或在结果里用 status=objection 说明；check_fail 照常走 B42..B44，同一 coder 会话带原文修复。异议后 plan_ok 再次通过时 plan_head 更新为新 head，coder 沿用自己的会话（startSession 对已有会话的 initial 视为 continue）接着做。⑤ coder 上下文的 Test plan 小节把“在结果 notes 里说明”改为结构化指令：测试无法满足时结果 status 写 objection、note 写明哪条测试与原因，不要改测试（check 会拒绝），异议时不要提交生产代码。⑥ 已知风险：异议时 coder 若已提交了生产代码，这些提交留在分支上，author 修订测试后 coder 接着用；程序不回滚。"
     enforced_by: "test:coder-objection-status-accepted；test:coder-objection-becomes-event；test:coder-objection-rows；test:plan-ok-keeps-plan-head；test:coder-objection-finding-for-author；test:coder-context-names-objection；test:check-rejects-coder-test-edit；test:blueprint-coder-objection-reaches-author；test:blueprint-coder-test-edit-reaches-coder；test:blueprint-second-objection-asks-owner"
-    status: active
+    status: superseded
     # end D-249
   - id: D-250
     date: 2026-12-03
@@ -1684,7 +1684,7 @@ decisions:
     date: 2026-12-03
     statement: "（owner 2026-12-03 要求；事因：蓝图需求 handed_off 后 TG 的 重试/放弃 询问发出一次就没人再提，owner 错过就卡住）D-265 补充 D-243（只在文本里引用，不写 amends：F8）。① handed_off 的蓝图需求若还有未回答的 handoff 询问，ask.Pump 每隔 notify.ask_remind_every（notify.toml，默认 1h，类型 duration，0 关闭，不许为负）重发一次：同样的按钮（同一 ask id，callback 数据不变）、同样的真实失败原因，文本前加“第 N 次提醒”；一直重复到 owner 点了重试或放弃，或需求被取消、被 continue 带出 handed_off（这些路径本来就关掉该询问，询问不再 open 即不再提醒）。② 驱动：pump 的 tick 加注入的 clock，不开 goroutine 定时器；间隔每个 tick 从 Pump.RemindEvery（app 接 Config.NotifyLive，daemon 取 revision.Reloader 当前配置）读，所以热加载，schema.RestartFiles 对只改 ask_remind_every 的 notify.toml 不报需要重启。③ 持久：asks 表加 reminded_at 与 remind_count（迁移 0018），上次提醒的时间与次数落库；到期以 coalesce(reminded_at, sent_at) 起算，发送成功之后才记（MarkReminded 按读到的次数条件更新，两个 pump 也不会重复计数）；重启既不重置时钟也不重发，次数接着数。发送与记录之间崩溃最多重复一条提醒，不丢。④ 回答之后：询问不再 open，不再提醒；老消息上的按钮仍幂等，点它走 Answerer 的 Stale 分支，不做任何事，回复改为中文“该询问已处理：<已选项>（已回答），本次点击无效”，成功回答的回复也改为中文“已回答：<选项>”（Result.Summary）。⑤ 真实失败原因：handoff 询问的 what 现在带“失败：…”与“失败原因：…”（handoffReason，与 handoff 通知同一来源）；reasonText 对没有 Detail 的 gate 失败（check_fail）改用失败测试名与日志尾部，此前 check_fail 的通知与询问都只有失败签名没有原因。⑥ 已知缺口：handoff 询问属于 H5，Store.Unsent 按 D-110 ② 不把 H5 当作技术挂起之外的普通询问发出，所以 owner 的第一次收到按钮是在第一次提醒（默认 1h 后）；handoff 通知本身没有按钮。是否让 handoff 询问首发即带按钮需另行决定，本条不改 Unsent。⑦ 未覆盖：真实 Telegram 服务端的限流与消息排队，用假 Bot API 检验；并发两个 foremand 实例的重复提醒靠条件更新，没有专门测试。"
     enforced_by: "test:ask-remind-config-default；test:ask-remind-config-live；test:blueprint-ask-reminder-fires；test:blueprint-ask-reminder-stops-after-answer；test:blueprint-ask-reminder-stops-when-left-handed-off；test:blueprint-ask-reminder-survives-restart；test:blueprint-ask-reminder-interval-is-live"
-    status: active
+    status: superseded
     # end D-265
   - id: D-266
     date: 2026-12-03
@@ -1731,3 +1731,381 @@ decisions:
     enforced_by: "test:clock-fake-block-until；test:forge-run-number-attempt；test:harness-oneshot；test:harness-oneshot-failure；test:ship-config-defaults；test:ship-record-latest；test:ship-lock；test:ship-merge-conflict-files；test:ship-push-lease；test:ship-refusals；test:ship-recover-before-clean-check；test:ship-conflict-exit；test:ship-spec-automerge；test:ship-dry-run-restores；test:ship-gate-failure-exit；test:ship-process-group-guard；test:ship-success-flow；test:ship-ci-run-selection；test:ship-ci-rerun-once；test:ship-ci-fails-after-rerun；test:ship-ci-timeout；test:ship-drift-before-push；test:ship-slow-gate-failure；test:ship-deploy-not-verified；test:ship-signal-exit；test:ship-only-deploy；test:ship-forge-ci；test:ship-gate-fast；test:ship-gate-size-report；test:ship-gate-deadcode；test:ship-gate-advisor；test:ship-gate-redcheck；test:ship-gate-relevant-tests；test:ship-gate-srt；test:ship-gate-spec-tools；test:ship-command-flow；test:ship-command-refusals"
     status: active
     # end D-267
+  - id: D-271
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 批准；事因：D-265 ⑥ 的已知缺口——handoff 通知没有按钮，owner 第一次拿到按钮要等第一次提醒；样本 R-foreman-sandbox-903 在 test_planning 经 2 轮规划后交接，消息写“修复 0/2 轮 / coder 共 0 回合”、失败原因是事件名 plan_fail、head 行写“（未记录）”）D-271 修订 D-265 ⑥，取代其中“handoff 通知本身没有按钮”与“第一次收到按钮是在第一次提醒”。① 首发带按钮：owner 对一次交接只收到一条 Telegram 消息，即交接文本加该 handoff 询问的 重试/放弃 按钮，callback 数据与提醒发的完全相同（同一 ask id）；没有先发纯文本通知再发第二条询问消息。机制：notify_queue 的 handoff 通知行仍是持久载体，ask.Pump 的 tickNotices 发送它时，若该需求有 open 的 handoff 询问，就用 SendAsk 把通知文本连同询问按钮一次发出，不改 Store.Unsent（D-110 ② 不变）。② 提醒时钟：该条发出的那一刻 asks.sent_at 记为当前时间（与 notify_queue.sent_at 同一事务，MarkHandoffSent），第一次提醒到期在发送时刻 + ask_remind_every；DueReminders 在该需求还有未发出的 handoff 通知时不提醒，所以提醒不会先于交接消息。③ 重启安全：通知行的 sent_at 与 parts_sent 语义不变，发送成功之后才记；重启既不会把交接发两次，也不会丢。发送与记录之间崩溃最多重复一条，与 D-265 ③ 同。④ 没有询问（已关闭、已 moot 或校验不过）的交接仍按原路径发纯文本。永久发送失败（Telegram 永远不收这条消息）时通知行记 failed_at，同一事务把 asks.sent_at 记为当前时间（MarkHandoffFailed），tick 不把它算作已发送；DueReminders 只拦“既没发出也没失败”的通知，所以带按钮的第一次提醒在失败时刻 + ask_remind_every 照常发出，owner 最终仍拿到按钮。⑤ 文案：handoffMessage 把 plan_fail 写成中文“测试计划未通过检查”；交接发生在 test_planning 时显示“规划 N/M 轮”（plan_rounds 计数器与上限）而不是 coder 的修复轮与回合数；没有记录 head 时省略 head 一句，不写“（未记录）”。⑥ 未覆盖：真实 Telegram 服务端，用假 Bot API 检验；样本需求没有会话仓库，所以不在 e2e 里点按钮（点按钮路径由 D-265 与 D-243 的既有测试覆盖，按钮 callback 数据与提醒一致由本条断言）。"
+    amends: D-265
+    enforced_by: "test:blueprint-handoff-first-send-carries-buttons；test:blueprint-handoff-text-is-chinese；test:blueprint-handoff-reminder-clock-starts-at-send；test:blueprint-handoff-notice-not-lost-or-doubled-by-restart；test:blueprint-handoff-without-ask-stays-plain；test:blueprint-handoff-permanent-failure-still-gets-reminder-with-buttons"
+    status: superseded
+    # end D-271
+
+  - id: D-272
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 批准的任务 274；事因：三个 optdesk 需求（编号 70、77、78）的验收项写成 `go test ./pkg/... -run TestFooBar`，coder 的测试起了别的名字，go 打印 no tests to run 并以 0 退出，D-238 的验收检查通过，PR 合并后命名的测试并不存在（分别缺 11、5、5 个））D-272 补充 D-238（只在文本里引用）。check 阶段执行 verify=command 验收项时，若命令含 `go test ... -run <pattern>`（可在 && ; | 连接的多段里，-run X 与 -run=X 两种写法），除退出码外还要求 pattern 里的每个名字至少在某个 package 里真的运行过：名字取 pattern 顶层 `|` 的各支（去掉 ^ $ 锚点与外层括号分组，/ 之后的子测试部分不计），每支按正则与日志里运行过的顶层测试名匹配。机制：程序把命令里的 `go test` 改为 `go test -v` 执行，读输出里的 `=== RUN`（命令自带 -json 时读 run 事件）取实际运行的顶层测试，不手写 go test 输出的其他解析。有名字未运行时该项失败，仍是 acceptance-<id> 失败，日志尾部写明 “exit 0, but these tests named by -run did not run in any package: <名字列表>”，coder 的修复轮像对待其他 check 失败一样收到这段文字（Previous failure）。没有 -run 的命令、非 go test 的命令不受影响。pytest -k 与 node 用例名：pytest 在无用例时退出码 5，验收包装 `exit $c` 已使其失败，不另处理；node 不处理。未覆盖：-run 的值含 shell 变量或命令替换时按字面处理；子测试名不检查。"
+    amends: D-238
+    enforced_by: "test:acceptance-run-names-must-run；test:acceptance-run-names-parse；test:blueprint-acceptance-missing-test-reaches-coder"
+    status: active
+    # end D-272
+
+  - id: D-273
+    date: 2026-12-03
+    statement: "（owner 2026-12-03 选定；事因：optdesk 实测，D-230 让 author（opus）与 coder（sonnet）接着同一个会话，prompt cache 按模型隔离，coder 第一轮要把 49k 至 100k token 的 author 旧对话重新写进缓存，之后每轮都带着它；reviewer 每次开新会话，第一轮只有 17k 至 20k）D-273 修改 D-230 ①②：只有上一个会话与本次 Run 的模型相同才续接。① bpexec 的 Sessions 的会话记录按（foreman 会话号，模型）存放，文件名 <会话号>@<模型>.json，模型取该 Run 的 Host.Model(角色)（即 runs.model）；Restore 只找本次 Run 模型的记录，找不到（模型不同）就按新启动处理（不写 resume_session、不复制 transcript），别的模型的记录保留，所以 author 与 coder 共用会话号时各留各的，author 的下一次 Run 续接的是 author 自己的会话，不会误续 coder 的，也不会被 coder 的记录覆盖。author opus 到 coder sonnet 的交接只靠 prompt 与 context（author 的测试与计划本来就经 prompt 交给 coder）。同模型的 max_turns 续跑、修复轮、重启恢复照旧续接。② 文件名里没有模型的旧记录（本条之前写入）不再读取，视为模型未知，不续接。③ claude 适配器：没有配置 advisor 的会话在环境里显式设置 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1（此前 advisor 没加载，只是因为 --setting-sources 空值挡掉了设置）；配置了 advisor 的角色（CF-02、D-044 允许，rescuer 与默认 coder）不设该变量，仍经 --settings advisorModel 使用 advisor，所以与 D-044 不冲突。该变量由适配器经 Invocation.Env 给出，不在 policy 的固定白名单里（与 CLAUDE_CODE_PROMPT_CACHE_TTL 同路径）。"
+    amends: D-230
+    enforced_by: "test:session-resume-same-model-only；test:blueprint-resume-needs-same-model；test:claude-disables-advisor-tool-without-advisor"
+    status: active
+    # end D-273
+  - id: D-274
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 授权自我迭代；事因：optdesk 一次实测中首次 author 把 test_plan 条目的 item 写成 id，被 Stop 钩子拒绝，浪费一轮——author 的 context.md 的字段说明没有 test_plan，prompts/author.md 也没写 item 这个字段名）D-274 修改 D-245 ①：author 看到的 result.json 说明与校验器一致。① protocol-run.yaml PF-RESULT 新增字段 test_plan（role == author 且 status == ok 时必填，至少 1 项）：[]{item, tests: []{name, file, asserts}}，规则文字写明 item 是验收项 id 而不是 id、每个清单项都要有条目且不得有清单外条目、tests 至少一个、name（全计划不重复）file asserts 三项必填非空白，与 api.validateAuthor 一致；并新增 author_ok 示例。② resultgen 照常从 PF-RESULT 生成 resultdoc_gen.go（go generate，不手改），author 的 context.md 因此带 test_plan 说明与示例；test_plan 字段只出现在 author 的上下文里，coder 与 reviewer 的不含。③ prompts/author.md 写出条目结构与 item 字段名，并指向 context.md 的示例。④ 文档示例由真实校验器 api.ValidateResult 校验，文档与校验器不会漂移。⑤ 未覆盖：真实 author 会话是否照示例写。"
+    amends: D-245
+    enforced_by: "test:author-result-doc-has-test-plan；test:author-result-example-passes-validator"
+    status: active
+    # end D-274
+  - id: D-275
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 定；事因：某项目一次实测中 author 连续三次报 spec_conflict（行为已随既有 PR 上线，Red-first 无法成立），bpexec 把 test_planning 阶段除 check_pass 与 infra 以外的事件都转成 plan_fail，白跑两轮才转人工）D-275 修改 D-247：author 在 test_planning 阶段的结果为 spec_conflict 时，bpexec 把它映射为专用事件 plan_spec_conflict（不再是 plan_fail）；状态表新增 B117（test_planning、plan_spec_conflict → handed_off，effects add_findings:plan、notify_handoff；无计数守卫，不 inc plan_rounds），所以 author 只跑一次，不重试。选 handed_off 而非 dropped：需求本身可能仍有价值（改写或改 spec 后重投），放弃与否由 owner 决定，且 B08 的“重试”仍回同一 author 会话（带 plan 范围里的 author 原话）。notify_handoff 对这个事件发专用中文通知：需求 id 与标题、author 的原话（截断 600 字符）、建议动作（放弃 / 改写重投 / 先改 spec）、回复方式；同时照常建 Q-<项目>-<n> 的 ask，按钮 重试 与 放弃（复用 D-243 的 handoff ask 与 ask.Answerer，不新增通道）。建议动作目前是固定文案：author 结果里没有结构化的建议字段，note 原文已在通知里。其他阶段的 spec_conflict（coder、reviewer）事件与行为不变。未覆盖：真实 author 会话的措辞与真实 Telegram。"
+    amends: D-247
+    enforced_by: "test:blueprint-plan-spec-conflict-hands-off；test:blueprint-plan-fail-keeps-two-rounds；test:plan-spec-conflict-event-mapping"
+    status: superseded
+    # end D-275
+  - id: D-276
+    date: 2026-12-04
+    statement: "（owner 2026-12-04；事因：optdesk 的 86 号需求是“行为已在 #4489 上线，只补测试”的需求，author 在 test-first 阶段无法让新测试先红，报 spec_conflict，白跑三轮）D-276 修改 D-092（收件箱草稿的校验，foreman draft check 是它的只读入口）：draft check 在草稿通过校验后追加警告级别输出，不拦截。① 输出行 `<文件>: warning: <原因与建议>`，退出码不变（只有警告时仍为 0，该文件仍打印 ok）。② 判定偏向漏报：single_step.touches 非空且全是测试文件（_test.go 或 testdata/）；或 spec.title/goal 含补测试或已上线短语（add tests、test coverage、already shipped、补测试、已上线等）且 spec.change 的每一条都在讲测试。带新行为的普通需求不警告。③ 文案说明原因（test-first 无法先红，author 会报 spec_conflict）与建议（改写为带新行为的需求，或不投）。④ skills/foreman-submit/SKILL.md 说明警告不影响退出码。⑤ 未覆盖：真实 author 对被警告草稿的行为。"
+    amends: D-092
+    enforced_by: "test:draft-check-warns-tests-only；test:draft-check-warns-test-files-only-touches；test:draft-check-no-warning-for-new-behavior"
+    status: active
+    # end D-276
+  - id: D-277
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 授权的任务 281；事因：12-03 有 6 次 author Run 以 outcome=infra 结束，runs.note 全为 NULL，无法区分是 handler 连续报错、续接找不到 transcript、超时还是进程崩溃——blueprint 的 bpexec.finish 结束 Run 时根本不写 note 列）D-277 修改 D-200 ①：每个 outcome=infra 的 Run 都在 runs.note 里留下原因。① bpexec.finish 与 sched.endRun 一样写 note，值取 lifecycle.RunNote(event)；事件迁移与计数不变。② infra 类 outcome（infra、deadline_passed、needs_action、tick_error；session_silent 仍只给 Detail，下一个 Run 的 Hint 依赖它）的 Run 分类（lifecycle.InfraKind），note 为 “<类别>: <原因>”，原因取事件自带 Note（D-200 的退出原因加输出尾部），否则取 Detail；经 state.Redact 脱敏并截断到 5000 字节（按 UTF-8 边界）。类别：quota（Detail 带 D-200 的 quota 标记，或输出命中额度/余额不足用语）、transcript_lost（no conversation found）、max_turns（达到回合上限：引擎事件为 max_turns，或文字含 maximum number of turns、error_max_turns）、l0_timeout（L0 命令超时）、toolchain_missing（mise 或命令、工具链找不到）、timeout（deadline_passed 或文字含 timed out、deadline）、crash（进程退出码非零或被信号杀）、other。max_turns、l0_timeout、toolchain_missing 只改记录，计数与上限沿用原行为。③ handler 连续报错三次转 infra：note 为 “other: handler error (3 in a row): <原始错误>”，照常计 infra 一次（这类 Run 没有会话目录，以前也没有日志，现在由④补上）。④ bpexec 把每个 infra 结束的 Run 在 foremand 日志里记一行 “run end: <run> infra”（warn，属性 req、run、role、outcome、kind、event、note）；Exec.Log 为空则不记。⑤ quota：额度用尽（含 credit balance is too low）按 D-173 处理，不计 infra、不转人工、不发事件：全局暂停派发、Run 退回 pending 保留租约，重置时间若有则沿用；note 改为 “quota: <CLI 最后一行>[ | reset at <时间>]”，同内容记 foremand 日志。⑥ transcript_lost：续接找不到 transcript 时忘掉该会话，本 Run 以 outcome=infra、note “transcript_lost: resume failed: no conversation found” 结束，用量与费用照记，但不给状态机任何事件、不计 infra、不转人工；需求仍在原状态，下一次 tick 开新 Run 并从头开始（与 D-230、D-273 不冲突：只是不再把环境问题算到需求头上）。⑦ 未覆盖：timeout、l0_timeout、toolchain_missing 只在 InfraKind 的单元测试里驱动，e2e 没有逐条走；toolchain_missing 的措辞按 mise 的常见输出写，没有真实样本；真实 claude CLI 与 Telegram 未驱动。"
+    amends: D-200
+    enforced_by: "test:blueprint-infra-handler-errors-keep-reason；test:blueprint-infra-lost-transcript-keeps-reason；test:blueprint-infra-crashed-session-keeps-reason；test:blueprint-infra-max-turns-kind；test:blueprint-infra-quota-credit-pauses；test:infra-kind-classes-every-cause；test:run-note-infra-falls-back-to-detail；test:classify-session-failure-kinds"
+    status: active
+    # end D-277
+  - id: D-279
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 定，任务 283；事因：prompts/author.md 叫 author“跑项目自己的测试命令”，但命令从未给出：L0 脚本只给 coder，ProjectRules 也只给 coder，author 的 context.md 没有这两项；owner 同时认为 author 只是把已商定的验收清单翻成红测试，不需要 opus）D-279 修改 D-259 ①（author 默认模型 opus 改 sonnet；角色键表其余不变），并补充 D-245（作者上下文）。① 默认：role.author.model 默认 sonnet（spec/design/config.yaml 与 defaults_gen.go），owner 仍可用 [role.author] model 覆盖。② author 的 context.md 新增小节“Project test command”（仅 author；每条项目 L0 命令一行，来自 Session.L0.Commands，与 coder 的 L0 同源），prompts/author.md 指名：在写完的测试上运行这些命令，必须失败且原因正确（无该小节时跑验收命令）。author 拿到的是命令文本而不是 coder 的强制 L0 脚本（FOREMAN_L0_CHECK）：L0Gate 要求脚本通过才放行 status=ok，而 author 的红测试必然让它失败，所以不给 author 脚本，也不给它二进制目录的只读路径。③ author 的 context.md 带与 coder 相同的 Project rules 小节（coder.context_files 渲染，reviewer 仍没有）。④ 未覆盖：真实 author 会话是否真的运行了这些命令；live roles.toml 的 [role.author] model 由部署时处理。"
+    amends: D-259
+    enforced_by: "test:author-context-has-test-command-and-rules；test:blueprint-author-context-has-test-command-and-rules；test:flow-roles-have-models"
+    status: superseded
+    # end D-279
+  - id: D-281
+    date: 2026-12-04
+    statement: "（owner 授权的任务 285；事因：H4 hold_cost（B92 owner_raise_cost）只能经 Telegram 按钮回答，foreman continue 对 hold_cost 返回 ErrNotApplicable，foreman cancel 会丢掉已做的工作；Telegram 不可用时无人能抬高费用上限）D-281 在 D-110 ③、D-144 的命令之外新增：开发会话可以在命令行回答任意未回答的询问。① foreman answer <Q-id> <option-id> 经 Unix socket（POST /v1/answer）调用与 Telegram 点击同一个函数 ask.Answerer.Answer（Deliver 为 app.ownerAnswer → Blueprint.OwnerAnswer）：选项校验、状态迁移（含 raise 把 cost_cap 抬高 CostCapUSD）、关闭询问都在该函数里，命令行不另写迁移逻辑；选项 id 不属于该询问、Q-id 不存在、询问已不是 open（重复回答）都报错退出并且不改任何状态。② foreman asks 经 POST /v1/asks 列出所有 open 询问（含 H5、H7 技术暂停），每个一行：Q-id、R-id、H 编号、问题首行、选项 id；没有则输出“没有未回答的询问”；输出为中文。③ 两个命令与 resume、cancel 一样要求 daemon 在运行，只读模式下拒绝。④ 核对：foreman cancel 经 Blueprint.Cancel 在同一事务里把该需求所有 open 询问置为 answered（answer=drop），不会留下 open 的询问；以测试固定，不是新行为。原因：技术交接由开发会话处理，不应依赖 owner 点按钮，也不应为抬高上限而丢弃工作"
+    enforced_by: "test:answer-command-raise-reaches-state；test:answer-command-refuses-bad-input；test:asks-command-lists-open-asks；test:cancel-closes-open-hold-ask"
+    status: active
+    # end D-281
+  - id: D-278
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 定方案 A；事因：author 重试续接同需求的旧会话，首轮上下文 17-24 万 token，新会话约 1.4 万）D-278 修改 D-230 的会话续接契约（D-230 已被 D-273 amends，D-247、D-249、D-273 本身是 amends 条目，F8 不允许再 amends，故只在文本里引用其“author 重试回同一会话”的部分）：test_planning 的每一次重新进入（plan_fail、infra 等待后、owner 的 B08 重试、coder 异议 B111 退回）都开新的 author 会话；上次的失败原文照旧进新会话的 Previous failure，不丢上下文。① 状态机：Machine.AuthorStarts 记 author 会话的开启次数；startPlan 在 next_session 不是 continue 时要求事件带全新的 SessionID（空、已用过或等于当前 author 会话都拒绝，ErrInvalid），记为 AuthorSession，模式 initial。② 例外：上一次 author 因回合用尽结束（D-277 的 max_turns 类别，或回合数达到 MaxTurns）时 bpexec 发新事件 plan_max_turns：状态表 B118（计数未满，inc plan_rounds，set next_session=continue，回 queued）与 B119（计数已满，handed_off，notify_handoff），下一次派发续接该 author 会话。plan_max_turns 与 plan_fail 共用 plan_rounds 计数。③ bpexec.dispatchSessionID：author 派发的会话 id 为 <需求>-a<AuthorStarts+1>；coder 第一个会话沿用最后一个 author 会话 id（D-273：同模型时仍续接 author 会话，换模型则新开），其余 <需求>-s<n>。④ coder 的重试、续接与换模型规则不变。⑤ 状态表 B111 与 plan_rounds 的文字同步为“新开 author 会话”。⑥ 未覆盖：真实 claude 在新会话里对 Previous failure 的反应；回合用尽的判断沿用 D-251 的启发式（回合数 ≥ MaxTurns）。"
+    enforced_by: "test:plan-fail-starts-fresh-author；test:plan-infra-retry-starts-fresh-author；test:plan-max-turns-resumes-author；test:plan-fresh-retry-needs-new-session；test:plan-max-turns-event-mapping；test:dispatch-session-names；test:blueprint-plan-feedback-same-session；test:blueprint-plan-stage-runs-author"
+    status: superseded
+    # end D-278
+  - id: D-283
+    date: 2026-12-04
+    statement: "（开发会话 2026-12-04 定，任务 287；事因：需求 R-optdesk-81 在 hold_cost，累计 $10.30、上限 $5，回答 raise 把上限设为 $10（旧上限加 5），仍低于累计，B92 的 amount 守卫判为 not_raises，返回 event not applicable，询问无法回答）D-283 补充 D-281 ①（只在文本里引用，F8 不允许 amends 一个 amends 条目）关于 raise 的定义：owner 的 raise 选项把 cost_cap 设为 max(当前上限, 累计费用) + 初始上限（5 美元），因此新上限永远高于累计费用，B92 的 raises 守卫恒成立；累计未超过两倍上限时结果与旧规则“当前上限加 5”可以不同（累计 5.70、上限 5 时新上限为 10.70 而不是 10），以保证每次提高都至少留出 5 美元余量。H4 询问的“changes”与“提高上限到 $X”选项文字都显示这个实际新上限（同一个函数 Machine.RaisedCap 算出，询问文字与迁移事件不会不一致）。状态表 B92 不变（set:cost_cap=owner 的值由此规则给出），cost_cap_usd 的 note 同步。未覆盖：真实 Telegram 点击；只做了生命周期层面的端到端测试（Blueprint.OwnerAnswer，与命令行、Telegram 同一函数）。"
+    enforced_by: "test:blueprint-raise-above-spent"
+    status: active
+    # end D-283
+  - id: D-285
+    date: 2026-12-04
+    statement: "（dev 会话定；事因：optdesk（Python，uv + pytest）的 R-optdesk-85、R-optdesk-87 在 test_planning 被判“fails, but not for the right reason”：计划门的“正确原因”判定只认 Go 的信号（FailingTests 来自 --- FAIL: 行、undefined:、has no field or method），pytest 输出两者都没有，每次合法的红都被拒）D-285 扩展 D-247 的“正确原因”判定（D-247 本身是 amends 条目，F8 不允许再 amends，故只在文本里引用）：Go 的判定不变，另认 pytest 的输出。① 认作正确原因：短摘要里的 FAILED <路径>::<测试名> 行（断言失败或测试体内任何失败）；ImportError、ModuleNotFoundError、AttributeError、NameError 命名了缺失的符号，不论出现在 ERROR <路径> - 收集错误行、FAILED 行的原因，还是回溯的 E 行。② 仍然拒绝：SyntaxError、IndentationError、TabError（出现在日志任何位置，含与 FAILED 并存时）；uv 自身的错误（以 error: 开头的行）、command not found、缺 pytest 本身（No module named 'pytest'）；fixture 错误（ERROR <路径>::<测试名>，无 FAILED 行）；零用例收集（无任何 FAILED 或符号错误行）。③ 实现为 internal/stage/check 内的小型解析（正则，表驱动测试用真实 pytest 输出样本），不引入依赖。④ 未覆盖：真实 uv + pytest 环境；-p no:terminal 等关闭短摘要的自定义命令（日志里没有 FAILED 行则仍按拒绝处理）。"
+    enforced_by: "test:red-green-pytest-red"
+    status: active
+    # end D-285
+  - id: D-282
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 定方案 B，任务 286；事因：author 与 test_planning 把一个需求拆成两个会话和一条独立的 plan_rounds 链，24 小时内多次在 test_planning 空转、infra、被 coder 异议退回，且每次都要为 author 重读全仓上下文；D-223 的原设计是“coder 自己红绿开发 + 程序核验”，D-245 起的 author 阶段偏离了它）D-282 取消 author 角色与 test_planning 阶段，恢复 D-223 的设计，替代 D-245、D-247、D-249、D-259、D-275、D-278、D-279（这些条目 status 改为 superseded）。① 流程：queued 直接进 coding，没有 author Run，没有 plan_rounds；验收清单（A1..An 与验证命令）仍是 coder 的输入。B01 draft_valid 到 queued 并 set:next_session=initial，第一次派发就是 coder。删除 author 的接线、prompts/author.md、roles.toml 的 author 条目与 bp.cost_by_role 的 author 条目；旧 roles.toml 里残留的 [role.author] 只在加载时忽略。② 安全迁移：迁移 0019 把 bp.state=test_planning 的需求改为 queued、next_session=initial；handed_off 且 plan=pending 的需求在 foreman continue 或回答重试（B08）时进入 queued（set:plan=done、next_session=initial、release_hold），由 coder 接手。runs.role 的 CHECK 仍含 author，旧 Run 记录有效。③ coder 的提示词与技能：按 tdd 技能红绿循环，一次一个行为；每个验收项至少有一个带 covers: A<n> 标记的测试（Go 用 // covers: A1，Python 用 # covers: A1），标记在测试函数体内或其上一行；coder 可以修改自己的测试。coder 技能为 tdd、codebase-design，bug 需求再加 diagnosing-bugs（spec/design/skills.yaml，新 prompts/skills/tdd.md）。reviewer 提示词增加：核对每个验收项的 covers 测试是否真的断言了该项的内容（程序已核验存在性与先红后绿，核验不了断言内容）。④ 红绿闸门（internal/stage/check 的 RedGreen，在 L0 与验收命令通过之后，对 base..head 的提交历史做静态分析）：(a) 每个新增测试的提交（相对其父提交多出测试函数），其新增测试在该提交上跑 L0 必须是红的，且失败原因正确（失败输出点名新增测试，或是 undefined/not found 类符号缺失，或是 pytest 的 FAILED/符号缺失，而不是语法错误、没有 pytest、命令不存在）；(b) 新增测试的提交只能改测试文件与 testdata；(c) 每个 A<n> 都有 covers 测试（扫描最终 head 的测试文件）；(d) 最终 head 是绿的（即 L0 与验收命令通过）。违反任何一条产生 check_failed 和精确的 finding（提交、测试名、原因）。bug 需求适用同一闸门。⑤ PR 正文由程序追加表“验收条目 → 测试 → 先红提交 → 最终绿”，每次由 base..head 重新计算，不另存。⑥ 未覆盖：真实 claude 会话是否遵守 tdd 技能；闸门的红检查对 Go 与 pytest 的输出有判断，其他语言只看“失败输出点名新增测试”；每个测试提交跑一次 L0 的耗时只在 e2e 的小仓库上测过。"
+    supersedes: [D-245, D-247, D-249, D-259, D-275, D-278, D-279]
+    enforced_by: "test:draft-valid-queues-coder-first；test:legacy-plan-pending-continues-into-coder；test:stages-have-no-author；test:red-green-accepts-test-first-history；test:red-green-rejects-green-at-commit；test:red-green-rejects-mixed-commit；test:red-green-requires-covers-marker；test:red-green-table-rows；test:work-migration-test-planning-to-queued"
+    status: active
+    # end D-282
+
+  - id: D-286
+    date: 2026-12-04
+    statement: "（开发会话 2026-12-04 定，任务 290；事因：需求 R-optdesk-81 的验收里写了 TestForceBackfillCoversIndexRv20FromNov27 这类 41、42 字符的测试名，author 报 spec_conflict，owner 询问文本里同一名字被替换成 [redacted:long-base64]；task 278 的标识符豁免要求至少六个单词且每五个里四个至少三个字母、整串只含标识符字符，含 Rv20、Q1、HTTPAPI 等缩写或数字段的名字、以及用 / 或 + 连接的多个名字、path:Name 形式仍被判为随机串）D-286 只在文本里引用 task 278 的 long-base64 标识符豁免并替换其判定（internal/privguard 的 isIdentifier，唯一的规则定义处，所以提交扫描、测试计划闸门、ask 与 notify 的 Redact 同时生效）：长串先按驼峰、缩写、数字段、分隔符切成段；至少四段读起来像单词（三个以上字母、含元音、辅音连续不超过三个、非全大写），它们覆盖整串至少一半的字符，散落的非单词字母（全大写缩写与数字不算）不超过整串的 15%，才视为标识符而不是密钥。随机 base62 串被误判为标识符的概率实测约十万分之二（TestPrivguardIdentifierCoverage 上限两千分之一）；固定种子的旧基线测试对“不比旧规则弱”的断言放宽为损失不超过两千分之一。其余规则（长度 40、大小写与数字、熵 4.2、摘要标签）不变；hex、JWT、AWS 形、带前缀的令牌仍照旧命中。未覆盖：真实 optdesk 需求与真实 Telegram 询问文本。"
+    enforced_by: "test:privguard-identifier-shapes-not-flagged；test:privguard-secret-shapes-still-flagged；test:privguard-identifier-coverage"
+    status: superseded
+    # end D-286
+  - id: D-287
+    date: 2026-12-04
+    supersedes: D-286
+    statement: "（owner 2026-12-04 批准“按业界做法改”，任务 291；事因：privguard 用形状（长度 40、大小写与数字、熵、十六进制、base64）猜密钥，R-optdesk-81 的 TestForceBackfillCoversIndexRv20FromNov27 之类测试名被反复误判，D-286 的单词覆盖率只是继续调这套启发式）D-287 取代 D-286，并替换 D-160 ④⑤（校验和键豁免）与 D-278 的标识符豁免所针对的 long-hex、long-base64、token 三条形状规则（D-160 是 amends 条目，F8 不允许再 amends 它，故只在文本里引用）：P1 密钥检测改为业界三层，其余 privguard 规则（路径、邮箱、主机名、IP、用户名、文件白名单、提交元数据）一概不变。① 已知格式：内置 gitleaks v8.30.1 默认规则集（MIT，internal/privguard/gitleaks.toml 与 gitleaks-LICENSE.txt，go:embed，用已登记的 BurntSushi/toml 解析；不引入 gitleaks 整个模块，因其带 wazero、lipgloss、归档库、viper 等重依赖，D-077 自查记录见 modules.yaml deps）；规则的 keywords 预过滤、正则、secretGroup、entropy、规则内与全局 allowlist（regexes、stopwords、paths、regexTarget、AND 条件）按 gitleaks 语义执行；命中种类即规则 id（github-pat、anthropic-api-key、aws-access-token、slack-bot-token、jwt 等）；命中一律阻塞并被 Redact 替换为 [redacted:<规则 id>]；行内 privguard:allow 标记与指纹以外的豁免仍不能放过它（沿用 D-160 的指纹形式 kind:sha256）。通用规则 generic-api-key 单独拆出，见 ③。② 自有密钥：配置里的真实秘密值（GitHub token、模型 token、Telegram token）经 privguard.Config.OwnSecrets、PushGate.OwnSecrets、TermsChecker.OwnSecrets、SecretsChecker.OwnSecrets、NewLineRedactor 传入，只在内存里做精确子串匹配（短于 8 字符的忽略），不记录、不落盘、不打印，命中种类 own-secret，一律阻塞；推送前逐提交扫描、check 阶段的步骤改动扫描、owner 文本（Telegram、ask 摘要）与 L0 日志脱敏都带这些值（app.Config.OwnSecrets 一处给出）。测试只用假值。③ 通用随机串只作提示：generic-api-key 规则要求赋值上下文（key、secret、token、password 等名字后跟等号或冒号）加熵，命中种类 generic-secret，不阻塞、不使检查失败、不触发交接、不被 Redact 替换，只由 PushGate.Warn 记入日志（app 传日志函数；文字不含匹配值）；同一行已有阻塞命中时不重复提示。没有赋值上下文的随机串什么也不产生，所以标识符、测试名、sha 不再被误判。④ 删除：token、long-hex、long-base64 三条规则与 isIdentifier、looksRandom、entropy 等启发式及其固定种子测试、校验和键豁免代码（hex 摘要与 git sha 不再是命中）；提交里 Step-Head 尾注的特殊处理保留无害。⑤ 风险与未覆盖：旧规则里的 Bearer 令牌形状不再单独命中（gitleaks 默认集没有对应规则，只靠通用规则提示）；包级 Scan 与 Redact 每次调用会重新解析内嵌规则（Scanner 内只解析一次）；自有密钥只接了 GitHubToken、ModelToken 与 Telegram token；没有在真实仓库或真实 Telegram 上跑过。"
+    enforced_by: "test:privguard-known-formats-blocked-and-redacted；test:privguard-not-secrets-left-alone；test:privguard-own-secret-exact-match；test:privguard-own-secret-blocks-push；test:privguard-generic-key-advisory-only；test:privguard-embedded-rules-load；test:app-own-secrets-reach-privacy-checks"
+    status: active
+    # end D-287
+  - id: D-288
+    date: 2026-12-04
+    statement: "（dev 会话定；事因：D-282 之后第一个线上 coder（R-optdesk-85）的 context.md 里“Current step”的 Acceptance 为空，coder 在 note 里写“Step listed no acceptance; used the requirement A1-A3”：蓝图伪步骤（internal/pipeline/sched/blueprint.go 的 step）只在 checking、reviewing 态填验收，coding 态没有，而 D-282 取消 author 与 test_plan 后，这一节是 coder 唯一带 verify 与 verify_detail 的验收清单）D-288 补充 D-282 ③：blueprint 的 coding 态伪步骤同样带整个需求的全部验收项（D-238 的做法），coder 的 context.md 在“Current step”下逐项列出 A<n>、EARS 文本与 verify（verify_detail）。ci_wait、merging 态不变。未覆盖：真实 claude 会话读到该节后的行为。"
+    amends: D-282
+    enforced_by: "test:blueprint-coder-context-carries-acceptance"
+    status: active
+    # end D-288
+  - id: D-289
+    date: 2026-12-04
+    statement: "（dev 会话定，任务 294；事因：需求 R-optdesk-81 的 coder 返回 status ok 并带 foreman_defect（验收的 verify 命令按原样写法不可能通过），状态表在 coding 态没有 foreman_defect 的行，Decide 返回 not applicable，bpexec 的 finish 在结束 Run 之前就返回错误，于是 Run 一直是 running，需求停在 coding，每个 Tick 重复一条 “bpexec: ...: blueprint: event not applicable”，永远不会交接；D-138 ② 的 hold=foreman 只属于旧流程，D-282 去掉 author 之后蓝图流程里没有任何一行接住 foreman_defect 与 spec_conflict）D-289 补充 D-282：① 状态表新增 B33（coding 态 foreman_defect 到 handed_off，effect notify_handoff）、B34（coding 态 spec_conflict 到 handed_off，notify_handoff）：换一个 coder 会话修不了 foreman 缺陷或规格冲突，保守处理为交接，owner 的通知与 ask 带会话写的原因（失败名“会话报告 foreman 缺陷”“会话报告规格冲突”），owner 用 foreman continue 或重试按钮（B08、B97、B101）派新 coder 重试。② 新增系统事件 unexpected 与 B35（coding、checking、reviewing、ci_wait、merging 态 unexpected 到 handed_off，notify_handoff）；bpexec 的 finish 在 Decide 对某阶段事件返回 not applicable 时，改用 unexpected 事件，Detail 写明原事件名、所处状态与原因，并在同一事务里结束 Run、记账：已退出的 Run 不再因表里没有行而一直 running。③ 已经被卡住的线上 Run（running、会话已退出）：部署后下一个 Tick 重新收集它的结果，走 B33 交接。未覆盖：真实 claude 在 reviewer、merge 等其它阶段给出同类结果；unexpected 只在 bpexec 一处产生。"
+    enforced_by: "test:blueprint-coder-foreman-defect-hands-off；test:blueprint-unexpected-event-hands-off"
+    status: active
+    # end D-289
+  - id: D-290
+    date: 2026-12-04
+    supersedes: [D-209, D-265, D-271]
+    statement: "（owner 2026-12-04 批准，任务 295；事因：线上 24 小时 notify_queue 的发送量是 handoff 14、intake_rejected 6、cancelled 5、ask 4、remind 3，其中技术交接、取消、草稿被拒都由开发会话处理，owner 只想在必须由他拍板时被 Telegram 打扰）D-290 取代 D-209、D-265、D-271（它们是被引用与被 amends 的条目，F7、F8 不允许再 amends 或改它们，故用 supersedes，并在此重述仍然有效的条款），D-110 ② 不变并推广：技术交接不推给 owner。① 推送白名单：Telegram 只收两类消息，一是 asks 表里 Store.Unsent 返回的询问（D-012；H4 成本暂停、H6 护栏批准与权限请求等必须由 owner 回答的 ask，H5、H7 仍按 D-110 ② 不发），二是 notify_queue 里 kind=remind 的提醒（owner 的询问超过 4 小时没回答，D-153）。判据是“是否需要 owner 做决定”：ask 与 remind 要，所以保留；handoff（技术交接，由开发会话用 foreman continue 处理）、cancelled（owner 自己的 drop 的回执）、intake_rejected（草稿被拒，写草稿的会话看 .err.txt）、starved（排队等名额，纯信息）不要，不再推送。② 机制：ask.Store.Notices 只选 kind 在白名单（ownerNoticeKinds，现为 remind）内的未发送行，其余种类的行照常入队、不发送、不标 sent_at 或 failed_at，所以部署前已入队未发的 handoff、cancelled、intake_rejected、starved 行部署后也不会冲出去，不需要迁移或清理；以后新增的 kind 默认不推送，要推必须在白名单里加并写决定。③ 停用 D-265 的提醒与 D-271 的首发带按钮：handed_off 的 handoff 询问不再每隔 ask_remind_every 重发，handoff 通知也不再借 SendAsk 带按钮首发；删除 Pump.tickReminders、sendHandoff 与 Store.DueReminders、HandoffAsk、MarkHandoffSent、MarkHandoffFailed、MarkReminded、Ask.Reminder 及“第 N 次提醒”文案。handoff 询问仍是 open 的 H5 ask，重试与放弃仍可经 foreman continue、foreman status 的“等待开发会话”与 owner 的其它入口回答，回答路径（Answerer、Stale 中文回复“该询问已处理：…（已回答），本次点击无效”、成功回复“已回答：…”）不变。配置键 notify.ask_remind_every 仍被接受与校验（不许为负）但不再有任何作用，只为旧 notify.toml 不报错；asks.reminded_at、remind_count 两列保留不用（不写迁移）。④ 仍然记账：被抑制的通知继续写 notify_queue（行内容不变），handoff 文本仍是 D-271 ⑤ 的中文文案（“已转人工接手”、失败原因、修复 N/M 轮，不出现事件名），handoff 询问的 what 仍带“失败：…”与“失败原因：…”（D-265 ⑤）。⑤ foreman status 照常显示 handed_off 的需求（阶段 handed_off，其 open 的 H5 询问列在“等待开发会话”）；新增一节“近 24 小时被拒绝的需求草稿（N）”，列出 24 小时内 kind=intake_rejected 的行（时间、文件名、通知首行），按时间新到旧，没有则不显示该节；cancelled 的需求按 D-261 仍是终态，不列。⑥ 收件箱拒草稿的记账规则沿用 D-209 ②③④⑤：被拒草稿写一行 notify_queue（kind=intake_rejected，subject 为文件在 rejected/ 里的最终名字，req_id 可空，迁移 0013），以 (kind, subject) 去重（Engine.QueueOwnerNotice，同一事务内只在没有同键行时插入），先入队再移动文件，重启既不丢也不重；文本为中文：被拒文件名、需求号、错误文件前 5 行；经 Telegram 提交的草稿由 intake 当场回复，不入队。⑦ 未覆盖：真实 Telegram 与真实 notify_queue 的存量行（只用假 Bot API 与测试库验证）；owner 如果以后想再收到交接或取消的推送，需要新决定把对应 kind 加进白名单；D-265、D-271 是 owner 2026-12-03 要求并批准的功能，这里按 owner 2026-12-04 的新指示取消，未再单独确认。"
+    enforced_by: "test:notify-pushes-only-owner-decisions；test:blueprint-handoff-is-recorded-not-pushed；test:inbox-reject-is-recorded-once；test:status-collects-recent-rejections；test:status-shows-recent-rejections；test:blueprint-stale-tap-says-handled；test:ask-remind-config-default；test:ask-remind-config-live"
+    status: active
+    # end D-290
+  - id: D-291
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 296；事因：需求 R-optdesk-81 在 coding 态因 coder 报 foreman_defect 交接（B33），owner 执行 foreman continue，状态表的 B97 把它送回 checking，在没有改动的分支上重跑 check，失败再交接（B44），coder 阶段的交接永远派不出新的 coder）D-291 补充 D-289 与 D-243（只在文本里引用，F8：不对已被补充的条目写 amends）。① Machine 记下交接发生时的状态（handoff_from），新增 guard 维度 from ∈ {coding, other}（其余状态与旧需求为 other）。② 新行 B102（handed_off、owner_continue、plan=done、from=coding 到 queued，effects set:next_session=continue、release_hold）：交接发生在 coding，说明 coder 从没给出被接受的结果，continue 不论分支 head 是否前进都回到 coding 一侧，经 dispatch（B06）派新的 coder Run，mode=continue（resume 同一会话）；B97、B101 增加 from=other 守卫，其余状态（checking、reviewing、ci_wait、merging、waiting 等）交接后的 continue 行为不变。③ 费用：B102 到 queued，dispatch 的 cost 守卫（B03、B06，D-283）照常判断，超限进 hold_cost；不加任何开关。计数（bad_result、infra、silent、access_requests、env_blocks）、repair_rounds 与 post_handoff 不动，到顶的计数再失败仍直接交接，不新增重置。④ 新 coder 的 brief：整个需求的验收项与 verify（D-288）照常；会话停下的原因通过 finding 传递：B33、B34 加 add_findings:check，B35 在 coding 态的部分拆为 B36（同样加 add_findings:check），会话给出的 Detail 写成 open check finding，进入 context.md 的 Previous failure（不再叫 check failed，写“上一个 coder 会话没有给出被接受的结果”）；B22 到顶交接前的 B21 已把校验器的话写成 open review finding，仍在 Open findings 里，不再另写。交接前就 open 的 review finding 不关闭、不新增，沿用现有语义（reviewer 阶段交接之后的 continue 不经此路径）；仍 open 的旧 check finding 由新 finding 关闭，只显示最新一条。B24、B28、B30、B32（环境、infra、静默、访问到顶）没有会话文字可传，不写 finding。⑤ 命令行：continue 走 B102 时输出中文“已继续 <req>：回到 coding，重新派 coder 会话…”，不再说 checking。⑥ 已知缺口：owner 手工修好分支后再 continue 一个 coder 阶段的交接，也会先派 coder（coder 看到的是已前进的分支）而不是先 check，多花一次 coder 会话；需要时 owner 可先放弃再改写重投。未覆盖：真实 claude 会话读到该原因后的行为。"
+    enforced_by: "test:blueprint-continue-from-coding-resumes-coder；test:blueprint-continue-from-coding-keeps-cost-cap；test:blueprint-continue-after-coder-handoff-runs-coder"
+    status: active
+    # end D-291
+  - id: D-292
+    date: 2026-12-04
+    statement: "（dev 会话定，任务 297；只在文本里引用 D-140、D-161、D-255（F8：它们本身是 amends 条目）；事因：optdesk 合并 89f96689、f105861b 迟迟没部署：foreman 自己的 Deploy/Restart 在 finalWait 里持有 Deployer.mu 并在一个 Poll 内循环等服务排空，等待期间 retryPending 与 Sup.Reconcile 都不运行，其它服务排队的部署被卡住）D-292 把 foreman 自身的切换改为跨 Tick 状态机，排空协议、DrainMax 超时与强制切换（D-255）、重启语义（D-161）不变：① 发出 drain 并检查一次，没就绪则把任务停在 Deployer.parked（Result=draining，不写 deploy.jsonl，不清 pending），Deploy/Restart 立即返回；② 每个 Poll 在读 inbox 之前调用 Advance：不持锁等待地检查各停放任务的 GET /drain，就绪（或服务已不在）则切换、健康检查、resume、记账、清 pending 并通知，超过 DrainMax 则通知“强制切换”后切换，服务丢了 drain 则重发；③ 停放期间 retryPending、Sup.Reconcile、其它服务的部署照常运行；④ 同一服务已有停放任务时，手动 Deploy 与 Restart 被拒绝（skipped，提示仍在等服务排空）；⑤ 重启任务的结果不经 Advance 返回，以免 after() 丢掉 foreman 的自动 pending。⑥ 未覆盖：真实 foremand 与线上 keeper 的长时间排空；f105861b 的真实 CI 状态与线上 keeper 二进制是否含 D-214 未核实（路径过滤的 none 判定已由 D-214 的 cigate 覆盖，本决定不改）。"
+    enforced_by: "test:keeper-retries-pending-while-self-drains"
+    status: active
+    # end D-292
+  - id: D-293
+    date: 2026-12-04
+    statement: "（dev 会话定，任务 298；事因：optdesk R-optdesk-93 在 review 通过并合回后 CI 失败，coder 修复提交只到了 integrate 库的步骤 ref，PR 的 head 仍是旧提交，第二次 CI 跑的还是旧 head，修复轮用尽转人工；根因是蓝图步骤号恒为同一个值（需求 id 加固定后缀），合回幂等只按 Step-Id trailer 判断，同一步骤的修复提交被当作已合回）合回幂等改为 Step-Id 与 Step-Head 两个 trailer 同时匹配：需求分支上已有 commit 同时带本步骤 id 与本次会话 head 才算已合回（返回 AlreadyMerged，崩溃后重放仍不重复提交）；同一步骤 id 但会话 head 更新（修复轮）照常合回，压缩起点是此前记录的 Step-Head（stepBase 既有语义），所以只新增修复本身这一个 commit，PR 分支 head 随之推进，CI 针对新 head 运行。状态表 running(review) approve 行的 idempotency 文字同步修改。未覆盖：没有在真实 GitHub 上跑；步骤号仍是固定值，不改成逐轮递增（幂等键已含 head）。"
+    enforced_by: "test:squash-merge-back-repair-head；test:blueprint-ci-repair-moves-pr-head"
+    status: active
+    # end D-293
+  - id: D-294
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 299；D-282 已被 D-288 修订，F8 不允许再挂一条 amends，故只在文本里引用；事因：R-optdesk-92 的中间提交 go test 全绿、golangci-lint 在 legacyscan.go:70 报 slicessort，红绿门禁却报“不因正确原因失败”，门禁又在第一个坏提交处返回，coder 每轮只能修一个提交）D-294 修订 D-282 的红绿门禁：① 只有带 covers 标记的测试（新行为）必须先红；没有标记的测试是普通测试，改前已通过也不拦；需求至少要有 1 个 covers 测试，缺少时给出 finding；没有 covers 测试的验收条目不阻塞，PR 表中列为“无新测试：依赖既有测试/CI 或评审判断”，并写进 reviewer 的 context（Acceptance items without a new test），由 reviewer 判断是既有行为/难以表述（放行）还是确属新行为而缺测试（退回）。② 带 covers 标记的测试在其提交处已通过时，finding 写明“改前已通过：若只保护原有行为请去掉 covers，若是新行为请让它先红”。③ 提交处 L0 失败时按失败命令分类：失败的是 lint、编译等非测试命令，报该命令与 file:line 位置（“lint 失败”），不再归为“不因正确原因失败”；失败的是测试命令才按失败原因判断。④ 门禁不在第一个坏提交处返回，而在一条 check_fail 的 detail 中逐提交列出全部违规（混合提交、已绿的 covers 测试、lint 失败、错误原因的失败、缺少 covers 测试）；基础设施错误仍立即返回。⑤ coder 提示词与 tdd 技能同步 covers 规则。"
+    enforced_by: "test:red-green-reports-lint-failure-as-lint；test:red-green-lists-all-violations；test:red-green-allows-uncovered-item；test:red-green-plain-test-may-be-green；test:red-green-green-covers-test-says-how-to-fix；test:red-green-uncovered-items；test:red-green-requires-covers-marker；test:reviewer-context-lists-uncovered-items；test:reviewer-brief-has-uncovered-items；test:workspace-packet-reports-uncovered-items"
+    status: active
+    # end D-294
+  - id: D-295
+    date: 2026-12-04
+    amends: D-294
+    statement: "（dev 会话定，任务 300；D-282 已被 D-288 修订，F8 不允许再挂 amends，故只在文本里引用；事因：R-optdesk-98 的红绿门禁逐提交按“该提交当时的 covers 标记”判定，后续提交去掉 covers 或改名都无效，coder 只能改写历史，而 finding 却建议“去掉 covers 标记”；位于 //go:build pg 文件里的 covers 测试在 L0 的 go test 里没被运行，却被报“改前已通过”）D-295 修订 D-294：① 以最终 head 上仍带 covers 标记的测试为准：各历史提交只对这些测试判“先红”，历史里曾带标记而 head 已去掉标记、改名或删除的测试按普通测试处理；“需求至少一个 covers 测试”与 PR 表、reviewer 的未覆盖条目（D-294 ①）也按 head 的标记算。② 测试身份是“包目录加测试名”，不限单个文件：把测试移到新文件或改文件名不算新增。③ covers 测试所在的 Go 文件带 L0 不满足的 build constraint（如 //go:build pg）时，该提交单独报“not run by L0”，说明它从未被看到失败、不能作先红证据，需要真实外部环境的测试只在 CI 跑，应改用不依赖外部环境的 fake 测试带 covers，原 tag 测试去掉标记；此判断是静态的（读 //go:build 行），不另起 L0。④ 未覆盖：非 Go 语言的“测试未被运行”（pytest 的 deselect、jest 的 skip）只在测试失败输出里才看得出，未判断；文件名后缀类约束（_linux.go 等）不判断。"
+    enforced_by: "test:red-green-head-covers-decide；test:red-green-reports-tagged-covers-test-not-run"
+    status: active
+    # end D-295
+  - id: D-296
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 301；只在文本里引用 D-238、D-282、D-294、D-295（F8：D-295 本身是 amends 条目）；事因：R-optdesk-99 的验收项用 go test -tags pg，需要真实 PostgreSQL，L0 没有，每次报 dial unix ... no such file or directory，同一失败签名重复，repeat 在 2 轮修复中的第 1 轮就交接；envclass 不认 DB 连接失败，校验又要求 command/test 条目 sandbox_ok=true，没有“由 CI 验证”的说法）D-296：① 新验收类型 verify=ci：verify_detail 写 job[, job][: 说明]，至少点名一个 CI job（E-ACC.ci.jobs），不要求 sandbox_ok。② L0 不执行 ci 条目，check 通过的事件说明里列“acceptance deferred to CI: Ax deferred to CI (job)”；红绿门禁对“只覆盖 ci 条目”的 build-tag covers 测试不报 not run by L0（D-295 ③），并计入“至少一个 covers 测试”。③ L1 其余检查都通过后，ci 条目点名的 job 必须在 PR head 上有 success 的 check run（矩阵 job “名 (参数)” 算该名）；缺失、skipped 或失败都是 l1_fail 并点名该 job，走原有 CI 失败修复路径（缺失不当 pending，否则路径过滤导致的未运行会挂到超时）；merge 阶段对 head 再读 L1 时同样检查；reviewer 的 context 写明这些条目由哪些 CI job 验证、不要重判。④ 提交处拒绝：verify=command 的命令依赖项目 L0 没有的环境——build tag（-tags）、环境变量赋值（PG*、DATABASE_URL、*DSN、*_URL、REDIS* 等）、scheme URL 或 localhost 的 host:port 端点——时，以 E-ACC.local_env 拒绝，信息写明条目、检测到的依赖，并要求改成 verify=ci 点名 CI job（中文提示给 owner）；依赖文本出现在项目 L0 命令里则视为已提供；不自动转换。该检查在 inbox、foreman submit、owner 修改与 intake 会话的判定中一致（L0 文本来自项目配置，只含 l0 命令，不含 profile 命令）。⑤ envclass：dial unix|tcp 加 no such file or directory 或 connection refused 归为环境失败（service unreachable），本地测试修不了。⑥ coder、tdd、reviewer 与 foreman-submit 提示：本地验收命令不得依赖外部环境，真实环境检查用 verify=ci。未覆盖：真实 PostgreSQL 与线上 optdesk；CI job 名与工作流的对应关系不校验；profile 命令里提供的 build tag 会被误判为 L0 没有；covers 同时覆盖 ci 与非 ci 条目的 tagged 测试仍按 D-295 判。"
+    enforced_by: "test:acceptance-ci-kind-validates；test:acceptance-local-env-rejected；test:acceptance-ci-deferred-in-check；test:red-green-exempts-ci-covers；test:envclass-db-dial；test:l1-ci-job-verifies-acceptance；test:merge-requires-ci-job-success；test:ci-items-reach-stages-and-reviewer；test:inbox-rejects-local-env-acceptance；test:intake-rejects-local-env-acceptance"
+    status: active
+    # end D-296
+  - id: D-297
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 302；事因：internal/stage/check 非测试约 2995 行，D-296 之后贴着 C-03 的 3000 上限，继续加功能会被 check:size-limits 拦住；红绿门禁、验收条目与环境分类都在这个 package，拆分暂缓）D-297 补充 D-181 与 D-236 的 overrides 机制，不改 constitution：internal/stage/check 的非测试行数上限提高为 4000；测试行数（4500）、单文件 600 行与其余所有 package 的上限不变。机制上 overrides 的校验由“两个上限都必须高于默认值”改为“两个上限都不得低于默认值，且至少一个高于默认值”，使一条覆盖项可以只抬非测试行数（stage/check 的 test_lines 写 4500，即默认值）；其余校验（package 存在、不重复、有 source）不变。覆盖项是 owner 批准的固定上限，不是渐进上限；上限只是上界，新增职责仍应优先放进已登记的子 package。未覆盖：没有拆分 stage/check。"
+    enforced_by: "test:size-limits-allows-partial-override；test:size-limits-rejects-invalid-overrides；check:size-limits"
+    status: active
+    # end D-297
+  - id: D-298
+    date: 2026-12-04
+    statement: "（dev 会话定，任务 304；事因：optdesk R-optdesk-101 在 reviewing 收到 merge_back_conflict（合回需求分支时 internal/jobs/barsrefresh/job.go 真实内容冲突），状态表在 reviewing 没有该事件的行，bpexec 的 D-289 兜底把它当 unexpected 交给人工；owner 重试后 B97 又直接回到 checking，check 在没变的 head 上再次报与默认分支的真实内容冲突，耗掉最后一个修复轮（2/2）并再次交接，要第二次重试才派 coder）D-298：① reviewing 增加 merge_back_conflict 三行 B103/B104/B105，镜像 merging 的 B71/B72/B73：未见过的签名且修复轮未满则写 check finding（含 git rebase 指令与冲突文件）并回 queued 派 coder（next_session=repair），占一个修复轮；签名重复或轮数已满则写 finding 后交接。bpexec 对 merge_back_conflict 计算失败签名；merge_back_conflict 计入有效结果。② 事件新增 Conflict 标记（model.Event.Conflict 与 blueprint.Event.Conflict）：check 的 base-merge 冲突（check_fail）、merge 阶段本地确认的与默认分支冲突（merge_conflict）与 review 的合回冲突（merge_back_conflict）置位；交接时记入 Machine.HandoffConflict。③ owner_continue 的 from 守卫新增取值 conflict（优先级低于 coding）：由冲突引起的交接，B106 不论分支 head 是否前进（含 head 未知）都回到 queued 派 coder 合并默认分支并解决冲突，repair_rounds 置 1、签名清空、post_handoff 清除（同 B101，D-243），不再在未变的 head 上重跑 check；B97、B101 只处理 from=other。④ 记账不变：冲突事件与 check_fail、review_changes、ci_fail 共用 repair_rounds（cap 2）与签名，第一次出现不交接、不发 H5 询问。未覆盖：真实 GitHub 与线上 optdesk 的冲突；merge 阶段仅 GitHub 报冲突而本地合并无冲突时不置 Conflict，重试仍走 B97，由 check 的 base-merge 检测按原有记账再判。"
+    enforced_by: "test:blueprint-merge-back-conflict-repairs-in-reviewing；test:blueprint-merge-back-conflict-at-cap-hands-off；test:blueprint-conflict-retry-starts-coder；test:blueprint-non-conflict-retry-unchanged；test:blueprint-merge-back-conflict-briefs-coder；test:blueprint-conflict-retry-reaches-coder"
+    status: active
+    # end D-298
+  - id: D-299
+    date: 2026-12-04
+    amends: D-290
+    statement: "（owner 2026-12-04 批准，任务 305；事因：每次需求首次费用熔断都 Telegram 打扰 owner，主会话只回“raise”）D-299 修订 D-290 对费用熔断（hold_cost，H4）的发送白名单与 hold 规则：① 需求首次超限（此前从未提高过上限）：不暂停、不创建 H4 ask、不发 Telegram；Decide 在匹配到 cost: over 行时先自动应用与 owner 答 raise 相同的效果（新上限 = max(当前上限, 累计费用) + 初始上限，复用 RaisedCap，例如累计 5.55 美元则上限变 10.55），记 effect auto_raise_cost 与 cost_raises 计数，再按提高后的上限重新匹配，需求照常启动会话并继续；状态与历史可见该需求已自动提高过一次。② 第二次及以后的超限（已提高过一次，无论自动还是 owner）：行为不变，进入 hold_cost、创建 H4 ask、经 asks Unsent 发 Telegram 给 owner。③ 已有需求若上限已高于初始值，视为已提高过。④ 状态表行 B03、B41、B58、B100、B92 与 inv8 不变（smcheck 约束照旧），只在 guard_enums.cost 与 caps.cost_cap_usd 的说明里补充首次自动提高。未覆盖：没有在真实 Telegram 上发送；foreman status 的自动提高计数未单独展示。"
+    enforced_by: "test:blueprint-first-cost-breach-auto-raises；test:blueprint-second-cost-breach-holds-and-asks；test:blueprint-cost-breach-after-earlier-manual-raise-asks；test:blueprint-first-cost-breach-raises-without-asking"
+    status: active
+    # end D-299
+  - id: D-300
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 307；D-282 已被多条修订，F8 不允许再挂 amends，故只在文本里引用 D-282、D-294、D-295、D-296；事因：红绿门禁把“历史里没有先红的证据”当作 check_fail，反复把 coder 退回去改写 git 历史，而改写历史本身不改善代码；真正需要的是让 reviewer 知道证明缺失并裁量）D-300：① 红绿证明改为建议性：D-282 ④ 及 D-294/D-295/D-296 的全部判定（混合提交、改前已通过、缺 covers 测试、tagged 测试 L0 未运行、提交处 lint 失败、错误原因的失败、新包缺失）不再产生 check_fail；check 在其余项都通过时为 check_pass，裁定写进该次 check Run 的 note，每条 finding 一行，前缀“red-green not proven: ”，含测试名与提交。提交处 L0 的 infra 结果仍立即结束 check。② reviewer 的 context 增加“Red-green not proven”一节：取该需求最近一次已结束 check Run 的 note 里这些行，说明这是建议、拒绝权在 reviewer（不成立就 request changes）；coder 的 context 没有此节。③ coder 可在任一提交写 trailer “No-Red: <原因>” 说明无法先红的原因，check 把它复制为 warning 中的“No-Red (the coder's reason why red was not possible): <原因>”行；coder 提示词与 tdd 技能改为建议性措辞并说明该 trailer，仍要求先写测试（不教它跳过测试）；reviewer 提示词说明裁量权。④ 仍然阻塞：最终 head 的 L0 构建/vet/lint/测试失败、验收命令失败、冲突、CI。⑤ warning 截断到 4000 字符；trailer 读取失败只丢原因，不影响 check。⑥ 作者规划阶段的“not for the right reason”退回不是同一机制：author 与 test_planning 已在 D-282 取消，dev/v1 上没有可改之处。未覆盖：真实 claude 会话是否使用 No-Red；reviewer 是否认真对待 warning；旧的非 blueprint 流程未单独检查。"
+    enforced_by: "test:red-green-no-red-reason-reaches-warning；test:red-green-warning-absent-when-proven；test:red-green-real-failure-still-blocks；test:reviewer-context-lists-red-green-warning；test:reviewer-brief-has-red-green-warning；test:blueprint-red-green-gate-reaches-coder"
+    status: active
+    # end D-300
+  - id: D-302
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 308；只在文本里引用 D-238、D-272、D-288（F8）；事因：当日 optdesk 的 39 次非 ok 运行里有 7 次是验收命令的 go test -run 或 pytest -k 什么也没选中——coder 给测试起了与验收命令不同的名字，每次都白走一轮 check 加修复）D-302：① coder 的 context.md 在“Current step”下，对每个 verify=command 的验收项，在 verify 行之后加一行 “selects tests: <名字，逗号分隔>; name your tests so this command selects them”。名字由程序从命令里机械读出：go test 的 -run（规则同 D-272）、pytest 的 -k 表达式（去掉 and、or、not 与括号）、pytest 的显式用例 id（file::test[param] 取最后的 test 名）；读不出选择器的命令（npm test、没有 -k 的 pytest 等）只显示原命令，不加这一行。reviewer 的 context 不变。解析函数在 internal/spec/validate（selectors.go，原在 internal/stage/check，随之移出以免 check 继续增长，D-297）。② check 的验收执行里，选择器未选中任何测试的失败文本改为明确、可操作的发现：go test -run 的名字未运行时（D-272 的判定不变）写 “no test matches -run <名字>; name your test <名字> so the command selects it (or fix the acceptance selector).”，取代 D-272 的 “did not run in any package” 文案；pytest 命令带 -k 且退出码为 5（pytest 的“未收集到用例”）时，在失败日志前加 “pytest exit 5: no test matches -k <表达式>; name your test <名字> ...”。仍是 acceptance-<id> 失败，coder 的修复轮像对待其他 check 失败一样在 Previous failure 里收到。③ 不改变什么算通过验收，也不放宽验收；不加阶段、不加状态机事件，不另跑 go test -list（命令本身就是最便宜的选择检查，D-272 已读它的 -v 输出）。未覆盖：-k 的子串匹配语义（-k 名字只是子串，程序只列出名字，不检查是否真被某用例包含）；pytest 显式 id 指向不存在的文件时 pytest 退出码 4，不特殊处理；node 用例名不处理；真实 claude 会话读到这行后的行为。"
+    enforced_by: "test:acceptance-selected-tests-parse；test:coder-context-lists-acceptance-test-names；test:acceptance-run-names-must-run；test:acceptance-pytest-selector-finding；test:blueprint-acceptance-missing-test-reaches-coder"
+    status: active
+    # end D-302
+  - id: D-301
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 309；只在文本里引用 D-230、D-273（F8：它们本身是被修订过的条目）；事因：续接旧会话会带着过期、过大的上下文和先前的错误尝试）D-301：每个修复轮都开新的 coder 会话，coder 不再 --resume 续接上一个会话。覆盖四类修复轮：review 要求修改、CI 失败、合并冲突、回到 coder 的 check 失败。新会话的 context 带一份由程序机械组装的交接说明，不经模型概括，不做 compact，四节：① 失败原因：review 发现、CI 日志尾部、冲突文件、check 发现，取触发本轮的那一种；② 本分支相对基线分支的改动：文件列表与 diffstat，由 git 得出；③ 原始需求及其验收项；④ 上一轮尝试了什么、为什么失败，取自已记录的运行数据。理由：续接会带来过期、过大的上下文与先前的走偏；新会话加确定性的交接成本相近且可复现。未覆盖：真实 claude 会话读到交接说明后的行为。"
+    enforced_by: "test:repair-round-fresh-session；test:repair-handoff-note-sections；test:e2e-repair-fresh-session"
+    status: active
+    # end D-301
+  - id: D-303
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 311；事因：决定只能追加，旧条目只能改 status；后来的决定替换了大决定里的一个条款（例：D-301 替换 D-223 的“修复第一轮续接旧会话”，D-223 却仍列着那条已删除的测试），被删测试的 id 永远留在旧条目的 enforced_by 里，在 spec/tests.yaml 的 not_in_code 里长期出现，该清单成了噪声，真正漏写的测试淹没其中）D-303：① 决定可带字段 retires_tests（测试 id 列表），写明本条替换了更早决定的哪些测试。spec lint 与 tools/testtrace.rb 从期望集合里减去这些 id；被退役的 id 必须出现在编号更小的某个决定的 enforced_by 里，否则 lint 报 F7；只有退役方自己的状态决定其是否生效（退役方被取代则退役作废）。该字段不是链接字段，不受 F8 约束，不改旧条目。② 新增检查 F11：有效决定的 enforced_by 里的 test:/check: id，若未被有效决定退役、不在冻结基线里、代码里又没有对应 Go 测试函数，则是错误（lint 的 CheckTestsInCode 与 testtrace 都报，testtrace 以非零退出），不再只是 not_in_code 里的一行。③ 对既有 22 条 not_in_code 逐条分诊：其后的有效决定已明确替换其行为的 19 条由本条的 retires_tests 退役（D-301 替换修复第一轮续接；D-262 删除 legacy 运行时及其测试，覆盖 PR 状态变化、人工合并、合并冲突交给 coder、挂起处理器超时、配额紧张、需求前置依赖与目标分支冲突共 12 条；D-282 取消 author 阶段，覆盖 author 结果文档两条与 author 到 coder 的同模型续接一条；D-287 取代校验和键豁免，覆盖 privguard 校验和三条）；另 3 条从未在 git 历史里出现过对应测试（各自规则的测试从未写过），不能凭猜测退役，列入冻结基线文件 spec/missing-tests-baseline.yaml，由 owner 决定补写或退役，基线只减不增。④ D-223 的 enforced_by 里 blueprint-repair-round-two-fresh-session 在代码中仍有对应测试，不退役。未覆盖：基线里的 3 个测试仍然缺失。"
+    retires_tests:
+      - "test:blueprint-repair-round-one-resumes"
+      - "test:github-merge-pr-state-changed-by-human"
+      - "test:github-merged-by-person-other-head"
+      - "test:github-pr-merged-by-person-while-waiting-for-ci"
+      - "test:hung-handler-times-out"
+      - "test:merge-conflict-coder-solves-and-merges"
+      - "test:merge-conflict-coder-without-commit-escalates"
+      - "test:quota-scarce-lets-only-p0-p1-start"
+      - "test:req-after-dropped-prereq-asks-once"
+      - "test:req-after-prereq-inherits-waiter-priority"
+      - "test:req-after-rm-releases-wait"
+      - "test:req-after-two-dropped-prereqs-asked-each"
+      - "test:target-branch-conflict-parent-is-target"
+      - "test:author-result-doc-has-test-plan"
+      - "test:author-result-example-passes-validator"
+      - "test:blueprint-resume-needs-same-model"
+      - "test:privguard-checksum-does-not-hide-other-match"
+      - "test:privguard-checksum-key-limits"
+      - "test:privguard-checksum-key-passes"
+    enforced_by: "test:retires-tests-target-must-exist-earlier；test:retired-test-needs-no-code；test:missing-test-in-active-decision-is-error；test:missing-tests-baseline-allows-only-listed；test:spec-tests-in-code；test:testtrace-honours-retires-and-baseline"
+    status: active
+    # end D-303
+  - id: D-304
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 313；只在文本里引用 D-223 ④、D-301、D-298（F8）；事因：R-optdesk-107 的两轮修复预算先被 check_fail 与 review_changes 用完，第一次 CI 失败到来时直接交接给 owner，coder 从没看到这次失败）D-304：① ci_wait 收到 ci_fail，且失败签名 coder 还没拿到过（repeat=new）时，即使通用修复预算 repair_rounds 已用尽，也给一轮修复：状态回到 queued，写入 CI 失败 finding（add_findings:check），下一个会话是新会话（D-301），Previous failure 里是这次 CI 失败。② 这一轮用独立计数 ci_extra_round（cap 1，不重置），不占 repair_rounds，repair_rounds 仍不超过 2（inv1）；之后的修复照旧经过 check、review、CI（inv6）。③ 签名已出现过（repeat=seen）的 CI 失败照旧在预算用尽时交接；额外一轮用过之后再来的 CI 失败（无论签名新旧）交接；owner 继续之后（post_handoff）不再自动修复（D-223 ④），Decide 此时把 ci_extra_round 当作 at_cap。④ 成本上限（$5）不动：费用守卫照旧在 dispatch 时判断，仍然优先。状态表：B63 加 repeat=seen，新增 B107（给额外一轮）与 B108（额外一轮已用或 owner 继续之后交接）。"
+    enforced_by: "test:blueprint-ci-fail-new-signature-extra-round；test:blueprint-ci-fail-repeat-signature-after-extra-round；test:blueprint-ci-fail-seen-signature-at-cap-hands-off；test:blueprint-ci-fail-after-owner-continue-no-extra-round；test:e2e-ci-fail-extra-round-reaches-coder；test:e2e-ci-fail-repeat-signature-hands-off"
+    status: active
+    # end D-304
+  - id: D-305
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 314；事因：optdesk 的 R-optdesk-112、R-optdesk-111 两次在页面包里新增输入（Config 字段、读取器），spec.current 却没有生产接线模块 cmd/ot，foreman 照草稿做完、合并、部署，生产行为没变，只能再提一个需求去接线）D-305 补充 D-276（draft check 的 warning，同一机制，不改退出码）：① 项目配置新增可选表 [draft]，键 draft.wiring_modules（生产接线模块路径前缀列表）与 draft.input_modules（页面、计算包的模块路径前缀列表），缺省为空；任一为空则规则关闭。前缀按完整路径段匹配（cmd/ot 匹配 cmd/ot 与 cmd/ot/x，不匹配 cmd/other）。② foreman draft check 对草稿所属项目（由 req_id 解析）的配置判断：spec.current 里有输入前缀下的模块而没有任何接线前缀下的模块时，输出 warning 行（英文，点名该输入模块与接线前缀，提示：current 里加入接线模块、change 里写明接线文件、outcome 里加一条测试接线的条目）。warning 不是错误，不改退出码，草稿仍是 ok。收件箱不记录 warning（D-276 同），故只有 draft check 与 foreman-submit 技能面向提交者。③ skills/foreman-submit 的交付清单加一行，并在 draft check 的 warning 说明里提到它。④ 本条只改代码、spec、测试与技能文档；optdesk 的 [draft] 值由 owner 在其 live projects/optdesk.toml 里设置。未覆盖：真实 optdesk 配置未设置，规则对它尚未生效。"
+    enforced_by: "test:draft-check-warns-missing-wiring-module；test:draft-check-wiring-module-in-current-no-warning；test:draft-check-wiring-rule-off-without-config；test:project-draft-wiring-keys-load"
+    status: active
+    # end D-305
+  - id: D-306
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 317；补充 D-047 ① 的启动语义，只在文本里引用 D-047、D-124、D-127；事因：一个新私有仓库的首次 clone 失败，Compose 整体返回错误，foremand 退出，所有项目停摆约 30 分钟）D-306：① 单个项目的接线（wireProject：mirror clone 或打开、target_branch、integrate 目录、health 加载等）失败时，该项目被跳过，foremand 照常启动并服务其余项目；只跟踪项目（tracking_only）的接线失败同样跳过。② 失败可见：foreman status 的启动检查里多一行非 ok 的 project-<名字>，Detail 为“skipped, not served until the next start: ”加已去掉 token 的错误文本（GitHub token 与 model token 的值替换为 [redacted]），同时写日志。③ 被跳过的项目不进调度器的项目表：不派发需求，requirements 表里它已有的需求不被调度；收件箱草稿（req_id 前缀或 /new）按“未知项目”走现有拒绝路径（草稿进 inbox/rejected/ 并带原因），不新增拒绝机制。不为它建隐私检查目标（D-127），foreman onboard 对它回答“项目不存在”。④ 重启重试：不做后台重试循环；项目目录与配置不动，下次启动再接线一次。⑤ 全局失败仍使整个启动失败：全局配置、数据库、锁、GitHub 限流探测、gate、harness、launcher；所有非 tracking 项目都接线失败时也失败（没有可服务的项目），错误里列出各项目的原因。⑥ 第一个项目失败时，后一个成为 App.Project（run-note 会话沿用它的沙箱输入）；被跳过项目不留下半成品状态（run-note 输入还原）。未覆盖：被跳过项目在 requirements 表里已有的需求没有单独的提示行；digest 仍按配置列出该项目名；真实私有仓库的首次 clone 未在真实环境验证。"
+    enforced_by: "test:project-wire-failure-skips-project；test:first-project-wire-failure-skips-project；test:all-projects-wire-failure-stops-daemon；test:tracked-wire-failure-skips-project"
+    status: active
+    # end D-306
+  - id: D-307
+    date: 2026-12-04
+    statement: "（owner 2026-12-04 批准，任务 318；D-136、D-140 已被多条修订，F8 不允许再挂 amends，故只在文本里引用；事因：新 foremand 因无关缺陷起不来，keeper 回滚到旧 release，而旧 release 不认识之后新增的配置节（项目 toml 的 [draft]），旧 foremand 同样起不来；keeper 回滚时 exec 的也是旧 release 的自己，同样在读配置时退出，没有任何东西再拉起它，全部停了 30 分钟）D-307：keeper 在回滚到某个 release、或 exec 某个别的 release 的自己之前，先确认那个 release 接受当前的现行配置。① 新子命令 foreman config check：用本二进制自己的 schema 加载 FOREMAN_HOME 的现行配置（与 keeper 同一加载路径：schema、services.toml、repo 对照），成功退出 0，失败退出 1 并把原因写到 stderr；只读，没有副作用，不需要 daemon 在运行。② 自更新服务（foreman）的回滚（部署失败后回到 prev、重启失败后回到 prev_good）在切回之前运行 <目标 release>/bin/foreman config check（环境带 FOREMAN_HOME）；只有真正的拒绝（退出码 1、或无法运行）才拒绝：不切回、不启动，current 保持在失败的版本，服务停止（之后 supervisor 的 Reconcile 只会按退避重试失败的版本，不会链接或启动被拒绝的 release），通过现有 notice 路径给 owner 发中文通知，说明回滚被拒绝及原因（取检查输出的末尾）。目标 release 没有这个子命令（退出码 2，无法验证）不算拒绝：照旧回滚，但给 owner 发通知说明现行配置未能验证（否则下一次部署会因当前这代 release 没有该子命令而拒绝回滚、把 foreman 留在停止状态）。③ keeper 发现 SelfBin 变了要 exec 之前运行同一检查；拒绝则不 exec、不更新已记的 SelfBin 身份（无法验证则照常 exec 并通知 owner），keeper 继续运行并每一轮重新检查（配置修好后即放行），同一个二进制的同一个拒绝原因只通知一次。④ 检查通过 Deployer 与 Keeper 上可替换的函数执行，测试用假实现，不真的起二进制，只有一条测试跑真的 shell 脚本替身。⑤ 不覆盖：新 release 在切换前的配置检查（现有 foreman version 自检不变）；keeper 自己读配置失败时每轮提前返回的行为（不变）；上一代没有 config check 子命令的 release 无法验证，照旧放行（只通知）。未覆盖：真实 keeper 进程与真实旧 release 二进制的联合演练。"
+    enforced_by: "test:keeper-refuses-rollback-to-config-rejecting-release；test:keeper-refuses-restart-rollback-to-config-rejecting-release；test:keeper-rolls-back-when-release-accepts-config；test:keeper-reexec-refused-when-release-rejects-config；test:keeper-self-config-check-runs-release-binary；test:keeper-rolls-back-when-config-unverifiable；test:keeper-reexec-proceeds-when-config-unverifiable；test:keeper-refused-rollback-not-undone-by-reconcile；test:config-check-rejects-unknown-section"
+    status: active
+    # end D-307
+
+  - id: D-308
+    date: 2026-12-05
+    statement: "（任务 321；补充 D-196 ⑥b 的检查结论分类，只在文本里引用 D-196、D-100；事因：optdesk PR 4528 的 gitleaks 检查在 GitHub 返回 status=in_progress，却带 conclusion=success 与 completed_at，其工作流运行与其余检查都已 success；L1 只看 status，需求在 ci_wait 里空等 2.5 小时直到转人工）D-308：检查运行（check run）同时带非空 conclusion 与 completed_at 时，视为已完成并按该 conclusion 分类（GitHub 只在运行结束时才写这两个字段，status 才是过期的那一个）；失败类结论在该状态下算失败，不算通过；status 不是 completed 且没有 conclusion（或没有 completed_at）的检查仍是未完成，行为与此前相同。判断在一处（context.checkStatus），verdict 与失败检查名单共用。ops.CheckRun 新增 CompletedAt。未覆盖：只有 completed_at 没有 conclusion 的状态按未完成处理；工作流运行（Run）不做此修正，其状态来自另一接口，事故中是一致的；真实 GitHub 的该矛盾状态未在真实环境复现。"
+    enforced_by: "test:ci-verdict-contradictory-check-run"
+    status: active
+    # end D-308
+  - id: D-309
+    date: 2026-12-05
+    statement: "（任务 323；补充 D-238 的验收执行与 D-296 的提交期判断，只在文本里引用 D-238、D-296、D-276、D-305；事因：R-optdesk-122 的验收项 A5 命令是 pytest pyside/tests/ibkr/test_pacing.py -k error_100_backoff，check 阶段的 PATH 里没有裸 pytest（项目要用 uv run pytest），sh: pytest: command not found，退出码 127，两轮后交接；这个问题在提交时就能发现）D-309：① 硬门槛：收件箱校验（foreman draft check 同一份代码）对每条 verify=command 条目抽取它启动的程序（跳过开头的 cd X &&，a && b 按每段第一个词，忽略 shell 内建 cd、test、[、true、export、echo 等与带 / 的路径，去掉开头的 VAR=值），在项目的真实检查环境里用 command -v 解析：与验收阶段同一个沙箱、环境、PATH，在项目主工作区默认分支头的干净检出上运行（每份草稿多几秒）。任何程序解析不到则拒绝，错误码 E-ACC.cmd_missing，指明条目与程序，提示改用项目的运行器（例如 uv run pytest）。草稿本身已有其他问题时不探测。② 探测环境够不着（项目未接线、检出或沙箱失败）时不拒绝：记录检查被跳过；foreman draft check 命令行没有检查沙箱，所以永远不探测，对含程序的 command 条目打印 skipped: acceptance command programs ... 一行，退出码不变，真正的拒绝只在 daemon 的收件箱。③ check 阶段：验收命令退出 127 且日志含 not found 时，finding 明说验收命令自己引用的程序不在检查 PATH 上，是规格或环境问题，不是代码问题；envclass 分类与交接规则不变。④ skills/foreman-submit 的 Common rejections 表加 E-ACC.cmd_missing。未覆盖：程序在 cd 之后的子目录里才有（相对路径程序）不判断；真实沙箱与真实 optdesk 检出的探测未在真实环境运行；e2e 外的 daemon 收件箱用假探测函数测试。"
+    enforced_by: "test:acceptance-programs-extract；test:probe-programs-in-check-env；test:inbox-rejects-acceptance-program-missing；test:draft-check-skips-acceptance-program-probe；test:acceptance-command-not-found-names-spec-problem"
+    status: active
+    # end D-309
+  - id: D-310
+    date: 2026-12-05
+    statement: "（任务 324；补充 D-213 ②，只在文本里引用 D-213；事因：optdesk-scheduler 的部署排在 busy_check 后面等空闲，期间 keeper 因自身二进制变化而重新 exec，busy_max 的计时在内存里、随之清零；pending.json 的丢弃上限（busy_max 加一次重试）按原始开始时间算，先于重新计时的 busy_max 到期，部署被放弃，前后三次都没部署）D-310：busy 等待的开始时间随 pending.json 持久化（busy_since，等待内的第一次忙起算），keeper 重启后 busy_max 继续按它计，到期照常部署（D-213 ②），在丢弃上限之前发生。服务不再忙、等待被丢弃或部署完成时清掉这个开始时间（内存与 pending.json），之后再忙重新起算。未覆盖：重启后到期的“忙了 1 小时”通知若重启发生在通知之后会再发一次；真实 keeper 重新 exec 未在真实环境验证。"
+    enforced_by: "test:keeper-busy-wait-survives-restart；test:keeper-busy-wait-cleared-on-drop"
+    status: active
+    # end D-310
+  - id: D-311
+    date: 2026-12-05
+    statement: "（任务 325；补充 D-063，只在文本里引用 D-063；事因：守护进程组装 Config 时没有赋 Guardrails，生产里 H6 清单为空，merge 前的路径判定从不触发，只有 e2e 的测试辅助函数装了清单）D-311：① 守护进程把 spec/guardrails.yaml 用 go:embed 编进二进制（spec/spec.go，包 spec），按项目生成 H6 清单：base 里没有 scope 的条目对每个项目生效，scope: foreman 的条目（G-06..G-09）只对声明 foreman_repo = true 的项目生效，之后追加该项目的 extra；清单经 Config.Guardrails（第一个项目）与 ProjectConfig.Guardrails（其余）进入 merge 阶段，每个项目只看到自己的清单。② 项目声明新增表 [guardrails]（guardrails.yaml 已写明项目可追加 extra，不能删除 base）：extra = [glob, ...]，glob 语法同 model.MatchGlob（* 单段、** 多段、? 单字符，不支持花括号展开，需逐条写；Dockerfile* 与 internal/pool/** 合法）；foreman_repo = true 标明该项目是 foreman 自己的仓库。extra 项必须非空、相对仓库根、不含 ..，否则配置加载失败；extra 的 id 为 extra:<glob>。③ 未覆盖：Config.Forbidden（L0 的 check:forbidden-paths 清单）同样没有在守护进程里赋值，不属于本决定；真实 GitHub 与真实守护进程未跑。"
+    enforced_by: "test:guardrail-list-from-spec；test:daemon-loads-guardrails；test:guardrail-extra-holds-merge；test:guardrail-extra-untouched-merges"
+    status: active
+    # end D-311
+  - id: D-312
+    date: 2026-12-05
+    amends: D-292
+    statement: "（任务 326；事因：生产里两次，一次手动 foreman deploy foreman 恰好提交在上一次部署等服务排空期间，被 D-292 ④ 的“skipped”静默丢弃：请求文件已删、不写 deploy.jsonl、不通知，owner 毫不知情）D-312 修订 D-292 ④：同一服务已有停放任务时，到来的部署请求（手动或合并触发）不再被拒绝，而是排队（Deployer.queued，每服务一个，不写 deploy.jsonl、不清停放任务的等待状态）并通知 owner“已排队”；多个请求以最新目标为准（有任何一个是手动的，则按手动执行）；停放任务的 Advance 完成切换并记账之后，立即对排队的目标执行一次部署（照常记账与通知）。重启请求在停放期间仍被拒绝（D-292 ④ 对 Restart 不变）。未覆盖：排队只在内存里，keeper 重新 exec 会丢（与停放任务本身一样）；真实 foremand 的长时间排空未验证。"
+    enforced_by: "test:deploy-request-during-drain-queued"
+    status: active
+    # end D-312
+  - id: D-313
+    date: 2026-12-05
+    statement: "（任务 329，owner 2026-12-05 批准；补充 D-103 的按项目访问声明，只在文本里引用 D-103；事因：内嵌 Postgres 在 srt 0.78 下 shmget 返回 EPERM，seatbelt 配置只放行 ipc-posix-shm 与 ipc-posix-sem，srt 没有开 SysV IPC 的配置项）D-313：① 项目声明新增 access.sysv_ipc（布尔，默认 false）；只有为 true 的项目，其 L0、check、health 沙箱允许 SysV 共享内存与信号量，其余项目不变。② 机制：srt 没有配置项，所以 tools/srt-sysv-patch.sh 把一份 srt 安装复制到新目录，并在其 seatbelt 配置里加 (allow ipc-sysv-shm) 与 (allow ipc-sysv-sem)；runtime.toml 新增 sandbox.srt_sysv_path（绝对路径，默认不设）指向这份补丁版 srt；Launcher 对 SysvIPC 的策略改用它，其余策略仍用 sandbox.srt_path。③ 失败即关闭：项目声明了 access.sysv_ipc 而 srt_sysv_path 未设时，守护进程启动即拒绝，Launcher 对该策略也拒绝启动，绝不静默退回不放行的 srt。④ 该开关进入 health 配置哈希（failure.HealthConfig），切换后健康基线重算。未覆盖：补丁脚本依赖 srt 0.78 的内部文件结构，srt 升级后需重新验证；真实 srt 实测是 live 测试（需环境变量提供两份 srt，默认跳过）；SysV 段由 PG 自行清理，崩溃遗留的段不由 foreman 回收。"
+    enforced_by: "test:sysv-ipc-selects-srt-build；test:sysv-ipc-without-build-refused；test:sysv-ipc-build-resolved；test:sysv-ipc-per-project；test:sysv-ipc-without-srt-build-refused-at-start；test:sysv-ipc-under-real-srt"
+    status: active
+    # end D-313
+  - id: D-314
+    date: 2026-12-05
+    amends: D-313
+    statement: "（任务 332；事因：runtime.toml 的 sandbox.node_dir 从 24.22.1 改成 24.22.2 并重启后，head 未变、foreman 版本未变，体检不重查，旧的 node ENOENT 失败记录一直卡着项目）D-314：体检配置指纹（failure.HealthConfig，D-313 ④ 等所列的 l0、profiles、[[ci]] 覆盖、localBind、sysv 开关、foreman 版本）追加 L0 在沙箱里实际执行环境的运行时配置：sandbox.node_dir、sandbox.srt_path、沙箱基础 PATH（工作区 git 包的 SystemPath），以及仅在项目声明 access.sysv_ipc 时计入的 sandbox.srt_sysv_path。只取配置值与路径，不读文件内容；这些值变化后下一次体检 tick 即重查（与指纹其余部分一样无视 head）。同一指纹也进入全局熔断的配置标识（breakerConfig）。未覆盖：路径不变而其下文件内容被替换（如就地升级 node）不会触发重查。"
+    enforced_by: "test:health-due-when-sandbox-runtime-changes"
+    status: active
+    # end D-314
+  - id: D-315
+    date: 2026-12-05
+    amends: D-190
+    statement: "（任务 333；事因：github-runner 的 main 推到新 sha，后台镜像刷新已把镜像更新到新 sha，但 cache/<project>/warm/commit 仍是旧 sha；D-190 ④ 规定 Rewarm 只在有进展的一轮之后运行，空闲时没有重暖，体检（D-104，等待该 head 的预热结束）永不到期，失败的体检记录一直卡着项目）D-315 修改 D-190 ④：一轮调度没有进展时，主循环仍检查每个项目：镜像默认分支 head 既未预热成功、也未在该 head 上预热失败（readyHead 为未就绪）时，才对该项目预热一次（沿用 Rewarm 的 warmIfAdvanced：同一 head 预热失败后不重试，直到 head 再变）；已是最新或已失败的项目不动，所以安静的守护进程不编译。有进展的一轮仍照 D-088 的 Rewarm。预热结束（无论成败）后体检对新 head 到期。未覆盖：预热在循环里同步进行（与有进展时相同），真实 foremand 空闲部署未实测。"
+    enforced_by: "test:rewarm-when-mirror-head-moves-while-idle"
+    status: active
+    # end D-315
+  - id: D-316
+    date: 2026-12-05
+    statement: "（任务 334；事因：R-pi-agent-lab-1 的 ci_watch 遇 GitHub 403，needs_action（D-266，B81）交接，事件不带 head，HandoffHead 存成空；owner 点重试后 B97 的 branch 守卫把空的交接 head 当作“分支已移动”，repair_rounds 被置为 cap，下一次失败直接交接，从未派 coder 修复）D-316 补充 D-243 ①（只在文本里引用，F8）：状态表不变。lifecycle 在应用任何非 owner 事件时，事件自己没带 head 就读需求分支的当前 head 补上（尽力而为，读不到则仍为空），于是 needs_action、ci 与 merge 的错误等不带 head 的事件触发的交接也记录交接时的 head；同一 head 上的重试走 B101，head 真的前进了仍走 B97。未覆盖：真实 GitHub 往返。"
+    enforced_by: "test:blueprint-needs-action-handoff-records-head"
+    status: active
+    # end D-316
+  - id: D-317
+    date: 2026-12-05
+    amends: D-196
+    statement: "（任务 335；事因：细粒度 PAT 没有 Checks 权限，私有仓库上 GET /commits/{sha}/check-runs 返回 403 \"Resource not accessible by personal access token\"，ci_watch 以 infra/needs_action 结束；公开仓库不需要权限所以读得通）D-317 落实 forge.yaml OP-07 的备注：ChecksForRef 在 check-runs 返回 403 且不是限流（429、Retry-After、消息含 rate limit 仍按限流处理）时，改读 Actions：GET /repos/{o}/{r}/actions/runs?head_sha=...（OP-08 的 RunsList），再对每个 run 取 GET .../actions/runs/{id}/jobs，转成同样的 CheckRun（job 的 id、name、status、conclusion、head_sha、completed_at；SuiteID 取 run 的 check_suite_id）。Actions 的 check run 名就是 job 名，所以 ci 验收项按名匹配、失败日志（OP-10 用 job id）、重跑的下游不变。进程内按仓库记住这次拒绝，之后直接走 Actions，不再先吃一个 403；重启后重新探测一次。check-runs 可读时行为不变。401/403 的错误消息追加失败请求的方法与路径（不含 token）。未覆盖：jobs 接口在私有仓库所需权限按文档为 Actions 读，没有在真实私有仓库验证；Actions 之外的外部检查（第三方 check app）在回退路径上读不到。"
+    enforced_by: "test:forge-checks-jobs-fallback"
+    status: active
+    # end D-317
+  - id: D-318
+    date: 2026-12-05
+    amends: D-316
+    statement: "（任务 336；事因：R-optdesk-130 在 CI 失败、repair 2/2 交接后，owner 点“重试”，本应走 B101（分支没动、新一轮修复），却走了 B97（只重跑 check，没派 coder），CI 在同一 head 上再次以同一签名交接。交接 head 取自 CI 事件，即远端 PR head，那是 integrate 把默认分支合进来并推送的 merge 提交；重试时读的是 session 仓库里该分支的 ref，它从未见过这个合并提交，仍停在合并前的提交，两个来源不同，被判为“已移动”）D-318 补充 D-316 与 D-243（只在文本里引用，F8）：状态表不变。owner_continue（foreman continue 与“重试”按钮）携带的 head 同时看两个来源：session 仓库的分支 head 与远端分支 head（Mirror.RemoteHead，对 origin 做 ls-remote，不看镜像自己的 ref；先于写事务读取）。任一来源仍等于交接记录的 head 即视为分支没动（B101、B106、B102 照旧）；两者都不等于才是“已移动”（B97）。远端读不到（离线、分支不在远端）时退回只看 session 仓库的 head，即 D-316 的行为。owner_grant 不变。未覆盖：真实 GitHub 上的 ls-remote（测试用本地裸仓库）。"
+    enforced_by: "test:blueprint-retry-compares-remote-head"
+    status: active
+    # end D-318
+  - id: D-319
+    date: 2026-12-05
+    amends: D-192
+    statement: "（任务 337；事因：optdesk 的 checks.yml 与 ci-go.yml 都有 job test，R-optdesk-134 上 ci-go.yml#test 失败而 checks.yml#test 成功，cikit 的 RowFor 只按 check 名匹配并取字母序靠前的 workflow，于是把失败记到 checks.yml#test，发出错误的“有本地 L0 但首轮 CI 失败（漂移）”提醒）D-319：失败 CI 结果归属到 workflow#job，不再只按名字。(1) forge Run 增加 Path（workflow 文件路径，来自 workflow run 的 path）；check run 与 Actions jobs 回退路径（D-317）的结果都带 SuiteID（回退路径取 run 的 check_suite_id），所以用 SuiteID 与 run 的 CheckSuiteID 相连即得到失败 job 所属的 workflow 文件，两条读取路径同样适用。(2) l1_fail 事件新增 FailedWorkflows，与 FailedChecks 等长，每项是 workflow 文件名（取 path 去掉 @ref 后的 base），未知为空串；给 coder 的 FailingTests 与 LogTail 里已知 workflow 的 job 写成 file#job。(3) cikit.RowFor(name, file)：file 已知时只在该 workflow 的 job 里匹配；file 未知而同名 job 出现在多个 workflow 时返回 ambiguous，不归属、不计入漂移、不判作无本地 L0，只告诉 owner 无法确定是哪一个；只有一个候选时行为不变。无 L0 提醒里的 job 写成 file#job。未处理：verify=ci 验收项按裸 job 名匹配（D-296），L1 通过时所有检查都成功，不受影响；默认分支基线失败比对（baseFailures）仍按名字。"
+    enforced_by: "test:ci-job-identity-observe"
+    status: active
+    # end D-319
+  - id: D-320
+    date: 2026-12-05
+    amends: D-105
+    statement: "（任务 338；事因：optdesk L0 新增 go test -tags pg ./...，体检在沙箱里跑，embedded-postgres 下载不到 PG 二进制，每个 pg 包的失败输出含 start embedded postgres: initdb template: unable to connect to https://repo1.maven.org/maven2；体检把它当主干测试失败，按 D-105 ② 为每个失败包提交一个修复需求，22 个误报，主干其实没坏）D-320 补充 D-105 ① 与 D-104 ②：环境类增加网络类特征，按单个失败测试判定。① 特征（代码常量，小写后匹配该测试的输出）：unable to connect to、connection refused、no such host、i/o timeout、dial tcp、tls handshake 失败、代理拒绝（proxyconnect，或同一行含 proxy 与 403、blocked、forbidden）。只在单个失败测试的输出里找（--- FAIL: 行起到下一个顶层 --- FAIL: 或包行之前），不扫整份日志，所以别的测试的真实断言失败不会被带成环境类。② 一个 L0 命令里，解析出的失败测试全部命中特征时，该命令的结果是环境类（check 阶段为 infra 事件，detail 为 environment: <特征> in <命令>；体检为 Env=true），走 D-105 ① 与 D-104 ②：记 foreman 问题记录（原因为该特征）、显示在 foreman status、暂停该项目新 code 会话、通知熔断器，不提交修复需求。③ 混合：失败测试里有环境类也有真实失败时，不是环境类；环境类的测试从失败清单里去掉，只有真实失败的包与测试名集合进入 D-105 ② 的修复与 ③ 的基线对比（同一包里的环境类测试不进签名）。④ 无法解析出失败测试名的日志（构建失败、超时、panic）不做逐测试判定，沿用既有整份日志特征。⑤ 已知取舍：测试本身断言网络错误文案、却因别的原因失败时可能被判为环境类，下次体检（新 head）会重判；未覆盖：沙箱里的 embedded-postgres 下载失败只用记录下来的真实错误行做了样例，未在真实 foremand 上重放"
+    enforced_by: "test:health-env-no-repair"
+    status: active
+    # end D-320
+  - id: D-321
+    date: 2026-12-05
+    # 补充 D-320 与 D-105 ②（F8：D-105 已被 D-320 修订，故不用 amends 字段）
+    statement: "（任务 340；事因：optdesk 一次体检失败为 22 个包各建了一个内容几乎相同的修复需求，同一个根因；owner：不要创建 22 个一模一样的，或者类似的）D-321 补充 D-320 与 D-105 ②（F8：D-105 已被 D-320 修订，链式修订）：自动修复需求设上限。① 一次失败事件（一次体检失败，或需求 check 的基线重跑 MainFailed）对每个项目最多建一个修复需求，覆盖本次所有失败的包与测试：goal 与验收项按包分组列出（goal 受 500 字上限限制，放不下的包以“... and N more (see A1)”代替，完整清单在验收项 A1 与它的 go test 命令里），touches 与 change 为所有这些包，沿用“make them pass without weakening them”。单个包时标题与旧版相同。② 项目有未关闭的自动修复需求（记录里的需求既没被放弃、也没合并）时，两条来源都不再建新的修复需求，新出现的失败只记录签名（meta repair/<项目>/<签名>，req 为空），foreman status 仍显示体检失败。③ 未关闭的那个被合并或放弃后，下一次失败事件照 ① 再建一个；签名记录只在指向未关闭需求时才拦截，所以被放弃需求的签名不会永久挡住重建。④ D-105 ③ 的豁免不变：其它需求不因基线上同样失败的测试被挡；修复需求自己的步骤不被豁免（记录指向它的签名）；开着修复时新记录的签名不指向它。⑤ 一个进程内用互斥锁串行化，同一失败事件不会建两个；提交成功后才写记录，进程恰在两者之间崩溃会漏记一次，之后下一次失败可能重复建一个。未覆盖：真实 foremand 与真实 optdesk 的 22 包日志没有重放（用 22 个脚本构造的失败包）"
+    enforced_by: "test:repair-cap-one-per-failure"
+    status: active
+    # end D-321
+  - id: D-322
+    date: 2026-12-06
+    # 补充 D-238、D-135 与 OB-12（F8：只在文本里引用，不用 amends 字段）
+    statement: "（任务 341；事因：pi-agent-lab（npm 项目）的 R-pi-agent-lab-2 在 L0 通过后，验收项 A1 的 npx tsx --test 报 ERR_MODULE_NOT_FOUND（xstate）：验收命令用没有 profile 的 L0 作业运行，依赖准备（prepare）没有执行）D-322 补充 D-238、D-135 与接入检查 OB-12，不改其余。① 验收命令与 L0 走同一条准备路径：有语言 profile 时，验收作业保留 profile，由同一个 runL0 规划各根的 prepare 步骤（安装、node_modules 链接、已链接则跳过，pnpm、npm、yarn 相同），只保留 prepare 步骤，再运行验收命令；没有 profile（旧式命令）时没有可准备的依赖，行为不变。验收按整个项目规划（所有已识别的根都准备），不看本次改动了哪些文件。prepare 失败照 L0 是基础设施故障，不算验收失败。② 验收的日志写 Run 目录的 acceptance.log，不再覆盖 l0.log。③ OB-12：识别出 typescript 的项目，若有 bun.lockb、bun.lock、deno.lock，或 package.json 的 packageManager 不是 npm、pnpm、yarn，则 OB-12 为 fail（不是静默跳过），详情写明文件与“不支持”，actor 为 owner；npm、pnpm、yarn 通过。已知缺口：项目体检与 foreman config check 尚未读这条事实，只有接入检查（foreman onboard）报告。"
+    enforced_by: "test:acceptance-runs-with-prepared-dependencies；test:onboarding-fails-unsupported-package-manager"
+    status: active
+    # end D-322
+  - id: D-323
+    date: 2026-12-06
+    statement: "（任务 342；owner 2026-12-06 决定；事因：接入检查实际只阻断隐私项 OB-4..8 与 OB-19，OB-1、2、3、10、11、14、15、16、17 未实现；(a) 验收在没有依赖时运行、npm 之外的包管理器只在 OB-12 报告（D-322），体检与 config check 看不到；(b) optdesk 内嵌 PG 测试把 unix 套接字锁写到 /tmp 被沙箱拒绝，开了 L0 才发现；(c) optdesk 的 OB-19 有 28 处 CI 缺口只是警告）D-323 补充 D-133、D-322、D-320、D-321 与 D-105（均只在文本里引用，F8）：foreman 自己定义项目准入标准，项目必须符合，细则在 spec/design/onboarding.yaml 的 standard 一节，OB 清单的 std 字段指出每个检查属于哪一项。① 标准项：S1 离线构建与测试（lockfile、支持的包管理器与工具链、依赖可离线预热、mise.toml）；S2 沙箱测试卫生（只写 TMPDIR、不连网、不用固定端口）；S3 CI 与 [[ci]] 对应并设置必需状态检查；S4 主干基线健康。以上 required：对新项目，任一 fail 即停留在 onboarding，不开收件。S5 部署方式声明且线上版本可查、S6 AGENTS.md、分支规则与所需凭据清单：只警告。② S2 用动态判定：不 grep 源码，读基线 L0 在真实沙箱里的失败输出，复用 D-320 的单测试特征与解析，把环境类失败归入 H1 沙箱外写入、H2 网络、H3 固定端口，附固定整改提示（代码常量表，不由模型生成）与首个命中的测试名；不新增 L0 运行，S2 与 S4 共用同一次基线 L0，D-320 的环境类处理不变。③ 已接入项目（D-323 生效时已是 onboarded 的 optdesk、pi-agent-lab、github-runner、foreman-sandbox，及以后所有达到过 onboarded 的项目）的不符合只警告，继续接收需求；整改期用项目配置 admission.rectify_until（YYYY-MM-DD，默认不设）表达：当天之前只警告，之后仍有 required 项 fail 则只拒绝新需求（收件），进行中的需求与会话照常继续；未设日期则默认为该项目第一次运行准入检查的日期（记在 global.db 表 admission_since，由 internal/clock 取日期）加 30 天。“已接入”以 onboarding_ci 有该项目的行为准。新项目忽略该键。④ 不符合项自动创建整改需求，每个项目最多一个未关闭的：规则同 D-321 但独立计数、不与 D-321 的修复需求共用名额（meta admission/<项目>）、一次失败事件一个需求覆盖所有代码类不符合项、关闭后再建；S4 的失败只走 D-105 ② 与 D-321，不重复建；actor 只有 owner 的项（配置、凭据、仓库设置、部署声明、换包管理器）不建需求，在 status 与 Telegram 里单列给 owner。⑤ S1 的静态部分（不支持的包管理器、缺 lockfile、缺 mise 工具）与 S2 的最近一次体检结论同时显示在项目体检与 foreman config check 中（config check 不跑 L0、不预热，只读文件与最近体检结果，没有结果显示 unknown），闭合 D-322 的已知缺口。⑥ 未覆盖与取舍：S2 只能发现 L0 实际会跑到的测试里的违规，只在 CI 跑的测试不在范围；失败特征为文本匹配，D-320 ⑤ 的取舍同样适用；S3 必需检查要求 token 能读保护设置，分支保护读不到时该项一律为 warn、绝不为 fail（D-045）；S6 的凭据只做 token 探测，不新增配置键。"
+    enforced_by: "test:admission-s1-offline-build-gate；test:admission-unsupported-pm-in-health-and-config-check；test:admission-s2-classifies-l0-failure-with-hint；test:admission-onboarded-grace-deadline-from-first-check"
+    status: active
+    # end D-323
+  - id: D-324
+    date: 2026-12-06
+    amends: D-323
+    statement: "（任务 342 B 部分；owner 2026-12-06 批准）D-324 补充 D-323，落地其 S3、S5、S6 与整改需求，并新增 foreman l0 try。① S3：默认分支 workflow 无 PR 触发、[[ci]] 有缺口、必需状态检查为空均为 fail（新项目停留 onboarding；已接入项目降为带截止日的警告）；分支保护读不到（token 无权）、读取出错、workflow 无法解析一律只是 warn，绝不为 fail。② S5：只检查每个服务有名称与 log_path（服务配置尚未接入 app 层的检查目标，部署方式与线上版本声明留待后续），只警告，actor 为 owner。③ S6：缺 AGENTS.md 与 CLAUDE.md（开发会话可修）、token 只读探测失败（列开 PR 的只读调用，不做写探测）、会话 git 身份不是 noreply、分支规则读不到，只警告；后三项只有 owner 能修。④ 整改需求：每次准入检查把不符合项交给整改提交器；只取 actor 含开发会话的项（owner 项与 S4 排除），一次失败事件一个需求，goal 按 S 编号分组且不超过 500 字，完整清单在验收项 A1；meta admission/<项目> 记录需求号，该需求未合并也未放弃时只记录不再建，关闭后下一次检查再建；与 D-321 的修复需求互不占名额。owner 项在 foreman status 里以“需 owner 处理”单列，并经 Telegram 通知一次（同一批 owner 项在进程内不重复通知，重启后可能再发一次）。⑤ foreman l0 try <项目> -- <命令...>：守护进程在该项目真实的检查沙箱里，对默认分支头把这一条候选 L0 命令跑一次，一次运行报出全部失败的包与测试，按 D-323 ② 的 H1..H3 分类并附固定提示，打印退出码（体检不保留命令自己的退出码，通过为 0，失败一律为 1）；只读：不写配置、不写体检记录、不通知熔断器、不建任何需求，也不暂停派发；运行目录与体检分开。客户端等待上限由 5 分钟放宽到 30 分钟。未覆盖：真实 GitHub 上的分支保护与 token 探测、真实沙箱里的 l0 try 运行（测试用脚本化的运行结果）。"
+    enforced_by: "test:admission-s3-required-checks-unreadable-warns；test:admission-s5-s6-warn-only-owner-items；test:admission-rectification-requirement-capped；test:l0-try-collects-all-failures-without-side-effects；test:l0-try-command-reaches-daemon"
+    status: active
+    # end D-324
+  - id: D-325
+    date: 2026-12-06
+    statement: "（owner 2026-12-06；事因：线上 L0 命令（体检或 foreman l0 try）超时被杀时，其子进程要么没死、要么死得不干净；被管项目的 pg 测试起内嵌 Postgres，postmaster 由 pg_ctl 启动并自己 setsid 脱离进程组，被杀时来不及释放 SysV 共享内存，30 个 nattch=0 的段漏光了 macOS 的 kern.sysv.shmmni（32），之后的运行报 could not create shared memory segment: No space left on device）D-325 补充 D-091（会话超时）与 D-102（每个 Run 的短 TMPDIR），不改其余；被引用的条目不写 amends 字段。① 进程生命周期（launch.ExecRunner）：L0 命令的 context 取消（超时或取消）时先向整个进程组发 SIGTERM，宽限期（Launcher.KillGrace，默认 10 秒，用注入时钟 Launcher.Clock 计时）后对仍在的进程组发 SIGKILL；命令自己先退出且组已空则不再 KILL。② 脱离进程组的进程：pg_ctl 启动的 postmaster 用 setsid 离开进程组，进程组信号够不到，但它继承运行的 TMPDIR；命令结束后（任何结果，含超时）launch.ReapStrays 按 TMPDIR 找出仍在跑的本用户进程（沿用 ScanTmpdir 的方式：有 /proc 读 environ，否则 ps -E），先 SIGTERM（连同其自己的进程组），宽限期后对仍在的发 SIGKILL。不另引入进程树库：被脱离的进程本来就不在树里，TMPDIR 标记是已有且已验证的手段（D-102）。限制同 ScanTmpdir：自己改了 TMPDIR 的进程找不到；macOS 上 ps 看不到 Apple 平台二进制的环境（测试用测试二进制自身做替身）。③ 共享内存清扫：Launcher.BeginCleanup 在命令前取本机 SysV 共享内存段清单作基线，End 在命令后（先 ReapStrays 再清扫）只删满足全部条件的段：不在基线里、nattch==0、创建者进程已不存在、属于本用户；因此从不动已有的段（含生产 Postgres 的那个，它有进程附着）和仍在启动中的 postmaster 的段。列举：x/sys/unix 没有枚举调用，Linux 读 /proc/sysvipc/shm，macOS 用 ipcs -m 取 id；每段的状态与删除用 x/sys/unix 的 SysvShmCtl（IPC_STAT、IPC_RMID），不依赖 ipcs 的输出格式细节。接口 launch.ShmTable 隔离内核，测试用假实现，另有一个仅 darwin/linux 的真实系统调用测试。非 darwin/linux 平台为空实现。④ 报告：stage/check 在每条 L0 命令前后调用 BeginCleanup 与 End（超时路径同样执行），清理了东西就在 l0.log 追加一行英文 # cleanup: terminated N stray process(es) …; removed N leftover SysV shared memory segment(s) [ids]，没有则不写。⑤ 已知缺口：超时由 D-195 的 commandContext 取消 context 触发，本条只负责取消之后的终止与清理；KillGrace 只能经 Launcher 字段设置，没有 TOML 键；清扫前就已漏掉的段不处理（运维处理）；macOS 列举依赖 ipcs -m；未对真实被管项目的 pg 测试在真实环境复现。"
+    enforced_by: "test:exec-runner-cancel-sends-sigterm-first；test:exec-runner-kills-group-after-grace；test:reap-strays-terms-then-kills-after-grace；test:shm-sweep-removes-only-new-detached-orphans；test:real-shm-sweep-removes-new-segment-keeps-old；test:l0-sweeps-leaked-shared-memory-and-reports-it；test:l0-timeout-still-sweeps-shared-memory；test:l0-terminates-processes-that-escaped-the-group"
+    status: active
+    # end D-325
+  - id: D-326
+    date: 2026-12-06
+    statement: "（owner 2026-12-06；事因：optdesk-serve 健康检查失败后连续 4 小时重启失败、keeper 退避，foreman status 仍显示运行中）D-326 补充 D-136（keeper）与 D-171（status 显示），不改其余；被引用的条目不写 amends 字段。① 状态由看护它的 keeper 给出：每次 Reconcile 后 supervise 把服务的不可用状态写入 <服务目录>/run/state.json（reason health 或 start、since、next），可用即删除；owner 停止的服务不算不可用。② 不可用的判据：进程在运行但 health 检查失败（起点为首次失败，无论是否配了 restart_unhealthy）；进程不在且退避未到期、上次启动失败，或退避重启后未满 Window（10 分钟）又退出。起点跨重启保持，直到服务恢复。③ foreman status 的 keeper 一节读该文件，优先于进程存活判断：显示“不可用：健康检查失败（自 MM-DD HH:MM）”或“不可用：启动失败，下次重启 HH:MM（自 MM-DD HH:MM）”（无计划重启时省略下次重启）。④ 不改 keeper 的通知与重启策略。⑤ 已知缺口：keeper 自身停掉后 state.json 不会更新，status 仍显示最后一次发布的状态；未在真实服务上演练。"
+    enforced_by: "test:keeper-publishes-service-availability；test:keeper-status-shows-unavailable-service"
+    status: active
+    # end D-326
+  - id: D-327
+    date: 2026-12-06
+    statement: "（任务 346；owner 2026-12-06 决定；事因：GitHub Free 账户的私有仓库读分支保护返回 403“Upgrade to GitHub Pro or make this repository public to enable this feature.”，准入 S3 与 S6 把它当成“token 无权或未开启保护”并列出 owner 动作“给 token 读分支保护的权限 / 开启分支保护”，该动作不可能做到，属误导）D-327 补充 D-324 ①③、D-050 与 OB-3（F8：D-050 只在文本里引用）：foreman 是唯一合并者并在合并前核对 PR 的 CI，所以此情形下分支保护“不适用”。① internal/forge/client 在唯一一处按 GitHub 响应（403 且消息含 Upgrade to GitHub Pro）区分出 PlanUnavailable，与真正的权限 403（Unauthorized）、404、未保护分支互不相混；OP-12 的结果 Protection 增加 PlanUnavailable，调用方不做字符串匹配。② S3 与 S6：分支保护为 PlanUnavailable 时该项为“不适用”，状态文字为“私有仓库在当前 GitHub 套餐下没有分支保护，由 foreman 合并前核对 CI 代替”，不产生 owner 动作与整改项、不通知 owner、不计入未满足项（S3 的必需状态检查、S6 的分支规则均不检查）；真正的权限 403、读取出错、分支未保护或保护读不到仍照 D-324 为 warn 并列 owner 动作。③ foreman onboard 的报告显示该文字；foreman status 不再为此出现任何 S3、S6 行。未覆盖：真实 GitHub Free 私有仓库的 403 没有重放（用 httptest 构造同样的响应）。"
+    enforced_by: "test:branch-protection-plan-unavailable-is-not-applicable；test:admission-branch-protection-not-applicable；test:admission-branch-protection-plan-unavailable-reaches-status；test:forge-error-mapping"
+    status: active
+    # end D-327

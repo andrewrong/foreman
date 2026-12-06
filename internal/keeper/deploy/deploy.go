@@ -52,6 +52,8 @@ type Deployer struct {
 	// itself: `foreman version`).
 	Probes map[string]func(ctx context.Context) bool
 	Check  map[string]func(ctx context.Context, release string) error
+	// ConfigCheck: a rollback to a release that rejects the live config is refused (D-307).
+	ConfigCheck map[string]func(ctx context.Context, release string) error
 	// Gate decides, per commit, whether a service may be deployed (foreman
 	// itself: CI green on the commit). Not ok means "not now": the keeper asks
 	// again later. Nil allows everything.
@@ -67,6 +69,8 @@ type Deployer struct {
 	// names the action for the owner's notice. Both under mu.
 	busyWaits map[string]*busyWait
 	busyWhat  string
+	parked    map[string]*drainJob // service -> its switch waiting for a drain (drainpark.go)
+	queued    map[string]queuedDeploy
 }
 
 // Result is the outcome for one service.
@@ -129,19 +133,25 @@ func (d *Deployer) Deploy(ctx context.Context, svcs []*services.Service, sha str
 		d.built, d.cooldown = map[string]string{}, map[string]time.Time{}
 	}
 	d.forgetFailedMigrations() // a failure is shared within one batch only: the owner may have fixed the cause
+	return d.deployLocked(ctx, svcs, sha, manual)
+}
+
+// deployLocked is Deploy's body; the caller holds mu and has set up the maps.
+func (d *Deployer) deployLocked(ctx context.Context, svcs []*services.Service, sha string, manual bool) []Result {
 	var out []Result
 	for _, s := range svcs {
 		start := d.Clock.Now()
 		d.busyWhat = "部署 " + short(sha)
 		r := d.one(ctx, s, sha, manual)
-		if !r.Retry {
+		parked := r.Result == ResultDraining // Advance records and clears it when the switch is done
+		if !r.Retry && !parked {
 			delete(d.busyWaits, s.Name) // the wait ended with this deploy; a deferred one keeps counting
 		}
 		out = append(out, r)
-		if r.Result != ResultSkipped {
+		if r.Result != ResultSkipped && !parked {
 			record(s, r, start, d.Clock.Now())
 		}
-		if !r.Retry {
+		if !r.Retry && !parked {
 			clearPending(s) // the wait is over now, not when the whole batch is: status must not show a live deploy as waiting
 		}
 	}
@@ -174,6 +184,9 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 	if why := d.skipReason(s, manual); why != "" {
 		res.Result, res.Detail = ResultSkipped, why
 		return res
+	}
+	if d.parked[s.Name] != nil { // a switch is already waiting for this service's drain: queue this one (D-312)
+		return d.queueDeploy(s, sha, manual)
 	}
 	// The owner's own command waits for an idle service; an automatic deploy defers instead.
 	if err := d.idleIfManual(ctx, s, manual); err != nil {
@@ -221,17 +234,22 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 			d.resume(ctx, s)
 		}
 	}()
-	if err := d.finalWait(ctx, s, &drained, manual); err != nil {
+	job, err := d.finalWait(ctx, s, &drained, manual)
+	if err != nil {
 		return fail("%v", err)
 	}
-	if err := d.beforeSwitch(ctx, s, res.From, sha); err != nil {
-		r := fail("%v", err)
-		// The owner's deploy that the migration stopped is asked again, not forgotten.
-		var me *migrationError
-		r.Hold = manual && errors.As(err, &me)
-		return r
+	if job != nil { // the service is draining but not ready: the switch goes on in a later poll (D-292)
+		drained = false // finish resumes it
+		at := res       // the named result is overwritten by the return below
+		job.finish = func(ctx context.Context) Result {
+			defer d.resume(ctx, s)
+			return d.afterDrain(ctx, s, at, sha, manual)
+		}
+		pr := d.park(job)
+		pr.From, pr.To = res.From, sha
+		return pr
 	}
-	return d.switchTo(ctx, s, res, sha)
+	return d.afterDrain(ctx, s, res, sha, manual)
 }
 
 // idleIfManual makes the owner's own deploy wait for an idle service.
@@ -323,71 +341,6 @@ func (d *Deployer) build1(ctx context.Context, s *services.Service, sha string) 
 	return nil
 }
 
-// busyWait is one service's wait for an idle moment: when it began and
-// whether busy_max has passed (then the deploy goes on, D-213).
-type busyWait struct {
-	since time.Time
-	over  bool
-}
-
-// busyNow reports whether s is busy and, if so, why the deploy still waits.
-// A busy_check that fails counts as busy (its error is part of why). After
-// busy_max the answer is false, with one notice to the owner. A service the
-// owner stopped runs nothing, so it never waits (D-212).
-func (d *Deployer) busyNow(ctx context.Context, s *services.Service) (bool, string) {
-	if len(s.BusyCheck) == 0 || spec(s).OwnerStopped() {
-		return false, ""
-	}
-	if d.busyWaits == nil {
-		d.busyWaits = map[string]*busyWait{}
-	}
-	busy, err := d.busy(ctx, s)
-	if err == nil && !busy {
-		delete(d.busyWaits, s.Name)
-		return false, ""
-	}
-	w := d.busyWaits[s.Name]
-	if w == nil {
-		w = &busyWait{since: d.Clock.Now()}
-		d.busyWaits[s.Name] = w
-	}
-	if w.over {
-		return false, ""
-	}
-	waited := d.Clock.Now().Sub(w.since)
-	if waited >= s.BusyMax {
-		w.over = true
-		d.notify("服务 %s 忙了 %s，按上限照常%s", s.Name, humanDur(s.BusyMax), d.busyWhat)
-		return false, ""
-	}
-	why := fmt.Sprintf("等空闲（已等 %s，上限 %s）", humanDur(waited), humanDur(s.BusyMax))
-	if err != nil {
-		why += "；" + err.Error()
-	}
-	return true, why
-}
-
-func humanDur(v time.Duration) string {
-	if v >= time.Hour && v%time.Hour == 0 {
-		return fmt.Sprintf("%d 小时", v/time.Hour)
-	}
-	return fmt.Sprintf("%d 分钟", int(v.Minutes()))
-}
-
-// waitIdle waits while busy_check reports busy (or fails), at most busy_max.
-func (d *Deployer) waitIdle(ctx context.Context, s *services.Service) error {
-	for {
-		busy, why := d.busyNow(ctx, s)
-		if !busy {
-			return nil
-		}
-		d.showWait(s, why, true)
-		if err := d.wait(ctx, BusyEvery); err != nil {
-			return err
-		}
-	}
-}
-
 func (d *Deployer) busy(ctx context.Context, s *services.Service) (bool, error) {
 	if len(s.BusyCheck) == 0 {
 		return false, nil
@@ -453,6 +406,11 @@ func (d *Deployer) switchTo(ctx context.Context, s *services.Service, res Result
 	d.Sup.Stop(s.Name, grace)
 	if prev == "" {
 		d.notify("服务 %s 部署 %s 失败，没有可回滚的版本，服务已停止：%s", s.Name, short(sha), why)
+		return res
+	}
+	if refused := d.refuseRollback(ctx, s, prev); refused != "" {
+		d.notify("服务 %s 部署 %s 失败（%s），回滚被拒绝，没有切回 %s：%s；停在失败版本，由 supervisor 按退避重试", s.Name, short(sha), why, short(prev), refused)
+		res.Detail = why + "；回滚被拒绝：" + refused
 		return res
 	}
 	if err := link(s.Dir, prev); err != nil {

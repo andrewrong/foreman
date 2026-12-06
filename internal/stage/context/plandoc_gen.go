@@ -31,7 +31,7 @@ var planRuleLines = []string{
 	"- PV-3: 依赖图无环；depends_on 引用的 id 存在且未被 drop",
 	"- PV-5: touches 的值都在模块清单中",
 	"- PV-6: 首次拆解（无现有步骤）时 op 只能是 add",
-	"- PV-7: acceptance 中 verify ∈ {test, command} 的条目 sandbox_ok 必须为 true（E-ACC）",
+	"- PV-7: acceptance 中 verify ∈ {test, command} 的条目 sandbox_ok 必须为 true（E-ACC）；verify=ci 的条目 verify_detail 必须点名至少一个 CI job（D-296）",
 	"- PV-8: 被 spec_patch 修改过的 acceptance 所引用的非终态步骤不得 keep，必须 update 或 drop（ACR-08）",
 }
 

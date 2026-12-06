@@ -84,7 +84,7 @@ func TestBlueprintSilentSessionIsEnded(t *testing.T) {
 		c.Run = schema.Run{SilentAfter: schema.Duration(15 * time.Minute), SilentBashGrace: schema.Duration(5 * time.Minute), KeepOKStreams: 20}
 	})
 	insertBlueprintReq(t, a)
-	// Sessions before the coder (the test plan author) end by themselves, so each
+	// Sessions before the coder (none now) end by themselves, so each
 	// tick waits for them; the coder blocks on its fifo, so the wait also ends at
 	// its launch.
 	for i := 0; i < 40 && q.Launches(api.RoleCoder) == 0; i++ {
@@ -206,7 +206,7 @@ func TestBlueprintCrashBetweenCaptureAndCommit(t *testing.T) {
 	if st := bpField(t, a, "$.state"); st != "coding" {
 		t.Fatalf("state %s after the aborted commit, want coding", st)
 	}
-	if recs, _ := filepath.Glob(filepath.Join(cfg.Home, "bp-sessions", cfg.Project, ReqID, "*.json")); len(recs) != 1 {
+	if recs, _ := filepath.Glob(filepath.Join(cfg.Home, "bp-sessions", cfg.Project, ReqID, "*@scripted.json")); len(recs) != 1 { // the coder's record; the author keeps its own (D-273)
 		t.Fatalf("session records %v, want the capture before the crash", recs)
 	}
 	if n, st := coderRuns(t, a); n != 1 || st != "running:" {
@@ -251,7 +251,7 @@ func TestBlueprintCrashAfterDispatchApplyFailure(t *testing.T) {
 	_, a, clk, cfg := worldTuned(t, q, func(c *app.Config) {})
 	insertBlueprintReq(t, a)
 	driveBlueprint(t, a, clk, 10, "queued")
-	failTransition(t, a, "test_planning") // the first dispatch goes to the plan stage (D-247)
+	failTransition(t, a, "coding")
 	if err := bpTick(t, a, clk, true); err == nil || !strings.Contains(err.Error(), "daemon died here") {
 		t.Fatalf("tick error %v, want the aborted dispatch", err)
 	}

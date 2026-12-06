@@ -1,14 +1,28 @@
 package rows
 
-import "github.com/andrewrong/foreman/internal/pipeline/lifecycle"
+import (
+	"context"
+
+	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
+	"github.com/andrewrong/foreman/internal/spec/validate"
+)
+
+// LocalEnv is what a project's L0 provides (D-296).
+type LocalEnv = validate.LocalEnv
 
 // Project is the per-project part of Deps (D-100 ①): everything that touches
 // one repository, mirror, integration directory or sandbox policy. Workers,
 // the Gate, the quota meters, the Engine and the database are shared by all
 // projects, so priorities are compared across projects.
 type Project struct {
-	Name  string
-	Slots Slots
+	Name string
+	// LocalEnv is what the project's L0 provides, against which acceptance
+	// commands are judged at submission (D-296).
+	LocalEnv validate.LocalEnv
+	// ProgramProbe, if set, resolves programs in the project's check
+	// environment (D-309); nil means it cannot be asked here.
+	ProgramProbe func(ctx context.Context, programs []string) (missing []string, err error)
+	Slots        Slots
 	// Share is the weight of the project in the dispatch across projects
 	// (D-211); zero or less counts as 1.
 	Share     int
@@ -17,7 +31,6 @@ type Project struct {
 
 	Code   SessionStage
 	Review SessionStage
-	Author SessionStage // the test plan stage of a blueprint requirement (D-247)
 	// Intake: see Deps.
 	Intake SessionStage
 

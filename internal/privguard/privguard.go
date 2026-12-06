@@ -50,27 +50,53 @@ type Config struct {
 	// credentials) and ignores Literals and ExtraPatterns: the check for text
 	// that only the owner reads (Telegram, foreman status; D-132).
 	SecretsOnly bool
+	// OwnSecrets are values foreman itself holds (tokens, keys). Each is
+	// matched exactly wherever it appears and always blocks, whatever its
+	// shape (D-287). They live in memory only and are never printed. A value
+	// shorter than minOwnSecret is ignored: it would match ordinary words.
+	OwnSecrets []string
 }
 
+// minOwnSecret is the shortest own secret that is matched.
+const minOwnSecret = 8
+
+// ownKind is the kind of an own-secret finding.
+const ownKind = "own-secret"
+
 type rule struct {
-	rule   string // P1 or P2
-	kind   string
-	re     *regexp.Regexp
+	rule string // P1 or P2
+	kind string
+	re   *regexp.Regexp
+	// pre is a necessary condition for re to match; nil means always.
+	pre    func(string) bool
 	secret bool // true: the inline marker cannot exempt it
 	// keep decides on a candidate span [s,e) of line; nil keeps all.
 	keep func(line string, s, e int) bool
 }
 
+func (r rule) may(s string) bool { return r.pre == nil || r.pre(s) }
+
 // Scanner is a compiled Config.
 type Scanner struct {
 	rules   []rule
+	gl      *glSet   // known-format rules, blocking (D-287)
+	own     []string // exact own secrets
 	reasons map[string]bool
 	prints  map[string]bool
 }
 
 // New compiles cfg.
 func New(cfg Config) (*Scanner, error) {
-	sc := &Scanner{reasons: map[string]bool{}, prints: map[string]bool{}}
+	gl, err := loadGitleaks()
+	if err != nil {
+		return nil, err
+	}
+	sc := &Scanner{gl: gl, reasons: map[string]bool{}, prints: map[string]bool{}}
+	for _, o := range cfg.OwnSecrets {
+		if len(o) >= minOwnSecret {
+			sc.own = append(sc.own, o)
+		}
+	}
 	for _, r := range builtinRules() {
 		if r.secret || !cfg.SecretsOnly {
 			sc.rules = append(sc.rules, r)
@@ -136,7 +162,7 @@ var allowMarker = regexp.MustCompile(`privguard:allow\s+([A-Za-z0-9_-]+)`)
 // ScanText applies the P1/P2 text rules only (commit messages, PR text).
 func (sc *Scanner) ScanText(name, text string) []Finding {
 	sc = sc.matching(text)
-	if len(sc.rules) == 0 {
+	if len(sc.rules) == 0 && len(sc.gl.blocking) == 0 && len(sc.own) == 0 {
 		return nil
 	}
 	var out []Finding
@@ -155,8 +181,15 @@ func (sc *Scanner) matching(text string) *Scanner {
 	cp := *sc
 	cp.rules = nil
 	for _, r := range sc.rules {
-		if r.re.MatchString(text) {
+		if r.may(text) && r.re.MatchString(text) {
 			cp.rules = append(cp.rules, r)
+		}
+	}
+	cp.gl = sc.gl.withKeywordsIn(text)
+	cp.own = nil
+	for _, o := range sc.own {
+		if strings.Contains(text, o) {
+			cp.own = append(cp.own, o)
 		}
 	}
 	return &cp
@@ -213,6 +246,9 @@ type hit struct {
 func (sc *Scanner) hits(line string) []hit {
 	var hs []hit
 	for _, r := range sc.rules {
+		if !r.may(line) {
+			continue
+		}
 		for _, m := range r.re.FindAllStringSubmatchIndex(line, -1) {
 			s, e := m[0], m[1]
 			if len(m) >= 4 && m[2] >= 0 {
@@ -222,6 +258,17 @@ func (sc *Scanner) hits(line string) []hit {
 				continue
 			}
 			hs = append(hs, hit{r.rule, r.kind, r.secret, s, e})
+		}
+	}
+	hs = append(hs, sc.gl.blockingHits("", line)...)
+	for _, o := range sc.own {
+		for from := 0; ; {
+			i := strings.Index(line[from:], o)
+			if i < 0 {
+				break
+			}
+			hs = append(hs, hit{rule: RuleSecrets, kind: ownKind, secret: true, s: from + i, e: from + i + len(o)})
+			from += i + len(o)
 		}
 	}
 	sort.SliceStable(hs, func(i, j int) bool { return hs[i].s < hs[j].s })
@@ -243,4 +290,21 @@ func (sc *Scanner) hits(line string) []hit {
 func Fingerprint(match string) string {
 	sum := sha256.Sum256([]byte(match))
 	return hex.EncodeToString(sum[:])
+}
+
+// Advise returns the advisory findings of text: a random-looking value after
+// key/secret/token/password context (the gitleaks generic rule). They never
+// block, are not masked and never carry the value; the caller records them
+// (D-287). Lines that already hold a blocking hit are not repeated here.
+func (sc *Scanner) Advise(name, text string) []Finding {
+	if !sc.gl.generic.hasKeyword(strings.ToLower(text)) {
+		return nil
+	}
+	var out []Finding
+	for i, line := range strings.Split(text, "\n") {
+		if len(sc.gl.scan(sc.gl.generic, "", line)) > 0 && len(sc.hits(line)) == 0 {
+			out = append(out, Finding{Rule: RuleSecrets, Kind: genericKind, File: name, Line: i + 1})
+		}
+	}
+	return out
 }

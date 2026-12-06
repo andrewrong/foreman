@@ -28,7 +28,7 @@ func modelTestEffective(t *testing.T) (string, *schema.Effective) {
 
 // test:flow-roles-have-models (D-259): every role the blueprint flow dispatches
 // with a model resolves to a non-empty model from a roles.toml that does not
-// mention it; the author (test_planning) was missing and failed at dispatch with
+// mention it; a missing model failed at dispatch with
 // "claude: model required".
 func TestFlowRolesHaveModels(t *testing.T) {
 	home, eff := modelTestEffective(t)
@@ -41,18 +41,15 @@ func TestFlowRolesHaveModels(t *testing.T) {
 			t.Errorf("stage %s: role %q resolves to no model", st.Name, st.Role)
 		}
 	}
-	if got := cfg.Models["author"]; got != "opus" {
-		t.Errorf("author model = %q, want the strong default opus", got)
-	}
 }
 
 // test:config-rejects-dispatchable-role-without-model (D-259): a flow role that
 // resolves to an empty model refuses the start instead of failing at dispatch.
 func TestConfigRejectsDispatchableRoleWithoutModel(t *testing.T) {
 	home, eff := modelTestEffective(t)
-	delete(eff.Roles, "author")
+	delete(eff.Roles, "coder")
 	_, err := configFromFiles(home, "/srv/home", eff)
-	if err == nil || !strings.Contains(err.Error(), "author") || !strings.Contains(err.Error(), "model") {
-		t.Fatalf("err = %v, want a refusal naming role author and model", err)
+	if err == nil || !strings.Contains(err.Error(), "coder") || !strings.Contains(err.Error(), "model") {
+		t.Fatalf("err = %v, want a refusal naming role coder and model", err)
 	}
 }

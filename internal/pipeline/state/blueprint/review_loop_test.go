@@ -14,7 +14,8 @@ func inReview(t *testing.T) *run {
 	return r
 }
 
-func overCost(r *run) { r.m.CostByRole["coder"] = r.m.CostCap + 1 }
+// overCost puts the run over its cap after the automatic raise (D-299), so the next gate holds.
+func overCost(r *run) { r.m.CostRaises = 1; r.m.CostByRole["coder"] = r.m.CostCap + 1 }
 
 func TestBlueprintReviewerBadResultRetriesTwiceThenAsksOwner(t *testing.T) {
 	r := inReview(t)

@@ -65,7 +65,7 @@ func executable(a model.Acceptance) bool {
 		return false
 	}
 	switch a.Verify {
-	case model.VerifyTest, model.VerifyCommand, model.VerifyReading:
+	case model.VerifyTest, model.VerifyCommand, model.VerifyReading, model.VerifyCI:
 		return true
 	}
 	return false

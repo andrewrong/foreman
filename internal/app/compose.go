@@ -78,6 +78,9 @@ type Config struct {
 	// SrtPath is the sandbox runtime. Empty runs scripted sessions and L0
 	// commands directly (pass-through) and refuses the claude adapter.
 	SrtPath string
+	// SrtSysvPath is sandbox.srt_sysv_path (D-313): the srt build that
+	// projects with SysvIPC run under.
+	SrtSysvPath string
 	// NodeDir is the real node directory srt starts with (sandbox.node_dir).
 	NodeDir string
 	// ReadPaths and DenyRoots are sandbox.read_paths and sandbox.deny_roots
@@ -148,6 +151,11 @@ type Config struct {
 	// LocalBind is access.local_bind (D-103): sessions and L0 may bind
 	// loopback ports.
 	LocalBind bool
+	// SysvIPC is access.sysv_ipc (D-313): sessions and L0 may use System V
+	// shared memory and semaphores.
+	SysvIPC bool
+	// RectifyUntil is admission.rectify_until (D-323), "" when unset.
+	RectifyUntil string
 	// L0MaxProcs is l0_budget.gomaxprocs (CF-12, D-049 ④): GOMAXPROCS for
 	// every L0 command, which also caps the go command's parallel builds.
 	L0MaxProcs int
@@ -162,9 +170,10 @@ type Config struct {
 	Tracked      []TrackedConfig
 	peers        []string // set by forProject: the other projects' names
 	Constitution string
-	// Guardrails and Forbidden come from spec/guardrails.yaml (the config
-	// module loads them in the daemon): the path list that needs H6 at merge,
-	// and the globs L0 refuses.
+	// Guardrails is the first project's H6 path list (merge needs the owner when
+	// the diff matches), built by the daemon from the embedded spec/guardrails.yaml
+	// and the project's [guardrails] (D-311); More projects carry their own.
+	// Forbidden is the globs L0 refuses.
 	Guardrails []model.Guardrail
 	Forbidden  []string
 
@@ -228,6 +237,7 @@ type App struct {
 	// a project is served only while none failed. obTargets are what it checks.
 	Onboard   *recover.Onboarding
 	obTargets map[string]recover.ObTarget
+	rectify   *failure.Rectifications // D-323 rectification requirement
 	// CIKit is the CI coverage kit (D-192); ciSend and ciQuiet are its chat.
 	CIKit       *cikit.Kit
 	ciSend      func(ctx context.Context, text string) error
@@ -356,4 +366,27 @@ func shortTmpRoot() string {
 		return ""
 	}
 	return root
+}
+
+// OwnSecrets are the secret values foreman holds in memory: the privacy
+// gates and owner-text checks match them exactly and refuse or mask them
+// whatever their shape (D-287). Empty values are left out; nothing prints them.
+func (c Config) OwnSecrets() []string {
+	var out []string
+	for _, v := range []string{c.GitHubToken, c.ModelToken} {
+		if v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// advisoryLogf is the Warn of a privacy gate: advisory findings go to the log
+// only (D-287).
+func advisoryLogf(cfg Config) func(string) {
+	return func(text string) {
+		if cfg.Logf != nil {
+			cfg.Logf("%s", text)
+		}
+	}
 }

@@ -12,6 +12,17 @@ func conclusionFailed(c string) bool {
 	return ops.ClassifyConclusion(c) == ops.ConclFail
 }
 
+// checkStatus is a check run's status with GitHub's contradictory state
+// repaired (D-308): GitHub sets a conclusion and completed_at only when the run
+// finished, so a run that carries both is completed even when its status field
+// still reads in_progress. Anything else keeps the reported status.
+func checkStatus(c ops.CheckRun) string {
+	if c.Conclusion != "" && !c.CompletedAt.IsZero() {
+		return "completed"
+	}
+	return c.Status
+}
+
 // Current drops what a newer attempt superseded: of the workflow runs of one
 // workflow on the head only the newest (highest run id) counts, and the check
 // runs of an older run's check suite are ignored with it. Job names collide
@@ -78,7 +89,7 @@ func Verdict(checks []ops.CheckRun, runs []ops.Run) string {
 		return false
 	}
 	for _, c := range checks {
-		if note(c.Status, c.Conclusion) {
+		if note(checkStatus(c), c.Conclusion) {
 			return "fail"
 		}
 	}
@@ -112,7 +123,7 @@ func failedRunNames(runs []ops.Run) []string {
 func failedChecks(checks []ops.CheckRun) []string {
 	var out []string
 	for _, c := range checks {
-		if c.Status == "completed" && conclusionFailed(c.Conclusion) {
+		if checkStatus(c) == "completed" && conclusionFailed(c.Conclusion) {
 			out = append(out, c.Name)
 		}
 	}

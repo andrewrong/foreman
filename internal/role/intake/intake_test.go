@@ -38,7 +38,7 @@ func finish(t *testing.T, raw []byte, reply string) *model.IntakeOut {
 	if reply != "" {
 		rp = []byte(reply)
 	}
-	ev := Finish(raw, rp, model.Event{Usage: model.Usage{Known: true, Turns: 2}}, id)
+	ev := Finish(raw, rp, model.Event{Usage: model.Usage{Known: true, Turns: 2}}, id, validate.LocalEnv{})
 	if ev.Name != model.EventIntakeOK || ev.Intake == nil || !ev.Usage.Known {
 		t.Fatalf("event %+v, want intake_ok carrying the usage", ev)
 	}
@@ -124,7 +124,7 @@ func TestIntakeFinishReply(t *testing.T) {
 	if out := finish(t, raw, long); len([]rune(out.Reply)) != MaxReply || !strings.HasSuffix(out.Reply, "…") {
 		t.Errorf("a long reply is cut to %d characters, got %d", MaxReply, len([]rune(out.Reply)))
 	}
-	ev := Finish(nil, nil, model.Event{Name: model.EventInfra, Detail: "session timed out"}, id)
+	ev := Finish(nil, nil, model.Event{Name: model.EventInfra, Detail: "session timed out"}, id, validate.LocalEnv{})
 	if ev.Name != model.EventInfra || ev.Intake != nil {
 		t.Errorf("no files at all keeps the session's own event: %+v", ev)
 	}
@@ -140,8 +140,26 @@ func TestDraftValidatedByBothEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	want, _, _ := validate.Draft(d)
-	ev := Finish(raw, []byte("ok"), model.Event{}, d.ReqID)
+	ev := Finish(raw, []byte("ok"), model.Event{}, d.ReqID, validate.LocalEnv{})
 	if ev.Intake == nil || ev.Intake.Submittable || !slices.Equal(ev.Intake.Problems, want) || len(want) != 1 || !strings.Contains(want[0], "估计行数 950 > 800") {
 		t.Fatalf("intake verdict %+v, want not submittable with %v", ev.Intake, want)
+	}
+}
+
+// test:intake-rejects-local-env-acceptance (D-296): the intake session's verdict
+// carries the local-environment problem of a command item that needs a build tag
+// the project's L0 does not run, so the drafter sees it on its next turn; the same
+// draft is submittable when the project's L0 provides the tag.
+func TestIntakeRejectsLocalEnvAcceptance(t *testing.T) {
+	d := ready()
+	d.Spec.Outcome[0].Verify, d.Spec.Outcome[0].VerifyDetail = model.VerifyCommand, "go test -tags pg ./store/..."
+	raw := marshal(t, d)
+	ev := Finish(raw, []byte("ok"), model.Event{}, d.ReqID, validate.LocalEnv{L0: "go test ./..."})
+	if ev.Intake == nil || ev.Intake.Submittable || len(ev.Intake.Problems) != 1 || !strings.Contains(ev.Intake.Problems[0], "A1") || !strings.Contains(ev.Intake.Problems[0], "build tag pg") {
+		t.Fatalf("verdict %+v, want not submittable naming A1 and the build tag", ev.Intake)
+	}
+	ev = Finish(raw, []byte("ok"), model.Event{}, d.ReqID, validate.LocalEnv{L0: "go test -tags pg ./..."})
+	if ev.Intake == nil || !ev.Intake.Submittable {
+		t.Fatalf("verdict %+v, want submittable when L0 provides the tag", ev.Intake)
 	}
 }

@@ -16,7 +16,6 @@ import (
 const (
 	Drafted       = "drafted"
 	Queued        = "queued"
-	TestPlanning  = "test_planning"
 	Coding        = "coding"
 	Checking      = "checking"
 	Reviewing     = "reviewing"
@@ -46,11 +45,11 @@ const (
 // RepairCap. An unknown counter has cap 0.
 func Cap(counter string) int {
 	switch counter {
-	case "bad_result", "plan_rounds":
+	case "bad_result":
 		return 2
 	case "infra":
 		return 4
-	case "silent", "hold_reminders", "objections":
+	case "silent", "hold_reminders", "ci_extra_round":
 		return 1
 	case "access_requests":
 		return 5
@@ -67,7 +66,7 @@ func Cap(counter string) int {
 // Counters lists the counters that have a cap.
 func Counters() []string {
 	return []string{"bad_result", "infra", "silent", "access_requests", "ci_extensions", "merge_waits",
-		"base_moves", "env_blocks", "hold_reminders", "plan_rounds", "objections"}
+		"base_moves", "env_blocks", "hold_reminders", "ci_extra_round"}
 }
 
 // Backoff is the wait before the n-th infra retry (1m, 5m, 15m, 30m; n is clamped).
@@ -92,33 +91,36 @@ type Waiver struct {
 
 // Machine is the whole persisted state of one blueprint requirement.
 type Machine struct {
-	State         string             `json:"state"`
-	Reason        string             `json:"reason,omitempty"`       // waiting: deps | quota | infra | access
-	ResumeStage   string             `json:"resume_stage,omitempty"` // waiting and hold_cost: where to go back to
-	NextSession   string             `json:"next_session,omitempty"` // initial | continue | repair
-	Hold          string             `json:"hold,omitempty"`         // cost | review | env | turns | guardrail
-	OpenAsk       bool               `json:"open_ask,omitempty"`
-	RepairRounds  int                `json:"repair_rounds"`
-	Signatures    []string           `json:"signatures,omitempty"` // failure signatures seen in repair rounds
-	Counters      map[string]int     `json:"counters,omitempty"`
-	Turns         int                `json:"turns"` // cumulative coder turns
-	TurnCeiling   int                `json:"turn_ceiling"`
-	CostByRole    map[string]float64 `json:"cost_by_role,omitempty"`
-	CostCap       float64            `json:"cost_cap"`
-	SessionIDs    []string           `json:"session_ids,omitempty"`    // coder sessions in start order
-	AuthorSession string             `json:"author_session,omitempty"` // the one author session; every plan attempt resumes it
-	Plan          string             `json:"plan,omitempty"`           // "" (no plan stage) | pending | done
-	PlanHead      string             `json:"plan_head,omitempty"`      // the head the plan gate passed: the check tells the coder's changes from the author's tests by it (D-249)
-	Active        string             `json:"active_session,omitempty"`
-	PostHandoff   bool               `json:"post_handoff,omitempty"`
-	HandoffHead   string             `json:"handoff_head,omitempty"`
-	ApprovedSHA   string             `json:"guardrail_approved_sha,omitempty"`
-	ReviewedSHA   string             `json:"last_reviewed_sha,omitempty"`
-	Waivers       []Waiver           `json:"waivers,omitempty"`
-	Merged        int                `json:"merged,omitempty"`
-	DropReason    string             `json:"dropped_reason,omitempty"`
-	Branch        string             `json:"branch,omitempty"`  // the one branch of the requirement (inv2)
-	Pending       []string           `json:"pending,omitempty"` // stages a repair must still pass, in order (inv6)
+	State           string             `json:"state"`
+	Reason          string             `json:"reason,omitempty"`       // waiting: deps | quota | infra | access
+	ResumeStage     string             `json:"resume_stage,omitempty"` // waiting and hold_cost: where to go back to
+	NextSession     string             `json:"next_session,omitempty"` // initial | continue | repair
+	Hold            string             `json:"hold,omitempty"`         // cost | review | env | turns | guardrail
+	OpenAsk         bool               `json:"open_ask,omitempty"`
+	RepairRounds    int                `json:"repair_rounds"`
+	Signatures      []string           `json:"signatures,omitempty"` // failure signatures seen in repair rounds
+	Counters        map[string]int     `json:"counters,omitempty"`
+	Turns           int                `json:"turns"` // cumulative coder turns
+	TurnCeiling     int                `json:"turn_ceiling"`
+	CostByRole      map[string]float64 `json:"cost_by_role,omitempty"`
+	CostCap         float64            `json:"cost_cap"`
+	CostRaises      int                `json:"cost_raises,omitempty"` // D-299: owner raises plus the one automatic raise; 0 = never raised
+	SessionIDs      []string           `json:"session_ids,omitempty"` // coder sessions in start order
+	Plan            string             `json:"plan,omitempty"`        // "" | pending (legacy: handed off before the test_planning stage was retired, D-282) | done
+	Active          string             `json:"active_session,omitempty"`
+	PostHandoff     bool               `json:"post_handoff,omitempty"`
+	HandoffHead     string             `json:"handoff_head,omitempty"`
+	HandoffFrom     string             `json:"handoff_from,omitempty"`     // state the requirement was in when handed off (D-291)
+	HandoffConflict bool               `json:"handoff_conflict,omitempty"` // the hand-off was a real content conflict with the default branch (D-298)
+	ApprovedSHA     string             `json:"guardrail_approved_sha,omitempty"`
+	ReviewedSHA     string             `json:"last_reviewed_sha,omitempty"`
+	Waivers         []Waiver           `json:"waivers,omitempty"`
+	Merged          int                `json:"merged,omitempty"`
+	DropReason      string             `json:"dropped_reason,omitempty"`
+	Branch          string             `json:"branch,omitempty"`       // the one branch of the requirement (inv2)
+	Pending         []string           `json:"pending,omitempty"`      // stages a repair must still pass, in order (inv6)
+	RepairKind      string             `json:"repair_kind,omitempty"`  // event that opened the current repair round (D-301)
+	FreshRepair     bool               `json:"fresh_repair,omitempty"` // the active session is the first of a repair round: it gets the handoff note (D-301)
 }
 
 // Event is one event with the facts the guards need.
@@ -140,6 +142,7 @@ type Event struct {
 	FailingTests []string      // check_fail, ci_fail: the failed gates or tests, written to the findings (D-242)
 	LogTail      string        // check_fail, ci_fail: what the gate reported, written to the findings (D-242)
 	Findings     []Finding     // review_changes: the reviewer's items, written to the findings (D-244)
+	Conflict     bool          // check_fail, merge_conflict, merge_back_conflict: a real content conflict with the default branch (D-298)
 	Detail       string        // failure output or the coder's env_blocked note; told to the owner as it came, never read by Decide
 }
 
@@ -149,7 +152,7 @@ type Outcome struct {
 	From, To string
 	Machine  Machine
 	Effects  []string      // the row's effects, verbatim, plus "resume:<stage>" when a wait or hold ends
-	Mode     string        // dispatch into coding: initial | continue | repair1 | repair2
+	Mode     string        // dispatch into coding: initial | continue | repair
 	Segment  int           // dispatch into coding: turns this session may use
 	Session  string        // dispatch into coding: the session id to run
 	Deadline time.Duration // wait bound of the new state; 0 = bounded by other rows (see BoundOf)

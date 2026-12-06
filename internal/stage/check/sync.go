@@ -40,7 +40,7 @@ func syncBase(ctx context.Context, env Env, r Request, head string) (string, *mo
 		return "", nil, fmt.Errorf("check: base ref for the session: %w", err)
 	}
 	files := strings.Join(ce.Files, ", ")
-	return "", &model.Event{Name: model.EventCheckFail, Head: head, FailingTests: []string{"base-merge conflict"},
+	return "", &model.Event{Name: model.EventCheckFail, Head: head, FailingTests: []string{"base-merge conflict"}, Conflict: true,
 		Detail:  "real content conflict with the default branch in: " + files,
 		LogTail: integrate.DefaultConflictTail(ce.Files)}, nil
 }

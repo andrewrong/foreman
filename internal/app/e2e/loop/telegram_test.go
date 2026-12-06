@@ -92,8 +92,8 @@ func TestTelegramDaemonBoundary(t *testing.T) {
 	if err := state.InsertRequirement(context.Background(), w.App.Stores.Work, req); err != nil {
 		t.Fatal(err)
 	}
-	w.seedQueue(t, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('hold', 'R1', 'R1', ?, 't')`, "HOLDNOTICE\n"+longLines(70))
-	w.seedQueue(t, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('hold', 'R1', 'R1', ?, 't')`, "POISONNOTICE")
+	w.seedQueue(t, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('remind', 'R1', 'R1', ?, 't')`, "HOLDNOTICE\n"+longLines(70))
+	w.seedQueue(t, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('remind', 'R1', 'R1', ?, 't')`, "POISONNOTICE")
 	w.seedQueue(t, `INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked, options, recommended, sent_at, deadline)
 		VALUES ('Q-tg-1', 'R1', 'H1', 'R1', ?, 'c', 'k', '[{"id":"a","label":"a"},{"id":"b","label":"b"}]', 'a', 't', 't')`, "ASKWHAT\n"+longLines(60))
 	tg.Refuse("POISONNOTICE")

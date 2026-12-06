@@ -3,6 +3,7 @@ package rows
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -16,6 +17,7 @@ import (
 // integrate step reviews the pull request) instead of the step's own ref.
 type DiffSpec struct {
 	StepID, Branch, Base string
+	Items                []string // the acceptance items of the step, to find those with no new covers test (D-294)
 }
 
 // ReviewPacket is what the program reads from the repository for a reviewer
@@ -27,7 +29,8 @@ type ReviewPacket struct {
 	Truncated  bool
 	Omitted    []OmittedFile
 	DiffBytes  int
-	Range      string // base...head the diff was taken between
+	Range      string   // base...head the diff was taken between
+	Uncovered  []string // DiffSpec.Items no covers test of the history names (D-294)
 }
 
 // OmittedFile is a changed file left out of a cut diff; Added and Deleted are
@@ -59,17 +62,13 @@ type FindingLine struct{ ID, Severity, Location, Problem, CloseWhen string }
 // Attempt is an earlier coder Run of a step: how it ended and what it wrote.
 type Attempt struct{ Outcome, Note string }
 
-// PlanItem is the author's tests for one checklist item (D-247).
-type PlanItem struct {
-	Item  string     `json:"item"`
-	Tests []PlanTest `json:"tests"`
-}
-
-// PlanTest is one committed test: its name, its file and what it asserts.
-type PlanTest struct {
-	Name    string `json:"name"`
-	File    string `json:"file"`
-	Asserts string `json:"asserts"`
+// Handoff is the mechanical facts of a repair round that starts a new coder
+// session (D-301): the event that opened it, the round number and the branch
+// diffstat against the base.
+type Handoff struct {
+	Kind        string
+	Round       int
+	Stat, Range string
 }
 
 // Brief is what a session is told, gathered from the database (protocol-run
@@ -94,9 +93,13 @@ type Brief struct {
 	Omitted      []OmittedFile
 	DiffBytes    int
 	Range        string
-	TestPlan     []PlanItem // coder only: the author's committed tests per checklist item (D-247)
-	Guidance     string     // coder only: the guidance injected into the step (inject_guidance)
-	Hint         string     // both roles: the previous Run of the step went silent and was ended (D-141 2)
+	Uncovered    []string // reviewers only: acceptance items with no new covers test (D-294)
+	// RedGreenWarning are the lines of the latest check Run's note that say the
+	// red-green proof failed, and why the coder says it could not (D-300); reviewers only.
+	RedGreenWarning []string
+	Guidance        string   // coder only: the guidance injected into the step (inject_guidance)
+	Hint            string   // both roles: the previous Run of the step went silent and was ended (D-141 2)
+	Handoff         *Handoff // coder only: set on the first session of a repair round (D-301)
 }
 
 // ChecksText says what the program already proved (a review runs only after
@@ -119,7 +122,44 @@ func ChecksText(req Req, st Step) string {
 		}
 		fmt.Fprintf(&b, "Acceptance items %s (verify command) were executed by the check stage on this head and passed; do not run or re-judge them. Only verify=reading items are yours.\n", strings.Join(ids, ", "))
 	}
+	if ci := CIItems(req.Spec.Outcome, st.Acceptance); len(ci) > 0 { // D-296
+		ids := make([]string, len(ci))
+		for i, c := range ci {
+			ids[i] = c.ID
+		}
+		fmt.Fprintf(&b, "Acceptance items %s (verify ci) are verified by the CI jobs %s on the pull request head, not executed locally; do not re-judge them.\n", strings.Join(ids, ", "), strings.Join(CIJobs(ci), ", "))
+	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// CIItem is a verify=ci acceptance item with the CI jobs that prove it (D-296).
+type CIItem struct {
+	ID   string
+	Jobs []string
+}
+
+// CIItems picks, of the given acceptance ids, the verify=ci items of the outcome.
+func CIItems(outcome []model.Acceptance, ids []string) []CIItem {
+	var out []CIItem
+	for _, a := range outcome {
+		if a.Verify == model.VerifyCI && slices.Contains(ids, a.ID) {
+			out = append(out, CIItem{ID: a.ID, Jobs: model.CIJobs(a.VerifyDetail)})
+		}
+	}
+	return out
+}
+
+// CIJobs are the distinct job names of the items, in order.
+func CIJobs(items []CIItem) []string {
+	var out []string
+	for _, it := range items {
+		for _, j := range it.Jobs {
+			if !slices.Contains(out, j) {
+				out = append(out, j)
+			}
+		}
+	}
+	return out
 }
 
 // ExecutableAcceptance picks, of the step's acceptance ids, the items with

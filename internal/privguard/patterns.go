@@ -1,7 +1,6 @@
 package privguard
 
 import (
-	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -23,30 +22,66 @@ func builtinRules() []rule {
 	pemBegin := join(`-----BEG`, `IN [A-Z ]*PRIV`, `ATE KEY-----`)
 
 	return []rule{
-		// P1: secrets by known prefix. The inline marker never exempts these.
-		{rule: RuleSecrets, kind: "token", secret: true, re: regexp.MustCompile(
-			`\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bsk-[A-Za-z0-9_-]{20,}` +
-				`|\bAKIA[0-9A-Z]{16}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}|\bAIza[0-9A-Za-z_-]{35}` +
-				`|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}` +
-				`|\b\d{8,10}:[A-Za-z0-9_-]{35}\b|\bBearer [A-Za-z0-9._~+/-]{20,}`)},
-		{rule: RuleSecrets, kind: "private-key", secret: true, re: regexp.MustCompile(pemBegin)},
+		// P1: known credential formats are the gitleaks rules (gitleaks.go,
+		// D-287); here only the shapes they do not cover on one line. The
+		// inline marker never exempts these.
+		{rule: RuleSecrets, kind: "private-key", secret: true, re: regexp.MustCompile(pemBegin), pre: contains(`-----BEG`)},
 		{rule: RuleSecrets, kind: "url-credentials", secret: true, re: regexp.MustCompile(
-			`://[^/\s:@]+:([^/\s@]+)@`)},
+			`://[^/\s:@]+:([^/\s@]+)@`), pre: contains(`://`)},
 
 		// P2: local identity.
-		{rule: RuleIdentity, kind: "abs-path", re: regexp.MustCompile(pathRe)},
+		{rule: RuleIdentity, kind: "abs-path", re: regexp.MustCompile(pathRe),
+			pre: containsAny(join(`/Us`, `ers/`), join(`/ho`, `me/`), join(`/Vol`, `umes/`), join(`/priv`, `ate/tmp`), join(`:\Us`, `ers\`))},
 		{rule: RuleIdentity, kind: "email", re: regexp.MustCompile(
-			`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`), keep: notPlaceholderEmail},
+			`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`), pre: contains(`@`), keep: notPlaceholderEmail},
 		{rule: RuleIdentity, kind: "ipv4", re: regexp.MustCompile(
-			`(?:^|[^\w.])(` + ipv4 + `(?::\d{1,5})?)(?:$|[^\w])`), keep: validIPv4},
+			`(?:^|[^\w.])(` + ipv4 + `(?::\d{1,5})?)(?:$|[^\w])`), pre: hasDigitDotDigit, keep: validIPv4},
 		{rule: RuleIdentity, kind: "host-port", re: regexp.MustCompile(
 			`(?:^|[^\w.-])((?:localhost|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}):\d{2,5})\b`),
-			keep: notFileLine},
-		{rule: RuleIdentity, kind: "chat-id", re: regexp.MustCompile(`(?:^|[^\w])(-100\d{9,})\b`)},
-		{rule: RuleIdentity, kind: "long-hex", re: regexp.MustCompile(`\b[0-9A-Fa-f]{32,}\b`), keep: keepLongHex},
-		{rule: RuleIdentity, kind: "long-base64", re: regexp.MustCompile(
-			`(?:^|[^A-Za-z0-9+/_=-])([A-Za-z0-9+/_-]{40,}={0,2})`), keep: looksRandom},
+			pre: hasColonDigits, keep: notFileLine},
+		{rule: RuleIdentity, kind: "chat-id", re: regexp.MustCompile(`(?:^|[^\w])(-100\d{9,})\b`), pre: contains(`-100`)},
 	}
+}
+
+// The prefilters are cheap necessary conditions for a rule's regexp: when one
+// rejects a text, the regexp cannot match it. Go's regexp has no literal-prefix
+// shortcut for these patterns, so skipping the NFA on texts and lines that lack
+// the shape is most of the scan time.
+func contains(lit string) func(string) bool {
+	return func(s string) bool { return strings.Contains(s, lit) }
+}
+
+func containsAny(lits ...string) func(string) bool {
+	return func(s string) bool {
+		for _, l := range lits {
+			if strings.Contains(s, l) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+
+// hasDigitDotDigit: an IPv4 address holds a digit, a dot and a digit.
+func hasDigitDotDigit(s string) bool {
+	for i := 1; i+1 < len(s); i++ {
+		if s[i] == '.' && isDigit(s[i-1]) && isDigit(s[i+1]) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasColonDigits: host:port needs a colon and at least two port digits.
+func hasColonDigits(s string) bool {
+	for i := 0; i+2 < len(s); i++ {
+		if s[i] == ':' && isDigit(s[i+1]) && isDigit(s[i+2]) {
+			return true
+		}
+	}
+	return false
 }
 
 // notNoreply keeps an email match that is not a noreply address: a noreply
@@ -110,61 +145,4 @@ func notFileLine(line string, s, e int) bool {
 	host, _, _ := strings.Cut(line[s:e], ":")
 	i := strings.LastIndexByte(host, '.')
 	return i < 0 || !fileExts()[strings.ToLower(host[i+1:])]
-}
-
-func notRepeated(line string, s, e int) bool {
-	seen := map[byte]bool{}
-	for i := s; i < e; i++ {
-		seen[line[i]|0x20] = true
-	}
-	return len(seen) > 3
-}
-
-// looksRandom accepts a long run of base64 characters that has upper, lower
-// and digit characters, is not just hex, and has high entropy. Digest labels
-// (h1:, sha256:) mark content hashes, which are not secrets.
-func looksRandom(line string, s, e int) bool {
-	tok := line[s:e]
-	for _, p := range []string{"h1:", "sha256:", "sha256-", "sha512-", "sha1:"} {
-		if strings.HasSuffix(line[:s], p) {
-			return false
-		}
-	}
-	var lower, upper, digit bool
-	digits := 0
-	for _, c := range tok {
-		switch {
-		case c >= 'a' && c <= 'z':
-			lower = true
-		case c >= 'A' && c <= 'Z':
-			upper = true
-		case c >= '0' && c <= '9':
-			digit = true
-			digits++
-		}
-	}
-	if !(lower && upper && digit) || strings.Count(tok, "/") > 3 {
-		return false
-	}
-	// Identifiers (long camel-case test names) have few digits; random text
-	// has many.
-	if digits < 3 {
-		return false
-	}
-	return entropy(tok) >= 4.2
-}
-
-func entropy(s string) float64 {
-	freq := map[rune]float64{}
-	n := 0.0
-	for _, c := range s {
-		freq[c]++
-		n++
-	}
-	h := 0.0
-	for _, f := range freq {
-		p := f / n
-		h -= p * math.Log2(p)
-	}
-	return h
 }

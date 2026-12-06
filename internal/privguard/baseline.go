@@ -37,7 +37,7 @@ type KindSummary struct {
 
 // Baseline is the result of scanning every tracked file of a ref (OB-8): the
 // project's privacy baseline. Lock files and other big generated files make
-// many long-hex or base64 hits; they are reported, not blocked.
+// many hits; they are reported, not blocked.
 type Baseline struct {
 	Ref     string // commit that was scanned
 	Files   int    // files read and scanned
@@ -131,7 +131,7 @@ func termScanner(terms []string) (*Scanner, error) {
 	if err != nil {
 		return nil, err
 	}
-	sc := &Scanner{reasons: map[string]bool{}, prints: map[string]bool{}}
+	sc := &Scanner{gl: &glSet{generic: all.gl.generic}, reasons: map[string]bool{}, prints: map[string]bool{}}
 	for _, r := range all.rules {
 		if r.kind == KindTerm {
 			sc.rules = append(sc.rules, r)

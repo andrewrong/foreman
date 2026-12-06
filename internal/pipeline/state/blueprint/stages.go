@@ -6,21 +6,10 @@ package blueprint
 func Stages() []StageDef {
 	return []StageDef{
 		{
-			// The author writes the test plan and the red tests; the program checks they
-			// fail and touch only tests. A failure resumes the same author session.
-			Name: TestPlanning, Role: "author", Model: true, Queued: true, SessionKey: "author", Mode: "plan", CounterKey: "plan_rounds",
-			Ok:   &OkEdge{Event: "plan_ok", Effects: []string{"set:plan=done", "set:plan_head=head"}},
-			Fail: &FailEdge{Event: "plan_fail", Findings: "add_findings:plan", Mode: "plan"},
-			Counted: []CountedEdge{
-				{Event: "infra", To: Waiting, Effects: []string{"inc:infra", "set:reason=infra", "set:resume_stage=queued", "set:next_session=plan"}},
-			},
-		},
-		{
 			Name: Coding, Role: "coder", Model: true, Queued: true, SessionKey: "coder", Mode: "initial",
 			Ok: &OkEdge{Event: "coder_ok", Effects: []string{"record_waiver_if_any"}},
 			Counted: []CountedEdge{
 				{Event: "bad_result", To: Queued, Effects: []string{"inc:bad_result", "add_findings", "set:next_session=continue"}},
-				{Event: "coder_objection", To: Queued, Effects: []string{"inc:objections", "add_findings:plan", "set:plan=pending", "set:next_session=plan", "reset:plan_rounds"}},
 				{Event: "coder_env_blocked", To: HoldEnv, Effects: []string{"inc:env_blocks", "req_hold:owner:env", "record_resume_stage", "create_owner_ask"}},
 				{Event: "infra", To: Waiting, Effects: []string{"inc:infra", "set:reason=infra", "set:resume_stage=queued", "set:next_session=continue"}},
 				{Event: "silent", To: Queued, Effects: []string{"inc:silent", "set:next_session=continue"}},
@@ -64,13 +53,12 @@ func generatedRows() []Row {
 // special case in one place.
 func exceptionRows() []Row {
 	return []Row{
-		r("B01", "drafted", "draft_valid", nil, Queued, "create_requirement(flow=blueprint)", "create_branch", "set:plan=pending", "set:next_session=plan"),
+		r("B01", "drafted", "draft_valid", nil, Queued, "create_requirement(flow=blueprint)", "create_branch", "set:next_session=initial"),
 		r("B02", "drafted", "draft_invalid", nil, Rejected, "notify_reject_once"),
 		r("B03", "queued", "dispatch", G{"cost": "over"}, HoldCost, "req_hold:owner:cost", "record_resume_stage", "create_owner_ask"),
 		r("B04", "queued", "dispatch", G{"cost": "ok", "deps": "pending"}, Waiting, "set:reason=deps", "set:resume_stage=queued"),
 		r("B05", "queued", "dispatch", G{"cost": "ok", "deps": "done", "lease": "wait"}, Waiting, "set:reason=quota", "set:resume_stage=queued"),
-		r("B06", "queued", "dispatch", G{"cost": "ok", "deps": "done", "lease": "ok", "plan": "done"}, Coding, "create_run:coder(mode=next_session)"),
-		r("B102", "queued", "dispatch", G{"cost": "ok", "deps": "done", "lease": "ok", "plan": "pending"}, TestPlanning, "create_run:author"),
+		r("B06", "queued", "dispatch", G{"cost": "ok", "deps": "done", "lease": "ok"}, Coding, "create_run:coder(mode=next_session)"),
 		r("B07", "queued", "deadline_passed", nil, Queued, "alert_starved", "extend_deadline"),
 		r("B10", "waiting", "deps_done", G{"reason": "deps"}, "resume_stage"),
 		r("B11", "waiting", "dep_dropped", G{"reason": "deps"}, HandedOff, "notify_handoff"),
@@ -82,13 +70,28 @@ func exceptionRows() []Row {
 		r("B17", "waiting", "deadline_passed", G{"reason": "access"}, HandedOff, "notify_handoff"),
 		r("B25", "coding", "max_turns", G{"turns": "below_ceiling"}, Queued, "add_turns", "set:next_session=continue"),
 		r("B26", "coding", "max_turns", G{"turns": "at_ceiling"}, HoldTurns, "add_turns", "req_hold:owner:turns", "record_resume_stage", "create_owner_ask"),
+		// D-289: a coder that declares a foreman defect or a spec conflict cannot be helped by another
+		// session, and "unexpected" is bpexec's answer to any event of a finished run the table has no row
+		// for: both end the run and hand off, never leave the run open.
+		// D-291: the coder-stage rows also keep the session's words as a check finding, the brief of the
+		// coder that the owner's continue starts (B102).
+		r("B33", "coding", "foreman_defect", nil, HandedOff, "add_findings:check", "notify_handoff"),
+		r("B34", "coding", "spec_conflict", nil, HandedOff, "add_findings:check", "notify_handoff"),
+		r("B35", "checking reviewing ci_wait merging", "unexpected", nil, HandedOff, "notify_handoff"),
+		r("B36", "coding", "unexpected", nil, HandedOff, "add_findings:check", "notify_handoff"),
 		r("B54", "reviewing", "bad_result", G{"counter": "below", "cost": "ok"}, Reviewing, "inc:bad_result", "create_run:reviewer"),
 		r("B58", "reviewing", "bad_result", G{"counter": "below", "cost": "over"}, HoldCost, "req_hold:owner:cost", "set:resume_stage=reviewing", "create_owner_ask"),
 		r("B55", "reviewing", "bad_result", G{"counter": "at_cap"}, HoldReview, "req_hold:owner:review", "create_owner_ask"),
 		r("B60", "ci_wait", "ci_pass", nil, Merging, "reset:ci_extensions", "create_run:merge"),
 		r("B61", "ci_wait", "ci_fail", G{"rounds": "below", "repeat": "new"}, Queued, "reset:ci_extensions", "inc:repair_rounds", "add_findings:check", "set:next_session=repair"),
 		r("B62", "ci_wait", "ci_fail", G{"rounds": "below", "repeat": "seen"}, HandedOff, "add_findings:check", "notify_handoff"),
-		r("B63", "ci_wait", "ci_fail", G{"rounds": "at_cap"}, HandedOff, "add_findings:check", "notify_handoff"),
+		r("B63", "ci_wait", "ci_fail", G{"rounds": "at_cap", "repeat": "seen"}, HandedOff, "add_findings:check", "notify_handoff"),
+		// D-304: a CI failure the coder has not been given gets one repair round even when the general
+		// budget is spent (R-optdesk-107: two rounds went to check and review, the first CI failure was
+		// handed off unseen). One per requirement, never after the owner's continue; the cost guard
+		// still decides at dispatch.
+		r("B107", "ci_wait", "ci_fail", G{"rounds": "at_cap", "repeat": "new", "counter": "below"}, Queued, "reset:ci_extensions", "inc:ci_extra_round", "add_findings:check", "set:next_session=repair"),
+		r("B108", "ci_wait", "ci_fail", G{"rounds": "at_cap", "repeat": "new", "counter": "at_cap"}, HandedOff, "add_findings:check", "notify_handoff"),
 		r("B64", "ci_wait", "ci_progress", G{"counter": "below"}, CIWait, "extend_deadline", "inc:ci_extensions"),
 		r("B65", "ci_wait", "ci_progress", G{"counter": "at_cap"}, HandedOff, "notify_handoff"),
 		r("B66", "ci_wait", "infra", G{"counter": "below"}, Waiting, "inc:infra", "set:reason=infra", "set:resume_stage=ci_wait"),
@@ -97,6 +100,11 @@ func exceptionRows() []Row {
 		r("B71", "merging", "merge_conflict", G{"rounds": "below", "repeat": "new"}, Queued, "inc:repair_rounds", "add_findings:check", "set:next_session=repair"),
 		r("B72", "merging", "merge_conflict", G{"rounds": "below", "repeat": "seen"}, HandedOff, "add_findings:check", "notify_handoff"),
 		r("B73", "merging", "merge_conflict", G{"rounds": "at_cap"}, HandedOff, "add_findings:check", "notify_handoff"),
+		// D-298: the reviewer's approval could not be merged back into the requirement branch (a real
+		// content conflict): repaired by the coder like a check failure, same counter and repeat guard.
+		r("B103", "reviewing", "merge_back_conflict", G{"rounds": "below", "repeat": "new"}, Queued, "inc:repair_rounds", "add_findings:check", "set:next_session=repair"),
+		r("B104", "reviewing", "merge_back_conflict", G{"rounds": "below", "repeat": "seen"}, HandedOff, "add_findings:check", "notify_handoff"),
+		r("B105", "reviewing", "merge_back_conflict", G{"rounds": "at_cap"}, HandedOff, "add_findings:check", "notify_handoff"),
 		r("B74", "merging", "guardrail_hit", G{"granted": "new"}, HoldGuardrail, "req_hold:owner:guardrail", "record_resume_stage", "create_owner_ask"),
 		r("B75", "merging", "ci_progress", G{"counter": "below"}, Merging, "extend_deadline", "inc:merge_waits"),
 		r("B76", "merging", "ci_progress", G{"counter": "at_cap"}, HandedOff, "kill_run", "notify_handoff"),
@@ -114,9 +122,16 @@ func exceptionRows() []Row {
 		r("B100", "hold_review", "owner_continue", G{"cost": "over"}, HoldCost, "req_hold:owner:cost", "set:resume_stage=reviewing", "create_owner_ask"),
 		r("B95", holds+" "+hs, "deadline_passed", G{"reminded": "no"}, "same", "remind_owner", "inc:hold_reminders"),
 		r("B96", holds+" "+hs, "deadline_passed", G{"reminded": "yes"}, "same"),
-		r("B08", hs, "owner_continue", G{"plan": "pending"}, Queued, "reset:plan_rounds", "set:next_session=plan", "release_hold"),
-		r("B97", hs, "owner_continue", G{"plan": "done", "branch": "moved"}, Checking, "set:repair_rounds=cap", "set:post_handoff=true", "start_check", "release_hold"),
-		r("B101", hs, "owner_continue", G{"plan": "done", "branch": "unchanged"}, Queued, "set:repair_rounds=retry", "set:next_session=repair", "release_hold"),
+		r("B08", hs, "owner_continue", G{"plan": "pending"}, Queued, "set:plan=done", "set:next_session=initial", "release_hold"),
+		r("B97", hs, "owner_continue", G{"plan": "done", "from": "other", "branch": "moved"}, Checking, "set:repair_rounds=cap", "set:post_handoff=true", "start_check", "release_hold"),
+		r("B101", hs, "owner_continue", G{"plan": "done", "from": "other", "branch": "unchanged"}, Queued, "set:repair_rounds=retry", "set:next_session=repair", "release_hold"),
+		// D-291: a hand-off from coding means the coder never produced an accepted result: continue starts
+		// a coder again (same session, the stop reason in its brief), whatever the branch head says.
+		r("B102", hs, "owner_continue", G{"plan": "done", "from": "coding"}, Queued, "set:next_session=continue", "release_hold"),
+		// D-298: a hand-off caused by a real content conflict with the default branch is retried through the
+		// coder (merge the default branch, resolve), never by running check on the unchanged head: that hits
+		// the same conflict, finds the rounds at the cap and hands off again. One fresh round, like B101.
+		r("B106", hs, "owner_continue", G{"plan": "done", "from": "conflict"}, Queued, "set:repair_rounds=retry", "set:next_session=repair", "release_hold"),
 		r("B99", allLive, "owner_drop", nil, Dropped, "kill_run", "drop_requirement", "release_session_repo"),
 	}
 }

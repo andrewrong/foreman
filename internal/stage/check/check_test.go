@@ -124,6 +124,9 @@ func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *wo
 		Policy: policy.Inputs{DenyWrite: []string{filepath.Join(root, "db"), integ.Path},
 			Path:       filepath.Dir(goBin) + ":" + wsgit.SystemPath(),
 			SessionGit: policy.SessionGit{Name: "foreman-session", Email: "foreman-session@users.noreply.example", DefaultBranch: "main"}}}}
+	// As deployed (internal/app/wire.go); the shared cache is warmed with the same flags,
+	// so -trimpath lets every world hit the compiled fixture instead of rebuilding it.
+	w.env.Policy.GoFlags = policy.DefaultGoFlags
 	if c := os.Getenv(sharedCacheEnv); c != "" {
 		w.env.Policy.CacheRoot = c
 	}
@@ -133,13 +136,22 @@ func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *wo
 // commit stands in for the coder.
 func (w *world) commit(files map[string]string) {
 	w.t.Helper()
+	w.commitMsg("coder", files)
+}
+
+// commitMsg is commit with the given commit message.
+func (w *world) commitMsg(msg string, files map[string]string) {
+	w.t.Helper()
 	ctx := context.Background()
 	for name, body := range files {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(w.sess.Dir, name)), 0o700); err != nil {
+			w.t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(w.sess.Dir, name), []byte(body), 0o600); err != nil {
 			w.t.Fatal(err)
 		}
 	}
-	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "coder"}} {
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", msg}} {
 		if _, err := w.git.Run(ctx, w.sess.Dir, args...); err != nil {
 			w.t.Fatal(err)
 		}

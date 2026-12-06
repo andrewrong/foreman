@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -97,46 +96,49 @@ func NewScriptQueue(t *testing.T) *ScriptQueue {
 	return &ScriptQueue{T: t, Dir: dir, ByRole: map[api.Role][]string{}, launch: map[api.Role]int{}, first: map[api.Role]chan struct{}{}}
 }
 
-// commitsScript writes files, commits them and writes resultJSON as the run's
-// result; the coder and the author differ only in that content.
-func commitsScript(msg string, files map[string]string, resultJSON string) scripted.Script {
+// TestFirst is the coder's red-green history (D-282): the test files are committed
+// alone first (red: the production code is not there yet), then the rest. A
+// file set without tests is one commit.
+func TestFirst(msg string, files map[string]string) []scripted.Action {
 	names := make([]string, 0, len(files))
 	for n := range files {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	var acts []scripted.Action
+	var tests, prod []string
 	for _, n := range names {
-		acts = append(acts, scripted.Action{Write: &scripted.Write{Path: n, Content: files[n]}})
+		if strings.HasSuffix(n, "_test.go") {
+			tests = append(tests, n)
+		} else {
+			prod = append(prod, n)
+		}
 	}
+	var acts []scripted.Action
+	commit := func(group []string, m string) {
+		if len(group) == 0 {
+			return
+		}
+		for _, n := range group {
+			acts = append(acts, scripted.Action{Write: &scripted.Write{Path: n, Content: files[n]}})
+		}
+		acts = append(acts, scripted.Action{Git: []string{"add", "-A"}}, scripted.Action{Git: []string{"commit", "-q", "-m", m}})
+	}
+	commit(tests, "test: "+msg)
+	commit(prod, msg)
+	return acts
+}
+
+// CoderOkResult is the coder's ok result for acceptance item A1.
+const CoderOkResult = `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"ok","commits":["{{HEAD}}"],` +
+	`"acceptance":[{"id":"A1","result":"pass","evidence":"go test"}]}`
+
+// CoderCommits commits files test-first and reports ok.
+func CoderCommits(msg string, files map[string]string) scripted.Script {
+	acts := TestFirst(msg, files)
 	acts = append(acts,
-		scripted.Action{Git: []string{"add", "-A"}},
-		scripted.Action{Git: []string{"commit", "-q", "-m", msg}},
-		scripted.Action{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: resultJSON}},
+		scripted.Action{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: CoderOkResult}},
 		scripted.Action{Finish: &scripted.Finish{Turns: 2, Input: 100, Output: 20, Text: "done"}})
 	return scripted.Script{Actions: acts}
-}
-
-// CoderCommits writes files, commits them and reports ok.
-func CoderCommits(msg string, files map[string]string) scripted.Script {
-	return commitsScript(msg, files, `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"ok","commits":["{{HEAD}}"],`+
-		`"acceptance":[{"id":"A1","result":"pass","evidence":"go test"}]}`)
-}
-
-// AuthorCommits is the author session of the test_planning stage (D-247): it
-// commits the given files and reports a test plan mapping item A1 to TestSum.
-func AuthorCommits(msg string, files map[string]string) scripted.Script {
-	return commitsScript(msg, files, `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"author","status":"ok","commits":["{{HEAD}}"],`+
-		`"test_plan":[{"item":"A1","tests":[{"name":"TestSum","file":"sum_test.go","asserts":"Sum(1, 2) returns 3"}]}]}`)
-}
-
-// CoderObjects reports that the author's tests cannot be satisfied (D-249): no
-// commits, status objection and the reason as the note.
-func CoderObjects(note string) scripted.Script {
-	return scripted.Script{Actions: []scripted.Action{
-		{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"objection","note":` + strconv.Quote(note) + `}`}},
-		{Finish: &scripted.Finish{Turns: 1, Input: 10, Output: 2, Text: "objection"}},
-	}}
 }
 
 // ReviewerSays writes a reviewer result; findings are blocking, at path:line.

@@ -24,6 +24,9 @@ type Health struct {
 	// could not run: only these close the project's code gate. A failure of
 	// the project's own tests leaves it open.
 	Env bool
+	// EnvSig is the environment signature behind Env (D-320); "" when the
+	// verdict is not environment-class or has none.
+	EnvSig string
 	// Failing are the failing tests per package when the log names them all
 	// (D-105 2); nil otherwise.
 	Failing []PkgFailure
@@ -48,10 +51,13 @@ type HealthRequest struct {
 // that cannot be started, is an unhealthy verdict; an error means the check
 // could not be made at all and says nothing about the project.
 func RunHealth(ctx context.Context, env Env, r HealthRequest) (Health, error) {
+	env = env.withScanner()
 	var failed []string
 	var failing []PkgFailure
+	var envSig string
 	ev, err := runL0(ctx, env, l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: r.Head, Base: r.Head, Commands: r.Commands,
-		Profiles: r.Profiles, Override: r.Override, All: true, Persistent: true, Nice: true, Failed: &failed, Failures: &failing})
+		Profiles: r.Profiles, Override: r.Override, All: true, Persistent: true, Nice: true, Failed: &failed, Failures: &failing,
+		OnEnv: func(i Issue) { envSig = i.Signature }})
 	// The run directory keeps the warm caches and l0.log for the next run; the
 	// checkout is only a copy of Head and is not left behind.
 	_ = os.RemoveAll(filepath.Join(r.RunDir, "l0"))
@@ -66,6 +72,7 @@ func RunHealth(ctx context.Context, env Env, r HealthRequest) (Health, error) {
 		h.Command = failed
 		h.Env = ev.Name == model.EventInfra
 		h.Failing = failing
+		h.EnvSig = envSig
 	}
 	return h, nil
 }

@@ -49,7 +49,8 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 	if role == RoleReviewer {
 		s.fillPacket(ctx, st, req, &in)
 		in.Checks = rows.ChecksText(req, st)
-		return in, nil
+		in.RedGreenWarning, err = s.redGreenWarning(ctx, st.ReqID)
+		return in, err
 	}
 	tests, tail, ok, err := s.lastCheckFailure(ctx, st.ID)
 	if err != nil {
@@ -63,10 +64,8 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 	if in.Attempts, err = s.priorAttempts(ctx, st.ID); err != nil {
 		return in, err
 	}
-	if role == RoleCoder {
-		if in.TestPlan, err = s.testPlanOf(ctx, st.ReqID); err != nil {
-			return in, err
-		}
+	if in.Handoff, err = s.repairHandoff(ctx, st, req); err != nil {
+		return in, err
 	}
 	err = s.d.DB.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT guidance FROM steps WHERE id = ?), '')`, st.ID).Scan(&in.Guidance)
@@ -91,6 +90,26 @@ func (s *Scheduler) silentHint(ctx context.Context, stepID string) (hint string,
 	return hint, err
 }
 
+// redGreenWarning is the red-green warning in the note of the requirement's
+// latest ended check Run, one entry per line; nil when it proved or did not run.
+func (s *Scheduler) redGreenWarning(ctx context.Context, reqID string) (lines []string, err error) {
+	var note string
+	err = s.d.DB.Read(ctx, func(tx *sql.Tx) error {
+		e := tx.QueryRowContext(ctx, `SELECT COALESCE(note, '') FROM runs WHERE req_id = ? AND role = 'check' AND status = 'ended'
+			ORDER BY LENGTH(id) DESC, id DESC LIMIT 1`, reqID).Scan(&note)
+		if errors.Is(e, sql.ErrNoRows) {
+			return nil
+		}
+		return e
+	})
+	for _, l := range strings.Split(note, "\n") {
+		if strings.HasPrefix(l, model.RedGreenWarning) || strings.HasPrefix(l, model.NoRedLine) {
+			lines = append(lines, l)
+		}
+	}
+	return lines, err
+}
+
 // fillPacket puts the review packet (D-155) into the brief, else the plain diff.
 func (s *Scheduler) fillPacket(ctx context.Context, st stepRow, req reqRow, in *Brief) {
 	p, spec, err := s.diffSpec(ctx, st, req)
@@ -99,7 +118,7 @@ func (s *Scheduler) fillPacket(ctx context.Context, st stepRow, req reqRow, in *
 	}
 	if pk, ok := p.Workspace.(Packeter); ok {
 		if r := pk.Packet(ctx, spec); r.DiffBytes > 0 || r.Diff != "" {
-			in.Diff, in.Stat, in.Truncated, in.Omitted, in.DiffBytes, in.Range = r.Diff, r.Stat, r.Truncated, r.Omitted, r.DiffBytes, r.Range
+			in.Diff, in.Stat, in.Truncated, in.Omitted, in.DiffBytes, in.Range, in.Uncovered = r.Diff, r.Stat, r.Truncated, r.Omitted, r.DiffBytes, r.Range, r.Uncovered
 			return
 		}
 	}
@@ -107,7 +126,7 @@ func (s *Scheduler) fillPacket(ctx context.Context, st stepRow, req reqRow, in *
 }
 
 func (s *Scheduler) diffSpec(ctx context.Context, st stepRow, req reqRow) (*Project, DiffSpec, error) {
-	spec := DiffSpec{StepID: st.ID, Base: st.LastReviewed}
+	spec := DiffSpec{StepID: st.ID, Base: st.LastReviewed, Items: st.Acceptance}
 	if st.Type == "integrate" {
 		// The integrate step's review reads the pull request: its branch,
 		// since E-PR.last_reviewed_sha (the increment after update-branch, S46).

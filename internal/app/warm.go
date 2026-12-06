@@ -33,7 +33,11 @@ func (a *Project) warmIfAdvanced(ctx context.Context, cfg Config) (recover.Check
 	if a.warmFailed.Load() == sha {
 		return warmBad("skipped: warming %s already failed", sha[:12]), false
 	}
-	c := a.warm(ctx, cfg, sha)
+	warm := a.warm
+	if a.warmFn != nil {
+		warm = a.warmFn
+	}
+	c := warm(ctx, cfg, sha)
 	if !c.OK {
 		a.warmFailed.Store(sha) // not retried until the head moves
 	}

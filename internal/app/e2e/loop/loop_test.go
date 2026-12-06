@@ -178,7 +178,7 @@ func TestServeShutdownLeavesSessionsDetached(t *testing.T) {
 	e := newCrashEnv(t, true)
 	app1, _ := e.open()
 	Seed(t, app1, e.clk)
-	// The author's test plan stage runs first; the daemon is shut down while the coder runs.
+	// The daemon is shut down while the coder runs.
 	runID, _, pid := e.coderStarted(app1)
 	cfg := e.f.Config(e.clk, e.ghURL, nil)
 	e.clk.Advance(time.Second)

@@ -21,8 +21,6 @@ func newRun(t *testing.T) *run {
 	t.Helper()
 	r := &run{t: t, m: New()}
 	r.do("draft_valid", func(e *Event) { e.Branch = "br" })
-	r.do("dispatch", func(e *Event) { e.SessionID = "a1" }) // the plan stage comes first (D-247)
-	r.do("plan_ok")
 	r.visited = r.visited[:1] // the paths below start from the queued coder
 	return r
 }
@@ -128,7 +126,7 @@ func fullRecheck(t *testing.T, visited []string, from int) {
 	}
 }
 
-func TestBlueprintRepairRoundOneResumes(t *testing.T) {
+func TestBlueprintRepairRoundOneFreshSession(t *testing.T) {
 	r := started(t)
 	r.toChecking()
 	r.do("check_fail", sig("a"))
@@ -138,8 +136,8 @@ func TestBlueprintRepairRoundOneResumes(t *testing.T) {
 	}
 	from := len(r.visited)
 	out := r.dispatch()
-	if out.Mode != "repair1" || out.Session != "s1" || len(r.m.SessionIDs) != 1 {
-		t.Fatalf("round 1 must resume the original session: %+v ids %v", out, r.m.SessionIDs)
+	if out.Mode != "repair" || out.Session != "s2" || !slices.Equal(r.m.SessionIDs, []string{"s1", "s2"}) {
+		t.Fatalf("round 1 must be a fresh session (D-301): %+v ids %v", out, r.m.SessionIDs)
 	}
 	r.toChecking()
 	r.throughStages()
@@ -164,8 +162,8 @@ func TestBlueprintRepairRoundTwoFreshSession(t *testing.T) {
 		t.Fatalf("round 2 without a session id: %v", err)
 	}
 	from := len(r.visited)
-	out := r.dispatch(func(e *Event) { e.SessionID = "s2" })
-	if out.Mode != "repair2" || out.Session != "s2" || !slices.Equal(r.m.SessionIDs, []string{"s1", "s2"}) {
+	out := r.dispatch(func(e *Event) { e.SessionID = "s3" })
+	if out.Mode != "repair" || out.Session != "s3" || !slices.Equal(r.m.SessionIDs, []string{"s1", "s2", "s3"}) {
 		t.Fatalf("round 2 must be a fresh session: %+v ids %v", out, r.m.SessionIDs)
 	}
 	r.toChecking()
@@ -183,7 +181,7 @@ func TestBlueprintBothRoundsFailHandoff(t *testing.T) {
 	r.dispatch()
 	r.toChecking()
 	r.do("check_fail", sig("b"))
-	r.dispatch(func(e *Event) { e.SessionID = "s2" })
+	r.dispatch()
 	r.toChecking()
 	out := r.do("check_fail", sig("c"), func(e *Event) { e.Head = "h9" })
 	if out.RowID != "B44" || r.m.State != HandedOff || r.m.RepairRounds != 2 || r.m.HandoffHead != "h9" {
@@ -348,6 +346,7 @@ func TestBlueprintTurnsCountCoderOnly(t *testing.T) {
 
 func TestBlueprintCostFuseAsksOwner(t *testing.T) {
 	r := newRun(t)
+	r.m.CostRaises = 1 // D-299: the first breach is raised by itself, the hold is for a later one
 	r.m.CostByRole["intake"] = 5.01
 	out := r.do("dispatch")
 	if out.RowID != "B03" || r.m.State != HoldCost || len(r.m.SessionIDs) != 0 || out.Mode != "" || !r.m.OpenAsk {
@@ -355,6 +354,7 @@ func TestBlueprintCostFuseAsksOwner(t *testing.T) {
 	}
 	r = started(t)
 	r.toChecking()
+	r.m.CostRaises = 1
 	r.m.CostByRole["coder"] = 5.5
 	out = r.do("check_pass")
 	if out.RowID != "B41" || r.m.State != HoldCost || r.m.ResumeStage != Reviewing {
@@ -369,6 +369,7 @@ func TestBlueprintCostFuseAsksOwner(t *testing.T) {
 
 func TestBlueprintCostHoldContinueNeedsRaise(t *testing.T) {
 	r := newRun(t)
+	r.m.CostRaises = 1
 	r.m.CostByRole["coder"] = 6
 	r.do("dispatch")
 	r.want(HoldCost)
@@ -392,6 +393,7 @@ func TestBlueprintCostSumsAllSessions(t *testing.T) {
 		t.Fatalf("total %v", got)
 	}
 	r := newRun(t)
+	r.m.CostRaises = 1
 	r.m.AddCost("intake", 2)
 	r.m.AddCost("coder", 2)
 	r.dispatch() // 4: under the cap, not over for any single role either way
@@ -564,6 +566,7 @@ func TestBlueprintGuardPrecedenceCostDepsLease(t *testing.T) {
 	}
 	for _, c := range cases {
 		r := newRun(t)
+		r.m.CostRaises = 1
 		r.m.CostByRole["coder"] = c.cost
 		out := r.do("dispatch", func(e *Event) { e.DepsDone, e.LeaseOK = c.deps, c.lease })
 		if out.RowID != c.row || r.m.Reason != c.reason {

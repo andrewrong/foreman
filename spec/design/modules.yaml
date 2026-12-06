@@ -7,7 +7,7 @@ binary: "单一可执行文件 foreman；foreman daemon 启动常驻进程，其
 
 modules:
   - { module: clock,     layer: 0, uses: [], packages: [internal/clock],                                   duty: "可注入时钟（C-05）" }
-  - { module: spec,      layer: 0, uses: [clock], packages: [internal/spec/model, internal/spec/validate, internal/spec/ears, internal/spec/lint, internal/spec/smcheck], duty: "Requirement/Spec/Step 的类型与入库校验（entities.yaml）；spec 文件 lint（format-rules F1–F10，foreman spec lint）；状态表检查（smcheck，C-02）；文档脱节检查 lint.DocDrift（D-143，CI 与每日简报共用）。读取 YAML 用 gopkg.in/yaml.v3" }
+  - { module: spec,      layer: 0, uses: [clock], packages: [spec, internal/spec/model, internal/spec/validate, internal/spec/ears, internal/spec/lint, internal/spec/smcheck], duty: "Requirement/Spec/Step 的类型与入库校验（entities.yaml）；spec 文件 lint（format-rules F1–F10，foreman spec lint）；状态表检查（smcheck，C-02）；文档脱节检查 lint.DocDrift（D-143，CI 与每日简报共用）。读取 YAML 用 gopkg.in/yaml.v3" }
   - { module: repocheck, layer: 0, uses: ["*"], packages: [internal/repocheck], duty: "仓库级检查，只有测试：package 行数（C-03）、模块依赖（C-04）、AGENTS.md 体积（C-11）、测试禁 time.Sleep（C-05）、禁执行 gh、禁止的测试类型（C-07）；不被任何 package 导入" }
   - { module: prompts,   layer: 0, uses: [], packages: [prompts, profiles],                                         duty: "角色提示词 prompts/<role>.md 与语言 profile profiles/<lang>/（D-135），go:embed 嵌入；体积由 check:prompts-size 限制（F9）" }
   - { module: privguard, layer: 0, uses: [], packages: [internal/privguard],                               duty: "隐私扫描与脱敏（privguard.yaml P1–P4，D-014，C-09）：Scan、Redact、提交元数据检查；owner 专属值只经 Config 传入；本 package 的测试扫描全部 tracked 文件" }
@@ -21,7 +21,7 @@ modules:
   - { module: harness,   layer: 2, uses: [clock, resource, spec], packages: [internal/harness/api, internal/harness/claude, internal/harness/scripted], duty: "模型适配；scripted 为测试用的脚本化假模型（真实进程）；codex、gemini 适配器 phase: v2（D-037）" }
   - { module: sandbox,   layer: 2, uses: [clock], packages: [internal/sandbox/policy, internal/sandbox/launch, internal/sandbox/nodemods, internal/sandbox/probe], duty: "OS 级沙箱策略、启动、探测（access.yaml）" }
   - { module: workspace, layer: 2, uses: [clock], packages: [internal/workspace/git, internal/workspace/session, internal/workspace/integrate], duty: "foremand 自有镜像 repo.git；每个需求一个会话仓库（clone --shared）；以禁用钩子的 fetch 取回提交；在 foremand 自有的集成目录做 squash 合回与 rebase（D-045）" }
-  - { module: notify,    layer: 2, uses: [clock, store, spec, privguard], packages: [internal/notify/telegram, internal/notify/ask],    duty: "OwnerAsk 发送与回答接收（D-012）" }
+  - { module: notify,    layer: 2, uses: [clock, store, spec, privguard], packages: [internal/notify/telegram, internal/notify/ask],    duty: "OwnerAsk 发送与回答接收（D-012）；Telegram 只推需要 owner 决定的消息：ask 与 remind，其余通知类只入 notify_queue 记账、由 foreman status 展示（D-290）" }
 
   - { module: pipeline,  layer: 3, uses: [clock, spec, store, resource, privguard, config], packages: [internal/pipeline/state, internal/pipeline/state/decide, internal/pipeline/state/failures, internal/pipeline/state/blueprint, internal/pipeline/state/blueprint/fx, internal/pipeline/sched, internal/pipeline/sched/rows, internal/pipeline/bpexec, internal/pipeline/lifecycle, internal/pipeline/recover, internal/pipeline/cikit], duty: "状态机（唯一写者在 state）、调度、上限与救援路由、重启恢复、CI 覆盖（cikit，D-192）" }
   - { module: stage,     layer: 3, uses: [clock, spec, store, resource, privguard, forge, harness, sandbox, workspace, prompts], packages: [internal/stage/context, internal/stage/context/resultgen, internal/stage/code, internal/stage/check, internal/stage/review, internal/stage/integrate, internal/stage/merge], duty: "各阶段执行；context 生成上下文包（protocol-run.yaml PF-CTX）" }
@@ -68,12 +68,13 @@ package_limits:   # C-03
   non_test_lines: 3000
   test_lines: 4500
   file_lines: 600
-  # owner 批准的固定上限（D-181）；新增一条需要 owner 决定。package 必须存在，且两个上限都高于默认值。
+  # owner 批准的固定上限（D-181）；新增一条需要 owner 决定。package 必须存在，两个上限都不得低于默认值且至少一个高于默认值（D-297：可只抬非测试行数）。
   overrides:
     - { package: internal/sandbox/launch, non_test_lines: 4000, test_lines: 6000, source: D-181 }
     - { package: internal/pipeline/sched, non_test_lines: 6000, test_lines: 6000, source: D-236 }
     - { package: internal/pipeline/state, non_test_lines: 6000, test_lines: 6000, source: D-236 }
     - { package: internal/app, non_test_lines: 6000, test_lines: 6000, source: D-236 }
+    - { package: internal/stage/check, non_test_lines: 4000, test_lines: 4500, source: D-297 }
 
 # 外部依赖登记表（C-14、D-076）。go.mod 的直接依赖与 tool 指令必须与本表一致；required 的库必须被 used_by 中的模块导入；
 # kind: tool 的条目是 go.mod tool 指令固定版本的开发工具，不被导入，由 used_by 的模块的测试运行（D-078）。
@@ -81,11 +82,11 @@ package_limits:   # C-03
 deps:
   - { module: go.yaml.in/yaml/v3,               used_by: [spec, pipeline], purpose: "读取 spec YAML（lint、smcheck、configgen）", required: true, status: active, source: D-077, evidence: "2026-11-28 查：github yaml/go-yaml 由 YAML 组织维护，Apache-2.0，2026-11 有提交，573 star；原库 go-yaml/yaml（7k star）2025-04 已归档，本库为其继任者" }
   - { module: modernc.org/sqlite,               used_by: [store],          purpose: "sqlite 驱动（纯 Go，无 cgo）", required: true, status: active, source: "D-004, D-076", evidence: "2026-11-28 查：gitlab cznic/sqlite 2026-11 有提交与发版，515 star；导入数未查" }
-  - { module: github.com/BurntSushi/toml,       used_by: [config, keeper, ops], purpose: "owner 配置 TOML 解析（runtime、roles、notify、projects 各文件，D-098 起 notify.toml 也由 config 读取）；MetaData.Undecoded 用于拒绝未知键；keeper 的 services.toml 同样用它（D-136）", required: true, status: active, source: D-076, evidence: "2026-11-28 查：github BurntSushi/toml，MIT，5k star，2026-08 有提交" }
+  - { module: github.com/BurntSushi/toml,       used_by: [config, keeper, ops, privguard], purpose: "（privguard 用它解析内嵌的 gitleaks v8.30.1 默认规则 TOML，规则文件按 MIT 许可证随库附带，D-287；不引入 gitleaks 整个模块，因其依赖 wazero、lipgloss、归档库、viper，体量远超所需；gitleaks 为 MIT、持续维护）owner 配置 TOML 解析（runtime、roles、notify、projects 各文件，D-098 起 notify.toml 也由 config 读取）；MetaData.Undecoded 用于拒绝未知键；keeper 的 services.toml 同样用它（D-136）", required: true, status: active, source: D-076, evidence: "2026-11-28 查：github BurntSushi/toml，MIT，5k star，2026-08 有提交" }
   - { module: github.com/google/go-github,      used_by: [forge],          purpose: "GitHub REST 客户端（LIB-1）", required: true, status: active, source: D-075, evidence: "2026-11-28 查：github google/go-github，Google 组织维护，BSD 三条款许可证，11351 star，2026-11-26 有提交，最近发版 v93.0.0（2026-10-15）；go.mod 固定 v93（当日 proxy 上的最新大版本）" }
   - { module: github.com/shurcooL/githubv4,     used_by: [forge],          purpose: "GitHub GraphQL 客户端（LIB-2，仅 FG-8）", required: true, status: active, source: D-075, evidence: "2026-11-28 查：github shurcooL/githubv4，MIT，1205 star，最近提交 2026-02-09（近 12 个月内），无语义化版本发版（go.mod 为伪版本）；导入数未查" }
   - { module: github.com/go-telegram/bot,       used_by: [notify],         purpose: "Telegram Bot API 客户端：长轮询、内联键盘、回调、editMessageText、可配置服务地址（D-012、D-096；替代 agent-crew 手写的 8000 行客户端）", required: true, status: active, source: D-077, evidence: "2026-11-28 查：github go-telegram/bot，MIT，1894 star，2026-11-26 有提交与发版，最近发版 v1.31.0，无第三方依赖（go.mod 只有 go 指令），支持 WithServerURL（测试指向 httptest）与 WithInitialOffset；备选 go-telegram-bot-api/telegram-bot-api（6409 star，最近提交 2024-08，停更）、tucnak/telebot（4653 star，2026-11 有提交，自带路由与会话框架，比需要的大）；导入数未查" }
-  - { module: golang.org/x/sys,                 used_by: [sandbox],        purpose: "macOS clonefile(2)：每次运行克隆项目 Go 缓存（整棵目录一次调用）", required: true, status: active, source: D-077, evidence: "2026-11-28 查：Go 官方项目 golang.org/x（github golang/sys 镜像），BSD 三条款许可证，持续发版；此前已是间接依赖 v0.49.0，改为直接依赖以替代手写系统调用号" }
+  - { module: golang.org/x/sys,                 used_by: [sandbox],        purpose: "macOS clonefile(2)：每次运行克隆项目 Go 缓存（整棵目录一次调用）；SysV 共享内存 IPC_STAT/IPC_RMID：命令结束后清扫泄漏的段（D-325）", required: true, status: active, source: D-077, evidence: "2026-11-28 查：Go 官方项目 golang.org/x（github golang/sys 镜像），BSD 三条款许可证，持续发版；此前已是间接依赖 v0.49.0，改为直接依赖以替代手写系统调用号" }
   - { module: gopkg.in/natefinch/lumberjack.v2, used_by: [cli], purpose: "foremand 结构化日志文件 logs/foremand.jsonl 的按大小轮转（D-108）；与 log/slog 的 JSON handler 配合，只做 io.Writer", required: true, status: active, source: D-108, evidence: "2026-11-29 查（本机模块缓存，未联网复核 star 数）：github natefinch/lumberjack，MIT，最近发版 v2.2.1（2023-02）；近 12 个月无发版，D-077 ① 的活跃度条件不满足，按 ② 的使用规模理由登记（Go 日志轮转的事实标准，zap、logrus 文档均推荐，导入数在万级）；API 稳定、体量小；活跃度例外 owner 已确认（2026-11-29）" }
   - { module: github.com/gofrs/flock,           used_by: [ops],            purpose: "ship 单实例锁（.local/ship.lock，进程退出内核自动释放）；替代手写 flock 系统调用（D-267）", required: true, status: active, source: D-267, evidence: "2026-12-03 查（本机模块缓存，未联网复核 star 数）：gofrs/flock，BSD 三条款许可证，v0.13.1，已是间接依赖（经由现有依赖引入），API 仅 TryLock/Unlock；备选 golang.org/x/sys/unix.Flock 需自写跨平台包装" }
   - { module: pgregory.net/rapid,               used_by: [pipeline],       purpose: "随机序列（有状态属性）测试：test:state-machine-random-sequences 用它在真实 sched、state、sqlite 上随机组合动作并检查不变量，失败序列自动缩小（D-163）；只被 _test.go 导入，不进 foreman 二进制，故 required: false", required: false, status: active, source: D-163, evidence: "2026-12-01 查：github flyingmutant/rapid（模块路径 pgregory.net/rapid），MPL 2.0（在 D-077 许可清单内），933 star，最近发版 v1.3.0（2026-03-30，近 12 个月内），仓库最近提交 2026-09，未归档；导入数未查（原抓取值存疑，已撤回）。star 数略低于 D-077 ① 的千级，按 owner 2026-12-01 对本依赖的明确批准登记；备选：标准库 testing/quick（无缩小、无状态机）、leanovate/gopter（star 更少，更新更慢），故选用 rapid" }

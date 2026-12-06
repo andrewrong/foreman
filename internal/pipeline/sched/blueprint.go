@@ -3,11 +3,8 @@ package sched
 import (
 	"context"
 	"database/sql"
-	"errors"
 
-	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
-	rw "github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -41,14 +38,12 @@ func (h BPHost) step(req reqRow, state string) stepRow {
 	if stage, ok := map[string]string{"checking": "check", "reviewing": "review", "ci_wait": "check", "merging": "merge"}[state]; ok {
 		st.Stage = stage
 	}
-	if state == "test_planning" { // D-247: the author's findings live in their own scope
-		st.ID, st.Stage = lifecycle.PlanScope(req.ID), "plan"
-	}
-	if state == "checking" || state == "reviewing" || state == "test_planning" { // D-238: the whole requirement's acceptance is this pseudo step's
+	if state == "coding" || state == "checking" || state == "reviewing" { // D-238, D-288: the whole requirement's acceptance is this pseudo step's, the coder's context included
 		for _, a := range req.Spec.Outcome {
 			st.Acceptance = append(st.Acceptance, a.ID)
 		}
 	}
+	st.RedGreen = state == "checking" || state == "ci_wait"
 	if state == "ci_wait" {
 		st.Type, st.State = "integrate", "waiting"
 	}
@@ -86,52 +81,8 @@ func (h BPHost) Exec(ctx context.Context, id, runID, state string) (*model.Event
 			return nil, err
 		}
 	}
-	out := h.s.execute(ctx, h.step(req, state), req, runRow{ID: runID, Model: h.s.d.Models[map[string]string{"coding": "coder", "reviewing": "reviewer", "test_planning": "author"}[state]]})
+	out := h.s.execute(ctx, h.step(req, state), req, runRow{ID: runID, Model: h.s.d.Models[map[string]string{"coding": "coder", "reviewing": "reviewer"}[state]]})
 	return out.Event, out.Err
-}
-
-// runPlan is the test plan stage (D-247): the author session writes the tests in
-// the requirement's session repo; its head then goes through the program's gate
-// (only test files, red for the right reason) in the stage's Finish. The lease
-// is the one dispatch took for the requirement.
-func (s *Scheduler) runPlan(ctx context.Context, st stepRow, req reqRow, run runRow) model.Outcome {
-	held := st
-	held.ID = lifecycle.BlueprintScope(req.ID)
-	lease, err := s.leaseFor(ctx, held, req)
-	if err != nil || lease == nil {
-		return leaseWait(err)
-	}
-	repo, err := s.ensureSessionRepo(ctx, req)
-	if err != nil {
-		return fail(err)
-	}
-	job, err := s.sessionJob(ctx, st, req, run, RoleAuthor, repo, lease)
-	if err != nil {
-		return fail(err)
-	}
-	job.SessionBranch, job.Executable = req.Branch, rw.ExecutableAcceptance(req.Spec.Outcome, st.Acceptance)
-	p, err := s.pjOf(req.ID)
-	if err != nil {
-		return fail(err)
-	}
-	if p.Author == nil {
-		return fail(errors.New("no author stage configured for the test plan"))
-	}
-	ev, done, err := s.driveSession(ctx, p.Author, job)
-	if err == nil && done {
-		err = s.keepTestPlan(ctx, req.ID, job.RunDir)
-	}
-	return session(ev, done, err)
-}
-
-// planHead is the head the test plan gate passed for a blueprint requirement ("" for
-// any other flow or before the plan), the baseline the check holds the tests to (D-249).
-func (s *Scheduler) planHead(ctx context.Context, reqID string) (string, error) {
-	var head string
-	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT COALESCE(json_extract(bp, '$.plan_head'), '') FROM requirements WHERE id = ?`, reqID).Scan(&head)
-	})
-	return head, err
 }
 
 // bpActive adds to active the pseudo steps of the blueprint requirements in a state

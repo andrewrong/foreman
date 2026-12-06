@@ -29,6 +29,16 @@ func Cancel(ctx context.Context, socket, req string) (string, error) {
 	return post(ctx, socket, server.CancelPath, server.Command{Req: req})
 }
 
+// Answer answers the open ask askID with option, as a Telegram tap does (D-281).
+func Answer(ctx context.Context, socket, askID, option string) (string, error) {
+	return post(ctx, socket, server.AnswerPath, server.AnswerCommand{Ask: askID, Option: option})
+}
+
+// Asks lists the open asks (D-281).
+func Asks(ctx context.Context, socket string) (string, error) {
+	return post(ctx, socket, server.AsksPath, server.Command{})
+}
+
 // ResumeAll closes the global circuit breaker (D-110 1).
 func ResumeAll(ctx context.Context, socket string) (string, error) {
 	return post(ctx, socket, server.ResumeAllPath, server.Command{})
@@ -56,6 +66,13 @@ func Onboard(ctx context.Context, socket, project string) (string, error) {
 	return post(ctx, socket, server.OnboardPath, server.Command{Project: project})
 }
 
+// L0Try runs argv, a candidate L0 command, on project's default branch head in
+// its check sandbox and returns the report (D-324). It waits as long as a
+// health check can run.
+func L0Try(ctx context.Context, socket, project string, argv []string) (string, error) {
+	return post(ctx, socket, server.L0TryPath, server.TryCommand{Project: project, Argv: argv})
+}
+
 func post(ctx context.Context, socket, path string, body any) (string, error) {
 	var r server.Reply
 	if err := call(ctx, socket, http.MethodPost, path, body, &r); err != nil {
@@ -64,9 +81,18 @@ func post(ctx context.Context, socket, path string, body any) (string, error) {
 	return r.Message, nil
 }
 
+// commandTimeout is how long a command waits for the daemon: 5 minutes, and 30
+// for l0 try, which runs a whole health check (D-324).
+func commandTimeout(path string) time.Duration {
+	if path == server.L0TryPath {
+		return 30 * time.Minute
+	}
+	return 5 * time.Minute
+}
+
 // call sends one request over the socket and decodes the JSON reply into out.
 func call(ctx context.Context, socket, method, path string, body, out any) error {
-	hc := &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{
+	hc := &http.Client{Timeout: commandTimeout(path), Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
 		},

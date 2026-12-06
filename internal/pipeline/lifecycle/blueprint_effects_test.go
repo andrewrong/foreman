@@ -49,7 +49,7 @@ func TestBlueprintReviewFindingsRowsRedacted(t *testing.T) {
 	m := blueprint.New()
 	m.State, m.Branch = blueprint.Reviewing, "foreman/R-p-7"
 	e.seed("R-p-7", m)
-	digest := strings.Repeat("9f86d081", 8)
+	digest := "gh" + "p_" + "R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a"
 	long := strings.Repeat("x", 400)
 	ev := blueprint.Event{Name: "review_changes", Signature: "s", Head: "h1", Findings: []blueprint.Finding{
 		{Severity: "blocking", Path: "a.go", Line: 4, Problem: "leaks " + digest, CloseWhen: "fixed"},
@@ -71,40 +71,5 @@ func TestBlueprintReviewFindingsRowsRedacted(t *testing.T) {
 	e.scan(`SELECT length(problem) FROM findings WHERE scope = 'R-p-7/S1' AND location LIKE '%b.go%'`, &n)
 	if n > 300 {
 		t.Errorf("problem is %d runes, want at most 300", n)
-	}
-}
-
-// A failed test plan becomes one open finding in the plan scope with the gate
-// output verbatim (redacted); the next plan_ok closes it, and the coder's
-// scope is untouched (D-247).
-func TestBlueprintPlanFindingsWrittenAndClosed(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	e := newBPEnv(t)
-	e.req("R-p-8", "")
-	m := blueprint.New()
-	m.State, m.Branch, m.AuthorSession, m.Plan = blueprint.TestPlanning, "foreman/R-p-8", "R-p-8-a1", "pending"
-	e.seed("R-p-8", m)
-	digest := strings.Repeat("9f86d081", 8)
-	if _, err := e.bp.Apply(ctx, "R-p-8", blueprint.Event{Name: "plan_fail", Detail: "tests did not fail " + digest, LogTail: "FAIL TestX\nok TestY " + digest}); err != nil {
-		t.Fatal(err)
-	}
-	var kind, logTail, status string
-	e.scan(`SELECT kind, log_tail, status FROM findings WHERE scope = 'R-p-8/P1'`, &kind, &logTail, &status)
-	if kind != "check" || status != "open" || !strings.Contains(logTail, "FAIL TestX") || strings.Contains(logTail, digest[:32]) {
-		t.Errorf("plan finding: kind %q status %q log %q", kind, status, logTail)
-	}
-	var n int
-	e.scan(`SELECT count(*) FROM findings WHERE scope = 'R-p-8/S1'`, &n)
-	if n != 0 {
-		t.Errorf("%d findings in the coder scope, want 0", n)
-	}
-	e.seed("R-p-8", m) // the retry is dispatched again: back in the stage
-	if _, err := e.bp.Apply(ctx, "R-p-8", blueprint.Event{Name: "plan_ok"}); err != nil {
-		t.Fatal(err)
-	}
-	e.scan(`SELECT count(*) FROM findings WHERE scope = 'R-p-8/P1' AND status = 'open'`, &n)
-	if n != 0 {
-		t.Errorf("%d open plan findings after plan_ok, want 0", n)
 	}
 }

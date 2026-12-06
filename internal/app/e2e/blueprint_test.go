@@ -29,8 +29,8 @@ func TestBlueprintSingleSessionToMerge(t *testing.T) {
 	driveBlueprint(t, a, clk, 120, "done")
 	var roles string
 	Query(t, a, `SELECT group_concat(role, ' ') FROM (SELECT role FROM runs WHERE req_id = 'R-m1' AND status = 'ended' AND step_id IS NULL ORDER BY length(id), id)`, &roles)
-	if roles != "author coder check reviewer ci_watch merge" {
-		t.Errorf("ended runs %q, want author coder check reviewer ci_watch merge", roles)
+	if roles != "coder check reviewer ci_watch merge" {
+		t.Errorf("ended runs %q, want coder check reviewer ci_watch merge", roles)
 	}
 	var prState string
 	var n int
@@ -52,7 +52,7 @@ func TestBlueprintHoldAnswered(t *testing.T) {
 	_, a, clk := blueprintWorld(t)
 	ctx := context.Background()
 	insertBlueprintReq(t, a)
-	sqlExec(t, a, `UPDATE requirements SET bp = json_object('state', 'drafted', 'cost_cap', 5, 'turn_ceiling', 100, 'cost_by_role', json_object('coder', 5.5))`)
+	sqlExec(t, a, `UPDATE requirements SET bp = json_object('state', 'drafted', 'cost_cap', 5, 'cost_raises', 1, 'turn_ceiling', 100, 'cost_by_role', json_object('coder', 5.5))`)
 	driveBlueprint(t, a, clk, 10, "hold_cost")
 	var ask string
 	Query(t, a, `SELECT id FROM asks WHERE req_id = 'R-m1' AND status = 'open'`, &ask)

@@ -47,11 +47,15 @@ func KillRun(runDir string) ([]int, error) {
 // process that changed its own TMPDIR is not found, and on macOS a command
 // line argument spelled TMPDIR=<run dir> would be a false positive.
 func ScanTmpdir(runDir string) ([]int, error) {
-	self := os.Getpid()
 	m := tmpMatcher{runDir: runDir}
 	if short, err := ShortTmpPath(filepath.Base(runDir), runDir); err == nil {
 		m.short = short
 	}
+	return scanTmp(m)
+}
+
+func scanTmp(m tmpMatcher) ([]int, error) {
+	self := os.Getpid()
 	var pids []int
 	if ents, err := os.ReadDir("/proc"); err == nil {
 		for _, e := range ents {

@@ -36,7 +36,7 @@ func TestPrivguardCommitMetadata(t *testing.T) {
 	msg := good
 	msg.Message = "fix in " + homePath() + "\n\ntoken " + ghToken()
 	fs := CheckCommit(msg)
-	if len(fs) != 2 || fs[0].Kind != "abs-path" || fs[1].Kind != "token" {
+	if len(fs) != 2 || fs[0].Kind != "abs-path" || fs[1].Kind != "github-pat" {
 		t.Fatalf("message: %v", fs)
 	}
 

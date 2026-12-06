@@ -43,15 +43,14 @@ func (a *App) wireTracked(ctx context.Context, cfg Config) error {
 		if _, serr := os.Stat(dir); serr == nil {
 			m, err = openMirror(ctx, a.Git, dir, tc.Remote)
 		} else {
-			m, err = session.CloneMirror(ctx, a.Git, dir, tc.Remote)
+			m, err = session.CloneMirrorWithToken(ctx, a.Git, dir, tc.Remote, cfg.GitHubToken)
+		}
+		if err == nil && cfg.GitHubToken != "" {
+			err = m.UseToken(cfg.GitHubToken)
 		}
 		if err != nil {
-			return fmt.Errorf("tracked project %s: %w", tc.Name, err)
-		}
-		if cfg.GitHubToken != "" {
-			if err := m.UseToken(cfg.GitHubToken); err != nil {
-				return fmt.Errorf("tracked project %s: %w", tc.Name, err)
-			}
+			a.skipProject(cfg, tc.Name, err) // D-306
+			continue
 		}
 		a.Tracked = append(a.Tracked, &Tracked{Name: tc.Name, Branch: tc.Branch, Repo: tc.Repo, Mirror: m})
 	}

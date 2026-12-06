@@ -15,7 +15,7 @@ func handedOff(t *testing.T) *run {
 	r.dispatch()
 	r.toChecking()
 	r.do("check_fail", sig("b"))
-	r.dispatch(func(e *Event) { e.SessionID = "s2" })
+	r.dispatch()
 	r.toChecking()
 	r.do("check_fail", sig("c"), func(e *Event) { e.Head = "h9" })
 	r.want(HandedOff)
@@ -34,7 +34,7 @@ func TestBlueprintHandoffContinueTransitions(t *testing.T) {
 	if !slices.Contains(out.Effects, "start_check") {
 		t.Fatalf("effects %v", out.Effects)
 	}
-	if r.m.Counters["infra"] != 0 || len(r.m.SessionIDs) != 2 {
+	if r.m.Counters["infra"] != 0 || len(r.m.SessionIDs) != 3 {
 		t.Fatalf("other counters and sessions are kept: %v %v", r.m.Counters, r.m.SessionIDs)
 	}
 }
@@ -65,7 +65,7 @@ func TestBlueprintHandoffContinueToMerged(t *testing.T) {
 	r.do("owner_continue", func(e *Event) { e.Head = "h10" })
 	r.throughStages()
 	r.want(Done)
-	if r.m.Merged != 1 || len(r.m.SessionIDs) != 2 {
+	if r.m.Merged != 1 || len(r.m.SessionIDs) != 3 {
 		t.Fatalf("merged %d sessions %v", r.m.Merged, r.m.SessionIDs)
 	}
 }
@@ -93,7 +93,7 @@ func TestBlueprintHandoffContinueFailureRehands(t *testing.T) {
 		if !slices.Contains(out.Effects, "notify_handoff") {
 			t.Errorf("%s: effects %v", s.fail, out.Effects)
 		}
-		if len(r.m.SessionIDs) != 2 || r.m.NextSession == "repair" {
+		if len(r.m.SessionIDs) != 3 || r.m.NextSession == "repair" {
 			t.Errorf("%s: a repair session was prepared after the handoff", s.fail)
 		}
 		// A second continue on the same head is the retry row.
@@ -117,7 +117,7 @@ func TestBlueprintNoStageAfterHandoff(t *testing.T) {
 			}
 			if out.To != st {
 				// A leaving transition (continue, drop) is the only way out.
-				if st != HandedOff || !slices.Contains([]string{"B08", "B97", "B99", "B101"}, out.RowID) {
+				if st != HandedOff || !slices.Contains([]string{"B08", "B97", "B99", "B101", "B102", "B106"}, out.RowID) {
 					t.Errorf("%s left through %s", st, out.RowID)
 				}
 				continue
@@ -149,7 +149,7 @@ func TestBlueprintContinueRetryMachine(t *testing.T) {
 		t.Fatalf("row %s: %+v", out.RowID, r.m)
 	}
 	d := r.dispatch()
-	if d.Mode != "repair1" || d.Session != r.m.SessionIDs[0] {
+	if d.Mode != "repair" || d.Session == r.m.SessionIDs[0] {
 		t.Fatalf("mode %q session %q", d.Mode, d.Session)
 	}
 	r.toChecking()

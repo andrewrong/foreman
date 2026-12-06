@@ -18,9 +18,6 @@ func CoderPrompt() string { return prompts.Role("coder") }
 // ReviewerPrompt: see CoderPrompt.
 func ReviewerPrompt() string { return prompts.Role("reviewer") }
 
-// AuthorPrompt is the test plan stage's prompt (D-247).
-func AuthorPrompt() string { return prompts.Role("author") }
-
 // reviewerFields are the fields of result.json a reviewer uses; the fields of
 // the other roles (commits, acceptance, decision, guidance, ask) are left out
 // of its context.md (D-162). The result check validates the file as before.
@@ -31,12 +28,12 @@ func reviewerField(name string) bool {
 
 // fieldLines are the field descriptions of a role's result.json.
 func fieldLines(role string) []string {
-	if role != "reviewer" {
-		return resultFieldLines
-	}
 	var out []string
 	for _, l := range resultFieldLines {
-		if name, _, ok := strings.Cut(strings.TrimPrefix(l, "- `"), "`"); ok && reviewerField(name) {
+		name, _, ok := strings.Cut(strings.TrimPrefix(l, "- `"), "`")
+		switch {
+		case ok && role == "reviewer" && !reviewerField(name):
+		default:
 			out = append(out, l)
 		}
 	}

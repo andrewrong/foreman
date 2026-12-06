@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "req_id": "R-myproj-13",
+  "size": "s",
+  "single_step": {
+    "goal": "Return 404 instead of 500 from GET /summary/{month} when the month has no data.",
+    "acceptance": ["A1"],
+    "touches": ["internal/api"]
+  },
+  "kind": "behavior",
+  "layers": ["API"],
+  "est_lines": 30,
+  "ready": true,
+  "open_questions": [],
+  "spec": {
+    "title": "Missing month returns 404",
+    "goal": "A request for a month without data returns 404 with a short message, not a 500.",
+    "current": [
+      { "module": "internal/api" }
+    ],
+    "change": [
+      "In the summary handler, map the not-found error from the store to 404."
+    ],
+    "outcome": [
+      {
+        "id": "A1",
+        "ears": "如果请求的月份没有数据，那么系统应当返回 404 状态码",
+        "verify": "command",
+        "verify_detail": "go test ./internal/api/... -run 'TestSummaryMissingMonth404'",
+        "sandbox_ok": true
+      }
+    ]
+  }
+}

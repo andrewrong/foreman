@@ -52,7 +52,7 @@ type StageDef struct {
 	Role       string // the run role that does the model part; empty when the program does it all
 	Model      bool   // the stage runs a model session, so cost is checked before it starts (D-223 cost guard)
 	Queued     bool   // entered through the queue and dispatch (lease, deps, cost) rather than directly
-	SessionKey string // the session line a retry resumes: coder | author
+	SessionKey string // the session line a retry resumes: coder
 	Mode       string // next_session value the previous stage's ok sets to enter this queued stage
 	CounterKey string // the stage's own retry counter; empty: the shared repair_rounds
 	Enter      []string
@@ -92,13 +92,6 @@ func legacyIDs() map[string]string {
 		"reviewing.review_changes.3": "B53",
 		"reviewing.infra.1":          "B56",
 		"reviewing.infra.2":          "B57",
-		"test_planning.plan_ok.1":    "B110",
-		"test_planning.plan_fail.1":  "B111",
-		"test_planning.plan_fail.2":  "B112",
-		"test_planning.infra.1":      "B113",
-		"test_planning.infra.2":      "B114",
-		"coding.coder_objection.1":   "B115",
-		"coding.coder_objection.2":   "B116",
 	}
 }
 

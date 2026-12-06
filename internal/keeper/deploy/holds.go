@@ -164,6 +164,8 @@ func (k *Keeper) after(ctx context.Context, rs []Result, m map[string]*services.
 	for _, r := range rs {
 		s := m[r.Service]
 		switch {
+		case r.Result == ResultDraining:
+			// the switch waits for the drain in Dep.parked; its status line stays until it is done (D-292)
 		case r.Retry:
 			if k.pend == nil {
 				k.pend = map[string]*pending{}
@@ -173,6 +175,7 @@ func (k *Keeper) after(ctx context.Context, rs []Result, m map[string]*services.
 			}
 			p := k.pend[r.Service]
 			p.next, p.why = now.Add(RetryEvery), r.Detail
+			p.busySince = k.Dep.busySince(r.Service)
 			if r.RetryFor > 0 {
 				p.limit = r.RetryFor
 			}
@@ -192,6 +195,7 @@ func (k *Keeper) after(ctx context.Context, rs []Result, m map[string]*services.
 
 func (k *Keeper) dropPending(name string, s *services.Service) {
 	delete(k.pend, name)
+	k.Dep.forgetBusy(name)
 	if s != nil {
 		clearPending(s)
 	}

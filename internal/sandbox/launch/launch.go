@@ -12,8 +12,11 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
@@ -86,6 +89,11 @@ const NicePath = "/usr/bin/nice"
 // Launcher starts sandboxed processes.
 type Launcher struct {
 	SrtPath string
+	// SrtSysvPath is the srt build whose seatbelt profile also allows
+	// ipc-sysv-shm and ipc-sysv-sem (sandbox.srt_sysv_path, D-313). A run
+	// whose policy has SysvIPC starts it instead of SrtPath; empty refuses
+	// such a run.
+	SrtSysvPath string
 	// NodeDir is the directory of the real node binary (sandbox.node_dir). srt
 	// is a node script ("#!/usr/bin/env node"); a mise shim found on PATH makes
 	// it fail to start (probe P4). It goes first in the PATH srt starts with,
@@ -101,6 +109,15 @@ type Launcher struct {
 	// GoCacheProg is the foreman binary that serves GOCACHEPROG inside the
 	// sandbox (D-178); "" means the running binary (SelfExe).
 	GoCacheProg string
+	// KillGrace is how long a cancelled command's process group, and the
+	// strays swept after it, get between SIGTERM and SIGKILL (D-325); zero
+	// means DefaultKillGrace.
+	KillGrace time.Duration
+	// Clock times KillGrace and the cleanup polling; nil means the real clock.
+	Clock clock.Clock
+	// Shm is the SysV shared memory table the cleanup sweeps; nil means the
+	// kernel's (RealShm).
+	Shm ShmTable
 }
 
 // Sandboxed reports whether argv would run inside srt.
@@ -124,7 +141,7 @@ func (l Launcher) Start(ctx context.Context, pol policy.Policy, argv []string, i
 	}
 	r := l.Runner
 	if r == nil {
-		r = ExecRunner{}
+		r = ExecRunner{Grace: l.KillGrace, Clock: l.Clock}
 	}
 	p, err := r.Start(ctx, spec)
 	if err != nil {
@@ -197,6 +214,12 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 		env = withNodeFirst(env, l.NodeDir)
 	}
 	path, args := l.SrtPath, Command(pol.SettingsPath(), argv)
+	if pol.SysvIPC() && path != "" {
+		if l.SrtSysvPath == "" {
+			return Spec{}, errors.New("launch: access.sysv_ipc is set but sandbox.srt_sysv_path is not (D-313)")
+		}
+		path = l.SrtSysvPath
+	}
 	if path == "" {
 		path, args = argv[0], argv[1:]
 	}
@@ -239,7 +262,7 @@ func (l Launcher) Resolve() (Launcher, error) {
 	if l.SrtPath == "" {
 		return l, nil
 	}
-	for name, p := range map[string]*string{"srt path": &l.SrtPath, "node dir": &l.NodeDir} {
+	for name, p := range map[string]*string{"srt path": &l.SrtPath, "srt sysv path": &l.SrtSysvPath, "node dir": &l.NodeDir} {
 		if *p == "" {
 			continue
 		}
@@ -286,12 +309,33 @@ func writePrivate(path string, data []byte) error {
 
 // ExecRunner runs processes with os/exec. cmd.Env is always set explicitly,
 // so the parent environment is never inherited.
-type ExecRunner struct{}
+type ExecRunner struct {
+	// Grace is the time between SIGTERM and SIGKILL for a cancelled process
+	// group (D-325); zero means DefaultKillGrace.
+	Grace time.Duration
+	// Clock times Grace; nil means the real clock.
+	Clock clock.Clock
+}
 
-type execProc struct{ cmd *exec.Cmd }
+// DefaultKillGrace is the default SIGTERM-to-SIGKILL grace period (D-325):
+// long enough for embedded Postgres to shut down and free its shared memory.
+const DefaultKillGrace = 10 * time.Second
+
+type execProc struct {
+	cmd  *exec.Cmd
+	done chan struct{}
+	once sync.Once
+}
+
+func (r ExecRunner) grace() time.Duration {
+	if r.Grace > 0 {
+		return r.Grace
+	}
+	return DefaultKillGrace
+}
 
 // Start implements Runner.
-func (ExecRunner) Start(ctx context.Context, s Spec) (Process, error) {
+func (r ExecRunner) Start(ctx context.Context, s Spec) (Process, error) {
 	cmd := exec.CommandContext(ctx, s.Path, s.Args...)
 	cmd.Env = append([]string{}, s.Env...)
 	if len(cmd.Env) == 0 {
@@ -299,15 +343,41 @@ func (ExecRunner) Start(ctx context.Context, s Spec) (Process, error) {
 	}
 	cmd.Dir = s.Dir
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = s.Stdin, s.Stdout, s.Stderr
-	// D-091: the process leads its own group and a cancelled context (a
-	// timeout) kills the whole group, not just srt: the sandboxed children
-	// must not outlive their parent.
+	// D-091, D-325: the process leads its own group and a cancelled context (a
+	// timeout) ends the whole group, not just srt: SIGTERM first so children
+	// such as Postgres shut down cleanly, SIGKILL when the grace has passed.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return killGroup(cmd) }
+	p := &execProc{cmd: cmd, done: make(chan struct{})}
+	clk := r.Clock
+	if clk == nil {
+		clk = clock.Real()
+	}
+	cmd.Cancel = func() error {
+		timer := clk.NewTimer(r.grace()) // created before the signal, so a fake clock sees it
+		go func() {
+			defer timer.Stop()
+			select {
+			case <-p.done:
+				if syscall.Kill(-cmd.Process.Pid, 0) != nil {
+					return // the whole group is gone
+				}
+				<-timer.C() // the leader left, members did not
+			case <-timer.C():
+			}
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		}()
+		if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM); err != nil {
+			return cmd.Process.Signal(syscall.SIGTERM)
+		}
+		return nil
+	}
+	// WaitDelay is only the real-time backstop for a descendant that escaped
+	// the group and keeps the output pipes open.
+	cmd.WaitDelay = r.grace() + 5*time.Second
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	return &execProc{cmd: cmd}, nil
+	return p, nil
 }
 
 func killGroup(cmd *exec.Cmd) error {
@@ -323,6 +393,7 @@ func (p *execProc) Kill() error { return killGroup(p.cmd) }
 
 func (p *execProc) Wait() (Exit, error) {
 	err := p.cmd.Wait()
+	p.once.Do(func() { close(p.done) })
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
 		code := ee.ExitCode()

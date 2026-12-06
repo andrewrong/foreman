@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
 // goEntries lists the action entries ("xx/<hex>-a") of a Go disk cache.
@@ -58,6 +59,9 @@ func TestHealthCheckPrunesWhatWarmProvides(t *testing.T) {
 		t.Fatalf("the warm-up cached nothing: %s", res.Log)
 	}
 	w.env.Policy.ProjectCacheDir = master
+	// As deployed (internal/app/wire.go): the L0 GOFLAGS are the ones the warm-up
+	// compiled with, so the warm cache answers the check instead of a cold std compile.
+	w.env.Policy.GoFlags = policy.DefaultGoFlags
 	w.env.Policy.CacheRoot = "" // as deployed: the caches live in the run directory, not a shared root
 
 	r := w.healthReq(head, []string{"go", "test", AffectedPlaceholder})

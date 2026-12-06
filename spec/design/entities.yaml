@@ -63,9 +63,9 @@ entities:
     fields:
       - { name: id, type: string, required: true, format: "A<n>" }
       - { name: ears, type: string, required: true, rule: "匹配 EARS 句式（F2）" }
-      - { name: verify, type: "enum test|command|reading", required: true }
-      - { name: verify_detail, type: string, required: true, note: "test：被测行为（不写测试名）；command：argv；reading：判断依据" }
-      - { name: sandbox_ok, type: bool, required: true, rule: "verify ∈ {test, command} 时必须为 true，否则入库拒绝" }
+      - { name: verify, type: "enum test|command|reading|ci", required: true }
+      - { name: verify_detail, type: string, required: true, note: "test：被测行为（不写测试名）；command：argv；reading：判断依据；ci（D-296）：点名 CI job，格式 job[, job][: 说明]，该 job 在 PR head 上 success 才算通过，本地 L0 不执行" }
+      - { name: sandbox_ok, type: bool, required: true, rule: "verify ∈ {test, command} 时必须为 true，否则入库拒绝；verify=ci 不要求（不在沙箱里跑）；verify=command 的命令依赖 L0 没有的 build tag、环境变量或服务端点时在提交处被拒绝（E-ACC.local_env，D-296）" }
 
   - id: E-UNK
     name: Unknown

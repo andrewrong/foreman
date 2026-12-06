@@ -1,27 +1,30 @@
 package check
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
-// EnvDetailPrefix starts the Detail of an infra event that is an
-// environment-class failure (D-105 ①), so a caller can tell it from a command
-// that could not be started or was killed.
+// EnvDetailPrefix starts the Detail of an infra event that is an environment-class
+// failure (D-105 ①), telling it from a command that could not start or was killed.
 const EnvDetailPrefix = "environment: "
 
 // envSignatures are the log fragments of an L0 failure that the sandbox or the
-// machine caused rather than the code under test (D-105 ①). The table is kept
-// small on purpose; add a line when a new sandbox denial shows up in a log.
-// Matching is case-insensitive over the whole log.
+// machine caused rather than the code under test (D-105 ①); kept small on
+// purpose, matched case-insensitively over the whole log.
 func envSignatures() []string {
 	return []string{
 		// The kernel sandbox refused a file or network operation (EPERM).
 		"operation not permitted",
-		// A unix socket path over the 104-byte (macOS) limit, so the test could not
-		// bind a socket: the Run's TMPDIR is too long (D-102).
+		// A unix socket path over the 104-byte (macOS) limit: TMPDIR too long (D-102).
 		"socket path too long",
 		// The sandbox proxy refused a host that is not on the allowlist.
 		"blocked by network allowlist",
 	}
 }
+
+// dialDownRE: a database or service that is not there (D-296).
+var dialDownRE = regexp.MustCompile(`dial (?:unix|tcp)[^\n]*(?:no such file or directory|connection refused)`)
 
 // EnvSignature returns the first environment signature the log contains, or
 // "" when its failure is not environment-class.
@@ -32,5 +35,93 @@ func EnvSignature(log string) string {
 			return s
 		}
 	}
+	if dialDownRE.MatchString(low) {
+		return "service unreachable (dial)"
+	}
 	return ""
+}
+
+// netSignatures are the fragments of one failing test's output that say the
+// network, a proxy or a download was unreachable (D-320). They are matched per
+// test, not over the whole log, so a package with a real assertion failure
+// stays a code failure.
+func netSignatures() []string {
+	return []string{"unable to connect to", "connection refused", "no such host", "i/o timeout", "dial tcp", "tls: handshake", "tls handshake"}
+}
+
+// proxyRefusedRE: the sandbox proxy or an upstream proxy refused the request.
+var proxyRefusedRE = regexp.MustCompile(`proxyconnect|proxy[^\n]*\b403\b|\b403\b[^\n]*proxy|proxy[^\n]*(?:blocked|forbidden)`)
+
+// envTestSignature returns the network signature the output of one test
+// contains, or "".
+func envTestSignature(text string) string {
+	low := strings.ToLower(text)
+	for _, s := range netSignatures() {
+		if strings.Contains(low, s) {
+			return s
+		}
+	}
+	if proxyRefusedRE.MatchString(low) {
+		return "proxy refused"
+	}
+	return ""
+}
+
+// SplitEnvFailures separates the failing tests that only an unreachable
+// network explains (D-320) from the others. It returns the failures that
+// remain after those tests are taken out (a package left without tests is
+// gone; a package that had none to begin with is a real failure) and the
+// first network signature seen; sig is "" when no failing test had one, and
+// then real is fails itself. real is empty and sig set when every failing
+// package had tests and all of them were environment-class.
+func SplitEnvFailures(out string, fails []PkgFailure) (real []PkgFailure, sig string) {
+	// Output of each top-level failing test, keyed by package and test name.
+	byTest := map[string]string{}
+	blocks := map[string]string{}
+	var cur string
+	var pending []string
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if m := goFailTest.FindStringSubmatch(line); m != nil {
+			cur = m[1]
+			pending = append(pending, cur)
+			blocks[cur] += line + "\n"
+			continue
+		}
+		if m := goFailPkg.FindStringSubmatch(line); m != nil {
+			for _, tn := range pending {
+				byTest[m[1]+"\x00"+tn] = blocks[tn]
+			}
+			pending, cur, blocks = nil, "", map[string]string{}
+			continue
+		}
+		if cur != "" {
+			blocks[cur] += line + "\n"
+		}
+	}
+	for _, f := range fails {
+		if len(f.Tests) == 0 {
+			// No test was parsed for this failing package (build failure,
+			// TestMain, panic outside a test): never environment-class.
+			real = append(real, f)
+			continue
+		}
+		var keep []string
+		for _, tn := range f.Tests {
+			if s := envTestSignature(byTest[f.Pkg+"\x00"+tn]); s != "" {
+				if sig == "" {
+					sig = s
+				}
+				continue
+			}
+			keep = append(keep, tn)
+		}
+		if len(keep) > 0 {
+			real = append(real, PkgFailure{Pkg: f.Pkg, Tests: keep})
+		}
+	}
+	if sig == "" {
+		return fails, ""
+	}
+	return real, sig
 }

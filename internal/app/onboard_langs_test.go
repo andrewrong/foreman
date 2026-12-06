@@ -15,6 +15,7 @@ import (
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
@@ -88,6 +89,19 @@ func TestOnboardingDetectsLanguages(t *testing.T) {
 		Models:     map[string]string{},
 		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
 		Path:       wsgit.SystemPath(), Ledger: ledger.New(), Profiles: profiles}
+	// An onboarded project (D-323: a new one would fail S1 for the missing uv):
+	// the language items warn during its rectification period, never block.
+	seed, err := sqlite.Open(context.Background(), filepath.Join(home, "db"), cfg.Clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Global.Write(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO onboarding_ci(project, since) VALUES ('p', '2026-01-01T00:00:00Z')`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	seed.Close()
 	a, err := Compose(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)

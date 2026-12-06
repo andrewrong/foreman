@@ -44,24 +44,33 @@ func (k *Kit) Observe(ctx context.Context, s Source, req string, ev model.Event)
 	if err != nil {
 		return err
 	}
-	var noL0, unknown []string
+	var noL0, unknown, ambiguous []string
 	drifted := map[string]bool{}
-	for _, name := range ev.FailedChecks {
-		job, row, ok := rep.RowFor(name)
+	for i, name := range ev.FailedChecks {
+		file := ""
+		if i < len(ev.FailedWorkflows) {
+			file = ev.FailedWorkflows[i]
+		}
+		job, row, ok, amb := rep.RowFor(name, file)
 		switch {
+		case amb:
+			ambiguous = append(ambiguous, name)
 		case !ok:
 			unknown = append(unknown, name)
 		case row != nil && (len(row.L0) > 0 || len(row.SameAs) > 0):
 			drifted[job.Key()] = true
 		default:
-			noL0 = append(noL0, name)
+			noL0 = append(noL0, job.Key())
 		}
 	}
-	if len(noL0) > 0 || len(unknown) > 0 {
+	if len(noL0) > 0 || len(unknown) > 0 || len(ambiguous) > 0 {
 		var b strings.Builder
 		fmt.Fprintf(&b, "项目 %s 的需求 %s 首轮 CI 失败。", s.Project, req)
 		if len(noL0) > 0 {
 			b.WriteString("\n这些检查没有本地 L0，只能在 CI 才发现：" + strings.Join(noL0, "、") + "。补 [[ci]] 的 l0 后下次就会在本地拦住。")
+		}
+		if len(ambiguous) > 0 {
+			b.WriteString("\n这些失败的检查名在多个 workflow 里都有，CI 结果没带 workflow 信息，无法确定是哪一个（不猜）：" + strings.Join(ambiguous, "、") + "。")
 		}
 		if len(unknown) > 0 {
 			b.WriteString("\n这些失败的检查在 workflow 文件里对不上任何 job（未识别，不猜）：" + strings.Join(unknown, "、") + "。")

@@ -91,9 +91,7 @@ func TestBlueprintInvariantsHoldAfterEveryTransition(t *testing.T) {
 	seen := map[string]bool{}
 	reached := map[string]bool{}
 	start := New()
-	planStart := planned() // a queued requirement whose test plan is still to be written
-	queue := []Machine{start, planStart}
-	seen[snapshot(t, planStart)] = true
+	queue := []Machine{start}
 	seen[snapshot(t, start)] = true
 	transitions := 0
 	for len(queue) > 0 {
@@ -104,6 +102,9 @@ func TestBlueprintInvariantsHoldAfterEveryTransition(t *testing.T) {
 		transitions += n
 		if m.State == Queued && m.CostTotal() < 6 {
 			next = append(next, withCost(m, "reviewer", 3))
+			over := withCost(m, "reviewer", 6) // D-299: over the cap after the automatic raise, so it holds
+			over.CostRaises = 1
+			next = append(next, over)
 		}
 		for _, nm := range next {
 			if nm.TurnCeiling > 200 || len(seen) >= walkCap {
@@ -156,12 +157,7 @@ func TestBlueprintInvariantCheckerFlagsViolations(t *testing.T) {
 		{"inv3", func(p *Machine, o *Outcome) { o.Machine.Active = "s1" }},
 		{"inv3", func(p *Machine, o *Outcome) { o.Machine.SessionIDs = []string{"s1", "s1"} }},
 		{"inv3", func(p *Machine, o *Outcome) {
-			o.Mode, o.Session = "repair1", "s7"
-			o.Machine.State = Coding
-			o.Machine.Active = "s7"
-		}},
-		{"inv3", func(p *Machine, o *Outcome) {
-			o.Mode, o.Session = "repair2", "s1"
+			o.Mode, o.Session = "repair", "s1"
 			o.Machine.State = Coding
 			o.Machine.Active = "s1"
 		}},

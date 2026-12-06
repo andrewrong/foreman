@@ -67,12 +67,19 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 		if !ok || owner == "" || repo == "" {
 			return Config{}, fmt.Errorf("config/%s/%s.toml: github_repo %q is not owner/name", schema.ProjectsDir, p.Name, p.GitHubRepo)
 		}
-		projects = append(projects, ProjectConfig{Name: p.Name,
+		if p.Access.SysvIPC && eff.Runtime.Sandbox.SrtSysvPath == "" {
+			return Config{}, fmt.Errorf("config/%s/%s.toml: access.sysv_ipc is set but runtime.toml sandbox.srt_sysv_path is not (D-313)", schema.ProjectsDir, p.Name)
+		}
+		guardrails, err := ProjectGuardrails(p)
+		if err != nil {
+			return Config{}, err
+		}
+		projects = append(projects, ProjectConfig{Name: p.Name, Guardrails: guardrails,
 			// The mirror clones the GitHub remote; repo_path is the owner's own
 			// checkout, which foremand never touches (D-050).
 			Remote: "https://github.com/" + p.GitHubRepo + ".git", Repo: ops.Repo{Owner: owner, Name: repo},
 			RepoPath: p.RepoPath, DefaultBranch: p.DefaultBranch, TargetBranch: p.TargetBranch, Share: p.Share,
-			L0: p.L0, L0FullOn: p.L0FullOn, Profile: schema.ProfileOverrides(p), PRBodyMustMatch: p.PR.BodyMustMatch, PRBodyAppend: p.PR.BodyAppend, CoderContextFiles: p.Coder.ContextFiles, PRBodyCheck: p.PR.BodyCheck, LocalBind: p.Access.LocalBind, L0MaxProcs: p.L0Budget.GoMaxProcs, L0Timeout: p.L0Budget.Timeout.D()})
+			L0: p.L0, L0FullOn: p.L0FullOn, Profile: schema.ProfileOverrides(p), PRBodyMustMatch: p.PR.BodyMustMatch, PRBodyAppend: p.PR.BodyAppend, CoderContextFiles: p.Coder.ContextFiles, PRBodyCheck: p.PR.BodyCheck, LocalBind: p.Access.LocalBind, SysvIPC: p.Access.SysvIPC, RectifyUntil: p.Admission.RectifyUntil, L0MaxProcs: p.L0Budget.GoMaxProcs, L0Timeout: p.L0Budget.Timeout.D()})
 	}
 	if len(projects) == 0 {
 		return Config{}, fmt.Errorf("config/%s: every project is tracking_only; at least one must be served", schema.ProjectsDir)
@@ -86,10 +93,10 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 	return Config{
 		Home: home, Project: first.Name, Remote: first.Remote, Repo: first.Repo,
 		RepoPath: first.RepoPath, DefaultBranch: first.DefaultBranch, TargetBranch: first.TargetBranch, Share: first.Share,
-		L0: first.L0, L0FullOn: first.L0FullOn, Profile: first.Profile, Profiles: profiles, PRBodyMustMatch: first.PRBodyMustMatch, PRBodyAppend: first.PRBodyAppend, CoderContextFiles: first.CoderContextFiles, PRBodyCheck: first.PRBodyCheck, LocalBind: first.LocalBind, L0MaxProcs: first.L0MaxProcs, L0Timeout: first.L0Timeout, More: projects[1:],
+		L0: first.L0, L0FullOn: first.L0FullOn, Profile: first.Profile, Profiles: profiles, PRBodyMustMatch: first.PRBodyMustMatch, PRBodyAppend: first.PRBodyAppend, CoderContextFiles: first.CoderContextFiles, PRBodyCheck: first.PRBodyCheck, LocalBind: first.LocalBind, SysvIPC: first.SysvIPC, RectifyUntil: first.RectifyUntil, L0MaxProcs: first.L0MaxProcs, L0Timeout: first.L0Timeout, Guardrails: first.Guardrails, More: projects[1:],
 		Tracked: tracked, CacheTTL: eff.CacheTTLs(), Effort: eff.Efforts(),
 		Clock: clock.Real(), Harness: "claude", Models: eff.Models(), RetryUpgrade: eff.CoderRetryUpgrade(),
-		SrtPath: rt.Sandbox.SrtPath, NodeDir: rt.Sandbox.NodeDir,
+		SrtPath: rt.Sandbox.SrtPath, SrtSysvPath: rt.Sandbox.SrtSysvPath, NodeDir: rt.Sandbox.NodeDir,
 		ReadPaths: rt.Sandbox.ReadPaths, DenyRoots: rt.Sandbox.DenyRoots, OwnerHome: ownerHome,
 		SessionGit:     wsgit.Identity{Name: rt.SessionGit.Name, Email: rt.SessionGit.Email},
 		ReviewMaxTurns: eff.Roles["reviewer"].MaxTurns, Run: rt.Run, Deadlines: rt.Deadlines, Pipeline: &rt.Pipeline, SecretsDir: rt.SecretsDir, Workers: rt.Parallel.Workers, Notify: eff.Notify,
@@ -216,7 +223,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		return fail(err)
 	}
 	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Alive: stages.ProcAlive, Startup: app.StartupLines, Health: app.HealthLines, Issues: app.IssueLines, Resources: app.ResourceStatus,
-		Breaker: app.breaker.Reason, Resume: app.Resume, Cancel: app.Cancel, ResumeAll: app.ResumeAll, Onboard: app.OnboardCommand, OnboardLines: app.OnboardLines,
+		Breaker: app.breaker.Reason, Resume: app.Resume, Cancel: app.Cancel, Answer: app.Answer, Asks: app.Asks, ResumeAll: app.ResumeAll, Onboard: app.OnboardCommand, L0Try: app.L0Try, OnboardLines: app.OnboardLines,
 		ReqAdd: app.AddRequirement, ReqAfter: app.ReqAfter, ReqPriority: app.ReqPriority, Tracking: app.TrackingProjects, Keeper: app.keeperHooks(notify, home), Lifecycle: app.LifecycleHooks(cfg.Clock), Config: rl.StatusLines}
 	// The first signal ends the loop; stop() then restores the default
 	// action, so a second one kills the process at once.

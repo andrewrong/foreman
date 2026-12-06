@@ -53,6 +53,11 @@ end
 
 # retired test names (D-185): dropped from the result whichever item or design file names them
 names_in(cov['retired_tests']).each { |n| refs.delete(n) }
+# retires_tests (D-303): ids an active decision says it replaced; a superseded retirer retires nothing.
+load_yaml('spec/decisions.yaml')['decisions'].each do |d|
+  next if d['status'] == 'superseded'
+  Array(d['retires_tests']).each { |n| refs.delete(n) }
+end
 
 # A test:/check: name counts as implemented only if a Go test function with the
 # mapped name exists (test:foo-bar / check:foo-bar -> TestFooBar).
@@ -61,6 +66,10 @@ not_in_code = refs.keys.sort.reject do |n|
   fn = 'Test' + n.split(':', 2)[1].split('-').map(&:capitalize).join
   src.include?("func #{fn}(")
 end
+
+# frozen baseline (D-303): ids already missing when the strict check began; anything else missing is an error.
+baseline = File.exist?('spec/missing-tests-baseline.yaml') ? Array(load_yaml('spec/missing-tests-baseline.yaml')['ids']) : []
+new_missing = not_in_code - baseline
 
 out = {
   'schema' => 'foreman.tests/1',
@@ -87,5 +96,10 @@ if ARGV.include?('--check') && File.read('spec/tests.yaml').lines.sort != text.l
   exit 1
 end
 puts "tests=#{out['tests'].size} uncovered=#{uncovered.size} not_in_code=#{not_in_code.size}"
-puts "not in code: #{not_in_code.join(' ')}" unless not_in_code.empty?
+puts "not in code (frozen baseline): #{(not_in_code & baseline).join(' ')}" unless (not_in_code & baseline).empty?
 puts "uncovered: #{uncovered.sort.join(' ')}" unless uncovered.empty?
+unless new_missing.empty?
+  warn "ERROR not in code, not retired, not in baseline (D-303): #{new_missing.join(' ')}"
+  warn '  write the test, or retire it with retires_tests on a later decision'
+  exit 1
+end

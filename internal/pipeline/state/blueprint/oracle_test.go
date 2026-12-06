@@ -81,7 +81,7 @@ func counterName(state, event string) string {
 	switch event {
 	case "bad_result":
 		return "bad_result"
-	case "plan_fail":
+	case "plan_fail", "plan_max_turns":
 		return "plan_rounds"
 	case "coder_env_blocked":
 		return "env_blocks"
@@ -95,6 +95,8 @@ func counterName(state, event string) string {
 		return "access_requests"
 	case "base_moved":
 		return "base_moves"
+	case "ci_fail":
+		return "ci_extra_round" // D-304
 	case "ci_progress":
 		if state == Merging {
 			return "merge_waits"
@@ -129,7 +131,8 @@ func applyGuard(m *Machine, ev *Event, dim, v string) {
 	switch dim {
 	case "cost":
 		m.CostByRole["coder"] = 1
-		if v == "over" {
+		if v == "over" { // over after the automatic first raise (D-299)
+			m.CostRaises = 1
 			m.CostByRole["coder"] = m.CostCap + 1
 		}
 	case "deps":
@@ -157,6 +160,7 @@ func applyGuard(m *Machine, ev *Event, dim, v string) {
 	case "reason":
 		m.Reason = v
 	case "amount":
+		m.CostRaises = 1
 		m.CostByRole["coder"] = m.CostCap + 1
 		ev.Amount = 3
 		if v == "raises" {
@@ -172,6 +176,12 @@ func applyGuard(m *Machine, ev *Event, dim, v string) {
 		}
 	case "plan":
 		m.Plan = v
+	case "from":
+		m.HandoffFrom = Checking
+		if v == "coding" {
+			m.HandoffFrom = Coding
+		}
+		m.HandoffConflict = v == "conflict"
 	case "reminded":
 		if v == "yes" {
 			m.Counters["hold_reminders"] = 1

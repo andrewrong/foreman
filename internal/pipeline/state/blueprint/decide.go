@@ -3,6 +3,7 @@ package blueprint
 import (
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,6 +23,19 @@ func (m Machine) CostTotal() float64 {
 	return t
 }
 
+// RaisedCap is the cap an owner raise sets (D-283): one base cap above the
+// higher of the current cap and the spend, so the raise always leaves headroom.
+func (m Machine) RaisedCap() float64 {
+	return math.Max(m.CostCap, m.CostTotal()) + CostCapUSD
+}
+
+// Raised reports whether the requirement's cost cap was raised before, by the
+// owner or by the automatic first raise (D-299). A cap above the default with
+// no counter is a raise made before the counter existed.
+func (m Machine) Raised() bool {
+	return m.CostRaises > 0 || m.CostCap > CostCapUSD
+}
+
 // AddCost records the cost of one finished model session under its role.
 func (m *Machine) AddCost(role string, usd float64) {
 	if m.CostByRole == nil {
@@ -37,7 +51,7 @@ func stageOrder() []string { return []string{Checking, Reviewing, CIWait, Mergin
 // bad_result and infra counters (state-machine.yaml blueprint.caps).
 func isValidResult(event string) bool {
 	return slices.Contains([]string{"coder_ok", "max_turns", "check_pass", "check_fail", "review_approve",
-		"review_changes", "ci_pass", "ci_fail", "merged", "merge_conflict", "plan_ok", "plan_fail"}, event)
+		"review_changes", "ci_pass", "ci_fail", "merged", "merge_conflict", "merge_back_conflict"}, event)
 }
 
 func (m Machine) clone() Machine {
@@ -68,14 +82,12 @@ func counterOf(state, event string) string {
 			return "base_moves"
 		}
 		return event
-	case "plan_fail":
-		return "plan_rounds"
 	case "coder_env_blocked":
 		return "env_blocks"
-	case "coder_objection":
-		return "objections"
 	case "access_request":
 		return "access_requests"
+	case "ci_fail": // D-304: only the at-cap rows that may grant the one extra round carry a counter guard
+		return "ci_extra_round"
 	case "ci_progress":
 		if state == Merging {
 			return "merge_waits"
@@ -108,6 +120,9 @@ func guardValue(dim string, m Machine, ev Event) string {
 		return pick(m.Turns+max(ev.Turns, 0) >= m.TurnCeiling, "at_ceiling", "below_ceiling")
 	case "counter":
 		name := counterOf(m.State, ev.Name)
+		if name == "ci_extra_round" && m.PostHandoff { // D-223 4: after the owner's continue nothing is repaired automatically
+			return "at_cap"
+		}
 		return pick(m.Counters[name] >= Cap(name), "at_cap", "below")
 	case "reason":
 		return m.Reason
@@ -119,6 +134,14 @@ func guardValue(dim string, m Machine, ev Event) string {
 		return pick(ev.Head != "" && ev.Head != m.HandoffHead, "moved", "unchanged")
 	case "plan":
 		return pick(m.Plan == "pending", "pending", "done")
+	case "from": // D-291: a hand-off from coding never produced an accepted result
+		switch {
+		case m.HandoffFrom == Coding:
+			return "coding"
+		case m.HandoffConflict: // D-298
+			return "conflict"
+		}
+		return "other"
 	case "reminded":
 		return pick(m.Counters["hold_reminders"] >= 1, "yes", "no")
 	}
@@ -155,8 +178,16 @@ func Decide(m Machine, ev Event) (Outcome, error) {
 	if row == nil {
 		return Outcome{}, ErrNotApplicable
 	}
+	var auto []string
+	if row.Guard["cost"] == "over" && !m.Raised() { // D-299: the first breach raises the cap by itself, then the cost: ok row applies
+		m.CostCap, m.CostRaises = m.RaisedCap(), m.CostRaises+1
+		if row = match(m, ev); row == nil {
+			return Outcome{}, ErrNotApplicable
+		}
+		auto = []string{"auto_raise_cost"}
+	}
 	n := m.clone()
-	out := Outcome{RowID: row.ID, From: m.State}
+	out := Outcome{RowID: row.ID, From: m.State, Effects: auto}
 	to := row.To
 	switch to {
 	case "same":
@@ -194,11 +225,6 @@ func Decide(m Machine, ev Event) (Outcome, error) {
 	}
 	if row.ID == "B20" && len(ev.L0Failed) > 0 {
 		n.Waivers = append(n.Waivers, Waiver{Commands: slices.Clone(ev.Waiver.Commands), Reason: strings.TrimSpace(ev.Waiver.Reason), Failed: slices.Clone(ev.L0Failed)})
-	}
-	if to == TestPlanning {
-		if err := startPlan(&n, &out, ev); err != nil {
-			return Outcome{}, fmt.Errorf("%s: %w", row.ID, err)
-		}
 	}
 	if to == Coding {
 		if err := startSession(&n, &out, ev); err != nil {
@@ -250,8 +276,13 @@ func applyEffect(n *Machine, old Machine, ev Event, e string) error {
 	switch {
 	case strings.HasPrefix(e, "inc:"):
 		name := strings.TrimPrefix(e, "inc:")
-		if name == "repair_rounds" {
-			n.RepairRounds++
+		if name == "repair_rounds" || name == "ci_extra_round" {
+			if name == "repair_rounds" {
+				n.RepairRounds++
+			} else { // D-304: the extra CI round has its own counter, the general budget stays at its cap
+				n.Counters[name]++
+			}
+			n.RepairKind = ev.Name
 			if ev.Signature != "" {
 				n.Signatures = append(n.Signatures, ev.Signature)
 			}
@@ -298,6 +329,7 @@ func applySet(n *Machine, ev Event, kv string) error {
 		n.ReviewedSHA = ev.Head
 	case "cost_cap":
 		n.CostCap = ev.Amount
+		n.CostRaises++
 	case "guardrail_approved_sha":
 		n.ApprovedSHA = ev.Head
 	case "repair_rounds":
@@ -308,8 +340,6 @@ func applySet(n *Machine, ev Event, kv string) error {
 		n.Pending = stageOrder()
 	case "plan":
 		n.Plan = v
-	case "plan_head":
-		n.PlanHead = ev.Head
 	case "post_handoff":
 		b, err := strconv.ParseBool(v)
 		if err != nil {
@@ -349,41 +379,27 @@ func startSession(n *Machine, out *Outcome, ev Event) error {
 			return err
 		}
 	case (next == "continue" || next == "initial") && len(n.SessionIDs) > 0:
-		// initial with a session already is the coder after an objection (D-249): the
-		// plan passed again and its own session carries on with the revised tests.
+		// initial with a session already is a legacy requirement resumed by the owner
+		// (D-282): its own session carries on.
 		out.Mode, out.Session = "continue", n.SessionIDs[len(n.SessionIDs)-1]
-	case next == "repair" && n.RepairRounds == 1 && len(n.SessionIDs) > 0:
-		out.Mode, out.Session = "repair1", n.SessionIDs[0]
-	case next == "repair" && n.RepairRounds == RepairCap && len(n.SessionIDs) > 0:
-		out.Mode = "repair2"
+	case next == "repair" && n.RepairRounds >= 1 && len(n.SessionIDs) > 0:
+		// D-301: every repair round is a new session; the handoff note carries the history.
+		out.Mode = "repair"
 		if err := fresh(); err != nil {
 			return err
 		}
+		n.FreshRepair = true
 	default:
 		return bad("cannot start a %s session (rounds %d, sessions %d)", next, n.RepairRounds, len(n.SessionIDs))
+	}
+	if out.Mode != "repair" {
+		n.FreshRepair = false
 	}
 	out.Segment = TurnSegment
 	if left := n.TurnCeiling - n.Turns; left > 0 {
 		out.Segment = min(TurnSegment, left)
 	}
 	n.Active = out.Session
-	return nil
-}
-
-// startPlan decides which author session a dispatch into test_planning runs: the
-// first attempt starts the requirement's one author session, every later one
-// (a failed plan, a retry) resumes it with the failure as findings.
-func startPlan(n *Machine, out *Outcome, ev Event) error {
-	if n.AuthorSession == "" {
-		if ev.SessionID == "" || slices.Contains(n.SessionIDs, ev.SessionID) {
-			return fmt.Errorf("%w: the first plan attempt needs a new session id, got %q", ErrInvalid, ev.SessionID)
-		}
-		n.AuthorSession = ev.SessionID
-		out.Mode = "initial"
-	} else {
-		out.Mode = "continue"
-	}
-	out.Session = n.AuthorSession
 	return nil
 }
 
@@ -394,7 +410,7 @@ func enter(n *Machine, old Machine, to string, ev Event) {
 	if to != Coding {
 		n.Active = ""
 	}
-	if to == Coding || to == TestPlanning {
+	if to == Coding {
 		n.NextSession = ""
 	}
 	if to != Waiting {
@@ -418,6 +434,8 @@ func enter(n *Machine, old Machine, to string, ev Event) {
 		n.NextSession = ""
 		if old.State != HandedOff {
 			n.HandoffHead = ev.Head
+			n.HandoffFrom = old.State
+			n.HandoffConflict = ev.Conflict
 		}
 		n.Pending = nil
 	case Dropped:

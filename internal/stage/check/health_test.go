@@ -88,3 +88,33 @@ func TestHealthCheckCommandThatCannotStartIsUnhealthy(t *testing.T) {
 		t.Fatalf("health %+v err %v, want unhealthy naming the command", h, err)
 	}
 }
+
+// D-105 1: an environment signature classifies only the failing command's own
+// output. A warning printed by an earlier command that succeeded (npm install's
+// "EPERM: operation not permitted") must not turn a later plain test failure
+// into an environment failure that feeds the breaker (D-110).
+func TestEnvClassUsesFailingCommandOutputOnly(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.commit(map[string]string{"sum.go": sumGo("a + b")})
+	head := w.fetchHead()
+	install := []string{"sh", "-c", "echo 'npm warn tar TAR_ENTRY_ERROR EPERM: operation not permitted'"}
+
+	h, err := RunHealth(context.Background(), w.env, w.healthReq(head, install,
+		[]string{"sh", "-c", "echo 'FAIL: 6 tests failing, spawn ENOENT'; exit 1"}))
+	if err != nil || h.OK {
+		t.Fatalf("health %+v err %v, want a failure", h, err)
+	}
+	if h.Env {
+		t.Errorf("Env = true (detail %q): an earlier command's warning classified a plain test failure as environment", h.Detail)
+	}
+	if !strings.Contains(h.LogTail, "operation not permitted") || !strings.Contains(h.LogTail, "spawn ENOENT") {
+		t.Errorf("log tail %q must keep the whole log for display", h.LogTail)
+	}
+
+	h, err = RunHealth(context.Background(), w.env, w.healthReq(head, install,
+		[]string{"sh", "-c", "echo 'open x: operation not permitted'; exit 1"}))
+	if err != nil || h.OK || !h.Env || !strings.HasPrefix(h.Detail, EnvDetailPrefix) {
+		t.Fatalf("health %+v err %v, want an environment failure when the failing command prints the signature", h, err)
+	}
+}

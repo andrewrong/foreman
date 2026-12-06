@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/andrewrong/foreman/internal/api/server"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 )
 
@@ -163,6 +165,62 @@ func TestL0UnavailableDegradesToAdvice(t *testing.T) {
 	}
 	if code, msg := checkResult(t, runDir, ok); code != 0 || !strings.Contains(msg, "unavailable") {
 		t.Errorf("after an unreadable plan: exit %d, %q", code, msg)
+	}
+}
+
+// test:l0-try-command-reaches-daemon (D-324): "foreman l0 try <project> --
+// <argv...>" sends the project and the whole argv (flags included) to the
+// daemon over its socket and prints the report; without "--" and a command it
+// is a usage error and sends nothing.
+func TestL0TryCommandReachesDaemon(t *testing.T) {
+	home, err := os.MkdirTemp("/tmp", "fmt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(home)
+	t.Setenv("FOREMAN_HOME", home)
+	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := server.Listen(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	var gotProject string
+	var gotArgv []string
+	reply := "试跑 demo @ abc：go\n退出码：1（失败）\nexample.test/alpha：TestNet"
+	src := server.Source{L0Try: func(_ context.Context, p string, argv []string) (string, error) {
+		gotProject, gotArgv = p, argv
+		return reply, nil
+	}}
+	go func() { defer close(done); _ = server.Serve(ctx, ln, src.Handler()) }()
+	defer func() { cancel(); <-done }()
+
+	var out, errb bytes.Buffer
+	if code := run([]string{"l0", "try", "demo", "--", "go", "test", "-tags", "pg", "./..."}, &out, &errb); code != 1 {
+		t.Fatalf("failing report: exit %d, want 1: %s", code, errb.String())
+	}
+	if gotProject != "demo" || strings.Join(gotArgv, " ") != "go test -tags pg ./..." {
+		t.Errorf("daemon got %q %v", gotProject, gotArgv)
+	}
+	if !strings.Contains(out.String(), "example.test/alpha：TestNet") {
+		t.Errorf("report not printed: %q", out.String())
+	}
+	// A passing report exits 0.
+	reply = "试跑 demo @ abc：true\n退出码：0（通过）\n"
+	out.Reset()
+	if code := run([]string{"l0", "try", "demo", "--", "true"}, &out, &errb); code != 0 {
+		t.Errorf("passing report: exit %d, want 0", code)
+	}
+	gotProject = ""
+	for _, bad := range [][]string{{"l0", "try", "demo"}, {"l0", "try", "demo", "--"}, {"l0", "try", "go", "test"}} {
+		out.Reset()
+		errb.Reset()
+		if code := run(bad, &out, &errb); code != 2 || gotProject != "" {
+			t.Errorf("%v: exit %d, daemon project %q", bad, code, gotProject)
+		}
 	}
 }
 

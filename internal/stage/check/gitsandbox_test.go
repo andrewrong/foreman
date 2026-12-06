@@ -54,9 +54,9 @@ func TestL0GitReadsHistoryUnderRealSandbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The log shows shas redacted; the base tree lists the seed's files, and
-	// merge-base and log each print at least one commit line.
-	if !strings.Contains(string(log), "seed.txt") || strings.Count(string(log), "[redacted:long-hex]") < 4 {
+	// A commit sha is no secret (D-287), so the log shows it as is: the base
+	// tree lists the seed's files, and merge-base and log print the base commit.
+	if !strings.Contains(string(log), "seed.txt") || strings.Count(string(log), base) < 2 {
 		t.Errorf("log lacks the base tree or commits (base %s):\n%s", base, log)
 	}
 }

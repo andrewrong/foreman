@@ -176,10 +176,13 @@ type API struct {
 // Sandbox holds the owner-supplied paths of the read allowlist (D-080, D-081).
 // Nothing here is inferred by the program.
 type Sandbox struct {
-	SrtPath   string   `toml:"srt_path"`   // srt executable
-	NodeDir   string   `toml:"node_dir"`   // real node directory, not a mise shim
-	ReadPaths []string `toml:"read_paths"` // extra readable paths (toolchains)
-	DenyRoots []string `toml:"deny_roots"` // owner home, data volume roots
+	SrtPath string `toml:"srt_path"` // srt executable
+	// SrtSysvPath is an srt build whose profile also allows System V IPC,
+	// used for projects with access.sysv_ipc (D-313); unset when none is.
+	SrtSysvPath string   `toml:"srt_sysv_path"`
+	NodeDir     string   `toml:"node_dir"`   // real node directory, not a mise shim
+	ReadPaths   []string `toml:"read_paths"` // extra readable paths (toolchains)
+	DenyRoots   []string `toml:"deny_roots"` // owner home, data volume roots
 }
 
 // SessionGit is the identity of the generated session .gitconfig (D-082).
@@ -272,17 +275,42 @@ type Project struct {
 	// Profile is [profile.<lang>] (D-135): per-language command overrides.
 	Profile map[string]ProfileTable `toml:"profile"`
 	// CI lists the checks the project's CI runs on a pull request (D-167).
-	CI       []CICheck    `toml:"ci"`
-	PR       PR           `toml:"pr"`        // D-100 ③
-	Coder    ProjectCoder `toml:"coder"`     // D-224
-	L0Budget L0Budget     `toml:"l0_budget"` // CF-12
-	Access   Access       `toml:"access"`    // CF-06
-	Prod     Prod         `toml:"prod"`      // CF-07
+	CI        []CICheck    `toml:"ci"`
+	PR        PR           `toml:"pr"`        // D-100 ③
+	Coder     ProjectCoder `toml:"coder"`     // D-224
+	L0Budget  L0Budget     `toml:"l0_budget"` // CF-12
+	Access    Access       `toml:"access"`    // CF-06
+	Admission Admission    `toml:"admission"` // D-323
+	Prod      Prod         `toml:"prod"`      // CF-07
 	// TrackingOnly marks a project foremand only tracks (D-124 ②): no
 	// sessions, no dispatch, no merge. TrackedBranch is the branch whose git
 	// history carries the Req trailers; it is required with TrackingOnly.
 	TrackingOnly  bool   `toml:"tracking_only"`
 	TrackedBranch string `toml:"tracked_branch"`
+	// Draft is [draft] (D-305): what `foreman draft check` knows about the
+	// project's module layout.
+	Draft ProjectDraft `toml:"draft"`
+	// Guardrails is [guardrails] (D-311): the project's additions to the H6 list.
+	Guardrails Guardrails `toml:"guardrails"`
+}
+
+// Guardrails is [guardrails] of a project (D-311). Extra globs are appended to
+// the base list of spec/guardrails.yaml and never replace it; ForemanRepo marks
+// foreman's own repository, which also gets the entries with scope: foreman.
+type Guardrails struct {
+	Extra       []string `toml:"extra"`
+	ForemanRepo bool     `toml:"foreman_repo"`
+}
+
+// ProjectDraft is [draft] of a project (D-305). Both lists empty: the wiring
+// warning of draft check is off.
+type ProjectDraft struct {
+	// WiringModules are module path prefixes of the production wiring (the
+	// main package that builds the pages and compute from config).
+	WiringModules []string `toml:"wiring_modules"`
+	// InputModules are module path prefixes of packages that take new inputs
+	// (page and compute packages) and only matter once wired.
+	InputModules []string `toml:"input_modules"`
 }
 
 // ProjectCoder is [coder] of a project (D-224).
@@ -372,12 +400,21 @@ type L0Budget struct {
 	GoMaxProcs int      `toml:"gomaxprocs"`
 }
 
+// Admission is D-323: the project admission standard's rectification deadline.
+type Admission struct {
+	// RectifyUntil is YYYY-MM-DD; empty means first-check date + 30 days.
+	RectifyUntil string `toml:"rectify_until"`
+}
+
 // Access is CF-06: resource grants. Tier definitions are code (access.yaml).
 type Access struct {
 	R1Declared []string `toml:"r1_declared"`
 	R2Approved []string `toml:"r2_approved"`
 	// LocalBind lets the project's sessions and L0 bind loopback ports (D-103).
 	LocalBind bool `toml:"local_bind"`
+	// SysvIPC lets the project's sessions and L0 use System V shared memory
+	// and semaphores, for an embedded Postgres (D-313).
+	SysvIPC bool `toml:"sysv_ipc"`
 }
 
 // Prod is CF-07: read-only production tools.

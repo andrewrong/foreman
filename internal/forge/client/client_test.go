@@ -163,6 +163,7 @@ func TestForgeErrorMapping(t *testing.T) {
 		{"unprocessable", 422, nil, `{"message":"Validation Failed"}`, wantType[Unprocessable]},
 		{"unauthorized-401", 401, nil, `{"message":"Bad credentials"}`, wantType[Unauthorized]},
 		{"forbidden-permission", 403, map[string]string{"X-RateLimit-Remaining": "100"}, `{"message":"Resource not accessible by personal access token"}`, wantType[Unauthorized]},
+		{"forbidden-plan-feature", 403, map[string]string{"X-RateLimit-Remaining": "100"}, `{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature.","documentation_url":"https://docs.github.com/rest/branches/branch-protection#get-branch-protection"}`, wantType[PlanUnavailable]},
 		{"server", 502, nil, `bad gateway`, wantType[Transient]},
 		{"other", 405, nil, `{"message":"not mergeable"}`, wantType[APIError]},
 	}

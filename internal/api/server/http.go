@@ -27,6 +27,8 @@ const (
 	OnboardPath   = "/v1/onboard"      // OB-4..OB-8 now: body Command with Project
 	ReqAfterPath  = "/v1/req-after"    // D-188: body AfterCommand
 	ReqPrioPath   = "/v1/req-priority" // D-187: body PriorityCommand
+	AnswerPath    = "/v1/answer"       // D-281: body AnswerCommand
+	AsksPath      = "/v1/asks"         // D-281: lists the open asks, body Command is ignored
 )
 
 // AfterCommand is the body of a POST to ReqAfterPath: prerequisites to add to
@@ -35,6 +37,12 @@ type AfterCommand struct {
 	Op    string   `json:"op"`
 	Req   string   `json:"req"`
 	After []string `json:"after"`
+}
+
+// AnswerCommand is the body of a POST to AnswerPath: one option of one ask.
+type AnswerCommand struct {
+	Ask    string `json:"ask"`
+	Option string `json:"option"`
 }
 
 // PriorityCommand is the body of a POST to ReqPrioPath.
@@ -55,6 +63,15 @@ type Command struct {
 	Req string `json:"req"`
 	// Project is the project of an onboard command.
 	Project string `json:"project,omitempty"`
+}
+
+// L0TryPath is `foreman l0 try` (D-324): body TryCommand.
+const L0TryPath = "/v1/l0-try"
+
+// TryCommand is the body of a POST to L0TryPath.
+type TryCommand struct {
+	Project string   `json:"project"`
+	Argv    []string `json:"argv"`
 }
 
 // Reply is the body of a successful command.
@@ -108,11 +125,18 @@ type Source struct {
 	// existing one (D-188); nil answers 501. ReqPriority sets its priority (D-187).
 	ReqAfter    func(ctx context.Context, op, req string, after []string) (string, error)
 	ReqPriority func(ctx context.Context, req, priority string) (string, error)
+	// Answer answers an open ask the way a Telegram tap does and Asks lists the
+	// open ones (D-281); nil answers 501.
+	Answer func(ctx context.Context, askID, option string) (string, error)
+	Asks   func(ctx context.Context) (string, error)
 	// Onboard runs the onboarding privacy checks of a project now and returns
 	// the report by OB id (D-127); nil answers 501. OnboardLines are the failed
 	// or unconfirmed items shown by status.
 	Onboard      func(ctx context.Context, project string) (string, error)
 	OnboardLines func() []string
+	// L0Try runs one candidate L0 command of a project on its default branch
+	// head and returns the report (D-324); nil answers 501.
+	L0Try func(ctx context.Context, project string, argv []string) (string, error)
 	// Tracking lists the tracking-only projects: their requirements have no
 	// steps, so their phase reads "tracking" instead of the derived one.
 	Tracking func() []string
@@ -224,8 +248,15 @@ func (s Source) Handler() http.Handler {
 	jsonPost(mux, ReqPrioPath, s.ReqPriority != nil, func(ctx context.Context, c PriorityCommand) (string, error) {
 		return s.ReqPriority(ctx, c.Req, c.Priority)
 	})
+	jsonPost(mux, AnswerPath, s.Answer != nil, func(ctx context.Context, c AnswerCommand) (string, error) {
+		return s.Answer(ctx, c.Ask, c.Option)
+	})
+	jsonPost(mux, AsksPath, s.Asks != nil, func(ctx context.Context, _ Command) (string, error) { return s.Asks(ctx) })
 	jsonPost(mux, OnboardPath, s.Onboard != nil, func(ctx context.Context, c Command) (string, error) {
 		return s.Onboard(ctx, c.Project)
+	})
+	jsonPost(mux, L0TryPath, s.L0Try != nil, func(ctx context.Context, c TryCommand) (string, error) {
+		return s.L0Try(ctx, c.Project, c.Argv)
 	})
 	s.mountKeeper(mux)
 	post(ResumePath, s.Resume)

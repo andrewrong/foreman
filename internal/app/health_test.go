@@ -155,7 +155,7 @@ func newHealthRig(t *testing.T) *healthRig {
 func (r *healthRig) newHealth(config string) *failure.Health {
 	h := &failure.Health{DB: r.stores.Global, Clock: r.clk, Project: "a", Config: config, Enabled: true,
 		Head: r.script.ready, Run: r.script.run, Issues: r.issues}
-	rep := &failure.Repairs{DB: r.stores.Global, Clock: r.clk, Sched: func() *sched.Scheduler { return r.sched }, Logf: r.t.Logf}
+	rep := &failure.Repairs{DB: r.stores.Global, Work: r.stores.Work, Clock: r.clk, Sched: func() *sched.Scheduler { return r.sched }, Logf: r.t.Logf}
 	h.Repair = func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool {
 		return rep.Report(ctx, "a", step, fs)
 	}

@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
@@ -51,7 +52,7 @@ func checkProjects(list []Project) (map[string]*Project, []string, error) {
 // without New (tests) still finds its projects.
 func (s *Scheduler) index() {
 	s.once.Do(func() {
-		s.dr = lifecycle.New(lifecycle.Deps{DB: s.d.DB, Engine: s.d.Engine, Clock: s.d.Clock, Home: s.d.Home, Constitution: s.d.Constitution, BranchHead: s.d.BranchHead,
+		s.dr = lifecycle.New(lifecycle.Deps{DB: s.d.DB, Engine: s.d.Engine, Clock: s.d.Clock, Home: s.d.Home, Constitution: s.d.Constitution, BranchHead: s.d.BranchHead, RemoteHead: s.d.RemoteHead, L0Env: s.l0Env, ProgramProbe: s.programProbe, Accepting: s.d.Accepting,
 			Names: s.Projects, Resolve: s.resolve})
 		if s.projects != nil {
 			return
@@ -140,4 +141,23 @@ func (s *Scheduler) pjOf(reqID string) (*Project, error) {
 	}
 	return nil, fmt.Errorf("sched: %s belongs to project %q, which this foreman does not serve (serving %s)",
 		reqID, model.ProjectOf(reqID), strings.Join(s.Projects(), ", "))
+}
+
+// programProbe asks the named project's check environment which programs do not
+// resolve (D-309); an error where the project cannot be asked.
+func (s *Scheduler) programProbe(ctx context.Context, project string, programs []string) ([]string, error) {
+	s.index()
+	if p := s.projects[project]; p != nil && p.ProgramProbe != nil {
+		return p.ProgramProbe(ctx, programs)
+	}
+	return nil, fmt.Errorf("project %q has no check environment to ask", project)
+}
+
+// l0Env is what the named project's L0 provides (D-296); empty for an unknown one.
+func (s *Scheduler) l0Env(project string) LocalEnv {
+	s.index()
+	if p := s.projects[project]; p != nil {
+		return p.LocalEnv
+	}
+	return LocalEnv{}
 }

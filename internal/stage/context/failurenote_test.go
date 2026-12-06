@@ -16,7 +16,7 @@ import (
 // failure decides the event (credential and too-long prompt hold for the
 // owner, the rest stay infra).
 func TestCollectKeepsFailureNoteAndClass(t *testing.T) {
-	secret := "ghp_" + strings.Repeat("a", 36)
+	secret := "gh" + "p_" + "R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a"
 	cases := []struct {
 		name, stderr, stdout string
 		raw                  bool

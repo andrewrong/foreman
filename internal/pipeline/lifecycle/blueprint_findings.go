@@ -25,20 +25,12 @@ const maxFindingProblem = 300
 // kind=check finding, redacted (C-09). Older open check findings are closed
 // first, so the brief shows only the latest failure.
 func addCheckFinding(ctx context.Context, tx *sql.Tx, reqID string, ev blueprint.Event) error {
-	return addFailureFinding(ctx, tx, reqID, BlueprintScope(reqID), "check failed", "the failing checks pass", ev)
-}
-
-// PlanScope is the findings scope of the test plan stage: the author's retries
-// read the program's verdict from here (D-247), apart from the coder's scope.
-func PlanScope(reqID string) string { return reqID + "/P1" }
-
-// addPlanFinding is the add_findings:plan effect: the gate's verdict on the
-// author's test plan, verbatim and redacted, for the same author session.
-func addPlanFinding(ctx context.Context, tx *sql.Tx, reqID string, ev blueprint.Event) error {
-	if ev.Name == "coder_objection" { // D-249: the coder's own words reach the author
-		return addFailureFinding(ctx, tx, reqID, PlanScope(reqID), "coder objected to the tests", "the tests can be satisfied by the requirement as written, or the coder's objection is answered", ev)
+	switch ev.Name {
+	case "foreman_defect", "spec_conflict", "unexpected": // a coder-stage hand-off (D-291): the session stopped, no check ran
+		return addFailureFinding(ctx, tx, reqID, BlueprintScope(reqID), "the previous coder session stopped without an accepted result",
+			"the stop reason is resolved and the acceptance list passes", ev)
 	}
-	return addFailureFinding(ctx, tx, reqID, PlanScope(reqID), "test plan rejected", "the tests fail for the right reason and only test files changed", ev)
+	return addFailureFinding(ctx, tx, reqID, BlueprintScope(reqID), "check failed", "the failing checks pass", ev)
 }
 
 func addFailureFinding(ctx context.Context, tx *sql.Tx, reqID, scope, what, closeWhen string, ev blueprint.Event) error {

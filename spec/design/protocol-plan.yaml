@@ -44,7 +44,7 @@ validation:   # 任一失败 → planner_failed（H04/H05）
   - { id: PV-4, phase: v2, rule: "touches 只作排序提示；真正的冲突在合回时以 git merge-tree 在真实文件集上判定，冲突才串行重做（ACR-16）。v1 需求内步骤串行（D-042），本条不生效" }
   - { id: PV-5, rule: "touches 的值都在模块清单中" }
   - { id: PV-6, rule: "首次拆解（无现有步骤）时 op 只能是 add" }
-  - { id: PV-7, rule: "acceptance 中 verify ∈ {test, command} 的条目 sandbox_ok 必须为 true（E-ACC）" }
+  - { id: PV-7, rule: "acceptance 中 verify ∈ {test, command} 的条目 sandbox_ok 必须为 true（E-ACC）；verify=ci 的条目 verify_detail 必须点名至少一个 CI job（D-296）" }
   - { id: PV-8, rule: "被 spec_patch 修改过的 acceptance 所引用的非终态步骤不得 keep，必须 update 或 drop（ACR-08）" }
   - { id: PV-9, rule: "以 Run.snapshot_id 的步骤快照为准判定 PV-1；快照后已 done 的步骤按 state-machine replan_effects_on_steps 处理（GEM-4）" }
 

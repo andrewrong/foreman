@@ -24,6 +24,8 @@ foreman 是 agent-crew 的 Go 重写：程序驱动的 AI 开发流水线。spec
 - 能用主流库就不自己写（含手写系统调用、解析器、协议客户端）。需要新的直接依赖时按 D-077 自查，
   并在 spec/design/modules.yaml 的 deps 登记表加一条——这是允许的 spec 改动，不需要先停下报告
 
+- 项目要 SysV IPC（内嵌 Postgres）：access.sysv_ipc + tools/srt-sysv-patch.sh 生成的 srt（D-313）
+
 ## 改 spec
 - spec 与代码冲突时停下，报告冲突，不要自行改 spec 迁就代码
 - decisions.yaml 只追加：新条目用 supersedes/amends，旧条目只改 status（F7、F8）

@@ -45,7 +45,7 @@ func ModelFor(configured string, size model.Size) string {
 // or size, is refused (IntakeOut.Draft nil); one that is readable but not yet
 // valid is kept (a draft may be incomplete, PI-4) with the reasons for the next
 // turn, and only a ready draft that passes every check is Submittable.
-func Finish(rawDraft, rawReply []byte, ev model.Event, reqID string) model.Event {
+func Finish(rawDraft, rawReply []byte, ev model.Event, reqID string, env validate.LocalEnv) model.Event {
 	if rawDraft == nil && rawReply == nil {
 		return ev
 	}
@@ -54,7 +54,7 @@ func Finish(rawDraft, rawReply []byte, ev model.Event, reqID string) model.Event
 	case rawDraft == nil:
 		out.Problems = []string{DraftFile + " is missing: write it every turn"}
 	default:
-		judge(out, rawDraft, reqID)
+		judge(out, rawDraft, reqID, env)
 	}
 	ev.Name, ev.Intake = model.EventIntakeOK, out
 	return ev
@@ -72,7 +72,7 @@ func reply(raw []byte) string {
 }
 
 // judge reads draft.json into out.
-func judge(out *model.IntakeOut, raw []byte, reqID string) {
+func judge(out *model.IntakeOut, raw []byte, reqID string, env validate.LocalEnv) {
 	d, err := validate.DecodeDraft(raw)
 	if err != nil {
 		out.Problems = []string{err.Error()}
@@ -96,6 +96,6 @@ func judge(out *model.IntakeOut, raw []byte, reqID string) {
 	if !d.Ready {
 		return
 	}
-	problems, _, _ := validate.Draft(d)
+	problems, _, _ := validate.DraftFor(d, env)
 	out.Problems, out.Submittable = problems, len(problems) == 0
 }

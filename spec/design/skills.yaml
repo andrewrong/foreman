@@ -27,18 +27,15 @@ roles:
     # D-220：coder 重试不升级模型（原 retry_upgrade 取消）
     advisor: { model: opus, default: on, note: "D-044：会话内拿不准时咨询 Opus；每次调用记录成本与是否改变结果；harness 能力位 can_advise；claude 适配器以 --settings {'advisorModel': '<model>'} 按 Run 传入（与交互式 /advisor 写入的 settings 键相同），不修改 owner 的个人配置；headless 会话中 advisor 工具是否出现由 probe 确认一次" }
     skills:
-      # D-245：coder 默认不带 skill（红测试由 author 先写，tdd 不适用）；bug 需求带 diagnosing-bugs
+      # D-282：coder 自己按红绿循环写测试（D-223 的设计），带 tdd（流水线版：不问用户、seam 自选）；
+      # codebase-design 供选 seam；bug 需求再带 diagnosing-bugs。D-245 曾因 author 与 tdd 冲突去掉它们，author 取消后恢复。
+      - name: tdd
+        metric: "先红后绿门禁一次通过率；每个验收项都有 covers 标记的比例"
+      - name: codebase-design
+        metric: "红测试在 seam 上的比例；测试因重构返工的次数"
       - name: diagnosing-bugs
         condition: "requirement.kind == bug"
         metric: "原因证明一次通过率"
-
-  - role: author        # D-245：蓝图 test_planning，只写测试计划与红测试，不写生产代码
-    model: opus
-    skills:
-      # D-245：不带 tdd 全文（其“与用户确认 seam”“先写全部测试是反模式”与本流程冲突）；
-      # 测试质量准则（无同义反复、不耦合实现、断言可见结果、先红后绿、时钟用 internal/clock）写在 author 提示词里
-      - name: codebase-design
-        metric: "红测试被 coder 实现为绿的比例；seam 选择导致的测试返工次数"
 
   - role: reviewer      # review：结构化 findings
     model: opus        # D-040：写与审用不同模型；默认值，CF-02 可改
@@ -70,6 +67,13 @@ roles:
 
   - role: noter         # 运行记录异常的一句建议（D-194、D-206）：不建需求、不改代码，不带 skill
     model: haiku        # 全部角色中最便宜的模型；可由 role.noter.model 覆盖
+
+# 给 foreman 之外的 AI 会话用的 skill（不注入任何角色）：skills/foreman-submit 教它们写 draft.json、投递到收件箱并跟进（D-092）。
+# 示例草稿必须通过真实校验，由测试保证，避免 skill 与校验规则漂移。
+external:
+  - name: foreman-submit
+    path: skills/foreman-submit/SKILL.md
+    verify: "test:submit-skill-examples-valid"
 
 dropped:
   - name: pr

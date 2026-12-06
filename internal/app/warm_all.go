@@ -51,3 +51,17 @@ func (a *App) WarmCache(ctx context.Context, cfg Config) recover.Check {
 func (a *App) Rewarm(ctx context.Context, cfg Config) (c recover.Check, ran bool) {
 	return a.eachProject(func(p *Project) (recover.Check, bool) { return p.warmIfAdvanced(ctx, cfg) })
 }
+
+// rewarmIdle is the D-315 re-warm of a tick that did not progress: the mirror
+// may have moved on its own (background refresh, D-190), and the health check
+// waits for the warm-up of the head. A project is warmed only when its head is
+// neither warmed nor already failed (readyHead), so a quiet daemon does not
+// compile, and a head that failed is not retried until it moves.
+func (a *App) rewarmIdle(ctx context.Context, cfg Config) (c recover.Check, ran bool) {
+	return a.eachProject(func(p *Project) (recover.Check, bool) {
+		if _, ready, err := p.readyHead(ctx); err != nil || ready {
+			return recover.Check{Name: warmCheck, OK: true}, false
+		}
+		return p.warmIfAdvanced(ctx, cfg)
+	})
+}

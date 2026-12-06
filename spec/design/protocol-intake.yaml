@@ -32,7 +32,7 @@ file:
     - { name: priority, type: string, required: false, note: "D-187：P0 到 P3，缺省 P2，非法值被拒绝" }
     - { name: kind, type: "enum behavior|refactor|migration", required: true, note: "D-223 9：单一取值；重构、迁移须单独成需求，不与新行为混写" }
     - { name: layers, type: "[]string", required: true, note: "D-223 9：触及的层（数据模型 / 计算 / API / 页面），至少 1 个、最多 2 个" }
-    - { name: est_lines, type: int, required: true, note: "D-223 9：估计的非测试代码行数，正整数；超过 800 被拒绝，400 至 800 仅记入统计；验收项最多 8 条，每条须给出 test 名或 command，只能靠阅读判断的标 verify=reading（reviewer）" }
+    - { name: est_lines, type: int, required: true, note: "D-223 9：估计的非测试代码行数，正整数；超过 800 被拒绝，400 至 800 仅记入统计；验收项最多 8 条，每条须给出 test 名或 command，只能靠阅读判断的标 verify=reading（reviewer）；需要真实外部环境（数据库、服务端点、L0 没有的 build tag 或环境变量）的验收标 verify=ci 并在 verify_detail 点名 CI job，本地 command 依赖这些环境会在提交处被拒绝（D-296）" }
     - { name: open_questions, type: "[]string", required: false, note: "还需要 owner 回答的问题；非空时不得 submit" }
     - { name: ready, type: bool, required: true, rule: "true 时 foremand 用 E-SPEC 完整校验；通过才向 owner 发 [提交] 按钮" }
 

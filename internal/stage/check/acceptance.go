@@ -26,20 +26,105 @@ func runAcceptance(ctx context.Context, env Env, j l0Job, items []AcceptanceItem
 	var note []string
 	for _, it := range items {
 		aj := j
-		aj.Commands = [][]string{{"sh", "-c", acceptanceWrap, "acceptance", it.Command}}
-		aj.Profiles, aj.Override, aj.Route, aj.Failures, aj.Failed = nil, nil, nil, nil, nil
+		cmd, log := it.Command, ""
+		if len(model.GoRunPatterns(cmd)) > 0 { // D-272: read which tests the -run pattern really ran
+			cmd, aj.Log = withVerboseTests(cmd), &log
+		}
+		aj = acceptanceJob(aj, [][]string{{"sh", "-c", acceptanceWrap, "acceptance", cmd}})
 		aj.Nice = false // a command that cannot start is the item's failure, not the environment's
 		ev, err := runL0(ctx, env, aj)
 		if err != nil || ev.Name != model.EventCheckFail {
 			if err == nil && ev.Name == model.EventCheckPass {
+				if miss := missingTests(it.Command, log); len(miss) > 0 {
+					ev.Name = model.EventCheckFail
+					ev.FailingTests = []string{"acceptance-" + it.ID}
+					ev.LogTail = logTail(fmt.Sprintf("acceptance %s failed: %s\nexit 0, but %s\n"+
+						"A -run pattern that matches no test passes vacuously.\n%s",
+						it.ID, it.Command, noMatch("-run "+strings.Join(miss, ", "), miss), env.redact(log)))
+					return ev, nil
+				}
 				note = append(note, it.ID+" pass (exit 0)")
 				continue
 			}
 			return ev, err
 		}
 		ev.FailingTests = []string{"acceptance-" + it.ID}
-		ev.LogTail = logTail(fmt.Sprintf("acceptance %s failed: %s\n%s", it.ID, it.Command, ev.LogTail))
+		ev.LogTail = logTail(fmt.Sprintf("acceptance %s failed: %s\n%s%s", it.ID, it.Command, pytestNoMatch(it.Command, ev.LogTail)+programMissing(it.Command, ev.LogTail), ev.LogTail))
 		return ev, nil
 	}
 	return model.Event{Name: model.EventCheckPass, Head: j.Head, Note: "acceptance executed: " + strings.Join(note, "; ")}, nil
+}
+
+// acceptanceJob derives the job that runs one acceptance command from L0's job
+// j (D-322). With language profiles it keeps them, so runL0 plans the very
+// same prepare steps (install, linking, skip-if-linked) over every detected
+// root as it does for L0, then keeps only those and runs the command; without
+// profiles (legacy commands) there is nothing to prepare and the command is
+// the only L0 command. The log goes to its own file.
+func acceptanceJob(j l0Job, cmds [][]string) l0Job {
+	j.Route, j.Failures, j.Failed, j.Files, j.HaveFiles = nil, nil, nil, nil, false
+	j.LogFile = AcceptanceLogFile
+	if len(j.Profiles) == 0 {
+		j.Commands, j.Override = cmds, nil
+		return j
+	}
+	j.Commands, j.PrepareOnly, j.Extra, j.All = nil, true, cmds, true
+	return j
+}
+
+// noMatch is the finding for a selector that selected no test (D-302): it
+// names the selector and the tests the coder has to write.
+func noMatch(selector string, names []string) string {
+	n := strings.Join(names, ", ")
+	return fmt.Sprintf("no test matches %s; name your test %s so the command selects it (or fix the acceptance selector).", selector, n)
+}
+
+// pytestNoMatch is the finding line for a pytest -k command that exited 5
+// (nothing collected), or "" for any other failure.
+func pytestNoMatch(cmd, tail string) string {
+	k := model.PytestK(cmd)
+	if k == "" || !strings.Contains(tail, "[acceptance exit 5]") {
+		return ""
+	}
+	return "pytest exit 5: " + noMatch("-k "+k, model.SelectedTests(cmd)) + "\n"
+}
+
+// programMissing is the finding line for an acceptance command that exited 127
+// because a program it starts is not on the check PATH (D-309): the acceptance
+// item is wrong for this environment, not the code; or "" for any other
+// failure. It names the programs the log reports as not found.
+func programMissing(cmd, tail string) string {
+	if !strings.Contains(tail, "[acceptance exit 127]") || !strings.Contains(tail, "not found") {
+		return ""
+	}
+	var names []string
+	for _, p := range model.AcceptancePrograms(cmd) {
+		if strings.Contains(tail, p+": ") || strings.Contains(tail, p+":") {
+			names = append(names, p)
+		}
+	}
+	which := "a program it starts"
+	if len(names) > 0 {
+		which = strings.Join(names, ", ")
+	}
+	return fmt.Sprintf("exit 127: the acceptance command itself references %s, which is not on the check PATH (command not found). "+
+		"This is a spec or environment problem, not a code failure: the item's verify_detail needs the project's runner (for example `uv run pytest`) or the tool must be added to the check environment.\n", which)
+}
+
+// CIItem is a verify=ci item (D-296): judged by its CI jobs, never run here.
+type CIItem struct {
+	ID   string
+	Jobs []string
+}
+
+// deferredNote appends "<id> deferred to CI (<jobs>)" per CI item to the note.
+func deferredNote(note string, items []CIItem) string {
+	if len(items) == 0 {
+		return note
+	}
+	s := note + "; acceptance deferred to CI:"
+	for _, it := range items {
+		s += " " + it.ID + " deferred to CI (" + strings.Join(it.Jobs, ", ") + ");"
+	}
+	return strings.TrimPrefix(strings.TrimSuffix(s, ";"), "; ")
 }

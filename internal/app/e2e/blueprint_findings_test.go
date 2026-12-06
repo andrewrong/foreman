@@ -22,17 +22,17 @@ import (
 func TestBlueprintCheckFindingsReachCoder(t *testing.T) {
 	t.Parallel()
 	// Built at run time: the gate would refuse this file if the digest were written out.
-	digest := strings.Repeat("9f86d081", 8)
+	digest := strings.Join([]string{"gh", "p_", "R7kQ2mX9vL4tP8wZ", "3bN6cD1fG5hJ0sA2", "yU9a"}, "")
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{
 		"sum.go": SumGo, "sum_test.go": SumTst,
-		"rules.txt": "put_v3: " + digest + "\n",
+		"rules.txt": "token: " + digest + "\n",
 	}))
-	fix := CoderCommits("drop the digest", nil)
+	fix := CoderCommits("drop the digest", map[string]string{"sum.go": SumGo})
 	// The gate scans every commit of the step, so the fix rewrites the single
 	// commit instead of adding a deletion on top of it.
 	fix.Actions = append([]scripted.Action{{Git: []string{"reset", "-q", "--soft", "HEAD~1"}}, {Git: []string{"rm", "-q", "-f", "rules.txt"}}}, fix.Actions...)
-	fix.NeedResume = true
+	fix.NeedFresh = true // every repair round starts a new session (D-301)
 	q.Push(api.RoleCoder, fix)
 	f, a, clk, _ := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)
@@ -68,12 +68,12 @@ func TestBlueprintCheckFindingsReachCoder(t *testing.T) {
 	if !strings.Contains(problem, "privguard") {
 		t.Errorf("finding problem %q does not name the gate", problem)
 	}
-	for _, want := range []string{"rules.txt@", "long-hex", "Every commit is scanned on its own", "amend or squash", "force-push", "_sha256"} {
+	for _, want := range []string{"rules.txt@", "github-pat", "Every commit is scanned on its own", "amend or squash", "force-push"} {
 		if !strings.Contains(tail, want) {
 			t.Errorf("finding log tail lacks %q:\n%s", want, tail)
 		}
 	}
-	if strings.Contains(tail, digest[:32]) {
+	if strings.Contains(tail, digest[:16]) {
 		t.Errorf("finding log tail holds the matched digest:\n%s", tail)
 	}
 	if status != "closed" {
@@ -83,7 +83,7 @@ func TestBlueprintCheckFindingsReachCoder(t *testing.T) {
 	var second string
 	Query(t, a, `SELECT id FROM runs WHERE req_id = 'R-m1' AND role = 'coder' ORDER BY length(id) DESC, id DESC LIMIT 1`, &second)
 	prev := Sections(contexts[second])["Previous failure"]
-	for _, want := range []string{"privguard", "rules.txt@", "long-hex", "amend or squash"} {
+	for _, want := range []string{"privguard", "rules.txt@", "github-pat", "amend or squash"} {
 		if !strings.Contains(prev, want) {
 			t.Errorf("repair coder's Previous failure lacks %q:\n%s", want, prev)
 		}

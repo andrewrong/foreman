@@ -3,7 +3,6 @@ package migrate
 import (
 	"context"
 	"io/fs"
-	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -25,7 +24,7 @@ func TestOnboardingCiGrandfather(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), "0008_") {
+		if e.Name() >= "0008_" { // the schema before D-192, and nothing after it
 			continue
 		}
 		b, err := fs.ReadFile(full, e.Name())

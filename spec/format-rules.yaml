@@ -23,7 +23,7 @@ rules:
     check: "lint"
   - id: F7
     rule: "decisions.yaml 只追加；链接字段只有 supersedes、amends、resolves，写在新条目上"
-    check: "lint + git diff：已有条目除 status 外不得修改"
+    check: "lint + git diff：已有条目除 status 外不得修改。另可带 retires_tests（测试 id 列表，D-303）：不是链接，列出本条替换的更早决定的测试，目标必须在编号更小的决定的 enforced_by 里"
   - id: F8
     rule: "对有效（未被取代）条目：每条最多被一个有效条目 amends，且 amends 的目标本身不得是 amends 条目；需要再次修改时用 supersedes 重写全文（ACR-33）。指向已取代条目的 amends 是历史记录，不计"
     check: "lint"
@@ -33,6 +33,9 @@ rules:
   - id: F10
     rule: "条目可带 phase: v2，表示设计保留但 v1 不实现（D-042）；v1 的测试清单不包含 phase: v2 条目的 test"
     check: "check:spec-phase-tags"
+  - id: F11
+    rule: "有效决定的 enforced_by 里的 test:/check: id 必须在代码里有对应 Go 测试函数，除非被有效决定的 retires_tests 退役，或列在冻结基线 spec/missing-tests-baseline.yaml（只减不增）；否则是错误（D-303）"
+    check: "lint 的 CheckTestsInCode；tools/testtrace.rb 非零退出"
 
 render:
   - "foreman decisions --current：按 supersedes/amends 合成当前有效文本，读者不必合读（ACR-33）"

@@ -1,0 +1,82 @@
+package validate
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
+)
+
+// LocalEnv is what the project's local check (L0) provides. L0 is the text of
+// its commands; a build tag, variable or endpoint that appears there is
+// provided. The zero value provides nothing (D-296).
+type LocalEnv struct{ L0 string }
+
+// L0Env is the environment the given L0 commands provide.
+func L0Env(cmds [][]string) LocalEnv {
+	lines := make([]string, len(cmds))
+	for i, c := range cmds {
+		lines[i] = strings.Join(c, " ")
+	}
+	return LocalEnv{L0: strings.Join(lines, "\n")}
+}
+
+var (
+	goCmdRE   = regexp.MustCompile(`\bgo\s+(?:test|vet|build|run|install)\b`)
+	tagsRE    = regexp.MustCompile(`(?:^|\s)--?tags(?:=|\s+)(?:"([^"]*)"|'([^']*)'|(\S+))`)
+	envAssign = regexp.MustCompile(`(?:^|[\s;&|(])(?:export\s+|env\s+)?([A-Z][A-Z0-9_]*)=`)
+	// extEnv names the variables that point at a service or carry its credentials.
+	extEnv   = regexp.MustCompile(`^(PG[A-Z0-9_]*|DATABASE_URL|DB_[A-Z0-9_]+|[A-Z0-9_]*DSN|[A-Z0-9_]*_URL|REDIS[A-Z0-9_]*|MYSQL[A-Z0-9_]*|MONGO[A-Z0-9_]*|KAFKA[A-Z0-9_]*|[A-Z0-9_]*_(HOST|PORT|PASSWORD|TOKEN|SECRET|ADDR))$`)
+	schemeRE = regexp.MustCompile(`\b(postgres(?:ql)?|redis|mysql|mongodb|amqp|kafka)://`)
+	hostPort = regexp.MustCompile(`\b(localhost|127\.0\.0\.1|0\.0\.0\.0):\d{2,5}\b`)
+)
+
+// localEnvProblems rejects verify=command items whose command needs a build
+// tag, an environment variable or a service endpoint the project's L0 does not
+// provide: such a command can never pass in the sandbox, so it would burn
+// repair rounds. The item belongs to CI (verify=ci).
+func localEnvProblems(outcome []model.Acceptance, env LocalEnv) []string {
+	var out []string
+	for i, a := range outcome {
+		if a.Verify != model.VerifyCommand {
+			continue
+		}
+		for _, dep := range missingDeps(a.VerifyDetail, env.L0) {
+			out = append(out, fmt.Sprintf("outcome[%d].verify_detail: E-ACC.local_env: %s: the command needs %s, which the project's local check (L0) does not provide, so it cannot pass locally; "+
+				"re-express the item as verify=ci with verify_detail naming the CI job that runs it, e.g. `test-pg: TestX` (本地验收命令依赖 L0 没有的环境，请改为 CI 验证类型) (D-296)",
+				i, a.ID, dep))
+		}
+	}
+	return out
+}
+
+func missingDeps(cmd, l0 string) []string {
+	var deps []string
+	have := func(s string) bool { return strings.Contains(l0, s) }
+	if goCmdRE.MatchString(cmd) {
+		for _, m := range tagsRE.FindAllStringSubmatch(cmd, -1) {
+			for _, tag := range strings.FieldsFunc(m[1]+m[2]+m[3], func(r rune) bool { return r == ',' || r == ' ' }) {
+				if !have(tag) {
+					deps = append(deps, "build tag "+tag)
+				}
+			}
+		}
+	}
+	for _, m := range envAssign.FindAllStringSubmatch(cmd, -1) {
+		if extEnv.MatchString(m[1]) && !have(m[1]+"=") {
+			deps = append(deps, "environment variable "+m[1])
+		}
+	}
+	for _, m := range schemeRE.FindAllString(cmd, -1) {
+		if !have(m) {
+			deps = append(deps, "service URL "+m)
+		}
+	}
+	for _, m := range hostPort.FindAllString(cmd, -1) {
+		if !have(m) {
+			deps = append(deps, "endpoint "+m)
+		}
+	}
+	return deps
+}

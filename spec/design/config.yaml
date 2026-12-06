@@ -105,6 +105,7 @@ keys:
   - { key: resources.model_quota_warn_percent,        file: runtime.toml, type: int,      default: "30",    source: RES-MODEL }
   # 沙箱（D-080、D-081、D-082）
   - { key: sandbox.srt_path,                          file: runtime.toml, type: path,        default: "owner", source: D-081, note: "srt 可执行文件；按真实路径使用" }
+  - { key: sandbox.srt_sysv_path,                     file: runtime.toml, type: path,        default: "unset", source: D-313, note: "放行 ipc-sysv-shm 与 ipc-sysv-sem 的 srt 副本（tools/srt-sysv-patch.sh 生成）；只有 access.sysv_ipc 的项目用它" }
   - { key: sandbox.node_dir,                          file: runtime.toml, type: path,        default: "owner", source: D-081, note: "srt 是 node 脚本；给真实的 node 所在目录，不能是 mise shim" }
   - { key: sandbox.read_paths,                        file: runtime.toml, type: string_list, default: "owner", source: D-081, note: "会话额外可读的路径（工具链安装目录等）；会话仓库、运行目录、镜像、harness 安装目录由程序自动加入" }
   - { key: sandbox.deny_roots,                        file: runtime.toml, type: string_list, default: "owner", source: D-080, note: "整体禁读的根（owner 主目录、数据卷根）" }
@@ -143,8 +144,6 @@ keys:
   - { key: role.coder.advisor,                        file: roles.toml,   type: bool,     default: "true",   source: "skills.yaml, D-044" }
   - { key: role.coder.advisor_model,                  file: roles.toml,   type: string,   default: "opus",   source: "skills.yaml, D-044" }
   - { key: role.coder.retry_upgrade_model,            file: roles.toml,   type: string,   default: "none",   source: "skills.yaml, D-053", note: "D-220：none = coder 重试不升级模型；填模型名则最后一次重试起改用该模型" }
-  - { key: role.author.model,                         file: roles.toml,   type: string,   default: "opus",   source: "D-259", note: "test_planning 的 author；与 reviewer 同为强模型" }
-  - { key: role.author.timeout,                       file: roles.toml,   type: duration, default: "60m",    source: "D-259", note: "author 与 coder 同样写代码并跑测试；live roles.toml 没有 author 段时仍可启动，owner 可在 [role.author] 覆盖" }
   - { key: role.reviewer.model,                     file: roles.toml,   type: string,   default: "opus",   source: "skills.yaml, D-040" }
   - { key: role.diagnoser.model,                      file: roles.toml,   type: string,   default: "opus",   source: skills.yaml, phase: v2 }
   - { key: role.improver.model,                       file: roles.toml,   type: string,   default: "opus",   source: skills.yaml, phase: v2 }
@@ -161,7 +160,7 @@ keys:
   - { key: quiet_start,                               file: notify.toml,  type: string,   default: "unset", source: "CF-08", note: "HH:MM；与 quiet_end 同时设置，免打扰窗口内的通知排队，窗口外发出" }
   - { key: quiet_end,                                 file: notify.toml,  type: string,   default: "unset", source: "CF-08", note: "HH:MM，窗口可跨午夜" }
   - { key: timezone,                                  file: notify.toml,  type: string,   default: "unset", source: "CF-08", note: "免打扰窗口的 IANA 时区名；不设置按 UTC" }
-  - { key: ask_remind_every,                          file: notify.toml,  type: duration, default: "1h",    source: D-265, note: "owner 没有回答的重试/放弃询问（需求 handed_off）每隔这么久重发一次，带“第 N 次提醒”；0 关闭提醒；改后无需重启" }
+  - { key: ask_remind_every,                          file: notify.toml,  type: duration, default: "1h",    source: D-265, note: "已停用（D-290）：不再重发 handed_off 询问；键仍被接受，只为不让旧 notify.toml 报错" }
   # projects/<p>.toml
   - { key: repo_path,                                 file: projects/<p>.toml, type: path,   default: "owner", source: CF-01 }
   - { key: github_repo,                               file: projects/<p>.toml, type: string, default: "owner", source: CF-01 }
@@ -175,11 +174,16 @@ keys:
   - { key: tracked_branch,                            file: projects/<p>.toml, type: string, default: "unset", source: D-124, note: "tracking_only 时必填：foremand 读取其 git 历史中的 Req trailer" }
   - { key: l0_full_on,                                file: projects/<p>.toml, type: string_list, default: "unset", source: D-100, note: "glob 列表；l0 命令含 {affected_go_packages} 时，改动文件命中其中任一条就改用 ./..." }
   - { key: coder.context_files,                       file: projects/<p>.toml, type: string_list, default: "unset", source: D-224, note: "仓库内相对路径列表；coder 会话的 context.md 在“Project rules — read before creating packages or adding imports”下原文带上这些文件（每个文件最多约 8 KB，超出只带开头并注明路径；缺失的文件跳过并注明，不报错）。例：[\".go-arch-lint.yml\"]" }
-  - { key: pr.body_append,                            file: projects/<p>.toml, type: string,      default: "unset", source: D-101, note: "追加到每个 PR 正文末尾的纯文本" }
+  - { key: draft.wiring_modules,                      file: projects/<p>.toml, type: string_list, default: "unset", source: D-305, note: "生产接线模块路径前缀列表；与 draft.input_modules 一起使 foreman draft check 在 spec.current 含输入模块却不含接线模块时给出 warning；任一列表为空则规则关闭" }
+  - { key: draft.input_modules,                       file: projects/<p>.toml, type: string_list, default: "unset", source: D-305, note: "页面与计算包的模块路径前缀列表；新增输入（配置字段、读取器）只有接线后才改变生产行为" }
+  - { key: guardrails.extra,                         file: projects/<p>.toml, type: string_list, default: "unset", source: D-311, note: "追加到 spec/guardrails.yaml base 的 H6 路径 glob（相对仓库根；* 单段、** 多段、? 单字符，不支持花括号展开）；只增不减" }
+  - { key: guardrails.foreman_repo,                  file: projects/<p>.toml, type: bool,        default: "false", source: D-311, note: "true 表示该项目是 foreman 自己的仓库，guardrails.yaml 里 scope: foreman 的条目对它生效" }
+  - { key: pr.body_append,                           file: projects/<p>.toml, type: string,      default: "unset", source: D-101, note: "追加到每个 PR 正文末尾的纯文本" }
   - { key: pr.body_must_match,                        file: projects/<p>.toml, type: string_list, default: "unset", source: D-100, note: "正则列表；开 PR 前正文必须逐条匹配（多行模式）" }
   - { key: pr.body_check,                             file: projects/<p>.toml, type: string_list, default: "unset", source: D-165, note: "argv；开 PR 或更新正文前在需求分支的沙箱检出里运行，正文走 stdin（也在 $FOREMAN_PR_BODY_FILE，另有 $FOREMAN_PR_HEAD、$FOREMAN_PR_BASE），退出码非 0 即不通过：需求停下等 owner（needs_action），不派模型" }
   - { key: pr.body_derive,                            file: projects/<p>.toml, type: string_list, default: "unset", source: D-258, note: "argv；与 pr.body_check 同一沙箱检出与环境（正文走 stdin，$FOREMAN_PR_HEAD、$FOREMAN_PR_BASE），把从 diff 能推出的 PR 正文行打到 stdout（每行 “前缀: 值”）；这些行取代 coder 提交 PR-Body 行里同前缀的行（被丢弃的写日志）；命令失败或无法运行则需求停下等 owner（needs_action），不发 PR；不设则 coder 的行照旧。例：[\"scripts/contracts\", \"--derive\"]" }
   - { key: pr.migration_dirs,                        file: projects/<p>.toml, type: string_list, default: "unset", source: D-235, note: "仓库内相对目录列表（如 [\"migrations/\"]）；默认分支合入需求分支之后，这些目录里本需求新增的、文件名以数字开头的迁移文件若与别的文件编号相同，程序发 l1_fail 交回 coder 改号（热生效）；不设则不检查" }
+  - { key: admission.rectify_until,                  file: projects/<p>.toml, type: string,      default: "unset", source: D-323, note: "YYYY-MM-DD；已接入项目的整改期截止日：当天之前准入标准 required 项不通过只警告，之后拒绝新需求；不设则默认 = 该项目第一次运行准入检查的日期（global.db admission_since）+ 30 天；只拒新需求，进行中的不打断；新项目忽略" }
   - { key: service,                                   file: projects/<p>.toml, type: table_list, default: "unset", source: CF-01 }
   - { key: database,                                  file: projects/<p>.toml, type: table_list, default: "unset", source: CF-01 }
   - { key: pii_mask,                                  file: projects/<p>.toml, type: string_list, default: "unset", source: CF-01 }
@@ -188,5 +192,6 @@ keys:
   - { key: access.r1_declared,                        file: projects/<p>.toml, type: string_list, default: "unset", source: CF-06 }
   - { key: access.r2_approved,                        file: projects/<p>.toml, type: string_list, default: "unset", source: CF-06 }
   - { key: access.local_bind,                         file: projects/<p>.toml, type: bool,   default: "false", source: D-103, note: "会话与 L0 允许绑定本机回环端口（项目测试起本地服务时需要）" }
+  - { key: access.sysv_ipc,                           file: projects/<p>.toml, type: bool,   default: "false", source: D-313, note: "会话与 L0 允许 System V 共享内存与信号量（内嵌 Postgres 需要）；要求 runtime.toml 的 sandbox.srt_sysv_path" }
   - { key: prod.sql_ro,                               file: projects/<p>.toml, type: bool,   default: "false", source: "CF-07, D-042", note: "线上访问为 phase: v2" }
   - { key: prod.rows_max,                             file: projects/<p>.toml, type: int,    default: "500",   source: prod-access.yaml }

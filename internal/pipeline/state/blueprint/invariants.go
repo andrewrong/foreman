@@ -7,7 +7,7 @@ import (
 )
 
 func allStates() []string {
-	return []string{Drafted, Queued, TestPlanning, Coding, Checking, Reviewing, CIWait, Merging, Waiting,
+	return []string{Drafted, Queued, Coding, Checking, Reviewing, CIWait, Merging, Waiting,
 		HoldTurns, HoldCost, HoldReview, HoldEnv, HoldGuardrail, HandedOff, Done, Dropped, Rejected}
 }
 
@@ -35,7 +35,7 @@ func CheckInvariants(prev Machine, out Outcome) error {
 // inv1: repair rounds and every counter stay within their caps.
 func inv1(prev Machine, out Outcome) error {
 	m := out.Machine
-	if m.RepairRounds > RepairCap || (m.RepairRounds < prev.RepairRounds && out.RowID != "B101") {
+	if m.RepairRounds > RepairCap || (m.RepairRounds < prev.RepairRounds && out.RowID != "B101" && out.RowID != "B106") {
 		return violation("inv1", "repair_rounds %d (was %d)", m.RepairRounds, prev.RepairRounds)
 	}
 	for name, v := range m.Counters {
@@ -74,15 +74,8 @@ func inv3(_ Machine, out Outcome) error {
 	if m.State == Coding && !slices.Contains(m.SessionIDs, m.Active) {
 		return violation("inv3", "active session %q is not a known session", m.Active)
 	}
-	first := ""
-	if len(m.SessionIDs) > 0 {
-		first = m.SessionIDs[0]
-	}
-	if out.Mode == "repair1" && (first == "" || out.Session != first) {
-		return violation("inv3", "repair round 1 must resume the first session, got %q", out.Session)
-	}
-	if out.Mode == "repair2" && (first == "" || out.Session == first) {
-		return violation("inv3", "repair round 2 must use a fresh session, got %q", out.Session)
+	if out.Mode == "repair" && (len(m.SessionIDs) < 2 || out.Session != m.SessionIDs[len(m.SessionIDs)-1]) {
+		return violation("inv3", "a repair round must start a new session, got %q", out.Session)
 	}
 	return nil
 }
@@ -94,7 +87,7 @@ func inv4(prev Machine, out Outcome) error {
 		(hasPrefixEffect(out.Effects, "create_run:") || slices.Contains(out.Effects, "start_check")) {
 		return violation("inv4", "work started on the way into %s: %v", out.To, out.Effects)
 	}
-	if prev.State == HandedOff && !slices.Contains([]string{"B08", "B95", "B96", "B97", "B99", "B101"}, out.RowID) {
+	if prev.State == HandedOff && !slices.Contains([]string{"B08", "B95", "B96", "B97", "B99", "B101", "B102", "B106"}, out.RowID) {
 		return violation("inv4", "row %s ran in handed_off", out.RowID)
 	}
 	return nil
@@ -170,13 +163,13 @@ func inv8(prev Machine, out Outcome) error {
 	return nil
 }
 
-// inv9: only the blueprint roles (author, coder, reviewer, ci_watch, merge) run.
+// inv9: only the blueprint roles (coder, reviewer, ci_watch, merge) run.
 func inv9(_ Machine, out Outcome) error {
 	forbidden := []string{"planner", "rescuer", "replan", "fix_step", "integrate", "upgrade", "rereview"}
 	for _, e := range out.Effects {
 		if role, ok := strings.CutPrefix(e, "create_run:"); ok {
 			role, _, _ = strings.Cut(role, "(")
-			if !slices.Contains([]string{"author", "coder", "reviewer", "ci_watch", "merge"}, role) {
+			if !slices.Contains([]string{"coder", "reviewer", "ci_watch", "merge"}, role) {
 				return violation("inv9", "role %q is not a blueprint role", role)
 			}
 		}
@@ -233,7 +226,7 @@ func inv12(prev Machine, out Outcome) error {
 func inv13(prev Machine, out Outcome) error {
 	m := out.Machine
 	if !m.PostHandoff {
-		if prev.PostHandoff && out.RowID != "B101" {
+		if prev.PostHandoff && out.RowID != "B101" && out.RowID != "B106" {
 			return violation("inv13", "post_handoff was cleared")
 		}
 		return nil

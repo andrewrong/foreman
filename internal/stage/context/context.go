@@ -12,6 +12,8 @@ package context
 import (
 	"fmt"
 	"strings"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // MaxLogLines is the longest log tail rendered under "previous failure".
@@ -42,15 +44,6 @@ type FindingLine struct {
 	ID, Severity, Location, Problem, CloseWhen string
 }
 
-// PlanItem is the author's tests for one checklist item (D-247).
-type PlanItem struct {
-	Item  string
-	Tests []PlanTest
-}
-
-// PlanTest is one committed test: its name, its file and what it asserts.
-type PlanTest struct{ Name, File, Asserts string }
-
 // Input is everything a context.md is rendered from. The scheduler fills it
 // from the database; the renderer reads nothing else.
 type Input struct {
@@ -67,12 +60,11 @@ type Input struct {
 	StepAcceptance []StepAcc
 
 	Others       []StepLine
-	Discoveries  []string   // coder only
-	LastFailure  *Failure   // coder only
-	Attempts     []Attempt  // coder only: earlier coder Runs of the step, newest first
-	TestPlan     []PlanItem // the author's committed tests per checklist item; coder only (D-247)
-	Guidance     string     // guidance injected into the next Run; coder only
-	Hint         string     // the previous Run of the step went silent and was ended (D-141 2); both roles
+	Discoveries  []string  // coder only
+	LastFailure  *Failure  // coder only
+	Attempts     []Attempt // coder only: earlier coder Runs of the step, newest first
+	Guidance     string    // guidance injected into the next Run; coder only
+	Hint         string    // the previous Run of the step went silent and was ended (D-141 2); both roles
 	OpenFindings []FindingLine
 	Resources    []string // access.yaml context_pack_section
 	Files        []string // relevant paths, listed by the program
@@ -81,6 +73,8 @@ type Input struct {
 	// verbatim (D-224); coder only.
 	ProjectRules []string
 	Headroom     []string // touched-package line headroom (ACR-27)
+	// Handoff is set on the first session of a repair round (D-301); coder only.
+	Handoff *Handoff
 
 	// Diff is the reviewer's diff since last_reviewed_sha.
 	Diff string
@@ -90,6 +84,11 @@ type Input struct {
 	Truncated    bool
 	Omitted      []Omitted
 	Range        string // base...head the diff was taken between
+	// Uncovered are the acceptance items no covers test of the history names
+	// (D-294); reviewer only.
+	Uncovered []string
+	// RedGreenWarning are the check's red-green warning lines (D-300); reviewer only.
+	RedGreenWarning []string
 }
 
 // Render returns context.md. The reviewer gets the reduced form of
@@ -130,14 +129,12 @@ func Render(in Input) string {
 	}
 	section("Requirement", req...)
 
-	step := []string{"Goal: " + in.StepGoal, "Acceptance:"}
-	for _, a := range in.StepAcceptance {
-		step = append(step, fmt.Sprintf("- %s: %s", a.ID, a.EARS))
-		if !reviewer && (a.Verify != "" || a.VerifyDetail != "") {
-			step = append(step, fmt.Sprintf("  verify (%s): %s", a.Verify, a.VerifyDetail))
-		}
-	}
+	step := append([]string{"Goal: " + in.StepGoal, "Acceptance:"}, acceptanceLines(in.StepAcceptance, reviewer)...)
 	section("Current step "+in.StepID, step...)
+
+	if in.Handoff != nil && !reviewer {
+		section("Handoff note", handoffNote(in)...)
+	}
 
 	if in.Hint != "" {
 		section("About the previous attempt", in.Hint+". Commits already on the session branch are kept. Avoid whatever made it hang.")
@@ -149,7 +146,6 @@ func Render(in Input) string {
 			lines = append(lines, fmt.Sprintf("- %s [%s, %s]: %s", o.ID, o.Type, o.State, o.Goal))
 		}
 		section("Other steps", lines...)
-		section("Test plan", testPlanLines(in.TestPlan)...)
 		section("Discoveries and answered unknowns", bullets(in.Discoveries)...)
 		if in.Guidance != "" {
 			section("Guidance", in.Guidance)
@@ -166,7 +162,9 @@ func Render(in Input) string {
 		for _, a := range in.Attempts {
 			prev = append(prev, fmt.Sprintf("- outcome %s: %s", a.Outcome, clipRunes(strings.TrimSpace(a.Note), 500)))
 		}
-		section("Previous attempts", prev...)
+		if in.Handoff == nil { // the handoff note carries them
+			section("Previous attempts", prev...)
+		}
 	}
 	var open []string
 	for _, f := range in.OpenFindings {
@@ -185,24 +183,23 @@ func Render(in Input) string {
 	return b.String()
 }
 
-// testPlanLines says which tests already exist for each checklist item. They are
-// committed on the branch you work on and were checked to fail; the coder makes
-// them pass by writing production code.
-func testPlanLines(plan []PlanItem) []string {
-	if len(plan) == 0 {
-		return nil
-	}
-	lines := []string{"The tests for the checklist are already written, committed on your branch and checked to fail. " +
-		"Write the production code that makes them pass; do not modify, delete or skip these test files. " +
-		"Never edit them: the check rejects any change to a test file. If a test is wrong or cannot be satisfied, do not edit it and commit no production code for it: " +
-		"finish with result status \"objection\" and a note naming the test and why; the test author then revises the tests."}
-	for _, it := range plan {
-		lines = append(lines, "- "+it.Item+":")
-		for _, t := range it.Tests {
-			lines = append(lines, fmt.Sprintf("  - %s (%s): %s", t.Name, t.File, t.Asserts))
+// acceptanceLines lists the step's acceptance items. The coder also sees how
+// each is verified and, for a command, the tests it selects (D-302).
+func acceptanceLines(items []StepAcc, reviewer bool) []string {
+	var out []string
+	for _, a := range items {
+		out = append(out, fmt.Sprintf("- %s: %s", a.ID, a.EARS))
+		if reviewer {
+			continue
+		}
+		if a.Verify != "" || a.VerifyDetail != "" {
+			out = append(out, fmt.Sprintf("  verify (%s): %s", a.Verify, a.VerifyDetail))
+		}
+		if names := model.SelectedTests(a.VerifyDetail); a.Verify == string(model.VerifyCommand) && len(names) > 0 {
+			out = append(out, "  selects tests: "+strings.Join(names, ", ")+"; name your tests so this command selects them")
 		}
 	}
-	return lines
+	return out
 }
 
 func bullets(items []string) []string {

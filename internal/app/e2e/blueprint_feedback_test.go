@@ -16,16 +16,11 @@ import (
 func TestBlueprintBadResultTextReachesCoder(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
-	acts := []scripted.Action{
-		{Write: &scripted.Write{Path: "sum.go", Content: SumGo}},
-		{Write: &scripted.Write{Path: "sum_test.go", Content: SumTst}},
-		{Git: []string{"add", "-A"}},
-		{Git: []string{"commit", "-q", "-m", "implement Sum"}},
+	acts := append(TestFirst("implement Sum", OkFiles()), []scripted.Action{
 		{Write: &scripted.Write{Path: "$RUN_DIR/l0-check.state", Content: `{"pass":false,"failed":["go vet"]}`}},
-		{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"ok","commits":["{{HEAD}}"],` +
-			`"acceptance":[{"id":"A1","result":"pass","evidence":"go test"}]}`}},
+		{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: CoderOkResult}},
 		{Finish: &scripted.Finish{Turns: 2, Input: 10, Output: 2, Text: "done"}},
-	}
+	}...)
 	q.Push(api.RoleCoder, scripted.Script{Actions: acts})
 	fix := CoderCommits("fix vet", map[string]string{"notes.txt": "vet fixed\n"})
 	fix.NeedResume = true

@@ -1,0 +1,90 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/andrewrong/foreman/internal/app/failure"
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/forge/ops"
+	"github.com/andrewrong/foreman/internal/pipeline/recover"
+	"github.com/andrewrong/foreman/internal/pipeline/sched"
+	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/workspace/session"
+)
+
+// Admission standard wiring (D-323, D-324): the rectification requirement, the
+// owner notice and the reads of S3 and S6.
+
+// wireRectify builds the rectification requirement submitter.
+func (a *App) wireRectify(clk clock.Clock, logf func(string, ...any)) {
+	a.rectify = &failure.Rectifications{DB: a.Stores.Global, Work: a.Stores.Work, Clock: clk, Logf: failure.LogfOr(logf),
+		Sched: func() *sched.Scheduler { return a.Sched }}
+}
+
+// rectifyFn is the Rectify of project's onboarding target. Compose always runs
+// wireRectify before any onboarding target is built, so a.rectify is set.
+func (a *App) rectifyFn(project string) func(context.Context, []model.AdmissionFinding) {
+	return func(ctx context.Context, fs []model.AdmissionFinding) {
+		a.rectify.Report(ctx, project, fs)
+	}
+}
+
+// notifyOwner sends text to the owner's chat; before notification is wired it
+// does nothing.
+func (a *App) notifyOwner(ctx context.Context, text string) {
+	if a.ciSend != nil {
+		_ = a.ciSend(ctx, text)
+	}
+}
+
+// protectionFn reads the required status checks of the branch the project
+// merges into; known is false when the token cannot read them or the branch has
+// no protection. recover.ErrProtectionNA is returned when the repository's
+// GitHub plan has no branch protection at all (D-327).
+func (a *App) protectionFn(call ops.Call, repo ops.Repo, m *session.Mirror) func(context.Context) (bool, []string, error) {
+	return func(ctx context.Context) (bool, []string, error) {
+		branch, err := m.TargetBranch(ctx)
+		if err != nil {
+			return false, nil, err
+		}
+		p, err := a.Ops.BranchProtectionGet(ctx, call, repo, branch)
+		if err == nil && p.PlanUnavailable {
+			return false, nil, recover.ErrProtectionNA
+		}
+		if err != nil || !p.Available {
+			return false, nil, err
+		}
+		return true, requiredContexts(p.Raw), nil
+	}
+}
+
+// requiredContexts lists the required status check names of a branch
+// protection document (both the contexts and the checks forms).
+func requiredContexts(raw []byte) []string {
+	var doc struct {
+		RSC struct {
+			Contexts []string `json:"contexts"`
+			Checks   []struct {
+				Context string `json:"context"`
+			} `json:"checks"`
+		} `json:"required_status_checks"`
+	}
+	if json.Unmarshal(raw, &doc) != nil {
+		return nil
+	}
+	out := doc.RSC.Contexts
+	for _, c := range doc.RSC.Checks {
+		out = append(out, c.Context)
+	}
+	return out
+}
+
+// tokenProbe is a read-only probe of the project's token: it lists open pull
+// requests. A write probe would change the repository.
+func (a *App) tokenProbe(call ops.Call, repo ops.Repo) func(context.Context) error {
+	return func(ctx context.Context) error {
+		_, err := a.Ops.PRListOpen(ctx, call, repo)
+		return err
+	}
+}

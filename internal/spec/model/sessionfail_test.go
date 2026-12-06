@@ -16,6 +16,7 @@ func TestClassifySessionFailureKinds(t *testing.T) {
 		{"usage limit", "Claude AI usage limit reached|1764000000", FailQuota},
 		{"rate limit error", `{"type":"error","error":{"type":"rate_limit_error","message":"x"}}`, FailQuota},
 		{"429 status", "API Error: status 429 Too Many Requests", FailQuota},
+		{"credit balance", "API Error: Your credit balance is too low to access the API", FailQuota}, // D-277
 		{"529 overloaded", `API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}`, FailOverloaded},
 		{"502 gateway", "API Error: HTTP 502 Bad Gateway", FailOverloaded},
 		{"internal error", "Internal Server Error", FailOverloaded},

@@ -10,11 +10,11 @@ invocation:
 rules:
   - id: P1
     name: secrets
-    rule: "密钥扫描：gitleaks（固定版本 + 校验和，--redact）作用于 PR 范围与全历史；豁免只允许『规则 + 具体指纹』，不允许路径通配"
+    rule: "密钥扫描（D-287）：内置 gitleaks v8.30.1 默认规则集的已知格式命中一律阻塞并脱敏；foreman 自己持有的秘密值精确匹配、命中阻塞；赋值上下文加熵的随机串只作日志提示，不阻塞、不脱敏；作用于 PR 范围与全历史；豁免只允许『规则 + 具体指纹』，不允许路径通配"
     test: test:privguard-no-path-exemption
   - id: P2
     name: local-identity
-    rule: "文本扫描作用于全部 tracked 文件（含 docs/，无目录级豁免）：用户目录与外接卷前缀（/Users/、/home/、/Volumes/、C:\\Users\\）、IPv4 与 host:port、非 noreply 邮箱、长十六进制或 base64、项目声明的业务账号形状、聊天 id 形状"   # privguard:allow rule-definition（本行是规则定义，不是泄漏）
+    rule: "文本扫描作用于全部 tracked 文件（含 docs/，无目录级豁免）：用户目录与外接卷前缀（/Users/、/home/、/Volumes/、C:\\Users\\）、IPv4 与 host:port、非 noreply 邮箱、项目声明的业务账号形状、聊天 id 形状"   # privguard:allow rule-definition（本行是规则定义，不是泄漏）
     exemption: "只能用行内标记 privguard:allow <原因 id>，原因登记在 .privguard/allow.yaml；测试中的违规输入在运行时拼接，不写入文件（不得为过扫描把测试数据改成不像，optdesk §1.2）"
     test: test:privguard-no-dir-exemption
   - id: P3

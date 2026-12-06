@@ -51,6 +51,9 @@ type Ops struct {
 	clk    clock.Clock
 	// unknown holds the conclusion values already warned about (noteConclusion).
 	unknown sync.Map
+	// noChecks holds the repositories whose check-runs endpoint refused the
+	// token (D-317); ChecksForRef reads Actions jobs for them from then on.
+	noChecks sync.Map
 }
 
 // New returns Ops.

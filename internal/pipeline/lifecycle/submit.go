@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
-	"github.com/andrewrong/foreman/internal/spec/validate"
 )
 
 // nextReqID is the next free R-<project>-<n>. The number is the digits after
@@ -39,7 +38,7 @@ func (dr *Drafts) SubmitProgram(ctx context.Context, project string, d model.Dra
 		return "", nil, err
 	}
 	d.ReqID = id
-	problems, req, steps := validate.Draft(d)
+	problems, req, steps := dr.draftFor(d.ReqID, d)
 	if len(problems) > 0 {
 		return "", problems, nil
 	}

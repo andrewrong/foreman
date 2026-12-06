@@ -75,6 +75,13 @@ func Render(st server.Status, loc *time.Location) string {
 	projectSections(&b, st)
 	resourceSection(&b, st, loc)
 
+	if len(st.Rejections) > 0 {
+		fmt.Fprintf(&b, "\n近 24 小时被拒绝的需求草稿（%d）\n", len(st.Rejections))
+		for _, r := range st.Rejections {
+			fmt.Fprintf(&b, "  %s  %s  %s\n", ago(st.Now, r.At), r.Subject, r.Message)
+		}
+	}
+
 	if st.L0Waivers > 0 {
 		fmt.Fprintf(&b, "\n近 24 小时 coder 豁免 L0 检查 %d 次（l0_waiver）\n", st.L0Waivers)
 	}

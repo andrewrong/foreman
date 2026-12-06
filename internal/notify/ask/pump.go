@@ -43,10 +43,6 @@ type Pump struct {
 	Clock clock.Clock
 	Every time.Duration                    // zero: DefaultEvery
 	Logf  func(format string, args ...any) // errors only; may be nil
-	// RemindEvery gives how often an unanswered hand-off ask is sent again,
-	// read on every tick so a reloaded configuration applies; nil or a value
-	// of 0 or less means never (D-265).
-	RemindEvery func() time.Duration
 
 	lastErr string
 	bad     map[string]bool // asks refused by Validate, logged once
@@ -94,54 +90,8 @@ func (p *Pump) Tick(ctx context.Context) (int, error) {
 		}
 		sent++
 	}
-	again, err := p.tickReminders(ctx)
-	sent += again
-	if err != nil {
-		return sent, err
-	}
 	more, err := p.tickNotices(ctx)
 	return sent + more, err
-}
-
-// tickReminders sends again every unanswered hand-off ask that is due (D-265),
-// with the same buttons. The count and time are recorded after the send, so a
-// restart in between at worst repeats one reminder.
-func (p *Pump) tickReminders(ctx context.Context) (int, error) {
-	if p.RemindEvery == nil {
-		return 0, nil
-	}
-	every := p.RemindEvery()
-	if every <= 0 {
-		return 0, nil
-	}
-	asks, err := p.Store.DueReminders(ctx, every)
-	if err != nil {
-		return 0, err
-	}
-	sent := 0
-	for _, a := range asks {
-		if verr := a.Validate(); verr != nil {
-			p.refuse(a.ID, verr)
-			continue
-		}
-		text, labels, err := a.CheckedTexts(p.Check)
-		if err != nil {
-			return sent, fmt.Errorf("check reminder of ask %s: %w", a.ID, err)
-		}
-		err = p.Out.SendAsk(ctx, a, text, labels)
-		if errors.Is(err, ErrPermanent) {
-			p.logf("notify: reminder of ask %s refused for good: %v", a.ID, err)
-			continue
-		}
-		if err != nil {
-			return sent, fmt.Errorf("send reminder of ask %s: %w", a.ID, err)
-		}
-		if err := p.Store.MarkReminded(ctx, a); err != nil {
-			return sent, err
-		}
-		sent++
-	}
-	return sent, nil
 }
 
 // tickNotices sends the queued notices and returns how many went out.

@@ -59,46 +59,6 @@ func TestContextRendersPreviousFailureTailCut(t *testing.T) {
 	}
 }
 
-// The coder is told which tests the author already committed, per checklist
-// item with their files and what they assert, and that they are not its to
-// change; the reviewer's reduced form has none of it (D-247).
-func TestContextRendersTestPlan(t *testing.T) {
-	in := sample()
-	in.TestPlan = []PlanItem{{Item: "A1", Tests: []PlanTest{{Name: "TestSum", File: "sum_test.go", Asserts: "Sum(1, 2) returns 3"}}}}
-	_, sec, found := strings.Cut(Render(in), "## Test plan")
-	if !found {
-		t.Fatalf("no Test plan section:\n%s", Render(in))
-	}
-	sec, _, _ = strings.Cut(sec, "\n## ")
-	for _, want := range []string{"A1", "TestSum", "sum_test.go", "Sum(1, 2) returns 3", "do not modify"} {
-		if !strings.Contains(sec, want) {
-			t.Errorf("Test plan section lacks %q:\n%s", want, sec)
-		}
-	}
-	in.Role = "reviewer"
-	if strings.Contains(Render(in), "Test plan") || strings.Contains(Render(in), "TestSum") {
-		t.Errorf("the reviewer's context carries the test plan:\n%s", Render(in))
-	}
-}
-
-// test:coder-context-names-objection (D-249): the coder is told that a test it
-// cannot satisfy is reported as status objection with a note, and that the
-// check rejects an edit of the test files.
-func TestCoderContextNamesObjection(t *testing.T) {
-	in := sample()
-	in.TestPlan = []PlanItem{{Item: "A1", Tests: []PlanTest{{Name: "TestSum", File: "sum_test.go", Asserts: "Sum(1, 2) returns 3"}}}}
-	_, sec, _ := strings.Cut(Render(in), "## Test plan")
-	sec, _, _ = strings.Cut(sec, "\n## ")
-	for _, want := range []string{`"objection"`, "note", "the check rejects"} {
-		if !strings.Contains(sec, want) {
-			t.Errorf("Test plan section lacks %q:\n%s", want, sec)
-		}
-	}
-	if strings.Contains(sec, "result notes") {
-		t.Errorf("the old free-text instruction is still there:\n%s", sec)
-	}
-}
-
 func TestContextReviewerOmitsCoderMaterial(t *testing.T) {
 	in := sample()
 	in.Role = "reviewer"
@@ -153,7 +113,7 @@ func TestPreviousAttemptsSectionCoderOnly(t *testing.T) {
 
 func TestContextRestatesRepeatedRefusals(t *testing.T) {
 	in := sample()
-	in.LastFailure = &Failure{FailingTests: []string{"privguard"}, LogTail: "refused", Repeats: []string{"- fixtures/m.json:9: long-hex [P2] was already refused 1 earlier time(s)"}}
+	in.LastFailure = &Failure{FailingTests: []string{"privguard"}, LogTail: "refused", Repeats: []string{"- fixtures/m.json:9: email [P2] was already refused 1 earlier time(s)"}}
 	out := Render(in)
 	i, j := idx(out, "## Previous failure"), idx(out, "Refused again, do not repeat these:")
 	if i < 0 || j < i || idx(out, "- fixtures/m.json:9") < j {

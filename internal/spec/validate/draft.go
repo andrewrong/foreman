@@ -35,6 +35,12 @@ func DecodeDraft(raw []byte) (model.Draft, error) {
 // caller adds what needs the database (the req_id's prefix and whether it is
 // taken).
 func Draft(d model.Draft) ([]string, model.Requirement, []model.Step) {
+	return DraftFor(d, LocalEnv{})
+}
+
+// DraftFor is Draft for a project whose local check provides env: a local
+// acceptance command that needs more than that is rejected (D-296).
+func DraftFor(d model.Draft, env LocalEnv) ([]string, model.Requirement, []model.Step) {
 	var problems []string
 	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
 	if d.SchemaVersion != DraftSchemaVersion {
@@ -63,6 +69,7 @@ func Draft(d model.Draft) ([]string, model.Requirement, []model.Step) {
 		add("%s", e.Error())
 	}
 	problems = append(problems, splitProblems(d)...)
+	problems = append(problems, localEnvProblems(d.Spec.Outcome, env)...)
 	req.Spec.Sizing = &model.Sizing{Kind: d.Kind, Layers: slices.Clone(d.Layers), EstLines: d.EstLines,
 		Large: d.EstLines >= LargeEstLines && d.EstLines <= MaxEstLines}
 	var steps []model.Step

@@ -93,7 +93,7 @@ func TestSelfupdateRollback(t *testing.T) {
 		}
 		return nil
 	}
-	if res := one(t, r.dep.Deploy(ctx, []*services.Service{s}, "", false)); res.Result != ResultOK || res.To != v2 {
+	if res := one(t, r.deploy(ctx, []*services.Service{s}, "", false)); res.Result != ResultOK || res.To != v2 {
 		t.Fatalf("update with work running: %+v", res)
 	}
 	if currentWhileBusy != v1 {

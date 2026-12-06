@@ -4,7 +4,25 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/api/server"
 )
+
+// test:status-shows-recent-rejections (D-290): the rejected drafts of the last
+// 24 hours are listed in Chinese, and the section is absent when there are none.
+func TestStatusShowsRecentRejections(t *testing.T) {
+	st := fixture()
+	if strings.Contains(Render(st, time.UTC), "被拒绝") {
+		t.Error("the rejection section is shown without a rejection")
+	}
+	st.Rejections = []server.Rejection{{At: tnow().Add(-90 * time.Minute), Subject: "bad.json", Message: "草稿 bad.json 被拒绝：缺少验收标准"}}
+	got := Render(st, time.UTC)
+	for _, want := range []string{"近 24 小时被拒绝的需求草稿（1）", "bad.json", "缺少验收标准", "1h30m"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("render lacks %q:\n%s", want, got)
+		}
+	}
+}
 
 // D-105 1: open foreman issues are listed under their own Chinese heading; a
 // daemon without any prints no such heading.

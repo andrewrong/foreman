@@ -3,6 +3,7 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -22,11 +23,21 @@ import (
 // worldWith is blueprintWorld with the coder's scripts picked per launch and
 // the session turn limit set.
 func worldWith(t *testing.T, q *ScriptQueue, maxTurns int) (*Fixture, *app.App, *clock.Fake, app.Config) {
+	return worldModels(t, q, maxTurns, nil)
+}
+
+// worldModels is worldWith with some role models overridden.
+func worldModels(t *testing.T, q *ScriptQueue, maxTurns int, models map[string]string) (*Fixture, *app.App, *clock.Fake, app.Config) {
 	f := NewFixture(t)
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
 	_, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
 	cfg := f.Config(clk, ghURL, func(string, state.Event, state.Outcome) {})
 	cfg.ScriptFor, cfg.SessionMaxTurns = q.Pick, maxTurns
+	cfg.Models = maps.Clone(cfg.Models)
+	if cfg.Models == nil {
+		cfg.Models = map[string]string{}
+	}
+	maps.Copy(cfg.Models, models)
 	a, err := app.Compose(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -104,6 +115,10 @@ func TestBlueprintRestartKeepsLeaseAndSession(t *testing.T) {
 		if _, err := a.Sched.Tick(context.Background()); err != nil {
 			t.Fatal(err)
 		}
+		a.Sched.WaitSessions() // the plan session is a real process: wait for its exit, not for a tick count
+	}
+	if st := bpField(t, a, "$.state"); st != "coding" {
+		t.Fatalf("blueprint state %s, want coding", st)
 	}
 	clk.Advance(5 * time.Second)
 	if _, err := a.Sched.Tick(context.Background()); err != nil { // starts the session
@@ -144,16 +159,12 @@ func TestBlueprintRestartKeepsLeaseAndSession(t *testing.T) {
 func TestBlueprintWaiverReachesTheMachine(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
-	acts := []scripted.Action{
-		{Write: &scripted.Write{Path: "sum.go", Content: SumGo}},
-		{Write: &scripted.Write{Path: "sum_test.go", Content: SumTst}},
-		{Git: []string{"add", "-A"}},
-		{Git: []string{"commit", "-q", "-m", "implement Sum"}},
+	acts := append(TestFirst("implement Sum", OkFiles()), []scripted.Action{
 		{Write: &scripted.Write{Path: "$RUN_DIR/l0-check.state", Content: `{"pass":false,"failed":["go vet"]}`}},
 		{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"ok","commits":["{{HEAD}}"],` +
 			`"acceptance":[{"id":"A1","result":"pass","evidence":"go test"}],"l0_waiver":"go vet fails on generated code that this change does not touch"}`}},
 		{Finish: &scripted.Finish{Turns: 2, Input: 10, Output: 2, Text: "done"}},
-	}
+	}...)
 	q.Push(api.RoleCoder, scripted.Script{Actions: acts})
 	_, a, clk, _ := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)
@@ -177,7 +188,7 @@ func TestBlueprintHandlerErrorsBecomeInfra(t *testing.T) {
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
 	f, a, clk, _ := worldWith(t, q, 0)
 	insertBlueprintReq(t, a)
-	driveBlueprint(t, a, clk, 10, "test_planning") // the first stage prepares the session repo from the remote (D-247)
+	driveBlueprint(t, a, clk, 10, "coding")
 	gone := f.Remote + ".away"
 	if err := os.Rename(f.Remote, gone); err != nil { // the workspace cannot be prepared
 		t.Fatal(err)
@@ -185,8 +196,8 @@ func TestBlueprintHandlerErrorsBecomeInfra(t *testing.T) {
 	for i, want := range []string{"1", "2"} {
 		clk.Advance(5 * time.Second)
 		_, _ = a.Sched.Tick(context.Background())
-		if st, errs := bpField(t, a, "$.state"), bpField(t, a, "$.errs"); st != "test_planning" || errs != want {
-			t.Fatalf("after failing tick %d: state %s errs %s, want test_planning %s", i+1, st, errs, want)
+		if st, errs := bpField(t, a, "$.state"), bpField(t, a, "$.errs"); st != "coding" || errs != want {
+			t.Fatalf("after failing tick %d: state %s errs %s, want coding %s", i+1, st, errs, want)
 		}
 	}
 	clk.Advance(5 * time.Second)

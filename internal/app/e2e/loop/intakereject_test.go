@@ -14,12 +14,12 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 )
 
-// test:inbox-reject-notifies-owner-once (D-209): a draft the owner dropped into
-// the inbox is rejected; the daemon's notification wiring then tells the owner,
-// in Chinese, which file, which requirement and why, through the usual outbox.
-// The message is sent once: later ticks and a restart of the daemon send
-// nothing more for the same file.
-func TestInboxRejectNotifiesOwnerOnce(t *testing.T) {
+// test:inbox-reject-is-recorded-once (D-290, queue rules of D-209): a draft the
+// owner dropped into the inbox is rejected and the notice is recorded once, in
+// Chinese, in notify_queue (which file, which requirement, why) for foreman
+// status. It is not pushed to Telegram: not by the first ticks, not after a
+// restart of the daemon, and the restart does not record it a second time.
+func TestInboxRejectIsRecordedOnce(t *testing.T) {
 	t.Parallel()
 	var tg *FakeTelegram
 	w := newCIWorldTuned(t, noSeed, func(cfg *app.Config) {
@@ -54,37 +54,21 @@ func TestInboxRejectNotifiesOwnerOnce(t *testing.T) {
 		}
 		return got
 	})
-	// The notice was queued by that tick; the pump takes it at its next
-	// interval, which untilSent does not reach.
-	wctx, wcancel := context.WithTimeout(context.Background(), tgWait) // hang-guard
-	defer wcancel()
-	for rejectNotices(tg) < 1 {
-		select {
-		case <-wctx.Done():
-			t.Fatalf("no notice for the rejected draft: %s", brief(tg.Sent()))
-		default:
-		}
-		w.Clk.AdvanceToNext(tgPump)
-		runtime.Gosched()
-	}
 	if _, err := os.Stat(filepath.Join(inbox, "rejected", "optdesk-62.json.err.txt")); err != nil {
 		t.Fatalf("the draft was not rejected: %v", err)
 	}
-	msg := firstRejectNotice(tg)
+	var msg string
+	Query(t, w.App, `SELECT message FROM notify_queue WHERE kind = 'intake_rejected' AND subject = 'optdesk-62.json' AND sent_at IS NULL`, &msg)
 	for _, want := range []string{"optdesk-62.json", "R-p-62", "被拒绝"} {
 		if !strings.Contains(msg, want) {
-			t.Errorf("notice lacks %q: %q", want, msg)
+			t.Errorf("recorded notice lacks %q: %q", want, msg)
 		}
 	}
-	if !strings.Contains(msg, "spec") && !strings.Contains(msg, "title") {
-		t.Errorf("notice does not carry the first lines of the error file: %q", msg)
-	}
 
-	// More ticks: nothing more is sent.
 	idle := func(sv *serving) {
 		for i := 0; i < 4; i++ {
 			sv.step(time.Hour)
-			for j := 0; j < 100; j++ {
+			for j := 0; j < 100; j++ { // let the pump's ticks run
 				w.Clk.AdvanceToNext(tgPump)
 				runtime.Gosched()
 			}
@@ -92,9 +76,6 @@ func TestInboxRejectNotifiesOwnerOnce(t *testing.T) {
 	}
 	idle(sv)
 	sv.stop()
-	if c := rejectNotices(tg); c != 1 {
-		t.Fatalf("%d notices after more ticks, want 1", c)
-	}
 
 	// A restart: the file is in rejected/ and the queue row remembers it.
 	cancel()
@@ -111,8 +92,14 @@ func TestInboxRejectNotifiesOwnerOnce(t *testing.T) {
 	<-sv2.ticks
 	idle(sv2)
 	sv2.stop()
-	if c := rejectNotices(tg); c != 1 {
-		t.Errorf("%d notices after a restart, want 1", c)
+
+	if c := rejectNotices(tg); c != 0 {
+		t.Errorf("%d rejection messages reached Telegram, want none: %s", c, brief(tg.Sent()))
+	}
+	var rows int
+	Query(t, w.App, `SELECT COUNT(*) FROM notify_queue WHERE kind = 'intake_rejected' AND subject = 'optdesk-62.json'`, &rows)
+	if rows != 1 {
+		t.Errorf("%d recorded rejection notices, want 1", rows)
 	}
 	if got := tg.Rejected(); len(got) != 0 {
 		t.Errorf("the daemon broke Telegram's rules: %v", got)
@@ -127,13 +114,4 @@ func rejectNotices(tg *FakeTelegram) int {
 		}
 	}
 	return n
-}
-
-func firstRejectNotice(tg *FakeTelegram) string {
-	for _, m := range tg.Sent() {
-		if strings.Contains(m.Text, "optdesk-62.json") {
-			return m.Text
-		}
-	}
-	return ""
 }

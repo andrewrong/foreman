@@ -37,8 +37,6 @@ func (s *Scheduler) execute(ctx context.Context, st stepRow, req reqRow, run run
 		out = s.runMerge(ctx, st, req, run)
 	case st.Stage == "check":
 		out = s.runCheck(ctx, st, req, run)
-	case st.Stage == "plan":
-		out = s.runPlan(ctx, st, req, run)
 	case st.Stage == "code":
 		out = s.runCode(ctx, st, req, run)
 	case st.Stage == "review":
@@ -154,8 +152,12 @@ func (s *Scheduler) runCheck(ctx context.Context, st stepRow, req reqRow, run ru
 		return fail(err)
 	}
 	job := CheckJob{RunID: run.ID, StepID: st.ID, SessionRepo: req.SessionRepo, SessionBranch: req.Branch, RunDir: s.runDir(run.ID), Acceptance: rw.ExecutableAcceptance(req.Spec.Outcome, st.Acceptance)}
-	if job.TestsFrom, err = s.planHead(ctx, req.ID); err != nil {
-		return fail(err)
+	job.CIItems = rw.CIItems(req.Spec.Outcome, st.Acceptance)
+	if st.RedGreen { // D-282
+		for _, a := range req.Spec.Outcome {
+			job.RedGreen = append(job.RedGreen, a.ID)
+		}
+		job.CIItems = rw.CIItems(req.Spec.Outcome, job.RedGreen) // the gate exempts the covers of every CI item
 	}
 	if st.Type == "fix" { // S41f: a fix step the integrate review follows is merged back by its check, without a review of its own (D-162)
 		all, err := s.stepsOf(ctx, st.ReqID)
@@ -181,7 +183,13 @@ func (s *Scheduler) runIntegrate(ctx context.Context, st stepRow, req reqRow, ru
 	if err := s.markRunning(ctx, run.ID); err != nil { // D-148: after the loads, so a failed load leaves nothing running
 		return fail(err)
 	}
-	res, err := p.Integrate.Run(ctx, IntegrateJob{ReqID: req.ID, Title: req.Spec.Title, Body: req.Spec.Goal, PR: row.Number,
+	var coverage []rw.AccText
+	if st.RedGreen {
+		for _, a := range req.Spec.Outcome {
+			coverage = append(coverage, rw.AccText{ID: a.ID, Text: a.EARS})
+		}
+	}
+	res, err := p.Integrate.Run(ctx, IntegrateJob{Coverage: coverage, CIJobs: s.ciJobs(req), ReqID: req.ID, Title: req.Spec.Title, Body: req.Spec.Goal, PR: row.Number,
 		Call: s.opsCall(req, st), DeadlinePassed: s.deadlinePassed(st), Reruns: row.Reruns,
 		PushedHead: s.pushedHead(st.ID), PollDue: s.pollDue(st, pollCI), SessionRepo: req.SessionRepo,
 		MarkRerun: func(ctx context.Context, head string) error { return s.markRerun(ctx, req.ID, head) }})
@@ -235,7 +243,7 @@ func (s *Scheduler) runMerge(ctx context.Context, st stepRow, req reqRow, run ru
 	if err := s.markRunning(ctx, run.ID); err != nil {
 		return fail(err)
 	}
-	res, err := p.Merge.Run(ctx, MergeJob{ReqID: req.ID, PR: row.Number, Head: row.Head, Call: s.opsCall(req, st),
+	res, err := p.Merge.Run(ctx, MergeJob{CIJobs: s.ciJobs(req), ReqID: req.ID, PR: row.Number, Head: row.Head, Call: s.opsCall(req, st),
 		LastReviewed: row.LastReviewed, GuardrailApproved: row.GuardrailApproved, Reruns: row.Reruns,
 		MarkRerun:      func(ctx context.Context, head string) error { return s.markRerun(ctx, req.ID, head) },
 		DeadlinePassed: s.deadlinePassed(st)})
@@ -282,4 +290,13 @@ func (s *Scheduler) removeRunFiles(runID, outcome string) error {
 		err = terr
 	}
 	return err
+}
+
+// ciJobs are the CI jobs of every verify=ci acceptance item of the requirement (D-296).
+func (s *Scheduler) ciJobs(req reqRow) []string {
+	ids := make([]string, len(req.Spec.Outcome))
+	for i, a := range req.Spec.Outcome {
+		ids[i] = a.ID
+	}
+	return rw.CIJobs(rw.CIItems(req.Spec.Outcome, ids))
 }

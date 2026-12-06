@@ -6,12 +6,14 @@ package check
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -66,6 +68,9 @@ type Env struct {
 	L0Timeout time.Duration
 	Clock     clock.Clock
 
+	// scanner redacts the logs of one Run; built once per entry point (withScanner).
+	scanner *privguard.Scanner
+
 	goList func(ctx context.Context, dir string, out, errOut io.Writer) (launch.Exit, error)
 }
 
@@ -94,20 +99,22 @@ type Request struct {
 	Override map[string]model.ProfileOverride
 	// Acceptance are the verify=test|command items run after L0 passes (D-238).
 	Acceptance []AcceptanceItem
-	// TestsFrom is the head the plan gate passed (D-249): the author's tests. A test
-	// file the head changes against it fails the check, since the coder writes
-	// production code only. Empty means no plan stage ran.
-	TestsFrom string
+	// CIItems (D-296): never run here, noted as deferred; covers tests exempt from red-green.
+	CIItems []CIItem
+	// RedGreen are the acceptance item ids (A1..An) of a blueprint requirement: when
+	// set, the check also walks the session history for red-green (D-282).
+	RedGreen []string
 }
 
 // Run fetches and checks out the session head and runs every L0 command.
 // It returns check_pass, or check_fail with the failing tests and the log
 // tail, or infra when a command cannot be started or is killed.
 func Run(ctx context.Context, env Env, r Request) (model.Event, error) {
+	env = env.withScanner()
 	ev, err := run(ctx, env, r)
 	if errors.Is(err, launch.ErrToolchain) { // D-151: only the owner can install or declare the tool
 		// The error text rides in the reason: it becomes the hold ask and the log, and nothing else keeps it (D-183).
-		err = model.NeedsAction("沙箱里缺少项目声明的工具链或 mise 配置不可用；请安装或在 mise.toml 里声明，foremand 不会自己安装。错误文本："+boundedErr(err), err)
+		err = model.NeedsAction("沙箱里缺少项目声明的工具链或 mise 配置不可用；请安装或在 mise.toml 里声明，foremand 不会自己安装。错误文本："+boundedErr(env, err), err)
 	}
 	return ev, err
 }
@@ -122,9 +129,6 @@ func run(ctx context.Context, env Env, r Request) (model.Event, error) {
 		return ev, err
 	}
 	if ev, bad, err := privacy(ctx, env, r, head); err != nil || bad {
-		return ev, err
-	}
-	if ev, bad, err := editedTests(ctx, env, r, head); err != nil || bad {
 		return ev, err
 	}
 	checked := head
@@ -148,6 +152,21 @@ func run(ctx context.Context, env Env, r Request) (model.Event, error) {
 	ev, err := runL0(ctx, env, j)
 	if err == nil && ev.Name == model.EventCheckPass && len(r.Acceptance) > 0 { // D-238
 		ev, err = runAcceptance(ctx, env, j, r.Acceptance)
+	}
+	if err == nil && ev.Name == model.EventCheckPass {
+		ev.Note = deferredNote(ev.Note, r.CIItems)
+	}
+	if err == nil && ev.Name == model.EventCheckPass && len(r.RedGreen) > 0 { // D-282: the final head is green; now how it got there
+		warn, infra, gerr := redGreen(ctx, env, r, checked, base) // D-300: advisory, the reviewer reads the warning
+		if gerr != nil || infra != nil {
+			if infra == nil {
+				return model.Event{}, gerr
+			}
+			return *infra, gerr
+		}
+		if warn != "" {
+			ev.Note = strings.TrimPrefix(ev.Note+"\n"+warn, "\n")
+		}
 	}
 	if err != nil {
 		if tev, own := ownToolchainFailure(ctx, env, r, head, base, err); own { // D-183
@@ -186,8 +205,21 @@ type l0Job struct {
 	// before it starts, and what the warm cache already provides is pruned from
 	// the directory when it ends, however it ends.
 	Persistent bool
+	// PrepareOnly keeps only the profile prepare steps of the plan and drops
+	// the L0 commands and the project-wide steps; Extra then runs after them.
+	// Acceptance uses it so its command runs in a workspace prepared exactly as
+	// L0's is (D-322).
+	PrepareOnly bool
+	// Extra are commands run after the planned steps (with PrepareOnly: the
+	// only non-prepare steps).
+	Extra [][]string
+	// LogFile is the Run-directory log's name; empty means L0LogFile.
+	LogFile string
 	// Nice runs every command at low priority.
 	Nice bool
+	// Log, if set, receives the raw output of the commands when runL0 returns
+	// (acceptance reads the tests that ran from it, D-272).
+	Log *string
 	// Failed, if set, receives the argv of the command that failed.
 	Failed *[]string
 	// Failures, if set, receives the failing tests parsed from a failing go
@@ -260,6 +292,10 @@ func sandboxFor(ctx context.Context, env Env, runID, runDir, sub, head string, r
 // L0LogFile is the name of the L0 log inside the Run directory (D-108).
 const L0LogFile = "l0.log"
 
+// AcceptanceLogFile is the acceptance commands' log inside the Run directory;
+// it is separate so the acceptance run does not overwrite the L0 log.
+const AcceptanceLogFile = "acceptance.log"
+
 // runL0 exports the head to a throwaway checkout inside the Run's directory
 // and runs the L0 commands there under the sandbox policy.
 func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
@@ -277,13 +313,17 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		defer launch.PruneWarmCopies(pol)
 	}
 	var log bytes.Buffer
+	if r.Log != nil {
+		defer func() { *r.Log = log.String() }()
+	}
 	// D-108: the log is also written to the Run directory, so a failed Run's
 	// evidence can be kept. It is redacted like the log tail (C-09).
 	defer func() {
 		if r.RunDir == "" {
 			return
 		}
-		_ = os.WriteFile(filepath.Join(r.RunDir, L0LogFile), []byte(privguard.Redact(log.String())), 0o600)
+		name := cmp.Or(r.LogFile, L0LogFile)
+		_ = os.WriteFile(filepath.Join(r.RunDir, name), []byte(env.redact(log.String())), 0o600)
 	}()
 	var steps []l0Step
 	if len(r.Profiles) > 0 {
@@ -294,7 +334,14 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 	if err != nil {
 		return model.Event{}, err
 	}
-	steps = append(steps, projectWideSteps(r)...)
+	if r.PrepareOnly {
+		steps = slices.DeleteFunc(steps, func(st l0Step) bool { return !st.prepare })
+	} else {
+		steps = append(steps, projectWideSteps(r)...)
+	}
+	for _, argv := range r.Extra {
+		steps = append(steps, l0Step{argv: argv, dir: "."})
+	}
 	for _, st := range steps {
 		argv := conciseArgv(withBase(st.argv, r.Base))
 		if st.dir != "." {
@@ -307,13 +354,23 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 			*r.Failed = shown
 		}
 		// The project's CPU budget reaches L0 through the policy (GOMAXPROCS, CF-12).
+		// own is this command's output alone: only it is classified (D-105 1), so
+		// a warning an earlier command printed cannot make this failure environment.
+		var own bytes.Buffer
+		w := io.MultiWriter(&log, &own)
+		// D-325: whatever the outcome (a kill at the time limit included), the
+		// command's stray processes and leaked SysV segments are cleaned up.
+		cl := env.Launcher.BeginCleanup(pol)
 		cctx, stop := commandContext(ctx, env)
-		exit, err := env.Launcher.Run(cctx, pol, argv, launch.IO{Stdout: &log, Stderr: &log, Nice: r.Nice, Dir: st.dir, ExtraEnv: baseEnv(r.Base), SkipIfLinked: st.prepare})
+		exit, err := env.Launcher.Run(cctx, pol, argv, launch.IO{Stdout: w, Stderr: w, Nice: r.Nice, Dir: st.dir, ExtraEnv: baseEnv(r.Base), SkipIfLinked: st.prepare})
 		timedOut := ctx.Err() == nil && context.Cause(cctx) == context.DeadlineExceeded
 		stop()
+		if line := cl.End(); line != "" {
+			fmt.Fprintln(&log, line)
+		}
 		switch {
 		case timedOut: // D-195: the launcher killed the process group when cctx ended
-			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(privguard.Redact(log.String())),
+			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(env.redact(log.String())),
 				Detail: fmt.Sprintf("L0 command %q timed out after %s (l0_budget.timeout)", shown[0], env.L0Timeout)}, nil
 		case err != nil:
 			return model.Event{Name: model.EventInfra, Head: head, Detail: fmt.Sprintf("L0 command %q: %v", shown[0], err)}, nil
@@ -322,16 +379,16 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		case r.Nice && (exit.Code == 126 || exit.Code == 127):
 			// nice(1) could not exec the command (not found, not executable): the
 			// environment, not the change; without nice this is a start error.
-			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(privguard.Redact(log.String())),
+			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(env.redact(log.String())),
 				Detail: fmt.Sprintf("L0 command %q cannot be started (exit %d)", shown[0], exit.Code)}, nil
 		case exit.Code != 0 && st.prepare:
 			// Installing from the warmed store failed: the environment, not the change.
-			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(privguard.Redact(log.String())),
+			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(env.redact(log.String())),
 				Detail: fmt.Sprintf("L0 prepare %q failed in %s (dependency cache not warm?)", shown[0], st.dir)}, nil
 		case exit.Code != 0:
 			// The log comes from a session-controlled build: redact it before
 			// anything is taken from it (C-09).
-			ev, excused := failedCommand(ctx, r, shown, privguard.Redact(log.String()))
+			ev, excused := failedCommand(ctx, r, shown, env.redact(log.String()), env.redact(own.String()))
 			if !excused {
 				return ev, nil
 			}
@@ -355,19 +412,33 @@ func commandContext(ctx context.Context, env Env) (context.Context, context.Canc
 	return clock.WithTimeout(ctx, clk, env.L0Timeout)
 }
 
+// envEvent reports an environment-class failure (D-105 1) to OnEnv and returns
+// its infra event.
+func envEvent(j l0Job, shown []string, out, sig string) model.Event {
+	if j.OnEnv != nil {
+		j.OnEnv(Issue{Head: j.Head, Signature: sig, Command: shown, Log: logTail(out)})
+	}
+	return model.Event{Name: model.EventInfra, Head: j.Head, LogTail: logTail(out),
+		Detail: EnvDetailPrefix + sig + " in " + strings.Join(shown, " ")}
+}
+
 // failedCommand turns the failure of an L0 command into its event (D-105): an
 // environment-class log is infra; failing go tests are compared with the base
 // when the stage has a Route, which can excuse the command (excused is true
 // and the event is empty: the stage goes on with the next command).
-func failedCommand(ctx context.Context, j l0Job, shown []string, out string) (ev model.Event, excused bool) {
-	if sig := EnvSignature(out); sig != "" {
-		if j.OnEnv != nil {
-			j.OnEnv(Issue{Head: j.Head, Signature: sig, Command: shown, Log: logTail(out)})
-		}
-		return model.Event{Name: model.EventInfra, Head: j.Head, LogTail: logTail(out),
-			Detail: EnvDetailPrefix + sig + " in " + strings.Join(shown, " ")}, false
+func failedCommand(ctx context.Context, j l0Job, shown []string, out, own string) (ev model.Event, excused bool) {
+	if sig := EnvSignature(own); sig != "" {
+		return envEvent(j, shown, out, sig), false
 	}
 	fails := ParseGoFailures(out)
+	if real, sig := SplitEnvFailures(out, fails); sig != "" {
+		if len(real) == 0 {
+			// Every failing test is explained by an unreachable network (D-320):
+			// environment-class, nothing to repair.
+			return envEvent(j, shown, out, sig), false
+		}
+		fails = real // mixed: only the real failures are routed
+	}
 	if j.Failures != nil {
 		*j.Failures = fails
 	}
@@ -408,32 +479,6 @@ func privacy(ctx context.Context, env Env, r Request, head string) (model.Event,
 // forbidden is check:forbidden-paths: a head whose real diff against the
 // default branch touches a forbidden path fails the check at once, before any
 // L0 command runs, and says what to do instead (G-05).
-// editedTests is the D-249 rule: the coder does not change the tests the author
-// wrote. It lists the test files whose content differs between the plan head and
-// the head and fails the check naming them and the way out, before any command.
-func editedTests(ctx context.Context, env Env, r Request, head string) (model.Event, bool, error) {
-	if r.TestsFrom == "" {
-		return model.Event{}, false, nil
-	}
-	files, err := env.Integ.FilesBetween(ctx, r.TestsFrom, head)
-	if err != nil {
-		return model.Event{}, false, fmt.Errorf("check: list files changed since the plan: %w", err)
-	}
-	var tests []string
-	for _, f := range files {
-		if IsTestFile(f) {
-			tests = append(tests, f)
-		}
-	}
-	if len(tests) == 0 {
-		return model.Event{}, false, nil
-	}
-	return model.Event{Name: model.EventCheckFail, Head: head, FailingTests: []string{"test-files-edited"},
-		LogTail: "test-files-edited: you changed test files the author wrote: " + strings.Join(tests, ", ") +
-			"\nThe tests are not yours to change. Revert these files to the state before your commits; if a test cannot be " +
-			"satisfied, report status \"objection\" with a note naming the test and why, and commit no production code for it."}, true, nil
-}
-
 func forbidden(ctx context.Context, env Env, head string) (model.Event, bool, error) {
 	globs := env.Forbidden
 	if globs == nil {
@@ -455,4 +500,25 @@ func forbidden(ctx context.Context, env Env, head string) (model.Event, bool, er
 		LogTail: "forbidden-paths: the diff touches " + strings.Join(hits, ", ") +
 			"\nThese paths cannot be changed by foreman (no workflows permission). Revert the change and " +
 			"write a discovery describing it for the owner."}, true, nil
+}
+
+// withScanner returns env with its privacy scanner built, once per Run: a
+// Scanner decodes the embedded rule set on construction and is read-only
+// afterwards, so every redaction of the Run's logs shares it.
+func (e Env) withScanner() Env {
+	if e.scanner == nil {
+		if s, err := privguard.New(privguard.Config{}); err == nil {
+			e.scanner = s
+		}
+	}
+	return e
+}
+
+// redact masks secrets in text with the Run's scanner (C-09); an Env that
+// never went through an entry point falls back to privguard.Redact.
+func (e Env) redact(text string) string {
+	if e.scanner == nil {
+		return privguard.Redact(text)
+	}
+	return e.scanner.Redact(text)
 }

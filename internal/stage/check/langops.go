@@ -60,6 +60,7 @@ type BaseRequest struct {
 // happened. A language whose tools mise.toml does not declare is not run (the
 // step L0 skips it the same way), which is not a pass.
 func BaseLang(ctx context.Context, env Env, req BaseRequest) model.LangBase {
+	env = env.withScanner()
 	p := req.Profile
 	if o := req.Override[p.Lang]; o.L0 == nil && o.Full == nil {
 		for _, t := range p.Tools {

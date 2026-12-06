@@ -32,7 +32,7 @@ var (
 // terms check, is TestForgeWritesAreCheckedText in internal/forge/ops.
 func TestOutboundTextRequiresChecked(t *testing.T) {
 	ctx := context.Background()
-	term := "gh" + "p_" + strings.Repeat("a1B2", 9) // a token-shaped secret, built at run time
+	term := "gh" + "p_" + "R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a" // a token-shaped secret, built at run time
 	home := t.TempDir()
 	userHome := "/" + "Us" + "ers/" + "someone/proj"
 
@@ -52,7 +52,7 @@ func TestOutboundTextRequiresChecked(t *testing.T) {
 		Changes: "none", Checked: "see " + userHome, Recommended: "resume",
 		Options: []state.AskOption{{ID: "resume", Label: "resume " + term}, {ID: "drop", Label: "terminate"}}})
 	err = a.Stores.Work.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('notify', 'R1', 'R1', ?, 't')`,
+		_, err := tx.Exec(`INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('remind', 'R1', 'R1', ?, 't')`,
 			"notice about "+term)
 		return err
 	})

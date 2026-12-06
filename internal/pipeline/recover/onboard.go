@@ -46,6 +46,9 @@ type ObResult struct {
 	Status string `json:"status"`
 	Detail string `json:"detail"`
 	Actor  string `json:"actor"` // who must act when Status is not pass
+	// Findings are the admission items behind a not-met S item (D-323 4); not
+	// persisted.
+	Findings []model.AdmissionFinding `json:"-"`
 }
 
 // ObTarget is one project to check. The functions are injected by the
@@ -72,13 +75,41 @@ type ObTarget struct {
 	CIGaps func(ctx context.Context) (detail string, gaps int, err error)
 	// Base is true for an explicit `foreman onboard`: the base L0 runs.
 	Base bool
+	// RectifyUntil is the project's admission.rectify_until (YYYY-MM-DD, "" =
+	// unset): the last day an onboarded project only warns about a failed
+	// admission standard item (D-323 3).
+	RectifyUntil string
+	// Protection reads the default branch protection (OP-12, D-323 S3): known
+	// is false when GitHub does not let the token read it; contexts are the
+	// required status checks. Nil leaves that part of S3 and S6 unchecked.
+	Protection func(ctx context.Context) (known bool, contexts []string, err error)
+	// Services are the project's declared services (S5); none skips S5.
+	Services []ServiceInfo
+	// TokenProbe reads the repository with the project's token (S6, OB-2);
+	// nil skips it.
+	TokenProbe func(ctx context.Context) error
+	// SessionEmail is the git identity of sessions (S6, OB-11); "" skips it.
+	SessionEmail string
+	// Rectify receives the items a development session can fix (D-323 4);
+	// NotifyOwner the message about those only the owner can. Both optional.
+	Rectify     func(ctx context.Context, fs []model.AdmissionFinding)
+	NotifyOwner func(ctx context.Context, text string)
+}
+
+// ServiceInfo is one declared service as S5 reads it.
+type ServiceInfo struct {
+	Name, LogPath string
 }
 
 type obState struct {
-	results  []ObResult
-	baseline *privguard.Baseline
-	at       time.Time
-	langs    *LangFacts // OB-18: what was detected (nil when not checked)
+	// refuse is why intake is closed once deadline has passed: the failed
+	// required admission item of an onboarded project (D-323 3); "" when none.
+	refuse, deadline string
+	findings         []model.AdmissionFinding // every admission finding of the check, owner ones too
+	results          []ObResult
+	baseline         *privguard.Baseline
+	at               time.Time
+	langs            *LangFacts // OB-18: what was detected (nil when not checked)
 }
 
 // Onboarding keeps the latest results of every project it checked.
@@ -87,8 +118,9 @@ type Onboarding struct {
 	Clock clock.Clock
 
 	run   sync.Mutex // one check at a time
-	mu    sync.Mutex // guards state
+	mu    sync.Mutex // guards state and told
 	state map[string]*obState
+	told  map[string]string // project -> owner findings already notified
 }
 
 // notYetChecked are the OB items outside this task: listed, not enforced.
@@ -102,6 +134,7 @@ func notYetChecked() []string {
 func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) {
 	o.run.Lock()
 	defer o.run.Unlock()
+	t = cached(t)
 	var res []ObResult
 	res = append(res, o.termsCheck("OB-4", "全局敏感词表", t.GlobalTerms, privguard.GlobalTermsTemplate, "owner 补充内容"))
 	res = append(res, o.termsCheck("OB-5", "项目敏感词表", t.ProjectTerms, privguard.ProjectTermsTemplate, "owner 补充内容"))
@@ -115,6 +148,9 @@ func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) 
 	}
 	st := &obState{baseline: base, at: o.Clock.Now()}
 	res = append(res, langItems(ctx, t, st)...)
+	if st.langs != nil && !t.Tracking {
+		res = o.applyAdmission(ctx, t, st, res, admissionItems(ctx, t, *st.langs))
+	}
 	if !t.Tracking && t.CIGaps != nil {
 		res = append(res, o.ciItem(ctx, t))
 	}
@@ -131,6 +167,7 @@ func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) 
 			err = merr
 		}
 	}
+	o.dispatch(ctx, t, st)
 	return res, err
 }
 
@@ -313,6 +350,11 @@ func (o *Onboarding) Lines() []string {
 				out = append(out, fmt.Sprintf("%s：%s 未经 owner 确认：%s", n, r.ID, r.Detail))
 			case ObWarn:
 				out = append(out, fmt.Sprintf("%s：%s 未通过（只报告，不阻断，D-133）：%s（由 %s 处理）", n, r.ID, r.Detail, r.Actor))
+			}
+		}
+		for _, f := range st.findings {
+			if f.Owner {
+				out = append(out, fmt.Sprintf("%s：%s 需 owner 处理：%s（%s）", n, f.Std, f.Reason, f.Hint))
 			}
 		}
 	}

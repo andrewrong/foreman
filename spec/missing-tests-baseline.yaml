@@ -1,0 +1,7 @@
+# Frozen baseline (D-303, F11): test ids that were already missing from code when the strict check began.
+# Never add an id. Remove an id when its test is written or a later decision retires it (retires_tests).
+# Why each is here: git history has no Go test function of that name, so nothing was deleted by a replacing decision.
+ids:
+  - test:context-hides-superseded-discoveries  # spec/design/entities.yaml only
+  - test:context-pack-lists-resources          # spec/design/access.yaml only
+  - test:nightly-flaky-rerun                   # D-058

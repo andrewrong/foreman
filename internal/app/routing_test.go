@@ -75,12 +75,20 @@ func TestFailureRoutingHealthGateAndRepair(t *testing.T) {
 		t.Fatalf("requirements %q, want the signature submitted once", got)
 	}
 
-	// Another signature gets its own requirement.
+	// Another signature while the repair is open gets none (D-321); once the
+	// repair is closed it gets its own requirement.
 	r.script.head = "d4d4d4d4d4d4d4d4"
 	r.script.failing[r.script.head] = []stagecheck.PkgFailure{{Pkg: "example.test/sum", Tests: []string{"TestOther"}}}
 	r.app.HealthTick(ctx, io.Discard)
+	if got := r.requirements(); len(got) != 1 {
+		t.Fatalf("requirements %q, want the open repair to cap new ones", got)
+	}
+	r.drop("R-a-1")
+	r.script.head = "d5d5d5d5d5d5d5d5"
+	r.script.failing[r.script.head] = []stagecheck.PkgFailure{{Pkg: "example.test/sum", Tests: []string{"TestOther"}}}
+	r.app.HealthTick(ctx, io.Discard)
 	if got := r.requirements(); len(got) != 2 {
-		t.Fatalf("requirements %q, want one more for the new signature", got)
+		t.Fatalf("requirements %q, want one more after the repair was closed", got)
 	}
 
 	// Environment failure: the gate closes and the issue is logged once, in Chinese.
@@ -130,7 +138,7 @@ func TestFailureRoutingMainFailedExcusesOtherSteps(t *testing.T) {
 	ctx := context.Background()
 	r := newHealthRig(t)
 	ha := r.app.Projects[0].health
-	rep := &failure.Repairs{DB: r.stores.Global, Clock: r.clk, Sched: func() *sched.Scheduler { return r.sched }, Logf: t.Logf}
+	rep := &failure.Repairs{DB: r.stores.Global, Work: r.stores.Work, Clock: r.clk, Sched: func() *sched.Scheduler { return r.sched }, Logf: t.Logf}
 	rt := failure.Routing{Project: "a", Healthy: ha.PassedAt, Issues: r.issues, Repairs: rep}
 	f := stagecheck.MainFailure{Step: "R-a-7/S1", Base: "abc", Failures: []stagecheck.PkgFailure{{Pkg: "p/x", Tests: []string{"TestX"}}}}
 	if !rt.MainFailed(ctx, f) || !rt.MainFailed(ctx, f) {

@@ -118,25 +118,39 @@ func readLimited(path string) ([]byte, error) {
 // validate.Draft's, shared with the intake Runs; the req_id's prefix and
 // whether it is taken need the database.
 func (dr *Drafts) judgeDraft(ctx context.Context, raw []byte) ([]string, model.Requirement, []model.Step) {
+	problems, req, steps, _ := dr.judgeDraftNotes(ctx, raw)
+	return problems, req, steps
+}
+
+// judgeDraftNotes is judgeDraft plus the checks it had to skip (D-309). The
+// check environment is asked only for a draft that is otherwise valid.
+func (dr *Drafts) judgeDraftNotes(ctx context.Context, raw []byte) ([]string, model.Requirement, []model.Step, string) {
 	d, err := validate.DecodeDraft(raw)
 	if err != nil {
-		return []string{err.Error()}, model.Requirement{}, nil
+		return []string{err.Error()}, model.Requirement{}, nil, ""
 	}
-	problems, req, steps := validate.Draft(d)
+	problems, req, steps := dr.draftFor(d.ReqID, d)
 	if p := dr.reqIDProblem(ctx, d.ReqID); p != "" {
 		problems = append(problems, p)
 	}
 	problems = append(problems, dr.afterProblems(ctx, d.ReqID, model.AfterIDs(d.After))...)
-	return problems, req, steps
+	note := ""
+	if len(problems) == 0 {
+		problems, note = dr.programProblems(ctx, d)
+	}
+	return problems, req, steps, note
 }
 
 // reqIDProblem is why a draft may not use the req_id, or "".
 func (dr *Drafts) reqIDProblem(ctx context.Context, id string) string {
-	if _, ok := dr.d.Resolve(id); !ok {
-		if names := dr.d.Names(); len(names) == 1 {
-			return fmt.Sprintf("req_id: %q must start with %q", id, "R-"+names[0]+"-")
+	proj, ok := dr.d.Resolve(id)
+	if !ok {
+		return reqIDPrefixMessage(id, dr.d.Names())
+	}
+	if dr.d.Accepting != nil {
+		if open, why := dr.d.Accepting(proj); !open {
+			return "intake closed: " + why
 		}
-		return fmt.Sprintf("req_id: %q must be R-<project>-<n>, <project> one of %s", id, strings.Join(dr.d.Names(), ", "))
 	}
 	used, err := dr.reqIDUsed(ctx, id)
 	switch {
