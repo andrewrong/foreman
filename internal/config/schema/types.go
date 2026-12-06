@@ -114,6 +114,9 @@ type Ship struct {
 	AdvisorModel   string   `toml:"advisor_model"`
 	AdvisorTimeout Duration `toml:"advisor_timeout"`
 	GithubAPI      string   `toml:"github_api"` // API base URL; empty = forge default; tests use a local server
+	// CleanupCommand is a command line (split on spaces) run in the repository
+	// after a successful deploy to sweep stale worktrees; empty = off (D-330).
+	CleanupCommand string `toml:"cleanup_command"`
 }
 
 // Pipeline selects the state machine of new requirements and whether the

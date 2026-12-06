@@ -49,7 +49,10 @@ func (e *shipEnv) write(dir, rel, body string) {
 	}
 }
 
-func newShipEnv(t *testing.T) *shipEnv {
+func newShipEnv(t *testing.T) *shipEnv { return newShipEnvWith(t, "") }
+
+// newShipEnvWith adds extra lines to the [ship] table of runtime.toml.
+func newShipEnvWith(t *testing.T, extraShip string) *shipEnv {
 	t.Helper()
 	base := shortHome(t)
 	e := &shipEnv{t: t, home: shortHome(t), repo: filepath.Join(base, "work"), remote: filepath.Join(base, "remote.git")}
@@ -77,8 +80,9 @@ func newShipEnv(t *testing.T) *shipEnv {
 			http.NotFound(w, r)
 			return
 		}
-		fmt.Fprintf(w, `{"total_count":1,"workflow_runs":[{"id":7,"name":"test","event":"push","status":"completed","conclusion":"success","run_number":1,"run_attempt":1,"created_at":%q}]}`,
-			shipClk.Now().UTC().Format(time.RFC3339))
+		fmt.Fprintf(w, `{"total_count":1,"workflow_runs":[{"id":7,"name":"test","event":"push","status":"completed","conclusion":"success","run_number":1,"run_attempt":1,"created_at":%q,"run_started_at":%q,"updated_at":%q}]}`,
+			shipClk.Now().UTC().Format(time.RFC3339), shipClk.Now().UTC().Format(time.RFC3339),
+			shipClk.Now().UTC().Add(95*time.Second).Format(time.RFC3339))
 	}))
 	t.Cleanup(gh.Close)
 	health := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -104,7 +108,7 @@ func newShipEnv(t *testing.T) *shipEnv {
 	}
 	writeConfig(t, e.home, map[string]string{
 		"runtime.toml": "secrets_dir = \"" + secrets + "\"\n[parallel]\nworkers = 1\n[api]\nlisten = \"" + strings.TrimPrefix(health.URL, "http://") + "\"\n" +
-			"[ship]\ngithub_api = \"" + gh.URL + "\"\nci_poll = \"1s\"\nci_timeout = \"1m\"\nverify_timeout = \"1m\"\n" +
+			"[ship]\ngithub_api = \"" + gh.URL + "\"\nci_poll = \"1s\"\nci_timeout = \"1m\"\nverify_timeout = \"1m\"\n" + extraShip +
 			"[sandbox]\nsrt_path = \"/srv/srt\"\nnode_dir = \"/srv/node\"\nread_paths = [\"/srv/go\"]\ndeny_roots = [\"/srv/home\"]\n[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n",
 		"roles.toml":            leakRolesTOML,
 		"projects/foreman.toml": "repo_path = \"/srv/foreman\"\ngithub_repo = \"acme/foreman\"\ndefault_branch = \"dev/v1\"\nl0 = [[\"true\"]]\n",
@@ -154,6 +158,64 @@ func TestShipCommandFlow(t *testing.T) {
 	}
 	if recs, _ := filepath.Glob(filepath.Join(e.repo, ".local", "logs", "ship", "*.json")); len(recs) == 0 {
 		t.Error("no run record written")
+	}
+}
+
+// shipTwo gives the env a second task branch that touches another file.
+func (e *shipEnv) shipTwo() {
+	e.git(e.repo, "checkout", "-q", "-b", "task/other", "dev/v1")
+	e.write(e.repo, "a/c.go", "package a\n\nfunc C() int { return 3 }\n")
+	e.git(e.repo, "add", "-A")
+	e.git(e.repo, "commit", "-q", "-m", "other")
+	e.git(e.repo, "checkout", "-q", "dev/v1")
+}
+
+// test:ship-command-parity-flags (D-330): `foreman ship` takes repeatable
+// --no-deadcode and --no-advisor naming a shipped branch; a branch that is not
+// shipped is refused with exit 2 before anything is pushed; the CI run's time
+// is printed as the "CI 用时" line.
+func TestShipCommandParityFlags(t *testing.T) {
+	e := newShipEnv(t)
+	e.shipTwo()
+	before := e.git(e.remote, "rev-parse", "dev/v1")
+	for _, flag := range []string{"--no-deadcode", "--no-advisor"} {
+		code, out := e.ship(flag, "task/nope", "task/feature")
+		if code != 2 || !strings.Contains(out, flag+` "task/nope" is not one of the branches being shipped`) {
+			t.Errorf("%s unknown branch: exit %d:\n%s", flag, code, out)
+		}
+	}
+	if after := e.git(e.remote, "rev-parse", "dev/v1"); after != before {
+		t.Errorf("a refused ship moved dev/v1")
+	}
+	code, out := e.ship("--skip", "deadcode", "--no-deadcode", "task/feature", "--no-deadcode", "task/other",
+		"--no-advisor", "task/feature", "--no-advisor", "task/other", "task/feature", "task/other")
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	for _, want := range []string{"advisor skipped (task/feature, --no-advisor)", "advisor skipped (task/other, --no-advisor)", "CI 用时 1m35s"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+}
+
+// test:ship-command-cleanup-config (D-330): ship.cleanup_command from
+// runtime.toml runs in the repository after a successful deploy and its
+// "removed" lines reach the output; without the key nothing runs.
+func TestShipCommandCleanupConfig(t *testing.T) {
+	script := filepath.Join(shortHome(t), "sweep.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho \"removed $(basename $(pwd)) ($1)\"\necho noise\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e := newShipEnvWith(t, "cleanup_command = \""+script+" --apply\"\n")
+	code, out := e.ship("--skip", "deadcode", "--skip", "advisor", "task/feature")
+	if code != 0 || !strings.Contains(out, "removed work (--apply)") || strings.Contains(out, "noise") {
+		t.Errorf("configured sweep: exit %d:\n%s", code, out)
+	}
+	e2 := newShipEnv(t)
+	code, out = e2.ship("--skip", "deadcode", "--skip", "advisor", "task/feature")
+	if code != 0 || strings.Contains(out, "removed ") {
+		t.Errorf("unconfigured: exit %d:\n%s", code, out)
 	}
 }
 

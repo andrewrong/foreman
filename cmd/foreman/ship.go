@@ -62,6 +62,15 @@ func runShip(args []string, stdout, stderr io.Writer) int {
 		noRed = append(noRed, v)
 		return nil
 	})
+	var noDead, noAdv []string
+	fs.Func("no-deadcode", "do not block on new unreachable funcs that live only in this branch (repeatable)", func(v string) error {
+		noDead = append(noDead, v)
+		return nil
+	})
+	fs.Func("no-advisor", "do not send this branch to the advisor review (repeatable)", func(v string) error {
+		noAdv = append(noAdv, v)
+		return nil
+	})
 	if err := fs.Parse(args); err != nil {
 		return ship.ExitPrecondition
 	}
@@ -76,7 +85,7 @@ func runShip(args []string, stdout, stderr io.Writer) int {
 		return ship.ExitPrecondition
 	}
 	s.Branches, s.Skip = fs.Args(), skip
-	s.NoRedCheck = noRed
+	s.NoRedCheck, s.NoDeadcode, s.NoAdvisor = noRed, noDead, noAdv
 	s.AllowRevert = os.Getenv("SHIP_ALLOW_REVERT") == "1"
 	s.DryRun, s.NoDeploy, s.OnlyDeploy = *dryRun, *noDeploy, *onlyDeploy
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -117,6 +126,7 @@ func buildShip(home, dir string, out io.Writer) (*ship.Ship, error) {
 		Config: ship.Config{
 			Remote: cfg.Remote, Dev: cfg.DevBranch, CIBranch: cfg.CIBranch,
 			CIPoll: cfg.CIPoll.D(), CITimeout: cfg.CITimeout.D(), VerifyTimeout: cfg.VerifyTimeout.D(),
+			CleanupCmd:    cleanupCommand(cfg.CleanupCommand),
 			GateTokenFile: filepath.Join(eff.Runtime.SecretsDir, "foreman."+githubTokenSecret),
 			LockPath:      filepath.Join(repo, ".local", "ship.lock"), RecordDir: filepath.Join(repo, ".local", "logs", "ship"),
 		},
@@ -129,6 +139,14 @@ func buildShip(home, dir string, out io.Writer) (*ship.Ship, error) {
 			return ship.CheckProcessGroup(syscall.Getpgrp(), servicePgid(svc))
 		},
 	}, nil
+}
+
+// cleanupCommand splits ship.cleanup_command; empty or "unset" is off.
+func cleanupCommand(v string) []string {
+	if v == "unset" {
+		return nil
+	}
+	return strings.Fields(v)
 }
 
 // gateConfig points the gates at the repository's local tools. A tool that is

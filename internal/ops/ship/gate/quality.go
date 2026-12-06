@@ -180,11 +180,43 @@ func (g *Gate) dead(ctx context.Context, in ship.GateInput) error {
 	}
 	sort.Strings(fresh)
 	g.say("== dead code (deadcode -test; base %.7s) ==\npre-existing (reported only): %d", in.Base, old)
-	if len(fresh) == 0 {
-		g.say("no new unreachable funcs")
+	var blocked, excused []string
+	for _, l := range fresh {
+		if g.excused(ctx, in, l) {
+			excused = append(excused, l)
+		} else {
+			blocked = append(blocked, l)
+		}
+	}
+	if len(excused) > 0 {
+		g.say("new unreachable funcs only in --no-deadcode branches:\n  skipped: %s", strings.Join(excused, "\n  skipped: "))
+	}
+	if len(blocked) == 0 {
+		if len(excused) == 0 {
+			g.say("no new unreachable funcs")
+		}
 		return nil
 	}
-	return fmt.Errorf("new unreachable funcs introduced by the merge (delete them, or wire them up; escape: --skip deadcode):\n  %s", strings.Join(fresh, "\n  "))
+	return fmt.Errorf("new unreachable funcs introduced by the merge (delete them, or wire them up; escape: --no-deadcode <branch> or --skip deadcode):\n  %s", strings.Join(blocked, "\n  "))
+}
+
+// excused reports whether a new unreachable func (a "file: unreachable func: X"
+// line) is only in files that branches with --no-deadcode touched. A file no
+// branch touched, or one a non-skipped branch also touched, is not excused.
+func (g *Gate) excused(ctx context.Context, in ship.GateInput, line string) bool {
+	file, _, _ := strings.Cut(line, ": ")
+	touched := false
+	for _, b := range in.Branches {
+		out, _ := g.git(ctx, "diff", "--name-only", b.MergeBase+".."+b.Name, "--", file)
+		if strings.TrimSpace(out) == "" {
+			continue
+		}
+		if !b.NoDeadcode {
+			return false
+		}
+		touched = true
+	}
+	return touched
 }
 
 const advisorPrompt = `Review this Go branch diff for the foreman project (Go, spec-driven, small deep modules). Look for:
@@ -247,6 +279,10 @@ func (g *Gate) advise(ctx context.Context, in ship.GateInput) error {
 	}
 	var blocked []string
 	for _, b := range in.Branches {
+		if b.NoAdvisor {
+			g.say("advisor skipped (%s, --no-advisor)", b.Name)
+			continue
+		}
 		cctx, cancel := context.WithTimeout(ctx, advisorTimeout) // real-clock: bounds one claude subprocess, which the fake clock cannot drive
 		res, err := g.Advisor.Oneshot(cctx, claude.OneshotSpec{Model: g.AdvisorModel, Prompt: g.brief(ctx, b)})
 		cancel()
