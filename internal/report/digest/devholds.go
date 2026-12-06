@@ -21,6 +21,8 @@ type DevHold struct {
 	// At is when the ask was raised in the project time zone: "18:38", with the
 	// date when it was not today.
 	At string
+	// Since is when the ask was raised.
+	Since time.Time
 }
 
 func stageName(stage string) string {
@@ -54,6 +56,7 @@ func loadDevHolds(ctx context.Context, tx *sql.Tx, get func(string) *Facts, loc 
 			return err
 		}
 		since := parseTime(sql.NullString{String: sent, Valid: true}).In(loc)
+		h.Since = since
 		h.At = since.Format("15:04")
 		if ny, nm, nd := now.In(loc).Date(); since.Year() != ny || since.Month() != nm || since.Day() != nd {
 			h.At = since.Format("01-02 15:04")

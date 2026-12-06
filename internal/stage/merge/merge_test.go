@@ -24,7 +24,8 @@ import (
 type fake struct {
 	mu        sync.Mutex
 	merged    bool
-	mergeCode int // 0 = success
+	mergeSHA  string // merge_commit_sha the forge reports for a merged PR
+	mergeCode int    // 0 = success
 	mergeBody string
 	body      map[string]string
 }
@@ -36,7 +37,7 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /rate_limit":
 		_ = json.NewEncoder(w).Encode(map[string]any{"resources": map[string]any{"core": map[string]any{"limit": 5000, "remaining": 5000, "reset": 1_800_003_600}}})
 	case "GET /repos/acme/widgets/pulls/7":
-		_ = json.NewEncoder(w).Encode(ops.PR{Number: 7, State: "open", Merged: f.merged})
+		_ = json.NewEncoder(w).Encode(ops.PR{Number: 7, State: "open", Merged: f.merged, MergeSHA: f.mergeSHA})
 	case "PUT /repos/acme/widgets/pulls/7/merge":
 		_ = json.NewDecoder(r.Body).Decode(&f.body)
 		if f.mergeCode != 0 {
@@ -166,4 +167,26 @@ func containsHan(s string) bool {
 		}
 	}
 	return false
+}
+
+// TestLiveAlreadyMergedGetsMergeSha: a PR that is already merged (by a person,
+// or foreman crashed after its own merge) reports the merge commit the forge
+// names, not the PR head, so the requirement can later be marked live by a
+// deploy that contains it (D-331).
+func TestLiveAlreadyMergedGetsMergeSha(t *testing.T) {
+	f := &fake{merged: true, mergeSHA: "sq4ash"}
+	env := newEnv(t, f)
+	call := ops.Call{Priority: gate.P2}
+	ev, err := Merge(context.Background(), env, call, 7, "abc123")
+	if err != nil || ev == nil || ev.Name != model.EventMerged || ev.Head != "sq4ash" {
+		t.Fatalf("Merge: %+v err %v, want merged at the merge commit", ev, err)
+	}
+	res, err := Run(context.Background(), env, Request{ReqID: "R-demo-1", PR: 7, Head: "abc123", Priority: gate.P2})
+	if err != nil || res.Event == nil || res.Event.Name != model.EventMerged || res.Event.Head != "sq4ash" {
+		t.Fatalf("Run: %+v err %v, want merged at the merge commit", res.Event, err)
+	}
+	f.mergeSHA = ""
+	if ev, _ := Merge(context.Background(), env, call, 7, "abc123"); ev == nil || ev.Head != "abc123" {
+		t.Fatalf("without a merge commit the known head stays: %+v", ev)
+	}
 }

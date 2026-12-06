@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/report/livetrack"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
@@ -51,6 +52,9 @@ type Digester struct {
 	// Tracking is the set of tracking-only projects (shown as such). Their
 	// finished requirements are read from the tracked_done table (D-125).
 	Tracking map[string]bool
+	// Live is the req_live tracker (D-331): when set, "昨天合并" becomes
+	// "昨天上线" plus "已合并未上线" for the projects it tracks.
+	Live *livetrack.Tracker
 	// Quota returns the model quota windows; nil or empty when there is no
 	// reading.
 	Quota func(ctx context.Context) []Quota
@@ -216,4 +220,31 @@ func (d *Digester) firstSeen(ctx context.Context, id string, now time.Time) (tim
 		return t, nil
 	}
 	return now, d.setMeta(ctx, metaSeenPre+id, now.UTC().Format(time.RFC3339))
+}
+
+// Stuck lists the requirements handed off or waiting (hold=foreman, owner or
+// parked, or an open H5/H7 ask) with the time they entered that state; the live
+// Runner escalates them after notify.stuck_after (D-331 6). A resumed
+// requirement is in no list, and a new hand-off has a new time.
+func (d *Digester) Stuck(ctx context.Context) ([]livetrack.Stuck, error) {
+	now := d.Clock.Now()
+	facts, err := d.loadFacts(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	var out []livetrack.Stuck
+	seen := map[string]bool{}
+	for _, p := range sortedProjects(facts) {
+		for _, it := range facts[p].Handed {
+			seen[it.ID] = true
+			out = append(out, livetrack.Stuck{ID: it.ID, Title: it.Title, Since: now.Add(-it.Idle)})
+		}
+		for _, h := range facts[p].DevHolds {
+			if !seen[h.ReqID] {
+				seen[h.ReqID] = true
+				out = append(out, livetrack.Stuck{ID: h.ReqID, Title: d.titleOf(ctx, h.ReqID), Since: h.Since})
+			}
+		}
+	}
+	return out, nil
 }

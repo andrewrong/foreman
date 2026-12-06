@@ -60,11 +60,16 @@ type Deployer struct {
 	Gate func(ctx context.Context, s *services.Service, sha string) (ok bool, why string)
 	// StopGrace defaults to supervise.StopGrace.
 	StopGrace time.Duration
+	// Live reports a good deploy to foremand and returns the titles of the
+	// requirements it made live (D-331); nil: the plain notice.
+	Live LiveFunc
 
 	mu       sync.Mutex
 	built    map[string]string // repo -> commit the workspace was last built at, for share_build
 	migrated map[string]error  // repo@commit -> outcome of its migration (migrate.go)
-	cooldown map[string]time.Time
+	// ranMigration: repo@commit -> the migration really ran (live.go).
+	ranMigration map[string]bool
+	cooldown     map[string]time.Time
 	// busyWaits: service -> its running wait for an idle moment; busyWhat
 	// names the action for the owner's notice. Both under mu.
 	busyWaits map[string]*busyWait
@@ -398,11 +403,16 @@ func (d *Deployer) switchTo(ctx context.Context, s *services.Service, res Result
 		d.markGood(s, prev, sha)
 		d.prune(s)
 		res.Result = ResultOK
-		d.notify("服务 %s 已上线 %s", s.Name, short(sha))
+		d.notify("%s", d.liveText(ctx, s, sha))
 		return res
 	}
 	d.cooldown[s.Name] = d.Clock.Now().Add(Cooldown)
 	res.Detail = why
+	if d.migrationRan(s, sha) { // D-331: the schema moved on; code goes back only by a person
+		d.notify("服务 %s 部署 %s 失败（%s）；数据库迁移已执行，没有自动回滚，请 owner 处理", s.Name, short(sha), why)
+		res.Result = ResultFailed
+		return res
+	}
 	d.Sup.Stop(s.Name, grace)
 	if prev == "" {
 		d.notify("服务 %s 部署 %s 失败，没有可回滚的版本，服务已停止：%s", s.Name, short(sha), why)

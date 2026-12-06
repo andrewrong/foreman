@@ -40,3 +40,11 @@ func KeeperCI(ctx context.Context, socket, repo, sha string, workflows ...string
 	err := call(ctx, socket, http.MethodGet, server.KeeperCIPath+"?"+q.Encode(), nil, &r)
 	return r.State, err
 }
+
+// KeeperLive reports a good deploy of commit to foremand and returns the titles
+// of the requirements it made live (D-331).
+func KeeperLive(ctx context.Context, socket, repo, commit string, history []string) ([]string, error) {
+	var r server.KeeperLiveReply
+	err := call(ctx, socket, http.MethodPost, server.KeeperLivePath, server.KeeperLive{Repo: repo, Commit: commit, History: history}, &r)
+	return r.Titles, err
+}

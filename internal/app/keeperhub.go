@@ -46,6 +46,7 @@ func (a *App) keeperHooks(n *notifyRun, home string) *server.KeeperHooks {
 			}
 			return book.MarkSent(q.ID)
 		},
+		Live:   a.keeperLive,
 		Answer: func(_ context.Context, id string) (string, error) { return book.Answer(id) },
 		CI: func(ctx context.Context, repo, sha string, workflows []string) (string, error) {
 			owner, name, ok := strings.Cut(repo, "/")

@@ -9,6 +9,7 @@ import (
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/report/digest"
+	"github.com/andrewrong/foreman/internal/report/livetrack"
 	"github.com/andrewrong/foreman/internal/report/turns"
 	"github.com/andrewrong/foreman/internal/spec/lint"
 )
@@ -79,6 +80,10 @@ func (a *App) SetupDigest(cfg Config, n *notifyRun) (*digest.Digester, error) {
 	d.Docs = a.docsStatus
 	d.Runs = func(ctx context.Context) (string, func(context.Context) error, error) { return a.records.Section(ctx) }
 	d.Waste = turns.DigestFunc(a.Stores.Work, filepath.Join(cfg.Home, "runs-ok")) // D-166
+	if l := a.live; l != nil {                                                    // D-331: the digest names live and unlived, the runner sends the alarms
+		d.Live = l.Tracker
+		l.Runner = &livetrack.Runner{Tracker: l.Tracker, Send: n.sendText, Alarm: l.Alarm, StuckAfter: l.Stuck, Stuck: d.Stuck}
+	}
 	return d, nil
 }
 
@@ -140,6 +145,11 @@ func docsOf(ctx context.Context, t *Tracked) (*digest.DocStatus, error) {
 // logged without record content and never stops the loop.
 func (a *App) tickDigest(ctx context.Context, cfg Config) {
 	a.SyncTracked(ctx, cfg.Clock, cfg.Logf)
+	if a.live != nil && a.live.Runner != nil {
+		if err := a.live.Runner.Tick(ctx); err != nil && a.log != nil {
+			a.log.Warn("live: " + err.Error())
+		}
+	}
 	if a.Digest == nil {
 		return
 	}

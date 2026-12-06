@@ -32,3 +32,7 @@ func (o socketOwner) Answer(ctx context.Context, id string) (string, error) {
 func (o socketOwner) CI(ctx context.Context, repo, sha string, workflows []string) (string, error) {
 	return client.KeeperCI(ctx, o.socket, repo, sha, workflows...)
 }
+
+func (o socketOwner) Live(ctx context.Context, repo, commit string, history []string) ([]string, error) {
+	return client.KeeperLive(ctx, o.socket, repo, commit, history)
+}

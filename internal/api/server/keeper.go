@@ -14,6 +14,7 @@ const (
 	KeeperAskPath    = "/v1/keeper/ask"    // POST KeeperAsk
 	KeeperAnswerPath = "/v1/keeper/answer" // GET ?id=<ask id>
 	KeeperCIPath     = "/v1/keeper/ci"     // GET ?repo=<owner/name>&sha=<commit>[&workflows=a,b]
+	KeeperLivePath   = "/v1/keeper/live"   // POST KeeperLive -> KeeperLiveReply
 )
 
 // KeeperNotice is the body of a notice: plain text for the owner.
@@ -48,6 +49,22 @@ type KeeperAnswer struct {
 	Option string `json:"option"`
 }
 
+// KeeperLive is a good deploy (D-331): the commit now running and the commits
+// it contains (`git rev-list`, newest first, bounded by the keeper).
+type KeeperLive struct {
+	Repo    string   `json:"repo"`
+	Commit  string   `json:"commit"`
+	History []string `json:"history"`
+}
+
+// KeeperLiveReply names the requirements the deploy made live.
+type KeeperLiveReply struct {
+	Titles []string `json:"titles"`
+}
+
+// keeperLiveMax bounds a KeeperLive body: 2000 commit ids and some slack.
+const keeperLiveMax = 256 << 10
+
 // KeeperState is the reply to GET KeeperCIPath.
 type KeeperState struct {
 	State string `json:"state"`
@@ -64,6 +81,9 @@ type KeeperHooks struct {
 	// CI is the state of the newest run of each named workflow of the commit
 	// (none named: "test"): green, pending, failed or none.
 	CI func(ctx context.Context, repo, sha string, workflows []string) (string, error)
+	// Live records a good deploy of commit (the commits it contains in
+	// history) and answers the titles of the requirements it made live.
+	Live func(ctx context.Context, repo, commit string, history []string) ([]string, error)
 }
 
 func (s Source) mountKeeper(mux *http.ServeMux) {
@@ -109,6 +129,19 @@ func (s Source) mountKeeper(mux *http.ServeMux) {
 		}
 		opt, err := k.Answer(r.Context(), r.URL.Query().Get("id"))
 		reply(w, KeeperAnswer{Option: opt}, err)
+	})
+	mux.HandleFunc("POST "+KeeperLivePath, func(w http.ResponseWriter, r *http.Request) {
+		var l KeeperLive
+		if k.Live == nil {
+			http.Error(w, "not available", http.StatusNotImplemented)
+			return
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, keeperLiveMax)).Decode(&l); err != nil {
+			http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		titles, err := k.Live(r.Context(), l.Repo, l.Commit, l.History)
+		reply(w, KeeperLiveReply{Titles: titles}, err)
 	})
 	mux.HandleFunc("GET "+KeeperCIPath, func(w http.ResponseWriter, r *http.Request) {
 		if k.CI == nil {

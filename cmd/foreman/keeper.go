@@ -140,6 +140,7 @@ func RunKeeper(ctx context.Context, home string, stdout, stderr io.Writer) int {
 	sup := &supervise.Supervisor{Clock: clk, SecretsDir: eff.Runtime.SecretsDir, Notify: out.Send}
 	dep := &deploy.Deployer{Home: home, Clock: clk, Sup: sup, Notify: out.Send}
 	dep.Gate = dep.OwnerGate(owner)
+	dep.Live = owner.Live
 	if self := all[deploy.SelfName]; self != nil {
 		deploy.SelfHooks(dep, self)
 	}

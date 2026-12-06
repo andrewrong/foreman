@@ -242,6 +242,10 @@ type Notify struct {
 	Timezone   string `toml:"timezone"` // IANA name for the window; empty: UTC
 	// AskRemindEvery is how often an unanswered hand-off ask is sent again; 0 = never (D-265).
 	AskRemindEvery Duration `toml:"ask_remind_every"`
+	// LiveAlarmAfter: a merged requirement not live after this long is alarmed once; 0 = off (D-331).
+	LiveAlarmAfter Duration `toml:"live_alarm_after"`
+	// StuckAfter: a stuck or handed-back requirement goes to Telegram after this long unhandled; 0 = off (D-331).
+	StuckAfter Duration `toml:"stuck_after"`
 }
 
 // Role is one entry of roles.toml (CF-02).
@@ -295,6 +299,14 @@ type Project struct {
 	Draft ProjectDraft `toml:"draft"`
 	// Guardrails is [guardrails] (D-311): the project's additions to the H6 list.
 	Guardrails Guardrails `toml:"guardrails"`
+	// Live is [live] (D-331).
+	Live ProjectLive `toml:"live"`
+}
+
+// ProjectLive is [live] of a project (D-331).
+type ProjectLive struct {
+	// NoDeployPaths replaces the default paths whose change alone is complete at merge.
+	NoDeployPaths []string `toml:"no_deploy_paths"`
 }
 
 // Guardrails is [guardrails] of a project (D-311). Extra globs are appended to

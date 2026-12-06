@@ -162,6 +162,8 @@ keys:
   - { key: quiet_end,                                 file: notify.toml,  type: string,   default: "unset", source: "CF-08", note: "HH:MM，窗口可跨午夜" }
   - { key: timezone,                                  file: notify.toml,  type: string,   default: "unset", source: "CF-08", note: "免打扰窗口的 IANA 时区名；不设置按 UTC" }
   - { key: ask_remind_every,                          file: notify.toml,  type: duration, default: "1h",    source: D-265, note: "已停用（D-290）：不再重发 handed_off 询问；键仍被接受，只为不让旧 notify.toml 报错" }
+  - { key: live_alarm_after,                          file: notify.toml,  type: duration, default: "30m",  source: D-331, note: "合并后超过此时间仍未上线，发一条 Telegram 报警（同因只计数）；0 关闭" }
+  - { key: stuck_after,                               file: notify.toml,  type: duration, default: "24h",  source: D-331, note: "卡住或退回的需求先进简报，超过此时间仍无人处理才发 Telegram；0 关闭" }
   # projects/<p>.toml
   - { key: repo_path,                                 file: projects/<p>.toml, type: path,   default: "owner", source: CF-01 }
   - { key: github_repo,                               file: projects/<p>.toml, type: string, default: "owner", source: CF-01 }
@@ -190,6 +192,7 @@ keys:
   - { key: pii_mask,                                  file: projects/<p>.toml, type: string_list, default: "unset", source: CF-01 }
   - { key: l0_budget.timeout,                         file: projects/<p>.toml, type: duration, default: "120s", source: CF-12, note: "单条 L0 命令的时限，注入时钟计时，到点杀整个进程组，结果为 infra（D-195）" }
   - { key: l0_budget.gomaxprocs,                      file: projects/<p>.toml, type: int,      default: "2",    source: CF-12 }
+  - { key: live.no_deploy_paths,                      file: projects/<p>.toml, type: string_list, default: "unset", source: D-331, note: "合并即完成的路径：目录以 / 结尾（任意层级），其余按文件名通配；unset 用内置默认（docs/ doc/ test/ tests/ testdata/ *.md *_test.go *_test.py test_*.py *.test.ts *.spec.ts）；非空时整体取代默认" }
   - { key: access.r1_declared,                        file: projects/<p>.toml, type: string_list, default: "unset", source: CF-06 }
   - { key: access.r2_approved,                        file: projects/<p>.toml, type: string_list, default: "unset", source: CF-06 }
   - { key: access.local_bind,                         file: projects/<p>.toml, type: bool,   default: "false", source: D-103, note: "会话与 L0 允许绑定本机回环端口（项目测试起本地服务时需要）" }

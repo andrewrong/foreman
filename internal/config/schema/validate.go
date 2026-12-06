@@ -73,6 +73,12 @@ func validateNotify(file string, n *Notify) []error {
 	if n.AskRemindEvery.D() < 0 {
 		c.bad("ask_remind_every", "must not be negative (0 switches the reminders off)")
 	}
+	if n.LiveAlarmAfter.D() < 0 {
+		c.bad("live_alarm_after", "must not be negative (0 switches the alarm off)")
+	}
+	if n.StuckAfter.D() < 0 {
+		c.bad("stuck_after", "must not be negative (0 switches the escalation off)")
+	}
 	return c.errs
 }
 

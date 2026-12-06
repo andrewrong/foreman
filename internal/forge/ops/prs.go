@@ -27,7 +27,8 @@ type PR struct {
 	HTMLURL        string    `json:"html_url"`
 	Head           Ref       `json:"head"`
 	Base           Ref       `json:"base"`
-	CreatedAt      time.Time `json:"created_at"` // D-186
+	CreatedAt      time.Time `json:"created_at"`       // D-186
+	MergeSHA       string    `json:"merge_commit_sha"` // the merge commit of a merged PR (D-331)
 }
 
 // Ref is a PR head or base.
@@ -59,7 +60,7 @@ func toPR(p *github.PullRequest) PR {
 		Mergeable: p.Mergeable, MergeableState: p.GetMergeableState(), HTMLURL: p.GetHTMLURL(),
 		Head:      Ref{Ref: p.GetHead().GetRef(), SHA: p.GetHead().GetSHA()},
 		Base:      Ref{Ref: p.GetBase().GetRef(), SHA: p.GetBase().GetSHA()},
-		CreatedAt: p.GetCreatedAt().Time,
+		CreatedAt: p.GetCreatedAt().Time, MergeSHA: p.GetMergeCommitSHA(),
 	}
 }
 

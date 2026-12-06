@@ -43,8 +43,12 @@ type Facts struct {
 	Project  string
 	Tracking bool
 	Merged   []Item
-	Active   []Item
-	Waiting  []Wait
+	// Live and Unlived replace Merged when the digest tracks going live
+	// (D-331 5): what went live yesterday, and what is merged but not live.
+	Live, Unlived []Item
+	LiveTracked   bool
+	Active        []Item
+	Waiting       []Wait
 	// Held are the requirements waiting for a foreman fix (D-138 2): Text is
 	// the defect the session reported.
 	Held []Wait
@@ -52,6 +56,10 @@ type Facts struct {
 	// handles; listed so the owner knows (D-144).
 	DevHolds []DevHold
 	Stalled  []Item
+	// Handed are the requirements waiting on a hold of foreman, the owner or
+	// parked; Idle runs from the last thing that happened, which is when the
+	// hold was entered (D-331 6).
+	Handed []Item
 	// GitErr is set when the tracked branch could not be read.
 	GitErr                  bool
 	CostYesterday, CostWeek float64
@@ -161,7 +169,38 @@ func (d *Digester) loadFacts(ctx context.Context, now time.Time) (map[string]*Fa
 			}
 		}
 	}
+	if err == nil && d.Live != nil {
+		err = d.loadLive(ctx, get, byProject, yesterday, today)
+	}
 	return byProject, err
+}
+
+// loadLive fills the live sections of the projects that req_live tracks.
+func (d *Digester) loadLive(ctx context.Context, get func(string) *Facts, all map[string]*Facts, yesterday, today time.Time) error {
+	went, err := d.Live.LiveBetween(ctx, yesterday, today)
+	if err != nil {
+		return err
+	}
+	pending, err := d.Live.Unlive(ctx)
+	if err != nil {
+		return err
+	}
+	for _, f := range all {
+		if !f.Tracking {
+			f.LiveTracked, f.Merged = true, nil
+		}
+	}
+	for _, q := range went {
+		if f := get(q.Project); f.LiveTracked {
+			f.Live = append(f.Live, Item{ID: q.ID, Title: q.Title})
+		}
+	}
+	for _, q := range pending {
+		if f := get(q.Project); f.LiveTracked {
+			f.Unlived = append(f.Unlived, Item{ID: q.ID, Title: q.Title})
+		}
+	}
+	return nil
 }
 
 // loadTrackedDone reads the tracked_done table (D-125): requirement id to the
@@ -311,6 +350,10 @@ func (d *Digester) classify(ctx context.Context, tx *sql.Tx, f *Facts, r reqRow,
 	}
 	it.Idle = now.Sub(since)
 	f.Active = append(f.Active, it)
+	switch model.Hold(it.Hold) {
+	case model.HoldForeman, model.HoldOwner, model.HoldParked:
+		f.Handed = append(f.Handed, it)
+	}
 	if it.Idle > StallAfter && it.Hold != string(model.HoldOwner) && it.Hold != string(model.HoldParked) && it.Hold != string(model.HoldForeman) {
 		f.Stalled = append(f.Stalled, it)
 	}

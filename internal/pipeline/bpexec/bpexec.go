@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -370,6 +371,13 @@ func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev mod
 		}
 		if ev.Name == model.EventMerged { // what a prerequisite's merged state reads
 			if _, err := tx.ExecContext(ctx, `UPDATE pull_requests SET state = 'merged' WHERE req_id = ?`, id); err != nil {
+				return err
+			}
+			// D-331: the requirement is complete when its commit is live; the keeper's
+			// deploy report and the path rules (internal/report/livetrack) decide that.
+			files, _ := json.Marshal(append([]string{}, ev.Files...))
+			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO req_live (req_id, project, merged_at, merge_sha, files) VALUES (?, ?, ?, ?, ?)`,
+				id, model.ProjectOf(id), e.Clock.Now().UTC().Format(rows.TimeLayout), ev.Head, string(files)); err != nil {
 				return err
 			}
 		}
