@@ -5,6 +5,7 @@ package gate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -127,17 +128,11 @@ func (g *Gate) Fast(ctx context.Context, _ ship.GateInput) error {
 	return nil
 }
 
-// Slow runs the checks that take minutes: the quality
-// gates (size report, dead code, advisor review, the last running beside the
+// Slow runs the checks that take minutes and reports every failure at once
+// (D-330): the quality gates (size report, dead code, advisor review, the last running beside the
 // others), vet and test of the relevant packages, and the real-sandbox tests.
 func (g *Gate) Slow(ctx context.Context, in ship.GateInput) error {
-	if err := g.quality(ctx, in); err != nil {
-		return err
-	}
-	if err := g.relevant(ctx, in); err != nil {
-		return err
-	}
-	return g.srt(ctx)
+	return errors.Join(g.quality(ctx, in), g.relevant(ctx, in), g.srt(ctx))
 }
 
 func lastLines(s string, n int) string {

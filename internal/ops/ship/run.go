@@ -31,7 +31,11 @@ const (
 )
 
 // Branch is one task branch with the merge base it had before merging.
-type Branch struct{ Name, MergeBase string }
+type Branch struct {
+	Name, MergeBase string
+	NoDeadcode      bool // --no-deadcode <branch>: its new dead funcs do not block
+	NoAdvisor       bool // --no-advisor <branch>: it is not sent to the advisor
+}
 
 // GateInput is what the gates need to know about this run.
 type GateInput struct {
@@ -74,6 +78,8 @@ type Config struct {
 	CIPoll, CITimeout     time.Duration
 	VerifyTimeout         time.Duration
 	Branches, Skip        []string
+	NoDeadcode, NoAdvisor []string // per-branch gate skips (--no-deadcode, --no-advisor)
+	CleanupCmd            []string // worktree sweep run after a successful ship; empty: off
 	NoRedCheck            []string // branches exempt from the red check (--no-red-check)
 	AllowRevert           bool     // SHIP_ALLOW_REVERT: a revert is reported, not refused
 	GateTokenFile         string   // exported as FOREMAN_GATE_TOKEN_FILE for the dev push
@@ -125,7 +131,7 @@ func (s *Ship) Run(ctx context.Context) int {
 
 func (s *Ship) validate() int {
 	if len(s.Branches) == 0 && !s.OnlyDeploy {
-		s.say("usage: foreman ship [--dry-run] [--no-deploy] [--only-deploy] [--skip <gate>] [--no-red-check <branch>] <branch>...")
+		s.say("usage: foreman ship [--dry-run] [--no-deploy] [--only-deploy] [--skip <gate>] [--no-red-check <branch>] [--no-deadcode <branch>] [--no-advisor <branch>] <branch>...")
 		return ExitPrecondition
 	}
 	for _, b := range s.Branches {
@@ -134,10 +140,12 @@ func (s *Ship) validate() int {
 			return ExitPrecondition
 		}
 	}
-	for _, b := range s.NoRedCheck {
-		if !slices.Contains(s.Branches, b) {
-			s.say("--no-red-check %q is not one of the branches being shipped", b)
-			return ExitPrecondition
+	for flag, names := range map[string][]string{"--no-red-check": s.NoRedCheck, "--no-deadcode": s.NoDeadcode, "--no-advisor": s.NoAdvisor} {
+		for _, b := range names {
+			if !slices.Contains(s.Branches, b) {
+				s.say("%s %q is not one of the branches being shipped", flag, b)
+				return ExitPrecondition
+			}
 		}
 	}
 	for _, g := range s.Skip {
@@ -229,7 +237,10 @@ func (s *Ship) preflight(ctx context.Context, rec *Record) (GateInput, int) {
 			s.say("unknown branch %s", b)
 			return GateInput{}, ExitPrecondition
 		}
-		in.Branches = append(in.Branches, Branch{Name: b, MergeBase: strings.TrimSpace(mb)})
+		in.Branches = append(in.Branches, Branch{
+			Name: b, MergeBase: strings.TrimSpace(mb),
+			NoDeadcode: slices.Contains(s.NoDeadcode, b), NoAdvisor: slices.Contains(s.NoAdvisor, b),
+		})
 	}
 	for _, g := range s.Skip {
 		in.Skip[g] = true
@@ -238,30 +249,31 @@ func (s *Ship) preflight(ctx context.Context, rec *Record) (GateInput, int) {
 }
 
 // awaitVerdicts waits for CI while the slow gate runs beside it. A bad CI
-// verdict cancels the slow gate.
+// verdict does not cancel the slow gate: both verdicts are collected and every
+// failure is reported at once (D-330). CI failure outranks a gate failure.
 func (s *Ship) awaitVerdicts(ctx context.Context, rec *Record, in GateInput, tested string, pushedAt time.Time) int {
-	slowCtx, cancelSlow := context.WithCancel(ctx)
-	defer cancelSlow()
 	var wg sync.WaitGroup
 	var ciErr, slowErr error
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
 		ciErr = s.waitCI(ctx, tested, pushedAt, rec)
-		if ciErr != nil {
-			cancelSlow()
+		if ciErr != nil && ctx.Err() == nil {
+			s.say("CI failed: %v; waiting for the slow gate to finish", ciErr)
 		}
 	}()
 	go func() {
 		defer wg.Done()
-		slowErr = s.Gates.Slow(slowCtx, in)
+		slowErr = s.Gates.Slow(ctx, in)
 	}()
 	wg.Wait()
 	if c, ok := interrupted(ctx, false); ok {
 		return c
 	}
 	if ciErr != nil {
-		s.say("CI failed: %v", ciErr)
+		if slowErr != nil {
+			s.say("slow gate also failed: %v", slowErr)
+		}
 		return ExitCI
 	}
 	if slowErr != nil {

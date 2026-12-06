@@ -59,6 +59,7 @@ func (s *Ship) waitCI(ctx context.Context, tested string, pushedAt time.Time, re
 		if run, ok := pick(runs, tested, pushedAt); ok && err == nil && run.Status == "completed" && run.Attempt > prevAttempt {
 			switch run.Conclusion {
 			case "success":
+				s.ciDuration(run)
 				if reran {
 					rec.Flaky = append(rec.Flaky, fmt.Sprintf("%s #%d", run.Name, run.Number))
 					s.say("WARNING: CI passed only after a rerun (flaky): %s #%d", run.Name, run.Number)
@@ -66,6 +67,7 @@ func (s *Ship) waitCI(ctx context.Context, tested string, pushedAt time.Time, re
 				return nil
 			default:
 				if reran {
+					s.ciDuration(run)
 					return s.ciFailure(ctx, run)
 				}
 				s.say("CI run %d %s; rerunning once", run.ID, run.Conclusion)
@@ -84,6 +86,15 @@ func (s *Ship) waitCI(ctx context.Context, tested string, pushedAt time.Time, re
 		case <-s.Clock.After(s.CIPoll):
 		}
 	}
+}
+
+// ciDuration prints how long the deciding CI run took, when the forge said.
+func (s *Ship) ciDuration(run Run) {
+	if run.Started.IsZero() || run.Updated.Before(run.Started) {
+		return
+	}
+	d := run.Updated.Sub(run.Started).Round(time.Second)
+	s.say("CI 用时 %dm%ds", int(d.Minutes()), int(d.Seconds())%60)
 }
 
 func (s *Ship) ciFailure(ctx context.Context, run Run) error {

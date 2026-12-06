@@ -59,6 +59,7 @@ var keyTable = []keyRow{
 	{"ship.advisor_model", "runtime.toml", "string", "opus", "D-267", ""},
 	{"ship.advisor_timeout", "runtime.toml", "duration", "5m", "D-267", ""},
 	{"ship.github_api", "runtime.toml", "string", "unset", "D-267", ""},
+	{"ship.cleanup_command", "runtime.toml", "string", "unset", "D-330", ""},
 	{"role.intake.model", "roles.toml", "string", "sonnet", "skills.yaml, D-065", ""},
 	{"role.coder.model", "roles.toml", "string", "sonnet", "skills.yaml, D-040", ""},
 	{"role.coder.advisor", "roles.toml", "bool", "true", "skills.yaml, D-044", ""},

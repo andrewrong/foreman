@@ -138,6 +138,7 @@ keys:
   - { key: ship.advisor_model,                        file: runtime.toml, type: string,      default: "opus",     source: D-267, note: "diff 评审门使用的模型" }
   - { key: ship.advisor_timeout,                      file: runtime.toml, type: duration,    default: "5m",       source: D-267, note: "一次 diff 评审的上限；超时只告警" }
   - { key: ship.github_api,                           file: runtime.toml, type: string,      default: "unset", source: D-267, note: "GitHub API 基址；不设置时用 forge 的默认地址；只有测试会改它" }
+  - { key: ship.cleanup_command,                      file: runtime.toml, type: string,      default: "unset", source: D-330, note: "部署成功后在仓库里运行的 worktree 清扫命令（空格分隔，只显示以 removed 开头的行）；不设置则不清扫" }
   # roles.toml（role.<name>.<键>；未列出的 角色×键 组合取 unset）
   - { key: role.intake.model,                         file: roles.toml,   type: string,   default: "sonnet", source: "skills.yaml, D-065" }
   - { key: role.coder.model,                          file: roles.toml,   type: string,   default: "sonnet", source: "skills.yaml, D-040" }

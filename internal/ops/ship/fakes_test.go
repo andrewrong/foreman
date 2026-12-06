@@ -21,6 +21,12 @@ type fakeGates struct {
 	onFast           func()
 	red              map[string]error // per-branch red-check verdicts
 	redCalls         []string
+	// slowWait makes Slow run for that long on clk (or until cancelled) and
+	// record in slowCtxErr whether it was cancelled.
+	slowWait   time.Duration
+	clk        clock.Clock
+	slowCtxErr error
+	slowDone   bool
 }
 
 func (f *fakeGates) Red(_ context.Context, b Branch) error {
@@ -53,6 +59,15 @@ func (f *fakeGates) Slow(ctx context.Context, in GateInput) error {
 		case <-f.slowRelease:
 		case <-ctx.Done():
 		}
+	}
+	if f.slowWait > 0 {
+		select {
+		case <-f.clk.After(f.slowWait):
+		case <-ctx.Done():
+		}
+		f.mu.Lock()
+		f.slowCtxErr, f.slowDone = ctx.Err(), true
+		f.mu.Unlock()
 	}
 	return f.slowErr
 }

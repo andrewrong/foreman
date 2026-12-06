@@ -76,6 +76,7 @@ func (s *Ship) dropWorktrees(ctx context.Context) {
 		s.say("branch deleted (%s)", b)
 	}
 	_, _ = s.Git.Run(ctx, "worktree", "prune")
+	s.sweep(ctx)
 	if left := s.otherWorktrees(ctx); len(left) > 0 {
 		s.say("worktrees left:\n  %s", strings.Join(left, "\n  "))
 	}

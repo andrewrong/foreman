@@ -38,7 +38,7 @@ func (g CI) Runs(ctx context.Context, branch string) ([]Run, error) {
 		}
 		out = append(out, Run{
 			ID: r.GetID(), Name: r.GetName(), Event: r.GetEvent(), Status: r.GetStatus(), Conclusion: r.GetConclusion(),
-			Number: r.GetRunNumber(), Attempt: r.GetRunAttempt(), Created: r.GetCreatedAt().Time, SHA: r.GetHeadSHA(),
+			Number: r.GetRunNumber(), Attempt: r.GetRunAttempt(), Created: r.GetCreatedAt().Time, Started: r.GetRunStartedAt().Time, Updated: r.GetUpdatedAt().Time, SHA: r.GetHeadSHA(),
 		})
 	}
 	return out, nil
@@ -108,5 +108,6 @@ type Run struct {
 	Status, Conclusion string
 	Number, Attempt    int
 	Created            time.Time
+	Started, Updated   time.Time // run start and last update; zero when the forge gave none
 	SHA                string
 }
