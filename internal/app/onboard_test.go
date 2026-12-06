@@ -34,6 +34,8 @@ type workflowHub struct {
 
 	protStatus int // when set, the answer to the branch protection read
 	protBody   string
+	repoStatus int // when set, the answer to the repository read
+	repoBody   string
 }
 
 func newWorkflowHub(t *testing.T) *workflowHub {
@@ -51,6 +53,9 @@ func newWorkflowHub(t *testing.T) *workflowHub {
 		case h.protStatus != 0 && strings.HasSuffix(r.URL.Path, "/protection"):
 			w.WriteHeader(h.protStatus)
 			_, _ = io.WriteString(w, h.protBody)
+		case h.repoStatus != 0 && r.URL.Path == "/repos/acme/widgets":
+			w.WriteHeader(h.repoStatus)
+			_, _ = io.WriteString(w, h.repoBody)
 		case isContents && rest == "" && len(h.files) > 0:
 			var list []string
 			for name := range h.files {
@@ -248,23 +253,31 @@ func TestOnboardingReadsWorkflowsOnTrackedBranch(t *testing.T) {
 	}
 }
 
-// test:admission-branch-protection-plan-unavailable-reaches-status (D-327):
-// GitHub's 403 for a private repository on a plan without branch protection,
-// read through the real forge client, makes `foreman onboard` and `foreman
-// status` say "not applicable" instead of asking the owner for a permission;
-// a refused credential keeps the owner action.
+// test:admission-branch-protection-plan-unavailable-reaches-status (D-327,
+// D-328): a private repository whose branch protection cannot be read (the plan
+// 403, or the permission 403 a fine-grained token gets before the plan is even
+// checked) makes `foreman onboard` and `foreman status` say "not applicable"
+// instead of asking the owner for a permission; a public repository, or one
+// whose visibility cannot be read, keeps the owner action.
 func TestAdmissionBranchProtectionPlanUnavailableReachesStatus(t *testing.T) {
 	const na = "私有仓库在当前 GitHub 套餐下没有分支保护，由 foreman 合并前核对 CI 代替"
+	const planBody = `{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature."}`
+	const permBody = `{"message":"Resource not accessible by personal access token"}`
 	for _, c := range []struct {
 		name, body string
+		repoStatus int
+		repoBody   string
 		wantNA     bool
 	}{
-		{"plan", `{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature."}`, true},
-		{"permission", `{"message":"Resource not accessible by personal access token"}`, false},
+		{"private-plan", planBody, 200, `{"id":1,"private":true}`, true},
+		{"private-permission", permBody, 200, `{"id":1,"private":true}`, true},
+		{"public-permission", permBody, 200, `{"id":1,"private":false}`, false},
+		{"unknown-permission", permBody, 403, permBody, false},
 	} {
 		hub := newWorkflowHub(t)
 		hub.set("secrets.yml", scanWorkflow)
 		hub.protStatus, hub.protBody = http.StatusForbidden, c.body
+		hub.repoStatus, hub.repoBody = c.repoStatus, c.repoBody
 		profiles, err := schema.LoadEmbedded() // the admission items S3 and S6 run once a language profile is loaded
 		if err != nil {
 			t.Fatal(err)

@@ -36,7 +36,7 @@ tests:
 - {"name":"test:accepted-draft-leaves-no-pending-row","covers":["D-234"]}
 - {"name":"test:add-dependency-in-srt","covers":["D-178"]}
 - {"name":"test:admission-branch-protection-not-applicable","covers":["D-327"]}
-- {"name":"test:admission-branch-protection-plan-unavailable-reaches-status","covers":["D-327"]}
+- {"name":"test:admission-branch-protection-plan-unavailable-reaches-status","covers":["D-327","D-328"]}
 - {"name":"test:admission-onboarded-grace-deadline-from-first-check","covers":["D-323"]}
 - {"name":"test:admission-rectification-requirement-capped","covers":["D-324"]}
 - {"name":"test:admission-s1-offline-build-gate","covers":["D-323"]}
@@ -176,7 +176,7 @@ tests:
 - {"name":"test:blueprint-waits-for-predecessor","covers":["D-231"]}
 - {"name":"test:blueprint-waiver-reaches-the-machine","covers":["D-230"]}
 - {"name":"test:blueprint-waiver-without-reason-rejected","covers":["D-223"]}
-- {"name":"test:branch-protection-plan-unavailable-is-not-applicable","covers":["D-327"]}
+- {"name":"test:branch-protection-plan-unavailable-is-not-applicable","covers":["D-327","D-328"]}
 - {"name":"test:budget-fallback-default","covers":["protocol-run:PP-5"]}
 - {"name":"test:cancel-closes-open-hold-ask","covers":["D-281"]}
 - {"name":"test:check-base-conflict-uses-base-ref","covers":["D-154"]}
@@ -565,6 +565,7 @@ tests:
 - {"name":"test:repair-cap-one-per-failure","covers":["D-321"]}
 - {"name":"test:repair-handoff-note-sections","covers":["D-301"]}
 - {"name":"test:repair-round-fresh-session","covers":["D-301"]}
+- {"name":"test:repo-visibility-read","covers":["D-328"]}
 - {"name":"test:req-after-command-and-status-text","covers":["D-188"]}
 - {"name":"test:req-after-concurrent-add-and-remove-keep-both","covers":["D-188"]}
 - {"name":"test:req-after-concurrent-add-keeps-graph-acyclic","covers":["D-188"]}

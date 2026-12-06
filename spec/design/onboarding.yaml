@@ -82,7 +82,7 @@ standard:
       name: CI 与 [[ci]] 对应、必需检查
       level: required
       check: "默认分支 .github/workflows 里每个 job 在 [[ci]] 里有对应行并有 l0、same_as 或带原因的 waive（OB-19 原样）；仓库有在 PR 上触发的 CI（OB-14）；默认分支保护已读取并设置了必需状态检查（OB-3：required_status_checks 非空）"
-      verdict: "[[ci]] 有缺口、没有 PR 触发的 CI、必需检查集合为空均为 fail；分支保护读不到（protection: unavailable，token 无权读）时必需检查一项一律为 warn，绝不为 fail，并通知 owner（D-045 不变，owner 2026-12-06 Q5）；私有仓库在 GitHub 当前套餐下没有分支保护（403 “Upgrade to GitHub Pro”，D-327）时该项不适用：不警告、不通知、无 owner 动作，由 foreman 合并前核对 CI 代替；workflow 读取或解析失败为 warn"
+      verdict: "[[ci]] 有缺口、没有 PR 触发的 CI、必需检查集合为空均为 fail；分支保护读不到（protection: unavailable，token 无权读）时必需检查一项一律为 warn，绝不为 fail，并通知 owner（D-045 不变，owner 2026-12-06 Q5）；私有仓库的分支保护读不到（套餐 403 “Upgrade to GitHub Pro”，D-327；或 token 权限 403 而 GET /repos/{o}/{r} 显示 private，D-328）时该项不适用：不警告、不通知、无 owner 动作，由 foreman 合并前核对 CI 代替；workflow 读取或解析失败为 warn"
       fix_hint: "OB-19 的可粘贴 [[ci]] 候选（D-192）；必需检查缺失时列出建议的 job 名；来自 workflow 文件，不自动试跑"
       surfaces: "foreman onboard、项目体检、foreman config check（[[ci]] 与 workflow 的对应只读本地与镜像文件）"
       actor: "owner 补 [[ci]] 与仓库设置；workflow 缺 job 或缺 PR 触发：开发会话"
@@ -106,7 +106,7 @@ standard:
       name: 项目规则与凭据
       level: warn
       check: "仓库根有 AGENTS.md 或 CLAUDE.md；分支规则已知（默认分支与保护状态，OB-3 的读取结果）；GitHub token 读、推非默认分支、开 PR 探测通过（OB-2）；会话 git 身份为 noreply（OB-11）"
-      verdict: "缺任何一项为 warn，不阻断（分支规则在套餐没有分支保护时不适用，不算缺，D-327）；OB-2 与 OB-11 原有的阻断语义不变；凭据只做 token 探测，不新增配置键（owner 2026-12-06 Q4）"
+      verdict: "缺任何一项为 warn，不阻断（私有仓库的分支规则读不到时不适用，不算缺，D-327、D-328）；OB-2 与 OB-11 原有的阻断语义不变；凭据只做 token 探测，不新增配置键（owner 2026-12-06 Q4）"
       fix_hint: "缺哪一项的固定提示"
       surfaces: "foreman onboard、foreman config check"
       actor: "owner（凭据与配置）；AGENTS.md：开发会话"
