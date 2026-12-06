@@ -82,6 +82,12 @@ type proc struct {
 	// between; healthRestarts are the times of restarts caused by it.
 	failingSince   time.Time
 	healthRestarts []time.Time
+	// started is when the process was launched; startFailed is set while the
+	// last attempt to launch it failed; badSince is when the outage the keeper
+	// publishes (state.json, D-326) began.
+	started     time.Time
+	startFailed bool
+	badSince    time.Time
 }
 
 // Supervisor runs services as children, each in its own process group.
@@ -193,10 +199,10 @@ func (s *Supervisor) Start(spec Spec, fresh bool) error {
 	}
 	start, _, _ := ProcInfo(cmd.Process.Pid)
 	pf := PidFile{Pid: cmd.Process.Pid, StartTime: start}
-	p := &proc{spec: spec, pid: pf, cmd: cmd, done: make(chan struct{}), fresh: fresh}
+	p := &proc{spec: spec, pid: pf, cmd: cmd, done: make(chan struct{}), fresh: fresh, started: s.Clock.Now()}
 	s.mu.Lock()
 	if old := s.procs[spec.Name]; old != nil {
-		p.bo = old.bo
+		p.bo, p.badSince = old.bo, old.badSince
 	}
 	if s.procs == nil {
 		s.procs = map[string]*proc{}
@@ -263,28 +269,36 @@ func (s *Supervisor) Reconcile(ctx context.Context, specs []Spec) {
 		s.mu.Lock()
 		p := s.get(spec.Name)
 		s.mu.Unlock()
-		if p.alive() {
-			s.watchHealth(ctx, p, spec, now)
-			continue
-		}
-		if spec.OwnerStopped() {
-			continue
-		}
-		if _, err := os.Stat(spec.Current()); err != nil { // not deployed yet
-			continue
-		}
-		if p.pid.Pid != 0 && !p.counted {
-			s.noteExit(p, spec, now)
-		}
-		if !p.bo.Ready(now) {
-			continue
-		}
-		if spec.Health != "" && Healthy(ctx, spec.Health) {
-			continue
-		}
-		if err := s.Start(spec, false); err != nil {
-			s.notify(fmt.Sprintf("服务 %s 启动失败：%v", spec.Name, err))
-		}
+		s.reconcileOne(ctx, p, spec, now)
+		s.publish(spec, now)
+	}
+}
+
+func (s *Supervisor) reconcileOne(ctx context.Context, p *proc, spec Spec, now time.Time) {
+	if p.alive() {
+		s.watchHealth(ctx, p, spec, now)
+		return
+	}
+	if spec.OwnerStopped() {
+		return
+	}
+	if _, err := os.Stat(spec.Current()); err != nil { // not deployed yet
+		return
+	}
+	if p.pid.Pid != 0 && !p.counted {
+		s.noteExit(p, spec, now)
+	}
+	if !p.bo.Ready(now) {
+		return
+	}
+	if spec.Health != "" && Healthy(ctx, spec.Health) {
+		return
+	}
+	if err := s.Start(spec, false); err != nil {
+		s.mu.Lock()
+		p.startFailed = true
+		s.mu.Unlock()
+		s.notify(fmt.Sprintf("服务 %s 启动失败：%v", spec.Name, err))
 	}
 }
 
@@ -313,7 +327,7 @@ func (s *Supervisor) NextRestart(name string) time.Time {
 // watchHealth restarts a live service whose health URL has been failing for
 // spec.RestartUnhealthy, at most MaxHealthRestarts per hour.
 func (s *Supervisor) watchHealth(ctx context.Context, p *proc, spec Spec, now time.Time) {
-	if spec.Health == "" || spec.RestartUnhealthy <= 0 {
+	if spec.Health == "" {
 		return
 	}
 	if Healthy(ctx, spec.Health) {
@@ -322,6 +336,9 @@ func (s *Supervisor) watchHealth(ctx context.Context, p *proc, spec Spec, now ti
 	}
 	if p.failingSince.IsZero() {
 		p.failingSince = now
+	}
+	if spec.RestartUnhealthy <= 0 {
+		return
 	}
 	if now.Sub(p.failingSince) < spec.RestartUnhealthy {
 		return

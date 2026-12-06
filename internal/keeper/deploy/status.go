@@ -26,10 +26,12 @@ func StatusText(home string, m map[string]*services.Service) string {
 		if cur == "" {
 			cur = "未部署"
 		}
-		state := "已停止"
+		state, sick := "已停止", unavailable(s)
 		switch pf, ok, _ := supervise.ReadPid(s.Dir); {
 		case Spec(s).OwnerStopped():
 			state = "已停止（owner）"
+		case sick != "":
+			state = sick
 		case ok && pf.Alive():
 			state = "运行中"
 		}
@@ -53,4 +55,24 @@ func StatusText(home string, m map[string]*services.Service) string {
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// unavailable is the status text of a service the keeper published as sick
+// (D-326), "" when it did not: running or not, it does not do its job.
+func unavailable(s *services.Service) string {
+	st, ok := supervise.ReadState(s.Dir)
+	if !ok {
+		return ""
+	}
+	since := st.Since.Local().Format("01-02 15:04")
+	switch st.Reason {
+	case supervise.ReasonHealth:
+		return fmt.Sprintf("不可用：健康检查失败（自 %s）", since)
+	case supervise.ReasonStart:
+		if !st.Next.IsZero() {
+			return fmt.Sprintf("不可用：启动失败，下次重启 %s（自 %s）", st.Next.Local().Format("15:04"), since)
+		}
+		return fmt.Sprintf("不可用：启动失败（自 %s）", since)
+	}
+	return ""
 }
