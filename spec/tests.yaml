@@ -452,6 +452,7 @@ tests:
 - {"name":"test:live-no-deploy-paths-configurable","covers":["D-331"]}
 - {"name":"test:live-overdue-alarm-once-then-recovered","covers":["D-331"]}
 - {"name":"test:live-stuck-escalates-after-24h","covers":["D-331"]}
+- {"name":"test:live-stuck-handoff-source","covers":["D-331"]}
 - {"name":"test:live-unaffected-service-never-alarms","covers":["D-331"]}
 - {"name":"test:live-unlive-lists-pending","covers":["D-331"]}
 - {"name":"test:local-bind-per-project","covers":["D-103"]}

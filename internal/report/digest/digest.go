@@ -222,9 +222,10 @@ func (d *Digester) firstSeen(ctx context.Context, id string, now time.Time) (tim
 	return now, d.setMeta(ctx, metaSeenPre+id, now.UTC().Format(time.RFC3339))
 }
 
-// Stuck lists the requirements the digest marks as stalled, with the time of
-// their last event; the live Runner escalates them after notify.stuck_after
-// (D-331 6).
+// Stuck lists the requirements handed off or waiting (hold=foreman, owner or
+// parked, or an open H5/H7 ask) with the time they entered that state; the live
+// Runner escalates them after notify.stuck_after (D-331 6). A resumed
+// requirement is in no list, and a new hand-off has a new time.
 func (d *Digester) Stuck(ctx context.Context) ([]livetrack.Stuck, error) {
 	now := d.Clock.Now()
 	facts, err := d.loadFacts(ctx, now)
@@ -232,9 +233,17 @@ func (d *Digester) Stuck(ctx context.Context) ([]livetrack.Stuck, error) {
 		return nil, err
 	}
 	var out []livetrack.Stuck
+	seen := map[string]bool{}
 	for _, p := range sortedProjects(facts) {
-		for _, it := range facts[p].Stalled {
+		for _, it := range facts[p].Handed {
+			seen[it.ID] = true
 			out = append(out, livetrack.Stuck{ID: it.ID, Title: it.Title, Since: now.Add(-it.Idle)})
+		}
+		for _, h := range facts[p].DevHolds {
+			if !seen[h.ReqID] {
+				seen[h.ReqID] = true
+				out = append(out, livetrack.Stuck{ID: h.ReqID, Title: d.titleOf(ctx, h.ReqID), Since: h.Since})
+			}
 		}
 	}
 	return out, nil

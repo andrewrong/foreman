@@ -56,6 +56,10 @@ type Facts struct {
 	// handles; listed so the owner knows (D-144).
 	DevHolds []DevHold
 	Stalled  []Item
+	// Handed are the requirements waiting on a hold of foreman, the owner or
+	// parked; Idle runs from the last thing that happened, which is when the
+	// hold was entered (D-331 6).
+	Handed []Item
 	// GitErr is set when the tracked branch could not be read.
 	GitErr                  bool
 	CostYesterday, CostWeek float64
@@ -346,6 +350,10 @@ func (d *Digester) classify(ctx context.Context, tx *sql.Tx, f *Facts, r reqRow,
 	}
 	it.Idle = now.Sub(since)
 	f.Active = append(f.Active, it)
+	switch model.Hold(it.Hold) {
+	case model.HoldForeman, model.HoldOwner, model.HoldParked:
+		f.Handed = append(f.Handed, it)
+	}
 	if it.Idle > StallAfter && it.Hold != string(model.HoldOwner) && it.Hold != string(model.HoldParked) && it.Hold != string(model.HoldForeman) {
 		f.Stalled = append(f.Stalled, it)
 	}

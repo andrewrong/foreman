@@ -24,7 +24,7 @@ type Runner struct {
 	Send func(ctx context.Context, text string) error
 	// Alarm is notify.live_alarm_after, StuckAfter is notify.stuck_after.
 	Alarm, StuckAfter time.Duration
-	// Stuck lists the stuck requirements (the digest's stalled list); nil means none.
+	// Stuck lists the requirements handed off or waiting, with when they entered that state; nil means none.
 	Stuck func(ctx context.Context) ([]Stuck, error)
 }
 
