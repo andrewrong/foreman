@@ -107,6 +107,49 @@ func TestAdmissionS3RequiredChecksUnreadableWarns(t *testing.T) {
 	}
 }
 
+// test:admission-branch-protection-not-applicable (D-327): a repository whose
+// plan has no branch protection (ErrProtectionNA) is reported as not
+// applicable in S3 and S6 with the fixed Chinese text, lists no owner action,
+// notifies nobody and does not make S3 or S6 unmet; a refused credential keeps
+// its owner action.
+func TestAdmissionBranchProtectionNotApplicable(t *testing.T) {
+	o := admissionDB(t, clock.NewFake(time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC)))
+	var told []string
+	na := bTarget(t, cleanFiles(), "na")
+	na.Protection = func(context.Context) (bool, []string, error) { return false, nil, ErrProtectionNA }
+	na.NotifyOwner = func(_ context.Context, text string) { told = append(told, text) }
+	res := check(t, o, na)
+	const text = "私有仓库在当前 GitHub 套餐下没有分支保护，由 foreman 合并前核对 CI 代替"
+	for _, id := range []string{"S3", "S6"} {
+		r := res[id]
+		if r.Status != ObPass || !strings.Contains(r.Detail, "不适用") || !strings.Contains(r.Detail, text) {
+			t.Errorf("%s = %s %q, want pass naming 不适用 and %q", id, r.Status, r.Detail, text)
+		}
+		if strings.Contains(r.Detail, "未知") || strings.Contains(r.Detail, "读不到") {
+			t.Errorf("%s still reports the protection as unknown: %q", id, r.Detail)
+		}
+	}
+	if !o.Served("na") || len(told) != 0 {
+		t.Errorf("served %v, owner told %q, want served and silent", o.Served("na"), told)
+	}
+	for _, l := range o.Lines() {
+		if strings.Contains(l, "S3") || strings.Contains(l, "S6") || strings.Contains(l, "分支保护") || strings.Contains(l, "分支规则") {
+			t.Errorf("status line for a not-applicable item: %s", l)
+		}
+	}
+	report := o.Report("na")
+	if !strings.Contains(report, text) || strings.Contains(report, "给 token 读分支保护的权限") || strings.Contains(report, "开启分支保护") {
+		t.Errorf("report lacks the not-applicable text or lists an owner action:\n%s", report)
+	}
+
+	denied := bTarget(t, cleanFiles(), "denied")
+	denied.Protection = func(context.Context) (bool, []string, error) { return false, nil, nil }
+	res = check(t, o, denied)
+	if res["S3"].Status != ObWarn || res["S6"].Status != ObWarn {
+		t.Errorf("unreadable protection: S3 %s S6 %s, want warn as before", res["S3"].Status, res["S6"].Status)
+	}
+}
+
 // test:admission-s5-s6-warn-only-owner-items (D-323 S5, S6, auto_requirement
 // owner items): S5 (a service without name or log_path) and S6 (no AGENTS.md
 // or CLAUDE.md, failed token probe, non-noreply session identity, unknown

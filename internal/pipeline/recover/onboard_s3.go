@@ -9,6 +9,7 @@ package recover
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -17,6 +18,15 @@ import (
 
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
+
+// ErrProtectionNA is what ObTarget.Protection returns when the repository's
+// GitHub plan has no branch protection at all (a private repository on a Free
+// account). The item is then not applicable: no warning, no owner action,
+// since foreman is the only merger and checks PR CI before merging (D-327).
+var ErrProtectionNA = errors.New("branch protection is not available on the repository's plan")
+
+// protectionNAText is the status text of a not-applicable branch protection.
+const protectionNAText = "分支保护不适用：私有仓库在当前 GitHub 套餐下没有分支保护，由 foreman 合并前核对 CI 代替"
 
 // cached makes the target read its workflows, CI gaps and branch protection
 // at most once per check: OB-7, OB-19, S3 and S6 share them.
@@ -109,6 +119,7 @@ func s3Result(ctx context.Context, t ObTarget) (ObResult, bool) {
 	}
 	r := ObResult{ID: "S3", Status: ObPass, Actor: "owner（[[ci]]、分支保护）；开发会话（workflow）"}
 	var fails, warns []string
+	var notes string
 	if t.CIGaps != nil {
 		detail, gaps, err := t.CIGaps(ctx)
 		switch {
@@ -131,6 +142,8 @@ func s3Result(ctx context.Context, t ObTarget) (ObResult, bool) {
 	if t.Protection != nil {
 		known, contexts, err := t.Protection(ctx)
 		switch {
+		case errors.Is(err, ErrProtectionNA):
+			notes = "；" + protectionNAText
 		case err != nil:
 			warns = append(warns, "读取分支保护失败（只警告）："+trunc(err.Error(), 200))
 			r.Findings = append(r.Findings, protectionUnreadable("读取失败："+trunc(err.Error(), 120)))
@@ -149,9 +162,12 @@ func s3Result(ctx context.Context, t ObTarget) (ObResult, bool) {
 		r.Status = ObWarn
 	default:
 		r.Detail = "CI 可作为合并闸门：覆盖无缺口、有 PR 触发、有必需状态检查"
+		if notes != "" {
+			r.Detail = "CI 可作为合并闸门：覆盖无缺口、有 PR 触发" + notes
+		}
 		return r, true
 	}
-	r.Detail = "CI 闸门不满足：" + strings.Join(append(fails, warns...), "；")
+	r.Detail = "CI 闸门不满足：" + strings.Join(append(fails, warns...), "；") + notes
 	return r, true
 }
 
@@ -210,13 +226,18 @@ func s6Result(ctx context.Context, t ObTarget, f LangFacts) ObResult {
 	if t.SessionEmail != "" && !strings.Contains(t.SessionEmail, "noreply") {
 		add("会话 git 身份不是 noreply 地址", "把会话的 git 邮箱换成 GitHub noreply 地址", "git identity", true)
 	}
+	protNA := false
 	if t.Protection != nil {
-		if known, _, err := t.Protection(ctx); err != nil || !known {
+		known, _, err := t.Protection(ctx)
+		if protNA = errors.Is(err, ErrProtectionNA); !protNA && (err != nil || !known) {
 			add("默认分支的分支规则未知（读不到分支保护）", "给 token 读分支保护的权限", "repository settings", true)
 		}
 	}
 	if len(bad) == 0 {
 		r.Detail = "会话规则、凭据与身份：AGENTS.md 或 CLAUDE.md 在，token 可读，身份为 noreply，分支规则已知"
+		if protNA {
+			r.Detail = "会话规则、凭据与身份：AGENTS.md 或 CLAUDE.md 在，token 可读，身份为 noreply；" + protectionNAText
+		}
 		return r
 	}
 	r.Status = ObWarn

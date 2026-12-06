@@ -35,6 +35,8 @@ tests:
 - {"name":"test:acceptance-selected-tests-parse","covers":["D-302"]}
 - {"name":"test:accepted-draft-leaves-no-pending-row","covers":["D-234"]}
 - {"name":"test:add-dependency-in-srt","covers":["D-178"]}
+- {"name":"test:admission-branch-protection-not-applicable","covers":["D-327"]}
+- {"name":"test:admission-branch-protection-plan-unavailable-reaches-status","covers":["D-327"]}
 - {"name":"test:admission-onboarded-grace-deadline-from-first-check","covers":["D-323"]}
 - {"name":"test:admission-rectification-requirement-capped","covers":["D-324"]}
 - {"name":"test:admission-s1-offline-build-gate","covers":["D-323"]}
@@ -174,6 +176,7 @@ tests:
 - {"name":"test:blueprint-waits-for-predecessor","covers":["D-231"]}
 - {"name":"test:blueprint-waiver-reaches-the-machine","covers":["D-230"]}
 - {"name":"test:blueprint-waiver-without-reason-rejected","covers":["D-223"]}
+- {"name":"test:branch-protection-plan-unavailable-is-not-applicable","covers":["D-327"]}
 - {"name":"test:budget-fallback-default","covers":["protocol-run:PP-5"]}
 - {"name":"test:cancel-closes-open-hold-ask","covers":["D-281"]}
 - {"name":"test:check-base-conflict-uses-base-ref","covers":["D-154"]}
@@ -295,7 +298,7 @@ tests:
 - {"name":"test:forge-checks-jobs-fallback","covers":["D-317"]}
 - {"name":"test:forge-ci-conclusion-classes","covers":["D-196"]}
 - {"name":"test:forge-conditional-get","covers":["forge:FG-3"]}
-- {"name":"test:forge-error-mapping","covers":["D-075","forge:FG-5"]}
+- {"name":"test:forge-error-mapping","covers":["D-075","D-327","forge:FG-5"]}
 - {"name":"test:forge-graphql-cost","covers":["forge:FG-8"]}
 - {"name":"test:forge-list-pagination","covers":["D-196"]}
 - {"name":"test:forge-live-smoke","covers":["D-075"]}

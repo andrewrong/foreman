@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -30,6 +31,9 @@ type workflowHub struct {
 	files map[string]string
 	refs  []string // the ref query of every workflows read
 	srv   *httptest.Server
+
+	protStatus int // when set, the answer to the branch protection read
+	protBody   string
 }
 
 func newWorkflowHub(t *testing.T) *workflowHub {
@@ -44,6 +48,9 @@ func newWorkflowHub(t *testing.T) *workflowHub {
 			h.refs = append(h.refs, r.URL.Query().Get("ref"))
 		}
 		switch {
+		case h.protStatus != 0 && strings.HasSuffix(r.URL.Path, "/protection"):
+			w.WriteHeader(h.protStatus)
+			_, _ = io.WriteString(w, h.protBody)
 		case isContents && rest == "" && len(h.files) > 0:
 			var list []string
 			for name := range h.files {
@@ -237,6 +244,51 @@ func TestOnboardingReadsWorkflowsOnTrackedBranch(t *testing.T) {
 		}
 		if len(hub.refs) == 0 || hub.refs[0] != c.want {
 			t.Errorf("tracked %q: read at ref %v, want %q", c.tracked, hub.refs, c.want)
+		}
+	}
+}
+
+// test:admission-branch-protection-plan-unavailable-reaches-status (D-327):
+// GitHub's 403 for a private repository on a plan without branch protection,
+// read through the real forge client, makes `foreman onboard` and `foreman
+// status` say "not applicable" instead of asking the owner for a permission;
+// a refused credential keeps the owner action.
+func TestAdmissionBranchProtectionPlanUnavailableReachesStatus(t *testing.T) {
+	const na = "私有仓库在当前 GitHub 套餐下没有分支保护，由 foreman 合并前核对 CI 代替"
+	for _, c := range []struct {
+		name, body string
+		wantNA     bool
+	}{
+		{"plan", `{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature."}`, true},
+		{"permission", `{"message":"Resource not accessible by personal access token"}`, false},
+	} {
+		hub := newWorkflowHub(t)
+		hub.set("secrets.yml", scanWorkflow)
+		hub.protStatus, hub.protBody = http.StatusForbidden, c.body
+		profiles, err := schema.LoadEmbedded() // the admission items S3 and S6 run once a language profile is loaded
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg := Config{Home: shortHome(t), Project: "p", Remote: seedRemote(t, shortHome(t)), Repo: ops.Repo{Owner: "acme", Name: "widgets"},
+			GitHubBase: hub.srv.URL, GitHubToken: "test-token", Clock: clock.NewFake(time.Unix(1_800_000_000, 0)), Harness: "scripted",
+			Models:     map[string]string{},
+			SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
+			Path:       wsgit.SystemPath(), Ledger: ledger.New(), Profiles: profiles}
+		a, err := Compose(context.Background(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { a.Close() })
+		report, err := a.OnboardCommand(context.Background(), "p")
+		if err != nil {
+			t.Fatal(err)
+		}
+		status := strings.Join(a.OnboardLines(), "\n")
+		if got := strings.Contains(report, na); got != c.wantNA {
+			t.Errorf("%s: report has the not-applicable text = %v:\n%s", c.name, got, report)
+		}
+		if got := strings.Contains(status, "分支规则未知") || strings.Contains(status, "读不到默认分支"); got == c.wantNA {
+			t.Errorf("%s: status mentions the protection = %v, want %v:\n%s", c.name, got, !c.wantNA, status)
 		}
 	}
 }
