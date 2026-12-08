@@ -21,6 +21,7 @@ type profileFile struct {
 	Lang          string            `toml:"lang"`
 	Markers       []string          `toml:"markers"`
 	RequireAlso   []string          `toml:"require_also"`
+	FoldNested    bool              `toml:"fold_nested"`
 	Exts          []string          `toml:"exts"`
 	Generated     []string          `toml:"generated"`
 	Tools         []string          `toml:"tools"`
@@ -81,7 +82,7 @@ func loadOne(fsys fs.FS, dir string) (model.Profile, error) {
 	if err != nil {
 		return model.Profile{}, err
 	}
-	return model.Profile{Lang: f.Lang, Markers: f.Markers, RequireAlso: f.RequireAlso, Exts: f.Exts, Generated: f.Generated,
+	return model.Profile{Lang: f.Lang, Markers: f.Markers, RequireAlso: f.RequireAlso, FoldNested: f.FoldNested, Exts: f.Exts, Generated: f.Generated,
 		Tools: f.Tools, L0: f.L0, Full: f.Full, FullOn: f.FullOn, Prepare: f.Prepare, Warm: f.Warm, Caches: f.Caches,
 		OptionalTools: f.OptionalTools, Rules: string(rules)}, nil
 }

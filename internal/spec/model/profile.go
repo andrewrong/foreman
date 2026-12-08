@@ -9,12 +9,15 @@ type Profile struct {
 	Lang        string
 	Markers     []string // manifest file names; their directory is a root
 	RequireAlso []string // files that must sit next to a marker for it to count
-	Exts        []string
-	Generated   []string // globs, relative to the repository root
-	Tools       []string // tools mise.toml must declare (OB-9)
-	L0          [][]string
-	Full        [][]string
-	FullOn      []string // globs relative to the root
+	// FoldNested: a marker below another root of the language belongs to that
+	// root (a cargo workspace member), it is not a root itself (D-346).
+	FoldNested bool
+	Exts       []string
+	Generated  []string // globs, relative to the repository root
+	Tools      []string // tools mise.toml must declare (OB-9)
+	L0         [][]string
+	Full       [][]string
+	FullOn     []string // globs relative to the root
 	// Prepare runs before the L0 commands of a root (e.g. install from the
 	// warmed offline store); Warm fills the caches with network access.
 	Prepare [][]string

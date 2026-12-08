@@ -352,7 +352,7 @@ func (c *checker) sessionGit(g SessionGit) {
 func (c *checker) profileTables(p *Project) {
 	for lang, t := range p.Profile {
 		if !ProfileLangs()[lang] {
-			c.bad("profile."+lang, "unknown language (known: go, typescript, python)")
+			c.bad("profile."+lang, "unknown language (known: go, typescript, python, rust)")
 			continue
 		}
 		for name, set := range map[string]*[][]string{"l0": t.L0, "full": t.Full} {
@@ -378,9 +378,9 @@ func (c *checker) profileTables(p *Project) {
 	}
 }
 
-// ProfileLangs are the languages of [profile.<lang>] (the first profiles, D-135).
+// ProfileLangs are the languages of [profile.<lang>] (D-135, D-346).
 func ProfileLangs() map[string]bool {
-	return map[string]bool{"go": true, "typescript": true, "python": true}
+	return map[string]bool{"go": true, "typescript": true, "python": true, "rust": true}
 }
 
 func (c *checker) run(r Run) {
