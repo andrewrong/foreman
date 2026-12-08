@@ -26,7 +26,11 @@ type L0Spec struct {
 	// All plans every root for the whole project (health check, OB-13): the
 	// go commands keep their {affected_go_packages} (read as ./...), the other
 	// languages run their full commands.
-	All          bool
+	All bool
+	// OnlyLang, with All, limits the whole-project plan to one language: the
+	// roots of the others are planned as untouched, prepare only (task 375: the
+	// OB-13 base run of one language).
+	OnlyLang     string
 	Override     map[string]ProfileOverride // by language; "go" also carries the legacy top-level l0
 	LegacyFullOn []string                   // project l0_full_on: repository-relative globs, read as go full_on
 	Generated    func(string) bool          // .gitattributes linguist-generated
@@ -129,7 +133,7 @@ func planRoot(s L0Spec, p Profile, r Root, all []Root) L0Root {
 		hit = "l0_full_on " + h[0] // legacy top-level l0 means [profile.go] l0 (D-100)
 	}
 	switch {
-	case s.All:
+	case s.All && (s.OnlyLang == "" || s.OnlyLang == p.Lang):
 		pr.Why = "whole project"
 	case len(files) == 0 && hit == "":
 		pr.Untouched, pr.Why = true, "no changed files"

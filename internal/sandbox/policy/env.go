@@ -14,7 +14,7 @@ var envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 func reserved() map[string]bool {
 	return map[string]bool{
 		"PATH": true, "HOME": true, "TMPDIR": true, "LANG": true, "TERM": true,
-		"GOCACHE": true, "GOMODCACHE": true, "GOCACHEPROG": true, EnvGoCacheBase: true, "GOFLAGS": true, "GOPROXY": true, "GOMAXPROCS": true,
+		"GOCACHE": true, "GOMODCACHE": true, "GOCACHEPROG": true, EnvGoCacheBase: true, "GOFLAGS": true, "GOPROXY": true, "GOTOOLCHAIN": true, "GOMAXPROCS": true,
 		"CLAUDE_TMPDIR": true, "CLAUDE_CODE_TMPDIR": true, "TMPPREFIX": true,
 		"GIT_CONFIG_GLOBAL": true, "GIT_CONFIG_NOSYSTEM": true, "UV_LINK_MODE": true,
 	}
@@ -83,6 +83,10 @@ func (p Policy) Env() []string {
 		"TERM":               "dumb",
 		"GOCACHE":            p.GoCache(),
 		"GOMODCACHE":         p.GoModCache(),
+		// Task 375: the toolchain mise resolved is the one. Without this go reads
+		// a newer go/toolchain line of go.mod and tries to download that toolchain
+		// into the read-only module cache ("operation not permitted").
+		"GOTOOLCHAIN": "local",
 		// D-082: git reads no owner or system config, only the generated file.
 		"GIT_CONFIG_GLOBAL":   p.GitConfigPath(),
 		"GIT_CONFIG_NOSYSTEM": "1",

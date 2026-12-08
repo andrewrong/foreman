@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
@@ -71,14 +72,14 @@ func planLangSteps(ctx context.Context, env Env, pol policy.Policy, repo string,
 		}
 	}
 	plan := model.PlanL0(model.L0Spec{
-		Profiles: r.Profiles, Roots: roots, Changed: changed, All: r.All, Override: r.Override, LegacyFullOn: r.FullOn,
+		Profiles: r.Profiles, Roots: roots, Changed: changed, All: r.All, OnlyLang: r.OnlyLang, Override: r.Override, LegacyFullOn: r.FullOn,
 		Generated: model.GeneratedFunc(string(attrs)),
 		Exists:    func(f string) bool { _, err := os.Stat(filepath.Join(repo, f)); return err == nil },
 		PM:        func(root model.Root) string { return launch.PackageManager(repo, root.Dir) },
 		Declared:  func(root model.Root, kind, tool string) bool { return launch.DeclaresTool(repo, root.Dir, kind, tool) },
 		MiseTools: launch.DeclaredTools(repo),
 		// D-343: a project-wide step may need an untouched root's installed dependencies.
-		PrepareUntouched: len(projectWideSteps(r)) > 0,
+		PrepareUntouched: len(projectWideSteps(r)) > 0 || r.OnlyLang != "",
 	})
 	var steps []l0Step
 	for _, pr := range plan {
@@ -101,6 +102,17 @@ func planLangSteps(ctx context.Context, env Env, pol policy.Policy, repo string,
 		fmt.Fprintf(log, "%s: %s\n", name, pr.Why)
 		steps = append(steps, rootSteps(ctx, env, pol, r, pr, log)...)
 	}
+	// Task 375: every root's install comes before any root's commands: a go
+	// command may build a typescript root (scripts/embed-pwa.sh runs vite).
+	slices.SortStableFunc(steps, func(a, b l0Step) int {
+		switch {
+		case a.prepare == b.prepare:
+			return 0
+		case a.prepare:
+			return -1
+		}
+		return 1
+	})
 	return steps, nil
 }
 

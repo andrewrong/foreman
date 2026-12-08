@@ -207,7 +207,7 @@ func langProbe(cfg Config, m *session.Mirror, p *Project, tracked string) recove
 // baseRequest is the OB-13 run of one language of project p. The project is
 // p's own: cfg is the daemon's config, whose Project is the first project's.
 func baseRequest(cfg Config, p *Project, sha string, lp model.Profile, mise map[string]bool) stagecheck.BaseRequest {
-	return stagecheck.BaseRequest{Head: sha, Home: cfg.Home, Project: p.ProjectID, Profile: lp, Override: p.override, Mise: mise}
+	return stagecheck.BaseRequest{Head: sha, Home: cfg.Home, Project: p.ProjectID, Profile: lp, Others: otherProfiles(cfg.Profiles, lp.Lang), Override: p.override, Mise: mise}
 }
 
 // goBase is the go verdict of OB-13: the latest project health record (D-104),
@@ -246,4 +246,10 @@ func (a *App) rulesFor(cfg Config, p *Project) func(sched.SessionJob) []string {
 		changed, _ := p.Integ.PRFiles(ctx, integrate.StepRefPrefix+"steps/"+job.StepID)
 		return ctxmd.LanguageRules(cfg.Profiles, a.Onboard.Roots(cfg.Project), changed)
 	}
+}
+
+// otherProfiles are the profiles of the languages other than lang: the base
+// run prepares their roots (task 375).
+func otherProfiles(profiles []model.Profile, lang string) []model.Profile {
+	return slices.DeleteFunc(slices.Clone(profiles), func(p model.Profile) bool { return p.Lang == lang })
 }

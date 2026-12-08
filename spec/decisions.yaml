@@ -2272,3 +2272,9 @@ decisions:
     enforced_by: "test:onboarding-go-setup-advice"
     status: active
     # end D-352
+  - id: D-353
+    date: 2026-12-09
+    statement: "（任务 375；事因：pairfob 接入 OB-13 报 go 未通过 bash scripts/embed-pwa.sh、typescript 未通过 go version 的 environment: operation not permitted）D-353 修订 D-343 ① 与 D-350 ①③（均只在文本里引用，F8），不改其余。① 沙箱命令环境固定 GOTOOLCHAIN=local（保留名，凭据与工具环境不可覆盖）：go.mod 要求比 mise 更新的 go 时，go 不再尝试把工具链下载进只读的 GOMODCACHE（EPERM），而是直接给出明确报错。② 某语言的 OB-13 基线运行（BaseLang）只跑该语言的检查与项目级命令，其余语言的根只做 prepare（L0Spec.OnlyLang，Others 由 daemon 的 profile 列表给出）；此前 go 基线不安装 pwa、workers 根的依赖，embed-pwa.sh 里的 vite 报 command not found（exit 127）。③ L0 的所有 prepare 步骤排在任何根的检查命令之前（稳定排序），不再按语言字母序夹在其间。④ L0 命令失败的 LogTail 首行带退出码（command: … (exit N)），OB-13 的未通过说明在命令后附输出末 20 行。未覆盖：真实 srt 沙箱与真实 pairfob 的整条接入没有重跑；GOTOOLCHAIN=local 下 go.mod 要求更高版本时 go 的报错需项目自己用 mise 声明足够新的 go。"
+    enforced_by: "test:base-lang-prepares-other-language-roots；test:l0-prepares-before-any-root-command；test:base-lang-failure-carries-exit-and-output；test:l0-never-switches-go-toolchain"
+    status: active
+    # end D-353
