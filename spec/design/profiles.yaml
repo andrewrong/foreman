@@ -40,7 +40,7 @@ profiles:
     require_also: [tsconfig.json]       # 只有 package.json 没有 tsconfig.json 的根按 javascript 处理，首批不支持，走 threshold 或 languages_excluded
     exts: [.ts, .tsx, .mts, .cts]
     generated: ["**/generated/**", "**/*.d.ts"]
-    tools: [node]                        # pnpm/yarn 由 corepack 按 packageManager 提供
+    tools: [node]                        # pnpm/yarn 由 corepack 按 packageManager 提供；bun 由 mise.toml 声明（D-349）；{pm} exec 对 bun 即 bun run
     l0:
       - ["{pm}", exec, tsc, --noEmit]
       - ["{pm}", exec, eslint, "{files}"]
@@ -49,9 +49,9 @@ profiles:
       - ["{pm}", exec, tsc, --noEmit]
       - ["{pm}", exec, eslint, .]
       - ["{pm}", exec, vitest, run]
-    full_on: [package.json, pnpm-lock.yaml, package-lock.json, yarn.lock, "tsconfig*.json", "vite.config.*", "vitest.config.*", "eslint.config.*"]
+    full_on: [package.json, pnpm-lock.yaml, package-lock.json, yarn.lock, bun.lock, bun.lockb, "tsconfig*.json", "vite.config.*", "vitest.config.*", "eslint.config.*"]
     optional_tools: "根下 devDependencies 没有 eslint 或 vitest 时，对应命令跳过并在接入报告中写明"
-    caches: { npm_config_cache: "cache/<项目>/npm", npm_config_store_dir: "cache/<项目>/pnpm-store" }   # D-178：pnpm-store 只读共享，npm 缓存克隆
+    caches: { npm_config_cache: "cache/<项目>/npm", npm_config_store_dir: "cache/<项目>/pnpm-store", BUN_INSTALL_CACHE_DIR: "cache/<项目>/bun" }   # D-178：pnpm-store 只读共享，npm 缓存克隆；bun 缓存克隆（D-349）
     warm: [["{pm}", install, --frozen-lockfile]]
 
   - lang: python

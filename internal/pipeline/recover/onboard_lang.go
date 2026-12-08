@@ -28,9 +28,12 @@ type LangFacts struct {
 	// Pnpm is true when the repository uses pnpm: a pnpm-lock.yaml, or a
 	// package.json whose packageManager is pnpm (OB-9).
 	Pnpm bool
+	// Bun is true when the repository uses bun: a bun.lock or bun.lockb, or a
+	// package.json whose packageManager is bun (D-349).
+	Bun bool
 	// BadPM lists the files that name a node package manager the dependency
-	// prepare cannot install with (not npm, pnpm or yarn), e.g. "bun.lockb"
-	// or "package.json (packageManager bun)" (D-322).
+	// prepare cannot install with (not npm, pnpm, yarn or bun), e.g. "deno.lock"
+	// or "package.json (packageManager deno)" (D-322, D-349).
 	BadPM []string
 	// NoLock lists the roots that have no lockfile (D-323 S1), e.g.
 	// "go(.) 缺 go.sum".
@@ -131,8 +134,8 @@ func toolsResult(f LangFacts) ObResult {
 func warmResult(f LangFacts) ObResult {
 	r := ObResult{ID: "OB-12", Status: ObPass, Actor: "foremand"}
 	if len(f.BadPM) > 0 && len(f.Det.RootsOf("typescript")) > 0 {
-		r.Status, r.Actor = ObFail, "owner 改用 npm、pnpm 或 yarn（lockfile 与 packageManager），或开发会话为该管理器补 profile"
-		r.Detail = "依赖准备不支持该 node 包管理器（只支持 npm、pnpm、yarn），验收与 L0 都装不上依赖：" + strings.Join(f.BadPM, "、")
+		r.Status, r.Actor = ObFail, "owner 改用 npm、pnpm、yarn 或 bun（lockfile 与 packageManager），或开发会话为该管理器补 profile"
+		r.Detail = "依赖准备不支持该 node 包管理器（只支持 npm、pnpm、yarn、bun），验收与 L0 都装不上依赖：" + strings.Join(f.BadPM, "、")
 		return r
 	}
 	langs := f.Det.Langs()
@@ -252,6 +255,7 @@ func (p LangProbe) Facts(ctx context.Context, base bool) (LangFacts, error) {
 		return f, nil
 	}
 	f.Pnpm = p.usesPnpm(ctx, sha, files, f.Det)
+	f.Bun = p.usesBun(ctx, sha, files, f.Det)
 	f.BadPM = p.unsupportedPM(ctx, sha, files, f.Det)
 	f.NoLock = p.missingLocks(ctx, sha, files, f.Det)
 	if p.Hygiene != nil {
@@ -328,13 +332,26 @@ func (p LangProbe) baseState(ctx context.Context, sha string, f LangFacts) map[s
 // usesPnpm is the pnpm fact of OB-9: a pnpm-lock.yaml anywhere, or a
 // packageManager of pnpm in the package.json of the root or of a typescript root.
 func (p LangProbe) usesPnpm(ctx context.Context, sha string, files []string, det model.Detection) bool {
+	return p.usesManager(ctx, sha, files, det, pnpmManager, "pnpm-lock.yaml")
+}
+
+// usesBun is the bun fact of OB-9 and S1 (D-349): a bun.lock or bun.lockb
+// anywhere, or a packageManager of bun in the package.json of the root or of a
+// typescript root.
+func (p LangProbe) usesBun(ctx context.Context, sha string, files []string, det model.Detection) bool {
+	return p.usesManager(ctx, sha, files, det, bunManager, "bun.lock", "bun.lockb")
+}
+
+func (p LangProbe) usesManager(ctx context.Context, sha string, files []string, det model.Detection, manager *regexp.Regexp, locks ...string) bool {
 	dirs := map[string]bool{".": true}
 	for _, r := range det.RootsOf("typescript") {
 		dirs[r.Dir] = true
 	}
 	for _, f := range files {
-		if f == "pnpm-lock.yaml" || strings.HasSuffix(f, "/pnpm-lock.yaml") {
-			return true
+		for _, l := range locks {
+			if f == l || strings.HasSuffix(f, "/"+l) {
+				return true
+			}
 		}
 	}
 	for dir := range dirs {
@@ -342,7 +359,7 @@ func (p LangProbe) usesPnpm(ctx context.Context, sha string, files []string, det
 		if !hasFile(files, name) {
 			continue
 		}
-		if body, err := p.Tree.Blob(ctx, sha, name); err == nil && pnpmManager.MatchString(body) {
+		if body, err := p.Tree.Blob(ctx, sha, name); err == nil && manager.MatchString(body) {
 			return true
 		}
 	}
@@ -353,6 +370,8 @@ var requireRE = regexp.MustCompile(`(?m)^\s*require\b`)
 
 var pnpmManager = regexp.MustCompile(`"packageManager"\s*:\s*"pnpm@`)
 
+var bunManager = regexp.MustCompile(`"packageManager"\s*:\s*"bun@`)
+
 var pmField = regexp.MustCompile(`"packageManager"\s*:\s*"([a-z]+)@`)
 
 // unsupportedPM is the D-322 fact of OB-12: lockfiles of an unsupported
@@ -360,9 +379,9 @@ var pmField = regexp.MustCompile(`"packageManager"\s*:\s*"([a-z]+)@`)
 // package.json of the root or of a typescript root.
 func (p LangProbe) unsupportedPM(ctx context.Context, sha string, files []string, det model.Detection) []string {
 	var out []string
-	// Lockfiles of package managers the dependency prepare (npm, pnpm, yarn) cannot install with.
+	// Lockfiles of package managers the dependency prepare (npm, pnpm, yarn, bun) cannot install with.
 	for _, f := range files {
-		for _, l := range []string{"bun.lockb", "bun.lock", "deno.lock"} {
+		for _, l := range []string{"deno.lock"} {
 			if f == l || strings.HasSuffix(f, "/"+l) {
 				out = append(out, f)
 			}
@@ -381,7 +400,7 @@ func (p LangProbe) unsupportedPM(ctx context.Context, sha string, files []string
 		if err != nil {
 			continue
 		}
-		if m := pmField.FindStringSubmatch(body); m != nil && m[1] != "npm" && m[1] != "pnpm" && m[1] != "yarn" {
+		if m := pmField.FindStringSubmatch(body); m != nil && m[1] != "npm" && m[1] != "pnpm" && m[1] != "yarn" && m[1] != "bun" {
 			out = append(out, name+"（packageManager "+m[1]+"）")
 		}
 	}

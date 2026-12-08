@@ -25,7 +25,7 @@ const RectifyDays = 30
 const dateLayout = "2006-01-02"
 
 func nodeLocks() []string {
-	return []string{"package-lock.json", "pnpm-lock.yaml", "yarn.lock", "npm-shrinkwrap.json"}
+	return []string{"package-lock.json", "pnpm-lock.yaml", "yarn.lock", "npm-shrinkwrap.json", "bun.lock", "bun.lockb"}
 }
 
 // missingLocks lists the roots without a lockfile: node roots with none of
@@ -44,7 +44,7 @@ func (p LangProbe) missingLocks(ctx context.Context, sha string, files []string,
 			}
 		}
 		if !found {
-			out = append(out, fmt.Sprintf("typescript(%s) 缺 package-lock.json、pnpm-lock.yaml 或 yarn.lock", r.Dir))
+			out = append(out, fmt.Sprintf("typescript(%s) 缺 package-lock.json、pnpm-lock.yaml、yarn.lock、bun.lock 或 bun.lockb", r.Dir))
 		}
 	}
 	for _, r := range det.RootsOf("go") {
@@ -77,6 +77,9 @@ func missingTools(f LangFacts) []string {
 	if f.Pnpm && !f.Mise["pnpm"] {
 		missing = append(missing, "仓库使用 pnpm（pnpm-lock.yaml 或 packageManager）但没有声明 pnpm，沙箱里会报 pnpm: command not found")
 	}
+	if f.Bun && !f.Mise["bun"] {
+		missing = append(missing, "仓库使用 bun（bun.lock、bun.lockb 或 packageManager）但没有声明 bun，沙箱里会报 bun: command not found")
+	}
 	return missing
 }
 
@@ -105,7 +108,7 @@ func s1Result(f LangFacts) ObResult {
 	}
 	var bad, hints []string
 	if len(f.Det.RootsOf("typescript")) > 0 && len(f.BadPM) > 0 {
-		why, hint := "不支持的包管理器："+strings.Join(f.BadPM, "、"), "只支持 npm、pnpm、yarn：换用其一并提交对应 lockfile，去掉 bun.lockb、bun.lock、deno.lock 与 packageManager 里的其它取值"
+		why, hint := "不支持的包管理器："+strings.Join(f.BadPM, "、"), "只支持 npm、pnpm、yarn、bun：换用其一并提交对应 lockfile，去掉 deno.lock 与 packageManager 里的其它取值"
 		bad, hints = append(bad, why), append(hints, hint)
 		r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S1", Reason: why, Hint: hint, Touch: "package.json", Owner: true}) // the choice of package manager is the owner's
 	}
@@ -115,7 +118,7 @@ func s1Result(f LangFacts) ObResult {
 		r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S1", Reason: why, Hint: hint, Touch: "lockfile"})
 	}
 	if tools := missingTools(f); !f.HasMise || len(tools) > 0 {
-		why, hint := "仓库根目录没有 mise.toml", "在根目录 mise.toml 的 [tools] 声明各语言所需工具（含 pnpm，若使用）"
+		why, hint := "仓库根目录没有 mise.toml", "在根目录 mise.toml 的 [tools] 声明各语言所需工具（含 pnpm 或 bun，若使用）"
 		if f.HasMise {
 			why = "mise.toml 未声明：" + strings.Join(tools, "；")
 		}

@@ -4,7 +4,7 @@ markers = ["package.json"]
 require_also = ["tsconfig.json"]
 exts = [".ts", ".tsx", ".mts", ".cts"]
 generated = ["**/generated/**", "**/*.d.ts"]
-tools = ["node"] # pnpm and yarn come from corepack, per packageManager
+tools = ["node"] # pnpm and yarn come from corepack, per packageManager; bun comes from mise.toml (D-349)
 l0 = [
   ["{pm}", "exec", "tsc", "--noEmit"],
   ["{pm}", "exec", "eslint", "{files}"],
@@ -15,7 +15,7 @@ full = [
   ["{pm}", "exec", "eslint", "."],
   ["{pm}", "exec", "vitest", "run"],
 ]
-full_on = ["package.json", "pnpm-lock.yaml", "package-lock.json", "yarn.lock", "tsconfig*.json", "vite.config.*", "vitest.config.*", "eslint.config.*"]
+full_on = ["package.json", "pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lock", "bun.lockb", "tsconfig*.json", "vite.config.*", "vitest.config.*", "eslint.config.*"]
 warm = [["{pm}", "install", "--frozen-lockfile"]]
 # Not in profiles.yaml: the L0 sandbox is offline and its checkout is fresh, so
 # node_modules is rebuilt from the warmed store before the first L0 command.
@@ -33,3 +33,5 @@ vitest = "package.json"
 npm_config_cache = "cache/<project>/npm"
 npm_config_store_dir = "cache/<project>/pnpm-store"
 COREPACK_HOME = "cache/<project>/corepack"
+# bun (D-349): bun install --frozen-lockfile warms it, the offline prepare reads it.
+BUN_INSTALL_CACHE_DIR = "cache/<project>/bun"
