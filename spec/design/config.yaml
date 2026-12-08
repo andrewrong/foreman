@@ -30,7 +30,7 @@ config:   # owner 直接改
     item: "资源授予：R1 声明、R2 已批准项（access.yaml 的 tier 定义本身是代码）"
     file: projects/<p>.toml
   - id: CF-07
-    item: "线上只读工具开关与限额（prod.sql_ro 启用、行数上限）"
+    item: "线上读写代理的库访问级别、行数上限与 http 白名单（D-335；原 prod.sql_ro 开关已取代）"
     file: projects/<p>.toml
   - id: CF-12
     item: "每个项目的 L0 预算：单条 L0 命令的时限、GOMAXPROCS（默认 120s / 2，D-195；内存上限已删）"
@@ -187,8 +187,8 @@ keys:
   - { key: pr.body_derive,                            file: projects/<p>.toml, type: string_list, default: "unset", source: D-258, note: "argv；与 pr.body_check 同一沙箱检出与环境（正文走 stdin，$FOREMAN_PR_HEAD、$FOREMAN_PR_BASE），把从 diff 能推出的 PR 正文行打到 stdout（每行 “前缀: 值”）；这些行取代 coder 提交 PR-Body 行里同前缀的行（被丢弃的写日志）；命令失败或无法运行则需求停下等 owner（needs_action），不发 PR；不设则 coder 的行照旧。例：[\"scripts/contracts\", \"--derive\"]" }
   - { key: pr.migration_dirs,                        file: projects/<p>.toml, type: string_list, default: "unset", source: D-235, note: "仓库内相对目录列表（如 [\"migrations/\"]）；默认分支合入需求分支之后，这些目录里本需求新增的、文件名以数字开头的迁移文件若与别的文件编号相同，程序发 l1_fail 交回 coder 改号（热生效）；不设则不检查" }
   - { key: admission.rectify_until,                  file: projects/<p>.toml, type: string,      default: "unset", source: D-323, note: "YYYY-MM-DD；已接入项目的整改期截止日：当天之前准入标准 required 项不通过只警告，之后拒绝新需求；不设则默认 = 该项目第一次运行准入检查的日期（global.db admission_since）+ 30 天；只拒新需求，进行中的不打断；新项目忽略" }
-  - { key: service,                                   file: projects/<p>.toml, type: table_list, default: "unset", source: CF-01 }
-  - { key: database,                                  file: projects/<p>.toml, type: table_list, default: "unset", source: CF-01 }
+  - { key: service,                                   file: projects/<p>.toml, type: table_list, default: "unset", source: "CF-01, D-335", note: "[[service]] 子键 name、log_path；foreman prod log 只认这里声明的名字" }
+  - { key: database,                                  file: projects/<p>.toml, type: table_list, default: "unset", source: "CF-01, D-335", note: "[[database]] 子键：name、kind（sqlite|postgres|mysql）、path，及 D-335 新增：access（必填，ro 或 rw；rw 只对 owner 的窗口调用方生效，流水线会话一律 ro；缺省拒绝加载）、dsn_from（kind=postgres 必填 { dir = 服务密钥目录, key = 目录内 env 风格文件里的键 }，引用而非复制 DSN；sqlite 不得设置）；postgres 的 path 可空、sqlite 的 path 必填" }
   - { key: pii_mask,                                  file: projects/<p>.toml, type: string_list, default: "unset", source: CF-01 }
   - { key: l0_budget.timeout,                         file: projects/<p>.toml, type: duration, default: "120s", source: CF-12, note: "单条 L0 命令的时限，注入时钟计时，到点杀整个进程组，结果为 infra（D-195）" }
   - { key: l0_budget.gomaxprocs,                      file: projects/<p>.toml, type: int,      default: "2",    source: CF-12 }
@@ -197,5 +197,6 @@ keys:
   - { key: access.r2_approved,                        file: projects/<p>.toml, type: string_list, default: "unset", source: CF-06 }
   - { key: access.local_bind,                         file: projects/<p>.toml, type: bool,   default: "false", source: D-103, note: "会话与 L0 允许绑定本机回环端口（项目测试起本地服务时需要）" }
   - { key: access.sysv_ipc,                           file: projects/<p>.toml, type: bool,   default: "false", source: D-313, note: "会话与 L0 允许 System V 共享内存与信号量（内嵌 Postgres 需要）；要求 runtime.toml 的 sandbox.srt_sysv_path" }
-  - { key: prod.sql_ro,                               file: projects/<p>.toml, type: bool,   default: "false", source: "CF-07, D-042", note: "线上访问为 phase: v2" }
-  - { key: prod.rows_max,                             file: projects/<p>.toml, type: int,    default: "500",   source: prod-access.yaml }
+  - { key: prod.lines_max,                            file: projects/<p>.toml, type: int,    default: "2000",  source: "D-335, prod-access.yaml", note: "foreman prod 的 log、sql、http 单次返回行数上限（取代 prod.rows_max）" }
+  - { key: prod.sql_timeout,                          file: projects/<p>.toml, type: duration, default: "10s", source: "D-335, prod-access.yaml PR-4", note: "foreman prod sql 的 statement_timeout / 查询时限" }
+  - { key: prod.http_allow,                           file: projects/<p>.toml, type: table_list, default: "unset", source: D-335, note: "[[prod.http_allow]] 条目 { name, url }：除 keeper health 外 foreman prod http 可 GET 的地址；主机限 127.0.0.1 或 localhost；name 不得与服务名重复" }

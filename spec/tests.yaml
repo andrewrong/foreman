@@ -885,6 +885,8 @@ not_testable_or_v2:
 - 'D-269 (none: 本条只删除 legacy 状态机并退役测试名；蓝图路径由 test:only-transition-writes-state、test:blueprint-table-checks、test:blueprint-check-finds-broken-spec
   等既有测试保证)'
 - 'D-270 (none: 本条删除救援角色并退役测试名；由 tools/testtrace.rb 生成 spec/tests.yaml 时生效)'
+- 'D-335 (none: 阶段 A 只定 spec；阶段 B 实现时把 prod-access.yaml broker 一节各条的 plan_test 改成
+  enforced_by 的 test: 清单（F11 要求测试已有代码）)'
 not_in_code:
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
