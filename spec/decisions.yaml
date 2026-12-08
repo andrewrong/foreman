@@ -2172,3 +2172,9 @@ decisions:
     enforced_by: "test:prod-session-socket-serves-only-prod；test:prod-session-socket-identifies-the-run；test:prod-session-socket-closes-with-the-session；test:prod-cli-uses-session-socket；test:prod-socket-follows-the-session；test:prod-session-socket-wired-in-app；test:prod-session-policy-allows-session-socket；test:prod-sql-rw-window-only；test:prod-caller-identity"
     status: active
     # end D-337
+  - id: D-338
+    date: 2026-12-08
+    statement: "（任务 358；事因：D-337 ⑥ 记着真实 srt 沙箱里会话经 prod.sock 的端到端未覆盖，现有检查只看策略 JSON）D-338 补 D-337 ⑥ 的这一条覆盖，不改其行为。三个真实 srt 测试（internal/app/e2e/live，需 FOREMAN_TEST_SRT 与 FOREMAN_TEST_NODE_DIR，缺则 skip，列入 foreman ship 的 srt 测试清单）用真实的 foreman 二进制：local_bind 开时沙箱内 foreman prod 经 FOREMAN_PROD_SOCK 连上本 Run 的 prod.sock，服务端看到的 Run 是该 Run；同一设置下 db/foreman.sock 连不上；local_bind 关时 prod.sock 连不上（D-337 局限的记录）。局限的现象：沙箱内连接失败时 CLI 报“the daemon is not running”，对 prod.sock 不准确，本条不改文案，留待 owner 决定。"
+    enforced_by: "test:prod-session-socket-reachable-in-srt；test:prod-session-daemon-socket-denied-in-srt；test:prod-session-socket-unreachable-without-local-bind-in-srt"
+    status: active
+    # end D-338

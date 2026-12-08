@@ -564,11 +564,14 @@ tests:
 - {"name":"test:prod-log-since-grep-tail","covers":["D-335"]}
 - {"name":"test:prod-redacts-secrets-only","covers":["D-335"]}
 - {"name":"test:prod-secret-leak-notice","covers":["D-335"]}
+- {"name":"test:prod-session-daemon-socket-denied-in-srt","covers":["D-338"]}
 - {"name":"test:prod-session-denies-secret-dirs","covers":["D-335"]}
 - {"name":"test:prod-session-policy-allows-session-socket","covers":["D-337"]}
 - {"name":"test:prod-session-socket-closes-with-the-session","covers":["D-337"]}
 - {"name":"test:prod-session-socket-identifies-the-run","covers":["D-337"]}
+- {"name":"test:prod-session-socket-reachable-in-srt","covers":["D-338"]}
 - {"name":"test:prod-session-socket-serves-only-prod","covers":["D-337"]}
+- {"name":"test:prod-session-socket-unreachable-without-local-bind-in-srt","covers":["D-338"]}
 - {"name":"test:prod-session-socket-wired-in-app","covers":["D-337"]}
 - {"name":"test:prod-socket-follows-the-session","covers":["D-337"]}
 - {"name":"test:prod-sql-ro-postgres-readonly-tx","covers":["D-335"]}
