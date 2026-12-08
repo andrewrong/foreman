@@ -33,7 +33,7 @@ func runPostgres(ctx context.Context, spec Spec, stmt string) (Result, error) {
 			}
 		}
 		defer func() {
-			rb, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+			rb, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second) // real-clock: bounds the cleanup ROLLBACK on a real connection
 			defer cancel()
 			_, _ = pg.Exec(rb, "ROLLBACK").ReadAll()
 		}()

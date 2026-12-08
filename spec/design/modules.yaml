@@ -59,9 +59,6 @@ planned:   # MD-15：已列出、尚无代码的 package
   - { package: internal/report/feedback, by: "反馈报告任务（v1，未排期）" }
   - { package: internal/report/metrics,  by: "指标任务（v1，未排期）" }
   - { package: internal/report/improve,  by: "phase v2（D-010）" }
-  - { package: internal/prod/tools,      by: "任务 355 阶段 B（D-335）" }
-  - { package: internal/prod/sqlx,       by: "任务 355 阶段 B（D-335）" }
-  - { package: internal/prod/audit,      by: "任务 355 阶段 B（D-335）" }
   - { package: internal/prod/actions,    by: "phase v2（D-042，PA-1..PA-4）" }
   - { package: internal/web,             by: "web 任务（未排期）" }
 

@@ -47,7 +47,7 @@ func Run(ctx context.Context, spec Spec, stmt string) (Result, error) {
 	}
 	if spec.Timeout > 0 {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, spec.Timeout)
+		ctx, cancel = context.WithTimeout(ctx, spec.Timeout) // real-clock: bounds a real database call
 		defer cancel()
 	}
 	switch spec.Kind {
