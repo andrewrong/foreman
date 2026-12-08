@@ -48,6 +48,9 @@ type Config struct {
 // Gate implements ship.Gates.
 type Gate struct{ Config }
 
+// SetDir points the gate at another checkout: the private worktree a ship works in.
+func (g *Gate) SetDir(dir string) { g.Dir = dir }
+
 // New returns a Gate.
 func New(c Config) *Gate {
 	if c.Out == nil {

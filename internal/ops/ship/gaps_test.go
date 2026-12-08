@@ -9,13 +9,22 @@ import (
 	"time"
 )
 
-// green scripts a CI that passes at once and a deploy that goes live healthy,
-// and drives the fake clock until the test ends.
-func (r *rig) green(t *testing.T) {
+// greenScript scripts a CI that passes at once and a deploy that goes live
+// healthy; the CI stamps its runs with the clock at poll time, so a clock that
+// other ships advance does not age them.
+func (r *rig) greenScript(t *testing.T) {
 	t.Helper()
 	r.ci.script = [][]Run{{r.pass(7, 1)}}
+	r.ci.now = r.clk.Now
 	r.dep.current = []Current{{Healthy: true}}
 	r.dep.sha = func() string { return must(t, r.remote, "rev-parse", "dev/v1") }
+}
+
+// green is greenScript plus a driver that advances the fake clock until the
+// test ends.
+func (r *rig) green(t *testing.T) {
+	t.Helper()
+	r.greenScript(t)
 	t.Cleanup(drive(r.clk, 20*time.Second))
 }
 
@@ -257,7 +266,7 @@ func TestShipDryRunNoSideEffects(t *testing.T) {
 	must(t, r.work, "worktree", "add", "-q", wt, "task/a")
 	must(t, r.work, "worktree", "lock", wt)
 	r.spec.onRegenerated = func() { // a regenerated tests.yaml makes the run commit on dev
-		_ = os.WriteFile(filepath.Join(r.work.Dir, specTests), []byte("tests: regenerated\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(r.spec.dir, specTests), []byte("tests: regenerated\n"), 0o644)
 	}
 	r.gates.red = map[string]error{"task/b": errString("red")}
 	before := r.snap(t)

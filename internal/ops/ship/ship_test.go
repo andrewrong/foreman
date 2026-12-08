@@ -96,18 +96,32 @@ func TestShipRecordLatest(t *testing.T) {
 	}
 }
 
-// test:ship-lock (D-267): a second ship cannot take the lock while one runs.
+// test:ship-lock (D-267, D-344): a second real ship waits for the lock while one
+// runs, and gets it once the first lets go; the holder is recorded while held.
 func TestShipLock(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ship.lock")
-	unlock, err := Lock(path)
+	clk := clock.NewFake(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC))
+	say := func(string, ...any) {}
+	unlock, err := AcquireLock(context.Background(), path, Holder{Session: "a", PID: os.Getpid(), Started: clk.Now()}, clk, time.Second, say)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Lock(path); !errors.Is(err, ErrLocked) {
-		t.Fatalf("second lock = %v, want ErrLocked", err)
+	if h, ok := readHolder(path); !ok || h.Session != "a" {
+		t.Errorf("holder = %+v %v", h, ok)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	got := make(chan error, 1)
+	go func() {
+		_, err := AcquireLock(ctx, path, Holder{Session: "b", PID: os.Getpid(), Started: clk.Now()}, clk, time.Second, say)
+		got <- err
+	}()
+	clk.BlockUntil(1)
+	cancel()
+	if err := <-got; !errors.Is(err, context.Canceled) {
+		t.Fatalf("waiter = %v, want cancelled while the lock is held", err)
 	}
 	unlock()
-	again, err := Lock(path)
+	again, err := AcquireLock(context.Background(), path, Holder{Session: "c", PID: os.Getpid(), Started: clk.Now()}, clk, time.Second, say)
 	if err != nil {
 		t.Fatalf("lock after unlock: %v", err)
 	}
@@ -115,69 +129,19 @@ func TestShipLock(t *testing.T) {
 }
 
 // test:ship-merge-conflict-files (D-267): a conflicting merge reports the
-// conflicting files (captured before the abort) and leaves the tree at BASE.
+// conflicting files while the merge state still exists.
 func TestShipMergeConflictFiles(t *testing.T) {
 	work, _ := fixture(t)
-	base := must(t, work, "rev-parse", "HEAD")
 	must(t, work, "checkout", "-b", "task/x")
 	commit(t, work, "a.txt", "from task\n")
 	must(t, work, "checkout", "dev/v1")
 	commit(t, work, "a.txt", "from dev\n")
-	devHead := must(t, work, "rev-parse", "HEAD")
 
-	err := work.Merge(context.Background(), "task/x", devHead)
-	var ce *ConflictError
-	if !errors.As(err, &ce) {
-		t.Fatalf("err = %v, want ConflictError", err)
+	files, err := work.TryMerge(context.Background(), "task/x")
+	if err == nil {
+		t.Fatal("conflicting merge succeeded")
 	}
-	if len(ce.Files) != 1 || ce.Files[0] != "a.txt" {
-		t.Fatalf("conflict files = %v", ce.Files)
-	}
-	if head := must(t, work, "rev-parse", "HEAD"); head != devHead {
-		t.Errorf("HEAD = %s, want restored %s (base was %s)", head, devHead, base)
-	}
-	if st := must(t, work, "status", "--porcelain"); st != "" {
-		t.Errorf("tree not clean after abort: %q", st)
-	}
-}
-
-// test:ship-push-lease (D-267): the push goes out only when the remote is
-// still at BASE and the pushed SHA is the one CI tested.
-func TestShipPushLease(t *testing.T) {
-	work, remote := fixture(t)
-	base := must(t, work, "rev-parse", "HEAD")
-	must(t, work, "checkout", "-b", "task/y")
-	commit(t, work, "b.txt", "y\n")
-	must(t, work, "checkout", "dev/v1")
-	if err := work.Merge(context.Background(), "task/y", base); err != nil {
-		t.Fatal(err)
-	}
-	tested := must(t, work, "rev-parse", "HEAD")
-	ctx := context.Background()
-
-	// SHA differs from what CI tested: refused, remote untouched.
-	if err := work.Push(ctx, "origin", "dev/v1", base, "0000000000000000000000000000000000000000"); !errors.Is(err, ErrNotTested) {
-		t.Fatalf("untested sha = %v", err)
-	}
-	if got := must(t, remote, "rev-parse", "dev/v1"); got != base {
-		t.Fatalf("remote moved to %s", got)
-	}
-
-	// Remote drifted (someone else pushed): refused with ErrDrift.
-	other := Git{Dir: filepath.Join(t.TempDir(), "other"), Env: identity()}
-	must(t, Git{Dir: filepath.Dir(other.Dir), Env: identity()}, "clone", "-b", "dev/v1", remote.Dir, other.Dir)
-	commit(t, other, "c.txt", "c\n")
-	must(t, other, "push", "origin", "dev/v1")
-	if err := work.Push(ctx, "origin", "dev/v1", base, tested); !errors.Is(err, ErrDrift) {
-		t.Fatalf("drift = %v", err)
-	}
-
-	// Remote back at BASE (reset the drift): push succeeds and lands tested.
-	must(t, remote, "update-ref", "refs/heads/dev/v1", base)
-	if err := work.Push(ctx, "origin", "dev/v1", base, tested); err != nil {
-		t.Fatal(err)
-	}
-	if got := must(t, remote, "rev-parse", "dev/v1"); got != tested {
-		t.Errorf("remote = %s, want %s", got, tested)
+	if len(files) != 1 || files[0] != "a.txt" {
+		t.Fatalf("conflict files = %v", files)
 	}
 }

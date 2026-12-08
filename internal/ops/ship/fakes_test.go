@@ -27,7 +27,11 @@ type fakeGates struct {
 	clk        clock.Clock
 	slowCtxErr error
 	slowDone   bool
+	dir        string // the private worktree the run gave us (SetDir)
 }
+
+// SetDir records the private worktree the gates run in.
+func (f *fakeGates) SetDir(d string) { f.mu.Lock(); f.dir = d; f.mu.Unlock() }
 
 func (f *fakeGates) Red(_ context.Context, b Branch) error {
 	f.mu.Lock()
@@ -77,7 +81,10 @@ type fakeSpec struct {
 	regen, lint   int
 	lintErr       error
 	onRegenerated func()
+	dir           string
 }
+
+func (f *fakeSpec) SetDir(d string) { f.mu.Lock(); f.dir = d; f.mu.Unlock() }
 
 func (f *fakeSpec) Regenerate(context.Context) error {
 	f.mu.Lock()
@@ -104,8 +111,9 @@ type fakeCI struct {
 	polls  int
 	reruns []int64
 	logs   []string
-	head   func() string // SHA given to runs scripted without one
-	onPoll func(n int)   // called before the n-th poll answers
+	head   func() string    // SHA given to runs scripted without one
+	onPoll func(n int)      // called before the n-th poll answers
+	now    func() time.Time // when set, runs are created "now" at poll time
 }
 
 func (f *fakeCI) Runs(context.Context, string) ([]Run, error) {
@@ -121,6 +129,9 @@ func (f *fakeCI) Runs(context.Context, string) ([]Run, error) {
 	f.polls++
 	out := append([]Run(nil), f.script[i]...)
 	for j := range out {
+		if f.now != nil {
+			out[j].Created = f.now()
+		}
 		if out[j].SHA == "" && f.head != nil {
 			out[j].SHA = f.head()
 		}
