@@ -233,16 +233,6 @@ type Session struct {
 	ProdSocks ProdSockets
 }
 
-// ProdSockets opens and closes the per-session socket the foreman prod CLI of
-// a session talks to (D-337); the daemon serves it.
-type ProdSockets interface {
-	Open(runID, dir string) (string, error)
-	Close(runID string)
-}
-
-// ProdSockEnv is the variable that tells a session where its prod socket is.
-const ProdSockEnv = "FOREMAN_PROD_SOCK"
-
 func (s Session) Timeout() time.Duration {
 	if s.SessionTimeout > 0 {
 		return s.SessionTimeout
@@ -322,17 +312,7 @@ func (s Session) Start(ctx context.Context, job sched.SessionJob, beforeLaunch f
 	if err := beforeLaunch(); err != nil {
 		return nil, err
 	}
-	if s.ProdSocks != nil {
-		// Best effort: a session without the socket works, only foreman prod does not.
-		if path, err := s.ProdSocks.Open(job.RunID, prep.Policy.RunTmp()); err == nil {
-			env2 := make(map[string]string, len(prep.Inv.Env)+1)
-			for k, v := range prep.Inv.Env {
-				env2[k] = v
-			}
-			env2[ProdSockEnv] = path
-			prep.Inv.Env = env2
-		}
-	}
+	s.openProdSock(&prep, job.RunID)
 	h, err := env.Launcher.StartDetached(prep.Policy, prep.Inv.Argv, launch.Detached{
 		RunDir: job.RunDir, Exe: s.Exe, Stdin: prep.Inv.Stdin, ExtraEnv: prep.Inv.Env,
 		StdoutPath: filepath.Join(job.RunDir, "stdout.log"), StderrPath: filepath.Join(job.RunDir, "stderr.log"),

@@ -150,9 +150,9 @@ func TestProdSessionSocketUnreachableWithoutLocalBindInSrt(t *testing.T) {
 	if r.code == 0 || e.caller.Load() != nil {
 		t.Fatalf("prod.sock reachable without local_bind: %+v", r)
 	}
-	// The CLI reports a failed connect as "the daemon is not running", which
-	// is misleading here (reported, not changed); only the prefix is pinned.
-	if !strings.HasPrefix(r.stderr, "foreman prod:") {
-		t.Errorf("stderr = %q, want a foreman prod error", r.stderr)
+	// D-339: the CLI names the session socket, not a daemon that is not running.
+	if !strings.HasPrefix(r.stderr, "foreman prod:") || !strings.Contains(r.stderr, "prod socket") ||
+		strings.Contains(r.stderr, "daemon is not running") {
+		t.Errorf("stderr = %q, want the session socket named", r.stderr)
 	}
 }
