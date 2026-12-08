@@ -138,8 +138,6 @@ func (w *world) writeLog(lines ...string) {
 	}
 }
 
-func (w *world) window(name string) Request { return Request{Project: "demo", As: name} }
-
 func (w *world) do(r Request) (string, error) {
 	w.t.Helper()
 	return w.b.Do(context.Background(), r)
