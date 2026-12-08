@@ -30,12 +30,6 @@ func (r *rig) sibling(t *testing.T) *rig {
 	return s
 }
 
-func (r *rig) isAncestor(t *testing.T, g Git, rev, of string) bool {
-	t.Helper()
-	_, err := g.Run(context.Background(), "merge-base", "--is-ancestor", rev, of)
-	return err == nil
-}
-
 // test:ship-concurrent-ships-land-in-order (D-344): two and three ships of one
 // local repository started at once serialize on the lock; every branch lands on
 // origin dev, each ship based on the previous one's pushed commit, and the main
@@ -446,7 +440,7 @@ func TestShipPushesTestedCommitFastForwardOnly(t *testing.T) {
 	must(t, work, "checkout", "-b", "task/y")
 	commit(t, work, "b.txt", "y\n")
 	must(t, work, "checkout", "dev/v1")
-	if err := work.Merge(context.Background(), "task/y", base); err != nil {
+	if _, err := work.TryMerge(context.Background(), "task/y"); err != nil {
 		t.Fatal(err)
 	}
 	tested := must(t, work, "rev-parse", "HEAD")

@@ -21,29 +21,6 @@ func (g Git) Run(ctx context.Context, args ...string) (string, error) {
 	return ops.Git(ctx, g.Dir, g.Env, args...)
 }
 
-// ConflictError lists the files a merge could not combine, captured before the
-// merge was aborted.
-type ConflictError struct{ Files []string }
-
-func (e *ConflictError) Error() string {
-	return "merge conflict in " + strings.Join(e.Files, ", ")
-}
-
-// Merge merges branch into the checked-out branch with a merge commit. On any
-// failure the tree is restored to base (merge --abort, reset --hard base);
-// conflicting files are read first, while the merge state still exists.
-func (g Git) Merge(ctx context.Context, branch, base string) error {
-	files, err := g.TryMerge(ctx, branch)
-	if err == nil {
-		return nil
-	}
-	g.Restore(ctx, base)
-	if len(files) > 0 {
-		return &ConflictError{Files: files}
-	}
-	return err
-}
-
 // TryMerge merges branch and, when it fails, leaves the merge state in place
 // and returns the conflicting files so the caller may still resolve them.
 func (g Git) TryMerge(ctx context.Context, branch string) ([]string, error) {
@@ -59,12 +36,6 @@ func (g Git) TryMerge(ctx context.Context, branch string) ([]string, error) {
 		}
 	}
 	return files, err
-}
-
-// Restore abandons a merge in progress and resets the branch to base.
-func (g Git) Restore(ctx context.Context, base string) {
-	_, _ = g.Run(ctx, "merge", "--abort")
-	_, _ = g.Run(ctx, "reset", "--hard", base)
 }
 
 var (

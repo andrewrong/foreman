@@ -129,28 +129,19 @@ func TestShipLock(t *testing.T) {
 }
 
 // test:ship-merge-conflict-files (D-267): a conflicting merge reports the
-// conflicting files (captured before the abort) and leaves the tree at BASE.
+// conflicting files while the merge state still exists.
 func TestShipMergeConflictFiles(t *testing.T) {
 	work, _ := fixture(t)
-	base := must(t, work, "rev-parse", "HEAD")
 	must(t, work, "checkout", "-b", "task/x")
 	commit(t, work, "a.txt", "from task\n")
 	must(t, work, "checkout", "dev/v1")
 	commit(t, work, "a.txt", "from dev\n")
-	devHead := must(t, work, "rev-parse", "HEAD")
 
-	err := work.Merge(context.Background(), "task/x", devHead)
-	var ce *ConflictError
-	if !errors.As(err, &ce) {
-		t.Fatalf("err = %v, want ConflictError", err)
+	files, err := work.TryMerge(context.Background(), "task/x")
+	if err == nil {
+		t.Fatal("conflicting merge succeeded")
 	}
-	if len(ce.Files) != 1 || ce.Files[0] != "a.txt" {
-		t.Fatalf("conflict files = %v", ce.Files)
-	}
-	if head := must(t, work, "rev-parse", "HEAD"); head != devHead {
-		t.Errorf("HEAD = %s, want restored %s (base was %s)", head, devHead, base)
-	}
-	if st := must(t, work, "status", "--porcelain"); st != "" {
-		t.Errorf("tree not clean after abort: %q", st)
+	if len(files) != 1 || files[0] != "a.txt" {
+		t.Fatalf("conflict files = %v", files)
 	}
 }
