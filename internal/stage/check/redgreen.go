@@ -331,7 +331,7 @@ func scanHistory(ctx context.Context, env Env, r Request, base, head string) ([]
 func judgeTestCommit(ctx context.Context, env Env, r Request, base string, tc testCommit) (finding string, infra *model.Event, err error) {
 	var failed []string
 	j := l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: tc.c.SHA, Base: base, Commands: r.Commands, FullOn: r.FullOn,
-		Profiles: r.Profiles, Override: r.Override, Nice: true, Failed: &failed}
+		Profiles: r.Profiles, Override: r.Override, Nice: true, Failed: &failed, JudgingTests: true}
 	res, err := runL0(ctx, env, j)
 	if err != nil {
 		return "", &res, err

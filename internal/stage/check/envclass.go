@@ -2,6 +2,7 @@ package check
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -13,15 +14,23 @@ const EnvDetailPrefix = "environment: "
 // machine caused rather than the code under test (D-105 ①); kept small on
 // purpose, matched case-insensitively over the whole log.
 func envSignatures() []string {
-	return []string{
+	return append([]string{
 		// The kernel sandbox refused a file or network operation (EPERM).
 		"operation not permitted",
 		// A unix socket path over the 104-byte (macOS) limit: TMPDIR too long (D-102).
 		"socket path too long",
 		// The sandbox proxy refused a host that is not on the allowlist.
 		"blocked by network allowlist",
-	}
+	}, dependencySignatures()...)
 }
+
+// dependencySignatures are a dependency that was never installed (D-343): Node's
+// ERR_MODULE_NOT_FOUND ("Cannot find package 'x'") and Python's ModuleNotFoundError.
+func dependencySignatures() []string {
+	return []string{"err_module_not_found", "cannot find package '", "modulenotfounderror: no module named"}
+}
+
+func isDependencySignature(sig string) bool { return slices.Contains(dependencySignatures(), sig) }
 
 // dialDownRE: a database or service that is not there (D-296).
 var dialDownRE = regexp.MustCompile(`dial (?:unix|tcp)[^\n]*(?:no such file or directory|connection refused)`)

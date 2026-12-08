@@ -2206,3 +2206,9 @@ decisions:
     enforced_by: "test:prod-session-path-has-foreman；test:prod-in-session-via-path-in-srt"
     status: active
     # end D-342
+  - id: D-343
+    date: 2026-12-08
+    statement: "（任务 364；事因：R-pi-agent-lab-8 的需求只改 .rgignore 与 AGENTS.md，L0 把 typescript 根判为 untouched，没跑 prepare（{pm} install --frozen-lockfile --offline），而项目级 L0 命令（[[ci]] l0，D-167）照常运行，npm run check:secrets 因 Cannot find package 'tsx'（ERR_MODULE_NOT_FOUND）失败；环境分类不认识该签名，按代码失败耗了两轮修复）D-343 补充 D-135、D-167、D-105 ①，不改其余（F8：这几条已是或已被 amends 条目，本条只在文本里引用，不写 amends）。① 有项目级 L0 命令时，未被本步骤触及（untouched）的语言根仍运行自己的 prepare 命令（只有 prepare，不跑该根的检查命令），排在所有项目级命令之前；没有项目级命令时行为不变（untouched 根什么都不跑）；工具门（mise 未声明工具）跳过的根不 prepare。检查阶段与会话里的 L0 脚本共用这一规划。日志里该根写为“untouched, prepare only (project-wide steps follow)”。② 环境类失败签名新增缺依赖三项：Node 的 ERR_MODULE_NOT_FOUND、Cannot find package '…'，Python 的 ModuleNotFoundError: No module named；命中即 infra 事件（Detail 以 environment: 开头，经 OnEnv 记 foreman 问题），不记 check_fail，不耗修复轮次。③ 例外：判定新增测试是否“因正确原因红”的 red/green 历史扫描（D-285）里，缺模块可能正是尚未写出的生产模块，那里不按缺依赖归环境类，仍由 D-285 判断。局限：代码里真的写错了第三方包名的导入也会被归为环境类（与新增生产模块无法区分时的取舍），由 infra 上限（H7）兜底，不会无限重试。"
+    enforced_by: "test:l0-project-wide-prepares-untouched-roots；test:l0-project-wide-prepares-untouched-roots-in-script；test:l0-module-not-found-is-environment；test:red-green-pytest-red"
+    status: active
+    # end D-343

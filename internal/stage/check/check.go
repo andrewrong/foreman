@@ -217,6 +217,11 @@ type l0Job struct {
 	LogFile string
 	// Nice runs every command at low priority.
 	Nice bool
+	// JudgingTests: the run only judges whether an added test is red for the
+	// right reason (D-285), where a missing module may be the production module
+	// that does not exist yet; a missing-dependency log is then not environment
+	// (D-343).
+	JudgingTests bool
 	// Log, if set, receives the raw output of the commands when runL0 returns
 	// (acceptance reads the tests that ran from it, D-272).
 	Log *string
@@ -427,7 +432,7 @@ func envEvent(j l0Job, shown []string, out, sig string) model.Event {
 // when the stage has a Route, which can excuse the command (excused is true
 // and the event is empty: the stage goes on with the next command).
 func failedCommand(ctx context.Context, j l0Job, shown []string, out, own string) (ev model.Event, excused bool) {
-	if sig := EnvSignature(own); sig != "" {
+	if sig := EnvSignature(own); sig != "" && !(j.JudgingTests && isDependencySignature(sig)) {
 		return envEvent(j, shown, out, sig), false
 	}
 	fails := ParseGoFailures(out)
