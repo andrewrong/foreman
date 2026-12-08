@@ -59,6 +59,8 @@ tests:
 - {"name":"test:asks-command-lists-open-asks","covers":["D-281"]}
 - {"name":"test:backup-rotation","covers":["D-047"]}
 - {"name":"test:base-conflict-names-files","covers":["D-154"]}
+- {"name":"test:base-lang-failure-carries-exit-and-output","covers":["D-353"]}
+- {"name":"test:base-lang-prepares-other-language-roots","covers":["D-353"]}
 - {"name":"test:base-merged-into-step-head","covers":["D-154"]}
 - {"name":"test:blueprint-acceptance-missing-test-reaches-coder","covers":["D-272","D-302"]}
 - {"name":"test:blueprint-access-answer-takes-effect","covers":["D-230"]}
@@ -437,8 +439,10 @@ tests:
 - {"name":"test:l0-facts-waiver","covers":["D-230"]}
 - {"name":"test:l0-memory-limit-rejected","covers":["D-195"]}
 - {"name":"test:l0-module-not-found-is-environment","covers":["D-343"]}
+- {"name":"test:l0-never-switches-go-toolchain","covers":["D-353"]}
 - {"name":"test:l0-nice-exec-failure-vs-command-exit-127","covers":["D-350"]}
 - {"name":"test:l0-prepare-failure-carries-output","covers":["D-350"]}
+- {"name":"test:l0-prepares-before-any-root-command","covers":["D-353"]}
 - {"name":"test:l0-project-command-failure-fails-check","covers":["D-167"]}
 - {"name":"test:l0-project-wide-prepares-skipped-roots","covers":["D-350"]}
 - {"name":"test:l0-project-wide-prepares-untouched-roots","covers":["D-343"]}

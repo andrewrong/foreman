@@ -205,6 +205,9 @@ type l0Job struct {
 	// before it starts, and what the warm cache already provides is pruned from
 	// the directory when it ends, however it ends.
 	Persistent bool
+	// OnlyLang, with All, runs the whole-project commands of this language only;
+	// the other languages' roots are prepared (BaseLang).
+	OnlyLang string
 	// PrepareOnly keeps only the profile prepare steps of the plan and drops
 	// the L0 commands and the project-wide steps; Extra then runs after them.
 	// Acceptance uses it so its command runs in a workspace prepared exactly as
@@ -395,7 +398,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		case exit.Code != 0:
 			// The log comes from a session-controlled build: redact it before
 			// anything is taken from it (C-09).
-			ev, excused := failedCommand(ctx, r, shown, env.redact(log.String()), env.redact(own.String()))
+			ev, excused := failedCommand(ctx, r, shown, exit.Code, env.redact(log.String()), env.redact(own.String()))
 			if !excused {
 				return ev, nil
 			}
@@ -445,7 +448,7 @@ func envEvent(j l0Job, shown []string, out, sig string) model.Event {
 // environment-class log is infra; failing go tests are compared with the base
 // when the stage has a Route, which can excuse the command (excused is true
 // and the event is empty: the stage goes on with the next command).
-func failedCommand(ctx context.Context, j l0Job, shown []string, out, own string) (ev model.Event, excused bool) {
+func failedCommand(ctx context.Context, j l0Job, shown []string, code int, out, own string) (ev model.Event, excused bool) {
 	if sig := EnvSignature(own); sig != "" && !(j.JudgingTests && isDependencySignature(sig)) {
 		return envEvent(j, shown, out, sig), false
 	}
@@ -471,7 +474,7 @@ func failedCommand(ctx context.Context, j l0Job, shown []string, out, own string
 	}
 	// The command comes first: a failure that is not a go test names no test, and
 	// the coder must still learn which gate failed (D-242).
-	return model.Event{Name: model.EventCheckFail, Head: j.Head, FailingTests: ctxmd.FailingTests(out), LogTail: logTail("command: " + strings.Join(shown, " ") + "\n" + out)}, false
+	return model.Event{Name: model.EventCheckFail, Head: j.Head, FailingTests: ctxmd.FailingTests(out), LogTail: logTail(fmt.Sprintf("command: %s (exit %d)\n%s", strings.Join(shown, " "), code, out))}, false
 }
 
 // privacy is the check-stage scan of D-131 1: the step's commits since the

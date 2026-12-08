@@ -50,7 +50,11 @@ type BaseRequest struct {
 	// to HealthRunDir(Home, Project, language).
 	Home, Project string
 	Profile       model.Profile
-	Override      map[string]model.ProfileOverride
+	// Others are the project's other language profiles: their roots are only
+	// prepared (before Profile's commands), so a command of Profile that builds
+	// one of them finds its installed dependencies (task 375).
+	Others   []model.Profile
+	Override map[string]model.ProfileOverride
 	// Mise are the tools mise.toml declares.
 	Mise map[string]bool
 }
@@ -77,14 +81,18 @@ func BaseLang(ctx context.Context, env Env, req BaseRequest) model.LangBase {
 		return model.LangBase{Detail: "未能运行：" + err.Error()}
 	}
 	h, err := RunHealth(ctx, env, HealthRequest{RunID: "hc", Head: req.Head, RunDir: dir,
-		Profiles: []model.Profile{p}, Override: req.Override})
+		Profiles: append([]model.Profile{p}, req.Others...), OnlyLang: p.Lang, Override: req.Override})
 	switch {
 	case err != nil:
 		return model.LangBase{Detail: "未能运行：" + err.Error()}
 	case h.OK:
 		return model.LangBase{OK: true, Detail: fmt.Sprintf("在 %.12s 通过", req.Head)}
 	}
-	return model.LangBase{Detail: strings.TrimSpace(strings.Join(h.Command, " ") + " " + h.Detail)}
+	detail := strings.TrimSpace(strings.Join(h.Command, " ") + " " + h.Detail)
+	if tail := lastLines(h.LogTail, baseTailLines); tail != "" {
+		detail += "\n" + tail // D-350: the exit code and the output, not only the argv
+	}
+	return model.LangBase{Detail: detail}
 }
 
 // HealthRunDir is the run directory of a health check (lang "") or of the base
@@ -99,4 +107,15 @@ func HealthRunDir(home, project, lang string) (string, error) {
 		logical = filepath.Join(logical, lang)
 	}
 	return launch.EnsureShortTmp("hl", logical)
+}
+
+// baseTailLines bounds the output a failed base run carries into OB-13.
+const baseTailLines = 20
+
+func lastLines(s string, n int) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
 }

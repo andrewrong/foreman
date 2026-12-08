@@ -88,7 +88,7 @@ func TestSandboxEnvHasOnlyAllowedCredentials(t *testing.T) {
 	}
 	allowed := map[string]bool{
 		"PATH": true, "HOME": true, "TMPDIR": true, "LANG": true, "TERM": true, "GOCACHE": true,
-		"GOMODCACHE": true, "CLAUDE_TMPDIR": true, "CLAUDE_CODE_TMPDIR": true, "TMPPREFIX": true,
+		"GOMODCACHE": true, "GOTOOLCHAIN": true, "CLAUDE_TMPDIR": true, "CLAUDE_CODE_TMPDIR": true, "TMPPREFIX": true,
 		"GIT_CONFIG_GLOBAL": true, "GIT_CONFIG_NOSYSTEM": true,
 		"CLAUDE_CODE_OAUTH_TOKEN": true, "STRIPE_TEST_KEY": true,
 	}
