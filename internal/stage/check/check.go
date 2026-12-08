@@ -449,10 +449,13 @@ func envEvent(j l0Job, shown []string, out, sig string) model.Event {
 // when the stage has a Route, which can excuse the command (excused is true
 // and the event is empty: the stage goes on with the next command).
 func failedCommand(ctx context.Context, j l0Job, shown []string, code int, out, own string) (ev model.Event, excused bool) {
-	if sig := EnvSignature(own); sig != "" && !(j.JudgingTests && isDependencySignature(sig)) {
+	fails := ParseGoFailures(out)
+	// A sandbox refusal in the log taints the whole command, unless the failing
+	// tests are all named: then each is judged by its own output (D-354).
+	if sig := EnvSignature(own); sig != "" && !(j.JudgingTests && isDependencySignature(sig)) &&
+		!(isSandboxSignature(sig) && allHaveTests(fails)) {
 		return envEvent(j, shown, out, sig), false
 	}
-	fails := ParseGoFailures(out)
 	if real, sig := SplitEnvFailures(out, fails); sig != "" {
 		if len(real) == 0 {
 			// Every failing test is explained by an unreachable network (D-320):

@@ -30,6 +30,22 @@ func dependencySignatures() []string {
 	return []string{"err_module_not_found", "cannot find package '", "modulenotfounderror: no module named"}
 }
 
+// sandboxSignatures are the sandbox-refusal part of envSignatures (D-354).
+func sandboxSignatures() []string { return envSignatures()[:3] }
+
+func isSandboxSignature(sig string) bool { return slices.Contains(sandboxSignatures(), sig) }
+
+// allHaveTests reports whether fails names at least one failing package and
+// every one of them has its failing tests parsed.
+func allHaveTests(fails []PkgFailure) bool {
+	for _, f := range fails {
+		if len(f.Tests) == 0 {
+			return false
+		}
+	}
+	return len(fails) > 0
+}
+
 func isDependencySignature(sig string) bool { return slices.Contains(dependencySignatures(), sig) }
 
 // dialDownRE: a database or service that is not there (D-296).
@@ -65,7 +81,7 @@ var proxyRefusedRE = regexp.MustCompile(`proxyconnect|proxy[^\n]*\b403\b|\b403\b
 // contains, or "".
 func envTestSignature(text string) string {
 	low := strings.ToLower(text)
-	for _, s := range netSignatures() {
+	for _, s := range append(netSignatures(), sandboxSignatures()...) {
 		if strings.Contains(low, s) {
 			return s
 		}

@@ -2278,3 +2278,9 @@ decisions:
     enforced_by: "test:base-lang-prepares-other-language-roots；test:l0-prepares-before-any-root-command；test:base-lang-failure-carries-exit-and-output；test:l0-never-switches-go-toolchain"
     status: active
     # end D-353
+  - id: D-354
+    date: 2026-12-09
+    statement: "（任务 376；F8：D-320 已是 amends 条目，故只在文本里引用；事因：pairfob go 根在沙箱里整体跑 go test ./...，其中几个测试写死 /tmp 路径得到 operation not permitted，其余失败是别的原因；按 D-105 ① 整份日志匹配，整个命令被判为 environment: operation not permitted，OB-13 摘要把真实的测试失败当成环境问题）D-354 补充 D-320：沙箱拒绝类特征（operation not permitted、socket path too long、blocked by network allowlist）在解析得出失败测试名时按单个失败测试判定，与 D-320 的网络类特征同一规则。① 命令输出命中沙箱拒绝类特征、且解析出的失败包都有失败测试名时，不再把整个命令判为环境类：逐个失败测试只看它自己的输出；全部命中则仍是环境类（detail 与 Env 不变），否则按 D-320 ③ 混合处理，只有未命中的真实失败进入修复与基线对比，OB-13 与体检的摘要给出这些失败的输出。② 解析不出失败测试名的日志（构建失败、超时、panic、有失败包而无测试名）与依赖类特征（D-343）不变，沿用整份日志判定。③ 已知取舍：失败测试自己的输出没有提 EPERM、真实原因却是沙箱拒绝（例如 pairfob 的 MutateFile 经 openat 逐级打开被 D-090 ⑥ 拒读的祖先目录，报 invalid workspace path），会被判为真实失败；这类失败属于被测项目的可移植性问题，由 owner 交给项目处理，不由 foreman 放宽沙箱。未覆盖：真实 foremand 上的 pairfob 重放"
+    enforced_by: "test:health-env-sandbox-eperm-split"
+    status: active
+    # end D-354
