@@ -13,7 +13,7 @@ broker:
   tools:
     - id: PR-7
       tool: log
-      rule: "只接受项目 toml [[service]] 声明的名字，未声明即拒绝；读 log_path 文件末尾，--since 按行首时间戳（RFC3339 或 YYYY-MM-DD HH:MM:SS）过滤，无时间戳的行随上一行取舍，整个文件都没有可解析时间戳时报错而不是忽略 --since；--grep 为正则；--tail N 取最后 N 行；返回行数不超过 prod.lines_max，超出则截断并标 truncated；只读 log_path 本身，不读轮转文件"
+      rule: "只接受项目 toml [[service]] 声明的名字，未声明即拒绝；读 log_path 文件末尾，--since 按行首时间戳过滤（D-340：RFC3339 或 YYYY-MM-DD HH:MM:SS[,毫秒]；YYYY/MM/DD HH:MM:SS；行首 time=<RFC3339> 键；以 { 开头的 JSON 行的 time 或 ts 字段；无时区的时间戳按 foremand 本地时区解读），无时间戳的行随上一行取舍，整个文件都没有可解析时间戳时报错而不是忽略 --since；--grep 为正则；--tail N 取最后 N 行；返回行数不超过 prod.lines_max，超出则截断并标 truncated；只读 log_path 本身，不读轮转文件"
       plan_test: "prod-log-service-allowlist；prod-log-since-grep-tail；prod-log-lines-cap"
     - id: PR-8
       tool: sql

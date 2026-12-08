@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // PR-7: only a declared [[service]] name is readable.
@@ -29,7 +30,9 @@ func TestProdLogServiceAllowlist(t *testing.T) {
 // a line without one follows the line above it, --grep is a regex and --tail
 // keeps the last N of what matches.
 func TestProdLogSinceGrepTail(t *testing.T) {
+	zone := time.UTC // zone-less stamps are local time; pin it to the clock's zone
 	w := newWorld(t)
+	w.b.Zone = zone
 	w.proj.Prod.LinesMax = 50
 	w.writeLog(
 		"2026-12-08T09:00:00Z old start",
