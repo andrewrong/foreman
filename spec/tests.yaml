@@ -534,6 +534,7 @@ tests:
 - {"name":"test:onboarding-flags-undeclared-pnpm","covers":["D-151"]}
 - {"name":"test:onboarding-go-base-is-fresh","covers":["D-201"]}
 - {"name":"test:onboarding-go-base-is-of-the-checked-head","covers":["D-201"]}
+- {"name":"test:onboarding-go-setup-advice","covers":["D-352"]}
 - {"name":"test:onboarding-reads-workflows-on-tracked-branch","covers":["D-145"]}
 - {"name":"test:one-merge-at-a-time","covers":["resources:RES-SLOTS"]}
 - {"name":"test:only-transition-writes-state","covers":["C-01","D-070"]}

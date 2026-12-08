@@ -52,6 +52,21 @@ func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.M
 			}
 			return a.Ops.WorkflowsRead(ctx, call, repo, branch)
 		},
+		GoMod: func(ctx context.Context) (string, error) { // OB-20 reads go.mod on the same branch as OB-7 (D-352)
+			branch, err := m.WorkBranch(ctx, tracked)
+			if err != nil {
+				return "", err
+			}
+			sha, err := m.BranchSHA(ctx, branch)
+			if err != nil {
+				return "", err
+			}
+			files, err := m.TreeFiles(ctx, sha)
+			if err != nil || !slices.Contains(files, "go.mod") {
+				return "", err
+			}
+			return m.Blob(ctx, sha, "go.mod")
+		},
 		CIGaps: func(ctx context.Context) (string, int, error) {
 			s, ok := a.ciSource(cfg, name, repo, m)
 			if !ok {
