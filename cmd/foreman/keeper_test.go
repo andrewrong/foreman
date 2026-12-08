@@ -74,10 +74,10 @@ func TestKeeperServicesMustBeProjects(t *testing.T) {
 func TestKeeperDeployRequestAndStatus(t *testing.T) {
 	t.Parallel()
 	home := keeperHome(t, appService)
-	if err := RequestDeploy(home, "nope", ""); err == nil {
+	if err := RequestDeploy(home, "nope", "", false); err == nil {
 		t.Fatal("deploy of an undeclared service was queued")
 	}
-	if err := RequestDeploy(home, "web", "abc123"); err != nil {
+	if err := RequestDeploy(home, "web", "abc123", false); err != nil {
 		t.Fatal(err)
 	}
 	ents, _ := os.ReadDir(filepath.Join(home, "keeper", "inbox"))

@@ -1,5 +1,5 @@
 # keeper：服务看护、合并后自动部署、回滚（D-136；owner 2026-11-30 定，提案 docs/dev/keeper-proposal.md）。
-# 取代 agent-crew 的 crew cap / crew host up。v1 只支持 host 方式的服务（本机进程）；docker、own 不做。
+# 取代 agent-crew 的 crew cap / crew host up。支持 host 方式（本机进程）与 docker 方式（docker compose，D-345）的服务；own 不做。
 schema: foreman.keeper/1
 
 process:
@@ -13,7 +13,9 @@ declaration:
   file: "<FOREMAN_HOME>/config/services.toml"
   format: "与 agent-crew services.toml 的 host 服务字段兼容，迁移时原样拷贝；未知键拒绝"
   fields:
-    - { key: way, rule: "只接受 host" }
+    - { key: way, rule: "host | docker（D-345）；docker 服务不接受 boot、build、run、artifacts，不被 supervise；host 服务声明 compose 或 image 则拒绝" }
+    - { key: compose, rule: "docker 专用：compose 文件相对路径，默认 compose.yaml；位于 releases/<sha>/ 内" }
+    - { key: image, rule: "docker 专用：镜像名，默认服务名；keeper 传给 compose 的 KEEPER_IMAGE 为 <image>:<提交前 7 位>；env 另含 KEEPER_SERVICE_DIR、KEEPER_SECRETS 及迁移别名 CREW_IMAGE、CREW_SERVICE_DIR、CREW_SECRETS（keeper 不打开 env 与密钥文件）" }
     - { key: repo, rule: "GitHub owner/name；必须是 foreman 服务的项目（projects/<p>.toml 的 github_repo）" }
     - { key: build, rule: "argv；在构建工作区执行；工具版本来自该仓库 mise.toml，PATH 由 mise 解析，不写绝对安装路径" }
     - { key: artifacts, rule: "新增：构建产物相对路径列表（如 bin/ot、web/dist），拷进 releases/<sha>/；不再把整个工作区当版本" }
@@ -57,6 +59,14 @@ deploy:
     - "settle：连续 settle_ok 次健康（health 的状态码，且进程未换）算成功；失败自动回滚到上一个成功版本，发通知，同一服务 1 小时冷却"
     - "部署以任何结果结束（成功、失败、回滚、放弃、取消）后，对已发过 drain 的服务发 resume（尽力而为，用不随 keeper 取消的短超时 context）"
     - "保留 keep 个版本加当前与上一个成功版本，其余删除"
+  docker:
+    # D-345：way = docker 的部署（internal/keeper/dockerway）；其余通用门槛（deploy=owner、deploy_paths、hold、ci_workflows、keep、deploy.jsonl、通知）照常适用
+    release: "导出提交到 <服务目录>/releases/<sha>/（不含 .git）；docker compose -p <服务名> --project-directory releases/<sha> -f <compose> build（30m）与 up -d（5m）；current 仅在 up 与 settle 成功后才更新"
+    conflict: "每次部署在导出之前检查（带 --takeover 则跳过）：该 compose 项目的容器若工作目录在本服务 releases/ 之外则拒绝；owner 手动部署加 --takeover 才接管（foreman deploy <服务> --takeover）"
+    settle: "settle_wait/every/ok 之外每次轮询先查容器状态：exited、dead、unhealthy 立即失败；重启计数增加或 starting 算不健康并重置连续计数；再查 health 状态码"
+    rollback: "失败自动回滚一次：上一个成功版本的 release 目录 up -d --no-build，且 docker image inspect <image>:<前 7 位> 通过；通知并冷却 1 小时"
+    unsupported: "不 supervise，不做 drain、busy_check 终判与 migrate；foreman stop、start、restart 拒绝（由 docker compose 管理）；foreman status 显示 docker 与当前版本"
+    migration: "从 agent-crew 迁移：services.toml 拷贝后加 way = docker；crew 的容器首次 foreman deploy <服务> --takeover 接管"
   defer:
     # D-171：一个会等很久的条件不能占住 keeper 的循环（循环同时看护 foremand 与所有服务）
     reasons: "CI 未绿、服务忙（busy_check）、窗口外"

@@ -14,6 +14,9 @@ import (
 // the previous good version when there is one. It is always the owner's own
 // command: no cooldown and no hourly cap, like a manual deploy.
 func (d *Deployer) Restart(ctx context.Context, s *services.Service) (out Result) {
+	if d.refuseDocker(s, "restart") {
+		return Result{Service: s.Name, Result: ResultSkipped, Detail: "由 docker compose 管理"}
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	start := d.Clock.Now()

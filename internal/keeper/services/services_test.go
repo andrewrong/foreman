@@ -54,7 +54,7 @@ func TestServicesRejects(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct{ text, want string }{
 		"unknown key": {strings.Replace(good, "boot = true", "bogus = 1", 1), "unknown key"},
-		"docker":      {withLine("way", `way = "docker"`), "only host"},
+		"podman":      {withLine("way", `way = "podman"`), "host or docker"},
 		"remote":      {withLine("health", `health = "http://example.com/h"`), "127.0.0.1"},
 		"abs":         {withLine("artifacts", `artifacts = ["/usr/bin/x"]`), "relative path"},
 		"deploy":      {withLine("deploy", `deploy = "maybe"`), "auto or owner"},

@@ -13,6 +13,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
+	"github.com/andrewrong/foreman/internal/keeper/dockerway"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
@@ -55,8 +56,10 @@ func KeeperStatus(home string) string {
 	return deploy.StatusText(home, all)
 }
 
-// RequestDeploy is `foreman deploy <service> [commit]`: the owner's deploy.
-func RequestDeploy(home, service, sha string) error {
+// RequestDeploy is `foreman deploy <service> [commit] [--takeover]`: the
+// owner's deploy. takeover lets a docker service replace containers of its
+// compose project that another deployment created (D-345).
+func RequestDeploy(home, service, sha string, takeover bool) error {
 	all, err := loadKeeperServices(home)
 	if err != nil {
 		return err
@@ -64,7 +67,7 @@ func RequestDeploy(home, service, sha string) error {
 	if all[service] == nil {
 		return fmt.Errorf("no service %q declared in config/services.toml", service)
 	}
-	return deploy.Enqueue(home, deploy.Request{Service: service, SHA: sha, Manual: true})
+	return deploy.Enqueue(home, deploy.Request{Service: service, SHA: sha, Manual: true, Takeover: takeover})
 }
 
 // RequestRestart is `foreman restart [service]`: queues a restart of the
@@ -134,19 +137,32 @@ func RunKeeper(ctx context.Context, home string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer lock.Close()
-	clk := clock.Real()
+	k, err := newKeeper(home, clock.Real(), stdout, all, eff)
+	if err == nil {
+		err = k.Run(ctx)
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "foreman keeper:", err)
+		return 1
+	}
+	return 0
+}
+
+// newKeeper wires the keeper with its deployer, supervisor and the docker way
+// (D-345) for the declared services.
+func newKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*services.Service, eff *schema.Effective) (*deploy.Keeper, error) {
 	owner := socketOwner{socket: server.SocketPath(home)}
 	out := &deploy.Outbox{Home: home, Out: stdout, Clock: clk, Owner: owner}
 	sup := &supervise.Supervisor{Clock: clk, SecretsDir: eff.Runtime.SecretsDir, Notify: out.Send}
-	dep := &deploy.Deployer{Home: home, Clock: clk, Sup: sup, Notify: out.Send}
+	dep := &deploy.Deployer{Home: home, Clock: clk, Sup: sup, Notify: out.Send,
+		Docker: &dockerway.Way{Runner: dockerway.ExecRunner{}, Clock: clk, SecretsDir: eff.Runtime.SecretsDir}}
 	dep.Gate = dep.OwnerGate(owner)
 	dep.Live = owner.Live
 	// D-332: the source is fetched by the foreman binary running now (the
 	// installed one), so a broken new build cannot break its own deploy.
 	bin, err := os.Executable()
 	if err != nil {
-		fmt.Fprintln(stderr, "foreman keeper:", err)
-		return 1
+		return nil, err
 	}
 	dep.Fetch = deploy.SourceFetchBin(home, bin)
 	if self := all[deploy.SelfName]; self != nil {
@@ -164,9 +180,5 @@ func RunKeeper(ctx context.Context, home string, stdout, stderr io.Writer) int {
 		k.SelfBin = filepath.Join(self.Dir, "current", "bin", "foreman")
 		k.ConfigCheck = deploy.ConfigCheckBin(home) // D-307
 	}
-	if err := k.Run(ctx); err != nil {
-		fmt.Fprintln(stderr, "foreman keeper:", err)
-		return 1
-	}
-	return 0
+	return k, nil
 }
