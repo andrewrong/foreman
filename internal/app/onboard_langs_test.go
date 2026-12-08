@@ -81,7 +81,7 @@ func TestOnboardingDetectsLanguages(t *testing.T) {
 	hub.set("secrets.yml", scanWorkflow)
 	home := shortHome(t)
 	profiles, err := schema.LoadEmbedded()
-	if err != nil || len(profiles) != 3 {
+	if err != nil || len(profiles) != 4 {
 		t.Fatalf("profiles: %d, %v", len(profiles), err)
 	}
 	cfg := Config{Home: home, Project: "p", Remote: seedRemoteFiles(t, shortHome(t), optdeskLike()), Repo: ops.Repo{Owner: "acme", Name: "widgets"},
