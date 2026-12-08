@@ -101,7 +101,7 @@ func insertRequirementTx(ctx context.Context, tx *sql.Tx, r model.Requirement) e
 		ON CONFLICT (id) DO UPDATE SET spec = excluded.spec, size = excluded.size, status = excluded.status,
 		hold = excluded.hold, after = excluded.after WHERE requirements.status = 'draft'`,
 		r.ID, r.Kind, r.Source, r.Priority, r.SpecVersion, jsonText(r.Spec), r.Branch, parked, hold,
-		jsonText(r.ReqCounters), nullStr(r.LastL0SHA), nullStr(r.SessionRepo), nil, status, r.Size,
+		jsonText(r.ReqCounters), nullStr(r.LastL0SHA), nullStr(r.SessionRepo), nullStr(r.BaseFixSHA), status, r.Size,
 		r.Budget.Tokens, r.Budget.QuotaPct, jsonText(orEmpty(r.After)), flowOf(r))
 	if err != nil {
 		return err

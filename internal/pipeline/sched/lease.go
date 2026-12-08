@@ -42,6 +42,7 @@ func (s *Scheduler) demand(st stepRow, req reqRow) gate.Demand {
 		Caller: gate.Caller{Project: s.nameOf(req.ID), RequirementID: req.ID, StepID: st.ID, Stage: st.Stage,
 			Role: stageRole(st.Type, st.Stage)},
 		Essential: st.Stage == "merge",
+		BaseFix:   st.Stage == "merge" && req.BaseFixSHA != "", // RES-BASE: the fix of the red base may merge (D-067)
 	}
 }
 

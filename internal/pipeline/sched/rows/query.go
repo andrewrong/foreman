@@ -15,15 +15,15 @@ type Reader interface {
 func LoadReq(ctx context.Context, db Reader, id string) (Req, error) {
 	var r Req
 	var spec string
-	var session sql.NullString
+	var session, baseFix sql.NullString
 	err := db.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT id, priority, branch, hold, session_repo, session_repo_state, spec, budget_tokens, budget_extensions
-			FROM requirements WHERE id = ?`, id).Scan(&r.ID, &r.Priority, &r.Branch, &r.Hold, &session, &r.SessionRepoState, &spec, &r.BudgetTokens, &r.BudgetExtensions)
+		return tx.QueryRowContext(ctx, `SELECT id, priority, branch, hold, session_repo, session_repo_state, spec, budget_tokens, budget_extensions, base_fix_sha
+			FROM requirements WHERE id = ?`, id).Scan(&r.ID, &r.Priority, &r.Branch, &r.Hold, &session, &r.SessionRepoState, &spec, &r.BudgetTokens, &r.BudgetExtensions, &baseFix)
 	})
 	if err != nil {
 		return r, err
 	}
-	r.SessionRepo = session.String
+	r.SessionRepo, r.BaseFixSHA = session.String, baseFix.String
 	return r, json.Unmarshal([]byte(spec), &r.Spec)
 }
 

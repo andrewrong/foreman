@@ -38,6 +38,7 @@ type Req struct {
 	ID, Priority, Branch, Hold string
 	SessionRepo                string
 	SessionRepoState           string // none|active|releasing|released
+	BaseFixSHA                 string // the red base sha this requirement fixes (RES-BASE)
 	Spec                       model.Spec
 	BudgetTokens               int
 	BudgetExtensions           int

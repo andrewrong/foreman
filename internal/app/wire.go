@@ -335,6 +335,12 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	onEnv := func() { a.breaker.EnvFailure(cfg.Project) }
 	p.health.OnEnv = onEnv
 	check.Routing = failure.Routing{Project: cfg.Project, Healthy: p.health.PassedAt, Issues: a.issues, Repairs: rep, OnEnv: onEnv}
+	a.Ops.OnBaseRed(cfg.Repo, failure.BaseRedHook(a.Ops, cfg.Repo, cfg.Project, func() *lifecycle.Drafts {
+		if a.Sched == nil {
+			return nil
+		}
+		return a.Sched.Drafts()
+	}))
 	if err := p.health.Load(ctx); err != nil {
 		return nil, sched.Project{}, err
 	}
