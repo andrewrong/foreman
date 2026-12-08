@@ -167,7 +167,16 @@ func loadRoles(rel string, data []byte, e *Effective) []error {
 // Load reads FOREMAN_HOME/config and returns the effective configuration.
 // Missing files mean defaults. Every problem in every file is reported,
 // including, in one error, every owner-required key that is not set (D-074).
-func Load(home string) (*Effective, error) {
+func Load(home string) (*Effective, error) { return LoadWith(home, nil) }
+
+// IsDotFile reports whether a directory entry is a dot file, which the config
+// ignores the way the inbox does: it is somebody's work in progress (D-348).
+func IsDotFile(name string) bool { return strings.HasPrefix(name, ".") }
+
+// LoadWith is Load with candidate project files (config-relative slash path,
+// e.g. "projects/x.toml", to content) that replace or add to the files on
+// disk, so a change can be judged before it is installed. It writes nothing.
+func LoadWith(home string, candidates map[string][]byte) (*Effective, error) {
 	root := filepath.Join(home, Dir)
 	e := Defaults()
 	var errs []error
@@ -192,6 +201,12 @@ func Load(home string) (*Effective, error) {
 	}
 	for _, ent := range ents {
 		rel := ProjectsDir + "/" + ent.Name()
+		if IsDotFile(ent.Name()) {
+			continue
+		}
+		if _, over := candidates[rel]; over {
+			continue // judged below, in place of the file on disk
+		}
 		if strings.HasSuffix(ent.Name(), ProjectTermsSuffix) { // the project's terms list (CF-13), not a config file
 			continue
 		}
@@ -200,6 +215,20 @@ func Load(home string) (*Effective, error) {
 			continue
 		}
 		read(rel)
+	}
+	cands := make([]string, 0, len(candidates))
+	for rel := range candidates {
+		cands = append(cands, rel)
+	}
+	sort.Strings(cands)
+	for _, rel := range cands {
+		if k, _ := Classify(rel); k != KindProject {
+			errs = append(errs, fmt.Errorf("%s: not a project file (want <name>%s with a lowercase name)", rel, projectExt))
+			continue
+		}
+		if err := applyFile(e, rel, candidates[rel]); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	missing := missingOwnerKeys(e, KindRuntime, RuntimeFile, "")
 	missing = append(missing, missingOwnerKeys(e, KindRoles, RolesFile, "")...)
