@@ -11,13 +11,14 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/app/stages"
 )
 
 const prodUsage = `usage: foreman prod [--as <name>] <project> list | log <service> [--since 2h] [--grep RE] [--tail N] | sql <db> "<statement>" | http <name> | audit [--since 24h]`
 
 // errSessionSockGone is what a session sees when its prod socket does not
 // answer: the daemon not running is the wrong thing to say here (D-339).
-var errSessionSockGone = errors.New("this session's prod socket (FOREMAN_PROD_SOCK) does not answer: foremand may have restarted while the session kept running, " +
+var errSessionSockGone = errors.New("this session's prod socket (" + stages.ProdSockEnv + ") does not answer: foremand may have restarted while the session kept running, " +
 	"or the project's access.local_bind is off so the sandbox hides it; foreman prod works again in the next run, or after the owner turns local_bind on")
 
 // runProd is `foreman prod` (D-335): it forwards one call to foremand, which
@@ -29,13 +30,13 @@ func runProd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, prodUsage)
 		return 2
 	}
-	if why := os.Getenv("FOREMAN_PROD_UNAVAILABLE"); why != "" {
+	if why := os.Getenv(stages.ProdUnavailableEnv); why != "" {
 		// The daemon told this session why it has no usable prod socket (D-339).
 		fmt.Fprintf(stderr, "foreman prod is unavailable in this session: %s\n", why)
 		return 1
 	}
 	do := func(ctx context.Context, socket string) (string, error) { return client.Prod(ctx, socket, req) }
-	if sock := os.Getenv("FOREMAN_PROD_SOCK"); sock != "" {
+	if sock := os.Getenv(stages.ProdSockEnv); sock != "" {
 		// A session talks to its own socket (D-337); the daemon names the caller.
 		return runSocketAt("prod", sock, func(ctx context.Context, socket string) (string, error) {
 			msg, err := do(ctx, socket)
