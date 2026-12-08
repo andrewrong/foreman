@@ -2197,6 +2197,12 @@ decisions:
   - id: D-341
     date: 2026-12-08
     statement: "（任务 362；事因：foreman 启动的会话里 foreman prod 是 command not found，会话 PATH 只含系统目录；提示词也从未提到 foreman prod，模型不知道它存在）D-341 补充 D-337，只改会话 PATH 与角色提示词，不改 socket、沙箱策略与调用方识别。F8：D-337 已被 D-339 amends，本条只在文本里引用，不写 amends。① 会话进程的 PATH 以 foreman 可执行文件（启动会话用的同一个 Exe，缺省为 launch.SelfExe）所在目录开头，后接原配置的 PATH（再由工具链前置）；只作用于会话（stages.Session），git、L0 与 check 仍用不含该目录的 PATH。② prompts/coder.md 与 prompts/reviewer.md 各加几行英文：需要线上证据（日志、库里的行、本地服务接口）时用 foreman prod <项目> list，再 log/sql/http；只读、输出有上限；FOREMAN_PROD_UNAVAILABLE 已设则不要重试；不要把密钥抄进文件、提交或 result.json。提示词字节数仍受 F9 上限约束。③ 未覆盖：真实模型是否会照提示词使用 foreman prod；真实 srt 里 exe 目录的可读性沿用 D-338 的真实 foreman 二进制测试。"
-    enforced_by: "test:prod-session-path-has-foreman；test:prod-prompts-name-foreman-prod"
+    enforced_by: "test:prod-session-path-has-foreman"
     status: active
     # end D-341
+  - id: D-342
+    date: 2026-12-08
+    statement: "（任务 363；事因：D-341 把整个 foreman 可执行文件目录放进会话 PATH，会暴露同目录的无关程序；且 exe 位于 owner 家目录下的工具目录时，沙箱按 OwnerHome 拒读，会话找不到也执行不了 foreman）D-342 取代 D-341 ① 的 PATH 做法，不改 socket 与沙箱策略（沙箱不放宽，PR-11 不变）。F8：D-337 已被 D-339 amends，本条只在文本里引用。① 每个会话启动时在 Run 目录（RunTmp，会话可读可执行）里建私有目录 <RunDir>/bin，其中只有 foreman（对 Exe 的硬链接，跨文件系统时复制；不用符号链接，因其目标仍在被拒目录里），会话 PATH 以该目录开头，后接原配置 PATH；L0 与 check 及会话外 git 的 PATH 不变。目录随 Run 目录一起清理。无法创建时会话保持原 PATH，foreman prod 不可用但会话照常启动。② D-341 ② 的提示词文字保留；删除只按字符串断言提示词的测试（C-07），可用性的行为证据是真实 srt 下的会话测试：exe 放在 OwnerHome 内，会话里按裸名运行 foreman prod <项目> list 返回预期输出、daemon 侧看到 caller 为 run:<id>，同目录的另一程序按裸名找不到。③ 未覆盖：真实模型是否会使用 foreman prod。"
+    enforced_by: "test:prod-session-path-has-foreman；test:prod-in-session-via-path-in-srt"
+    status: active
+    # end D-342
