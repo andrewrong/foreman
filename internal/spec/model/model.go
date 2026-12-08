@@ -212,6 +212,7 @@ type Requirement struct {
 	ReqCounters     ReqCounters `yaml:"req_counters" json:"req_counters"`
 	LastL0SHA       string      `yaml:"last_l0_sha,omitempty" json:"last_l0_sha,omitempty"`
 	SessionRepo     string      `yaml:"session_repo,omitempty" json:"session_repo,omitempty"`
+	BaseFixSHA      string      `yaml:"base_fix_sha,omitempty" json:"base_fix_sha,omitempty"` // RES-BASE: the red base sha this requirement fixes (D-067)
 	DroppedReason   string      `yaml:"dropped_reason,omitempty" json:"dropped_reason,omitempty"`
 	Status          ReqStatus   `yaml:"status" json:"status"`
 	Flow            Flow        `yaml:"flow,omitempty" json:"flow,omitempty"` // D-223: empty means legacy

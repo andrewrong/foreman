@@ -308,6 +308,16 @@ func TestRedBaseBlocksMerge(t *testing.T) {
 	if e.l.Reserved("local/slots/merge/r1") != 0 {
 		t.Fatal("merge slot held while base is red")
 	}
+	// while red, the base-fix merge goes through and an ordinary one still waits (D-067)
+	fix, err := e.g.Acquire(context.Background(), Demand{Items: []Item{{Resource: "local/slots/merge/r1", Amount: 1}}, Priority: P0, BaseFix: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantAllowed(t, fix)
+	if err := fix.Lease.Release(); err != nil {
+		t.Fatal(err)
+	}
+	wantWait(t, e.acquire(P0, 1, "local/slots/merge/r1"), "red_base", "github/base-health/r1")
 	e.clk.Advance(time.Minute)
 	e.m.IngestBaseHealth("r1", true, e.clk.Now())
 	wantAllowed(t, e.acquire(P1, 1, "local/slots/merge/r1"))

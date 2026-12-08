@@ -54,6 +54,9 @@ type Ops struct {
 	// noChecks holds the repositories whose check-runs endpoint refused the
 	// token (D-317); ChecksForRef reads Actions jobs for them from then on.
 	noChecks sync.Map
+	// baseRed holds the per-repository BaseRedFunc; baseRedDone the
+	// "repo@sha" keys it already handled.
+	baseRed, baseRedDone sync.Map
 }
 
 // New returns Ops.

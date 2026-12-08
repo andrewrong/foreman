@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -29,11 +30,40 @@ func (dr *Drafts) nextReqID(ctx context.Context, project string) (string, error)
 // is ignored. A draft that fails validation comes back as problems with
 // nothing stored.
 func (dr *Drafts) SubmitProgram(ctx context.Context, project string, d model.Draft) (id string, problems []string, err error) {
+	return dr.submitProgram(ctx, project, "", d)
+}
+
+// SubmitBaseFix submits the bug requirement for the red base sha (RES-BASE,
+// D-067): source nightly, kind bug (d.Spec.Bug is required), the sha recorded
+// so the lease sets Demand.BaseFix. One requirement per sha: a second call for
+// the same sha returns the stored requirement and writes nothing.
+func (dr *Drafts) SubmitBaseFix(ctx context.Context, project, sha string, d model.Draft) (id string, problems []string, err error) {
+	if sha == "" {
+		return "", nil, fmt.Errorf("lifecycle: base fix needs the red sha")
+	}
+	return dr.submitProgram(ctx, project, sha, d)
+}
+
+func (dr *Drafts) submitProgram(ctx context.Context, project, baseSHA string, d model.Draft) (id string, problems []string, err error) {
 	if !slices.Contains(dr.d.Names(), project) {
 		return "", nil, fmt.Errorf("%w %q", ErrUnknownProject, project)
 	}
 	dr.programMu.Lock() // two program-made requirements never take the same number
 	defer dr.programMu.Unlock()
+	if baseSHA != "" {
+		var have string
+		err = dr.d.DB.Read(ctx, func(tx *sql.Tx) error {
+			e := tx.QueryRowContext(ctx, `SELECT id FROM requirements WHERE base_fix_sha = ? AND substr(id, 1, ?) = ? LIMIT 1`,
+				baseSHA, len(project)+3, "R-"+project+"-").Scan(&have)
+			if errors.Is(e, sql.ErrNoRows) {
+				return nil
+			}
+			return e
+		})
+		if err != nil || have != "" {
+			return have, nil, err
+		}
+	}
 	if id, err = dr.nextReqID(ctx, project); err != nil {
 		return "", nil, err
 	}
@@ -41,6 +71,9 @@ func (dr *Drafts) SubmitProgram(ctx context.Context, project string, d model.Dra
 	problems, req, steps := dr.draftFor(d.ReqID, d)
 	if len(problems) > 0 {
 		return "", problems, nil
+	}
+	if baseSHA != "" {
+		req.Kind, req.Source, req.BaseFixSHA = model.KindBug, model.SourceNightly, baseSHA
 	}
 	if err := dr.d.Engine.SubmitRequirement(ctx, dr.d.DB, req, steps); err != nil {
 		return "", nil, err
