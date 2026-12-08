@@ -39,8 +39,8 @@ broker:
       plan_test: "prod-secret-leak-notice"
   caller:
     - id: PR-14
-      rule: "foremand 在启动 foreman 会话时发放运行凭证（环境变量，仅内存登记，会话结束作废）；带有效凭证的请求 caller = run:<id>；无凭证的请求是窗口调用方，需声明名字（--as 或环境变量 FOREMAN_CALLER，缺省拒绝），caller = window:<名字>。窗口名字是自报标签，不是安全边界；因此 rw 门只防误用，不防恶意会话；第二步再收紧（例如限制会话可达的 socket）"
-      plan_test: "prod-caller-identity；prod-sql-rw-window-only"
+      rule: "每个 foreman 会话有自己的 socket（D-337）：foremand 在启动会话时于该 Run 的 RunTmp 里开 prod.sock，只服务 POST /v1/prod，路径经环境变量 FOREMAN_PROD_SOCK 交给会话，会话结束或启动失败时关闭并删除；经它的请求 caller = run:<id>，由服务端写入，客户端的名字与 run 字段丢弃，流水线会话恒为 ro。没有运行凭证。命令没设 FOREMAN_PROD_SOCK 时走常规 API socket，是窗口调用方，需声明名字（--as 或 FOREMAN_CALLER，缺省拒绝），caller = window:<名字>；常规 socket 不接受客户端自称的 run。窗口名字是自报标签，不是安全边界，rw 门只防误用。沙箱不放宽：unix socket 例外只在 local_bind 打开时覆盖 RunTmp，local_bind 关闭的项目会话够不着 prod.sock"
+      plan_test: "prod-caller-identity；prod-sql-rw-window-only；prod-session-socket-serves-only-prod；prod-session-socket-identifies-the-run；prod-session-socket-closes-with-the-session；prod-cli-uses-session-socket；prod-socket-follows-the-session；prod-session-socket-wired-in-app；prod-session-policy-allows-session-socket"
   audit:
     - id: PR-15
       rule: "work.db 表 prod_audit（store 迁移新增），每次调用一行，被拒绝与出错的也记：ts、caller、project、tool(list|log|sql|http|audit)、target（服务/库/http 名）、args_digest（sql 为脱敏并截断到 2 KiB 的语句文本加其 sha256；log 为 since、grep、tail；http 为名字与路径）、access(ro|rw|-)、rows、truncated、redactions、duration_ms、result(ok|denied|error|timeout) 与失败原因码。不存返回内容"

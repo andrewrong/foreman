@@ -2166,3 +2166,9 @@ decisions:
     enforced_by: "test:prod-sqlite-ro-rejects-non-select；test:prod-sqlite-ro-attach-fails；test:prod-sqlite-load-extension-fails；test:prod-sqlite-rw-allows-write"
     status: active
     # end D-336
+  - id: D-337
+    date: 2026-12-08
+    statement: "（任务 357；owner 2026-12-08 定；事因：D-335 ⑩ 的运行凭证要放进会话环境变量，会话能读到自己的环境，凭证等于把识别权交给会话能触及的任何东西，且要做发放、登记、作废）D-337 修改 D-335 ⑩ 与 PR-14 的调用方识别方式，不改其余；F8：D-335 本身是 amends 条目，只在文本里引用，本条不写 amends。① 取消运行凭证：不再有 Credential、发放与登记。② foremand 在启动会话（stages.Session.Start，beforeLaunch 之后、进程启动之前）于该 Run 的 RunTmp 里开一个只服务 POST /v1/prod 的 Unix socket（RunTmp/prod.sock，0600），把路径以环境变量 FOREMAN_PROD_SOCK 交给会话进程；会话结束（Collect，含 foremand 重启后的收尾）或启动失败时关闭并删除该 socket。其余路径一律 404，socket 上没有状态、需求、提交等任何别的接口。③ 经这个 socket 的请求，caller 恒为 run:<runID>，由 foremand 在服务端写入，客户端发来的名字（as）与 run 字段一律丢弃；ProdRequest.Run 不进 JSON，客户端不可伪造。流水线会话在 socket 上永远是 ro（D-335 ④ 的 rw 门只给窗口调用方）。④ foreman prod 命令：设了 FOREMAN_PROD_SOCK 就连那个 socket（不需要 FOREMAN_HOME，不带名字）；没设就走 foremand 的常规 API socket，这时是窗口调用方，caller = window:<名字>（--as 或 FOREMAN_CALLER，缺省拒绝）。常规 API socket 不接受客户端自称的 run。⑤ 沙箱策略不放宽：srt 的 allowUnixSockets 只在 access.local_bind 打开时列出 RunTmp 与 Tmp（policy.unixSockets），会话因此只够得着自己的 prod.sock；db/foreman.sock 仍在 DenyWrite 里，够不着。局限（不放宽，写明）：local_bind 关闭的项目，会话的沙箱连不到 prod.sock，foreman prod 在会话里不可用，需要时由 owner 先打开该项目的 local_bind；本条不为 prod.sock 新增例外。⑥ 未覆盖：真实 srt 沙箱里会话进程经 prod.sock 的端到端；foremand 重启后仍在跑的 detached 会话没有 socket（socket 随旧进程消失，新 foremand 不重开），其 foreman prod 失败直到下一个 Run；RunTmp 路径过长（socket 路径超过 103 字节）时不开 socket，会话照常启动但没有 prod。"
+    enforced_by: "test:prod-session-socket-serves-only-prod；test:prod-session-socket-identifies-the-run；test:prod-session-socket-closes-with-the-session；test:prod-cli-uses-session-socket；test:prod-socket-follows-the-session；test:prod-session-socket-wired-in-app；test:prod-session-policy-allows-session-socket；test:prod-sql-rw-window-only；test:prod-caller-identity"
+    status: active
+    # end D-337

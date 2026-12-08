@@ -12,15 +12,17 @@ const ProdPath = "/v1/prod" // POST ProdRequest -> Reply{Message: output}
 
 // ProdRequest is one `foreman prod` call.
 type ProdRequest struct {
-	Project    string `json:"project"`
-	Tool       string `json:"tool"`
-	Target     string `json:"target,omitempty"`
-	Stmt       string `json:"stmt,omitempty"`
-	Since      string `json:"since,omitempty"`
-	Grep       string `json:"grep,omitempty"`
-	Tail       int    `json:"tail,omitempty"`
-	Credential string `json:"credential,omitempty"`
-	As         string `json:"as,omitempty"`
+	Project string `json:"project"`
+	Tool    string `json:"tool"`
+	Target  string `json:"target,omitempty"`
+	Stmt    string `json:"stmt,omitempty"`
+	Since   string `json:"since,omitempty"`
+	Grep    string `json:"grep,omitempty"`
+	Tail    int    `json:"tail,omitempty"`
+	As      string `json:"as,omitempty"`
+	// Run is the run whose session socket carried the call (D-337). The server
+	// sets it; it is never read from a client, so it cannot be forged.
+	Run string `json:"-"`
 }
 
 // ProdHooks is what foremand offers the prod command; a nil func answers 501.
@@ -30,8 +32,14 @@ type ProdHooks struct {
 }
 
 func (s Source) mountProd(mux *http.ServeMux) {
-	mux.HandleFunc("POST "+ProdPath, func(w http.ResponseWriter, r *http.Request) {
-		if s.Prod == nil || s.Prod.Do == nil {
+	mux.HandleFunc("POST "+ProdPath, prodHandler(s.Prod, nil))
+}
+
+// prodHandler serves one ProdRequest per POST; force, when set, overwrites the
+// caller fields the way the socket in use dictates.
+func prodHandler(h *ProdHooks, force func(*ProdRequest)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if h == nil || h.Do == nil {
 			http.Error(w, "not available", http.StatusNotImplemented)
 			return
 		}
@@ -40,12 +48,15 @@ func (s Source) mountProd(mux *http.ServeMux) {
 			http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
 			return
 		}
-		out, err := s.Prod.Do(r.Context(), req)
+		if force != nil {
+			force(&req)
+		}
+		out, err := h.Do(r.Context(), req)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(Reply{Message: out})
-	})
+	}
 }

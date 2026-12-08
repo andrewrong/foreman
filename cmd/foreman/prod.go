@@ -23,7 +23,16 @@ func runProd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, prodUsage)
 		return 2
 	}
-	req.Credential = os.Getenv("FOREMAN_PROD_CREDENTIAL")
+	if sock := os.Getenv("FOREMAN_PROD_SOCK"); sock != "" {
+		// A session talks to its own socket (D-337); the daemon names the caller.
+		msg, err := client.Prod(context.Background(), sock, req)
+		if err != nil {
+			fmt.Fprintf(stderr, "foreman prod: %v\n", err)
+			return 1
+		}
+		fmt.Fprintln(stdout, msg)
+		return 0
+	}
 	if req.As == "" {
 		req.As = os.Getenv("FOREMAN_CALLER")
 	}

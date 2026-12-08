@@ -229,7 +229,19 @@ type Session struct {
 	ContextFiles []string
 	// L0Bin is the foreman executable the script calls back into; empty is the running one.
 	L0Bin string
+	// ProdSocks, when set, gives every session its own prod socket (D-337).
+	ProdSocks ProdSockets
 }
+
+// ProdSockets opens and closes the per-session socket the foreman prod CLI of
+// a session talks to (D-337); the daemon serves it.
+type ProdSockets interface {
+	Open(runID, dir string) (string, error)
+	Close(runID string)
+}
+
+// ProdSockEnv is the variable that tells a session where its prod socket is.
+const ProdSockEnv = "FOREMAN_PROD_SOCK"
 
 func (s Session) Timeout() time.Duration {
 	if s.SessionTimeout > 0 {
@@ -310,6 +322,17 @@ func (s Session) Start(ctx context.Context, job sched.SessionJob, beforeLaunch f
 	if err := beforeLaunch(); err != nil {
 		return nil, err
 	}
+	if s.ProdSocks != nil {
+		// Best effort: a session without the socket works, only foreman prod does not.
+		if path, err := s.ProdSocks.Open(job.RunID, prep.Policy.RunTmp()); err == nil {
+			env2 := make(map[string]string, len(prep.Inv.Env)+1)
+			for k, v := range prep.Inv.Env {
+				env2[k] = v
+			}
+			env2[ProdSockEnv] = path
+			prep.Inv.Env = env2
+		}
+	}
 	h, err := env.Launcher.StartDetached(prep.Policy, prep.Inv.Argv, launch.Detached{
 		RunDir: job.RunDir, Exe: s.Exe, Stdin: prep.Inv.Stdin, ExtraEnv: prep.Inv.Env,
 		StdoutPath: filepath.Join(job.RunDir, "stdout.log"), StderrPath: filepath.Join(job.RunDir, "stderr.log"),
@@ -322,6 +345,9 @@ func (s Session) Start(ctx context.Context, job sched.SessionJob, beforeLaunch f
 		s.OnLaunch(err)
 	}
 	if err != nil {
+		if s.ProdSocks != nil {
+			s.ProdSocks.Close(job.RunID)
+		}
 		return nil, err
 	}
 	return h, nil
@@ -337,6 +363,9 @@ func exitOf(exited sched.Proc, timedOut bool) (*launch.Exit, bool) {
 }
 
 func (s Session) Collect(ctx context.Context, job sched.SessionJob, exited sched.Proc, timedOut bool) (model.Event, error) {
+	if s.ProdSocks != nil {
+		defer s.ProdSocks.Close(job.RunID) // also after a restart, when nothing is open
+	}
 	env, err := s.env(job)
 	if err != nil {
 		return model.Event{}, err

@@ -306,7 +306,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	p.rectifyUntil = cfg.RectifyUntil
 	onLaunch := a.lifecycleOf(cfg.Clock).Launched
 	roleStage := stages.Session{Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: sessionIn, NewAdapter: sh.newAdapter,
-		RunExtra: sh.runExtra, OnLaunch: onLaunch, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules}
+		RunExtra: sh.runExtra, OnLaunch: onLaunch, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules, ProdSocks: a.ProdSockets()}
 	baseToolchain := func(ctx context.Context, scratch string) (launch.Toolchain, error) {
 		tip, err := stagecheck.DefaultTip(ctx, p.Integ)
 		if err != nil {
@@ -319,7 +319,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	}
 	stage := func(prompt string, finish func(context.Context, ctxmd.Env, sched.SessionJob, ctxmd.Request, ctxmd.Result) (model.Event, error)) stages.Session {
 		return stages.Session{Prompt: prompt, Launcher: sh.launcher, Toolchain: cfg.Toolchain, BaseToolchain: baseToolchain, Policy: sessionIn, NewAdapter: sh.newAdapter,
-			Integ: p.Integ, RunExtra: sh.runExtra, OnLaunch: onLaunch, Finish: finish, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules, ContextFiles: cfg.CoderContextFiles,
+			Integ: p.Integ, RunExtra: sh.runExtra, OnLaunch: onLaunch, Finish: finish, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules, ProdSocks: a.ProdSockets(), ContextFiles: cfg.CoderContextFiles,
 			L0: &stagecheck.ScriptRequest{Commands: cfg.L0, FullOn: cfg.L0FullOn, Profiles: cfg.Profiles, Override: cfg.Profile, Privacy: true}}
 	}
 	check := stages.Check{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,

@@ -11,13 +11,13 @@ import (
 func (w *world) sql(db, stmt string, r Request) (string, error) {
 	w.t.Helper()
 	r.Project, r.Tool, r.Target, r.Stmt = "demo", "sql", db, stmt
-	if r.As == "" && r.Credential == "" {
+	if r.As == "" && r.Run == "" {
 		r.As = "ann"
 	}
 	return w.do(r)
 }
 
-// PR-8/PR-14: rw is for window callers; a run credential asking for an rw
+// PR-8/PR-14: rw is for window callers; a run asking for an rw
 // database is executed read-only, and a ro database never writes.
 func TestProdSqlRwWindowOnly(t *testing.T) {
 	w := newWorld(t)
@@ -31,9 +31,8 @@ func TestProdSqlRwWindowOnly(t *testing.T) {
 	if e := w.last(); e.Access != "rw" || e.Result != "ok" || e.Caller != "window:ann" {
 		t.Errorf("audit = %+v", e)
 	}
-	cred, _ := w.b.Issue("run-5")
-	if _, err := w.sql("rwdb", ins, Request{Credential: cred}); err == nil {
-		t.Error("a run credential wrote to an rw database")
+	if _, err := w.sql("rwdb", ins, Request{Run: "run-5"}); err == nil {
+		t.Error("a run wrote to an rw database")
 	}
 	if e := w.last(); e.Access != "ro" || e.Result != "error" || e.Caller != "run:run-5" {
 		t.Errorf("audit of the run write = %+v", e)
@@ -44,7 +43,7 @@ func TestProdSqlRwWindowOnly(t *testing.T) {
 	if w.rows() != 13 {
 		t.Errorf("rows = %d after refused writes, want 13", w.rows())
 	}
-	if got, err := w.sql("app", `SELECT count(*) AS n FROM t`, Request{Credential: cred}); err != nil || !strings.Contains(got, "13") {
+	if got, err := w.sql("app", `SELECT count(*) AS n FROM t`, Request{Run: "run-5"}); err != nil || !strings.Contains(got, "13") {
 		t.Errorf("run read = %q, %v", got, err)
 	}
 	if _, err := w.sql("nodb", `SELECT 1`, Request{}); !isDenied(err, "unknown-database") {
@@ -80,8 +79,7 @@ func TestProdSqlDSNAndTimeout(t *testing.T) {
 	if _, err := w.sql("pg", `select 1`, Request{}); err != nil {
 		t.Fatal(err)
 	}
-	cred, _ := w.b.Issue("run-6")
-	if _, err := w.sql("pg", `select 1`, Request{Credential: cred}); err != nil {
+	if _, err := w.sql("pg", `select 1`, Request{Run: "run-5"}); err != nil {
 		t.Fatal(err)
 	}
 	if len(w.sqlSpec) != 2 {

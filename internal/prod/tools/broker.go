@@ -5,12 +5,9 @@ package tools
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"regexp"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -41,15 +38,15 @@ type Deps struct {
 
 // Request is one broker call.
 type Request struct {
-	Project    string
-	Tool       string // list | log | sql | http | audit
-	Target     string // service, database or http name
-	Stmt       string
-	Since      string
-	Grep       string
-	Tail       int
-	Credential string // run credential; wins over As
-	As         string // window caller name
+	Project string
+	Tool    string // list | log | sql | http | audit
+	Target  string // service, database or http name
+	Stmt    string
+	Since   string
+	Grep    string
+	Tail    int
+	Run     string // run id the session socket names (D-337); wins over As
+	As      string // window caller name
 }
 
 // Denied is a refusal; Reason is the audit reason code.
@@ -60,9 +57,7 @@ func (d *Denied) Error() string { return "denied (" + d.Reason + "): " + d.Msg }
 // Broker serves Requests.
 type Broker struct {
 	Deps
-	mu    sync.Mutex
-	creds map[string]string
-	seq   atomic.Int64
+	seq atomic.Int64
 }
 
 // New builds a Broker.
@@ -70,22 +65,7 @@ func New(d Deps) *Broker {
 	if d.SQL == nil {
 		d.SQL = sqlx.Run
 	}
-	return &Broker{Deps: d, creds: map[string]string{}}
-}
-
-// Issue creates a run credential for runID; revoke invalidates it.
-func (b *Broker) Issue(runID string) (string, func()) {
-	var raw [24]byte
-	_, _ = rand.Read(raw[:])
-	cred := hex.EncodeToString(raw[:])
-	b.mu.Lock()
-	b.creds[cred] = runID
-	b.mu.Unlock()
-	return cred, func() {
-		b.mu.Lock()
-		delete(b.creds, cred)
-		b.mu.Unlock()
-	}
+	return &Broker{Deps: d}
 }
 
 var nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$`)
@@ -96,14 +76,8 @@ type caller struct {
 }
 
 func (b *Broker) identify(r Request) (caller, error) {
-	if r.Credential != "" {
-		b.mu.Lock()
-		id, ok := b.creds[r.Credential]
-		b.mu.Unlock()
-		if !ok {
-			return caller{id: "unknown"}, &Denied{"bad-credential", "the run credential is not valid"}
-		}
-		return caller{id: "run:" + id, run: true}, nil
+	if r.Run != "" {
+		return caller{id: "run:" + r.Run, run: true}, nil
 	}
 	if !nameRe.MatchString(r.As) {
 		return caller{id: "unknown"}, &Denied{"no-caller", "pass --as <name> (letters, digits, . _ -; at most 32)"}

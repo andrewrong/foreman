@@ -21,7 +21,7 @@ func prodHome(t *testing.T) string {
 	t.Cleanup(func() { os.RemoveAll(home) })
 	t.Setenv("FOREMAN_HOME", home)
 	t.Setenv("FOREMAN_CALLER", "")
-	t.Setenv("FOREMAN_PROD_CREDENTIAL", "")
+	t.Setenv("FOREMAN_PROD_SOCK", "")
 	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -73,15 +73,6 @@ func TestProdCliRoundtripViaForemand(t *testing.T) {
 		}
 	}
 
-	// A run credential from the environment is forwarded.
-	t.Setenv("FOREMAN_PROD_CREDENTIAL", "cred-123")
-	if code := run([]string{"prod", "demo", "list"}, &out, &errb); code != 0 {
-		t.Fatal(errb.String())
-	}
-	if last := got[len(got)-1]; last.Credential != "cred-123" {
-		t.Errorf("credential not forwarded: %+v", last)
-	}
-
 	out.Reset()
 	errb.Reset()
 	if code := run([]string{"prod", "demo", "log", "secret"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "unknown-service") || out.Len() != 0 {
@@ -102,5 +93,42 @@ func TestProdCliFailsWhenForemandDown(t *testing.T) {
 	var out, errb bytes.Buffer
 	if code := run([]string{"prod", "demo", "list"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "not running") || out.Len() != 0 {
 		t.Errorf("code %d, stdout %q, stderr %q", code, out.String(), errb.String())
+	}
+}
+
+// test:prod-cli-uses-session-socket (D-337): a session finds its own socket in
+// FOREMAN_PROD_SOCK; the call goes there, not to the daemon socket, needs no
+// FOREMAN_HOME and carries no name of its own.
+func TestProdCliUsesSessionSocket(t *testing.T) {
+	prodHome(t)
+	t.Setenv("FOREMAN_HOME", "")
+	t.Setenv("FOREMAN_CALLER", "mallory")
+	dir, err := os.MkdirTemp("/tmp", "fms")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	var got []server.ProdRequest
+	socks := server.NewProdSockets(&server.ProdHooks{Do: func(_ context.Context, r server.ProdRequest) (string, error) {
+		got = append(got, r)
+		return "from the session socket", nil
+	}})
+	path, err := socks.Open("run-9", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FOREMAN_PROD_SOCK", path)
+	var out, errb bytes.Buffer
+	if code := run([]string{"prod", "demo", "list"}, &out, &errb); code != 0 || out.String() != "from the session socket\n" {
+		t.Fatalf("code %d, stdout %q, stderr %q", code, out.String(), errb.String())
+	}
+	if len(got) != 1 || got[0].Run != "run-9" || got[0].As != "" {
+		t.Errorf("daemon saw %+v, want the run and no name", got)
+	}
+	socks.Close("run-9")
+	out.Reset()
+	errb.Reset()
+	if code := run([]string{"prod", "demo", "list"}, &out, &errb); code != 1 || out.Len() != 0 {
+		t.Errorf("after the session ended: code %d, stdout %q", code, out.String())
 	}
 }
