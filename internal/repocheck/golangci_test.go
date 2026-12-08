@@ -4,9 +4,45 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
+
+// golangciCmd builds a golangci-lint run command from its launcher (the binary
+// or "go tool golangci-lint"). golangci-lint holds a global lock and aborts
+// with "parallel golangci-lint is running" when another instance is active, so
+// every invocation passes --allow-serial-runners to wait for the lock instead.
+func golangciCmd(launcher []string, runArgs ...string) *exec.Cmd {
+	argv := append(slices.Clone(launcher), "run", "--allow-serial-runners")
+	argv = append(argv, runArgs...)
+	return exec.Command(argv[0], argv[1:]...)
+}
+
+// A fake golangci-lint records its argv: the command the repository checks
+// really start waits for the lock rather than failing when another run holds it.
+func TestGolangciLintWaitsForParallelRuns(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	rec := filepath.Join(dir, "argv")
+	fake := filepath.Join(dir, "golangci-lint")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + rec + "\n"
+	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := golangciCmd([]string{fake}, "--config", "c.yml", "./...")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("fake golangci-lint: %v\n%s", err, out)
+	}
+	got, err := os.ReadFile(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "run\n--allow-serial-runners\n--config\nc.yml\n./...\n"
+	if string(got) != want {
+		t.Errorf("argv = %q, want %q", got, want)
+	}
+}
 
 // TestGolangciLint is check:golangci-lint (D-078): the pinned golangci-lint
 // (go.mod tool directive) with the repository's .golangci.yml, which enables
@@ -19,7 +55,7 @@ func TestGolangciLint(t *testing.T) {
 	if os.Getenv("FOREMAN_LINT_JOB") == "separate" {
 		t.Skip("golangci-lint runs in the CI lint job")
 	}
-	cmd := exec.Command("go", "tool", "golangci-lint", "run", "./...")
+	cmd := golangciCmd([]string{"go", "tool", "golangci-lint"}, "./...")
 	cmd.Dir = repoRoot(t)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("golangci-lint found problems (MD-13, MD-14, C-05): %v\n%s", err, out)
@@ -43,7 +79,7 @@ func TestGolangciLintDetectsViolations(t *testing.T) {
 	run := func(name, src string) (string, error) {
 		dir := t.TempDir()
 		writeFiles(t, dir, map[string]string{"go.mod": "module example.com/lintfix\n\ngo 1.27\n", name: src})
-		cmd := exec.Command(bin, "run", "--config", filepath.Join(root, ".golangci.yml"), "./...")
+		cmd := golangciCmd([]string{bin}, "--config", filepath.Join(root, ".golangci.yml"), "./...")
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOPROXY=off")
 		out, err := cmd.CombinedOutput()

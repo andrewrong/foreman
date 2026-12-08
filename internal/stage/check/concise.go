@@ -11,8 +11,12 @@ import (
 // golangci-lint v2 has --output.text.*; go-arch-lint (1.19) has no one-line
 // format, only --output-color, so its output keeps the tool's own layout
 // minus the escape codes.
+//
+// --allow-serial-runners makes a golangci-lint run wait for the tool's global
+// lock instead of aborting with "parallel golangci-lint is running" when
+// another run (a session's L0 script, another check) is active on the machine.
 func golangciConcise() []string {
-	return []string{"--output.text.print-issued-lines=false", "--output.text.colors=false"}
+	return []string{"--allow-serial-runners", "--output.text.print-issued-lines=false", "--output.text.colors=false"}
 }
 
 func archLintConcise() []string { return []string{"--output-color=false"} }
