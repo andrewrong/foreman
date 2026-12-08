@@ -87,28 +87,38 @@ func (c Checker) checkInfo(path string, fi os.FileInfo) error {
 	return nil
 }
 
-// ReadFile checks path and returns its value. The file is opened with
-// O_NOFOLLOW and the checks run again on the open descriptor, so a swap
-// between check and read is detected. Trailing whitespace is trimmed.
-func (c Checker) ReadFile(path string, kind Kind) (Secret, error) {
+// readChecked checks path, opens it with O_NOFOLLOW, re-checks the open
+// descriptor and returns at most 64 KiB of content.
+func (c Checker) readChecked(path string) ([]byte, error) {
 	if err := c.CheckFile(path); err != nil {
-		return Secret{}, err
+		return nil, err
 	}
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		return Secret{}, fmt.Errorf("secrets: %s: %w", path, unwrapPath(err))
+		return nil, fmt.Errorf("secrets: %s: %w", path, unwrapPath(err))
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil {
-		return Secret{}, fmt.Errorf("secrets: %s: %w", path, unwrapPath(err))
+		return nil, fmt.Errorf("secrets: %s: %w", path, unwrapPath(err))
 	}
 	if err := c.checkInfo(path, fi); err != nil {
-		return Secret{}, err
+		return nil, err
 	}
 	b, err := io.ReadAll(io.LimitReader(f, 1<<16))
 	if err != nil {
-		return Secret{}, fmt.Errorf("secrets: %s: %w", path, unwrapPath(err))
+		return nil, fmt.Errorf("secrets: %s: %w", path, unwrapPath(err))
+	}
+	return b, nil
+}
+
+// ReadFile checks path and returns its value. The file is opened with
+// O_NOFOLLOW and the checks run again on the open descriptor, so a swap
+// between check and read is detected. Trailing whitespace is trimmed.
+func (c Checker) ReadFile(path string, kind Kind) (Secret, error) {
+	b, err := c.readChecked(path)
+	if err != nil {
+		return Secret{}, err
 	}
 	v := strings.TrimSpace(string(b))
 	switch {

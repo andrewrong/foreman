@@ -231,7 +231,7 @@ func validateProject(file string, p *Project) []error {
 		}
 	}
 	c.admission(p)
-	c.rangeInt("prod.rows_max", p.Prod.RowsMax, 1, 10000)
+	c.prod(p)
 	return c.errs
 }
 
@@ -290,9 +290,29 @@ func (c *checker) databases(list []Database) {
 		if !dbKinds()[d.Kind] {
 			c.bad(k+".kind", "invalid kind %q (sqlite, postgres, mysql)", d.Kind)
 		}
-		if d.Path == "" || strings.Contains(d.Path, "://") && strings.Contains(d.Path, "@") {
-			c.bad(k+".path", "required, and must not embed credentials")
-		}
+		c.database(k, d)
+	}
+}
+
+// database checks access and the credential reference of one [[database]]
+// (PR-17): postgres needs dsn_from and may have no path, sqlite needs a path
+// and has no dsn_from.
+func (c *checker) database(k string, d Database) {
+	if d.Access != "ro" && d.Access != "rw" {
+		c.bad(k+".access", "required: ro or rw, got %q", d.Access)
+	}
+	if strings.Contains(d.Path, "://") && strings.Contains(d.Path, "@") {
+		c.bad(k+".path", "must not embed credentials")
+	}
+	switch {
+	case d.Kind == "postgres" && d.DSNFrom == nil:
+		c.bad(k+".dsn_from", "required for postgres")
+	case d.Kind == "postgres":
+		c.dsnFrom(k+".dsn_from", *d.DSNFrom)
+	case d.DSNFrom != nil:
+		c.bad(k+".dsn_from", "only for kind postgres")
+	case d.Path == "":
+		c.bad(k+".path", "required")
 	}
 }
 

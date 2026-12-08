@@ -98,6 +98,9 @@ func leakTable() map[string][]leakScenario {
 		"source": {
 			{name: "token too short", args: []string{"source", "fetch", "acme/widgets", "--dir", "/nonexistent/build/acme/widgets"}, secret: shortSentinel, fileMode: 0o600},
 		},
+		"prod": {
+			{name: "daemon not running", args: []string{"prod", "--as", "ann", "demo", "list"}, secret: shortSentinel, fileMode: 0o600},
+		},
 		"hook": {
 			{name: "unknown hook", args: []string{"hook", "nothing"}, secret: shortSentinel, fileMode: 0o600},
 		},

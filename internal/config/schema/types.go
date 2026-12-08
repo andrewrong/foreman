@@ -387,11 +387,21 @@ type Service struct {
 	LogPath string `toml:"log_path"`
 }
 
-// Database declares a database of the project (read-only tooling only).
+// Database declares a database of the project for foreman prod (D-335).
 type Database struct {
-	Name string `toml:"name"`
-	Kind string `toml:"kind"` // sqlite, postgres, mysql
-	Path string `toml:"path"` // file path or DSN-free locator; no credentials
+	Name    string   `toml:"name"`
+	Kind    string   `toml:"kind"`     // sqlite, postgres, mysql
+	Path    string   `toml:"path"`     // file path or DSN-free locator; no credentials
+	Access  string   `toml:"access"`   // ro or rw; rw only for owner windows (PR-8)
+	DSNFrom *DSNFrom `toml:"dsn_from"` // postgres: where the DSN lives (PR-10)
+}
+
+// DSNFrom names a key of a service's secrets env file; the value is never
+// copied into the configuration.
+type DSNFrom struct {
+	Dir  string `toml:"dir"`  // absolute service secrets directory
+	File string `toml:"file"` // env file inside Dir, e.g. <service>.env
+	Key  string `toml:"key"`
 }
 
 // PR holds the project's pull request rules (D-100 ③).
@@ -432,8 +442,15 @@ type Access struct {
 	SysvIPC bool `toml:"sysv_ipc"`
 }
 
-// Prod is CF-07: read-only production tools.
+// Prod is CF-07: the production read/write broker's limits (D-335).
 type Prod struct {
-	SQLReadOnly bool `toml:"sql_ro"`
-	RowsMax     int  `toml:"rows_max"`
+	LinesMax   int         `toml:"lines_max"`
+	SQLTimeout Duration    `toml:"sql_timeout"`
+	HTTPAllow  []HTTPAllow `toml:"http_allow"`
+}
+
+// HTTPAllow is one extra loopback URL foreman prod http may GET.
+type HTTPAllow struct {
+	Name string `toml:"name"`
+	URL  string `toml:"url"`
 }

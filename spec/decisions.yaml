@@ -2162,3 +2162,9 @@ decisions:
       D-335: "none: 阶段 A 只定 spec；阶段 B 实现时把 prod-access.yaml broker 一节各条的 plan_test 改成 enforced_by 的 test: 清单（F11 要求测试已有代码）"
     status: active
     # end D-335
+  - id: D-336
+    date: 2026-12-08
+    statement: "（任务 355；owner 2026-12-08 定；事因：实现核对发现 modernc.org/sqlite 不提供 authorizer，驱动也不暴露底层 db 句柄，D-335 ④ 里 sqlite 的 authorizer 无法实现）D-336 修改 D-335 ④ 与 PR-8 中 sqlite 只读的做法，不改其余；F8：D-335 本身是 amends 条目，只在文本里引用，本条不写 amends。① ro 的 sqlite 库：以 mode=ro 打开并执行 PRAGMA query_only=ON；只接受单条 SELECT 或 WITH 语句，多语句、ATTACH、DETACH、PRAGMA 在执行前即拒绝（拒绝发生在执行之前，不靠 authorizer）。② 扩展加载保持驱动默认的关闭状态，测试证明 SELECT load_extension(...) 失败；测试证明 ro 库上 ATTACH 失败。③ rw 的 sqlite 库（只给 owner 自己开的窗口调用方）不按语句类型限制；残余风险：rw 调用方可 ATTACH 另一个 foremand 能读的 SQLite 文件，接受，因为 rw 只在 owner 在场时使用。④ 驱动将来提供 authorizer 时再收紧，届时另立条目。"
+    enforced_by: "test:prod-sqlite-ro-rejects-non-select；test:prod-sqlite-ro-attach-fails；test:prod-sqlite-load-extension-fails；test:prod-sqlite-rw-allows-write"
+    status: active
+    # end D-336

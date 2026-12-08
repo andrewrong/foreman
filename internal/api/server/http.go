@@ -142,6 +142,8 @@ type Source struct {
 	Tracking func() []string
 	// Keeper is what the keeper process calls (D-136); nil answers 501.
 	Keeper *KeeperHooks
+	// Prod is the production read/write broker (D-335); nil answers 501.
+	Prod *ProdHooks
 	// Lifecycle answers keeper on the loopback listener (ServiceHandler) and
 	// feeds the drain line of status (D-140); nil answers 501 there.
 	Lifecycle *LifecycleHooks
@@ -259,6 +261,7 @@ func (s Source) Handler() http.Handler {
 		return s.L0Try(ctx, c.Project, c.Argv)
 	})
 	s.mountKeeper(mux)
+	s.mountProd(mux)
 	post(ResumePath, s.Resume)
 	post(CancelPath, s.Cancel)
 	var all func(ctx context.Context, _ string) (string, error)

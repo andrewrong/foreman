@@ -156,6 +156,7 @@ log_path = "/var/log/demo/api.log"
 name = "main"
 kind = "sqlite"
 path = "/data/demo.db"
+access = "ro"
 
 [l0_budget]
 timeout = "90s"
@@ -164,8 +165,7 @@ timeout = "90s"
 r1_declared = ["dev-db"]
 
 [prod]
-sql_ro = true
-rows_max = 200
+lines_max = 200
 `)
 	e, err := Load(home)
 	if err != nil {
@@ -178,7 +178,7 @@ rows_max = 200
 	if p.L0Budget.Timeout.D() != 90*time.Second || p.L0Budget.GoMaxProcs != 2 {
 		t.Errorf("budget = %+v (only timeout overridden)", p.L0Budget)
 	}
-	if !p.Prod.SQLReadOnly || p.Prod.RowsMax != 200 {
+	if p.Prod.LinesMax != 200 {
 		t.Errorf("prod = %+v", p.Prod)
 	}
 }

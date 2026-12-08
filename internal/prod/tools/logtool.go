@@ -1,0 +1,152 @@
+package tools
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/config/schema"
+)
+
+const defaultLinesMax = 200
+
+func linesMax(p *schema.Project) int {
+	if p.Prod.LinesMax > 0 {
+		return p.Prod.LinesMax
+	}
+	return defaultLinesMax
+}
+
+// parseSince reads a duration back from now (2h, 30m, 1d) or an absolute time.
+func parseSince(s string, now time.Time) (time.Time, error) {
+	if s == "" {
+		return time.Time{}, nil
+	}
+	if n, ok := strings.CutSuffix(s, "d"); ok {
+		if days, err := strconv.Atoi(n); err == nil && days > 0 {
+			return now.AddDate(0, 0, -days), nil
+		}
+	}
+	if d, err := time.ParseDuration(s); err == nil && d > 0 {
+		return now.Add(-d), nil
+	}
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("--since %q is not a duration like 2h or a time like 2026-12-08T10:00:00Z", s)
+}
+
+var tsRe = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})?`)
+
+// lineTime reads the leading timestamp of a log line; a zone-less one is UTC.
+func lineTime(line string) (time.Time, bool) {
+	m := tsRe.FindStringSubmatch(line)
+	if m == nil {
+		return time.Time{}, false
+	}
+	zone := m[4]
+	if zone == "" {
+		zone = "Z"
+	}
+	t, err := time.Parse(time.RFC3339Nano, m[1]+"T"+m[2]+m[3]+zone)
+	return t, err == nil
+}
+
+// logFilter keeps the lines at or after since that match re; a line with no
+// timestamp follows the decision made for the line above it.
+type logFilter struct {
+	since   time.Time
+	re      *regexp.Regexp
+	include bool
+	seenTS  bool
+}
+
+func (f *logFilter) keep(line string) bool {
+	if !f.since.IsZero() {
+		if t, ok := lineTime(line); ok {
+			f.seenTS = true
+			f.include = !t.Before(f.since)
+		}
+		if !f.include {
+			return false
+		}
+	}
+	return f.re == nil || f.re.MatchString(line)
+}
+
+// log returns the newest filtered lines of a declared service's log (PR-7).
+func (b *Broker) log(p *schema.Project, r Request) (outcome, error) {
+	var path string
+	for _, s := range p.Services {
+		if s.Name == r.Target && r.Target != "" {
+			path = s.LogPath
+		}
+	}
+	if path == "" {
+		return outcome{}, &Denied{"unknown-service", "not a declared service: " + r.Target}
+	}
+	f := &logFilter{}
+	var err error
+	if f.since, err = parseSince(r.Since, b.Clock.Now()); err != nil {
+		return outcome{}, err
+	}
+	if r.Grep != "" {
+		if f.re, err = regexp.Compile(r.Grep); err != nil {
+			return outcome{}, fmt.Errorf("--grep: %w", err)
+		}
+	}
+	max := linesMax(p)
+	bound, capped := max, true
+	if r.Tail > 0 && r.Tail < max {
+		bound, capped = r.Tail, false
+	}
+	lines, dropped, err := scanLog(path, f, bound)
+	if err != nil {
+		return outcome{}, err
+	}
+	out := outcome{access: "-", rows: len(lines), trunc: capped && dropped, digest: fmt.Sprintf("since=%s grep=%s tail=%d", r.Since, r.Grep, r.Tail)}
+	out.text = strings.Join(lines, "\n")
+	if out.trunc {
+		out.text += fmt.Sprintf("\n... truncated: only the newest %d lines are shown", max)
+	}
+	return out, nil
+}
+
+// scanLog streams the file and keeps the last bound lines the filter accepts.
+func scanLog(path string, f *logFilter, bound int) (kept []string, dropped bool, err error) {
+	fh, err := os.Open(path)
+	if err != nil {
+		return nil, false, errors.New("the log file cannot be read")
+	}
+	defer fh.Close()
+	sc := bufio.NewScanner(fh)
+	sc.Buffer(make([]byte, 64*1024), 4<<20)
+	for sc.Scan() {
+		if !f.keep(sc.Text()) {
+			continue
+		}
+		kept = append(kept, sc.Text())
+		if len(kept) > 2*bound {
+			dropped = true
+			kept = append(kept[:0], kept[len(kept)-bound:]...)
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, false, errors.New("the log file cannot be read")
+	}
+	if !f.since.IsZero() && !f.seenTS {
+		return nil, false, errors.New("--since needs timestamps but no line of the log starts with one")
+	}
+	if len(kept) > bound {
+		dropped = true
+		kept = kept[len(kept)-bound:]
+	}
+	return kept, dropped, nil
+}

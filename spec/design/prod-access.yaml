@@ -17,8 +17,8 @@ broker:
       plan_test: "prod-log-service-allowlist；prod-log-since-grep-tail；prod-log-lines-cap"
     - id: PR-8
       tool: sql
-      rule: "按 [[database]].access 执行。ro：postgres 在 BEGIN READ ONLY 事务内执行并设 statement_timeout = prod.sql_timeout，sqlite 以 mode=ro 打开并装 authorizer，拒绝 ATTACH、load_extension 与一切写（驱动不支持 authorizer 时，实现任务须先报告，不得退化为前缀匹配后继续）；rw：不加只读约束，只有 caller 为 window:* 时允许，流水线会话（run:*）对 rw 库按 ro 执行；返回行数不超过 prod.lines_max，超出标 truncated；mysql 暂不支持，list 中标 unsupported"
-      plan_test: "prod-sql-ro-postgres-readonly-tx；prod-sql-ro-sqlite-denies-write；prod-sql-rw-window-only；prod-sql-rows-cap"
+      rule: "按 [[database]].access 执行。ro：postgres 在 BEGIN READ ONLY 事务内执行并设 statement_timeout = prod.sql_timeout，sqlite 以 mode=ro 打开并执行 PRAGMA query_only=ON，只接受单条 SELECT 或 WITH 语句，多语句、ATTACH、DETACH、PRAGMA 在执行前拒绝，扩展加载保持驱动默认关闭（D-336；modernc 驱动无 authorizer）；rw 的 sqlite 不按语句类型限制，残余风险是可 ATTACH foremand 可读的其他 SQLite 文件，因 rw 只在 owner 在场时使用而接受；rw：不加只读约束，只有 caller 为 window:* 时允许，流水线会话（run:*）对 rw 库按 ro 执行；返回行数不超过 prod.lines_max，超出标 truncated；mysql 暂不支持，list 中标 unsupported"
+      plan_test: "prod-sql-ro-postgres-readonly-tx；prod-sqlite-ro-rejects-non-select；prod-sqlite-ro-attach-fails；prod-sqlite-load-extension-fails；prod-sqlite-rw-allows-write；prod-sql-rw-window-only；prod-sql-rows-cap"
     - id: PR-9
       tool: http
       rule: "只做 GET；目标名字取自 keeper services.toml 各服务的 health（名字 = 服务名）与 prod.http_allow 的条目；URL 主机必须是 127.0.0.1 或 localhost（D-096）；重定向只在同 host:port 内跟随，跨主机即失败；响应体受 prod.lines_max 行与固定 1 MiB 字节上限约束；health URL 由 cli 注入的小接口提供（prod 在 layer 3，不导入 keeper，MD-12）"

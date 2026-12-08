@@ -45,6 +45,7 @@ log_path = "/srv/example/logs/api.log"
 name = "main"
 kind = "sqlite"
 path = "/srv/example/data/example.db"      # no credentials in locators
+access = "ro"                              # ro | rw (rw only for owner windows)
 
 [l0_budget]                                # CF-12
 timeout = "120s"
@@ -55,5 +56,5 @@ r1_declared = ["dev-db"]
 r2_approved = []
 
 [prod]                                     # CF-07
-sql_ro = false
-rows_max = 500
+lines_max = 500
+sql_timeout = "10s"

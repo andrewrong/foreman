@@ -548,6 +548,10 @@ tests:
 - {"name":"test:privguard-own-secret-exact-match","covers":["D-287"]}
 - {"name":"test:privguard-refusal-explains-rules","covers":["D-160"]}
 - {"name":"test:probe-programs-in-check-env","covers":["D-309"]}
+- {"name":"test:prod-sqlite-load-extension-fails","covers":["D-336"]}
+- {"name":"test:prod-sqlite-ro-attach-fails","covers":["D-336"]}
+- {"name":"test:prod-sqlite-ro-rejects-non-select","covers":["D-336"]}
+- {"name":"test:prod-sqlite-rw-allows-write","covers":["D-336"]}
 - {"name":"test:profile-selected-by-extension","covers":["D-020","D-135"]}
 - {"name":"test:project-draft-wiring-keys-load","covers":["D-305"]}
 - {"name":"test:project-health-gates-code","covers":["D-104"]}
