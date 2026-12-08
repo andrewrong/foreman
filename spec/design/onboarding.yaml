@@ -41,6 +41,7 @@ steps:
       - { id: OB-14, std: S3, check: "仓库有在 PR 上触发的 CI，默认分支最近一次 CI 为通过", actor: foremand 读取 }
       - { id: OB-15, check: "pr.body_must_match 的正则都能编译；PR 模板要求的行能由 pr_body_extra 或 pr.body_append 满足", actor: foremand }
       - { id: OB-19, std: S3, check: "默认分支 .github/workflows 里每个 CI job（及步骤）在项目配置的 [[ci]] 里都有对应行，且每行有 l0、same_as 或带原因的 waive（D-192）；没有任何 [[ci]] 即未覆盖。新项目有缺口则不通过，消息逐条列出缺口并给可直接粘贴的 [[ci]] 候选（候选只读自 workflow，不自动试跑；owner 贴进 [[ci]] 的 l0 后由 OB-13 在沙箱内试跑）；已通过过接入的项目有缺口只警告，每天提醒一次；workflow 读取或解析失败只警告", actor: "owner 补 [[ci]]" }
+      - { id: OB-20, check: "默认分支（只跟踪项目为 tracked_branch）.github/workflows 里的 actions/setup-go 步骤：go-version 写成与 go.mod 的 toolchain（无则 go）要求不一致的字面版本，或显式 cache: false，都只警告（D-352）；消息点名 workflow 文件、job、步骤序号与改法（go-version-file: go.mod、删除 cache: false）；用 go-version-file、表达式、与 go.mod 一致的版本、没有 setup-go 都通过；任何情况不阻断，读取 workflow 或 go.mod 失败也只警告", actor: "owner 改 workflow" }
 
   - step: 5
     name: 入口与通知

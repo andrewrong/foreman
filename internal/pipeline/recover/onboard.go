@@ -73,6 +73,9 @@ type ObTarget struct {
 	// default branch (OB-19, D-192): the text to show and how many gaps there
 	// are. Nil leaves OB-19 out.
 	CIGaps func(ctx context.Context) (detail string, gaps int, err error)
+	// GoMod reads the root go.mod of the branch the project works on ("" when
+	// it has none) for OB-20 (D-352); nil leaves OB-20 out.
+	GoMod func(ctx context.Context) (string, error)
 	// Base is true for an explicit `foreman onboard`: the base L0 runs.
 	Base bool
 	// RectifyUntil is the project's admission.rectify_until (YYYY-MM-DD, "" =
@@ -153,6 +156,9 @@ func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) 
 	}
 	if !t.Tracking && t.CIGaps != nil {
 		res = append(res, o.ciItem(ctx, t))
+	}
+	if t.Workflows != nil && t.GoMod != nil {
+		res = append(res, goSetupItem(ctx, t))
 	}
 	st.results = res
 	o.mu.Lock()
