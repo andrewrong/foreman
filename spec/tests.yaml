@@ -225,8 +225,8 @@ tests:
 - {"name":"test:config-check-rejects-unknown-section","covers":["D-307"]}
 - {"name":"test:config-check-validates-candidates","covers":["D-348"]}
 - {"name":"test:config-defaults-generated","covers":["D-074"]}
-- {"name":"test:config-ignores-dot-files","covers":["D-348"]}
 - {"name":"test:config-from-files-maps-every-owner-key","covers":["D-347"]}
+- {"name":"test:config-ignores-dot-files","covers":["D-348"]}
 - {"name":"test:config-keys-match-schema","covers":["D-074"]}
 - {"name":"test:config-owner-keys-required","covers":["D-074"]}
 - {"name":"test:config-reload-applies-body-check","covers":["D-165"]}
