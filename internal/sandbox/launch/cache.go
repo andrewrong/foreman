@@ -98,10 +98,14 @@ func prepareCaches(pol policy.Policy, lease *Lease, noClone bool) {
 			continue // read in place from the leased version
 		}
 		if fi, err := os.Lstat(dst); err == nil {
-			if fi.IsDir() {
+			if fi.IsDir() && !isEmptyDir(dst) {
 				continue
 			}
-			_ = os.Remove(dst) // a link or file planted in a reused run dir: never fill through it
+			// A link or file planted in a reused run dir: never fill through it. An
+			// empty directory is what a kept run dir got before the warm cache (or
+			// this language's cache) existed (D-351): it holds nothing to keep, and
+			// is replaced by the warm clone when there is one (Remove: empty only).
+			_ = os.Remove(dst)
 		}
 		if lease != nil && !noClone && name != goCacheName {
 			if src := filepath.Join(lease.Dir, name); isDir(src) {
@@ -127,6 +131,15 @@ func cloneCache(src, dst string, linked bool) error {
 		_ = os.RemoveAll(dst) // unknown layout or a failure: fall back to the clone
 	}
 	return CloneTree(src, dst)
+}
+
+// isEmptyDir reports whether p is a real (not linked) directory with no entry.
+func isEmptyDir(p string) bool {
+	if !isRealDir(p) {
+		return false
+	}
+	es, err := os.ReadDir(p)
+	return err == nil && len(es) == 0
 }
 
 func isDir(p string) bool {

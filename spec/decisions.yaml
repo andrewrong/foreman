@@ -2259,3 +2259,10 @@ decisions:
     enforced_by: "test:l0-project-wide-prepares-skipped-roots；test:l0-prepare-failure-carries-output；test:l0-nice-exec-failure-vs-command-exit-127"
     status: active
     # end D-350
+  - id: D-351
+    date: 2026-12-08
+    amends: D-349
+    statement: "（任务 373；事因：pairfob 接入时缓存预热成功、OB-12 报 typescript 已预热，但 L0 的 prepare bun install --frozen-lockfile --offline 在 pwa 报 \"@tailwindcss/vite\" is not in the cache；预热版本的 bun 目录有内容，bun 的缓存布局与克隆都用真实 bun 与线上缓存副本验证过没有问题）D-351 修订 D-349 ④ 与 D-178 的“已存在的缓存目录保持不变”，不改其余。根因：健康检查与接入检查的运行目录在 Run 之后保留（D-108），第一次使用时项目还没有暖缓存（或该语言的缓存变量还不存在）：缓存目录由“无暖缓存时建空私有目录”的路径建成空目录；之后暖缓存就绪，prepareCaches 见目录已存在就保留，从不克隆，离线 prepare 永远读到空缓存。① prepareCaches：某个需克隆的缓存目录已存在但没有任何条目（空目录）时视为不存在，有暖缓存版本时用其克隆替换；有内容的目录仍保持不变（同一个 Run 的第二条命令、已写入的私有缓存）；链接或文件仍先移除。② 暖缓存与 prepare 取同一目录：warm 命令的 BUN_INSTALL_CACHE_DIR 是暂存版本里的 bun，prepare 的是运行目录里该版本 bun 的克隆，内容一致。未覆盖：真实 srt 沙箱与真实 pairfob 的整条接入没有重跑（只用真实 bun 手工验证离线安装与克隆、PassThrough 启动器验证保留运行目录被补填）；运行目录里已有非空但不完整的缓存（例如半途失败的安装）不会被替换。"
+    enforced_by: "test:kept-run-dir-empty-cache-refilled"
+    status: active
+    # end D-351

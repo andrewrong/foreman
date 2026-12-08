@@ -425,6 +425,7 @@ tests:
 - {"name":"test:keeper-status-shows-unavailable-service","covers":["D-326"]}
 - {"name":"test:keeper-stop-grace-per-service","covers":["D-171"]}
 - {"name":"test:keeper-wires-docker-way","covers":["D-345"]}
+- {"name":"test:kept-run-dir-empty-cache-refilled","covers":["D-351"]}
 - {"name":"test:l0-affected-packages","covers":["D-100"]}
 - {"name":"test:l0-base-sha-reaches-project-commands","covers":["D-167"]}
 - {"name":"test:l0-binary-readable-in-session","covers":["D-222"]}
