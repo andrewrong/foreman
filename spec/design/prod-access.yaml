@@ -1,6 +1,59 @@
-# 线上访问（D-021）。原则：AI 不拿线上凭据、不登录线上 shell；线上读写都由 foremand 代执行，带限额、脱敏、审计。
+# 线上访问（D-021、D-335）。原则：AI 不拿线上凭据、不登录线上 shell；线上读写都由 foremand 代执行，带限额、脱敏、审计。
 schema: foreman.prod-access/1
-phase: v2   # D-042：v1 不实现线上访问与 diagnoser
+phase: v2   # D-042：diagnoser、read_tools、actions、incident_flow 仍是 v2；broker 一节从 D-335 起是 v1
+
+# ===== v1：读写代理 foreman prod（D-335）。本节是 v1 实现范围；下面的 roles、diagnoser_*、read_tools、actions、incident_flow 仍是 v2 =====
+broker:
+  phase: v1
+  note: "plan_test 是阶段 B 要写的测试名（test:<名> 对应 Test<驼峰>）；阶段 B 已写成代码，这些名字已列入 D-335 的 enforced_by"
+  scope: "功能优先、限制从简。第二步（不在本节）：只读角色视图、限速、禁止窗口直读日志与库文件、自动体检与自动诊断。窗口会话由 owner 本机启动器启动，其沙箱不在 foreman 范围。"
+  entry:
+    - { id: PR-5, item: "命令 foreman prod <项目> list | log <服务> [--since D] [--grep RE] [--tail N] | sql <库> \"<语句>\" | http <名字> | audit [--since D]；命令是 internal/api/client 对 foremand 本地 API 的调用，foremand 执行并持有凭据；foremand 不可用时命令以非零退出并说明原因，没有直连回退", plan_test: "prod-cli-roundtrip-via-foremand；prod-cli-fails-when-foremand-down" }
+    - { id: PR-6, item: "list：只列名字、种类与对本调用方有效的访问级别（日志服务名、库名与 ro/rw、http 名）；不显示 log_path、库路径、DSN、URL 以外的任何配置值", plan_test: "prod-list-names-only" }
+  tools:
+    - id: PR-7
+      tool: log
+      rule: "只接受项目 toml [[service]] 声明的名字，未声明即拒绝；读 log_path 文件末尾，--since 按行首时间戳（RFC3339 或 YYYY-MM-DD HH:MM:SS）过滤，无时间戳的行随上一行取舍，整个文件都没有可解析时间戳时报错而不是忽略 --since；--grep 为正则；--tail N 取最后 N 行；返回行数不超过 prod.lines_max，超出则截断并标 truncated；只读 log_path 本身，不读轮转文件"
+      plan_test: "prod-log-service-allowlist；prod-log-since-grep-tail；prod-log-lines-cap"
+    - id: PR-8
+      tool: sql
+      rule: "按 [[database]].access 执行。ro：postgres 在 BEGIN READ ONLY 事务内执行并设 statement_timeout = prod.sql_timeout，且同样只接受单条 SELECT 或 WITH 语句（D-336 ⑤；rw 的 postgres 不按语句类型限制），sqlite 以 mode=ro 打开并执行 PRAGMA query_only=ON，只接受单条 SELECT 或 WITH 语句，多语句、ATTACH、DETACH、PRAGMA 在执行前拒绝，扩展加载保持驱动默认关闭（D-336；modernc 驱动无 authorizer）；rw 的 sqlite 不按语句类型限制，残余风险是可 ATTACH foremand 可读的其他 SQLite 文件，因 rw 只在 owner 在场时使用而接受；rw：不加只读约束，只有 caller 为 window:* 时允许，流水线会话（run:*）对 rw 库按 ro 执行；返回行数不超过 prod.lines_max，超出标 truncated；mysql 暂不支持，list 中标 unsupported"
+      plan_test: "prod-sql-ro-postgres-readonly-tx；prod-sqlite-ro-rejects-non-select；prod-sqlite-ro-attach-fails；prod-sqlite-load-extension-fails；prod-sqlite-rw-allows-write；prod-sql-rw-window-only；prod-sql-rows-cap"
+    - id: PR-9
+      tool: http
+      rule: "只做 GET；目标名字取自 keeper services.toml 各服务的 health（名字 = 服务名）与 prod.http_allow 的条目；URL 主机必须是 127.0.0.1 或 localhost（D-096）；重定向只在同 host:port 内跟随，跨主机即失败；响应体受 prod.lines_max 行与固定 1 MiB 字节上限约束；health URL 由 cli 注入的小接口提供（prod 在 layer 3，不导入 keeper，MD-12）"
+      plan_test: "prod-http-get-health-only；prod-http-no-cross-host-redirect"
+  credentials:
+    - id: PR-10
+      rule: "[[database]] kind = postgres 用 dsn_from = { dir, file, key } 引用 DSN：dir 是服务的密钥目录（绝对路径，必须存在、通过 secrets.CheckDir，且与会话可读根不相交），file 是其中该服务的 env 文件（如 <服务>.env，不含路径分隔符），key 是文件里的键。env 文件格式（取自真实服务的读取代码）：逐行 KEY=VALUE，按第一个 = 切分，两侧去空白；空行、不含 = 的行、# 开头的行跳过；值两端成对的同种引号去掉一层；不支持 export 前缀，不做变量展开；同一键重复时最后一行生效。文件缺失或键缺失即报错（错误文本只含库名、file 名与 key，不含值），无回退。实现优先用主流 dotenv 库（如 joho/godotenv），仅当其语义与上述不符（它接受 export 前缀并做变量展开）时才手写小解析器并在 deps 表或 D-077 自查中写明理由。internal/secrets 新增按（dir, file, key）读取的入口，仍是唯一打开密钥文件的 package（MD-5）；文件检查沿用 D-026（普通文件、perm&0o077==0、非符号链接）。值只在 foremand 内存里用于连接，不进日志、审计、API 响应与错误文本（P5 泄漏表登记）"
+      plan_test: "prod-dsn-from-service-secret"
+    - id: PR-11
+      rule: "foreman 的 AI 会话策略（internal/app/wire.go sessionPolicy）显式 DenyRead 与 DenyWrite：secrets_dir 与所有项目的每个 dsn_from.dir；探针证明（沿用 access.yaml 对 secrets 目录的探针）。会话里运行的 foreman prod 被同样拦住，所以只能递单子给 foremand"
+      plan_test: "prod-session-denies-secret-dirs"
+  redaction:
+    - id: PR-12
+      rule: "log、sql、http 的输出在返回给调用方之前过一遍密钥规则，只涂黑密钥：privguard P1 的已知密钥格式（token、API key、私钥块）、DSN 中的密码、foreman 自己持有的精确值与 dsn_from 取到的值；涂黑为 [REDACTED:<规则>]。邮箱、IP、业务数据一律不涂黑。sql 逐单元格与列名处理。需要 privguard 提供只涂黑密钥的入口（实现任务先确认 LineRedactor 的行级涂黑是否会连带 P2，若没有则新增导出函数，仍在 privguard 内）"
+      plan_test: "prod-redacts-secrets-only"
+    - id: PR-13
+      rule: "命中一次或多次，每次调用向 owner 发一条通知（中文，不含值）：“<服务或库> 的 <位置：日志行号范围 / 列名与行号 / 响应体行号> 泄漏了 <规则名> 类密钥（共 N 处），建议轮换并修复写入点”；只入 notify_queue（D-290），不推 Telegram；同一调用只一条"
+      plan_test: "prod-secret-leak-notice"
+  caller:
+    - id: PR-14
+      rule: "每个 foreman 会话有自己的 socket（D-337）：foremand 在启动会话时于该 Run 的 RunTmp 里开 prod.sock，只服务 POST /v1/prod，路径经环境变量 FOREMAN_PROD_SOCK 交给会话，会话结束或启动失败时关闭并删除；经它的请求 caller = run:<id>，由服务端写入，客户端的名字与 run 字段丢弃，流水线会话恒为 ro。没有运行凭证。命令没设 FOREMAN_PROD_SOCK 时走常规 API socket，是窗口调用方，需声明名字（--as 或 FOREMAN_CALLER，缺省拒绝），caller = window:<名字>；常规 socket 不接受客户端自称的 run。窗口名字是自报标签，不是安全边界，rw 门只防误用。沙箱不放宽：unix socket 例外只在 local_bind 打开时覆盖 RunTmp，local_bind 关闭的项目会话够不着 prod.sock"
+      plan_test: "prod-caller-identity；prod-sql-rw-window-only；prod-session-socket-serves-only-prod；prod-session-socket-identifies-the-run；prod-session-socket-closes-with-the-session；prod-cli-uses-session-socket；prod-socket-follows-the-session；prod-session-socket-wired-in-app；prod-session-policy-allows-session-socket"
+  audit:
+    - id: PR-15
+      rule: "work.db 表 prod_audit（store 迁移新增），每次调用一行，被拒绝与出错的也记：ts、caller、project、tool(list|log|sql|http|audit)、target（服务/库/http 名）、args_digest（sql 为脱敏并截断到 2 KiB 的语句文本加其 sha256；log 为 since、grep、tail；http 为名字与路径）、access(ro|rw|-)、rows、truncated、redactions、duration_ms、result(ok|denied|error|timeout) 与失败原因码。不存返回内容"
+      plan_test: "prod-audit-row-per-call"
+    - id: PR-16
+      rule: "foreman prod <项目> audit [--since D] 读取 prod_audit 并按时间输出；输出本身经 PR-12"
+      plan_test: "prod-audit-cli"
+  config:
+    - id: PR-17
+      rule: "配置键见 config.yaml：database.access（ro|rw，缺省拒绝加载）、database.dsn_from、prod.lines_max、prod.sql_timeout、prod.http_allow；校验见 internal/config/schema：postgres 必须有 dsn_from 且 path 可空；sqlite 必须有 path 且不得有 dsn_from；access 必须声明；http_allow 主机限回环；prod.sql_ro 与 prod.rows_max 已取代并删除"
+      plan_test: "prod-config-validates"
+  modules: "internal/prod/tools（list、log、http、调用方与访问门、脱敏接线）、internal/prod/sqlx（postgres 与 sqlite 执行器）、internal/prod/audit（prod_audit 读写）；internal/prod/actions 仍是 planned（v2）；HTTP 路由在 internal/api/server，具体实现由 cli 注入（api 不导入 prod）"
+  not_exercised: "真实 postgres 与真实窗口调用方；窗口会话的沙箱；日志轮转文件"
 
 roles:
   diagnoser: "只读诊断：找原因 + 本地复现（写一个失败测试）；修复走正常流水线"
