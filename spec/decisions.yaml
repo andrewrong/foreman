@@ -2252,3 +2252,10 @@ decisions:
     enforced_by: "test:onboarding-accepts-bun；test:onboarding-fails-unsupported-package-manager；test:package-manager-detects-bun；test:warm-inputs-include-bun-lock；test:typescript-profile-runs-bun"
     status: active
     # end D-349
+  - id: D-350
+    date: 2026-12-08
+    amends: D-343
+    statement: "（任务 372；owner 2026-12-08 批准；事因：pairfob 的 workers/pairfob-origin 根的 package.json 既没声明 eslint 也没声明 vitest，该根的检查命令全部跳过，连带 prepare（bun install --frozen-lockfile --offline）也丢了；项目级 L0 的 bash scripts/embed-pwa.sh 因 pwa/node_modules 缺失报 vite: command not found（exit 127），却被报成 L0 command \"bash\" cannot be started，且 prepare 失败只写“dependency cache not warm?”不带输出）D-350 修订 D-343 ①，不改其余。① 有项目级 L0 命令时，被本步骤触及但检查命令全部跳过的语言根（可选工具 package.json 未声明，或项目把该根的命令关掉）仍运行自己的 prepare，排在项目级命令之前；没有项目级命令时行为不变（什么都不跑）；工具门（mise 未声明工具）跳过的根仍不 prepare。② 低优先级包装（nice）下退出码 126/127 只有在输出里带 nice 自己的 exec 错误行（以 “nice: ” 开头，GNU 与 BSD 相同）时才报 “L0 command … cannot be started”（infra）；命令自己退出 126/127（例如脚本里内层程序不存在）按普通命令失败处理（check_fail，LogTail 带命令与输出）。选择理由：退出码无法区分两者，nice 的错误行是 nice 自己写的、不依赖 PATH 预解析（沙箱内 PATH 与外层不同），而内层程序的报错不会以 “nice: ” 开头。③ prepare 失败的 infra 事件 Detail 带退出码与命令输出末段（经 redact），不再只写“dependency cache not warm?”。未覆盖：真实 srt 沙箱里 nice 失败的消息文本（用 PassThrough 启动器与系统 nice 演练）；输出里恰好有以 “nice: ” 开头的行且命令自己退出 126/127 会被误判为 cannot be started（极少见，且仍归环境类，不耗修复轮次）。"
+    enforced_by: "test:l0-project-wide-prepares-skipped-roots；test:l0-prepare-failure-carries-output；test:l0-nice-exec-failure-vs-command-exit-127"
+    status: active
+    # end D-350

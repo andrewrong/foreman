@@ -90,18 +90,29 @@ func planLangSteps(ctx context.Context, env Env, pol policy.Policy, repo string,
 				continue
 			}
 			fmt.Fprintf(log, "%s: untouched, prepare only (project-wide steps follow)\n", name)
-			for _, c := range pr.Cmds {
-				steps = append(steps, l0Step{argv: c.Argv, dir: pr.Root.Dir, prepare: true})
-			}
+			steps = append(steps, prepareSteps(pr)...)
 			continue
 		case pr.Skip != "":
 			fmt.Fprintf(log, "%s: skipped: %s\n", name, pr.Skip)
+			// D-350: commands switched off, but project-wide steps follow.
+			steps = append(steps, prepareSteps(pr)...)
 			continue
 		}
 		fmt.Fprintf(log, "%s: %s\n", name, pr.Why)
 		steps = append(steps, rootSteps(ctx, env, pol, r, pr, log)...)
 	}
 	return steps, nil
+}
+
+// prepareSteps are the prepare commands of a root as steps.
+func prepareSteps(pr model.L0Root) []l0Step {
+	var steps []l0Step
+	for _, c := range pr.Cmds {
+		if c.Prepare {
+			steps = append(steps, l0Step{argv: c.Argv, dir: pr.Root.Dir, prepare: true})
+		}
+	}
+	return steps
 }
 
 // rootSteps turns the plan of one root into steps, resolving
@@ -127,7 +138,12 @@ func rootSteps(ctx context.Context, env Env, pol policy.Policy, r l0Job, pr mode
 	}
 	var steps []l0Step
 	if !pr.Runs() {
-		return nil // every command skipped: nothing to install for either
+		// Every command skipped: nothing to install for them, but project-wide
+		// steps may need the installed dependencies (D-350, as D-343).
+		if len(projectWideSteps(r)) > 0 {
+			return prepareSteps(pr)
+		}
+		return nil
 	}
 	for _, c := range pr.Cmds {
 		if c.Skip != "" {

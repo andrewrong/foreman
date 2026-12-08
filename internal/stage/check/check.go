@@ -381,15 +381,17 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 			return model.Event{Name: model.EventInfra, Head: head, Detail: fmt.Sprintf("L0 command %q: %v", shown[0], err)}, nil
 		case exit.Signaled:
 			return model.Event{Name: model.EventInfra, Head: head, Detail: fmt.Sprintf("L0 command %q was killed", shown[0])}, nil
-		case r.Nice && (exit.Code == 126 || exit.Code == 127):
+		case r.Nice && (exit.Code == 126 || exit.Code == 127) && niceCouldNotExec(own.String()):
 			// nice(1) could not exec the command (not found, not executable): the
-			// environment, not the change; without nice this is a start error.
+			// environment, not the change; without nice this is a start error. A
+			// command that ran and exited 126/127 itself (a script whose inner
+			// program is missing) is an ordinary failure below (D-350).
 			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(env.redact(log.String())),
 				Detail: fmt.Sprintf("L0 command %q cannot be started (exit %d)", shown[0], exit.Code)}, nil
 		case exit.Code != 0 && st.prepare:
 			// Installing from the warmed store failed: the environment, not the change.
 			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(env.redact(log.String())),
-				Detail: fmt.Sprintf("L0 prepare %q failed in %s (dependency cache not warm?)", shown[0], st.dir)}, nil
+				Detail: fmt.Sprintf("L0 prepare %q failed in %s (exit %d; dependency cache not warm?):\n%s", shown[0], st.dir, exit.Code, logTail(env.redact(own.String())))}, nil
 		case exit.Code != 0:
 			// The log comes from a session-controlled build: redact it before
 			// anything is taken from it (C-09).
@@ -402,6 +404,18 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		}
 	}
 	return model.Event{Name: model.EventCheckPass, Head: head}, nil
+}
+
+// niceCouldNotExec reports whether the output carries nice(1)'s own exec error
+// ("nice: <cmd>: No such file or directory", GNU and BSD alike). Exit 126/127
+// alone cannot tell it from the command itself exiting so (D-350).
+func niceCouldNotExec(out string) bool {
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "nice: ") {
+			return true
+		}
+	}
+	return false
 }
 
 // commandContext bounds one L0 command by Env.L0Timeout on the injected clock
