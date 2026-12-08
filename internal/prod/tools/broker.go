@@ -34,6 +34,8 @@ type Deps struct {
 	Secrets secrets.Checker
 	// Own are secret values foreman itself holds, masked as exact values.
 	Own []string
+	// Zone reads zone-less log timestamps; nil means the daemon's local zone.
+	Zone *time.Location
 }
 
 // Request is one broker call.

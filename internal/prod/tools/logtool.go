@@ -2,6 +2,7 @@ package tools
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -43,19 +44,57 @@ func parseSince(s string, now time.Time) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("--since %q is not a duration like 2h or a time like 2026-12-08T10:00:00Z", s)
 }
 
-var tsRe = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})?`)
+var (
+	tsRe     = regexp.MustCompile(`^(\d{4})[-/](\d{2})[-/](\d{2})[T ](\d{2}:\d{2}:\d{2})(?:[.,](\d+))?(Z|[+-]\d{2}:\d{2})?`)
+	kvTimeRe = regexp.MustCompile(`^time=("?)(\S+?)"?(?:\s|$)`)
+)
 
-// lineTime reads the leading timestamp of a log line; a zone-less one is UTC.
-func lineTime(line string) (time.Time, bool) {
-	m := tsRe.FindStringSubmatch(line)
+// lineTime reads the timestamp a log line starts with: a bare stamp (Python
+// logging, Go std log, RFC3339), a leading time= key (slog text handler) or a
+// "time"/"ts" field of a JSON object line (slog JSON). A zone-less stamp is
+// read in zone.
+func lineTime(line string, zone *time.Location) (time.Time, bool) {
+	switch {
+	case strings.HasPrefix(line, "{"):
+		var obj map[string]json.RawMessage
+		if json.Unmarshal([]byte(line), &obj) != nil {
+			return time.Time{}, false
+		}
+		for _, k := range [...]string{"time", "ts"} {
+			var s string
+			if json.Unmarshal(obj[k], &s) == nil {
+				return stampTime(s, zone)
+			}
+		}
+		return time.Time{}, false
+	case strings.HasPrefix(line, "time="):
+		if m := kvTimeRe.FindStringSubmatch(line); m != nil {
+			return stampTime(m[2], zone)
+		}
+		return time.Time{}, false
+	}
+	return stampTime(line, zone)
+}
+
+// stampTime parses the leading timestamp of s.
+func stampTime(s string, zone *time.Location) (time.Time, bool) {
+	m := tsRe.FindStringSubmatch(s)
 	if m == nil {
 		return time.Time{}, false
 	}
-	zone := m[4]
-	if zone == "" {
-		zone = "Z"
+	frac := ""
+	if m[5] != "" {
+		frac = "." + m[5]
 	}
-	t, err := time.Parse(time.RFC3339Nano, m[1]+"T"+m[2]+m[3]+zone)
+	v := m[1] + "-" + m[2] + "-" + m[3] + "T" + m[4] + frac
+	if m[6] == "" {
+		t, err := time.ParseInLocation(time.RFC3339Nano, v+"Z", time.UTC)
+		if err != nil {
+			return time.Time{}, false
+		}
+		return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), t.Nanosecond(), zone), true
+	}
+	t, err := time.Parse(time.RFC3339Nano, v+m[6])
 	return t, err == nil
 }
 
@@ -66,11 +105,12 @@ type logFilter struct {
 	re      *regexp.Regexp
 	include bool
 	seenTS  bool
+	zone    *time.Location
 }
 
 func (f *logFilter) keep(line string) bool {
 	if !f.since.IsZero() {
-		if t, ok := lineTime(line); ok {
+		if t, ok := lineTime(line, f.zone); ok {
 			f.seenTS = true
 			f.include = !t.Before(f.since)
 		}
@@ -92,7 +132,10 @@ func (b *Broker) log(p *schema.Project, r Request) (outcome, error) {
 	if path == "" {
 		return outcome{}, &Denied{"unknown-service", "not a declared service: " + r.Target}
 	}
-	f := &logFilter{}
+	f := &logFilter{zone: b.Zone}
+	if f.zone == nil {
+		f.zone = time.Local
+	}
 	var err error
 	if f.since, err = parseSince(r.Since, b.Clock.Now()); err != nil {
 		return outcome{}, err
