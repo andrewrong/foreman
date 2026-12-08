@@ -552,6 +552,8 @@ tests:
 - {"name":"test:prod-audit-row-per-call","covers":["D-335"]}
 - {"name":"test:prod-caller-identity","covers":["D-335","D-337"]}
 - {"name":"test:prod-cli-fails-when-foremand-down","covers":["D-335"]}
+- {"name":"test:prod-cli-reports-unavailable-session","covers":["D-339"]}
+- {"name":"test:prod-cli-reports-vanished-session-socket","covers":["D-339"]}
 - {"name":"test:prod-cli-roundtrip-via-foremand","covers":["D-335"]}
 - {"name":"test:prod-cli-uses-session-socket","covers":["D-337"]}
 - {"name":"test:prod-config-validates","covers":["D-335"]}
@@ -571,8 +573,9 @@ tests:
 - {"name":"test:prod-session-socket-identifies-the-run","covers":["D-337"]}
 - {"name":"test:prod-session-socket-reachable-in-srt","covers":["D-338"]}
 - {"name":"test:prod-session-socket-serves-only-prod","covers":["D-337"]}
-- {"name":"test:prod-session-socket-unreachable-without-local-bind-in-srt","covers":["D-338"]}
+- {"name":"test:prod-session-socket-unreachable-without-local-bind-in-srt","covers":["D-338","D-339"]}
 - {"name":"test:prod-session-socket-wired-in-app","covers":["D-337"]}
+- {"name":"test:prod-session-unavailable-env","covers":["D-339"]}
 - {"name":"test:prod-socket-follows-the-session","covers":["D-337"]}
 - {"name":"test:prod-sql-ro-postgres-readonly-tx","covers":["D-335"]}
 - {"name":"test:prod-sql-rows-cap","covers":["D-335"]}

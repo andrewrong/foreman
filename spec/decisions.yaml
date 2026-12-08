@@ -2178,3 +2178,10 @@ decisions:
     enforced_by: "test:prod-session-socket-reachable-in-srt；test:prod-session-daemon-socket-denied-in-srt；test:prod-session-socket-unreachable-without-local-bind-in-srt"
     status: active
     # end D-338
+  - id: D-339
+    date: 2026-12-08
+    statement: "（任务 359；事因：D-338 记着沙箱内 foreman prod 连不上 prod.sock 时 CLI 报“the daemon is not running”，对 prod.sock 不准确，模型读到后会去启动 daemon）D-339 补充 D-337 与 D-338，只改 foreman prod 的提示文案与会话环境，不改 socket、沙箱策略与调用方识别。① stages.Session.Start 在 prod socket 打不开（路径过长、监听失败、没有 prod 钩子）或项目 access.local_bind 关闭（沙箱够不着 RunTmp 里的 socket，D-337 ⑤）时，给会话进程设环境变量 FOREMAN_PROD_UNAVAILABLE，值是英文原因（local_bind 关闭、或“the daemon could not open the session's prod socket: <err>”）；socket 能开时照旧设 FOREMAN_PROD_SOCK（local_bind 关闭时两者并存）；能用时不设 UNAVAILABLE。② foreman prod：FOREMAN_PROD_UNAVAILABLE 非空时不连任何 socket，向 stderr 打印“foreman prod is unavailable in this session: <原因>”，退出码 1；没设它而设了 FOREMAN_PROD_SOCK 但连不上（foremand 重启后仍在跑的 detached 会话，socket 随旧进程消失；或 local_bind 关闭的沙箱拒绝连接），打印指名会话 socket 的提示（可能原因：foremand 重启、local_bind 关闭；下一个 Run 恢复），不再说 daemon 没运行也不叫人启动 daemon；两者都没设（窗口调用方）行为不变，仍报“the daemon is not running”。③ runProd 与 runSocket 共用 runSocketAt，输出与错误处理只有一份，行为不变。④ 依赖清理（D-163）：test:state-machine-random-sequences 随 legacy 运行时在 D-262 中删除并在 D-263 列入 retired_tests，代码里已没有 pgregory.net/rapid 的导入，随机序列测试也没有被新运行时的等价测试取代；因此从 go.mod 移除 pgregory.net/rapid，并删除 modules.yaml deps 中它的登记行（deps 的 status 只有 active 与 planned，没有“已移除”）；D-163 的其余内容留作历史，不恢复该测试。若 owner 要为新运行时恢复随机序列测试，需新决定重新登记该依赖。⑤ D-338 的真实 srt 测试 test:prod-session-socket-unreachable-without-local-bind-in-srt 随之改为断言新文案（指名 prod socket，不含“daemon is not running”）；srt 沙箱里 local_bind 关闭且只设 FOREMAN_PROD_SOCK 的情形走②的第二种提示。"
+    amends: [D-337, D-338]
+    enforced_by: "test:prod-session-unavailable-env；test:prod-cli-reports-unavailable-session；test:prod-cli-reports-vanished-session-socket；test:prod-session-socket-unreachable-without-local-bind-in-srt"
+    status: active
+    # end D-339

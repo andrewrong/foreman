@@ -20,12 +20,12 @@ import (
 )
 
 // envDump is an adapter whose process writes FOREMAN_PROD_SOCK to a file.
-type envDump struct{ out string }
+type envDump struct{ out, name string }
 
 func (envDump) Name() string                   { return "envdump" }
 func (envDump) Capabilities() api.Capabilities { return api.Capabilities{} }
 func (e envDump) BuildInvocation(api.RunSpec) (api.Invocation, error) {
-	return api.Invocation{Argv: []string{"/bin/sh", "-c", `printf %s "$FOREMAN_PROD_SOCK" > ` + e.out}, Timeout: time.Minute}, nil
+	return api.Invocation{Argv: []string{"/bin/sh", "-c", `printf %s "$` + e.name + `" > ` + e.out}, Timeout: time.Minute}, nil
 }
 func (envDump) ParseStream(io.Reader) iter.Seq[api.Event] {
 	return func(func(api.Event) bool) {}
@@ -74,7 +74,7 @@ func prodSession(t *testing.T, socks ProdSockets) (Session, sched.SessionJob, st
 		Launcher: launch.Launcher{PassThrough: true},
 		Policy: policy.Inputs{DenyWrite: []string{short()}, Path: "/usr/bin",
 			SessionGit: policy.SessionGit{Name: "s", Email: "s@users.noreply.example", DefaultBranch: "main"}},
-		NewAdapter: func(api.Role, *gate.Lease) (api.Adapter, error) { return envDump{out}, nil },
+		NewAdapter: func(api.Role, *gate.Lease) (api.Adapter, error) { return envDump{out, "FOREMAN_PROD_SOCK"}, nil },
 		Finish:     CodeFinish,
 		ProdSocks:  socks,
 	}
@@ -140,5 +140,43 @@ func TestProdSocketFollowsTheSession(t *testing.T) {
 	<-h3.(*launch.Handle).Done()
 	if b, _ := os.ReadFile(out3); len(b) != 0 {
 		t.Errorf("FOREMAN_PROD_SOCK = %q without a socket", b)
+	}
+}
+
+// unavailableSeen starts the session and returns what its process saw in
+// FOREMAN_PROD_UNAVAILABLE.
+func unavailableSeen(t *testing.T, s Session, job sched.SessionJob, out string) string {
+	t.Helper()
+	s.NewAdapter = func(api.Role, *gate.Lease) (api.Adapter, error) { return envDump{out, "FOREMAN_PROD_UNAVAILABLE"}, nil }
+	h, err := s.Start(context.Background(), job, func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-h.(*launch.Handle).Done()
+	b, _ := os.ReadFile(out)
+	return string(b)
+}
+
+// test:prod-session-unavailable-env (D-339): a session that cannot use foreman
+// prod is told why, in the environment the CLI reads: the project has
+// access.local_bind off (the sandbox hides prod.sock), or the daemon could not
+// open the socket. A session that can use it gets no such variable.
+func TestProdSessionUnavailableEnv(t *testing.T) {
+	t.Parallel()
+	s, job, out := prodSession(t, &fakeSocks{})
+	if got := unavailableSeen(t, s, job, out); !strings.Contains(got, "access.local_bind is off") {
+		t.Errorf("local_bind off: FOREMAN_PROD_UNAVAILABLE = %q", got)
+	}
+
+	s, job, out = prodSession(t, &fakeSocks{})
+	s.Policy.LocalBind = true
+	if got := unavailableSeen(t, s, job, out); got != "" {
+		t.Errorf("working socket: FOREMAN_PROD_UNAVAILABLE = %q, want unset", got)
+	}
+
+	s, job, out = prodSession(t, &fakeSocks{fail: errors.New("path is 120 bytes, over the 103 limit")})
+	s.Policy.LocalBind = true
+	if got := unavailableSeen(t, s, job, out); !strings.Contains(got, "could not open") || !strings.Contains(got, "over the 103 limit") {
+		t.Errorf("open failed: FOREMAN_PROD_UNAVAILABLE = %q", got)
 	}
 }

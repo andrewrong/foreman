@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -14,6 +15,11 @@ import (
 
 const prodUsage = `usage: foreman prod [--as <name>] <project> list | log <service> [--since 2h] [--grep RE] [--tail N] | sql <db> "<statement>" | http <name> | audit [--since 24h]`
 
+// errSessionSockGone is what a session sees when its prod socket does not
+// answer: the daemon not running is the wrong thing to say here (D-339).
+var errSessionSockGone = errors.New("this session's prod socket (FOREMAN_PROD_SOCK) does not answer: foremand may have restarted while the session kept running, " +
+	"or the project's access.local_bind is off so the sandbox hides it; foreman prod works again in the next run, or after the owner turns local_bind on")
+
 // runProd is `foreman prod` (D-335): it forwards one call to foremand, which
 // holds the credentials, masks the answer and audits the call. There is no
 // direct fallback.
@@ -23,22 +29,26 @@ func runProd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, prodUsage)
 		return 2
 	}
+	if why := os.Getenv("FOREMAN_PROD_UNAVAILABLE"); why != "" {
+		// The daemon told this session why it has no usable prod socket (D-339).
+		fmt.Fprintf(stderr, "foreman prod is unavailable in this session: %s\n", why)
+		return 1
+	}
+	do := func(ctx context.Context, socket string) (string, error) { return client.Prod(ctx, socket, req) }
 	if sock := os.Getenv("FOREMAN_PROD_SOCK"); sock != "" {
 		// A session talks to its own socket (D-337); the daemon names the caller.
-		msg, err := client.Prod(context.Background(), sock, req)
-		if err != nil {
-			fmt.Fprintf(stderr, "foreman prod: %v\n", err)
-			return 1
-		}
-		fmt.Fprintln(stdout, msg)
-		return 0
+		return runSocketAt("prod", sock, func(ctx context.Context, socket string) (string, error) {
+			msg, err := do(ctx, socket)
+			if errors.Is(err, client.ErrDaemonDown) {
+				return "", errSessionSockGone
+			}
+			return msg, err
+		}, stdout, stderr)
 	}
 	if req.As == "" {
 		req.As = os.Getenv("FOREMAN_CALLER")
 	}
-	return runSocket("prod", func(ctx context.Context, socket string) (string, error) {
-		return client.Prod(ctx, socket, req)
-	}, stdout, stderr)
+	return runSocket("prod", do, stdout, stderr)
 }
 
 // parseProd reads the arguments; flags of a tool may follow its operands.
