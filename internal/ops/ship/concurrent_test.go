@@ -379,7 +379,7 @@ func TestHelperHoldLock(t *testing.T) {
 	if path == "" {
 		t.Skip("helper process only")
 	}
-	clk := clock.Real()
+	clk := clock.NewFake(time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC))
 	if _, err := AcquireLock(context.Background(), path, Holder{Session: "victim", PID: os.Getpid(), Started: clk.Now()}, clk, time.Second, func(string, ...any) {}); err != nil {
 		fmt.Println("error", err)
 		os.Exit(1)
