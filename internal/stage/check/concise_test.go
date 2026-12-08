@@ -66,7 +66,7 @@ func TestCheckStageLintReadOnlyConcise(t *testing.T) {
 	}
 	lines := readLines(t, log)
 	if len(lines) != 1 || strings.Contains(lines[0], "--fix") ||
-		!strings.Contains(lines[0], "--output.text.print-issued-lines=false") || !strings.Contains(lines[0], "--output.text.colors=false") {
+		!strings.Contains(lines[0], "--allow-serial-runners") || !strings.Contains(lines[0], "--output.text.print-issued-lines=false") || !strings.Contains(lines[0], "--output.text.colors=false") {
 		t.Errorf("golangci-lint runs = %q, want one read-only concise run", lines)
 	}
 }
@@ -80,11 +80,11 @@ func TestL0ConciseArgv(t *testing.T) {
 		want []string
 	}{
 		{"golangci", []string{"golangci-lint", "run", "./..."},
-			[]string{"golangci-lint", "run", "--output.text.print-issued-lines=false", "--output.text.colors=false", "./..."}},
+			[]string{"golangci-lint", "run", "--allow-serial-runners", "--output.text.print-issued-lines=false", "--output.text.colors=false", "./..."}},
 		{"launcher", []string{"go", "tool", "golangci-lint", "run"},
-			[]string{"go", "tool", "golangci-lint", "run", "--output.text.print-issued-lines=false", "--output.text.colors=false"}},
+			[]string{"go", "tool", "golangci-lint", "run", "--allow-serial-runners", "--output.text.print-issued-lines=false", "--output.text.colors=false"}},
 		{"own colors", []string{"golangci-lint", "run", "--output.text.colors=true"},
-			[]string{"golangci-lint", "run", "--output.text.print-issued-lines=false", "--output.text.colors=true"}},
+			[]string{"golangci-lint", "run", "--allow-serial-runners", "--output.text.print-issued-lines=false", "--output.text.colors=true"}},
 		{"arch", []string{"go-arch-lint", "check"}, []string{"go-arch-lint", "check", "--output-color=false"}},
 		{"not a lint run", []string{"golangci-lint", "version"}, []string{"golangci-lint", "version"}},
 		{"other", []string{"go", "vet", "./..."}, []string{"go", "vet", "./..."}},
