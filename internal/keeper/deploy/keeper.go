@@ -93,6 +93,7 @@ type Keeper struct {
 	selfID     string
 	refusedID  string // binary and reason of the refusal the owner was last told
 	refusedWhy string
+	pollErr    string              // text of the poll error the owner was last told, "" after a good poll
 	pend       map[string]*pending // deploys the Gate said not yet to
 }
 
@@ -137,7 +138,10 @@ func (k *Keeper) Run(ctx context.Context) error {
 		tick = 5 * time.Second
 	}
 	for {
-		if err := k.Poll(ctx); err != nil {
+		if err := k.Poll(ctx); err == nil {
+			k.pollErr = ""
+		} else if err.Error() != k.pollErr { // the same error every tick is one notice (D-348)
+			k.pollErr = err.Error()
 			k.notify("keeper：%v", err)
 		}
 		select {

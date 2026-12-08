@@ -2227,3 +2227,10 @@ decisions:
     enforced_by: "test:docker-service-declaration；test:docker-deploy-composes-release；test:docker-current-follows-settle；test:docker-conflict-refuses-foreign-containers；test:docker-settle-checks-container-state；test:docker-failure-rolls-back-once；test:docker-rollback-needs-image；test:docker-timeouts-and-cooldown；test:docker-not-supervised；test:docker-status-shows-current；test:docker-generic-gates-apply；test:keeper-wires-docker-way；test:deploy-takeover-flag-queued"
     status: active
     # end D-345
+
+  - id: D-348
+    date: 2026-12-08
+    statement: "（任务 370；owner 2026-12-08 要求；事因：一个代理往线上 config/projects/ 直接写了缺 l0 的 pairfob.toml，又在同目录改名成 .pairfob.toml，配置监视器立刻读到，Telegram 报 not a project file 与 l0: required，keeper 把同一条错误重复发了 3 次）D-348 补充 D-161（配置热加载）、D-207 与 D-307（foreman config check），不改其余；被引用的条目已被多条修订，F8 不允许再 amends，故只在文本里引用。① 配置忽略点文件：schema.Load 读 projects/ 时、配置监视器的指纹（含 D-207 的无关文件）都跳过名字以 . 开头的文件，与 inbox 忽略点文件一致；放入点文件既不报错、不通知、不加载，也不产生 revision。② keeper 循环对 Poll 返回的同一条错误只通知一次：错误文本不变时不再发；Poll 成功后清除记忆，之后同一错误再出现可再发；文本变了发新的。③ foreman config check 接受可选的候选项目文件列表：每个候选文件按“projects/<文件名>”处理，替换同名文件或新增，与现有线上配置一起用本二进制的 schema 校验；全程只读，不写 FOREMAN_HOME；无参数时行为不变；通过退出 0，失败退出 1 并在 stderr 打印每个问题（候选文件读不到、名字不合法同样算失败）。④ 本机工具（.local/，不在仓库）：config-apply.sh 先 config check 候选文件，通过后复制成 projects/ 下的点文件再 mv 改名，最后再跑无参数的 config check；guard-write.py 与 guard-bash.sh 拒绝除 config-apply.sh 之外的任何写入 config 的操作。未覆盖：真实 foremand 的 Telegram 通知链路；config-apply.sh 与 hook 是本机脚本，不在仓库测试里。"
+    enforced_by: "test:load-ignores-dot-files；test:config-ignores-dot-files；test:keeper-reports-config-error-once；test:config-check-validates-candidates"
+    status: active
+    # end D-348

@@ -26,7 +26,13 @@ func loadKeeperServices(home string) (map[string]*services.Service, error) {
 }
 
 func loadKeeper(home string) (map[string]*services.Service, *schema.Effective, error) {
-	eff, err := schema.Load(home)
+	return loadKeeperWith(home, nil)
+}
+
+// loadKeeperWith is loadKeeper judging candidate project files (see
+// schema.LoadWith) in place of or next to the ones on disk.
+func loadKeeperWith(home string, candidates map[string][]byte) (map[string]*services.Service, *schema.Effective, error) {
+	eff, err := schema.LoadWith(home, candidates)
 	if err != nil {
 		return nil, nil, err
 	}

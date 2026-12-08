@@ -164,6 +164,12 @@ func (r *Reloader) observe() (disk map[string]string, fp string, err error) {
 		}
 		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
+		if schema.IsDotFile(d.Name()) && p != root { // schema.Load ignores them (D-348)
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
 		if _, ok := disk[rel]; !d.IsDir() && !ok {
 			all["\x00stray:"+rel] = ""
 		}

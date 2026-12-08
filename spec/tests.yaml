@@ -222,7 +222,9 @@ tests:
 - {"name":"test:coder-waiver-recorded-on-run","covers":["D-224"]}
 - {"name":"test:collect-keeps-failure-note-and-class","covers":["D-200"]}
 - {"name":"test:config-check-rejects-unknown-section","covers":["D-307"]}
+- {"name":"test:config-check-validates-candidates","covers":["D-348"]}
 - {"name":"test:config-defaults-generated","covers":["D-074"]}
+- {"name":"test:config-ignores-dot-files","covers":["D-348"]}
 - {"name":"test:config-keys-match-schema","covers":["D-074"]}
 - {"name":"test:config-owner-keys-required","covers":["D-074"]}
 - {"name":"test:config-reload-applies-body-check","covers":["D-165"]}
@@ -408,6 +410,7 @@ tests:
 - {"name":"test:keeper-refused-rollback-not-undone-by-reconcile","covers":["D-307"]}
 - {"name":"test:keeper-refuses-restart-rollback-to-config-rejecting-release","covers":["D-307"]}
 - {"name":"test:keeper-refuses-rollback-to-config-rejecting-release","covers":["D-307"]}
+- {"name":"test:keeper-reports-config-error-once","covers":["D-348"]}
 - {"name":"test:keeper-resumes-drained-on-start","covers":["D-140"]}
 - {"name":"test:keeper-retries-pending-while-self-drains","covers":["D-292"]}
 - {"name":"test:keeper-rolls-back-when-config-unverifiable","covers":["D-307"]}
@@ -477,6 +480,7 @@ tests:
 - {"name":"test:live-stuck-handoff-source","covers":["D-331"]}
 - {"name":"test:live-unaffected-service-never-alarms","covers":["D-331"]}
 - {"name":"test:live-unlive-lists-pending","covers":["D-331"]}
+- {"name":"test:load-ignores-dot-files","covers":["D-348"]}
 - {"name":"test:local-bind-per-project","covers":["D-103"]}
 - {"name":"test:loop-steps-bounded","covers":["D-202"]}
 - {"name":"test:merge-back-clean-after-main-moved","covers":["D-150"]}
