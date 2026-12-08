@@ -25,7 +25,7 @@ broker:
       plan_test: "prod-http-get-health-only；prod-http-no-cross-host-redirect"
   credentials:
     - id: PR-10
-      rule: "[[database]] kind = postgres 用 dsn_from = { dir, key } 引用 DSN：dir 是服务的密钥目录（绝对路径，必须存在并通过 secrets.CheckDir），key 是其中的键。假定的文件格式（实现前请 owner 复核）：dir 下的普通文件按文件名排序读取，每个按 env 风格 KEY=VALUE 行解析（可选 export 前缀、可选单双引号、# 注释），取第一个定义 key 的文件；同一 key 在多个文件中定义取值不同则报错；找不到 key 报错且错误文本只含库名与 key，不含值。internal/secrets 新增按（dir, key）读取的入口，仍是唯一打开密钥文件的 package（MD-5）；文件检查沿用 D-026（普通文件、perm&0o077==0、非符号链接）。值只在 foremand 内存里用于连接，不进日志、审计、API 响应与错误文本（P5 泄漏表登记）"
+      rule: "[[database]] kind = postgres 用 dsn_from = { dir, file, key } 引用 DSN：dir 是服务的密钥目录（绝对路径，必须存在、通过 secrets.CheckDir，且与会话可读根不相交），file 是其中该服务的 env 文件（如 <服务>.env，不含路径分隔符），key 是文件里的键。env 文件格式（取自真实服务的读取代码）：逐行 KEY=VALUE，按第一个 = 切分，两侧去空白；空行、不含 = 的行、# 开头的行跳过；值两端成对的同种引号去掉一层；不支持 export 前缀，不做变量展开；同一键重复时最后一行生效。文件缺失或键缺失即报错（错误文本只含库名、file 名与 key，不含值），无回退。实现优先用主流 dotenv 库（如 joho/godotenv），仅当其语义与上述不符（它接受 export 前缀并做变量展开）时才手写小解析器并在 deps 表或 D-077 自查中写明理由。internal/secrets 新增按（dir, file, key）读取的入口，仍是唯一打开密钥文件的 package（MD-5）；文件检查沿用 D-026（普通文件、perm&0o077==0、非符号链接）。值只在 foremand 内存里用于连接，不进日志、审计、API 响应与错误文本（P5 泄漏表登记）"
       plan_test: "prod-dsn-from-service-secret"
     - id: PR-11
       rule: "foreman 的 AI 会话策略（internal/app/wire.go sessionPolicy）显式 DenyRead 与 DenyWrite：secrets_dir 与所有项目的每个 dsn_from.dir；探针证明（沿用 access.yaml 对 secrets 目录的探针）。会话里运行的 foreman prod 被同样拦住，所以只能递单子给 foremand"
