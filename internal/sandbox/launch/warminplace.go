@@ -82,7 +82,7 @@ func writeFileAtomic(path string, data []byte) error {
 
 // langInputNames are the files of a language root that decide its caches.
 func langInputNames() []string {
-	return []string{"pnpm-lock.yaml", "package-lock.json", "yarn.lock", "npm-shrinkwrap.json", "package.json",
+	return []string{"pnpm-lock.yaml", "package-lock.json", "yarn.lock", "npm-shrinkwrap.json", "bun.lock", "bun.lockb", "bunfig.toml", "package.json",
 		"uv.lock", "pyproject.toml", "requirements.txt", ".python-version", ".node-version", ".nvmrc", "mise.toml", ".tool-versions",
 		"pnpm-workspace.yaml", ".npmrc",
 		"Cargo.toml", "Cargo.lock", "rust-toolchain", "rust-toolchain.toml", ".cargo/config.toml"}

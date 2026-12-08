@@ -57,7 +57,8 @@ func TreeFiles(dir string) ([]string, error) {
 // PackageManager is the {pm} of a typescript root: the name part of the
 // packageManager field ("pnpm@9.1.0" gives pnpm) of the package.json of rootDir
 // or, for a workspace package, of the nearest ancestor up to the repository
-// root; npm when none names one.
+// root; npm when none names one. A directory whose only node lockfile is a
+// bun.lock or bun.lockb and that names no packageManager is bun's (D-349).
 func PackageManager(repo, rootDir string) string {
 	dir := rootDir
 	for {
@@ -67,9 +68,11 @@ func PackageManager(repo, rootDir string) string {
 			}
 			if json.Unmarshal(raw, &pj) == nil && pj.PackageManager != "" {
 				name, _, _ := strings.Cut(pj.PackageManager, "@")
-				if name == "npm" || name == "pnpm" || name == "yarn" {
+				if name == "npm" || name == "pnpm" || name == "yarn" || name == "bun" {
 					return name
 				}
+			} else if onlyBunLock(filepath.Join(repo, dir)) {
+				return "bun"
 			}
 		}
 		if dir == "." || dir == "" {
@@ -77,6 +80,20 @@ func PackageManager(repo, rootDir string) string {
 		}
 		dir = path.Dir(filepath.ToSlash(dir))
 	}
+}
+
+// onlyBunLock reports whether dir has a bun.lock or bun.lockb and no lockfile
+// of another node package manager.
+func onlyBunLock(dir string) bool {
+	has := func(names ...string) bool {
+		for _, n := range names {
+			if _, err := os.Stat(filepath.Join(dir, n)); err == nil {
+				return true
+			}
+		}
+		return false
+	}
+	return has("bun.lock", "bun.lockb") && !has("package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock")
 }
 
 // DeclaresTool reports whether the root at rootDir declares tool, by file kind:

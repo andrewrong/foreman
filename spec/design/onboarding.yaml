@@ -32,7 +32,7 @@ steps:
       - { id: OB-9, std: S1, check: "仓库根目录有 mise.toml，OB-18 识别出的每种语言所需工具都已声明并能解析到已安装版本（D-085）；仓库用 pnpm（pnpm-lock.yaml 或 packageManager 为 pnpm）时 mise.toml 也须声明 pnpm（D-149）", actor: owner 合入 mise.toml }
       - { id: OB-10, std: S2, check: "会话沙箱探测通过：按该项目的访问策略与各语言 profile 声明的路径逐格验证（access.yaml，crew sandbox probe 同类）", actor: foremand }
       - { id: OB-11, std: S6, check: "会话 git 身份为项目声明的 noreply 地址（P7）", actor: foremand }
-      - { id: OB-12, std: S1, check: "镜像已建立，每种语言的依赖缓存按其 profile 预热（如 Go 模块、npm/pnpm store、uv 缓存）；识别出 typescript 的项目其 lockfile 与 packageManager 必须是 npm、pnpm、yarn 之一，否则不通过（D-322）", actor: foremand }
+      - { id: OB-12, std: S1, check: "镜像已建立，每种语言的依赖缓存按其 profile 预热（如 Go 模块、npm/pnpm store、uv 缓存）；识别出 typescript 的项目其 lockfile 与 packageManager 必须是 npm、pnpm、yarn、bun 之一，否则不通过（D-322、D-349）", actor: foremand }
 
   - step: 4
     name: 基线
@@ -64,9 +64,9 @@ standard:
     - id: S1
       name: 离线构建与测试
       level: required
-      check: "静态读取，不运行：每种已识别语言（OB-18）有 lockfile（go.sum、package-lock.json 或 pnpm-lock.yaml 或 yarn.lock、uv.lock 等）；包管理器与工具链在支持集合内（Go、npm、pnpm、yarn、uv；bun 与 deno 不支持，D-322）；依赖能由 profile 的 prepare 步骤在预热缓存后离线安装（OB-12 预热通过）；mise.toml 声明了所需工具（OB-9）"
+      check: "静态读取，不运行：每种已识别语言（OB-18）有 lockfile（go.sum、package-lock.json 或 pnpm-lock.yaml 或 yarn.lock 或 bun.lock、uv.lock 等）；包管理器与工具链在支持集合内（Go、npm、pnpm、yarn、bun、uv；deno 不支持，D-322、D-349）；依赖能由 profile 的 prepare 步骤在预热缓存后离线安装（OB-12 预热通过）；mise.toml 声明了所需工具（OB-9）"
       verdict: "缺 lockfile、不支持的包管理器或工具链、预热失败、mise.toml 缺工具均为 fail"
-      fix_hint: "每个失败原因一条固定提示（代码常量表：缺哪个 lockfile、哪个文件说明用了 bun 或 deno、packageManager 的值、缺哪个 mise 工具）"
+      fix_hint: "每个失败原因一条固定提示（代码常量表：缺哪个 lockfile、哪个文件说明用了 deno、packageManager 的值、缺哪个 mise 工具）"
       surfaces: "foreman onboard、项目体检（foreman status 的项目行）、foreman config check；config check 与体检只做静态读取，不跑预热（闭合 D-322 已知缺口）"
       actor: "缺 lockfile：开发会话（需求）；换包管理器、补 mise.toml、改配置：owner"
     - id: S2

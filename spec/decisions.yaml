@@ -2246,3 +2246,9 @@ decisions:
     enforced_by: "test:mise-forwards-declared-tool-env；test:toolchain-env-reaches-command-env；test:rust-tool-env-declared；test:check-sandbox-carries-toolchain-env；test:config-from-files-maps-every-owner-key"
     status: active
     # end D-347
+  - id: D-349
+    date: 2026-12-08
+    statement: "（任务 371；owner 2026-12-08 决定；事因：pairfob 用文本格式 bun.lock、bun install --frozen-lockfile 离线安装、CI 跑 bun test，foreman config check 的 S1 因“不支持的包管理器”不通过）D-349 修改 D-322 与 D-323 S1 对 bun 的判定，不改其余；D-322 已被后续条目修订，F8 不允许再 amends，故本条只在文本里引用。① bun 进入支持集合：S1 与 OB-12 的包管理器集合为 npm、pnpm、yarn、bun；bun.lock（文本）与 bun.lockb（二进制）都算 lockfile，packageManager 为 bun@… 也被接受；deno.lock 与 packageManager 其它取值（非 npm、pnpm、yarn、bun）仍不支持。② OB-9：仓库使用 bun（任一位置有 bun.lock 或 bun.lockb，或根与 typescript 根的 packageManager 为 bun）时，根目录 mise.toml 的 [tools] 必须声明 bun，否则 S1 不通过并点名 bun。③ {pm} 解析：packageManager 字段为 bun@… 取 bun；没有 packageManager 时，目录或祖先目录有 bun.lock 或 bun.lockb 且没有 package-lock.json、npm-shrinkwrap.json、pnpm-lock.yaml、yarn.lock 就取 bun（混用时仍按原有顺序取 npm）；profile 命令里 {pm} exec 对 bun 展开为 bun run（bun 没有 exec，本地可执行文件用 bun run 运行）。④ typescript profile：full_on 增加 bun.lock、bun.lockb；caches 增加 BUN_INSTALL_CACHE_DIR = cache/<项目>/bun（克隆式私有缓存，与 npm 缓存同类，不进共享缓存）；warm 与 prepare 沿用 {pm} install --frozen-lockfile（prepare 加 --offline，bun 支持这两个参数）；依赖输入（预热缓存是否可原地读）把 bun.lock、bun.lockb、bunfig.toml 计入。⑤ 未覆盖：真实沙箱里的 bun install 与真实 pairfob 仓库没有演练（用 pairfob 形状的三根仓库树走 S1、用真实内嵌 profile 走 L0 规划）；nodelink 与 nodemods 只服务 pnpm，bun 根不经过它们。"
+    enforced_by: "test:onboarding-accepts-bun；test:onboarding-fails-unsupported-package-manager；test:package-manager-detects-bun；test:warm-inputs-include-bun-lock；test:typescript-profile-runs-bun"
+    status: active
+    # end D-349

@@ -521,11 +521,12 @@ tests:
 - {"name":"test:notify-resumes-at-next-part-after-restart","covers":["D-199"]}
 - {"name":"test:ok-run-keeps-context","covers":["D-162"]}
 - {"name":"test:ok-run-streams-kept-last-20","covers":["D-141"]}
+- {"name":"test:onboarding-accepts-bun","covers":["D-349"]}
 - {"name":"test:onboarding-ci-gate","covers":["D-192"]}
 - {"name":"test:onboarding-ci-grandfather","covers":["D-192"]}
 - {"name":"test:onboarding-detects-languages","covers":["D-133","D-135"]}
 - {"name":"test:onboarding-detects-languages-on-tracked-branch","covers":["D-151"]}
-- {"name":"test:onboarding-fails-unsupported-package-manager","covers":["D-322"]}
+- {"name":"test:onboarding-fails-unsupported-package-manager","covers":["D-322","D-349"]}
 - {"name":"test:onboarding-flags-undeclared-pnpm","covers":["D-151"]}
 - {"name":"test:onboarding-go-base-is-fresh","covers":["D-201"]}
 - {"name":"test:onboarding-go-base-is-of-the-checked-head","covers":["D-201"]}
@@ -536,6 +537,7 @@ tests:
 - {"name":"test:ops-config-rejects-unknown-keys","covers":["D-225"]}
 - {"name":"test:outbound-text-requires-checked","covers":["D-126","D-132"]}
 - {"name":"test:owner-actions-leave-traces","covers":["D-194"]}
+- {"name":"test:package-manager-detects-bun","covers":["D-349"]}
 - {"name":"test:pipeline-default-flow-is-blueprint","covers":["D-260"]}
 - {"name":"test:pipeline-default-flow-selects-state-machine","covers":["D-260"]}
 - {"name":"test:planted-cache-link-is-replaced-not-filled","covers":["D-178"]}
@@ -922,6 +924,7 @@ tests:
 - {"name":"test:turns-classify-rules-table","covers":["D-166"]}
 - {"name":"test:turns-report-renders","covers":["D-166"]}
 - {"name":"test:turns-retry-and-sandbox-are-meta","covers":["D-166"]}
+- {"name":"test:typescript-profile-runs-bun","covers":["D-349"]}
 - {"name":"test:unix-sockets-follow-local-bind","covers":["D-106"]}
 - {"name":"test:usage-limit-backs-off-and-turns-scarce","covers":["D-210"]}
 - {"name":"test:usage-limit-pauses-once","covers":["D-173"]}
@@ -937,6 +940,7 @@ tests:
 - {"name":"test:verify-tests-changed-and-dependents","covers":["D-225","ops:ops"]}
 - {"name":"test:wait-cause-logged-on-change","covers":["D-186"]}
 - {"name":"test:warm-cache-runs-no-project-code","covers":["D-089"]}
+- {"name":"test:warm-inputs-include-bun-lock","covers":["D-349"]}
 - {"name":"test:warm-plain-directory-becomes-version-without-rebuild","covers":["D-178"]}
 - {"name":"test:warm-policy-shares-caches-read-only-and-wires-helper","covers":["D-178"]}
 - {"name":"test:warm-policy-without-helper-leaves-go-cache-private","covers":["D-178"]}

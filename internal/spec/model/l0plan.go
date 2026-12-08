@@ -296,6 +296,9 @@ func (s L0Spec) expand(argv []string, p Profile, r Root, files []string) []strin
 		a = strings.ReplaceAll(a, PlaceholderRoot, r.Dir)
 		out = append(out, a)
 	}
+	if pm == "bun" && len(argv) > 1 && argv[0] == PlaceholderPM && argv[1] == "exec" {
+		out[1] = "run" // bun has no exec: its local-binary runner is "bun run" (D-349)
+	}
 	return out
 }
 

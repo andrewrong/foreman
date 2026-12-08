@@ -29,7 +29,7 @@ type depRecord struct {
 // rootInputNames are the toolchain and package-manager files at the repository
 // root that change what any language cache holds.
 func rootInputNames() []string {
-	return []string{"mise.toml", ".tool-versions", ".python-version", ".node-version", "pnpm-workspace.yaml", ".npmrc"}
+	return []string{"mise.toml", ".tool-versions", ".python-version", ".node-version", "pnpm-workspace.yaml", ".npmrc", "bunfig.toml"}
 }
 
 // langInputFiles are the repository-relative input files of a language root.
