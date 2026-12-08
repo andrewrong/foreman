@@ -18,7 +18,7 @@ func realProfiles(t *testing.T) []model.Profile {
 	return ps
 }
 
-// The shipped profiles load, name the three first languages (D-135), carry
+// The shipped profiles load, name the first languages (D-135, D-346), carry
 // rules short enough for context.md (<= 1.5k tokens, checked as 6000 bytes) and
 // build the commands of profiles.yaml.
 func TestProfilesLoadAndBuildCommands(t *testing.T) {
@@ -31,7 +31,7 @@ func TestProfilesLoadAndBuildCommands(t *testing.T) {
 			t.Errorf("%s rules are %d bytes", p.Lang, n)
 		}
 	}
-	if !slices.Equal(langs, []string{"go", "python", "typescript"}) {
+	if !slices.Equal(langs, []string{"go", "python", "rust", "typescript"}) {
 		t.Fatalf("languages %v", langs)
 	}
 	files := []string{"go.mod", "main.go", "web/package.json", "web/tsconfig.json", "web/src/a.ts", "pyside/pyproject.toml", "pyside/uv.lock", "pyside/app.py"}

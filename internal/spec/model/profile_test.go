@@ -93,7 +93,7 @@ func TestProfileSelectedByExtension(t *testing.T) {
 func TestDetectThresholdAndMissingProfiles(t *testing.T) {
 	t.Parallel()
 	ps := fixtureProfiles()
-	files := []string{"go.mod", "a.go", "Cargo.toml", "src/lib.rs", "x.rb", "y.rb", "z.rb", "w.rb", "v.rb", "u.rb",
+	files := []string{"go.mod", "a.go", "pom.xml", "src/A.java", "x.rb", "y.rb", "z.rb", "w.rb", "v.rb", "u.rb",
 		"s1.swift", "s2.swift", "gen/g1.swift", "gen/g2.swift", "gen/g3.swift", "gen/g4.swift", "gen/g5.swift",
 		"scripts/a.py", "scripts/b.py", "web/package.json", "web/x.js", "lib/a.ts", "lib/b.ts", "lib/c.ts", "lib/d.ts", "lib/e.ts"}
 	d := Detect(ps, files, "gen/** linguist-generated\n")
@@ -107,8 +107,8 @@ func TestDetectThresholdAndMissingProfiles(t *testing.T) {
 		}
 		return out
 	}
-	if got := names(d.NoProfile); !slices.Equal(got, []string{"javascript", "ruby", "rust"}) {
-		t.Errorf("no profile: %v (rust has a manifest, ruby has 6 files, javascript has a package.json without tsconfig)", got)
+	if got := names(d.NoProfile); !slices.Equal(got, []string{"java", "javascript", "ruby"}) {
+		t.Errorf("no profile: %v (java has a manifest, ruby has 6 files, javascript has a package.json without tsconfig)", got)
 	}
 	if got := names(d.NoRoot); !slices.Equal(got, []string{"typescript"}) {
 		t.Errorf("profiled but no manifest at 5+ files: %v", got)

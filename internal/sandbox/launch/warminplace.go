@@ -84,7 +84,8 @@ func writeFileAtomic(path string, data []byte) error {
 func langInputNames() []string {
 	return []string{"pnpm-lock.yaml", "package-lock.json", "yarn.lock", "npm-shrinkwrap.json", "package.json",
 		"uv.lock", "pyproject.toml", "requirements.txt", ".python-version", ".node-version", ".nvmrc", "mise.toml", ".tool-versions",
-		"pnpm-workspace.yaml", ".npmrc"}
+		"pnpm-workspace.yaml", ".npmrc",
+		"Cargo.toml", "Cargo.lock", "rust-toolchain", "rust-toolchain.toml", ".cargo/config.toml"}
 }
 
 func langKey(l LangWarm) string { return l.Lang + " " + l.Dir }

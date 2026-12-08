@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
@@ -111,7 +112,8 @@ func TestConfigFromFilesMapsEveryOwnerKey(t *testing.T) {
 	if cfg.SessionGit != (wsgit.Identity{Name: "fm", Email: "fm@users.noreply.example"}) {
 		t.Errorf("session_git = %+v", cfg.SessionGit)
 	}
-	if !reflect.DeepEqual(cfg.L0, [][]string{{"go", "test", "./..."}}) || cfg.Models["coder"] == "" || cfg.Harness != "claude" {
+	if !reflect.DeepEqual(cfg.L0, [][]string{{"go", "test", "./..."}}) || cfg.Models["coder"] == "" || cfg.Harness != "claude" ||
+		!reflect.DeepEqual(cfg.Toolchain.(launch.Mise).ToolEnv, []string{"RUSTUP_HOME"}) { // D-346: the profiles' tool_env reaches mise
 		t.Errorf("l0, models or harness not mapped: %+v", cfg)
 	}
 }

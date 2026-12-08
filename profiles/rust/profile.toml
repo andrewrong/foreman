@@ -1,0 +1,31 @@
+# Language profile: rust (D-346; spec/design/profiles.yaml).
+lang = "rust"
+markers = ["Cargo.toml"]
+fold_nested = true # a crate below a root is a workspace member, not a root of its own
+exts = [".rs"]
+tools = ["rust"] # mise's rust tool: cargo, rustfmt and clippy come with it, no absolute paths
+tool_env = ["RUSTUP_HOME"] # where rustup finds the installed toolchain; CARGO_HOME stays the cache below
+# cargo has no per-file selection: a changed .rs file runs the root's workspace
+# commands, and the full commands are the same ones.
+l0 = [
+  ["cargo", "fmt", "--all", "--check"],
+  ["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"],
+  ["cargo", "test", "--workspace", "--locked"],
+]
+full = [
+  ["cargo", "fmt", "--all", "--check"],
+  ["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"],
+  ["cargo", "test", "--workspace", "--locked"],
+]
+full_on = [
+  "**/Cargo.toml", "Cargo.lock", "rust-toolchain", "rust-toolchain.toml", ".cargo/config.toml", ".cargo/config",
+  "rustfmt.toml", ".rustfmt.toml", "clippy.toml", ".clippy.toml", "**/build.rs",
+]
+warm = [
+  ["cargo", "fetch", "--locked"],
+  ["cargo", "test", "--workspace", "--no-run", "--locked"],
+]
+
+[caches]
+CARGO_HOME = "cache/<project>/cargo"
+CARGO_TARGET_DIR = "cache/<project>/cargo-target"

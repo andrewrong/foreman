@@ -284,7 +284,7 @@ func sandboxFor(ctx context.Context, env Env, runID, runDir, sub, head string, r
 			cleanup()
 			return policy.Policy{}, noop, err
 		}
-		in = in.WithToolchain(tc.Path, tc.Read)
+		in = in.WithToolchain(tc.Path, tc.Read).WithToolchainEnv(tc.Env)
 	}
 	pol, err := policy.New(in)
 	if err != nil {

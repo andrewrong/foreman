@@ -18,7 +18,7 @@ func TestContextCarriesRulesOfTouchedLanguages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	det := model.Detect(ps, []string{"go.mod", "main.go", "web/package.json", "web/tsconfig.json", "web/a.ts", "py/pyproject.toml", "py/a.py"}, "")
+	det := model.Detect(ps, []string{"go.mod", "main.go", "web/package.json", "web/tsconfig.json", "web/a.ts", "py/pyproject.toml", "py/a.py", "rs/Cargo.toml", "rs/src/lib.rs"}, "")
 	render := func(role string, changed []string) string {
 		in := ctxmd.Input{Role: role, StepID: "r/S1", Goal: "g", Rules: ctxmd.LanguageRules(ps, det.Roots, changed)}
 		return ctxmd.Render(in)
@@ -32,7 +32,8 @@ func TestContextCarriesRulesOfTouchedLanguages(t *testing.T) {
 		{"typescript only", []string{"web/a.ts", "README.md"}, []string{"### TypeScript rules"}, []string{"### Go rules", "### Python rules"}},
 		{"go and python", []string{"main.go", "py/a.py", "py/b.py"}, []string{"### Go rules", "### Python rules"}, []string{"### TypeScript rules"}},
 		{"generated file", []string{"web/types.d.ts"}, nil, []string{"### Go rules", "### TypeScript rules", "### Python rules"}},
-		{"nothing known yet", nil, []string{"### Go rules", "### TypeScript rules", "### Python rules"}, nil},
+		{"rust only", []string{"rs/src/lib.rs"}, []string{"### Rust rules"}, []string{"### Go rules", "### Python rules"}},
+		{"nothing known yet", nil, []string{"### Go rules", "### TypeScript rules", "### Python rules", "### Rust rules"}, nil},
 	}
 	for _, c := range cases {
 		out := render("coder", c.changed)

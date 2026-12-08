@@ -63,8 +63,8 @@ func TestLangResultsReportWithoutBlocking(t *testing.T) {
 		t.Errorf("OB-13 %+v", r)
 	}
 
-	f.Det.NoProfile = []model.Unlisted{{Lang: "rust", Files: 12, Manifest: true}}
-	if r := byID(LangResults(f, true))["OB-18"]; r.Status != ObWarn || !strings.Contains(r.Detail, "rust 12 个文件、有清单") || len(LangResults(f, true)) != 1 {
-		t.Errorf("tracking-only gets OB-18 only, and rust has no profile: %+v", r)
+	f.Det.NoProfile = []model.Unlisted{{Lang: "java", Files: 12, Manifest: true}}
+	if r := byID(LangResults(f, true))["OB-18"]; r.Status != ObWarn || !strings.Contains(r.Detail, "java 12 个文件、有清单") || len(LangResults(f, true)) != 1 {
+		t.Errorf("tracking-only gets OB-18 only, and java has no profile: %+v", r)
 	}
 }

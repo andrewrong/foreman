@@ -1,7 +1,7 @@
 # 语言 profile（D-020、D-135）。一种语言一个 profile，放在仓库 profiles/<lang>/：
 #   profile.toml  机器读：识别、工具、L0 命令、受影响范围、全量触发、缓存与预热、沙箱路径
 #   rules.md      ≤1.5k token 的短规则，步骤改动了该语言的文件时注入 context.md（D-020）
-# 首批 go、typescript、python（D-135）。L0 只跑本步骤改动涉及的语言（test:l0-runs-only-touched-languages）。
+# 首批 go、typescript、python（D-135），第四个 rust（D-346）。L0 只跑本步骤改动涉及的语言（test:l0-runs-only-touched-languages）。
 schema: foreman.profiles/1
 
 common:
@@ -69,3 +69,18 @@ profiles:
     optional_tools: "pyproject 的依赖里没有 ruff 或 pytest 时，对应命令跳过并在接入报告中写明"
     caches: { UV_CACHE_DIR: "cache/<项目>/uv" }   # D-178：私有目录；检出在运行目录内时 archive-v0 条目链接到版本内，会话检出时 archive-v0 克隆
     warm: [[uv, sync, --frozen]]
+
+  - lang: rust                            # D-346
+    markers: [Cargo.toml]
+    fold_nested: true                     # 同语言根之下的 Cargo.toml 是工作区成员，不另成根
+    exts: [.rs]
+    tools: [rust]                         # mise 的 rust 工具带来 cargo、rustfmt、clippy
+    l0:
+      - [cargo, fmt, --all, --check]
+      - [cargo, clippy, --workspace, --all-targets, --locked, --, -D, warnings]
+      - [cargo, test, --workspace, --locked]
+    full: 同 l0                            # cargo 没有按文件选择
+    full_on: ["**/Cargo.toml", Cargo.lock, rust-toolchain, rust-toolchain.toml, ".cargo/config.toml", rustfmt.toml, clippy.toml, "**/build.rs"]
+    tool_env: [RUSTUP_HOME]               # D-347：从 mise env 带给命令，目录沙箱只读；CARGO_HOME 仍是下面的缓存
+    caches: { CARGO_HOME: "cache/<项目>/cargo", CARGO_TARGET_DIR: "cache/<项目>/cargo-target" }
+    warm: [[cargo, fetch, --locked], [cargo, test, --workspace, --no-run, --locked]]

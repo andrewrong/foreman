@@ -1,6 +1,9 @@
 package model
 
-import "strings"
+import (
+	"sort"
+	"strings"
+)
 
 // Profile is one language profile (D-020, D-135, spec/design/profiles.yaml):
 // the machine-read part of profiles/<lang>/profile.toml plus the short rules
@@ -9,12 +12,19 @@ type Profile struct {
 	Lang        string
 	Markers     []string // manifest file names; their directory is a root
 	RequireAlso []string // files that must sit next to a marker for it to count
-	Exts        []string
-	Generated   []string // globs, relative to the repository root
-	Tools       []string // tools mise.toml must declare (OB-9)
-	L0          [][]string
-	Full        [][]string
-	FullOn      []string // globs relative to the root
+	// FoldNested: a marker below another root of the language belongs to that
+	// root (a cargo workspace member), it is not a root itself (D-346).
+	FoldNested bool
+	Exts       []string
+	Generated  []string // globs, relative to the repository root
+	Tools      []string // tools mise.toml must declare (OB-9)
+	// ToolEnv names variables the declared tools need at run time (rustup's
+	// RUSTUP_HOME): taken from `mise env --json`, handed to the command, and their
+	// directories made readable. A cache variable of the profile wins over it.
+	ToolEnv []string
+	L0      [][]string
+	Full    [][]string
+	FullOn  []string // globs relative to the root
 	// Prepare runs before the L0 commands of a root (e.g. install from the
 	// warmed offline store); Warm fills the caches with network access.
 	Prepare [][]string
@@ -85,5 +95,21 @@ func LangCaches(ps []Profile) map[string]string {
 	if len(out) == 0 {
 		return nil
 	}
+	return out
+}
+
+// ToolEnv is the sorted union of the profiles' tool_env variable names.
+func ToolEnv(ps []Profile) []string {
+	set := map[string]bool{}
+	for _, p := range ps {
+		for _, v := range p.ToolEnv {
+			set[v] = true
+		}
+	}
+	out := make([]string, 0, len(set))
+	for v := range set {
+		out = append(out, v)
+	}
+	sort.Strings(out)
 	return out
 }

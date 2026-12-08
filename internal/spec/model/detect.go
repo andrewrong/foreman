@@ -117,10 +117,10 @@ func matchAny(globs []string, f string) bool {
 
 // otherLangs are languages foreman has no profile for: how to spot them.
 func otherLangs() (exts map[string]string, manifests map[string]string) {
-	return map[string]string{".rs": "rust", ".java": "java", ".kt": "kotlin", ".swift": "swift", ".rb": "ruby",
+	return map[string]string{".java": "java", ".kt": "kotlin", ".swift": "swift", ".rb": "ruby",
 			".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".jsx": "javascript",
 			".c": "c", ".h": "c", ".cc": "cpp", ".cpp": "cpp", ".cs": "csharp", ".php": "php"},
-		map[string]string{"Cargo.toml": "rust", "pom.xml": "java", "build.gradle": "java", "build.gradle.kts": "java",
+		map[string]string{"pom.xml": "java", "build.gradle": "java", "build.gradle.kts": "java",
 			"Gemfile": "ruby", "Package.swift": "swift", "composer.json": "php", "CMakeLists.txt": "cpp"}
 }
 
@@ -199,6 +199,7 @@ func Detect(ps []Profile, files []string, gitattributes string) Detection {
 func findRoots(ps []Profile, files []string, set map[string]bool, gen func(string) bool) []Root {
 	var roots []Root
 	for _, p := range ps {
+		var mine []Root
 		for _, f := range files {
 			if !contains(p.Markers, path.Base(f)) || (gen != nil && gen(f)) {
 				continue
@@ -209,9 +210,13 @@ func findRoots(ps []Profile, files []string, set map[string]bool, gen func(strin
 				ok = ok && set[join(dir, need)]
 			}
 			if ok {
-				roots = append(roots, Root{Lang: p.Lang, Dir: dir})
+				mine = append(mine, Root{Lang: p.Lang, Dir: dir})
 			}
 		}
+		if p.FoldNested {
+			mine = outermost(mine)
+		}
+		roots = append(roots, mine...)
 	}
 	sort.Slice(roots, func(i, j int) bool {
 		if roots[i].Lang != roots[j].Lang {
@@ -220,6 +225,26 @@ func findRoots(ps []Profile, files []string, set map[string]bool, gen func(strin
 		return roots[i].Dir < roots[j].Dir
 	})
 	return roots
+}
+
+// outermost drops the roots that lie below another root of the list: the
+// members of a workspace (fold_nested, D-346).
+func outermost(roots []Root) []Root {
+	var out []Root
+	for _, r := range roots {
+		nested := false
+		for _, o := range roots {
+			if o != r {
+				if _, in := o.Rel(r.Dir); in {
+					nested = true
+				}
+			}
+		}
+		if !nested {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // tally counts, per language, the non-generated files and the manifests seen.
