@@ -436,7 +436,10 @@ tests:
 - {"name":"test:l0-facts-waiver","covers":["D-230"]}
 - {"name":"test:l0-memory-limit-rejected","covers":["D-195"]}
 - {"name":"test:l0-module-not-found-is-environment","covers":["D-343"]}
+- {"name":"test:l0-nice-exec-failure-vs-command-exit-127","covers":["D-350"]}
+- {"name":"test:l0-prepare-failure-carries-output","covers":["D-350"]}
 - {"name":"test:l0-project-command-failure-fails-check","covers":["D-167"]}
+- {"name":"test:l0-project-wide-prepares-skipped-roots","covers":["D-350"]}
 - {"name":"test:l0-project-wide-prepares-untouched-roots","covers":["D-343"]}
 - {"name":"test:l0-project-wide-prepares-untouched-roots-in-script","covers":["D-343"]}
 - {"name":"test:l0-runs-only-touched-languages","covers":["D-135"]}

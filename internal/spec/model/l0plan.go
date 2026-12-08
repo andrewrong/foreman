@@ -134,9 +134,7 @@ func planRoot(s L0Spec, p Profile, r Root, all []Root) L0Root {
 	case len(files) == 0 && hit == "":
 		pr.Untouched, pr.Why = true, "no changed files"
 		if s.PrepareUntouched && s.toolGate(p, hasOv && (ov.L0 != nil || ov.Full != nil)) == "" {
-			for _, a := range s.expandAll(p.Prepare, p, r, nil) {
-				pr.Cmds = append(pr.Cmds, L0Cmd{Argv: a, Prepare: true})
-			}
+			pr.Cmds = s.prepareOnly(p, r)
 		}
 		return pr
 	case hit != "":
@@ -166,10 +164,23 @@ func planRoot(s L0Spec, p Profile, r Root, all []Root) L0Root {
 	pr.Full = full
 	if (hasOv && ov.L0 != nil && len(*ov.L0) == 0 && !full) || (full && len(cmds) == 0) {
 		pr.Skip = "commands switched off by the project's [profile." + p.Lang + "]"
+		if s.PrepareUntouched { // D-350: the tool gate passed above; project-wide steps may need the install
+			pr.Cmds = s.prepareOnly(p, r)
+		}
 		return pr
 	}
 	pr.Cmds = s.commands(p, r, cmds, full, s.presentFiles(r, files))
 	return pr
+}
+
+// prepareOnly is the prepare commands of a root whose own commands do not run
+// (D-343, D-350).
+func (s L0Spec) prepareOnly(p Profile, r Root) []L0Cmd {
+	var out []L0Cmd
+	for _, a := range s.expandAll(p.Prepare, p, r, nil) {
+		out = append(out, L0Cmd{Argv: a, Prepare: true})
+	}
+	return out
 }
 
 // toolGate is the skip reason of a non-go language whose mise tools are not
