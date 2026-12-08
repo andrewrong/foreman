@@ -43,6 +43,10 @@ type L0Spec struct {
 	// the tools gate off. A non-go language whose tools are not all declared
 	// is skipped unless the project overrides its commands.
 	MiseTools map[string]bool
+	// PrepareUntouched: the project has project-wide L0 steps (D-167), which may
+	// need what a root's prepare installs; an untouched root then still plans
+	// its prepare commands (and nothing else), D-343.
+	PrepareUntouched bool
 }
 
 // L0Cmd is one command of a root.
@@ -57,7 +61,8 @@ type L0Root struct {
 	Root Root
 	// Why is a one-line reason for the log ("3 changed file(s)", "full_on hit: go.mod").
 	Why string
-	// Untouched: the step changed nothing of this root; nothing runs.
+	// Untouched: the step changed nothing of this root; nothing runs except,
+	// with L0Spec.PrepareUntouched, its prepare commands in Cmds (D-343).
 	Untouched bool
 	// Skip: the whole root is skipped (and why); nothing runs.
 	Skip string
@@ -128,6 +133,11 @@ func planRoot(s L0Spec, p Profile, r Root, all []Root) L0Root {
 		pr.Why = "whole project"
 	case len(files) == 0 && hit == "":
 		pr.Untouched, pr.Why = true, "no changed files"
+		if s.PrepareUntouched && s.toolGate(p, hasOv && (ov.L0 != nil || ov.Full != nil)) == "" {
+			for _, a := range s.expandAll(p.Prepare, p, r, nil) {
+				pr.Cmds = append(pr.Cmds, L0Cmd{Argv: a, Prepare: true})
+			}
+		}
 		return pr
 	case hit != "":
 		pr.Why = "full_on hit: " + hit

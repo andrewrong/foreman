@@ -417,7 +417,10 @@ tests:
 - {"name":"test:l0-excluded-root-runs-nothing","covers":["D-201"]}
 - {"name":"test:l0-facts-waiver","covers":["D-230"]}
 - {"name":"test:l0-memory-limit-rejected","covers":["D-195"]}
+- {"name":"test:l0-module-not-found-is-environment","covers":["D-343"]}
 - {"name":"test:l0-project-command-failure-fails-check","covers":["D-167"]}
+- {"name":"test:l0-project-wide-prepares-untouched-roots","covers":["D-343"]}
+- {"name":"test:l0-project-wide-prepares-untouched-roots-in-script","covers":["D-343"]}
 - {"name":"test:l0-runs-only-touched-languages","covers":["D-135"]}
 - {"name":"test:l0-runs-outside-integration-dir","covers":["D-072"]}
 - {"name":"test:l0-script-runs-check-commands","covers":["D-221","D-222"]}
@@ -623,7 +626,7 @@ tests:
 - {"name":"test:red-green-lists-all-violations","covers":["D-294"]}
 - {"name":"test:red-green-no-red-reason-reaches-warning","covers":["D-300"]}
 - {"name":"test:red-green-plain-test-may-be-green","covers":["D-294"]}
-- {"name":"test:red-green-pytest-red","covers":["D-285"]}
+- {"name":"test:red-green-pytest-red","covers":["D-285","D-343"]}
 - {"name":"test:red-green-real-failure-still-blocks","covers":["D-300"]}
 - {"name":"test:red-green-rejects-green-at-commit","covers":["D-282"]}
 - {"name":"test:red-green-rejects-mixed-commit","covers":["D-282"]}

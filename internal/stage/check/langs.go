@@ -77,13 +77,22 @@ func planLangSteps(ctx context.Context, env Env, pol policy.Policy, repo string,
 		PM:        func(root model.Root) string { return launch.PackageManager(repo, root.Dir) },
 		Declared:  func(root model.Root, kind, tool string) bool { return launch.DeclaresTool(repo, root.Dir, kind, tool) },
 		MiseTools: launch.DeclaredTools(repo),
+		// D-343: a project-wide step may need an untouched root's installed dependencies.
+		PrepareUntouched: len(projectWideSteps(r)) > 0,
 	})
 	var steps []l0Step
 	for _, pr := range plan {
 		name := fmt.Sprintf("# l0 %s %s", pr.Root.Lang, pr.Root.Dir)
 		switch {
 		case pr.Untouched:
-			fmt.Fprintf(log, "%s: untouched\n", name)
+			if len(pr.Cmds) == 0 {
+				fmt.Fprintf(log, "%s: untouched\n", name)
+				continue
+			}
+			fmt.Fprintf(log, "%s: untouched, prepare only (project-wide steps follow)\n", name)
+			for _, c := range pr.Cmds {
+				steps = append(steps, l0Step{argv: c.Argv, dir: pr.Root.Dir, prepare: true})
+			}
 			continue
 		case pr.Skip != "":
 			fmt.Fprintf(log, "%s: skipped: %s\n", name, pr.Skip)
