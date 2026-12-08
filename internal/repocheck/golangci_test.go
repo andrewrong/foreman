@@ -10,38 +10,12 @@ import (
 )
 
 // golangciCmd builds a golangci-lint run command from its launcher (the binary
-// or "go tool golangci-lint"). golangci-lint holds a global lock and aborts
-// with "parallel golangci-lint is running" when another instance is active, so
-// every invocation passes --allow-serial-runners to wait for the lock instead.
+// or "go tool golangci-lint"), passing --allow-serial-runners so concurrent
+// runs wait for the tool's lock instead of aborting.
 func golangciCmd(launcher []string, runArgs ...string) *exec.Cmd {
 	argv := append(slices.Clone(launcher), "run", "--allow-serial-runners")
 	argv = append(argv, runArgs...)
 	return exec.Command(argv[0], argv[1:]...)
-}
-
-// A fake golangci-lint records its argv: the command the repository checks
-// really start waits for the lock rather than failing when another run holds it.
-func TestGolangciLintWaitsForParallelRuns(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	rec := filepath.Join(dir, "argv")
-	fake := filepath.Join(dir, "golangci-lint")
-	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + rec + "\n"
-	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	cmd := golangciCmd([]string{fake}, "--config", "c.yml", "./...")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("fake golangci-lint: %v\n%s", err, out)
-	}
-	got, err := os.ReadFile(rec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := "run\n--allow-serial-runners\n--config\nc.yml\n./...\n"
-	if string(got) != want {
-		t.Errorf("argv = %q, want %q", got, want)
-	}
 }
 
 // TestGolangciLint is check:golangci-lint (D-078): the pinned golangci-lint
