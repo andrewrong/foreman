@@ -65,7 +65,10 @@ type Deployer struct {
 	// Live reports a good deploy to foremand and returns the titles of the
 	// requirements it made live (D-331); nil: the plain notice.
 	Live LiveFunc
+	// Docker ships way = "docker" services (D-345); nil: they cannot deploy.
+	Docker DockerWay
 
+	takeover bool // under mu: this deploy may take over foreign containers
 	mu       sync.Mutex
 	built    map[string]string // repo -> commit the workspace was last built at, for share_build
 	migrated map[string]error  // repo@commit -> outcome of its migration (migrate.go)
@@ -134,8 +137,15 @@ func CurrentSHA(s *services.Service) string {
 // names, in the order given. manual is the owner's own command: it ignores the
 // stop marker, the cooldown, the "already current" check and the hourly cap.
 func (d *Deployer) Deploy(ctx context.Context, svcs []*services.Service, sha string, manual bool) []Result {
+	return d.deploy(ctx, svcs, sha, manual, false)
+}
+
+// deploy is Deploy with the owner's takeover of foreign docker containers.
+func (d *Deployer) deploy(ctx context.Context, svcs []*services.Service, sha string, manual, takeover bool) []Result {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.takeover = takeover
+	defer func() { d.takeover = false }()
 	if d.built == nil {
 		d.built, d.cooldown = map[string]string{}, map[string]time.Time{}
 	}
@@ -208,6 +218,9 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 		return fail("%v", err)
 	} else if stop {
 		return r
+	}
+	if s.Way == "docker" {
+		return d.oneDocker(ctx, s, res, sha, manual)
 	}
 	if err := d.build1(ctx, s, sha); err != nil {
 		return fail("%v", err)

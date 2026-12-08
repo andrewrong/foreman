@@ -35,8 +35,13 @@ type Service struct {
 	// Dir is the service directory (current, releases/, run/, logs/); it
 	// defaults to <home>/services/<name>, and a migrated service names the
 	// directory crew used so keeper takes over the same current.
-	Dir       string            `toml:"dir"`
-	Way       string            `toml:"way"`
+	Dir string `toml:"dir"`
+	Way string `toml:"way"`
+	// Compose and Image are for way = "docker" (D-345): the compose file in the
+	// repository (default compose.yaml) and the image name tagged with the
+	// 7-character commit (default the service name).
+	Compose   string            `toml:"compose"`
+	Image     string            `toml:"image"`
 	Repo      string            `toml:"repo"`
 	Build     []string          `toml:"build"`
 	Artifacts []string          `toml:"artifacts"`
@@ -161,19 +166,9 @@ func parseDur(s string, def time.Duration, what string) (time.Duration, error) {
 	return d, nil
 }
 
-// Finish validates s and fills defaults.
-func (s *Service) Finish(home string) error {
-	var errs []error
-	add := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
-	if !nameRe.MatchString(s.Name) {
-		add("name must match %s", nameRe)
-	}
-	if s.Way != "host" {
-		add("way %q: only host is supported", s.Way)
-	}
-	if strings.Count(s.Repo, "/") != 1 || strings.HasPrefix(s.Repo, "/") || strings.HasSuffix(s.Repo, "/") || strings.Contains(s.Repo, "..") {
-		add("repo %q is not owner/name", s.Repo)
-	}
+// checkHostFields is what a host service must declare; docker services build
+// and run through compose instead.
+func (s *Service) checkHostFields(add func(string, ...any)) {
 	if len(s.Run) == 0 {
 		add("run is empty")
 	}
@@ -187,6 +182,30 @@ func (s *Service) Finish(home string) error {
 		if !filepath.IsLocal(a) {
 			add("artifact %q is not a relative path inside the workspace", a)
 		}
+	}
+}
+
+// Finish validates s and fills defaults.
+func (s *Service) Finish(home string) error {
+	var errs []error
+	add := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
+	if !nameRe.MatchString(s.Name) {
+		add("name must match %s", nameRe)
+	}
+	docker := s.Way == "docker"
+	switch s.Way {
+	case "host":
+		s.dockerOnlyKeys(add)
+	case "docker":
+		s.finishDocker(add)
+	default:
+		errs = append(errs, wayError(s.Way))
+	}
+	if strings.Count(s.Repo, "/") != 1 || strings.HasPrefix(s.Repo, "/") || strings.HasSuffix(s.Repo, "/") || strings.Contains(s.Repo, "..") {
+		add("repo %q is not owner/name", s.Repo)
+	}
+	if !docker {
+		s.checkHostFields(add)
 	}
 	if s.Deploy == "" {
 		s.Deploy = "owner"

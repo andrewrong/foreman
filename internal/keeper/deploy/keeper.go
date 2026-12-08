@@ -35,6 +35,9 @@ type Request struct {
 	// stop marker plus the process group, and its removal.
 	Stop  bool `json:"stop,omitempty"`
 	Start bool `json:"start,omitempty"`
+	// Takeover lets a manual deploy of a docker service replace containers of
+	// its compose project that another deployment created (D-345).
+	Takeover bool `json:"takeover,omitempty"`
 }
 
 func inbox(home string) string { return filepath.Join(home, "keeper", "inbox") }
@@ -236,7 +239,7 @@ func (k *Keeper) handle(ctx context.Context, r Request, m map[string]*services.S
 			k.Dep.Restart(ctx, s) // leaves a deploy that waits for CI alone
 			return
 		}
-		k.after(ctx, k.Dep.Deploy(ctx, []*services.Service{s}, r.SHA, true), m)
+		k.after(ctx, k.Dep.deploy(ctx, []*services.Service{s}, r.SHA, true, r.Takeover), m)
 		return
 	}
 	var auto []*services.Service

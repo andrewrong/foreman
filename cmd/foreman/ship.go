@@ -185,7 +185,7 @@ type keeperDeployer struct {
 }
 
 func (d keeperDeployer) Deploy(context.Context) error {
-	return RequestDeploy(d.home, d.svc.Name, "")
+	return RequestDeploy(d.home, d.svc.Name, "", false)
 }
 
 func (d keeperDeployer) Current(ctx context.Context) (ship.Current, error) {

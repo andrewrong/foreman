@@ -18,6 +18,9 @@ func (d *Deployer) StopService(_ context.Context, s *services.Service) {
 		d.notify("不能停止 %s：keeper 的职责就是让它一直运行；要重启请用 foreman restart", SelfName)
 		return
 	}
+	if d.refuseDocker(s, "stop") {
+		return
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	sp := spec(s)
@@ -36,6 +39,9 @@ func (d *Deployer) StopService(_ context.Context, s *services.Service) {
 // StartService is `foreman start <service>`: removes the owner's stop marker
 // and starts the service now when nothing runs it.
 func (d *Deployer) StartService(_ context.Context, s *services.Service) {
+	if d.refuseDocker(s, "start") {
+		return
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	sp := spec(s)

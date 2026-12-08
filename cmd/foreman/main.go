@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 	"time"
 
@@ -119,8 +120,15 @@ func runKeeper(args []string, stdout, stderr io.Writer) int {
 // runDeploy is `foreman deploy <service> [commit]`: the owner's deploy, queued
 // for the keeper (the first deploy of every service is the owner's).
 func runDeploy(args []string, stdout, stderr io.Writer) int {
+	takeover := false
+	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { // D-345: only the owner's own deploy may take over
+		if a == "--takeover" {
+			takeover = true
+		}
+		return a == "--takeover"
+	})
 	if len(args) < 1 || len(args) > 2 || args[0] == "" {
-		fmt.Fprintln(stderr, "usage: foreman deploy <service> [commit]")
+		fmt.Fprintln(stderr, "usage: foreman deploy <service> [commit] [--takeover]")
 		return 2
 	}
 	home := os.Getenv("FOREMAN_HOME")
@@ -132,7 +140,7 @@ func runDeploy(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 2 {
 		sha = args[1]
 	}
-	if err := RequestDeploy(home, args[0], sha); err != nil {
+	if err := RequestDeploy(home, args[0], sha, takeover); err != nil {
 		fmt.Fprintf(stderr, "foreman deploy: %v\n", err)
 		return 1
 	}
