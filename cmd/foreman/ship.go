@@ -36,7 +36,8 @@ const (
 func srtTests() []string {
 	return []string{"TestSandboxReadAllowlist", "TestSessionGoCacheClonedInSrt", "TestSandboxProbeGitCommit",
 		"TestSandboxProbeNoCredentials", "TestSessionToolchainFromMise", "TestL0GitReadsHistoryUnderRealSandbox",
-		"TestLayer5OtherTempDeniedWithoutTokens"}
+		"TestLayer5OtherTempDeniedWithoutTokens", "TestProdSessionSocketReachableInSrt", "TestProdSessionDaemonSocketDeniedInSrt",
+		"TestProdSessionSocketUnreachableWithoutLocalBindInSrt"}
 }
 
 func srtPkgs() []string {
