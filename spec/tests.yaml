@@ -360,6 +360,7 @@ tests:
 - {"name":"test:harness-subagent-default-off","covers":["D-041"]}
 - {"name":"test:health-due-when-sandbox-runtime-changes","covers":["D-314"]}
 - {"name":"test:health-env-no-repair","covers":["D-320"]}
+- {"name":"test:health-env-sandbox-eperm-split","covers":["D-354"]}
 - {"name":"test:health-ok-before-cache-warm","covers":["D-241"]}
 - {"name":"test:hook-ignores-other-commands","covers":["D-225"]}
 - {"name":"test:hook-pre-commit-blocks-stale-tree","covers":["D-225","ops:ops"]}
