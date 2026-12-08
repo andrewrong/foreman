@@ -124,13 +124,17 @@ func buildShip(home, dir string, out io.Writer) (*ship.Ship, error) {
 	clk := clock.Real()
 	fc := client.New(client.Config{BaseURL: cfg.GithubAPI, Token: tok.Reveal(), Clock: clk})
 	git := ship.Git{Dir: repo}
+	common, err := git.Run(context.Background(), "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return nil, fmt.Errorf("find the git common dir: %w", err)
+	}
 	return &ship.Ship{
 		Config: ship.Config{
 			Remote: cfg.Remote, Dev: cfg.DevBranch, CIBranch: cfg.CIBranch,
 			CIPoll: cfg.CIPoll.D(), CITimeout: cfg.CITimeout.D(), VerifyTimeout: cfg.VerifyTimeout.D(),
 			CleanupCmd:    cleanupCommand(cfg.CleanupCommand),
 			GateTokenFile: filepath.Join(eff.Runtime.SecretsDir, "foreman."+githubTokenSecret),
-			LockPath:      filepath.Join(repo, ".local", "ship.lock"), RecordDir: filepath.Join(repo, ".local", "logs", "ship"),
+			LockPath:      filepath.Join(strings.TrimSpace(common), "foreman-ship.lock"), Session: shipSession(), RecordDir: filepath.Join(repo, ".local", "logs", "ship"),
 		},
 		Git: git, Clock: clk, Out: out,
 		CI:     shipci.CI{Client: fc, Owner: owner, Repo: name, Workflow: cfg.Workflow},
@@ -211,4 +215,15 @@ func servicePgid(svc *services.Service) int {
 		return 0
 	}
 	return pg
+}
+
+// shipSession names this run in the lock holder file: the agent session when the
+// environment carries one, otherwise the user and pid.
+func shipSession() string {
+	for _, k := range []string{"FOREMAN_SESSION", "CLAUDE_SESSION_ID"} {
+		if v := os.Getenv(k); v != "" {
+			return v
+		}
+	}
+	return fmt.Sprintf("%s/%d", os.Getenv("USER"), os.Getpid())
 }

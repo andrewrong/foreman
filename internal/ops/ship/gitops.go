@@ -68,15 +68,17 @@ func (g Git) Restore(ctx context.Context, base string) {
 }
 
 var (
-	// ErrDrift means the remote branch moved away from base while we worked.
-	ErrDrift = errors.New("remote branch moved since the ship started")
+	// ErrNotFastForward means origin dev has commits the tested commit does not
+	// contain: someone else pushed first (D-344).
+	ErrNotFastForward = errors.New("push is not a fast-forward")
 	// ErrNotTested means HEAD is not the commit CI tested.
 	ErrNotTested = errors.New("HEAD is not the commit CI tested")
 )
 
-// Push sends HEAD to remote/branch only when HEAD is the commit CI tested and
-// the remote is still at base; the lease makes the second check atomic.
-func (g Git) Push(ctx context.Context, remote, branch, base, tested string) error {
+// Push sends HEAD to remote/branch only when HEAD is the commit CI tested. It is
+// a plain fast-forward push: never forced, never leased, so a remote that moved
+// is refused with ErrNotFastForward and keeps the other commit (D-344).
+func (g Git) Push(ctx context.Context, remote, branch, tested string) error {
 	head, err := g.Run(ctx, "rev-parse", "HEAD")
 	if err != nil {
 		return err
@@ -84,15 +86,11 @@ func (g Git) Push(ctx context.Context, remote, branch, base, tested string) erro
 	if strings.TrimSpace(head) != tested {
 		return fmt.Errorf("%w: HEAD %s, tested %s", ErrNotTested, strings.TrimSpace(head), tested)
 	}
-	out, err := g.Run(ctx, "ls-remote", remote, "refs/heads/"+branch)
-	if err != nil {
+	if _, err := g.Run(ctx, "push", remote, tested+":refs/heads/"+branch); err != nil {
+		if strings.Contains(err.Error(), "non-fast-forward") || strings.Contains(err.Error(), "fetch first") || strings.Contains(err.Error(), "rejected") {
+			return fmt.Errorf("%w: %v", ErrNotFastForward, err)
+		}
 		return err
-	}
-	if cur, _, _ := strings.Cut(strings.TrimSpace(out), "\t"); cur != base {
-		return fmt.Errorf("%w: remote at %s, expected %s", ErrDrift, cur, base)
-	}
-	if _, err := g.Run(ctx, "push", "--force-with-lease="+branch+":"+base, remote, "HEAD:refs/heads/"+branch); err != nil {
-		return fmt.Errorf("%w: %v", ErrDrift, err)
 	}
 	return nil
 }

@@ -50,12 +50,15 @@ type Gates interface {
 	Red(ctx context.Context, b Branch) error
 	Fast(ctx context.Context, in GateInput) error
 	Slow(ctx context.Context, in GateInput) error
+	// SetDir points the gates at the private worktree a run works in.
+	SetDir(dir string)
 }
 
 // SpecTools regenerate and lint the generated spec files.
 type SpecTools interface {
 	Regenerate(ctx context.Context) error
 	Lint(ctx context.Context) error
+	SetDir(dir string)
 }
 
 // Current is the live deployment as the service reports it.
@@ -86,6 +89,8 @@ type Config struct {
 	DryRun, NoDeploy      bool
 	OnlyDeploy            bool
 	LockPath, RecordDir   string
+	Session               string        // who the lock names as its holder
+	LockPoll              time.Duration // how often a waiter retries the lock; 0: 5s
 }
 
 // Ship is one configured run.
@@ -99,6 +104,7 @@ type Ship struct {
 	Deploy    Deployer
 	Out       io.Writer
 	ProcGuard func() error // nil: no process-group check
+	redDone   bool         // the red check already ran (a batch retried one by one)
 }
 
 func skippable() []string { return []string{"size", "deadcode", "advisor"} }
@@ -110,15 +116,28 @@ func (s *Ship) Run(ctx context.Context) int {
 	if code := s.validate(); code != ExitOK {
 		return code
 	}
-	unlock, err := Lock(s.LockPath)
-	if err != nil {
-		s.say("%v", err)
-		return ExitPrecondition
-	}
-	defer unlock()
 	rc := NewRecorder(s.RecordDir, s.Clock)
-	s.recoverCrashed(ctx, rc)
-	rec := &Record{ID: s.Clock.Now().UTC().Format("20060102-150405"), Started: s.Clock.Now(), Branches: s.Branches, Phase: "preflight"}
+	if !s.DryRun { // a dry-run writes nothing shared, so it neither waits nor recovers
+		session := s.Session
+		if session == "" {
+			session = "unnamed"
+		}
+		poll := s.LockPoll
+		if poll <= 0 {
+			poll = 5 * time.Second
+		}
+		unlock, err := AcquireLock(ctx, s.LockPath, Holder{Session: session, PID: os.Getpid(), Started: s.Clock.Now()}, s.Clock, poll, s.say)
+		if err != nil {
+			s.say("cannot take the ship lock: %v", err)
+			if c, ok := interrupted(ctx, false); ok {
+				return c
+			}
+			return ExitPrecondition
+		}
+		defer unlock()
+		s.recoverCrashed(ctx, rc)
+	}
+	rec := &Record{ID: fmt.Sprintf("%s-%d", s.Clock.Now().UTC().Format("20060102-150405"), os.Getpid()), PID: os.Getpid(), Started: s.Clock.Now(), Branches: s.Branches, Phase: "preflight"}
 	_ = rc.Save(*rec)
 	code := s.run(ctx, rec)
 	rec.Exit, rec.Ended = code, s.Clock.Now()
@@ -157,27 +176,21 @@ func (s *Ship) validate() int {
 	return ExitOK
 }
 
-// recoverCrashed closes records an earlier ship left unfinished. One that never
-// pushed dev gets dev restored to its BASE; one that pushed is only closed.
+// recoverCrashed closes records an earlier ship left unfinished (a live
+// dry-run's record is not one) and removes the private worktrees it left. No
+// shared ref was written by it, so there is nothing to restore (D-344).
 func (s *Ship) recoverCrashed(ctx context.Context, rc *Recorder) {
+	s.dropStaleWorktrees(ctx)
 	entries, _ := os.ReadDir(s.RecordDir)
 	for _, e := range entries {
 		if !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
 		old, err := readRecord(filepath.Join(s.RecordDir, e.Name()))
-		if err != nil || !old.Ended.IsZero() {
+		if err != nil || !old.Ended.IsZero() || pidAlive(old.PID) {
 			continue
 		}
-		if old.Base != "" && old.Pushed == "" {
-			if cur, _ := s.Git.Run(ctx, "branch", "--show-current"); strings.TrimSpace(cur) != s.Dev {
-				_, _ = s.Git.Run(ctx, "checkout", "-f", s.Dev)
-			}
-			s.Git.Restore(ctx, old.Base)
-			old.Message = "recovered: dev restored to " + old.Base
-		} else {
-			old.Message = "recovered: run ended without a record"
-		}
+		old.Message = "recovered: run ended without a record"
 		s.say("%s (run %s)", old.Message, old.ID)
 		old.Ended = s.Clock.Now()
 		old.Exit = ExitInterrupted
@@ -199,53 +212,6 @@ func interrupted(ctx context.Context, pushed bool) (int, bool) {
 		return ExitAfterPush, true
 	}
 	return ExitInterrupted, true
-}
-
-// preflight checks the tree and the local dev branch and resolves BASE and the
-// merge bases of the branches.
-func (s *Ship) preflight(ctx context.Context, rec *Record) (GateInput, int) {
-	remoteDev := s.Remote + "/" + s.Dev
-	if out, err := s.Git.Run(ctx, "status", "--porcelain"); err != nil || strings.TrimSpace(out) != "" {
-		s.say("working tree not clean")
-		return GateInput{}, ExitPrecondition
-	}
-	if cur, _ := s.Git.Run(ctx, "branch", "--show-current"); strings.TrimSpace(cur) != s.Dev {
-		s.say("on %s, switching to %s", strings.TrimSpace(cur), s.Dev)
-		if _, err := s.Git.Run(ctx, "checkout", "-q", s.Dev); err != nil {
-			s.say("cannot switch to %s", s.Dev)
-			return GateInput{}, ExitPrecondition
-		}
-	}
-	if _, err := s.Git.Run(ctx, "fetch", "-q", s.Remote, s.Dev); err != nil {
-		s.say("fetch failed: %v", err)
-		return GateInput{}, ExitPrecondition
-	}
-	if n, _ := s.Git.Run(ctx, "rev-list", "--count", "HEAD.."+remoteDev); strings.TrimSpace(n) != "0" {
-		s.say("local %s behind %s", s.Dev, remoteDev)
-		return GateInput{}, ExitPrecondition
-	}
-	base, err := s.Git.Run(ctx, "rev-parse", "HEAD")
-	if err != nil {
-		return GateInput{}, ExitPrecondition
-	}
-	base = strings.TrimSpace(base)
-	rec.Base = base
-	in := GateInput{Base: base, Skip: map[string]bool{}}
-	for _, b := range s.Branches {
-		mb, err := s.Git.Run(ctx, "merge-base", base, b)
-		if err != nil {
-			s.say("unknown branch %s", b)
-			return GateInput{}, ExitPrecondition
-		}
-		in.Branches = append(in.Branches, Branch{
-			Name: b, MergeBase: strings.TrimSpace(mb),
-			NoDeadcode: slices.Contains(s.NoDeadcode, b), NoAdvisor: slices.Contains(s.NoAdvisor, b),
-		})
-	}
-	for _, g := range s.Skip {
-		in.Skip[g] = true
-	}
-	return in, ExitOK
 }
 
 // awaitVerdicts waits for CI while the slow gate runs beside it. A bad CI
@@ -283,86 +249,27 @@ func (s *Ship) awaitVerdicts(ctx context.Context, rec *Record, in GateInput, tes
 	return ExitOK
 }
 
-func (s *Ship) run(ctx context.Context, rec *Record) (code int) {
-	bg := context.Background()
+func (s *Ship) run(ctx context.Context, rec *Record) int {
 	if s.ProcGuard != nil {
 		if err := s.ProcGuard(); err != nil {
 			s.say("%v", err)
 			return ExitPrecondition
 		}
 	}
-	remoteDev := s.Remote + "/" + s.Dev
 	if s.OnlyDeploy {
-		return s.onlyDeploy(ctx, rec, remoteDev)
+		return s.onlyDeploy(ctx, rec, s.Remote+"/"+s.Dev)
 	}
-	in, code := s.preflight(ctx, rec)
-	if code != ExitOK {
-		return code
+	out := s.attempt(ctx, rec)
+	if out.ciRejected && len(out.kept) > 1 && !s.DryRun {
+		return s.oneByOne(ctx, rec, out.kept)
 	}
-	base := in.Base
-	if code := s.redPhase(ctx, rec, &in); code != ExitOK {
-		return code
+	if out.pushed == "" {
+		return out.code
 	}
-	if code := s.revertPhase(ctx, in); code != ExitOK {
-		return code
+	if out.kept != nil {
+		s.Branches = out.kept // a branch the red check dropped is not cleaned up
 	}
-	s.save(rec, "merge")
-
-	pushed := false
-	defer func() {
-		if !pushed && (code != ExitOK || s.DryRun) {
-			s.Git.Restore(bg, base)
-			s.say("%s reset to %.7s (exit %d)", s.Dev, base, code)
-		}
-	}()
-	if code := s.mergeAll(ctx, rec); code != ExitOK {
-		return code
-	}
-	if c, ok := interrupted(ctx, false); ok {
-		return c
-	}
-	s.save(rec, "gate")
-	if err := s.Gates.Fast(ctx, in); err != nil {
-		s.say("fast gate failed: %v", err)
-		return ExitGate
-	}
-	tested, err := s.Git.Run(ctx, "rev-parse", "HEAD")
-	if err != nil {
-		return ExitGate
-	}
-	tested = strings.TrimSpace(tested)
-	if s.DryRun {
-		return s.dryRunTail(ctx, in, tested)
-	}
-	if _, err := s.Git.Run(ctx, "push", "-q", "--force-with-lease", s.Remote, "HEAD:refs/heads/"+s.CIBranch); err != nil {
-		s.say("push %s failed: %v", s.CIBranch, err)
-		return ExitCI
-	}
-	pushedAt := s.Clock.Now()
-	s.save(rec, "ci")
-	s.say("pushed %s %.7s; waiting for CI, slow gate running alongside", s.CIBranch, tested)
-
-	if code := s.awaitVerdicts(ctx, rec, in, tested, pushedAt); code != ExitOK {
-		return code
-	}
-	s.say("CI=green")
-	devGit := s.Git
-	if s.GateTokenFile != "" {
-		devGit.Env = append(slices.Clone(s.Git.Env), "FOREMAN_GATE_TOKEN_FILE="+s.GateTokenFile)
-	}
-	if err := devGit.Push(ctx, s.Remote, s.Dev, base, tested); err != nil {
-		s.say("push %s refused: %v", s.Dev, err)
-		return ExitCI
-	}
-	pushed = true
-	rec.Pushed = tested
-	s.save(rec, "pushed")
-	s.say("%s=pushed %.7s", s.Dev, tested)
-	if s.NoDeploy {
-		s.dropWorktrees(bg)
-		return ExitOK
-	}
-	return s.deploy(ctx, rec, tested)
+	return s.landed(ctx, rec, out.pushed)
 }
 
 // onlyDeploy deploys and verifies the remote dev branch; a dry-run only says
@@ -382,108 +289,6 @@ func (s *Ship) onlyDeploy(ctx context.Context, rec *Record, remoteDev string) in
 		return ExitOK
 	}
 	return s.deploy(ctx, rec, sha)
-}
-
-// dryRunTail runs the slow gate on the merged tree and prints what a real run
-// would push and deploy; nothing leaves the machine.
-func (s *Ship) dryRunTail(ctx context.Context, in GateInput, tested string) int {
-	if err := s.Gates.Slow(ctx, in); err != nil {
-		s.say("gate failed: %v", err)
-		return ExitGate
-	}
-	s.say("would push %s %.7s", s.CIBranch, tested)
-	s.say("would push %s %.7s once CI is green", s.Dev, tested)
-	if !s.NoDeploy {
-		s.say("would deploy %.7s", tested)
-	}
-	s.say("dry-run OK")
-	return ExitOK
-}
-
-func (s *Ship) mergeAll(ctx context.Context, rec *Record) int {
-	for _, b := range s.Branches {
-		files, err := s.Git.TryMerge(ctx, b)
-		if err != nil {
-			if len(files) > 0 && s.automerge(ctx, files) {
-				s.say("merged %s (spec conflict auto-resolved)", b)
-				continue
-			}
-			rec.Conflicts = files
-			if len(files) > 0 {
-				s.say("conflict merging %s:\n  %s\nrebase %s onto %s/%s and ship again", b, strings.Join(files, "\n  "), b, s.Remote, s.Dev)
-				return ExitConflict
-			}
-			s.say("merge of %s failed: %v", b, err)
-			return ExitConflict
-		}
-		s.say("merged %s", b)
-	}
-	if err := s.Spec.Regenerate(ctx); err != nil {
-		s.say("testtrace --write failed: %v", err)
-		return ExitGate
-	}
-	if _, err := s.Git.Run(ctx, "diff", "--quiet", "--", specTests); err != nil {
-		if _, err := s.Git.Run(ctx, "commit", "-q", "-m", "spec: regenerate tests.yaml after merge", "--", specTests); err != nil {
-			s.say("cannot commit tests.yaml: %v", err)
-			return ExitGate
-		}
-		s.say("regenerated tests.yaml after merge")
-	}
-	return ExitOK
-}
-
-// automerge resolves a conflict confined to the two generated or append-only
-// spec files: decisions.yaml by union, tests.yaml by regeneration; the result
-// must pass the spec lint, otherwise it stays a real conflict.
-func (s *Ship) automerge(ctx context.Context, files []string) bool {
-	for _, f := range files {
-		if f != specDecisions && f != specTests {
-			return false
-		}
-	}
-	dir, err := os.MkdirTemp("", "ship-merge-")
-	if err != nil {
-		return false
-	}
-	defer os.RemoveAll(dir)
-	if slices.Contains(files, specDecisions) {
-		var p [3]string
-		for i, stage := range []string{":1:", ":2:", ":3:"} {
-			body, err := s.Git.Run(ctx, "show", stage+specDecisions)
-			if err != nil {
-				return false
-			}
-			p[i] = filepath.Join(dir, fmt.Sprint(i))
-			if os.WriteFile(p[i], []byte(body), 0o644) != nil {
-				return false
-			}
-		}
-		if _, err := s.Git.Run(ctx, "merge-file", "-q", "--union", p[1], p[0], p[2]); err != nil {
-			return false
-		}
-		merged, err := os.ReadFile(p[1])
-		if err != nil || os.WriteFile(filepath.Join(s.Git.Dir, specDecisions), merged, 0o644) != nil {
-			return false
-		}
-	}
-	if slices.Contains(files, specTests) {
-		ours, err := s.Git.Run(ctx, "show", ":2:"+specTests)
-		if err != nil || os.WriteFile(filepath.Join(s.Git.Dir, specTests), []byte(ours), 0o644) != nil {
-			return false
-		}
-	}
-	if s.Spec.Regenerate(ctx) != nil {
-		return false
-	}
-	if err := s.Spec.Lint(ctx); err != nil {
-		s.say("spec auto-merge failed lint: %v", err)
-		return false
-	}
-	if _, err := s.Git.Run(ctx, "add", specDecisions, specTests); err != nil {
-		return false
-	}
-	_, err = s.Git.Run(ctx, "commit", "-q", "--no-edit")
-	return err == nil
 }
 
 // CheckProcessGroup refuses to run inside the live service's process group:

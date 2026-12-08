@@ -2206,3 +2206,12 @@ decisions:
     enforced_by: "test:prod-session-path-has-foreman；test:prod-in-session-via-path-in-srt"
     status: active
     # end D-342
+
+  - id: D-344
+    date: 2026-12-08
+    statement: "（任务 366；事因：ship A 与 dry-run B 同时对主工作树的本地 dev/v1 做 merge，A 推上去的提交与 CI 测过的不是同一个，两边退出时又各自 reset dev）D-344 修改 D-267 ② ⑥ ⑦（D-267 已被 D-329 amends，F8：本条只在文本里引用，不写 amends），foreman ship 与本机 ship.sh 同样适用，使多个会话共用一个本地仓库时可以并发发布。① 私有工作树：每次发布在系统临时目录建一个 detached 工作树（git worktree add --detach，基点是 fetch 之后的 origin/<dev>），所有 merge、门禁、推 ci 分支、推 dev 分支都在其中做；不写任何共享的本地分支，也不碰主工作树，所以没有“复原发布前版本”这一步，失败只需删除工作树；dry-run 用同样的私有工作树（前缀不同），不取锁。主工作树的本地 dev 只在推送成功之后做 merge --ff-only origin/<dev>，且只在主工作树停在 dev、没有已跟踪文件改动、本地 dev 是 origin 的祖先时才做，否则跳过并说明，不报错。② 全局锁：锁文件在 git 公共目录（<git-common-dir>/foreman-ship.lock，各 worktree 共用），旁边的 .holder 文件记 {session, pid, started}。拿不到锁不再退 2，而是等待：向输出说明持有者与已持有多久（每个持有者一次，之后每分钟一次），按固定间隔（默认 5 秒，经 internal/clock）重试，ctx 取消则按被中断退出；持有者进程被杀时内核释放 flock，下一个等待者接手并提示接管了过期的持有记录，不需要人工删锁。dry-run 不取锁也不做崩溃恢复。Go 用 gofrs/flock（D-267 已登记）；ship.sh 用同一把锁文件与同一格式的 holder 记录。③ 取锁之后才 fetch，并以 origin/<dev> 的当前提交作基点（等锁期间别人推过 dev 也不会过期）。④ 推送：推 ci 分支（--force，仅供 CI）与 dev 分支都是普通 git push <sha>:refs/heads/<branch>，dev 不带 --force、不带 lease；断言被推的 SHA 就是 CI 测过的 HEAD，否则 ErrNotTested；远端拒绝（非快进）退 11 并说明，不重试。prepush 门照旧。取代 D-267 ⑦ 的 --force-with-lease 与“推前 fetch 比对 dev”（快进推送本身就是校验）。⑤ 批量：多分支一次合并一次 CI 仍保留；批量因 CI 失败（退 20）且分支多于一个时，在新的私有工作树里按顺序一个一个再发（红测检查不重做），好的分支照常上线，坏的分支被点名，最终退出码取失败者的。⑥ next-id：本机脚本 next-id task|D，持同一把锁；task 编号取本地与远端 task/NNN-* 分支的最大值加一；D 编号取 origin/<dev> 上 spec/decisions.yaml 与所有本地、远端 task 分支上该文件里的最大 D 号加一。没有 Go 子命令：ops.yaml 里没有自然的位置，不为此新增。⑦ 崩溃恢复：运行记录带 pid；recoverCrashed 只关闭 pid 已不在的未结束记录，并清掉遗留的私有工作树（前缀 ship-wt-），不再复原任何共享分支；Record.Lock 与 ErrLocked、ErrDrift 删除。⑧ 未覆盖：真实 GitHub CI 与真实 foreman ship 的并发运行（用真实的 bare 远端与工作克隆加假 CI 检验）；ship.sh 的新版本由协调会话在没有发布进行时替换，其并发行为只用脚本在临时克隆里验证。"
+    retires_tests:
+      - "test:ship-push-lease"
+    enforced_by: "test:ship-concurrent-ships-land-in-order；test:ship-dry-run-concurrent-with-ship；test:ship-private-worktree-shared-refs；test:ship-bases-on-origin-after-lock；test:ship-local-dev-fast-forward-only；test:ship-lock-waiter-names-holder；test:ship-lock-takes-over-dead-holder；test:ship-lock-released-when-holder-killed；test:ship-pushes-tested-commit-fast-forward-only；test:ship-batch-ci-failure-falls-back；test:ship-gate-set-dir；test:ship-lock；test:ship-recover-before-clean-check"
+    status: active
+    # end D-344

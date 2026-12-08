@@ -34,3 +34,17 @@ func TestShipGateSpecTools(t *testing.T) {
 		t.Errorf("Lint: %v", err)
 	}
 }
+
+// test:ship-gate-set-dir (D-344): after SetDir the gate's commands run in the
+// other checkout, not in the one it was built for.
+func TestShipGateSetDir(t *testing.T) {
+	first, second := newRepo(t), newRepo(t)
+	second.write("tools/testtrace.rb", "File.write('regenerated', 'here')\n")
+	first.g.SetDir(second.dir)
+	if err := first.g.Regenerate(context.Background()); err != nil {
+		t.Fatalf("Regenerate: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(second.dir, "regenerated")); err != nil {
+		t.Errorf("testtrace did not run in the directory SetDir named: %v", err)
+	}
+}

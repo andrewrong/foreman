@@ -12,14 +12,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gofrs/flock"
-
 	"github.com/andrewrong/foreman/internal/clock"
 )
 
 // Record is the machine-readable outcome of one ship run.
 type Record struct {
 	ID        string    `json:"id"`
+	PID       int       `json:"pid,omitempty"` // the process that wrote it; a live one is not crashed
 	Started   time.Time `json:"started"`
 	Ended     time.Time `json:"ended,omitzero"`
 	Branches  []string  `json:"branches,omitempty"`
@@ -124,24 +123,4 @@ func Prune(dir string, now time.Time, maxAge time.Duration) error {
 		}
 	}
 	return nil
-}
-
-// ErrLocked means another ship holds the lock.
-var ErrLocked = errors.New("another ship is running")
-
-// Lock takes the exclusive ship lock without blocking; the returned func
-// releases it. The kernel drops it if the process dies.
-func Lock(path string) (func(), error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, err
-	}
-	l := flock.New(path)
-	ok, err := l.TryLock()
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
-		return nil, ErrLocked
-	}
-	return func() { _ = l.Unlock() }, nil
 }

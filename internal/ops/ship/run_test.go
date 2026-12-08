@@ -24,8 +24,10 @@ func (r *rig) latest(t *testing.T) Record {
 }
 
 // test:ship-refusals (D-267): protected branches, unknown skips (only size,
-// deadcode and advisor may be skipped), a dirty tree, a stale local dev and a
-// held lock all end with exit 2 before anything is merged.
+// deadcode and advisor may be skipped) end with exit 2 before anything is
+// merged. A dirty tree, a stale local dev and a held lock are no longer
+// refusals (D-344): the work happens in a private worktree on origin, and a held
+// lock is waited for.
 func TestShipRefusals(t *testing.T) {
 	r := newRig(t)
 	r.taskBranch(t, "task/a", "a1.txt", "1\n")
@@ -38,59 +40,30 @@ func TestShipRefusals(t *testing.T) {
 	if code := r.run(t, "task/a"); code != 2 {
 		t.Errorf("skip redcheck: exit %d, want 2", code)
 	}
-	r.Skip = []string{"size", "deadcode", "advisor"}
-	if err := os.WriteFile(filepath.Join(r.work.Dir, "dirty.txt"), []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if code := r.run(t, "task/a"); code != 2 {
-		t.Errorf("dirty tree: exit %d, want 2", code)
-	}
-	if err := os.Remove(filepath.Join(r.work.Dir, "dirty.txt")); err != nil {
-		t.Fatal(err)
-	}
-
-	// local dev behind the remote
-	other := Git{Dir: filepath.Join(t.TempDir(), "other"), Env: identity()}
-	must(t, Git{Dir: filepath.Dir(other.Dir), Env: identity()}, "clone", "-b", "dev/v1", r.remote.Dir, other.Dir)
-	commit(t, other, "late.txt", "late\n")
-	must(t, other, "push", "origin", "dev/v1")
-	if code := r.run(t, "task/a"); code != 2 {
-		t.Errorf("behind remote: exit %d, want 2", code)
-	}
-	must(t, r.work, "merge", "--ff-only", "origin/dev/v1")
-
-	unlock, err := Lock(r.LockPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer unlock()
-	if code := r.run(t, "task/a"); code != 2 {
-		t.Errorf("lock held: exit %d, want 2", code)
-	}
 	if r.gates.fast != 0 {
 		t.Error("a refused ship must not reach the gates")
 	}
 }
 
-// test:ship-recover-before-clean-check (D-267): a crashed earlier ship left a
-// half merge and an unfinished record; the next run restores BASE first and then
-// proceeds, instead of refusing on the dirty tree.
+// test:ship-recover-before-clean-check (D-267, D-344): a crashed earlier ship
+// left an unfinished record and a private worktree; the next real run closes the
+// record, removes the worktree and proceeds. A record whose process is still
+// alive is not crashed, and dev is never reset.
 func TestShipRecoverBeforeCleanCheck(t *testing.T) {
 	r := newRig(t)
+	r.green(t)
+	r.NoDeploy = true
 	r.taskBranch(t, "task/ok", "ok.txt", "ok\n")
-	must(t, r.work, "checkout", "-b", "task/c", "dev/v1")
-	commit(t, r.work, "a.txt", "task\n")
-	must(t, r.work, "checkout", "dev/v1")
-	commit(t, r.work, "a.txt", "dev\n")
-	must(t, r.work, "push", "origin", "dev/v1")
 	base := must(t, r.work, "rev-parse", "HEAD")
-	if _, err := r.work.Run(context.Background(), "merge", "--no-ff", "--no-edit", "task/c"); err == nil {
-		t.Fatal("expected a conflicting merge")
-	}
-	if err := NewRecorder(r.logDir, r.clk).Save(Record{ID: "crashed", Base: base, Phase: "merge"}); err != nil {
+	left := filepath.Join(t.TempDir(), shipTreePrefix+"crashed")
+	must(t, r.work, "worktree", "add", "--detach", left, base)
+	rc := NewRecorder(r.logDir, r.clk)
+	if err := rc.Save(Record{ID: "crashed", PID: 1 << 22, Base: base, Phase: "merge"}); err != nil {
 		t.Fatal(err)
 	}
-	r.DryRun = true
+	if err := rc.Save(Record{ID: "alive", PID: os.Getpid(), Base: base, Phase: "gate"}); err != nil {
+		t.Fatal(err)
+	}
 	if code := r.run(t, "task/ok"); code != 0 {
 		t.Fatalf("exit %d, want 0 after recovery; output:\n%s", code, r.out)
 	}
@@ -101,10 +74,16 @@ func TestShipRecoverBeforeCleanCheck(t *testing.T) {
 	if err != nil || old.Ended.IsZero() {
 		t.Errorf("crashed record not closed: %+v %v", old, err)
 	}
+	if live, err := readRecord(filepath.Join(r.logDir, "alive.json")); err != nil || !live.Ended.IsZero() {
+		t.Errorf("a live ship's record was closed: %+v %v", live, err)
+	}
+	if _, err := os.Stat(left); err == nil {
+		t.Error("the crashed ship's private worktree was left")
+	}
 }
 
-// test:ship-conflict-exit (D-267): a real conflict exits 10, the record names
-// the files, and dev is back at BASE with a clean tree.
+// test:ship-conflict-exit (D-267, D-344): a real conflict exits 10, the record
+// names the files, and the main worktree is untouched.
 func TestShipConflictExit(t *testing.T) {
 	r := newRig(t)
 	r.taskBranch(t, "task/x", "a.txt", "from task\n")
@@ -148,11 +127,11 @@ func TestShipSpecAutomerge(t *testing.T) {
 	}
 	r.DryRun = true
 	r.spec.onRegenerated = func() {
-		_ = os.WriteFile(filepath.Join(r.work.Dir, specTests), []byte("tests: regenerated\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(r.spec.dir, specTests), []byte("tests: regenerated\n"), 0o644)
 	}
 	var seen string
 	r.gates.onFast = func() {
-		b, _ := os.ReadFile(filepath.Join(r.work.Dir, specDecisions))
+		b, _ := os.ReadFile(filepath.Join(r.gates.dir, specDecisions))
 		seen = string(b)
 	}
 	if code := r.run(t, "task/one", "task/two"); code != 0 {
