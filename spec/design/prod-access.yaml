@@ -5,7 +5,7 @@ phase: v2   # D-042：diagnoser、read_tools、actions、incident_flow 仍是 v2
 # ===== v1：读写代理 foreman prod（D-335）。本节是 v1 实现范围；下面的 roles、diagnoser_*、read_tools、actions、incident_flow 仍是 v2 =====
 broker:
   phase: v1
-  note: "plan_test 是阶段 B 要写的测试名（test:<名> 对应 Test<驼峰>）；写成代码时才进 decisions 的 enforced_by（F11 要求已有代码）"
+  note: "plan_test 是阶段 B 要写的测试名（test:<名> 对应 Test<驼峰>）；阶段 B 已写成代码，这些名字已列入 D-335 的 enforced_by"
   scope: "功能优先、限制从简。第二步（不在本节）：只读角色视图、限速、禁止窗口直读日志与库文件、自动体检与自动诊断。窗口会话由 owner 本机启动器启动，其沙箱不在 foreman 范围。"
   entry:
     - { id: PR-5, item: "命令 foreman prod <项目> list | log <服务> [--since D] [--grep RE] [--tail N] | sql <库> \"<语句>\" | http <名字> | audit [--since D]；命令是 internal/api/client 对 foremand 本地 API 的调用，foremand 执行并持有凭据；foremand 不可用时命令以非零退出并说明原因，没有直连回退", plan_test: "prod-cli-roundtrip-via-foremand；prod-cli-fails-when-foremand-down" }
@@ -17,7 +17,7 @@ broker:
       plan_test: "prod-log-service-allowlist；prod-log-since-grep-tail；prod-log-lines-cap"
     - id: PR-8
       tool: sql
-      rule: "按 [[database]].access 执行。ro：postgres 在 BEGIN READ ONLY 事务内执行并设 statement_timeout = prod.sql_timeout，sqlite 以 mode=ro 打开并执行 PRAGMA query_only=ON，只接受单条 SELECT 或 WITH 语句，多语句、ATTACH、DETACH、PRAGMA 在执行前拒绝，扩展加载保持驱动默认关闭（D-336；modernc 驱动无 authorizer）；rw 的 sqlite 不按语句类型限制，残余风险是可 ATTACH foremand 可读的其他 SQLite 文件，因 rw 只在 owner 在场时使用而接受；rw：不加只读约束，只有 caller 为 window:* 时允许，流水线会话（run:*）对 rw 库按 ro 执行；返回行数不超过 prod.lines_max，超出标 truncated；mysql 暂不支持，list 中标 unsupported"
+      rule: "按 [[database]].access 执行。ro：postgres 在 BEGIN READ ONLY 事务内执行并设 statement_timeout = prod.sql_timeout，且同样只接受单条 SELECT 或 WITH 语句（D-336 ⑤；rw 的 postgres 不按语句类型限制），sqlite 以 mode=ro 打开并执行 PRAGMA query_only=ON，只接受单条 SELECT 或 WITH 语句，多语句、ATTACH、DETACH、PRAGMA 在执行前拒绝，扩展加载保持驱动默认关闭（D-336；modernc 驱动无 authorizer）；rw 的 sqlite 不按语句类型限制，残余风险是可 ATTACH foremand 可读的其他 SQLite 文件，因 rw 只在 owner 在场时使用而接受；rw：不加只读约束，只有 caller 为 window:* 时允许，流水线会话（run:*）对 rw 库按 ro 执行；返回行数不超过 prod.lines_max，超出标 truncated；mysql 暂不支持，list 中标 unsupported"
       plan_test: "prod-sql-ro-postgres-readonly-tx；prod-sqlite-ro-rejects-non-select；prod-sqlite-ro-attach-fails；prod-sqlite-load-extension-fails；prod-sqlite-rw-allows-write；prod-sql-rw-window-only；prod-sql-rows-cap"
     - id: PR-9
       tool: http

@@ -102,7 +102,10 @@ type Config struct {
 	// SecretsDir is runtime.toml secrets_dir (D-026); Workers is
 	// parallel.workers (CF-04). Both are owner keys.
 	SecretsDir string
-	Workers    int
+	// ProdSecretDirs are the directories sessions may neither read nor write
+	// (D-335 PR-11): secrets_dir and the dsn_from.dir of every project.
+	ProdSecretDirs []string
+	Workers        int
 	// LiveNoDeploy is live.no_deploy_paths per project (D-331); a missing entry means the defaults.
 	LiveNoDeploy map[string][]string
 	// Notify is notify.toml (CF-08, D-098 ⑤): the owner's chat and the quiet

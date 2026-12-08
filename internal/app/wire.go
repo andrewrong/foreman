@@ -393,7 +393,9 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 	for _, o := range cfg.peers {
 		deny = append(deny, filepath.Join(cfg.Home, "projects", o, "repo.git"), filepath.Join(cfg.Home, "projects", o, "integrate"))
 	}
+	deny = append(deny, cfg.ProdSecretDirs...)
 	return policy.Inputs{
+		DenyRead:   cfg.ProdSecretDirs,
 		MirrorRepo: mirrorDir, ReadPaths: cfg.ReadPaths, DenyRoots: cfg.DenyRoots, OwnerHome: cfg.OwnerHome,
 		SessionGit:      policy.SessionGit{Name: cfg.SessionGit.Name, Email: cfg.SessionGit.Email, DefaultBranch: defaultBranch},
 		DenyWrite:       deny,

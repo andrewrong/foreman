@@ -99,7 +99,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 		SrtPath: rt.Sandbox.SrtPath, SrtSysvPath: rt.Sandbox.SrtSysvPath, NodeDir: rt.Sandbox.NodeDir,
 		ReadPaths: rt.Sandbox.ReadPaths, DenyRoots: rt.Sandbox.DenyRoots, OwnerHome: ownerHome,
 		SessionGit:     wsgit.Identity{Name: rt.SessionGit.Name, Email: rt.SessionGit.Email},
-		ReviewMaxTurns: eff.Roles["reviewer"].MaxTurns, Run: rt.Run, Deadlines: rt.Deadlines, Pipeline: &rt.Pipeline, SecretsDir: rt.SecretsDir, Workers: rt.Parallel.Workers, Notify: eff.Notify, LiveNoDeploy: liveNoDeploy(eff),
+		ReviewMaxTurns: eff.Roles["reviewer"].MaxTurns, Run: rt.Run, Deadlines: rt.Deadlines, Pipeline: &rt.Pipeline, SecretsDir: rt.SecretsDir, ProdSecretDirs: schema.ProdSecretDirs(eff.Projects, rt.SecretsDir), Workers: rt.Parallel.Workers, Notify: eff.Notify, LiveNoDeploy: liveNoDeploy(eff),
 		Path: wsgit.SystemPath(), Ledger: ledger.New(),
 		Toolchain: launch.Mise{EmptyConfig: filepath.Join(home, "githome", "mise", "config.toml")},
 	}, nil
@@ -224,7 +224,11 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	}
 	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Alive: stages.ProcAlive, Startup: app.StartupLines, Health: app.HealthLines, Issues: app.IssueLines, Resources: app.ResourceStatus,
 		Breaker: app.breaker.Reason, Resume: app.Resume, Cancel: app.Cancel, Answer: app.Answer, Asks: app.Asks, ResumeAll: app.ResumeAll, Onboard: app.OnboardCommand, L0Try: app.L0Try, OnboardLines: app.OnboardLines,
-		ReqAdd: app.AddRequirement, ReqAfter: app.ReqAfter, ReqPriority: app.ReqPriority, Tracking: app.TrackingProjects, Keeper: app.keeperHooks(notify, home), Lifecycle: app.LifecycleHooks(cfg.Clock), Config: rl.StatusLines}
+		ReqAdd: app.AddRequirement, ReqAfter: app.ReqAfter, ReqPriority: app.ReqPriority, Tracking: app.TrackingProjects, Keeper: app.keeperHooks(notify, home), Lifecycle: app.LifecycleHooks(cfg.Clock), Config: rl.StatusLines,
+		Prod: app.ProdHooks(cfg, func(name string) (*schema.Project, bool) {
+			p, ok := rl.Current().Projects[name]
+			return &p, ok
+		})}
 	// The first signal ends the loop; stop() then restores the default
 	// action, so a second one kills the process at once.
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)

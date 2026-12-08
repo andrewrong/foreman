@@ -1,6 +1,10 @@
 package schema
 
 import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -72,5 +76,33 @@ url = "http://localhost:`+"9100"+`/metrics"
 	}
 	if len(p.Prod.HTTPAllow) != 1 || p.Prod.HTTPAllow[0].Name != "metrics" {
 		t.Errorf("http_allow = %+v", p.Prod.HTTPAllow)
+	}
+}
+
+// TestProdSecretDirsLists is the input half of test:prod-session-denies-secret-dirs
+// (PR-11): the directories a session must neither read nor write are secrets_dir
+// and every project's dsn_from.dir, once each, existing ones only (the sandbox
+// refuses a missing path).
+func TestProdSecretDirsLists(t *testing.T) {
+	root := t.TempDir()
+	mk := func(name string) string {
+		d := filepath.Join(root, name)
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	secrets, svcA, svcB := mk("secrets"), mk("svc-a"), mk("svc-b")
+	pg := func(dir string) Database { return Database{Name: "pg", Kind: "postgres", DSNFrom: &DSNFrom{Dir: dir}} }
+	projects := map[string]Project{
+		"one":   {Databases: []Database{pg(svcA), pg(svcA), {Name: "lite", Kind: "sqlite", Path: "/x.db"}}},
+		"two":   {Databases: []Database{pg(svcB), pg(filepath.Join(root, "gone"))}},
+		"track": {TrackingOnly: true, Databases: []Database{pg(svcA)}},
+	}
+	got := ProdSecretDirs(projects, secrets)
+	want := []string{secrets, svcA, svcB}
+	sort.Strings(want)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ProdSecretDirs = %v, want %v", got, want)
 	}
 }
