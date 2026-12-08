@@ -1,0 +1,14 @@
+# Reduce default ripgrep/Grep noise (direct Read and explicit-path Grep still work)
+# Generated code and lockfiles
+*_gen.go
+go.sum
+
+# Test fixtures and snapshots
+**/testdata/**
+*.golden
+
+# Local state and historical review archives
+.local/
+.claude/
+docs/reviews/
+docs/archive/

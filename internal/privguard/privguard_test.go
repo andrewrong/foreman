@@ -195,7 +195,7 @@ func TestPrivguardBinaryRejected(t *testing.T) {
 			}
 		}
 	}
-	for _, ok := range []string{"main.go", "docs/a.md", "Makefile", ".gitignore", "spec/x.yaml", "go.sum"} {
+	for _, ok := range []string{"main.go", "docs/a.md", "Makefile", ".gitignore", ".rgignore", "spec/x.yaml", "go.sum"} {
 		if fs := Scan(ok, []byte("plain text\n")); len(fs) != 0 {
 			t.Errorf("%s: unexpected findings %v", ok, fs)
 		}
