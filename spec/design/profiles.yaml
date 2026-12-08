@@ -81,5 +81,6 @@ profiles:
       - [cargo, test, --workspace, --locked]
     full: 同 l0                            # cargo 没有按文件选择
     full_on: ["**/Cargo.toml", Cargo.lock, rust-toolchain, rust-toolchain.toml, ".cargo/config.toml", rustfmt.toml, clippy.toml, "**/build.rs"]
+    tool_env: [RUSTUP_HOME]               # D-347：从 mise env 带给命令，目录沙箱只读；CARGO_HOME 仍是下面的缓存
     caches: { CARGO_HOME: "cache/<项目>/cargo", CARGO_TARGET_DIR: "cache/<项目>/cargo-target" }
     warm: [[cargo, fetch, --locked], [cargo, test, --workspace, --no-run, --locked]]

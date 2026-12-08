@@ -25,6 +25,7 @@ import (
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/secrets"
+	"github.com/andrewrong/foreman/internal/spec/model"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
@@ -101,7 +102,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 		SessionGit:     wsgit.Identity{Name: rt.SessionGit.Name, Email: rt.SessionGit.Email},
 		ReviewMaxTurns: eff.Roles["reviewer"].MaxTurns, Run: rt.Run, Deadlines: rt.Deadlines, Pipeline: &rt.Pipeline, SecretsDir: rt.SecretsDir, ProdSecretDirs: schema.ProdSecretDirs(eff.Projects, rt.SecretsDir), Workers: rt.Parallel.Workers, Notify: eff.Notify, LiveNoDeploy: liveNoDeploy(eff),
 		Path: wsgit.SystemPath(), Ledger: ledger.New(),
-		Toolchain: launch.Mise{EmptyConfig: filepath.Join(home, "githome", "mise", "config.toml")},
+		Toolchain: launch.Mise{EmptyConfig: filepath.Join(home, "githome", "mise", "config.toml"), ToolEnv: model.ToolEnv(profiles)},
 	}, nil
 }
 

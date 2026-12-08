@@ -152,3 +152,13 @@ func TestProjectProfileTableAcceptsRust(t *testing.T) {
 		t.Errorf("rust override %+v", ov)
 	}
 }
+
+// D-346: the rust profile names rustup's home as a toolchain variable; CARGO_HOME
+// is not one (it is the profile's cache).
+func TestRustToolEnvDeclared(t *testing.T) {
+	t.Parallel()
+	ps := realProfiles(t)
+	if got := model.ToolEnv(ps); !slices.Equal(got, []string{"RUSTUP_HOME"}) {
+		t.Errorf("tool env %v", got)
+	}
+}

@@ -127,8 +127,11 @@ type Inputs struct {
 	// (npm_config_cache, UV_CACHE_DIR ...) to the name of its directory in the
 	// project cache master; the run gets a clone at RunTmp/<name> (D-135).
 	LangCaches map[string]string
-	Model      *ModelToken
-	TestCreds  []TestCred
+	// ToolEnv are toolchain variables for the command environment (RUSTUP_HOME);
+	// see WithToolchainEnv.
+	ToolEnv   map[string]string
+	Model     *ModelToken
+	TestCreds []TestCred
 }
 
 // Policy is a validated policy.

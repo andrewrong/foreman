@@ -66,7 +66,7 @@ func (a *Project) warm(ctx context.Context, cfg Config, sha string) recover.Chec
 		if len(tc.Path) > 0 {
 			path = strings.Join(tc.Path, ":") + ":" + path
 		}
-		in = in.WithToolchain(tc.Path, tc.Read)
+		in = in.WithToolchain(tc.Path, tc.Read).WithToolchainEnv(tc.Env)
 	}
 	res, err := launch.WarmCache(ctx, launch.Warm{Master: a.CacheDir, Src: src, Commit: sha, Path: path, Environ: cfg.Environ, Langs: stagecheck.LangWarms(cfg.Profiles, src),
 		Sandbox: &launch.LangSandbox{Launcher: a.checkEnv.Launcher, Inputs: in}})

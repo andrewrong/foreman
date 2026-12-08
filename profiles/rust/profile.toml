@@ -4,6 +4,7 @@ markers = ["Cargo.toml"]
 fold_nested = true # a crate below a root is a workspace member, not a root of its own
 exts = [".rs"]
 tools = ["rust"] # mise's rust tool: cargo, rustfmt and clippy come with it, no absolute paths
+tool_env = ["RUSTUP_HOME"] # where rustup finds the installed toolchain; CARGO_HOME stays the cache below
 # cargo has no per-file selection: a changed .rs file runs the root's workspace
 # commands, and the full commands are the same ones.
 l0 = [

@@ -100,6 +100,11 @@ func (p Policy) Env() []string {
 	for v, name := range in.LangCaches {
 		m[v] = p.LangCache(name)
 	}
+	for k, v := range in.ToolEnv {
+		if _, set := m[k]; !set && envNameRE.MatchString(k) && !reserved()[k] && v != "" {
+			m[k] = v
+		}
+	}
 	if in.GoFlags != "" {
 		m["GOFLAGS"] = in.GoFlags
 	}

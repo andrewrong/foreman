@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/workspace/integrate"
 )
 
 // badToolchain fails for a directory whose mise.toml declares "bad".
@@ -105,4 +107,46 @@ func TestCheckToolchainErrorOwnChange(t *testing.T) {
 			t.Fatalf("event %+v err %v, want the error kept", ev, err)
 		}
 	})
+}
+
+// rustToolchain stands in for mise resolving a rust project.
+type rustToolchain struct{ rustup string }
+
+func (r rustToolchain) Toolchain(context.Context, string) (launch.Toolchain, error) {
+	return launch.Toolchain{Read: []string{r.rustup}, Env: map[string]string{"RUSTUP_HOME": r.rustup}}, nil
+}
+
+// D-346: the L0 sandbox of a rust project can read the toolchain's rustup home,
+// the command gets RUSTUP_HOME, and CARGO_HOME is the Run's cache.
+func TestCheckSandboxCarriesToolchainEnv(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	rustup := filepath.Join(w.root, "rustup")
+	if err := os.MkdirAll(rustup, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	rustup, _ = filepath.EvalSymlinks(rustup) // mise reports real paths (D-085)
+	w.env.Toolchain = rustToolchain{rustup: rustup}
+	w.env.Policy.LangCaches = map[string]string{"CARGO_HOME": "cargo"}
+	w.commit(map[string]string{"sum.go": sumGo("a + b"), "mise.toml": "[tools]\nrust = \"stable\"\n"})
+	head, _ := w.git.Line(context.Background(), w.sess.Dir, "rev-parse", "HEAD")
+	r := w.req()
+	if _, err := w.env.Integ.FetchFromSession(context.Background(), r.SessionRepo, r.SessionBranch, integrate.StepRefPrefix+"steps/"+r.StepID); err != nil {
+		t.Fatal(err)
+	}
+	pol, cleanup, err := sandboxFor(context.Background(), w.env, r.RunID, r.RunDir, "l0", head, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	env := strings.Join(pol.Env(), "\n")
+	if !strings.Contains(env, "RUSTUP_HOME="+rustup+"\n") && !strings.HasSuffix(env, "RUSTUP_HOME="+rustup) {
+		t.Errorf("RUSTUP_HOME missing from the command env:\n%s", env)
+	}
+	if !strings.Contains(env, "CARGO_HOME="+pol.LangCache("cargo")) {
+		t.Errorf("CARGO_HOME is not the Run cache:\n%s", env)
+	}
+	if !slices.Contains(pol.AllowReadPaths(), rustup) {
+		t.Errorf("rustup home not readable: %v", pol.AllowReadPaths())
+	}
 }

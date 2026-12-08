@@ -2233,3 +2233,9 @@ decisions:
     enforced_by: "test:rust-roots-fold-workspace-members；test:rust-l0-commands；test:rust-full-on-manifest-changes；test:rust-tool-gate-names-mise-tool；test:rust-caches-and-warm；test:project-profile-table-accepts-rust；test:rust-cache-inputs"
     status: active
     # end D-346
+  - id: D-347
+    date: 2026-12-08
+    statement: "（任务 368 跟进；事因：D-346 ⑥ 记下的风险——mise 的 rust 工具链装在 RUSTUP_HOME 下，沙箱只从 mise env 取 PATH，cargo/rustc 经 rustup 代理运行时找不到工具链）D-347 补充 D-346 ⑥ 与 D-085（均只在文本里引用，F8），通用机制，不为 rust 写特例。① profile 新键 tool_env（字符串列表，默认空）：列出要从 `mise env --json` 带给命令的环境变量名；rust 为 [RUSTUP_HOME]。CARGO_HOME 不在其中：它是 D-346 ④ 的缓存，写入只落在声明的缓存目录，不落进工具链目录。② 守护进程把所有已加载 profile 的 tool_env 并集交给 launch.Mise；Mise 只取这些名字（跳过 PATH、空值、含 NUL 的值），取到的绝对路径解析符号链接后放进 Toolchain.Env，其目录加入 Toolchain.Read（沙箱只读，D-085 的 real path 规则）。③ policy.Inputs.WithToolchainEnv 把它们交给沙箱策略，Policy.Env() 在命令环境里输出：已设的名字（含语言缓存变量如 CARGO_HOME）、保留名（PATH、HOME 等）与非法名不被覆盖。warm、check、会话三处使用点一致。④ 未覆盖：没有真实运行 mise 的 rust 插件，`mise env --json` 是否确实给出 RUSTUP_HOME 按插件文档假定；RUSTUP_HOME 在沙箱里只读，rustup 无法自动安装缺失工具链或写 settings，需工具链已由 mise 装好；clippy 与 rustfmt 组件是否随工具链安装仍待 typeless-rs 真实接入核对。"
+    enforced_by: "test:mise-forwards-declared-tool-env；test:toolchain-env-reaches-command-env；test:rust-tool-env-declared；test:check-sandbox-carries-toolchain-env；test:config-from-files-maps-every-owner-key"
+    status: active
+    # end D-347

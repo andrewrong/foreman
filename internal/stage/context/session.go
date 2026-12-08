@@ -178,7 +178,7 @@ func (e Env) Prepare(ctx context.Context, r Request) (Prepared, error) {
 		if err != nil {
 			return Prepared{}, err
 		}
-		in = in.WithToolchain(tc.Path, tc.Read)
+		in = in.WithToolchain(tc.Path, tc.Read).WithToolchainEnv(tc.Env)
 	}
 	if inv.ModelHost != "" {
 		in.ModelHost = inv.ModelHost

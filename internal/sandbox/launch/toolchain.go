@@ -22,6 +22,9 @@ type Toolchain struct {
 	// Read are the directories to allow reading: the tools' install
 	// directories (a go binary reads its GOROOT, the parent of its bin).
 	Read []string
+	// Env are the variables a profile named in tool_env (D-346) that mise
+	// printed, e.g. RUSTUP_HOME; their directories are in Read.
+	Env map[string]string
 }
 
 // ToolchainSource resolves the tools a session repo declares (D-085). It runs
@@ -46,6 +49,9 @@ type Mise struct {
 	// Environ supplies mise's own environment (HOME, XDG_*, MISE_*); nil
 	// means the process environment. PATH is never taken from it.
 	Environ func() []string
+	// ToolEnv names the variables of `mise env --json` besides PATH that are
+	// forwarded with the toolchain (profile tool_env, D-346).
+	ToolEnv []string
 }
 
 // MiseProjectFiles are the project files the resolution reads (D-183 judges
@@ -110,7 +116,36 @@ func (m Mise) Toolchain(ctx context.Context, dir string) (Toolchain, error) {
 		return Toolchain{}, err
 	}
 	// PATH dirs are listed too: one outside every install dir must still be readable.
-	return Toolchain{Path: pathDirs, Read: append(installs, pathDirs...)}, nil
+	tc := Toolchain{Path: pathDirs, Read: append(installs, pathDirs...)}
+	tc.Env, tc.Read = m.toolEnv(out, tc.Read)
+	return tc, nil
+}
+
+// toolEnv picks the declared variables out of `mise env --json`; a value that
+// is an existing directory is resolved and added to read.
+func (m Mise) toolEnv(raw []byte, read []string) (map[string]string, []string) {
+	var env map[string]string
+	if len(m.ToolEnv) == 0 || json.Unmarshal(raw, &env) != nil {
+		return nil, read
+	}
+	out := map[string]string{}
+	for _, name := range m.ToolEnv {
+		v := env[name]
+		if v == "" || name == "PATH" || strings.ContainsRune(v, 0) {
+			continue
+		}
+		if filepath.IsAbs(v) {
+			if real, err := filepath.EvalSymlinks(v); err == nil {
+				v = real
+				read = append(read, real)
+			}
+		}
+		out[name] = v
+	}
+	if len(out) == 0 {
+		return nil, read
+	}
+	return out, read
 }
 
 func (m Mise) binary() (string, error) {
