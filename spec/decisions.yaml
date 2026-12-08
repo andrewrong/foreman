@@ -2193,3 +2193,10 @@ decisions:
     enforced_by: "test:prod-cli-roundtrip-via-foremand；test:prod-cli-fails-when-foremand-down；test:prod-list-names-only；test:prod-log-service-allowlist；test:prod-log-since-grep-tail；test:prod-log-lines-cap；test:prod-sql-ro-postgres-readonly-tx；test:prod-sql-rw-window-only；test:prod-sql-rows-cap；test:prod-http-get-health-only；test:prod-http-no-cross-host-redirect；test:prod-dsn-from-service-secret；test:prod-session-denies-secret-dirs；test:prod-redacts-secrets-only；test:prod-secret-leak-notice；test:prod-caller-identity；test:prod-audit-row-per-call；test:prod-audit-cli；test:prod-config-validates；test:prod-log-since-log-formats；test:prod-log-since-no-parseable-timestamp"
     status: active
     # end D-340
+
+  - id: D-341
+    date: 2026-12-08
+    statement: "（任务 362；事因：foreman 启动的会话里 foreman prod 是 command not found，会话 PATH 只含系统目录；提示词也从未提到 foreman prod，模型不知道它存在）D-341 补充 D-337，只改会话 PATH 与角色提示词，不改 socket、沙箱策略与调用方识别。F8：D-337 已被 D-339 amends，本条只在文本里引用，不写 amends。① 会话进程的 PATH 以 foreman 可执行文件（启动会话用的同一个 Exe，缺省为 launch.SelfExe）所在目录开头，后接原配置的 PATH（再由工具链前置）；只作用于会话（stages.Session），git、L0 与 check 仍用不含该目录的 PATH。② prompts/coder.md 与 prompts/reviewer.md 各加几行英文：需要线上证据（日志、库里的行、本地服务接口）时用 foreman prod <项目> list，再 log/sql/http；只读、输出有上限；FOREMAN_PROD_UNAVAILABLE 已设则不要重试；不要把密钥抄进文件、提交或 result.json。提示词字节数仍受 F9 上限约束。③ 未覆盖：真实模型是否会照提示词使用 foreman prod；真实 srt 里 exe 目录的可读性沿用 D-338 的真实 foreman 二进制测试。"
+    enforced_by: "test:prod-session-path-has-foreman；test:prod-prompts-name-foreman-prod"
+    status: active
+    # end D-341

@@ -257,12 +257,34 @@ func (s Session) env(job sched.SessionJob) (ctxmd.Env, error) {
 	}
 	env := ctxmd.Env{Launcher: s.Launcher, Adapter: ad, Policy: s.Policy, Toolchain: s.Toolchain,
 		Timeout: s.SessionTimeout, MaxTurns: s.MaxTurns}
+	env.Policy.Path = s.sessionPath()
 	if s.BaseToolchain != nil && job.Role == sched.RoleCoder {
 		env.BaseToolchain = func(ctx context.Context, r ctxmd.Request) (launch.Toolchain, error) {
 			return s.BaseToolchain(ctx, filepath.Join(r.RunDir, "toolchain-base"))
 		}
 	}
 	return env, nil
+}
+
+// sessionPath is the PATH of a session: the directory of the foreman
+// executable first, so `foreman prod` resolves (D-341), then the configured
+// one. Only the session gets it; git and the checks keep Policy.Path.
+func (s Session) sessionPath() string {
+	exe := s.Exe
+	if exe == "" {
+		var err error
+		if exe, err = launch.SelfExe(); err != nil {
+			return s.Policy.Path
+		}
+	}
+	dir := filepath.Dir(exe)
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return s.Policy.Path // the sandbox policy refuses a PATH entry that does not exist (D-087)
+	}
+	if s.Policy.Path == "" {
+		return dir
+	}
+	return dir + ":" + s.Policy.Path
 }
 
 func (s Session) request(job sched.SessionJob) ctxmd.Request {
