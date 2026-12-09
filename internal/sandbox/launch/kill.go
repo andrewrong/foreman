@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -15,26 +16,20 @@ import (
 // Run's short TMPDIR (D-102), which
 // catches children that escaped the group with their own setsid. It returns
 // the pids it signalled; finding none means the Run is already gone.
-func KillRun(runDir string) ([]int, error) {
+func KillRun(runDir string) ([]int, error) { return killRun(syscall.Kill, runDir) }
+
+func killRun(kill func(int, syscall.Signal) error, runDir string) ([]int, error) {
 	var killed []int
 	if pf, ok, err := ReadPidFile(runDir); err != nil {
 		return nil, err
-	} else if ok && pf.Alive() {
-		if syscall.Kill(-pf.Pid, syscall.SIGKILL) == nil {
-			killed = append(killed, pf.Pid)
-		}
+	} else if ok && usableDir(runDir) && pf.Alive() { // never the working directory's
+		killed = signalAll(kill, []int{pf.Pid}, syscall.SIGKILL)
 	}
 	left, err := ScanTmpdir(runDir)
 	if err != nil {
 		return killed, err
 	}
-	for _, pid := range left {
-		_ = syscall.Kill(-pid, syscall.SIGKILL) // its own group, if it leads one
-		if syscall.Kill(pid, syscall.SIGKILL) == nil {
-			killed = append(killed, pid)
-		}
-	}
-	return killed, nil
+	return append(killed, signalAll(kill, left, syscall.SIGKILL)...), nil
 }
 
 // ScanTmpdir lists the processes of this user whose environment sets TMPDIR to
@@ -48,7 +43,7 @@ func KillRun(runDir string) ([]int, error) {
 // line argument spelled TMPDIR=<run dir> would be a false positive.
 func ScanTmpdir(runDir string) ([]int, error) {
 	m := tmpMatcher{runDir: runDir}
-	if short, err := ShortTmpPath(filepath.Base(runDir), runDir); err == nil {
+	if short, err := ShortTmpPath(filepath.Base(runDir), runDir); err == nil && usableDir(runDir) {
 		m.short = short
 	}
 	return scanTmp(m)
@@ -67,11 +62,8 @@ func scanTmp(m tmpMatcher) ([]int, error) {
 			if err != nil {
 				continue
 			}
-			for _, kv := range strings.Split(string(env), "\x00") {
-				if m.match(kv) {
-					pids = append(pids, pid)
-					break
-				}
+			if slices.ContainsFunc(strings.Split(string(env), "\x00"), m.match) {
+				pids = append(pids, pid)
 			}
 		}
 		return pids, nil
@@ -88,11 +80,8 @@ func scanTmp(m tmpMatcher) ([]int, error) {
 		if !ok || perr != nil || pid == self {
 			continue
 		}
-		for _, word := range strings.Fields(rest) {
-			if m.match(word) {
-				pids = append(pids, pid)
-				break
-			}
+		if slices.ContainsFunc(strings.Fields(rest), m.match) {
+			pids = append(pids, pid)
 		}
 	}
 	return pids, nil
@@ -104,10 +93,11 @@ type tmpMatcher struct{ runDir, short string }
 
 func (m tmpMatcher) match(kv string) bool {
 	v, ok := strings.CutPrefix(kv, "TMPDIR=")
-	if !ok {
-		return false
-	}
-	return inside(v, m.runDir) || (m.short != "" && inside(v, m.short))
+	return ok && (inside(v, m.runDir) || inside(v, m.short))
 }
 
-func inside(v, dir string) bool { return v == dir || strings.HasPrefix(v, dir+"/") }
+func inside(v, dir string) bool { return usableDir(dir) && (v == dir || strings.HasPrefix(v, dir+"/")) }
+
+// usableDir reports whether dir can name a Run's processes: an empty, relative
+// or root path would name everybody's (D-356).
+func usableDir(dir string) bool { return filepath.IsAbs(dir) && filepath.Clean(dir) != "/" }

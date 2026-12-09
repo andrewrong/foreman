@@ -929,6 +929,7 @@ tests:
 - {"name":"test:telegram-permanent-failure-is-logged-once","covers":["D-199"]}
 - {"name":"test:telegram-resumes-after-delivered-parts","covers":["D-199"]}
 - {"name":"test:telegram-sends-are-paced","covers":["D-199"]}
+- {"name":"test:test-binary-signals-only-younger-processes","covers":["D-356"]}
 - {"name":"test:testtrace-honours-retires-and-baseline","covers":["D-303"]}
 - {"name":"test:tick-error-notified-once","covers":["D-151"]}
 - {"name":"test:toolchain-env-reaches-command-env","covers":["D-347"]}
@@ -941,6 +942,8 @@ tests:
 - {"name":"test:turns-retry-and-sandbox-are-meta","covers":["D-166"]}
 - {"name":"test:typescript-profile-runs-bun","covers":["D-349"]}
 - {"name":"test:unix-sockets-follow-local-bind","covers":["D-106"]}
+- {"name":"test:unusable-run-dir-matches-nothing","covers":["D-356"]}
+- {"name":"test:unusable-run-dir-signals-nothing","covers":["D-356"]}
 - {"name":"test:usage-limit-backs-off-and-turns-scarce","covers":["D-210"]}
 - {"name":"test:usage-limit-pauses-once","covers":["D-173"]}
 - {"name":"test:usage-limit-reset-time","covers":["D-173"]}

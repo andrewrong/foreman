@@ -8,8 +8,6 @@ import (
 	"testing"
 
 	"golang.org/x/sys/unix"
-
-	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
 // test:shm-orphan-sweep-removes-only-dead-pg-segments (D-355 1): a segment with
@@ -24,7 +22,7 @@ func TestShmOrphanSweepRemovesOnlyDeadPgSegments(t *testing.T) {
 		{ID: 5, Size: 4096},                              // another program's segment
 		{ID: 6, Size: 56},                                // second orphan
 	}}}
-	Launcher{PassThrough: true, Shm: f}.BeginCleanup(policy.Policy{})
+	Launcher{PassThrough: true, Shm: f}.BeginCleanup(newPolicy(t))
 	if want := []int{1, 6}; !slices.Equal(f.removed, want) {
 		t.Errorf("removed %v before the command, want exactly %v", f.removed, want)
 	}
@@ -58,7 +56,7 @@ func TestRealShmOrphanSweepBySize(t *testing.T) {
 	if _, err := RealShm().List(); err != nil {
 		t.Skipf("cannot list SysV segments here: %v", err)
 	}
-	Launcher{PassThrough: true, Shm: ownSegments{RealShm()}}.BeginCleanup(policy.Policy{})
+	Launcher{PassThrough: true, Shm: ownSegments{RealShm()}}.BeginCleanup(newPolicy(t))
 	if _, err := unix.SysvShmCtl(orphan, unix.IPC_STAT, &unix.SysvShmDesc{}); err == nil {
 		t.Error("the 56-byte orphan still exists after the sweep")
 	}

@@ -1,10 +1,12 @@
 package launch
 
 import (
-	"errors"
 	"fmt"
+	"os"
+	"slices"
 	"strings"
 	"syscall"
+	"testing"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
@@ -21,6 +23,10 @@ const strayPoll = 100 * time.Millisecond
 // keeps the run's TMPDIR; SIGTERM lets it free its shared memory. It returns
 // how many processes it found.
 func ReapStrays(clk clock.Clock, grace time.Duration, dirs ...string) (int, error) {
+	return reapStrays(syscall.Kill, clk, grace, dirs...)
+}
+
+func reapStrays(kill func(int, syscall.Signal) error, clk clock.Clock, grace time.Duration, dirs ...string) (int, error) {
 	var found []int
 	for _, d := range dirs {
 		pids, err := scanTmp(tmpMatcher{runDir: d})
@@ -32,13 +38,13 @@ func ReapStrays(clk clock.Clock, grace time.Duration, dirs ...string) (int, erro
 	if len(found) == 0 {
 		return 0, nil
 	}
-	signalAll(found, syscall.SIGTERM)
+	signalAll(kill, found, syscall.SIGTERM)
 	deadline := clk.NewTimer(grace)
 	defer deadline.Stop()
 	for len(alive(found)) > 0 {
 		select {
 		case <-deadline.C():
-			signalAll(alive(found), syscall.SIGKILL)
+			signalAll(kill, alive(found), syscall.SIGKILL)
 			return len(found), nil
 		case <-clk.After(strayPoll):
 		}
@@ -46,21 +52,34 @@ func ReapStrays(clk clock.Clock, grace time.Duration, dirs ...string) (int, erro
 	return len(found), nil
 }
 
-func signalAll(pids []int, sig syscall.Signal) {
+// signalAll signals each pid and its own group and returns the pids reached.
+// Pid 1 is never a target (-1 means everything), and a test binary only signals
+// processes that started after it (D-356).
+func signalAll(kill func(int, syscall.Signal) error, pids []int, sig syscall.Signal) (reached []int) {
 	for _, pid := range pids {
-		_ = syscall.Kill(-pid, sig) // its own group, if it leads one
-		_ = syscall.Kill(pid, sig)
+		if pid <= 1 || testing.Testing() && !youngerThanSelf(pid) {
+			continue
+		}
+		group := kill(-pid, sig) // its own group, if it leads one
+		if self := kill(pid, sig); self == nil || group == nil {
+			reached = append(reached, pid)
+		}
 	}
+	return reached
+}
+
+func youngerThanSelf(pid int) bool {
+	born := func(p int) time.Time {
+		s, _, _ := ProcInfo(p)
+		t, _ := time.Parse("Mon Jan 2 15:04:05 2006", s) // ps lstart
+		return t
+	}
+	self := born(os.Getpid())
+	return !self.IsZero() && !born(pid).Before(self)
 }
 
 func alive(pids []int) []int {
-	var out []int
-	for _, pid := range pids {
-		if err := syscall.Kill(pid, 0); err == nil || errors.Is(err, syscall.EPERM) {
-			out = append(out, pid)
-		}
-	}
-	return out
+	return slices.DeleteFunc(slices.Clone(pids), func(pid int) bool { return !pidAlive(pid) })
 }
 
 // Cleanup is the end-of-command sweep of one L0 command (D-325).
