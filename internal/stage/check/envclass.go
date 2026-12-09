@@ -14,14 +14,25 @@ const EnvDetailPrefix = "environment: "
 // machine caused rather than the code under test (D-105 ①); kept small on
 // purpose, matched case-insensitively over the whole log.
 func envSignatures() []string {
-	return append([]string{
+	return append(sandboxSignatures(), dependencySignatures()...)
+}
+
+// sandboxSignatures are what the sandbox or the machine refuses to one process:
+// judged per failing test when the tests are named (D-354).
+func sandboxSignatures() []string {
+	return []string{
 		// The kernel sandbox refused a file or network operation (EPERM).
 		"operation not permitted",
 		// A unix socket path over the 104-byte (macOS) limit: TMPDIR too long (D-102).
 		"socket path too long",
 		// The sandbox proxy refused a host that is not on the allowlist.
 		"blocked by network allowlist",
-	}, dependencySignatures()...)
+		// SysV shared memory could not be had: no segment left on the host
+		// (kern.sysv.shmmni) or shmget refused (D-355).
+		"could not create shared memory segment",
+		"failed system call was shmget",
+		"shmget: no space left on device",
+	}
 }
 
 // dependencySignatures are a dependency that was never installed (D-343): Node's
@@ -29,9 +40,6 @@ func envSignatures() []string {
 func dependencySignatures() []string {
 	return []string{"err_module_not_found", "cannot find package '", "modulenotfounderror: no module named"}
 }
-
-// sandboxSignatures are the sandbox-refusal part of envSignatures (D-354).
-func sandboxSignatures() []string { return envSignatures()[:3] }
 
 func isSandboxSignature(sig string) bool { return slices.Contains(sandboxSignatures(), sig) }
 

@@ -237,7 +237,7 @@ type l0Job struct {
 	OnEnv func(Issue)
 	// Route, if set, decides what a non-environment failure with named tests
 	// means (D-105 3); an unhandled result keeps the original flow.
-	Route func(ctx context.Context, fails []PkgFailure, out string) Routed
+	Route func(ctx context.Context, cmd []string, fails []PkgFailure, out string) Routed
 }
 
 // changedFiles are the files the L0 plan treats as changed.
@@ -468,7 +468,7 @@ func failedCommand(ctx context.Context, j l0Job, shown []string, code int, out, 
 		*j.Failures = fails
 	}
 	if j.Route != nil && fails != nil {
-		if rt := j.Route(ctx, fails, out); rt.Handled {
+		if rt := j.Route(ctx, shown, fails, out); rt.Handled {
 			if len(rt.New) == 0 {
 				return model.Event{}, true
 			}

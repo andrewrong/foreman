@@ -32,7 +32,7 @@ func TestShmSweepRemovesOnlyNewDetachedOrphans(t *testing.T) {
 			{ID: 13, Nattch: 0},                     // second orphan
 		},
 	}}
-	base, err := SnapshotShm(f)
+	base, err := f.List()
 	if err != nil {
 		t.Fatal(err)
 	}

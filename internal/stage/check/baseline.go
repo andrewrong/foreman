@@ -56,13 +56,13 @@ type Routed struct {
 // routeFailure is l0Job.Route of a check Run (D-105 3): compare a go test
 // failure with the commit the change branched from, and only for the failing
 // tests (-run, under nice, in the same sandbox).
-func routeFailure(env Env, r Request, head string) func(context.Context, []PkgFailure, string) Routed {
-	return func(ctx context.Context, fails []PkgFailure, out string) Routed {
+func routeFailure(env Env, r Request, head string) func(context.Context, []string, []PkgFailure, string) Routed {
+	return func(ctx context.Context, cmd []string, fails []PkgFailure, out string) Routed {
 		base, err := env.Integ.MergeBase(ctx, head)
 		if err != nil || env.Routing.BaseHealthy(base) {
 			return Routed{}
 		}
-		onBase, ok := rerunOnBase(ctx, env, r, base, fails)
+		onBase, ok := rerunOnBase(ctx, env, r, base, cmd, fails)
 		if !ok || len(onBase) == 0 {
 			return Routed{}
 		}
@@ -77,10 +77,11 @@ func routeFailure(env Env, r Request, head string) func(context.Context, []PkgFa
 }
 
 // rerunOnBase runs only the failing tests on a checkout of base and returns
-// those that fail there as well. ok is false when no such comparison could be
-// made (the base cannot be checked out, the run is killed, hits an environment
-// failure or its output cannot be attributed to named tests).
-func rerunOnBase(ctx context.Context, env Env, r Request, base string, fails []PkgFailure) ([]PkgFailure, bool) {
+// those that fail there as well. It builds with the -tags of cmd, the command
+// that failed (D-355). ok is false when no such comparison could be made (the
+// base cannot be checked out, the run is killed, hits an environment failure or
+// its output cannot be attributed to named tests).
+func rerunOnBase(ctx context.Context, env Env, r Request, base string, cmd []string, fails []PkgFailure) ([]PkgFailure, bool) {
 	pol, cleanup, err := sandboxFor(ctx, env, r.RunID, r.RunDir, "base", base, false, false)
 	defer cleanup()
 	if err != nil {
@@ -96,7 +97,8 @@ func rerunOnBase(ctx context.Context, env Env, r Request, base string, fails []P
 		}
 	}
 	slices.Sort(tests)
-	argv := append([]string{"go", "test", "-run", RunPattern(tests)}, pkgs...)
+	argv := append(append([]string{"go", "test"}, tagFlags(cmd)...), "-run", RunPattern(tests))
+	argv = append(argv, pkgs...)
 	var log bytes.Buffer
 	exit, err := env.Launcher.Run(ctx, pol, argv, launch.IO{Stdout: &log, Stderr: &log, Nice: true})
 	switch {
@@ -133,6 +135,28 @@ func rerunOnBase(ctx context.Context, env Env, r Request, base string, fails []P
 		}
 	}
 	return both, true
+}
+
+// tagFlags is the -tags flag of a go command, or nil. It reads the words of
+// every argument, so `sh -c "go test -tags x ./..."` counts; the last one wins,
+// as for go itself. Tags set inside a script file are not visible.
+func tagFlags(cmd []string) []string {
+	words := strings.Fields(strings.Join(cmd, " "))
+	tags := ""
+	for i, w := range words {
+		name, value, joined := strings.Cut(strings.TrimLeft(w, `"'`), "=")
+		if name != "-tags" && name != "--tags" {
+			continue
+		}
+		if !joined && i+1 < len(words) {
+			value = words[i+1]
+		}
+		tags = strings.Trim(value, `"';`)
+	}
+	if tags == "" {
+		return nil
+	}
+	return []string{"-tags=" + tags}
 }
 
 // subtract is a without the tests of b.

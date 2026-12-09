@@ -61,27 +61,30 @@ func (p PidFile) Alive() bool {
 	return ok && !zombie && start == p.StartTime
 }
 
-// psPath finds ps without trusting PATH: a launcher runs with the session's
-// minimal PATH, which on macOS does not contain /bin.
-func psPath() string {
-	for _, p := range []string{"/bin/ps", "/usr/bin/ps"} {
+// sysOutput runs a system tool in the C locale without trusting PATH: a launcher
+// runs with the session's minimal PATH, which on macOS does not contain /bin.
+func sysOutput(name string, args ...string) ([]byte, error) {
+	path := name
+	for _, p := range []string{"/usr/bin/" + name, "/bin/" + name} {
 		if _, err := os.Stat(p); err == nil {
-			return p
+			path = p
 		}
 	}
-	return "ps"
+	cmd := exec.Command(path, args...)
+	cmd.Env = []string{"LC_ALL=C", "PATH=/bin:/usr/bin"}
+	return cmd.Output()
+}
+
+// psRow is the ps columns of one process as fields, none if there is no such one.
+func psRow(pid int, cols string) []string {
+	out, _ := sysOutput("ps", "-o", cols, "-p", strconv.Itoa(pid))
+	return strings.Fields(string(out))
 }
 
 // ProcInfo reads a process's start time and state with ps (works on macOS and
 // Linux; there is no /proc on macOS).
 func ProcInfo(pid int) (start string, zombie, ok bool) {
-	cmd := exec.Command(psPath(), "-o", "stat=,lstart=", "-p", strconv.Itoa(pid))
-	cmd.Env = []string{"LC_ALL=C", "PATH=/bin:/usr/bin"}
-	out, err := cmd.Output()
-	if err != nil {
-		return "", false, false
-	}
-	f := strings.Fields(string(out))
+	f := psRow(pid, "stat=,lstart=")
 	if len(f) < 2 {
 		return "", false, false
 	}

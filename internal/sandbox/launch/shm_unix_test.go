@@ -34,7 +34,7 @@ func TestRealShmSweepRemovesNewSegmentKeepsOld(t *testing.T) {
 	}
 	defer unix.SysvShmCtl(old, unix.IPC_RMID, nil)
 	tbl := creatorGone{RealShm()}
-	base, err := SnapshotShm(tbl)
+	base, err := tbl.List()
 	if err != nil {
 		t.Skipf("cannot list SysV segments here: %v", err)
 	}
