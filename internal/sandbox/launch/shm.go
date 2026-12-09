@@ -7,6 +7,7 @@ type ShmSeg struct {
 	ID           int
 	Nattch       int // processes attached right now
 	Cpid         int // creator pid
+	Size         int // bytes
 	CreatorAlive bool
 }
 
@@ -18,35 +19,31 @@ type ShmTable interface {
 	Remove(id int) error
 }
 
-// ShmBaseline is the set of segment ids that existed before a command ran.
-type ShmBaseline map[int]struct{}
-
-// SnapshotShm records the segments that exist now (D-325).
-func SnapshotShm(t ShmTable) (ShmBaseline, error) {
-	segs, err := t.List()
-	if err != nil {
-		return nil, err
-	}
-	b := ShmBaseline{}
-	for _, s := range segs {
-		b[s.ID] = struct{}{}
-	}
-	return b, nil
-}
+// pgShmSize is the size of the small SysV segment Postgres creates to guard its
+// data directory.
+const pgShmSize = 56
 
 // SweepShm removes the segments that are not in base (created since), have no
 // attached process and whose creator process is gone: what a killed Postgres
 // leaves. Segments of the baseline and attached or still-starting ones are
 // never touched. It returns the ids removed (sorted).
-func SweepShm(t ShmTable, base ShmBaseline) ([]int, error) {
+func SweepShm(t ShmTable, base []ShmSeg) ([]int, error) {
 	segs, err := t.List()
 	if err != nil {
 		return nil, err
 	}
+	return removeShm(t, segs, func(s ShmSeg) bool {
+		return !slices.ContainsFunc(base, func(b ShmSeg) bool { return b.ID == s.ID })
+	})
+}
+
+// removeShm removes the segments that match and are dead: nobody attached and
+// the creator gone. It returns the ids removed (sorted) and the first error.
+func removeShm(t ShmTable, segs []ShmSeg, match func(ShmSeg) bool) ([]int, error) {
 	var removed []int
 	var first error
 	for _, s := range segs {
-		if _, old := base[s.ID]; old || s.Nattch != 0 || s.CreatorAlive {
+		if s.Nattch != 0 || s.CreatorAlive || !match(s) {
 			continue
 		}
 		if err := t.Remove(s.ID); err != nil {

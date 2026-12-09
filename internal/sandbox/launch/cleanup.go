@@ -67,15 +67,21 @@ func alive(pids []int) []int {
 type Cleanup struct {
 	l       Launcher
 	tmp     string
-	base    ShmBaseline
+	base    []ShmSeg // the listing before the command
 	baseErr error
+	orphans []int // removed before the command (D-355)
+	orphErr error
 }
 
-// BeginCleanup records what exists before a command runs: the SysV shared
-// memory segments, so End removes only what the command leaves behind.
+// BeginCleanup records the SysV shared memory segments that exist before a
+// command runs, so End removes only what the command leaves behind, and removes
+// the orphans among them that an earlier run or a crash left (D-355).
 func (l Launcher) BeginCleanup(pol policy.Policy) *Cleanup {
 	c := &Cleanup{l: l, tmp: pol.Tmp()}
-	c.base, c.baseErr = SnapshotShm(l.shm())
+	t := l.shm()
+	c.base, c.baseErr = t.List()
+	// However old: what a killed postmaster of an earlier run left.
+	c.orphans, c.orphErr = removeShm(t, c.base, func(s ShmSeg) bool { return s.Size == pgShmSize })
 	return c
 }
 
@@ -110,13 +116,16 @@ func (c *Cleanup) End() string {
 		removed, rerr = SweepShm(c.l.shm(), c.base)
 	}
 	var parts []string
+	if len(c.orphans) > 0 {
+		parts = append(parts, fmt.Sprintf("removed %d orphan SysV shared memory segment(s) %v", len(c.orphans), c.orphans))
+	}
 	if strays > 0 {
 		parts = append(parts, fmt.Sprintf("terminated %d stray process(es) of the command", strays))
 	}
 	if len(removed) > 0 {
 		parts = append(parts, fmt.Sprintf("removed %d leftover SysV shared memory segment(s) %v", len(removed), removed))
 	}
-	for _, err := range []error{serr, rerr} {
+	for _, err := range []error{c.orphErr, serr, rerr} {
 		if err != nil {
 			parts = append(parts, "cleanup error: "+err.Error())
 		}

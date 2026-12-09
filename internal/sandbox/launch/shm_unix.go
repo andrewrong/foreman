@@ -35,7 +35,7 @@ func (realShm) List() ([]ShmSeg, error) {
 			continue // gone meanwhile, or not ours
 		}
 		cpid := int(d.Cpid)
-		out = append(out, ShmSeg{ID: id, Nattch: int(d.Nattch), Cpid: cpid, CreatorAlive: pidAlive(cpid)})
+		out = append(out, ShmSeg{ID: id, Nattch: int(d.Nattch), Cpid: cpid, Size: int(d.Segsz), CreatorAlive: pidAlive(cpid)})
 	}
 	return out, nil
 }

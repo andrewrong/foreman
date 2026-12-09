@@ -2284,3 +2284,9 @@ decisions:
     enforced_by: "test:health-env-sandbox-eperm-split"
     status: active
     # end D-354
+  - id: D-355
+    date: 2026-12-09
+    statement: "（任务 377；owner 2026-12-09 批准；事因：被杀掉的内嵌 Postgres 留下 56 字节的 SysV 共享内存段，D-325 只清单个命令期间新增的段，此前遗留的越积越多直到 kern.sysv.shmmni 耗尽，之后 initdb 的 shmget 失败被当成代码失败；带 build tag 的测试在基线上重跑时没带 -tags，比对不出主干本来就红）D-355 补充 D-325、D-354 与 D-105 ③（均只在文本里引用）。① 每条 L0 命令开始前（BeginCleanup），删除同时满足全部四条的残留段：属于当前用户、nattch=0、创建者进程已死、大小 56 字节；其它大小、有人附着、创建者还活着、别的用户的段一律不动。删除的段 id 记在命令日志的 cleanup 行。命令结束时的 D-325 清理（本命令期间新增、任意大小）不变。② shmget 失败（could not create shared memory segment、failed system call was shmget、shmget: no space left on device）归入 D-354 的沙箱拒绝类特征：解析得出失败测试名时逐个失败测试判定，否则整份日志判环境类。③ 基线重跑沿用失败命令的 -tags（-tags=x、--tags x、sh -c 字符串内的写法；多次出现取最后一个）。未覆盖：写在脚本或 Makefile 里的 tags 看不到；空格分隔的引号列表只取第一个；修复需求生成的 go test 命令仍不带 tags；真实内嵌 Postgres 与真实 foremand 上的重放。"
+    enforced_by: "test:shm-orphan-sweep-removes-only-dead-pg-segments；test:real-shm-orphan-sweep-by-size；test:l0-sweeps-orphan-shm；test:health-env-shmget-split；test:base-rerun-keeps-build-tags"
+    status: active
+    # end D-355
