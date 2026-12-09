@@ -20,7 +20,8 @@ func TestNotifyPushesOnlyOwnerDecisions(t *testing.T) {
 	sqlExec(t, r.a, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES
 		('cancelled', 'R-m1', 'R-m1', 'cancelled-notice-text', '2026-01-01T00:00:00.000000000Z'),
 		('starved', 'R-m1', 'R-m1', 'starved-notice-text', '2026-01-01T00:00:00.000000000Z'),
-		('remind', 'R-m1', 'R-m1', 'remind-notice-text', '2026-01-01T00:00:00.000000000Z')`)
+		('remind', 'R-m1', 'R-m1', 'remind-notice-text', '2026-01-01T00:00:00.000000000Z'),
+		('outcome_idle', 'R-m1', 'R-m1@t', 'idle-notice-text', '2026-01-01T00:00:00.000000000Z')`)
 	sqlExec(t, r.a, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES
 		('intake_rejected', NULL, 'bad.json', 'rejected-notice-text', '2026-01-01T00:00:00.000000000Z')`)
 	r.pump = r.startNotify() // a restart with the rows already queued
@@ -34,6 +35,9 @@ func TestNotifyPushesOnlyOwnerDecisions(t *testing.T) {
 	all := strings.Join(sent, "\n---\n")
 	if !strings.Contains(all, "remind-notice-text") {
 		t.Errorf("the remind notice was not pushed:\n%s", all)
+	}
+	if !strings.Contains(all, "idle-notice-text") {
+		t.Errorf("the idle outcome line (D-362) was not pushed:\n%s", all)
 	}
 	// D-360: the hand-off is announced by its one-line outcome, once.
 	if c := strings.Count(all, "R-m1 checking 已转人工："); c != 1 {

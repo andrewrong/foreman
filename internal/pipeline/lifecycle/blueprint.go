@@ -88,6 +88,10 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 			ev.Head = head
 		}
 	}
+	prevEntered, err := enteredAt(ctx, tx, reqID)
+	if err != nil {
+		return blueprint.Outcome{}, err
+	}
 	out, err := fx.Apply(ctx, tx, reqID, ev)
 	if err != nil {
 		return out, err
@@ -95,6 +99,9 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 	now := b.Clock.Now().UTC().Format(timeLayout)
 	due := b.Clock.Now().Add(askReminder).UTC().Format(timeLayout)
 	if err := setDue(ctx, tx, reqID, b.Clock.Now(), out.Deadline); err != nil {
+		return out, err
+	}
+	if err := setEntered(ctx, tx, reqID, before.State, out.To, prevEntered, b.Clock.Now()); err != nil {
 		return out, err
 	}
 	if ev.Name == "check_pass" || ev.Name == "ci_pass" {

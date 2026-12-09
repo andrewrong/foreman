@@ -102,6 +102,8 @@ tests:
 - {"name":"test:blueprint-cost-sums-all-sessions","covers":["D-223"]}
 - {"name":"test:blueprint-crash-after-dispatch-apply-failure","covers":["D-237"]}
 - {"name":"test:blueprint-crash-between-capture-and-commit","covers":["D-237"]}
+- {"name":"test:blueprint-entered-at-persists-state-changes","covers":["D-362"]}
+- {"name":"test:blueprint-entered-at-survives-cost-bookkeeping","covers":["D-362"]}
 - {"name":"test:blueprint-env-blocked-holds-owner","covers":["D-223"]}
 - {"name":"test:blueprint-every-data-effect-carried-out","covers":["D-244"]}
 - {"name":"test:blueprint-every-effect-has-handler","covers":["D-244"]}
@@ -381,11 +383,13 @@ tests:
 - {"name":"test:health-ok-before-cache-warm","covers":["D-241"]}
 - {"name":"test:hook-ignores-other-commands","covers":["D-225"]}
 - {"name":"test:hook-pre-commit-blocks-stale-tree","covers":["D-225","ops:ops"]}
+- {"name":"test:idle-after-config","covers":["D-362"]}
 - {"name":"test:idle-mirror-refresh-counts-any-update","covers":["D-190"]}
 - {"name":"test:idle-mirror-refresh-failure-backs-off-and-stays-quiet","covers":["D-190"]}
 - {"name":"test:idle-mirror-refresh-fetches-when-ten-minutes-stale","covers":["D-190"]}
 - {"name":"test:idle-mirror-refresh-runs-from-the-loop","covers":["D-190"]}
 - {"name":"test:idle-mirror-refresh-stops-with-the-daemon","covers":["D-190"]}
+- {"name":"test:idle-notice-once-per-state-entry","covers":["D-362"]}
 - {"name":"test:inbox-reject-is-recorded-once","covers":["D-290","D-360"]}
 - {"name":"test:inbox-rejects-acceptance-program-missing","covers":["D-309"]}
 - {"name":"test:inbox-rejects-local-env-acceptance","covers":["D-296"]}
@@ -547,7 +551,7 @@ tests:
 - {"name":"test:node-modules-run-links-the-warm-install-and-skips-prepare","covers":["D-180"]}
 - {"name":"test:notify-ask-resumes-at-next-part-after-restart","covers":["D-199"]}
 - {"name":"test:notify-permanent-failure-survives-restart","covers":["D-199"]}
-- {"name":"test:notify-pushes-only-owner-decisions","covers":["D-290","D-360"]}
+- {"name":"test:notify-pushes-only-owner-decisions","covers":["D-290","D-360","D-362"]}
 - {"name":"test:notify-resumes-at-next-part-after-restart","covers":["D-199"]}
 - {"name":"test:ok-run-keeps-context","covers":["D-162"]}
 - {"name":"test:ok-run-streams-kept-last-20","covers":["D-141"]}
@@ -581,6 +585,8 @@ tests:
 - {"name":"test:planted-cache-link-is-replaced-not-filled","covers":["D-178"]}
 - {"name":"test:pnpm-warm-store-serves-offline-install","covers":["D-159"]}
 - {"name":"test:policy-settings-structure","covers":["D-204"]}
+- {"name":"test:poll-interval-config","covers":["D-362"]}
+- {"name":"test:poll-intervals-are-configurable","covers":["D-362"]}
 - {"name":"test:pr-body-check-failure-holds","covers":["D-165"]}
 - {"name":"test:pr-body-check-passes-and-opens","covers":["D-165"]}
 - {"name":"test:pr-body-check-unrunnable-holds","covers":["D-165"]}
@@ -938,6 +944,7 @@ tests:
 - {"name":"test:store-single-writer","covers":["D-004"]}
 - {"name":"test:stream-activity-tracks-pending-bash","covers":["D-141"]}
 - {"name":"test:strict-fake-refuses-telegram-violations","covers":["D-199"]}
+- {"name":"test:stuck-covers-idle-waiting-states","covers":["D-362"]}
 - {"name":"test:submit-skill-examples-valid","covers":["skills:skills"]}
 - {"name":"test:systemic-failure-notified-once","covers":["D-141"]}
 - {"name":"test:systemic-notice-names-real-conflict","covers":["D-197"]}

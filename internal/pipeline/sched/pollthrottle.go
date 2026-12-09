@@ -14,6 +14,28 @@ const (
 	pollSlowAfter    = 15 * time.Minute
 )
 
+// PollConfig overrides the intervals above (runtime.toml pipeline.poll_*,
+// CF-11, D-362). A zero Interval or SlowInterval keeps its default; SlowAfter
+// zero keeps the default too (the composition root passes validated values).
+type PollConfig struct {
+	Interval, SlowInterval, SlowAfter time.Duration
+}
+
+// pollCfg is Deps.Poll with the defaults filled in.
+func (s *Scheduler) pollCfg() PollConfig {
+	p := s.d.Poll
+	if p.Interval <= 0 {
+		p.Interval = pollInterval
+	}
+	if p.SlowInterval <= 0 {
+		p.SlowInterval = pollSlowInterval
+	}
+	if p.SlowAfter <= 0 {
+		p.SlowAfter = pollSlowAfter
+	}
+	return p
+}
+
 // Kinds of wait: a step that moves to another kind starts a fresh record.
 const (
 	pollCI    = "ci"    // waiting(ci) of an integrate step
@@ -54,9 +76,10 @@ func (s *Scheduler) pollDue(st stepRow, kind string) bool {
 	if r.last.IsZero() || s.deadlinePassed(st) {
 		return true
 	}
-	gap := pollInterval
-	if now.Sub(r.since) >= pollSlowAfter {
-		gap = pollSlowInterval
+	p := s.pollCfg()
+	gap := p.Interval
+	if now.Sub(r.since) >= p.SlowAfter {
+		gap = p.SlowInterval
 	}
 	return now.Sub(r.last) >= gap
 }

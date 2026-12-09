@@ -231,7 +231,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: stages.LaunchProcs{}, Halted: a.holdSessions(cfg), Scarce: func() bool { return a.quota != nil && a.quota.Scarce() }, QueuedAlert: cfg.Deadlines.QueuedAlert.D(), Watch: a.runWatch(cfg),
 		Usage: a.History, IntakeModel: intakeModel(cfg), Constitution: cfg.Constitution, OnTransition: cfg.OnTransition, Logf: cfg.Logf, Log: cfg.Log,
 		Spawn: cfg.SpawnCheck, Models: cfg.Models, BranchHead: stages.BranchHead(a.Stores.Work, a.Git), RemoteHead: stages.RemoteHead(a.Stores.Work, a.projectMirror),
-		Accepting: a.accepting,
+		Accepting: a.accepting, Poll: pollConfig(cfg.Pipeline),
 	})
 	if err != nil {
 		return err
@@ -463,4 +463,10 @@ func (a *App) recordWaivers(cfg Config, finish func(context.Context, ctxmd.Env, 
 		return finish
 	}
 	return stages.RecordWaivers(a.Stores.Work, cfg.Clock.Now, finish)
+}
+
+// pollConfig maps pipeline.poll_* onto the scheduler's poll throttle (CF-11, D-362).
+func pollConfig(p *schema.Pipeline) sched.PollConfig {
+	i, s, a := p.Polls()
+	return sched.PollConfig{Interval: i, SlowInterval: s, SlowAfter: a}
 }

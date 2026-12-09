@@ -124,6 +124,10 @@ type Ship struct {
 type Pipeline struct {
 	DefaultFlow   string `toml:"default_flow"`
 	SessionResume bool   `toml:"session_resume"`
+	// The GitHub polling of a step waiting for CI or a merge (D-119, D-362).
+	PollInterval     Duration `toml:"poll_interval"`
+	PollSlowInterval Duration `toml:"poll_slow_interval"`
+	PollSlowAfter    Duration `toml:"poll_slow_after"`
 }
 
 // Flow is the configured default flow; a nil Pipeline (not configured, only
@@ -137,6 +141,15 @@ func (p *Pipeline) Flow() string {
 
 // Resume reports whether coder sessions are resumed; a nil Pipeline is yes.
 func (p *Pipeline) Resume() bool { return p == nil || p.SessionResume }
+
+// Polls returns the poll intervals (interval, slow interval, slow-after);
+// nil receiver gives zeros, which the scheduler treats as its defaults (D-362).
+func (p *Pipeline) Polls() (interval, slow, slowAfter time.Duration) {
+	if p == nil {
+		return 0, 0, 0
+	}
+	return p.PollInterval.D(), p.PollSlowInterval.D(), p.PollSlowAfter.D()
+}
 
 // Deadlines are the waiting periods of D-153. InfraBackoff is a comma
 // separated list of durations (the generated defaults carry strings only).
@@ -246,6 +259,8 @@ type Notify struct {
 	LiveAlarmAfter Duration `toml:"live_alarm_after"`
 	// StuckAfter: a stuck or handed-back requirement goes to Telegram after this long unhandled; 0 = off (D-331).
 	StuckAfter Duration `toml:"stuck_after"`
+	// IdleAfter: a requirement in reviewing, ci_wait or merging with no push, check or state change this long is reported once; 0 = off (D-362).
+	IdleAfter Duration `toml:"idle_after"`
 }
 
 // Role is one entry of roles.toml (CF-02).

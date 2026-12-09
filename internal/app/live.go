@@ -20,6 +20,7 @@ type liveRun struct {
 	Runner  *livetrack.Runner // set with the digest, when notification is on
 	Alarm   time.Duration
 	Stuck   time.Duration
+	Idle    time.Duration // notify.idle_after (D-362)
 }
 
 // newLiveRun builds the tracker of cfg over the work store. Whether a project
@@ -27,7 +28,7 @@ type liveRun struct {
 // keeper's services.toml, read at the time of the question (it is the file the
 // keeper reads too).
 func newLiveRun(cfg Config, st *sqlite.Stores) *liveRun {
-	l := &liveRun{Repos: map[string]string{}, Alarm: cfg.Notify.LiveAlarmAfter.D(), Stuck: cfg.Notify.StuckAfter.D()}
+	l := &liveRun{Repos: map[string]string{}, Alarm: cfg.Notify.LiveAlarmAfter.D(), Stuck: cfg.Notify.StuckAfter.D(), Idle: cfg.Notify.IdleAfter.D()}
 	repoOf := map[string]string{}
 	for _, p := range cfg.projectConfigs() {
 		repo := p.Repo.String()

@@ -79,6 +79,9 @@ func validateNotify(file string, n *Notify) []error {
 	if n.StuckAfter.D() < 0 {
 		c.bad("stuck_after", "must not be negative (0 switches the escalation off)")
 	}
+	if n.IdleAfter.D() < 0 {
+		c.bad("idle_after", "must not be negative (0 switches the idle notice off)")
+	}
 	return c.errs
 }
 
@@ -98,6 +101,7 @@ func validateRuntime(file string, r *Runtime) []error {
 	default:
 		c.bad("pipeline.default_flow", "%q is not blueprint", f)
 	}
+	c.polls(r.Pipeline)
 	// Owner-required keys at zero are reported by missingOwnerKeys, not here.
 	if r.Parallel.Workers != 0 {
 		c.rangeInt("parallel.workers", r.Parallel.Workers, 1, 64)
@@ -417,6 +421,24 @@ func (c *checker) ship(s Ship) {
 		if d <= 0 || d > 24*time.Hour {
 			c.bad(key, "%s out of range (0, 24h]", d)
 		}
+	}
+}
+
+// polls checks the GitHub poll intervals of a waiting step (D-362).
+func (c *checker) polls(p Pipeline) {
+	for _, x := range []struct {
+		key string
+		v   Duration
+	}{{"pipeline.poll_interval", p.PollInterval}, {"pipeline.poll_slow_interval", p.PollSlowInterval}} {
+		if v := x.v.D(); v < time.Second || v > time.Hour {
+			c.bad(x.key, "%s out of range [1s, 1h]", v)
+		}
+	}
+	if p.PollSlowInterval.D() < p.PollInterval.D() {
+		c.bad("pipeline.poll_slow_interval", "must not be below poll_interval")
+	}
+	if p.PollSlowAfter.D() < 0 {
+		c.bad("pipeline.poll_slow_after", "must not be negative")
 	}
 }
 

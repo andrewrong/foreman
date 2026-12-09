@@ -13,6 +13,9 @@ import (
 type Stuck struct {
 	ID, Title string
 	Since     time.Time
+	// Idle is the blueprint state (reviewing, ci_wait, merging) of an item that
+	// is only idle, not handed off; empty for the stuck escalation (D-362).
+	Idle string
 }
 
 // Runner sends the notices of D-331 4 and 6: the not-live alarm, the "now
@@ -24,6 +27,9 @@ type Runner struct {
 	Send func(ctx context.Context, text string) error
 	// Alarm is notify.live_alarm_after, StuckAfter is notify.stuck_after.
 	Alarm, StuckAfter time.Duration
+	// IdleAfter is notify.idle_after: how long a requirement may sit in one
+	// waiting blueprint state before the owner is told once; 0 is off (D-362).
+	IdleAfter time.Duration
 	// Stuck lists the requirements handed off or waiting, with when they entered that state; nil means none.
 	Stuck func(ctx context.Context) ([]Stuck, error)
 }
@@ -78,11 +84,14 @@ func (r *Runner) stuck(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err := r.idle(ctx, all); err != nil {
+		return err
+	}
 	var due []Stuck
 	var keys []string
 	err = r.DB.Read(ctx, func(tx *sql.Tx) error {
 		for _, s := range all {
-			if r.Clock.Now().Sub(s.Since) < r.StuckAfter {
+			if s.Idle != "" || r.Clock.Now().Sub(s.Since) < r.StuckAfter {
 				continue
 			}
 			since := s.Since.UTC().Format(timeLayout)
