@@ -53,7 +53,7 @@ func (d *Deployer) StartService(_ context.Context, s *services.Service) {
 		d.notify("服务 %s 已在运行", s.Name)
 		return
 	}
-	if CurrentSHA(s) == "" {
+	if !s.External() && CurrentSHA(s) == "" {
 		d.notify("服务 %s 已解除停止，但还没有已部署的版本；先执行 foreman deploy %s", s.Name, s.Name)
 		return
 	}

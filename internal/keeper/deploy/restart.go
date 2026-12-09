@@ -19,6 +19,9 @@ func (d *Deployer) Restart(ctx context.Context, s *services.Service) (out Result
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if s.External() {
+		return d.restartExternal(ctx, s)
+	}
 	start := d.Clock.Now()
 	cur := CurrentSHA(s)
 	res := Result{Service: s.Name, From: cur, To: cur, Result: ResultFailed}

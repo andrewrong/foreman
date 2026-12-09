@@ -2296,3 +2296,9 @@ decisions:
     enforced_by: "test:unusable-run-dir-matches-nothing；test:unusable-run-dir-signals-nothing；test:test-binary-signals-only-younger-processes；test:signal-targets-guard"
     status: active
     # end D-356
+  - id: D-357
+    date: 2026-12-09
+    statement: "（任务 378；owner 2026-12-09 决定：无源码仓库的宿主程序（首个用例 ollama）由 keeper 看护，不为它建一个包装仓库）D-357 补充 D-136 与 D-140（keeper 声明 way 只有 host 的限制；被引用的条目不写 amends 字段，F8）：services.toml 的 [services.<名>] 新增 way = \"external\"。① 只接受 run（argv）、env、health（loopback http）、boot、dir（服务目录，放日志与运行状态）、restart_unhealthy；出现 repo、build、artifacts、deploy 及其余部署类键（deploy_paths、deploy_hold_paths、lifecycle、busy_check、migrate*、exclusive、stop_grace、ci_workflows、settle_*、keep、share_build、log_max、deploy_window/zone）一律校验失败，错误文字点名这些键并说明 external 只接受哪些键。② 看护与 host 完全相同：同样的退避、日志写 <dir>/logs/<名>.log（含轮转）、health 探测与 D-326 的可用状态、pid.json 认领；进程在服务目录里运行，没有 current/ 与 releases/，不为它创建；foreman restart|stop|start <名> 与 foreman status 照常，restart 只停、启、按 health 观察（没有版本、排空与回滚，也不写 deploy.jsonl），status 的版本列显示“外部”。③ foreman deploy <名> 被拒绝，提示 external services are not deployed; upgrade the program with its own package manager（命令行直接报错，也不入队；到达 keeper 的部署请求同样不构建不安装，通知 owner）；合并事件的自动部署不选 external。④ services.go 要求 repo 为 foreman 项目的 github_repo 的规则不适用于 external，其余 way 照旧。⑤ 未覆盖：没有对真实 ollama 进程演练；external 的升级由程序自己的包管理器负责，keeper 不检测版本。"
+    enforced_by: "test:external-way-accepts-host-fields-only；test:external-way-rejects-repo-and-deploy-fields；test:external-service-needs-no-project-repo；test:external-service-runs-and-restarts-like-host；test:external-service-deploy-refused；test:external-service-through-foreman-commands"
+    status: active
+    # end D-357

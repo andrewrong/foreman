@@ -13,7 +13,7 @@ declaration:
   file: "<FOREMAN_HOME>/config/services.toml"
   format: "与 agent-crew services.toml 的 host 服务字段兼容，迁移时原样拷贝；未知键拒绝"
   fields:
-    - { key: way, rule: "host | docker（D-345）；docker 服务不接受 boot、build、run、artifacts，不被 supervise；host 服务声明 compose 或 image 则拒绝" }
+    - { key: way, rule: "host | docker（D-345）| external（D-357：无源码仓库的宿主程序，如 ollama；只接受 run、env、health、boot、dir、restart_unhealthy，没有 repo/build/artifacts/deploy 与 current/releases；看护同 host，foreman deploy 被拒绝，repo 规则不适用）；docker 服务不接受 boot、build、run、artifacts，不被 supervise；host 服务声明 compose 或 image 则拒绝" }
     - { key: compose, rule: "docker 专用：compose 文件相对路径，默认 compose.yaml；位于 releases/<sha>/ 内" }
     - { key: image, rule: "docker 专用：镜像名，默认服务名；keeper 传给 compose 的 KEEPER_IMAGE 为 <image>:<提交前 7 位>；env 另含 KEEPER_SERVICE_DIR、KEEPER_SECRETS 及迁移别名 CREW_IMAGE、CREW_SERVICE_DIR、CREW_SECRETS（keeper 不打开 env 与密钥文件）" }
     - { key: repo, rule: "GitHub owner/name；必须是 foreman 服务的项目（projects/<p>.toml 的 github_repo）" }

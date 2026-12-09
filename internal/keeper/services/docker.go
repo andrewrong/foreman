@@ -51,5 +51,5 @@ func (s *Service) dockerOnlyKeys(add func(format string, a ...any)) {
 }
 
 func wayError(way string) error {
-	return fmt.Errorf("way %q: must be host or docker", way)
+	return fmt.Errorf("way %q: must be host or docker (or external, without a repo)", way)
 }

@@ -114,7 +114,7 @@ func (d *Deployer) wait(ctx context.Context, dur time.Duration) error {
 }
 
 func spec(s *services.Service) supervise.Spec {
-	sp := supervise.Spec{Name: s.Name, Dir: s.Dir, Run: s.Run, Env: s.Env, Health: s.Health, LogMax: s.LogMax}
+	sp := supervise.Spec{Name: s.Name, Dir: s.Dir, Run: s.Run, Env: s.Env, Health: s.Health, LogMax: s.LogMax, External: s.External()}
 	if !s.SettleIgnoreHlth { // its health says nothing about the process (pyside)
 		sp.RestartUnhealthy = s.RestartUnhealthy
 	}
@@ -197,6 +197,9 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 		res.Detail = fmt.Sprintf(format, a...)
 		d.notify("服务 %s 部署失败（未切换）：%s", s.Name, res.Detail)
 		return res
+	}
+	if s.External() {
+		return fail("%s", ExternalDeployMsg)
 	}
 	if why := d.skipReason(s, manual); why != "" {
 		res.Result, res.Detail = ResultSkipped, why
