@@ -38,21 +38,7 @@ func TestHealthCheckPrunesWhatWarmProvides(t *testing.T) {
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
 	head := w.fetchHead()
 
-	src, master := filepath.Join(w.root, "warmsrc"), filepath.Join(w.root, "cache")
-	for n, c := range map[string]string{"go.mod": goMod, "go.sum": "", "sum.go": sumGo("a + b"), "sum_test.go": sumTest} {
-		putFile(t, filepath.Join(src, n), c, 0o600)
-	}
-	if err := os.MkdirAll(master, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	res, err := launch.WarmCache(ctx, launch.Warm{Master: master, Src: src, Commit: "c1", Path: w.env.Policy.Path})
-	if err != nil {
-		t.Fatalf("warm-up: %+v %v", res, err)
-	}
-	version, err := launch.LiveVersion(master)
-	if err != nil {
-		t.Fatal(err)
-	}
+	master, version, res := warmGoProject(t, w)
 	warmGo := filepath.Join(master, version, "gocache")
 	warm := goEntries(t, warmGo)
 	if len(warm) == 0 {

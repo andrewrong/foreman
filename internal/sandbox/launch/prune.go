@@ -25,12 +25,9 @@ import (
 //     warm-up never catches up with some of it, so without a bound the
 //     directory grows with every new head. A reset costs one slower check, and
 //     only for entries the warm version does not have.
-//   - a language cache (uv, npm, corepack ...) that is a full copy (no link
-//     marker) of a warm one. The next Run finds the directory missing and links
-//     or clones it from the warm version (prepareCaches), which costs no
-//     download and no build. A kept copy would never see what a later warm-up
-//     adds to the version, and the offline install would die with ENOTCACHED
-//     (D-359).
+//   - a language cache (uv, npm ...) that is a full copy (no link marker) of a
+//     warm one. The next Run links or clones it again (prepareCaches), free; a
+//     kept copy never sees what a later warm-up adds: ENOTCACHED (D-359).
 //
 // It does nothing, and is safe to call, when it cannot prove the warm version
 // is there (no cache master, no record of the version, the version gone): then

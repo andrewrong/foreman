@@ -956,8 +956,8 @@ tests:
 - {"name":"test:turns-classify-rules-table","covers":["D-166"]}
 - {"name":"test:turns-report-renders","covers":["D-166"]}
 - {"name":"test:turns-retry-and-sandbox-are-meta","covers":["D-166"]}
-- {"name":"test:typescript-profile-runs-bun","covers":["D-349"]}
 - {"name":"test:typescript-prepare-speaks-npm-when-pm-is-npm","covers":["D-359"]}
+- {"name":"test:typescript-profile-runs-bun","covers":["D-349"]}
 - {"name":"test:unix-sockets-follow-local-bind","covers":["D-106"]}
 - {"name":"test:unusable-run-dir-matches-nothing","covers":["D-356"]}
 - {"name":"test:unusable-run-dir-signals-nothing","covers":["D-356"]}
