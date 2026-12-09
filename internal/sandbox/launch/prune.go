@@ -25,9 +25,12 @@ import (
 //     warm-up never catches up with some of it, so without a bound the
 //     directory grows with every new head. A reset costs one slower check, and
 //     only for entries the warm version does not have.
-//   - a uv cache that is a full copy (no link marker) of a warm one. The next
-//     Run finds the directory missing and links it from the warm version
-//     (prepareCaches), which costs no download and no build.
+//   - a language cache (uv, npm, corepack ...) that is a full copy (no link
+//     marker) of a warm one. The next Run finds the directory missing and links
+//     or clones it from the warm version (prepareCaches), which costs no
+//     download and no build. A kept copy would never see what a later warm-up
+//     adds to the version, and the offline install would die with ENOTCACHED
+//     (D-359).
 //
 // It does nothing, and is safe to call, when it cannot prove the warm version
 // is there (no cache master, no record of the version, the version gone): then
@@ -53,7 +56,7 @@ func PruneWarmCopies(pol policy.Policy) int {
 	n += capOverlay(pol.GoCache(), overlayMaxFiles)
 	for _, name := range pol.LangCaches() {
 		dst, src := pol.LangCache(name), filepath.Join(lease.Dir, name)
-		if !isRealDir(dst) || !isUvCache(dst) || !isUvCache(src) {
+		if !isRealDir(dst) || !isDir(src) || isUvCache(dst) != isUvCache(src) {
 			continue
 		}
 		if _, err := os.Lstat(filepath.Join(dst, uvLinkedMarker)); err == nil {

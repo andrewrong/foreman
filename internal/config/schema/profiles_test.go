@@ -60,6 +60,45 @@ func TestProfilesLoadAndBuildCommands(t *testing.T) {
 	}
 }
 
+// D-359: the typescript prepare is written for pnpm; with npm as {pm} it must be
+// a command npm knows: `npm ci --offline` when a lock file is there (npm warns
+// "Unknown cli config --frozen-lockfile" and does not install strictly from
+// the lock otherwise), `npm install --offline` when none is. pnpm keeps its
+// own flags. The commands are what the offline sandbox actually runs.
+func TestTypescriptPrepareSpeaksNpmWhenPmIsNpm(t *testing.T) {
+	t.Parallel()
+	ps := realProfiles(t)
+	det := model.Detect(ps, []string{"sdk/typescript/package.json", "sdk/typescript/tsconfig.json", "sdk/typescript/a.ts"}, "")
+	prepare := func(pm string, lock bool) string {
+		plan := model.PlanL0(model.L0Spec{Profiles: ps, Roots: det.Roots, Changed: []string{"sdk/typescript/a.ts"}, All: true,
+			PM:     func(model.Root) string { return pm },
+			Exists: func(f string) bool { return lock && f == "sdk/typescript/package-lock.json" }})
+		for _, r := range plan {
+			for _, c := range r.Cmds {
+				if c.Prepare {
+					return strings.Join(c.Argv, " ")
+				}
+			}
+		}
+		t.Fatalf("no prepare command in %+v", plan)
+		return ""
+	}
+	for _, c := range []struct {
+		pm   string
+		lock bool
+		want string
+	}{
+		{"npm", true, "npm ci --offline"},
+		{"npm", false, "npm install --offline"},
+		{"pnpm", true, "pnpm install --frozen-lockfile --offline"},
+		{"yarn", true, "yarn install --frozen-lockfile --offline"},
+	} {
+		if got := prepare(c.pm, c.lock); got != c.want {
+			t.Errorf("%s lock=%v: prepare %q, want %q", c.pm, c.lock, got, c.want)
+		}
+	}
+}
+
 func TestProfileFilesAreStrict(t *testing.T) {
 	t.Parallel()
 	fsys := func(toml string) fstest.MapFS {

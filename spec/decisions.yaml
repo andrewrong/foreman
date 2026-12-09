@@ -2308,3 +2308,9 @@ decisions:
     enforced_by: "test:coder-brief-carries-bug；test:context-carries-bug-observed；test:base-fix-context-carries-log；test:merge-gate-wait-reason；test:status-gate-wait；test:status-render-gate-wait"
     status: active
     # end D-358
+  - id: D-359
+    date: 2026-12-09
+    statement: "（任务 380；事因：math-trainer 接入 OB-13 在 sdk/typescript 里 npm 报 ENOTCACHED（only-if-cached），而 OB-12 已报 typescript warmed）D-359 补充 D-178 ⑧（暖缓存原地扩展）、D-159（暖缓存未产出检测）与 D-135（L0 计划），不改其余；被引用的条目不写 amends 字段。① 根因：持久体检运行目录的缓存副本只在首次从暖版本克隆，暖版本之后被原地扩展或换版时副本不刷新，离线命令因此看不到新包；launch.PruneWarmCopies 现在对所有有暖版本对应的非链接语言缓存副本（不只 uv）在体检后丢弃，下次运行重新克隆。② npm 即使什么都没拉取也会在缓存目录写 _logs，使 D-159 的“缓存非空”判断误通过；checkLangFilled 把只含 _logs 的目录视为空，该次预热报失败。③ npm 不认识 install --frozen-lockfile（pnpm 的写法）：包管理器为 npm 时，L0 计划（model.PlanL0）与预热命令（stage/check.LangWarms）经 model.NpmNative 改写：根目录或其上级有 package-lock.json 或 npm-shrinkwrap.json 时为 npm ci，否则为 npm install，其余参数（含 --offline）保留；pnpm、yarn、bun 不变。④ 未处理：npm 根仍设置 npm_config_store_dir（只产生 unknown env config 警告）；prepareCaches 遇到已存在的空缓存目录不会重新克隆；未在真实 math-trainer 上重放。"
+    enforced_by: "test:health-check-sees-packages-added-to-warm-cache；test:lang-warm-cache-with-only-npm-logs-counts-as-failed；test:lang-warms-speak-npm-for-npm-roots；test:typescript-prepare-speaks-npm-when-pm-is-npm"
+    status: active
+    # end D-359

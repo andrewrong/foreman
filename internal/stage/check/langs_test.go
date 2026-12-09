@@ -248,6 +248,41 @@ func TestLangWarmsExpandsPackageManager(t *testing.T) {
 	}
 }
 
+// D-359: the typescript warm of an npm root installs from the lock with
+// `npm ci` (npm has no --frozen-lockfile); a root without a lock file gets a
+// plain `npm install`; pnpm keeps --frozen-lockfile.
+func TestLangWarmsSpeakNpmForNpmRoots(t *testing.T) {
+	t.Parallel()
+	src := t.TempDir()
+	for name, body := range map[string]string{
+		"locked/package.json": "{}", "locked/package-lock.json": "{}", "locked/tsconfig.json": "{}", "locked/a.ts": "",
+		"bare/package.json": "{}", "bare/tsconfig.json": "{}", "bare/a.ts": "",
+		"pn/package.json": `{"packageManager": "pnpm@9.1.0"}`, "pn/tsconfig.json": "{}", "pn/a.ts": "",
+	} {
+		p := filepath.Join(src, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ps := testProfiles()
+	for i := range ps {
+		ps[i].Warm = [][]string{{"{pm}", "install", "--frozen-lockfile"}}
+	}
+	got := map[string]string{}
+	for _, l := range LangWarms(ps, src) {
+		got[l.Dir] = strings.Join(l.Commands[0], " ")
+	}
+	want := map[string]string{"locked": "npm ci", "bare": "npm install", "pn": "pnpm install --frozen-lockfile"}
+	for dir, w := range want {
+		if got[dir] != w {
+			t.Errorf("%s warm %q, want %q (all: %v)", dir, got[dir], w, got)
+		}
+	}
+}
+
 // A deleted file is a change (its root is touched) but no command is given a
 // path that no longer exists.
 func TestL0DeletedFileIsNotPassedToLinters(t *testing.T) {

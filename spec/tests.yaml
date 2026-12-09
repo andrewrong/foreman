@@ -368,6 +368,7 @@ tests:
 - {"name":"test:harness-oneshot-failure","covers":["D-267"]}
 - {"name":"test:harness-reports-skill-calls","covers":["D-059"]}
 - {"name":"test:harness-subagent-default-off","covers":["D-041"]}
+- {"name":"test:health-check-sees-packages-added-to-warm-cache","covers":["D-359"]}
 - {"name":"test:health-due-when-sandbox-runtime-changes","covers":["D-314"]}
 - {"name":"test:health-env-no-repair","covers":["D-320"]}
 - {"name":"test:health-env-sandbox-eperm-split","covers":["D-354"]}
@@ -482,8 +483,10 @@ tests:
 - {"name":"test:l1-failure-classification","covers":["D-055"]}
 - {"name":"test:l1-verdict-ignores-superseded-attempt","covers":["D-114"]}
 - {"name":"test:lang-hash-covers-commands-caches-and-root-files","covers":["D-178"]}
+- {"name":"test:lang-warm-cache-with-only-npm-logs-counts-as-failed","covers":["D-359"]}
 - {"name":"test:lang-warm-can-write-only-its-language-caches","covers":["D-178"]}
 - {"name":"test:lang-warm-empty-cache-counts-as-failed","covers":["D-159"]}
+- {"name":"test:lang-warms-speak-npm-for-npm-roots","covers":["D-359"]}
 - {"name":"test:leak-table-covers-commands","covers":["privguard:P5"]}
 - {"name":"test:lease-version-rejects-names-that-are-not-version-directories","covers":["D-178"]}
 - {"name":"test:lease-without-warm-cache-is-nil","covers":["D-178"]}
@@ -954,6 +957,7 @@ tests:
 - {"name":"test:turns-report-renders","covers":["D-166"]}
 - {"name":"test:turns-retry-and-sandbox-are-meta","covers":["D-166"]}
 - {"name":"test:typescript-profile-runs-bun","covers":["D-349"]}
+- {"name":"test:typescript-prepare-speaks-npm-when-pm-is-npm","covers":["D-359"]}
 - {"name":"test:unix-sockets-follow-local-bind","covers":["D-106"]}
 - {"name":"test:unusable-run-dir-matches-nothing","covers":["D-356"]}
 - {"name":"test:unusable-run-dir-signals-nothing","covers":["D-356"]}
