@@ -2320,3 +2320,9 @@ decisions:
     enforced_by: "test:owner-outcome-live-notice；test:owner-outcome-live-no-deploy-notice；test:owner-outcome-live-after-alarm-is-one-message；test:owner-outcome-handoff-notice；test:owner-outcome-dropped-notice；test:owner-outcome-rejected-notice；test:owner-outcome-live-pushed；test:notify-pushes-only-owner-decisions；test:blueprint-handoff-is-recorded-not-pushed；test:inbox-reject-is-recorded-once"
     status: active
     # end D-360
+  - id: D-362
+    date: 2026-12-09
+    statement: "（任务 383；owner 2026-12-09：补 PR 进展里现有轮询看不到的缺口）D-362 补充 D-298 与 D-119（只在文本里引用，F7、F8），不改其余。④ ci_wait 中的 PR 合并前冲突：integrate 阶段每次轮询读到的完整 PR 带 mergeable（此前读了没人用）；mergeable 为 false 时先刷新镜像，再在集成目录本地合并默认分支（MergeBaseInto）：确有内容冲突才发 merge_conflict（Conflict=true，FailingTests=[base-merge conflict]，LogTail=冲突文件与合并指令，会话仓库的 refs/foreman/default 同步刷新），与 merging 里发现的冲突同形；本地能干净合并（GitHub 的标记过期）或 mergeable 为空（GitHub 尚未算出）不算冲突，继续等待。状态表：B71-B73 的 from 扩为 [ci_wait, merging]，B71 加 reset:ci_extensions（修复后重新进 ci_wait）；回 coder 的修复路径、签名重复判断、轮数上限与 B106 的 owner_continue 同 merging 完全一致。reviewing 状态没有 PR 轮询（只在修复轮里已有 PR），冲突在 PR 进入 ci_wait 后的下一次轮询发现。"
+    enforced_by: "test:ci-wait-pr-conflict-detected；test:blueprint-merge-conflict-in-ci-wait-repairs"
+    status: active
+    # end D-362

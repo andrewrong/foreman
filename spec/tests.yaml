@@ -142,6 +142,7 @@ tests:
 - {"name":"test:blueprint-merge-back-conflict-briefs-coder","covers":["D-298"]}
 - {"name":"test:blueprint-merge-back-conflict-repairs-in-reviewing","covers":["D-298"]}
 - {"name":"test:blueprint-merge-conflict-handoff-keeps-finding","covers":["D-248"]}
+- {"name":"test:blueprint-merge-conflict-in-ci-wait-repairs","covers":["D-362"]}
 - {"name":"test:blueprint-needs-action-handoff-records-head","covers":["D-316"]}
 - {"name":"test:blueprint-no-cycle-without-counter","covers":["D-223"]}
 - {"name":"test:blueprint-no-planner-or-rescuer-sessions","covers":["D-223"]}
@@ -207,6 +208,7 @@ tests:
 - {"name":"test:ci-same-as-follows-profile-override","covers":["D-167"]}
 - {"name":"test:ci-verdict-conclusion-classes","covers":["D-196"]}
 - {"name":"test:ci-verdict-contradictory-check-run","covers":["D-308"]}
+- {"name":"test:ci-wait-pr-conflict-detected","covers":["D-362"]}
 - {"name":"test:ci-waive-expiry","covers":["D-192"]}
 - {"name":"test:ci-watch-polls-at-bounded-interval","covers":["D-119"]}
 - {"name":"test:ci-workflows-gate","covers":["D-171"]}

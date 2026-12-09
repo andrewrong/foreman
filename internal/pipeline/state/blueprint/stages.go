@@ -97,9 +97,10 @@ func exceptionRows() []Row {
 		r("B66", "ci_wait", "infra", G{"counter": "below"}, Waiting, "inc:infra", "set:reason=infra", "set:resume_stage=ci_wait"),
 		r("B67", "ci_wait", "infra", G{"counter": "at_cap"}, HandedOff, "notify_handoff"),
 		r("B70", "merging", "merged", nil, Done, "release_session_repo"),
-		r("B71", "merging", "merge_conflict", G{"rounds": "below", "repeat": "new"}, Queued, "inc:repair_rounds", "add_findings:check", "set:next_session=repair"),
-		r("B72", "merging", "merge_conflict", G{"rounds": "below", "repeat": "seen"}, HandedOff, "add_findings:check", "notify_handoff"),
-		r("B73", "merging", "merge_conflict", G{"rounds": "at_cap"}, HandedOff, "add_findings:check", "notify_handoff"),
+		// D-362 4: in ci_wait the event is a pull request GitHub reports as not mergeable.
+		r("B71", "ci_wait merging", "merge_conflict", G{"rounds": "below", "repeat": "new"}, Queued, "reset:ci_extensions", "inc:repair_rounds", "add_findings:check", "set:next_session=repair"),
+		r("B72", "ci_wait merging", "merge_conflict", G{"rounds": "below", "repeat": "seen"}, HandedOff, "add_findings:check", "notify_handoff"),
+		r("B73", "ci_wait merging", "merge_conflict", G{"rounds": "at_cap"}, HandedOff, "add_findings:check", "notify_handoff"),
 		// D-298: the reviewer's approval could not be merged back into the requirement branch (a real
 		// content conflict): repaired by the coder like a check failure, same counter and repeat guard.
 		r("B103", "reviewing", "merge_back_conflict", G{"rounds": "below", "repeat": "new"}, Queued, "inc:repair_rounds", "add_findings:check", "set:next_session=repair"),

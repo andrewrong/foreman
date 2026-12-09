@@ -302,9 +302,9 @@ blueprint:
     - { id: B67, from: [ci_wait], event: infra, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
     # ---- merging ----
     - { id: B70, from: [merging], event: merged, to: done, effects: [release_session_repo] }
-    - { id: B71, from: [merging], event: merge_conflict, guard: { rounds: below, repeat: new },  to: queued,     effects: ["inc:repair_rounds", "add_findings:check", "set:next_session=repair"] }
-    - { id: B72, from: [merging], event: merge_conflict, guard: { rounds: below, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-248：交接前也写 check finding，重试的 coder 看得到冲突原文" }
-    - { id: B73, from: [merging], event: merge_conflict, guard: { rounds: at_cap },              to: handed_off, effects: ["add_findings:check", notify_handoff] }
+    - { id: B71, from: [ci_wait, merging], event: merge_conflict, guard: { rounds: below, repeat: new },  to: queued,     effects: ["reset:ci_extensions", "inc:repair_rounds", "add_findings:check", "set:next_session=repair"], note: "D-362 4：ci_wait 里 GitHub 报告 PR 不可合并（mergeable=false 且本地合并确有冲突）同走 B71-B73；reset:ci_extensions 因修复后重新进入 ci_wait" }
+    - { id: B72, from: [ci_wait, merging], event: merge_conflict, guard: { rounds: below, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-248：交接前也写 check finding，重试的 coder 看得到冲突原文" }
+    - { id: B73, from: [ci_wait, merging], event: merge_conflict, guard: { rounds: at_cap },              to: handed_off, effects: ["add_findings:check", notify_handoff] }
     - { id: B103, from: [reviewing], event: merge_back_conflict, guard: { rounds: below, repeat: new },  to: queued,     effects: ["inc:repair_rounds", "add_findings:check", "set:next_session=repair"], note: "D-298：reviewer 批准后合并回需求分支遇到真实内容冲突：同 check_fail 回 coder（finding 带 git rebase 指令与冲突文件），占一个修复轮；此前该事件无行，落入 B35 交接" }
     - { id: B104, from: [reviewing], event: merge_back_conflict, guard: { rounds: below, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-298：同一冲突签名再次出现" }
     - { id: B105, from: [reviewing], event: merge_back_conflict, guard: { rounds: at_cap },              to: handed_off, effects: ["add_findings:check", notify_handoff] }
