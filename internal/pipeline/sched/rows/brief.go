@@ -71,6 +71,14 @@ type Handoff struct {
 	Stat, Range string
 }
 
+// BugInfo is spec.bug of a bug requirement as the coder is told it (D-358):
+// the observed failure with its log excerpt, the expected behaviour, the repro.
+type BugInfo struct {
+	Observed, Expected string
+	Repro              []string
+	Cause              string
+}
+
 // Brief is what a session is told, gathered from the database (protocol-run
 // PF-CTX); the stage renders it.
 type Brief struct {
@@ -79,6 +87,7 @@ type Brief struct {
 	Outcome                  []Acc
 	Boundaries               []string
 	Change                   []string // spec.change of the whole requirement (D-182)
+	Bug                      *BugInfo // spec.bug of a bug requirement; coder only (D-358)
 	StepID, StepGoal         string
 	StepAcceptance           []StepAcc
 	Others                   []StepLine

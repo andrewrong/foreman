@@ -16,6 +16,10 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 	in.ReqKind = "feature"
 	if req.Spec.Bug != nil {
 		in.ReqKind = "bug"
+		if role != RoleReviewer {
+			b := req.Spec.Bug
+			in.Bug = &BugInfo{Observed: b.Observed, Expected: b.Expected, Repro: b.Repro, Cause: b.Cause}
+		}
 	}
 	accs := map[string]model.Acceptance{}
 	for _, a := range req.Spec.Outcome {

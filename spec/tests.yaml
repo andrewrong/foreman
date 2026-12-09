@@ -59,6 +59,7 @@ tests:
 - {"name":"test:asks-command-lists-open-asks","covers":["D-281"]}
 - {"name":"test:backup-rotation","covers":["D-047"]}
 - {"name":"test:base-conflict-names-files","covers":["D-154"]}
+- {"name":"test:base-fix-context-carries-log","covers":["D-358","protocol-run:PF-CTX"]}
 - {"name":"test:base-lang-failure-carries-exit-and-output","covers":["D-353"]}
 - {"name":"test:base-lang-prepares-other-language-roots","covers":["D-353"]}
 - {"name":"test:base-merged-into-step-head","covers":["D-154"]}
@@ -215,6 +216,7 @@ tests:
 - {"name":"test:claude-resume-argv","covers":["D-230"]}
 - {"name":"test:cleaner-removes-only-in-sessions","covers":["D-179"]}
 - {"name":"test:clock-fake-block-until","covers":["D-267"]}
+- {"name":"test:coder-brief-carries-bug","covers":["D-358","protocol-run:PF-CTX"]}
 - {"name":"test:coder-brief-carries-change-and-verify-detail","covers":["D-182"]}
 - {"name":"test:coder-context-includes-project-files","covers":["D-224"]}
 - {"name":"test:coder-context-lists-acceptance-test-names","covers":["D-302"]}
@@ -242,6 +244,7 @@ tests:
 - {"name":"test:config-reload-surfaces-record-failure","covers":["D-207"]}
 - {"name":"test:config-revision-rollback","covers":["D-022"]}
 - {"name":"test:config-role-model-defaults","covers":["D-040","D-044"]}
+- {"name":"test:context-carries-bug-observed","covers":["D-358","protocol-run:PF-CTX"]}
 - {"name":"test:context-carries-change-and-verify-detail","covers":["D-182","protocol-run:PF-CTX"]}
 - {"name":"test:context-hides-superseded-discoveries","covers":["entities:E-DISC"]}
 - {"name":"test:context-names-run-directory","covers":["D-121"]}
@@ -507,6 +510,7 @@ tests:
 - {"name":"test:merge-back-conflict-hands-coder-the-base","covers":["D-150"]}
 - {"name":"test:merge-back-keeps-default-merge","covers":["D-197"]}
 - {"name":"test:merge-cleans-up","covers":["D-094"]}
+- {"name":"test:merge-gate-wait-reason","covers":["D-358"]}
 - {"name":"test:merge-requires-ci-job-success","covers":["D-296"]}
 - {"name":"test:merge-stage-github-answers","covers":["D-196"]}
 - {"name":"test:merged-head-covers-ours","covers":["D-196"]}
@@ -899,7 +903,9 @@ tests:
 - {"name":"test:status-clears-wait-when-deployed","covers":["D-215"]}
 - {"name":"test:status-collects-recent-rejections","covers":["D-290"]}
 - {"name":"test:status-counts-l0-waivers","covers":["D-224"]}
+- {"name":"test:status-gate-wait","covers":["D-358"]}
 - {"name":"test:status-render-blueprint-phase-labels","covers":["D-253"]}
+- {"name":"test:status-render-gate-wait","covers":["D-358"]}
 - {"name":"test:status-shows-config-revision","covers":["D-161"]}
 - {"name":"test:status-shows-daemon-state","covers":["D-095"]}
 - {"name":"test:status-shows-drain","covers":["D-140"]}

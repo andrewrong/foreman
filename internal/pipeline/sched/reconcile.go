@@ -60,8 +60,12 @@ func (s *Scheduler) leaseFor(ctx context.Context, st stepRow, req reqRow) (*gate
 	}
 	dec, err := s.d.Gate.Acquire(ctx, s.demand(st, req))
 	if err != nil || !dec.Allowed() {
+		if err == nil {
+			s.rememberGate(st.ID, gateReason(dec.Wait))
+		}
 		return nil, err
 	}
+	s.rememberGate(st.ID, "")
 	if err := s.holdRun(ctx, st.ID, dec.Lease); err != nil {
 		return nil, err
 	}
@@ -222,6 +226,9 @@ func (s *Scheduler) runMerge(ctx context.Context, st stepRow, req reqRow, run ru
 		if lease, err = s.leaseFor(ctx, st, req); err == nil && lease == nil {
 			s.pollMark(st.ID, pollMerge, false)
 		}
+	}
+	if err == nil {
+		err = s.recordGateWait(ctx, st.ID, run.ID) // D-358: say why the merge waits, or drop the note
 	}
 	if err != nil || lease == nil {
 		return leaseWait(err) // no merge slot / base health yet: never merge without them

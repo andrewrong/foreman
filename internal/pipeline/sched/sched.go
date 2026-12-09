@@ -128,9 +128,11 @@ type Scheduler struct {
 
 	dr *lifecycle.Drafts // the inbox and the owner's intake; built by index
 
-	obsMu  sync.Mutex
-	obs    map[string]runAttrs // run id -> attributes of its log records (obs.go)
-	causes map[string]string   // open wait causes by kind and step (waitcause.go)
+	obsMu     sync.Mutex
+	obs       map[string]runAttrs // run id -> attributes of its log records (obs.go)
+	causes    map[string]string   // open wait causes by kind and step (waitcause.go)
+	gateWait  map[string]string   // step id -> latest Gate wait reason (gatewait.go)
+	gateNoted map[string]string   // run id -> the Gate reason written on it (gatewait.go)
 
 	floors map[string]int // requirement id -> priority level inherited from the requirements waiting for it (order.go); guarded by mu
 }
