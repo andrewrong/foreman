@@ -3,6 +3,10 @@ package livetrack
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"strings"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // KindLive is the notify_queue kind of the owner's "requirement is live" line
@@ -15,11 +19,27 @@ const KindLive = "outcome_live"
 // (kind, subject) check makes a second report of the same deploy change nothing.
 // commit is empty for a requirement that was complete at merge.
 func queueLive(ctx context.Context, tx *sql.Tx, id, commit, now string) error {
-	msg := id + " 已上线：合并即完成，无需部署"
-	if commit != "" {
-		msg = id + " 已上线，线上版本 " + short(commit)
+	f, err := loadFacts(ctx, tx, id)
+	if err != nil { // the requirement row is gone: still say which one is live
+		f = Facts{ID: id, Merged: true}
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at)
+	v := Judge(f)
+	n, m := len(v.Proofs), len(v.Unproven)
+	where := "线上版本 " + short(commit)
+	if commit == "" {
+		where = "合并即完成，无需部署"
+	}
+	var text string
+	switch {
+	case m > 0: // merged and live, but not finished properly (D-363)
+		text = fmt.Sprintf(" 已合并并上线，但 %d 项验收未证明：%s；%s", m, strings.Join(v.Unproven, "、"), where)
+	case n == 0:
+		text = " 已上线（无验收项）：" + where
+	default:
+		text = fmt.Sprintf(" 已上线：验收 %d/%d 已证明，%s", n, n, where)
+	}
+	msg := model.ReqLine(id, f.Title, f.Goal, f.PR, text)
+	_, err = tx.ExecContext(ctx, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at)
 		SELECT ?, ?, ?, ?, ?
 		WHERE NOT EXISTS (SELECT 1 FROM notify_queue WHERE kind = ? AND subject = ?)
 		  AND NOT EXISTS (SELECT 1 FROM req_live WHERE req_id = ? AND alarmed_at IS NOT NULL)`,

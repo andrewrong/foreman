@@ -53,12 +53,12 @@ func TestOwnerOutcomeHandoffNotice(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("%d outcome_handoff rows, want 1: %q", len(got), got)
 	}
-	for _, want := range []string{"R-p-5 checking 已转人工：check 未通过", "--- FAIL: TestMin", "需要你选择：重试或放弃"} {
+	for _, want := range []string{"R-p-5 「t」 checking 已转人工：check 未通过", "〔目标：g〕", "--- FAIL: TestMin", "需要你选择：重试或放弃"} {
 		if !strings.Contains(got[0], want) {
 			t.Errorf("outcome line lacks %q:\n%s", want, got[0])
 		}
 	}
-	if strings.Contains(got[0], "\n") || len([]rune(got[0])) > 200 {
+	if strings.Contains(got[0], "\n") || len([]rune(got[0])) > 240 {
 		t.Errorf("not one short line (%d runes):\n%s", len([]rune(got[0])), got[0])
 	}
 	if long := e.outcomes("handoff"); len(long) != 1 || !strings.Contains(long[0], "已转人工接手") {
@@ -84,7 +84,7 @@ func TestOwnerOutcomeDroppedNotice(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := e.outcomes("outcome_dropped")
-	want := "R-p-4 " + blueprint.Coding + " 已放弃：cancelled by the development session"
+	want := "R-p-4 「t」 " + blueprint.Coding + " 已放弃：cancelled by the development session〔目标：g〕"
 	if len(got) != 1 || got[0] != want {
 		t.Fatalf("outcome_dropped = %q, want [%q]", got, want)
 	}
@@ -96,7 +96,9 @@ func TestOwnerOutcomeRejectedNotice(t *testing.T) {
 	t.Parallel()
 	e := newInboxEnv(t)
 	ctx := context.Background()
-	putInbox(t, e.home, "big.json", oversizedDraft("R-p-1"))
+	draft := oversizedDraft("R-p-1")
+	draft["spec"].(map[string]any)["title"], draft["spec"].(map[string]any)["goal"] = "Draft title", "Draft goal"
+	putInbox(t, e.home, "big.json", draft)
 	if _, err := e.s.Inbox(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +108,7 @@ func TestOwnerOutcomeRejectedNotice(t *testing.T) {
 	}
 	var msg string
 	e.row(`SELECT message FROM notify_queue WHERE kind = 'outcome_rejected'`, &msg)
-	if !strings.HasPrefix(msg, "R-p-1 intake 已拒绝：") || strings.Contains(msg, "\n") {
+	if !strings.HasPrefix(msg, "R-p-1 「Draft title」 intake 已拒绝：") || !strings.Contains(msg, "〔目标：Draft goal〕") || strings.Contains(msg, "\n") {
 		t.Errorf("outcome line %q", msg)
 	}
 	if n := e.count(`SELECT COUNT(*) FROM notify_queue WHERE kind = 'outcome_rejected'`); n != 1 {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // kindIdle is the notify_queue kind of the idle line; the ask pump sends it as
@@ -32,7 +34,7 @@ func (r *Runner) idle(ctx context.Context, all []Stuck) error {
 			if n, _ := res.RowsAffected(); n == 0 {
 				continue
 			}
-			msg := fmt.Sprintf("%s %s 在 %s 停留超过 %d 小时仍无进展，请看一下", s.ID, s.Title, s.Idle, int(r.IdleAfter.Hours()))
+			msg := model.ReqLineTx(ctx, tx, s.ID, fmt.Sprintf(" 在 %s 停留超过 %d 小时仍无进展，请看一下", s.Idle, int(r.IdleAfter.Hours())))
 			if _, err := tx.ExecContext(ctx, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES (?, ?, ?, ?, ?)`,
 				kindIdle, s.ID, s.ID+"@"+since, msg, r.now()); err != nil {
 				return err

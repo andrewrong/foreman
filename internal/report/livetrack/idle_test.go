@@ -44,6 +44,8 @@ func TestIdleNoticeOncePerStateEntry(t *testing.T) {
 	r.run.IdleAfter = 3 * time.Hour
 	seedReq(t, r.st.Work, "R-demo-1", "add the export button", model.HoldNone)
 	seedReq(t, r.st.Work, "R-demo-2", "x", model.HoldNone)
+	r.exec(`UPDATE requirements SET spec = json_set(spec, '$.goal', 'owners can export a report') WHERE id = 'R-demo-1'`)
+	r.exec(`INSERT INTO pull_requests (req_id, number, head_branch, state) VALUES ('R-demo-1', 12, 'foreman/x', 'open')`)
 	entered := r.clk.Now()
 	r.late = []Stuck{{ID: "R-demo-1", Title: "add the export button", Since: entered, Idle: "ci_wait"}}
 	r.clk.Advance(2 * time.Hour)
@@ -60,7 +62,7 @@ func TestIdleNoticeOncePerStateEntry(t *testing.T) {
 	if len(rows) != 1 || rows[0].req != "R-demo-1" {
 		t.Fatalf("want one idle row over two ticks, got %v", rows)
 	}
-	for _, want := range []string{"R-demo-1", "ci_wait", "3 小时"} {
+	for _, want := range []string{"R-demo-1 「add the export button」", "ci_wait", "3 小时", "目标：owners can export a report；PR #12"} {
 		if !strings.Contains(rows[0].msg, want) {
 			t.Fatalf("idle notice lacks %q: %s", want, rows[0].msg)
 		}

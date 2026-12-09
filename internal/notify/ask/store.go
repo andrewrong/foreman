@@ -193,11 +193,11 @@ func (s Store) askRow(ctx context.Context, a Ask, stamp string, parts int) error
 
 // ownerNoticeKinds are the queue kinds that are pushed to Telegram besides the
 // asks themselves: what needs a decision from the owner (D-290) and the
-// one-line outcomes of D-360 (live, handed off, dropped, draft rejected), whose
+// one-line outcomes of D-360 (live, handed off, dropped, draft rejected, idle) and the daily open list of D-363, whose
 // rows are sent as written (see outcomeKinds). Every other kind (handoff,
 // cancelled, starved, intake_rejected, ...) stays recorded in the queue for
 // foreman status and is never sent.
-const ownerNoticeKinds = `('remind', 'outcome_live', 'outcome_handoff', 'outcome_dropped', 'outcome_rejected', 'outcome_idle')`
+const ownerNoticeKinds = `('remind', 'outcome_live', 'outcome_handoff', 'outcome_dropped', 'outcome_rejected', 'outcome_idle', 'outcome_open')`
 
 // IsOutcomeKind reports whether a queue kind is one of the D-360 outcome lines.
 func IsOutcomeKind(kind string) bool { return strings.HasPrefix(kind, "outcome_") }

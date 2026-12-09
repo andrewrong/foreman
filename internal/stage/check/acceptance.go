@@ -43,7 +43,7 @@ func runAcceptance(ctx context.Context, env Env, j l0Job, items []AcceptanceItem
 						it.ID, it.Command, noMatch("-run "+strings.Join(miss, ", "), miss), env.redact(log)))
 					return ev, nil
 				}
-				note = append(note, it.ID+" pass (exit 0)")
+				note = append(note, model.AcceptancePassNote(it.ID))
 				continue
 			}
 			return ev, err
@@ -52,7 +52,7 @@ func runAcceptance(ctx context.Context, env Env, j l0Job, items []AcceptanceItem
 		ev.LogTail = logTail(fmt.Sprintf("acceptance %s failed: %s\n%s%s", it.ID, it.Command, pytestNoMatch(it.Command, ev.LogTail)+programMissing(it.Command, ev.LogTail), ev.LogTail))
 		return ev, nil
 	}
-	return model.Event{Name: model.EventCheckPass, Head: j.Head, Note: "acceptance executed: " + strings.Join(note, "; ")}, nil
+	return model.Event{Name: model.EventCheckPass, Head: j.Head, Note: model.AcceptanceNotePrefix + strings.Join(note, "; ")}, nil
 }
 
 // acceptanceJob derives the job that runs one acceptance command from L0's job

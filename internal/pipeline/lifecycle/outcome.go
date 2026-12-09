@@ -3,10 +3,12 @@ package lifecycle
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // The notify_queue kinds of the owner's outcome lines (D-360): one short Chinese
@@ -43,18 +45,18 @@ func queueOutcome(ctx context.Context, tx *sql.Tx, kind, reqID, subject, msg, no
 // Each hand-off is its own outcome (the subject carries the time), so a
 // requirement that is continued and stops again is told again.
 func queueHandoffOutcome(ctx context.Context, tx *sql.Tx, reqID string, before blueprint.Machine, out blueprint.Outcome, ev blueprint.Event, now string) error {
-	msg := reqID + " " + before.State + " 已转人工：" + failureOf(ev, out.Machine)
+	msg := " " + before.State + " 已转人工：" + failureOf(ev, out.Machine)
 	if why := outcomeReason(reasonText(ev)); why != "" {
 		msg += "（" + why + "）"
 	}
 	if out.To == blueprint.HandedOff {
 		msg += "；需要你选择：重试或放弃（foreman continue " + reqID + "）"
 	}
-	return queueOutcome(ctx, tx, kindOutcomeHandoff, reqID, reqID+"@"+now, msg, now)
+	return queueOutcome(ctx, tx, kindOutcomeHandoff, reqID, reqID+"@"+now, model.ReqLineTx(ctx, tx, reqID, msg), now)
 }
 
 func queueDroppedOutcome(ctx context.Context, tx *sql.Tx, reqID, step, reason, now string) error {
-	return queueOutcome(ctx, tx, kindOutcomeDropped, reqID, reqID, reqID+" "+step+" 已放弃："+outcomeReason(reason), now)
+	return queueOutcome(ctx, tx, kindOutcomeDropped, reqID, reqID, model.ReqLineTx(ctx, tx, reqID, " "+step+" 已放弃："+outcomeReason(reason)), now)
 }
 
 // queueRejectOutcome tells the owner a draft was rejected, under the requirement
@@ -64,7 +66,9 @@ func (dr *Drafts) queueRejectOutcome(ctx context.Context, name string, raw []byt
 	if who == "" {
 		who = name
 	}
-	msg := who + " intake 已拒绝：" + outcomeReason(reasons)
+	var d struct{ Spec struct{ Title, Goal string } }
+	_ = json.Unmarshal(raw, &d)
+	msg := model.ReqLine(who, d.Spec.Title, d.Spec.Goal, 0, " intake 已拒绝："+outcomeReason(reasons))
 	return dr.d.DB.Write(ctx, func(tx *sql.Tx) error {
 		return queueOutcome(ctx, tx, kindOutcomeRejects, "", name, msg, dr.d.Clock.Now().UTC().Format(timeLayout))
 	})

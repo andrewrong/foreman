@@ -7,6 +7,28 @@ import (
 	"time"
 )
 
+func (r *rig) exec(q string, args ...any) {
+	r.t.Helper()
+	err := r.st.Work.Write(context.Background(), func(tx *sql.Tx) error { _, err := tx.Exec(q, args...); return err })
+	if err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// proven gives requirement id one test item, its goal and a pull request.
+func (r *rig) proven(id, item, goal string, pr int) {
+	r.t.Helper()
+	r.exec(`UPDATE requirements SET spec = json_object('title', json_extract(spec, '$.title'), 'goal', ?,
+		'outcome', json_array(json_object('id', ?, 'verify', 'test', 'verify_detail', 'TestX'))) WHERE id = ?`, goal, item, id)
+	r.exec(`INSERT INTO pull_requests (req_id, number, head_branch, state) VALUES (?, ?, 'foreman/x', 'merged')`, id, pr)
+}
+
+func (r *rig) checkRun(id, note string) {
+	r.t.Helper()
+	r.exec(`INSERT INTO runs (id, req_id, role, status, spec_version, dir, config_rev, started_at, ended_at, outcome, note)
+		VALUES ('c-'||?, ?, 'check', 'ended', 1, 'd', 1, '2026-12-06T08:00:00Z', '2026-12-06T08:01:00Z', 'ok', ?)`, id, id, note)
+}
+
 // queued returns the outcome_live notices as "subject|message" lines.
 func (r *rig) queued() []string {
 	r.t.Helper()
@@ -39,17 +61,26 @@ func TestOwnerOutcomeLiveNotice(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
 	r.merged("R-demo-1", "加缓存", "aaa", "internal/x/x.go")
+	r.merged("R-demo-3", "改日志", "ccc", "internal/z/z.go")
+	r.proven("R-demo-1", "A1", "缓存热点查询", 5)
+	r.checkRun("R-demo-1", "acceptance executed: A1 pass (exit 0)")
+	r.proven("R-demo-3", "A1", "日志不再重复", 6) // no check run named A1: unproven
 	if len(r.queued()) != 0 {
 		t.Fatalf("a notice before the requirement is live: %v", r.queued())
 	}
 	for i := 0; i < 2; i++ {
-		if _, err := r.tr.MarkLive(ctx, "demo", "d1d1d1d9999", []string{"aaa"}); err != nil {
+		if _, err := r.tr.MarkLive(ctx, "demo", "d1d1d1d9999", []string{"aaa", "ccc"}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	want := "R-demo-1|R-demo-1 已上线，线上版本 d1d1d1d"
-	if got := r.queued(); len(got) != 1 || got[0] != want {
-		t.Fatalf("queued %q, want [%q]", got, want)
+	// The notice carries the requirement's context and its basis: proof counts and
+	// version, or, for a merge with an unproven item, a different text (D-363).
+	want := []string{
+		"R-demo-1|R-demo-1 「加缓存」 已上线：验收 1/1 已证明，线上版本 d1d1d1d〔目标：缓存热点查询；PR #5〕",
+		"R-demo-3|R-demo-3 「改日志」 已合并并上线，但 1 项验收未证明：A1；线上版本 d1d1d1d〔目标：日志不再重复；PR #6〕",
+	}
+	if got := r.queued(); len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("queued %q, want %q", got, want)
 	}
 }
 
@@ -66,7 +97,7 @@ func TestOwnerOutcomeLiveNoDeployNotice(t *testing.T) {
 		}
 	}
 	got := r.queued()
-	want := []string{"R-demo-1|R-demo-1 已上线：合并即完成，无需部署", "R-docsonly-2|R-docsonly-2 已上线：合并即完成，无需部署"}
+	want := []string{"R-demo-1|R-demo-1 「只改文档」 已上线（无验收项）：合并即完成，无需部署", "R-docsonly-2|R-docsonly-2 「无服务」 已上线（无验收项）：合并即完成，无需部署"}
 	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("queued %q, want %q", got, want)
 	}
