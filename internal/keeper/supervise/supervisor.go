@@ -282,7 +282,7 @@ func (s *Supervisor) reconcileOne(ctx context.Context, p *proc, spec Spec, now t
 	if spec.OwnerStopped() {
 		return
 	}
-	if _, err := os.Stat(spec.Current()); err != nil { // not deployed yet
+	if _, err := os.Stat(spec.Current()); err != nil && !spec.External { // not deployed yet
 		return
 	}
 	if p.pid.Pid != 0 && !p.counted {

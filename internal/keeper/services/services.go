@@ -187,6 +187,9 @@ func (s *Service) checkHostFields(add func(string, ...any)) {
 
 // Finish validates s and fills defaults.
 func (s *Service) Finish(home string) error {
+	if s.External() {
+		return s.finishExternal(home)
+	}
 	var errs []error
 	add := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
 	if !nameRe.MatchString(s.Name) {
@@ -320,7 +323,7 @@ func Match(pattern, file string) bool {
 func CheckRepos(all map[string]*Service, served []string) error {
 	var errs []error
 	for _, s := range all {
-		if !slices.Contains(served, s.Repo) {
+		if !s.External() && !slices.Contains(served, s.Repo) {
 			errs = append(errs, fmt.Errorf("service %s: repo %s is not a foreman project", s.Name, s.Repo))
 		}
 	}

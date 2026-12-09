@@ -23,7 +23,9 @@ func StatusText(home string, m map[string]*services.Service) string {
 	b.WriteString("\nkeeper 服务\n")
 	for _, s := range all {
 		cur := short(CurrentSHA(s))
-		if cur == "" {
+		if s.External() {
+			cur = "外部" // no repo, no release (D-357)
+		} else if cur == "" {
 			cur = "未部署"
 		}
 		state, sick := "已停止", unavailable(s)

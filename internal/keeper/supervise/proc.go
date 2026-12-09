@@ -38,13 +38,21 @@ type Spec struct {
 	Env    map[string]string
 	Health string // optional; an answering URL means somebody else runs it
 	LogMax int64
+	// External marks a no-repo service (D-357): it runs in Dir itself, there is
+	// no current/ to wait for.
+	External bool
 	// RestartUnhealthy restarts a running service whose Health has failed for
 	// this long, at most MaxHealthRestarts an hour; zero turns it off.
 	RestartUnhealthy time.Duration
 }
 
 // Current is the directory the service runs in.
-func (s Spec) Current() string { return filepath.Join(s.Dir, "current") }
+func (s Spec) Current() string {
+	if s.External {
+		return s.Dir
+	}
+	return filepath.Join(s.Dir, "current")
+}
 
 func (s Spec) runDir() string { return filepath.Join(s.Dir, "run") }
 

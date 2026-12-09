@@ -309,6 +309,12 @@ tests:
 - {"name":"test:envclass-db-dial","covers":["D-296"]}
 - {"name":"test:exec-runner-cancel-sends-sigterm-first","covers":["D-325"]}
 - {"name":"test:exec-runner-kills-group-after-grace","covers":["D-325"]}
+- {"name":"test:external-service-deploy-refused","covers":["D-357"]}
+- {"name":"test:external-service-needs-no-project-repo","covers":["D-357"]}
+- {"name":"test:external-service-runs-and-restarts-like-host","covers":["D-357"]}
+- {"name":"test:external-service-through-foreman-commands","covers":["D-357"]}
+- {"name":"test:external-way-accepts-host-fields-only","covers":["D-357"]}
+- {"name":"test:external-way-rejects-repo-and-deploy-fields","covers":["D-357"]}
 - {"name":"test:failed-language-warm-leaves-its-cache-out-of-the-record","covers":["D-178"]}
 - {"name":"test:failed-run-kept","covers":["D-108"]}
 - {"name":"test:failed-start-keeps-output-tail","covers":["D-200"]}

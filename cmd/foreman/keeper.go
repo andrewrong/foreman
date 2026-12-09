@@ -73,6 +73,9 @@ func RequestDeploy(home, service, sha string, takeover bool) error {
 	if all[service] == nil {
 		return fmt.Errorf("no service %q declared in config/services.toml", service)
 	}
+	if all[service].External() {
+		return fmt.Errorf("%s: %s", service, deploy.ExternalDeployMsg)
+	}
 	return deploy.Enqueue(home, deploy.Request{Service: service, SHA: sha, Manual: true, Takeover: takeover})
 }
 

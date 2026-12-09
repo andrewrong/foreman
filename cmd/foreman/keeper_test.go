@@ -192,3 +192,42 @@ func TestStopCommandQueuesKeeperStop(t *testing.T) {
 		t.Fatalf("inbox: %d files %s", len(ents), all)
 	}
 }
+
+const externalService = `
+[services.ollama]
+way = "external"
+run = ["/opt/ollama/bin/ollama", "serve"]
+boot = true
+`
+
+// test:external-service-through-foreman-commands (D-357): an external service
+// loads without a matching project repo, shows in `foreman status`, accepts
+// stop/start/restart requests, and `foreman deploy` refuses it with the
+// owner's message and queues nothing.
+func TestExternalServiceThroughForemanCommands(t *testing.T) {
+	home := keeperHome(t, externalService)
+	all, err := loadKeeperServices(home)
+	if err != nil || all["ollama"] == nil || all["ollama"].Repo != "" {
+		t.Fatalf("load: %v %+v", err, all["ollama"])
+	}
+	if got := KeeperStatus(home); !strings.Contains(got, "ollama") || !strings.Contains(got, "外部") {
+		t.Fatalf("status:\n%s", got)
+	}
+	t.Setenv("FOREMAN_HOME", home)
+	var out, errb bytes.Buffer
+	if code := runDeploy([]string{"ollama"}, &out, &errb); code == 0 ||
+		!strings.Contains(errb.String(), "external services are not deployed; upgrade the program with its own package manager") {
+		t.Fatalf("deploy: code %d out %q err %q", code, out.String(), errb.String())
+	}
+	if ents, _ := os.ReadDir(filepath.Join(home, "keeper", "inbox")); len(ents) != 0 {
+		t.Fatalf("a refused deploy was queued: %v", ents)
+	}
+	for name, f := range map[string]func(string, string) error{"restart": RequestRestart, "stop": RequestStop, "start": RequestStart} {
+		if err := f(home, "ollama"); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	if ents, _ := os.ReadDir(filepath.Join(home, "keeper", "inbox")); len(ents) != 3 {
+		t.Fatalf("inbox: %v", ents)
+	}
+}

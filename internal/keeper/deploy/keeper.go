@@ -249,7 +249,7 @@ func (k *Keeper) handle(ctx context.Context, r Request, m map[string]*services.S
 	var auto []*services.Service
 	k.Dep.Refresh(ctx, r.Repo)
 	for _, s := range all {
-		if s.Repo != r.Repo {
+		if s.External() || s.Repo != r.Repo {
 			continue
 		}
 		dec, hits := s.Decide(r.Files)
