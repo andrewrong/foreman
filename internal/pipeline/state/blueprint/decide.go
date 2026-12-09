@@ -88,6 +88,8 @@ func counterOf(state, event string) string {
 		return "access_requests"
 	case "ci_fail": // D-304: only the at-cap rows that may grant the one extra round carry a counter guard
 		return "ci_extra_round"
+	case "deadline_passed": // D-362 1: only ci_wait's rows carry a counter guard on it
+		return "ci_never"
 	case "ci_progress":
 		if state == Merging {
 			return "merge_waits"
@@ -291,7 +293,11 @@ func applyEffect(n *Machine, old Machine, ev Event, e string) error {
 		}
 		n.Counters[name]++
 	case strings.HasPrefix(e, "reset:"):
-		delete(n.Counters, strings.TrimPrefix(e, "reset:"))
+		name := strings.TrimPrefix(e, "reset:")
+		delete(n.Counters, name)
+		if name == "ci_extensions" { // D-362 1: a CI verdict or a repair ends the ci_wait, so its "never started" wait too
+			delete(n.Counters, "ci_never")
+		}
 	case strings.HasPrefix(e, "set:"):
 		return applySet(n, ev, strings.TrimPrefix(e, "set:"))
 	case strings.HasPrefix(e, "req_hold:owner:"):

@@ -57,6 +57,8 @@ type FakeGitHub struct {
 	Plan func(head string, attempt int) CiOutcome
 	// pending keeps every L1 run in progress forever.
 	Pending bool
+	// NoRuns lists no check run and no workflow run for any head: the CI never started.
+	NoRuns bool
 	// limited answers the PR list with a primary rate limit (reset one hour
 	// after resetUnix).
 	Limited   bool
@@ -113,6 +115,9 @@ func (f *FakeGitHub) Head(sha string) *CiHead {
 
 // CheckRuns is OP-07 for a head: each read advances the fake CI one phase.
 func (f *FakeGitHub) CheckRuns(head string) []ops.CheckRun {
+	if f.NoRuns {
+		return []ops.CheckRun{}
+	}
 	h := f.Head(head)
 	run := ops.CheckRun{ID: int64(100 + h.Attempt), Name: "ci", HeadSHA: head, Status: "in_progress"}
 	if f.Pending {
@@ -135,6 +140,9 @@ func (f *FakeGitHub) CheckRuns(head string) []ops.CheckRun {
 
 // WorkflowRuns is OP-08 filtered by head sha: one workflow run per head.
 func (f *FakeGitHub) WorkflowRuns(head string) []ops.Run {
+	if f.NoRuns {
+		return []ops.Run{}
+	}
 	h, ok := f.Heads[head]
 	if !ok {
 		return []ops.Run{}

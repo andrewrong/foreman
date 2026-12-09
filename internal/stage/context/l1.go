@@ -119,7 +119,7 @@ func pendingEvent(r L1Request) *model.Event {
 		}
 	}
 	return &model.Event{Name: model.EventDeadlinePassed, PR: r.PR, Head: r.Head,
-		Detail: "no L1 run in progress for the head"}
+		Detail: "CI never started: no L1 run in progress for the head"}
 }
 
 func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) {

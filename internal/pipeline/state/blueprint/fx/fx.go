@@ -57,8 +57,10 @@ func save(ctx context.Context, tx *sql.Tx, reqID string, m blueprint.Machine, ke
 	}
 	q := `UPDATE requirements SET bp = ? WHERE id = ? AND flow = 'blueprint'`
 	if keepDue {
-		q = `UPDATE requirements SET bp = CASE WHEN json_type(bp, '$.due_at') IS NULL THEN json(?1)
-			ELSE json_set(?1, '$.due_at', json_extract(bp, '$.due_at')) END WHERE id = ?2 AND flow = 'blueprint'`
+		// entered_at (lifecycle's setEntered, D-362 2) is kept the same way.
+		q = `UPDATE requirements SET bp = json_set(CASE WHEN json_type(bp, '$.due_at') IS NULL THEN json(?1)
+			ELSE json_set(?1, '$.due_at', json_extract(bp, '$.due_at')) END,
+			'$.entered_at', COALESCE(json_extract(bp, '$.entered_at'), '')) WHERE id = ?2 AND flow = 'blueprint'`
 	}
 	_, err = tx.ExecContext(ctx, q, string(b), reqID)
 	return err

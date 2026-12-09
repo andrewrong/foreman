@@ -3,8 +3,10 @@ package sched
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
+	rw "github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -81,7 +83,17 @@ func (h BPHost) Exec(ctx context.Context, id, runID, state string) (*model.Event
 			return nil, err
 		}
 	}
-	out := h.s.execute(ctx, h.step(req, state), req, runRow{ID: runID, Model: h.s.d.Models[map[string]string{"coding": "coder", "reviewing": "reviewer"}[state]]})
+	st := h.step(req, state)
+	if state == "ci_wait" { // D-362 1: past bp.due_at the stage tells "CI running" from "CI never started"
+		var due string
+		if err := h.s.d.DB.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `SELECT COALESCE(json_extract(bp, '$.due_at'), '') FROM requirements WHERE id = ?`, id).Scan(&due)
+		}); err != nil {
+			return nil, err
+		}
+		st.Deadline, _ = time.Parse(rw.TimeLayout, due)
+	}
+	out := h.s.execute(ctx, st, req, runRow{ID: runID, Model: h.s.d.Models[map[string]string{"coding": "coder", "reviewing": "reviewer"}[state]]})
 	return out.Event, out.Err
 }
 

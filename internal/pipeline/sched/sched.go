@@ -38,6 +38,8 @@ type Deps struct {
 		Refresh(ctx context.Context, resource string) error
 	}
 	Home string // FOREMAN_HOME, absolute and short (RunTmp <= 70 bytes)
+	// Poll sets the GitHub poll intervals of a waiting step (D-362); zero keeps D-119's.
+	Poll PollConfig
 	// TmpRoot is the directory of the per-Run short TMPDIRs (D-102); empty
 	// leaves them alone.
 	TmpRoot string

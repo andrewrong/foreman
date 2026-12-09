@@ -65,6 +65,30 @@ func TestBlueprintConflictRetryStartsCoder(t *testing.T) {
 	}
 }
 
+// D-362 4: a pull request that stopped being mergeable while CI runs is
+// repaired through the coder like a conflict found at the merge (B71-B73).
+func TestBlueprintMergeConflictInCiWaitRepairs(t *testing.T) {
+	r := started(t)
+	r.m.State = CIWait
+	r.m.Counters["ci_extensions"] = 3
+	out := r.do("merge_conflict", sig("c1"), func(e *Event) { e.Conflict = true })
+	if r.m.State != Queued || r.m.NextSession != "repair" || r.m.RepairRounds != 1 || r.m.Counters["ci_extensions"] != 0 {
+		t.Fatalf("row %s state %s next %q rounds %d ext %d", out.RowID, r.m.State, r.m.NextSession, r.m.RepairRounds, r.m.Counters["ci_extensions"])
+	}
+	if !slices.Contains(out.Effects, "add_findings:check") || slices.Contains(out.Effects, "notify_handoff") {
+		t.Fatalf("effects %v: want the conflict as a check finding and no hand-off", out.Effects)
+	}
+	r.m.State = CIWait
+	r.do("merge_conflict", sig("c1"))
+	r.want(HandedOff) // the same conflict again is not retried
+
+	r = started(t)
+	r.m.State, r.m.RepairRounds = CIWait, RepairCap
+	if out := r.do("merge_conflict", sig("c2")); r.m.State != HandedOff || !slices.Contains(out.Effects, "notify_handoff") {
+		t.Fatalf("at the cap: row %s state %s", out.RowID, r.m.State)
+	}
+}
+
 // A hand-off that is not a conflict keeps D-243's rows.
 func TestBlueprintNonConflictRetryUnchanged(t *testing.T) {
 	r := handedOff(t)

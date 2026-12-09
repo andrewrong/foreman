@@ -202,7 +202,7 @@ blueprint:
     rounds:   [below, at_cap]           # repair_rounds 对 cap 2
     repeat:   [new, seen]               # 失败签名在本需求的修复轮里是否已出现过（D-138 ① 的签名）
     turns:    [below_ceiling, at_ceiling]  # coder 累计回合对当前上限（100，每次 owner 继续 +100）
-    counter:  [below, at_cap]           # 其余计数（bad_result、infra、silent、access_requests、ci_extensions、merge_waits、base_moves、env_blocks、ci_extra_round）
+    counter:  [below, at_cap]           # 其余计数（bad_result、infra、silent、access_requests、ci_extensions、merge_waits、base_moves、env_blocks、ci_extra_round、ci_never）
     reason:   [deps, quota, infra, access]   # waiting 的原因
     amount:   [raises, not_raises]      # owner_raise_cost 给的新上限是否高于当前累计费用
     granted:  [new, already]            # guardrail_hit：该 head 是否已被 owner 批准过（已批准则不触发，S47 同理）
@@ -220,6 +220,7 @@ blueprint:
     silent:           { cap: 1, reset: [never], note: "第 1 次接着做（能 resume 则 resume，否则新会话带 diff），第 2 次交接；不算修复轮" }
     access_requests:  { cap: 5, reset: [never], note: "访问申请流程沿用旧表语义（D-170 的 access 部分），挂在 waiting(access)，deadline 10m；到期或到顶交接" }
     ci_extensions:    { cap: 12, reset: [ci_pass, ci_fail], note: "35m × 12 ≈ 7h" }
+    ci_never:         { cap: 1, reset: [ci_pass, ci_fail], note: "D-362 1：ci_wait 到期仍没有 check run 时多等一个 35m 的次数（随 reset:ci_extensions 一并清零）" }
     merge_waits:      { cap: 6, reset: [merged] }
     base_moves:       { cap: 3, reset: [never], note: "合并前基线又前进、只需重跑 CI 的次数（不再有增量 review，D-223 ⑤）" }
     env_blocks:       { cap: 3, reset: [never], note: "环境阻塞的次数；到顶交接" }
@@ -231,7 +232,7 @@ blueprint:
     coding: "会话自身的 max_turns 与静默检测（D-141）"
     checking: "check 阶段 deadline（沿用 deadlines.check）；超时 = infra"
     reviewing: "reviewer 回合上限 D-155、D-157；超时 = infra"
-    ci_wait: "35m，到期发 infra 或 ci_progress"
+    ci_wait: "35m，到期按 GitHub 当前状态发事件：有在跑的 check run 发 ci_progress（延长），没有任何 check run 发 deadline_passed（B109 多等一轮，B110 交接 CI never started），已有结论按结论走；infra 另算"
     merging: "沿用 merge 槽 deadline；ci_progress 延长至 merge_waits 上限"
     hold_*、handed_off: "H17 提醒一次后保持，直到 owner 回答（有界的等待说明，C-02）"
   table:
@@ -298,13 +299,15 @@ blueprint:
     - { id: B108, from: [ci_wait], event: ci_fail, guard: { rounds: at_cap, repeat: new, counter: at_cap }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-304：额外一轮已用过，或 owner 继续之后（D-223 ④，Decide 把 post_handoff 当作 at_cap）：交接" }
     - { id: B64, from: [ci_wait], event: ci_progress, guard: { counter: below },  to: ci_wait,    effects: [extend_deadline, "inc:ci_extensions"] }
     - { id: B65, from: [ci_wait], event: ci_progress, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
+    - { id: B109, from: [ci_wait], event: deadline_passed, guard: { counter: below },  to: ci_wait,    effects: [extend_deadline, "inc:ci_never"], note: "D-362 1：ci_wait 到期时 GitHub 没有该 head 的任何 check run（CI 没启动）；forge 没有启动 CI 的操作，无可重触发，再等一个 35m（CI 可能晚启动）" }
+    - { id: B110, from: [ci_wait], event: deadline_passed, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff], note: "D-362 1：再等一轮仍没有 check run：交接，原因写 CI never started" }
     - { id: B66, from: [ci_wait], event: infra, guard: { counter: below },  to: waiting,    effects: ["inc:infra", "set:reason=infra", "set:resume_stage=ci_wait"] }
     - { id: B67, from: [ci_wait], event: infra, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
     # ---- merging ----
     - { id: B70, from: [merging], event: merged, to: done, effects: [release_session_repo] }
-    - { id: B71, from: [merging], event: merge_conflict, guard: { rounds: below, repeat: new },  to: queued,     effects: ["inc:repair_rounds", "add_findings:check", "set:next_session=repair"] }
-    - { id: B72, from: [merging], event: merge_conflict, guard: { rounds: below, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-248：交接前也写 check finding，重试的 coder 看得到冲突原文" }
-    - { id: B73, from: [merging], event: merge_conflict, guard: { rounds: at_cap },              to: handed_off, effects: ["add_findings:check", notify_handoff] }
+    - { id: B71, from: [ci_wait, merging], event: merge_conflict, guard: { rounds: below, repeat: new },  to: queued,     effects: ["reset:ci_extensions", "inc:repair_rounds", "add_findings:check", "set:next_session=repair"], note: "D-362 4：ci_wait 里 GitHub 报告 PR 不可合并（mergeable=false 且本地合并确有冲突）同走 B71-B73；reset:ci_extensions 因修复后重新进入 ci_wait" }
+    - { id: B72, from: [ci_wait, merging], event: merge_conflict, guard: { rounds: below, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-248：交接前也写 check finding，重试的 coder 看得到冲突原文" }
+    - { id: B73, from: [ci_wait, merging], event: merge_conflict, guard: { rounds: at_cap },              to: handed_off, effects: ["add_findings:check", notify_handoff] }
     - { id: B103, from: [reviewing], event: merge_back_conflict, guard: { rounds: below, repeat: new },  to: queued,     effects: ["inc:repair_rounds", "add_findings:check", "set:next_session=repair"], note: "D-298：reviewer 批准后合并回需求分支遇到真实内容冲突：同 check_fail 回 coder（finding 带 git rebase 指令与冲突文件），占一个修复轮；此前该事件无行，落入 B35 交接" }
     - { id: B104, from: [reviewing], event: merge_back_conflict, guard: { rounds: below, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-298：同一冲突签名再次出现" }
     - { id: B105, from: [reviewing], event: merge_back_conflict, guard: { rounds: at_cap },              to: handed_off, effects: ["add_findings:check", notify_handoff] }

@@ -126,7 +126,10 @@ keys:
   - { key: deadlines.infra_backoff,                   file: runtime.toml, type: string,      default: "1m,5m,15m,30m", source: D-153, note: "infra 退避梯度（逗号分隔的时长）；第 n 次取第 n 档，超过最后一档沿用最后一档；计数到 limits.infra 转 hold H7" }
   # 流水线（D-232）
   - { key: pipeline.default_flow,                     file: runtime.toml, type: string,      default: "blueprint", source: D-260, note: "需求没有写 flow 时走的状态机；只剩 blueprint（legacy 流程已移除，写 legacy 会拒绝启动，D-260）" }
-  - { key: pipeline.session_resume,                   file: runtime.toml, type: bool,        default: "true",  source: D-232, note: "blueprint 流程的 coder 会话是否续接（保存会话记录并以 --resume 恢复）；false 时每次都是新会话" }
+  - { key: pipeline.poll_interval,                    file: runtime.toml, type: duration,    default: "60s",   source: D-362, note: "等 CI 与合并的 PR 两次 GitHub 轮询的间隔（forge.yaml 轮询规则，D-119）；范围 [1s, 1h]" }
+  - { key: pipeline.poll_slow_interval,               file: runtime.toml, type: duration,    default: "180s",  source: D-362, note: "等待超过 poll_slow_after 后的轮询间隔；不得小于 poll_interval，至多 1h" }
+  - { key: pipeline.poll_slow_after,                  file: runtime.toml, type: duration,    default: "15m",   source: D-362, note: "步骤等了这么久之后改用 poll_slow_interval；0 表示一直用 poll_interval" }
+  - { key: pipeline.session_resume,                  file: runtime.toml, type: bool,        default: "true",  source: D-232, note: "blueprint 流程的 coder 会话是否续接（保存会话记录并以 --resume 恢复）；false 时每次都是新会话" }
   # foreman ship（D-267）：ship.sh 里写死的值
   - { key: ship.remote,                               file: runtime.toml, type: string,      default: "origin",   source: D-267, note: "ship 推送与取回用的 git remote" }
   - { key: ship.dev_branch,                           file: runtime.toml, type: string,      default: "dev/v1",   source: D-267, note: "合并目标与最终推送的分支；不得是 main" }
@@ -163,7 +166,8 @@ keys:
   - { key: timezone,                                  file: notify.toml,  type: string,   default: "unset", source: "CF-08", note: "免打扰窗口的 IANA 时区名；不设置按 UTC" }
   - { key: ask_remind_every,                          file: notify.toml,  type: duration, default: "1h",    source: D-265, note: "已停用（D-290）：不再重发 handed_off 询问；键仍被接受，只为不让旧 notify.toml 报错" }
   - { key: live_alarm_after,                          file: notify.toml,  type: duration, default: "30m",  source: D-331, note: "合并后超过此时间仍未上线，发一条 Telegram 报警（同因只计数）；0 关闭" }
-  - { key: stuck_after,                               file: notify.toml,  type: duration, default: "24h",  source: D-331, note: "卡住或退回的需求先进简报，超过此时间仍无人处理才发 Telegram；0 关闭" }
+  - { key: idle_after,                                file: notify.toml,  type: duration, default: "3h",   source: D-362, note: "blueprint 需求在 reviewing、ci_wait、merging 里超过此时间没有推送、检查或状态变化，发一行 Telegram（报告空闲多久，每次进入该状态只发一次）；0 关闭" }
+  - { key: stuck_after,                             file: notify.toml,  type: duration, default: "24h",  source: D-331, note: "卡住或退回的需求先进简报，超过此时间仍无人处理才发 Telegram；0 关闭" }
   # projects/<p>.toml
   - { key: repo_path,                                 file: projects/<p>.toml, type: path,   default: "owner", source: CF-01 }
   - { key: github_repo,                               file: projects/<p>.toml, type: string, default: "owner", source: CF-01 }

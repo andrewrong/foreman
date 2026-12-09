@@ -182,6 +182,10 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 	if !ok || detail.PR.Head.SHA != head {
 		return res, pending(r, &res) // GitHub has not seen our head yet
 	}
+	if ev, err := prConflict(ctx, env, r, detail.PR, head); err != nil || ev != nil { // D-362 4
+		res.Event = ev
+		return res, err
+	}
 	l1, err := ctxmd.ReadL1(ctx, ctxmd.L1Env{Ops: env.Ops, Repo: env.Repo}, ctxmd.L1Request{Head: head, PR: pr.Number, Call: call, Checks: detail.Checks, BaseRun: poll.BaseRun,
 		Reruns: r.Reruns[head], MarkRerun: r.MarkRerun, DeadlinePassed: r.DeadlinePassed, CIJobs: r.CIJobs})
 	if err != nil {
@@ -315,7 +319,7 @@ func pushRefused(head string, pr int, r *privguard.Refusal) *model.Event {
 func pending(r Request, res *Result) error {
 	if r.DeadlinePassed {
 		res.Event = &model.Event{Name: model.EventDeadlinePassed, PR: res.PR, Head: res.Head,
-			Detail: "GitHub has not seen the head"}
+			Detail: "CI never started: GitHub has not seen the head"}
 	}
 	return nil
 }

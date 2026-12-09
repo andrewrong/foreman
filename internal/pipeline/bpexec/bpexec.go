@@ -205,7 +205,10 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 		return false, err
 	}
 	m := v.m
-	if !v.due.IsZero() && !e.Clock.Now().Before(v.due) {
+	// D-362 1: a passed ci_wait bound is not a blind "CI still running": the stage
+	// reads GitHub with DeadlinePassed set (the host knows bp.due_at) and says
+	// which it is: ci_progress, deadline_passed (no check run) or the verdict.
+	if !v.due.IsZero() && !e.Clock.Now().Before(v.due) && m.State != blueprint.CIWait {
 		return e.deadline(ctx, id, m.State)
 	}
 	switch m.State {
@@ -320,11 +323,7 @@ func (e *Exec) waiting(ctx context.Context, id string, v view) (bool, error) {
 
 // deadline sends the event a passed wait bound means in state.
 func (e *Exec) deadline(ctx context.Context, id, state string) (bool, error) {
-	name := "deadline_passed"
-	if state == blueprint.CIWait {
-		name = "ci_progress" // B64: the CI is still running, the wait is extended
-	}
-	_, err := e.Life.Apply(ctx, id, blueprint.Event{Name: name, Detail: "wait bound of " + state + " passed"})
+	_, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "deadline_passed", Detail: "wait bound of " + state + " passed"})
 	return true, err
 }
 

@@ -14,7 +14,7 @@ func TestBlueprintTableChecks(t *testing.T) {
 	if len(res.Errors) != 0 {
 		t.Fatalf("%d errors:\n%s", len(res.Errors), strings.Join(res.Errors, "\n"))
 	}
-	if res.States != 17 || res.Rows != 88 {
+	if res.States != 17 || res.Rows != 90 {
 		t.Fatalf("counts changed: %s", res.Summary())
 	}
 }

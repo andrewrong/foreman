@@ -246,5 +246,43 @@ func (d *Digester) Stuck(ctx context.Context) ([]livetrack.Stuck, error) {
 			}
 		}
 	}
+	idle, err := d.idleWaiting(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range idle {
+		if !seen[s.ID] {
+			out = append(out, s)
+		}
+	}
 	return out, nil
+}
+
+// idleWaiting lists the unfinished blueprint requirements in a waiting state
+// (reviewing, ci_wait, merging) with the entered_at the lifecycle persisted;
+// rows without one (written before D-362) are unknown and skipped.
+func (d *Digester) idleWaiting(ctx context.Context) ([]livetrack.Stuck, error) {
+	var out []livetrack.Stuck
+	err := d.Work.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT id, COALESCE(json_extract(spec, '$.title'), ''), json_extract(bp, '$.state'), json_extract(bp, '$.entered_at')
+			FROM requirements WHERE json_extract(bp, '$.state') IN ('reviewing', 'ci_wait', 'merging')
+			AND COALESCE(json_extract(bp, '$.entered_at'), '') <> '' ORDER BY id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var s livetrack.Stuck
+			var at string
+			if err := rows.Scan(&s.ID, &s.Title, &s.Idle, &at); err != nil {
+				return err
+			}
+			if s.Since, err = time.Parse(time.RFC3339Nano, at); err != nil {
+				continue
+			}
+			out = append(out, s)
+		}
+		return rows.Err()
+	})
+	return out, err
 }
