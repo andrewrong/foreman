@@ -102,7 +102,11 @@ func (p *Pump) tickNotices(ctx context.Context) (int, error) {
 		return sent, err
 	}
 	for _, n := range notices {
-		text, _, err := privguard.CheckText(p.Check, fmt.Sprintf("%s: %s (%s)", n.Kind, n.Msg, n.Subject))
+		raw := fmt.Sprintf("%s: %s (%s)", n.Kind, n.Msg, n.Subject)
+		if IsOutcomeKind(n.Kind) { // D-360: the line is the message
+			raw = n.Msg
+		}
+		text, _, err := privguard.CheckText(p.Check, raw)
 		if err != nil {
 			return sent, fmt.Errorf("check notice %d: %w", n.ID, err)
 		}

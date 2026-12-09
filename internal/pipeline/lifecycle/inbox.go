@@ -179,6 +179,9 @@ func (dr *Drafts) rejectInbox(ctx context.Context, path string, raw []byte, reas
 	if _, err := dr.d.Engine.QueueOwnerNotice(ctx, dr.d.DB, "intake_rejected", name, rejectNotice(name, raw, reasons)); err != nil {
 		return fmt.Errorf("queue notice: %w", err)
 	}
+	if err := dr.queueRejectOutcome(ctx, name, raw, reasons); err != nil {
+		return fmt.Errorf("queue outcome: %w", err)
+	}
 	return dr.moveInbox(path, "rejected", name, reasons)
 }
 
@@ -186,6 +189,15 @@ var (
 	jsonReqID = regexp.MustCompile(`"req_id"\s*:\s*"([^"\n]{1,80})"`)
 	nameReqID = regexp.MustCompile(`R-[A-Za-z0-9_]+-[0-9]+`)
 )
+
+// draftReqID is the requirement id a draft names, else the one its file name
+// carries, else "".
+func draftReqID(name string, raw []byte) string {
+	if m := jsonReqID.FindSubmatch(raw); m != nil {
+		return string(m[1])
+	}
+	return nameReqID.FindString(name)
+}
 
 // rejectNoticeLines and rejectLineRunes bound how much of the error file the
 // owner's message carries.
@@ -198,10 +210,7 @@ const (
 // when the draft (or else the file name) gives one, and the first lines of the
 // error file.
 func rejectNotice(name string, raw []byte, reasons string) string {
-	id := nameReqID.FindString(name)
-	if m := jsonReqID.FindSubmatch(raw); m != nil {
-		id = string(m[1])
-	}
+	id := draftReqID(name, raw)
 	var b strings.Builder
 	fmt.Fprintf(&b, "收件箱草稿被拒绝：文件 %s", name)
 	if id != "" {

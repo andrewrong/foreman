@@ -124,7 +124,7 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 		}
 	}
 	if out.To == blueprint.Dropped {
-		return out, b.afterDrop(ctx, tx, reqID, out.Machine.DropReason, now)
+		return out, b.afterDrop(ctx, tx, reqID, before.State, out.Machine.DropReason, now)
 	}
 	return out, nil
 }
@@ -133,11 +133,14 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 // dropped_reason column the reconciler's cleanup keys on (it closes the pull
 // request, deletes the remote branch and removes the session repository) and a
 // notice to the owner.
-func (b *Blueprint) afterDrop(ctx context.Context, tx *sql.Tx, reqID, reason, now string) error {
+func (b *Blueprint) afterDrop(ctx context.Context, tx *sql.Tx, reqID, step, reason, now string) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE requirements SET dropped_reason = ? WHERE id = ? AND flow = 'blueprint'`, firstNonEmpty(reason, "dropped"), reqID); err != nil {
 		return err
 	}
-	return queueNotice(ctx, tx, "cancelled", reqID, "需求 "+reqID+" 已取消（"+firstNonEmpty(reason, "dropped")+"）；PR 将被关闭、远程分支与会话仓库将被清理。", now)
+	if err := queueNotice(ctx, tx, "cancelled", reqID, "需求 "+reqID+" 已取消（"+firstNonEmpty(reason, "dropped")+"）；PR 将被关闭、远程分支与会话仓库将被清理。", now); err != nil {
+		return err
+	}
+	return queueDroppedOutcome(ctx, tx, reqID, step, firstNonEmpty(reason, "dropped"), now)
 }
 
 var errNoHandler = errors.New("blueprint: effect has no handler")
@@ -159,6 +162,9 @@ func dataEffect(ctx context.Context, tx *sql.Tx, e, reqID string, before bluepri
 		return addDenialFinding(ctx, tx, reqID, ev)
 	case "notify_handoff":
 		if err := queueNotice(ctx, tx, "handoff", reqID, handoffMessage(reqID, before, out, ev), now); err != nil {
+			return err
+		}
+		if err := queueHandoffOutcome(ctx, tx, reqID, before, out, ev, now); err != nil {
 			return err
 		}
 		if out.To == blueprint.HandedOff { // D-248: the ask names why, as the notice does
