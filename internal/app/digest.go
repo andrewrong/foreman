@@ -82,7 +82,7 @@ func (a *App) SetupDigest(cfg Config, n *notifyRun) (*digest.Digester, error) {
 	d.Waste = turns.DigestFunc(a.Stores.Work, filepath.Join(cfg.Home, "runs-ok")) // D-166
 	if l := a.live; l != nil {                                                    // D-331: the digest names live and unlived, the runner sends the alarms
 		d.Live = l.Tracker
-		l.Runner = &livetrack.Runner{Tracker: l.Tracker, Send: n.sendText, Alarm: l.Alarm, StuckAfter: l.Stuck, IdleAfter: l.Idle, Stuck: d.Stuck}
+		l.Runner = &livetrack.Runner{Tracker: l.Tracker, Send: n.sendText, Alarm: l.Alarm, StuckAfter: l.Stuck, IdleAfter: l.Idle, OpenDaily: true, Stuck: d.Stuck}
 	}
 	return d, nil
 }

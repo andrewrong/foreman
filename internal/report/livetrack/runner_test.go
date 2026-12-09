@@ -40,6 +40,8 @@ func TestLiveAlarmOnceAndRecovery(t *testing.T) {
 	r := newRunnerRig(t)
 	r.merged("R-demo-1", "add the export button", "sha-1", "src/a.go")
 	r.merged("R-demo-2", "fix the login redirect", "sha-2", "src/b.go")
+	r.exec(`UPDATE requirements SET spec = json_set(spec, '$.goal', 'owners can export a report') WHERE id = 'R-demo-1'`)
+	r.exec(`INSERT INTO pull_requests (req_id, number, head_branch, state) VALUES ('R-demo-1', 12, 'foreman/x', 'merged')`)
 	r.clk.Advance(10 * time.Minute)
 	if err := r.tick(); err != nil || len(r.sent) != 0 {
 		t.Fatalf("10 minutes after the merge: sent %q err %v", r.sent, err)
@@ -53,7 +55,7 @@ func TestLiveAlarmOnceAndRecovery(t *testing.T) {
 	if len(r.sent) != 1 {
 		t.Fatalf("want one alarm over two ticks, got %q", r.sent)
 	}
-	for _, want := range []string{"已合并未上线", "30 分钟", "R-demo-1 add the export button", "R-demo-2 fix the login redirect"} {
+	for _, want := range []string{"已合并未上线", "30 分钟", "R-demo-1 「add the export button」〔目标：owners can export a report；PR #12〕", "R-demo-2 「fix the login redirect」"} {
 		if !strings.Contains(r.sent[0], want) {
 			t.Fatalf("alarm lacks %q:\n%s", want, r.sent[0])
 		}
@@ -66,7 +68,7 @@ func TestLiveAlarmOnceAndRecovery(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(r.sent) != 2 || !strings.Contains(r.sent[1], "已上线") || !strings.Contains(r.sent[1], "R-demo-1 add the export button") {
+	if len(r.sent) != 2 || !strings.Contains(r.sent[1], "已上线") || !strings.Contains(r.sent[1], "R-demo-1 「add the export button」〔目标：owners can export a report；PR #12〕") {
 		t.Fatalf("want one recovery notice naming the requirements, got %q", r.sent)
 	}
 }
@@ -124,7 +126,7 @@ func TestLiveStuckEscalatesAfter24h(t *testing.T) {
 	if len(r.sent) != 1 {
 		t.Fatalf("want one escalation, got %q", r.sent)
 	}
-	for _, want := range []string{"卡住", "24 小时", "R-demo-1 add the export button"} {
+	for _, want := range []string{"卡住", "24 小时", "R-demo-1 「add the export button」"} {
 		if !strings.Contains(r.sent[0], want) {
 			t.Fatalf("escalation lacks %q:\n%s", want, r.sent[0])
 		}

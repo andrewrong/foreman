@@ -100,7 +100,7 @@ func TestInboxRejectIsRecordedOnce(t *testing.T) {
 	// D-360: the owner gets the one-line outcome, once, restart included.
 	lines := 0
 	for _, m := range tg.Sent() {
-		if strings.HasPrefix(m.Text, "R-p-62 intake 已拒绝：") {
+		if strings.HasPrefix(m.Text, "R-p-62 ") && strings.Contains(m.Text, " intake 已拒绝：") {
 			lines++
 		}
 	}

@@ -58,13 +58,13 @@ func TestLiveStuckHandoffSource(t *testing.T) {
 		}
 	}
 	tick() // R-demo-3 is 25h in, R-demo-1 is 23h59 in
-	if len(sent) != 1 || !strings.Contains(sent[0], "R-demo-3 owner waits on a technical hold") ||
+	if len(sent) != 1 || !strings.Contains(sent[0], "R-demo-3 「owner waits on a technical hold」") ||
 		strings.Contains(sent[0], "R-demo-1") || strings.Contains(sent[0], "R-demo-2") {
 		t.Fatalf("23h59: want only R-demo-3, got %q", sent)
 	}
 	r.clk.Advance(time.Minute) // R-demo-1 reaches 24h
 	tick()
-	if len(sent) != 2 || !strings.Contains(sent[1], "R-demo-1 held for a foreman fix") || strings.Contains(sent[1], "R-demo-3") {
+	if len(sent) != 2 || !strings.Contains(sent[1], "R-demo-1 「held for a foreman fix」") || strings.Contains(sent[1], "R-demo-3") {
 		t.Fatalf("24h: want R-demo-1 once, got %q", sent)
 	}
 	tick()

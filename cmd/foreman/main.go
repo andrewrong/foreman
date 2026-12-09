@@ -214,8 +214,11 @@ func runReq(args []string, stdout, stderr io.Writer) int {
 			return client.ReqPriority(ctx, socket, args[1], args[2])
 		}, stdout, stderr)
 	}
+	if len(args) == 1 && args[0] != "" && args[0] != "add" && args[0] != "after" && args[0] != "priority" {
+		return runReqShow(args[0], stdout, stderr)
+	}
 	if len(args) != 3 || args[0] != "add" || args[1] == "" || args[2] == "" {
-		fmt.Fprintln(stderr, `usage: foreman req add <project> "<title>" | foreman req after add|rm <req> <prereq>... | foreman req priority <req> <P0..P3>`)
+		fmt.Fprintln(stderr, `usage: foreman req add <project> "<title>" | foreman req after add|rm <req> <prereq>... | foreman req priority <req> <P0..P3> | foreman req <req-id>`)
 		return 2
 	}
 	return runSocket("req", func(ctx context.Context, socket string) (string, error) {

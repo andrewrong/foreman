@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,10 +53,10 @@ func TestOwnerOutcomeLivePushed(t *testing.T) {
 		w.Clk.Advance(time.Minute)
 		runtime.Gosched()
 	}
-	want := "R-demo-1 已上线，线上版本 d1d1d1d"
+	want := "R-demo-1 「add Sum」 已合并并上线，但 1 项验收未证明：A1"
 	got := 0
 	for _, m := range tg.Sent() {
-		if m.Text == want {
+		if strings.HasPrefix(m.Text, want) && strings.Contains(m.Text, "〔目标：") {
 			got++
 		}
 	}

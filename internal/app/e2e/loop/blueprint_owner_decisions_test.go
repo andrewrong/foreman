@@ -21,7 +21,8 @@ func TestNotifyPushesOnlyOwnerDecisions(t *testing.T) {
 		('cancelled', 'R-m1', 'R-m1', 'cancelled-notice-text', '2026-01-01T00:00:00.000000000Z'),
 		('starved', 'R-m1', 'R-m1', 'starved-notice-text', '2026-01-01T00:00:00.000000000Z'),
 		('remind', 'R-m1', 'R-m1', 'remind-notice-text', '2026-01-01T00:00:00.000000000Z'),
-		('outcome_idle', 'R-m1', 'R-m1@t', 'idle-notice-text', '2026-01-01T00:00:00.000000000Z')`)
+		('outcome_idle', 'R-m1', 'R-m1@t', 'idle-notice-text', '2026-01-01T00:00:00.000000000Z'),
+		('outcome_open', NULL, '2026-01-01', 'open-list-text', '2026-01-01T00:00:00.000000000Z')`)
 	sqlExec(t, r.a, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES
 		('intake_rejected', NULL, 'bad.json', 'rejected-notice-text', '2026-01-01T00:00:00.000000000Z')`)
 	r.pump = r.startNotify() // a restart with the rows already queued
@@ -39,8 +40,11 @@ func TestNotifyPushesOnlyOwnerDecisions(t *testing.T) {
 	if !strings.Contains(all, "idle-notice-text") {
 		t.Errorf("the idle outcome line (D-362) was not pushed:\n%s", all)
 	}
+	if !strings.Contains(all, "open-list-text") {
+		t.Errorf("the daily open list (D-363) was not pushed:\n%s", all)
+	}
 	// D-360: the hand-off is announced by its one-line outcome, once.
-	if c := strings.Count(all, "R-m1 checking 已转人工："); c != 1 {
+	if c := strings.Count(all, "checking 已转人工："); c != 1 {
 		t.Errorf("%d hand-off outcome lines pushed, want 1:\n%s", c, all)
 	}
 	for _, banned := range []string{"cancelled-notice-text", "starved-notice-text", "rejected-notice-text", "次提醒", "失败原因"} {
