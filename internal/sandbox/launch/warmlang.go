@@ -171,7 +171,7 @@ func checkLangFilled(stage string, l LangWarm) error {
 	}
 	var names []string
 	for _, n := range l.Caches {
-		if es, err := os.ReadDir(filepath.Join(stage, n)); err != nil || len(es) > 0 {
+		if es, err := os.ReadDir(filepath.Join(stage, n)); err != nil || len(es) > 1 || (len(es) == 1 && es[0].Name() != "_logs") { // npm logs into its cache even when it fetched nothing (D-359)
 			return nil
 		}
 		names = append(names, n)

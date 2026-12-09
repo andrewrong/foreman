@@ -314,7 +314,7 @@ func (s L0Spec) expand(argv []string, p Profile, r Root, files []string) []strin
 	if pm == "bun" && len(argv) > 1 && argv[0] == PlaceholderPM && argv[1] == "exec" {
 		out[1] = "run" // bun has no exec: its local-binary runner is "bun run" (D-349)
 	}
-	return out
+	return NpmNative(out, r.Dir, s.Exists)
 }
 
 func (s L0Spec) optionalSkip(p Profile, r Root, argv []string) string {

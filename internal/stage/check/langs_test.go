@@ -219,13 +219,7 @@ func TestLangWarmsExpandsPackageManager(t *testing.T) {
 	t.Parallel()
 	src := t.TempDir()
 	for name, body := range seedMultiLang() {
-		p := filepath.Join(src, name)
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		putFile(t, filepath.Join(src, name), body, 0o600)
 	}
 	ps := testProfiles()
 	for i := range ps {
@@ -245,6 +239,30 @@ func TestLangWarmsExpandsPackageManager(t *testing.T) {
 	}
 	if py.Dir != "pyside" || strings.Join(py.Commands[0], " ") != "npm install --root pyside" {
 		t.Errorf("python warm %+v (no package.json: npm)", py)
+	}
+}
+
+// D-359: npm roots warm with `npm ci` (or `npm install` without a lock); pnpm unchanged.
+func TestLangWarmsSpeakNpmForNpmRoots(t *testing.T) {
+	t.Parallel()
+	src := t.TempDir()
+	for name, body := range map[string]string{
+		"locked/package.json": "{}", "locked/package-lock.json": "{}", "locked/tsconfig.json": "{}", "locked/a.ts": "",
+		"bare/package.json": "{}", "bare/tsconfig.json": "{}", "bare/a.ts": "",
+		"pn/package.json": `{"packageManager": "pnpm@9.1.0"}`, "pn/tsconfig.json": "{}", "pn/a.ts": "",
+	} {
+		putFile(t, filepath.Join(src, name), body, 0o600)
+	}
+	ps := testProfiles()
+	for i := range ps {
+		ps[i].Warm = [][]string{{"{pm}", "install", "--frozen-lockfile"}}
+	}
+	got := map[string]string{}
+	for _, l := range LangWarms(ps, src) {
+		got[l.Dir] = strings.Join(l.Commands[0], " ")
+	}
+	if got["locked"] != "npm ci" || got["bare"] != "npm install" || got["pn"] != "pnpm install --frozen-lockfile" {
+		t.Errorf("warm commands %v", got)
 	}
 }
 

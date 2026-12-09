@@ -145,6 +145,24 @@ func TestWarmSecondRunWithSameInputsCreatesNoEntries(t *testing.T) {
 	}
 }
 
+// D-359: npm writes its debug log (_logs) into the cache directory even when it
+// fetched nothing (an install that found node_modules already complete, or
+// failed to store the tarballs), so a cache holding only _logs is empty: the
+// warm-up must be reported as failed, not recorded as warmed (OB-12 said
+// "typescript warmed" while the npm cache had no tarball).
+func TestLangWarmCacheWithOnlyNpmLogsCountsAsFailed(t *testing.T) {
+	t.Parallel()
+	master, src, sb, path := fillEnv(t, "#!/bin/sh\nmkdir -p \"$FAKE_CACHE/_logs\" && echo log > \"$FAKE_CACHE/_logs/run.log\"\n")
+	res, err := WarmCache(context.Background(), Warm{Master: master, Src: src, Commit: "c1", Path: path, Sandbox: sb, Langs: []LangWarm{
+		{Lang: "typescript", Dir: ".", Caches: map[string]string{"FAKE_CACHE": "npm"}, Commands: [][]string{{"fakepm"}}}}})
+	if err != nil || !res.Warmed {
+		t.Fatalf("warm = %+v, %v", res, err)
+	}
+	if len(res.LangFailed) != 1 || !strings.Contains(res.LangFailed[0], "filled no cache (npm empty)") {
+		t.Fatalf("failed languages %q", res.LangFailed)
+	}
+}
+
 // TestWarmSuppressesGoTrimInSharedCache: the warm-up stamps trim.txt so the Go
 // command does not delete entries a Run's helper may be returning.
 func TestWarmSuppressesGoTrimInSharedCache(t *testing.T) {
