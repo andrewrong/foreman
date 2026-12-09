@@ -48,6 +48,10 @@ func briefInput(b sched.Brief) ctxmd.Input {
 	for _, a := range b.Attempts {
 		in.Attempts = append(in.Attempts, ctxmd.Attempt(a))
 	}
+	if b.Bug != nil {
+		bug := ctxmd.Bug(*b.Bug)
+		in.Bug = &bug
+	}
 	if b.Handoff != nil {
 		in.Handoff = &ctxmd.Handoff{Kind: b.Handoff.Kind, Round: b.Handoff.Round, Stat: b.Handoff.Stat, Range: b.Handoff.Range}
 	}

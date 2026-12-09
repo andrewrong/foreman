@@ -16,6 +16,7 @@ type (
 	FindingLine  = rows.FindingLine
 	Attempt      = rows.Attempt
 	Brief        = rows.Brief
+	BugInfo      = rows.BugInfo
 )
 
 func singleStep(all []stepRow) string { return rows.SingleStep(all) }

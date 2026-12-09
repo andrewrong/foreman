@@ -44,6 +44,30 @@ type FindingLine struct {
 	ID, Severity, Location, Problem, CloseWhen string
 }
 
+// Bug is spec.bug of a bug requirement (D-358): what was observed (with its
+// log excerpt), what was expected, how to reproduce, the known cause.
+type Bug struct {
+	Observed, Expected string
+	Repro              []string
+	Cause              string
+}
+
+// bugLines renders spec.bug for the Requirement section (D-358).
+func bugLines(b *Bug, reviewer bool) []string {
+	if b == nil || reviewer {
+		return nil
+	}
+	out := []string{"Bug:", b.Observed, "Expected: " + b.Expected}
+	if len(b.Repro) > 0 {
+		out = append(out, "Repro:")
+		out = append(out, bullets(b.Repro)...)
+	}
+	if b.Cause != "" {
+		out = append(out, "Cause: "+b.Cause)
+	}
+	return out
+}
+
 // Input is everything a context.md is rendered from. The scheduler fills it
 // from the database; the renderer reads nothing else.
 type Input struct {
@@ -54,6 +78,7 @@ type Input struct {
 	Outcome      []Acc
 	Boundaries   []string
 	Change       []string // spec.change of the whole requirement; coder only (D-182)
+	Bug          *Bug     // spec.bug of a bug requirement; coder only (D-358)
 
 	StepID         string
 	StepGoal       string
@@ -127,6 +152,7 @@ func Render(in Input) string {
 			req = append(req, "The change list covers the whole requirement; you do only the current step "+in.StepID+" and leave the other steps to their own sessions.")
 		}
 	}
+	req = append(req, bugLines(in.Bug, reviewer)...)
 	section("Requirement", req...)
 
 	step := append([]string{"Goal: " + in.StepGoal, "Acceptance:"}, acceptanceLines(in.StepAcceptance, reviewer)...)

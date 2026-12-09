@@ -2302,3 +2302,9 @@ decisions:
     enforced_by: "test:external-way-accepts-host-fields-only；test:external-way-rejects-repo-and-deploy-fields；test:external-service-needs-no-project-repo；test:external-service-runs-and-restarts-like-host；test:external-service-deploy-refused；test:external-service-through-foreman-commands"
     status: active
     # end D-357
+  - id: D-358
+    date: 2026-12-09
+    statement: "（任务 379；事因：R-optdesk-194（修复红主干）以“目标写着看 bug.observed，但 context 里没有”为由 0/2 轮即移交；R-optdesk-178/180/181 的 merge Run 长时间 pending，原因（Gate.Acquire 的 wait）被 leaseFor 丢掉，从状态看不出）D-358 补充 D-182 与 D-067（只在文本里引用）。① coder 的 context.md 带 spec.bug：bug 需求的 coder 会话在“需求摘要”一节收到 observed（含日志摘录）、expected、repro、cause；此前 Brief 与 context 都没有这个字段，所有 bug 需求的 coder 都看不到 bug 描述，不止修复红主干的需求。reviewer 的精简形式不变，不含 bug 详情（D-111）。② merge 步骤被 Gate 判为等待时，把最近一次等待原因（code:resource，多个以逗号相连）写在该 Run 的 note（前缀 “gate: ”），只在原因变化时写库与记 wait cause 日志（kind=gate），拿到租约后清掉；只覆盖 note 为空或已是 gate 原因的 Run。③ foreman status 的每个需求在有这样的 pending/running Run 时多显示一段中文“合并闸门等待：<原因>（含义）”，含义对 red_base、slot_full、stale、unmeasured 给出。④ 为何 178/180/181 卡住（从代码与生产库读到的，未在线上核对）：合并槽会自动再要 github/base-health/<repo>，读数为 0 给 red_base，过期或缺失给 stale 或 unmeasured（只有 P0 通过）；这三个需求的 Run 没有 pid、reserved 为空，没有别的 Run 占着合并槽，与 red_base 相符，而修复红主干的 R-optdesk-194 恰好因 ① 的缺陷被移交，主干一直红；实时读数没有核对，故不排除读数过期。租约在 settle 与 takeLease 处释放，没有发现泄漏的路径。未覆盖：真实 foremand 与真实 Gate 配置；legacy 的 code、review 等阶段的等待原因仍不记录（只 merge 记）。"
+    enforced_by: "test:coder-brief-carries-bug；test:context-carries-bug-observed；test:base-fix-context-carries-log；test:merge-gate-wait-reason；test:status-gate-wait；test:status-render-gate-wait"
+    status: active
+    # end D-358

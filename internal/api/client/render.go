@@ -138,7 +138,24 @@ func stepText(r server.Req) string {
 	if r.Note != "" {
 		s += "  最近一次无效结果：" + r.Note
 	}
+	if r.GateWait != "" {
+		s += "  合并闸门等待：" + r.GateWait + gateWaitMeaning(r.GateWait)
+	}
 	return s
+}
+
+// gateWaitMeaning explains the first Gate reason code for the owner (D-358).
+func gateWaitMeaning(reason string) string {
+	code, _, _ := strings.Cut(reason, ":")
+	switch code {
+	case "red_base":
+		return "（主分支检查为红，修复前不合并）"
+	case "slot_full":
+		return "（合并槽被占用）"
+	case "stale", "unmeasured":
+		return "（主分支健康读数过期或缺失，等待下一次刷新）"
+	}
+	return ""
 }
 
 func ago(now, t time.Time) string {

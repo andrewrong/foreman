@@ -81,6 +81,9 @@ type Req struct {
 	// Note is what the latest ended Run said when it ended as bad_result: the
 	// status value and the session's own text, already redacted and bounded.
 	Note string `json:"note,omitempty"`
+	// GateWait is why a merge Run still waits on the resource Gate, as
+	// "code:resource" (D-358); empty when nothing waits.
+	GateWait string `json:"gate_wait,omitempty"`
 }
 
 // Session is a Run that has not ended.
@@ -243,6 +246,8 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		EXISTS (SELECT 1 FROM tracked_done t WHERE t.req_id = r.id),
 		(SELECT CASE WHEN u.outcome = 'bad_result' THEN u.note END FROM runs u
 			WHERE u.req_id = r.id AND u.status = 'ended' ORDER BY u.ended_at DESC, u.id DESC LIMIT 1),
+		(SELECT substr(u.note, 7) FROM runs u WHERE u.req_id = r.id AND u.status IN ('pending', 'running')
+			AND u.note LIKE 'gate: %' ORDER BY u.started_at DESC, u.id DESC LIMIT 1),
 		CASE WHEN r.flow = 'blueprint' THEN COALESCE(json_extract(r.bp, '$.state'), 'drafted') END, r.flow = 'legacy'
 		FROM requirements r ORDER BY r.id`)
 	if err != nil {
@@ -259,15 +264,16 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		var x row
 		var status, hold string
 		var parked bool
-		var last, note, bp sql.NullString
+		var last, note, gateWait, bp sql.NullString
 		if err := rows.Scan(&x.req.ID, &x.req.Title, &x.req.Priority, &status, &x.in.HasDroppedReason, &parked, &hold,
-			&x.in.HasPR, &x.in.AllPRsMerged, &x.in.PlannerRunActive, &last, &x.trackOK, &note, &bp, &x.legacy); err != nil {
+			&x.in.HasPR, &x.in.AllPRsMerged, &x.in.PlannerRunActive, &last, &x.trackOK, &note, &gateWait, &bp, &x.legacy); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
 		x.in.Status, x.in.Parked, x.in.Hold = model.ReqStatus(status), parked, model.Hold(hold)
 		x.in.BPState = bp.String
 		x.req.Hold, x.req.LastRun, x.req.Note = hold, parseTime(last), note.String
+		x.req.GateWait = gateWait.String
 		all = append(all, x)
 	}
 	if err := rows.Close(); err != nil {
