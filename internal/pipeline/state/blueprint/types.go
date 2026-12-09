@@ -49,7 +49,7 @@ func Cap(counter string) int {
 		return 2
 	case "infra":
 		return 4
-	case "silent", "hold_reminders", "ci_extra_round":
+	case "silent", "hold_reminders", "ci_extra_round", "ci_never":
 		return 1
 	case "access_requests":
 		return 5
@@ -66,7 +66,7 @@ func Cap(counter string) int {
 // Counters lists the counters that have a cap.
 func Counters() []string {
 	return []string{"bad_result", "infra", "silent", "access_requests", "ci_extensions", "merge_waits",
-		"base_moves", "env_blocks", "hold_reminders", "ci_extra_round"}
+		"base_moves", "env_blocks", "hold_reminders", "ci_extra_round", "ci_never"}
 }
 
 // Backoff is the wait before the n-th infra retry (1m, 5m, 15m, 30m; n is clamped).

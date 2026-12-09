@@ -94,6 +94,10 @@ func exceptionRows() []Row {
 		r("B108", "ci_wait", "ci_fail", G{"rounds": "at_cap", "repeat": "new", "counter": "at_cap"}, HandedOff, "add_findings:check", "notify_handoff"),
 		r("B64", "ci_wait", "ci_progress", G{"counter": "below"}, CIWait, "extend_deadline", "inc:ci_extensions"),
 		r("B65", "ci_wait", "ci_progress", G{"counter": "at_cap"}, HandedOff, "notify_handoff"),
+		// D-362 1: the deadline passed and GitHub lists no check run for the head: one more
+		// bound (the forge has no way to start a CI run, so there is nothing to re-trigger), then hand off.
+		r("B109", "ci_wait", "deadline_passed", G{"counter": "below"}, CIWait, "extend_deadline", "inc:ci_never"),
+		r("B110", "ci_wait", "deadline_passed", G{"counter": "at_cap"}, HandedOff, "notify_handoff"),
 		r("B66", "ci_wait", "infra", G{"counter": "below"}, Waiting, "inc:infra", "set:reason=infra", "set:resume_stage=ci_wait"),
 		r("B67", "ci_wait", "infra", G{"counter": "at_cap"}, HandedOff, "notify_handoff"),
 		r("B70", "merging", "merged", nil, Done, "release_session_repo"),

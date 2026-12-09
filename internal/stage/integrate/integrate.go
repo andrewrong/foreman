@@ -319,7 +319,7 @@ func pushRefused(head string, pr int, r *privguard.Refusal) *model.Event {
 func pending(r Request, res *Result) error {
 	if r.DeadlinePassed {
 		res.Event = &model.Event{Name: model.EventDeadlinePassed, PR: res.PR, Head: res.Head,
-			Detail: "GitHub has not seen the head"}
+			Detail: "CI never started: GitHub has not seen the head"}
 	}
 	return nil
 }

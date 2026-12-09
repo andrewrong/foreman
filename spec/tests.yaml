@@ -81,6 +81,9 @@ tests:
 - {"name":"test:blueprint-ci-fail-repairs-then-full-recheck","covers":["D-223"]}
 - {"name":"test:blueprint-ci-fail-repeat-signature-after-extra-round","covers":["D-304"]}
 - {"name":"test:blueprint-ci-fail-seen-signature-at-cap-hands-off","covers":["D-304"]}
+- {"name":"test:blueprint-ci-never-started-count-resets-with-the-verdict","covers":["D-362"]}
+- {"name":"test:blueprint-ci-never-started-hands-off","covers":["D-362"]}
+- {"name":"test:blueprint-ci-never-started-waits-once-then-hands-off","covers":["D-362"]}
 - {"name":"test:blueprint-ci-repair-moves-pr-head","covers":["D-293"]}
 - {"name":"test:blueprint-cleanup-after-merged-and-deadline-persisted","covers":["D-231"]}
 - {"name":"test:blueprint-coder-context-carries-acceptance","covers":["D-288"]}

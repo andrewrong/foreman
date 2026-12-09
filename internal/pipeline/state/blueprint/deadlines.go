@@ -17,7 +17,7 @@ func Bound(state string) string {
 	case Reviewing:
 		return "reviewer turn cap; timeout is infra"
 	case CIWait:
-		return "35m, then infra or ci_progress"
+		return "35m, then ci_progress (CI running), deadline_passed (CI never started: one more 35m, then hand off) or the verdict"
 	case Merging:
 		return "merge slot deadline; ci_progress extends up to merge_waits"
 	case HoldTurns, HoldCost, HoldReview, HoldEnv, HoldGuardrail, HandedOff:
