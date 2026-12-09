@@ -2,7 +2,6 @@ package launch
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -68,9 +67,7 @@ func scanTmp(m tmpMatcher) ([]int, error) {
 		}
 		return pids, nil
 	}
-	cmd := exec.Command(psPath(), "-axE", "-ww", "-o", "pid=,command=")
-	cmd.Env = []string{"LC_ALL=C", "PATH=/bin:/usr/bin"}
-	out, err := cmd.Output()
+	out, err := sysOutput("ps", "-axE", "-ww", "-o", "pid=,command=")
 	if err != nil {
 		return nil, err
 	}

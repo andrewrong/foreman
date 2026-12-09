@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -53,11 +54,11 @@ func reapStrays(kill func(int, syscall.Signal) error, clk clock.Clock, grace tim
 }
 
 // signalAll signals each pid and its own group and returns the pids reached.
-// Pid 1 is never a target (-1 means everything), and a test binary only signals
-// processes that started after it (D-356).
+// Pid 1 is never a target (-1 means everything); targets decides the rest.
 func signalAll(kill func(int, syscall.Signal) error, pids []int, sig syscall.Signal) (reached []int) {
+	may := targets(testing.Testing(), os.Getpid(), psRow)
 	for _, pid := range pids {
-		if pid <= 1 || testing.Testing() && !youngerThanSelf(pid) {
+		if pid <= 1 || !may(pid) {
 			continue
 		}
 		group := kill(-pid, sig) // its own group, if it leads one
@@ -68,14 +69,26 @@ func signalAll(kill func(int, syscall.Signal) error, pids []int, sig syscall.Sig
 	return reached
 }
 
-func youngerThanSelf(pid int) bool {
-	born := func(p int) time.Time {
-		s, _, _ := ProcInfo(p)
-		t, _ := time.Parse("Mon Jan 2 15:04:05 2006", s) // ps lstart
-		return t
+// targets is the one place that decides whom signalAll may reach. A test binary
+// of any package gets the guard without asking: on 2026-12-09 a test signalled
+// the owner's whole session, the live daemon included (D-356). It reaches only
+// its own children and processes born in a later second than itself.
+func targets(inTest bool, self int, row func(int, string) []string) func(int) bool {
+	if !inTest {
+		return func(int) bool { return true }
 	}
-	self := born(os.Getpid())
-	return !self.IsZero() && !born(pid).Before(self)
+	read := func(pid int) (parent string, born time.Time) { // ps lstart: whole seconds
+		if f := row(pid, "ppid=,lstart="); len(f) > 1 {
+			parent = f[0]
+			born, _ = time.Parse("Mon Jan 2 15:04:05 2006", strings.Join(f[1:], " "))
+		}
+		return parent, born
+	}
+	_, mine := read(self)
+	return func(pid int) bool {
+		parent, born := read(pid)
+		return parent == strconv.Itoa(self) || !mine.IsZero() && born.After(mine)
+	}
 }
 
 func alive(pids []int) []int {

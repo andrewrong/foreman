@@ -865,6 +865,7 @@ tests:
 - {"name":"test:ship-worktree-cleanup-lines","covers":["D-329"]}
 - {"name":"test:shm-orphan-sweep-removes-only-dead-pg-segments","covers":["D-355"]}
 - {"name":"test:shm-sweep-removes-only-new-detached-orphans","covers":["D-325"]}
+- {"name":"test:signal-targets-guard","covers":["D-356"]}
 - {"name":"test:silent-limit-follows-pending-bash-timeout","covers":["D-141"]}
 - {"name":"test:silent-session-is-ended","covers":["D-141"]}
 - {"name":"test:single-step-for-every-size","covers":["D-220"]}

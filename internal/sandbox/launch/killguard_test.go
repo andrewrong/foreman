@@ -65,7 +65,7 @@ func TestUnusableRunDirSignalsNothing(t *testing.T) {
 		if pids, err := ScanTmpdir(dir); err != nil || len(pids) != 0 {
 			t.Errorf("ScanTmpdir(%q) = %d pids, %v; want none", dir, len(pids), err)
 		}
-		if n, err := reapStrays(kill, clock.Real(), time.Millisecond, dir); err != nil || n != 0 {
+		if n, err := reapStrays(kill, clock.NewFake(time.Unix(0, 0)), 0, dir); err != nil || n != 0 {
 			t.Errorf("ReapStrays(%q) = %d, %v; want none", dir, n, err)
 		}
 	}
@@ -78,7 +78,7 @@ func TestUnusableRunDirSignalsNothing(t *testing.T) {
 // process that is older than the binary, and pid 1, are never signalled.
 func TestTestBinarySignalsOnlyYoungerProcesses(t *testing.T) {
 	kill, got := recordKills()
-	out, err := exec.Command(psPath(), "-axo", "pid=").Output()
+	out, err := sysOutput("ps", "-axo", "pid=")
 	if err != nil {
 		t.Skip("ps unavailable")
 	}
@@ -96,5 +96,40 @@ func TestTestBinarySignalsOnlyYoungerProcesses(t *testing.T) {
 	signalAll(kill, []int{1, old, child.Process.Pid}, syscall.SIGTERM)
 	if want := []int{-child.Process.Pid, child.Process.Pid}; !slices.Equal(*got, want) {
 		t.Errorf("signalled %v, want only the child %v", *got, want)
+	}
+}
+
+// test:signal-targets-guard (D-356 2): the guard of a test binary, on injected
+// ps rows. A tie in whole seconds proves nothing; outside tests all pass.
+func TestSignalTargetsGuard(t *testing.T) {
+	selfReads := 0
+	rows := map[int]string{
+		100: "50 Wed Dec 9 10:00:05 2026", // the test binary
+		200: "1 Wed Dec 9 10:00:04 2026",
+		201: "1 Wed Dec 9 10:00:05 2026",
+		202: "1 Wed Dec 9 10:00:06 2026",
+		203: "100 Wed Dec 9 10:00:05 2026", // its own child, same second
+	}
+	row := func(pid int, _ string) []string {
+		if pid == 100 {
+			selfReads++
+		}
+		return strings.Fields(rows[pid])
+	}
+	may := targets(true, 100, row)
+	for pid, want := range map[int]bool{200: false, 201: false, 202: true, 203: true, 204: false} {
+		if may(pid) != want {
+			t.Errorf("may signal %d = %v, want %v", pid, !want, want)
+		}
+	}
+	if selfReads != 1 {
+		t.Errorf("own start time read %d times, want once", selfReads)
+	}
+	delete(rows, 100) // own start unknown: only nothing can be proven younger
+	if targets(true, 100, row)(202) {
+		t.Error("signals a process although the own start time is unknown")
+	}
+	if !targets(false, 100, row)(200) {
+		t.Error("outside a test binary the guard must not hold anything back")
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"bufio"
 	"errors"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"syscall"
@@ -67,9 +66,7 @@ func shmIDs() ([]int, error) {
 		}
 		return ids, sc.Err()
 	}
-	cmd := exec.Command(ipcsPath(), "-m")
-	cmd.Env = []string{"LC_ALL=C", "PATH=/bin:/usr/bin"}
-	out, err := cmd.Output()
+	out, err := sysOutput("ipcs", "-m")
 	if err != nil {
 		return nil, err
 	}
@@ -82,13 +79,4 @@ func shmIDs() ([]int, error) {
 		}
 	}
 	return ids, nil
-}
-
-func ipcsPath() string {
-	for _, p := range []string{"/usr/bin/ipcs", "/bin/ipcs"} {
-		if _, err := os.Stat(p); err == nil {
-			return p
-		}
-	}
-	return "ipcs"
 }

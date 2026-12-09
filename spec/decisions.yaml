@@ -2292,7 +2292,7 @@ decisions:
     # end D-355
   - id: D-356
     date: 2026-12-09
-    statement: "（任务 377 后续；事因：2026-12-09 07:43 一个未提交的测试以空 Policy 调用 Cleanup.End，匹配器 inside(v, \"\") 变成前缀 \"/\"，匹配每个绝对 TMPDIR，向该用户整个会话（含线上 daemon 与各窗口）发了 SIGTERM；KillRun 与启动恢复读库里的运行目录走同一匹配器并发 SIGKILL）D-356 补充 D-102 与 D-325（只在文本里引用）。① 空、相对与根目录（清理后为 /）不指向任何进程：运行目录与短 TMPDIR 都按此判定，KillRun、ScanTmpdir、ReapStrays、Cleanup.End 与启动恢复经同一匹配器；这类目录下 KillRun 也不读工作目录里的 pid.json。② pid 1 及以下永不作为目标；测试二进制只向比自己晚启动的进程发信号。③ 未覆盖：②是必要而非充分条件（测试运行期间别人启动、且匹配目录的进程仍可达；ps 启动时间精度 1 秒）；测试拉起的非测试二进制不受②约束；命令自身进程组的信号（launch.go）不经此处。"
-    enforced_by: "test:unusable-run-dir-matches-nothing；test:unusable-run-dir-signals-nothing；test:test-binary-signals-only-younger-processes"
+    statement: "（任务 377 后续；事因：2026-12-09 07:43 一个未提交的测试以空 Policy 调用 Cleanup.End，匹配器 inside(v, \"\") 变成前缀 \"/\"，匹配每个绝对 TMPDIR，向该用户整个会话（含线上 daemon 与各窗口）发了 SIGTERM；KillRun 与启动恢复读库里的运行目录走同一匹配器并发 SIGKILL）D-356 补充 D-102 与 D-325（只在文本里引用）。① 空、相对与根目录（清理后为 /）不指向任何进程：运行目录与短 TMPDIR 都按此判定，KillRun、ScanTmpdir、ReapStrays、Cleanup.End 与启动恢复经同一匹配器；这类目录下 KillRun 也不读工作目录里的 pid.json。② pid 1 及以下永不作为目标；测试二进制自动（无需任何包选择开启）只向自己的直接子进程、或启动秒严格晚于自己的进程发信号（同一秒不算更晚；自身启动时间读不到时只放行直接子进程）。③ 未覆盖：②是必要而非充分条件（测试运行期间别人启动、且匹配目录的进程仍可达）；测试拉起的非测试二进制不受②约束；命令自身进程组的信号（launch.go）不经此处。"
+    enforced_by: "test:unusable-run-dir-matches-nothing；test:unusable-run-dir-signals-nothing；test:test-binary-signals-only-younger-processes；test:signal-targets-guard"
     status: active
     # end D-356
