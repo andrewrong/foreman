@@ -118,7 +118,7 @@ tests:
 - {"name":"test:blueprint-handoff-continue-needs-moved-branch","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-continue-to-merged","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-continue-transitions","covers":["D-223"]}
-- {"name":"test:blueprint-handoff-is-recorded-not-pushed","covers":["D-290"]}
+- {"name":"test:blueprint-handoff-is-recorded-not-pushed","covers":["D-290","D-360"]}
 - {"name":"test:blueprint-handoff-message-content","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-retry-button","covers":["D-243"]}
 - {"name":"test:blueprint-handoff-retry-without-push","covers":["D-243"]}
@@ -381,7 +381,7 @@ tests:
 - {"name":"test:idle-mirror-refresh-fetches-when-ten-minutes-stale","covers":["D-190"]}
 - {"name":"test:idle-mirror-refresh-runs-from-the-loop","covers":["D-190"]}
 - {"name":"test:idle-mirror-refresh-stops-with-the-daemon","covers":["D-190"]}
-- {"name":"test:inbox-reject-is-recorded-once","covers":["D-290"]}
+- {"name":"test:inbox-reject-is-recorded-once","covers":["D-290","D-360"]}
 - {"name":"test:inbox-rejects-acceptance-program-missing","covers":["D-309"]}
 - {"name":"test:inbox-rejects-local-env-acceptance","covers":["D-296"]}
 - {"name":"test:inbox-submits-requirement","covers":["D-092"]}
@@ -542,7 +542,7 @@ tests:
 - {"name":"test:node-modules-run-links-the-warm-install-and-skips-prepare","covers":["D-180"]}
 - {"name":"test:notify-ask-resumes-at-next-part-after-restart","covers":["D-199"]}
 - {"name":"test:notify-permanent-failure-survives-restart","covers":["D-199"]}
-- {"name":"test:notify-pushes-only-owner-decisions","covers":["D-290"]}
+- {"name":"test:notify-pushes-only-owner-decisions","covers":["D-290","D-360"]}
 - {"name":"test:notify-resumes-at-next-part-after-restart","covers":["D-199"]}
 - {"name":"test:ok-run-keeps-context","covers":["D-162"]}
 - {"name":"test:ok-run-streams-kept-last-20","covers":["D-141"]}
@@ -563,6 +563,13 @@ tests:
 - {"name":"test:ops-config-rejects-unknown-keys","covers":["D-225"]}
 - {"name":"test:outbound-text-requires-checked","covers":["D-126","D-132"]}
 - {"name":"test:owner-actions-leave-traces","covers":["D-194"]}
+- {"name":"test:owner-outcome-dropped-notice","covers":["D-360"]}
+- {"name":"test:owner-outcome-handoff-notice","covers":["D-360"]}
+- {"name":"test:owner-outcome-live-after-alarm-is-one-message","covers":["D-360"]}
+- {"name":"test:owner-outcome-live-no-deploy-notice","covers":["D-360"]}
+- {"name":"test:owner-outcome-live-notice","covers":["D-360"]}
+- {"name":"test:owner-outcome-live-pushed","covers":["D-360"]}
+- {"name":"test:owner-outcome-rejected-notice","covers":["D-360"]}
 - {"name":"test:package-manager-detects-bun","covers":["D-349"]}
 - {"name":"test:pipeline-default-flow-is-blueprint","covers":["D-260"]}
 - {"name":"test:pipeline-default-flow-selects-state-machine","covers":["D-260"]}

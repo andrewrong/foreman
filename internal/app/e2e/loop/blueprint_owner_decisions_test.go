@@ -12,7 +12,8 @@ import (
 // "remind" notice reaches Telegram. A hand-off (with its hand-off ask and the
 // reminders D-265 used to send for it), a cancellation, a rejected inbox draft
 // and a starved queue wait are for the development session: they stay recorded
-// unsent, also when they were queued before the daemon (re)started (D-290).
+// unsent, also when they were queued before the daemon (re)started (D-290);
+// only the one-line outcome of D-360 for the hand-off is pushed on top.
 func TestNotifyPushesOnlyOwnerDecisions(t *testing.T) {
 	t.Parallel()
 	r := newRemindRig(t) // R-m1 is handed off: a handoff notice row and an open H5 ask
@@ -34,7 +35,11 @@ func TestNotifyPushesOnlyOwnerDecisions(t *testing.T) {
 	if !strings.Contains(all, "remind-notice-text") {
 		t.Errorf("the remind notice was not pushed:\n%s", all)
 	}
-	for _, banned := range []string{"cancelled-notice-text", "starved-notice-text", "rejected-notice-text", "次提醒", "失败原因", "privguard"} {
+	// D-360: the hand-off is announced by its one-line outcome, once.
+	if c := strings.Count(all, "R-m1 checking 已转人工："); c != 1 {
+		t.Errorf("%d hand-off outcome lines pushed, want 1:\n%s", c, all)
+	}
+	for _, banned := range []string{"cancelled-notice-text", "starved-notice-text", "rejected-notice-text", "次提醒", "失败原因"} {
 		if strings.Contains(all, banned) {
 			t.Errorf("Telegram got %q, which is not an owner decision:\n%s", banned, all)
 		}

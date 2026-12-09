@@ -95,6 +95,9 @@ func (t *Tracker) Classify(ctx context.Context) error {
 			if _, err := tx.ExecContext(ctx, `UPDATE req_live SET state = 'live', how = ?, live_at = merged_at WHERE req_id = ? AND state = 'pending'`, how, r.id); err != nil {
 				return err
 			}
+			if err := queueLive(ctx, tx, r.id, "", t.now()); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
@@ -172,6 +175,9 @@ func (t *Tracker) MarkLive(ctx context.Context, project, commit string, history 
 		}
 		for _, q := range hit {
 			if _, err := tx.ExecContext(ctx, `UPDATE req_live SET state = 'live', how = 'deploy', live_at = ?, live_commit = ? WHERE req_id = ?`, t.now(), commit, q.ID); err != nil {
+				return err
+			}
+			if err := queueLive(ctx, tx, q.ID, commit, t.now()); err != nil {
 				return err
 			}
 		}

@@ -17,8 +17,9 @@ import (
 // test:inbox-reject-is-recorded-once (D-290, queue rules of D-209): a draft the
 // owner dropped into the inbox is rejected and the notice is recorded once, in
 // Chinese, in notify_queue (which file, which requirement, why) for foreman
-// status. It is not pushed to Telegram: not by the first ticks, not after a
-// restart of the daemon, and the restart does not record it a second time.
+// status. That long notice is not pushed to Telegram: not by the first ticks,
+// not after a restart of the daemon, and the restart does not record it a
+// second time; the one-line outcome of D-360 is pushed once.
 func TestInboxRejectIsRecordedOnce(t *testing.T) {
 	t.Parallel()
 	var tg *FakeTelegram
@@ -94,7 +95,17 @@ func TestInboxRejectIsRecordedOnce(t *testing.T) {
 	sv2.stop()
 
 	if c := rejectNotices(tg); c != 0 {
-		t.Errorf("%d rejection messages reached Telegram, want none: %s", c, brief(tg.Sent()))
+		t.Errorf("%d long rejection notices reached Telegram, want none: %s", c, brief(tg.Sent()))
+	}
+	// D-360: the owner gets the one-line outcome, once, restart included.
+	lines := 0
+	for _, m := range tg.Sent() {
+		if strings.HasPrefix(m.Text, "R-p-62 intake 已拒绝：") {
+			lines++
+		}
+	}
+	if lines != 1 {
+		t.Errorf("%d outcome lines reached Telegram, want 1: %s", lines, brief(tg.Sent()))
 	}
 	var rows int
 	Query(t, w.App, `SELECT COUNT(*) FROM notify_queue WHERE kind = 'intake_rejected' AND subject = 'optdesk-62.json'`, &rows)

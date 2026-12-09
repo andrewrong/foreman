@@ -54,13 +54,22 @@ func handoffRig(t *testing.T) *remindRig {
 // TestBlueprintHandoffIsRecordedNotPushed: a hand-off stays in the queue and as
 // an open ask for the development session, with the Chinese text naming the
 // failure and the repair rounds and never the machine's event name, and nothing
-// reaches Telegram, not at once and not as a reminder later (D-290, text of D-271).
+// reaches Telegram but the one-line outcome of D-360, not at once and not as a
+// reminder later (D-290, text of D-271).
 func TestBlueprintHandoffIsRecordedNotPushed(t *testing.T) {
 	t.Parallel()
 	r := handoffRig(t)
+	var pushed []TelegramMsg
 	for _, d := range []time.Duration{5 * time.Second, 2 * time.Hour, 5 * time.Hour} {
-		if got := r.tick(d); len(got) != 0 {
-			t.Fatalf("hand-off reached Telegram: %+v", got)
+		pushed = append(pushed, r.tick(d)...)
+	}
+	// D-360: only the one-line outcome goes out, once; the long text and the ask stay recorded.
+	if len(pushed) != 1 || !strings.HasPrefix(pushed[0].Text, sampleReq+" checking 已转人工：check 未通过") || strings.Contains(pushed[0].Text, "\n") {
+		t.Fatalf("Telegram got %+v, want the single outcome line", pushed)
+	}
+	for _, want := range []string{sampleReason, "需要你选择：重试或放弃"} {
+		if !strings.Contains(pushed[0].Text, want) {
+			t.Errorf("outcome line lacks %q: %s", want, pushed[0].Text)
 		}
 	}
 	var text string

@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -60,13 +61,25 @@ func (r *remindRig) startNotify() *ask.Pump {
 }
 
 // tick moves the clock by d and runs one pump tick; it returns the messages
-// that tick sent.
+// that tick sent. A tick that sends several messages waits on the sender's
+// one-per-second pacing, so the fake clock keeps stepping until it is done.
 func (r *remindRig) tick(d time.Duration) []TelegramMsg {
 	r.t.Helper()
 	before := len(r.tg.Sent())
 	r.clk.Advance(d)
-	if _, err := r.pump.Tick(context.Background()); err != nil {
-		r.t.Fatalf("pump tick: %v", err)
+	errc := make(chan error, 1)
+	go func() { _, err := r.pump.Tick(context.Background()); errc <- err }()
+	for done := false; !done; {
+		select {
+		case err := <-errc:
+			if err != nil {
+				r.t.Fatalf("pump tick: %v", err)
+			}
+			done = true
+		default:
+			r.clk.AdvanceToNext(2 * time.Second)
+			runtime.Gosched()
+		}
 	}
 	return r.tg.Sent()[before:]
 }
