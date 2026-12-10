@@ -2369,3 +2369,9 @@ decisions:
     enforced_by: "test:fault-handoff-belongs-to-dev-session；test:blueprint-same-infra-error-hands-off-early；test:blueprint-different-infra-errors-use-the-cap；test:blueprint-fault-sources；test:blueprint-new-release-resumes-fault-once；test:blueprint-new-release-resumes-stage-fault-to-checking；test:blueprint-new-release-leaves-owner-handoff-alone；test:fault-handoff-resumed-by-new-release；test:fault-handoff-same-error-stays-with-dev-session；test:open-requirements-fault-listed-as-dev-session"
     status: active
     # end D-368
+  - id: D-370
+    date: 2026-12-10
+    statement: "（任务 391；事因：CI 等了几小时后第一次遇忙，丢弃上限沿用 CI 等待的起点，通知“等了 1h1m0s（已等 0 分钟）”后放弃部署）D-370 补充 D-171、D-213 与 D-310（只在文本里引用，F7、F8），不改其余。① 延后部署的每类上限（CI 6 小时、窗口外 26 小时）各自从该类第一次等待起算，起点随 pending.json 持久化，记录存在期间不重置，交替的等待不能延长它。② 忙的等待只按 busy_max 计（从忙开始起，D-310），到期的那次重试照常部署，重试再晚也不按丢弃上限放弃（D-213 ②）。③ 放弃通知写该版本实际等了多久，忙到上限的通知写实际忙了多久。"
+    enforced_by: "test:keeper-busy-limit-from-busy-start；test:keeper-ci-limit-after-busy；test:keeper-alternating-waits-bounded；test:keeper-ci-limit-after-window；test:keeper-busy-wait-never-abandoned"
+    status: active
+    # end D-370

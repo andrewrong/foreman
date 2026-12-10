@@ -38,10 +38,17 @@ func diffFiles(ctx context.Context, dir, from, to string) ([]string, bool) {
 	return strings.Fields(out), true
 }
 
+// The waits of an automatic deploy that are not the Gate's own (CI, "").
+const (
+	waitWindow = "window"
+	waitBusy   = "busy"
+)
+
 // deferred is the outcome of an automatic deploy that must wait: it is
-// skipped, and the keeper tries it again every RetryEvery for retryFor.
-func deferred(res Result, retryFor time.Duration, format string, a ...any) Result {
-	res.Result, res.Retry, res.RetryFor = ResultSkipped, true, retryFor
+// skipped, and the keeper tries it again every RetryEvery for retryFor. A busy
+// wait is never dropped at that limit: busy_max lets it deploy (D-370).
+func deferred(res Result, wait string, retryFor time.Duration, format string, a ...any) Result {
+	res.Result, res.Retry, res.Wait, res.RetryFor = ResultSkipped, true, wait, retryFor
 	res.Detail = fmt.Sprintf(format, a...)
 	return res
 }
@@ -64,7 +71,7 @@ func (d *Deployer) outsideWindow(s *services.Service, res Result) (Result, bool)
 	if s.InWindow(d.Clock.Now()) {
 		return res, false
 	}
-	return deferred(res, WindowRetryFor, "不在部署窗口（%s）", s.DeployWindow), true
+	return deferred(res, waitWindow, WindowRetryFor, "不在部署窗口（%s）", s.DeployWindow), true
 }
 
 // busyDefer is the Result of an automatic deploy of a busy service: it does
@@ -79,8 +86,7 @@ func (d *Deployer) busyDefer(ctx context.Context, s *services.Service, res Resul
 	if !busy {
 		return res, false, nil
 	}
-	// One retry of slack: the retry at busy_max is the one that proceeds.
-	return deferred(res, s.BusyMax+RetryEvery, "服务正忙（busy_check）：%s", why), true, nil
+	return deferred(res, waitBusy, s.BusyMax+RetryEvery, "服务正忙（busy_check）：%s", why), true, nil
 }
 
 // foreignProcess says why a switch must not start the service: nothing of

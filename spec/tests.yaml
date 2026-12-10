@@ -414,10 +414,15 @@ tests:
 - {"name":"test:integrate-migration-number-collision","covers":["D-235"]}
 - {"name":"test:integrate-push-refusal-needs-owner","covers":["D-196"]}
 - {"name":"test:keeper-adopts-running-service","covers":["D-136"]}
+- {"name":"test:keeper-alternating-waits-bounded","covers":["D-370"]}
 - {"name":"test:keeper-busy-defers-without-blocking","covers":["D-171"]}
+- {"name":"test:keeper-busy-limit-from-busy-start","covers":["D-370"]}
 - {"name":"test:keeper-busy-max-proceeds","covers":["D-213"]}
 - {"name":"test:keeper-busy-wait-cleared-on-drop","covers":["D-310"]}
+- {"name":"test:keeper-busy-wait-never-abandoned","covers":["D-370"]}
 - {"name":"test:keeper-busy-wait-survives-restart","covers":["D-310"]}
+- {"name":"test:keeper-ci-limit-after-busy","covers":["D-370"]}
+- {"name":"test:keeper-ci-limit-after-window","covers":["D-370"]}
 - {"name":"test:keeper-ci-none-judged-by-ancestor","covers":["D-214"]}
 - {"name":"test:keeper-ci-none-waits-for-young-commit","covers":["D-214"]}
 - {"name":"test:keeper-ci-workflows-gate","covers":["D-171"]}
