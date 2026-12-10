@@ -10,11 +10,17 @@ import (
 )
 
 // pending is a deploy that has to wait (CI not done, service busy, outside the
-// deploy window) and is tried again every RetryEvery until limit has passed.
+// deploy window) and is tried again every RetryEvery. since is when the new
+// version began to wait.
 type pending struct {
 	since, next time.Time
 	limit       time.Duration
 	why         string
+	// wait is what the last try waited for (Result.Wait); starts is when each
+	// kind with a limit was first waited for. A start is never reset while the
+	// record lives, so alternating waits do not extend a limit (D-370).
+	wait   string
+	starts map[string]time.Time
 	// busySince is when the service first turned busy for this wait; it is
 	// persisted so a keeper re-exec does not restart the busy_max clock.
 	busySince time.Time
@@ -31,14 +37,48 @@ type pendingFile struct {
 	// "重启 abc12345") while it waits in the keeper; empty for an automatic wait.
 	Manual string `json:"manual,omitempty"`
 	// BusySince is the start of the busy_check wait (D-213), zero when none.
-	BusySince time.Time `json:"busy_since,omitzero"`
+	BusySince time.Time            `json:"busy_since,omitzero"`
+	Wait      string               `json:"wait,omitempty"`
+	Starts    map[string]time.Time `json:"starts,omitempty"`
+}
+
+// waitFor notes what the last try waited for; limit zero means RetryFor,
+// except for a busy wait, which has none.
+func (p *pending) waitFor(wait string, limit time.Duration, now time.Time) {
+	p.wait, p.limit = wait, limit
+	if wait == waitBusy {
+		return
+	}
+	if limit <= 0 {
+		p.limit = RetryFor
+	}
+	if p.starts == nil {
+		p.starts = map[string]time.Time{}
+	}
+	if p.starts[wait].IsZero() {
+		p.starts[wait] = now
+	}
+}
+
+// expired says the current wait has used up its limit. A busy wait never
+// does: after busy_max the next try deploys (D-213).
+func (p *pending) expired(now time.Time) bool {
+	if p.wait == waitBusy {
+		return false
+	}
+	start, ok := p.starts[p.wait]
+	if !ok {
+		start = p.since
+	}
+	return now.Sub(start) > p.limit
 }
 
 func pendingPath(s *services.Service) string { return filepath.Join(s.Dir, "run", "pending.json") }
 
 func savePending(s *services.Service, p *pending) {
 	_ = os.MkdirAll(filepath.Dir(pendingPath(s)), 0o700)
-	raw, _ := json.Marshal(pendingFile{Since: p.since, Why: p.why, LimitSeconds: int64(p.limit / time.Second), BusySince: p.busySince})
+	raw, _ := json.Marshal(pendingFile{Since: p.since, Why: p.why, LimitSeconds: int64(p.limit / time.Second),
+		BusySince: p.busySince, Wait: p.wait, Starts: p.starts})
 	_ = os.WriteFile(pendingPath(s), raw, 0o600)
 }
 
@@ -93,9 +133,9 @@ func (k *Keeper) loadPending(all []*services.Service) {
 			k.pend = map[string]*pending{}
 		}
 		limit := time.Duration(f.LimitSeconds) * time.Second
-		if limit <= 0 {
+		if limit <= 0 && f.Wait != waitBusy {
 			limit = RetryFor
 		}
-		k.pend[s.Name] = &pending{since: f.Since, next: k.Clock.Now(), limit: limit, why: f.Why, busySince: f.BusySince}
+		k.pend[s.Name] = &pending{since: f.Since, next: k.Clock.Now(), limit: limit, why: f.Why, busySince: f.BusySince, wait: f.Wait, starts: f.Starts}
 	}
 }

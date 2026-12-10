@@ -45,7 +45,7 @@ func (d *Deployer) busyNow(ctx context.Context, s *services.Service) (bool, stri
 	waited := d.Clock.Now().Sub(w.since)
 	if waited >= s.BusyMax {
 		w.over = true
-		d.notify("服务 %s 忙了 %s，按上限照常%s", s.Name, humanDur(s.BusyMax), d.busyWhat)
+		d.notify("服务 %s 忙了 %s，按上限照常%s", s.Name, humanDur(waited.Truncate(time.Minute)), d.busyWhat)
 		return false, ""
 	}
 	why := fmt.Sprintf("等空闲（已等 %s，上限 %s）", humanDur(waited), humanDur(s.BusyMax))

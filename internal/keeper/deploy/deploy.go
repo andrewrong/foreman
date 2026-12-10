@@ -93,6 +93,8 @@ type Result struct {
 	// RetryFor is how long a Retry is kept up; zero means RetryFor of the
 	// package (a wait for CI).
 	RetryFor time.Duration
+	// Wait is what a Retry waits for: waitWindow, waitBusy, or "" for the Gate (CI).
+	Wait string
 }
 
 func (d *Deployer) notify(format string, a ...any) {

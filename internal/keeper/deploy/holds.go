@@ -176,9 +176,7 @@ func (k *Keeper) after(ctx context.Context, rs []Result, m map[string]*services.
 			p := k.pend[r.Service]
 			p.next, p.why = now.Add(RetryEvery), r.Detail
 			p.busySince = k.Dep.busySince(r.Service)
-			if r.RetryFor > 0 {
-				p.limit = r.RetryFor
-			}
+			p.waitFor(r.Wait, r.RetryFor, now)
 			if s != nil {
 				savePending(s, p)
 			}
@@ -214,9 +212,9 @@ func (k *Keeper) retryPending(ctx context.Context, m map[string]*services.Servic
 		switch {
 		case s == nil:
 			delete(k.pend, n)
-		case now.Sub(p.since) > p.limit:
+		case p.expired(now):
 			k.dropPending(n, s)
-			k.notify("服务 %s 的新版本等了 %s 仍没能部署（%s），不再自动重试；有新的合并或 foreman deploy %s 会再试", n, p.limit, p.why, n)
+			k.notify("服务 %s 的新版本等了 %s 仍没能部署（%s），不再自动重试；有新的合并或 foreman deploy %s 会再试", n, humanDur(now.Sub(p.since).Truncate(time.Minute)), p.why, n)
 		case !now.Before(p.next):
 			k.after(ctx, k.Dep.Deploy(ctx, []*services.Service{s}, "", false), m)
 		}
