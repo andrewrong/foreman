@@ -1,6 +1,7 @@
 package launch
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"os"
@@ -98,5 +99,36 @@ func TestDetachedSessionEndingBeforeTimeoutIsNotATimeout(t *testing.T) {
 	fake.Advance(2 * time.Minute)
 	if h.TimedOut() || h.Exit().Code != 0 {
 		t.Errorf("exit %+v timedOut %v, want a clean exit", h.Exit(), h.TimedOut())
+	}
+}
+
+// D-367: the command exited 0 but a background child still holds the output
+// pipe. The real result (exit 0, the output so far) is kept, and the child is
+// killed; it is not an error that would make the check stage report infra.
+func TestExecRunnerLingeringChildKeepsTheRealExit(t *testing.T) {
+	var out bytes.Buffer
+	pr, pw, err := os.Pipe() // stderr: the child's copy is the liveness probe
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pr.Close()
+	runner := ExecRunner{Grace: time.Millisecond, PipeWait: 50 * time.Millisecond}
+	proc, err := runner.Start(context.Background(), Spec{Path: "/bin/sh",
+		Args:   []string{"-c", "sleep 300 & echo done; exit 0"},
+		Env:    []string{"PATH=/bin:/usr/bin"},
+		Stdout: &out, Stderr: pw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = pw.Close()
+	ex, err := proc.Wait()
+	if err != nil || ex.Code != 0 || ex.Signaled {
+		t.Fatalf("exit %+v, err %v, want a clean exit 0", ex, err)
+	}
+	if out.String() != "done\n" {
+		t.Errorf("output %q, want the output written before the exit", out.String())
+	}
+	if rest, err := io.ReadAll(pr); err != nil || len(rest) != 0 {
+		t.Errorf("read %q, %v: the lingering child was not killed", rest, err)
 	}
 }

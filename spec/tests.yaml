@@ -319,6 +319,7 @@ tests:
 - {"name":"test:envclass-db-dial","covers":["D-296"]}
 - {"name":"test:exec-runner-cancel-sends-sigterm-first","covers":["D-325"]}
 - {"name":"test:exec-runner-kills-group-after-grace","covers":["D-325"]}
+- {"name":"test:exec-runner-lingering-child-keeps-the-real-exit","covers":["D-367"]}
 - {"name":"test:external-service-deploy-refused","covers":["D-357"]}
 - {"name":"test:external-service-needs-no-project-repo","covers":["D-357"]}
 - {"name":"test:external-service-runs-and-restarts-like-host","covers":["D-357"]}
@@ -460,6 +461,7 @@ tests:
 - {"name":"test:l0-covers-l1","covers":["D-046","D-055","D-167","state-machine:state-machine"]}
 - {"name":"test:l0-excluded-root-runs-nothing","covers":["D-201"]}
 - {"name":"test:l0-facts-waiver","covers":["D-230"]}
+- {"name":"test:l0-lingering-child-does-not-turn-a-pass-into-infra","covers":["D-367"]}
 - {"name":"test:l0-memory-limit-rejected","covers":["D-195"]}
 - {"name":"test:l0-module-not-found-is-environment","covers":["D-343"]}
 - {"name":"test:l0-never-switches-go-toolchain","covers":["D-353"]}

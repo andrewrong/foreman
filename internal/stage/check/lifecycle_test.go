@@ -154,3 +154,22 @@ func TestL0TerminatesProcessesThatEscapedTheGroup(t *testing.T) {
 		t.Errorf("l0.log lacks the stray report:\n%s", log)
 	}
 }
+
+// D-367: a command that passes but leaves a background child holding its
+// output pipe (a build server) is a pass with its output, not an infra failure.
+func TestL0LingeringChildDoesNotTurnAPassIntoInfra(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.env.Launcher = launch.Launcher{PassThrough: true, Shm: &fakeShm{}, Clock: clock.NewFake(time.Unix(1_800_000_000, 0)),
+		Runner: launch.ExecRunner{Grace: time.Millisecond, PipeWait: 50 * time.Millisecond}}
+	w.commit(map[string]string{"sum.go": sumGo("a + b")})
+	req := w.req()
+	req.Commands = [][]string{{"sh", "-c", "sleep 300 & echo built-ok; exit 0"}}
+	ev, err := Run(context.Background(), w.env, req)
+	if err != nil || ev.Name != model.EventCheckPass {
+		t.Fatalf("event %+v err %v, want check pass", ev, err)
+	}
+	if log := readLog(t, req); !strings.Contains(log, "built-ok") {
+		t.Errorf("l0.log lacks the command output:\n%s", log)
+	}
+}
