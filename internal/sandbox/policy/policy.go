@@ -129,7 +129,10 @@ type Inputs struct {
 	LangCaches map[string]string
 	// ToolEnv are toolchain variables for the command environment (RUSTUP_HOME);
 	// see WithToolchainEnv.
-	ToolEnv   map[string]string
+	ToolEnv map[string]string
+	// SDKRoot is SDKROOT for the command environment (D-366); empty means
+	// DarwinSDKRoot at New.
+	SDKRoot   string
 	Model     *ModelToken
 	TestCreds []TestCred
 }
@@ -182,6 +185,14 @@ func New(in Inputs) (Policy, error) {
 	}
 	if in.Path == "" {
 		return Policy{}, errors.New("policy: Path is required")
+	}
+	if in.SDKRoot == "" {
+		in.SDKRoot = DarwinSDKRoot()
+	}
+	if in.SDKRoot != "" {
+		if err := absPath("SDKRoot", in.SDKRoot); err != nil {
+			return Policy{}, err
+		}
 	}
 	for _, h := range hostList(in) {
 		if err := validHost(h); err != nil {

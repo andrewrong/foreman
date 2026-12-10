@@ -794,11 +794,14 @@ tests:
 - {"name":"test:rust-roots-fold-workspace-members","covers":["D-346"]}
 - {"name":"test:rust-tool-env-declared","covers":["D-347"]}
 - {"name":"test:rust-tool-gate-names-mise-tool","covers":["D-346"]}
+- {"name":"test:sandbox-cc-finds-sdk-headers","covers":["D-366"]}
+- {"name":"test:sandbox-env-carries-sdk-root","covers":["D-366"]}
 - {"name":"test:sandbox-env-has-only-allowed-credentials","covers":["D-065","D-066"]}
 - {"name":"test:sandbox-layout-policy","covers":["D-068"]}
 - {"name":"test:sandbox-probe-git-commit","covers":["D-060"]}
 - {"name":"test:sandbox-probe-no-credentials","covers":["C-08","D-045","D-056"]}
 - {"name":"test:sandbox-read-allowlist","covers":["D-080","D-090"]}
+- {"name":"test:sandbox-sdk-root-default-on-darwin","covers":["D-366"]}
 - {"name":"test:scheduler-drain-leaves-run-pending","covers":["D-148"]}
 - {"name":"test:scheduler-starts-nothing-while-draining","covers":["D-140","D-148"]}
 - {"name":"test:secret-file-check","covers":["D-026"]}

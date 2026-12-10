@@ -16,7 +16,7 @@ func reserved() map[string]bool {
 		"PATH": true, "HOME": true, "TMPDIR": true, "LANG": true, "TERM": true,
 		"GOCACHE": true, "GOMODCACHE": true, "GOCACHEPROG": true, EnvGoCacheBase: true, "GOFLAGS": true, "GOPROXY": true, "GOTOOLCHAIN": true, "GOMAXPROCS": true,
 		"CLAUDE_TMPDIR": true, "CLAUDE_CODE_TMPDIR": true, "TMPPREFIX": true,
-		"GIT_CONFIG_GLOBAL": true, "GIT_CONFIG_NOSYSTEM": true, "UV_LINK_MODE": true,
+		"GIT_CONFIG_GLOBAL": true, "GIT_CONFIG_NOSYSTEM": true, "UV_LINK_MODE": true, "SDKROOT": true,
 	}
 }
 
@@ -108,6 +108,9 @@ func (p Policy) Env() []string {
 		if _, set := m[k]; !set && envNameRE.MatchString(k) && !reserved()[k] && v != "" {
 			m[k] = v
 		}
+	}
+	if in.SDKRoot != "" && !strings.ContainsRune(in.SDKRoot, 0) {
+		m["SDKROOT"] = in.SDKRoot // D-366: the bare Command Line Tools cc needs it for C headers
 	}
 	if in.GoFlags != "" {
 		m["GOFLAGS"] = in.GoFlags
