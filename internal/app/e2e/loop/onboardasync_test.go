@@ -25,8 +25,7 @@ func TestHealthOkBeforeOnboardingChecks(t *testing.T) {
 	t.Parallel()
 	f := NewFixture(t)
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
-	gh, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
-	_ = ghURL
+	gh, _ := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
 	var once, relOnce sync.Once
 	reading, release := make(chan struct{}), make(chan struct{})
 	held := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

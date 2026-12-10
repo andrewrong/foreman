@@ -164,7 +164,7 @@ const onboardParallel = 4
 // startOnboardRecheck checks, in the background, the projects that are due: a
 // project never checked (the first pass after start, D-364), one that is not
 // served soon after its last check, a served one once a day.
-func (a *App) startOnboardRecheck(ctx context.Context, clk clock.Clock) {
+func (a *App) startOnboardRecheck(ctx context.Context) {
 	if a.Onboard == nil || !a.onboardBusy.CompareAndSwap(false, true) {
 		return
 	}

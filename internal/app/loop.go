@@ -104,7 +104,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			a.tickMirrors(ctx, clk, cfg.Logf) // background; stops with ctx
 			bounded(ctx, clk, backupLimit, func(c context.Context) { a.tickBackup(c, cfg, o.Out) })
 			a.startHealth(ctx, o.Out)
-			a.startOnboardRecheck(ctx, clk)
+			a.startOnboardRecheck(ctx)
 			life.Ticked()
 			tick.Reset(o.Tick)
 			if o.OnTick != nil {
