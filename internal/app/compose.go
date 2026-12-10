@@ -92,6 +92,10 @@ type Config struct {
 	Toolchain launch.ToolchainSource
 	// WarmAsync warms the project caches in the background instead of inside Compose (D-241).
 	WarmAsync bool
+	// OnboardAsync leaves the first onboarding pass to the loop's background
+	// re-check instead of running it inside Compose (D-364): the daemon binds
+	// /health first, and a project is served once its own check has passed.
+	OnboardAsync bool
 	// Environ supplies the proxy/TLS variables forwarded to the cache warm-up
 	// (nil: the process environment).
 	Environ func() []string
@@ -353,10 +357,13 @@ func Compose(ctx context.Context, cfg Config) (*App, error) {
 		return nil, err
 	}
 	app.Sched.AdoptLeases(rep.Leases)
-	// D-127: the privacy items are checked before the first tick, so a project
-	// that fails is never served; GitHub being unreachable counts as failing
-	// (rechecked every few minutes).
-	app.CheckOnboarding(ctx)
+	// D-127: a project is served only after its privacy items passed; GitHub
+	// being unreachable counts as failing (rechecked every few minutes). D-364:
+	// the daemon sets OnboardAsync, binds /health first and lets the loop's
+	// background pass check; until a project's check passes it is not served.
+	if !cfg.OnboardAsync {
+		app.CheckOnboarding(ctx)
+	}
 	// Warming the project cache is an optimisation: a failure is reported in
 	// the startup checks, never a reason to refuse the start (runs then use
 	// empty caches).

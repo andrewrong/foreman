@@ -381,6 +381,7 @@ tests:
 - {"name":"test:health-env-sandbox-eperm-split","covers":["D-354"]}
 - {"name":"test:health-env-shmget-split","covers":["D-355"]}
 - {"name":"test:health-ok-before-cache-warm","covers":["D-241"]}
+- {"name":"test:health-ok-before-onboarding-checks","covers":["D-364"]}
 - {"name":"test:hook-ignores-other-commands","covers":["D-225"]}
 - {"name":"test:hook-pre-commit-blocks-stale-tree","covers":["D-225","ops:ops"]}
 - {"name":"test:idle-after-config","covers":["D-362"]}
@@ -556,6 +557,7 @@ tests:
 - {"name":"test:ok-run-keeps-context","covers":["D-162"]}
 - {"name":"test:ok-run-streams-kept-last-20","covers":["D-141"]}
 - {"name":"test:onboarding-accepts-bun","covers":["D-349"]}
+- {"name":"test:onboarding-checks-overlap","covers":["D-364"]}
 - {"name":"test:onboarding-ci-gate","covers":["D-192"]}
 - {"name":"test:onboarding-ci-grandfather","covers":["D-192"]}
 - {"name":"test:onboarding-detects-languages","covers":["D-133","D-135"]}
@@ -566,6 +568,7 @@ tests:
 - {"name":"test:onboarding-go-base-is-of-the-checked-head","covers":["D-201"]}
 - {"name":"test:onboarding-go-setup-advice","covers":["D-352"]}
 - {"name":"test:onboarding-reads-workflows-on-tracked-branch","covers":["D-145"]}
+- {"name":"test:onboarding-rechecks-in-parallel","covers":["D-364"]}
 - {"name":"test:one-merge-at-a-time","covers":["resources:RES-SLOTS"]}
 - {"name":"test:only-transition-writes-state","covers":["C-01","D-070"]}
 - {"name":"test:open-requirements-daily","covers":["D-363"]}

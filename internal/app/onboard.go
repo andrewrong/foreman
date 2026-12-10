@@ -157,10 +157,14 @@ func (a *App) OnboardLines() []string {
 	return a.Onboard.Lines()
 }
 
-// startOnboardRecheck re-checks, in the background and one at a time, the
-// projects that are due: a project that is not served soon after its last
-// check, a served one once a day.
-func (a *App) startOnboardRecheck(ctx context.Context, clk clock.Clock) {
+// onboardParallel is how many projects the background pass checks at once
+// (D-364): the checks of different projects are independent.
+const onboardParallel = 4
+
+// startOnboardRecheck checks, in the background, the projects that are due: a
+// project never checked (the first pass after start, D-364), one that is not
+// served soon after its last check, a served one once a day.
+func (a *App) startOnboardRecheck(ctx context.Context) {
 	if a.Onboard == nil || !a.onboardBusy.CompareAndSwap(false, true) {
 		return
 	}
@@ -168,14 +172,7 @@ func (a *App) startOnboardRecheck(ctx context.Context, clk clock.Clock) {
 	go func() {
 		defer a.healthWG.Done()
 		defer a.onboardBusy.Store(false)
-		for _, n := range a.onboardNames() {
-			if ctx.Err() != nil {
-				return
-			}
-			if a.Onboard.Due(n, clk.Now()) {
-				_, _ = a.checkOne(ctx, n, false)
-			}
-		}
+		a.Onboard.CheckDue(ctx, a.onboardNames(), onboardParallel, func(n string) { _, _ = a.checkOne(ctx, n, false) })
 	}()
 }
 

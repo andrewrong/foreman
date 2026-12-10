@@ -2332,3 +2332,9 @@ decisions:
     enforced_by: "test:req-line-context；test:req-verdict-judge；test:req-verdict-load；test:req-show-command；test:open-requirements-daily；test:owner-outcome-live-notice；test:owner-outcome-handoff-notice；test:owner-outcome-dropped-notice；test:owner-outcome-rejected-notice；test:owner-outcome-live-pushed；test:notify-pushes-only-owner-decisions；test:blueprint-handoff-is-recorded-not-pushed；test:idle-notice-once-per-state-entry；test:live-alarm-once-and-recovery"
     status: active
     # end D-363
+  - id: D-364
+    date: 2026-12-10
+    statement: "（任务 385；owner 2026-12-10：foremand 从进程启动到 /health 绑定要 25-50 秒，每多一个项目约加 4-5 秒，keeper 自更新的 3 次 200/60 秒规则（D-140）因此把 foreman 自己的部署回滚；foreman 只是开发系统，项目服务进程及其健康不在 foremand 的启动路径上）D-364 补充 D-127 与 D-241（只在文本里引用，F7、F8），不改其余。① 接入检查不在 Compose 里同步跑：daemon 置 Config.OnboardAsync，Compose 不调用 CheckOnboarding，/health 与 API 先绑定；首轮检查由主循环第一个 tick 起的后台一遍完成（从未检查过的项目都到期），之后沿用既有节奏（未通过的 5 分钟后复查，通过的每天一次）。② 门闸不变且逐项目：Onboard.Served(项目) 在该项目检查完成并全部通过前为 false，调度器在派发、对账、起规划或接收会话前按项目问它（D-127、rows.Project.Served）；检查未完成与检查失败同样不服务，别的项目不受影响。检查未完成期间需求仍可提交并排队（blueprint 的 bp.state 为 waiting），只是不起会话、不产生 Run。③ 后台一遍最多同时检查 onboardParallel=4 个项目；一个项目检查失败或出错不阻塞别的项目；同一项目同时只跑一个检查（Onboarding.Check 按项目加锁，词表文件的创建与读取另用一把锁），不同项目的检查可重叠。④ 不做：项目配置变化时触发复查（onboarding.yaml 写了，代码里一直没有，仍留待之后）；不动 keeper 与项目服务健康。⑤ 绑定前路径的审计（只报告，未移动）：Compose 里 Ops.EnsureFresh 的 rate_limit 读取（约 0.4 秒，失败拒绝启动，门闸初始读数依赖它，Tick 里每轮也会刷新）、每个已有镜像的本地打开、useTarget 在目标分支缺失时的一次 fetch、recover.Startup 的本地对账，均不是逐项目网络检查；唯一随项目数增长的网络与磁盘工作就是被移走的接入检查。"
+    enforced_by: "test:health-ok-before-onboarding-checks；test:onboarding-rechecks-in-parallel；test:onboarding-checks-overlap"
+    status: active
+    # end D-364
