@@ -120,7 +120,8 @@ type Onboarding struct {
 	DB    *sqlite.DB // global.db
 	Clock clock.Clock
 
-	run   sync.Mutex // one check at a time
+	runs  sync.Map   // project -> *sync.Mutex: one check of a project at a time; different projects overlap (D-364)
+	terms sync.Mutex // the shared terms files are created and read by one check at a time
 	mu    sync.Mutex // guards state and told
 	state map[string]*obState
 	told  map[string]string // project -> owner findings already notified
@@ -135,12 +136,15 @@ func notYetChecked() []string {
 // results. A failed record write is returned as the error; the in-memory
 // result, which decides Served, is kept regardless.
 func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) {
-	o.run.Lock()
-	defer o.run.Unlock()
+	run, _ := o.runs.LoadOrStore(t.Project, &sync.Mutex{})
+	run.(*sync.Mutex).Lock()
+	defer run.(*sync.Mutex).Unlock()
 	t = cached(t)
 	var res []ObResult
+	o.terms.Lock()
 	res = append(res, o.termsCheck("OB-4", "全局敏感词表", t.GlobalTerms, privguard.GlobalTermsTemplate, "owner 补充内容"))
 	res = append(res, o.termsCheck("OB-5", "项目敏感词表", t.ProjectTerms, privguard.ProjectTermsTemplate, "owner 补充内容"))
+	o.terms.Unlock()
 	res = append(res, ObResult{ID: "OB-6", Status: ObPass, Detail: "出站隐私闸门常开；配置里没有关闭它的键（出现未知键即拒绝配置）", Actor: "foremand"})
 	res = append(res, workflowCheck(ctx, t))
 	var base *privguard.Baseline

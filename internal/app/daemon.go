@@ -180,7 +180,8 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		return rl.Current().Notify
 	}
 	cfg.Logf = func(format string, args ...any) { log.Warn(fmt.Sprintf(format, args...)) }
-	cfg.WarmAsync = true // D-241
+	cfg.WarmAsync = true    // D-241
+	cfg.OnboardAsync = true // D-364
 	app, err := Compose(ctx, cfg)
 	if err != nil {
 		return fail(err)
