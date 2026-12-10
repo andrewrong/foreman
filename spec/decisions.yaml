@@ -2344,3 +2344,9 @@ decisions:
     enforced_by: "test:r1-declared-hosts-reach-sandbox；test:r1-declared-host-validation"
     status: active
     # end D-365
+  - id: D-366
+    date: 2026-12-10
+    statement: "（任务 387；事因：typeless-rs 的 OB-13 在沙箱里编译内置 sqlite3 报 'stdio.h' file not found；真实 srt 复现：会话 PATH 首位是 Command Line Tools 目录（为避开 git 的 xcrun 垫片），其中的 cc 是裸 clang，没有内置 sysroot，只认 SDKROOT；环境白名单不含 SDKROOT，而 xcrun 在沙箱里写不了 /var/folders 下的缓存。读权限不是原因：/Library/Developer/CommandLineTools/SDKs 与 Xcode 的 SDK 目录在沙箱内可读，设 SDKROOT 即编译通过）D-366 补充 D-082 的环境白名单与 D-085（只在文本里引用，F7、F8），不改其余。① policy.Inputs 新增 SDKRoot；为空时 New 用 DarwinSDKRoot() 补默认：仅 macOS，且 Command Line Tools 的 cc 存在时，取 /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk 的真实路径（其下必须有 usr/include），否则为空；非空必须是绝对路径。因此会话、L0、OB-13 试跑、warm 各处共用同一策略来源，无需逐处传参。② Policy.Env() 在 SDKRoot 非空时输出 SDKROOT；SDKROOT 成为保留名，凭据与 tool_env 不能占用。该目录在 /Library 下，不在 SystemDenyRoots，不需要新增读权限，沙箱的读写面不变。③ 只处理 Command Line Tools；只装 Xcode 而没有 Command Line Tools 的机器 PATH 里没有裸 clang，/usr/bin/cc 垫片自行找 SDK（只多一行缓存警告），未处理。④ 日志里的 environment: operation not permitted 判断为同一来源（xcrun 缓存写入被拒），未单独复现。⑤ 未覆盖：没有在真实环境运行 typeless-rs 的 OB-13（cargo clippy）；只验证了 cc 编译与链接 stdio.h 程序在真实 srt 内通过。"
+    enforced_by: "test:sandbox-env-carries-sdk-root；test:sandbox-sdk-root-default-on-darwin；test:sandbox-cc-finds-sdk-headers"
+    status: active
+    # end D-366

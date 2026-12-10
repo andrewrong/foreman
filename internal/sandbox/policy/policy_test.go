@@ -92,6 +92,9 @@ func TestSandboxEnvHasOnlyAllowedCredentials(t *testing.T) {
 		"GIT_CONFIG_GLOBAL": true, "GIT_CONFIG_NOSYSTEM": true,
 		"CLAUDE_CODE_OAUTH_TOKEN": true, "STRIPE_TEST_KEY": true,
 	}
+	if DarwinSDKRoot() != "" {
+		allowed["SDKROOT"] = true // D-366
+	}
 	for k := range got {
 		if !allowed[k] {
 			t.Errorf("unexpected variable %s", k)
