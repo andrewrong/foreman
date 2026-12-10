@@ -315,13 +315,7 @@ type ExecRunner struct {
 	Grace time.Duration
 	// Clock times Grace; nil means the real clock.
 	Clock clock.Clock
-	// PipeWait is how long Wait waits for the output pipes after the command
-	// has exited; zero means DefaultPipeWait.
-	PipeWait time.Duration
 }
-
-// DefaultPipeWait is the default wait for the output pipes after exit.
-const DefaultPipeWait = 5 * time.Second
 
 // DefaultKillGrace is the default SIGTERM-to-SIGKILL grace period (D-325):
 // long enough for embedded Postgres to shut down and free its shared memory.
@@ -379,11 +373,7 @@ func (r ExecRunner) Start(ctx context.Context, s Spec) (Process, error) {
 	}
 	// WaitDelay is only the real-time backstop for a descendant that escaped
 	// the group and keeps the output pipes open.
-	pw := r.PipeWait
-	if pw <= 0 {
-		pw = DefaultPipeWait
-	}
-	cmd.WaitDelay = r.grace() + pw
+	cmd.WaitDelay = r.grace() + 5*time.Second
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
@@ -404,19 +394,13 @@ func (p *execProc) Kill() error { return killGroup(p.cmd) }
 func (p *execProc) Wait() (Exit, error) {
 	err := p.cmd.Wait()
 	p.once.Do(func() { close(p.done) })
-	var ee *exec.ExitError
-	if errors.As(err, &ee) {
-		code := ee.ExitCode()
-		return Exit{Code: code, Signaled: code < 0}, nil
+	// D-367: exit 0, only a descendant still holds the pipes: end it, keep the result.
+	if errors.Is(err, exec.ErrWaitDelay) {
+		_ = killGroup(p.cmd)
+		err = nil
 	}
-	if errors.Is(err, exec.ErrWaitDelay) && p.cmd.ProcessState != nil {
-		// D-367: the command itself exited 0; only a descendant still holds the
-		// output pipes. End the stragglers and keep the real result.
-		_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL)
-		return Exit{}, nil
+	if errors.As(err, new(*exec.ExitError)) {
+		return exitOf(err), nil
 	}
-	if err != nil {
-		return Exit{Code: -1}, err
-	}
-	return Exit{}, nil
+	return exitOf(err), err
 }

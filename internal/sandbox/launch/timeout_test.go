@@ -112,7 +112,7 @@ func TestExecRunnerLingeringChildKeepsTheRealExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pr.Close()
-	runner := ExecRunner{Grace: time.Millisecond, PipeWait: 50 * time.Millisecond}
+	runner := ExecRunner{Grace: time.Millisecond}
 	proc, err := runner.Start(context.Background(), Spec{Path: "/bin/sh",
 		Args:   []string{"-c", "sleep 300 & echo done; exit 0"},
 		Env:    []string{"PATH=/bin:/usr/bin"},
