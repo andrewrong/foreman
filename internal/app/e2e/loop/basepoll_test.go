@@ -142,6 +142,27 @@ func TestBaseCiPollSkipsAnUnservedProject(t *testing.T) {
 	}
 }
 
+// D-371: a tracking_only project is not asked about, the served one beside it is.
+func TestBaseCiPollSkipsATrackingOnlyProject(t *testing.T) {
+	t.Parallel()
+	s := NewScenarioTuned(t, noSeed, func(cfg *app.Config) {
+		cfg.Tracked = []app.TrackedConfig{{Name: "t", Remote: cfg.Remote, Branch: "main",
+			Repo: ops.Repo{Owner: "acme", Name: "tracked"}}}
+	})
+	if len(s.App.Tracked) != 1 {
+		t.Fatalf("fixture: %d tracked projects, want 1", len(s.App.Tracked))
+	}
+	sv := serve(t, s.App, s.Cfg, s.Clk, 5*time.Minute, nil)
+	<-sv.ticks
+	sv.step(5 * time.Minute)
+	if n := s.Gh.Count("GET /repos/acme/tracked/actions/runs"); n != 0 {
+		t.Fatalf("%d run listings for a tracking_only project, want 0", n)
+	}
+	if s.Gh.Count(runsGet) == 0 {
+		t.Fatal("the served project was not polled either")
+	}
+}
+
 // D-371: a listing GitHub never answers does not hold the loop.
 func TestBaseCiPollDoesNotBlockTheLoop(t *testing.T) {
 	t.Parallel()
