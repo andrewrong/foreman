@@ -1,8 +1,10 @@
 package kit
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -52,6 +54,14 @@ type FakeGitHub struct {
 	HeadOf func(branch string) string
 	// baseConclusion is the conclusion of the latest push run on main.
 	BaseConclusion string
+	// BaseRuns, when set, are the push runs of the default branch instead of the one
+	// run above. The listing then carries an ETag and answers If-None-Match with 304,
+	// counted in Revalidated. BasePerPage is the page size of the last such listing.
+	BaseRuns    []ops.Run
+	Revalidated int
+	BasePerPage string
+	// BaseHang keeps every listing of the default branch's runs unanswered.
+	BaseHang bool
 	// plan gives the outcome of attempt n (0 = first run, 1 = after a rerun) of
 	// L1 on a head; nil means success.
 	Plan func(head string, attempt int) CiOutcome
@@ -208,6 +218,12 @@ func (f *FakeGitHub) newPR(in CreatedPR) *ops.PR {
 
 func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.Mu.Lock()
+	if f.BaseHang && strings.HasSuffix(r.URL.Path, "/actions/runs") && r.URL.Query().Get("head_sha") == "" {
+		f.Requests = append(f.Requests, r.Method+" "+r.URL.Path)
+		f.Mu.Unlock()
+		<-r.Context().Done()
+		return
+	}
 	defer f.Mu.Unlock()
 	f.Requests = append(f.Requests, r.Method+" "+r.URL.Path)
 	out := func(v any) { _ = json.NewEncoder(w).Encode(v) }
@@ -294,8 +310,21 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			out(map[string]any{"workflow_runs": f.WorkflowRuns(head)})
 			return
 		}
-		out(map[string]any{"workflow_runs": []ops.Run{{ID: 1, Status: "completed", Conclusion: f.BaseConclusion,
-			Event: "push", HeadBranch: "main"}}})
+		f.BasePerPage = r.URL.Query().Get("per_page")
+		if f.BaseRuns == nil {
+			out(map[string]any{"workflow_runs": []ops.Run{{ID: 1, Status: "completed", Conclusion: f.BaseConclusion,
+				Event: "push", HeadBranch: "main"}}})
+			return
+		}
+		raw, _ := json.Marshal(f.BaseRuns)
+		etag := fmt.Sprintf(`"%x"`, sha256.Sum256(raw))
+		w.Header().Set("ETag", etag)
+		if r.Header.Get("If-None-Match") == etag {
+			f.Revalidated++
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		out(map[string]any{"workflow_runs": f.BaseRuns})
 	default:
 		if name, ok := strings.CutPrefix(r.URL.Path, base+"/contents/.github/workflows/"); ok && f.Workflows[name] != "" {
 			f.WorkflowFile(out, name, f.Workflows[name])

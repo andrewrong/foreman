@@ -39,7 +39,7 @@ design:
     rule: "只暴露固定的操作集合（下表 ops），其他代码不能拼任意 API 路径"
     enforced_by: test:module-deps
   - id: FG-7
-    rule: "轮询按仓库批量：一次 OP-02 list 取所有打开 PR 的 state 与 head sha（list 不含 mergeable 与 check 结果）；只对 head sha 变化或处于 waiting(ci)/running(merge) 的 PR 再以 ETag 查 OP-07 与 OP-03（GEM-13）；间隔默认 60s，CF-11 可改；同一轮询顺带取 base 分支最近一次 push run（OP-08）更新 RES-BASE；仓库无进行中需求时停止轮询"
+    rule: "轮询按仓库批量：一次 OP-02 list 取所有打开 PR 的 state 与 head sha（list 不含 mergeable 与 check 结果）；只对 head sha 变化或处于 waiting(ci)/running(merge) 的 PR 再以 ETag 查 OP-07 与 OP-03（GEM-13）；间隔默认 60s，CF-11 可改；同一轮询顺带取 base 分支最近一次 push run（OP-08）更新 RES-BASE；仓库无进行中需求时停止 PR 轮询；默认分支健康另按 pipeline.base_poll_interval 周期检查，不受此限（D-371，test:base-ci-poll、test:base-red-notice-once）"
     enforced_by: test:forge-batch-poll
   - id: FG-8
     rule: "GraphQL 只用于一条查询能替代 3 次以上 REST 的场景；每条查询带 rateLimit { cost remaining } 字段，用返回的 cost 结算"

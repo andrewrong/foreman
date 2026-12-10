@@ -62,24 +62,54 @@ func (o *Ops) Poll(ctx context.Context, call Call, in PollInput) (PollResult, er
 		}
 		res.Details[p.Number] = PRDetail{PR: full, Checks: checks}
 	}
-	runs, err := o.RunsList(ctx, call, in.Repo, RunsFilter{Branch: in.BaseBranch, Event: "push", PerPage: baseRunsPage, Limit: baseRunsPage})
+	base, err := o.base(ctx, call, in.Repo, in.BaseBranch, baseRunsPage)
 	if err != nil {
 		return res, err
 	}
-	if len(runs) > 0 {
-		res.BaseRun = &runs[0]
-		res.BaseRed = baseRed(runs)
-		o.meters.IngestBaseHealth(in.Repo.String(), res.BaseRed == nil, o.clk.Now())
-		if res.BaseRed != nil {
-			o.reportBaseRed(ctx, call, in.Repo, *res.BaseRed)
-		}
-	}
+	res.BaseRun, res.BaseRed = base.Latest, base.Red
 	return res, nil
 }
 
 // baseRunsPage is how many of the newest base push runs one poll reads: enough
-// to hold every workflow of the latest push sha.
-const baseRunsPage = 30
+// to hold every workflow of the latest push sha. healthRunsPage is smaller so
+// the response of the periodic look stays under the ETag cache's body limit
+// and an unchanged branch costs no quota (D-371).
+const (
+	baseRunsPage   = 30
+	healthRunsPage = 10
+)
+
+// BaseStatus is what one look at the push runs of a base branch found.
+type BaseStatus struct {
+	Latest  *Run     // newest push run, nil if the branch has none
+	Red     *BaseRed // set when a run of the latest push sha failed
+	Settled bool     // every run of the latest push sha completed
+}
+
+// PollBase is the periodic look at a default branch (D-371): one OP-08, with the
+// same RES-BASE update and red hook as Poll.
+func (o *Ops) PollBase(ctx context.Context, call Call, repo Repo, branch string) (BaseStatus, error) {
+	return o.base(ctx, call, repo, branch, healthRunsPage)
+}
+
+func (o *Ops) base(ctx context.Context, call Call, repo Repo, branch string, page int) (BaseStatus, error) {
+	var st BaseStatus
+	runs, err := o.RunsList(ctx, call, repo, RunsFilter{Branch: branch, Event: "push", PerPage: page, Limit: page})
+	if err != nil || len(runs) == 0 {
+		return st, err
+	}
+	st.Latest, st.Red, st.Settled = &runs[0], baseRed(runs), true
+	for _, r := range runs {
+		if r.HeadSHA == runs[0].HeadSHA && r.Status != "completed" {
+			st.Settled = false
+		}
+	}
+	o.meters.IngestBaseHealth(repo.String(), st.Red == nil, o.clk.Now())
+	if st.Red != nil {
+		o.reportBaseRed(ctx, call, repo, *st.Red)
+	}
+	return st, nil
+}
 
 // BaseRed is a red base: the latest push sha of the base branch and its failed
 // workflow runs (RES-BASE).

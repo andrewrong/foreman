@@ -2375,3 +2375,10 @@ decisions:
     enforced_by: "test:keeper-busy-limit-from-busy-start；test:keeper-ci-limit-after-busy；test:keeper-alternating-waits-bounded；test:keeper-ci-limit-after-window；test:keeper-busy-wait-never-abandoned"
     status: active
     # end D-370
+  - id: D-371
+    date: 2026-12-10
+    amends: D-119
+    statement: "默认分支健康周期检查（owner 2026-12-10 要求每 5 分钟查一次，请求额度代价已确认可接受）。D-119 ③ 与 FG-7 的停止轮询仅对默认分支健康轮询放开，PR 轮询规则不变。① daemon 对每个在服务中的受管项目每 pipeline.base_poll_interval（默认 5m，1m–24h）读一次默认分支最近的 push run（OP-08，每次 1 个请求，带 ETag，304 不计额度），没有需求在合并时也读；在后台进行，不阻塞调度循环，遵守 gate 的额度退让；tracking_only 项目与未在服务（OB-19）的项目不查。结果照 RES-BASE 更新，变红走既有的修复需求逻辑（同一 sha 一个）。② 同一段连续的红（中间没有一次全部跑完且为绿）持续超过 1 小时且修复需求尚未合并时，给 owner 发一条中文通知：项目、短 sha、已红多久、失败的 workflow、修复需求号、是否需要 owner 操作；每段只发一次，重启后不重发。原因：被管项目默认分支合并后在 GitHub CI 上变红约 12 小时无人发现，因为默认分支只在合并路径上被读取（test:base-red-notice-once 覆盖 ②）"
+    enforced_by: "test:base-ci-poll"
+    status: active
+    # end D-371

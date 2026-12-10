@@ -261,6 +261,9 @@ type App struct {
 	ciQuiet     func() bool
 	onboardBusy atomic.Bool
 	healthWG    sync.WaitGroup
+	// the periodic default branch look (D-371); basePolled is owned by the one running it.
+	baseBusy   atomic.Bool
+	basePolled map[string]time.Time
 	// live is the merged-to-live tracking (D-331); nil in tests that do not look at it.
 	live *liveRun
 	// life is what /health and /lifecycle/* answer from (D-140).

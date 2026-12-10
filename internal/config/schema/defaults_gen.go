@@ -51,6 +51,7 @@ var keyTable = []keyRow{
 	{"pipeline.poll_interval", "runtime.toml", "duration", "60s", "D-362", ""},
 	{"pipeline.poll_slow_interval", "runtime.toml", "duration", "180s", "D-362", ""},
 	{"pipeline.poll_slow_after", "runtime.toml", "duration", "15m", "D-362", ""},
+	{"pipeline.base_poll_interval", "runtime.toml", "duration", "5m", "D-371", ""},
 	{"pipeline.session_resume", "runtime.toml", "bool", "true", "D-232", ""},
 	{"ship.remote", "runtime.toml", "string", "origin", "D-267", ""},
 	{"ship.dev_branch", "runtime.toml", "string", "dev/v1", "D-267", ""},

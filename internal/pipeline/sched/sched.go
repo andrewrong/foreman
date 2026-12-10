@@ -230,9 +230,9 @@ func (s *Scheduler) Idle(ctx context.Context) (bool, error) {
 
 // refreshBase polls the repository once so that the base-health reading the
 // merge lease depends on is fresh. RES-BASE is not passive: a missing or
-// stale reading makes the Gate answer "unmeasured" to every non-P0 merge, and
-// the daemon's periodic batch poll (FG-7) does not exist yet. A failed poll
-// is not fatal: the Gate then decides from what it has.
+// stale reading makes the Gate answer "unmeasured" to every non-P0 merge; the
+// periodic default branch poll (D-371) is minutes apart and a quota wait can
+// stop it. A failed poll is not fatal: the Gate then decides from what it has.
 func (s *Scheduler) refreshBase(ctx context.Context, req reqRow, st stepRow) {
 	if p := s.pj(req.ID); p != nil {
 		p.Forge.RefreshBase(ctx, s.opsCall(req, st))
