@@ -42,14 +42,15 @@ type pendingFile struct {
 	Starts    map[string]time.Time `json:"starts,omitempty"`
 }
 
-// waitFor notes what the last try waited for; limit zero means RetryFor.
+// waitFor notes what the last try waited for; limit zero means RetryFor,
+// except for a busy wait, which has none.
 func (p *pending) waitFor(wait string, limit time.Duration, now time.Time) {
-	if limit <= 0 {
-		limit = RetryFor
-	}
 	p.wait, p.limit = wait, limit
 	if wait == waitBusy {
 		return
+	}
+	if limit <= 0 {
+		p.limit = RetryFor
 	}
 	if p.starts == nil {
 		p.starts = map[string]time.Time{}
@@ -132,7 +133,7 @@ func (k *Keeper) loadPending(all []*services.Service) {
 			k.pend = map[string]*pending{}
 		}
 		limit := time.Duration(f.LimitSeconds) * time.Second
-		if limit <= 0 {
+		if limit <= 0 && f.Wait != waitBusy {
 			limit = RetryFor
 		}
 		k.pend[s.Name] = &pending{since: f.Since, next: k.Clock.Now(), limit: limit, why: f.Why, busySince: f.BusySince, wait: f.Wait, starts: f.Starts}

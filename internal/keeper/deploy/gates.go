@@ -46,7 +46,7 @@ const (
 
 // deferred is the outcome of an automatic deploy that must wait: it is
 // skipped, and the keeper tries it again every RetryEvery for retryFor. A busy
-// wait is never dropped at that limit: busy_max lets it deploy (D-370).
+// wait has no such limit (pass 0): busy_max lets it deploy (D-370).
 func deferred(res Result, wait string, retryFor time.Duration, format string, a ...any) Result {
 	res.Result, res.Retry, res.Wait, res.RetryFor = ResultSkipped, true, wait, retryFor
 	res.Detail = fmt.Sprintf(format, a...)
@@ -86,7 +86,7 @@ func (d *Deployer) busyDefer(ctx context.Context, s *services.Service, res Resul
 	if !busy {
 		return res, false, nil
 	}
-	return deferred(res, waitBusy, s.BusyMax+RetryEvery, "服务正忙（busy_check）：%s", why), true, nil
+	return deferred(res, waitBusy, 0, "服务正忙（busy_check）：%s", why), true, nil
 }
 
 // foreignProcess says why a switch must not start the service: nothing of

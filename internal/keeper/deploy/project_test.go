@@ -202,7 +202,7 @@ func TestKeeperBusyDefersWithoutBlocking(t *testing.T) {
 	}
 	k2 := &Keeper{Home: r.home, Clock: r.clk, Dep: r.dep, Sup: r.sup}
 	k2.loadPending([]*services.Service{s})
-	if p := k2.pend["svc"]; p == nil || p.limit != 2*time.Hour+RetryEvery {
+	if p := k2.pend["svc"]; p == nil || p.wait != waitBusy || p.limit != 0 {
 		t.Fatalf("the wait did not survive a keeper restart: %+v", k2.pend)
 	}
 
