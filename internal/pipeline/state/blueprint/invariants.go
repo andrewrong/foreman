@@ -87,7 +87,7 @@ func inv4(prev Machine, out Outcome) error {
 		(hasPrefixEffect(out.Effects, "create_run:") || slices.Contains(out.Effects, "start_check")) {
 		return violation("inv4", "work started on the way into %s: %v", out.To, out.Effects)
 	}
-	if prev.State == HandedOff && !slices.Contains([]string{"B08", "B95", "B96", "B97", "B99", "B101", "B102", "B106"}, out.RowID) {
+	if prev.State == HandedOff && !slices.Contains([]string{"B08", "B95", "B96", "B97", "B99", "B101", "B102", "B106", "B111", "B112"}, out.RowID) {
 		return violation("inv4", "row %s ran in handed_off", out.RowID)
 	}
 	return nil

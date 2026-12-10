@@ -102,11 +102,13 @@ tests:
 - {"name":"test:blueprint-cost-sums-all-sessions","covers":["D-223"]}
 - {"name":"test:blueprint-crash-after-dispatch-apply-failure","covers":["D-237"]}
 - {"name":"test:blueprint-crash-between-capture-and-commit","covers":["D-237"]}
+- {"name":"test:blueprint-different-infra-errors-use-the-cap","covers":["D-368"]}
 - {"name":"test:blueprint-entered-at-persists-state-changes","covers":["D-362"]}
 - {"name":"test:blueprint-entered-at-survives-cost-bookkeeping","covers":["D-362"]}
 - {"name":"test:blueprint-env-blocked-holds-owner","covers":["D-223"]}
 - {"name":"test:blueprint-every-data-effect-carried-out","covers":["D-244"]}
 - {"name":"test:blueprint-every-effect-has-handler","covers":["D-244"]}
+- {"name":"test:blueprint-fault-sources","covers":["D-368"]}
 - {"name":"test:blueprint-first-cost-breach-auto-raises","covers":["D-299"]}
 - {"name":"test:blueprint-first-cost-breach-raises-without-asking","covers":["D-299"]}
 - {"name":"test:blueprint-flow-abandon-ends-requirement","covers":["D-250"]}
@@ -149,6 +151,9 @@ tests:
 - {"name":"test:blueprint-merge-conflict-handoff-keeps-finding","covers":["D-248"]}
 - {"name":"test:blueprint-merge-conflict-in-ci-wait-repairs","covers":["D-362"]}
 - {"name":"test:blueprint-needs-action-handoff-records-head","covers":["D-316"]}
+- {"name":"test:blueprint-new-release-leaves-owner-handoff-alone","covers":["D-368"]}
+- {"name":"test:blueprint-new-release-resumes-fault-once","covers":["D-368"]}
+- {"name":"test:blueprint-new-release-resumes-stage-fault-to-checking","covers":["D-368"]}
 - {"name":"test:blueprint-no-cycle-without-counter","covers":["D-223"]}
 - {"name":"test:blueprint-no-planner-or-rescuer-sessions","covers":["D-223"]}
 - {"name":"test:blueprint-no-stage-after-handoff","covers":["D-223"]}
@@ -167,6 +172,7 @@ tests:
 - {"name":"test:blueprint-review-reject-repairs-then-full-recheck","covers":["D-223"]}
 - {"name":"test:blueprint-reviewer-bad-result-retries-twice-then-asks-owner","covers":["D-228"]}
 - {"name":"test:blueprint-reviewer-retry-checks-cost","covers":["D-228"]}
+- {"name":"test:blueprint-same-infra-error-hands-off-early","covers":["D-368"]}
 - {"name":"test:blueprint-second-cost-breach-holds-and-asks","covers":["D-299"]}
 - {"name":"test:blueprint-silent-session-is-ended","covers":["D-237"]}
 - {"name":"test:blueprint-single-session-to-merge","covers":["D-223","D-229"]}
@@ -332,6 +338,8 @@ tests:
 - {"name":"test:failure-fallback-multi-project","covers":["D-110"]}
 - {"name":"test:failure-routing","covers":["D-105"]}
 - {"name":"test:fault-handoff-belongs-to-dev-session","covers":["D-368"]}
+- {"name":"test:fault-handoff-resumed-by-new-release","covers":["D-368"]}
+- {"name":"test:fault-handoff-same-error-stays-with-dev-session","covers":["D-368"]}
 - {"name":"test:first-project-wire-failure-skips-project","covers":["D-306"]}
 - {"name":"test:foreman-defect-result-validated","covers":["protocol-run:PF-RESULT"]}
 - {"name":"test:foreman-drain-expires","covers":["D-140"]}
@@ -574,6 +582,7 @@ tests:
 - {"name":"test:one-merge-at-a-time","covers":["resources:RES-SLOTS"]}
 - {"name":"test:only-transition-writes-state","covers":["C-01","D-070"]}
 - {"name":"test:open-requirements-daily","covers":["D-363"]}
+- {"name":"test:open-requirements-fault-listed-as-dev-session","covers":["D-368"]}
 - {"name":"test:ops-config-rejects-absolute-paths","covers":["D-225"]}
 - {"name":"test:ops-config-rejects-unknown-keys","covers":["D-225"]}
 - {"name":"test:outbound-text-requires-checked","covers":["D-126","D-132"]}

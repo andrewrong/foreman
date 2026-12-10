@@ -33,6 +33,7 @@ type Blueprint struct {
 	// RemoteHead returns the head of the requirement's branch as the remote
 	// sees it (D-318); nil when the remote cannot be asked.
 	RemoteHead func(ctx context.Context, reqID string) (string, error)
+	Release    string // the running foreman version, which a fault hand-off records (D-368)
 }
 
 // Blueprint returns the blueprint side of d.
@@ -88,6 +89,7 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 			ev.Head = head
 		}
 	}
+	ev.Release = b.Release
 	prevEntered, err := enteredAt(ctx, tx, reqID)
 	if err != nil {
 		return blueprint.Outcome{}, err
@@ -394,44 +396,6 @@ func hasOption(list []struct{ ID string }, id string) bool {
 	return false
 }
 
-func (b *Blueprint) head(ctx context.Context, reqID string) (string, error) {
-	if b.Head == nil {
-		return "", errors.New("the branch head cannot be read here")
-	}
-	return b.Head(ctx, reqID)
-}
-
-// continueHead is the head an owner_continue carries (D-318). The hand-off
-// recorded the head its event reported: the remote's PR head for a CI failure
-// (it can be a merge-main commit integrate pushed and the session repository
-// never saw), the session repository's branch head for a check or review
-// failure. The branch is unchanged when either source still shows the recorded
-// head; only a head neither shows is a human's push. Neither readable, or no
-// match, gives the session head (or the remote's when that is all there is).
-func (b *Blueprint) continueHead(ctx context.Context, reqID string) (string, error) {
-	local, lerr := b.head(ctx, reqID)
-	var handoff string
-	if lerr == nil || b.RemoteHead != nil {
-		err := b.DB.Read(ctx, func(tx *sql.Tx) error {
-			m, e := fx.Load(ctx, tx, reqID)
-			handoff = m.HandoffHead
-			return e
-		})
-		if err != nil {
-			return "", err
-		}
-	}
-	if lerr == nil && local == handoff {
-		return local, nil
-	}
-	if b.RemoteHead != nil {
-		if remote, rerr := b.RemoteHead(ctx, reqID); rerr == nil && remote != "" && (remote == handoff || lerr != nil) {
-			return remote, nil
-		}
-	}
-	return local, lerr
-}
-
 // ErrLegacyFlow tells a caller that the requirement is not on the blueprint
 // flow: the legacy flow was removed, nothing drives such a row (D-262).
 var ErrLegacyFlow = fx.ErrWrongFlow
@@ -448,33 +412,6 @@ func (b *Blueprint) checkFlow(ctx context.Context, reqID string) error {
 		_, err := fx.Load(ctx, tx, reqID)
 		return err
 	})
-}
-
-// Continue is `foreman continue` of a handed_off requirement (D-223 4, D-243):
-// when the owner fixed the branch by hand the requirement goes back to checking
-// (B97); when the head did not move foreman starts a fresh repair round (B101).
-func (b *Blueprint) Continue(ctx context.Context, reqID string) (string, error) {
-	if err := b.checkFlow(ctx, reqID); err != nil {
-		return "", err
-	}
-	head, err := b.continueHead(ctx, reqID)
-	if err != nil {
-		return "", err
-	}
-	out, err := b.Apply(ctx, reqID, blueprint.Event{Name: "owner_continue", Head: head})
-	switch {
-	case errors.Is(err, blueprint.ErrNotApplicable):
-		return "", fmt.Errorf("%s 现在不能 continue：只有已转人工接手的需求可以（%w）", reqID, ErrNotHandedOff)
-	case err != nil:
-		return "", err
-	}
-	if out.RowID == "B101" { // D-243: the branch did not move, foreman retries by itself
-		return fmt.Sprintf("已重试 %s：分支没有前进，修复轮重新计数，coder 会带着上次的失败原因再修一轮", reqID), nil
-	}
-	if out.RowID == "B102" { // D-291: the coder never produced an accepted result, so a coder runs again
-		return fmt.Sprintf("已继续 %s：回到 coding，重新派 coder 会话（接着上次的会话，带着上次停下的原因）；修复轮不清零", reqID), nil
-	}
-	return fmt.Sprintf("已继续 %s：回到 %s，重新走 check、review、CI（修复轮不清零，再失败直接转人工）", reqID, out.To), nil
 }
 
 // Stats is what a blueprint requirement records for the statistics (D-223 7).

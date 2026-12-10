@@ -73,3 +73,32 @@ func TestOpenRequirementsDaily(t *testing.T) {
 		t.Fatalf("the next day is a new list: err %v rows %v", err, r.openRows(t))
 	}
 }
+
+// A hand-off foreman itself caused is listed as the dev session's, one the
+// requirement caused as the owner's (D-368).
+func TestOpenRequirementsFaultListedAsDevSession(t *testing.T) {
+	r := newRunnerRig(t)
+	r.run.OpenDaily = true
+	seedReq(t, r.st.Work, "R-demo-1", "broken machinery", model.HoldNone)
+	seedReq(t, r.st.Work, "R-demo-2", "broken tests", model.HoldNone)
+	r.exec(`UPDATE requirements SET bp = json_object('state', 'handed_off', 'fault', 'infra|k') WHERE id = 'R-demo-1'`)
+	r.exec(`UPDATE requirements SET bp = json_object('state', 'handed_off') WHERE id = 'R-demo-2'`)
+	if err := r.tick(); err != nil || len(r.openRows(t)) != 1 {
+		t.Fatalf("err %v rows %v", err, r.openRows(t))
+	}
+	var dev, owner string
+	for _, line := range strings.Split(r.openRows(t)[0].msg, "\n") {
+		switch {
+		case strings.Contains(line, "R-demo-1"):
+			dev = line
+		case strings.Contains(line, "R-demo-2"):
+			owner = line
+		}
+	}
+	if !strings.Contains(dev, "等开发会话") || strings.Contains(dev, "等你决定") {
+		t.Errorf("fault line: %s", dev)
+	}
+	if strings.Contains(owner, "等开发会话") {
+		t.Errorf("requirement failure moved to the dev session: %s", owner)
+	}
+}

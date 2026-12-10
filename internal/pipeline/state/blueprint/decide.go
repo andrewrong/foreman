@@ -59,6 +59,7 @@ func (m Machine) clone() Machine {
 	c.Signatures = slices.Clone(m.Signatures)
 	c.SessionIDs = slices.Clone(m.SessionIDs)
 	c.Pending = slices.Clone(m.Pending)
+	c.ResumedReleases = slices.Clone(m.ResumedReleases)
 	c.Counters = maps.Clone(m.Counters)
 	if c.Counters == nil {
 		c.Counters = map[string]int{}
@@ -125,7 +126,9 @@ func guardValue(dim string, m Machine, ev Event) string {
 		if name == "ci_extra_round" && m.PostHandoff { // D-223 4: after the owner's continue nothing is repaired automatically
 			return "at_cap"
 		}
-		return pick(m.Counters[name] >= Cap(name), "at_cap", "below")
+		return pick(m.Counters[name] >= Cap(name) || name == "infra" && sameInfra(m, ev) >= SameInfraLimit, "at_cap", "below")
+	case "fault":
+		return pick(resumable(m, ev), "resumable", "held")
 	case "reason":
 		return m.Reason
 	case "amount":
@@ -209,6 +212,10 @@ func Decide(m Machine, ev Event) (Outcome, error) {
 	if isValidResult(ev.Name) {
 		delete(n.Counters, "bad_result")
 		delete(n.Counters, "infra")
+		n.InfraKey, n.InfraSame, n.ResumedFault = "", 0, ""
+	}
+	if ev.Name == "infra" {
+		n.InfraKey, n.InfraSame = errorKey(ev.Detail), sameInfra(m, ev)
 	}
 	for _, e := range row.Effects {
 		out.Effects = append(out.Effects, e)
@@ -295,6 +302,9 @@ func applyEffect(n *Machine, old Machine, ev Event, e string) error {
 	case strings.HasPrefix(e, "reset:"):
 		name := strings.TrimPrefix(e, "reset:")
 		delete(n.Counters, name)
+		if name == "infra" {
+			n.InfraKey, n.InfraSame = "", 0
+		}
 		if name == "ci_extensions" { // D-362 1: a CI verdict or a repair ends the ci_wait, so its "never started" wait too
 			delete(n.Counters, "ci_never")
 		}
@@ -352,6 +362,8 @@ func applySet(n *Machine, ev Event, kv string) error {
 			return err
 		}
 		n.PostHandoff = b
+	case "resumed": // this release has had its try; the same fault coming back is recognised
+		n.ResumedFault, n.ResumedReleases = n.Fault, append(n.ResumedReleases, ev.Release)
 	case "dropped_reason":
 		n.DropReason = v
 	default:
@@ -409,12 +421,6 @@ func startSession(n *Machine, out *Outcome, ev Event) error {
 	return nil
 }
 
-// foremanFault reports whether a hand-off by this event is foreman's own
-// failure rather than the requirement's or something a human must do (D-368).
-func foremanFault(event string) bool {
-	return slices.Contains([]string{"infra", "silent", "foreman_defect", "unexpected"}, event)
-}
-
 // enter finishes the move into state to: bookkeeping that follows from the
 // target state alone.
 func enter(n *Machine, old Machine, to string, ev Event) {
@@ -444,7 +450,7 @@ func enter(n *Machine, old Machine, to string, ev Event) {
 	if to != old.State {
 		n.Fault = ""
 		if to == HandedOff && foremanFault(ev.Name) {
-			n.Fault = ev.Name
+			n.Fault, n.FaultRelease = ev.Name+"|"+errorKey(ev.Detail), ev.Release
 		}
 	}
 	switch to {

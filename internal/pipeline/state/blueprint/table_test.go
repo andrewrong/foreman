@@ -176,7 +176,7 @@ func TestBlueprintNoPlannerOrRescuerSessions(t *testing.T) {
 // No cycle in the table avoids both a counter and an external trigger.
 func TestBlueprintNoCycleWithoutCounter(t *testing.T) {
 	d := loadSpec(t)
-	external := []string{"deadline_passed", "deps_done", "lease_granted", "access_granted", "access_denied"}
+	external := []string{"deadline_passed", "deps_done", "lease_granted", "access_granted", "access_denied", "new_release"} // new_release: a deploy, once per release (D-368)
 	edges := map[string][]string{}
 	for _, r := range Table() {
 		counted := strings.HasPrefix(r.Event, "owner_") || slices.Contains(external, r.Event)
