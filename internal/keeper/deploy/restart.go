@@ -81,7 +81,11 @@ func (d *Deployer) Restart(ctx context.Context, s *services.Service) (out Result
 // restartNow stops s, starts it on cur and settles; res is the outcome so far.
 func (d *Deployer) restartNow(ctx context.Context, s *services.Service, res Result, cur string) Result {
 	grace := d.stopGrace(s)
-	d.Sup.Stop(s.Name, grace)
+	if !d.Sup.Stop(s.Name, grace) {
+		res.Detail = unknownProc
+		d.notify("服务 %s 重启失败（未重启）：%s", s.Name, res.Detail)
+		return res
+	}
 	why := d.startAndSettle(ctx, s)
 	if why == "" {
 		res.Result = ResultOK

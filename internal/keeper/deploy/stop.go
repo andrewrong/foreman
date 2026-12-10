@@ -32,7 +32,10 @@ func (d *Deployer) StopService(_ context.Context, s *services.Service) {
 		d.notify("服务 %s 停止失败（未写入停止标记）：%v", s.Name, err)
 		return
 	}
-	d.Sup.Stop(s.Name, d.stopGrace(s))
+	if !d.Sup.Stop(s.Name, d.stopGrace(s)) {
+		d.notify("服务 %s 已写入停止标记，但进程状态未知，没有停止它；自动部署与保活不会拉起它", s.Name)
+		return
+	}
 	d.notify("服务 %s 已停止（owner）；自动部署与保活都不会拉起它，foreman start %s 恢复", s.Name, s.Name)
 }
 

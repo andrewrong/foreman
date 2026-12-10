@@ -400,12 +400,21 @@ func link(dir, sha string) error {
 	return os.Rename(tmp, filepath.Join(dir, "current"))
 }
 
+// unknownProc is why nothing is switched or restarted while the old process
+// cannot be told (D-369).
+const unknownProc = "进程状态未知，没有停止旧进程"
+
 // switchTo flips current, restarts the service and settles; a failed settle
 // rolls back to the version that was current.
 func (d *Deployer) switchTo(ctx context.Context, s *services.Service, res Result, sha string) Result {
 	prev := res.From
 	grace := d.stopGrace(s)
-	d.Sup.Stop(s.Name, grace)
+	if !d.Sup.Stop(s.Name, grace) {
+		res.Detail = unknownProc
+		d.notify("服务 %s 部署 %s 失败（未切换）：%s", s.Name, short(sha), res.Detail)
+		return res
+	}
+	openHistory(s)
 	if err := link(s.Dir, sha); err != nil {
 		res.Detail = err.Error()
 		d.notify("服务 %s 切换失败：%v", s.Name, err)

@@ -2357,3 +2357,9 @@ decisions:
     enforced_by: "test:exec-runner-lingering-child-keeps-the-real-exit；test:l0-sweeps-leaked-shared-memory-and-reports-it"
     status: active
     # end D-367
+  - id: D-369
+    date: 2026-12-10
+    statement: "（任务 390；事因：只有旧 deploy.log 的服务永远显示“部署进行中”；沙箱里执行 ps 报 operation not permitted 时 foreman status 把所有宿主服务显示为“已停止”；keeper 重新执行自己后认领的子进程退出即一直 <defunct>，观察到约 30 个）D-369 补充 D-136、D-215 与 D-326（只在文本里引用，F7、F8），不改其余。① “部署进行中”只在有 deploy.jsonl 时判定；keeper 在切换 current 之前创建它（可为空），首次部署切换后仍按 D-215 ④ 显示进行中；没有该文件的服务不显示进行中。② 无法确认进程（ps 无法执行，或 pid.json 没有启动时间，而进程号仍在）时状态为未知：foreman status 显示“状态未知（无法确认进程）”；keeper 把它当作可能仍在运行，认领但不启动第二个、不发任何信号、不因健康失败重启；foreman restart 与部署在切换前中止并通知 owner，foreman stop 只写停止标记并如实说明。进程号不存在仍是已停止。③ 认领时只对 pid.json 里那个进程号 wait4：是自己子进程的由 keeper 回收（认领前已退出的当场回收），不是的照旧用 ps 轮询；不用 wait4(-1)，以免拿走其他命令的退出状态。环境变量 KEEPER_PS 可指定 ps 的路径（默认 /bin/ps，没有则 /usr/bin/ps）。④ 未覆盖：本修复之前各代 keeper 留下、pid.json 已改写的僵尸进程回收不到，要 keeper 进程整个重启一次才消失；没有用真实的 syscall.Exec 与真实沙箱验证。"
+    enforced_by: "test:status-no-record-not-in-progress；test:keeper-status-unknown-when-ps-fails；test:keeper-unknown-process-state-starts-nothing；test:keeper-reaps-adopted-children"
+    status: active
+    # end D-369

@@ -129,33 +129,67 @@ func (s *Supervisor) get(name string) *proc {
 	return s.procs[name]
 }
 
-func (p *proc) alive() bool {
+func (p *proc) probe() Liveness {
 	if p.pid.Pid == 0 {
-		return false
+		return Dead
 	}
-	if p.done != nil {
+	if p.done != nil { // our child: ps is not needed
 		select {
 		case <-p.done:
-			return false
+			return Dead
 		default:
-			return true
+			return Live
 		}
 	}
-	return p.pid.Alive()
+	return p.pid.Probe()
 }
 
-// Adopt takes over the process pid.json names when it still runs (keeper
-// restart): it is neither killed nor restarted.
+// alive reports that the process runs or may still run.
+func (p *proc) alive() bool { return p.probe() != Dead }
+
+// Adopt takes over the process pid.json names when it runs or may run (keeper
+// restart): it is neither killed nor restarted. A keeper that executed itself
+// again is still the parent of what it started, so those are waited for, or
+// each would stay defunct once it exits (D-369). Only that pid is waited for:
+// other commands keep their exit status.
 func (s *Supervisor) Adopt(spec Spec) bool {
 	pf, ok, err := ReadPid(spec.Dir)
-	if err != nil || !ok || !pf.Alive() {
+	if err != nil || !ok {
+		return false
+	}
+	var ws syscall.WaitStatus
+	reaped, err := syscall.Wait4(pf.Pid, &ws, syscall.WNOHANG, nil)
+	child := err == nil && reaped == 0
+	if err == nil && !child { // it had already exited
+		return false
+	}
+	if !child && pf.Probe() == Dead {
 		return false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := s.get(spec.Name)
 	p.spec, p.pid, p.cmd, p.done = spec, pf, nil, nil
+	if child {
+		p.done = make(chan struct{})
+		go s.reap(p, p.done)
+	}
 	return true
+}
+
+// reap waits for an adopted child and closes done.
+func (s *Supervisor) reap(p *proc, done chan struct{}) {
+	var ws syscall.WaitStatus
+	_, err := syscall.Wait4(p.pid.Pid, &ws, 0, nil)
+	for errors.Is(err, syscall.EINTR) {
+		_, err = syscall.Wait4(p.pid.Pid, &ws, 0, nil)
+	}
+	s.mu.Lock()
+	if err == nil && ws.Exited() {
+		p.code = ws.ExitStatus()
+	}
+	s.mu.Unlock()
+	close(done)
 }
 
 // Running reports the pid of the live process of name.
@@ -174,6 +208,12 @@ func (s *Supervisor) Running(name string) (pid int, ok bool) {
 func (s *Supervisor) Start(spec Spec, fresh bool) error {
 	if len(spec.Run) == 0 {
 		return errors.New("supervise: empty run")
+	}
+	s.mu.Lock()
+	old := s.procs[spec.Name]
+	s.mu.Unlock()
+	if old != nil && old.probe() == Unknown {
+		return fmt.Errorf("supervise: start %s: cannot tell whether pid %d still runs", spec.Name, old.pid.Pid)
 	}
 	if err := os.MkdirAll(filepath.Dir(spec.LogPath()), 0o700); err != nil {
 		return err
@@ -226,20 +266,28 @@ func (s *Supervisor) Start(spec Spec, fresh bool) error {
 }
 
 // Stop sends SIGTERM to the whole process group of name, SIGKILL after grace.
-// A service that is not running is fine.
-func (s *Supervisor) Stop(name string, grace time.Duration) {
+// A service that is not running is fine. It returns false, and tells the owner,
+// when the process state is unknown: nothing is signalled then.
+func (s *Supervisor) Stop(name string, grace time.Duration) bool {
 	s.mu.Lock()
 	p := s.procs[name]
 	s.mu.Unlock()
 	if p == nil || !p.alive() {
-		return
+		return true
 	}
-	killGroup(p.pid.Pid, syscall.SIGTERM)
-	if s.waitDead(p, grace) {
-		return
+	if p.probe() != Unknown {
+		killGroup(p.pid.Pid, syscall.SIGTERM)
+		if s.waitDead(p, grace) {
+			return true
+		}
 	}
-	killGroup(p.pid.Pid, syscall.SIGKILL)
-	s.waitDead(p, time.Minute)
+	if p.probe() != Unknown {
+		killGroup(p.pid.Pid, syscall.SIGKILL)
+		s.waitDead(p, time.Minute)
+		return true
+	}
+	s.notify(fmt.Sprintf("服务 %s 进程状态未知（无法确认 pid %d），没有发信号，它可能仍在运行", name, p.pid.Pid))
+	return false
 }
 
 func (s *Supervisor) waitDead(p *proc, grace time.Duration) bool {
@@ -337,7 +385,7 @@ func (s *Supervisor) watchHealth(ctx context.Context, p *proc, spec Spec, now ti
 	if p.failingSince.IsZero() {
 		p.failingSince = now
 	}
-	if spec.RestartUnhealthy <= 0 {
+	if spec.RestartUnhealthy <= 0 || p.probe() == Unknown {
 		return
 	}
 	if now.Sub(p.failingSince) < spec.RestartUnhealthy {

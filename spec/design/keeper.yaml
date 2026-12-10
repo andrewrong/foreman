@@ -5,7 +5,7 @@ schema: foreman.keeper/1
 process:
   start: "owner 在终端运行 foreman keeper（不做开机自启：launchd 启动的程序打不开数据卷，依赖的 IB 网关等也不随开机启动，D-136）"
   single: "<FOREMAN_HOME>/run/keeper.lock 单实例锁"
-  children: "foremand 与每个 boot=true 的服务都是 keeper 启动的子进程，各自新的进程组（setsid），pid 与启动时间写入 <服务目录>/run/pid.json；keeper 重启（含二进制更新后重新执行自己）时按 pid.json 认领仍在运行的进程，不杀不重启"
+  children: "foremand 与每个 boot=true 的服务都是 keeper 启动的子进程，各自新的进程组（setsid），pid 与启动时间写入 <服务目录>/run/pid.json；keeper 重启（含二进制更新后重新执行自己）时按 pid.json 认领仍在运行的进程，不杀不重启；认领到的自己的子进程要回收，进程状态无法确认时不另起也不发信号（D-369）"
   reexec: "keeper 发现自己的二进制被替换后，在没有部署进行中时重新执行自己"
   logs: "服务的 stdout/stderr 写 <服务目录>/logs/<服务>.log（0600，追加）；超过 log_max（默认 50MB）时轮转为 .log.1；部署记录 deploy.jsonl 同样轮转"
 

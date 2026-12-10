@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/clock"
@@ -36,8 +37,13 @@ func StatusText(home string, m map[string]*services.Service) string {
 			state = "已停止（owner）"
 		case sick != "":
 			state = sick
-		case ok && pf.Alive():
-			state = "运行中"
+		case ok:
+			switch pf.Probe() {
+			case supervise.Live:
+				state = "运行中"
+			case supervise.Unknown:
+				state = "状态未知（无法确认进程）"
+			}
 		}
 		fmt.Fprintf(&b, "  %-18s 版本 %-9s %s", s.Name, cur, state)
 		if t := LiveState(context.Background(), clock.Real(), home, s).Text(); t != "" {
@@ -49,7 +55,7 @@ func StatusText(home string, m map[string]*services.Service) string {
 			fmt.Fprintf(&b, "；部署等待中：%s", p.Why)
 		}
 		recs := Records(s)
-		if full := CurrentSHA(s); full != "" && (len(recs) == 0 || recs[len(recs)-1].Result == ResultOK && recs[len(recs)-1].To != full) {
+		if full := CurrentSHA(s); full != "" && deploying(s, recs, full) {
 			b.WriteString("；部署进行中（已切换到新版本，部署记录在完成后写入）")
 		}
 		if len(recs) > 0 {
@@ -59,6 +65,18 @@ func StatusText(home string, m map[string]*services.Service) string {
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// deploying reports a switch to full that its record does not cover yet
+// (D-215). A service without a deploy.jsonl has no deploy to speak of (D-369):
+// one made before the file existed; switchTo creates it before it switches.
+func deploying(s *services.Service, recs []Record, full string) bool {
+	if len(recs) > 0 {
+		r := recs[len(recs)-1]
+		return r.Result == ResultOK && r.To != full
+	}
+	_, err := os.Stat(recordPath(s))
+	return err == nil
 }
 
 // unavailable is the status text of a service the keeper published as sick
