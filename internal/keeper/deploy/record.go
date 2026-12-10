@@ -41,6 +41,14 @@ func record(s *services.Service, r Result, start, end time.Time) {
 	_, _ = f.Write(append(line, '\n'))
 }
 
+// openHistory creates an empty deploy.jsonl so that status can tell a first
+// deploy that is switching from a service that never had a record (D-369).
+func openHistory(s *services.Service) {
+	if f, err := os.OpenFile(recordPath(s), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
+		f.Close()
+	}
+}
+
 // Records reads the deploy history of s, oldest first.
 func Records(s *services.Service) []Record {
 	f, err := os.Open(recordPath(s))

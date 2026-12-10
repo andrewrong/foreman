@@ -69,13 +69,21 @@ func (s Spec) OwnerStopped() bool {
 	return err == nil
 }
 
+// PsEnv overrides the ps binary when set, for a host or sandbox where the
+// system one cannot be used.
+const PsEnv = "KEEPER_PS"
+
 // ProcInfo reports the start time and zombie state of pid; ok is false when
-// the process does not exist. It asks ps, which prints the start time as text
+// ps told nothing: no such process, or ps could not be run (PidFile.Probe tells
+// the two apart). It asks ps, which prints the start time as text
 // on both macOS and Linux.
 func ProcInfo(pid int) (start string, zombie, ok bool) {
-	ps := "/bin/ps"
-	if _, err := os.Stat(ps); err != nil {
-		ps = "/usr/bin/ps"
+	ps := os.Getenv(PsEnv)
+	if ps == "" {
+		ps = "/bin/ps"
+		if _, err := os.Stat(ps); err != nil {
+			ps = "/usr/bin/ps"
+		}
 	}
 	cmd := exec.Command(ps, "-o", "lstart=,stat=", "-p", strconv.Itoa(pid))
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
@@ -87,10 +95,29 @@ func ProcInfo(pid int) (start string, zombie, ok bool) {
 	return strings.Join(f[:len(f)-1], " "), strings.HasPrefix(f[len(f)-1], "Z"), true
 }
 
-// Alive reports whether p is still the process it was written for.
-func (p PidFile) Alive() bool {
+// Liveness is what can be told about a recorded process.
+type Liveness int
+
+const (
+	Dead Liveness = iota // gone, a zombie, or the pid now belongs to another
+	Live
+	// Unknown: ps cannot be run (a sandbox refuses it) or no start time was
+	// recorded. Such a process is neither started again nor signalled (D-369).
+	Unknown
+)
+
+// Probe tells whether p is still the process it was written for.
+func (p PidFile) Probe() Liveness {
 	start, zombie, ok := ProcInfo(p.Pid)
-	return ok && !zombie && start == p.StartTime
+	switch {
+	case ok && !zombie && start == p.StartTime:
+		return Live
+	case ok && !zombie && p.StartTime == "":
+		return Unknown
+	case ok || errors.Is(syscall.Kill(p.Pid, 0), syscall.ESRCH):
+		return Dead
+	}
+	return Unknown
 }
 
 // ReadPid reads dir/run/pid.json; ok is false when it does not exist.

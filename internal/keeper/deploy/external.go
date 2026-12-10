@@ -19,7 +19,11 @@ func (d *Deployer) restartExternal(ctx context.Context, s *services.Service) Res
 		return res
 	}
 	grace := d.stopGrace(s)
-	d.Sup.Stop(s.Name, grace)
+	if !d.Sup.Stop(s.Name, grace) {
+		res.Detail = unknownProc
+		d.notify("服务 %s 重启失败（未重启）：%s", s.Name, res.Detail)
+		return res
+	}
 	if why := d.startAndSettle(ctx, s); why != "" {
 		res.Detail = why
 		d.Sup.Stop(s.Name, grace)

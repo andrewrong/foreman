@@ -433,6 +433,7 @@ tests:
 - {"name":"test:keeper-migration-failure-stops-restarts","covers":["D-171"]}
 - {"name":"test:keeper-prunes-releases","covers":["D-136"]}
 - {"name":"test:keeper-publishes-service-availability","covers":["D-326"]}
+- {"name":"test:keeper-reaps-adopted-children","covers":["D-369"]}
 - {"name":"test:keeper-reexec-proceeds-when-config-unverifiable","covers":["D-307"]}
 - {"name":"test:keeper-reexec-refused-when-release-rejects-config","covers":["D-307"]}
 - {"name":"test:keeper-refused-rollback-not-undone-by-reconcile","covers":["D-307"]}
@@ -449,7 +450,9 @@ tests:
 - {"name":"test:keeper-shares-build","covers":["D-136"]}
 - {"name":"test:keeper-status-shows-live-vs-merged","covers":["D-171"]}
 - {"name":"test:keeper-status-shows-unavailable-service","covers":["D-326"]}
+- {"name":"test:keeper-status-unknown-when-ps-fails","covers":["D-369"]}
 - {"name":"test:keeper-stop-grace-per-service","covers":["D-171"]}
+- {"name":"test:keeper-unknown-process-state-starts-nothing","covers":["D-369"]}
 - {"name":"test:keeper-wires-docker-way","covers":["D-345"]}
 - {"name":"test:kept-run-dir-empty-cache-refilled","covers":["D-351"]}
 - {"name":"test:l0-affected-packages","covers":["D-100"]}
@@ -939,6 +942,7 @@ tests:
 - {"name":"test:status-collects-recent-rejections","covers":["D-290"]}
 - {"name":"test:status-counts-l0-waivers","covers":["D-224"]}
 - {"name":"test:status-gate-wait","covers":["D-358"]}
+- {"name":"test:status-no-record-not-in-progress","covers":["D-369"]}
 - {"name":"test:status-render-blueprint-phase-labels","covers":["D-253"]}
 - {"name":"test:status-render-gate-wait","covers":["D-358"]}
 - {"name":"test:status-shows-config-revision","covers":["D-161"]}
