@@ -409,6 +409,12 @@ func startSession(n *Machine, out *Outcome, ev Event) error {
 	return nil
 }
 
+// foremanFault reports whether a hand-off by this event is foreman's own
+// failure rather than the requirement's or something a human must do (D-368).
+func foremanFault(event string) bool {
+	return slices.Contains([]string{"infra", "silent", "foreman_defect", "unexpected"}, event)
+}
+
 // enter finishes the move into state to: bookkeeping that follows from the
 // target state alone.
 func enter(n *Machine, old Machine, to string, ev Event) {
@@ -433,6 +439,12 @@ func enter(n *Machine, old Machine, to string, ev Event) {
 		}
 		if len(n.Pending) > 0 && n.Pending[0] == to {
 			n.Pending = n.Pending[1:]
+		}
+	}
+	if to != old.State {
+		n.Fault = ""
+		if to == HandedOff && foremanFault(ev.Name) {
+			n.Fault = ev.Name
 		}
 	}
 	switch to {

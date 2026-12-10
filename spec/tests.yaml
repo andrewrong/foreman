@@ -331,6 +331,7 @@ tests:
 - {"name":"test:failed-start-keeps-output-tail","covers":["D-200"]}
 - {"name":"test:failure-fallback-multi-project","covers":["D-110"]}
 - {"name":"test:failure-routing","covers":["D-105"]}
+- {"name":"test:fault-handoff-belongs-to-dev-session","covers":["D-368"]}
 - {"name":"test:first-project-wire-failure-skips-project","covers":["D-306"]}
 - {"name":"test:foreman-defect-result-validated","covers":["protocol-run:PF-RESULT"]}
 - {"name":"test:foreman-drain-expires","covers":["D-140"]}

@@ -257,6 +257,11 @@ func askFor(m blueprint.Machine, detail string) holdAsk {
 			options: []map[string]string{opt("grant", "批准访问", "同一会话接着做"), opt("deny", "拒绝访问", "告知 coder 被拒绝，同一会话接着做")}, recommended: "deny"}
 	}
 	if m.State == blueprint.HandedOff { // D-243: the button of the hand-off notice
+		if m.Fault != "" {
+			return holdAsk{h: "H5", what: "foreman 自身故障，开发会话处理中。失败原因：" + firstNonEmpty(detail, "（未记录）"),
+				changes: "开发会话修复后用 foreman continue 继续；foreman cancel 放弃",
+				options: []map[string]string{opt("retry", "继续", "再修一轮"), drop}, recommended: "retry"}
+		}
 		return holdAsk{h: "H5", what: fmt.Sprintf("需求已转人工接手（修复 %d/%d 轮）。失败原因：%s\n点“重试”让 foreman 带着失败原因再修一轮；也可以放弃。", m.RepairRounds, blueprint.RepairCap, firstNonEmpty(detail, "（未记录）")),
 			changes: "选重试：分支没动也接受，修复轮重新计数；选放弃则需求结束",
 			options: []map[string]string{opt("retry", "重试", "再修一轮"), drop}, recommended: "retry"}

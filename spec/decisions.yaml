@@ -2357,3 +2357,9 @@ decisions:
     enforced_by: "test:exec-runner-lingering-child-keeps-the-real-exit；test:l0-sweeps-leaked-shared-memory-and-reports-it"
     status: active
     # end D-367
+  - id: D-368
+    date: 2026-12-10
+    statement: "（任务 389；owner 2026-12-10：基础设施故障造成的转人工归开发会话，owner 只收通知）D-368 补充 D-243、D-360 与 D-363（只在文本里引用，F7、F8），不改其余。① 由 foreman 自身故障引起的交接（触发事件为 infra、silent、foreman_defect、unexpected）在 bp.fault 记下事件名，离开 handed_off 时清空；needs_action、deadline_passed、dep_dropped 与需求本身的失败不算，owner 的专属决定（加预算、护栏批准、访问授权）不变。② 这类交接的 outcome_handoff 通知写“<阶段> 阶段 foreman 自身故障：<什么坏了>；开发会话处理中，你无需操作”，不写“需要你选择”；H5 询问与 foreman req 的判定改为开发会话处理中（livetrack 新增判定 dev_session，标签“等开发会话”），foreman continue 与 cancel 照常可用。③ 尚未实现（同一任务的后续切片）：连续相同错误文本的基础设施失败提前判为 foreman 故障；部署新版本后自动恢复这类需求，每个版本一次。④ 未覆盖：本条之前已交接的需求没有 bp.fault，仍按旧文字显示；真实 Telegram。"
+    enforced_by: "test:fault-handoff-belongs-to-dev-session"
+    status: active
+    # end D-368

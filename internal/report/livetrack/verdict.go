@@ -15,6 +15,7 @@ const (
 	KindDone            = "done"
 	KindInProgress      = "in_progress"
 	KindNeedsOwner      = "needs_owner"
+	KindDevSession      = "dev_session" // a foreman fault the dev session handles (D-368)
 	KindFailedOrDropped = "failed_or_dropped"
 	KindMergedUnproven  = "merged_unproven"
 )
@@ -40,6 +41,7 @@ type Facts struct {
 	Items           []Item
 	CheckNote       string // note of the latest passed check run: which executed items passed
 	ReviewOK        bool   // the reviewer approved the pull request
+	Fault           bool   // handed off because foreman itself failed (D-368)
 }
 
 // Proof is the recorded evidence of one acceptance item (OK) or its absence.
@@ -80,6 +82,12 @@ func Judge(f Facts) Verdict {
 		v.Kind, v.Next = KindInProgress, "已合并，等待线上服务带上该提交"
 	case f.Merged:
 		v.Kind = KindDone
+	case f.State == "handed_off" && f.Fault:
+		v.Kind = KindDevSession
+		v.Next = "foreman 自身故障，开发会话处理中，你无需操作（foreman continue " + f.ID + " 继续，foreman cancel " + f.ID + " 放弃）"
+		if f.Reason != "" {
+			v.Next += "；失败原因：" + f.Reason
+		}
 	case f.State == "handed_off":
 		v.Kind = KindNeedsOwner
 		v.Next = "已转人工"

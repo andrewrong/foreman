@@ -112,6 +112,7 @@ type Machine struct {
 	HandoffHead     string             `json:"handoff_head,omitempty"`
 	HandoffFrom     string             `json:"handoff_from,omitempty"`     // state the requirement was in when handed off (D-291)
 	HandoffConflict bool               `json:"handoff_conflict,omitempty"` // the hand-off was a real content conflict with the default branch (D-298)
+	Fault           string             `json:"fault,omitempty"`            // event of a hand-off caused by foreman itself: the dev session's, not the owner's (D-368)
 	ApprovedSHA     string             `json:"guardrail_approved_sha,omitempty"`
 	ReviewedSHA     string             `json:"last_reviewed_sha,omitempty"`
 	Waivers         []Waiver           `json:"waivers,omitempty"`

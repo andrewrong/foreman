@@ -37,10 +37,11 @@ func parseTime(s string) time.Time {
 
 func loadFacts(ctx context.Context, tx *sql.Tx, id string) (Facts, error) {
 	f := Facts{ID: id}
-	var spec, state, entered, reason, from string
+	var spec, state, entered, reason, from, fault string
 	err := tx.QueryRowContext(ctx, `SELECT spec, COALESCE(json_extract(bp, '$.state'), 'drafted'), COALESCE(json_extract(bp, '$.entered_at'), ''),
-		COALESCE(json_extract(bp, '$.dropped_reason'), json_extract(bp, '$.reason'), ''), COALESCE(json_extract(bp, '$.handoff_from'), '')
-		FROM requirements WHERE id = ?`, id).Scan(&spec, &state, &entered, &reason, &from)
+		COALESCE(json_extract(bp, '$.dropped_reason'), json_extract(bp, '$.reason'), ''), COALESCE(json_extract(bp, '$.handoff_from'), ''),
+		COALESCE(json_extract(bp, '$.fault'), '')
+		FROM requirements WHERE id = ?`, id).Scan(&spec, &state, &entered, &reason, &from, &fault)
 	if err == sql.ErrNoRows {
 		return f, fmt.Errorf("requirement %s not found", id)
 	}
@@ -50,6 +51,7 @@ func loadFacts(ctx context.Context, tx *sql.Tx, id string) (Facts, error) {
 	var s model.Spec
 	_ = json.Unmarshal([]byte(spec), &s)
 	f.Title, f.Goal, f.State, f.Since, f.Reason = s.Title, s.Goal, state, parseTime(entered), reason
+	f.Fault = fault != ""
 	for _, a := range s.Outcome {
 		f.Items = append(f.Items, Item{ID: a.ID, Verify: string(a.Verify), Detail: a.VerifyDetail})
 	}
