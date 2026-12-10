@@ -197,7 +197,7 @@ keys:
   - { key: l0_budget.timeout,                         file: projects/<p>.toml, type: duration, default: "120s", source: CF-12, note: "单条 L0 命令的时限，注入时钟计时，到点杀整个进程组，结果为 infra（D-195）" }
   - { key: l0_budget.gomaxprocs,                      file: projects/<p>.toml, type: int,      default: "2",    source: CF-12 }
   - { key: live.no_deploy_paths,                      file: projects/<p>.toml, type: string_list, default: "unset", source: D-331, note: "合并即完成的路径：目录以 / 结尾（任意层级），其余按文件名通配；unset 用内置默认（docs/ doc/ test/ tests/ testdata/ *.md *_test.go *_test.py test_*.py *.test.ts *.spec.ts）；非空时整体取代默认" }
-  - { key: access.r1_declared,                        file: projects/<p>.toml, type: string_list, default: "unset", source: CF-06 }
+  - { key: access.r1_declared,                        file: projects/<p>.toml, type: string_list, default: "unset", source: D-365, note: "R1 声明的外部主机（如 github.com、*.example.test），并入该项目每次启动（会话、L0、OB-13）的沙箱网络白名单；不写则白名单不变，无通配" }
   - { key: access.r2_approved,                        file: projects/<p>.toml, type: string_list, default: "unset", source: CF-06 }
   - { key: access.local_bind,                         file: projects/<p>.toml, type: bool,   default: "false", source: D-103, note: "会话与 L0 允许绑定本机回环端口（项目测试起本地服务时需要）" }
   - { key: access.sysv_ipc,                           file: projects/<p>.toml, type: bool,   default: "false", source: D-313, note: "会话与 L0 允许 System V 共享内存与信号量（内嵌 Postgres 需要）；要求 runtime.toml 的 sandbox.srt_sysv_path" }

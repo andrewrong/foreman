@@ -16,6 +16,9 @@ var (
 	branchRE      = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
 	modelRE       = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:\-\[\]]*$`)
 	itemRE        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]*$`)
+	// hostRE is an r1_declared entry (D-365): dot-separated labels, optionally
+	// led by "*." over at least two labels (never a bare "*" or "*.com").
+	hostRE = regexp.MustCompile(`^(\*\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+)?(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
 )
 
 func dbKinds() map[string]bool {
@@ -224,14 +227,14 @@ func validateProject(file string, p *Project) []error {
 		c.bad("l0_budget.timeout", "%s out of range [1s, 1h]", d)
 	}
 	c.rangeInt("l0_budget.gomaxprocs", b.GoMaxProcs, 1, 64)
-	for _, l := range []struct {
-		k string
-		v []string
-	}{{"access.r1_declared", p.Access.R1Declared}, {"access.r2_approved", p.Access.R2Approved}} {
-		for i, v := range l.v {
-			if !itemRE.MatchString(v) {
-				c.bad(fmt.Sprintf("%s[%d]", l.k, i), "invalid resource name %q", v)
-			}
+	for i, v := range p.Access.R1Declared {
+		if !hostRE.MatchString(v) {
+			c.bad(fmt.Sprintf("access.r1_declared[%d]", i), "invalid host %q: want a host name or *.domain, without scheme, port or path (D-365)", v)
+		}
+	}
+	for i, v := range p.Access.R2Approved {
+		if !itemRE.MatchString(v) {
+			c.bad(fmt.Sprintf("access.r2_approved[%d]", i), "invalid resource name %q", v)
 		}
 	}
 	c.admission(p)

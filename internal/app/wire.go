@@ -59,6 +59,7 @@ type ProjectConfig struct {
 	PRBodyMustMatch         []string
 	LocalBind               bool          // access.local_bind (D-103)
 	SysvIPC                 bool          // access.sysv_ipc (D-313)
+	R1Declared              []string      // access.r1_declared (D-365)
 	RectifyUntil            string        // admission.rectify_until (D-323)
 	L0MaxProcs              int           // l0_budget.gomaxprocs (CF-12)
 	L0Timeout               time.Duration // l0_budget.timeout (CF-12, D-195)
@@ -116,7 +117,7 @@ func (c Config) forProject(pc ProjectConfig) Config {
 	}
 	c.Project, c.Remote, c.Repo, c.RepoPath, c.DefaultBranch = pc.Name, pc.Remote, pc.Repo, pc.RepoPath, pc.DefaultBranch
 	c.TargetBranch, c.Share = pc.TargetBranch, pc.Share
-	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.PRBodyCheck, c.LocalBind, c.SysvIPC = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.PRBodyCheck, pc.LocalBind, pc.SysvIPC
+	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.PRBodyCheck, c.LocalBind, c.SysvIPC, c.R1Declared = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.PRBodyCheck, pc.LocalBind, pc.SysvIPC, pc.R1Declared
 	c.Profile = pc.Profile
 	c.RectifyUntil = pc.RectifyUntil
 	c.L0MaxProcs, c.L0Timeout = pc.L0MaxProcs, pc.L0Timeout
@@ -412,6 +413,7 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 		Families:        policy.AllFamilies(), // access.yaml R0: package hosts, always granted
 		LocalBind:       cfg.LocalBind,        // D-103
 		SysvIPC:         cfg.SysvIPC,          // D-313
+		ExtraHosts:      cfg.R1Declared,       // D-365: access.yaml R1 declared hosts
 		LangCaches:      model.LangCaches(cfg.Profiles),
 	}
 }
@@ -420,7 +422,7 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 // settings plus the sandbox runtime L0 runs in (D-314). Values only, no files
 // are read; srt_sysv_path counts for a project that opted into SysV IPC.
 func healthConfigFor(cfg Config, pc ProjectConfig) string {
-	sb := []string{"node=" + cfg.NodeDir, "srt=" + cfg.SrtPath, "path=" + cfg.Path}
+	sb := []string{"node=" + cfg.NodeDir, "srt=" + cfg.SrtPath, "path=" + cfg.Path, "r1=" + strings.Join(pc.R1Declared, ",")} // D-365: the allowlist is part of what L0 ran under
 	if pc.SysvIPC {
 		sb = append(sb, "srt_sysv="+cfg.SrtSysvPath)
 	}

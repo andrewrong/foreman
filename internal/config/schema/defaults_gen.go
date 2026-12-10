@@ -115,7 +115,7 @@ var keyTable = []keyRow{
 	{"l0_budget.timeout", "projects/<p>.toml", "duration", "120s", "CF-12", ""},
 	{"l0_budget.gomaxprocs", "projects/<p>.toml", "int", "2", "CF-12", ""},
 	{"live.no_deploy_paths", "projects/<p>.toml", "string_list", "unset", "D-331", ""},
-	{"access.r1_declared", "projects/<p>.toml", "string_list", "unset", "CF-06", ""},
+	{"access.r1_declared", "projects/<p>.toml", "string_list", "unset", "D-365", ""},
 	{"access.r2_approved", "projects/<p>.toml", "string_list", "unset", "CF-06", ""},
 	{"access.local_bind", "projects/<p>.toml", "bool", "false", "D-103", ""},
 	{"access.sysv_ipc", "projects/<p>.toml", "bool", "false", "D-313", ""},
