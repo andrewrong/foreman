@@ -52,7 +52,7 @@ timeout = "120s"
 gomaxprocs = 2
 
 [access]                                   # CF-06
-r1_declared = ["dev-db"]
+r1_declared = ["github.com"]            # D-365: hosts added to the sandbox network allowlist
 r2_approved = []
 
 [prod]                                     # CF-07

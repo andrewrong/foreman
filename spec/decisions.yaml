@@ -2338,3 +2338,9 @@ decisions:
     enforced_by: "test:health-ok-before-onboarding-checks；test:onboarding-rechecks-in-parallel；test:onboarding-checks-overlap"
     status: active
     # end D-364
+  - id: D-365
+    date: 2026-12-10
+    statement: "（任务 386；事因：typeless-rs 的 L0 cargo clippy 在沙箱里因 sherpa-onnx-sys 的 build.rs 访问 github.com 被白名单拒绝；access.r1_declared 字段早已解析，但 wire 从未把它传给策略的 ExtraHosts）D-365 补充 CF-06 的 access.r1_declared 与 D-103（只在文本里引用，F7、F8），不改其余。① r1_declared 是该项目声明的外部主机列表：app.sessionPolicy（会话、L0、OB-13 试跑共用的唯一策略来源）把它填入 policy.Inputs.ExtraHosts，并入每次启动的 allowedDomains；不写该字段的项目白名单与此前完全一致，不加任何通配。② 配置校验：每项必须是主机名（点分标签，字母数字与连字符，标签不以连字符开头或结尾）或以 “*.” 开头且其后至少两个标签的通配（如 *.example.test）；空串、“*”、“*.com”、带 scheme、路径、端口、空格的一律拒绝，报错含 access.r1_declared[下标] 与 invalid host。r2_approved 的校验不变。③ 体检身份（healthConfigFor）纳入 r1 列表，列表变更使旧体检结论失效。④ 未覆盖：真实 srt 启动对 github.com 的访问；真实 typeless-rs L0；healthConfigFor 的 r1 项没有单独测试。"
+    enforced_by: "test:r1-declared-hosts-reach-sandbox；test:r1-declared-host-validation"
+    status: active
+    # end D-365

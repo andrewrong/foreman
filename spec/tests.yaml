@@ -680,6 +680,8 @@ tests:
 - {"name":"test:quota-daily-pacing","covers":["D-051"]}
 - {"name":"test:quota-fallback-default","covers":["D-173"]}
 - {"name":"test:quota-scarce-and-share-defaults","covers":["D-210","D-211"]}
+- {"name":"test:r1-declared-host-validation","covers":["D-365"]}
+- {"name":"test:r1-declared-hosts-reach-sandbox","covers":["D-365"]}
 - {"name":"test:real-session-failures-are-classified","covers":["D-200"]}
 - {"name":"test:real-shm-orphan-sweep-by-size","covers":["D-355"]}
 - {"name":"test:real-shm-sweep-removes-new-segment-keeps-old","covers":["D-325"]}

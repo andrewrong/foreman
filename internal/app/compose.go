@@ -163,6 +163,9 @@ type Config struct {
 	// SysvIPC is access.sysv_ipc (D-313): sessions and L0 may use System V
 	// shared memory and semaphores.
 	SysvIPC bool
+	// R1Declared is access.r1_declared (D-365): external hosts allowed in the
+	// network allowlist of sessions, L0 and the onboarding trial.
+	R1Declared []string
 	// RectifyUntil is admission.rectify_until (D-323), "" when unset.
 	RectifyUntil string
 	// L0MaxProcs is l0_budget.gomaxprocs (CF-12, D-049 ④): GOMAXPROCS for

@@ -2,29 +2,20 @@ package app
 
 import (
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
 // D-100: the daemon serves every file of config/projects/, each with its own
 // remote, l0, l0_full_on and l0_budget.timeout (D-195); the first by name is Config's own project.
 func TestConfigFromFilesServesEveryProject(t *testing.T) {
 	t.Parallel()
-	home := shortHome(t)
-	writeConfig(t, home, map[string]string{
-		"runtime.toml": "secrets_dir = \"/srv/s\"\n[parallel]\nworkers = 3\n[sandbox]\nsrt_path = \"/srv/srt\"\nnode_dir = \"/srv/node\"\n" +
-			"read_paths = [\"/srv/go\"]\ndeny_roots = [\"/srv/home\"]\n[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n",
-		"roles.toml":            rolesTOML,
-		"projects/sandbox.toml": "repo_path = \"/srv/sandbox\"\ngithub_repo = \"acme/sandbox\"\ndefault_branch = \"main\"\nl0 = [[\"go\", \"test\", \"./...\"]]\n",
-		"projects/big.toml": "repo_path = \"/srv/big\"\ngithub_repo = \"acme/big\"\ndefault_branch = \"main\"\n" +
-			"l0 = [[\"go\", \"test\", \"{affected_go_packages}\"]]\nl0_full_on = [\"go.mod\", \"contracts/**\"]\n[l0_budget]\ntimeout = \"10m\"\n[pr]\nbody_append = \"Contracts: unchanged\"\nbody_must_match = [\"^Contracts: \"]\n",
-	})
-	eff, err := schema.Load(home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := configFromFiles(home, "/srv/home", eff)
+	home, cfg, err := projectsConfig(t, "", map[string]string{"sandbox": "",
+		"big": "l0 = [[\"go\", \"test\", \"{affected_go_packages}\"]]\nl0_full_on = [\"go.mod\", \"contracts/**\"]\n[l0_budget]\ntimeout = \"10m\"\n[pr]\nbody_append = \"Contracts: unchanged\"\nbody_must_match = [\"^Contracts: \"]\n"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,27 +48,62 @@ func TestConfigFromFilesServesEveryProject(t *testing.T) {
 // project's sessions and L0 only; another project keeps the default (off).
 func TestLocalBindPerProject(t *testing.T) {
 	t.Parallel()
+	home, cfg, err := projectsConfig(t, "", map[string]string{"sandbox": "", "big": "[access]\nlocal_bind = true\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, in := range projectPolicies(home, cfg) {
+		if want := name == "big"; in.LocalBind != want {
+			t.Errorf("project %s: sandbox LocalBind %v, want %v", name, in.LocalBind, want)
+		}
+	}
+}
+
+// projectsConfig writes a config/projects/<name>.toml per entry (value appended
+// to a minimal project; sandboxExtra joins [sandbox]) and loads the Config.
+func projectsConfig(t *testing.T, sandboxExtra string, projects map[string]string) (string, Config, error) {
+	t.Helper()
 	home := shortHome(t)
-	writeConfig(t, home, map[string]string{
-		"runtime.toml": "secrets_dir = \"/srv/s\"\n[parallel]\nworkers = 3\n[sandbox]\nsrt_path = \"/srv/srt\"\nnode_dir = \"/srv/node\"\n" +
-			"read_paths = [\"/srv/go\"]\ndeny_roots = [\"/srv/home\"]\n[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n",
-		"roles.toml":            rolesTOML,
-		"projects/sandbox.toml": "repo_path = \"/srv/sandbox\"\ngithub_repo = \"acme/sandbox\"\ndefault_branch = \"main\"\nl0 = [[\"go\", \"test\", \"./...\"]]\n",
-		"projects/big.toml": "repo_path = \"/srv/big\"\ngithub_repo = \"acme/big\"\ndefault_branch = \"main\"\nl0 = [[\"go\", \"test\", \"./...\"]]\n" +
-			"[access]\nlocal_bind = true\n",
-	})
+	files := map[string]string{"roles.toml": rolesTOML, "runtime.toml": strings.Replace(modelTestRuntime, "[sandbox]\n", "[sandbox]\n"+sandboxExtra, 1)}
+	for n, extra := range projects {
+		l0 := "l0 = [[\"go\", \"test\", \"./...\"]]\n" // top-level keys come before any table
+		if strings.Contains(extra, "l0 = ") {
+			l0 = ""
+		}
+		files["projects/"+n+".toml"] = "repo_path = \"/srv/" + n + "\"\ngithub_repo = \"acme/" + n + "\"\ndefault_branch = \"main\"\n" + l0 + extra
+	}
+	writeConfig(t, home, files)
 	eff, err := schema.Load(home)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := configFromFiles(home, "/srv/home", eff)
+	return home, cfg, err
+}
+
+// projectPolicies is each project's sandbox policy inputs, as the daemon
+// builds them for sessions, L0 and the onboarding trial.
+func projectPolicies(home string, cfg Config) map[string]policy.Inputs {
+	out := map[string]policy.Inputs{}
+	for _, pc := range cfg.projectConfigs() {
+		out[pc.Name] = sessionPolicy(cfg.forProject(pc), home+"/projects/"+pc.Name+"/integrate", home+"/projects/"+pc.Name+"/repo.git", "main")
+	}
+	return out
+}
+
+// D-365: access.r1_declared reaches the sandbox network allowlist of that
+// project's sessions, L0 and onboarding trial; without it only the R0 hosts.
+func TestR1DeclaredHostsReachSandbox(t *testing.T) {
+	t.Parallel()
+	home, cfg, err := projectsConfig(t, "", map[string]string{"plain": "", "ts": "[access]\nr1_declared = [\"github.com\", \"releases.example.test\"]\n"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, pc := range cfg.projectConfigs() {
-		in := sessionPolicy(cfg.forProject(pc), home+"/projects/"+pc.Name+"/integrate", home+"/projects/"+pc.Name+"/repo.git", "main")
-		if want := pc.Name == "big"; in.LocalBind != want {
-			t.Errorf("project %s: sandbox LocalBind %v, want %v", pc.Name, in.LocalBind, want)
-		}
+	ins := projectPolicies(home, cfg) // policy.New turns ExtraHosts into allowedDomains (TestPolicyLocalBindAndDeterminism)
+	if got := ins["ts"].ExtraHosts; !slices.Equal(got, []string{"github.com", "releases.example.test"}) {
+		t.Errorf("project with r1_declared: ExtraHosts %v", got)
+	}
+	if got := ins["plain"].ExtraHosts; len(got) != 0 || !slices.Equal(ins["plain"].Families, policy.AllFamilies()) {
+		t.Errorf("project without r1_declared: ExtraHosts %v, families %v; want only the R0 package hosts", got, ins["plain"].Families)
 	}
 }
