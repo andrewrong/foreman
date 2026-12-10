@@ -184,6 +184,11 @@ func applyGuard(m *Machine, ev *Event, dim, v string) {
 			m.HandoffFrom = Coding
 		}
 		m.HandoffConflict = v == "conflict"
+	case "fault":
+		m.Fault, m.FaultRelease, ev.Release = "unexpected|k", "v1", "v2"
+		if v == "held" {
+			ev.Release = "v1"
+		}
 	case "reminded":
 		if v == "yes" {
 			m.Counters["hold_reminders"] = 1

@@ -2363,3 +2363,9 @@ decisions:
     enforced_by: "test:status-no-record-not-in-progress；test:keeper-status-unknown-when-ps-fails；test:keeper-unknown-process-state-starts-nothing；test:keeper-reaps-adopted-children"
     status: active
     # end D-369
+  - id: D-368
+    date: 2026-12-10
+    statement: "（任务 389；owner 2026-12-10：基础设施故障造成的转人工归开发会话，owner 只收通知）D-368 补充 D-243、D-360 与 D-363（只在文本里引用，F7、F8），不改其余。① 由 foreman 自身故障引起的交接（触发事件为 infra、silent、foreman_defect、unexpected）在 bp.fault 记下事件名，离开 handed_off 时清空；needs_action、deadline_passed、dep_dropped 与需求本身的失败不算，owner 的专属决定（加预算、护栏批准、访问授权）不变。② 这类交接的 outcome_handoff 通知写“<阶段> 阶段 foreman 自身故障：<什么坏了>；开发会话处理中，你无需操作”，不写“需要你选择”；H5 询问与 foreman req 的判定改为开发会话处理中（livetrack 新增判定 dev_session，标签“等开发会话”），foreman continue 与 cancel 照常可用。③ 提前归类：错误文本归一（去掉 uuid、7-40 位十六进制、数字）后连续 3 次相同的 infra 事件即按到达上限处理并转交，阈值沿用“连续 3 次处理错误记一次 infra”；文本为空不归类，文本不同仍按 infra 上限（4）。成功的结果与离开交接会清零。④ 自动恢复（B111、B112，system 事件 new_release）：版本号（构建版本加 vcs 修订）与交接时不同、且本需求未在该版本恢复过时，foreman 故障造成的交接自行继续（编码中交接的回 queued 重新派 coder，其余回 checking），每个版本一次；新版本上出现同一故障（事件名加归一错误相同）时通知写明“新版本上仍是同一个 foreman 故障”并停在开发会话。版本号为空时不恢复。⑤ foreman continue 对从未起过 coder 会话（没有会话仓库、没有记录的 head）的交接需求不再报读不到分支头，按分支未动处理。⑥ 未覆盖：本条之前已交接的需求没有 bp.fault，仍按旧文字显示、不自动恢复；真实 Telegram；真实部署里版本号是否随发布变化。"
+    enforced_by: "test:fault-handoff-belongs-to-dev-session；test:blueprint-same-infra-error-hands-off-early；test:blueprint-different-infra-errors-use-the-cap；test:blueprint-fault-sources；test:blueprint-new-release-resumes-fault-once；test:blueprint-new-release-resumes-stage-fault-to-checking；test:blueprint-new-release-leaves-owner-handoff-alone；test:fault-handoff-resumed-by-new-release；test:fault-handoff-same-error-stays-with-dev-session；test:open-requirements-fault-listed-as-dev-session"
+    status: active
+    # end D-368

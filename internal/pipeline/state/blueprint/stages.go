@@ -137,6 +137,9 @@ func exceptionRows() []Row {
 		// coder (merge the default branch, resolve), never by running check on the unchanged head: that hits
 		// the same conflict, finds the rounds at the cap and hands off again. One fresh round, like B101.
 		r("B106", hs, "owner_continue", G{"plan": "done", "from": "conflict"}, Queued, "set:repair_rounds=retry", "set:next_session=repair", "release_hold"),
+		// D-368: a hand-off foreman itself caused is tried once more by every new release.
+		r("B111", hs, "new_release", G{"fault": "resumable", "from": "coding"}, Queued, "set:next_session=continue", "reset:infra", "reset:silent", "set:resumed=release", "release_hold"),
+		r("B112", hs, "new_release", G{"fault": "resumable", "from": "other"}, Checking, "start_check", "reset:infra", "reset:silent", "set:resumed=release", "release_hold"),
 		r("B99", allLive, "owner_drop", nil, Dropped, "kill_run", "drop_requirement", "release_session_repo"),
 	}
 }

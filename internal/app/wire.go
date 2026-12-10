@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -237,7 +238,9 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	a.Sched.SetBlueprint((&bpexec.Exec{DB: a.Stores.Work, Clock: cfg.Clock, Life: a.Sched.Drafts().Blueprint(), Host: a.Sched.BlueprintHost(), Harness: cfg.Harness, MaxTurns: stages.CoderTurns(cfg.SessionMaxTurns), Log: cfg.Log, Sessions: bpexec.NewSessions(filepath.Join(cfg.Home, "bp-sessions", cfg.Project), cfg.Pipeline.Resume())}).Tick)
+	life := a.Sched.Drafts().Blueprint()
+	life.Release = cmp.Or(cfg.Release, failure.Version()) // D-368
+	a.Sched.SetBlueprint((&bpexec.Exec{DB: a.Stores.Work, Clock: cfg.Clock, Life: life, Host: a.Sched.BlueprintHost(), Harness: cfg.Harness, MaxTurns: stages.CoderTurns(cfg.SessionMaxTurns), Log: cfg.Log, Sessions: bpexec.NewSessions(filepath.Join(cfg.Home, "bp-sessions", cfg.Project), cfg.Pipeline.Resume())}).Tick)
 	if err := a.wireTracked(ctx, cfg); err != nil {
 		return err
 	}

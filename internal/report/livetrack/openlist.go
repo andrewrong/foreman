@@ -17,7 +17,7 @@ const kindOpen = "outcome_open"
 // KindLabel is the owner-facing name of a verdict kind.
 func KindLabel(kind string) string {
 	return map[string]string{
-		KindDone: "已完成", KindInProgress: "进行中", KindNeedsOwner: "等你决定",
+		KindDone: "已完成", KindInProgress: "进行中", KindNeedsOwner: "等你决定", KindDevSession: "等开发会话",
 		KindFailedOrDropped: "失败或已放弃", KindMergedUnproven: "已合并但验收未证明",
 	}[kind]
 }

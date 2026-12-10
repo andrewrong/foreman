@@ -72,6 +72,8 @@ type Config struct {
 	Pipeline         *schema.Pipeline  // pipeline.*; nil means the defaults (D-232)
 
 	Clock clock.Clock
+	// Release names the running build to fault hand-offs; empty means the build's own version (D-368).
+	Release string
 	// LockWait is how long Compose retries the FOREMAN_HOME lock when
 	// another foremand still holds it (a restart); zero fails at once.
 	LockWait time.Duration

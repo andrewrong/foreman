@@ -1,0 +1,49 @@
+package blueprint
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Which failures are foreman's own and when a new release may try again (D-368).
+
+// SameInfraLimit is how many infra events in a row with the same error make it
+// foreman's fault: as many as handler errors in a row make one infra event, and
+// one less than the infra cap needs for errors that differ.
+const SameInfraLimit = 3
+
+// foremanFault reports whether a hand-off by this event is foreman's own
+// failure rather than the requirement's or something a human must do.
+func foremanFault(event string) bool {
+	return slices.Contains([]string{"infra", "silent", "foreman_defect", "unexpected"}, event)
+}
+
+var runSpecific = regexp.MustCompile(`\b[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}\b|\b[0-9a-fA-F]{7,40}\b|[0-9]+`)
+
+// errorKey identifies an error text without what differs from run to run
+// (ids, hashes, numbers, spacing); no text, no key.
+func errorKey(detail string) string {
+	text := strings.Join(strings.Fields(runSpecific.ReplaceAllString(detail, "#")), " ")
+	if text == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:8])
+}
+
+// sameInfra is how many infra events in a row, ev included, carry ev's error.
+func sameInfra(m Machine, ev Event) int {
+	if key := errorKey(ev.Detail); key != "" && key == m.InfraKey {
+		return m.InfraSame + 1
+	}
+	return 1
+}
+
+// resumable reports whether this release may resume a fault hand-off by itself:
+// another release than the one that failed, and one that has not tried yet.
+func resumable(m Machine, ev Event) bool {
+	return m.Fault != "" && ev.Release != "" && ev.Release != m.FaultRelease && !slices.Contains(m.ResumedReleases, ev.Release)
+}

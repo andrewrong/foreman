@@ -122,6 +122,9 @@ func (e *Exec) Tick(ctx context.Context) (bool, error) {
 	if e == nil || e.Life == nil {
 		return false, nil
 	}
+	if err := e.resumeFaults(ctx); err != nil {
+		return false, err
+	}
 	ids, err := e.live(ctx)
 	if err != nil {
 		return false, err
@@ -147,23 +150,8 @@ func (e *Exec) Tick(ctx context.Context) (bool, error) {
 	return progressed, errors.Join(errs...)
 }
 
-func (e *Exec) live(ctx context.Context) (ids []string, err error) {
-	err = e.DB.Read(ctx, func(tx *sql.Tx) error {
-		rs, err := tx.QueryContext(ctx, `SELECT id FROM requirements WHERE flow = 'blueprint' AND status <> 'draft' AND COALESCE(json_extract(bp, '$.state'), 'drafted') NOT IN ('done', 'dropped', 'rejected', 'handed_off') ORDER BY id`)
-		if err != nil {
-			return err
-		}
-		defer rs.Close()
-		for rs.Next() {
-			var id string
-			if err := rs.Scan(&id); err != nil {
-				return err
-			}
-			ids = append(ids, id)
-		}
-		return rs.Err()
-	})
-	return ids, err
+func (e *Exec) live(ctx context.Context) ([]string, error) {
+	return e.ids(ctx, `SELECT id FROM requirements WHERE flow = 'blueprint' AND status <> 'draft' AND COALESCE(json_extract(bp, '$.state'), 'drafted') NOT IN ('done', 'dropped', 'rejected', 'handed_off') ORDER BY id`)
 }
 
 // view is what one Tick reads of a requirement.

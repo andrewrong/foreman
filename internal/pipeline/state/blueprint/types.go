@@ -112,6 +112,12 @@ type Machine struct {
 	HandoffHead     string             `json:"handoff_head,omitempty"`
 	HandoffFrom     string             `json:"handoff_from,omitempty"`     // state the requirement was in when handed off (D-291)
 	HandoffConflict bool               `json:"handoff_conflict,omitempty"` // the hand-off was a real content conflict with the default branch (D-298)
+	Fault           string             `json:"fault,omitempty"`            // event of a hand-off caused by foreman itself: the dev session's, not the owner's (D-368)
+	InfraKey        string             `json:"infra_key,omitempty"`        // the last infra error, run-specific parts removed and hashed (D-368)
+	InfraSame       int                `json:"infra_same,omitempty"`       // infra events in a row with InfraKey
+	FaultRelease    string             `json:"fault_release,omitempty"`    // the release that handed off on a fault
+	ResumedReleases []string           `json:"resumed_releases,omitempty"` // releases that have already resumed it once
+	ResumedFault    string             `json:"resumed_fault,omitempty"`    // the fault of the last automatic resume
 	ApprovedSHA     string             `json:"guardrail_approved_sha,omitempty"`
 	ReviewedSHA     string             `json:"last_reviewed_sha,omitempty"`
 	Waivers         []Waiver           `json:"waivers,omitempty"`
@@ -143,7 +149,8 @@ type Event struct {
 	LogTail      string        // check_fail, ci_fail: what the gate reported, written to the findings (D-242)
 	Findings     []Finding     // review_changes: the reviewer's items, written to the findings (D-244)
 	Conflict     bool          // check_fail, merge_conflict, merge_back_conflict: a real content conflict with the default branch (D-298)
-	Detail       string        // failure output or the coder's env_blocked note; told to the owner as it came, never read by Decide
+	Detail       string        // failure output or the coder's env_blocked note; told to the owner as it came, read by Decide only to tell whether two infra errors are the same one (D-368)
+	Release      string        // the foreman release applying the event (D-368)
 }
 
 // Outcome is the result of one applied event.

@@ -49,7 +49,11 @@ func queueHandoffOutcome(ctx context.Context, tx *sql.Tx, reqID string, before b
 	if why := outcomeReason(reasonText(ev)); why != "" {
 		msg += "（" + why + "）"
 	}
-	if out.To == blueprint.HandedOff {
+	if out.Machine.Fault != "" && out.Machine.Fault == before.ResumedFault { // D-368: this release did not cure it
+		msg = " " + before.State + " 阶段：新版本上仍是同一个 foreman 故障：" + strings.TrimPrefix(msg, " "+before.State+" 已转人工：") + "；继续停在开发会话处理，你无需操作"
+	} else if out.Machine.Fault != "" {
+		msg = " " + before.State + " 阶段 foreman 自身故障：" + strings.TrimPrefix(msg, " "+before.State+" 已转人工：") + "；开发会话处理中，你无需操作"
+	} else if out.To == blueprint.HandedOff {
 		msg += "；需要你选择：重试或放弃（foreman continue " + reqID + "）"
 	}
 	return queueOutcome(ctx, tx, kindOutcomeHandoff, reqID, reqID+"@"+now, model.ReqLineTx(ctx, tx, reqID, msg), now)
