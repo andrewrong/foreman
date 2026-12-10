@@ -394,13 +394,13 @@ func (p *execProc) Kill() error { return killGroup(p.cmd) }
 func (p *execProc) Wait() (Exit, error) {
 	err := p.cmd.Wait()
 	p.once.Do(func() { close(p.done) })
-	var ee *exec.ExitError
-	if errors.As(err, &ee) {
-		code := ee.ExitCode()
-		return Exit{Code: code, Signaled: code < 0}, nil
+	// D-367: exit 0, only a descendant still holds the pipes: end it, keep the result.
+	if errors.Is(err, exec.ErrWaitDelay) {
+		_ = killGroup(p.cmd)
+		err = nil
 	}
-	if err != nil {
-		return Exit{Code: -1}, err
+	if errors.As(err, new(*exec.ExitError)) {
+		return exitOf(err), nil
 	}
-	return Exit{}, nil
+	return exitOf(err), err
 }

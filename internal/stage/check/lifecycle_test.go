@@ -44,16 +44,16 @@ func readLog(t *testing.T, r Request) string {
 	return string(b)
 }
 
-// D-325: after an L0 command ends, the segments it leaked are removed and the
-// L0 log says so in one line.
+// D-325: after an L0 command ends, leaked segments are removed and the L0 log
+// says so in one line. D-367: a child left holding the output pipe is no infra.
 func TestL0SweepsLeakedSharedMemoryAndReportsIt(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	shm := &fakeShm{}
-	w.env.Launcher = launch.Launcher{PassThrough: true, Shm: shm, Clock: clock.NewFake(time.Unix(1_800_000_000, 0))}
+	w.env.Launcher = launch.Launcher{PassThrough: true, Shm: shm, KillGrace: time.Millisecond}
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	req := w.req()
-	req.Commands = [][]string{{"sh", "-c", "exit 0"}}
+	req.Commands = [][]string{{"sh", "-c", "sleep 300 & echo built-ok"}}
 	ev, err := Run(context.Background(), w.env, req)
 	if err != nil || ev.Name != model.EventCheckPass {
 		t.Fatalf("event %+v err %v", ev, err)
@@ -61,7 +61,7 @@ func TestL0SweepsLeakedSharedMemoryAndReportsIt(t *testing.T) {
 	if !slices.Equal(shm.removed, []int{50}) {
 		t.Errorf("removed %v, want only the leaked segment 50 (not the production one, id 1)", shm.removed)
 	}
-	if log := readLog(t, req); strings.Count(log, "removed 1 leftover SysV shared memory segment") != 1 {
+	if log := readLog(t, req); strings.Count(log, "removed 1 leftover SysV shared memory segment") != 1 || !strings.Contains(log, "\nbuilt-ok\n") {
 		t.Errorf("l0.log lacks the one-line cleanup report:\n%s", log)
 	}
 }

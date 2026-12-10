@@ -319,6 +319,7 @@ tests:
 - {"name":"test:envclass-db-dial","covers":["D-296"]}
 - {"name":"test:exec-runner-cancel-sends-sigterm-first","covers":["D-325"]}
 - {"name":"test:exec-runner-kills-group-after-grace","covers":["D-325"]}
+- {"name":"test:exec-runner-lingering-child-keeps-the-real-exit","covers":["D-367"]}
 - {"name":"test:external-service-deploy-refused","covers":["D-357"]}
 - {"name":"test:external-service-needs-no-project-repo","covers":["D-357"]}
 - {"name":"test:external-service-runs-and-restarts-like-host","covers":["D-357"]}
@@ -480,7 +481,7 @@ tests:
 - {"name":"test:l0-script-without-commands-passes","covers":["D-221"]}
 - {"name":"test:l0-short-tmpdir","covers":["D-102"]}
 - {"name":"test:l0-subcommand-usage","covers":["D-222"]}
-- {"name":"test:l0-sweeps-leaked-shared-memory-and-reports-it","covers":["D-325"]}
+- {"name":"test:l0-sweeps-leaked-shared-memory-and-reports-it","covers":["D-325","D-367"]}
 - {"name":"test:l0-sweeps-orphan-shm","covers":["D-355"]}
 - {"name":"test:l0-terminates-processes-that-escaped-the-group","covers":["D-325"]}
 - {"name":"test:l0-timeout-still-sweeps-shared-memory","covers":["D-325"]}

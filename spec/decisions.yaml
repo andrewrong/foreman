@@ -2350,3 +2350,10 @@ decisions:
     enforced_by: "test:sandbox-env-carries-sdk-root；test:sandbox-sdk-root-default-on-darwin；test:sandbox-cc-finds-sdk-headers"
     status: active
     # end D-366
+  - id: D-367
+    date: 2026-12-10
+    # 补充 D-325 ①（F8：只在文本里引用）
+    statement: "（任务 388；事因：typeless-rs 的 R-typeless-rs-1 因 check 阶段连续 5 次 `L0 command \"cargo\": exec: WaitDelay expired before I/O complete` 的 infra 被转交；命令本身已以 0 退出，但 cargo 留下的后台子进程仍握着输出管道，os/exec 的 WaitDelay 到期返回 ErrWaitDelay，被当成启动/运行错误）D-367 补充 D-325 ①，不改其余。launch.ExecRunner 的 Wait：命令自己已退出（退出码 0）而只有后代仍握着输出管道、WaitDelay 到期时，对进程组发 SIGKILL 清走遗留进程，返回真实退出状态（码 0）与已收集的输出，不再返回错误；因此 check 阶段照常判定通过，不是 infra。非 0 退出与被信号杀死本来就由 os/exec 返回 ExitError，不受影响；真正无法运行的命令仍是 infra。管道等待时长仍是 KillGrace 加 5 秒，不新增设置。未覆盖：未在真实 cargo 与真实 typeless-rs 上复现，只用 `sleep 300 &` 的脚本命令构造同样的现象。"
+    enforced_by: "test:exec-runner-lingering-child-keeps-the-real-exit；test:l0-sweeps-leaked-shared-memory-and-reports-it"
+    status: active
+    # end D-367
