@@ -58,11 +58,13 @@ tests:
 - {"name":"test:ask-remind-config-live","covers":["D-290"]}
 - {"name":"test:asks-command-lists-open-asks","covers":["D-281"]}
 - {"name":"test:backup-rotation","covers":["D-047"]}
+- {"name":"test:base-ci-poll","covers":["D-371","forge:FG-7","resources:RES-BASE"]}
 - {"name":"test:base-conflict-names-files","covers":["D-154"]}
 - {"name":"test:base-fix-context-carries-log","covers":["D-358","protocol-run:PF-CTX"]}
 - {"name":"test:base-lang-failure-carries-exit-and-output","covers":["D-353"]}
 - {"name":"test:base-lang-prepares-other-language-roots","covers":["D-353"]}
 - {"name":"test:base-merged-into-step-head","covers":["D-154"]}
+- {"name":"test:base-red-notice-once","covers":["forge:FG-7"]}
 - {"name":"test:base-rerun-keeps-build-tags","covers":["D-355"]}
 - {"name":"test:blueprint-acceptance-missing-test-reaches-coder","covers":["D-272","D-302"]}
 - {"name":"test:blueprint-access-answer-takes-effect","covers":["D-230"]}

@@ -150,7 +150,7 @@ kinds:
     rule: "merge/<repo> 从 update-branch 持有到合并成功或放弃；同一仓库同一时刻只有一个 PR 在合并路径上（ACR-02；test:one-merge-at-a-time）"
   - id: RES-BASE
     resource: "github/base-health/<repo>"
-    meter: "FG-7 的批量轮询同时取 base 分支最近一次 push 触发的 workflow run（OP-08，带 ETag）"
+    meter: "FG-7 的批量轮询同时取 base 分支最近一次 push 触发的 workflow run（OP-08，带 ETag）；另有默认分支周期检查，见 FG-7（D-371，test:base-ci-poll）"
     unit: "二值：最近一次 base run 结论为 success 或进行中 → capacity 1；failure → capacity 0"
     rule: "capacity 0 时 merge 申请返回 Wait(reason=red_base)，唯一例外是为当前红 base 创建的修复需求的合并（Demand.BaseFix，D-067）；首次变红时创建 source=nightly、priority=P0 的 bug 需求（同一 base sha 只建一个），变绿后自动放行（test:red-base-blocks-merge）"
 

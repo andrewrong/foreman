@@ -129,6 +129,7 @@ keys:
   - { key: pipeline.poll_interval,                    file: runtime.toml, type: duration,    default: "60s",   source: D-362, note: "等 CI 与合并的 PR 两次 GitHub 轮询的间隔（forge.yaml 轮询规则，D-119）；范围 [1s, 1h]" }
   - { key: pipeline.poll_slow_interval,               file: runtime.toml, type: duration,    default: "180s",  source: D-362, note: "等待超过 poll_slow_after 后的轮询间隔；不得小于 poll_interval，至多 1h" }
   - { key: pipeline.poll_slow_after,                  file: runtime.toml, type: duration,    default: "15m",   source: D-362, note: "步骤等了这么久之后改用 poll_slow_interval；0 表示一直用 poll_interval" }
+  - { key: pipeline.base_poll_interval,               file: runtime.toml, type: duration,    default: "5m",    source: D-371, note: "默认分支 CI 的定时检查间隔，没有需求在合并时也查；范围 [1m, 24h]" }
   - { key: pipeline.session_resume,                  file: runtime.toml, type: bool,        default: "true",  source: D-232, note: "blueprint 流程的 coder 会话是否续接（保存会话记录并以 --resume 恢复）；false 时每次都是新会话" }
   # foreman ship（D-267）：ship.sh 里写死的值
   - { key: ship.remote,                               file: runtime.toml, type: string,      default: "origin",   source: D-267, note: "ship 推送与取回用的 git remote" }

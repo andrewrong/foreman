@@ -3,6 +3,7 @@ package schema
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -48,6 +49,26 @@ func TestPollIntervalConfig(t *testing.T) {
 	withPipeline(t, home, "poll_interval = \"60s\"\npoll_slow_interval = \"30s\"\n")
 	if _, err := Load(home); err == nil {
 		t.Fatal("a slow interval below the normal one was accepted")
+	}
+}
+
+// D-371: pipeline.base_poll_interval is 5m, configurable within [1m, 24h].
+func TestBasePollInterval(t *testing.T) {
+	home := t.TempDir()
+	withPipeline(t, home, "")
+	e, err := Load(home)
+	if err != nil || e.Runtime.Pipeline.BasePollInterval.D() != 5*time.Minute {
+		t.Fatalf("default: %v, %v; want 5m", e, err)
+	}
+	withPipeline(t, home, "base_poll_interval = \"20m\"\n")
+	if e, err = Load(home); err != nil || e.Runtime.Pipeline.BasePollInterval.D() != 20*time.Minute {
+		t.Fatalf("from the file: %v", err)
+	}
+	for _, bad := range []string{"30s", "25h"} {
+		withPipeline(t, home, "base_poll_interval = \""+bad+"\"\n")
+		if _, err := Load(home); err == nil || !strings.Contains(err.Error(), "base_poll_interval") {
+			t.Errorf("%s: %v, want a base_poll_interval error", bad, err)
+		}
 	}
 }
 

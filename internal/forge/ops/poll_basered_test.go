@@ -3,6 +3,10 @@ package ops
 import (
 	"context"
 	"testing"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/forge/client"
+	"github.com/andrewrong/foreman/internal/resource/meter"
 )
 
 // Newest run first, as GitHub lists them. Sha s1 is the latest base push: one
@@ -50,6 +54,17 @@ func TestBaseGreenWhenOnlyOlderShaFailed(t *testing.T) {
 	}
 	if res.BaseRed != nil {
 		t.Fatalf("BaseRed = %+v", res.BaseRed)
+	}
+}
+
+// D-371: the periodic look is an ordinary read to the gate: with the quota low
+// it sends nothing and answers Waiting.
+func TestPollBaseWaitsForQuota(t *testing.T) {
+	r := newRig(t, false)
+	r.m.IngestGitHub(client.ResREST, meter.GitHubLimits{Limit: 5000, Remaining: 800, ResetUnix: t0().Add(time.Hour).Unix()}, t0())
+	_, err := r.o.PollBase(context.Background(), call(), repo(), "main")
+	if _, ok := err.(Waiting); !ok || len(r.f.log) != 0 {
+		t.Fatalf("err = %v, requests = %v; want Waiting and none", err, r.f.log)
 	}
 }
 

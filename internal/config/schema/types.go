@@ -128,6 +128,16 @@ type Pipeline struct {
 	PollInterval     Duration `toml:"poll_interval"`
 	PollSlowInterval Duration `toml:"poll_slow_interval"`
 	PollSlowAfter    Duration `toml:"poll_slow_after"`
+	// How often the daemon reads the CI of each project's default branch (D-371).
+	BasePollInterval Duration `toml:"base_poll_interval"`
+}
+
+// BasePoll is the default branch poll interval; a nil or unset Pipeline is 5m.
+func (p *Pipeline) BasePoll() time.Duration {
+	if p == nil || p.BasePollInterval <= 0 {
+		return 5 * time.Minute
+	}
+	return p.BasePollInterval.D()
 }
 
 // Flow is the configured default flow; a nil Pipeline (not configured, only

@@ -437,6 +437,9 @@ func (c *checker) polls(p Pipeline) {
 			c.bad(x.key, "%s out of range [1s, 1h]", v)
 		}
 	}
+	if v := p.BasePollInterval.D(); v < time.Minute || v > 24*time.Hour {
+		c.bad("pipeline.base_poll_interval", "%s out of range [1m, 24h]", v)
+	}
 	if p.PollSlowInterval.D() < p.PollInterval.D() {
 		c.bad("pipeline.poll_slow_interval", "must not be below poll_interval")
 	}

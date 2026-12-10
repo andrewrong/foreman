@@ -105,6 +105,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			bounded(ctx, clk, backupLimit, func(c context.Context) { a.tickBackup(c, cfg, o.Out) })
 			a.startHealth(ctx, o.Out)
 			a.startOnboardRecheck(ctx)
+			a.startBasePoll(ctx, cfg, o.Out)
 			life.Ticked()
 			tick.Reset(o.Tick)
 			if o.OnTick != nil {
