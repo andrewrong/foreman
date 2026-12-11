@@ -341,28 +341,42 @@ func TestWindowPrivateCaches(t *testing.T) {
 	}
 }
 
+// The development window is the one place that ships and deploys: no sandbox
+// (D-373), so claude is started directly.
 // test:window-exec-main-argv (D-372, D-373)
 func TestWindowExecMainArgv(t *testing.T) {
 	r := newRig(t)
+	const session = "0a1b2c3d-0000-4000-8000-0123456789ab"
 	r.ok("add", "main")
-	r.ok("_exec", "main")
-	if r.argv[0] != "/opt/bin/safehouse" || r.flag("--name") != "foreman-main" || slices.Contains(r.argv, "--disable-slash-commands") {
+	r.write(r.win("main", "session"), session+"\n")
+	r.ok("_exec", "main", "-c")
+	if r.argv[0] != "/opt/bin/claude" || r.flag("--name") != "foreman-main" || slices.Contains(r.argv, "--disable-slash-commands") {
 		t.Fatalf("argv: %q", r.argv)
 	}
-	profile := r.read(r.prefixed("--append-profile="))
-	if strings.Contains(profile, "(deny ") {
-		t.Errorf("the main window is write-restricted:\n%s", profile)
-	}
-	for _, want := range []string{"network-bind", "network-inbound", "network-outbound", `"` + ccSocks() + `"`, r.win("main", "session")} {
-		if !strings.Contains(profile, want) {
-			t.Errorf("profile lacks %q:\n%s", want, profile)
+	for _, bad := range []string{"--", "/opt/bin/safehouse"} {
+		if slices.Contains(r.argv, bad) {
+			t.Errorf("the main window runs under a sandbox (%s): %q", bad, r.argv)
 		}
+	}
+	for _, a := range r.argv {
+		if strings.HasPrefix(a, "--append-profile=") || strings.HasPrefix(a, "--env-pass=") || strings.HasPrefix(a, "--add-dirs-ro=") {
+			t.Errorf("sandbox flag %s in %q", a, r.argv)
+		}
+	}
+	if _, err := os.Stat(r.win("main", "sandbox.sb")); err == nil {
+		t.Error("a sandbox profile was written for the main window")
+	}
+	if r.flag("--resume") != session || !slices.Contains(r.argv, "--dangerously-skip-permissions") ||
+		!strings.Contains(r.flag("--append-system-prompt"), "development") {
+		t.Errorf("claude flags: %q", r.argv)
 	}
 	if s := r.settings(); s.Env["FOREMAN_CALLER"] != "owner-main" || s.Plugins != nil {
 		t.Errorf("settings: %+v", s)
 	}
-	if !slices.Contains(r.env, "HERDR_ENV=1") {
-		t.Errorf("the main window lost herdr: %q", r.env)
+	for _, want := range []string{"HERDR_ENV=1", "FOREMAN_ROLE=main", "FOREMAN_CALLER=owner-main", "FOREMAN_HOME=" + r.home} {
+		if !slices.Contains(r.env, want) {
+			t.Errorf("the main window lacks %s: %q", want, r.env)
+		}
 	}
 }
 

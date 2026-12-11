@@ -48,7 +48,7 @@ func TestWindowOpensFromCli(t *testing.T) {
 	}
 	write(filepath.Join(user, ".keep"), "")
 	write(filepath.Join(proj, ".keep"), "")
-	write(filepath.Join(bin, "claude"), "#!/bin/sh\necho '[]'\n")
+	write(filepath.Join(bin, "claude"), "#!/bin/sh\nif [ \"$1\" = agents ]; then echo '[]'; exit 0; fi\nout=\"$0\"\nfor a; do printf '%s\\000' \"$a\"; done > \"$out.argv\"\n")
 	write(filepath.Join(bin, "safehouse"), "#!/bin/sh\nout=\"$0\"\nfor a; do printf '%s\\000' \"$a\"; done > \"$out.argv\"\nenv > \"$out.env\"\npwd > \"$out.pwd\"\n")
 	write(filepath.Join(bin, "herdr"), `#!/bin/sh
 case "$1 $2" in
@@ -84,6 +84,10 @@ esac
 	}
 	started := func() []string {
 		return strings.Split(strings.TrimSuffix(read(filepath.Join(bin, "safehouse.argv")), "\x00"), "\x00")
+	}
+	// The development window is not sandboxed (D-373): claude itself is started.
+	startedDirect := func() []string {
+		return strings.Split(strings.TrimSuffix(read(filepath.Join(bin, "claude.argv")), "\x00"), "\x00")
 	}
 
 	cli("add", "p0-req", "--cwd", proj)
@@ -137,12 +141,12 @@ esac
 	cli("main")
 	line = read(filepath.Join(bin, "herdr.line"))
 	sh(line, "")
-	if argv = started(); name() != "foreman-main" {
+	if argv = startedDirect(); name() != "foreman-main" {
 		t.Errorf("dev window session name: %q", name())
 	}
 	write(filepath.Join(home, "windows", "main", "session"), id+"\n")
 	sh(line+" -c", "")
-	if argv = started(); name() != "foreman-main" || !slices.Contains(argv, "--resume") {
+	if argv = startedDirect(); name() != "foreman-main" || !slices.Contains(argv, "--resume") || slices.Contains(argv, "--append-profile") {
 		t.Fatalf("resumed dev window: name %q, argv %q", name(), argv)
 	}
 
