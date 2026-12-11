@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/keeper/ownerask"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
@@ -82,7 +83,7 @@ type Keeper struct {
 	// Owner takes questions and notices to the owner (nil: log only); Out is
 	// the notice outbox the Notify func of the other parts writes to.
 	Owner  Owner
-	Out    *Outbox
+	Out    *ownerask.Outbox
 	Notify func(string)
 	// SelfBin is the binary the keeper runs from after an update; when its
 	// file changes the keeper executes it again (nothing deploying).

@@ -7,7 +7,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/forge/ops"
-	"github.com/andrewrong/foreman/internal/keeper/deploy"
+	"github.com/andrewrong/foreman/internal/keeper/ownerask"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 )
@@ -19,7 +19,7 @@ import (
 // accepted and dropped, so the keeper does not retry forever; its own log
 // still has them.
 func (a *App) keeperHooks(n *notifyRun, home string) *server.KeeperHooks {
-	book := deploy.AskBook{Dir: deploy.AskBookDir(home)}
+	book := ownerask.AskBook{Dir: ownerask.AskBookDir(home)}
 	return &server.KeeperHooks{
 		Notice: func(ctx context.Context, text string) error {
 			if n == nil {

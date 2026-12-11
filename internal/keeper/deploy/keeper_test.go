@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/keeper/ownerask"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 )
@@ -89,7 +90,7 @@ func newKeeper(r *rig, ss ...*services.Service) (*Keeper, *fakeOwner) {
 		m[s.Name] = s
 	}
 	o := &fakeOwner{answers: map[string]string{}, ci: "green"}
-	out := &Outbox{Home: r.home, Clock: r.clk, Owner: o}
+	out := &ownerask.Outbox{Home: r.home, Clock: r.clk, Owner: o}
 	r.dep.Notify = out.Send
 	r.dep.Gate = r.dep.OwnerGate(o)
 	return &Keeper{Home: r.home, Clock: r.clk, Dep: r.dep, Sup: r.sup, Owner: o, Out: out,
@@ -235,7 +236,7 @@ func TestKeeperNoticesWaitForForeman(t *testing.T) {
 	r := newRig(t)
 	owner := &fakeOwner{answers: map[string]string{}}
 	var out strings.Builder
-	box := &Outbox{Home: r.home, Out: &out, Clock: r.clk, Owner: owner}
+	box := &ownerask.Outbox{Home: r.home, Out: &out, Clock: r.clk, Owner: owner}
 	owner.down = true
 	box.Send("notice alpha")
 	r.clk.Advance(time.Second)

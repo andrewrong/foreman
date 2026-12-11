@@ -1,17 +1,17 @@
-package deploy
+package ownerask
 
 import (
 	"context"
 	"testing"
 
-	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 )
 
 func TestKeeperAskBookRecordsTheOwnersTap(t *testing.T) {
 	t.Parallel()
 	b := AskBook{Dir: t.TempDir()}
-	a := HoldAsk(&services.Service{Name: "svc"}, "r1", "migration pending")
+	a := ask.Ask{ID: "keeper-deploy-svc-r1", HItem: "keeper", Subject: "svc", Category: "B", What: "w", Changes: "c", Checked: "k",
+		Options: []ask.Option{{ID: "deploy", Label: "deploy"}, {ID: "wait", Label: "wait"}}, Recommended: "wait"}
 	send, err := b.Open(a)
 	if err != nil || !send {
 		t.Fatalf("first open: send %v, err %v", send, err)
