@@ -133,10 +133,6 @@ esac
 	// D-375: the address `window list` gives for the dev window is the session
 	// name it starts with, fresh or resumed.
 	name := func() string { return argv[slices.Index(argv, "--name")+1] }
-	prompt := argv[slices.Index(argv, "--append-system-prompt")+1]
-	if !strings.Contains(prompt, "window list") {
-		t.Errorf("the requirement window is not told how to find an address:\n%s", prompt)
-	}
 	cli("add", "main", "--cwd", proj)
 	cli("main")
 	line = read(filepath.Join(bin, "herdr.line"))

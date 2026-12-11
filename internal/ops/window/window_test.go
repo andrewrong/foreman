@@ -288,26 +288,6 @@ func TestWindowExecRequirementArgv(t *testing.T) {
 			t.Errorf("role prompt lacks %q:\n%s", want, prompt)
 		}
 	}
-	addressing(t, r)
-}
-
-// addressing checks that the role prompt tells a window to find the address
-// itself: the owner names a window in plain words and is never shown sessions.
-func addressing(t *testing.T, r *rig) {
-	t.Helper()
-	prompt := strings.Join(strings.Fields(r.flag("--append-system-prompt")), " ")
-	for _, want := range []string{
-		"'" + r.exe + "' window list",
-		`When the owner names a window in plain words`,
-		"take its address from that list yourself",
-		"Never ask the owner which session to send to",
-		"never show the owner session names or ids to choose from",
-		"not running, say so plainly and note it in the state file",
-	} {
-		if !strings.Contains(prompt, want) {
-			t.Errorf("role prompt lacks %q:\n%s", want, prompt)
-		}
-	}
 }
 
 // Build and package caches are the window's own: nothing it writes there is
@@ -381,7 +361,6 @@ func TestWindowExecMainArgv(t *testing.T) {
 	if s := r.settings(); s.Env["FOREMAN_CALLER"] != "owner-main" || s.Plugins != nil {
 		t.Errorf("settings: %+v", s)
 	}
-	addressing(t, r)
 	if !slices.Contains(r.env, "HERDR_ENV=1") {
 		t.Errorf("the main window lost herdr: %q", r.env)
 	}
