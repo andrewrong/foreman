@@ -71,7 +71,7 @@ package_limits:   # C-03
     - { package: internal/sandbox/launch, non_test_lines: 4000, test_lines: 6000, source: D-181 }
     - { package: internal/pipeline/sched, non_test_lines: 6000, test_lines: 6000, source: D-236 }
     - { package: internal/pipeline/state, non_test_lines: 6000, test_lines: 6000, source: D-236 }
-    - { package: internal/app, non_test_lines: 6000, test_lines: 6000, source: D-236 }
+    - { package: internal/app, non_test_lines: 6000, test_lines: 6200, source: D-378 }
     - { package: internal/stage/check, non_test_lines: 4000, test_lines: 4500, source: D-297 }
 
 # 外部依赖登记表（C-14、D-076）。go.mod 的直接依赖与 tool 指令必须与本表一致；required 的库必须被 used_by 中的模块导入；
