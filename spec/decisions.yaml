@@ -2407,3 +2407,9 @@ decisions:
     enforced_by: "test:window-main-session-name；test:window-address-from-id；test:window-list-status-from-claude-agents；test:window-live-from-session-registry；test:window-opens-from-cli；test:window-exec-main-argv；test:window-exec-requirement-argv"
     status: active
     # end D-375
+  - id: D-376
+    date: 2026-12-11
+    statement: "（任务 398；owner 2026-12-11）补充 D-373 ②（只在文本里引用：F8）。开发窗口（kind dev，即 main）启动 claude 时固定带 --model opus 与 --effort medium，新开与 -c 续接都一样；需求窗口不受影响，仍用 claude 自己的默认。同时在窗口环境里设 CLAUDE_CODE_SUBAGENT_MODEL=sonnet（settings 的 env 块），使没有自带模型的子 agent（general-purpose、Explore 等）不继承 Opus；该变量名见于已安装 claude 二进制，其语义（对未自带模型的子 agent 取该值）来自公开文档，未能在本机 --help 中确认。dev-worker 仍由其 agent 文件指定 Sonnet；不改 .claude/agents 与全局配置。"
+    enforced_by: "test:window-exec-main-argv；test:window-exec-requirement-argv"
+    status: active
+    # end D-376

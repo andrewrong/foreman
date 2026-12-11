@@ -146,7 +146,7 @@ esac
 	}
 	write(filepath.Join(home, "windows", "main", "session"), id+"\n")
 	sh(line+" -c", "")
-	if argv = startedDirect(); name() != "foreman-main" || !slices.Contains(argv, "--resume") || slices.Contains(argv, "--append-profile") {
+	if argv = startedDirect(); name() != "foreman-main" || !slices.Contains(argv, "--resume") || slices.ContainsFunc(argv, func(a string) bool { return strings.HasPrefix(a, "--append-profile=") }) {
 		t.Fatalf("resumed dev window: name %q, argv %q", name(), argv)
 	}
 

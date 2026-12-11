@@ -1050,9 +1050,9 @@ tests:
 - {"name":"test:warm-writes-an-empty-record-for-a-project-without-dependencies","covers":["D-178"]}
 - {"name":"test:window-add-creates-data","covers":["D-373"]}
 - {"name":"test:window-address-from-id","covers":["D-375"]}
-- {"name":"test:window-exec-main-argv","covers":["D-373","D-375"]}
+- {"name":"test:window-exec-main-argv","covers":["D-373","D-375","D-376"]}
 - {"name":"test:window-exec-refuses-broken-config","covers":["D-373"]}
-- {"name":"test:window-exec-requirement-argv","covers":["D-373","D-374","D-375"]}
+- {"name":"test:window-exec-requirement-argv","covers":["D-373","D-374","D-375","D-376"]}
 - {"name":"test:window-list-status-from-claude-agents","covers":["D-373","D-375"]}
 - {"name":"test:window-live-from-session-registry","covers":["D-375"]}
 - {"name":"test:window-main-session-name","covers":["D-375"]}
