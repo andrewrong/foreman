@@ -201,6 +201,7 @@ tests:
 - {"name":"test:cancel-closes-open-hold-ask","covers":["D-281"]}
 - {"name":"test:check-base-conflict-uses-base-ref","covers":["D-154"]}
 - {"name":"test:check-conflict-ref-is-default-tip","covers":["D-197"]}
+- {"name":"test:check-path-carries-mise-dir","covers":["D-379"]}
 - {"name":"test:check-refuses-private-step-diff","covers":["D-132"]}
 - {"name":"test:check-sandbox-carries-toolchain-env","covers":["D-347"]}
 - {"name":"test:check-skips-prepare-at-a-linked-root","covers":["D-180"]}
@@ -667,7 +668,7 @@ tests:
 - {"name":"test:privguard-own-secret-blocks-push","covers":["D-287"]}
 - {"name":"test:privguard-own-secret-exact-match","covers":["D-287"]}
 - {"name":"test:privguard-refusal-explains-rules","covers":["D-160"]}
-- {"name":"test:probe-programs-in-check-env","covers":["D-309"]}
+- {"name":"test:probe-programs-in-check-env","covers":["D-309","D-379"]}
 - {"name":"test:prod-audit-cli","covers":["D-340"]}
 - {"name":"test:prod-audit-row-per-call","covers":["D-340"]}
 - {"name":"test:prod-caller-identity","covers":["D-337","D-340"]}
