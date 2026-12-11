@@ -144,6 +144,9 @@ type Source struct {
 	Keeper *KeeperHooks
 	// Prod is the production read/write broker (D-335); nil answers 501.
 	Prod *ProdHooks
+	// Notes is what windows use to leave notes for the main window (D-378); nil
+	// answers 501.
+	Notes *NoteHooks
 	// Lifecycle answers keeper on the loopback listener (ServiceHandler) and
 	// feeds the drain line of status (D-140); nil answers 501 there.
 	Lifecycle *LifecycleHooks
@@ -262,6 +265,7 @@ func (s Source) Handler() http.Handler {
 	})
 	s.mountKeeper(mux)
 	s.mountProd(mux)
+	s.mountNotes(mux)
 	post(ResumePath, s.Resume)
 	post(CancelPath, s.Cancel)
 	var all func(ctx context.Context, _ string) (string, error)

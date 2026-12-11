@@ -18,6 +18,21 @@ import (
 // socket: commands change state, so there is no read-only mode for them.
 var ErrDaemonDown = errors.New("the daemon is not running (status is read-only); start foreman daemon first")
 
+// NoteAdd leaves a note for the main window as from (D-378).
+func NoteAdd(ctx context.Context, socket, from, text string) (string, error) {
+	return post(ctx, socket, server.NoteAddPath, server.NoteAddCommand{From: from, Text: text})
+}
+
+// NoteList returns the open notes, "" when there are none (D-378).
+func NoteList(ctx context.Context, socket string) (string, error) {
+	return post(ctx, socket, server.NoteListPath, server.Command{})
+}
+
+// NoteDone marks a note handled (D-378).
+func NoteDone(ctx context.Context, socket string, id int64) (string, error) {
+	return post(ctx, socket, server.NoteDonePath, server.NoteDoneCommand{ID: id})
+}
+
 // Resume answers the open hold ask of req with resume (D-110 3).
 func Resume(ctx context.Context, socket, req string) (string, error) {
 	return post(ctx, socket, server.ResumePath, server.Command{Req: req})

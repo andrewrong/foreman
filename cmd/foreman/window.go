@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/ops/window"
 )
@@ -34,6 +35,7 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 	return window.Main(args, window.Env{
 		Home: os.Getenv("FOREMAN_HOME"), UserHome: user, Exe: exe, Cwd: cwd, Environ: os.Environ(),
 		Socket:   server.SocketPath,
+		Notes:    func() (string, error) { return daemonNotes(os.Getenv("FOREMAN_HOME")) },
 		LookPath: exec.LookPath,
 		Output: func(name string, args ...string) ([]byte, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second) // real-clock: bounds a hung claude or herdr command
@@ -48,4 +50,12 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 		},
 		Stdin: os.Stdin, Stdout: stdout, Stderr: stderr,
 	})
+}
+
+// daemonNotes asks the daemon for the open main notes (D-378); ops may not
+// import api, so the window command gets it injected.
+func daemonNotes(home string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second) // real-clock: bounds an unresponsive daemon
+	defer cancel()
+	return client.NoteList(ctx, server.SocketPath(home))
 }

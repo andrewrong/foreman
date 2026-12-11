@@ -27,6 +27,7 @@ type rig struct {
 	argv, env       []string
 	dir, stdin      string
 	out, errOut     bytes.Buffer
+	notes           func() (string, error) // the daemon's open notes; nil: not wired
 }
 
 func newRig(t *testing.T) *rig {
@@ -90,6 +91,7 @@ func (r *rig) run(args ...string) int {
 	return Main(args, Env{
 		Home: r.home, UserHome: r.user, Exe: r.exe, Cwd: r.cwd, Environ: r.environ,
 		Socket:   func(home string) string { return filepath.Join(home, "db", "foreman.sock") },
+		Notes:    r.notes,
 		LookPath: func(name string) (string, error) { return "/opt/bin/" + filepath.Base(name), nil },
 		Output: func(name string, args ...string) ([]byte, error) {
 			switch filepath.Base(name) {
