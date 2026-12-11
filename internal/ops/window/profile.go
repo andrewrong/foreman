@@ -11,14 +11,13 @@ import (
 	"github.com/andrewrong/foreman/internal/config/schema"
 )
 
-// ccSocks is where claude sessions put the sockets of cross-session messages.
-// The path is claude's own and the same on every macOS machine.
-// It is spelled in two parts because the commit-time privacy scan rejects the
-// literal macOS temporary directory.
-const (
-	privateTmp = "/private" + "/tmp"
-	ccSocks    = privateTmp + "/cc-socks"
-)
+// tmpDir is /tmp as Seatbelt sees it: the sandbox matches resolved paths, and
+// on macOS /tmp is a link.
+func tmpDir() string { return resolve("/tmp") }
+
+// ccSocks is where claude sessions put the sockets of cross-session messages;
+// the name is claude's own.
+func ccSocks() string { return filepath.Join(tmpDir(), "cc-socks") }
 
 func envValue(environ []string, name string) string {
 	for _, kv := range environ {
@@ -61,7 +60,7 @@ func (s *sbpl) rule(op string, filters ...string) {
 
 // sockets lets a session send and receive cross-session messages.
 func (s *sbpl) sockets() {
-	dir := "(subpath " + s.lit(ccSocks) + ")"
+	dir := "(subpath " + s.lit(ccSocks()) + ")"
 	s.rule("allow file-read* file-write*", dir)
 	s.rule("allow network-bind", "(local unix-socket "+dir+")")
 	s.rule("allow network-inbound", "(local unix-socket "+dir+")")
@@ -86,7 +85,7 @@ func reqProfile(s *sbpl, e Env, m machine, w Window, secrets []string) {
 	s.rule("deny file-write*", `(subpath "/")`)
 	// Temporary files, claude's own state, and the usual devices.
 	s.rule("allow file-write*",
-		s.subpath(privateTmp), `(subpath "/private/var/folders")`,
+		s.subpath(tmpDir()), `(subpath "/private/var/folders")`,
 		`(literal "/dev/null")`, `(literal "/dev/zero")`, `(regex #"^/dev/(tty|fd/|ptmx)")`,
 		s.subpath(claudeDir), s.regex(claudeDir+".json", ""),
 		s.subpath(filepath.Join(user, "Library", "Caches")),

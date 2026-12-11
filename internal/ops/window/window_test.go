@@ -242,7 +242,7 @@ func TestWindowExecRequirementArgv(t *testing.T) {
 	for _, want := range []string{
 		`(deny file-write* (subpath "/"))`, `(subpath "` + r.cwd + `")`, `(subpath "` + secrets + `")`, `(subpath "` + dsn + `")`,
 		`(subpath "` + extra + `")`, `(subpath "` + filepath.Join(r.user, ".ssh") + `")`,
-		filepath.Join(r.home, "db", "foreman.sock"), `"` + ccSocks + `"`, "/x/herdr.sock",
+		filepath.Join(r.home, "db", "foreman.sock"), `"` + ccSocks() + `"`, "/x/herdr.sock",
 	} {
 		if !strings.Contains(profile, want) {
 			t.Errorf("profile lacks %q:\n%s", want, profile)
@@ -286,7 +286,7 @@ func TestWindowExecMainArgv(t *testing.T) {
 	if strings.Contains(profile, "(deny ") {
 		t.Errorf("the main window is write-restricted:\n%s", profile)
 	}
-	for _, want := range []string{"network-bind", "network-inbound", "network-outbound", `"` + ccSocks + `"`, r.win("main", "session")} {
+	for _, want := range []string{"network-bind", "network-inbound", "network-outbound", `"` + ccSocks() + `"`, r.win("main", "session")} {
 		if !strings.Contains(profile, want) {
 			t.Errorf("profile lacks %q:\n%s", want, profile)
 		}
