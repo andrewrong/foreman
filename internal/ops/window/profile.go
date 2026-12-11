@@ -1,0 +1,144 @@
+package window
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/andrewrong/foreman/internal/config/schema"
+)
+
+// tmpDir is /tmp as Seatbelt sees it: the sandbox matches resolved paths, and
+// on macOS /tmp is a link.
+func tmpDir() string { return resolve("/tmp") }
+
+// ccSocks is where claude sessions put the sockets of cross-session messages;
+// the name is claude's own.
+func ccSocks() string { return filepath.Join(tmpDir(), "cc-socks") }
+
+func envValue(environ []string, name string) string {
+	for _, kv := range environ {
+		if v, ok := strings.CutPrefix(kv, name+"="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+type sbpl struct {
+	b   strings.Builder
+	err error
+}
+
+// lit quotes a path for the profile language.
+func (s *sbpl) lit(p string) string {
+	if strings.ContainsAny(p, "\"\\\n\r") {
+		s.err = fmt.Errorf("path %q cannot be written into a sandbox profile", p)
+	}
+	return `"` + p + `"`
+}
+
+func (s *sbpl) subpath(p string) string { return "(subpath " + s.lit(p) + ")" }
+func (s *sbpl) literal(p string) string { return "(literal " + s.lit(p) + ")" }
+
+// regex matches paths that start with prefix followed by tail.
+func (s *sbpl) regex(prefix, tail string) string {
+	s.lit(prefix)
+	return `(regex #"^` + regexp.QuoteMeta(prefix) + tail + `")`
+}
+
+func (s *sbpl) rule(op string, filters ...string) {
+	sep := "\n  "
+	if len(filters) == 1 {
+		sep = " "
+	}
+	s.b.WriteString("(" + op + sep + strings.Join(filters, sep) + ")\n")
+}
+
+// sockets lets a session send and receive cross-session messages.
+func (s *sbpl) sockets() {
+	dir := "(subpath " + s.lit(ccSocks()) + ")"
+	s.rule("allow file-read* file-write*", dir)
+	s.rule("allow network-bind", "(local unix-socket "+dir+")")
+	s.rule("allow network-inbound", "(local unix-socket "+dir+")")
+	s.rule("allow network-outbound", "(remote unix-socket "+dir+")")
+}
+
+// devProfile only adds what the window needs on top of the owner's safehouse:
+// the message sockets, and the file its SessionStart hook records into.
+func devProfile(s *sbpl, e Env, m machine, id string) {
+	s.sockets()
+	s.rule("allow file-read*", s.subpath(filepath.Dir(resolve(m.Foreman))))
+	s.rule("allow file-read* file-write*", s.literal(filepath.Join(windowDir(e.Home, id), sessionFile)))
+}
+
+// reqProfile makes a requirement window read-only (D-372). The profile language
+// applies the last matching rule, so each allow after a deny is an exception.
+func reqProfile(s *sbpl, e Env, m machine, w Window, secrets []string) {
+	user := resolve(e.UserHome)
+	claudeDir := filepath.Join(user, ".claude")
+	dir := windowDir(e.Home, w.ID)
+
+	s.rule("deny file-write*", `(subpath "/")`)
+	// Temporary files, claude's own state, and the usual devices.
+	s.rule("allow file-write*",
+		s.subpath(tmpDir()), `(subpath "/private/var/folders")`,
+		`(literal "/dev/null")`, `(literal "/dev/zero")`, `(regex #"^/dev/(tty|fd/|ptmx)")`,
+		s.subpath(claudeDir), s.regex(claudeDir+".json", ""),
+		s.subpath(filepath.Join(user, "Library", "Caches")),
+		s.subpath(filepath.Join(user, ".local", "state", "claude")))
+	// What in ~/.claude changes how other sessions of the owner behave.
+	instructions := []string{s.regex(claudeDir+"/settings", `[^/]*\.json`), s.literal(filepath.Join(claudeDir, "CLAUDE.md"))}
+	for _, name := range []string{"hooks", "plugins", "agents", "skills", "commands"} {
+		instructions = append(instructions, s.subpath(filepath.Join(claudeDir, name)))
+	}
+	s.rule("deny file-write*", instructions...)
+	// The project and foreman's data stay read-only wherever they are, also
+	// under a temporary directory.
+	s.rule("deny file-write*", s.subpath(resolve(w.Cwd)), s.subpath(e.Home))
+	state := filepath.Join(dir, stateFile)
+	s.rule("allow file-write*",
+		s.literal(state), s.regex(state, `\.tmp\.[0-9]+(\.[0-9a-f]+)?$`),
+		s.literal(filepath.Join(dir, sessionFile)),
+		s.subpath(filepath.Join(e.Home, "inbox")))
+
+	creds := []string{s.subpath(filepath.Join(user, ".ssh")), s.subpath(filepath.Join(user, ".config", "gh"))}
+	for _, p := range slices.Concat(secrets, m.DenyRead) {
+		creds = append(creds, s.subpath(resolve(p)))
+	}
+	s.rule("deny file-read* file-write*", creds...)
+
+	// Unix sockets: the daemon and other sessions. Nothing else, and in
+	// particular not herdr, which would let the window drive other windows.
+	s.sockets()
+	s.rule("allow network-outbound", "(remote unix-socket (path-literal "+s.lit(e.Socket(e.Home))+"))")
+	herdr := []string{"(remote unix-socket " + s.subpath(filepath.Join(user, ".config", "herdr")) + ")"}
+	if p := envValue(e.Environ, "HERDR_SOCKET_PATH"); p != "" {
+		herdr = append(herdr, "(remote unix-socket (path-literal "+s.lit(resolve(p))+"))")
+	}
+	s.rule("deny network-outbound", herdr...)
+}
+
+// writeProfile renders the window's sandbox profile and returns its path.
+func writeProfile(e Env, m machine, w Window) (string, error) {
+	s := &sbpl{}
+	s.b.WriteString(";; generated by `foreman window` for " + w.ID + "; rewritten on every open\n")
+	if w.Kind == kindDev {
+		devProfile(s, e, m, w.ID)
+	} else {
+		// Without the config the secret directories are unknown: do not open.
+		cfg, err := schema.Load(e.Home)
+		if err != nil {
+			return "", fmt.Errorf("读不了配置，无法确定要屏蔽的凭据目录，不打开：%w", err)
+		}
+		reqProfile(s, e, m, w, schema.ProdSecretDirs(cfg.Projects, cfg.Runtime.SecretsDir))
+	}
+	if s.err != nil {
+		return "", s.err
+	}
+	path := filepath.Join(windowDir(e.Home, w.ID), profileFile)
+	return path, os.WriteFile(path, []byte(s.b.String()), 0o600)
+}

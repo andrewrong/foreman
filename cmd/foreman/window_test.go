@@ -1,0 +1,120 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// TestMain lets a test run this binary as foreman: the line `foreman window`
+// types into a herdr tab, and the hook it gives claude, start a new process.
+func TestMain(m *testing.M) {
+	if os.Getenv("FOREMAN_TEST_RUN") == "1" {
+		os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	}
+	os.Exit(m.Run())
+}
+
+// test:window-opens-from-cli (D-372, D-373): from `foreman window <id>` through
+// the line typed into the tab to what safehouse is started with, and from the
+// SessionStart hook to `-c`.
+func TestWindowOpensFromCli(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, user, proj, bin := filepath.Join(root, "fh"), filepath.Join(root, "user"), filepath.Join(root, "proj"), filepath.Join(root, "bin")
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(path string) string {
+		t.Helper()
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	write(filepath.Join(user, ".keep"), "")
+	write(filepath.Join(proj, ".keep"), "")
+	write(filepath.Join(bin, "claude"), "#!/bin/sh\necho '[]'\n")
+	write(filepath.Join(bin, "safehouse"), "#!/bin/sh\nout=\"$0\"\nfor a; do printf '%s\\000' \"$a\"; done > \"$out.argv\"\nenv > \"$out.env\"\npwd > \"$out.pwd\"\n")
+	write(filepath.Join(bin, "herdr"), `#!/bin/sh
+case "$1 $2" in
+"tab list") echo '{"result":{"tabs":[{"label":"main","tab_id":"w1:t1","workspace_id":"w1"}]}}' ;;
+"pane list") echo '{"result":{"panes":[]}}' ;;
+"tab create") echo '{"result":{"tab":{"tab_id":"w1:t2"},"root_pane":{"pane_id":"w1:p2"}}}' ;;
+"pane run") printf '%s' "$4" > "$0.line"; echo '{"result":{}}' ;;
+*) echo '{"result":{}}' ;;
+esac
+`)
+	write(filepath.Join(home, "windows", "config.toml"), "claude = \""+bin+"/claude\"\nsafehouse = [\""+bin+"/safehouse\"]\nherdr = \""+bin+"/herdr\"\n")
+	write(filepath.Join(home, "config", "runtime.toml"), "secrets_dir = \""+root+"/secrets\"\n[parallel]\nworkers = 1\n[sandbox]\nsrt_path = \""+bin+"/srt\"\n"+
+		"node_dir = \""+bin+"\"\nread_paths = [\""+bin+"\"]\ndeny_roots = [\"/var/empty\"]\n[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n")
+	write(filepath.Join(home, "config", "roles.toml"), leakRolesTOML)
+	t.Setenv("FOREMAN_HOME", home)
+	t.Setenv("HOME", user)
+	t.Setenv("FOREMAN_TEST_RUN", "1")
+
+	cli := func(args ...string) {
+		t.Helper()
+		var out, errOut strings.Builder
+		if code := run(append([]string{"window"}, args...), &out, &errOut); code != 0 {
+			t.Fatalf("foreman window %v: exit %d: %s", args, code, errOut.String())
+		}
+	}
+	sh := func(line, stdin string) {
+		t.Helper()
+		cmd := exec.Command("sh", "-c", line)
+		cmd.Stdin = strings.NewReader(stdin)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v: %s", line, err, out)
+		}
+	}
+	started := func() []string {
+		return strings.Split(strings.TrimSuffix(read(filepath.Join(bin, "safehouse.argv")), "\x00"), "\x00")
+	}
+
+	cli("add", "p0-req", "--cwd", proj)
+	cli("p0-req")
+	line := read(filepath.Join(bin, "herdr.line"))
+	sh(line, "")
+
+	argv := started()
+	i := slices.Index(argv, "--settings")
+	if i < 0 || !slices.Contains(argv, "p0-req") || !slices.Contains(argv, "--dangerously-skip-permissions") {
+		t.Fatalf("safehouse argv: %q", argv)
+	}
+	if got := strings.TrimSpace(read(filepath.Join(bin, "safehouse.pwd"))); got != proj {
+		t.Errorf("started in %s", got)
+	}
+	if !strings.Contains(read(filepath.Join(bin, "safehouse.env")), "FOREMAN_ROLE=p0-req\n") {
+		t.Error("FOREMAN_ROLE is not in the environment")
+	}
+	var settings struct {
+		Hooks map[string][]struct {
+			Hooks []struct{ Command string }
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal([]byte(argv[i+1]), &settings); err != nil {
+		t.Fatal(err)
+	}
+
+	const id = "0f8b6a52-1111-4222-8333-944455556666"
+	sh(settings.Hooks["SessionStart"][0].Hooks[0].Command, `{"session_id":"`+id+`"}`)
+	sh(line+" -c", "")
+	argv = started()
+	if j := slices.Index(argv, "--resume"); j < 0 || argv[j+1] != id {
+		t.Fatalf("-c did not resume the recorded session: %q", argv)
+	}
+}

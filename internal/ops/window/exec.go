@@ -1,0 +1,254 @@
+package window
+
+import (
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// The generic role text of every window; role.md adds what is specific to one.
+//
+//go:embed role.md
+var genericRole string
+
+var sessionRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// record is the SessionStart hook: it keeps the id of the running session so
+// that `-c` resumes this window's own conversation and no other (D-372).
+func record(id string, e Env) error {
+	if !validID(id) {
+		return fmt.Errorf("窗口名 %q 无效", id)
+	}
+	var hook struct {
+		SessionID string `json:"session_id"`
+	}
+	if err := json.NewDecoder(io.LimitReader(e.Stdin, 1<<20)).Decode(&hook); err != nil {
+		return fmt.Errorf("hook input: %w", err)
+	}
+	if !sessionRE.MatchString(hook.SessionID) {
+		return fmt.Errorf("hook input: %q is not a session id", hook.SessionID)
+	}
+	return os.WriteFile(filepath.Join(windowDir(e.Home, id), sessionFile), []byte(hook.SessionID+"\n"), 0o600)
+}
+
+// recordedSession reads the id back. The window can write the file, so only a
+// session id ever reaches the argv.
+func recordedSession(home, id string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(windowDir(home, id), sessionFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("%s 还没有记录会话 id，不能用 -c", id)
+	}
+	if err != nil {
+		return "", err
+	}
+	s := strings.TrimSpace(string(b))
+	if !sessionRE.MatchString(s) {
+		return "", fmt.Errorf("%s 记录的会话 id 无效", id)
+	}
+	return s, nil
+}
+
+type claudeSettings struct {
+	Inbound string          `json:"crossSessionInbound"`
+	Plugins map[string]bool `json:"enabledPlugins"`
+}
+
+// readSettings reads one Claude Code settings file; a missing one is empty.
+func readSettings(path string) (claudeSettings, error) {
+	var s claudeSettings
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return s, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(b, &s)
+	}
+	if err != nil {
+		return s, fmt.Errorf("%s: %w", path, err)
+	}
+	return s, nil
+}
+
+func projectSettings(cwd string) []string {
+	return []string{filepath.Join(cwd, ".claude", "settings.json"), filepath.Join(cwd, ".claude", "settings.local.json")}
+}
+
+// checkHold refuses a project whose settings hold peer messages back: the
+// project value overrides the one passed on the command line (D-373).
+func checkHold(cwd string) error {
+	for _, path := range projectSettings(cwd) {
+		s, err := readSettings(path)
+		if err != nil {
+			return fmt.Errorf("读不了项目设置，不打开：%w", err)
+		}
+		if s.Inbound == "hold" {
+			return fmt.Errorf("%s 里 crossSessionInbound=hold：窗口会收不到其他窗口的消息，先去掉它再打开", path)
+		}
+	}
+	return nil
+}
+
+type hookCommand struct {
+	Type    string `json:"type"`
+	Command string `json:"command"`
+}
+
+type hookGroup struct {
+	Hooks []hookCommand `json:"hooks"`
+}
+
+// settingsJSON is the value of --settings.
+func settingsJSON(e Env, m machine, w Window, env map[string]string) (string, error) {
+	s := map[string]any{
+		"crossSessionInbound": "accept",
+		"env":                 env,
+		"hooks": map[string][]hookGroup{"SessionStart": {{Hooks: []hookCommand{
+			{Type: "command", Command: selfLine(e, m, "_record "+w.ID)},
+		}}}},
+	}
+	if w.Profile == "lean" {
+		off := map[string]bool{}
+		files := append(projectSettings(w.Cwd), filepath.Join(e.UserHome, ".claude", "settings.json"),
+			filepath.Join(e.UserHome, ".claude", "settings.local.json"))
+		for _, path := range files {
+			have, err := readSettings(path)
+			if err != nil {
+				return "", err
+			}
+			for name := range have.Plugins {
+				off[name] = false
+			}
+		}
+		s["enabledPlugins"] = off
+	}
+	b, err := json.Marshal(s)
+	return string(b), err
+}
+
+func rolePrompt(e Env, m machine, w Window) (string, error) {
+	dir := windowDir(e.Home, w.ID)
+	own, err := os.ReadFile(filepath.Join(dir, roleFile))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	text := strings.NewReplacer(
+		"{id}", w.ID, "{kind}", map[string]string{kindDev: "development", kindReq: "requirement"}[w.Kind],
+		"{project}", w.Project, "{cwd}", w.Cwd, "{state}", filepath.Join(dir, stateFile),
+		"{foreman}", shellQuote(m.Foreman), "{inbox}", filepath.Join(e.Home, "inbox"),
+	).Replace(genericRole)
+	if s := strings.TrimSpace(string(own)); s != "" {
+		text += "\n## This project\n\n" + s + "\n"
+	}
+	return text, nil
+}
+
+// withEnv returns environ with the given variables set; drop removes others.
+func withEnv(environ []string, set map[string]string, drop func(name string) bool) []string {
+	var out []string
+	for _, kv := range environ {
+		name, _, _ := strings.Cut(kv, "=")
+		if _, over := set[name]; !over && !drop(name) {
+			out = append(out, kv)
+		}
+	}
+	for _, name := range sortedKeys(set) {
+		out = append(out, name+"="+set[name])
+	}
+	return out
+}
+
+func sortedKeys(m map[string]string) []string {
+	var ks []string
+	for k := range m {
+		ks = append(ks, k)
+	}
+	slices.Sort(ks)
+	return ks
+}
+
+// execWindow replaces this process with the window's claude session.
+func execWindow(id string, cont bool, e Env) error {
+	w, err := load(e.Home, id)
+	if err != nil {
+		return err
+	}
+	m, err := loadMachine(e)
+	if err != nil {
+		return err
+	}
+	running, err := live(e, m, id)
+	if err != nil {
+		return err
+	}
+	if running {
+		return fmt.Errorf("%s 已在运行（claude agents 里有同名会话），不再打开第二个", id)
+	}
+	if err := checkHold(w.Cwd); err != nil {
+		return err
+	}
+	session := ""
+	if cont {
+		if session, err = recordedSession(e.Home, id); err != nil {
+			return err
+		}
+	}
+	safehouse, err := e.LookPath(m.Safehouse[0])
+	if err != nil {
+		return err
+	}
+	claude, err := e.LookPath(m.Claude)
+	if err != nil {
+		return err
+	}
+
+	// D-335: the main window reads production as owner-main.
+	caller := id
+	if id == mainID {
+		caller = "owner-main"
+	}
+	vars := map[string]string{"FOREMAN_ROLE": id, "FOREMAN_CALLER": caller, "FOREMAN_HOME": e.Home}
+	settings, err := settingsJSON(e, m, w, vars)
+	if err != nil {
+		return err
+	}
+	prompt, err := rolePrompt(e, m, w)
+	if err != nil {
+		return err
+	}
+	profile, err := writeProfile(e, m, w)
+	if err != nil {
+		return err
+	}
+
+	argv := append([]string{safehouse}, m.Safehouse[1:]...)
+	if w.Kind == kindReq {
+		var ro []string
+		for _, d := range append([]string{e.Home, filepath.Dir(resolve(m.Foreman))}, m.ReadDirs...) {
+			if _, err := os.Stat(d); err == nil {
+				ro = append(ro, resolve(d))
+			}
+		}
+		argv = append(argv, "--add-dirs-ro="+strings.Join(ro, ":"))
+	}
+	argv = append(argv, "--env-pass="+strings.Join(sortedKeys(vars), ","), "--append-profile="+profile,
+		"--", claude, "--dangerously-skip-permissions", "--name", id, "--settings", settings,
+		"--append-system-prompt", prompt)
+	if w.Profile == "lean" {
+		argv = append(argv, "--disable-slash-commands")
+	}
+	if session != "" {
+		argv = append(argv, "--resume", session)
+	}
+	// Inside herdr, safehouse opens the herdr socket for what it is told about
+	// herdr. A requirement window that reached it could type into any pane.
+	env := withEnv(e.Environ, vars, func(name string) bool { return w.Kind == kindReq && strings.HasPrefix(name, "HERDR_") })
+	return e.Exec(safehouse, argv, env, w.Cwd)
+}

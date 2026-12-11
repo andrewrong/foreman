@@ -1,0 +1,51 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"syscall"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/ops/window"
+)
+
+// runWindow is `foreman window` (D-372): the wiring of the real process
+// boundary; the command itself is internal/ops/window.
+func runWindow(args []string, stdout, stderr io.Writer) int {
+	exe, err := os.Executable()
+	if err != nil {
+		fmt.Fprintf(stderr, "foreman window: %v\n", err)
+		return 1
+	}
+	user, err := os.UserHomeDir()
+	if err != nil {
+		fmt.Fprintf(stderr, "foreman window: %v\n", err)
+		return 1
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintf(stderr, "foreman window: %v\n", err)
+		return 1
+	}
+	return window.Main(args, window.Env{
+		Home: os.Getenv("FOREMAN_HOME"), UserHome: user, Exe: exe, Cwd: cwd, Environ: os.Environ(),
+		Socket:   server.SocketPath,
+		LookPath: exec.LookPath,
+		Output: func(name string, args ...string) ([]byte, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second) // real-clock: bounds a hung claude or herdr command
+			defer cancel()
+			return exec.CommandContext(ctx, name, args...).Output()
+		},
+		Exec: func(path string, argv, env []string, dir string) error {
+			if err := os.Chdir(dir); err != nil {
+				return err
+			}
+			return syscall.Exec(path, argv, env)
+		},
+		Stdin: os.Stdin, Stdout: stdout, Stderr: stderr,
+	})
+}
