@@ -102,6 +102,33 @@ func ConfigCheckBin(home string) func(ctx context.Context, bin string) error {
 	}
 }
 
+// CheckServicesBin returns the Keeper.CheckServices hook: it writes the
+// candidate to a temp file and runs `bin config check --services <file>`, so
+// the binary running now judges it with its own schema (D-377).
+func CheckServicesBin(home, bin string) func(ctx context.Context, candidate []byte) error {
+	return func(ctx context.Context, candidate []byte) error {
+		f, err := os.CreateTemp("", "foreman-services-*.toml")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(f.Name())
+		_, werr := f.Write(candidate)
+		if cerr := f.Close(); werr == nil {
+			werr = cerr
+		}
+		if werr != nil {
+			return werr
+		}
+		cmd := exec.CommandContext(ctx, bin, "config", "check", "--services", f.Name())
+		cmd.Env = append(os.Environ(), "FOREMAN_HOME="+home)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("config check: %w: %s", err, tail(string(out), 300))
+		}
+		return nil
+	}
+}
+
 // SourceFetchBin returns the Deployer.Fetch hook that runs
 // `<bin> source fetch <repo> --dir <dir>` with FOREMAN_HOME (D-332). The
 // foreman process finds the GitHub token itself; the keeper passes no secret

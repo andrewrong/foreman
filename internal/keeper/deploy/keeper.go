@@ -38,6 +38,9 @@ type Request struct {
 	// Takeover lets a manual deploy of a docker service replace containers of
 	// its compose project that another deployment created (D-345).
 	Takeover bool `json:"takeover,omitempty"`
+	// Edit is an AI-proposed change of one non-secret key of services.toml
+	// (D-377): validated, put to the owner, applied only on their tap.
+	Edit *services.Edit `json:"edit,omitempty"`
 }
 
 func inbox(home string) string { return filepath.Join(home, "keeper", "inbox") }
@@ -88,7 +91,11 @@ type Keeper struct {
 	// ConfigCheck says whether the binary at path accepts the live config; a
 	// binary that does not is never executed (D-307). Nil: no check.
 	ConfigCheck func(ctx context.Context, bin string) error
-	Tick        time.Duration
+	// CheckServices judges a candidate services.toml the way `foreman config
+	// check` does, before a proposal is put to the owner (D-377). Nil: only the
+	// services parser judges it.
+	CheckServices func(ctx context.Context, candidate []byte) error
+	Tick          time.Duration
 
 	selfID     string
 	refusedID  string // binary and reason of the refusal the owner was last told
@@ -162,11 +169,18 @@ func (k *Keeper) Poll(ctx context.Context) error {
 	if k.Out != nil {
 		k.Out.Flush(ctx)
 	}
-	k.after(ctx, k.Dep.Advance(ctx), m) // switches that waited for a drain (D-292)
+	adv := k.Dep.Advance(ctx) // switches that waited for a drain (D-292)
+	k.after(ctx, adv, m)
 	if err := k.drain(ctx, m, all); err != nil {
 		return err
 	}
 	k.processHolds(ctx, m)
+	if k.processEdits(ctx, adv) { // services.toml was rewritten: supervise what it says now
+		if m, err = k.Services(); err != nil {
+			return fmt.Errorf("services.toml: %w", err)
+		}
+		all = sorted(m)
+	}
 	k.retryPending(ctx, m)
 	var specs []supervise.Spec
 	for _, s := range all {
@@ -225,6 +239,10 @@ func (k *Keeper) drain(ctx context.Context, m map[string]*services.Service, all 
 }
 
 func (k *Keeper) handle(ctx context.Context, r Request, m map[string]*services.Service, all []*services.Service) {
+	if r.Edit != nil {
+		k.openEdit(ctx, r, m)
+		return
+	}
 	if r.Service != "" {
 		s := m[r.Service]
 		if s == nil {

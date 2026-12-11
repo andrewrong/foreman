@@ -32,11 +32,22 @@ func loadKeeper(home string) (map[string]*services.Service, *schema.Effective, e
 // loadKeeperWith is loadKeeper judging candidate project files (see
 // schema.LoadWith) in place of or next to the ones on disk.
 func loadKeeperWith(home string, candidates map[string][]byte) (map[string]*services.Service, *schema.Effective, error) {
+	return loadKeeperWithServices(home, candidates, nil)
+}
+
+// loadKeeperWithServices also judges servicesText, when given, in place of
+// the services file on disk (D-377).
+func loadKeeperWithServices(home string, candidates map[string][]byte, servicesText []byte) (map[string]*services.Service, *schema.Effective, error) {
 	eff, err := schema.LoadWith(home, candidates)
 	if err != nil {
 		return nil, nil, err
 	}
-	all, err := services.Load(home, filepath.Join(home, "config", "services.toml"))
+	var all map[string]*services.Service
+	if servicesText != nil {
+		all, err = services.Parse(home, string(servicesText))
+	} else {
+		all, err = services.Load(home, filepath.Join(home, "config", "services.toml"))
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -185,6 +196,7 @@ func newKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*s
 			}
 			return m, err
 		}}
+	k.CheckServices = deploy.CheckServicesBin(home, bin) // D-377
 	if self := all[deploy.SelfName]; self != nil {
 		k.SelfBin = filepath.Join(self.Dir, "current", "bin", "foreman")
 		k.ConfigCheck = deploy.ConfigCheckBin(home) // D-307

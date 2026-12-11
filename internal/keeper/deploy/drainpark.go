@@ -22,6 +22,7 @@ type drainJob struct {
 	s        *services.Service
 	manual   bool
 	restart  bool
+	report   bool      // a restart whose result the caller wants from Advance (D-377)
 	what     string    // the owner's command, for status
 	start    time.Time // when the deploy or restart began, for its record
 	deadline time.Time // DrainMax after the drain was sent
@@ -70,7 +71,7 @@ func (d *Deployer) Advance(ctx context.Context) []Result {
 		record(job.s, r, job.start, d.Clock.Now())
 		delete(d.busyWaits, n)
 		clearPending(job.s) // the wait is over now
-		if !job.restart {
+		if !job.restart || job.report {
 			out = append(out, r)
 		}
 		if q, ok := d.queued[n]; ok { // a request that arrived during the drain runs now (D-312)
