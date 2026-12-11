@@ -147,6 +147,9 @@ func rolePrompt(e Env, m machine, w Window) (string, error) {
 	if s := strings.TrimSpace(string(own)); s != "" {
 		text += "\n## This project\n\n" + s + "\n"
 	}
+	if w.Kind == kindDev && e.Notes != nil {
+		text += openNotesSection(e.Notes, m)
+	}
 	return text, nil
 }
 
@@ -271,4 +274,20 @@ func execWindow(id string, cont bool, e Env) error {
 	// herdr. A requirement window that reached it could type into any pane.
 	env := withEnv(e.Environ, vars, func(name string) bool { return strings.HasPrefix(name, "HERDR_") })
 	return e.Exec(safehouse, argv, env, w.Cwd)
+}
+
+// openNotesSection is what main is shown at every start, fresh or -c: the notes
+// other windows left while it was closed (D-378). An unreadable list does not
+// stop the window; main is told to look itself.
+func openNotesSection(notes func() (string, error), m machine) string {
+	list, err := notes()
+	switch {
+	case err != nil:
+		return "\n## Open notes\n\nThe open notes could not be read (" + err.Error() + "). " +
+			"Run `" + shellQuote(m.Foreman) + " note list` yourself before anything else.\n"
+	case strings.TrimSpace(list) == "":
+		return ""
+	}
+	return "\n## Open notes\n\nOther windows left these notes while you were closed. Handle them first, then run `" +
+		shellQuote(m.Foreman) + " note done <id>` for each one finished.\n\n" + list + "\n"
 }

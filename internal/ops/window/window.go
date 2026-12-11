@@ -23,7 +23,10 @@ type Env struct {
 	Environ  []string
 	// Socket returns the daemon socket of a FOREMAN_HOME. It is injected
 	// because ops may not import api.
-	Socket   func(home string) string
+	Socket func(home string) string
+	// Notes returns the daemon's open main notes, formatted; "" when none.
+	// Injected because ops may not import api or store (D-378).
+	Notes    func() (string, error)
 	LookPath func(name string) (string, error)
 	Output   func(name string, args ...string) ([]byte, error)
 	Exec     func(path string, argv, env []string, dir string) error

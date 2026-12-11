@@ -559,6 +559,12 @@ tests:
 - {"name":"test:load-ignores-dot-files","covers":["D-348"]}
 - {"name":"test:local-bind-per-project","covers":["D-103"]}
 - {"name":"test:loop-steps-bounded","covers":["D-202"]}
+- {"name":"test:main-note-add-notifies-owner","covers":["D-378"]}
+- {"name":"test:main-note-cli","covers":["D-378"]}
+- {"name":"test:main-note-saved-without-notify","covers":["D-378"]}
+- {"name":"test:main-note-store","covers":["D-378"]}
+- {"name":"test:main-window-notes-unavailable","covers":["D-378"]}
+- {"name":"test:main-window-shows-open-notes","covers":["D-378"]}
 - {"name":"test:merge-back-clean-after-main-moved","covers":["D-150"]}
 - {"name":"test:merge-back-conflict-hands-coder-the-base","covers":["D-150"]}
 - {"name":"test:merge-back-keeps-default-merge","covers":["D-197"]}
@@ -1066,6 +1072,7 @@ tests:
 - {"name":"test:window-list-status-from-claude-agents","covers":["D-373","D-375"]}
 - {"name":"test:window-live-from-session-registry","covers":["D-375"]}
 - {"name":"test:window-main-session-name","covers":["D-375"]}
+- {"name":"test:window-notes-from-daemon","covers":["D-378"]}
 - {"name":"test:window-open-creates-tab","covers":["D-373"]}
 - {"name":"test:window-open-switches-to-live","covers":["D-373"]}
 - {"name":"test:window-opens-from-cli","covers":["D-373","D-375"]}

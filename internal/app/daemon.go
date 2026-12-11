@@ -231,6 +231,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 			p, ok := rl.Current().Projects[name]
 			return &p, ok
 		})}
+	src.Notes = app.NoteHooks(notify, cfg.Clock)
 	app.UseProdHooks(src.Prod)
 	// The first signal ends the loop; stop() then restores the default
 	// action, so a second one kills the process at once.
