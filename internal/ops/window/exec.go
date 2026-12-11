@@ -200,10 +200,6 @@ func execWindow(id string, cont bool, e Env) error {
 			return err
 		}
 	}
-	safehouse, err := e.LookPath(m.Safehouse[0])
-	if err != nil {
-		return err
-	}
 	claude, err := e.LookPath(m.Claude)
 	if err != nil {
 		return err
@@ -219,10 +215,6 @@ func execWindow(id string, cont bool, e Env) error {
 	if err != nil {
 		return err
 	}
-	profile, err := writeProfile(e, m, w)
-	if err != nil {
-		return err
-	}
 	if w.Kind == kindReq {
 		if err := usePrivateDirs(e, id, vars); err != nil {
 			return err
@@ -233,27 +225,41 @@ func execWindow(id string, cont bool, e Env) error {
 		return err
 	}
 
-	argv := append([]string{safehouse}, m.Safehouse[1:]...)
-	if w.Kind == kindReq {
-		var ro []string
-		for _, d := range append([]string{e.Home, filepath.Dir(resolve(m.Foreman))}, m.ReadDirs...) {
-			if _, err := os.Stat(d); err == nil {
-				ro = append(ro, resolve(d))
-			}
-		}
-		argv = append(argv, "--add-dirs-ro="+strings.Join(ro, ":"))
-	}
-	argv = append(argv, "--env-pass="+strings.Join(sortedKeys(vars), ","), "--append-profile="+profile,
-		"--", claude, "--dangerously-skip-permissions", "--name", sessionName(id), "--settings", settings,
-		"--append-system-prompt", prompt)
+	argv := []string{claude, "--dangerously-skip-permissions", "--name", sessionName(id), "--settings", settings,
+		"--append-system-prompt", prompt}
 	if w.Profile == "lean" {
 		argv = append(argv, "--disable-slash-commands")
 	}
 	if session != "" {
 		argv = append(argv, "--resume", session)
 	}
+	// D-373: the development window is not sandboxed. It ships and deploys, so
+	// it reads foreman's data, runs ps and starts sandboxes of its own.
+	if w.Kind == kindDev {
+		return e.Exec(claude, argv, withEnv(e.Environ, vars, func(string) bool { return false }), w.Cwd)
+	}
+
+	// A requirement window runs under the owner's safehouse with its own profile.
+	safehouse, err := e.LookPath(m.Safehouse[0])
+	if err != nil {
+		return err
+	}
+	profile, err := writeProfile(e, m, w)
+	if err != nil {
+		return err
+	}
+	wrap := append([]string{safehouse}, m.Safehouse[1:]...)
+	var ro []string
+	for _, d := range append([]string{e.Home, filepath.Dir(resolve(m.Foreman))}, m.ReadDirs...) {
+		if _, err := os.Stat(d); err == nil {
+			ro = append(ro, resolve(d))
+		}
+	}
+	wrap = append(wrap, "--add-dirs-ro="+strings.Join(ro, ":"), "--env-pass="+strings.Join(sortedKeys(vars), ","),
+		"--append-profile="+profile, "--")
+	argv = append(wrap, argv...)
 	// Inside herdr, safehouse opens the herdr socket for what it is told about
 	// herdr. A requirement window that reached it could type into any pane.
-	env := withEnv(e.Environ, vars, func(name string) bool { return w.Kind == kindReq && strings.HasPrefix(name, "HERDR_") })
+	env := withEnv(e.Environ, vars, func(name string) bool { return strings.HasPrefix(name, "HERDR_") })
 	return e.Exec(safehouse, argv, env, w.Cwd)
 }
