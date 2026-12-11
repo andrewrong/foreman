@@ -118,8 +118,17 @@ migration:
   optdesk: "D-171：与上面“接管同一服务目录”不同，optdesk 的 serve、scheduler、pyside 在 keeper 下用新服务目录（<FOREMAN_HOME>/services/<名>），不碰 crew 的目录，回退只需停 keeper 的、让 crew 重新启动；交接时 crew 的实例必须先停（crew cap <服务> stop --apply，写停止记录，crew 的自动部署因此跳过该服务），再由 owner 执行 foreman deploy <服务>；exclusive = true 在 crew 的进程仍在应答时拒绝切换（先于迁移）。回退：keeper 停服务，crew cap <服务> restart --apply 解除停止并启动"
 
 permissions:
-  - "keeper 不读密钥内容，不改 env 文件；数据库迁移只执行服务声明的 migrate 命令（D-171，owner 2026-12-01 决定：合并后自动迁移，取代“迁移永远留给 owner”）。命令需要的管理员 DSN 放在 owner 创建的 0600 文件里，由命令自己引用，keeper 只传路径"
+  - "keeper 不读密钥内容，不改 env 文件（D-377 例外：owner 逐次点头的 services.toml 非密钥标量改动，见 config_edit）；数据库迁移只执行服务声明的 migrate 命令（D-171，owner 2026-12-01 决定：合并后自动迁移，取代“迁移永远留给 owner”）。命令需要的管理员 DSN 放在 owner 创建的 0600 文件里，由命令自己引用，keeper 只传路径"
   - "迁移必须向后兼容（先扩后缩）：部署失败只回滚程序，不回滚库结构，服务也可能在迁移后、切换前被延后或放弃；破坏性迁移不适合自动执行，仍用 deploy_hold_paths 交给 owner（该服务不声明 migrate）"
   - "部署命中 deploy_hold_paths、停止服务、首次部署由 owner 决定"
   - "D-227：migrate_check 对 owner 的手动部署（命令或点选询问）同样生效，回答不能代替检查；询问的选项按服务声明给出：有 migrate 点“部署”先迁移再核对再切换，只有 migrate_check 点“重新检查”只运行检查，失败都再次询问"
   - "keeper 自己不访问 GitHub：取源码交给 `foreman source fetch`（foreman 进程读 GitHub token 并以 git.AuthEnv 注入，token 不进 argv、输出与 .git/config；只写 keeper 传入的构建目录，不碰 projects/*/repo.git），keeper 不读 secrets（D-332）；构建不在沙箱内（构建的是已合并、已评审的代码）"
+
+config_edit:
+  decision: D-377
+  scope: "只限 <FOREMAN_HOME>/config/services.toml 里 host 服务的白名单标量键与 env.<名>；不含 env 文件、密钥、其他配置文件、argv 与路径"
+  proposal: "foreman config propose <服务> <键> <值> --reason <理由> [--by <名>] -> keeper inbox 的 edit 请求；foreman config proposal <id> 查结果"
+  validate: "键白名单；env 键名与值不得像密钥（有疑问就拒绝）；单行标量替换保留注释；除目标键外文件解码后不变；services.Parse 与 foreman config check --services 通过"
+  approval: "每次改动都经询问通道问 owner（类别 B，apply/reject，推荐 reject）；没有自动批准名单；24 小时无回答作废"
+  apply: "备份 -> 原子写 -> 重新加载 -> RestartKeep（忙则停放，Advance 完成）-> 健康检查；不健康：恢复备份、再重启、通知 owner；不回滚版本"
+  audit: "keeper/config-edits.jsonl（提议人、批准人、每一步）；重启与回滚进 deploy.jsonl；config_revisions 未做（见 D-377）"

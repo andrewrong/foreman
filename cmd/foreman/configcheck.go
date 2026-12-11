@@ -11,16 +11,37 @@ import (
 	"github.com/andrewrong/foreman/internal/config/schema"
 )
 
-const configCheckUsage = "usage: foreman config check [<project-file>...]"
+const configCheckUsage = "usage: foreman config check [--services <file>] [<project-file>...] | foreman config propose|proposal"
 
 // runConfig is `foreman config check` (D-307): loads the live config of
 // FOREMAN_HOME with this binary's own schema, the way the keeper does, and
 // exits 0 when it is accepted, 1 (reason on stderr) when it is not. Read-only;
 // the keeper runs it on a release before rolling back to it.
 func runConfig(args []string, stdout, stderr io.Writer) int {
+	if len(args) >= 1 && args[0] == "propose" {
+		return runConfigPropose(args[1:], stdout, stderr)
+	}
+	if len(args) >= 1 && args[0] == "proposal" {
+		return runConfigProposal(args[1:], stdout, stderr)
+	}
 	if len(args) < 1 || args[0] != "check" {
 		fmt.Fprintln(stderr, configCheckUsage)
 		return 2
+	}
+	args = append([]string(nil), args...)
+	// D-377: --services <file> judges a candidate services file.
+	var servicesText []byte
+	for i := 1; i+1 < len(args); i++ {
+		if args[i] == "--services" {
+			b, err := os.ReadFile(args[i+1])
+			if err != nil {
+				fmt.Fprintln(stderr, "foreman config check:", err)
+				return 1
+			}
+			servicesText = b
+			args = append(args[:i], args[i+2:]...)
+			break
+		}
 	}
 	// D-348: candidate files are judged as projects/<same name>, read-only.
 	var candidates map[string][]byte
@@ -40,7 +61,7 @@ func runConfig(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "foreman config check: FOREMAN_HOME is not set")
 		return 1
 	}
-	_, eff, err := loadKeeperWith(home, candidates)
+	_, eff, err := loadKeeperWithServices(home, candidates, servicesText)
 	if err != nil {
 		fmt.Fprintln(stderr, "foreman config check:", err)
 		return 1

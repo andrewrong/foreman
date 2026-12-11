@@ -12,8 +12,10 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/keeper/configedit"
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/keeper/dockerway"
+	"github.com/andrewrong/foreman/internal/keeper/ownerask"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
@@ -32,11 +34,22 @@ func loadKeeper(home string) (map[string]*services.Service, *schema.Effective, e
 // loadKeeperWith is loadKeeper judging candidate project files (see
 // schema.LoadWith) in place of or next to the ones on disk.
 func loadKeeperWith(home string, candidates map[string][]byte) (map[string]*services.Service, *schema.Effective, error) {
+	return loadKeeperWithServices(home, candidates, nil)
+}
+
+// loadKeeperWithServices also judges servicesText, when given, in place of
+// the services file on disk (D-377).
+func loadKeeperWithServices(home string, candidates map[string][]byte, servicesText []byte) (map[string]*services.Service, *schema.Effective, error) {
 	eff, err := schema.LoadWith(home, candidates)
 	if err != nil {
 		return nil, nil, err
 	}
-	all, err := services.Load(home, filepath.Join(home, "config", "services.toml"))
+	var all map[string]*services.Service
+	if servicesText != nil {
+		all, err = services.Parse(home, string(servicesText))
+	} else {
+		all, err = services.Load(home, filepath.Join(home, "config", "services.toml"))
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -161,7 +174,7 @@ func RunKeeper(ctx context.Context, home string, stdout, stderr io.Writer) int {
 // (D-345) for the declared services.
 func newKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*services.Service, eff *schema.Effective) (*deploy.Keeper, error) {
 	owner := socketOwner{socket: server.SocketPath(home)}
-	out := &deploy.Outbox{Home: home, Out: stdout, Clock: clk, Owner: owner}
+	out := &ownerask.Outbox{Home: home, Out: stdout, Clock: clk, Owner: owner}
 	sup := &supervise.Supervisor{Clock: clk, SecretsDir: eff.Runtime.SecretsDir, Notify: out.Send}
 	dep := &deploy.Deployer{Home: home, Clock: clk, Sup: sup, Notify: out.Send,
 		Docker: &dockerway.Way{Runner: dockerway.ExecRunner{}, Clock: clk, SecretsDir: eff.Runtime.SecretsDir}}
@@ -185,6 +198,7 @@ func newKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*s
 			}
 			return m, err
 		}}
+	k.CheckServices = configedit.CheckServicesBin(home, bin) // D-377
 	if self := all[deploy.SelfName]; self != nil {
 		k.SelfBin = filepath.Join(self.Dir, "current", "bin", "foreman")
 		k.ConfigCheck = deploy.ConfigCheckBin(home) // D-307

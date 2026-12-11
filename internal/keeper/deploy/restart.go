@@ -13,7 +13,18 @@ import (
 // network or the remote does not. A restart that does not settle goes back to
 // the previous good version when there is one. It is always the owner's own
 // command: no cooldown and no hourly cap, like a manual deploy.
-func (d *Deployer) Restart(ctx context.Context, s *services.Service) (out Result) {
+func (d *Deployer) Restart(ctx context.Context, s *services.Service) Result {
+	return d.restart(ctx, s, false)
+}
+
+// RestartKeep is Restart for a changed declaration (D-377): when the service
+// does not settle it is stopped and reported, not switched to the previous
+// release, because the release is not what went wrong.
+func (d *Deployer) RestartKeep(ctx context.Context, s *services.Service) Result {
+	return d.restart(ctx, s, true)
+}
+
+func (d *Deployer) restart(ctx context.Context, s *services.Service, keep bool) (out Result) {
 	if d.refuseDocker(s, "restart") {
 		return Result{Service: s.Name, Result: ResultSkipped, Detail: "由 docker compose 管理"}
 	}
@@ -67,19 +78,19 @@ func (d *Deployer) Restart(ctx context.Context, s *services.Service) (out Result
 		return fail("%v", err)
 	}
 	if job != nil { // draining but not ready: the restart goes on in a later poll (D-292)
-		drained, parked, job.restart = false, true, true
+		drained, parked, job.restart, job.report = false, true, true, keep
 		at := res
 		job.finish = func(ctx context.Context) Result {
 			defer d.resume(ctx, s)
-			return d.restartNow(ctx, s, at, cur)
+			return d.restartNow(ctx, s, at, cur, keep)
 		}
 		return d.park(job)
 	}
-	return d.restartNow(ctx, s, res, cur)
+	return d.restartNow(ctx, s, res, cur, keep)
 }
 
 // restartNow stops s, starts it on cur and settles; res is the outcome so far.
-func (d *Deployer) restartNow(ctx context.Context, s *services.Service, res Result, cur string) Result {
+func (d *Deployer) restartNow(ctx context.Context, s *services.Service, res Result, cur string, keep bool) Result {
 	grace := d.stopGrace(s)
 	if !d.Sup.Stop(s.Name, grace) {
 		res.Detail = unknownProc
@@ -94,6 +105,10 @@ func (d *Deployer) restartNow(ctx context.Context, s *services.Service, res Resu
 	}
 	res.Detail = why
 	d.Sup.Stop(s.Name, grace)
+	if keep {
+		d.notify("服务 %s 重启后健康检查未通过（%s），服务已停止", s.Name, why)
+		return res
+	}
 	prev := readTrim(filepath.Join(s.Dir, "run", "prev_good"))
 	if prev == "" || prev == cur {
 		d.notify("服务 %s 重启后健康检查未通过（%s），没有可回滚的版本，服务已停止", s.Name, why)
