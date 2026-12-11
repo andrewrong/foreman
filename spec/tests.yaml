@@ -636,6 +636,7 @@ tests:
 - {"name":"test:pipeline-default-flow-selects-state-machine","covers":["D-260"]}
 - {"name":"test:planted-cache-link-is-replaced-not-filled","covers":["D-178"]}
 - {"name":"test:pnpm-warm-store-serves-offline-install","covers":["D-159"]}
+- {"name":"test:policy-allows-path-dirs-under-owner-home","covers":["D-380"]}
 - {"name":"test:policy-settings-structure","covers":["D-204"]}
 - {"name":"test:poll-interval-config","covers":["D-362"]}
 - {"name":"test:poll-intervals-are-configurable","covers":["D-362"]}
@@ -668,6 +669,7 @@ tests:
 - {"name":"test:privguard-own-secret-blocks-push","covers":["D-287"]}
 - {"name":"test:privguard-own-secret-exact-match","covers":["D-287"]}
 - {"name":"test:privguard-refusal-explains-rules","covers":["D-160"]}
+- {"name":"test:probe-finds-mise-under-owner-home","covers":["D-380"]}
 - {"name":"test:probe-programs-in-check-env","covers":["D-309","D-379"]}
 - {"name":"test:prod-audit-cli","covers":["D-340"]}
 - {"name":"test:prod-audit-row-per-call","covers":["D-340"]}

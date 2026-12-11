@@ -2431,3 +2431,9 @@ decisions:
     enforced_by: "test:check-path-carries-mise-dir；test:probe-programs-in-check-env"
     status: active
     # end D-379
+  - id: D-380
+    date: 2026-12-12
+    statement: "（任务 402；补充 D-379 与 D-080，只在文本里引用 D-379、D-080、D-309；事因：D-379 之后 pi-agent-lab 的需求草稿仍被 E-ACC.cmd_missing 拒绝，mise 已在 foremand 的 PATH 上，在检查沙箱内 command -v mise 仍失败）根因：mise 在属主目录下（~/.local/bin），属主目录整体 denyRead，而 PATH 条目只被校验、不进 allowRead，所以沙箱里该目录不可读，程序解析不到 mise。D-380：① 策略里 PATH 中落在属主目录或 deny root 之下的目录，自动加入 allowRead（只读，只是该目录本身，不放大到其父目录）；PATH 里其他目录（系统目录）不加，落在 denyRead 或属主密钥目录（~/.ssh 等）之下的不加；覆盖 allowRead 的检查照旧。② daemon 启动时记一行日志：找到的 mise 目录，或“mise not found”（警告）。未覆盖：mise exec 本身读 mise 数据目录与工具目录由 sandbox.read_paths 与工具链（D-085）负责，未在真实环境运行。"
+    enforced_by: "test:policy-allows-path-dirs-under-owner-home；test:probe-finds-mise-under-owner-home"
+    status: active
+    # end D-380

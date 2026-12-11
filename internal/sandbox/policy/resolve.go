@@ -113,6 +113,7 @@ func checkAllowRead(in Inputs) error {
 	allowed := []string{in.SessionRepo, in.RunTmp, in.ShortTmp, in.mirrorObjects}
 	allowed = append(allowed, in.HarnessPaths...)
 	allowed = append(allowed, in.ReadPaths...)
+	allowed = append(allowed, in.pathReads()...)
 	for _, a := range allowed {
 		if a == "" {
 			continue
