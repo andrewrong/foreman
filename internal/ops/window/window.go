@@ -1,9 +1,9 @@
 // Package window is `foreman window` (D-372, D-373): the owner's project windows.
-// A window is one interactive claude session in a herdr tab, named by its id.
+// A window is one interactive claude session in a herdr tab labelled with its id. The
+// session has the same name, except the dev window's (sessionName).
 package window
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -143,38 +143,6 @@ func add(args []string, e Env) error {
 	return nil
 }
 
-type agent struct {
-	Name   string `json:"name"`
-	Status string `json:"status"`
-	State  string `json:"state"`
-}
-
-// agents asks claude which sessions are running. herdr's agent status is stale
-// and is never used for this (D-373).
-func agents(e Env, m machine) ([]agent, error) {
-	claude, err := e.LookPath(m.Claude)
-	if err != nil {
-		return nil, err
-	}
-	out, err := e.Output(claude, "agents", "--json")
-	if err != nil {
-		return nil, fmt.Errorf("claude agents --json: %w", err)
-	}
-	var as []agent
-	if err := json.Unmarshal(out, &as); err != nil {
-		return nil, fmt.Errorf("claude agents --json: %w", err)
-	}
-	return as, nil
-}
-
-func live(e Env, m machine, id string) (bool, error) {
-	as, err := agents(e, m)
-	if err != nil {
-		return false, fmt.Errorf("无法确认 %s 是否已在运行，不打开：%w", id, err)
-	}
-	return slices.ContainsFunc(as, func(a agent) bool { return a.Name == id }), nil
-}
-
 func list(e Env) error {
 	m, err := loadMachine(e)
 	if err != nil {
@@ -189,14 +157,17 @@ func list(e Env) error {
 		fmt.Fprintf(e.Stderr, "foreman window: 状态未知：%v\n", asErr)
 	}
 	for _, w := range ws {
-		status := "未运行"
+		address, status := sessionName(w.ID), "未运行"
 		if asErr != nil {
 			status = "未知"
 		}
-		if i := slices.IndexFunc(as, func(a agent) bool { return a.Name == w.ID }); i >= 0 {
-			status = strings.TrimSpace(as[i].Status + " " + as[i].State)
+		if i := slices.IndexFunc(as, func(a agent) bool { return a.Name == address }); i >= 0 {
+			status = "运行中"
+			if s := strings.TrimSpace(as[i].Status + " " + as[i].State); s != "" {
+				status += "(" + s + ")"
+			}
 		}
-		fmt.Fprintf(e.Stdout, "%-14s %-4s %-8s %s\n", w.ID, w.Kind, status, w.Cwd)
+		fmt.Fprintf(e.Stdout, "%-14s %-4s %-18s %-14s %s\n", w.ID, w.Kind, "to="+address, status, w.Cwd)
 	}
 	return nil
 }

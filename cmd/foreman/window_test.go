@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -128,4 +129,52 @@ esac
 	if j := slices.Index(argv, "--resume"); j < 0 || argv[j+1] != id {
 		t.Fatalf("-c did not resume the recorded session: %q", argv)
 	}
+
+	// D-375: the address `window list` gives for the dev window is the session
+	// name it starts with, fresh or resumed.
+	name := func() string { return argv[slices.Index(argv, "--name")+1] }
+	prompt := argv[slices.Index(argv, "--append-system-prompt")+1]
+	if !strings.Contains(prompt, "window list") {
+		t.Errorf("the requirement window is not told how to find an address:\n%s", prompt)
+	}
+	cli("add", "main", "--cwd", proj)
+	cli("main")
+	line = read(filepath.Join(bin, "herdr.line"))
+	sh(line, "")
+	if argv = started(); name() != "foreman-main" {
+		t.Errorf("dev window session name: %q", name())
+	}
+	write(filepath.Join(home, "windows", "main", "session"), id+"\n")
+	sh(line+" -c", "")
+	if argv = started(); name() != "foreman-main" || !slices.Contains(argv, "--resume") {
+		t.Fatalf("resumed dev window: name %q, argv %q", name(), argv)
+	}
+
+	write(filepath.Join(user, ".claude", "sessions", "1.json"),
+		`{"name":"foreman-main","messagingSocketPath":"`+listeningSocket(t)+`"}`)
+
+	var out, errOut strings.Builder
+	if code := run([]string{"window", "list"}, &out, &errOut); code != 0 {
+		t.Fatalf("window list: exit %d: %s", code, errOut.String())
+	}
+	if got := out.String(); !strings.Contains(got, "to=foreman-main    运行中") || !strings.Contains(got, "to=p0-req          未运行") {
+		t.Errorf("window list:\n%s", got)
+	}
+}
+
+// listeningSocket is a session's message socket, under /tmp to keep its path
+// short enough for a unix socket.
+func listeningSocket(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "fmw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	l, err := net.Listen("unix", filepath.Join(dir, "s.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	return l.Addr().String()
 }
