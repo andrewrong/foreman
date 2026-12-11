@@ -159,6 +159,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	}
 	defer closeLog.Close()
 	cfg.Log = log
+	logMiseDir(log)
 	cfg.LockWait = lockWait
 	var rl *revision.Reloader // created once the database is open; PR keys follow the files (D-161)
 	cfg.PRLive = func(p string) schema.PR {

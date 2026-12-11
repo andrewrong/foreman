@@ -371,12 +371,45 @@ func (p Policy) AllowReadPaths() []string {
 	if p.in.warm.ProgExe != "" {
 		set[p.in.warm.ProgExe] = true
 	}
-	for _, l := range [][]string{p.in.HarnessPaths, p.in.ReadPaths} {
+	for _, l := range [][]string{p.in.HarnessPaths, p.in.ReadPaths, p.in.pathReads()} {
 		for _, d := range l {
 			set[d] = true
 		}
 	}
 	return sortedKeys(set)
+}
+
+// pathReads returns the PATH directories that lie under the owner home or a
+// deny root (D-380). A program on PATH has to be resolvable and runnable, so
+// the directory is readable (read-only); `mise` in ~/.local/bin is the case.
+// PATH entries elsewhere are not under a denied tree and need nothing, and one
+// inside a named secret directory is never allowed.
+func (in Inputs) pathReads() []string {
+	if in.Path == "" {
+		return nil
+	}
+	roots := append([]string{}, in.DenyRoots...)
+	if in.OwnerHome != "" {
+		roots = append(roots, in.OwnerHome)
+	}
+	secrets := append(append([]string{}, in.DenyRead...), in.ownerSecrets...)
+	var out []string
+	for _, d := range strings.Split(in.Path, ":") {
+		if !underAny(roots, d) || underAny(secrets, d) {
+			continue
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+func underAny(roots []string, p string) bool {
+	for _, r := range roots {
+		if r != "" && within(p, r) {
+			return true
+		}
+	}
+	return false
 }
 
 // DenyWritePaths returns the sorted denyWrite list.
