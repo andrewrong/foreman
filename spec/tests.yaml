@@ -305,6 +305,9 @@ tests:
 - {"name":"test:draft-check-no-warning-for-new-behavior","covers":["D-276"]}
 - {"name":"test:draft-check-skips-acceptance-program-probe","covers":["D-309"]}
 - {"name":"test:draft-check-warns-missing-wiring-module","covers":["D-305"]}
+- {"name":"test:draft-check-warns-module-overlap","covers":["D-372"]}
+- {"name":"test:draft-check-warns-overlap-with-accepted-touches","covers":["D-372"]}
+- {"name":"test:draft-check-warns-pending-overlap","covers":["D-372"]}
 - {"name":"test:draft-check-warns-test-files-only-touches","covers":["D-276"]}
 - {"name":"test:draft-check-warns-tests-only","covers":["D-276"]}
 - {"name":"test:draft-check-wiring-module-in-current-no-warning","covers":["D-305"]}
@@ -315,6 +318,13 @@ tests:
 - {"name":"test:draft-rejects-mixed-kind-or-layers","covers":["D-223"]}
 - {"name":"test:draft-rejects-too-many-acceptance-items","covers":["D-223"]}
 - {"name":"test:draft-rejects-unexecutable-acceptance","covers":["D-223"]}
+- {"name":"test:draft-submit-delivers-to-the-inbox","covers":["D-372"]}
+- {"name":"test:draft-submit-never-replaces","covers":["D-372"]}
+- {"name":"test:draft-submit-refuses-a-pending-id","covers":["D-372"]}
+- {"name":"test:draft-submit-refuses-a-used-id","covers":["D-372"]}
+- {"name":"test:draft-submit-refuses-unusable-input","covers":["D-372"]}
+- {"name":"test:draft-submit-reuses-a-rejected-id","covers":["D-372"]}
+- {"name":"test:draft-submit-validates-like-draft-check","covers":["D-372"]}
 - {"name":"test:draft-valid-queues-coder-first","covers":["D-282"]}
 - {"name":"test:draft-validated-by-both-entries","covers":["D-223"]}
 - {"name":"test:drain-grace-restarts-with-drain","covers":["D-255"]}

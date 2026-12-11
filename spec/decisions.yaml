@@ -2382,3 +2382,9 @@ decisions:
     enforced_by: "test:base-ci-poll"
     status: active
     # end D-371
+  - id: D-372
+    date: 2026-12-11
+    statement: "（任务 393；owner 2026-12-11 定项目窗口规则）① 开发窗口只有主会话一个；每个受管项目至多一个需求窗口。② 窗口用 `foreman window <id>` 打开，窗口数据在 $FOREMAN_HOME/windows/<id>/。③ 需求窗口只读，由 OS 沙箱强制（只限本地写入，不覆盖网络；经 daemon socket 的写入须在第 2 期验证并拦住）；跳过权限确认，新项目目录需要一次信任确认。④ 窗口之间用 Claude Code 内建的跨会话消息通信；peer 消息永远不算 owner 批准。⑤ 投递时需求号不互相覆盖；草稿与未完成需求的模块重叠且 after 未指向它时，`draft check` 给警告。⑥ 已合并且干净的子代理 worktree 自动删除，其余列给 owner。分三期实现：1=⑤，2=②③④，3=⑥；目前只实现了 ⑤，其余尚无代码，①是工作约定。第 2 期做沙箱时须重新处理 D-340 ⑧（owner 窗口的沙箱归本机启动脚本）。⑤ 的做法：`foreman draft submit <file>` 做与 draft check 相同的校验，通过后独占地投递为 inbox/<req_id>.json（点文件加硬链接，读方看不到半个文件，永不替换已有文件，不设计数器或锁）；req_id 已在 inbox 待处理或已用时拒绝并非零退出；被拒草稿的 id 照旧可复用。数据库读不了时与 draft check 一样列出跳过项并照常投递，由 daemon 最终判定。独占保证只对 draft submit 成立，手工 mv 仍会覆盖。重叠警告：模块取 spec.current 与 single_step.touches（已接收需求的 touches 读自 inbox/done/），父子目录算重叠，只认直接的 after，不改退出码"
+    enforced_by: "test:draft-submit-delivers-to-the-inbox；test:draft-submit-validates-like-draft-check；test:draft-submit-never-replaces；test:draft-submit-refuses-a-pending-id；test:draft-submit-refuses-a-used-id；test:draft-submit-reuses-a-rejected-id；test:draft-submit-refuses-unusable-input；test:draft-check-warns-module-overlap；test:draft-check-warns-overlap-with-accepted-touches；test:draft-check-warns-pending-overlap"
+    status: active
+    # end D-372

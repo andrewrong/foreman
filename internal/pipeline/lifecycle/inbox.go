@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -36,36 +35,17 @@ func InboxDir(home string) string { return filepath.Join(home, "inbox") }
 // through the state package (C-01).
 func (dr *Drafts) Inbox(ctx context.Context) (bool, error) {
 	dir := InboxDir(dr.d.Home)
-	entries, err := os.ReadDir(dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
+	files, raws, err := readInbox(dir)
 	if err != nil {
 		return false, fmt.Errorf("inbox: %w", err)
 	}
-	names := make([]string, 0, len(entries))
-	for _, e := range entries {
-		names = append(names, e.Name())
-	}
-	sort.Strings(names)
 	handled := false
 	var firstErr error
 	// Read the candidates first: a draft may list a prerequisite that sits
 	// later in the same pass, so they are processed prerequisites first (D-188).
-	raws, afterOf, idOf := map[string][]byte{}, map[string][]string{}, map[string]string{}
-	var files []string
-	for _, name := range names {
-		path := filepath.Join(dir, name)
-		fi, err := os.Lstat(path)
-		if err != nil || !fi.Mode().IsRegular() || fi.Size() > InboxMaxBytes || strings.HasPrefix(name, ".") {
-			continue
-		}
-		raw, err := readLimited(path)
-		if err != nil {
-			continue
-		}
-		files, raws[name] = append(files, name), raw
-		if d, err := validate.DecodeDraft(raw); err == nil {
+	afterOf, idOf := map[string][]string{}, map[string]string{}
+	for _, name := range files {
+		if d, err := validate.DecodeDraft(raws[name]); err == nil {
 			afterOf[name], idOf[name] = model.AfterIDs(d.After), d.ReqID
 		}
 	}
@@ -98,6 +78,34 @@ func (dr *Drafts) Inbox(ctx context.Context) (bool, error) {
 		handled = true
 	}
 	return handled, firstErr
+}
+
+// readInbox returns the drafts waiting in dir, in name order, with their
+// contents: what the inbox processes. A missing directory holds none.
+func readInbox(dir string) ([]string, map[string][]byte, error) {
+	entries, err := os.ReadDir(dir) // sorted by name
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	var files []string
+	raws := map[string][]byte{}
+	for _, e := range entries {
+		name := e.Name()
+		path := filepath.Join(dir, name)
+		fi, err := os.Lstat(path)
+		if err != nil || !fi.Mode().IsRegular() || fi.Size() > InboxMaxBytes || strings.HasPrefix(name, ".") {
+			continue
+		}
+		raw, err := readLimited(path)
+		if err != nil {
+			continue
+		}
+		files, raws[name] = append(files, name), raw
+	}
+	return files, raws, nil
 }
 
 func readLimited(path string) ([]byte, error) {

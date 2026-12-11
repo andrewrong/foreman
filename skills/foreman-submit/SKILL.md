@@ -20,7 +20,7 @@ Foreman builds a requirement end to end from one JSON file, the draft. You write
 | Field | Rule |
 |---|---|
 | `schema_version` | `1` |
-| `req_id` | `R-<project>-<n>`, `<project>` is a project foreman manages, `<n>` unused. Take the next number after the highest in `foreman status`, `inbox/done/` and `inbox/rejected/`. A rejected draft never stored its id, so reuse that id when resubmitting. |
+| `req_id` | `R-<project>-<n>`, `<project>` is a project foreman manages, `<n>` unused. Take the next number after the highest in `foreman status`, `inbox/done/` and `inbox/rejected/`. A rejected draft never stored its id, so reuse that id when resubmitting. `draft submit` refuses an id that is pending or used; then take the next number. |
 | `ready` | `true` |
 | `open_questions` | `[]`. Ask the owner first; submit only when nothing is open. |
 | `size` | `s`, `m` or `l`. `s` = one small change; the rest are built as one session. |
@@ -29,7 +29,7 @@ Foreman builds a requirement end to end from one JSON file, the draft. You write
 | `layers` | 1 or 2 distinct names of layers touched (data model, compute, API, page). 3 or more: split by layer. |
 | `est_lines` | Positive integer, estimated non-test lines. Over 800 is rejected; 400 to 800 is accepted and recorded as large. |
 | `priority` | Optional `P0`..`P3`, default `P2`. |
-| `after` | Optional list `[{"req": "R-<project>-<n>"}]`, at most 8, same project, each already submitted (not draft, not dropped), no cycles. The requirement starts after they merge. |
+| `after` | Optional list `[{"req": "R-<project>-<n>"}]`, at most 8, same project, each already submitted (not draft, not dropped), no cycles. The requirement starts after they merge. When several requirements touch the same module, order them with `after`. |
 | `spec.title` | Non-empty, at most 80 characters. |
 | `spec.goal` | Non-empty, at most 500 characters. |
 | `spec.current` | List of `{"module": "<path>"}` for the modules the change touches. May be empty for a new module. |
@@ -92,27 +92,29 @@ Tick every line against the file you wrote.
 - [ ] if the change adds a new input (a Config field, a reader) to a page or compute package: `current` includes the production wiring module, `change` names the wiring file, and one outcome item tests the wiring
 - [ ] file is valid JSON, no comments, no extra fields, under 256 KiB
 
-Then run `foreman draft check <file>` on the dot-named file before the `mv` below. It runs the inbox's own validation read-only and prints every problem with its error code and a hint. Exit 0 means the inbox will accept the file's contents; 1 means fix the listed problems and run it again. It names any check it skipped (for example req_id reuse when `FOREMAN_HOME` or its database is not reachable). It also prints `warning:` lines that never change the exit code: for example a requirement that only adds tests for behavior that already shipped cannot go red first, so the coder cannot show red first; rewrite it around new behavior or do not submit it. Another: when the project configures wiring and input module prefixes, a `current` that lists an input (page or compute) module but no production wiring module warns that the new input changes nothing in production until wired; add the wiring module to `current`, name the wiring file in `change`, and add an outcome item that tests the wiring. Lengths count characters, not bytes. The checklist still covers what no validator can see (for example that every selector names a test the requirement creates).
+Then run `foreman draft check <file>` before delivering. It runs the inbox's own validation read-only and prints every problem with its error code and a hint. Exit 0 means the inbox will accept the file's contents; 1 means fix the listed problems and run it again. It names any check it skipped (for example req_id reuse when `FOREMAN_HOME` or its database is not reachable). It also prints `warning:` lines that never change the exit code: for example a requirement that only adds tests for behavior that already shipped cannot go red first, so the coder cannot show red first; rewrite it around new behavior or do not submit it. Another: when the project configures wiring and input module prefixes, a `current` that lists an input (page or compute) module but no production wiring module warns that the new input changes nothing in production until wired; add the wiring module to `current`, name the wiring file in `change`, and add an outcome item that tests the wiring. A third: the draft's modules overlap those of an unfinished requirement of the project (submitted and not merged, or still pending in the inbox) that `after` does not name; add it to `after` so the two are built in order (a pending one only once it is accepted). Lengths count characters, not bytes. The checklist still covers what no validator can see (for example that every selector names a test the requirement creates).
 
 ## Deliver
 
-Write the file under a dot-name first, then rename it. The inbox ignores dot-files, so foreman never reads a half-written draft.
+Write the draft to a file outside the inbox, then hand it to `foreman draft submit`.
 
 ```sh
-cat > "$FOREMAN_HOME/inbox/.R-myproj-12.json" <<'JSON'
+cat > "$TMPDIR/R-myproj-12.json" <<'JSON'
 { ...the draft... }
 JSON
-mv "$FOREMAN_HOME/inbox/.R-myproj-12.json" "$FOREMAN_HOME/inbox/R-myproj-12.json"
+foreman draft submit "$TMPDIR/R-myproj-12.json"
 ```
 
-Deliver one requirement per file. Do not use symlinks. Foreman reads the inbox every scheduler tick.
+It runs the same validation as `draft check`, then delivers the file as `$FOREMAN_HOME/inbox/<req_id>.json` in one step: foreman never reads a half-written draft and no pending file is ever replaced. A non-zero exit means nothing was delivered: fix the printed problems, or take another number if the `req_id` is already pending or used. Do not write, copy or `mv` files into the inbox yourself: that can overwrite another window's requirement.
+
+Deliver one requirement per file. Foreman reads the inbox every scheduler tick.
 
 ## Follow up
 
-After `mv`, check the outcome until the file leaves the inbox.
+After `draft submit`, check the outcome until the file leaves the inbox.
 
 1. `ls "$FOREMAN_HOME/inbox/done/"` lists your file: accepted. Go to step 3.
-2. `ls "$FOREMAN_HOME/inbox/rejected/"` lists your file: rejected. Read `inbox/rejected/<file>.err.txt`, which lists every reason. Fix the draft, rename-deliver it again (same `req_id`), and repeat until it lands in `done/`. Never leave a rejected draft. The owner is not messaged about rejections (Telegram carries only owner decisions); the reasons are in the `.err.txt` and in `foreman status`.
+2. `ls "$FOREMAN_HOME/inbox/rejected/"` lists your file: rejected. Read `inbox/rejected/<file>.err.txt`, which lists every reason. Fix the draft, `draft submit` it again (same `req_id`), and repeat until it lands in `done/`. Never leave a rejected draft. The owner is not messaged about rejections (Telegram carries only owner decisions); the reasons are in the `.err.txt` and in `foreman status`.
 3. `foreman status` shows each requirement, its state, waiting reasons and recent rejections. Check it when you resume a session and when the owner asks.
 
 If neither directory holds the file after a few minutes, run `foreman status`: the daemon may be down. Tell the owner.
