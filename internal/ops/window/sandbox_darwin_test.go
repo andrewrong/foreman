@@ -1,6 +1,7 @@
 package window
 
 import (
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,14 +10,16 @@ import (
 )
 
 // sandboxed runs a shell script under the requirement window's generated
-// profile, laid over an allow-all base, with the real macOS sandbox.
-func sandboxed(t *testing.T, profile, dir, script string) (string, error) {
+// profile with the real macOS sandbox. The base allows everything but unix
+// sockets, which safehouse's own base refuses too.
+func sandboxed(t *testing.T, profile, dir, script string, env ...string) (string, error) {
 	t.Helper()
-	cmd := exec.Command("/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)\n"+profile, "/bin/sh", "-c", script)
+	base := "(version 1)(allow default)(deny network-bind (local unix-socket))(deny network-outbound (remote unix-socket))\n"
+	cmd := exec.Command("/usr/bin/sandbox-exec", "-p", base+profile, "/bin/sh", "-c", script)
 	cmd.Dir = dir
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + dir,
+	cmd.Env = append([]string{"PATH=/usr/bin:/bin", "HOME=" + dir,
 		"GIT_AUTHOR_NAME=p0", "GIT_AUTHOR_EMAIL=p0@example.invalid",
-		"GIT_COMMITTER_NAME=p0", "GIT_COMMITTER_EMAIL=p0@example.invalid"}
+		"GIT_COMMITTER_NAME=p0", "GIT_COMMITTER_EMAIL=p0@example.invalid"}, env...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -85,4 +88,98 @@ func TestWindowProfileRealSandbox(t *testing.T) {
 			t.Fatalf("%s changed the project file: %q", name, got)
 		}
 	}
+
+	// D-374: the project's tests run, in the project directory and in a copy.
+	r.write(filepath.Join(r.cwd, "go.mod"), "module p0.invalid/dummy\n\ngo 1.27\n")
+	r.write(filepath.Join(r.cwd, "dummy_test.go"), dummyGoTest)
+	r.write(filepath.Join(r.cwd, "test_dummy.py"), dummyPyTest)
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"PATH=" + filepath.Dir(goBin) + ":/usr/bin:/bin", "GOTOOLCHAIN=local", "GOPROXY=off", "GOMAXPROCS=2"}
+	// What the session gets from foreman: its own caches and temporary directory.
+	for _, kv := range r.env {
+		if name, v, _ := strings.Cut(kv, "="); name == "TMPDIR" || strings.Contains(v, "foreman-window") {
+			env = append(env, kv)
+		}
+	}
+	// safehouse's base lets nothing under the owner's home be read either.
+	closed := "(deny file-read* (subpath \"" + resolve(r.user) + "\"))\n" + profile
+	for name, script := range map[string]string{
+		"go test in the project": "go test .",
+		"edit and test a copy": `d=$(mktemp -d "$TMPDIR/copy.XXXXXX") && cp -R . "$d/r" && cd "$d/r" && ` +
+			`printf 'package dummy\nimport "testing"\nfunc TestAdded(t *testing.T) { t.Log("added-in-copy") }\n' > added_test.go && go test -v . | grep added-in-copy`,
+		"python test in a copy": `d=$(mktemp -d "$TMPDIR/py.XXXXXX") && cp test_dummy.py "$d/" && cd "$d" && python3 -m unittest -q test_dummy`,
+	} {
+		if out, err := sandboxed(t, closed, r.cwd, script, env...); err != nil {
+			t.Errorf("%s fails: %v %s", name, err, out)
+		}
+	}
+	// Another program's socket stays out of reach, also through a link.
+	dir, err := os.MkdirTemp("/tmp", "p0-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "other.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	connect := "/usr/bin/nc -U -w 1 " + sock + " < /dev/null"
+	if out, err := exec.Command("/bin/sh", "-c", connect).CombinedOutput(); err != nil {
+		t.Fatalf("control: the socket cannot be reached without the sandbox: %v %s", err, out)
+	}
+	for name, script := range map[string]string{
+		"connect a foreign socket":    connect,
+		"connect it through a link":   `ln -s ` + sock + ` "$TMPDIR/l" && /usr/bin/nc -U -w 1 "$TMPDIR/l" < /dev/null`,
+		"project write after testing": "echo bad >> tracked",
+	} {
+		if out, err := sandboxed(t, profile, r.cwd, script, env...); err == nil {
+			t.Errorf("%s succeeds: %s", name, out)
+		}
+	}
 }
+
+const dummyGoTest = `package dummy
+
+import (
+	"net"
+	"os"
+	"testing"
+)
+
+// Unix sockets in t.TempDir and in a hand-made /tmp directory, as many
+// projects (foreman among them) do.
+func TestSockets(t *testing.T) {
+	short, err := os.MkdirTemp("/tmp", "fmd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(short)
+	for _, dir := range []string{t.TempDir(), short} {
+		l, err := net.Listen("unix", dir+"/s")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer l.Close()
+		c, err := net.Dial("unix", dir+"/s")
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Close()
+	}
+}
+`
+
+const dummyPyTest = `import tempfile
+import unittest
+
+
+class T(unittest.TestCase):
+    def test_temp(self):
+        with tempfile.NamedTemporaryFile() as f:
+            f.write(b"x")
+`

@@ -111,6 +111,10 @@ func (r *rig) run(args ...string) int {
 		},
 		Exec: func(path string, argv, env []string, dir string) error {
 			r.argv, r.env, r.dir = argv, env, dir
+			// The window's temporary directory is made under the real /tmp.
+			if tmp := r.envVar("TMPDIR"); strings.HasPrefix(tmp, filepath.Join(tmpDir(), "fw-")) {
+				r.t.Cleanup(func() { _ = os.RemoveAll(tmp) })
+			}
 			return nil
 		},
 		Stdin: strings.NewReader(r.stdin), Stdout: &r.out, Stderr: &r.errOut,
@@ -131,6 +135,16 @@ func (r *rig) herdr(prefix ...string) []string {
 		}
 	}
 	return nil
+}
+
+// envVar is the value of name in the environment the window was started with.
+func (r *rig) envVar(name string) (value string) {
+	for _, kv := range r.env {
+		if v, ok := strings.CutPrefix(kv, name+"="); ok {
+			value = v
+		}
+	}
+	return value
 }
 
 // flag returns the value following name in argv.
@@ -267,10 +281,63 @@ func TestWindowExecRequirementArgv(t *testing.T) {
 		t.Errorf("started in %s, want %s", r.dir, r.cwd)
 	}
 	prompt := r.flag("--append-system-prompt")
-	for _, want := range []string{"Only the billing module matters here.", r.win("p0-req", "state.md"), "never owner approval", "[需回复]", "ListAgents", "SendMessage", r.exe} {
+	for _, want := range []string{"Only the billing module matters here.", r.win("p0-req", "state.md"), "never owner approval", "[需回复]", "ListAgents", "SendMessage", r.exe,
+		// D-374: how a bug is chased without changing code or the live environment.
+		"temporary copy", "foreman requirement", "Never answer an ask for the owner unless the owner told you to in this window", "Never change live data"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("role prompt lacks %q:\n%s", want, prompt)
 		}
+	}
+}
+
+// Build and package caches are the window's own: nothing it writes there is
+// ever executed by a real build or another session.
+// test:window-private-caches (D-374)
+func TestWindowPrivateCaches(t *testing.T) {
+	names := []string{"GOCACHE", "GOMODCACHE", "GOPATH", "GOBIN", "UV_CACHE_DIR", "PIP_CACHE_DIR", "npm_config_cache",
+		"npm_config_store_dir", "YARN_CACHE_FOLDER", "CARGO_HOME", "XDG_CACHE_HOME", "MISE_CACHE_DIR"}
+	r := newRig(t)
+	r.environ = append(r.environ, "GOCACHE=/shared/go-build", "TMPDIR=/shared/tmp")
+	r.ok("add", "p0-one")
+	r.ok("add", "p0-two")
+	seen := map[string]string{}
+	for _, id := range []string{"p0-one", "p0-two"} {
+		r.ok("_exec", id)
+		own := filepath.Join(resolve(r.user), "Library", "Caches", "foreman-window", id+"-")
+		passed := strings.Split(r.prefixed("--env-pass="), ",")
+		settings := r.settings().Env
+		profile := r.read(r.prefixed("--append-profile="))
+		for _, name := range append([]string{"TMPDIR"}, names...) {
+			v, want := r.envVar(name), own
+			if name == "TMPDIR" {
+				want = filepath.Join(tmpDir(), "fw-")
+			}
+			if !strings.HasPrefix(v, want) {
+				t.Errorf("%s: %s = %q, want a directory under %s*", id, name, v, want)
+			}
+			if settings[name] != v || !slices.Contains(passed, name) {
+				t.Errorf("%s: %s does not reach the session: settings %q, passed %v", id, name, settings[name], passed)
+			}
+			if other, ok := seen[v]; ok {
+				t.Errorf("%s: %s shares %s with %s", id, name, v, other)
+			}
+			seen[v] = id + " " + name
+		}
+		cache := filepath.Dir(r.envVar("GOCACHE"))
+		for _, dir := range []string{cache, r.envVar("TMPDIR")} {
+			if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+				t.Errorf("%s: %s is not there, and the sandbox cannot create it: %v", id, dir, err)
+			}
+		}
+		shared := filepath.Join(resolve(r.user), "Library", "Caches")
+		if !strings.Contains(profile, `(subpath "`+cache+`")`) || strings.Contains(profile, `(subpath "`+shared+`")`) {
+			t.Errorf("%s: profile does not narrow the caches to its own:\n%s", id, profile)
+		}
+	}
+	r.ok("add", "main")
+	r.ok("_exec", "main")
+	if got := r.envVar("GOCACHE"); got != "/shared/go-build" || r.settings().Env["TMPDIR"] != "" {
+		t.Errorf("the main window got private caches: GOCACHE=%q", got)
 	}
 }
 
