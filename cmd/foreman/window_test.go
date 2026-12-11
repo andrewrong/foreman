@@ -98,8 +98,19 @@ esac
 	if got := strings.TrimSpace(read(filepath.Join(bin, "safehouse.pwd"))); got != proj {
 		t.Errorf("started in %s", got)
 	}
-	if !strings.Contains(read(filepath.Join(bin, "safehouse.env")), "FOREMAN_ROLE=p0-req\n") {
+	env := read(filepath.Join(bin, "safehouse.env"))
+	if !strings.Contains(env, "FOREMAN_ROLE=p0-req\n") {
 		t.Error("FOREMAN_ROLE is not in the environment")
+	}
+	// D-374: the requirement window builds in caches of its own.
+	if !strings.Contains(env, "GOCACHE="+filepath.Join(user, "Library", "Caches", "foreman-window", "p0-req-")) {
+		t.Error("GOCACHE is not the window's own")
+	}
+	for _, kv := range strings.Split(env, "\n") {
+		// Its temporary directory is made under the real /tmp.
+		if dir, ok := strings.CutPrefix(kv, "TMPDIR="); ok && strings.Contains(dir, "/fw-") {
+			t.Cleanup(func() { _ = os.RemoveAll(dir) })
+		}
 	}
 	var settings struct {
 		Hooks map[string][]struct {

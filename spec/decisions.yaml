@@ -2394,3 +2394,10 @@ decisions:
     enforced_by: "test:window-opens-from-cli；test:window-add-creates-data；test:window-exec-requirement-argv；test:window-exec-main-argv；test:window-exec-refuses-broken-config；test:window-refuses-hold；test:window-resume-by-recorded-id；test:window-open-creates-tab；test:window-open-switches-to-live；test:window-refuses-duplicate；test:window-list-status-from-claude-agents；test:window-profile-real-sandbox"
     status: active
     # end D-373
+  - id: D-374
+    date: 2026-12-11
+    statement: "（任务 395；owner 2026-12-11 放宽需求窗口）规则改为：需求窗口只需做到改不了项目代码、动不了线上环境，其余不限制（日常主要是追线上 bug）。修订 D-372 ③ 与 D-373 ④⑤：① 经 daemon socket 的写入不再需要拦，不新增受限 socket，不屏蔽 daemon 路由，不拦代答（角色文本要求：owner 没在本窗口亲口说，不得代答）。keeper 控制仍不可达（代码里没有单独的 keeper socket，重启与部署指令走 FOREMAN_HOME 下的文件，该目录照旧拒写）。线上数据写入不另加拦截，因为目前没有任何已配置的生产库是可写的；将来配了可写库须重议。② 需求窗口可以跑项目的测试和代码复现问题，改代码只在临时副本里。每个需求窗口有自己的缓存目录（用户 Library/Caches/foreman-window/<id>-<哈希>）和短临时目录（系统 tmp 下的 fw-<哈希>），由 window _exec 预建并以环境变量交给会话（GOCACHE、GOMODCACHE、GOPATH、GOBIN、UV_CACHE_DIR、PIP_CACHE_DIR、npm_config_cache、npm_config_store_dir、YARN_CACHE_FOLDER、CARGO_HOME、XDG_CACHE_HOME、MISE_CACHE_DIR、TMPDIR）。共享缓存与其他窗口的缓存不可写：会被以后的构建或别的会话执行，等于改代码；Library/Caches 的整体放行改为只放 claude-cli-nodejs 与本窗口缓存。③ unix socket 另放行本窗口临时目录，以及 /tmp 下名为小写字母加至少 6 位数字的手建临时目录（测试常用）；其他 socket（ssh agent、tmux、编辑器、herdr、FOREMAN_HOME 下除 foreman.sock 外）照旧拒绝。④ 角色文本写明：在临时副本复现，修复走 foreman 需求，没有 owner 在本窗口的话不代答，不改线上数据、不重启不部署"
+    enforced_by: "test:window-private-caches；test:window-profile-real-sandbox；test:window-exec-requirement-argv"
+    status: active
+    amends: [D-372, D-373]
+    # end D-374

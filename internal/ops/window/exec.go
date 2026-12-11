@@ -215,15 +215,20 @@ func execWindow(id string, cont bool, e Env) error {
 		caller = "owner-main"
 	}
 	vars := map[string]string{"FOREMAN_ROLE": id, "FOREMAN_CALLER": caller, "FOREMAN_HOME": e.Home}
-	settings, err := settingsJSON(e, m, w, vars)
-	if err != nil {
-		return err
-	}
 	prompt, err := rolePrompt(e, m, w)
 	if err != nil {
 		return err
 	}
 	profile, err := writeProfile(e, m, w)
+	if err != nil {
+		return err
+	}
+	if w.Kind == kindReq {
+		if err := usePrivateDirs(e, id, vars); err != nil {
+			return err
+		}
+	}
+	settings, err := settingsJSON(e, m, w, vars)
 	if err != nil {
 		return err
 	}

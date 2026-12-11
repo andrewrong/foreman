@@ -67,6 +67,21 @@ func (s *sbpl) sockets() {
 	s.rule("allow network-outbound", "(remote unix-socket "+dir+")")
 }
 
+// testSockets lets a project's tests talk over unix sockets of their own: in
+// the window's temporary directory, and in directories hand-made in /tmp with
+// the random number os.MkdirTemp appends. Sockets of other programs there
+// (ssh agent, tmux, editors) stay closed.
+func (s *sbpl) testSockets(tmp string) {
+	// Six digits or more, spelled out: the profile's regex has no counts.
+	digits := strings.Repeat("[0-9]", 6) + "+"
+	made := strings.Replace(s.regex(tmpDir()+"/", `[a-z]+`+digits+`(/|$)`), "(regex ", "(path-regex ", 1)
+	for _, where := range []string{s.subpath(tmp), made} {
+		s.rule("allow network-bind", "(local unix-socket "+where+")")
+		s.rule("allow network-inbound", "(local unix-socket "+where+")")
+		s.rule("allow network-outbound", "(remote unix-socket "+where+")")
+	}
+}
+
 // devProfile only adds what the window needs on top of the owner's safehouse:
 // the message sockets, and the file its SessionStart hook records into.
 func devProfile(s *sbpl, e Env, m machine, id string) {
@@ -75,21 +90,32 @@ func devProfile(s *sbpl, e Env, m machine, id string) {
 	s.rule("allow file-read* file-write*", s.literal(filepath.Join(windowDir(e.Home, id), sessionFile)))
 }
 
-// reqProfile makes a requirement window read-only (D-372). The profile language
-// applies the last matching rule, so each allow after a deny is an exception.
+// reqProfile keeps a requirement window from changing project code and the live
+// environment (D-372, D-374). The profile language applies the last matching
+// rule, so each allow after a deny is an exception.
 func reqProfile(s *sbpl, e Env, m machine, w Window, secrets []string) {
 	user := resolve(e.UserHome)
 	claudeDir := filepath.Join(user, ".claude")
 	dir := windowDir(e.Home, w.ID)
 
 	s.rule("deny file-write*", `(subpath "/")`)
-	// Temporary files, claude's own state, and the usual devices.
+	// Temporary files, claude's own state, the window's own caches, and the
+	// usual devices.
+	cache, tmp := privateDirs(e, w.ID)
 	s.rule("allow file-write*",
 		s.subpath(tmpDir()), `(subpath "/private/var/folders")`,
 		`(literal "/dev/null")`, `(literal "/dev/zero")`, `(regex #"^/dev/(tty|fd/|ptmx)")`,
 		s.subpath(claudeDir), s.regex(claudeDir+".json", ""),
-		s.subpath(filepath.Join(user, "Library", "Caches")),
+		s.subpath(filepath.Join(user, "Library", "Caches", "claude-cli-nodejs")), s.subpath(cache),
 		s.subpath(filepath.Join(user, ".local", "state", "claude")))
+	// The caches are under the owner's home, where safehouse allows no reading;
+	// tools also stat every directory above them.
+	s.rule("allow file-read*", s.subpath(cache))
+	var above []string
+	for d := filepath.Dir(cache); d != filepath.Dir(d); d = filepath.Dir(d) {
+		above = append(above, s.literal(d))
+	}
+	s.rule("allow file-read-metadata", above...)
 	// What in ~/.claude changes how other sessions of the owner behave.
 	instructions := []string{s.regex(claudeDir+"/settings", `[^/]*\.json`), s.literal(filepath.Join(claudeDir, "CLAUDE.md"))}
 	for _, name := range []string{"hooks", "plugins", "agents", "skills", "commands"} {
@@ -111,8 +137,10 @@ func reqProfile(s *sbpl, e Env, m machine, w Window, secrets []string) {
 	}
 	s.rule("deny file-read* file-write*", creds...)
 
-	// Unix sockets: the daemon and other sessions. Nothing else, and in
+	// Unix sockets: tests, the daemon and other sessions. Nothing else, and in
 	// particular not herdr, which would let the window drive other windows.
+	s.testSockets(tmp)
+	s.rule("deny network-outbound", "(remote unix-socket "+s.subpath(e.Home)+")")
 	s.sockets()
 	s.rule("allow network-outbound", "(remote unix-socket (path-literal "+s.lit(e.Socket(e.Home))+"))")
 	herdr := []string{"(remote unix-socket " + s.subpath(filepath.Join(user, ".config", "herdr")) + ")"}

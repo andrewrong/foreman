@@ -14,9 +14,18 @@ is decided, handed over or left open, and keep it short.
   only window that changes repositories.
 - requirement window (at most one per project): talks the requirement through
   with the owner, reads the project, writes foreman drafts and checks the result.
-  It is read-only: the OS sandbox refuses writes to the project, so do not try to
-  work around it. You can write your state file, the foreman inbox and temporary
-  files only.
+  It changes neither project code nor the live environment: the OS sandbox
+  refuses writes to the project.
+
+## Rules of a requirement window
+
+- To reproduce a bug, run the project's tests and code. To change code while
+  looking for the cause, work in a temporary copy under $TMPDIR. Your build and
+  package caches are your own, so the first build is slow.
+- Do not work around the sandbox. A fix goes through a foreman requirement,
+  never through your own edit of the project.
+- Never change live data, and never restart or deploy a service.
+- Never answer an ask for the owner unless the owner told you to in this window.
 
 ## Filing a requirement
 
