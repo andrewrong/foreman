@@ -246,6 +246,9 @@ func TestWindowExecRequirementArgv(t *testing.T) {
 	if !slices.Contains(r.argv, "--disable-slash-commands") {
 		t.Error("lean profile keeps skills")
 	}
+	if !noModelPins(r) {
+		t.Errorf("a requirement window pins model, effort or subagent model (D-376): %q", r.argv)
+	}
 	ro := strings.Split(r.prefixed("--add-dirs-ro="), ":")
 	for _, want := range []string{r.home, r.user, filepath.Dir(r.exe)} {
 		if !slices.Contains(ro, want) {
@@ -350,6 +353,9 @@ func TestWindowExecMainArgv(t *testing.T) {
 	r.ok("add", "main")
 	r.write(r.win("main", "session"), session+"\n")
 	r.ok("_exec", "main", "-c")
+	if r.flag("--model") != "opus" || r.flag("--effort") != "medium" {
+		t.Errorf("the main window must start on opus with medium effort, also on resume (D-376): %q", r.argv)
+	}
 	if r.argv[0] != "/opt/bin/claude" || r.flag("--name") != "foreman-main" || slices.Contains(r.argv, "--disable-slash-commands") {
 		t.Fatalf("argv: %q", r.argv)
 	}
@@ -363,14 +369,14 @@ func TestWindowExecMainArgv(t *testing.T) {
 			t.Errorf("sandbox flag %s in %q", a, r.argv)
 		}
 	}
-	if _, err := os.Stat(r.win("main", "sandbox.sb")); err == nil {
+	if _, err := os.Stat(r.win("main", profileFile)); err == nil {
 		t.Error("a sandbox profile was written for the main window")
 	}
 	if r.flag("--resume") != session || !slices.Contains(r.argv, "--dangerously-skip-permissions") ||
 		!strings.Contains(r.flag("--append-system-prompt"), "development") {
 		t.Errorf("claude flags: %q", r.argv)
 	}
-	if s := r.settings(); s.Env["FOREMAN_CALLER"] != "owner-main" || s.Plugins != nil {
+	if s := r.settings(); s.Env["FOREMAN_CALLER"] != "owner-main" || s.Env["CLAUDE_CODE_SUBAGENT_MODEL"] != "sonnet" || s.Plugins != nil {
 		t.Errorf("settings: %+v", s)
 	}
 	for _, want := range []string{"HERDR_ENV=1", "FOREMAN_ROLE=main", "FOREMAN_CALLER=owner-main", "FOREMAN_HOME=" + r.home} {
@@ -581,4 +587,11 @@ func TestWindowAddressFromId(t *testing.T) {
 	if r.flag("--name") != "p0x-main" {
 		t.Errorf("argv: %q", r.argv)
 	}
+}
+
+// noModelPins reports that the window pins neither a model, an effort nor a
+// subagent model (D-376 leaves requirement windows on claude's defaults).
+func noModelPins(r *rig) bool {
+	return !slices.Contains(r.argv, "--model") && !slices.Contains(r.argv, "--effort") &&
+		r.settings().Env["CLAUDE_CODE_SUBAGENT_MODEL"] == ""
 }

@@ -215,6 +215,10 @@ func execWindow(id string, cont bool, e Env) error {
 	if err != nil {
 		return err
 	}
+	if w.Kind == kindDev {
+		// D-376: subagents without a model of their own must not inherit Opus.
+		vars["CLAUDE_CODE_SUBAGENT_MODEL"] = "sonnet"
+	}
 	if w.Kind == kindReq {
 		if err := usePrivateDirs(e, id, vars); err != nil {
 			return err
@@ -229,6 +233,11 @@ func execWindow(id string, cont bool, e Env) error {
 		"--append-system-prompt", prompt}
 	if w.Profile == "lean" {
 		argv = append(argv, "--disable-slash-commands")
+	}
+	// D-376: the development window always starts on Opus with medium effort,
+	// fresh or resumed. Requirement windows keep claude's own defaults.
+	if w.Kind == kindDev {
+		argv = append(argv, "--model", "opus", "--effort", "medium")
 	}
 	if session != "" {
 		argv = append(argv, "--resume", session)
