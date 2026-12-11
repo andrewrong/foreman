@@ -281,7 +281,7 @@ func TestWindowExecRequirementArgv(t *testing.T) {
 		t.Errorf("started in %s, want %s", r.dir, r.cwd)
 	}
 	prompt := r.flag("--append-system-prompt")
-	for _, want := range []string{"Only the billing module matters here.", r.win("p0-req", "state.md"), "never owner approval", "[需回复]", "ListAgents", "SendMessage", r.exe,
+	for _, want := range []string{"Only the billing module matters here.", r.win("p0-req", "state.md"), "never owner approval", "[需回复]", "SendMessage", r.exe,
 		// D-374: how a bug is chased without changing code or the live environment.
 		"temporary copy", "foreman requirement", "Never answer an ask for the owner unless the owner told you to in this window", "Never change live data"} {
 		if !strings.Contains(prompt, want) {
@@ -346,7 +346,7 @@ func TestWindowExecMainArgv(t *testing.T) {
 	r := newRig(t)
 	r.ok("add", "main")
 	r.ok("_exec", "main")
-	if r.argv[0] != "/opt/bin/safehouse" || r.flag("--name") != "main" || slices.Contains(r.argv, "--disable-slash-commands") {
+	if r.argv[0] != "/opt/bin/safehouse" || r.flag("--name") != "foreman-main" || slices.Contains(r.argv, "--disable-slash-commands") {
 		t.Fatalf("argv: %q", r.argv)
 	}
 	profile := r.read(r.prefixed("--append-profile="))
@@ -495,20 +495,76 @@ func TestWindowRefusesDuplicate(t *testing.T) {
 	}
 }
 
-// test:window-list-status-from-claude-agents (D-372, D-373)
+// The window is "main", its claude session "foreman-main": SendMessage keeps
+// "main" for the caller's own conversation.
+// test:window-main-session-name (D-375)
+func TestWindowMainSessionName(t *testing.T) {
+	r := newRig(t)
+	r.ok("add", "main")
+	r.agents = `[{"name":"foreman-main","status":"idle"}]`
+	r.ok("main")
+	if r.herdr("tab", "focus", "w1:t1") == nil || r.herdr("pane", "run") != nil {
+		t.Fatalf("the running main window was not switched to: %q", r.herdrCalls)
+	}
+	if r.run("_exec", "main") == 0 || r.argv != nil {
+		t.Fatalf("a second main window started: %q", r.argv)
+	}
+	// A requirement window must not be able to take the name.
+	if r.run("add", "foreman-main") == 0 {
+		t.Fatal("added a window named like the main session")
+	}
+}
+
+// test:window-list-status-from-claude-agents (D-372, D-373, D-375)
 func TestWindowListStatusFromClaudeAgents(t *testing.T) {
 	r := newRig(t)
 	r.ok("add", "main")
 	r.ok("add", "p0-req")
 	r.write(filepath.Join(r.home, "windows", "config.toml"), "claude = \"claude\"\n")
-	r.agents = `[{"name":"main","status":"busy"},{"name":"other","status":"idle"}]`
-	r.ok("list")
-	lines := strings.Split(strings.TrimSpace(r.out.String()), "\n")
-	if len(lines) != 2 || !strings.HasPrefix(lines[0], "main") || !strings.Contains(lines[0], "busy") ||
-		!strings.HasPrefix(lines[1], "p0-req") || !strings.Contains(lines[1], "未运行") {
-		t.Fatalf("list:\n%s", r.out.String())
+	list := func(agents string) []string {
+		t.Helper()
+		r.agents = agents
+		r.ok("list")
+		lines := strings.Split(strings.TrimSpace(r.out.String()), "\n")
+		if len(lines) != 2 {
+			t.Fatalf("list:\n%s", r.out.String())
+		}
+		return lines
 	}
+	row := func(line string, want ...string) {
+		t.Helper()
+		if got := strings.Fields(line); len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
+			t.Errorf("list row %q, want it to start with %q", line, want)
+		}
+	}
+	lines := list(`[{"name":"foreman-main","status":"busy"},{"name":"other","status":"idle"}]`)
+	row(lines[0], "main", "dev", "to=foreman-main", "运行中(busy)")
+	row(lines[1], "p0-req", "req", "to=p0-req", "未运行")
+	// The next call reads the sessions again: nothing is cached.
+	lines = list(`[{"name":"p0-req"}]`)
+	row(lines[0], "main", "dev", "to=foreman-main", "未运行")
+	row(lines[1], "p0-req", "req", "to=p0-req", "运行中")
 	if r.herdrCalls != nil {
 		t.Errorf("list asked herdr: %q", r.herdrCalls)
+	}
+	// Unknown is not "not running"; the addresses are still shown.
+	r.agentsErr = errors.New("boom")
+	row(list("")[1], "p0-req", "req", "to=p0-req", "未知")
+}
+
+// An address comes from the id alone, so no id may get a reserved one or the
+// address of another window.
+// test:window-address-from-id (D-375)
+func TestWindowAddressFromId(t *testing.T) {
+	r := newRig(t)
+	for _, id := range []string{"foreman-main", "team-lead"} {
+		if r.run("add", id) == 0 {
+			t.Errorf("added window %q", id)
+		}
+	}
+	r.ok("add", "p0x-main")
+	r.ok("_exec", "p0x-main")
+	if r.flag("--name") != "p0x-main" {
+		t.Errorf("argv: %q", r.argv)
 	}
 }

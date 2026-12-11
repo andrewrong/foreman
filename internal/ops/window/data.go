@@ -7,15 +7,19 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/BurntSushi/toml"
 )
 
 const (
-	mainID  = "main"
-	kindDev = "dev"
-	kindReq = "req"
+	mainID = "main"
+	// mainSession is the dev window's claude session name (D-375): SendMessage
+	// reserves to="main" for the caller's own conversation.
+	mainSession = "foreman-main"
+	kindDev     = "dev"
+	kindReq     = "req"
 
 	windowsDir  = "windows"
 	windowFile  = "window.toml"
@@ -68,8 +72,21 @@ func loadMachine(e Env) (machine, error) {
 
 var idRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 
+// An id is no subcommand, and gives no address (sessionName) that is taken:
+// the dev window's, or one SendMessage keeps for itself ("team-lead"; "main"
+// is the dev window's id, whose address differs).
 func validID(id string) bool {
-	return idRE.MatchString(id) && id != "add" && id != "list" && id != "help"
+	return idRE.MatchString(id) && !slices.Contains([]string{"add", "list", "help", mainSession, "team-lead"}, id)
+}
+
+// sessionName is the address of window id, derived from the id alone so that
+// no restart changes it: what --name sets, what `claude agents` lists and what
+// another window sends to.
+func sessionName(id string) string {
+	if id == mainID {
+		return mainSession
+	}
+	return id
 }
 
 func kindOf(id string) string {

@@ -244,7 +244,7 @@ func execWindow(id string, cont bool, e Env) error {
 		argv = append(argv, "--add-dirs-ro="+strings.Join(ro, ":"))
 	}
 	argv = append(argv, "--env-pass="+strings.Join(sortedKeys(vars), ","), "--append-profile="+profile,
-		"--", claude, "--dangerously-skip-permissions", "--name", id, "--settings", settings,
+		"--", claude, "--dangerously-skip-permissions", "--name", sessionName(id), "--settings", settings,
 		"--append-system-prompt", prompt)
 	if w.Profile == "lean" {
 		argv = append(argv, "--disable-slash-commands")

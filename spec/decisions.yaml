@@ -2401,3 +2401,9 @@ decisions:
     status: active
     amends: [D-372, D-373]
     # end D-374
+  - id: D-375
+    date: 2026-12-11
+    statement: "（任务 396；owner 2026-12-11：每个窗口有一个固定、唯一、任何窗口都查得到的地址，绝不让 owner 选会话）补充 D-373 ①②（只在文本里引用：D-374 已 amends D-373，F8）。起因：dev 窗口的 claude 会话名原为 main，而 SendMessage 把 to=\"main\" 保留给调用者自己的对话，需求窗口发给 main 实际发给了自己。① 地址只由窗口 id 推出：main 的会话名是 foreman-main，其他窗口的会话名就是 id；窗口 id、命令与 herdr 标签名不变。foreman-main 与 team-lead 不能用作窗口 id（window add 拒绝）。② `window list` 给出每个窗口的地址（to=<地址>）与当下是否在运行。存活判断不再只读 claude agents --json：需求窗口的沙箱不能查看其他进程，claude 在其中列不出别的交互会话；因此再读 claude 的会话登记 ~/.claude/sessions/*.json，同名且其消息 socket 能连上（只连不发）的也算运行中。登记格式是 claude 的未公开实现，解析不了的文件跳过，目录读不了按状态未知处理；沙箱规则不放宽。已存活即拒绝重名与切标签页用同一判断。③ 角色文本：owner 用白话点名窗口时，发送方自己运行 window list 取地址发送，不问 owner 发给哪个会话，也不把会话名或 id 给 owner 挑；对方没运行就直说并记入 state.md。④ 部署前以旧名 main 打开着的开发窗口不会被识别为在运行，需关掉重开；已打开的窗口重开后才拿到新角色文本"
+    enforced_by: "test:window-main-session-name；test:window-address-from-id；test:window-list-status-from-claude-agents；test:window-live-from-session-registry；test:window-opens-from-cli；test:window-exec-main-argv；test:window-exec-requirement-argv"
+    status: active
+    # end D-375
