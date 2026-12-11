@@ -240,7 +240,7 @@ func (k *Keeper) drain(ctx context.Context, m map[string]*services.Service, all 
 
 func (k *Keeper) handle(ctx context.Context, r Request, m map[string]*services.Service, all []*services.Service) {
 	if r.Edit != nil {
-		k.openEdit(ctx, r, m)
+		k.editor().Open(ctx, r.ID, *r.Edit, m)
 		return
 	}
 	if r.Service != "" {

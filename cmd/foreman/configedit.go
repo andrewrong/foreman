@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/andrewrong/foreman/internal/keeper/configedit"
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 )
@@ -82,7 +83,7 @@ func runConfigProposal(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "usage: foreman config proposal <id> (FOREMAN_HOME must be set)")
 		return 2
 	}
-	phase, outcome, ok := deploy.EditOutcome(home, args[0])
+	phase, outcome, ok := configedit.Outcome(home, args[0])
 	if !ok {
 		fmt.Fprintln(stdout, "pending: the keeper has not picked the proposal up yet")
 		return 0

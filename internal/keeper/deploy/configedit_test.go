@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/keeper/configedit"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 )
 
@@ -100,11 +101,11 @@ func readFile(t *testing.T, p string) string {
 	return string(b)
 }
 
-func auditSteps(t *testing.T, home string) []EditAudit {
+func auditSteps(t *testing.T, home string) []configedit.Audit {
 	t.Helper()
-	var out []EditAudit
+	var out []configedit.Audit
 	for _, l := range strings.Split(strings.TrimSpace(readFile(t, filepath.Join(home, "keeper", "config-edits.jsonl"))), "\n") {
-		var a EditAudit
+		var a configedit.Audit
 		if err := json.Unmarshal([]byte(l), &a); err != nil {
 			t.Fatalf("audit line %q: %v", l, err)
 		}
@@ -147,7 +148,7 @@ func TestConfigEditAsksOwnerFirst(t *testing.T) {
 	if pid, _ := r.sup.Running(s.Name); pid != pid0 {
 		t.Fatal("service restarted before the owner answered")
 	}
-	if ph, _, ok := EditOutcome(r.home, "ce-1"); !ok || ph != "asking" {
+	if ph, _, ok := configedit.Outcome(r.home, "ce-1"); !ok || ph != "asking" {
 		t.Fatalf("state: %q %v", ph, ok)
 	}
 }
@@ -182,7 +183,7 @@ func TestConfigEditApplyRestartsAndAudits(t *testing.T) {
 	if last := recs[len(recs)-1]; last.Result != ResultOK {
 		t.Fatalf("deploy.jsonl: %+v", last)
 	}
-	if ph, out, _ := EditOutcome(r.home, "ce-2"); ph != "done" || out != "applied" {
+	if ph, out, _ := configedit.Outcome(r.home, "ce-2"); ph != "done" || out != "applied" {
 		t.Fatalf("state %q %q", ph, out)
 	}
 	var steps []string
@@ -231,7 +232,7 @@ func TestConfigEditRollsBackUnhealthy(t *testing.T) {
 	if !r.dep.healthy(context.Background(), s) {
 		t.Fatal("service unhealthy after the rollback")
 	}
-	if ph, out, _ := EditOutcome(r.home, "ce-3"); ph != "done" || out != "rolled-back" {
+	if ph, out, _ := configedit.Outcome(r.home, "ce-3"); ph != "done" || out != "rolled-back" {
 		t.Fatalf("state %q %q", ph, out)
 	}
 	owner.set(func() {})
@@ -245,7 +246,7 @@ func TestConfigEditRollsBackUnhealthy(t *testing.T) {
 }
 
 // test:config-edit-reject-or-expire-changes-nothing (D-377): "reject", or no
-// answer within EditTTL, leaves file and process alone and the outcome tells
+// answer within configedit.TTL, leaves file and process alone and the outcome tells
 // the proposer.
 func TestConfigEditRejectOrExpireChangesNothing(t *testing.T) {
 	t.Parallel()
@@ -256,15 +257,15 @@ func TestConfigEditRejectOrExpireChangesNothing(t *testing.T) {
 	poll(t, k)
 	owner.set(func() { owner.answers["keeper-config-ce-4"] = "reject" })
 	poll(t, k)
-	if ph, out, _ := EditOutcome(r.home, "ce-4"); ph != "done" || out != "rejected" {
+	if ph, out, _ := configedit.Outcome(r.home, "ce-4"); ph != "done" || out != "rejected" {
 		t.Fatalf("ce-4: %q %q", ph, out)
 	}
-	if ph, _, _ := EditOutcome(r.home, "ce-5"); ph != "asking" {
+	if ph, _, _ := configedit.Outcome(r.home, "ce-5"); ph != "asking" {
 		t.Fatalf("ce-5 phase %q", ph)
 	}
-	r.clk.Advance(EditTTL + time.Minute)
+	r.clk.Advance(configedit.TTL + time.Minute)
 	poll(t, k)
-	if ph, out, _ := EditOutcome(r.home, "ce-5"); ph != "done" || out != "expired" {
+	if ph, out, _ := configedit.Outcome(r.home, "ce-5"); ph != "done" || out != "expired" {
 		t.Fatalf("ce-5: %q %q", ph, out)
 	}
 	if got := readFile(t, path); got != editServicesTOML {
@@ -307,7 +308,7 @@ func TestConfigEditRefusesInvalid(t *testing.T) {
 		t.Fatalf("invalid proposals were asked: %+v", owner.asked())
 	}
 	for id, why := range map[string]string{"ce-6": "密钥", "ce-7": "范围", "ce-8": "ghost", "ce-9": "not accepted", "ce-10": "127.0.0.1"} {
-		ph, out, ok := EditOutcome(r.home, id)
+		ph, out, ok := configedit.Outcome(r.home, id)
 		if !ok || ph != "done" || !strings.HasPrefix(out, "invalid") || !strings.Contains(out, why) {
 			t.Errorf("%s: %q %q %v, want invalid containing %q", id, ph, out, ok, why)
 		}
@@ -336,7 +337,7 @@ lifecycle = "http://`+svc.addr()+`/lifecycle"`, 1)
 	if !strings.Contains(readFile(t, path), `GREETING = "hi"`) {
 		t.Fatal("file not written")
 	}
-	if ph, _, _ := EditOutcome(r.home, "ce-11"); ph != "applying" {
+	if ph, _, _ := configedit.Outcome(r.home, "ce-11"); ph != "applying" {
 		t.Fatalf("phase %q, want applying while the service drains", ph)
 	}
 	if pid, _ := r.sup.Running(s.Name); pid != pid0 {
@@ -344,7 +345,7 @@ lifecycle = "http://`+svc.addr()+`/lifecycle"`, 1)
 	}
 	svc.set(func(f *fakeSvc) { f.ready = true })
 	poll(t, k)
-	if ph, out, _ := EditOutcome(r.home, "ce-11"); ph != "done" || out != "applied" {
+	if ph, out, _ := configedit.Outcome(r.home, "ce-11"); ph != "done" || out != "applied" {
 		t.Fatalf("state %q %q", ph, out)
 	}
 	if pid, up := r.sup.Running(s.Name); !up || pid == pid0 {

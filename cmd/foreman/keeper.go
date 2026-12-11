@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/keeper/configedit"
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/keeper/dockerway"
 	"github.com/andrewrong/foreman/internal/keeper/services"
@@ -196,7 +197,7 @@ func newKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*s
 			}
 			return m, err
 		}}
-	k.CheckServices = deploy.CheckServicesBin(home, bin) // D-377
+	k.CheckServices = configedit.CheckServicesBin(home, bin) // D-377
 	if self := all[deploy.SelfName]; self != nil {
 		k.SelfBin = filepath.Join(self.Dir, "current", "bin", "foreman")
 		k.ConfigCheck = deploy.ConfigCheckBin(home) // D-307
