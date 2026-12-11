@@ -2425,3 +2425,9 @@ decisions:
     enforced_by: "test:main-note-store；test:main-note-add-notifies-owner；test:main-note-saved-without-notify；test:main-note-cli；test:main-window-shows-open-notes；test:main-window-notes-unavailable；test:window-notes-from-daemon"
     status: active
     # end D-378
+  - id: D-379
+    date: 2026-12-11
+    statement: "（任务 401；补充 D-309 与 D-085，只在文本里引用 D-309、D-085；事因：pi-agent-lab 的需求草稿里验收命令以 mise exec -- npx 开头，被 E-ACC.cmd_missing 拒绝，因为检查环境的 PATH 里没有 mise；owner 方向：检查环境要带上 mise，不改项目文档）D-379：① daemon 启动装配时在 foremand 自己的 PATH 上找 mise，把它所在目录追加到 check 与 L0 运行共用的 PATH 末尾（系统工具目录仍在前）；工具链（D-085）只加已安装工具的目录，不含 mise 本身。找不到 mise 或目录已在 PATH 上则 PATH 不变。② 程序探测（D-309）与验收阶段用同一个 PATH，所以探测判定程序缺失，当且仅当真实验收运行也找不到它；真正不存在的程序仍以 E-ACC.cmd_missing 拒绝。未覆盖：沙箱里 mise exec 本身能否读到 mise 的数据目录与工具目录未在真实环境运行。"
+    enforced_by: "test:check-path-carries-mise-dir；test:probe-programs-in-check-env"
+    status: active
+    # end D-379
