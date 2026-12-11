@@ -1048,6 +1048,17 @@ tests:
 - {"name":"test:warm-suppresses-go-trim-in-shared-cache","covers":["D-178"]}
 - {"name":"test:warm-version-held-by-two-runs-survives-swap","covers":["D-178"]}
 - {"name":"test:warm-writes-an-empty-record-for-a-project-without-dependencies","covers":["D-178"]}
+- {"name":"test:window-add-creates-data","covers":["D-373"]}
+- {"name":"test:window-exec-main-argv","covers":["D-373"]}
+- {"name":"test:window-exec-refuses-broken-config","covers":["D-373"]}
+- {"name":"test:window-exec-requirement-argv","covers":["D-373"]}
+- {"name":"test:window-list-status-from-claude-agents","covers":["D-373"]}
+- {"name":"test:window-open-creates-tab","covers":["D-373"]}
+- {"name":"test:window-open-switches-to-live","covers":["D-373"]}
+- {"name":"test:window-opens-from-cli","covers":["D-373"]}
+- {"name":"test:window-refuses-duplicate","covers":["D-373"]}
+- {"name":"test:window-refuses-hold","covers":["D-373"]}
+- {"name":"test:window-resume-by-recorded-id","covers":["D-373"]}
 - {"name":"test:work-migration-sched-phase1-keeps-old-rows","covers":["D-187"]}
 - {"name":"test:work-migration-test-planning-to-queued","covers":["D-282"]}
 - {"name":"test:workspace-adopt-remote-authenticates-the-fetch","covers":["D-333"]}
