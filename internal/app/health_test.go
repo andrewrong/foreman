@@ -225,7 +225,7 @@ func TestProjectHealthGatesCode(t *testing.T) {
 		t.Fatal("code sessions: want only the healthy project's to be allowed (D-104 2)")
 	}
 	lines := r.app.HealthLines()
-	if len(lines) < 2 || lines[0] != "项目 a 体检未通过（a1a1a1a）：go test ./..." || lines[1] != "  --- FAIL: TestBind" {
+	if len(lines) < 2 || lines[0] != "项目 a 开工前自检：未通过（a1a1a1a）：go test ./..." || lines[1] != "  --- FAIL: TestBind" {
 		t.Errorf("status lines %q", lines)
 	}
 
@@ -251,7 +251,7 @@ func TestProjectHealthGatesCode(t *testing.T) {
 	if !r.app.HealthTick(ctx, io.Discard) {
 		t.Fatal("the health check did not run once idle, on a new head after a day")
 	}
-	if got := r.app.HealthLines(); len(got) != 0 {
+	if got := strings.Join(r.app.HealthLines(), "\n"); strings.Contains(got, "未通过") {
 		t.Errorf("status lines after a passing check: %q", got)
 	}
 	if !r.canStart("R-a-1") {
@@ -301,11 +301,8 @@ func TestProjectHealthSchedule(t *testing.T) {
 	if len(r.script.runs) != 2 {
 		t.Fatalf("runs %q, want the new head checked", r.script.runs)
 	}
-	if same := r.newHealth("cfg-1"); due(same) {
-		t.Error("a restart with the same settings is due")
-	}
-	if changed := r.newHealth("cfg-2"); !due(changed) {
-		t.Error("a restart with changed settings is not due")
+	if ha.Config = "cfg-2"; !due(ha) {
+		t.Error("changed settings are not due")
 	}
 	healthRunsConfiguredChecks(t)
 }

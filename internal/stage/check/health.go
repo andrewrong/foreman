@@ -46,6 +46,9 @@ type HealthRequest struct {
 	// OnlyLang limits the whole-project run to one language; the roots of the
 	// other profiles are only prepared (OB-13, task 375).
 	OnlyLang string
+	// Probe adds the toolchain version probes (D-384); the project health
+	// check sets it, the per-language base run and the try run do not.
+	Probe bool
 }
 
 // RunHealth runs the project's L0 commands on the clean checkout of Head in
@@ -59,7 +62,7 @@ func RunHealth(ctx context.Context, env Env, r HealthRequest) (Health, error) {
 	var failing []PkgFailure
 	var envSig string
 	ev, err := runL0(ctx, env, l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: r.Head, Base: r.Head, Commands: r.Commands,
-		Profiles: r.Profiles, Override: r.Override, OnlyLang: r.OnlyLang, All: true, Persistent: true, Nice: true, Failed: &failed, Failures: &failing,
+		Profiles: r.Profiles, Override: r.Override, OnlyLang: r.OnlyLang, All: true, Probe: r.Probe, Persistent: true, Nice: true, Failed: &failed, Failures: &failing,
 		OnEnv: func(i Issue) { envSig = i.Signature }})
 	// The run directory keeps the warm caches and l0.log for the next run; the
 	// checkout is only a copy of Head and is not left behind.

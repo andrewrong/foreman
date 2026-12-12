@@ -179,6 +179,9 @@ func dataEffect(ctx context.Context, tx *sql.Tx, e, reqID string, before bluepri
 		if err := queueHandoffOutcome(ctx, tx, reqID, before, out, ev, now); err != nil {
 			return err
 		}
+		if err := leaveFaultNote(ctx, tx, reqID, out, ev, now); err != nil { // D-384
+			return err
+		}
 		if out.To == blueprint.HandedOff { // D-248: the ask names why, as the notice does
 			return insertBlueprintAsk(ctx, tx, reqID, out.Machine, failureOf(ev, out.Machine)+"\n"+decide.TruncRunes(reasonText(ev), 600), now, due)
 		}

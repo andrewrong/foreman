@@ -37,10 +37,16 @@ func TestHealthDueWhenSandboxRuntimeChanges(t *testing.T) {
 		}
 		return h
 	}
-	if _, err := newHealth(base).Check(ctx, "h1"); err != nil {
+	running := newHealth(base) // a fresh one is due at once (D-384)
+	if _, err := running.Check(ctx, "h1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, due, _ := newHealth(base).Due(ctx); due {
+	dueWith := func(cfg Config) (due bool) {
+		running.Config = healthConfigFor(cfg, cfg.projectConfigs()[0])
+		_, due, _ = running.Due(ctx)
+		return
+	}
+	if dueWith(base) {
 		t.Fatal("same head and same runtime: want no recheck")
 	}
 	for name, mut := range map[string]func(*Config){
@@ -49,15 +55,13 @@ func TestHealthDueWhenSandboxRuntimeChanges(t *testing.T) {
 		"path":     func(c *Config) { c.Path = "/opt/bin:/usr/bin:/bin" },
 	} {
 		c := base
-		mut(&c)
-		if _, due, _ := newHealth(c).Due(ctx); !due {
+		if mut(&c); !dueWith(c) {
 			t.Errorf("%s changed, same head: want a recheck", name)
 		}
 	}
 	// srt_sysv_path matters only to a project that opted into SysV IPC.
 	c := base
-	c.SrtSysvPath = "/srt-sysv2"
-	if _, due, _ := newHealth(c).Due(ctx); due {
+	if c.SrtSysvPath = "/srt-sysv2"; dueWith(c) {
 		t.Error("srt_sysv_path changed for a project without sysv_ipc: want no recheck")
 	}
 	on, onChanged := base, base

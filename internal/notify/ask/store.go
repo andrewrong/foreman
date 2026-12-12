@@ -197,7 +197,7 @@ func (s Store) askRow(ctx context.Context, a Ask, stamp string, parts int) error
 // rows are sent as written (see outcomeKinds). Every other kind (handoff,
 // cancelled, starved, intake_rejected, ...) stays recorded in the queue for
 // foreman status and is never sent.
-const ownerNoticeKinds = `('remind', 'outcome_live', 'outcome_handoff', 'outcome_dropped', 'outcome_rejected', 'outcome_idle', 'outcome_open')`
+const ownerNoticeKinds = `('remind', 'outcome_live', 'outcome_handoff', 'outcome_dropped', 'outcome_rejected', 'outcome_idle', 'outcome_open', 'outcome_preflight')`
 
 // IsOutcomeKind reports whether a queue kind is one of the D-360 outcome lines.
 func IsOutcomeKind(kind string) bool { return strings.HasPrefix(kind, "outcome_") }

@@ -41,6 +41,9 @@ type HealthRecord struct {
 	Command []string `json:"command,omitempty"`
 	Detail  string   `json:"detail,omitempty"`
 	LogTail string   `json:"log_tail,omitempty"`
+	// Toolchain is the hash of the toolchain files at Head (D-384); a different
+	// one makes the project's preflight run again.
+	Toolchain string `json:"toolchain,omitempty"`
 }
 
 // Health is the D-104 state of one project. The scheduler asks Open
@@ -68,9 +71,18 @@ type Health struct {
 	Repair func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool
 	// OnEnv is told of an environment-class failure (D-110 1); nil in tests.
 	OnEnv func()
+	// Toolchain returns the hash of the toolchain files (mise.toml, lock files)
+	// at sha (D-384); nil leaves the preflight to the head and daily triggers.
+	Toolchain func(ctx context.Context, sha string) string
+	// OnFail is told once per distinct environment failure (D-384): the first
+	// failing preflight, not each repeat of it after a restart or a new head.
+	OnFail func(ctx context.Context, rec HealthRecord)
 
-	mu  sync.Mutex
-	rec *HealthRecord
+	mu      sync.Mutex
+	rec     *HealthRecord
+	checked bool   // a check ran in this process: the first tick after a start has none
+	tcSha   string // memo of Toolchain for tcSha
+	tcVal   string
 }
 
 func healthKey(project string) string { return "health/" + project }
@@ -187,8 +199,15 @@ func (h *Health) Due(ctx context.Context) (string, bool, error) {
 	h.mu.Lock()
 	rec := h.rec
 	h.mu.Unlock()
+	h.mu.Lock()
+	first := !h.checked
+	h.mu.Unlock()
 	switch {
-	case rec == nil || rec.Config != h.Config:
+	case rec == nil || rec.Config != h.Config || first:
+		// First tick after a start (D-384): the environment may have changed
+		// while foremand was down.
+		return sha, true, nil
+	case h.Toolchain != nil && h.toolchainAt(ctx, sha) != rec.Toolchain:
 		return sha, true, nil
 	case rec.Head == sha:
 		return "", false, nil
@@ -214,10 +233,20 @@ func (h *Health) Check(ctx context.Context, sha string) (HealthRecord, error) {
 	if err != nil {
 		return HealthRecord{}, err
 	}
+	prev := h.Last()
 	rec := HealthRecord{Head: sha, At: h.Clock.Now().UTC().Format(time.RFC3339), Config: h.Config, OK: res.OK,
 		Command: res.Command, Detail: res.Detail, LogTail: res.LogTail, Env: !res.OK && res.Env, EnvSig: res.EnvSig}
+	if h.Toolchain != nil {
+		rec.Toolchain = h.toolchainAt(ctx, sha)
+	}
 	if err := h.save(ctx, rec); err != nil {
 		return rec, err
+	}
+	h.mu.Lock()
+	h.checked = true
+	h.mu.Unlock()
+	if rec.Env && h.OnFail != nil && (prev == nil || !prev.Env || failKey(*prev) != failKey(rec)) {
+		h.OnFail(ctx, rec)
 	}
 	h.route(ctx, rec, res)
 	return rec, nil
@@ -302,4 +331,30 @@ func (h *Health) Last() *HealthRecord {
 	}
 	r := *h.rec
 	return &r
+}
+
+// toolchainAt is Toolchain memoised for the last sha: Due asks on every tick.
+func (h *Health) toolchainAt(ctx context.Context, sha string) string {
+	h.mu.Lock()
+	if h.tcSha == sha {
+		v := h.tcVal
+		h.mu.Unlock()
+		return v
+	}
+	h.mu.Unlock()
+	v := h.Toolchain(ctx, sha)
+	h.mu.Lock()
+	h.tcSha, h.tcVal = sha, v
+	h.mu.Unlock()
+	return v
+}
+
+// failKey identifies an environment failure across heads: the command and the
+// signature (or, without one, the detail).
+func failKey(r HealthRecord) string {
+	why := r.EnvSig
+	if why == "" {
+		why = r.Detail
+	}
+	return strings.Join(r.Command, " ") + "\x00" + why
 }

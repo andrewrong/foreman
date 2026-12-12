@@ -19,6 +19,7 @@ type l0Step struct {
 	argv    []string
 	dir     string
 	prepare bool
+	probe   bool // a D-384 toolchain probe: failing it is the environment
 }
 
 // planLegacySteps is the L0 of a project without profiles: the configured
