@@ -45,8 +45,10 @@ func Cancel(ctx context.Context, socket, req string) (string, error) {
 }
 
 // Answer answers the open ask askID with option, as a Telegram tap does (D-281).
-func Answer(ctx context.Context, socket, askID, option string) (string, error) {
-	return post(ctx, socket, server.AnswerPath, server.AnswerCommand{Ask: askID, Option: option})
+// A window that answers in the owner's name gives its name as by and its reason
+// (D-387); the owner's own answer leaves both empty.
+func Answer(ctx context.Context, socket, askID, option, by, reason string) (string, error) {
+	return post(ctx, socket, server.AnswerPath, server.AnswerCommand{Ask: askID, Option: option, By: by, Reason: reason})
 }
 
 // Asks lists the open asks (D-281).

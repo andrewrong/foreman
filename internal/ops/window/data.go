@@ -76,7 +76,7 @@ var idRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 // the dev window's, or one SendMessage keeps for itself ("team-lead"; "main"
 // is the dev window's id, whose address differs).
 func validID(id string) bool {
-	return idRE.MatchString(id) && !slices.Contains([]string{"add", "list", "help", mainSession, "team-lead"}, id)
+	return idRE.MatchString(id) && !slices.Contains([]string{"add", "list", "note", "help", mainSession, "team-lead"}, id)
 }
 
 // sessionName is the address of window id, derived from the id alone so that

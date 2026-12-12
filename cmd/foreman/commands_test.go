@@ -20,6 +20,7 @@ func TestRunCommandsOverSocket(t *testing.T) {
 	}
 	defer os.RemoveAll(home)
 	t.Setenv("FOREMAN_HOME", home)
+	t.Setenv("FOREMAN_CALLER", "") // the owner's own terminal (D-387)
 	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +46,7 @@ func TestRunCommandsOverSocket(t *testing.T) {
 			calls = append(calls, "cancel "+r)
 			return "已取消 " + r, nil
 		},
-		Answer: func(_ context.Context, q, o string) (string, error) {
+		Answer: func(_ context.Context, q, o, by, reason string) (string, error) {
 			calls = append(calls, "answer "+q+" "+o)
 			return "已回答 " + q, nil
 		},

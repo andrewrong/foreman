@@ -218,6 +218,11 @@ func execWindow(id string, cont bool, e Env) error {
 	if err != nil {
 		return err
 	}
+	mail, err := pending(e.Home, id)
+	if err != nil {
+		return err
+	}
+	prompt += mailboxSection(mail)
 	if w.Kind == kindDev {
 		// D-376: subagents without a model of their own must not inherit Opus.
 		vars["CLAUDE_CODE_SUBAGENT_MODEL"] = "sonnet"
@@ -248,6 +253,9 @@ func execWindow(id string, cont bool, e Env) error {
 	// D-373: the development window is not sandboxed. It ships and deploys, so
 	// it reads foreman's data, runs ps and starts sandboxes of its own.
 	if w.Kind == kindDev {
+		if err := markDelivered(mail); err != nil {
+			return err
+		}
 		return e.Exec(claude, argv, withEnv(e.Environ, vars, func(string) bool { return false }), w.Cwd)
 	}
 
@@ -273,6 +281,9 @@ func execWindow(id string, cont bool, e Env) error {
 	// Inside herdr, safehouse opens the herdr socket for what it is told about
 	// herdr. A requirement window that reached it could type into any pane.
 	env := withEnv(e.Environ, vars, func(name string) bool { return strings.HasPrefix(name, "HERDR_") })
+	if err := markDelivered(mail); err != nil {
+		return err
+	}
 	return e.Exec(safehouse, argv, env, w.Cwd)
 }
 

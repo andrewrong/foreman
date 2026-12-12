@@ -32,10 +32,11 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "foreman window: %v\n", err)
 		return 1
 	}
+	home, _ := foremanHome() // "" lets window.Main report the missing home
 	return window.Main(args, window.Env{
-		Home: os.Getenv("FOREMAN_HOME"), UserHome: user, Exe: exe, Cwd: cwd, Environ: os.Environ(),
+		Home: home, UserHome: user, Exe: exe, Cwd: cwd, Environ: os.Environ(),
 		Socket:   server.SocketPath,
-		Notes:    func() (string, error) { return daemonNotes(os.Getenv("FOREMAN_HOME")) },
+		Notes:    func() (string, error) { return daemonNotes(home) },
 		LookPath: exec.LookPath,
 		Output: func(name string, args ...string) ([]byte, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second) // real-clock: bounds a hung claude or herdr command

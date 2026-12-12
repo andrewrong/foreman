@@ -43,6 +43,10 @@ type AfterCommand struct {
 type AnswerCommand struct {
 	Ask    string `json:"ask"`
 	Option string `json:"option"`
+	// By is the window that answers in the owner's name ("" is the owner) and
+	// Reason what it gives for the choice (D-387).
+	By     string `json:"by,omitempty"`
+	Reason string `json:"reason,omitempty"`
 }
 
 // PriorityCommand is the body of a POST to ReqPrioPath.
@@ -130,7 +134,7 @@ type Source struct {
 	ReqPriority func(ctx context.Context, req, priority string) (string, error)
 	// Answer answers an open ask the way a Telegram tap does and Asks lists the
 	// open ones (D-281); nil answers 501.
-	Answer func(ctx context.Context, askID, option string) (string, error)
+	Answer func(ctx context.Context, askID, option, by, reason string) (string, error)
 	Asks   func(ctx context.Context) (string, error)
 	// Onboard runs the onboarding privacy checks of a project now and returns
 	// the report by OB id (D-127); nil answers 501. OnboardLines are the failed
@@ -260,7 +264,7 @@ func (s Source) Handler() http.Handler {
 		return s.ReqPriority(ctx, c.Req, c.Priority)
 	})
 	jsonPost(mux, AnswerPath, s.Answer != nil, func(ctx context.Context, c AnswerCommand) (string, error) {
-		return s.Answer(ctx, c.Ask, c.Option)
+		return s.Answer(ctx, c.Ask, c.Option, c.By, c.Reason)
 	})
 	jsonPost(mux, AsksPath, s.Asks != nil, func(ctx context.Context, _ Command) (string, error) { return s.Asks(ctx) })
 	jsonPost(mux, OnboardPath, s.Onboard != nil, func(ctx context.Context, c Command) (string, error) {
