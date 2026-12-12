@@ -29,7 +29,7 @@ func TestToolchainDirsWorkInSandbox(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute) // hang-guard
 	defer cancel()
-	granted, skipped := policy.DiscoverToolDirs(ctx, policy.SystemProber(owner), nil)
+	granted, skipped := policy.DiscoverToolDirs(ctx, policy.SystemProber(owner), []string{"go", "cargo", "rustup", "uv", "mise"}, nil)
 	t.Logf("granted %d, skipped %+v", len(granted), skipped)
 	var reads []string
 	for _, g := range granted {

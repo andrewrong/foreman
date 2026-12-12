@@ -2,7 +2,6 @@ package policy
 
 import (
 	"context"
-	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,7 +11,8 @@ import (
 
 // ToolDir is one read-only grant for an installed toolchain (D-383).
 type ToolDir struct {
-	Class  string // brew, go, rust, node, python, local
+	Class  string // brew, go, rust, node, python, bin
+	Tool   string // the tool that needs it, e.g. cargo
 	Dir    string // resolved absolute directory
 	Source string // the query that named it, e.g. "go env GOROOT"
 }
@@ -20,6 +20,7 @@ type ToolDir struct {
 // ToolSkip is a directory or tool that was not granted, with the reason.
 type ToolSkip struct {
 	Class  string
+	Tool   string
 	Dir    string
 	Source string
 	Reason string
@@ -65,17 +66,14 @@ func ToolDirPaths(ds []ToolDir) []string {
 	return out
 }
 
-// DiscoverAndLog runs DiscoverToolDirs and logs every granted directory once
-// with its class and the query that named it, and every refusal or skip.
-func DiscoverAndLog(ctx context.Context, log *slog.Logger, pr Prober, extraSecrets []string) []ToolDir {
-	granted, skipped := DiscoverToolDirs(ctx, pr, extraSecrets)
-	for _, d := range granted {
-		log.Info("toolchain directory is readable in the sandbox", "class", d.Class, "dir", d.Dir, "source", d.Source)
+// toolClass says which family of query a tool belongs to.
+func toolClass() map[string]string {
+	return map[string]string{
+		"brew": "brew", "go": "go",
+		"cargo": "rust", "rustc": "rust", "rustup": "rust", "rustfmt": "rust", "cargo-clippy": "rust", "clippy-driver": "rust",
+		"node": "node", "npm": "node", "npx": "node", "pnpm": "node", "yarn": "node", "corepack": "node",
+		"python": "python", "python3": "python", "pip": "python", "uv": "python", "uvx": "python", "pyenv": "python",
 	}
-	for _, s := range skipped {
-		log.Warn("toolchain directory not granted", "class", s.Class, "dir", s.Dir, "source", s.Source, "reason", s.Reason)
-	}
-	return granted
 }
 
 // finder collects grants and skips for one discovery run.
@@ -84,32 +82,92 @@ type finder struct {
 	pr      Prober
 	secrets []string
 	seen    map[string]bool
+	classed map[string]bool
+	tool    string // the tool being resolved
 	granted []ToolDir
 	skipped []ToolSkip
 }
 
-// DiscoverToolDirs asks each installed toolchain for its install and cache
-// directories (D-383). A tool that is not installed is skipped silently; a
-// directory that is missing, relative, or that covers or lies inside a secret
-// (home credentials plus extraSecrets) is refused and reported in skipped.
-func DiscoverToolDirs(ctx context.Context, pr Prober, extraSecrets []string) (granted []ToolDir, skipped []ToolSkip) {
-	f := &finder{ctx: ctx, pr: pr, seen: map[string]bool{}}
+// DiscoverToolDirs resolves each tool of the project to where it runs from on
+// this machine and asks the tool itself for the directories it reads (D-383):
+// the install root of its binary plus, for a toolchain with its own home (go,
+// rust, node, python, brew), the answer of its own query. Caches are never
+// asked for: a Run's caches are foreman's warm ones (D-135, D-178). A tool
+// that is not installed is skipped silently; a directory that is missing,
+// relative, or that covers or lies inside a secret (home credentials plus
+// extraSecrets) is refused and reported in skipped.
+func DiscoverToolDirs(ctx context.Context, pr Prober, tools []string, extraSecrets []string) (granted []ToolDir, skipped []ToolSkip) {
+	f := &finder{ctx: ctx, pr: pr, seen: map[string]bool{}, classed: map[string]bool{}}
 	f.secrets = append(OwnerSecretPaths(pr.Home), extraSecrets...)
 	for _, s := range f.secrets {
 		if r, err := filepath.EvalSymlinks(s); err == nil {
 			f.secrets = append(f.secrets, r)
 		}
 	}
-	f.brewGo()
-	f.rust()
-	f.node()
-	f.python()
-	f.opt("local", filepath.Join(pr.Home, ".local/bin"), "~/.local/bin")
+	for _, t := range tools {
+		f.tool = t
+		bin, err := pr.LookPath(t)
+		if err != nil {
+			continue
+		}
+		f.binary(bin)
+		switch toolClass()[t] {
+		case "brew":
+			f.once("brew", f.brew)
+		case "go":
+			f.once("go", f.goroot)
+		case "rust":
+			f.once("rust", f.rust)
+		case "node":
+			f.once("node", f.node)
+		case "python":
+			if t == "pyenv" {
+				f.once("pyenv", f.pyenv)
+			} else {
+				f.once("uv", f.uvPython)
+			}
+		}
+	}
 	return f.granted, f.skipped
 }
 
+func (f *finder) once(class string, fn func()) {
+	if !f.classed[class] {
+		f.classed[class] = true
+		fn()
+	}
+}
+
+// binary grants where the tool's binary really lives: the install root for a
+// versioned layout (installs/<tool>/<ver>/bin, Cellar/<f>/<ver>/bin), else the
+// bin directory itself. System directories are readable already.
+func (f *finder) binary(bin string) {
+	if strings.Contains(bin, "/mise/shims/") {
+		// A shim resolves to the mise binary, which cannot pick a version here
+		// (the owner's global mise config is not readable): granting its directory
+		// would not make the tool run.
+		f.skipped = append(f.skipped, ToolSkip{"bin", f.tool, filepath.Dir(bin), "command -v " + f.tool,
+			"mise shim: declare " + f.tool + " in the project's mise.toml"})
+		return
+	}
+	r, err := filepath.EvalSymlinks(bin)
+	if err != nil {
+		return
+	}
+	dir := filepath.Dir(r)
+	for _, sys := range []string{"/usr/", "/bin/", "/sbin/", "/System/", "/Library/"} {
+		if strings.HasPrefix(dir+"/", sys) {
+			return
+		}
+	}
+	if filepath.Base(dir) == "bin" && (strings.Contains(dir, "/installs/") || strings.Contains(dir, "/Cellar/")) {
+		dir = filepath.Dir(dir)
+	}
+	f.add("bin", dir, "command -v "+f.tool)
+}
+
 func (f *finder) add(class, dir, source string) {
-	skip := func(why string) { f.skipped = append(f.skipped, ToolSkip{class, dir, source, why}) }
+	skip := func(why string) { f.skipped = append(f.skipped, ToolSkip{class, f.tool, dir, source, why}) }
 	if dir == "" {
 		return
 	}
@@ -130,7 +188,7 @@ func (f *finder) add(class, dir, source string) {
 	}
 	if !f.seen[r] {
 		f.seen[r] = true
-		f.granted = append(f.granted, ToolDir{class, r, source})
+		f.granted = append(f.granted, ToolDir{class, f.tool, r, source})
 	}
 }
 
@@ -142,8 +200,8 @@ func (f *finder) opt(class, dir, source string) {
 	}
 }
 
-// first is the first output line of the tool's own query; "" when the tool is
-// not installed or the query fails (a failure is reported).
+// first is the first output line of the tool's own query; "" when the query
+// fails (a failure is reported).
 func (f *finder) first(class, tool string, args ...string) (line, source string) {
 	bin, err := f.pr.LookPath(tool)
 	if err != nil {
@@ -152,7 +210,7 @@ func (f *finder) first(class, tool string, args ...string) (line, source string)
 	source = tool + " " + strings.Join(args, " ")
 	out, err := f.pr.Run(f.ctx, bin, args...)
 	if err != nil {
-		f.skipped = append(f.skipped, ToolSkip{class, "", source, "query failed: " + err.Error()})
+		f.skipped = append(f.skipped, ToolSkip{class, f.tool, "", source, "query failed: " + err.Error()})
 		return "", source
 	}
 	for _, l := range strings.Split(out, "\n") {
@@ -170,12 +228,15 @@ func (f *finder) envOr(key, def string) string {
 	return def
 }
 
-func (f *finder) brewGo() {
+func (f *finder) brew() {
 	if p, src := f.first("brew", "brew", "--prefix"); p != "" {
 		for _, sub := range []string{"Cellar", "opt", "bin"} {
 			f.add("brew", filepath.Join(p, sub), src)
 		}
 	}
+}
+
+func (f *finder) goroot() {
 	if p, src := f.first("go", "go", "env", "GOROOT"); p != "" {
 		// GOMODCACHE and GOCACHE are not granted: sessions get foreman's own
 		// warm clones of them (D-178), never the host caches.
@@ -186,13 +247,9 @@ func (f *finder) brewGo() {
 func (f *finder) rust() {
 	if p, src := f.first("rust", "rustup", "show", "home"); p != "" {
 		// The rustup home holds settings.toml (the default toolchain) next to
-		// toolchains/; it has no credentials, unlike the cargo home.
+		// toolchains/; it has no credentials, unlike the cargo home. The cargo
+		// home itself is never granted: CARGO_HOME is the warm cache (D-346).
 		f.add("rust", p, src)
-	}
-	// Only bin and registry of the cargo home: credentials.toml lives in its root.
-	cargo := f.envOr("CARGO_HOME", filepath.Join(f.pr.Home, ".cargo"))
-	for _, sub := range []string{"bin", "registry"} {
-		f.opt("rust", filepath.Join(cargo, sub), "CARGO_HOME")
 	}
 }
 
@@ -205,18 +262,16 @@ func (f *finder) node() {
 	if d := f.pr.Getenv("FNM_DIR"); d != "" {
 		f.opt("node", filepath.Join(d, "node-versions"), "FNM_DIR")
 	}
-	if p, src := f.first("node", "npm", "config", "get", "cache"); p != "" {
-		f.add("node", p, src)
+}
+
+func (f *finder) uvPython() {
+	if p, src := f.first("python", "uv", "python", "dir"); p != "" {
+		// Interpreters uv installed; UV_CACHE_DIR is foreman's (D-178 6).
+		f.add("python", p, src)
 	}
 }
 
-func (f *finder) python() {
-	if p, src := f.first("python", "uv", "python", "dir"); p != "" {
-		f.add("python", p, src)
-	}
-	if p, src := f.first("python", "uv", "cache", "dir"); p != "" {
-		f.add("python", p, src)
-	}
+func (f *finder) pyenv() {
 	if p, src := f.first("python", "pyenv", "root"); p != "" {
 		for _, sub := range []string{"versions", "shims"} {
 			f.add("python", filepath.Join(p, sub), src)

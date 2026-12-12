@@ -731,6 +731,7 @@ tests:
 - {"name":"test:project-not-served-without-privacy-config","covers":["D-127","D-133","D-146"]}
 - {"name":"test:project-profile-table-accepts-rust","covers":["D-346"]}
 - {"name":"test:project-profile-tables","covers":["D-201"]}
+- {"name":"test:project-tools-work-in-sandbox","covers":["D-383"]}
 - {"name":"test:project-wire-failure-skips-project","covers":["D-306"]}
 - {"name":"test:publish-adopt-authenticates-the-fetch","covers":["D-333"]}
 - {"name":"test:publish-adopt-error-does-not-leak-token","covers":["D-333"]}
@@ -1048,8 +1049,13 @@ tests:
 - {"name":"test:toolchain-dirs-work-in-sandbox","covers":["D-383"]}
 - {"name":"test:toolchain-env-reaches-command-env","covers":["D-347"]}
 - {"name":"test:tooldirs-absent-tool-skipped","covers":["D-383"]}
+- {"name":"test:tooldirs-acceptance-programs","covers":["D-383"]}
+- {"name":"test:tooldirs-caches-not-granted","covers":["D-383"]}
 - {"name":"test:tooldirs-discovered-are-granted","covers":["D-383"]}
 - {"name":"test:tooldirs-logged-from-real-tools","covers":["D-383"]}
+- {"name":"test:tooldirs-mise-shim-refused","covers":["D-383"]}
+- {"name":"test:tooldirs-per-project-grants","covers":["D-383"]}
+- {"name":"test:tooldirs-project-tool-set","covers":["D-383"]}
 - {"name":"test:tooldirs-secret-covering-refused","covers":["D-383"]}
 - {"name":"test:tracked-wire-failure-skips-project","covers":["D-306"]}
 - {"name":"test:tracking-only-req-done-from-trailer","covers":["D-124","D-125"]}

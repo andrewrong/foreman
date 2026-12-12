@@ -60,29 +60,33 @@ func dirsOf(g []ToolDir) []string {
 	return out
 }
 
-// test:tooldirs-discovered-are-granted (D-383): each toolchain's directories
-// come from the tool's own answer, are granted read-only through ReadPaths, and
-// reach the sandbox allowRead list; no grant is a writable one.
+// test:tooldirs-discovered-are-granted (D-383): each tool's directories come
+// from the tool's own answer, are granted read-only through ReadPaths, and
+// reach the sandbox allowRead list; no grant is a writable one; no cache
+// directory is among them.
 func TestTooldirsDiscoveredAreGranted(t *testing.T) {
 	fx := newFixture(t)
 	h := fx.p("h")
 	brew, goroot := fx.p("tc/brew"), fx.p("tc/goroot")
-	rustup, uvpy, uvcache, npmcache, pyenv := fx.p("tc/rustup"), fx.p("tc/uvpy"), fx.p("tc/uvcache"), fx.p("tc/npmcache"), fx.p("tc/pyenv")
-	mkdirs(t, brew+"/Cellar", brew+"/opt", brew+"/bin", goroot, rustup, h+"/.cargo/bin", h+"/.cargo/registry",
-		uvpy, uvcache, npmcache, pyenv+"/versions", pyenv+"/shims", h+"/.local/bin", h+"/.nvm/versions", fx.p("tc/volta")+"/tools")
+	rustup, uvpy, pyenv := fx.p("tc/rustup"), fx.p("tc/uvpy"), fx.p("tc/pyenv")
+	mkdirs(t, brew+"/Cellar", brew+"/opt", brew+"/bin", goroot, rustup, uvpy, pyenv+"/versions", pyenv+"/shims",
+		h+"/.nvm/versions", fx.p("tc/volta")+"/tools", fx.p("tc/mise/installs/uv/1/bin"))
+	uvbin := fx.p("tc/mise/installs/uv/1/bin") + "/uv"
+	if err := os.WriteFile(uvbin, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	f := &fakeTools{
-		bins: map[string]string{"brew": "/b/brew", "go": "/b/go", "rustup": "/b/rustup", "npm": "/b/npm", "uv": "/b/uv", "pyenv": "/b/pyenv"},
+		bins: map[string]string{"brew": "/b/brew", "go": "/b/go", "rustup": "/b/rustup", "node": "/b/node", "uv": uvbin, "pyenv": "/b/pyenv"},
 		answers: map[string]string{
 			"/b/brew --prefix": brew + "\n", "/b/go env GOROOT": goroot + "\n",
-			"/b/rustup show home": rustup + "\n", "/b/npm config get cache": npmcache + "\n",
-			"/b/uv python dir": uvpy + "\n", "/b/uv cache dir": uvcache + "\n", "/b/pyenv root": pyenv + "\n",
+			"/b/rustup show home": rustup + "\n", uvbin + " python dir": uvpy + "\n", "/b/pyenv root": pyenv + "\n",
 		},
 		env: map[string]string{"VOLTA_HOME": fx.p("tc/volta")},
 	}
-	granted, skipped := DiscoverToolDirs(context.Background(), f.prober(h), nil)
+	granted, skipped := DiscoverToolDirs(context.Background(), f.prober(h), []string{"brew", "go", "rustup", "node", "uv", "pyenv"}, nil)
 	want := []string{
-		brew + "/Cellar", brew + "/opt", brew + "/bin", goroot, rustup, h + "/.cargo/bin", h + "/.cargo/registry",
-		npmcache, uvpy, uvcache, pyenv + "/versions", pyenv + "/shims", h + "/.local/bin", h + "/.nvm/versions", fx.p("tc/volta") + "/tools",
+		brew + "/Cellar", brew + "/opt", brew + "/bin", goroot, rustup, uvpy, pyenv + "/versions", pyenv + "/shims",
+		h + "/.nvm/versions", fx.p("tc/volta") + "/tools", fx.p("tc/mise/installs/uv/1"),
 	}
 	got := dirsOf(granted)
 	for _, w := range want {
@@ -91,11 +95,8 @@ func TestTooldirsDiscoveredAreGranted(t *testing.T) {
 		}
 	}
 	for _, d := range granted {
-		if d.Class == "" || d.Source == "" {
-			t.Errorf("grant %+v has no class or source", d)
-		}
-		if d.Dir == h+"/.cargo" || d.Dir == h {
-			t.Errorf("the cargo or home root is granted: %s", d.Dir)
+		if d.Class == "" || d.Source == "" || d.Tool == "" {
+			t.Errorf("grant %+v has no class, tool or source", d)
 		}
 	}
 	in := fx.in
@@ -120,37 +121,34 @@ func TestTooldirsDiscoveredAreGranted(t *testing.T) {
 func TestTooldirsSecretCoveringRefused(t *testing.T) {
 	fx := newFixture(t)
 	h := fx.p("h")
-	mkdirs(t, h+"/.ssh/py", h+"/.cargo/bin", h+"/.cargo/registry", fx.p("tc/ok"), h+"/secrets/cache")
+	mkdirs(t, h+"/.ssh/py", h+"/.cargo/registry", fx.p("tc/ok"), h+"/secrets/cache")
 	f := &fakeTools{
-		bins: map[string]string{"uv": "/b/uv", "npm": "/b/npm", "rustup": "/b/rustup"},
+		bins: map[string]string{"uv": "/b/uv", "rustup": "/b/rustup", "go": "/b/go", "brew": "/b/brew"},
 		answers: map[string]string{
-			"/b/uv python dir":        h + "/.ssh/py\n", // inside a secret dir
-			"/b/uv cache dir":         fx.p("tc/ok") + "\n",
-			"/b/npm config get cache": h + "\n", // covers every secret dir
-			"/b/rustup show home":     h + "/.cargo\n",
+			"/b/uv python dir":    h + "/.ssh/py\n", // inside a secret dir
+			"/b/go env GOROOT":    h + "\n",         // covers every secret dir
+			"/b/rustup show home": h + "/.cargo\n",  // covers ~/.cargo/credentials*
+			"/b/brew --prefix":    h + "/secrets/cache\n",
 		},
 	}
 	secrets := []string{h + "/secrets"}
-	granted, skipped := DiscoverToolDirs(context.Background(), f.prober(h), secrets)
+	granted, skipped := DiscoverToolDirs(context.Background(), f.prober(h), []string{"uv", "rustup", "go", "brew"}, secrets)
 	got := dirsOf(granted)
 	for _, no := range []string{h + "/.ssh/py", h, h + "/.cargo", h + "/secrets/cache"} {
 		if slices.Contains(got, no) {
 			t.Errorf("granted %s", no)
 		}
 	}
-	if !slices.Contains(got, fx.p("tc/ok")) || !slices.Contains(got, h+"/.cargo/bin") {
-		t.Errorf("harmless grants dropped: %v", got)
-	}
 	refused := 0
 	for _, s := range skipped {
 		if strings.Contains(s.Reason, "secret") {
 			refused++
-			if s.Dir == "" || s.Source == "" {
-				t.Errorf("refusal %+v does not name dir and source", s)
+			if s.Dir == "" || s.Source == "" || s.Tool == "" {
+				t.Errorf("refusal %+v does not name tool, dir and source", s)
 			}
 		}
 	}
-	if refused < 2 {
+	if refused < 3 {
 		t.Errorf("refusals reported: %+v", skipped)
 	}
 	// The policy itself refuses a covering grant; the discovery filter also
@@ -164,18 +162,18 @@ func TestTooldirsSecretCoveringRefused(t *testing.T) {
 
 // test:tooldirs-absent-tool-skipped (D-383): a tool that is not installed
 // grants nothing, is not asked, and is no error; a tool whose answer is a
-// missing directory is skipped with a reason.
+// missing or relative directory is skipped with a reason.
 func TestTooldirsAbsentToolSkipped(t *testing.T) {
 	fx := newFixture(t)
-	f := &fakeTools{bins: map[string]string{"uv": "/b/uv"}, answers: map[string]string{
-		"/b/uv python dir": fx.p("tc/gone") + "\n", "/b/uv cache dir": "relative/dir\n",
+	f := &fakeTools{bins: map[string]string{"uv": "/b/uv", "pyenv": "/b/pyenv"}, answers: map[string]string{
+		"/b/uv python dir": fx.p("tc/gone") + "\n", "/b/pyenv root": "relative/dir\n",
 	}}
-	granted, skipped := DiscoverToolDirs(context.Background(), f.prober(fx.p("h")), nil)
+	granted, skipped := DiscoverToolDirs(context.Background(), f.prober(fx.p("h")), []string{"uv", "pyenv", "go", "cargo"}, nil)
 	if len(granted) != 0 {
 		t.Errorf("granted %v", granted)
 	}
 	for _, q := range f.asked {
-		if !strings.HasPrefix(q, "/b/uv ") {
+		if !strings.HasPrefix(q, "/b/uv ") && !strings.HasPrefix(q, "/b/pyenv ") {
 			t.Errorf("asked an absent tool: %s", q)
 		}
 	}
@@ -184,35 +182,61 @@ func TestTooldirsAbsentToolSkipped(t *testing.T) {
 	}
 }
 
-// test:tooldirs-logged-from-real-tools (D-383): the daemon-start call
-// (DiscoverAndLog) with the real prober asks real executables (fake uv and npm
-// on PATH), returns the dirs the session policy takes as read paths, logs each
-// granted dir once with class and source, and logs a refusal for a directory
-// inside the owner's credentials instead of granting it.
+// test:tooldirs-logged-from-real-tools (D-383): the grant store with the real
+// prober asks real executables (a fake uv on PATH), grants what they answer to
+// the project that uses uv, logs it once with project, tool and source, and
+// logs a refusal for a directory inside the owner's credentials instead of
+// granting it.
 func TestTooldirsLoggedFromRealTools(t *testing.T) {
 	fx := newFixture(t)
 	h := fx.p("h")
-	uvPy, uvCache, npmCache := fx.p("tc/uvpy"), fx.p("tc/uvcache"), h+"/.ssh/npm"
-	mkdirs(t, uvPy, uvCache, npmCache, fx.p("bin"))
+	uvPy, pyenvRoot := fx.p("tc/uvpy"), h+"/.ssh/pyenv"
+	mkdirs(t, uvPy, pyenvRoot+"/versions", fx.p("bin"))
 	write := func(name, body string) {
 		if err := os.WriteFile(filepath.Join(fx.p("bin"), name), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	write("uv", "case \"$*\" in 'python dir') echo "+uvPy+";; 'cache dir') echo "+uvCache+";; esac\n")
-	write("npm", "echo "+npmCache+"\n")
+	write("uv", "case \"$*\" in 'python dir') echo "+uvPy+";; esac\n")
+	write("pyenv", "echo "+pyenvRoot+"\n")
 	t.Setenv("PATH", fx.p("bin"))
 	var buf bytes.Buffer
-	got := DiscoverAndLog(context.Background(), slog.New(slog.NewTextHandler(&buf, nil)), SystemProber(h), nil)
-	paths := ToolDirPaths(got)
-	if !slices.Contains(paths, uvPy) || !slices.Contains(paths, uvCache) || slices.Contains(paths, npmCache) {
+	g := NewToolGrants(slog.New(slog.NewTextHandler(&buf, nil)), SystemProber(h), nil)
+	g.Refresh(context.Background(), "alpha", memTree(map[string]string{"uv.lock": ""}), [][]string{{"pyenv", "versions"}})
+	paths := g.Paths("alpha")
+	if !slices.Contains(paths, uvPy) || slices.Contains(paths, pyenvRoot+"/versions") || len(g.Paths("beta")) != 0 {
 		t.Errorf("granted %v", paths)
 	}
 	out := buf.String()
-	if n := strings.Count(out, "dir="+uvPy); n != 1 || !strings.Contains(out, "class=python") || !strings.Contains(out, "source=\"uv python dir\"") {
-		t.Errorf("uv python dir logged %d times or without class/source:\n%s", n, out)
+	if n := strings.Count(out, "dir="+uvPy); n != 1 || !strings.Contains(out, "project=alpha") || !strings.Contains(out, "tool=uv") || !strings.Contains(out, "source=\"uv python dir\"") {
+		t.Errorf("uv python dir logged %d times or without project/tool/source:\n%s", n, out)
 	}
-	if !strings.Contains(out, "not granted") || !strings.Contains(out, npmCache) {
+	if !strings.Contains(out, "not granted") || !strings.Contains(out, pyenvRoot) {
 		t.Errorf("refusal not logged:\n%s", out)
+	}
+}
+
+// test:tooldirs-mise-shim-refused (D-383): a tool that resolves to a mise
+// shim is not granted (that would hand out the directory of the mise binary,
+// which cannot run the shim without the owner's global config); it is
+// reported as skipped, telling the project to declare the tool in mise.toml.
+func TestTooldirsMiseShimRefused(t *testing.T) {
+	fx := newFixture(t)
+	mise := fx.p("tc/bin/mise")
+	mkdirs(t, fx.p("tc/bin"), fx.p("tc/mise/shims"))
+	if err := os.WriteFile(mise, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	shim := fx.p("tc/mise/shims/golangci-lint")
+	if err := os.Symlink(mise, shim); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeTools{bins: map[string]string{"golangci-lint": shim}}
+	granted, skipped := DiscoverToolDirs(context.Background(), f.prober(fx.p("h")), []string{"golangci-lint"}, nil)
+	if len(granted) != 0 {
+		t.Errorf("a mise shim granted the mise binary directory: %v", granted)
+	}
+	if len(skipped) != 1 || !strings.Contains(skipped[0].Reason, "mise.toml") {
+		t.Errorf("shim not reported with the fix: %+v", skipped)
 	}
 }

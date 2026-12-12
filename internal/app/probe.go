@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/andrewrong/foreman/internal/app/stages"
+	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 )
 
@@ -21,11 +22,12 @@ const probeLang = "probe"
 // on a clean checkout of the default branch head of the project's main
 // workspace, the same place its acceptance items run. Probes of a project run
 // one at a time.
-func newProgramProbe(home, project string, p *Project, c stages.Check) func(context.Context, []string) ([]string, error) {
+func newProgramProbe(home, project string, p *Project, c stages.Check, grants *policy.ToolGrants) func(context.Context, []string) ([]string, error) {
 	var mu sync.Mutex
 	return func(ctx context.Context, programs []string) ([]string, error) {
 		mu.Lock()
 		defer mu.Unlock()
+		grants.AddPrograms(ctx, project, "acceptance verify", programs) // D-383: granted before the first run
 		def, err := p.Mirror.TargetBranch(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("default branch: %w", err)
