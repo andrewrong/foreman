@@ -1073,7 +1073,7 @@ tests:
 - {"name":"test:testtrace-honours-retires-and-baseline","covers":["D-303"]}
 - {"name":"test:tick-error-notified-once","covers":["D-151"]}
 - {"name":"test:toolchain-env-reaches-command-env","covers":["D-347"]}
-- {"name":"test:toolchain-probe-argvs","covers":["D-384"]}
+- {"name":"test:toolchain-probe-argvs","covers":["D-384","D-410"]}
 - {"name":"test:toolcheck-acceptance-programs","covers":["D-383"]}
 - {"name":"test:toolcheck-follows-default-branch","covers":["D-383"]}
 - {"name":"test:toolcheck-per-project-report","covers":["D-383"]}

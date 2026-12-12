@@ -21,6 +21,8 @@ func toolVersionArgs(name string) []string {
 		return []string{"rustc", "--version"}
 	case "gitleaks":
 		return []string{"gitleaks", "version"}
+	case "zig":
+		return []string{"zig", "version"} // zig rejects --version (D-410)
 	case "nodejs":
 		return []string{"node", "--version"}
 	}

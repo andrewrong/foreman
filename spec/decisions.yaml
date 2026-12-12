@@ -2479,3 +2479,10 @@ decisions:
     enforced_by: "test:window-note-delivered-at-next-start；test:window-note-input；test:window-list-shows-pending-notes；test:window-note-for-project；test:answer-by-window-is-attributed；test:answer-by-window-needs-reason；test:foreman-home-from-binary"
     status: active
     # end D-387
+  - id: D-410
+    date: 2026-12-12
+    statement: "（任务 410；补充 D-384 ④ 的探测表，只在文本里引用 D-384；事因：typeless-rs 的体检跑 mise exec -- zig --version，zig 不认 --version（其版本命令是 zig version，否则退出 1 并报 unknown command），被判环境类、暂停项目并帮着触发全局断路器）探测表加一行：zig 用 zig version；其余不变。未覆盖：真实 zig 与 mise 未运行，只断言交给 runner 的命令行。"
+    enforced_by: "test:toolchain-probe-argvs"
+    status: active
+    amends: [D-384]
+    # end D-410
