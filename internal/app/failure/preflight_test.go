@@ -239,8 +239,8 @@ func TestToolchainProbeArgvs(t *testing.T) {
 		}
 		return got
 	}
-	write("mise.toml", "[tools]\nnode = \"22\"\ngo = { version = \"1.27\" }\n\"npm:tsx\" = \"latest\"\ngitleaks = \"8\"\nrust = \"stable\"\n\n[env]\nFOO = \"1\"\n")
-	want := []string{"mise exec -- gitleaks version", "mise exec -- go version", "mise exec -- node --version", "mise exec -- rustc --version"}
+	write("mise.toml", "[tools]\nnode = \"22\"\ngo = { version = \"1.27\" }\n\"npm:tsx\" = \"latest\"\ngitleaks = \"8\"\nrust = \"stable\"\nzig = \"0.14\"\n\n[env]\nFOO = \"1\"\n")
+	want := []string{"mise exec -- gitleaks version", "mise exec -- go version", "mise exec -- node --version", "mise exec -- rustc --version", "mise exec -- zig version"}
 	if got := lines(); !slices.Equal(got, want) {
 		t.Errorf("probes %q, want %q", got, want)
 	}
