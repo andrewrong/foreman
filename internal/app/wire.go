@@ -90,6 +90,7 @@ type Project struct {
 	health *failure.Health
 	// toolSHA is the default-branch head the tool report was computed at (D-383).
 	toolSHA atomic.Value // string
+	cache   cacheTrim    // D-385
 }
 
 // projectConfigs lists every project of cfg, the first one from Config's own

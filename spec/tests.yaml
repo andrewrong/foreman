@@ -199,6 +199,15 @@ tests:
 - {"name":"test:blueprint-waiver-without-reason-rejected","covers":["D-223"]}
 - {"name":"test:branch-protection-plan-unavailable-is-not-applicable","covers":["D-327","D-328"]}
 - {"name":"test:budget-fallback-default","covers":["protocol-run:PP-5"]}
+- {"name":"test:cache-cap-keeps-entries-used-within-five-days","covers":["D-385"]}
+- {"name":"test:cache-cap-keeps-node-modules-when-the-record-is-missing-or-leased","covers":["D-385"]}
+- {"name":"test:cache-cap-leaves-files-that-are-not-cache-entries","covers":["D-385"]}
+- {"name":"test:cache-cap-never-touches-other-versions","covers":["D-385"]}
+- {"name":"test:cache-cap-removes-node-modules-dirs-no-record-names","covers":["D-385"]}
+- {"name":"test:cache-cap-report-line","covers":["D-385"]}
+- {"name":"test:cache-cap-skips-a-leased-live-version","covers":["D-385"]}
+- {"name":"test:cache-cap-trims-least-recently-used-to-eighty-percent","covers":["D-385"]}
+- {"name":"test:cache-cap-under-cap-removes-nothing","covers":["D-385"]}
 - {"name":"test:cancel-closes-open-hold-ask","covers":["D-281"]}
 - {"name":"test:check-base-conflict-uses-base-ref","covers":["D-154"]}
 - {"name":"test:check-conflict-ref-is-default-tip","covers":["D-197"]}
@@ -883,6 +892,7 @@ tests:
 - {"name":"test:secret-file-check","covers":["D-026"]}
 - {"name":"test:secrets-dir-hygiene","covers":["privguard:P6"]}
 - {"name":"test:selfupdate-rollback","covers":["D-047","D-136","D-140"]}
+- {"name":"test:serve-trims-cache-daily","covers":["D-385"]}
 - {"name":"test:services-lifecycle-validated","covers":["D-140"]}
 - {"name":"test:services-project-deploy-keys","covers":["D-171"]}
 - {"name":"test:session-base-ref-lets-coder-rebase","covers":["D-150"]}
@@ -1017,6 +1027,8 @@ tests:
 - {"name":"test:status-no-record-not-in-progress","covers":["D-369"]}
 - {"name":"test:status-render-blueprint-phase-labels","covers":["D-253"]}
 - {"name":"test:status-render-gate-wait","covers":["D-358"]}
+- {"name":"test:status-render-shows-cache-size","covers":["D-385"]}
+- {"name":"test:status-shows-cache-size","covers":["D-385"]}
 - {"name":"test:status-shows-config-revision","covers":["D-161"]}
 - {"name":"test:status-shows-daemon-state","covers":["D-095"]}
 - {"name":"test:status-shows-drain","covers":["D-140"]}
@@ -1097,6 +1109,7 @@ tests:
 - {"name":"test:warm-rebuilds-cache-of-older-format","covers":["D-159"]}
 - {"name":"test:warm-second-run-with-same-inputs-creates-no-entries","covers":["D-178"]}
 - {"name":"test:warm-suppresses-go-trim-in-shared-cache","covers":["D-178"]}
+- {"name":"test:warm-trims-cache","covers":["D-385"]}
 - {"name":"test:warm-version-held-by-two-runs-survives-swap","covers":["D-178"]}
 - {"name":"test:warm-writes-an-empty-record-for-a-project-without-dependencies","covers":["D-178"]}
 - {"name":"test:window-add-creates-data","covers":["D-373"]}

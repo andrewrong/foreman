@@ -101,7 +101,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 		SrtPath: rt.Sandbox.SrtPath, SrtSysvPath: rt.Sandbox.SrtSysvPath, NodeDir: rt.Sandbox.NodeDir,
 		ReadPaths: rt.Sandbox.ReadPaths, DenyRoots: rt.Sandbox.DenyRoots, OwnerHome: ownerHome,
 		SessionGit:     wsgit.Identity{Name: rt.SessionGit.Name, Email: rt.SessionGit.Email},
-		ReviewMaxTurns: eff.Roles["reviewer"].MaxTurns, Run: rt.Run, Deadlines: rt.Deadlines, Pipeline: &rt.Pipeline, SecretsDir: rt.SecretsDir, ProdSecretDirs: schema.ProdSecretDirs(eff.Projects, rt.SecretsDir), Workers: rt.Parallel.Workers, Notify: eff.Notify, LiveNoDeploy: liveNoDeploy(eff),
+		ReviewMaxTurns: eff.Roles["reviewer"].MaxTurns, Run: rt.Run, CacheCapBytes: int64(rt.Resources.CacheMaxGiB) << 30, Deadlines: rt.Deadlines, Pipeline: &rt.Pipeline, SecretsDir: rt.SecretsDir, ProdSecretDirs: schema.ProdSecretDirs(eff.Projects, rt.SecretsDir), Workers: rt.Parallel.Workers, Notify: eff.Notify, LiveNoDeploy: liveNoDeploy(eff),
 		Path: withMiseDir(wsgit.SystemPath()), Mise: miseData(), Ledger: ledger.New(),
 		Toolchain: launch.Mise{EmptyConfig: filepath.Join(home, "githome", "mise", "config.toml"), ToolEnv: model.ToolEnv(profiles)},
 	}, nil
@@ -228,7 +228,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		_ = apiLn.Close()
 		return fail(err)
 	}
-	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Alive: stages.ProcAlive, Startup: app.StartupLines, Health: app.HealthLines, Issues: app.IssueLines, Resources: app.ResourceStatus,
+	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Alive: stages.ProcAlive, Startup: app.StartupLines, Health: app.HealthLines, Issues: app.IssueLines, Caches: app.CacheLines, Resources: app.ResourceStatus,
 		Breaker: app.breaker.Reason, Resume: app.Resume, Cancel: app.Cancel, Answer: app.Answer, Asks: app.Asks, ResumeAll: app.ResumeAll, Onboard: app.OnboardCommand, L0Try: app.L0Try, OnboardLines: app.OnboardLines,
 		ReqAdd: app.AddRequirement, ReqAfter: app.ReqAfter, ReqPriority: app.ReqPriority, Tracking: app.TrackingProjects, Keeper: app.keeperHooks(notify, home), Lifecycle: app.LifecycleHooks(cfg.Clock), Config: rl.StatusLines,
 		Prod: app.ProdHooks(cfg, func(name string) (*schema.Project, bool) {

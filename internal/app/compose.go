@@ -68,6 +68,7 @@ type Config struct {
 	ReviewMaxTurns   int
 	CacheTTL, Effort map[string]string // role -> role.*.cache_ttl, role.*.effort (D-162)
 	Run              schema.Run        // run.* (D-141)
+	CacheCapBytes    int64             // resources.cache_max_gib in bytes: cap of one project's warm Go cache; 0 means the default (D-385)
 	Deadlines        schema.Deadlines  // deadlines.* (D-153)
 	Pipeline         *schema.Pipeline  // pipeline.*; nil means the defaults (D-232)
 
@@ -252,6 +253,8 @@ type App struct {
 	log        *slog.Logger      // nil: lines go to LoopOptions.Out
 	issues     *failure.IssueLog // the foreman issue log (D-105 1)
 	backupNext time.Time         // after a failed backup, none is tried before this time (backup.go)
+	cacheNext  atomic.Int64      // unix nanoseconds: no cache trim is started before this time (cachetrim.go, D-385)
+	cacheBusy  atomic.Bool
 	systemic   *failure.Systemic // reports failures that several Runs share (D-141 4)
 	quota      *failure.Quota    // usage-limit pause (D-173); nil when there is no breaker
 	breaker    *failure.Breaker  // the global circuit breaker (D-110 1); nil in tests that do not look at it
