@@ -1,6 +1,8 @@
 package check
 
 import (
+	"os"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -68,7 +70,7 @@ var toolInstallRE = regexp.MustCompile(`mise (?:error|warn)[^\n]*(?:install|down
 func EnvSignature(log string) string {
 	low := strings.ToLower(log)
 	for _, s := range envSignatures() {
-		if strings.Contains(low, s) {
+		if strings.Contains(low, s) && !(s == epermSignature && onlyProjectPaths(low)) {
 			return s
 		}
 	}
@@ -79,6 +81,42 @@ func EnvSignature(log string) string {
 		return "tool install or fetch failed"
 	}
 	return ""
+}
+
+const epermSignature = "operation not permitted"
+
+// epermPathRE picks the denied absolute path out of a line that says the
+// operation was not permitted.
+var epermPathRE = regexp.MustCompile(`(/[^\s:'",]*)`)
+
+// onlyProjectPaths reports whether every "operation not permitted" line of the
+// (lower-cased) log names a path the owner could not write outside the sandbox
+// either: one directly under the filesystem root (other than /tmp, /var and
+// /private) or under a parent that does not exist. Such a refusal is the
+// project's own bug (D-386). A line without a path counts as the sandbox's.
+func onlyProjectPaths(low string) bool {
+	found := false
+	for _, line := range strings.Split(low, "\n") {
+		if !strings.Contains(line, epermSignature) {
+			continue
+		}
+		m := epermPathRE.FindStringSubmatch(line)
+		if m == nil || !unwritablePath(m[1]) {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
+func unwritablePath(p string) bool {
+	p = path.Clean(p)
+	dir := path.Dir(p)
+	if dir == "/" {
+		return p != "/" && !slices.Contains([]string{"/tmp", "/var", "/private"}, p)
+	}
+	_, err := os.Stat(dir)
+	return os.IsNotExist(err)
 }
 
 // netSignatures are the fragments of one failing test's output that say the

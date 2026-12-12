@@ -347,6 +347,7 @@ tests:
 - {"name":"test:e2e-ci-fail-extra-round-reaches-coder","covers":["D-304"]}
 - {"name":"test:e2e-ci-fail-repeat-signature-hands-off","covers":["D-304"]}
 - {"name":"test:e2e-repair-fresh-session","covers":["D-301"]}
+- {"name":"test:env-signature-unwritable-path","covers":["D-386"]}
 - {"name":"test:envclass-db-dial","covers":["D-296"]}
 - {"name":"test:envclass-tool-install","covers":["D-382"]}
 - {"name":"test:exec-runner-cancel-sends-sigterm-first","covers":["D-325"]}
@@ -414,6 +415,7 @@ tests:
 - {"name":"test:health-check-sees-packages-added-to-warm-cache","covers":["D-359"]}
 - {"name":"test:health-due-when-sandbox-runtime-changes","covers":["D-314"]}
 - {"name":"test:health-env-no-repair","covers":["D-320"]}
+- {"name":"test:health-env-node-test-split","covers":["D-386"]}
 - {"name":"test:health-env-sandbox-eperm-split","covers":["D-354"]}
 - {"name":"test:health-env-shmget-split","covers":["D-355"]}
 - {"name":"test:health-ok-before-cache-warm","covers":["D-241"]}
