@@ -13,7 +13,7 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
-// TestOwnerNoticeSharedFailureIsForemanProblem (D-381): a second, unrelated
+// TestOwnerNoticeSharedFailureIsForemanProblem (D-382): a second, unrelated
 // requirement fails its check with the signature another requirement is already
 // handed off on. The Telegram text says it is foreman's problem for the main
 // window, that the owner does nothing, and never offers retry or drop; the

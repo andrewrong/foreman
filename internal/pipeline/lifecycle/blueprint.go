@@ -533,7 +533,7 @@ func (b *Blueprint) Cancel(ctx context.Context, reqID string) error {
 }
 
 // sharedHandoff returns another requirement whose open hand-off carries the
-// signature (D-381): the same failure on an unrelated requirement is foreman's
+// signature (D-382): the same failure on an unrelated requirement is foreman's
 // own problem, not the code's. Empty when there is none.
 func sharedHandoff(ctx context.Context, tx *sql.Tx, reqID string, ev blueprint.Event) (string, error) {
 	if ev.Name != "check_fail" || ev.Signature == "" {

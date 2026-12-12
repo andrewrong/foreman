@@ -65,7 +65,7 @@ func TestBlueprintHandoffIsRecordedNotPushed(t *testing.T) {
 	}
 	// D-360: only the one-line outcome goes out, once; the long text and the ask stay recorded.
 	if len(pushed) != 1 || !strings.HasPrefix(pushed[0].Text, sampleReq+" 「add Add」 checking 已转人工：check 未通过") || !strings.Contains(pushed[0].Text, "〔目标：Add adds two ints〕") || strings.Count(pushed[0].Text, "\n") != 1 {
-		t.Fatalf("Telegram got %+v, want the single outcome line with its action line (D-381)", pushed)
+		t.Fatalf("Telegram got %+v, want the single outcome line with its action line (D-382)", pushed)
 	}
 	for _, want := range []string{sampleReason, "需要你选择：重试或放弃", "\n你要做的：", "foreman continue " + sampleReq, "foreman cancel " + sampleReq} {
 		if !strings.Contains(pushed[0].Text, want) {

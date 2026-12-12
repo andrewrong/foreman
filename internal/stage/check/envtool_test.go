@@ -4,7 +4,7 @@ import "testing"
 
 // A log that says a tool could not be installed or fetched (mise or npm on a
 // network the sandbox does not give) is the machine's failure, not the code's:
-// it is environment-class, so it waits and ends in a foreman fault (D-381).
+// it is environment-class, so it waits and ends in a foreman fault (D-382).
 func TestEnvclassToolInstall(t *testing.T) {
 	t.Parallel()
 	for log, want := range map[string]bool{

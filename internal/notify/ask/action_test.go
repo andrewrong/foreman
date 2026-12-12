@@ -12,7 +12,7 @@ func lastLine(s string) string {
 }
 
 // An ask message ends with one "你要做的：" line: the one the producer wrote,
-// moved to the end, or a generic one that says tapping a button decides (D-381).
+// moved to the end, or a generic one that says tapping a button decides (D-382).
 func TestOwnerAskSaysWhatDecidingMeans(t *testing.T) {
 	a := goodAsk()
 	if l := lastLine(a.Text()); !strings.HasPrefix(l, "你要做的：") || !strings.Contains(l, "按钮") {

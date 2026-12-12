@@ -15,7 +15,7 @@ func lastLine(s string) string {
 }
 
 // Every owner line ends with "你要做的：…": a live notice needs nothing, but one
-// with unproven acceptance items says where to look (D-381).
+// with unproven acceptance items says where to look (D-382).
 func TestOwnerNoticeLiveSaysWhatToDo(t *testing.T) {
 	r := newRig(t)
 	r.merged("R-demo-1", "加缓存", "aaa", "internal/x/x.go")

@@ -151,7 +151,7 @@ type Event struct {
 	Conflict     bool          // check_fail, merge_conflict, merge_back_conflict: a real content conflict with the default branch (D-298)
 	Detail       string        // failure output or the coder's env_blocked note; told to the owner as it came, read by Decide only to tell whether two infra errors are the same one (D-368)
 	Release      string        // the foreman release applying the event (D-368)
-	SharedWith   string        // check_fail: another requirement whose open hand-off carries the same signature (D-381)
+	SharedWith   string        // check_fail: another requirement whose open hand-off carries the same signature (D-382)
 }
 
 // Outcome is the result of one applied event.

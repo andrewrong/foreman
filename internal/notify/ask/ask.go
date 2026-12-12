@@ -92,7 +92,7 @@ func (a Ask) body() string {
 }
 
 // ActionPrefix starts the one line every owner message ends with: what the owner
-// has to do, or that nothing is needed (D-381).
+// has to do, or that nothing is needed (D-382).
 const ActionPrefix = "你要做的："
 
 // genericAction is the closing line of an ask whose producer wrote none.

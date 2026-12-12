@@ -60,7 +60,7 @@ func isDependencySignature(sig string) bool { return slices.Contains(dependencyS
 var dialDownRE = regexp.MustCompile(`dial (?:unix|tcp)[^\n]*(?:no such file or directory|connection refused)`)
 
 // toolInstallRE: mise or npm tried to install or fetch a tool and the network
-// refused (D-381); the sandbox gives no network for an install.
+// refused (D-382); the sandbox gives no network for an install.
 var toolInstallRE = regexp.MustCompile(`mise (?:error|warn)[^\n]*(?:install|download|error sending request|dns error|timed out)|npm (?:error|err!) (?:code )?(?:enotfound|etimedout|econnreset|eai_again|econnrefused)`)
 
 // EnvSignature returns the first environment signature the log contains, or

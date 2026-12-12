@@ -19,7 +19,7 @@ const SameInfraLimit = 3
 // failure rather than the requirement's or something a human must do. A check
 // failure whose signature another requirement's hand-off already carries is
 // foreman's too: the same failure on unrelated requirements is the machine's,
-// not the code's (D-381).
+// not the code's (D-382).
 func foremanFault(ev Event) bool {
 	if ev.Name == "check_fail" && ev.SharedWith != "" {
 		return true

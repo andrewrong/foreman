@@ -55,7 +55,7 @@ func queueHandoffOutcome(ctx context.Context, tx *sql.Tx, reqID string, before b
 	case out.Machine.Fault != "" && out.Machine.Fault == before.ResumedFault: // D-368: this release did not cure it
 		msg = " " + before.State + " 阶段：新版本上仍是同一个 foreman 故障：" + body + "；继续停在开发会话处理"
 		action = "\n你要做的：无需操作（开发会话继续修，修好的新版本上线后会再自动重试）"
-	case ev.SharedWith != "": // D-381: the same failure sits on an unrelated requirement
+	case ev.SharedWith != "": // D-382: the same failure sits on an unrelated requirement
 		msg = " " + before.State + " 阶段：这是 foreman 自己的问题，需要主窗口修复（同样的失败也卡住了 " + ev.SharedWith + "，不是需求本身的错）：" + body
 		action = "\n你要做的：无需操作（主窗口修复 foreman 后，新版本上线会自动重试一次，不需要你点重试或放弃）"
 	case out.Machine.Fault != "":

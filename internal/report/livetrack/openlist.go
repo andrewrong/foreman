@@ -66,7 +66,7 @@ func (r *Runner) openList(ctx context.Context) error {
 		}
 		b.WriteString("\n- " + model.ReqLine(v.ID, v.Title, v.Goal, v.PR, text))
 	}
-	if needsOwner { // D-381: the closing line says what the owner does
+	if needsOwner { // D-382: the closing line says what the owner does
 		b.WriteString("\n你要做的：标「等你决定」的需求，回答 Telegram 里它的询问（点按钮），或用 foreman status 看详情；其余无需操作")
 	} else {
 		b.WriteString("\n你要做的：无需操作（都在自动推进，或等开发会话处理）")
