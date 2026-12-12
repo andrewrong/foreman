@@ -33,19 +33,28 @@ func TestAdmissionGapGoesToMainWindowOnce(t *testing.T) {
 		t.Cleanup(func() { a.Close() })
 		s.App = a
 	}
-	chat := &ciChat{}
+	chat := &ciChat{} // the owner's channel; the old code pushed admission gaps through it
 	notes := func() []string {
 		var out []string
-		for i := 1; ; i++ {
-			var text string
-			err := s.App.Stores.Work.Read(t.Context(), func(tx *sql.Tx) error {
-				return tx.QueryRow(`SELECT text FROM main_notes ORDER BY id LIMIT 1 OFFSET ?`, i-1).Scan(&text)
-			})
+		err := s.App.Stores.Work.Read(t.Context(), func(tx *sql.Tx) error {
+			rows, err := tx.Query(`SELECT text FROM main_notes ORDER BY id`)
 			if err != nil {
-				return out
+				return err
 			}
-			out = append(out, text)
+			defer rows.Close()
+			for rows.Next() {
+				var text string
+				if err := rows.Scan(&text); err != nil {
+					return err
+				}
+				out = append(out, text)
+			}
+			return rows.Err()
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
+		return out
 	}
 	restart() // the new daemon checks onboarding with the gap present
 	got := notes()
@@ -63,14 +72,22 @@ func TestAdmissionGapGoesToMainWindowOnce(t *testing.T) {
 			t.Errorf("note lacks %q:\n%s", want, found)
 		}
 	}
-	for _, m := range chat.all() {
-		if strings.Contains(m, "接入标准") {
-			t.Errorf("the owner was pushed an admission gap: %s", m)
-		}
-	}
 	before := len(got)
 	restart()
 	if after := notes(); len(after) != before {
 		t.Errorf("a restart left the same admission note again: %d -> %d notes", before, len(after))
+	}
+	// Compose runs its first check before the owner's channel exists, so a push
+	// there would be dropped for the wrong reason. Wire the channel, then let the
+	// gap change (a second uncovered job) and check again: the new set is told to
+	// the main window and still not to the owner.
+	s.App.SetCIKitNotify(chat.send, nil)
+	s.Gh.Set(func() { s.Gh.Workflows["ci.yml"] += docsJob })
+	s.App.CheckOnboarding(t.Context())
+	if after := notes(); len(after) != before+1 || !strings.Contains(after[len(after)-1], "接入标准") {
+		t.Fatalf("a changed gap did not leave a new note: %d -> %q", before, after)
+	}
+	if got := chat.all(); len(got) != 0 || chat.attempts() != 0 {
+		t.Errorf("the owner was pushed an admission gap: %q", got)
 	}
 }

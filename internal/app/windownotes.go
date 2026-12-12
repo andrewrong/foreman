@@ -3,10 +3,8 @@ package app
 import (
 	"context"
 	"database/sql"
-	"strings"
 
 	"github.com/andrewrong/foreman/internal/clock"
-	"github.com/andrewrong/foreman/internal/notify/note"
 	"github.com/andrewrong/foreman/internal/ops/window"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
@@ -71,9 +69,5 @@ func (a *App) tickWindowNotes(ctx context.Context, cfg Config) {
 // leaveMainNote is the fallback when the project has no requirement window.
 func (a *App) leaveMainNote(ctx context.Context, clk clock.Clock, project, text string) bool {
 	text = "项目 " + project + " 没有需求窗口，owner 已被告知去那边看；请代为处理或转交：\n" + text
-	if len(text) > note.MaxText {
-		text = strings.ToValidUTF8(text[:note.MaxText], "")
-	}
-	_, err := note.Store{DB: a.Stores.Work, Clock: clk}.Add(ctx, "foreman", text)
-	return err == nil
+	return a.addMainNote(ctx, clk, text) == nil
 }

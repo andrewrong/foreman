@@ -38,11 +38,17 @@ func (a *App) rectifyFn(project string) func(context.Context, []model.AdmissionF
 // notification is wired, as Compose runs the first check.
 func (a *App) notifyMain(clk clock.Clock) func(context.Context, string) {
 	return func(ctx context.Context, text string) {
-		if len(text) > note.MaxText {
-			text = strings.ToValidUTF8(text[:note.MaxText], "")
-		}
-		_, _ = note.Store{DB: a.Stores.Work, Clock: clk}.Add(ctx, "foreman", text)
+		_ = a.addMainNote(ctx, clk, text)
 	}
+}
+
+// addMainNote stores text as a note from foreman, cut to the note limit.
+func (a *App) addMainNote(ctx context.Context, clk clock.Clock, text string) error {
+	if len(text) > note.MaxText {
+		text = strings.ToValidUTF8(text[:note.MaxText], "")
+	}
+	_, err := note.Store{DB: a.Stores.Work, Clock: clk}.Add(ctx, "foreman", text)
+	return err
 }
 
 // protectionFn reads the required status checks of the branch the project
