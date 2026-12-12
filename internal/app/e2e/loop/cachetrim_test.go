@@ -14,6 +14,15 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 )
 
+// oldest is how long ago the entries a test expects to be trimmed were last
+// used. Trim removes the least recently used files first, in batches of 500
+// that each need the live version free of leases, and the seeded warm cache
+// holds ~1000 files last used about a month before the fake clock. An entry
+// younger than those is removed in the last batch, where a concurrent health
+// session leasing the version makes the trim stop with "in use" (flaky under
+// -parallel 4). An entry older than all of them goes in the first batch.
+const oldest = 365 * 24 * time.Hour
+
 // cacheEntry writes a Go cache file of the live warm version of master, last
 // used age before now (atime and mtime), and returns its path.
 func cacheEntry(t *testing.T, master string, i int, now time.Time, age time.Duration) string {
@@ -69,7 +78,7 @@ func TestServeTrimsCacheDaily(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldA := cacheEntry(t, master, 1, now, 30*day)
+	oldA := cacheEntry(t, master, 1, now, oldest)
 	recent := cacheEntry(t, master, 2, now, 2*day)
 
 	sv := serve(t, s.App, s.Cfg, s.Clk, time.Hour, nil)
@@ -96,7 +105,7 @@ func TestServeTrimsCacheDaily(t *testing.T) {
 		t.Errorf("status cache lines = %v", lines)
 	}
 
-	oldB := cacheEntry(t, master, 3, now, 30*day)
+	oldB := cacheEntry(t, master, 3, now, oldest)
 	for range 22 { // 23 hours after the successful run: not yet
 		sv.step(time.Hour)
 	}
@@ -117,7 +126,7 @@ func TestWarmTrimsCache(t *testing.T) {
 	t.Parallel()
 	s := NewScenarioTuned(t, noSeed, func(c *app.Config) { c.CacheCapBytes = 1 })
 	warmed(t, s)
-	old := cacheEntry(t, s.App.CacheDir, 1, s.Clk.Now(), 30*24*time.Hour)
+	old := cacheEntry(t, s.App.CacheDir, 1, s.Clk.Now(), oldest)
 	s.F.PushMain(map[string]string{"OTHER.txt": "moves main\n"}, "main moves")
 	if c := s.App.WarmCache(context.Background(), s.Cfg); !c.OK {
 		t.Fatalf("warm: %v", c)
