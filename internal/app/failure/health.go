@@ -44,6 +44,9 @@ type HealthRecord struct {
 	// Toolchain is the hash of the toolchain files at Head (D-384); a different
 	// one makes the project's preflight run again.
 	Toolchain string `json:"toolchain,omitempty"`
+	// Version is the foreman version the record was made with (D-411); a record
+	// without one counts as made by another version.
+	Version string `json:"version,omitempty"`
 }
 
 // Health is the D-104 state of one project. The scheduler asks Open
@@ -55,6 +58,8 @@ type Health struct {
 	// config identifies what a verdict was reached with (the l0 commands, the
 	// loopback switch and the foreman version); a different one is checked again.
 	Config string
+	// Version is the running foreman version (D-411); "" means Version().
+	Version string
 	// Head returns the default branch head that is ready to check: its cache is
 	// warmed (or the warm-up of that very head failed). ok is false when there
 	// is none yet.
@@ -187,7 +192,8 @@ func (h *Health) PassedAt(sha string) bool {
 
 // Due reports whether a check should start now, and for which head: once per
 // head and at most once a day, except that a project never checked, or last
-// checked under other settings, is checked at once.
+// checked under other settings, is checked at once; after a daemon start only
+// a new foreman version or an unhealthy last verdict adds a check (D-411).
 func (h *Health) Due(ctx context.Context) (string, bool, error) {
 	if !h.Enabled {
 		return "", false, nil
@@ -203,9 +209,12 @@ func (h *Health) Due(ctx context.Context) (string, bool, error) {
 	first := !h.checked
 	h.mu.Unlock()
 	switch {
-	case rec == nil || rec.Config != h.Config || first:
-		// First tick after a start (D-384): the environment may have changed
-		// while foremand was down.
+	case rec == nil || rec.Config != h.Config:
+		return sha, true, nil
+	case first && (!rec.OK || rec.Version != h.version()):
+		// First tick after a start (D-384, D-411): the environment may have
+		// changed while foremand was down. Forced only where it can matter: a
+		// new foreman version, or a project that was not healthy.
 		return sha, true, nil
 	case h.Toolchain != nil && h.toolchainAt(ctx, sha) != rec.Toolchain:
 		return sha, true, nil
@@ -223,6 +232,14 @@ func (h *Health) Due(ctx context.Context) (string, bool, error) {
 	return sha, true, nil
 }
 
+// version is the foreman version records are made with.
+func (h *Health) version() string {
+	if h.Version != "" {
+		return h.Version
+	}
+	return Version()
+}
+
 // Check runs the health check of sha and records the verdict. An error means
 // no verdict could be made; nothing is recorded and a later tick retries.
 func (h *Health) Check(ctx context.Context, sha string) (HealthRecord, error) {
@@ -234,7 +251,7 @@ func (h *Health) Check(ctx context.Context, sha string) (HealthRecord, error) {
 		return HealthRecord{}, err
 	}
 	prev := h.Last()
-	rec := HealthRecord{Head: sha, At: h.Clock.Now().UTC().Format(time.RFC3339), Config: h.Config, OK: res.OK,
+	rec := HealthRecord{Head: sha, At: h.Clock.Now().UTC().Format(time.RFC3339), Config: h.Config, Version: h.version(), OK: res.OK,
 		Command: res.Command, Detail: res.Detail, LogTail: res.LogTail, Env: !res.OK && res.Env, EnvSig: res.EnvSig}
 	if h.Toolchain != nil {
 		rec.Toolchain = h.toolchainAt(ctx, sha)

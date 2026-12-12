@@ -25,6 +25,8 @@ type preflightRig struct {
 	tool    string // toolchain hash at head
 	verdict stagecheck.Health
 	runs    int
+	ver     string // foreman version of the next daemon start
+	cfg     string // project config identity of the next daemon start
 }
 
 func newPreflightRig(t *testing.T) *preflightRig {
@@ -35,7 +37,7 @@ func newPreflightRig(t *testing.T) *preflightRig {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	r := &preflightRig{t: t, st: st, clk: clk, head: "aaaaaaaaaaaa", tool: "t1", verdict: stagecheck.Health{OK: true}}
+	r := &preflightRig{t: t, st: st, clk: clk, head: "aaaaaaaaaaaa", tool: "t1", ver: "v1", cfg: "cfg", verdict: stagecheck.Health{OK: true}}
 	r.h = r.build()
 	return r
 }
@@ -43,7 +45,7 @@ func newPreflightRig(t *testing.T) *preflightRig {
 // build is a daemon start: a fresh Health over the same global.db.
 func (r *preflightRig) build() *Health {
 	pf := Preflight{Work: r.st.Work, Clock: r.clk, Project: "p"}
-	h := &Health{DB: r.st.Global, Clock: r.clk, Project: "p", Config: "cfg", Enabled: true,
+	h := &Health{DB: r.st.Global, Clock: r.clk, Project: "p", Config: r.cfg, Version: r.ver, Enabled: true,
 		Head:      func(context.Context) (string, bool, error) { return r.head, true, nil },
 		Toolchain: func(context.Context, string) string { return r.tool },
 		Run: func(context.Context, string) (stagecheck.Health, error) {
@@ -105,9 +107,10 @@ func probeFailure() stagecheck.Health {
 		Detail: "toolchain probe \"mise exec -- node --version\" failed", LogTail: "mise ERROR failed to install node@22\nerror sending request"}
 }
 
-// test:preflight-forced-after-start (D-384): a project that passed minutes ago
-// on this very head and toolchain is checked again on the first tick after
-// every daemon start, once, and not again on the ticks after.
+// test:preflight-forced-after-start (D-384, D-411): a project that passed
+// minutes ago on this very head and toolchain is checked again on the first
+// tick after a daemon start of a different foreman version, once, and not
+// again on the ticks after.
 func TestPreflightForcedAfterStart(t *testing.T) {
 	t.Parallel()
 	r := newPreflightRig(t)
@@ -117,7 +120,8 @@ func TestPreflightForcedAfterStart(t *testing.T) {
 	if r.tick() {
 		t.Fatal("a second check ran on the same head in the same process")
 	}
-	r.h = r.build() // foremand restarts
+	r.ver = "v2"
+	r.h = r.build() // foremand restarts with a new foreman
 	if !r.tick() || r.runs != 2 {
 		t.Fatalf("no preflight on the first tick after a restart (runs=%d)", r.runs)
 	}
@@ -191,6 +195,7 @@ func TestPreflightFailureReachesMainAndOwner(t *testing.T) {
 	}
 	r.verdict = probeFailure() // a new failure after recovery is reported again
 	r.head = "eeeeeeeeeeee"
+	r.ver = "v2" // a new foreman: the healthy project is checked on start (D-411)
 	r.h = r.build()
 	r.tick()
 	if got := len(r.rows(`SELECT text FROM main_notes`)); got != 2 {
