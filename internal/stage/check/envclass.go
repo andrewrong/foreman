@@ -67,10 +67,15 @@ var toolInstallRE = regexp.MustCompile(`mise (?:error|warn)[^\n]*(?:install|down
 
 // EnvSignature returns the first environment signature the log contains, or
 // "" when its failure is not environment-class.
-func EnvSignature(log string) string {
+func EnvSignature(log string) string { return envSignature(log, os.Stat) }
+
+// envSignature is EnvSignature with the filesystem probe injected: the verdict
+// on an "operation not permitted" path asks stat whether its parent exists
+// (D-386), so the host filesystem is part of the input; tests pass a fake.
+func envSignature(log string, stat func(string) (os.FileInfo, error)) string {
 	low := strings.ToLower(log)
 	for _, s := range envSignatures() {
-		if strings.Contains(low, s) && !(s == epermSignature && onlyProjectPaths(low)) {
+		if strings.Contains(low, s) && !(s == epermSignature && onlyProjectPaths(low, stat)) {
 			return s
 		}
 	}
@@ -94,14 +99,14 @@ var epermPathRE = regexp.MustCompile(`(/[^\s:'",]*)`)
 // either: one directly under the filesystem root (other than /tmp, /var and
 // /private) or under a parent that does not exist. Such a refusal is the
 // project's own bug (D-386). A line without a path counts as the sandbox's.
-func onlyProjectPaths(low string) bool {
+func onlyProjectPaths(low string, stat func(string) (os.FileInfo, error)) bool {
 	found := false
 	for _, line := range strings.Split(low, "\n") {
 		if !strings.Contains(line, epermSignature) {
 			continue
 		}
 		m := epermPathRE.FindStringSubmatch(line)
-		if m == nil || !unwritablePath(m[1]) {
+		if m == nil || !unwritablePath(m[1], stat) {
 			return false
 		}
 		found = true
@@ -109,13 +114,13 @@ func onlyProjectPaths(low string) bool {
 	return found
 }
 
-func unwritablePath(p string) bool {
+func unwritablePath(p string, stat func(string) (os.FileInfo, error)) bool {
 	p = path.Clean(p)
 	dir := path.Dir(p)
 	if dir == "/" {
 		return p != "/" && !slices.Contains([]string{"/tmp", "/var", "/private"}, p)
 	}
-	_, err := os.Stat(dir)
+	_, err := stat(dir)
 	return os.IsNotExist(err)
 }
 

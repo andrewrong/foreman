@@ -49,16 +49,6 @@ func parseNodeBlocks(out string) []nodeFailure {
 	return res
 }
 
-// ParseNodeFailures returns the names of the failing tests of node:test output,
-// or nil when the log has no failing-tests summary.
-func ParseNodeFailures(out string) []string {
-	var names []string
-	for _, f := range parseNodeBlocks(out) {
-		names = append(names, f.Name)
-	}
-	return names
-}
-
 // nodeHasRealFailure reports whether the log names its failing node tests and at
 // least one of them has no sandbox or network signature in its own block: then
 // a sandbox line elsewhere in the log is not what failed the command (D-354).
