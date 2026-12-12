@@ -2492,3 +2492,9 @@ decisions:
     enforced_by: "test:health-restart-same-version-keeps-verdict；test:health-restart-new-version-forces；test:health-restart-own-config-forces；test:health-restart-unhealthy-forces；test:health-restart-record-without-version-forces；test:preflight-forced-after-start"
     status: active
     # end D-411
+  - id: D-414
+    date: 2026-12-12
+    statement: "（任务 414；owner 2026-12-12 批准；事因：owner 的 Telegram 里有他做不了或不必做的推送——“S3 CI 覆盖有缺口”要改配置，H5 交接的 spec 冲突要在需求窗口里改；foremand 重启后同一批事项又推一遍）补充 D-110 ②、D-360 ①、D-387、D-323 ④，只在文本里引用（它们已被别的条目 amends，F8）。① 接入标准（D-323 的 S3、S5、S6）里只能靠配置、凭据或仓库设置解决的事项，不再推给 owner，改为给开发窗口留一条 main_notes（来自 foreman，写明 owner 没有被推送、处理完 foreman note done）；留言在 Compose 时即可写，不依赖 Telegram 是否已接好。② 同一组事项只留一次，去重记录写在 global.db 的 meta（键 admission_told/<项目>），重启后不重复；事项清空后再出现算新的一组；留言失败不记为已告知。③ H5 交接（需求本身的问题，如 spec 冲突）的 outcome_handoff 一行改为只指路：“你要做的：去 <项目> 窗口看 <R-xxx>”，带原因（失败原因首行至多 240 字，此前 80 字会截掉真正的原因）；删掉“在 Telegram 的询问里点重试或放弃”的错误说法（H5 按 D-110 ② 不发询问）。D-368、D-382、foreman 自身故障三种“无需操作”的文字不变，也不给需求窗口留言。④ 同一事务里新增 notify_queue 行 kind=window_note（不在 ownerNoticeKinds，永远不推 Telegram），正文含阶段、失败、原因全文、修复轮数与 foreman continue、foreman cancel；foremand 每个 tick 把它经 window.LeaveForProject（foreman answer 同一通道）留给该项目的需求窗口信箱并记 sent_at；项目没有需求窗口时改留一条 main_notes，指路不落空；留言失败则留在队列下个 tick 重试。⑤ 未改：cikit 的每日缺口提醒与清单变化通知仍发 Telegram（它们自己持久化 reminded_at，重启不重复）；resource 监视器与系统性故障通知的内存去重仍会在重启后重发一次。未覆盖：真实 Telegram、真实需求窗口与 herdr 未运行，只断言信箱文件、main_notes 行与假 Telegram 收到的文本。"
+    enforced_by: "test:owner-outcome-handoff-notice；test:owner-outcome-handoff-says-what-to-do；test:handoff-outcome-keeps-the-cause；test:handoff-leaves-requirement-window-note；test:fault-handoff-leaves-no-window-note；test:handoff-reaches-requirement-window；test:handoff-without-requirement-window-goes-to-main-window；test:blueprint-handoff-is-recorded-not-pushed；test:admission-owner-findings-told-once-across-restart；test:admission-gap-goes-to-main-window-once"
+    status: active
+    # end D-414

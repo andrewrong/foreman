@@ -29,10 +29,8 @@ func TestOwnerOutcomeHandoffSaysWhatToDo(t *testing.T) {
 		t.Fatalf("%d rows: %q", len(got), got)
 	}
 	last := lastLine(got[0])
-	for _, want := range []string{"你要做的：", "foreman continue R-p-5", "foreman cancel R-p-5"} {
-		if !strings.Contains(last, want) {
-			t.Errorf("last line lacks %q:\n%s", want, got[0])
-		}
+	if !strings.Contains(last, "去 p 窗口看 R-p-5") || strings.Contains(last, "Telegram") {
+		t.Errorf("last line does not point at the requirement window:\n%s", got[0])
 	}
 	if !strings.HasPrefix(last, "你要做的：") {
 		t.Errorf("the action is not its own last line:\n%s", got[0])

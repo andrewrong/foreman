@@ -37,7 +37,9 @@ tests:
 - {"name":"test:add-dependency-in-srt","covers":["D-178"]}
 - {"name":"test:admission-branch-protection-not-applicable","covers":["D-327"]}
 - {"name":"test:admission-branch-protection-plan-unavailable-reaches-status","covers":["D-327","D-328"]}
+- {"name":"test:admission-gap-goes-to-main-window-once","covers":["D-414"]}
 - {"name":"test:admission-onboarded-grace-deadline-from-first-check","covers":["D-323"]}
+- {"name":"test:admission-owner-findings-told-once-across-restart","covers":["D-414"]}
 - {"name":"test:admission-rectification-requirement-capped","covers":["D-324"]}
 - {"name":"test:admission-s1-offline-build-gate","covers":["D-323"]}
 - {"name":"test:admission-s2-classifies-l0-failure-with-hint","covers":["D-323"]}
@@ -129,7 +131,7 @@ tests:
 - {"name":"test:blueprint-handoff-continue-needs-moved-branch","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-continue-to-merged","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-continue-transitions","covers":["D-223"]}
-- {"name":"test:blueprint-handoff-is-recorded-not-pushed","covers":["D-290","D-360","D-363"]}
+- {"name":"test:blueprint-handoff-is-recorded-not-pushed","covers":["D-290","D-360","D-363","D-414"]}
 - {"name":"test:blueprint-handoff-message-content","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-retry-button","covers":["D-243"]}
 - {"name":"test:blueprint-handoff-retry-without-push","covers":["D-243"]}
@@ -377,6 +379,7 @@ tests:
 - {"name":"test:failure-fallback-multi-project","covers":["D-110"]}
 - {"name":"test:failure-routing","covers":["D-105"]}
 - {"name":"test:fault-handoff-belongs-to-dev-session","covers":["D-368"]}
+- {"name":"test:fault-handoff-leaves-no-window-note","covers":["D-414"]}
 - {"name":"test:fault-handoff-leaves-note-for-main-window","covers":["D-384"]}
 - {"name":"test:fault-handoff-resumed-by-new-release","covers":["D-368"]}
 - {"name":"test:fault-handoff-same-error-stays-with-dev-session","covers":["D-368"]}
@@ -419,6 +422,10 @@ tests:
 - {"name":"test:guardrail-extra-holds-merge","covers":["D-311"]}
 - {"name":"test:guardrail-extra-untouched-merges","covers":["D-311"]}
 - {"name":"test:guardrail-list-from-spec","covers":["D-311"]}
+- {"name":"test:handoff-leaves-requirement-window-note","covers":["D-414"]}
+- {"name":"test:handoff-outcome-keeps-the-cause","covers":["D-414"]}
+- {"name":"test:handoff-reaches-requirement-window","covers":["D-414"]}
+- {"name":"test:handoff-without-requirement-window-goes-to-main-window","covers":["D-414"]}
 - {"name":"test:harness-binary-from-path","covers":["D-084"]}
 - {"name":"test:harness-cache-ttl-env","covers":["D-162"]}
 - {"name":"test:harness-claude-argv","covers":["D-066"]}
@@ -656,8 +663,8 @@ tests:
 - {"name":"test:owner-outcome-dropped-and-rejected-say-no-action","covers":["D-382"]}
 - {"name":"test:owner-outcome-dropped-notice","covers":["D-360","D-363"]}
 - {"name":"test:owner-outcome-fault-handoff-says-no-action","covers":["D-382"]}
-- {"name":"test:owner-outcome-handoff-notice","covers":["D-360","D-363"]}
-- {"name":"test:owner-outcome-handoff-says-what-to-do","covers":["D-382"]}
+- {"name":"test:owner-outcome-handoff-notice","covers":["D-360","D-363","D-414"]}
+- {"name":"test:owner-outcome-handoff-says-what-to-do","covers":["D-382","D-414"]}
 - {"name":"test:owner-outcome-live-after-alarm-is-one-message","covers":["D-360"]}
 - {"name":"test:owner-outcome-live-no-deploy-notice","covers":["D-360"]}
 - {"name":"test:owner-outcome-live-notice","covers":["D-360","D-363"]}

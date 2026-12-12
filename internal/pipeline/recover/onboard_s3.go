@@ -9,6 +9,7 @@ package recover
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"sort"
@@ -266,28 +267,68 @@ func split(fs []model.AdmissionFinding) (code, owner []model.AdmissionFinding) {
 	return code, owner
 }
 
+// toldKey is the meta key of the owner-finding set last handed to the
+// development window for project.
+func toldKey(project string) string { return "admission_told/" + project }
+
+// wasTold reports whether key is what project was last told; memory first, then
+// the global database, so a restarted daemon does not tell a set again (D-414).
+func (o *Onboarding) wasTold(ctx context.Context, project, key string) bool {
+	o.mu.Lock()
+	last, ok := o.told[project]
+	o.mu.Unlock()
+	if ok {
+		return last == key
+	}
+	if o.DB == nil {
+		return key == ""
+	}
+	var v string
+	err := o.DB.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, toldKey(project)).Scan(&v)
+	})
+	if err != nil { // never told: only an empty set counts as told
+		return key == ""
+	}
+	return v == key
+}
+
+func (o *Onboarding) remember(ctx context.Context, project, key string) {
+	o.mu.Lock()
+	if o.told == nil {
+		o.told = map[string]string{}
+	}
+	o.told[project] = key
+	o.mu.Unlock()
+	if o.DB != nil {
+		_ = o.DB.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, `INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, toldKey(project), key)
+			return err
+		})
+	}
+}
+
 // dispatch hands the code findings of a check to the rectification
-// requirement and tells the owner, once per distinct set, about the rest.
+// requirement and leaves the rest, once per distinct set, for the development
+// window: they need configuration, credentials or repository settings, not the
+// owner's decision (D-414).
 func (o *Onboarding) dispatch(ctx context.Context, t ObTarget, st *obState) {
 	code, owner := split(st.findings)
 	if len(code) > 0 && t.Rectify != nil {
 		t.Rectify(ctx, code)
 	}
 	key := ownerKey(owner)
-	o.mu.Lock()
-	if o.told == nil {
-		o.told = map[string]string{}
-	}
-	same := o.told[t.Project] == key
-	o.told[t.Project] = key
-	o.mu.Unlock()
-	if same || key == "" || t.NotifyOwner == nil {
+	if o.wasTold(ctx, t.Project, key) {
 		return
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "项目 %s 的接入标准有只能 owner 处理的事项：\n", t.Project)
-	for _, f := range owner {
-		fmt.Fprintf(&b, "- %s %s（%s）\n", f.Std, f.Reason, f.Hint)
+	if key != "" && t.NotifyMain != nil {
+		var b strings.Builder
+		fmt.Fprintf(&b, "项目 %s 的接入标准有需要配置、凭据或仓库设置才能解决的事项（owner 没有被推送，不用等他）：\n", t.Project)
+		for _, f := range owner {
+			fmt.Fprintf(&b, "- %s %s（%s）\n", f.Std, f.Reason, f.Hint)
+		}
+		b.WriteString("请处理或转给能处理的窗口；处理完 foreman note done 本条。")
+		t.NotifyMain(ctx, b.String())
 	}
-	t.NotifyOwner(ctx, b.String())
+	o.remember(ctx, t.Project, key)
 }

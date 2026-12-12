@@ -64,7 +64,7 @@ func TestOwnerNoticeSharedFailureIsForemanProblem(t *testing.T) {
 			t.Errorf("infra notice offers %q to the owner:\n%s", bad, infra)
 		}
 	}
-	if !strings.Contains(own, "\n你要做的：") || !strings.Contains(own, "foreman continue "+sampleReq) {
-		t.Errorf("the first requirement's notice does not say what to click:\n%s", own)
+	if !strings.Contains(own, "\n你要做的：") || !strings.Contains(own, "窗口看 "+sampleReq) {
+		t.Errorf("the first requirement's notice does not say which window to open (D-414):\n%s", own)
 	}
 }
