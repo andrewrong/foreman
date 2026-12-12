@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"github.com/andrewrong/foreman/internal/app/stages"
 	"io"
@@ -16,12 +18,13 @@ import (
 // projects and stays within the 32-byte TMPDIR limit (D-102).
 const healthRunID = "hc"
 
-// HealthLines are the unhealthy projects' status lines, for `foreman status`.
+// HealthLines are the projects' health and preflight status lines, for
+// `foreman status` (D-384: every project has a preflight line, pass or fail).
 func (a *App) HealthLines() []string {
 	var out []string
 	for _, p := range a.Projects {
 		if p.health != nil {
-			out = append(out, p.health.Lines()...)
+			out = append(out, p.health.PreflightLines()...)
 		}
 	}
 	return out
@@ -31,7 +34,8 @@ func (a *App) HealthLines() []string {
 // no session and no L0 run is active; otherwise a later tick retries. It
 // reports whether a check ran; a project whose check cannot be made is passed
 // over for the next due one, so it cannot starve the rest. A failing check is logged to out and gates the
-// project's code steps; nothing is sent to the owner.
+// project's code steps; an environment failure also leaves a main-window note
+// and one owner FYI (D-384).
 func (a *App) HealthTick(ctx context.Context, out io.Writer) bool {
 	if a.breaker != nil && a.breaker.Halted() {
 		return false // a health check is an L0 run (D-110 1)
@@ -103,7 +107,7 @@ func newHealthRunner(home, project string, p *Project, c stages.Check) func(cont
 		if err != nil {
 			return stagecheck.Health{}, err
 		}
-		return stagecheck.RunHealth(ctx, c.Env(), stagecheck.HealthRequest{RunID: healthRunID, Head: sha, RunDir: dir, Commands: c.L0,
+		return stagecheck.RunHealth(ctx, c.Env(), stagecheck.HealthRequest{RunID: healthRunID, Head: sha, RunDir: dir, Probe: true, Commands: c.L0,
 			Profiles: c.Profiles, Override: c.Override}) // the same languages and [[ci]] commands as the check stage (D-135, D-167)
 	}
 }
@@ -120,4 +124,23 @@ func (p *Project) readyHead(ctx context.Context) (string, bool, error) {
 		return "", false, err
 	}
 	return sha, launch.WarmCurrent(p.CacheDir, sha) || p.warmFailed.Load() == sha, nil
+}
+
+// toolchainFiles are the files whose change can break a project's toolchain:
+// the mise config and the dependency lock files (D-384).
+func toolchainFiles() []string {
+	return []string{"mise.toml", ".mise.toml", ".tool-versions", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "uv.lock", "poetry.lock", "Cargo.lock"}
+}
+
+// toolchainAt hashes toolchainFiles at sha; a missing file counts as empty.
+func (p *Project) toolchainAt(ctx context.Context, sha string) string {
+	h := sha256.New()
+	for _, f := range toolchainFiles() {
+		body, err := p.Mirror.Blob(ctx, sha, f)
+		if err != nil {
+			body = ""
+		}
+		fmt.Fprintf(h, "%s\x00%d\x00%s\x00", f, len(body), body)
+	}
+	return hex.EncodeToString(h.Sum(nil)[:8])
 }

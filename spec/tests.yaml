@@ -348,6 +348,7 @@ tests:
 - {"name":"test:e2e-ci-fail-repeat-signature-hands-off","covers":["D-304"]}
 - {"name":"test:e2e-repair-fresh-session","covers":["D-301"]}
 - {"name":"test:env-signature-unwritable-path","covers":["D-386"]}
+- {"name":"test:env-fault-handoff-leaves-note-for-main-window","covers":["D-384"]}
 - {"name":"test:envclass-db-dial","covers":["D-296"]}
 - {"name":"test:envclass-tool-install","covers":["D-382"]}
 - {"name":"test:exec-runner-cancel-sends-sigterm-first","covers":["D-325"]}
@@ -365,6 +366,7 @@ tests:
 - {"name":"test:failure-fallback-multi-project","covers":["D-110"]}
 - {"name":"test:failure-routing","covers":["D-105"]}
 - {"name":"test:fault-handoff-belongs-to-dev-session","covers":["D-368"]}
+- {"name":"test:fault-handoff-leaves-note-for-main-window","covers":["D-384"]}
 - {"name":"test:fault-handoff-resumed-by-new-release","covers":["D-368"]}
 - {"name":"test:fault-handoff-same-error-stays-with-dev-session","covers":["D-368"]}
 - {"name":"test:first-project-wire-failure-skips-project","covers":["D-306"]}
@@ -649,6 +651,7 @@ tests:
 - {"name":"test:package-manager-detects-bun","covers":["D-349"]}
 - {"name":"test:pipeline-default-flow-is-blueprint","covers":["D-260"]}
 - {"name":"test:pipeline-default-flow-selects-state-machine","covers":["D-260"]}
+- {"name":"test:plain-handoff-leaves-no-note","covers":["D-384"]}
 - {"name":"test:planted-cache-link-is-replaced-not-filled","covers":["D-178"]}
 - {"name":"test:pnpm-warm-store-serves-offline-install","covers":["D-159"]}
 - {"name":"test:policy-allows-path-dirs-under-owner-home","covers":["D-380"]}
@@ -669,6 +672,11 @@ tests:
 - {"name":"test:pr-body-must-match","covers":["D-100"]}
 - {"name":"test:pr-body-updated-before-push","covers":["D-235"]}
 - {"name":"test:pr-body-updated-on-open-pr","covers":["D-137"]}
+- {"name":"test:preflight-blocks-dispatch-and-hands-to-main","covers":["D-384"]}
+- {"name":"test:preflight-failure-reaches-main-and-owner","covers":["D-384"]}
+- {"name":"test:preflight-forced-after-start","covers":["D-384"]}
+- {"name":"test:preflight-on-toolchain-change","covers":["D-384"]}
+- {"name":"test:preflight-status-line","covers":["D-384"]}
 - {"name":"test:prepare-reads-resume-session","covers":["D-230"]}
 - {"name":"test:prepush-refuses-untested-commit","covers":["D-115","D-118"]}
 - {"name":"test:prepush-scan-skips-known-commits","covers":["D-203"]}
@@ -1048,6 +1056,7 @@ tests:
 - {"name":"test:testtrace-honours-retires-and-baseline","covers":["D-303"]}
 - {"name":"test:tick-error-notified-once","covers":["D-151"]}
 - {"name":"test:toolchain-env-reaches-command-env","covers":["D-347"]}
+- {"name":"test:toolchain-probe-argvs","covers":["D-384"]}
 - {"name":"test:tracked-wire-failure-skips-project","covers":["D-306"]}
 - {"name":"test:tracking-only-req-done-from-trailer","covers":["D-124","D-125"]}
 - {"name":"test:turns-cache-write-attribution","covers":["D-166"]}

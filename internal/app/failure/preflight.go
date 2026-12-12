@@ -1,0 +1,89 @@
+package failure
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/notify/note"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
+)
+
+// kindPreflight is the notify_queue kind of the owner's one-line preflight FYI.
+const kindPreflight = "outcome_preflight"
+
+// preflightFrom is the from_window of the main-window note.
+const preflightFrom = "foreman"
+
+// Preflight reports a failing project preflight (D-384): one note for the main
+// window, which fixes foreman, and one owner FYI that says nothing is asked of
+// him. work is the project's work.db, where main_notes and notify_queue live.
+type Preflight struct {
+	Work    *sqlite.DB
+	Clock   clock.Clock
+	Project string
+}
+
+// Report writes the note and the FYI for an environment failure record.
+func (p Preflight) Report(ctx context.Context, rec HealthRecord) error {
+	why := strings.Join(rec.Command, " ")
+	if why == "" {
+		why = "（无命令信息）"
+	}
+	reason := rec.Detail
+	if rec.EnvSig != "" {
+		reason = strings.TrimSpace(reason + " " + rec.EnvSig)
+	}
+	head := fmt.Sprintf("foreman 项目 %s 开工前自检未通过，环境有问题，需要主窗口修复（owner 只收到通知，无需操作）\n命令：%s\n原因：%s\n提交：%s\n"+
+		"该项目已暂停派发新的 code 会话；修好并发布新版本后，下次启动自检通过会自动恢复；处理完请 foreman note done 本条。\n日志末尾：\n",
+		p.Project, why, reason, short7(rec.Head))
+	tail := state.Redact(rec.LogTail)
+	if room := note.MaxText - len(head); len(tail) > room {
+		tail = strings.ToValidUTF8(tail[len(tail)-max(room, 0):], "")
+	}
+	text := strings.TrimSpace(head + tail)
+	if !utf8.ValidString(text) || len(text) > note.MaxText {
+		text = strings.ToValidUTF8(text[:note.MaxText], "")
+	}
+	if _, err := (note.Store{DB: p.Work, Clock: p.Clock}).Add(ctx, preflightFrom, text); err != nil {
+		return err
+	}
+	now := p.Clock.Now().UTC().Format("2006-01-02T15:04:05Z")
+	msg := fmt.Sprintf("项目 %s 开工前自检未通过（%s）：%s；该项目暂停派发新的 code 会话，已转给主窗口修复\n你要做的：无需操作（主窗口修复 foreman 后，下次启动自检通过会自动恢复派发）",
+		p.Project, short7(rec.Head), why)
+	return p.Work.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES (?, NULL, ?, ?, ?)`,
+			kindPreflight, "preflight/"+p.Project+"@"+now, msg, now)
+		return err
+	})
+}
+
+func short7(sha string) string {
+	if len(sha) > 7 {
+		return sha[:7]
+	}
+	return sha
+}
+
+// PreflightLines is the `foreman status` preflight line of the project, for
+// every project: not yet done, passed, or failed (D-384).
+func (h *Health) PreflightLines() []string {
+	rec := h.Last()
+	switch {
+	case !h.Enabled:
+		return nil
+	case rec == nil:
+		return []string{fmt.Sprintf("项目 %s 开工前自检：尚未进行", h.Project)}
+	case rec.OK:
+		return []string{fmt.Sprintf("项目 %s 开工前自检：通过（%s，%s）", h.Project, short7(rec.Head), rec.At)}
+	case !rec.Env:
+		return []string{fmt.Sprintf("项目 %s 开工前自检：环境可用，项目自己的测试未通过（%s）", h.Project, short7(rec.Head))}
+	}
+	out := h.Lines()
+	out[0] = strings.Replace(out[0], "体检未通过", "开工前自检：未通过", 1)
+	return out
+}

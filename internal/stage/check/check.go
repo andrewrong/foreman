@@ -195,6 +195,9 @@ type l0Job struct {
 	// All makes the affected-packages placeholder ./... without asking which
 	// files changed (the health check has no diff).
 	All bool
+	// Probe adds a version probe of every tool the project's mise config
+	// declares, run in the same sandbox as L0 (D-384: the health check).
+	Probe bool
 	// Files, when HaveFiles, are the changed files, instead of asking the
 	// integration directory for the pull request's (the session's L0 script
 	// knows them from its own checkout, D-222).
@@ -350,6 +353,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 	for _, argv := range r.Extra {
 		steps = append(steps, l0Step{argv: argv, dir: "."})
 	}
+	steps = append(probeSteps(pol.SessionRepo(), r), steps...)
 	for _, st := range steps {
 		argv := conciseArgv(withBase(st.argv, r.Base))
 		if st.dir != "." {
@@ -391,10 +395,10 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 			// program is missing) is an ordinary failure below (D-350).
 			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(env.redact(log.String())),
 				Detail: fmt.Sprintf("L0 command %q cannot be started (exit %d)", shown[0], exit.Code)}, nil
-		case exit.Code != 0 && st.prepare:
+		case exit.Code != 0 && st.setup():
 			// Installing from the warmed store failed: the environment, not the change.
 			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(env.redact(log.String())),
-				Detail: fmt.Sprintf("L0 prepare %q failed in %s (exit %d; dependency cache not warm?):\n%s", shown[0], st.dir, exit.Code, logTail(env.redact(own.String())))}, nil
+				Detail: st.setupFailure(shown, exit.Code, env.redact(own.String()))}, nil
 		case exit.Code != 0:
 			// The log comes from a session-controlled build: redact it before
 			// anything is taken from it (C-09).
