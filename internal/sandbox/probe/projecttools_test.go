@@ -3,7 +3,6 @@ package probe
 import (
 	"bytes"
 	"context"
-	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,12 +15,13 @@ import (
 )
 
 // test:project-tools-work-in-sandbox (D-383): for every managed project (the
-// mirrors under FOREMAN_TEST_HOME) the tool set derived from its default branch
-// is granted by the per-project grants; each tool the host has installed then
-// resolves and starts under the real check policy (srt) of that project, with
-// the mise tools coming from the project's own mise.toml. A failure names the
-// project and tool whose directory is still missing. Runs only with
-// FOREMAN_TEST_SRT, FOREMAN_TEST_NODE_DIR and FOREMAN_TEST_HOME.
+// mirrors under FOREMAN_TEST_HOME) every tool of the tool set derived from its
+// default branch that mise declares, and every system tool, resolves and starts
+// under the real check policy (srt) of that project, the mise tools coming from
+// the project's own mise.toml and nothing else granted. A tool it runs that
+// mise does not declare is logged with the hint, not probed. A failure names
+// the project and tool. Runs only with FOREMAN_TEST_SRT, FOREMAN_TEST_NODE_DIR
+// and FOREMAN_TEST_HOME.
 func TestProjectToolsWorkInSandbox(t *testing.T) {
 	srt := envOrSkip(t, "FOREMAN_TEST_SRT")
 	nodeDir := envOrSkip(t, "FOREMAN_TEST_NODE_DIR")
@@ -43,16 +43,15 @@ func TestProjectToolsWorkInSandbox(t *testing.T) {
 	if misePath != "" {
 		mise = miseDirs(t, misePath)
 	}
-	grants := policy.NewToolGrants(slog.New(slog.NewTextHandler(os.Stderr, nil)), policy.SystemProber(owner), nil)
 	for _, m := range mirrors {
 		project := filepath.Base(filepath.Dir(m))
 		t.Run(project, func(t *testing.T) {
-			probeProject(t, project, m, owner, misePath, mise, launcher, grants)
+			probeProject(t, project, m, owner, misePath, fhome, mise, launcher)
 		})
 	}
 }
 
-// projectEnv is what the session of one project gets besides the grants.
+// projectEnv is what the session of one project gets.
 type projectEnv struct {
 	path      string
 	reads     []string
@@ -60,7 +59,7 @@ type projectEnv struct {
 	miseTools []string // tools mise provides and that resolved on this host
 }
 
-func probeProject(t *testing.T, project, mirror, owner, misePath string, mise policy.MiseDirs, launcher launch.Launcher, grants *policy.ToolGrants) {
+func probeProject(t *testing.T, project, mirror, owner, misePath, fhome string, mise policy.MiseDirs, launcher launch.Launcher) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute) // hang-guard
 	defer cancel()
 	git := func(args ...string) (string, error) {
@@ -73,8 +72,10 @@ func probeProject(t *testing.T, project, mirror, owner, misePath string, mise po
 	}
 	files := strings.Fields(listing)
 	tree := policy.ToolTree{Files: files, Read: func(p string) (string, error) { return git("cat-file", "blob", "HEAD:"+p) }}
-	grants.Refresh(ctx, project, tree, nil)
 	uses := policy.ToolUses(tree, nil)
+	for _, u := range policy.CheckTools(uses) {
+		t.Logf("%s: %s (named by %s)", project, u.Hint(), u.Via)
+	}
 
 	d, err := os.MkdirTemp("/tmp", "fmp")
 	if err != nil {
@@ -90,11 +91,12 @@ func probeProject(t *testing.T, project, mirror, owner, misePath string, mise po
 	run := filepath.Join(home, "runs/r1")
 	mustMkdir(t, filepath.Join(home, "db"), run, repo)
 	writeMiseFiles(t, files, repo, git)
-	pe := sessionEnv(ctx, t, project, uses, misePath, filepath.Join(root, "empty.toml"), repo, grants)
+	pe := sessionEnv(ctx, t, project, uses, misePath, filepath.Join(root, "empty.toml"), repo)
 	pol, err := policy.New(policy.Inputs{
 		SessionRepo: repo, RunTmp: run, DenyWrite: []string{filepath.Join(home, "db")}, OwnerHome: owner,
 		SessionGit: policy.SessionGit{Name: "Session", Email: allowlistEmail, DefaultBranch: "main"},
 		Path:       pe.path, ReadPaths: pe.reads, Mise: mise, ToolEnv: pe.toolEnv,
+		LangCaches: map[string]string{"npm_config_cache": "npm"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -115,6 +117,10 @@ func probeProject(t *testing.T, project, mirror, owner, misePath string, mise po
 			}
 		})
 	}
+	t.Run("real commands", func(t *testing.T) {
+		cmds := realCommands(files, tree.Read)
+		probeRealCommands(ctx, t, pol, launcher, mirror, repo, run, latestCacheMaster(fhome, project), cmds)
+	})
 }
 
 // writeMiseFiles copies the project's mise declarations into the session repo.
@@ -131,10 +137,10 @@ func writeMiseFiles(t *testing.T, files []string, repo string, git func(...strin
 }
 
 // sessionEnv builds the PATH, reads and tool env of one project's session:
-// the grants, the mise toolchain of its own mise.toml, and the granted bin dirs.
-func sessionEnv(ctx context.Context, t *testing.T, project string, uses []policy.ToolUse, misePath, emptyCfg, repo string, grants *policy.ToolGrants) projectEnv {
+// the mise toolchain of its own mise.toml and the system directories.
+func sessionEnv(ctx context.Context, t *testing.T, project string, uses []policy.ToolUse, misePath, emptyCfg, repo string) projectEnv {
 	t.Helper()
-	pe := projectEnv{path: "/usr/bin:/bin", reads: grants.Paths(project), toolEnv: map[string]string{}}
+	pe := projectEnv{path: "/usr/bin:/bin", toolEnv: map[string]string{}}
 	if misePath != "" {
 		pe.path += ":" + filepath.Dir(misePath)
 	}
@@ -160,13 +166,6 @@ func sessionEnv(ctx context.Context, t *testing.T, project string, uses []policy
 			}
 		}
 	}
-	for _, g := range grants.Granted(project) {
-		bin := filepath.Join(g.Dir, "bin")
-		if _, err := os.Stat(bin); err != nil {
-			bin = g.Dir // flat install layout: the binary sits in the install root
-		}
-		pe.path += ":" + bin
-	}
 	return pe
 }
 
@@ -179,15 +178,7 @@ func probable(t *testing.T, u policy.ToolUse, miseTools []string) bool {
 	if u.Mise {
 		return contains(miseTools, u.Tool)
 	}
-	p, err := exec.LookPath(u.Tool)
-	if err != nil {
-		return false // not installed on this host
-	}
-	if strings.Contains(p, "/mise/shims/") {
-		t.Logf("%s is a mise shim on this host: refused with a hint to declare it in mise.toml", u.Tool)
-		return false
-	}
-	return true
+	return policy.SystemTool(u.Tool) // anything else is undeclared: reported, never granted
 }
 
 func contains(ss []string, s string) bool {
@@ -197,4 +188,13 @@ func contains(ss []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// rustupHome is what `rustup show home` reports, or "" without rustup.
+func rustupHome(ctx context.Context) string {
+	out, err := exec.CommandContext(ctx, "rustup", "show", "home").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }

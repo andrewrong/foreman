@@ -88,8 +88,8 @@ type Project struct {
 	try          func(context.Context, []string) (stagecheck.Health, error) // `foreman l0 try` (D-324); nil only in tests
 	// health is the D-104 health state; nil only in tests.
 	health *failure.Health
-	// grantSHA is the default-branch head the toolchain grants were computed at (D-383).
-	grantSHA atomic.Value // string
+	// toolSHA is the default-branch head the tool report was computed at (D-383).
+	toolSHA atomic.Value // string
 }
 
 // projectConfigs lists every project of cfg, the first one from Config's own
@@ -353,7 +353,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	return p, sched.Project{
 		Name:         cfg.Project,
 		LocalEnv:     validate.L0Env(cfg.L0),
-		ProgramProbe: newProgramProbe(cfg.Home, cfg.Project, p, check, cfg.Grants),
+		ProgramProbe: newProgramProbe(cfg.Home, cfg.Project, p, check, cfg.ToolReport),
 		Share:        cfg.Share,
 		CodeOpen:     p.health.Open,
 		Slots:        sched.Slots{REST: client.ResREST, Write: client.ResWrite, Merge: stages.MergeSlot(cfg.Repo)},
@@ -408,7 +408,7 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 	deny = append(deny, cfg.ProdSecretDirs...)
 	return policy.Inputs{
 		DenyRead:   cfg.ProdSecretDirs,
-		MirrorRepo: mirrorDir, ReadPaths: cfg.ReadPaths, LiveReads: func() []string { return cfg.Grants.Paths(cfg.Project) }, DenyRoots: cfg.DenyRoots, OwnerHome: cfg.OwnerHome,
+		MirrorRepo: mirrorDir, ReadPaths: cfg.ReadPaths, DenyRoots: cfg.DenyRoots, OwnerHome: cfg.OwnerHome,
 		SessionGit:      policy.SessionGit{Name: cfg.SessionGit.Name, Email: cfg.SessionGit.Email, DefaultBranch: defaultBranch},
 		DenyWrite:       deny,
 		ProjectCacheDir: filepath.Join(cfg.Home, "cache", cfg.Project),

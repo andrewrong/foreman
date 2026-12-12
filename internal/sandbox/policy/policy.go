@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 )
@@ -98,9 +97,6 @@ type Inputs struct {
 	// (api.Invocation.ReadPaths).
 	HarnessPaths []string
 	ReadPaths    []string // toolchain directories, from sandbox.read_paths
-	// LiveReads, when set, is asked at every New for more read-only toolchain
-	// directories: the per-project grants of D-383, recomputed after compose.
-	LiveReads func() []string
 
 	// SessionGit fills the generated session .gitconfig (D-082).
 	SessionGit SessionGit
@@ -161,9 +157,6 @@ const MaxShortTmpLen = 32
 
 // New validates inputs and returns a Policy.
 func New(in Inputs) (Policy, error) {
-	if in.LiveReads != nil {
-		in.ReadPaths = append(slices.Clone(in.ReadPaths), in.LiveReads()...)
-	}
 	denied, err := checkPaths(in)
 	if err != nil {
 		return Policy{}, err

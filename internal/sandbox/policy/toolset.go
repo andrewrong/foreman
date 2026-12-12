@@ -49,9 +49,11 @@ func ParseMiseTools(content string) map[string]bool {
 // miseAliases are the programs a mise tool brings along.
 func miseAliases() map[string][]string {
 	return map[string][]string{
+		"go":     {"gofmt"},
 		"rust":   {"cargo", "rustc", "rustup", "rustfmt", "cargo-clippy", "clippy-driver"},
 		"node":   {"npm", "npx", "corepack"},
 		"python": {"python3", "pip"},
+		"uv":     {"uvx"},
 	}
 }
 
@@ -69,8 +71,6 @@ func fileTools() map[string][]string {
 	}
 }
 
-var hookIDRE = regexp.MustCompile(`(?m)^\s*-?\s*id:\s*["']?([A-Za-z0-9_.-]+)`)
-
 func isMiseFile(f string) bool {
 	switch path.Base(f) {
 	case "mise.toml", ".mise.toml", "mise.local.toml":
@@ -81,11 +81,9 @@ func isMiseFile(f string) bool {
 
 // ToolUses derives the tool set of one project (D-383): the tools its mise.toml
 // and .tool-versions declare, the programs implied by the toolchain files at
-// any depth (lockfiles, go.mod, Cargo.toml, pyproject, Makefile, justfile), the
-// hooks of .pre-commit-config.yaml, and the first program of every command it
-// runs (l0, ci, acceptance verify). The first source that names a tool is kept,
-// except that mise's declaration wins: mise provides that tool, foreman does not
-// resolve it.
+// any depth (lockfiles, go.mod, Cargo.toml, pyproject, Makefile, justfile) and
+// the first program of every command it runs (l0, ci, acceptance verify). The
+// first source that names a tool is kept, except that mise's declaration wins.
 func ToolUses(tree ToolTree, commands [][]string) []ToolUse {
 	files := slices.Clone(tree.Files)
 	sort.Strings(files)
@@ -136,13 +134,6 @@ func fileUses(tree ToolTree, f string, add func(tool, src string, mise bool)) {
 				if w := strings.Fields(line); len(w) > 0 && !strings.HasPrefix(w[0], "#") {
 					add(w[0], f, true)
 				}
-			}
-		}
-	case base == ".pre-commit-config.yaml":
-		add("pre-commit", f, false)
-		if body, err := tree.Read(f); err == nil {
-			for _, m := range hookIDRE.FindAllStringSubmatch(body, -1) {
-				add(m[1], f, false)
 			}
 		}
 	default:

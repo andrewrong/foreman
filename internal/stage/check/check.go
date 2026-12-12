@@ -451,9 +451,10 @@ func envEvent(j l0Job, shown []string, out, sig string) model.Event {
 func failedCommand(ctx context.Context, j l0Job, shown []string, code int, out, own string) (ev model.Event, excused bool) {
 	fails := ParseGoFailures(out)
 	// A sandbox refusal in the log taints the whole command, unless the failing
-	// tests are all named: then each is judged by its own output (D-354).
+	// tests are all named: then each is judged by its own output (D-354; node:test
+	// output too, D-383).
 	if sig := EnvSignature(own); sig != "" && !(j.JudgingTests && isDependencySignature(sig)) &&
-		!(isSandboxSignature(sig) && allHaveTests(fails)) {
+		!(isSandboxSignature(sig) && (allHaveTests(fails) || nodeHasRealFailure(out))) {
 		return envEvent(j, shown, out, sig), false
 	}
 	if real, sig := SplitEnvFailures(out, fails); sig != "" {
