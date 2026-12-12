@@ -201,6 +201,7 @@ tests:
 - {"name":"test:cancel-closes-open-hold-ask","covers":["D-281"]}
 - {"name":"test:check-base-conflict-uses-base-ref","covers":["D-154"]}
 - {"name":"test:check-conflict-ref-is-default-tip","covers":["D-197"]}
+- {"name":"test:check-env-carries-mise-data","covers":["D-381"]}
 - {"name":"test:check-path-carries-mise-dir","covers":["D-379"]}
 - {"name":"test:check-refuses-private-step-diff","covers":["D-132"]}
 - {"name":"test:check-sandbox-carries-toolchain-env","covers":["D-347"]}
@@ -579,6 +580,7 @@ tests:
 - {"name":"test:mirror-refetch-does-not-move-imported-branch-back","covers":["D-190"]}
 - {"name":"test:mirror-refetch-keeps-imported-branch","covers":["D-190"]}
 - {"name":"test:mirror-update-wait-ends-with-context","covers":["D-190"]}
+- {"name":"test:mise-exec-works-in-sandbox","covers":["D-381"]}
 - {"name":"test:mise-forwards-declared-tool-env","covers":["D-347"]}
 - {"name":"test:missing-test-in-active-decision-is-error","covers":["D-303"]}
 - {"name":"test:missing-tests-baseline-allows-only-listed","covers":["D-303"]}
@@ -637,6 +639,7 @@ tests:
 - {"name":"test:planted-cache-link-is-replaced-not-filled","covers":["D-178"]}
 - {"name":"test:pnpm-warm-store-serves-offline-install","covers":["D-159"]}
 - {"name":"test:policy-allows-path-dirs-under-owner-home","covers":["D-380"]}
+- {"name":"test:policy-mise-data-readable-offline","covers":["D-381"]}
 - {"name":"test:policy-settings-structure","covers":["D-204"]}
 - {"name":"test:poll-interval-config","covers":["D-362"]}
 - {"name":"test:poll-intervals-are-configurable","covers":["D-362"]}

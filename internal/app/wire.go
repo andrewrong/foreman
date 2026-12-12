@@ -411,6 +411,7 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 		DenyWrite:       deny,
 		ProjectCacheDir: filepath.Join(cfg.Home, "cache", cfg.Project),
 		Path:            cfg.Path,
+		Mise:            cfg.Mise, // D-381
 		GoFlags:         policy.DefaultGoFlags,
 		GoMaxProcs:      cfg.L0MaxProcs,       // CF-12: sessions and L0 share the project's CPU budget
 		Families:        policy.AllFamilies(), // access.yaml R0: package hosts, always granted

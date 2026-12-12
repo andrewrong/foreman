@@ -136,6 +136,9 @@ type Config struct {
 	ScriptFor func(role api.Role, stepID string) string
 	// Path is the session PATH; it is passed explicitly, never inherited.
 	Path string
+	// Mise is the owner's mise data directory the sandbox reads so `mise exec`
+	// finds the installed tools (D-381); zero when mise is not on foremand's PATH.
+	Mise policy.MiseDirs
 	// L0, L0FullOn and PRBodyMustMatch are the project's l0, l0_full_on and
 	// pr.body_must_match (D-100).
 	L0              [][]string

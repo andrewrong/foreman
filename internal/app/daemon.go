@@ -101,7 +101,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 		ReadPaths: rt.Sandbox.ReadPaths, DenyRoots: rt.Sandbox.DenyRoots, OwnerHome: ownerHome,
 		SessionGit:     wsgit.Identity{Name: rt.SessionGit.Name, Email: rt.SessionGit.Email},
 		ReviewMaxTurns: eff.Roles["reviewer"].MaxTurns, Run: rt.Run, Deadlines: rt.Deadlines, Pipeline: &rt.Pipeline, SecretsDir: rt.SecretsDir, ProdSecretDirs: schema.ProdSecretDirs(eff.Projects, rt.SecretsDir), Workers: rt.Parallel.Workers, Notify: eff.Notify, LiveNoDeploy: liveNoDeploy(eff),
-		Path: withMiseDir(wsgit.SystemPath()), Ledger: ledger.New(),
+		Path: withMiseDir(wsgit.SystemPath()), Mise: miseData(), Ledger: ledger.New(),
 		Toolchain: launch.Mise{EmptyConfig: filepath.Join(home, "githome", "mise", "config.toml"), ToolEnv: model.ToolEnv(profiles)},
 	}, nil
 }
@@ -160,6 +160,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	defer closeLog.Close()
 	cfg.Log = log
 	logMiseDir(log)
+	logMiseData(log, cfg.Mise)
 	cfg.LockWait = lockWait
 	var rl *revision.Reloader // created once the database is open; PR keys follow the files (D-161)
 	cfg.PRLive = func(p string) schema.PR {

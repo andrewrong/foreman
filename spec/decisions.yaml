@@ -2437,3 +2437,9 @@ decisions:
     enforced_by: "test:policy-allows-path-dirs-under-owner-home；test:probe-finds-mise-under-owner-home"
     status: active
     # end D-380
+  - id: D-381
+    date: 2026-12-12
+    statement: "（任务 403；补充 D-379 与 D-380，只在文本里引用 D-379、D-380、D-085、D-102；事因：pi-agent-lab 两条需求的检查阶段，验收命令 `mise exec -- npx tsx --test ...` 退出 1，日志为 mise 解析 node 版本失败（tunnel error）、安装 gitleaks 失败（error sending request），而这些工具在宿主机上都已装好）根因：沙箱里 HOME 是运行目录（RunTmp/home），mise 按默认位置在 HOME 下找数据目录，找不到已装工具，便认为项目 mise.toml 里的工具没装并尝试下载，网络被沙箱挡住；用真实 srt 复现，加上属主 mise 数据目录与离线开关后同一命令成功。D-381：① daemon 启动时向 foremand PATH 上的 mise 询问数据目录（mise doctor --json 的 dirs.data，不硬编码；目录不存在或 mise 不应答则视为无），放入 Config.Mise，随 sessionPolicy 进入 check、L0 与会话策略（policy.Inputs.Mise）。② 策略对该数据目录只加 allowRead（只读，不可写）；配置目录（属主全局配置可能含令牌）与状态目录不授权，mise 的缓存与状态落在运行的 HOME；数据目录落在 denyRead 或属主密钥目录之下则 policy.New 拒绝。③ 命令环境在有数据目录时加 MISE_DATA_DIR（指向它）、MISE_OFFLINE=1、MISE_AUTO_INSTALL=0、MISE_EXEC_AUTO_INSTALL=0、MISE_NOT_FOUND_AUTO_INSTALL=0、MISE_TRUSTED_CONFIG_PATHS（会话仓库，只信任它的 mise.toml）；这些名字不得被凭据或工具链变量覆盖。工具缺失时 mise 只发警告并按 PATH 继续，命令随后以自己的错误退出，不再有网络尝试。④ daemon 启动记一行日志：可读的 mise 数据目录，或“mise data directory unknown”（警告）。⑤ 附带发现（不改代码）：npm ci --offline 的 TAR_ENTRY_ERROR EPERM 路径是 @mixmark-io/domino/.gitmodules，是 srt 对 .gitmodules 等危险文件（.gitconfig、.gitmodules、.bashrc、.mcp.json、.vscode、.idea 等）的强制禁写，不是缓存写授权问题；npm 仍装上其余包，退出码 0，属无害警告，不放开。未覆盖：只在本机的真实 srt 上以 node 与 gitleaks（与 pi-agent-lab 的 mise.toml 一致）运行过；项目声明了宿主机未装的工具时 mise exec 在离线下的行为只验证到“发警告并继续”，未在真实流水线上重放。"
+    enforced_by: "test:policy-mise-data-readable-offline；test:mise-exec-works-in-sandbox；test:check-env-carries-mise-data"
+    status: active
+    # end D-381
