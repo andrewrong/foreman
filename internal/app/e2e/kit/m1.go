@@ -4,9 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"flag"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/app"
@@ -29,11 +32,26 @@ func Main(m *testing.M) {
 	if root != "" {
 		os.Setenv(WarmSeedEnv, root)
 	}
+	raiseParallel(4)
 	code := m.Run()
 	if root != "" {
 		os.RemoveAll(root)
 	}
 	os.Exit(code)
+}
+
+// raiseParallel lifts -test.parallel to n when it is still at its default
+// (GOMAXPROCS): a scenario test spends its time waiting for the git, go test and
+// session child processes it starts, not on the test process's own CPU, so two
+// at a time leave the machine idle (the e2e package is a C-06 budget case).
+func raiseParallel(n int) {
+	f := flag.Lookup("test.parallel")
+	if f == nil || f.Value.String() != strconv.Itoa(runtime.GOMAXPROCS(0)) {
+		return
+	}
+	if runtime.GOMAXPROCS(0) < n {
+		_ = f.Value.Set(strconv.Itoa(n))
+	}
 }
 
 const (

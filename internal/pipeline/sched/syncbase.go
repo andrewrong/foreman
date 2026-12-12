@@ -21,21 +21,19 @@ func (s *Scheduler) syncBase(ctx context.Context, p *Project, req reqRow, repo, 
 	if !ok {
 		return
 	}
-	s.mu.Lock()
+	if ph, err := recover.Inspect(s.d.Procs, runDir, s.d.Clock.Now()); err != nil || ph.Phase != recover.NotStarted {
+		return
+	}
+	s.mu.Lock() // check and mark in one critical section: two entries of one Run sync once
+	if s.based == nil {
+		s.based = map[string]bool{}
+	}
 	done := s.based[runID]
+	s.based[runID] = true
 	s.mu.Unlock()
 	if done {
 		return
 	}
-	if ph, err := recover.Inspect(s.d.Procs, runDir, s.d.Clock.Now()); err != nil || ph.Phase != recover.NotStarted {
-		return
-	}
-	s.mu.Lock()
-	if s.based == nil {
-		s.based = map[string]bool{}
-	}
-	s.based[runID] = true
-	s.mu.Unlock()
 	if err := bs.SyncBase(ctx, req.ID, repo, req.Branch); err != nil && !errors.Is(err, context.Canceled) {
 		s.logf("bring the default branch into the session repo of %s before the coder round: %v", req.ID, err)
 	}
