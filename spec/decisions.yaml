@@ -2486,3 +2486,9 @@ decisions:
     status: active
     amends: [D-384]
     # end D-410
+  - id: D-411
+    date: 2026-12-12
+    statement: "（任务 411；owner 2026-12-12 批准；修改 D-384 ③，只在文本里引用 D-384、D-104；事因：foremand 只因一个项目的 toml 变化而重启，9 个项目全部重跑完整测试，真正要紧的那个等了约 6 分钟）D-384 ③“每次启动后第一个 tick 强制体检”收窄为只在可能有影响的项目上强制：① 体检记录新增 Version（体检时的 foreman 版本，即构建修订，同 Version()），按既有 meta 记录的 JSON 字段添加，无迁移；没有该字段的旧记录视为版本不同。② 启动后第一个 tick：记录里的版本与当前不同（含缺失），或最近一条记录未通过（环境类或项目自己的测试），或没有记录，则强制体检（与此前相同）。③ 版本相同时，只有本项目自己的配置变了（记录里的 Config 与当前不同，Due 既有比较）才重跑；其余项目保留上次结论，按常规节奏（每头一次、至多每日一次，HealthEvery）。工具链文件哈希变化的触发（D-384）不变。未覆盖：真实 foremand 重启与真实 9 项目未运行；Config 本身含 foreman 版本，所以版本变化在任何时候（不只首个 tick）都会令记录失效，这是既有行为。"
+    enforced_by: "test:health-restart-same-version-keeps-verdict；test:health-restart-new-version-forces；test:health-restart-own-config-forces；test:health-restart-unhealthy-forces；test:health-restart-record-without-version-forces；test:preflight-forced-after-start"
+    status: active
+    # end D-411

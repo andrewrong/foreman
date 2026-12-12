@@ -434,6 +434,11 @@ tests:
 - {"name":"test:health-env-shmget-split","covers":["D-355"]}
 - {"name":"test:health-ok-before-cache-warm","covers":["D-241"]}
 - {"name":"test:health-ok-before-onboarding-checks","covers":["D-364"]}
+- {"name":"test:health-restart-new-version-forces","covers":["D-411"]}
+- {"name":"test:health-restart-own-config-forces","covers":["D-411"]}
+- {"name":"test:health-restart-record-without-version-forces","covers":["D-411"]}
+- {"name":"test:health-restart-same-version-keeps-verdict","covers":["D-411"]}
+- {"name":"test:health-restart-unhealthy-forces","covers":["D-411"]}
 - {"name":"test:hook-ignores-other-commands","covers":["D-225"]}
 - {"name":"test:hook-pre-commit-blocks-stale-tree","covers":["D-225","ops:ops"]}
 - {"name":"test:idle-after-config","covers":["D-362"]}
@@ -686,7 +691,7 @@ tests:
 - {"name":"test:pr-body-updated-on-open-pr","covers":["D-137"]}
 - {"name":"test:preflight-blocks-dispatch-and-hands-to-main","covers":["D-384"]}
 - {"name":"test:preflight-failure-reaches-main-and-owner","covers":["D-384"]}
-- {"name":"test:preflight-forced-after-start","covers":["D-384"]}
+- {"name":"test:preflight-forced-after-start","covers":["D-384","D-411"]}
 - {"name":"test:preflight-on-toolchain-change","covers":["D-384"]}
 - {"name":"test:preflight-status-line","covers":["D-384"]}
 - {"name":"test:prepare-reads-resume-session","covers":["D-230"]}
