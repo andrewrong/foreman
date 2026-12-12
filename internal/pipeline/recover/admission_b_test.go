@@ -117,7 +117,7 @@ func TestAdmissionBranchProtectionNotApplicable(t *testing.T) {
 	var told []string
 	na := bTarget(t, cleanFiles(), "na")
 	na.Protection = func(context.Context) (bool, []string, error) { return false, nil, ErrProtectionNA }
-	na.NotifyOwner = func(_ context.Context, text string) { told = append(told, text) }
+	na.NotifyMain = func(_ context.Context, text string) { told = append(told, text) }
 	res := check(t, o, na)
 	const text = "私有仓库在当前 GitHub 套餐下没有分支保护，由 foreman 合并前核对 CI 代替"
 	for _, id := range []string{"S3", "S6"} {
@@ -169,7 +169,7 @@ func TestAdmissionS5S6WarnOnlyOwnerItems(t *testing.T) {
 	var sent []model.AdmissionFinding
 	tgt.Rectify = func(_ context.Context, fs []model.AdmissionFinding) { sent = fs }
 	var told []string
-	tgt.NotifyOwner = func(_ context.Context, text string) { told = append(told, text) }
+	tgt.NotifyMain = func(_ context.Context, text string) { told = append(told, text) }
 
 	res := check(t, o, tgt)
 	for _, id := range []string{"S5", "S6"} {

@@ -94,9 +94,9 @@ type ObTarget struct {
 	// SessionEmail is the git identity of sessions (S6, OB-11); "" skips it.
 	SessionEmail string
 	// Rectify receives the items a development session can fix (D-323 4);
-	// NotifyOwner the message about those only the owner can. Both optional.
-	Rectify     func(ctx context.Context, fs []model.AdmissionFinding)
-	NotifyOwner func(ctx context.Context, text string)
+	// NotifyMain the message for the development window about those that need configuration or credentials (D-414; the owner is not pushed). Both optional.
+	Rectify    func(ctx context.Context, fs []model.AdmissionFinding)
+	NotifyMain func(ctx context.Context, text string)
 }
 
 // ServiceInfo is one declared service as S5 reads it.

@@ -53,9 +53,14 @@ func TestOwnerOutcomeHandoffNotice(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("%d outcome_handoff rows, want 1: %q", len(got), got)
 	}
-	for _, want := range []string{"R-p-5 「t」 checking 已转人工：check 未通过", "〔目标：g〕", "--- FAIL: TestMin", "需要你选择：重试或放弃"} {
+	for _, want := range []string{"R-p-5 「t」 checking 已转人工：check 未通过", "〔目标：g〕", "--- FAIL: TestMin", "你要做的：去 p 窗口看 R-p-5"} {
 		if !strings.Contains(got[0], want) {
 			t.Errorf("outcome line lacks %q:\n%s", want, got[0])
+		}
+	}
+	for _, bad := range []string{"Telegram", "需要你选择", "点“重试”", "foreman continue"} { // D-414: no button is sent for H5
+		if strings.Contains(got[0], bad) {
+			t.Errorf("outcome line tells the owner %q, but no ask is sent:\n%s", bad, got[0])
 		}
 	}
 	if head, _, _ := strings.Cut(got[0], "\n"); strings.Count(got[0], "\n") != 1 || len([]rune(head)) > 240 {
@@ -113,5 +118,69 @@ func TestOwnerOutcomeRejectedNotice(t *testing.T) {
 	}
 	if n := e.count(`SELECT COUNT(*) FROM notify_queue WHERE kind = 'outcome_rejected'`); n != 1 {
 		t.Errorf("%d outcome_rejected rows, want 1", n)
+	}
+}
+
+// TestHandoffOutcomeKeepsTheCause: the owner line carries the first line of the
+// failure up to 240 runes, not a cut at 80 that hides the cause (D-414).
+func TestHandoffOutcomeKeepsTheCause(t *testing.T) {
+	t.Parallel()
+	e := newBPEnv(t)
+	e.req("R-p-5", "")
+	m := blueprint.New()
+	m.State, m.Branch, m.RepairRounds = blueprint.Checking, "foreman/R-p-5", 2
+	e.seed("R-p-5", m)
+	cause := "spec conflict: " + strings.Repeat("a", 120) + " CAUSE-END"
+	if _, err := e.bp.Apply(context.Background(), "R-p-5", blueprint.Event{Name: "check_fail", Signature: "s", Head: "h1", Detail: cause + "\nsecond line"}); err != nil {
+		t.Fatal(err)
+	}
+	got := e.outcomes("outcome_handoff")
+	if len(got) != 1 || !strings.Contains(got[0], "CAUSE-END") || strings.Contains(got[0], "second line") {
+		t.Errorf("owner line does not carry the whole first line of the cause: %q", got)
+	}
+}
+
+// TestHandoffLeavesRequirementWindowNote: a hand-off queues a window_note row
+// (never pushed to the owner) with the stage, the cause and the exact commands
+// for the requirement window of the project (D-414).
+func TestHandoffLeavesRequirementWindowNote(t *testing.T) {
+	t.Parallel()
+	e := newBPEnv(t)
+	e.req("R-p-5", "")
+	m := blueprint.New()
+	m.State, m.Branch, m.RepairRounds = blueprint.Checking, "foreman/R-p-5", 2
+	e.seed("R-p-5", m)
+	if _, err := e.bp.Apply(context.Background(), "R-p-5", blueprint.Event{Name: "check_fail", Signature: "s", Head: "h1", Detail: "--- FAIL: TestMin"}); err != nil {
+		t.Fatal(err)
+	}
+	got := e.outcomes("window_note")
+	if len(got) != 1 {
+		t.Fatalf("%d window_note rows: %q", len(got), got)
+	}
+	for _, want := range []string{"R-p-5", "checking", "check 未通过", "--- FAIL: TestMin", "foreman continue R-p-5", "foreman cancel R-p-5"} {
+		if !strings.Contains(got[0], want) {
+			t.Errorf("window note lacks %q:\n%s", want, got[0])
+		}
+	}
+}
+
+// TestFaultHandoffLeavesNoWindowNote: foreman's own faults belong to the main
+// window, so the requirement window gets nothing (D-414, D-384).
+func TestFaultHandoffLeavesNoWindowNote(t *testing.T) {
+	t.Parallel()
+	e := newBPEnv(t)
+	e.req("R-p-1", "")
+	e.req("R-p-2", "")
+	first := blueprint.New()
+	first.State, first.Branch, first.Signatures, first.HandoffFrom = blueprint.HandedOff, "foreman/R-p-1", []string{"sigX"}, blueprint.Checking
+	e.seed("R-p-1", first)
+	m := blueprint.New()
+	m.State, m.Branch, m.RepairRounds, m.Signatures = blueprint.Checking, "foreman/R-p-2", 1, []string{"sigX"}
+	e.seed("R-p-2", m)
+	if _, err := e.bp.Apply(context.Background(), "R-p-2", blueprint.Event{Name: "check_fail", Signature: "sigX", Head: "h1", LogTail: "mise ERROR"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.outcomes("window_note"); len(got) != 0 {
+		t.Errorf("fault hand-off wrote a window note: %q", got)
 	}
 }

@@ -99,6 +99,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			bounded(ctx, clk, devHoldsLimit, a.recordDevHolds)
 			bounded(ctx, clk, resourcesLimit, a.watchResources)
 			bounded(ctx, clk, devHoldsLimit, a.tickRunRecords)
+			bounded(ctx, clk, devHoldsLimit, func(c context.Context) { a.tickWindowNotes(c, cfg) })
 			bounded(ctx, clk, digestLimit, func(c context.Context) { a.tickDigest(c, cfg) })
 			bounded(ctx, clk, cikitLimit, func(c context.Context) { a.tickCIKit(c, cfg) })
 			a.tickMirrors(ctx, clk, cfg.Logf) // background; stops with ctx

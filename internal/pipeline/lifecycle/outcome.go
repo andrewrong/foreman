@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
@@ -20,13 +21,22 @@ const (
 	kindOutcomeDropped = "outcome_dropped"
 	kindOutcomeRejects = "outcome_rejected"
 	outcomeReasonRunes = 80
+	// handoffReasonRunes bounds the cause in a hand-off line: long enough to show
+	// what failed (D-414), short enough for one Telegram line.
+	handoffReasonRunes = 240
+	// kindWindowNote is a note for the requirement window of a project (D-414);
+	// the app drains it into the window's mailbox. It is not an owner kind, so the
+	// ask pump never pushes it.
+	kindWindowNote = "window_note"
 )
 
 // outcomeReason is the first line of a failure text, cut to outcomeReasonRunes.
-func outcomeReason(s string) string {
+func outcomeReason(s string) string { return cutFirstLine(s, outcomeReasonRunes) }
+
+func cutFirstLine(s string, runes int) string {
 	for _, l := range strings.Split(s, "\n") {
 		if l = strings.TrimSpace(l); l != "" {
-			return decide.TruncRunes(l, outcomeReasonRunes)
+			return decide.TruncRunes(l, runes)
 		}
 	}
 	return ""
@@ -46,25 +56,51 @@ func queueOutcome(ctx context.Context, tx *sql.Tx, kind, reqID, subject, msg, no
 // requirement that is continued and stops again is told again.
 func queueHandoffOutcome(ctx context.Context, tx *sql.Tx, reqID string, before blueprint.Machine, out blueprint.Outcome, ev blueprint.Event, now string) error {
 	msg := " " + before.State + " 已转人工：" + failureOf(ev, out.Machine)
-	if why := outcomeReason(reasonText(ev)); why != "" {
+	if why := cutFirstLine(reasonText(ev), handoffReasonRunes); why != "" {
 		msg += "（" + why + "）"
 	}
-	action := "\n你要做的：在 Telegram 的询问里点“重试”（分支没动也可以）或“放弃”；也可以在终端执行 foreman continue " + reqID + "（重试）或 foreman cancel " + reqID + "（放弃）"
+	// D-414: H5 is a requirement-level problem for the requirement window; no ask is sent (D-110 2).
+	project := projectOf(reqID)
+	action := "\n你要做的：去 " + project + " 窗口看 " + reqID + "（需求窗口已收到留言，重试或放弃在那边定；这里没有按钮）"
+	toWindow := true
 	body := strings.TrimPrefix(msg, " "+before.State+" 已转人工：")
 	switch {
 	case out.Machine.Fault != "" && out.Machine.Fault == before.ResumedFault: // D-368: this release did not cure it
 		msg = " " + before.State + " 阶段：新版本上仍是同一个 foreman 故障：" + body + "；继续停在开发会话处理"
-		action = "\n你要做的：无需操作（开发会话继续修，修好的新版本上线后会再自动重试）"
+		action, toWindow = "\n你要做的：无需操作（开发会话继续修，修好的新版本上线后会再自动重试）", false
 	case ev.SharedWith != "": // D-382: the same failure sits on an unrelated requirement
 		msg = " " + before.State + " 阶段：这是 foreman 自己的问题，需要主窗口修复（同样的失败也卡住了 " + ev.SharedWith + "，不是需求本身的错）：" + body
-		action = "\n你要做的：无需操作（主窗口修复 foreman 后，新版本上线会自动重试一次，不需要你点重试或放弃）"
+		action, toWindow = "\n你要做的：无需操作（主窗口修复 foreman 后，新版本上线会自动重试一次，不需要你点重试或放弃）", false
 	case out.Machine.Fault != "":
 		msg = " " + before.State + " 阶段 foreman 自身故障：" + body + "；开发会话处理中"
-		action = "\n你要做的：无需操作（开发会话修复后，新版本上线会自动重试一次）"
+		action, toWindow = "\n你要做的：无需操作（开发会话修复后，新版本上线会自动重试一次）", false
 	case out.To == blueprint.HandedOff:
-		msg += "；需要你选择：重试或放弃"
+		msg += "；需求本身的问题"
+	}
+	if toWindow {
+		if err := queueOutcome(ctx, tx, kindWindowNote, reqID, reqID+"@"+now, windowNote(reqID, before, out, ev), now); err != nil {
+			return err
+		}
 	}
 	return queueOutcome(ctx, tx, kindOutcomeHandoff, reqID, reqID+"@"+now, model.ReqLineTx(ctx, tx, reqID, msg)+action, now)
+}
+
+// windowNote is the full text left in the project's requirement window when a
+// requirement is handed off for a requirement-level reason (D-414): where it
+// stopped, why, and the commands that settle it.
+func windowNote(reqID string, before blueprint.Machine, out blueprint.Outcome, ev blueprint.Event) string {
+	var b strings.Builder
+	b.WriteString(reqID + " 在 " + before.State + " 阶段已转人工：" + failureOf(ev, out.Machine))
+	if n := before.RepairRounds; n > 0 {
+		b.WriteString(fmt.Sprintf("（已修复 %d/%d 轮）", n, blueprint.RepairCap))
+	}
+	if why := reasonText(ev); why != "" {
+		b.WriteString("\n原因：" + why)
+	}
+	b.WriteString("\n如果是 spec 或需求本身冲突：先改需求或 spec，再重试。")
+	b.WriteString("\n重试（分支没动也可以，修复轮重新计数）：foreman continue " + reqID)
+	b.WriteString("\n放弃：foreman cancel " + reqID)
+	return b.String()
 }
 
 func queueDroppedOutcome(ctx context.Context, tx *sql.Tx, reqID, step, reason, now string) error {
