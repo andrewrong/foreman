@@ -67,6 +67,13 @@ type Adopter interface {
 	AdoptRemote(ctx context.Context, reqID, sessionRepo, branch string) error
 }
 
+// BaseSyncer is the optional Workspace extension that brings the default branch
+// into the coder's session repo before a coder round (D-413): a prerequisite may
+// have merged while the requirement was held.
+type BaseSyncer interface {
+	SyncBase(ctx context.Context, reqID, sessionRepo, branch string) error
+}
+
 // Proc is a session process the scheduler started and waits for.
 type Proc interface {
 	Done() <-chan struct{}

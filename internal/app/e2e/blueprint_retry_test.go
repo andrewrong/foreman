@@ -33,6 +33,12 @@ func retryWorldFull(t *testing.T) (a *app.App, contexts map[string]string, step 
 
 // retryWorldFix is retryWorldFull that also returns the fixture (its remote).
 func retryWorldFix(t *testing.T) (f *Fixture, a *app.App, contexts map[string]string, step func(until string, max int), clk *clock.Fake, cfg app.Config) {
+	return retryWorldTweaked(t, nil)
+}
+
+// retryWorldTweaked is retryWorldFix where tweak (when set) may change the
+// script of the retry round's coder.
+func retryWorldTweaked(t *testing.T, tweak func(*scripted.Script)) (f *Fixture, a *app.App, contexts map[string]string, step func(until string, max int), clk *clock.Fake, cfg app.Config) {
 	digest := "gh" + "p_" + "R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a" // built at run time: the gate would refuse the file otherwise
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{
@@ -47,6 +53,9 @@ func retryWorldFix(t *testing.T) (f *Fixture, a *app.App, contexts map[string]st
 	fix := CoderCommits("drop the digest", map[string]string{"sum.go": SumGo, "notes.txt": "tidy\n"})
 	fix.Actions = append([]scripted.Action{{Git: []string{"reset", "-q", "--soft", "HEAD~2"}}, {Git: []string{"rm", "-q", "-f", "rules.txt"}}}, fix.Actions...)
 	fix.NeedFresh = true // every repair round starts a new session (D-301)
+	if tweak != nil {
+		tweak(&fix)
+	}
 	q.Push(api.RoleCoder, fix)
 	f, a, clk, cfg = worldWith(t, q, 0)
 	insertBlueprintReq(t, a)

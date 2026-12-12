@@ -2492,3 +2492,9 @@ decisions:
     enforced_by: "test:health-restart-same-version-keeps-verdict；test:health-restart-new-version-forces；test:health-restart-own-config-forces；test:health-restart-unhealthy-forces；test:health-restart-record-without-version-forces；test:preflight-forced-after-start"
     status: active
     # end D-411
+  - id: D-413
+    date: 2026-12-12
+    statement: "（任务 413；owner 2026-12-12：同一个 bug 又出现，要求在唯一的 coder 启动点守住不变量，而不是只补重试路径；补充 D-154、D-188、D-333，只在文本里引用 D-154、D-188、D-333、D-045、D-056、D-197：D-154 自身是 amends 条目，F8 不允许再 amends）事因：optdesk 的 R-optdesk-219 因 spec 冲突交接（H5），其前置 R-optdesk-223 随后合并到 main；owner 回答 retry 后重试会话仍在旧会话仓库里，基线是旧的，coder 再次报“repo unchanged”。为何 D-154 没覆盖：D-154 ④ 明确写了“新步骤 code 派发前不单独刷新会话仓库，基线只会在同一步骤的重试期间变旧，由 ① 覆盖”，该前提不成立——交接（hold）可以让会话仓库停在旧基线任意久，而 ① 的基线合并发生在 coder 之后的 check 里，帮不到需要读前置内容的 coder；D-188 ③c 也只在会话仓库创建时更新镜像，已存在的沿用 D-154，“局限不变”。漏掉的路径：handoff retry、前置合并后恢复、无提交的 hold（coder 因冲突停下）。D-413 不变量：任何 coder 会话启动之前（唯一入口 sched.runCode，首次、修复轮、交接重试、前置合并后恢复及将来的任何路径都经 execute 到这里；每个 Run 一次，在 D-333 的 adopt 之后），会话仓库必须含项目默认分支当前尖端（前置的合并提交已在其中）。实现：Workspace.SyncBase（stages）更新镜像，把默认分支以合并提交并入需求分支（integrate.SyncBranch，只合并不 rebase），再用 Mirror.Refresh 重建会话仓库（D-045/D-056：不在会话仓库里跑 git）。已含默认分支则什么都不做。会话仓库里有未合回的 coder 提交时不重建（否则丢工作），仍由 D-154 ① 的 check 合并处理。合并冲突：把 refs/foreman/default 放进会话仓库（D-197）并返回冲突；调度只记日志、不阻止本轮，随后 check 的 D-154 ② 路径确定性地报 base-merge conflict 给 coder 处理，不会静默地在旧代码上通过。同步失败不阻止启动（与 D-333 一致）。未覆盖或有意不做：真实 GitHub 与真实 optdesk 未运行；有未合回提交的会话仓库不被同步，coder 不会被告知基线变化；冲突在启动点只记日志，由 check 报告；会话仓库工作区里未提交的改动在重建时丢弃。"
+    enforced_by: "test:workspace-sync-base-brings-main-into-session-repo；test:workspace-sync-base-keeps-unmerged-session-commits；test:workspace-sync-base-reports-conflict；test:coder-round-syncs-base-before-session；test:every-coder-entry-path-syncs-base；test:e2e-retry-session-holds-merged-main"
+    status: active
+    # end D-413

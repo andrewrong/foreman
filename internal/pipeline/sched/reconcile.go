@@ -115,6 +115,7 @@ func (s *Scheduler) runCode(ctx context.Context, st stepRow, req reqRow, run run
 		return fail(err)
 	}
 	s.adoptRemote(ctx, p, req, repo, job.RunDir, run.ID)
+	s.syncBase(ctx, p, req, repo, job.RunDir, run.ID)
 	return session(s.driveSession(ctx, p.Code, job))
 }
 

@@ -11,6 +11,7 @@ type (
 	Workspace       = rows.Workspace
 	Packeter        = rows.Packeter
 	Adopter         = rows.Adopter
+	BaseSyncer      = rows.BaseSyncer
 	Proc            = rows.Proc
 	MergeBack       = rows.MergeBack
 	SessionJob      = rows.SessionJob
