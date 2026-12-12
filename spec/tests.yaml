@@ -48,6 +48,8 @@ tests:
 - {"name":"test:adopt-remote-keeps-a-local-branch-ahead-of-the-remote","covers":["D-333"]}
 - {"name":"test:adopted-warm-cache-without-record-is-extended-in-place","covers":["D-178"]}
 - {"name":"test:all-projects-wire-failure-stops-daemon","covers":["D-306"]}
+- {"name":"test:answer-by-window-is-attributed","covers":["D-387"]}
+- {"name":"test:answer-by-window-needs-reason","covers":["D-387"]}
 - {"name":"test:answer-command-raise-reaches-state","covers":["D-281"]}
 - {"name":"test:answer-command-refuses-bad-input","covers":["D-281"]}
 - {"name":"test:api-error-session-rerun-once","covers":["D-141"]}
@@ -383,6 +385,7 @@ tests:
 - {"name":"test:foreman-drain-expires","covers":["D-140"]}
 - {"name":"test:foreman-health-follows-launches","covers":["D-140"]}
 - {"name":"test:foreman-health-needs-recent-tick","covers":["D-140"]}
+- {"name":"test:foreman-home-from-binary","covers":["D-387"]}
 - {"name":"test:forge-422-merge-conflict-is-conflict","covers":["D-191"]}
 - {"name":"test:forge-batch-poll","covers":["forge:FG-7"]}
 - {"name":"test:forge-checks-jobs-fallback","covers":["D-317"]}
@@ -1117,9 +1120,13 @@ tests:
 - {"name":"test:window-exec-main-argv","covers":["D-373","D-375","D-376"]}
 - {"name":"test:window-exec-refuses-broken-config","covers":["D-373"]}
 - {"name":"test:window-exec-requirement-argv","covers":["D-373","D-374","D-375","D-376"]}
+- {"name":"test:window-list-shows-pending-notes","covers":["D-387"]}
 - {"name":"test:window-list-status-from-claude-agents","covers":["D-373","D-375"]}
 - {"name":"test:window-live-from-session-registry","covers":["D-375"]}
 - {"name":"test:window-main-session-name","covers":["D-375"]}
+- {"name":"test:window-note-delivered-at-next-start","covers":["D-387"]}
+- {"name":"test:window-note-for-project","covers":["D-387"]}
+- {"name":"test:window-note-input","covers":["D-387"]}
 - {"name":"test:window-notes-from-daemon","covers":["D-378"]}
 - {"name":"test:window-open-creates-tab","covers":["D-373"]}
 - {"name":"test:window-open-switches-to-live","covers":["D-373"]}

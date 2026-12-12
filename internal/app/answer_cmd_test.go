@@ -70,7 +70,7 @@ func TestAnswerCommandRaiseReachesState(t *testing.T) {
 	if got := bpState(t, r.app, "R-a-1"); got != "hold_cost" {
 		t.Fatalf("state %q before, want hold_cost", got)
 	}
-	msg, err := client.Answer(ctx, sock, askID, "raise")
+	msg, err := client.Answer(ctx, sock, askID, "raise", "", "")
 	if err != nil || !strings.Contains(msg, "已回答") {
 		t.Fatalf("answer: %q, %v", msg, err)
 	}
@@ -92,7 +92,7 @@ func TestAnswerCommandRefusesBadInput(t *testing.T) {
 	r, sock := answerRig(t)
 	askID, _ := bpAsk(t, r.app, r.clk, "R-a-2")
 	before := costCap(t, r.app, "R-a-2")
-	if _, err := client.Answer(ctx, sock, askID, "bogus"); err == nil || !strings.Contains(err.Error(), "bogus") {
+	if _, err := client.Answer(ctx, sock, askID, "bogus", "", ""); err == nil || !strings.Contains(err.Error(), "bogus") {
 		t.Errorf("invalid option: %v", err)
 	}
 	if got := bpState(t, r.app, "R-a-2"); got != "hold_cost" || costCap(t, r.app, "R-a-2") != before {
@@ -101,13 +101,13 @@ func TestAnswerCommandRefusesBadInput(t *testing.T) {
 	if st, _ := askRow(t, r.app, askID); st != "open" {
 		t.Errorf("invalid option closed the ask: %s", st)
 	}
-	if _, err := client.Answer(ctx, sock, "Q-none-1", "raise"); err == nil || !strings.Contains(err.Error(), "Q-none-1") {
+	if _, err := client.Answer(ctx, sock, "Q-none-1", "raise", "", ""); err == nil || !strings.Contains(err.Error(), "Q-none-1") {
 		t.Errorf("unknown ask: %v", err)
 	}
-	if _, err := client.Answer(ctx, sock, askID, "drop"); err != nil {
+	if _, err := client.Answer(ctx, sock, askID, "drop", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.Answer(ctx, sock, askID, "raise"); err == nil || !strings.Contains(err.Error(), "已处理") {
+	if _, err := client.Answer(ctx, sock, askID, "raise", "", ""); err == nil || !strings.Contains(err.Error(), "已处理") {
 		t.Errorf("second answer: %v", err)
 	}
 	if got := bpState(t, r.app, "R-a-2"); got != "dropped" {
@@ -129,7 +129,7 @@ func TestAsksCommandListsOpenAsks(t *testing.T) {
 	}
 	q1, _ := bpAsk(t, r.app, r.clk, "R-a-3")
 	q2, _ := bpAsk(t, r.app, r.clk, "R-a-4")
-	if _, err := client.Answer(ctx, sock, q2, "drop"); err != nil {
+	if _, err := client.Answer(ctx, sock, q2, "drop", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	out, err := client.Asks(ctx, sock)

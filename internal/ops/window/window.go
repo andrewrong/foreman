@@ -36,7 +36,7 @@ type Env struct {
 }
 
 // Usage is the usage line of `foreman window`.
-const Usage = "usage: foreman window add <id> [--cwd <dir>] [--kind req|dev] [--project <p>] [--title <t>] [--profile lean|full] | window <id> [-c] | window list"
+const Usage = "usage: foreman window add <id> [--cwd <dir>] [--kind req|dev] [--project <p>] [--title <t>] [--profile lean|full] | window <id> [-c] | window note <id> <text|-> | window list"
 
 var errUsage = errors.New(Usage)
 
@@ -66,6 +66,8 @@ func dispatch(args []string, e Env) error {
 	switch cmd {
 	case "add":
 		return add(rest, e)
+	case "note":
+		return noteCmd(rest, e)
 	case "list":
 		if len(rest) != 0 {
 			return errUsage
@@ -170,7 +172,11 @@ func list(e Env) error {
 				status += "(" + s + ")"
 			}
 		}
-		fmt.Fprintf(e.Stdout, "%-14s %-4s %-18s %-14s %s\n", w.ID, w.Kind, "to="+address, status, w.Cwd)
+		waiting, err := pending(e.Home, w.ID)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(e.Stdout, "%-14s %-4s %-18s %-14s %s  留言 %d\n", w.ID, w.Kind, "to="+address, status, w.Cwd, len(waiting))
 	}
 	return nil
 }

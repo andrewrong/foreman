@@ -63,7 +63,7 @@ func (a *App) Cancel(ctx context.Context, req string) (string, error) {
 // Answer is `foreman answer <Q-id> <option-id>`: the same answer function a
 // Telegram tap reaches (D-281), so option validation, the state transition and
 // closing the ask are not repeated here.
-func (a *App) Answer(ctx context.Context, askID, option string) (string, error) {
+func (a *App) Answer(ctx context.Context, askID, option, by, reason string) (string, error) {
 	an := ask.Answerer{Store: ask.Store{DB: a.Stores.Work}, Deliver: a.ownerAnswer}
 	res, err := an.Answer(ctx, askID, option)
 	switch {
@@ -73,6 +73,10 @@ func (a *App) Answer(ctx context.Context, askID, option string) (string, error) 
 		return "", err
 	case res.Stale:
 		return "", errors.New(res.Summary())
+	}
+	if by != "" { // D-387: a window answered in the owner's name; say who and why
+		a.traceOwner(ctx, res.Ask.ReqID, runrecord.ActionFor(option),
+			fmt.Sprintf("%s answered %s with %s on the owner's behalf: %s", by, askID, option, reason))
 	}
 	return fmt.Sprintf("%s（%s，%s）", res.Summary(), askID, res.Ask.ReqID), nil
 }

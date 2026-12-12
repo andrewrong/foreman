@@ -31,7 +31,7 @@ func runDraft(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, draftUsage)
 		return 2
 	}
-	home := os.Getenv("FOREMAN_HOME")
+	home, _ := foremanHome()
 	if submit && home == "" {
 		fmt.Fprintln(stderr, "foreman draft submit: FOREMAN_HOME is not set")
 		return 1
