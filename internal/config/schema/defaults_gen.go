@@ -28,6 +28,7 @@ var keyTable = []keyRow{
 	{"resources.github_merge_push_pr_reserve", "runtime.toml", "int", "500", "RES-GH-REST", ""},
 	{"resources.l0_slots", "runtime.toml", "int", "2", "RES-SLOTS", ""},
 	{"resources.disk_floor_gib", "runtime.toml", "int", "10", "RES-DISK", ""},
+	{"resources.cache_max_gib", "runtime.toml", "int", "15", "D-385", ""},
 	{"resources.model_quota_floor_percent", "runtime.toml", "int", "10", "RES-MODEL", ""},
 	{"resources.model_quota_warn_percent", "runtime.toml", "int", "30", "RES-MODEL", ""},
 	{"sandbox.srt_path", "runtime.toml", "path", "owner", "D-081", ""},

@@ -138,6 +138,7 @@ func validateRuntime(file string, r *Runtime) []error {
 	c.rangeInt("resources.github_merge_push_pr_reserve", x.GitHubMergeReserve, 0, 1_000_000)
 	c.rangeInt("resources.l0_slots", x.L0Slots, 1, 64)
 	c.rangeInt("resources.disk_floor_gib", x.DiskFloorGiB, 0, 1_000_000)
+	c.rangeInt("resources.cache_max_gib", x.CacheMaxGiB, 0, 1_000_000) // 0 means the default
 	c.rangeInt("resources.model_quota_floor_percent", x.QuotaFloorPercent, 0, 100)
 	c.rangeInt("resources.model_quota_warn_percent", x.QuotaWarnPercent, 0, 100)
 	if x.QuotaWarnPercent < x.QuotaFloorPercent {

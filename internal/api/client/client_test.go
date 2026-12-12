@@ -111,6 +111,20 @@ func TestStatusRenderShowsConfigRevision(t *testing.T) {
 	}
 }
 
+// test:status-render-shows-cache-size (D-385): one short line per project
+// under its own heading, no section without lines.
+func TestStatusRenderShowsCacheSize(t *testing.T) {
+	st := fixture()
+	if got := Render(st, time.UTC); strings.Contains(got, "项目缓存") {
+		t.Fatalf("cache section without lines:\n%s", got)
+	}
+	st.Caches = []string{"optdesk  11.2 GiB", "math-trainer  0.4 GiB"}
+	got := Render(st, time.UTC)
+	if want := "\n项目缓存\n  optdesk  11.2 GiB\n  math-trainer  0.4 GiB\n"; !strings.Contains(got, want) {
+		t.Errorf("status lacks %q:\n%s", want, got)
+	}
+}
+
 func TestStatusRenderDown(t *testing.T) {
 	st := fixture()
 	st.Daemon, st.StartupKnown, st.Startup = server.DaemonDown, false, nil

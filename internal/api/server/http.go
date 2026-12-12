@@ -104,6 +104,9 @@ type Source struct {
 	// in force, a refused edit, files that wait for a restart; nil when the
 	// daemon follows no config files.
 	Config func() []string
+	// Caches returns one line per project with the size of its warm cache
+	// (D-385); nil when none is measured yet.
+	Caches func() []string
 	// Issues returns the open foreman issues (D-105 1), Chinese lines; nil
 	// when none.
 	Issues func() []string
@@ -189,6 +192,9 @@ func (s Source) Snapshot(ctx context.Context) (Status, error) {
 	}
 	if s.Config != nil {
 		st.Config = s.Config()
+	}
+	if s.Caches != nil {
+		st.Caches = s.Caches()
 	}
 	if s.Breaker != nil {
 		st.Breaker = s.Breaker()

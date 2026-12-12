@@ -101,6 +101,7 @@ keys:
   - { key: resources.github_merge_push_pr_reserve,    file: runtime.toml, type: int,      default: "500",   source: RES-GH-REST }
   - { key: resources.l0_slots,                        file: runtime.toml, type: int,      default: "2",     source: RES-SLOTS }
   - { key: resources.disk_floor_gib,                  file: runtime.toml, type: int,      default: "10",    source: RES-DISK }
+  - { key: resources.cache_max_gib,                   file: runtime.toml, type: int,      default: "15",    source: D-385, note: "每个项目的 warm Go 缓存字节上限（GiB）；超过后预热完成时与每日一次按最近最少使用修剪到 80%，5 天内用过的与被会话租用的版本不动" }
   - { key: resources.model_quota_floor_percent,       file: runtime.toml, type: int,      default: "10",    source: RES-MODEL }
   - { key: resources.model_quota_warn_percent,        file: runtime.toml, type: int,      default: "30",    source: RES-MODEL }
   # 沙箱（D-080、D-081、D-082）

@@ -251,6 +251,7 @@ type ResourceCfg struct {
 	GitHubMergeReserve   int `toml:"github_merge_push_pr_reserve"`
 	L0Slots              int `toml:"l0_slots"`
 	DiskFloorGiB         int `toml:"disk_floor_gib"`
+	CacheMaxGiB          int `toml:"cache_max_gib"` // D-385
 	QuotaFloorPercent    int `toml:"model_quota_floor_percent"`
 	QuotaWarnPercent     int `toml:"model_quota_warn_percent"`
 }

@@ -74,6 +74,7 @@ func (a *Project) warm(ctx context.Context, cfg Config, sha string) recover.Chec
 	if err != nil {
 		return warmBad("%v", err)
 	}
+	a.trimCache(cfg, nil)        // D-385: keep the cache under its cap after each warm
 	if len(res.LangFailed) > 0 { // the Go cache is warm; a language that failed starts empty (OB-12)
 		return recover.Check{Name: warmCheck, OK: true, Detail: "warmed at " + sha[:12] + "; language warm-up failed: " + strings.Join(res.LangFailed, "; ")}
 	}

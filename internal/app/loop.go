@@ -103,6 +103,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			bounded(ctx, clk, cikitLimit, func(c context.Context) { a.tickCIKit(c, cfg) })
 			a.tickMirrors(ctx, clk, cfg.Logf) // background; stops with ctx
 			bounded(ctx, clk, backupLimit, func(c context.Context) { a.tickBackup(c, cfg, o.Out) })
+			a.startCacheTrim(ctx, cfg, o.Out)
 			a.startHealth(ctx, o.Out)
 			a.startOnboardRecheck(ctx)
 			a.startBasePoll(ctx, cfg, o.Out)

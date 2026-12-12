@@ -46,6 +46,13 @@ func Render(st server.Status, loc *time.Location) string {
 		}
 	}
 
+	if len(st.Caches) > 0 {
+		b.WriteString("\n项目缓存\n")
+		for _, l := range st.Caches {
+			fmt.Fprintf(&b, "  %s\n", l)
+		}
+	}
+
 	if len(st.Health) > 0 {
 		b.WriteString("\n项目体检\n")
 		for _, l := range st.Health {

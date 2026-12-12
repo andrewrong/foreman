@@ -149,3 +149,20 @@ func TestStatusShowsConfigRevision(t *testing.T) {
 		t.Fatalf("status config: %v", st.Config)
 	}
 }
+
+// test:status-shows-cache-size (D-385): status carries the cache line of each
+// project the daemon reports.
+func TestStatusShowsCacheSize(t *testing.T) {
+	home := t.TempDir()
+	now := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	writeBeat(t, home, now)
+	lines := []string{"optdesk  11.2 GiB"}
+	src := Source{Work: newWork(t), Clock: clock.NewFake(now), Home: home, Loc: time.UTC, Caches: func() []string { return lines }}
+	st, err := src.Snapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Caches) != 1 || st.Caches[0] != lines[0] {
+		t.Fatalf("status caches: %v", st.Caches)
+	}
+}
