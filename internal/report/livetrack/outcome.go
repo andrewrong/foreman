@@ -38,7 +38,11 @@ func queueLive(ctx context.Context, tx *sql.Tx, id, commit, now string) error {
 	default:
 		text = fmt.Sprintf(" 已上线：验收 %d/%d 已证明，%s", n, n, where)
 	}
-	msg := model.ReqLine(id, f.Title, f.Goal, f.PR, text)
+	action := "\n你要做的：无需操作（已上线）"
+	if m > 0 {
+		action = "\n你要做的：无需操作（这只是提醒；要看未证明的验收项，执行 foreman status）"
+	}
+	msg := model.ReqLine(id, f.Title, f.Goal, f.PR, text) + action
 	_, err = tx.ExecContext(ctx, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at)
 		SELECT ?, ?, ?, ?, ?
 		WHERE NOT EXISTS (SELECT 1 FROM notify_queue WHERE kind = ? AND subject = ?)

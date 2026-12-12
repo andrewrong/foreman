@@ -81,10 +81,38 @@ func (a Ask) Text() string {
 
 func (a Ask) body() string {
 	if a.Category != "" && a.Title != "" {
-		return a.compactText()
+		var act string
+		a.Situation, act = splitAction(a.Situation)
+		return a.compactText(act)
 	}
-	return fmt.Sprintf("%s (%s) needs you\nWhat: %s\nChanges: %s\nChecked: %s\nRecommended: %s",
-		a.ID, a.HItem, a.What, a.Changes, a.Checked, a.label(a.Recommended))
+	var act string
+	a.What, act = splitAction(a.What)
+	return fmt.Sprintf("%s (%s) needs you\nWhat: %s\nChanges: %s\nChecked: %s\nRecommended: %s\n%s",
+		a.ID, a.HItem, a.What, a.Changes, a.Checked, a.label(a.Recommended), act)
+}
+
+// ActionPrefix starts the one line every owner message ends with: what the owner
+// has to do, or that nothing is needed (D-381).
+const ActionPrefix = "你要做的："
+
+// genericAction is the closing line of an ask whose producer wrote none.
+const genericAction = ActionPrefix + "从下面的选项里点一个按钮做决定；每个选项后面写着各自的后果"
+
+// splitAction takes the producer's action line out of s and returns the rest and
+// that line, or the generic one when s has none.
+func splitAction(s string) (rest, action string) {
+	var keep []string
+	for _, l := range strings.Split(s, "\n") {
+		if strings.HasPrefix(l, ActionPrefix) && action == "" {
+			action = l
+			continue
+		}
+		keep = append(keep, l)
+	}
+	if action == "" {
+		action = genericAction
+	}
+	return strings.TrimRight(strings.Join(keep, "\n"), "\n"), action
 }
 
 func (a Ask) label(optionID string) string {

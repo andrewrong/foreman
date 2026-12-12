@@ -131,3 +131,26 @@ func TestBlueprintNewReleaseResumesStageFaultToChecking(t *testing.T) {
 func TestBlueprintNewReleaseLeavesOwnerHandoffAlone(t *testing.T) {
 	handedOff(t).reject("new_release", release("v2"))
 }
+
+// TestBlueprintSharedSignatureHandoffIsForemanFault: a check failure that hands
+// off while another requirement's open hand-off carries the same signature is
+// foreman's own fault (an environment the requirement did not break); without
+// that second witness the same hand-off stays the requirement's (task 404).
+func TestBlueprintSharedSignatureHandoffIsForemanFault(t *testing.T) {
+	handOff := func(shared string) *run {
+		r := started(t)
+		r.toChecking()
+		r.do("check_fail", sig("same"))
+		r.dispatch()
+		r.toChecking()
+		r.do("check_fail", sig("same"), func(e *Event) { e.SharedWith = shared })
+		r.want(HandedOff)
+		return r
+	}
+	if r := handOff("R-other-1"); r.m.Fault == "" {
+		t.Error("a hand-off on a signature another requirement is stuck on is not marked foreman's fault")
+	}
+	if r := handOff(""); r.m.Fault != "" {
+		t.Errorf("an unshared hand-off was marked fault %q", r.m.Fault)
+	}
+}

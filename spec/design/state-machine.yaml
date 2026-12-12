@@ -210,7 +210,7 @@ blueprint:
     branch:   [moved, unchanged]        # handed_off 的 owner_continue：分支 head 相对交接时是否已前进（owner 已推送修复）
     from:     [coding, conflict, other] # handed_off 的 owner_continue：交接发生时的状态是否 coding（coder 从没给出被接受的结果，D-291）；交接是否由与默认分支或需求分支的真实内容冲突引起（conflict，D-298）；其余状态与旧需求为 other
     reminded: [no, yes]                 # hold 的 H17 式提醒是否已发过
-    fault:    [resumable, held]         # handed_off 的 new_release（D-368）：交接是否 foreman 自身故障（infra、silent、foreman_defect、unexpected），且当前版本既不是交接时的版本、也还没自动恢复过它
+    fault:    [resumable, held]         # handed_off 的 new_release（D-368）：交接是否 foreman 自身故障（infra、silent、foreman_defect、unexpected，或 check_fail 且同一失败签名已在另一个需求的 handed_off 上，D-381），且当前版本既不是交接时的版本、也还没自动恢复过它
   caps:
     repair_rounds:    { cap: 2,  reset: [never], note: "check_fail、review_changes、ci_fail、merge_conflict 共用；第 1 轮 resume 同一会话 + 失败输出；第 2 轮新会话 + 基线 diff + 失败摘要；用尽则交接" }
     coder_turn_segment: { value: 40, note: "每段回合建议值；最后一段截到当前上限" }

@@ -16,9 +16,15 @@ import (
 const SameInfraLimit = 3
 
 // foremanFault reports whether a hand-off by this event is foreman's own
-// failure rather than the requirement's or something a human must do.
-func foremanFault(event string) bool {
-	return slices.Contains([]string{"infra", "silent", "foreman_defect", "unexpected"}, event)
+// failure rather than the requirement's or something a human must do. A check
+// failure whose signature another requirement's hand-off already carries is
+// foreman's too: the same failure on unrelated requirements is the machine's,
+// not the code's (D-381).
+func foremanFault(ev Event) bool {
+	if ev.Name == "check_fail" && ev.SharedWith != "" {
+		return true
+	}
+	return slices.Contains([]string{"infra", "silent", "foreman_defect", "unexpected"}, ev.Name)
 }
 
 var runSpecific = regexp.MustCompile(`\b[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}\b|\b[0-9a-fA-F]{7,40}\b|[0-9]+`)
