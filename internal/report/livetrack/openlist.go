@@ -54,7 +54,9 @@ func (r *Runner) openList(ctx context.Context) error {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "未完成需求（%d）：", len(open))
+	needsOwner := false
 	for _, v := range open {
+		needsOwner = needsOwner || v.Kind == KindNeedsOwner
 		text := " " + KindLabel(v.Kind)
 		if !v.Since.IsZero() {
 			text += "，已 " + Age(now.Sub(v.Since))
@@ -63,6 +65,11 @@ func (r *Runner) openList(ctx context.Context) error {
 			text += "，" + v.Next
 		}
 		b.WriteString("\n- " + model.ReqLine(v.ID, v.Title, v.Goal, v.PR, text))
+	}
+	if needsOwner { // D-382: the closing line says what the owner does
+		b.WriteString("\n你要做的：标「等你决定」的需求，回答 Telegram 里它的询问（点按钮），或用 foreman status 看详情；其余无需操作")
+	} else {
+		b.WriteString("\n你要做的：无需操作（都在自动推进，或等开发会话处理）")
 	}
 	return r.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at)

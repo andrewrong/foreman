@@ -58,8 +58,8 @@ func TestOwnerOutcomeHandoffNotice(t *testing.T) {
 			t.Errorf("outcome line lacks %q:\n%s", want, got[0])
 		}
 	}
-	if strings.Contains(got[0], "\n") || len([]rune(got[0])) > 240 {
-		t.Errorf("not one short line (%d runes):\n%s", len([]rune(got[0])), got[0])
+	if head, _, _ := strings.Cut(got[0], "\n"); strings.Count(got[0], "\n") != 1 || len([]rune(head)) > 240 {
+		t.Errorf("not one short line and one action line (%d runes):\n%s", len([]rune(got[0])), got[0])
 	}
 	if long := e.outcomes("handoff"); len(long) != 1 || !strings.Contains(long[0], "已转人工接手") {
 		t.Errorf("the recorded handoff notice changed: %q", long)
@@ -84,7 +84,7 @@ func TestOwnerOutcomeDroppedNotice(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := e.outcomes("outcome_dropped")
-	want := "R-p-4 「t」 " + blueprint.Coding + " 已放弃：cancelled by the development session〔目标：g〕"
+	want := "R-p-4 「t」 " + blueprint.Coding + " 已放弃：cancelled by the development session〔目标：g〕\n你要做的：无需操作（需求已放弃，PR 与分支由 foreman 清理）"
 	if len(got) != 1 || got[0] != want {
 		t.Fatalf("outcome_dropped = %q, want [%q]", got, want)
 	}
@@ -108,7 +108,7 @@ func TestOwnerOutcomeRejectedNotice(t *testing.T) {
 	}
 	var msg string
 	e.row(`SELECT message FROM notify_queue WHERE kind = 'outcome_rejected'`, &msg)
-	if !strings.HasPrefix(msg, "R-p-1 「Draft title」 intake 已拒绝：") || !strings.Contains(msg, "〔目标：Draft goal〕") || strings.Contains(msg, "\n") {
+	if !strings.HasPrefix(msg, "R-p-1 「Draft title」 intake 已拒绝：") || !strings.Contains(msg, "〔目标：Draft goal〕") || strings.Count(msg, "\n") != 1 {
 		t.Errorf("outcome line %q", msg)
 	}
 	if n := e.count(`SELECT COUNT(*) FROM notify_queue WHERE kind = 'outcome_rejected'`); n != 1 {

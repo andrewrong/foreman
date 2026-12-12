@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
@@ -103,7 +104,7 @@ func (p *Pump) tickNotices(ctx context.Context) (int, error) {
 	}
 	for _, n := range notices {
 		raw := fmt.Sprintf("%s: %s (%s)", n.Kind, n.Msg, n.Subject)
-		if IsOutcomeKind(n.Kind) { // D-360: the line is the message
+		if IsOutcomeKind(n.Kind) || strings.Contains(n.Msg, ActionPrefix) { // D-360, D-382: the text is the message
 			raw = n.Msg
 		}
 		text, _, err := privguard.CheckText(p.Check, raw)

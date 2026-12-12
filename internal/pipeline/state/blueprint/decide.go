@@ -449,7 +449,7 @@ func enter(n *Machine, old Machine, to string, ev Event) {
 	}
 	if to != old.State {
 		n.Fault = ""
-		if to == HandedOff && foremanFault(ev.Name) {
+		if to == HandedOff && foremanFault(ev) {
 			n.Fault, n.FaultRelease = ev.Name+"|"+errorKey(ev.Detail), ev.Release
 		}
 	}

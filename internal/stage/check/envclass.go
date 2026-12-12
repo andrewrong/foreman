@@ -59,6 +59,10 @@ func isDependencySignature(sig string) bool { return slices.Contains(dependencyS
 // dialDownRE: a database or service that is not there (D-296).
 var dialDownRE = regexp.MustCompile(`dial (?:unix|tcp)[^\n]*(?:no such file or directory|connection refused)`)
 
+// toolInstallRE: mise or npm tried to install or fetch a tool and the network
+// refused (D-382); the sandbox gives no network for an install.
+var toolInstallRE = regexp.MustCompile(`mise (?:error|warn)[^\n]*(?:install|download|error sending request|dns error|timed out)|npm (?:error|err!) (?:code )?(?:enotfound|etimedout|econnreset|eai_again|econnrefused)`)
+
 // EnvSignature returns the first environment signature the log contains, or
 // "" when its failure is not environment-class.
 func EnvSignature(log string) string {
@@ -70,6 +74,9 @@ func EnvSignature(log string) string {
 	}
 	if dialDownRE.MatchString(low) {
 		return "service unreachable (dial)"
+	}
+	if toolInstallRE.MatchString(low) {
+		return "tool install or fetch failed"
 	}
 	return ""
 }

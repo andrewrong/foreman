@@ -19,7 +19,7 @@ const truncatedNote = "（完整内容见 foreman status）"
 // recommended one marked. Facts and inferred are left out; foreman status
 // shows them. When the whole would exceed MaxCompactRunes the situation is
 // cut and says where the full text is.
-func (a Ask) compactText() string {
+func (a Ask) compactText(action string) string {
 	var tail strings.Builder
 	tail.WriteString("\n选项：")
 	for _, o := range a.Options {
@@ -32,6 +32,7 @@ func (a Ask) compactText() string {
 			tail.WriteString(" — " + o.Effect)
 		}
 	}
+	tail.WriteString("\n" + action)
 	head := fmt.Sprintf("[%s %s] %s（%s）\n现状：", a.Category, model.CategoryLabel(a.Category), a.Title, a.ID)
 
 	budget := MaxCompactRunes - utf8.RuneCountInString(head) - utf8.RuneCountInString(tail.String())

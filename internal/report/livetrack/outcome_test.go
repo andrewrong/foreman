@@ -76,8 +76,8 @@ func TestOwnerOutcomeLiveNotice(t *testing.T) {
 	// The notice carries the requirement's context and its basis: proof counts and
 	// version, or, for a merge with an unproven item, a different text (D-363).
 	want := []string{
-		"R-demo-1|R-demo-1 「加缓存」 已上线：验收 1/1 已证明，线上版本 d1d1d1d〔目标：缓存热点查询；PR #5〕",
-		"R-demo-3|R-demo-3 「改日志」 已合并并上线，但 1 项验收未证明：A1；线上版本 d1d1d1d〔目标：日志不再重复；PR #6〕",
+		"R-demo-1|R-demo-1 「加缓存」 已上线：验收 1/1 已证明，线上版本 d1d1d1d〔目标：缓存热点查询；PR #5〕\n你要做的：无需操作（已上线）",
+		"R-demo-3|R-demo-3 「改日志」 已合并并上线，但 1 项验收未证明：A1；线上版本 d1d1d1d〔目标：日志不再重复；PR #6〕\n你要做的：无需操作（这只是提醒；要看未证明的验收项，执行 foreman status）",
 	}
 	if got := r.queued(); len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("queued %q, want %q", got, want)
@@ -97,7 +97,7 @@ func TestOwnerOutcomeLiveNoDeployNotice(t *testing.T) {
 		}
 	}
 	got := r.queued()
-	want := []string{"R-demo-1|R-demo-1 「只改文档」 已上线（无验收项）：合并即完成，无需部署", "R-docsonly-2|R-docsonly-2 「无服务」 已上线（无验收项）：合并即完成，无需部署"}
+	want := []string{"R-demo-1|R-demo-1 「只改文档」 已上线（无验收项）：合并即完成，无需部署\n你要做的：无需操作（已上线）", "R-docsonly-2|R-docsonly-2 「无服务」 已上线（无验收项）：合并即完成，无需部署\n你要做的：无需操作（已上线）"}
 	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("queued %q, want %q", got, want)
 	}

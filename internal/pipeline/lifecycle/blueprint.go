@@ -90,6 +90,9 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 		}
 	}
 	ev.Release = b.Release
+	if ev.SharedWith, err = sharedHandoff(ctx, tx, reqID, ev); err != nil {
+		return blueprint.Outcome{}, err
+	}
 	prevEntered, err := enteredAt(ctx, tx, reqID)
 	if err != nil {
 		return blueprint.Outcome{}, err
@@ -160,7 +163,7 @@ func dataEffect(ctx context.Context, tx *sql.Tx, e, reqID string, before bluepri
 	case "alert_starved":
 		return queueNotice(ctx, tx, "starved", reqID, reqID+" 排队超过 1 小时仍未派发（等待会话名额）", now)
 	case "remind_owner":
-		return queueNotice(ctx, tx, "remind", reqID, reqID+" 的询问还在等你回答（已超过 4 小时）", now)
+		return queueNotice(ctx, tx, "remind", reqID, reqID+" 的询问还在等你回答（已超过 4 小时）\n你要做的：回答 Telegram 里那条带按钮的询问（点一个按钮即可）", now)
 	case "create_owner_ask":
 		return insertBlueprintAsk(ctx, tx, reqID, out.Machine, ev.Detail, now, due)
 	case "add_findings:check":
@@ -260,11 +263,11 @@ func askFor(m blueprint.Machine, detail string) holdAsk {
 	}
 	if m.State == blueprint.HandedOff { // D-243: the button of the hand-off notice
 		if m.Fault != "" {
-			return holdAsk{h: "H5", what: "foreman 自身故障，开发会话处理中。失败原因：" + firstNonEmpty(detail, "（未记录）"),
+			return holdAsk{h: "H5", what: "foreman 自身故障，开发会话处理中。失败原因：" + firstNonEmpty(detail, "（未记录）") + "\n你要做的：无需操作（不用点按钮；修复后的新版本上线会自动重试，点“继续”只是提前重试）",
 				changes: "开发会话修复后用 foreman continue 继续；foreman cancel 放弃",
 				options: []map[string]string{opt("retry", "继续", "再修一轮"), drop}, recommended: "retry"}
 		}
-		return holdAsk{h: "H5", what: fmt.Sprintf("需求已转人工接手（修复 %d/%d 轮）。失败原因：%s\n点“重试”让 foreman 带着失败原因再修一轮；也可以放弃。", m.RepairRounds, blueprint.RepairCap, firstNonEmpty(detail, "（未记录）")),
+		return holdAsk{h: "H5", what: fmt.Sprintf("需求已转人工接手（修复 %d/%d 轮）。失败原因：%s\n点“重试”让 foreman 带着失败原因再修一轮；也可以放弃。\n你要做的：点“重试”或“放弃”其中一个按钮（需求本身的问题，需要你定）", m.RepairRounds, blueprint.RepairCap, firstNonEmpty(detail, "（未记录）")),
 			changes: "选重试：分支没动也接受，修复轮重新计数；选放弃则需求结束",
 			options: []map[string]string{opt("retry", "重试", "再修一轮"), drop}, recommended: "retry"}
 	}
@@ -527,4 +530,21 @@ func (b *Blueprint) Cancel(ctx context.Context, reqID string) error {
 		return err
 	})
 	return err
+}
+
+// sharedHandoff returns another requirement whose open hand-off carries the
+// signature (D-382): the same failure on an unrelated requirement is foreman's
+// own problem, not the code's. Empty when there is none.
+func sharedHandoff(ctx context.Context, tx *sql.Tx, reqID string, ev blueprint.Event) (string, error) {
+	if ev.Name != "check_fail" || ev.Signature == "" {
+		return "", nil
+	}
+	var id string
+	err := tx.QueryRowContext(ctx, `SELECT r.id FROM requirements r, json_each(r.bp, '$.signatures') s
+		WHERE r.id != ? AND json_extract(r.bp, '$.state') = 'handed_off' AND s.value = ?
+		ORDER BY r.id LIMIT 1`, reqID, ev.Signature).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
 }

@@ -34,7 +34,7 @@ func (r *Runner) idle(ctx context.Context, all []Stuck) error {
 			if n, _ := res.RowsAffected(); n == 0 {
 				continue
 			}
-			msg := model.ReqLineTx(ctx, tx, s.ID, fmt.Sprintf(" 在 %s 停留超过 %d 小时仍无进展，请看一下", s.Idle, int(r.IdleAfter.Hours())))
+			msg := model.ReqLineTx(ctx, tx, s.ID, fmt.Sprintf(" 在 %s 停留超过 %d 小时仍无进展，请看一下\n你要做的：执行 foreman status 看它卡在哪；只有标「等你决定」的才需要你动手，其余无需操作", s.Idle, int(r.IdleAfter.Hours())))
 			if _, err := tx.ExecContext(ctx, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES (?, ?, ?, ?, ?)`,
 				kindIdle, s.ID, s.ID+"@"+since, msg, r.now()); err != nil {
 				return err

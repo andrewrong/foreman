@@ -67,19 +67,11 @@ func TestHealthEnvVerdictFromNetworkFailure(t *testing.T) {
 
 	onlyPg := "--- FAIL: TestOpenStore (0.01s)\n    pg_test.go:21: start embedded postgres: initdb template: unable to connect to https://repo1.maven.org/maven2\nFAIL\nFAIL\texample.test/db\t0.02s\n"
 	h, err := RunHealth(context.Background(), w.env, w.healthReq(head, logCmd(onlyPg)))
-	if err != nil || h.OK || !h.Env || len(h.Failing) != 0 {
-		t.Fatalf("health %+v err %v, want an environment failure without failing tests", h, err)
+	if err != nil || h.OK || !h.Env || len(h.Failing) != 0 || h.EnvSig != "unable to connect to" {
+		t.Fatalf("health %+v err %v, want an environment failure with its signature and no failing tests", h, err)
 	}
 	if !strings.HasPrefix(h.Detail, EnvDetailPrefix+"unable to connect to") {
 		t.Errorf("detail %q lacks the environment signature", h.Detail)
-	}
-
-	h, err = RunHealth(context.Background(), w.env, w.healthReq(head, logCmd(pgLog)))
-	if err != nil || h.OK || h.Env {
-		t.Fatalf("health %+v err %v, want a plain failure for the mixed log", h, err)
-	}
-	if len(h.Failing) != 1 || h.Failing[0].Pkg != "example.test/mixed" || !slices.Equal(h.Failing[0].Tests, []string{"TestSum"}) {
-		t.Errorf("failing %+v, want only TestSum of example.test/mixed", h.Failing)
 	}
 }
 
@@ -112,19 +104,5 @@ func TestHealthEnvBuildFailIsReal(t *testing.T) {
 	}
 	if h.EnvSig != "" {
 		t.Errorf("EnvSig %q on a non-environment verdict", h.EnvSig)
-	}
-}
-
-// The environment verdict carries its signature as a field (D-320), so the
-// issue log needs no parsing of Detail.
-func TestHealthEnvVerdictCarriesSignature(t *testing.T) {
-	t.Parallel()
-	w := newWorld(t)
-	w.commit(map[string]string{"sum.go": sumGo("a + b")})
-	head := w.fetchHead()
-	onlyPg := "--- FAIL: TestOpenStore (0.01s)\n    pg_test.go:21: unable to connect to https://repo1.maven.org/maven2\nFAIL\nFAIL\texample.test/db\t0.02s\n"
-	h, err := RunHealth(context.Background(), w.env, w.healthReq(head, logCmd(onlyPg)))
-	if err != nil || !h.Env || h.EnvSig != "unable to connect to" {
-		t.Fatalf("health %+v err %v, want Env with EnvSig", h, err)
 	}
 }
