@@ -139,6 +139,9 @@ type Config struct {
 	// Mise is the owner's mise data directory the sandbox reads so `mise exec`
 	// finds the installed tools (D-381); zero when mise is not on foremand's PATH.
 	Mise policy.MiseDirs
+	// ToolDirs are the installed toolchains' directories the sandbox reads,
+	// each asked of the tool itself at daemon start (D-383).
+	ToolDirs []policy.ToolDir
 	// L0, L0FullOn and PRBodyMustMatch are the project's l0, l0_full_on and
 	// pr.body_must_match (D-100).
 	L0              [][]string

@@ -1045,7 +1045,12 @@ tests:
 - {"name":"test:test-binary-signals-only-younger-processes","covers":["D-356"]}
 - {"name":"test:testtrace-honours-retires-and-baseline","covers":["D-303"]}
 - {"name":"test:tick-error-notified-once","covers":["D-151"]}
+- {"name":"test:toolchain-dirs-work-in-sandbox","covers":["D-383"]}
 - {"name":"test:toolchain-env-reaches-command-env","covers":["D-347"]}
+- {"name":"test:tooldirs-absent-tool-skipped","covers":["D-383"]}
+- {"name":"test:tooldirs-discovered-are-granted","covers":["D-383"]}
+- {"name":"test:tooldirs-logged-from-real-tools","covers":["D-383"]}
+- {"name":"test:tooldirs-secret-covering-refused","covers":["D-383"]}
 - {"name":"test:tracked-wire-failure-skips-project","covers":["D-306"]}
 - {"name":"test:tracking-only-req-done-from-trailer","covers":["D-124","D-125"]}
 - {"name":"test:turns-cache-write-attribution","covers":["D-166"]}

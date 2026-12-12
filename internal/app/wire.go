@@ -406,7 +406,7 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 	deny = append(deny, cfg.ProdSecretDirs...)
 	return policy.Inputs{
 		DenyRead:   cfg.ProdSecretDirs,
-		MirrorRepo: mirrorDir, ReadPaths: cfg.ReadPaths, DenyRoots: cfg.DenyRoots, OwnerHome: cfg.OwnerHome,
+		MirrorRepo: mirrorDir, ReadPaths: append(append([]string{}, cfg.ReadPaths...), policy.ToolDirPaths(cfg.ToolDirs)...), DenyRoots: cfg.DenyRoots, OwnerHome: cfg.OwnerHome,
 		SessionGit:      policy.SessionGit{Name: cfg.SessionGit.Name, Email: cfg.SessionGit.Email, DefaultBranch: defaultBranch},
 		DenyWrite:       deny,
 		ProjectCacheDir: filepath.Join(cfg.Home, "cache", cfg.Project),
