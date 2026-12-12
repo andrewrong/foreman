@@ -93,7 +93,7 @@ func routingEnvironmentClassIsInfraAndAnIssue(t *testing.T) {
 	w, fr := brokenBase(t)
 	w.commit(map[string]string{"extra.go": "package sum\n"})
 	r := w.req()
-	r.Commands = [][]string{{"sh", "-c", "echo 'listen unix /x: bind: Operation not permitted'; exit 1"}}
+	r.Commands = [][]string{{"sh", "-c", "echo 'listen unix /tmp/x: bind: Operation not permitted'; exit 1"}}
 	ev, err := Run(ctx, w.env, r)
 	if err != nil || ev.Name != model.EventInfra || !strings.HasPrefix(ev.Detail, EnvDetailPrefix) {
 		t.Fatalf("event %+v err %v, want an environment infra event", ev, err)

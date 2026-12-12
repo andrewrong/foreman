@@ -76,7 +76,7 @@ func composeHealthLangs(t *testing.T, home, remote string, python *[][]string) (
 func TestHealthPythonFailureClassDecidesTheGate(t *testing.T) {
 	ctx := context.Background()
 	home := shortHome(t)
-	eperm := sh("echo 'PermissionError: [Errno 1] Operation not permitted: /x'; exit 1")
+	eperm := sh("echo 'PermissionError: [Errno 1] Operation not permitted: /tmp/x'; exit 1")
 	remote := seedRemoteFiles(t, shortHome(t), healthLangsRepo())
 	a1, p, head, dir := composeHealthLangs(t, home, remote, eperm)
 	rec, err := p.health.Check(ctx, head)
