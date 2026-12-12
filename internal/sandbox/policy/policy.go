@@ -132,7 +132,10 @@ type Inputs struct {
 	ToolEnv map[string]string
 	// SDKRoot is SDKROOT for the command environment (D-366); empty means
 	// DarwinSDKRoot at New.
-	SDKRoot   string
+	SDKRoot string
+	// Mise is the owner's mise data directory, so `mise exec` in the sandbox
+	// finds the tools already installed (D-381); zero means none.
+	Mise      MiseDirs
 	Model     *ModelToken
 	TestCreds []TestCred
 }
@@ -170,6 +173,9 @@ func New(in Inputs) (Policy, error) {
 		return Policy{}, err
 	}
 	if err := checkAllowRead(in); err != nil {
+		return Policy{}, err
+	}
+	if err := checkMise(in); err != nil {
 		return Policy{}, err
 	}
 	if err := checkSessionGit(in.SessionGit); err != nil {
@@ -229,7 +235,7 @@ func checkPaths(in Inputs) ([]string, error) {
 			return nil, err
 		}
 	}
-	for name, p := range map[string]string{"ProjectCacheDir": in.ProjectCacheDir, "OwnerHome": in.OwnerHome, "MirrorRepo": in.MirrorRepo, "ShortTmp": in.ShortTmp, "CacheRoot": in.CacheRoot} {
+	for name, p := range map[string]string{"Mise.Data": in.Mise.Data, "ProjectCacheDir": in.ProjectCacheDir, "OwnerHome": in.OwnerHome, "MirrorRepo": in.MirrorRepo, "ShortTmp": in.ShortTmp, "CacheRoot": in.CacheRoot} {
 		if p != "" {
 			if err := absPath(name, p); err != nil {
 				return nil, err
@@ -371,9 +377,11 @@ func (p Policy) AllowReadPaths() []string {
 	if p.in.warm.ProgExe != "" {
 		set[p.in.warm.ProgExe] = true
 	}
-	for _, l := range [][]string{p.in.HarnessPaths, p.in.ReadPaths, p.in.pathReads()} {
+	for _, l := range [][]string{p.in.HarnessPaths, p.in.ReadPaths, p.in.pathReads(), {p.in.Mise.Data}} {
 		for _, d := range l {
-			set[d] = true
+			if d != "" {
+				set[d] = true
+			}
 		}
 	}
 	return sortedKeys(set)

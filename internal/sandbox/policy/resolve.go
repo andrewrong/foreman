@@ -71,6 +71,7 @@ func resolveInputs(in Inputs) (Inputs, error) {
 	}
 	in.HarnessPaths = r.list("HarnessPaths", in.HarnessPaths)
 	in.ReadPaths = r.list("ReadPaths", in.ReadPaths)
+	in.Mise.Data = r.one("Mise.Data", in.Mise.Data)
 	if in.Path != "" {
 		var dirs []string
 		for _, d := range strings.Split(in.Path, ":") {
@@ -114,6 +115,7 @@ func checkAllowRead(in Inputs) error {
 	allowed = append(allowed, in.HarnessPaths...)
 	allowed = append(allowed, in.ReadPaths...)
 	allowed = append(allowed, in.pathReads()...)
+	allowed = append(allowed, in.Mise.Data)
 	for _, a := range allowed {
 		if a == "" {
 			continue

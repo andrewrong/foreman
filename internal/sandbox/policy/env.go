@@ -17,6 +17,7 @@ func reserved() map[string]bool {
 		"GOCACHE": true, "GOMODCACHE": true, "GOCACHEPROG": true, EnvGoCacheBase: true, "GOFLAGS": true, "GOPROXY": true, "GOTOOLCHAIN": true, "GOMAXPROCS": true,
 		"CLAUDE_TMPDIR": true, "CLAUDE_CODE_TMPDIR": true, "TMPPREFIX": true,
 		"GIT_CONFIG_GLOBAL": true, "GIT_CONFIG_NOSYSTEM": true, "UV_LINK_MODE": true, "SDKROOT": true,
+		"MISE_OFFLINE": true, "MISE_AUTO_INSTALL": true, "MISE_EXEC_AUTO_INSTALL": true, "MISE_NOT_FOUND_AUTO_INSTALL": true, "MISE_TRUSTED_CONFIG_PATHS": true, "MISE_DATA_DIR": true,
 	}
 }
 
@@ -103,6 +104,9 @@ func (p Policy) Env() []string {
 	}
 	for v, name := range in.LangCaches {
 		m[v] = p.LangCache(name)
+	}
+	for k, v := range in.miseEnv() {
+		m[k] = v
 	}
 	for k, v := range in.ToolEnv {
 		if _, set := m[k]; !set && envNameRE.MatchString(k) && !reserved()[k] && v != "" {
