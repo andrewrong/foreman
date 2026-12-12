@@ -96,7 +96,7 @@ func probeProject(t *testing.T, project, mirror, owner, misePath, fhome string, 
 		SessionRepo: repo, RunTmp: run, DenyWrite: []string{filepath.Join(home, "db")}, OwnerHome: owner,
 		SessionGit: policy.SessionGit{Name: "Session", Email: allowlistEmail, DefaultBranch: "main"},
 		Path:       pe.path, ReadPaths: pe.reads, Mise: mise, ToolEnv: pe.toolEnv,
-		LangCaches: map[string]string{"npm_config_cache": "npm"},
+		LangCaches: map[string]string{"npm_config_cache": "npm"}, LocalBind: true, // the fleet projects set access.local_bind (D-103)
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -105,9 +105,13 @@ func probeRealCommands(ctx context.Context, t *testing.T, pol policy.Policy, lau
 	if err := untar.Run(); err != nil {
 		t.Fatalf("check out: %v", err)
 	}
-	// An APFS clone of the master, like the run's own clone of the cache (D-135).
+	// A clone of the master, like the run's own clone of the cache (D-135); a
+	// plain copy when the volumes differ and cloning is impossible.
 	if out, err := exec.CommandContext(ctx, "cp", "-Rc", filepath.Join(master, "npm"), filepath.Join(run, "npm")).CombinedOutput(); err != nil {
-		t.Fatalf("clone npm cache: %v %s", err, trim(string(out)))
+		_ = os.RemoveAll(filepath.Join(run, "npm"))
+		if out, err = exec.CommandContext(ctx, "cp", "-R", filepath.Join(master, "npm"), filepath.Join(run, "npm")).CombinedOutput(); err != nil {
+			t.Fatalf("copy npm cache: %v %s", err, trim(string(out)))
+		}
 	}
 	for _, c := range cmds {
 		var o, e bytes.Buffer
