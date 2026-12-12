@@ -17,7 +17,7 @@ func TestHealthCheckSeesPackagesAddedToWarmCache(t *testing.T) {
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
 	head := w.fetchHead()
 
-	master, version, _ := warmGoProject(t, w)
+	master, version := warmNoGoProject(t, w)
 	warmNpm := filepath.Join(master, version, "npm")
 	putFile(t, filepath.Join(warmNpm, "typescript-5.9.2.tgz"), "old", 0o600) // what the first warm-up fetched
 	w.env.Policy.ProjectCacheDir, w.env.Policy.CacheRoot = master, ""
@@ -34,6 +34,25 @@ func TestHealthCheckSeesPackagesAddedToWarmCache(t *testing.T) {
 	if h, err := RunHealth(context.Background(), w.env, needs("typescript-5.9.3.tgz")); err != nil || !h.OK {
 		t.Fatalf("second check does not see the tarball the warm-up added: %+v %v", h, err)
 	}
+}
+
+// warmNoGoProject is a real warm-up of a checkout without go.mod: it makes a
+// live cache version but runs no go step (a cold GOCACHE compile took 60s on a
+// loaded CI shard). For tests about cache cloning, not about Go.
+func warmNoGoProject(t *testing.T, w *world) (master, version string) {
+	t.Helper()
+	src := filepath.Join(w.root, "warmsrc")
+	master = filepath.Join(w.root, "cache")
+	putFile(t, filepath.Join(src, "README"), "x", 0o600)
+	putFile(t, filepath.Join(master, ".keep"), "", 0o600)
+	if res, err := launch.WarmCache(context.Background(), launch.Warm{Master: master, Src: src, Commit: "c1", Path: w.env.Policy.Path}); err != nil {
+		t.Fatalf("warm-up: %+v %v", res, err)
+	}
+	version, err := launch.LiveVersion(master)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return master, version
 }
 
 // warmGoProject runs a real warm-up of the Go project the world checks and

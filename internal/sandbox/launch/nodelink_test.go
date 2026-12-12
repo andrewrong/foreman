@@ -45,6 +45,13 @@ func nodeEnv(t *testing.T) (*cacheEnv, Warm) {
 		t.Fatal(err)
 	}
 	e.path = bin + ":" + e.path
+	// A pure node project: with no go.mod the warm-up runs no go step, so the test
+	// never pays for a cold GOCACHE compile (60s on a loaded CI shard).
+	for _, f := range []string{"go.mod", "sum.go", "sum_test.go"} {
+		if err := os.Remove(filepath.Join(e.repo, f)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	writeFiles(t, e.repo, map[string]string{"go.sum": "", "pnpm-lock.yaml": nodeWsLock, "pnpm-workspace.yaml": "packages:\n  - web\n",
 		"package.json": `{"name":"root"}`, "web/package.json": `{"name":"web"}`})
 	sb := &LangSandbox{Launcher: Launcher{PassThrough: true}, Inputs: policy.Inputs{Path: e.path, DenyWrite: []string{filepath.Join(e.root, "db")},
