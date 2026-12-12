@@ -145,7 +145,7 @@ type Policy struct{ in Inputs }
 
 // ownerSecretDirs are denied relative to OwnerHome.
 func ownerSecretDirs() []string {
-	return []string{".ssh", ".config/gh", ".aws", ".gnupg", ".netrc"}
+	return []string{".ssh", ".config/gh", ".aws", ".gnupg", ".netrc", ".docker", ".kube", ".npmrc", ".pypirc", ".git-credentials", ".cargo/credentials.toml", ".cargo/credentials"}
 }
 
 const maxRunTmpLen = 70

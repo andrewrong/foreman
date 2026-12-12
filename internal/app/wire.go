@@ -88,6 +88,8 @@ type Project struct {
 	try          func(context.Context, []string) (stagecheck.Health, error) // `foreman l0 try` (D-324); nil only in tests
 	// health is the D-104 health state; nil only in tests.
 	health *failure.Health
+	// toolSHA is the default-branch head the tool report was computed at (D-383).
+	toolSHA atomic.Value // string
 }
 
 // projectConfigs lists every project of cfg, the first one from Config's own
@@ -358,7 +360,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	return p, sched.Project{
 		Name:         cfg.Project,
 		LocalEnv:     validate.L0Env(cfg.L0),
-		ProgramProbe: newProgramProbe(cfg.Home, cfg.Project, p, check),
+		ProgramProbe: newProgramProbe(cfg.Home, cfg.Project, p, check, cfg.ToolReport),
 		Share:        cfg.Share,
 		CodeOpen:     p.health.Open,
 		Slots:        sched.Slots{REST: client.ResREST, Write: client.ResWrite, Merge: stages.MergeSlot(cfg.Repo)},

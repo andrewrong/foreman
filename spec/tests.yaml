@@ -741,6 +741,8 @@ tests:
 - {"name":"test:project-not-served-without-privacy-config","covers":["D-127","D-133","D-146"]}
 - {"name":"test:project-profile-table-accepts-rust","covers":["D-346"]}
 - {"name":"test:project-profile-tables","covers":["D-201"]}
+- {"name":"test:project-real-commands-derived","covers":["D-383"]}
+- {"name":"test:project-tools-work-in-sandbox","covers":["D-383"]}
 - {"name":"test:project-wire-failure-skips-project","covers":["D-306"]}
 - {"name":"test:publish-adopt-authenticates-the-fetch","covers":["D-333"]}
 - {"name":"test:publish-adopt-error-does-not-leak-token","covers":["D-333"]}
@@ -1057,6 +1059,11 @@ tests:
 - {"name":"test:tick-error-notified-once","covers":["D-151"]}
 - {"name":"test:toolchain-env-reaches-command-env","covers":["D-347"]}
 - {"name":"test:toolchain-probe-argvs","covers":["D-384"]}
+- {"name":"test:toolcheck-acceptance-programs","covers":["D-383"]}
+- {"name":"test:toolcheck-follows-default-branch","covers":["D-383"]}
+- {"name":"test:toolcheck-per-project-report","covers":["D-383"]}
+- {"name":"test:toolcheck-project-tool-set","covers":["D-383"]}
+- {"name":"test:toolcheck-undeclared-reported","covers":["D-383"]}
 - {"name":"test:tracked-wire-failure-skips-project","covers":["D-306"]}
 - {"name":"test:tracking-only-req-done-from-trailer","covers":["D-124","D-125"]}
 - {"name":"test:turns-cache-write-attribution","covers":["D-166"]}

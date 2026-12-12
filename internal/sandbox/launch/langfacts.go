@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
 // Facts about a checkout that language profiles need (D-135), read from files
@@ -123,8 +125,6 @@ func DeclaresTool(repo, rootDir, kind, tool string) bool {
 	return false
 }
 
-var miseKeyRE = regexp.MustCompile(`^\s*(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_.:/@-]+))\s*=`)
-
 // DeclaredTools returns the tools the project's mise.toml declares ([tools]
 // keys; a key like "npm:pnpm" or "aqua:astral-sh/uv" also counts under its last
 // element), D-085. The map is empty, not nil, when there is no mise file.
@@ -141,25 +141,7 @@ func DeclaredTools(dir string) map[string]bool {
 }
 
 // ParseMiseTools returns the [tools] keys of one mise.toml (see DeclaredTools).
-func ParseMiseTools(content string) map[string]bool {
-	out := map[string]bool{}
-	inTools := false
-	for _, line := range strings.Split(content, "\n") {
-		t := strings.TrimSpace(line)
-		if strings.HasPrefix(t, "[") {
-			inTools = t == "[tools]"
-			continue
-		}
-		if m := miseKeyRE.FindStringSubmatch(line); inTools && m != nil {
-			name := m[1] + m[2] + m[3]
-			out[name] = true
-			if i := strings.LastIndexAny(name, ":/"); i >= 0 {
-				out[name[i+1:]] = true
-			}
-		}
-	}
-	return out
-}
+func ParseMiseTools(content string) map[string]bool { return policy.ParseMiseTools(content) }
 
 // CheckMise asks src whether the tools of a mise.toml with the given content
 // resolve to installed versions (OB-9). The file is written to a temporary
