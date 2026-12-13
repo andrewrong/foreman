@@ -14,10 +14,10 @@ import (
 // "Acceptance:" and wrote "Step listed no acceptance; used the requirement A1-A3".
 func TestBlueprintCoderContextCarriesAcceptance(t *testing.T) {
 	t.Parallel()
-	f, a, clk := blueprintWorld(t)
-	insertBlueprintReq(t, a)
+	f, a, clk := BlueprintWorld(t)
+	InsertBlueprintReq(t, a)
 	contexts := map[string]string{}
-	driveBlueprint(t, a, clk, 120, "done", collectContexts(f, contexts))
+	DriveBlueprint(t, a, clk, 120, "done", CollectContexts(f, contexts))
 	var coder string
 	Query(t, a, `SELECT id FROM runs WHERE req_id = 'R-m1' AND role = 'coder' ORDER BY length(id), id LIMIT 1`, &coder)
 	step := Sections(contexts[coder])["Current step "+ReqID+"/S1"]

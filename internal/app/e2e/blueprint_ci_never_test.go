@@ -20,10 +20,10 @@ func TestBlueprintCiNeverStartedHandsOff(t *testing.T) {
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
-	_, a, clk, gh := flowWorldGh(t, q)
+	_, a, clk, gh := FlowWorldGh(t, q)
 	gh.Set(func() { gh.NoRuns = true })
-	submitUnflowed(t, a)
-	driveBlueprint(t, a, clk, 300, "ci_wait")
+	SubmitUnflowed(t, a)
+	DriveBlueprint(t, a, clk, 300, "ci_wait")
 
 	state := func() (st string) {
 		Query(t, a, `SELECT COALESCE(json_extract(bp, '$.state'), 'drafted') FROM requirements WHERE id = 'R-m1'`, &st)
@@ -45,10 +45,10 @@ func TestBlueprintCiNeverStartedHandsOff(t *testing.T) {
 		t.Fatalf("state %s before the deadline, want ci_wait", st)
 	}
 	tick(36 * time.Minute) // the deadline passes: one more wait
-	if st, n := state(), bpField(t, a, "$.counters.ci_never"); st != "ci_wait" || n != "1" {
+	if st, n := state(), BpField(t, a, "$.counters.ci_never"); st != "ci_wait" || n != "1" {
 		t.Fatalf("after the first deadline state %s ci_never %q, want ci_wait and 1", st, n)
 	}
-	if n := bpField(t, a, "$.counters.ci_extensions"); n != "" && n != "0" {
+	if n := BpField(t, a, "$.counters.ci_extensions"); n != "" && n != "0" {
 		t.Errorf("ci_extensions %q: a CI that never ran is not an extension", n)
 	}
 	tick(36 * time.Minute)

@@ -19,7 +19,7 @@ func TestAnswerByWindowIsAttributed(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			a, _, step := retryWorld(t)
+			a, _, step := RetryWorld(t)
 			step("handed_off", 200)
 			var id, rows string
 			Query(t, a, `SELECT id FROM asks WHERE req_id = 'R-m1' AND status = 'open'`, &id)

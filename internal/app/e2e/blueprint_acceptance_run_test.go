@@ -6,11 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/harness/api"
-	"github.com/andrewrong/foreman/internal/pipeline/state"
-	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // test:blueprint-acceptance-missing-test-reaches-coder (D-272): the acceptance
@@ -27,10 +24,10 @@ func TestBlueprintAcceptanceMissingTestReachesCoder(t *testing.T) {
 	fix := CoderCommits("touch Sum", map[string]string{"sum.go": SumGo + "// round two\n"})
 	fix.NeedFresh = true // every repair round starts a new session (D-301)
 	q.Push(api.RoleCoder, fix)
-	f, a, clk, _ := worldWith(t, q, 0)
-	insertAcceptanceCommandReq(t, a, "go test ./... -run 'TestSum|TestPhantom'")
+	f, a, clk, _ := WorldWith(t, q, 0)
+	InsertAcceptanceCommandReq(t, a, "go test ./... -run 'TestSum|TestPhantom'")
 	contexts := map[string]string{}
-	collect := collectContexts(f, contexts)
+	collect := CollectContexts(f, contexts)
 	for tick := 0; tick < 200 && q.Launches(api.RoleCoder) < 2; tick++ {
 		clk.Advance(5 * time.Second)
 		if _, err := a.Sched.Tick(context.Background()); err != nil {
@@ -53,16 +50,5 @@ func TestBlueprintAcceptanceMissingTestReachesCoder(t *testing.T) {
 		if !strings.Contains(failure, want) {
 			t.Errorf("second coder's Previous failure lacks %q:\n%s", want, failure)
 		}
-	}
-}
-
-func insertAcceptanceCommandReq(t *testing.T, a *app.App, command string) {
-	req := model.Requirement{ID: ReqID, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint,
-		SpecVersion: 1, Branch: "foreman/" + ReqID, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS,
-		Spec: model.Spec{Title: "add Sum", Goal: "Sum adds two ints", Change: []string{"sum.go"},
-			Outcome: []model.Acceptance{{ID: "A1", EARS: "When Sum(1,2) is called the system shall return 3",
-				Verify: model.VerifyCommand, VerifyDetail: command, SandboxOK: true}}}}
-	if err := state.InsertRequirement(context.Background(), a.Stores.Work, req); err != nil {
-		t.Fatal(err)
 	}
 }

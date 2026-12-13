@@ -1,4 +1,4 @@
-package e2e
+package bpfault
 
 import (
 	"context"
@@ -26,8 +26,8 @@ func TestBlueprintReviewFindingsReachCoder(t *testing.T) {
 	fix.NeedFresh = true // every repair round starts a new session (D-301)
 	q.Push(api.RoleCoder, fix)
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
-	f, a, clk, _ := worldWith(t, q, 0)
-	insertBlueprintReq(t, a)
+	f, a, clk, _ := WorldWith(t, q, 0)
+	InsertBlueprintReq(t, a)
 	contexts := map[string]string{}
 	var st string
 	for tick := 1; tick <= 200 && st != "done"; tick++ {

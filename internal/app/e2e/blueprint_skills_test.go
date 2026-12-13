@@ -21,8 +21,8 @@ func TestBlueprintRunsCarrySkills(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo, "sum_test.go": SumTst}))
-	f, a, clk, _ := worldWith(t, q, 0)
-	insertBlueprintReq(t, a)
+	f, a, clk, _ := WorldWith(t, q, 0)
+	InsertBlueprintReq(t, a)
 	// Run directories are removed once results are committed (D-086): copy the
 	// skills out after every tick.
 	skills := map[string]map[string]string{}
