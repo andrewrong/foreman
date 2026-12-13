@@ -57,7 +57,10 @@ func (d *Deployer) fetchSource(ctx context.Context, repo, dir string) error {
 	if d.Fetch == nil {
 		return errors.New("no source fetcher configured")
 	}
-	return d.Fetch(ctx, repo, dir)
+	if err := d.Fetch(ctx, repo, dir); err != nil {
+		return &fetchError{err}
+	}
+	return nil
 }
 
 // checkout brings the workspace of svc.Repo to sha (empty: the head of the

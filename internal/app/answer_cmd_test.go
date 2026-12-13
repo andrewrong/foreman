@@ -31,7 +31,7 @@ func answerRig(t *testing.T) (*healthRig, string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- server.Serve(ctx, ln, server.Source{Answer: r.app.Answer, Asks: r.app.Asks, Cancel: r.app.Cancel, Keeper: r.app.keeperHooks(nil, home)}.Handler())
+		done <- server.Serve(ctx, ln, server.Source{Answer: r.app.Answer, Asks: r.app.Asks, Cancel: r.app.Cancel, Keeper: r.app.keeperHooks(nil, home, r.clk)}.Handler())
 	}()
 	t.Cleanup(func() { cancel(); <-done })
 	return r, server.SocketPath(home)

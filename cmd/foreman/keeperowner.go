@@ -5,6 +5,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 )
 
@@ -35,4 +36,10 @@ func (o socketOwner) CI(ctx context.Context, repo, sha string, workflows []strin
 
 func (o socketOwner) Live(ctx context.Context, repo, commit string, history []string) ([]string, error) {
 	return client.KeeperLive(ctx, o.socket, repo, commit, history)
+}
+
+// DeployFailed tells the owner windows about a service that stays behind (D-415).
+func (o socketOwner) DeployFailed(ctx context.Context, f deploy.DeployFailure) error {
+	return client.KeeperDeployFailed(ctx, o.socket, server.KeeperDeployFailed{Service: f.Service, Repo: f.Repo, Reason: f.Reason,
+		Command: f.Command, Since: f.Since, Attempts: f.Attempts, Permanent: f.Permanent})
 }

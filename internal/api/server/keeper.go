@@ -5,16 +5,18 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // Routes of the keeper's calls (D-136): the keeper is a separate process and
 // reaches the owner through foremand.
 const (
-	KeeperNoticePath = "/v1/keeper/notice" // POST KeeperNotice
-	KeeperAskPath    = "/v1/keeper/ask"    // POST KeeperAsk
-	KeeperAnswerPath = "/v1/keeper/answer" // GET ?id=<ask id>
-	KeeperCIPath     = "/v1/keeper/ci"     // GET ?repo=<owner/name>&sha=<commit>[&workflows=a,b]
-	KeeperLivePath   = "/v1/keeper/live"   // POST KeeperLive -> KeeperLiveReply
+	KeeperNoticePath       = "/v1/keeper/notice"     // POST KeeperNotice
+	KeeperAskPath          = "/v1/keeper/ask"        // POST KeeperAsk
+	KeeperAnswerPath       = "/v1/keeper/answer"     // GET ?id=<ask id>
+	KeeperCIPath           = "/v1/keeper/ci"         // GET ?repo=<owner/name>&sha=<commit>[&workflows=a,b]
+	KeeperLivePath         = "/v1/keeper/live"       // POST KeeperLive -> KeeperLiveReply
+	KeeperDeployFailedPath = "/v1/keeper/deployfail" // POST KeeperDeployFailed
 )
 
 // KeeperNotice is the body of a notice: plain text for the owner.
@@ -62,6 +64,18 @@ type KeeperLiveReply struct {
 	Titles []string `json:"titles"`
 }
 
+// KeeperDeployFailed is a service that stays behind its merged target because
+// its deploy failed (D-415): the owner windows are told once per Since.
+type KeeperDeployFailed struct {
+	Service   string    `json:"service"`
+	Repo      string    `json:"repo"`
+	Reason    string    `json:"reason"`
+	Command   string    `json:"command"`
+	Since     time.Time `json:"since"`
+	Attempts  int       `json:"attempts"`
+	Permanent bool      `json:"permanent"`
+}
+
 // keeperLiveMax bounds a KeeperLive body: 2000 commit ids and some slack.
 const keeperLiveMax = 256 << 10
 
@@ -84,6 +98,9 @@ type KeeperHooks struct {
 	// Live records a good deploy of commit (the commits it contains in
 	// history) and answers the titles of the requirements it made live.
 	Live func(ctx context.Context, repo, commit string, history []string) ([]string, error)
+	// DeployFailed leaves the failure in the main window and the window of the
+	// project that owns the repo, once per failure (D-415).
+	DeployFailed func(ctx context.Context, f KeeperDeployFailed) error
 }
 
 func (s Source) mountKeeper(mux *http.ServeMux) {
@@ -142,6 +159,18 @@ func (s Source) mountKeeper(mux *http.ServeMux) {
 		}
 		titles, err := k.Live(r.Context(), l.Repo, l.Commit, l.History)
 		reply(w, KeeperLiveReply{Titles: titles}, err)
+	})
+	mux.HandleFunc("POST "+KeeperDeployFailedPath, func(w http.ResponseWriter, r *http.Request) {
+		var f KeeperDeployFailed
+		if k.DeployFailed == nil {
+			http.Error(w, "not available", http.StatusNotImplemented)
+			return
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&f); err != nil {
+			http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		reply(w, struct{}{}, k.DeployFailed(r.Context(), f))
 	})
 	mux.HandleFunc("GET "+KeeperCIPath, func(w http.ResponseWriter, r *http.Request) {
 		if k.CI == nil {

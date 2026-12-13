@@ -106,6 +106,9 @@ func (k *Keeper) after(ctx context.Context, rs []Result, m map[string]*services.
 	now := k.Clock.Now()
 	for _, r := range rs {
 		s := m[r.Service]
+		if s != nil {
+			k.trackFailure(ctx, s, r)
+		}
 		switch {
 		case r.Result == ResultDraining:
 			// the switch waits for the drain in Dep.parked; its status line stays until it is done (D-292)

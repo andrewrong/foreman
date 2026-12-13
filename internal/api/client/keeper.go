@@ -48,3 +48,9 @@ func KeeperLive(ctx context.Context, socket, repo, commit string, history []stri
 	err := call(ctx, socket, http.MethodPost, server.KeeperLivePath, server.KeeperLive{Repo: repo, Commit: commit, History: history}, &r)
 	return r.Titles, err
 }
+
+// KeeperDeployFailed tells foremand that a service stays behind its merged
+// target because its deploy failed (D-415).
+func KeeperDeployFailed(ctx context.Context, socket string, f server.KeeperDeployFailed) error {
+	return call(ctx, socket, http.MethodPost, server.KeeperDeployFailedPath, f, &struct{}{})
+}

@@ -80,6 +80,10 @@ type Keeper struct {
 	Dep      *Deployer
 	Sup      *supervise.Supervisor
 	Services func() (map[string]*services.Service, error)
+	// DeployFailed tells the owner windows that a service stays behind its
+	// merged target (D-415); nil: the keeper's own notice is all there is. A
+	// non-nil error is retried at the next poll.
+	DeployFailed func(context.Context, DeployFailure) error
 	// Owner takes questions and notices to the owner (nil: log only); Out is
 	// the notice outbox the Notify func of the other parts writes to.
 	Owner  Owner
@@ -183,6 +187,7 @@ func (k *Keeper) Poll(ctx context.Context) error {
 		all = sorted(m)
 	}
 	k.retryPending(ctx, m)
+	k.retryFailed(ctx, m)
 	var specs []supervise.Spec
 	for _, s := range all {
 		if s.Boot {

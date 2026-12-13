@@ -35,25 +35,39 @@ func newLiveRun(cfg Config, st *sqlite.Stores) *liveRun {
 		l.Repos[repo] = p.Name
 		repoOf[p.Name] = repo
 	}
-	// svc is the service of a project, nil when it has none or the file cannot be read.
-	svc := func(project string) (*services.Service, bool) {
+	// repoServices are the services that deploy the repo of a project; ok is
+	// false when the file cannot be read, and the alarm side is taken (D-415:
+	// a repo may run several services, and a change that deploys any of them
+	// is not live until that one is deployed).
+	repoServices := func(project string) (svcs []*services.Service, ok bool) {
 		all, err := services.Load(cfg.Home, filepath.Join(cfg.Home, "config", "services.toml"))
 		if err != nil {
-			return nil, true // unreadable: assume served, the alarm is the safe side
+			return nil, false
 		}
 		for _, s := range all {
 			if s.Repo == repoOf[project] {
-				return s, true
+				svcs = append(svcs, s)
 			}
 		}
-		return nil, false
+		return svcs, true
 	}
 	l.Tracker = &livetrack.Tracker{DB: st.Work, Clock: cfg.Clock,
 		NoDeploy: func(project string) []string { return cfg.LiveNoDeploy[project] },
-		Served:   func(project string) bool { _, ok := svc(project); return ok },
+		Served: func(project string) bool {
+			svcs, ok := repoServices(project)
+			return !ok || len(svcs) > 0 // unreadable: assume served, the alarm is the safe side
+		},
 		Affected: func(project string, files []string) bool {
-			s, ok := svc(project)
-			return s == nil || !ok || s.Affected(files)
+			svcs, ok := repoServices(project)
+			if !ok || len(svcs) == 0 {
+				return true
+			}
+			for _, s := range svcs {
+				if s.Affected(files) {
+					return true
+				}
+			}
+			return false
 		}}
 	return l
 }
