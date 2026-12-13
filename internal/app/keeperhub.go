@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/app/failure"
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/keeper/ownerask"
 	"github.com/andrewrong/foreman/internal/notify/ask"
@@ -18,7 +20,7 @@ import (
 // through forge. n is nil when notify is off: notices and asks are then
 // accepted and dropped, so the keeper does not retry forever; its own log
 // still has them.
-func (a *App) keeperHooks(n *notifyRun, home string) *server.KeeperHooks {
+func (a *App) keeperHooks(n *notifyRun, home string, clk clock.Clock) *server.KeeperHooks {
 	book := ownerask.AskBook{Dir: ownerask.AskBookDir(home)}
 	return &server.KeeperHooks{
 		Notice: func(ctx context.Context, text string) error {
@@ -46,7 +48,16 @@ func (a *App) keeperHooks(n *notifyRun, home string) *server.KeeperHooks {
 			}
 			return book.MarkSent(q.ID)
 		},
-		Live:   a.keeperLive,
+		Live: a.keeperLive,
+		DeployFailed: failure.DeployFailed{Global: a.Stores.Global, Home: home,
+			Main: func(ctx context.Context, text string) error { return a.addMainNote(ctx, clk, text) },
+			Project: func(repo string) (string, bool) {
+				if a.live == nil {
+					return "", false
+				}
+				p, ok := a.live.Repos[repo]
+				return p, ok
+			}}.Tell,
 		Answer: func(_ context.Context, id string) (string, error) { return book.Answer(id) },
 		CI: func(ctx context.Context, repo, sha string, workflows []string) (string, error) {
 			owner, name, ok := strings.Cut(repo, "/")

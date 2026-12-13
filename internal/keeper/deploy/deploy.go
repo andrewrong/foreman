@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/keeper/deploy/retry"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
@@ -95,6 +96,10 @@ type Result struct {
 	RetryFor time.Duration
 	// Wait is what a Retry waits for: waitWindow, waitBusy, or "" for the Gate (CI).
 	Wait string
+	// NotSwitched: a failure before the switch, so the service still runs its
+	// old version. Transient: it was the source fetch, which a retry can fix
+	// (D-415).
+	NotSwitched, Transient bool
 }
 
 func (d *Deployer) notify(format string, a ...any) {
@@ -196,8 +201,14 @@ func (d *Deployer) skipReason(s *services.Service, manual bool) string {
 func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, manual bool) (res Result) {
 	res = Result{Service: s.Name, From: CurrentSHA(s), Result: ResultFailed}
 	fail := func(format string, a ...any) Result {
-		res.Detail = fmt.Sprintf(format, a...)
-		d.notify("服务 %s 部署失败（未切换）：%s", s.Name, res.Detail)
+		res.Detail, res.NotSwitched = fmt.Sprintf(format, a...), true
+		switch again := retry.Pending(s); {
+		case res.Transient && again: // a retry of a failure already told: the keeper's schedule speaks (D-415)
+		case res.Transient:
+			d.notify("服务 %s 部署失败（未切换）：%s；将自动重试，先是 5 分钟后", s.Name, res.Detail)
+		default:
+			d.notify("服务 %s 部署失败（未切换）：%s；不会自动重试，修复后执行：%s", s.Name, res.Detail, retry.Command(s))
+		}
 		return res
 	}
 	if s.External() {
@@ -216,6 +227,7 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 	}
 	var err error
 	if sha, err = d.checkout(ctx, s, sha); err != nil {
+		res.Transient = retry.IsFetch(err)
 		return fail("%v", err)
 	}
 	res.To = sha

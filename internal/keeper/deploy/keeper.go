@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/keeper/deploy/retry"
 	"github.com/andrewrong/foreman/internal/keeper/ownerask"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
@@ -80,6 +81,10 @@ type Keeper struct {
 	Dep      *Deployer
 	Sup      *supervise.Supervisor
 	Services func() (map[string]*services.Service, error)
+	// DeployFailed tells the owner windows that a service stays behind its
+	// merged target (D-415); nil: the keeper's own notice is all there is. A
+	// non-nil error is retried at the next poll.
+	DeployFailed func(context.Context, DeployFailure) error
 	// Owner takes questions and notices to the owner (nil: log only); Out is
 	// the notice outbox the Notify func of the other parts writes to.
 	Owner  Owner
@@ -160,6 +165,18 @@ func (k *Keeper) Run(ctx context.Context) error {
 	}
 }
 
+// DeployFailure is what the owner windows are told about a service that stays
+// behind its merged target (D-415).
+type DeployFailure = retry.Report
+
+// retries is the retry schedule of failed deploys, over the services m.
+func (k *Keeper) retries(m map[string]*services.Service) *retry.Tracker {
+	return &retry.Tracker{Clock: k.Clock, Notify: k.notify, Tell: k.DeployFailed,
+		Redeploy: func(ctx context.Context, s *services.Service) {
+			k.after(ctx, k.Dep.Deploy(ctx, []*services.Service{s}, "", false), m)
+		}}
+}
+
 // Poll is one round: inbox, supervision, self re-execution.
 func (k *Keeper) Poll(ctx context.Context) error {
 	m, err := k.Services()
@@ -183,6 +200,7 @@ func (k *Keeper) Poll(ctx context.Context) error {
 		all = sorted(m)
 	}
 	k.retryPending(ctx, m)
+	k.retries(m).Poll(ctx, m)
 	var specs []supervise.Spec
 	for _, s := range all {
 		if s.Boot {

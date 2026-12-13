@@ -198,6 +198,7 @@ func newKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*s
 			}
 			return m, err
 		}}
+	k.DeployFailed = owner.DeployFailed                      // D-415
 	k.CheckServices = configedit.CheckServicesBin(home, bin) // D-377
 	if self := all[deploy.SelfName]; self != nil {
 		k.SelfBin = filepath.Join(self.Dir, "current", "bin", "foreman")

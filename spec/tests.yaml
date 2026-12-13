@@ -483,6 +483,13 @@ tests:
 - {"name":"test:keeper-ci-none-judged-by-ancestor","covers":["D-214"]}
 - {"name":"test:keeper-ci-none-waits-for-young-commit","covers":["D-214"]}
 - {"name":"test:keeper-ci-workflows-gate","covers":["D-171"]}
+- {"name":"test:keeper-deploy-failed-dedupe-survives-restart","covers":["D-415"]}
+- {"name":"test:keeper-deploy-failed-reaches-windows","covers":["D-415"]}
+- {"name":"test:keeper-deploy-failure-escalates-once","covers":["D-415"]}
+- {"name":"test:keeper-deploy-retry-bounded","covers":["D-415"]}
+- {"name":"test:keeper-deploy-retry-permanent-not-retried","covers":["D-415"]}
+- {"name":"test:keeper-deploy-retry-superseded","covers":["D-415"]}
+- {"name":"test:keeper-deploy-retry-survives-restart","covers":["D-415"]}
 - {"name":"test:keeper-deploy-rollback","covers":["D-136"]}
 - {"name":"test:keeper-deploy-window","covers":["D-171"]}
 - {"name":"test:keeper-deploys-by-diff-since-live","covers":["D-171"]}
@@ -513,12 +520,14 @@ tests:
 - {"name":"test:keeper-reports-config-error-once","covers":["D-348"]}
 - {"name":"test:keeper-resumes-drained-on-start","covers":["D-140"]}
 - {"name":"test:keeper-retries-pending-while-self-drains","covers":["D-292"]}
+- {"name":"test:keeper-retries-transient-deploy-failure","covers":["D-415"]}
 - {"name":"test:keeper-rolls-back-when-config-unverifiable","covers":["D-307"]}
 - {"name":"test:keeper-rolls-back-when-release-accepts-config","covers":["D-307"]}
 - {"name":"test:keeper-self-config-check-runs-release-binary","covers":["D-307"]}
 - {"name":"test:keeper-self-declared-over-http","covers":["D-140"]}
 - {"name":"test:keeper-share-build-needs-same-build","covers":["D-171"]}
 - {"name":"test:keeper-shares-build","covers":["D-136"]}
+- {"name":"test:keeper-status-failed-deploy","covers":["D-415"]}
 - {"name":"test:keeper-status-shows-live-vs-merged","covers":["D-171"]}
 - {"name":"test:keeper-status-shows-unavailable-service","covers":["D-326"]}
 - {"name":"test:keeper-status-unknown-when-ps-fails","covers":["D-369"]}
@@ -589,6 +598,7 @@ tests:
 - {"name":"test:live-overdue-alarm-once-then-recovered","covers":["D-331"]}
 - {"name":"test:live-stuck-escalates-after-24h","covers":["D-331"]}
 - {"name":"test:live-stuck-handoff-source","covers":["D-331"]}
+- {"name":"test:live-tracks-every-service-of-a-repo","covers":["D-415"]}
 - {"name":"test:live-unaffected-service-never-alarms","covers":["D-331"]}
 - {"name":"test:live-unlive-lists-pending","covers":["D-331"]}
 - {"name":"test:load-ignores-dot-files","covers":["D-348"]}
@@ -676,6 +686,7 @@ tests:
 - {"name":"test:owner-outcome-shared-signature-is-foreman-problem","covers":["D-382"]}
 - {"name":"test:owner-remind-says-what-to-do","covers":["D-382"]}
 - {"name":"test:package-manager-detects-bun","covers":["D-349"]}
+- {"name":"test:permanent-failure-is-told","covers":["D-415"]}
 - {"name":"test:pipeline-default-flow-is-blueprint","covers":["D-260"]}
 - {"name":"test:pipeline-default-flow-selects-state-machine","covers":["D-260"]}
 - {"name":"test:plain-handoff-leaves-no-note","covers":["D-384"]}
