@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/keeper/deploy/retry"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 )
 
@@ -108,32 +109,11 @@ func TestKeeperRetriesTransientDeployFailure(t *testing.T) {
 	if CurrentSHA(r.s) != sha {
 		t.Fatalf("the merged version was not deployed once the network was back (current %s)", CurrentSHA(r.s))
 	}
-	if _, ok := readFailure(r.s); ok {
+	if retry.Pending(r.s) {
 		t.Fatal("the failure state outlived the successful deploy")
 	}
 	if n := r.fetches(t, r.k, 3*time.Hour); n != 0 {
 		t.Fatalf("%d fetches after the deploy succeeded", n)
-	}
-}
-
-// test:keeper-deploy-retry-survives-restart (D-415): the schedule is on disk;
-// a restarted keeper carries on with it, and does not tell the owner again.
-func TestKeeperDeployRetrySurvivesRestart(t *testing.T) {
-	t.Parallel()
-	r := newRetryRig(t)
-	sha := r.merge(t)
-	k2, _ := newKeeper(r.rig, r.s)
-	r.hook(k2)
-	if n := r.fetches(t, k2, 4*time.Minute); n != 0 {
-		t.Fatalf("%d fetches before the first backoff ended", n)
-	}
-	if n := r.fetches(t, k2, time.Minute); n == 0 {
-		t.Fatal("a restarted keeper forgot the retry")
-	}
-	r.down.Store(false)
-	r.poll(t, k2, 15*time.Minute)
-	if CurrentSHA(r.s) != sha {
-		t.Fatalf("not deployed after the restart (current %s)", CurrentSHA(r.s))
 	}
 }
 
@@ -151,7 +131,7 @@ func TestKeeperDeployRetrySuperseded(t *testing.T) {
 	if CurrentSHA(r.s) != next {
 		t.Fatalf("newer deploy did not go out (current %s)", CurrentSHA(r.s))
 	}
-	if _, ok := readFailure(r.s); ok {
+	if retry.Pending(r.s) {
 		t.Fatal("the older failure is still scheduled")
 	}
 	if n := r.fetches(t, r.k, 5*time.Hour); n != 0 {
@@ -165,7 +145,7 @@ func TestKeeperDeployRetrySuperseded(t *testing.T) {
 		t.Fatalf("manual deploy: %+v", res)
 	}
 	r.poll(t, r.k, 5*time.Minute)
-	if _, ok := readFailure(r.s); ok {
+	if retry.Pending(r.s) {
 		t.Fatal("a retry that found the service up to date left the failure scheduled")
 	}
 }
@@ -192,61 +172,6 @@ func TestKeeperDeployRetryPermanentNotRetried(t *testing.T) {
 	if len(r.hooked) != 1 || !r.hooked[0].Permanent || r.hooked[0].Command != "foreman deploy svc" || r.hooked[0].Service != "svc" ||
 		r.hooked[0].Repo != "acme/app" || !strings.Contains(r.hooked[0].Reason, "broken") {
 		t.Fatalf("hook: %+v", r.hooked)
-	}
-}
-
-// test:keeper-deploy-retry-bounded (D-415): retries stop 24h after the first
-// failure with one last notice that names the command.
-func TestKeeperDeployRetryBounded(t *testing.T) {
-	t.Parallel()
-	r := newRetryRig(t)
-	r.merge(t)
-	for range 30 {
-		r.poll(t, r.k, time.Hour)
-	}
-	if n := r.fetches(t, r.k, 5*time.Hour); n != 0 {
-		t.Fatalf("still retrying after the bound (%d fetches)", n)
-	}
-	if got := strings.Count(told(r.owner), "不再自动重试"); got != 1 || !strings.Contains(told(r.owner), "foreman deploy svc") {
-		t.Fatalf("give-up notice x%d: %q", got, told(r.owner))
-	}
-	if st := StatusText(r.home, map[string]*services.Service{"svc": r.s}); !strings.Contains(st, "部署失败") {
-		t.Fatalf("a given-up failure vanished from status: %s", st)
-	}
-}
-
-// test:keeper-deploy-failure-escalates-once (D-415): after the third failed
-// try the owner windows are told through the hook, once: a restart does not
-// repeat it, and a hook that failed is tried again at the next poll.
-func TestKeeperDeployFailureEscalatesOnce(t *testing.T) {
-	t.Parallel()
-	r := newRetryRig(t)
-	r.merge(t)
-	r.poll(t, r.k, 5*time.Minute)
-	if len(r.hooked) != 0 {
-		t.Fatalf("escalated after two failures: %+v", r.hooked)
-	}
-	r.hookEr = errors.New("foremand is not running")
-	r.poll(t, r.k, 15*time.Minute)
-	if len(r.hooked) != 1 {
-		t.Fatalf("not escalated after three failures: %+v", r.hooked)
-	}
-	f := r.hooked[0]
-	if f.Attempts != 3 || f.Permanent || f.Command != "foreman deploy svc" || !strings.Contains(f.Reason, "Could not resolve host") || f.Since.IsZero() {
-		t.Fatalf("escalation: %+v", f)
-	}
-	r.hookEr = nil
-	r.poll(t, r.k, time.Second) // the hook failed: tried again without waiting for the next retry
-	if len(r.hooked) != 2 {
-		t.Fatalf("a failed hook call was not repeated: %d calls", len(r.hooked))
-	}
-	r.poll(t, r.k, time.Second)
-	k2, _ := newKeeper(r.rig, r.s)
-	r.hook(k2)
-	r.poll(t, k2, time.Hour)
-	r.poll(t, k2, time.Hour)
-	if len(r.hooked) != 2 {
-		t.Fatalf("escalated again: %d calls", len(r.hooked))
 	}
 }
 

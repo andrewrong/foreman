@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/keeper/deploy/retry"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
@@ -41,7 +42,7 @@ func StatusText(home string, m map[string]*services.Service) string {
 			switch pf.Probe() {
 			case supervise.Live:
 				state = "运行中"
-				if failureText(s) != "" {
+				if retry.Pending(s) {
 					state = "运行中（旧版本）" // the deploy failed before the switch (D-415)
 				}
 			case supervise.Unknown:
@@ -58,7 +59,7 @@ func StatusText(home string, m map[string]*services.Service) string {
 			fmt.Fprintf(&b, "；部署等待中：%s", p.Why)
 		}
 		recs := Records(s)
-		if t := failureText(s); t != "" {
+		if t := retry.Text(s); t != "" {
 			b.WriteString("；" + t)
 		} else if full := CurrentSHA(s); full != "" && deploying(s, recs, full) {
 			b.WriteString("；部署进行中（已切换到新版本，部署记录在完成后写入）")

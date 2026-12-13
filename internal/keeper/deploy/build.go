@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/keeper/deploy/retry"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 )
 
@@ -58,7 +59,7 @@ func (d *Deployer) fetchSource(ctx context.Context, repo, dir string) error {
 		return errors.New("no source fetcher configured")
 	}
 	if err := d.Fetch(ctx, repo, dir); err != nil {
-		return &fetchError{err}
+		return &retry.FetchError{Err: err}
 	}
 	return nil
 }

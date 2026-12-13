@@ -41,15 +41,7 @@ func newLiveRun(cfg Config, st *sqlite.Stores) *liveRun {
 	// is not live until that one is deployed).
 	repoServices := func(project string) (svcs []*services.Service, ok bool) {
 		all, err := services.Load(cfg.Home, filepath.Join(cfg.Home, "config", "services.toml"))
-		if err != nil {
-			return nil, false
-		}
-		for _, s := range all {
-			if s.Repo == repoOf[project] {
-				svcs = append(svcs, s)
-			}
-		}
-		return svcs, true
+		return services.ForRepo(all, repoOf[project]), err == nil
 	}
 	l.Tracker = &livetrack.Tracker{DB: st.Work, Clock: cfg.Clock,
 		NoDeploy: func(project string) []string { return cfg.LiveNoDeploy[project] },
@@ -59,15 +51,7 @@ func newLiveRun(cfg Config, st *sqlite.Stores) *liveRun {
 		},
 		Affected: func(project string, files []string) bool {
 			svcs, ok := repoServices(project)
-			if !ok || len(svcs) == 0 {
-				return true
-			}
-			for _, s := range svcs {
-				if s.Affected(files) {
-					return true
-				}
-			}
-			return false
+			return !ok || len(svcs) == 0 || services.AnyAffected(svcs, files)
 		}}
 	return l
 }

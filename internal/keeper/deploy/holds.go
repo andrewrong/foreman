@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/keeper/deploy/retry"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 )
@@ -107,7 +108,8 @@ func (k *Keeper) after(ctx context.Context, rs []Result, m map[string]*services.
 	for _, r := range rs {
 		s := m[r.Service]
 		if s != nil {
-			k.trackFailure(ctx, s, r)
+			k.retries(m).Track(ctx, s, retry.Outcome{Switching: r.Result == ResultDraining,
+				Failed: r.Result == ResultFailed && r.NotSwitched, Transient: r.Transient, Reason: r.Detail, To: r.To})
 		}
 		switch {
 		case r.Result == ResultDraining:

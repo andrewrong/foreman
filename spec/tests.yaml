@@ -686,6 +686,7 @@ tests:
 - {"name":"test:owner-outcome-shared-signature-is-foreman-problem","covers":["D-382"]}
 - {"name":"test:owner-remind-says-what-to-do","covers":["D-382"]}
 - {"name":"test:package-manager-detects-bun","covers":["D-349"]}
+- {"name":"test:permanent-failure-is-told","covers":["D-415"]}
 - {"name":"test:pipeline-default-flow-is-blueprint","covers":["D-260"]}
 - {"name":"test:pipeline-default-flow-selects-state-machine","covers":["D-260"]}
 - {"name":"test:plain-handoff-leaves-no-note","covers":["D-384"]}

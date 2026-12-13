@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/keeper/ownerask"
@@ -48,9 +49,15 @@ func (a *App) keeperHooks(n *notifyRun, home string, clk clock.Clock) *server.Ke
 			return book.MarkSent(q.ID)
 		},
 		Live: a.keeperLive,
-		DeployFailed: func(ctx context.Context, f server.KeeperDeployFailed) error {
-			return a.keeperDeployFailed(ctx, clk, home, f)
-		},
+		DeployFailed: failure.DeployFailed{Global: a.Stores.Global, Home: home,
+			Main: func(ctx context.Context, text string) error { return a.addMainNote(ctx, clk, text) },
+			Project: func(repo string) (string, bool) {
+				if a.live == nil {
+					return "", false
+				}
+				p, ok := a.live.Repos[repo]
+				return p, ok
+			}}.Tell,
 		Answer: func(_ context.Context, id string) (string, error) { return book.Answer(id) },
 		CI: func(ctx context.Context, repo, sha string, workflows []string) (string, error) {
 			owner, name, ok := strings.Cut(repo, "/")
