@@ -2516,3 +2516,9 @@ decisions:
     enforced_by: "test:keeper-docker-deploy-reports-live；test:live-mapping-by-repo；test:live-reconcile-marks-carried；test:live-reconcile-backfills-stuck；test:live-reconcile-every-service；test:mirror-contains"
     status: active
     # end D-416
+  - id: D-418
+    date: 2026-12-13
+    statement: "（任务 418；线上故障：TZ=UTC foreman status 把 optdesk 的宿主服务全部显示为“已停止”；补充 D-136、D-369，只在文本里引用）进程身份检查不得依赖调用者的 TZ 与 locale。根因：supervise.ProcInfo 用 ps -o lstart= 取启动时间文本，ps 按调用者 TZ 打印，而 run/pid.json 里是 keeper 在自己本地时区下写的文本，TZ 不同则字符串不同，Probe 判 Dead。① ProcInfo 让 ps 以 TZ=UTC、LC_ALL=C 运行并把结果解析为 RFC3339 UTC，新写入的 pid.json 是这种无歧义形式，对任何调用者 TZ 比较一致。② 读取向后兼容：旧 pid.json 里是本地时区的 lstart 文本（如 Sat Dec 12 07:33:54 2026）；记录不是 RFC3339 时，按 UTC 解析后相等，或以去掉 TZ 的环境（系统时区，即 keeper 写入时的时区）再跑一次 ps 得到的文本与记录相等，则认为是同一进程，所以升级后线上服务不会变成 Dead。③ 启动时间不同的进程（新旧两种形式）仍为 Dead。④ 单一实现在新 package internal/procid（Info、Same），keeper/supervise 与 sandbox/launch（会话 pid.json）都调用它，不再各写一份；会话路径同样以 RFC3339 UTC 写入并兼容旧文本记录（会话路径的 ps 本来就不带 TZ，旧代码在该路径上没有这个故障，统一是为了不留第二份实现）。未覆盖：真实 foreman status 与真实 optdesk 未运行；旧记录由 keeper 在非系统时区的显式 TZ 下写入且调用者 TZ 又不同时无法识别（keeper 重启后写入新形式即恢复）；"
+    enforced_by: "test:probe-legacy-start-ignores-caller-tz；test:probe-new-start-is-zone-free；test:probe-start-mismatch-is-dead；test:session-alive-legacy-start-ignores-caller-tz；test:session-alive-new-start-is-zone-free；test:session-alive-start-mismatch-is-dead"
+    status: active
+    # end D-418

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/procid"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
@@ -58,7 +59,7 @@ func ReadPidFile(runDir string) (p PidFile, ok bool, err error) {
 // exists, is not a zombie and started when pid.json says it did.
 func (p PidFile) Alive() bool {
 	start, zombie, ok := ProcInfo(p.Pid)
-	return ok && !zombie && start == p.StartTime
+	return ok && !zombie && procid.Same("", p.Pid, start, p.StartTime)
 }
 
 // sysOutput runs a system tool in the C locale without trusting PATH: a launcher
@@ -81,15 +82,10 @@ func psRow(pid int, cols string) []string {
 	return strings.Fields(string(out))
 }
 
-// ProcInfo reads a process's start time and state with ps (works on macOS and
-// Linux; there is no /proc on macOS).
-func ProcInfo(pid int) (start string, zombie, ok bool) {
-	f := psRow(pid, "stat=,lstart=")
-	if len(f) < 2 {
-		return "", false, false
-	}
-	return strings.Join(f[1:], " "), strings.HasPrefix(f[0], "Z"), true
-}
+// ProcInfo reads a process's start time (RFC3339 UTC, independent of the
+// caller's TZ, D-418) and state with ps (works on macOS and Linux; there is no
+// /proc on macOS).
+func ProcInfo(pid int) (start string, zombie, ok bool) { return procid.Info("", pid) }
 
 // Handle is a session started by StartDetached. Done closes when the process
 // exited and was reaped; it exists so tests can wait for a real exit without

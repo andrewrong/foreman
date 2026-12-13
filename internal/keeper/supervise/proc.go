@@ -12,12 +12,11 @@ import (
 	"net/http"
 	neturl "net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"syscall"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/procid"
 )
 
 // PidFileName is the record under <service dir>/run.
@@ -75,24 +74,9 @@ const PsEnv = "KEEPER_PS"
 
 // ProcInfo reports the start time and zombie state of pid; ok is false when
 // ps told nothing: no such process, or ps could not be run (PidFile.Probe tells
-// the two apart). It asks ps, which prints the start time as text
-// on both macOS and Linux.
+// the two apart). The start does not depend on the caller's TZ (D-418).
 func ProcInfo(pid int) (start string, zombie, ok bool) {
-	ps := os.Getenv(PsEnv)
-	if ps == "" {
-		ps = "/bin/ps"
-		if _, err := os.Stat(ps); err != nil {
-			ps = "/usr/bin/ps"
-		}
-	}
-	cmd := exec.Command(ps, "-o", "lstart=,stat=", "-p", strconv.Itoa(pid))
-	cmd.Env = append(os.Environ(), "LC_ALL=C")
-	out, err := cmd.Output()
-	f := strings.Fields(string(out))
-	if err != nil || len(f) < 2 {
-		return "", false, false
-	}
-	return strings.Join(f[:len(f)-1], " "), strings.HasPrefix(f[len(f)-1], "Z"), true
+	return procid.Info(os.Getenv(PsEnv), pid)
 }
 
 // Liveness is what can be told about a recorded process.
@@ -110,7 +94,7 @@ const (
 func (p PidFile) Probe() Liveness {
 	start, zombie, ok := ProcInfo(p.Pid)
 	switch {
-	case ok && !zombie && start == p.StartTime:
+	case ok && !zombie && procid.Same(os.Getenv(PsEnv), p.Pid, start, p.StartTime):
 		return Live
 	case ok && !zombie && p.StartTime == "":
 		return Unknown
