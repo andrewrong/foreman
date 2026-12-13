@@ -29,6 +29,12 @@ type Carried func(ctx context.Context, p Pending) (commit string, ok bool, err e
 // over the services' current versions both end here. The questions to carried
 // (git) are asked outside any transaction.
 func (t *Tracker) Reconcile(ctx context.Context, project string, carried Carried) ([]Req, error) {
+	var any bool
+	if err := t.DB.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM req_live WHERE state = 'pending')`).Scan(&any)
+	}); err != nil || !any { // the every-tick pass costs one indexed read when nothing waits
+		return nil, err
+	}
 	if err := t.Classify(ctx); err != nil {
 		return nil, err
 	}
