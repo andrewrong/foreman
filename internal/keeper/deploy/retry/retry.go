@@ -206,6 +206,13 @@ func (t *Tracker) Poll(ctx context.Context, m map[string]*services.Service) {
 // Pending reports whether s has a failed deploy on record.
 func Pending(s *services.Service) bool { _, ok := readFailure(s); return ok }
 
+// Switched reports a failed deploy on record whose version is the one now
+// current: the retry switched and its record is not written yet (D-417).
+func Switched(s *services.Service, current string) bool {
+	f, ok := readFailure(s)
+	return ok && f.To != "" && f.To == current
+}
+
 // Text is the status words for a service that is behind because its last
 // deploy failed, "" when it is not.
 func Text(s *services.Service) string {

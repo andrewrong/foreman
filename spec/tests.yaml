@@ -472,6 +472,9 @@ tests:
 - {"name":"test:integrate-push-refusal-needs-owner","covers":["D-196"]}
 - {"name":"test:keeper-adopts-running-service","covers":["D-136"]}
 - {"name":"test:keeper-alternating-waits-bounded","covers":["D-370"]}
+- {"name":"test:keeper-build-env-hermetic","covers":["D-417"]}
+- {"name":"test:keeper-build-pins-refused","covers":["D-417"]}
+- {"name":"test:keeper-build-refusals","covers":["D-417"]}
 - {"name":"test:keeper-busy-defers-without-blocking","covers":["D-171"]}
 - {"name":"test:keeper-busy-limit-from-busy-start","covers":["D-370"]}
 - {"name":"test:keeper-busy-max-proceeds","covers":["D-213"]}
@@ -528,11 +531,14 @@ tests:
 - {"name":"test:keeper-self-declared-over-http","covers":["D-140"]}
 - {"name":"test:keeper-share-build-needs-same-build","covers":["D-171"]}
 - {"name":"test:keeper-shares-build","covers":["D-136"]}
+- {"name":"test:keeper-status-deploying-over-failure","covers":["D-417"]}
 - {"name":"test:keeper-status-failed-deploy","covers":["D-415"]}
 - {"name":"test:keeper-status-shows-live-vs-merged","covers":["D-171"]}
 - {"name":"test:keeper-status-shows-unavailable-service","covers":["D-326"]}
 - {"name":"test:keeper-status-unknown-when-ps-fails","covers":["D-369"]}
 - {"name":"test:keeper-stop-grace-per-service","covers":["D-171"]}
+- {"name":"test:keeper-toolchain-env","covers":["D-417"]}
+- {"name":"test:keeper-toolchain-preflight","covers":["D-417"]}
 - {"name":"test:keeper-unknown-process-state-starts-nothing","covers":["D-369"]}
 - {"name":"test:keeper-wires-docker-way","covers":["D-345"]}
 - {"name":"test:kept-run-dir-empty-cache-refilled","covers":["D-351"]}

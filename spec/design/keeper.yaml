@@ -17,7 +17,7 @@ declaration:
     - { key: compose, rule: "docker 专用：compose 文件相对路径，默认 compose.yaml；位于 releases/<sha>/ 内" }
     - { key: image, rule: "docker 专用：镜像名，默认服务名；keeper 传给 compose 的 KEEPER_IMAGE 为 <image>:<提交前 7 位>；env 另含 KEEPER_SERVICE_DIR、KEEPER_SECRETS 及迁移别名 CREW_IMAGE、CREW_SERVICE_DIR、CREW_SECRETS（keeper 不打开 env 与密钥文件）" }
     - { key: repo, rule: "GitHub owner/name；必须是 foreman 服务的项目（projects/<p>.toml 的 github_repo）" }
-    - { key: build, rule: "argv；在构建工作区执行；工具版本来自该仓库 mise.toml，PATH 由 mise 解析，不写绝对安装路径" }
+    - { key: build, rule: "argv；在构建工作区执行；工具版本只来自该仓库 mise.toml（D-417）：host 服务的仓库根目录必须有 mise.toml，否则部署前拒绝；构建环境去掉继承的 GOROOT、GOBIN、GOTOOLCHAIN 与 MISE_*、__MISE_*，并设 GOTOOLCHAIN=local，由 mise exec 解析 PATH；argv 里出现 PATH= 或 GOROOT= 赋值是配置错误，该服务部署前被拒绝（不影响其他服务，不让 keeper 崩溃）；mise.toml 的 go 低于 go.mod 的 go 指令时部署前拒绝，go.mod 的 toolchain 行与 mise 不一致只提示" }
     - { key: artifacts, rule: "新增：构建产物相对路径列表（如 bin/ot、web/dist），拷进 releases/<sha>/；不再把整个工作区当版本" }
     - { key: run, rule: "argv，在 current/ 下执行" }
     - { key: env, rule: "表；额外注入 KEEPER_SERVICE、KEEPER_SERVICE_DIR、KEEPER_SECRETS（只是路径，keeper 不读密钥内容）" }

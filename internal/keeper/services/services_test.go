@@ -230,3 +230,28 @@ func TestServicesAffectedAndMigrationChanged(t *testing.T) {
 		t.Fatal("no deploy_paths means every change deploys; the default migrate path is migrations/")
 	}
 }
+
+// test:keeper-build-pins-refused (D-417): a build argv that sets PATH= or
+// GOROOT= is not a config error of the file (the other services still load);
+// CheckBuild names the service and the pin.
+func TestKeeperBuildPinsRefused(t *testing.T) {
+	t.Parallel()
+	for _, build := range []string{
+		`["/usr/bin/env", "PATH=/m/go/1.27.1/bin:/usr/bin", "/bin/bash", "build.sh"]`,
+		`["/usr/bin/env", "GOROOT=/m/go", "make"]`,
+	} {
+		got, err := Parse("/h", strings.Replace(good, `build = ["make", "build"]`, "build = "+build, 1))
+		if err != nil {
+			t.Fatalf("a pinned build must not fail the whole file: %v", err)
+		}
+		err = got["serve"].CheckBuild()
+		if err == nil || !strings.Contains(err.Error(), "serve") || !strings.Contains(err.Error(), "mise.toml") ||
+			!strings.Contains(err.Error(), "PATH=") && !strings.Contains(err.Error(), "GOROOT=") {
+			t.Fatalf("CheckBuild(%s) = %v", build, err)
+		}
+	}
+	got, _ := Parse("/h", good)
+	if err := got["serve"].CheckBuild(); err != nil {
+		t.Fatalf("a plain build is refused: %v", err)
+	}
+}

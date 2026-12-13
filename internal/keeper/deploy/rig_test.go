@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -58,7 +59,21 @@ func newRig(t *testing.T) *rig {
 		Notify: func(s string) { r.mu.Lock(); r.notes = append(r.notes, s); r.mu.Unlock() },
 		Wait:   func(context.Context, time.Duration) error { r.mu.Lock(); r.waits++; r.mu.Unlock(); return nil },
 		Probes: map[string]func(context.Context) bool{}, Check: map[string]func(context.Context, string) error{}}
+	r.dep.Mise = r.fakeMise(base)
 	return r
+}
+
+// fakeMise is a mise that records its argv in base (mise.argv)
+// and runs the command after `exec --`.
+func (r *rig) fakeMise(base string) string {
+	p := filepath.Join(base, "mise")
+	body := "#!/bin/sh\necho \"$@\" > '" + base + "/mise.argv'\nshift 2\nexec \"$@\"\n"
+	syscall.ForkLock.RLock() // no fork may inherit the write descriptor: exec would fail "text file busy"
+	defer syscall.ForkLock.RUnlock()
+	if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
+		r.t.Fatal(err)
+	}
+	return p
 }
 
 // localFetch stands in for `foreman source fetch`: clone from the local
@@ -84,6 +99,9 @@ func (r *rig) commit(mode string, extra ...string) string {
 	}
 	for _, e := range extra {
 		files[e] = mode
+	}
+	if _, err := os.Stat(filepath.Join(r.remote, "mise.toml")); err != nil {
+		files["mise.toml"] = "[tools]\n" // a host build needs one (D-417)
 	}
 	for name, body := range files {
 		p := filepath.Join(r.remote, name)
