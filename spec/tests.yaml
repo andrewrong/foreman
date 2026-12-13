@@ -927,6 +927,9 @@ tests:
 - {"name":"test:serve-trims-cache-daily","covers":["D-385"]}
 - {"name":"test:services-lifecycle-validated","covers":["D-140"]}
 - {"name":"test:services-project-deploy-keys","covers":["D-171"]}
+- {"name":"test:session-alive-legacy-start-ignores-caller-tz","covers":["D-418"]}
+- {"name":"test:session-alive-new-start-is-zone-free","covers":["D-418"]}
+- {"name":"test:session-alive-start-mismatch-is-dead","covers":["D-418"]}
 - {"name":"test:session-base-ref-lets-coder-rebase","covers":["D-150"]}
 - {"name":"test:session-context-self-contained","covers":["D-091"]}
 - {"name":"test:session-git-config-not-executed","covers":["C-08","D-045","D-056"]}
