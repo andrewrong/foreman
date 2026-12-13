@@ -59,10 +59,14 @@ func StatusText(home string, m map[string]*services.Service) string {
 			fmt.Fprintf(&b, "；部署等待中：%s", p.Why)
 		}
 		recs := Records(s)
-		if full := CurrentSHA(s); full != "" && (deploying(s, recs, full) || retry.Switched(s, full)) {
+		full := CurrentSHA(s)
+		switch t := retry.Text(s); {
+		case full != "" && (switchedAhead(recs, full) || retry.Switched(s, full)):
 			b.WriteString("；部署中（已切换到新版本，部署记录在完成后写入）") // ahead of an older attempt's failure (D-417)
-		} else if t := retry.Text(s); t != "" {
+		case t != "":
 			b.WriteString("；" + t)
+		case full != "" && deploying(s, recs, full):
+			b.WriteString("；部署中（已切换到新版本，部署记录在完成后写入）")
 		}
 		if len(recs) > 0 {
 			r := recs[len(recs)-1]
@@ -78,8 +82,7 @@ func StatusText(home string, m map[string]*services.Service) string {
 // one made before the file existed; switchTo creates it before it switches.
 func deploying(s *services.Service, recs []Record, full string) bool {
 	if len(recs) > 0 {
-		r := recs[len(recs)-1]
-		return r.Result == ResultOK && r.To != full
+		return switchedAhead(recs, full)
 	}
 	_, err := os.Stat(recordPath(s))
 	return err == nil
@@ -103,4 +106,14 @@ func unavailable(s *services.Service) string {
 		return fmt.Sprintf("不可用：启动失败（自 %s）", since)
 	}
 	return ""
+}
+
+// switchedAhead: the last record is a good deploy of another version than the
+// current one, so a newer switch is not recorded yet.
+func switchedAhead(recs []Record, full string) bool {
+	if len(recs) == 0 {
+		return false
+	}
+	r := recs[len(recs)-1]
+	return r.Result == ResultOK && r.To != full
 }

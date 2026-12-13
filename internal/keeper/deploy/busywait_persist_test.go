@@ -29,7 +29,7 @@ func TestKeeperBusyWaitSurvivesRestart(t *testing.T) {
 	r.clk.Advance(12 * time.Minute)
 	// The keeper re-execs: a fresh Deployer and Keeper over the same home.
 	dep := &Deployer{Home: r.dep.Home, Clock: r.dep.Clock, Sup: r.dep.Sup, Fetch: r.dep.Fetch,
-		Wait: r.dep.Wait, Probes: r.dep.Probes, Check: r.dep.Check}
+		Mise: r.dep.Mise, Wait: r.dep.Wait, Probes: r.dep.Probes, Check: r.dep.Check}
 	r.dep = dep
 	k2, o := newKeeper(r, s)
 	k2.loadPending([]*services.Service{s})

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -191,6 +192,12 @@ func TestKeeperStatusFailedDeploy(t *testing.T) {
 	}
 	if strings.Contains(ln, "部署中") || strings.Contains(ln, "已停止") {
 		t.Fatalf("stale state in %q", ln)
+	}
+	// a history file with no records (opened by an earlier switch) must not read as a deploy in progress
+	_ = os.Remove(recordPath(r.s))
+	openHistory(r.s)
+	if ln := line(StatusText(r.home, m), "svc"); strings.Contains(ln, "部署中") {
+		t.Fatalf("stale deploy in progress: %q", ln)
 	}
 	// the retry that works clears the failure from status
 	r.down.Store(false)
