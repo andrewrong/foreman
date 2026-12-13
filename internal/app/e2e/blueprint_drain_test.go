@@ -19,16 +19,16 @@ func TestBlueprintDrainHoldsNewSessions(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
-	_, a, clk, cfg := worldTuned(t, q, func(*app.Config) {})
+	_, a, clk, cfg := WorldTuned(t, q, func(*app.Config) {})
 	hooks := a.LifecycleHooks(cfg.Clock)
 	hooks.Drain(2 * time.Hour)
-	insertBlueprintReq(t, a)
+	InsertBlueprintReq(t, a)
 	for i := 0; i < 30; i++ {
-		if err := bpTick(t, a, clk, true); err != nil {
+		if err := BpTick(t, a, clk, true); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if n, st := coderRuns(t, a); q.Launches(api.RoleCoder) != 0 || n > 1 || (n == 1 && st != "pending:") {
+	if n, st := CoderRuns(t, a); q.Launches(api.RoleCoder) != 0 || n > 1 || (n == 1 && st != "pending:") {
 		t.Fatalf("during the drain: %d launches, coder runs %d %q, want none started and at most one pending Run", q.Launches(api.RoleCoder), n, st)
 	}
 	var running int
@@ -37,7 +37,7 @@ func TestBlueprintDrainHoldsNewSessions(t *testing.T) {
 		t.Fatalf("%d Runs running during the drain, want none", running)
 	}
 	hooks.Resume()
-	driveBlueprint(t, a, clk, 200, "done")
+	DriveBlueprint(t, a, clk, 200, "done")
 	if q.Launches(api.RoleCoder) != 1 {
 		t.Errorf("%d coder launches after the drain, want 1", q.Launches(api.RoleCoder))
 	}

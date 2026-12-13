@@ -9,37 +9,8 @@ import (
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 
-	"github.com/andrewrong/foreman/internal/clock"
-	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/notify/ask"
-	"github.com/andrewrong/foreman/internal/pipeline/state"
 )
-
-// cancelWorld is a blueprint world whose L1 never finishes, so the requirement
-// reaches ci_wait with a pull request open.
-func cancelWorld(t *testing.T) (*app.App, *clock.Fake, *FakeGitHub) {
-	t.Helper()
-	q := NewScriptQueue(t)
-	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
-	f := NewFixture(t)
-	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
-	gh, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
-	gh.Pending = true
-	cfg := f.Config(clk, ghURL, func(string, state.Event, state.Outcome) {})
-	cfg.ScriptFor, cfg.SessionMaxTurns = q.Pick, 50
-	a, err := app.Compose(context.Background(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { a.Close() })
-	return a, clk, gh
-}
-
-func notices(t *testing.T, a *app.App, kind string) (n int, msg string) {
-	t.Helper()
-	Query(t, a, `SELECT count(*), COALESCE(max(message), '') FROM notify_queue WHERE req_id = 'R-m1' AND kind = '`+kind+`'`, &n, &msg)
-	return n, msg
-}
 
 // TestBlueprintCancelCleansUp: `foreman cancel` of a blueprint requirement
 // that has a pull request open ends its work and the reconciler then closes the
@@ -48,9 +19,9 @@ func notices(t *testing.T, a *app.App, kind string) (n int, msg string) {
 // sends no second notice (D-261).
 func TestBlueprintCancelCleansUp(t *testing.T) {
 	t.Parallel()
-	a, clk, gh := cancelWorld(t)
-	insertBlueprintReq(t, a)
-	driveBlueprint(t, a, clk, 200, "ci_wait")
+	a, clk, gh := CancelWorld(t)
+	InsertBlueprintReq(t, a)
+	DriveBlueprint(t, a, clk, 200, "ci_wait")
 	ctx := context.Background()
 	for i, prs := 0, 0; i < 30 && prs == 0; i++ { // the ci_watch run opens the pull request
 		clk.Advance(5 * time.Second)
@@ -85,7 +56,7 @@ func TestBlueprintCancelCleansUp(t *testing.T) {
 	if local != "closed" || repo != "released" {
 		t.Errorf("rows: pull request %q, session repo %q, want closed and released", local, repo)
 	}
-	n, text := notices(t, a, "cancelled")
+	n, text := Notices(t, a, "cancelled")
 	if n != 1 || !strings.Contains(text, ReqID) {
 		t.Errorf("%d cancel notices %q, want one naming %s", n, text, ReqID)
 	}
@@ -100,7 +71,7 @@ func TestBlueprintCancelCleansUp(t *testing.T) {
 	if !strings.Contains(again, "已") || !strings.Contains(again, ReqID) {
 		t.Errorf("second cancel reply %q does not say it was already over", again)
 	}
-	if n, _ := notices(t, a, "cancelled"); n != 1 {
+	if n, _ := Notices(t, a, "cancelled"); n != 1 {
 		t.Errorf("%d cancel notices after the second cancel, want still 1", n)
 	}
 	if _, err := a.Cancel(ctx, "R-nope"); err == nil {
@@ -119,18 +90,18 @@ func TestBlueprintHandoffCallbacksAreIdempotent(t *testing.T) {
 		check  func(t *testing.T, a *app.App)
 	}{
 		{"retry", func(t *testing.T, a *app.App) {
-			if got := bpField(t, a, "$.repair_rounds"); got != "1" {
+			if got := BpField(t, a, "$.repair_rounds"); got != "1" {
 				t.Errorf("repair_rounds %s after two retry taps, want 1", got)
 			}
 		}},
 		{"drop", func(t *testing.T, a *app.App) {
-			if got := bpField(t, a, "$.state"); got != "dropped" {
+			if got := BpField(t, a, "$.state"); got != "dropped" {
 				t.Errorf("state %q after two abandon taps, want dropped", got)
 			}
 		}},
 	} {
 		t.Run(c.option, func(t *testing.T) {
-			a, _, step := retryWorld(t)
+			a, _, step := RetryWorld(t)
 			step("handed_off", 200)
 			ctx := context.Background()
 			st := ask.Store{DB: a.Stores.Work}

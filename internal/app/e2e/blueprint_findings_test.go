@@ -34,8 +34,8 @@ func TestBlueprintCheckFindingsReachCoder(t *testing.T) {
 	fix.Actions = append([]scripted.Action{{Git: []string{"reset", "-q", "--soft", "HEAD~1"}}, {Git: []string{"rm", "-q", "-f", "rules.txt"}}}, fix.Actions...)
 	fix.NeedFresh = true // every repair round starts a new session (D-301)
 	q.Push(api.RoleCoder, fix)
-	f, a, clk, _ := worldWith(t, q, 0)
-	insertBlueprintReq(t, a)
+	f, a, clk, _ := WorldWith(t, q, 0)
+	InsertBlueprintReq(t, a)
 	// Runs' directories are removed once their results are committed (D-086), so
 	// context.md is copied out after every tick.
 	contexts := map[string]string{}

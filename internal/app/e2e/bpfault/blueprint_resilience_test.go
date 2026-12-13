@@ -1,4 +1,4 @@
-package e2e
+package bpfault
 
 import (
 	"context"
@@ -12,56 +12,11 @@ import (
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 
-	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/harness/scripted"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 )
-
-// worldTuned is worldWith with the config adjusted before the app is composed.
-func worldTuned(t *testing.T, q *ScriptQueue, tune func(*app.Config)) (*Fixture, *app.App, *clock.Fake, app.Config) {
-	f := NewFixture(t)
-	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
-	_, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
-	cfg := f.Config(clk, ghURL, nil)
-	cfg.ScriptFor = q.Pick
-	tune(&cfg)
-	a, err := app.Compose(context.Background(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { a.Close() })
-	return f, a, clk, cfg
-}
-
-func bpTick(t *testing.T, a *app.App, clk *clock.Fake, wait bool) error {
-	t.Helper()
-	clk.Advance(5 * time.Second)
-	_, err := a.Sched.Tick(context.Background())
-	if wait {
-		a.Sched.WaitSessions()
-	}
-	return err
-}
-
-// waitSessionsOrLaunch returns when every session has ended or the launch
-// channel is closed, whichever is first; the session goroutine it leaves behind
-// ends with the app.
-func waitSessionsOrLaunch(a *app.App, launched <-chan struct{}) {
-	done := make(chan struct{})
-	go func() { a.Sched.WaitSessions(); close(done) }()
-	select {
-	case <-done:
-	case <-launched:
-	}
-}
-
-func coderRuns(t *testing.T, a *app.App) (n int, statuses string) {
-	t.Helper()
-	Query(t, a, `SELECT count(*), COALESCE(group_concat(status || ':' || COALESCE(outcome, ''), ' '), '') FROM runs WHERE req_id = 'R-m1' AND role = 'coder'`, &n, &statuses)
-	return
-}
 
 // TestBlueprintSilentSessionIsEnded: a blueprint coder session that goes quiet
 // past the limit is killed and counted as silent (B29), and the session line
@@ -80,18 +35,18 @@ func TestBlueprintSilentSessionIsEnded(t *testing.T) {
 	q.Push(api.RoleCoder, scripted.Script{Actions: []scripted.Action{{Say: "working on it"},
 		{Write: &scripted.Write{Path: said, Content: "x", NonAtomic: true}}, {Block: never}}})
 	q.Push(api.RoleCoder, CoderCommits("second try", OkFiles()))
-	_, a, clk, _ := worldTuned(t, q, func(c *app.Config) {
+	_, a, clk, _ := WorldTuned(t, q, func(c *app.Config) {
 		c.Run = schema.Run{SilentAfter: schema.Duration(15 * time.Minute), SilentBashGrace: schema.Duration(5 * time.Minute), KeepOKStreams: 20}
 	})
-	insertBlueprintReq(t, a)
+	InsertBlueprintReq(t, a)
 	// Sessions before the coder (none now) end by themselves, so each
 	// tick waits for them; the coder blocks on its fifo, so the wait also ends at
 	// its launch.
 	for i := 0; i < 40 && q.Launches(api.RoleCoder) == 0; i++ {
-		if err := bpTick(t, a, clk, false); err != nil {
+		if err := BpTick(t, a, clk, false); err != nil {
 			t.Fatal(err)
 		}
-		waitSessionsOrLaunch(a, q.FirstLaunch(api.RoleCoder))
+		WaitSessionsOrLaunch(a, q.FirstLaunch(api.RoleCoder))
 	}
 	if q.Launches(api.RoleCoder) != 1 {
 		t.Fatal("the coder session did not start")
@@ -99,22 +54,22 @@ func TestBlueprintSilentSessionIsEnded(t *testing.T) {
 	if _, err := os.ReadFile(said); err != nil { // returns once the session has written its line
 		t.Fatal(err)
 	}
-	_ = bpTick(t, a, clk, false) // the scheduler sees the stream as it is now
+	_ = BpTick(t, a, clk, false) // the scheduler sees the stream as it is now
 	clk.Advance(14 * time.Minute)
-	_ = bpTick(t, a, clk, false)
-	if n, st := coderRuns(t, a); n != 1 || st != "running:" {
+	_ = BpTick(t, a, clk, false)
+	if n, st := CoderRuns(t, a); n != 1 || st != "running:" {
 		t.Fatalf("coder runs %d %q after 14 quiet minutes, want the session left alone", n, st)
 	}
 	clk.Advance(2 * time.Minute)
-	_ = bpTick(t, a, clk, true)
-	if n := bpField(t, a, "$.counters.silent"); n != "1" {
+	_ = BpTick(t, a, clk, true)
+	if n := BpField(t, a, "$.counters.silent"); n != "1" {
 		t.Errorf("silent counter %s, want 1", n)
 	}
-	driveBlueprint(t, a, clk, 160, "done")
+	DriveBlueprint(t, a, clk, 160, "done")
 	var first, second string
 	Query(t, a, `SELECT outcome FROM runs WHERE req_id = 'R-m1' AND role = 'coder' ORDER BY length(id), id LIMIT 1`, &first)
 	Query(t, a, `SELECT outcome FROM runs WHERE req_id = 'R-m1' AND role = 'coder' ORDER BY length(id) DESC, id DESC LIMIT 1`, &second)
-	if n, _ := coderRuns(t, a); n != 2 || first != "infra" || second != "ok" {
+	if n, _ := CoderRuns(t, a); n != 2 || first != "infra" || second != "ok" {
 		t.Errorf("coder runs %d, outcomes %s then %s, want an infra Run and then an ok one", n, first, second)
 	}
 }
@@ -130,17 +85,17 @@ func TestBlueprintUsageLimitPausesAndResumes(t *testing.T) {
 	q.Push(api.RoleCoder, scripted.Script{Actions: []scripted.Action{
 		{Finish: &scripted.Finish{Turns: 1, IsError: true, Text: "You've hit your 5-hour limit"}}}})
 	q.Push(api.RoleCoder, CoderCommits("after the reset", OkFiles()))
-	_, a, clk, cfg := worldTuned(t, q, func(c *app.Config) {
+	_, a, clk, cfg := WorldTuned(t, q, func(c *app.Config) {
 		c.Run = schema.Run{QuotaFallback: schema.Duration(30 * time.Minute), QuotaScarceFor: schema.Duration(time.Hour)}
 	})
-	insertBlueprintReq(t, a)
+	InsertBlueprintReq(t, a)
 	for i := 0; i < 20 && q.Launches(api.RoleCoder) == 0; i++ {
-		if err := bpTick(t, a, clk, true); err != nil {
+		if err := BpTick(t, a, clk, true); err != nil {
 			t.Fatal(err)
 		}
 	}
-	_ = bpTick(t, a, clk, true)
-	if n, st := coderRuns(t, a); q.Launches(api.RoleCoder) != 1 || n != 1 || st != "pending:" {
+	_ = BpTick(t, a, clk, true)
+	if n, st := CoderRuns(t, a); q.Launches(api.RoleCoder) != 1 || n != 1 || st != "pending:" {
 		t.Fatalf("after the usage limit: %d launches, runs %d %q; want one launch and the Run back to pending", q.Launches(api.RoleCoder), n, st)
 	}
 	if len(cfg.Ledger.Open()) == 0 {
@@ -148,38 +103,31 @@ func TestBlueprintUsageLimitPausesAndResumes(t *testing.T) {
 	}
 	for _, wait := range []time.Duration{10 * time.Minute, 19 * time.Minute} { // within the pause (31m)
 		clk.Advance(wait)
-		_ = bpTick(t, a, clk, true)
-		_ = bpTick(t, a, clk, true)
+		_ = BpTick(t, a, clk, true)
+		_ = BpTick(t, a, clk, true)
 		if q.Launches(api.RoleCoder) != 1 {
 			t.Fatalf("a session started %v after the limit, want none during the pause", wait)
 		}
-		if st := bpField(t, a, "$.state"); st != "coding" {
+		if st := BpField(t, a, "$.state"); st != "coding" {
 			t.Fatalf("state %s during the pause, want coding", st)
 		}
 	}
 	clk.Advance(3 * time.Minute) // the pause is over; the requirement already holds its slot, so the scarce window (new work) does not hold it
-	driveBlueprint(t, a, clk, 160, "done")
+	DriveBlueprint(t, a, clk, 160, "done")
 	for _, c := range []string{"infra", "bad_result", "silent"} {
-		if n := bpField(t, a, "$.counters."+c); n != "" && n != "0" {
+		if n := BpField(t, a, "$.counters."+c); n != "" && n != "0" {
 			t.Errorf("counter %s = %s, a usage limit must not count against the requirement", c, n)
 		}
 	}
-	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-s1"]` {
+	if n := BpField(t, a, "$.session_ids"); n != `["R-m1-s1"]` {
 		t.Errorf("session ids %s, want the one session kept", n)
 	}
-	if n, st := coderRuns(t, a); n != 1 || st != "ended:ok" {
+	if n, st := CoderRuns(t, a); n != 1 || st != "ended:ok" {
 		t.Errorf("coder runs %d %q, want the one Run ended ok", n, st)
 	}
 	if open := cfg.Ledger.Open(); len(open) != 0 {
 		t.Errorf("ledger not empty after the merge: %+v", open)
 	}
-}
-
-// failTransition makes every write that moves the requirement into machine
-// state `to` abort, as a daemon dying before that commit would leave the
-// database: the transaction (run end, cost, new state) is rolled back whole.
-func failTransition(t *testing.T, a *app.App, to string) {
-	sqlExec(t, a, `CREATE TRIGGER crash_window BEFORE UPDATE ON requirements WHEN json_extract(NEW.bp, '$.state') = '`+to+`' AND COALESCE(json_extract(OLD.bp, '$.state'), '') <> '`+to+`' BEGIN SELECT RAISE(ABORT, 'daemon died here'); END`)
 }
 
 // TestBlueprintCrashBetweenCaptureAndCommit: the session ended and its
@@ -192,24 +140,24 @@ func TestBlueprintCrashBetweenCaptureAndCommit(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
-	_, a, clk, cfg := worldTuned(t, q, func(c *app.Config) {})
-	insertBlueprintReq(t, a)
-	driveBlueprint(t, a, clk, 10, "coding")
-	failTransition(t, a, "checking")
+	_, a, clk, cfg := WorldTuned(t, q, func(c *app.Config) {})
+	InsertBlueprintReq(t, a)
+	DriveBlueprint(t, a, clk, 10, "coding")
+	FailTransition(t, a, "checking")
 	var err error
 	for i := 0; i < 10 && err == nil; i++ {
-		err = bpTick(t, a, clk, true)
+		err = BpTick(t, a, clk, true)
 	}
 	if err == nil || !strings.Contains(err.Error(), "daemon died here") {
 		t.Fatalf("tick error %v, want the aborted commit", err)
 	}
-	if st := bpField(t, a, "$.state"); st != "coding" {
+	if st := BpField(t, a, "$.state"); st != "coding" {
 		t.Fatalf("state %s after the aborted commit, want coding", st)
 	}
 	if recs, _ := filepath.Glob(filepath.Join(cfg.Home, "bp-sessions", cfg.Project, ReqID, "*@scripted.json")); len(recs) != 1 { // the coder's record; the author keeps its own (D-273)
 		t.Fatalf("session records %v, want the capture before the crash", recs)
 	}
-	if n, st := coderRuns(t, a); n != 1 || st != "running:" {
+	if n, st := CoderRuns(t, a); n != 1 || st != "running:" {
 		t.Fatalf("coder runs %d %q, want the one Run still open", n, st)
 	}
 	if len(cfg.Ledger.Open()) == 0 {
@@ -224,15 +172,15 @@ func TestBlueprintCrashBetweenCaptureAndCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { b.Close() })
-	sqlExec(t, b, `DROP TRIGGER crash_window`)
-	driveBlueprint(t, b, clk, 160, "done")
-	if n, st := coderRuns(t, b); n != 1 || st != "ended:ok" {
+	SqlExec(t, b, `DROP TRIGGER crash_window`)
+	DriveBlueprint(t, b, clk, 160, "done")
+	if n, st := CoderRuns(t, b); n != 1 || st != "ended:ok" {
 		t.Errorf("coder runs %d %q, want the one Run ended ok (no duplicate stage)", n, st)
 	}
 	if q.Launches(api.RoleCoder) != 1 {
 		t.Errorf("%d coder launches, want 1", q.Launches(api.RoleCoder))
 	}
-	if n := bpField(t, b, "$.session_ids"); n != `["R-m1-s1"]` {
+	if n := BpField(t, b, "$.session_ids"); n != `["R-m1-s1"]` {
 		t.Errorf("session ids %s, want the one session", n)
 	}
 	if open := cfg.Ledger.Open(); len(open) != 0 {
@@ -248,20 +196,20 @@ func TestBlueprintCrashAfterDispatchApplyFailure(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
-	_, a, clk, cfg := worldTuned(t, q, func(c *app.Config) {})
-	insertBlueprintReq(t, a)
-	driveBlueprint(t, a, clk, 10, "queued")
-	failTransition(t, a, "coding")
-	if err := bpTick(t, a, clk, true); err == nil || !strings.Contains(err.Error(), "daemon died here") {
+	_, a, clk, cfg := WorldTuned(t, q, func(c *app.Config) {})
+	InsertBlueprintReq(t, a)
+	DriveBlueprint(t, a, clk, 10, "queued")
+	FailTransition(t, a, "coding")
+	if err := BpTick(t, a, clk, true); err == nil || !strings.Contains(err.Error(), "daemon died here") {
 		t.Fatalf("tick error %v, want the aborted dispatch", err)
 	}
 	if open := cfg.Ledger.Open(); len(open) != 0 {
 		t.Fatalf("lease kept after the failed dispatch: %+v", open)
 	}
-	if st := bpField(t, a, "$.state"); st != "queued" {
+	if st := BpField(t, a, "$.state"); st != "queued" {
 		t.Fatalf("state %s, want queued", st)
 	}
-	if n, _ := coderRuns(t, a); n != 0 {
+	if n, _ := CoderRuns(t, a); n != 0 {
 		t.Fatalf("%d coder runs after the failed dispatch, want 0", n)
 	}
 	if err := a.Close(); err != nil {
@@ -273,9 +221,9 @@ func TestBlueprintCrashAfterDispatchApplyFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { b.Close() })
-	sqlExec(t, b, `DROP TRIGGER crash_window`)
-	driveBlueprint(t, b, clk, 160, "done")
-	if n, st := coderRuns(t, b); n != 1 || st != "ended:ok" || q.Launches(api.RoleCoder) != 1 {
+	SqlExec(t, b, `DROP TRIGGER crash_window`)
+	DriveBlueprint(t, b, clk, 160, "done")
+	if n, st := CoderRuns(t, b); n != 1 || st != "ended:ok" || q.Launches(api.RoleCoder) != 1 {
 		t.Errorf("coder runs %d %q, %d launches, want one Run, one launch", n, st, q.Launches(api.RoleCoder))
 	}
 	if open := cfg.Ledger.Open(); len(open) != 0 {

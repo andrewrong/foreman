@@ -22,25 +22,25 @@ func TestBlueprintConflictRetryReachesCoder(t *testing.T) {
 	retry := CoderCommits("merge main and resolve", map[string]string{"resolved.txt": "ok\n"})
 	retry.NeedFresh = true // every repair round starts a new session (D-301)
 	q.Push(api.RoleCoder, retry)
-	f, a, clk, _ := worldWith(t, q, 0)
-	insertBlueprintReq(t, a)
+	f, a, clk, _ := WorldWith(t, q, 0)
+	InsertBlueprintReq(t, a)
 	contexts := map[string]string{}
 	pushed := false
 	conflict := func() {
-		if pushed || bpField(t, a, "$.state") != "checking" {
+		if pushed || BpField(t, a, "$.state") != "checking" {
 			return
 		}
 		pushed = true
 		// main changes the same file the coder wrote, and this is the last repair round
 		f.PushMain(map[string]string{"sum.go": "package sum\n\n// rewritten on main\nfunc Sum(a, b int) int { return b + a }\n"}, "rewrite sum on main")
-		sqlExec(t, a, `UPDATE requirements SET bp = json_set(bp, '$.repair_rounds', 2) WHERE id = 'R-m1'`)
+		SqlExec(t, a, `UPDATE requirements SET bp = json_set(bp, '$.repair_rounds', 2) WHERE id = 'R-m1'`)
 	}
-	driveBlueprint(t, a, clk, 60, "handed_off", conflict, collectContexts(f, contexts))
+	DriveBlueprint(t, a, clk, 60, "handed_off", conflict, CollectContexts(f, contexts))
 	if !pushed {
 		t.Fatal("the conflict was never pushed")
 	}
-	if got := bpField(t, a, "$.handoff_conflict"); got != "1" {
-		t.Fatalf("handoff_conflict %q after the conflict hand-off, want 1; bp state %s", got, bpField(t, a, "$.state"))
+	if got := BpField(t, a, "$.handoff_conflict"); got != "1" {
+		t.Fatalf("handoff_conflict %q after the conflict hand-off, want 1; bp state %s", got, BpField(t, a, "$.state"))
 	}
 
 	msg, err := a.Resume(context.Background(), "R-m1")
@@ -50,17 +50,17 @@ func TestBlueprintConflictRetryReachesCoder(t *testing.T) {
 	if strings.Contains(msg, "checking") {
 		t.Errorf("continue message %q says it went back to checking", msg)
 	}
-	if got := bpField(t, a, "$.state"); got == "checking" || got == "handed_off" {
+	if got := BpField(t, a, "$.state"); got == "checking" || got == "handed_off" {
 		t.Fatalf("state %q after continue, want queued", got)
 	}
-	if got := bpField(t, a, "$.next_session"); got != "repair" {
+	if got := BpField(t, a, "$.next_session"); got != "repair" {
 		t.Errorf("next_session %q, want repair", got)
 	}
-	if got := bpField(t, a, "$.repair_rounds"); got != "1" {
+	if got := BpField(t, a, "$.repair_rounds"); got != "1" {
 		t.Errorf("repair_rounds %q, want a fresh round (1)", got)
 	}
 
-	driveBlueprint(t, a, clk, 40, "checking", collectContexts(f, contexts))
+	DriveBlueprint(t, a, clk, 40, "checking", CollectContexts(f, contexts))
 	var coders int
 	Query(t, a, `SELECT count(*) FROM runs WHERE req_id = 'R-m1' AND role = 'coder'`, &coders)
 	if coders != 2 {

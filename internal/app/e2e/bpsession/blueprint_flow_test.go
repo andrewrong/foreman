@@ -1,72 +1,13 @@
-package e2e
+package bpsession
 
 import (
-	"context"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
-	"github.com/andrewrong/foreman/internal/clock"
-	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/harness/api"
-	"github.com/andrewrong/foreman/internal/pipeline/state"
 )
-
-// flowWorld composes the daemon with the blueprint as the default flow (D-233),
-// so a requirement submitted without a flow takes it the way a Telegram draft does.
-func flowWorld(t *testing.T, q *ScriptQueue) (*Fixture, *app.App, *clock.Fake) {
-	t.Helper()
-	f, a, clk, _ := flowWorldGh(t, q)
-	return f, a, clk
-}
-
-// flowWorldGh is flowWorld with the fake GitHub.
-func flowWorldGh(t *testing.T, q *ScriptQueue) (*Fixture, *app.App, *clock.Fake, *FakeGitHub) {
-	t.Helper()
-	f := NewFixture(t)
-	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
-	gh, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
-	cfg := f.Config(clk, ghURL, func(string, state.Event, state.Outcome) {})
-	cfg.ScriptFor, cfg.SessionMaxTurns = q.Pick, 50
-	cfg.Pipeline = &schema.Pipeline{DefaultFlow: "blueprint", SessionResume: true}
-	a, err := app.Compose(context.Background(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { a.Close() })
-	return f, a, clk, gh
-}
-
-// trackStates is an afterTick hook that appends the machine state whenever it changes.
-func trackStates(t *testing.T, a *app.App, seq *[]string) func() {
-	return func() {
-		var st string
-		Query(t, a, `SELECT COALESCE(json_extract(bp, '$.state'), 'drafted') FROM requirements WHERE id = 'R-m1'`, &st)
-		if len(*seq) == 0 || (*seq)[len(*seq)-1] != st {
-			*seq = append(*seq, st)
-		}
-	}
-}
-
-// nthRun is the id of the n-th (0-based) run of a role.
-func nthRun(t *testing.T, a *app.App, role api.Role, n int) string {
-	t.Helper()
-	var id string
-	Query(t, a, `SELECT id FROM runs WHERE req_id = 'R-m1' AND role = '`+string(role)+`' ORDER BY length(id), id LIMIT 1 OFFSET `+string(rune('0'+n)), &id)
-	return id
-}
-
-func wantAll(t *testing.T, what, text string, wants ...string) {
-	t.Helper()
-	for _, w := range wants {
-		if !strings.Contains(text, w) {
-			t.Errorf("%s lacks %q:\n%s", what, w, text)
-		}
-	}
-}
 
 // test:blueprint-flow-intake-to-done (D-250): the whole happy path from the
 // owner's approved draft. The submitted requirement takes the blueprint, the
@@ -78,13 +19,13 @@ func TestBlueprintFlowIntakeToDone(t *testing.T) {
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
-	f, a, clk := flowWorld(t, q)
-	if flow := submitUnflowed(t, a); flow != "blueprint" {
+	f, a, clk := FlowWorld(t, q)
+	if flow := SubmitUnflowed(t, a); flow != "blueprint" {
 		t.Fatalf("submitted draft got flow %q, want blueprint", flow)
 	}
 	contexts := map[string]string{}
 	var seq []string
-	driveBlueprint(t, a, clk, 300, "done", collectContexts(f, contexts), trackStates(t, a, &seq))
+	DriveBlueprint(t, a, clk, 300, "done", CollectContexts(f, contexts), TrackStates(t, a, &seq))
 
 	var at []string
 	for _, st := range seq {
@@ -96,9 +37,9 @@ func TestBlueprintFlowIntakeToDone(t *testing.T) {
 		t.Errorf("stages passed %v (all states %v)", at, seq)
 	}
 
-	coder, reviewer := nthRun(t, a, api.RoleCoder, 0), nthRun(t, a, api.RoleReviewer, 0)
-	wantAll(t, "coder context", contexts[coder], "Sum adds two ints", "Sum(1,2)")
-	wantAll(t, "reviewer context", contexts[reviewer], "Sum adds two ints")
+	coder, reviewer := NthRun(t, a, api.RoleCoder, 0), NthRun(t, a, api.RoleReviewer, 0)
+	WantAll(t, "coder context", contexts[coder], "Sum adds two ints", "Sum(1,2)")
+	WantAll(t, "reviewer context", contexts[reviewer], "Sum adds two ints")
 
 	var roles string
 	Query(t, a, `SELECT group_concat(role, ' ') FROM (SELECT role FROM runs WHERE req_id = 'R-m1' AND status = 'ended' AND step_id IS NULL ORDER BY length(id), id)`, &roles)
@@ -117,21 +58,21 @@ func TestBlueprintFlowCheckFailureReachesCoder(t *testing.T) {
 	fix := CoderCommits("fix Sum", map[string]string{"sum.go": SumGo})
 	fix.NeedFresh = true // every repair round starts a new session (D-301)
 	q.Push(api.RoleCoder, fix)
-	f, a, clk := flowWorld(t, q)
-	submitUnflowed(t, a)
+	f, a, clk := FlowWorld(t, q)
+	SubmitUnflowed(t, a)
 	contexts := map[string]string{}
-	driveBlueprint(t, a, clk, 300, "done", collectContexts(f, contexts))
+	DriveBlueprint(t, a, clk, 300, "done", CollectContexts(f, contexts))
 
-	first, second := nthRun(t, a, api.RoleCoder, 0), nthRun(t, a, api.RoleCoder, 1)
+	first, second := NthRun(t, a, api.RoleCoder, 0), NthRun(t, a, api.RoleCoder, 1)
 	if first == second {
 		t.Fatalf("the coder ran once")
 	}
 	if got := Sections(contexts[first])["Previous failure"]; got != "" {
 		t.Errorf("the first coder run already has a Previous failure:\n%s", got)
 	}
-	wantAll(t, "repair coder's Previous failure", Sections(contexts[second])["Previous failure"], "bad Sum", "sum_test.go")
+	WantAll(t, "repair coder's Previous failure", Sections(contexts[second])["Previous failure"], "bad Sum", "sum_test.go")
 	// The repair script only runs as a fresh session (D-301): the round has its own session id.
-	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-s1","R-m1-s2"]` {
+	if n := BpField(t, a, "$.session_ids"); n != `["R-m1-s1","R-m1-s2"]` {
 		t.Errorf("session ids %s, want the first session and one repair session", n)
 	}
 }
@@ -148,18 +89,18 @@ func TestBlueprintFlowReviewItemsReachSameCoder(t *testing.T) {
 	fix.NeedFresh = true // every repair round starts a new session (D-301)
 	q.Push(api.RoleCoder, fix)
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
-	f, a, clk := flowWorld(t, q)
-	submitUnflowed(t, a)
+	f, a, clk := FlowWorld(t, q)
+	SubmitUnflowed(t, a)
 	contexts := map[string]string{}
-	driveBlueprint(t, a, clk, 300, "done", collectContexts(f, contexts))
+	DriveBlueprint(t, a, clk, 300, "done", CollectContexts(f, contexts))
 
-	first, second := nthRun(t, a, api.RoleCoder, 0), nthRun(t, a, api.RoleCoder, 1)
+	first, second := NthRun(t, a, api.RoleCoder, 0), NthRun(t, a, api.RoleCoder, 1)
 	if first == second {
 		t.Fatalf("the coder ran once")
 	}
-	wantAll(t, "repair coder's Open findings", Sections(contexts[second])["Open findings"], "Sum overflows on large inputs", "Sum lacks a doc comment", "sum.go")
+	WantAll(t, "repair coder's Open findings", Sections(contexts[second])["Open findings"], "Sum overflows on large inputs", "Sum lacks a doc comment", "sum.go")
 	// The repair script only runs as a fresh session (D-301): the round has its own session id.
-	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-s1","R-m1-s2"]` {
+	if n := BpField(t, a, "$.session_ids"); n != `["R-m1-s1","R-m1-s2"]` {
 		t.Errorf("session ids %s, want the first session and one repair session", n)
 	}
 	var open int
@@ -167,8 +108,8 @@ func TestBlueprintFlowReviewItemsReachSameCoder(t *testing.T) {
 	if open != 0 {
 		t.Errorf("%d review findings still open after the approving review", open)
 	}
-	reviewer2 := nthRun(t, a, api.RoleReviewer, 1)
-	if reviewer2 == nthRun(t, a, api.RoleReviewer, 0) {
+	reviewer2 := NthRun(t, a, api.RoleReviewer, 1)
+	if reviewer2 == NthRun(t, a, api.RoleReviewer, 0) {
 		t.Errorf("the review ran once")
 	}
 }

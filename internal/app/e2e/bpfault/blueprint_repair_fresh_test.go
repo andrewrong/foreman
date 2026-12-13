@@ -1,4 +1,4 @@
-package e2e
+package bpfault
 
 import (
 	"context"
@@ -26,8 +26,8 @@ func TestE2eRepairFreshSession(t *testing.T) {
 	fix.NeedFresh = true
 	q.Push(api.RoleCoder, fix)
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
-	f, a, clk, _ := worldWith(t, q, 0)
-	insertBlueprintReq(t, a)
+	f, a, clk, _ := WorldWith(t, q, 0)
+	InsertBlueprintReq(t, a)
 	contexts := map[string]string{}
 	var st string
 	for tick := 1; tick <= 200 && st != "done"; tick++ {
@@ -47,10 +47,10 @@ func TestE2eRepairFreshSession(t *testing.T) {
 	if st != "done" {
 		t.Fatalf("blueprint state %q, want done", st)
 	}
-	if n := bpField(t, a, "$.session_ids[1]"); n == "" || n == bpField(t, a, "$.session_ids[0]") {
+	if n := BpField(t, a, "$.session_ids[1]"); n == "" || n == BpField(t, a, "$.session_ids[0]") {
 		t.Errorf("the repair round did not start a second session: %q", n)
 	}
-	first, second := nthRun(t, a, api.RoleCoder, 0), nthRun(t, a, api.RoleCoder, 1)
+	first, second := NthRun(t, a, api.RoleCoder, 0), NthRun(t, a, api.RoleCoder, 1)
 	if strings.Contains(contexts[first], "## Handoff note") {
 		t.Errorf("the first session got a handoff note:\n%s", contexts[first])
 	}

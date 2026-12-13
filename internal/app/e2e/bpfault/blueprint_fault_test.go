@@ -1,19 +1,15 @@
-package e2e
+package bpfault
 
 import (
 	"context"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/api/client"
-	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
-	"github.com/andrewrong/foreman/internal/clock"
 	api "github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/report/livetrack"
-	"github.com/andrewrong/foreman/internal/resource/ledger"
 )
 
 // TestFaultHandoffBelongsToDevSession: a requirement handed off because
@@ -22,9 +18,9 @@ import (
 // decision (D-368).
 func TestFaultHandoffBelongsToDevSession(t *testing.T) {
 	t.Parallel()
-	f, a, clk, _ := handOffOnFault(t, NewScriptQueue(t))
+	f, a, clk, _ := HandOffOnFault(t, NewScriptQueue(t))
 	// the third infra event with the same text is the last: the cap needs five
-	if got := bpField(t, a, "$.counters.infra"); got != "2" {
+	if got := BpField(t, a, "$.counters.infra"); got != "2" {
 		t.Errorf("%s infra retries before the hand-off, want 2", got)
 	}
 
@@ -65,7 +61,7 @@ func TestFaultHandoffBelongsToDevSession(t *testing.T) {
 	if _, err := a.Cancel(context.Background(), "R-m1"); err != nil {
 		t.Fatalf("cancel: %v", err)
 	}
-	if got := bpField(t, a, "$.state"); got != "dropped" {
+	if got := BpField(t, a, "$.state"); got != "dropped" {
 		t.Errorf("state %q after cancel, want dropped", got)
 	}
 }
@@ -76,22 +72,22 @@ func TestFaultHandoffBelongsToDevSession(t *testing.T) {
 func TestFaultHandoffResumedByNewRelease(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
-	f, a, clk, cfg := handOffOnFault(t, q)
-	back(t, f)
+	f, a, clk, cfg := HandOffOnFault(t, q)
+	Back(t, f)
 
-	b := restart(t, a, &cfg, "v1")
+	b := Restart(t, a, &cfg, "v1")
 	for i := 0; i < 5; i++ {
-		if err := bpTick(t, b, clk, true); err != nil {
+		if err := BpTick(t, b, clk, true); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := bpField(t, b, "$.state"); got != "handed_off" {
+	if got := BpField(t, b, "$.state"); got != "handed_off" {
 		t.Fatalf("state %q after a restart of the same release, want handed_off", got)
 	}
 
 	q.Push(api.RoleCoder, CoderCommits("implement Sum again", OkFiles()))
-	c := restart(t, b, &cfg, "v2")
-	driveBlueprint(t, c, clk, 160, "done")
+	c := Restart(t, b, &cfg, "v2")
+	DriveBlueprint(t, c, clk, 160, "done")
 }
 
 // TestFaultHandoffSameErrorStaysWithDevSession: each release tries once; the
@@ -100,88 +96,34 @@ func TestFaultHandoffResumedByNewRelease(t *testing.T) {
 func TestFaultHandoffSameErrorStaysWithDevSession(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
-	f, a, clk, cfg := handOffOnFault(t, q)
-	back(t, f)
+	f, a, clk, cfg := HandOffOnFault(t, q)
+	Back(t, f)
 
 	q.Push(api.RoleCoder, CoderCommits("implement Sum again", OkFiles()))
-	b := restart(t, a, &cfg, "v2")
-	driveBlueprint(t, b, clk, 40, "coding")
-	breakRemote(t, f)
-	tickToHandoff(t, b, clk)
+	b := Restart(t, a, &cfg, "v2")
+	DriveBlueprint(t, b, clk, 40, "coding")
+	BreakRemote(t, f)
+	TickToHandoff(t, b, clk)
 	var msg string
 	Query(t, b, `SELECT message FROM notify_queue WHERE req_id = 'R-m1' AND kind = 'outcome_handoff' ORDER BY id DESC LIMIT 1`, &msg)
 	if !strings.Contains(msg, "新版本上仍是同一个 foreman 故障") || !strings.Contains(msg, "无需操作") {
 		t.Fatalf("notice does not say the new release hits the same fault: %s", msg)
 	}
 
-	back(t, f)
-	c := restart(t, b, &cfg, "v2")
+	Back(t, f)
+	c := Restart(t, b, &cfg, "v2")
 	for i := 0; i < 5; i++ {
-		if err := bpTick(t, c, clk, true); err != nil {
+		if err := BpTick(t, c, clk, true); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := bpField(t, c, "$.state"); got != "handed_off" {
+	if got := BpField(t, c, "$.state"); got != "handed_off" {
 		t.Fatalf("state %q: a release resumes once, want handed_off", got)
 	}
 	if _, err := c.Resume(context.Background(), "R-m1"); err != nil {
 		t.Fatalf("continue: %v", err)
 	}
-	if got := bpField(t, c, "$.state"); got == "handed_off" {
+	if got := BpField(t, c, "$.state"); got == "handed_off" {
 		t.Fatal("continue did not take it up")
 	}
-}
-
-// handOffOnFault runs a requirement into coding, takes the remote away and
-// ticks until foreman gives up.
-func handOffOnFault(t *testing.T, q *ScriptQueue) (*Fixture, *app.App, *clock.Fake, app.Config) {
-	t.Helper()
-	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
-	f, a, clk, cfg := worldTuned(t, q, func(c *app.Config) { c.Release = "v1" })
-	insertBlueprintReq(t, a)
-	driveBlueprint(t, a, clk, 10, "coding")
-	breakRemote(t, f)
-	tickToHandoff(t, a, clk)
-	return f, a, clk, cfg
-}
-
-func breakRemote(t *testing.T, f *Fixture) {
-	t.Helper()
-	if err := os.Rename(f.Remote, f.Remote+".away"); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func back(t *testing.T, f *Fixture) {
-	t.Helper()
-	if err := os.Rename(f.Remote+".away", f.Remote); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func tickToHandoff(t *testing.T, a *app.App, clk *clock.Fake) {
-	t.Helper()
-	for i := 0; i < 40 && bpField(t, a, "$.state") != "handed_off"; i++ {
-		clk.Advance(31 * time.Minute)
-		_, _ = a.Sched.Tick(context.Background())
-		a.Sched.WaitSessions()
-	}
-	if got := bpField(t, a, "$.state"); got != "handed_off" {
-		t.Fatalf("state %q, want handed_off", got)
-	}
-}
-
-// restart closes the daemon and composes it again as the given release.
-func restart(t *testing.T, a *app.App, cfg *app.Config, release string) *app.App {
-	t.Helper()
-	if err := a.Close(); err != nil {
-		t.Fatal(err)
-	}
-	cfg.Ledger, cfg.Release = ledger.New(), release
-	b, err := app.Compose(context.Background(), *cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { b.Close() })
-	return b
 }

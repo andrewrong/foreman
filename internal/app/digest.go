@@ -145,6 +145,9 @@ func docsOf(ctx context.Context, t *Tracked) (*digest.DocStatus, error) {
 // logged without record content and never stops the loop.
 func (a *App) tickDigest(ctx context.Context, cfg Config) {
 	a.SyncTracked(ctx, cfg.Clock, cfg.Logf)
+	if err := a.reconcileLive(ctx, nil); err != nil && a.log != nil { // D-416: backfill what a missed deploy report left pending
+		a.log.Warn("live: reconcile: " + err.Error())
+	}
 	if a.live != nil && a.live.Runner != nil {
 		if err := a.live.Runner.Tick(ctx); err != nil && a.log != nil {
 			a.log.Warn("live: " + err.Error())

@@ -17,7 +17,7 @@ import (
 // the old base and the coder saw the repository unchanged (R-optdesk-219).
 func TestE2eRetrySessionHoldsMergedMain(t *testing.T) {
 	t.Parallel()
-	f, a, _, step, _, _ := retryWorldTweaked(t, func(fix *scripted.Script) {
+	f, a, _, step, _, _ := RetryWorldTweaked(t, func(fix *scripted.Script) {
 		*fix = CoderCommits("work on top of the prerequisite", map[string]string{"sum.go": SumGo, "sum_test.go": SumTst, "notes.txt": "tidy\n"})
 		fix.NeedFresh = true // every repair round starts a new session (D-301)
 		fix.Actions = append([]scripted.Action{{Git: []string{"cat-file", "-e", "HEAD:prereq.txt"}}}, fix.Actions...)

@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -72,4 +73,16 @@ func (m *Mirror) MergesSince(ctx context.Context, branch, path string) (int, err
 // Blob returns the content of path at commit sha.
 func (m *Mirror) Blob(ctx context.Context, sha, path string) (string, error) {
 	return m.r.Run(ctx, m.Dir, "cat-file", "blob", sha+":"+path)
+}
+
+// Contains reports whether commit holds ancestor in its history (ancestor is
+// commit itself too). A commit the mirror does not have answers false: it has
+// not been fetched yet, which is not an error (D-416).
+func (m *Mirror) Contains(ctx context.Context, ancestor, commit string) (bool, error) {
+	_, err := m.r.Run(ctx, m.Dir, "merge-base", "--is-ancestor", "--end-of-options", ancestor, commit)
+	var ge *git.Error
+	if errors.As(err, &ge) {
+		return false, nil // exit 1: not an ancestor; 128: an unknown commit
+	}
+	return err == nil, err
 }

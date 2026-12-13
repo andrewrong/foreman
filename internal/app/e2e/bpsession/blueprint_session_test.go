@@ -1,9 +1,8 @@
-package e2e
+package bpsession
 
 import (
 	"context"
 	"encoding/json"
-	"maps"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -13,53 +12,10 @@ import (
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 
-	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/harness/scripted"
-	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 )
-
-// worldWith is blueprintWorld with the coder's scripts picked per launch and
-// the session turn limit set.
-func worldWith(t *testing.T, q *ScriptQueue, maxTurns int) (*Fixture, *app.App, *clock.Fake, app.Config) {
-	return worldModels(t, q, maxTurns, nil)
-}
-
-// worldModels is worldWith with some role models overridden.
-func worldModels(t *testing.T, q *ScriptQueue, maxTurns int, models map[string]string) (*Fixture, *app.App, *clock.Fake, app.Config) {
-	f := NewFixture(t)
-	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
-	_, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
-	cfg := f.Config(clk, ghURL, func(string, state.Event, state.Outcome) {})
-	cfg.ScriptFor, cfg.SessionMaxTurns = q.Pick, maxTurns
-	cfg.Models = maps.Clone(cfg.Models)
-	if cfg.Models == nil {
-		cfg.Models = map[string]string{}
-	}
-	maps.Copy(cfg.Models, models)
-	a, err := app.Compose(context.Background(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { a.Close() })
-	return f, a, clk, cfg
-}
-
-// outOfTurns is a coder that uses its turns without writing a result.
-func outOfTurns(turns int, before ...scripted.Action) scripted.Script {
-	return scripted.Script{Actions: append(before, scripted.Action{Say: "still working"},
-		scripted.Action{Finish: &scripted.Finish{Turns: turns, Input: 10, Output: 2, Text: "out of turns"}})}
-}
-
-// resumed marks a script that only runs as a resumed session.
-func resumed(s scripted.Script) scripted.Script { s.NeedResume = true; return s }
-
-func bpField(t *testing.T, a *app.App, path string) (v string) {
-	t.Helper()
-	Query(t, a, `SELECT COALESCE(CAST(json_extract(bp, '`+path+`') AS TEXT), '') FROM requirements WHERE id = 'R-m1'`, &v)
-	return v
-}
 
 // TestBlueprintMaxTurnsResumesSession: a coder that runs out of turns (its
 // turns come from the usage line, no result.json) is continued as the same
@@ -69,18 +25,18 @@ func bpField(t *testing.T, a *app.App, path string) (v string) {
 func TestBlueprintMaxTurnsResumesSession(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
-	q.Push(api.RoleCoder, outOfTurns(60))
-	q.Push(api.RoleCoder, resumed(CoderCommits("implement Sum", OkFiles())))
-	_, a, clk, _ := worldWith(t, q, 50)
-	insertBlueprintReq(t, a)
-	driveBlueprint(t, a, clk, 160, "done")
-	if n := bpField(t, a, "$.session_ids"); n != `["R-m1-s1"]` {
+	q.Push(api.RoleCoder, OutOfTurns(60))
+	q.Push(api.RoleCoder, Resumed(CoderCommits("implement Sum", OkFiles())))
+	_, a, clk, _ := WorldWith(t, q, 50)
+	InsertBlueprintReq(t, a)
+	DriveBlueprint(t, a, clk, 160, "done")
+	if n := BpField(t, a, "$.session_ids"); n != `["R-m1-s1"]` {
 		t.Errorf("session ids %s, want one session", n)
 	}
-	if bad := bpField(t, a, "$.counters.bad_result"); bad != "" && bad != "0" {
+	if bad := BpField(t, a, "$.counters.bad_result"); bad != "" && bad != "0" {
 		t.Errorf("bad_result count %s: the second run did not resume", bad)
 	}
-	if turns := bpField(t, a, "$.turns"); turns != "62" {
+	if turns := BpField(t, a, "$.turns"); turns != "62" {
 		t.Errorf("cumulative turns %s, want 62 (60 + 2)", turns)
 	}
 	var coders int
@@ -106,18 +62,18 @@ func TestBlueprintRestartKeepsLeaseAndSession(t *testing.T) {
 	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	q.Push(api.RoleCoder, outOfTurns(60, scripted.Action{Block: fifo}))
-	q.Push(api.RoleCoder, resumed(CoderCommits("implement Sum", OkFiles())))
-	_, a, clk, cfg := worldWith(t, q, 50)
-	insertBlueprintReq(t, a)
-	for i := 0; i < 40 && bpField(t, a, "$.state") != "coding"; i++ { // the plan stage runs first (D-247)
+	q.Push(api.RoleCoder, OutOfTurns(60, scripted.Action{Block: fifo}))
+	q.Push(api.RoleCoder, Resumed(CoderCommits("implement Sum", OkFiles())))
+	_, a, clk, cfg := WorldWith(t, q, 50)
+	InsertBlueprintReq(t, a)
+	for i := 0; i < 40 && BpField(t, a, "$.state") != "coding"; i++ { // the plan stage runs first (D-247)
 		clk.Advance(5 * time.Second)
 		if _, err := a.Sched.Tick(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 		a.Sched.WaitSessions() // the plan session is a real process: wait for its exit, not for a tick count
 	}
-	if st := bpField(t, a, "$.state"); st != "coding" {
+	if st := BpField(t, a, "$.state"); st != "coding" {
 		t.Fatalf("blueprint state %s, want coding", st)
 	}
 	clk.Advance(5 * time.Second)
@@ -143,8 +99,8 @@ func TestBlueprintRestartKeepsLeaseAndSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { b.Close() })
-	driveBlueprint(t, b, clk, 160, "done")
-	if bad := bpField(t, b, "$.counters.bad_result"); bad != "" && bad != "0" {
+	DriveBlueprint(t, b, clk, 160, "done")
+	if bad := BpField(t, b, "$.counters.bad_result"); bad != "" && bad != "0" {
 		t.Errorf("bad_result count %s: the continuation did not resume the session", bad)
 	}
 	if open := cfg.Ledger.Open(); len(open) != 0 {
@@ -166,10 +122,10 @@ func TestBlueprintWaiverReachesTheMachine(t *testing.T) {
 		{Finish: &scripted.Finish{Turns: 2, Input: 10, Output: 2, Text: "done"}},
 	}...)
 	q.Push(api.RoleCoder, scripted.Script{Actions: acts})
-	_, a, clk, _ := worldWith(t, q, 0)
-	insertBlueprintReq(t, a)
-	driveBlueprint(t, a, clk, 160, "done")
-	raw := bpField(t, a, "$.waivers")
+	_, a, clk, _ := WorldWith(t, q, 0)
+	InsertBlueprintReq(t, a)
+	DriveBlueprint(t, a, clk, 160, "done")
+	raw := BpField(t, a, "$.waivers")
 	var ws []struct {
 		Commands []string
 		Failed   []string
@@ -186,9 +142,9 @@ func TestBlueprintHandlerErrorsBecomeInfra(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
-	f, a, clk, _ := worldWith(t, q, 0)
-	insertBlueprintReq(t, a)
-	driveBlueprint(t, a, clk, 10, "coding")
+	f, a, clk, _ := WorldWith(t, q, 0)
+	InsertBlueprintReq(t, a)
+	DriveBlueprint(t, a, clk, 10, "coding")
 	gone := f.Remote + ".away"
 	if err := os.Rename(f.Remote, gone); err != nil { // the workspace cannot be prepared
 		t.Fatal(err)
@@ -196,16 +152,16 @@ func TestBlueprintHandlerErrorsBecomeInfra(t *testing.T) {
 	for i, want := range []string{"1", "2"} {
 		clk.Advance(5 * time.Second)
 		_, _ = a.Sched.Tick(context.Background())
-		if st, errs := bpField(t, a, "$.state"), bpField(t, a, "$.errs"); st != "coding" || errs != want {
+		if st, errs := BpField(t, a, "$.state"), BpField(t, a, "$.errs"); st != "coding" || errs != want {
 			t.Fatalf("after failing tick %d: state %s errs %s, want coding %s", i+1, st, errs, want)
 		}
 	}
 	clk.Advance(5 * time.Second)
 	_, _ = a.Sched.Tick(context.Background())
-	if st, reason := bpField(t, a, "$.state"), bpField(t, a, "$.reason"); st != "waiting" || reason != "infra" {
+	if st, reason := BpField(t, a, "$.state"), BpField(t, a, "$.reason"); st != "waiting" || reason != "infra" {
 		t.Fatalf("after the third error: state %s reason %s, want waiting infra", st, reason)
 	}
-	if n := bpField(t, a, "$.counters.infra"); n != "1" {
+	if n := BpField(t, a, "$.counters.infra"); n != "1" {
 		t.Errorf("infra count %s, want 1", n)
 	}
 	if err := os.Rename(gone, f.Remote); err != nil {
@@ -224,15 +180,15 @@ func TestBlueprintLostTranscriptStartsFresh(t *testing.T) {
 		{Emit: json.RawMessage(`{"type":"result","subtype":"error_during_execution","is_error":true,"num_turns":0,"errors":["No conversation found with session ID: gone"]}`)},
 		{Exit: &one}}}
 	q := NewScriptQueue(t)
-	q.Push(api.RoleCoder, outOfTurns(60))
+	q.Push(api.RoleCoder, OutOfTurns(60))
 	q.Push(api.RoleCoder, lost)
 	fresh := CoderCommits("implement Sum", OkFiles())
 	fresh.NeedFresh = true
 	q.Push(api.RoleCoder, fresh)
-	_, a, clk, _ := worldWith(t, q, 50)
-	insertBlueprintReq(t, a)
-	driveBlueprint(t, a, clk, 400, "done")
-	if bad := bpField(t, a, "$.counters.bad_result"); bad != "" && bad != "0" {
+	_, a, clk, _ := WorldWith(t, q, 50)
+	InsertBlueprintReq(t, a)
+	DriveBlueprint(t, a, clk, 400, "done")
+	if bad := BpField(t, a, "$.counters.bad_result"); bad != "" && bad != "0" {
 		t.Errorf("bad_result count %s: a lost transcript was judged as the session's result", bad)
 	}
 	var coders int
@@ -242,30 +198,21 @@ func TestBlueprintLostTranscriptStartsFresh(t *testing.T) {
 	}
 }
 
-// crashed is a coder that spent its turns and cost, then died with a non-zero
-// exit and no result.json (what claude -p does on error_max_turns, D-251).
-func crashed(turns int, cost float64) scripted.Script {
-	one := 1
-	return scripted.Script{Actions: []scripted.Action{{Say: "still working"},
-		{Finish: &scripted.Finish{Turns: turns, CostUSD: cost, Input: 10, Output: 2, Text: "out of turns", IsError: true}},
-		{Exit: &one}}}
-}
-
 // TestBlueprintMaxTurnsNonZeroExitIsMaxTurns: a coder that hits the turn cap
 // and exits non-zero is max_turns (the session continues, no infra backoff),
 // not an infra failure (D-251).
 func TestBlueprintMaxTurnsNonZeroExitIsMaxTurns(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
-	q.Push(api.RoleCoder, crashed(61, 0.5))
-	q.Push(api.RoleCoder, resumed(CoderCommits("implement Sum", OkFiles())))
-	_, a, clk, _ := worldWith(t, q, 60)
-	insertBlueprintReq(t, a)
-	driveBlueprint(t, a, clk, 160, "done")
-	if n := bpField(t, a, "$.counters.infra"); n != "" && n != "0" {
+	q.Push(api.RoleCoder, Crashed(61, 0.5))
+	q.Push(api.RoleCoder, Resumed(CoderCommits("implement Sum", OkFiles())))
+	_, a, clk, _ := WorldWith(t, q, 60)
+	InsertBlueprintReq(t, a)
+	DriveBlueprint(t, a, clk, 160, "done")
+	if n := BpField(t, a, "$.counters.infra"); n != "" && n != "0" {
 		t.Errorf("infra count %s: a max-turns exit was classed as infra", n)
 	}
-	if turns := bpField(t, a, "$.turns"); turns != "63" {
+	if turns := BpField(t, a, "$.turns"); turns != "63" {
 		t.Errorf("cumulative turns %s, want 63 (61 + 2)", turns)
 	}
 }
@@ -276,15 +223,15 @@ func TestBlueprintMaxTurnsNonZeroExitIsMaxTurns(t *testing.T) {
 func TestBlueprintInfraWaitWithCostResumes(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
-	q.Push(api.RoleCoder, crashed(3, 0.5))
+	q.Push(api.RoleCoder, Crashed(3, 0.5))
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
-	_, a, clk, _ := worldWith(t, q, 60)
-	insertBlueprintReq(t, a)
-	driveBlueprint(t, a, clk, 20, "waiting")
-	if due := bpField(t, a, "$.due_at"); due == "" {
+	_, a, clk, _ := WorldWith(t, q, 60)
+	InsertBlueprintReq(t, a)
+	DriveBlueprint(t, a, clk, 20, "waiting")
+	if due := BpField(t, a, "$.due_at"); due == "" {
 		t.Fatal("bp.due_at lost after the infra transition booked a cost")
 	}
-	driveBlueprint(t, a, clk, 160, "done")
+	DriveBlueprint(t, a, clk, 160, "done")
 }
 
 // TestBlueprintWaitingWithoutDueResumes: a requirement already stuck in
@@ -295,10 +242,10 @@ func TestBlueprintWaitingWithoutDueResumes(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
-	_, a, clk, _ := worldWith(t, q, 60)
-	insertBlueprintReq(t, a)
-	sqlExec(t, a, `UPDATE requirements SET bp = json_object('state', 'waiting', 'reason', 'infra', 'branch', 'foreman/R-m1', 'resume_stage', 'queued', 'counters', json_object('infra', 1), 'cost_cap', 5, 'turn_ceiling', 100, 'cost_by_role', json_object('coder', 0.5))`)
-	driveBlueprint(t, a, clk, 160, "done")
+	_, a, clk, _ := WorldWith(t, q, 60)
+	InsertBlueprintReq(t, a)
+	SqlExec(t, a, `UPDATE requirements SET bp = json_object('state', 'waiting', 'reason', 'infra', 'branch', 'foreman/R-m1', 'resume_stage', 'queued', 'counters', json_object('infra', 1), 'cost_cap', 5, 'turn_ceiling', 100, 'cost_by_role', json_object('coder', 0.5))`)
+	DriveBlueprint(t, a, clk, 160, "done")
 	var coders int
 	Query(t, a, `SELECT count(*) FROM runs WHERE req_id = 'R-m1' AND role = 'coder'`, &coders)
 	if coders != 1 {

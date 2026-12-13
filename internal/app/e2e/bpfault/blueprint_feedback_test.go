@@ -1,4 +1,4 @@
-package e2e
+package bpfault
 
 import (
 	"strings"
@@ -25,10 +25,10 @@ func TestBlueprintBadResultTextReachesCoder(t *testing.T) {
 	fix := CoderCommits("fix vet", map[string]string{"notes.txt": "vet fixed\n"})
 	fix.NeedResume = true
 	q.Push(api.RoleCoder, fix)
-	f, a, clk, _ := worldWith(t, q, 0)
-	insertBlueprintReq(t, a)
+	f, a, clk, _ := WorldWith(t, q, 0)
+	InsertBlueprintReq(t, a)
 	contexts := map[string]string{}
-	driveBlueprint(t, a, clk, 200, "done", collectContexts(f, contexts))
+	DriveBlueprint(t, a, clk, 200, "done", CollectContexts(f, contexts))
 	if q.Launches(api.RoleCoder) != 2 {
 		t.Fatalf("%d coder launches, want 2", q.Launches(api.RoleCoder))
 	}
@@ -48,7 +48,7 @@ func TestBlueprintBadResultTextReachesCoder(t *testing.T) {
 // carries the check's own words, not a generic text.
 func TestBlueprintCoderOverCapAskCarriesReason(t *testing.T) {
 	t.Parallel()
-	a, _, step := retryWorld(t)
+	a, _, step := RetryWorld(t)
 	step("handed_off", 200)
 	var what string
 	Query(t, a, `SELECT what FROM asks WHERE req_id = 'R-m1' AND status = 'open'`, &what)

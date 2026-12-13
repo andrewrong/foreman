@@ -27,16 +27,16 @@ func TestBlueprintRedGreenGateReachesCoder(t *testing.T) {
 	}
 	q.Push(api.RoleCoder, scripted.Script{Actions: mixed})
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
-	f, a, clk, gh := flowWorldGh(t, q)
-	submitUnflowed(t, a)
+	f, a, clk, gh := FlowWorldGh(t, q)
+	SubmitUnflowed(t, a)
 	contexts := map[string]string{}
-	driveBlueprint(t, a, clk, 300, "done", collectContexts(f, contexts))
+	DriveBlueprint(t, a, clk, 300, "done", CollectContexts(f, contexts))
 
-	if n, _ := coderRuns(t, a); n != 1 {
+	if n, _ := CoderRuns(t, a); n != 1 {
 		t.Errorf("coder runs = %d; an unproven red-green history must not send the coder back", n)
 	}
-	review := nthRun(t, a, api.RoleReviewer, 0)
-	wantAll(t, "reviewer's Red-green not proven", Sections(contexts[review])["Red-green not proven"],
+	review := NthRun(t, a, api.RoleReviewer, 0)
+	WantAll(t, "reviewer's Red-green not proven", Sections(contexts[review])["Red-green not proven"],
 		"red-green not proven: ", "Sum with its test", "test files only", "No-Red", "Sum and its test were written as one unit", "advisory")
 	var bodies string
 	gh.Mu.Lock()

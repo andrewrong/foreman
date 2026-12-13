@@ -4,7 +4,8 @@
 #
 # The heavy packages sit in shards of their own, grouped by measured wall time under -race
 # (run 46790706846, seconds): e2e/merge 117, e2e/retry 79, internal/app 77, e2e/loop 73,
-# e2e 64, e2e/live 19. Everything not named here lands in "rest", so a new package is
+# e2e 64, e2e/live 19. D-416 then split the blueprint tests of e2e into e2e (still the
+# remainder), e2e/bpsession and e2e/bpfault, roughly a third of its time each. Everything not named here lands in "rest", so a new package is
 # always tested; move a package out of "rest" only when its time asks for it.
 set -euo pipefail
 
@@ -16,8 +17,8 @@ patterns() {
   case $1 in
     merge) echo "internal/app/e2e/merge" ;;
     retry) echo "internal/app/e2e/retry internal/app/e2e/live" ;;
-    loop) echo "internal/app/e2e/loop" ;;
-    app) echo "internal/app internal/app/e2e" ;;
+    loop) echo "internal/app/e2e/loop internal/app/e2e/bpfault" ;;
+    app) echo "internal/app internal/app/e2e internal/app/e2e/bpsession" ;;
     stage-sandbox) echo "internal/stage/... internal/sandbox/..." ;;
     *) return 1 ;;
   esac
