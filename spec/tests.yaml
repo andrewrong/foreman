@@ -732,7 +732,10 @@ tests:
 - {"name":"test:privguard-own-secret-exact-match","covers":["D-287"]}
 - {"name":"test:privguard-refusal-explains-rules","covers":["D-160"]}
 - {"name":"test:probe-finds-mise-under-owner-home","covers":["D-380"]}
+- {"name":"test:probe-legacy-start-ignores-caller-tz","covers":["D-418"]}
+- {"name":"test:probe-new-start-is-zone-free","covers":["D-418"]}
 - {"name":"test:probe-programs-in-check-env","covers":["D-309","D-379"]}
+- {"name":"test:probe-start-mismatch-is-dead","covers":["D-418"]}
 - {"name":"test:prod-audit-cli","covers":["D-340"]}
 - {"name":"test:prod-audit-row-per-call","covers":["D-340"]}
 - {"name":"test:prod-caller-identity","covers":["D-337","D-340"]}

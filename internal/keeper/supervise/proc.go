@@ -73,11 +73,28 @@ func (s Spec) OwnerStopped() bool {
 // system one cannot be used.
 const PsEnv = "KEEPER_PS"
 
+// lstartLayout is how ps prints a start time (LC_ALL=C), in the zone of its TZ.
+const lstartLayout = "Mon Jan _2 15:04:05 2006"
+
 // ProcInfo reports the start time and zombie state of pid; ok is false when
 // ps told nothing: no such process, or ps could not be run (PidFile.Probe tells
-// the two apart). It asks ps, which prints the start time as text
-// on both macOS and Linux.
+// the two apart). The start is RFC3339 in UTC, so it does not depend on the TZ
+// or locale of the caller (D-418).
 func ProcInfo(pid int) (start string, zombie, ok bool) {
+	raw, zombie, ok := psStart(pid, "TZ=UTC")
+	if !ok {
+		return "", false, false
+	}
+	t, err := time.ParseInLocation(lstartLayout, raw, time.UTC)
+	if err != nil {
+		return raw, zombie, true
+	}
+	return t.Format(time.RFC3339), zombie, true
+}
+
+// psStart is ps's own start-time text for pid. tz is the TZ entry ps runs
+// with; empty means no TZ at all, so ps uses the system zone.
+func psStart(pid int, tz string) (start string, zombie, ok bool) {
 	ps := os.Getenv(PsEnv)
 	if ps == "" {
 		ps = "/bin/ps"
@@ -86,13 +103,42 @@ func ProcInfo(pid int) (start string, zombie, ok bool) {
 		}
 	}
 	cmd := exec.Command(ps, "-o", "lstart=,stat=", "-p", strconv.Itoa(pid))
-	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	for _, e := range os.Environ() {
+		if !strings.HasPrefix(e, "TZ=") && !strings.HasPrefix(e, "LC_ALL=") {
+			cmd.Env = append(cmd.Env, e)
+		}
+	}
+	cmd.Env = append(cmd.Env, "LC_ALL=C")
+	if tz != "" {
+		cmd.Env = append(cmd.Env, tz)
+	}
 	out, err := cmd.Output()
 	f := strings.Fields(string(out))
 	if err != nil || len(f) < 2 {
 		return "", false, false
 	}
 	return strings.Join(f[:len(f)-1], " "), strings.HasPrefix(f[len(f)-1], "Z"), true
+}
+
+// sameStart reports whether recorded names the start time ps reported as
+// start (RFC3339 UTC). A record from before D-418 is ps text in the zone the
+// keeper ran in, which is the system zone or the TZ it was started with; both
+// are tried, whatever TZ the caller has.
+func sameStart(pid int, start, recorded string) bool {
+	if start == recorded {
+		return true
+	}
+	if recorded == "" {
+		return false
+	}
+	if _, err := time.Parse(time.RFC3339, recorded); err == nil {
+		return false
+	}
+	if t, err := time.ParseInLocation(lstartLayout, recorded, time.UTC); err == nil && t.Format(time.RFC3339) == start {
+		return true // the keeper ran with TZ=UTC
+	}
+	local, _, ok := psStart(pid, "")
+	return ok && local == recorded
 }
 
 // Liveness is what can be told about a recorded process.
@@ -110,7 +156,7 @@ const (
 func (p PidFile) Probe() Liveness {
 	start, zombie, ok := ProcInfo(p.Pid)
 	switch {
-	case ok && !zombie && start == p.StartTime:
+	case ok && !zombie && sameStart(p.Pid, start, p.StartTime):
 		return Live
 	case ok && !zombie && p.StartTime == "":
 		return Unknown
