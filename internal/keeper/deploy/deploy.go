@@ -50,6 +50,10 @@ type Deployer struct {
 	// Wait pauses between polls; default waits on Clock.
 	Wait         func(ctx context.Context, d time.Duration) error
 	BuildTimeout time.Duration
+	// Mise is the mise binary (default: found on PATH); Environ is the env
+	// builds inherit from (default os.Environ). Both are for tests (D-417).
+	Mise    string
+	Environ func() []string
 	// Probes replaces the HTTP health probe of a service by name (tests);
 	// Check adds a check of the new release before the switch (foreman
 	// itself: `foreman version`).

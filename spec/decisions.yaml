@@ -2522,3 +2522,9 @@ decisions:
     enforced_by: "test:probe-legacy-start-ignores-caller-tz；test:probe-new-start-is-zone-free；test:probe-start-mismatch-is-dead；test:session-alive-legacy-start-ignores-caller-tz；test:session-alive-new-start-is-zone-free；test:session-alive-start-mismatch-is-dead"
     status: active
     # end D-418
+  - id: D-417
+    date: 2026-12-13
+    statement: "（任务 417；owner 2026-12-13，线上事故：pairfob 的 mise.toml 写 go = 1.26.10，而 services.toml 的 build 用 PATH= 钉着 go 1.27.1，编译报 compile: version go1.26.10 does not match go tool version go1.27.1；工具版本有三个互相打架的来源；补充 D-415、D-416 与 keeper.yaml 的 build 规则，只在文本里引用）keeper 构建的工具版本只有一个来源：项目仓库的 mise.toml。① 构建环境：internal/keeper/deploy/toolchain.Env 把继承环境里的 GOROOT、GOBIN、GOTOOLCHAIN、MISE_*、__MISE_* 全部去掉并设 GOTOOLCHAIN=local，构建命令一律是 mise exec -- <build argv>，版本只由 mise 读仓库 mise.toml 决定。② host 服务的构建工作区根目录没有 mise.toml：部署前拒绝，不构建；是永久性失败（D-415 分类，不自动重试），中文说明“请在仓库里添加 mise.toml，声明构建需要的工具（例如 go、bun）”。③ services.toml 的 build argv 里出现任何 PATH= 或 GOROOT= 赋值是配置错误：Service.CheckBuild 给出点名该服务的精确信息，在部署时拒绝该服务（永久性失败，修好配置后手动 foreman deploy），不让 services.toml 解析失败，所以不会让 keeper 崩溃，其他服务照常。④ 预检（toolchain.Preflight，构建前）：存在 go.mod 且 mise.toml 声明了 go 时，mise 的 go 低于 go.mod 的 go 指令则拒绝，信息点名两个文件与两个版本；go.mod 的 toolchain 行与 mise 的 go 不一致只是提示，经部署通知告知（“服务 X 构建提示”），不失败。mise 的 go 为 latest 等非数字写法时不比较。⑤ foreman status：部署进行中（含失败后的重试已切换新版本、记录尚未写入）显示“部署中”，排在 D-415 的旧失败文字之前；D-415 ⑥ 的“部署进行中”措辞改为“部署中”。⑥ pairfob 线上配置需改：build 改成 [\"/bin/bash\",\"scripts/build-release.sh\"]，版本由仓库 mise.toml 提供。测试缝：Deployer.Mise 与 Deployer.Environ 注入假 mise 与继承环境（测试用 t.Parallel，不能 t.Setenv）；migrate 与 foreman 自身部署命令的环境未改。未覆盖：真实 mise、真实 pairfob 构建未运行；mise 的 go 写前缀（如 1.26）按前缀比较；go.mod 无法解析时交给 go build 报错。"
+    enforced_by: "test:keeper-toolchain-env；test:keeper-toolchain-preflight；test:keeper-build-pins-refused；test:keeper-build-env-hermetic；test:keeper-build-refusals；test:keeper-status-deploying-over-failure"
+    status: active
+    # end D-417

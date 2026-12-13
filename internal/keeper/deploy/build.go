@@ -18,6 +18,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/keeper/deploy/retry"
+	"github.com/andrewrong/foreman/internal/keeper/deploy/toolchain"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 )
 
@@ -92,16 +93,32 @@ func (d *Deployer) checkout(ctx context.Context, svc *services.Service, sha stri
 	return sha, nil
 }
 
-// build runs the declared build argv in the workspace. The repository's
-// mise.toml decides the tool versions: with one present the argv runs under
-// `mise exec --`, so no absolute tool path is ever written down.
+// build runs the declared build argv in the workspace under `mise exec --`: the
+// repository's mise.toml is the one source of tool versions, and the build env
+// carries no toolchain variable of the keeper's own (D-417). A build that
+// breaks that rule is refused before it runs.
 func (d *Deployer) build(ctx context.Context, svc *services.Service) error {
 	dir := d.workspaceDir(svc.Repo)
-	argv := svc.Build
-	if _, err := os.Stat(filepath.Join(dir, "mise.toml")); err == nil {
-		if mise, err := exec.LookPath("mise"); err == nil {
-			argv = append([]string{mise, "exec", "--"}, argv...)
+	if err := svc.CheckBuild(); err != nil {
+		return err
+	}
+	warn, err := toolchain.Preflight(dir)
+	if err != nil {
+		return fmt.Errorf("服务 %s 构建被拒绝：%w", svc.Name, err)
+	}
+	mise := d.Mise
+	if mise == "" {
+		if mise, err = exec.LookPath("mise"); err != nil {
+			return fmt.Errorf("服务 %s 构建被拒绝：keeper 的 PATH 里找不到 mise", svc.Name)
 		}
+	}
+	if warn != "" {
+		d.notify("服务 %s 构建提示：%s", svc.Name, warn)
+	}
+	argv := append([]string{mise, "exec", "--"}, svc.Build...)
+	environ := os.Environ
+	if d.Environ != nil {
+		environ = d.Environ
 	}
 	timeout := d.BuildTimeout
 	if timeout <= 0 {
@@ -111,6 +128,7 @@ func (d *Deployer) build(ctx context.Context, svc *services.Service) error {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = dir
+	cmd.Env = toolchain.Env(environ())
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Run(); err != nil {

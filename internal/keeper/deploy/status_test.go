@@ -82,7 +82,7 @@ func TestStatusClearsWaitWhenDeployed(t *testing.T) {
 	if l := line(mid, "a"); strings.Contains(l, "部署等待中") || !strings.Contains(l, "最近部署") {
 		t.Fatalf("a deployed service is still shown as waiting: %q", l)
 	}
-	if l := line(mid, "b"); !strings.Contains(l, "未部署") && !strings.Contains(l, "部署进行中") {
+	if l := line(mid, "b"); !strings.Contains(l, "未部署") && !strings.Contains(l, "部署中") {
 		t.Fatalf("a switched but unrecorded deploy is not shown as running: %q", l)
 	}
 	if st := StatusText(r.home, m); strings.Contains(st, "等待中") || strings.Contains(st, "进行中") {

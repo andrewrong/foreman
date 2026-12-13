@@ -143,3 +143,17 @@ func (s *Service) finishDeploy() error {
 	}
 	return errors.Join(errs...)
 }
+
+// CheckBuild refuses a build argv that pins tool paths: an argument that
+// assigns PATH= or GOROOT= (D-417). Tool versions come only from the
+// repository's mise.toml. It is not part of Finish: one pinned service must not
+// fail the whole file; the deploy of that service is refused instead.
+func (s *Service) CheckBuild() error {
+	for _, a := range s.Build {
+		if strings.HasPrefix(a, "PATH=") || strings.HasPrefix(a, "GOROOT=") {
+			k, _, _ := strings.Cut(a, "=")
+			return fmt.Errorf("服务 %s 的 build 写死了工具路径（%s=…）：工具版本只来自仓库的 mise.toml，请去掉 %s= 这一项，build 只写构建命令本身（例如 [\"/bin/bash\", \"scripts/build-release.sh\"]），并在仓库的 mise.toml 里声明 go、bun 等版本", s.Name, k, k)
+		}
+	}
+	return nil
+}

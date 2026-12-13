@@ -59,6 +59,9 @@ func commitForeman(r *rig, mode string) string {
 	if err := os.WriteFile(filepath.Join(r.remote, "foreman"), []byte(foremanScript(mode)+"# "+strconv.Itoa(r.n)+"\n"), 0o755); err != nil {
 		r.t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(r.remote, "mise.toml"), []byte("[tools]\n"), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
 	runGit(r.t, r.remote, "add", "-A")
 	runGit(r.t, r.remote, "commit", "-q", "-m", "foreman "+mode)
 	return runGit(r.t, r.remote, "rev-parse", "HEAD")
