@@ -141,52 +141,15 @@ func matchAny(file string, patterns []string) bool {
 
 // MarkLive marks the pending requirements of project whose merge commit is in
 // history (the commits the deployed commit contains) as live at commit, and
-// returns them. The requirements that need no deploy are completed first, so
-// they are not reported as made live by this deploy.
+// returns them: Reconcile for a single deployed commit.
 func (t *Tracker) MarkLive(ctx context.Context, project, commit string, history []string) ([]Req, error) {
-	if err := t.Classify(ctx); err != nil {
-		return nil, err
-	}
 	in := make(map[string]bool, len(history))
 	for _, h := range history {
 		in[h] = true
 	}
-	var hit []Req
-	err := t.DB.Write(ctx, func(tx *sql.Tx) error {
-		rs, err := tx.QueryContext(ctx, `SELECT l.req_id, l.merged_at, l.merge_sha, COALESCE(json_extract(r.spec, '$.title'), '')
-			FROM req_live l JOIN requirements r ON r.id = l.req_id WHERE l.state = 'pending' AND l.project = ? ORDER BY l.merged_at, l.req_id`, project)
-		if err != nil {
-			return err
-		}
-		for rs.Next() {
-			q := Req{Project: project}
-			var at, s string
-			if err := rs.Scan(&q.ID, &at, &s, &q.Title); err != nil {
-				_ = rs.Close()
-				return err
-			}
-			q.MergedAt, _ = time.Parse(timeLayout, at)
-			if s != "" && in[s] {
-				hit = append(hit, q)
-			}
-		}
-		if err := rs.Close(); err != nil {
-			return err
-		}
-		for _, q := range hit {
-			if _, err := tx.ExecContext(ctx, `UPDATE req_live SET state = 'live', how = 'deploy', live_at = ?, live_commit = ? WHERE req_id = ?`, t.now(), commit, q.ID); err != nil {
-				return err
-			}
-			if err := queueLive(ctx, tx, q.ID, commit, t.now()); err != nil {
-				return err
-			}
-		}
-		return nil
+	return t.Reconcile(ctx, project, func(_ context.Context, p Pending) (string, bool, error) {
+		return commit, p.MergeSHA != "" && in[p.MergeSHA], nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	return hit, nil
 }
 
 // list reads req_live rows with a WHERE clause over alias l.

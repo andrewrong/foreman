@@ -52,7 +52,7 @@ func (d *Deployer) oneDocker(ctx context.Context, s *services.Service, res Resul
 	d.markGood(s, res.From, sha)
 	d.prune(s)
 	res.Result = ResultOK
-	d.notify("服务 %s 已上线 %s", s.Name, short(sha))
+	d.notify("%s", d.liveText(ctx, s, sha)) // D-416: a docker deploy reports live like a host one
 	return res
 }
 

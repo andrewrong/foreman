@@ -171,7 +171,20 @@ func TestCancelClosesOpenHoldAsk(t *testing.T) {
 // for the keeper's one notice (D-331).
 func TestKeeperLiveReachesRequirements(t *testing.T) {
 	r, sock := answerRig(t)
-	r.app.live = &liveRun{Tracker: &livetrack.Tracker{DB: r.stores.Work, Clock: r.clk}, Repos: map[string]string{"acme/demo": "demo"}}
+	home := t.TempDir() // the keeper's home: the service runs "d", which the report names
+	if err := os.MkdirAll(filepath.Join(home, "config"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "config", "services.toml"), []byte("[services.demo]\nway = \"docker\"\nrepo = \"acme/demo\"\ndeploy = \"auto\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(home, "services", "demo", "releases", "d"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("releases", "d"), filepath.Join(home, "services", "demo", "current")); err != nil {
+		t.Fatal(err)
+	}
+	r.app.live = &liveRun{Tracker: &livetrack.Tracker{DB: r.stores.Work, Clock: r.clk}, Repos: map[string]string{"acme/demo": "demo"}, home: home, repoOf: map[string]string{"demo": "acme/demo"}}
 	seed := model.Requirement{ID: "R-demo-1", Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint, SpecVersion: 1,
 		Branch: "foreman/x", Status: model.StatusSubmitted, Size: model.SizeS, Spec: model.Spec{Title: "add the export button"}}
 	if e := plstate.InsertRequirement(context.Background(), r.stores.Work, seed); e != nil { // C-01: the sanctioned writer

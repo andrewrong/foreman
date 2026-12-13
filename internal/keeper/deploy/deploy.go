@@ -132,13 +132,7 @@ func spec(s *services.Service) supervise.Spec {
 func Spec(s *services.Service) supervise.Spec { return spec(s) }
 
 // CurrentSHA is the version current points at; "" when there is none.
-func CurrentSHA(s *services.Service) string {
-	t, err := os.Readlink(filepath.Join(s.Dir, "current"))
-	if err != nil {
-		return ""
-	}
-	return filepath.Base(t)
-}
+func CurrentSHA(s *services.Service) string { return services.CurrentSHA(s) }
 
 // Deploy deploys sha (empty: the head of the service's branch) to each of
 // names, in the order given. manual is the owner's own command: it ignores the

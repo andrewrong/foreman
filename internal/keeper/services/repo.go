@@ -1,6 +1,10 @@
 package services
 
-import "sort"
+import (
+	"os"
+	"path/filepath"
+	"sort"
+)
 
 // ForRepo is the services that deploy repo, by name. A repo may run several
 // (each with its own deploy_paths): what is merged to it is live only when the
@@ -24,4 +28,14 @@ func AnyAffected(ss []*Service, files []string) bool {
 		}
 	}
 	return false
+}
+
+// CurrentSHA is the commit the service runs: the version its current link
+// points at; "" when there is none.
+func CurrentSHA(s *Service) string {
+	t, err := os.Readlink(filepath.Join(s.Dir, "current"))
+	if err != nil {
+		return ""
+	}
+	return filepath.Base(t)
 }

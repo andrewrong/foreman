@@ -493,6 +493,7 @@ tests:
 - {"name":"test:keeper-deploy-rollback","covers":["D-136"]}
 - {"name":"test:keeper-deploy-window","covers":["D-171"]}
 - {"name":"test:keeper-deploys-by-diff-since-live","covers":["D-171"]}
+- {"name":"test:keeper-docker-deploy-reports-live","covers":["D-416"]}
 - {"name":"test:keeper-exclusive-refuses-foreign-process","covers":["D-171"]}
 - {"name":"test:keeper-fetch-failure-fails-the-deploy","covers":["D-332"]}
 - {"name":"test:keeper-fetch-never-opens-secrets","covers":["D-332"]}
@@ -592,10 +593,14 @@ tests:
 - {"name":"test:live-alarm-send-failure-retried","covers":["D-331"]}
 - {"name":"test:live-already-merged-gets-merge-sha","covers":["D-331"]}
 - {"name":"test:live-config-defaults","covers":["D-331"]}
+- {"name":"test:live-mapping-by-repo","covers":["D-416"]}
 - {"name":"test:live-marks-contained-requirements","covers":["D-331"]}
 - {"name":"test:live-no-deploy-paths-complete-at-merge","covers":["D-331"]}
 - {"name":"test:live-no-deploy-paths-configurable","covers":["D-331"]}
 - {"name":"test:live-overdue-alarm-once-then-recovered","covers":["D-331"]}
+- {"name":"test:live-reconcile-backfills-stuck","covers":["D-416"]}
+- {"name":"test:live-reconcile-every-service","covers":["D-416"]}
+- {"name":"test:live-reconcile-marks-carried","covers":["D-416"]}
 - {"name":"test:live-stuck-escalates-after-24h","covers":["D-331"]}
 - {"name":"test:live-stuck-handoff-source","covers":["D-331"]}
 - {"name":"test:live-tracks-every-service-of-a-repo","covers":["D-415"]}
@@ -619,6 +624,7 @@ tests:
 - {"name":"test:merge-stage-github-answers","covers":["D-196"]}
 - {"name":"test:merged-head-covers-ours","covers":["D-196"]}
 - {"name":"test:merges-since-counts-merges-after-the-last-doc-commit","covers":["D-143"]}
+- {"name":"test:mirror-contains","covers":["D-416"]}
 - {"name":"test:mirror-fetches-are-serialised","covers":["D-190"]}
 - {"name":"test:mirror-refetch-does-not-move-imported-branch-back","covers":["D-190"]}
 - {"name":"test:mirror-refetch-keeps-imported-branch","covers":["D-190"]}
