@@ -120,6 +120,16 @@ func TestDraftCheckRunsAcceptanceViaMise(t *testing.T) {
 	if !strings.Contains(out, "A1") || !strings.Contains(out, "passes") {
 		t.Errorf("output does not report the item: %q", out)
 	}
+	// The owner's global mise tools must not be resolved: only mise.toml counts.
+	var global string
+	for _, kv := range c.env {
+		if v, ok := strings.CutPrefix(kv, "MISE_GLOBAL_CONFIG_FILE="); ok {
+			global = v
+		}
+	}
+	if fi, err := os.Stat(global); global == "" || err != nil || fi.Size() != 0 {
+		t.Errorf("MISE_GLOBAL_CONFIG_FILE = %q, want an empty existing file (%v)", global, err)
+	}
 }
 
 // test:draft-check-acceptance-base-failure-shown (D-420): the command can fail
@@ -178,12 +188,50 @@ func TestDraftCheckAcceptanceEnvUnbuildableReportsReason(t *testing.T) {
 	}
 
 	f.coErr = nil
+	f.results["go test ./..."] = accResult{err: errors.New("fork/exec /bin/sh: no such file")}
+	code, out, _ = f.check(t, accDraft(t, "go test ./..."))
+	if code != 1 || !strings.Contains(out, "could not run") || !strings.Contains(out, "could not be started") {
+		t.Errorf("command not startable: code %d, stdout %q", code, out)
+	}
+}
+
+// test:draft-check-acceptance-no-mise-toml-plain-path (D-420): a project whose
+// base branch has no mise.toml is not rejected: the commands run with the same
+// stripped environment on the plain PATH, without mise, and one line says so.
+func TestDraftCheckAcceptanceNoMiseTomlPlainPath(t *testing.T) {
+	f := newAccFake(t)
+	wiringHome(t, plainProjectTOML)
 	if err := os.Remove(filepath.Join(f.dir, "mise.toml")); err != nil {
 		t.Fatal(err)
 	}
-	code, out, _ = f.check(t, accDraft(t, "go test ./..."))
-	if code != 1 || !strings.Contains(out, "could not run") || !strings.Contains(out, "mise.toml") {
-		t.Errorf("no mise.toml: code %d, stdout %q", code, out)
+	f.miseErr = errors.New("executable file not found in $PATH") // mise is not needed here
+	const cmd = "go build ./..."
+	f.results[cmd] = accResult{out: "boom\n", exit: 1}
+	code, out, _ := f.check(t, accDraft(t, cmd))
+	if code != 0 || !strings.Contains(out, ": ok") {
+		t.Fatalf("code %d, stdout %q", code, out)
+	}
+	if !strings.Contains(out, "no mise.toml") || !strings.Contains(out, "plain PATH") {
+		t.Errorf("no notice: %q", out)
+	}
+	c, ok := f.callFor(cmd)
+	if !ok {
+		t.Fatalf("command not run: %q", out)
+	}
+	if got := strings.Join(c.argv, " "); got != "/bin/sh -c "+cmd {
+		t.Errorf("argv %q, want the shell alone", got)
+	}
+	env := strings.Join(c.env, "\n")
+	for _, bad := range []string{"GOROOT=", "GOTOOLCHAIN=go1.99", "MISE_DATA_DIR=", "__MISE_DIFF="} {
+		if strings.Contains(env, bad) {
+			t.Errorf("env still has %s: %q", bad, env)
+		}
+	}
+	if !strings.Contains(env, "GOTOOLCHAIN=local") {
+		t.Errorf("env lacks GOTOOLCHAIN=local: %q", env)
+	}
+	if !strings.Contains(out, "fails on the base branch") || !strings.Contains(out, "| boom") {
+		t.Errorf("base failure not shown: %q", out)
 	}
 }
 

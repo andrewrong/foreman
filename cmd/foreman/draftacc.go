@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -116,21 +117,32 @@ func (a draftAcc) checkAcceptance(ctx context.Context, w io.Writer, file string,
 		fmt.Fprintf(w, "%s: acceptance: could not run: %s\n  hint: 检查环境无法建立，验收命令没有运行；修好上述问题后重新运行 foreman draft check\n", file, why)
 		return false
 	}
-	mise, err := a.LookMise()
-	if err != nil {
-		return unrunnable("mise is not available (" + err.Error() + ")")
-	}
 	dir, cleanup, err := a.Checkout(ctx, p.RepoPath, baseBranch(p))
 	if err != nil {
 		return unrunnable("no clean checkout of the base branch (" + firstLine(err.Error()) + ")")
 	}
 	defer cleanup()
-	if !hasMiseConfig(dir) {
-		return unrunnable("the base branch has no mise.toml, so the tools the commands need cannot be resolved (add mise.toml declaring them, for example go)")
+	env := toolchain.Env(a.Environ())
+	prefix := []string{}
+	if hasMiseConfig(dir) {
+		mise, err := a.LookMise()
+		if err != nil {
+			return unrunnable("mise is not available (" + err.Error() + ")")
+		}
+		// Tools come from the repo's mise.toml only: an empty file stands in for
+		// the owner's global mise settings, whose tools (not installed where the
+		// check runs, or not writable there) would otherwise be installed first.
+		noGlobal := filepath.Join(dir, ".foreman-no-global.toml")
+		if err := os.WriteFile(noGlobal, nil, 0o600); err != nil {
+			return unrunnable("cannot prepare the tool environment (" + firstLine(err.Error()) + ")")
+		}
+		env = append(env, "MISE_TRUSTED_CONFIG_PATHS="+dir, "MISE_YES=1", "MISE_GLOBAL_CONFIG_FILE="+noGlobal)
+		prefix = []string{mise, "exec", "--"}
+	} else {
+		fmt.Fprintf(w, "%s: acceptance: the base branch has no mise.toml; running the commands on the plain PATH (declare the tools in mise.toml to pin them)\n", file)
 	}
-	env := append(toolchain.Env(a.Environ()), "MISE_TRUSTED_CONFIG_PATHS="+dir, "MISE_YES=1")
 	for _, it := range items {
-		out, exit, err := a.Exec(ctx, dir, env, []string{mise, "exec", "--", "/bin/sh", "-c", it.VerifyDetail})
+		out, exit, err := a.Exec(ctx, dir, env, append(slices.Clone(prefix), "/bin/sh", "-c", it.VerifyDetail))
 		switch {
 		case err != nil:
 			return unrunnable("item " + it.ID + " could not be started (" + firstLine(err.Error()) + ")")

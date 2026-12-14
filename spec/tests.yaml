@@ -332,6 +332,7 @@ tests:
 - {"name":"test:draft-check-acceptance-base-failure-shown","covers":["D-420"]}
 - {"name":"test:draft-check-acceptance-clean-checkout","covers":["D-420"]}
 - {"name":"test:draft-check-acceptance-env-unbuildable-reports-reason","covers":["D-420"]}
+- {"name":"test:draft-check-acceptance-no-mise-toml-plain-path","covers":["D-420"]}
 - {"name":"test:draft-check-no-warning-for-new-behavior","covers":["D-276"]}
 - {"name":"test:draft-check-runs-acceptance-via-mise","covers":["D-420"]}
 - {"name":"test:draft-check-skips-acceptance-program-probe","covers":["D-309"]}
