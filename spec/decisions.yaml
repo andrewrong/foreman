@@ -2548,3 +2548,10 @@ decisions:
     status: active
     amends: [D-387]
     # end D-421
+  - id: D-422
+    date: 2026-12-14
+    amends: D-014
+    statement: "（任务 422；事因：pairfob 的 R-pairfob-8 提交空占位文件 internal/tailnet/ui/generated/.keep，使干净检出也能满足 go:embed；L0 的 privguard 把它按 file-type-not-allowed [P3] 拒绝，因为 .keep 不在放行的文件名里；沿用 .python-version 的先例）privguard P3 的按完整文件名放行集合新增 .keep 与 .gitkeep（任意目录层级，仅完整名匹配）。大小（≤ 1 MiB）与二进制魔数检查照常作用于它们：非空的文本 .keep 通过，含二进制内容的 .keep 仍被拒；其他未知点文件（如 .keeper、.secretrc）和近似名（a.gitkeep）仍按 file-type-not-allowed 拒绝。"
+    enforced_by: "test:privguard-keep-placeholder-allowed"
+    status: active
+    # end D-422
