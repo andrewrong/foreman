@@ -40,8 +40,9 @@ echo '{"response":"the reply"}'
 	if !strings.Contains(r, "--model agy-x") || !strings.Contains(r, "-p ") || !strings.Contains(r, "secret prompt text") {
 		t.Errorf("argv %q lacks --model or -p <prompt>", r)
 	}
-	if !strings.Contains(r, "LAST:") || !strings.Contains(strings.Split(r, "\nPWD:")[0], "secret prompt text") {
-		t.Errorf("the prompt is not the last argument: %q", r)
+	last := strings.Split(strings.Split(r, "\nLAST:")[1], "\nPWD:")[0]
+	if !strings.HasPrefix(last, DirectAnswer) || !strings.HasSuffix(last, "secret prompt text") {
+		t.Errorf("the last argument %q is not the direct-answer instruction followed by the prompt", last)
 	}
 	// Print mode must not run tools or edit files: plan is the read-only mode.
 	if !strings.Contains(r, "--mode plan") {
@@ -90,9 +91,10 @@ func TestAgyOneshotFailureIsError(t *testing.T) {
 	if _, err := (Consult{Command: filepath.Join(t.TempDir(), "absent")}).Oneshot(context.Background(), Spec{Prompt: "x"}); err == nil {
 		t.Error("a missing CLI must be an error")
 	}
-	empty := fake(t, "echo '{\"response\":\"  \"}'\n")
-	if _, err := (Consult{Command: empty}).Oneshot(context.Background(), Spec{Prompt: "x"}); err == nil {
-		t.Error("an empty reply must be an error")
+	for name, body := range map[string]string{"empty-stdout": "exit 0\n", "blank-response": "echo '{\"response\":\"  \"}'\n"} {
+		if _, err := (Consult{Command: fake(t, body)}).Oneshot(context.Background(), Spec{Prompt: "x"}); err == nil {
+			t.Errorf("%s: an empty reply must be an error", name)
+		}
 	}
 }
 
