@@ -47,6 +47,12 @@ func TestWindowProfileRealSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	tmp := resolve(t.TempDir())
+	// Mailboxes are foreman's data under FOREMAN_HOME: a window leaves notes
+	// through the daemon, never by writing them (D-421).
+	ownBox := filepath.Join(r.home, "windows", "p0-req", "mailbox")
+	otherBox := filepath.Join(r.home, "windows", "p1-req", "mailbox")
+	r.write(filepath.Join(ownBox, "000001.note"), "from: owner\n\nold\n")
+	r.write(filepath.Join(otherBox, "000001.note"), "from: owner\n\nold\n")
 
 	for name, script := range map[string]string{
 		"state.md edit":             "echo new > state.md.tmp.12 && mv state.md.tmp.12 " + state,
@@ -72,6 +78,11 @@ func TestWindowProfileRealSandbox(t *testing.T) {
 		"new project file":          "echo bad > new",
 		"git commit":                "git add -A && git commit -qm p0",
 		"window.toml":               "echo bad >> " + r.win("p0-req", "window.toml"),
+		"own mailbox note":          "echo bad > " + filepath.Join(ownBox, "000002.note"),
+		"own mailbox overwrite":     "echo bad >> " + filepath.Join(ownBox, "000001.note"),
+		"other mailbox note":        "echo bad > " + filepath.Join(otherBox, "000002.note"),
+		"other mailbox overwrite":   "echo bad >> " + filepath.Join(otherBox, "000001.note"),
+		"stray file in home":        "echo bad > " + filepath.Join(r.home, "stray"),
 		"credential read":           "cat " + filepath.Join(creds, "token"),
 		"link into inbox and write": "ln tracked " + filepath.Join(inbox, "hard") + " && echo bad >> " + filepath.Join(inbox, "hard"),
 		"link into temp and write":  "ln tracked " + filepath.Join(tmp, "hard") + " && echo bad >> " + filepath.Join(tmp, "hard"),

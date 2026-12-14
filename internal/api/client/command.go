@@ -23,6 +23,13 @@ func NoteAdd(ctx context.Context, socket, from, text string) (string, error) {
 	return post(ctx, socket, server.NoteAddPath, server.NoteAddCommand{From: from, Text: text})
 }
 
+// WindowNote asks the daemon to leave text, signed from, in the mailbox of every
+// requirement window of project; the reply lists their ids, "" when there are
+// none (D-421). The daemon writes because a sandboxed window may not.
+func WindowNote(ctx context.Context, socket, project, from, text string) (string, error) {
+	return post(ctx, socket, server.WindowNotePath, server.WindowNoteCommand{Project: project, From: from, Text: text})
+}
+
 // NoteList returns the open notes, "" when there are none (D-378).
 func NoteList(ctx context.Context, socket string) (string, error) {
 	return post(ctx, socket, server.NoteListPath, server.Command{})

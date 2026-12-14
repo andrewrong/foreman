@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"strings"
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/ops/window"
@@ -70,4 +71,16 @@ func (a *App) tickWindowNotes(ctx context.Context, cfg Config) {
 func (a *App) leaveMainNote(ctx context.Context, clk clock.Clock, project, text string) bool {
 	text = "项目 " + project + " 没有需求窗口，owner 已被告知去那边看；请代为处理或转交：\n" + text
 	return a.addMainNote(ctx, clk, text) == nil
+}
+
+// WindowNote is the daemon side of a window's note to the project's requirement
+// windows (D-421). A sandboxed window cannot write under FOREMAN_HOME, so
+// foreman answer hands the note here instead of writing the mailbox itself.
+// The reply lists the ids of the windows that got it, "" when there are none.
+func WindowNote(home string) func(ctx context.Context, project, from, text string) (string, error) {
+	return func(_ context.Context, project, from, text string) (string, error) {
+		env := window.Env{Home: home, Environ: []string{"FOREMAN_CALLER=" + from}}
+		ids, err := window.LeaveForProject(env, project, text)
+		return strings.Join(ids, "、"), err
+	}
 }

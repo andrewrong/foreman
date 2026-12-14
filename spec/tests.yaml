@@ -51,9 +51,10 @@ tests:
 - {"name":"test:adopted-warm-cache-without-record-is-extended-in-place","covers":["D-178"]}
 - {"name":"test:all-projects-wire-failure-stops-daemon","covers":["D-306"]}
 - {"name":"test:answer-by-window-is-attributed","covers":["D-387"]}
-- {"name":"test:answer-by-window-needs-reason","covers":["D-387"]}
+- {"name":"test:answer-by-window-needs-reason","covers":["D-387","D-421"]}
 - {"name":"test:answer-command-raise-reaches-state","covers":["D-281"]}
 - {"name":"test:answer-command-refuses-bad-input","covers":["D-281"]}
+- {"name":"test:answer-note-goes-through-daemon","covers":["D-421"]}
 - {"name":"test:api-error-session-rerun-once","covers":["D-141"]}
 - {"name":"test:app-own-secrets-reach-privacy-checks","covers":["D-287"]}
 - {"name":"test:ask-counts-single-source","covers":["D-012","D-071","entities:entities"]}
@@ -1176,12 +1177,13 @@ tests:
 - {"name":"test:window-note-delivered-at-next-start","covers":["D-387"]}
 - {"name":"test:window-note-for-project","covers":["D-387"]}
 - {"name":"test:window-note-input","covers":["D-387"]}
+- {"name":"test:window-note-route-writes-mailboxes","covers":["D-421"]}
 - {"name":"test:window-notes-from-daemon","covers":["D-378"]}
 - {"name":"test:window-open-creates-tab","covers":["D-373"]}
 - {"name":"test:window-open-switches-to-live","covers":["D-373"]}
 - {"name":"test:window-opens-from-cli","covers":["D-373","D-375"]}
 - {"name":"test:window-private-caches","covers":["D-374"]}
-- {"name":"test:window-profile-real-sandbox","covers":["D-373","D-374"]}
+- {"name":"test:window-profile-real-sandbox","covers":["D-373","D-374","D-421"]}
 - {"name":"test:window-refuses-duplicate","covers":["D-373"]}
 - {"name":"test:window-refuses-hold","covers":["D-373"]}
 - {"name":"test:window-report-failure-is-warning","covers":["D-419"]}
