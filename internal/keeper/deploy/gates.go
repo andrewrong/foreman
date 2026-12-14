@@ -68,10 +68,11 @@ func (d *Deployer) notAffected(ctx context.Context, s *services.Service, from, t
 // outsideWindow is the Result of an automatic deploy that has to wait for the
 // service's deploy_window; ok is false when it is inside the window.
 func (d *Deployer) outsideWindow(s *services.Service, res Result) (Result, bool) {
-	if s.InWindow(d.Clock.Now()) {
+	now := d.Clock.Now()
+	if s.InWindow(now) {
 		return res, false
 	}
-	return deferred(res, waitWindow, WindowRetryFor, "不在部署窗口（%s）", s.DeployWindow), true
+	return deferred(res, waitWindow, WindowRetryFor, "不在部署窗口（%s）", s.WindowText(now)), true
 }
 
 // busyDefer is the Result of an automatic deploy of a busy service: it does

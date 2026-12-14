@@ -2634,3 +2634,9 @@ decisions:
     enforced_by: "test:workflow-change-held-for-owner；test:workflow-change-approved-merges；test:workflow-change-rejected-no-merge；test:workflow-free-diff-merges-unasked；check:forbidden-paths"
     status: active
     # end D-436
+  - id: D-437
+    date: 2026-12-14
+    statement: "（任务 437；owner 2026-12-14 批准；事因：optdesk 服务的 deploy_window = 16:30-09:00、deploy_zone = America/New_York，北京时间 23:50 是纽约 10:50，窗口判定正确，但 foreman status 只写“不在部署窗口（16:30-09:00）”，看上去像本地时间，被误当成 keeper 的错）D-437 只改 D-171 部署窗口的展示（只引用 D-171，F8），不改判定，不改判定：keeper 因窗口推迟自动部署时，原因（也就是 foreman status 里“部署等待中：”之后的文字）写出窗口的时区与下次开窗的本地时间，格式如“不在部署窗口（16:30-09:00 America/New_York，本地 05:30 开）”；没写 deploy_zone 的窗口按本地时区，写作“22:00-06:00（本地时区），本地 22:00 开”。下次开窗 = 窗口起点在窗口自己时区里的下一次出现，换算到时钟所在的本地时区，只写时分。服务没有 deploy_window 时不受影响。未覆盖：本地时区与窗口时区的日期相差一天时不写“次日”；夏令时切换当天的开窗时刻未专门验证；未在线上 keeper 运行。"
+    enforced_by: "test:deploy-window-text-shows-zone-and-local-open；test:services-window-text-open-time"
+    status: active
+    # end D-437
