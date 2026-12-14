@@ -16,6 +16,8 @@ import (
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/keeper/deploy/toolchain"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
+	"github.com/andrewrong/foreman/internal/workspace/session"
 )
 
 // draftAcc is the tool environment `foreman draft check` runs acceptance
@@ -25,7 +27,7 @@ import (
 type draftAcc struct {
 	Environ  func() []string
 	LookMise func() (string, error)
-	Checkout func(ctx context.Context, repo, branch string) (dir string, cleanup func(), err error)
+	Checkout func(ctx context.Context, sources []string, branch string) (dir string, cleanup func(), err error)
 	Exec     func(ctx context.Context, dir string, env, argv []string) (out string, exit int, err error)
 }
 
@@ -54,23 +56,57 @@ func defaultDraftAcc() draftAcc {
 	}
 }
 
-// gitCheckout clones the committed state of branch of the repository at repo
-// into a fresh directory, so no ignored or untracked file of the live project
-// directory is in it.
-func gitCheckout(ctx context.Context, repo, branch string) (string, func(), error) {
-	dir, err := os.MkdirTemp("", "foreman-draft-check-")
-	if err != nil {
-		return "", nil, err
+// gitCheckout makes a fresh directory holding the committed base branch of the
+// first of sources that has it, so no ignored or untracked file of the live
+// project directory is in it. The sources are foremand's mirror (kept current
+// from the remote, what the pipeline runs on) and then the project's working
+// copy (D-424).
+func gitCheckout(ctx context.Context, sources []string, branch string) (string, func(), error) {
+	var errs []string
+	for _, src := range sources {
+		dir, err := os.MkdirTemp("", "foreman-draft-check-")
+		if err != nil {
+			return "", nil, err
+		}
+		cleanup := func() { _ = os.RemoveAll(dir) }
+		if err := cloneBase(ctx, src, dir, branch); err != nil {
+			cleanup()
+			errs = append(errs, fmt.Sprintf("git checkout of branch %s of %s: %v", branch, src, err))
+			continue
+		}
+		return dir, cleanup, nil
 	}
-	cleanup := func() { _ = os.RemoveAll(dir) }
+	return "", nil, errors.New(strings.Join(errs, "; "))
+}
+
+// cloneBase clones src into dir and checks out the base: the remote-tracking
+// refs/remotes/origin/<branch> of src when it has one (what its last fetch
+// brought; the owner's local branch is usually behind it, D-424), else its
+// branch.
+func cloneBase(ctx context.Context, src, dir, branch string) error {
+	if err := gitRun(ctx, "", "clone", "--quiet", "--local", "--no-hardlinks", "--no-checkout", "--", src, dir); err != nil {
+		return err
+	}
+	ref := "refs/remotes/origin/" + branch // in the clone: src's own branch
+	if gitRun(ctx, src, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+branch+"^{commit}") == nil {
+		ref = "refs/foreman/base"
+		if err := gitRun(ctx, dir, "fetch", "--quiet", "--no-tags", src, "refs/remotes/origin/"+branch+":"+ref); err != nil {
+			return err
+		}
+	}
+	return gitRun(ctx, dir, "checkout", "--quiet", "--detach", ref)
+}
+
+// gitRun runs git in dir (the current directory when empty); a failure carries
+// git's own output.
+func gitRun(ctx context.Context, dir string, args ...string) error {
 	var buf bytes.Buffer
-	c := exec.CommandContext(ctx, "git", "clone", "--quiet", "--local", "--no-hardlinks", "--branch", branch, "--", repo, dir)
-	c.Stdout, c.Stderr = &buf, &buf
+	c := exec.CommandContext(ctx, "git", args...)
+	c.Dir, c.Stdout, c.Stderr = dir, &buf, &buf
 	if err := c.Run(); err != nil {
-		cleanup()
-		return "", nil, fmt.Errorf("git clone of branch %s of %s: %v: %s", branch, repo, err, strings.TrimSpace(buf.String()))
+		return fmt.Errorf("%v: %s", err, strings.TrimSpace(buf.String()))
 	}
-	return dir, cleanup, nil
+	return nil
 }
 
 // baseBranch is the branch acceptance commands are judged on: where merges go.
@@ -103,7 +139,7 @@ const accHint = "提示：验收命令在基线分支上失败是正常的（需
 // project's base branch and writes what it found to w (D-420). A failure on the
 // base branch is shown, not an error: the change is not made yet. It returns
 // false only when the tool environment could not be built (nothing ran).
-func (a draftAcc) checkAcceptance(ctx context.Context, w io.Writer, file string, d model.Draft, p schema.Project) bool {
+func (a draftAcc) checkAcceptance(ctx context.Context, w io.Writer, file string, d model.Draft, p schema.Project, sources []string) bool {
 	var items []model.Acceptance
 	for _, o := range d.Spec.Outcome {
 		if o.Verify == model.VerifyCommand {
@@ -117,7 +153,7 @@ func (a draftAcc) checkAcceptance(ctx context.Context, w io.Writer, file string,
 		fmt.Fprintf(w, "%s: acceptance: could not run: %s\n  hint: 检查环境无法建立，验收命令没有运行；修好上述问题后重新运行 foreman draft check\n", file, why)
 		return false
 	}
-	dir, cleanup, err := a.Checkout(ctx, p.RepoPath, baseBranch(p))
+	dir, cleanup, err := a.Checkout(ctx, sources, baseBranch(p))
 	if err != nil {
 		return unrunnable("no clean checkout of the base branch (" + firstLine(err.Error()) + ")")
 	}
@@ -141,6 +177,9 @@ func (a draftAcc) checkAcceptance(ctx context.Context, w io.Writer, file string,
 	} else {
 		fmt.Fprintf(w, "%s: acceptance: the base branch has no mise.toml; running the commands on the plain PATH (declare the tools in mise.toml to pin them)\n", file)
 	}
+	if why := a.prepare(ctx, dir, env, prefix, p); why != "" {
+		return unrunnable(why)
+	}
 	for _, it := range items {
 		out, exit, err := a.Exec(ctx, dir, env, append(slices.Clone(prefix), "/bin/sh", "-c", it.VerifyDetail))
 		switch {
@@ -157,6 +196,33 @@ func (a draftAcc) checkAcceptance(ctx context.Context, w io.Writer, file string,
 		}
 	}
 	return true
+}
+
+// prepare runs the install steps the acceptance stage runs before an
+// acceptance command (D-322), planned by the same code, in the checkout: without
+// them a command that needs installed dependencies fails on a clean checkout for
+// a reason that is not the draft's (D-424). It returns why the environment could
+// not be prepared, or "".
+func (a draftAcc) prepare(ctx context.Context, dir string, env, prefix []string, p schema.Project) string {
+	profiles, err := schema.LoadEmbedded()
+	if err != nil {
+		return "cannot read the language profiles (" + firstLine(err.Error()) + ")"
+	}
+	steps, err := stagecheck.PrepareSteps(ctx, dir, profiles, schema.ProfileOverrides(p))
+	if err != nil {
+		return "cannot plan the preparation (" + firstLine(err.Error()) + ")"
+	}
+	for _, st := range steps {
+		cmd := strings.Join(st.Argv, " ")
+		out, exit, err := a.Exec(ctx, filepath.Join(dir, st.Dir), env, append(slices.Clone(prefix), st.Argv...))
+		switch {
+		case err != nil:
+			return "preparation step `" + cmd + "` in " + st.Dir + " could not be started (" + firstLine(err.Error()) + ")"
+		case exit != 0:
+			return fmt.Sprintf("preparation step `%s` in %s failed (exit %d): %s", cmd, st.Dir, exit, strings.Join(lastLines(out, accTail), " | "))
+		}
+	}
+	return ""
 }
 
 // run runs the draft's acceptance commands (D-420). Without a
@@ -179,9 +245,10 @@ func (a draftAcc) run(ctx context.Context, w io.Writer, file string, d model.Dra
 		why = "the project setup is unreadable"
 	}
 	var p schema.Project
+	name := ""
 	if why == "" {
 		var ok bool
-		if p, ok = projectOf(d.ReqID, eff); !ok {
+		if name, p, ok = projectNamed(d.ReqID, eff); !ok {
 			why = "no project matches req_id " + d.ReqID
 		}
 	}
@@ -189,7 +256,7 @@ func (a draftAcc) run(ctx context.Context, w io.Writer, file string, d model.Dra
 		fmt.Fprintf(w, "%s: skipped: acceptance commands were not run (%s); no repository to check out\n", file, why)
 		return true
 	}
-	return a.checkAcceptance(ctx, w, file, d, p)
+	return a.checkAcceptance(ctx, w, file, d, p, []string{session.MirrorDir(home, name), p.RepoPath})
 }
 
 // lastLines is the last n non-empty-trailing lines of s.
