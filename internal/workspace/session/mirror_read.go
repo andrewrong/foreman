@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/workspace/git"
@@ -101,4 +102,29 @@ func (m *Mirror) ChangedFiles(ctx context.Context, base, head string) ([]string,
 		}
 	}
 	return files, nil
+}
+
+// WorkflowFiles reads the .yml/.yaml files of .github/workflows at the head of
+// the target branch, by repository path (D-435: the draft check of CI names).
+func (m *Mirror) WorkflowFiles(ctx context.Context) (map[string]string, error) {
+	head, err := m.DefaultHead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	files, err := m.TreeFiles(ctx, head)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, f := range files {
+		if ext := strings.ToLower(path.Ext(f)); path.Dir(f) != ".github/workflows" || (ext != ".yml" && ext != ".yaml") {
+			continue
+		}
+		text, err := m.Blob(ctx, head, f)
+		if err != nil {
+			return nil, err
+		}
+		out[f] = text
+	}
+	return out, nil
 }

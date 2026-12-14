@@ -358,9 +358,11 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	if err := p.health.Load(ctx); err != nil {
 		return nil, sched.Project{}, err
 	}
+	localEnv := validate.L0Env(cfg.L0)
+	localEnv.Workflows = func() (map[string]string, error) { return p.Mirror.WorkflowFiles(context.Background()) }
 	return p, sched.Project{
 		Name:         cfg.Project,
-		LocalEnv:     validate.L0Env(cfg.L0),
+		LocalEnv:     localEnv,
 		ProgramProbe: newProgramProbe(cfg.Home, cfg.Project, p, check, cfg.ToolReport),
 		Share:        cfg.Share,
 		CodeOpen:     p.health.Open,
@@ -369,7 +371,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		Workspace:    stages.Workspace{Git: a.Git, Mirror: p.Mirror, Integ: p.Integ, Ident: sh.session},
 		Code:         failure.AuthWatch{SessionStage: stage(ctxmd.CoderPrompt(), a.recordWaivers(cfg, stages.CodeFinish)), Project: cfg.Project, B: a.breaker},
 		Review:       failure.AuthWatch{SessionStage: reviewStage(stage(ctxmd.ReviewerPrompt(), merger.Finish), cfg.ReviewMaxTurns), Project: cfg.Project, B: a.breaker},
-		Intake:       failure.AuthWatch{SessionStage: stages.NewIntake(roleStage, validate.L0Env(cfg.L0)), Project: cfg.Project, B: a.breaker},
+		Intake:       failure.AuthWatch{SessionStage: stages.NewIntake(roleStage, localEnv), Project: cfg.Project, B: a.breaker},
 		Check:        check,
 		Integrate: stages.Integrate{Integ: p.Integ, Mirror: p.Mirror, Ops: a.Ops, Repo: cfg.Repo, BodyAppend: cfg.PRBodyAppend, BodyMustMatch: cfg.PRBodyMustMatch, BodyCheck: cfg.PRBodyCheck, Derived: &stageintegrate.DeriveCache{}, RunBodyCheck: check.Env().BodyChecker(filepath.Join(filepath.Dir(p.Integ.Path), "bodycheck")), Live: cfg.PRLive, Project: cfg.Project, Log: cfg.Log, CIObs: a.ciObserve(cfg, p),
 			Check: privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets()}},

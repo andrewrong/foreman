@@ -1,6 +1,7 @@
 package validate
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -68,5 +69,37 @@ func TestAcceptanceLocalEnvRejected(t *testing.T) {
 		if p := problemsOf(d, LocalEnv{L0: c.l0}); p != "" {
 			t.Errorf("%s must be accepted: %s", name, p)
 		}
+	}
+}
+
+// test:draft-ci-name-checked-against-workflows (D-435): a verify=ci name must be
+// a job or workflow name in the project's workflows; an unknown one is rejected
+// listing the valid names, and an unreadable workflow set skips the check.
+func TestDraftCiNameCheckedAgainstWorkflows(t *testing.T) {
+	files := map[string]string{
+		".github/workflows/ci-web.yml": "name: ci-web\non: [pull_request]\njobs:\n  web:\n    runs-on: ubuntu-latest\n    steps: []\n  lint:\n    name: Lint code\n    runs-on: ubuntu-latest\n    steps: []\n",
+		".github/workflows/bare.yaml":  "on: push\njobs:\n  build:\n    runs-on: x\n",
+	}
+	env := LocalEnv{Workflows: func() (map[string]string, error) { return files, nil }}
+	for _, name := range []string{"ci-web", "web", "Lint code", "bare", "build"} {
+		d := draftWith(model.Acceptance{Verify: model.VerifyCI, VerifyDetail: name + ": TestX"})
+		if p := problemsOf(d, env); p != "" {
+			t.Errorf("%q must be accepted: %s", name, p)
+		}
+	}
+	d := draftWith(model.Acceptance{Verify: model.VerifyCI, VerifyDetail: "web, ci-api: TestX"})
+	p := problemsOf(d, env)
+	for _, w := range []string{"E-ACC.ci.jobs", "A1", "ci-api", "ci-web", "Lint code", "build"} {
+		if !strings.Contains(p, w) {
+			t.Errorf("problems lack %q:\n%s", w, p)
+		}
+	}
+	failing := LocalEnv{Workflows: func() (map[string]string, error) { return nil, errors.New("no checkout") }}
+	if p := problemsOf(d, failing); p != "" {
+		t.Errorf("unreadable workflows must not block: %s", p)
+	}
+	empty := LocalEnv{Workflows: func() (map[string]string, error) { return map[string]string{}, nil }}
+	if p := problemsOf(d, empty); p != "" {
+		t.Errorf("no workflow files must not block: %s", p)
 	}
 }
