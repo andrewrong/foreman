@@ -2627,3 +2627,10 @@ decisions:
     enforced_by: "test:l1-ci-workflow-name-proves-acceptance；test:draft-ci-name-checked-against-workflows；test:mirror-workflow-files-read"
     status: active
     # end D-435
+  - id: D-436
+    date: 2026-12-14
+    amends: D-063
+    statement: "（任务 436；owner 2026-12-14 决定；事因：owner 给 foreman 的 GitHub token 加了 Workflows 读写权限，此前触及 .github/workflows/ 的推送被 GitHub 拒绝，被管项目里需要改 CI 的需求被 check:forbidden-paths 卡死（R-pairfob-17））D-436 补充 D-063，不改其余：① 改 workflow 文件现在允许。check:forbidden-paths 不再有内置默认清单，只对项目自己配置的 forbidden 清单生效，.github/** 不再算禁止路径；coder 与 reviewer 的提示词与 AGENTS.md 不再说“PAT 没有 workflows 权限”。② 为什么要把关：workflow 决定 CI 跑什么，而 CI 持有仓库的密钥。所以 G-05（.github/**）留在护栏清单里：真实 diff 触及 .github/ 下任何路径的需求，在 merge 前走 H6（S47 guardrail_hit，B74），ask 为中文并列出命中的文件（如 .github/workflows/x.yml）。③ owner 选批准则按当前 head 合并（head 变了再问）；选放弃（drop）则需求置为 dropped、关闭 PR、删远程分支，不合并——即 H6 原有的放弃路径，没有新通道。④ 不触及护栏路径的需求照常合并，不产生 ask。"
+    enforced_by: "test:workflow-change-held-for-owner；test:workflow-change-approved-merges；test:workflow-change-rejected-no-merge；test:workflow-free-diff-merges-unasked；check:forbidden-paths"
+    status: active
+    # end D-436
