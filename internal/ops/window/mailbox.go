@@ -175,7 +175,8 @@ func noteCmd(args []string, e Env) error {
 }
 
 // LeaveForProject leaves text as a note for every requirement window of project
-// and returns their ids; none is not an error. foreman answer uses it to tell a
+// and returns their ids; none is not an error. foremand uses it (D-421: a sandboxed
+// window cannot write the mailbox, so foreman answer asks the daemon) to tell a
 // project's window what was decided in its name (D-387).
 func LeaveForProject(e Env, project, text string) ([]string, error) {
 	ws, err := windows(e.Home)

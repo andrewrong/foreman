@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/api/client"
-	"github.com/andrewrong/foreman/internal/ops/window"
+	"github.com/andrewrong/foreman/internal/api/server"
 )
 
 const answerUsage = "usage: foreman answer <Q-id> <option-id> [--reason <text>]（窗口代 owner 回答时必须带 --reason）"
@@ -66,13 +66,15 @@ func tellProjectWindows(ask, option, by, reason, reply string, stdout, stderr io
 		return
 	}
 	text := fmt.Sprintf("owner 的待答问题 %s 已由 %s 代为回答：选项 %s。\n理由：%s\n（%s）", ask, by, option, reason, reply)
-	ids, err := window.LeaveForProject(window.Env{Home: home, Environ: os.Environ()}, m[1], text)
+	// The daemon writes the mailboxes: this process runs in the window's sandbox,
+	// which may not write under FOREMAN_HOME (D-421).
+	ids, err := client.WindowNote(context.Background(), server.SocketPath(home), m[1], by, text)
 	switch {
 	case err != nil:
 		fmt.Fprintf(stderr, "foreman answer: 已回答，但留言失败：%v\n", err)
-	case len(ids) == 0:
+	case ids == "":
 		fmt.Fprintf(stdout, "项目 %s 没有需求窗口，未留言\n", m[1])
 	default:
-		fmt.Fprintf(stdout, "已给需求窗口留言：%s\n", strings.Join(ids, "、"))
+		fmt.Fprintf(stdout, "已给需求窗口留言：%s\n", ids)
 	}
 }

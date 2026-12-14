@@ -2541,3 +2541,10 @@ decisions:
     enforced_by: "test:draft-check-runs-acceptance-via-mise；test:draft-check-acceptance-base-failure-shown；test:draft-check-acceptance-env-unbuildable-reports-reason；test:draft-check-acceptance-clean-checkout；test:draft-check-acceptance-no-mise-toml-plain-path"
     status: active
     # end D-420
+  - id: D-421
+    date: 2026-12-14
+    statement: "（任务 421；owner 2026-12-14 批准；事因：需求窗口沙箱内 foreman answer pairfob 的 Q-pairfob-5 回答成功，随后报“留言失败：open …/windows/pairfob/mailbox/000004.note: operation not permitted”；修订 D-387 ③，其余照旧，只在文本里引用（F8）；D-373 ④ 与 D-374 的 FOREMAN_HOME 拒写原样保留）代答后给需求窗口的留言改由 daemon 写。① 原因：D-387 ③ 在调用方进程里写 windows/<id>/mailbox/，而需求窗口的沙箱拒写 FOREMAN_HOME；而且这条留言要写给该项目的所有需求窗口，包括别的窗口，所以“只放开本窗口自己的 mailbox”不够，放开所有 mailbox 又等于放开别的窗口的目录，两者都不取。② 选择：经 daemon 路由。新增 POST /v1/window-note，请求体 project、from、text，由 daemon 对该项目所有 kind 为 req 的窗口各留一条（沿用 window.LeaveForProject，发送者取 from，空则 owner），回复为得到留言的窗口 id 用“、”连接，没有需求窗口则为空串；app 把 server.Source.WindowNote 接到 window.WindowNote 的包装上（ops 仍不引用 api）。③ foreman answer 在代答成功后用 FOREMAN_CALLER 作 from，调用该路由，不再自己写 FOREMAN_HOME 下的任何文件；输出文字、“留言失败只报错不撤销回答”与“无需求窗口则只在输出里说明”不变；daemon 不可达或路由出错同样只报错。④ 沙箱 profile 不改：自己的 mailbox、别的窗口的 mailbox 与 FOREMAN_HOME 下其他路径仍拒写，由真实沙箱测试断言。路由只接受项目名，不接受路径，窗口 id 只取自已有的 window.toml。未覆盖：真实窗口里的完整 claude 会话未运行；留言仍只在窗口下次启动时送达；from 由调用方自报（同 D-387 的 FOREMAN_CALLER）。"
+    enforced_by: "test:answer-note-goes-through-daemon；test:window-note-route-writes-mailboxes；test:window-profile-real-sandbox；test:answer-by-window-needs-reason"
+    status: active
+    amends: [D-387]
+    # end D-421

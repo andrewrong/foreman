@@ -154,6 +154,10 @@ type Source struct {
 	// Notes is what windows use to leave notes for the main window (D-378); nil
 	// answers 501.
 	Notes *NoteHooks
+	// WindowNote leaves a note in the mailbox of every requirement window of a
+	// project and replies with their ids joined by "、" ("" when none). The
+	// daemon writes it because a sandboxed window may not (D-421); nil answers 501.
+	WindowNote func(ctx context.Context, project, from, text string) (string, error)
 	// Lifecycle answers keeper on the loopback listener (ServiceHandler) and
 	// feeds the drain line of status (D-140); nil answers 501 there.
 	Lifecycle *LifecycleHooks
@@ -276,6 +280,7 @@ func (s Source) Handler() http.Handler {
 	s.mountKeeper(mux)
 	s.mountProd(mux)
 	s.mountNotes(mux)
+	s.mountWindowNote(mux)
 	post(ResumePath, s.Resume)
 	post(CancelPath, s.Cancel)
 	var all func(ctx context.Context, _ string) (string, error)
