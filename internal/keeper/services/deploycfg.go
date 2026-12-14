@@ -77,6 +77,28 @@ func (s *Service) InWindow(now time.Time) bool {
 	return m >= w.from || m < w.to // crosses midnight
 }
 
+// WindowText is the deploy window as shown to the owner (D-437): the range with
+// its zone, and when it next opens in now's own (local) zone. A window written
+// without a zone is in local time. Empty when the service has no window.
+func (s *Service) WindowText(now time.Time) string {
+	w := s.window
+	if w == nil {
+		return ""
+	}
+	zone := s.DeployZone
+	if zone == "" {
+		zone = "（本地时区）"
+	} else {
+		zone = " " + zone
+	}
+	t := now.In(w.zone)
+	open := time.Date(t.Year(), t.Month(), t.Day(), w.from/60, w.from%60, 0, 0, w.zone)
+	if !open.After(t) {
+		open = time.Date(t.Year(), t.Month(), t.Day()+1, w.from/60, w.from%60, 0, 0, w.zone)
+	}
+	return fmt.Sprintf("%s%s，本地 %s 开", s.DeployWindow, zone, open.In(now.Location()).Format("15:04"))
+}
+
 // BusyCodes are the exit codes of busy_check that mean "busy".
 func (s *Service) BusyCodes() []int {
 	if len(s.BusyExit) == 0 {

@@ -212,6 +212,39 @@ func TestServicesDeployWindowCrossesMidnight(t *testing.T) {
 	}
 }
 
+// test:services-window-text-open-time (D-437): the window as shown to the
+// owner names its zone and its next opening in the clock's (local) zone; a
+// window without a zone is in local time.
+func TestServicesWindowTextOpenTime(t *testing.T) {
+	t.Parallel()
+	local := time.FixedZone("+08", 8*3600)
+	at := func(h, m int) time.Time { return time.Date(2026, 12, 14, h, m, 0, 0, local) }
+	for _, tc := range []struct {
+		window, zone string
+		now          time.Time
+		want         string
+	}{
+		{"16:30-09:00", "America/New_York", at(23, 50), "16:30-09:00 America/New_York，本地 05:30 开"},
+		{"22:00-06:00", "UTC", at(10, 0), "22:00-06:00 UTC，本地 06:00 开"},
+		// no zone: the window is in the host's time.Local, so "now" is in it too
+		// and the answer does not depend on the machine's zone.
+		{"22:00-06:00", "", time.Date(2026, 12, 14, 10, 0, 0, 0, time.Local), "22:00-06:00（本地时区），本地 22:00 开"},
+	} {
+		toml := strings.Replace(projectService, `deploy_zone = "UTC"`, `deploy_zone = "`+tc.zone+`"`, 1)
+		if tc.zone == "" {
+			toml = strings.Replace(projectService, `deploy_zone = "UTC"`, "", 1)
+		}
+		toml = strings.Replace(toml, `"22:00-06:00"`, `"`+tc.window+`"`, 1)
+		got, err := Parse("/h", toml)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text := got["sched"].WindowText(tc.now); text != tc.want {
+			t.Errorf("%s %s: %q, want %q", tc.window, tc.zone, text, tc.want)
+		}
+	}
+}
+
 func TestServicesAffectedAndMigrationChanged(t *testing.T) {
 	t.Parallel()
 	got, err := Parse("/h", projectService)

@@ -313,6 +313,7 @@ tests:
 - {"name":"test:deploy-respects-owner-stop","covers":["D-212"]}
 - {"name":"test:deploy-switches-at-drain-deadline","covers":["D-140","D-255"]}
 - {"name":"test:deploy-takeover-flag-queued","covers":["D-345"]}
+- {"name":"test:deploy-window-text-shows-zone-and-local-open","covers":["D-437"]}
 - {"name":"test:derived-phase-total","covers":["D-054"]}
 - {"name":"test:detached-session-keeps-warm-version-leased","covers":["D-178"]}
 - {"name":"test:digest-lists-technical-holds","covers":["D-144"]}
@@ -983,6 +984,7 @@ tests:
 - {"name":"test:serve-trims-cache-daily","covers":["D-385"]}
 - {"name":"test:services-lifecycle-validated","covers":["D-140"]}
 - {"name":"test:services-project-deploy-keys","covers":["D-171"]}
+- {"name":"test:services-window-text-open-time","covers":["D-437"]}
 - {"name":"test:session-alive-legacy-start-ignores-caller-tz","covers":["D-418"]}
 - {"name":"test:session-alive-new-start-is-zone-free","covers":["D-418"]}
 - {"name":"test:session-alive-start-mismatch-is-dead","covers":["D-418"]}
