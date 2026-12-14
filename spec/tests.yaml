@@ -984,6 +984,7 @@ tests:
 - {"name":"test:serve-trims-cache-daily","covers":["D-385"]}
 - {"name":"test:services-lifecycle-validated","covers":["D-140"]}
 - {"name":"test:services-project-deploy-keys","covers":["D-171"]}
+- {"name":"test:services-window-start","covers":["D-438"]}
 - {"name":"test:services-window-text-open-time","covers":["D-437"]}
 - {"name":"test:session-alive-legacy-start-ignores-caller-tz","covers":["D-418"]}
 - {"name":"test:session-alive-new-start-is-zone-free","covers":["D-418"]}
@@ -1118,6 +1119,11 @@ tests:
 - {"name":"test:stall-config","covers":["D-427"]}
 - {"name":"test:stall-foreman-fault-goes-to-main-window","covers":["D-427"]}
 - {"name":"test:stall-found-before-threshold-is-not-told","covers":["D-427"]}
+- {"name":"test:stall-live-grace-runs-from-window-opening","covers":["D-438"]}
+- {"name":"test:stall-live-undeployed-after-window-opens-and-grace-is-told","covers":["D-438"]}
+- {"name":"test:stall-live-waiting-for-deploy-window-is-not-told","covers":["D-438"]}
+- {"name":"test:stall-live-waiting-for-deploy-window-sends-nothing","covers":["D-438"]}
+- {"name":"test:stall-live-without-window-is-told-as-before","covers":["D-438"]}
 - {"name":"test:stall-manual-deploy-live-goes-to-owner","covers":["D-433"]}
 - {"name":"test:stall-manual-deploy-merge-notice-goes-to-owner-only","covers":["D-433"]}
 - {"name":"test:stall-merged-but-not-live-goes-to-main","covers":["D-427"]}

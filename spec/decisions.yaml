@@ -2640,3 +2640,10 @@ decisions:
     enforced_by: "test:deploy-window-text-shows-zone-and-local-open；test:services-window-text-open-time"
     status: active
     # end D-437
+  - id: D-438
+    date: 2026-12-15
+    amends: D-433
+    statement: "（任务 438；事因：optdesk 的 R-optdesk-237、R-optdesk-238 在北京时间 23:18、23:54 合并，服务的 deploy_window = 16:30-09:00、deploy_zone = America/New_York，keeper 按设计推迟到窗口开启（foreman status 已写“部署等待中：不在部署窗口（16:30-09:00 America/New_York，本地 05:30 开）”），D-433 的“已合并但提交还没在服务里运行”通知却照合并时间起算而误报；只补充 D-433，不改其余，F8）已合并未上线的通知，宽限（notify.stall_after）的起点不再一律是合并时间：需求这次改动要部署的服务里，deploy 为 auto 且写了 deploy_window 的，取其窗口的开启时刻（services.Service.WindowStart：窗口内为最近一次开启，窗口外为下一次开启，按窗口自己的时区算），多个服务取最晚者，与合并时间比取较晚者作为起点。因此合并在窗口外时，窗口开启之前不发通知；窗口开启后过了 stall_after 提交仍未运行，照旧发（发给谁、一次、含合并时间的键都不变）。没有窗口的服务、手动部署的服务（keeper 不自动部署，窗口与它无关）、读不到 services.toml，行为不变。其他推迟原因（busy 等待、迁移等）不在 keeper 的状态里，通知仍按合并时间起算，行为不变；原因：它们没有可预知的结束时间，且长时间忙本身值得主窗口看一眼。接线：failure.Stalls.DeployFrom 由 App.deployWindowStart 经 neededServices 提供。未覆盖：夏令时切换当天的开窗时刻未专门验证；窗口内但 keeper 因其他原因（如 busy）推迟的提交，宽限从窗口开启起算，可能比从合并起算晚；未在线上 optdesk 验证。"
+    enforced_by: "test:services-window-start；test:stall-live-waiting-for-deploy-window-is-not-told；test:stall-live-undeployed-after-window-opens-and-grace-is-told；test:stall-live-without-window-is-told-as-before；test:stall-live-waiting-for-deploy-window-sends-nothing；test:stall-live-grace-runs-from-window-opening"
+    status: active
+    # end D-438

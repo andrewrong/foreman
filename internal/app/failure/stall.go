@@ -83,6 +83,11 @@ type Stalls struct {
 	// deploys, when every one of them is deployed by hand (deploy is not "auto");
 	// nil when any is automatic or there is none (D-433).
 	ManualDeploy func(project string, files []string) []string
+	// DeployFrom is the time before which a merge of these files is not expected
+	// to run: the keeper defers an automatic deploy to the service's deploy
+	// window, so it is the opening of the window the commit waits for, or the
+	// latest opening while inside it. The zero time: no window involved (D-438).
+	DeployFrom func(project string, files []string, now time.Time) time.Time
 	// Unchecked lists the projects whose pre-work self-check is failed or still
 	// unchecked right now, with the reason.
 	Unchecked func(ctx context.Context) map[string]string

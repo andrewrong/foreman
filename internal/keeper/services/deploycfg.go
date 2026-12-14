@@ -77,6 +77,25 @@ func (s *Service) InWindow(now time.Time) bool {
 	return m >= w.from || m < w.to // crosses midnight
 }
 
+// WindowStart is when the window the service is in or waits for opens (D-438):
+// the latest opening while now is inside it, the next one while outside. false
+// when the service has no deploy_window.
+func (s *Service) WindowStart(now time.Time) (time.Time, bool) {
+	w := s.window
+	if w == nil {
+		return time.Time{}, false
+	}
+	t := now.In(w.zone)
+	open := time.Date(t.Year(), t.Month(), t.Day(), w.from/60, w.from%60, 0, 0, w.zone)
+	switch {
+	case s.InWindow(now) && open.After(t): // opened yesterday, window crosses midnight
+		open = time.Date(t.Year(), t.Month(), t.Day()-1, w.from/60, w.from%60, 0, 0, w.zone)
+	case !s.InWindow(now) && !open.After(t):
+		open = time.Date(t.Year(), t.Month(), t.Day()+1, w.from/60, w.from%60, 0, 0, w.zone)
+	}
+	return open, true
+}
+
 // WindowText is the deploy window as shown to the owner (D-437): the range with
 // its zone, and when it next opens in now's own (local) zone. A window written
 // without a zone is in local time. Empty when the service has no window.
