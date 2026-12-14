@@ -2614,3 +2614,9 @@ decisions:
     enforced_by: "test:stall-manual-deploy-live-goes-to-owner；test:stall-auto-deploy-live-stays-with-main；test:stall-manual-deploy-merge-notice-goes-to-owner-only；test:stall-auto-deploy-merge-notice-stays-with-main"
     status: active
     # end D-433
+  - id: D-434
+    date: 2026-12-14
+    statement: "（任务 434；事因：线上主窗口几乎每一轮都收到“a note was left in your mailbox”，而 windows/main/mailbox/ 里 000001.note、000002.note 一直在，delivered/ 是空的；只在文本里引用 D-428、D-387，不修改它们，F8）根因：D-428 的 _drain hook 在窗口自己的沙箱里运行，沙箱只允许写窗口的 state.md、session 与 inbox（profile.go），移入 delivered/ 的 rename 被拒绝；hook 已打印留言后返回错误，留言留在信箱，下一轮又被读到并又被叫醒。修订 D-428 ② 与 D-387 的“移入 delivered/”：① 记录送达的是窗口可写的 windows/<id>/mailbox.seen（沙箱 profile 新增这一个文件的写权限，别的窗口的该文件不可写），内容是 hook 已展示的最大留言编号；_drain 先写它，写不进就不输出也报错，再输出 additionalContext，每条只展示一次；移入 delivered/ 改为尽力而为（沙箱里会失败，不算错误）。② 待读留言 = 编号大于 mailbox.seen 的留言；window list 的未读数、启动时的 Mailbox 一节、hook 都按此判断。③ 沙箱外的 window _exec 与留言写入先把编号不大于 mailbox.seen 的留言移入 delivered/，所以信箱最终与 D-387 的约定一致；编号仍取信箱与 delivered/ 里的最大值加一，不会重号。④ 窗口可以改自己的 mailbox.seen，只影响它自己看到的留言，不是安全边界。未覆盖：真实 claude 里的 hook 与真实 herdr 未运行；线上主窗口须重新打开才会用上新的沙箱 profile（profile 每次打开时重写）；已在 delivered 之外堆积的旧留言（线上 000001、000002）会在重新打开主窗口时再展示一次，然后移入 delivered/。"
+    enforced_by: "test:window-drain-sandbox-shows-once；test:window-profile-real-sandbox"
+    status: active
+    # end D-434

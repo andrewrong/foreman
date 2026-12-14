@@ -222,6 +222,7 @@ func execWindow(id string, cont bool, e Env) error {
 	if err != nil {
 		return err
 	}
+	sweep(e.Home, id) // the hooks showed these already (D-434)
 	mail, err := pending(e.Home, id)
 	if err != nil {
 		return err

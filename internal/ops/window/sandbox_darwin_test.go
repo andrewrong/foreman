@@ -56,6 +56,7 @@ func TestWindowProfileRealSandbox(t *testing.T) {
 
 	for name, script := range map[string]string{
 		"state.md edit":             "echo new > state.md.tmp.12 && mv state.md.tmp.12 " + state,
+		"own seen marker (D-434)":   "echo 1 > " + r.win("p0-req", "mailbox.seen"),
 		"inbox write":               "echo '{}' > " + filepath.Join(inbox, "draft.json"),
 		"temp write":                "echo x > " + filepath.Join(tmp, "x"),
 		"project read":              "cat tracked",
@@ -80,6 +81,7 @@ func TestWindowProfileRealSandbox(t *testing.T) {
 		"window.toml":               "echo bad >> " + r.win("p0-req", "window.toml"),
 		"own mailbox note":          "echo bad > " + filepath.Join(ownBox, "000002.note"),
 		"own mailbox overwrite":     "echo bad >> " + filepath.Join(ownBox, "000001.note"),
+		"other seen marker":         "echo 9 > " + r.win("p1-req", "mailbox.seen"),
 		"other mailbox note":        "echo bad > " + filepath.Join(otherBox, "000002.note"),
 		"other mailbox overwrite":   "echo bad >> " + filepath.Join(otherBox, "000001.note"),
 		"stray file in home":        "echo bad > " + filepath.Join(r.home, "stray"),

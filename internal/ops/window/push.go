@@ -39,6 +39,9 @@ func drain(id string, e Env) error {
 	if err != nil || len(ns) == 0 {
 		return err
 	}
+	if err := markSeen(e.Home, id, ns); err != nil { // before printing: never show what cannot be recorded
+		return err
+	}
 	var b strings.Builder
 	b.WriteString("## Mailbox\n\nThese notes were left for you by foreman while you were running. Each is shown once; act on them before continuing.\n")
 	for i, n := range ns {
@@ -48,7 +51,8 @@ func drain(id string, e Env) error {
 	if err := json.NewEncoder(e.Stdout).Encode(out); err != nil {
 		return err
 	}
-	return markDelivered(ns)
+	_ = markDelivered(ns) // only works outside the sandbox; the seen marker is the record (D-434)
+	return nil
 }
 
 // LeaveNote leaves text in the mailbox of window id (foremand's own notes).
