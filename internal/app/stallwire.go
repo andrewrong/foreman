@@ -48,6 +48,8 @@ func (a *App) stalls(cfg Config) failure.Stalls {
 		Main:    func(ctx context.Context, text string) error { return a.addMainNote(ctx, cfg.Clock, text) },
 		Leave:   func(project, text string) ([]string, error) { return window.LeaveForProject(env, project, text) },
 		Running: func(id string) (bool, error) { return window.Running(env, id) },
+		Wake:    func(id string) error { return window.Wake(env, id) },
+		Note:    func(id, text string) error { return window.LeaveNote(env, id, text) },
 		Owner: func(ctx context.Context, text string) error {
 			now := cfg.Clock.Now().UTC().Format("2006-01-02T15:04:05Z")
 			return a.Stores.Work.Write(ctx, func(tx *sql.Tx) error {
@@ -65,9 +67,15 @@ func (a *App) stalls(cfg Config) failure.Stalls {
 }
 
 // uncheckedProjects names the projects whose pre-work self-check did not
-// pass: the ones the daemon skipped at startup.
+// pass: the ones the daemon skipped at startup, and the ones whose latest
+// check has an item failed or unchecked now (S2 unknown, S4; D-428).
 func (a *App) uncheckedProjects(context.Context) map[string]string {
 	bad := map[string]string{}
+	if a.Onboard != nil {
+		for p, d := range a.Onboard.Unsettled() {
+			bad[p] = d
+		}
+	}
 	for _, c := range a.Startup {
 		if name, ok := strings.CutPrefix(c.Name, "project-"); ok && !c.OK {
 			bad[name] = c.Detail

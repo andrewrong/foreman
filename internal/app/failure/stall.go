@@ -63,6 +63,12 @@ type Stalls struct {
 	// Running reports whether the window is running. An error means it cannot be
 	// told; the window is then treated as not running.
 	Running func(id string) (bool, error)
+	// Wake pushes a running window to read its mailbox now (D-428); an error
+	// means it was not reached. nil: windows are only left the note.
+	Wake func(id string) error
+	// Note leaves a mailbox note for the window id (the main window's, which has
+	// no project); nil: the main note alone.
+	Note func(id, text string) error
 	// Owner sends the owner a notice.
 	Owner func(ctx context.Context, text string) error
 	// Retry answers the open ask of a requirement with its retry option.
@@ -173,7 +179,11 @@ func (s Stalls) delMeta(ctx context.Context, key string) {
 func (s Stalls) deliver(ctx context.Context, st Stall, prefix string) error {
 	text := prefix + st.Text
 	if st.Actor == ActorMain {
-		return s.Main(ctx, text)
+		if err := s.Main(ctx, text); err != nil {
+			return err
+		}
+		s.pushMain(text)
+		return nil
 	}
 	ids, err := s.Leave(st.Project, text)
 	if err != nil {
@@ -186,15 +196,47 @@ func (s Stalls) deliver(ctx context.Context, st Stall, prefix string) error {
 		return s.Owner(ctx, fmt.Sprintf("项目 %s 没有需求窗口，%s 卡住了，无人接手。请执行 foreman window add 为它开一个需求窗口并启动它；留言已放进主窗口的备忘。\n%s", st.Project, orProject(st), st.Text))
 	}
 	var idle []string
+	var unreached, unreachedIDs []string
 	for _, id := range ids {
 		if up, err := s.Running(id); err != nil || !up {
 			idle = append(idle, id)
+		} else if err := s.wake(id); err != nil {
+			unreached, unreachedIDs = append(unreached, id+"（"+err.Error()+"）"), append(unreachedIDs, id)
 		}
 	}
-	if len(idle) == len(ids) {
+	switch {
+	case len(idle) == len(ids):
 		return s.Owner(ctx, fmt.Sprintf("需求窗口 %s 没在运行，%s 卡住了，要它来处理。请执行 foreman window %s 启动它；留言已放在它的信箱，启动时会读到。\n%s", strings.Join(idle, "、"), orProject(st), idle[0], st.Text))
+	case len(idle)+len(unreached) == len(ids):
+		return s.Owner(ctx, fmt.Sprintf("需求窗口 %s 在运行但没能叫醒它，%s 卡住了，要它来处理。请执行 foreman window %s 切到它；留言已放在它的信箱，它下一次提示或调用工具时会读到。\n%s", strings.Join(unreached, "、"), orProject(st), unreachedIDs[0], st.Text))
 	}
 	return nil
+}
+
+func (s Stalls) wake(id string) error {
+	if s.Wake == nil {
+		return nil
+	}
+	return s.Wake(id)
+}
+
+// pushMain also pushes the note into the main window when it is running: the
+// main note is shown at its start, a running one reads the mailbox. Failures
+// only log, the main note is the record.
+func (s Stalls) pushMain(text string) {
+	if s.Note == nil {
+		return
+	}
+	if up, err := s.Running("main"); err != nil || !up {
+		return
+	}
+	if err := s.Note("main", text); err != nil {
+		s.logf("stall note for main: %v", err)
+		return
+	}
+	if err := s.wake("main"); err != nil {
+		s.logf("stall wake main: %v", err)
+	}
 }
 
 func orProject(st Stall) string {

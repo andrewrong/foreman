@@ -107,12 +107,16 @@ type hookGroup struct {
 
 // settingsJSON is the value of --settings.
 func settingsJSON(e Env, m machine, w Window, env map[string]string) (string, error) {
+	hooks := map[string][]hookGroup{"SessionStart": {{Hooks: []hookCommand{
+		{Type: "command", Command: selfLine(e, m, "_record "+w.ID)},
+	}}}}
+	for _, ev := range drainEvents() { // a running window reads its mailbox (D-428)
+		hooks[ev] = []hookGroup{{Hooks: []hookCommand{{Type: "command", Command: selfLine(e, m, "_drain "+w.ID)}}}}
+	}
 	s := map[string]any{
 		"crossSessionInbound": "accept",
 		"env":                 env,
-		"hooks": map[string][]hookGroup{"SessionStart": {{Hooks: []hookCommand{
-			{Type: "command", Command: selfLine(e, m, "_record "+w.ID)},
-		}}}},
+		"hooks":               hooks,
 	}
 	if w.Profile == "lean" {
 		off := map[string]bool{}

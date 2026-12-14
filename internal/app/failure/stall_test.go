@@ -23,6 +23,9 @@ type stallRig struct {
 	retried []string
 	judge   fakeJudge
 	bad     map[string]string
+	woken   []string          // windows woken
+	wakeErr error             // makes the wake fail
+	noted   map[string]string // window id -> note left by id
 	s       Stalls
 }
 
@@ -40,11 +43,13 @@ func newStallRig(t *testing.T) *stallRig {
 	}
 	t.Cleanup(func() { st.Close() })
 	r := &stallRig{t: t, st: st, clk: clk, left: map[string][]string{}, windows: map[string][]string{"demo": {"demo"}},
-		running: map[string]bool{}, bad: map[string]string{}}
+		running: map[string]bool{}, bad: map[string]string{}, noted: map[string]string{}}
 	r.s = Stalls{Work: st.Work, Global: st.Global, Clock: clk, After: time.Hour, Remind: 12 * time.Hour, AutoRetry: true,
 		Main:      func(_ context.Context, text string) error { r.mainTxt = append(r.mainTxt, text); return nil },
 		Leave:     func(p, text string) ([]string, error) { r.left[p] = append(r.left[p], text); return r.windows[p], nil },
 		Running:   func(id string) (bool, error) { return r.running[id], nil },
+		Wake:      func(id string) error { r.woken = append(r.woken, id); return r.wakeErr },
+		Note:      func(id, text string) error { r.noted[id] += text; return nil },
 		Owner:     func(_ context.Context, text string) error { r.owner = append(r.owner, text); return nil },
 		Retry:     func(_ context.Context, req, ask string) error { r.retried = append(r.retried, req+"/"+ask); return nil },
 		Judge:     &r.judge,
