@@ -49,6 +49,15 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 			}
 			return syscall.Exec(path, argv, env)
 		},
+		Start: func(path string, argv, env []string, dir string) error {
+			c := exec.Command(path, argv[1:]...)
+			c.Env, c.Dir = env, dir
+			c.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // outlives the pane's exec and its tty
+			if err := c.Start(); err != nil {
+				return err
+			}
+			return c.Process.Release()
+		},
 		Stdin: os.Stdin, Stdout: stdout, Stderr: stderr,
 	})
 }

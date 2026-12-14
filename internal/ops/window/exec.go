@@ -284,6 +284,7 @@ func execWindow(id string, cont bool, e Env) error {
 	if err := markDelivered(mail); err != nil {
 		return err
 	}
+	announceSession(e, m, w, session)
 	return e.Exec(safehouse, argv, env, w.Cwd)
 }
 

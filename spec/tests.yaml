@@ -1179,7 +1179,13 @@ tests:
 - {"name":"test:window-profile-real-sandbox","covers":["D-373","D-374"]}
 - {"name":"test:window-refuses-duplicate","covers":["D-373"]}
 - {"name":"test:window-refuses-hold","covers":["D-373"]}
+- {"name":"test:window-report-failure-is-warning","covers":["D-419"]}
+- {"name":"test:window-report-ignores-previous-session","covers":["D-419"]}
+- {"name":"test:window-report-needs-pane-id","covers":["D-419"]}
+- {"name":"test:window-reports-new-session-to-herdr","covers":["D-419"]}
+- {"name":"test:window-reports-resumed-session-to-herdr","covers":["D-419"]}
 - {"name":"test:window-resume-by-recorded-id","covers":["D-373"]}
+- {"name":"test:window-sandbox-still-hides-herdr","covers":["D-419"]}
 - {"name":"test:work-migration-sched-phase1-keeps-old-rows","covers":["D-187"]}
 - {"name":"test:work-migration-test-planning-to-queued","covers":["D-282"]}
 - {"name":"test:workspace-adopt-remote-authenticates-the-fetch","covers":["D-333"]}

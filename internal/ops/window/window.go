@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/andrewrong/foreman/internal/clock"
 )
 
 // Env is the process boundary of the command: everything it reads from or does
@@ -30,9 +32,13 @@ type Env struct {
 	LookPath func(name string) (string, error)
 	Output   func(name string, args ...string) ([]byte, error)
 	Exec     func(path string, argv, env []string, dir string) error
-	Stdin    io.Reader
-	Stdout   io.Writer
-	Stderr   io.Writer
+	// Start launches a detached process that outlives this one (D-419); Clock
+	// paces its polling (nil: the real clock).
+	Start  func(path string, argv, env []string, dir string) error
+	Clock  clock.Clock
+	Stdin  io.Reader
+	Stdout io.Writer
+	Stderr io.Writer
 }
 
 // Usage is the usage line of `foreman window`.
@@ -73,6 +79,11 @@ func dispatch(args []string, e Env) error {
 			return errUsage
 		}
 		return list(e)
+	case "_report":
+		if len(rest) != 3 {
+			return errUsage
+		}
+		return watchSession(rest[0], rest[1], rest[2], e)
 	case "_exec", "_record":
 		if len(rest) == 0 {
 			return errUsage
