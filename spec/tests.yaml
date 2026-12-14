@@ -742,6 +742,7 @@ tests:
 - {"name":"test:privguard-commit-metadata","covers":["privguard:P4"]}
 - {"name":"test:privguard-embedded-rules-load","covers":["D-287"]}
 - {"name":"test:privguard-generic-key-advisory-only","covers":["D-287"]}
+- {"name":"test:privguard-keep-placeholder-allowed","covers":["D-422"]}
 - {"name":"test:privguard-known-formats-blocked-and-redacted","covers":["D-287"]}
 - {"name":"test:privguard-no-dir-exemption","covers":["privguard:P2"]}
 - {"name":"test:privguard-no-path-exemption","covers":["privguard:P1"]}

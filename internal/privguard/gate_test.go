@@ -228,3 +228,31 @@ func TestPushGateAllowsPythonVersionPin(t *testing.T) {
 		t.Errorf("clean pin flagged:\n%s", got)
 	}
 }
+
+func TestPrivguardKeepPlaceholderAllowed(t *testing.T) {
+	r := newGateRepo(t, map[string]string{"a.txt": "keep\n"})
+	r.commit("placeholders", noreplyAddr, map[string]string{
+		"internal/tailnet/ui/generated/.keep": "",
+		"deep/dir/.gitkeep":                   "",
+	})
+	if err := r.check(""); err != nil {
+		t.Fatalf("placeholder refused: %v", err)
+	}
+	r.commit("near misses and binary", noreplyAddr, map[string]string{
+		"x/.keeper":   "",
+		"y/.secretrc": "hi\n",
+		"z/.keep":     "\x00\x01",
+		"w/a.gitkeep": "",
+	})
+	got := describe(refusal(t, r.check("")))
+	for _, want := range []string{"x/.keeper@", "y/.secretrc@", "w/a.gitkeep@", "z/.keep@", "file-type-not-allowed [P3]", "binary [P3]"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	for _, clean := range []string{"ui/generated/.keep@", "deep/dir/.gitkeep@"} {
+		if strings.Contains(got, clean) {
+			t.Errorf("placeholder flagged (%s):\n%s", clean, got)
+		}
+	}
+}
