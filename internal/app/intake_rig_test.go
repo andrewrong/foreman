@@ -161,8 +161,8 @@ func (f *fakeAPI) editText(i int) string {
 	return s
 }
 
-// seedRemote makes a bare repository with one commit on main.
-func seedRemote(t *testing.T, root string) string {
+// seedRemoteFiles makes a bare repository with one commit on main holding files.
+func seedRemoteFiles(t *testing.T, root string, files map[string]string) string {
 	t.Helper()
 	ctx := context.Background()
 	g, err := wsgit.New(wsgit.Config{Home: filepath.Join(root, "seedhome"), Ident: &wsgit.Identity{Name: "seed", Email: "seed@users.noreply.example"}})
@@ -170,11 +170,8 @@ func seedRemote(t *testing.T, root string) string {
 		t.Fatal(err)
 	}
 	remote, work := filepath.Join(root, "remote.git"), filepath.Join(root, "work")
-	if err := os.MkdirAll(work, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(work, "README.md"), []byte("demo\n"), 0o600); err != nil {
-		t.Fatal(err)
+	for name, body := range files {
+		put(t, filepath.Join(work, name), body)
 	}
 	for _, c := range []struct {
 		dir  string
@@ -188,16 +185,17 @@ func seedRemote(t *testing.T, root string) string {
 	return remote
 }
 
+// seedRemote is seedRemoteFiles with a README only.
+func seedRemote(t *testing.T, root string) string {
+	t.Helper()
+	return seedRemoteFiles(t, root, map[string]string{"README.md": "demo\n"})
+}
+
 func newIntakeRig(t *testing.T) *intakeRig {
 	t.Helper()
 	home := shortHome(t)
 	secrets := filepath.Join(home, "secrets")
-	if err := os.MkdirAll(secrets, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(secrets, "foreman."+telegramTokenName), []byte(testToken), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	put(t, filepath.Join(secrets, "foreman."+telegramTokenName), testToken)
 	r := &intakeRig{t: t, api: newFakeAPI(t), clk: clock.NewFake(time.Unix(1_800_000_000, 0)), logs: &logBuf{}, home: home, next: 1,
 		q: &scriptQueue{t: t, dir: t.TempDir()}}
 	cfg := Config{Home: home, Project: "p", Remote: seedRemote(t, shortHome(t)), Repo: ops.Repo{Owner: "acme", Name: "widgets"},

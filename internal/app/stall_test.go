@@ -15,10 +15,7 @@ func TestStallTickRoutesToTheWindow(t *testing.T) {
 	r := newDigestRig(t, "")
 	t.Setenv("PATH", "") // no claude: the window cannot be running
 	win := filepath.Join(r.home, "windows", "demo-req")
-	err := os.MkdirAll(win, 0o700)
-	if err == nil {
-		err = os.WriteFile(filepath.Join(win, "window.toml"), []byte("kind = \"req\"\ncwd = \""+t.TempDir()+"\"\nproject = \"demo\"\n"), 0o600)
-	}
+	put(t, filepath.Join(win, "window.toml"), "kind = \"req\"\ncwd = \""+t.TempDir()+"\"\nproject = \"demo\"\n")
 	r.req("R-demo-1")
 	r.exec(`UPDATE requirements SET bp = '{"state":"handed_off","handoff_from":"ci_wait","signatures":["sigA"]}' WHERE id = 'R-demo-1'`)
 	r.exec(`INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked, options, recommended, status, sent_at, deadline)
@@ -32,7 +29,7 @@ func TestStallTickRoutesToTheWindow(t *testing.T) {
 	var n, msg string
 	if e := r.st.Work.Read(r.ctx, func(tx *sql.Tx) error {
 		return tx.QueryRow(`SELECT count(*), COALESCE(max(message), '') FROM notify_queue WHERE kind = 'outcome_stall'`).Scan(&n, &msg)
-	}); err != nil || e != nil || !strings.Contains(string(body), "sigA") || !strings.Contains(string(body), "TestPrice") || n != "1" || !strings.Contains(msg, "foreman window demo-req") {
-		t.Fatalf("mailbox note %q; owner notices %s: %q; errors %v", body, n, msg, err)
+	}); e != nil || !strings.Contains(string(body), "sigA") || !strings.Contains(string(body), "TestPrice") || n != "1" || !strings.Contains(msg, "foreman window demo-req") {
+		t.Fatalf("mailbox note %q; owner notices %s: %q; error %v", body, n, msg, e)
 	}
 }
