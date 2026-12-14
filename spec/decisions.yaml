@@ -2580,3 +2580,10 @@ decisions:
     enforced_by: "test:rehearsal-privguard-strict-tree；test:rehearsal-keeper-scratch-build-artifacts；test:rehearsal-keeper-static-image-health；test:rehearsal-ci-stage；test:rehearsal-report-conclusion-first；test:rehearsal-dry-run-synthetic-acceptance；test:admission-s7-new-project-gated；test:admission-s7-existing-project-rectify；test:onboard-rehearse-command-end-to-end；test:rehearsal-is-read-only；test:rehearsal-prepare-steps-real；test:admission-s7-record-validity；test:onboard-runs-rehearsal-first；test:rehearse-route-does-not-block-others"
     status: active
     # end D-425
+  - id: D-430
+    date: 2026-12-14
+    amends: D-426
+    statement: "（任务 430；事因：线上验证 foreman agy -m <模型> \"用一句话回答：1+1=?\" 只返回“已创建执行计划：[implementation_plan.md](file:///…/.gemini/antigravity-cli/brain/<uuid>/implementation_plan.md)…请确认是否按此计划执行”；agy 在 --mode plan 下把回答写进它 HOME 下的计划文件并请求确认，窗口拿不到回答也读不了该文件）D-430 补充 D-426 ③ 的调用方式，其余不变。① 提示词前置一段固定英文指令（agy.DirectAnswer）：直接用文字回答、不用工具、不写文件或计划、不要求确认；调用方的提示词跟在其后，仍是 -p 的值与最后一个参数，ArgLimit 仍只约束调用方的提示词。② 参数加 --output-format json 与 --print-timeout 15m（只是 CLI 自己的上限，真正的超时仍是调用方 context，即 D-426 的 agy_timeout）；stdin 为空；仍在新建的空临时目录里运行。③ 回答取 JSON 输出的 response 字段；输出不是 JSON 或没有非空 response 时返回错误，错误里带原始 stdout（截断到 2000 字节），不把原始输出当回答。④ 兜底：response 仍含 implementation_plan.md（只给出计划文件指引）时返回明确错误，不读取 agy HOME 下的任何文件。⑤ 未覆盖：真实 agy 与真实模型没有运行（测试用真实子进程的假 agy 脚本）；JSON 字段名 response 取自已验证可用的本机封装的做法，未用真实调用核实；模型是否遵从指令无法在测试里证明，兜底只处理其失败的表现。"
+    enforced_by: "test:agy-oneshot-returns-direct-answer-from-json；test:agy-oneshot-bad-output-is-clear-error；test:window-agy-end-to-end"
+    status: active
+    # end D-430

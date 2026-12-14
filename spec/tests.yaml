@@ -52,8 +52,10 @@ tests:
 - {"name":"test:adopt-remote-adopts-equal-tree-divergence","covers":["D-333"]}
 - {"name":"test:adopt-remote-keeps-a-local-branch-ahead-of-the-remote","covers":["D-333"]}
 - {"name":"test:adopted-warm-cache-without-record-is-extended-in-place","covers":["D-178"]}
+- {"name":"test:agy-oneshot-bad-output-is-clear-error","covers":["D-430"]}
 - {"name":"test:agy-oneshot-failure-is-error","covers":["D-426"]}
 - {"name":"test:agy-oneshot-home-default-and-arg-limit","covers":["D-426"]}
+- {"name":"test:agy-oneshot-returns-direct-answer-from-json","covers":["D-430"]}
 - {"name":"test:agy-oneshot-runs-cli-with-prompt-as-last-argument","covers":["D-426"]}
 - {"name":"test:all-projects-wire-failure-stops-daemon","covers":["D-306"]}
 - {"name":"test:answer-by-window-is-attributed","covers":["D-387"]}
@@ -1192,7 +1194,7 @@ tests:
 - {"name":"test:warm-writes-an-empty-record-for-a-project-without-dependencies","covers":["D-178"]}
 - {"name":"test:window-add-creates-data","covers":["D-373"]}
 - {"name":"test:window-address-from-id","covers":["D-375"]}
-- {"name":"test:window-agy-end-to-end","covers":["D-426"]}
+- {"name":"test:window-agy-end-to-end","covers":["D-426","D-430"]}
 - {"name":"test:window-cap-audit-has-no-prompt-text","covers":["D-426"]}
 - {"name":"test:window-cap-rate-limits-per-project","covers":["D-426"]}
 - {"name":"test:window-cap-refuses-oversize-prompt","covers":["D-426"]}

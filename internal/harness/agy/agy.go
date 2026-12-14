@@ -8,6 +8,7 @@ package agy
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -23,6 +24,16 @@ const Command = "agy"
 // command line, which the operating system bounds. A larger prompt is refused,
 // never truncated.
 const ArgLimit = 900 * 1024
+
+// DirectAnswer leads every prompt (D-430): in plan mode the CLI otherwise
+// writes its answer into a plan file under its own home and asks for
+// confirmation, which a sandboxed window can neither read nor answer.
+const DirectAnswer = "Answer directly in text, in this reply. Answer the request below completely; " +
+	"do not use tools, do not write files or plans, " +
+	"and do not ask for confirmation.\n\n"
+
+// printTimeout is the CLI's own cap; the caller's context is the real one.
+const printTimeout = "15m"
 
 // Spec is one consult: Model is optional (the CLI's own default).
 type Spec struct {
@@ -54,11 +65,11 @@ func (c Consult) Oneshot(ctx context.Context, s Spec) (string, error) {
 	// plan is the CLI's read-only execution mode: no tool edits a file or runs
 	// a command, and print mode cannot ask. agy does not read stdin, so the
 	// prompt is the last argument.
-	args := []string{"--mode", "plan"}
+	args := []string{"--mode", "plan", "--output-format", "json", "--print-timeout", printTimeout}
 	if s.Model != "" {
 		args = append(args, "--model", s.Model)
 	}
-	args = append(args, "-p", s.Prompt)
+	args = append(args, "-p", DirectAnswer+s.Prompt)
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = dir
 	cmd.WaitDelay = 2 * time.Second // a killed CLI's children must not hold the pipes open
@@ -73,9 +84,30 @@ func (c Consult) Oneshot(ctx context.Context, s Spec) (string, error) {
 		}
 		return "", fmt.Errorf("agy: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
-	out := strings.TrimSpace(stdout.String())
-	if out == "" {
-		return "", errors.New("agy: empty reply")
+	return reply(stdout.String())
+}
+
+// reply reads the answer from the CLI's JSON output (D-430). Output without a
+// usable response field is an error that carries the raw stdout; a response
+// that only points at a plan file is an error too, since the file lives under
+// the agy home, which neither the window nor foremand reads.
+func reply(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	var doc struct {
+		Response string `json:"response"`
+	}
+	if err := json.Unmarshal([]byte(raw), &doc); err != nil || strings.TrimSpace(doc.Response) == "" {
+		if raw == "" {
+			return "", errors.New("agy: empty reply")
+		}
+		if len(raw) > 2000 {
+			raw = raw[:2000] + "..."
+		}
+		return "", fmt.Errorf("agy: output has no JSON response field; raw stdout: %s", raw)
+	}
+	out := strings.TrimSpace(doc.Response)
+	if strings.Contains(out, "implementation_plan.md") {
+		return "", fmt.Errorf("agy: the reply only points at a plan file under the agy home, not an answer: %s", out)
 	}
 	return out, nil
 }

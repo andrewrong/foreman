@@ -29,7 +29,7 @@ func TestWindowAgyEndToEnd(t *testing.T) {
 	os.MkdirAll(dir, 0o700)
 	os.WriteFile(filepath.Join(dir, "window.toml"), []byte("kind = \"req\"\nproject = \"proj-a\"\ncwd = \""+dir+"\"\n"), 0o600)
 	fake := filepath.Join(t.TempDir(), "agy")
-	os.WriteFile(fake, []byte("#!/bin/sh\necho \"args: $*\"\n"), 0o755)
+	os.WriteFile(fake, []byte("#!/bin/sh\nprintf '{\"response\":\"args: %s\"}' \"$(echo \"$*\" | tr -d '\\n\"')\"\n"), 0o755)
 	var p schema.Project
 	p.Window = schema.ProjectWindow{AgyMaxPromptBytes: 100000, AgyTimeout: schema.Duration(time.Minute), AgyPerHour: 5}
 	var logs bytes.Buffer
