@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -30,7 +29,7 @@ func RehearseCommand(ob *recover.Onboarding, inputs func(ctx context.Context, pr
 		}
 		rep := rehearse.Run(ctx, in)
 		text := rep.Text()
-		if err := ob.RecordRehearsal(ctx, project, rep.Passed(), text); err != nil {
+		if err := ob.RecordRehearsal(ctx, project, rep.Passed(), text, in.BaseSHA, in.ConfigHash); err != nil {
 			return text, fmt.Errorf("演练结果未能记录：%w", err)
 		}
 		return text, nil
@@ -73,7 +72,8 @@ func (a *App) rehearseInputs(cfg Config) func(context.Context, string) (rehearse
 		if _, err := a.checkOne(ctx, name, true); err != nil { // stage 1 is the pipeline's own base check
 			return rehearse.Inputs{}, err
 		}
-		in := rehearse.Inputs{Project: name, Repo: p.Mirror.Dir, Branch: branch, Terms: terms, Environ: os.Environ()}
+		in := rehearse.Inputs{Project: name, Sources: []string{p.Mirror.Dir}, Branch: branch, Terms: terms, BaseSHA: sha,
+			Acc: rehearse.DefaultAcc(), Override: p.override}
 		in.Prepare = func(context.Context) rehearse.Step { return a.prepareStep(name) }
 		if f, ok := a.Onboard.Item(name, "OB-20"); ok && f.Status != recover.ObPass {
 			in.CIFindings = []string{f.Detail}
@@ -83,6 +83,7 @@ func (a *App) rehearseInputs(cfg Config) func(context.Context, string) (rehearse
 			return a.Ops.CITestState(ctx, call, p.Repo, sha)
 		}
 		if cfg.CILive != nil {
+			in.ConfigHash = rehearse.ConfigHash(cfg.CILive(name))
 			in.L0 = l0Lines(cfg.CILive(name).L0, cfg.CILive(name).CI)
 		}
 		all, err := services.Load(cfg.Home, filepath.Join(cfg.Home, "config", "services.toml"))

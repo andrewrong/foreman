@@ -15,24 +15,26 @@ import (
 // ScratchBuild runs a keeper service's build line in a scratch checkout of
 // the base branch and checks that every declared artifact exists. Nothing is
 // deployed, started or written outside the scratch directory.
-func ScratchBuild(ctx context.Context, repo, branch string, s *services.Service, environ []string) Step {
+func ScratchBuild(ctx context.Context, acc Acc, sources []string, branch string, s *services.Service) Step {
 	st := Step{Stage: StageKeeper, Name: s.Name + " 构建产物", Class: ClassProject}
-	dir, err := os.MkdirTemp("", "rehearse-build-")
+	acc = acc.Filled()
+	dir, cleanup, err := acc.Checkout(ctx, sources, branch)
 	if err != nil {
 		st.Detail, st.Class = err.Error(), ClassForeman
 		return st
 	}
-	defer os.RemoveAll(dir)
-	if err := Checkout(ctx, repo, branch, dir); err != nil {
+	defer cleanup()
+	env, prefix, _, err := acc.Tools(dir)
+	if err != nil {
 		st.Detail, st.Class = err.Error(), ClassForeman
 		return st
 	}
 	for _, line := range s.Build {
-		if out, err := run(ctx, dir, line, environ); err != nil {
+		if out, exit, err := acc.Sh(ctx, dir, env, prefix, line); err != nil || exit != 0 {
 			if len(out) > 600 {
 				out = out[len(out)-600:]
 			}
-			st.Detail = fmt.Sprintf("构建命令失败：%s\n%v\n%s", line, err, out)
+			st.Detail = fmt.Sprintf("构建命令失败：%s\n(exit %d, %v)\n%s", line, exit, err, out)
 			return st
 		}
 	}

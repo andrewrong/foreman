@@ -19,8 +19,8 @@ func TestRehearsalIsReadOnly(t *testing.T) {
 	t.Setenv("TMPDIR", tmp)
 	before := tree(t, repo)
 	s := svc(t, "[services.w]\nway = \"host\"\nrepo = \"o/w\"\nbuild = [\"touch out.bin\"]\nartifacts = [\"out.bin\"]\nrun = [\"./out.bin\"]\n")
-	rep := Run(context.Background(), Inputs{Project: "demo", Repo: repo, Branch: "main", L0: []string{"touch scratch.flag"},
-		Services: []*services.Service{s["w"]}, All: s, Environ: os.Environ(),
+	rep := Run(context.Background(), Inputs{Project: "demo", Sources: []string{repo}, Branch: "main", L0: []string{"touch scratch.flag"},
+		Services: []*services.Service{s["w"]}, All: s,
 		CIState: func(context.Context) (string, error) { return "green", nil }})
 	if !rep.Passed() {
 		t.Fatalf("rehearsal should pass:\n%s", rep.Text())

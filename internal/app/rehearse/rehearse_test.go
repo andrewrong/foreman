@@ -62,10 +62,7 @@ func TestRehearsalPrivguardStrictTree(t *testing.T) {
 		"blob.go":               "package b\x00\x01\n",
 		"novel.zzz":             "plain text\n",
 	})
-	dir := t.TempDir()
-	if err := Checkout(context.Background(), repo, "main", dir); err != nil {
-		t.Fatal(err)
-	}
+	dir := checkoutOf(t, repo)
 	st := StrictTree(context.Background(), dir, nil)
 	if st.OK || st.Stage != StageTree {
 		t.Fatalf("want failed tree stage, got %+v", st)
@@ -84,10 +81,7 @@ func TestRehearsalPrivguardStrictTree(t *testing.T) {
 		t.Errorf("class = %v", st.Class)
 	}
 	clean := gitRepo(t, map[string]string{"a.go": "package a\n"})
-	d2 := t.TempDir()
-	if err := Checkout(context.Background(), clean, "main", d2); err != nil {
-		t.Fatal(err)
-	}
+	d2 := checkoutOf(t, clean)
 	if st := StrictTree(context.Background(), d2, nil); !st.OK {
 		t.Fatalf("clean tree failed: %+v", st)
 	}
@@ -97,7 +91,7 @@ func TestRehearsalKeeperScratchBuildArtifacts(t *testing.T) {
 	repo := gitRepo(t, map[string]string{"main.txt": "x\n"})
 	run := func(build, artifacts string) Step {
 		m := svc(t, "[services.web]\nway = \"host\"\nrepo = \"o/web\"\nbuild = ["+build+"]\nartifacts = ["+artifacts+"]\nrun = [\"./web\"]\n")
-		return ScratchBuild(context.Background(), repo, "main", m["web"], os.Environ())
+		return ScratchBuild(context.Background(), Acc{}, []string{repo}, "main", m["web"])
 	}
 	if st := run(`"cp main.txt web"`, `"web"`); !st.OK {
 		t.Fatalf("good build failed: %+v", st)
@@ -119,10 +113,7 @@ func TestRehearsalKeeperStaticImageHealth(t *testing.T) {
 		"compose.yaml": "services:\n  app:\n    image: ${KEEPER_IMAGE}\n",
 		"bad.yaml":     "services:\n  app:\n    image: someone/else:1\n",
 	})
-	dir := t.TempDir()
-	if err := Checkout(context.Background(), repo, "main", dir); err != nil {
-		t.Fatal(err)
-	}
+	dir := checkoutOf(t, repo)
 	port := "8081"
 	base := "[services.a]\nway = \"docker\"\nrepo = \"o/a\"\nhealth = \"http://127.0.0.1:" + port + "/h\"\n"
 	if f := failed(StaticChecks(dir, svc(t, base)["a"], svc(t, base))); len(f) != 0 {

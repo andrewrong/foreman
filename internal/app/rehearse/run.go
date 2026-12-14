@@ -2,20 +2,29 @@ package rehearse
 
 import (
 	"context"
-	"os"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // Inputs is everything one rehearsal needs; the caller (internal/app) fills it
 // from the live project, this package never reads live state itself.
 type Inputs struct {
 	Project string
-	// Repo is a local git directory holding Branch (the project's mirror).
-	Repo, Branch string
-	Terms        []string
-	// Prepare is stage 1: environment preparation and the base L0, taken from
-	// the same onboarding check the pipeline uses.
+	// Sources are local git directories holding Branch, tried in order (the
+	// project's mirror, then its working copy); Branch is the base branch.
+	Sources []string
+	Branch  string
+	Terms   []string
+	// BaseSHA and ConfigHash identify what was rehearsed; the caller records
+	// them with the result (D-425).
+	BaseSHA, ConfigHash string
+	// Acc is the tool environment shared with draft check; nil fields take the
+	// real implementation. Override are the project's profile overrides.
+	Acc      Acc
+	Override map[string]model.ProfileOverride
+	// Prepare is the optional extra check of stage 1 (the onboarding check
+	// the pipeline uses), run besides the install steps.
 	Prepare func(ctx context.Context) Step
 	// L0 are the shell lines of stage 2: the L0 commands and [[ci]] l0 rows.
 	L0 []string
@@ -27,28 +36,27 @@ type Inputs struct {
 	// findings of the workflow files.
 	CIState    func(ctx context.Context) (string, error)
 	CIFindings []string
-	Environ    []string
 }
 
 // Run runs every stage in a scratch checkout and removes it. It only reads
-// Repo; nothing outside the scratch directory is written.
+// Sources; nothing outside the scratch directory is written. Stage 1 runs the
+// install steps of the acceptance stage (stage/check PrepareSteps), the same
+// path `foreman draft check` takes.
 func Run(ctx context.Context, in Inputs) Report {
 	r := Report{Project: in.Project}
 	add := func(s ...Step) { r.Steps = append(r.Steps, s...) }
+	acc := in.Acc.Filled()
+	dir, cleanup, err := acc.Checkout(ctx, in.Sources, in.Branch)
+	if err != nil {
+		add(Step{Stage: StagePrepare, Name: "干净检出基线分支", Detail: err.Error(), Class: ClassForeman})
+		return r
+	}
+	defer cleanup()
+	add(prepareStage(ctx, acc, dir, in))
 	if in.Prepare != nil {
 		add(in.Prepare(ctx))
 	}
-	dir, err := os.MkdirTemp("", "rehearse-")
-	if err != nil {
-		add(Step{Stage: StageDryRun, Name: "临时目录", Detail: err.Error(), Class: ClassForeman})
-		return r
-	}
-	defer os.RemoveAll(dir)
-	if err := Checkout(ctx, in.Repo, in.Branch, dir); err != nil {
-		add(Step{Stage: StageDryRun, Name: "干净检出基线分支", Detail: err.Error(), Class: ClassForeman})
-		return r
-	}
-	add(DryRun(ctx, dir, in.L0, in.Environ), StrictTree(ctx, dir, in.Terms))
+	add(DryRun(ctx, acc, dir, in.L0), StrictTree(ctx, dir, in.Terms))
 	var state string
 	var serr error
 	if in.CIState != nil {
@@ -56,8 +64,26 @@ func Run(ctx context.Context, in Inputs) Report {
 	}
 	add(CIStage(state, serr, in.CIFindings))
 	for _, s := range in.Services {
-		add(ScratchBuild(ctx, in.Repo, in.Branch, s, in.Environ))
+		add(ScratchBuild(ctx, acc, in.Sources, in.Branch, s))
 		add(StaticChecks(dir, s, in.All)...)
 	}
 	return r
+}
+
+// prepareStage is stage 1: the environment is prepared the way the pipeline
+// prepares it before acceptance. A failing install step is the project's
+// (lockfile or manifest), a broken tool environment is foreman's.
+func prepareStage(ctx context.Context, acc Acc, dir string, in Inputs) Step {
+	st := Step{Stage: StagePrepare, Name: "环境准备（安装依赖）", Class: ClassProject}
+	env, prefix, _, err := acc.Tools(dir)
+	if err != nil {
+		st.Detail, st.Class = err.Error(), ClassForeman
+		return st
+	}
+	if why := acc.Prepare(ctx, dir, env, prefix, in.Override); why != "" {
+		st.Detail = why
+		return st
+	}
+	st.OK = true
+	return st
 }

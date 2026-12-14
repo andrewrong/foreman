@@ -79,6 +79,10 @@ type ObTarget struct {
 	// Rehearse turns on admission item S7, the latest onboarding rehearsal
 	// (D-425); false leaves S7 unchecked.
 	Rehearse bool
+	// ConfigHash is the hash of the project's configuration in force now; a
+	// passed rehearsal recorded with another hash is stale (D-425). Nil: no
+	// staleness check.
+	ConfigHash func() string
 	// Base is true for an explicit `foreman onboard`: the base L0 runs.
 	Base bool
 	// RectifyUntil is the project's admission.rectify_until (YYYY-MM-DD, "" =
@@ -161,7 +165,7 @@ func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) 
 	if st.langs != nil && !t.Tracking {
 		ars := admissionItems(ctx, t, *st.langs)
 		if t.Rehearse {
-			ars = append(ars, o.s7Result(ctx, t.Project))
+			ars = append(ars, o.s7Result(ctx, t.Project, t.cfgHash()))
 		}
 		res = o.applyAdmission(ctx, t, st, res, ars)
 	}
@@ -477,4 +481,11 @@ func (o *Onboarding) SavedRoots(ctx context.Context, project string) ([]model.Ro
 		return rows.Err()
 	})
 	return out, err
+}
+
+func (t ObTarget) cfgHash() string {
+	if t.ConfigHash == nil {
+		return ""
+	}
+	return t.ConfigHash()
 }
