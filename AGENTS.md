@@ -43,7 +43,7 @@ foreman 是 agent-crew 的 Go 重写：程序驱动的 AI 开发流水线。spec
 ## 凭据
 - 不读取、不打印任何 token 文件内容；只允许在命令里以 $(cat 文件) 注入请求头
 - 不登录任何服务，不读 agy-home、~/.ssh、~/.config/gh 下的凭据
-- GitHub PAT 只授权 foreman-sandbox 仓库，没有 workflows 权限
+- GitHub PAT 只授权 foreman-sandbox 仓库；可改 workflow，但触及 .github/ 的需求合并前需 owner 批准（D-436）
 
 ## git
 - 每个任务一个分支 task/<编号>-<短名>，从 design/v1-spec 或其后的开发分支切出

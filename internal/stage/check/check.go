@@ -49,7 +49,8 @@ type Env struct {
 	// (D-085); nil means system tools only.
 	Toolchain launch.ToolchainSource
 	// Forbidden are the path globs no step may touch (check:forbidden-paths,
-	// D-063); nil means DefaultForbidden.
+	// D-063); nil means none: workflow changes are allowed here and held for
+	// the owner before merge (G-05, D-436).
 	Forbidden []string
 	// Routing is the failure routing of D-105 (issue log, baseline
 	// comparison, main-branch failures); nil switches it off.
@@ -72,12 +73,6 @@ type Env struct {
 	scanner *privguard.Scanner
 
 	goList func(ctx context.Context, dir string, out, errOut io.Writer) (launch.Exit, error)
-}
-
-// DefaultForbidden is guardrail G-05: the PAT has no workflows permission
-// (ACR-22), so a change under .github/** could never be pushed.
-func DefaultForbidden() []string {
-	return []string{".github/**"}
 }
 
 // Request is one check Run.
@@ -511,8 +506,8 @@ func privacy(ctx context.Context, env Env, r Request, head string) (model.Event,
 // L0 command runs, and says what to do instead (G-05).
 func forbidden(ctx context.Context, env Env, head string) (model.Event, bool, error) {
 	globs := env.Forbidden
-	if globs == nil {
-		globs = DefaultForbidden()
+	if len(globs) == 0 {
+		return model.Event{}, false, nil
 	}
 	files, err := env.Integ.PRFiles(ctx, head)
 	if err != nil {
@@ -528,7 +523,7 @@ func forbidden(ctx context.Context, env Env, head string) (model.Event, bool, er
 	}
 	return model.Event{Name: model.EventCheckFail, Head: head, FailingTests: []string{"forbidden-paths"},
 		LogTail: "forbidden-paths: the diff touches " + strings.Join(hits, ", ") +
-			"\nThese paths cannot be changed by foreman (no workflows permission). Revert the change and " +
+			"\nThese paths cannot be changed by foreman. Revert the change and " +
 			"write a discovery describing it for the owner."}, true, nil
 }
 
