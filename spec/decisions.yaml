@@ -2555,3 +2555,9 @@ decisions:
     enforced_by: "test:privguard-keep-placeholder-allowed"
     status: active
     # end D-422
+  - id: D-423
+    date: 2026-12-14
+    statement: "（任务 423；事因：2026-12-12 影子对照中 foreman ship 合并 406+405 时 exit 11（merge_fail），同一输入 ship.sh 给出 local_ok；只在文本里引用 D-344、D-329，不修改它们）重新生成的 spec/tests.yaml 在 ship 里必须能提交。已证实的根因：ops.Git 以 privguard.ScrubbedGitEnv 运行 git，其中有 LC_ALL=C，git 触发的 pre-commit 钩子因此继承 LC_ALL=C；钩子里的 TestTestsYamlFresh 调用 tools/testtrace.rb --check，该脚本用 File.read 读 spec/tests.yaml，C 区域下 Ruby 把它按 US-ASCII 读入，而重新生成的文本是 UTF-8（头部注释含非 ASCII 破折号），两个字符串的编码不同、含非 ASCII 字节，lines.sort 的比较不相等，于是对一份刚由 testtrace --write 生成的新文件报“stale or was mangled by a merge”，提交被钩子拒绝，ship 以 ExitGate（11）结束；ship.sh 在用户环境（UTF-8）下提交，不受影响。修复：① tools/testtrace.rb 在文件开头设 Encoding.default_external = UTF-8，读写 spec 与测试源文件一律按 UTF-8，与调用者的 locale 无关，--check 在 LC_ALL=C 下与 --write 在 UTF-8 下一致。② ship 的 git 环境（D-344 的清洗环境）不变，不为钩子单独放开环境变量；钩子与工具对环境的依赖在工具一侧消除。③ 测试经 ship.Run 入口，用真实 git 与真实 tools/testtrace.rb、仓库的 pre-commit 钩子（按 testtrace --check 检查新鲜度），两条分支各加一个测试，合并后 tests.yaml 过期，断言推送到 dev 的是“spec: regenerate tests.yaml after merge”提交，且其 tests.yaml 含两个新测试。未覆盖：真实的 pre-commit 全套钩子（golangci-lint、privguard）与真实的 406+405 分支未在测试里重放（根因已用这两条分支的原提交在临时 worktree 里复现：同一份文件在 LC_ALL=C 下 --check 退出 1，在 UTF-8 下退出 0）。"
+    enforced_by: "test:ship-merge-commits-fresh-tests-yaml"
+    status: active
+    # end D-423

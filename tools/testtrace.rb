@@ -3,6 +3,10 @@
 # Usage: ruby tools/testtrace.rb [--write | --check]
 require 'yaml'
 
+# The output has non-ASCII text (the header dash): read and write files as UTF-8 whatever the locale, so a
+# --check under LC_ALL=C (a git hook run by a scrubbed-environment caller, D-423) agrees with a --write under UTF-8.
+Encoding.default_external = Encoding::UTF_8
+
 # Psych 4 (ruby 3.1+) load_file is safe_load and rejects the unquoted dates in spec/; older Psych has no unsafe_load_file.
 def load_yaml(path)
   YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(path) : YAML.load_file(path)
