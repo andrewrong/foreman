@@ -85,6 +85,12 @@ func validateNotify(file string, n *Notify) []error {
 	if n.IdleAfter.D() < 0 {
 		c.bad("idle_after", "must not be negative (0 switches the idle notice off)")
 	}
+	if n.StallAfter.D() < 0 {
+		c.bad("stall_after", "must not be negative (0 switches the stall routing off)")
+	}
+	if n.StallRemindAfter.D() < 0 {
+		c.bad("stall_remind_after", "must not be negative (0 switches the reminder off)")
+	}
 	return c.errs
 }
 
