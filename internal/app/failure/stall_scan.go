@@ -20,7 +20,7 @@ func (s Stalls) scan(ctx context.Context, now time.Time) ([]Stall, error) {
 	if err != nil {
 		return nil, err
 	}
-	live, err := s.scanLive(ctx)
+	live, err := s.scanLive(ctx, now)
 	if err != nil {
 		return nil, err
 	}
@@ -154,8 +154,9 @@ func (s Stalls) openOnly(ctx context.Context, ids []string) []string {
 
 // scanLive lists merged requirements whose commit is not yet running: the
 // deploy is foreman's to look at, or the owner's when every service it needs
-// deploys by hand (D-433).
-func (s Stalls) scanLive(ctx context.Context) (out []Stall, err error) {
+// deploys by hand (D-433). One waiting for a deploy window is not late until
+// the grace after the window opened has passed (D-438).
+func (s Stalls) scanLive(ctx context.Context, now time.Time) (out []Stall, err error) {
 	err = s.Work.Read(ctx, func(tx *sql.Tx) error {
 		rs, err := tx.QueryContext(ctx, `SELECT req_id, project, merged_at, COALESCE(files, '[]') FROM req_live WHERE state = 'pending' ORDER BY merged_at`)
 		if err != nil {
@@ -171,6 +172,12 @@ func (s Stalls) scanLive(ctx context.Context) (out []Stall, err error) {
 				Text: fmt.Sprintf("需求 %s 已合并，但它的提交还没在服务里运行（合并于 %s）。\n你要做的：主窗口查看部署（foreman status、keeper 日志），部署没发生或失败就处理或重新触发。", req, at)}
 			var files []string
 			_ = json.Unmarshal([]byte(raw), &files)
+			if s.DeployFrom != nil {
+				// waiting for the deploy window is expected: the grace starts at its opening
+				if from := s.DeployFrom(project, files, now); from.After(st.Since) {
+					st.Since = from
+				}
+			}
 			if s.ManualDeploy != nil {
 				if names := s.ManualDeploy(project, files); len(names) > 0 {
 					st.Actor = ActorDeployOwner

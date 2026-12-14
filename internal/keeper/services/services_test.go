@@ -245,6 +245,38 @@ func TestServicesWindowTextOpenTime(t *testing.T) {
 	}
 }
 
+// test:services-window-start (D-438): inside the window it is the latest
+// opening, outside the next one; a service with no window has none.
+func TestServicesWindowStart(t *testing.T) {
+	t.Parallel()
+	got, err := Parse("/h", projectService) // 22:00-06:00 UTC
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := got["sched"]
+	utc := func(d, h, m int) time.Time { return time.Date(2026, 12, d, h, m, 0, 0, time.UTC) }
+	local := time.FixedZone("+08", 8*3600)
+	for _, tc := range []struct {
+		name       string
+		now, start time.Time
+	}{
+		{"outside, before tonight", utc(14, 10, 0), utc(14, 22, 0)},
+		{"outside, just after close", utc(14, 6, 0), utc(14, 22, 0)},
+		{"inside, same evening", utc(14, 23, 30), utc(14, 22, 0)},
+		{"inside, after midnight", utc(15, 2, 0), utc(14, 22, 0)},
+		{"inside at the opening minute", utc(14, 22, 0), utc(14, 22, 0)},
+		{"asked in another zone", utc(15, 2, 0).In(local), utc(14, 22, 0)},
+	} {
+		start, ok := s.WindowStart(tc.now)
+		if !ok || !start.Equal(tc.start) {
+			t.Errorf("%s: %v %v, want %v", tc.name, start, ok, tc.start)
+		}
+	}
+	if _, ok := (&Service{}).WindowStart(utc(14, 10, 0)); ok {
+		t.Error("a service with no window has no opening")
+	}
+}
+
 func TestServicesAffectedAndMigrationChanged(t *testing.T) {
 	t.Parallel()
 	got, err := Parse("/h", projectService)

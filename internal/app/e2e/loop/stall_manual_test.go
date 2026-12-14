@@ -18,12 +18,22 @@ import (
 // (kind outcome_stall) and the main-window notes after the loop's stall tick.
 func stallWorld(t *testing.T, deploy string) (owner []string, mainNotes int) {
 	t.Helper()
+	return stallWorldWindow(t, deploy, nil)
+}
+
+// stallWorldWindow is stallWorld with a deploy window the service has: window
+// gets the clock's now and returns the toml lines of the window (UTC).
+func stallWorldWindow(t *testing.T, deploy string, window func(now time.Time) string) (owner []string, mainNotes int) {
+	t.Helper()
 	s := NewScenarioSeeded(t, noSeed)
 	cfgDir := filepath.Join(s.Cfg.Home, "config")
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	toml := "[services.widgets]\nway = \"docker\"\nrepo = \"" + s.Cfg.Repo.String() + "\"\ndeploy = \"" + deploy + "\"\n"
+	if window != nil {
+		toml += window(s.Clk.Now())
+	}
 	if err := os.WriteFile(filepath.Join(cfgDir, "services.toml"), []byte(toml), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -77,6 +87,33 @@ func TestStallAutoDeployMergeNoticeStaysWithMain(t *testing.T) {
 	t.Parallel()
 	owner, notes := stallWorld(t, "auto")
 	if notes != 1 || len(owner) != 0 {
+		t.Fatalf("owner notices %q, main notes %d", owner, notes)
+	}
+}
+
+// hhmm is the deploy_window clock text of t.
+func hhmm(t time.Time) string { return t.UTC().Format("15:04") }
+
+// The merge sits outside the service's deploy window: the keeper is deferring
+// it on purpose, so neither the main window nor the owner is told (D-438).
+func TestStallLiveWaitingForDeployWindowSendsNothing(t *testing.T) {
+	t.Parallel()
+	owner, notes := stallWorldWindow(t, "auto", func(now time.Time) string {
+		return "deploy_window = \"" + hhmm(now.Add(time.Hour)) + "-" + hhmm(now.Add(5*time.Hour)) + "\"\ndeploy_zone = \"UTC\"\n"
+	})
+	if notes != 0 || len(owner) != 0 {
+		t.Fatalf("owner notices %q, main notes %d", owner, notes)
+	}
+}
+
+// The window opened 30 minutes ago although the merge is two hours old: the
+// grace (one hour) runs from the opening, so it has not passed yet.
+func TestStallLiveGraceRunsFromWindowOpening(t *testing.T) {
+	t.Parallel()
+	owner, notes := stallWorldWindow(t, "auto", func(now time.Time) string {
+		return "deploy_window = \"" + hhmm(now.Add(-30*time.Minute)) + "-" + hhmm(now.Add(4*time.Hour)) + "\"\ndeploy_zone = \"UTC\"\n"
+	})
+	if notes != 0 || len(owner) != 0 {
 		t.Fatalf("owner notices %q, main notes %d", owner, notes)
 	}
 }

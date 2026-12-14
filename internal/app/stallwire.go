@@ -65,6 +65,7 @@ func (a *App) stalls(cfg Config) failure.Stalls {
 		Judge:        stallJudge{a},
 		Unchecked:    a.uncheckedProjects,
 		ManualDeploy: a.manualDeployServices,
+		DeployFrom:   a.deployWindowStart,
 	}
 }
 
@@ -85,6 +86,26 @@ func (a *App) manualDeployServices(project string, files []string) []string {
 		names = append(names, s.Name)
 	}
 	return names
+}
+
+// deployWindowStart is the latest time the keeper's deploy window of any
+// automatic service a change of files deploys opened (or opens next, while it
+// is closed); the zero time when none has a window (D-438). Manual services are
+// not deferred by the keeper.
+func (a *App) deployWindowStart(project string, files []string, now time.Time) time.Time {
+	if a.live == nil {
+		return time.Time{}
+	}
+	var from time.Time
+	for _, s := range a.neededServices(livetrack.Pending{Req: livetrack.Req{Project: project}, Files: files}) {
+		if s.Deploy != "auto" {
+			continue
+		}
+		if w, ok := s.WindowStart(now); ok && w.After(from) {
+			from = w
+		}
+	}
+	return from
 }
 
 // uncheckedProjects names the projects whose pre-work self-check did not
