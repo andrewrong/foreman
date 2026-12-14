@@ -39,6 +39,10 @@ cat | tr a-z A-Z
 	if !strings.Contains(r, "-m gemini-x") || !strings.Contains(r, "-p ") {
 		t.Errorf("argv %q lacks -p or -m", r)
 	}
+	// Headless mode must not run tools or edit files (checked against gemini 0.54).
+	if !strings.Contains(r, "--approval-mode plan") || !strings.Contains(r, "--skip-trust") {
+		t.Errorf("argv %q lacks the read-only approval mode or the trust skip", r)
+	}
 	if strings.Contains(r, "secret prompt") {
 		t.Errorf("prompt text leaked into argv: %q", r)
 	}

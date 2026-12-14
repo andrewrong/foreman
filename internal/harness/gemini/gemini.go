@@ -45,9 +45,12 @@ func (c Consult) Oneshot(ctx context.Context, s Spec) (string, error) {
 		return "", fmt.Errorf("gemini: %w", err)
 	}
 	defer os.RemoveAll(dir)
-	args := []string{"-p", instruction}
+	// plan is the CLI's read-only approval mode: no tool edits a file or runs a
+	// command, and headless mode cannot ask. --skip-trust stops the untrusted-
+	// folder prompt for the empty directory.
+	args := []string{"--approval-mode", "plan", "--skip-trust", "-p", instruction}
 	if s.Model != "" {
-		args = []string{"-m", s.Model, "-p", instruction}
+		args = append([]string{"-m", s.Model}, args...)
 	}
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = dir
