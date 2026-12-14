@@ -6,7 +6,7 @@ import (
 )
 
 // WindowCapPath is the route a sandboxed window uses to ask the daemon to run
-// a capability for it, such as Gemini (D-426).
+// a capability for it, such as Agy (D-426).
 const WindowCapPath = "/v1/window-cap" // POST WindowCapCommand
 
 // windowCapBodyLimit caps the body of WindowCapPath: the prompt limit of a

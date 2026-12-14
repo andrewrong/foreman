@@ -49,6 +49,9 @@ tests:
 - {"name":"test:adopt-remote-adopts-equal-tree-divergence","covers":["D-333"]}
 - {"name":"test:adopt-remote-keeps-a-local-branch-ahead-of-the-remote","covers":["D-333"]}
 - {"name":"test:adopted-warm-cache-without-record-is-extended-in-place","covers":["D-178"]}
+- {"name":"test:agy-oneshot-failure-is-error","covers":["D-426"]}
+- {"name":"test:agy-oneshot-home-default-and-arg-limit","covers":["D-426"]}
+- {"name":"test:agy-oneshot-runs-cli-with-prompt-as-last-argument","covers":["D-426"]}
 - {"name":"test:all-projects-wire-failure-stops-daemon","covers":["D-306"]}
 - {"name":"test:answer-by-window-is-attributed","covers":["D-387"]}
 - {"name":"test:answer-by-window-needs-reason","covers":["D-387","D-421"]}
@@ -420,8 +423,6 @@ tests:
 - {"name":"test:forge-text-limits","covers":["D-196"]}
 - {"name":"test:forge-unknown-conclusion-warns-once","covers":["D-196"]}
 - {"name":"test:forge-updates-meter-from-headers","covers":["forge:FG-2"]}
-- {"name":"test:gemini-oneshot-failure-is-error","covers":["D-426"]}
-- {"name":"test:gemini-oneshot-runs-cli-with-prompt-on-stdin","covers":["D-426"]}
 - {"name":"test:github-ci-action-required-reaches-owner","covers":["D-196","D-266"]}
 - {"name":"test:github-ci-conclusions-decide-l1","covers":["D-196"]}
 - {"name":"test:github-ci-not-yet-reported-keeps-waiting","covers":["D-196"]}
@@ -930,6 +931,7 @@ tests:
 - {"name":"test:runs-time-sum-across-restart","covers":["D-186"]}
 - {"name":"test:runs-time-wait-cause-changes","covers":["D-186"]}
 - {"name":"test:runs-waste-command","covers":["D-166"]}
+- {"name":"test:runtime-agy-command","covers":["D-426"]}
 - {"name":"test:rust-cache-inputs","covers":["D-346"]}
 - {"name":"test:rust-caches-and-warm","covers":["D-346"]}
 - {"name":"test:rust-full-on-manifest-changes","covers":["D-346"]}
@@ -1176,6 +1178,7 @@ tests:
 - {"name":"test:warm-writes-an-empty-record-for-a-project-without-dependencies","covers":["D-178"]}
 - {"name":"test:window-add-creates-data","covers":["D-373"]}
 - {"name":"test:window-address-from-id","covers":["D-375"]}
+- {"name":"test:window-agy-end-to-end","covers":["D-426"]}
 - {"name":"test:window-cap-audit-has-no-prompt-text","covers":["D-426"]}
 - {"name":"test:window-cap-rate-limits-per-project","covers":["D-426"]}
 - {"name":"test:window-cap-refuses-oversize-prompt","covers":["D-426"]}
@@ -1186,7 +1189,6 @@ tests:
 - {"name":"test:window-exec-main-argv","covers":["D-373","D-375","D-376"]}
 - {"name":"test:window-exec-refuses-broken-config","covers":["D-373"]}
 - {"name":"test:window-exec-requirement-argv","covers":["D-373","D-374","D-375","D-376"]}
-- {"name":"test:window-gemini-end-to-end","covers":["D-426"]}
 - {"name":"test:window-list-shows-pending-notes","covers":["D-387"]}
 - {"name":"test:window-list-status-from-claude-agents","covers":["D-373","D-375"]}
 - {"name":"test:window-live-from-session-registry","covers":["D-375"]}

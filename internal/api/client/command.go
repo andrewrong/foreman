@@ -158,7 +158,7 @@ func call(ctx context.Context, socket, method, path string, body, out any) error
 }
 
 // WindowCap asks the daemon to run capability for window with input, such as a
-// Gemini prompt, and returns the reply (D-426).
+// Agy prompt, and returns the reply (D-426).
 func WindowCap(ctx context.Context, socket, window, capability, arg, input string) (string, error) {
 	return post(ctx, socket, server.WindowCapPath, server.WindowCapCommand{Window: window, Capability: capability, Arg: arg, Input: input})
 }

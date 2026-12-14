@@ -6,9 +6,9 @@ import "time"
 // turn the daemon's capability into an unbounded one.
 func (c *checker) window(p *Project) {
 	w := p.Window
-	c.rangeInt("window.gemini_max_prompt_bytes", w.GeminiMaxPromptBytes, 1, 1000000)
-	if d := w.GeminiTimeout.D(); d < time.Second || d > 15*time.Minute {
-		c.bad("window.gemini_timeout", "%s out of range [1s, 15m]", d)
+	c.rangeInt("window.agy_max_prompt_bytes", w.AgyMaxPromptBytes, 1, 921600)
+	if d := w.AgyTimeout.D(); d < time.Second || d > 15*time.Minute {
+		c.bad("window.agy_timeout", "%s out of range [1s, 15m]", d)
 	}
-	c.rangeInt("window.gemini_per_hour", w.GeminiPerHour, 1, 600)
+	c.rangeInt("window.agy_per_hour", w.AgyPerHour, 1, 600)
 }

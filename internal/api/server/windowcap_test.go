@@ -27,17 +27,17 @@ func TestWindowCapRouteCarriesLargePrompt(t *testing.T) {
 		got = WindowCapCommand{Window: w, Capability: c, Arg: a, Input: in}
 		return "reply", nil
 	}}
-	rec := post(src, WindowCapCommand{Window: "w1", Capability: "gemini", Arg: "m", Input: big})
+	rec := post(src, WindowCapCommand{Window: "w1", Capability: "agy", Arg: "m", Input: big})
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"reply"`) {
 		t.Fatalf("status %d body %q", rec.Code, rec.Body.String())
 	}
-	if got.Window != "w1" || got.Capability != "gemini" || got.Arg != "m" || got.Input != big {
+	if got.Window != "w1" || got.Capability != "agy" || got.Arg != "m" || got.Input != big {
 		t.Errorf("hook saw window=%q cap=%q arg=%q input=%d bytes", got.Window, got.Capability, got.Arg, len(got.Input))
 	}
-	if rec := post(Source{}, WindowCapCommand{Window: "w1", Capability: "gemini"}); rec.Code != http.StatusNotImplemented {
+	if rec := post(Source{}, WindowCapCommand{Window: "w1", Capability: "agy"}); rec.Code != http.StatusNotImplemented {
 		t.Errorf("unwired: status %d, want 501", rec.Code)
 	}
-	over := post(src, WindowCapCommand{Window: "w1", Capability: "gemini", Input: strings.Repeat("y", 3<<20)})
+	over := post(src, WindowCapCommand{Window: "w1", Capability: "agy", Input: strings.Repeat("y", 3<<20)})
 	if over.Code != http.StatusBadRequest {
 		t.Errorf("3 MiB body: status %d, want 400", over.Code)
 	}

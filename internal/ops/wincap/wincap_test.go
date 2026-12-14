@@ -38,7 +38,7 @@ func newRig(t *testing.T) *rig {
 			return "", errors.New("没有窗口 " + w)
 		},
 		Policy: func(project, _ string) (Policy, bool) { p, ok := r.policy[project]; return p, ok },
-		Caps: map[string]Run{"gemini": func(ctx context.Context, arg, input string) (string, error) {
+		Caps: map[string]Run{"agy": func(ctx context.Context, arg, input string) (string, error) {
 			mu.Lock()
 			r.ran = append(r.ran, input)
 			mu.Unlock()
@@ -60,15 +60,15 @@ func (r *rig) last() Record { return r.audit[len(r.audit)-1] }
 // test:window-cap-refuses-when-disabled (D-426)
 func TestWindowCapRefusesWhenDisabled(t *testing.T) {
 	r := newRig(t)
-	_, err := r.call("b-req", "gemini", "hi")
-	if err == nil || !strings.Contains(err.Error(), "gemini_enabled") {
-		t.Fatalf("err = %v; want a refusal naming gemini_enabled", err)
+	_, err := r.call("b-req", "agy", "hi")
+	if err == nil || !strings.Contains(err.Error(), "agy_enabled") {
+		t.Fatalf("err = %v; want a refusal naming agy_enabled", err)
 	}
 	if len(r.ran) != 0 || r.last().Outcome != "disabled" || r.last().Project != "beta" {
 		t.Errorf("ran %v, audit %+v", r.ran, r.last())
 	}
 	// The other project, with its own policy, still works.
-	if got, err := r.call("a-req", "gemini", "hi"); err != nil || got != "answer:m1:hi" {
+	if got, err := r.call("a-req", "agy", "hi"); err != nil || got != "answer:m1:hi" {
 		t.Errorf("enabled project: %q, %v", got, err)
 	}
 }
@@ -76,13 +76,13 @@ func TestWindowCapRefusesWhenDisabled(t *testing.T) {
 // test:window-cap-refuses-oversize-prompt (D-426)
 func TestWindowCapRefusesOversizePrompt(t *testing.T) {
 	r := newRig(t)
-	if _, err := r.call("a-req", "gemini", strings.Repeat("x", 21)); err == nil || !strings.Contains(err.Error(), "gemini_max_prompt_bytes") {
+	if _, err := r.call("a-req", "agy", strings.Repeat("x", 21)); err == nil || !strings.Contains(err.Error(), "agy_max_prompt_bytes") {
 		t.Fatalf("err = %v; want a size refusal naming the key", err)
 	}
 	if len(r.ran) != 0 || r.last().Outcome != "too_large" || r.last().InputBytes != 21 {
 		t.Errorf("ran %v, audit %+v", r.ran, r.last())
 	}
-	if _, err := r.call("a-req", "gemini", strings.Repeat("x", 20)); err != nil {
+	if _, err := r.call("a-req", "agy", strings.Repeat("x", 20)); err != nil {
 		t.Errorf("a prompt at the limit: %v", err)
 	}
 }
@@ -93,22 +93,22 @@ func TestWindowCapRefusesOversizePrompt(t *testing.T) {
 func TestWindowCapRateLimitsPerProject(t *testing.T) {
 	r := newRig(t)
 	for i := 0; i < 2; i++ {
-		if _, err := r.call("a-req", "gemini", "q"); err != nil {
+		if _, err := r.call("a-req", "agy", "q"); err != nil {
 			t.Fatal(err)
 		}
 		r.clk.Advance(10 * time.Minute)
 	}
-	if _, err := r.call("a-req", "gemini", "q"); err == nil || !strings.Contains(err.Error(), "gemini_per_hour") {
+	if _, err := r.call("a-req", "agy", "q"); err == nil || !strings.Contains(err.Error(), "agy_per_hour") {
 		t.Fatalf("third call: %v; want a rate refusal", err)
 	}
 	if r.last().Outcome != "rate_limited" || len(r.ran) != 2 {
 		t.Errorf("audit %+v, ran %d", r.last(), len(r.ran))
 	}
 	r.clk.Advance(41 * time.Minute) // the first call is now 61 minutes old
-	if _, err := r.call("a-req", "gemini", "q"); err != nil {
+	if _, err := r.call("a-req", "agy", "q"); err != nil {
 		t.Errorf("after the first call left the hour: %v", err)
 	}
-	if _, err := r.call("a-req", "gemini", "q"); err == nil {
+	if _, err := r.call("a-req", "agy", "q"); err == nil {
 		t.Error("the window slid by one call, not by two")
 	}
 }
@@ -125,13 +125,13 @@ func TestWindowCapTimeoutKillsCapability(t *testing.T) {
 		return "", ctx.Err()
 	}
 	done := make(chan error)
-	go func() { _, err := r.call("a-req", "gemini", "slow"); done <- err }()
+	go func() { _, err := r.call("a-req", "agy", "slow"); done <- err }()
 	<-started
 	r.clk.BlockUntil(1)
 	r.clk.Advance(time.Minute)
 	err := <-done
-	if err == nil || !strings.Contains(err.Error(), "gemini_timeout") {
-		t.Fatalf("err = %v; want a timeout naming gemini_timeout", err)
+	if err == nil || !strings.Contains(err.Error(), "agy_timeout") {
+		t.Fatalf("err = %v; want a timeout naming agy_timeout", err)
 	}
 	if r.last().Outcome != "timeout" {
 		t.Errorf("audit %+v", r.last())
@@ -146,11 +146,11 @@ func TestWindowCapAuditHasNoPromptText(t *testing.T) {
 		r.clk.Advance(1500 * time.Millisecond)
 		return "reply-body-xyz", nil
 	}
-	if _, err := r.call("a-req", "gemini", "prompt-body-abc"); err != nil {
+	if _, err := r.call("a-req", "agy", "prompt-body-abc"); err != nil {
 		t.Fatal(err)
 	}
 	rec := r.last()
-	if rec.Window != "a-req" || rec.Project != "alpha" || rec.Capability != "gemini" || rec.Outcome != "ok" ||
+	if rec.Window != "a-req" || rec.Project != "alpha" || rec.Capability != "agy" || rec.Outcome != "ok" ||
 		rec.InputBytes != 15 || rec.OutputBytes != 14 || rec.Duration != 1500*time.Millisecond {
 		t.Errorf("record %+v", rec)
 	}
@@ -159,7 +159,7 @@ func TestWindowCapAuditHasNoPromptText(t *testing.T) {
 	}
 	// A failing capability is an error outcome.
 	r.reply = func(context.Context, string, string) (string, error) { return "", errors.New("boom") }
-	if _, err := r.call("a-req", "gemini", "q"); err == nil || r.last().Outcome != "error" {
+	if _, err := r.call("a-req", "agy", "q"); err == nil || r.last().Outcome != "error" {
 		t.Errorf("err %v, audit %+v", err, r.last())
 	}
 }
@@ -167,7 +167,7 @@ func TestWindowCapAuditHasNoPromptText(t *testing.T) {
 // test:window-cap-unknown-window-and-capability (D-426)
 func TestWindowCapUnknownWindowAndCapability(t *testing.T) {
 	r := newRig(t)
-	if _, err := r.call("ghost", "gemini", "q"); err == nil || r.last().Outcome != "unknown_window" {
+	if _, err := r.call("ghost", "agy", "q"); err == nil || r.last().Outcome != "unknown_window" {
 		t.Errorf("unknown window: %v, %+v", err, r.audit)
 	}
 	if _, err := r.call("a-req", "shell", "q"); err == nil || r.last().Outcome != "unknown_capability" {

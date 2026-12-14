@@ -35,7 +35,7 @@ type Policy struct {
 	PerHour       int
 }
 
-// Run is a capability: arg is an optional setting (for gemini, the model),
+// Run is a capability: arg is an optional setting (for agy, the model),
 // input the text the window sent.
 type Run func(ctx context.Context, arg, input string) (string, error)
 
