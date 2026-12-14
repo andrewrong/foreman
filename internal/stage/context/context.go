@@ -174,7 +174,7 @@ func Render(in Input) string {
 		section("Other steps", lines...)
 		section("Discoveries and answered unknowns", bullets(in.Discoveries)...)
 		if in.Guidance != "" {
-			section("Guidance", in.Guidance)
+			section("Guidance from the owner or main window (read first; where it disagrees with Previous failure or Previous attempts, follow this)", in.Guidance)
 		}
 		if f := in.LastFailure; f != nil {
 			lines := []string{"Failing tests: " + strings.Join(f.FailingTests, ", "), "", "```", tail(f.LogTail, MaxLogLines), "```"}
