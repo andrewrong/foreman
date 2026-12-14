@@ -99,3 +99,62 @@ func TestWindowWakeUnreachable(t *testing.T) {
 		t.Fatal("no herdr, no error")
 	}
 }
+
+// The hook runs inside the window's sandbox, which cannot write the mailbox
+// (only its own session file and a seen marker), so the hook cannot move a note
+// to delivered/. A note must still be shown once, and the next start of the
+// window, outside the sandbox, files it (D-434).
+// test:window-drain-sandbox-shows-once (D-434)
+func TestWindowDrainSandboxShowsOnce(t *testing.T) {
+	r := newRig(t)
+	r.ok("add", "main-w")
+	r.ok("note", "main-w", "first note")
+	box := r.win("main-w", "mailbox")
+	if err := os.Chmod(box, 0o500); err != nil { // the sandbox: no rename out of the mailbox
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(box, 0o700) })
+
+	r.stdin = `{"hook_event_name":"UserPromptSubmit"}`
+	r.ok("_drain", "main-w")
+	if _, ctx := drainOut(t, r.out.String()); !strings.Contains(ctx, "first note") {
+		t.Fatalf("first drain: %q", ctx)
+	}
+	r.out.Reset()
+	r.stdin = `{"hook_event_name":"PostToolUse"}`
+	r.ok("_drain", "main-w")
+	if r.out.Len() != 0 {
+		t.Fatalf("a note was shown twice: %q", r.out.String())
+	}
+
+	// A note left later is still shown, once.
+	if err := os.Chmod(box, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r.ok("note", "main-w", "second note")
+	if err := os.Chmod(box, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	r.out.Reset()
+	r.stdin = `{"hook_event_name":"PostToolUse"}`
+	r.ok("_drain", "main-w")
+	if _, ctx := drainOut(t, r.out.String()); !strings.Contains(ctx, "second note") || strings.Contains(ctx, "first note") {
+		t.Fatalf("third drain: %q", ctx)
+	}
+
+	// The next start, outside the sandbox, shows neither again and files both.
+	if err := os.Chmod(box, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r.out.Reset()
+	r.ok("_exec", "main-w")
+	if p := r.prefixed("--append-system-prompt"); strings.Contains(p, "first note") || strings.Contains(p, "second note") {
+		t.Fatalf("start re-showed a shown note: %q", p)
+	}
+	if left, _ := filepath.Glob(filepath.Join(box, "*.note")); len(left) != 0 {
+		t.Fatalf("shown notes not filed: %v", left)
+	}
+	if done, _ := filepath.Glob(filepath.Join(box, "delivered", "*.note")); len(done) != 2 {
+		t.Fatalf("delivered: %v", done)
+	}
+}

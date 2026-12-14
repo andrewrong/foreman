@@ -20,6 +20,7 @@ const (
 	mailboxDir   = "mailbox"
 	deliveredDir = "delivered"
 	noteExt      = ".note"
+	seenFile     = "mailbox.seen" // highest note number a hook showed (D-434)
 	maxNoteBytes = 64 << 10
 	ownerCaller  = "owner"
 	callerEnv    = "FOREMAN_CALLER"
@@ -50,6 +51,7 @@ func leave(e Env, id, text string) error {
 	if err := os.MkdirAll(filepath.Join(dir, deliveredDir), 0o700); err != nil {
 		return err
 	}
+	sweep(e.Home, id) // outside any sandbox here: file what the hooks showed
 	n, err := lastNumber(dir)
 	if err != nil {
 		return err
@@ -90,8 +92,59 @@ func lastNumber(dir string) (int, error) {
 	return last, nil
 }
 
-// pending lists the notes not yet delivered to window id, oldest first.
+// noteNumber is the number in the name of a note file.
+func noteNumber(name string) (int, bool) {
+	v, err := strconv.Atoi(strings.TrimSuffix(name, noteExt))
+	return v, err == nil && strings.HasSuffix(name, noteExt)
+}
+
+// seen is the highest note number a hook showed window id. The hook runs in the
+// window's sandbox, which cannot move a note out of the mailbox, so it records
+// the number in a file the sandbox may write (D-434).
+func seen(home, id string) int {
+	b, err := os.ReadFile(filepath.Join(windowDir(home, id), seenFile))
+	if err != nil {
+		return 0
+	}
+	v, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	return v
+}
+
+// markSeen records that the hook showed ns.
+func markSeen(home, id string, ns []note) error {
+	top := seen(home, id)
+	for _, n := range ns {
+		if v, ok := noteNumber(filepath.Base(n.path)); ok {
+			top = max(top, v)
+		}
+	}
+	return os.WriteFile(filepath.Join(windowDir(home, id), seenFile), []byte(strconv.Itoa(top)+"\n"), 0o600)
+}
+
+// sweep moves the notes a hook showed to delivered/. Best effort: it only works
+// outside the sandbox, and a note that stays is not shown again anyway.
+func sweep(home, id string) {
+	if ns, err := notes(home, id); err == nil {
+		_ = markDelivered(shownBy(ns, home, id, true))
+	}
+}
+
+func shownBy(ns []note, home, id string, shown bool) []note {
+	top := seen(home, id)
+	return slices.DeleteFunc(slices.Clone(ns), func(n note) bool {
+		v, _ := noteNumber(filepath.Base(n.path))
+		return (v <= top) != shown
+	})
+}
+
+// pending lists the notes not yet shown to window id, oldest first.
 func pending(home, id string) ([]note, error) {
+	ns, err := notes(home, id)
+	return shownBy(ns, home, id, false), err
+}
+
+// notes lists the notes in the mailbox of window id, shown or not.
+func notes(home, id string) ([]note, error) {
 	dir := filepath.Join(windowDir(home, id), mailboxDir)
 	ents, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {

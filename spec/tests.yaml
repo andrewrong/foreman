@@ -1229,6 +1229,7 @@ tests:
 - {"name":"test:window-cap-timeout-kills-capability","covers":["D-426"]}
 - {"name":"test:window-cap-unknown-window-and-capability","covers":["D-426"]}
 - {"name":"test:window-drain-hook","covers":["D-428"]}
+- {"name":"test:window-drain-sandbox-shows-once","covers":["D-434"]}
 - {"name":"test:window-exec-main-argv","covers":["D-373","D-375","D-376"]}
 - {"name":"test:window-exec-refuses-broken-config","covers":["D-373"]}
 - {"name":"test:window-exec-requirement-argv","covers":["D-373","D-374","D-375","D-376"]}
@@ -1245,7 +1246,7 @@ tests:
 - {"name":"test:window-open-switches-to-live","covers":["D-373"]}
 - {"name":"test:window-opens-from-cli","covers":["D-373","D-375"]}
 - {"name":"test:window-private-caches","covers":["D-374"]}
-- {"name":"test:window-profile-real-sandbox","covers":["D-373","D-374","D-421"]}
+- {"name":"test:window-profile-real-sandbox","covers":["D-373","D-374","D-421","D-434"]}
 - {"name":"test:window-project-of-requirement-window","covers":["D-426"]}
 - {"name":"test:window-refuses-duplicate","covers":["D-373"]}
 - {"name":"test:window-refuses-hold","covers":["D-373"]}
