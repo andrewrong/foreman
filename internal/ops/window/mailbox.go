@@ -195,3 +195,17 @@ func LeaveForProject(e Env, project, text string) ([]string, error) {
 	}
 	return ids, nil
 }
+
+// ProjectOf is the project of requirement window id, read from the registry:
+// the daemon trusts it, not the caller's word (D-426). A development window, a
+// window without a project and an unknown name have none.
+func ProjectOf(home, id string) (string, error) {
+	w, err := load(home, id)
+	switch {
+	case err != nil:
+		return "", err
+	case w.Kind != kindReq || w.Project == "":
+		return "", fmt.Errorf("窗口 %s 不是带项目的需求窗口", id)
+	}
+	return w.Project, nil
+}

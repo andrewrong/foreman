@@ -20,6 +20,7 @@ import (
 	"github.com/andrewrong/foreman/internal/config/revision"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
+	"github.com/andrewrong/foreman/internal/harness/agy"
 	"github.com/andrewrong/foreman/internal/harness/claude"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
@@ -237,6 +238,10 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		})}
 	src.Notes = app.NoteHooks(notify, cfg.Clock)
 	src.WindowNote = WindowNote(home) // D-421
+	src.WindowCap = WindowCap(home, cfg.Clock, func(name string) (schema.Project, bool) {
+		p, ok := rl.Current().Projects[name]
+		return p, ok
+	}, agy.Consult{Command: eff.Runtime.Window.AgyCommand, Home: eff.Runtime.Window.AgyHome}, log) // D-426
 	app.UseProdHooks(src.Prod)
 	// The first signal ends the loop; stop() then restores the default
 	// action, so a second one kills the process at once.

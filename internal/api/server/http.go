@@ -158,6 +158,9 @@ type Source struct {
 	// project and replies with their ids joined by "、" ("" when none). The
 	// daemon writes it because a sandboxed window may not (D-421); nil answers 501.
 	WindowNote func(ctx context.Context, project, from, text string) (string, error)
+	// WindowCap runs a capability for a sandboxed window with the daemon's own
+	// credentials and returns its reply (D-426).
+	WindowCap func(ctx context.Context, window, capability, arg, input string) (string, error)
 	// Lifecycle answers keeper on the loopback listener (ServiceHandler) and
 	// feeds the drain line of status (D-140); nil answers 501 there.
 	Lifecycle *LifecycleHooks
@@ -281,6 +284,7 @@ func (s Source) Handler() http.Handler {
 	s.mountProd(mux)
 	s.mountNotes(mux)
 	s.mountWindowNote(mux)
+	s.mountWindowCap(mux)
 	post(ResumePath, s.Resume)
 	post(CancelPath, s.Cancel)
 	var all func(ctx context.Context, _ string) (string, error)
@@ -295,13 +299,18 @@ func (s Source) Handler() http.Handler {
 // and whose reply is {message}; a handler that is not wired answers 501, a bad
 // body 400 and a refused command 409.
 func jsonPost[C any](mux *http.ServeMux, path string, wired bool, do func(ctx context.Context, c C) (string, error)) {
+	jsonPostLimit(mux, path, wired, 4096, do)
+}
+
+// jsonPostLimit is jsonPost with its own cap on the request body.
+func jsonPostLimit[C any](mux *http.ServeMux, path string, wired bool, limit int64, do func(ctx context.Context, c C) (string, error)) {
 	mux.HandleFunc("POST "+path, func(w http.ResponseWriter, r *http.Request) {
 		if !wired {
 			http.Error(w, "not available", http.StatusNotImplemented)
 			return
 		}
 		var c C
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&c); err != nil {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(&c); err != nil {
 			http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
 			return
 		}

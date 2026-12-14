@@ -37,7 +37,7 @@ type command func(args []string, stdout, stderr io.Writer) int
 // leak table test (privguard P5) requires an entry for each name.
 func commands() map[string]command {
 	return map[string]command{"version": runVersion, "daemon": runDaemon, "status": runStatus,
-		"resume": runResume, "continue": runResume, "cancel": runCancel, "answer": runAnswer, "asks": runAsks, "note": runNote, "resume-all": runResumeAll, "req": runReq, "onboard": runOnboard,
+		"resume": runResume, "continue": runResume, "cancel": runCancel, "answer": runAnswer, "asks": runAsks, "note": runNote, "agy": runAgy, "resume-all": runResumeAll, "req": runReq, "onboard": runOnboard,
 		"keeper": runKeeper, "deploy": runDeploy, "restart": runRestart, "stop": runStop, "start": runStart, "result": runResult, "runs": runRuns, "l0": runL0,
 		"verify": runVerify, "hook": runHook, "draft": runDraft, "config": runConfig, "ship": runShip, "source": runSource, "prod": runProd, "window": runWindow}
 }

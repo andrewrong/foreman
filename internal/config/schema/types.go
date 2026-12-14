@@ -87,18 +87,19 @@ func (e *Effective) CacheTTLs() map[string]string {
 type Runtime struct {
 	// SecretsDir is the directory holding foreman.<name> secret files
 	// (D-026). Empty means not configured; readers then refuse.
-	SecretsDir string      `toml:"secrets_dir"`
-	Parallel   Parallel    `toml:"parallel"`    // CF-04
-	Limits     Limits      `toml:"limits"`      // CF-05
-	Improve    Improve     `toml:"improve"`     // CF-09
-	Resources  ResourceCfg `toml:"resources"`   // CF-11
-	Sandbox    Sandbox     `toml:"sandbox"`     // D-080, D-081
-	SessionGit SessionGit  `toml:"session_git"` // D-082
-	API        API         `toml:"api"`         // D-140
-	Run        Run         `toml:"run"`         // D-141
-	Deadlines  Deadlines   `toml:"deadlines"`   // D-153
-	Pipeline   Pipeline    `toml:"pipeline"`    // D-232
-	Ship       Ship        `toml:"ship"`        // D-267
+	SecretsDir string        `toml:"secrets_dir"`
+	Parallel   Parallel      `toml:"parallel"`    // CF-04
+	Limits     Limits        `toml:"limits"`      // CF-05
+	Improve    Improve       `toml:"improve"`     // CF-09
+	Resources  ResourceCfg   `toml:"resources"`   // CF-11
+	Sandbox    Sandbox       `toml:"sandbox"`     // D-080, D-081
+	SessionGit SessionGit    `toml:"session_git"` // D-082
+	API        API           `toml:"api"`         // D-140
+	Run        Run           `toml:"run"`         // D-141
+	Deadlines  Deadlines     `toml:"deadlines"`   // D-153
+	Pipeline   Pipeline      `toml:"pipeline"`    // D-232
+	Window     RuntimeWindow `toml:"window"`      // D-426
+	Ship       Ship          `toml:"ship"`        // D-267
 }
 
 // Ship configures "foreman ship" (D-267): the branches it merges into and
@@ -327,6 +328,8 @@ type Project struct {
 	Guardrails Guardrails `toml:"guardrails"`
 	// Live is [live] (D-331).
 	Live ProjectLive `toml:"live"`
+	// Window is [window] (D-426).
+	Window ProjectWindow `toml:"window"`
 }
 
 // ProjectLive is [live] of a project (D-331).
@@ -479,4 +482,23 @@ type Prod struct {
 type HTTPAllow struct {
 	Name string `toml:"name"`
 	URL  string `toml:"url"`
+}
+
+// ProjectWindow is [window] of a project (D-426): what its requirement windows
+// may ask the daemon to do outside their sandbox. Agy is off unless enabled.
+type ProjectWindow struct {
+	AgyEnabled        bool     `toml:"agy_enabled"`
+	AgyMaxPromptBytes int      `toml:"agy_max_prompt_bytes"`
+	AgyTimeout        Duration `toml:"agy_timeout"`
+	AgyPerHour        int      `toml:"agy_per_hour"`
+}
+
+// RuntimeWindow holds daemon-wide settings for requirement windows (D-426).
+type RuntimeWindow struct {
+	// AgyCommand is the agy executable foremand runs for windows; foremand
+	// has no mise-activated PATH, so the owner may set an absolute path.
+	AgyCommand string `toml:"agy_command"`
+	// AgyHome is the HOME of that process, where the owner's dedicated agy
+	// login lives. Empty keeps foremand's own HOME.
+	AgyHome string `toml:"agy_home"`
 }

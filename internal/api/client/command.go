@@ -106,8 +106,11 @@ func post(ctx context.Context, socket, path string, body any) (string, error) {
 }
 
 // commandTimeout is how long a command waits for the daemon: 5 minutes, and 30
-// for l0 try, which runs a whole health check (D-324).
+// for l0 try, which runs a whole health check (D-324); 20 for a window capability.
 func commandTimeout(path string) time.Duration {
+	if path == server.WindowCapPath {
+		return 20 * time.Minute // a capability call may run up to the 15 minute limit (D-426)
+	}
 	if path == server.L0TryPath {
 		return 30 * time.Minute
 	}
@@ -152,4 +155,10 @@ func call(ctx context.Context, socket, method, path string, body, out any) error
 		return fmt.Errorf("decode reply: %w", err)
 	}
 	return nil
+}
+
+// WindowCap asks the daemon to run capability for window with input, such as a
+// Agy prompt, and returns the reply (D-426).
+func WindowCap(ctx context.Context, socket, window, capability, arg, input string) (string, error) {
+	return post(ctx, socket, server.WindowCapPath, server.WindowCapCommand{Window: window, Capability: capability, Arg: arg, Input: input})
 }
