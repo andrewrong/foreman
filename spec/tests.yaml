@@ -1268,13 +1268,13 @@ tests:
 - {"name":"test:window-wake-unreachable","covers":["D-428"]}
 - {"name":"test:work-migration-sched-phase1-keeps-old-rows","covers":["D-187"]}
 - {"name":"test:work-migration-test-planning-to-queued","covers":["D-282"]}
-- {"name":"test:workspace-adopt-remote-authenticates-the-fetch","covers":["D-333"]}
-- {"name":"test:workspace-adopt-remote-error-does-not-leak-token","covers":["D-333"]}
-- {"name":"test:workspace-adopt-remote-refreshes-session-repo","covers":["D-333"]}
 - {"name":"test:workflow-change-approved-merges","covers":["D-436"]}
 - {"name":"test:workflow-change-held-for-owner","covers":["D-436"]}
 - {"name":"test:workflow-change-rejected-no-merge","covers":["D-436"]}
 - {"name":"test:workflow-free-diff-merges-unasked","covers":["D-436"]}
+- {"name":"test:workspace-adopt-remote-authenticates-the-fetch","covers":["D-333"]}
+- {"name":"test:workspace-adopt-remote-error-does-not-leak-token","covers":["D-333"]}
+- {"name":"test:workspace-adopt-remote-refreshes-session-repo","covers":["D-333"]}
 - {"name":"test:workspace-packet-reports-uncovered-items","covers":["D-294"]}
 - {"name":"test:workspace-sync-base-brings-main-into-session-repo","covers":["D-413"]}
 - {"name":"test:workspace-sync-base-keeps-unmerged-session-commits","covers":["D-413"]}
