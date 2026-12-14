@@ -32,16 +32,27 @@ func workDir(repo, rel string) (string, error) {
 	return dir, nil
 }
 
+// vendoredDir reports whether a directory name never holds a project root:
+// version control, installed dependencies and generated environments (D-440).
+func vendoredDir(name string) bool {
+	switch name {
+	case ".git", "node_modules", "bower_components", ".venv", "__pycache__", ".tox":
+		return true
+	}
+	return false
+}
+
 // TreeFiles lists the regular files below dir, slash-separated and relative to
-// it, skipping .git. The checkout of a head is an export, so every file in it
-// is tracked.
+// it, skipping .git and the installed-dependency and generated-environment
+// directories (D-440). The checkout of a head is an export, so
+// every other file in it is tracked.
 func TreeFiles(dir string) ([]string, error) {
 	var out []string
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && d.Name() == ".git" {
+		if d.IsDir() && p != dir && vendoredDir(d.Name()) {
 			return filepath.SkipDir
 		}
 		if d.Type().IsRegular() {
