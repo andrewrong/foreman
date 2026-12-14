@@ -51,6 +51,40 @@ func TestProdHooksWiredInApp(t *testing.T) {
 	}
 }
 
+// test:prod-log-docker-service-end-to-end (D-432): the hooks the daemon mounts
+// read a docker-way service through the configured exec runner, mask the token
+// foreman holds and write one audit row; no docker is needed.
+func TestProdLogDockerServiceEndToEnd(t *testing.T) {
+	t.Parallel()
+	own := "own-github-token-" + "0123456789abcdef"
+	var argv []string
+	w := newCIWorldTuned(t, noSeed, func(cfg *app.Config) {
+		cfg.GitHubToken = own
+		cfg.DockerExec = func(_ context.Context, name string, args ...string) ([]byte, error) {
+			argv = append([]string{name}, args...)
+			return []byte("kavita up\nleaked " + own + " here\n"), nil
+		}
+	})
+	proj := &schema.Project{Services: []schema.Service{{Name: "kavita", Container: "kavita-1"}}, Prod: schema.Prod{LinesMax: 50}}
+	hooks := w.App.ProdHooks(w.Cfg, func(name string) (*schema.Project, bool) { return proj, name == "p" })
+	out, err := hooks.Do(context.Background(), server.ProdRequest{Project: "p", Tool: "log", Target: "kavita", As: "ann", Tail: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(argv, " ") != "docker logs --tail 20 kavita-1" {
+		t.Errorf("argv = %q", argv)
+	}
+	if strings.Contains(out, own) || !strings.Contains(out, "kavita up") || !strings.Contains(out, "[REDACTED:own-secret]") {
+		t.Errorf("output not masked as required:\n%s", out)
+	}
+	var n int
+	var target, result string
+	Query(t, w.App, `SELECT count(*), COALESCE(max(target), ''), COALESCE(max(result), '') FROM prod_audit WHERE project = 'p' AND tool = 'log'`, &n, &target, &result)
+	if n != 1 || target != "kavita" || result != "ok" {
+		t.Errorf("audit rows = %d target %q result %q", n, target, result)
+	}
+}
+
 // test:prod-session-denies-secret-dirs (PR-11): the sandbox policy of a model
 // session denies read and write on secrets_dir and every dsn_from.dir, so a
 // session cannot open the credentials foremand uses for foreman prod.

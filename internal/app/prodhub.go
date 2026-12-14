@@ -31,6 +31,7 @@ func (a *App) ProdHooks(cfg Config, project func(string) (*schema.Project, bool)
 		},
 		Secrets: secrets.Checker{},
 		Own:     cfg.OwnSecrets(),
+		Exec:    cfg.DockerExec,
 	})
 	return &server.ProdHooks{Do: func(ctx context.Context, r server.ProdRequest) (string, error) {
 		return b.Do(ctx, tools.Request{

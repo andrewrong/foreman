@@ -278,6 +278,10 @@ func (c *checker) tracking(p *Project) {
 	}
 }
 
+// containerRE is a plain docker container name; it cannot start with "-" so
+// docker never reads it as an option (D-432).
+var containerRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
+
 func (c *checker) services(list []Service) {
 	seen := map[string]bool{}
 	for i, s := range list {
@@ -289,6 +293,12 @@ func (c *checker) services(list []Service) {
 		}
 		seen[s.Name] = true
 		c.absPath(k+".log_path", s.LogPath, false)
+		switch {
+		case s.Container != "" && s.LogPath != "":
+			c.bad(k+".container", "set either log_path or container, not both")
+		case s.Container != "" && !containerRE.MatchString(s.Container):
+			c.bad(k+".container", "invalid container name %q", s.Container)
+		}
 	}
 }
 
