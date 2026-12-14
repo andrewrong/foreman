@@ -420,6 +420,8 @@ tests:
 - {"name":"test:forge-text-limits","covers":["D-196"]}
 - {"name":"test:forge-unknown-conclusion-warns-once","covers":["D-196"]}
 - {"name":"test:forge-updates-meter-from-headers","covers":["forge:FG-2"]}
+- {"name":"test:gemini-oneshot-failure-is-error","covers":["D-426"]}
+- {"name":"test:gemini-oneshot-runs-cli-with-prompt-on-stdin","covers":["D-426"]}
 - {"name":"test:github-ci-action-required-reaches-owner","covers":["D-196","D-266"]}
 - {"name":"test:github-ci-conclusions-decide-l1","covers":["D-196"]}
 - {"name":"test:github-ci-not-yet-reported-keeps-waiting","covers":["D-196"]}
@@ -807,6 +809,7 @@ tests:
 - {"name":"test:project-profile-tables","covers":["D-201"]}
 - {"name":"test:project-real-commands-derived","covers":["D-383"]}
 - {"name":"test:project-tools-work-in-sandbox","covers":["D-383"]}
+- {"name":"test:project-window-config","covers":["D-426"]}
 - {"name":"test:project-wire-failure-skips-project","covers":["D-306"]}
 - {"name":"test:publish-adopt-authenticates-the-fetch","covers":["D-333"]}
 - {"name":"test:publish-adopt-error-does-not-leak-token","covers":["D-333"]}
@@ -1173,9 +1176,17 @@ tests:
 - {"name":"test:warm-writes-an-empty-record-for-a-project-without-dependencies","covers":["D-178"]}
 - {"name":"test:window-add-creates-data","covers":["D-373"]}
 - {"name":"test:window-address-from-id","covers":["D-375"]}
+- {"name":"test:window-cap-audit-has-no-prompt-text","covers":["D-426"]}
+- {"name":"test:window-cap-rate-limits-per-project","covers":["D-426"]}
+- {"name":"test:window-cap-refuses-oversize-prompt","covers":["D-426"]}
+- {"name":"test:window-cap-refuses-when-disabled","covers":["D-426"]}
+- {"name":"test:window-cap-route-carries-large-prompt","covers":["D-426"]}
+- {"name":"test:window-cap-timeout-kills-capability","covers":["D-426"]}
+- {"name":"test:window-cap-unknown-window-and-capability","covers":["D-426"]}
 - {"name":"test:window-exec-main-argv","covers":["D-373","D-375","D-376"]}
 - {"name":"test:window-exec-refuses-broken-config","covers":["D-373"]}
 - {"name":"test:window-exec-requirement-argv","covers":["D-373","D-374","D-375","D-376"]}
+- {"name":"test:window-gemini-end-to-end","covers":["D-426"]}
 - {"name":"test:window-list-shows-pending-notes","covers":["D-387"]}
 - {"name":"test:window-list-status-from-claude-agents","covers":["D-373","D-375"]}
 - {"name":"test:window-live-from-session-registry","covers":["D-375"]}
@@ -1190,6 +1201,7 @@ tests:
 - {"name":"test:window-opens-from-cli","covers":["D-373","D-375"]}
 - {"name":"test:window-private-caches","covers":["D-374"]}
 - {"name":"test:window-profile-real-sandbox","covers":["D-373","D-374","D-421"]}
+- {"name":"test:window-project-of-requirement-window","covers":["D-426"]}
 - {"name":"test:window-refuses-duplicate","covers":["D-373"]}
 - {"name":"test:window-refuses-hold","covers":["D-373"]}
 - {"name":"test:window-report-failure-is-warning","covers":["D-419"]}

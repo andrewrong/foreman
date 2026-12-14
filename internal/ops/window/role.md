@@ -61,3 +61,7 @@ are enough.
   when you cannot go on without the answer.
 - If a message cannot be sent, or a reply you need does not come, tell the owner.
   Do not queue it or retry on your own.
+- Requirement windows only: your sandbox cannot read the Gemini login. To ask
+  Gemini, run `{foreman} gemini [-m <model>] "<prompt>"` (or `-` to read the
+  prompt from stdin); foremand runs it and prints the reply. If it says the
+  project has not enabled Gemini, tell the owner; do not look for another way.

@@ -240,6 +240,7 @@ func validateProject(file string, p *Project) []error {
 	}
 	c.admission(p)
 	c.prod(p)
+	c.window(p)
 	return c.errs
 }
 

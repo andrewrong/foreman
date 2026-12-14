@@ -327,6 +327,8 @@ type Project struct {
 	Guardrails Guardrails `toml:"guardrails"`
 	// Live is [live] (D-331).
 	Live ProjectLive `toml:"live"`
+	// Window is [window] (D-426).
+	Window ProjectWindow `toml:"window"`
 }
 
 // ProjectLive is [live] of a project (D-331).
@@ -479,4 +481,13 @@ type Prod struct {
 type HTTPAllow struct {
 	Name string `toml:"name"`
 	URL  string `toml:"url"`
+}
+
+// ProjectWindow is [window] of a project (D-426): what its requirement windows
+// may ask the daemon to do outside their sandbox. Gemini is off unless enabled.
+type ProjectWindow struct {
+	GeminiEnabled        bool     `toml:"gemini_enabled"`
+	GeminiMaxPromptBytes int      `toml:"gemini_max_prompt_bytes"`
+	GeminiTimeout        Duration `toml:"gemini_timeout"`
+	GeminiPerHour        int      `toml:"gemini_per_hour"`
 }
