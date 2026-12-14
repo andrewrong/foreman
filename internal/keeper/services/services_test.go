@@ -226,7 +226,9 @@ func TestServicesWindowTextOpenTime(t *testing.T) {
 	}{
 		{"16:30-09:00", "America/New_York", at(23, 50), "16:30-09:00 America/New_York，本地 05:30 开"},
 		{"22:00-06:00", "UTC", at(10, 0), "22:00-06:00 UTC，本地 06:00 开"},
-		{"22:00-06:00", "", at(10, 0), "22:00-06:00（本地时区），本地 22:00 开"},
+		// no zone: the window is in the host's time.Local, so "now" is in it too
+		// and the answer does not depend on the machine's zone.
+		{"22:00-06:00", "", time.Date(2026, 12, 14, 10, 0, 0, 0, time.Local), "22:00-06:00（本地时区），本地 22:00 开"},
 	} {
 		toml := strings.Replace(projectService, `deploy_zone = "UTC"`, `deploy_zone = "`+tc.zone+`"`, 1)
 		if tc.zone == "" {
