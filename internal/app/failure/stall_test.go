@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
@@ -68,8 +70,12 @@ func (r *stallRig) exec(q string, args ...any) {
 
 func (r *stallRig) req(id, bp, after string) {
 	r.t.Helper()
-	r.exec(`INSERT INTO requirements (id, kind, source, priority, spec_version, spec, branch, hold, size, flow, bp, after)
-		VALUES (?, 'feature', 'owner', 'P2', 1, '{}', 'foreman/'||?, 'none', 's', 'blueprint', ?, ?)`, id, id, bp, after)
+	req := model.Requirement{ID: id, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint,
+		SpecVersion: 1, Branch: "foreman/" + id, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS}
+	if err := state.InsertRequirement(context.Background(), r.st.Work, req); err != nil { // the sanctioned writer (C-01)
+		r.t.Fatal(err)
+	}
+	r.exec(`UPDATE requirements SET bp = ?, after = ? WHERE id = ?`, bp, after, id)
 }
 
 func (r *stallRig) ask(id, req, what, checked string) {
