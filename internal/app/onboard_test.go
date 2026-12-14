@@ -15,9 +15,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/app/rehearse"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
+	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
@@ -313,5 +315,36 @@ func TestOnboardBaselineUsesTheCheckedProject(t *testing.T) {
 	req := baseRequest(Config{Home: "/h", Project: "first"}, p, "abc", model.Profile{Lang: "python"}, nil)
 	if req.Project != "second" || req.Home != "/h" || req.Profile.Lang != "python" {
 		t.Errorf("base request %+v", req)
+	}
+}
+
+// test:onboard-runs-rehearsal-first (D-425 3): `foreman onboard <p>` runs the
+// rehearsal first, so the check that follows already reads its S7 record.
+func TestOnboardRunsRehearsalFirst(t *testing.T) {
+	hub := newWorkflowHub(t)
+	profiles, err := schema.LoadEmbedded() // the admission items, S7 among them, need a language profile
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{Home: shortHome(t), Project: "p", Remote: seedRemote(t, shortHome(t)), Repo: ops.Repo{Owner: "acme", Name: "widgets"},
+		GitHubBase: hub.srv.URL, GitHubToken: "test-token", Clock: clock.NewFake(time.Unix(1_800_000_000, 0)), Harness: "scripted",
+		Models:     map[string]string{},
+		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
+		Path:       wsgit.SystemPath(), Ledger: ledger.New(), Profiles: profiles}
+	a, err := Compose(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.Close() })
+	a.rehearseIn = func(_ context.Context, project string) (rehearse.Inputs, error) {
+		return rehearse.Inputs{Project: project, Sources: []string{cfg.Remote}, Branch: "main", Acc: rehearse.DefaultAcc(), L0: []string{"true"},
+			CIState: func(context.Context) (string, error) { return "green", nil }}, nil
+	}
+	report, err := a.OnboardCommand(context.Background(), "p")
+	if i, j := strings.Index(report, "接入演练通过"), strings.Index(report, "接入检查"); err != nil || i < 0 || j < i {
+		t.Fatalf("the rehearsal report must come first, then the check report: %v %q", err, report)
+	}
+	if r, ok := a.Onboard.Item("p", "S7"); !ok || r.Status != recover.ObPass {
+		t.Errorf("S7 after a passing rehearsal: %+v %v", r, ok)
 	}
 }

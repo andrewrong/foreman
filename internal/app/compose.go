@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/app/rehearse"
 	"github.com/andrewrong/foreman/internal/app/stages"
 	"log/slog"
 	"path/filepath"
@@ -261,9 +262,10 @@ type App struct {
 	healthBusy atomic.Bool
 	// Onboard holds the results of the privacy onboarding checks (OB-4..OB-8);
 	// a project is served only while none failed. obTargets are what it checks.
-	Onboard   *recover.Onboarding
-	obTargets map[string]recover.ObTarget
-	rectify   *failure.Rectifications // D-323 rectification requirement
+	Onboard    *recover.Onboarding
+	obTargets  map[string]recover.ObTarget
+	rehearseIn func(ctx context.Context, project string) (rehearse.Inputs, error) // D-425 inputs; set by wireOnboarding
+	rectify    *failure.Rectifications                                            // D-323 rectification requirement
 	// CIKit is the CI coverage kit (D-192); ciSend and ciQuiet are its chat.
 	CIKit       *cikit.Kit
 	ciSend      func(ctx context.Context, text string) error

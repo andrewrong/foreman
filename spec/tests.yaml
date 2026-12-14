@@ -45,6 +45,9 @@ tests:
 - {"name":"test:admission-s2-classifies-l0-failure-with-hint","covers":["D-323"]}
 - {"name":"test:admission-s3-required-checks-unreadable-warns","covers":["D-324"]}
 - {"name":"test:admission-s5-s6-warn-only-owner-items","covers":["D-324"]}
+- {"name":"test:admission-s7-existing-project-rectify","covers":["D-425"]}
+- {"name":"test:admission-s7-new-project-gated","covers":["D-425"]}
+- {"name":"test:admission-s7-record-validity","covers":["D-425"]}
 - {"name":"test:admission-unsupported-pm-in-health-and-config-check","covers":["D-323"]}
 - {"name":"test:adopt-remote-adopts-equal-tree-divergence","covers":["D-333"]}
 - {"name":"test:adopt-remote-keeps-a-local-branch-ahead-of-the-remote","covers":["D-333"]}
@@ -673,6 +676,8 @@ tests:
 - {"name":"test:notify-resumes-at-next-part-after-restart","covers":["D-199"]}
 - {"name":"test:ok-run-keeps-context","covers":["D-162"]}
 - {"name":"test:ok-run-streams-kept-last-20","covers":["D-141"]}
+- {"name":"test:onboard-rehearse-command-end-to-end","covers":["D-425"]}
+- {"name":"test:onboard-runs-rehearsal-first","covers":["D-425"]}
 - {"name":"test:onboarding-accepts-bun","covers":["D-349"]}
 - {"name":"test:onboarding-checks-overlap","covers":["D-364"]}
 - {"name":"test:onboarding-ci-gate","covers":["D-192"]}
@@ -855,6 +860,15 @@ tests:
 - {"name":"test:red-green-uncovered-items","covers":["D-294"]}
 - {"name":"test:red-green-warning-absent-when-proven","covers":["D-300"]}
 - {"name":"test:red-main-repair-is-p0","covers":["D-187"]}
+- {"name":"test:rehearsal-ci-stage","covers":["D-425"]}
+- {"name":"test:rehearsal-dry-run-synthetic-acceptance","covers":["D-425"]}
+- {"name":"test:rehearsal-is-read-only","covers":["D-425"]}
+- {"name":"test:rehearsal-keeper-scratch-build-artifacts","covers":["D-425"]}
+- {"name":"test:rehearsal-keeper-static-image-health","covers":["D-425"]}
+- {"name":"test:rehearsal-prepare-steps-real","covers":["D-425"]}
+- {"name":"test:rehearsal-privguard-strict-tree","covers":["D-425"]}
+- {"name":"test:rehearsal-report-conclusion-first","covers":["D-425"]}
+- {"name":"test:rehearse-route-does-not-block-others","covers":["D-425"]}
 - {"name":"test:repair-cap-one-per-failure","covers":["D-321"]}
 - {"name":"test:repair-handoff-note-sections","covers":["D-301"]}
 - {"name":"test:repair-round-fresh-session","covers":["D-301"]}

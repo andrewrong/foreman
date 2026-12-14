@@ -112,7 +112,7 @@ func (c draftReport) file(f string, raw []byte) bool {
 	ok := len(problems) == 0
 	if ok {
 		if d, err := validate.DecodeDraft(raw); err == nil {
-			ok = c.acc.run(context.Background(), c.out, f, d, c.eff, c.home)
+			ok = runAcceptance(c.acc, context.Background(), c.out, f, d, c.eff, c.home)
 		}
 	}
 	// Warnings never change the exit code.
