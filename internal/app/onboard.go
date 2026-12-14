@@ -41,7 +41,7 @@ func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.M
 		rectify = p.rectifyUntil
 	}
 	return recover.ObTarget{
-		Project: name, Tracking: tracking, RectifyUntil: rectify, GlobalTerms: TermsPath(home), ProjectTerms: ProjectTermsPath(home, name),
+		Project: name, Rehearse: true, Tracking: tracking, RectifyUntil: rectify, GlobalTerms: TermsPath(home), ProjectTerms: ProjectTermsPath(home, name),
 		Langs:   langProbe(cfg, m, p, tracked).Facts,
 		Rectify: a.rectifyFn(name), NotifyMain: a.notifyMain(cfg.Clock), SessionEmail: cfg.SessionGit.Email,
 		Protection: a.protectionFn(call, repo, m), TokenProbe: a.tokenProbe(call, repo),
@@ -92,6 +92,7 @@ func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.M
 // wireOnboarding builds the targets of every project, served and tracked.
 func (a *App) wireOnboarding(cfg Config) {
 	a.obTargets = map[string]recover.ObTarget{}
+	a.rehearseIn = a.rehearseInputs(cfg)
 	for _, p := range a.Projects {
 		a.obTargets[p.ProjectID] = a.onboardTarget(cfg, p.ProjectID, p.Repo, p.Mirror, p, "")
 	}

@@ -42,7 +42,7 @@ func commands() map[string]command {
 		"verify": runVerify, "hook": runHook, "draft": runDraft, "config": runConfig, "ship": runShip, "source": runSource, "prod": runProd, "window": runWindow}
 }
 
-const usage = "usage: foreman version | daemon | status | resume <req> | continue <req> | cancel <req> | answer <Q-id> <option-id> [--reason <text>] | asks | note <text> | note list | note done <id> | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | keeper | deploy <service> [commit] | restart [service] | stop <service> | start <service> | result check <result.json> | runs waste [--since 24h] | runs time <req> | verify [--full] [--plan] | hook pre-commit | draft check <file>... | draft submit <file> | config check [--services <file>] | config propose <service> <key> <value> --reason <text> [--by <name>] | config proposal <id> | source fetch <owner/repo> --dir <path> | prod [--as <name>] <project> list|log|sql|http|audit | ship [--dry-run] [--no-deploy] [--only-deploy] [--skip size|deadcode|advisor] [--no-red-check <branch>] <branch>... | window add <id> | window <id> [-c] | window note <id> <text|-> | window list"
+const usage = "usage: foreman version | daemon | status | resume <req> | continue <req> | cancel <req> | answer <Q-id> <option-id> [--reason <text>] | asks | note <text> | note list | note done <id> | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | onboard rehearse <project> | keeper | deploy <service> [commit] | restart [service] | stop <service> | start <service> | result check <result.json> | runs waste [--since 24h] | runs time <req> | verify [--full] [--plan] | hook pre-commit | draft check <file>... | draft submit <file> | config check [--services <file>] | config propose <service> <key> <value> --reason <text> [--by <name>] | config proposal <id> | source fetch <owner/repo> --dir <path> | prod [--as <name>] <project> list|log|sql|http|audit | ship [--dry-run] [--no-deploy] [--only-deploy] [--skip size|deadcode|advisor] [--no-red-check <branch>] <branch>... | window add <id> | window <id> [-c] | window note <id> <text|-> | window list"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
@@ -230,8 +230,12 @@ func runReq(args []string, stdout, stderr io.Writer) int {
 // onboarding privacy checks now and the report is printed by OB id. The text is
 // for the owner, so only secrets are redacted from it (D-132).
 func runOnboard(args []string, stdout, stderr io.Writer) int {
+	ask := client.Onboard
+	if len(args) == 2 && args[0] == "rehearse" { // D-425: the onboarding rehearsal
+		ask, args = client.OnboardRehearse, args[1:]
+	}
 	if len(args) != 1 || args[0] == "" {
-		fmt.Fprintln(stderr, "usage: foreman onboard <project>")
+		fmt.Fprintln(stderr, "usage: foreman onboard [rehearse] <project>")
 		return 2
 	}
 	home := os.Getenv("FOREMAN_HOME")
@@ -239,7 +243,7 @@ func runOnboard(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "foreman onboard: FOREMAN_HOME is not set")
 		return 1
 	}
-	msg, err := client.Onboard(context.Background(), server.SocketPath(home), args[0])
+	msg, err := ask(context.Background(), server.SocketPath(home), args[0])
 	if err != nil {
 		fmt.Fprintf(stderr, "foreman onboard: %v\n", err)
 		return 1

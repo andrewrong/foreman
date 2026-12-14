@@ -55,7 +55,7 @@ result:
   - "已接入项目在每日复查中出现未通过项：停止派发新会话（进行中的会话不打断），通知 owner"
 
 # ---- 项目准入标准（D-323，owner 2026-12-06）----
-# foreman 自己定义准入标准，项目必须符合。S1..S4 为 required，S5、S6 只警告。每项的结论为 pass、warn、fail 三级；
+# foreman 自己定义准入标准，项目必须符合。S1..S4 与 S7 为 required，S5、S6 只警告。每项的结论为 pass、warn、fail 三级；
 # 同一项在 OB 清单里有对应检查（std 字段），不另起一份平行清单；OB-1、OB-15、OB-16 不属于标准，行为不变，仍未检查。
 # 被标准吸收而语义变化的 OB：OB-12（S1，不再只在接入时检查，体检与 config check 也读）、OB-13（S4，加周期执行）、
 # OB-14 与 OB-19 与 OB-3（并入 S3，OB-14、OB-3 由“未检查”变为被检查）、OB-10（S2 的静态半边，动态半边为新增）、OB-17（S5）、OB-2 与 OB-11（S6）。
@@ -111,6 +111,16 @@ standard:
       fix_hint: "缺哪一项的固定提示"
       surfaces: "foreman onboard、foreman config check"
       actor: "owner（凭据与配置）；AGENTS.md：开发会话"
+
+    - id: S7
+      name: 接入演练
+      level: required
+      check: "对基线分支真正跑一遍 foreman 之后会跑的阶段（D-425）：1 环境准备与 L0（取 OB-12、OB-13 的同一次结果）；2 基线 dry-run（合成验收 = L0 命令 + [[ci]] 的 l0 行，干净检出里经 mise 运行，基线失败即 fail）；3 整棵树 privguard（遵守 allow.yaml；P1/P2 非词表命中与 P3 forbidden-file、binary、too-large 即 fail）；4 CI（基线头最近一次为 green 且 OB-20 无问题）；5 keeper 服务（有服务时在临时目录跑配置的 build 线，静态核对 artifacts 存在、image 名、health 回环且端口唯一；不部署、不做活体健康检查）。命令 foreman onboard rehearse <项目>，只读，结果记 global.db 表 onboarding_rehearsal"
+      verdict: "没有演练记录或最近一次演练任一步 fail 为 fail；全部通过为 pass。每个失败步骤标 stage 与归类（foreman 缺陷 / 项目需改）"
+      fix_hint: "每个失败步骤的原因与归类；归类为项目需改的写明改哪个文件或配置"
+      surfaces: "foreman onboard、foreman onboard rehearse、foreman status 的项目行"
+      actor: "项目需改：owner 或开发会话；foreman 缺陷：foreman 开发"
+      note: "整改期规则同 D-323：新项目 fail 即 onboarding；已接入项目期内只警告，过期拒新需求。每日复查只读记录，不重跑演练"
 
   # required 项失败的后果与整改期（D-323 owner 决定 2）
   rectification_period:

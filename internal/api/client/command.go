@@ -90,6 +90,12 @@ func Onboard(ctx context.Context, socket, project string) (string, error) {
 	return post(ctx, socket, server.OnboardPath, server.Command{Project: project})
 }
 
+// OnboardRehearse runs the onboarding rehearsal of project and returns the
+// report (D-425). It waits as long as a health check can run.
+func OnboardRehearse(ctx context.Context, socket, project string) (string, error) {
+	return post(ctx, socket, server.RehearsePath, server.Command{Project: project})
+}
+
 // L0Try runs argv, a candidate L0 command, on project's default branch head in
 // its check sandbox and returns the report (D-324). It waits as long as a
 // health check can run.
@@ -111,7 +117,7 @@ func commandTimeout(path string) time.Duration {
 	if path == server.WindowCapPath {
 		return 20 * time.Minute // a capability call may run up to the 15 minute limit (D-426)
 	}
-	if path == server.L0TryPath {
+	if path == server.L0TryPath || path == server.RehearsePath {
 		return 30 * time.Minute
 	}
 	return 5 * time.Minute

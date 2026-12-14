@@ -69,6 +69,9 @@ type Command struct {
 	Project string `json:"project,omitempty"`
 }
 
+// RehearsePath is `foreman onboard rehearse` (D-425): body Command with Project.
+const RehearsePath = "/v1/onboard-rehearse"
+
 // L0TryPath is `foreman l0 try` (D-324): body TryCommand.
 const L0TryPath = "/v1/l0-try"
 
@@ -141,6 +144,9 @@ type Source struct {
 	// or unconfirmed items shown by status.
 	Onboard      func(ctx context.Context, project string) (string, error)
 	OnboardLines func() []string
+	// Rehearse runs the onboarding rehearsal of a project and returns the
+	// report (D-425); nil answers 501.
+	Rehearse func(ctx context.Context, project string) (string, error)
 	// L0Try runs one candidate L0 command of a project on its default branch
 	// head and returns the report (D-324); nil answers 501.
 	L0Try func(ctx context.Context, project string, argv []string) (string, error)
@@ -276,6 +282,9 @@ func (s Source) Handler() http.Handler {
 	jsonPost(mux, AsksPath, s.Asks != nil, func(ctx context.Context, _ Command) (string, error) { return s.Asks(ctx) })
 	jsonPost(mux, OnboardPath, s.Onboard != nil, func(ctx context.Context, c Command) (string, error) {
 		return s.Onboard(ctx, c.Project)
+	})
+	jsonPost(mux, RehearsePath, s.Rehearse != nil, func(ctx context.Context, c Command) (string, error) {
+		return s.Rehearse(ctx, c.Project)
 	})
 	jsonPost(mux, L0TryPath, s.L0Try != nil, func(ctx context.Context, c TryCommand) (string, error) {
 		return s.L0Try(ctx, c.Project, c.Argv)
