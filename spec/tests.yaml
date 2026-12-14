@@ -1106,11 +1106,15 @@ tests:
 - {"name":"test:stage-table-has-no-duplicate-rows","covers":["D-246"]}
 - {"name":"test:stages-have-no-author","covers":["D-282"]}
 - {"name":"test:stale-farm-link-removal-leaves-target-alone","covers":["D-178"]}
+- {"name":"test:stall-auto-deploy-live-stays-with-main","covers":["D-433"]}
+- {"name":"test:stall-auto-deploy-merge-notice-stays-with-main","covers":["D-433"]}
 - {"name":"test:stall-auto-retry-needs-unrelated-failure-and-advanced-main","covers":["D-427"]}
 - {"name":"test:stall-auto-retry-once-per-signature","covers":["D-427"]}
 - {"name":"test:stall-config","covers":["D-427"]}
 - {"name":"test:stall-foreman-fault-goes-to-main-window","covers":["D-427"]}
 - {"name":"test:stall-found-before-threshold-is-not-told","covers":["D-427"]}
+- {"name":"test:stall-manual-deploy-live-goes-to-owner","covers":["D-433"]}
+- {"name":"test:stall-manual-deploy-merge-notice-goes-to-owner-only","covers":["D-433"]}
 - {"name":"test:stall-merged-but-not-live-goes-to-main","covers":["D-427"]}
 - {"name":"test:stall-owner-decision-is-not-rerouted","covers":["D-427"]}
 - {"name":"test:stall-routes-to-the-responsible-window","covers":["D-427"]}
