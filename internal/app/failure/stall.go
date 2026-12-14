@@ -23,6 +23,10 @@ const (
 	// ask pump already tells the owner of every open ask, so this is routed to
 	// no one else and is not told again.
 	ActorOwner Actor = "owner"
+	// ActorDeployOwner: a merge waiting for a deploy only the owner may do (the
+	// service's deploy is not "auto"). The owner is told once, the main window
+	// never (D-433).
+	ActorDeployOwner Actor = "deploy-owner"
 )
 
 // Stall is one thing that is stuck and needs somebody to act.
@@ -75,6 +79,10 @@ type Stalls struct {
 	Retry func(ctx context.Context, req, askID string) error
 	// Judge decides the mechanical cases; nil switches the automatic retry off.
 	Judge Judge
+	// ManualDeploy names the services of the project that a change of these files
+	// deploys, when every one of them is deployed by hand (deploy is not "auto");
+	// nil when any is automatic or there is none (D-433).
+	ManualDeploy func(project string, files []string) []string
 	// Unchecked lists the projects whose pre-work self-check is failed or still
 	// unchecked right now, with the reason.
 	Unchecked func(ctx context.Context) map[string]string
@@ -106,7 +114,7 @@ func (s Stalls) Tick(ctx context.Context) {
 			continue
 		}
 		prefix, due := s.due(ctx, st.Key, now)
-		if !due {
+		if !due || (prefix != "" && st.Actor == ActorDeployOwner) { // told once, no reminder
 			continue
 		}
 		if err := s.deliver(ctx, st, prefix); err != nil {
@@ -178,6 +186,9 @@ func (s Stalls) delMeta(ctx context.Context, key string) {
 // not exist, gets an owner notice that names it and says to open it.
 func (s Stalls) deliver(ctx context.Context, st Stall, prefix string) error {
 	text := prefix + st.Text
+	if st.Actor == ActorDeployOwner {
+		return s.Owner(ctx, text)
+	}
 	if st.Actor == ActorMain {
 		if err := s.Main(ctx, text); err != nil {
 			return err

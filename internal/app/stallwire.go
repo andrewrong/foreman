@@ -11,6 +11,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/ops/window"
+	"github.com/andrewrong/foreman/internal/report/livetrack"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/workspace/session"
 )
@@ -61,9 +62,29 @@ func (a *App) stalls(cfg Config) failure.Stalls {
 		Retry: func(ctx context.Context, req, askID string) error {
 			return a.Sched.Drafts().Blueprint().OwnerAnswer(ctx, req, askID, "retry")
 		},
-		Judge:     stallJudge{a},
-		Unchecked: a.uncheckedProjects,
+		Judge:        stallJudge{a},
+		Unchecked:    a.uncheckedProjects,
+		ManualDeploy: a.manualDeployServices,
 	}
+}
+
+// manualDeployServices names the services a change of files deploys in the
+// project when every one of them is deployed by hand (deploy is not "auto"),
+// which only the owner may do; nil when any is automatic, there is none, or
+// services.toml cannot be read (D-433).
+func (a *App) manualDeployServices(project string, files []string) []string {
+	if a.live == nil {
+		return nil
+	}
+	need := a.neededServices(livetrack.Pending{Req: livetrack.Req{Project: project}, Files: files})
+	names := make([]string, 0, len(need))
+	for _, s := range need {
+		if s.Deploy == "auto" {
+			return nil
+		}
+		names = append(names, s.Name)
+	}
+	return names
 }
 
 // uncheckedProjects names the projects whose pre-work self-check did not

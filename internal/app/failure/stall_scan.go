@@ -3,6 +3,7 @@ package failure
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -152,21 +153,31 @@ func (s Stalls) openOnly(ctx context.Context, ids []string) []string {
 }
 
 // scanLive lists merged requirements whose commit is not yet running: the
-// deploy is foreman's to look at.
+// deploy is foreman's to look at, or the owner's when every service it needs
+// deploys by hand (D-433).
 func (s Stalls) scanLive(ctx context.Context) (out []Stall, err error) {
 	err = s.Work.Read(ctx, func(tx *sql.Tx) error {
-		rs, err := tx.QueryContext(ctx, `SELECT req_id, project, merged_at FROM req_live WHERE state = 'pending' ORDER BY merged_at`)
+		rs, err := tx.QueryContext(ctx, `SELECT req_id, project, merged_at, COALESCE(files, '[]') FROM req_live WHERE state = 'pending' ORDER BY merged_at`)
 		if err != nil {
 			return err
 		}
 		defer rs.Close()
 		for rs.Next() {
-			var req, project, at string
-			if err := rs.Scan(&req, &project, &at); err != nil {
+			var req, project, at, raw string
+			if err := rs.Scan(&req, &project, &at, &raw); err != nil {
 				return err
 			}
-			out = append(out, Stall{Key: "live/" + req + "/" + at, Category: "live", Req: req, Project: project, Since: parseTime(at), Actor: ActorMain,
-				Text: fmt.Sprintf("需求 %s 已合并，但它的提交还没在服务里运行（合并于 %s）。\n你要做的：主窗口查看部署（foreman status、keeper 日志），部署没发生或失败就处理或重新触发。", req, at)})
+			st := Stall{Key: "live/" + req + "/" + at, Category: "live", Req: req, Project: project, Since: parseTime(at), Actor: ActorMain,
+				Text: fmt.Sprintf("需求 %s 已合并，但它的提交还没在服务里运行（合并于 %s）。\n你要做的：主窗口查看部署（foreman status、keeper 日志），部署没发生或失败就处理或重新触发。", req, at)}
+			var files []string
+			_ = json.Unmarshal([]byte(raw), &files)
+			if s.ManualDeploy != nil {
+				if names := s.ManualDeploy(project, files); len(names) > 0 {
+					st.Actor = ActorDeployOwner
+					st.Text = fmt.Sprintf("需求 %s 已合并（合并于 %s），正在等你手动部署：服务 %s 是手动部署（deploy 不是 auto），主窗口无权部署。\n你要做的：自己部署这个服务，部署后它的提交就会在服务里运行。", req, at, strings.Join(names, "、"))
+				}
+			}
+			out = append(out, st)
 		}
 		return rs.Err()
 	})

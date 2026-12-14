@@ -1,0 +1,82 @@
+package loop
+
+import (
+	"database/sql"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+	"github.com/andrewrong/foreman/internal/config/schema"
+)
+
+// stallWorld runs the resident loop over a project p whose repo is served by
+// one service with the given deploy mode, with a requirement merged two hours
+// ago whose commit is not running. It returns the owner notices
+// (kind outcome_stall) and the main-window notes after the loop's stall tick.
+func stallWorld(t *testing.T, deploy string) (owner []string, mainNotes int) {
+	t.Helper()
+	s := NewScenarioSeeded(t, noSeed)
+	cfgDir := filepath.Join(s.Cfg.Home, "config")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	toml := "[services.widgets]\nway = \"docker\"\nrepo = \"" + s.Cfg.Repo.String() + "\"\ndeploy = \"" + deploy + "\"\n"
+	if err := os.WriteFile(filepath.Join(cfgDir, "services.toml"), []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.Cfg.Notify.StallAfter, s.Cfg.Notify.StallRemindAfter = schema.Duration(time.Hour), schema.Duration(12*time.Hour)
+	merged := s.Clk.Now().Add(-2 * time.Hour).UTC().Format("2006-01-02T15:04:05.000000000Z")
+	SeedReq(t, s.App, s.Clk, "R-p-9")
+	err := s.App.Stores.Work.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO req_live (req_id, project, merged_at, merge_sha, files) VALUES ('R-p-9', 'p', ?, 'sha-9', '["cmd/x.go"]')`, merged)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sv := serve(t, s.App, s.Cfg, s.Clk, 10*time.Minute, nil)
+	<-sv.ticks
+	sv.step(10 * time.Minute) // a second tick: the notice is told once
+	sv.stop()
+	err = s.App.Stores.Work.Read(t.Context(), func(tx *sql.Tx) error {
+		rs, err := tx.Query(`SELECT message FROM notify_queue WHERE kind = 'outcome_stall' ORDER BY id`)
+		if err != nil {
+			return err
+		}
+		defer rs.Close()
+		for rs.Next() {
+			var m string
+			if err := rs.Scan(&m); err != nil {
+				return err
+			}
+			owner = append(owner, m)
+		}
+		if err := rs.Err(); err != nil {
+			return err
+		}
+		return tx.QueryRow(`SELECT count(*) FROM main_notes`).Scan(&mainNotes)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return owner, mainNotes
+}
+
+func TestStallManualDeployMergeNoticeGoesToOwnerOnly(t *testing.T) {
+	t.Parallel()
+	owner, notes := stallWorld(t, "owner")
+	if notes != 0 || len(owner) != 1 || !strings.Contains(owner[0], "R-p-9") || !strings.Contains(owner[0], "widgets") || !strings.Contains(owner[0], "手动部署") {
+		t.Fatalf("owner notices %q, main notes %d", owner, notes)
+	}
+}
+
+func TestStallAutoDeployMergeNoticeStaysWithMain(t *testing.T) {
+	t.Parallel()
+	owner, notes := stallWorld(t, "auto")
+	if notes != 1 || len(owner) != 0 {
+		t.Fatalf("owner notices %q, main notes %d", owner, notes)
+	}
+}
