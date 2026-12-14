@@ -2528,3 +2528,9 @@ decisions:
     enforced_by: "test:keeper-toolchain-env；test:keeper-toolchain-preflight；test:keeper-build-pins-refused；test:keeper-build-env-hermetic；test:keeper-build-refusals；test:keeper-status-deploying-over-failure"
     status: active
     # end D-417
+  - id: D-419
+    date: 2026-12-14
+    statement: "（任务 419；owner 2026-12-14 批准；事因：需求窗口的 herdr pane 里 agent 是 claude 却没有 agent_session，pairfob 手机端因此无法绑定 pane 并提供聊天模式；补充 D-373，只在文本里引用（F8），D-373 ④ 的“拒绝 herdr socket 并从环境里删掉 HERDR_*”原样保留）需求窗口的 Claude 会话 id 由沙箱外的 foreman 进程报给 herdr。① 只在 herdr 里运行时报：pane id 取自未删减环境的 HERDR_PANE_ID，没有 pane id 则不调用 herdr。② 新窗口：window _exec 在沙箱 exec 之前，用未删减的环境在沙箱外启动一个脱离的 window _report <id> <pane> <旧会话 id>，它按 internal/clock 轮询 windows/<id>/session（SessionStart hook 经 _record 写入），文件里出现与旧值不同的合法会话 id 就报告，随后退出，等待有上限（2 分钟），超时记警告。③ -c 续接：window _exec 在沙箱 exec 之前用未删减的环境直接报告记录的会话 id。④ 报告命令：herdr pane report-agent-session <pane> --source herdr:claude --agent claude --agent-session-id <id>。⑤ 找不到 herdr、报告失败、watcher 启不起来都只是 stderr 警告，不影响窗口打开与启动。⑥ 沙箱不变：profile 仍拒绝 herdr socket，沙箱内环境仍删掉全部 HERDR_*，会话不拿到 herdr 的任何入口。未覆盖：真实 herdr 与真实 claude 会话未运行，只断言注入的 herdr 命令行与假的脱离进程启动。"
+    enforced_by: "test:window-reports-new-session-to-herdr；test:window-reports-resumed-session-to-herdr；test:window-report-needs-pane-id；test:window-report-failure-is-warning；test:window-report-ignores-previous-session；test:window-sandbox-still-hides-herdr"
+    status: active
+    # end D-419
