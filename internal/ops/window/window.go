@@ -84,6 +84,11 @@ func dispatch(args []string, e Env) error {
 			return errUsage
 		}
 		return watchSession(rest[0], rest[1], rest[2], e)
+	case "_drain":
+		if len(rest) != 1 {
+			return errUsage
+		}
+		return drain(rest[0], e)
 	case "_exec", "_record":
 		if len(rest) == 0 {
 			return errUsage

@@ -24,9 +24,7 @@ func TestWindowNoteRouteWritesMailboxes(t *testing.T) {
 			t.Fatal(err)
 		}
 		toml := "kind = \"req\"\nproject = \"" + project + "\"\ncwd = \"" + dir + "\"\n"
-		if err := os.WriteFile(filepath.Join(dir, "window.toml"), []byte(toml), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		put(t, filepath.Join(dir, "window.toml"), toml)
 	}
 	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
 		t.Fatal(err)

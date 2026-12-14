@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"database/sql"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,36 +17,6 @@ import (
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
-
-// seedRemoteFiles is seedRemote with the given tree.
-func seedRemoteFiles(t *testing.T, root string, files map[string]string) string {
-	t.Helper()
-	ctx := context.Background()
-	g, err := wsgit.New(wsgit.Config{Home: filepath.Join(root, "seedhome"), Ident: &wsgit.Identity{Name: "seed", Email: "seed@users.noreply.example"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	remote, work := filepath.Join(root, "remote.git"), filepath.Join(root, "work")
-	for name, body := range files {
-		p := filepath.Join(work, name)
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, c := range []struct {
-		dir  string
-		args []string
-	}{{"", []string{"init", "--bare", "-b", "main", remote}}, {work, []string{"init", "-b", "main"}}, {work, []string{"add", "-A"}},
-		{work, []string{"commit", "-m", "seed"}}, {work, []string{"push", remote, "HEAD:refs/heads/main"}}} {
-		if _, err := g.Run(ctx, c.dir, c.args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return remote
-}
 
 // optdeskLike is a repository with go at the root, typescript in web/ (pnpm
 // from package.json) and python in pyside/ (uv.lock), plus generated files and

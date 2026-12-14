@@ -72,12 +72,7 @@ func TestIntakeLive(t *testing.T) {
 
 	home := shortHome(t)
 	secrets := filepath.Join(home, "secrets")
-	if err := os.MkdirAll(secrets, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(secrets, "foreman."+telegramTokenName), []byte(tgTok), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	put(t, filepath.Join(secrets, "foreman."+telegramTokenName), tgTok)
 	ownerHome, err := os.UserHomeDir()
 	if err != nil {
 		t.Fatal(err)

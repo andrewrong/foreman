@@ -34,6 +34,7 @@ type rig struct {
 	started         []started // detached processes the command launched (D-419)
 	startErr        error
 	reportErr       error // makes `herdr pane report-agent-session` fail
+	promptErr       error // makes `herdr agent prompt` fail
 }
 
 func newRig(t *testing.T) *rig {
@@ -94,7 +95,12 @@ func (r *rig) run(args ...string) int {
 	r.out.Reset()
 	r.errOut.Reset()
 	r.herdrCalls, r.argv, r.env, r.dir, r.started = nil, nil, nil, "", nil
-	return Main(args, Env{
+	return Main(args, r.environment())
+}
+
+// environment is the Env of the rig's fake process boundary.
+func (r *rig) environment() Env {
+	return Env{
 		Clock: r.clk,
 		Start: func(path string, argv, env []string, dir string) error {
 			r.started = append(r.started, started{path, argv, env, dir})
@@ -115,6 +121,8 @@ func (r *rig) run(args ...string) int {
 					return []byte(r.tabs), nil
 				case "pane list":
 					return []byte(r.panes), nil
+				case "agent prompt":
+					return nil, r.promptErr
 				case "pane report-agent-session":
 					return nil, r.reportErr
 				case "tab create":
@@ -133,7 +141,7 @@ func (r *rig) run(args ...string) int {
 			return nil
 		},
 		Stdin: strings.NewReader(r.stdin), Stdout: &r.out, Stderr: &r.errOut,
-	})
+	}
 }
 
 func (r *rig) ok(args ...string) {

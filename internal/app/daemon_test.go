@@ -17,28 +17,28 @@ import (
 // shortHome is a FOREMAN_HOME with a short, symlink-free path (D-068).
 func shortHome(t *testing.T) string {
 	t.Helper()
-	d, err := os.MkdirTemp("/tmp", "fmd")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(d) })
-	home, err := filepath.EvalSymlinks(d)
+	home, err := filepath.EvalSymlinks(shortDir(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return home
 }
 
+// put writes body at path, creating the parent directories.
+func put(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func writeConfig(t *testing.T, home string, files map[string]string) {
 	t.Helper()
 	for rel, body := range files {
-		p := filepath.Join(home, "config", filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		put(t, filepath.Join(home, "config", filepath.FromSlash(rel)), body)
 	}
 }
 

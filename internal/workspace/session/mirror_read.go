@@ -86,3 +86,19 @@ func (m *Mirror) Contains(ctx context.Context, ancestor, commit string) (bool, e
 	}
 	return err == nil, err
 }
+
+// ChangedFiles lists the files head changed against its merge base with base
+// (git diff base...head), slash-separated and repository-relative (D-427).
+func (m *Mirror) ChangedFiles(ctx context.Context, base, head string) ([]string, error) {
+	out, err := m.r.Run(ctx, m.Dir, "diff", "--name-only", "-z", base+"..."+head, "--")
+	if err != nil {
+		return nil, fmt.Errorf("session: files changed by %.8s: %w", head, err)
+	}
+	var files []string
+	for _, f := range strings.Split(out, "\x00") {
+		if f != "" {
+			files = append(files, f)
+		}
+	}
+	return files, nil
+}

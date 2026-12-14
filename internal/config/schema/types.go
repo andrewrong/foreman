@@ -273,6 +273,12 @@ type Notify struct {
 	StuckAfter Duration `toml:"stuck_after"`
 	// IdleAfter: a requirement in reviewing, ci_wait or merging with no push, check or state change this long is reported once; 0 = off (D-362).
 	IdleAfter Duration `toml:"idle_after"`
+	// StallAfter: a stall (an open ask, a merged requirement not live, a failed self-check) is routed to the window that must act after this long; 0 = off (D-427).
+	StallAfter Duration `toml:"stall_after"`
+	// StallRemindAfter: a stall still open this long after it was told is told once more; 0 = no reminder (D-427).
+	StallRemindAfter Duration `toml:"stall_remind_after"`
+	// StallAutoRetry: a CI failure unrelated to the diff is retried once by the program (D-427).
+	StallAutoRetry bool `toml:"stall_auto_retry"`
 }
 
 // Role is one entry of roles.toml (CF-02).
