@@ -50,7 +50,7 @@ func newAccFake(t *testing.T) *accFake {
 			return []string{"PATH=/usr/bin:/bin", "HOME=/h", "GOROOT=/keeper/go", "GOTOOLCHAIN=go1.99", "MISE_DATA_DIR=/x", "__MISE_DIFF=y"}
 		},
 		LookMise: func() (string, error) { return f.mise, f.miseErr },
-		Checkout: func(context.Context, string, string) (string, func(), error) {
+		Checkout: func(context.Context, []string, string) (string, func(), error) {
 			return f.dir, func() {}, f.coErr
 		},
 		Exec: func(_ context.Context, dir string, env, argv []string) (string, int, error) {

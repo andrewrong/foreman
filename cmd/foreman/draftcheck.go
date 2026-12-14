@@ -151,15 +151,21 @@ func wiringOf(raw []byte, eff *schema.Effective) lifecycle.Wiring {
 
 // projectOf is the project a req_id belongs to.
 func projectOf(reqID string, eff *schema.Effective) (schema.Project, bool) {
+	_, p, ok := projectNamed(reqID, eff)
+	return p, ok
+}
+
+// projectNamed is projectOf with the project's name.
+func projectNamed(reqID string, eff *schema.Effective) (string, schema.Project, bool) {
 	names := make([]string, 0, len(eff.Projects))
 	for n := range eff.Projects {
 		names = append(names, n)
 	}
 	name, ok := lifecycle.ResolveIn(names)(reqID)
 	if !ok {
-		return schema.Project{}, false
+		return "", schema.Project{}, false
 	}
-	return eff.Projects[name], true
+	return name, eff.Projects[name], true
 }
 
 // draftChecker returns the inbox's check over what the home offers, read-only,
