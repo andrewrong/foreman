@@ -34,6 +34,9 @@ type Deps struct {
 	Secrets secrets.Checker
 	// Own are secret values foreman itself holds, masked as exact values.
 	Own []string
+	// Exec runs the docker binary for container logs (D-432); nil runs the
+	// real one.
+	Exec func(ctx context.Context, name string, args ...string) ([]byte, error)
 	// Zone reads zone-less log timestamps; nil means the daemon's local zone.
 	Zone *time.Location
 }
@@ -145,7 +148,7 @@ func (b *Broker) run(ctx context.Context, r Request, p *schema.Project, c caller
 	case "list":
 		return b.list(p, r, c), nil
 	case "log":
-		return b.log(p, r)
+		return b.log(ctx, p, r)
 	case "sql":
 		return b.sql(ctx, p, r, c)
 	case "http":

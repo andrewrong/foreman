@@ -2,6 +2,7 @@ package tools
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -122,14 +123,14 @@ func (f *logFilter) keep(line string) bool {
 }
 
 // log returns the newest filtered lines of a declared service's log (PR-7).
-func (b *Broker) log(p *schema.Project, r Request) (outcome, error) {
-	var path string
+func (b *Broker) log(ctx context.Context, p *schema.Project, r Request) (outcome, error) {
+	var path, container string
 	for _, s := range p.Services {
 		if s.Name == r.Target && r.Target != "" {
-			path = s.LogPath
+			path, container = s.LogPath, s.Container
 		}
 	}
-	if path == "" {
+	if path == "" && container == "" {
 		return outcome{}, &Denied{"unknown-service", "not a declared service: " + r.Target}
 	}
 	f := &logFilter{zone: b.Zone}
@@ -150,7 +151,13 @@ func (b *Broker) log(p *schema.Project, r Request) (outcome, error) {
 	if r.Tail > 0 && r.Tail < max {
 		bound, capped = r.Tail, false
 	}
-	lines, dropped, err := scanLog(path, f, bound)
+	var lines []string
+	var dropped bool
+	if container != "" {
+		lines, dropped, err = b.dockerLog(ctx, container, f, f.re != nil, capped, bound)
+	} else {
+		lines, dropped, err = scanLog(path, f, bound)
+	}
 	if err != nil {
 		return outcome{}, err
 	}

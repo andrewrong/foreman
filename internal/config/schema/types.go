@@ -419,7 +419,10 @@ const ProjectTermsSuffix = ".terms.txt"
 // Service declares a service of the project and where its logs are.
 type Service struct {
 	Name    string `toml:"name"`
-	LogPath string `toml:"log_path"`
+	LogPath string `toml:"log_path"` // file log; at most one of log_path, container
+	// Container is the docker container whose logs foreman prod reads with
+	// docker logs (way = docker services have no host log file, D-432).
+	Container string `toml:"container"`
 }
 
 // Database declares a database of the project for foreman prod (D-335).

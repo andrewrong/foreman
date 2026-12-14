@@ -106,3 +106,26 @@ func TestProdSecretDirsLists(t *testing.T) {
 		t.Errorf("ProdSecretDirs = %v, want %v", got, want)
 	}
 }
+
+// TestProdServiceContainerValidates drives D-432: a [[service]] has at most one
+// of log_path and container (both is refused), and container is a plain docker name.
+func TestProdServiceContainerValidates(t *testing.T) {
+	const head = "repo_path = \"/r\"\ngithub_repo = \"someone/demo\"\ndefault_branch = \"main\"\nl0 = [[\"true\"]]\n"
+	bad := []struct{ name, body, wantSub string }{
+		{"both", "[[service]]\nname = \"a\"\nlog_path = \"/l\"\ncontainer = \"c\"\n", "service[0].container"},
+		{"option-like", "[[service]]\nname = \"a\"\ncontainer = \"--privileged\"\n", "service[0].container"},
+		{"space", "[[service]]\nname = \"a\"\ncontainer = \"a b\"\n", "service[0].container"},
+	}
+	for _, c := range bad {
+		t.Run(c.name, func(t *testing.T) {
+			err := ValidateFile("projects/p.toml", []byte(head+c.body))
+			if err == nil || !strings.Contains(err.Error(), c.wantSub) {
+				t.Fatalf("err = %v, want substring %q", err, c.wantSub)
+			}
+		})
+	}
+	ok := head + "[[service]]\nname = \"a\"\ncontainer = \"math-trainer_1\"\n[[service]]\nname = \"b\"\nlog_path = \"/l\"\n[[service]]\nname = \"c\"\n" // c: neither, as before
+	if err := ValidateFile("projects/p.toml", []byte(ok)); err != nil {
+		t.Fatalf("valid config rejected: %v", err)
+	}
+}
