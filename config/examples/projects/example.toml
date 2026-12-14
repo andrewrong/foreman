@@ -43,7 +43,7 @@ log_path = "/srv/example/logs/api.log"
 
 [[service]]                                 # a docker-way service: no log file, read docker logs
 name = "web"
-container = "example-web-1"                # exactly one of log_path, container
+container = "example-web-1"                # at most one of log_path, container
 
 [[database]]
 name = "main"

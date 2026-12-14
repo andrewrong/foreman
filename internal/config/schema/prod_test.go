@@ -107,7 +107,7 @@ func TestProdSecretDirsLists(t *testing.T) {
 	}
 }
 
-// TestProdServiceContainerValidates drives D-432: a [[service]] has exactly one
+// TestProdServiceContainerValidates drives D-432: a [[service]] has at most one
 // of log_path and container (both is refused), and container is a plain docker name.
 func TestProdServiceContainerValidates(t *testing.T) {
 	const head = "repo_path = \"/r\"\ngithub_repo = \"someone/demo\"\ndefault_branch = \"main\"\nl0 = [[\"true\"]]\n"
@@ -124,7 +124,7 @@ func TestProdServiceContainerValidates(t *testing.T) {
 			}
 		})
 	}
-	ok := head + "[[service]]\nname = \"a\"\ncontainer = \"math-trainer_1\"\n[[service]]\nname = \"b\"\nlog_path = \"/l\"\n"
+	ok := head + "[[service]]\nname = \"a\"\ncontainer = \"math-trainer_1\"\n[[service]]\nname = \"b\"\nlog_path = \"/l\"\n[[service]]\nname = \"c\"\n" // c: neither, as before
 	if err := ValidateFile("projects/p.toml", []byte(ok)); err != nil {
 		t.Fatalf("valid config rejected: %v", err)
 	}

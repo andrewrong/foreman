@@ -278,9 +278,10 @@ func (c *checker) tracking(p *Project) {
 	}
 }
 
-// containerRE is a plain docker container name; it cannot start with "-" so
-// docker never reads it as an option (D-432).
-var containerRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
+// ContainerNameRE is a plain docker container name; it cannot start with "-"
+// so docker never reads it as an option (D-432). foreman prod log checks it
+// again before running docker.
+var ContainerNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
 
 func (c *checker) services(list []Service) {
 	seen := map[string]bool{}
@@ -296,7 +297,7 @@ func (c *checker) services(list []Service) {
 		switch {
 		case s.Container != "" && s.LogPath != "":
 			c.bad(k+".container", "set either log_path or container, not both")
-		case s.Container != "" && !containerRE.MatchString(s.Container):
+		case s.Container != "" && !ContainerNameRE.MatchString(s.Container):
 			c.bad(k+".container", "invalid container name %q", s.Container)
 		}
 	}

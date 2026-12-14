@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/config/schema"
 )
 
 const (
@@ -23,10 +23,6 @@ const (
 	dockerErrMax = 500
 )
 
-// containerRe is a plain docker container name; it cannot start with "-", so
-// it is never read as an option.
-var containerRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
-
 func runDocker(ctx context.Context, name string, args ...string) ([]byte, error) {
 	return exec.CommandContext(ctx, name, args...).CombinedOutput()
 }
@@ -35,7 +31,7 @@ func runDocker(ctx context.Context, name string, args ...string) ([]byte, error)
 // "docker logs --tail N [--since T] <container>" (D-432): fixed argv, no shell,
 // read-only, bounded by dockerTimeout.
 func (b *Broker) dockerLog(ctx context.Context, container string, f *logFilter, grep, capped bool, bound int) ([]string, bool, error) {
-	if !containerRe.MatchString(container) {
+	if !schema.ContainerNameRE.MatchString(container) {
 		return nil, false, errors.New("the container name is not a plain docker name")
 	}
 	fetch := bound
@@ -58,12 +54,12 @@ func (b *Broker) dockerLog(ctx context.Context, container string, f *logFilter, 
 	defer cancel()
 	out, err := run(ctx, "docker", args...)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, false, errors.New("docker logs timed out")
+		}
 		msg := strings.TrimSpace(string(out))
 		if len(msg) > dockerErrMax {
 			msg = msg[:dockerErrMax]
-		}
-		if ctx.Err() != nil {
-			return nil, false, errors.New("docker logs timed out")
 		}
 		return nil, false, fmt.Errorf("docker logs failed: %s", msg)
 	}
