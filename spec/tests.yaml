@@ -357,6 +357,7 @@ tests:
 - {"name":"test:draft-check-warns-tests-only","covers":["D-276"]}
 - {"name":"test:draft-check-wiring-module-in-current-no-warning","covers":["D-305"]}
 - {"name":"test:draft-check-wiring-rule-off-without-config","covers":["D-305"]}
+- {"name":"test:draft-ci-name-checked-against-workflows","covers":["D-435"]}
 - {"name":"test:draft-reader-acceptance-needs-reviewer-verify","covers":["D-223"]}
 - {"name":"test:draft-rejection-names-criteria-and-numbers","covers":["D-223"]}
 - {"name":"test:draft-rejection-no-planner-no-requirement","covers":["D-223"]}
@@ -598,6 +599,7 @@ tests:
 - {"name":"test:l0-unavailable-degrades-to-advice","covers":["D-222"]}
 - {"name":"test:l0-waiver-must-name-failing-command","covers":["D-224"]}
 - {"name":"test:l1-ci-job-verifies-acceptance","covers":["D-296"]}
+- {"name":"test:l1-ci-workflow-name-proves-acceptance","covers":["D-435"]}
 - {"name":"test:l1-failure-carries-redacted-log-tail","covers":["protocol-run:PF-CTX"]}
 - {"name":"test:l1-failure-classification","covers":["D-055"]}
 - {"name":"test:l1-verdict-ignores-superseded-attempt","covers":["D-114"]}
@@ -653,6 +655,7 @@ tests:
 - {"name":"test:mirror-refetch-does-not-move-imported-branch-back","covers":["D-190"]}
 - {"name":"test:mirror-refetch-keeps-imported-branch","covers":["D-190"]}
 - {"name":"test:mirror-update-wait-ends-with-context","covers":["D-190"]}
+- {"name":"test:mirror-workflow-files-read","covers":["D-435"]}
 - {"name":"test:mise-exec-works-in-sandbox","covers":["D-381"]}
 - {"name":"test:mise-forwards-declared-tool-env","covers":["D-347"]}
 - {"name":"test:missing-test-in-active-decision-is-error","covers":["D-303"]}

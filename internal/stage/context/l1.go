@@ -1,6 +1,7 @@
 package context
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -71,10 +72,10 @@ func ReadL1(ctx context.Context, env L1Env, r L1Request) (L1Result, error) {
 	runs = r.Runs
 	switch Verdict(r.Checks, runs) {
 	case "pass":
-		if missing := unprovenJobs(r.Checks, r.CIJobs); len(missing) > 0 {
+		if missing := unprovenJobs(r.Checks, runs, r.CIJobs); len(missing) > 0 {
 			return L1Result{State: L1Fail, Event: &model.Event{Name: model.EventL1Fail, Head: r.Head, PR: r.PR, FailingTests: missing, FailedChecks: missing,
 				LogTail: "L1 passed, but the CI job(s) named by verify=ci acceptance items did not conclude success on this head: " + strings.Join(missing, ", ") +
-					" (the job did not run, was skipped, or is named differently); the acceptance item is not proven", CI: ciTiming(runs)}}, nil
+					" (the job did not run, was skipped, or is named differently); the acceptance item is not proven; " + seenNames(r.Checks, runs), CI: ciTiming(runs)}}, nil
 		}
 		return L1Result{State: L1Pass, Event: &model.Event{Name: model.EventL1Pass, Head: r.Head, PR: r.PR, CI: ciTiming(runs)}}, nil
 	case "fail":
@@ -86,19 +87,36 @@ func ReadL1(ctx context.Context, env L1Env, r L1Request) (L1Result, error) {
 	return L1Result{State: L1Pending, Event: pendingEvent(r)}, nil
 }
 
-// unprovenJobs are the named CI jobs with no successful check run on the head
-// (D-296). A matrix job "name (args)" counts as the job "name".
-func unprovenJobs(checks []ops.CheckRun, jobs []string) []string {
+// unprovenJobs are the named CI jobs with no proof on the head (D-296, D-435).
+// A name is proven by a successful check run of that name (a matrix job
+// "name (args)" counts as "name") or by a successful run of the workflow of
+// that name (the workflow's `name:`, as GitHub reports it for the run).
+func unprovenJobs(checks []ops.CheckRun, runs []ops.Run, jobs []string) []string {
 	var out []string
 	for _, j := range jobs {
 		ok := slices.ContainsFunc(checks, func(c ops.CheckRun) bool {
 			return (c.Name == j || strings.HasPrefix(c.Name, j+" (")) && c.Status == "completed" && c.Conclusion == "success"
+		}) || slices.ContainsFunc(runs, func(w ops.Run) bool {
+			return w.Name == j && w.Status == "completed" && w.Conclusion == "success"
 		})
 		if !ok && !slices.Contains(out, j) {
 			out = append(out, j)
 		}
 	}
 	return out
+}
+
+// seenNames lists the check run and workflow run names on the head with their
+// conclusions, so a wrongly named CI job is self-explanatory.
+func seenNames(checks []ops.CheckRun, runs []ops.Run) string {
+	var jobs, flows []string
+	for _, c := range checks {
+		jobs = append(jobs, c.Name+" ("+cmp.Or(c.Conclusion, c.Status)+")")
+	}
+	for _, w := range runs {
+		flows = append(flows, w.Name+" ("+cmp.Or(w.Conclusion, w.Status)+")")
+	}
+	return "check runs seen: " + cmp.Or(strings.Join(jobs, ", "), "none") + "; workflow runs seen: " + cmp.Or(strings.Join(flows, ", "), "none")
 }
 
 // pendingEvent follows ACR-24: a run in progress extends the deadline

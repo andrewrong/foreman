@@ -2620,3 +2620,10 @@ decisions:
     enforced_by: "test:window-drain-sandbox-shows-once；test:window-profile-real-sandbox"
     status: active
     # end D-434
+  - id: D-435
+    date: 2026-12-14
+    amends: D-296
+    statement: "（owner 2026-12-14 批准；事因：optdesk 的 R-optdesk-237 验收项 verify=ci 写的是工作流名 ci-web（其唯一 job 叫 web），L1 只按 check run 名匹配，虽然 PR 上所有检查都是 success 仍报“ci-web did not run, was skipped, or is named differently”并卡在 l1；D-296 明确未校验“CI job 名与工作流的对应关系”）D-435 补充 D-296 ③ 与提交处：① L1 的运行期匹配：ci 条目点名的名字，除原有的 check run 名（精确或矩阵“名 (参数)”）外，也可等于 PR head 上某个工作流 run 的名字（workflow 的 name:，即 GitHub 对该 run 报告的 name），且该 run 已 completed 并 success 即算证明；工作流 run 已由 L1 读取（OP-08），不新增请求。失败信息在原文后追加实际看到的 check run 与工作流 run 的名字及结论，写错名字时一目了然。② 草稿检查（inbox、foreman submit、intake 共用的 validate.DraftFor）：项目的镜像可读时，读默认分支 .github/workflows 下的 yml/yaml，把每个 ci 名与其中的工作流名（name:，缺省为文件名去扩展名）和 job 名（job 的 name:，缺省为 key）对照，未知名字以 E-ACC.ci.jobs 拒绝并列出全部可用名字。读不到（出错、没有镜像）或没有任何 workflow 文件时跳过，不阻断。读取经 validate.LocalEnv.Workflows，由 app 层从项目镜像（git 对象，不联网）提供；workflow 文件解析失败的文件不贡献名字。未覆盖：矩阵 job 展开后的名字（“名 (参数)”）不在列表里，写基名即可；工作流 run 成功但其中个别 job 被跳过仍算该工作流成功；草稿检查只看默认分支上的 workflow，不看需求自己新增的 workflow；未在真实 GitHub 与线上 optdesk 上验证。"
+    enforced_by: "test:l1-ci-workflow-name-proves-acceptance；test:draft-ci-name-checked-against-workflows；test:mirror-workflow-files-read"
+    status: active
+    # end D-435

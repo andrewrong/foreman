@@ -52,3 +52,41 @@ func TestL1CiJobVerifiesAcceptance(t *testing.T) {
 		t.Errorf("no CI items: %+v err %v, want l1_pass", res.Event, err)
 	}
 }
+
+// test:l1-ci-workflow-name-proves-acceptance (D-435): a verify=ci item may name
+// the workflow instead of its job; a successful run of that workflow on the head
+// proves it, and a name that matches neither lists the check runs actually seen.
+func TestL1CiWorkflowNameProvesAcceptance(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	if res, err := Run(ctx, w.env, w.req(false, 0)); err != nil || res.PR != 7 {
+		t.Fatalf("round 1: %+v err %v", res, err)
+	}
+	web := ops.CheckRun{ID: 3, Name: "web", Status: "completed", Conclusion: "success", HeadSHA: w.headSHA}
+	w.gh.checks = []ops.CheckRun{web}
+	run := func(name, conclusion string) []ops.Run {
+		return []ops.Run{{ID: 90, Name: name, Status: "completed", Conclusion: conclusion, HeadSHA: w.headSHA, Event: "pull_request"}}
+	}
+	for _, c := range []struct {
+		name string
+		runs []ops.Run
+		ci   string
+		want string
+	}{
+		{"workflow name proves", run("ci-web", "success"), "ci-web", model.EventL1Pass},
+		{"job name still proves", run("ci-web", "success"), "web", model.EventL1Pass},
+		{"unknown name fails", run("ci-web", "success"), "ci-api", model.EventL1Fail},
+	} {
+		w.gh.runs = c.runs
+		r := w.req(false, 7)
+		r.CIJobs = []string{c.ci}
+		res, err := Run(ctx, w.env, r)
+		if err != nil || res.Event == nil || res.Event.Name != c.want {
+			t.Errorf("%s: %+v err %v, want %s", c.name, res.Event, err, c.want)
+			continue
+		}
+		if c.want == model.EventL1Fail && (!strings.Contains(res.Event.LogTail, "ci-api") || !strings.Contains(res.Event.LogTail, "web")) {
+			t.Errorf("%s: the failure must list the names seen: %q", c.name, res.Event.LogTail)
+		}
+	}
+}

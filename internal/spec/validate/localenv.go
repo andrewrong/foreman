@@ -11,7 +11,12 @@ import (
 // LocalEnv is what the project's local check (L0) provides. L0 is the text of
 // its commands; a build tag, variable or endpoint that appears there is
 // provided. The zero value provides nothing (D-296).
-type LocalEnv struct{ L0 string }
+type LocalEnv struct {
+	L0 string
+	// Workflows reads the project's workflow files (repository path to text) so a
+	// verify=ci name can be checked (D-435). nil, an error or no files: not checked.
+	Workflows func() (map[string]string, error)
+}
 
 // L0Env is the environment the given L0 commands provide.
 func L0Env(cmds [][]string) LocalEnv {
