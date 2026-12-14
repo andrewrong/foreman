@@ -278,3 +278,21 @@ func TestL0DeletedFileIsNotPassedToLinters(t *testing.T) {
 	mustHave(t, log, "# l0 typescript web: 1 changed file(s)", "ts-tsc dir=web", "no changed file of the root is left to name in {files}")
 	mustNot(t, log, "ts-vitest dir=web")
 }
+
+// test:l0-skips-vendored-directories (D-440): an installed dependency or a
+// generated environment inside the checkout is never a root, so the L0 plan
+// has no root and no prepare step in it.
+func TestL0SkipsVendoredDirectories(t *testing.T) {
+	t.Parallel()
+	seed := seedMultiLang()
+	for _, d := range []string{"web/node_modules/dep", "web/node_modules/@s/pkg", "pyside/.venv/lib/x"} {
+		seed[d+"/package.json"] = `{"name": "vendored"}`
+		seed[d+"/tsconfig.json"] = "{}\n"
+		seed[d+"/src/v.ts"] = "export const v = 1\n"
+	}
+	seed["pyside/.venv/lib/x/pyproject.toml"] = "[project]\nname = \"v\"\n"
+	w := newWorldSeeded(t, nil, seed)
+	log := l0Log(t, w, nil, nil, map[string]string{"web/src/a.ts": "export const a = 2\n"})
+	mustHave(t, log, "# l0 typescript web: 1 changed file(s)", "ts-prepare dir=web args=pnpm")
+	mustNot(t, log, "node_modules", ".venv")
+}

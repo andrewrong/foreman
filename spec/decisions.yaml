@@ -2653,3 +2653,9 @@ decisions:
     enforced_by: "test:blueprint-retry-guidance-reaches-coder；test:blueprint-retry-without-reason-adds-no-guidance"
     status: active
     # end D-439
+  - id: D-440
+    date: 2026-12-15
+    statement: "（任务 440；事因：D-439 ④(b) 记下的缺陷，pairfob 的 L0 计划把 pwa/node_modules/hash-wasm/package.json 当作 typescript 根并生成 bun install --frozen-lockfile --offline 的 prepare 步骤，在已安装的依赖里失败；只补充 D-135 的根检测，不改其余，F8）launch.TreeFiles（检出的文件清单，L0 计划 planLangSteps、LangWarms 与语言根检测都由它而来）在任意深度跳过 .git、node_modules、bower_components、.venv、__pycache__、.tox 目录，所以这些目录里的 package.json、pyproject.toml 等标记文件不再成为根，其下的文件也不算改动文件；检出根目录本身不受此限。其他遍历（缓存、warm、prune、会话 venv）不是找根的，已检查，不变。未覆盖：不读 .gitignore（检出来自 git 导出，被忽略的目录本就不在里面，而被提交进仓库的 node_modules 才是这里要排除的）；Go 的 vendor/、Rust 的 target/、dist/ 不在名单里（vendor/ 里没有 go.mod，其余可能是项目自己的目录）；未在线上 pairfob 验证。"
+    enforced_by: "test:l0-skips-vendored-directories"
+    status: active
+    # end D-440
