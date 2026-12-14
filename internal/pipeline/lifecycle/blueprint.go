@@ -388,7 +388,7 @@ func (b *Blueprint) OwnerAnswer(ctx context.Context, reqID, askID, option string
 		if _, err := b.applyTx(ctx, tx, reqID, ev); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE asks SET status = 'answered', answer = ? WHERE id = ?`, option, askID)
+		_, err = tx.ExecContext(ctx, `UPDATE asks SET status = 'answered', answer = ?, guidance = NULLIF(?, '') WHERE id = ?`, option, guidanceOf(ctx), askID)
 		return err
 	})
 }

@@ -65,7 +65,8 @@ func (a *App) Cancel(ctx context.Context, req string) (string, error) {
 // closing the ask are not repeated here.
 func (a *App) Answer(ctx context.Context, askID, option, by, reason string) (string, error) {
 	an := ask.Answerer{Store: ask.Store{DB: a.Stores.Work}, Deliver: a.ownerAnswer}
-	res, err := an.Answer(ctx, askID, option)
+	// D-439: the reason is also guidance for the requirement's next coder Run.
+	res, err := an.Answer(lifecycle.WithGuidance(ctx, reason), askID, option)
 	switch {
 	case errors.Is(err, ask.ErrUnknownAsk):
 		return "", fmt.Errorf("询问 %s 不存在（用 foreman asks 查看未回答的询问）", askID)

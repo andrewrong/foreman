@@ -71,8 +71,12 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 	if in.Handoff, err = s.repairHandoff(ctx, st, req); err != nil {
 		return in, err
 	}
+	// D-439: guidance is the --reason of the requirement's latest answered ask, so a
+	// later answer without a reason replaces it.
 	err = s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT guidance FROM steps WHERE id = ?), '')`, st.ID).Scan(&in.Guidance)
+		return tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT guidance FROM steps WHERE id = ?),
+			(SELECT guidance FROM asks WHERE req_id = ? AND status = 'answered' ORDER BY sent_at DESC, length(id) DESC, id DESC LIMIT 1), '')`,
+			st.ID, st.ReqID).Scan(&in.Guidance)
 	})
 	return in, err
 }

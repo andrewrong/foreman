@@ -2647,3 +2647,9 @@ decisions:
     enforced_by: "test:services-window-start；test:stall-live-waiting-for-deploy-window-is-not-told；test:stall-live-undeployed-after-window-opens-and-grace-is-told；test:stall-live-without-window-is-told-as-before；test:stall-live-waiting-for-deploy-window-sends-nothing；test:stall-live-grace-runs-from-window-opening"
     status: active
     # end D-438
+  - id: D-439
+    date: 2026-12-15
+    statement: "（任务 439；事因：pairfob 的 R-pairfob-17 卡在交接循环：主窗口用 foreman answer Q-pairfob-16 retry --reason \"<指导>\" 回答，reason 只进 trace 与需求窗口留言，coder 的 context.md 只有它自己旧的 foreman_defect 文字（Previous failure），于是反复还原 .github/workflows/ci.yml；只补充 D-387（窗口代答须说明理由）与 D-243（交接询问的 retry），不改其余，F8）① 回答询问时给的 --reason（CLI、socket 与 App.Answer 的 reason）同时是对该需求下一次 coder 运行的指导：OwnerAnswer 在回答询问的同一事务里把它（脱敏 C-09、截到 2000 字）写入 asks.guidance（迁移 0023）；无 reason（Telegram 点按）则为空。② 调度器为 coder 组 brief 时读该需求最近一条已回答询问的 guidance（steps.guidance 非空时仍优先，那是旧流程的字段），所以之后一次不带 reason 的回答会替换掉它；它不随 retry 消耗，后续修复轮的 coder 也会看到，直到被更新的回答替换。③ context.md 中该节题为“Guidance from the owner or main window”，写明先读、与 Previous failure 或 Previous attempts 冲突时以它为准，并排在 Previous failure 之前；reviewer 的 context 不含此节。④ 同一事因里的另外两项没有改代码：(a) 线上改了 projects/pairfob.toml 的 [[ci]]（l0 改成 waive）后，下一次运行的 l0-plan.json 仍含旧的 bun install：L0 命令（含 [[ci]] 的 l0 汇成的项目级覆盖，schema.ProfileOverrides）在 foremand 启动时接入装配（app/daemon.go 的 ProjectConfig.Profile），按 D-161 ③ 改动只在 foreman restart 后生效，foreman status 的配置段会列出“配置已改，需重启生效”；这是既定设计，不是代码缺陷，owner 需 foreman restart（只有 [[ci]] 的覆盖报告用 CILive 即时读，所以 foreman config check 通过但 L0 没变）。(b) 同一次运行里 (pwa/node_modules/hash-wasm) bun install --frozen-lockfile --offline 失败：launch.TreeFiles 遍历检出时不跳过 node_modules，已安装的依赖里的 package.json 被当成 typescript 根而生成 prepare 步骤；这是 foreman 的 L0 计划缺陷，与本条无关，留作后续任务，本条不改。未覆盖：未在线上 pairfob 验证；该指导对 reviewer 与 planner 不可见。"
+    enforced_by: "test:blueprint-retry-guidance-reaches-coder；test:blueprint-retry-without-reason-adds-no-guidance"
+    status: active
+    # end D-439
