@@ -26,6 +26,11 @@ const draftUsage = "usage: foreman draft check <file>... | draft submit <file>"
 // it) and, for submit, delivered; 1: some invalid or the delivery refused; 2:
 // usage or file error.
 func runDraft(args []string, stdout, stderr io.Writer) int {
+	return runDraftWith(defaultDraftAcc(), args, stdout, stderr)
+}
+
+// runDraftWith is runDraft over the given acceptance environment (D-420).
+func runDraftWith(acc draftAcc, args []string, stdout, stderr io.Writer) int {
 	submit := len(args) == 2 && args[0] == "submit"
 	if !submit && (len(args) < 2 || args[0] != "check") {
 		fmt.Fprintln(stderr, draftUsage)
@@ -46,7 +51,7 @@ func runDraft(args []string, stdout, stderr io.Writer) int {
 		}
 		raws[i] = raw
 	}
-	c := draftReport{out: stdout}
+	c := draftReport{out: stdout, home: home, acc: acc}
 	c.check, c.inbox, c.skipped = draftChecker(home)
 	if home != "" {
 		c.eff, _ = schema.Load(home) // unreadable config: the checker already said so, the wiring rule stays off
@@ -88,6 +93,8 @@ type draftReport struct {
 	inbox   *lifecycle.Drafts // for the module overlaps; may be nil
 	eff     *schema.Effective // for the wiring rule; may be nil
 	skipped []string
+	home    string
+	acc     draftAcc
 	out     io.Writer
 }
 
@@ -99,12 +106,13 @@ func (c draftReport) file(f string, raw []byte) bool {
 	}
 	if len(problems) == 0 {
 		fmt.Fprintf(c.out, "%s: ok\n", f)
-		// The command line has no check sandbox: the programs of command items
-		// are resolved only by the daemon's inbox (D-309). Say so, never reject.
+	}
+	// Command items run on a clean checkout of the base branch (D-420); a
+	// failure there is shown, only an unbuildable environment fails the check.
+	ok := len(problems) == 0
+	if ok {
 		if d, err := validate.DecodeDraft(raw); err == nil {
-			if n := lifecycle.ProgramSkipNote(d, "the check sandbox is only reachable from the daemon's inbox, which rejects such a draft with E-ACC.cmd_missing"); n != "" {
-				fmt.Fprintf(c.out, "%s: skipped: %s\n", f, n)
-			}
+			ok = c.acc.run(context.Background(), c.out, f, d, c.eff, c.home)
 		}
 	}
 	// Warnings never change the exit code.
@@ -121,7 +129,7 @@ func (c draftReport) file(f string, raw []byte) bool {
 	if err != nil {
 		fmt.Fprintf(c.out, "%s: skipped: module overlap check (%s)\n", f, firstLine(err.Error()))
 	}
-	return len(problems) == 0
+	return ok
 }
 
 // wiringOf is the [draft] wiring config (D-305) of the project the draft's
@@ -134,16 +142,24 @@ func wiringOf(raw []byte, eff *schema.Effective) lifecycle.Wiring {
 	if err != nil {
 		return lifecycle.Wiring{}
 	}
+	p, ok := projectOf(d.ReqID, eff)
+	if !ok {
+		return lifecycle.Wiring{}
+	}
+	return lifecycle.Wiring{Modules: p.Draft.WiringModules, Inputs: p.Draft.InputModules}
+}
+
+// projectOf is the project a req_id belongs to.
+func projectOf(reqID string, eff *schema.Effective) (schema.Project, bool) {
 	names := make([]string, 0, len(eff.Projects))
 	for n := range eff.Projects {
 		names = append(names, n)
 	}
-	name, ok := lifecycle.ResolveIn(names)(d.ReqID)
+	name, ok := lifecycle.ResolveIn(names)(reqID)
 	if !ok {
-		return lifecycle.Wiring{}
+		return schema.Project{}, false
 	}
-	p := eff.Projects[name].Draft
-	return lifecycle.Wiring{Modules: p.WiringModules, Inputs: p.InputModules}
+	return eff.Projects[name], true
 }
 
 // draftChecker returns the inbox's check over what the home offers, read-only,

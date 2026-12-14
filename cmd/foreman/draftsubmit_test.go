@@ -69,7 +69,7 @@ func (e *submitEnv) draft(reqID string, modules []string, after ...string) strin
 
 func (e *submitEnv) submit(file string) (int, string) {
 	var out, errb bytes.Buffer
-	code := run([]string{"draft", "submit", file}, &out, &errb)
+	code := runDraftWith(newAccFake(e.t).acc, []string{"submit", file}, &out, &errb)
 	return code, out.String() + errb.String()
 }
 
