@@ -2737,3 +2737,9 @@ decisions:
     enforced_by: "test:ship-sweeps-idle-worktrees"
     status: active
     # end D-452
+  - id: D-453
+    date: 2026-12-15
+    statement: "（任务 453；D-238 与 D-272 的取证机制的补充（不用 amends：D-238 已被 D-272 补充，F8）；事因：R-pairfob-26 的验收项 go test ./internal/daemon/ -run 'TestTranscribeClientTimingOptional' -v | grep -q -- '--- PASS: TestTranscribeClientTimingOptional'，coder 写的测试名完全正确，但 D-272 的做法只把命令里的 go test 改成 go test -v 并读整条命令的输出；输出被管道交给 grep -q，日志里没有 === RUN，程序误判测试不存在，生成假的“no test matches”finding，需求转人工）D-453：① 程序不再改写命令文本，而是在执行命令的 shell 里定义 go 函数：go test 以 -v 运行、输出原样交给命令的 stdout（管道照常工作、退出码是 go 自己的），同时把 === RUN 行（或 -json 的 run 事件）复制到 stderr，由日志收下；其他 go 子命令照旧。② 管道、重定向、&& 之后的 go test 都被观察；经 bash 脚本等子进程运行的 go test 不被观察，其 -run 名字仍按 D-272 原样判断（无 === RUN 则视为未运行），属已知限制。③ coder 的上下文本就写明所选测试名（D-302，test:blueprint-acceptance-missing-test-reaches-coder 覆盖），修复轮的 Previous failure 逐字带 finding，不变。"
+    enforced_by: "test:acceptance-run-sees-piped-go-test；test:blueprint-acceptance-piped-go-test-passes"
+    status: active
+    # end D-453

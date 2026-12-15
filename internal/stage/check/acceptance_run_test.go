@@ -80,3 +80,39 @@ func TestAcceptancePytestSelectorFinding(t *testing.T) {
 		t.Errorf("a non-pytest command got a pytest finding: %q", got)
 	}
 }
+
+// test:acceptance-run-sees-piped-go-test (D-453): the incident command
+// `go test -run X -v | grep -q -- '--- PASS: X'` hands go's output to grep, so
+// the check stage never saw the "=== RUN" lines and called the existing,
+// passing test missing. A named test that ran through a pipe counts as run; a
+// name that ran nowhere still fails the item when the output is piped.
+func TestAcceptanceRunSeesPipedGoTest(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ctx := context.Background()
+	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
+	run := func(cmd string) model.Event {
+		t.Helper()
+		r := w.req()
+		r.Acceptance = []AcceptanceItem{{ID: "A1", Command: cmd}}
+		ev, err := Run(ctx, w.env, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ev
+	}
+	if ev := run("go test ./... -run 'TestSum' -v | grep -q -- '--- PASS: TestSum'"); ev.Name != model.EventCheckPass {
+		t.Errorf("piped go test of an existing test: %+v, want check_pass", ev)
+	}
+	if ev := run("go test ./... -run TestSum | cat"); ev.Name != model.EventCheckPass {
+		t.Errorf("piped go test without -v: %+v, want check_pass", ev)
+	}
+	ev := run("go test ./... -run TestGhost -v | cat")
+	if ev.Name != model.EventCheckFail || !strings.Contains(ev.LogTail, "no test matches -run TestGhost; name your test TestGhost ") {
+		t.Errorf("piped go test of a missing test: %+v, want check_fail naming TestGhost", ev)
+	}
+	// go's own failure still decides when its output is piped to something else.
+	if ev := run("go test ./... -run TestSum -v | cat; go test ./nonexistent/..."); ev.Name != model.EventCheckFail {
+		t.Errorf("a failing go test after a piped one: %+v, want check_fail", ev)
+	}
+}
