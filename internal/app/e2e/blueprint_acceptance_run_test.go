@@ -52,3 +52,33 @@ func TestBlueprintAcceptanceMissingTestReachesCoder(t *testing.T) {
 		}
 	}
 }
+
+// test:blueprint-acceptance-piped-go-test-passes (D-453): the acceptance command
+// pipes `go test -run TestSum -v` into grep -q (the R-pairfob-26 form) and the
+// coder wrote TestSum. The check passes it: no check finding is recorded and
+// the coder is launched once.
+func TestBlueprintAcceptancePipedGoTestPasses(t *testing.T) {
+	t.Parallel()
+	q := NewScriptQueue(t)
+	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
+	_, a, clk, _ := WorldWith(t, q, 0)
+	InsertAcceptanceCommandReq(t, a, "go test ./... -run 'TestSum' -v | grep -q -- '--- PASS: TestSum'")
+	for tick := 0; tick < 60; tick++ {
+		clk.Advance(5 * time.Second)
+		if _, err := a.Sched.Tick(context.Background()); err != nil {
+			t.Fatalf("tick %d: %v", tick, err)
+		}
+		a.Sched.WaitSessions()
+		var n int
+		Query(t, a, `SELECT count(*) FROM runs WHERE req_id = 'R-m1' AND role = 'check' AND status = 'ended'`, &n)
+		if n > 0 {
+			break
+		}
+	}
+	var findings, checks int
+	Query(t, a, `SELECT count(*) FROM findings WHERE req_id = 'R-m1' AND kind = 'check'`, &findings)
+	Query(t, a, `SELECT count(*) FROM runs WHERE req_id = 'R-m1' AND role = 'check' AND status = 'ended'`, &checks)
+	if checks == 0 || findings != 0 || q.Launches(api.RoleCoder) != 1 {
+		t.Errorf("checks=%d check findings=%d coder launches=%d, want a finished check, no finding, 1 launch", checks, findings, q.Launches(api.RoleCoder))
+	}
+}

@@ -28,7 +28,7 @@ func runAcceptance(ctx context.Context, env Env, j l0Job, items []AcceptanceItem
 		aj := j
 		cmd, log := it.Command, ""
 		if len(model.GoRunPatterns(cmd)) > 0 { // D-272: read which tests the -run pattern really ran
-			cmd, aj.Log = withVerboseTests(cmd), &log
+			cmd, aj.Log = traceGoTests(cmd), &log
 		}
 		aj = acceptanceJob(aj, [][]string{{"sh", "-c", acceptanceWrap, "acceptance", cmd}})
 		aj.Nice = false // a command that cannot start is the item's failure, not the environment's
