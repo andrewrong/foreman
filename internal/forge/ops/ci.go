@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"slices"
+	"strings"
 )
 
 // The answers of CITestState.
@@ -54,6 +55,50 @@ func (o *Ops) CIWorkflowsState(ctx context.Context, call Call, r Repo, sha strin
 		}
 	}
 	return state, nil
+}
+
+// CIProjectState judges a commit by the workflows the project actually has
+// (D-463), not by a name: every workflow that ran on the commit (keyed by its
+// file path, else its name) is judged by its newest run, with the same
+// verdicts as CIWorkflowsState. A commit with no workflow run is none.
+func (o *Ops) CIProjectState(ctx context.Context, call Call, r Repo, sha string) (string, error) {
+	runs, err := o.RunsList(ctx, call, r, RunsFilter{HeadSHA: sha, PerPage: 100})
+	if err != nil {
+		return "", err
+	}
+	if len(runs) == 0 {
+		return CINone, nil
+	}
+	key := func(r Run) string {
+		if r.Path != "" {
+			return strings.SplitN(r.Path, "@", 2)[0]
+		}
+		return r.Name
+	}
+	newest := map[string]Run{}
+	for _, run := range runs {
+		if cur, ok := newest[key(run)]; !ok || run.ID > cur.ID {
+			newest[key(run)] = run
+		}
+	}
+	state := CIGreen
+	for _, run := range newest {
+		state = worse(state, runState(run))
+	}
+	return state, nil
+}
+
+// runState is the verdict of one (newest) run.
+func runState(run Run) string {
+	switch {
+	case run.Status != "completed":
+		return CIPending
+	case run.Conclusion == "success":
+		return CIGreen
+	case slices.Contains([]ConclusionClass{ConclAction, ConclWaiting, ConclUnknown}, ClassifyConclusion(run.Conclusion)):
+		return CIPending // stale, action_required and unknown are not yet a result
+	}
+	return CIFailed // only success is green (D-115): neutral and skipped are not, nor a failure
 }
 
 // worse is the less green of two states: failed, pending, none, green.

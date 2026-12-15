@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/app/rehearse"
-	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
@@ -80,11 +79,11 @@ func (a *App) rehearseInputs(cfg Config) func(context.Context, string) (rehearse
 		}
 		in.CIState = func(ctx context.Context) (string, error) {
 			call := ops.Call{Priority: gate.P1, Caller: gate.Caller{Project: name, Role: "foreman"}}
-			return a.Ops.CITestState(ctx, call, p.Repo, sha)
+			return a.Ops.CIProjectState(ctx, call, p.Repo, sha)
 		}
 		if cfg.CILive != nil {
 			in.ConfigHash = rehearse.ConfigHash(cfg.CILive(name))
-			in.L0 = l0Lines(cfg.CILive(name).L0, cfg.CILive(name).CI)
+			in.L0 = rehearse.L0Lines(cfg.CILive(name).L0, cfg.CILive(name).CI)
 		}
 		all, err := services.Load(cfg.Home, filepath.Join(cfg.Home, "config", "services.toml"))
 		if err != nil {
@@ -114,19 +113,4 @@ func (a *App) prepareStep(name string) rehearse.Step {
 		st.OK, st.Detail, st.Class = false, strings.Join(bad, "\n"), rehearse.ClassProject
 	}
 	return st
-}
-
-// l0Lines is the L0 argv rows of the project's profile plus the [[ci]] l0
-// rows, as shell lines (D-425 ③).
-func l0Lines(argv [][]string, ci []schema.CICheck) []string {
-	var out []string
-	for _, a := range argv {
-		out = append(out, strings.ReplaceAll(strings.Join(a, " "), "{affected_go_packages}", "./..."))
-	}
-	for _, c := range ci {
-		if len(c.L0) > 0 {
-			out = append(out, strings.ReplaceAll(strings.Join(c.L0, " "), "{base_sha}", "HEAD"))
-		}
-	}
-	return out
 }

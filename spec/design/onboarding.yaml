@@ -115,7 +115,7 @@ standard:
     - id: S7
       name: 接入演练
       level: required
-      check: "对基线分支真正跑一遍 foreman 之后会跑的阶段（D-425）：1 环境准备与 L0（取 OB-12、OB-13 的同一次结果，另在干净检出里经 mise 跑 PrepareSteps 的依赖安装，与 draft check 同一路径）；2 基线 dry-run（合成验收 = L0 命令 + [[ci]] 的 l0 行，干净检出里经 mise 运行，基线失败即 fail）；3 整棵树 privguard（遵守 allow.yaml；P1/P2 非词表命中与 P3 forbidden-file、binary、too-large 即 fail）；4 CI（基线头最近一次为 green 且 OB-20 无问题）；5 keeper 服务（有服务时在临时目录跑配置的 build 线，静态核对 artifacts 存在、image 名、health 回环且端口唯一；不部署、不做活体健康检查）。命令 foreman onboard rehearse <项目>，只读，结果记 global.db 表 onboarding_rehearsal"
+      check: "对基线分支真正跑一遍 foreman 之后会跑的阶段（D-425）：1 环境准备与 L0（取 OB-12、OB-13 的同一次结果，另在干净检出里经 mise 跑 PrepareSteps 的依赖安装，与 draft check 同一路径）；2 基线 dry-run（合成验收 = L0 命令 + [[ci]] 的 l0 行，干净检出里经 mise 运行，基线失败即 fail；每个 argv 逐元素做 shell 引号转义再交给 /bin/sh -c，执行的就是 L0 运行器直接 exec 的那条 argv，D-463）；3 整棵树 privguard（遵守 allow.yaml；P1/P2 非词表命中与 P3 forbidden-file、binary、too-large 即 fail）；4 CI（基线头上项目实际有的每个 workflow（按 workflow 文件、无则按名字归并）各取最新一次运行，全部成功才为 green，不看 workflow 叫什么名字；基线头没有任何 workflow 运行为 none；且 OB-20 无问题，D-463）；5 keeper 服务（有服务时在临时目录跑配置的 build 线，静态核对 artifacts 存在、image 名、health 回环且端口唯一；不部署、不做活体健康检查）。命令 foreman onboard rehearse <项目>，只读，结果记 global.db 表 onboarding_rehearsal"
       verdict: "没有演练记录、最近一次演练任一步 fail、或通过的记录之后项目配置已变更（哈希不同）为 fail；基线提交变化不使记录失效；全部通过为 pass。每个失败步骤标 stage 与归类（foreman 缺陷 / 项目需改）"
       fix_hint: "每个失败步骤的原因与归类；归类为项目需改的写明改哪个文件或配置"
       surfaces: "foreman onboard、foreman onboard rehearse、foreman status 的项目行"
