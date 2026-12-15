@@ -111,6 +111,7 @@ func validateRuntime(file string, r *Runtime) []error {
 		c.bad("pipeline.default_flow", "%q is not blueprint", f)
 	}
 	c.polls(r.Pipeline)
+	c.sweep(r.Sweep)
 	// Owner-required keys at zero are reported by missingOwnerKeys, not here.
 	if r.Parallel.Workers != 0 {
 		c.rangeInt("parallel.workers", r.Parallel.Workers, 1, 64)
@@ -556,6 +557,21 @@ func (c *checker) migrationDirs(p *Project) {
 	for i, d := range p.PR.MigrationDirs {
 		if d == "" || filepath.IsAbs(d) || strings.HasPrefix(path.Clean(d), "..") {
 			c.bad(fmt.Sprintf("pr.migration_dirs[%d]", i), "must be a non-empty path relative to the repository")
+		}
+	}
+}
+
+// sweep checks the worktree sweep intervals (D-450).
+func (c *checker) sweep(w WorktreeSweep) {
+	if d := w.Interval.D(); d < time.Minute || d > 24*time.Hour {
+		c.bad("worktree_sweep.interval", "%s out of range [1m, 24h]", d)
+	}
+	if d := w.Idle.D(); d < time.Minute || d > 30*24*time.Hour {
+		c.bad("worktree_sweep.idle", "%s out of range [1m, 30d]", d)
+	}
+	for _, r := range w.Repos {
+		if !filepath.IsAbs(r) {
+			c.bad("worktree_sweep.repos", "%q must be an absolute path", r)
 		}
 	}
 }

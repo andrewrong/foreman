@@ -67,11 +67,12 @@ type Config struct {
 	// ReviewMaxTurns bounds a reviewer session (role.reviewer.max_turns, D-155);
 	// zero means SessionMaxTurns.
 	ReviewMaxTurns   int
-	CacheTTL, Effort map[string]string // role -> role.*.cache_ttl, role.*.effort (D-162)
-	Run              schema.Run        // run.* (D-141)
-	CacheCapBytes    int64             // resources.cache_max_gib in bytes: cap of one project's warm Go cache; 0 means the default (D-385)
-	Deadlines        schema.Deadlines  // deadlines.* (D-153)
-	Pipeline         *schema.Pipeline  // pipeline.*; nil means the defaults (D-232)
+	CacheTTL, Effort map[string]string    // role -> role.*.cache_ttl, role.*.effort (D-162)
+	Run              schema.Run           // run.* (D-141)
+	CacheCapBytes    int64                // resources.cache_max_gib in bytes: cap of one project's warm Go cache; 0 means the default (D-385)
+	Deadlines        schema.Deadlines     // deadlines.* (D-153)
+	Pipeline         *schema.Pipeline     // pipeline.*; nil means the defaults (D-232)
+	WorktreeSweep    schema.WorktreeSweep // worktree_sweep.*: periodic stale worktree sweep; no repos = off (D-450)
 
 	Clock clock.Clock
 	// DockerExec runs docker for foreman prod log of a container service
@@ -280,6 +281,8 @@ type App struct {
 	healthWG    sync.WaitGroup
 	// the periodic default branch look (D-371); basePolled is owned by the one running it.
 	baseBusy   atomic.Bool
+	sweepBusy  atomic.Bool  // the periodic worktree sweep (D-450) is running
+	sweepNext  atomic.Int64 // UnixNano before which it does not start again
 	basePolled map[string]time.Time
 	// live is the merged-to-live tracking (D-331); nil in tests that do not look at it.
 	live *liveRun

@@ -1321,6 +1321,15 @@ tests:
 - {"name":"test:workspace-sync-base-brings-main-into-session-repo","covers":["D-413"]}
 - {"name":"test:workspace-sync-base-keeps-unmerged-session-commits","covers":["D-413"]}
 - {"name":"test:workspace-sync-base-reports-conflict","covers":["D-413"]}
+- {"name":"test:worktree-sweep-config","covers":["D-450"]}
+- {"name":"test:worktree-sweep-daemon-off","covers":["D-450"]}
+- {"name":"test:worktree-sweep-daemon-tick","covers":["D-450"]}
+- {"name":"test:worktree-sweep-dry-run","covers":["D-450"]}
+- {"name":"test:worktree-sweep-keeps-locked","covers":["D-450"]}
+- {"name":"test:worktree-sweep-keeps-recently-modified","covers":["D-450"]}
+- {"name":"test:worktree-sweep-only-under-subdir","covers":["D-450"]}
+- {"name":"test:worktree-sweep-removes-idle-clean","covers":["D-450"]}
+- {"name":"test:worktree-sweep-saves-dirty-patch","covers":["D-450"]}
 uncovered_active_items: []
 not_testable_or_v2:
 - 'D-001 (none: 语言选择)'
