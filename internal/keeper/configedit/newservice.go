@@ -2,7 +2,11 @@ package configedit
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
@@ -56,4 +60,37 @@ func CheckShown(id string, e services.Edit) error {
 		return fmt.Errorf("服务段太长（%d 字符），审批消息放不下全文；请精简后再提议", len([]rune(e.Block)))
 	}
 	return nil
+}
+
+// Propose judges a new-service proposal against the live services file of home
+// exactly as the keeper will (validate, append, re-decode, then judge, the
+// last being the caller's loader with the projects) and returns the id the
+// caller queues it under. Nothing is written (D-467).
+func Propose(home string, e services.Edit, judge func(after []byte) error) (string, error) {
+	if e.Block == "" {
+		return "", fmt.Errorf("没有服务段")
+	}
+	if err := e.Validate(); err != nil {
+		return "", err
+	}
+	cur, err := os.ReadFile(filepath.Join(home, "config", "services.toml"))
+	if err != nil {
+		return "", err
+	}
+	after, err := services.ApplyEdit(string(cur), e)
+	if err == nil {
+		err = services.CheckEdit(home, string(cur), after, e)
+	}
+	if err == nil && judge != nil {
+		err = judge([]byte(after))
+	}
+	if err != nil {
+		return "", err
+	}
+	var b [6]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	id := "ce-" + hex.EncodeToString(b[:])
+	return id, CheckShown(id, e)
 }

@@ -27,10 +27,8 @@ const (
 func writeResult(t *testing.T, body string) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "result.json")
-	if body != "" {
-		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	if body != "" && os.WriteFile(p, []byte(body), 0o600) != nil {
+		t.Fatal("cannot write the fixture")
 	}
 	return p
 }

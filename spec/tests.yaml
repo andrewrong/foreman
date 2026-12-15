@@ -308,6 +308,8 @@ tests:
 - {"name":"test:config-propose-queues-edit","covers":["D-377"]}
 - {"name":"test:config-propose-service-appends-validated-block","covers":["D-467"]}
 - {"name":"test:config-propose-service-applied-through-keeper","covers":["D-467"]}
+- {"name":"test:config-propose-service-judged-and-shown-whole","covers":["D-467"]}
+- {"name":"test:config-propose-service-queues-from-cli","covers":["D-467"]}
 - {"name":"test:config-propose-service-refuses-stale-or-existing","covers":["D-467"]}
 - {"name":"test:config-propose-service-rejects-existing-name","covers":["D-467"]}
 - {"name":"test:config-propose-service-rejects-invalid-install","covers":["D-467"]}

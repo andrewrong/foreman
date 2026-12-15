@@ -1,12 +1,9 @@
 package main
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 
 	"github.com/andrewrong/foreman/internal/keeper/configedit"
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
@@ -69,32 +66,14 @@ func runConfigProposeService(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// queueNewService validates e against the services file of home exactly as the
-// keeper will (append, re-decode, load with the projects) and queues it.
+// queueNewService judges e as the keeper will (its own loader with the
+// projects as the last word) and queues it.
 func queueNewService(home string, e services.Edit) (string, error) {
-	if err := e.Validate(); err != nil {
-		return "", err
-	}
-	cur, err := os.ReadFile(filepath.Join(home, "config", "services.toml"))
+	id, err := configedit.Propose(home, e, func(after []byte) error {
+		_, _, err := loadKeeperWithServices(home, nil, after)
+		return err
+	})
 	if err != nil {
-		return "", err
-	}
-	after, err := services.ApplyEdit(string(cur), e)
-	if err == nil {
-		err = services.CheckEdit(home, string(cur), after, e)
-	}
-	if err == nil {
-		_, _, err = loadKeeperWithServices(home, nil, []byte(after))
-	}
-	if err != nil {
-		return "", err
-	}
-	var b [6]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
-	id := "ce-" + hex.EncodeToString(b[:])
-	if err := configedit.CheckShown(id, e); err != nil {
 		return "", err
 	}
 	return id, deploy.Enqueue(home, deploy.Request{ID: id, Edit: &e})
