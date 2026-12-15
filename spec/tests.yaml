@@ -28,6 +28,7 @@ tests:
 - {"name":"test:acceptance-handed-to-check-in-both-flows","covers":["D-238"]}
 - {"name":"test:acceptance-local-env-rejected","covers":["D-296"]}
 - {"name":"test:acceptance-programs-extract","covers":["D-309"]}
+- {"name":"test:acceptance-programs-parse-shell","covers":["D-451"]}
 - {"name":"test:acceptance-pytest-selector-finding","covers":["D-302"]}
 - {"name":"test:acceptance-run-names-must-run","covers":["D-272","D-302"]}
 - {"name":"test:acceptance-run-names-parse","covers":["D-272"]}
@@ -492,6 +493,7 @@ tests:
 - {"name":"test:idle-mirror-refresh-runs-from-the-loop","covers":["D-190"]}
 - {"name":"test:idle-mirror-refresh-stops-with-the-daemon","covers":["D-190"]}
 - {"name":"test:idle-notice-once-per-state-entry","covers":["D-362","D-363"]}
+- {"name":"test:inbox-acceptance-command-parse","covers":["D-451"]}
 - {"name":"test:inbox-reject-is-recorded-once","covers":["D-290","D-360"]}
 - {"name":"test:inbox-rejects-acceptance-program-missing","covers":["D-309"]}
 - {"name":"test:inbox-rejects-local-env-acceptance","covers":["D-296"]}

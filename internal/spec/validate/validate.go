@@ -159,6 +159,11 @@ func acceptance(c *collector, p string, a model.Acceptance) {
 	if (a.Verify == model.VerifyTest || a.Verify == model.VerifyCommand) && !a.SandboxOK {
 		c.add(p+".sandbox_ok", "E-ACC.sandbox_ok.rule", "verify %s requires sandbox_ok = true", a.Verify)
 	}
+	if a.Verify == model.VerifyCommand && a.VerifyDetail != "" {
+		if _, err := model.ParseAcceptancePrograms(a.VerifyDetail); err != nil {
+			c.add(p+".verify_detail", "E-ACC.cmd_parse", "%s: the command line is not valid shell (%s); fix the quoting, brackets or operators so `sh -c` can run it (D-451)", a.ID, strings.SplitN(err.Error(), "\n", 2)[0])
+		}
+	}
 	if a.Verify == model.VerifyCI && len(model.CIJobs(a.VerifyDetail)) == 0 {
 		c.add(p+".verify_detail", "E-ACC.ci.jobs", "verify ci needs verify_detail `<ci job>[, <ci job>][: note]` naming at least one CI job (D-296)")
 	}
