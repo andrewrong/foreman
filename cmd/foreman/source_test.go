@@ -101,7 +101,7 @@ func (w *sourceWorld) calls() []git.Command {
 			out[len(out)-1].Env = append(out[len(out)-1].Env, strings.TrimPrefix(line, "E "))
 		}
 	}
-	// The test's own gitIn calls pass through the stand-in too; they are
+	// The test's own testkit.Git calls pass through the stand-in too; they are
 	// not the command under test.
 	return slices.DeleteFunc(out, func(c git.Command) bool { return slices.Contains(c.Args, "user.email=t@users.noreply.example") })
 }

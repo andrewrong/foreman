@@ -94,7 +94,7 @@ type draftReport struct {
 	eff     *schema.Effective // for the wiring rule; may be nil
 	skipped []string
 	home    string
-	acc     draftAcc
+	acc     rehearse.Acc
 	out     io.Writer
 }
 
@@ -142,20 +142,14 @@ func wiringOf(raw []byte, eff *schema.Effective) lifecycle.Wiring {
 	if err != nil {
 		return lifecycle.Wiring{}
 	}
-	p, ok := projectOf(d.ReqID, eff)
+	_, p, ok := projectNamed(d.ReqID, eff)
 	if !ok {
 		return lifecycle.Wiring{}
 	}
 	return lifecycle.Wiring{Modules: p.Draft.WiringModules, Inputs: p.Draft.InputModules}
 }
 
-// projectOf is the project a req_id belongs to.
-func projectOf(reqID string, eff *schema.Effective) (schema.Project, bool) {
-	_, p, ok := projectNamed(reqID, eff)
-	return p, ok
-}
-
-// projectNamed is projectOf with the project's name.
+// projectNamed is the project a req_id belongs to, with its name.
 func projectNamed(reqID string, eff *schema.Effective) (string, schema.Project, bool) {
 	names := make([]string, 0, len(eff.Projects))
 	for n := range eff.Projects {

@@ -5,8 +5,10 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/ops"
@@ -59,7 +61,7 @@ func fxRepo(t *testing.T, files map[string]string) string {
 func runVerifyCmd(t *testing.T, dir string, extra ...string) (code int, out string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	o := verify.Options{Dir: dir, Clk: clock.Real()}
+	o := verify.Options{Dir: dir, Clk: clock.NewFake(time.Unix(1_800_000_000, 0))}
 	for _, a := range extra {
 		switch a {
 		case "--full":
@@ -100,7 +102,7 @@ func TestVerifyNeverRunsAllPackages(t *testing.T) {
 	testkit.WriteFiles(t, dir, map[string]string{"a/a.go": editA})
 	_, out := runVerifyCmd(t, dir, "--plan")
 	for _, l := range strings.Split(out, "\n") {
-		if strings.HasPrefix(l, "go test") && strings.Contains(l, "./...") && !strings.Contains(l, "/...") {
+		if strings.HasPrefix(l, "go test") && slices.Contains(strings.Fields(l), "./...") {
 			t.Fatalf("plan tests everything: %s", l)
 		}
 	}

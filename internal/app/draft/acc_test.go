@@ -32,7 +32,7 @@ type accFake struct {
 	miseErr error
 	coErr   error
 	dir     string // the checkout every Checkout call returns
-	acc     draftAcc
+	acc     rehearse.Acc
 }
 
 type accResult struct {
@@ -45,7 +45,7 @@ func newAccFake(t *testing.T) *accFake {
 	t.Helper()
 	f := &accFake{results: map[string]accResult{}, mise: "/opt/mise/bin/mise", dir: t.TempDir()}
 	testkit.WriteFile(t, filepath.Join(f.dir, "mise.toml"), miseGo)
-	f.acc = draftAcc{
+	f.acc = rehearse.Acc{
 		Environ: func() []string {
 			return []string{"PATH=/usr/bin:/bin", "HOME=/h", "GOROOT=/keeper/go", "GOTOOLCHAIN=go1.99", "MISE_DATA_DIR=/x", "__MISE_DIFF=y"}
 		},
@@ -246,9 +246,8 @@ func TestDraftCheckAcceptanceCleanCheckout(t *testing.T) {
 	testkit.Git(t, repo, "commit", "-q", "-m", "base")
 	testkit.WriteFile(t, filepath.Join(repo, "gen", "generated.txt"), "x")
 
-	f := newAccFake(t)
+	f := realCheckoutFake(t, repo)
 	var seen struct{ dir, tracked, ignored string }
-	f.acc.Checkout = rehearse.DefaultAcc().Checkout
 	f.acc.Exec = func(_ context.Context, dir string, _, _ []string) (string, int, error) {
 		seen.dir = dir
 		if _, err := os.Stat(filepath.Join(dir, "main.go")); err == nil {
@@ -259,8 +258,6 @@ func TestDraftCheckAcceptanceCleanCheckout(t *testing.T) {
 		}
 		return "", 0, nil
 	}
-	toml := "repo_path = \"" + repo + "\"\ngithub_repo = \"acme/foreman\"\ndefault_branch = \"dev/v1\"\nl0 = [[\"true\"]]\n"
-	wiringHome(t, toml)
 	code, out, _ := f.check(t, accDraft(t, "go build ./..."))
 	if code != 0 {
 		t.Fatalf("code %d, stdout %q", code, out)
