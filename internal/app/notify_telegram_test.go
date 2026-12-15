@@ -329,15 +329,14 @@ func TestTelegramOffsetPersistedAcrossRestart(t *testing.T) {
 }
 
 func TestTelegramErrorsDoNotLeakToken(t *testing.T) {
-	t.Parallel()
 	r := newRig(t)
 	n := r.notifier()
 	r.api.srv.Close()
-	x, _, cerr := privguard.CheckText(ownerTextChecker(t.TempDir()), "x")
-	if cerr != nil {
-		t.Fatal(cerr)
+	x, _, err := privguard.CheckText(ownerTextChecker(t.TempDir()), "x")
+	if err != nil {
+		t.Fatal(err)
 	}
-	err := n.SendText(context.Background(), x)
+	err = n.SendText(context.Background(), x)
 	if err == nil || strings.Contains(err.Error(), testToken) {
 		t.Fatalf("error %v must exist and not contain the token", err)
 	}

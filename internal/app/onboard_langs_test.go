@@ -46,7 +46,6 @@ func optdeskLike() map[string]string {
 // project: python's uv is missing from mise.toml and java has no profile, yet
 // the project is served.
 func TestOnboardingDetectsLanguages(t *testing.T) {
-	t.Parallel()
 	hub := newWorkflowHub(t)
 	hub.set("secrets.yml", scanWorkflow)
 	home := shortHome(t)
