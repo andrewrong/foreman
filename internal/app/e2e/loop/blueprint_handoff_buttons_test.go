@@ -63,11 +63,12 @@ func TestBlueprintHandoffIsRecordedNotPushed(t *testing.T) {
 	for _, d := range []time.Duration{5 * time.Second, 2 * time.Hour, 5 * time.Hour} {
 		pushed = append(pushed, r.tick(d)...)
 	}
-	// D-360: only the one-line outcome goes out, once; the long text and the ask stay recorded.
-	if len(pushed) != 1 || !strings.HasPrefix(pushed[0].Text, sampleReq+" 「add Add」 checking 已转人工：check 未通过") || !strings.Contains(pushed[0].Text, "〔目标：Add adds two ints〕") || strings.Count(pushed[0].Text, "\n") != 1 {
+	// D-454: a requirement-level hand-off goes to the requirement window, and the owner hears
+	// of it once, as a one-line escalation after 2h; the long text and the ask stay recorded.
+	if len(pushed) != 1 || !strings.HasPrefix(pushed[0].Text, sampleReq+" 「add Add」 checking 已转人工，交给foreman-sandbox 窗口 2 小时 仍无人处理：check 未通过") || !strings.Contains(pushed[0].Text, "〔目标：Add adds two ints〕") || strings.Count(pushed[0].Text, "\n") != 1 {
 		t.Fatalf("Telegram got %+v, want the single outcome line with its action line (D-382)", pushed)
 	}
-	for _, want := range []string{sampleReason, "\n你要做的：去 foreman-sandbox 窗口看 " + sampleReq} {
+	for _, want := range []string{sampleReason, "\n你要做的：自己看一眼；要重试发 foreman continue " + sampleReq} {
 		if !strings.Contains(pushed[0].Text, want) {
 			t.Errorf("outcome line lacks %q: %s", want, pushed[0].Text)
 		}
@@ -92,3 +93,28 @@ func TestBlueprintHandoffIsRecordedNotPushed(t *testing.T) {
 }
 
 var _ = kit.ReqID
+
+// test:handoff-answer-records-answerer (D-454 2, 5): the requirement window gets
+// the hand-off, the owner is not told until 2h pass, and when the window answers
+// with foreman answer the ledger holds who answered and why.
+func TestHandoffAnswerRecordsAnswerer(t *testing.T) {
+	t.Parallel()
+	r := handoffRig(t)
+	var notes, ledger int
+	Query(t, r.a, `SELECT COUNT(*) FROM notify_queue WHERE kind = 'window_note' AND req_id = '`+sampleReq+`'`, &notes)
+	Query(t, r.a, `SELECT COUNT(*) FROM handoffs WHERE req_id = '`+sampleReq+`' AND class = 'requirement' AND answered_at IS NULL`, &ledger)
+	if notes != 1 || ledger != 1 {
+		t.Fatalf("%d window notes, %d open ledger rows, want 1 and 1", notes, ledger)
+	}
+	if _, err := r.a.Answer(context.Background(), r.askID, "retry", "foreman-sandbox-window", "A1 reworded to 6"); err != nil {
+		t.Fatal(err)
+	}
+	var by, why string
+	Query(t, r.a, `SELECT answerer, reason FROM handoffs WHERE req_id = '`+sampleReq+`'`, &by, &why)
+	if by != "foreman-sandbox-window" || why != "A1 reworded to 6" {
+		t.Fatalf("ledger answerer %q reason %q", by, why)
+	}
+	if got := strings.Join(r.a.HealthLines(), "\n"); !strings.Contains(got, "交接 1 次") || !strings.Contains(got, "未处理 0") {
+		t.Fatalf("status lines %q", got)
+	}
+}

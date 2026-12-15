@@ -38,6 +38,7 @@ func runAcceptance(ctx context.Context, env Env, j l0Job, items []AcceptanceItem
 				if miss := missingTests(it.Command, log); len(miss) > 0 {
 					ev.Name = model.EventCheckFail
 					ev.FailingTests = []string{"acceptance-" + it.ID}
+					ev.Mechanical = true
 					ev.LogTail = logTail(fmt.Sprintf("acceptance %s failed: %s\nexit 0, but %s\n"+
 						"A -run pattern that matches no test passes vacuously.\n%s",
 						it.ID, it.Command, noMatch("-run "+strings.Join(miss, ", "), miss), env.redact(log)))
@@ -50,6 +51,7 @@ func runAcceptance(ctx context.Context, env Env, j l0Job, items []AcceptanceItem
 		}
 		ev.FailingTests = []string{"acceptance-" + it.ID}
 		ev.LogTail = logTail(fmt.Sprintf("acceptance %s failed: %s\n%s%s", it.ID, it.Command, pytestNoMatch(it.Command, ev.LogTail)+programMissing(it.Command, ev.LogTail), ev.LogTail))
+		ev.Mechanical = pytestNoMatch(it.Command, ev.LogTail) != ""
 		return ev, nil
 	}
 	return model.Event{Name: model.EventCheckPass, Head: j.Head, Note: model.AcceptanceNotePrefix + strings.Join(note, "; ")}, nil

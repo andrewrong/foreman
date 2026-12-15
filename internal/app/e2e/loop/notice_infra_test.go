@@ -48,7 +48,7 @@ func TestOwnerNoticeSharedFailureIsForemanProblem(t *testing.T) {
 	var infra, own string
 	for _, m := range pushed {
 		switch {
-		case strings.HasPrefix(m.Text, other+" "):
+		case strings.HasPrefix(m.Text, other+" ") && infra == "": // the first line; the 2h escalation (D-454) is a second one
 			infra = m.Text
 		case strings.HasPrefix(m.Text, sampleReq+" "):
 			own = m.Text
@@ -64,7 +64,7 @@ func TestOwnerNoticeSharedFailureIsForemanProblem(t *testing.T) {
 			t.Errorf("infra notice offers %q to the owner:\n%s", bad, infra)
 		}
 	}
-	if !strings.Contains(own, "\n你要做的：") || !strings.Contains(own, "窗口看 "+sampleReq) {
-		t.Errorf("the first requirement's notice does not say which window to open (D-414):\n%s", own)
+	if !strings.Contains(own, "\n你要做的：") || !strings.Contains(own, "交给"+"foreman-sandbox 窗口") {
+		t.Errorf("the first requirement's escalation does not say which window had it (D-454):\n%s", own)
 	}
 }

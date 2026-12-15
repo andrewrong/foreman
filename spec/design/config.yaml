@@ -177,6 +177,7 @@ keys:
   - { key: idle_after,                                file: notify.toml,  type: duration, default: "3h",   source: D-362, note: "blueprint 需求在 reviewing、ci_wait、merging 里超过此时间没有推送、检查或状态变化，发一行 Telegram（报告空闲多久，每次进入该状态只发一次）；0 关闭" }
   - { key: stuck_after,                             file: notify.toml,  type: duration, default: "24h",  source: D-331, note: "卡住或退回的需求先进简报，超过此时间仍无人处理才发 Telegram；0 关闭" }
   - { key: stall_after,                               file: notify.toml,  type: duration, default: "1h",    source: D-427, note: "卡住的事（待答的询问、合并后未上线、自检失败）超过此时间，守护进程把它送到该动手的窗口（主窗口、项目需求窗口，窗口没在跑才通知 owner）；0 关闭" }
+  - { key: handoff_escalate_after,                    file: notify.toml,  type: duration, default: "2h",    source: D-454, note: "交给主窗口或需求窗口的交接，超过此时间仍无人处理，转给 owner（一条普通通知）；0 不转" }
   - { key: stall_remind_after,                        file: notify.toml,  type: duration, default: "12h",   source: D-427, note: "同一件卡住的事告知后仍未解决，超过此时间再提醒一次（只提醒一次）；0 不提醒" }
   - { key: stall_auto_retry,                          file: notify.toml,  type: bool,     default: "true",  source: D-427, note: "CI 失败的签名与改动无关（失败的测试没被 diff 碰到）且主线已前进，由程序在新基线上自动重试一次（每个需求每个签名一次，不用模型）" }
   # projects/<p>.toml

@@ -96,6 +96,7 @@ var keyTable = []keyRow{
 	{"idle_after", "notify.toml", "duration", "3h", "D-362", ""},
 	{"stuck_after", "notify.toml", "duration", "24h", "D-331", ""},
 	{"stall_after", "notify.toml", "duration", "1h", "D-427", ""},
+	{"handoff_escalate_after", "notify.toml", "duration", "2h", "D-454", ""},
 	{"stall_remind_after", "notify.toml", "duration", "12h", "D-427", ""},
 	{"stall_auto_retry", "notify.toml", "bool", "true", "D-427", ""},
 	{"repo_path", "projects/<p>.toml", "path", "owner", "CF-01", ""},

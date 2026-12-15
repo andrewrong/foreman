@@ -27,6 +27,31 @@ func foremanFault(ev Event) bool {
 	return slices.Contains([]string{"infra", "silent", "foreman_defect", "unexpected"}, ev.Name)
 }
 
+// Who a hand-off is for (D-454): the dev window for foreman's own faults, the
+// project's requirement window when the requirement's acceptance is at fault,
+// the owner for the rest.
+const (
+	ClassForeman     = "foreman"
+	ClassRequirement = "requirement"
+	ClassOwner       = "owner"
+)
+
+// handoffClass classifies the hand-off ev causes from signals the machine
+// already has; whatever it does not recognise goes to the owner.
+func handoffClass(ev Event) string {
+	switch {
+	case foremanFault(ev), ev.Mechanical, ev.BaseRed:
+		return ClassForeman
+	}
+	switch ev.Name {
+	case "bad_result", "coder_env_blocked", "ci_progress", "base_moved":
+		return ClassForeman
+	case "check_fail", "spec_conflict":
+		return ClassRequirement
+	}
+	return ClassOwner
+}
+
 var runSpecific = regexp.MustCompile(`\b[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}\b|\b[0-9a-fA-F]{7,40}\b|[0-9]+`)
 
 // errorKey identifies an error text without what differs from run to run

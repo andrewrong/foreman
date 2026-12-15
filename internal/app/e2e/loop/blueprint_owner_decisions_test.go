@@ -44,7 +44,7 @@ func TestNotifyPushesOnlyOwnerDecisions(t *testing.T) {
 		t.Errorf("the daily open list (D-363) was not pushed:\n%s", all)
 	}
 	// D-360: the hand-off is announced by its one-line outcome, once.
-	if c := strings.Count(all, "checking 已转人工："); c != 1 {
+	if c := strings.Count(all, "checking 已转人工，交给"); c != 1 {
 		t.Errorf("%d hand-off outcome lines pushed, want 1:\n%s", c, all)
 	}
 	for _, banned := range []string{"cancelled-notice-text", "starved-notice-text", "rejected-notice-text", "次提醒", "失败原因"} {

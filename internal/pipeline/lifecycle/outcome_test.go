@@ -43,17 +43,18 @@ func TestOwnerOutcomeHandoffNotice(t *testing.T) {
 	e := newBPEnv(t)
 	e.req("R-p-5", "")
 	m := blueprint.New()
-	m.State, m.Branch, m.RepairRounds = blueprint.Checking, "foreman/R-p-5", 2
+	m.State, m.Branch, m.RepairRounds = blueprint.CIWait, "foreman/R-p-5", 2
 	e.seed("R-p-5", m)
 	reason := "--- FAIL: TestMin (0.00s)\n" + strings.Repeat("x", 200)
-	if _, err := e.bp.Apply(ctx, "R-p-5", blueprint.Event{Name: "check_fail", Signature: "s", Head: "h1", Detail: reason}); err != nil {
+	// needs_action is the owner's by class (D-454); a check failure goes to the requirement window first
+	if _, err := e.bp.Apply(ctx, "R-p-5", blueprint.Event{Name: "needs_action", Head: "h1", Detail: reason}); err != nil {
 		t.Fatal(err)
 	}
 	got := e.outcomes("outcome_handoff")
 	if len(got) != 1 {
 		t.Fatalf("%d outcome_handoff rows, want 1: %q", len(got), got)
 	}
-	for _, want := range []string{"R-p-5 「t」 checking 已转人工：check 未通过", "〔目标：g〕", "--- FAIL: TestMin", "你要做的：去 p 窗口看 R-p-5"} {
+	for _, want := range []string{"R-p-5 「t」 ci_wait 已转人工：需要人工处理", "〔目标：g〕", "--- FAIL: TestMin", "你要做的：去 p 窗口看 R-p-5"} {
 		if !strings.Contains(got[0], want) {
 			t.Errorf("outcome line lacks %q:\n%s", want, got[0])
 		}
@@ -128,10 +129,10 @@ func TestHandoffOutcomeKeepsTheCause(t *testing.T) {
 	e := newBPEnv(t)
 	e.req("R-p-5", "")
 	m := blueprint.New()
-	m.State, m.Branch, m.RepairRounds = blueprint.Checking, "foreman/R-p-5", 2
+	m.State, m.Branch, m.RepairRounds = blueprint.CIWait, "foreman/R-p-5", 2
 	e.seed("R-p-5", m)
 	cause := "spec conflict: " + strings.Repeat("a", 120) + " CAUSE-END"
-	if _, err := e.bp.Apply(context.Background(), "R-p-5", blueprint.Event{Name: "check_fail", Signature: "s", Head: "h1", Detail: cause + "\nsecond line"}); err != nil {
+	if _, err := e.bp.Apply(context.Background(), "R-p-5", blueprint.Event{Name: "needs_action", Head: "h1", Detail: cause + "\nsecond line"}); err != nil {
 		t.Fatal(err)
 	}
 	got := e.outcomes("outcome_handoff")

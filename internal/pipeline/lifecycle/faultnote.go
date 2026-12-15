@@ -3,8 +3,6 @@ package lifecycle
 import (
 	"context"
 	"database/sql"
-	"strings"
-	"unicode/utf8"
 
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
@@ -24,37 +22,27 @@ const faultNoteFrom = "foreman"
 // the failure is shared with another requirement, that one becomes a fault too,
 // so the next release resumes it as well.
 func leaveFaultNote(ctx context.Context, tx *sql.Tx, reqID string, out blueprint.Outcome, ev blueprint.Event, now string) error {
-	if out.Machine.Fault == "" {
+	fault := out.Machine.Fault != ""
+	if !fault && out.Machine.HandoffClass != blueprint.ClassForeman { // D-454: a foreman-class hand-off with no fault key still goes to main
 		return nil
 	}
 	ids := reqID
-	if ev.SharedWith != "" {
+	if fault && ev.SharedWith != "" {
 		ids += "、" + ev.SharedWith
-		_, err := tx.ExecContext(ctx, `UPDATE requirements SET bp = json_set(bp, '$.fault', ?, '$.fault_release', ?)
-			WHERE id = ? AND flow = 'blueprint' AND COALESCE(json_extract(bp, '$.fault'), '') = ''`,
-			out.Machine.Fault, ev.Release, ev.SharedWith)
-		if err != nil {
+		if err := state.MarkSharedFault(ctx, tx, ev.SharedWith, out.Machine.Fault, ev.Release); err != nil {
 			return err
 		}
 	}
-	var run string
-	if err := tx.QueryRowContext(ctx, `SELECT id FROM runs WHERE req_id = ? ORDER BY started_at DESC, id DESC LIMIT 1`, reqID).Scan(&run); err != nil && err != sql.ErrNoRows {
+	run, err := state.LastRunID(ctx, tx, reqID)
+	if err != nil {
 		return err
 	}
-	head := "foreman 自身故障交接，需要主窗口修复（owner 只收到通知，无需操作）\n需求：" + ids +
-		"\n失败：" + failureOf(ev, out.Machine) + "\n运行：" + firstNonEmpty(run, "（无）") +
-		"\n修好并发布新版本后，已交接的需求会自动重试一次（D-368）；处理完请 foreman note done 本条。\n日志末尾：\n"
-	tail := state.Redact(ev.LogTail)
-	if d := outcomeReason(state.Redact(ev.Detail)); d != "" && !strings.Contains(tail, d) {
-		tail = "（" + d + "）\n" + tail
+	title, how := "foreman 自身故障交接，需要主窗口修复（owner 只收到通知，无需操作）", "修好并发布新版本后，已交接的需求会自动重试一次（D-368）；"
+	if !fault { // D-454: no automatic retry; main settles it with foreman answer or continue, else it reaches the owner after the escalation time
+		title, how = "需求交接，原因在 foreman 一侧（工具、环境、默认分支或验收命令与代码不符），请主窗口处理",
+			"处理后用 foreman continue "+reqID+" --reason \"...\" 重试（或 foreman answer，说明原因）；超过升级时间无人处理会转给 owner；"
 	}
-	if room := noteMaxBytes - len(head); len(tail) > room {
-		tail = strings.ToValidUTF8(tail[len(tail)-max(room, 0):], "")
-	}
-	text := strings.TrimSpace(head + tail)
-	if !utf8.ValidString(text) || len(text) > noteMaxBytes {
-		text = strings.ToValidUTF8(text[:noteMaxBytes], "")
-	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO main_notes (ts, from_window, text) VALUES (?, ?, ?)`, now, faultNoteFrom, text)
-	return err
+	head := title + "\n需求：" + ids + "\n失败：" + failureOf(ev, out.Machine) + "\n运行：" + firstNonEmpty(run, "（无）") +
+		"\n" + how + "处理完请 foreman note done 本条。\n日志末尾：\n"
+	return state.AddMainNote(ctx, tx, faultNoteFrom, head, ev.LogTail, outcomeReason(state.Redact(ev.Detail)), noteMaxBytes, now)
 }

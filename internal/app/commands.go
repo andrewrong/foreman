@@ -10,6 +10,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/report/runrecord"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -67,7 +68,7 @@ func (a *App) Cancel(ctx context.Context, req string) (string, error) {
 func (a *App) Answer(ctx context.Context, askID, option, by, reason string) (string, error) {
 	an := ask.Answerer{Store: ask.Store{DB: a.Stores.Work}, Deliver: a.ownerAnswer}
 	// D-439: the reason is also guidance for the requirement's next coder Run.
-	res, err := an.Answer(lifecycle.WithGuidance(ctx, reason), askID, option)
+	res, err := an.Answer(state.WithAnswerer(lifecycle.WithGuidance(ctx, reason), by), askID, option) // D-454: the ledger records who answered
 	switch {
 	case errors.Is(err, ask.ErrUnknownAsk):
 		return "", fmt.Errorf("询问 %s 不存在（用 foreman asks 查看未回答的询问）", askID)

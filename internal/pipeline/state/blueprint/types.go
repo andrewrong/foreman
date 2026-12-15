@@ -114,6 +114,7 @@ type Machine struct {
 	HandoffHead     string             `json:"handoff_head,omitempty"`
 	HandoffFrom     string             `json:"handoff_from,omitempty"`     // state the requirement was in when handed off (D-291)
 	HandoffConflict bool               `json:"handoff_conflict,omitempty"` // the hand-off was a real content conflict with the default branch (D-298)
+	HandoffClass    string             `json:"handoff_class,omitempty"`    // who the hand-off is for: foreman | requirement | owner (D-454)
 	Fault           string             `json:"fault,omitempty"`            // event of a hand-off caused by foreman itself: the dev session's, not the owner's (D-368)
 	InfraKey        string             `json:"infra_key,omitempty"`        // the last infra error, run-specific parts removed and hashed (D-368)
 	InfraSame       int                `json:"infra_same,omitempty"`       // infra events in a row with InfraKey
@@ -148,6 +149,7 @@ type Event struct {
 	ResetsIn     time.Duration // waiting(quota): time to the quota reset
 	Branch       string        // draft_valid: the requirement's branch
 	BaseRed      bool          // ci_fail: every failing check is also red on the default branch (D-449)
+	Mechanical   bool          // check_fail: the finding carries an exact instruction the coder can follow (D-454 4)
 	FailingTests []string      // check_fail, ci_fail: the failed gates or tests, written to the findings (D-242)
 	LogTail      string        // check_fail, ci_fail: what the gate reported, written to the findings (D-242)
 	Findings     []Finding     // review_changes: the reviewer's items, written to the findings (D-244)

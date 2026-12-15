@@ -292,6 +292,8 @@ type Notify struct {
 	StallAfter Duration `toml:"stall_after"`
 	// StallRemindAfter: a stall still open this long after it was told is told once more; 0 = no reminder (D-427).
 	StallRemindAfter Duration `toml:"stall_remind_after"`
+	// HandoffEscalateAfter: a hand-off a window was asked to settle and nobody did in this long goes to the owner; 0 = never (D-454).
+	HandoffEscalateAfter Duration `toml:"handoff_escalate_after"`
 	// StallAutoRetry: a CI failure unrelated to the diff is retried once by the program (D-427).
 	StallAutoRetry bool `toml:"stall_auto_retry"`
 }
