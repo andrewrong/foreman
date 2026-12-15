@@ -56,9 +56,13 @@ func (d *Deployer) oneDocker(ctx context.Context, s *services.Service, res Resul
 	return res
 }
 
-// refuseDocker answers stop, start and restart of a docker service: its
+// refuseDocker answers stop, start and restart of a docker or install service: its
 // containers belong to docker compose, not to the keeper (D-345).
 func (d *Deployer) refuseDocker(s *services.Service, what string) bool {
+	if s.IsInstall() { // D-458: nothing runs, so there is nothing to stop, start or restart
+		d.notify("服务 %s 是安装型服务，没有进程；keeper 不支持 %s，foreman deploy %s 重新安装", s.Name, what, s.Name)
+		return true
+	}
 	if s.Way != "docker" {
 		return false
 	}

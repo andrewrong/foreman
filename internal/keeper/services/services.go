@@ -5,6 +5,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"os"
 	"path"
@@ -40,13 +41,18 @@ type Service struct {
 	// Compose and Image are for way = "docker" (D-345): the compose file in the
 	// repository (default compose.yaml) and the image name tagged with the
 	// 7-character commit (default the service name).
-	Compose   string            `toml:"compose"`
-	Image     string            `toml:"image"`
-	Repo      string            `toml:"repo"`
-	Build     []string          `toml:"build"`
-	Artifacts []string          `toml:"artifacts"`
-	Run       []string          `toml:"run"`
-	Env       map[string]string `toml:"env"`
+	Compose string `toml:"compose"`
+	Image   string `toml:"image"`
+	// InstallDir and InstallModes are for way = "install" (D-458): the absolute
+	// directory artifacts are copied into, and optional octal modes by artifact.
+	InstallDir   string            `toml:"install_dir"`
+	InstallModes map[string]string `toml:"install_modes"`
+	modes        map[string]fs.FileMode
+	Repo         string            `toml:"repo"`
+	Build        []string          `toml:"build"`
+	Artifacts    []string          `toml:"artifacts"`
+	Run          []string          `toml:"run"`
+	Env          map[string]string `toml:"env"`
 	// Health is an http URL on loopback; the service defines what healthy
 	// means and keeper reads only the status code (D-140).
 	Health string `toml:"health"`
@@ -195,11 +201,15 @@ func (s *Service) Finish(home string) error {
 	if !nameRe.MatchString(s.Name) {
 		add("name must match %s", nameRe)
 	}
-	docker := s.Way == "docker"
+	noHost := s.Way == "docker" || s.IsInstall()
 	switch s.Way {
 	case "host":
 		s.dockerOnlyKeys(add)
+		s.installOnlyKeys(add)
+	case WayInstall:
+		s.finishInstall(add)
 	case "docker":
+		s.installOnlyKeys(add)
 		s.finishDocker(add)
 	default:
 		errs = append(errs, wayError(s.Way))
@@ -207,7 +217,7 @@ func (s *Service) Finish(home string) error {
 	if strings.Count(s.Repo, "/") != 1 || strings.HasPrefix(s.Repo, "/") || strings.HasSuffix(s.Repo, "/") || strings.Contains(s.Repo, "..") {
 		add("repo %q is not owner/name", s.Repo)
 	}
-	if !docker {
+	if !noHost {
 		s.checkHostFields(add)
 	}
 	if s.Deploy == "" {

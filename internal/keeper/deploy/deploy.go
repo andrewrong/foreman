@@ -237,6 +237,9 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 	if s.Way == "docker" {
 		return d.oneDocker(ctx, s, res, sha, manual)
 	}
+	if s.IsInstall() {
+		return d.oneInstall(ctx, s, res, sha, manual, fail)
+	}
 	if err := d.build1(ctx, s, sha); err != nil {
 		return fail("%v", err)
 	}
