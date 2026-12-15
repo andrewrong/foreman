@@ -11,9 +11,10 @@ import (
 
 // KillRun terminates a Run's session (kill_run, ACR-28): first the process
 // group recorded in pid.json (the launcher called setsid, so pgid == pid), then
-// every leftover process whose TMPDIR points into the run directory or the
-// Run's short TMPDIR (D-102), which
-// catches children that escaped the group with their own setsid. It returns
+// every process of that session id, which catches double-forked orphans and
+// children in a new process group (D-442), then every leftover process whose
+// TMPDIR points into the run directory or the Run's short TMPDIR (D-102), which
+// catches children that escaped the session with their own setsid. It returns
 // the pids it signalled; finding none means the Run is already gone.
 func KillRun(runDir string) ([]int, error) { return killRun(syscall.Kill, runDir) }
 
@@ -23,6 +24,14 @@ func killRun(kill func(int, syscall.Signal) error, runDir string) ([]int, error)
 		return nil, err
 	} else if ok && usableDir(runDir) && pf.Alive() { // never the working directory's
 		killed = signalAll(kill, []int{pf.Pid}, syscall.SIGKILL)
+	}
+	// D-442: everything that still has the session's id, wherever it forked to.
+	if sid, ok := sessionOf(runDir); ok {
+		members, err := killSession(kill, sid)
+		killed = append(killed, members...)
+		if err != nil {
+			return killed, err
+		}
 	}
 	left, err := ScanTmpdir(runDir)
 	if err != nil {

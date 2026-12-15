@@ -2684,3 +2684,10 @@ decisions:
     enforced_by: "test:blueprint-merging-ci-fail；test:e2e-merging-ci-fail-reaches-coder"
     status: active
     # end D-446
+  - id: D-442
+    date: 2026-12-15
+    amends: D-325
+    statement: "（任务 442；事因：pairfob 的 R-pairfob-23 里 coder 在 Bash 工具中跑了 8 个 `(yes >/dev/null &)` 再 pkill（沙箱内失败），双重 fork 的 yes（ppid 1，约 60% CPU）在运行结束后存活，上一批 8 个存活约 19 小时，16 个进程占满整机 CPU；只补充 D-325（L0 清扫）与 kill_run（ACR-28）、D-102 的 TMPDIR 扫描，不改其余，F8）运行的所有后代用会话号（session id）标记：coder 等会话由 StartDetached 以 Setsid 启动，L0 命令由 ExecRunner 以 Setsid 启动（原为 Setpgid，pgid 仍等于 pid），后代不再调用 setsid 就保留该会话号——双重 fork、Bash 工具作业控制产生的新进程组、改过的 TMPDIR 都不影响，也不读环境，所以 macOS 上 `ps -E` 看不到环境的系统二进制（yes、sleep）也能找到。实测（macOS）：Setsid 领头者下以 set -m 的 sh 在新进程组里 `(cmd &)` 的进程会话号仍是领头者的 pid。① KillRun 在杀 pid.json 进程组之后，向所有会话号等于 pid.json 的 pid 的进程发 SIGKILL，再做原有的 TMPDIR 扫描（两张旧网保留）；领头者已退出时同样有效（内核在会话号被使用期间不复用该 pid）。pid.json 的 pid 若对应一个存活但启动时间与记录不符的进程（pid 被复用），不用它做会话清扫。② L0：IO.Cleanup 让 Cleanup 记下命令领头者的 pid 与启动时间，Cleanup.End 经 ReapStrays（新增 sids 参数）对该会话的所有成员先 SIGTERM、过了宽限仍活着的再 SIGKILL；TMPDIR 匹配的进程照旧。③ 从不碰运行之外的进程：会话号等于调用者自己的会话号、调用者自己的 pid 或不大于 1 时不扫描；只有会话号相同的进程才被信号；未设置 pid.json 或运行目录不可用（D-356）时不做会话清扫。限制：自己调用 setsid 逃出会话的后代只靠 TMPDIR 网（同旧）；他人的会话成员读不到会话号时跳过。未覆盖：Linux 上未在本机运行（测试不含平台专有代码，CI 的 Linux 作业覆盖）；未在线上验证。"
+    enforced_by: "test:kill-run-reaps-session-descendants；test:kill-run-reaps-orphans-after-leader-exit；test:cleanup-end-reaps-session-descendants"
+    status: active
+    # end D-442

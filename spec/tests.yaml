@@ -260,6 +260,7 @@ tests:
 - {"name":"test:claude-quota-and-overload-from-stderr","covers":["D-200"]}
 - {"name":"test:claude-resume-argv","covers":["D-230"]}
 - {"name":"test:cleaner-removes-only-in-sessions","covers":["D-179"]}
+- {"name":"test:cleanup-end-reaps-session-descendants","covers":["D-442"]}
 - {"name":"test:clock-fake-block-until","covers":["D-267"]}
 - {"name":"test:coder-brief-carries-bug","covers":["D-358","protocol-run:PF-CTX"]}
 - {"name":"test:coder-brief-carries-change-and-verify-detail","covers":["D-182"]}
@@ -568,6 +569,8 @@ tests:
 - {"name":"test:keeper-unknown-process-state-starts-nothing","covers":["D-369"]}
 - {"name":"test:keeper-wires-docker-way","covers":["D-345"]}
 - {"name":"test:kept-run-dir-empty-cache-refilled","covers":["D-351"]}
+- {"name":"test:kill-run-reaps-orphans-after-leader-exit","covers":["D-442"]}
+- {"name":"test:kill-run-reaps-session-descendants","covers":["D-442"]}
 - {"name":"test:l0-affected-packages","covers":["D-100"]}
 - {"name":"test:l0-base-sha-reaches-project-commands","covers":["D-167"]}
 - {"name":"test:l0-binary-readable-in-session","covers":["D-222"]}

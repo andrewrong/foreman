@@ -17,18 +17,20 @@ import (
 // strayPoll is how often ReapStrays looks whether the terminated are gone.
 const strayPoll = 100 * time.Millisecond
 
-// ReapStrays ends the processes of this user whose TMPDIR lies in one of dirs
-// and that are still running: SIGTERM to each (and its own group), then, for
-// those alive when grace has passed on clk, SIGKILL (D-325). Postgres started
-// by pg_ctl calls setsid and so is out of the command's process group, but it
-// keeps the run's TMPDIR; SIGTERM lets it free its shared memory. It returns
-// how many processes it found.
-func ReapStrays(clk clock.Clock, grace time.Duration, dirs ...string) (int, error) {
-	return reapStrays(syscall.Kill, clk, grace, dirs...)
+// ReapStrays ends the processes of this user that belong to a command and are
+// still running: those whose TMPDIR lies in one of dirs and every member of the
+// sessions sids (the session ids of commands started with setsid, D-442, which
+// find what forked into another group or changed its TMPDIR). SIGTERM to each
+// (and the TMPDIR ones' own group), then, for those alive when grace has passed
+// on clk, SIGKILL (D-325). Postgres started by pg_ctl calls setsid and so is
+// out of the command's process group, but it keeps the run's TMPDIR; SIGTERM
+// lets it free its shared memory. It returns how many processes it found.
+func ReapStrays(clk clock.Clock, grace time.Duration, sids []int, dirs ...string) (int, error) {
+	return reapStrays(syscall.Kill, clk, grace, sids, dirs...)
 }
 
-func reapStrays(kill func(int, syscall.Signal) error, clk clock.Clock, grace time.Duration, dirs ...string) (int, error) {
-	var found []int
+func reapStrays(kill func(int, syscall.Signal) error, clk clock.Clock, grace time.Duration, sids []int, dirs ...string) (int, error) {
+	var found, members []int
 	for _, d := range dirs {
 		pids, err := scanTmp(tmpMatcher{runDir: d})
 		if err != nil {
@@ -36,21 +38,37 @@ func reapStrays(kill func(int, syscall.Signal) error, clk clock.Clock, grace tim
 		}
 		found = append(found, pids...)
 	}
-	if len(found) == 0 {
+	for _, sid := range sids {
+		pids, err := sessionMembers(sid)
+		if err != nil {
+			return 0, err
+		}
+		members = append(members, pids...)
+	}
+	all := slices.Compact(slices.Sorted(slices.Values(slices.Concat(found, members))))
+	if len(all) == 0 {
 		return 0, nil
 	}
-	signalAll(kill, found, syscall.SIGTERM)
+	send := func(sig syscall.Signal, only []int) {
+		signalAll(kill, only, sig)
+		for _, pid := range members {
+			if slices.Contains(only, pid) && !slices.Contains(found, pid) {
+				_ = kill(pid, sig) // a session's own: no test guard (see killSession)
+			}
+		}
+	}
+	send(syscall.SIGTERM, all)
 	deadline := clk.NewTimer(grace)
 	defer deadline.Stop()
-	for len(alive(found)) > 0 {
+	for len(alive(all)) > 0 {
 		select {
 		case <-deadline.C():
-			signalAll(kill, alive(found), syscall.SIGKILL)
-			return len(found), nil
+			send(syscall.SIGKILL, alive(all))
+			return len(all), nil
 		case <-clk.After(strayPoll):
 		}
 	}
-	return len(found), nil
+	return len(all), nil
 }
 
 // signalAll signals each pid and its own group and returns the pids reached.
@@ -92,17 +110,36 @@ func targets(inTest bool, self int, row func(int, string) []string) func(int) bo
 }
 
 func alive(pids []int) []int {
-	return slices.DeleteFunc(slices.Clone(pids), func(pid int) bool { return !pidAlive(pid) })
+	return slices.DeleteFunc(slices.Clone(pids), func(pid int) bool {
+		if !pidAlive(pid) {
+			return true
+		}
+		_, zombie, _ := ProcInfo(pid) // a zombie is dead: only its parent's wait removes it
+		return zombie
+	})
 }
 
 // Cleanup is the end-of-command sweep of one L0 command (D-325).
 type Cleanup struct {
-	l       Launcher
-	tmp     string
-	base    []ShmSeg // the listing before the command
-	baseErr error
-	orphans []int // removed before the command (D-355)
-	orphErr error
+	l        Launcher
+	tmp      string
+	base     []ShmSeg // the listing before the command
+	baseErr  error
+	orphans  []int // removed before the command (D-355)
+	orphErr  error
+	sessions []sessionRef // the commands' leaders: their session ids (D-442)
+}
+
+type sessionRef struct {
+	pid   int
+	start string
+}
+
+// track records a started command's leader. Its start time is read now, so End
+// can tell the session from a later process that got the same pid.
+func (c *Cleanup) track(pid int) {
+	start, _, _ := ProcInfo(pid)
+	c.sessions = append(c.sessions, sessionRef{pid, start})
 }
 
 // BeginCleanup records the SysV shared memory segments that exist before a
@@ -141,7 +178,13 @@ func (c *Cleanup) End() string {
 	if grace <= 0 {
 		grace = DefaultKillGrace
 	}
-	strays, serr := ReapStrays(c.l.clk(), grace, c.tmp)
+	var sids []int
+	for _, r := range c.sessions {
+		if sessionTrusted(r.pid, r.start) {
+			sids = append(sids, r.pid)
+		}
+	}
+	strays, serr := ReapStrays(c.l.clk(), grace, sids, c.tmp)
 	var removed []int
 	var rerr error
 	if c.baseErr == nil {

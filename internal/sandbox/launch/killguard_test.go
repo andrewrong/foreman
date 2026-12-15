@@ -65,7 +65,7 @@ func TestUnusableRunDirSignalsNothing(t *testing.T) {
 		if pids, err := ScanTmpdir(dir); err != nil || len(pids) != 0 {
 			t.Errorf("ScanTmpdir(%q) = %d pids, %v; want none", dir, len(pids), err)
 		}
-		if n, err := reapStrays(kill, clock.NewFake(time.Unix(0, 0)), 0, dir); err != nil || n != 0 {
+		if n, err := reapStrays(kill, clock.NewFake(time.Unix(0, 0)), 0, nil, dir); err != nil || n != 0 {
 			t.Errorf("ReapStrays(%q) = %d, %v; want none", dir, n, err)
 		}
 	}

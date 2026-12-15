@@ -112,7 +112,7 @@ func TestReapStraysTermsThenKillsAfterGrace(t *testing.T) {
 		err error
 	}
 	done := make(chan res, 1)
-	go func() { n, err := ReapStrays(fake, 10*time.Second, tmp); done <- res{n, err} }()
+	go func() { n, err := ReapStrays(fake, 10*time.Second, nil, tmp); done <- res{n, err} }()
 	readLine(t, pr, "ignored") // SIGTERM first
 	select {
 	case <-done:

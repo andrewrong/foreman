@@ -369,7 +369,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		// command's stray processes and leaked SysV segments are cleaned up.
 		cl := env.Launcher.BeginCleanup(pol)
 		cctx, stop := commandContext(ctx, env)
-		exit, err := env.Launcher.Run(cctx, pol, argv, launch.IO{Stdout: w, Stderr: w, Nice: r.Nice, Dir: st.dir, ExtraEnv: baseEnv(r.Base), SkipIfLinked: st.prepare})
+		exit, err := env.Launcher.Run(cctx, pol, argv, launch.IO{Stdout: w, Stderr: w, Nice: r.Nice, Dir: st.dir, ExtraEnv: baseEnv(r.Base), SkipIfLinked: st.prepare, Cleanup: cl})
 		timedOut := ctx.Err() == nil && context.Cause(cctx) == context.DeadlineExceeded
 		stop()
 		if line := cl.End(); line != "" {

@@ -72,7 +72,9 @@ func TestL0TimeoutStillSweepsSharedMemory(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	shm := &fakeShm{}
-	w.env.Launcher = launch.Launcher{PassThrough: true, Shm: shm, Clock: clock.NewFake(time.Unix(1_800_000_000, 0))}
+	fake := clock.NewFake(time.Unix(1_800_000_000, 0))
+	w.env.Launcher = launch.Launcher{PassThrough: true, Shm: shm, Clock: fake}
+	driveClock(t, fake) // the sweep waits on it for the session's last members (D-442)
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	fifo := filepath.Join(w.root, "gate")
 	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
@@ -153,4 +155,23 @@ func TestL0TerminatesProcessesThatEscapedTheGroup(t *testing.T) {
 	if log := readLog(t, req); !strings.Contains(log, "terminated 1 stray process") {
 		t.Errorf("l0.log lacks the stray report:\n%s", log)
 	}
+}
+
+// driveClock lets every wait on fake end as soon as it is asked for, until the
+// test ends.
+func driveClock(t *testing.T, fake *clock.Fake) {
+	t.Helper()
+	stop := make(chan struct{})
+	t.Cleanup(func() { close(stop) })
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				fake.AdvanceToNext(time.Hour)
+				runtime.Gosched()
+			}
+		}
+	}()
 }
