@@ -359,6 +359,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		return nil, sched.Project{}, err
 	}
 	localEnv := validate.L0Env(cfg.L0)
+	localEnv.TextCheck = draftTextCheck(cfg.Home, cfg.Project)
 	localEnv.Workflows = func() (map[string]string, error) { return p.Mirror.WorkflowFiles(context.Background()) }
 	return p, sched.Project{
 		Name:         cfg.Project,

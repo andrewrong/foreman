@@ -2777,3 +2777,9 @@ decisions:
     enforced_by: "test:install-way-rejects-run-and-health；test:install-way-stages-before-rename；test:install-way-copies-artifacts-atomically；test:install-way-records-deployed-commit；test:install-way-failure-keeps-old-files"
     status: active
     # end D-458
+  - id: D-459
+    date: 2026-12-15
+    statement: "（任务 459；事因：pairfob 的一个需求，goal 里含本机绝对目录路径；foreman 用 goal 生成提交说明与 PR 文本，需求在 ci_wait 被 privguard 拒绝，每次重试生成同一条说明、同样失败）D-459 补充 D-092（收件）与 D-105（程序提交）的校验，不改其余；被引用的条目不写 amends 字段。① 草稿校验（lifecycle 的 draftFor：foreman draft check、收件目录、intake 提交、程序提交共用）对每个最终进入 git 或 PR 文本的草稿字段运行 privguard 的文本规则（P2 默认规则加全局与项目的敏感词表，复用 internal/privguard.FieldProblems，不另写匹配器；检查函数经项目的 LocalEnv.TextCheck 注入 validate.DraftFor，词表为全局加该项目的词表，由 internal/app 组装）：spec.title（PR 标题）、spec.goal（PR 正文与单步需求的提交主题）、single_step.goal（s 档步骤目标，提交主题）。② 命中则草稿被拒绝，原因按字段命名规则与种类（形如 spec.goal: privguard P2 abs-path on line N ...）并附 privguard 的固定整改提示，绝不复述命中的文本；干净草稿不受影响。③ 敏感词表读不到时按 privguard 的做法失败即关闭：草稿被拒并说明原因。④ 未覆盖：计划员（planner）产出的多步骤目标不在草稿里，不在此检查；acceptance 与 current 等字段不进入提交说明，不检查。"
+    enforced_by: "test:draft-check-rejects-privguard-hit-in-goal；test:draft-check-rejects-privguard-hit-in-title；test:draft-check-rejects-privguard-hit-in-single-step-goal；test:draft-check-passes-clean-title-and-goal；test:inbox-rejects-privguard-hit-in-goal；test:draft-check-refuses-text-privguard-would-refuse-later"
+    status: active
+    # end D-459

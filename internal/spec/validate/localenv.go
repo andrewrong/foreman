@@ -16,6 +16,9 @@ type LocalEnv struct {
 	// Workflows reads the project's workflow files (repository path to text) so a
 	// verify=ci name can be checked (D-435). nil, an error or no files: not checked.
 	Workflows func() (map[string]string, error)
+	// TextCheck is the privguard check of one draft field that reaches a commit
+	// message or PR text (D-459): the problems for text, none when clean. nil: not checked.
+	TextCheck func(field, text string) []string
 }
 
 // L0Env is the environment the given L0 commands provide.
@@ -84,4 +87,18 @@ func missingDeps(cmd, l0 string) []string {
 		}
 	}
 	return deps
+}
+
+// textProblems checks the draft fields foreman copies into git or PR text: the
+// title (PR title), the goal (PR body, commit subject) and the single step's
+// goal (commit subject) (D-459).
+func textProblems(d model.Draft, env LocalEnv) []string {
+	if env.TextCheck == nil {
+		return nil
+	}
+	out := append(env.TextCheck("spec.title", d.Spec.Title), env.TextCheck("spec.goal", d.Spec.Goal)...)
+	if d.SingleStep != nil {
+		out = append(out, env.TextCheck("single_step.goal", d.SingleStep.Goal)...)
+	}
+	return out
 }
