@@ -15,6 +15,7 @@ import (
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // test:prod-session-socket-wired-in-app (D-337): the daemon's own hooks answer
@@ -24,16 +25,10 @@ func TestProdSessionSocketWiredInApp(t *testing.T) {
 	t.Parallel()
 	w := newCIWorldTuned(t, noSeed, nil)
 	logPath := filepath.Join(t.TempDir(), "api.log")
-	if err := os.WriteFile(logPath, []byte("boot ok\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, logPath, "boot ok\n")
 	proj := &schema.Project{Services: []schema.Service{{Name: "api", LogPath: logPath}}, Prod: schema.Prod{LinesMax: 50}}
 	w.App.UseProdHooks(w.App.ProdHooks(w.Cfg, func(name string) (*schema.Project, bool) { return proj, name == "p" }))
-	dir, err := os.MkdirTemp("/tmp", "fmr")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir := testkit.ShortDir(t, "fmr")
 	path, err := w.App.ProdSockets().Open("run-42", dir)
 	if err != nil {
 		t.Fatal(err)
@@ -60,20 +55,14 @@ func TestProdSessionSocketWiredInApp(t *testing.T) {
 // out of reach and denied for writes.
 func TestProdSessionPolicyAllowsSessionSocket(t *testing.T) {
 	t.Parallel()
-	home, err := os.MkdirTemp("/tmp", "fmh")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(home) })
+	home := testkit.ShortDir(t, "fmh")
 	cfg := app.Config{Home: home, Project: "p", Path: "/usr/bin", LocalBind: true}
 	in := app.SessionPolicy(cfg, filepath.Join(home, "projects", "p", "integrate"), filepath.Join(home, "projects", "p", "repo.git"), "main")
 	in.SessionGit.Name, in.SessionGit.Email = "s", "s@users.noreply.example"
 	in.RunTmp = filepath.Join(home, "runs", "r1", "tmp")
 	in.SessionRepo = filepath.Join(home, "runs", "r1", "repo")
 	for _, d := range append([]string{in.RunTmp, in.SessionRepo, in.ProjectCacheDir, filepath.Join(in.MirrorRepo, "objects")}, in.DenyWrite...) {
-		if err := os.MkdirAll(d, 0o700); err != nil {
-			t.Fatal(err)
-		}
+		testkit.Mkdir(t, d)
 	}
 	pol, err := policy.New(in)
 	if err != nil {

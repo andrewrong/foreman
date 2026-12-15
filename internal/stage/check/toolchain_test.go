@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
 )
 
@@ -122,9 +123,7 @@ func TestCheckSandboxCarriesToolchainEnv(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	rustup := filepath.Join(w.root, "rustup")
-	if err := os.MkdirAll(rustup, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, rustup)
 	rustup, _ = filepath.EvalSymlinks(rustup) // mise reports real paths (D-085)
 	w.env.Toolchain = rustToolchain{rustup: rustup}
 	w.env.Policy.LangCaches = map[string]string{"CARGO_HOME": "cargo"}

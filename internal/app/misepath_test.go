@@ -1,12 +1,12 @@
 package app
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
@@ -26,9 +26,7 @@ func TestCheckPathCarriesMiseDir(t *testing.T) {
 		return cfg.Path
 	}
 	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "mise"), []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, filepath.Join(bin, "mise"), "#!/bin/sh\n", 0o755)
 	other := t.TempDir()
 	system := wsgit.SystemPath()
 
@@ -61,9 +59,7 @@ func TestCheckEnvCarriesMiseData(t *testing.T) {
 		t.Helper()
 		bin := t.TempDir()
 		script := "#!/bin/sh\necho '{\"dirs\":{\"data\":\"" + reported + "\"}}'\n"
-		if err := os.WriteFile(filepath.Join(bin, "mise"), []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		testkit.WriteFileMode(t, filepath.Join(bin, "mise"), script, 0o755)
 		t.Setenv("PATH", bin)
 		cfg, err := configFromFiles(home, "/srv/home", eff)
 		if err != nil {

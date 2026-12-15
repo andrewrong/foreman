@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -23,6 +22,7 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/model"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
@@ -125,9 +125,7 @@ func newHealthRig(t *testing.T) *healthRig {
 	t.Cleanup(func() { stores.Close() })
 	r := &healthRig{t: t, clk: clk, stores: stores, home: t.TempDir(), a: &healthStages{}, b: &healthStages{},
 		script: &scriptedHealth{head: "a1a1a1a1a1a1a1a1", broken: map[string]bool{}, failing: map[string][]stagecheck.PkgFailure{}}}
-	if err := os.MkdirAll(filepath.Join(r.home, "db"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, filepath.Join(r.home, "db"))
 	r.issues = failure.NewIssueLog(r.home, clk)
 	r.brk = failure.NewBreaker(stores.Global, clk, r.issues, "v1", "c1")
 	r.clean = &fakeCleaner{}

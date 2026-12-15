@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
@@ -25,24 +26,6 @@ func shortHome(t *testing.T) string {
 	return home
 }
 
-// put writes body at path, creating the parent directories.
-func put(t *testing.T, path, body string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func writeConfig(t *testing.T, home string, files map[string]string) {
-	t.Helper()
-	for rel, body := range files {
-		put(t, filepath.Join(home, "config", filepath.FromSlash(rel)), body)
-	}
-}
-
 const rolesTOML = "[role.intake]\ntimeout = \"20m\"\n[role.planner]\ntimeout = \"20m\"\n[role.coder]\ntimeout = \"20m\"\n" +
 	"[role.reviewer]\ntimeout = \"20m\"\n[role.rescuer]\ntimeout = \"20m\"\n[role.diagnoser]\ntimeout = \"20m\"\n[role.improver]\ntimeout = \"20m\"\n"
 
@@ -52,7 +35,7 @@ const rolesTOML = "[role.intake]\ntimeout = \"20m\"\n[role.planner]\ntimeout = \
 func TestDaemonRefusesMissingOwnerKeys(t *testing.T) {
 	t.Parallel()
 	home := shortHome(t)
-	writeConfig(t, home, map[string]string{
+	testkit.WriteFiles(t, filepath.Join(home, "config"), map[string]string{
 		"runtime.toml":       "[limits]\ncheck_fail = 4\n",
 		"roles.toml":         rolesTOML,
 		"projects/demo.toml": "repo_path = \"/srv/x\"\n",
@@ -87,7 +70,7 @@ func TestDaemonRefusesMissingOwnerKeys(t *testing.T) {
 func TestConfigFromFilesMapsEveryOwnerKey(t *testing.T) {
 	t.Parallel()
 	home := shortHome(t)
-	writeConfig(t, home, map[string]string{
+	testkit.WriteFiles(t, filepath.Join(home, "config"), map[string]string{
 		"runtime.toml": "secrets_dir = \"/srv/s\"\n[parallel]\nworkers = 3\n[sandbox]\nsession_nice = 7\ncpu_watch_after = \"4m\"\nsrt_path = \"/srv/srt\"\nnode_dir = \"/srv/node\"\n" +
 			"read_paths = [\"/srv/go\"]\ndeny_roots = [\"/srv/home\", \"/srv/data\"]\n[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n",
 		"roles.toml":         rolesTOML,

@@ -11,6 +11,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // The resident loop writes a backup set of the three databases on its first
@@ -26,12 +27,7 @@ func TestServeBackupHourlyAndFailureIsolated(t *testing.T) {
 	manual := filepath.Join(bdir, "manual-before-upgrade", "work.db")
 	stale := filepath.Join(bdir, "auto-20200101T000000Z.tmp", "work.db")
 	for _, p := range []string{manual, stale} {
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte("owner data"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		testkit.WriteFile(t, p, "owner data")
 	}
 	sets := func() []string {
 		t.Helper()
@@ -118,9 +114,7 @@ func TestServeBackupClockSetBack(t *testing.T) {
 	bdir := app.BackupDir(s.Cfg.Home)
 	for d := 1; d <= sqlite.BackupKeep; d++ {
 		name := "auto-2099010" + string(rune('0'+d)) + "T000000Z"
-		if err := os.MkdirAll(filepath.Join(bdir, name), 0o700); err != nil {
-			t.Fatal(err)
-		}
+		testkit.Mkdir(t, filepath.Join(bdir, name))
 	}
 	sv := serve(t, s.App, s.Cfg, s.Clk, 10*time.Minute, nil)
 	<-sv.ticks

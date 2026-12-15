@@ -15,6 +15,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	"github.com/andrewrong/foreman/internal/testkit"
 	"github.com/andrewrong/foreman/internal/workspace/git"
 	"github.com/andrewrong/foreman/internal/workspace/session"
 )
@@ -43,12 +44,7 @@ func newLiveRig(t *testing.T, servicesToml string) *liveRig {
 	t.Helper()
 	clk := clock.NewFake(time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC))
 	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, "config"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(home, "config", "services.toml"), []byte(servicesToml), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, filepath.Join(home, "config", "services.toml"), servicesToml)
 	st, err := sqlite.Open(context.Background(), filepath.Join(home, "db"), clk)
 	if err != nil {
 		t.Fatal(err)
@@ -59,9 +55,7 @@ func newLiveRig(t *testing.T, servicesToml string) *liveRig {
 		t.Fatal(err)
 	}
 	repo := filepath.Join(t.TempDir(), "mirror")
-	if err := os.MkdirAll(repo, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, repo)
 	if _, err := g.Run(context.Background(), repo, "init", "-b", "main"); err != nil {
 		t.Fatal(err)
 	}
@@ -77,12 +71,7 @@ func (r *liveRig) commit(file string) string {
 	ctx := context.Background()
 	r.n++
 	p := filepath.Join(r.repo, filepath.FromSlash(file))
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		r.t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(fmt.Sprint(file, r.n)), 0o600); err != nil {
-		r.t.Fatal(err)
-	}
+	testkit.WriteFile(r.t, p, fmt.Sprint(file, r.n))
 	for _, args := range [][]string{{"add", "-A"}, {"commit", "-m", file}} {
 		if _, err := r.g.Run(ctx, r.repo, args...); err != nil {
 			r.t.Fatal(err)
@@ -117,9 +106,7 @@ func (r *liveRig) merged(id, project, sha string, files ...string) {
 func (r *liveRig) deployed(service, sha string) {
 	r.t.Helper()
 	dir := filepath.Join(r.home, "services", service)
-	if err := os.MkdirAll(filepath.Join(dir, "releases", sha), 0o755); err != nil {
-		r.t.Fatal(err)
-	}
+	testkit.Mkdir(r.t, filepath.Join(dir, "releases", sha))
 	_ = os.Remove(filepath.Join(dir, "current"))
 	if err := os.Symlink(filepath.Join("releases", sha), filepath.Join(dir, "current")); err != nil {
 		r.t.Fatal(err)

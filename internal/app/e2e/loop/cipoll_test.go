@@ -8,6 +8,7 @@ import (
 	"time"
 
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 const prListRequest = "GET /repos/acme/widgets/pulls"
@@ -42,9 +43,7 @@ func TestCiWatchPollsAtBoundedInterval(t *testing.T) {
 	// A post-receive hook counts the pushes that update a ref.
 	pushLog := filepath.Join(t.TempDir(), "pushes")
 	hook := "#!/bin/sh\necho push >> " + pushLog + "\n"
-	if err := os.WriteFile(filepath.Join(s.F.Remote, "hooks", "post-receive"), []byte(hook), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, filepath.Join(s.F.Remote, "hooks", "post-receive"), hook, 0o700)
 	pushes := func() int {
 		raw, _ := os.ReadFile(pushLog)
 		return len(raw) / len("push\n")

@@ -10,6 +10,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // pgEnvLog is the real failure of 2026-12-05: an embedded Postgres whose
@@ -29,7 +30,7 @@ func healthWithLog(t *testing.T, log string) (failure.HealthRecord, [][]stageche
 	enc := base64.StdEncoding.EncodeToString([]byte(log))
 	p, head := composeHealth(t, schema.CICheck{Name: "pg", L0: []string{"sh", "-c", "echo " + enc + " | base64 -d; exit 1"}})
 	home := t.TempDir()
-	put(t, filepath.Join(home, "db", ".keep"), "") // the issue log lives under db/
+	testkit.WriteFile(t, filepath.Join(home, "db", ".keep"), "") // the issue log lives under db/
 	issues := failure.NewIssueLog(home, p.health.Clock)
 	p.health.Issues = issues
 	var repairs [][]stagecheck.PkgFailure

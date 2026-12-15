@@ -1,31 +1,25 @@
 package app
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // L0 runs AI-written code, so the check policy keeps integrate/ denyWrite
 // (access.yaml layout); the l0 checkout under runs/<id>/ is still accepted.
 func TestCheckPolicyKeepsIntegrateDenyWrite(t *testing.T) {
 	t.Parallel()
-	d, err := os.MkdirTemp("/tmp", "fmc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(d) })
+	d := testkit.ShortDir(t, "fmc")
 	home, err := filepath.EvalSymlinks(d)
 	if err != nil {
 		t.Fatal(err)
 	}
 	integ := filepath.Join(home, "projects/p/integrate")
 	for _, sub := range []string{"db", "logs", "runs-failed", "config", "inbox", "projects/p/repo.git/objects", "projects/p/integrate", "cache/p", "runs/r1/l0"} {
-		if err := os.MkdirAll(filepath.Join(home, sub), 0o700); err != nil {
-			t.Fatal(err)
-		}
+		testkit.Mkdir(t, filepath.Join(home, sub))
 	}
 	mirror := filepath.Join(home, "projects/p/repo.git")
 	cfg := Config{Home: home, Project: "p", Path: "/usr/bin"}

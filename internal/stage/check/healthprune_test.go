@@ -9,6 +9,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // goEntries lists the action entries ("xx/<hex>-a") of a Go disk cache.
@@ -56,7 +57,7 @@ func TestHealthCheckPrunesWhatWarmProvides(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(stale) })
-	putFile(t, filepath.Join(stale, "left-by-a-killed-check"), "x", 0o600)
+	testkit.WriteFileMode(t, filepath.Join(stale, "left-by-a-killed-check"), "x", 0o600)
 	// The run directory of a deployment from before the overlay holds a full
 	// copy of the warm gocache.
 	for _, rel := range warm {
@@ -64,11 +65,8 @@ func TestHealthCheckPrunesWhatWarmProvides(t *testing.T) {
 			dir := filepath.Dir(rel)
 			files, _ := filepath.Glob(filepath.Join(warmGo, dir, "*"+suffix))
 			for _, f := range files {
-				b, err := os.ReadFile(f)
-				if err != nil {
-					t.Fatal(err)
-				}
-				putFile(t, filepath.Join(r.RunDir, "gocache", dir, filepath.Base(f)), string(b), 0o600)
+				b := testkit.ReadFile(t, f)
+				testkit.WriteFileMode(t, filepath.Join(r.RunDir, "gocache", dir, filepath.Base(f)), b, 0o600)
 			}
 		}
 	}

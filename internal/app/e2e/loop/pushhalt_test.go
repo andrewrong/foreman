@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -12,6 +11,7 @@ import (
 
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 
+	"github.com/andrewrong/foreman/internal/testkit"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
 )
 
@@ -27,9 +27,7 @@ func TestPushHaltSurvivesRestart(t *testing.T) {
 	}
 	// A hostile remote: whatever is pushed, main moves along with it.
 	hook := "#!/bin/sh\n" + gitBin + " update-ref refs/heads/main \"$(" + gitBin + " rev-parse refs/heads/foreman/" + ReqID + ")\"\n"
-	if err := os.WriteFile(filepath.Join(e.f.Remote, "hooks", "post-receive"), []byte(hook), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, filepath.Join(e.f.Remote, "hooks", "post-receive"), hook, 0o700)
 
 	app1, _ := e.open()
 	Seed(t, app1, e.clk)

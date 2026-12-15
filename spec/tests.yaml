@@ -8,6 +8,7 @@ tests:
 - {"name":"check:deps-registry","covers":["C-14","D-076","D-077","D-079"]}
 - {"name":"check:forbidden-paths","covers":["D-063","D-436"]}
 - {"name":"check:golangci-lint","covers":["C-05","D-078","modules:modules"]}
+- {"name":"check:module-deps","covers":["modules:MD-16","modules:modules"]}
 - {"name":"check:no-gh-exec","covers":["D-031","forge:FG-1"]}
 - {"name":"check:no-real-wait","covers":["D-268","modules:modules"]}
 - {"name":"check:no-text-pin-tests","covers":["C-07","D-060"]}
@@ -1278,6 +1279,7 @@ tests:
 - {"name":"test:telegram-resumes-after-delivered-parts","covers":["D-199"]}
 - {"name":"test:telegram-sends-are-paced","covers":["D-199"]}
 - {"name":"test:test-binary-signals-only-younger-processes","covers":["D-356"]}
+- {"name":"test:testkit-helpers","covers":["D-470"]}
 - {"name":"test:testtrace-honours-retires-and-baseline","covers":["D-303"]}
 - {"name":"test:tick-error-notified-once","covers":["D-151"]}
 - {"name":"test:toolchain-env-reaches-command-env","covers":["D-347"]}

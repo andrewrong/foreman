@@ -8,19 +8,15 @@ import (
 
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // addReqWindow makes a requirement window of project under the daemon's home.
 func addReqWindow(t *testing.T, home, id, project string) string {
 	t.Helper()
 	dir := filepath.Join(home, "windows", id)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
 	toml := "kind = \"req\"\ncwd = \"" + t.TempDir() + "\"\nproject = \"" + project + "\"\n"
-	if err := os.WriteFile(filepath.Join(dir, "window.toml"), []byte(toml), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, filepath.Join(dir, "window.toml"), toml)
 	return filepath.Join(dir, "mailbox")
 }
 

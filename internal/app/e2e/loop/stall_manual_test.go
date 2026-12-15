@@ -2,7 +2,6 @@ package loop
 
 import (
 	"database/sql"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,6 +9,7 @@ import (
 
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // stallWorld runs the resident loop over a project p whose repo is served by
@@ -27,16 +27,11 @@ func stallWorldWindow(t *testing.T, deploy string, window func(now time.Time) st
 	t.Helper()
 	s := NewScenarioSeeded(t, noSeed)
 	cfgDir := filepath.Join(s.Cfg.Home, "config")
-	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
 	toml := "[services.widgets]\nway = \"docker\"\nrepo = \"" + s.Cfg.Repo.String() + "\"\ndeploy = \"" + deploy + "\"\n"
 	if window != nil {
 		toml += window(s.Clk.Now())
 	}
-	if err := os.WriteFile(filepath.Join(cfgDir, "services.toml"), []byte(toml), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, filepath.Join(cfgDir, "services.toml"), toml)
 	s.Cfg.Notify.StallAfter, s.Cfg.Notify.StallRemindAfter = schema.Duration(time.Hour), schema.Duration(12*time.Hour)
 	merged := s.Clk.Now().Add(-2 * time.Hour).UTC().Format("2006-01-02T15:04:05.000000000Z")
 	SeedReq(t, s.App, s.Clk, "R-p-9")

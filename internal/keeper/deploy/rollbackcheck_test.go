@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // rejectConfig is a fake release binary invocation: it records which release
@@ -94,9 +95,7 @@ func TestKeeperRefusesRestartRollbackToConfigRejectingRelease(t *testing.T) {
 	v1, v2 := twoGood(t, r, s)
 	chk := &rejectConfig{err: errors.New("bad section")}
 	r.dep.ConfigCheck = map[string]func(context.Context, string) error{"svc": chk.check}
-	if err := os.WriteFile(filepath.Join(s.Dir, "current", "bin", "mode"), []byte("sick\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, filepath.Join(s.Dir, "current", "bin", "mode"), "sick\n", 0o644)
 	res := r.dep.Restart(context.Background(), s)
 	if res.Result == ResultRolledBack || CurrentSHA(s) != v2 {
 		t.Fatalf("%+v current %s", res, CurrentSHA(s))
@@ -116,18 +115,14 @@ func TestKeeperReexecRefusedWhenReleaseRejectsConfig(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	bin := filepath.Join(t.TempDir(), "foreman")
-	if err := os.WriteFile(bin, []byte("v1"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, bin, "v1", 0o755)
 	k, owner := newKeeper(r)
 	var execed, asked []string
 	verdict := errors.New("config: unknown key draft")
 	k.SelfBin, k.Reexec = bin, func(p string) error { execed = append(execed, p); return nil }
 	k.ConfigCheck = func(_ context.Context, b string) error { asked = append(asked, b); return verdict }
 	k.selfID = fileID(bin)
-	if err := os.WriteFile(bin, []byte("old release"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, bin, "old release", 0o755)
 	for range 3 {
 		if err := k.Poll(context.Background()); err != nil {
 			t.Fatalf("poll must keep the keeper running: %v", err)
@@ -157,14 +152,9 @@ func TestKeeperSelfConfigCheckRunsReleaseBinary(t *testing.T) {
 	rel := t.TempDir()
 	writeBin := func(body string) {
 		t.Helper()
-		if err := os.MkdirAll(filepath.Join(rel, "bin"), 0o755); err != nil {
-			t.Fatal(err)
-		}
 		p := filepath.Join(rel, "bin", "foreman")
 		_ = os.Remove(p)
-		if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		testkit.WriteFileMode(t, p, body, 0o755)
 	}
 	chk := r.dep.ConfigCheck[SelfName]
 	writeBin("#!/bin/sh\n[ \"$1 $2\" = \"config check\" ] && [ \"$FOREMAN_HOME\" = \"" + r.home + "\" ] || exit 2\n")

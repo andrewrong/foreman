@@ -11,6 +11,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // drainRig is the built-in foreman service on a rig whose first release is
@@ -18,7 +19,7 @@ import (
 func drainRig(t *testing.T) (*rig, *services.Service, *fakeSvc, string) {
 	t.Helper()
 	r := newRig(t)
-	runGit(t, r.remote, "checkout", "-q", "-b", SelfRef)
+	testkit.Git(t, r.remote, "checkout", "-q", "-b", SelfRef)
 	svc := newFakeSvc(t)
 	s := selfOn(r, svc)
 	v1 := commitForeman(r, "ok")

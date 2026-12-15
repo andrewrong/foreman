@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // waitRig drives one auto-deploy service through Keeper.Poll: busy is switched
@@ -45,9 +46,7 @@ func (w *waitRig) busy(on bool) {
 		_ = os.Remove(w.flag)
 		return
 	}
-	if err := os.WriteFile(w.flag, nil, 0o600); err != nil {
-		w.t.Fatal(err)
-	}
+	testkit.WriteFile(w.t, w.flag, "")
 }
 
 // after moves the clock by d and polls once.

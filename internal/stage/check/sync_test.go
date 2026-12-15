@@ -2,12 +2,12 @@ package check
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
 	"github.com/andrewrong/foreman/internal/workspace/session"
 )
@@ -23,9 +23,7 @@ func (w *world) moveMain(files map[string]string) {
 		w.t.Fatal(err)
 	}
 	for name, body := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
-			w.t.Fatal(err)
-		}
+		testkit.WriteFile(w.t, filepath.Join(dir, name), body)
 	}
 	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "main moves"}, {"push", "-q", "origin", "HEAD:refs/heads/main"}} {
 		if _, err := w.git.Run(ctx, dir, args...); err != nil {

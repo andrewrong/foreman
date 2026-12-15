@@ -1,11 +1,13 @@
 package app
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 const modelTestRuntime = "secrets_dir = \"/srv/s\"\n[parallel]\nworkers = 3\n[sandbox]\nsrt_path = \"/srv/srt\"\nnode_dir = \"/srv/node\"\n" +
@@ -15,7 +17,7 @@ func modelTestEffective(t *testing.T) (string, *schema.Effective) {
 	t.Helper()
 	home := shortHome(t)
 	// rolesTOML is a live-like roles.toml: it names no author section and no model.
-	writeConfig(t, home, map[string]string{
+	testkit.WriteFiles(t, filepath.Join(home, "config"), map[string]string{
 		"runtime.toml": modelTestRuntime, "roles.toml": rolesTOML,
 		"projects/demo.toml": "repo_path = \"/srv/demo\"\ngithub_repo = \"acme/widgets\"\ndefault_branch = \"main\"\nl0 = [[\"go\", \"test\", \"./...\"]]\n",
 	})

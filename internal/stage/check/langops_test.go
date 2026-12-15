@@ -8,21 +8,16 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // longHome makes a FOREMAN_HOME of exactly n bytes under /tmp, the longest
 // the daemon accepts being 55.
 func longHome(t *testing.T, n int) string {
 	t.Helper()
-	root, err := os.MkdirTemp("/tmp", "fmh")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(root) })
+	root := testkit.ShortDir(t, "fmh")
 	home := root + "/" + strings.Repeat("h", n-len(root)-1)
-	if err := os.MkdirAll(home, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, home)
 	return home
 }
 

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
@@ -48,10 +49,7 @@ func TestL0RunsOutsideIntegrationDir(t *testing.T) {
 	l0 := filepath.Join(r.RunDir, "l0")
 	spy.marker = filepath.Join(w.root, "l0-started")
 	cfgPath := filepath.Join(w.integ.Path, ".git", "config")
-	before, err := os.ReadFile(cfgPath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	before := testkit.ReadFile(t, cfgPath)
 	evil := `printf '[url "file:///evil"]\n\tinsteadOf = origin\n[core]\n\tsshCommand = evil\n' >> .git/config; pwd -P > "$1"`
 	r.Commands = [][]string{{"sh", "-c", evil, "sh", spy.marker}}
 
@@ -61,7 +59,7 @@ func TestL0RunsOutsideIntegrationDir(t *testing.T) {
 	}
 
 	after, err := os.ReadFile(cfgPath)
-	if err != nil || string(after) != string(before) {
+	if err != nil || string(after) != before {
 		t.Fatalf("integration .git/config changed (err %v):\n%s", err, after)
 	}
 	got, err := os.ReadFile(filepath.Join(l0, ".git", "config"))

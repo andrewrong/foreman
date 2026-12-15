@@ -14,6 +14,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
 	"github.com/andrewrong/foreman/internal/workspace/session"
@@ -57,11 +58,7 @@ func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *wo
 	if err != nil {
 		t.Skip("go not on PATH")
 	}
-	root, err := os.MkdirTemp("/tmp", "fm")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(root) })
+	root := testkit.ShortDir(t, "fm")
 	ctx := context.Background()
 	gr, err := wsgit.New(wsgit.Config{Home: filepath.Join(root, "gh"), Clock: clock.NewFake(time.Unix(1_800_000_000, 0)),
 		Ident: &wsgit.Identity{Name: "seed", Email: "seed@users.noreply.example"}, Exec: ex})
@@ -75,21 +72,12 @@ func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *wo
 		}
 	}
 	remote, work := filepath.Join(root, "remote.git"), filepath.Join(root, "work")
-	if err := os.MkdirAll(work, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, work)
 	must(gr.Run(ctx, "", "init", "--bare", "-b", "main", remote))
 	must(gr.Run(ctx, work, "init", "-b", "main"))
-	if err := os.WriteFile(filepath.Join(work, "go.mod"), []byte(goMod), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, filepath.Join(work, "go.mod"), goMod)
 	for name, body := range seed {
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(work, name)), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(work, name), []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		testkit.WriteFile(t, filepath.Join(work, name), body)
 	}
 	must(gr.Run(ctx, work, "add", "-A"))
 	must(gr.Run(ctx, work, "commit", "-m", "seed"))
@@ -107,9 +95,7 @@ func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *wo
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(root, "db"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, filepath.Join(root, "db"))
 	// The short TMPDIRs of the world's runs go with the world.
 	t.Cleanup(func() {
 		for _, id := range []string{"r1", "r2"} {
@@ -144,12 +130,7 @@ func (w *world) commitMsg(msg string, files map[string]string) {
 	w.t.Helper()
 	ctx := context.Background()
 	for name, body := range files {
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(w.sess.Dir, name)), 0o700); err != nil {
-			w.t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(w.sess.Dir, name), []byte(body), 0o600); err != nil {
-			w.t.Fatal(err)
-		}
+		testkit.WriteFile(w.t, filepath.Join(w.sess.Dir, name), body)
 	}
 	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", msg}} {
 		if _, err := w.git.Run(ctx, w.sess.Dir, args...); err != nil {

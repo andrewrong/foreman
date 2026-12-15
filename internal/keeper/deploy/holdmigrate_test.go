@@ -9,6 +9,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/notify/ask"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 func optionIDs(a ask.Ask) string {
@@ -56,9 +57,7 @@ func TestKeeperHoldAnswerMigratesThenChecks(t *testing.T) {
 	})
 	k, owner := newKeeper(r, s)
 	sha := r.commit("ok")
-	if err := os.WriteFile(fail, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, fail, "")
 	k.openHold(s, "r1", "命中 deploy_hold_paths")
 	pollN(t, k, 1)
 	first := owner.asked()[0]
@@ -113,9 +112,7 @@ func TestKeeperHoldWithoutMigrateRechecks(t *testing.T) {
 		t.Fatalf("current %q, asks %d: the migration was not run, the check must keep the deploy held", CurrentSHA(s), len(owner.asked()))
 	}
 
-	if err := os.WriteFile(flag, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, flag, "")
 	second := owner.asked()[1]
 	owner.set(func() { owner.answers[second.ID] = "recheck" })
 	pollN(t, k, 1)

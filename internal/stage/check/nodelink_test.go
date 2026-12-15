@@ -2,13 +2,13 @@ package check
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // warmPnpm installs like pnpm in a root workspace with member web.
@@ -32,34 +32,22 @@ func nodeSeed() map[string]string {
 	}
 }
 
-func putFile(t *testing.T, p, body string, mode os.FileMode) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(body), mode); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // warmNode warms a cache master for the workspace of nodeSeed with a fake pnpm
 // and returns the master and the directory of the fake pnpm of the prepare step.
 func warmNode(t *testing.T, w *world) (master, pre string) {
 	t.Helper()
 	bin := filepath.Join(w.root, "bin")
 	pre = filepath.Join(bin, "pnpm")
-	putFile(t, pre, "#!/bin/sh\necho prepare-ran\n", 0o700)
-	putFile(t, filepath.Join(bin, "warm", "pnpm"), warmPnpm, 0o700)
+	testkit.WriteFileMode(t, pre, "#!/bin/sh\necho prepare-ran\n", 0o700)
+	testkit.WriteFileMode(t, filepath.Join(bin, "warm", "pnpm"), warmPnpm, 0o700)
 	src, master := filepath.Join(w.root, "warmsrc"), filepath.Join(w.root, "cache")
 	for n, c := range nodeSeed() {
 		if n != "web/src/a.ts" {
-			putFile(t, filepath.Join(src, n), c, 0o600)
+			testkit.WriteFileMode(t, filepath.Join(src, n), c, 0o600)
 		}
 	}
-	putFile(t, filepath.Join(src, "go.sum"), "", 0o600)
-	if err := os.MkdirAll(master, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, filepath.Join(src, "go.sum"), "", 0o600)
+	testkit.Mkdir(t, master)
 	path := filepath.Join(bin, "warm") + ":/usr/bin:/bin"
 	res, err := launch.WarmCache(context.Background(), launch.Warm{Master: master, Src: src, Commit: "c1", Path: path,
 		Sandbox: &launch.LangSandbox{Launcher: launch.Launcher{PassThrough: true}, Inputs: policy.Inputs{Path: path, DenyWrite: []string{filepath.Join(w.root, "db")},
@@ -86,11 +74,7 @@ func checkNodeLog(t *testing.T, w *world, pre string, change map[string]string) 
 	if err != nil || ev.Name != model.EventCheckPass {
 		t.Fatalf("event %+v err %v", ev, err)
 	}
-	b, err := os.ReadFile(filepath.Join(r.RunDir, L0LogFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
+	return readLog(t, r)
 }
 
 // test:check-skips-prepare-at-a-linked-root (D-180): the check stage of a

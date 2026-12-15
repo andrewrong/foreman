@@ -1,0 +1,127 @@
+package testkit
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// WriteFile writes body at path (mode 0600), creating parent directories, and
+// fails the test on any error.
+func WriteFile(t testing.TB, path, body string) {
+	t.Helper()
+	WriteFileMode(t, path, body, 0o600)
+}
+
+// WriteFileMode is WriteFile with an explicit file mode (scripts need 0755).
+func WriteFileMode(t testing.TB, path, body string, mode os.FileMode) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// WriteFiles writes every name (slash-separated, relative to dir) with its body.
+func WriteFiles(t testing.TB, dir string, files map[string]string) {
+	t.Helper()
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		WriteFile(t, filepath.Join(dir, filepath.FromSlash(name)), files[name])
+	}
+}
+
+// Mkdir creates dir and any parents (mode 0755), failing the test on error.
+func Mkdir(t testing.TB, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// ReadFile returns the contents of path, failing the test on error.
+func ReadFile(t testing.TB, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// ShortDir makes a temp directory directly under /tmp, removed when the test
+// ends. t.TempDir paths are too long for unix sockets on macOS.
+func ShortDir(t testing.TB, prefix string) string {
+	t.Helper()
+	d, err := os.MkdirTemp("/tmp", prefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(d) })
+	return d
+}
+
+// gitEnv is the environment for test git runs: the caller's environment minus
+// every GIT_* variable, with global and system config switched off so the
+// result does not depend on the developer's machine.
+func gitEnv() []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "GIT_") {
+			env = append(env, kv)
+		}
+	}
+	return append(env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+}
+
+// Git runs git in dir with a fixed noreply identity, signing and hooks off,
+// and a clean environment; it returns trimmed combined output and fails the
+// test on a non-zero exit.
+func Git(t testing.TB, dir string, args ...string) string {
+	t.Helper()
+	full := append([]string{"-c", "user.name=t", "-c", "user.email=t@users.noreply.example",
+		"-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"}, args...)
+	cmd := exec.Command("git", full...)
+	cmd.Dir = dir
+	cmd.Env = gitEnv()
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// InitRepo runs `git init` with default branch main in dir.
+func InitRepo(t testing.TB, dir string) {
+	t.Helper()
+	Git(t, dir, "init", "-q", "-b", "main")
+}
+
+// CommitAll stages everything in dir, commits it with message msg (allowing an
+// empty commit) and returns the new commit's full SHA.
+func CommitAll(t testing.TB, dir, msg string) string {
+	t.Helper()
+	Git(t, dir, "add", "-A")
+	Git(t, dir, "commit", "-q", "--allow-empty", "-m", msg)
+	return Git(t, dir, "rev-parse", "HEAD")
+}
+
+// NewRepo makes a temp repository on branch main whose single commit "init"
+// holds files (slash-separated names).
+func NewRepo(t testing.TB, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	WriteFiles(t, dir, files)
+	InitRepo(t, dir)
+	CommitAll(t, dir, "init")
+	return dir
+}

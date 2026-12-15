@@ -24,6 +24,7 @@ import (
 	"github.com/andrewrong/foreman/internal/harness/scripted"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
@@ -171,7 +172,7 @@ func seedRemoteFiles(t *testing.T, root string, files map[string]string) string 
 	}
 	remote, work := filepath.Join(root, "remote.git"), filepath.Join(root, "work")
 	for name, body := range files {
-		put(t, filepath.Join(work, name), body)
+		testkit.WriteFile(t, filepath.Join(work, name), body)
 	}
 	for _, c := range []struct {
 		dir  string
@@ -195,7 +196,7 @@ func newIntakeRig(t *testing.T) *intakeRig {
 	t.Helper()
 	home := shortHome(t)
 	secrets := filepath.Join(home, "secrets")
-	put(t, filepath.Join(secrets, "foreman."+telegramTokenName), testToken)
+	testkit.WriteFile(t, filepath.Join(secrets, "foreman."+telegramTokenName), testToken)
 	r := &intakeRig{t: t, api: newFakeAPI(t), clk: clock.NewFake(time.Unix(1_800_000_000, 0)), logs: &logBuf{}, home: home, next: 1,
 		q: &scriptQueue{t: t, dir: t.TempDir()}}
 	cfg := Config{Home: home, Project: "p", Remote: seedRemote(t, shortHome(t)), Repo: ops.Repo{Owner: "acme", Name: "widgets"},
@@ -292,11 +293,7 @@ func (r *intakeRig) contextOf() string {
 	if len(files) != 1 {
 		r.t.Fatalf("want one run directory in flight, found %v", files)
 	}
-	raw, err := os.ReadFile(files[0])
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	return string(raw)
+	return testkit.ReadFile(r.t, files[0])
 }
 
 func (r *intakeRig) stored() (title string, size, status string) {

@@ -10,6 +10,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // sockTest is a project test of the optdesk kind: it binds a unix socket in
@@ -57,11 +58,7 @@ func TestL0ShortTmpdir(t *testing.T) {
 	if err != nil || ev.Name != model.EventCheckPass {
 		t.Fatalf("event %+v err %v", ev, err)
 	}
-	b, err := os.ReadFile(seen)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tmp := string(b)
+	tmp := testkit.ReadFile(t, seen)
 	root, err := launch.ShortTmpRoot()
 	if err != nil {
 		t.Fatal(err)

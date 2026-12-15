@@ -2836,3 +2836,9 @@ decisions:
     enforced_by: "test:config-propose-service-appends-validated-block；test:config-propose-service-rejects-existing-name；test:config-propose-service-rejects-other-tables；test:config-propose-service-rejects-invalid-install；test:config-propose-service-verifies-appended-result；test:config-propose-service-applied-through-keeper；test:config-propose-service-refuses-stale-or-existing；test:config-propose-service-judged-and-shown-whole；test:config-propose-service-queues-from-cli"
     status: active
     # end D-467
+  - id: D-470
+    date: 2026-12-15
+    statement: "（任务 470；事因：internal/app、internal/keeper/deploy、internal/app/e2e/loop、internal/stage/check 的测试行数逼近 C-03 上限，而各 package 重复手写同样的测试辅助：约 34 个 git 运行器分布在 22 个 package，约 28 个写文件辅助分布在 18 个 package，FOREMAN_HOME 的短临时目录构造在 60 余处重复）D-470：① 新增测试专用 package internal/testkit（模块 testkit，layer 0，不依赖其它模块，不读墙钟），提供：Git（固定 noreply 身份、关闭签名与钩子、去掉调用者的 GIT_* 并关闭全局/系统配置的干净环境）、InitRepo、CommitAll、NewRepo、WriteFile/WriteFileMode/WriteFiles（建父目录）、ShortDir（/tmp 下的短目录，测试结束删除）。② 只有 _test.go 文件可以导入它，任何 package 的测试都可以导入，不受 layer 与 uses 限制（modules.yaml MD-16）；非测试文件导入它由 check:module-deps 报错（testkitViolations）。③ 新增通用测试辅助时先放进 testkit，而不是在各 package 再写一份；既有重复辅助按 package 逐步迁移，迁移不得改变或放宽任何断言。④ e2e/kit 是非测试文件，按 ② 不能导入 testkit，其 FakeTelegram/FakeGitHub 与 internal/app 的 fakeAPI 暂不合并。未覆盖：其余 package 的重复辅助尚未迁移。"
+    enforced_by: "test:testkit-helpers"
+    status: active
+    # end D-470
