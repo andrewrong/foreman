@@ -135,6 +135,7 @@ config_edit:
   decision: D-377
   scope: "只限 <FOREMAN_HOME>/config/services.toml 里 host 服务的白名单标量键与 env.<名>；不含 env 文件、密钥、其他配置文件、argv 与路径"
   proposal: "foreman config propose <服务> <键> <值> --reason <理由> [--by <名>] -> keeper inbox 的 edit 请求；foreman config proposal <id> 查结果"
+  new_service: "D-467：foreman config propose-service <名> --file <片段> --reason <理由> [--by <名>]：片段只含 [services.<名>]（可带 env 段），名字不得已存在；入库前与应用时都用 services.Parse（含每种 way）校验，原样追加后重新解码必须等于原配置加这一个服务；审批消息带完整服务段（放不下则拒绝）；应用只写文件，不重启、不部署（首次部署由 owner 决定）"
   validate: "键白名单；env 键名与值不得像密钥（有疑问就拒绝）；单行标量替换保留注释；服务的 env 是内联表或点号键时先改写成独立 [services.<名>.env] 段再改（D-460，改写后重新解析必须等于原配置加该项，否则拒绝）；除目标键外文件解码后不变；services.Parse 与 foreman config check --services 通过"
   approval: "每次改动都经询问通道问 owner（类别 B，apply/reject，推荐 reject）；没有自动批准名单；24 小时无回答作废"
   apply: "备份 -> 原子写 -> 重新加载 -> RestartKeep（忙则停放，Advance 完成）-> 健康检查；不健康：恢复备份、再重启、通知 owner；不回滚版本"

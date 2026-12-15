@@ -100,6 +100,9 @@ func (ed *Editor) applyEdit(ctx context.Context, st state) bool {
 		return fail("写入失败：" + err.Error())
 	}
 	ed.audit(st, "written", "owner", "")
+	if st.Edit.Block != "" {
+		return ed.applyNewService(ctx, st)
+	}
 	m, err := ed.Services()
 	s := m[st.Edit.Service]
 	if err != nil || s == nil {

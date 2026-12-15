@@ -21,6 +21,9 @@ type Edit struct {
 	Value    string `json:"value"` // plain text; Literal makes the TOML literal
 	Reason   string `json:"reason"`
 	Proposer string `json:"proposer"`
+	// Block is the whole [services.<Service>] table (and its env section) of a
+	// NEW service to append to services.toml (D-467); Key and Value are empty then.
+	Block string `json:"block,omitempty"`
 }
 
 // editKinds are the scalar keys an edit may change. Argv keys (run, build,
@@ -84,6 +87,9 @@ func (e Edit) Validate() error {
 	if len(e.Value) > MaxEditValue || strings.ContainsAny(e.Value, "\r\n\x00") {
 		return errors.New("值过长或含换行")
 	}
+	if e.Block != "" {
+		return e.validateBlock()
+	}
 	kind, err := e.kind()
 	if err != nil {
 		return err
@@ -131,6 +137,9 @@ var scalarLineRe = regexp.MustCompile(`^("([^"\\]|\\.)*"|'[^']*'|-?[0-9]+|true|f
 func ApplyEdit(text string, e Edit) (string, error) {
 	if err := e.Validate(); err != nil {
 		return "", err
+	}
+	if e.Block != "" {
+		return appendService(text, e)
 	}
 	lines := strings.Split(text, "\n")
 	svcHead := "[services." + e.Service + "]"
@@ -211,6 +220,9 @@ func replaceKey(lines []string, start, end int, e Edit) error {
 // whether after is a valid services.toml (home is for Parse's defaults). It is
 // the guard behind ApplyEdit: whatever the text edit did, nothing else moved.
 func CheckEdit(home, before, after string, e Edit) error {
+	if e.Block != "" {
+		return checkNewService(home, before, after, e)
+	}
 	if _, err := Parse(home, after); err != nil {
 		return err
 	}
