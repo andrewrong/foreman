@@ -423,11 +423,11 @@ tests:
 - {"name":"test:failed-start-keeps-output-tail","covers":["D-200"]}
 - {"name":"test:failure-fallback-multi-project","covers":["D-110"]}
 - {"name":"test:failure-routing","covers":["D-105"]}
-- {"name":"test:fault-handoff-belongs-to-dev-session","covers":["D-368"]}
+- {"name":"test:fault-handoff-belongs-to-dev-session","covers":["D-368","D-456"]}
 - {"name":"test:fault-handoff-leaves-no-window-note","covers":["D-414"]}
 - {"name":"test:fault-handoff-leaves-note-for-main-window","covers":["D-384"]}
 - {"name":"test:fault-handoff-resumed-by-new-release","covers":["D-368"]}
-- {"name":"test:fault-handoff-same-error-stays-with-dev-session","covers":["D-368"]}
+- {"name":"test:fault-handoff-same-error-stays-with-dev-session","covers":["D-368","D-456"]}
 - {"name":"test:first-project-wire-failure-skips-project","covers":["D-306"]}
 - {"name":"test:foreman-defect-result-validated","covers":["protocol-run:PF-RESULT"]}
 - {"name":"test:foreman-drain-expires","covers":["D-140"]}
@@ -472,6 +472,7 @@ tests:
 - {"name":"test:handoff-escalate-config","covers":["D-454"]}
 - {"name":"test:handoff-escalates-after-two-hours","covers":["D-454"]}
 - {"name":"test:handoff-escalation-tick","covers":["D-454"]}
+- {"name":"test:handoff-fault-no-owner-notice","covers":["D-456"]}
 - {"name":"test:handoff-leaves-requirement-window-note","covers":["D-414"]}
 - {"name":"test:handoff-ledger-closes-with-answerer","covers":["D-454"]}
 - {"name":"test:handoff-ledger-records-answerer","covers":["D-454"]}
@@ -751,7 +752,7 @@ tests:
 - {"name":"test:owner-notice-shared-failure-is-foreman-problem","covers":["D-382"]}
 - {"name":"test:owner-outcome-dropped-and-rejected-say-no-action","covers":["D-382"]}
 - {"name":"test:owner-outcome-dropped-notice","covers":["D-360","D-363"]}
-- {"name":"test:owner-outcome-fault-handoff-says-no-action","covers":["D-382"]}
+- {"name":"test:owner-outcome-fault-handoff-says-no-action","covers":["D-382","D-456"]}
 - {"name":"test:owner-outcome-handoff-notice","covers":["D-360","D-363","D-414"]}
 - {"name":"test:owner-outcome-handoff-says-what-to-do","covers":["D-382","D-414"]}
 - {"name":"test:owner-outcome-live-after-alarm-is-one-message","covers":["D-360"]}
@@ -759,7 +760,7 @@ tests:
 - {"name":"test:owner-outcome-live-notice","covers":["D-360","D-363"]}
 - {"name":"test:owner-outcome-live-pushed","covers":["D-360","D-363"]}
 - {"name":"test:owner-outcome-rejected-notice","covers":["D-360","D-363"]}
-- {"name":"test:owner-outcome-shared-signature-is-foreman-problem","covers":["D-382"]}
+- {"name":"test:owner-outcome-shared-signature-is-foreman-problem","covers":["D-382","D-456"]}
 - {"name":"test:owner-remind-says-what-to-do","covers":["D-382"]}
 - {"name":"test:package-manager-detects-bun","covers":["D-349"]}
 - {"name":"test:permanent-failure-is-told","covers":["D-415"]}

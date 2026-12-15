@@ -2756,3 +2756,10 @@ decisions:
     enforced_by: "test:window-wake-only-when-pending；test:window-drain-seen-unwritable-says-so；test:window-open-rewrites-stale-profile"
     status: active
     # end D-455
+  - id: D-456
+    date: 2026-12-15
+    amends: D-368
+    statement: "（任务 456；owner 2026-12-15 决定；事因：D-454 保留了 foreman 故障交接立即给 owner 发一行“无需操作”的例外，但那一行 owner 做不了任何事，只是噪音。补充 D-368 ② 与 ④（foreman 故障与“新版本上仍是同一个故障”的通知），并改变 D-454 ② 末句对 D-368/D-382/D-384 的例外；D-382 的共享签名通知同样适用，D-382 与 D-384 只在文本里引用，F8 每条只允许一个补充者）D-456：① 交接由 foreman 故障引起（bp.fault 已定，含 D-368 ④ 的同一故障再交接与 D-382 的共享签名）时，不再写 outcome_handoff 给 owner；只在同一事务里给主窗口留 main_notes（D-384），正文写明 owner 没有被通知、超过升级时间无人处理才会转给他；新版本上仍是同一故障时，留言标题写“新版本上仍是同一个 foreman 故障”。② requirement 类交接的 owner 行为不变：只进需求窗口的 window_note，交接时 owner 零行。③ 只有 owner 类交接在交接时立即给 owner 发 outcome_handoff。④ 升级（D-454 ③）不变：非 owner 类（含 foreman 故障）超过 notify.handoff_escalate_after（默认 2h）无人回答或继续，每条交接只补发一次 owner outcome_handoff，注明交给谁、等了多久、foreman continue 或 foreman cancel；故障类的升级行不带“无需操作”。H5 询问与 livetrack 的 dev_session 判定不变（D-368 ②）。未覆盖：真实 Telegram 与真实 foremand 的 stall 定时。"
+    enforced_by: "test:handoff-fault-no-owner-notice；test:fault-handoff-belongs-to-dev-session；test:fault-handoff-same-error-stays-with-dev-session；test:owner-outcome-shared-signature-is-foreman-problem；test:owner-outcome-fault-handoff-says-no-action"
+    status: active
+    # end D-456

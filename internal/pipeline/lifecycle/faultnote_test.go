@@ -65,7 +65,7 @@ func TestFaultHandoffLeavesNoteForMainWindow(t *testing.T) {
 	if len(notes) != 1 {
 		t.Fatalf("%d notes: %q", len(notes), notes)
 	}
-	for _, want := range []string{"foreman|", "R-p-1", "R-p-2", "sigX", "failed to install node@22", "error sending request", "rk9", "无需操作"} {
+	for _, want := range []string{"foreman|", "R-p-1", "R-p-2", "sigX", "failed to install node@22", "error sending request", "rk9", "owner 没有被通知"} {
 		if !strings.Contains(notes[0], want) {
 			t.Errorf("note lacks %q:\n%s", want, notes[0])
 		}

@@ -8,31 +8,40 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/client"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+	"github.com/andrewrong/foreman/internal/config/schema"
 	api "github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/report/livetrack"
 )
 
 // TestFaultHandoffBelongsToDevSession: a requirement handed off because
-// foreman's own machinery keeps failing tells the owner what broke and that
-// there is nothing to do, and shows as the dev session's, not as the owner's
-// decision (D-368).
+// foreman's own machinery keeps failing tells the main window what broke, gives
+// the owner no line until the escalation time, and shows as the dev session's,
+// not as the owner's decision (D-368, D-456).
 func TestFaultHandoffBelongsToDevSession(t *testing.T) {
 	t.Parallel()
-	f, a, clk, _ := HandOffOnFault(t, NewScriptQueue(t))
+	f, a, clk, cfg := HandOffOnFault(t, NewScriptQueue(t))
 	// the third infra event with the same text is the last: the cap needs five
 	if got := BpField(t, a, "$.counters.infra"); got != "2" {
 		t.Errorf("%s infra retries before the hand-off, want 2", got)
 	}
 
+	var lines int
 	var msg, ask string
-	Query(t, a, `SELECT message FROM notify_queue WHERE req_id = 'R-m1' AND kind = 'outcome_handoff'`, &msg)
+	Query(t, a, `SELECT COUNT(*) FROM notify_queue WHERE req_id = 'R-m1' AND kind = 'outcome_handoff'`, &lines)
+	Query(t, a, `SELECT text FROM main_notes WHERE status = 'open' AND text LIKE '%R-m1%' ORDER BY id LIMIT 1`, &msg)
 	Query(t, a, `SELECT what FROM asks WHERE req_id = 'R-m1' AND status = 'open'`, &ask)
 	v, err := livetrack.Load(context.Background(), a.Stores.Work, "R-m1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	card := livetrack.Render(v, clk.Now(), time.UTC)
-	for name, s := range map[string]string{"notice": msg, "ask": ask, "card": card} {
+	if lines != 0 {
+		t.Errorf("%d owner lines at hand-off time (D-456)", lines)
+	}
+	if !strings.Contains(msg, "foreman 自身故障") {
+		t.Errorf("the main note does not say it is foreman's fault: %s", msg)
+	}
+	for name, s := range map[string]string{"ask": ask, "card": card} {
 		if !strings.Contains(s, "foreman 自身故障") || !strings.Contains(s, "开发会话处理中") {
 			t.Errorf("%s does not say it is foreman's fault, handled by the dev session: %s", name, s)
 		}
@@ -41,9 +50,6 @@ func TestFaultHandoffBelongsToDevSession(t *testing.T) {
 				t.Errorf("%s asks the owner to decide (%q): %s", name, bad, s)
 			}
 		}
-	}
-	if !strings.Contains(msg, "无需操作") {
-		t.Errorf("notice does not say there is nothing to do: %s", msg)
 	}
 	if v.Kind != "dev_session" || !strings.Contains(v.Next, "foreman continue R-m1") {
 		t.Errorf("verdict %s %q, want dev_session with the CLI still named", v.Kind, v.Next)
@@ -56,6 +62,17 @@ func TestFaultHandoffBelongsToDevSession(t *testing.T) {
 	owner, dev, found := strings.Cut(status.String(), "等待开发会话")
 	if !found || !strings.Contains(dev, "foreman 自身故障") || strings.Contains(owner, "foreman 自身故障") || !strings.Contains(owner, "waiting on owner (0)") {
 		t.Errorf("status does not list the fault under the dev session only:\n%s", status.String())
+	}
+
+	// D-456: the owner hears of it only through the escalation, once.
+	cfg.Notify.HandoffEscalateAfter = schema.Duration(2 * time.Hour)
+	clk.Advance(2*time.Hour + time.Minute)
+	a.TickStalls(context.Background(), cfg)
+	a.TickStalls(context.Background(), cfg)
+	var line string
+	Query(t, a, `SELECT COUNT(*), COALESCE(MAX(message), '') FROM notify_queue WHERE req_id = 'R-m1' AND kind = 'outcome_handoff'`, &lines, &line)
+	if lines != 1 || !strings.Contains(line, "foreman continue R-m1") {
+		t.Errorf("%d owner lines after the escalation time, want 1: %s", lines, line)
 	}
 
 	if _, err := a.Cancel(context.Background(), "R-m1"); err != nil {
@@ -105,9 +122,11 @@ func TestFaultHandoffSameErrorStaysWithDevSession(t *testing.T) {
 	BreakRemote(t, f)
 	TickToHandoff(t, b, clk)
 	var msg string
-	Query(t, b, `SELECT message FROM notify_queue WHERE req_id = 'R-m1' AND kind = 'outcome_handoff' ORDER BY id DESC LIMIT 1`, &msg)
-	if !strings.Contains(msg, "新版本上仍是同一个 foreman 故障") || !strings.Contains(msg, "无需操作") {
-		t.Fatalf("notice does not say the new release hits the same fault: %s", msg)
+	var owner int
+	Query(t, b, `SELECT text FROM main_notes WHERE status = 'open' AND text LIKE '%R-m1%' ORDER BY id DESC LIMIT 1`, &msg)
+	Query(t, b, `SELECT COUNT(*) FROM notify_queue WHERE req_id = 'R-m1' AND kind = 'outcome_handoff'`, &owner)
+	if !strings.Contains(msg, "新版本上仍是同一个 foreman 故障") || owner != 0 {
+		t.Fatalf("the main note does not say the new release hits the same fault (owner lines %d): %s", owner, msg)
 	}
 
 	Back(t, f)

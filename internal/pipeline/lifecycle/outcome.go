@@ -52,31 +52,15 @@ func queueOutcome(ctx context.Context, tx *sql.Tx, kind, reqID, subject, msg, no
 }
 
 // queueHandoffOutcome records the hand-off in the ledger and routes it by class
-// (D-454): the owner is told at once only of what is his or of a foreman fault
-// (FYI); the rest reaches him on escalation (state.EscalateHandoffs). Each
-// hand-off is its own outcome (the subject carries the time).
+// (D-454, D-456): only what is the owner's gets an owner line at once. A foreman
+// fault goes to main_notes (leaveFaultNote), a requirement-level problem to its
+// requirement window; the owner hears of those only on escalation
+// (state.EscalateHandoffs). Each hand-off is its own outcome (the subject
+// carries the time).
 func queueHandoffOutcome(ctx context.Context, tx *sql.Tx, reqID string, before blueprint.Machine, out blueprint.Outcome, ev blueprint.Event, now string) error {
-	msg := " " + before.State + " 已转人工：" + failureOf(ev, out.Machine)
+	body := failureOf(ev, out.Machine)
 	if why := cutFirstLine(reasonText(ev), handoffReasonRunes); why != "" {
-		msg += "（" + why + "）"
-	}
-	// D-414: H5 is a requirement-level problem for the requirement window; no ask is sent (D-110 2).
-	project := projectOf(reqID)
-	action := "\n你要做的：去 " + project + " 窗口看 " + reqID + "（需求窗口已收到留言，重试或放弃在那边定；这里没有按钮）"
-	toWindow := true
-	body := strings.TrimPrefix(msg, " "+before.State+" 已转人工：")
-	switch {
-	case out.Machine.Fault != "" && out.Machine.Fault == before.ResumedFault: // D-368: this release did not cure it
-		msg = " " + before.State + " 阶段：新版本上仍是同一个 foreman 故障：" + body + "；继续停在开发会话处理"
-		action, toWindow = "\n你要做的：无需操作（开发会话继续修，修好的新版本上线后会再自动重试）", false
-	case ev.SharedWith != "": // D-382: the same failure sits on an unrelated requirement
-		msg = " " + before.State + " 阶段：这是 foreman 自己的问题，需要主窗口修复（同样的失败也卡住了 " + ev.SharedWith + "，不是需求本身的错）：" + body
-		action, toWindow = "\n你要做的：无需操作（主窗口修复 foreman 后，新版本上线会自动重试一次，不需要你点重试或放弃）", false
-	case out.Machine.Fault != "":
-		msg = " " + before.State + " 阶段 foreman 自身故障：" + body + "；开发会话处理中"
-		action, toWindow = "\n你要做的：无需操作（开发会话修复后，新版本上线会自动重试一次）", false
-	case out.To == blueprint.HandedOff:
-		msg += "；需求本身的问题"
+		body += "（" + why + "）"
 	}
 	class := firstNonEmpty(out.Machine.HandoffClass, blueprint.ClassOwner)
 	if out.To == blueprint.HandedOff {
@@ -84,14 +68,22 @@ func queueHandoffOutcome(ctx context.Context, tx *sql.Tx, reqID string, before b
 			return err
 		}
 	}
-	if toWindow && class != blueprint.ClassForeman {
-		if err := queueOutcome(ctx, tx, kindWindowNote, reqID, reqID+"@"+now, windowNote(reqID, before, out, ev), now); err != nil {
-			return err
-		}
-	}
-	if class != blueprint.ClassOwner && out.Machine.Fault == "" { // a window has it; the owner hears of it on escalation
+	if class == blueprint.ClassForeman || out.Machine.Fault != "" { // D-456: main_notes only
 		return nil
 	}
+	if err := queueOutcome(ctx, tx, kindWindowNote, reqID, reqID+"@"+now, windowNote(reqID, before, out, ev), now); err != nil {
+		return err
+	}
+	if class != blueprint.ClassOwner { // a window has it; the owner hears of it on escalation
+		return nil
+	}
+	// D-414: H5 is a requirement-level problem for the requirement window; no ask is sent (D-110 2).
+	project := projectOf(reqID)
+	msg := " " + before.State + " 已转人工：" + body
+	if out.To == blueprint.HandedOff {
+		msg += "；需求本身的问题"
+	}
+	action := "\n你要做的：去 " + project + " 窗口看 " + reqID + "（需求窗口已收到留言，重试或放弃在那边定；这里没有按钮）"
 	return queueOutcome(ctx, tx, kindOutcomeHandoff, reqID, reqID+"@"+now, model.ReqLineTx(ctx, tx, reqID, msg)+action, now)
 }
 

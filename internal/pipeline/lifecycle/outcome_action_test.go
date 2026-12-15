@@ -39,9 +39,9 @@ func TestOwnerOutcomeHandoffSaysWhatToDo(t *testing.T) {
 
 // TestOwnerOutcomeSharedSignatureIsForemanProblem: when another, unrelated
 // requirement is already handed off on the same failure signature, the second
-// hand-off is told as foreman's own problem for the main window: nothing is the
-// owner's to do and retry or drop is not offered as his job; the ask says so
-// too (task 404, the R-pi-agent-lab-16/17 case).
+// hand-off is foreman's own problem for the main window (task 404, the
+// R-pi-agent-lab-16/17 case): main_notes name both requirements and the owner
+// gets no line at hand-off time (D-456); the ask still says it is foreman's.
 func TestOwnerOutcomeSharedSignatureIsForemanProblem(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -57,29 +57,19 @@ func TestOwnerOutcomeSharedSignatureIsForemanProblem(t *testing.T) {
 	if _, err := e.bp.Apply(ctx, "R-p-2", blueprint.Event{Name: "check_fail", Signature: "sigX", Head: "h1", Detail: "mise ERROR failed to install"}); err != nil {
 		t.Fatal(err)
 	}
-	got := e.outcomes("outcome_handoff")
-	if len(got) != 1 {
-		t.Fatalf("%d rows: %q", len(got), got)
+	if got := e.outcomes("outcome_handoff"); len(got) != 0 {
+		t.Fatalf("the owner was told of a foreman fault at once: %q", got)
 	}
-	for _, want := range []string{"foreman 自己的问题", "主窗口", "R-p-1", "你要做的：无需操作"} {
-		if !strings.Contains(got[0], want) {
-			t.Errorf("notice lacks %q:\n%s", want, got[0])
-		}
-	}
-	for _, bad := range []string{"需要你选择", "foreman continue", "foreman cancel"} {
-		if strings.Contains(got[0], bad) {
-			t.Errorf("notice offers the owner %q:\n%s", bad, got[0])
-		}
-	}
-	if !strings.HasPrefix(lastLine(got[0]), "你要做的：无需操作") {
-		t.Errorf("last line is not the no-action line:\n%s", got[0])
+	notes := e.openNotes()
+	if len(notes) != 1 || !strings.Contains(notes[0], "R-p-1") || !strings.Contains(notes[0], "R-p-2") {
+		t.Fatalf("main notes do not name both requirements: %q", notes)
 	}
 	var what string
 	e.scan(`SELECT what FROM asks WHERE req_id = 'R-p-2' AND status = 'open'`, &what)
 	if !strings.Contains(what, "foreman 自身故障") || !strings.Contains(what, "你要做的：无需操作") {
 		t.Errorf("ask does not say it is foreman's fault with nothing to do: %s", what)
 	}
-	// A signature nobody else is stuck on does not count.
+	// A signature nobody else is stuck on is the requirement's own: its window is told, the owner nothing yet.
 	e.req("R-p-3", "")
 	m3 := blueprint.New()
 	m3.State, m3.Branch, m3.RepairRounds, m3.Signatures = blueprint.Checking, "foreman/R-p-3", 1, []string{"sigY"}
@@ -87,8 +77,7 @@ func TestOwnerOutcomeSharedSignatureIsForemanProblem(t *testing.T) {
 	if _, err := e.bp.Apply(ctx, "R-p-3", blueprint.Event{Name: "check_fail", Signature: "sigY", Head: "h1", Detail: "x"}); err != nil {
 		t.Fatal(err)
 	}
-	// D-454: it is the requirement's own; its window is told, the owner only on escalation
-	if got := e.outcomes("outcome_handoff"); len(got) != 1 {
+	if got := e.outcomes("outcome_handoff"); len(got) != 0 {
 		t.Errorf("an unshared signature reached the owner at once: %q", got)
 	}
 	if notes := e.outcomes("window_note"); len(notes) != 1 || strings.Contains(notes[0], "foreman 自己的问题") {
@@ -97,7 +86,7 @@ func TestOwnerOutcomeSharedSignatureIsForemanProblem(t *testing.T) {
 }
 
 // TestOwnerOutcomeFaultHandoffSaysNoAction: a hand-off on foreman's own infra
-// failure ends with the no-action line, not retry or drop (task 404).
+// failure goes to main_notes only; no owner line, no window note (D-456, task 404).
 func TestOwnerOutcomeFaultHandoffSaysNoAction(t *testing.T) {
 	t.Parallel()
 	e := newBPEnv(t)
@@ -109,9 +98,14 @@ func TestOwnerOutcomeFaultHandoffSaysNoAction(t *testing.T) {
 	if _, err := e.bp.Apply(context.Background(), "R-p-6", blueprint.Event{Name: "infra", Head: "h1", Detail: "disk full"}); err != nil {
 		t.Fatal(err)
 	}
-	got := e.outcomes("outcome_handoff")
-	if len(got) != 1 || !strings.HasPrefix(lastLine(got[0]), "你要做的：无需操作") || strings.Contains(got[0], "foreman continue") {
-		t.Errorf("fault notice: %q", got)
+	if got := e.outcomes("outcome_handoff"); len(got) != 0 {
+		t.Errorf("owner line for a fault hand-off: %q", got)
+	}
+	if got := e.outcomes("window_note"); len(got) != 0 {
+		t.Errorf("window note for a fault hand-off: %q", got)
+	}
+	if notes := e.openNotes(); len(notes) != 1 || !strings.Contains(notes[0], "R-p-6") || !strings.Contains(notes[0], "disk full") {
+		t.Errorf("main notes: %q", notes)
 	}
 }
 

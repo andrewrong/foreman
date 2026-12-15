@@ -41,28 +41,32 @@ func TestOwnerNoticeSharedFailureIsForemanProblem(t *testing.T) {
 	if _, err := r.a.Sched.Drafts().Blueprint().Apply(ctx, other, blueprint.Event{Name: "check_fail", Signature: sig, Detail: "mise ERROR Failed to install tools: node"}); err != nil {
 		t.Fatal(err)
 	}
+	// D-456: a shared-signature foreman fault goes to main_notes; the owner hears of it only through the 2h escalation.
 	var pushed []TelegramMsg
 	for _, d := range []time.Duration{5 * time.Second, 2 * time.Hour} {
-		pushed = append(pushed, r.tick(d)...)
+		got := r.tick(d)
+		if d >= time.Hour {
+			pushed = append(pushed, got...)
+			continue
+		}
+		for _, m := range got {
+			if strings.HasPrefix(m.Text, other+" ") {
+				t.Errorf("the owner was told of a foreman fault at hand-off time:\n%s", m.Text)
+			}
+		}
 	}
 	var infra, own string
+	n := 0
 	for _, m := range pushed {
 		switch {
-		case strings.HasPrefix(m.Text, other+" ") && infra == "": // the first line; the 2h escalation (D-454) is a second one
-			infra = m.Text
+		case strings.HasPrefix(m.Text, other+" "):
+			infra, n = m.Text, n+1
 		case strings.HasPrefix(m.Text, sampleReq+" "):
 			own = m.Text
 		}
 	}
-	for _, want := range []string{"foreman 自己的问题", "主窗口", sampleReq, "\n你要做的：无需操作"} {
-		if !strings.Contains(infra, want) {
-			t.Errorf("infra notice lacks %q:\n%s", want, infra)
-		}
-	}
-	for _, bad := range []string{"需要你选择", "foreman continue", "foreman cancel"} {
-		if strings.Contains(infra, bad) {
-			t.Errorf("infra notice offers %q to the owner:\n%s", bad, infra)
-		}
+	if n != 1 || !strings.Contains(infra, "仍无人处理") || !strings.Contains(infra, "foreman continue "+other) {
+		t.Errorf("want exactly one escalation line for %s, got %d:\n%s", other, n, infra)
 	}
 	if !strings.Contains(own, "\n你要做的：") || !strings.Contains(own, "交给"+"foreman-sandbox 窗口") {
 		t.Errorf("the first requirement's escalation does not say which window had it (D-454):\n%s", own)
