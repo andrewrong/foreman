@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/keeper/configedit"
 	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 const editServicesTOML = `# declared services
@@ -41,12 +42,7 @@ func editRigWith(t *testing.T, toml string) (*rig, *Keeper, *fakeOwner, *service
 	t.Helper()
 	r := newRig(t)
 	path := filepath.Join(r.home, "config", "services.toml")
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(toml), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, path, toml)
 	load := func() (map[string]*services.Service, error) { return services.Load(r.home, path) }
 	m, err := load()
 	if err != nil {
@@ -94,11 +90,8 @@ func propose(t *testing.T, r *rig, id string, e services.Edit) {
 
 func readFile(t *testing.T, p string) string {
 	t.Helper()
-	b, err := os.ReadFile(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
+	b := testkit.ReadFile(t, p)
+	return b
 }
 
 func auditSteps(t *testing.T, home string) []configedit.Audit {

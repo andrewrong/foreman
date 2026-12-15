@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // test:keeper-rolls-back-when-config-unverifiable (D-307): a release without the
@@ -41,17 +41,13 @@ func TestKeeperReexecProceedsWhenConfigUnverifiable(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	bin := filepath.Join(t.TempDir(), "foreman")
-	if err := os.WriteFile(bin, []byte("v1"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, bin, "v1", 0o755)
 	k, owner := newKeeper(r)
 	var execed []string
 	k.SelfBin, k.Reexec = bin, func(p string) error { execed = append(execed, p); return nil }
 	k.ConfigCheck = func(context.Context, string) error { return fmt.Errorf("%w: usage", ErrConfigUnverifiable) }
 	k.selfID = fileID(bin)
-	if err := os.WriteFile(bin, []byte("old release"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, bin, "old release", 0o755)
 	if err := k.Poll(context.Background()); err != nil || len(execed) != 1 {
 		t.Fatalf("unverifiable release must still be exec'd: %v %v", execed, err)
 	}

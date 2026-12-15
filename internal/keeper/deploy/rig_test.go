@@ -3,7 +3,6 @@ package deploy
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -14,6 +13,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // rig is a real git repository standing in for the remote, a keeper home, and
@@ -33,26 +33,13 @@ type rig struct {
 	n       int // makes every commit differ
 }
 
-func runGit(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-	cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"}, args...)...)
-	cmd.Dir = dir
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
-}
-
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	base := t.TempDir()
 	r := &rig{t: t, home: filepath.Join(base, "home"), remote: filepath.Join(base, "remote"), counter: filepath.Join(base, "builds"),
 		clk: clock.NewFake(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))}
-	if err := os.MkdirAll(r.remote, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	runGit(t, r.remote, "init", "-q", "-b", "main")
+	testkit.Mkdir(t, r.remote)
+	testkit.Git(t, r.remote, "init", "-q", "-b", "main")
 	r.sup = &supervise.Supervisor{Clock: r.clk, Pause: func(time.Duration) {}}
 	r.dep = &Deployer{Home: r.home, Clock: r.clk, Sup: r.sup,
 		Fetch:  r.localFetch,
@@ -70,9 +57,7 @@ func (r *rig) fakeMise(base string) string {
 	body := "#!/bin/sh\necho \"$@\" > '" + base + "/mise.argv'\nshift 2\nexec \"$@\"\n"
 	syscall.ForkLock.RLock() // no fork may inherit the write descriptor: exec would fail "text file busy"
 	defer syscall.ForkLock.RUnlock()
-	if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
-		r.t.Fatal(err)
-	}
+	testkit.WriteFileMode(r.t, p, body, 0o755)
 	return p
 }
 
@@ -83,10 +68,10 @@ func (r *rig) localFetch(_ context.Context, _, dir string) error {
 		if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
 			return err
 		}
-		runGit(r.t, filepath.Dir(dir), "clone", "-q", "--no-checkout", r.remote, dir)
+		testkit.Git(r.t, filepath.Dir(dir), "clone", "-q", "--no-checkout", r.remote, dir)
 		return nil
 	}
-	runGit(r.t, dir, "fetch", "-q", "--prune", "--tags", "origin")
+	testkit.Git(r.t, dir, "fetch", "-q", "--prune", "--tags", "origin")
 	return nil
 }
 
@@ -105,16 +90,11 @@ func (r *rig) commit(mode string, extra ...string) string {
 	}
 	for name, body := range files {
 		p := filepath.Join(r.remote, name)
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			r.t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
-			r.t.Fatal(err)
-		}
+		testkit.WriteFileMode(r.t, p, body, 0o755)
 	}
-	runGit(r.t, r.remote, "add", "-A")
-	runGit(r.t, r.remote, "commit", "-q", "-m", "mode "+mode)
-	return runGit(r.t, r.remote, "rev-parse", "HEAD")
+	testkit.Git(r.t, r.remote, "add", "-A")
+	testkit.Git(r.t, r.remote, "commit", "-q", "-m", "mode "+mode)
+	return testkit.Git(r.t, r.remote, "rev-parse", "HEAD")
 }
 
 func (r *rig) service(name string, edit func(*services.Service)) *services.Service {

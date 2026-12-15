@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // foremanScript is a stand-in for the foreman binary: `version` is the
@@ -56,15 +57,11 @@ func TestSelfcheckRetriesTextFileBusy(t *testing.T) {
 func commitForeman(r *rig, mode string) string {
 	r.t.Helper()
 	r.n++
-	if err := os.WriteFile(filepath.Join(r.remote, "foreman"), []byte(foremanScript(mode)+"# "+strconv.Itoa(r.n)+"\n"), 0o755); err != nil {
-		r.t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(r.remote, "mise.toml"), []byte("[tools]\n"), 0o644); err != nil {
-		r.t.Fatal(err)
-	}
-	runGit(r.t, r.remote, "add", "-A")
-	runGit(r.t, r.remote, "commit", "-q", "-m", "foreman "+mode)
-	return runGit(r.t, r.remote, "rev-parse", "HEAD")
+	testkit.WriteFileMode(r.t, filepath.Join(r.remote, "foreman"), foremanScript(mode)+"# "+strconv.Itoa(r.n)+"\n", 0o755)
+	testkit.WriteFileMode(r.t, filepath.Join(r.remote, "mise.toml"), "[tools]\n", 0o644)
+	testkit.Git(r.t, r.remote, "add", "-A")
+	testkit.Git(r.t, r.remote, "commit", "-q", "-m", "foreman "+mode)
+	return testkit.Git(r.t, r.remote, "rev-parse", "HEAD")
 }
 
 // test:selfupdate-rollback (D-140): foreman is deployed like any service. The
@@ -74,7 +71,7 @@ func commitForeman(r *rig, mode string) string {
 func TestSelfupdateRollback(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	runGit(t, r.remote, "checkout", "-q", "-b", SelfRef)
+	testkit.Git(t, r.remote, "checkout", "-q", "-b", SelfRef)
 	svc := newFakeSvc(t)
 	svc.set(func(f *fakeSvc) { f.ready = true })
 	s := selfOn(r, svc)
@@ -132,9 +129,9 @@ func TestSelfDeploysFromDevBranchNotMain(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	commitForeman(r, "ok")
-	runGit(t, r.remote, "checkout", "-q", "-b", SelfRef)
+	testkit.Git(t, r.remote, "checkout", "-q", "-b", SelfRef)
 	dev := commitForeman(r, "ok")
-	runGit(t, r.remote, "checkout", "-q", "main")
+	testkit.Git(t, r.remote, "checkout", "-q", "main")
 	mainHead := commitForeman(r, "ok")
 	if mainHead == dev {
 		t.Fatal("fixture: branches did not diverge")
@@ -151,7 +148,7 @@ func TestSelfDeploysFromDevBranchNotMain(t *testing.T) {
 func TestSelfDeploysOnlyOnGreenCI(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	runGit(t, r.remote, "checkout", "-q", "-b", SelfRef)
+	testkit.Git(t, r.remote, "checkout", "-q", "-b", SelfRef)
 	svc := newFakeSvc(t)
 	svc.set(func(f *fakeSvc) { f.ready = true })
 	s := selfOn(r, svc)

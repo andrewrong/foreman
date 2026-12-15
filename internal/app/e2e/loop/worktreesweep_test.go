@@ -13,6 +13,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/ops"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // sweepRepo is a real repository with agent worktrees under .claude/worktrees.
@@ -30,9 +31,7 @@ func newSweepRepo(t *testing.T, clk clock.Clock) *sweepRepo {
 	}
 	r := &sweepRepo{t: t, root: root, clk: clk}
 	r.git("init", "-q", "-b", "main")
-	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("x\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, filepath.Join(root, "a.txt"), "x\n", 0o644)
 	r.git("add", ".")
 	r.git("commit", "-q", "-m", "init")
 	return r

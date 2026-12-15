@@ -13,6 +13,7 @@ import (
 	plstate "github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/report/livetrack"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // answerRig serves the answer and asks commands of a real App over a real
@@ -21,9 +22,7 @@ func answerRig(t *testing.T) (*healthRig, string) {
 	t.Helper()
 	r := newHealthRig(t)
 	home := shortDir(t)
-	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, filepath.Join(home, "db"))
 	ln, err := server.Listen(home)
 	if err != nil {
 		t.Fatal(err)
@@ -172,15 +171,9 @@ func TestCancelClosesOpenHoldAsk(t *testing.T) {
 func TestKeeperLiveReachesRequirements(t *testing.T) {
 	r, sock := answerRig(t)
 	home := t.TempDir() // the keeper's home: the service runs "d", which the report names
-	if err := os.MkdirAll(filepath.Join(home, "config"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(home, "config", "services.toml"), []byte("[services.demo]\nway = \"docker\"\nrepo = \"acme/demo\"\ndeploy = \"auto\"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(home, "services", "demo", "releases", "d"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, filepath.Join(home, "config"))
+	testkit.WriteFile(t, filepath.Join(home, "config", "services.toml"), "[services.demo]\nway = \"docker\"\nrepo = \"acme/demo\"\ndeploy = \"auto\"\n")
+	testkit.Mkdir(t, filepath.Join(home, "services", "demo", "releases", "d"))
 	if err := os.Symlink(filepath.Join("releases", "d"), filepath.Join(home, "services", "demo", "current")); err != nil {
 		t.Fatal(err)
 	}

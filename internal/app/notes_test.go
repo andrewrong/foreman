@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"database/sql"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,6 +12,7 @@ import (
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/notify/telegram"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // noteRig serves the note commands of a real App over a real socket, with the
@@ -32,9 +32,7 @@ func noteRig(t *testing.T, withNotify bool) (a *App, api *fakeAPI, socket string
 		run = &notifyRun{tg: n, check: check}
 	}
 	home := shortDir(t)
-	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, filepath.Join(home, "db"))
 	ln, err := server.Listen(home)
 	if err != nil {
 		t.Fatal(err)

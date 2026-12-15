@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 func runEntries(t *testing.T, home string) []string {
@@ -19,16 +20,6 @@ func runEntries(t *testing.T, home string) []string {
 		names = append(names, e.Name())
 	}
 	return names
-}
-
-func writeFile(t *testing.T, path, body string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // TestRunDirRemovedAfterRun (D-086): a run directory lives only while its
@@ -72,9 +63,9 @@ func runDirsSweptAtStartup(t *testing.T) {
 	// what an attacker-controlled session could plant: a directory of an
 	// ended Run and a symlink pointing outside runs/.
 	outside := filepath.Join(filepath.Dir(e.f.Home), "outside")
-	writeFile(t, filepath.Join(outside, "keep.txt"), "must survive")
+	testkit.WriteFile(t, filepath.Join(outside, "keep.txt"), "must survive")
 	leftover := filepath.Join(runs, "gone")
-	writeFile(t, filepath.Join(leftover, "result.json"), "{}")
+	testkit.WriteFile(t, filepath.Join(leftover, "result.json"), "{}")
 	if err := os.Symlink(outside, filepath.Join(runs, "lnk")); err != nil {
 		t.Fatal(err)
 	}

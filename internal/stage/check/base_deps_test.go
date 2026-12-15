@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 func baseOf(t *testing.T, w *world, home, project string, lang string, ov map[string]model.ProfileOverride) model.LangBase {
@@ -48,11 +49,8 @@ func TestBaseLangPreparesOtherLanguageRoots(t *testing.T) {
 		t.Fatalf("base run: %+v", got)
 	}
 	dir, _ := HealthRunDir(home, "deps", "go")
-	b, err := os.ReadFile(filepath.Join(dir, L0LogFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	log := string(b)
+	b := testkit.ReadFile(t, filepath.Join(dir, L0LogFile))
+	log := b
 	mustHave(t, log, "ts-prepare dir=web", "go-own-ran")
 	if strings.Index(log, "ts-prepare") > strings.Index(log, "go-own-ran") {
 		t.Errorf("the go command ran before the typescript prepare:\n%s", log)

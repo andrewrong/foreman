@@ -22,6 +22,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
@@ -116,13 +117,6 @@ func onboardAgain(t *testing.T, a *App) {
 	}
 }
 
-func writeTerms(t *testing.T, path, body string) {
-	t.Helper()
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // test:project-not-served-without-privacy-config (D-127, D-133): a project is
 // served only while OB-4..OB-8 pass. Terms files are created from a comment-only
 // template and never overwritten; a missing secret-scan workflow (OB-7) and a
@@ -181,7 +175,7 @@ func TestProjectNotServedWithoutPrivacyConfig(t *testing.T) {
 	}
 
 	// A hand-written comment-only project list is left as it is.
-	writeTerms(t, project, "# owner's note\n")
+	testkit.WriteFile(t, project, "# owner's note\n")
 	onboardAgain(t, a)
 	if raw, _ := os.ReadFile(project); string(raw) != "# owner's note\n" {
 		t.Fatalf("an existing project list was rewritten: %q", raw)
@@ -189,26 +183,26 @@ func TestProjectNotServedWithoutPrivacyConfig(t *testing.T) {
 
 	// A global term found in the default branch (README holds "demo") blocks,
 	// whatever the project list holds; deleting the term releases the project.
-	writeTerms(t, global, "demo\n")
+	testkit.WriteFile(t, global, "demo\n")
 	onboardAgain(t, a)
 	if a.Onboard.Served("p") || !slices.Equal(failedIDs(a), []string{"OB-8"}) {
 		t.Fatalf("global term hit: served = %v, failed = %v; want OB-8 failing", a.Onboard.Served("p"), failedIDs(a))
 	}
-	writeTerms(t, global, "# none\n")
+	testkit.WriteFile(t, global, "# none\n")
 	onboardAgain(t, a)
 	if !a.Onboard.Served("p") {
 		t.Fatalf("after the owner removed the term the project is unserved: %v", failedIDs(a))
 	}
 
 	// The project list adds to the global one.
-	writeTerms(t, project, "demo\n")
+	testkit.WriteFile(t, project, "demo\n")
 	onboardAgain(t, a)
 	if a.Onboard.Served("p") || !slices.Equal(failedIDs(a), []string{"OB-8"}) {
 		t.Fatalf("project term hit: served = %v, failed = %v", a.Onboard.Served("p"), failedIDs(a))
 	}
 
 	// A workflow without a secret scan does not count; the report is by OB id.
-	writeTerms(t, project, "# none\n")
+	testkit.WriteFile(t, project, "# none\n")
 	hub.set("secrets.yml", "on:\n  push:\njobs:\n  t:\n    steps:\n      - run: go test ./...\n")
 	onboardAgain(t, a)
 	if a.Onboard.Served("p") || !slices.Equal(failedIDs(a), []string{"OB-7"}) {

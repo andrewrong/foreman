@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // test:keeper-retries-pending-while-self-drains (D-292): foreman's own restart
@@ -17,9 +18,9 @@ import (
 func TestKeeperRetriesPendingWhileSelfDrains(t *testing.T) {
 	t.Parallel()
 	r, self, svc, v1 := drainRig(t)
-	runGit(t, r.remote, "checkout", "-q", "-b", "side")
+	testkit.Git(t, r.remote, "checkout", "-q", "-b", "side")
 	side := r.commit("ok")
-	runGit(t, r.remote, "checkout", "-q", SelfRef)
+	testkit.Git(t, r.remote, "checkout", "-q", SelfRef)
 	app := r.service("app", func(s *services.Service) { s.Ref = "side" })
 	k, owner := newKeeper(r, self, app)
 	ctx, cancel := context.WithCancel(context.Background())

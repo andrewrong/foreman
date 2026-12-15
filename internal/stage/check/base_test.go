@@ -2,12 +2,12 @@ package check
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // wideOverride is a project-wide L0 command list as schema.ProfileOverrides
@@ -25,11 +25,8 @@ func runWide(t *testing.T, w *world, ov map[string]model.ProfileOverride, change
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(filepath.Join(r.RunDir, L0LogFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return ev, string(b)
+	b := testkit.ReadFile(t, filepath.Join(r.RunDir, L0LogFile))
+	return ev, b
 }
 
 // The project's own L0 command runs on a step that touches no language root,

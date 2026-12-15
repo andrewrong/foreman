@@ -11,6 +11,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // migrationRig is two services of one repository that declare the same
@@ -96,9 +97,7 @@ func TestKeeperMigrationFailureStopsRestarts(t *testing.T) {
 	m.deploy(true)
 	pidA, _ := m.sup.Running("a")
 	pidB, _ := m.sup.Running("b")
-	if err := os.WriteFile(m.failFlag, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, m.failFlag, "")
 	before := m.runs()
 	m.commit("ok", "migrations/0002.sql")
 	for _, res := range m.deploy(false) {
@@ -170,9 +169,7 @@ func TestKeeperBusyDefersWithoutBlocking(t *testing.T) {
 	})
 	k, owner := newKeeper(r, s)
 	ctx := context.Background()
-	if err := os.WriteFile(idle, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, idle, "")
 	first := r.commit("ok")
 	if res := one(t, r.dep.Deploy(ctx, []*services.Service{s}, "", true)); res.Result != ResultOK {
 		t.Fatalf("first deploy: %+v", res)
@@ -211,9 +208,7 @@ func TestKeeperBusyDefersWithoutBlocking(t *testing.T) {
 	if CurrentSHA(s) != first {
 		t.Fatal("deployed while still busy")
 	}
-	if err := os.WriteFile(idle, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, idle, "")
 	r.clk.Advance(RetryEvery)
 	poll()
 	if CurrentSHA(s) != next {
@@ -469,9 +464,7 @@ func TestKeeperMigrationRetriedInNextBatch(t *testing.T) {
 	m.commit("ok")
 	m.deploy(true)
 	m.commit("ok", "migrations/0002.sql")
-	if err := os.WriteFile(m.failFlag, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, m.failFlag, "")
 	m.deploy(false)
 	_ = os.Remove(m.failFlag)
 	for _, res := range m.deploy(true) {

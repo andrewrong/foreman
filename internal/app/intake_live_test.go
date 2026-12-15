@@ -20,6 +20,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/spec/validate"
+	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
@@ -72,7 +73,7 @@ func TestIntakeLive(t *testing.T) {
 
 	home := shortHome(t)
 	secrets := filepath.Join(home, "secrets")
-	put(t, filepath.Join(secrets, "foreman."+telegramTokenName), tgTok)
+	testkit.WriteFile(t, filepath.Join(secrets, "foreman."+telegramTokenName), tgTok)
 	ownerHome, err := os.UserHomeDir()
 	if err != nil {
 		t.Fatal(err)

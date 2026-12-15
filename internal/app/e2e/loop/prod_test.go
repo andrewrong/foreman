@@ -2,7 +2,6 @@ package loop
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +10,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // test:prod-hooks-wired-in-app (D-335 PR-12, PR-13, PR-15): the hooks the
@@ -22,9 +22,7 @@ func TestProdHooksWiredInApp(t *testing.T) {
 	own := "own-github-token-" + "0123456789abcdef"
 	w := newCIWorldTuned(t, noSeed, func(cfg *app.Config) { cfg.GitHubToken = own })
 	logPath := filepath.Join(t.TempDir(), "api.log")
-	if err := os.WriteFile(logPath, []byte("boot ok\nleaked "+own+" here\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, logPath, "boot ok\nleaked "+own+" here\n")
 	proj := &schema.Project{Services: []schema.Service{{Name: "api", LogPath: logPath}}, Prod: schema.Prod{LinesMax: 50}}
 	hooks := w.App.ProdHooks(w.Cfg, func(name string) (*schema.Project, bool) { return proj, name == "p" })
 	if hooks == nil || hooks.Do == nil {

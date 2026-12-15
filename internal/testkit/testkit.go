@@ -40,6 +40,24 @@ func WriteFiles(t testing.TB, dir string, files map[string]string) {
 	}
 }
 
+// Mkdir creates dir and any parents (mode 0755), failing the test on error.
+func Mkdir(t testing.TB, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// ReadFile returns the contents of path, failing the test on error.
+func ReadFile(t testing.TB, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
 // ShortDir makes a temp directory directly under /tmp, removed when the test
 // ends. t.TempDir paths are too long for unix sockets on macOS.
 func ShortDir(t testing.TB, prefix string) string {

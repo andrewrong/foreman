@@ -10,6 +10,7 @@ import (
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/ops/window"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // The daemon writes the notes a sandboxed window cannot (D-421): a note posted
@@ -20,15 +21,11 @@ func TestWindowNoteRouteWritesMailboxes(t *testing.T) {
 	home := shortDir(t)
 	for id, project := range map[string]string{"pair-req": "pairfob", "pair-req2": "pairfob", "other-req": "other"} {
 		dir := filepath.Join(home, "windows", id)
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			t.Fatal(err)
-		}
+		testkit.Mkdir(t, dir)
 		toml := "kind = \"req\"\nproject = \"" + project + "\"\ncwd = \"" + dir + "\"\n"
-		put(t, filepath.Join(dir, "window.toml"), toml)
+		testkit.WriteFile(t, filepath.Join(dir, "window.toml"), toml)
 	}
-	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, filepath.Join(home, "db"))
 	ln, err := server.Listen(home)
 	if err != nil {
 		t.Fatal(err)

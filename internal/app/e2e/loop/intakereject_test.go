@@ -12,6 +12,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // test:inbox-reject-is-recorded-once (D-290, queue rules of D-209): a draft the
@@ -28,14 +29,10 @@ func TestInboxRejectIsRecordedOnce(t *testing.T) {
 		tg.Configure(t, cfg)
 	})
 	inbox := lifecycle.InboxDir(w.Cfg.Home)
-	if err := os.MkdirAll(inbox, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, inbox)
 	// A draft that names its requirement but lacks everything else.
 	draft := `{"schema_version": 1, "req_id": "R-p-62", "size": "s", "ready": true}`
-	if err := os.WriteFile(filepath.Join(inbox, "optdesk-62.json"), []byte(draft), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, filepath.Join(inbox, "optdesk-62.json"), draft)
 
 	n, _, err := w.App.SetupNotify(w.Cfg)
 	if err != nil || n == nil {

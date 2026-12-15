@@ -2,13 +2,13 @@ package check
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // test:l0-affected-packages (D-100 ②), reverse lookup: a changed directory
@@ -44,12 +44,7 @@ func (w *world) writeFiles(files map[string]string) {
 	w.t.Helper()
 	for name, body := range files {
 		p := filepath.Join(w.sess.Dir, name)
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			w.t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-			w.t.Fatal(err)
-		}
+		testkit.WriteFile(w.t, p, body)
 	}
 	w.commit(nil)
 }

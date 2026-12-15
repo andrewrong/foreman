@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,6 +17,7 @@ import (
 	"github.com/andrewrong/foreman/internal/report/digest"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	"github.com/andrewrong/foreman/internal/workspace/session"
 )
@@ -97,12 +97,8 @@ func newDigestRig(t *testing.T, termsFile string) *digestRig {
 	t.Cleanup(func() { _ = r.st.Close() })
 	if termsFile != "" {
 		cfgDir := filepath.Join(r.home, schema.Dir)
-		if err := os.MkdirAll(cfgDir, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(cfgDir, schema.TermsFile), []byte(termsFile), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		testkit.Mkdir(t, cfgDir)
+		testkit.WriteFile(t, filepath.Join(cfgDir, schema.TermsFile), termsFile)
 	}
 	r.seedGit(now.AddDate(0, 0, -1).Add(-7 * time.Hour))
 	r.app = &App{Stores: r.st, Tracked: []*Tracked{r.tracked}}
@@ -129,9 +125,7 @@ func (r *digestRig) seedGit(at time.Time) {
 	remote, work := filepath.Join(root, "remote.git"), filepath.Join(root, "work")
 	r.g, r.remote, r.work = g, remote, work
 	for _, d := range []string{work} {
-		if err := os.MkdirAll(d, 0o700); err != nil {
-			r.t.Fatal(err)
-		}
+		testkit.Mkdir(r.t, d)
 	}
 	run := func(dir string, args ...string) {
 		r.t.Helper()
@@ -141,14 +135,10 @@ func (r *digestRig) seedGit(at time.Time) {
 	}
 	run("", "init", "--bare", "-b", "dev/v1", remote)
 	run(work, "init", "-b", "dev/v1")
-	if err := os.WriteFile(filepath.Join(work, "a.txt"), []byte("a\n"), 0o600); err != nil {
-		r.t.Fatal(err)
-	}
+	testkit.WriteFile(r.t, filepath.Join(work, "a.txt"), "a\n")
 	run(work, "add", "-A")
 	run(work, "commit", "-m", "unrelated work")
-	if err := os.WriteFile(filepath.Join(work, "b.txt"), []byte("b\n"), 0o600); err != nil {
-		r.t.Fatal(err)
-	}
+	testkit.WriteFile(r.t, filepath.Join(work, "b.txt"), "b\n")
 	run(work, "add", "-A")
 	run(work, "commit", "-m", "finish the first tracked task\n\nReq: R-fore-1")
 	run(work, "push", remote, "HEAD:refs/heads/dev/v1")
@@ -164,9 +154,7 @@ func (r *digestRig) seedGit(at time.Time) {
 func (r *digestRig) commitTrailer(at time.Time, id string) {
 	r.t.Helper()
 	g := r.g.WithEnv(fmt.Sprintf("GIT_AUTHOR_DATE=@%d +0000", at.Unix()), fmt.Sprintf("GIT_COMMITTER_DATE=@%d +0000", at.Unix()))
-	if err := os.WriteFile(filepath.Join(r.work, id+".txt"), []byte(id), 0o600); err != nil {
-		r.t.Fatal(err)
-	}
+	testkit.WriteFile(r.t, filepath.Join(r.work, id+".txt"), id)
 	for _, args := range [][]string{{"add", "-A"}, {"commit", "-m", "work\n\nReq: " + id}, {"push", r.remote, "HEAD:refs/heads/dev/v1"}} {
 		if _, err := g.Run(r.ctx, r.work, args...); err != nil {
 			r.t.Fatal(err)
@@ -393,12 +381,7 @@ func TestDocsStatusFromTrackedMirror(t *testing.T) {
 	put := func(name, body string) {
 		t.Helper()
 		p := filepath.Join(r.work, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		testkit.WriteFile(t, p, body)
 		run("add", "-A")
 		run("commit", "-m", "change "+name)
 	}

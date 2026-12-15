@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // scriptRepo is a git repository whose first commit is the default branch
@@ -19,23 +19,9 @@ func scriptRepo(t *testing.T, base, change map[string]string) (repo string, git 
 	repo = t.TempDir()
 	git = func(args ...string) string {
 		t.Helper()
-		out, err := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@users.noreply.example", "-c", "commit.gpgsign=false"}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
+		return testkit.Git(t, repo, args...)
 	}
-	write := func(files map[string]string) {
-		for name, body := range files {
-			p := filepath.Join(repo, name)
-			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
+	write := func(files map[string]string) { testkit.WriteFiles(t, repo, files) }
 	git("init", "-q")
 	write(base)
 	git("add", "-A")
@@ -149,9 +135,7 @@ func TestL0ScriptSkipsUntouchedRoots(t *testing.T) {
 		t.Errorf("an untouched root or package ran:\n%s", logged)
 	}
 
-	if err := os.WriteFile(filepath.Join(repo, "web/src/a.ts"), []byte("export const a = 2\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, filepath.Join(repo, "web/src/a.ts"), "export const a = 2\n", 0o644)
 	if _, code, runDir = runScript(t, repo, req); code != 0 {
 		t.Fatalf("second run exit %d", code)
 	}

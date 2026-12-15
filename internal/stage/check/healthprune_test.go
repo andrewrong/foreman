@@ -9,6 +9,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // goEntries lists the action entries ("xx/<hex>-a") of a Go disk cache.
@@ -64,11 +65,8 @@ func TestHealthCheckPrunesWhatWarmProvides(t *testing.T) {
 			dir := filepath.Dir(rel)
 			files, _ := filepath.Glob(filepath.Join(warmGo, dir, "*"+suffix))
 			for _, f := range files {
-				b, err := os.ReadFile(f)
-				if err != nil {
-					t.Fatal(err)
-				}
-				putFile(t, filepath.Join(r.RunDir, "gocache", dir, filepath.Base(f)), string(b), 0o600)
+				b := testkit.ReadFile(t, f)
+				putFile(t, filepath.Join(r.RunDir, "gocache", dir, filepath.Base(f)), b, 0o600)
 			}
 		}
 	}

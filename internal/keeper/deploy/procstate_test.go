@@ -16,6 +16,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // writePidFile records pid as the running process of s.
@@ -25,9 +26,7 @@ func writePidFile(t *testing.T, s *services.Service, pid int) {
 	if !ok {
 		t.Fatalf("no process %d", pid)
 	}
-	if err := os.MkdirAll(filepath.Join(s.Dir, "run"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, filepath.Join(s.Dir, "run"))
 	raw, _ := json.Marshal(supervise.PidFile{Pid: pid, StartTime: start})
 	if err := os.WriteFile(filepath.Join(s.Dir, "run", supervise.PidFileName), raw, 0o600); err != nil {
 		t.Fatal(err)
@@ -39,9 +38,7 @@ func writePidFile(t *testing.T, s *services.Service, pid int) {
 func breakPs(t *testing.T) {
 	t.Helper()
 	ps := filepath.Join(t.TempDir(), "ps")
-	if err := os.WriteFile(ps, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, ps, "")
 	t.Setenv(supervise.PsEnv, ps)
 }
 
@@ -87,15 +84,11 @@ func TestStatusNoRecordNotInProgress(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	s := r.service("svc", nil)
-	if err := os.MkdirAll(filepath.Join(s.Dir, "releases", "abc"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, filepath.Join(s.Dir, "releases", "abc"))
 	if err := link(s.Dir, "abc"); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(s.Dir, "deploy.log"), []byte("old format\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, filepath.Join(s.Dir, "deploy.log"), "old format\n")
 	if l := line(StatusText(r.home, map[string]*services.Service{"svc": s}), "svc"); !strings.Contains(l, "版本 abc") || strings.Contains(l, "进行中") {
 		t.Fatalf("no record, no deploy running: %q", l)
 	}

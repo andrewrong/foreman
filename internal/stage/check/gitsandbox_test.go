@@ -9,6 +9,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 	"github.com/andrewrong/foreman/internal/workspace/session"
 )
 
@@ -30,9 +31,7 @@ func TestL0GitReadsHistoryUnderRealSandbox(t *testing.T) {
 	}
 	w.env.Launcher = lr
 	owner := filepath.Join(w.root, "owner")
-	if err := os.MkdirAll(owner, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, owner)
 	w.env.Policy.OwnerHome = owner
 	w.env.Policy.MirrorRepo = session.MirrorDir(w.git.Home(), "p")
 	base, err := w.git.Line(ctx, w.sess.Dir, "rev-parse", "HEAD")

@@ -15,6 +15,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // fakeShm is a SysV segment table: segment 50 appears once the first listing
@@ -37,11 +38,8 @@ func (f *fakeShm) Remove(id int) error { f.removed = append(f.removed, id); retu
 
 func readLog(t *testing.T, r Request) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(r.RunDir, L0LogFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
+	b := testkit.ReadFile(t, filepath.Join(r.RunDir, L0LogFile))
+	return b
 }
 
 // D-325: after an L0 command ends, leaked segments are removed and the L0 log

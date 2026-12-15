@@ -13,6 +13,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // test:l0-script-runs-in-real-sandbox (D-222 ⑥): the L0 script calls the
@@ -27,11 +28,7 @@ func TestL0ScriptRunsInRealSandbox(t *testing.T) {
 		t.Skip("FOREMAN_TEST_SRT and FOREMAN_TEST_NODE_DIR must be set")
 	}
 	// srt's unix socket lives in the run dir: keep the paths short.
-	d, err := os.MkdirTemp("/tmp", "fml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(d) })
+	d := testkit.ShortDir(t, "fml")
 	root, err := filepath.EvalSymlinks(d)
 	if err != nil {
 		t.Fatal(err)
@@ -42,21 +39,13 @@ func TestL0ScriptRunsInRealSandbox(t *testing.T) {
 	runDir := filepath.Join(data, "h/r")
 	owner := filepath.Join(root, "owner")
 	for _, p := range []string{binDir, session, runDir, owner, filepath.Join(data, "h/db")} {
-		if err := os.MkdirAll(p, 0o755); err != nil {
-			t.Fatal(err)
-		}
+		testkit.Mkdir(t, p)
 	}
 	bin := filepath.Join(binDir, "foreman")
 	if out, err := exec.Command("go", "build", "-o", bin, "github.com/andrewrong/foreman/cmd/foreman").CombinedOutput(); err != nil {
 		t.Fatalf("build foreman: %v\n%s", err, out)
 	}
-	git := func(args ...string) {
-		t.Helper()
-		c := exec.Command("git", append([]string{"-C", session, "-c", "user.name=t", "-c", "user.email=t@users.noreply.example", "-c", "commit.gpgsign=false"}, args...)...)
-		if out, err := c.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
+	git := func(args ...string) { testkit.Git(t, session, args...) }
 	git("init", "-q", "-b", "main")
 	os.WriteFile(filepath.Join(session, "a.txt"), []byte("a"), 0o644)
 	git("add", "-A")

@@ -14,6 +14,7 @@ import (
 func TestTestkitHelpers(t *testing.T) {
 	t.Run("write file", writeFileCase)
 	t.Run("write files", writeFilesCase)
+	t.Run("mkdir and read file", readAndMkdirCase)
 	t.Run("git ignores the caller environment", gitCase)
 	t.Run("new repo holds one commit with the files", newRepoCase)
 	t.Run("short dir is short and removed after the test", shortDirCase)
@@ -33,6 +34,18 @@ func writeFileCase(t *testing.T) {
 	testkit.WriteFileMode(t, sh, "#!/bin/sh\n", 0o755)
 	if st, _ := os.Stat(sh); st.Mode().Perm() != 0o755 {
 		t.Errorf("script mode = %v, want 0755", st.Mode().Perm())
+	}
+}
+
+func readAndMkdirCase(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "a", "b")
+	testkit.Mkdir(t, dir)
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		t.Fatalf("Mkdir did not create %s: %v", dir, err)
+	}
+	testkit.WriteFile(t, filepath.Join(dir, "f"), "body\n")
+	if got := testkit.ReadFile(t, filepath.Join(dir, "f")); got != "body\n" {
+		t.Errorf("ReadFile = %q", got)
 	}
 }
 

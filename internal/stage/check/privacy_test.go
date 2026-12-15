@@ -9,6 +9,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 func localTerm() string { return "zq" + "gateway-alias" }
@@ -25,9 +26,7 @@ func TestCheckRefusesPrivateStepDiff(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t)
 	terms := filepath.Join(w.root, "sensitive-terms.txt")
-	if err := os.WriteFile(terms, []byte("# terms\n"+localTerm()+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, terms, "# terms\n"+localTerm()+"\n")
 	// If L0 ran, this command could not start and the event would be infra.
 	req := w.req()
 	req.Commands = [][]string{{filepath.Join(w.root, "no-such-binary")}}
@@ -80,9 +79,7 @@ func TestCheckRefusesPrivateStepDiff(t *testing.T) {
 func TestCheckPrivacyScanPassesACleanStep(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	if err := os.WriteFile(filepath.Join(w.root, "sensitive-terms.txt"), []byte(localTerm()+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, filepath.Join(w.root, "sensitive-terms.txt"), localTerm()+"\n")
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
 	ev, err := Run(context.Background(), w.env, w.req())
 	if err != nil || ev.Name != model.EventCheckPass {

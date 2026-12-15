@@ -1,13 +1,13 @@
 package app
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/report/turns"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // wasteStream is a synthetic session: two hunting turns (git log, a
@@ -38,12 +38,8 @@ func TestDigestWasteLine(t *testing.T) {
 			VALUES (?, 'R-demo-1', 'coder', 'ended', 1, 'x', 1, ?, ?, 'ok')`, run.id, ts(run.at), ts(run.at.Add(time.Minute)))
 		if run.kept {
 			dir := filepath.Join(streams, run.id)
-			if err := os.MkdirAll(dir, 0o700); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(dir, "stdout.log"), []byte(wasteStream), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			testkit.Mkdir(t, dir)
+			testkit.WriteFile(t, filepath.Join(dir, "stdout.log"), wasteStream)
 		}
 	}
 	text, err := r.d.Build(r.ctx)

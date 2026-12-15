@@ -1,13 +1,13 @@
 package app
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/config/schema"
 	stageintegrate "github.com/andrewrong/foreman/internal/stage/integrate"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // A pr.body_must_match line that the terms list redacts must make the body
@@ -15,12 +15,8 @@ import (
 // must not pass on text that is no longer what the project required.
 func TestRedactedRequiredBodyLineFailsBodyMustMatch(t *testing.T) {
 	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, schema.Dir), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(home, schema.Dir, schema.TermsFile), []byte("acct-alpha\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, filepath.Join(home, schema.Dir))
+	testkit.WriteFile(t, filepath.Join(home, schema.Dir, schema.TermsFile), "acct-alpha\n")
 	must := []string{`^Account: .+$`, `^Req: R-demo-\d+$`}
 	body := stageintegrate.JoinBody("Move funds.", "Account: acct-alpha\nReq: R-demo-4")
 	if probs, err := stageintegrate.BodyProblems(body, must); err != nil || len(probs) != 0 {

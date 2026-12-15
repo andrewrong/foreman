@@ -2,12 +2,13 @@ package check
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // fakeLinter writes an executable named name that appends its arguments to a
@@ -16,19 +17,14 @@ func fakeLinter(t *testing.T, dir, name string, code int) (prog, log string) {
 	t.Helper()
 	prog, log = filepath.Join(dir, name), filepath.Join(dir, name+".args")
 	body := "#!/bin/sh\necho \"$*\" >> '" + log + "'\nexit " + strconv.Itoa(code) + "\n"
-	if err := os.WriteFile(prog, []byte(body), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, prog, body, 0o755)
 	return prog, log
 }
 
 func readLines(t *testing.T, p string) []string {
 	t.Helper()
-	b, err := os.ReadFile(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return strings.Split(strings.TrimSpace(string(b)), "\n")
+	b := testkit.ReadFile(t, p)
+	return strings.Split(strings.TrimSpace(b), "\n")
 }
 
 // test:coder-l0-autofixes-before-lint (D-224 1): in the coder's L0 run the

@@ -2,12 +2,12 @@ package check
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // tsOnlyEslint is the typescript profile of a root whose only command is the
@@ -40,11 +40,8 @@ func runProfiles(t *testing.T, w *world, profs []model.Profile, ov map[string]mo
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(filepath.Join(r.RunDir, L0LogFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return ev, string(b)
+	b := testkit.ReadFile(t, filepath.Join(r.RunDir, L0LogFile))
+	return ev, b
 }
 
 // test:l0-project-wide-prepares-skipped-roots (D-350): a root the step touched

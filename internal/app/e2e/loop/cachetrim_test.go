@@ -12,6 +12,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // oldest is how long ago the entries a test expects to be trimmed were last
@@ -33,9 +34,7 @@ func cacheEntry(t *testing.T, master string, i int, now time.Time, age time.Dura
 	}
 	name := fmt.Sprintf("%064x-d", i)
 	p := filepath.Join(master, live, "gocache", name[:2], name)
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, filepath.Dir(p))
 	if err := os.WriteFile(p, make([]byte, 400), 0o600); err != nil {
 		t.Fatal(err)
 	}

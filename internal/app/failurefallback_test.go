@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"io"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/app/failure"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // fakeCleaner records what the scheduler's cleanup of a dropped requirement
@@ -39,9 +39,7 @@ func writeStream(t *testing.T, text string) string {
 	t.Helper()
 	dir := t.TempDir()
 	line := `{"type":"result","subtype":"success","is_error":true,"result":"` + text + `","num_turns":1,"total_cost_usd":0}` + "\n"
-	if err := os.WriteFile(filepath.Join(dir, "stdout.log"), []byte(line), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, filepath.Join(dir, "stdout.log"), line)
 	return dir
 }
 

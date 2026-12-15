@@ -2,11 +2,12 @@ package deploy
 
 import (
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"sync"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // A release copied by keeper is started right away. Other goroutines fork
@@ -17,12 +18,8 @@ func TestCopyTreeResultStartsWhileOthersFork(t *testing.T) {
 	t.Parallel()
 	base := t.TempDir()
 	src := filepath.Join(base, "src")
-	if err := os.MkdirAll(src, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(src, "app"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, src)
+	testkit.WriteFileMode(t, filepath.Join(src, "app"), "#!/bin/sh\nexit 0\n", 0o755)
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
 	for range 4 {

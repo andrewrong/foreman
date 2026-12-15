@@ -9,13 +9,14 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 func TestStallTickRoutesToTheWindow(t *testing.T) {
 	r := newDigestRig(t, "")
 	t.Setenv("PATH", "") // no claude: the window cannot be running
 	win := filepath.Join(r.home, "windows", "demo-req")
-	put(t, filepath.Join(win, "window.toml"), "kind = \"req\"\ncwd = \""+t.TempDir()+"\"\nproject = \"demo\"\n")
+	testkit.WriteFile(t, filepath.Join(win, "window.toml"), "kind = \"req\"\ncwd = \""+t.TempDir()+"\"\nproject = \"demo\"\n")
 	r.req("R-demo-1")
 	r.exec(`UPDATE requirements SET bp = '{"state":"handed_off","handoff_from":"ci_wait","signatures":["sigA"]}' WHERE id = 'R-demo-1'`)
 	r.exec(`INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked, options, recommended, status, sent_at, deadline)

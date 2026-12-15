@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // fetchRig makes a stand-in for the installed foreman binary: a script that
@@ -37,12 +38,7 @@ func newFetchRig(t *testing.T) *fetchRig {
 	shim := "#!/bin/sh\necho \"$*\" >> " + f.gitLog + "\nexec " + realGit + " \"$@\"\n"
 	shimDir := filepath.Join(base, "shim")
 	for p, body := range map[string]string{f.bin: script, filepath.Join(shimDir, "git"): shim} {
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		testkit.WriteFileMode(t, p, body, 0o755)
 	}
 	t.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	r.dep.Fetch = SourceFetchBin(r.home, f.bin)
@@ -96,9 +92,7 @@ func TestKeeperFetchFailureFailsTheDeploy(t *testing.T) {
 	f := newFetchRig(t)
 	s := f.service("svc", nil)
 	f.commit("ok")
-	if err := os.WriteFile(f.bin, []byte("#!/bin/sh\necho 'fatal: rejected' >&2\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, f.bin, "#!/bin/sh\necho 'fatal: rejected' >&2\nexit 1\n", 0o755)
 	res := one(t, f.dep.Deploy(context.Background(), []*services.Service{s}, "", true))
 	if res.Result != ResultFailed || !strings.Contains(res.Detail, "rejected") || f.builds() != 0 {
 		t.Fatalf("result %+v, builds %d", res, f.builds())
@@ -112,12 +106,8 @@ func TestKeeperFetchFailureFailsTheDeploy(t *testing.T) {
 func TestKeeperFetchNeverOpensSecrets(t *testing.T) {
 	f := newFetchRig(t)
 	secrets := filepath.Join(f.home, "secrets")
-	if err := os.MkdirAll(secrets, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(secrets, "foreman.github.token"), []byte("SECRET-CONTENT-0123456789abcdef0123\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, secrets)
+	testkit.WriteFile(t, filepath.Join(secrets, "foreman.github.token"), "SECRET-CONTENT-0123456789abcdef0123\n")
 	if err := os.Chmod(secrets, 0); err != nil {
 		t.Fatal(err)
 	}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 func list(t *testing.T, s *services.Service) []string {
@@ -162,12 +163,8 @@ func TestKeeperSkipsOwnerStoppedService(t *testing.T) {
 	r := newRig(t)
 	s := r.service("svc", nil)
 	r.commit("ok")
-	if err := os.MkdirAll(filepath.Join(s.Dir, "run"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(Spec(s).StoppedMarker(), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, filepath.Join(s.Dir, "run"))
+	testkit.WriteFile(t, Spec(s).StoppedMarker(), "")
 	if res := one(t, r.dep.Deploy(context.Background(), []*services.Service{s}, "", false)); res.Result != ResultSkipped {
 		t.Fatalf("%+v", res)
 	}

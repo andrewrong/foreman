@@ -2,13 +2,13 @@ package deploy
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // busyRig is a rig whose waits move the fake clock, so a wait for an idle
@@ -111,12 +111,8 @@ func TestKeeperIdleDeploysImmediately(t *testing.T) {
 
 	r2, s2 := busyRig(t, "sh", "-c", "exit 75")
 	start = r2.clk.Now()
-	if err := os.MkdirAll(filepath.Join(s2.Dir, "run"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(s2.Dir, "run", "stopped"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, filepath.Join(s2.Dir, "run"))
+	testkit.WriteFile(t, filepath.Join(s2.Dir, "run", "stopped"), "")
 	h2 := r2.commit("ok")
 	if res := one(t, r2.dep.Deploy(context.Background(), []*services.Service{s2}, "", true)); res.Result != ResultOK || CurrentSHA(s2) != h2 {
 		t.Fatalf("stopped service deploy: %+v", res)

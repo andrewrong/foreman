@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
@@ -25,21 +26,10 @@ func shortHome(t *testing.T) string {
 	return home
 }
 
-// put writes body at path, creating the parent directories.
-func put(t *testing.T, path, body string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func writeConfig(t *testing.T, home string, files map[string]string) {
 	t.Helper()
 	for rel, body := range files {
-		put(t, filepath.Join(home, "config", filepath.FromSlash(rel)), body)
+		testkit.WriteFile(t, filepath.Join(home, "config", filepath.FromSlash(rel)), body)
 	}
 }
 

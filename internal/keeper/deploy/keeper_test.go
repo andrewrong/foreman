@@ -13,6 +13,7 @@ import (
 	"github.com/andrewrong/foreman/internal/keeper/ownerask"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/notify/ask"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // fakeOwner stands in for foremand on the other side of the socket: it keeps
@@ -285,9 +286,7 @@ func TestKeeperReexecsWhenBinaryChanges(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	bin := filepath.Join(t.TempDir(), "foreman")
-	if err := os.WriteFile(bin, []byte("v1"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, bin, "v1", 0o755)
 	k, _ := newKeeper(r)
 	var execed []string
 	k.SelfBin, k.Reexec = bin, func(p string) error { execed = append(execed, p); return nil }
@@ -295,9 +294,7 @@ func TestKeeperReexecsWhenBinaryChanges(t *testing.T) {
 	if err := k.Poll(context.Background()); err != nil || len(execed) != 0 {
 		t.Fatalf("re-executed an unchanged binary: %v %v", execed, err)
 	}
-	if err := os.WriteFile(bin, []byte("version two"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, bin, "version two", 0o755)
 	if err := k.Poll(context.Background()); err != nil || len(execed) != 1 || execed[0] != bin {
 		t.Fatalf("not re-executed after the binary changed: %v %v", execed, err)
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // testProfiles are the three profiles with sh stand-ins for the tools (pnpm,
@@ -59,11 +60,8 @@ func l0Log(t *testing.T, w *world, ov map[string]model.ProfileOverride, fullOn [
 	if err != nil || ev.Name != model.EventCheckPass {
 		t.Fatalf("event %+v err %v", ev, err)
 	}
-	b, err := os.ReadFile(filepath.Join(r.RunDir, L0LogFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
+	b := testkit.ReadFile(t, filepath.Join(r.RunDir, L0LogFile))
+	return b
 }
 
 func mustHave(t *testing.T, log string, want ...string) {
