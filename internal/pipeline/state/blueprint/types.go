@@ -57,6 +57,8 @@ func Cap(counter string) int {
 		return 12
 	case "merge_waits":
 		return 6
+	case "base_red_waits":
+		return 16
 	case "base_moves", "env_blocks":
 		return 3
 	}
@@ -66,7 +68,7 @@ func Cap(counter string) int {
 // Counters lists the counters that have a cap.
 func Counters() []string {
 	return []string{"bad_result", "infra", "silent", "access_requests", "ci_extensions", "merge_waits",
-		"base_moves", "env_blocks", "hold_reminders", "ci_extra_round", "ci_never"}
+		"base_moves", "env_blocks", "hold_reminders", "ci_extra_round", "ci_never", "base_red_waits"}
 }
 
 // Backoff is the wait before the n-th infra retry (1m, 5m, 15m, 30m; n is clamped).
@@ -92,7 +94,7 @@ type Waiver struct {
 // Machine is the whole persisted state of one blueprint requirement.
 type Machine struct {
 	State           string             `json:"state"`
-	Reason          string             `json:"reason,omitempty"`       // waiting: deps | quota | infra | access
+	Reason          string             `json:"reason,omitempty"`       // waiting: deps | quota | infra | access | base_red
 	ResumeStage     string             `json:"resume_stage,omitempty"` // waiting and hold_cost: where to go back to
 	NextSession     string             `json:"next_session,omitempty"` // initial | continue | repair
 	Hold            string             `json:"hold,omitempty"`         // cost | review | env | turns | guardrail
@@ -145,6 +147,7 @@ type Event struct {
 	L0Failed     []string      // coder_ok: failing L0 commands in l0-check.state
 	ResetsIn     time.Duration // waiting(quota): time to the quota reset
 	Branch       string        // draft_valid: the requirement's branch
+	BaseRed      bool          // ci_fail: every failing check is also red on the default branch (D-449)
 	FailingTests []string      // check_fail, ci_fail: the failed gates or tests, written to the findings (D-242)
 	LogTail      string        // check_fail, ci_fail: what the gate reported, written to the findings (D-242)
 	Findings     []Finding     // review_changes: the reviewer's items, written to the findings (D-244)

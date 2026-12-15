@@ -150,15 +150,30 @@ func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) 
 		}
 	}
 	failed := failedRuns(r.Checks)
-	transient, tests, logs, err := classify(ctx, env, r, failed)
+	baseNames, err := baseFailures(ctx, env, r)
 	if err != nil {
 		return L1Result{}, err
 	}
-	if transient && r.Reruns == 0 {
-		if r.MarkRerun != nil {
-			if err := r.MarkRerun(ctx, r.Head); err != nil {
-				return L1Result{}, err
-			}
+	transient, tests, logs, err := classify(ctx, env, r, failed, baseNames)
+	if err != nil {
+		return L1Result{}, err
+	}
+	baseRed := len(failed) > 0 && allNamed(failed, baseNames)
+	// The rerun count of a head is also the base_red marker (D-449): 1 the
+	// transient rerun is spent, 2 a base_red wait began, 3 the one rerun after
+	// the base turned green is spent.
+	rerun := transient && r.Reruns == 0
+	switch {
+	case baseRed && r.Reruns == 1:
+		if err := markRerun(ctx, r); err != nil {
+			return L1Result{}, err
+		}
+	case !baseRed && r.Reruns == 2 && len(failed) > 0:
+		rerun = true // the base is green again: the failure may be gone with it
+	}
+	if rerun {
+		if err := markRerun(ctx, r); err != nil {
+			return L1Result{}, err
 		}
 		refused, err := rerunFailed(ctx, env, r, runs)
 		if err != nil {
@@ -182,7 +197,24 @@ func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) 
 		tail = t // redacted job log lines, headed by the job names
 	}
 	return L1Result{State: L1Fail, Event: &model.Event{Name: model.EventL1Fail, Head: r.Head, PR: r.PR, FailingTests: tests, FailedChecks: names, FailedWorkflows: files,
-		LogTail: tail, CI: ciTiming(runs)}}, nil
+		LogTail: tail, CI: ciTiming(runs), BaseRed: baseRed}}, nil
+}
+
+func markRerun(ctx context.Context, r L1Request) error {
+	if r.MarkRerun == nil {
+		return nil
+	}
+	return r.MarkRerun(ctx, r.Head)
+}
+
+// allNamed: every failed check run is also named in names.
+func allNamed(failed []ops.CheckRun, names []string) bool {
+	for _, c := range failed {
+		if !slices.Contains(names, c.Name) {
+			return false
+		}
+	}
+	return true
 }
 
 // rerunFailed reruns the failed jobs of every failed run (OP-09). refused is
@@ -225,11 +257,7 @@ func failedRuns(checks []ops.CheckRun) []ops.CheckRun {
 // classify reports whether every failed job looks transient, the failing
 // test names read from the logs, and the cleaned, redacted logs by job ID
 // (a job whose log could not be read is absent).
-func classify(ctx context.Context, env L1Env, r L1Request, failed []ops.CheckRun) (bool, []string, map[int64]string, error) {
-	baseNames, err := baseFailures(ctx, env, r)
-	if err != nil {
-		return false, nil, nil, err
-	}
+func classify(ctx context.Context, env L1Env, r L1Request, failed []ops.CheckRun, baseNames []string) (bool, []string, map[int64]string, error) {
 	var tests []string
 	logs := map[int64]string{}
 	transient := len(failed) > 0

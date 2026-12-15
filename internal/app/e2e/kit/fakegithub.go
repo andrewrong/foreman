@@ -42,6 +42,9 @@ type CiOutcome struct {
 // queued again), 0 not started reading, 1 finished.
 type CiHead struct {
 	Attempt, Phase int
+	// Fixed: a head whose runs are long finished (the default branch's): it reads
+	// complete at once and no rerun touches it.
+	Fixed bool
 }
 
 // FakeGitHub is an httptest GitHub for owner "acme", repo "widgets": it keeps
@@ -131,6 +134,12 @@ func (f *FakeGitHub) CheckRuns(head string) []ops.CheckRun {
 	h := f.Head(head)
 	run := ops.CheckRun{ID: int64(100 + h.Attempt), Name: "ci", HeadSHA: head, Status: "in_progress"}
 	if f.Pending {
+		return []ops.CheckRun{run}
+	}
+	if h.Fixed {
+		out := f.Outcome(head, 0)
+		run.Status, run.Conclusion = "completed", out.Conclusion
+		f.Logs[run.ID] = out.Log
 		return []ops.CheckRun{run}
 	}
 	switch h.Phase {
@@ -415,7 +424,7 @@ func (f *FakeGitHub) ServeOther(w http.ResponseWriter, r *http.Request, base str
 		http.NotFound(w, r)
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, base+"/actions/runs/") && strings.HasSuffix(r.URL.Path, "/rerun-failed-jobs"):
 		for _, h := range f.Heads {
-			if h.Phase == 1 { // the failed jobs start again; the old check run lingers
+			if h.Phase == 1 && !h.Fixed { // the failed jobs start again; the old check run lingers
 				h.Attempt++
 				h.Phase = -1
 			}

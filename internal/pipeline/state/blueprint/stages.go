@@ -67,6 +67,7 @@ func exceptionRows() []Row {
 		r("B14", "waiting", "deadline_passed", G{"reason": "infra"}, "resume_stage"),
 		r("B15", "waiting", "access_granted", G{"reason": "access"}, Queued, "set:next_session=continue"),
 		r("B16", "waiting", "access_denied", G{"reason": "access"}, Queued, "inject_denial", "set:next_session=continue"),
+		r("B116", "waiting", "deadline_passed", G{"reason": "base_red"}, "resume_stage"),
 		r("B17", "waiting", "deadline_passed", G{"reason": "access"}, HandedOff, "notify_handoff"),
 		r("B25", "coding", "max_turns", G{"turns": "below_ceiling"}, Queued, "add_turns", "set:next_session=continue"),
 		r("B26", "coding", "max_turns", G{"turns": "at_ceiling"}, HoldTurns, "add_turns", "req_hold:owner:turns", "record_resume_stage", "create_owner_ask"),
@@ -82,16 +83,18 @@ func exceptionRows() []Row {
 		r("B54", "reviewing", "bad_result", G{"counter": "below", "cost": "ok"}, Reviewing, "inc:bad_result", "create_run:reviewer"),
 		r("B58", "reviewing", "bad_result", G{"counter": "below", "cost": "over"}, HoldCost, "req_hold:owner:cost", "set:resume_stage=reviewing", "create_owner_ask"),
 		r("B55", "reviewing", "bad_result", G{"counter": "at_cap"}, HoldReview, "req_hold:owner:review", "create_owner_ask"),
-		r("B60", "ci_wait", "ci_pass", nil, Merging, "reset:ci_extensions", "create_run:merge"),
-		r("B61", "ci_wait merging", "ci_fail", G{"rounds": "below", "repeat": "new"}, Queued, "reset:ci_extensions", "inc:repair_rounds", "add_findings:check", "set:next_session=repair"),
-		r("B62", "ci_wait merging", "ci_fail", G{"rounds": "below", "repeat": "seen"}, HandedOff, "add_findings:check", "notify_handoff"),
-		r("B63", "ci_wait merging", "ci_fail", G{"rounds": "at_cap", "repeat": "seen"}, HandedOff, "add_findings:check", "notify_handoff"),
+		r("B60", "ci_wait", "ci_pass", nil, Merging, "reset:ci_extensions", "reset:base_red_waits", "create_run:merge"),
+		r("B61", "ci_wait merging", "ci_fail", G{"source": "own", "rounds": "below", "repeat": "new"}, Queued, "reset:ci_extensions", "inc:repair_rounds", "add_findings:check", "set:next_session=repair"),
+		r("B62", "ci_wait merging", "ci_fail", G{"source": "own", "rounds": "below", "repeat": "seen"}, HandedOff, "add_findings:check", "notify_handoff"),
+		r("B63", "ci_wait merging", "ci_fail", G{"source": "own", "rounds": "at_cap", "repeat": "seen"}, HandedOff, "add_findings:check", "notify_handoff"),
 		// D-304: a CI failure the coder has not been given gets one repair round even when the general
 		// budget is spent (R-optdesk-107: two rounds went to check and review, the first CI failure was
 		// handed off unseen). One per requirement, never after the owner's continue; the cost guard
 		// still decides at dispatch.
-		r("B107", "ci_wait merging", "ci_fail", G{"rounds": "at_cap", "repeat": "new", "counter": "below"}, Queued, "reset:ci_extensions", "inc:ci_extra_round", "add_findings:check", "set:next_session=repair"),
-		r("B108", "ci_wait merging", "ci_fail", G{"rounds": "at_cap", "repeat": "new", "counter": "at_cap"}, HandedOff, "add_findings:check", "notify_handoff"),
+		r("B107", "ci_wait merging", "ci_fail", G{"source": "own", "rounds": "at_cap", "repeat": "new", "counter": "below"}, Queued, "reset:ci_extensions", "inc:ci_extra_round", "add_findings:check", "set:next_session=repair"),
+		r("B108", "ci_wait merging", "ci_fail", G{"source": "own", "rounds": "at_cap", "repeat": "new", "counter": "at_cap"}, HandedOff, "add_findings:check", "notify_handoff"),
+		r("B114", "ci_wait merging", "ci_fail", G{"source": "base", "counter": "below"}, Waiting, "reset:ci_extensions", "inc:base_red_waits", "set:reason=base_red", "set:resume_stage=ci_wait"),
+		r("B115", "ci_wait merging", "ci_fail", G{"source": "base", "counter": "at_cap"}, HandedOff, "notify_handoff"),
 		r("B64", "ci_wait", "ci_progress", G{"counter": "below"}, CIWait, "extend_deadline", "inc:ci_extensions"),
 		r("B65", "ci_wait", "ci_progress", G{"counter": "at_cap"}, HandedOff, "notify_handoff"),
 		// D-362 1: the deadline passed and GitHub lists no check run for the head: one more

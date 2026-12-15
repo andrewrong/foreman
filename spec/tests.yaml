@@ -84,6 +84,7 @@ tests:
 - {"name":"test:blueprint-bad-result-finding-carries-raw-text","covers":["D-248"]}
 - {"name":"test:blueprint-bad-result-resumes-same-session","covers":["D-223"]}
 - {"name":"test:blueprint-bad-result-text-reaches-coder","covers":["D-248"]}
+- {"name":"test:blueprint-base-red-ci-fail","covers":["D-449"]}
 - {"name":"test:blueprint-both-rounds-fail-handoff","covers":["D-223"]}
 - {"name":"test:blueprint-cancel-cleans-up","covers":["D-261"]}
 - {"name":"test:blueprint-cancel-ends-run","covers":["D-240","D-261"]}
@@ -389,6 +390,7 @@ tests:
 - {"name":"test:drain-ignores-run-without-process","covers":["D-255"]}
 - {"name":"test:drain-reverts-stuck-inprocess-run","covers":["D-255"]}
 - {"name":"test:drain-stops-live-session-after-grace","covers":["D-255"]}
+- {"name":"test:e2e-base-red-no-round","covers":["D-449"]}
 - {"name":"test:e2e-ci-fail-extra-round-reaches-coder","covers":["D-304"]}
 - {"name":"test:e2e-ci-fail-repeat-signature-hands-off","covers":["D-304"]}
 - {"name":"test:e2e-merging-ci-fail-reaches-coder","covers":["D-446"]}
@@ -616,6 +618,7 @@ tests:
 - {"name":"test:l0-try-command-reaches-daemon","covers":["D-324"]}
 - {"name":"test:l0-unavailable-degrades-to-advice","covers":["D-222"]}
 - {"name":"test:l0-waiver-must-name-failing-command","covers":["D-224"]}
+- {"name":"test:l1-base-red","covers":["D-449"]}
 - {"name":"test:l1-ci-job-verifies-acceptance","covers":["D-296"]}
 - {"name":"test:l1-ci-workflow-name-proves-acceptance","covers":["D-435"]}
 - {"name":"test:l1-failure-carries-redacted-log-tail","covers":["protocol-run:PF-CTX"]}
