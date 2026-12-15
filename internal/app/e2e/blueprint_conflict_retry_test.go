@@ -43,7 +43,7 @@ func TestBlueprintConflictRetryReachesCoder(t *testing.T) {
 		t.Fatalf("handoff_conflict %q after the conflict hand-off, want 1; bp state %s", got, BpField(t, a, "$.state"))
 	}
 
-	msg, err := a.Resume(context.Background(), "R-m1")
+	msg, err := a.Resume(context.Background(), "R-m1", "")
 	if err != nil {
 		t.Fatalf("continue: %v", err)
 	}

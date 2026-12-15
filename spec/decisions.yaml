@@ -2659,3 +2659,9 @@ decisions:
     enforced_by: "test:l0-skips-vendored-directories"
     status: active
     # end D-440
+  - id: D-441
+    date: 2026-12-15
+    statement: "（任务 441；事因：D-439 只让 foreman answer <Q> retry --reason 带指导；询问已失效（例如重启后 moot）时 foreman continue/resume 没有任何办法给下一次 coder 运行一句指令；只补充 D-439 与 D-243/D-291 的 continue，不改其余，F8）① foreman continue <req> 与 foreman resume <req> 增加可选 --reason <text>（CLI → socket 的 Command.Reason → App.Resume → lifecycle.Blueprint.Continue；请求体上限 16 KiB）。② Continue 在 owner_continue 迁移的同一事务里把脱敏（C-09）、截到 2000 字的 reason 写入 requirements.guidance 与 guidance_at（迁移 0024）；迁移被拒绝时不留下指导；不带 reason 的 continue 不写也不清除已有指导。③ 调度器为 coder 组 brief 时（sched/ctx.go）在该需求已回答询问的 guidance（D-439）与 requirements.guidance 里取时间最新的一条（steps.guidance 非空仍优先）；与 D-439 一致，它不随一次运行消耗，之后的修复轮 coder 也会看到，直到被更新的 continue --reason 或更新的回答（含不带 reason 的回答，其 guidance 为空）替换。④ 在 context.md 中仍是 D-439 的“Guidance from the owner or main window”节，排在 Previous failure 之前；reviewer 与 planner 不可见。未覆盖：未在线上验证。"
+    enforced_by: "test:blueprint-continue-reason-reaches-coder；test:blueprint-continue-without-reason-adds-no-guidance；test:run-commands-over-socket"
+    status: active
+    # end D-441

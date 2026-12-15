@@ -30,7 +30,7 @@ func TestBlueprintContinueAfterCoderHandoffRunsCoder(t *testing.T) {
 
 	var coders int
 	Query(t, a, `SELECT count(*) FROM runs WHERE req_id = 'R-m1' AND role = 'coder'`, &coders)
-	msg, err := a.Resume(context.Background(), "R-m1")
+	msg, err := a.Resume(context.Background(), "R-m1", "")
 	if err != nil {
 		t.Fatalf("continue: %v", err)
 	}

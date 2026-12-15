@@ -23,7 +23,7 @@ func TestLegacyRowIsRefusedAtEveryEntry(t *testing.T) {
 	if msg, err := a.Cancel(ctx, "R-old-1"); err == nil || !strings.Contains(err.Error(), "legacy") {
 		t.Errorf("cancel of a legacy row: %q, %v, want an error naming legacy", msg, err)
 	}
-	if msg, err := a.Resume(ctx, "R-old-1"); err == nil || !strings.Contains(err.Error(), "legacy") {
+	if msg, err := a.Resume(ctx, "R-old-1", ""); err == nil || !strings.Contains(err.Error(), "legacy") {
 		t.Errorf("resume of a legacy row: %q, %v, want an error naming legacy", msg, err)
 	}
 	for i := 0; i < 4; i++ {
