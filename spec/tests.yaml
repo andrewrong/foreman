@@ -167,6 +167,7 @@ tests:
 - {"name":"test:blueprint-merge-back-conflict-repairs-in-reviewing","covers":["D-298"]}
 - {"name":"test:blueprint-merge-conflict-handoff-keeps-finding","covers":["D-248"]}
 - {"name":"test:blueprint-merge-conflict-in-ci-wait-repairs","covers":["D-362"]}
+- {"name":"test:blueprint-merging-ci-fail","covers":["D-446"]}
 - {"name":"test:blueprint-needs-action-handoff-records-head","covers":["D-316"]}
 - {"name":"test:blueprint-new-release-leaves-owner-handoff-alone","covers":["D-368"]}
 - {"name":"test:blueprint-new-release-resumes-fault-once","covers":["D-368"]}
@@ -384,6 +385,7 @@ tests:
 - {"name":"test:drain-stops-live-session-after-grace","covers":["D-255"]}
 - {"name":"test:e2e-ci-fail-extra-round-reaches-coder","covers":["D-304"]}
 - {"name":"test:e2e-ci-fail-repeat-signature-hands-off","covers":["D-304"]}
+- {"name":"test:e2e-merging-ci-fail-reaches-coder","covers":["D-446"]}
 - {"name":"test:e2e-repair-fresh-session","covers":["D-301"]}
 - {"name":"test:e2e-retry-session-holds-merged-main","covers":["D-413"]}
 - {"name":"test:env-fault-handoff-leaves-note-for-main-window","covers":["D-384"]}
