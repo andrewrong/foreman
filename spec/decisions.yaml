@@ -2763,3 +2763,10 @@ decisions:
     enforced_by: "test:handoff-fault-no-owner-notice；test:fault-handoff-belongs-to-dev-session；test:fault-handoff-same-error-stays-with-dev-session；test:owner-outcome-shared-signature-is-foreman-problem；test:owner-outcome-fault-handoff-says-no-action"
     status: active
     # end D-456
+  - id: D-457
+    date: 2026-12-15
+    amends: D-455
+    statement: "（任务 457；internal/app 测试行数已在上限 6550，接线（stallWindowEnv 传入 foremand 的 logger）没有单独的测试；补充 D-455 ①，不修改它，F8；事因：herdr 服务日志里有两次 cli:agent:prompt 的 agent.prompt（11:14:22Z、11:15:40Z），主窗口输入框随后出现 wake 文本，并和 owner 半截输入一起被提交，而 windows/main/mailbox 里没有待读留言（最新 000007 是 03:10 的），foremand.jsonl 没有这次发送的记录；D-455 只在 pending() 返回空列表时跳过，pending() 报错时仍照发）调查：window.Wake 的调用方只有守护进程的 stall 路由（internal/app/stallwire.go 的 Stalls.Wake，经 failure.Stalls 的需求窗口唤醒与 pushMain 唤醒主窗口）；CLI（foreman window note、answer 等）不调用 Wake，也不发 agent prompt；wakeText 的唯一发送点是 push.go 的 Wake。D-457：① Wake 读不出目标窗口的信箱（pending() 报错）时一律不发，返回错误并写一行警告 `wake window=<id> skipped: mailbox unreadable: <原因>`，没有任何失败路径会发出空 wake。② 日志：Env 新增 Logf（守护进程里是 foremand 的 logger，写入 foremand.jsonl；为空时写 Env.Stderr，CLI 用）；每次真正发出的 wake 先写一行 `wake window=<id> pane=<pane> pending=<N> caller=<FOREMAN_CALLER>`，下一次误发可追溯。③ 未覆盖：线上那两次调用的确切来源（旧二进制的 foremand 仍是 D-455 之前的代码，或 pending 报错，均无日志可证）；真实 herdr 与真实 foremand.jsonl。"
+    enforced_by: "test:wake-skips-when-mailbox-unreadable；test:wake-sent-is-logged"
+    status: active
+    # end D-457

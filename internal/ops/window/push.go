@@ -65,10 +65,18 @@ func LeaveNote(e Env, id, text string) error {
 
 // Wake submits a short prompt to the claude of window id through herdr, so an
 // idle window takes a turn and its hook shows the mailbox. It runs outside
-// the window's sandbox. With no pending note it sends nothing. An error (no herdr, no tab or pane of the window,
-// herdr rejecting a blocked agent) means the window was not reached.
+// the window's sandbox. With no pending note it sends nothing, and it sends
+// nothing either when the mailbox cannot be read: a wake needs proof of a note
+// (D-455, D-457). An error (unreadable mailbox, no herdr, no tab or pane of the
+// window, herdr rejecting a blocked agent) means the window was not reached.
+// A wake that is sent is logged with its sender and pending count.
 func Wake(e Env, id string) error {
-	if ns, err := pending(e.Home, id); err == nil && len(ns) == 0 {
+	ns, err := pending(e.Home, id)
+	if err != nil {
+		e.logf("wake window=%s skipped: mailbox unreadable: %v", id, err)
+		return fmt.Errorf("mailbox of %s unreadable, no wake sent: %w", id, err)
+	}
+	if len(ns) == 0 {
 		return nil // nothing to show: a wake would only make the window look for a note that is not there (D-455)
 	}
 	m, err := loadMachine(e)
@@ -100,5 +108,16 @@ func Wake(e Env, id string) error {
 	if j < 0 {
 		return errors.New("标签页 " + id + " 里没有 claude 窗格")
 	}
+	e.logf("wake window=%s pane=%s pending=%d caller=%s", id, panes.Panes[j].PaneID, len(ns), callerOf(e.Environ))
 	return h.call(nil, "agent", "prompt", panes.Panes[j].PaneID, wakeText)
+}
+
+// logf writes to the process logger (foremand's in the daemon), else to stderr.
+func (e Env) logf(f string, a ...any) {
+	switch {
+	case e.Logf != nil:
+		e.Logf(f, a...)
+	case e.Stderr != nil:
+		fmt.Fprintf(e.Stderr, f+"\n", a...)
+	}
 }

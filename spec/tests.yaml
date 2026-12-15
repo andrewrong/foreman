@@ -1280,6 +1280,8 @@ tests:
 - {"name":"test:verify-state-records-tree","covers":["D-225"]}
 - {"name":"test:verify-tests-changed-and-dependents","covers":["D-225","ops:ops"]}
 - {"name":"test:wait-cause-logged-on-change","covers":["D-186"]}
+- {"name":"test:wake-sent-is-logged","covers":["D-457"]}
+- {"name":"test:wake-skips-when-mailbox-unreadable","covers":["D-457"]}
 - {"name":"test:warm-cache-runs-no-project-code","covers":["D-089"]}
 - {"name":"test:warm-inputs-include-bun-lock","covers":["D-349"]}
 - {"name":"test:warm-plain-directory-becomes-version-without-rebuild","covers":["D-178"]}
