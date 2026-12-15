@@ -1,35 +1,48 @@
 package ship
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/ops"
 )
 
 // Git runs git in Dir through ops.Git (scrubbed environment); Env adds
-// variables such as the commit identity.
+// variables such as the commit identity. Operator runs git in the operator's
+// own environment instead (D-465), used for pushes only.
 type Git struct {
-	Dir string
-	Env []string
+	Dir      string
+	Env      []string
+	Operator bool
 }
 
 // Run executes git with args and returns standard output.
 func (g Git) Run(ctx context.Context, args ...string) (string, error) {
+	if g.Operator {
+		return g.runOperator(ctx, args...)
+	}
 	return ops.Git(ctx, g.Dir, g.Env, args...)
 }
 
-// RemoteEnv returns the environment auth builds from the URL of remote (D-462):
-// the credential environment of a push, which the scrubbed git environment of
-// Run does not otherwise carry. A nil result means the remote needs none.
-func (g Git) RemoteEnv(ctx context.Context, remote string, auth func(url string) ([]string, error)) ([]string, error) {
-	url, err := g.Run(ctx, "config", "--get", "remote."+remote+".url")
+// runOperator runs git with the process environment unchanged (plus Env), so
+// the operator's global and system config and credential helper apply, as in
+// the shell ship (D-465). foreman's own token is never put there.
+func (g Git) runOperator(ctx context.Context, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = g.Dir
+	cmd.Env = append(os.Environ(), g.Env...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		return nil, err
+		return string(out), fmt.Errorf("git %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
 	}
-	return auth(strings.TrimSpace(url))
+	return string(out), nil
 }
 
 // TryMerge merges branch and, when it fails, leaves the merge state in place

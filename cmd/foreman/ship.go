@@ -24,7 +24,6 @@ import (
 	"github.com/andrewrong/foreman/internal/ops/ship"
 	"github.com/andrewrong/foreman/internal/ops/ship/gate"
 	"github.com/andrewrong/foreman/internal/secrets"
-	wgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
 const (
@@ -129,18 +128,9 @@ func buildShip(home, dir string, out io.Writer) (*ship.Ship, error) {
 	if err != nil {
 		return nil, fmt.Errorf("find the git common dir: %w", err)
 	}
-	// ship's git runs without the user's config, so its pushes authenticate
-	// with the foreman token, as the daemon's do (D-462).
-	pushEnv, err := git.RemoteEnv(context.Background(), cfg.Remote, func(url string) ([]string, error) {
-		return wgit.AuthEnv(url, tok.Reveal())
-	})
-	if err != nil {
-		return nil, err
-	}
 	return &ship.Ship{
 		Config: ship.Config{
-			PushEnv: pushEnv,
-			Remote:  cfg.Remote, Dev: cfg.DevBranch, CIBranch: cfg.CIBranch,
+			Remote: cfg.Remote, Dev: cfg.DevBranch, CIBranch: cfg.CIBranch,
 			CIPoll: cfg.CIPoll.D(), CITimeout: cfg.CITimeout.D(), VerifyTimeout: cfg.VerifyTimeout.D(),
 			CleanupCmd:    cleanupCommand(cfg.CleanupCommand),
 			GateTokenFile: filepath.Join(eff.Runtime.SecretsDir, "foreman."+githubTokenSecret),

@@ -88,7 +88,6 @@ type Config struct {
 	NoRedCheck            []string                                                 // branches exempt from the red check (--no-red-check)
 	AllowRevert           bool                                                     // SHIP_ALLOW_REVERT: a revert is reported, not refused
 	GateTokenFile         string                                                   // exported as FOREMAN_GATE_TOKEN_FILE for the dev push
-	PushEnv               []string                                                 // credential environment of the ci and dev pushes (D-462)
 	DryRun, NoDeploy      bool
 	OnlyDeploy            bool
 	LockPath, RecordDir   string
