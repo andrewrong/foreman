@@ -13,6 +13,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
+	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 )
 
 // `foreman onboard rehearse <project>` (D-425): the rehearsal over the
@@ -76,6 +77,9 @@ func (a *App) rehearseInputs(cfg Config) func(context.Context, string) (rehearse
 		in.Prepare = func(context.Context) rehearse.Step { return a.prepareStep(name) }
 		if f, ok := a.Onboard.Item(name, "OB-20"); ok && f.Status != recover.ObPass {
 			in.CIFindings = []string{f.Detail}
+		}
+		if p.rehearsalL0 != nil { // D-464: L0 under the sandbox and access table of the self-check
+			in.SandboxL0 = func(ctx context.Context) (stagecheck.Health, error) { return p.rehearsalL0(ctx, sha) }
 		}
 		in.CIState = func(ctx context.Context) (string, error) {
 			call := ops.Call{Priority: gate.P1, Caller: gate.Caller{Project: name, Role: "foreman"}}

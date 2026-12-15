@@ -86,6 +86,7 @@ type Project struct {
 	override     map[string]model.ProfileOverride                           // [profile.<lang>] of the project (D-135)
 	rectifyUntil string                                                     // admission.rectify_until (D-323)
 	try          func(context.Context, []string) (stagecheck.Health, error) // `foreman l0 try` (D-324); nil only in tests
+	rehearsalL0  func(context.Context, string) (stagecheck.Health, error)   // the health check's L0 for the onboarding rehearsal (D-464); nil only in tests
 	// health is the D-104 health state; nil only in tests.
 	health *failure.Health
 	// toolSHA is the default-branch head the tool report was computed at (D-383).
@@ -333,6 +334,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		L0: cfg.L0, L0FullOn: cfg.L0FullOn, L0Timeout: cfg.L0Timeout, Clock: cfg.Clock, Profiles: cfg.Profiles, Override: cfg.Profile}
 	p.checkEnv = check.Env()
 	p.try = newTryRunner(cfg.Home, cfg.Project, p, check)
+	p.rehearsalL0 = healthRunnerAt(cfg.Home, cfg.Project, p, check, rehearsalRunID, rehearsalRunLang)
 	p.health = &failure.Health{DB: a.Stores.Global, Clock: cfg.Clock, Project: cfg.Project, Config: healthConfigFor(cfg, cfg.projectConfigs()[0]),
 		Head: p.readyHead, Run: newHealthRunner(cfg.Home, cfg.Project, p, check), Enabled: len(cfg.L0) > 0, Issues: a.issues}
 	rep := &failure.Repairs{DB: a.Stores.Global, Work: a.Stores.Work, Clock: cfg.Clock, Sched: func() *sched.Scheduler { return a.Sched }, Logf: failure.LogfOr(cfg.Logf)}

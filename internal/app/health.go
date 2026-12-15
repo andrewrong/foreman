@@ -105,15 +105,29 @@ func short12(sha string) string {
 // sandbox environment, a clean checkout of the head in the short run directory
 // of <home>/health/<project> (stagecheck.HealthRunDir).
 func newHealthRunner(home, project string, p *Project, c stages.Check) func(context.Context, string) (stagecheck.Health, error) {
+	return healthRunnerAt(home, project, p, c, healthRunID, "")
+}
+
+// rehearsalRunID and rehearsalRunLang give the onboarding rehearsal its own run
+// directory (D-464): it runs the same L0 as the health check, in the same
+// sandbox and access settings, but may overlap a health tick.
+const (
+	rehearsalRunID   = "rh"
+	rehearsalRunLang = "rehearse"
+)
+
+// healthRunnerAt is newHealthRunner over the run directory of lang with run id
+// runID.
+func healthRunnerAt(home, project string, p *Project, c stages.Check, runID, lang string) func(context.Context, string) (stagecheck.Health, error) {
 	return func(ctx context.Context, sha string) (stagecheck.Health, error) {
 		if err := p.Integ.SyncFromMirror(ctx); err != nil {
 			return stagecheck.Health{}, fmt.Errorf("sync integration dir: %w", err)
 		}
-		dir, err := stagecheck.HealthRunDir(home, project, "")
+		dir, err := stagecheck.HealthRunDir(home, project, lang)
 		if err != nil {
 			return stagecheck.Health{}, err
 		}
-		return stagecheck.RunHealth(ctx, c.Env(), stagecheck.HealthRequest{RunID: healthRunID, Head: sha, RunDir: dir, Probe: true, Commands: c.L0,
+		return stagecheck.RunHealth(ctx, c.Env(), stagecheck.HealthRequest{RunID: runID, Head: sha, RunDir: dir, Probe: true, Commands: c.L0,
 			Profiles: c.Profiles, Override: c.Override}) // the same languages and [[ci]] commands as the check stage (D-135, D-167)
 	}
 }

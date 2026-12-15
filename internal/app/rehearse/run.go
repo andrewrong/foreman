@@ -5,6 +5,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 )
 
 // Inputs is everything one rehearsal needs; the caller (internal/app) fills it
@@ -28,6 +29,10 @@ type Inputs struct {
 	Prepare func(ctx context.Context) Step
 	// L0 are the shell lines of stage 2: the L0 commands and [[ci]] l0 rows.
 	L0 []string
+	// SandboxL0, when set, replaces L0 for stage 2: it runs the project's L0
+	// in the project's sandbox and access settings, like the pre-dispatch
+	// self-check (D-464). L0 stays the fallback of callers without a sandbox.
+	SandboxL0 func(ctx context.Context) (stagecheck.Health, error)
 	// Services are the keeper services of this project; All are all declared
 	// services (for the unique-port check).
 	Services []*services.Service
@@ -56,7 +61,12 @@ func Run(ctx context.Context, in Inputs) Report {
 	if in.Prepare != nil {
 		add(in.Prepare(ctx))
 	}
-	add(DryRun(ctx, acc, dir, in.L0), StrictTree(ctx, dir, in.Terms))
+	if in.SandboxL0 != nil {
+		add(SandboxDryRun(ctx, in.SandboxL0))
+	} else {
+		add(DryRun(ctx, acc, dir, in.L0))
+	}
+	add(StrictTree(ctx, dir, in.Terms))
 	var state string
 	var serr error
 	if in.CIState != nil {
