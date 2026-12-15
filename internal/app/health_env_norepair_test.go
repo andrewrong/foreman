@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"encoding/base64"
-	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -26,14 +25,11 @@ const mixedLog = pgEnvLog +
 
 func healthWithLog(t *testing.T, log string) (failure.HealthRecord, [][]stagecheck.PkgFailure, []failure.IssueEntry) {
 	t.Helper()
-	ctx := context.Background()
 	// base64 keeps the log out of the command line, which the stage echoes into its own log.
 	enc := base64.StdEncoding.EncodeToString([]byte(log))
 	p, head := composeHealth(t, schema.CICheck{Name: "pg", L0: []string{"sh", "-c", "echo " + enc + " | base64 -d; exit 1"}})
 	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	put(t, filepath.Join(home, "db", ".keep"), "") // the issue log lives under db/
 	issues := failure.NewIssueLog(home, p.health.Clock)
 	p.health.Issues = issues
 	var repairs [][]stagecheck.PkgFailure
@@ -42,7 +38,7 @@ func healthWithLog(t *testing.T, log string) (failure.HealthRecord, [][]stageche
 		repairs = append(repairs, fs)
 		return repair(ctx, step, fs)
 	}
-	rec, err := p.health.Check(ctx, head)
+	rec, err := p.health.Check(context.Background(), head)
 	if err != nil {
 		t.Fatal(err)
 	}

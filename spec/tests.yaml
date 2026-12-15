@@ -954,6 +954,7 @@ tests:
 - {"name":"test:rehearsal-prepare-steps-real","covers":["D-425"]}
 - {"name":"test:rehearsal-privguard-strict-tree","covers":["D-425"]}
 - {"name":"test:rehearsal-report-conclusion-first","covers":["D-425"]}
+- {"name":"test:rehearsal-runs-l0-in-project-sandbox","covers":["D-464"]}
 - {"name":"test:rehearsal-runs-shell-l0-verbatim","covers":["D-463"]}
 - {"name":"test:rehearse-route-does-not-block-others","covers":["D-425"]}
 - {"name":"test:repair-cap-one-per-failure","covers":["D-321"]}

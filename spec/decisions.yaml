@@ -2823,3 +2823,10 @@ decisions:
     enforced_by: "test:forge-client-no-meter"
     status: active
     # end D-468
+  - id: D-464
+    date: 2026-12-15
+    amends: D-463
+    statement: "（任务 464；补充 D-425 与 D-463，不修改它们，F8；事因：接入 tailnet-serve 时演练与 OB-13 都通过，随后的体检自检里 L0 go test 在 srt 沙箱内报 listen tcp 127.0.0.1:0: bind: operation not permitted，因为项目配置缺 access.local_bind = true（D-103）；演练的 L0 在沙箱外、无 srt、不读项目 [access]，OB-13 复用体检记录，没有任何一步在项目的访问设置下跑过 L0）D-464：① 演练的基线步骤用体检同一个运行器（healthRunnerAt，同一个 launcher 与 check.Policy，含项目的 local_bind、sysv_ipc、r1_declared）在沙箱内运行项目的 L0，不另建 launcher；运行目录与 run id 独立于体检（rh/rehearse），不与体检并发冲突。② L0 失败且全部失败属环境类（Health.Env）时，失败原因附上可能缺的 access 设置：bind 被拒指向 access.local_bind（D-103），共享内存/semget 指向 access.sysv_ipc（D-313），出站被白名单拦截指向 access.r1_declared（D-365）；运行器本身出错归类 foreman 缺陷，其余失败归类项目需改。③ 没有沙箱运行器（未组装）时回退 D-463 的干净检出路径。④ OB-13 不改：它取体检记录，体检本就在同一沙箱与访问设置下运行；演练结果不代替它。⑤ 未覆盖：真实 srt 与操作系统沙箱（测试用同一 Launcher 加按 allowLocalBinding 设置拒绝 bind 的假 srt 可执行文件）。"
+    enforced_by: "test:rehearsal-runs-l0-in-project-sandbox"
+    status: active
+    # end D-464

@@ -179,7 +179,7 @@ func newRig(t *testing.T) *rig {
 
 // notifier builds a Notifier whose answers go through the real state machine.
 func (r *rig) notifier() *telegram.Notifier {
-	n, err := telegram.New(telegram.Config{Token: testToken, ChatID: ownerChat, ServerURL: r.api.srv.URL, OffsetFile: r.offset,
+	n, err := telegram.New(telegram.Config{Token: testToken, ChatID: ownerChat, ServerURL: r.api.srv.URL, OffsetFile: r.offset, Backoff: time.Millisecond,
 		Answerer: ask.Answerer{Store: r.st, Deliver: r.bp.OwnerAnswer}, Check: ownerTextChecker(r.t.TempDir())})
 	if err != nil {
 		r.t.Fatal(err)
@@ -332,11 +332,11 @@ func TestTelegramErrorsDoNotLeakToken(t *testing.T) {
 	r := newRig(t)
 	n := r.notifier()
 	r.api.srv.Close()
-	x, _, cerr := privguard.CheckText(ownerTextChecker(t.TempDir()), "x")
-	if cerr != nil {
-		t.Fatal(cerr)
+	x, _, err := privguard.CheckText(ownerTextChecker(t.TempDir()), "x")
+	if err != nil {
+		t.Fatal(err)
 	}
-	err := n.SendText(context.Background(), x)
+	err = n.SendText(context.Background(), x)
 	if err == nil || strings.Contains(err.Error(), testToken) {
 		t.Fatalf("error %v must exist and not contain the token", err)
 	}
