@@ -84,3 +84,45 @@ func TestInboxRejectsAcceptanceProgramMissing(t *testing.T) {
 		t.Errorf("no probe: problems %v notes %v", problems, notes)
 	}
 }
+
+// test:inbox-acceptance-command-parse (D-451): a draft is checked from a real
+// shell parse. Legal shell with redirections and substitutions is not read as
+// commands named "1" or "$(git"; a missing program inside $(...) is still
+// E-ACC.cmd_missing; a line that does not parse is E-ACC.cmd_parse with the
+// parser's reason, never a fake missing command.
+func TestInboxAcceptanceCommandParse(t *testing.T) {
+	e := newInboxEnv(t)
+	var asked [][]string
+	e.s.d.ProgramProbe = func(_ context.Context, _ string, progs []string) ([]string, error) {
+		asked = append(asked, progs)
+		var miss []string
+		for _, p := range progs {
+			if p == "nonexistentcmd" {
+				miss = append(miss, p)
+			}
+		}
+		return miss, nil
+	}
+	ctx := context.Background()
+	check := func(cmd string) []string {
+		raw, _ := json.Marshal(accProgDraft("R-p-1", cmd))
+		problems, _ := e.s.CheckDraftNotes(ctx, raw)
+		return problems
+	}
+	for _, ok := range []string{"go test ./... -v 2>&1 | grep PASS", "n=$(cat $(git ls-files '*.go') | wc -l)"} {
+		if p := check(ok); len(p) != 0 {
+			t.Errorf("%q rejected: %v", ok, p)
+		}
+	}
+	if len(asked) == 0 || strings.Join(asked[0], ",") != "go,grep" {
+		t.Errorf("probe asked %v, want [go grep] first", asked)
+	}
+	p := strings.Join(check("n=$(nonexistentcmd x)"), "\n")
+	if !strings.Contains(p, "E-ACC.cmd_missing") || !strings.Contains(p, `"nonexistentcmd"`) {
+		t.Errorf("missing program in $(...) not flagged: %s", p)
+	}
+	p = strings.Join(check("echo 'oops"), "\n")
+	if !strings.Contains(p, "E-ACC.cmd_parse") || !strings.Contains(p, "A1") || strings.Contains(p, "cmd_missing") {
+		t.Errorf("unparseable line: %s", p)
+	}
+}

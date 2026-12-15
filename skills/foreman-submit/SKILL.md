@@ -129,6 +129,7 @@ If neither directory holds the file after a few minutes, run `foreman status`: t
 | `E-ACC.id.format` | Use `A1`, `A2`, … |
 | `E-ACC.sandbox_ok.rule` | Set `sandbox_ok: true` on `command` and `test` items; make the command offline. |
 | `E-ACC.cmd_missing` | A `command` item starts a program the project's check environment cannot resolve (`command -v` fails, so the item exits 127). Run it through the project's runner, e.g. `uv run pytest ...` instead of `pytest ...`. `foreman draft check` does not resolve programs by name; it runs the commands themselves (see "Acceptance on the base branch" in the check output) and only the inbox rejects with this code. |
+| `E-ACC.cmd_parse` | A `command` item is not valid shell (unbalanced quote, bracket or operator); the message carries the parser's reason. Fix the line so `sh -c` can run it. |
 | `不可执行` (not executable) | Fill `verify_detail`; mark read-only items `reading`. |
 | `层数未声明` / `层数 N > 2` | Declare 1 or 2 layers; split the requirement by layer. |
 | `kind ... 不是单一取值` | Use `behavior`, `refactor` or `migration`; split mixed work. |

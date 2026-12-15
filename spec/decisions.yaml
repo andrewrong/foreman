@@ -2711,3 +2711,10 @@ decisions:
     enforced_by: "test:prod-http-out-whole-body；test:prod-http-out-capped；test:prod-out-writes-file；test:prod-out-says-truncated；test:prod-out-refuses-link-and-dir；test:prod-cli-roundtrip-via-foremand；test:prod-usage-shows-out"
     status: active
     # end D-448
+  - id: D-451
+    date: 2026-12-15
+    amends: D-309
+    statement: "（任务 451；只补充 D-309 的程序抽取，其余不变，F8；事因：验收命令 go test ./... -v 2>&1 | grep PASS 被报缺命令 1（按 & 切段，2>&1 成了命令），n=$(cat $(git ls-files '*.go') | wc -l) 被报缺命令 $(git（不懂命令替换），合法 shell 的草稿被拒）D-451：① 程序抽取改用真实的 shell 解析器 mvdan.cc/sh/v3/syntax（D-077 已登记），遍历语法树里每个简单命令（管道、&&、||、子 shell、$(...) 与反引号命令替换、进程替换里的都算），命令名是第一个词且只由字面量与引号组成；由展开构成的名字（$tool）不判断；纯赋值没有命令名，但其中的命令替换照常遍历；重定向（2>&1、&>、>file、<<<）不是命令；cmd & 后台照常解析。内建词（cd、test、[、true、export、echo 等）与带 / 的路径照旧忽略，每个程序只出现一次、按首次出现排序。② 命令行不是合法 shell（引号、括号或运算符不成对）时，入库校验（internal/spec/validate，收件箱与 foreman draft check 同一份代码）以新错误码 E-ACC.cmd_parse 拒绝，指明条目与解析器给出的原因，不探测任何程序，绝不伪造成缺命令；该检查不需要检查环境，所以不受 D-309 ② 的跳过影响。③ 检查阶段（D-309 ③）读不出程序时只是不点名，不改判定。未覆盖：解析器接受而 sh 不接受的 bash 语法（如 &>）不判断；真实沙箱探测未在真实环境运行。"
+    enforced_by: "test:acceptance-programs-parse-shell；test:inbox-acceptance-command-parse"
+    status: active
+    # end D-451
