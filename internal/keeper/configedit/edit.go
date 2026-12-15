@@ -120,6 +120,9 @@ func writeAtomic(p string, b []byte) error {
 func (ed *Editor) audit(st state, step, approver, detail string) {
 	a := Audit{Time: ed.Clock.Now(), ID: st.ID, Step: step, Service: st.Edit.Service, Key: st.Edit.Key,
 		Value: st.Edit.Value, Proposer: st.Edit.Proposer, Approver: approver, Detail: detail}
+	if st.Edit.Block != "" {
+		a.Key, a.Value = "new-service", st.Edit.Block
+	}
 	raw, _ := json.Marshal(a)
 	_ = os.MkdirAll(filepath.Join(ed.Home, "keeper"), 0o700)
 	if f, err := os.OpenFile(filepath.Join(ed.Home, "keeper", "config-edits.jsonl"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
@@ -153,6 +156,9 @@ func (ed *Editor) endEdit(st state, outcome, step, approver, detail, notice stri
 }
 
 func editLabel(e services.Edit) string {
+	if e.Block != "" {
+		return "新增服务 " + e.Service
+	}
 	return fmt.Sprintf("%s 的 %s = %s", e.Service, e.Key, e.Value)
 }
 
@@ -174,6 +180,11 @@ func (ed *Editor) Open(ctx context.Context, id string, e services.Edit, m map[st
 	}
 	s := m[e.Service]
 	switch {
+	case e.Block != "":
+		if s != nil {
+			invalid("服务 " + e.Service + " 已经声明")
+			return
+		}
 	case s == nil:
 		invalid("没有声明的服务 " + e.Service)
 		return
@@ -201,6 +212,10 @@ func (ed *Editor) Open(ctx context.Context, id string, e services.Edit, m map[st
 		return
 	}
 	st.Ask = Question(st.ID, e)
+	if err := CheckShown(st.ID, e); err != nil {
+		invalid(err.Error())
+		return
+	}
 	if err := st.Ask.Validate(); err != nil {
 		invalid("询问无效：" + err.Error())
 		return
@@ -211,6 +226,9 @@ func (ed *Editor) Open(ctx context.Context, id string, e services.Edit, m map[st
 // Question is the owner's question for a proposal: category B, apply or reject,
 // reject recommended (every change needs the owner's tap, D-377).
 func Question(id string, e services.Edit) ask.Ask {
+	if e.Block != "" {
+		return newServiceQuestion(id, e)
+	}
 	why := strings.TrimSpace(e.Reason)
 	if len([]rune(why)) > 300 {
 		why = string([]rune(why)[:300]) + "…"

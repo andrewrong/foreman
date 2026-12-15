@@ -2830,3 +2830,9 @@ decisions:
     enforced_by: "test:rehearsal-runs-l0-in-project-sandbox"
     status: active
     # end D-464
+  - id: D-467
+    date: 2026-12-15
+    statement: "（任务 467；补充 D-377 的提议范围，不修改它，F8；事因：config propose 只能改已有服务的白名单键，新增整个服务只能 owner 手改 services.toml，而 owner 不信任手改）D-467：① 新命令 foreman config propose-service <名> --file <TOML 片段> --reason <理由> [--by <名>]：片段只含 [services.<名>] 一个表（可带它的 env 段），以该表头开头；含其他表、名字已存在、env 名或值像密钥（同 D-377 的规则）都拒绝。提议是 services.Edit 的 Block 字段（Key、Value 为空），沿用同一条 keeper inbox、状态文件、审计与 foreman config proposal <id>。② 校验：入库前与应用时各做一遍，用 keeper 自己的解码与校验（services.Parse，含每一种 way，包括 way = \"install\"（D-458）；CLI 还经 loadKeeper 检查 repo 是受管项目）：把片段原样追加到现有文件末尾（空行隔开，只去掉片段首尾空白），重新解码，结果必须恰好等于“原配置加这一个服务”（同 verifyEnvEdit 的做法），否则拒绝、文件不动。③ 询问：类别 B，apply/reject，推荐 reject，现状里带完整服务段原文；放不下完整原文（审批消息 1200 字上限，D-134）的片段在提议时拒绝，不截断。④ 应用：备份、原子写、重新加载确认服务已声明；不重启任何服务，也不部署新服务（首次部署仍由 owner 决定，应用后的通知写明 foreman deploy <名>）；读不出新服务则恢复备份。文件在提议之后变了（名字已被占用等）则应用时失败、不动文件。⑤ 审计行 key 为 new-service，value 为服务段原文。⑥ 未覆盖：真实线上 services.toml 与手机审批的真实渲染；已有服务的 run、build 等键仍不可经 config propose 修改（D-377 白名单不变）。"
+    enforced_by: "test:config-propose-service-appends-validated-block；test:config-propose-service-rejects-existing-name；test:config-propose-service-rejects-other-tables；test:config-propose-service-rejects-invalid-install；test:config-propose-service-verifies-appended-result；test:config-propose-service-applied-through-keeper；test:config-propose-service-refuses-stale-or-existing；test:config-propose-service-judged-and-shown-whole；test:config-propose-service-queues-from-cli"
+    status: active
+    # end D-467

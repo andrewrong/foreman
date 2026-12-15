@@ -21,6 +21,9 @@ func runConfig(args []string, stdout, stderr io.Writer) int {
 	if len(args) >= 1 && args[0] == "propose" {
 		return runConfigPropose(args[1:], stdout, stderr)
 	}
+	if len(args) >= 1 && args[0] == "propose-service" {
+		return runConfigProposeService(args[1:], stdout, stderr)
+	}
 	if len(args) >= 1 && args[0] == "proposal" {
 		return runConfigProposal(args[1:], stdout, stderr)
 	}

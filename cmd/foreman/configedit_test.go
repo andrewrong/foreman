@@ -16,12 +16,12 @@ func inboxRequests(t *testing.T, home string) []deploy.Request {
 	ents, _ := os.ReadDir(filepath.Join(home, "keeper", "inbox"))
 	var out []deploy.Request
 	for _, e := range ents {
-		raw, err := os.ReadFile(filepath.Join(home, "keeper", "inbox", e.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
 		var r deploy.Request
-		if err := json.Unmarshal(raw, &r); err != nil {
+		raw, err := os.ReadFile(filepath.Join(home, "keeper", "inbox", e.Name()))
+		if err == nil {
+			err = json.Unmarshal(raw, &r)
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 		out = append(out, r)
@@ -79,28 +79,31 @@ func TestConfigProposeQueuesEdit(t *testing.T) {
 func TestConfigCheckJudgesServicesCandidate(t *testing.T) {
 	home := keeperHome(t, appService)
 	t.Setenv("FOREMAN_HOME", home)
-	dir := t.TempDir()
-	write := func(body string) string {
-		p := filepath.Join(dir, "cand.toml")
-		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return p
-	}
 	before := listTree(t, home)
 	var out, errb bytes.Buffer
-	if code := run([]string{"config", "check", "--services", write(appService + "\n[services.web.env]\nGREETING = \"hi\"\n")}, &out, &errb); code != 0 {
+	if code := run([]string{"config", "check", "--services", writeResult(t, appService+"\n[services.web.env]\nGREETING = \"hi\"\n")}, &out, &errb); code != 0 {
 		t.Fatalf("valid candidate: exit %d %q", code, errb.String())
 	}
-	errb.Reset()
-	if code := run([]string{"config", "check", "--services", write(strings.Replace(appService, "acme/foreman", "acme/stranger", 1))}, &out, &errb); code == 0 || !strings.Contains(errb.String(), "stranger") {
+	if code := run([]string{"config", "check", "--services", writeResult(t, strings.Replace(appService, "acme/foreman", "acme/stranger", 1))}, &out, &errb); code == 0 || !strings.Contains(errb.String(), "stranger") {
 		t.Fatalf("a service on a repo that is no project must fail: exit %d %q", code, errb.String())
 	}
-	errb.Reset()
-	if code := run([]string{"config", "check", "--services", write("not = [toml")}, &out, &errb); code == 0 {
+	if code := run([]string{"config", "check", "--services", writeResult(t, "not = [toml")}, &out, &errb); code == 0 {
 		t.Fatal("broken toml accepted")
 	}
 	if after := listTree(t, home); after != before {
 		t.Fatalf("config check changed FOREMAN_HOME")
+	}
+}
+
+// test:config-propose-service-queues-from-cli (D-467): the fragment is judged
+// with the keeper's loader and queued whole (validation cases: configedit).
+func TestConfigProposeServiceQueuesFromCli(t *testing.T) {
+	home := keeperHome(t, appService)
+	t.Setenv("FOREMAN_HOME", home)
+	frag := "[services.worker]\nway = \"host\"\nrepo = \"acme/foreman\"\nbuild = [\"true\"]\nartifacts = [\"bin\"]\nrun = [\"./w\"]\n"
+	var out, errb bytes.Buffer
+	code := run([]string{"config", "propose-service", "worker", "--file", writeResult(t, frag), "--reason", "r", "--by", "w"}, &out, &errb)
+	if rs := inboxRequests(t, home); code != 0 || len(rs) != 1 || rs[0].Edit.Block != frag || rs[0].Edit.Proposer != "w" || !strings.Contains(out.String(), rs[0].ID) {
+		t.Fatalf("exit %d %q inbox %+v out %q", code, errb.String(), rs, out.String())
 	}
 }
