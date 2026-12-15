@@ -147,6 +147,9 @@ keys:
   - { key: ship.advisor_timeout,                      file: runtime.toml, type: duration,    default: "5m",       source: D-267, note: "一次 diff 评审的上限；超时只告警" }
   - { key: ship.github_api,                           file: runtime.toml, type: string,      default: "unset", source: D-267, note: "GitHub API 基址；不设置时用 forge 的默认地址；只有测试会改它" }
   - { key: ship.cleanup_command,                      file: runtime.toml, type: string,      default: "unset", source: D-330, note: "部署成功后在仓库里运行的 worktree 清扫命令（空格分隔，只显示以 removed 开头的行）；不设置则不清扫" }
+  - { key: worktree_sweep.repos,                      file: runtime.toml, type: string_list, default: "unset", source: D-450, note: "foremand 定时清扫 stale worktree 的仓库目录（每个的 .claude/worktrees 下）；不设置则不清扫" }
+  - { key: worktree_sweep.interval,                   file: runtime.toml, type: duration,    default: "1h",    source: D-450, note: "两次清扫的间隔；范围 [1m, 24h]" }
+  - { key: worktree_sweep.idle,                       file: runtime.toml, type: duration,    default: "6h",    source: D-450, note: "worktree 内有文件在这段时间内被改过就视为活跃；范围 [1m, 30d]" }
   # roles.toml（role.<name>.<键>；未列出的 角色×键 组合取 unset）
   - { key: role.intake.model,                         file: roles.toml,   type: string,   default: "sonnet", source: "skills.yaml, D-065" }
   - { key: role.coder.model,                          file: roles.toml,   type: string,   default: "sonnet", source: "skills.yaml, D-040" }

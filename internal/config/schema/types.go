@@ -88,18 +88,26 @@ type Runtime struct {
 	// SecretsDir is the directory holding foreman.<name> secret files
 	// (D-026). Empty means not configured; readers then refuse.
 	SecretsDir string        `toml:"secrets_dir"`
-	Parallel   Parallel      `toml:"parallel"`    // CF-04
-	Limits     Limits        `toml:"limits"`      // CF-05
-	Improve    Improve       `toml:"improve"`     // CF-09
-	Resources  ResourceCfg   `toml:"resources"`   // CF-11
-	Sandbox    Sandbox       `toml:"sandbox"`     // D-080, D-081
-	SessionGit SessionGit    `toml:"session_git"` // D-082
-	API        API           `toml:"api"`         // D-140
-	Run        Run           `toml:"run"`         // D-141
-	Deadlines  Deadlines     `toml:"deadlines"`   // D-153
-	Pipeline   Pipeline      `toml:"pipeline"`    // D-232
-	Window     RuntimeWindow `toml:"window"`      // D-426
-	Ship       Ship          `toml:"ship"`        // D-267
+	Parallel   Parallel      `toml:"parallel"`       // CF-04
+	Limits     Limits        `toml:"limits"`         // CF-05
+	Improve    Improve       `toml:"improve"`        // CF-09
+	Resources  ResourceCfg   `toml:"resources"`      // CF-11
+	Sandbox    Sandbox       `toml:"sandbox"`        // D-080, D-081
+	SessionGit SessionGit    `toml:"session_git"`    // D-082
+	API        API           `toml:"api"`            // D-140
+	Run        Run           `toml:"run"`            // D-141
+	Deadlines  Deadlines     `toml:"deadlines"`      // D-153
+	Pipeline   Pipeline      `toml:"pipeline"`       // D-232
+	Window     RuntimeWindow `toml:"window"`         // D-426
+	Ship       Ship          `toml:"ship"`           // D-267
+	Sweep      WorktreeSweep `toml:"worktree_sweep"` // D-450
+}
+
+// WorktreeSweep is the periodic stale-worktree sweep of foremand (D-450).
+type WorktreeSweep struct {
+	Repos    []string `toml:"repos"` // empty: off
+	Interval Duration `toml:"interval"`
+	Idle     Duration `toml:"idle"`
 }
 
 // Ship configures "foreman ship" (D-267): the branches it merges into and
