@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/prompts"
 )
 
 const openNotes = "#3  2026-12-11 09:30  来自 optdesk\n    foreman status hangs after a restart"
@@ -53,5 +55,24 @@ func TestMainWindowNotesUnavailable(t *testing.T) {
 	prompt := r.flag("--append-system-prompt")
 	if !strings.Contains(prompt, "note list") || !strings.Contains(prompt, "the daemon is not running") {
 		t.Errorf("an unreadable note list is not reported:\n%s", prompt)
+	}
+}
+
+// D-445: a requirement window's rules show the foreman prod subcommands,
+// rendered from the one list the CLI usage uses.
+// test:prod-usage-in-window-rules
+func TestProdUsageInWindowRules(t *testing.T) {
+	r := newRig(t)
+	r.prod = append(prompts.DefaultProdCommands(), prompts.ProdCommand{Usage: "frobnicate <thing>", Help: "does a new read"})
+	r.ok("add", "p0-req")
+	r.ok("_exec", "p0-req")
+	prompt := r.flag("--append-system-prompt")
+	for _, want := range []string{"frobnicate <thing>", "http <service> [<path>]", `sql <db> "<SELECT>"`, "log <service>"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("the window rules do not show %q:\n%s", want, prompt)
+		}
+	}
+	if strings.Contains(prompt, "{prod}") {
+		t.Error("the placeholder was not rendered")
 	}
 }

@@ -2671,3 +2671,9 @@ decisions:
     enforced_by: "test:prod-http-path-query；test:prod-http-path-rejected；test:prod-http-body-truncated；test:prod-cli-roundtrip-via-foremand"
     status: active
     # end D-444
+  - id: D-445
+    date: 2026-12-15
+    statement: "（任务 445；事因：foreman prod 的用法文字散在 CLI usage、coder 与 reviewer 提示词里，reviewer 只写 list|log|sql|http 没有参数，intake 与需求窗口规则完全没提，D-444 加了 http 路径后各处各写各的会再次漂移；只补充 D-444 与 D-335 的 prod 说明，不改其余，F8）foreman prod 的子命令只有一个来源：prompts.DefaultProdCommands（每项含用法与一行英文说明）。CLI 的 usage 行（prompts.ProdUsage）、coder、reviewer、intake 提示词（提示词 md 里的占位符 {prod}，由 prompts.Role 与 RoleWith 渲染成 prompts.ProdHelp）以及 foreman window 生成的窗口规则（role.md 的“Reading live results”一节，渲染时 {foreman} 取窗口的 foreman 路径）都由它渲染，所以在来源里新增一个子命令，这四处与 usage 同时出现它。窗口的 Env.Prod 仅供测试换入不同的子命令列表。modules.yaml 的 ops 增加对 prompts（layer 0）的依赖。未覆盖：planner 与 noter 提示词没有 {prod}（它们不读线上）；解析器（cmd/foreman/prod.go）接受哪些参数仍由其自身代码决定，来源只管文字，新增子命令仍须同时实现。"
+    enforced_by: "test:prod-usage-single-source；test:prod-usage-in-window-rules"
+    status: active
+    # end D-445

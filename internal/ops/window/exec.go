@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/andrewrong/foreman/prompts"
 )
 
 // The generic role text of every window; role.md adds what is specific to one.
@@ -146,7 +148,7 @@ func rolePrompt(e Env, m machine, w Window) (string, error) {
 	text := strings.NewReplacer(
 		"{id}", w.ID, "{kind}", map[string]string{kindDev: "development", kindReq: "requirement"}[w.Kind],
 		"{project}", w.Project, "{cwd}", w.Cwd, "{state}", filepath.Join(dir, stateFile),
-		"{foreman}", shellQuote(m.Foreman), "{inbox}", filepath.Join(e.Home, "inbox"),
+		"{prod}", prompts.ProdHelp(shellQuote(m.Foreman), e.Prod), "{foreman}", shellQuote(m.Foreman), "{inbox}", filepath.Join(e.Home, "inbox"),
 	).Replace(genericRole)
 	if s := strings.TrimSpace(string(own)); s != "" {
 		text += "\n## This project\n\n" + s + "\n"

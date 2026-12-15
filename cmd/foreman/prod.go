@@ -12,9 +12,10 @@ import (
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/app/stages"
+	"github.com/andrewrong/foreman/prompts"
 )
 
-const prodUsage = `usage: foreman prod [--as <name>] <project> list | log <service> [--since 2h] [--grep RE] [--tail N] | sql <db> "<statement>" | http <service> [<path>] | audit [--since 24h]`
+func prodUsage() string { return prompts.ProdUsage(nil) }
 
 // errSessionSockGone is what a session sees when its prod socket does not
 // answer: the daemon not running is the wrong thing to say here (D-339).
@@ -27,7 +28,7 @@ var errSessionSockGone = errors.New("this session's prod socket (" + stages.Prod
 func runProd(args []string, stdout, stderr io.Writer) int {
 	req, ok := parseProd(args)
 	if !ok {
-		fmt.Fprintln(stderr, prodUsage)
+		fmt.Fprintln(stderr, prodUsage())
 		return 2
 	}
 	if why := os.Getenv(stages.ProdUnavailableEnv); why != "" {

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/prompts"
 )
 
 // Env is the process boundary of the command: everything it reads from or does
@@ -28,7 +29,10 @@ type Env struct {
 	Socket func(home string) string
 	// Notes returns the daemon's open main notes, formatted; "" when none.
 	// Injected because ops may not import api or store (D-378).
-	Notes    func() (string, error)
+	Notes func() (string, error)
+	// Prod overrides the foreman prod subcommands shown in a window's rules;
+	// nil means prompts.DefaultProdCommands (tests only).
+	Prod     []prompts.ProdCommand
 	LookPath func(name string) (string, error)
 	Output   func(name string, args ...string) ([]byte, error)
 	Exec     func(path string, argv, env []string, dir string) error
