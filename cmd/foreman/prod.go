@@ -12,6 +12,7 @@ import (
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/app/stages"
+	"github.com/andrewrong/foreman/internal/prod/tools"
 	"github.com/andrewrong/foreman/prompts"
 )
 
@@ -26,7 +27,7 @@ var errSessionSockGone = errors.New("this session's prod socket (" + stages.Prod
 // holds the credentials, masks the answer and audits the call. There is no
 // direct fallback.
 func runProd(args []string, stdout, stderr io.Writer) int {
-	req, ok := parseProd(args)
+	req, out, ok := parseProd(args)
 	if !ok {
 		fmt.Fprintln(stderr, prodUsage())
 		return 2
@@ -37,6 +38,21 @@ func runProd(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	do := func(ctx context.Context, socket string) (string, error) { return client.Prod(ctx, socket, req) }
+	if req.ToFile {
+		abs, err := tools.CheckOutPath(out)
+		if err != nil {
+			fmt.Fprintf(stderr, "foreman prod: %v\n", err)
+			return 1
+		}
+		plain := do
+		do = func(ctx context.Context, socket string) (string, error) {
+			reply, err := plain(ctx, socket)
+			if err != nil {
+				return "", err
+			}
+			return tools.WriteOut(abs, reply)
+		}
+	}
 	if sock := os.Getenv(stages.ProdSockEnv); sock != "" {
 		// A session talks to its own socket (D-337); the daemon names the caller.
 		return runSocketAt("prod", sock, func(ctx context.Context, socket string) (string, error) {
@@ -53,14 +69,14 @@ func runProd(args []string, stdout, stderr io.Writer) int {
 	return runSocket("prod", do, stdout, stderr)
 }
 
-// parseProd reads the arguments; flags of a tool may follow its operands.
-func parseProd(args []string) (server.ProdRequest, bool) {
-	var r server.ProdRequest
+// parseProd reads the arguments; flags of a tool may follow its operands. out
+// is the file named by --out (http only, D-448).
+func parseProd(args []string) (r server.ProdRequest, out string, ok bool) {
 	if len(args) >= 2 && args[0] == "--as" {
 		r.As, args = args[1], args[2:]
 	}
 	if len(args) < 2 || strings.HasPrefix(args[0], "-") {
-		return r, false
+		return r, "", false
 	}
 	r.Project, r.Tool, args = args[0], args[1], args[2:]
 	var operands []string
@@ -70,7 +86,7 @@ func parseProd(args []string) (server.ProdRequest, bool) {
 			continue
 		}
 		if i+1 >= len(args) {
-			return r, false
+			return r, "", false
 		}
 		val := args[i+1]
 		i++
@@ -79,22 +95,27 @@ func parseProd(args []string) (server.ProdRequest, bool) {
 			r.Since = val
 		case "--grep":
 			r.Grep = val
+		case "--out":
+			r.ToFile, out = true, val
 		case "--tail":
 			n, err := strconv.Atoi(val)
 			if err != nil || n <= 0 {
-				return r, false
+				return r, "", false
 			}
 			r.Tail = n
 		default:
-			return r, false
+			return r, "", false
 		}
 	}
-	return r, prodOperands(&r, operands)
+	return r, out, prodOperands(&r, operands)
 }
 
 // prodOperands checks the operands and flags each tool accepts.
 func prodOperands(r *server.ProdRequest, ops []string) bool {
 	logFlags := r.Grep != "" || r.Tail != 0
+	if r.ToFile && r.Tool != "http" {
+		return false
+	}
 	switch r.Tool {
 	case "list":
 		return len(ops) == 0 && r.Since == "" && !logFlags

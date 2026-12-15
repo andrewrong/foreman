@@ -3,6 +3,7 @@ package tools
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -132,6 +133,62 @@ func TestProdHttpBodyTruncated(t *testing.T) {
 	got, err := w.do(Request{Project: "demo", Tool: "http", Target: "serve", Path: "/big", As: "ann"})
 	if err != nil || !strings.HasSuffix(got, "... truncated") || len(got) > httpBodyMax+100 {
 		t.Fatalf("len %d, tail %q, %v", len(got), got[max(0, len(got)-30):], err)
+	}
+	if e := w.last(); !e.Truncated {
+		t.Errorf("audit = %+v", e)
+	}
+}
+
+// bigJSON is n bytes of line-structured text that ends in a marker line, so a
+// cut anywhere shows.
+func bigJSON(n int) string {
+	line := strings.Repeat("a", 78) + "\n"
+	return strings.Repeat(line, n/len(line)) + "END-MARKER\n"
+}
+
+// D-448: with file output the whole body (past the 1 MiB stdout cap and past
+// prod.lines_max) comes back intact with its status and content type, and the
+// audit row notes --out and the byte count, never the content.
+func TestProdHttpOutWholeBody(t *testing.T) {
+	w := newWorld(t)
+	body := bigJSON(3 << 20)
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		rw.Header().Set("Content-Type", "application/json")
+		_, _ = rw.Write([]byte(body))
+	}))
+	defer srv.Close()
+	w.health["serve"] = srv.URL + "/health"
+	got, err := w.do(Request{Project: "demo", Tool: "http", Target: "serve", Path: "/big", ToFile: true, As: "ann"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := ParseFileReply(got)
+	if err != nil || rep.Status != 200 || rep.ContentType != "application/json" || rep.Truncated || string(rep.Body) != body {
+		t.Fatalf("reply: status %d, type %q, truncated %v, body %d bytes (want %d), %v", rep.Status, rep.ContentType, rep.Truncated, len(rep.Body), len(body), err)
+	}
+	e := w.last()
+	if e.Result != "ok" || e.Truncated || !strings.Contains(e.ArgsDigest, "GET serve /big --out") || !strings.Contains(e.ArgsDigest, strconv.Itoa(len(body))) || strings.Contains(e.ArgsDigest, "END-MARKER") {
+		t.Errorf("audit = %+v", e)
+	}
+}
+
+// D-448: the file cap is 16 MiB; a longer body is cut there and flagged, in the
+// reply and in the audit row. A secret in the body is masked as before.
+func TestProdHttpOutCapped(t *testing.T) {
+	w := newWorld(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		_, _ = rw.Write([]byte("key " + token() + "\n"))
+		_, _ = rw.Write([]byte(strings.Repeat("x", httpFileMax+5000)))
+	}))
+	defer srv.Close()
+	w.health["serve"] = srv.URL + "/health"
+	got, err := w.do(Request{Project: "demo", Tool: "http", Target: "serve", Path: "/big", ToFile: true, As: "ann"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := ParseFileReply(got)
+	if err != nil || !rep.Truncated || len(rep.Body) > httpFileMax || len(rep.Body) < httpFileMax-200 || strings.Contains(string(rep.Body), token()) {
+		t.Fatalf("truncated %v, body %d bytes, leaked %v, %v", rep.Truncated, len(rep.Body), strings.Contains(string(rep.Body), token()), err)
 	}
 	if e := w.last(); !e.Truncated {
 		t.Errorf("audit = %+v", e)

@@ -21,7 +21,7 @@ broker:
       plan_test: "prod-sql-ro-postgres-readonly-tx；prod-sqlite-ro-rejects-non-select；prod-sqlite-ro-attach-fails；prod-sqlite-load-extension-fails；prod-sqlite-rw-allows-write；prod-sql-rw-window-only；prod-sql-rows-cap"
     - id: PR-9
       tool: http
-      rule: "只做 GET；目标名字取自 keeper services.toml 各服务的 health（名字 = 服务名）与 prod.http_allow 的条目；URL 主机必须是 127.0.0.1 或 localhost（D-096）；重定向只在同 host:port 内跟随，跨主机即失败；http <名字> <路径>（D-444）在该名字 URL 的 scheme 与 host:port 上 GET 路径（可带查询串），路径必须以单个 / 开头，拒绝绝对 URL、scheme、host、反斜杠、控制字符与 .. 段（拒绝时不发请求，原因码 bad-path）；响应体受 prod.lines_max 行与固定 1 MiB 字节上限约束；health URL 由 cli 注入的小接口提供（prod 在 layer 3，不导入 keeper，MD-12）"
+      rule: "只做 GET；目标名字取自 keeper services.toml 各服务的 health（名字 = 服务名）与 prod.http_allow 的条目；URL 主机必须是 127.0.0.1 或 localhost（D-096）；重定向只在同 host:port 内跟随，跨主机即失败；http <名字> <路径>（D-444）在该名字 URL 的 scheme 与 host:port 上 GET 路径（可带查询串），路径必须以单个 / 开头，拒绝绝对 URL、scheme、host、反斜杠、控制字符与 .. 段（拒绝时不发请求，原因码 bad-path）；响应体受 prod.lines_max 行与固定 1 MiB 字节上限约束；带 --out <文件>（D-448）时由 CLI 写完整响应体到文件、标准输出只打印摘要，上限 16 MiB 且不受行数限制；health URL 由 cli 注入的小接口提供（prod 在 layer 3，不导入 keeper，MD-12）"
       plan_test: "prod-http-get-health-only；prod-http-no-cross-host-redirect"
   credentials:
     - id: PR-10

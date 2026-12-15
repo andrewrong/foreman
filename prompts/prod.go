@@ -18,7 +18,7 @@ func DefaultProdCommands() []ProdCommand {
 		{"list", "names of the services, databases and http targets you may use"},
 		{"log <service> [--since 2h] [--grep RE] [--tail N]", "recent log lines of a service"},
 		{`sql <db> "<SELECT>"`, "read-only query of a database"},
-		{"http <service> [<path>]", "GET only: the service's health URL, or <path> under its base (the path starts with `/` and may carry a query, e.g. `http api /items?x=y`; no absolute URLs, no `..`)"},
+		{"http <service> [<path>] [--out <file>]", "GET only: the service's health URL, or <path> under its base (the path starts with `/` and may carry a query, e.g. `http api /items?x=y`; no absolute URLs, no `..`). Stdout is capped at 1 MiB; for a large page write it with `--out` into `$TMPDIR` (cap 16 MiB; stdout then shows only status, size and path) and extract the fields you need with jq or grep, never print the whole body"},
 		{"audit [--since 24h]", "what prod access was used"},
 	}
 }

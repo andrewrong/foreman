@@ -17,6 +17,7 @@ type ProdRequest struct {
 	Target  string `json:"target,omitempty"`
 	Stmt    string `json:"stmt,omitempty"`
 	Path    string `json:"path,omitempty"`
+	ToFile  bool   `json:"to_file,omitempty"` // http: the CLI writes the body to a file (D-448)
 	Since   string `json:"since,omitempty"`
 	Grep    string `json:"grep,omitempty"`
 	Tail    int    `json:"tail,omitempty"`

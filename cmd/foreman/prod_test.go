@@ -80,7 +80,7 @@ func TestProdCliRoundtripViaForemand(t *testing.T) {
 	if code := run([]string{"prod", "demo", "log", "secret"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "unknown-service") || out.Len() != 0 {
 		t.Errorf("refusal: code %d, stdout %q, stderr %q", code, out.String(), errb.String())
 	}
-	for _, args := range [][]string{{"prod"}, {"prod", "demo"}, {"prod", "demo", "nope"}, {"prod", "demo", "sql", "app"}, {"prod", "demo", "list", "extra"}} {
+	for _, args := range [][]string{{"prod"}, {"prod", "demo"}, {"prod", "demo", "nope"}, {"prod", "demo", "sql", "app"}, {"prod", "demo", "list", "extra"}, {"prod", "demo", "list", "--out", "f"}, {"prod", "demo", "http", "web", "--out"}} {
 		if code := run(args, &out, &errb); code != 2 {
 			t.Errorf("%v: code %d, want a usage error", args, code)
 		}

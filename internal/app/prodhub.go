@@ -35,7 +35,7 @@ func (a *App) ProdHooks(cfg Config, project func(string) (*schema.Project, bool)
 	})
 	return &server.ProdHooks{Do: func(ctx context.Context, r server.ProdRequest) (string, error) {
 		return b.Do(ctx, tools.Request{
-			Project: r.Project, Tool: r.Tool, Target: r.Target, Stmt: r.Stmt, Path: r.Path, Since: r.Since,
+			Project: r.Project, Tool: r.Tool, Target: r.Target, Stmt: r.Stmt, Path: r.Path, ToFile: r.ToFile, Since: r.Since,
 			Grep: r.Grep, Tail: r.Tail, Run: r.Run, As: r.As,
 		})
 	}}
