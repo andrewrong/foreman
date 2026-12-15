@@ -40,7 +40,7 @@ func drain(id string, e Env) error {
 		return err
 	}
 	if err := markSeen(e.Home, id, ns); err != nil { // before printing: never show what cannot be recorded
-		return err
+		return fmt.Errorf("mailbox cannot be marked read (%d note(s) not shown): %v", len(ns), err)
 	}
 	var b strings.Builder
 	b.WriteString("## Mailbox\n\nThese notes were left for you by foreman while you were running. Each is shown once; act on them before continuing.\n")
@@ -65,9 +65,12 @@ func LeaveNote(e Env, id, text string) error {
 
 // Wake submits a short prompt to the claude of window id through herdr, so an
 // idle window takes a turn and its hook shows the mailbox. It runs outside
-// the window's sandbox. An error (no herdr, no tab or pane of the window,
+// the window's sandbox. With no pending note it sends nothing. An error (no herdr, no tab or pane of the window,
 // herdr rejecting a blocked agent) means the window was not reached.
 func Wake(e Env, id string) error {
+	if ns, err := pending(e.Home, id); err == nil && len(ns) == 0 {
+		return nil // nothing to show: a wake would only make the window look for a note that is not there (D-455)
+	}
 	m, err := loadMachine(e)
 	if err != nil {
 		return err

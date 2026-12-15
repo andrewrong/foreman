@@ -1287,6 +1287,7 @@ tests:
 - {"name":"test:window-cap-unknown-window-and-capability","covers":["D-426"]}
 - {"name":"test:window-drain-hook","covers":["D-428"]}
 - {"name":"test:window-drain-sandbox-shows-once","covers":["D-434"]}
+- {"name":"test:window-drain-seen-unwritable-says-so","covers":["D-455"]}
 - {"name":"test:window-exec-main-argv","covers":["D-373","D-375","D-376"]}
 - {"name":"test:window-exec-refuses-broken-config","covers":["D-373"]}
 - {"name":"test:window-exec-requirement-argv","covers":["D-373","D-374","D-375","D-376"]}
@@ -1300,6 +1301,7 @@ tests:
 - {"name":"test:window-note-route-writes-mailboxes","covers":["D-421"]}
 - {"name":"test:window-notes-from-daemon","covers":["D-378"]}
 - {"name":"test:window-open-creates-tab","covers":["D-373"]}
+- {"name":"test:window-open-rewrites-stale-profile","covers":["D-455"]}
 - {"name":"test:window-open-switches-to-live","covers":["D-373"]}
 - {"name":"test:window-opens-from-cli","covers":["D-373","D-375"]}
 - {"name":"test:window-private-caches","covers":["D-374"]}
@@ -1315,6 +1317,7 @@ tests:
 - {"name":"test:window-resume-by-recorded-id","covers":["D-373"]}
 - {"name":"test:window-sandbox-still-hides-herdr","covers":["D-419"]}
 - {"name":"test:window-wake-idle","covers":["D-428"]}
+- {"name":"test:window-wake-only-when-pending","covers":["D-455"]}
 - {"name":"test:window-wake-unreachable","covers":["D-428"]}
 - {"name":"test:work-migration-sched-phase1-keeps-old-rows","covers":["D-187"]}
 - {"name":"test:work-migration-test-planning-to-queued","covers":["D-282"]}

@@ -67,6 +67,7 @@ func TestWindowDrainHook(t *testing.T) {
 func TestWindowWakeIdle(t *testing.T) {
 	r := newRig(t)
 	r.ok("add", "p0-req")
+	r.ok("note", "p0-req", "wake me")
 	r.tabs = `{"result":{"tabs":[{"label":"p0-req","tab_id":"w1:t4","workspace_id":"w1"}]}}`
 	r.panes = `{"result":{"panes":[{"pane_id":"w1:p7","tab_id":"w1:t4","agent":"claude"},{"pane_id":"w1:p8","tab_id":"w1:t5","agent":"claude"}]}}`
 	if err := Wake(r.environment(), "p0-req"); err != nil {
@@ -84,6 +85,7 @@ func TestWindowWakeIdle(t *testing.T) {
 func TestWindowWakeUnreachable(t *testing.T) {
 	r := newRig(t)
 	r.ok("add", "p0-req")
+	r.ok("note", "p0-req", "wake me")
 	if err := Wake(r.environment(), "p0-req"); err == nil || r.herdr("agent", "prompt") != nil {
 		t.Fatalf("no tab for the window: err %v, calls %v", err, r.herdrCalls)
 	}
@@ -156,5 +158,68 @@ func TestWindowDrainSandboxShowsOnce(t *testing.T) {
 	}
 	if done, _ := filepath.Glob(filepath.Join(box, "delivered", "*.note")); len(done) != 2 {
 		t.Fatalf("delivered: %v", done)
+	}
+}
+
+// A wake is a prompt the window must act on, so it is sent only while a note is
+// pending: not for an empty mailbox, and not again once the hook showed the note
+// (D-455).
+// test:window-wake-only-when-pending (D-455)
+func TestWindowWakeOnlyWhenPending(t *testing.T) {
+	r := newRig(t)
+	r.ok("add", "p0-req")
+	r.tabs = `{"result":{"tabs":[{"label":"p0-req","tab_id":"w1:t4","workspace_id":"w1"}]}}`
+	r.panes = `{"result":{"panes":[{"pane_id":"w1:p7","tab_id":"w1:t4","agent":"claude"}]}}`
+	if err := Wake(r.environment(), "p0-req"); err != nil || r.herdr("agent", "prompt") != nil {
+		t.Fatalf("empty mailbox: err %v, calls %v", err, r.herdrCalls)
+	}
+	r.ok("note", "p0-req", "one")
+	r.stdin = `{"hook_event_name":"UserPromptSubmit"}`
+	r.ok("_drain", "p0-req")
+	if err := Wake(r.environment(), "p0-req"); err != nil || r.herdr("agent", "prompt") != nil {
+		t.Fatalf("shown note woke the window: err %v, calls %v", err, r.herdrCalls)
+	}
+	r.ok("note", "p0-req", "two")
+	if err := Wake(r.environment(), "p0-req"); err != nil || r.herdr("agent", "prompt") == nil {
+		t.Fatalf("pending note did not wake: err %v, calls %v", err, r.herdrCalls)
+	}
+}
+
+// When the hook cannot record what it shows, it shows nothing and says so in one
+// line, instead of failing with a bare file error (D-455).
+// test:window-drain-seen-unwritable-says-so (D-455)
+func TestWindowDrainSeenUnwritableSaysSo(t *testing.T) {
+	r := newRig(t)
+	r.ok("add", "main-w")
+	r.ok("note", "main-w", "never shown")
+	dir := filepath.Dir(r.win("main-w", "x"))
+	if err := os.Chmod(dir, 0o500); err != nil { // the seen file cannot be created
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	r.stdin = `{"hook_event_name":"UserPromptSubmit"}`
+	if code := r.run("_drain", "main-w"); code == 0 {
+		t.Fatal("unrecordable drain exited 0")
+	}
+	msg := strings.TrimSpace(r.errOut.String())
+	if r.out.Len() != 0 || strings.Contains(msg, "\n") || !strings.Contains(msg, "mailbox cannot be marked read") || !strings.Contains(msg, "mailbox.seen") {
+		t.Fatalf("stdout %q, stderr %q", r.out.String(), msg)
+	}
+}
+
+// The profile is rewritten at every open, so a window opened again after the
+// generator changed gets the new rules, among them the seen marker (D-455).
+// test:window-open-rewrites-stale-profile (D-455)
+func TestWindowOpenRewritesStaleProfile(t *testing.T) {
+	r := newRig(t)
+	r.ok("add", "p0-req")
+	prof := r.win("p0-req", profileFile)
+	if err := os.WriteFile(prof, []byte(`(allow file-write* (literal "session-only"))`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.ok("_exec", "p0-req")
+	b, err := os.ReadFile(prof)
+	if err != nil || !strings.Contains(string(b), `(literal "`+r.win("p0-req", seenFile)+`")`) || strings.Contains(string(b), "session-only") {
+		t.Fatalf("profile after open: %v\n%s", err, b)
 	}
 }

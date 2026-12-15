@@ -2743,3 +2743,9 @@ decisions:
     enforced_by: "test:acceptance-run-sees-piped-go-test；test:blueprint-acceptance-piped-go-test-passes"
     status: active
     # end D-453
+  - id: D-455
+    date: 2026-12-15
+    statement: "（任务 455；补充 D-434 与 D-428，不修改它们，F8；事因：线上主窗口仍反复收到 wake 文本“a note was left in your mailbox”却看不到留言，windows/main 下没有 mailbox.seen，000001..000007.note 全在）根因已核实：线上 windows/main/profile.sb 是 D-434 之前生成的，只有 session 的写规则，没有 mailbox.seen；profile 在每次 window _exec 时重写（D-434），但正在运行的 claude 沙箱沿用启动时的旧 profile，所以 _drain 写 mailbox.seen 被拒、不展示也不记录，而 foremand 每次留言又 wake 一次。当前代码的生成器已允许 mailbox.seen（profile.go，字面量），无需再改生成器。D-455：① Wake 只在目标窗口有待读留言（编号大于 mailbox.seen）时才提交 wake 文本，没有待读留言时什么也不发、返回 nil。② _drain 写不了 mailbox.seen 时仍不展示留言，但报错成一行 `mailbox cannot be marked read (N note(s) not shown): <原因>`，经 window 的 stderr 与非零退出码给出，不再是裸的文件错误。③ 已有窗口：profile 在每次 window _exec（含 window <id> -c 打开的标签）重写，旧 profile 不会被沿用；测试固定这一点。④ 线上主窗口须关闭后用 foreman window main -c 重新打开才会换上新 profile；未覆盖：真实 claude 里 hook 的 stderr 呈现、真实 herdr、线上窗口。"
+    enforced_by: "test:window-wake-only-when-pending；test:window-drain-seen-unwritable-says-so；test:window-open-rewrites-stale-profile"
+    status: active
+    # end D-455
