@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/ops"
 )
 
 // Exit codes of "foreman ship" (D-267).
@@ -81,11 +82,12 @@ type Config struct {
 	CIPoll, CITimeout     time.Duration
 	VerifyTimeout         time.Duration
 	Branches, Skip        []string
-	NoDeadcode, NoAdvisor []string // per-branch gate skips (--no-deadcode, --no-advisor)
-	CleanupCmd            []string // worktree sweep run after a successful ship; empty: off
-	NoRedCheck            []string // branches exempt from the red check (--no-red-check)
-	AllowRevert           bool     // SHIP_ALLOW_REVERT: a revert is reported, not refused
-	GateTokenFile         string   // exported as FOREMAN_GATE_TOKEN_FILE for the dev push
+	NoDeadcode, NoAdvisor []string                                                 // per-branch gate skips (--no-deadcode, --no-advisor)
+	CleanupCmd            []string                                                 // extra worktree sweep command run after a successful ship; empty: off
+	Sweeper               func(context.Context, ops.SweepOptions, io.Writer) error // nil: ops.SweepWorktrees
+	NoRedCheck            []string                                                 // branches exempt from the red check (--no-red-check)
+	AllowRevert           bool                                                     // SHIP_ALLOW_REVERT: a revert is reported, not refused
+	GateTokenFile         string                                                   // exported as FOREMAN_GATE_TOKEN_FILE for the dev push
 	DryRun, NoDeploy      bool
 	OnlyDeploy            bool
 	LockPath, RecordDir   string

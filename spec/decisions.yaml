@@ -2730,3 +2730,10 @@ decisions:
     enforced_by: "test:acceptance-programs-parse-shell；test:inbox-acceptance-command-parse"
     status: active
     # end D-451
+  - id: D-452
+    date: 2026-12-15
+    amends: D-330
+    statement: "（任务 452；事因：本机 ship.sh 的清理步骤改为调用 foreman worktree sweep（D-450），Go 版 foreman ship 要有同样的清扫，不能只靠配置里的外部命令；补充 D-330 第④点，不改其余，F8）① 部署成功后（含 --no-deploy 的推送后；不含 --dry-run 与失败的部署）、在清理分支 worktree 之后、列出剩余 worktree 之前，foreman ship 在进程内调用 ops.SweepWorktrees（D-450：仓库为 ship 的仓库目录，默认子目录 .claude/worktrees、默认 leftovers，idle 6h，--apply 语义，时钟用 ship 的时钟），不复用不另写存活判据，也不起子进程。② 只显示以 removed 开头的行（与 ship.sh 一致）；清扫失败只输出 worktree sweep failed: <原因>，不改退出码、不影响已完成的部署。③ ship.cleanup_command（D-330 ④）保留为可选的附加命令，在进程内清扫之后运行，行为不变；默认不设置，所以只靠进程内清扫即可。未覆盖：idle 窗口没有配置项（固定 6h）；真实 Claude Code 在线 agent 的锁行为；真实 foremand 与真实仓库上的 ship。"
+    enforced_by: "test:ship-sweeps-idle-worktrees"
+    status: active
+    # end D-452
