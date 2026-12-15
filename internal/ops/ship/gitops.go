@@ -21,6 +21,17 @@ func (g Git) Run(ctx context.Context, args ...string) (string, error) {
 	return ops.Git(ctx, g.Dir, g.Env, args...)
 }
 
+// RemoteEnv returns the environment auth builds from the URL of remote (D-462):
+// the credential environment of a push, which the scrubbed git environment of
+// Run does not otherwise carry. A nil result means the remote needs none.
+func (g Git) RemoteEnv(ctx context.Context, remote string, auth func(url string) ([]string, error)) ([]string, error) {
+	url, err := g.Run(ctx, "config", "--get", "remote."+remote+".url")
+	if err != nil {
+		return nil, err
+	}
+	return auth(strings.TrimSpace(url))
+}
+
 // TryMerge merges branch and, when it fails, leaves the merge state in place
 // and returns the conflicting files so the caller may still resolve them.
 func (g Git) TryMerge(ctx context.Context, branch string) ([]string, error) {
