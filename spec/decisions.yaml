@@ -2796,3 +2796,9 @@ decisions:
     enforced_by: "test:ship-push-carries-credential-env；test:ship-push-env-from-origin"
     status: active
     # end D-462
+  - id: D-463
+    date: 2026-12-15
+    statement: "（任务 463；补充 D-425，不修改它；事因：接入新项目 tailnet-serve 时接入演练暴露两个缺陷）① L0 行：演练的 l0Lines 把 L0 argv 用空格拼成 shell 行且不转义，L0 为 [\"sh\",\"-c\",\"test -z \\\"$(gofmt -l .)\\\"\"] 时演练里必败，而 L0 运行器直接 exec argv 会通过。修正：internal/app/rehearse.L0Lines 逐元素做 POSIX 单引号转义（安全字符不加引号）再拼行，交给 /bin/sh -c，得到的 argv 与 L0 运行器 exec 的一致；占位符 {affected_go_packages}、{base_sha} 仍先替换。其余 strings.Join(argv, \" \") 的位置（l0try 的报告、health、check 的日志）只用于显示，实际执行都是直接 exec，不改。② CI 阶段：演练用 CITestState 只认名为 test 的 workflow，项目的 workflow 叫 ci 时，基线头全绿也报 none。D-115 的 test 规则只属于 prepush 钩子与 keeper 部署门（D-136、D-171 的 ci_workflows），不是演练与 OB-14 的口径，本条不改它们。修正：ops.CIProjectState 对基线头上出现的每个 workflow（按运行的 workflow 文件 path，无则按名字归并）各取 id 最大的运行判定，全部成功才 green，任一失败为 failed，其次 pending，同一提交没有任何 workflow 运行为 none；判定口径（只有 success 算 green）与 D-115 相同。取舍：看提交上实际有运行的 workflow，路径过滤使某个 workflow 没跑时不会把整体读成 none，代价是项目写了但从未触发的 workflow 不被发现，那由 OB-14 与 OB-19 的静态检查负责。未覆盖：真实 GitHub 上的 workflow 运行应答。"
+    enforced_by: "test:rehearsal-runs-shell-l0-verbatim；test:onboard-ci-status-uses-project-workflows"
+    status: active
+    # end D-463

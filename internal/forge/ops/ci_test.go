@@ -56,3 +56,25 @@ func TestCiWorkflowsGate(t *testing.T) {
 		}
 	}
 }
+
+// test:onboard-ci-status-uses-project-workflows (D-463): the onboarding
+// rehearsal judges the commit by the workflows the project actually has,
+// whatever their names: every workflow's newest run must be green.
+func TestOnboardCiStatusUsesProjectWorkflows(t *testing.T) {
+	for name, tc := range map[string]struct{ body, want string }{
+		"non-test name green":    {`{"workflow_runs":[{"id":5,"name":"ci","status":"completed","conclusion":"success"}]}`, CIGreen},
+		"non-test name red":      {`{"workflow_runs":[{"id":5,"name":"ci","status":"completed","conclusion":"failure"}]}`, CIFailed},
+		"rerun green":            {`{"workflow_runs":[{"id":5,"name":"ci","status":"completed","conclusion":"failure"},{"id":9,"name":"ci","status":"completed","conclusion":"success"}]}`, CIGreen},
+		"two workflows one red":  {`{"workflow_runs":[{"id":5,"name":"ci","status":"completed","conclusion":"success"},{"id":6,"name":"lint","status":"completed","conclusion":"failure"}]}`, CIFailed},
+		"two workflows pending":  {`{"workflow_runs":[{"id":5,"name":"ci","status":"completed","conclusion":"success"},{"id":6,"name":"lint","status":"queued","conclusion":""}]}`, CIPending},
+		"two workflows all good": {`{"workflow_runs":[{"id":5,"name":"ci","status":"completed","conclusion":"success"},{"id":6,"name":"lint","status":"completed","conclusion":"success"}]}`, CIGreen},
+		"no runs":                {`{"workflow_runs":[]}`, CINone},
+	} {
+		r := newRig(t, false)
+		r.f.routes[runsPath] = route{body: tc.body}
+		got, err := r.o.CIProjectState(context.Background(), call(), repo(), "abc")
+		if err != nil || got != tc.want {
+			t.Errorf("%s: %q, %v; want %q", name, got, err, tc.want)
+		}
+	}
+}
