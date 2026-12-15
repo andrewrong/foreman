@@ -18,10 +18,11 @@ const faultNoteFrom = "foreman"
 // leaveFaultNote tells the development window about a hand-off caused by
 // foreman itself (D-384): a row in main_notes in the same transaction as the
 // hand-off, with the requirement ids, the failure signature, the log tail and
-// the run. It does not message the owner; the owner has the outcome FYI. When
+// the run. It does not message the owner: he hears only through the escalation
+// (D-456). When
 // the failure is shared with another requirement, that one becomes a fault too,
 // so the next release resumes it as well.
-func leaveFaultNote(ctx context.Context, tx *sql.Tx, reqID string, out blueprint.Outcome, ev blueprint.Event, now string) error {
+func leaveFaultNote(ctx context.Context, tx *sql.Tx, reqID string, before blueprint.Machine, out blueprint.Outcome, ev blueprint.Event, now string) error {
 	fault := out.Machine.Fault != ""
 	if !fault && out.Machine.HandoffClass != blueprint.ClassForeman { // D-454: a foreman-class hand-off with no fault key still goes to main
 		return nil
@@ -37,7 +38,10 @@ func leaveFaultNote(ctx context.Context, tx *sql.Tx, reqID string, out blueprint
 	if err != nil {
 		return err
 	}
-	title, how := "foreman 自身故障交接，需要主窗口修复（owner 只收到通知，无需操作）", "修好并发布新版本后，已交接的需求会自动重试一次（D-368）；"
+	title, how := "foreman 自身故障交接，需要主窗口修复（owner 没有被通知，超过升级时间无人处理才会转给他）", "修好并发布新版本后，已交接的需求会自动重试一次（D-368）；"
+	if fault && out.Machine.Fault == before.ResumedFault { // D-368 4: the release that resumed it did not cure it
+		title = "新版本上仍是同一个 foreman 故障，继续停在主窗口（owner 没有被通知，超过升级时间无人处理才会转给他）"
+	}
 	if !fault { // D-454: no automatic retry; main settles it with foreman answer or continue, else it reaches the owner after the escalation time
 		title, how = "需求交接，原因在 foreman 一侧（工具、环境、默认分支或验收命令与代码不符），请主窗口处理",
 			"处理后用 foreman continue "+reqID+" --reason \"...\" 重试（或 foreman answer，说明原因）；超过升级时间无人处理会转给 owner；"

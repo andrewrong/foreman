@@ -147,6 +147,51 @@ func TestHandoffLedgerClosesWithAnswerer(t *testing.T) {
 	}
 }
 
+// test:handoff-fault-no-owner-notice (D-456): a foreman-fault hand-off and a
+// requirement-class hand-off give the owner no line at hand-off time; after the
+// escalation time (fake clock) he gets exactly one, however often the tick runs.
+func TestHandoffFaultNoOwnerNotice(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, class string
+		ev          blueprint.Event
+	}{
+		{"fault", "foreman", blueprint.Event{Name: "infra", Head: "h1", Detail: "disk full"}},
+		{"requirement", "requirement", blueprint.Event{Name: "check_fail", Signature: "s", Head: "h1", Detail: "A5 unclear"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			e := newBPEnv(t)
+			m := blueprint.New()
+			m.RepairRounds = 2
+			if c.class == "foreman" {
+				m.Counters = map[string]int{"infra": blueprint.Cap("infra")}
+			}
+			e.handedOffAt("R-p-8", blueprint.Checking, m, c.ev)
+			if got := e.outcomes("outcome_handoff"); len(got) != 0 {
+				t.Fatalf("owner lines at hand-off time: %q", got)
+			}
+			if got := e.ledger("R-p-8"); len(got) != 1 || !strings.HasPrefix(got[0], c.class+"|") {
+				t.Fatalf("ledger %q", got)
+			}
+			e.clk.Advance(time.Hour)
+			if n, err := state.EscalateHandoffs(ctx, e.stores.Work, e.clk.Now(), 2*time.Hour); err != nil || n != 0 {
+				t.Fatalf("escalated %d after 1h, %v", n, err)
+			}
+			e.clk.Advance(time.Hour + time.Minute)
+			for i := 0; i < 2; i++ {
+				if _, err := state.EscalateHandoffs(ctx, e.stores.Work, e.clk.Now(), 2*time.Hour); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := e.outcomes("outcome_handoff"); len(got) != 1 || !strings.Contains(got[0], "R-p-8") || !strings.Contains(got[0], "foreman continue R-p-8") {
+				t.Fatalf("owner lines after 2h: %q", got)
+			}
+		})
+	}
+}
+
 func (e *bpEnv) has(id string) bool {
 	var n int
 	e.scan(`SELECT COUNT(*) FROM requirements WHERE id = '`+id+`'`, &n)
