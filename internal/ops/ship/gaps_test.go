@@ -2,11 +2,14 @@ package ship
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/ops"
 )
 
 // greenScript scripts a CI that passes at once and a deploy that goes live
@@ -337,4 +340,75 @@ func TestShipOnlyDeployDryRun(t *testing.T) {
 	if !strings.Contains(r.out.String(), "would deploy "+sha[:7]) || r.dep.deployed != 0 || r.dep.polls != 0 {
 		t.Errorf("deployed=%d polls=%d:\n%s", r.dep.deployed, r.dep.polls, r.out)
 	}
+}
+
+// ageTree sets the mtime of dir and everything under it.
+func ageTree(t *testing.T, dir string, at time.Time) {
+	t.Helper()
+	err := filepath.WalkDir(dir, func(p string, _ os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		return os.Chtimes(p, at, at)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// test:ship-sweeps-idle-worktrees (D-452): after the shipped worktrees are
+// cleaned, ship sweeps the idle agent worktrees under .claude/worktrees in
+// process: an idle clean one is removed and reported, a recently modified one
+// is kept, and a failing sweep is a warning, not a failed ship.
+func TestShipSweepsIdleWorktrees(t *testing.T) {
+	setup := func(t *testing.T) (r *rig, idle, fresh string) {
+		r = newRig(t)
+		r.shipOne(t)
+		r.taskBranch(t, "task/idle", "i.txt", "i\n")
+		r.taskBranch(t, "task/fresh", "f.txt", "f\n")
+		base := filepath.Join(r.work.Dir, ".claude", "worktrees")
+		if err := os.MkdirAll(base, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		idle, fresh = filepath.Join(base, "agent-idle"), filepath.Join(base, "agent-fresh")
+		must(t, r.work, "worktree", "add", "-q", idle, "task/idle")
+		must(t, r.work, "worktree", "add", "-q", fresh, "task/fresh")
+		now := r.clk.Now()
+		ageTree(t, idle, now.Add(-10*time.Hour))
+		ageTree(t, fresh, now.Add(-time.Hour))
+		r.green(t)
+		return r, idle, fresh
+	}
+	t.Run("removes idle keeps fresh", func(t *testing.T) {
+		r, idle, fresh := setup(t)
+		if code := r.run(t, "task/s"); code != 0 {
+			t.Fatalf("exit %d:\n%s", code, r.out)
+		}
+		out := r.out.String()
+		if _, err := os.Stat(idle); !os.IsNotExist(err) {
+			t.Errorf("idle worktree not removed: %v\n%s", err, out)
+		}
+		if _, err := os.Stat(fresh); err != nil {
+			t.Errorf("recently modified worktree removed: %v", err)
+		}
+		if !strings.Contains(out, "removed ") || !strings.Contains(out, "agent-idle (clean)") || strings.Contains(out, "keep ") {
+			t.Errorf("want only the removed line for the idle worktree:\n%s", out)
+		}
+		if !r.hasRef(r.work, "refs/heads/task/idle") {
+			t.Error("the sweep must keep branches")
+		}
+	})
+	t.Run("sweep error is a warning", func(t *testing.T) {
+		r, idle, _ := setup(t)
+		r.Sweeper = func(context.Context, ops.SweepOptions, io.Writer) error { return errString("boom") }
+		if code := r.run(t, "task/s"); code != 0 {
+			t.Fatalf("exit %d:\n%s", code, r.out)
+		}
+		if out := r.out.String(); !strings.Contains(out, "worktree sweep failed: boom") {
+			t.Errorf("no warning:\n%s", out)
+		}
+		if _, err := os.Stat(idle); err != nil {
+			t.Errorf("idle worktree gone although the sweep failed: %v", err)
+		}
+	})
 }

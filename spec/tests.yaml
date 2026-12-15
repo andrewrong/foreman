@@ -1126,6 +1126,7 @@ tests:
 - {"name":"test:ship-slow-gate-failure","covers":["D-267"]}
 - {"name":"test:ship-spec-automerge","covers":["D-267"]}
 - {"name":"test:ship-success-flow","covers":["D-267"]}
+- {"name":"test:ship-sweeps-idle-worktrees","covers":["D-452"]}
 - {"name":"test:ship-worktree-cleanup-lines","covers":["D-329"]}
 - {"name":"test:shm-orphan-sweep-removes-only-dead-pg-segments","covers":["D-355"]}
 - {"name":"test:shm-sweep-removes-only-new-detached-orphans","covers":["D-325"]}
