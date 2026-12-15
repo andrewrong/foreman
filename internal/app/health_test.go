@@ -262,6 +262,7 @@ func TestProjectHealthGatesCode(t *testing.T) {
 // D-104 ①: a head is checked once, a project at most once a day, and a project
 // never checked (or checked under other settings) at once.
 func TestProjectHealthSchedule(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newHealthRig(t)
 	ha := r.app.Projects[0].health

@@ -129,6 +129,7 @@ func writeTerms(t *testing.T, path, body string) {
 // hit of the terms lists in the default branch (OB-8, global or project list)
 // each stop the project; everything else in the baseline is only reported.
 func TestProjectNotServedWithoutPrivacyConfig(t *testing.T) {
+	t.Parallel()
 	hub := newWorkflowHub(t)
 	home := shortHome(t)
 	a := composeP(t, hub, home)
@@ -262,6 +263,7 @@ func TestOnboardingReadsWorkflowsOnTrackedBranch(t *testing.T) {
 // instead of asking the owner for a permission; a public repository, or one
 // whose visibility cannot be read, keeps the owner action.
 func TestAdmissionBranchProtectionPlanUnavailableReachesStatus(t *testing.T) {
+	t.Parallel()
 	const na = "私有仓库在当前 GitHub 套餐下没有分支保护，由 foreman 合并前核对 CI 代替"
 	const planBody = `{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature."}`
 	const permBody = `{"message":"Resource not accessible by personal access token"}`

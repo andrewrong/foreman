@@ -179,7 +179,7 @@ func newRig(t *testing.T) *rig {
 
 // notifier builds a Notifier whose answers go through the real state machine.
 func (r *rig) notifier() *telegram.Notifier {
-	n, err := telegram.New(telegram.Config{Token: testToken, ChatID: ownerChat, ServerURL: r.api.srv.URL, OffsetFile: r.offset,
+	n, err := telegram.New(telegram.Config{Token: testToken, ChatID: ownerChat, ServerURL: r.api.srv.URL, OffsetFile: r.offset, Backoff: time.Millisecond,
 		Answerer: ask.Answerer{Store: r.st, Deliver: r.bp.OwnerAnswer}, Check: ownerTextChecker(r.t.TempDir())})
 	if err != nil {
 		r.t.Fatal(err)
@@ -329,6 +329,7 @@ func TestTelegramOffsetPersistedAcrossRestart(t *testing.T) {
 }
 
 func TestTelegramErrorsDoNotLeakToken(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	n := r.notifier()
 	r.api.srv.Close()

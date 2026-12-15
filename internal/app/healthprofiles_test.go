@@ -74,6 +74,7 @@ func composeHealthLangs(t *testing.T, home, remote string, python *[][]string) (
 // real launcher and the real sandbox; pytest itself is stood in for by a shell
 // command printing the failure, because the point is the verdict of its log.
 func TestHealthPythonFailureClassDecidesTheGate(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	home := shortHome(t)
 	eperm := sh("echo 'PermissionError: [Errno 1] Operation not permitted: /tmp/x'; exit 1")

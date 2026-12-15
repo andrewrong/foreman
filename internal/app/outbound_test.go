@@ -31,6 +31,7 @@ var (
 // the owner needs to see stay. The forge side, which keeps the full P2 and
 // terms check, is TestForgeWritesAreCheckedText in internal/forge/ops.
 func TestOutboundTextRequiresChecked(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	term := "gh" + "p_" + "R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a" // a token-shaped secret, built at run time
 	home := t.TempDir()
