@@ -123,9 +123,7 @@ func (r *digestRig) seedGit(at time.Time) {
 	}
 	remote, work := filepath.Join(root, "remote.git"), filepath.Join(root, "work")
 	r.g, r.remote, r.work = g, remote, work
-	for _, d := range []string{work} {
-		testkit.Mkdir(r.t, d)
-	}
+	testkit.Mkdir(r.t, work)
 	run := func(dir string, args ...string) {
 		r.t.Helper()
 		if _, err := g.Run(r.ctx, dir, args...); err != nil {

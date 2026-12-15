@@ -74,8 +74,7 @@ func checkNodeLog(t *testing.T, w *world, pre string, change map[string]string) 
 	if err != nil || ev.Name != model.EventCheckPass {
 		t.Fatalf("event %+v err %v", ev, err)
 	}
-	b := testkit.ReadFile(t, filepath.Join(r.RunDir, L0LogFile))
-	return b
+	return readLog(t, r)
 }
 
 // test:check-skips-prepare-at-a-linked-root (D-180): the check stage of a

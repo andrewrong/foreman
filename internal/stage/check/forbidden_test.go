@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
-	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // check:forbidden-paths (D-063, D-436): with no project list, a head touching
@@ -18,7 +17,6 @@ func TestForbiddenPaths(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
-	testkit.Mkdir(t, filepath.Join(w.sess.Dir, ".github", "workflows"))
 	w.commit(map[string]string{".github/workflows/ci.yml": "name: ci\n"})
 	if ev, err := Run(ctx, w.env, w.req()); err != nil || ev.Name != model.EventCheckPass {
 		t.Fatalf("event %+v err %v, want check_pass for a workflow change", ev, err)

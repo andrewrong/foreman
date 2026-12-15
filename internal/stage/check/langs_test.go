@@ -60,8 +60,7 @@ func l0Log(t *testing.T, w *world, ov map[string]model.ProfileOverride, fullOn [
 	if err != nil || ev.Name != model.EventCheckPass {
 		t.Fatalf("event %+v err %v", ev, err)
 	}
-	b := testkit.ReadFile(t, filepath.Join(r.RunDir, L0LogFile))
-	return b
+	return readLog(t, r)
 }
 
 func mustHave(t *testing.T, log string, want ...string) {

@@ -49,8 +49,7 @@ func TestBaseLangPreparesOtherLanguageRoots(t *testing.T) {
 		t.Fatalf("base run: %+v", got)
 	}
 	dir, _ := HealthRunDir(home, "deps", "go")
-	b := testkit.ReadFile(t, filepath.Join(dir, L0LogFile))
-	log := b
+	log := testkit.ReadFile(t, filepath.Join(dir, L0LogFile))
 	mustHave(t, log, "ts-prepare dir=web", "go-own-ran")
 	if strings.Index(log, "ts-prepare") > strings.Index(log, "go-own-ran") {
 		t.Errorf("the go command ran before the typescript prepare:\n%s", log)

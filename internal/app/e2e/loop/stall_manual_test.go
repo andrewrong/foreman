@@ -27,7 +27,6 @@ func stallWorldWindow(t *testing.T, deploy string, window func(now time.Time) st
 	t.Helper()
 	s := NewScenarioSeeded(t, noSeed)
 	cfgDir := filepath.Join(s.Cfg.Home, "config")
-	testkit.Mkdir(t, cfgDir)
 	toml := "[services.widgets]\nway = \"docker\"\nrepo = \"" + s.Cfg.Repo.String() + "\"\ndeploy = \"" + deploy + "\"\n"
 	if window != nil {
 		toml += window(s.Clk.Now())

@@ -38,8 +38,7 @@ func (f *fakeShm) Remove(id int) error { f.removed = append(f.removed, id); retu
 
 func readLog(t *testing.T, r Request) string {
 	t.Helper()
-	b := testkit.ReadFile(t, filepath.Join(r.RunDir, L0LogFile))
-	return b
+	return testkit.ReadFile(t, filepath.Join(r.RunDir, L0LogFile))
 }
 
 // D-325: after an L0 command ends, leaked segments are removed and the L0 log

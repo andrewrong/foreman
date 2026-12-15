@@ -293,8 +293,7 @@ func (r *intakeRig) contextOf() string {
 	if len(files) != 1 {
 		r.t.Fatalf("want one run directory in flight, found %v", files)
 	}
-	raw := testkit.ReadFile(r.t, files[0])
-	return raw
+	return testkit.ReadFile(r.t, files[0])
 }
 
 func (r *intakeRig) stored() (title string, size, status string) {

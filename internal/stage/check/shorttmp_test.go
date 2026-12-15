@@ -58,8 +58,7 @@ func TestL0ShortTmpdir(t *testing.T) {
 	if err != nil || ev.Name != model.EventCheckPass {
 		t.Fatalf("event %+v err %v", ev, err)
 	}
-	b := testkit.ReadFile(t, seen)
-	tmp := b
+	tmp := testkit.ReadFile(t, seen)
 	root, err := launch.ShortTmpRoot()
 	if err != nil {
 		t.Fatal(err)
