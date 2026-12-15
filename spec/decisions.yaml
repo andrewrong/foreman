@@ -2777,3 +2777,10 @@ decisions:
     enforced_by: "test:install-way-rejects-run-and-health；test:install-way-stages-before-rename；test:install-way-copies-artifacts-atomically；test:install-way-records-deployed-commit；test:install-way-failure-keeps-old-files"
     status: active
     # end D-458
+  - id: D-460
+    date: 2026-12-15
+    amends: D-377
+    statement: "（任务 460；补充 D-377 的编辑规则，不修改它，F8；事因：每个服务的 env 都写在一行内联表（env = { A = \"1\" }）或点号键（env.A = \"1\"）里，D-377 的 ApplyEdit 对这两种写法一律拒绝并让 owner 自己改那一行，owner 不信任手改，所有 env 改动因此卡住）D-460：① 对 env.<名> 的编辑，服务的 env 是内联表或点号键时，ApplyEdit 先把它改写成独立的 [services.<服务>.env] 段，再套用改动，仍是一次原子写：新段紧跟在该服务自己的表之后（下一个表之前；紧贴下一个表上方的注释行仍留在下一个表上方），每个已有条目一行 KEY = value，键、值文本与 TOML 类型逐字保留（含值里的 = 、逗号、括号和非字符串值），内联表末尾的注释移到新段头行；文件其余部分（注释、其他服务、顺序）逐字节不变。已是独立段或没有 env 的行为不变。② 失败即关闭：改写后重新解析，解码结果必须恰好等于“原配置加这一项 env 改动”（verifyEnvEdit），不等、无法解析、多行内联表、无法识别的 env 写法一律拒绝，文件不动；Open 与 apply 仍各自再跑 CheckEdit 与 services.Parse。③ 不新增依赖：解析与比对用已登记的 BurntSushi/toml（D-076），改写只对 env 所在的行做精确文本替换，由 ②的重新解析兜底，其余键（run、build 等）仍不在可提议范围内（D-377 白名单不变）。env 值（密钥目录路径、${...}、file: 引用、字面量串、转义串）逐字保留，keeper 不展开 env 值（Parse 原样保存，supervise 原样传入），改写不读被引用的文件。④ 未覆盖：内联表跨多行（TOML 1.1）、带引号的 \"env\" 键、点号 env 键的值跨行，这些写法会被拒绝并提示自己编辑；真实线上 services.toml。services.Parse 只接受字符串 env 值，非字符串值只在改写层面验证保留，不经 Parse。"
+    enforced_by: "test:config-edit-converts-inline-env-to-section；test:config-edit-converts-dotted-env-to-section；test:config-edit-existing-section-unchanged-behaviour；test:config-edit-refuses-when-reparse-differs；test:config-edit-inline-env-applied-through-keeper；test:config-edit-env-references-stay-verbatim"
+    status: active
+    # end D-460

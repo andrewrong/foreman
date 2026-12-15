@@ -140,10 +140,16 @@ func ApplyEdit(text string, e Edit) (string, error) {
 	start, end := findSection(lines, e.section())
 	if start < 0 { // env table not there yet
 		s, en := findSection(lines, svcHead)
-		for _, l := range lines[s:en] {
-			if strings.HasPrefix(strings.TrimSpace(l), "env") {
-				return "", errors.New("该服务的 env 不是独立的 [services.<name>.env] 段（内联或点号写法），无法安全编辑；请自己编辑")
+		if hasEnvLines(lines[s+1 : en]) { // inline or dotted env: make it a section (D-460)
+			out, err := envToSection(lines, s, en, e)
+			if err != nil {
+				return "", err
 			}
+			after := strings.Join(out, "\n")
+			if err := verifyEnvEdit(text, after, e); err != nil {
+				return "", err
+			}
+			return after, nil
 		}
 		return strings.TrimRight(text, "\n") + "\n\n" + e.section() + "\n" + e.bareKey() + " = " + e.Literal() + "\n", nil
 	}
