@@ -795,13 +795,9 @@ tests:
 - {"name":"test:prod-audit-row-per-call","covers":["D-432"]}
 - {"name":"test:prod-caller-identity","covers":["D-337","D-432"]}
 - {"name":"test:prod-cli-fails-when-foremand-down","covers":["D-432"]}
-- {"name":"test:prod-cli-out-http-only","covers":["D-448"]}
-- {"name":"test:prod-cli-out-refuses-link-and-dir","covers":["D-448"]}
-- {"name":"test:prod-cli-out-says-truncated","covers":["D-448"]}
-- {"name":"test:prod-cli-out-writes-file","covers":["D-448"]}
 - {"name":"test:prod-cli-reports-unavailable-session","covers":["D-339"]}
 - {"name":"test:prod-cli-reports-vanished-session-socket","covers":["D-339"]}
-- {"name":"test:prod-cli-roundtrip-via-foremand","covers":["D-432","D-444"]}
+- {"name":"test:prod-cli-roundtrip-via-foremand","covers":["D-432","D-444","D-448"]}
 - {"name":"test:prod-cli-uses-session-socket","covers":["D-337"]}
 - {"name":"test:prod-config-validates","covers":["D-432"]}
 - {"name":"test:prod-dsn-from-service-secret","covers":["D-432"]}
@@ -826,6 +822,9 @@ tests:
 - {"name":"test:prod-log-since-grep-tail","covers":["D-432"]}
 - {"name":"test:prod-log-since-log-formats","covers":["D-432"]}
 - {"name":"test:prod-log-since-no-parseable-timestamp","covers":["D-432"]}
+- {"name":"test:prod-out-refuses-link-and-dir","covers":["D-448"]}
+- {"name":"test:prod-out-says-truncated","covers":["D-448"]}
+- {"name":"test:prod-out-writes-file","covers":["D-448"]}
 - {"name":"test:prod-redacts-secrets-only","covers":["D-432"]}
 - {"name":"test:prod-secret-leak-notice","covers":["D-432"]}
 - {"name":"test:prod-service-container-validates","covers":["D-432"]}

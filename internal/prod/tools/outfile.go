@@ -1,4 +1,4 @@
-package main
+package tools
 
 import (
 	"errors"
@@ -6,14 +6,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-
-	"github.com/andrewrong/foreman/internal/prod/tools"
 )
 
-// checkOutPath makes sure --out names a regular file or nothing yet: a
+// CheckOutPath makes sure --out names a regular file or nothing yet: a
 // directory or a symlink is refused (D-448). It returns the absolute path;
 // where the file may live is left to the OS sandbox.
-func checkOutPath(path string) (string, error) {
+func CheckOutPath(path string) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return "", err
@@ -30,11 +28,11 @@ func checkOutPath(path string) (string, error) {
 	return abs, nil
 }
 
-// writeOut writes the reply body to abs (mode 0600, replacing a regular file
+// WriteOut writes the reply body to abs (mode 0600, replacing a regular file
 // atomically, never following a link) and returns the summary printed instead
 // of the body (D-448).
-func writeOut(abs, reply string) (string, error) {
-	rep, err := tools.ParseFileReply(reply)
+func WriteOut(abs, reply string) (string, error) {
+	rep, err := ParseFileReply(reply)
 	if err != nil {
 		return "", err
 	}

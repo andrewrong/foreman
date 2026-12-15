@@ -12,6 +12,7 @@ import (
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/app/stages"
+	"github.com/andrewrong/foreman/internal/prod/tools"
 	"github.com/andrewrong/foreman/prompts"
 )
 
@@ -38,7 +39,7 @@ func runProd(args []string, stdout, stderr io.Writer) int {
 	}
 	do := func(ctx context.Context, socket string) (string, error) { return client.Prod(ctx, socket, req) }
 	if req.ToFile {
-		abs, err := checkOutPath(out)
+		abs, err := tools.CheckOutPath(out)
 		if err != nil {
 			fmt.Fprintf(stderr, "foreman prod: %v\n", err)
 			return 1
@@ -49,7 +50,7 @@ func runProd(args []string, stdout, stderr io.Writer) int {
 			if err != nil {
 				return "", err
 			}
-			return writeOut(abs, reply)
+			return tools.WriteOut(abs, reply)
 		}
 	}
 	if sock := os.Getenv(stages.ProdSockEnv); sock != "" {
