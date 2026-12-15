@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"syscall"
 	"testing"
@@ -14,6 +15,18 @@ func TestMain(m *testing.M) {
 		// A session-like child: not an Apple platform binary, so `ps -E` can
 		// show its environment (it cannot for /bin/cat and friends).
 		_, _ = io.Copy(io.Discard, os.Stdin)
+		os.Exit(0)
+	}
+	if os.Getenv("FM_TEST_BLOCK") == "spawnhold" {
+		// Starts a "hold" child in a NEW process group (Setpgid, portable, unlike
+		// shell job control) and exits at once, orphaning it.
+		c := exec.Command(os.Args[0])
+		c.Env = append(os.Environ(), "FM_TEST_BLOCK=hold")
+		c.Stdout = os.Stdout
+		c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		if err := c.Start(); err != nil {
+			os.Exit(1)
+		}
 		os.Exit(0)
 	}
 	if os.Getenv("FM_TEST_BLOCK") == "hold" {

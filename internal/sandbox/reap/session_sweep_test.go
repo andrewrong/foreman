@@ -19,8 +19,8 @@ import (
 )
 
 // holdTree is the incident's shape (D-442): a Setsid session leader whose shell
-// runs a child in a NEW process group (job control, as an agent CLI's Bash tool
-// does), which double-forks a long-lived process with its TMPDIR changed.
+// runs a child in a NEW process group (as an agent CLI's Bash tool does; made
+// with Setpgid by the re-exec'd test binary, portable), which orphans a long-lived process with its TMPDIR changed.
 type holdTree struct {
 	leader *exec.Cmd
 	orphan int // the double-forked process
@@ -28,8 +28,7 @@ type holdTree struct {
 	out    *os.File // read end of the pipe the orphan (and leader) write to
 }
 
-const treeSpawn = `set -m
-/bin/sh -c '(TMPDIR=/fm-changed FM_TEST_BLOCK=hold "$0" </dev/null &)' "$FM_BIN"
+const treeSpawn = `TMPDIR=/fm-changed FM_TEST_BLOCK=spawnhold "$FM_BIN" </dev/null
 echo leader`
 
 const treeScript = treeSpawn + "\nread x"
