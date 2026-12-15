@@ -205,3 +205,38 @@ func TestForgeErrorMappingTransportFailure(t *testing.T) {
 		t.Fatalf("err = %#v", err)
 	}
 }
+
+// test:forge-client-no-meter (D-468): a Client built without a meter store
+// (the ship CLI has none) still serves requests whose responses carry
+// X-RateLimit-* headers or a rate-limit refusal, instead of dereferencing nil.
+func TestForgeClientNoMeter(t *testing.T) {
+	var n int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		n++
+		w.Header().Set("X-RateLimit-Limit", "5000")
+		w.Header().Set("X-RateLimit-Remaining", "0")
+		w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(t0().Add(time.Hour).Unix(), 10))
+		w.Header().Set("X-RateLimit-Resource", "core")
+		if n == 2 {
+			w.WriteHeader(http.StatusTooManyRequests)
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(srv.Close)
+	c := New(Config{BaseURL: srv.URL, Token: "tok", Clock: clock.NewFake(t0())})
+	u := Use{Resource: ResREST, Free: true}
+	for i := 0; i < 2; i++ {
+		req, err := c.REST().NewRequest(WithUse(context.Background(), u), "GET", "x", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		resp, err := c.REST().Do(req, &buf)
+		if i == 0 && (err != nil || resp.StatusCode != http.StatusOK) {
+			t.Fatalf("first request: %v", err)
+		}
+		if i == 1 {
+			_ = c.MapError(u, err)
+		}
+	}
+}

@@ -38,7 +38,7 @@ type Config struct {
 	BaseURL string // default https://api.github.com
 	Token   string // passed in by the caller (secrets module); never logged
 	HTTP    *http.Client
-	Meters  *meter.Store
+	Meters  *meter.Store // optional: nil gets a private store (a CLI without a gate still ingests headers safely)
 	Clock   clock.Clock
 	Cache   Cache // optional
 }
@@ -66,6 +66,9 @@ func New(cfg Config) *Client {
 	inner := hc.Transport
 	if inner == nil {
 		inner = http.DefaultTransport
+	}
+	if cfg.Meters == nil {
+		cfg.Meters = meter.NewStore()
 	}
 	c := &Client{meters: cfg.Meters, clk: cfg.Clock, plain: &http.Client{Transport: inner}}
 

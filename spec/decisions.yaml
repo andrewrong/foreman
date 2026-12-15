@@ -2817,3 +2817,9 @@ decisions:
     enforced_by: "test:ship-ci-dev-push-passes-pre-push-hook"
     status: active
     # end D-466
+  - id: D-468
+    date: 2026-12-15
+    statement: "（任务 468；事因：foreman ship 真实运行，推 ci/dev 后等 CI 时 panic：meter.(*Store).Observe 空指针，经 forge/client 的 ingestRT.RoundTrip，来自 shipci.CI.Runs）根因：cmd/foreman 的 ship 构造 client.New(client.Config{...}) 时没有 Meters（ship 是一次性 CLI，没有 gate 与 meter），而 client 的 ingest 层与错误映射无条件调用 c.meters。D-468：client.New 在 Config.Meters 为 nil 时创建私有的 meter.NewStore()，使 ingest 与 MarkExhausted 在没有共享仪表的调用方也安全；这样构造不可能写错，而不是在 meter.Store 的方法里埋 nil 判断，也不是让 ship 另造一份与 foremand 无关的仪表。该私有仪表不被 gate 读取，只在客户端内部有效。未覆盖：真实 GitHub 的 CI 轮询。"
+    enforced_by: "test:forge-client-no-meter"
+    status: active
+    # end D-468
