@@ -2677,3 +2677,10 @@ decisions:
     enforced_by: "test:prod-usage-single-source；test:prod-usage-in-window-rules"
     status: active
     # end D-445
+  - id: D-446
+    date: 2026-12-15
+    amends: D-304
+    statement: "（任务 446；事因：pairfob 的 R-pairfob-24 在 merging 里合并阶段重读 L1 得到真实失败，stage 发 l1_fail，bpexec 映射为 ci_fail，状态表只有 ci_wait 的 ci_fail 行，merging 没有，落入 B35 “unexpected event l1_fail in merging” 交接，coder 没拿到失败；状态表自己在 L1 失败分类处写的是“waiting(ci) 或 running(merge)，L1 失败 → 重跑一次，仍失败 → l1_fail”，前后不一致；只补充 D-304，不改其余，F8）① B61、B62、B63、B107、B108 的 from 由 [ci_wait] 改为 [ci_wait, merging]：merging 收到 ci_fail 与 ci_wait 同样处理（新签名且有修复轮 → queued 并带修复 effect，失败写入 check finding；已见签名或轮次用尽 → handed_off，finding 保留；D-304 的额外一轮同样适用）；② 失败源于 base（同样的失败 base 最近一次 run 也有）时，现有分类（stage/context/l1.go）只用来决定先重跑一次，重跑后仍失败的 l1_fail 事件不带“源于 base”的标记，本决定不新增该标记：base 红灯造成的 merging 失败暂与普通失败同样占修复轮，作为后续项（需要在 l1_fail 事件上带 base_red 并加 merging → ci_wait 的行，类似 B77）"
+    enforced_by: "test:blueprint-merging-ci-fail；test:e2e-merging-ci-fail-reaches-coder"
+    status: active
+    # end D-446

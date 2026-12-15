@@ -293,11 +293,11 @@ blueprint:
     - { id: B57, from: [reviewing], event: infra, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
     # ---- ci_wait：GitHub CI 一次 ----
     - { id: B60, from: [ci_wait], event: ci_pass, to: merging, effects: ["reset:ci_extensions", "create_run:merge"] }
-    - { id: B61, from: [ci_wait], event: ci_fail, guard: { rounds: below, repeat: new },  to: queued,     effects: ["reset:ci_extensions", "inc:repair_rounds", "add_findings:check", "set:next_session=repair"] }
-    - { id: B62, from: [ci_wait], event: ci_fail, guard: { rounds: below, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff] }
-    - { id: B63, from: [ci_wait], event: ci_fail, guard: { rounds: at_cap, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-304：失败签名 coder 已拿到过（重复）：照旧交接" }
-    - { id: B107, from: [ci_wait], event: ci_fail, guard: { rounds: at_cap, repeat: new, counter: below },  to: queued,     effects: ["reset:ci_extensions", "inc:ci_extra_round", "add_findings:check", "set:next_session=repair"], note: "D-304：coder 还没拿到的 CI 失败签名，通用修复预算用尽时仍给一轮修复（新会话，D-301）；一个需求只给一次，不占 repair_rounds；成本上限照旧在 dispatch 判断" }
-    - { id: B108, from: [ci_wait], event: ci_fail, guard: { rounds: at_cap, repeat: new, counter: at_cap }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-304：额外一轮已用过，或 owner 继续之后（D-223 ④，Decide 把 post_handoff 当作 at_cap）：交接" }
+    - { id: B61, from: [ci_wait, merging], event: ci_fail, guard: { rounds: below, repeat: new },  to: queued,     effects: ["reset:ci_extensions", "inc:repair_rounds", "add_findings:check", "set:next_session=repair"], note: "D-446：merging 里合并阶段重读 L1 得到真实失败（l1_fail 映射为 ci_fail）同走 B61-B63、B107、B108；此前 merging 无此行，落入 B35 交接而 coder 没拿到失败" }
+    - { id: B62, from: [ci_wait, merging], event: ci_fail, guard: { rounds: below, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff] }
+    - { id: B63, from: [ci_wait, merging], event: ci_fail, guard: { rounds: at_cap, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-304：失败签名 coder 已拿到过（重复）：照旧交接" }
+    - { id: B107, from: [ci_wait, merging], event: ci_fail, guard: { rounds: at_cap, repeat: new, counter: below },  to: queued,     effects: ["reset:ci_extensions", "inc:ci_extra_round", "add_findings:check", "set:next_session=repair"], note: "D-304：coder 还没拿到的 CI 失败签名，通用修复预算用尽时仍给一轮修复（新会话，D-301）；一个需求只给一次，不占 repair_rounds；成本上限照旧在 dispatch 判断" }
+    - { id: B108, from: [ci_wait, merging], event: ci_fail, guard: { rounds: at_cap, repeat: new, counter: at_cap }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-304：额外一轮已用过，或 owner 继续之后（D-223 ④，Decide 把 post_handoff 当作 at_cap）：交接" }
     - { id: B64, from: [ci_wait], event: ci_progress, guard: { counter: below },  to: ci_wait,    effects: [extend_deadline, "inc:ci_extensions"] }
     - { id: B65, from: [ci_wait], event: ci_progress, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
     - { id: B109, from: [ci_wait], event: deadline_passed, guard: { counter: below },  to: ci_wait,    effects: [extend_deadline, "inc:ci_never"], note: "D-362 1：ci_wait 到期时 GitHub 没有该 head 的任何 check run（CI 没启动）；forge 没有启动 CI 的操作，无可重触发，再等一个 35m（CI 可能晚启动）" }
