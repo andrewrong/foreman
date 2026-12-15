@@ -9,15 +9,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
-	"github.com/andrewrong/foreman/internal/procid"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/sandbox/reap"
 )
 
 // FlagRunSession selects the launcher mode of the foreman binary: foremand
@@ -27,65 +25,26 @@ import (
 const FlagRunSession = "-foreman-run-session"
 
 // PidFileName is written by the launcher into the run directory.
-const PidFileName = "pid.json"
+const PidFileName = reap.PidFileName
 
 // handshakeFD is the descriptor the launcher closes once pid.json is on disk;
 // foremand blocks on its read end instead of polling for the file.
 const handshakeFD = 3
 
-// PidFile is the content of pid.json: the process and when it started, so a
-// recycled pid is told apart from the session (reconciler idempotency).
-type PidFile struct {
-	Pid       int    `json:"pid"`
-	StartTime string `json:"start_time"`
-}
+// PidFile and its reader live in reap, which needs them to find a run's session.
+type PidFile = reap.PidFile
 
 // ReadPidFile reads runDir/pid.json; ok is false when it does not exist.
-func ReadPidFile(runDir string) (p PidFile, ok bool, err error) {
-	raw, err := os.ReadFile(filepath.Join(runDir, PidFileName))
-	if errors.Is(err, os.ErrNotExist) {
-		return p, false, nil
-	}
-	if err != nil {
-		return p, false, err
-	}
-	if err := json.Unmarshal(raw, &p); err != nil || p.Pid <= 0 {
-		return PidFile{}, false, fmt.Errorf("launch: bad %s in %s", PidFileName, runDir)
-	}
-	return p, true, nil
-}
+func ReadPidFile(runDir string) (PidFile, bool, error) { return reap.ReadPidFile(runDir) }
 
-// Alive reports whether the process of p is still the running session: it
-// exists, is not a zombie and started when pid.json says it did.
-func (p PidFile) Alive() bool {
-	start, zombie, ok := ProcInfo(p.Pid)
-	return ok && !zombie && procid.Same("", p.Pid, start, p.StartTime)
-}
+// ProcInfo reads a process's start time and state (see reap.ProcInfo).
+func ProcInfo(pid int) (start string, zombie, ok bool) { return reap.ProcInfo(pid) }
 
-// sysOutput runs a system tool in the C locale without trusting PATH: a launcher
-// runs with the session's minimal PATH, which on macOS does not contain /bin.
-func sysOutput(name string, args ...string) ([]byte, error) {
-	path := name
-	for _, p := range []string{"/usr/bin/" + name, "/bin/" + name} {
-		if _, err := os.Stat(p); err == nil {
-			path = p
-		}
-	}
-	cmd := exec.Command(path, args...)
-	cmd.Env = []string{"LC_ALL=C", "PATH=/bin:/usr/bin"}
-	return cmd.Output()
+// KillRun terminates a Run's session (see reap.KillRun).
+func KillRun(runDir string) ([]int, error) {
+	short, _ := ShortTmpPath(filepath.Base(runDir), runDir) // none if it cannot be named
+	return reap.KillRun(runDir, short)
 }
-
-// psRow is the ps columns of one process as fields, none if there is no such one.
-func psRow(pid int, cols string) []string {
-	out, _ := sysOutput("ps", "-o", cols, "-p", strconv.Itoa(pid))
-	return strings.Fields(string(out))
-}
-
-// ProcInfo reads a process's start time (RFC3339 UTC, independent of the
-// caller's TZ, D-418) and state with ps (works on macOS and Linux; there is no
-// /proc on macOS).
-func ProcInfo(pid int) (start string, zombie, ok bool) { return procid.Info("", pid) }
 
 // Handle is a session started by StartDetached. Done closes when the process
 // exited and was reaped; it exists so tests can wait for a real exit without

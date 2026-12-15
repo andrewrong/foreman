@@ -1,4 +1,4 @@
-package launch
+package reap
 
 import (
 	"os"
@@ -26,7 +26,7 @@ func sessionMembers(sid int) ([]int, error) {
 	if mine, err := unix.Getsid(0); err == nil && mine == sid {
 		return nil, nil // never the caller's own session
 	}
-	out, err := sysOutput("ps", "-A", "-o", "pid=")
+	out, err := SysOutput("ps", "-A", "-o", "pid=")
 	if err != nil {
 		return nil, err
 	}
@@ -55,12 +55,12 @@ func sessionOf(runDir string) (sid int, ok bool) {
 	if err != nil || !found || !usableDir(runDir) {
 		return 0, false
 	}
-	return pf.Pid, sessionTrusted(pf.Pid, pf.StartTime)
+	return pf.Pid, SessionTrusted(pf.Pid, pf.StartTime)
 }
 
-// sessionTrusted reports whether pid, recorded with the start time start, can
+// SessionTrusted reports whether pid, recorded with the start time start, can
 // still name its session: no live process of that pid started at another time.
-func sessionTrusted(pid int, start string) bool {
+func SessionTrusted(pid int, start string) bool {
 	now, _, exists := ProcInfo(pid)
 	return !exists || procid.Same("", pid, now, start)
 }

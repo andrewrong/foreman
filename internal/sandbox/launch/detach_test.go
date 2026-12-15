@@ -29,16 +29,6 @@ func TestMain(m *testing.M) {
 		<-c
 		os.Exit(0)
 	}
-	if os.Getenv("FM_TEST_BLOCK") == "ignoreterm" {
-		// Same, but it survives SIGTERM (saying so on stdout), like a daemon
-		// that ignores the polite request.
-		c := make(chan os.Signal, 1)
-		signal.Notify(c, syscall.SIGTERM)
-		fmt.Println("ready")
-		for range c {
-			fmt.Println("ignored")
-		}
-	}
 	os.Exit(m.Run())
 }
 

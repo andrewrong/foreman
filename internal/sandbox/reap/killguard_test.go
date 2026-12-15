@@ -1,4 +1,4 @@
-package launch
+package reap
 
 import (
 	"os"
@@ -59,10 +59,10 @@ func TestUnusableRunDirSignalsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, dir := range []string{"", "/", ".", "rel"} {
-		if killed, err := killRun(kill, dir); err != nil || len(killed) != 0 {
+		if killed, err := killRun(kill, dir, ""); err != nil || len(killed) != 0 {
 			t.Errorf("KillRun(%q) = %v, %v; want nothing", dir, killed, err)
 		}
-		if pids, err := ScanTmpdir(dir); err != nil || len(pids) != 0 {
+		if pids, err := ScanTmpdir(dir, ""); err != nil || len(pids) != 0 {
 			t.Errorf("ScanTmpdir(%q) = %d pids, %v; want none", dir, len(pids), err)
 		}
 		if n, err := reapStrays(kill, clock.NewFake(time.Unix(0, 0)), 0, nil, dir); err != nil || n != 0 {
@@ -78,7 +78,7 @@ func TestUnusableRunDirSignalsNothing(t *testing.T) {
 // process that is older than the binary, and pid 1, are never signalled.
 func TestTestBinarySignalsOnlyYoungerProcesses(t *testing.T) {
 	kill, got := recordKills()
-	out, err := sysOutput("ps", "-axo", "pid=")
+	out, err := SysOutput("ps", "-axo", "pid=")
 	if err != nil {
 		t.Skip("ps unavailable")
 	}

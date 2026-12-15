@@ -1,4 +1,4 @@
-package launch
+package reap
 
 import (
 	"bufio"
@@ -14,8 +14,6 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"github.com/andrewrong/foreman/internal/clock"
 
 	"golang.org/x/sys/unix"
 )
@@ -117,7 +115,7 @@ func TestKillRunReapsSessionDescendants(t *testing.T) {
 
 	runDir := t.TempDir()
 	writePid(t, runDir, tr.leader.Process.Pid)
-	killed, err := KillRun(runDir)
+	killed, err := KillRun(runDir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +143,7 @@ func TestKillRunReapsOrphansAfterLeaderExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-tr.gone
-	if killed, err := KillRun(runDir); err != nil || !slices.Contains(killed, tr.orphan) {
+	if killed, err := KillRun(runDir, ""); err != nil || !slices.Contains(killed, tr.orphan) {
 		t.Fatalf("KillRun = %v, %v; want the orphan %d", killed, err, tr.orphan)
 	}
 	if !tr.awaitEOF(t) {
@@ -184,56 +182,4 @@ func stillAlive(t *testing.T, other *exec.Cmd) {
 	if err := other.Wait(); err != nil {
 		t.Errorf("the process of another session was killed: %v", err)
 	}
-}
-
-// test:cleanup-end-reaps-session-descendants (D-442): an L0 command (through
-// Launcher.Run and its Cleanup) leaves a double-forked process in a new group
-// with another TMPDIR; End terminates it, and leaves another session alone.
-func TestCleanupEndReapsSessionDescendants(t *testing.T) {
-	pr, pw, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pr.Close()
-	other := startOtherSession(t)
-	fake := clock.NewFake(time.Unix(1_000_000, 0))
-	l := Launcher{PassThrough: true, Clock: fake}
-	pol := newPolicy(t)
-	cl := l.BeginCleanup(pol)
-	exit, err := l.Run(context.Background(), pol, []string{"/bin/sh", "-c", treeSpawn},
-		IO{Stdout: pw, ExtraEnv: map[string]string{"FM_BIN": os.Args[0]}, Cleanup: cl})
-	_ = pw.Close()
-	if err != nil || exit.Code != 0 {
-		t.Fatalf("command = %+v, %v", exit, err)
-	}
-	var orphan int
-	sc := bufio.NewScanner(pr)
-	for orphan == 0 && sc.Scan() {
-		if f := strings.Fields(sc.Text()); len(f) == 2 && f[0] == "hold" {
-			orphan, _ = strconv.Atoi(f[1])
-		}
-	}
-	if orphan == 0 {
-		t.Fatal("the command left no process behind")
-	}
-	t.Cleanup(func() { _ = syscall.Kill(orphan, syscall.SIGKILL) })
-	tree := holdTree{out: pr}
-	done := make(chan string, 1)
-	go func() { done <- cl.End() }()
-	var line string
-	for ended := false; !ended; {
-		select {
-		case line = <-done:
-			ended = true
-		default:
-			fake.AdvanceToNext(time.Hour)
-		}
-	}
-	if !strings.Contains(line, "terminated 1 stray") {
-		t.Errorf("cleanup line = %q, want one stray terminated", line)
-	}
-	if !tree.awaitEOF(t) {
-		t.Fatal("the double-forked descendant survived the command's cleanup")
-	}
-	stillAlive(t, other)
 }
