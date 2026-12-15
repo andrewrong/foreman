@@ -17,6 +17,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // submitEnv is a home serving project foreman, with a work.db and the daemon's
@@ -210,12 +211,7 @@ func TestDraftSubmitRefusesAPendingId(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(e.home, "inbox"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(e.home, "inbox", "by-hand.json"), raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, filepath.Join(e.home, "inbox", "by-hand.json"), string(raw))
 	code, out := e.submit(e.draft("R-foreman-1", nil))
 	if code != 1 || !strings.Contains(out, "already pending") || !strings.Contains(out, "by-hand.json") {
 		t.Fatalf("code %d, %q", code, out)
@@ -241,12 +237,7 @@ func TestDraftSubmitRefusesAUsedId(t *testing.T) {
 // test:draft-submit-reuses-a-rejected-id (D-372).
 func TestDraftSubmitReusesARejectedId(t *testing.T) {
 	e := newSubmitEnv(t)
-	if err := os.MkdirAll(filepath.Join(e.home, "inbox"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(e.home, "inbox", "R-foreman-1.json"), []byte(`{"req_id":"R-foreman-1"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, filepath.Join(e.home, "inbox", "R-foreman-1.json"), `{"req_id":"R-foreman-1"}`)
 	if _, err := e.inbox.Inbox(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -273,9 +264,7 @@ func TestDraftSubmitRefusesUnusableInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	big := append(raw, bytes.Repeat([]byte(" "), lifecycle.InboxMaxBytes)...)
-	if err := os.WriteFile(file, big, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, file, string(big))
 	if code, out := e.submit(file); code != 1 || !strings.Contains(out, "bytes") {
 		t.Fatalf("oversize: code %d, %q", code, out)
 	}

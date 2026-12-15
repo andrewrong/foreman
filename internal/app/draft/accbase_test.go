@@ -2,34 +2,13 @@ package draft
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/app/rehearse"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
-
-// accGit runs git in dir with a fixed identity.
-func accGit(t *testing.T, dir string, args ...string) {
-	t.Helper()
-	c := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.invalid"}, args...)...)
-	c.Dir = dir
-	if out, err := c.CombinedOutput(); err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-}
-
-func accWrite(t *testing.T, dir, name, body string) {
-	t.Helper()
-	p := filepath.Join(dir, name)
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
 
 const miseGo = "[tools]\ngo = \"1.27.1\"\n"
 
@@ -39,15 +18,15 @@ const miseGo = "[tools]\ngo = \"1.27.1\"\n"
 func staleRepo(t *testing.T) string {
 	t.Helper()
 	repo := t.TempDir()
-	accGit(t, repo, "init", "-q", "-b", "dev/v1")
-	accWrite(t, repo, "main.go", "package x\n")
-	accGit(t, repo, "add", ".")
-	accGit(t, repo, "commit", "-q", "-m", "base")
-	accWrite(t, repo, "mise.toml", miseGo)
-	accGit(t, repo, "add", ".")
-	accGit(t, repo, "commit", "-q", "-m", "add mise.toml")
-	accGit(t, repo, "update-ref", "refs/remotes/origin/dev/v1", "HEAD")
-	accGit(t, repo, "reset", "-q", "--hard", "HEAD~1")
+	testkit.Git(t, repo, "init", "-q", "-b", "dev/v1")
+	testkit.WriteFile(t, filepath.Join(repo, "main.go"), "package x\n")
+	testkit.Git(t, repo, "add", ".")
+	testkit.Git(t, repo, "commit", "-q", "-m", "base")
+	testkit.WriteFile(t, filepath.Join(repo, "mise.toml"), miseGo)
+	testkit.Git(t, repo, "add", ".")
+	testkit.Git(t, repo, "commit", "-q", "-m", "add mise.toml")
+	testkit.Git(t, repo, "update-ref", "refs/remotes/origin/dev/v1", "HEAD")
+	testkit.Git(t, repo, "reset", "-q", "--hard", "HEAD~1")
 	return repo
 }
 
@@ -82,19 +61,16 @@ func TestDraftCheckAcceptanceFreshBase(t *testing.T) {
 // is there; the working copy is only the fallback (a window that cannot read it).
 func TestDraftCheckAcceptancePrefersMirror(t *testing.T) {
 	repo := staleRepo(t)
-	accGit(t, repo, "update-ref", "-d", "refs/remotes/origin/dev/v1") // the working copy cannot help
+	testkit.Git(t, repo, "update-ref", "-d", "refs/remotes/origin/dev/v1") // the working copy cannot help
 	f := realCheckoutFake(t, repo)
 	mirror := filepath.Join(os.Getenv("FOREMAN_HOME"), "projects", "foreman", "repo.git")
-	if err := os.MkdirAll(filepath.Dir(mirror), 0o700); err != nil {
-		t.Fatal(err)
-	}
 	src := t.TempDir()
-	accGit(t, src, "clone", "-q", repo, "w")
+	testkit.Git(t, src, "clone", "-q", repo, "w")
 	w := filepath.Join(src, "w")
-	accWrite(t, w, "mise.toml", miseGo)
-	accGit(t, w, "add", ".")
-	accGit(t, w, "commit", "-q", "-m", "add mise.toml")
-	accGit(t, w, "clone", "-q", "--bare", w, mirror)
+	testkit.WriteFile(t, filepath.Join(w, "mise.toml"), miseGo)
+	testkit.Git(t, w, "add", ".")
+	testkit.Git(t, w, "commit", "-q", "-m", "add mise.toml")
+	testkit.Git(t, w, "clone", "-q", "--bare", w, mirror)
 	code, out, _ := f.check(t, accDraft(t, "go build ./..."))
 	if code != 0 || strings.Contains(out, "no mise.toml") {
 		t.Fatalf("code %d; the mirror's base has mise.toml: %q", code, out)
@@ -106,10 +82,10 @@ func TestDraftCheckAcceptancePrefersMirror(t *testing.T) {
 func prepareFake(t *testing.T) *accFake {
 	t.Helper()
 	f := newAccFake(t)
-	accWrite(t, f.dir, "mise.toml", "[tools]\nnode = \"24\"\nbun = \"1.4.2\"\n")
-	accWrite(t, f.dir, "pwa/package.json", "{}\n")
-	accWrite(t, f.dir, "pwa/tsconfig.json", "{}\n")
-	accWrite(t, f.dir, "pwa/bun.lock", "{}\n")
+	testkit.WriteFile(t, filepath.Join(f.dir, "mise.toml"), "[tools]\nnode = \"24\"\nbun = \"1.4.2\"\n")
+	testkit.WriteFile(t, filepath.Join(f.dir, "pwa/package.json"), "{}\n")
+	testkit.WriteFile(t, filepath.Join(f.dir, "pwa/tsconfig.json"), "{}\n")
+	testkit.WriteFile(t, filepath.Join(f.dir, "pwa/bun.lock"), "{}\n")
 	wiringHome(t, plainProjectTOML)
 	return f
 }

@@ -1,10 +1,11 @@
 package draft
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 const wiringProjectTOML = "repo_path = \"/srv/foreman\"\ngithub_repo = \"acme/foreman\"\ndefault_branch = \"dev/v1\"\nl0 = [[\"true\"]]\n\n[draft]\nwiring_modules = [\"cmd/ot\"]\ninput_modules = [\"internal/pages\", \"internal/compute\"]\n"
@@ -45,15 +46,7 @@ const rolesTOML = "[role.intake]\ntimeout = \"20m\"\n[role.planner]\ntimeout = \
 func configHome(t *testing.T, projectTOML string) string {
 	t.Helper()
 	home := t.TempDir()
-	for rel, body := range map[string]string{"runtime.toml": runtimeTOML, "roles.toml": rolesTOML, "projects/foreman.toml": projectTOML} {
-		p := filepath.Join(home, "config", filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	testkit.WriteFiles(t, filepath.Join(home, "config"), map[string]string{"runtime.toml": runtimeTOML, "roles.toml": rolesTOML, "projects/foreman.toml": projectTOML})
 	return home
 }
 

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 func skillExample(t *testing.T, name string) map[string]any {
@@ -29,9 +31,7 @@ func writeDraft(t *testing.T, dir, name string, m map[string]any) string {
 		t.Fatal(err)
 	}
 	p := filepath.Join(dir, name)
-	if err := os.WriteFile(p, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, p, string(raw))
 	return p
 }
 

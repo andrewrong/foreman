@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/keeper/dockerway"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 const dockerService = `
@@ -48,13 +49,13 @@ func TestKeeperWiresDockerWay(t *testing.T) {
 	if err := os.MkdirAll(remote, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	gitIn(t, remote, "init", "-q", "-b", "main")
+	testkit.Git(t, remote, "init", "-q", "-b", "main")
 	if err := os.WriteFile(filepath.Join(remote, "compose.yaml"), []byte("services: {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	gitIn(t, remote, "add", "-A")
-	gitIn(t, remote, "commit", "-q", "-m", "init")
-	sha := strings.TrimSpace(gitIn(t, remote, "rev-parse", "HEAD"))
+	testkit.Git(t, remote, "add", "-A")
+	testkit.Git(t, remote, "commit", "-q", "-m", "init")
+	sha := testkit.Git(t, remote, "rev-parse", "HEAD")
 
 	bin := filepath.Join(work, "bin")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
@@ -83,10 +84,10 @@ func TestKeeperWiresDockerWay(t *testing.T) {
 			if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
 				return err
 			}
-			gitIn(t, filepath.Dir(dir), "clone", "-q", "--no-checkout", remote, dir)
+			testkit.Git(t, filepath.Dir(dir), "clone", "-q", "--no-checkout", remote, dir)
 			return nil
 		}
-		gitIn(t, dir, "fetch", "-q", "--prune", "--tags", "origin")
+		testkit.Git(t, dir, "fetch", "-q", "--prune", "--tags", "origin")
 		return nil
 	}
 	way := k.Dep.Docker.(*dockerway.Way)

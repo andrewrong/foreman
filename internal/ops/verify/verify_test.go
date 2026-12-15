@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,6 +12,7 @@ import (
 	"github.com/andrewrong/foreman/internal/ops"
 	"github.com/andrewrong/foreman/internal/ops/hook"
 	"github.com/andrewrong/foreman/internal/ops/verify"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 const fxOpsToml = `schema = "foreman.ops/1"
@@ -47,41 +47,12 @@ func fxFiles() map[string]string {
 	return files
 }
 
-func gitIn(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-	cmd := exec.Command("git", append([]string{"-c", "user.name=Dev", "-c", "user.email=dev@users.noreply.example.test"}, args...)...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-	return string(out)
-}
-
-func writeFx(t *testing.T, dir string, files map[string]string) {
-	t.Helper()
-	for name, body := range files {
-		p := filepath.Join(dir, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
 // fxRepo is a repository with the fixture committed on main and a feature
 // branch checked out.
 func fxRepo(t *testing.T, files map[string]string) string {
 	t.Helper()
-	dir := t.TempDir()
-	gitIn(t, dir, "init", "-q", "-b", "main")
-	writeFx(t, dir, files)
-	gitIn(t, dir, "add", "-A")
-	gitIn(t, dir, "commit", "-q", "-m", "base")
-	gitIn(t, dir, "checkout", "-q", "-b", "feature")
+	dir := testkit.NewRepo(t, files)
+	testkit.Git(t, dir, "checkout", "-q", "-b", "feature")
 	return dir
 }
 
@@ -107,7 +78,7 @@ const editA = "package a\n\nfunc A() int { return 2 }\n"
 
 func TestVerifyTestsChangedAndDependents(t *testing.T) {
 	dir := fxRepo(t, fxFiles())
-	writeFx(t, dir, map[string]string{"a/a.go": editA})
+	testkit.WriteFiles(t, dir, map[string]string{"a/a.go": editA})
 	code, out := runVerifyCmd(t, dir, "--full")
 	if code != 0 || !strings.Contains(out, "PASS verify") {
 		t.Fatalf("verify = %d\n%s", code, out)
@@ -126,7 +97,7 @@ func TestVerifyTestsChangedAndDependents(t *testing.T) {
 
 func TestVerifyNeverRunsAllPackages(t *testing.T) {
 	dir := fxRepo(t, fxFiles())
-	writeFx(t, dir, map[string]string{"a/a.go": editA})
+	testkit.WriteFiles(t, dir, map[string]string{"a/a.go": editA})
 	_, out := runVerifyCmd(t, dir, "--plan")
 	for _, l := range strings.Split(out, "\n") {
 		if strings.HasPrefix(l, "go test") && strings.Contains(l, "./...") && !strings.Contains(l, "/...") {
@@ -140,11 +111,11 @@ func TestVerifyNeverRunsAllPackages(t *testing.T) {
 
 func TestVerifyConditionalSuiteTriggers(t *testing.T) {
 	dir := fxRepo(t, fxFiles())
-	writeFx(t, dir, map[string]string{"a/a.go": editA})
+	testkit.WriteFiles(t, dir, map[string]string{"a/a.go": editA})
 	if _, out := runVerifyCmd(t, dir, "--plan"); strings.Contains(out, "e2e") {
 		t.Fatalf("e2e suite triggered by an unrelated change:\n%s", out)
 	}
-	writeFx(t, dir, map[string]string{"internal/stage/stage.go": "package stage\n\nfunc S() { _ = 1 }\n"})
+	testkit.WriteFiles(t, dir, map[string]string{"internal/stage/stage.go": "package stage\n\nfunc S() { _ = 1 }\n"})
 	_, out := runVerifyCmd(t, dir, "--plan")
 	if !strings.Contains(out, "suites: e2e") || !strings.Contains(out, "./e2e/...") {
 		t.Fatalf("e2e suite not triggered by internal/stage:\n%s", out)
@@ -158,7 +129,7 @@ func TestVerifyConditionalSuiteTriggers(t *testing.T) {
 func TestVerifyPrivacyViolationFails(t *testing.T) {
 	dir := fxRepo(t, fxFiles())
 	leak := "see " + "/Us" + "ers/someone/project\n" // assembled at run time (privguard P2)
-	writeFx(t, dir, map[string]string{"c/notes.md": leak})
+	testkit.WriteFiles(t, dir, map[string]string{"c/notes.md": leak})
 	code, out := runVerifyCmd(t, dir)
 	if code != 1 || !strings.HasPrefix(out, "FAIL verify: privacy failed") || !strings.Contains(out, "c/notes.md:1") {
 		t.Fatalf("verify = %d\n%s", code, out)
@@ -173,7 +144,7 @@ func TestVerifyOutputBounded(t *testing.T) {
 	files["ops.toml"] = fxOpsToml + "[[verify.step]]\nname = \"extra\"\nrun = [\"false\"]\n"
 	dir := fxRepo(t, files)
 	leak := strings.Repeat("see "+"/Us"+"ers/someone/project\n", 60)
-	writeFx(t, dir, map[string]string{
+	testkit.WriteFiles(t, dir, map[string]string{
 		"c/notes.md": leak,
 		"a/a.go":     "package a\n\nfunc A() int { return undefinedOne + undefinedTwo }\n",
 		"c/c.go":     "package c\nfunc   C()int{return 3}\n",
@@ -195,7 +166,7 @@ func TestVerifyOutputBounded(t *testing.T) {
 
 func TestVerifyStateRecordsTree(t *testing.T) {
 	dir := fxRepo(t, fxFiles())
-	writeFx(t, dir, map[string]string{"a/a.go": editA})
+	testkit.WriteFiles(t, dir, map[string]string{"a/a.go": editA})
 	if code, out := runVerifyCmd(t, dir); code != 0 {
 		t.Fatalf("verify = %d\n%s", code, out)
 	}
@@ -209,12 +180,12 @@ func TestVerifyStateRecordsTree(t *testing.T) {
 	if !ok || !st.Pass || st.Tree != tree {
 		t.Fatalf("state = %+v ok=%v, tree %s", st, ok, tree)
 	}
-	gitIn(t, dir, "add", "-A")
-	gitIn(t, dir, "commit", "-q", "-m", "change a")
+	testkit.Git(t, dir, "add", "-A")
+	testkit.Git(t, dir, "commit", "-q", "-m", "change a")
 	if again, _ := repo.TreeHash(ctx); again != tree {
 		t.Fatalf("committing changed the tree hash: %s vs %s", again, tree)
 	}
-	writeFx(t, dir, map[string]string{"a/a.go": "package a\n\nfunc A() int { return 3 }\n"})
+	testkit.WriteFiles(t, dir, map[string]string{"a/a.go": "package a\n\nfunc A() int { return 3 }\n"})
 	if changed, _ := repo.TreeHash(ctx); changed == tree {
 		t.Fatal("an edit left the tree hash unchanged")
 	}
@@ -232,9 +203,9 @@ func hookCode(t *testing.T, dir, command string) (int, string) {
 
 func TestHookPreCommitBlocksStaleTree(t *testing.T) {
 	dir := fxRepo(t, fxFiles())
-	writeFx(t, dir, map[string]string{"a/a.go": editA})
+	testkit.WriteFiles(t, dir, map[string]string{"a/a.go": editA})
 	const commit = `git commit -m "change a"`
-	gitIn(t, dir, "add", "-A")
+	testkit.Git(t, dir, "add", "-A")
 	code, msg := hookCode(t, dir, commit)
 	if code != 2 || strings.Count(msg, "\n") != 1 || !strings.Contains(msg, "has not been run") {
 		t.Fatalf("before verify: %d %q", code, msg)
@@ -245,16 +216,16 @@ func TestHookPreCommitBlocksStaleTree(t *testing.T) {
 	if code, msg := hookCode(t, dir, commit); code != 0 {
 		t.Fatalf("after a passing verify: %d %q", code, msg)
 	}
-	writeFx(t, dir, map[string]string{"a/a.go": "package a\n\nfunc A() int { return 3 }\n"})
-	gitIn(t, dir, "add", "-A")
+	testkit.WriteFiles(t, dir, map[string]string{"a/a.go": "package a\n\nfunc A() int { return 3 }\n"})
+	testkit.Git(t, dir, "add", "-A")
 	if code, msg := hookCode(t, dir, commit); code != 2 || !strings.Contains(msg, "changed since") {
 		t.Fatalf("stale tree: %d %q", code, msg)
 	}
-	writeFx(t, dir, map[string]string{"a/a.go": "package a\n\nfunc A() int { return undefinedOne }\n"})
+	testkit.WriteFiles(t, dir, map[string]string{"a/a.go": "package a\n\nfunc A() int { return undefinedOne }\n"})
 	if c, _ := runVerifyCmd(t, dir); c != 1 {
 		t.Fatalf("a broken tree verified: %d", c)
 	}
-	gitIn(t, dir, "add", "-A")
+	testkit.Git(t, dir, "add", "-A")
 	if code, msg := hookCode(t, dir, commit); code != 2 || !strings.Contains(msg, "last foreman verify failed") {
 		t.Fatalf("failed verify: %d %q", code, msg)
 	}
@@ -292,15 +263,15 @@ func TestVerifyDeletedPackageFailsImporter(t *testing.T) {
 
 func TestHookBlocksPartiallyStagedTree(t *testing.T) {
 	dir := fxRepo(t, fxFiles())
-	writeFx(t, dir, map[string]string{"a/a.go": editA, "c/c.go": "package c\n\nfunc C() int { return 4 }\n"})
+	testkit.WriteFiles(t, dir, map[string]string{"a/a.go": editA, "c/c.go": "package c\n\nfunc C() int { return 4 }\n"})
 	if c, out := runVerifyCmd(t, dir); c != 0 {
 		t.Fatalf("verify = %d\n%s", c, out)
 	}
-	gitIn(t, dir, "add", "a/a.go") // c/c.go stays unstaged: the commit is not what verify tested
+	testkit.Git(t, dir, "add", "a/a.go") // c/c.go stays unstaged: the commit is not what verify tested
 	if code, msg := hookCode(t, dir, `git commit -m "only a"`); code != 2 || !strings.Contains(msg, "staged") {
 		t.Fatalf("partial stage: %d %q", code, msg)
 	}
-	gitIn(t, dir, "add", "-A")
+	testkit.Git(t, dir, "add", "-A")
 	if code, msg := hookCode(t, dir, `git commit -m "all"`); code != 0 {
 		t.Fatalf("fully staged tree blocked: %d %q", code, msg)
 	}
@@ -308,7 +279,7 @@ func TestHookBlocksPartiallyStagedTree(t *testing.T) {
 
 func TestHookAllowsStageAllAndCommit(t *testing.T) {
 	dir := fxRepo(t, fxFiles())
-	writeFx(t, dir, map[string]string{"a/a.go": editA})
+	testkit.WriteFiles(t, dir, map[string]string{"a/a.go": editA})
 	if c, out := runVerifyCmd(t, dir); c != 0 {
 		t.Fatalf("verify = %d\n%s", c, out)
 	}
@@ -328,7 +299,7 @@ func TestHookAllowsStageAllAndCommit(t *testing.T) {
 	if code, _ := hookCode(t, dir, `git commit -m x`); code != 2 {
 		t.Errorf("plain commit with an unstaged change: %d", code)
 	}
-	writeFx(t, dir, map[string]string{"a/a.go": "package a\n\nfunc A() int { return 9 }\n"})
+	testkit.WriteFiles(t, dir, map[string]string{"a/a.go": "package a\n\nfunc A() int { return 9 }\n"})
 	for _, cmd := range []string{`git add -A && git commit -m "x"`, `git commit -am "x"`, `git add -A; git -C . commit -m x`} {
 		if code, msg := hookCode(t, dir, cmd); code != 2 || !strings.Contains(msg, "changed since") {
 			t.Errorf("%q after an edit: %d %q", cmd, code, msg)

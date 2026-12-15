@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/andrewrong/foreman/internal/testkit"
 	"github.com/andrewrong/foreman/internal/workspace/git"
 )
 
@@ -54,8 +55,9 @@ func newSourceWorld(t *testing.T) *sourceWorld {
 	})
 	w := &sourceWorld{t: t, home: home, remote: filepath.Join(home, "fake-github"), dir: filepath.Join(home, "keeper", "build", "acme", "app"),
 		log: filepath.Join(home, "calls.log"), leakF: filepath.Join(home, "leak.flag")}
+	testkit.Mkdir(t, w.remote)
 	for _, a := range [][]string{{"init", "-q", "-b", "main"}, {"commit", "-q", "--allow-empty", "-m", "one"}} {
-		gitIn(t, w.remote, a...)
+		testkit.Git(t, w.remote, a...)
 	}
 	shimDir := filepath.Join(home, "shim")
 	if err := os.MkdirAll(shimDir, 0o755); err != nil {
@@ -126,12 +128,12 @@ func TestSourceFetchAuthenticatesCloneAndFetch(t *testing.T) {
 	if code, _, errb := w.fetch(); code != 0 {
 		t.Fatalf("first fetch (clone): exit %d: %s", code, errb)
 	}
-	gitIn(t, w.remote, "commit", "-q", "--allow-empty", "-m", "two")
-	want := gitIn(t, w.remote, "rev-parse", "HEAD")
+	testkit.Git(t, w.remote, "commit", "-q", "--allow-empty", "-m", "two")
+	want := testkit.Git(t, w.remote, "rev-parse", "HEAD")
 	if code, _, errb := w.fetch(); code != 0 {
 		t.Fatalf("second fetch: exit %d: %s", code, errb)
 	}
-	if got := gitIn(t, w.dir, "rev-parse", "origin/main"); got != want {
+	if got := testkit.Git(t, w.dir, "rev-parse", "origin/main"); got != want {
 		t.Errorf("origin/main = %s after the fetch; want %s", got, want)
 	}
 	var clones, fetches int
@@ -167,15 +169,16 @@ func TestSourceFetchAuthenticatesCloneAndFetch(t *testing.T) {
 func TestSourceFetchNeedsNoDaemon(t *testing.T) {
 	w := newSourceWorld(t)
 	mirror := filepath.Join(w.home, "projects", "foreman", "repo.git")
-	gitIn(t, mirror, "init", "-q", "--bare")
-	before := gitIn(t, mirror, "count-objects", "-v")
+	testkit.Mkdir(t, mirror)
+	testkit.Git(t, mirror, "init", "-q", "--bare")
+	before := testkit.Git(t, mirror, "count-objects", "-v")
 	if code, _, errb := w.fetch(); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb)
 	}
 	if _, err := os.Stat(filepath.Join(w.home, "run")); err == nil {
 		t.Error("the command created run/ (daemon state) under the home")
 	}
-	if got := gitIn(t, mirror, "count-objects", "-v"); got != before {
+	if got := testkit.Git(t, mirror, "count-objects", "-v"); got != before {
 		t.Errorf("project mirror changed:\n%s\n->\n%s", before, got)
 	}
 	realDir, err := filepath.EvalSymlinks(w.dir)
@@ -203,7 +206,7 @@ func TestSourceFetchLeaksNoToken(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errb)
 	}
 	b64 := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + sourceToken))
-	cfg := gitIn(t, w.dir, "config", "--local", "--list")
+	cfg := testkit.Git(t, w.dir, "config", "--local", "--list")
 	for name, text := range map[string]string{"stdout": out, "stderr": errb, ".git/config": cfg} {
 		if strings.Contains(text, sourceToken) || strings.Contains(text, b64) || strings.Contains(strings.ToLower(text), "extraheader") {
 			t.Errorf("%s holds the credential:\n%s", name, text)

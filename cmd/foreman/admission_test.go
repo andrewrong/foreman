@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // test:admission-unsupported-pm-in-health-and-config-check (D-323 5): a
@@ -39,15 +40,15 @@ func TestAdmissionUnsupportedPmInHealthAndConfigCheck(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(mirror), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	gitIn(t, work, "init", "-q", "-b", "dev/v1")
+	testkit.Git(t, work, "init", "-q", "-b", "dev/v1")
 	for name, body := range map[string]string{"package.json": "{}", "a.ts": "", "tsconfig.json": "{}", "bun.lockb": "", "mise.toml": "[tools]\nnode = \"22\"\n"} {
 		if err := os.WriteFile(filepath.Join(work, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	gitIn(t, work, "add", "-A")
-	gitIn(t, work, "commit", "-q", "-m", "seed")
-	gitIn(t, work, "clone", "-q", "--bare", work, mirror)
+	testkit.Git(t, work, "add", "-A")
+	testkit.Git(t, work, "commit", "-q", "-m", "seed")
+	testkit.Git(t, work, "clone", "-q", "--bare", work, mirror)
 
 	stores, err := sqlite.Open(ctx, filepath.Join(home, "db"), clock.NewFake(time.Unix(1_800_000_000, 0)))
 	if err != nil {
