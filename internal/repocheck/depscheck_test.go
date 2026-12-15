@@ -97,6 +97,7 @@ func (c *depCheck) checkPackage(from string, lp listedPkg) {
 		c.checkImport(from, fromMod, ie)
 	}
 	c.out = append(c.out, kitViolations(from, lp, c.modPath)...)
+	c.out = append(c.out, testkitViolations(from, lp, c.modPath)...)
 	if n := len(fanOut(c.modPath, lp.Imports)); n > md12MaxFanOut && fromMod != nil && fromMod.Module != "cli" && fromMod.Module != "repocheck" {
 		c.addf("%s imports %d repository packages, more than %d (MD-12)", from, n, md12MaxFanOut)
 	}
@@ -119,7 +120,7 @@ func (c *depCheck) checkImport(from string, fromMod *moduleDef, ie impEdge) {
 		c.addf("%s imports %s: repocheck must not be imported", from, rel)
 		return
 	}
-	if from == repocheckPkg {
+	if from == repocheckPkg || rel == testkitPkg {
 		return
 	}
 	toMod := c.pkgMod[rel]

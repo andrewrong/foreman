@@ -93,6 +93,19 @@ func kitViolations(from string, lp listedPkg, modPath string) []string {
 	return out
 }
 
+// D-470: internal/testkit holds test helpers shared by many packages. Only
+// _test.go files may import it, from any package; it sits outside the layer
+// and uses rules (those would forbid same-layer and non-listed test imports).
+const testkitPkg = "internal/testkit"
+
+// testkitViolations reports non-test imports of the testkit.
+func testkitViolations(from string, lp listedPkg, modPath string) []string {
+	if from != testkitPkg && slices.Contains(lp.Imports, modPath+"/"+testkitPkg) {
+		return []string{fmt.Sprintf("%s imports %s from a non-test file (D-470)", from, testkitPkg)}
+	}
+	return nil
+}
+
 // MD-2: go-github / githubv4 may be imported only by internal/forge/*.
 func isGithubClientImport(imp string) bool {
 	return strings.Contains(imp, "/go-github") || strings.Contains(imp, "githubv4")
@@ -310,6 +323,7 @@ const fixtureModules = `
 modules:
   - { module: clock,    layer: 0, uses: [], packages: [internal/clock] }
   - { module: spec,     layer: 0, uses: [clock], packages: [internal/spec/model] }
+  - { module: testkit,  layer: 0, uses: [clock], packages: [internal/testkit] }
   - { module: big,      layer: 0, uses: [], packages: [internal/big/main, internal/big/p1, internal/big/p2, internal/big/p3, internal/big/p4, internal/big/p5, internal/big/p6, internal/big/p7, internal/big/p8, internal/big/p9] }
   - { module: store,    layer: 1, uses: [clock], packages: [internal/store/sqlite] }
   - { module: config,   layer: 1, uses: [clock, store, spec], packages: [internal/config/revision, internal/config/schema] }
@@ -413,6 +427,14 @@ func TestModuleDepsDetectsViolations(t *testing.T) {
 		{"D-099 kit from other test", map[string][]string{"cmd/foreman": nil, "internal/app/e2e/kit": nil}, map[string]string{
 			"cmd/foreman/x_test.go": "package p\nimport _ \"" + fixtureMod + "/internal/app/e2e/kit\"\n",
 		}, "only tests under internal/app/e2e/ may (D-099)"},
+		{"D-470 testkit from a same-layer test", map[string][]string{"internal/spec/model": nil, "internal/testkit": nil}, map[string]string{
+			"internal/spec/model/x_test.go": "package p\nimport _ \"" + fixtureMod + "/internal/testkit\"\n",
+		}, ""},
+		{"D-470 testkit from a higher-layer test", map[string][]string{"internal/pipeline/sched": nil, "internal/testkit": nil}, map[string]string{
+			"internal/pipeline/sched/x_test.go": "package p\nimport _ \"" + fixtureMod + "/internal/testkit\"\n",
+		}, ""},
+		{"D-470 testkit from non-test file", map[string][]string{"internal/pipeline/sched": {"internal/testkit"}, "internal/testkit": nil}, nil, "from a non-test file (D-470)"},
+		{"D-470 testkit from cli non-test file", map[string][]string{"cmd/foreman": {"internal/testkit"}, "internal/testkit": nil}, nil, "from a non-test file (D-470)"},
 		{"MD-9 schema to store", map[string][]string{"internal/config/schema": {"internal/store/sqlite"}}, nil, "same-layer cross-module edge"},
 		{"MD-1 web to server", map[string][]string{"internal/web": {"internal/api/server"}}, nil, "MD-1"},
 		{"MD-1 web to forge", map[string][]string{"internal/web": {"internal/forge/client"}}, nil, "MD-1"},

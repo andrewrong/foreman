@@ -10,6 +10,7 @@ modules:
   - { module: spec,      layer: 0, uses: [clock], packages: [spec, internal/spec/model, internal/spec/validate, internal/spec/ears, internal/spec/lint, internal/spec/smcheck], duty: "Requirement/Spec/Step 的类型与入库校验（entities.yaml）；spec 文件 lint（format-rules F1–F10，foreman spec lint）；状态表检查（smcheck，C-02）；文档脱节检查 lint.DocDrift（D-143，CI 与每日简报共用）。读取 YAML 用 gopkg.in/yaml.v3" }
   - { module: repocheck, layer: 0, uses: ["*"], packages: [internal/repocheck], duty: "仓库级检查，只有测试：package 行数（C-03）、模块依赖（C-04）、AGENTS.md 体积（C-11）、测试禁 time.Sleep（C-05）、禁执行 gh、禁止的测试类型（C-07）；不被任何 package 导入" }
   - { module: prompts,   layer: 0, uses: [], packages: [prompts, profiles],                                         duty: "角色提示词 prompts/<role>.md 与语言 profile profiles/<lang>/（D-135），go:embed 嵌入；体积由 check:prompts-size 限制（F9）" }
+  - { module: testkit,   layer: 0, uses: [], packages: [internal/testkit],                                  duty: "测试辅助（D-470）：带固定身份与干净环境的 git 运行器、写文件、短临时目录；只有 _test.go 可以导入（check:module-deps 检查），可被任何层的测试导入，不受 layer/uses 限制；不读墙钟" }
   - { module: procid,    layer: 0, uses: [], packages: [internal/procid],                                   duty: "进程身份（D-418）：ps 取启动时间并规范为 RFC3339 UTC，不依赖调用者 TZ；兼容旧记录的本地时区 lstart 文本；由 keeper/supervise 与 sandbox/launch 共用" }
   - { module: privguard, layer: 0, uses: [], packages: [internal/privguard],                               duty: "隐私扫描与脱敏（privguard.yaml P1–P4，D-014，C-09）：Scan、Redact、提交元数据检查；owner 专属值只经 Config 传入；本 package 的测试扫描全部 tracked 文件" }
 
@@ -53,6 +54,7 @@ allowed_deps:   # 除"低层可被高层导入"之外的额外限制
   - { rule: "internal/pipeline/state 不导入 pipeline 模块内其它 package（保持状态转移纯净），例外是叶子 internal/pipeline/state/decide（纯计算，D-099；现只放 Config/Deadlines 及其默认值、失败签名与若干文本辅助函数，仍只导入 internal/spec/...；legacy 步骤表/hold 表的 Decide 已随 D-269 删除）与 internal/pipeline/state/failures（只读 work.db 的失败记录与隐私重复判断，C-03 拆分）；internal/pipeline/state/blueprint 是蓝图流的纯状态机叶子（D-226，C-03 拆分：表、守卫、Decide、不变量，不做 I/O，只导入标准库），internal/pipeline/state/blueprint/fx 是它的持久化（读写 requirements.bp，只导入 blueprint 与 store）；state 不导入它们（state 已满 3000 行），调用方（stage/app）直接导入 fx；legacy 流已删除（D-269）", id: MD-8 }
   - { rule: "layer 1 跨模块的边只有：config → store（config/revision 写 global.db）", id: MD-9 }
   - { rule: "modules 中列出的每个 package 必须已有 Go 代码，或列在 planned 中并写明由哪个任务或阶段实现；两者都不满足即失败（D-111；test:modules-packages-exist-or-planned）", id: MD-15 }
+  - { rule: "internal/testkit（测试辅助，D-470）只能被 _test.go 文件导入，任何 package 的测试都可以导入它，不受 layer 与 uses 限制；非测试文件导入它由 check:module-deps 报错", id: MD-16 }
 
 planned:   # MD-15：已列出、尚无代码的 package
   - { package: internal/role/shared,     by: "首个需要共用代码的 role 任务" }
