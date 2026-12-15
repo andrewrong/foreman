@@ -1,4 +1,4 @@
-package main
+package draft
 
 import (
 	"bytes"
@@ -69,7 +69,7 @@ func (e *submitEnv) draft(reqID string, modules []string, after ...string) strin
 
 func (e *submitEnv) submit(file string) (int, string) {
 	var out, errb bytes.Buffer
-	code := runDraftWith(newAccFake(e.t).acc, []string{"submit", file}, &out, &errb)
+	code := Run(os.Getenv("FOREMAN_HOME"), newAccFake(e.t).acc, []string{"submit", file}, &out, &errb)
 	return code, out.String() + errb.String()
 }
 
@@ -288,7 +288,7 @@ func TestDraftSubmitRefusesUnusableInput(t *testing.T) {
 		t.Fatalf("no home: code %d, %q", code, out)
 	}
 	var out, errb bytes.Buffer
-	if code := run([]string{"draft", "submit"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "draft submit <file>") {
+	if code := Run("", newAccFake(t).acc, []string{"submit"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "draft submit <file>") {
 		t.Fatalf("usage: code %d, %q", code, errb.String())
 	}
 }

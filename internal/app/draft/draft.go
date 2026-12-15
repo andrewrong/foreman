@@ -1,4 +1,8 @@
-package main
+// Package draft is `foreman draft check|submit` (D-372, D-420): the inbox's own
+// judgement of a draft file, its acceptance commands on a clean checkout of the
+// base branch, and the delivery into the inbox. cmd/foreman only parses the
+// command line and supplies the home (D-469).
+package draft
 
 import (
 	"context"
@@ -10,6 +14,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/andrewrong/foreman/internal/app/rehearse"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/spec/validate"
@@ -19,24 +24,19 @@ import (
 
 const draftUsage = "usage: foreman draft check <file>... | draft submit <file>"
 
-// runDraft is `foreman draft check <file>...`, the inbox's own judgement of
+// Run is `foreman draft check <file>...`, the inbox's own judgement of
 // each draft, read-only, so an agent can fix a draft before delivering it, and
 // `foreman draft submit <file>`, the same judgement followed by the delivery
 // into the inbox (D-372). Exit 0: all valid (warnings, D-276, do not change
 // it) and, for submit, delivered; 1: some invalid or the delivery refused; 2:
-// usage or file error.
-func runDraft(args []string, stdout, stderr io.Writer) int {
-	return runDraftWith(defaultDraftAcc(), args, stdout, stderr)
-}
-
-// runDraftWith is runDraft over the given acceptance environment (D-420).
-func runDraftWith(acc draftAcc, args []string, stdout, stderr io.Writer) int {
+// usage or file error. home is the foreman home ("" when there is none) and
+// acc the acceptance environment (D-420).
+func Run(home string, acc rehearse.Acc, args []string, stdout, stderr io.Writer) int {
 	submit := len(args) == 2 && args[0] == "submit"
 	if !submit && (len(args) < 2 || args[0] != "check") {
 		fmt.Fprintln(stderr, draftUsage)
 		return 2
 	}
-	home, _ := foremanHome()
 	if submit && home == "" {
 		fmt.Fprintln(stderr, "foreman draft submit: FOREMAN_HOME is not set")
 		return 1

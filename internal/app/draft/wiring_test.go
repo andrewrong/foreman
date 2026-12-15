@@ -1,6 +1,8 @@
-package main
+package draft
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -30,9 +32,29 @@ func wiringDraft(t *testing.T, modules ...string) string {
 
 func wiringHome(t *testing.T, projectTOML string) {
 	t.Helper()
-	home := keeperHome(t, "")
-	writeConfig(t, home, map[string]string{"projects/foreman.toml": projectTOML})
-	t.Setenv("FOREMAN_HOME", home)
+	t.Setenv("FOREMAN_HOME", configHome(t, projectTOML))
+}
+
+const runtimeTOML = "secrets_dir = \"/srv/s\"\n[parallel]\nworkers = 1\n[sandbox]\nsrt_path = \"/srv/srt\"\nnode_dir = \"/srv/node\"\n" +
+	"read_paths = [\"/srv/go\"]\ndeny_roots = [\"/srv/home\"]\n[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n"
+
+const rolesTOML = "[role.intake]\ntimeout = \"20m\"\n[role.planner]\ntimeout = \"20m\"\n[role.coder]\ntimeout = \"20m\"\n" +
+	"[role.reviewer]\ntimeout = \"20m\"\n[role.rescuer]\ntimeout = \"20m\"\n[role.diagnoser]\ntimeout = \"20m\"\n[role.improver]\ntimeout = \"20m\"\n"
+
+// configHome is a foreman home whose setup serves one project, foreman.
+func configHome(t *testing.T, projectTOML string) string {
+	t.Helper()
+	home := t.TempDir()
+	for rel, body := range map[string]string{"runtime.toml": runtimeTOML, "roles.toml": rolesTOML, "projects/foreman.toml": projectTOML} {
+		p := filepath.Join(home, "config", filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return home
 }
 
 // D-305: a draft whose current has an input module and no wiring module draws

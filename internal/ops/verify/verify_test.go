@@ -1,4 +1,4 @@
-package main
+package verify_test
 
 import (
 	"bytes"
@@ -9,7 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/ops"
+	"github.com/andrewrong/foreman/internal/ops/hook"
+	"github.com/andrewrong/foreman/internal/ops/verify"
 )
 
 const fxOpsToml = `schema = "foreman.ops/1"
@@ -85,7 +88,18 @@ func fxRepo(t *testing.T, files map[string]string) string {
 func runVerifyCmd(t *testing.T, dir string, extra ...string) (code int, out string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code = run(append([]string{"verify", "--dir", dir}, extra...), &stdout, &stderr)
+	o := verify.Options{Dir: dir, Clk: clock.Real()}
+	for _, a := range extra {
+		switch a {
+		case "--full":
+			o.Full = true
+		case "--plan":
+			o.Plan = true
+		default:
+			t.Fatalf("unknown option %s", a)
+		}
+	}
+	code = verify.Run(context.Background(), o, &stdout, &stderr)
 	return code, stdout.String() + stderr.String()
 }
 
@@ -206,26 +220,13 @@ func TestVerifyStateRecordsTree(t *testing.T) {
 	}
 }
 
-// hookCode runs "foreman hook pre-commit" with the Claude Code hook JSON on
+// hookCode runs the pre-commit hook of "foreman hook pre-commit" with the Claude Code hook JSON on
 // standard input.
 func hookCode(t *testing.T, dir, command string) (int, string) {
 	t.Helper()
-	in, err := os.CreateTemp(t.TempDir(), "hook-in")
-	if err != nil {
-		t.Fatal(err)
-	}
 	payload := `{"tool_name":"Bash","cwd":"` + dir + `","tool_input":{"command":"` + strings.ReplaceAll(command, `"`, `\"`) + `"}}`
-	if _, err := in.WriteString(payload); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := in.Seek(0, 0); err != nil {
-		t.Fatal(err)
-	}
-	saved := os.Stdin
-	os.Stdin = in
-	defer func() { os.Stdin = saved; in.Close() }()
-	var stdout, stderr bytes.Buffer
-	code := run([]string{"hook", "pre-commit"}, &stdout, &stderr)
+	var stderr bytes.Buffer
+	code := hook.PreCommit(context.Background(), strings.NewReader(payload), ".", &stderr)
 	return code, stderr.String()
 }
 

@@ -1,4 +1,4 @@
-package main
+package draft
 
 import (
 	"os"
@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/app/rehearse"
 )
 
 // accGit runs git in dir with a fixed identity.
@@ -52,7 +54,7 @@ func staleRepo(t *testing.T) string {
 func realCheckoutFake(t *testing.T, repo string) *accFake {
 	t.Helper()
 	f := newAccFake(t)
-	f.acc.Checkout = defaultDraftAcc().Checkout
+	f.acc.Checkout = rehearse.DefaultAcc().Checkout
 	wiringHome(t, "repo_path = \""+repo+"\"\ngithub_repo = \"acme/foreman\"\ndefault_branch = \"dev/v1\"\nl0 = [[\"true\"]]\n")
 	return f
 }

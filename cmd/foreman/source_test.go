@@ -55,7 +55,7 @@ func newSourceWorld(t *testing.T) *sourceWorld {
 	w := &sourceWorld{t: t, home: home, remote: filepath.Join(home, "fake-github"), dir: filepath.Join(home, "keeper", "build", "acme", "app"),
 		log: filepath.Join(home, "calls.log"), leakF: filepath.Join(home, "leak.flag")}
 	for _, a := range [][]string{{"init", "-q", "-b", "main"}, {"commit", "-q", "--allow-empty", "-m", "one"}} {
-		sourceGit(t, w.remote, a...)
+		gitIn(t, w.remote, a...)
 	}
 	shimDir := filepath.Join(home, "shim")
 	if err := os.MkdirAll(shimDir, 0o755); err != nil {
@@ -81,20 +81,6 @@ func newSourceWorld(t *testing.T) *sourceWorld {
 	return w
 }
 
-func sourceGit(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
-	cmd.Dir = dir
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
-}
-
 func (w *sourceWorld) header() string {
 	return "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+sourceToken))
 }
@@ -113,9 +99,9 @@ func (w *sourceWorld) calls() []git.Command {
 			out[len(out)-1].Env = append(out[len(out)-1].Env, strings.TrimPrefix(line, "E "))
 		}
 	}
-	// The test's own sourceGit calls pass through the stand-in too; they are
+	// The test's own gitIn calls pass through the stand-in too; they are
 	// not the command under test.
-	return slices.DeleteFunc(out, func(c git.Command) bool { return slices.Contains(c.Args, "user.email=t@example.invalid") })
+	return slices.DeleteFunc(out, func(c git.Command) bool { return slices.Contains(c.Args, "user.email=t@users.noreply.example") })
 }
 
 func (w *sourceWorld) leak() {
@@ -140,12 +126,12 @@ func TestSourceFetchAuthenticatesCloneAndFetch(t *testing.T) {
 	if code, _, errb := w.fetch(); code != 0 {
 		t.Fatalf("first fetch (clone): exit %d: %s", code, errb)
 	}
-	sourceGit(t, w.remote, "commit", "-q", "--allow-empty", "-m", "two")
-	want := sourceGit(t, w.remote, "rev-parse", "HEAD")
+	gitIn(t, w.remote, "commit", "-q", "--allow-empty", "-m", "two")
+	want := gitIn(t, w.remote, "rev-parse", "HEAD")
 	if code, _, errb := w.fetch(); code != 0 {
 		t.Fatalf("second fetch: exit %d: %s", code, errb)
 	}
-	if got := sourceGit(t, w.dir, "rev-parse", "origin/main"); got != want {
+	if got := gitIn(t, w.dir, "rev-parse", "origin/main"); got != want {
 		t.Errorf("origin/main = %s after the fetch; want %s", got, want)
 	}
 	var clones, fetches int
@@ -181,15 +167,15 @@ func TestSourceFetchAuthenticatesCloneAndFetch(t *testing.T) {
 func TestSourceFetchNeedsNoDaemon(t *testing.T) {
 	w := newSourceWorld(t)
 	mirror := filepath.Join(w.home, "projects", "foreman", "repo.git")
-	sourceGit(t, mirror, "init", "-q", "--bare")
-	before := sourceGit(t, mirror, "count-objects", "-v")
+	gitIn(t, mirror, "init", "-q", "--bare")
+	before := gitIn(t, mirror, "count-objects", "-v")
 	if code, _, errb := w.fetch(); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb)
 	}
 	if _, err := os.Stat(filepath.Join(w.home, "run")); err == nil {
 		t.Error("the command created run/ (daemon state) under the home")
 	}
-	if got := sourceGit(t, mirror, "count-objects", "-v"); got != before {
+	if got := gitIn(t, mirror, "count-objects", "-v"); got != before {
 		t.Errorf("project mirror changed:\n%s\n->\n%s", before, got)
 	}
 	realDir, err := filepath.EvalSymlinks(w.dir)
@@ -217,7 +203,7 @@ func TestSourceFetchLeaksNoToken(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errb)
 	}
 	b64 := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + sourceToken))
-	cfg := sourceGit(t, w.dir, "config", "--local", "--list")
+	cfg := gitIn(t, w.dir, "config", "--local", "--list")
 	for name, text := range map[string]string{"stdout": out, "stderr": errb, ".git/config": cfg} {
 		if strings.Contains(text, sourceToken) || strings.Contains(text, b64) || strings.Contains(strings.ToLower(text), "extraheader") {
 			t.Errorf("%s holds the credential:\n%s", name, text)

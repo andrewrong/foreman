@@ -400,6 +400,7 @@ tests:
 - {"name":"test:draft-check-wiring-module-in-current-no-warning","covers":["D-305"]}
 - {"name":"test:draft-check-wiring-rule-off-without-config","covers":["D-305"]}
 - {"name":"test:draft-ci-name-checked-against-workflows","covers":["D-435"]}
+- {"name":"test:draft-cli-passes-home-and-args","covers":["D-469"]}
 - {"name":"test:draft-reader-acceptance-needs-reviewer-verify","covers":["D-223"]}
 - {"name":"test:draft-rejection-names-criteria-and-numbers","covers":["D-223"]}
 - {"name":"test:draft-rejection-no-planner-no-requirement","covers":["D-223"]}
@@ -1307,6 +1308,7 @@ tests:
 - {"name":"test:usage-limit-result-is-quota-outcome","covers":["D-173"]}
 - {"name":"test:uv-cache-farm-links-entries-below-the-top-level","covers":["D-178"]}
 - {"name":"test:uv-cache-unknown-layout-falls-back-to-clone","covers":["D-178"]}
+- {"name":"test:verify-cli-passes-flags","covers":["D-469"]}
 - {"name":"test:verify-conditional-suite-triggers","covers":["D-225"]}
 - {"name":"test:verify-never-runs-all-packages","covers":["D-225"]}
 - {"name":"test:verify-output-bounded","covers":["D-225"]}

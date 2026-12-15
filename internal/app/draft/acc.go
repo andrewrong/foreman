@@ -1,4 +1,4 @@
-package main
+package draft
 
 import (
 	"context"
@@ -14,8 +14,6 @@ import (
 // draftAcc is the tool environment `foreman draft check` runs acceptance
 // commands in (D-420); the onboarding rehearsal shares it (D-425).
 type draftAcc = rehearse.Acc
-
-func defaultDraftAcc() draftAcc { return rehearse.DefaultAcc() }
 
 // accTail is how many trailing output lines of a failed item are shown.
 const accTail = rehearse.Tail
