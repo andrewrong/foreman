@@ -44,7 +44,6 @@ func newLiveRig(t *testing.T, servicesToml string) *liveRig {
 	t.Helper()
 	clk := clock.NewFake(time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC))
 	home := t.TempDir()
-	testkit.Mkdir(t, filepath.Join(home, "config"))
 	testkit.WriteFile(t, filepath.Join(home, "config", "services.toml"), servicesToml)
 	st, err := sqlite.Open(context.Background(), filepath.Join(home, "db"), clk)
 	if err != nil {

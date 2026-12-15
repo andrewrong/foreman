@@ -152,7 +152,6 @@ func TestKeeperSelfConfigCheckRunsReleaseBinary(t *testing.T) {
 	rel := t.TempDir()
 	writeBin := func(body string) {
 		t.Helper()
-		testkit.Mkdir(t, filepath.Join(rel, "bin"))
 		p := filepath.Join(rel, "bin", "foreman")
 		_ = os.Remove(p)
 		testkit.WriteFileMode(t, p, body, 0o755)

@@ -111,7 +111,6 @@ func TestKeeperIdleDeploysImmediately(t *testing.T) {
 
 	r2, s2 := busyRig(t, "sh", "-c", "exit 75")
 	start = r2.clk.Now()
-	testkit.Mkdir(t, filepath.Join(s2.Dir, "run"))
 	testkit.WriteFile(t, filepath.Join(s2.Dir, "run", "stopped"), "")
 	h2 := r2.commit("ok")
 	if res := one(t, r2.dep.Deploy(context.Background(), []*services.Service{s2}, "", true)); res.Result != ResultOK || CurrentSHA(s2) != h2 {

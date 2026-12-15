@@ -217,7 +217,7 @@ func TestLangWarmsExpandsPackageManager(t *testing.T) {
 	t.Parallel()
 	src := t.TempDir()
 	for name, body := range seedMultiLang() {
-		putFile(t, filepath.Join(src, name), body, 0o600)
+		testkit.WriteFileMode(t, filepath.Join(src, name), body, 0o600)
 	}
 	ps := testProfiles()
 	for i := range ps {
@@ -249,7 +249,7 @@ func TestLangWarmsSpeakNpmForNpmRoots(t *testing.T) {
 		"bare/package.json": "{}", "bare/tsconfig.json": "{}", "bare/a.ts": "",
 		"pn/package.json": `{"packageManager": "pnpm@9.1.0"}`, "pn/tsconfig.json": "{}", "pn/a.ts": "",
 	} {
-		putFile(t, filepath.Join(src, name), body, 0o600)
+		testkit.WriteFileMode(t, filepath.Join(src, name), body, 0o600)
 	}
 	ps := testProfiles()
 	for i := range ps {

@@ -15,7 +15,6 @@ import (
 func addReqWindow(t *testing.T, home, id, project string) string {
 	t.Helper()
 	dir := filepath.Join(home, "windows", id)
-	testkit.Mkdir(t, dir)
 	toml := "kind = \"req\"\ncwd = \"" + t.TempDir() + "\"\nproject = \"" + project + "\"\n"
 	testkit.WriteFile(t, filepath.Join(dir, "window.toml"), toml)
 	return filepath.Join(dir, "mailbox")

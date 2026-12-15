@@ -15,7 +15,6 @@ import (
 // must not pass on text that is no longer what the project required.
 func TestRedactedRequiredBodyLineFailsBodyMustMatch(t *testing.T) {
 	home := t.TempDir()
-	testkit.Mkdir(t, filepath.Join(home, schema.Dir))
 	testkit.WriteFile(t, filepath.Join(home, schema.Dir, schema.TermsFile), "acct-alpha\n")
 	must := []string{`^Account: .+$`, `^Req: R-demo-\d+$`}
 	body := stageintegrate.JoinBody("Move funds.", "Account: acct-alpha\nReq: R-demo-4")

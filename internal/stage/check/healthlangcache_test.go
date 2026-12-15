@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // D-359: a health run directory is kept, and its clone of the warm npm cache
@@ -19,7 +20,7 @@ func TestHealthCheckSeesPackagesAddedToWarmCache(t *testing.T) {
 
 	master, version := warmNoGoProject(t, w)
 	warmNpm := filepath.Join(master, version, "npm")
-	putFile(t, filepath.Join(warmNpm, "typescript-5.9.2.tgz"), "old", 0o600) // what the first warm-up fetched
+	testkit.WriteFileMode(t, filepath.Join(warmNpm, "typescript-5.9.2.tgz"), "old", 0o600) // what the first warm-up fetched
 	w.env.Policy.ProjectCacheDir, w.env.Policy.CacheRoot = master, ""
 	w.env.Policy.LangCaches = map[string]string{"npm_config_cache": "npm"}
 
@@ -30,7 +31,7 @@ func TestHealthCheckSeesPackagesAddedToWarmCache(t *testing.T) {
 		t.Fatalf("first check: %+v %v", h, err)
 	}
 	// The next warm-up extends the live version in place with the new tarball.
-	putFile(t, filepath.Join(warmNpm, "typescript-5.9.3.tgz"), "new", 0o600)
+	testkit.WriteFileMode(t, filepath.Join(warmNpm, "typescript-5.9.3.tgz"), "new", 0o600)
 	if h, err := RunHealth(context.Background(), w.env, needs("typescript-5.9.3.tgz")); err != nil || !h.OK {
 		t.Fatalf("second check does not see the tarball the warm-up added: %+v %v", h, err)
 	}
@@ -43,8 +44,8 @@ func warmNoGoProject(t *testing.T, w *world) (master, version string) {
 	t.Helper()
 	src := filepath.Join(w.root, "warmsrc")
 	master = filepath.Join(w.root, "cache")
-	putFile(t, filepath.Join(src, "README"), "x", 0o600)
-	putFile(t, filepath.Join(master, ".keep"), "", 0o600)
+	testkit.WriteFileMode(t, filepath.Join(src, "README"), "x", 0o600)
+	testkit.WriteFileMode(t, filepath.Join(master, ".keep"), "", 0o600)
 	if res, err := launch.WarmCache(context.Background(), launch.Warm{Master: master, Src: src, Commit: "c1", Path: w.env.Policy.Path}); err != nil {
 		t.Fatalf("warm-up: %+v %v", res, err)
 	}
@@ -62,9 +63,9 @@ func warmGoProject(t *testing.T, w *world) (master, version string, res launch.W
 	src := filepath.Join(w.root, "warmsrc")
 	master = filepath.Join(w.root, "cache")
 	for n, c := range map[string]string{"go.mod": goMod, "go.sum": "", "sum.go": sumGo("a + b"), "sum_test.go": sumTest} {
-		putFile(t, filepath.Join(src, n), c, 0o600)
+		testkit.WriteFileMode(t, filepath.Join(src, n), c, 0o600)
 	}
-	putFile(t, filepath.Join(master, ".keep"), "", 0o600)
+	testkit.WriteFileMode(t, filepath.Join(master, ".keep"), "", 0o600)
 	res, err := launch.WarmCache(context.Background(), launch.Warm{Master: master, Src: src, Commit: "c1", Path: w.env.Policy.Path})
 	if err != nil {
 		t.Fatalf("warm-up: %+v %v", res, err)

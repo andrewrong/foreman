@@ -38,7 +38,6 @@ func TestDigestWasteLine(t *testing.T) {
 			VALUES (?, 'R-demo-1', 'coder', 'ended', 1, 'x', 1, ?, ?, 'ok')`, run.id, ts(run.at), ts(run.at.Add(time.Minute)))
 		if run.kept {
 			dir := filepath.Join(streams, run.id)
-			testkit.Mkdir(t, dir)
 			testkit.WriteFile(t, filepath.Join(dir, "stdout.log"), wasteStream)
 		}
 	}

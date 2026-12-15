@@ -163,7 +163,6 @@ func TestKeeperSkipsOwnerStoppedService(t *testing.T) {
 	r := newRig(t)
 	s := r.service("svc", nil)
 	r.commit("ok")
-	testkit.Mkdir(t, filepath.Join(s.Dir, "run"))
 	testkit.WriteFile(t, Spec(s).StoppedMarker(), "")
 	if res := one(t, r.dep.Deploy(context.Background(), []*services.Service{s}, "", false)); res.Result != ResultSkipped {
 		t.Fatalf("%+v", res)

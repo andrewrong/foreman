@@ -77,7 +77,6 @@ func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *wo
 	must(gr.Run(ctx, work, "init", "-b", "main"))
 	testkit.WriteFile(t, filepath.Join(work, "go.mod"), goMod)
 	for name, body := range seed {
-		testkit.Mkdir(t, filepath.Dir(filepath.Join(work, name)))
 		testkit.WriteFile(t, filepath.Join(work, name), body)
 	}
 	must(gr.Run(ctx, work, "add", "-A"))
@@ -131,7 +130,6 @@ func (w *world) commitMsg(msg string, files map[string]string) {
 	w.t.Helper()
 	ctx := context.Background()
 	for name, body := range files {
-		testkit.Mkdir(w.t, filepath.Dir(filepath.Join(w.sess.Dir, name)))
 		testkit.WriteFile(w.t, filepath.Join(w.sess.Dir, name), body)
 	}
 	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", msg}} {

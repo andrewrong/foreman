@@ -34,10 +34,7 @@ func cacheEntry(t *testing.T, master string, i int, now time.Time, age time.Dura
 	}
 	name := fmt.Sprintf("%064x-d", i)
 	p := filepath.Join(master, live, "gocache", name[:2], name)
-	testkit.Mkdir(t, filepath.Dir(p))
-	if err := os.WriteFile(p, make([]byte, 400), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, p, string(make([]byte, 400)))
 	if err := os.Chtimes(p, now.Add(-age), now.Add(-age)); err != nil {
 		t.Fatal(err)
 	}

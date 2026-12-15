@@ -29,7 +29,6 @@ func TestInboxRejectIsRecordedOnce(t *testing.T) {
 		tg.Configure(t, cfg)
 	})
 	inbox := lifecycle.InboxDir(w.Cfg.Home)
-	testkit.Mkdir(t, inbox)
 	// A draft that names its requirement but lacks everything else.
 	draft := `{"schema_version": 1, "req_id": "R-p-62", "size": "s", "ready": true}`
 	testkit.WriteFile(t, filepath.Join(inbox, "optdesk-62.json"), draft)

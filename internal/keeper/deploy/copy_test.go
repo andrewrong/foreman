@@ -18,7 +18,6 @@ func TestCopyTreeResultStartsWhileOthersFork(t *testing.T) {
 	t.Parallel()
 	base := t.TempDir()
 	src := filepath.Join(base, "src")
-	testkit.Mkdir(t, src)
 	testkit.WriteFileMode(t, filepath.Join(src, "app"), "#!/bin/sh\nexit 0\n", 0o755)
 	stop := make(chan struct{})
 	var wg sync.WaitGroup

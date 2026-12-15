@@ -21,7 +21,6 @@ func TestWindowNoteRouteWritesMailboxes(t *testing.T) {
 	home := shortDir(t)
 	for id, project := range map[string]string{"pair-req": "pairfob", "pair-req2": "pairfob", "other-req": "other"} {
 		dir := filepath.Join(home, "windows", id)
-		testkit.Mkdir(t, dir)
 		toml := "kind = \"req\"\nproject = \"" + project + "\"\ncwd = \"" + dir + "\"\n"
 		testkit.WriteFile(t, filepath.Join(dir, "window.toml"), toml)
 	}

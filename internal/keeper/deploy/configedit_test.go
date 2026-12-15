@@ -88,16 +88,10 @@ func propose(t *testing.T, r *rig, id string, e services.Edit) {
 	}
 }
 
-func readFile(t *testing.T, p string) string {
-	t.Helper()
-	b := testkit.ReadFile(t, p)
-	return b
-}
-
 func auditSteps(t *testing.T, home string) []configedit.Audit {
 	t.Helper()
 	var out []configedit.Audit
-	for _, l := range strings.Split(strings.TrimSpace(readFile(t, filepath.Join(home, "keeper", "config-edits.jsonl"))), "\n") {
+	for _, l := range strings.Split(strings.TrimSpace(testkit.ReadFile(t, filepath.Join(home, "keeper", "config-edits.jsonl"))), "\n") {
 		var a configedit.Audit
 		if err := json.Unmarshal([]byte(l), &a); err != nil {
 			t.Fatalf("audit line %q: %v", l, err)
@@ -135,7 +129,7 @@ func TestConfigEditAsksOwnerFirst(t *testing.T) {
 	if a.Recommended != "reject" || len(a.Options) != 2 || a.Options[0].ID != "apply" {
 		t.Fatalf("options: %+v recommended %q", a.Options, a.Recommended)
 	}
-	if got := readFile(t, path); got != editServicesTOML {
+	if got := testkit.ReadFile(t, path); got != editServicesTOML {
 		t.Fatalf("file changed before the owner answered:\n%s", got)
 	}
 	if pid, _ := r.sup.Running(s.Name); pid != pid0 {
@@ -160,10 +154,10 @@ func TestConfigEditApplyRestartsAndAudits(t *testing.T) {
 	owner.set(func() { owner.answers["keeper-config-ce-2"] = "apply" })
 	poll(t, k)
 	want := strings.Replace(editServicesTOML, `GREETING = "hello" # kept`, `GREETING = "hi" # kept`, 1)
-	if got := readFile(t, path); got != want {
+	if got := testkit.ReadFile(t, path); got != want {
 		t.Fatalf("file after apply:\n%s\nwant:\n%s", got, want)
 	}
-	if got := readFile(t, filepath.Join(r.home, "keeper", "configedits", "backups", "ce-2-services.toml")); got != editServicesTOML {
+	if got := testkit.ReadFile(t, filepath.Join(r.home, "keeper", "configedits", "backups", "ce-2-services.toml")); got != editServicesTOML {
 		t.Fatalf("backup:\n%s", got)
 	}
 	if pid, up := r.sup.Running(s.Name); !up || pid == pid0 {
@@ -213,7 +207,7 @@ func TestConfigEditRollsBackUnhealthy(t *testing.T) {
 	poll(t, k)
 	owner.set(func() { owner.answers["keeper-config-ce-3"] = "apply" })
 	poll(t, k)
-	if got := readFile(t, path); got != editServicesTOML {
+	if got := testkit.ReadFile(t, path); got != editServicesTOML {
 		t.Fatalf("file not restored:\n%s", got)
 	}
 	if pid, up := r.sup.Running(s.Name); !up || pid == 0 {
@@ -261,7 +255,7 @@ func TestConfigEditRejectOrExpireChangesNothing(t *testing.T) {
 	if ph, out, _ := configedit.Outcome(r.home, "ce-5"); ph != "done" || out != "expired" {
 		t.Fatalf("ce-5: %q %q", ph, out)
 	}
-	if got := readFile(t, path); got != editServicesTOML {
+	if got := testkit.ReadFile(t, path); got != editServicesTOML {
 		t.Fatalf("file changed:\n%s", got)
 	}
 	if pid, _ := r.sup.Running(s.Name); pid != pid0 {
@@ -270,7 +264,7 @@ func TestConfigEditRejectOrExpireChangesNothing(t *testing.T) {
 	// a late tap on the expired ask does nothing
 	owner.set(func() { owner.answers["keeper-config-ce-5"] = "apply" })
 	poll(t, k)
-	if got := readFile(t, path); got != editServicesTOML {
+	if got := testkit.ReadFile(t, path); got != editServicesTOML {
 		t.Fatal("an expired proposal was applied")
 	}
 	n := strings.Join(owner.notices, "\n")
@@ -306,7 +300,7 @@ func TestConfigEditRefusesInvalid(t *testing.T) {
 			t.Errorf("%s: %q %q %v, want invalid containing %q", id, ph, out, ok, why)
 		}
 	}
-	if got := readFile(t, path); got != editServicesTOML {
+	if got := testkit.ReadFile(t, path); got != editServicesTOML {
 		t.Fatal("file changed")
 	}
 }
@@ -327,7 +321,7 @@ lifecycle = "http://`+svc.addr()+`/lifecycle"`, 1)
 	poll(t, k)
 	owner.set(func() { owner.answers["keeper-config-ce-11"] = "apply" })
 	poll(t, k)
-	if !strings.Contains(readFile(t, path), `GREETING = "hi"`) {
+	if !strings.Contains(testkit.ReadFile(t, path), `GREETING = "hi"`) {
 		t.Fatal("file not written")
 	}
 	if ph, _, _ := configedit.Outcome(r.home, "ce-11"); ph != "applying" {

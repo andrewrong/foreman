@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // D-100: the daemon serves every file of config/projects/, each with its own
@@ -72,7 +74,7 @@ func projectsConfig(t *testing.T, sandboxExtra string, projects map[string]strin
 		}
 		files["projects/"+n+".toml"] = "repo_path = \"/srv/" + n + "\"\ngithub_repo = \"acme/" + n + "\"\ndefault_branch = \"main\"\n" + l0 + extra
 	}
-	writeConfig(t, home, files)
+	testkit.WriteFiles(t, filepath.Join(home, "config"), files)
 	eff, err := schema.Load(home)
 	if err != nil {
 		t.Fatal(err)

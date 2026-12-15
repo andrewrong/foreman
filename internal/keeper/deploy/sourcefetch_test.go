@@ -106,7 +106,6 @@ func TestKeeperFetchFailureFailsTheDeploy(t *testing.T) {
 func TestKeeperFetchNeverOpensSecrets(t *testing.T) {
 	f := newFetchRig(t)
 	secrets := filepath.Join(f.home, "secrets")
-	testkit.Mkdir(t, secrets)
 	testkit.WriteFile(t, filepath.Join(secrets, "foreman.github.token"), "SECRET-CONTENT-0123456789abcdef0123\n")
 	if err := os.Chmod(secrets, 0); err != nil {
 		t.Fatal(err)

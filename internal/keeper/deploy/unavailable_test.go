@@ -23,11 +23,8 @@ func TestKeeperStatusShowsUnavailableService(t *testing.T) {
 	m := map[string]*services.Service{"svc": s}
 	pid := os.Getpid()
 	start, _, _ := supervise.ProcInfo(pid)
-	testkit.Mkdir(t, filepath.Join(s.Dir, "run"))
 	raw, _ := json.Marshal(supervise.PidFile{Pid: pid, StartTime: start})
-	if err := os.WriteFile(filepath.Join(s.Dir, "run", supervise.PidFileName), raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, filepath.Join(s.Dir, "run", supervise.PidFileName), string(raw))
 	if st := StatusText(r.home, m); !strings.Contains(st, "运行中") {
 		t.Fatalf("running and healthy: %s", st)
 	}

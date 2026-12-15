@@ -171,7 +171,6 @@ func TestCancelClosesOpenHoldAsk(t *testing.T) {
 func TestKeeperLiveReachesRequirements(t *testing.T) {
 	r, sock := answerRig(t)
 	home := t.TempDir() // the keeper's home: the service runs "d", which the report names
-	testkit.Mkdir(t, filepath.Join(home, "config"))
 	testkit.WriteFile(t, filepath.Join(home, "config", "services.toml"), "[services.demo]\nway = \"docker\"\nrepo = \"acme/demo\"\ndeploy = \"auto\"\n")
 	testkit.Mkdir(t, filepath.Join(home, "services", "demo", "releases", "d"))
 	if err := os.Symlink(filepath.Join("releases", "d"), filepath.Join(home, "services", "demo", "current")); err != nil {

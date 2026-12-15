@@ -97,7 +97,6 @@ func newDigestRig(t *testing.T, termsFile string) *digestRig {
 	t.Cleanup(func() { _ = r.st.Close() })
 	if termsFile != "" {
 		cfgDir := filepath.Join(r.home, schema.Dir)
-		testkit.Mkdir(t, cfgDir)
 		testkit.WriteFile(t, filepath.Join(cfgDir, schema.TermsFile), termsFile)
 	}
 	r.seedGit(now.AddDate(0, 0, -1).Add(-7 * time.Hour))

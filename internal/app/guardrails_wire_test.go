@@ -1,11 +1,13 @@
 package app
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 func guardrailIDs(g []model.Guardrail) []string {
@@ -24,7 +26,7 @@ func TestDaemonLoadsGuardrails(t *testing.T) {
 	t.Parallel()
 	home := shortHome(t)
 	const l0 = "l0 = [[\"go\", \"test\", \"./...\"]]\n" // top-level keys come before any table
-	writeConfig(t, home, map[string]string{
+	testkit.WriteFiles(t, filepath.Join(home, "config"), map[string]string{
 		"runtime.toml":           modelTestRuntime,
 		"roles.toml":             rolesTOML,
 		"projects/a-runner.toml": l0 + "repo_path = \"/srv/r\"\ngithub_repo = \"acme/runner\"\ndefault_branch = \"main\"\n[guardrails]\nextra = [\"cmd/**\", \"Dockerfile*\", \"go.mod\"]\n",

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -26,11 +25,8 @@ func writePidFile(t *testing.T, s *services.Service, pid int) {
 	if !ok {
 		t.Fatalf("no process %d", pid)
 	}
-	testkit.Mkdir(t, filepath.Join(s.Dir, "run"))
 	raw, _ := json.Marshal(supervise.PidFile{Pid: pid, StartTime: start})
-	if err := os.WriteFile(filepath.Join(s.Dir, "run", supervise.PidFileName), raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, filepath.Join(s.Dir, "run", supervise.PidFileName), string(raw))
 }
 
 // breakPs makes ps unrunnable, as inside a sandbox ("operation not
