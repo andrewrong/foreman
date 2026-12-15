@@ -147,7 +147,9 @@ func (s *Ship) work(ctx context.Context, rec *Record) outcome {
 	if s.DryRun {
 		return outcome{code: s.dryRunTail(ctx, in, tested), kept: kept}
 	}
-	if _, err := s.Git.Run(ctx, "push", "-q", "--force", s.Remote, tested+":refs/heads/"+s.CIBranch); err != nil {
+	ciGit := s.Git
+	ciGit.Env = append(slices.Clone(s.Git.Env), s.PushEnv...)
+	if _, err := ciGit.Run(ctx, "push", "-q", "--force", s.Remote, tested+":refs/heads/"+s.CIBranch); err != nil {
 		s.say("push %s failed: %v", s.CIBranch, err)
 		return fail(ExitCI)
 	}
@@ -160,8 +162,9 @@ func (s *Ship) work(ctx context.Context, rec *Record) outcome {
 	}
 	s.say("CI=green")
 	devGit := s.Git
+	devGit.Env = append(slices.Clone(s.Git.Env), s.PushEnv...)
 	if s.GateTokenFile != "" {
-		devGit.Env = append(slices.Clone(s.Git.Env), "FOREMAN_GATE_TOKEN_FILE="+s.GateTokenFile)
+		devGit.Env = append(devGit.Env, "FOREMAN_GATE_TOKEN_FILE="+s.GateTokenFile)
 	}
 	if err := devGit.Push(ctx, s.Remote, s.Dev, tested); err != nil {
 		s.say("push %s refused: %v; nothing on %s was overwritten, ship again", s.Dev, err, s.Remote)

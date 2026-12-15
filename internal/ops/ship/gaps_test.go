@@ -207,6 +207,38 @@ func TestShipDevPushToken(t *testing.T) {
 	}
 }
 
+// test:ship-push-carries-credential-env (D-462): both pushes of a real ship
+// (ci/dev and dev) run with the credential environment the caller configured
+// (PushEnv), which git and its hooks see; the fetch and the other git calls do
+// not carry it. ops.Git alone drops the user's credential helper
+// (GIT_CONFIG_GLOBAL is /dev/null), so without PushEnv an https origin asks
+// for a username.
+func TestShipPushCarriesCredentialEnv(t *testing.T) {
+	r := newRig(t)
+	r.taskBranch(t, "task/t", "t.txt", "t\n")
+	logf := filepath.Join(t.TempDir(), "hook.log")
+	hook := "#!/bin/sh\nwhile read lref lsha rref rsha; do echo \"$rref ${FOREMAN_TEST_PUSH_AUTH:-unset}\" >> " + logf + "; done\n"
+	if err := os.WriteFile(filepath.Join(r.work.Dir, ".git", "hooks", "pre-push"), []byte(hook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r.PushEnv = []string{"FOREMAN_TEST_PUSH_AUTH=present"}
+	r.NoDeploy = true
+	r.green(t)
+	if code := r.run(t, "task/t"); code != 0 {
+		t.Fatalf("exit %d:\n%s", code, r.out)
+	}
+	raw, _ := os.ReadFile(logf)
+	got := string(raw)
+	for _, want := range []string{"refs/heads/ci/dev present", "refs/heads/dev/v1 present"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("pre-push hook saw:\n%s\nwant %q", got, want)
+		}
+	}
+	if strings.Contains(r.out.String(), "present") {
+		t.Errorf("credential env leaked into the output:\n%s", r.out)
+	}
+}
+
 // test:ship-worktree-cleanup-lines (D-329): a locked clean worktree is unlocked
 // and removed with its branch, each step is printed, and worktrees that stay
 // are listed.
@@ -411,4 +443,22 @@ func TestShipSweepsIdleWorktrees(t *testing.T) {
 			t.Errorf("idle worktree gone although the sweep failed: %v", err)
 		}
 	})
+}
+
+// test:ship-push-env-from-origin (D-462): RemoteEnv hands the auth builder the
+// URL the repository's remote really has, and returns what it builds.
+func TestShipPushEnvFromOrigin(t *testing.T) {
+	r := newRig(t)
+	must(t, r.work, "remote", "add", "web", "https://example.test/o/r.git")
+	var seen string
+	env, err := r.work.RemoteEnv(context.Background(), "web", func(u string) ([]string, error) {
+		seen = u
+		return []string{"K=v"}, nil
+	})
+	if err != nil || seen != "https://example.test/o/r.git" || len(env) != 1 || env[0] != "K=v" {
+		t.Errorf("env %v err %v url %q", env, err, seen)
+	}
+	if _, err := r.work.RemoteEnv(context.Background(), "nope", func(string) ([]string, error) { return nil, nil }); err == nil {
+		t.Error("an unknown remote must be an error, not a silent no-credential push")
+	}
 }
