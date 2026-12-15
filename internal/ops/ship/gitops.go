@@ -36,19 +36,28 @@ func (g Git) runOperator(ctx context.Context, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = g.Dir
 	cmd.Env = append(os.Environ(), g.Env...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return string(out), fmt.Errorf("git %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		// Hooks such as pre-push print their verdict on stdout, so a failure
+		// reports both streams in full (D-466).
+		msg := strings.TrimSpace(stdout.String() + "\n" + stderr.String())
+		return stdout.String(), fmt.Errorf("git %s: %v:\n%s", strings.Join(args, " "), err, msg)
 	}
-	return string(out), nil
+	return stdout.String(), nil
+}
+
+// asOperator is g in the operator's own environment: the commits ship makes
+// carry the operator's configured identity, as the shell ship's do (D-466).
+func (g Git) asOperator() Git {
+	g.Operator = true
+	return g
 }
 
 // TryMerge merges branch and, when it fails, leaves the merge state in place
 // and returns the conflicting files so the caller may still resolve them.
 func (g Git) TryMerge(ctx context.Context, branch string) ([]string, error) {
-	_, err := g.Run(ctx, "merge", "--no-ff", "--no-edit", branch)
+	_, err := g.asOperator().Run(ctx, "merge", "--no-ff", "--no-edit", branch)
 	if err == nil {
 		return nil, nil
 	}

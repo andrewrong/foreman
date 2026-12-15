@@ -1098,6 +1098,7 @@ tests:
 - {"name":"test:ship-advisor-incomplete","covers":["D-334"]}
 - {"name":"test:ship-bases-on-origin-after-lock","covers":["D-344"]}
 - {"name":"test:ship-batch-ci-failure-falls-back","covers":["D-344"]}
+- {"name":"test:ship-ci-dev-push-passes-pre-push-hook","covers":["D-466"]}
 - {"name":"test:ship-ci-duration-line","covers":["D-330"]}
 - {"name":"test:ship-ci-fail-slow-passes","covers":["D-330"]}
 - {"name":"test:ship-ci-fail-waits-for-slow-gate","covers":["D-330"]}

@@ -2809,3 +2809,11 @@ decisions:
     enforced_by: "test:ship-push-uses-operator-git-env"
     status: active
     # end D-465
+
+  - id: D-466
+    date: 2026-12-15
+    amends: D-465
+    statement: "（任务 466；修订 D-465 ②，F7；事因：D-465 之后 foreman ship 合并成功，却在第一次推送 ci/dev 时失败，只留下 error: failed to push some refs 一行）根因：仓库的 pre-push 隐私扫描（tools/hooks/prepush-scan.sh，C-09）要求待推送提交的作者与提交者邮箱是 noreply 地址；Go ship 的合并提交走 ops.Git 的 ScrubbedGitEnv（GIT_CONFIG_GLOBAL=/dev/null），拿不到操作者的 user.name/user.email，git 退回按主机名自动推断身份（用户名@本机主机名），扫描因 identity not noreply 拒绝推送。ship.sh 用操作者自己的 git 配置做合并，所以通过。钩子的拒绝原因是在 stdout 上打印的，而 runOperator 只带回 stderr，故只剩 git 的最后一行。D-466：① ship 创建提交的 git 调用（merge --no-ff、merge 冲突解决后的 commit、spec 重生成的 commit）与推送一样在操作者的 git 环境里运行，提交带操作者配置的身份；其余调用（fetch、worktree、rev-parse、diff 等）仍走 ScrubbedGitEnv。② 操作者环境下 git 失败时，错误信息完整带回 stdout 与 stderr（含 pre-push 钩子输出），ship 原样打印，不再只剩末行（test:ship-push-failure-reports-hook-output）。未覆盖：真实 GitHub 推送与 pre-commit 框架本身（测试用脚本按 pre-commit 的 PRE_COMMIT_* 变量调用仓库的真实钩子脚本，本地裸仓库）。"
+    enforced_by: "test:ship-ci-dev-push-passes-pre-push-hook"
+    status: active
+    # end D-466

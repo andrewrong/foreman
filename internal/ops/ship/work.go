@@ -287,7 +287,7 @@ func (s *Ship) mergeAll(ctx context.Context, rec *Record) int {
 		return ExitGate
 	}
 	if _, err := s.Git.Run(ctx, "diff", "--quiet", "--", specTests); err != nil {
-		if _, err := s.Git.Run(ctx, "commit", "-q", "-m", "spec: regenerate tests.yaml after merge", "--", specTests); err != nil {
+		if _, err := s.Git.asOperator().Run(ctx, "commit", "-q", "-m", "spec: regenerate tests.yaml after merge", "--", specTests); err != nil {
 			s.say("cannot commit tests.yaml: %v", err)
 			return ExitGate
 		}
@@ -346,6 +346,6 @@ func (s *Ship) automerge(ctx context.Context, files []string) bool {
 	if _, err := s.Git.Run(ctx, "add", specDecisions, specTests); err != nil {
 		return false
 	}
-	_, err = s.Git.Run(ctx, "commit", "-q", "--no-edit")
+	_, err = s.Git.asOperator().Run(ctx, "commit", "-q", "--no-edit")
 	return err == nil
 }
