@@ -87,7 +87,7 @@ func counterOf(state, event string) string {
 		return "env_blocks"
 	case "access_request":
 		return "access_requests"
-	case "ci_fail": // D-304: only the at-cap rows that may grant the one extra round carry a counter guard
+	case "ci_fail": // D-449: a base-red failure counts its own waits; D-304: only the at-cap rows that may grant the one extra round carry a counter guard
 		return "ci_extra_round"
 	case "deadline_passed": // D-362 1: only ci_wait's rows carry a counter guard on it
 		return "ci_never"
@@ -123,12 +123,17 @@ func guardValue(dim string, m Machine, ev Event) string {
 		return pick(m.Turns+max(ev.Turns, 0) >= m.TurnCeiling, "at_ceiling", "below_ceiling")
 	case "counter":
 		name := counterOf(m.State, ev.Name)
+		if ev.Name == "ci_fail" && ev.BaseRed {
+			name = "base_red_waits"
+		}
 		if name == "ci_extra_round" && m.PostHandoff { // D-223 4: after the owner's continue nothing is repaired automatically
 			return "at_cap"
 		}
 		return pick(m.Counters[name] >= Cap(name) || name == "infra" && sameInfra(m, ev) >= SameInfraLimit, "at_cap", "below")
 	case "fault":
 		return pick(resumable(m, ev), "resumable", "held")
+	case "source": // D-449
+		return pick(ev.BaseRed, "base", "own")
 	case "reason":
 		return m.Reason
 	case "amount":

@@ -297,7 +297,7 @@ func (e *Exec) waiting(ctx context.Context, id string, v view) (bool, error) {
 			return false, err
 		}
 		ev.Name = "lease_granted"
-	case "infra", "access":
+	case "infra", "access", "base_red":
 		if v.due.IsZero() { // the deadline was lost (D-251): heal by treating it as passed (D-252)
 			return e.deadline(ctx, id, blueprint.Waiting)
 		}

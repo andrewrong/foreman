@@ -52,6 +52,7 @@ type Event struct {
 	Conflict        bool     // a real content conflict with the default branch or the requirement branch (D-298)
 	FailedChecks    []string // l1_fail: names of the failed check runs (D-192)
 	FailedWorkflows []string // l1_fail: workflow file base name of each FailedChecks entry, "" when unknown (D-319)
+	BaseRed         bool     // l1_fail: every failed check run also failed on the default branch (D-449)
 	LogTail         string   // check_fail / l1_fail; the stage already cut it to <= 80 lines
 	Findings        []Finding
 	Plan            *PlanDiff      // planner_ok

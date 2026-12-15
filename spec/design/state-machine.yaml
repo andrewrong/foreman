@@ -202,8 +202,9 @@ blueprint:
     rounds:   [below, at_cap]           # repair_rounds 对 cap 2
     repeat:   [new, seen]               # 失败签名在本需求的修复轮里是否已出现过（D-138 ① 的签名）
     turns:    [below_ceiling, at_ceiling]  # coder 累计回合对当前上限（100，每次 owner 继续 +100）
-    counter:  [below, at_cap]           # 其余计数（bad_result、infra、silent、access_requests、ci_extensions、merge_waits、base_moves、env_blocks、ci_extra_round、ci_never）
-    reason:   [deps, quota, infra, access]   # waiting 的原因
+    counter:  [below, at_cap]           # 其余计数（bad_result、infra、silent、access_requests、ci_extensions、merge_waits、base_moves、env_blocks、ci_extra_round、ci_never、base_red_waits）
+    reason:   [deps, quota, infra, access, base_red]   # waiting 的原因（base_red：D-449）
+    source:   [own, base]               # ci_fail：失败的检查是否同样在默认分支上是红的（D-449，base = 每个失败的检查在默认分支最近一次 push run 上也失败）
     amount:   [raises, not_raises]      # owner_raise_cost 给的新上限是否高于当前累计费用
     granted:  [new, already]            # guardrail_hit：该 head 是否已被 owner 批准过（已批准则不触发，S47 同理）
     plan:     [pending, done]           # 仅 B08 用：test_planning 阶段已于 D-282 取消，plan=pending 是取消前交接的旧需求；其余按 done
@@ -221,6 +222,7 @@ blueprint:
     silent:           { cap: 1, reset: [never], note: "第 1 次接着做（能 resume 则 resume，否则新会话带 diff），第 2 次交接；不算修复轮" }
     access_requests:  { cap: 5, reset: [never], note: "访问申请流程沿用旧表语义（D-170 的 access 部分），挂在 waiting(access)，deadline 10m；到期或到顶交接" }
     ci_extensions:    { cap: 12, reset: [ci_pass, ci_fail], note: "35m × 12 ≈ 7h" }
+    base_red_waits:   { cap: 16, reset: [ci_pass], note: "D-449：失败源于默认分支已红时回到 waiting(base_red) 的次数；每次等 15m，共约 4h，用尽交接（B115）；不占 repair_rounds 与 ci_extra_round" }
     ci_never:         { cap: 1, reset: [ci_pass, ci_fail], note: "D-362 1：ci_wait 到期仍没有 check run 时多等一个 35m 的次数（随 reset:ci_extensions 一并清零）" }
     merge_waits:      { cap: 6, reset: [merged] }
     base_moves:       { cap: 3, reset: [never], note: "合并前基线又前进、只需重跑 CI 的次数（不再有增量 review，D-223 ⑤）" }
@@ -229,7 +231,7 @@ blueprint:
     hold_reminders:   { cap: 1, reset: [hold_entered], exit: stay, note: "H17：hold 4h 无回答只提醒一次，之后保持 hold，不自动放弃" }
   deadlines:
     queued: "排队 1h 告警（沿用 S09）；出口 dispatch"
-    waiting: "deps：none_bounded（前置终会终态）；quota：resets_at + 5m 或 30m；infra：退避；access：10m"
+    waiting: "deps：none_bounded（前置终会终态）；quota：resets_at + 5m 或 30m；infra：退避；access：10m；base_red：15m 后回到 ci_wait 重读（D-449）"
     coding: "会话自身的 max_turns 与静默检测（D-141）"
     checking: "check 阶段 deadline（沿用 deadlines.check）；超时 = infra"
     reviewing: "reviewer 回合上限 D-155、D-157；超时 = infra"
@@ -254,6 +256,7 @@ blueprint:
     - { id: B14, from: [waiting], event: deadline_passed, guard: { reason: infra },          to: resume_stage, sender: sched.wake }
     - { id: B15, from: [waiting], event: access_granted,  guard: { reason: access },         to: queued, effects: ["set:next_session=continue"] }
     - { id: B16, from: [waiting], event: access_denied,   guard: { reason: access },         to: queued, effects: [inject_denial, "set:next_session=continue"] }
+    - { id: B116, from: [waiting], event: deadline_passed, guard: { reason: base_red },       to: resume_stage, sender: sched.wake, note: "D-449：base_red 的等待 15m 到期，回到 ci_wait 重读 L1" }
     - { id: B17, from: [waiting], event: deadline_passed, guard: { reason: access },         to: handed_off, effects: [notify_handoff], note: "访问申请 10m 没有结果", sender: sched.wake }
     # ---- coding：coder 会话 ----
     - { id: B20, from: [coding], event: coder_ok, to: checking, effects: [record_waiver_if_any, "start_check"], note: "result ok 已通过 result check（L0 通过，或 l0_waiver 有效，D-223 ②）" }
@@ -292,12 +295,14 @@ blueprint:
     - { id: B56, from: [reviewing], event: infra, guard: { counter: below },  to: waiting,    effects: ["inc:infra", "set:reason=infra", "set:resume_stage=checking"], note: "D-228：恢复时回到 checking（不花模型费用），check_pass 的费用守卫（B40/B41）再决定是否启动 reviewer" }
     - { id: B57, from: [reviewing], event: infra, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
     # ---- ci_wait：GitHub CI 一次 ----
-    - { id: B60, from: [ci_wait], event: ci_pass, to: merging, effects: ["reset:ci_extensions", "create_run:merge"] }
-    - { id: B61, from: [ci_wait, merging], event: ci_fail, guard: { rounds: below, repeat: new },  to: queued,     effects: ["reset:ci_extensions", "inc:repair_rounds", "add_findings:check", "set:next_session=repair"], note: "D-446：merging 里合并阶段重读 L1 得到真实失败（l1_fail 映射为 ci_fail）同走 B61-B63、B107、B108；此前 merging 无此行，落入 B35 交接而 coder 没拿到失败" }
-    - { id: B62, from: [ci_wait, merging], event: ci_fail, guard: { rounds: below, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff] }
-    - { id: B63, from: [ci_wait, merging], event: ci_fail, guard: { rounds: at_cap, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-304：失败签名 coder 已拿到过（重复）：照旧交接" }
-    - { id: B107, from: [ci_wait, merging], event: ci_fail, guard: { rounds: at_cap, repeat: new, counter: below },  to: queued,     effects: ["reset:ci_extensions", "inc:ci_extra_round", "add_findings:check", "set:next_session=repair"], note: "D-304：coder 还没拿到的 CI 失败签名，通用修复预算用尽时仍给一轮修复（新会话，D-301）；一个需求只给一次，不占 repair_rounds；成本上限照旧在 dispatch 判断" }
-    - { id: B108, from: [ci_wait, merging], event: ci_fail, guard: { rounds: at_cap, repeat: new, counter: at_cap }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-304：额外一轮已用过，或 owner 继续之后（D-223 ④，Decide 把 post_handoff 当作 at_cap）：交接" }
+    - { id: B60, from: [ci_wait], event: ci_pass, to: merging, effects: ["reset:ci_extensions", "reset:base_red_waits", "create_run:merge"] }
+    - { id: B61, from: [ci_wait, merging], event: ci_fail, guard: { source: own, rounds: below, repeat: new },  to: queued,     effects: ["reset:ci_extensions", "inc:repair_rounds", "add_findings:check", "set:next_session=repair"], note: "D-446：merging 里合并阶段重读 L1 得到真实失败（l1_fail 映射为 ci_fail）同走 B61-B63、B107、B108；此前 merging 无此行，落入 B35 交接而 coder 没拿到失败" }
+    - { id: B62, from: [ci_wait, merging], event: ci_fail, guard: { source: own, rounds: below, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff] }
+    - { id: B63, from: [ci_wait, merging], event: ci_fail, guard: { source: own, rounds: at_cap, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-304：失败签名 coder 已拿到过（重复）：照旧交接" }
+    - { id: B107, from: [ci_wait, merging], event: ci_fail, guard: { source: own, rounds: at_cap, repeat: new, counter: below },  to: queued,     effects: ["reset:ci_extensions", "inc:ci_extra_round", "add_findings:check", "set:next_session=repair"], note: "D-304：coder 还没拿到的 CI 失败签名，通用修复预算用尽时仍给一轮修复（新会话，D-301）；一个需求只给一次，不占 repair_rounds；成本上限照旧在 dispatch 判断" }
+    - { id: B108, from: [ci_wait, merging], event: ci_fail, guard: { source: own, rounds: at_cap, repeat: new, counter: at_cap }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-304：额外一轮已用过，或 owner 继续之后（D-223 ④，Decide 把 post_handoff 当作 at_cap）：交接" }
+    - { id: B114, from: [ci_wait, merging], event: ci_fail, guard: { source: base, counter: below }, to: waiting, effects: ["reset:ci_extensions", "inc:base_red_waits", "set:reason=base_red", "set:resume_stage=ci_wait"], note: "D-449：失败的检查在默认分支上同样是红的（事件带 base_red，L1 读取时判定）不是 coder 的错：不占 repair_rounds 与 ci_extra_round、不写 finding、不记失败签名，coder 什么也收不到；等 15m（B116）回到 ci_wait 重读，此时默认分支已绿则重跑失败的 job（至多一次），仍红则再等" }
+    - { id: B115, from: [ci_wait, merging], event: ci_fail, guard: { source: base, counter: at_cap }, to: handed_off, effects: [notify_handoff], note: "D-449：默认分支红了 16 次 15m（约 4h）仍未恢复：交接给 owner（base-red 通知与修复需求照旧在 D-371）" }
     - { id: B64, from: [ci_wait], event: ci_progress, guard: { counter: below },  to: ci_wait,    effects: [extend_deadline, "inc:ci_extensions"] }
     - { id: B65, from: [ci_wait], event: ci_progress, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
     - { id: B109, from: [ci_wait], event: deadline_passed, guard: { counter: below },  to: ci_wait,    effects: [extend_deadline, "inc:ci_never"], note: "D-362 1：ci_wait 到期时 GitHub 没有该 head 的任何 check run（CI 没启动）；forge 没有启动 CI 的操作，无可重触发，再等一个 35m（CI 可能晚启动）" }

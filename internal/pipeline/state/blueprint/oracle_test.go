@@ -122,8 +122,13 @@ func scenario(state, event string, g map[string]string) (Machine, Event) {
 		m.Hold, m.OpenAsk = strings.TrimPrefix(state, "hold_"), true
 	}
 	ev := Event{Name: event, SessionID: "s2", Reason: "why", Head: "h2", Signature: "sig", Turns: 10, Branch: "br"}
+	if v, ok := g["source"]; ok { // first: the counter guard of ci_fail depends on it (D-449)
+		applyGuard(&m, &ev, "source", v)
+	}
 	for dim, v := range g {
-		applyGuard(&m, &ev, dim, v)
+		if dim != "source" {
+			applyGuard(&m, &ev, dim, v)
+		}
 	}
 	return m, ev
 }
@@ -157,8 +162,13 @@ func applyGuard(m *Machine, ev *Event, dim, v string) {
 	case "counter":
 		if v == "at_cap" {
 			name := counterName(m.State, ev.Name)
+			if ev.Name == "ci_fail" && ev.BaseRed {
+				name = "base_red_waits" // D-449
+			}
 			m.Counters[name] = Cap(name)
 		}
+	case "source":
+		ev.BaseRed = v == "base"
 	case "reason":
 		m.Reason = v
 	case "amount":
