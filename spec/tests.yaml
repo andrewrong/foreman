@@ -449,6 +449,7 @@ tests:
 - {"name":"test:forge-batch-poll","covers":["forge:FG-7"]}
 - {"name":"test:forge-checks-jobs-fallback","covers":["D-317"]}
 - {"name":"test:forge-ci-conclusion-classes","covers":["D-196"]}
+- {"name":"test:forge-client-no-meter","covers":["D-468"]}
 - {"name":"test:forge-conditional-get","covers":["forge:FG-3"]}
 - {"name":"test:forge-error-mapping","covers":["D-075","D-327","forge:FG-5"]}
 - {"name":"test:forge-graphql-cost","covers":["forge:FG-8"]}
