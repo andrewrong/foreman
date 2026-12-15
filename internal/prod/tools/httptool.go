@@ -49,6 +49,12 @@ func (b *Broker) http(ctx context.Context, p *schema.Project, r Request) (outcom
 	if err != nil || !loopback(u) {
 		return outcome{}, &Denied{"non-loopback", "the target is not a loopback address"}
 	}
+	if r.Path != "" {
+		if u, err = underBase(u, r.Path); err != nil {
+			return outcome{digest: "GET " + r.Target + " " + r.Path}, &Denied{"bad-path", err.Error()}
+		}
+		raw = u.String()
+	}
 	client := &http.Client{
 		Timeout:   httpTimeout,
 		Transport: &http.Transport{Proxy: nil},
@@ -71,19 +77,53 @@ func (b *Broker) http(ctx context.Context, p *schema.Project, r Request) (outcom
 		return outcome{}, fmt.Errorf("request failed: %w", err)
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, httpBodyMax))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, httpBodyMax+1))
 	if err != nil {
 		return outcome{}, errors.New("reading the response failed")
 	}
+	bytesCut := len(body) > httpBodyMax
+	if bytesCut {
+		body = body[:httpBodyMax]
+	}
 	lines := strings.Split(strings.TrimRight(string(body), "\n"), "\n")
-	out := outcome{access: "-", digest: "GET " + r.Target}
+	out := outcome{access: "-", digest: "GET " + r.Target, trunc: bytesCut}
+	if r.Path != "" {
+		out.digest += " " + r.Path
+	}
 	if n := linesMax(p); len(lines) > n {
 		lines, out.trunc = lines[:n], true
 	}
 	out.rows = len(lines)
 	out.text = fmt.Sprintf("HTTP %d\n%s", resp.StatusCode, strings.Join(lines, "\n"))
-	if out.trunc {
+	if out.trunc || bytesCut {
+		out.trunc = true
 		out.text += "\n... truncated"
 	}
 	return out, nil
+}
+
+// underBase puts path (with its query) on the scheme, host and port of base
+// and refuses anything that could name another host or climb out of the
+// service's path space (D-444).
+func underBase(base *url.URL, path string) (*url.URL, error) {
+	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
+		return nil, errors.New("the path must start with a single /")
+	}
+	for _, c := range path {
+		if c < 0x20 || c == 0x7f || c == '\\' {
+			return nil, errors.New("the path has a control or backslash character")
+		}
+	}
+	rel, err := url.Parse(path)
+	if err != nil || rel.Scheme != "" || rel.Host != "" || rel.User != nil {
+		return nil, errors.New("the path must not carry a scheme or host")
+	}
+	for _, seg := range strings.Split(rel.Path, "/") {
+		if seg == ".." {
+			return nil, errors.New("the path must not contain ..")
+		}
+	}
+	out := *base
+	out.Path, out.RawPath, out.RawQuery, out.Fragment = rel.Path, rel.RawPath, rel.RawQuery, ""
+	return &out, nil
 }

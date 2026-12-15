@@ -13,6 +13,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/prompts"
 )
 
 // rig drives Main with a fake process boundary: herdr and `claude agents` are
@@ -35,6 +36,7 @@ type rig struct {
 	startErr        error
 	reportErr       error // makes `herdr pane report-agent-session` fail
 	promptErr       error // makes `herdr agent prompt` fail
+	prod            []prompts.ProdCommand
 }
 
 func newRig(t *testing.T) *rig {
@@ -109,6 +111,7 @@ func (r *rig) environment() Env {
 		Home: r.home, UserHome: r.user, Exe: r.exe, Cwd: r.cwd, Environ: r.environ,
 		Socket:   func(home string) string { return filepath.Join(home, "db", "foreman.sock") },
 		Notes:    r.notes,
+		Prod:     r.prod,
 		LookPath: func(name string) (string, error) { return "/opt/bin/" + filepath.Base(name), nil },
 		Output: func(name string, args ...string) ([]byte, error) {
 			switch filepath.Base(name) {

@@ -12,4 +12,4 @@ After writing result.json, run `$FOREMAN_RESULT_CHECK` in the shell (it checks t
 
 Local tests must not depend on a real external environment (a database such as PG, an external service, the network): use a fake or in-memory implementation. A test that needs the real environment is an integration test that runs only in CI, using the project's existing skip mechanism for CI-only tests. When CI fails, fix it from the CI log.
 
-When the task needs live evidence (service logs, rows of a production database, a local service endpoint), use `foreman prod <project> list`, then `foreman prod <project> log <service> [--since 1h] [--grep X] [--tail N]`, `sql <database> "<SELECT>"` or `http <name>`. It is read-only and its output is capped. If `FOREMAN_PROD_UNAVAILABLE` is set, the command cannot work in this session: do not retry, say so in `note`. Never copy secrets into files, commits or result.json.
+{prod}

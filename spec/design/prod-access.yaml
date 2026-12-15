@@ -8,7 +8,7 @@ broker:
   note: "plan_test 是阶段 B 要写的测试名（test:<名> 对应 Test<驼峰>）；阶段 B 已写成代码，这些名字已列入 D-335 的 enforced_by"
   scope: "功能优先、限制从简。第二步（不在本节）：只读角色视图、限速、禁止窗口直读日志与库文件、自动体检与自动诊断。窗口会话由 owner 本机启动器启动，其沙箱不在 foreman 范围。"
   entry:
-    - { id: PR-5, item: "命令 foreman prod <项目> list | log <服务> [--since D] [--grep RE] [--tail N] | sql <库> \"<语句>\" | http <名字> | audit [--since D]；命令是 internal/api/client 对 foremand 本地 API 的调用，foremand 执行并持有凭据；foremand 不可用时命令以非零退出并说明原因，没有直连回退", plan_test: "prod-cli-roundtrip-via-foremand；prod-cli-fails-when-foremand-down" }
+    - { id: PR-5, item: "命令 foreman prod <项目> list | log <服务> [--since D] [--grep RE] [--tail N] | sql <库> \"<语句>\" | http <名字> [<路径>] | audit [--since D]；命令是 internal/api/client 对 foremand 本地 API 的调用，foremand 执行并持有凭据；foremand 不可用时命令以非零退出并说明原因，没有直连回退", plan_test: "prod-cli-roundtrip-via-foremand；prod-cli-fails-when-foremand-down" }
     - { id: PR-6, item: "list：只列名字、种类与对本调用方有效的访问级别（日志服务名、库名与 ro/rw、http 名）；不显示 log_path、库路径、DSN、URL 以外的任何配置值", plan_test: "prod-list-names-only" }
   tools:
     - id: PR-7
@@ -21,7 +21,7 @@ broker:
       plan_test: "prod-sql-ro-postgres-readonly-tx；prod-sqlite-ro-rejects-non-select；prod-sqlite-ro-attach-fails；prod-sqlite-load-extension-fails；prod-sqlite-rw-allows-write；prod-sql-rw-window-only；prod-sql-rows-cap"
     - id: PR-9
       tool: http
-      rule: "只做 GET；目标名字取自 keeper services.toml 各服务的 health（名字 = 服务名）与 prod.http_allow 的条目；URL 主机必须是 127.0.0.1 或 localhost（D-096）；重定向只在同 host:port 内跟随，跨主机即失败；响应体受 prod.lines_max 行与固定 1 MiB 字节上限约束；health URL 由 cli 注入的小接口提供（prod 在 layer 3，不导入 keeper，MD-12）"
+      rule: "只做 GET；目标名字取自 keeper services.toml 各服务的 health（名字 = 服务名）与 prod.http_allow 的条目；URL 主机必须是 127.0.0.1 或 localhost（D-096）；重定向只在同 host:port 内跟随，跨主机即失败；http <名字> <路径>（D-444）在该名字 URL 的 scheme 与 host:port 上 GET 路径（可带查询串），路径必须以单个 / 开头，拒绝绝对 URL、scheme、host、反斜杠、控制字符与 .. 段（拒绝时不发请求，原因码 bad-path）；响应体受 prod.lines_max 行与固定 1 MiB 字节上限约束；health URL 由 cli 注入的小接口提供（prod 在 layer 3，不导入 keeper，MD-12）"
       plan_test: "prod-http-get-health-only；prod-http-no-cross-host-redirect"
   credentials:
     - id: PR-10

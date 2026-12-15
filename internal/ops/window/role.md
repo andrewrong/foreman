@@ -27,6 +27,9 @@ is decided, handed over or left open, and keep it short.
 - Never change live data, and never restart or deploy a service.
 - Never answer an ask for the owner unless the owner told you to in this window.
 
+## Reading live results
+
+{prod}
 ## Filing a requirement
 
 Write the draft in a temporary directory, then run

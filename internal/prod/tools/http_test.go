@@ -74,3 +74,66 @@ func TestProdHttpNoCrossHostRedirect(t *testing.T) {
 		t.Errorf("cross-host redirect followed: %q, %v, hits %d", got, err, hit.Load())
 	}
 }
+
+// D-444: an optional path (with query) is read from the service's base, the
+// body comes back, and the audit row carries the path.
+func TestProdHttpPathQuery(t *testing.T) {
+	w := newWorld(t)
+	var seen atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		seen.Store(r.Method + " " + r.URL.RequestURI())
+		_, _ = rw.Write([]byte("candidates: 3\n"))
+	}))
+	defer srv.Close()
+	w.health["serve"] = srv.URL + "/health"
+
+	got, err := w.do(Request{Project: "demo", Tool: "http", Target: "serve", Path: "/options/candidates?x=y", As: "ann"})
+	if err != nil || !strings.HasPrefix(got, "HTTP 200\n") || !strings.Contains(got, "candidates: 3") {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	if seen.Load() != "GET /options/candidates?x=y" {
+		t.Errorf("service saw %v", seen.Load())
+	}
+	if e := w.last(); e.Result != "ok" || !strings.Contains(e.ArgsDigest, "/options/candidates?x=y") {
+		t.Errorf("audit = %+v", e)
+	}
+}
+
+// D-444: anything that could leave the service's base is refused before any
+// request is made, and the refusal is audited with the path.
+func TestProdHttpPathRejected(t *testing.T) {
+	w := newWorld(t)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { hits.Add(1) }))
+	defer srv.Close()
+	w.health["serve"] = srv.URL + "/health"
+	for _, p := range []string{"http://evil/x", "//evil/x", "/../x", "/a/../x", "/%2e%2e/x", "macro", "/a\\b", "/a\nb", "https://evil/", "@evil/x"} {
+		_, err := w.do(Request{Project: "demo", Tool: "http", Target: "serve", Path: p, As: "ann"})
+		if !isDenied(err, "bad-path") {
+			t.Errorf("%q: %v", p, err)
+		}
+	}
+	if hits.Load() != 0 {
+		t.Errorf("%d requests reached the service", hits.Load())
+	}
+	if e := w.last(); e.Result != "denied" || e.Reason != "bad-path" {
+		t.Errorf("audit = %+v", e)
+	}
+}
+
+// D-444: a body over the byte cap is cut and says so.
+func TestProdHttpBodyTruncated(t *testing.T) {
+	w := newWorld(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		_, _ = rw.Write([]byte(strings.Repeat("x", httpBodyMax+5000)))
+	}))
+	defer srv.Close()
+	w.health["serve"] = srv.URL + "/health"
+	got, err := w.do(Request{Project: "demo", Tool: "http", Target: "serve", Path: "/big", As: "ann"})
+	if err != nil || !strings.HasSuffix(got, "... truncated") || len(got) > httpBodyMax+100 {
+		t.Fatalf("len %d, tail %q, %v", len(got), got[max(0, len(got)-30):], err)
+	}
+	if e := w.last(); !e.Truncated {
+		t.Errorf("audit = %+v", e)
+	}
+}

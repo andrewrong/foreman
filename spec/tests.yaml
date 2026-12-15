@@ -785,12 +785,15 @@ tests:
 - {"name":"test:prod-cli-fails-when-foremand-down","covers":["D-432"]}
 - {"name":"test:prod-cli-reports-unavailable-session","covers":["D-339"]}
 - {"name":"test:prod-cli-reports-vanished-session-socket","covers":["D-339"]}
-- {"name":"test:prod-cli-roundtrip-via-foremand","covers":["D-432"]}
+- {"name":"test:prod-cli-roundtrip-via-foremand","covers":["D-432","D-444"]}
 - {"name":"test:prod-cli-uses-session-socket","covers":["D-337"]}
 - {"name":"test:prod-config-validates","covers":["D-432"]}
 - {"name":"test:prod-dsn-from-service-secret","covers":["D-432"]}
+- {"name":"test:prod-http-body-truncated","covers":["D-444"]}
 - {"name":"test:prod-http-get-health-only","covers":["D-432"]}
 - {"name":"test:prod-http-no-cross-host-redirect","covers":["D-432"]}
+- {"name":"test:prod-http-path-query","covers":["D-444"]}
+- {"name":"test:prod-http-path-rejected","covers":["D-444"]}
 - {"name":"test:prod-in-session-via-path-in-srt","covers":["D-342"]}
 - {"name":"test:prod-list-names-only","covers":["D-432"]}
 - {"name":"test:prod-log-docker-failure","covers":["D-432"]}
@@ -827,6 +830,8 @@ tests:
 - {"name":"test:prod-sqlite-ro-attach-fails","covers":["D-336"]}
 - {"name":"test:prod-sqlite-ro-rejects-non-select","covers":["D-336"]}
 - {"name":"test:prod-sqlite-rw-allows-write","covers":["D-336"]}
+- {"name":"test:prod-usage-in-window-rules","covers":["D-445"]}
+- {"name":"test:prod-usage-single-source","covers":["D-445"]}
 - {"name":"test:profile-selected-by-extension","covers":["D-020","D-135"]}
 - {"name":"test:project-draft-wiring-keys-load","covers":["D-305"]}
 - {"name":"test:project-health-gates-code","covers":["D-104"]}
