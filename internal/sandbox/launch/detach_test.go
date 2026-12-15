@@ -20,20 +20,24 @@ func TestMain(m *testing.M) {
 		_, _ = io.Copy(io.Discard, os.Stdin)
 		os.Exit(0)
 	}
-	if os.Getenv("FM_TEST_BLOCK") == "ignoreterm" {
-		// Same, but it survives SIGTERM (saying so on stdout), like a daemon
-		// that ignores the polite request.
+	if os.Getenv("FM_TEST_BLOCK") == "hold" {
+		// Says who it is, then lives until SIGUSR1 (a stand-in for a runaway
+		// `yes`): the test ends it cleanly to prove it survived.
 		c := make(chan os.Signal, 1)
-		signal.Notify(c, syscall.SIGTERM)
-		fmt.Println("ready")
-		for range c {
-			fmt.Println("ignored")
-		}
+		signal.Notify(c, syscall.SIGUSR1)
+		fmt.Println("hold", os.Getpid())
+		<-c
+		os.Exit(0)
 	}
 	os.Exit(m.Run())
 }
 
 func startDetached(t *testing.T, argv []string) (*Handle, string, Detached) {
+	t.Helper()
+	return startDetachedWith(t, argv, Limits{})
+}
+
+func startDetachedWith(t *testing.T, argv []string, lim Limits) (*Handle, string, Detached) {
 	t.Helper()
 	p := newPolicy(t)
 	if err := os.MkdirAll(p.SessionRepo(), 0o700); err != nil {
@@ -42,7 +46,7 @@ func startDetached(t *testing.T, argv []string) (*Handle, string, Detached) {
 	if err := os.MkdirAll(p.RunTmp(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	d := Detached{RunDir: p.RunTmp(), StdoutPath: filepath.Join(p.RunTmp(), "stdout.log"), StderrPath: filepath.Join(p.RunTmp(), "stderr.log")}
+	d := Detached{RunDir: p.RunTmp(), StdoutPath: filepath.Join(p.RunTmp(), "stdout.log"), StderrPath: filepath.Join(p.RunTmp(), "stderr.log"), Limits: lim}
 	h, err := Launcher{PassThrough: true}.StartDetached(p, argv, d)
 	if err != nil {
 		t.Fatal(err)

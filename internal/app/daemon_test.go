@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
@@ -87,7 +88,7 @@ func TestConfigFromFilesMapsEveryOwnerKey(t *testing.T) {
 	t.Parallel()
 	home := shortHome(t)
 	writeConfig(t, home, map[string]string{
-		"runtime.toml": "secrets_dir = \"/srv/s\"\n[parallel]\nworkers = 3\n[sandbox]\nsrt_path = \"/srv/srt\"\nnode_dir = \"/srv/node\"\n" +
+		"runtime.toml": "secrets_dir = \"/srv/s\"\n[parallel]\nworkers = 3\n[sandbox]\nsession_nice = 7\ncpu_watch_after = \"4m\"\nsrt_path = \"/srv/srt\"\nnode_dir = \"/srv/node\"\n" +
 			"read_paths = [\"/srv/go\"]\ndeny_roots = [\"/srv/home\", \"/srv/data\"]\n[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n",
 		"roles.toml":         rolesTOML,
 		"projects/demo.toml": "repo_path = \"/srv/demo\"\ngithub_repo = \"acme/widgets\"\ndefault_branch = \"trunk\"\nl0 = [[\"go\", \"test\", \"./...\"]]\n",
@@ -108,6 +109,9 @@ func TestConfigFromFilesMapsEveryOwnerKey(t *testing.T) {
 		!reflect.DeepEqual(cfg.ReadPaths, []string{"/srv/go"}) || !reflect.DeepEqual(cfg.DenyRoots, []string{"/srv/home", "/srv/data"}) ||
 		cfg.OwnerHome != "/srv/home" {
 		t.Errorf("runtime values not mapped: %+v", cfg)
+	}
+	if cfg.SessionLimits != (launch.Limits{Nice: 7, CPUPercent: 90, CPUAfter: 4 * time.Minute}) { // D-443
+		t.Errorf("session limits = %+v", cfg.SessionLimits)
 	}
 	if cfg.SessionGit != (wsgit.Identity{Name: "fm", Email: "fm@users.noreply.example"}) {
 		t.Errorf("session_git = %+v", cfg.SessionGit)

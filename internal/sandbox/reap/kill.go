@@ -1,4 +1,4 @@
-package launch
+package reap
 
 import (
 	"os"
@@ -11,20 +11,29 @@ import (
 
 // KillRun terminates a Run's session (kill_run, ACR-28): first the process
 // group recorded in pid.json (the launcher called setsid, so pgid == pid), then
-// every leftover process whose TMPDIR points into the run directory or the
-// Run's short TMPDIR (D-102), which
-// catches children that escaped the group with their own setsid. It returns
+// every process of that session id, which catches double-forked orphans and
+// children in a new process group (D-442), then every leftover process whose
+// TMPDIR points into the run directory or shortTmp, the Run's short TMPDIR (D-102), which
+// catches children that escaped the session with their own setsid. It returns
 // the pids it signalled; finding none means the Run is already gone.
-func KillRun(runDir string) ([]int, error) { return killRun(syscall.Kill, runDir) }
+func KillRun(runDir, shortTmp string) ([]int, error) { return killRun(syscall.Kill, runDir, shortTmp) }
 
-func killRun(kill func(int, syscall.Signal) error, runDir string) ([]int, error) {
+func killRun(kill func(int, syscall.Signal) error, runDir, shortTmp string) ([]int, error) {
 	var killed []int
 	if pf, ok, err := ReadPidFile(runDir); err != nil {
 		return nil, err
 	} else if ok && usableDir(runDir) && pf.Alive() { // never the working directory's
 		killed = signalAll(kill, []int{pf.Pid}, syscall.SIGKILL)
 	}
-	left, err := ScanTmpdir(runDir)
+	// D-442: everything that still has the session's id, wherever it forked to.
+	if sid, ok := sessionOf(runDir); ok {
+		members, err := killSession(kill, sid)
+		killed = append(killed, members...)
+		if err != nil {
+			return killed, err
+		}
+	}
+	left, err := ScanTmpdir(runDir, shortTmp)
 	if err != nil {
 		return killed, err
 	}
@@ -32,18 +41,18 @@ func killRun(kill func(int, syscall.Signal) error, runDir string) ([]int, error)
 }
 
 // ScanTmpdir lists the processes of this user whose environment sets TMPDIR to
-// runDir or a path below it, or to the Run's short TMPDIR under ShortTmpRoot
-// (fm-<run id>-<tag>, see ShortTmpTag). It reads /proc/<pid>/environ where /proc exists
+// runDir or a path below it, or to shortTmp, the Run's short TMPDIR under
+// launch.ShortTmpRoot (fm-<run id>-<tag>; empty for none). It reads /proc/<pid>/environ where /proc exists
 // and `ps -E` (environment appended to the command line) elsewhere. `ps -E`
 // shows only the caller's own processes, which is all a session can be. The
 // scanning process itself is excluded. The match is a whole TMPDIR=<path>
 // word, so a sibling run directory sharing a prefix is not hit. Limits: a
 // process that changed its own TMPDIR is not found, and on macOS a command
 // line argument spelled TMPDIR=<run dir> would be a false positive.
-func ScanTmpdir(runDir string) ([]int, error) {
+func ScanTmpdir(runDir, shortTmp string) ([]int, error) {
 	m := tmpMatcher{runDir: runDir}
-	if short, err := ShortTmpPath(filepath.Base(runDir), runDir); err == nil && usableDir(runDir) {
-		m.short = short
+	if usableDir(runDir) {
+		m.short = shortTmp
 	}
 	return scanTmp(m)
 }
@@ -67,7 +76,7 @@ func scanTmp(m tmpMatcher) ([]int, error) {
 		}
 		return pids, nil
 	}
-	out, err := sysOutput("ps", "-axE", "-ww", "-o", "pid=,command=")
+	out, err := SysOutput("ps", "-axE", "-ww", "-o", "pid=,command=")
 	if err != nil {
 		return nil, err
 	}

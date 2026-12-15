@@ -80,6 +80,9 @@ type IO struct {
 	// linked into the checkout for this Run (D-180): the install it stands for has
 	// nothing left to do. Set for prepare steps only; Start honours it.
 	SkipIfLinked bool
+	// Cleanup, if set, learns the started process, so its End also ends every
+	// descendant of the command's session, wherever it forked to (D-442).
+	Cleanup *Cleanup
 }
 
 // NicePath is nice(1), which lowers the priority of a process started with
@@ -147,6 +150,9 @@ func (l Launcher) Start(ctx context.Context, pol policy.Policy, argv []string, i
 	if err != nil {
 		spec.Lease.Close()
 		return nil, err
+	}
+	if io.Cleanup != nil {
+		io.Cleanup.track(p.Pid())
 	}
 	if spec.Lease == nil {
 		return p, nil
@@ -343,10 +349,11 @@ func (r ExecRunner) Start(ctx context.Context, s Spec) (Process, error) {
 	}
 	cmd.Dir = s.Dir
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = s.Stdin, s.Stdout, s.Stderr
-	// D-091, D-325: the process leads its own group and a cancelled context (a
+	// D-091, D-325, D-442: the process leads its own session (and so its own
+	// group, pgid == pid) and a cancelled context (a
 	// timeout) ends the whole group, not just srt: SIGTERM first so children
 	// such as Postgres shut down cleanly, SIGKILL when the grace has passed.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	p := &execProc{cmd: cmd, done: make(chan struct{})}
 	clk := r.Clock
 	if clk == nil {

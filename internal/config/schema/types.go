@@ -210,6 +210,13 @@ type Sandbox struct {
 	NodeDir     string   `toml:"node_dir"`   // real node directory, not a mise shim
 	ReadPaths   []string `toml:"read_paths"` // extra readable paths (toolchains)
 	DenyRoots   []string `toml:"deny_roots"` // owner home, data volume roots
+	// Resource limits of a session tree (D-443). SessionNice is the priority
+	// penalty (0 = off); a descendant that is not an agent CLI or a build/test
+	// runner and stays at CPUWatchPercent or more for longer than CPUWatchAfter
+	// is killed (percent 0 or after 0 = off).
+	SessionNice     int      `toml:"session_nice"`
+	CPUWatchPercent int      `toml:"cpu_watch_percent"`
+	CPUWatchAfter   Duration `toml:"cpu_watch_after"`
 }
 
 // SessionGit is the identity of the generated session .gitconfig (D-082).

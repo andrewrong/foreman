@@ -77,6 +77,7 @@ type Session struct {
 	Exe            string // foreman binary serving launch.FlagRunSession; empty: os.Args[0]
 	NewAdapter     func(role api.Role, lease *gate.Lease) (api.Adapter, error)
 	SessionTimeout time.Duration // 0: ctxmd.DefaultTimeout
+	Limits         launch.Limits // nice and CPU watchdog of the session tree (D-443)
 	MaxTurns       int           // 0: ctxmd.DefaultMaxTurns
 	RunExtra       func(role api.Role, stepID string) map[string]string
 	// onLaunch, if set, sees the outcome of every session process start; the
@@ -184,7 +185,7 @@ func (s Session) Start(ctx context.Context, job sched.SessionJob, beforeLaunch f
 		// A pass-through launcher only starts the scripted model, which never runs go.
 		NoGoCache: env.Launcher.PassThrough,
 		// D-091: the launcher enforces the limit itself, not only the scheduler's ticks.
-		Timeout: prep.Inv.Timeout,
+		Timeout: prep.Inv.Timeout, Limits: s.Limits,
 	})
 	if s.OnLaunch != nil {
 		s.OnLaunch(err)

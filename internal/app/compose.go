@@ -85,6 +85,9 @@ type Config struct {
 	// SrtPath is the sandbox runtime. Empty runs scripted sessions and L0
 	// commands directly (pass-through) and refuses the claude adapter.
 	SrtPath string
+	// SessionLimits are the resource limits of a session tree: nice and the
+	// CPU watchdog (sandbox.session_nice, cpu_watch_*; D-443). Zero sets none.
+	SessionLimits launch.Limits
 	// SrtSysvPath is sandbox.srt_sysv_path (D-313): the srt build that
 	// projects with SysvIPC run under.
 	SrtSysvPath string

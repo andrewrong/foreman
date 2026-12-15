@@ -4,12 +4,11 @@ package launch
 
 import (
 	"bufio"
-	"errors"
 	"os"
 	"strconv"
 	"strings"
-	"syscall"
 
+	"github.com/andrewrong/foreman/internal/sandbox/reap"
 	"golang.org/x/sys/unix"
 )
 
@@ -34,7 +33,7 @@ func (realShm) List() ([]ShmSeg, error) {
 			continue // gone meanwhile, or not ours
 		}
 		cpid := int(d.Cpid)
-		out = append(out, ShmSeg{ID: id, Nattch: int(d.Nattch), Cpid: cpid, Size: int(d.Segsz), CreatorAlive: pidAlive(cpid)})
+		out = append(out, ShmSeg{ID: id, Nattch: int(d.Nattch), Cpid: cpid, Size: int(d.Segsz), CreatorAlive: reap.PidAlive(cpid)})
 	}
 	return out, nil
 }
@@ -42,14 +41,6 @@ func (realShm) List() ([]ShmSeg, error) {
 func (realShm) Remove(id int) error {
 	_, err := unix.SysvShmCtl(id, unix.IPC_RMID, nil)
 	return err
-}
-
-func pidAlive(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-	err := syscall.Kill(pid, 0)
-	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
 func shmIDs() ([]int, error) {
@@ -66,7 +57,7 @@ func shmIDs() ([]int, error) {
 		}
 		return ids, sc.Err()
 	}
-	out, err := sysOutput("ipcs", "-m")
+	out, err := reap.SysOutput("ipcs", "-m")
 	if err != nil {
 		return nil, err
 	}

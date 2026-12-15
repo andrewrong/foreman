@@ -354,6 +354,15 @@ func (c *checker) sandbox(s Sandbox) {
 	for i, p := range s.DenyRoots {
 		c.absPath(fmt.Sprintf("sandbox.deny_roots[%d]", i), p, true)
 	}
+	if s.SessionNice < 0 || s.SessionNice > 19 {
+		c.bad("sandbox.session_nice", "must be 0..19 (0 leaves the priority alone)")
+	}
+	if s.CPUWatchPercent < 0 || s.CPUWatchPercent > 100 {
+		c.bad("sandbox.cpu_watch_percent", "must be 0..100 (0 switches the CPU watchdog off)")
+	}
+	if s.CPUWatchAfter.D() < 0 {
+		c.bad("sandbox.cpu_watch_after", "must not be negative (0 switches the CPU watchdog off)")
+	}
 }
 
 var noreplyRE = regexp.MustCompile(`^[A-Za-z0-9._+-]+@(users\.)?noreply(\.[A-Za-z0-9.-]+)?$`)
