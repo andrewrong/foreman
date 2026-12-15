@@ -1,4 +1,4 @@
-package main
+package draft
 
 import (
 	"bytes"
@@ -17,6 +17,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // submitEnv is a home serving project foreman, with a work.db and the daemon's
@@ -44,39 +45,16 @@ func newSubmitEnv(t *testing.T) *submitEnv {
 		Resolve: func(id string) (string, bool) { return "foreman", model.ProjectOf(id) == "foreman" }})}
 }
 
-// draft is a valid draft file for reqID touching modules, after the given ids.
-func (e *submitEnv) draft(reqID string, modules []string, after ...string) string {
-	e.t.Helper()
-	m := skillExample(e.t, "example-draft.json")
-	m["req_id"] = reqID
-	cur := []any{}
-	for _, mod := range modules {
-		cur = append(cur, map[string]any{"module": mod})
-	}
-	m["spec"].(map[string]any)["current"] = cur
-	for _, o := range m["spec"].(map[string]any)["outcome"].([]any) {
-		if o := o.(map[string]any); o["verify"] == "command" {
-			o["verify_detail"] = "true"
-		}
-	}
-	edges := []any{}
-	for _, id := range after {
-		edges = append(edges, map[string]any{"req": id})
-	}
-	m["after"] = edges
-	return writeDraft(e.t, e.t.TempDir(), "draft.json", m)
-}
-
 func (e *submitEnv) submit(file string) (int, string) {
 	var out, errb bytes.Buffer
-	code := runDraftWith(newAccFake(e.t).acc, []string{"submit", file}, &out, &errb)
+	code := Run(os.Getenv("FOREMAN_HOME"), newAccFake(e.t).acc, []string{"submit", file}, &out, &errb)
 	return code, out.String() + errb.String()
 }
 
 // accept submits the draft and lets the daemon's inbox take it.
 func (e *submitEnv) accept(reqID string, modules ...string) {
 	e.t.Helper()
-	if code, out := e.submit(e.draft(reqID, modules)); code != 0 {
+	if code, out := e.submit(draftFile(e.t, reqID, modules)); code != 0 {
 		e.t.Fatalf("submit %s: code %d, %q", reqID, code, out)
 	}
 	if _, err := e.inbox.Inbox(context.Background()); err != nil {
@@ -125,7 +103,7 @@ func (e *submitEnv) read(name string) []byte {
 // test:draft-submit-delivers-to-the-inbox (D-372).
 func TestDraftSubmitDeliversToTheInbox(t *testing.T) {
 	e := newSubmitEnv(t)
-	file := e.draft("R-foreman-1", []string{"internal/api"})
+	file := draftFile(e.t, "R-foreman-1", []string{"internal/api"})
 	code, out := e.submit(file)
 	if code != 0 || !strings.Contains(out, "R-foreman-1.json") {
 		t.Fatalf("code %d, %q", code, out)
@@ -154,7 +132,7 @@ func TestDraftSubmitDeliversToTheInbox(t *testing.T) {
 // test:draft-submit-validates-like-draft-check (D-372).
 func TestDraftSubmitValidatesLikeDraftCheck(t *testing.T) {
 	e := newSubmitEnv(t)
-	code, out := e.submit(e.draft("R-foreman-1", nil, "R-foreman-99"))
+	code, out := e.submit(draftFile(e.t, "R-foreman-1", nil, "R-foreman-99"))
 	if code != 1 || !strings.Contains(out, "R-foreman-99") || !strings.Contains(out, "hint:") {
 		t.Fatalf("code %d, %q", code, out)
 	}
@@ -169,7 +147,7 @@ func TestDraftSubmitNeverReplaces(t *testing.T) {
 	e := newSubmitEnv(t)
 	files := make([]string, 8)
 	for i := range files {
-		files[i] = e.draft("R-foreman-1", []string{"internal/m" + string(rune('a'+i))})
+		files[i] = draftFile(e.t, "R-foreman-1", []string{"internal/m" + string(rune('a'+i))})
 	}
 	codes, outs := make([]int, len(files)), make([]string, len(files))
 	var wg sync.WaitGroup
@@ -206,17 +184,12 @@ func TestDraftSubmitNeverReplaces(t *testing.T) {
 // test:draft-submit-refuses-a-pending-id (D-372): under any file name.
 func TestDraftSubmitRefusesAPendingId(t *testing.T) {
 	e := newSubmitEnv(t)
-	raw, err := os.ReadFile(e.draft("R-foreman-1", nil))
+	raw, err := os.ReadFile(draftFile(e.t, "R-foreman-1", nil))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(e.home, "inbox"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(e.home, "inbox", "by-hand.json"), raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	code, out := e.submit(e.draft("R-foreman-1", nil))
+	testkit.WriteFile(t, filepath.Join(e.home, "inbox", "by-hand.json"), string(raw))
+	code, out := e.submit(draftFile(e.t, "R-foreman-1", nil))
 	if code != 1 || !strings.Contains(out, "already pending") || !strings.Contains(out, "by-hand.json") {
 		t.Fatalf("code %d, %q", code, out)
 	}
@@ -229,7 +202,7 @@ func TestDraftSubmitRefusesAPendingId(t *testing.T) {
 func TestDraftSubmitRefusesAUsedId(t *testing.T) {
 	e := newSubmitEnv(t)
 	e.accept("R-foreman-1")
-	code, out := e.submit(e.draft("R-foreman-1", nil))
+	code, out := e.submit(draftFile(e.t, "R-foreman-1", nil))
 	if code != 1 || !strings.Contains(out, "already used") {
 		t.Fatalf("code %d, %q", code, out)
 	}
@@ -241,12 +214,7 @@ func TestDraftSubmitRefusesAUsedId(t *testing.T) {
 // test:draft-submit-reuses-a-rejected-id (D-372).
 func TestDraftSubmitReusesARejectedId(t *testing.T) {
 	e := newSubmitEnv(t)
-	if err := os.MkdirAll(filepath.Join(e.home, "inbox"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(e.home, "inbox", "R-foreman-1.json"), []byte(`{"req_id":"R-foreman-1"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, filepath.Join(e.home, "inbox", "R-foreman-1.json"), `{"req_id":"R-foreman-1"}`)
 	if _, err := e.inbox.Inbox(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -261,34 +229,32 @@ func TestDraftSubmitReusesARejectedId(t *testing.T) {
 func TestDraftSubmitRefusesUnusableInput(t *testing.T) {
 	e := newSubmitEnv(t)
 	// With one project an id without its prefix would pass the inbox's rule.
-	if code, out := e.submit(e.draft("../escape", nil)); code == 0 {
+	if code, out := e.submit(draftFile(e.t, "../escape", nil)); code == 0 {
 		t.Fatalf("a path as req_id: code %d, %q", code, out)
 	}
 	if _, err := os.Stat(filepath.Join(e.home, "escape.json")); err == nil {
 		t.Fatal("written outside the inbox")
 	}
-	file := e.draft("R-foreman-1", nil)
+	file := draftFile(e.t, "R-foreman-1", nil)
 	raw, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
 	big := append(raw, bytes.Repeat([]byte(" "), lifecycle.InboxMaxBytes)...)
-	if err := os.WriteFile(file, big, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, file, string(big))
 	if code, out := e.submit(file); code != 1 || !strings.Contains(out, "bytes") {
 		t.Fatalf("oversize: code %d, %q", code, out)
 	}
 	if got := e.pending(); len(got) != 0 {
 		t.Fatalf("inbox holds %v", got)
 	}
-	small := e.draft("R-foreman-1", nil)
+	small := draftFile(e.t, "R-foreman-1", nil)
 	t.Setenv("FOREMAN_HOME", "")
 	if code, out := e.submit(small); code == 0 || !strings.Contains(out, "FOREMAN_HOME") {
 		t.Fatalf("no home: code %d, %q", code, out)
 	}
 	var out, errb bytes.Buffer
-	if code := run([]string{"draft", "submit"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "draft submit <file>") {
+	if code := Run("", newAccFake(t).acc, []string{"submit"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "draft submit <file>") {
 		t.Fatalf("usage: code %d, %q", code, errb.String())
 	}
 }
@@ -298,7 +264,7 @@ func TestDraftSubmitRefusesUnusableInput(t *testing.T) {
 func TestDraftCheckWarnsModuleOverlap(t *testing.T) {
 	e := newSubmitEnv(t)
 	e.accept("R-foreman-1", "internal/api")
-	next := e.draft("R-foreman-2", []string{"internal/api/summary"})
+	next := draftFile(e.t, "R-foreman-2", []string{"internal/api/summary"})
 	code, out, _ := draftCheck(t, next)
 	if code != 0 || !strings.Contains(out, ": ok") {
 		t.Fatalf("a warning must not block: code %d, %q", code, out)
@@ -321,9 +287,9 @@ func TestDraftCheckWarnsModuleOverlap(t *testing.T) {
 	if err := os.Remove(filepath.Join(e.home, "inbox", "R-foreman-2.json")); err != nil {
 		t.Fatal(err)
 	}
-	quiet("after names it", e.draft("R-foreman-2", []string{"internal/api"}, "R-foreman-1"))
-	quiet("other module", e.draft("R-foreman-2", []string{"internal/apiclient"}))
-	again := e.draft("R-foreman-2", []string{"internal/api"})
+	quiet("after names it", draftFile(e.t, "R-foreman-2", []string{"internal/api"}, "R-foreman-1"))
+	quiet("other module", draftFile(e.t, "R-foreman-2", []string{"internal/apiclient"}))
+	again := draftFile(e.t, "R-foreman-2", []string{"internal/api"})
 	e.exec(`UPDATE requirements SET dropped_reason = 'no' WHERE id = 'R-foreman-1'`)
 	quiet("dropped", again)
 	e.exec(`UPDATE requirements SET dropped_reason = NULL WHERE id = 'R-foreman-1'`)
@@ -350,7 +316,7 @@ func TestDraftCheckWarnsOverlapWithAcceptedTouches(t *testing.T) {
 	if _, err := e.inbox.Inbox(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	_, out, _ := draftCheck(t, e.draft("R-foreman-2", []string{"internal/report"}))
+	_, out, _ := draftCheck(t, draftFile(e.t, "R-foreman-2", []string{"internal/report"}))
 	if !strings.Contains(out, "warning:") || !strings.Contains(out, "R-foreman-1") || !strings.Contains(out, "internal/report") {
 		t.Fatalf("%q", out)
 	}
@@ -359,17 +325,17 @@ func TestDraftCheckWarnsOverlapWithAcceptedTouches(t *testing.T) {
 // test:draft-check-warns-pending-overlap (D-372): drafts still in the inbox.
 func TestDraftCheckWarnsPendingOverlap(t *testing.T) {
 	e := newSubmitEnv(t)
-	if code, out := e.submit(e.draft("R-foreman-1", []string{"internal/api"})); code != 0 {
+	if code, out := e.submit(draftFile(e.t, "R-foreman-1", []string{"internal/api"})); code != 0 {
 		t.Fatalf("code %d, %q", code, out)
 	}
-	code, out, _ := draftCheck(t, e.draft("R-foreman-2", []string{"internal/api"}))
+	code, out, _ := draftCheck(t, draftFile(e.t, "R-foreman-2", []string{"internal/api"}))
 	for _, want := range []string{"warning:", "R-foreman-1", "internal/api", "pending in the inbox"} {
 		if code != 0 || !strings.Contains(out, want) {
 			t.Errorf("code %d, output lacks %q: %q", code, want, out)
 		}
 	}
 	// A draft never overlaps itself.
-	if _, out, _ := draftCheck(t, e.draft("R-foreman-1", []string{"internal/api"})); strings.Contains(out, "warning") {
+	if _, out, _ := draftCheck(t, draftFile(e.t, "R-foreman-1", []string{"internal/api"})); strings.Contains(out, "warning") {
 		t.Errorf("self overlap: %q", out)
 	}
 }

@@ -1,4 +1,4 @@
-package main
+package draft
 
 import (
 	"context"
@@ -11,15 +11,6 @@ import (
 	"github.com/andrewrong/foreman/internal/workspace/session"
 )
 
-// draftAcc is the tool environment `foreman draft check` runs acceptance
-// commands in (D-420); the onboarding rehearsal shares it (D-425).
-type draftAcc = rehearse.Acc
-
-func defaultDraftAcc() draftAcc { return rehearse.DefaultAcc() }
-
-// accTail is how many trailing output lines of a failed item are shown.
-const accTail = rehearse.Tail
-
 // accHint is the Chinese hint shown with a failure on the base branch.
 const accHint = "提示：验收命令在基线分支上失败是正常的（需求的改动还没做）。但如果失败与所提需求无关（例如干净检出上的编译错误、缺文件），说明验收命令缺少准备步骤（生成文件、安装依赖等）；请把准备步骤写进命令，例如 `bash scripts/xxx.sh && go test ./...`。"
 
@@ -27,7 +18,7 @@ const accHint = "提示：验收命令在基线分支上失败是正常的（需
 // project's base branch and writes what it found to w (D-420). A failure on the
 // base branch is shown, not an error: the change is not made yet. It returns
 // false only when the tool environment could not be built (nothing ran).
-func checkAcceptance(a draftAcc, ctx context.Context, w io.Writer, file string, d model.Draft, p schema.Project, sources []string) bool {
+func checkAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file string, d model.Draft, p schema.Project, sources []string) bool {
 	var items []model.Acceptance
 	for _, o := range d.Spec.Outcome {
 		if o.Verify == model.VerifyCommand {
@@ -65,7 +56,7 @@ func checkAcceptance(a draftAcc, ctx context.Context, w io.Writer, file string, 
 			fmt.Fprintf(w, "%s: acceptance %s: passes on the base branch\n", file, it.ID)
 		default:
 			fmt.Fprintf(w, "%s: acceptance %s: fails on the base branch (exit %d); last lines of its output:\n", file, it.ID, exit)
-			for _, l := range rehearse.LastLines(out, accTail) {
+			for _, l := range rehearse.LastLines(out, rehearse.Tail) {
 				fmt.Fprintf(w, "    | %s\n", l)
 			}
 			fmt.Fprintf(w, "  %s\n", accHint)
@@ -78,7 +69,7 @@ func checkAcceptance(a draftAcc, ctx context.Context, w io.Writer, file string, 
 // loaded project setup or a project for the req_id there is no repository to
 // check out: the check says it was skipped and why, and does not fail. False:
 // the tool environment could not be built, so the check fails.
-func runAcceptance(a draftAcc, ctx context.Context, w io.Writer, file string, d model.Draft, eff *schema.Effective, home string) bool {
+func runAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file string, d model.Draft, eff *schema.Effective, home string) bool {
 	hasCmd := false
 	for _, o := range d.Spec.Outcome {
 		hasCmd = hasCmd || o.Verify == model.VerifyCommand

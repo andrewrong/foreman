@@ -2842,3 +2842,9 @@ decisions:
     enforced_by: "test:testkit-helpers"
     status: active
     # end D-470
+  - id: D-469
+    date: 2026-12-15
+    statement: "（任务 469；补充 C-03 的落地方式，不修改约束，F8；事因：cmd/foreman 测试行数到了 4500/4500 上限，原因是业务逻辑与它的行为测试留在了 package main）D-469：规则——业务逻辑及其行为测试放在拥有它的 package；cmd/foreman 的测试只覆盖命令行解析、退出码与组装（wiring）。① foreman draft check/submit 的判定、验收命令检查与投递从 cmd/foreman 搬到新 package internal/app/draft（cli 模块，层 5，依赖 internal/app/rehearse 等，不导入 internal/app 与 cmd/foreman；接口 draft.Run(home, acc, args, stdout, stderr)，home 与验收环境由 cmd/foreman 传入），测试随之搬走，测试名不变；cmd/foreman 只留 draft.go（取 home、调用）与 draft_test.go。② verify 与 hook 的行为测试（原 cmd/foreman/verify_test.go）搬到 internal/ops/verify，直接调用 verify.Run 与 hook.PreCommit（hook 判断的是 verify 写下的状态，两者共用同一份仓库夹具）；cmd/foreman/ops_test.go 只测参数解析与 stdin 传递。③ cmd/foreman 测试里四个重复的 git 小工具（accGit、admGit、gitIn、sourceGit）合并为 git_test.go 的 gitIn；draft 包内保留自己的 accGit。行为不变，没有删除或放宽任何断言。"
+    enforced_by: "test:draft-cli-passes-home-and-args；test:verify-cli-passes-flags"
+    status: active
+    # end D-469

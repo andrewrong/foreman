@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,17 +12,8 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
-
-func admGit(t *testing.T, dir string, args ...string) {
-	t.Helper()
-	c := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@users.noreply.example", "-c", "commit.gpgsign=false"}, args...)...)
-	c.Dir = dir
-	c.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
-	if out, err := c.CombinedOutput(); err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-}
 
 // test:admission-unsupported-pm-in-health-and-config-check (D-323 5): a
 // project whose default branch uses bun (an unsupported package manager) and
@@ -50,15 +40,15 @@ func TestAdmissionUnsupportedPmInHealthAndConfigCheck(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(mirror), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	admGit(t, work, "init", "-q", "-b", "dev/v1")
+	testkit.Git(t, work, "init", "-q", "-b", "dev/v1")
 	for name, body := range map[string]string{"package.json": "{}", "a.ts": "", "tsconfig.json": "{}", "bun.lockb": "", "mise.toml": "[tools]\nnode = \"22\"\n"} {
 		if err := os.WriteFile(filepath.Join(work, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	admGit(t, work, "add", "-A")
-	admGit(t, work, "commit", "-q", "-m", "seed")
-	admGit(t, work, "clone", "-q", "--bare", work, mirror)
+	testkit.Git(t, work, "add", "-A")
+	testkit.Git(t, work, "commit", "-q", "-m", "seed")
+	testkit.Git(t, work, "clone", "-q", "--bare", work, mirror)
 
 	stores, err := sqlite.Open(ctx, filepath.Join(home, "db"), clock.NewFake(time.Unix(1_800_000_000, 0)))
 	if err != nil {

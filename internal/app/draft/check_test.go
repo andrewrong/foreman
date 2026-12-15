@@ -1,4 +1,4 @@
-package main
+package draft
 
 import (
 	"bytes"
@@ -7,11 +7,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 func skillExample(t *testing.T, name string) map[string]any {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "skills", "foreman-submit", name))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "skills", "foreman-submit", name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,16 +31,14 @@ func writeDraft(t *testing.T, dir, name string, m map[string]any) string {
 		t.Fatal(err)
 	}
 	p := filepath.Join(dir, name)
-	if err := os.WriteFile(p, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, p, string(raw))
 	return p
 }
 
 func draftCheck(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
 	var out, errb bytes.Buffer
-	code := runDraftWith(newAccFake(t).acc, append([]string{"check"}, args...), &out, &errb)
+	code := Run(os.Getenv("FOREMAN_HOME"), newAccFake(t).acc, append([]string{"check"}, args...), &out, &errb)
 	return code, out.String(), errb.String()
 }
 
@@ -46,7 +46,7 @@ func draftCheck(t *testing.T, args ...string) (int, string, string) {
 // which checks it could not run without FOREMAN_HOME.
 func TestDraftCheckSkillExamples(t *testing.T) {
 	t.Setenv("FOREMAN_HOME", "")
-	dir := filepath.Join("..", "..", "skills", "foreman-submit")
+	dir := filepath.Join("..", "..", "..", "skills", "foreman-submit")
 	code, out, errb := draftCheck(t, filepath.Join(dir, "example-draft.json"), filepath.Join(dir, "example-single-step.json"))
 	if code != 0 {
 		t.Fatalf("code %d, stdout %q, stderr %q", code, out, errb)
@@ -135,7 +135,7 @@ func TestDraftCheckWarnsTestFilesOnlyTouches(t *testing.T) {
 // mention tests or already-shipped things in passing.
 func TestDraftCheckNoWarningForNewBehavior(t *testing.T) {
 	t.Setenv("FOREMAN_HOME", "")
-	dir := filepath.Join("..", "..", "skills", "foreman-submit")
+	dir := filepath.Join("..", "..", "..", "skills", "foreman-submit")
 	code, out, _ := draftCheck(t, filepath.Join(dir, "example-draft.json"), filepath.Join(dir, "example-single-step.json"))
 	if code != 0 || strings.Contains(out, "warning") {
 		t.Fatalf("examples warned: code %d, stdout %q", code, out)
@@ -159,7 +159,7 @@ func TestDraftCheckNoWarningForNewBehavior(t *testing.T) {
 // With a home the req_id prefix is judged against config/projects, as the inbox
 // does, and nothing is written there.
 func TestDraftCheckReqIDPrefixFromConfig(t *testing.T) {
-	home := keeperHome(t, "")
+	home := configHome(t, plainProjectTOML)
 	t.Setenv("FOREMAN_HOME", home)
 	m := skillExample(t, "example-draft.json")
 	m["req_id"] = "R-stranger-1"
