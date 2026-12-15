@@ -2697,3 +2697,10 @@ decisions:
     enforced_by: "test:detached-session-tree-runs-niced；test:detached-session-without-nice-keeps-priority；test:cpu-watch-kills-sustained-runaway；test:cpu-watch-dip-resets-the-count；test:sample-session-lists-members；test:cpu-exempt-names；test:session-limits-config；test:session-limits-nice-reaches-the-process；test:config-from-files-maps-every-owner-key"
     status: active
     # end D-443
+  - id: D-447
+    date: 2026-12-15
+    amends: D-355
+    statement: "（任务 447；事因：宿主累积 5115 个无主 SysV 信号量集（都是 17 个信号量、属于当前用户的内嵌 Postgres 遗留，没有 postgres 进程），耗尽 kern.sysv.semmns，之后 go test -tags pg 报 could not create semaphores: No space left on device，两个需求烧光修复轮后交接；D-355 只清共享内存；补充 D-355 与 D-325、D-105，不改其余，F8）① 每条 L0 命令开始前（BeginCleanup）与结束时（End），当前用户没有任何 postgres 进程（ps -U 的 comm 以 postgres 开头）时，删除属于当前用户、含 17 个信号量（Postgres 的 16 加 1）的信号量集（ipcrm -s；列表来自 /proc/sysvipc/sem，macOS 来自 ipcs -s -a）；有任何 postgres 进程活着时一律不动（内核不给信号量集记创建者进程，无法区分哪个集属于线上 Postgres，所以宁可不清）；其它大小、别的用户的集不动；进程列表读不到时按有进程处理。删除的 id 记在命令日志的 cleanup 行“removed N orphan SysV semaphore set(s) [ids]”。② 日志含 could not create semaphores、failed system call was semget、semget: no space left on device 时归入 D-354/D-355 的沙箱拒绝类特征（能解析出失败测试名时逐个失败测试判定，否则整份日志判环境类），即 infra 事件（状态表 B45 的 checking 行：退避后原样重试，不占修复轮），不新增状态表行。未覆盖：别的需求的 Postgres 正在跑时不清理（宿主上长期有 Postgres 时遗留集不会被清）；非 17 个信号量的集不清；真实内嵌 Postgres 与真实 foremand 上的重放；Linux 路径（/proc/sysvipc/sem）只有解析代码、没在 Linux 上跑过。"
+    enforced_by: "test:sem-sweep-removes-orphan-pg-sets；test:real-sem-sweep-by-size；test:l0-sweeps-orphan-sem；test:l0-sem-exhaustion-is-infra"
+    status: active
+    # end D-447

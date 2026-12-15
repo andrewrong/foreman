@@ -18,6 +18,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/sandbox/reap"
 )
 
 // Spec is a fully resolved process to start.
@@ -121,6 +122,9 @@ type Launcher struct {
 	// Shm is the SysV shared memory table the cleanup sweeps; nil means the
 	// kernel's (RealShm).
 	Shm ShmTable
+	// Sem is the SysV semaphore table the cleanup sweeps (D-447); nil means the
+	// kernel's (RealSem).
+	Sem reap.SemTable
 }
 
 // Sandboxed reports whether argv would run inside srt.

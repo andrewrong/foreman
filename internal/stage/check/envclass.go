@@ -34,6 +34,11 @@ func sandboxSignatures() []string {
 		"could not create shared memory segment",
 		"failed system call was shmget",
 		"shmget: no space left on device",
+		// SysV semaphores could not be had: kern.sysv.semmni or semmns used up
+		// by leaked sets (D-447).
+		"could not create semaphores",
+		"failed system call was semget",
+		"semget: no space left on device",
 	}
 }
 

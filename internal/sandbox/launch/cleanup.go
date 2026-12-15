@@ -2,6 +2,7 @@ package launch
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/clock"
@@ -17,6 +18,8 @@ type Cleanup struct {
 	baseErr  error
 	orphans  []int // removed before the command (D-355)
 	orphErr  error
+	semGone  []int // semaphore sets removed before the command (D-447)
+	semErr   error
 	sessions []sessionRef // the commands' leaders: their session ids (D-442)
 }
 
@@ -41,7 +44,15 @@ func (l Launcher) BeginCleanup(pol policy.Policy) *Cleanup {
 	c.base, c.baseErr = t.List()
 	// However old: what a killed postmaster of an earlier run left.
 	c.orphans, c.orphErr = removeShm(t, c.base, func(s ShmSeg) bool { return s.Size == pgShmSize })
+	c.semGone, c.semErr = reap.SweepSem(l.sem())
 	return c
+}
+
+func (l Launcher) sem() reap.SemTable {
+	if l.Sem != nil {
+		return l.Sem
+	}
+	return reap.RealSem()
 }
 
 func (l Launcher) shm() ShmTable {
@@ -80,6 +91,7 @@ func (c *Cleanup) End() string {
 	if c.baseErr == nil {
 		removed, rerr = SweepShm(c.l.shm(), c.base)
 	}
+	semNow, semNowErr := reap.SweepSem(c.l.sem())
 	var parts []string
 	if len(c.orphans) > 0 {
 		parts = append(parts, fmt.Sprintf("removed %d orphan SysV shared memory segment(s) %v", len(c.orphans), c.orphans))
@@ -90,7 +102,10 @@ func (c *Cleanup) End() string {
 	if len(removed) > 0 {
 		parts = append(parts, fmt.Sprintf("removed %d leftover SysV shared memory segment(s) %v", len(removed), removed))
 	}
-	for _, err := range []error{c.orphErr, serr, rerr} {
+	if gone := append(slices.Clone(c.semGone), semNow...); len(gone) > 0 {
+		parts = append(parts, fmt.Sprintf("removed %d orphan SysV semaphore set(s) %v", len(gone), gone))
+	}
+	for _, err := range []error{c.orphErr, c.semErr, serr, rerr, semNowErr} {
 		if err != nil {
 			parts = append(parts, "cleanup error: "+err.Error())
 		}
