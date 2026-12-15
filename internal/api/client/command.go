@@ -40,9 +40,10 @@ func NoteDone(ctx context.Context, socket string, id int64) (string, error) {
 	return post(ctx, socket, server.NoteDonePath, server.NoteDoneCommand{ID: id})
 }
 
-// Resume answers the open hold ask of req with resume (D-110 3).
-func Resume(ctx context.Context, socket, req string) (string, error) {
-	return post(ctx, socket, server.ResumePath, server.Command{Req: req})
+// Resume answers the open hold ask of req with resume (D-110 3). A non-empty
+// reason is the owner's guidance for the requirement's next coder Run (D-441).
+func Resume(ctx context.Context, socket, req, reason string) (string, error) {
+	return post(ctx, socket, server.ResumePath, server.Command{Req: req, Reason: reason})
 }
 
 // Cancel drops req: it answers its open hold ask with drop, or terminates it

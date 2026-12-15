@@ -120,7 +120,7 @@ func TestFaultHandoffSameErrorStaysWithDevSession(t *testing.T) {
 	if got := BpField(t, c, "$.state"); got != "handed_off" {
 		t.Fatalf("state %q: a release resumes once, want handed_off", got)
 	}
-	if _, err := c.Resume(context.Background(), "R-m1"); err != nil {
+	if _, err := c.Resume(context.Background(), "R-m1", ""); err != nil {
 		t.Fatalf("continue: %v", err)
 	}
 	if got := BpField(t, c, "$.state"); got == "handed_off" {

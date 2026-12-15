@@ -109,8 +109,10 @@ tests:
 - {"name":"test:blueprint-continue-after-coder-handoff-runs-coder","covers":["D-291"]}
 - {"name":"test:blueprint-continue-from-coding-keeps-cost-cap","covers":["D-291"]}
 - {"name":"test:blueprint-continue-from-coding-resumes-coder","covers":["D-291"]}
+- {"name":"test:blueprint-continue-reason-reaches-coder","covers":["D-441"]}
 - {"name":"test:blueprint-continue-retries-without-push","covers":["D-243"]}
 - {"name":"test:blueprint-continue-retry-machine","covers":["D-243"]}
+- {"name":"test:blueprint-continue-without-reason-adds-no-guidance","covers":["D-441"]}
 - {"name":"test:blueprint-cost-breach-after-earlier-manual-raise-asks","covers":["D-299"]}
 - {"name":"test:blueprint-cost-fuse-asks-owner","covers":["D-223"]}
 - {"name":"test:blueprint-cost-hold-continue-needs-raise","covers":["D-223"]}
@@ -946,6 +948,7 @@ tests:
 - {"name":"test:reviewer-turn-budget-default","covers":["D-155","D-157"]}
 - {"name":"test:rewarm-when-mirror-head-moves-while-idle","covers":["D-315"]}
 - {"name":"test:role-effort-reaches-argv","covers":["D-162"]}
+- {"name":"test:run-commands-over-socket","covers":["D-441"]}
 - {"name":"test:run-config-snapshot","covers":["C-13"]}
 - {"name":"test:run-dir-removed-after-run","covers":["D-086"]}
 - {"name":"test:run-env-sets-uv-link-mode-only-for-linked-farm","covers":["D-178","D-184"]}

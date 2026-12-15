@@ -47,7 +47,7 @@ func call(t *testing.T, h http.Handler, method, path, body string) (int, string)
 func TestLifecycleListenerLoopbackOnly(t *testing.T) {
 	life := &stubLife{health: HealthInfo{OK: true}}
 	src := Source{Work: newWork(t), Clock: clock.NewFake(time.Unix(1_700_000_000, 0)), Home: t.TempDir(), Lifecycle: life.hooks(),
-		Resume: func(context.Context, string) (string, error) {
+		Resume: func(context.Context, string, string) (string, error) {
 			t.Error("a command was reachable on the service handler")
 			return "", nil
 		}}

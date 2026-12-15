@@ -72,10 +72,14 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 		return in, err
 	}
 	// D-439: guidance is the --reason of the requirement's latest answered ask, so a
-	// later answer without a reason replaces it.
+	// later answer without a reason replaces it. D-441: a `foreman continue
+	// --reason` competes on the same time line; the newest of the two wins.
 	err = s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT guidance FROM steps WHERE id = ?),
-			(SELECT guidance FROM asks WHERE req_id = ? AND status = 'answered' ORDER BY sent_at DESC, length(id) DESC, id DESC LIMIT 1), '')`,
+		return tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT guidance FROM steps WHERE id = ?1),
+			(SELECT guidance FROM (
+				SELECT guidance, sent_at AS at, 0 AS pri, length(id) AS n, id FROM asks WHERE req_id = ?2 AND status = 'answered'
+				UNION ALL SELECT guidance, guidance_at, 1, 0, id FROM requirements WHERE id = ?2 AND guidance IS NOT NULL
+			) ORDER BY at DESC, pri DESC, n DESC, id DESC LIMIT 1), '')`,
 			st.ID, st.ReqID).Scan(&in.Guidance)
 	})
 	return in, err

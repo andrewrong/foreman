@@ -26,7 +26,7 @@ func TestBlueprintContinueRetriesWithoutPush(t *testing.T) {
 		t.Fatalf("%d open retry asks after the hand-off, want 1", open)
 	}
 
-	msg, err := a.Resume(context.Background(), "R-m1")
+	msg, err := a.Resume(context.Background(), "R-m1", "")
 	if err != nil {
 		t.Fatalf("continue with an untouched branch: %v", err)
 	}

@@ -20,8 +20,9 @@ import (
 
 // Resume is `foreman continue` of a handed-off blueprint requirement (D-243).
 // A requirement of the removed legacy flow is refused (D-262).
-func (a *App) Resume(ctx context.Context, req string) (string, error) {
-	msg, err := a.Sched.Drafts().Blueprint().Continue(ctx, req)
+// A non-empty reason is guidance for the requirement's next coder Run (D-441).
+func (a *App) Resume(ctx context.Context, req, reason string) (string, error) {
+	msg, err := a.Sched.Drafts().Blueprint().Continue(lifecycle.WithGuidance(ctx, reason), req)
 	return msg, flowError(req, err)
 }
 

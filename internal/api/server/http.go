@@ -67,6 +67,8 @@ type Command struct {
 	Req string `json:"req"`
 	// Project is the project of an onboard command.
 	Project string `json:"project,omitempty"`
+	// Reason is the owner's guidance of a resume or continue (D-441).
+	Reason string `json:"reason,omitempty"`
 }
 
 // RehearsePath is `foreman onboard rehearse` (D-425): body Command with Project.
@@ -126,8 +128,11 @@ type Source struct {
 	// Resume and Cancel answer a requirement's open hold ask with resume or
 	// drop (D-110 3); ResumeAll closes the breaker. Each returns the line
 	// to show the caller; an error is a refusal. A nil func answers 501.
-	Resume, Cancel func(ctx context.Context, req string) (string, error)
-	ResumeAll      func(ctx context.Context) (string, error)
+	// Resume also carries the reason `foreman continue --reason` gave: guidance
+	// for the requirement's next coder Run (D-441), "" when none.
+	Resume    func(ctx context.Context, req, reason string) (string, error)
+	Cancel    func(ctx context.Context, req string) (string, error)
+	ResumeAll func(ctx context.Context) (string, error)
 	// ReqAdd creates a requirement of a tracking-only project (D-124 ②) and
 	// returns the line to show the caller; nil answers 501.
 	ReqAdd func(ctx context.Context, project, title string) (string, error)
@@ -294,7 +299,9 @@ func (s Source) Handler() http.Handler {
 	s.mountNotes(mux)
 	s.mountWindowNote(mux)
 	s.mountWindowCap(mux)
-	post(ResumePath, s.Resume)
+	jsonPostLimit(mux, ResumePath, s.Resume != nil, 16<<10, func(ctx context.Context, c Command) (string, error) {
+		return s.Resume(ctx, c.Req, c.Reason)
+	})
 	post(CancelPath, s.Cancel)
 	var all func(ctx context.Context, _ string) (string, error)
 	if s.ResumeAll != nil {

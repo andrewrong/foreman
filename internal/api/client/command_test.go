@@ -41,7 +41,7 @@ func serveCommands(t *testing.T, src server.Source) string {
 func TestCommandsOverSocket(t *testing.T) {
 	var got []string
 	sock := serveCommands(t, server.Source{
-		Resume: func(_ context.Context, req string) (string, error) {
+		Resume: func(_ context.Context, req, _ string) (string, error) {
 			got = append(got, "resume "+req)
 			return "resumed " + req, nil
 		},
@@ -55,7 +55,7 @@ func TestCommandsOverSocket(t *testing.T) {
 		ResumeAll: func(context.Context) (string, error) { got = append(got, "resume-all"); return "breaker closed", nil },
 	})
 	ctx := context.Background()
-	if msg, err := Resume(ctx, sock, "R-x-1"); err != nil || msg != "resumed R-x-1" {
+	if msg, err := Resume(ctx, sock, "R-x-1", ""); err != nil || msg != "resumed R-x-1" {
 		t.Errorf("resume: %q %v", msg, err)
 	}
 	if msg, err := Cancel(ctx, sock, "R-x-2"); err != nil || msg != "cancelled R-x-2" {
@@ -73,7 +73,7 @@ func TestCommandsOverSocket(t *testing.T) {
 
 	dead := filepath.Join(filepath.Dir(sock), "gone.sock")
 	for name, call := range map[string]func() error{
-		"resume":     func() error { _, err := Resume(ctx, dead, "R-x-1"); return err },
+		"resume":     func() error { _, err := Resume(ctx, dead, "R-x-1", ""); return err },
 		"cancel":     func() error { _, err := Cancel(ctx, dead, "R-x-1"); return err },
 		"resume-all": func() error { _, err := ResumeAll(ctx, dead); return err },
 	} {
@@ -86,7 +86,7 @@ func TestCommandsOverSocket(t *testing.T) {
 // An endpoint the daemon has no handler for answers 501, not a panic.
 func TestCommandWithoutHandlerIsRefused(t *testing.T) {
 	sock := serveCommands(t, server.Source{})
-	if _, err := Resume(context.Background(), sock, "R-x-1"); err == nil || !strings.Contains(err.Error(), "501") {
+	if _, err := Resume(context.Background(), sock, "R-x-1", ""); err == nil || !strings.Contains(err.Error(), "501") {
 		t.Errorf("got %v, want a 501 refusal", err)
 	}
 }

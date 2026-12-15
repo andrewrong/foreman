@@ -21,7 +21,10 @@ func (b *Blueprint) Continue(ctx context.Context, reqID string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	out, err := b.Apply(ctx, reqID, blueprint.Event{Name: "owner_continue", Head: head})
+	out, err := b.ApplyWith(ctx, reqID, blueprint.Event{Name: "owner_continue", Head: head}, func(tx *sql.Tx) error { // D-441: --reason lands with the transition
+		_, e := tx.ExecContext(ctx, `UPDATE requirements SET guidance = ?1, guidance_at = ?2 WHERE id = ?3 AND ?1 <> ''`, guidanceOf(ctx), b.Clock.Now().UTC().Format(timeLayout), reqID)
+		return e
+	})
 	switch {
 	case errors.Is(err, blueprint.ErrNotApplicable):
 		return "", fmt.Errorf("%s 现在不能 continue：只有已转人工接手的需求可以（%w）", reqID, ErrNotHandedOff)
