@@ -34,6 +34,8 @@ func StatusText(home string, m map[string]*services.Service) string {
 		switch pf, ok, _ := supervise.ReadPid(s.Dir); {
 		case s.Way == "docker":
 			state = "docker"
+		case s.IsInstall():
+			state = "已安装"
 		case Spec(s).OwnerStopped():
 			state = "已停止（owner）"
 		case sick != "":

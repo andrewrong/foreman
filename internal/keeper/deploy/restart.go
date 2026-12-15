@@ -26,7 +26,11 @@ func (d *Deployer) RestartKeep(ctx context.Context, s *services.Service) Result 
 
 func (d *Deployer) restart(ctx context.Context, s *services.Service, keep bool) (out Result) {
 	if d.refuseDocker(s, "restart") {
-		return Result{Service: s.Name, Result: ResultSkipped, Detail: "由 docker compose 管理"}
+		detail := "由 docker compose 管理"
+		if s.IsInstall() {
+			detail = "安装型服务，没有进程"
+		}
+		return Result{Service: s.Name, Result: ResultSkipped, Detail: detail}
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()

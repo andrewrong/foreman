@@ -2770,3 +2770,10 @@ decisions:
     enforced_by: "test:wake-skips-when-mailbox-unreadable；test:wake-sent-is-logged"
     status: active
     # end D-457
+  - id: D-458
+    date: 2026-12-15
+    amends: D-345
+    statement: "（任务 458；补充 D-345 的 way 集合，并按 D-331、D-416 的“已部署”口径记录，不修改它们，F8；事因：tailnet-serve 是单个 Python 脚本，不是常驻服务，合并后 owner 仍要手工拷到 PATH 目录；“合并即完成”对它应是“已安装即完成”）D-458：① 新增 way = \"install\"：声明 repo、artifacts（仓库相对文件）、install_dir（绝对路径，只写在 services.toml，不进仓库）与可选 build、install_modes（artifact 名 到 八进制权限，如 { \"tool.py\" = \"0755\" }；未列出的保留构建出的文件权限）；安装名为 artifact 的 base name，两个 artifact 同 base name 拒绝；install_dir 与 install_modes 只对 install 有效。② run、health、lifecycle、boot、env、settle_*、restart_unhealthy、stop_grace、busy_*、migrate*、exclusive、share_build、compose、image 声明了就拒绝（没有进程可运行或看护）；deploy、deploy_paths、hold、ci_workflows、keep、deploy_window 等通用门槛照常适用。③ 部署提交 X：先 checkout 并（有 build 时）按 host 同样的方式构建，把 artifacts 存为 releases/<sha>/（含 .deployed），再复制到 install_dir：每个文件先写 install_dir 内的隐藏临时文件（chmod 后），全部写好才逐个 rename 覆盖，所以任何一个文件写不出时 install_dir 里是旧文件、没有临时文件残留，正在读旧文件的进程读到的仍是完整旧文件。④ 记录同 host：current 指向 releases/<sha>、run/good 与 prev_good、deploy.jsonl、prune，通知走 liveText（D-416）；internal/app 的 live 判定因此按“已安装的提交”认为项目已部署（D-331）。⑤ 失败（构建、artifact 缺失、写 install_dir 失败）按 host 的“未切换”失败报告（失败原因、可重试的命令、结果 failed、NotSwitched），current 与 install_dir 保持旧状态。⑥ foreman stop、start、restart 对 install 服务只发一行“没有进程”的说明，restart 结果为 skipped，不写停止标记，不触碰 install_dir；foreman status 显示“已安装”与当前版本；deploy <服务> 重新安装当前或指定提交；配置提议（configedit）拒绝 install 服务。services.toml 例：[services.tailnet-serve] way = \"install\"，repo = \"acme/tailnet-serve\"，artifacts = [\"tailnet-serve.py\"]，install_dir = \"/opt/tools/bin\"，deploy = \"auto\"。⑦ 未覆盖：真实 mise 构建、真实 PATH 目录与 tailnet-serve 仓库；install_dir 与 releases 不在同一文件系统时 rename 只在 install_dir 内部发生（临时文件建在 install_dir）。"
+    enforced_by: "test:install-way-rejects-run-and-health；test:install-way-stages-before-rename；test:install-way-copies-artifacts-atomically；test:install-way-records-deployed-commit；test:install-way-failure-keeps-old-files"
+    status: active
+    # end D-458
