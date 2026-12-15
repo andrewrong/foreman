@@ -124,12 +124,7 @@ func TestKillRunReapsSessionDescendants(t *testing.T) {
 	if !tr.awaitEOF(t) {
 		t.Fatal("the double-forked descendant in another process group survived KillRun")
 	}
-	if err := other.Process.Signal(syscall.SIGUSR1); err != nil {
-		t.Fatal(err)
-	}
-	if err := other.Wait(); err != nil {
-		t.Errorf("the process of another session was killed: %v", err)
-	}
+	stillAlive(t, other)
 }
 
 // test:kill-run-reaps-orphans-after-leader-exit (D-442): the session's orphans
