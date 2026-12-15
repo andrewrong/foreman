@@ -11,6 +11,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/ops/window"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/report/livetrack"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/workspace/session"
@@ -33,12 +34,16 @@ func stallWindowEnv(home string) window.Env {
 		}}
 }
 
-// tickStalls routes the stalls of the daemon to the window that must act (D-427).
-func (a *App) tickStalls(ctx context.Context, cfg Config) {
+// TickStalls routes the stalls of the daemon to the window that must act (D-427).
+func (a *App) TickStalls(ctx context.Context, cfg Config) {
 	if a.Stores == nil {
 		return
 	}
 	a.stalls(cfg).Tick(ctx)
+	// D-454: a hand-off no window settled in time becomes an owner line.
+	if _, err := state.EscalateHandoffs(ctx, a.Stores.Work, cfg.Clock.Now(), cfg.Notify.HandoffEscalateAfter.D()); err != nil && cfg.Logf != nil {
+		cfg.Logf("handoff escalation: %v", err)
+	}
 }
 
 func (a *App) stalls(cfg Config) failure.Stalls {

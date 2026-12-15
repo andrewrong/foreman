@@ -9,6 +9,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 )
@@ -25,6 +26,11 @@ func (a *App) HealthLines() []string {
 	for _, p := range a.Projects {
 		if p.health != nil {
 			out = append(out, p.health.PreflightLines()...)
+		}
+	}
+	if a.Stores != nil { // D-454: how the hand-offs were routed and settled
+		if l, err := state.HandoffLine(context.Background(), a.Stores.Work); err == nil && l != "" {
+			out = append(out, l)
 		}
 	}
 	return out

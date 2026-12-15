@@ -28,6 +28,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint/fx"
+	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
@@ -442,8 +443,21 @@ func signature(ev model.Event) string {
 		parts = append(parts, f.Path+":"+f.Problem)
 	}
 	slices.Sort(parts)
-	sum := sha256.Sum256([]byte(ev.Name + "|" + strings.Join(parts, "|") + ev.Detail))
+	// The failure reason belongs in the signature (D-138 1): two different
+	// failures of one check are not the same failure (D-454 4).
+	sum := sha256.Sum256([]byte(ev.Name + "|" + strings.Join(parts, "|") + ev.Detail + "|" + decide.FailureReason(reasonLog(ev.LogTail))))
 	return hex.EncodeToString(sum[:8])
+}
+
+// reasonLog drops the "acceptance <id> failed: <command>" header line an
+// acceptance failure starts with: it names the item, not why it failed, and
+// would otherwise be every acceptance failure's first reason line (D-454 4).
+func reasonLog(tail string) string {
+	first, rest, ok := strings.Cut(tail, "\n")
+	if ok && strings.HasPrefix(first, "acceptance ") && strings.Contains(first, " failed: ") {
+		return rest
+	}
+	return tail
 }
 
 // openRun returns the open run of role, creating it when there is none (the

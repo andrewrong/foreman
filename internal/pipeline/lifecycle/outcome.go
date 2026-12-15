@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -50,10 +51,10 @@ func queueOutcome(ctx context.Context, tx *sql.Tx, kind, reqID, subject, msg, no
 	return err
 }
 
-// queueHandoffOutcome tells the owner a requirement stopped: the step it was in,
-// what failed, and, when it waits for a choice, that retry or drop is his.
-// Each hand-off is its own outcome (the subject carries the time), so a
-// requirement that is continued and stops again is told again.
+// queueHandoffOutcome records the hand-off in the ledger and routes it by class
+// (D-454): the owner is told at once only of what is his or of a foreman fault
+// (FYI); the rest reaches him on escalation (state.EscalateHandoffs). Each
+// hand-off is its own outcome (the subject carries the time).
 func queueHandoffOutcome(ctx context.Context, tx *sql.Tx, reqID string, before blueprint.Machine, out blueprint.Outcome, ev blueprint.Event, now string) error {
 	msg := " " + before.State + " 已转人工：" + failureOf(ev, out.Machine)
 	if why := cutFirstLine(reasonText(ev), handoffReasonRunes); why != "" {
@@ -77,10 +78,19 @@ func queueHandoffOutcome(ctx context.Context, tx *sql.Tx, reqID string, before b
 	case out.To == blueprint.HandedOff:
 		msg += "；需求本身的问题"
 	}
-	if toWindow {
+	class := firstNonEmpty(out.Machine.HandoffClass, blueprint.ClassOwner)
+	if out.To == blueprint.HandedOff {
+		if err := state.RecordHandoff(ctx, tx, reqID, class, before.State, body, now); err != nil {
+			return err
+		}
+	}
+	if toWindow && class != blueprint.ClassForeman {
 		if err := queueOutcome(ctx, tx, kindWindowNote, reqID, reqID+"@"+now, windowNote(reqID, before, out, ev), now); err != nil {
 			return err
 		}
+	}
+	if class != blueprint.ClassOwner && out.Machine.Fault == "" { // a window has it; the owner hears of it on escalation
+		return nil
 	}
 	return queueOutcome(ctx, tx, kindOutcomeHandoff, reqID, reqID+"@"+now, model.ReqLineTx(ctx, tx, reqID, msg)+action, now)
 }

@@ -23,8 +23,8 @@ func TestStallTickRoutesToTheWindow(t *testing.T) {
 	cfg := Config{Home: r.home, Clock: r.clk}
 	cfg.Notify.StallAfter, cfg.Notify.StallRemindAfter = schema.Duration(time.Hour), schema.Duration(12*time.Hour)
 	r.clk.Advance(2 * time.Hour)
-	r.app.tickStalls(r.ctx, cfg)
-	r.app.tickStalls(r.ctx, cfg) // once per stall
+	r.app.TickStalls(r.ctx, cfg)
+	r.app.TickStalls(r.ctx, cfg) // once per stall
 	body, _ := os.ReadFile(filepath.Join(win, "mailbox", "000001.note"))
 	var n, msg string
 	if e := r.st.Work.Read(r.ctx, func(tx *sql.Tx) error {

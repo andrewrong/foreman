@@ -35,6 +35,7 @@ tests:
 - {"name":"test:acceptance-run-sees-piped-go-test","covers":["D-453"]}
 - {"name":"test:acceptance-runs-with-prepared-dependencies","covers":["D-322"]}
 - {"name":"test:acceptance-selected-tests-parse","covers":["D-302"]}
+- {"name":"test:acceptance-vacuous-selector-is-mechanical","covers":["D-454"]}
 - {"name":"test:accepted-draft-leaves-no-pending-row","covers":["D-234"]}
 - {"name":"test:add-dependency-in-srt","covers":["D-178"]}
 - {"name":"test:admission-branch-protection-not-applicable","covers":["D-327"]}
@@ -142,6 +143,8 @@ tests:
 - {"name":"test:blueprint-guardrail-hold-grant-or-drop","covers":["D-223"]}
 - {"name":"test:blueprint-handler-errors-become-infra","covers":["D-230","D-266"]}
 - {"name":"test:blueprint-handoff-callbacks-are-idempotent","covers":["D-261"]}
+- {"name":"test:blueprint-handoff-class","covers":["D-454"]}
+- {"name":"test:blueprint-handoff-class-follows-the-current-handoff","covers":["D-454"]}
 - {"name":"test:blueprint-handoff-continue-failure-rehands","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-continue-needs-moved-branch","covers":["D-223"]}
 - {"name":"test:blueprint-handoff-continue-to-merged","covers":["D-223"]}
@@ -166,6 +169,7 @@ tests:
 - {"name":"test:blueprint-invariants-hold-after-every-transition","covers":["D-223"]}
 - {"name":"test:blueprint-max-turns-non-zero-exit-is-max-turns","covers":["D-251"]}
 - {"name":"test:blueprint-max-turns-resumes-session","covers":["D-230","protocol-run:PF-CTX"]}
+- {"name":"test:blueprint-mechanical-repeat-keeps-repairing","covers":["D-454"]}
 - {"name":"test:blueprint-merge-back-conflict-at-cap-hands-off","covers":["D-298"]}
 - {"name":"test:blueprint-merge-back-conflict-briefs-coder","covers":["D-298"]}
 - {"name":"test:blueprint-merge-back-conflict-repairs-in-reviewing","covers":["D-298"]}
@@ -219,6 +223,7 @@ tests:
 - {"name":"test:blueprint-waits-for-predecessor","covers":["D-231"]}
 - {"name":"test:blueprint-waiver-reaches-the-machine","covers":["D-230"]}
 - {"name":"test:blueprint-waiver-without-reason-rejected","covers":["D-223"]}
+- {"name":"test:bpexec-signature-includes-reason","covers":["D-454"]}
 - {"name":"test:branch-protection-plan-unavailable-is-not-applicable","covers":["D-327","D-328"]}
 - {"name":"test:budget-fallback-default","covers":["protocol-run:PP-5"]}
 - {"name":"test:cache-cap-keeps-entries-used-within-five-days","covers":["D-385"]}
@@ -462,9 +467,19 @@ tests:
 - {"name":"test:guardrail-extra-holds-merge","covers":["D-311"]}
 - {"name":"test:guardrail-extra-untouched-merges","covers":["D-311"]}
 - {"name":"test:guardrail-list-from-spec","covers":["D-311"]}
+- {"name":"test:handoff-answer-records-answerer","covers":["D-454"]}
+- {"name":"test:handoff-counts-by-class","covers":["D-454"]}
+- {"name":"test:handoff-escalate-config","covers":["D-454"]}
+- {"name":"test:handoff-escalates-after-two-hours","covers":["D-454"]}
+- {"name":"test:handoff-escalation-tick","covers":["D-454"]}
 - {"name":"test:handoff-leaves-requirement-window-note","covers":["D-414"]}
+- {"name":"test:handoff-ledger-closes-with-answerer","covers":["D-454"]}
+- {"name":"test:handoff-ledger-records-answerer","covers":["D-454"]}
 - {"name":"test:handoff-outcome-keeps-the-cause","covers":["D-414"]}
+- {"name":"test:handoff-owner-class-tells-owner","covers":["D-454"]}
 - {"name":"test:handoff-reaches-requirement-window","covers":["D-414"]}
+- {"name":"test:handoff-routed-to-main-window","covers":["D-454"]}
+- {"name":"test:handoff-routed-to-requirement-window","covers":["D-454"]}
 - {"name":"test:handoff-without-requirement-window-goes-to-main-window","covers":["D-414"]}
 - {"name":"test:harness-binary-from-path","covers":["D-084"]}
 - {"name":"test:harness-cache-ttl-env","covers":["D-162"]}

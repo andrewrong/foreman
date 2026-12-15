@@ -116,3 +116,33 @@ func TestAcceptanceRunSeesPipedGoTest(t *testing.T) {
 		t.Errorf("a failing go test after a piped one: %+v, want check_fail", ev)
 	}
 }
+
+// test:acceptance-vacuous-selector-is-mechanical (D-454 4): a finding that
+// carries the exact instruction (name your test X) marks the event mechanical,
+// so a repeat of it is not an early hand-off; an ordinary failure is not.
+func TestAcceptanceVacuousSelectorIsMechanical(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
+	run := func(cmd string) model.Event {
+		t.Helper()
+		r := w.req()
+		r.Acceptance = []AcceptanceItem{{ID: "A1", Command: cmd}}
+		ev, err := Run(context.Background(), w.env, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ev
+	}
+	for name, cmd := range map[string]string{
+		"vacuous go -run": "go test ./... -run TestGhost",
+		"pytest exit 5":   "pytest() { exit 5; }; pytest tests -k test_ghost",
+	} {
+		if ev := run(cmd); ev.Name != model.EventCheckFail || !ev.Mechanical {
+			t.Errorf("%s: %+v, want a mechanical check_fail", name, ev)
+		}
+	}
+	if ev := run("false"); ev.Name != model.EventCheckFail || ev.Mechanical {
+		t.Errorf("a plain failure: %+v, want check_fail that is not mechanical", ev)
+	}
+}

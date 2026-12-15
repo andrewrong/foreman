@@ -19,9 +19,9 @@ func TestOwnerOutcomeHandoffSaysWhatToDo(t *testing.T) {
 	e := newBPEnv(t)
 	e.req("R-p-5", "")
 	m := blueprint.New()
-	m.State, m.Branch, m.RepairRounds = blueprint.Checking, "foreman/R-p-5", 2
+	m.State, m.Branch, m.RepairRounds = blueprint.CIWait, "foreman/R-p-5", 2
 	e.seed("R-p-5", m)
-	if _, err := e.bp.Apply(context.Background(), "R-p-5", blueprint.Event{Name: "check_fail", Signature: "s", Head: "h1", Detail: "--- FAIL: TestMin"}); err != nil {
+	if _, err := e.bp.Apply(context.Background(), "R-p-5", blueprint.Event{Name: "needs_action", Head: "h1", Detail: "--- FAIL: TestMin"}); err != nil {
 		t.Fatal(err)
 	}
 	got := e.outcomes("outcome_handoff")
@@ -87,8 +87,12 @@ func TestOwnerOutcomeSharedSignatureIsForemanProblem(t *testing.T) {
 	if _, err := e.bp.Apply(ctx, "R-p-3", blueprint.Event{Name: "check_fail", Signature: "sigY", Head: "h1", Detail: "x"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := e.outcomes("outcome_handoff"); len(got) != 2 || strings.Contains(got[1], "foreman 自己的问题") {
-		t.Errorf("an unshared signature was told as foreman's problem: %q", got)
+	// D-454: it is the requirement's own; its window is told, the owner only on escalation
+	if got := e.outcomes("outcome_handoff"); len(got) != 1 {
+		t.Errorf("an unshared signature reached the owner at once: %q", got)
+	}
+	if notes := e.outcomes("window_note"); len(notes) != 1 || strings.Contains(notes[0], "foreman 自己的问题") {
+		t.Errorf("an unshared signature was not left for the requirement window: %q", notes)
 	}
 }
 

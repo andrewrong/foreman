@@ -53,6 +53,7 @@ type Event struct {
 	FailedChecks    []string // l1_fail: names of the failed check runs (D-192)
 	FailedWorkflows []string // l1_fail: workflow file base name of each FailedChecks entry, "" when unknown (D-319)
 	BaseRed         bool     // l1_fail: every failed check run also failed on the default branch (D-449)
+	Mechanical      bool     // check_fail: the finding names the exact fix (vacuous selector); a repeated signature is not an early stop (D-454 4)
 	LogTail         string   // check_fail / l1_fail; the stage already cut it to <= 80 lines
 	Findings        []Finding
 	Plan            *PlanDiff      // planner_ok

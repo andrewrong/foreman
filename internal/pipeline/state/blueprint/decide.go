@@ -118,7 +118,8 @@ func guardValue(dim string, m Machine, ev Event) string {
 	case "rounds":
 		return pick(m.RepairRounds >= RepairCap, "at_cap", "below")
 	case "repeat":
-		return pick(ev.Signature != "" && slices.Contains(m.Signatures, ev.Signature), "seen", "new")
+		// a mechanically fixable failure is never a repeat: the cap bounds it (D-454 4)
+		return pick(!ev.Mechanical && ev.Signature != "" && slices.Contains(m.Signatures, ev.Signature), "seen", "new")
 	case "turns":
 		return pick(m.Turns+max(ev.Turns, 0) >= m.TurnCeiling, "at_ceiling", "below_ceiling")
 	case "counter":
@@ -453,7 +454,10 @@ func enter(n *Machine, old Machine, to string, ev Event) {
 		}
 	}
 	if to != old.State {
-		n.Fault = ""
+		n.Fault, n.HandoffClass = "", ""
+		if to == HandedOff {
+			n.HandoffClass = handoffClass(ev)
+		}
 		if to == HandedOff && foremanFault(ev) {
 			n.Fault, n.FaultRelease = ev.Name+"|"+errorKey(ev.Detail), ev.Release
 		}

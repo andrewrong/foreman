@@ -194,13 +194,13 @@ blueprint:
     stages:   [check_pass, check_fail, review_approve, review_changes, ci_pass, ci_fail, ci_progress, merged, merge_conflict, merge_back_conflict, base_moved, guardrail_hit]
     system:  [infra, deadline_passed, needs_action, unexpected, new_release]
     owner:    [owner_continue, owner_raise_cost, owner_grant, owner_split, owner_drop]
-  notes_events: "new_release = 在 handed_off 上由当前运行的 foreman 版本发出（D-368）；infra = 会话或阶段的基础设施失败，也承载 ci_wait 的 35m deadline 到期；silent = 会话静默被终止；bad_result = result.json 无效（含无理由或未点名失败命令的 l0_waiver）、reviewer 结果无效；merge_conflict = 合并时基线冲突，与 check_fail 同样进入修复；merge_back_conflict = reviewer 批准后合回需求分支的真实内容冲突（仅 reviewing，D-298），同样进入修复；冲突类事件带 conflict 标记，交接后的 owner_continue 走 B106"
+  notes_events: "new_release = 在 handed_off 上由当前运行的 foreman 版本发出（D-368）；infra = 会话或阶段的基础设施失败，也承载 ci_wait 的 35m deadline 到期；silent = 会话静默被终止；bad_result = result.json 无效（含无理由或未点名失败命令的 l0_waiver）、reviewer 结果无效；merge_conflict = 合并时基线冲突，与 check_fail 同样进入修复；merge_back_conflict = reviewer 批准后合回需求分支的真实内容冲突（仅 reviewing，D-298），同样进入修复；冲突类事件带 conflict 标记，交接后的 owner_continue 走 B106；交接分类（D-454）：进入 handed_off 的行同时写 handoff_class，foreman（Mechanical、BaseRed、故障键、bad_result、coder_env_blocked、ci_progress、base_moved）去 main_notes，requirement（check_fail、spec_conflict）去需求窗口，其余为 owner；非 owner 类不立即通知 owner，notify.handoff_escalate_after（默认 2h）无人处理后升级为一条 owner 通知"
   guard_enums:
     cost:     [ok, over]                # 需求累计费用（所有模型会话）是否超过当前上限（初始 5 美元，owner 可提高）；over 只在需求已提高过一次上限（自动或 owner）之后才成立，首次超限由 foreman 自动提高（D-299）
     deps:     [done, pending]
     lease:    [ok, wait]
     rounds:   [below, at_cap]           # repair_rounds 对 cap 2
-    repeat:   [new, seen]               # 失败签名在本需求的修复轮里是否已出现过（D-138 ① 的签名）
+    repeat:   [new, seen]               # 失败签名（含失败原因）在本需求的修复轮里是否已出现过（D-138 ① 的签名）；Mechanical 事件（发现自带确切指令，如空洞的 -run 选择器）永远是 new，修复轮耗尽前不早停（D-454 ④）
     turns:    [below_ceiling, at_ceiling]  # coder 累计回合对当前上限（100，每次 owner 继续 +100）
     counter:  [below, at_cap]           # 其余计数（bad_result、infra、silent、access_requests、ci_extensions、merge_waits、base_moves、env_blocks、ci_extra_round、ci_never、base_red_waits）
     reason:   [deps, quota, infra, access, base_red]   # waiting 的原因（base_red：D-449）

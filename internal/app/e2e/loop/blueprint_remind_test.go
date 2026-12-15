@@ -44,6 +44,7 @@ func newRemindRigOn(t *testing.T, a *app.App, clk *clock.Fake, cfg app.Config) *
 	r := &remindRig{t: t, a: a, cfg: cfg, clk: clk}
 	r.tg = NewFakeTelegram(t, clk)
 	r.tg.Configure(t, &r.cfg)
+	r.cfg.Notify.HandoffEscalateAfter = schema.Duration(2 * time.Hour) // D-454
 	r.cfg.NotifyLive = func() schema.Notify {
 		return schema.Notify{ChatID: r.tg.Chat}
 	}
@@ -67,6 +68,7 @@ func (r *remindRig) tick(d time.Duration) []TelegramMsg {
 	r.t.Helper()
 	before := len(r.tg.Sent())
 	r.clk.Advance(d)
+	r.a.TickStalls(context.Background(), r.cfg) // the daemon loop's stall tick: hand-off escalation (D-454)
 	errc := make(chan error, 1)
 	go func() { _, err := r.pump.Tick(context.Background()); errc <- err }()
 	for done := false; !done; {
