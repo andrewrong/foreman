@@ -368,6 +368,11 @@ tests:
 - {"name":"test:draft-check-acceptance-prepare-failure-reported","covers":["D-424"]}
 - {"name":"test:draft-check-acceptance-runs-l0-prepare","covers":["D-424"]}
 - {"name":"test:draft-check-no-warning-for-new-behavior","covers":["D-276"]}
+- {"name":"test:draft-check-passes-clean-title-and-goal","covers":["D-459"]}
+- {"name":"test:draft-check-refuses-text-privguard-would-refuse-later","covers":["D-459"]}
+- {"name":"test:draft-check-rejects-privguard-hit-in-goal","covers":["D-459"]}
+- {"name":"test:draft-check-rejects-privguard-hit-in-single-step-goal","covers":["D-459"]}
+- {"name":"test:draft-check-rejects-privguard-hit-in-title","covers":["D-459"]}
 - {"name":"test:draft-check-runs-acceptance-via-mise","covers":["D-424"]}
 - {"name":"test:draft-check-skips-acceptance-program-probe","covers":["D-309"]}
 - {"name":"test:draft-check-warns-missing-wiring-module","covers":["D-305"]}
@@ -515,6 +520,7 @@ tests:
 - {"name":"test:inbox-reject-is-recorded-once","covers":["D-290","D-360"]}
 - {"name":"test:inbox-rejects-acceptance-program-missing","covers":["D-309"]}
 - {"name":"test:inbox-rejects-local-env-acceptance","covers":["D-296"]}
+- {"name":"test:inbox-rejects-privguard-hit-in-goal","covers":["D-459"]}
 - {"name":"test:inbox-submits-requirement","covers":["D-092"]}
 - {"name":"test:infra-kind-classes-every-cause","covers":["D-277"]}
 - {"name":"test:intake-model-selection","covers":["D-065"]}

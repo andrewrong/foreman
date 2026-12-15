@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/spec/validate"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
@@ -79,6 +80,15 @@ func newInboxEnv(t *testing.T) *inboxEnv {
 	t.Cleanup(func() { stores.Close() })
 	home := t.TempDir()
 	s := New(Deps{DB: stores.Work, Engine: state.NewEngine(clk, state.Config{}), Clock: clk, Home: home,
+		L0Env: func(string) validate.LocalEnv {
+			return validate.LocalEnv{TextCheck: func(field, text string) []string {
+				out, err := privguard.FieldProblems(nil, field, text)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return out
+			}}
+		},
 		Names:   func() []string { return []string{"p"} },
 		Resolve: func(id string) (string, bool) { return "p", model.ProjectOf(id) == "p" }})
 	return &inboxEnv{t: t, s: s, home: home}
