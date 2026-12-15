@@ -13,3 +13,5 @@ After writing result.json, run `$FOREMAN_RESULT_CHECK` in the shell (it checks t
 Local tests must not depend on a real external environment (a database such as PG, an external service, the network): use a fake or in-memory implementation. A test that needs the real environment is an integration test that runs only in CI, using the project's existing skip mechanism for CI-only tests. When CI fails, fix it from the CI log.
 
 {prod}
+
+Never create artificial load to reproduce or test anything: no CPU, memory, disk or process load (`yes`, spin loops, stress tools, mass parallel spawns, long fuzz or benchmark runs). Load, stress and chaos simulation does not run here. Treat a flaky timeout as a logic or state bug. If a fix seems to need load testing, say so in `note` and stop.

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -84,8 +85,10 @@ type Detached struct {
 	// lives in the foremand process; after a restart the scheduler's own
 	// deadline check is the only enforcement.
 	Timeout time.Duration
-	// Clock times Timeout; nil means the real clock.
+	// Clock times Timeout and the CPU watchdog; nil means the real clock.
 	Clock clock.Clock
+	// Limits are the resource limits of the session tree (D-443).
+	Limits Limits
 }
 
 // StartDetached starts argv through a launcher in its own session so that it
@@ -137,6 +140,9 @@ func (l Launcher) StartDetached(pol policy.Policy, argv []string, d Detached) (*
 
 	cmd := exec.Command(exe, append([]string{FlagRunSession, d.RunDir, "--", spec.Path}, spec.Args...)...)
 	cmd.Env = append([]string{}, spec.Env...)
+	if d.Limits.Nice > 0 {
+		cmd.Env = append(cmd.Env, envNice+"="+strconv.Itoa(d.Limits.Nice))
+	}
 	cmd.Dir = spec.Dir
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, out, errf
 	cmd.ExtraFiles = []*os.File{pw}
@@ -174,6 +180,7 @@ func (l Launcher) StartDetached(pol policy.Policy, argv []string, d Detached) (*
 		h.exit = exitOf(cmd.Wait())
 		close(h.done)
 	}()
+	d.Limits.startWatch(d.Clock, d.RunDir, h.Pid, h.done)
 	_, _ = io.Copy(io.Discard, pr) // EOF: the launcher closed the handshake or died
 	pf, ok, err := ReadPidFile(d.RunDir)
 	if err != nil || !ok || pf.Pid != h.Pid {
@@ -225,6 +232,9 @@ func runSession(runDir string, argv []string) error {
 	_ = syscall.Close(handshakeFD) // the session must not inherit it
 	path, err := exec.LookPath(argv[0])
 	if err != nil {
+		return err
+	}
+	if err := applyNice(); err != nil {
 		return err
 	}
 	return syscall.Exec(path, argv, os.Environ())

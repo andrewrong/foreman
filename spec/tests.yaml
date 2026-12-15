@@ -286,7 +286,7 @@ tests:
 - {"name":"test:config-edit-rolls-back-unhealthy","covers":["D-377"]}
 - {"name":"test:config-edit-validates-keys","covers":["D-377"]}
 - {"name":"test:config-edit-waits-for-drain","covers":["D-377"]}
-- {"name":"test:config-from-files-maps-every-owner-key","covers":["D-347"]}
+- {"name":"test:config-from-files-maps-every-owner-key","covers":["D-347","D-443"]}
 - {"name":"test:config-ignores-dot-files","covers":["D-348"]}
 - {"name":"test:config-keys-match-schema","covers":["D-074"]}
 - {"name":"test:config-owner-keys-required","covers":["D-074"]}
@@ -306,6 +306,9 @@ tests:
 - {"name":"test:context-hides-superseded-discoveries","covers":["entities:E-DISC"]}
 - {"name":"test:context-names-run-directory","covers":["D-121"]}
 - {"name":"test:context-pack-lists-resources","covers":["access:access"]}
+- {"name":"test:cpu-exempt-names","covers":["D-443"]}
+- {"name":"test:cpu-watch-dip-resets-the-count","covers":["D-443"]}
+- {"name":"test:cpu-watch-kills-sustained-runaway","covers":["D-443"]}
 - {"name":"test:daemon-loads-guardrails","covers":["D-311"]}
 - {"name":"test:daemon-waits-for-lock","covers":["D-113"]}
 - {"name":"test:daily-digest-from-records","covers":["D-124","D-144"]}
@@ -322,6 +325,8 @@ tests:
 - {"name":"test:deploy-window-text-shows-zone-and-local-open","covers":["D-437"]}
 - {"name":"test:derived-phase-total","covers":["D-054"]}
 - {"name":"test:detached-session-keeps-warm-version-leased","covers":["D-178"]}
+- {"name":"test:detached-session-tree-runs-niced","covers":["D-443"]}
+- {"name":"test:detached-session-without-nice-keeps-priority","covers":["D-443"]}
 - {"name":"test:digest-lists-technical-holds","covers":["D-144"]}
 - {"name":"test:digest-live-sections","covers":["D-331"]}
 - {"name":"test:digest-redacts-only-secrets","covers":["D-132"]}
@@ -984,6 +989,7 @@ tests:
 - {"name":"test:rust-roots-fold-workspace-members","covers":["D-346"]}
 - {"name":"test:rust-tool-env-declared","covers":["D-347"]}
 - {"name":"test:rust-tool-gate-names-mise-tool","covers":["D-346"]}
+- {"name":"test:sample-session-lists-members","covers":["D-443"]}
 - {"name":"test:sandbox-cc-finds-sdk-headers","covers":["D-366"]}
 - {"name":"test:sandbox-env-carries-sdk-root","covers":["D-366"]}
 - {"name":"test:sandbox-env-has-only-allowed-credentials","covers":["D-065","D-066"]}
@@ -1014,6 +1020,8 @@ tests:
 - {"name":"test:session-go-cache-cloned-in-srt","covers":["D-178"]}
 - {"name":"test:session-launch-failure-ends-as-infra","covers":["D-141"]}
 - {"name":"test:session-launcher-path-is-absolute","covers":["D-141"]}
+- {"name":"test:session-limits-config","covers":["D-443"]}
+- {"name":"test:session-limits-nice-reaches-the-process","covers":["D-443"]}
 - {"name":"test:session-output-only-result-files","covers":["D-002","D-072"]}
 - {"name":"test:session-repo-no-upstream","covers":["D-050"]}
 - {"name":"test:session-repo-recreated-after-release","covers":["D-179"]}

@@ -2691,3 +2691,9 @@ decisions:
     enforced_by: "test:kill-run-reaps-session-descendants；test:kill-run-reaps-orphans-after-leader-exit；test:cleanup-end-reaps-session-descendants"
     status: active
     # end D-442
+  - id: D-443
+    date: 2026-12-15
+    statement: "（任务 443；事因：D-442 的 pairfob 事故说明会话进程树可以占满整机 CPU；只补充 D-325/D-442 与会话启动，不改其余，F8）① 原则（owner 2026-12-15）：负载、压力与混沌模拟不在本机运行，它们属于尚未建立的专用混沌环境；任何项目的 coder 都不得为复现或测试而人为制造 CPU、内存、磁盘或进程负载，flaky 超时按逻辑或状态缺陷处理，修复似乎需要压测时在结果里说明并停下；该规则写入 prompts/coder.md（常驻提示，不设文本断言测试，C-07）。② CPU 看门狗是后备：launch.Limits 的 CPUPercent 与 CPUAfter（sandbox.cpu_watch_percent 默认 90、sandbox.cpu_watch_after 默认 10m，任一为 0 即关闭）；StartDetached 在会话领头进程存活期间用注入时钟每 30 秒用 ps 采样会话（sid）内所有进程的 CPU，不属于 agent CLI（claude、codex、gemini、opencode）与构建/测试运行器（go 工具链、*.test、cc、ld、make、cargo、rustc、node、npm、tsc、java、pytest、mvn、gradle）的后代，若连续（中间任何一次低于阈值即重新计时）超过 cpu_watch_after 都不低于阈值，则 SIGKILL 它并在 run 目录 cpu-watchdog.log 追加一行（时间、pid、命令名、阈值）。③ 优先级：sandbox.session_nice（默认 10，0 关闭，范围 0..19）由 foreman 在 exec 前对启动器进程 setpriority，整棵会话树继承；不能在沙箱内由 agent 自己设（其 nice(5) 在 srt 内失败）。④ 不设 RLIMIT_NPROC：它按 uid 计数而非按会话，macOS 上会同时限制 foreman 与 owner 的全部进程，故不设；macOS 与 Linux 上 nice 与看门狗都生效，没有只在 Linux 生效的限制。⑤ 限制项经 runtime.toml 的 [sandbox] 配置，Config.SessionLimits 传到 stages.Session.Limits 再到 launch.Detached.Limits；代码在 internal/sandbox/reap（Watch）与 internal/sandbox/launch（Limits）。"
+    enforced_by: "test:detached-session-tree-runs-niced；test:detached-session-without-nice-keeps-priority；test:cpu-watch-kills-sustained-runaway；test:cpu-watch-dip-resets-the-count；test:sample-session-lists-members；test:cpu-exempt-names；test:session-limits-config；test:session-limits-nice-reaches-the-process；test:config-from-files-maps-every-owner-key"
+    status: active
+    # end D-443

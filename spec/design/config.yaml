@@ -110,6 +110,9 @@ keys:
   - { key: sandbox.node_dir,                          file: runtime.toml, type: path,        default: "owner", source: D-081, note: "srt 是 node 脚本；给真实的 node 所在目录，不能是 mise shim" }
   - { key: sandbox.read_paths,                        file: runtime.toml, type: string_list, default: "owner", source: D-081, note: "会话额外可读的路径（工具链安装目录等）；会话仓库、运行目录、镜像、harness 安装目录由程序自动加入" }
   - { key: sandbox.deny_roots,                        file: runtime.toml, type: string_list, default: "owner", source: D-080, note: "整体禁读的根（owner 主目录、数据卷根）" }
+  - { key: sandbox.session_nice,                      file: runtime.toml, type: int,         default: "10", source: D-443, note: "会话进程树的 nice 值（由 foreman 在 exec 前设置，整棵树继承）；0 不改优先级" }
+  - { key: sandbox.cpu_watch_percent,                 file: runtime.toml, type: int,         default: "90", source: D-443, note: "CPU 看门狗阈值（%）；0 关闭" }
+  - { key: sandbox.cpu_watch_after,                   file: runtime.toml, type: duration,    default: "10m", source: D-443, note: "非 agent CLI / 构建测试运行器的后代持续不低于阈值超过此时长即被杀并记入 run 目录 cpu-watchdog.log；0 关闭" }
   - { key: session_git.name,                          file: runtime.toml, type: string,      default: "owner", source: D-082 }
   - { key: session_git.email,                         file: runtime.toml, type: string,      default: "owner", source: D-082, note: "须为 noreply 地址（privguard P4）" }
   # foremand 的 loopback HTTP（D-140）：GET /health 与 /lifecycle/*，供 keeper 使用；状态与命令接口只在 Unix socket

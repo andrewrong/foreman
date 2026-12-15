@@ -34,6 +34,11 @@ func TestMain(m *testing.M) {
 
 func startDetached(t *testing.T, argv []string) (*Handle, string, Detached) {
 	t.Helper()
+	return startDetachedWith(t, argv, Limits{})
+}
+
+func startDetachedWith(t *testing.T, argv []string, lim Limits) (*Handle, string, Detached) {
+	t.Helper()
 	p := newPolicy(t)
 	if err := os.MkdirAll(p.SessionRepo(), 0o700); err != nil {
 		t.Fatal(err)
@@ -41,7 +46,7 @@ func startDetached(t *testing.T, argv []string) (*Handle, string, Detached) {
 	if err := os.MkdirAll(p.RunTmp(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	d := Detached{RunDir: p.RunTmp(), StdoutPath: filepath.Join(p.RunTmp(), "stdout.log"), StderrPath: filepath.Join(p.RunTmp(), "stderr.log")}
+	d := Detached{RunDir: p.RunTmp(), StdoutPath: filepath.Join(p.RunTmp(), "stdout.log"), StderrPath: filepath.Join(p.RunTmp(), "stderr.log"), Limits: lim}
 	h, err := Launcher{PassThrough: true}.StartDetached(p, argv, d)
 	if err != nil {
 		t.Fatal(err)
