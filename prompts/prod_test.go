@@ -24,3 +24,20 @@ func TestProdUsageSingleSource(t *testing.T) {
 		}
 	}
 }
+
+// D-448: the single source tells roles about --out and to extract with jq or
+// grep from a file in $TMPDIR instead of printing a large body.
+// test:prod-usage-shows-out
+func TestProdUsageShowsOut(t *testing.T) {
+	for name, text := range map[string]string{"usage": ProdUsage(nil), "coder": Role("coder"), "reviewer": Role("reviewer"), "intake": Role("intake")} {
+		if !strings.Contains(text, "--out <file>") {
+			t.Errorf("%s does not show --out:\n%s", name, text)
+		}
+	}
+	help := ProdHelp("foreman", nil)
+	for _, want := range []string{"$TMPDIR", "jq", "grep"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("help lacks %q", want)
+		}
+	}
+}

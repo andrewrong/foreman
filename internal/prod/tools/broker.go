@@ -48,6 +48,7 @@ type Request struct {
 	Target  string // service, database or http name
 	Stmt    string
 	Path    string // http only: GET path (with query) under the service base
+	ToFile  bool   // http only: the caller writes the body to a file; cap 16 MiB (D-448)
 	Since   string
 	Grep    string
 	Tail    int

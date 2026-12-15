@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 const (
 	httpTimeout  = 10 * time.Second
 	httpBodyMax  = 1 << 20
+	httpFileMax  = 16 << 20 // body cap when the caller writes to a file (D-448)
 	maxRedirects = 5
 )
 
@@ -77,13 +79,20 @@ func (b *Broker) http(ctx context.Context, p *schema.Project, r Request) (outcom
 		return outcome{}, fmt.Errorf("request failed: %w", err)
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, httpBodyMax+1))
+	limit := httpBodyMax
+	if r.ToFile {
+		limit = httpFileMax
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	if err != nil {
 		return outcome{}, errors.New("reading the response failed")
 	}
-	bytesCut := len(body) > httpBodyMax
+	bytesCut := len(body) > limit
 	if bytesCut {
-		body = body[:httpBodyMax]
+		body = body[:limit]
+	}
+	if r.ToFile {
+		return fileOutcome(r, resp, body, bytesCut), nil
 	}
 	lines := strings.Split(strings.TrimRight(string(body), "\n"), "\n")
 	out := outcome{access: "-", digest: "GET " + r.Target, trunc: bytesCut}
@@ -100,6 +109,18 @@ func (b *Broker) http(ctx context.Context, p *schema.Project, r Request) (outcom
 		out.text += "\n... truncated"
 	}
 	return out, nil
+}
+
+// fileOutcome answers a file-output request: the whole body (no line cap),
+// and an audit row that notes --out and the byte count, not the content (D-448).
+func fileOutcome(r Request, resp *http.Response, body []byte, cut bool) outcome {
+	digest := "GET " + r.Target
+	if r.Path != "" {
+		digest += " " + r.Path
+	}
+	digest += fmt.Sprintf(" --out %dB", len(body))
+	return outcome{access: "-", digest: digest, trunc: cut, rows: bytes.Count(body, []byte("\n")),
+		text: FormatFileReply(FileReply{Status: resp.StatusCode, ContentType: resp.Header.Get("Content-Type"), Truncated: cut, Body: body})}
 }
 
 // underBase puts path (with its query) on the scheme, host and port of base
