@@ -61,6 +61,7 @@ func TestProdCliRoundtripViaForemand(t *testing.T) {
 			server.ProdRequest{Project: "demo", Tool: "log", Target: "api", Since: "2h", Grep: "err", Tail: 20, As: "bob"}},
 		{[]string{"prod", "demo", "sql", "app", "select 1"}, server.ProdRequest{Project: "demo", Tool: "sql", Target: "app", Stmt: "select 1", As: "ann"}},
 		{[]string{"prod", "demo", "http", "web"}, server.ProdRequest{Project: "demo", Tool: "http", Target: "web", As: "ann"}},
+		{[]string{"prod", "demo", "http", "web", "/macro?x=y"}, server.ProdRequest{Project: "demo", Tool: "http", Target: "web", Path: "/macro?x=y", As: "ann"}},
 		{[]string{"prod", "demo", "audit", "--since", "1h"}, server.ProdRequest{Project: "demo", Tool: "audit", Since: "1h", As: "ann"}},
 	} {
 		out.Reset()

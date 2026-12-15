@@ -47,6 +47,7 @@ type Request struct {
 	Tool    string // list | log | sql | http | audit
 	Target  string // service, database or http name
 	Stmt    string
+	Path    string // http only: GET path (with query) under the service base
 	Since   string
 	Grep    string
 	Tail    int

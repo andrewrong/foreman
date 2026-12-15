@@ -16,6 +16,7 @@ type ProdRequest struct {
 	Tool    string `json:"tool"`
 	Target  string `json:"target,omitempty"`
 	Stmt    string `json:"stmt,omitempty"`
+	Path    string `json:"path,omitempty"`
 	Since   string `json:"since,omitempty"`
 	Grep    string `json:"grep,omitempty"`
 	Tail    int    `json:"tail,omitempty"`

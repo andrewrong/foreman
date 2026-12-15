@@ -2665,3 +2665,9 @@ decisions:
     enforced_by: "test:blueprint-continue-reason-reaches-coder；test:blueprint-continue-without-reason-adds-no-guidance；test:run-commands-over-socket"
     status: active
     # end D-441
+  - id: D-444
+    date: 2026-12-15
+    statement: "（任务 444；事因：需求窗口要用 foreman prod 读线上服务的实时结果来核对验收（例如 optdesk-serve 的 GET /macro、GET /options/candidates?x=y），而 http 只能打服务的 health URL；只补充 D-021 与 D-432 的 http 工具，不改其余，F8）foreman prod <项目> http <服务> [<路径>]：路径可选，缺省仍打 health（或 http_allow）URL；给了路径则只做 GET，请求发往该名字 URL 的 scheme 与 host:port（仍须是回环），路径与查询串取自参数。路径必须以单个 / 开头，且不得含 scheme 或 host（http://evil/x、//evil/x、@evil/x）、反斜杠、控制字符、解码后等于 .. 的段（/../x、/%2e%2e/x）；违者在发请求之前拒绝，原因码 bad-path，并照常写 prod_audit（拒绝的也记）。prod_audit.args_digest 为“GET <名字> <路径>”，含查询串（经脱敏）。响应体最多读 1 MiB（原来静默截断，现在超出时在输出末尾写 ... truncated，审计的 truncated 为真），行数仍受 prod.lines_max 约束，超时 10 秒不变；重定向仍只在同 host:port 内跟随。用法文字、coder 与 reviewer 提示词、prod-access.yaml 同步记载 http <服务> [<路径>]。未覆盖：需求窗口自己的规则文本不在本仓库内（未找到），未改；未在线上 optdesk 验证；路径里的查询串可能带密钥，只靠既有脱敏。"
+    enforced_by: "test:prod-http-path-query；test:prod-http-path-rejected；test:prod-http-body-truncated；test:prod-cli-roundtrip-via-foremand"
+    status: active
+    # end D-444
