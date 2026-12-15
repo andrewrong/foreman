@@ -207,21 +207,25 @@ func TestShipDevPushToken(t *testing.T) {
 	}
 }
 
-// test:ship-push-carries-credential-env (D-462): both pushes of a real ship
-// (ci/dev and dev) run with the credential environment the caller configured
-// (PushEnv), which git and its hooks see; the fetch and the other git calls do
-// not carry it. ops.Git alone drops the user's credential helper
-// (GIT_CONFIG_GLOBAL is /dev/null), so without PushEnv an https origin asks
-// for a username.
-func TestShipPushCarriesCredentialEnv(t *testing.T) {
+// test:ship-push-uses-operator-git-env (D-465): both pushes of a real ship
+// (ci/dev and dev) run in the operator's own git environment, so the
+// operator's global config and credential helper apply as in the shell ship;
+// they carry no foreman token header and no scrubbing. The other git calls
+// keep the scrubbed environment (GIT_CONFIG_GLOBAL is /dev/null there).
+func TestShipPushUsesOperatorGitEnv(t *testing.T) {
 	r := newRig(t)
 	r.taskBranch(t, "task/t", "t.txt", "t\n")
+	opCfg := filepath.Join(t.TempDir(), "operator.gitconfig")
+	if err := os.WriteFile(opCfg, []byte("[user]\n\tname = operator\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", opCfg)
+	t.Setenv("FOREMAN_TEST_OPERATOR", "kept")
 	logf := filepath.Join(t.TempDir(), "hook.log")
-	hook := "#!/bin/sh\nwhile read lref lsha rref rsha; do echo \"$rref ${FOREMAN_TEST_PUSH_AUTH:-unset}\" >> " + logf + "; done\n"
+	hook := "#!/bin/sh\nwhile read lref lsha rref rsha; do echo \"$rref cfg=$GIT_CONFIG_GLOBAL nosys=${GIT_CONFIG_NOSYSTEM:-unset} op=${FOREMAN_TEST_OPERATOR:-unset} count=${GIT_CONFIG_COUNT:-unset}\" >> " + logf + "; done\n"
 	if err := os.WriteFile(filepath.Join(r.work.Dir, ".git", "hooks", "pre-push"), []byte(hook), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	r.PushEnv = []string{"FOREMAN_TEST_PUSH_AUTH=present"}
 	r.NoDeploy = true
 	r.green(t)
 	if code := r.run(t, "task/t"); code != 0 {
@@ -229,13 +233,14 @@ func TestShipPushCarriesCredentialEnv(t *testing.T) {
 	}
 	raw, _ := os.ReadFile(logf)
 	got := string(raw)
-	for _, want := range []string{"refs/heads/ci/dev present", "refs/heads/dev/v1 present"} {
+	for _, br := range []string{"ci/dev", "dev/v1"} {
+		want := "refs/heads/" + br + " cfg=" + opCfg + " nosys=unset op=kept count=unset"
 		if !strings.Contains(got, want) {
 			t.Errorf("pre-push hook saw:\n%s\nwant %q", got, want)
 		}
 	}
-	if strings.Contains(r.out.String(), "present") {
-		t.Errorf("credential env leaked into the output:\n%s", r.out)
+	if cfg, err := r.work.Run(context.Background(), "config", "--global", "--list"); err == nil && cfg != "" {
+		t.Errorf("non-push git calls must stay scrubbed, saw global config %q", cfg)
 	}
 }
 
@@ -443,22 +448,4 @@ func TestShipSweepsIdleWorktrees(t *testing.T) {
 			t.Errorf("idle worktree gone although the sweep failed: %v", err)
 		}
 	})
-}
-
-// test:ship-push-env-from-origin (D-462): RemoteEnv hands the auth builder the
-// URL the repository's remote really has, and returns what it builds.
-func TestShipPushEnvFromOrigin(t *testing.T) {
-	r := newRig(t)
-	must(t, r.work, "remote", "add", "web", "https://example.test/o/r.git")
-	var seen string
-	env, err := r.work.RemoteEnv(context.Background(), "web", func(u string) ([]string, error) {
-		seen = u
-		return []string{"K=v"}, nil
-	})
-	if err != nil || seen != "https://example.test/o/r.git" || len(env) != 1 || env[0] != "K=v" {
-		t.Errorf("env %v err %v url %q", env, err, seen)
-	}
-	if _, err := r.work.RemoteEnv(context.Background(), "nope", func(string) ([]string, error) { return nil, nil }); err == nil {
-		t.Error("an unknown remote must be an error, not a silent no-credential push")
-	}
 }

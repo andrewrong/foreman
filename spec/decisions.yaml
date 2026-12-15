@@ -2794,7 +2794,7 @@ decisions:
     date: 2026-12-15
     statement: "（任务 462；补充 D-329 ④，不修改它，D-329 本身已是补充条目所以只在文本里引用，F8；事因：foreman ship 第一次真实运行在推 ci/dev 时失败：fatal: could not read Username for https://github.com: terminal prompts disabled，而 ship.sh 用户 shell 里的同一推送成功）根因：ship 的 git 经 ops.Git 运行，环境是 privguard.ScrubbedGitEnv（GIT_CONFIG_GLOBAL 与 GIT_CONFIG_NOSYSTEM 关掉全局与系统配置、GIT_TERMINAL_PROMPT=0、只有 PATH 与 HOME），用户的 credential helper 因此不可用，https 源又不许提示输入，推送无凭据。D-329 只给 dev 推送传了 FOREMAN_GATE_TOKEN_FILE（供 pre-push 钩子查 CI），没有给 git 本身凭据；--dry-run 不推送所以没有暴露。D-462：① ship.Config.PushEnv 是两次推送（ci 分支强推与 dev 的快进推送）的凭据环境，只加到这两个 git 进程；fetch、merge、worktree 等其余 git 调用不带。② cmd/foreman 用 ship.Git.RemoteEnv 取配置里远端的 URL，交给 workspace/git.AuthEnv（与 foremand 推送、foreman source 同一机制）：以 foreman 的 GitHub token 构造按主机限定的 Authorization 请求头，经 GIT_CONFIG_COUNT/KEY/VALUE 环境变量传入，清空 credential.helper；token 不进 argv、不写入任何配置文件、不进输出。非 https 的远端得不到凭据（环境为空）；远端 URL 内嵌凭据则拒绝。③ 远端不存在是错误而不是静默不带凭据。未覆盖：真实 GitHub 的推送（本机无法在测试中推真实仓库）；ssh 远端的 SSH_AUTH_SOCK 仍不在 ship 的 git 环境里（本仓库的远端是 https，未改）。"
     enforced_by: "test:ship-push-carries-credential-env；test:ship-push-env-from-origin"
-    status: active
+    status: superseded
     # end D-462
   - id: D-463
     date: 2026-12-15
@@ -2802,3 +2802,10 @@ decisions:
     enforced_by: "test:rehearsal-runs-shell-l0-verbatim；test:onboard-ci-status-uses-project-workflows"
     status: active
     # end D-463
+  - id: D-465
+    date: 2026-12-15
+    supersedes: D-462
+    statement: "（任务 465；取代 D-462 的 ①②③，D-329 ④ 不变，F7；事因：D-462 之后 foreman ship 真实运行，推 ci/dev 返回 403 remote: Permission to <owner>/foreman.git denied）根因：foreman 的 GitHub token 按设计只授权受管项目与 foreman-sandbox，不含 foreman 仓库本身；D-462 把它经 GIT_CONFIG_COUNT 的 Authorization 头塞给 ship 的推送，必然被拒。D-462 之前的失败（could not read Username）则是 ops.Git 的 ScrubbedGitEnv 关掉了操作者的全局与系统 git 配置。D-465：① ship 对 foreman 仓库自身的两次推送（ci 分支强推、dev 的快进推送）在操作者自己的 git 环境里运行（进程环境原样继承：HOME、GIT_CONFIG_GLOBAL、系统配置、credential helper、SSH_AUTH_SOCK），与 ship.sh 的 plain git push 一致；不注入 foreman 的 token，不清空 credential.helper，不设 GIT_TERMINAL_PROMPT=0。② 其余 git 调用（fetch、merge、worktree、rev-parse 等）仍走 ops.Git 的 ScrubbedGitEnv，不变。③ dev 推送仍额外带 FOREMAN_GATE_TOKEN_FILE（D-329 ④，供 pre-push 钩子查 CI）。④ 撤销 D-462 的凭据路径：删除 ship.Config.PushEnv、ship.Git.RemoteEnv 与 cmd/foreman 对 workspace/git.AuthEnv 的调用（AuthEnv 仍被 foremand 推送、foreman source 等受管项目路径使用，不动）；改为 ship.Git.Operator 标志。未覆盖：真实 GitHub 推送（测试里用本地裸仓库和 pre-push 钩子观察环境）。"
+    enforced_by: "test:ship-push-uses-operator-git-env"
+    status: active
+    # end D-465

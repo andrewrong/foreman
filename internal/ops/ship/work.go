@@ -148,7 +148,7 @@ func (s *Ship) work(ctx context.Context, rec *Record) outcome {
 		return outcome{code: s.dryRunTail(ctx, in, tested), kept: kept}
 	}
 	ciGit := s.Git
-	ciGit.Env = append(slices.Clone(s.Git.Env), s.PushEnv...)
+	ciGit.Operator = true
 	if _, err := ciGit.Run(ctx, "push", "-q", "--force", s.Remote, tested+":refs/heads/"+s.CIBranch); err != nil {
 		s.say("push %s failed: %v", s.CIBranch, err)
 		return fail(ExitCI)
@@ -162,7 +162,7 @@ func (s *Ship) work(ctx context.Context, rec *Record) outcome {
 	}
 	s.say("CI=green")
 	devGit := s.Git
-	devGit.Env = append(slices.Clone(s.Git.Env), s.PushEnv...)
+	devGit.Operator, devGit.Env = true, slices.Clone(s.Git.Env)
 	if s.GateTokenFile != "" {
 		devGit.Env = append(devGit.Env, "FOREMAN_GATE_TOKEN_FILE="+s.GateTokenFile)
 	}
