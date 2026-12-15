@@ -3,6 +3,7 @@ package window
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -221,5 +222,59 @@ func TestWindowOpenRewritesStaleProfile(t *testing.T) {
 	b, err := os.ReadFile(prof)
 	if err != nil || !strings.Contains(string(b), `(literal "`+r.win("p0-req", seenFile)+`")`) || strings.Contains(string(b), "session-only") {
 		t.Fatalf("profile after open: %v\n%s", err, b)
+	}
+}
+
+// A wake is sent only on proof that a note is pending: a mailbox the process
+// cannot read sends nothing and says so, instead of a stray wake line landing in
+// what the owner is typing (D-457).
+// test:wake-skips-when-mailbox-unreadable (D-457)
+func TestWakeSkipsWhenMailboxUnreadable(t *testing.T) {
+	r := newRig(t)
+	r.ok("add", "p0-req")
+	r.ok("note", "p0-req", "one")
+	r.tabs = `{"result":{"tabs":[{"label":"p0-req","tab_id":"w1:t4","workspace_id":"w1"}]}}`
+	r.panes = `{"result":{"panes":[{"pane_id":"w1:p7","tab_id":"w1:t4","agent":"claude"}]}}`
+	box := r.win("p0-req", "mailbox")
+	if err := os.Chmod(box, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(box, 0o700) })
+	var logged []string
+	e := r.environment()
+	e.Logf = func(f string, a ...any) { logged = append(logged, fmt.Sprintf(f, a...)) }
+	if err := Wake(e, "p0-req"); err == nil || r.herdr("agent", "prompt") != nil {
+		t.Fatalf("unreadable mailbox: err %v, calls %v", err, r.herdrCalls)
+	}
+	if len(logged) != 1 || !strings.Contains(logged[0], "p0-req") || !strings.Contains(logged[0], "unreadable") {
+		t.Fatalf("warning: %q", logged)
+	}
+	e.Logf = nil
+	var errOut strings.Builder
+	e.Stderr = &errOut // the CLI has no daemon logger
+	if err := Wake(e, "p0-req"); err == nil || !strings.Contains(errOut.String(), "unreadable") {
+		t.Fatalf("stderr warning: err %v, %q", err, errOut.String())
+	}
+}
+
+// Every wake that is sent leaves a line naming the window, the sender and how
+// many notes were pending, so a stray one can be traced (D-457).
+// test:wake-sent-is-logged (D-457)
+func TestWakeSentIsLogged(t *testing.T) {
+	r := newRig(t)
+	r.ok("add", "p0-req")
+	r.ok("note", "p0-req", "one")
+	r.ok("note", "p0-req", "two")
+	r.tabs = `{"result":{"tabs":[{"label":"p0-req","tab_id":"w1:t4","workspace_id":"w1"}]}}`
+	r.panes = `{"result":{"panes":[{"pane_id":"w1:p7","tab_id":"w1:t4","agent":"claude"}]}}`
+	var logged []string
+	e := r.environment()
+	e.Environ = append(e.Environ, "FOREMAN_CALLER=foreman")
+	e.Logf = func(f string, a ...any) { logged = append(logged, fmt.Sprintf(f, a...)) }
+	if err := Wake(e, "p0-req"); err != nil || r.herdr("agent", "prompt") == nil {
+		t.Fatalf("wake: err %v, calls %v", err, r.herdrCalls)
+	}
+	if len(logged) != 1 || !strings.Contains(logged[0], "window=p0-req") || !strings.Contains(logged[0], "pending=2") || !strings.Contains(logged[0], "caller=foreman") {
+		t.Fatalf("wake log: %q", logged)
 	}
 }

@@ -43,6 +43,8 @@ type Env struct {
 	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
+	// Logf is the logger of the process: foremand's in the daemon. Nil: Stderr (D-457).
+	Logf func(format string, args ...any)
 }
 
 // Usage is the usage line of `foreman window`.

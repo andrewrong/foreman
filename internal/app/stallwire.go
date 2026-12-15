@@ -24,9 +24,9 @@ const kindStallOwner = "outcome_stall"
 // stallWindowEnv is how the daemon reads a window's state: the same claude
 // listing the window command uses. The listing runs outside the sandbox, with
 // a bound on a hung claude (real-clock: bounds an external command).
-func stallWindowEnv(home string) window.Env {
+func stallWindowEnv(home string, logf func(string, ...any)) window.Env {
 	user, _ := os.UserHomeDir()
-	return window.Env{Home: home, UserHome: user, Environ: []string{"FOREMAN_CALLER=foreman"}, LookPath: exec.LookPath,
+	return window.Env{Home: home, UserHome: user, Environ: []string{"FOREMAN_CALLER=foreman"}, Logf: logf, LookPath: exec.LookPath,
 		Output: func(name string, args ...string) ([]byte, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second) // real-clock: bounds an external command
 			defer cancel()
@@ -47,7 +47,7 @@ func (a *App) TickStalls(ctx context.Context, cfg Config) {
 }
 
 func (a *App) stalls(cfg Config) failure.Stalls {
-	env := stallWindowEnv(cfg.Home)
+	env := stallWindowEnv(cfg.Home, cfg.Logf)
 	return failure.Stalls{
 		Work: a.Stores.Work, Global: a.Stores.Global, Clock: cfg.Clock, Logf: cfg.Logf,
 		After: cfg.Notify.StallAfter.D(), Remind: cfg.Notify.StallRemindAfter.D(), AutoRetry: cfg.Notify.StallAutoRetry,
