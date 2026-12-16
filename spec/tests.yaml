@@ -286,6 +286,7 @@ tests:
 - {"name":"test:collect-keeps-failure-note-and-class","covers":["D-200"]}
 - {"name":"test:config-check-judges-services-candidate","covers":["D-377"]}
 - {"name":"test:config-check-rejects-unknown-section","covers":["D-307"]}
+- {"name":"test:config-check-reports-env-file","covers":["D-461"]}
 - {"name":"test:config-check-validates-candidates","covers":["D-348"]}
 - {"name":"test:config-defaults-generated","covers":["D-074"]}
 - {"name":"test:config-edit-apply-restarts-and-audits","covers":["D-377"]}
@@ -426,6 +427,8 @@ tests:
 - {"name":"test:e2e-merging-ci-fail-reaches-coder","covers":["D-446"]}
 - {"name":"test:e2e-repair-fresh-session","covers":["D-301"]}
 - {"name":"test:e2e-retry-session-holds-merged-main","covers":["D-413"]}
+- {"name":"test:env-edit-rolls-back-env-file","covers":["D-461"]}
+- {"name":"test:env-edit-targets-env-file","covers":["D-461"]}
 - {"name":"test:env-fault-handoff-leaves-note-for-main-window","covers":["D-384"]}
 - {"name":"test:env-file-parses-same-as-inline","covers":["D-461"]}
 - {"name":"test:env-file-refuses-bad-input","covers":["D-461"]}

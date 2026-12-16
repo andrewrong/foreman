@@ -67,7 +67,8 @@ type state struct {
 	Edit    services.Edit `json:"edit"`
 	Ask     ask.Ask       `json:"ask"`
 	Sent    bool          `json:"sent"`
-	Phase   string        `json:"phase"` // asking, applying, done
+	Phase   string        `json:"phase"`            // asking, applying, done
+	Target  string        `json:"target,omitempty"` // env file the edit wrote ("": services.toml)
 	Outcome string        `json:"outcome,omitempty"`
 	At      time.Time     `json:"at"`
 }
@@ -203,20 +204,9 @@ func (ed *Editor) Open(ctx context.Context, id string, e services.Edit, m map[st
 		ed.openMove(st, invalid)
 		return
 	}
-	before, err := os.ReadFile(ed.servicesFile())
-	if err != nil {
-		invalid(err.Error())
-		return
-	}
-	after, err := services.ApplyEdit(string(before), e)
+	plan, err := ed.planEdit(ctx, e)
 	if err == nil {
-		err = services.CheckEdit(ed.Home, string(before), after, e)
-	}
-	if err == nil && after == string(before) {
-		err = fmt.Errorf("提议的值与现状相同")
-	}
-	if err == nil && ed.CheckServices != nil {
-		err = ed.CheckServices(ctx, []byte(after))
+		err = noChange(plan)
 	}
 	if err != nil {
 		invalid(err.Error())
