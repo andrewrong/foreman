@@ -46,21 +46,21 @@ func (w *Way) pullable(ctx context.Context, s *services.Service) ([]string, erro
 
 // PendingImages lists "ref@digest" for each pulled image of the service whose
 // tag now has another digest at the registry than the local image. It asks the
-// docker CLI only, without logging in: an image it cannot look up is skipped
-// and named in the error, alongside whatever was found.
-func (w *Way) PendingImages(ctx context.Context, s *services.Service) ([]string, error) {
-	refs, err := w.pullable(ctx, s)
+// docker CLI only, without logging in. An image that is not pulled here, or
+// that the registry does not answer for (offline, rate limit, login needed), is
+// left out: nothing is known to offer.
+func (w *Way) PendingImages(ctx context.Context, s *services.Service) []string {
+	refs, _ := w.pullable(ctx, s)
 	var pending []string
 	for _, ref := range refs {
-		out, lerr := w.Runner.Run(ctx, Cmd{Args: []string{"image", "inspect", "--format", "{{json .RepoDigests}}", ref}})
+		out, err := w.Runner.Run(ctx, Cmd{Args: []string{"image", "inspect", "--format", "{{json .RepoDigests}}", ref}})
 		var local []string
-		if lerr != nil || json.Unmarshal([]byte(out), &local) != nil || len(local) == 0 {
-			continue // not pulled here: nothing to compare with
+		if err != nil || json.Unmarshal([]byte(out), &local) != nil || len(local) == 0 {
+			continue
 		}
-		out, rerr := w.Runner.Run(ctx, Cmd{Args: []string{"buildx", "imagetools", "inspect", ref, "--format", "{{.Manifest.Digest}}"}})
+		out, err = w.Runner.Run(ctx, Cmd{Args: []string{"buildx", "imagetools", "inspect", ref, "--format", "{{.Manifest.Digest}}"}})
 		digest := strings.TrimSpace(out)
-		if rerr != nil || !strings.HasPrefix(digest, "sha256:") {
-			err = errors.Join(err, fmt.Errorf("镜像 %s 无法在仓库查询：%s", ref, tail(out, 120)))
+		if err != nil || !strings.HasPrefix(digest, "sha256:") {
 			continue
 		}
 		known := false
@@ -71,7 +71,7 @@ func (w *Way) PendingImages(ctx context.Context, s *services.Service) ([]string,
 			pending = append(pending, ref+"@"+digest)
 		}
 	}
-	return pending, err
+	return pending
 }
 
 // UpgradeImages pulls the images of items ("ref@digest") and recreates the

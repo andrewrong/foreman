@@ -67,15 +67,16 @@ func readProgram(dir string) (rec Program, ok bool) {
 	return rec, true
 }
 
-// ProgramUpdate is the program the service in dir is running (from its record)
-// and the one on disk now. changed is true only when both are known and differ.
-func ProgramUpdate(dir string) (started, now Program, changed bool) {
-	started, ok := readProgram(dir)
+// ProgramUpdate is the program on disk now for the service in dir; changed is
+// true only when the service has a record and the program resolves to another
+// file than the one recorded.
+func ProgramUpdate(dir string) (now Program, changed bool) {
+	rec, ok := readProgram(dir)
 	if !ok {
-		return Program{}, Program{}, false
+		return Program{}, false
 	}
-	now, ok = identify(started.Lookup)
-	return started, now, ok && !now.same(started)
+	now, ok = identify(rec.Lookup)
+	return now, ok && !now.same(rec)
 }
 
 // ID names this very file on disk: the same program never has two IDs, a
@@ -95,7 +96,7 @@ func ProgramText(dir string) string {
 		return ""
 	}
 	text := "；程序 " + rec.Mtime.Local().Format("01-02") + " 更新"
-	if _, now, changed := ProgramUpdate(dir); changed || now == (Program{}) {
+	if now, ok := identify(rec.Lookup); !ok || !now.same(rec) {
 		text += "；程序已更新，重启后生效"
 	}
 	return text

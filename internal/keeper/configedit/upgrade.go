@@ -26,7 +26,7 @@ const ImageCheckEvery = 24 * time.Hour
 type ImageWay interface {
 	// PendingImages lists "ref@digest" for each pulled image of the service
 	// whose tag has another digest at the registry than the local image.
-	PendingImages(ctx context.Context, s *services.Service) ([]string, error)
+	PendingImages(ctx context.Context, s *services.Service) []string
 	// UpgradeImages pulls those images and recreates the project, putting the
 	// old images back when it does not come up; the error says what happened.
 	UpgradeImages(ctx context.Context, s *services.Service, items []string) error
@@ -80,8 +80,8 @@ func (u *Upgrades) Poll(ctx context.Context, all []*services.Service) {
 func (u *Upgrades) look(ctx context.Context, s *services.Service, st *upgradeState) {
 	switch s.Way {
 	case "external":
-		if _, now, changed := supervise.ProgramUpdate(s.Dir); changed && now.ID() != st.Identity {
-			*st = upgradeState{Identity: now.ID(), Checked: st.Checked}
+		if now, changed := supervise.ProgramUpdate(s.Dir); changed && now.ID() != st.Identity {
+			*st = upgradeState{Identity: now.ID()}
 			st.AskID = askID(s, st.Identity)
 		}
 	case "docker":
@@ -90,7 +90,7 @@ func (u *Upgrades) look(ctx context.Context, s *services.Service, st *upgradeSta
 			return
 		}
 		st.Checked = u.Clock.Now()
-		items, _ := u.Images.PendingImages(ctx, s) // an unreachable registry offers nothing
+		items := u.Images.PendingImages(ctx, s)
 		sort.Strings(items)
 		if id := strings.Join(items, ","); id != "" && id != st.Identity {
 			*st = upgradeState{Identity: id, Items: items, Checked: st.Checked}
