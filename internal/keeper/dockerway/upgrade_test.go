@@ -289,6 +289,15 @@ func (d *imageDocker) setRegistry(ref, digest string) {
 	d.registry[ref] = digest
 }
 
+// unreachable makes the registry stop answering for ref and resets the local
+// copy to digest.
+func (d *imageDocker) unreachable(ref, digest string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.registry, ref)
+	d.local[ref] = []string{digest}
+}
+
 func (d *imageDocker) lookupCount() int {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -332,8 +341,7 @@ func TestUpgradeDockerDetectsNewImageDaily(t *testing.T) {
 	if o.count() != 1 {
 		t.Fatalf("the same new image was offered again: %d", o.count())
 	}
-	delete(d.registry, "postgres:16") // the registry stops answering
-	d.local["postgres:16"] = []string{"postgres@" + oldDigest}
+	d.unreachable("postgres:16", "postgres@"+oldDigest)
 	r.clk.Advance(25 * time.Hour)
 	r.poll() // must not fail the poll or offer anything
 	if o.count() != 1 {
