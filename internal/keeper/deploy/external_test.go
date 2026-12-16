@@ -182,8 +182,7 @@ func TestExternalStatusShowsProgramVersion(t *testing.T) {
 	put := func(body string, day int) {
 		t.Helper()
 		when := time.Date(2026, time.December, day, 9, 0, 0, 0, time.Local)
-		testkit.WriteFile(t, bin+".new", body)
-		if err := os.Chmod(bin+".new", 0o755); err != nil {
+		if err := os.WriteFile(bin+".new", []byte(body), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Chtimes(bin+".new", when, when); err != nil {

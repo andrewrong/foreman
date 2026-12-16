@@ -3,20 +3,22 @@ package supervise
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 )
 
-// install writes a fake external program of the given size at path, last
-// changed on the given local day.
-func install(t *testing.T, path, body string, day time.Time) {
+const sleeper = "#!/bin/sh\nexec sleep 3600\n"
+
+// install atomically puts a program with body at path, last changed on the
+// given December day (local time).
+func install(t *testing.T, path, body string, day int) {
 	t.Helper()
+	when := time.Date(2026, time.December, day, 9, 0, 0, 0, time.Local)
 	tmp := path + ".new"
 	if err := os.WriteFile(tmp, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chtimes(tmp, day, day); err != nil {
+	if err := os.Chtimes(tmp, when, when); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
@@ -34,14 +36,8 @@ func TestExternalProgramIdentityRecorded(t *testing.T) {
 	sp := spec(t, "ollama", "block")
 	sp.External = true
 	bin := filepath.Join(t.TempDir(), "real")
-	install(t, bin, "x", time.Date(2026, 12, 10, 9, 0, 0, 0, time.Local))
+	install(t, bin, sleeper, 10)
 	link := filepath.Join(t.TempDir(), "ollama") // what a package manager puts on PATH
-	if err := os.Symlink(os.Args[0], link); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(link); err != nil {
-		t.Fatal(err)
-	}
 	if err := os.Symlink(bin, link); err != nil {
 		t.Fatal(err)
 	}
@@ -51,30 +47,22 @@ func TestExternalProgramIdentityRecorded(t *testing.T) {
 	if got := ProgramText(sp.Dir); got != "" {
 		t.Fatalf("before any start: %q", got)
 	}
-	start := func() {
-		t.Helper()
-		if err := sup.Start(sp, false); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// the "program" must run: a real helper stands in at the recorded path
-	install(t, bin, "", time.Date(2026, 12, 10, 9, 0, 0, 0, time.Local))
-	if err := os.Remove(bin); err != nil {
+	if err := sup.Start(sp, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Link(os.Args[0], bin); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chtimes(bin, time.Date(2026, 12, 10, 9, 0, 0, 0, time.Local), time.Date(2026, 12, 10, 9, 0, 0, 0, time.Local)); err != nil {
-		t.Fatal(err)
-	}
-	start()
 	if got := ProgramText(sp.Dir); got != "；程序 12-10 更新" {
 		t.Fatalf("after start: %q", got)
 	}
-	install(t, bin, "new", time.Date(2026, 12, 14, 9, 0, 0, 0, time.Local))
-	if got := ProgramText(sp.Dir); !strings.Contains(got, "；程序 12-10 更新") || !strings.Contains(got, "程序已更新，重启后生效") {
+	install(t, bin, sleeper+"# v2\n", 14)
+	if got := ProgramText(sp.Dir); got != "；程序 12-10 更新；程序已更新，重启后生效" {
 		t.Fatalf("after the program changed on disk: %q", got)
+	}
+	sup.Stop("ollama", 0)
+	if err := sup.Start(sp, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := ProgramText(sp.Dir); got != "；程序 12-14 更新" {
+		t.Fatalf("after the restart: %q", got)
 	}
 }
 
