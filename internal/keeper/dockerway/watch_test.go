@@ -19,7 +19,8 @@ func watchRig(t *testing.T) *rig {
 	if len(r.dock.cs) != 1 || r.dock.cs[0].State != "running" {
 		t.Fatalf("setup: the deploy did not leave a running container: %+v", r.dock.cs)
 	}
-	r.keeper.DockerWatch = (&dockerway.Watcher{Way: r.way, Clock: r.clk, Notify: r.dep.Notify}).Poll
+	r.owner = &upOwner{answers: map[string]string{}}
+	r.keeper.DockerWatch = (&dockerway.Watcher{Way: r.way, Clock: r.clk, Owner: r.owner, Notify: r.dep.Notify}).Poll
 	r.mu.Lock()
 	r.notes = nil
 	r.mu.Unlock()
@@ -54,23 +55,22 @@ func TestDockerWatchReportsStoppedContainer(t *testing.T) {
 	}
 }
 
-// test:docker-watch-notifies-once-per-transition (D-472): a stop that lasts
+// test:docker-watch-notifies-once-per-transition (D-472): trouble that lasts
 // two checks is ONE owner notice; further checks of the same (or a changed
 // kind of) trouble say nothing more; a single bad check is not reported.
 func TestDockerWatchNotifiesOncePerTransition(t *testing.T) {
 	t.Parallel()
 	r := watchRig(t)
-	r.dock.cs = []fakeC{{Name: "web-1", State: "exited"}}
+	r.dock.cs = []fakeC{{Name: "web-1", State: "running", Health: "unhealthy"}}
 	r.tick()
 	if n := r.notices(); n != "" {
 		t.Fatalf("one bad check already notified: %q", n)
 	}
 	r.tick()
-	if got := r.notices(); !strings.Contains(got, "服务 web 的 docker 容器已停止") || !strings.Contains(got, "web-1") {
+	if got := r.notices(); !strings.Contains(got, "服务 web 的 docker 容器不健康") || !strings.Contains(got, "web-1") {
 		t.Fatalf("notice after two bad checks = %q", got)
 	}
-	r.dock.cs = []fakeC{{Name: "web-1", State: "running", Health: "unhealthy"}} // the kind of trouble changes
-	r.tick()
+	r.dock.cs = []fakeC{{Name: "web-1", State: "running", Health: "unhealthy", Restarts: 3}} // same kind, new detail
 	r.tick()
 	r.tick()
 	if got := r.count("服务 web"); got != 1 {
@@ -94,7 +94,7 @@ func TestDockerWatchIgnoresSingleBlip(t *testing.T) {
 }
 
 // test:docker-watch-notifies-recovery (D-472): the container coming back after
-// a notified stop is ONE recovery notice; running checks after that are quiet.
+// an asked-about stop is ONE recovery notice; running checks after that are quiet.
 func TestDockerWatchNotifiesRecovery(t *testing.T) {
 	t.Parallel()
 	r := watchRig(t)
@@ -107,8 +107,8 @@ func TestDockerWatchNotifiesRecovery(t *testing.T) {
 	if got := r.count("服务 web 已恢复运行"); got != 1 {
 		t.Fatalf("recovery notices = %d:\n%s", got, r.notices())
 	}
-	if got := r.count("服务 web"); got != 2 {
-		t.Fatalf("notices = %d, want stop + recovery:\n%s", got, r.notices())
+	if got := r.count("服务 web"); got != 1 || r.owner.count() != 1 {
+		t.Fatalf("notices = %d, asks = %d, want the recovery and the stop ask:\n%s", got, r.owner.count(), r.notices())
 	}
 }
 
@@ -169,8 +169,5 @@ func TestDockerStatusShowsContainerState(t *testing.T) {
 	r.tick()
 	if got := r.status(); !strings.Contains(got, "状态未知") {
 		t.Fatalf("docker down: %q", got)
-	}
-	if n := r.notices(); n != "" {
-		t.Fatalf("an unanswered docker was reported to the owner: %q", n)
 	}
 }

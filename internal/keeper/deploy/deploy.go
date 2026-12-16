@@ -461,7 +461,7 @@ func (d *Deployer) switchTo(ctx context.Context, s *services.Service, res Result
 		return res
 	}
 	if refused := d.refuseRollback(ctx, s, prev); refused != "" {
-		d.notify("服务 %s 部署 %s 失败（%s），回滚被拒绝，没有切回 %s：%s；停在失败版本，由 supervisor 按退避重试", s.Name, short(sha), why, short(prev), refused)
+		d.notify("服务 %s 部署 %s 失败（%s），回滚被拒绝，没有切回 %s：%s；停在失败版本，supervisor 在它崩溃时重启，崩溃过多则放弃", s.Name, short(sha), why, short(prev), refused)
 		res.Detail = why + "；回滚被拒绝：" + refused
 		return res
 	}

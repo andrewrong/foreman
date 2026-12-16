@@ -29,15 +29,19 @@ func TestKeeperStatusShowsUnavailableService(t *testing.T) {
 		t.Fatalf("running and healthy: %s", st)
 	}
 	since := time.Date(2026, 12, 6, 4, 0, 0, 0, time.UTC)
-	next := since.Add(5 * time.Minute)
 	supervise.WriteState(s.Dir, supervise.State{Reason: supervise.ReasonHealth, Since: since})
 	st := StatusText(r.home, m)
 	if strings.Contains(st, "运行中") || !strings.Contains(st, "不可用：健康检查失败（自 "+since.Local().Format("01-02 15:04")+"）") {
 		t.Fatalf("health failing: %s", st)
 	}
-	supervise.WriteState(s.Dir, supervise.State{Reason: supervise.ReasonStart, Since: since, Next: next})
+	supervise.WriteState(s.Dir, supervise.State{Reason: supervise.ReasonStart, Since: since})
 	st = StatusText(r.home, m)
-	if strings.Contains(st, "运行中") || !strings.Contains(st, "不可用：启动失败，下次重启 "+next.Local().Format("15:04")+"（自 "+since.Local().Format("01-02 15:04")+"）") {
-		t.Fatalf("crash looping: %s", st)
+	if strings.Contains(st, "运行中") || !strings.Contains(st, "不可用：启动失败（自 "+since.Local().Format("01-02 15:04")+"）") {
+		t.Fatalf("start failing: %s", st)
+	}
+	supervise.WriteState(s.Dir, supervise.State{Reason: supervise.ReasonGaveUp, Since: since})
+	st = StatusText(r.home, m)
+	if strings.Contains(st, "运行中") || !strings.Contains(st, "崩溃过多已停止，等待 owner 处理（自 "+since.Local().Format("01-02 15:04")+"）") {
+		t.Fatalf("gave up: %s", st)
 	}
 }

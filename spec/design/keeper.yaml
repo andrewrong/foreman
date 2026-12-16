@@ -75,7 +75,7 @@ deploy:
     settle: "settle_wait/every/ok 之外每次轮询先查容器状态：exited、dead、unhealthy 立即失败；重启计数增加或 starting 算不健康并重置连续计数；再查 health 状态码"
     rollback: "失败自动回滚一次：上一个成功版本的 release 目录 up -d --no-build，且 docker image inspect <image>:<前 7 位> 通过；通知并冷却 1 小时"
     unsupported: "不 supervise，不做 drain、busy_check 终判与 migrate；foreman stop、start、restart 经 docker compose 执行并记住 owner 停止，foreman logs 读 docker compose logs（D-478）"
-    watch: "D-472：部署后 keeper 每 1 分钟（keeper 时钟）观察容器状态与声明的 health URL，只观察与通知、不重启；foreman status 显示 运行中 / 已停止 / 不健康 / 状态未知 与当前版本；已停止或不健康连续两次检查发一条 owner 通知，恢复发一条，状态不变不重发；记录在 <服务目录>/run/docker-watch.json"
+    watch: "D-472：部署后 keeper 每 1 分钟（keeper 时钟）观察容器状态与声明的 health URL，D-479：容器已停止连续两次且不是 foreman stop 造成时，经 owner 询问（重启 / 忽略）而不是通知，回答重启才 compose up，docker 服务从不自动重启，status 显示“已停止（非 foreman 停止，等待 owner 决定）”；docker 不可达每次中断一条通知；不健康仍只观察与通知、不重启；foreman status 显示 运行中 / 已停止 / 不健康 / 状态未知 与当前版本；已停止或不健康连续两次检查发一条 owner 通知，恢复发一条，状态不变不重发；记录在 <服务目录>/run/docker-watch.json"
     migration: "从 agent-crew 迁移：services.toml 拷贝后加 way = docker；crew 的容器首次 foreman deploy <服务> --takeover 接管"
   defer:
     # D-171：一个会等很久的条件不能占住 keeper 的循环（循环同时看护 foremand 与所有服务）
@@ -90,10 +90,10 @@ deploy:
   record: "deploy.jsonl 一行一次：时间、服务、从哪个提交到哪个提交、结果、耗时；foreman status 显示每个服务的当前版本、状态与最近一次部署"
 
 supervise:
-  restart: "进程退出则按退避拉起：10 分钟内 5 次之后改为 5 分钟起翻倍至 60 分钟，并通知 owner"
+  restart: "D-479：宿主与 external 服务（含 boot）崩溃（没有 owner 停止标记）后 keeper 自动重启，只限启动过的（有 run/pid.json），从没启动过的非 boot 服务不启动；10 分钟内第 4 次退出即放弃（MaxRestarts = 3，窗口 10 分钟），保持停止，发一条 owner 通知（含退出码与日志末行），记 run/gave-up.json；foreman start、restart 或新部署清除。取代 D-136 的退避"
   exit75: "新版本首次启动退出码 75 不计入次数（与 crew 相同）"
   port_busy: "健康接口已有响应时不重复启动（迁移期 crew 还在管的进程）"
-  availability: "D-326：每次循环后 keeper 把服务的真实状态写到 <服务目录>/run/state.json（仅不可用时存在，恢复即删）：health 连续失败（含 restart_unhealthy 未配置）为不可用·健康检查失败，起点是首次失败；崩溃循环（退避等待重启、启动失败、重启后未满 10 分钟）为不可用·启动失败，带下次重启时间，起点是首次发现、跨重启保持；owner 停止不算。foreman status 读该文件：运行中且健康显示 运行中，否则显示 不可用：健康检查失败（自 时间） 或 不可用：启动失败，下次重启 时间（自 时间）。通知行为不变"
+  availability: "D-326：每次循环后 keeper 把服务的真实状态写到 <服务目录>/run/state.json（仅不可用时存在，恢复即删）：health 连续失败（含 restart_unhealthy 未配置）为不可用·健康检查失败，起点是首次失败；启动失败为不可用·启动失败，起点是首次发现；D-479：崩溃过多放弃（reason = gave-up）显示 崩溃过多已停止，等待 owner 处理（自 时间），起点是放弃时刻；owner 停止不算。foreman status 读该文件：运行中且健康显示 运行中，否则显示 不可用：健康检查失败（自 时间） 或 不可用：启动失败（自 时间）。通知行为不变"
 
 lifecycle:
   # 服务与 keeper 之间的通用部署前协议（D-140，取代 D-139 的 drain.json 文件标记）；keeper 不读写服务的状态文件。

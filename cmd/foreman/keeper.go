@@ -198,7 +198,7 @@ func newKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*s
 			}
 			return m, err
 		}}
-	watch := (&dockerway.Watcher{Way: way, Clock: clk, Notify: out.Send}).Poll                // D-472
+	watch := (&dockerway.Watcher{Way: way, Clock: clk, Owner: owner, Notify: out.Send}).Poll  // D-472, D-479
 	upgrades := &configedit.Upgrades{Clock: clk, Owner: owner, Images: way, Notify: out.Send, // D-476
 		Restart: func(ctx context.Context, s *services.Service) { dep.Restart(ctx, s) }}
 	k.DockerWatch = func(ctx context.Context, all []*services.Service) { watch(ctx, all); upgrades.Poll(ctx, all) }

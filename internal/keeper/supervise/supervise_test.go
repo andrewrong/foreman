@@ -109,60 +109,51 @@ func TestSuperviseStopKillsGroupAfterGrace(t *testing.T) {
 	}
 }
 
-func TestSuperviseBackoff(t *testing.T) {
+func TestSuperviseCrashCap(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	var b Backoff
-	for i := range FreeRestarts {
-		if b.Exited(now.Add(time.Duration(i)*time.Second), false) || !b.Ready(now) {
-			t.Fatalf("exit %d held back or notified", i+1)
+	var c Crashes
+	for i := range MaxRestarts {
+		if c.Exited(now.Add(time.Duration(i)*time.Second), false) {
+			t.Fatalf("exit %d is within the cap", i+1)
 		}
 	}
-	last := now.Add(5 * time.Second)
-	for i, want := range []time.Duration{5, 10, 20, 40, 60, 60} {
-		if !b.Exited(last, false) {
-			t.Fatalf("exit %d did not notify", FreeRestarts+i+1)
-		}
-		if got := b.Next().Sub(last); got != want*time.Minute {
-			t.Fatalf("exit %d: delay %v, want %vm", FreeRestarts+i+1, got, want)
-		}
+	if !c.Exited(now.Add(5*time.Second), false) {
+		t.Fatal("exit past the cap did not give up")
 	}
-	if b.Ready(last.Add(59 * time.Minute)) {
-		t.Fatal("restart allowed before the delay ended")
+	var w Crashes
+	for i := range MaxRestarts {
+		w.Exited(now.Add(time.Duration(i)*time.Second), false)
 	}
-	if !b.Ready(last.Add(60 * time.Minute)) {
-		t.Fatal("restart not allowed after the delay")
+	if w.Exited(now.Add(Window+time.Minute), false) {
+		t.Fatal("exits older than the window counted")
 	}
-	var f Backoff
+	var f Crashes
 	for range 20 {
-		f.Exited(now, true)
-	}
-	if !f.Ready(now) {
-		t.Fatal("free exits counted")
+		if f.Exited(now, true) {
+			t.Fatal("free exits counted")
+		}
 	}
 }
 
-func TestSuperviseRestartsWithBackoff(t *testing.T) {
+func TestSuperviseRestartsUntilCap(t *testing.T) {
 	t.Parallel()
 	sp := spec(t, "svc", "exit:1")
-	s, clk, notes := newSup()
+	s, _, notes := newSup()
 	ctx := context.Background()
 	wait := func() { <-s.procs["svc"].done }
-	for range FreeRestarts + 1 { // start, and five immediate restarts
+	for range MaxRestarts + 1 { // start, then the allowed restarts
 		s.Reconcile(ctx, []Spec{sp})
 		wait()
 	}
 	pid := s.procs["svc"].pid.Pid
-	s.Reconcile(ctx, []Spec{sp}) // sixth exit is noted: held back 5m
+	s.Reconcile(ctx, []Spec{sp}) // the exit past the cap is noted
 	if s.procs["svc"].pid.Pid != pid || len(*notes) != 1 {
-		t.Fatalf("restarted despite backoff, notes %v", *notes)
+		t.Fatalf("restarted past the cap, notes %v", *notes)
 	}
-	clk.Advance(FirstDelay)
-	s.Reconcile(ctx, []Spec{sp})
-	if s.procs["svc"].pid.Pid == pid {
-		t.Fatal("not restarted after the delay")
+	if _, ok := ReadGaveUp(sp.Dir); !ok {
+		t.Fatal("give-up not recorded")
 	}
-	wait()
 }
 
 func TestSuperviseFreshExit75IsFree(t *testing.T) {
@@ -175,7 +166,7 @@ func TestSuperviseFreshExit75IsFree(t *testing.T) {
 	}
 	<-s.procs["svc"].done
 	s.Reconcile(ctx, []Spec{sp})
-	if len(s.procs["svc"].bo.exits) != 0 || len(*notes) != 0 {
+	if len(s.procs["svc"].crashes.exits) != 0 || len(*notes) != 0 {
 		t.Fatal("exit 75 of a fresh version was counted")
 	}
 }

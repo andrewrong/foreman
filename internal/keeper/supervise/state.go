@@ -13,16 +13,15 @@ const StateFileName = "state.json"
 
 // Reasons a service is unavailable.
 const (
-	ReasonHealth = "health" // health check failing
-	ReasonStart  = "start"  // crash looping, start failing or waiting for the backoff restart
+	ReasonHealth = "health"  // health check failing
+	ReasonStart  = "start"   // the start fails
+	ReasonGaveUp = "gave-up" // crashed more often than the cap allows; the keeper left it stopped (D-479)
 )
 
-// State is why a service is unavailable, since when, and (for ReasonStart)
-// when the keeper tries again (zero: no restart is scheduled).
+// State is why a service is unavailable and since when.
 type State struct {
 	Reason string    `json:"reason"`
 	Since  time.Time `json:"since"`
-	Next   time.Time `json:"next,omitempty"`
 }
 
 func statePath(dir string) string { return filepath.Join(dir, "run", StateFileName) }
@@ -50,8 +49,8 @@ func WriteState(dir string, st State) {
 func clearState(dir string) { _ = os.Remove(statePath(dir)) }
 
 // publish records what the service looks like after this reconcile: sick
-// while its health fails, or while it crash loops (backoff held, a start that
-// failed, or a restart that has not yet survived Window); healthy otherwise.
+// while its health fails, a start failed, or the keeper gave up on it after
+// crashes; healthy otherwise.
 // The outage starts when it was first seen and lasts until the service is
 // well again, across restarts.
 func (s *Supervisor) publish(spec Spec, now time.Time) {
@@ -62,25 +61,15 @@ func (s *Supervisor) publish(spec Spec, now time.Time) {
 		return
 	}
 	var st State
-	alive, next := p.alive(), p.bo.Next()
+	gu, gaveUp := ReadGaveUp(spec.Dir)
 	switch {
 	case spec.OwnerStopped():
-	case alive && !p.failingSince.IsZero():
+	case gaveUp:
+		st = State{Reason: ReasonGaveUp, Since: gu.Since}
+	case p.alive() && !p.failingSince.IsZero():
 		st = State{Reason: ReasonHealth, Since: p.failingSince}
-	case !next.IsZero() && now.Sub(p.started) < Window:
-		// a restart that has not yet survived Window, alive or already dead
-		// but not yet counted as an exit
+	case !p.alive() && p.startFailed:
 		st = State{Reason: ReasonStart}
-		if now.Before(next) {
-			st.Next = next
-		}
-	case !alive && p.startFailed:
-		st = State{Reason: ReasonStart}
-		if now.Before(next) {
-			st.Next = next
-		}
-	case !alive && !next.IsZero() && now.Before(next):
-		st = State{Reason: ReasonStart, Next: next}
 	}
 	if st.Reason == "" {
 		p.badSince = time.Time{}
