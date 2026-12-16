@@ -71,6 +71,9 @@ type blobRef struct{ sha, name string }
 type tally struct {
 	mu sync.Mutex
 	by map[[2]string]*kindTally
+	// all keeps every finding with its line when set (ScanTreeHits).
+	keep bool
+	all  []Finding
 }
 
 type kindTally struct {
@@ -81,6 +84,9 @@ type kindTally struct {
 func (t *tally) add(name string, fs []Finding) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.keep {
+		t.all = append(t.all, fs...)
+	}
 	for _, f := range fs {
 		k := [2]string{f.Rule, f.Kind}
 		kt := t.by[k]
@@ -174,24 +180,36 @@ func scanWorkers(base, termSc *Scanner, t *tally) (jobs chan scanJob, wait func(
 // Skipped. Every file is read through one git cat-file --batch process and
 // scanned by one worker per CPU.
 func ScanTree(ctx context.Context, dir, ref string, terms []string) (Baseline, error) {
+	b, _, err := scanTree(ctx, dir, ref, terms, false)
+	return b, err
+}
+
+// ScanTreeHits scans like ScanTree and returns every finding (file, line,
+// rule, kind; never the matched text), sorted by file and line.
+func ScanTreeHits(ctx context.Context, dir, ref string, terms []string) ([]Finding, error) {
+	_, hits, err := scanTree(ctx, dir, ref, terms, true)
+	return hits, err
+}
+
+func scanTree(ctx context.Context, dir, ref string, terms []string, keep bool) (Baseline, []Finding, error) {
 	base, err := New(Config{})
 	if err != nil {
-		return Baseline{}, err
+		return Baseline{}, nil, err
 	}
 	termSc, err := termScanner(terms)
 	if err != nil {
-		return Baseline{}, err
+		return Baseline{}, nil, err
 	}
 	sha, err := gitOut(ctx, dir, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
 	if err != nil {
-		return Baseline{}, err
+		return Baseline{}, nil, err
 	}
 	out := Baseline{Ref: strings.TrimSpace(string(sha))}
 	blobs, err := listBlobs(ctx, dir, out.Ref)
 	if err != nil {
-		return Baseline{}, err
+		return Baseline{}, nil, err
 	}
-	t := &tally{by: map[[2]string]*kindTally{}}
+	t := &tally{by: map[[2]string]*kindTally{}, keep: keep}
 	jobs, wait := scanWorkers(base, termSc, t)
 	rerr := readBlobs(ctx, dir, blobs, func(b blobRef, content []byte, tooBig bool) {
 		if tooBig || bytes.IndexByte(content[:min(len(content), 8000)], 0) >= 0 {
@@ -204,10 +222,20 @@ func ScanTree(ctx context.Context, dir, ref string, terms []string) (Baseline, e
 	close(jobs)
 	wait()
 	if rerr != nil {
-		return Baseline{}, rerr
+		return Baseline{}, nil, rerr
 	}
 	out.Kinds = t.summary()
-	return out, nil
+	sort.Slice(t.all, func(i, j int) bool {
+		a, b := t.all[i], t.all[j]
+		if a.File != b.File {
+			return a.File < b.File
+		}
+		if a.Line != b.Line {
+			return a.Line < b.Line
+		}
+		return a.Kind < b.Kind
+	})
+	return out, t.all, nil
 }
 
 // listBlobs lists the regular blobs of commit (submodules are skipped).

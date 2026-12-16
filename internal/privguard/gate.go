@@ -86,44 +86,71 @@ func (g PushGate) Check(ctx context.Context, dir, base, head string) error {
 	if err != nil {
 		return err
 	}
-	ids, err := gitOut(ctx, dir, "rev-list", "--no-merges", "--reverse", base+".."+head, "--")
-	if err != nil {
-		return err
-	}
 	known, err := typesAt(ctx, dir, base)
 	if err != nil {
 		return err
 	}
-	var out, advice []Finding
-	for _, id := range strings.Fields(string(ids)) {
-		fs, adv, err := sc.scanCommit(ctx, dir, id, known)
-		if err != nil {
-			return err
-		}
-		out = append(out, fs...)
-		advice = append(advice, adv...)
+	out, advice, err := sc.checkRevs(ctx, dir, known, base+".."+head)
+	if err != nil {
+		return err
 	}
 	if g.Warn != nil && len(advice) > 0 {
 		g.Warn(AdviceText(advice))
 	}
-	meta, err := sc.CheckRange(ctx, dir, base+".."+head)
-	if err != nil {
-		return err
-	}
-	if out = append(out, meta...); len(out) > 0 {
+	if len(out) > 0 {
 		return &Refusal{Findings: out}
 	}
 	return nil
 }
 
-// scanCommit applies the text rules to the lines commit id adds and P3 to the
+// checkRevs scans every non-merge commit selected by revs (rev-list
+// arguments) and the metadata of all of them. A root commit is compared with
+// the empty tree, so "from the first commit" works.
+func (sc *Scanner) checkRevs(ctx context.Context, dir string, known map[string]bool, revs ...string) (out, advice []Finding, err error) {
+	args := append([]string{"rev-list", "--no-merges", "--reverse", "--parents"}, revs...)
+	lines, err := gitOut(ctx, dir, append(args, "--")...)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, l := range strings.Split(string(lines), "\n") {
+		ids := strings.Fields(l)
+		if len(ids) == 0 {
+			continue
+		}
+		parent := ""
+		if len(ids) > 1 {
+			parent = ids[1]
+		} else if parent, err = emptyTree(ctx, dir); err != nil {
+			return nil, nil, err
+		}
+		fs, adv, err := sc.scanCommit(ctx, dir, ids[0], parent, known)
+		if err != nil {
+			return nil, nil, err
+		}
+		out = append(out, fs...)
+		advice = append(advice, adv...)
+	}
+	meta, err := sc.CheckRange(ctx, dir, revs...)
+	if err != nil {
+		return nil, nil, err
+	}
+	return append(out, meta...), advice, nil
+}
+
+// emptyTree is the id of the empty tree in dir's object format.
+func emptyTree(ctx context.Context, dir string) (string, error) {
+	out, err := gitOut(ctx, dir, "hash-object", "-t", "tree", "--stdin")
+	return strings.TrimSpace(string(out)), err
+}
+
+// scanCommit applies the text rules to the lines commit id adds relative to parent and P3 to the
 // files it adds or changes. Findings are named path@<short id>.
-func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, known map[string]bool) ([]Finding, []Finding, error) {
+func (sc *Scanner) scanCommit(ctx context.Context, dir, id, parent string, known map[string]bool) ([]Finding, []Finding, error) {
 	short := id
 	if len(short) > 8 {
 		short = short[:8]
 	}
-	names, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "diff", "--name-only", "-z", "--diff-filter=AM", "--no-renames", id+"^", id, "--")
+	names, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "diff", "--name-only", "-z", "--diff-filter=AM", "--no-renames", parent, id, "--")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -147,7 +174,7 @@ func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, known map[str
 			out = append(out, f)
 		}
 	}
-	added, err := addedLines(ctx, dir, id+"^", id)
+	added, err := addedLines(ctx, dir, parent, id)
 	if err != nil {
 		return nil, nil, err
 	}
