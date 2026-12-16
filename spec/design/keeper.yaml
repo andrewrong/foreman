@@ -95,6 +95,16 @@ supervise:
   port_busy: "健康接口已有响应时不重复启动（迁移期 crew 还在管的进程）"
   availability: "D-326：每次循环后 keeper 把服务的真实状态写到 <服务目录>/run/state.json（仅不可用时存在，恢复即删）：health 连续失败（含 restart_unhealthy 未配置）为不可用·健康检查失败，起点是首次失败；启动失败为不可用·启动失败，起点是首次发现；D-479：崩溃过多放弃（reason = gave-up）显示 崩溃过多已停止，等待 owner 处理（自 时间），起点是放弃时刻；owner 停止不算。foreman status 读该文件：运行中且健康显示 运行中，否则显示 不可用：健康检查失败（自 时间） 或 不可用：启动失败（自 时间）。通知行为不变"
 
+checks:
+  # D-480：internal/keeper/checks，宿主、external、docker 共用；只通知 owner，绝不重启或改动服务；install 服务只做 disk_growth
+  episode: "每个问题一个事件：开始通知一次，解除通知一次；状态在 <服务目录>/run/checks.json，keeper 重启后延续；foreman status 在服务行显示进行中的问题"
+  cadence: "每分钟（注入时钟）一轮；owner 停止或没在运行的服务跳过"
+  health_fail: "有健康地址的宿主与 external 服务连续 3 次失败通知；与 supervisor 的健康重启通知独立；docker 不健康已由 D-472 通知，不重复"
+  error_spike: "10 分钟窗口内匹配 error_pattern（默认 (?i)\\b(error|panic|fatal)\\b）的行数 ≥ 20 且 ≥ 前 24 小时窗口平均的 3 倍，且至少已有 6 个完成的窗口（1 小时）的历史；只读新追加字节，每轮最多 4 MiB；docker 用 compose logs --since（同 D-473、D-478）"
+  disk_growth: "数据目录（默认整个服务目录，不含 releases/、current、run/；可由 data_dir 改；不存在则静默跳过）每小时最多采样一次，最多遍历 200000 个条目，超出则跳过且不通知，只在 status 服务行显示“数据目录条目过多，无法测量磁盘增长”；1 小时增长 > 1 GiB 或 24 小时 > 5 GiB 通知；另有 keeper 级：服务根目录所在卷剩余 < 10% 通知（≥ 12% 恢复）"
+  quiet: "默认关；服务声明 quiet_after 才启用：日志超过该时长无新增输出通知"
+  config: "services.toml 可选 [services.<名>.check]：off、error_pattern、quiet_after、data_dir；foreman config check 校验"
+
 lifecycle:
   # 服务与 keeper 之间的通用部署前协议（D-140，取代 D-139 的 drain.json 文件标记）；keeper 不读写服务的状态文件。
   # 地址：services.toml 的 lifecycle 前缀（<L>），均为 127.0.0.1 或 localhost 的 http；keeper 只看状态码与下列 JSON 字段。

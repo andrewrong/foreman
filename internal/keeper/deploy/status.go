@@ -51,7 +51,7 @@ func StatusText(home string, m map[string]*services.Service) string {
 			}
 		}
 		fmt.Fprintf(&b, "  %-18s 版本 %-9s %s", s.Name, cur, state)
-		b.WriteString(supervise.ProgramText(s.Dir))
+		b.WriteString(supervise.ProgramText(s.Dir) + supervise.CheckText(s.Dir))
 		if t := LiveState(context.Background(), clock.Real(), home, s).Text(); t != "" {
 			b.WriteString("；" + t)
 		}
