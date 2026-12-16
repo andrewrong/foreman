@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"reflect"
 	"strings"
 )
 
@@ -63,7 +62,7 @@ func CheckEnvFileEdit(home, toml, file, before, after string, e Edit) error {
 	if err != nil {
 		return err
 	}
-	if len(a) != len(b) || a[e.Service] == nil || b[e.Service] == nil {
+	if a[e.Service] == nil || b[e.Service] == nil {
 		return errors.New("编辑改动了服务集合，已放弃")
 	}
 	want := maps.Clone(b[e.Service].Env)
@@ -74,16 +73,5 @@ func CheckEnvFileEdit(home, toml, file, before, after string, e Edit) error {
 	if !maps.Equal(a[e.Service].Env, want) {
 		return errors.New("环境文件编辑后的环境不等于“原环境加这一项”，已放弃")
 	}
-	for n, x := range b {
-		y := a[n]
-		if n != e.Service && !maps.Equal(x.Env, y.Env) {
-			return fmt.Errorf("服务 %s 的环境被改动，已放弃", n)
-		}
-		p, q := *x, *y
-		p.Env, q.Env = nil, nil
-		if !reflect.DeepEqual(p, q) {
-			return fmt.Errorf("服务 %s 环境以外的内容变了，已放弃", n)
-		}
-	}
-	return nil
+	return sameServices(b, a, e.Service)
 }

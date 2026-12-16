@@ -2,7 +2,6 @@ package configedit
 
 import (
 	"context"
-	"fmt"
 	"os"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
@@ -54,11 +53,4 @@ func (ed *Editor) targetFile(st state) string {
 		return st.Target
 	}
 	return ed.servicesFile()
-}
-
-func noChange(p editPlan) error {
-	if p.after == p.cur {
-		return fmt.Errorf("提议的值与现状相同")
-	}
-	return nil
 }

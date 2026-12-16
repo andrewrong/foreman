@@ -17,24 +17,11 @@ const configEnvMoveUsage = "usage: foreman config env-split|env-join <service> -
 // against the services file of FOREMAN_HOME and queues it; the owner decides on
 // the phone.
 func runConfigEnvMove(move string, args []string, stdout, stderr io.Writer) int {
-	var pos []string
 	e := services.Edit{Proposer: "ai", Move: move}
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--reason", "--by":
-			if i+1 >= len(args) {
-				fmt.Fprintln(stderr, configEnvMoveUsage)
-				return 2
-			}
-			if args[i] == "--reason" {
-				e.Reason = args[i+1]
-			} else {
-				e.Proposer = args[i+1]
-			}
-			i++
-		default:
-			pos = append(pos, args[i])
-		}
+	pos, ok := parseReasonBy(args, &e)
+	if !ok {
+		fmt.Fprintln(stderr, configEnvMoveUsage)
+		return 2
 	}
 	if len(pos) != 1 {
 		fmt.Fprintln(stderr, configEnvMoveUsage)

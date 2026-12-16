@@ -59,7 +59,7 @@ func ProposeMove(home string, e services.Edit) (string, error) {
 	if _, err := services.PlanEnvMove(home, string(cur), e.Move, e.Service, os.ReadFile); err != nil {
 		return "", err
 	}
-	return newID()
+	return NewID()
 }
 
 func (ed *Editor) openMove(st state, invalid func(string)) {

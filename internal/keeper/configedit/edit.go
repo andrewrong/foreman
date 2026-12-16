@@ -3,6 +3,7 @@ package configedit
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -205,8 +206,8 @@ func (ed *Editor) Open(ctx context.Context, id string, e services.Edit, m map[st
 		return
 	}
 	plan, err := ed.planEdit(ctx, e)
-	if err == nil {
-		err = noChange(plan)
+	if err == nil && plan.after == plan.cur {
+		err = errors.New("提议的值与现状相同")
 	}
 	if err != nil {
 		invalid(err.Error())

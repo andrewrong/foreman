@@ -84,30 +84,35 @@ func PlanEnvMove(home, text, move, svc string, read func(string) ([]byte, error)
 	if err != nil {
 		return EnvMove{}, fmt.Errorf("搬移后的 services.toml 无法解析：%w", err)
 	}
-	if err := sameResolved(before, after, svc, wantFile); err != nil {
+	if after[svc] == nil || after[svc].EnvFile != wantFile {
+		return EnvMove{}, errors.New("搬移后 env_file 不是预期的值，已放弃")
+	}
+	if err := sameServices(before, after, ""); err != nil {
 		return EnvMove{}, err
 	}
 	return p, nil
 }
 
-// sameResolved requires every service to resolve to the same declaration, env
-// byte for byte; only svc's EnvFile may differ, and must be wantFile.
-func sameResolved(before, after map[string]*Service, svc, wantFile string) error {
+// sameServices says whether after is before with nothing changed but how each
+// env is stored (an env move: every Env byte for byte, only svc's EnvFile may
+// differ, the caller checks it): the same services, the same Env for every one except
+// changedEnv (whose Env the caller judges), and every other field equal.
+func sameServices(before, after map[string]*Service, changedEnv string) error {
 	if len(before) != len(after) {
-		return errors.New("搬移前后的服务集合不一致，已放弃")
-	}
-	if after[svc] == nil || after[svc].EnvFile != wantFile {
-		return errors.New("搬移后 env_file 不是预期的值，已放弃")
+		return errors.New("服务集合不一致，已放弃")
 	}
 	for n, b := range before {
 		a := after[n]
-		if a == nil || !maps.Equal(a.Env, b.Env) {
-			return fmt.Errorf("服务 %s 搬移后的环境与现在不一致，已放弃", n)
+		if a == nil {
+			return fmt.Errorf("服务 %s 不见了，已放弃", n)
+		}
+		if n != changedEnv && !maps.Equal(a.Env, b.Env) {
+			return fmt.Errorf("服务 %s 的环境与现在不一致，已放弃", n)
 		}
 		x, y := *a, *b
 		x.Env, y.Env, x.EnvFile, y.EnvFile = nil, nil, "", ""
 		if !reflect.DeepEqual(x, y) {
-			return fmt.Errorf("服务 %s 搬移后环境以外的内容变了，已放弃", n)
+			return fmt.Errorf("服务 %s 环境以外的内容变了，已放弃", n)
 		}
 	}
 	return nil
