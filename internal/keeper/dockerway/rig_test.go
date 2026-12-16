@@ -33,6 +33,7 @@ type fakeDocker struct {
 	cs       []fakeC
 	images   map[string]bool
 	inspects int
+	down     bool // docker does not answer
 	// compose decides the outcome of a compose subcommand; nil: success.
 	compose func(ctx context.Context, sub string, c dockerway.Cmd) (string, error)
 	// poll, when set, answers the n-th docker inspect (1-based) instead of cs.
@@ -47,6 +48,9 @@ func (f *fakeDocker) Run(ctx context.Context, c dockerway.Cmd) (string, error) {
 	case "ps":
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if f.down {
+			return "Cannot connect to the Docker daemon", fmt.Errorf("exit status 1")
+		}
 		var ids []string
 		for _, x := range f.cs {
 			ids = append(ids, x.Name)

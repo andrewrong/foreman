@@ -101,7 +101,9 @@ type Keeper struct {
 	// check` does, before a proposal is put to the owner (D-377). Nil: only the
 	// services parser judges it.
 	CheckServices func(ctx context.Context, candidate []byte) error
-	Tick          time.Duration
+	// DockerWatch observes docker containers every poll, rate-limiting itself (D-472); nil: off.
+	DockerWatch func(ctx context.Context, all []*services.Service)
+	Tick        time.Duration
 
 	selfID     string
 	refusedID  string // binary and reason of the refusal the owner was last told
@@ -208,6 +210,9 @@ func (k *Keeper) Poll(ctx context.Context) error {
 		}
 	}
 	k.Sup.Reconcile(ctx, specs)
+	if k.DockerWatch != nil {
+		k.DockerWatch(ctx, all)
+	}
 	if k.SelfBin != "" && fileID(k.SelfBin) != k.selfID {
 		if k.ConfigCheck != nil {
 			if err := k.ConfigCheck(ctx, k.SelfBin); errors.Is(err, ErrConfigUnverifiable) {

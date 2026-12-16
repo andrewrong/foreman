@@ -176,8 +176,8 @@ func newKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*s
 	owner := socketOwner{socket: server.SocketPath(home)}
 	out := &ownerask.Outbox{Home: home, Out: stdout, Clock: clk, Owner: owner}
 	sup := &supervise.Supervisor{Clock: clk, SecretsDir: eff.Runtime.SecretsDir, Notify: out.Send}
-	dep := &deploy.Deployer{Home: home, Clock: clk, Sup: sup, Notify: out.Send,
-		Docker: &dockerway.Way{Runner: dockerway.ExecRunner{}, Clock: clk, SecretsDir: eff.Runtime.SecretsDir}}
+	way := &dockerway.Way{Runner: dockerway.ExecRunner{}, Clock: clk, SecretsDir: eff.Runtime.SecretsDir}
+	dep := &deploy.Deployer{Home: home, Clock: clk, Sup: sup, Notify: out.Send, Docker: way}
 	dep.Gate = dep.OwnerGate(owner)
 	dep.Live = owner.Live
 	// D-332: the source is fetched by the foreman binary running now (the
@@ -198,8 +198,9 @@ func newKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*s
 			}
 			return m, err
 		}}
-	k.DeployFailed = owner.DeployFailed                      // D-415
-	k.CheckServices = configedit.CheckServicesBin(home, bin) // D-377
+	k.DockerWatch = (&dockerway.Watcher{Way: way, Clock: clk, Notify: out.Send}).Poll // D-472
+	k.DeployFailed = owner.DeployFailed                                               // D-415
+	k.CheckServices = configedit.CheckServicesBin(home, bin)                          // D-377
 	if self := all[deploy.SelfName]; self != nil {
 		k.SelfBin = filepath.Join(self.Dir, "current", "bin", "foreman")
 		k.ConfigCheck = deploy.ConfigCheckBin(home) // D-307
