@@ -119,9 +119,10 @@ func TestInstallLifecycleRefused(t *testing.T) {
 			t.Errorf("%s: notices %q", verb, n)
 		}
 	}
-	code, _, errb := dk.runCLI(t, "logs", "tool")
-	if code == 0 || !strings.Contains(errb, "安装型服务") {
-		t.Fatalf("logs of an install service: exit %d %q", code, errb)
+	t.Setenv("FOREMAN_HOME", dk.home)
+	var out, errb bytes.Buffer
+	if code := runLogsAt(dk.clk, []string{"tool"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "服务 tool 是安装型服务，没有进程，也就没有日志") {
+		t.Fatalf("logs of an install service: exit %d %q", code, errb.String())
 	}
 }
 
@@ -166,9 +167,9 @@ func TestLogsCommandReadsHostAndExternal(t *testing.T) {
 func TestLogsCommandDocker(t *testing.T) {
 	dk := newDockerKeeper(t, dockerService)
 	dk.deployed(t)
-	code, out, errb := dk.runCLI(t, "logs", "web", "--tail", "7", "--since", "2h")
-	if code != 0 || !strings.Contains(out, "hello logs") {
-		t.Fatalf("exit %d out %q err %q", code, out, errb)
+	out := dk.logs(t, "web", "--tail", "7", "--since", "2h")
+	if !strings.Contains(out, "hello logs") {
+		t.Fatalf("out %q", out)
 	}
 	var got string
 	for _, l := range dk.composeCalls() {
@@ -176,8 +177,9 @@ func TestLogsCommandDocker(t *testing.T) {
 			got = l
 		}
 	}
-	if !strings.Contains(got, " logs --no-color") || !strings.Contains(got, "--tail 7") || !strings.Contains(got, "--since ") {
-		t.Fatalf("docker compose logs call: %q", got)
+	want := " logs --no-color --tail 7 --since " + dk.clk.Now().UTC().Add(-2*time.Hour).Format(time.RFC3339) + " "
+	if !strings.Contains(got, want) {
+		t.Fatalf("docker compose logs call: %q, want it to contain %q", got, want)
 	}
 }
 
@@ -186,9 +188,20 @@ func TestLogsCommandDocker(t *testing.T) {
 // non-zero exit.
 func TestLogsCommandUsage(t *testing.T) {
 	dk := newDockerKeeper(t, dockerService+"\n[services.ollama]\nway = \"external\"\nrun = [\"ollama\", \"serve\"]\n")
-	for _, args := range [][]string{{"logs"}, {"logs", "nope"}, {"logs", "ollama", "--tail", "x"}, {"logs", "ollama"}} {
-		if code, _, errb := dk.runCLI(t, args...); code == 0 || errb == "" {
-			t.Errorf("%v: exit %d %q", args, code, errb)
+	t.Setenv("FOREMAN_HOME", dk.home)
+	for _, c := range []struct {
+		args []string
+		code int
+		err  string
+	}{
+		{nil, 2, "usage: foreman logs <service>"},
+		{[]string{"nope"}, 1, "没有声明的服务 nope"},
+		{[]string{"ollama", "--tail", "x"}, 2, "usage: foreman logs <service>"},
+		{[]string{"ollama"}, 1, "服务 ollama 还没有日志文件"},
+	} {
+		var out, errb bytes.Buffer
+		if code := runLogsAt(dk.clk, c.args, &out, &errb); code != c.code || !strings.Contains(errb.String(), c.err) {
+			t.Errorf("%v: exit %d %q, want exit %d containing %q", c.args, code, errb.String(), c.code, c.err)
 		}
 	}
 }
