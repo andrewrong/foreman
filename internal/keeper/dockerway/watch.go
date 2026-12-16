@@ -33,7 +33,8 @@ type Watcher struct {
 	last time.Time
 }
 
-// Poll checks every deployed docker service of all, at most once per DefaultWatchEvery.
+// Poll checks every deployed docker service of all, at most once per
+// DefaultWatchEvery; one the owner stopped is skipped.
 func (w *Watcher) Poll(ctx context.Context, all []*services.Service) {
 	now := w.Clock.Now()
 	if !w.last.IsZero() && now.Sub(w.last) < DefaultWatchEvery {
@@ -46,6 +47,10 @@ func (w *Watcher) Poll(ctx context.Context, all []*services.Service) {
 		}
 		if _, err := os.Lstat(filepath.Join(s.Dir, "current")); err != nil {
 			continue // never deployed: no containers are expected
+		}
+		if (supervise.Spec{Name: s.Name, Dir: s.Dir}).OwnerStopped() {
+			supervise.WriteDocker(s.Dir, supervise.DockerState{}) // D-478: the owner's stop is no problem, and starts the count over
+			continue
 		}
 		state, detail := w.Way.observe(ctx, s)
 		w.record(s, state, detail, now)

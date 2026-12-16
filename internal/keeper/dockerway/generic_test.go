@@ -8,15 +8,16 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
 
-// test:docker-not-supervised (D-345): keeper starts no process for a docker
-// service, and stop, start and restart are refused with a pointer to docker
-// compose instead of touching a marker or a container.
+// test:docker-not-supervised (D-345, D-478): keeper starts no process for a
+// docker service; stop, start and restart go to docker compose and the owner
+// stop marker, never to a pid.
 func TestDockerNotSupervised(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, nil)
@@ -28,20 +29,32 @@ func TestDockerNotSupervised(t *testing.T) {
 	if _, ok := supervise.ReadState(r.svc.Dir); ok {
 		t.Error("a supervision state exists for a docker service")
 	}
-	n := len(r.dock.calls)
-	for _, req := range []deploy.Request{
-		{ID: "s1", Service: "web", Stop: true}, {ID: "s2", Service: "web", Start: true}, {ID: "s3", Service: "web", Restart: true}} {
-		before := r.notices()
-		r.request(req)
-		if got := strings.TrimPrefix(r.notices(), before); !strings.Contains(got, "docker compose 管理") {
-			t.Errorf("%+v: notice %q", req, got)
+	composeSubs := func() string {
+		var subs []string
+		for _, c := range r.dock.calls {
+			if c.Args[0] == "compose" {
+				subs = append(subs, strings.Join(c.Args, " "))
+			}
 		}
+		return strings.Join(subs, "\n")
 	}
-	if len(r.dock.calls) != n {
-		t.Errorf("docker was called %d times by stop/start/restart", len(r.dock.calls)-n)
+	n := len(r.dock.calls)
+	r.request(deploy.Request{ID: "s1", Service: "web", Stop: true})
+	if !deploy.Spec(r.svc).OwnerStopped() || !strings.Contains(strings.Join(r.dock.calls[n].Args, " "), " stop") {
+		t.Errorf("stop: marker %v, calls %v", deploy.Spec(r.svc).OwnerStopped(), r.dock.calls[n:])
 	}
-	if deploy.Spec(r.svc).OwnerStopped() {
-		t.Error("stop wrote an owner stop marker for a docker service")
+	n = len(r.dock.calls)
+	r.request(deploy.Request{ID: "s2", Service: "web", Start: true})
+	if deploy.Spec(r.svc).OwnerStopped() || !strings.Contains(composeSubs(), "up") {
+		t.Errorf("start: marker %v, compose %s", deploy.Spec(r.svc).OwnerStopped(), composeSubs())
+	}
+	n = len(r.dock.calls)
+	r.request(deploy.Request{ID: "s3", Service: "web", Restart: true})
+	if got := composeSubs(); !strings.Contains(got, " stop") || len(r.dock.calls) == n {
+		t.Errorf("restart: compose %s", got)
+	}
+	if _, ok, _ := supervise.ReadPid(r.svc.Dir); ok {
+		t.Error("a pid file exists after lifecycle commands")
 	}
 	if r.current() == "" {
 		t.Error("current vanished")
@@ -155,4 +168,23 @@ func TestDockerGenericGatesApply(t *testing.T) {
 			}
 		}
 	})
+}
+
+// test:docker-lifecycle-needs-release (D-478): stop, restart and logs of a
+// docker service that was never deployed say so in Chinese and call no docker.
+func TestDockerLifecycleNeedsRelease(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, nil)
+	if err := r.way.Stop(context.Background(), r.svc); err == nil || !strings.Contains(err.Error(), "还没有部署") {
+		t.Errorf("stop: %v", err)
+	}
+	if err := r.way.Restart(context.Background(), r.svc); err == nil || !strings.Contains(err.Error(), "还没有部署") {
+		t.Errorf("restart: %v", err)
+	}
+	if _, err := r.way.Logs(context.Background(), r.svc, 5, time.Time{}); err == nil || !strings.Contains(err.Error(), "还没有部署") {
+		t.Errorf("logs: %v", err)
+	}
+	if len(r.dock.calls) != 0 {
+		t.Errorf("docker was called: %v", r.dock.calls)
+	}
 }

@@ -12,10 +12,12 @@ import (
 // DockerWay ships a way = "docker" service (D-345; internal/keeper/dockerway).
 // Ship exports sha from workspace, builds, brings it up, settles, and on a
 // failure rolls back once to prev (rolledBack: prev runs again); the deployer
-// moves current. Recreate brings the current release up for an env edit (D-474).
+// moves current. Recreate brings current up (env edit D-474, start D-478).
 type DockerWay interface {
 	Ship(ctx context.Context, s *services.Service, workspace, sha, prev string, takeover bool) (rolledBack bool, err error)
 	Recreate(ctx context.Context, s *services.Service) error
+	Stop(ctx context.Context, s *services.Service) error    // docker compose stop (D-478)
+	Restart(ctx context.Context, s *services.Service) error // Stop, then Recreate
 }
 
 // oneDocker is the docker way of Deployer.one, after the generic gates
@@ -24,11 +26,6 @@ type DockerWay interface {
 func (d *Deployer) oneDocker(ctx context.Context, s *services.Service, res Result, sha string, manual bool) Result {
 	if sha == res.From && !manual {
 		res.Result, res.Detail = ResultSkipped, "已是当前版本"
-		return res
-	}
-	if d.Docker == nil {
-		res.Detail = "docker 部署方式没有接入"
-		d.notify("服务 %s 部署失败（未切换）：%s", s.Name, res.Detail)
 		return res
 	}
 	rolledBack, err := d.Docker.Ship(ctx, s, d.workspaceDir(s.Repo), sha, res.From, d.takeover)
@@ -56,16 +53,10 @@ func (d *Deployer) oneDocker(ctx context.Context, s *services.Service, res Resul
 	return res
 }
 
-// refuseDocker answers stop, start and restart of a docker or install service: its
-// containers belong to docker compose, not to the keeper (D-345).
-func (d *Deployer) refuseDocker(s *services.Service, what string) bool {
-	if s.IsInstall() { // D-458: nothing runs, so there is nothing to stop, start or restart
+// refuseInstall answers stop, start and restart of an install service (D-458): nothing runs.
+func (d *Deployer) refuseInstall(s *services.Service, what string) bool {
+	if s.IsInstall() {
 		d.notify("服务 %s 是安装型服务，没有进程；keeper 不支持 %s，foreman deploy %s 重新安装", s.Name, what, s.Name)
-		return true
 	}
-	if s.Way != "docker" {
-		return false
-	}
-	d.notify("服务 %s 由 docker compose 管理，keeper 不支持 %s；用 docker compose 操作，或 foreman deploy %s 重新部署", s.Name, what, s.Name)
-	return true
+	return s.IsInstall()
 }

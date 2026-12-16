@@ -2897,3 +2897,9 @@ decisions:
     enforced_by: "test:upgrade-external-notice-once；test:upgrade-external-approve-restarts；test:upgrade-external-reject-keeps-running；test:upgrade-docker-detects-new-image-daily；test:upgrade-docker-approve-pulls-and-recreates；test:upgrade-docker-failure-rolls-back；test:upgrade-docker-reject-keeps-image"
     status: active
     # end D-476
+  - id: D-478
+    date: 2026-12-16
+    statement: "（任务 478；owner 2026-12-16；补充 D-208、D-212、D-345、D-458、D-472、D-473，不修改它们，F8；事因：每个服务各有自己的启停脚本，docker 服务的 foreman stop、start、restart 被 D-345 拒绝）D-478：keeper 看护的每个服务（宿主、docker、external、install）用同一组命令，CLI 只经 keeper 收件箱请求，进程与容器仍由 keeper 管。① foreman start|stop|restart <服务>：docker 服务走 dockerway.Way 的 docker compose（-p <服务名>、--project-directory 当前 release、环境同 D-474）：stop 为 compose stop 并写 owner 停止标记（<服务目录>/run/stopped），start 清标记后 compose up -d --no-build（Recreate），restart 为 stop 加 Recreate；compose stop 失败时标记仍保留并通知 owner；还没有部署过的版本则回中文说明、不调 docker。宿主与 external 服务的 stop 记住停止、keeper 不拉起也不自动部署直到 start，沿用 D-208、D-212，不变。install 服务没有进程，三个命令仍拒绝并回中文说明（D-458）；D-345 的“docker 拒绝”只剩 install。② D-472 的观察对 owner 停止的服务不查容器、清掉 docker-watch.json，不发通知；foreman status 对其显示“已停止（owner 停止）”；start 之后恢复观察。③ foreman logs <服务> [--tail N，默认 100] [--since 时长]：宿主与 external 服务读 <服务目录>/logs/<名>.log（复用 D-473 的行过滤与时间解析，tools.ReadLog、tools.ParseSince），docker 服务运行 docker compose logs --no-color --tail N [--since]；install 服务与未声明的服务回中文说明，退出码 1；用法错误退出码 2。日志原文输出，不做脱敏，不实现 -f 跟随（用 --tail 重复查看）。④ 不加 stop_signal、stop_timeout 与 stop_cmd：停止宽限仍是已有的 stop_grace。⑤ 删去 deploy.oneDocker 中 d.Docker == nil 的防御：keeper 接线（D-472）总是注入 DockerWay，该分支没有测试也不可达。"
+    enforced_by: "test:docker-stop-start-through-cli；test:docker-restart-through-cli；test:docker-not-supervised；test:docker-lifecycle-needs-release；test:install-lifecycle-refused；test:logs-command-reads-host-and-external；test:logs-command-docker；test:logs-command-usage"
+    status: active
+    # end D-478

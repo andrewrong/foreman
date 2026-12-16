@@ -24,8 +24,8 @@ func linesMax(p *schema.Project) int {
 	return defaultLinesMax
 }
 
-// parseSince reads a duration back from now (2h, 30m, 1d) or an absolute time.
-func parseSince(s string, now time.Time) (time.Time, error) {
+// ParseSince reads a duration back from now (2h, 30m, 1d) or an absolute time.
+func ParseSince(s string, now time.Time) (time.Time, error) {
 	if s == "" {
 		return time.Time{}, nil
 	}
@@ -162,7 +162,7 @@ func (b *Broker) log(ctx context.Context, p *schema.Project, r Request) (outcome
 	if f.zone == nil {
 		f.zone = time.Local
 	}
-	if f.since, err = parseSince(r.Since, b.Clock.Now()); err != nil {
+	if f.since, err = ParseSince(r.Since, b.Clock.Now()); err != nil {
 		return outcome{}, err
 	}
 	if r.Grep != "" {
@@ -223,4 +223,11 @@ func scanLog(path string, f *logFilter, bound int) (kept []string, dropped bool,
 		kept = kept[len(kept)-bound:]
 	}
 	return kept, dropped, nil
+}
+
+// ReadLog is the newest tail lines of the log file at path logged at or after
+// since (zero: all), for the owner's `foreman logs` (D-478).
+func ReadLog(path string, since time.Time, tail int) ([]string, error) {
+	lines, _, err := scanLog(path, &logFilter{since: since, zone: time.Local}, tail)
+	return lines, err
 }

@@ -62,6 +62,20 @@ func (s Spec) LogPath() string { return filepath.Join(s.Dir, "logs", s.Name+".lo
 // restarted nor deployed automatically.
 func (s Spec) StoppedMarker() string { return filepath.Join(s.runDir(), "stopped") }
 
+// SetStopped writes the owner's stop marker, or with on false removes it.
+func (s Spec) SetStopped(on bool) error {
+	if !on {
+		if err := os.Remove(s.StoppedMarker()); !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	if err := os.MkdirAll(s.runDir(), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(s.StoppedMarker(), nil, 0o600)
+}
+
 // OwnerStopped reports the marker.
 func (s Spec) OwnerStopped() bool {
 	_, err := os.Stat(s.StoppedMarker())

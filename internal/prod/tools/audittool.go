@@ -9,7 +9,7 @@ import (
 // auditTool lists the project's audit rows, oldest first (PR-16). The broker
 // masks the text like any other output.
 func (b *Broker) auditTool(ctx context.Context, r Request) (outcome, error) {
-	since, err := parseSince(r.Since, b.Clock.Now())
+	since, err := ParseSince(r.Since, b.Clock.Now())
 	if err != nil {
 		return outcome{}, err
 	}

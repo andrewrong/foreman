@@ -25,16 +25,12 @@ func (d *Deployer) RestartKeep(ctx context.Context, s *services.Service) Result 
 }
 
 func (d *Deployer) restart(ctx context.Context, s *services.Service, keep bool) (out Result) {
-	if d.refuseDocker(s, "restart") {
-		detail := "由 docker compose 管理"
-		if s.IsInstall() {
-			detail = "安装型服务，没有进程"
-		}
-		return Result{Service: s.Name, Result: ResultSkipped, Detail: detail}
+	if d.refuseInstall(s, "restart") {
+		return Result{Service: s.Name, Result: ResultSkipped, Detail: "安装型服务，没有进程"}
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if s.External() {
+	if s.External() || s.Way == "docker" {
 		return d.restartExternal(ctx, s)
 	}
 	start := d.Clock.Now()

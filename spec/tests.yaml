@@ -370,15 +370,18 @@ tests:
 - {"name":"test:docker-deploy-composes-release","covers":["D-345"]}
 - {"name":"test:docker-failure-rolls-back-once","covers":["D-345"]}
 - {"name":"test:docker-generic-gates-apply","covers":["D-345"]}
-- {"name":"test:docker-not-supervised","covers":["D-345"]}
+- {"name":"test:docker-lifecycle-needs-release","covers":["D-478"]}
+- {"name":"test:docker-not-supervised","covers":["D-345","D-478"]}
 - {"name":"test:docker-recreate-brings-current-release-up","covers":["D-474"]}
 - {"name":"test:docker-recreate-fails-without-leaking-env","covers":["D-474"]}
 - {"name":"test:docker-recreate-needs-a-deployed-release","covers":["D-474"]}
+- {"name":"test:docker-restart-through-cli","covers":["D-478"]}
 - {"name":"test:docker-rollback-needs-image","covers":["D-345"]}
 - {"name":"test:docker-service-declaration","covers":["D-345"]}
 - {"name":"test:docker-settle-checks-container-state","covers":["D-345"]}
 - {"name":"test:docker-status-shows-container-state","covers":["D-472"]}
 - {"name":"test:docker-status-shows-current","covers":["D-345"]}
+- {"name":"test:docker-stop-start-through-cli","covers":["D-478"]}
 - {"name":"test:docker-timeouts-and-cooldown","covers":["D-345"]}
 - {"name":"test:docker-watch-ignores-single-blip","covers":["D-472"]}
 - {"name":"test:docker-watch-is-rate-limited","covers":["D-472"]}
@@ -573,6 +576,7 @@ tests:
 - {"name":"test:inbox-rejects-privguard-hit-in-goal","covers":["D-459"]}
 - {"name":"test:inbox-submits-requirement","covers":["D-092"]}
 - {"name":"test:infra-kind-classes-every-cause","covers":["D-277"]}
+- {"name":"test:install-lifecycle-refused","covers":["D-478"]}
 - {"name":"test:install-verify-config","covers":["D-477"]}
 - {"name":"test:install-verify-default-checks-executable","covers":["D-477"]}
 - {"name":"test:install-verify-failure-restores-previous","covers":["D-477"]}
@@ -744,6 +748,9 @@ tests:
 - {"name":"test:live-unlive-lists-pending","covers":["D-331"]}
 - {"name":"test:load-ignores-dot-files","covers":["D-348"]}
 - {"name":"test:local-bind-per-project","covers":["D-103"]}
+- {"name":"test:logs-command-docker","covers":["D-478"]}
+- {"name":"test:logs-command-reads-host-and-external","covers":["D-478"]}
+- {"name":"test:logs-command-usage","covers":["D-478"]}
 - {"name":"test:loop-steps-bounded","covers":["D-202"]}
 - {"name":"test:main-note-add-notifies-owner","covers":["D-378"]}
 - {"name":"test:main-note-cli","covers":["D-378"]}
