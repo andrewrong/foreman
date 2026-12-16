@@ -124,7 +124,7 @@ func (ed *Editor) applyMove(ctx context.Context, st state, fail func(string) boo
 	if err := os.MkdirAll(bdir, 0o700); err != nil {
 		return undo(err.Error())
 	}
-	if err := writeAtomic(filepath.Join(bdir, st.ID+"-services.toml"), cur); err != nil {
+	if err := writeAtomic(ed.backupFile(st), cur); err != nil {
 		return undo("备份失败：" + err.Error())
 	}
 	if err := writeAtomic(ed.servicesFile(), []byte(p.Toml)); err != nil {
