@@ -29,6 +29,11 @@ func TestCheckStatusTextListsActiveProblems(t *testing.T) {
 	if got := CheckText(dir); got != want {
 		t.Fatalf("text %q, want %q", got, want)
 	}
+	// A data directory the walk gave up on is shown, but is not a problem.
+	WriteChecks(dir, CheckState{Disk: DiskScan{TooLarge: true}})
+	if got, want := CheckText(dir), "；数据目录条目过多，无法测量磁盘增长"; got != want {
+		t.Fatalf("too large: %q, want %q", got, want)
+	}
 }
 
 // test:check-state-round-trips (D-480): the record under run/ keeps every

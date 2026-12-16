@@ -75,27 +75,63 @@ func TestCheckDiskGrowthHourAndDay(t *testing.T) {
 }
 
 // test:check-disk-too-large-notice-once (D-480): a data directory with more
-// entries than the walk budget is not measured; the owner hears that once,
-// not at every hourly try; a directory that does not exist is not an error.
+// entries than the walk budget is not measured; the owner is not notified, the
+// status line says so for as long as it holds, and it is gone once the
+// directory can be measured again.
 func TestCheckDiskTooLargeNoticeOnce(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, ext)
 	r.maxEntries = 5
 	r.restart()
-	r.ticks(120)
-	r.expect() // no data directory
+	dir := r.svc("ext").Dir
 	for i := range 10 {
 		r.dataFile("ext", "f"+strconv.Itoa(i), mib)
 	}
 	r.ticks(180)
-	r.expect("服务 ext 的数据目录条目过多（超过 5 个），无法测量，磁盘增长检查已跳过")
+	r.expect()
+	if got, want := supervise.CheckText(dir), "；数据目录条目过多，无法测量磁盘增长"; got != want {
+		t.Fatalf("status text %q, want %q", got, want)
+	}
 	for i := range 10 {
-		if err := os.Remove(filepath.Join(r.svc("ext").Check.DataDir, "f"+strconv.Itoa(i))); err != nil {
+		if err := os.Remove(filepath.Join(dir, "f"+strconv.Itoa(i))); err != nil {
 			t.Fatal(err)
 		}
 	}
 	r.ticks(180)
 	r.expect()
+	if got := supervise.CheckText(dir); got != "" {
+		t.Fatalf("status text %q after the directory shrank", got)
+	}
+}
+
+// test:check-disk-default-dir-skips-deploy-artefacts (D-480): the default data
+// directory is the whole service directory, without releases/, current and
+// run/, which are deploy artefacts and not growth of the service's data; a
+// data_dir that does not exist is skipped without a word.
+func TestCheckDiskDefaultDirSkipsDeployArtefacts(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, ext)
+	dir := r.svc("ext").Dir
+	r.dataFile("ext", "seed", mib)
+	r.tick()
+	for _, f := range []string{"releases/20261201/bin", "current", "run/big"} {
+		r.dataFile("ext", f, 3*gib)
+	}
+	r.ticks(120)
+	r.expect()
+	r.dataFile("ext", "library/books", 3*gib)
+	r.ticks(60)
+	r.expect("服务 ext 的数据目录一小时内增长 3.0 GiB（超过 1 GiB）")
+	if dir != r.svc("ext").Check.DataDir {
+		t.Fatalf("default data dir %q, want the service directory %q", r.svc("ext").Check.DataDir, dir)
+	}
+
+	r = newRig(t, extWith(`data_dir = "nope"`))
+	r.ticks(180)
+	r.expect()
+	if got := supervise.CheckText(r.svc("ext").Dir); got != "" {
+		t.Fatalf("a missing data dir shows %q", got)
+	}
 }
 
 // test:check-volume-free-low (D-480): when less than 10% of the volume that

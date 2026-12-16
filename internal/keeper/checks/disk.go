@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -33,9 +34,11 @@ var errTooMany = errors.New("too many entries")
 
 // disk measures the service's data directory at most hourly with a bounded
 // walk and opens the problem when it grew more than 1 GiB since the last
-// measurement or more than 5 GiB within 24 hours. A directory the walk cannot
-// finish within MaxEntries entries is not measured, and the owner is told
-// that once.
+// measurement or more than 5 GiB within 24 hours. Under the service directory
+// the deploy artefacts (releases, current, run) are not counted. A directory
+// the walk cannot finish within MaxEntries entries is not measured; that is
+// kept for the status line and the owner is not told. A directory that does
+// not exist is skipped.
 func (p *pass) disk(s *services.Service) {
 	ds := &p.st.Disk
 	if !s.Check.Enabled(services.CheckDiskGrowth) {
@@ -54,12 +57,9 @@ func (p *pass) disk(s *services.Service) {
 	if limit <= 0 {
 		limit = defaultMaxEntries
 	}
-	size, ok := dirSize(s.Check.DataDir, limit)
+	size, ok := dirSize(s.Check.DataDir, deployDirs(s.Dir), limit)
 	if !ok {
-		if !ds.TooLarge {
-			ds.TooLarge = true
-			p.c.Notify(fmt.Sprintf("服务 %s 的数据目录条目过多（超过 %d 个），无法测量，磁盘增长检查已跳过", s.Name, limit))
-		}
+		ds.TooLarge = true
 		return
 	}
 	ds.TooLarge = false
@@ -93,14 +93,27 @@ func (p *pass) growth(name, span, limit string, over int64) {
 		fmt.Sprintf("服务 %s 的数据目录%s增长 %.1f GiB（超过 %s）", name, span, float64(over)/gib, limit))
 }
 
-// dirSize is the sum of the sizes of the files under root; false when the walk
-// would pass limit entries. What vanishes during the walk is skipped.
-func dirSize(root string, limit int) (int64, bool) {
+// deployDirs are what the keeper puts in a service directory: not growth of
+// the service's own data.
+func deployDirs(dir string) []string {
+	return []string{filepath.Join(dir, "releases"), filepath.Join(dir, "current"), filepath.Join(dir, "run")}
+}
+
+// dirSize is the sum of the sizes of the files under root, leaving out the
+// paths in skip; false when the walk would pass limit entries. What vanishes
+// during the walk is skipped.
+func dirSize(root string, skip []string, limit int) (int64, bool) {
 	var total int64
 	n := 0
-	err := filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
+		}
+		if slices.Contains(skip, path) {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil // SkipDir on a file would skip its siblings too
 		}
 		if n++; n > limit {
 			return errTooMany

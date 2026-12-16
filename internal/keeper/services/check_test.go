@@ -9,7 +9,7 @@ import (
 
 // test:check-config-defaults-and-overrides (D-480): a service that declares no
 // [services.<svc>.check] table gets every checker on, the default error
-// pattern, no quiet check and <dir>/data as its data directory; the table
+// pattern, no quiet check and the service directory as its data directory; the table
 // overrides each of them, on host, docker and external services alike.
 func TestCheckConfigDefaultsAndOverrides(t *testing.T) {
 	t.Parallel()
@@ -47,7 +47,7 @@ data_dir = "/srv/ext-data"
 			t.Errorf("default pattern on %q = %v, want %v", line, got, want)
 		}
 	}
-	if web.QuietAfter != 0 || web.DataDir != "/h/services/web/data" {
+	if web.QuietAfter != 0 || web.DataDir != "/h/services/web" {
 		t.Errorf("defaults: quiet %v data %q", web.QuietAfter, web.DataDir)
 	}
 	w2 := all["web2"].Check

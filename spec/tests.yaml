@@ -241,6 +241,7 @@ tests:
 - {"name":"test:check-config-defaults-and-overrides","covers":["D-480"]}
 - {"name":"test:check-config-rejects-bad-values","covers":["D-480"]}
 - {"name":"test:check-conflict-ref-is-default-tip","covers":["D-197"]}
+- {"name":"test:check-disk-default-dir-skips-deploy-artefacts","covers":["D-480"]}
 - {"name":"test:check-disk-growth-hour-and-day","covers":["D-480"]}
 - {"name":"test:check-disk-too-large-notice-once","covers":["D-480"]}
 - {"name":"test:check-env-carries-mise-data","covers":["D-381"]}

@@ -160,6 +160,13 @@ func (r *rig) window(name string, n int) {
 	r.ticks(10)
 }
 
+// warm runs six quiet windows: the history error_spike needs before it alerts.
+func (r *rig) warm() {
+	r.t.Helper()
+	r.ticks(60)
+	r.expect()
+}
+
 // sinceText is how status prints a problem start of the fake clock's now.
 func (r *rig) sinceText() string {
 	return "（自 " + r.clk.Now().Local().Format("01-02 15:04") + "）"

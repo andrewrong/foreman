@@ -21,6 +21,9 @@ const (
 	spikeMin   = 20
 	spikeRatio = 3.0
 	history    = 144
+	// spikeWarm is how many finished windows (one hour) a service needs before
+	// a window can be a spike: against less there is no average to judge by.
+	spikeWarm = 6
 
 	// dockerTail is the --tail of a docker logs ask; --since bounds it, and
 	// the reply is cut to MaxRead anyway.
@@ -89,7 +92,7 @@ func (p *pass) closeWindow(name string) {
 		avg = float64(sum) / float64(len(lg.History))
 	}
 	switch n := lg.Count; {
-	case n >= spikeMin && float64(n) >= spikeRatio*avg:
+	case n >= spikeMin && len(lg.History) >= spikeWarm && float64(n) >= spikeRatio*avg:
 		p.open(services.CheckErrorSpike, fmt.Sprintf("最近 10 分钟匹配 %d 行错误日志", n),
 			fmt.Sprintf("服务 %s 日志中的错误激增：最近 10 分钟匹配 %d 行，过去 24 小时每 10 分钟平均 %.1f 行", name, n, avg))
 	case n < spikeMin:

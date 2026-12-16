@@ -47,8 +47,8 @@ type LogScan struct {
 }
 
 // DiskScan is the data directory measuring: when it was last tried, whether
-// the owner was told it is too large to measure, and the samples of the last
-// day.
+// the walk gave up because the directory is too large to measure (status shows
+// it, the owner is not told), and the samples of the last day.
 type DiskScan struct {
 	Tried    time.Time    `json:"tried,omitzero"`
 	TooLarge bool         `json:"too_large,omitempty"`
@@ -84,7 +84,8 @@ func WriteChecks(dir string, st CheckState) {
 }
 
 // CheckText is the status suffix of the open checker problems of the service
-// in dir, in key order; empty when there are none.
+// in dir, in key order, then the note that its data directory is too large to
+// measure; empty when there is neither.
 func CheckText(dir string) string {
 	st := ReadChecks(dir)
 	keys := make([]string, 0, len(st.Problems))
@@ -96,6 +97,9 @@ func CheckText(dir string) string {
 	for _, k := range keys {
 		p := st.Problems[k]
 		fmt.Fprintf(&b, "；检查问题：%s（自 %s）", p.Detail, p.Since.Local().Format("01-02 15:04"))
+	}
+	if st.Disk.TooLarge {
+		b.WriteString("；数据目录条目过多，无法测量磁盘增长")
 	}
 	return b.String()
 }

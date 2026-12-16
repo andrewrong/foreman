@@ -36,6 +36,9 @@ func TestKeeperChecksDockerErrorSpike(t *testing.T) {
 		dk.poll(t)
 	}
 	step() // the checks look at the service for the first time
+	for range 60 {
+		step() // an hour of quiet windows: the history a spike is judged against
+	}
 	if err := os.WriteFile(logs, []byte(strings.Repeat("web-1  | ERROR upstream refused\n", 25)), 0o600); err != nil {
 		t.Fatal(err)
 	}

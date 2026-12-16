@@ -27,7 +27,7 @@ func TestCheckErrorSpikeNeedsCountAndRatio(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, ext)
 	r.tick() // first look: the window starts here
-	for range 3 {
+	for range 6 {
 		r.window("ext", 6)
 	}
 	r.expect()
@@ -42,13 +42,13 @@ func TestCheckErrorSpikeNeedsCountAndRatio(t *testing.T) {
 	r.expect(calmNote(2))
 	r.window("ext", 2)
 	r.expect()
-	r.window("ext", 50) // history 6 6 6 20 40 2 2: average 11.7
-	r.expect(spikeNote(50, "11.7"))
+	r.window("ext", 50) // history 6 x6, 20 40 2 2: average 10.0
+	r.expect(spikeNote(50, "10.0"))
 
 	t.Run("20 lines but under 3 times the average", func(t *testing.T) {
 		r := newRig(t, ext)
 		r.tick()
-		for range 3 {
+		for range 6 {
 			r.window("ext", 10)
 		}
 		r.window("ext", 25)
@@ -57,17 +57,20 @@ func TestCheckErrorSpikeNeedsCountAndRatio(t *testing.T) {
 	t.Run("3 times the average but under 20 lines", func(t *testing.T) {
 		r := newRig(t, ext)
 		r.tick()
-		for range 3 {
+		for range 6 {
 			r.window("ext", 1)
 		}
 		r.window("ext", 19)
 		r.expect()
 	})
-	t.Run("no window yet is an average of zero", func(t *testing.T) {
+	t.Run("an hour of history is needed", func(t *testing.T) {
 		r := newRig(t, ext)
 		r.tick()
+		r.ticks(50) // 5 quiet windows
 		r.window("ext", 20)
-		r.expect(spikeNote(20, "0.0"))
+		r.expect() // the 6th window has only 5 before it
+		r.window("ext", 20)
+		r.expect(spikeNote(20, "3.3")) // 20 lines against 20 in 6 windows
 	})
 }
 
@@ -82,7 +85,7 @@ func TestCheckErrorSpikeReadsOnlyAppendedBytes(t *testing.T) {
 		r := newRig(t, ext)
 		r.appendLog("ext", old)
 		r.tick()
-		r.ticks(30)
+		r.ticks(60)
 		r.expect() // 500 old lines would be a spike in every window if they were read again
 		r.window("ext", 25)
 		r.expect(spikeNote(25, "0.0"))
@@ -91,6 +94,7 @@ func TestCheckErrorSpikeReadsOnlyAppendedBytes(t *testing.T) {
 		r := newRig(t, ext)
 		r.appendLog("ext", old)
 		r.tick()
+		r.warm()
 		if err := os.WriteFile(r.logPath("ext"), []byte(errLines(30)), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -101,6 +105,7 @@ func TestCheckErrorSpikeReadsOnlyAppendedBytes(t *testing.T) {
 		r := newRig(t, ext)
 		r.appendLog("ext", errLines(10))
 		r.tick()
+		r.warm()
 		if err := os.Rename(r.logPath("ext"), r.logPath("ext")+".1"); err != nil {
 			t.Fatal(err)
 		}
@@ -111,6 +116,7 @@ func TestCheckErrorSpikeReadsOnlyAppendedBytes(t *testing.T) {
 	t.Run("half a line", func(t *testing.T) {
 		r := newRig(t, ext)
 		r.tick()
+		r.warm()
 		r.appendLog("ext", errLines(20)+"ERROR half")
 		r.ticks(10)
 		r.expect(spikeNote(20, "0.0")) // the half line is not a line yet
@@ -136,6 +142,7 @@ func TestCheckErrorSpikeReadCap(t *testing.T) {
 		r.maxRead = 1024
 		r.restart()
 		r.tick()
+		r.warm()
 		r.appendLog("ext", b.String())
 		r.ticks(10)
 		r.expect(spikeNote(51, "0.0"))
@@ -146,6 +153,7 @@ func TestCheckErrorSpikeReadCap(t *testing.T) {
 		r.restart()
 		supervise.WriteDocker(r.svc("ext").Dir, supervise.DockerState{State: supervise.DockerRunning})
 		r.tick()
+		r.warm()
 		r.docker.out = b.String()
 		r.ticks(10)
 		r.expect(spikeNote(51, "0.0"))
@@ -175,7 +183,11 @@ func TestCheckErrorSpikeDockerUsesLogsSince(t *testing.T) {
 		t.Fatalf("since of each ask: %v, want %v", r.docker.sinces, want)
 	}
 	r.ticks(7)
-	r.expect(spikeNote(25, "0.0"))
+	r.expect() // the window with the 25 lines had no history
+	r.ticks(50)
+	r.docker.out = errLines(25)
+	r.ticks(10)
+	r.expect(spikeNote(25, "4.2")) // history: 25 and five quiet windows
 
 	r = newRig(t, web)
 	supervise.WriteDocker(r.svc("ext").Dir, supervise.DockerState{State: supervise.DockerStopped})
@@ -193,6 +205,7 @@ func TestCheckErrorSpikeCustomPattern(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, extWith(`error_pattern = "(?i)oops"`))
 	r.tick()
+	r.warm()
 	r.appendLog("ext", strings.Repeat("ERROR a real one\n", 30)+strings.Repeat("an OOPS\n", 21))
 	r.ticks(10)
 	r.expect(spikeNote(21, "0.0"))

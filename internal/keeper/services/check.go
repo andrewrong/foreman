@@ -37,7 +37,7 @@ type Check struct {
 
 	QuietAfter time.Duration  `toml:"-"`
 	ErrorRe    *regexp.Regexp `toml:"-"`
-	// DataDir is the directory disk_growth measures: <dir>/data by default, a
+	// DataDir is the directory disk_growth measures: the service directory by default, a
 	// relative data_dir is under the service directory.
 	DataDir string `toml:"-"`
 }
@@ -71,7 +71,7 @@ func (s *Service) finishCheck() error {
 	}
 	switch {
 	case c.DataDirS == "":
-		c.DataDir = filepath.Join(s.Dir, "data")
+		c.DataDir = s.Dir
 	case filepath.IsAbs(c.DataDirS):
 		c.DataDir = filepath.Clean(c.DataDirS)
 	case filepath.IsLocal(c.DataDirS):
