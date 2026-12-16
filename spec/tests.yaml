@@ -424,6 +424,7 @@ tests:
 - {"name":"test:docker-watch-notifies-once-per-transition","covers":["D-472"]}
 - {"name":"test:docker-watch-notifies-recovery","covers":["D-472"]}
 - {"name":"test:docker-watch-reports-stopped-container","covers":["D-472"]}
+- {"name":"test:docker-watch-writes-only-on-change","covers":["D-488"]}
 - {"name":"test:docs-status-from-tracked-mirror","covers":["D-143"]}
 - {"name":"test:draft-check-acceptance-base-failure-shown","covers":["D-424"]}
 - {"name":"test:draft-check-acceptance-clean-checkout","covers":["D-424"]}
@@ -698,6 +699,7 @@ tests:
 - {"name":"test:keeper-self-declared-over-http","covers":["D-140"]}
 - {"name":"test:keeper-share-build-needs-same-build","covers":["D-171"]}
 - {"name":"test:keeper-shares-build","covers":["D-136"]}
+- {"name":"test:keeper-state-write-on-change","covers":["D-488"]}
 - {"name":"test:keeper-status-deploying-over-failure","covers":["D-417"]}
 - {"name":"test:keeper-status-failed-deploy","covers":["D-415"]}
 - {"name":"test:keeper-status-shows-live-vs-merged","covers":["D-171"]}

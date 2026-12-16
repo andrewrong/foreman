@@ -52,14 +52,7 @@ func ReadDocker(dir string) (DockerState, bool) {
 }
 
 // WriteDocker replaces the watch record of the service in dir.
-func WriteDocker(dir string, st DockerState) {
-	_ = os.MkdirAll(filepath.Dir(dockerPath(dir)), 0o700)
-	raw, _ := json.Marshal(st)
-	tmp := dockerPath(dir) + ".tmp"
-	if os.WriteFile(tmp, raw, 0o600) == nil {
-		_ = os.Rename(tmp, dockerPath(dir))
-	}
-}
+func WriteDocker(dir string, st DockerState) { writeJSONIfChanged(dockerPath(dir), st) }
 
 // DockerText is the `foreman status` text of the docker service in dir: what
 // the watch saw last, unknown before its first check; an owner stop (D-478)

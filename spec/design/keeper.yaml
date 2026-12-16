@@ -94,6 +94,7 @@ supervise:
   exit75: "新版本首次启动退出码 75 不计入次数（与 crew 相同）"
   port_busy: "健康接口已有响应时不重复启动（迁移期 crew 还在管的进程）"
   availability: "D-326：每次循环后 keeper 把服务的真实状态写到 <服务目录>/run/state.json（仅不可用时存在，恢复即删）：health 连续失败（含 restart_unhealthy 未配置）为不可用·健康检查失败，起点是首次失败；启动失败为不可用·启动失败，起点是首次发现；D-479：崩溃过多放弃（reason = gave-up）显示 崩溃过多已停止，等待 owner 处理（自 时间），起点是放弃时刻；owner 停止不算。foreman status 读该文件：运行中且健康显示 运行中，否则显示 不可用：健康检查失败（自 时间） 或 不可用：启动失败（自 时间）。通知行为不变"
+  state_writes: "D-488：keeper 周期性重写的状态文件（<服务目录>/run/checks.json、docker-watch.json、state.json）只在新内容与磁盘上文件的字节不同时才写（先写临时文件再 rename，保持原子）；内容相同则不碰文件（inode、mtime 不变），以磁盘文件为准，文件被删或被改就会重写。这些文件里没有为证明 keeper 存活而刷新的时间戳：Since、Tried、LastOutput 等都是状态本身，只在状态变化时变；存活只看 foremand 的 <home>/heartbeat（每分钟一次，内容就是时间，因此每次都不同，HeartbeatStale 3 分钟）与 /health，不受影响。读取这些文件的 foreman status 与 prod 不依赖 mtime"
 
 checks:
   # D-480：internal/keeper/checks，宿主、external、docker 共用；只通知 owner，绝不重启或改动服务；install 服务只做 disk_growth

@@ -2957,3 +2957,9 @@ decisions:
     enforced_by: "test:health-probe-accepts-redirect"
     status: active
     # end D-487
+  - id: D-488
+    date: 2026-12-16
+    statement: "（任务 488；补充 D-326（state.json）、D-472（docker-watch.json）与 D-480（checks.json），不修改它们，F8；事因：keeper 每分钟为约 18 个服务重写这些状态文件，内容几乎总与上次相同，每次都是临时文件加 rename，在 APFS 上每次都有元数据写入，对 SSD 是小而恒定的写入）D-488：① keeper 的周期性状态文件（<服务目录>/run/checks.json、docker-watch.json、state.json）经 supervise 的同一个写入助手，只在序列化后的字节与磁盘上文件不同时才写；相同则不碰文件；比较对象是磁盘文件本身，不另存内存副本，所以文件被删或被改后下一次写会补上；有变化时仍先写临时文件再 rename，读者（另一进程的 foreman status）看到的仍是完整的旧文件或新文件；文件格式不变。② 时间戳字段：这些文件里的 Since、Tried、LastOutput、样本 At 都是状态本身，只在状态变化时变，没有为表明 keeper 存活而每次刷新的字段，status 与 prod 也不把它们或文件 mtime 当存活信号，所以不需要 60 秒刷新规则；存活信号只有 foremand 的 heartbeat（每分钟写一次，内容是当时时间，本来就每次不同，HeartbeatStale 3 分钟）与 /health，保持不变。③ 日志读取位置（checks.json 的 Log.Offset）随日志增长而变，是需要跨重启保存的真实状态，仍按变化写入。"
+    enforced_by: "test:keeper-state-write-on-change；test:docker-watch-writes-only-on-change"
+    status: active
+    # end D-488
