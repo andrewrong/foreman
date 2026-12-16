@@ -3,16 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/keeper/dockerway"
-	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 const dockerService = `
@@ -28,12 +24,13 @@ settle_ok = 1
 // every call with the variables compose would read, and "creates" a running
 // container from the directory of the last compose up.
 const fakeDockerScript = `#!/bin/sh
-echo "$* KEEPER_SECRETS=$KEEPER_SECRETS KEEPER_IMAGE=$KEEPER_IMAGE" >> "$FAKE_DOCKER_LOG"
+echo "$* KEEPER_SECRETS=$KEEPER_SECRETS KEEPER_IMAGE=$KEEPER_IMAGE GREETING=$GREETING" >> "$FAKE_DOCKER_LOG"
 case "$1" in
 ps) [ -f "$FAKE_DOCKER_STATE" ] && echo web-1 ;;
 inspect) [ -f "$FAKE_DOCKER_STATE" ] && echo "/web-1|running||0|$(cat "$FAKE_DOCKER_STATE")" ;;
 image) exit 0 ;;
-compose) for a in "$@"; do [ "$a" = up ] && pwd > "$FAKE_DOCKER_STATE"; done ;;
+compose) [ "$GREETING" = boom ] && { echo "invalid GREETING=boom"; exit 1; }
+	for a in "$@"; do [ "$a" = up ] && pwd > "$FAKE_DOCKER_STATE"; done ;;
 esac
 exit 0
 `
@@ -43,56 +40,8 @@ exit 0
 // here) with the runtime's secrets directory, and `foreman status` then shows
 // the service as running at that version, from the container watch (D-472).
 func TestKeeperWiresDockerWay(t *testing.T) {
-	home := keeperHome(t, dockerService)
-	work := shortHome(t)
-	remote := filepath.Join(work, "remote")
-	if err := os.MkdirAll(remote, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	testkit.Git(t, remote, "init", "-q", "-b", "main")
-	if err := os.WriteFile(filepath.Join(remote, "compose.yaml"), []byte("services: {}\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	testkit.Git(t, remote, "add", "-A")
-	testkit.Git(t, remote, "commit", "-q", "-m", "init")
-	sha := testkit.Git(t, remote, "rev-parse", "HEAD")
-
-	bin := filepath.Join(work, "bin")
-	if err := os.MkdirAll(bin, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(fakeDockerScript), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	logFile := filepath.Join(work, "docker.log")
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("FAKE_DOCKER_LOG", logFile)
-	t.Setenv("FAKE_DOCKER_STATE", filepath.Join(work, "state"))
-
-	all, eff, err := loadKeeper(home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	clk := clock.NewFake(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
-	k, err := newKeeper(home, clk, io.Discard, all, eff)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Stands in for `foreman source fetch`: a local clone, no network.
-	k.Dep.Fetch = func(_ context.Context, _, dir string) error {
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
-			if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
-				return err
-			}
-			testkit.Git(t, filepath.Dir(dir), "clone", "-q", "--no-checkout", remote, dir)
-			return nil
-		}
-		testkit.Git(t, dir, "fetch", "-q", "--prune", "--tags", "origin")
-		return nil
-	}
-	way := k.Dep.Docker.(*dockerway.Way)
-	way.Wait = func(_ context.Context, d time.Duration) error { clk.Advance(d); return nil }
-
+	dk := newDockerKeeper(t, dockerService)
+	home, k, clk, sha, logFile := dk.home, dk.k, dk.clk, dk.sha, dk.logFile
 	if err := RequestDeploy(home, "web", "", false); err != nil {
 		t.Fatal(err)
 	}

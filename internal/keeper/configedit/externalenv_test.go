@@ -107,9 +107,10 @@ func TestEnvEditRestartsExternalService(t *testing.T) {
 	}
 }
 
-// test:config-propose-still-refuses-docker-and-install (D-471): docker and
-// install services take no env proposal and no move; an external service still
-// refuses a key outside what it allows (keep), changing nothing.
+// test:config-propose-still-refuses-docker-and-install (D-471, D-474): install
+// services take no proposal and no move; a docker service takes only env
+// proposals and moves (D-474), so any other key is refused; an external service
+// still refuses a key outside what it allows (keep), changing nothing.
 func TestConfigProposeStillRefusesDockerAndInstall(t *testing.T) {
 	t.Parallel()
 	home, p, o, ed, restarts := externalSetup(t, true)
@@ -123,9 +124,8 @@ deploy = "auto"
 	m, _ := ed.Services()
 	for i, e := range []services.Edit{
 		{Service: "tool", Key: "env.X", Value: "1", Reason: "r", Proposer: "w"},
-		{Service: "box", Key: "env.X", Value: "1", Reason: "r", Proposer: "w"},
+		{Service: "box", Key: "keep", Value: "3", Reason: "r", Proposer: "w"},
 		{Service: "tool", Move: services.MoveSplit, Reason: "r", Proposer: "w"},
-		{Service: "box", Move: services.MoveSplit, Reason: "r", Proposer: "w"},
 		{Service: "ollama", Key: "keep", Value: "3", Reason: "r", Proposer: "w"},
 	} {
 		id := "ce-r" + string(rune('0'+i))

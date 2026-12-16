@@ -14,7 +14,7 @@ func (k *Keeper) editor() *configedit.Editor {
 		RestartKeep: func(ctx context.Context, s *services.Service) configedit.Result {
 			return editResult(k.Dep.RestartKeep(ctx, s))
 		},
-		Restart: func(ctx context.Context, s *services.Service) { k.Dep.Restart(ctx, s) }}
+		Restart: func(ctx context.Context, s *services.Service) { k.Dep.Restart(ctx, s) }, Docker: k.Dep.Docker}
 }
 
 func editResult(r Result) configedit.Result {

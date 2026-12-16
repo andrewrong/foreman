@@ -317,7 +317,7 @@ tests:
 - {"name":"test:config-propose-service-rejects-invalid-install","covers":["D-467"]}
 - {"name":"test:config-propose-service-rejects-other-tables","covers":["D-467"]}
 - {"name":"test:config-propose-service-verifies-appended-result","covers":["D-467"]}
-- {"name":"test:config-propose-still-refuses-docker-and-install","covers":["D-471"]}
+- {"name":"test:config-propose-still-refuses-docker-and-install","covers":["D-471","D-474"]}
 - {"name":"test:config-reload-applies-body-check","covers":["D-165"]}
 - {"name":"test:config-reload-applies-body-derive","covers":["D-258"]}
 - {"name":"test:config-reload-applies-migration-dirs","covers":["D-235"]}
@@ -371,6 +371,9 @@ tests:
 - {"name":"test:docker-failure-rolls-back-once","covers":["D-345"]}
 - {"name":"test:docker-generic-gates-apply","covers":["D-345"]}
 - {"name":"test:docker-not-supervised","covers":["D-345"]}
+- {"name":"test:docker-recreate-brings-current-release-up","covers":["D-474"]}
+- {"name":"test:docker-recreate-fails-without-leaking-env","covers":["D-474"]}
+- {"name":"test:docker-recreate-needs-a-deployed-release","covers":["D-474"]}
 - {"name":"test:docker-rollback-needs-image","covers":["D-345"]}
 - {"name":"test:docker-service-declaration","covers":["D-345"]}
 - {"name":"test:docker-settle-checks-container-state","covers":["D-345"]}
@@ -434,7 +437,9 @@ tests:
 - {"name":"test:e2e-merging-ci-fail-reaches-coder","covers":["D-446"]}
 - {"name":"test:e2e-repair-fresh-session","covers":["D-301"]}
 - {"name":"test:e2e-retry-session-holds-merged-main","covers":["D-413"]}
+- {"name":"test:env-edit-recreates-docker-service","covers":["D-474"]}
 - {"name":"test:env-edit-restarts-external-service","covers":["D-471"]}
+- {"name":"test:env-edit-rolls-back-docker-service","covers":["D-474"]}
 - {"name":"test:env-edit-rolls-back-env-file","covers":["D-461"]}
 - {"name":"test:env-edit-targets-env-file","covers":["D-461"]}
 - {"name":"test:env-fault-handoff-leaves-note-for-main-window","covers":["D-384"]}
@@ -445,6 +450,7 @@ tests:
 - {"name":"test:env-move-propose-validates","covers":["D-461"]}
 - {"name":"test:env-move-queues-from-cli","covers":["D-461"]}
 - {"name":"test:env-signature-unwritable-path","covers":["D-386"]}
+- {"name":"test:env-split-accepts-docker-service","covers":["D-474"]}
 - {"name":"test:env-split-accepts-external-service","covers":["D-471"]}
 - {"name":"test:env-split-applied-through-keeper","covers":["D-461"]}
 - {"name":"test:env-split-plan-is-verbatim","covers":["D-461"]}
@@ -606,6 +612,8 @@ tests:
 - {"name":"test:keeper-deploy-window","covers":["D-171"]}
 - {"name":"test:keeper-deploys-by-diff-since-live","covers":["D-171"]}
 - {"name":"test:keeper-docker-deploy-reports-live","covers":["D-416"]}
+- {"name":"test:keeper-docker-env-edit-recreates","covers":["D-474"]}
+- {"name":"test:keeper-docker-env-edit-rolls-back","covers":["D-474"]}
 - {"name":"test:keeper-exclusive-refuses-foreign-process","covers":["D-171"]}
 - {"name":"test:keeper-fetch-failure-fails-the-deploy","covers":["D-332"]}
 - {"name":"test:keeper-fetch-never-opens-secrets","covers":["D-332"]}
