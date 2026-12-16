@@ -3,6 +3,7 @@ package configedit
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -67,7 +68,8 @@ type state struct {
 	Edit    services.Edit `json:"edit"`
 	Ask     ask.Ask       `json:"ask"`
 	Sent    bool          `json:"sent"`
-	Phase   string        `json:"phase"` // asking, applying, done
+	Phase   string        `json:"phase"`            // asking, applying, done
+	Target  string        `json:"target,omitempty"` // env file the edit wrote ("": services.toml)
 	Outcome string        `json:"outcome,omitempty"`
 	At      time.Time     `json:"at"`
 }
@@ -123,6 +125,9 @@ func (ed *Editor) audit(st state, step, approver, detail string) {
 	if st.Edit.Block != "" {
 		a.Key, a.Value = "new-service", st.Edit.Block
 	}
+	if st.Edit.Move != "" {
+		a.Key = "env-" + st.Edit.Move // never the values
+	}
 	raw, _ := json.Marshal(a)
 	_ = os.MkdirAll(filepath.Join(ed.Home, "keeper"), 0o700)
 	if f, err := os.OpenFile(filepath.Join(ed.Home, "keeper", "config-edits.jsonl"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
@@ -159,6 +164,10 @@ func editLabel(e services.Edit) string {
 	if e.Block != "" {
 		return "新增服务 " + e.Service
 	}
+	if e.Move != "" {
+		what, _ := moveWords(e.Move)
+		return fmt.Sprintf("%s 的环境变量%s", e.Service, what)
+	}
 	return fmt.Sprintf("%s 的 %s = %s", e.Service, e.Key, e.Value)
 }
 
@@ -192,20 +201,13 @@ func (ed *Editor) Open(ctx context.Context, id string, e services.Edit, m map[st
 		invalid("服务 " + e.Service + " 不是由 keeper 直接启动的主机服务，不接受配置提议")
 		return
 	}
-	before, err := os.ReadFile(ed.servicesFile())
-	if err != nil {
-		invalid(err.Error())
+	if e.Move != "" {
+		ed.openMove(st, invalid)
 		return
 	}
-	after, err := services.ApplyEdit(string(before), e)
-	if err == nil {
-		err = services.CheckEdit(ed.Home, string(before), after, e)
-	}
-	if err == nil && after == string(before) {
-		err = fmt.Errorf("提议的值与现状相同")
-	}
-	if err == nil && ed.CheckServices != nil {
-		err = ed.CheckServices(ctx, []byte(after))
+	plan, err := ed.planEdit(ctx, e)
+	if err == nil && plan.after == plan.cur {
+		err = errors.New("提议的值与现状相同")
 	}
 	if err != nil {
 		invalid(err.Error())

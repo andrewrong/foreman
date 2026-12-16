@@ -53,6 +53,9 @@ type Service struct {
 	Artifacts    []string          `toml:"artifacts"`
 	Run          []string          `toml:"run"`
 	Env          map[string]string `toml:"env"`
+	// EnvFile is a dotenv file holding the env instead of the inline table
+	// (D-461); a relative path is under <home>/config. Parse fills Env from it.
+	EnvFile string `toml:"env_file"`
 	// Health is an http URL on loopback; the service defines what healthy
 	// means and keeper reads only the status code (D-140).
 	Health string `toml:"health"`
@@ -129,6 +132,11 @@ func Load(home, p string) (map[string]*Service, error) {
 
 // Parse is Load over text.
 func Parse(home, text string) (map[string]*Service, error) {
+	return ParseFS(home, text, os.ReadFile)
+}
+
+// ParseFS is Parse with read standing in for the file system (env files).
+func ParseFS(home, text string, read func(string) ([]byte, error)) (map[string]*Service, error) {
 	var f file
 	md, err := toml.Decode(text, &f)
 	if err != nil {
@@ -146,6 +154,10 @@ func Parse(home, text string) (map[string]*Service, error) {
 	for _, n := range names {
 		s := f.Services[n]
 		s.Name = n
+		if err := s.loadEnvFile(home, read); err != nil {
+			errs = append(errs, fmt.Errorf("service %s: %w", n, err))
+			continue
+		}
 		if err := s.Finish(home); err != nil {
 			errs = append(errs, fmt.Errorf("service %s: %w", n, err))
 		}

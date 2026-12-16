@@ -1,8 +1,6 @@
 package main
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -20,24 +18,11 @@ const configProposeUsage = "usage: foreman config propose <service> <key> <value
 // validation the keeper applies runs first, so a refused proposal fails here
 // with the reason; an accepted one is queued and still needs the owner's tap.
 func runConfigPropose(args []string, stdout, stderr io.Writer) int {
-	var pos []string
 	e := services.Edit{Proposer: "ai"}
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--reason", "--by":
-			if i+1 >= len(args) {
-				fmt.Fprintln(stderr, configProposeUsage)
-				return 2
-			}
-			if args[i] == "--reason" {
-				e.Reason = args[i+1]
-			} else {
-				e.Proposer = args[i+1]
-			}
-			i++
-		default:
-			pos = append(pos, args[i])
-		}
+	pos, ok := parseReasonBy(args, &e)
+	if !ok {
+		fmt.Fprintln(stderr, configProposeUsage)
+		return 2
 	}
 	if len(pos) != 3 {
 		fmt.Fprintln(stderr, configProposeUsage)
@@ -62,13 +47,11 @@ func runConfigPropose(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "foreman config propose: no service %q declared\n", e.Service)
 		return 1
 	}
-	var b [6]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		fmt.Fprintln(stderr, "foreman config propose:", err)
-		return 1
+	id, err := configedit.NewID()
+	if err == nil {
+		err = deploy.Enqueue(home, deploy.Request{ID: id, Edit: &e})
 	}
-	id := "ce-" + hex.EncodeToString(b[:])
-	if err := deploy.Enqueue(home, deploy.Request{ID: id, Edit: &e}); err != nil {
+	if err != nil {
 		fmt.Fprintln(stderr, "foreman config propose:", err)
 		return 1
 	}
@@ -90,4 +73,26 @@ func runConfigProposal(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "%s %s\n", phase, outcome)
 	return 0
+}
+
+// parseReasonBy reads --reason and --by into e and returns the positional
+// arguments; ok is false when a flag has no value.
+func parseReasonBy(args []string, e *services.Edit) (pos []string, ok bool) {
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--reason", "--by":
+			if i+1 >= len(args) {
+				return nil, false
+			}
+			if args[i] == "--reason" {
+				e.Reason = args[i+1]
+			} else {
+				e.Proposer = args[i+1]
+			}
+			i++
+		default:
+			pos = append(pos, args[i])
+		}
+	}
+	return pos, true
 }

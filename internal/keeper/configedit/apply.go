@@ -7,8 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-
-	"github.com/andrewrong/foreman/internal/keeper/services"
 )
 
 // Process sends the open questions, acts on answers and finishes the
@@ -75,28 +73,22 @@ func (ed *Editor) applyEdit(ctx context.Context, st state) bool {
 		ed.endEdit(st, "failed: "+why, "failed", "owner", why, fmt.Sprintf("keeper：配置提议 %s（%s）没有应用：%s", st.ID, editLabel(st.Edit), why))
 		return false
 	}
-	cur, err := os.ReadFile(ed.servicesFile())
-	if err != nil {
-		return fail(err.Error())
+	if st.Edit.Move != "" {
+		return ed.applyMove(ctx, st, fail)
 	}
-	after, err := services.ApplyEdit(string(cur), st.Edit)
-	if err == nil {
-		err = services.CheckEdit(ed.Home, string(cur), after, st.Edit)
-	}
-	if err == nil && ed.CheckServices != nil {
-		err = ed.CheckServices(ctx, []byte(after))
-	}
+	plan, err := ed.planEdit(ctx, st.Edit)
 	if err != nil {
 		return fail("文件在提议之后变了，不再适用：" + err.Error())
 	}
+	st.Target = plan.target
 	bdir := filepath.Join(ed.editsDir(), "backups")
 	if err := os.MkdirAll(bdir, 0o700); err != nil {
 		return fail(err.Error())
 	}
-	if err := writeAtomic(filepath.Join(bdir, st.ID+"-services.toml"), cur); err != nil {
+	if err := writeAtomic(ed.backupFile(st), []byte(plan.cur)); err != nil {
 		return fail("备份失败：" + err.Error())
 	}
-	if err := writeAtomic(ed.servicesFile(), []byte(after)); err != nil {
+	if err := writeAtomic(ed.targetFile(st), []byte(plan.after)); err != nil {
 		return fail("写入失败：" + err.Error())
 	}
 	ed.audit(st, "written", "owner", "")
@@ -119,9 +111,14 @@ func (ed *Editor) applyEdit(ctx context.Context, st state) bool {
 	return true
 }
 
+// backupFile is where the file st's edit replaces is kept.
+func (ed *Editor) backupFile(st state) string {
+	return filepath.Join(ed.editsDir(), "backups", st.ID+"-"+filepath.Base(ed.targetFile(st)))
+}
+
 func (ed *Editor) restoreEdit(st state) bool {
-	b, err := os.ReadFile(filepath.Join(ed.editsDir(), "backups", st.ID+"-services.toml"))
-	return err == nil && writeAtomic(ed.servicesFile(), b) == nil
+	b, err := os.ReadFile(ed.backupFile(st))
+	return err == nil && writeAtomic(ed.targetFile(st), b) == nil
 }
 
 // finishApply judges the restart: settled means done; anything else restores

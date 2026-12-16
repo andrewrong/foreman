@@ -6,12 +6,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/andrewrong/foreman/internal/app"
 	"github.com/andrewrong/foreman/internal/config/schema"
 )
 
-const configCheckUsage = "usage: foreman config check [--services <file>] [<project-file>...] | foreman config propose|proposal"
+const configCheckUsage = "usage: foreman config check [--services <file>] [<project-file>...] | foreman config propose|propose-service|env-split|env-join|proposal"
 
 // runConfig is `foreman config check` (D-307): loads the live config of
 // FOREMAN_HOME with this binary's own schema, the way the keeper does, and
@@ -23,6 +24,9 @@ func runConfig(args []string, stdout, stderr io.Writer) int {
 	}
 	if len(args) >= 1 && args[0] == "propose-service" {
 		return runConfigProposeService(args[1:], stdout, stderr)
+	}
+	if len(args) >= 1 && (args[0] == "env-split" || args[0] == "env-join") {
+		return runConfigEnvMove(strings.TrimPrefix(args[0], "env-"), args[1:], stdout, stderr)
 	}
 	if len(args) >= 1 && args[0] == "proposal" {
 		return runConfigProposal(args[1:], stdout, stderr)
