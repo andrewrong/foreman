@@ -211,6 +211,46 @@ func TestCheckErrorSpikeCustomPattern(t *testing.T) {
 	r.expect(spikeNote(21, "0.0"))
 }
 
+// test:check-error-spike-level-decides (D-486): with the default pattern a
+// line that carries a level (logfmt level=, JSON "level", or a leading level
+// word) counts only for error, fatal or panic whatever its message says; a line
+// with no level counts on the word, but key=value counters such as error=0 do
+// not. The INFO summary line is the one that raised a false alarm.
+func TestCheckErrorSpikeLevelDecides(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, ext)
+	r.tick()
+	r.warm()
+	quiet := []string{
+		`time=2026-12-16T10:00:00Z level=INFO msg="option_open_resolve_gap day=2026-12-16 cap=0 used=1 timeout=0 disconnect=0 error=0 run_err=none"`,
+		`level=info msg="an error was handled"`,
+		`level=WARN msg="fatal-looking panic text"`,
+		`{"level":"info","msg":"error: retried fine"}`,
+		`2026-12-16 10:00:00 INFO error recovered`,
+		`[WARN] panic avoided`,
+		`resolve done errors=3 error=0 err=nil run_err=none`,
+	}
+	r.appendLog("ext", strings.Repeat(strings.Join(quiet, "\n")+"\n", 5))
+	r.ticks(10)
+	r.expect() // 35 lines, none an error
+	loud := []string{
+		`time=2026-12-16T10:00:00Z level=ERROR msg="boom"`,
+		`level=error msg=x`,
+		`{"level":"ERROR","msg":"boom"}`,
+		`{"ts":1,"level":"fatal","msg":"boom"}`,
+		`level=panic msg=x`,
+		`2026-12-16 10:00:00 ERROR boom`,
+		`[ERROR] boom`,
+		`ERROR: boom`,
+		`panic: runtime error: index out of range`,
+		`fatal error: all goroutines are asleep`,
+		`request failed: error connecting`,
+	}
+	r.appendLog("ext", strings.Join(loud, "\n")+"\n"+strings.Join(loud[:10], "\n")+"\n")
+	r.ticks(10)
+	r.expect(spikeNote(21, "0.0"))
+}
+
 // test:check-quiet-needs-quiet-after (D-480): a service that prints nothing
 // for longer than its quiet_after gets one notice, one more when it prints
 // again; a service that declares no quiet_after, one that is off, and one

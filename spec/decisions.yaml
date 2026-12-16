@@ -2945,3 +2945,9 @@ decisions:
     enforced_by: "test:health-run-dir-made-before-warm-up-gets-the-warm-cache"
     status: active
     # end D-485
+  - id: D-486
+    date: 2026-12-16
+    statement: "（任务 486；修订 D-480 ② 的计数规则，不修改 D-480，F8；事因：optdesk-scheduler 的 INFO 汇总行 level=INFO msg=\"option_open_resolve_gap … error=0 … run_err=none\" 含 error=0，10 分钟 41 行被按子串当错误行，触发误报“日志中的错误激增”，而日志里没有 ERROR 或 WARN 行）D-486：error_spike 在服务没有设 error_pattern（默认模式）时按行判定——① 行带结构化级别（logfmt 的 level=…、JSON 的 \"level\":\"…\"、或行首的级别词 ERROR、[ERROR]、可带时间戳前缀）则只在级别为 error、fatal、panic（不分大小写）时计数，级别说了算，消息里出现 error、panic 等词不影响；② 行没有任何级别字段则仍按默认模式 (?i)\\b(error|panic|fatal)\\b 匹配单词，但 key=value 形式的计数器（error=0、errors=3、run_err=none、err=nil、panic=false 这类键名含 error、err、panic、fatal 且值为数字、none、nil、null、false 或空串）不计入；服务设了自己的 error_pattern 时仍对每一行按该模式原样匹配，不做级别判断。其余（窗口、阈值、读取方式）不变，见 D-480。"
+    enforced_by: "test:check-error-spike-level-decides"
+    status: active
+    # end D-486

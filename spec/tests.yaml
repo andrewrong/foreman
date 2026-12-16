@@ -247,6 +247,7 @@ tests:
 - {"name":"test:check-env-carries-mise-data","covers":["D-381"]}
 - {"name":"test:check-error-spike-custom-pattern","covers":["D-480"]}
 - {"name":"test:check-error-spike-docker-uses-logs-since","covers":["D-480"]}
+- {"name":"test:check-error-spike-level-decides","covers":["D-486"]}
 - {"name":"test:check-error-spike-needs-count-and-ratio","covers":["D-480"]}
 - {"name":"test:check-error-spike-read-cap","covers":["D-480"]}
 - {"name":"test:check-error-spike-reads-only-appended-bytes","covers":["D-480"]}
