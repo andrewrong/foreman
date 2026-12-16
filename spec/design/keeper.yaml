@@ -75,7 +75,7 @@ deploy:
     settle: "settle_wait/every/ok 之外每次轮询先查容器状态：exited、dead、unhealthy 立即失败；重启计数增加或 starting 算不健康并重置连续计数；再查 health 状态码"
     rollback: "失败自动回滚一次：上一个成功版本的 release 目录 up -d --no-build，且 docker image inspect <image>:<前 7 位> 通过；通知并冷却 1 小时"
     unsupported: "不 supervise，不做 drain、busy_check 终判与 migrate；foreman stop、start、restart 经 docker compose 执行并记住 owner 停止，foreman logs 读 docker compose logs（D-478）"
-    watch: "D-472：部署后 keeper 每 1 分钟（keeper 时钟）观察容器状态与声明的 health URL，D-479：容器已停止连续两次且不是 foreman stop 造成时，经 owner 询问（重启 / 忽略）而不是通知，回答重启才 compose up，docker 服务从不自动重启，status 显示“已停止（非 foreman 停止，等待 owner 决定）”；docker 不可达每次中断一条通知；不健康仍只观察与通知、不重启；foreman status 显示 运行中 / 已停止 / 不健康 / 状态未知 与当前版本；已停止或不健康连续两次检查发一条 owner 通知，恢复发一条，状态不变不重发；记录在 <服务目录>/run/docker-watch.json"
+    watch: "D-472：部署后 keeper 每 1 分钟（keeper 时钟）观察容器状态与声明的 health URL；foreman status 显示 运行中 / 已停止 / 不健康 / 状态未知 与当前版本，记录在 <服务目录>/run/docker-watch.json。不健康连续两次检查发一条 owner 通知，只观察与通知、不重启，恢复发一条，状态不变不重发。D-479：已停止（不是 foreman stop 造成）连续两次检查改为经 owner 询问（重启 / 忽略）而不发这条通知，回答重启才 compose up，回答忽略则同一次停机不再问，恢复运行后再停才再问；docker 服务从不自动重启；等待回答时 status 显示“已停止（非 foreman 停止，等待 owner 决定）”；docker 不可达每次中断一条通知，恢复后再失败才再通知"
     migration: "从 agent-crew 迁移：services.toml 拷贝后加 way = docker；crew 的容器首次 foreman deploy <服务> --takeover 接管"
   defer:
     # D-171：一个会等很久的条件不能占住 keeper 的循环（循环同时看护 foremand 与所有服务）
