@@ -66,7 +66,7 @@ func (p *pass) logs(ctx context.Context, s *services.Service, running bool) {
 	}
 	if spike {
 		for line := range bytes.Lines(text) {
-			if s.Check.ErrorRe.Match(line) {
+			if s.Check.CountsAsError(line) {
 				lg.Count++
 			}
 		}
