@@ -63,9 +63,6 @@ func TestPrivguardScanFindsLeakInOldCommit(t *testing.T) {
 	if code != 1 || out != want {
 		t.Fatalf("code %d\nstdout: %q\nwant:   %q", code, out, want)
 	}
-	if strings.Contains(out, "alice") {
-		t.Fatalf("the matched value is echoed: %q", out)
-	}
 }
 
 // test:privguard-scan-all-branches (D-483): a leak that only a side branch
@@ -149,11 +146,12 @@ func TestPrivguardScanUsage(t *testing.T) {
 		}
 	}
 	home := homeWithTerms(t, "zorkmid\n")
-	if code, out, errb := scanRepo(t, home, t.TempDir()); code != 2 || out != "" || !strings.HasPrefix(errb, "foreman privguard scan: ") {
+	notRepo := t.TempDir()
+	if code, out, errb := scanRepo(t, home, notRepo); code != 2 || out != "" || !strings.HasPrefix(errb, "foreman privguard scan: ") || !strings.Contains(errb, "not a git repository") {
 		t.Fatalf("not a repository: code %d stdout %q stderr %q", code, out, errb)
 	}
 	dir := testkit.NewRepo(t, map[string]string{"a.txt": "hello\n"})
-	if code, out, errb := scanRepo(t, keeperHome(t, ""), dir); code != 2 || out != "" || !strings.HasPrefix(errb, "foreman privguard scan: ") {
+	if code, out, errb := scanRepo(t, keeperHome(t, ""), dir); code != 2 || out != "" || errb != "foreman privguard scan: the owner's sensitive-terms list is missing, unreadable or empty (config/sensitive-terms.txt)\n" {
 		t.Fatalf("no terms list: code %d stdout %q stderr %q", code, out, errb)
 	}
 }
