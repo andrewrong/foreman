@@ -29,20 +29,14 @@ type Watcher struct {
 	Way    *Way
 	Clock  clock.Clock
 	Notify func(string)
-	// Every is the interval between checks; 0: DefaultWatchEvery.
-	Every time.Duration
 
 	last time.Time
 }
 
-// Poll checks every deployed docker service of all, at most once per Every.
+// Poll checks every deployed docker service of all, at most once per DefaultWatchEvery.
 func (w *Watcher) Poll(ctx context.Context, all []*services.Service) {
 	now := w.Clock.Now()
-	every := w.Every
-	if every <= 0 {
-		every = DefaultWatchEvery
-	}
-	if !w.last.IsZero() && now.Sub(w.last) < every {
+	if !w.last.IsZero() && now.Sub(w.last) < DefaultWatchEvery {
 		return
 	}
 	w.last = now
@@ -95,7 +89,7 @@ func (w *Watcher) record(s *services.Service, state, detail string, now time.Tim
 	switch state {
 	case supervise.DockerRunning:
 		if prev.Notified {
-			w.notify("服务 %s 已恢复运行（docker 容器与健康检查正常）", s.Name)
+			w.Notify(fmt.Sprintf("服务 %s 已恢复运行（docker 容器与健康检查正常）", s.Name))
 		}
 		st.Bad, st.Notified = 0, false
 	case supervise.DockerStopped, supervise.DockerUnhealthy:
@@ -106,14 +100,8 @@ func (w *Watcher) record(s *services.Service, state, detail string, now time.Tim
 			if state == supervise.DockerStopped {
 				what = "已停止"
 			}
-			w.notify("服务 %s 的 docker 容器%s：%s。keeper 不会重启容器，由 docker 的重启策略恢复；仍不恢复请手动处理，或 foreman deploy %s 重新部署", s.Name, what, detail, s.Name)
+			w.Notify(fmt.Sprintf("服务 %s 的 docker 容器%s：%s。keeper 不会重启容器，由 docker 的重启策略恢复；仍不恢复请手动处理，或 foreman deploy %s 重新部署", s.Name, what, detail, s.Name))
 		}
 	}
 	supervise.WriteDocker(s.Dir, st)
-}
-
-func (w *Watcher) notify(format string, a ...any) {
-	if w.Notify != nil {
-		w.Notify(fmt.Sprintf(format, a...))
-	}
 }
