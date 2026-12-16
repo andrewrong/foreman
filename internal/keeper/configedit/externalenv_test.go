@@ -91,20 +91,18 @@ func TestEnvEditRestartsExternalService(t *testing.T) {
 	if got := envOf(t, ed)["ollama"]; !maps.Equal(got, want) || len(*restarts) != 1 || (*restarts)[0] != "keep:ollama" {
 		t.Fatalf("env %v restarts %v", got, *restarts)
 	}
+	// The same edit against an env file, on an editor whose restarts are unhealthy.
+	home, p, o, ed, restarts = externalSetup(t, false)
 	if !openAndAnswer(t, ed, o, "ce-o4", ollamaEdit(services.MoveSplit), "apply") {
 		t.Fatal("split not applied")
 	}
 	envFile := filepath.Join(home, "config", "env", "ollama.env")
 	fileBefore, tomlBefore := testkit.ReadFile(t, envFile), testkit.ReadFile(t, p)
-	ed.RestartKeep = func(_ context.Context, s *services.Service) Result {
-		*restarts = append(*restarts, "keep:"+s.Name)
-		return Result{Service: s.Name, Detail: "unhealthy"}
-	}
 	openAndAnswer(t, ed, o, "ce-o5", edit("bad"), "apply")
 	if got := testkit.ReadFile(t, envFile); got != fileBefore || testkit.ReadFile(t, p) != tomlBefore {
 		t.Fatalf("not rolled back:\n%s", got)
 	}
-	if _, out, _ := Outcome(home, "ce-o5"); out != "rolled-back" || len(*restarts) != 3 || (*restarts)[2] != "restart:ollama" {
+	if _, out, _ := Outcome(home, "ce-o5"); out != "rolled-back" || len(*restarts) != 2 || (*restarts)[1] != "restart:ollama" {
 		t.Fatalf("outcome %q restarts %v", out, *restarts)
 	}
 }
