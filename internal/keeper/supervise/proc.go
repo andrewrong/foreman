@@ -156,11 +156,13 @@ func healthClient() *http.Client {
 	}
 }
 
-// Healthy reports whether url answers with a 2xx within two seconds. Only
-// 127.0.0.1 and localhost are probed (services.toml refuses others).
+// Healthy reports whether url answers with a status in 200..399 within two
+// seconds (the Kubernetes httpGet rule; a redirect is healthy and is never
+// followed, D-487). Only 127.0.0.1 and localhost are probed (services.toml
+// refuses others).
 func Healthy(ctx context.Context, rawURL string) bool {
 	code, ok := probe(ctx, rawURL)
-	return ok && code >= 200 && code < 300
+	return ok && code >= 200 && code < 400
 }
 
 // Answers reports whether anything answers url with an HTTP response of any
