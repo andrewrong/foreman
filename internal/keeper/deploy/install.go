@@ -26,7 +26,7 @@ func (d *Deployer) oneInstall(ctx context.Context, s *services.Service, res Resu
 	if err := d.install(s, sha); err != nil {
 		return fail("%v", err)
 	}
-	if err := s.InstallFiles(filepath.Join(s.Dir, "releases", sha)); err != nil {
+	if err := s.InstallVerified(ctx, d.Clock, filepath.Join(s.Dir, "releases"), sha, res.From); err != nil {
 		return fail("%v", err)
 	}
 	if err := link(s.Dir, sha); err != nil {

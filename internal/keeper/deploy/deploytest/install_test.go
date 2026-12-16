@@ -26,10 +26,13 @@ type installRig struct {
 
 // newInstallRig declares the service with the given build script ("" omits the
 // build); $COUNTER in it is the file the rig counts builds in.
-func newInstallRig(t *testing.T, build string) *installRig {
+func newInstallRig(t *testing.T, build string) *installRig { return newInstallRigWith(t, build, "") }
+
+// newInstallRigWith adds extra (TOML keys of the service) to the declaration.
+func newInstallRigWith(t *testing.T, build, extra string) *installRig {
 	t.Helper()
 	r := &installRig{Rig: New(t), Dir: filepath.Join(t.TempDir(), "bin")}
-	text := fmt.Sprintf("[services.tool]\nway = \"install\"\nrepo = \"acme/app\"\nartifacts = [\"app.sh\", \"mode\"]\ninstall_dir = %q\ndeploy = \"auto\"\n", r.Dir)
+	text := fmt.Sprintf("[services.tool]\nway = \"install\"\nrepo = \"acme/app\"\nartifacts = [\"app.sh\", \"mode\"]\ninstall_dir = %q\ndeploy = \"auto\"\n", r.Dir) + extra
 	if build != "" {
 		text += fmt.Sprintf("build = [\"sh\", \"-c\", %q]\n", strings.ReplaceAll(build, "$COUNTER", r.Counter))
 	}

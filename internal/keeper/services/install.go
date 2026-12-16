@@ -38,6 +38,9 @@ func (s *Service) finishInstall(add func(format string, a ...any)) {
 		}
 		seen[filepath.Base(a)] = a
 	}
+	if len(s.Verify) > 0 && s.Verify[0] == "" {
+		add("verify has an empty program")
+	}
 	s.modes = map[string]fs.FileMode{}
 	for name, v := range s.InstallModes {
 		m, err := strconv.ParseUint(v, 8, 32)
@@ -67,8 +70,8 @@ func (s *Service) finishInstall(add func(format string, a ...any)) {
 
 // installOnlyKeys complains about install-only keys on a non-install service.
 func (s *Service) installOnlyKeys(add func(format string, a ...any)) {
-	if s.InstallDir != "" || len(s.InstallModes) > 0 {
-		add("install_dir and install_modes only apply to way = \"install\"")
+	if s.InstallDir != "" || len(s.InstallModes) > 0 || len(s.Verify) > 0 {
+		add("install_dir, install_modes and verify only apply to way = \"install\"")
 	}
 }
 

@@ -34,7 +34,7 @@ func StatusText(home string, m map[string]*services.Service) string {
 		case s.Way == "docker":
 			state = supervise.DockerText(s.Dir)
 		case s.IsInstall():
-			state = "已安装"
+			state = "已安装" + s.VerifyText()
 		case Spec(s).OwnerStopped():
 			state = "已停止（owner）"
 		case sick != "":
