@@ -62,18 +62,24 @@ func orDefault(d, def time.Duration) time.Duration {
 
 // compose runs docker compose for the release of sha under timeout.
 func (w *Way) compose(ctx context.Context, s *services.Service, sha string, timeout time.Duration, args ...string) error {
+	_, err := w.composeOut(ctx, s, sha, timeout, args...)
+	return err
+}
+
+// composeOut is compose that also returns what the command printed.
+func (w *Way) composeOut(ctx context.Context, s *services.Service, sha string, timeout time.Duration, args ...string) (string, error) {
 	rel := filepath.Join(s.Dir, "releases", sha)
 	ctx, cancel := clock.WithTimeout(ctx, w.Clock, timeout)
 	defer cancel()
 	full := append([]string{"compose", "-p", s.Name, "--project-directory", rel, "-f", filepath.Join(rel, s.Compose)}, args...)
 	out, err := w.Runner.Run(ctx, Cmd{Dir: rel, Env: w.env(s, sha), Args: full})
 	if err == nil {
-		return nil
+		return out, nil
 	}
 	if errors.Is(context.Cause(ctx), context.DeadlineExceeded) {
-		return fmt.Errorf("docker compose %s 超过 %s：%s", args[0], timeout, tail(out, 300))
+		return out, fmt.Errorf("docker compose %s 超过 %s：%s", args[0], timeout, tail(out, 300))
 	}
-	return fmt.Errorf("docker compose %s 失败：%v：%s", args[0], err, tail(out, 300))
+	return out, fmt.Errorf("docker compose %s 失败：%v：%s", args[0], err, tail(out, 300))
 }
 
 // env is what compose is given: the service's own env first, then the keeper
