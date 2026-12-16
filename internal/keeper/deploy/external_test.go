@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/testkit"
@@ -167,5 +168,52 @@ func TestExternalServiceDeployRefused(t *testing.T) {
 	}
 	if _, up := r.sup.Running(s.Name); up {
 		t.Fatal("refused deploy started the service")
+	}
+}
+
+// test:external-status-shows-program-version (D-475): after keeper starts an
+// external service from reconcile, `foreman status` shows the program's
+// short identity; when the program on disk is replaced the line says the
+// update takes effect after a restart, and a manual restart clears it.
+func TestExternalStatusShowsProgramVersion(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	bin := filepath.Join(t.TempDir(), "ollama")
+	put := func(body string, day int) {
+		t.Helper()
+		when := time.Date(2026, time.December, day, 9, 0, 0, 0, time.Local)
+		if err := os.WriteFile(bin+".new", []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(bin+".new", when, when); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(bin+".new", bin); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("#!/bin/sh\nexec sleep 3600\n", 10)
+	s := r.external("ollama")
+	s.Run = []string{bin}
+	k, _ := newKeeper(r, s)
+	m := map[string]*services.Service{s.Name: s}
+	if err := k.Poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if l := line(StatusText(r.home, m), s.Name); !strings.Contains(l, "程序 12-10 更新") || strings.Contains(l, "重启后生效") {
+		t.Fatalf("after start: %q", l)
+	}
+	put("#!/bin/sh\nexec sleep 3601\n", 14)
+	if l := line(StatusText(r.home, m), s.Name); !strings.Contains(l, "程序 12-10 更新") || !strings.Contains(l, "程序已更新，重启后生效") {
+		t.Fatalf("after the program changed: %q", l)
+	}
+	if err := Enqueue(r.home, Request{Service: s.Name, Manual: true, Restart: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.Poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if l := line(StatusText(r.home, m), s.Name); !strings.Contains(l, "程序 12-14 更新") || strings.Contains(l, "重启后生效") {
+		t.Fatalf("after the restart: %q", l)
 	}
 }

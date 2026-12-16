@@ -2873,3 +2873,9 @@ decisions:
     enforced_by: "test:docker-watch-reports-stopped-container；test:docker-watch-notifies-once-per-transition；test:docker-watch-ignores-single-blip；test:docker-watch-notifies-recovery；test:docker-watch-is-rate-limited；test:docker-status-shows-container-state；test:keeper-wires-docker-way"
     status: active
     # end D-472
+  - id: D-475
+    date: 2026-12-16
+    statement: "（任务 475；补充 D-357 与 D-472，不修改它们，F8；事因：way = external 的服务（ollama）的程序装在 foreman 之外，foreman status 对它的版本一无所知，也看不出程序已被包管理器升级而进程还是旧的）D-475：① 记录：keeper 启动 external 服务（supervise.Start，spec.External）后，把解析出的可执行文件写入 <服务目录>/run/program.json：lookup（启动命令的绝对路径，PATH 查找后、符号链接解析前）、path（解析符号链接后的实际文件）、size、mtime；解析不了则删掉旧记录而不留过期的。只在启动时写，host 与 docker 服务不写。② status：keeper 服务段的 external 服务行在状态后追加“；程序 MM-DD 更新”（记录里 mtime 的本地月日）；当前磁盘上 lookup 重新解析出的文件与记录的 path、size、mtime 任一不同（或已解析不了）时再追加“；程序已更新，重启后生效”——这是后续 P3 升级通知的挂钩，本决策不发任何通知。重启（foreman restart 或 keeper 重启服务）后记录刷新，该句消失。③ 兼容：由旧版 keeper 启动并被接管的进程没有记录，status 什么都不加、不报错；记录损坏同样不显示。④ 未覆盖：真实 ollama 与包管理器升级；比较只看路径、大小与修改时间，不做内容哈希（同大小同时间戳的原地改写看不出）；接管的进程在重启前不会有记录。"
+    enforced_by: "test:external-program-identity-recorded；test:external-program-adopted-without-record-shows-nothing；test:external-status-shows-program-version"
+    status: active
+    # end D-475
