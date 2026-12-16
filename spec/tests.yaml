@@ -427,7 +427,17 @@ tests:
 - {"name":"test:e2e-repair-fresh-session","covers":["D-301"]}
 - {"name":"test:e2e-retry-session-holds-merged-main","covers":["D-413"]}
 - {"name":"test:env-fault-handoff-leaves-note-for-main-window","covers":["D-384"]}
+- {"name":"test:env-file-parses-same-as-inline","covers":["D-461"]}
+- {"name":"test:env-file-refuses-bad-input","covers":["D-461"]}
+- {"name":"test:env-file-round-trips-values","covers":["D-461"]}
+- {"name":"test:env-join-reverses-split","covers":["D-461"]}
+- {"name":"test:env-move-propose-validates","covers":["D-461"]}
+- {"name":"test:env-move-queues-from-cli","covers":["D-461"]}
 - {"name":"test:env-signature-unwritable-path","covers":["D-386"]}
+- {"name":"test:env-split-applied-through-keeper","covers":["D-461"]}
+- {"name":"test:env-split-plan-is-verbatim","covers":["D-461"]}
+- {"name":"test:env-split-plan-refuses-differences","covers":["D-461"]}
+- {"name":"test:env-split-refuses-without-changes","covers":["D-461"]}
 - {"name":"test:envclass-db-dial","covers":["D-296"]}
 - {"name":"test:envclass-tool-install","covers":["D-382"]}
 - {"name":"test:every-coder-entry-path-syncs-base","covers":["D-413"]}

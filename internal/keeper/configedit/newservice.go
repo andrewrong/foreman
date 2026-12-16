@@ -87,10 +87,18 @@ func Propose(home string, e services.Edit, judge func(after []byte) error) (stri
 	if err != nil {
 		return "", err
 	}
+	id, err := newID()
+	if err != nil {
+		return "", err
+	}
+	return id, CheckShown(id, e)
+}
+
+// newID is a fresh proposal id.
+func newID() (string, error) {
 	var b [6]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", err
 	}
-	id := "ce-" + hex.EncodeToString(b[:])
-	return id, CheckShown(id, e)
+	return "ce-" + hex.EncodeToString(b[:]), nil
 }

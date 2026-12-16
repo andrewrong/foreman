@@ -75,6 +75,9 @@ func (ed *Editor) applyEdit(ctx context.Context, st state) bool {
 		ed.endEdit(st, "failed: "+why, "failed", "owner", why, fmt.Sprintf("keeper：配置提议 %s（%s）没有应用：%s", st.ID, editLabel(st.Edit), why))
 		return false
 	}
+	if st.Edit.Move != "" {
+		return ed.applyMove(ctx, st, fail)
+	}
 	cur, err := os.ReadFile(ed.servicesFile())
 	if err != nil {
 		return fail(err.Error())

@@ -24,6 +24,10 @@ type Edit struct {
 	// Block is the whole [services.<Service>] table (and its env section) of a
 	// NEW service to append to services.toml (D-467); Key and Value are empty then.
 	Block string `json:"block,omitempty"`
+	// Move is "split" or "join" (D-461): move the service's env between
+	// services.toml and its env file with the resolved env unchanged; Key, Value
+	// and Block are empty then.
+	Move string `json:"move,omitempty"`
 }
 
 // editKinds are the scalar keys an edit may change. Argv keys (run, build,
@@ -86,6 +90,12 @@ func (e Edit) Validate() error {
 	}
 	if len(e.Value) > MaxEditValue || strings.ContainsAny(e.Value, "\r\n\x00") {
 		return errors.New("值过长或含换行")
+	}
+	if e.Move != "" {
+		if (e.Move != MoveSplit && e.Move != MoveJoin) || e.Key != "" || e.Value != "" || e.Block != "" {
+			return fmt.Errorf("搬移提议只能是 %s 或 %s，且不带键、值或服务段", MoveSplit, MoveJoin)
+		}
+		return nil
 	}
 	if e.Block != "" {
 		return e.validateBlock()
