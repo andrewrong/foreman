@@ -66,8 +66,8 @@ func TestWindowExecRequirementArgv(t *testing.T) {
 			t.Errorf("argv contains %s: %q", bad, r.argv)
 		}
 	}
-	if !slices.Contains(r.argv, "--disable-slash-commands") {
-		t.Error("lean profile keeps skills")
+	if slices.Contains(r.argv, "--disable-slash-commands") {
+		t.Errorf("a lean requirement window must allow slash commands such as /clear (D-481): %q", r.argv)
 	}
 	if !noModelPins(r) {
 		t.Errorf("a requirement window pins model, effort or subagent model (D-376): %q", r.argv)
