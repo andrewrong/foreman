@@ -56,12 +56,7 @@ func (a *App) rehearseInputs(cfg Config) func(context.Context, string) (rehearse
 		if p == nil {
 			return rehearse.Inputs{}, fmt.Errorf("项目 %q 不存在或不是被服务的项目", name)
 		}
-		_ = p.Mirror.Update(ctx)
-		branch, err := p.Mirror.TargetBranch(ctx)
-		if err != nil {
-			return rehearse.Inputs{}, err
-		}
-		sha, err := p.Mirror.BranchSHA(ctx, branch)
+		branch, sha, err := p.rehearsalHead(ctx, cfg)
 		if err != nil {
 			return rehearse.Inputs{}, err
 		}
@@ -101,6 +96,19 @@ func (a *App) rehearseInputs(cfg Config) func(context.Context, string) (rehearse
 		}
 		return in, nil
 	}
+}
+
+// rehearsalHead refreshes the mirror, warms the project cache at the default
+// branch head (D-484) and returns the branch and head the rehearsal runs at.
+func (p *Project) rehearsalHead(ctx context.Context, cfg Config) (branch, sha string, err error) {
+	_ = p.Mirror.Update(ctx)
+	if branch, err = p.Mirror.TargetBranch(ctx); err != nil {
+		return "", "", err
+	}
+	if sha, err = p.Mirror.BranchSHA(ctx, branch); err != nil {
+		return "", "", err
+	}
+	return branch, sha, p.warmForRehearsal(ctx, cfg)
 }
 
 // prepareStep is stage 1: the environment and base L0 items of the check that

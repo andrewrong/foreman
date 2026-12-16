@@ -45,6 +45,20 @@ func (a *Project) warmIfAdvanced(ctx context.Context, cfg Config) (recover.Check
 	return c, true
 }
 
+// warmForRehearsal is the cache warm-up of the onboarding rehearsal (D-484):
+// the rehearsal's L0 reads the project cache, so it is warmed at the default
+// branch head first rather than left to the daemon's next head move. A head
+// whose warm-up failed before is tried again (the cause, such as a tool the
+// toolchain file declares not being installed yet, may be fixed since), and a
+// warm-up that fails now is returned with its reason.
+func (a *Project) warmForRehearsal(ctx context.Context, cfg Config) error {
+	a.warmFailed.Store("")
+	if c, _ := a.warmIfAdvanced(ctx, cfg); !c.OK {
+		return fmt.Errorf("缓存预热失败，演练无法进行：%s", c.Detail)
+	}
+	return nil
+}
+
 func (a *Project) warm(ctx context.Context, cfg Config, sha string) recover.Check {
 	if err := a.Integ.SyncFromMirror(ctx); err != nil {
 		return warmBad("sync integration dir: %v", err)

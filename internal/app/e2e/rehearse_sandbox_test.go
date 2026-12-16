@@ -10,6 +10,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app"
 	"github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/sandbox/launch"
 )
 
 // fakeSrt stands in for the srt binary the launcher execs: `srt --settings
@@ -69,5 +70,29 @@ func TestRehearsalRunsL0InProjectSandbox(t *testing.T) {
 	}
 	if with := run(true); !strings.Contains(with, "[通过] 基线演练") {
 		t.Errorf("with access.local_bind the L0 step must pass:\n%s", with)
+	}
+}
+
+// TestRehearsalWarmsCacheFirst (D-484): the default branch moved after the
+// last warm-up, so the project cache is not current; the rehearsal warms it
+// before its L0 runs, and the cache then holds the head the rehearsal ran at
+// (no wait for the daemon's next warm-up).
+func TestRehearsalWarmsCacheFirst(t *testing.T) {
+	profiles, err := schema.LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, a, _, _ := kit.WorldTuned(t, &kit.ScriptQueue{}, func(c *app.Config) { c.Profiles = profiles })
+	f.PushMain(map[string]string{"p.go": "package p\n"}, "move the head")
+	head := f.RemoteSHA("refs/heads/" + f.TargetName())
+	cache := filepath.Join(f.Home, "cache", "p")
+	if launch.WarmCurrent(cache, head) {
+		t.Fatal("precondition: the cache must not be warm at the new head")
+	}
+	if _, err := a.OnboardRehearse(context.Background(), "p"); err != nil {
+		t.Fatal(err)
+	}
+	if !launch.WarmCurrent(cache, head) {
+		t.Errorf("after the rehearsal the cache is not warm at %s (warmed %q)", head, launch.WarmedCommit(cache))
 	}
 }

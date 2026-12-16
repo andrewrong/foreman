@@ -2927,3 +2927,9 @@ decisions:
     enforced_by: "test:window-add-cwd-from-project-config；test:window-add-cwd-flag-wins；test:window-add-cwd-needs-config-or-flag；test:window-add-dev-cwd-is-current-dir"
     status: active
     # end D-482
+  - id: D-484
+    date: 2026-12-16
+    statement: "（任务 484；补充 D-135（L0 离线读项目缓存）、D-088（预热触发）与 D-425（接入演练），不修改它们，F8；事因：whiteboard（npm）接入时 foremand 启动预热因 mise.toml 声明的 node 尚未安装而失败，该提交被记为已失败、不再重试，之后装好 node 也不重热；演练的 L0 在空缓存上跑 npm ci --offline，报 ENOTCACHED，看起来像锁文件有问题，实为缓存从未预热）D-484：`foreman onboard rehearse` 在更新镜像、定下默认分支头之后、跑任何一步之前先预热项目缓存（与 foremand 同一路径，已是最新则为空操作）；该头此前预热失败的记录在此清除并重试（失败原因，如工具未安装，可能已排除）；仍失败则演练在开始前以预热的失败原因中止，不去跑会在空缓存上报离线错误的 L0。不改 foremand 自己的预热触发（失败的头仍等头移动才重试）。npm 根仍设置 npm_config_store_dir（只产生 Unknown env config 警告，D-359 ④），本条不处理。"
+    enforced_by: "test:rehearsal-warms-cache-first；test:rehearsal-warm-retries-failed-head"
+    status: active
+    # end D-484
