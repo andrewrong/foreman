@@ -30,7 +30,7 @@ ps) [ -f "$FAKE_DOCKER_STATE" ] && echo web-1 ;;
 inspect) [ -f "$FAKE_DOCKER_STATE" ] && echo "/web-1|running||0|$(cat "$FAKE_DOCKER_STATE")" ;;
 image) exit 0 ;;
 compose) [ "$GREETING" = boom ] && { echo "invalid GREETING=boom"; exit 1; }
-	for a in "$@"; do [ "$a" = up ] && pwd > "$FAKE_DOCKER_STATE"; done ;;
+	for a in "$@"; do case "$a" in up) pwd > "$FAKE_DOCKER_STATE" ;; stop) rm -f "$FAKE_DOCKER_STATE" ;; logs) echo "web-1  | hello logs" ;; esac; done ;;
 esac
 exit 0
 `

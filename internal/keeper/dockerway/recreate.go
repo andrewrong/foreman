@@ -22,6 +22,12 @@ func (w *Way) Recreate(ctx context.Context, s *services.Service) error {
 	if err == nil {
 		err = w.settle(ctx, s)
 	}
+	return scrub(s, err)
+}
+
+// scrub returns err with every value of the service's env replaced by "***"
+// (nil stays nil): compose output may echo them.
+func scrub(s *services.Service, err error) error {
 	if err == nil {
 		return nil
 	}

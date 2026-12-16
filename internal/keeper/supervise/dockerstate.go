@@ -54,10 +54,13 @@ func WriteDocker(dir string, st DockerState) {
 }
 
 // DockerText is the `foreman status` text of the docker service in dir: what
-// the watch saw last, unknown before its first check.
+// the watch saw last, unknown before its first check; an owner stop (D-478)
+// shows at once, not at the next check.
 func DockerText(dir string) string {
 	st, ok := ReadDocker(dir)
 	switch {
+	case (Spec{Dir: dir}).OwnerStopped():
+		return "已停止（owner 停止）"
 	case !ok || st.State == DockerUnknown:
 		return "状态未知（docker 未答复或尚未检查）"
 	case st.State == DockerRunning:
