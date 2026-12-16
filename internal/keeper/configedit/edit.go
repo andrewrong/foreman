@@ -197,8 +197,8 @@ func (ed *Editor) Open(ctx context.Context, id string, e services.Edit, m map[st
 	case s == nil:
 		invalid("没有声明的服务 " + e.Service)
 		return
-	case s.Way == "docker" || s.IsInstall() || s.External():
-		invalid("服务 " + e.Service + " 不是由 keeper 直接启动的主机服务，不接受配置提议")
+	case s.Way == "docker" || s.IsInstall():
+		invalid("服务 " + e.Service + " 不是由 keeper 直接启动的主机或外部服务，不接受配置提议")
 		return
 	}
 	if e.Move != "" {

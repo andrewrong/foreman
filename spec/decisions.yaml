@@ -2854,3 +2854,10 @@ decisions:
     enforced_by: "test:env-file-parses-same-as-inline；test:env-file-round-trips-values；test:env-file-refuses-bad-input；test:env-split-plan-is-verbatim；test:env-split-plan-refuses-differences；test:env-split-applied-through-keeper；test:env-join-reverses-split；test:env-split-refuses-without-changes；test:env-move-propose-validates；test:env-move-queues-from-cli；test:env-edit-targets-env-file；test:env-edit-rolls-back-env-file；test:config-check-reports-env-file"
     status: active
     # end D-461
+  - id: D-471
+    date: 2026-12-16
+    amends: D-461
+    statement: "（owner 2026-12-16；事因：线上 foreman config env-split ollama 被拒“不是由 keeper 直接启动的主机服务”；owner 要求包括 ollama 在内的每个后台服务都经 keeper 管理、经程序化提议修改，不手改文件）D-471 补充 D-461 与 D-357（D-461 的“仅限宿主服务”一句改为宿主与 way = external 服务）：① way = \"external\" 的服务接受 env.X 提议与 foreman config env-split、env-join，校验、询问、备份、应用、重启与健康检查失败回滚都与宿主服务完全相同（环境编辑重启服务，健康检查不过则恢复旧文本并再启动；搬移不重启）。② external 的 env_file 与宿主同样合法，加载后 Service.Env 与内联写法是同一个 map，supervise 启动子进程时传入的环境不变；external 不接受的键（repo、build、deploy、keep 等，见 D-357）仍被拒绝，提议改这些键以“无效”结束且不改文件。③ docker 与 install 服务仍拒绝一切配置提议与搬移（无变化）。④ 未覆盖：真实 ollama 与线上 services.toml。"
+    enforced_by: "test:env-split-accepts-external-service；test:env-edit-restarts-external-service；test:config-propose-still-refuses-docker-and-install；test:external-service-starts-with-env-file"
+    status: active
+    # end D-471
