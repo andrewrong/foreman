@@ -880,6 +880,7 @@ tests:
 - {"name":"test:prod-http-path-rejected","covers":["D-444"]}
 - {"name":"test:prod-in-session-via-path-in-srt","covers":["D-342"]}
 - {"name":"test:prod-list-names-only","covers":["D-432"]}
+- {"name":"test:prod-list-shows-keeper-services","covers":["D-473"]}
 - {"name":"test:prod-log-docker-failure","covers":["D-432"]}
 - {"name":"test:prod-log-docker-redacts","covers":["D-432"]}
 - {"name":"test:prod-log-docker-refuses-odd-container-name","covers":["D-432"]}
@@ -887,7 +888,12 @@ tests:
 - {"name":"test:prod-log-docker-since-grep","covers":["D-432"]}
 - {"name":"test:prod-log-docker-tail-cap","covers":["D-432"]}
 - {"name":"test:prod-log-docker-timeout","covers":["D-432"]}
+- {"name":"test:prod-log-finds-keeper-log-without-log-path","covers":["D-473"]}
+- {"name":"test:prod-log-keeper-docker-service","covers":["D-473"]}
+- {"name":"test:prod-log-keeper-services-end-to-end","covers":["D-473"]}
 - {"name":"test:prod-log-lines-cap","covers":["D-432"]}
+- {"name":"test:prod-log-project-log-path-wins","covers":["D-473"]}
+- {"name":"test:prod-log-reaches-external-service","covers":["D-473"]}
 - {"name":"test:prod-log-service-allowlist","covers":["D-432"]}
 - {"name":"test:prod-log-since-grep-tail","covers":["D-432"]}
 - {"name":"test:prod-log-since-log-formats","covers":["D-432"]}

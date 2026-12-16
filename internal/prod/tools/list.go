@@ -31,12 +31,35 @@ func (b *Broker) httpNames(p *schema.Project, project string) []string {
 	return names
 }
 
+// logNames are the services whose log can be read: the project's declared ones
+// then keeper's for it, each once (D-473).
+func (b *Broker) logNames(p *schema.Project, project string) []string {
+	var names []string
+	seen := map[string]bool{}
+	add := func(n string) {
+		if !seen[n] {
+			seen[n] = true
+			names = append(names, n)
+		}
+	}
+	for _, s := range p.Services {
+		add(s.Name)
+	}
+	if b.Keeper != nil {
+		for _, k := range b.Keeper(project) {
+			add(k.Name)
+		}
+	}
+	return names
+}
+
 // list names what can be asked for; it shows no path, locator or URL (PR-6).
 func (b *Broker) list(p *schema.Project, r Request, c caller) outcome {
 	var sb strings.Builder
 	sb.WriteString("log services:\n")
-	for _, s := range p.Services {
-		sb.WriteString("  " + s.Name + "\n")
+	logs := b.logNames(p, r.Project)
+	for _, n := range logs {
+		sb.WriteString("  " + n + "\n")
 	}
 	sb.WriteString("databases:\n")
 	for _, db := range p.Databases {
@@ -51,5 +74,5 @@ func (b *Broker) list(p *schema.Project, r Request, c caller) outcome {
 	for _, n := range names {
 		sb.WriteString("  " + n + "\n")
 	}
-	return outcome{text: strings.TrimRight(sb.String(), "\n"), access: "-", rows: len(p.Services) + len(p.Databases) + len(names)}
+	return outcome{text: strings.TrimRight(sb.String(), "\n"), access: "-", rows: len(logs) + len(p.Databases) + len(names)}
 }
