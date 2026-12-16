@@ -59,7 +59,7 @@ func (r *rig) upgrades() *upOwner {
 }
 
 func (r *rig) newUpgrades(o *upOwner) *configedit.Upgrades {
-	return &configedit.Upgrades{Home: r.home, Clock: r.clk, Owner: o, Images: r.way,
+	return &configedit.Upgrades{Clock: r.clk, Owner: o, Images: r.way,
 		Notify:  r.dep.Notify,
 		Restart: func(ctx context.Context, s *services.Service) { r.dep.Restart(ctx, s) }}
 }
@@ -200,7 +200,6 @@ func TestUpgradeExternalRejectKeepsRunning(t *testing.T) {
 // what compose declares, what is pulled locally and at the registry.
 type imageDocker struct {
 	*fakeDocker
-	imu      sync.Mutex
 	compose  string              // compose config --format json output
 	local    map[string][]string // ref -> RepoDigests of the local image
 	ids      map[string]string   // ref -> image id
@@ -223,8 +222,8 @@ func (d *imageDocker) Run(ctx context.Context, c dockerway.Cmd) (string, error) 
 
 // handle answers the image and registry commands; handled is false for the rest.
 func (d *imageDocker) handle(a []string) (handled bool, out string, err error) {
-	d.imu.Lock()
-	defer d.imu.Unlock()
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	fail := fmt.Errorf("exit status 1")
 	switch {
 	case a[0] == "compose" && a[len(a)-3] == "config":

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -35,7 +36,6 @@ type ImageWay interface {
 // docker image is there and applies it only on a yes (D-476). Nothing is
 // upgraded unasked; a no is final for that very version.
 type Upgrades struct {
-	Home  string
 	Clock clock.Clock
 	Owner Owner
 	// Images is the docker side; nil leaves docker services alone.
@@ -68,7 +68,7 @@ func (u *Upgrades) Poll(ctx context.Context, all []*services.Service) {
 		before := st
 		u.look(ctx, s, &st)
 		u.settle(ctx, s, &st)
-		if fmt.Sprint(st) != fmt.Sprint(before) {
+		if !reflect.DeepEqual(st, before) {
 			raw, _ := json.Marshal(st)
 			_ = os.MkdirAll(filepath.Dir(file), 0o755)
 			_ = os.WriteFile(file, raw, 0o600)
