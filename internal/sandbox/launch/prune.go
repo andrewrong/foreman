@@ -51,6 +51,16 @@ func PruneWarmCopies(pol policy.Policy) int {
 	defer lease.Close()
 	n := pruneOverlay(pol.GoCache(), filepath.Join(lease.Dir, goCacheName))
 	n += capOverlay(pol.GoCache(), overlayMaxFiles)
+	return n + dropLangCopies(pol, lease)
+}
+
+// dropLangCopies removes the language caches of the Run directory that are full
+// copies (no link marker) of the leased warm version's, and returns how many. A
+// copy made before any version was warm holds only what npm wrote into it
+// (_logs), and one made from an older version lacks what the warm-up added
+// since: the next prepareCaches clones the leased version again (D-359, D-485).
+func dropLangCopies(pol policy.Policy, lease *Lease) int {
+	n := 0
 	for _, name := range pol.LangCaches() {
 		dst, src := pol.LangCache(name), filepath.Join(lease.Dir, name)
 		if !isRealDir(dst) || !isDir(src) || isUvCache(dst) != isUvCache(src) {

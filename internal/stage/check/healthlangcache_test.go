@@ -37,6 +37,35 @@ func TestHealthCheckSeesPackagesAddedToWarmCache(t *testing.T) {
 	}
 }
 
+// D-485: a health run directory made before any warm version existed (the
+// first onboarding rehearsal, a daemon check ahead of the first warm-up) holds
+// npm's own files in its cache copy (_logs). The next run, once a version is
+// warm, must clone the warm cache instead of keeping that copy, or `npm ci
+// --offline` fails with ENOTCACHED although the project is warmed.
+func TestHealthRunDirMadeBeforeWarmUpGetsTheWarmCache(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
+	head := w.fetchHead()
+	w.env.Policy.CacheRoot = ""
+	w.env.Policy.LangCaches = map[string]string{"npm_config_cache": "npm"}
+
+	w.env.Policy.ProjectCacheDir = filepath.Join(w.root, "no-cache-yet") // a cache master without a warm version
+	testkit.WriteFileMode(t, filepath.Join(w.env.Policy.ProjectCacheDir, ".keep"), "", 0o600)
+	npmLogs := []string{"sh", "-c", `mkdir -p "$npm_config_cache/_logs" && : > "$npm_config_cache/_logs/debug.log"`}
+	if h, err := RunHealth(context.Background(), w.env, w.healthReq(head, npmLogs)); err != nil || !h.OK {
+		t.Fatalf("run before any warm-up: %+v %v", h, err)
+	}
+
+	master, version := warmNoGoProject(t, w)
+	testkit.WriteFileMode(t, filepath.Join(master, version, "npm", "yallist-3.1.1.tgz"), "tarball", 0o600)
+	w.env.Policy.ProjectCacheDir = master
+	needs := []string{"sh", "-c", `test -f "$npm_config_cache/yallist-3.1.1.tgz"`}
+	if h, err := RunHealth(context.Background(), w.env, w.healthReq(head, needs)); err != nil || !h.OK {
+		t.Fatalf("run after the warm-up keeps the copy made before it: %+v %v", h, err)
+	}
+}
+
 // warmNoGoProject is a real warm-up of a checkout without go.mod: it makes a
 // live cache version but runs no go step (a cold GOCACHE compile took 60s on a
 // loaded CI shard). For tests about cache cloning, not about Go.
