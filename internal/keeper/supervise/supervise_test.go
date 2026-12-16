@@ -255,6 +255,32 @@ func TestSuperviseHealthyReadsTheStatusLine(t *testing.T) {
 	}
 }
 
+// test:health-probe-accepts-redirect (D-487): 200..399 is healthy, 4xx, 5xx
+// and transport errors are not; the redirect target (a closed port here) is
+// never followed.
+func TestHealthProbeAcceptsRedirect(t *testing.T) {
+	t.Parallel()
+	status := func(code int) string {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if code >= 300 && code < 400 {
+				w.Header().Set("Location", "http://127.0.0.1:1/login")
+			}
+			w.WriteHeader(code)
+		}))
+		t.Cleanup(srv.Close)
+		return srv.URL
+	}
+	ctx := context.Background()
+	for code, want := range map[int]bool{200: true, 204: true, 302: true, 301: true, 399: true, 404: false, 500: false} {
+		if got := Healthy(ctx, status(code)); got != want {
+			t.Errorf("status %d: healthy = %v, want %v", code, got, want)
+		}
+	}
+	if Healthy(ctx, "http://127.0.0.1:1/") {
+		t.Error("a closed port is not healthy")
+	}
+}
+
 func TestSuperviseRestartsUnhealthyService(t *testing.T) {
 	t.Parallel()
 	var sick atomic.Bool

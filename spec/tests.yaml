@@ -591,6 +591,7 @@ tests:
 - {"name":"test:health-env-shmget-split","covers":["D-355"]}
 - {"name":"test:health-ok-before-cache-warm","covers":["D-241"]}
 - {"name":"test:health-ok-before-onboarding-checks","covers":["D-364"]}
+- {"name":"test:health-probe-accepts-redirect","covers":["D-487"]}
 - {"name":"test:health-restart-new-version-forces","covers":["D-411"]}
 - {"name":"test:health-restart-own-config-forces","covers":["D-411"]}
 - {"name":"test:health-restart-record-without-version-forces","covers":["D-411"]}

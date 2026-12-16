@@ -2951,3 +2951,9 @@ decisions:
     enforced_by: "test:check-error-spike-level-decides"
     status: active
     # end D-486
+  - id: D-487
+    date: 2026-12-16
+    statement: "（任务 487；补充 D-140 与 D-345 ⑥ 的健康判定，不修改它们：二者已是 amends 条目，F8；事因：FreshRSS 的 / 永远 302 到登录页，keeper 只认 2xx，首次部署报“健康检查未连续通过”，而容器其实健康；很多 web 应用都会重定向 /）D-487：keeper 对 HTTP health 地址的判定统一为状态码 200 至 399 健康（与 Kubernetes httpGet 探针同一规则），仍不跟随重定向（目标可能不在本机），4xx、5xx 与连不上仍不健康，不解释响应体。唯一实现是 supervise.Healthy，supervise 的开机与重启判断、deploy 的连续通过判断、keeper/checks、foreman status、foreman ship 与 docker way 的 settle 都经它，没有第二份。supervise.Call（生命周期协议调用）不是健康判断，仍只认 2xx。"
+    enforced_by: "test:health-probe-accepts-redirect"
+    status: active
+    # end D-487
