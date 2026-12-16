@@ -595,6 +595,7 @@ tests:
 - {"name":"test:health-restart-record-without-version-forces","covers":["D-411"]}
 - {"name":"test:health-restart-same-version-keeps-verdict","covers":["D-411"]}
 - {"name":"test:health-restart-unhealthy-forces","covers":["D-411"]}
+- {"name":"test:health-run-dir-made-before-warm-up-gets-the-warm-cache","covers":["D-485"]}
 - {"name":"test:hook-ignores-other-commands","covers":["D-225"]}
 - {"name":"test:hook-pre-commit-blocks-stale-tree","covers":["D-225","ops:ops"]}
 - {"name":"test:idle-after-config","covers":["D-362"]}

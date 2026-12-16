@@ -2939,3 +2939,9 @@ decisions:
     enforced_by: "test:rehearsal-warms-cache-first；test:rehearsal-warm-retries-failed-head"
     status: active
     # end D-484
+  - id: D-485
+    date: 2026-12-16
+    statement: "（任务 485；补充 D-359（体检运行目录的缓存副本不刷新）与 D-178（暖版本租用），不修改它们，F8；事因：whiteboard 的演练在缓存已预热后 L0 仍报 npm ci --offline ENOTCACHED；预热缓存里有该包，npm 10 用预热缓存的副本离线安装成功。根因：演练与体检的运行目录是持久的，在暖版本出现之前的那次运行（预热失败或尚未预热时的演练与体检）给它留下一份只有 npm 自己写的 _logs 的语言缓存副本；D-359 的丢弃只发生在“已有暖版本记录”的运行之后，所以该副本此后第一次租到暖版本时 prepareCaches 把非空目录原样保留，离线命令读的是它而不是预热缓存，运行结束才被丢弃，要到再下一次运行才恢复）D-485：运行第一次租用暖版本（运行目录还没有版本记录），或原记录的版本已不存在而改租现行版本时，先丢弃该运行目录里与暖版本对应的语言缓存完整副本（与 D-359 体检后丢弃同一规则：不是 uv 链接农场，类型一致），再由 prepareCaches 从租到的版本克隆。GOCACHE 覆盖层、uv 链接农场与暖版本没有的缓存不动。未处理：npm_config_store_dir 的 Unknown env config 警告（D-359 ④）；未在真实 whiteboard 上重放（仅在复制的缓存上确认 npm 10 离线安装可用，并读到演练运行目录的状态）。"
+    enforced_by: "test:health-run-dir-made-before-warm-up-gets-the-warm-cache"
+    status: active
+    # end D-485

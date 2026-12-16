@@ -46,6 +46,9 @@ func writeMarker(master, base, name string) {
 // second command keeps its version: the private uv cache links into it, so
 // the same version is leased again while it exists; once it is gone those
 // links are stale and are dropped, and the live version is leased instead.
+// A version leased for the first time, or in place of a gone one, also drops the
+// full copies of its language caches the Run dir already has: they are not clones
+// of it (D-485).
 // There being no warm cache, a failed lease, or noCache, give a nil lease and
 // the policy unchanged: the Run then starts with empty private caches.
 func (l Launcher) leaseWarm(pol policy.Policy, noCache bool) (*Lease, policy.Policy) {
@@ -69,6 +72,7 @@ func (l Launcher) leaseWarm(pol policy.Policy, noCache bool) (*Lease, policy.Pol
 			}
 			return nil, pol
 		}
+		dropLangCopies(pol, lease) // made before a version was warm, or from one that is gone (D-485)
 	}
 	writeMarker(master, base, lease.Name)
 	return lease, pol.WithWarm(l.warmFor(pol, lease))
