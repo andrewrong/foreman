@@ -74,14 +74,7 @@ func ReadChecks(dir string) CheckState {
 }
 
 // WriteChecks replaces the record in dir.
-func WriteChecks(dir string, st CheckState) {
-	_ = os.MkdirAll(filepath.Dir(checkPath(dir)), 0o700)
-	raw, _ := json.Marshal(st)
-	tmp := checkPath(dir) + ".tmp"
-	if os.WriteFile(tmp, raw, 0o600) == nil {
-		_ = os.Rename(tmp, checkPath(dir))
-	}
-}
+func WriteChecks(dir string, st CheckState) { writeJSONIfChanged(checkPath(dir), st) }
 
 // CheckText is the status suffix of the open checker problems of the service
 // in dir, in key order, then the note that its data directory is too large to

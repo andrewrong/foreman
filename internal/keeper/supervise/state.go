@@ -37,14 +37,7 @@ func ReadState(dir string) (State, bool) {
 }
 
 // WriteState publishes st for the service in dir.
-func WriteState(dir string, st State) {
-	_ = os.MkdirAll(filepath.Dir(statePath(dir)), 0o700)
-	raw, _ := json.Marshal(st)
-	tmp := statePath(dir) + ".tmp"
-	if os.WriteFile(tmp, raw, 0o600) == nil {
-		_ = os.Rename(tmp, statePath(dir))
-	}
-}
+func WriteState(dir string, st State) { writeJSONIfChanged(statePath(dir), st) }
 
 func clearState(dir string) { _ = os.Remove(statePath(dir)) }
 
