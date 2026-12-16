@@ -35,8 +35,9 @@ type leakScenario struct {
 // subcommand that is missing here (privguard P5).
 func leakTable() map[string][]leakScenario {
 	return map[string][]leakScenario{
-		"version":  {{name: "secrets present", args: []string{"version"}, secret: shortSentinel, fileMode: 0o600}},
-		"worktree": {{name: "not a repository", args: []string{"worktree", "sweep", "--repo", "/nonexistent"}, secret: shortSentinel, fileMode: 0o600}},
+		"version":   {{name: "secrets present", args: []string{"version"}, secret: shortSentinel, fileMode: 0o600}},
+		"privguard": {{name: "not a repository", args: []string{"privguard", "scan", "/nonexistent"}, secret: shortSentinel, fileMode: 0o600}},
+		"worktree":  {{name: "not a repository", args: []string{"worktree", "sweep", "--repo", "/nonexistent"}, secret: shortSentinel, fileMode: 0o600}},
 		"status": {
 			{name: "daemon not running", args: []string{"status"}, secret: shortSentinel, fileMode: 0o600},
 		},

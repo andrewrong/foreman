@@ -923,6 +923,13 @@ tests:
 - {"name":"test:privguard-own-secret-blocks-push","covers":["D-287"]}
 - {"name":"test:privguard-own-secret-exact-match","covers":["D-287"]}
 - {"name":"test:privguard-refusal-explains-rules","covers":["D-160"]}
+- {"name":"test:privguard-scan-all-branches","covers":["D-483"]}
+- {"name":"test:privguard-scan-clean-repo","covers":["D-483"]}
+- {"name":"test:privguard-scan-commit-identity","covers":["D-483"]}
+- {"name":"test:privguard-scan-finds-leak-in-old-commit","covers":["D-483"]}
+- {"name":"test:privguard-scan-owner-terms","covers":["D-483"]}
+- {"name":"test:privguard-scan-usage","covers":["D-483"]}
+- {"name":"test:privguard-text-rules","covers":["D-483"]}
 - {"name":"test:probe-finds-mise-under-owner-home","covers":["D-380"]}
 - {"name":"test:probe-legacy-start-ignores-caller-tz","covers":["D-418"]}
 - {"name":"test:probe-new-start-is-zone-free","covers":["D-418"]}

@@ -70,17 +70,17 @@ func isNoreply(email string) bool {
 // CommitsInRange lists the commits of "git log <rng>" in dir (for example
 // "base..head"). git runs with a scrubbed environment: no user or system
 // config, no inherited variables except PATH.
-func CommitsInRange(ctx context.Context, dir, rng string) ([]Commit, error) {
+func CommitsInRange(ctx context.Context, dir string, revs ...string) ([]Commit, error) {
 	const sep, end = "\x1f", "\x1e"
 	format := strings.Join([]string{"%H", "%an", "%ae", "%cn", "%ce", "%B"}, sep) + end
-	cmd := exec.CommandContext(ctx, "git", "log", "--format="+format, rng, "--")
+	cmd := exec.CommandContext(ctx, "git", append(append([]string{"log", "--format=" + format}, revs...), "--")...)
 	cmd.Dir = dir
 	cmd.Env = ScrubbedGitEnv()
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	raw, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("privguard: git log %s: %v: %s", rng, err, strings.TrimSpace(stderr.String()))
+		return nil, fmt.Errorf("privguard: git log %s: %v: %s", strings.Join(revs, " "), err, strings.TrimSpace(stderr.String()))
 	}
 	var out []Commit
 	for _, rec := range strings.Split(string(raw), end) {
@@ -99,8 +99,8 @@ func CommitsInRange(ctx context.Context, dir, rng string) ([]Commit, error) {
 }
 
 // CheckRange runs CheckCommit on every commit of the range.
-func (sc *Scanner) CheckRange(ctx context.Context, dir, rng string) ([]Finding, error) {
-	commits, err := CommitsInRange(ctx, dir, rng)
+func (sc *Scanner) CheckRange(ctx context.Context, dir string, revs ...string) ([]Finding, error) {
+	commits, err := CommitsInRange(ctx, dir, revs...)
 	if err != nil {
 		return nil, err
 	}

@@ -2927,3 +2927,9 @@ decisions:
     enforced_by: "test:window-add-cwd-from-project-config；test:window-add-cwd-flag-wins；test:window-add-cwd-needs-config-or-flag；test:window-add-dev-cwd-is-current-dir"
     status: active
     # end D-482
+  - id: D-483
+    date: 2026-12-16
+    statement: "（任务 483；owner 2026-12-16：隐私检查必须总在任何发布之前运行；补充 D-014、D-126 与 D-133，不修改它们，F8；事因：foreman 发出的每次 push 都过 privguard，但新项目的第一次发布由 owner 在 foreman 之外（gh repo create 加 git push）完成，没有任何检查，privguard.yaml 承诺的独立 CLI 也不存在）D-483：foreman privguard scan <dir>，不需要守护进程，对本地 git 仓库当作首次发布来判断。① 范围：HEAD 的整棵工作树（privguard.ScanTreeHits，P1/P2 与词表）加所有本地分支与 HEAD 从根提交起的每个非合并提交（PushGate 同一套逻辑，起点为空树：新增行的 P1/P2 与词表、新增或修改文件的 P3、作者与提交者身份与提交信息的 P4）；已从工作树删除、只留在历史里的值照样命中。不认行内豁免标记（没有可登记原因的更早状态）。② 词表：owner 的全局词表（config/sensitive-terms.txt，必须存在且至少一条，否则退出 2，不能在没有词表时说“通过”）加 config/projects/*.toml 中 repo_path 等于 <dir> 的项目自己的词表（取真实路径比较）。③ 输出（中文）：每个命中一行“命中：文件:行”（工作树）、“命中：文件@提交前 8 位:行”（历史）或“命中：commit:<完整提交 id>: 种类 [规则]”（身份），不含被匹配的值，重复行合并，按字典序；末行写命中总数与处理提示（历史里的值要改写提交，工作树里删除不够）。无命中输出一行通过说明。④ 退出码：0 无命中，1 有命中，2 用法错误或无法扫描（不是 git 仓库、词表缺失、配置读不出）。⑤ 不提供 redact 与 history（privguard.yaml 的 invocation 已改为只写 scan）。⑥ 未覆盖：只扫本地分支与 HEAD，不扫 tag、stash、reflog 与远端引用；合并提交本身不单独扫（其父提交已扫，与 PushGate 相同）；没有 .privguard/allow.yaml 的豁免。⑦ P2 的 IPv4 规则（全部扫描共用）再放过不指向任何真实主机的地址：未指定地址 0.0.0.0 与 RFC 5737 文档段 192.0.2.0/24、198.51.100.0/24、203.0.113.0/24（回环 127.0.0.0/8 原本已放过）；其余私网与公网地址照旧命中。事因：监听全部网卡的 server.listen(port, '0.0.0.0') 被误判。"
+    enforced_by: "test:privguard-text-rules；test:privguard-scan-clean-repo；test:privguard-scan-finds-leak-in-old-commit；test:privguard-scan-all-branches；test:privguard-scan-commit-identity；test:privguard-scan-owner-terms；test:privguard-scan-usage"
+    status: active
+    # end D-483

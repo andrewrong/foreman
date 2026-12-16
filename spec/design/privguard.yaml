@@ -5,7 +5,7 @@ schema: foreman.privguard/1
 invocation:
   - "foreman：每次 push 前对 base..head 运行（diff、commit 元数据、PR 标题与正文）；会话日志进入 context.md 前运行 redact 模式（ACR-01）"
   - "CI：PR 作业扫 base..head；nightly 扫全历史"
-  - "独立 CLI：privguard scan [--range A..B] | redact | history"
+  - "独立 CLI：foreman privguard scan <dir>（D-483）：首次发布前扫本地仓库的 HEAD 工作树与全部本地分支从根提交起的每个提交；不起守护进程。redact 与 history 不提供（推送前检查与 nightly 已覆盖）"
 
 rules:
   - id: P1
