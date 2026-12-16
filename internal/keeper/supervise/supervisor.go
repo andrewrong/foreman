@@ -262,7 +262,13 @@ func (s *Supervisor) Start(spec Spec, fresh bool) error {
 		s.mu.Unlock()
 		close(p.done)
 	}()
-	return writePid(spec.Dir, pf)
+	if err := writePid(spec.Dir, pf); err != nil {
+		return err
+	}
+	if spec.External {
+		recordProgram(spec.Dir, cmd.Path, cmd.Dir) // run/ exists now
+	}
+	return nil
 }
 
 // Stop sends SIGTERM to the whole process group of name, SIGKILL after grace.

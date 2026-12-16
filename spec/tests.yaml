@@ -456,11 +456,14 @@ tests:
 - {"name":"test:exec-runner-cancel-sends-sigterm-first","covers":["D-325"]}
 - {"name":"test:exec-runner-kills-group-after-grace","covers":["D-325"]}
 - {"name":"test:exec-runner-lingering-child-keeps-the-real-exit","covers":["D-367"]}
+- {"name":"test:external-program-adopted-without-record-shows-nothing","covers":["D-475"]}
+- {"name":"test:external-program-identity-recorded","covers":["D-475"]}
 - {"name":"test:external-service-deploy-refused","covers":["D-357"]}
 - {"name":"test:external-service-needs-no-project-repo","covers":["D-357"]}
 - {"name":"test:external-service-runs-and-restarts-like-host","covers":["D-357"]}
 - {"name":"test:external-service-starts-with-env-file","covers":["D-471"]}
 - {"name":"test:external-service-through-foreman-commands","covers":["D-357"]}
+- {"name":"test:external-status-shows-program-version","covers":["D-475"]}
 - {"name":"test:external-way-accepts-host-fields-only","covers":["D-357"]}
 - {"name":"test:external-way-rejects-repo-and-deploy-fields","covers":["D-357"]}
 - {"name":"test:failed-language-warm-leaves-its-cache-out-of-the-record","covers":["D-178"]}
