@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/keeper/checks"
 	"github.com/andrewrong/foreman/internal/keeper/configedit"
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/keeper/dockerway"
@@ -201,7 +202,12 @@ func newKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*s
 	watch := (&dockerway.Watcher{Way: way, Clock: clk, Owner: owner, Notify: out.Send}).Poll  // D-472, D-479
 	upgrades := &configedit.Upgrades{Clock: clk, Owner: owner, Images: way, Notify: out.Send, // D-476
 		Restart: func(ctx context.Context, s *services.Service) { dep.Restart(ctx, s) }}
-	k.DockerWatch = func(ctx context.Context, all []*services.Service) { watch(ctx, all); upgrades.Poll(ctx, all) }
+	chk := &checks.Checker{Clock: clk, Home: home, Notify: out.Send, Docker: way} // D-480
+	k.DockerWatch = func(ctx context.Context, all []*services.Service) {
+		watch(ctx, all)
+		upgrades.Poll(ctx, all)
+		chk.Poll(ctx, all)
+	}
 	k.DeployFailed = owner.DeployFailed                      // D-415
 	k.CheckServices = configedit.CheckServicesBin(home, bin) // D-377
 	if self := all[deploy.SelfName]; self != nil {

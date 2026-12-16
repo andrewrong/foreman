@@ -57,5 +57,5 @@ func (s *Service) finishExternal(home string) error {
 	if s.Dir == "" {
 		s.Dir = filepath.Join(home, "services", s.Name)
 	}
-	return errors.Join(errs...)
+	return errors.Join(append(errs, s.finishCheck())...)
 }

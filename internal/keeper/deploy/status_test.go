@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
 
 // line is the status line of service name.
@@ -87,5 +88,26 @@ func TestStatusClearsWaitWhenDeployed(t *testing.T) {
 	}
 	if st := StatusText(r.home, m); strings.Contains(st, "等待中") || strings.Contains(st, "进行中") {
 		t.Fatalf("status after the batch: %q", st)
+	}
+}
+
+// test:status-shows-check-problem (D-480): a service with an active checker
+// problem shows it on its status line, and only that service does.
+func TestStatusShowsCheckProblem(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	m, err := services.Parse(home, "[services.sick]\nway = \"external\"\nrun = [\"/bin/sick\"]\n[services.well]\nway = \"external\"\nrun = [\"/bin/well\"]\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	since := time.Date(2026, 3, 4, 5, 6, 0, 0, time.Local)
+	supervise.WriteChecks(m["sick"].Dir, supervise.CheckState{Problems: map[string]supervise.CheckProblem{
+		"health_fail": {Since: since, Detail: "健康检查已连续失败 3 次"}}})
+	st := StatusText(home, m)
+	if l, want := line(st, "sick"), "；检查问题：健康检查已连续失败 3 次（自 03-04 05:06）"; !strings.HasSuffix(l, want) {
+		t.Fatalf("sick line %q lacks %q", l, want)
+	}
+	if l := line(st, "well"); strings.Contains(l, "检查问题") {
+		t.Fatalf("well line %q", l)
 	}
 }
