@@ -41,7 +41,7 @@ exit 0
 // test:keeper-wires-docker-way (D-345): the keeper as `foreman keeper` builds
 // it ships a docker service through the docker CLI found on PATH (a fake one
 // here) with the runtime's secrets directory, and `foreman status` then shows
-// the service as docker at that version.
+// the service as running at that version, from the container watch (D-472).
 func TestKeeperWiresDockerWay(t *testing.T) {
 	home := keeperHome(t, dockerService)
 	work := shortHome(t)
@@ -109,8 +109,12 @@ func TestKeeperWiresDockerWay(t *testing.T) {
 			t.Errorf("docker log lacks %q:\n%s", want, raw)
 		}
 	}
+	clk.Advance(dockerway.DefaultWatchEvery) // D-472: the watch of the next poll fills in the container state
+	if err := k.Poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	status := KeeperStatus(home)
-	if !strings.Contains(status, "web") || !strings.Contains(status, sha[:8]) || !strings.Contains(status, "docker") {
+	if !strings.Contains(status, "web") || !strings.Contains(status, sha[:8]) || !strings.Contains(status, "运行中") {
 		t.Errorf("status:\n%s", status)
 	}
 }

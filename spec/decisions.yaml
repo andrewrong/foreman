@@ -2867,3 +2867,9 @@ decisions:
     enforced_by: "test:prod-log-finds-keeper-log-without-log-path；test:prod-log-project-log-path-wins；test:prod-log-reaches-external-service；test:prod-list-shows-keeper-services；test:prod-log-keeper-docker-service；test:prod-log-keeper-services-end-to-end"
     status: active
     # end D-473
+  - id: D-472
+    date: 2026-12-16
+    statement: "（任务 472；补充 D-345、D-416 与 D-458，不修改它们，F8；事因：way = docker 的服务只在部署的 settle 期间被检查，之后容器死了或不健康 keeper 与 foreman status 都不知道，只剩 docker 自己的重启策略）D-472：keeper 持续观察已部署的 docker 服务，只观察与通知，不重启容器（docker 的重启策略仍是恢复手段，refuseDocker 的拒绝不变）。① 观察：keeper 每个轮询末尾调用 dockerway.Watcher，它按 keeper 的时钟限速，默认每 1 分钟（DefaultWatchEvery）检查一轮，轮询间隔 5 秒时即约每 12 个 tick 一次；对每个已有 current 的 docker 服务经现有 docker 运行器（docker ps、docker inspect，与 settle 同一读法）读容器状态，再读声明的 health URL。判定：没有容器或任一容器不是 running/restarting（exited、dead 等）为已停止；容器 restarting、容器健康检查 unhealthy、或 health URL 不通为不健康（已停止优先）；docker 不答复为状态未知，不算问题、不计数。② 状态：判定写入 <服务目录>/run/docker-watch.json（supervise.DockerState：状态、自何时、原因、连续异常次数、是否已通知），foreman status 的 keeper 服务段据此显示 运行中 / 已停止：原因 / 不健康：原因 / 状态未知（docker 未答复或尚未检查），取代原来只写 docker；因为 status 与 keeper 是两个进程，记录写文件，且 keeper 重启后异常计数与已通知标记仍在，不重复通知。③ 通知：已停止或不健康连续两次检查（badChecks = 2）才发一条 owner 通知（中文，经 keeper 现有的 Notify，即部署失败用的 outbox），文字含服务名、容器与原因，并说明 keeper 不重启容器；单次异常不通知，已通知后状态在已停止与不健康之间变化不再重发；恢复为运行中后发一条恢复通知，之后无变化不再通知。④ 未部署（没有 current）的 docker 服务不检查。⑤ 核实（任务 472）：非 boot 的 host 与 external 服务（keeper 调 Reconcile 只传 boot = true 的 spec）在 foreman start 或部署启动后若崩溃，keeper 不会重启它；这与 keeper.yaml 的 boot 定义（“keeper 启动时拉起”）不矛盾，本决策不改它，只在此记录。"
+    enforced_by: "test:docker-watch-reports-stopped-container；test:docker-watch-notifies-once-per-transition；test:docker-watch-ignores-single-blip；test:docker-watch-notifies-recovery；test:docker-watch-is-rate-limited；test:docker-status-shows-container-state；test:keeper-wires-docker-way"
+    status: active
+    # end D-472

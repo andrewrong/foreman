@@ -374,8 +374,14 @@ tests:
 - {"name":"test:docker-rollback-needs-image","covers":["D-345"]}
 - {"name":"test:docker-service-declaration","covers":["D-345"]}
 - {"name":"test:docker-settle-checks-container-state","covers":["D-345"]}
+- {"name":"test:docker-status-shows-container-state","covers":["D-472"]}
 - {"name":"test:docker-status-shows-current","covers":["D-345"]}
 - {"name":"test:docker-timeouts-and-cooldown","covers":["D-345"]}
+- {"name":"test:docker-watch-ignores-single-blip","covers":["D-472"]}
+- {"name":"test:docker-watch-is-rate-limited","covers":["D-472"]}
+- {"name":"test:docker-watch-notifies-once-per-transition","covers":["D-472"]}
+- {"name":"test:docker-watch-notifies-recovery","covers":["D-472"]}
+- {"name":"test:docker-watch-reports-stopped-container","covers":["D-472"]}
 - {"name":"test:docs-status-from-tracked-mirror","covers":["D-143"]}
 - {"name":"test:draft-check-acceptance-base-failure-shown","covers":["D-424"]}
 - {"name":"test:draft-check-acceptance-clean-checkout","covers":["D-424"]}
@@ -640,7 +646,7 @@ tests:
 - {"name":"test:keeper-toolchain-env","covers":["D-417"]}
 - {"name":"test:keeper-toolchain-preflight","covers":["D-417"]}
 - {"name":"test:keeper-unknown-process-state-starts-nothing","covers":["D-369"]}
-- {"name":"test:keeper-wires-docker-way","covers":["D-345"]}
+- {"name":"test:keeper-wires-docker-way","covers":["D-345","D-472"]}
 - {"name":"test:kept-run-dir-empty-cache-refilled","covers":["D-351"]}
 - {"name":"test:kill-run-reaps-orphans-after-leader-exit","covers":["D-442"]}
 - {"name":"test:kill-run-reaps-session-descendants","covers":["D-442"]}
