@@ -1064,6 +1064,8 @@ tests:
 - {"name":"test:rehearsal-report-conclusion-first","covers":["D-425"]}
 - {"name":"test:rehearsal-runs-l0-in-project-sandbox","covers":["D-464"]}
 - {"name":"test:rehearsal-runs-shell-l0-verbatim","covers":["D-463"]}
+- {"name":"test:rehearsal-warm-retries-failed-head","covers":["D-484"]}
+- {"name":"test:rehearsal-warms-cache-first","covers":["D-484"]}
 - {"name":"test:rehearse-route-does-not-block-others","covers":["D-425"]}
 - {"name":"test:repair-cap-one-per-failure","covers":["D-321"]}
 - {"name":"test:repair-handoff-note-sections","covers":["D-301"]}
