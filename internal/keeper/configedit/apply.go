@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+
+	"github.com/andrewrong/foreman/internal/keeper/services"
 )
 
 // Process sends the open questions, acts on answers and finishes the
@@ -101,7 +103,12 @@ func (ed *Editor) applyEdit(ctx context.Context, st state) bool {
 		ed.restoreEdit(st)
 		return fail("写入后的配置读不出该服务，已恢复原文件")
 	}
-	res := ed.RestartKeep(ctx, s)
+	var res Result
+	if s.Way == "docker" {
+		res = ed.recreate(ctx, s)
+	} else {
+		res = ed.RestartKeep(ctx, s)
+	}
 	if res.Draining {
 		st.Phase = "applying"
 		ed.saveEdit(st)
@@ -109,6 +116,15 @@ func (ed *Editor) applyEdit(ctx context.Context, st state) bool {
 	}
 	ed.finishApply(ctx, st, res)
 	return true
+}
+
+// recreate brings the compose project of docker service s up again (D-474);
+// there is no drain, so the result is final.
+func (ed *Editor) recreate(ctx context.Context, s *services.Service) Result {
+	if err := ed.Docker.Recreate(ctx, s); err != nil {
+		return Result{Service: s.Name, Status: "failed", Detail: err.Error()}
+	}
+	return Result{Service: s.Name, OK: true}
 }
 
 // backupFile is where the file st's edit replaces is kept.
@@ -137,8 +153,15 @@ func (ed *Editor) finishApply(ctx context.Context, st state, res Result) {
 		ed.endEdit(st, "failed: "+why, "failed", "owner", why, fmt.Sprintf("keeper：配置提议 %s 重启未通过（%s），且无法恢复备份，请立即检查 config/services.toml（备份在 keeper/configedits/backups）", st.ID, why))
 		return
 	}
-	if m, err := ed.Services(); err == nil && m[st.Edit.Service] != nil && ed.Restart != nil {
-		ed.Restart(ctx, m[st.Edit.Service])
+	if m, err := ed.Services(); err == nil && m[st.Edit.Service] != nil {
+		switch svc := m[st.Edit.Service]; {
+		case svc.Way == "docker":
+			if r := ed.recreate(ctx, svc); !r.OK {
+				ed.notify("keeper：服务 %s 恢复旧配置后重新创建容器也失败（%s），请立即检查", svc.Name, r.Detail)
+			}
+		case ed.Restart != nil:
+			ed.Restart(ctx, svc)
+		}
 	}
 	ed.endEdit(st, "rolled-back", "rolled-back", "owner", why,
 		fmt.Sprintf("keeper：配置提议 %s（%s）重启后没有通过健康检查（%s），已恢复原 services.toml 并重新启动服务", st.ID, editLabel(st.Edit), why))

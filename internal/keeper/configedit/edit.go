@@ -53,6 +53,11 @@ type Editor struct {
 	// not settle; Restart does the normal restart (with its own rollback).
 	RestartKeep func(ctx context.Context, s *services.Service) Result
 	Restart     func(ctx context.Context, s *services.Service)
+	// Docker brings a way = "docker" service's compose project up again with
+	// the declaration as it is now (D-474); nil: docker services take no edit.
+	Docker interface {
+		Recreate(ctx context.Context, s *services.Service) error
+	}
 }
 
 func (ed *Editor) notify(format string, a ...any) {
@@ -197,8 +202,14 @@ func (ed *Editor) Open(ctx context.Context, id string, e services.Edit, m map[st
 	case s == nil:
 		invalid("没有声明的服务 " + e.Service)
 		return
-	case s.Way == "docker" || s.IsInstall():
-		invalid("服务 " + e.Service + " 不是由 keeper 直接启动的主机或外部服务，不接受配置提议")
+	case s.IsInstall():
+		invalid("服务 " + e.Service + " 是安装型服务，不接受配置提议")
+		return
+	case s.Way == "docker" && ed.Docker == nil:
+		invalid("服务 " + e.Service + " 由 docker compose 管理，keeper 没有接入 docker，不接受配置提议")
+		return
+	case s.Way == "docker" && e.Move == "" && !strings.HasPrefix(e.Key, "env."):
+		invalid("服务 " + e.Service + " 由 docker compose 管理，只接受 env.X 提议与环境变量搬移")
 		return
 	}
 	if e.Move != "" {

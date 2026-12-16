@@ -9,12 +9,13 @@ import (
 	"github.com/andrewrong/foreman/internal/keeper/services"
 )
 
-// DockerWay ships a way = "docker" service (D-345; implemented by
-// internal/keeper/dockerway). Ship exports sha from workspace, builds and
-// brings it up, settles, and on a failure rolls back once to prev. rolledBack
-// says prev runs again. The deployer moves current afterwards.
+// DockerWay ships a way = "docker" service (D-345; internal/keeper/dockerway).
+// Ship exports sha from workspace, builds, brings it up, settles, and on a
+// failure rolls back once to prev (rolledBack: prev runs again); the deployer
+// moves current. Recreate brings the current release up for an env edit (D-474).
 type DockerWay interface {
 	Ship(ctx context.Context, s *services.Service, workspace, sha, prev string, takeover bool) (rolledBack bool, err error)
+	Recreate(ctx context.Context, s *services.Service) error
 }
 
 // oneDocker is the docker way of Deployer.one, after the generic gates
@@ -42,8 +43,7 @@ func (d *Deployer) oneDocker(ctx context.Context, s *services.Service, res Resul
 		}
 		return res
 	}
-	rel := filepath.Join(s.Dir, "releases", sha)
-	_ = os.WriteFile(filepath.Join(rel, stampFile), []byte(fmt.Sprint(d.Clock.Now().UnixNano())), 0o600)
+	_ = os.WriteFile(filepath.Join(s.Dir, "releases", sha, stampFile), []byte(fmt.Sprint(d.Clock.Now().UnixNano())), 0o600)
 	if err := link(s.Dir, sha); err != nil {
 		res.Detail = err.Error()
 		d.notify("服务 %s 已启动 %s，但更新 current 失败：%v", s.Name, short(sha), err)
