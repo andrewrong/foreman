@@ -117,8 +117,9 @@ func notPlaceholderEmail(line string, s, e int) bool {
 	return true
 }
 
-// validIPv4 keeps well-formed addresses; loopback (127.0.0.0/8) is not
-// identifying and is dropped.
+// validIPv4 keeps well-formed addresses; loopback (127.0.0.0/8), the
+// unspecified address 0.0.0.0 and the RFC 5737 documentation ranges name no
+// real host and are dropped.
 func validIPv4(line string, s, e int) bool {
 	if e+1 < len(line) && line[e] == '.' && line[e+1] >= '0' && line[e+1] <= '9' {
 		return false // part of a longer dotted number, e.g. a version
@@ -131,7 +132,13 @@ func validIPv4(line string, s, e int) bool {
 			return false
 		}
 	}
-	return octets[0] != "127"
+	switch {
+	case octets[0] == "127", host == "0.0.0.0":
+		return false
+	case strings.HasPrefix(host, "192.0.2."), strings.HasPrefix(host, "198.51.100."), strings.HasPrefix(host, "203.0.113."):
+		return false
+	}
+	return true
 }
 
 func fileExts() map[string]bool {

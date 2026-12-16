@@ -929,6 +929,7 @@ tests:
 - {"name":"test:privguard-scan-finds-leak-in-old-commit","covers":["D-483"]}
 - {"name":"test:privguard-scan-owner-terms","covers":["D-483"]}
 - {"name":"test:privguard-scan-usage","covers":["D-483"]}
+- {"name":"test:privguard-text-rules","covers":["D-483"]}
 - {"name":"test:probe-finds-mise-under-owner-home","covers":["D-380"]}
 - {"name":"test:probe-legacy-start-ignores-caller-tz","covers":["D-418"]}
 - {"name":"test:probe-new-start-is-zone-free","covers":["D-418"]}
