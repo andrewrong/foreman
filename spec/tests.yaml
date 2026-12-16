@@ -336,6 +336,13 @@ tests:
 - {"name":"test:cpu-exempt-names","covers":["D-443"]}
 - {"name":"test:cpu-watch-dip-resets-the-count","covers":["D-443"]}
 - {"name":"test:cpu-watch-kills-sustained-runaway","covers":["D-443"]}
+- {"name":"test:crash-counter-resets-after-window","covers":["D-479"]}
+- {"name":"test:crash-give-up-survives-keeper-restart","covers":["D-479"]}
+- {"name":"test:crash-gives-up-after-cap-with-one-notice","covers":["D-479"]}
+- {"name":"test:crash-manual-start-clears-give-up","covers":["D-479"]}
+- {"name":"test:crash-never-run-service-not-started","covers":["D-479"]}
+- {"name":"test:crash-owner-stop-stays-stopped","covers":["D-479"]}
+- {"name":"test:crash-restarts-started-service","covers":["D-479"]}
 - {"name":"test:daemon-loads-guardrails","covers":["D-311"]}
 - {"name":"test:daemon-waits-for-lock","covers":["D-113"]}
 - {"name":"test:daily-digest-from-records","covers":["D-124","D-144"]}
@@ -381,8 +388,16 @@ tests:
 - {"name":"test:docker-settle-checks-container-state","covers":["D-345"]}
 - {"name":"test:docker-status-shows-container-state","covers":["D-472"]}
 - {"name":"test:docker-status-shows-current","covers":["D-345"]}
+- {"name":"test:docker-stop-asks-owner","covers":["D-479"]}
+- {"name":"test:docker-stop-ignore-asks-once-per-episode","covers":["D-479"]}
+- {"name":"test:docker-stop-owner-command-clears-ask","covers":["D-479"]}
+- {"name":"test:docker-stop-restart-failure-notified","covers":["D-479"]}
+- {"name":"test:docker-stop-restart-on-approval","covers":["D-479"]}
 - {"name":"test:docker-stop-start-through-cli","covers":["D-478"]}
+- {"name":"test:docker-stop-status-shows-pending-ask","covers":["D-479"]}
 - {"name":"test:docker-timeouts-and-cooldown","covers":["D-345"]}
+- {"name":"test:docker-unreachable-keeps-ask","covers":["D-479"]}
+- {"name":"test:docker-unreachable-notified-once","covers":["D-479"]}
 - {"name":"test:docker-watch-ignores-single-blip","covers":["D-472"]}
 - {"name":"test:docker-watch-is-rate-limited","covers":["D-472"]}
 - {"name":"test:docker-watch-notifies-once-per-transition","covers":["D-472"]}
@@ -641,6 +656,7 @@ tests:
 - {"name":"test:keeper-migrates-once-before-switch","covers":["D-171"]}
 - {"name":"test:keeper-migration-failure-stops-restarts","covers":["D-171"]}
 - {"name":"test:keeper-prunes-releases","covers":["D-136"]}
+- {"name":"test:keeper-publishes-gave-up","covers":["D-479"]}
 - {"name":"test:keeper-publishes-service-availability","covers":["D-326"]}
 - {"name":"test:keeper-reaps-adopted-children","covers":["D-369"]}
 - {"name":"test:keeper-reexec-proceeds-when-config-unverifiable","covers":["D-307"]}
@@ -1314,6 +1330,8 @@ tests:
 - {"name":"test:strict-fake-refuses-telegram-violations","covers":["D-199"]}
 - {"name":"test:stuck-covers-idle-waiting-states","covers":["D-362"]}
 - {"name":"test:submit-skill-examples-valid","covers":["skills:skills"]}
+- {"name":"test:supervise-crash-cap","covers":["D-479"]}
+- {"name":"test:supervise-restarts-until-cap","covers":["D-479"]}
 - {"name":"test:systemic-failure-notified-once","covers":["D-141"]}
 - {"name":"test:systemic-notice-names-real-conflict","covers":["D-197"]}
 - {"name":"test:sysv-ipc-build-resolved","covers":["D-313"]}

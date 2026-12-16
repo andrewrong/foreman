@@ -205,7 +205,8 @@ func (k *Keeper) Poll(ctx context.Context) error {
 	k.retries(m).Poll(ctx, m)
 	var specs []supervise.Spec
 	for _, s := range all {
-		if s.Boot {
+		// boot services start with the keeper; the others only come back after a crash (D-479)
+		if s.Boot || (s.Way != "docker" && !s.IsInstall() && Spec(s).Ran()) {
 			specs = append(specs, Spec(s))
 		}
 	}

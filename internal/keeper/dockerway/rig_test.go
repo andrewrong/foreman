@@ -151,6 +151,7 @@ type rig struct {
 	mu     sync.Mutex
 	notes  []string
 	probe  func() bool
+	owner  *upOwner
 	n      int
 }
 

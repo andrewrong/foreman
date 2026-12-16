@@ -14,13 +14,12 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 )
 
-// Backoff constants of the restart rule: up to FreeRestarts exits within
-// Window restart at once; further ones wait FirstDelay, doubling to MaxDelay.
+// Restart rule (D-479): a service that exits is started again at once, at most
+// MaxRestarts times within Window; the exit after that makes the keeper give
+// up and leave it stopped until the owner starts it.
 const (
-	FreeRestarts = 5
-	Window       = 10 * time.Minute
-	FirstDelay   = 5 * time.Minute
-	MaxDelay     = 60 * time.Minute
+	MaxRestarts = 3
+	Window      = 10 * time.Minute
 	// ExitBusy is the exit code of a new version that found its predecessor
 	// still running: its first run does not count.
 	ExitBusy = 75
@@ -31,43 +30,24 @@ const (
 	MaxHealthRestarts = 2
 )
 
-// Backoff is the restart bookkeeping of one service.
-type Backoff struct {
-	exits []time.Time
-	next  time.Time
-}
+// Crashes are the exits of one service within Window.
+type Crashes struct{ exits []time.Time }
 
-// Exited records an exit at now and returns whether the owner must be told
-// (the backoff has started or grown). free exits do not count.
-func (b *Backoff) Exited(now time.Time, free bool) (notify bool) {
+// Exited records an exit at now and reports whether it is more than
+// MaxRestarts within Window (the keeper gives up). free exits do not count.
+func (c *Crashes) Exited(now time.Time, free bool) (gaveUp bool) {
 	if free {
 		return false
 	}
-	kept := b.exits[:0]
-	for _, t := range b.exits {
+	kept := c.exits[:0]
+	for _, t := range c.exits {
 		if now.Sub(t) < Window {
 			kept = append(kept, t)
 		}
 	}
-	b.exits = append(kept, now)
-	over := len(b.exits) - FreeRestarts
-	if over <= 0 {
-		b.next = time.Time{}
-		return false
-	}
-	d := FirstDelay
-	for i := 1; i < over && d < MaxDelay; i++ {
-		d *= 2
-	}
-	b.next = now.Add(min(d, MaxDelay))
-	return true
+	c.exits = append(kept, now)
+	return len(c.exits) > MaxRestarts
 }
-
-// Ready reports whether a restart may happen at now.
-func (b *Backoff) Ready(now time.Time) bool { return !now.Before(b.next) }
-
-// Next is the earliest restart time (zero when none is held back).
-func (b *Backoff) Next() time.Time { return b.next }
 
 type proc struct {
 	spec    Spec
@@ -77,15 +57,13 @@ type proc struct {
 	code    int
 	fresh   bool // first run of a new version
 	counted bool // the exit was handled
-	bo      Backoff
+	crashes Crashes
 	// failingSince is when the health check began to fail without a pass in
 	// between; healthRestarts are the times of restarts caused by it.
 	failingSince   time.Time
 	healthRestarts []time.Time
-	// started is when the process was launched; startFailed is set while the
-	// last attempt to launch it failed; badSince is when the outage the keeper
-	// publishes (state.json, D-326) began.
-	started     time.Time
+	// startFailed is set while the last attempt to launch it failed; badSince is
+	// when the outage the keeper publishes (state.json, D-326) began.
 	startFailed bool
 	badSince    time.Time
 }
@@ -204,8 +182,22 @@ func (s *Supervisor) Running(name string) (pid int, ok bool) {
 }
 
 // Start launches spec in current/ in a new process group. fresh marks the
-// first run of a newly deployed version (exit 75 is then free).
+// first run of a newly deployed version (exit 75 is then free). It is how the
+// owner or a deploy starts a service: a give-up (D-479) is cleared and the
+// crashes counted so far are forgotten.
 func (s *Supervisor) Start(spec Spec, fresh bool) error {
+	if err := os.Remove(gaveUpPath(spec.Dir)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if st, ok := ReadState(spec.Dir); ok && st.Reason == ReasonGaveUp {
+		clearState(spec.Dir) // status must not keep saying it until the next poll
+	}
+	return s.start(spec, fresh, false)
+}
+
+// start is Start; keepCrashes carries the crash count over to the new process
+// (the keeper's own restarts).
+func (s *Supervisor) start(spec Spec, fresh, keepCrashes bool) error {
 	if len(spec.Run) == 0 {
 		return errors.New("supervise: empty run")
 	}
@@ -239,10 +231,13 @@ func (s *Supervisor) Start(spec Spec, fresh bool) error {
 	}
 	start, _, _ := ProcInfo(cmd.Process.Pid)
 	pf := PidFile{Pid: cmd.Process.Pid, StartTime: start}
-	p := &proc{spec: spec, pid: pf, cmd: cmd, done: make(chan struct{}), fresh: fresh, started: s.Clock.Now()}
+	p := &proc{spec: spec, pid: pf, cmd: cmd, done: make(chan struct{}), fresh: fresh}
 	s.mu.Lock()
 	if old := s.procs[spec.Name]; old != nil {
-		p.bo, p.badSince = old.bo, old.badSince
+		p.badSince = old.badSince
+		if keepCrashes {
+			p.crashes = old.crashes
+		}
 	}
 	if s.procs == nil {
 		s.procs = map[string]*proc{}
@@ -315,8 +310,8 @@ func (s *Supervisor) waitDead(p *proc, grace time.Duration) bool {
 }
 
 // Reconcile starts every spec whose process is gone, unless the owner stopped
-// it, its backoff holds it back, or its health URL already answers (a process
-// somebody else, such as crew during migration, still runs).
+// it, the keeper gave up on it (D-479), or its health URL already answers (a
+// process somebody else, such as crew during migration, still runs).
 func (s *Supervisor) Reconcile(ctx context.Context, specs []Spec) {
 	now := s.Clock.Now()
 	for _, spec := range specs {
@@ -339,16 +334,16 @@ func (s *Supervisor) reconcileOne(ctx context.Context, p *proc, spec Spec, now t
 	if _, err := os.Stat(spec.Current()); err != nil && !spec.External { // not deployed yet
 		return
 	}
-	if p.pid.Pid != 0 && !p.counted {
-		s.noteExit(p, spec, now)
+	if _, gaveUp := ReadGaveUp(spec.Dir); gaveUp {
+		return
 	}
-	if !p.bo.Ready(now) {
+	if p.pid.Pid != 0 && !p.counted && s.noteExit(p, spec, now) {
 		return
 	}
 	if spec.Health != "" && Healthy(ctx, spec.Health) {
 		return
 	}
-	if err := s.Start(spec, false); err != nil {
+	if err := s.start(spec, false, true); err != nil {
 		s.mu.Lock()
 		p.startFailed = true
 		s.mu.Unlock()
@@ -356,26 +351,26 @@ func (s *Supervisor) reconcileOne(ctx context.Context, p *proc, spec Spec, now t
 	}
 }
 
-func (s *Supervisor) noteExit(p *proc, spec Spec, now time.Time) {
+// noteExit counts the exit of p and, when it is more than MaxRestarts within
+// Window, gives up: the record makes every later reconcile (and keeper) leave
+// the service stopped, and the owner is told once (D-479).
+func (s *Supervisor) noteExit(p *proc, spec Spec, now time.Time) (gaveUp bool) {
 	s.mu.Lock()
 	free := p.fresh && p.code == ExitBusy
 	p.counted = true
-	notify := p.bo.Exited(now, free)
-	next := p.bo.Next()
+	gaveUp = p.crashes.Exited(now, free)
+	code := p.code
 	s.mu.Unlock()
-	if notify {
-		s.notify(fmt.Sprintf("服务 %s 反复退出，下次重启推迟到 %s", spec.Name, next.Format("15:04")))
+	if !gaveUp {
+		return false
 	}
-}
-
-// NextRestart is when name may be started again (zero: now).
-func (s *Supervisor) NextRestart(name string) time.Time {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if p := s.procs[name]; p != nil {
-		return p.bo.Next()
+	detail := exitDetail(spec, code, p.done != nil)
+	if err := writeGaveUp(spec.Dir, GaveUp{Since: now, Detail: detail}); err != nil {
+		s.notify(fmt.Sprintf("服务 %s 反复崩溃但无法记录放弃重启：%v", spec.Name, err))
+		return false
 	}
-	return time.Time{}
+	s.notify(fmt.Sprintf("服务 %s 连续崩溃（%s 内自动重启 %d 次后仍退出），keeper 不再重启它，保持停止；最后一次：%s。排查后用 foreman start %s 启动", spec.Name, Window, MaxRestarts, detail, spec.Name))
+	return true
 }
 
 // watchHealth restarts a live service whose health URL has been failing for
@@ -410,7 +405,7 @@ func (s *Supervisor) watchHealth(ctx context.Context, p *proc, spec Spec, now ti
 	s.notify(fmt.Sprintf("服务 %s 健康检查已连续失败 %s，重启", spec.Name, spec.RestartUnhealthy))
 	s.Stop(spec.Name, StopGrace)
 	restarts := append(recent, now)
-	if err := s.Start(spec, false); err != nil {
+	if err := s.start(spec, false, true); err != nil {
 		s.notify(fmt.Sprintf("服务 %s 重启失败：%v", spec.Name, err))
 		return
 	}

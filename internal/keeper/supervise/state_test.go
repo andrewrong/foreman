@@ -50,33 +50,29 @@ func TestKeeperPublishesServiceAvailability(t *testing.T) {
 	}
 }
 
-// A crash loop is unavailable from the moment the backoff holds the service
-// back, and the outage keeps its start across restarts that die again.
-func TestKeeperPublishesCrashLoop(t *testing.T) {
+// A service the keeper gave up on is unavailable until it is started again.
+func TestKeeperPublishesGaveUp(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	sp := spec(t, "svc", "exit:1")
 	s, clk, _ := newSup()
-	for range FreeRestarts + 1 {
+	for range MaxRestarts + 1 {
 		s.Reconcile(ctx, []Spec{sp})
 		<-s.procs["svc"].done
 	}
 	if _, ok := ReadState(sp.Dir); ok {
-		t.Fatal("free restarts are not an outage")
+		t.Fatal("restarts within the cap are not an outage")
 	}
-	noted := clk.Now()
-	s.Reconcile(ctx, []Spec{sp}) // sixth exit: backoff starts
-	st, ok := ReadState(sp.Dir)
-	if !ok || st.Reason != ReasonStart || !st.Next.Equal(noted.Add(FirstDelay)) || st.Since.IsZero() {
-		t.Fatalf("backoff: %+v %v", st, ok)
-	}
-	clk.Advance(FirstDelay)
-	s.Reconcile(ctx, []Spec{sp}) // restarted, exits again at once
-	<-s.procs["svc"].done
-	clk.Advance(time.Second)
+	gave := clk.Now()
 	s.Reconcile(ctx, []Spec{sp})
-	if st2, ok := ReadState(sp.Dir); !ok || !st2.Since.Equal(st.Since) {
-		t.Fatalf("since moved while the outage lasted: %+v vs %+v", st2, st)
+	st, ok := ReadState(sp.Dir)
+	if !ok || st.Reason != ReasonGaveUp || !st.Since.Equal(gave) {
+		t.Fatalf("gave up: %+v %v", st, ok)
+	}
+	clk.Advance(time.Minute)
+	s.Reconcile(ctx, []Spec{sp})
+	if st2, _ := ReadState(sp.Dir); !st2.Since.Equal(gave) {
+		t.Fatalf("since moved while the outage lasted: %+v", st2)
 	}
 }
 

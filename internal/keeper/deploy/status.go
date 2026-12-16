@@ -102,10 +102,9 @@ func unavailable(s *services.Service) string {
 	case supervise.ReasonHealth:
 		return fmt.Sprintf("不可用：健康检查失败（自 %s）", since)
 	case supervise.ReasonStart:
-		if !st.Next.IsZero() {
-			return fmt.Sprintf("不可用：启动失败，下次重启 %s（自 %s）", st.Next.Local().Format("15:04"), since)
-		}
 		return fmt.Sprintf("不可用：启动失败（自 %s）", since)
+	case supervise.ReasonGaveUp:
+		return fmt.Sprintf("崩溃过多已停止，等待 owner 处理（自 %s）", since)
 	}
 	return ""
 }

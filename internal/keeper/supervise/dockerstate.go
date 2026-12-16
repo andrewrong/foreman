@@ -22,12 +22,20 @@ const (
 // DockerState is the last watch verdict, since when it holds, why, and how
 // the owner notice stands: Bad counts consecutive stopped or unhealthy checks
 // and Notified says the owner was told, so a keeper restart repeats nothing.
+// AskID is the restart question of a stop foreman did not do (D-479), kept
+// from the second bad check until the service runs again; AskDone says it was
+// answered and acted on. Unreachable says the owner was told that docker does
+// not answer, until it does.
 type DockerState struct {
 	State    string    `json:"state"`
 	Since    time.Time `json:"since"`
 	Detail   string    `json:"detail,omitempty"`
 	Bad      int       `json:"bad,omitempty"`
 	Notified bool      `json:"notified,omitempty"`
+
+	AskID       string `json:"ask_id,omitempty"`
+	AskDone     bool   `json:"ask_done,omitempty"`
+	Unreachable bool   `json:"unreachable,omitempty"`
 }
 
 func dockerPath(dir string) string { return filepath.Join(dir, "run", DockerFileName) }
@@ -65,6 +73,8 @@ func DockerText(dir string) string {
 		return "状态未知（docker 未答复或尚未检查）"
 	case st.State == DockerRunning:
 		return "运行中"
+	case st.State == DockerStopped && st.AskID != "" && !st.AskDone:
+		return "已停止（非 foreman 停止，等待 owner 决定）"
 	case st.State == DockerStopped:
 		return "已停止：" + st.Detail
 	}
