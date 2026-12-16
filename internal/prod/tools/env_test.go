@@ -42,7 +42,8 @@ type world struct {
 	mu      sync.Mutex
 	notices []notice
 	health  map[string]string
-	sqlSpec []sqlx.Spec // specs of sql calls seen by the spy runner (nil: real runner)
+	keeper  map[string][]KeeperLog // by project: what keeper's services.toml gives
+	sqlSpec []sqlx.Spec            // specs of sql calls seen by the spy runner (nil: real runner)
 	spy     func(sqlx.Spec, string) (sqlx.Result, error)
 }
 
@@ -79,6 +80,7 @@ func newWorld(t *testing.T) *world {
 	w.b = New(Deps{
 		Project: func(name string) (*schema.Project, bool) { return w.proj, name == "demo" },
 		Health:  func(string) map[string]string { return w.health },
+		Keeper:  func(project string) []KeeperLog { return w.keeper[project] },
 		Audit:   w.aud,
 		Clock:   w.clk,
 		Notice: func(_ context.Context, subject, text string) error {

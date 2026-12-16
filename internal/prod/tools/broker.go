@@ -25,6 +25,9 @@ type Deps struct {
 	Project func(name string) (*schema.Project, bool)
 	// Health maps a project's service names to their health URLs.
 	Health func(project string) map[string]string
+	// Keeper gives the log targets of a project's services in keeper's
+	// services.toml (D-473); for KeeperProject, every service.
+	Keeper func(project string) []KeeperLog
 	Audit  *audit.Store
 	Clock  clock.Clock
 	// Notice queues one owner notice (kind outside the Telegram pushed ones).
@@ -39,6 +42,18 @@ type Deps struct {
 	Exec func(ctx context.Context, name string, args ...string) ([]byte, error)
 	// Zone reads zone-less log timestamps; nil means the daemon's local zone.
 	Zone *time.Location
+}
+
+// KeeperProject is the pseudo-project of services that belong to no project
+// (an external program such as ollama, D-357): foreman prod keeper log <name>.
+const KeeperProject = "keeper"
+
+// KeeperLog is where a keeper service's log is read (D-473): Path is the file
+// keeper writes for a host or external service; Docker marks a service that
+// has no file and is read with docker logs.
+type KeeperLog struct {
+	Name, Path string
+	Docker     bool
 }
 
 // Request is one broker call.
@@ -105,6 +120,9 @@ type outcome struct {
 func (b *Broker) Do(ctx context.Context, r Request) (string, error) {
 	start := b.Clock.Now()
 	p, ok := b.Project(r.Project)
+	if !ok && r.Project == KeeperProject {
+		p, ok = &schema.Project{}, true
+	}
 	if !ok {
 		err := &Denied{"unknown-project", "unknown project " + r.Project}
 		b.record(ctx, audit.Entry{Caller: "unknown", Project: r.Project, Tool: r.Tool, Target: r.Target}, start, outcome{}, err, 0)

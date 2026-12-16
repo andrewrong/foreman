@@ -83,6 +83,48 @@ func TestProdLogDockerServiceEndToEnd(t *testing.T) {
 	}
 }
 
+// test:prod-log-keeper-services-end-to-end (D-473): with a real services.toml in
+// the home, the hooks the daemon mounts read a host service whose project toml
+// has no log_path and an external service that belongs to no project (as
+// project "keeper"), from the file keeper writes, each with one audit row.
+func TestProdLogKeeperServicesEndToEnd(t *testing.T) {
+	t.Parallel()
+	w := newCIWorldTuned(t, noSeed, nil)
+	svcDir := filepath.Join(t.TempDir(), "svc")
+	testkit.WriteFile(t, filepath.Join(w.Cfg.Home, "config", "services.toml"), `
+[services.worker]
+way = "host"
+repo = "o/p"
+dir = "`+svcDir+`/worker"
+build = ["true"]
+artifacts = ["bin"]
+run = ["./bin"]
+
+[services.ollama]
+way = "external"
+dir = "`+svcDir+`/ollama"
+run = ["ollama", "serve"]
+`)
+	testkit.WriteFile(t, filepath.Join(svcDir, "worker", "logs", "worker.log"), "worker boot\nworker ready\n")
+	testkit.WriteFile(t, filepath.Join(svcDir, "ollama", "logs", "ollama.log"), "ollama listening\n")
+	proj := &schema.Project{GitHubRepo: "o/p", Services: []schema.Service{{Name: "worker"}}, Prod: schema.Prod{LinesMax: 50}}
+	hooks := w.App.ProdHooks(w.Cfg, func(name string) (*schema.Project, bool) { return proj, name == "p" })
+	for _, c := range []struct{ project, target, want string }{{"p", "worker", "worker ready"}, {"keeper", "ollama", "ollama listening"}} {
+		out, err := hooks.Do(context.Background(), server.ProdRequest{Project: c.project, Tool: "log", Target: c.target, As: "ann"})
+		if err != nil || !strings.Contains(out, c.want) {
+			t.Errorf("%s/%s: %q, %v", c.project, c.target, out, err)
+		}
+		var n int
+		Query(t, w.App, `SELECT count(*) FROM prod_audit WHERE project = '`+c.project+`' AND tool = 'log' AND target = '`+c.target+`' AND result = 'ok'`, &n)
+		if n != 1 {
+			t.Errorf("%s/%s: %d audit rows", c.project, c.target, n)
+		}
+	}
+	if _, err := hooks.Do(context.Background(), server.ProdRequest{Project: "p", Tool: "log", Target: "ollama", As: "ann"}); err == nil {
+		t.Error("project p read the external service, which belongs to no project")
+	}
+}
+
 // test:prod-session-denies-secret-dirs (PR-11): the sandbox policy of a model
 // session denies read and write on secrets_dir and every dsn_from.dir, so a
 // session cannot open the credentials foremand uses for foreman prod.

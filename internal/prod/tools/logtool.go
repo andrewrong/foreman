@@ -122,22 +122,46 @@ func (f *logFilter) keep(line string) bool {
 	return f.re == nil || f.re.MatchString(line)
 }
 
-// log returns the newest filtered lines of a declared service's log (PR-7).
-func (b *Broker) log(ctx context.Context, p *schema.Project, r Request) (outcome, error) {
-	var path, container string
+// logTarget finds where a service's log is: the project toml's log_path or
+// container wins; a service it does not declare that way is looked up in
+// keeper's services.toml (D-473); any other name is refused.
+func (b *Broker) logTarget(ctx context.Context, p *schema.Project, r Request) (path, container string, err error) {
+	if r.Target == "" {
+		return "", "", &Denied{"unknown-service", "not a declared service: "}
+	}
 	for _, s := range p.Services {
-		if s.Name == r.Target && r.Target != "" {
+		if s.Name == r.Target {
 			path, container = s.LogPath, s.Container
 		}
 	}
-	if path == "" && container == "" {
-		return outcome{}, &Denied{"unknown-service", "not a declared service: " + r.Target}
+	if path != "" || container != "" {
+		return path, container, nil
+	}
+	if b.Keeper != nil {
+		for _, k := range b.Keeper(r.Project) {
+			switch {
+			case k.Name != r.Target:
+			case k.Docker:
+				container, err = b.composeContainer(ctx, k.Name)
+				return "", container, err
+			default:
+				return k.Path, "", nil
+			}
+		}
+	}
+	return "", "", &Denied{"unknown-service", "not a declared service: " + r.Target}
+}
+
+// log returns the newest filtered lines of a service's log (PR-7).
+func (b *Broker) log(ctx context.Context, p *schema.Project, r Request) (outcome, error) {
+	path, container, err := b.logTarget(ctx, p, r)
+	if err != nil {
+		return outcome{}, err
 	}
 	f := &logFilter{zone: b.Zone}
 	if f.zone == nil {
 		f.zone = time.Local
 	}
-	var err error
 	if f.since, err = parseSince(r.Since, b.Clock.Now()); err != nil {
 		return outcome{}, err
 	}

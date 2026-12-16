@@ -7,6 +7,7 @@ import (
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/keeper/supervise"
 	"github.com/andrewrong/foreman/internal/prod/audit"
 	"github.com/andrewrong/foreman/internal/prod/tools"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
@@ -23,6 +24,7 @@ func (a *App) ProdHooks(cfg Config, project func(string) (*schema.Project, bool)
 	b := tools.New(tools.Deps{
 		Project: project,
 		Health:  func(name string) map[string]string { return prodHealth(cfg, project, name) },
+		Keeper:  func(name string) []tools.KeeperLog { return prodKeeperLogs(cfg, project, name) },
 		Audit:   audit.New(a.Stores.Work),
 		Clock:   cfg.Clock,
 		Notice: func(ctx context.Context, subject, text string) error {
@@ -63,6 +65,30 @@ func prodHealth(cfg Config, project func(string) (*schema.Project, bool), name s
 		if s.Repo == p.GitHubRepo && s.Health != "" {
 			out[s.Name] = s.Health
 		}
+	}
+	return out
+}
+
+// prodKeeperLogs gives the log targets of the keeper services of a project (the
+// ones whose repo is the project's repo); for the keeper pseudo-project, of
+// every service, external ones included (D-473). A host or external service
+// logs to <dir>/logs/<name>.log; a docker service has no file; an install
+// service has no process and so no log.
+func prodKeeperLogs(cfg Config, project func(string) (*schema.Project, bool), name string) []tools.KeeperLog {
+	p, known := project(name)
+	if !known && name != tools.KeeperProject {
+		return nil
+	}
+	all, err := services.Load(cfg.Home, filepath.Join(cfg.Home, "config", "services.toml"))
+	if err != nil {
+		return nil
+	}
+	var out []tools.KeeperLog
+	for _, s := range all {
+		if known && (p.GitHubRepo == "" || s.Repo != p.GitHubRepo) || s.IsInstall() {
+			continue
+		}
+		out = append(out, tools.KeeperLog{Name: s.Name, Path: supervise.Spec{Name: s.Name, Dir: s.Dir}.LogPath(), Docker: s.Way == "docker"})
 	}
 	return out
 }
