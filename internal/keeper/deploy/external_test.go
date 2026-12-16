@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // external is a no-repo service (D-357) whose program writes what it was
@@ -110,6 +111,29 @@ func TestExternalServiceRunsAndRestartsLikeHost(t *testing.T) {
 	if n := strings.Join(owner.notices, "\n"); !strings.Contains(n, "已重启") || !strings.Contains(n, "已停止（owner）") || !strings.Contains(n, "已启动") ||
 		strings.Contains(n, "foreman deploy") {
 		t.Fatalf("owner notices: %q", n)
+	}
+}
+
+// test:external-service-starts-with-env-file (D-471): an external service
+// declared with env_file, loaded from services.toml like keeper does, starts
+// with the file's variables (values verbatim) in its process environment.
+func TestExternalServiceStartsWithEnvFile(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	testkit.WriteFile(t, filepath.Join(r.home, "config", "env", "ollama.env"), "FOO=a=b # c\nPAD=  x  \n")
+	all, err := services.Parse(r.home, "[services.ollama]\nway = \"external\"\nboot = true\nenv_file = \"env/ollama.env\"\n"+
+		"run = [\"sh\", \"-c\", \"echo \\\"$FOO|$PAD|\\\" > $KEEPER_SERVICE_DIR/seen; exec sleep 3600\"]\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := all["ollama"]
+	r.t.Cleanup(func() { r.sup.Stop(s.Name, 0) })
+	k, _ := newKeeper(r, s)
+	if err := k.Poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(spinFile(t, filepath.Join(s.Dir, "seen"))); got != "a=b # c|  x  |" {
+		t.Fatalf("service saw %q", got)
 	}
 }
 

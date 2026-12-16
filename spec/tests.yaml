@@ -317,6 +317,7 @@ tests:
 - {"name":"test:config-propose-service-rejects-invalid-install","covers":["D-467"]}
 - {"name":"test:config-propose-service-rejects-other-tables","covers":["D-467"]}
 - {"name":"test:config-propose-service-verifies-appended-result","covers":["D-467"]}
+- {"name":"test:config-propose-still-refuses-docker-and-install","covers":["D-471"]}
 - {"name":"test:config-reload-applies-body-check","covers":["D-165"]}
 - {"name":"test:config-reload-applies-body-derive","covers":["D-258"]}
 - {"name":"test:config-reload-applies-migration-dirs","covers":["D-235"]}
@@ -427,6 +428,7 @@ tests:
 - {"name":"test:e2e-merging-ci-fail-reaches-coder","covers":["D-446"]}
 - {"name":"test:e2e-repair-fresh-session","covers":["D-301"]}
 - {"name":"test:e2e-retry-session-holds-merged-main","covers":["D-413"]}
+- {"name":"test:env-edit-restarts-external-service","covers":["D-471"]}
 - {"name":"test:env-edit-rolls-back-env-file","covers":["D-461"]}
 - {"name":"test:env-edit-targets-env-file","covers":["D-461"]}
 - {"name":"test:env-fault-handoff-leaves-note-for-main-window","covers":["D-384"]}
@@ -437,6 +439,7 @@ tests:
 - {"name":"test:env-move-propose-validates","covers":["D-461"]}
 - {"name":"test:env-move-queues-from-cli","covers":["D-461"]}
 - {"name":"test:env-signature-unwritable-path","covers":["D-386"]}
+- {"name":"test:env-split-accepts-external-service","covers":["D-471"]}
 - {"name":"test:env-split-applied-through-keeper","covers":["D-461"]}
 - {"name":"test:env-split-plan-is-verbatim","covers":["D-461"]}
 - {"name":"test:env-split-plan-refuses-differences","covers":["D-461"]}
@@ -450,6 +453,7 @@ tests:
 - {"name":"test:external-service-deploy-refused","covers":["D-357"]}
 - {"name":"test:external-service-needs-no-project-repo","covers":["D-357"]}
 - {"name":"test:external-service-runs-and-restarts-like-host","covers":["D-357"]}
+- {"name":"test:external-service-starts-with-env-file","covers":["D-471"]}
 - {"name":"test:external-service-through-foreman-commands","covers":["D-357"]}
 - {"name":"test:external-way-accepts-host-fields-only","covers":["D-357"]}
 - {"name":"test:external-way-rejects-repo-and-deploy-fields","covers":["D-357"]}
