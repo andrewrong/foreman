@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 )
 
@@ -57,19 +58,44 @@ func recordProgram(dir, cmdPath, cwd string) {
 	}
 }
 
+// readProgram is the record in the service dir; ok is false when there is none.
+func readProgram(dir string) (rec Program, ok bool) {
+	raw, err := os.ReadFile(filepath.Join(dir, "run", ProgramFileName))
+	if err != nil || json.Unmarshal(raw, &rec) != nil || rec.Lookup == "" {
+		return Program{}, false
+	}
+	return rec, true
+}
+
+// ProgramUpdate is the program the service in dir is running (from its record)
+// and the one on disk now. changed is true only when both are known and differ.
+func ProgramUpdate(dir string) (started, now Program, changed bool) {
+	started, ok := readProgram(dir)
+	if !ok {
+		return Program{}, Program{}, false
+	}
+	now, ok = identify(started.Lookup)
+	return started, now, ok && !now.same(started)
+}
+
+// ID names this very file on disk: the same program never has two IDs, a
+// replaced one has another.
+func (p Program) ID() string {
+	return p.Path + "|" + strconv.FormatInt(p.Size, 10) + "|" + p.Mtime.UTC().Format(time.RFC3339Nano)
+}
+
 // ProgramText is the `foreman status` text of the external service in dir, led
 // by the "；" that joins it to the status line: the day its program was last
 // changed, and, once the program on disk is another than the one the process
 // was started from, that the update waits for a restart. "" when the service
 // has no record (started by an older keeper).
 func ProgramText(dir string) string {
-	raw, err := os.ReadFile(filepath.Join(dir, "run", ProgramFileName))
-	var rec Program
-	if err != nil || json.Unmarshal(raw, &rec) != nil || rec.Lookup == "" {
+	rec, ok := readProgram(dir)
+	if !ok {
 		return ""
 	}
 	text := "；程序 " + rec.Mtime.Local().Format("01-02") + " 更新"
-	if now, ok := identify(rec.Lookup); !ok || !now.same(rec) {
+	if _, now, changed := ProgramUpdate(dir); changed || now == (Program{}) {
 		text += "；程序已更新，重启后生效"
 	}
 	return text

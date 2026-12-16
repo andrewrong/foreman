@@ -1348,6 +1348,13 @@ tests:
 - {"name":"test:unix-sockets-follow-local-bind","covers":["D-106"]}
 - {"name":"test:unusable-run-dir-matches-nothing","covers":["D-356"]}
 - {"name":"test:unusable-run-dir-signals-nothing","covers":["D-356"]}
+- {"name":"test:upgrade-docker-approve-pulls-and-recreates","covers":["D-476"]}
+- {"name":"test:upgrade-docker-detects-new-image-daily","covers":["D-476"]}
+- {"name":"test:upgrade-docker-failure-rolls-back","covers":["D-476"]}
+- {"name":"test:upgrade-docker-reject-keeps-image","covers":["D-476"]}
+- {"name":"test:upgrade-external-approve-restarts","covers":["D-476"]}
+- {"name":"test:upgrade-external-notice-once","covers":["D-476"]}
+- {"name":"test:upgrade-external-reject-keeps-running","covers":["D-476"]}
 - {"name":"test:usage-limit-backs-off-and-turns-scarce","covers":["D-210"]}
 - {"name":"test:usage-limit-pauses-once","covers":["D-173"]}
 - {"name":"test:usage-limit-reset-time","covers":["D-173"]}

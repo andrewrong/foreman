@@ -198,9 +198,12 @@ func newKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*s
 			}
 			return m, err
 		}}
-	k.DockerWatch = (&dockerway.Watcher{Way: way, Clock: clk, Notify: out.Send}).Poll // D-472
-	k.DeployFailed = owner.DeployFailed                                               // D-415
-	k.CheckServices = configedit.CheckServicesBin(home, bin)                          // D-377
+	watch := (&dockerway.Watcher{Way: way, Clock: clk, Notify: out.Send}).Poll                            // D-472
+	upgrades := &configedit.Upgrades{Home: home, Clock: clk, Owner: owner, Images: way, Notify: out.Send, // D-476
+		Restart: func(ctx context.Context, s *services.Service) { dep.Restart(ctx, s) }}
+	k.DockerWatch = func(ctx context.Context, all []*services.Service) { watch(ctx, all); upgrades.Poll(ctx, all) }
+	k.DeployFailed = owner.DeployFailed                      // D-415
+	k.CheckServices = configedit.CheckServicesBin(home, bin) // D-377
 	if self := all[deploy.SelfName]; self != nil {
 		k.SelfBin = filepath.Join(self.Dir, "current", "bin", "foreman")
 		k.ConfigCheck = deploy.ConfigCheckBin(home) // D-307
