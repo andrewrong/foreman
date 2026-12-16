@@ -573,6 +573,12 @@ tests:
 - {"name":"test:inbox-rejects-privguard-hit-in-goal","covers":["D-459"]}
 - {"name":"test:inbox-submits-requirement","covers":["D-092"]}
 - {"name":"test:infra-kind-classes-every-cause","covers":["D-277"]}
+- {"name":"test:install-verify-config","covers":["D-477"]}
+- {"name":"test:install-verify-default-checks-executable","covers":["D-477"]}
+- {"name":"test:install-verify-failure-restores-previous","covers":["D-477"]}
+- {"name":"test:install-verify-first-install-no-previous","covers":["D-477"]}
+- {"name":"test:install-verify-runs-check","covers":["D-477"]}
+- {"name":"test:install-verify-timeout","covers":["D-477"]}
 - {"name":"test:install-way-copies-artifacts-atomically","covers":["D-458"]}
 - {"name":"test:install-way-failure-keeps-old-files","covers":["D-458"]}
 - {"name":"test:install-way-records-deployed-commit","covers":["D-458"]}

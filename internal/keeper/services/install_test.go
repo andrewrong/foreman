@@ -158,3 +158,21 @@ func dirNames(t *testing.T, dir string) []string {
 	}
 	return out
 }
+
+// test:install-verify-config (D-477): verify is an argv declared for an
+// install service only; an empty program is refused.
+func TestInstallVerifyConfig(t *testing.T) {
+	t.Parallel()
+	all, err := Parse("/h", installGood+"verify = [\"tailnet-serve.py\", \"--version\"]\n")
+	if err != nil || len(all["tailnet-serve"].Verify) != 2 {
+		t.Fatalf("declared verify: %v %+v", err, all)
+	}
+	for name, text := range map[string]string{
+		"empty program": installGood + "verify = [\"\"]\n",
+		"host service":  "[services.x]\nway = \"host\"\nrepo = \"a/b\"\nbuild = [\"make\"]\nrun = [\"./x\"]\nverify = [\"true\"]\n",
+	} {
+		if _, err := Parse("/h", text); err == nil || !strings.Contains(err.Error(), "verify") {
+			t.Errorf("%s: err %v, want a verify complaint", name, err)
+		}
+	}
+}

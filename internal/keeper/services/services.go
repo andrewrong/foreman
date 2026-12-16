@@ -53,6 +53,11 @@ type Service struct {
 	Artifacts    []string          `toml:"artifacts"`
 	Run          []string          `toml:"run"`
 	Env          map[string]string `toml:"env"`
+
+	// Verify is the way = "install" check run after copying (D-477); empty: the
+	// artifacts must exist and be executable.
+	Verify []string `toml:"verify"`
+
 	// EnvFile is a dotenv file holding the env instead of the inline table
 	// (D-461); a relative path is under <home>/config. Parse fills Env from it.
 	EnvFile string `toml:"env_file"`

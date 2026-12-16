@@ -2885,3 +2885,9 @@ decisions:
     enforced_by: "test:env-edit-recreates-docker-service；test:env-edit-rolls-back-docker-service；test:env-split-accepts-docker-service；test:config-propose-still-refuses-docker-and-install；test:docker-recreate-brings-current-release-up；test:docker-recreate-fails-without-leaking-env；test:docker-recreate-needs-a-deployed-release；test:keeper-docker-env-edit-recreates；test:keeper-docker-env-edit-rolls-back"
     status: active
     # end D-474
+  - id: D-477
+    date: 2026-12-16
+    statement: "（任务 477；补充 D-458，不修改它，F8；事因：install 服务复制后没有任何验证，坏的产物会留在 PATH 目录里，也没有回退）D-477：① 新键 verify（仅 way = \"install\"，argv，非 install 服务或空程序名拒绝）：复制完成后在 install_dir 运行，超时 30 秒（keeper 的时钟，internal/clock）；输出末尾 200 字节进入失败原因。不写 verify 时默认检查：每个 artifact 的安装名存在、是普通文件且有执行位；install_modes 为它写了无执行位的权限则视为数据文件，只查存在。② 回退：安装前的旧版本就是 releases/<旧 current 提交>/（prune 保留 current，D-458）；验证失败时用同一套暂存再 rename 的复制把它放回 install_dir，current、good、prev_good 不动，结果 failed、NotSwitched，原因含“安装后验证失败”与“已恢复旧版本 <提交>”，按 host 的未切换失败通知 owner（中文，含重试命令），deploy.jsonl 记录失败的目标提交（status 的“最近部署”显示它）。没有旧 current（首次安装）时无从恢复：原因写“没有旧版本可恢复”，新文件留在 install_dir；恢复本身失败则原因写明并要求 owner 立即检查。③ foreman status：install 服务行显示“已安装”、当前版本（current 的提交）与最近一次验证结果（run/verify，“验证通过 <提交>”或“验证失败 <提交>：<原因>”）。④ 未覆盖：首次安装之前已在 install_dir 的手工文件被覆盖后无法恢复（D-458 的行为不变）；真实 mise 构建与真实 PATH 目录；verify 命令不继承 KEEPER_* 变量。"
+    enforced_by: "test:install-verify-config；test:install-verify-runs-check；test:install-verify-failure-restores-previous；test:install-verify-default-checks-executable；test:install-verify-timeout；test:install-verify-first-install-no-previous"
+    status: active
+    # end D-477
