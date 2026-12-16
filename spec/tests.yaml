@@ -1422,7 +1422,7 @@ tests:
 - {"name":"test:window-drain-seen-unwritable-says-so","covers":["D-455"]}
 - {"name":"test:window-exec-main-argv","covers":["D-373","D-375","D-376"]}
 - {"name":"test:window-exec-refuses-broken-config","covers":["D-373"]}
-- {"name":"test:window-exec-requirement-argv","covers":["D-373","D-374","D-375","D-376"]}
+- {"name":"test:window-exec-requirement-argv","covers":["D-373","D-374","D-375","D-376","D-481"]}
 - {"name":"test:window-list-shows-pending-notes","covers":["D-387"]}
 - {"name":"test:window-list-status-from-claude-agents","covers":["D-373","D-375"]}
 - {"name":"test:window-live-from-session-registry","covers":["D-375"]}

@@ -2909,3 +2909,9 @@ decisions:
     enforced_by: "test:crash-restarts-started-service；test:crash-never-run-service-not-started；test:crash-owner-stop-stays-stopped；test:crash-gives-up-after-cap-with-one-notice；test:crash-counter-resets-after-window；test:crash-manual-start-clears-give-up；test:crash-give-up-survives-keeper-restart；test:supervise-crash-cap；test:supervise-restarts-until-cap；test:keeper-publishes-gave-up；test:docker-stop-asks-owner；test:docker-stop-status-shows-pending-ask；test:docker-stop-restart-on-approval；test:docker-stop-restart-failure-notified；test:docker-stop-ignore-asks-once-per-episode；test:docker-stop-owner-command-clears-ask；test:docker-unreachable-notified-once；test:docker-unreachable-keeps-ask"
     status: active
     # end D-479
+  - id: D-481
+    date: 2026-12-16
+    statement: "（任务 481；owner 2026-12-16；补充 D-373，不修改它，F8；事因：owner 需要在需求窗口里使用 /clear 等 slash 命令）D-481：需求窗口的 lean 档只关插件（settings 里 enabledPlugins 把用户级与项目级已声明的插件全部置为 false，D-373 不变），不再给 claude 传 --disable-slash-commands，slash 命令（/clear、/compact 等）与 skills 可用。D-373 ③ 中“关 slash 命令”一句由本条取代。foremand 自己的会话启动参数不变；window.toml 的 profile 取值（lean、full）不变。未覆盖：真实 claude 进程里 /clear 在沙箱内的行为（测试只核对生成的 argv 与 settings）。"
+    enforced_by: "test:window-exec-requirement-argv"
+    status: active
+    # end D-481

@@ -120,6 +120,7 @@ func settingsJSON(e Env, m machine, w Window, env map[string]string) (string, er
 		"env":                 env,
 		"hooks":               hooks,
 	}
+	// D-481: lean turns plugins off only; slash commands stay available.
 	if w.Profile == "lean" {
 		off := map[string]bool{}
 		files := append(projectSettings(w.Cwd), filepath.Join(e.UserHome, ".claude", "settings.json"),
@@ -246,9 +247,6 @@ func execWindow(id string, cont bool, e Env) error {
 
 	argv := []string{claude, "--dangerously-skip-permissions", "--name", sessionName(id), "--settings", settings,
 		"--append-system-prompt", prompt}
-	if w.Profile == "lean" {
-		argv = append(argv, "--disable-slash-commands")
-	}
 	// D-376: the development window always starts on Opus with medium effort,
 	// fresh or resumed. Requirement windows keep claude's own defaults.
 	if w.Kind == kindDev {

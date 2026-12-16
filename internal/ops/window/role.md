@@ -34,8 +34,7 @@ is decided, handed over or left open, and keep it short.
 
 Write the draft in a temporary directory, then run
 `{foreman} draft check <file>` and `{foreman} draft submit <file>`.
-The inbox is {inbox}. Skills may be disabled in this window: these two commands
-are enough.
+The inbox is {inbox}. These two commands are enough to file a requirement.
 
 ## Messages between windows
 
