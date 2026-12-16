@@ -60,6 +60,12 @@ func newRig(t *testing.T) *rig {
 	for _, n := range schema.RoleNames() {
 		roles += "[role." + n + "]\ntimeout = \"30m\"\n"
 	}
+	// Requirement windows take their directory from the project config (D-482):
+	// the projects the tests add windows for all live in the rig's cwd.
+	for _, p := range []string{"p0-req", "p0-one", "p0-two", "p0x-main", "p1-req", "main-w", "alpha", "optdesk", "other"} {
+		r.write(filepath.Join(r.home, "config", "projects", p+".toml"),
+			"repo_path = \""+r.cwd+"\"\ngithub_repo = \"someone/"+p+"\"\ndefault_branch = \"main\"\nl0 = [[\"true\"]]\n")
+	}
 	r.write(filepath.Join(r.home, "config", "roles.toml"), roles)
 	return r
 }

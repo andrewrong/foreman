@@ -2921,3 +2921,9 @@ decisions:
     enforced_by: "test:check-config-defaults-and-overrides；test:check-config-rejects-bad-values；test:check-status-text-lists-active-problems；test:check-state-round-trips；test:check-health-fail-after-three-failures；test:check-skips-stopped-and-install；test:check-off-disables-checker；test:check-state-survives-restart；test:check-poll-is-once-a-minute；test:check-error-spike-needs-count-and-ratio；test:check-error-spike-reads-only-appended-bytes；test:check-error-spike-read-cap；test:check-error-spike-docker-uses-logs-since；test:check-error-spike-custom-pattern；test:check-quiet-needs-quiet-after；test:check-disk-growth-hour-and-day；test:check-disk-too-large-notice-once；test:check-disk-default-dir-skips-deploy-artefacts；test:check-volume-free-low；test:keeper-checks-docker-error-spike；test:config-check-validates-check-table；test:status-shows-check-problem"
     status: active
     # end D-480
+  - id: D-482
+    date: 2026-12-16
+    statement: "（任务 482；owner 2026-12-16；补充 D-372、D-373，不修改它们，F8；事因：在 foreman 仓库里为新项目运行 window add，需求窗口的目录成了 foreman 仓库，写沙箱保护的是错的工作区）D-482：`foreman window add <id>` 的窗口目录不再默认取当前目录。需求窗口：给了 --cwd 就用它（相对路径相对当前目录，用户主目录及其上级照旧拒绝）；没给则读项目配置 config/projects/<project>.toml（project 缺省为窗口 id，经 schema.Load），用它的 repo_path；该项目没有配置则拒绝，报错用中文，告诉调用者用 --cwd 指定或先创建项目配置，不回退到当前目录，也不创建窗口。读不了配置同样拒绝。开发窗口（main）不属于任何项目，没给 --cwd 仍取当前目录（它在 foreman 检出里创建）。已创建窗口的 window.toml 不变，不迁移。"
+    enforced_by: "test:window-add-cwd-from-project-config；test:window-add-cwd-flag-wins；test:window-add-cwd-needs-config-or-flag；test:window-add-dev-cwd-is-current-dir"
+    status: active
+    # end D-482

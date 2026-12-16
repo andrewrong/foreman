@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/prompts"
 )
 
@@ -133,7 +134,7 @@ func add(args []string, e Env) error {
 	fs := flag.NewFlagSet("add", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	w := Window{ID: id}
-	fs.StringVar(&w.Cwd, "cwd", e.Cwd, "")
+	fs.StringVar(&w.Cwd, "cwd", "", "")
 	fs.StringVar(&w.Kind, "kind", kindOf(id), "")
 	fs.StringVar(&w.Project, "project", id, "")
 	fs.StringVar(&w.Title, "title", id, "")
@@ -154,7 +155,16 @@ func add(args []string, e Env) error {
 	if w.Profile != "lean" && w.Profile != "full" {
 		return errUsage
 	}
-	if !filepath.IsAbs(w.Cwd) {
+	switch {
+	case w.Cwd == "" && w.Kind == kindDev:
+		w.Cwd = e.Cwd // the dev window runs in the foreman checkout it is added from
+	case w.Cwd == "":
+		repo, err := projectRepo(e, w.Project)
+		if err != nil {
+			return err
+		}
+		w.Cwd = repo
+	case !filepath.IsAbs(w.Cwd):
 		w.Cwd = filepath.Join(e.Cwd, w.Cwd)
 	}
 	w.Cwd = resolve(w.Cwd)
@@ -168,6 +178,21 @@ func add(args []string, e Env) error {
 	fmt.Fprintf(e.Stdout, "已创建窗口 %s（%s），目录 %s\n项目说明写在 %s\n打开：foreman window %s\n",
 		id, w.Kind, w.Cwd, filepath.Join(dir, roleFile), id)
 	return nil
+}
+
+// projectRepo is the repo_path of a project's config (D-482): a requirement
+// window works in the project's code, never in whatever directory the command
+// happens to run in.
+func projectRepo(e Env, project string) (string, error) {
+	cfg, err := schema.Load(e.Home)
+	if err != nil {
+		return "", fmt.Errorf("读不了配置，无法确定项目 %s 的代码目录：%w", project, err)
+	}
+	p, ok := cfg.Projects[project]
+	if !ok {
+		return "", fmt.Errorf("项目 %s 没有配置（config/projects/%s.toml），不知道代码目录：请用 --cwd 指定，或先创建项目配置", project, project)
+	}
+	return p.RepoPath, nil
 }
 
 func list(e Env) error {

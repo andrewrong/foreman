@@ -1430,6 +1430,10 @@ tests:
 - {"name":"test:warm-version-held-by-two-runs-survives-swap","covers":["D-178"]}
 - {"name":"test:warm-writes-an-empty-record-for-a-project-without-dependencies","covers":["D-178"]}
 - {"name":"test:window-add-creates-data","covers":["D-373"]}
+- {"name":"test:window-add-cwd-flag-wins","covers":["D-482"]}
+- {"name":"test:window-add-cwd-from-project-config","covers":["D-482"]}
+- {"name":"test:window-add-cwd-needs-config-or-flag","covers":["D-482"]}
+- {"name":"test:window-add-dev-cwd-is-current-dir","covers":["D-482"]}
 - {"name":"test:window-address-from-id","covers":["D-375"]}
 - {"name":"test:window-agy-end-to-end","covers":["D-426","D-430"]}
 - {"name":"test:window-cap-audit-has-no-prompt-text","covers":["D-426"]}
