@@ -21,6 +21,11 @@ import (
 // install service has no process and so no log. Nothing is redacted: this is
 // the owner's own command on the owner's machine.
 func runLogs(args []string, stdout, stderr io.Writer) int {
+	return runLogsAt(clock.Real(), args, stdout, stderr)
+}
+
+// runLogsAt is runLogs with the clock that --since counts back from.
+func runLogsAt(clk clock.Clock, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("logs", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	tail := fs.Int("tail", 100, "newest lines to show")
@@ -39,7 +44,7 @@ func runLogs(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "foreman logs: FOREMAN_HOME is not set")
 		return 1
 	}
-	out, err := serviceLog(context.Background(), home, name, *tail, *since)
+	out, err := serviceLog(context.Background(), clk, home, name, *tail, *since)
 	if err != nil {
 		fmt.Fprintf(stderr, "foreman logs: %v\n", err)
 		return 1
@@ -48,7 +53,7 @@ func runLogs(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func serviceLog(ctx context.Context, home, name string, tail int, since string) (string, error) {
+func serviceLog(ctx context.Context, clk clock.Clock, home, name string, tail int, since string) (string, error) {
 	all, eff, err := loadKeeper(home)
 	if err != nil {
 		return "", err
@@ -60,7 +65,6 @@ func serviceLog(ctx context.Context, home, name string, tail int, since string) 
 	if s.IsInstall() {
 		return "", fmt.Errorf("服务 %s 是安装型服务，没有进程，也就没有日志", name)
 	}
-	clk := clock.Real()
 	from, err := tools.ParseSince(since, clk.Now())
 	if err != nil {
 		return "", err

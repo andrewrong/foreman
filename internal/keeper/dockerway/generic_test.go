@@ -29,9 +29,10 @@ func TestDockerNotSupervised(t *testing.T) {
 	if _, ok := supervise.ReadState(r.svc.Dir); ok {
 		t.Error("a supervision state exists for a docker service")
 	}
-	composeSubs := func() string {
+	// composeSince lists the compose commands docker saw after its n-th call.
+	composeSince := func(n int) string {
 		var subs []string
-		for _, c := range r.dock.calls {
+		for _, c := range r.dock.calls[n:] {
 			if c.Args[0] == "compose" {
 				subs = append(subs, strings.Join(c.Args, " "))
 			}
@@ -40,17 +41,17 @@ func TestDockerNotSupervised(t *testing.T) {
 	}
 	n := len(r.dock.calls)
 	r.request(deploy.Request{ID: "s1", Service: "web", Stop: true})
-	if !deploy.Spec(r.svc).OwnerStopped() || !strings.Contains(strings.Join(r.dock.calls[n].Args, " "), " stop") {
-		t.Errorf("stop: marker %v, calls %v", deploy.Spec(r.svc).OwnerStopped(), r.dock.calls[n:])
+	if got := composeSince(n); !deploy.Spec(r.svc).OwnerStopped() || !strings.Contains(got, " stop") {
+		t.Errorf("stop: marker %v, compose %s", deploy.Spec(r.svc).OwnerStopped(), got)
 	}
 	n = len(r.dock.calls)
 	r.request(deploy.Request{ID: "s2", Service: "web", Start: true})
-	if deploy.Spec(r.svc).OwnerStopped() || !strings.Contains(composeSubs(), "up") {
-		t.Errorf("start: marker %v, compose %s", deploy.Spec(r.svc).OwnerStopped(), composeSubs())
+	if got := composeSince(n); deploy.Spec(r.svc).OwnerStopped() || !strings.Contains(got, " up ") {
+		t.Errorf("start: marker %v, compose %s", deploy.Spec(r.svc).OwnerStopped(), got)
 	}
 	n = len(r.dock.calls)
 	r.request(deploy.Request{ID: "s3", Service: "web", Restart: true})
-	if got := composeSubs(); !strings.Contains(got, " stop") || len(r.dock.calls) == n {
+	if got := composeSince(n); !strings.Contains(got, " stop") || !strings.Contains(got, " up ") {
 		t.Errorf("restart: compose %s", got)
 	}
 	if _, ok, _ := supervise.ReadPid(r.svc.Dir); ok {

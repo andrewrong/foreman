@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/dockerway"
 )
@@ -17,6 +18,18 @@ func (dk *dockerKeeper) runCLI(t *testing.T, args ...string) (code int, stdout, 
 	var out, errb bytes.Buffer
 	code = run(args, &out, &errb)
 	return code, out.String(), errb.String()
+}
+
+// logs runs `foreman logs <name> flags...` with the keeper's fake clock, so
+// --since counts back from the fake now, and returns stdout.
+func (dk *dockerKeeper) logs(t *testing.T, name string, flags ...string) string {
+	t.Helper()
+	t.Setenv("FOREMAN_HOME", dk.home)
+	var out, errb bytes.Buffer
+	if code := runLogsAt(dk.clk, append([]string{name}, flags...), &out, &errb); code != 0 {
+		t.Fatalf("foreman logs %s %v: exit %d %q", name, flags, code, errb.String())
+	}
+	return out.String()
 }
 
 // mustCLI is runCLI for a command that must succeed, followed by one keeper round.
@@ -112,33 +125,36 @@ func TestInstallLifecycleRefused(t *testing.T) {
 	}
 }
 
-const hostLog = "2000-01-01T00:00:00Z old one\n2999-01-01T00:00:00Z new one\n2999-01-01T00:00:01Z new two\n"
-
 // test:logs-command-reads-host-and-external (D-478): `foreman logs <svc>` prints
 // <dir>/logs/<name>.log of a host and of an external service, the newest --tail
 // lines, and --since keeps only the lines stamped at or after it.
 func TestLogsCommandReadsHostAndExternal(t *testing.T) {
 	dk := newDockerKeeper(t, dockerService+"\n[services.api]\nway = \"host\"\nrepo = \"acme/foreman\"\nbuild = [\"true\"]\nartifacts = [\"bin\"]\nrun = [\"./bin/api\"]\n[services.ollama]\nway = \"external\"\nrun = [\"ollama\", \"serve\"]\n")
+	now := dk.clk.Now().UTC()
+	stamp := func(ago time.Duration, msg string) string {
+		return now.Add(-ago).Format(time.RFC3339) + " " + msg + "\n"
+	}
+	oldLine, midLine, newLine := stamp(3*time.Hour, "old one"), stamp(30*time.Minute, "new one"), stamp(10*time.Minute, "new two")
 	for _, name := range []string{"api", "ollama"} {
 		p := filepath.Join(dk.home, "services", name, "logs", name+".log")
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(p, []byte(hostLog), 0o644); err != nil {
+		if err := os.WriteFile(p, []byte(oldLine+midLine+newLine), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, name := range []string{"api", "ollama"} {
-		_, out, _ := dk.runCLI(t, "logs", name, "--tail", "2")
-		if out != "2999-01-01T00:00:00Z new one\n2999-01-01T00:00:01Z new two\n" {
+		out := dk.logs(t, name, "--tail", "2")
+		if out != midLine+newLine {
 			t.Errorf("%s --tail 2: %q", name, out)
 		}
-		_, out, _ = dk.runCLI(t, "logs", name, "--since", "1h")
-		if strings.Contains(out, "old one") || !strings.Contains(out, "new two") {
+		out = dk.logs(t, name, "--since", "1h")
+		if out != midLine+newLine {
 			t.Errorf("%s --since 1h: %q", name, out)
 		}
-		_, out, _ = dk.runCLI(t, "logs", name)
-		if !strings.Contains(out, "old one") {
+		out = dk.logs(t, name)
+		if out != oldLine+midLine+newLine {
 			t.Errorf("%s with no filter: %q", name, out)
 		}
 	}
