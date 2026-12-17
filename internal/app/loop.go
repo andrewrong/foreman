@@ -109,7 +109,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			a.startHealth(ctx, o.Out)
 			a.startOnboardRecheck(ctx)
 			a.startBasePoll(ctx, cfg, o.Out)
-			a.startGHMirror(ctx, cfg)
+			a.StartGHMirror(ctx, cfg)
 			a.startWorktreeSweep(ctx, cfg, o.Out)
 			life.Ticked()
 			tick.Reset(o.Tick)

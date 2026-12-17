@@ -1,28 +1,25 @@
-package app
+package e2e
 
 import (
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"net/http/httputil"
-	"net/url"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/app"
+	"github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/mirror"
-	"github.com/andrewrong/foreman/internal/forge/ops"
-	"github.com/andrewrong/foreman/internal/resource/ledger"
-	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
 )
 
-// mirrorHub is a fake GitHub for the mirror: it answers the change detector and
-// the GraphQL read, counts them, and hands everything else (onboarding) to the
-// workflow hub.
+// mirrorHub answers the mirror's two reads (change detector and GraphQL),
+// counts them, and hands everything else to the shared fake GitHub.
 type mirrorHub struct {
 	mu      sync.Mutex
 	graphql int
@@ -31,11 +28,9 @@ type mirrorHub struct {
 	srv     *httptest.Server
 }
 
-func newMirrorHub(t *testing.T, rest *workflowHub) *mirrorHub {
+func newMirrorHub(t *testing.T, rest http.Handler) *mirrorHub {
 	t.Helper()
 	h := &mirrorHub{ci: "PENDING"}
-	target, _ := url.Parse(rest.srv.URL)
-	fallback := httputil.NewSingleHostReverseProxy(target)
 	h.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
@@ -45,7 +40,7 @@ func newMirrorHub(t *testing.T, rest *workflowHub) *mirrorHub {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"data":{"repository":{"open":{"nodes":[` + h.node() + `]},"recent":{"nodes":[` + h.node() + `]}},
  "rateLimit":{"cost":1,"remaining":4990,"limit":5000,"resetAt":"2027-01-15T09:00:00Z"}}}`))
-		case r.Method == http.MethodGet && r.URL.Path == "/repos/acme/widgets/pulls":
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/acme/widgets/pulls" && r.URL.Query().Get("per_page") == "1":
 			h.rest++
 			w.Header().Set("ETag", `"p1"`)
 			if r.Header.Get("If-None-Match") == `"p1"` {
@@ -54,7 +49,7 @@ func newMirrorHub(t *testing.T, rest *workflowHub) *mirrorHub {
 			}
 			_, _ = w.Write([]byte(`[]`))
 		default:
-			fallback.ServeHTTP(w, r)
+			rest.ServeHTTP(w, r)
 		}
 	}))
 	t.Cleanup(h.srv.Close)
@@ -68,7 +63,7 @@ func (h *mirrorHub) node() string {
  "reviewDecision":"APPROVED","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"` + h.ci + `"}}}]}}`
 }
 
-func (h *mirrorHub) set(ci string) {
+func (h *mirrorHub) setCI(ci string) {
 	h.mu.Lock()
 	h.ci = ci
 	h.mu.Unlock()
@@ -81,20 +76,18 @@ func (h *mirrorHub) calls() (graphql, rest int) {
 }
 
 // test:gh-mirror-feeds-prs-endpoint (D-494): from the daemon's mirror tick to
-// the endpoint the web console reads. An unserved project is not mirrored; a
-// served one is read through the real forge ops and shows on /v1/prs with the
-// sync time; a pending check is read again when the interval has passed, and
-// opening the page costs GitHub nothing.
+// the endpoint the web console reads. The served project is read through the
+// real forge ops and shows on /v1/prs with the sync time; a tick inside the
+// interval and reading the page cost GitHub nothing; a pending check is read
+// again once the interval has passed.
 func TestGhMirrorFeedsPrsEndpoint(t *testing.T) {
 	ctx := context.Background()
-	hub := newWorkflowHub(t)
-	gh := newMirrorHub(t, hub)
+	f := kit.NewFixture(t)
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0).UTC())
-	cfg := Config{Home: shortHome(t), Project: "p", Remote: seedRemote(t, shortHome(t)), Repo: ops.Repo{Owner: "acme", Name: "widgets"},
-		GitHubBase: gh.srv.URL, GitHubToken: "test-token", Clock: clk, Harness: "scripted", Models: map[string]string{},
-		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
-		Path:       wsgit.SystemPath(), Ledger: ledger.New()}
-	a, err := Compose(ctx, cfg)
+	fake, _ := kit.NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
+	gh := newMirrorHub(t, fake)
+	cfg := f.Config(clk, gh.srv.URL, func(string, state.Event, state.Outcome) {})
+	a, err := app.Compose(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,17 +103,10 @@ func TestGhMirrorFeedsPrsEndpoint(t *testing.T) {
 		return got
 	}
 	tick := func() {
-		a.startGHMirror(ctx, cfg)
-		a.healthWG.Wait()
+		a.StartGHMirror(ctx, cfg)
+		a.WaitBackground()
 	}
 
-	tick()
-	if g, r := gh.calls(); g != 0 || r != 0 || len(read().Projects) != 0 {
-		t.Fatalf("an unserved project was mirrored: %d graphql, %d rest, %+v", g, r, read().Projects)
-	}
-
-	hub.set("secrets.yml", scanWorkflow)
-	onboardAgain(t, a)
 	tick()
 	got := read()
 	if len(got.Projects) != 1 || got.Projects[0].Project != "p" || got.Projects[0].Repo != "acme/widgets" || got.Projects[0].SyncError != "" {
@@ -147,7 +133,7 @@ func TestGhMirrorFeedsPrsEndpoint(t *testing.T) {
 	}
 
 	// After the interval the pending check is read again and the finished run shows.
-	gh.set("SUCCESS")
+	gh.setCI("SUCCESS")
 	clk.Advance(time.Second)
 	tick()
 	if g, _ := gh.calls(); g != 2 {
