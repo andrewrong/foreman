@@ -165,7 +165,7 @@ func TestPeekDiscoverTargets(t *testing.T) {
 	}
 	custom := filepath.Join(home, "elsewhere")
 	got := Discover(home, []Target{{Name: "a", Dir: custom}, {Name: "z", Dir: custom}})
-	want := []Target{{"a", custom}, {"b", filepath.Join(home, "services", "b")}, {"z", custom}}
+	want := []Target{{Name: "a", Dir: custom}, {Name: "b", Dir: filepath.Join(home, "services", "b")}, {Name: "z", Dir: custom}}
 	if len(got) != len(want) {
 		t.Fatalf("targets = %+v", got)
 	}

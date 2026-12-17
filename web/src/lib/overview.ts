@@ -7,6 +7,7 @@ export type Tone = 'ok' | 'warn' | 'fail' | 'run' | 'wait' | 'mute'
 export type ServiceState = 'ok' | 'problem' | 'unknown'
 
 export function serviceState(s: Service): ServiceState {
+  if (s.status === 'down') return 'problem' // the recorded process is gone
   return s.status === 'ok' || s.status === 'problem' ? s.status : 'unknown'
 }
 

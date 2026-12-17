@@ -68,6 +68,9 @@ func (s *Supervisor) publish(spec Spec, now time.Time) {
 		p.badSince = time.Time{}
 		s.mu.Unlock()
 		clearState(spec.Dir)
+		for _, r := range []string{ReasonHealth, ReasonStart, ReasonGaveUp} {
+			RecordHealth(spec.Dir, r, HealthOK, "", now)
+		}
 		return
 	}
 	if p.badSince.IsZero() || (!st.Since.IsZero() && st.Since.Before(p.badSince)) {
@@ -79,4 +82,5 @@ func (s *Supervisor) publish(spec Spec, now time.Time) {
 	st.Since = p.badSince
 	s.mu.Unlock()
 	WriteState(spec.Dir, st)
+	RecordHealth(spec.Dir, st.Reason, HealthBad, "", st.Since)
 }

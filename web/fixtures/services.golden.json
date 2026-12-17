@@ -7,6 +7,7 @@
     "keeper": "running",
     "services": [
       {
+        "detail": "",
         "health_bad": 0,
         "last_deploy": {
           "detail": "",
@@ -18,6 +19,8 @@
         },
         "name": "alpha",
         "problems": [],
+        "project": "acme/alpha",
+        "since": "",
         "sources": {
           "checks": "present",
           "deploy": "present",
@@ -25,9 +28,11 @@
         },
         "status": "ok",
         "unavailable": null,
-        "version": ""
+        "version": "",
+        "way": "host"
       },
       {
+        "detail": "",
         "health_bad": 4,
         "last_deploy": null,
         "name": "beta",
@@ -38,6 +43,8 @@
             "since": "2026-12-16T10:00:00Z"
           }
         ],
+        "project": "",
+        "since": "",
         "sources": {
           "checks": "present",
           "deploy": "missing",
@@ -48,13 +55,35 @@
           "reason": "health",
           "since": "2026-12-16T10:05:00Z"
         },
-        "version": ""
+        "version": "",
+        "way": "host"
       },
       {
+        "detail": "container delta-1 exited",
+        "health_bad": 0,
+        "last_deploy": null,
+        "name": "delta",
+        "problems": [],
+        "project": "acme/delta",
+        "since": "2026-12-16T09:30:00Z",
+        "sources": {
+          "checks": "missing",
+          "deploy": "missing",
+          "pid": "missing"
+        },
+        "status": "down",
+        "unavailable": null,
+        "version": "",
+        "way": "docker"
+      },
+      {
+        "detail": "",
         "health_bad": 0,
         "last_deploy": null,
         "name": "gamma",
         "problems": [],
+        "project": "",
+        "since": "",
         "sources": {
           "checks": "missing",
           "deploy": "missing",
@@ -62,7 +91,8 @@
         },
         "status": "unknown",
         "unavailable": null,
-        "version": ""
+        "version": "",
+        "way": ""
       }
     ]
   },

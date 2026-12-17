@@ -25,7 +25,7 @@ describe('Overview, daemon up', () => {
   it('summarises the services with unknown counted apart from healthy', async () => {
     mount(richStatusUp, servicesUp)
     const section = await screen.findByRole('region', { name: '服务' })
-    expect(within(section).getByText('1 正常 · 1 异常 · 1 未知')).toBeInTheDocument()
+    expect(within(section).getByText('1 正常 · 2 异常 · 1 未知')).toBeInTheDocument()
     const alpha = within(section).getByText('alpha').closest('li')!
     const gamma = within(section).getByText('gamma').closest('li')!
     const beta = within(section).getByText('beta').closest('li')!
@@ -155,7 +155,6 @@ describe('routes', () => {
   it.each([
     ['/pipeline', '流水线'],
     ['/prs', 'PR'],
-    ['/services', '服务'],
   ])('%s is a placeholder page', async (path, title) => {
     mount(richStatusUp, servicesUp, path)
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()

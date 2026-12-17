@@ -70,6 +70,10 @@ export interface StatusData {
 export interface Service {
   name: string
   status?: string
+  way?: string
+  project?: string
+  since?: string
+  detail?: string
   version?: string
   health_bad?: number
   problems?: { key?: string; detail?: string; since?: string }[]
@@ -80,4 +84,17 @@ export interface Service {
 export interface ServicesData {
   keeper?: string
   services?: Service[]
+}
+
+// GET /api/services/history: bad stretches per service over the last window_days.
+export interface Episode {
+  source: string
+  started: string
+  ended: string
+  detail?: string
+}
+
+export interface ServicesHistoryData {
+  window_days?: number
+  services?: { name: string; episodes: Episode[] }[]
 }

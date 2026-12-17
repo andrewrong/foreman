@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"sort"
 	"syscall"
 	"time"
@@ -41,6 +42,12 @@ func runWeb(args []string, stdout, stderr io.Writer) int {
 // once the listener is up. It needs no web config: the listener is
 // loopback (the config check refuses anything else).
 func serveWeb(ctx context.Context, home string, stderr io.Writer, ready chan<- string) int {
+	return serveWebAt(ctx, home, clock.Real(), stderr, ready)
+}
+
+// serveWebAt is serveWeb with the clock the web judges time by (history
+// windows, generated_at).
+func serveWebAt(ctx context.Context, home string, clk clock.Clock, stderr io.Writer, ready chan<- string) int {
 	eff, err := schema.Load(home)
 	if err != nil {
 		fmt.Fprintf(stderr, "foreman web: %v\n", err)
@@ -54,7 +61,7 @@ func serveWeb(ctx context.Context, home string, stderr io.Writer, ready chan<- s
 	}
 	h := web.New(web.Options{
 		Home: home, Socket: server.SocketPath(home),
-		Build: version, Clock: clock.Real(), Targets: func() []peek.Target { return webTargets(home) },
+		Build: resolveVersion(version, debug.ReadBuildInfo), Clock: clk, Targets: func() []peek.Target { return webTargets(home) },
 	})
 	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
 	if ready != nil {
@@ -87,8 +94,39 @@ func webTargets(home string) []peek.Target {
 	}
 	var out []peek.Target
 	for name, s := range all {
-		out = append(out, peek.Target{Name: name, Dir: s.Dir})
+		out = append(out, peek.Target{Name: name, Dir: s.Dir, Way: string(s.Way), Project: s.Repo})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
+}
+
+// resolveVersion is the build identity shown by the web: the stamped version
+// (-ldflags -X main.version), else the git revision the toolchain recorded in
+// the binary (with -dirty when the tree was modified), else "dev".
+func resolveVersion(stamped string, read func() (*debug.BuildInfo, bool)) string {
+	if stamped != "dev" {
+		return stamped
+	}
+	bi, ok := read()
+	if !ok || bi == nil {
+		return stamped
+	}
+	var rev, dirty string
+	for _, s := range bi.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.modified":
+			if s.Value == "true" {
+				dirty = "-dirty"
+			}
+		}
+	}
+	if rev == "" {
+		return stamped
+	}
+	if len(rev) > 12 {
+		rev = rev[:12]
+	}
+	return rev + dirty
 }

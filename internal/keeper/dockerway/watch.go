@@ -139,6 +139,12 @@ func (w *Watcher) record(ctx context.Context, s *services.Service, state, detail
 		}
 	}
 	supervise.WriteDocker(s.Dir, st)
+	switch state { // D-493: the health history keeps when the container went bad and came back
+	case supervise.DockerRunning:
+		supervise.RecordHealth(s.Dir, "docker", supervise.HealthOK, "", now)
+	case supervise.DockerStopped, supervise.DockerUnhealthy:
+		supervise.RecordHealth(s.Dir, "docker", supervise.HealthBad, detail, now)
+	}
 	return lost
 }
 

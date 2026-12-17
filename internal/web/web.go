@@ -75,6 +75,7 @@ func New(o Options) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /api/services", s.services)
+	mux.HandleFunc("GET /api/services/history", s.history)
 	mux.HandleFunc("GET /api/", s.proxy)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { http.NotFound(w, nil) })
 	mux.HandleFunc("/", s.static)
@@ -125,6 +126,25 @@ func (s *Server) services(w http.ResponseWriter, _ *http.Request) {
 	}
 	snap := peek.Reader{Home: s.o.Home, Probe: s.o.Probe}.Read(peek.Discover(s.o.Home, declared))
 	data, err := json.Marshal(snap)
+	if err != nil {
+		reply(w, http.StatusInternalServerError, s.envelope(false, nil, err.Error()))
+		return
+	}
+	reply(w, http.StatusOK, s.envelope(s.daemonUp(), data, ""))
+}
+
+// history is GET /api/services/history (D-493): per service, the failure
+// episodes of the last peek.HistoryWindow from the keeper's health history.
+func (s *Server) history(w http.ResponseWriter, _ *http.Request) {
+	var declared []peek.Target
+	if s.o.Targets != nil {
+		declared = s.o.Targets()
+	}
+	hs := peek.Reader{Home: s.o.Home}.History(peek.Discover(s.o.Home, declared), s.o.Clock.Now())
+	data, err := json.Marshal(struct {
+		WindowDays int            `json:"window_days"`
+		Services   []peek.History `json:"services"`
+	}{int(peek.HistoryWindow.Hours() / 24), hs})
 	if err != nil {
 		reply(w, http.StatusInternalServerError, s.envelope(false, nil, err.Error()))
 		return

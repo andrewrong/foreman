@@ -1,5 +1,6 @@
 import { RefreshCw } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { Link } from 'react-router'
 import { Banner } from '@/components/Banner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -45,7 +46,9 @@ function ServiceRow({ s }: { s: Service }) {
   const st = SERVICE_BADGE[serviceState(s)]
   return (
     <li className="flex flex-wrap items-center gap-2 border-t border-line py-2 first:border-t-0">
-      <span className="font-mono text-sm font-medium">{s.name}</span>
+      <Link to="/services" className="font-mono text-sm font-medium hover:underline">
+        {s.name}
+      </Link>
       <Badge variant={st.tone}>{st.text}</Badge>
       {s.unavailable ? <Badge variant="fail">不可用：{s.unavailable.reason}</Badge> : null}
       {(s.problems ?? []).map((p) => (
