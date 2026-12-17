@@ -1,0 +1,30 @@
+{
+  "generated_at": "2026-12-17T10:00:00Z",
+  "build": "test",
+  "daemon": { "up": true },
+  "data": {
+    "projects": [
+      {
+        "project": "alpha",
+        "repo": "acme/alpha",
+        "last_synced_at": "2026-12-17T09:55:00Z",
+        "sync_error": "",
+        "backoff_until": "",
+        "prs": [
+          { "number": 12, "title": "Add cache layer", "url": "https://github.com/acme/alpha/pull/12", "author": "foreman-bot", "state": "open", "draft": false, "head_branch": "req/R-401", "base_branch": "main", "ci": "pending", "review": "review_required", "req_id": "R-401", "created_at": "2026-12-17T08:00:00Z", "updated_at": "2026-12-17T09:30:00Z", "merged_at": "" },
+          { "number": 11, "title": "Draft refactor", "url": "https://github.com/acme/alpha/pull/11", "author": "dev", "state": "open", "draft": true, "head_branch": "wip", "base_branch": "main", "ci": "failure", "review": "", "req_id": "", "created_at": "2026-12-16T08:00:00Z", "updated_at": "2026-12-16T09:00:00Z", "merged_at": "" },
+          { "number": 10, "title": "Fix parser", "url": "https://github.com/acme/alpha/pull/10", "author": "foreman-bot", "state": "merged", "draft": false, "head_branch": "req/R-399", "base_branch": "main", "ci": "success", "review": "approved", "req_id": "R-399", "created_at": "2026-12-15T08:00:00Z", "updated_at": "2026-12-15T10:00:00Z", "merged_at": "2026-12-15T10:00:00Z" },
+          { "number": 9, "title": "Abandoned idea", "url": "https://github.com/acme/alpha/pull/9", "author": "dev", "state": "closed", "draft": false, "head_branch": "idea", "base_branch": "main", "ci": "none", "review": "changes_requested", "req_id": "", "created_at": "2026-12-10T08:00:00Z", "updated_at": "2026-12-11T10:00:00Z", "merged_at": "" }
+        ]
+      },
+      {
+        "project": "beta",
+        "repo": "acme/beta",
+        "last_synced_at": "2026-12-17T09:00:00Z",
+        "sync_error": "rate limited until 10:30",
+        "backoff_until": "2026-12-17T10:30:00Z",
+        "prs": []
+      }
+    ]
+  }
+}

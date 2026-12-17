@@ -61,7 +61,7 @@ type Daemon struct {
 // passthrough is the GET allowlist: web path to daemon path, exact matches
 // only, no query string forwarded. Adding a route is a decision, not a prefix.
 func passthrough() map[string]string {
-	return map[string]string{"/api/v1/status": "/v1/status"}
+	return map[string]string{"/api/v1/status": "/v1/status", "/api/prs": "/v1/prs"}
 }
 
 // Server is the handler.

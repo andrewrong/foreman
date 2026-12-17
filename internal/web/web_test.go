@@ -29,6 +29,7 @@ type env struct {
 	socket  string
 	h       http.Handler
 	targets []peek.Target
+	prs     string // what the fake daemon answers on /v1/prs
 }
 
 // newEnv wires the real handler; with daemon the socket answers /v1/status
@@ -48,6 +49,10 @@ func newEnv(t *testing.T, daemon bool, statusBody string) *env {
 			t.Fatal(err)
 		}
 		mux := http.NewServeMux()
+		mux.HandleFunc("/v1/prs", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(e.prs))
+		})
 		mux.HandleFunc("/v1/status", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(statusBody))
@@ -349,5 +354,25 @@ func TestWebServicesUnknownNotHealthy(t *testing.T) {
 	}
 	if strings.Contains(string(env.Data), `"problems":null`) {
 		t.Errorf("a null slice in the payload (must be []): %s", env.Data)
+	}
+}
+
+// D-494: the PR mirror is readable through the proxy as /api/prs, the daemon's
+// JSON untouched in data; the daemon's own path is not reachable from outside.
+func TestWebProxyServesPrs(t *testing.T) {
+	e := newEnv(t, true, `{}`)
+	e.prs = `{"projects":[{"project":"widgets","repo":"acme/widgets","last_synced_at":"2026-12-02T08:50:00Z","sync_error":"","backoff_until":"","prs":[]}]}`
+	w := e.do("GET", "/api/prs")
+	if w.Code != 200 {
+		t.Fatalf("status %d: %s", w.Code, w.Body.String())
+	}
+	if env := decode(t, w); !env.Daemon.Up || string(env.Data) != e.prs {
+		t.Fatalf("envelope = %+v data %s", env, env.Data)
+	}
+	if got := e.do("GET", "/api/v1/prs").Code; got != http.StatusNotFound {
+		t.Errorf("GET /api/v1/prs: status %d, want 404", got)
+	}
+	if got := e.do("POST", "/api/prs", with("Origin", "https://"+host), with("Sec-Fetch-Site", "same-origin"), with("Content-Type", "application/json"), with("X-Foreman-Web", "1")).Code; got != http.StatusNotFound {
+		t.Errorf("POST /api/prs: status %d, want 404", got)
 	}
 }

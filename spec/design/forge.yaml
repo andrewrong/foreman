@@ -83,6 +83,8 @@ ops:   # 初始操作集合；新增一个操作 = 改代码 + 测试
   - { id: OP-17, name: RepoGet,         method: "GET /repos/{o}/{r}",                              resource: [rest], note: "只取 private（D-328）：分支保护读不到时，私有仓库按“不适用”处理，公开或读不到可见性仍警告" }
   - { id: OP-12,name: BranchProtectionGet, method: "GET /repos/{o}/{r}/branches/{b}/protection",   resource: [rest] }
   - { id: OP-15, name: WorkflowsRead,   method: "GET /repos/{o}/{r}/contents/.github/workflows[/{file}]?ref={project work branch}", resource: [rest], note: "接入检查 OB-7（D-127 ④、D-145）：ref 为项目实际工作的分支（只跟踪项目取 tracked_branch，其余取默认分支）；读 workflow 文件文本，判定是否有 PR 或推送上的密钥扫描；目录不存在按没有 workflow 处理；contents 读权限已有，不需要 workflows 权限" }
+  - { id: OP-18, name: PRRecentChanged, method: "GET /repos/{o}/{r}/pulls?state=all&sort=updated&direction=desc&per_page=1 (ETag)", resource: [rest], note: "镜像（D-494）的变化探测：带 ETag 的条件请求，304 不耗额度；只回答仓库的 PR 列表有没有变" }
+  - { id: OP-19, name: PRMirror,        method: "POST /graphql（repository 的 open 与 recent 两个 pullRequests 连接 + rateLimit）", resource: [graphql], note: "镜像（D-494）：一条查询取仓库全部开放 PR 与最近更新的 50 个 PR 的状态、草稿、CI 汇总、评审状态、时间，替代每个 PR 各读一次 REST 的三次以上调用（FG-8）；按返回的 cost 结算" }
 
 auth:
   initial: "细粒度 PAT（fine-grained），权限：contents rw、pull_requests rw、actions rw、commit statuses r、metadata r；workflows rw（D-436：owner 2026-12-14 授予；触及 .github/ 的需求 merge 前经 H6 批准）；细粒度 PAT 的权限列表中没有 Checks（2026-11-27 owner 建 token 时确认），公开仓库上 OP-07 返回 200（公开仓库不需要权限，不能证明 PAT 可读私有仓库）；私有仓库以探测为准，读不到时用 OP-08 actions runs/jobs 与 commit status；文件 foreman.github.token（D-026）"
