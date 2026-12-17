@@ -12,6 +12,7 @@ import { liveReqIds } from '@/lib/pipeline'
 import { allPrs, syncFailed } from '@/lib/prs'
 import type { Req, Service, StatusData } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { UsageCard } from './UsageCard'
 
 function Item({ it }: { it: AttentionItem }) {
   return (
@@ -21,7 +22,10 @@ function Item({ it }: { it: AttentionItem }) {
           <TriangleAlert className="size-4" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block font-[600] leading-[1.35]">{it.title}</span>
+          <span className="block font-[600] leading-[1.35]">
+            <span className={cn('mr-2 rounded-md px-1.5 py-0.5 text-xs', TONE_TINT[it.tone], TONE_TEXT[it.tone])}>{it.verb}</span>
+            {it.title}
+          </span>
           <span className="block text-[12.5px] leading-[1.4] text-ink-3">{it.desc}</span>
         </span>
         <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-3" />
@@ -189,6 +193,7 @@ export function Overview() {
           <PrSummary />
         </div>
       </div>
+      <UsageCard data={data} now={fetchedAt} />
       <Failures data={data} services={svc?.services ?? null} now={fetchedAt} />
     </div>
   )

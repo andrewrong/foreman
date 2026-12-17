@@ -26,6 +26,7 @@ pages:
     data_regions:
       - { role: region, name: 需要你处理 }
       - { role: region, name: 服务 }
+      - { role: region, name: 用量 }
       - { role: region, name: 流水线 }
       - { role: region, name: 项目 PR }
     empty_state: { text: 没有需要你处理的事项 }

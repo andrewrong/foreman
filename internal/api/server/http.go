@@ -122,6 +122,9 @@ type Source struct {
 	// Breaker returns why the global circuit breaker is open (D-110 1), "" when
 	// it is closed.
 	Breaker func() string
+	// QuotaPause returns when the usage-limit pause ends (D-173), the zero time
+	// when dispatch is not paused by it; nil when the daemon has none.
+	QuotaPause func() time.Time
 	// Resources returns the shared-resource levels and alerts (D-120 2); nil
 	// when the daemon has none to show.
 	Resources func(ctx context.Context) *Resources
@@ -224,6 +227,11 @@ func (s Source) Snapshot(ctx context.Context) (Status, error) {
 	}
 	if s.Breaker != nil {
 		st.Breaker = s.Breaker()
+	}
+	if s.QuotaPause != nil {
+		if t := s.QuotaPause(); !t.IsZero() {
+			st.QuotaPauseUntil = &t
+		}
 	}
 	if s.Resources != nil {
 		st.Resources = s.Resources(ctx)

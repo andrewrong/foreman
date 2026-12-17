@@ -48,7 +48,7 @@ func pipelineWorld(t *testing.T) *sqlite.DB {
 	db := newWork(t)
 	h := func(n time.Duration) time.Time { return pipeNow().Add(-n * time.Minute) }
 	bpReq(t, db, "R-alpha-1", "Add the export command", `{"state":"coding"}`)
-	addRun(t, db, "r1aa", "R-alpha-1", "coder", "running", h(30), `{"cost_usd":0.5}`)
+	addRun(t, db, "r1aa", "R-alpha-1", "coder", "running", h(30), `{"cost_usd":0.5,"input_tokens":120000,"output_tokens":8000}`)
 	bpReq(t, db, "R-alpha-2", "Check run is live", `{"state":"checking"}`)
 	addRun(t, db, "r2bb", "R-alpha-2", "check", "running", h(5), nil)
 	bpReq(t, db, "R-alpha-3", "Paused for quota", `{"state":"waiting","reason":"quota"}`)

@@ -37,26 +37,29 @@ const timeLayout = "2006-01-02T15:04:05.000000000Z07:00"
 // Status is what `foreman status` shows. Times are absolute; ages are
 // computed from Now when rendering.
 type Status struct {
-	Now           time.Time   `json:"now"`
-	Daemon        string      `json:"daemon"`
-	HeartbeatAt   time.Time   `json:"heartbeat_at"` // zero: no heartbeat file
-	StartupKnown  bool        `json:"startup_known"`
-	Startup       []string    `json:"startup,omitempty"`
-	Breaker       string      `json:"breaker,omitempty"`    // why the global circuit breaker is open (D-110 1); empty when closed
-	Drain         *DrainInfo  `json:"drain,omitempty"`      // set while keeper has the daemon draining for a deploy (D-140)
-	Config        []string    `json:"config,omitempty"`     // revision in force, refused edit, restart-pending files (D-161)
-	Health        []string    `json:"health,omitempty"`     // lines of unhealthy projects (D-104)
-	Caches        []string    `json:"caches,omitempty"`     // size of each project's warm cache (D-385)
-	Issues        []string    `json:"issues,omitempty"`     // open foreman issues (D-105 1)
-	Onboarding    []string    `json:"onboarding,omitempty"` // failed or unconfirmed privacy onboarding items (D-127)
-	Requirements  []Req       `json:"requirements"`
-	Sessions      []Session   `json:"sessions"`
-	Waiting       []Wait      `json:"waiting"`
-	Cost          Cost        `json:"cost"`
-	Rejections    []Rejection `json:"rejections,omitempty"`     // inbox drafts rejected in the last 24 hours, newest first (D-290)
-	L0Waivers     int         `json:"l0_waivers,omitempty"`     // coder results that waived the L0 script in the last 24 hours (D-224)
-	Resources     *Resources  `json:"resources,omitempty"`      // nil: the daemon is not serving it
-	DBUnavailable string      `json:"db_unavailable,omitempty"` // why the database could not be read
+	Now          time.Time  `json:"now"`
+	Daemon       string     `json:"daemon"`
+	HeartbeatAt  time.Time  `json:"heartbeat_at"` // zero: no heartbeat file
+	StartupKnown bool       `json:"startup_known"`
+	Startup      []string   `json:"startup,omitempty"`
+	Breaker      string     `json:"breaker,omitempty"`    // why the global circuit breaker is open (D-110 1); empty when closed
+	Drain        *DrainInfo `json:"drain,omitempty"`      // set while keeper has the daemon draining for a deploy (D-140)
+	Config       []string   `json:"config,omitempty"`     // revision in force, refused edit, restart-pending files (D-161)
+	Health       []string   `json:"health,omitempty"`     // lines of unhealthy projects (D-104)
+	Caches       []string   `json:"caches,omitempty"`     // size of each project's warm cache (D-385)
+	Issues       []string   `json:"issues,omitempty"`     // open foreman issues (D-105 1)
+	Onboarding   []string   `json:"onboarding,omitempty"` // failed or unconfirmed privacy onboarding items (D-127)
+	Requirements []Req      `json:"requirements"`
+	Sessions     []Session  `json:"sessions"`
+	Waiting      []Wait     `json:"waiting"`
+	Cost         Cost       `json:"cost"`
+	Tokens       TokenUsage `json:"tokens"` // today's token use and its heaviest requirements (D-504)
+	// QuotaPauseUntil is when the usage-limit pause of dispatch ends (D-173, D-504); nil when none runs.
+	QuotaPauseUntil *time.Time  `json:"quota_pause_until,omitempty"`
+	Rejections      []Rejection `json:"rejections,omitempty"`     // inbox drafts rejected in the last 24 hours, newest first (D-290)
+	L0Waivers       int         `json:"l0_waivers,omitempty"`     // coder results that waived the L0 script in the last 24 hours (D-224)
+	Resources       *Resources  `json:"resources,omitempty"`      // nil: the daemon is not serving it
+	DBUnavailable   string      `json:"db_unavailable,omitempty"` // why the database could not be read
 }
 
 // Req is one active requirement.
@@ -181,7 +184,7 @@ func ReadHeartbeat(home string) (time.Time, error) {
 // Collect reads the work database into a Status (Daemon, HeartbeatAt and
 // Startup are the caller's to fill). loc decides "today" and "this week".
 func Collect(ctx context.Context, work *sqlite.DB, now time.Time, loc *time.Location) (Status, error) {
-	st := Status{Now: now, Requirements: []Req{}, Sessions: []Session{}, Waiting: []Wait{}}
+	st := Status{Now: now, Requirements: []Req{}, Sessions: []Session{}, Waiting: []Wait{}, Tokens: TokenUsage{Top: []TokenReq{}}}
 	err := work.Read(ctx, func(tx *sql.Tx) error {
 		var err error
 		if st.Requirements, err = loadReqs(ctx, tx); err != nil {
@@ -195,6 +198,9 @@ func Collect(ctx context.Context, work *sqlite.DB, now time.Time, loc *time.Loca
 		}
 		st.Cost, err = loadCost(ctx, tx, now, loc)
 		if err != nil {
+			return err
+		}
+		if st.Tokens, err = loadTokens(ctx, tx, now, loc, st.Requirements); err != nil {
 			return err
 		}
 		if st.Rejections, err = loadRejections(ctx, tx, now); err != nil {

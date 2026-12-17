@@ -103,6 +103,26 @@ describe('Pipeline page', () => {
   })
 })
 
+describe('Requirement anchors (D-504)', () => {
+  const scrolled: string[] = []
+  beforeEach(() => {
+    scrolled.length = 0
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.getAttribute('aria-label') ?? '')
+    }
+  })
+  it.each([
+    ['#asks', '提问'],
+    ['#status', '状态'],
+  ])('scrolls to and marks the section for %s', async (hash, name) => {
+    mount(`/pipeline/R-beta-1${hash}`, pipelineStatusUp, { '/api/v1/requirement?id=R-beta-1': requirementUp })
+    const sec = await screen.findByRole('region', { name })
+    await waitFor(() => expect(sec.closest('[data-target]')).toHaveAttribute('data-target', 'true'))
+    expect(scrolled).toContain(name)
+    expect(screen.getByRole('region', { name: '运行' }).closest('[data-target]')).toHaveAttribute('data-target', 'false')
+  })
+})
+
 describe('Requirement detail', () => {
   it('shows the runs timeline oldest first with outcome and note, and the asks', async () => {
     const detail = envelope({

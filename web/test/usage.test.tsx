@@ -1,0 +1,79 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { goldenServicesDown, pipelineStatusUp, stubApi, type Reply } from './support/fixtures'
+import { mountApp } from './support/mount'
+
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T
+
+// withUsage adds what foremand's /v1/status carries for the usage card (D-504).
+function withUsage(edit: (d: Record<string, unknown>) => void) {
+  const st = clone(pipelineStatusUp)
+  const d = st.data as unknown as Record<string, unknown>
+  d.resources = {
+    models: [
+      { resource: 'model/claude/main/5h', remaining: 22, limit: 100, resets_at: '2026-12-17T12:30:00Z' },
+      { resource: 'model/claude/main/7d', remaining: 60, limit: 100, resets_at: '2026-12-20T00:00:00Z' },
+    ],
+  }
+  d.tokens = {
+    today_tokens: 1_250_000,
+    today_runs: 7,
+    top: [
+      { req_id: 'R-alpha-1', title: 'Add the export command', tokens: 900_000, runs: 4 },
+      { req_id: 'R-beta-2', tokens: 350_000, runs: 3 },
+    ],
+  }
+  edit(d)
+  return st
+}
+
+function mount(status: Reply) {
+  mountApp(stubApi(status, goldenServicesDown, {}), '/')
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-17T10:00:00Z'))
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+describe('usage card on the overview (D-504)', () => {
+  it('shows the 5h quota used percent with its reset, and today tokens with the top requirements', async () => {
+    mount(withUsage(() => {}))
+    const card = await screen.findByRole('region', { name: '用量' })
+    await waitFor(() => expect(within(card).getByText('78%')).toBeInTheDocument())
+    expect(within(card).getByText(/5 小时额度/)).toBeInTheDocument()
+    expect(within(card).getByText(/2 小时 30 分钟后重置/)).toBeInTheDocument()
+    expect(within(card).queryByText(/暂停派发/)).not.toBeInTheDocument()
+    expect(card).toHaveTextContent('今日 1.25M tokens')
+    const links = within(card).getAllByRole('link')
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/pipeline/R-alpha-1', '/pipeline/R-beta-2'])
+    expect(links[0]).toHaveTextContent('Add the export command')
+    expect(links[0]).toHaveTextContent('900K')
+    expect(links[1]).toHaveTextContent('R-beta-2')
+  })
+
+  it('says dispatch is paused until the reset when the daemon reports the D-173 pause', async () => {
+    mount(withUsage((d) => (d.quota_pause_until = '2026-12-17T12:31:00Z')))
+    const card = await screen.findByRole('region', { name: '用量' })
+    await waitFor(() => expect(within(card).getByText(/额度用完，暂停派发/)).toBeInTheDocument())
+    expect(within(card).getByText(/2 小时 31 分钟后恢复/)).toBeInTheDocument()
+  })
+
+  it('does not invent a quota when no 5h reading exists', async () => {
+    mount(withUsage((d) => (d.resources = { models: [] })))
+    const card = await screen.findByRole('region', { name: '用量' })
+    expect(within(card).getByText('暂无额度读数')).toBeInTheDocument()
+    expect(within(card).queryByText(/%/)).not.toBeInTheDocument()
+    expect(card).toHaveTextContent('今日 1.25M tokens')
+  })
+
+  it('omits the card for a daemon that sends neither quota nor tokens', async () => {
+    mount(withUsage((d) => { delete d.tokens; delete d.resources }))
+    await screen.findByRole('region', { name: '服务' })
+    expect(screen.queryByRole('region', { name: '用量' })).not.toBeInTheDocument()
+  })
+})

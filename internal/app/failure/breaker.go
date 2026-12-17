@@ -167,6 +167,17 @@ func (b *Breaker) Pause(until time.Time, reason string) (started bool) {
 	return started
 }
 
+// PausedUntil is when the running usage-limit pause ends (D-173); the zero
+// time when none runs. A trip is not a pause and reports nothing here.
+func (b *Breaker) PausedUntil() time.Time {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.clock.Now().Before(b.pauseUntil) {
+		return b.pauseUntil
+	}
+	return time.Time{}
+}
+
 // Reason is the Chinese cause for `foreman status`; "" when not tripped.
 func (b *Breaker) Reason() string {
 	b.mu.Lock()
