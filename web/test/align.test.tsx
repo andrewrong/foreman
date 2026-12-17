@@ -21,6 +21,9 @@ const prsSyncError = prsWith((d) => {
   d.projects[0]!.last_synced_at = '2026-12-17T07:00:00Z'
   d.projects[0]!.prs = d.projects[0]!.prs.filter((p) => p.ci !== 'failure')
 })
+const prsCiOnly = prsWith((d) => {
+  for (const p of d.projects) p.sync_error = ''
+})
 const servicesAllOk = envelope({ keeper: 'ok', services: [{ name: 'alpha', status: 'ok' }, { name: 'beta', status: 'ok' }] })
 const statusQuiet = envelope({ requirements: [], waiting: [], sessions: [] })
 const prsClean = prsWith((d) => {
@@ -71,20 +74,53 @@ describe('nav (deviation 1)', () => {
 })
 
 describe('overview (deviation 2)', () => {
-  it('puts what needs the owner on top: ask, down service, failing CI, PR sync error', async () => {
+  it('puts what needs the owner on top: ask, hand-off, down service, PR sync error', async () => {
     mount('/', { prs: prsSyncError })
     const att = await screen.findByRole('region', { name: '需要你处理' })
     await waitFor(() => expect(within(att).getByText(/同步暂时失败/)).toBeInTheDocument())
-    expect(hrefs(att)).toEqual(expect.arrayContaining(['/pipeline/R-beta-1', '/services/delta', '/services/beta', '/prs']))
+    expect(hrefs(att)).toEqual(expect.arrayContaining(['/pipeline/R-beta-1#asks', '/pipeline/R-alpha-4#status', '/services/delta', '/services/beta', '/prs']))
     expect(within(att).getByText('Pick the schema?')).toBeInTheDocument()
     expect(document.body).not.toHaveTextContent(RAW)
     expect(att.compareDocumentPosition(screen.getByRole('region', { name: '服务' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
-  it('lists a failing-CI PR as an attention item', async () => {
+  it('does not list CI failures: a failing PR is status on the PRs page, not owner work (D-504)', async () => {
+    mount('/', { prs: prsCiOnly })
+    const att = await screen.findByRole('region', { name: '需要你处理' })
+    await waitFor(() => expect(within(att).getByText('Pick the schema?')).toBeInTheDocument())
+    expect(within(att).queryByText(/CI 失败/)).not.toBeInTheDocument()
+    expect(within(att).queryByRole('link', { name: /#11|#12/ })).not.toBeInTheDocument()
+    expect(hrefs(att)).not.toContain('/prs')
+    const pr = screen.getByRole('region', { name: '项目 PR' })
+    await waitFor(() => expect(within(pr).getByText('1 个 CI 失败')).toBeInTheDocument())
+  })
+  it('gives each item a verb and a link to that item', async () => {
     mount('/')
     const att = await screen.findByRole('region', { name: '需要你处理' })
-    await waitFor(() => expect(within(att).getByText(/CI 失败/)).toBeInTheDocument())
-    expect(within(att).getByRole('link', { name: /#11/ })).toBeInTheDocument()
+    await waitFor(() => expect(within(att).getByText('Pick the schema?')).toBeInTheDocument())
+    const row = (href: string) => within(att).getAllByRole('link').find((a) => a.getAttribute('href') === href)!
+    expect(row('/pipeline/R-beta-1#asks')).toHaveTextContent('回答')
+    expect(row('/pipeline/R-alpha-4#status')).toHaveTextContent('恢复或取消')
+    expect(row('/pipeline/R-alpha-4#status')).toHaveTextContent('R-alpha-4')
+    expect(row('/services/delta')).toHaveTextContent('检查')
+    // the hold-owner row of R-beta-1 is the same requirement as its ask: one row
+    expect(hrefs(att).filter((h) => h?.startsWith('/pipeline/R-beta-1'))).toHaveLength(1)
+  })
+  it('leaves a hand-off meant for foreman out of the list', async () => {
+    const st = clone(pipelineStatusUp)
+    for (const r of st.data.requirements as { id: string; handoff_class?: string }[]) if (r.id === 'R-alpha-4') r.handoff_class = 'foreman'
+    mount('/', { status: st })
+    const att = await screen.findByRole('region', { name: '需要你处理' })
+    await waitFor(() => expect(within(att).getByText('Pick the schema?')).toBeInTheDocument())
+    expect(hrefs(att)).not.toContain('/pipeline/R-alpha-4#status')
+  })
+  it('lists an owner hold without an ask as an approval', async () => {
+    const st = clone(pipelineStatusUp)
+    st.data.waiting = st.data.waiting.filter((w) => w.kind !== 'ask') as never
+    mount('/', { status: st })
+    const att = await screen.findByRole('region', { name: '需要你处理' })
+    const link = await within(att).findByRole('link', { name: /R-beta-1/ })
+    expect(link).toHaveAttribute('href', '/pipeline/R-beta-1#status')
+    expect(link).toHaveTextContent('合并前审批')
   })
   it('shows services as a dot grid with "N/M 正常"', async () => {
     mount('/')

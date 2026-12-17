@@ -1,10 +1,11 @@
 import { Link, useParams } from 'react-router'
+import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { useApi, useEnvelope } from '@/lib/data'
 import { ago, atMs } from '@/lib/overview'
 import { duration, factsOf, finishedText, pipeStatus, problemText, STATUS_VIEW } from '@/lib/pipeline'
 import type { RequirementData, RunRow } from '@/lib/types'
-import { NoData, PRLink, Section, TONE_BORDER } from './pipelineParts'
+import { NoData, PRLink, Section, TONE_BORDER, anchor, useTarget } from './pipelineParts'
 
 function runTone(r: RunRow) {
   if (r.status === 'running' || r.status === 'pending') return 'run' as const
@@ -30,6 +31,7 @@ function RunItem({ r, now }: { r: RunRow; now: number }) {
 
 export function Requirement() {
   const { id = '' } = useParams()
+  const { setEl, on } = useTarget('status')
   const { status, fetchedAt } = useApi()
   const { env, failure, loaded } = useEnvelope<RequirementData>(`/api/v1/requirement?id=${encodeURIComponent(id)}`)
   const d = env?.data
@@ -59,7 +61,7 @@ export function Requirement() {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
       {back}
-      <div className="flex flex-col gap-1">
+      <section aria-label="状态" ref={setEl} {...anchor('status', on)} className={cn('flex flex-col gap-1', on && 'rounded-xl ring-2 ring-wait-dot')}>
         <h1 className="text-xl font-semibold tracking-tight">
           <span className="font-mono">{r.id}</span> {r.title}
         </h1>
@@ -70,8 +72,8 @@ export function Requirement() {
           {r.dropped_reason ? <span className="text-xs text-ink-2">原因：{r.dropped_reason}</span> : null}
         </div>
         {problem && !finished ? <p className="text-sm text-ink-2">{problem}</p> : null}
-      </div>
-      <Section name="运行">
+      </section>
+      <Section name="运行" id="runs">
         {runs.length === 0 ? (
           <NoData>还没有运行记录。</NoData>
         ) : (
@@ -82,7 +84,7 @@ export function Requirement() {
           </ol>
         )}
       </Section>
-      <Section name="提问">
+      <Section name="提问" id="asks">
         {asks.length === 0 ? (
           <NoData>没有提问。</NoData>
         ) : (

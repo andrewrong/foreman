@@ -227,6 +227,7 @@ tests:
 - {"name":"test:blueprint-waiver-without-reason-rejected","covers":["D-223"]}
 - {"name":"test:bpexec-signature-includes-reason","covers":["D-454"]}
 - {"name":"test:branch-protection-plan-unavailable-is-not-applicable","covers":["D-327","D-328"]}
+- {"name":"test:breaker-reports-pause-end","covers":["D-504"]}
 - {"name":"test:budget-fallback-default","covers":["protocol-run:PP-5"]}
 - {"name":"test:cache-cap-keeps-entries-used-within-five-days","covers":["D-385"]}
 - {"name":"test:cache-cap-keeps-node-modules-when-the-record-is-missing-or-leased","covers":["D-385"]}
@@ -1412,6 +1413,7 @@ tests:
 - {"name":"test:status-render-blueprint-phase-labels","covers":["D-253"]}
 - {"name":"test:status-render-gate-wait","covers":["D-358"]}
 - {"name":"test:status-render-shows-cache-size","covers":["D-385"]}
+- {"name":"test:status-reports-token-usage","covers":["D-504"]}
 - {"name":"test:status-shows-cache-size","covers":["D-385"]}
 - {"name":"test:status-shows-check-problem","covers":["D-480"]}
 - {"name":"test:status-shows-config-revision","covers":["D-161"]}

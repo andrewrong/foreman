@@ -116,6 +116,23 @@ export interface StatusData {
   rejections?: Rejection[]
   cost?: { today_usd: number; today_runs: number; week_usd: number; week_runs: number }
   db_unavailable?: string
+  // The usage card's data (D-504): quota readings, today's tokens, the D-173 pause end.
+  resources?: { models?: ResLine[] }
+  tokens?: TokenUsage
+  quota_pause_until?: string
+}
+
+export interface ResLine {
+  resource: string
+  remaining: number
+  limit: number
+  resets_at?: string
+}
+
+export interface TokenUsage {
+  today_tokens: number
+  today_runs: number
+  top?: { req_id: string; title?: string; tokens: number; runs: number }[]
 }
 
 // GET /api/services: the keeper's files (internal/keeper/peek.Snapshot).

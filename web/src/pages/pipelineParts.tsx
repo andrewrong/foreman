@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useLocation } from 'react-router'
 import { Panel } from '@/components/parts'
 import type { Tone } from '@/lib/overview'
 import { prHref } from '@/lib/pipeline'
@@ -13,10 +14,29 @@ export const TONE_BORDER: Record<Tone, string> = {
   mute: 'border-l-mute-dot',
 }
 
-export function Section({ name, aside, children }: { name: string; aside?: ReactNode; children: ReactNode }) {
+// useTarget tells whether the URL hash names this section; the section is then
+// scrolled into view once and highlighted, so a link from the overview lands on
+// the thing it names (D-504). Spread anchor(id, on) on the element and pass
+// setEl as its ref callback.
+export function useTarget(id: string) {
+  const { hash } = useLocation()
+  const [el, setEl] = useState<HTMLElement | null>(null) // the section may mount after the data loads
+  const on = hash === `#${id}`
+  useEffect(() => {
+    if (on) el?.scrollIntoView?.({ block: 'start' })
+  }, [on, el])
+  return { setEl, on }
+}
+
+export function anchor(id: string, on: boolean) {
+  return { id, 'data-target': on ? 'true' : 'false' }
+}
+
+export function Section({ name, id, aside, children }: { name: string; id: string; aside?: ReactNode; children: ReactNode }) {
+  const { setEl, on } = useTarget(id)
   return (
-    <Panel>
-      <section aria-label={name}>
+    <Panel className={on ? 'ring-2 ring-wait-dot' : undefined}>
+      <section aria-label={name} ref={setEl} {...anchor(id, on)}>
         <div className="flex items-center justify-between gap-2 px-3.5 pt-3">
           <h2 className="text-[13px] font-[650] text-ink-2">{name}</h2>
           {aside}

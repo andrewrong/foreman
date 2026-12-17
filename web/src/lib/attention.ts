@@ -5,6 +5,8 @@ import type { ServicesData, StatusData } from './types'
 export interface AttentionItem {
   key: string
   tone: Tone
+  // verb is the short action the owner takes (回答, 恢复或取消, ...).
+  verb: string
   title: string
   desc: string
   to: string
@@ -17,24 +19,47 @@ export interface Inputs {
   now: number
 }
 
-// attention is what the owner has to look at, most urgent first: asks,
-// problem services, failing CI, PR sync trouble. Missing data is never read
-// as "fine"; the caller decides whether the list may be called quiet.
-export function attention({ status, services, prs, now }: Inputs): AttentionItem[] {
+const FINISHED = new Set(['done', 'dropped', 'rejected'])
+const reqLink = (id: string, anchor: string) => `/pipeline/${encodeURIComponent(id)}#${anchor}`
+
+// ownerItems are the requirements foreman cannot move without the owner: an
+// open ask (回答), a hold the owner has to decide (审批), a rescue/replan hold
+// or a hand-off meant for the owner (恢复或取消). CI failures are not here:
+// foreman retries them itself, and a PR that waits on the owner already shows
+// up as an ask or an owner hold (D-504).
+function ownerItems(status: StatusData): AttentionItem[] {
   const out: AttentionItem[] = []
-  for (const a of status ? openAskList(status) : []) {
-    out.push({ key: `ask-${a.req_id}-${a.ref}`, tone: 'wait', title: `${a.req_id ?? ''} 在等你回答`.trim(), desc: a.title || a.text || a.ref || '', to: `/pipeline/${encodeURIComponent(a.req_id ?? '')}` })
+  const asked = new Set<string>()
+  for (const a of openAskList(status)) {
+    const id = a.req_id ?? ''
+    asked.add(id)
+    out.push({ key: `ask-${id}-${a.ref}`, tone: 'wait', verb: '回答', title: `${id} 在等你回答`.trim(), desc: a.title || a.text || a.ref || '', to: reqLink(id, 'asks') })
   }
+  for (const r of status.requirements ?? []) {
+    if (FINISHED.has(r.phase ?? '') || asked.has(r.id)) continue
+    const hold = r.hold ?? 'none'
+    if (hold === 'rescue' || hold === 'replan' || (r.phase === 'handed_off' && (r.handoff_class ?? 'owner') === 'owner')) {
+      out.push({ key: `req-${r.id}`, tone: 'fail', verb: '恢复或取消', title: `${r.id} ${r.title ?? ''}`.trim(), desc: r.note || r.reason || (r.phase === 'handed_off' ? '已移交，等你处理' : `需要${hold === 'replan' ? '重新规划' : '救援'}`), to: reqLink(r.id, 'status') })
+    } else if (hold === 'owner') {
+      out.push({ key: `req-${r.id}`, tone: 'wait', verb: r.phase === 'ci_wait' || r.phase === 'merging' ? '合并前审批' : '审批', title: `${r.id} ${r.title ?? ''}`.trim(), desc: '等你决定', to: reqLink(r.id, 'status') })
+    }
+  }
+  return out
+}
+
+// attention is what the owner has to act on, most urgent first: asks and
+// requirements waiting for the owner, problem services, PR sync trouble. Missing
+// data is never read as "fine"; the caller decides whether the list may be
+// called quiet.
+export function attention({ status, services, prs, now }: Inputs): AttentionItem[] {
+  const out: AttentionItem[] = status ? ownerItems(status) : []
   for (const s of services?.services ?? []) {
     if (!isProblem(s)) continue
     const why = s.status === 'down' ? '服务已宕机' : (s.problems?.[0]?.detail ?? s.detail ?? '服务异常')
-    out.push({ key: `svc-${s.name}`, tone: 'fail', title: s.name, desc: why, to: `/services/${encodeURIComponent(s.name)}` })
-  }
-  for (const p of failingCi(prs)) {
-    out.push({ key: `ci-${p.project}-${p.number}`, tone: 'fail', title: `PR #${p.number} CI 失败`, desc: `${p.project} · ${p.title ?? ''}`, to: '/prs' })
+    out.push({ key: `svc-${s.name}`, tone: 'fail', verb: '检查', title: s.name, desc: why, to: `/services/${encodeURIComponent(s.name)}` })
   }
   for (const p of syncFailed(prs)) {
-    out.push({ key: `sync-${p.project}`, tone: 'warn', title: 'PR 同步失败', desc: syncNote(p, now), to: '/prs' })
+    out.push({ key: `sync-${p.project}`, tone: 'warn', verb: '查看', title: 'PR 同步失败', desc: syncNote(p, now), to: '/prs' })
   }
   return out
 }

@@ -111,6 +111,18 @@
     }
   ],
   "startup_known": true,
+  "tokens": {
+    "today_runs": 1,
+    "today_tokens": 128000,
+    "top": [
+      {
+        "req_id": "R-alpha-1",
+        "runs": 1,
+        "title": "Add the export command",
+        "tokens": 128000
+      }
+    ]
+  },
   "waiting": [
     {
       "category": "A",
