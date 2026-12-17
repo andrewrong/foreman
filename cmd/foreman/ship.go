@@ -49,6 +49,11 @@ func srtPkgs() []string {
 // runShip is `foreman ship` (D-267): merge task branches into the dev branch,
 // pass the gates and CI, push, deploy and verify.
 func runShip(args []string, stdout, stderr io.Writer) int {
+	return runShipClock(clock.Real(), args, stdout, stderr)
+}
+
+// runShipClock is runShip on the given clock (C-05: tests inject a fake one).
+func runShipClock(clk clock.Clock, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("ship", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dryRun := fs.Bool("dry-run", false, "merge and gate, then restore dev; push nothing")
@@ -82,7 +87,7 @@ func runShip(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "foreman ship: FOREMAN_HOME is not set")
 		return ship.ExitPrecondition
 	}
-	s, err := buildShip(home, *dir, stdout)
+	s, err := buildShip(clk, home, *dir, stdout)
 	if err != nil {
 		fmt.Fprintf(stderr, "foreman ship: %v\n", err)
 		return ship.ExitPrecondition
@@ -99,7 +104,7 @@ func runShip(args []string, stdout, stderr io.Writer) int {
 // buildShip wires one run from the effective configuration: [ship] of
 // runtime.toml, the GitHub token from the secrets directory, the keeper for
 // deploy and health, and the repository's own tools for the gates.
-func buildShip(home, dir string, out io.Writer) (*ship.Ship, error) {
+func buildShip(clk clock.Clock, home, dir string, out io.Writer) (*ship.Ship, error) {
 	repo, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -123,7 +128,6 @@ func buildShip(home, dir string, out io.Writer) (*ship.Ship, error) {
 	}
 	cfg := eff.Runtime.Ship
 	out = ship.SyncWriter(out) // CI wait and slow gates print concurrently
-	clk := clock.Real()
 	fc := client.New(client.Config{BaseURL: cfg.GithubAPI, Token: tok.Reveal(), Clock: clk})
 	git := ship.Git{Dir: repo}
 	common, err := git.Run(context.Background(), "rev-parse", "--path-format=absolute", "--git-common-dir")

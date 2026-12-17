@@ -300,7 +300,10 @@ func TestShipCommandCosourcedOutput(t *testing.T) {
 // names foreman-web; foreman is not reported as the failure.
 func TestShipCommandCosourcedLag(t *testing.T) {
 	e := newShipEnvFull(t, "", "1s", true)
-	code, out := e.ship("--skip", "deadcode", "--skip", "advisor", "task/feature")
+	fake := clock.NewFake(clock.Real().Now()) // the local GitHub stamps its runs with the wall time
+	var o, er bytes.Buffer
+	code := runShipClock(stepClock{fake}, []string{"--dir", e.repo, "--skip", "deadcode", "--skip", "advisor", "task/feature"}, &o, &er)
+	out := o.String() + er.String()
 	if code != 30 {
 		t.Fatalf("exit %d, want 30:\n%s", code, out)
 	}
@@ -310,4 +313,16 @@ func TestShipCommandCosourcedLag(t *testing.T) {
 	if strings.Contains(out, "deploy not verified: foreman ") {
 		t.Errorf("foreman itself was reported as failing:\n%s", out)
 	}
+}
+
+// stepClock is a fake clock whose waits end at once and move its time on by a
+// thousandth of the wait: polling takes no wall time, yet a timeout is still
+// reached after enough polls and the real local servers get time to answer.
+type stepClock struct{ *clock.Fake }
+
+func (c stepClock) After(d time.Duration) <-chan time.Time {
+	c.Advance(d / 1000)
+	ch := make(chan time.Time, 1)
+	ch <- c.Now()
+	return ch
 }
