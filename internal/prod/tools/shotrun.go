@@ -67,15 +67,41 @@ func (b *Broker) runBrowser(ctx context.Context, spec ShotSpec) (ShotResult, err
 	if err != nil {
 		return ShotResult{}, err
 	}
+	if b.noSandbox.Load() || b.hostRefusesSandbox() {
+		return b.capture(ctx, bin, spec, true)
+	}
 	res, err := b.capture(ctx, bin, spec, false)
 	if err != nil && strings.Contains(err.Error(), "No usable sandbox") {
-		// The kernel refuses the browser's own sandbox (unprivileged user
-		// namespaces off, e.g. Ubuntu 23.10+). The page is a registered
-		// loopback target that the Fetch gate keeps read-only, so run once more
-		// without it rather than fail.
+		// The kernel refuses the browser's own sandbox. The page is a
+		// registered loopback target that the Fetch gate keeps read-only, so
+		// run once more without it, and remember it: the failed start costs
+		// seconds of the 20 s budget on a loaded host.
+		b.noSandbox.Store(true)
 		return b.capture(ctx, bin, spec, true)
 	}
 	return res, err
+}
+
+func (b *Broker) hostRefusesSandbox() bool {
+	if b.UserNSRefused != nil {
+		return b.UserNSRefused()
+	}
+	return userNSRefused(readProc)
+}
+
+func readProc(path string) string {
+	data, _ := os.ReadFile(path)
+	return string(data)
+}
+
+// userNSRefused reports a Linux host whose sysctls leave a browser without
+// unprivileged user namespaces, which its sandbox needs (Ubuntu 23.10+ with
+// AppArmor's restriction, Debian's switch, or none allowed at all).
+func userNSRefused(read func(path string) string) bool {
+	val := func(path string) string { return strings.TrimSpace(read(path)) }
+	return val("/proc/sys/kernel/apparmor_restrict_unprivileged_userns") == "1" ||
+		val("/proc/sys/kernel/unprivileged_userns_clone") == "0" ||
+		val("/proc/sys/user/max_user_namespaces") == "0"
 }
 
 // pageLog collects what the page did, from the browser's event goroutine and

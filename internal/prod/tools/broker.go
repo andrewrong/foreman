@@ -47,6 +47,9 @@ type Deps struct {
 	Shot         func(ctx context.Context, spec ShotSpec) (ShotResult, error)
 	BrowserPath  string // explicit browser binary (FOREMAN_BROWSER)
 	BrowserCache string // user cache dir holding ms-playwright
+	// UserNSRefused says the host will not let the browser build its own
+	// sandbox; nil reads the Linux sysctls (D-503).
+	UserNSRefused func() bool
 }
 
 // KeeperProject is the pseudo-project of services that belong to no project
@@ -86,6 +89,8 @@ func (d *Denied) Error() string { return "denied (" + d.Reason + "): " + d.Msg }
 type Broker struct {
 	Deps
 	seq atomic.Int64
+	// noSandbox is set once the browser is known to need --no-sandbox here.
+	noSandbox atomic.Bool
 }
 
 // New builds a Broker.

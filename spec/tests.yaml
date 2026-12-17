@@ -1047,6 +1047,7 @@ tests:
 - {"name":"test:prod-shot-no-browser","covers":["D-503"]}
 - {"name":"test:prod-shot-real-browser","covers":["D-503"]}
 - {"name":"test:prod-shot-retries-without-sandbox-when-kernel-refuses","covers":["D-503"]}
+- {"name":"test:prod-shot-starts-without-sandbox-when-host-refuses-it","covers":["D-503"]}
 - {"name":"test:prod-shot-target-validation","covers":["D-503"]}
 - {"name":"test:prod-shot-writes-under-tmpdir","covers":["D-503"]}
 - {"name":"test:prod-socket-follows-the-session","covers":["D-337"]}
@@ -1492,6 +1493,7 @@ tests:
 - {"name":"test:usage-limit-pauses-once","covers":["D-173"]}
 - {"name":"test:usage-limit-reset-time","covers":["D-173"]}
 - {"name":"test:usage-limit-result-is-quota-outcome","covers":["D-173"]}
+- {"name":"test:user-ns-refused-reads-sysctls","covers":["D-503"]}
 - {"name":"test:uv-cache-farm-links-entries-below-the-top-level","covers":["D-178"]}
 - {"name":"test:uv-cache-unknown-layout-falls-back-to-clone","covers":["D-178"]}
 - {"name":"test:verify-cli-passes-flags","covers":["D-469"]}

@@ -334,6 +334,7 @@ func TestProdShotRetriesWithoutSandboxWhenKernelRefuses(t *testing.T) {
 			w.b.Shot = nil
 			w.b.BrowserPath = fake
 			w.b.Clock = clock.Real() // the browser start is real
+			w.b.UserNSRefused = func() bool { return false }
 			_, err := w.do(Request{Project: "demo", Tool: "shot", Target: "web", As: "ann"})
 			if err == nil {
 				t.Fatal("a failing browser must fail the call")
@@ -350,5 +351,71 @@ func TestProdShotRetriesWithoutSandboxWhenKernelRefuses(t *testing.T) {
 				t.Errorf("the retry lacks --no-sandbox: %s", lines[1])
 			}
 		})
+	}
+}
+
+// D-503: starting the browser with a sandbox the kernel refuses costs seconds
+// on a loaded CI host (its crash report), which the 20 s budget cannot spare.
+// A host known to refuse it (user namespaces off or restricted) starts the
+// browser without the sandbox at once, and a refusal found by the retry is
+// remembered so only the first call pays.
+func TestProdShotStartsWithoutSandboxWhenHostRefusesIt(t *testing.T) {
+	fakeBrowser := func(t *testing.T, stderr string) (string, string) {
+		dir := t.TempDir()
+		runs := filepath.Join(dir, "runs")
+		fake := filepath.Join(dir, "fake-browser")
+		script := "#!/bin/sh\necho \"$@\" >> '" + runs + "'\necho '" + stderr + "' >&2\nexit 1\n"
+		if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return fake, runs
+	}
+	call := func(w *world) {
+		_, _ = w.do(Request{Project: "demo", Tool: "shot", Target: "web", As: "ann"})
+	}
+	t.Run("known refusal skips the sandbox first", func(t *testing.T) {
+		fake, runs := fakeBrowser(t, "FATAL: whatever")
+		w, _ := shotWorld(t, "http://127.0.0.1:8123")
+		w.b.Shot, w.b.BrowserPath, w.b.Clock = nil, fake, clock.Real()
+		w.b.UserNSRefused = func() bool { return true }
+		call(w)
+		data, _ := os.ReadFile(runs)
+		if n := strings.Count(string(data), "\n"); n != 1 || !strings.Contains(string(data), "--no-sandbox") {
+			t.Errorf("want one start with --no-sandbox, got %d:\n%s", n, data)
+		}
+	})
+	t.Run("a refusal found by the retry is remembered", func(t *testing.T) {
+		fake, runs := fakeBrowser(t, "FATAL: No usable sandbox! x")
+		w, _ := shotWorld(t, "http://127.0.0.1:8123")
+		w.b.Shot, w.b.BrowserPath, w.b.Clock = nil, fake, clock.Real()
+		w.b.UserNSRefused = func() bool { return false }
+		call(w)
+		call(w)
+		data, _ := os.ReadFile(runs)
+		if n := strings.Count(string(data), "\n"); n != 3 {
+			t.Errorf("want 3 starts (sandbox, retry, then straight to --no-sandbox), got %d:\n%s", n, data)
+		}
+	})
+}
+
+// D-503: the sysctls that make Chrome's sandbox unusable on Linux.
+func TestUserNsRefusedReadsSysctls(t *testing.T) {
+	read := func(m map[string]string) func(string) string {
+		return func(p string) string { return m[p] }
+	}
+	for _, tc := range []struct {
+		name string
+		m    map[string]string
+		want bool
+	}{
+		{"apparmor restricts", map[string]string{"/proc/sys/kernel/apparmor_restrict_unprivileged_userns": "1\n"}, true},
+		{"no user namespaces", map[string]string{"/proc/sys/user/max_user_namespaces": "0\n"}, true},
+		{"debian switch off", map[string]string{"/proc/sys/kernel/unprivileged_userns_clone": "0\n"}, true},
+		{"open host", map[string]string{"/proc/sys/kernel/apparmor_restrict_unprivileged_userns": "0\n", "/proc/sys/user/max_user_namespaces": "63000\n"}, false},
+		{"unreadable", map[string]string{}, false},
+	} {
+		if got := userNSRefused(read(tc.m)); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
