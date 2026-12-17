@@ -20,15 +20,16 @@ import (
 // rig runs a Checker over declared services on a fake clock: every tick is
 // one minute and one Poll, and every owner notice lands in notes.
 type rig struct {
-	t       *testing.T
-	home    string
-	clk     *clock.Fake
-	notes   []string
-	healthy bool
-	freePct uint64
-	docker  *fakeDocker
-	all     []*services.Service
-	c       *checks.Checker
+	t        *testing.T
+	home     string
+	clk      *clock.Fake
+	notes    []string
+	healthy  bool
+	probeErr string // when set, the probe got no answer and this is why
+	freePct  uint64
+	docker   *fakeDocker
+	all      []*services.Service
+	c        *checks.Checker
 
 	maxRead, maxEntries int
 }
@@ -74,9 +75,17 @@ func (r *rig) declare(toml string) {
 func (r *rig) restart() {
 	r.c = &checks.Checker{
 		Clock: r.clk, Home: r.home, Docker: r.docker, MaxRead: r.maxRead, MaxEntries: r.maxEntries,
-		Notify:  func(s string) { r.notes = append(r.notes, s) },
-		Healthy: func(context.Context, string) bool { return r.healthy },
-		Free:    func(string) (free, total uint64, err error) { return r.freePct, 100, nil },
+		Notify: func(s string) { r.notes = append(r.notes, s) },
+		Probe: func(context.Context, string) supervise.Probe {
+			switch {
+			case r.probeErr != "":
+				return supervise.Probe{Err: r.probeErr}
+			case r.healthy:
+				return supervise.Probe{OK: true, Code: 200}
+			}
+			return supervise.Probe{Code: 503}
+		},
+		Free: func(string) (free, total uint64, err error) { return r.freePct, 100, nil },
 	}
 }
 

@@ -270,6 +270,7 @@ tests:
 - {"name":"test:check-syncs-main-before-l0","covers":["D-154"]}
 - {"name":"test:check-toolchain-error-own-change","covers":["D-183"]}
 - {"name":"test:check-volume-free-low","covers":["D-480"]}
+- {"name":"test:checker-records-every-health-check","covers":["D-501"]}
 - {"name":"test:ci-checks-validate-and-fold-into-overrides","covers":["D-167"]}
 - {"name":"test:ci-items-reach-stages-and-reviewer","covers":["D-296"]}
 - {"name":"test:ci-job-identity-observe","covers":["D-319"]}
@@ -428,6 +429,7 @@ tests:
 - {"name":"test:docker-watch-is-rate-limited","covers":["D-472"]}
 - {"name":"test:docker-watch-notifies-once-per-transition","covers":["D-472"]}
 - {"name":"test:docker-watch-notifies-recovery","covers":["D-472"]}
+- {"name":"test:docker-watch-records-every-poll","covers":["D-501"]}
 - {"name":"test:docker-watch-records-health-history","covers":["D-493"]}
 - {"name":"test:docker-watch-reports-stopped-container","covers":["D-472"]}
 - {"name":"test:docker-watch-writes-only-on-change","covers":["D-488"]}
@@ -596,6 +598,8 @@ tests:
 - {"name":"test:harness-oneshot-failure","covers":["D-267"]}
 - {"name":"test:harness-reports-skill-calls","covers":["D-059"]}
 - {"name":"test:harness-subagent-default-off","covers":["D-041"]}
+- {"name":"test:health-check-log-appends-every-check","covers":["D-501"]}
+- {"name":"test:health-check-log-is-bounded","covers":["D-501"]}
 - {"name":"test:health-check-sees-packages-added-to-warm-cache","covers":["D-359"]}
 - {"name":"test:health-due-when-sandbox-runtime-changes","covers":["D-314"]}
 - {"name":"test:health-env-no-repair","covers":["D-320"]}
@@ -912,6 +916,7 @@ tests:
 - {"name":"test:package-manager-detects-bun","covers":["D-349"]}
 - {"name":"test:peek-discover-targets","covers":["D-490"]}
 - {"name":"test:peek-docker-way-status","covers":["D-493"]}
+- {"name":"test:peek-health-checks","covers":["D-501"]}
 - {"name":"test:peek-health-history-episodes","covers":["D-493"]}
 - {"name":"test:peek-lock-probe","covers":["D-490"]}
 - {"name":"test:peek-problems-and-deploy","covers":["D-490"]}
@@ -1512,7 +1517,7 @@ tests:
 - {"name":"test:web-service-declaration","covers":["D-490"]}
 - {"name":"test:web-services-docker-way-health","covers":["D-493"]}
 - {"name":"test:web-services-from-keeper-files","covers":["D-490"]}
-- {"name":"test:web-services-history","covers":["D-493"]}
+- {"name":"test:web-services-history","covers":["D-493","D-501"]}
 - {"name":"test:web-services-unknown-not-healthy","covers":["D-490"]}
 - {"name":"test:web-starts-with-zero-config","covers":["D-490"]}
 - {"name":"test:window-add-creates-data","covers":["D-373"]}

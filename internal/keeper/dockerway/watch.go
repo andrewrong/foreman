@@ -146,6 +146,12 @@ func (w *Watcher) record(ctx context.Context, s *services.Service, state, detail
 	case supervise.DockerStopped, supervise.DockerUnhealthy:
 		healthlog.Record(s.Dir, "docker", healthlog.Bad, detail, now)
 	}
+	switch state { // D-501: and every poll is one check of the history bar; unknown is no verdict
+	case supervise.DockerRunning:
+		healthlog.RecordCheck(s.Dir, healthlog.Check{At: now, OK: true})
+	case supervise.DockerStopped, supervise.DockerUnhealthy:
+		healthlog.RecordCheck(s.Dir, healthlog.Check{At: now, Err: detail})
+	}
 	return lost
 }
 

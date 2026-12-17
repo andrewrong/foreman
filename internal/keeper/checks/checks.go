@@ -43,8 +43,8 @@ type Checker struct {
 	Notify func(string)
 	Docker Logs
 
-	// Healthy answers a health URL; nil is supervise.Healthy.
-	Healthy func(ctx context.Context, url string) bool
+	// Probe checks a health URL; nil is supervise.Check.
+	Probe func(ctx context.Context, url string) supervise.Probe
 	// Free reports the free and total bytes of the volume holding path; nil is
 	// the file system's own answer.
 	Free func(path string) (free, total uint64, err error)
@@ -158,11 +158,13 @@ func (p *pass) health(ctx context.Context, s *services.Service, running bool) {
 		p.drop(services.CheckHealthFail)
 		return
 	}
-	healthy := p.c.Healthy
-	if healthy == nil {
-		healthy = supervise.Healthy
+	probe := p.c.Probe
+	if probe == nil {
+		probe = supervise.Check
 	}
-	if healthy(ctx, s.Health) {
+	res := probe(ctx, s.Health)
+	healthlog.RecordCheck(s.Dir, healthlog.Check{At: p.now, OK: res.OK, Code: res.Code, Err: res.Err}) // D-501
+	if res.OK {
 		p.st.HealthBad = 0
 		p.clear(services.CheckHealthFail, fmt.Sprintf("服务 %s 的健康检查已恢复", s.Name))
 		return

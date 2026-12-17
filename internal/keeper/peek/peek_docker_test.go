@@ -3,6 +3,7 @@ package peek
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -95,5 +96,35 @@ not json
 	}
 	if got[1].Name != "none" || got[1].Episodes == nil || len(got[1].Episodes) != 0 {
 		t.Fatalf("service without a file = %+v, want an empty non-nil list", got[1])
+	}
+}
+
+// test:peek-health-checks (D-501): History carries the checks of the last 24
+// hours oldest first (a check older than the window is dropped, a damaged line
+// skipped), with the code or error each saw; a service with no log has [] not
+// null.
+func TestPeekHealthChecks(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	home, dir := fixture(t, map[string]string{"run/health-checks.jsonl": `{"at":"2026-12-16T11:00:00Z","ok":true,"code":200}
+{"at":"2026-12-16T13:00:00Z","ok":true,"code":200}
+not json
+{"at":"2026-12-17T09:00:00Z","ok":false,"code":503}
+{"at":"2026-12-17T09:01:00Z","ok":false,"err":"connection refused"}
+`})
+	other := filepath.Join(home, "services", "none")
+	if err := os.MkdirAll(other, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	got := Reader{Home: home}.History([]Target{{Name: "svc", Dir: dir}, {Name: "none", Dir: other}}, now)
+	want := []CheckResult{
+		{At: "2026-12-16T13:00:00Z", OK: true, Code: 200},
+		{At: "2026-12-17T09:00:00Z", Code: 503},
+		{At: "2026-12-17T09:01:00Z", Err: "connection refused"},
+	}
+	if !reflect.DeepEqual(got[0].Checks, want) {
+		t.Fatalf("checks = %+v, want %+v", got[0].Checks, want)
+	}
+	if got[1].Checks == nil || len(got[1].Checks) != 0 {
+		t.Fatalf("service without a log = %+v, want an empty non-nil list", got[1].Checks)
 	}
 }
