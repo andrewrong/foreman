@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/keeper/deploy/webbuild"
 )
 
 // shipEnv is a complete foreman ship setup: a work repository whose origin is
@@ -24,7 +25,18 @@ type shipEnv struct {
 	t          *testing.T
 	home, repo string
 	remote     string
-	deployReqs int // inbox entries seen when the service was probed
+	deployReqs int  // inbox entries seen when the service was probed
+	webLags    bool // foreman-web never switches to the pushed release (D-498)
+}
+
+// switchTo makes the release of the pushed commit current for a service, the
+// way the keeper does once it has deployed.
+func (e *shipEnv) switchTo(service string) {
+	sha := e.git(e.remote, "rev-parse", "dev/v1")
+	cur := filepath.Join(e.home, "services", service, "current")
+	_ = os.MkdirAll(filepath.Dir(cur), 0o700)
+	_ = os.Remove(cur)
+	_ = os.Symlink(filepath.Join("releases", sha), cur)
 }
 
 func (e *shipEnv) git(dir string, args ...string) string {
@@ -53,9 +65,14 @@ func newShipEnv(t *testing.T) *shipEnv { return newShipEnvWith(t, "") }
 
 // newShipEnvWith adds extra lines to the [ship] table of runtime.toml.
 func newShipEnvWith(t *testing.T, extraShip string) *shipEnv {
+	return newShipEnvFull(t, extraShip, "1m", false)
+}
+
+// newShipEnvFull also sets verify_timeout and whether foreman-web lags.
+func newShipEnvFull(t *testing.T, extraShip, verify string, webLags bool) *shipEnv {
 	t.Helper()
 	base := shortHome(t)
-	e := &shipEnv{t: t, home: shortHome(t), repo: filepath.Join(base, "work"), remote: filepath.Join(base, "remote.git")}
+	e := &shipEnv{t: t, webLags: webLags, home: shortHome(t), repo: filepath.Join(base, "work"), remote: filepath.Join(base, "remote.git")}
 	e.git(base, "init", "-q", "--bare", "-b", "dev/v1", e.remote)
 	e.git(base, "init", "-q", "-b", "dev/v1", e.repo)
 	e.git(e.repo, "config", "user.name", "t")
@@ -90,14 +107,17 @@ func newShipEnvWith(t *testing.T, extraShip string) *shipEnv {
 		// the pushed commit becomes current and the service answers.
 		ents, _ := os.ReadDir(filepath.Join(e.home, "keeper", "inbox"))
 		e.deployReqs = len(ents)
-		sha := e.git(e.remote, "rev-parse", "dev/v1")
-		cur := filepath.Join(e.home, "services", "foreman", "current")
-		_ = os.MkdirAll(filepath.Dir(cur), 0o700)
-		_ = os.Remove(cur)
-		_ = os.Symlink(filepath.Join("releases", sha), cur)
+		e.switchTo("foreman")
 		w.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(health.Close)
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !e.webLags {
+			e.switchTo(webbuild.Name)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(web.Close)
 
 	secrets := filepath.Join(shortHome(t), "secrets")
 	if err := os.MkdirAll(secrets, 0o700); err != nil {
@@ -108,7 +128,8 @@ func newShipEnvWith(t *testing.T, extraShip string) *shipEnv {
 	}
 	writeConfig(t, e.home, map[string]string{
 		"runtime.toml": "secrets_dir = \"" + secrets + "\"\n[parallel]\nworkers = 1\n[api]\nlisten = \"" + strings.TrimPrefix(health.URL, "http://") + "\"\n" +
-			"[ship]\ngithub_api = \"" + gh.URL + "\"\nci_poll = \"1s\"\nci_timeout = \"1m\"\nverify_timeout = \"1m\"\n" + extraShip +
+			"[web]\nlisten = \"" + strings.TrimPrefix(web.URL, "http://") + "\"\n" +
+			"[ship]\ngithub_api = \"" + gh.URL + "\"\nci_poll = \"1s\"\nci_timeout = \"1m\"\nverify_timeout = \"" + verify + "\"\n" + extraShip +
 			"[sandbox]\nsrt_path = \"/srv/srt\"\nnode_dir = \"/srv/node\"\nread_paths = [\"/srv/go\"]\ndeny_roots = [\"/srv/home\"]\n[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n",
 		"roles.toml":            leakRolesTOML,
 		"projects/foreman.toml": "repo_path = \"/srv/foreman\"\ngithub_repo = \"acme/foreman\"\ndefault_branch = \"dev/v1\"\nl0 = [[\"true\"]]\n",
@@ -145,13 +166,16 @@ func TestShipCommandFlow(t *testing.T) {
 		t.Errorf("deploy requests queued = %d, want 1", e.deployReqs)
 	}
 	ents, _ := os.ReadDir(filepath.Join(e.home, "keeper", "inbox"))
-	var req struct{ Service string }
+	var req struct {
+		Service  string
+		Services []string
+	}
 	if len(ents) == 1 {
 		raw, _ := os.ReadFile(filepath.Join(e.home, "keeper", "inbox", ents[0].Name()))
 		_ = json.Unmarshal(raw, &req)
 	}
-	if req.Service != "foreman" {
-		t.Errorf("queued request = %+v", req)
+	if req.Service != "" || strings.Join(req.Services, ",") != "foreman,foreman-web" {
+		t.Errorf("queued request = %+v, want one request for foreman and foreman-web (D-498)", req)
 	}
 	if !strings.Contains(out, "deployed and healthy: "+dev[:7]) {
 		t.Errorf("output lacks the verified deploy:\n%s", out)
@@ -253,4 +277,52 @@ func TestShipCommandRefusals(t *testing.T) {
 	if after := e.git(e.remote, "rev-parse", "dev/v1"); after != before {
 		t.Errorf("a refused ship moved dev/v1: %s -> %s", before, after)
 	}
+}
+
+// test:ship-command-cosourced-output (D-498): the output of `foreman ship` names
+// each verified service with its version and health.
+func TestShipCommandCosourcedOutput(t *testing.T) {
+	e := newShipEnv(t)
+	code, out := e.ship("--skip", "deadcode", "--skip", "advisor", "task/feature")
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	dev := e.git(e.remote, "rev-parse", "dev/v1")
+	for _, name := range []string{"foreman", "foreman-web"} {
+		if want := name + " " + dev[:7] + " healthy"; !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// test:ship-command-cosourced-lag (D-498): when foreman switches to the pushed
+// commit but foreman-web stays on the old release, `foreman ship` exits 30 and
+// names foreman-web; foreman is not reported as the failure.
+func TestShipCommandCosourcedLag(t *testing.T) {
+	e := newShipEnvFull(t, "", "1s", true)
+	fake := clock.NewFake(clock.Real().Now()) // the local GitHub stamps its runs with the wall time
+	var o, er bytes.Buffer
+	code := runShipClock(stepClock{fake}, []string{"--dir", e.repo, "--skip", "deadcode", "--skip", "advisor", "task/feature"}, &o, &er)
+	out := o.String() + er.String()
+	if code != 30 {
+		t.Fatalf("exit %d, want 30:\n%s", code, out)
+	}
+	if !strings.Contains(out, "deploy not verified: foreman-web ") {
+		t.Errorf("output does not name foreman-web:\n%s", out)
+	}
+	if strings.Contains(out, "deploy not verified: foreman ") {
+		t.Errorf("foreman itself was reported as failing:\n%s", out)
+	}
+}
+
+// stepClock is a fake clock whose waits end at once and move its time on by a
+// thousandth of the wait: polling takes no wall time, yet a timeout is still
+// reached after enough polls and the real local servers get time to answer.
+type stepClock struct{ *clock.Fake }
+
+func (c stepClock) After(d time.Duration) <-chan time.Time {
+	c.Advance(d / 1000)
+	ch := make(chan time.Time, 1)
+	ch <- c.Now()
+	return ch
 }

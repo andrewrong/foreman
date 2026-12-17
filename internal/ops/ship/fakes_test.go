@@ -152,7 +152,10 @@ type fakeDeployer struct {
 	mu       sync.Mutex
 	deployed int
 	// current answers each poll; the last entry repeats.
-	current  []Current
+	current []Current
+	// services, when set, answers each poll with one entry per service (D-498);
+	// the last poll repeats.
+	services [][]Current
 	polls    int
 	sha      func() string // fills an empty Current.SHA
 	onDeploy func()
@@ -168,16 +171,21 @@ func (f *fakeDeployer) Deploy(context.Context) error {
 	return nil
 }
 
-func (f *fakeDeployer) Current(context.Context) (Current, error) {
+func (f *fakeDeployer) Current(context.Context) ([]Current, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.services != nil {
+		i := min(f.polls, len(f.services)-1)
+		f.polls++
+		return append([]Current(nil), f.services[i]...), nil
+	}
 	i := min(f.polls, len(f.current)-1)
 	f.polls++
 	c := f.current[i]
 	if c.SHA == "" && f.sha != nil {
 		c.SHA = f.sha()
 	}
-	return c, nil
+	return []Current{c}, nil
 }
 
 // rig is a Ship wired to a real work clone, a fake clock and fake collaborators.

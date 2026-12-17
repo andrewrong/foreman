@@ -675,6 +675,7 @@ tests:
 - {"name":"test:keeper-deploy-rollback","covers":["D-136"]}
 - {"name":"test:keeper-deploy-window","covers":["D-171"]}
 - {"name":"test:keeper-deploys-by-diff-since-live","covers":["D-171"]}
+- {"name":"test:keeper-deploys-services-of-one-request","covers":["D-498"]}
 - {"name":"test:keeper-docker-deploy-reports-live","covers":["D-416"]}
 - {"name":"test:keeper-docker-env-edit-recreates","covers":["D-474"]}
 - {"name":"test:keeper-docker-env-edit-rolls-back","covers":["D-474"]}
@@ -1262,6 +1263,8 @@ tests:
 - {"name":"test:ship-cleanup-command","covers":["D-330"]}
 - {"name":"test:ship-cleanup-paths","covers":["D-330"]}
 - {"name":"test:ship-command-cleanup-config","covers":["D-330"]}
+- {"name":"test:ship-command-cosourced-lag","covers":["D-498"]}
+- {"name":"test:ship-command-cosourced-output","covers":["D-498"]}
 - {"name":"test:ship-command-flow","covers":["D-267"]}
 - {"name":"test:ship-command-parity-flags","covers":["D-330"]}
 - {"name":"test:ship-command-red-and-dry-run","covers":["D-329"]}
@@ -1269,6 +1272,10 @@ tests:
 - {"name":"test:ship-concurrent-ships-land-in-order","covers":["D-344"]}
 - {"name":"test:ship-config-defaults","covers":["D-267"]}
 - {"name":"test:ship-conflict-exit","covers":["D-267"]}
+- {"name":"test:ship-cosourced-current-per-service","covers":["D-498"]}
+- {"name":"test:ship-cosourced-lagging-service-fails","covers":["D-498"]}
+- {"name":"test:ship-cosourced-selection","covers":["D-498"]}
+- {"name":"test:ship-cosourced-unhealthy-service-fails","covers":["D-498"]}
 - {"name":"test:ship-deploy-not-verified","covers":["D-267"]}
 - {"name":"test:ship-dev-push-token","covers":["D-329"]}
 - {"name":"test:ship-drift-before-push","covers":["D-267"]}
@@ -1318,6 +1325,7 @@ tests:
 - {"name":"test:ship-spec-automerge","covers":["D-267"]}
 - {"name":"test:ship-success-flow","covers":["D-267"]}
 - {"name":"test:ship-sweeps-idle-worktrees","covers":["D-452"]}
+- {"name":"test:ship-verifies-cosourced-services","covers":["D-498"]}
 - {"name":"test:ship-worktree-cleanup-lines","covers":["D-329"]}
 - {"name":"test:shm-orphan-sweep-removes-only-dead-pg-segments","covers":["D-355"]}
 - {"name":"test:shm-sweep-removes-only-new-detached-orphans","covers":["D-325"]}
