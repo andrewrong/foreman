@@ -153,12 +153,15 @@ function Failures({ data, services, now }: { data: StatusData | null; services: 
         <NoData>{data ? '没有近期失败。' : '没有已知的部署失败（需求数据不可用）。'}</NoData>
       ) : (
         <ul>
-          {list.map((f) => (
+          {list.map((f) => {
+            const when = ago(f.at, now)
+            return (
             <li key={f.key} className="border-l-4 border-l-fail-dot py-2 pl-3 text-sm">
               <span className="font-mono font-medium">{f.source}</span> <span className="text-ink-2">{f.detail}</span>
-              {ago(f.at, now) && <span className="ml-2 text-xs text-ink-3">{ago(f.at, now)}</span>}
+              {when && <span className="ml-2 text-xs text-ink-3">{when}</span>}
             </li>
-          ))}
+            )
+          })}
         </ul>
       )}
     </Section>

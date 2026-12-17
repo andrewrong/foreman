@@ -35,11 +35,13 @@ function applyTheme(t: Theme) {
   stopFollowing = () => mq?.removeEventListener('change', sync)
 }
 
+function savedTheme(): Theme {
+  const saved = localStorage.getItem('theme')
+  return saved === 'light' || saved === 'dark' ? saved : 'auto'
+}
+
 function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>(() => {
-    const saved = localStorage.getItem('theme')
-    return saved === 'light' || saved === 'dark' ? saved : 'auto'
-  })
+  const [theme, setTheme] = useState<Theme>(savedTheme)
   const Icon = THEME_ICON[theme]
   return (
     <Button
@@ -59,8 +61,7 @@ function ThemeToggle() {
 }
 
 export function initTheme() {
-  const saved = localStorage.getItem('theme')
-  applyTheme(saved === 'light' || saved === 'dark' ? saved : 'auto')
+  applyTheme(savedTheme())
 }
 
 // Shell is the app frame: sidebar from md up, fixed bottom tab bar below it.
