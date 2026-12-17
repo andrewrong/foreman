@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/keeper/healthlog"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
@@ -75,13 +76,13 @@ func (p *pass) open(key, detail, notice string) {
 	}
 	p.st.Problems[key] = supervise.CheckProblem{Since: p.now, Detail: detail}
 	p.c.Notify(notice)
-	p.record(key, supervise.HealthBad, detail)
+	p.record(key, healthlog.Bad, detail)
 }
 
 // record keeps the episode edge in the service's health history.
 func (p *pass) record(key, state, detail string) {
 	if p.dir != "" {
-		supervise.RecordHealth(p.dir, key, state, detail, p.now)
+		healthlog.Record(p.dir, key, state, detail, p.now)
 	}
 }
 
@@ -90,7 +91,7 @@ func (p *pass) clear(key, notice string) {
 	if _, ok := p.st.Problems[key]; ok {
 		delete(p.st.Problems, key)
 		p.c.Notify(notice)
-		p.record(key, supervise.HealthOK, "")
+		p.record(key, healthlog.OK, "")
 	}
 }
 
@@ -99,7 +100,7 @@ func (p *pass) clear(key, notice string) {
 func (p *pass) drop(key string) {
 	if _, ok := p.st.Problems[key]; ok {
 		delete(p.st.Problems, key)
-		p.record(key, supervise.HealthOK, "")
+		p.record(key, healthlog.OK, "")
 	}
 }
 

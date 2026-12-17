@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/keeper/healthlog"
 )
 
 // StateFileName is the record under <service dir>/run that exists only while
@@ -69,7 +71,7 @@ func (s *Supervisor) publish(spec Spec, now time.Time) {
 		s.mu.Unlock()
 		clearState(spec.Dir)
 		for _, r := range []string{ReasonHealth, ReasonStart, ReasonGaveUp} {
-			RecordHealth(spec.Dir, r, HealthOK, "", now)
+			healthlog.Record(spec.Dir, r, healthlog.OK, "", now)
 		}
 		return
 	}
@@ -82,5 +84,5 @@ func (s *Supervisor) publish(spec Spec, now time.Time) {
 	st.Since = p.badSince
 	s.mu.Unlock()
 	WriteState(spec.Dir, st)
-	RecordHealth(spec.Dir, st.Reason, HealthBad, "", st.Since)
+	healthlog.Record(spec.Dir, st.Reason, healthlog.Bad, "", st.Since)
 }

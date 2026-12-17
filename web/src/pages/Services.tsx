@@ -2,7 +2,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useApi } from '@/lib/data'
 import { ago } from '@/lib/overview'
-import { newestFirst, useServicesHistory } from '@/lib/services'
+import { useServicesHistory } from '@/lib/services'
 import type { Episode, Service } from '@/lib/types'
 import type { Tone } from '@/lib/overview'
 
@@ -27,12 +27,13 @@ function Deploy({ s, now }: { s: Service; now: number }) {
   )
 }
 
+// Episodes renders the list in the order the server sends it: newest first.
 function Episodes({ eps, failure, now }: { eps: Episode[] | undefined; failure: string | null; now: number }) {
   if (!eps) return <p className="text-xs text-ink-3">历史不可用{failure ? `（${failure}）` : ''}</p>
   if (eps.length === 0) return <p className="text-xs text-ink-3">近 7 天无故障</p>
   return (
     <ul className="space-y-1">
-      {newestFirst(eps).map((e) => (
+      {eps.map((e) => (
         <li key={`${e.source}-${e.started}`} className="flex flex-wrap items-baseline gap-x-2 text-xs">
           <Badge variant={e.ended ? 'mute' : 'fail'}>{e.ended ? '已恢复' : '进行中'}</Badge>
           <span className="font-mono">{e.source}</span>

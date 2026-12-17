@@ -1,12 +1,12 @@
 package peek
 
 import (
-	"encoding/json"
-	"os"
 	"path/filepath"
+	"slices"
 	"sort"
-	"strings"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/keeper/healthlog"
 )
 
 // Docker-way services have no pid.json: their health is the keeper's container
@@ -21,8 +21,8 @@ const (
 )
 
 // HistoryWindow is how far back the health history reaches (the keeper keeps
-// no more; supervise.HealthWindow).
-const HistoryWindow = 7 * 24 * time.Hour
+// no more).
+const HistoryWindow = healthlog.Window
 
 type dockerFile struct {
 	State  string `json:"state"`
@@ -96,47 +96,33 @@ type History struct {
 	Episodes []Episode `json:"episodes"`
 }
 
-type healthEvent struct {
-	At     time.Time `json:"at"`
-	Source string    `json:"source"`
-	State  string    `json:"state"`
-	Detail string    `json:"detail"`
-}
-
 // History reads run/health-history.jsonl (the keeper's, D-493) of every target
 // and turns the events into the episodes still open or ended within
 // HistoryWindow of now.
 func (r Reader) History(targets []Target, now time.Time) []History {
 	out := make([]History, 0, len(targets))
 	for _, t := range targets {
-		out = append(out, History{Name: t.Name, Episodes: episodes(filepath.Join(t.Dir, "run", "health-history.jsonl"), now)})
+		out = append(out, History{Name: t.Name, Episodes: episodes(healthlog.Read(t.Dir), now)})
 	}
 	return out
 }
 
-func episodes(path string, now time.Time) []Episode {
+func episodes(evs []healthlog.Event, now time.Time) []Episode {
 	type ep struct {
 		Episode
 		start, end time.Time
 	}
-	raw, _ := os.ReadFile(path)
-	var evs []healthEvent
-	for _, l := range strings.Split(string(raw), "\n") {
-		var e healthEvent
-		if json.Unmarshal([]byte(l), &e) == nil && e.Source != "" && !e.At.IsZero() {
-			evs = append(evs, e)
-		}
-	}
+	evs = slices.Clone(evs)
 	sort.SliceStable(evs, func(i, j int) bool { return evs[i].At.Before(evs[j].At) })
 	var all []*ep
 	open := map[string]*ep{}
 	for _, e := range evs {
 		switch cur := open[e.Source]; {
-		case e.State == "bad" && cur == nil:
+		case e.State == healthlog.Bad && cur == nil:
 			n := &ep{Episode: Episode{Source: e.Source, Started: e.At.UTC().Format(time.RFC3339), Detail: e.Detail}, start: e.At}
 			open[e.Source] = n
 			all = append(all, n)
-		case e.State == "ok" && cur != nil:
+		case e.State == healthlog.OK && cur != nil:
 			cur.Ended, cur.end = e.At.UTC().Format(time.RFC3339), e.At
 			delete(open, e.Source)
 		}

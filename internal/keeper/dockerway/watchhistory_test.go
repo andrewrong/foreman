@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/andrewrong/foreman/internal/keeper/supervise"
+	"github.com/andrewrong/foreman/internal/keeper/healthlog"
 )
 
 // test:docker-watch-records-health-history (D-493): a container that stopped
@@ -15,7 +15,7 @@ func TestDockerWatchRecordsHealthHistory(t *testing.T) {
 	r := watchRig(t)
 	r.dock.cs = []fakeC{{Name: "web-1", State: "running"}}
 	r.tick()
-	if got := supervise.ReadHealth(r.svc.Dir); len(got) != 0 {
+	if got := healthlog.Read(r.svc.Dir); len(got) != 0 {
 		t.Fatalf("a healthy service has history: %+v", got)
 	}
 	r.dock.cs = []fakeC{{Name: "web-1", State: "exited"}}
@@ -25,14 +25,14 @@ func TestDockerWatchRecordsHealthHistory(t *testing.T) {
 	r.dock.cs = []fakeC{{Name: "web-1", State: "running"}}
 	r.tick()
 	okAt := r.clk.Now()
-	got := supervise.ReadHealth(r.svc.Dir)
+	got := healthlog.Read(r.svc.Dir)
 	if len(got) != 2 {
 		t.Fatalf("history = %+v, want bad then ok", got)
 	}
-	if got[0].Source != "docker" || got[0].State != supervise.HealthBad || !got[0].At.Equal(badAt) || !strings.Contains(got[0].Detail, "web-1") {
+	if got[0].Source != "docker" || got[0].State != healthlog.Bad || !got[0].At.Equal(badAt) || !strings.Contains(got[0].Detail, "web-1") {
 		t.Fatalf("bad event = %+v", got[0])
 	}
-	if got[1].Source != "docker" || got[1].State != supervise.HealthOK || !got[1].At.Equal(okAt) {
+	if got[1].Source != "docker" || got[1].State != healthlog.OK || !got[1].At.Equal(okAt) {
 		t.Fatalf("ok event = %+v, want at %v", got[1], okAt)
 	}
 }

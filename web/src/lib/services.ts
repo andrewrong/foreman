@@ -32,8 +32,3 @@ export function useServicesHistory(fetchedAt: number): HistoryState {
   }, [fetchedAt])
   return state
 }
-
-// newestFirst orders episodes by start time, newest first.
-export function newestFirst(eps: Episode[]): Episode[] {
-  return [...eps].sort((a, b) => Date.parse(b.started) - Date.parse(a.started))
-}
