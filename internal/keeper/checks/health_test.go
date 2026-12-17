@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/keeper/healthlog"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
 
@@ -151,14 +152,14 @@ func TestCheckRecordsHealthHistory(t *testing.T) {
 	r.healthy = true
 	r.tick()
 	okAt := r.clk.Now()
-	got := supervise.ReadHealth(r.svc("ext").Dir)
+	got := healthlog.Read(r.svc("ext").Dir)
 	if len(got) != 2 {
 		t.Fatalf("history = %+v, want bad then ok", got)
 	}
-	if got[0].Source != "health_fail" || got[0].State != supervise.HealthBad || !got[0].At.Equal(badAt) || got[0].Detail != "健康检查已连续失败 3 次" {
+	if got[0].Source != "health_fail" || got[0].State != healthlog.Bad || !got[0].At.Equal(badAt) || got[0].Detail != "健康检查已连续失败 3 次" {
 		t.Fatalf("bad event = %+v, want health_fail at %v", got[0], badAt)
 	}
-	if got[1].Source != "health_fail" || got[1].State != supervise.HealthOK || !got[1].At.Equal(okAt) {
+	if got[1].Source != "health_fail" || got[1].State != healthlog.OK || !got[1].At.Equal(okAt) {
 		t.Fatalf("ok event = %+v, want at %v", got[1], okAt)
 	}
 }

@@ -69,6 +69,15 @@ describe('Services page', () => {
     expect(within(alpha).getByText('近 7 天无故障')).toBeInTheDocument()
   })
 
+  it('renders the episodes in the order the server sent them', async () => {
+    const [open, old] = history.data.services[2]!.episodes
+    mount({ ...history, data: { ...history.data, services: [{ name: 'delta', episodes: [old, open] }] } })
+    const delta = (await screen.findByText('delta')).closest('article')!
+    const rows = await within(delta).findAllByRole('listitem')
+    expect(within(rows[0]!).getByText(/outside the window/)).toBeInTheDocument()
+    expect(within(rows[1]!).getByText('进行中')).toBeInTheDocument()
+  })
+
   it('says history is unavailable instead of claiming no failures', async () => {
     mount(new Error('boom'))
     const alpha = (await screen.findByText('alpha')).closest('article')!
