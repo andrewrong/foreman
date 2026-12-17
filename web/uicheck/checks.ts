@@ -52,6 +52,21 @@ export async function noHorizontalScroll(page: Page): Promise<Finding[]> {
   return w.s > w.c + 1 ? [{ level: 'fail', check: 'no-hscroll', detail: `scrollWidth ${w.s} > clientWidth ${w.c}${w.who ? `; first overflowing: ${w.who}` : ''}` }] : []
 }
 
+// Labels marked data-oneline (short fixed captions such as the funnel stages)
+// must stay on one line: their box is no taller than 1.5 line-heights.
+export async function oneLine(page: Page): Promise<Finding[]> {
+  const bad = await page.evaluate(() => {
+    const out: string[] = []
+    for (const el of document.querySelectorAll<HTMLElement>('[data-oneline]')) {
+      const cs = getComputedStyle(el)
+      const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.5
+      if (el.getBoundingClientRect().height > lh * 1.5) out.push(`"${(el.textContent ?? '').trim().slice(0, 20)}"`)
+    }
+    return out
+  })
+  return bad.map((d): Finding => ({ level: 'fail', check: 'one-line', detail: `${d} wraps onto more than one line` }))
+}
+
 // Clickable elements must be the hit target at their own center (not covered).
 export async function notObscured(page: Page): Promise<Finding[]> {
   const bad = await page.evaluate(() => {

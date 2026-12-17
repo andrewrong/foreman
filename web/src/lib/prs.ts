@@ -122,6 +122,15 @@ export function syncNote(p: PrProject, now: number): string {
   return age ? `${p.project} 同步暂时失败，显示的是 ${age}的数据` : `${p.project} 同步暂时失败，还没有成功同步过`
 }
 
+// stalestSync is the oldest last_synced_at across projects that have synced
+// at all: how old the mirrored data on screen can be. Undefined when no
+// project has ever synced.
+export function stalestSync(d: PrsData | null | undefined): string | undefined {
+  const ts = (d?.projects ?? []).map((p) => p.last_synced_at).filter((t): t is string => !!t && !Number.isNaN(Date.parse(t)))
+  if (ts.length === 0) return undefined
+  return ts.reduce((a, b) => (Date.parse(a) <= Date.parse(b) ? a : b))
+}
+
 // PrIndex joins pipeline requirements to the mirror: by the req_id a PR
 // carries, else by the PR number the requirement records (same project).
 export interface PrIndex {

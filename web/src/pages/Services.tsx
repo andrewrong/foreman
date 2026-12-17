@@ -56,7 +56,7 @@ const COLS = 'min-[880px]:grid-cols-[minmax(150px,1.3fr)_96px_minmax(90px,0.8fr)
 function Row({ s, now }: { s: Service; now: number }) {
   const h = healthOf(s)
   return (
-    <li className={`grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 border-t border-line px-3.5 py-3 first:border-t-0 ${COLS}`}>
+    <li className={`grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 border-t border-line px-3.5 py-3 min-[880px]:px-4 min-[880px]:py-[11px] first:border-t-0 ${COLS}`}>
       <Link to={`/services/${encodeURIComponent(s.name)}`} className="mono min-w-0 truncate font-[600] hover:underline">
         {s.name}
       </Link>

@@ -219,3 +219,20 @@ describe('prs (deviation 5)', () => {
     expect(await screen.findByText('还没有同步到任何 PR')).toBeInTheDocument()
   })
 })
+
+describe('header data age (polish 3)', () => {
+  const LINE = '数据同步自 GitHub 1 小时前 · 后台缓存，非实时'
+  it('overview says how old the mirrored data is, using the stalest project', async () => {
+    mount('/')
+    expect(await screen.findByText(LINE)).toBeInTheDocument()
+  })
+  it('the PR page says the same', async () => {
+    mount('/prs')
+    expect(await screen.findByText(LINE)).toBeInTheDocument()
+  })
+  it('says nothing when no project has ever synced', async () => {
+    mount('/', { prs: envelope({ projects: [] }) })
+    await screen.findByRole('heading', { level: 1, name: '总览' })
+    await waitFor(() => expect(screen.queryByText(/数据同步自 GitHub/)).not.toBeInTheDocument())
+  })
+})

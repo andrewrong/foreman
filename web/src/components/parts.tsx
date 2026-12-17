@@ -32,7 +32,7 @@ export function Chip({ children, tone, className }: { children: ReactNode; tone?
 export function Sec({ name, aside, children, className }: { name: string; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section aria-label={name} className={cn('mt-[18px]', className)}>
-      <div className="mb-2 flex min-h-6 items-center justify-between gap-2">
+      <div className="mb-2 flex min-h-5 items-center justify-between gap-2">
         <h2 className="text-[13px] font-[650] text-ink-2">{name}</h2>
         {aside ? <div className="text-xs text-ink-3">{aside}</div> : null}
       </div>
@@ -60,7 +60,7 @@ export function PageHead({ title, sub, action }: { title: string; sub?: ReactNod
     <div className="flex items-end justify-between gap-3">
       <div className="min-w-0">
         <h1>{title}</h1>
-        {sub ? <p className="mt-0.5 text-[12.5px] text-ink-3">{sub}</p> : null}
+        {sub ? <div className="mt-0.5 text-[12.5px] text-ink-3">{sub}</div> : null}
       </div>
       {action}
     </div>

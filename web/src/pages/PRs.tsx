@@ -1,5 +1,6 @@
 import { ExternalLink } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { SyncLine } from '@/components/SyncLine'
 import { Chip, Empty, PageHead, Panel, Pill } from '@/components/parts'
 import { Badge } from '@/components/ui/badge'
 import { useApi } from '@/lib/data'
@@ -98,21 +99,21 @@ function Table({ rows, now }: { rows: ProjectPr[]; now: number }) {
         <tbody>
           {rows.map((pr) => (
             <tr key={`${pr.project}#${pr.number}`} className="border-t border-line align-top">
-              <td className="mono px-3.5 py-2.5 text-xs text-ink-2 break-words">
+              <td className="mono px-4 py-[11px] text-xs text-ink-2 break-words">
                 {pr.project} #{pr.number}
               </td>
-              <td className="px-3.5 py-2.5 font-[550]">
+              <td className="px-4 py-[11px] font-[550]">
                 {pr.title}
                 {pr.req_id ? <span className="mono ml-2 text-xs font-normal text-ink-3">{pr.req_id}</span> : null}
               </td>
-              <td className="px-3.5 py-2.5 text-ink-2">{pr.author ?? ''}</td>
-              <td className="px-3.5 py-2.5">
+              <td className="px-4 py-[11px] text-ink-2">{pr.author ?? ''}</td>
+              <td className="px-4 py-[11px]">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Badges pr={pr} />
                 </div>
               </td>
-              <td className="px-3.5 py-2.5 text-xs text-ink-3">{when(pr, now)}</td>
-              <td className="px-3.5 py-2.5">
+              <td className="px-4 py-[11px] text-xs text-ink-3">{when(pr, now)}</td>
+              <td className="px-4 py-[11px]">
                 <Ext pr={pr} />
               </td>
             </tr>
@@ -186,7 +187,7 @@ export function PRs() {
   }
   return (
     <div>
-      <PageHead title="项目 PR" />
+      <PageHead title="项目 PR" sub={<SyncLine />} />
       <div className="mt-4">{body}</div>
     </div>
   )
