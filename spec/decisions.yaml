@@ -3044,3 +3044,10 @@ decisions:
     enforced_by: "test:prod-shot-target-validation；test:prod-shot-audit-row；test:prod-shot-caps；test:prod-shot-no-browser；test:prod-shot-masks-console-not-image；test:prod-shot-writes-under-tmpdir；test:prod-shot-real-browser；test:prod-shot-cli-writes-png-under-tmpdir；test:prod-shot-in-usage；test:prod-shot-hooks-wired-in-app；test:prod-shot-retries-without-sandbox-when-kernel-refuses；test:prod-shot-starts-without-sandbox-when-host-refuses-it；test:user-ns-refused-reads-sysctls"
     status: active
     # end D-503
+  - id: D-505
+    date: 2026-12-17
+    amends: D-503
+    statement: "（任务 505，prod shot 在 Linux 浏览器上的不稳定；修正 D-503 ②）D-505：D-503 ② 的拦截对主文档类请求（页面里脚本触发的第二次导航，如表单提交）不再用 Fetch.failRequest，而改为 Fetch.fulfillRequest 回 204：失败的主框架导航会让 Chrome 把框架换成错误页，丢掉被截的页面（图片、load 事件、截图），在 Linux 上稳定表现为漏报失败请求，在 CI 慢机上表现为 20 秒超时（screenshot failed: context deadline exceeded）；204 让浏览器留在当前页，仍什么都提交不了，且仍记入失败列表。非文档请求（跨主机图片等）仍 failRequest。诊断（CI run 50091019827）：运行器的 /usr/bin/chromium 158 带沙箱启动 5.8 秒后崩溃（apparmor_restrict_unprivileged_userns=1），--no-sandbox 的裸探测 0.9 秒正常，故超时不在启动，而在页面换成错误页之后。未覆盖：CI 运行器本身未复跑；在 Linux arm64 容器（Debian chromium 156）里复现了红（漏报 /missing.png）并验证绿 4/4。"
+    enforced_by: "test:prod-shot-real-browser"
+    status: active
+    # end D-505
