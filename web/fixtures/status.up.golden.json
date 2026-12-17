@@ -1,0 +1,15 @@
+{
+  "build": "test-build",
+  "daemon": {
+    "up": true
+  },
+  "data": {
+    "queue": [],
+    "requirements": [
+      {
+        "id": "R-1"
+      }
+    ]
+  },
+  "generated_at": "2026-12-17T03:04:05Z"
+}

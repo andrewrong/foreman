@@ -95,6 +95,7 @@ type Runtime struct {
 	Sandbox    Sandbox       `toml:"sandbox"`        // D-080, D-081
 	SessionGit SessionGit    `toml:"session_git"`    // D-082
 	API        API           `toml:"api"`            // D-140
+	Web        Web           `toml:"web"`            // D-490
 	Run        Run           `toml:"run"`            // D-141
 	Deadlines  Deadlines     `toml:"deadlines"`      // D-153
 	Pipeline   Pipeline      `toml:"pipeline"`       // D-232
@@ -206,6 +207,16 @@ type Run struct {
 // and /lifecycle/* only. Listen is host:port on a loopback address.
 type API struct {
 	Listen string `toml:"listen"`
+}
+
+// Web is foreman web (D-490): Listen is a loopback host:port that tailscale
+// serve proxies to; AllowedLogins are the Tailscale logins let in and Host the
+// only Host header served. Empty AllowedLogins or Host: foreman web refuses to
+// start (the config itself stays valid, so a home without web loads).
+type Web struct {
+	Listen        string   `toml:"listen"`
+	AllowedLogins []string `toml:"allowed_logins"`
+	Host          string   `toml:"host"`
 }
 
 // Sandbox holds the owner-supplied paths of the read allowlist (D-080, D-081).

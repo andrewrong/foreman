@@ -291,6 +291,7 @@ tests:
 - {"name":"test:claude-resume-argv","covers":["D-230"]}
 - {"name":"test:cleaner-removes-only-in-sessions","covers":["D-179"]}
 - {"name":"test:cleanup-end-reaps-session-descendants","covers":["D-442"]}
+- {"name":"test:client-get-passthrough","covers":["D-490"]}
 - {"name":"test:clock-fake-block-until","covers":["D-267"]}
 - {"name":"test:coder-brief-carries-bug","covers":["D-358","protocol-run:PF-CTX"]}
 - {"name":"test:coder-brief-carries-change-and-verify-detail","covers":["D-182"]}
@@ -370,11 +371,13 @@ tests:
 - {"name":"test:deadline-config-defaults","covers":["D-153"]}
 - {"name":"test:dependency-change-gives-private-cache","covers":["D-178"]}
 - {"name":"test:dependency-change-in-same-run-dir-turns-private","covers":["D-178"]}
+- {"name":"test:deploy-builds-web-when-source-changed","covers":["D-490"]}
 - {"name":"test:deploy-drain-builds-then-drains","covers":["D-140"]}
 - {"name":"test:deploy-drain-over-http","covers":["D-140"]}
 - {"name":"test:deploy-drain-resumed-without-switch","covers":["D-140"]}
 - {"name":"test:deploy-request-during-drain-queued","covers":["D-312"]}
 - {"name":"test:deploy-respects-owner-stop","covers":["D-212"]}
+- {"name":"test:deploy-skips-web-build-without-project","covers":["D-490"]}
 - {"name":"test:deploy-switches-at-drain-deadline","covers":["D-140","D-255"]}
 - {"name":"test:deploy-takeover-flag-queued","covers":["D-345"]}
 - {"name":"test:deploy-window-text-shows-zone-and-local-open","covers":["D-437"]}
@@ -653,6 +656,7 @@ tests:
 - {"name":"test:keeper-ci-none-judged-by-ancestor","covers":["D-214"]}
 - {"name":"test:keeper-ci-none-waits-for-young-commit","covers":["D-214"]}
 - {"name":"test:keeper-ci-workflows-gate","covers":["D-171"]}
+- {"name":"test:keeper-declares-web-service","covers":["D-490"]}
 - {"name":"test:keeper-deploy-failed-dedupe-survives-restart","covers":["D-415"]}
 - {"name":"test:keeper-deploy-failed-reaches-windows","covers":["D-415"]}
 - {"name":"test:keeper-deploy-failure-escalates-once","covers":["D-415"]}
@@ -884,6 +888,10 @@ tests:
 - {"name":"test:owner-outcome-shared-signature-is-foreman-problem","covers":["D-382","D-456"]}
 - {"name":"test:owner-remind-says-what-to-do","covers":["D-382"]}
 - {"name":"test:package-manager-detects-bun","covers":["D-349"]}
+- {"name":"test:peek-discover-targets","covers":["D-490"]}
+- {"name":"test:peek-lock-probe","covers":["D-490"]}
+- {"name":"test:peek-problems-and-deploy","covers":["D-490"]}
+- {"name":"test:peek-status-without-evidence-is-unknown","covers":["D-490"]}
 - {"name":"test:permanent-failure-is-told","covers":["D-415"]}
 - {"name":"test:pipeline-default-flow-is-blueprint","covers":["D-260"]}
 - {"name":"test:pipeline-default-flow-selects-state-machine","covers":["D-260"]}
@@ -1445,6 +1453,20 @@ tests:
 - {"name":"test:warm-trims-cache","covers":["D-385"]}
 - {"name":"test:warm-version-held-by-two-runs-survives-swap","covers":["D-178"]}
 - {"name":"test:warm-writes-an-empty-record-for-a-project-without-dependencies","covers":["D-178"]}
+- {"name":"test:web-config","covers":["D-490"]}
+- {"name":"test:web-module-is-v1","covers":["D-491"]}
+- {"name":"test:web-no-github-import","covers":["D-490"]}
+- {"name":"test:web-post-guards","covers":["D-490"]}
+- {"name":"test:web-proxy-allowlist","covers":["D-490"]}
+- {"name":"test:web-proxy-daemon-down","covers":["D-490"]}
+- {"name":"test:web-refuses-to-start-without-allowed-logins","covers":["D-490"]}
+- {"name":"test:web-requires-tailnet-identity","covers":["D-490"]}
+- {"name":"test:web-security-headers","covers":["D-490"]}
+- {"name":"test:web-serves-from-home","covers":["D-490"]}
+- {"name":"test:web-serves-placeholder-when-unbuilt","covers":["D-490"]}
+- {"name":"test:web-service-declaration","covers":["D-490"]}
+- {"name":"test:web-services-from-keeper-files","covers":["D-490"]}
+- {"name":"test:web-services-unknown-not-healthy","covers":["D-490"]}
 - {"name":"test:window-add-creates-data","covers":["D-373"]}
 - {"name":"test:window-add-cwd-flag-wins","covers":["D-482"]}
 - {"name":"test:window-add-cwd-from-project-config","covers":["D-482"]}
@@ -1518,7 +1540,6 @@ tests:
 uncovered_active_items: []
 not_testable_or_v2:
 - 'D-001 (none: 语言选择)'
-- 'D-013 (phase: v2)'
 - 'D-017 (none: access_request 的分级、owner 批准与授予暂不接入（D-116），等第一次真实申请再补测试)'
 - 'D-021 (phase: v2)'
 - 'D-023 (phase: v2)'

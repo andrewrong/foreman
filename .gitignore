@@ -24,3 +24,8 @@
 .idea/
 .vscode/
 *.swp
+
+# web 前端构建产物：在部署机本地构建，不提交（D-490）；.keep 让 go:embed 无需 node 也能编译
+/web/dist/*
+!/web/dist/.keep
+/web/node_modules/

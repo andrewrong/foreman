@@ -1,0 +1,70 @@
+{
+  "build": "test-build",
+  "daemon": {
+    "up": false
+  },
+  "data": {
+    "keeper": "running",
+    "services": [
+      {
+        "health_bad": 0,
+        "last_deploy": {
+          "detail": "",
+          "from": "aaa",
+          "result": "ok",
+          "seconds": 12.5,
+          "time": "2026-12-16T08:00:00Z",
+          "to": "bbb"
+        },
+        "name": "alpha",
+        "problems": [],
+        "sources": {
+          "checks": "present",
+          "deploy": "present",
+          "pid": "live"
+        },
+        "status": "ok",
+        "unavailable": null,
+        "version": ""
+      },
+      {
+        "health_bad": 4,
+        "last_deploy": null,
+        "name": "beta",
+        "problems": [
+          {
+            "detail": "errors in the log",
+            "key": "error_spike",
+            "since": "2026-12-16T10:00:00Z"
+          }
+        ],
+        "sources": {
+          "checks": "present",
+          "deploy": "missing",
+          "pid": "live"
+        },
+        "status": "problem",
+        "unavailable": {
+          "reason": "health",
+          "since": "2026-12-16T10:05:00Z"
+        },
+        "version": ""
+      },
+      {
+        "health_bad": 0,
+        "last_deploy": null,
+        "name": "gamma",
+        "problems": [],
+        "sources": {
+          "checks": "missing",
+          "deploy": "missing",
+          "pid": "missing"
+        },
+        "status": "unknown",
+        "unavailable": null,
+        "version": ""
+      }
+    ]
+  },
+  "generated_at": "2026-12-17T03:04:05Z"
+}

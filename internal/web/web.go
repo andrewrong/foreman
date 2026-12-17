@@ -1,0 +1,170 @@
+// Package web is the Go side of the web console (D-490): a separate process
+// (foreman web) behind tailscale serve that
+//
+//   - serves the embedded SPA (or a "not built" page),
+//   - passes an allowlist of GETs through to foremand's Unix socket,
+//   - builds /api/services from the keeper's state files, read-only.
+//
+// It imports no forge or harness (test:web-no-github-import) and never writes.
+// Every /api answer is an Envelope: generated_at, the build id of this binary,
+// daemon.up, and the payload in data. The view API is additive-only: a field
+// is never renamed or removed, slices are [] never null, times are RFC3339.
+package web
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"net"
+	"net/http"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/api/client"
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/keeper/peek"
+	webui "github.com/andrewrong/foreman/web"
+)
+
+// Options configure the handler; cmd/foreman fills them from config.
+type Options struct {
+	Home          string // FOREMAN_HOME: the keeper's files are read from here
+	Socket        string // foremand's Unix socket
+	Host          string // web.host: the only Host header served
+	AllowedLogins []string
+	Build         string // build id of this binary, shown in every envelope
+	Clock         clock.Clock
+	// Targets are the keeper's declared services (name and directory); the
+	// directories under <home>/services are added by peek.Discover.
+	Targets func() []peek.Target
+	// Probe overrides the process liveness probe (tests); nil uses ps.
+	Probe func(pid int, start string) string
+}
+
+// Envelope is the body of every /api answer. Data is the daemon's own JSON for
+// a passthrough, null when the daemon is unreachable.
+type Envelope struct {
+	GeneratedAt string          `json:"generated_at"`
+	Build       string          `json:"build"`
+	Daemon      Daemon          `json:"daemon"`
+	Data        json.RawMessage `json:"data"`
+	Error       string          `json:"error,omitempty"`
+}
+
+// Daemon is whether foremand answered on its socket.
+type Daemon struct {
+	Up bool `json:"up"`
+}
+
+// ServicesData is the data of GET /api/services.
+type ServicesData struct {
+	Keeper   string         `json:"keeper"`
+	Services []peek.Service `json:"services"`
+}
+
+// passthrough is the GET allowlist: web path to daemon path, exact matches
+// only, no query string forwarded. Adding a route is a decision, not a prefix.
+func passthrough() map[string]string {
+	return map[string]string{"/api/v1/status": "/v1/status"}
+}
+
+// Server is the handler.
+type Server struct {
+	o Options
+}
+
+// New returns the guarded handler.
+func New(o Options) http.Handler {
+	s := &Server{o: o}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
+	mux.HandleFunc("GET /api/services", s.services)
+	mux.HandleFunc("GET /api/", s.proxy)
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { http.NotFound(w, nil) })
+	mux.HandleFunc("/", s.static)
+	return s.guard(mux)
+}
+
+func (s *Server) envelope(up bool, data json.RawMessage, errText string) Envelope {
+	if data == nil {
+		data = json.RawMessage("null")
+	}
+	return Envelope{GeneratedAt: s.o.Clock.Now().UTC().Format(time.RFC3339), Build: s.o.Build, Daemon: Daemon{Up: up}, Data: data, Error: errText}
+}
+
+func reply(w http.ResponseWriter, code int, e Envelope) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(e)
+}
+
+// proxy is GET /api/*: only the allowlisted paths reach the daemon.
+func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
+	upstream, ok := passthrough()[r.URL.Path]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	status, body, err := client.Get(r.Context(), s.o.Socket, upstream)
+	switch {
+	case errors.Is(err, client.ErrUnreachable):
+		reply(w, http.StatusOK, s.envelope(false, nil, ""))
+	case err != nil:
+		reply(w, http.StatusInternalServerError, s.envelope(false, nil, err.Error()))
+	case status != http.StatusOK:
+		reply(w, http.StatusBadGateway, s.envelope(true, nil, "daemon answered "+http.StatusText(status)))
+	case !json.Valid(body):
+		reply(w, http.StatusBadGateway, s.envelope(true, nil, "daemon answered a non-JSON body"))
+	default:
+		reply(w, http.StatusOK, s.envelope(true, json.RawMessage(body), ""))
+	}
+}
+
+// services is GET /api/services: the keeper's files, read-only. daemon.up is a
+// dial of the socket; the files are read whether or not foremand is up.
+func (s *Server) services(w http.ResponseWriter, _ *http.Request) {
+	var declared []peek.Target
+	if s.o.Targets != nil {
+		declared = s.o.Targets()
+	}
+	snap := peek.Reader{Home: s.o.Home, Probe: s.o.Probe}.Read(peek.Discover(s.o.Home, declared))
+	data, err := json.Marshal(ServicesData{Keeper: snap.Keeper, Services: snap.Services})
+	if err != nil {
+		reply(w, http.StatusInternalServerError, s.envelope(false, nil, err.Error()))
+		return
+	}
+	reply(w, http.StatusOK, s.envelope(s.daemonUp(), data, ""))
+}
+
+func (s *Server) daemonUp() bool {
+	c, err := net.DialTimeout("unix", s.o.Socket, 2*time.Second)
+	if err != nil {
+		return false
+	}
+	_ = c.Close()
+	return true
+}
+
+// static serves the built SPA; a path with no such file gets index.html (the
+// SPA's own routes). Without a build every path gets the "not built" page.
+func (s *Server) static(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		http.NotFound(w, r)
+		return
+	}
+	dist, built := webui.Dist()
+	if !built {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(webui.Unbuilt())
+		return
+	}
+	name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+	if name == "" {
+		name = "index.html"
+	}
+	if st, err := fs.Stat(dist, name); err != nil || st.IsDir() {
+		name = "index.html"
+	}
+	http.ServeFileFS(w, r, dist, name)
+}

@@ -103,6 +103,7 @@ func validateRuntime(file string, r *Runtime) []error {
 	c.sandbox(r.Sandbox)
 	c.sessionGit(r.SessionGit)
 	c.api(r.API)
+	c.web(r.Web)
 	c.run(r.Run)
 	c.deadlines(r.Deadlines)
 	c.ship(r.Ship)

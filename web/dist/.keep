@@ -1,0 +1,2 @@
+This file keeps web/dist present so go:embed compiles without a frontend build (D-490).
+The build output (index.html, assets) is ignored by git and made on the deploy host.

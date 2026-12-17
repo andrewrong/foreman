@@ -39,14 +39,18 @@ func allowedCrossEdges() []crossEdge {
 		{"MD-7", "role", "stage", nil, []string{"internal/stage/context"}},
 		// MD-9: layer 1 cross-module edge: config -> store (config/revision writes global.db).
 		{"MD-9", "config", "store", []string{"internal/config/revision"}, nil},
+		// D-490: the cli starts the web process (`foreman web`).
+		{"D-490", "cli", "web", []string{"cmd/foreman"}, []string{"internal/web"}},
 	}
 }
 
-// MD-1: internal/web may import only internal/api/client and layer 0 packages.
-const (
-	md1Module = "web"
-	md1Allow  = "internal/api/client"
-)
+// MD-1 (amended by D-490): internal/web may import only internal/api/client,
+// the read-only keeper file reader internal/keeper/peek and layer 0 packages.
+const md1Module = "web"
+
+func md1Allow() []string {
+	return []string{"internal/api/client", "internal/keeper/peek"}
+}
 
 // MD-11: in the stage and role modules sibling packages do not import each
 // other; shared code lives only in the named package of each module.
@@ -219,8 +223,8 @@ func edgeViolation(from, to string, fm, tm *moduleDef) string {
 			return edge + ": same-layer cross-module edge not allowed by MD rules"
 		}
 	}
-	if fm.Module == md1Module && to != md1Allow && tm.Layer != 0 {
-		return edge + ": web may import only internal/api/client and layer 0 (MD-1)"
+	if fm.Module == md1Module && !slices.Contains(md1Allow(), to) && tm.Layer != 0 {
+		return edge + ": web may import only internal/api/client, internal/keeper/peek and layer 0 (MD-1)"
 	}
 	return ""
 }
@@ -334,7 +338,9 @@ modules:
   - { module: stage,    layer: 3, uses: [clock, spec, store, resource, forge, harness], packages: [internal/stage/code, internal/stage/check, internal/stage/context] }
   - { module: role,     layer: 3, uses: [clock, spec], packages: [internal/role/intake, internal/role/rescuer, internal/role/shared] }
   - { module: api,      layer: 4, uses: [clock, spec, store, config, pipeline], packages: [internal/api/client, internal/api/server] }
-  - { module: web,      layer: 5, uses: [api, clock], packages: [internal/web] }
+  - { module: keeper,   layer: 4, uses: [clock], packages: [internal/keeper/peek, internal/keeper/deploy] }
+  - { module: webui,    layer: 0, uses: [], packages: [web] }
+  - { module: web,      layer: 5, uses: [api, keeper, webui, clock], packages: [internal/web] }
   - { module: cli,      layer: 5, uses: ["*"], packages: [cmd/foreman, internal/app/e2e, internal/app/e2e/kit] }
 package_limits: { non_test_lines: 3000, test_lines: 4500, file_lines: 600 }
 `
@@ -386,7 +392,7 @@ func TestModuleDepsDetectsViolations(t *testing.T) {
 			"internal/pipeline/sched":  {"internal/resource/gate", "internal/pipeline/state"},
 			"internal/forge/client":    {"internal/resource/gate"},
 			"internal/config/revision": {"internal/store/sqlite", "internal/config/schema"},
-			"internal/web":             {"internal/api/client", "internal/clock"},
+			"internal/web":             {"internal/api/client", "internal/clock", "internal/keeper/peek", "web"},
 			"internal/stage/code":      {"internal/spec/model", "internal/stage/context", "internal/forge/client"},
 			"internal/stage/check":     {"internal/stage/context"},
 			"internal/stage/context":   {"internal/harness/api"},
@@ -437,6 +443,7 @@ func TestModuleDepsDetectsViolations(t *testing.T) {
 		{"D-470 testkit from cli non-test file", map[string][]string{"cmd/foreman": {"internal/testkit"}, "internal/testkit": nil}, nil, "from a non-test file (D-470)"},
 		{"MD-9 schema to store", map[string][]string{"internal/config/schema": {"internal/store/sqlite"}}, nil, "same-layer cross-module edge"},
 		{"MD-1 web to server", map[string][]string{"internal/web": {"internal/api/server"}}, nil, "MD-1"},
+		{"MD-1 web to keeper deploy", map[string][]string{"internal/web": {"internal/keeper/deploy"}}, nil, "MD-1"},
 		{"MD-1 web to forge", map[string][]string{"internal/web": {"internal/forge/client"}}, nil, "MD-1"},
 		{"MD-2 go-github", map[string][]string{"internal/harness/api": {"github.com/google/go-github/v70/github"}}, nil, "MD-2"},
 		{"repocheck imported", map[string][]string{"cmd/foreman": {"internal/repocheck"}, "internal/repocheck": nil}, nil, "must not be imported"},
