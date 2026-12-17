@@ -1046,6 +1046,7 @@ tests:
 - {"name":"test:prod-shot-masks-console-not-image","covers":["D-503"]}
 - {"name":"test:prod-shot-no-browser","covers":["D-503"]}
 - {"name":"test:prod-shot-real-browser","covers":["D-503"]}
+- {"name":"test:prod-shot-retries-without-sandbox-when-kernel-refuses","covers":["D-503"]}
 - {"name":"test:prod-shot-target-validation","covers":["D-503"]}
 - {"name":"test:prod-shot-writes-under-tmpdir","covers":["D-503"]}
 - {"name":"test:prod-socket-follows-the-session","covers":["D-337"]}

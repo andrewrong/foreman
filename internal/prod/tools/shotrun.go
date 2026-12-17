@@ -67,7 +67,15 @@ func (b *Broker) runBrowser(ctx context.Context, spec ShotSpec) (ShotResult, err
 	if err != nil {
 		return ShotResult{}, err
 	}
-	return b.capture(ctx, bin, spec)
+	res, err := b.capture(ctx, bin, spec, false)
+	if err != nil && strings.Contains(err.Error(), "No usable sandbox") {
+		// The kernel refuses the browser's own sandbox (unprivileged user
+		// namespaces off, e.g. Ubuntu 23.10+). The page is a registered
+		// loopback target that the Fetch gate keeps read-only, so run once more
+		// without it rather than fail.
+		return b.capture(ctx, bin, spec, true)
+	}
+	return res, err
 }
 
 // pageLog collects what the page did, from the browser's event goroutine and
@@ -78,7 +86,6 @@ type pageLog struct {
 	console  []string
 	failed   []string
 	urls     map[network.RequestID]string
-	mainURL  string
 	mainSeen bool
 }
 
@@ -109,13 +116,16 @@ func (l *pageLog) allow(host string, e *fetch.EventRequestPaused) (bool, string)
 
 // capture loads spec.URL in a headless browser and takes a full-page PNG
 // (cut at shotHeightMax). The page is only read (D-503).
-func (b *Broker) capture(ctx context.Context, bin string, spec ShotSpec) (ShotResult, error) {
+func (b *Broker) capture(ctx context.Context, bin string, spec ShotSpec, noSandbox bool) (ShotResult, error) {
 	u, err := url.Parse(spec.URL)
 	if err != nil {
 		return ShotResult{}, errors.New("invalid url")
 	}
 	opts := append([]chromedp.ExecAllocatorOption{}, chromedp.DefaultExecAllocatorOptions[:]...)
 	opts = append(opts, chromedp.ExecPath(bin), chromedp.Flag("disable-gpu", true))
+	if noSandbox {
+		opts = append(opts, chromedp.NoSandbox)
+	}
 	actx, cancelA := chromedp.NewExecAllocator(ctx, opts...)
 	defer cancelA()
 	cctx, cancelC := chromedp.NewContext(actx)

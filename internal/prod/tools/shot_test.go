@@ -310,3 +310,45 @@ func TestProdShotRealBrowser(t *testing.T) {
 		t.Errorf("the page reached another host %d times and posted %d times", other.Load(), posts.Load())
 	}
 }
+
+// D-503: a host whose kernel refuses the browser's own sandbox (Ubuntu 23.10+
+// with unprivileged user namespaces off, found on the CI runner) gets one
+// retry with --no-sandbox; any other start failure is not retried.
+func TestProdShotRetriesWithoutSandboxWhenKernelRefuses(t *testing.T) {
+	for _, tc := range []struct {
+		name, stderr string
+		wantRuns     int
+	}{
+		{"sandbox refused", "FATAL:zygote_host_impl_linux.cc:144] No usable sandbox! see docs", 2},
+		{"other failure", "FATAL: missing libfoo.so", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			runs := filepath.Join(dir, "runs")
+			fake := filepath.Join(dir, "fake-browser")
+			script := "#!/bin/sh\necho \"$@\" >> '" + runs + "'\necho '" + tc.stderr + "' >&2\nexit 1\n"
+			if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			w, _ := shotWorld(t, "http://127.0.0.1:8123")
+			w.b.Shot = nil
+			w.b.BrowserPath = fake
+			w.b.Clock = clock.Real() // the browser start is real
+			_, err := w.do(Request{Project: "demo", Tool: "shot", Target: "web", As: "ann"})
+			if err == nil {
+				t.Fatal("a failing browser must fail the call")
+			}
+			data, _ := os.ReadFile(runs)
+			lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+			if len(lines) != tc.wantRuns {
+				t.Fatalf("browser started %d times, want %d:\n%s", len(lines), tc.wantRuns, data)
+			}
+			if strings.Contains(lines[0], "--no-sandbox") {
+				t.Errorf("the first start must keep the sandbox: %s", lines[0])
+			}
+			if tc.wantRuns == 2 && !strings.Contains(lines[1], "--no-sandbox") {
+				t.Errorf("the retry lacks --no-sandbox: %s", lines[1])
+			}
+		})
+	}
+}
