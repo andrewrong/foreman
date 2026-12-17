@@ -4,6 +4,10 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/forge/client"
+	"github.com/andrewrong/foreman/internal/resource/meter"
 )
 
 const mirrorNode7 = `{"number":7,"title":"Add widgets","url":"https://github.example/acme/widgets/pull/7","state":"OPEN","isDraft":true,
@@ -92,5 +96,28 @@ func TestForgePrRecentChangeDetector(t *testing.T) {
 	r.f.routes[path] = route{body: `[{"number":1}]`, etag: `"l2"`}
 	if changed, err = r.o.PRRecentChanged(ctx, call(), repo()); err != nil || !changed {
 		t.Fatalf("after a new etag: changed=%v err=%v", changed, err)
+	}
+}
+
+// Live fault 2026-12-17: the 5 minute change probe keeps the REST reading fresh
+// while the GraphQL reading, which only a GraphQL call or /rate_limit renews,
+// ages past StaleAfter; the gate then answered "stale:github/graphql" to every
+// mirror read and EnsureFresh never fired because it only looked at REST.
+func TestForgeEnsureFreshRenewsStaleGraphqlReading(t *testing.T) {
+	ctx := context.Background()
+	r := newRig(t, false)
+	r.f.routes["GET /rate_limit"] = route{body: `{"resources":{"core":{"limit":5000,"remaining":5000,"reset":1800003600},"graphql":{"limit":5000,"remaining":5000,"reset":1800003600}}}`}
+	r.f.routes["POST /graphql"] = route{body: mirrorBody}
+	r.clk.Advance(StaleAfter + time.Minute)
+	// the probe just refreshed REST; GraphQL was last measured StaleAfter+1m ago
+	r.m.IngestGitHub(client.ResREST, meter.GitHubLimits{Limit: 5000, Remaining: 5000, ResetUnix: t0().Add(time.Hour).Unix()}, r.clk.Now())
+	if err := r.o.EnsureFresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r.f.count("GET /rate_limit") != 1 {
+		t.Fatalf("stale graphql reading not refreshed: %d /rate_limit calls", r.f.count("GET /rate_limit"))
+	}
+	if _, err := r.o.PRMirror(ctx, call(), repo()); err != nil {
+		t.Fatalf("mirror read after refresh: %v", err)
 	}
 }
