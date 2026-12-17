@@ -25,6 +25,57 @@ export interface Req {
   gate_wait?: string
   wait_for?: string[]
   last_run?: string
+  // Blueprint-flow facts (D-497): no steps rows exist there, so phase and
+  // these fields are the only account of where a requirement is.
+  bp_reason?: string
+  bp_hold?: string
+  handoff_class?: string
+  fault?: string
+  dropped_reason?: string
+  note_at?: string
+  last_ended?: string
+  waited_by?: string[]
+  pr?: PRRef | null
+}
+
+export interface PRRef {
+  number: number
+  state?: string
+  url?: string
+}
+
+// GET /api/v1/requirements/recent
+export interface RecentData {
+  requirements?: Req[]
+}
+
+// GET /api/v1/requirement?id=
+export interface RunRow {
+  id: string
+  step?: string
+  role?: string
+  model?: string
+  status?: string
+  outcome?: string
+  started_at?: string
+  ended_at?: string
+  note?: string
+}
+
+export interface AskRow {
+  id: string
+  status?: string
+  what?: string
+  category?: string
+  answer?: string
+  sent_at?: string
+  deadline?: string
+}
+
+export interface RequirementData {
+  req: Req
+  runs?: RunRow[]
+  asks?: AskRow[]
 }
 
 export interface Wait {
@@ -44,6 +95,7 @@ export interface Session {
   role?: string
   status?: string
   alive?: boolean
+  started_at?: string
 }
 
 export interface Rejection {

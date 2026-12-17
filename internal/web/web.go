@@ -17,7 +17,9 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 
@@ -59,10 +61,22 @@ type Daemon struct {
 }
 
 // passthrough is the GET allowlist: web path to daemon path, exact matches
-// only, no query string forwarded. Adding a route is a decision, not a prefix.
+// only. No query string is forwarded except the validated id of requirementPath.
+// Adding a route is a decision, not a prefix.
 func passthrough() map[string]string {
-	return map[string]string{"/api/v1/status": "/v1/status"}
+	return map[string]string{
+		"/api/v1/status":              "/v1/status",
+		"/api/v1/requirements/recent": "/v1/requirements/recent", // D-497
+		requirementPath:               "/v1/requirement",         // D-497
+	}
 }
+
+// requirementPath is the one allowlisted path that takes a query: ?id=<id>.
+const requirementPath = "/api/v1/requirement"
+
+// reqID is what a requirement id may look like (R-<project>-<n>); anything else
+// never reaches the daemon.
+var reqID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 // Server is the handler.
 type Server struct {
@@ -101,6 +115,14 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		http.NotFound(w, r)
 		return
+	}
+	if r.URL.Path == requirementPath {
+		id := r.URL.Query().Get("id")
+		if !reqID.MatchString(id) {
+			reply(w, http.StatusBadRequest, s.envelope(true, nil, "bad requirement id"))
+			return
+		}
+		upstream += "?id=" + url.QueryEscape(id)
 	}
 	status, body, err := client.Get(r.Context(), s.o.Socket, upstream)
 	switch {

@@ -29,6 +29,7 @@ type env struct {
 	socket  string
 	h       http.Handler
 	targets []peek.Target
+	seen    []string // daemon requests of the pipeline paths (RequestURI)
 }
 
 // newEnv wires the real handler; with daemon the socket answers /v1/status
@@ -52,6 +53,22 @@ func newEnv(t *testing.T, daemon bool, statusBody string) *env {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(statusBody))
 		})
+		for _, name := range []string{"recent", "requirement"} { // D-497: answered with the daemon's golden bodies
+			path, file := "/v1/requirements/recent", "recent.golden.json"
+			if name == "requirement" {
+				path, file = "/v1/requirement", "requirement.golden.json"
+			}
+			mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+				body, err := os.ReadFile(filepath.Join("..", "..", "web", "fixtures", file))
+				if err != nil {
+					http.Error(w, err.Error(), 500)
+					return
+				}
+				e.seen = append(e.seen, r.URL.RequestURI())
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write(body)
+			})
+		}
 		srv := &http.Server{Handler: mux}
 		go func() { _ = srv.Serve(ln) }()
 		t.Cleanup(func() { _ = srv.Close() })
@@ -394,4 +411,38 @@ func TestWebServicesHistory(t *testing.T) {
 		t.Fatalf("status %d: %s", w.Code, w.Body.String())
 	}
 	golden(t, "services.history.golden.json", w.Body.Bytes())
+}
+
+// test:web-proxy-pipeline-endpoints (D-497): the recent list and one requirement
+// pass through the allowlist with the daemon's own bodies; the id is validated
+// before it reaches the daemon and is the only query forwarded.
+func TestWebProxyPipelineEndpoints(t *testing.T) {
+	e := newEnv(t, true, `{}`)
+	w := e.do("GET", "/api/v1/requirements/recent?x=1")
+	if w.Code != 200 || !decode(t, w).Daemon.Up {
+		t.Fatalf("recent = %d %s", w.Code, w.Body)
+	}
+	golden(t, "recent.golden.json", []byte(string(decode(t, w).Data)))
+	w = e.do("GET", "/api/v1/requirement?id=R-beta-1&evil=1")
+	if w.Code != 200 {
+		t.Fatalf("requirement = %d %s", w.Code, w.Body)
+	}
+	golden(t, "requirement.golden.json", []byte(string(decode(t, w).Data)))
+	want := []string{"/v1/requirements/recent", "/v1/requirement?id=R-beta-1"}
+	if strings.Join(e.seen, " ") != strings.Join(want, " ") {
+		t.Errorf("daemon saw %v, want %v (no stray query)", e.seen, want)
+	}
+	for _, bad := range []string{"", "?id=", "?id=../v1/status", "?id=R-1%26x%3D1", "?id=" + strings.Repeat("a", 65)} {
+		e.seen = nil
+		if w := e.do("GET", "/api/v1/requirement"+bad); w.Code != 400 || len(e.seen) != 0 {
+			t.Errorf("id %q: %d, daemon saw %v; want 400 and nothing forwarded", bad, w.Code, e.seen)
+		}
+	}
+	if w := e.do("POST", "/api/v1/requirement?id=R-1"); w.Code == 200 {
+		t.Errorf("POST passed the allowlist")
+	}
+	down := newEnv(t, false, "")
+	if w := down.do("GET", "/api/v1/requirement?id=R-1"); w.Code != 200 || decode(t, w).Daemon.Up {
+		t.Errorf("daemon down: %d %s", w.Code, w.Body)
+	}
 }

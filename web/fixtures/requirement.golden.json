@@ -1,0 +1,28 @@
+{
+  "asks": [
+    {
+      "category": "A",
+      "deadline": "2026-12-19T10:00:00Z",
+      "id": "Q-beta-1",
+      "sent_at": "2026-12-17T09:00:00Z",
+      "status": "open",
+      "what": "Pick the schema?"
+    }
+  ],
+  "req": {
+    "hold": "owner",
+    "id": "R-beta-1",
+    "last_ended": "0001-01-01T00:00:00Z",
+    "last_run": "0001-01-01T00:00:00Z",
+    "note_at": "0001-01-01T00:00:00Z",
+    "phase": "ci_wait",
+    "pr": {
+      "number": 42,
+      "state": "open",
+      "url": "https://github.com/acme/beta/pull/42"
+    },
+    "priority": "P1",
+    "title": "Wait for CI"
+  },
+  "runs": []
+}

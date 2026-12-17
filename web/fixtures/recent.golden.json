@@ -1,0 +1,30 @@
+{
+  "requirements": [
+    {
+      "hold": "none",
+      "id": "R-alpha-5",
+      "last_ended": "2026-12-17T00:10:00Z",
+      "last_run": "2026-12-17T00:00:00Z",
+      "note_at": "0001-01-01T00:00:00Z",
+      "phase": "done",
+      "pr": {
+        "number": 7,
+        "state": "merged",
+        "url": "https://github.com/acme/alpha/pull/7"
+      },
+      "priority": "P1",
+      "title": "Merged long ago"
+    },
+    {
+      "dropped_reason": "superseded",
+      "hold": "none",
+      "id": "R-alpha-6",
+      "last_ended": "2026-12-16T19:20:00Z",
+      "last_run": "2026-12-16T19:00:00Z",
+      "note_at": "0001-01-01T00:00:00Z",
+      "phase": "dropped",
+      "priority": "P1",
+      "title": "Dropped by owner"
+    }
+  ]
+}

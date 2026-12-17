@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useApi } from '@/lib/data'
 import { ago, countServices, failures, groupByStage, openAsks, reqLabel, reqTone, serviceState, type ServiceState, type Tone } from '@/lib/overview'
+import { liveReqIds } from '@/lib/pipeline'
 import type { Req, Service, StatusData, Wait } from '@/lib/types'
 
 const SERVICE_BADGE: Record<ServiceState, { tone: Tone; text: string }> = {
@@ -185,7 +186,10 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: Ton
 export function Overview() {
   const { status, services, loaded, loading, fetchedAt, refresh } = useApi()
   const data = status.env?.data ?? null
-  const running = data?.requirements ? data.requirements.filter((r) => r.state === 'running').length : null
+  // The blueprint flow has no steps rows, so a requirement runs when a live
+  // session works on it (D-497).
+  const live = liveReqIds(data)
+  const running = data?.requirements ? data.requirements.filter((r) => live.has(r.id)).length : null
   const asks = data ? openAsks(data).length : null
   const bad = data || services.env?.data ? failures(data, services.env?.data ?? null).length : null
   const stamp = status.env?.generated_at ?? services.env?.generated_at

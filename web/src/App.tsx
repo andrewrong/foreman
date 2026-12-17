@@ -2,8 +2,10 @@ import { Route, Routes } from 'react-router'
 import { Shell } from '@/components/Shell'
 import { ApiProvider } from '@/lib/data'
 import { Overview } from '@/pages/Overview'
+import { Pipeline } from '@/pages/Pipeline'
 import { Placeholder } from '@/pages/Placeholder'
 import { ServicesPage } from '@/pages/Services'
+import { Requirement } from '@/pages/Requirement'
 
 export function App() {
   return (
@@ -11,7 +13,8 @@ export function App() {
       <Routes>
         <Route element={<Shell />}>
           <Route index element={<Overview />} />
-          <Route path="pipeline" element={<Placeholder title="流水线" />} />
+          <Route path="pipeline" element={<Pipeline />} />
+          <Route path="pipeline/:id" element={<Requirement />} />
           <Route path="prs" element={<Placeholder title="PR" />} />
           <Route path="services" element={<ServicesPage />} />
           <Route path="*" element={<Placeholder title="未找到" />} />

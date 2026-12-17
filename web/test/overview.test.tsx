@@ -153,7 +153,6 @@ describe('refresh', () => {
 
 describe('routes', () => {
   it.each([
-    ['/pipeline', '流水线'],
     ['/prs', 'PR'],
   ])('%s is a placeholder page', async (path, title) => {
     mount(richStatusUp, servicesUp, path)

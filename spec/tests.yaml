@@ -902,6 +902,8 @@ tests:
 - {"name":"test:permanent-failure-is-told","covers":["D-415"]}
 - {"name":"test:pipeline-default-flow-is-blueprint","covers":["D-260"]}
 - {"name":"test:pipeline-default-flow-selects-state-machine","covers":["D-260"]}
+- {"name":"test:pipeline-recent-lists-finished","covers":["D-497"]}
+- {"name":"test:pipeline-requirement-detail","covers":["D-497"]}
 - {"name":"test:plain-handoff-leaves-no-note","covers":["D-384"]}
 - {"name":"test:planted-cache-link-is-replaced-not-filled","covers":["D-178"]}
 - {"name":"test:pnpm-warm-store-serves-offline-install","covers":["D-159"]}
@@ -1358,6 +1360,7 @@ tests:
 - {"name":"test:status-clears-wait-when-deployed","covers":["D-215"]}
 - {"name":"test:status-collects-recent-rejections","covers":["D-290"]}
 - {"name":"test:status-counts-l0-waivers","covers":["D-224"]}
+- {"name":"test:status-exposes-pipeline-facts","covers":["D-497"]}
 - {"name":"test:status-gate-wait","covers":["D-358"]}
 - {"name":"test:status-no-record-not-in-progress","covers":["D-369"]}
 - {"name":"test:status-render-blueprint-phase-labels","covers":["D-253"]}
@@ -1467,6 +1470,7 @@ tests:
 - {"name":"test:web-post-guards","covers":["D-490"]}
 - {"name":"test:web-proxy-allowlist","covers":["D-490"]}
 - {"name":"test:web-proxy-daemon-down","covers":["D-490"]}
+- {"name":"test:web-proxy-pipeline-endpoints","covers":["D-497"]}
 - {"name":"test:web-security-headers","covers":["D-490"]}
 - {"name":"test:web-serves-built-spa-with-fallback","covers":["D-496"]}
 - {"name":"test:web-serves-docker-way-service","covers":["D-493"]}

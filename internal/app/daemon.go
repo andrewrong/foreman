@@ -238,6 +238,8 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 			return &p, ok
 		})}
 	src.Notes = app.NoteHooks(notify, cfg.Clock)
+	// D-497: the web Pipeline page links to the PR; only the URL is built here.
+	src.Repo = func(name string) string { return rl.Current().Projects[name].GitHubRepo }
 	src.WindowNote = WindowNote(home) // D-421
 	src.WindowCap = WindowCap(home, cfg.Clock, func(name string) (schema.Project, bool) {
 		p, ok := rl.Current().Projects[name]

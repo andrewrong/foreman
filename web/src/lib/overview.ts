@@ -87,7 +87,7 @@ export function failures(status: StatusData | null, services: ServicesData | nul
 
 // atMs is the timestamp in ms, or 0 when absent or the zero time, so
 // undated failures sort last.
-function atMs(at?: string): number {
+export function atMs(at?: string): number {
   const t = at ? Date.parse(at) : NaN
   return t > 0 ? t : 0
 }

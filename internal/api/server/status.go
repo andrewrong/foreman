@@ -85,6 +85,30 @@ type Req struct {
 	// GateWait is why a merge Run still waits on the resource Gate, as
 	// "code:resource" (D-358); empty when nothing waits.
 	GateWait string `json:"gate_wait,omitempty"`
+	// The facts below are read-only additions for the web Pipeline page (D-497).
+	// BPReason is why a waiting blueprint requirement waits (deps, quota, infra,
+	// access, base_red) and BPHold its hold kind; HandoffClass says who a
+	// hand-off is for and Fault the foreman-caused event behind it.
+	BPReason     string `json:"bp_reason,omitempty"`
+	BPHold       string `json:"bp_hold,omitempty"`
+	HandoffClass string `json:"handoff_class,omitempty"`
+	Fault        string `json:"fault,omitempty"`
+	// DroppedReason is why the owner or the pipeline dropped it.
+	DroppedReason string `json:"dropped_reason,omitempty"`
+	// NoteAt is when the run behind Note ended; LastEnded when the latest run
+	// of the requirement ended (the zero time when none did).
+	NoteAt    time.Time `json:"note_at"`
+	LastEnded time.Time `json:"last_ended"`
+	// PR is the requirement's pull request, nil when it has none.
+	PR *PRRef `json:"pr,omitempty"`
+}
+
+// PRRef is a requirement's pull request. URL is built from the project's
+// configured repository; the page only links to it and never calls GitHub.
+type PRRef struct {
+	Number int    `json:"number"`
+	State  string `json:"state"`
+	URL    string `json:"url,omitempty"`
 }
 
 // Session is a Run that has not ended.
@@ -237,7 +261,28 @@ func parseTime(s sql.NullString) time.Time {
 	return t
 }
 
+// reqScope picks which requirements loadReqs returns.
+type reqScope int
+
+const (
+	scopeActive   reqScope = iota // the in-flight ones status lists
+	scopeFinished                 // done, dropped or reporting ones, newest first
+	scopeOne                      // exactly one id, whatever its phase
+)
+
 func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
+	return loadReqsScope(ctx, tx, scopeActive, "")
+}
+
+// reqRow is one requirements row with what DerivedPhase needs.
+type reqRow struct {
+	req     Req
+	in      validate.PhaseInput
+	legacy  bool // D-262: a historic row of the removed flow
+	trackOK bool // D-125: the tracked branch carries its Req trailer
+}
+
+func queryReqRows(ctx context.Context, tx *sql.Tx, only string) ([]reqRow, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT r.id, COALESCE(json_extract(r.spec, '$.title'), ''), r.priority,
 		r.status, r.dropped_reason IS NOT NULL AND r.dropped_reason <> '', r.parked, r.hold,
 		EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id),
@@ -249,25 +294,29 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 			WHERE u.req_id = r.id AND u.status = 'ended' ORDER BY u.ended_at DESC, u.id DESC LIMIT 1),
 		(SELECT substr(u.note, 7) FROM runs u WHERE u.req_id = r.id AND u.status IN ('pending', 'running')
 			AND u.note LIKE 'gate: %' ORDER BY u.started_at DESC, u.id DESC LIMIT 1),
-		CASE WHEN r.flow = 'blueprint' THEN COALESCE(json_extract(r.bp, '$.state'), 'drafted') END, r.flow = 'legacy'
-		FROM requirements r ORDER BY r.id`)
+		CASE WHEN r.flow = 'blueprint' THEN COALESCE(json_extract(r.bp, '$.state'), 'drafted') END, r.flow = 'legacy',
+		COALESCE(json_extract(r.bp, '$.reason'), ''), COALESCE(json_extract(r.bp, '$.hold'), ''),
+		COALESCE(json_extract(r.bp, '$.handoff_class'), ''), COALESCE(json_extract(r.bp, '$.fault'), ''),
+		COALESCE(r.dropped_reason, ''),
+		(SELECT CASE WHEN u.outcome = 'bad_result' THEN u.ended_at END FROM runs u
+			WHERE u.req_id = r.id AND u.status = 'ended' ORDER BY u.ended_at DESC, u.id DESC LIMIT 1),
+		(SELECT MAX(ended_at) FROM runs u WHERE u.req_id = r.id),
+		(SELECT p.number FROM pull_requests p WHERE p.req_id = r.id), COALESCE((SELECT p.state FROM pull_requests p WHERE p.req_id = r.id), '')
+		FROM requirements r WHERE (? = '' OR r.id = ?) ORDER BY r.id`, only, only)
 	if err != nil {
 		return nil, err
 	}
-	type row struct {
-		req     Req
-		in      validate.PhaseInput
-		legacy  bool // D-262: a historic row of the removed flow
-		trackOK bool // D-125: the tracked branch carries its Req trailer
-	}
-	var all []row
+	var all []reqRow
 	for rows.Next() {
-		var x row
+		var x reqRow
 		var status, hold string
 		var parked bool
-		var last, note, gateWait, bp sql.NullString
+		var last, note, gateWait, bp, noteAt, ended sql.NullString
+		var prNum sql.NullInt64
+		var prState string
 		if err := rows.Scan(&x.req.ID, &x.req.Title, &x.req.Priority, &status, &x.in.HasDroppedReason, &parked, &hold,
-			&x.in.HasPR, &x.in.AllPRsMerged, &x.in.PlannerRunActive, &last, &x.trackOK, &note, &gateWait, &bp, &x.legacy); err != nil {
+			&x.in.HasPR, &x.in.AllPRsMerged, &x.in.PlannerRunActive, &last, &x.trackOK, &note, &gateWait, &bp, &x.legacy,
+			&x.req.BPReason, &x.req.BPHold, &x.req.HandoffClass, &x.req.Fault, &x.req.DroppedReason, &noteAt, &ended, &prNum, &prState); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
@@ -275,6 +324,10 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		x.in.BPState = bp.String
 		x.req.Hold, x.req.LastRun, x.req.Note = hold, parseTime(last), note.String
 		x.req.GateWait = gateWait.String
+		x.req.NoteAt, x.req.LastEnded = parseTime(noteAt), parseTime(ended)
+		if prNum.Valid {
+			x.req.PR = &PRRef{Number: int(prNum.Int64), State: prState}
+		}
 		all = append(all, x)
 	}
 	if err := rows.Close(); err != nil {
@@ -283,11 +336,54 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	return all, nil
+}
+
+// inScope reports whether a requirement in phase ph belongs to the scope.
+func inScope(scope reqScope, ph model.Phase) bool {
+	switch scope {
+	case scopeOne:
+		return true
+	case scopeFinished:
+		return ph == model.PhaseDone || ph == model.PhaseDropped || ph == model.PhaseReporting
+	}
+	return ph != model.PhaseDone && ph != model.PhaseDropped && ph != model.PhaseDraft && ph != model.PhaseReporting
+}
+
+// addPrereqs fills WaitFor and Gone from the requirement's prerequisites and
+// records it as a waiter of each unsatisfied one.
+func addPrereqs(ctx context.Context, tx *sql.Tx, req *Req, waiters map[string][]string) error {
+	ps, err := lifecycle.PrereqStates(ctx, tx, req.ID)
+	if err != nil {
+		return err
+	}
+	for _, p := range ps {
+		switch {
+		case p.Gone():
+			req.Gone = append(req.Gone, p.ID)
+		case !p.Satisfied():
+			req.WaitFor = append(req.WaitFor, p.ID)
+			waiters[p.ID] = append(waiters[p.ID], req.ID)
+		}
+	}
+	return nil
+}
+
+func loadReqsScope(ctx context.Context, tx *sql.Tx, scope reqScope, only string) ([]Req, error) {
+	all, err := queryReqRows(ctx, tx, only)
+	if err != nil {
+		return nil, err
+	}
 	out := []Req{}
 	waiters := map[string][]string{} // prerequisite -> active requirements still waiting for its merge
 	for _, x := range all {
 		if x.trackOK && x.in.Status == model.StatusSubmitted && !x.in.HasDroppedReason {
-			continue // done by trailer (D-125): phase done, not an active requirement
+			if scope == scopeActive {
+				continue // done by trailer (D-125): phase done, not an active requirement
+			}
+			x.req.Phase = string(model.PhaseDone)
+			out = append(out, x.req)
+			continue
 		}
 		var steps []model.Step
 		if !x.legacy { // D-262: a legacy row is shown as archived, its steps are not expanded
@@ -300,8 +396,7 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		// No feedback-report table exists yet, so ReportGenerated stays false:
 		// a merged requirement reads "reporting" and is not listed as active.
 		x.req.Phase = string(validate.DerivedPhase(x.in))
-		switch model.Phase(x.req.Phase) {
-		case model.PhaseDone, model.PhaseDropped, model.PhaseDraft, model.PhaseReporting:
+		if !inScope(scope, model.Phase(x.req.Phase)) {
 			continue
 		}
 		if x.legacy {
@@ -310,18 +405,8 @@ func loadReqs(ctx context.Context, tx *sql.Tx) ([]Req, error) {
 		if cur := currentStep(steps); cur != nil {
 			x.req.Step, x.req.State, x.req.Stage, x.req.Reason = cur.ID, string(cur.State), string(cur.Stage), cur.Reason
 		}
-		ps, err := lifecycle.PrereqStates(ctx, tx, x.req.ID)
-		if err != nil {
+		if err := addPrereqs(ctx, tx, &x.req, waiters); err != nil {
 			return nil, err
-		}
-		for _, p := range ps {
-			switch {
-			case p.Gone():
-				x.req.Gone = append(x.req.Gone, p.ID)
-			case !p.Satisfied():
-				x.req.WaitFor = append(x.req.WaitFor, p.ID)
-				waiters[p.ID] = append(waiters[p.ID], x.req.ID)
-			}
 		}
 		out = append(out, x.req)
 	}
