@@ -1,34 +1,16 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { App } from '../src/App'
 import history from '../fixtures/services.history.golden.json'
 import { richStatusUp, servicesUp, stubApi } from './support/fixtures'
+import { mountApp } from './support/mount'
 
-// Services pulls its own endpoint, so the shared stub is wrapped, not edited.
 function mount(historyBody: unknown | Error, path = '/services') {
   const withVersion = {
     ...servicesUp,
     data: { ...servicesUp.data, services: servicesUp.data.services.map((s) => (s.name === 'alpha' ? { ...s, version: 'abc1234def' } : s)) },
   }
-  const api = stubApi(richStatusUp, withVersion)
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((input: RequestInfo | URL) => {
-      const url = String(input)
-      if (url === '/api/services/history')
-        return historyBody instanceof Error
-          ? Promise.reject(historyBody)
-          : Promise.resolve(new Response(JSON.stringify(historyBody), { status: 200 }))
-      return api.fn(input)
-    }),
-  )
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <App />
-    </MemoryRouter>,
-  )
+  mountApp(stubApi(richStatusUp, withVersion, { '/api/services/history': historyBody }), path)
 }
 
 afterEach(() => {

@@ -1,18 +1,12 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { App } from '../src/App'
 import { envelope, goldenServicesDown, pipelineStatusUp, recentUp, requirementUp, stubApi, type Reply } from './support/fixtures'
+import { mountApp } from './support/mount'
 
 function mount(path: string, status: Reply = pipelineStatusUp, extra: Record<string, Reply> = {}) {
   const api = stubApi(status, goldenServicesDown, { '/api/v1/requirements/recent': recentUp, ...extra })
-  vi.stubGlobal('fetch', vi.fn(api.fn))
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <App />
-    </MemoryRouter>,
-  )
+  mountApp(api, path)
   return api
 }
 
@@ -129,18 +123,7 @@ describe('Requirement detail', () => {
   })
 
   it('says so for an unknown requirement', async () => {
-    const api = stubApi(pipelineStatusUp, goldenServicesDown, {})
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((u: RequestInfo | URL) =>
-        String(u).startsWith('/api/v1/requirement?') ? Promise.resolve(new Response('unknown requirement', { status: 404 })) : api.fn(u),
-      ),
-    )
-    render(
-      <MemoryRouter initialEntries={['/pipeline/R-nope-9']}>
-        <App />
-      </MemoryRouter>,
-    )
+    mount('/pipeline/R-nope-9')
     expect(await screen.findByText(/没有这个需求|无数据/)).toBeInTheDocument()
   })
 })

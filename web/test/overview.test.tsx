@@ -1,18 +1,12 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { App } from '../src/App'
 import { goldenServicesDown, goldenStatusDown, goldenStatusUp, richStatusUp, servicesUp, stubApi, type Reply } from './support/fixtures'
+import { mountApp } from './support/mount'
 
 function mount(status: Reply, services: Reply, path = '/') {
   const api = stubApi(status, services)
-  vi.stubGlobal('fetch', vi.fn(api.fn))
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <App />
-    </MemoryRouter>,
-  )
+  mountApp(api, path)
   return api
 }
 
@@ -126,12 +120,7 @@ describe('refresh', () => {
   it('refetches every 30 seconds and stops after unmount', async () => {
     vi.useFakeTimers()
     const api = stubApi(richStatusUp, servicesUp)
-    vi.stubGlobal('fetch', vi.fn(api.fn))
-    const { unmount } = render(
-      <MemoryRouter>
-        <App />
-      </MemoryRouter>,
-    )
+    const { unmount } = mountApp(api)
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
