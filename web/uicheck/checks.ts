@@ -1,0 +1,82 @@
+// The hard checks and warnings of design v2 section 4, run inside one loaded page.
+import AxeBuilder from '@axe-core/playwright'
+import type { Page } from 'playwright-core'
+import type { PageDef } from './contract.ts'
+import type { Scenario } from './scenarios.ts'
+
+export interface Finding {
+  level: 'fail' | 'warn'
+  check: string
+  detail: string
+}
+
+const AXE_SCENARIOS: Scenario[] = ['base', 'empty', 'error']
+
+export async function structure(page: Page, def: PageDef, scenario: Scenario): Promise<Finding[]> {
+  const out: Finding[] = []
+  const miss = (what: string) => out.push({ level: 'fail', check: 'structure', detail: `missing ${what}` })
+  if (scenario === 'error') {
+    if ((await page.getByRole(def.error_state.role as 'alert').count()) === 0) miss(`role=${def.error_state.role}`)
+    return out
+  }
+  for (const r of def.regions) {
+    if ((await page.getByRole(r.role as 'heading', { name: r.name }).count()) === 0) miss(`${r.role} "${r.name}"`)
+  }
+  if (scenario === 'empty') {
+    if ((await page.getByText(def.empty_state.text).count()) === 0) miss(`empty text "${def.empty_state.text}"`)
+  } else {
+    for (const r of def.data_regions) {
+      if ((await page.getByRole(r.role as 'heading', { name: r.name }).count()) === 0) miss(`${r.role} "${r.name}"`)
+    }
+  }
+  return out
+}
+
+export async function noHorizontalScroll(page: Page): Promise<Finding[]> {
+  const w = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, c: document.documentElement.clientWidth }))
+  return w.s > w.c + 1 ? [{ level: 'fail', check: 'no-hscroll', detail: `scrollWidth ${w.s} > clientWidth ${w.c}` }] : []
+}
+
+// Clickable elements must be the hit target at their own center (not covered).
+export async function notObscured(page: Page): Promise<Finding[]> {
+  const bad = await page.evaluate(() => {
+    const out: string[] = []
+    for (const el of document.querySelectorAll<HTMLElement>('a[href],button,[role=button],input,select')) {
+      const r = el.getBoundingClientRect()
+      if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden') continue
+      const x = r.left + r.width / 2
+      const y = r.top + r.height / 2
+      if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue
+      const hit = document.elementFromPoint(x, y)
+      if (hit && hit !== el && !el.contains(hit)) out.push(`${el.tagName.toLowerCase()} "${(el.textContent ?? '').trim().slice(0, 24)}" covered by ${hit.tagName.toLowerCase()}`)
+    }
+    return out
+  })
+  return bad.map((d) => ({ level: 'fail', check: 'obscured', detail: d }))
+}
+
+export async function axe(page: Page, scenario: Scenario, allow: { rule: string }[]): Promise<Finding[]> {
+  if (!AXE_SCENARIOS.includes(scenario)) return []
+  const res = await new AxeBuilder({ page }).analyze()
+  const skip = new Set(allow.map((a) => a.rule))
+  return res.violations
+    .filter((v) => (v.impact === 'serious' || v.impact === 'critical') && !skip.has(v.id))
+    .map((v) => ({ level: 'fail', check: 'axe', detail: `${v.id}: ${v.nodes[0]?.target.join(' ')} (${v.nodes.length})` }))
+}
+
+export async function warnings(page: Page, mobile: boolean): Promise<Finding[]> {
+  const w = await page.evaluate((m) => {
+    const out: { check: string; detail: string }[] = []
+    for (const el of document.querySelectorAll<HTMLElement>('body *')) {
+      if (el.children.length === 0 && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow === 'clip' && getComputedStyle(el).overflow !== 'visible') {
+        out.push({ check: 'truncation', detail: `${el.tagName.toLowerCase()} "${(el.textContent ?? '').slice(0, 24)}"` })
+      }
+      if (m && el.matches('a[href],button,[role=button]')) {
+        const r = el.getBoundingClientRect()
+        if (r.width > 0 && (r.height < 44 || r.width < 44)) out.push({ check: 'tap-target', detail: `${el.tagName.toLowerCase()} "${(el.textContent ?? '').trim().slice(0, 24)}" ${Math.round(r.width)}x${Math.round(r.height)}` })
+      }
+    }
+    return out
+  }, mobile)
+  return w.map((x) => ({ level: 'warn', ...x }))
+}

@@ -1,0 +1,108 @@
+# Page contract for the browser check (web/uicheck, design v2). It lists what must be
+# on each page and which parts of each endpoint's body the scenarios may change.
+# Nothing here is a pixel position; a layout change must not break the contract.
+viewports:
+  mobile: { width: 390, height: 844 }
+  desktop: { width: 1280, height: 800 }
+
+# Base data: the golden fixtures the Go tests share, plus the SPA test fixtures.
+# wrap: the file is the bare data body and the runner wraps it in the envelope.
+apis:
+  /api/v1/status: { file: fixtures/status.pipeline.golden.json, wrap: true }
+  /api/services: { file: fixtures/services.golden.json }
+  /api/services/history: { file: fixtures/services.history.golden.json }
+  /api/v1/requirements/recent: { file: fixtures/recent.golden.json, wrap: true }
+  /api/prs: { file: test/support/prs.json }
+
+# Axe rules known to fail on stock library markup; each needs a reason.
+axe_allow: []
+
+pages:
+  - name: overview
+    route: /
+    regions:
+      - { role: heading, name: 总览 }
+      - { role: button, name: 刷新 }
+    data_regions:
+      - { role: region, name: 需要你处理 }
+      - { role: region, name: 服务 }
+      - { role: region, name: 流水线 }
+      - { role: region, name: 项目 PR }
+    empty_state: { text: 没有需要你处理的事项 }
+    error_state: { role: alert }
+    data:
+      /api/v1/status:
+        - list: "$.data.requirements"
+          ids: [id]
+          text: ["$.data.requirements[*].title", "$.data.requirements[*].note"]
+        - list: "$.data.waiting"
+          text: ["$.data.waiting[*].title", "$.data.waiting[*].text"]
+      /api/services:
+        - list: "$.data.services"
+          ids: [name]
+          text: ["$.data.services[*].name", "$.data.services[*].detail"]
+          number: ["$.data.services[*].health_bad"]
+      /api/prs:
+        - list: "$.data.projects"
+          ids: [project]
+          text: ["$.data.projects[*].project", "$.data.projects[*].sync_error"]
+
+  - name: services
+    route: /services
+    regions:
+      - { role: heading, name: 服务 }
+    data_regions:
+      - { role: button, name: 全部 }
+      - { role: button, name: 有问题 }
+      - { role: list, name: 服务列表 }
+    empty_state: { text: 没有登记的服务 }
+    error_state: { role: alert }
+    data:
+      /api/services:
+        - list: "$.data.services"
+          ids: [name]
+          text: ["$.data.services[*].name", "$.data.services[*].detail", "$.data.services[*].version"]
+          number: ["$.data.services[*].health_bad"]
+      /api/services/history:
+        - list: "$.data.services"
+          ids: [name]
+          text: ["$.data.services[*].episodes[*].detail"]
+
+  - name: pipeline
+    route: /pipeline
+    regions:
+      - { role: heading, name: 流水线 }
+      - { role: region, name: 最近结束 }
+    data_regions:
+      - { role: region, name: 进行中 }
+    empty_state: { text: 当前没有进行中的需求 }
+    error_state: { role: alert }
+    data:
+      /api/v1/status:
+        - list: "$.data.requirements"
+          ids: [id]
+          text: ["$.data.requirements[*].title", "$.data.requirements[*].note"]
+        - list: "$.data.waiting"
+          text: ["$.data.waiting[*].title", "$.data.waiting[*].text"]
+      /api/v1/requirements/recent:
+        - list: "$.data.requirements"
+          ids: [id]
+          text: ["$.data.requirements[*].title", "$.data.requirements[*].dropped_reason"]
+      /api/prs:
+        - list: "$.data.projects"
+          ids: [project]
+
+  - name: prs
+    route: /prs
+    regions:
+      - { role: heading, name: 项目 PR }
+    data_regions:
+      - { role: button, name: 全部项目 }
+    empty_state: { text: 还没有同步到任何 PR }
+    error_state: { role: alert }
+    data:
+      /api/prs:
+        - list: "$.data.projects"
+          ids: [project]
+          text: ["$.data.projects[*].project", "$.data.projects[*].sync_error", "$.data.projects[*].prs[*].title", "$.data.projects[*].prs[*].author"]
+          number: ["$.data.projects[*].prs[*].number"]
