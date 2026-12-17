@@ -8,6 +8,7 @@ type keyRow struct{ Key, File, Type, Default, Source, Phase string }
 // keyTable is the keys table, in file order.
 var keyTable = []keyRow{
 	{"secrets_dir", "runtime.toml", "path", "owner", "D-026", ""},
+	{"tmp_root", "runtime.toml", "path", "unset", "D-499", ""},
 	{"parallel.workers", "runtime.toml", "int", "owner", "CF-04", ""},
 	{"parallel.steps_per_requirement", "runtime.toml", "int", "1", "D-042", ""},
 	{"limits.check_fail", "runtime.toml", "int", "3", "D-053", ""},

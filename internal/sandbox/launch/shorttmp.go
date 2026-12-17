@@ -18,9 +18,39 @@ const (
 	shortTmpTagLen = 6 // hex digits of the tag
 )
 
-// ShortTmpRoot is the directory the per-Run TMPDIRs live in (D-102): /tmp
-// resolved to its real path (on macOS the symlink target, which is what srt sees).
-func ShortTmpRoot() (string, error) { return filepath.EvalSymlinks("/tmp") }
+// TmpRootEnv names the variable that moves the temp root (D-499): the directory
+// the per-Run TMPDIRs and the warm-up dirs live in. Compose sets it from
+// runtime.toml tmp_root; unset or empty means /tmp. (An environment variable,
+// not a package variable: MD-13.)
+const TmpRootEnv = "FOREMAN_TMP_ROOT"
+
+// UseTmpRoot makes root the temp root of this process; an empty root keeps the
+// current one.
+func UseTmpRoot(root string) error {
+	if root == "" {
+		return nil
+	}
+	return os.Setenv(TmpRootEnv, root)
+}
+
+// ShortTmpRoot is the directory the per-Run TMPDIRs live in (D-102): the
+// configured tmp_root (D-499) or /tmp, resolved to its real path (on macOS the
+// symlink target, which is what srt sees). A configured root that is missing or
+// not a directory is an error, never a silent fallback to /tmp.
+func ShortTmpRoot() (string, error) {
+	root := os.Getenv(TmpRootEnv)
+	if root == "" {
+		return filepath.EvalSymlinks("/tmp")
+	}
+	real, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", fmt.Errorf("launch: tmp_root %s: %w", root, err)
+	}
+	if fi, err := os.Stat(real); err != nil || !fi.IsDir() {
+		return "", fmt.Errorf("launch: tmp_root %s is not a directory", root)
+	}
+	return real, nil
+}
 
 // ShortTmpTag is the suffix of a Run's short TMPDIR name: six hex digits of a
 // hash of the run directory path (<home>/runs/<run id>). Run ids repeat across

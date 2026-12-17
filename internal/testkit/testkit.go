@@ -1,10 +1,12 @@
 package testkit
 
 import (
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -70,6 +72,26 @@ func ShortDir(t testing.TB, prefix string) string {
 	return d
 }
 
+// TinyDir makes a directory directly under /tmp whose real path is short (about 15
+// bytes), so a short TMPDIR (policy.MaxShortTmpLen) fits inside it. It is removed
+// when the test ends.
+func TinyDir(t testing.TB) string {
+	t.Helper()
+	root, err := filepath.EvalSymlinks("/tmp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 50 {
+		d := filepath.Join(root, "t"+strconv.FormatInt(rand.Int64N(36*36*36*36), 36))
+		if err := os.Mkdir(d, 0o700); err == nil {
+			t.Cleanup(func() { os.RemoveAll(d) })
+			return d
+		}
+	}
+	t.Fatal("TinyDir: no free name under /tmp")
+	return ""
+}
+
 // gitEnv is the environment for test git runs: the caller's environment minus
 // every GIT_* variable, with global and system config switched off so the
 // result does not depend on the developer's machine.
@@ -124,4 +146,15 @@ func NewRepo(t testing.TB, files map[string]string) string {
 	InitRepo(t, dir)
 	CommitAll(t, dir, "init")
 	return dir
+}
+
+// EnvValue is the value of name in a KEY=VALUE environment list, or "" when it
+// is not set.
+func EnvValue(env []string, name string) string {
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, name+"="); ok {
+			return v
+		}
+	}
+	return ""
 }

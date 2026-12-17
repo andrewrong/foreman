@@ -117,6 +117,9 @@ type Config struct {
 	// SecretsDir is runtime.toml secrets_dir (D-026); Workers is
 	// parallel.workers (CF-04). Both are owner keys.
 	SecretsDir string
+	// TmpRoot is runtime.toml tmp_root (D-499): where the per-Run temp dirs
+	// live. Empty means /tmp.
+	TmpRoot string
 	// ProdSecretDirs are the directories sessions may neither read nor write
 	// (D-335 PR-11): secrets_dir and the dsn_from.dir of every project.
 	ProdSecretDirs []string
@@ -351,6 +354,9 @@ func openMirror(ctx context.Context, g *wsgit.Runner, dir, remote string) (*sess
 func Compose(ctx context.Context, cfg Config) (*App, error) {
 	if cfg.Clock == nil {
 		return nil, errors.New("compose: clock is required")
+	}
+	if err := launch.UseTmpRoot(cfg.TmpRoot); err != nil {
+		return nil, fmt.Errorf("compose: %w", err)
 	}
 	if cfg.Ledger == nil {
 		return nil, errors.New("compose: gate needs the daemon's ledger (RC-2); refusing the in-memory fallback")

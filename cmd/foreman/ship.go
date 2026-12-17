@@ -170,7 +170,7 @@ func cleanupCommand(v string) []string {
 // gateConfig points the gates at the repository's local tools. A tool that is
 // not there switches its gate off with a warning, as ship.sh did.
 func gateConfig(repo string, rt schema.Runtime, out io.Writer) gate.Config {
-	c := gate.Config{Dir: repo, Out: out, Advisor: claude.Consult{}, AdvisorModel: rt.Ship.AdvisorModel}
+	c := gate.Config{Dir: repo, Out: out, Advisor: claude.Consult{}, AdvisorModel: rt.Ship.AdvisorModel, TmpRoot: rt.TmpRoot}
 	if p := filepath.Join(repo, ".local", "bin", "redcheck.sh"); fileExists(p) {
 		c.Redcheck = p
 	}
