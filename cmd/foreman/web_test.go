@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -35,6 +36,37 @@ func freePort(t *testing.T) string {
 	return ln.Addr().String()
 }
 
+// startWeb runs serveWeb on home and waits until it listens on addr. The
+// returned stop cancels it and gives its exit code.
+func startWeb(t *testing.T, home, addr string) (stop func() int) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	ready := make(chan string, 1)
+	done := make(chan int, 1)
+	var errb bytes.Buffer
+	go func() { done <- serveWeb(ctx, home, &errb, ready) }()
+	select {
+	case got := <-ready:
+		if got != addr {
+			t.Fatalf("listening on %s, want %s", got, addr)
+		}
+	case rc := <-done:
+		t.Fatalf("exited %d: %s", rc, errb.String())
+	case <-time.After(10 * time.Second): // hang-guard
+		t.Fatal("not listening")
+	}
+	return func() int {
+		cancel()
+		select {
+		case rc := <-done:
+			return rc
+		case <-time.After(10 * time.Second): // hang-guard
+			t.Fatal("did not stop")
+			return -1
+		}
+	}
+}
+
 // TestWebStartsWithZeroConfig: a home whose only web key is listen (no logins,
 // no host) starts foreman web; a non-loopback web.listen is refused (D-490).
 // The default port itself is asserted in TestWebConfig: binding a fixed port
@@ -43,26 +75,12 @@ func TestWebStartsWithZeroConfig(t *testing.T) {
 	t.Parallel()
 	addr := freePort(t)
 	home := webHome(t, fmt.Sprintf("\n[web]\nlisten = %q\n", addr))
-	ctx, cancel := context.WithCancel(context.Background())
-	ready := make(chan string, 1)
-	done := make(chan int, 1)
-	var errb bytes.Buffer
-	go func() { done <- serveWeb(ctx, home, &errb, ready) }()
-	select {
-	case a := <-ready:
-		if a != addr {
-			t.Errorf("listening on %s, want %s", a, addr)
-		}
-	case rc := <-done:
-		t.Fatalf("exited %d without any web config: %s", rc, errb.String())
-	case <-time.After(10 * time.Second): // hang-guard
-		t.Fatal("not listening")
+	if rc := startWeb(t, home, addr)(); rc != 0 {
+		t.Fatalf("exit %d", rc)
 	}
-	cancel()
-	<-done
 
 	bad := webHome(t, "\n[web]\nlisten = \"0.0.0.0:27741\"\n")
-	if rc := serveWeb(context.Background(), bad, &errb, make(chan string, 1)); rc == 0 {
+	if rc := serveWeb(context.Background(), bad, io.Discard, make(chan string, 1)); rc == 0 {
 		t.Fatal("started on a non-loopback listen")
 	}
 }
@@ -88,21 +106,7 @@ func TestWebServesFromHome(t *testing.T) {
 	go func() { _ = fake.Serve(ln) }()
 	t.Cleanup(func() { _ = fake.Close() })
 
-	ctx, cancel := context.WithCancel(context.Background())
-	ready := make(chan string, 1)
-	done := make(chan int, 1)
-	var errb bytes.Buffer
-	go func() { done <- serveWeb(ctx, home, &errb, ready) }()
-	select {
-	case got := <-ready:
-		if got != addr {
-			t.Fatalf("listening on %s, want %s", got, addr)
-		}
-	case rc := <-done:
-		t.Fatalf("exited %d: %s", rc, errb.String())
-	case <-time.After(10 * time.Second): // hang-guard
-		t.Fatal("not listening")
-	}
+	stop := startWeb(t, home, addr)
 
 	get := func(path string) (int, []byte) {
 		req, _ := http.NewRequest("GET", "http://"+addr+path, nil)
@@ -151,13 +155,7 @@ func TestWebServesFromHome(t *testing.T) {
 		t.Fatalf("healthz %d", c)
 	}
 
-	cancel()
-	select {
-	case rc := <-done:
-		if rc != 0 {
-			t.Fatalf("exit %d: %s", rc, errb.String())
-		}
-	case <-time.After(10 * time.Second): // hang-guard
-		t.Fatal("did not stop")
+	if rc := stop(); rc != 0 {
+		t.Fatalf("exit %d", rc)
 	}
 }

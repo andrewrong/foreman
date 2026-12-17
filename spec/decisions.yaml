@@ -2981,6 +2981,6 @@ decisions:
   - id: D-491
     date: 2026-12-17
     statement: "（任务 490；补充 D-042 的 v1/v2 划分（只在文本里引用，不写 amends：D-042 已被 D-432 补充，F8 不允许两个活动条目补充同一条），不修改它）D-491：web 只读页面与少量带审计的操作不再是 phase v2，进入 v1；modules.yaml 的 web 模块去掉 phase: v2，internal/web 从 planned 移出。写操作（回答 ask、取消需求、恢复或重试）留给后续切片，每个单独立 D 号。"
-    enforced_by: "test:web-module-is-v1"
+    enforced_by: "test:keeper-declares-web-service；test:web-serves-from-home"
     status: active
     # end D-491
