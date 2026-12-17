@@ -1,5 +1,5 @@
 // Package web is the Go side of the web console (D-490): a separate process
-// (foreman web) behind tailscale serve that
+// (foreman web) behind external tailnet forwarding that
 //
 //   - serves the embedded SPA (or a "not built" page),
 //   - passes an allowlist of GETs through to foremand's Unix socket,
@@ -29,12 +29,10 @@ import (
 
 // Options configure the handler; cmd/foreman fills them from config.
 type Options struct {
-	Home          string // FOREMAN_HOME: the keeper's files are read from here
-	Socket        string // foremand's Unix socket
-	Host          string // web.host: the only Host header served
-	AllowedLogins []string
-	Build         string // build id of this binary, shown in every envelope
-	Clock         clock.Clock
+	Home   string // FOREMAN_HOME: the keeper's files are read from here
+	Socket string // foremand's Unix socket
+	Build  string // build id of this binary, shown in every envelope
+	Clock  clock.Clock
 	// Targets are the keeper's declared services (name and directory); the
 	// directories under <home>/services are added by peek.Discover.
 	Targets func() []peek.Target

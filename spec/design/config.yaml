@@ -118,9 +118,7 @@ keys:
   # foremand 的 loopback HTTP（D-140）：GET /health 与 /lifecycle/*，供 keeper 使用；状态与命令接口只在 Unix socket
   - { key: api.listen,                                file: runtime.toml, type: string,      default: "127.0.0.1:27740", source: D-140, note: "host:port，host 只允许 127.0.0.1（或 localhost）；keeper 内置的 foreman 声明从这里推出 health 与 lifecycle 的 URL；端口被占用则 foremand 拒绝启动" }
   # foreman web（D-490）：独立进程，tailscale serve 反代到 loopback 监听
-  - { key: web.listen,                                file: runtime.toml, type: string,      default: "127.0.0.1:27741", source: D-490, note: "host:port，host 只允许 127.0.0.1（或 localhost）；tailscale serve 反代到这里" }
-  - { key: web.allowed_logins,                        file: runtime.toml, type: string_list, default: "unset", source: D-490, note: "允许访问的 Tailscale 登录名（Tailscale-User-Login 头）；为空则 foreman web 拒绝启动" }
-  - { key: web.host,                                  file: runtime.toml, type: string,      default: "unset", source: D-490, note: "唯一接受的 Host 头（tailnet 域名，不含协议与路径）；POST 的 Origin 必须是 https://<host>；为空则 foreman web 拒绝启动" }
+  - { key: web.listen,                                file: runtime.toml, type: string,      default: "127.0.0.1:27741", source: D-490, note: "host:port，host 只允许 127.0.0.1（或 localhost）；tailnet 转发（在 foreman 之外配置）指向这里；这是 web 唯一的配置键" }
   # Run 生命周期（D-141）
   - { key: run.silent_after,                          file: runtime.toml, type: duration,    default: "15m",   source: D-141, note: "会话的 stdout.log 这么久没有新事件视为静默并被终止、重新开一个会话；0 关闭静默检测" }
   - { key: run.silent_bash_grace,                     file: runtime.toml, type: duration,    default: "5m",    source: D-141, note: "末条事件是带 timeout 参数的未完成 Bash tool_use 时，静默期限取 timeout + 本值与 silent_after 中较大者" }

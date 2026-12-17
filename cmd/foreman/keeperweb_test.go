@@ -2,10 +2,10 @@ package main
 
 import "testing"
 
-// TestKeeperDeclaresWebService: with web.allowed_logins set the keeper
-// supervises `foreman web` as a built-in service next to foreman itself, healthy
-// at /healthz of web.listen and built with the same go build as foremand
-// (D-490); without it there is no such service.
+// TestKeeperDeclaresWebService: the keeper supervises `foreman web` as a
+// built-in service next to foreman itself, healthy at /healthz of web.listen
+// (default or configured) and built with the same go build as foremand (D-490),
+// with no web config needed.
 func TestKeeperDeclaresWebService(t *testing.T) {
 	t.Parallel()
 	home := keeperHome(t, "")
@@ -13,11 +13,11 @@ func TestKeeperDeclaresWebService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if all["foreman-web"] != nil {
-		t.Fatalf("declared without web.allowed_logins: %+v", all["foreman-web"])
+	if d := all["foreman-web"]; d == nil || d.Health != "http://127.0.0.1:27741/healthz" {
+		t.Fatalf("not declared with no web config, or wrong default health: %+v", d)
 	}
 	writeConfig(t, home, map[string]string{"runtime.toml": keeperRuntimeTOML +
-		"[web]\nlisten = \"127.0.0.1:9124\"\nallowed_logins = [\"owner@example.com\"]\nhost = \"mac.example.ts.net\"\n"})
+		"[web]\nlisten = \"127.0.0.1:9124\"\n"})
 	all, err = loadKeeperServices(home)
 	if err != nil {
 		t.Fatal(err)

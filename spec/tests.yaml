@@ -1459,14 +1459,14 @@ tests:
 - {"name":"test:web-post-guards","covers":["D-490"]}
 - {"name":"test:web-proxy-allowlist","covers":["D-490"]}
 - {"name":"test:web-proxy-daemon-down","covers":["D-490"]}
-- {"name":"test:web-refuses-to-start-without-allowed-logins","covers":["D-490"]}
-- {"name":"test:web-requires-tailnet-identity","covers":["D-490"]}
 - {"name":"test:web-security-headers","covers":["D-490"]}
 - {"name":"test:web-serves-from-home","covers":["D-490"]}
+- {"name":"test:web-serves-loopback-sources-only","covers":["D-490"]}
 - {"name":"test:web-serves-placeholder-when-unbuilt","covers":["D-490"]}
 - {"name":"test:web-service-declaration","covers":["D-490"]}
 - {"name":"test:web-services-from-keeper-files","covers":["D-490"]}
 - {"name":"test:web-services-unknown-not-healthy","covers":["D-490"]}
+- {"name":"test:web-starts-with-zero-config","covers":["D-490"]}
 - {"name":"test:window-add-creates-data","covers":["D-373"]}
 - {"name":"test:window-add-cwd-flag-wins","covers":["D-482"]}
 - {"name":"test:window-add-cwd-from-project-config","covers":["D-482"]}

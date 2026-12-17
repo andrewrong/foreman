@@ -36,8 +36,7 @@ const DefaultTimeout = 15 * time.Minute
 
 // Service is the built-in declaration of the web console process: the same
 // build as foremand (one go build, shared), run as `foreman web`, healthy when
-// /healthz of web.listen answers. It is declared only when web.allowed_logins
-// is set.
+// /healthz of web.listen answers. It is declared whenever the foreman project is.
 func Service(home, repo, listen string) *services.Service {
 	s := &services.Service{
 		Name: Name, Way: "host", Repo: repo, Ref: deploy.SelfRef,

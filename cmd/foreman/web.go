@@ -21,7 +21,7 @@ import (
 )
 
 // runWeb is `foreman web` (D-490): the read-only web console process. The
-// keeper supervises it; tailscale serve proxies the tailnet to web.listen.
+// keeper supervises it; tailnet forwarding (external) points at web.listen.
 func runWeb(args []string, stdout, stderr io.Writer) int {
 	if len(args) != 0 {
 		fmt.Fprintln(stderr, "usage: foreman web")
@@ -38,8 +38,8 @@ func runWeb(args []string, stdout, stderr io.Writer) int {
 }
 
 // serveWeb serves until ctx ends. ready, when non-nil, receives the address
-// once the listener is up. It refuses to start without web.allowed_logins and
-// web.host: the page must never be served to an unnamed audience.
+// once the listener is up. It needs no web config: the listener is
+// loopback (the config check refuses anything else).
 func serveWeb(ctx context.Context, home string, stderr io.Writer, ready chan<- string) int {
 	eff, err := schema.Load(home)
 	if err != nil {
@@ -47,21 +47,13 @@ func serveWeb(ctx context.Context, home string, stderr io.Writer, ready chan<- s
 		return 1
 	}
 	w := eff.Runtime.Web
-	if len(w.AllowedLogins) == 0 {
-		fmt.Fprintln(stderr, "foreman web: web.allowed_logins is empty; refusing to start")
-		return 1
-	}
-	if w.Host == "" {
-		fmt.Fprintln(stderr, "foreman web: web.host is empty; refusing to start")
-		return 1
-	}
 	ln, err := net.Listen("tcp", w.Listen)
 	if err != nil {
 		fmt.Fprintf(stderr, "foreman web: %v\n", err)
 		return 1
 	}
 	h := web.New(web.Options{
-		Home: home, Socket: server.SocketPath(home), Host: w.Host, AllowedLogins: w.AllowedLogins,
+		Home: home, Socket: server.SocketPath(home),
 		Build: version, Clock: clock.Real(), Targets: func() []peek.Target { return webTargets(home) },
 	})
 	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}

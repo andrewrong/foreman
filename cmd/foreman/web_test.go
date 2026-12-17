@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -36,27 +35,35 @@ func freePort(t *testing.T) string {
 	return ln.Addr().String()
 }
 
-func TestWebRefusesToStartWithoutAllowedLogins(t *testing.T) {
+// TestWebStartsWithZeroConfig: a home whose only web key is listen (no logins,
+// no host) starts foreman web; a non-loopback web.listen is refused (D-490).
+// The default port itself is asserted in TestWebConfig: binding a fixed port
+// here would collide with a web already running on the machine.
+func TestWebStartsWithZeroConfig(t *testing.T) {
 	t.Parallel()
-	for name, web := range map[string]string{
-		"no web section": "",
-		"no logins":      "\n[web]\nhost = \"" + webHost + "\"\n",
-		"no host":        "\n[web]\nallowed_logins = [\"owner@example.com\"]\n",
-	} {
-		home := webHome(t, web)
-		var errb bytes.Buffer
-		ready := make(chan string, 1)
-		if rc := serveWeb(context.Background(), home, &errb, ready); rc == 0 {
-			t.Fatalf("%s: started", name)
+	addr := freePort(t)
+	home := webHome(t, fmt.Sprintf("\n[web]\nlisten = %q\n", addr))
+	ctx, cancel := context.WithCancel(context.Background())
+	ready := make(chan string, 1)
+	done := make(chan int, 1)
+	var errb bytes.Buffer
+	go func() { done <- serveWeb(ctx, home, &errb, ready) }()
+	select {
+	case a := <-ready:
+		if a != addr {
+			t.Errorf("listening on %s, want %s", a, addr)
 		}
-		if !strings.Contains(errb.String(), "web.allowed_logins") && !strings.Contains(errb.String(), "web.host") {
-			t.Fatalf("%s: stderr = %q", name, errb.String())
-		}
-		select {
-		case a := <-ready:
-			t.Fatalf("%s: listening on %s", name, a)
-		default:
-		}
+	case rc := <-done:
+		t.Fatalf("exited %d without any web config: %s", rc, errb.String())
+	case <-time.After(10 * time.Second): // hang-guard
+		t.Fatal("not listening")
+	}
+	cancel()
+	<-done
+
+	bad := webHome(t, "\n[web]\nlisten = \"0.0.0.0:27741\"\n")
+	if rc := serveWeb(context.Background(), bad, &errb, make(chan string, 1)); rc == 0 {
+		t.Fatal("started on a non-loopback listen")
 	}
 }
 
@@ -66,7 +73,7 @@ func TestWebRefusesToStartWithoutAllowedLogins(t *testing.T) {
 func TestWebServesFromHome(t *testing.T) {
 	t.Parallel()
 	addr := freePort(t)
-	home := webHome(t, fmt.Sprintf("\n[web]\nlisten = %q\nallowed_logins = [\"owner@example.com\"]\nhost = %q\n", addr, webHost))
+	home := webHome(t, fmt.Sprintf("\n[web]\nlisten = %q\n", addr))
 	sock := server.SocketPath(home)
 	if err := os.MkdirAll(filepath.Dir(sock), 0o700); err != nil {
 		t.Fatal(err)
@@ -100,7 +107,6 @@ func TestWebServesFromHome(t *testing.T) {
 	get := func(path string) (int, []byte) {
 		req, _ := http.NewRequest("GET", "http://"+addr+path, nil)
 		req.Host = webHost
-		req.Header.Set("Tailscale-User-Login", "owner@example.com")
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)

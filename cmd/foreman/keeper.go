@@ -65,7 +65,7 @@ func loadKeeperWithServices(home string, candidates map[string][]byte, servicesT
 	if p, ok := eff.Projects["foreman"]; ok && all[deploy.SelfName] == nil {
 		all[deploy.SelfName] = deploy.Self(home, p.GitHubRepo, eff.Runtime.API.Listen)
 	}
-	if p, ok := eff.Projects["foreman"]; ok && len(eff.Runtime.Web.AllowedLogins) > 0 && all[webbuild.Name] == nil {
+	if p, ok := eff.Projects["foreman"]; ok && all[webbuild.Name] == nil {
 		all[webbuild.Name] = webbuild.Service(home, p.GitHubRepo, eff.Runtime.Web.Listen)
 	}
 	return all, eff, nil

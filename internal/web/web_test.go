@@ -17,8 +17,7 @@ import (
 )
 
 const (
-	host  = "mac.example.ts.net"
-	login = "owner@example.com"
+	host = "mac.example.ts.net"
 )
 
 func t0() time.Time { return time.Date(2026, 12, 17, 3, 4, 5, 0, time.UTC) }
@@ -57,7 +56,7 @@ func newEnv(t *testing.T, daemon bool, statusBody string) *env {
 		t.Cleanup(func() { _ = srv.Close() })
 	}
 	e.h = New(Options{
-		Home: home, Socket: e.socket, Host: host, AllowedLogins: []string{login},
+		Home: home, Socket: e.socket,
 		Build: "test-build", Clock: clock.NewFake(t0()),
 		Targets: func() []peek.Target { return e.targets },
 		Probe:   func(int, string) string { return peek.Live },
@@ -67,13 +66,16 @@ func newEnv(t *testing.T, daemon bool, statusBody string) *env {
 
 type reqOpt func(*http.Request)
 
+func drop2(k string, opts []reqOpt) []reqOpt {
+	return append(append([]reqOpt{}, opts...), func(r *http.Request) { r.Header.Del(k) })
+}
+
 func with(k, v string) reqOpt { return func(r *http.Request) { r.Header.Set(k, v) } }
 
 // do sends a request that passes every guard unless an option changes it.
 func (e *env) do(method, path string, opts ...reqOpt) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, "http://"+host+path, nil)
 	r.RemoteAddr = "127.0.0.1:50000"
-	r.Header.Set("Tailscale-User-Login", login)
 	for _, o := range opts {
 		o(r)
 	}
@@ -113,9 +115,10 @@ func decode(t *testing.T, w *httptest.ResponseRecorder) Envelope {
 	return env
 }
 
-// D-490: loopback source, the Tailscale identity header in allowed_logins and
-// the configured Host are all required; /healthz needs none of them.
-func TestWebRequiresTailnetIdentity(t *testing.T) {
+// D-490: only a loopback source is served (tailnet forwarding is external and
+// no identity or Host is configured); any Host name and any identity header are
+// accepted as they carry no authority; /healthz is not source-checked.
+func TestWebServesLoopbackSourcesOnly(t *testing.T) {
 	e := newEnv(t, true, `{}`)
 	cases := []struct {
 		name string
@@ -123,10 +126,8 @@ func TestWebRequiresTailnetIdentity(t *testing.T) {
 		want int
 	}{
 		{"all guards pass", nil, 200},
-		{"no identity header", []reqOpt{with("Tailscale-User-Login", "")}, 403},
-		{"login not allowed", []reqOpt{with("Tailscale-User-Login", "other@example.com")}, 403},
-		{"login is matched exactly", []reqOpt{with("Tailscale-User-Login", "OWNER"+"@example.com.evil")}, 403},
-		{"wrong host", []reqOpt{func(r *http.Request) { r.Host = "evil.example.com" }}, 403},
+		{"no identity header is needed", nil, 200},
+		{"any host name", []reqOpt{func(r *http.Request) { r.Host = "other.example.net" }}, 200},
 		{"source is not loopback", []reqOpt{func(r *http.Request) { r.RemoteAddr = "100.64." + "0.9:4000" }}, 403},
 		{"source is an unparsable address", []reqOpt{func(r *http.Request) { r.RemoteAddr = "garbage" }}, 403},
 	}
@@ -136,7 +137,6 @@ func TestWebRequiresTailnetIdentity(t *testing.T) {
 		}
 	}
 	bare := func(r *http.Request) {
-		r.Header.Del("Tailscale-User-Login")
 		r.RemoteAddr = "100.64." + "0.9:4000"
 		r.Host = "x"
 	}
@@ -145,8 +145,9 @@ func TestWebRequiresTailnetIdentity(t *testing.T) {
 	}
 }
 
-// D-490: a POST needs, on top of the GET guards, the same-origin Origin, a
-// same-origin Sec-Fetch-Site, a JSON body type and the custom header. There is
+// D-490: a POST needs an Origin whose host equals the request Host header, a
+// same-origin Sec-Fetch-Site when the browser sends one, a JSON body type and
+// the custom header. There is
 // no POST route yet: a request that passes still gets 404, never 2xx.
 func TestWebPostGuards(t *testing.T) {
 	e := newEnv(t, true, `{}`)
@@ -157,20 +158,26 @@ func TestWebPostGuards(t *testing.T) {
 	if got := e.do("POST", "/api/anything", good...).Code; got != http.StatusNotFound {
 		t.Fatalf("a fully guarded POST reaches routing: status %d, want 404", got)
 	}
+	// Any scheme is fine behind a forwarder; the host must match the request.
+	if got := e.do("POST", "/api/anything", append(append([]reqOpt{}, good...), with("Origin", "http://"+host))...).Code; got != http.StatusNotFound {
+		t.Fatalf("http origin with the matching host: status %d, want 404", got)
+	}
+	if got := e.do("POST", "/api/anything", drop2("Sec-Fetch-Site", good)...).Code; got != http.StatusNotFound {
+		t.Fatalf("no Sec-Fetch-Site (an old browser or curl): status %d, want 404", got)
+	}
 	drop := func(k string) []reqOpt {
 		return append(append([]reqOpt{}, good...), func(r *http.Request) { r.Header.Del(k) })
 	}
 	bad := map[string][]reqOpt{
 		"no origin":          drop("Origin"),
 		"foreign origin":     append(append([]reqOpt{}, good...), with("Origin", "https://evil.example.com")),
-		"http origin":        append(append([]reqOpt{}, good...), with("Origin", "http://"+host)),
-		"no sec-fetch-site":  drop("Sec-Fetch-Site"),
+		"origin with a port": append(append([]reqOpt{}, good...), with("Origin", "https://"+host+":8443")),
+		"unparsable origin":  append(append([]reqOpt{}, good...), with("Origin", "null")),
 		"cross-site":         append(append([]reqOpt{}, good...), with("Sec-Fetch-Site", "cross-site")),
 		"same-site only":     append(append([]reqOpt{}, good...), with("Sec-Fetch-Site", "same-site")),
 		"form content type":  append(append([]reqOpt{}, good...), with("Content-Type", "application/x-www-form-urlencoded")),
 		"no content type":    drop("Content-Type"),
 		"no custom header":   drop("X-Foreman-Web"),
-		"no identity header": append(append([]reqOpt{}, good...), with("Tailscale-User-Login", "")),
 	}
 	for name, opts := range bad {
 		if got := e.do("POST", "/api/anything", opts...).Code; got != http.StatusForbidden {

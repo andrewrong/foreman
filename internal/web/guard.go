@@ -3,18 +3,13 @@ package web
 import (
 	"net"
 	"net/http"
-	"slices"
+	"net/url"
 	"strings"
 )
 
-// Headers the guards read. LoginHeader is set by tailscaled's serve proxy
-// (the browser cannot forge it: web only accepts loopback sources, and
-// tailscale serve overwrites it); ActionHeader is the custom header a POST
-// must carry so a cross-site form or simple fetch cannot produce one.
-const (
-	LoginHeader  = "Tailscale-User-Login"
-	ActionHeader = "X-Foreman-Web"
-)
+// ActionHeader is the custom header a POST must carry so a cross-site form or
+// simple fetch cannot produce one.
+const ActionHeader = "X-Foreman-Web"
 
 const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; " +
 	"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
@@ -52,19 +47,13 @@ func (s *Server) deny(r *http.Request) string {
 	if !loopback(r.RemoteAddr) {
 		return "source is not loopback"
 	}
-	if login := r.Header.Get(LoginHeader); login == "" || !slices.Contains(s.o.AllowedLogins, login) {
-		return "login not allowed"
-	}
-	if !strings.EqualFold(r.Host, s.o.Host) {
-		return "unexpected host"
-	}
 	if r.Method != http.MethodPost {
 		return ""
 	}
 	switch {
-	case r.Header.Get("Origin") != "https://"+s.o.Host:
+	case !originMatchesHost(r.Header.Get("Origin"), r.Host):
 		return "origin mismatch"
-	case r.Header.Get("Sec-Fetch-Site") != "same-origin":
+	case r.Header.Get("Sec-Fetch-Site") != "" && r.Header.Get("Sec-Fetch-Site") != "same-origin":
 		return "not same-origin"
 	case !isJSON(r.Header.Get("Content-Type")):
 		return "content type must be application/json"
@@ -72,6 +61,16 @@ func (s *Server) deny(r *http.Request) string {
 		return "missing " + ActionHeader
 	}
 	return ""
+}
+
+// originMatchesHost is the config-free same-origin check: Origin must be
+// present and its host (with port) must be the Host the request was sent to.
+func originMatchesHost(origin, host string) bool {
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" || host == "" {
+		return false
+	}
+	return strings.EqualFold(u.Host, host)
 }
 
 func loopback(remote string) bool {
