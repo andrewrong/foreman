@@ -79,7 +79,7 @@ function ServiceCard({ s, eps, failure, now }: { s: Service; eps: Episode[] | un
 
 export function ServicesPage() {
   const { services, fetchedAt } = useApi()
-  const hist = useServicesHistory(fetchedAt)
+  const hist = useServicesHistory()
   const list = services.env?.data?.services
   return (
     <div className="space-y-4">

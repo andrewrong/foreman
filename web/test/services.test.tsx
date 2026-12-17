@@ -13,12 +13,10 @@ function mount(historyBody: unknown | Error, path = '/services') {
     data: { ...servicesUp.data, services: servicesUp.data.services.map((s) => (s.name === 'alpha' ? { ...s, version: 'abc1234def' } : s)) },
   }
   const api = stubApi(richStatusUp, withVersion)
-  const calls: string[] = []
   vi.stubGlobal(
     'fetch',
     vi.fn((input: RequestInfo | URL) => {
       const url = String(input)
-      calls.push(url)
       if (url === '/api/services/history')
         return historyBody instanceof Error
           ? Promise.reject(historyBody)
@@ -31,7 +29,6 @@ function mount(historyBody: unknown | Error, path = '/services') {
       <App />
     </MemoryRouter>,
   )
-  return calls
 }
 
 afterEach(() => {

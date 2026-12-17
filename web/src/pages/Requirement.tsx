@@ -1,9 +1,8 @@
 import { Link, useParams } from 'react-router'
 import { Badge } from '@/components/ui/badge'
-import { useApi } from '@/lib/data'
+import { useApi, useEnvelope } from '@/lib/data'
 import { ago, atMs } from '@/lib/overview'
 import { duration, factsOf, finishedText, pipeStatus, problemText, STATUS_VIEW } from '@/lib/pipeline'
-import { useEnvelope } from '@/lib/pipelineData'
 import type { RequirementData, RunRow } from '@/lib/types'
 import { NoData, PRLink, Section, TONE_BORDER } from './pipelineParts'
 

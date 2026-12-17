@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { getEnvelope } from './api'
+import { useMemo } from 'react'
+import { useEnvelope } from './data'
 import type { Episode, ServicesHistoryData } from './types'
 
 // HistoryState is the failure history by service name, or why there is none.
@@ -9,26 +9,13 @@ export interface HistoryState {
   failure: string | null
 }
 
-// useServicesHistory reads /api/services/history at mount and whenever
-// fetchedAt (the shared refresh stamp) changes.
-export function useServicesHistory(fetchedAt: number): HistoryState {
-  const [state, setState] = useState<HistoryState>({ byName: null, failure: null })
-  useEffect(() => {
-    let alive = true
-    getEnvelope<ServicesHistoryData>('/api/services/history')
-      .then((env) => {
-        if (!alive) return
-        const list = env.data?.services
-        setState(
-          list ? { byName: new Map(list.map((s) => [s.name, s.episodes])), failure: null } : { byName: null, failure: env.error ?? '历史不可用' },
-        )
-      })
-      .catch((e: unknown) => {
-        if (alive) setState({ byName: null, failure: e instanceof Error ? e.message : String(e) })
-      })
-    return () => {
-      alive = false
-    }
-  }, [fetchedAt])
-  return state
+// useServicesHistory reads /api/services/history through the shared
+// envelope hook and keys the episodes by service name.
+export function useServicesHistory(): HistoryState {
+  const { env, failure, loaded } = useEnvelope<ServicesHistoryData>('/api/services/history')
+  return useMemo(() => {
+    const list = env?.data?.services
+    if (list) return { byName: new Map(list.map((s) => [s.name, s.episodes])), failure: null }
+    return { byName: null, failure: loaded ? (failure ?? env?.error ?? '历史不可用') : null }
+  }, [env, failure, loaded])
 }

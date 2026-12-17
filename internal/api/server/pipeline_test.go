@@ -22,8 +22,15 @@ func pipeNow() time.Time { return time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
 // bpReq inserts a blueprint requirement whose Machine JSON is bp.
 func bpReq(t *testing.T, db *sqlite.DB, id, title, bp string) {
 	t.Helper()
+	bpReqHold(t, db, id, title, bp, model.HoldNone)
+}
+
+// bpReqHold is bpReq with a hold, written by the insert (C-01: the hold column
+// is only written through the state package).
+func bpReqHold(t *testing.T, db *sqlite.DB, id, title, bp string, hold model.Hold) {
+	t.Helper()
 	r := model.Requirement{ID: id, Kind: model.KindFeature, Source: model.SourceOwner, Priority: "P1", SpecVersion: 1,
-		Spec: model.Spec{Title: title}, Branch: "b", Hold: model.HoldNone, Status: model.StatusSubmitted, Size: "m", Flow: model.FlowBlueprint}
+		Spec: model.Spec{Title: title}, Branch: "b", Hold: hold, Status: model.StatusSubmitted, Size: "m", Flow: model.FlowBlueprint}
 	if err := state.InsertRequirement(context.Background(), db, r); err != nil {
 		t.Fatal(err)
 	}
@@ -48,11 +55,10 @@ func pipelineWorld(t *testing.T) *sqlite.DB {
 	bpReq(t, db, "R-alpha-4", "Handed off after bad result", `{"state":"handed_off","handoff_class":"owner","fault":"coder_died"}`)
 	addRun(t, db, "r4dd", "R-alpha-4", "coder", "running", h(120), nil)
 	endRun(t, db, "r4dd", "bad_result", "tests still red after 3 repair rounds", h(100))
-	bpReq(t, db, "R-beta-1", "Wait for CI", `{"state":"ci_wait","branch":"task/beta-1"}`)
+	bpReqHold(t, db, "R-beta-1", "Wait for CI", `{"state":"ci_wait","branch":"task/beta-1"}`, model.HoldOwner)
 	exec(t, db, `INSERT INTO pull_requests (req_id, number, head_branch, head_sha, state) VALUES ('R-beta-1', 42, 'task/beta-1', 'abc', 'open')`)
 	exec(t, db, `INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked, options, recommended, status, sent_at, deadline, category)
 		VALUES ('Q-beta-1', 'R-beta-1', 'H1', 'R-beta-1', 'Pick the schema?', 'c', 'k', '["a","b"]', 'a', 'open', ?, ?, 'A')`, at(h(60)), at(pipeNow().Add(48*time.Hour)))
-	exec(t, db, `UPDATE requirements SET hold = 'owner' WHERE id = 'R-beta-1'`)
 	bpReq(t, db, "R-beta-2", "Blocked by a prerequisite", `{"state":"waiting","reason":"deps"}`)
 	if err := state.NewEngine(clock.NewFake(pipeNow()), state.Config{}).SetAfter(context.Background(), db, "R-beta-2", model.AfterOf([]string{"R-alpha-1"})); err != nil {
 		t.Fatal(err)

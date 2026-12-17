@@ -5,10 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../src/App'
 import { envelope, goldenServicesDown, pipelineStatusUp, recentUp, stubApi, type Reply } from './support/fixtures'
 
-function detailEnv(id: string, over: Record<string, unknown> = {}) {
+function detailEnv(id: string) {
   const base = structuredClone(recentUp.data) as { requirements: Record<string, unknown>[] }
   const req = base.requirements.find((r) => r.id === id) ?? { id }
-  return envelope({ req: { ...req, ...over }, runs: [], asks: [] })
+  return envelope({ req: req, runs: [], asks: [] })
 }
 
 function mount(path: string, status: Reply = pipelineStatusUp, extra: Record<string, Reply> = {}) {

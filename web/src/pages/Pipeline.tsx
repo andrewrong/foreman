@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { Badge } from '@/components/ui/badge'
-import { useApi } from '@/lib/data'
+import { useApi, useEnvelope } from '@/lib/data'
 import { ago } from '@/lib/overview'
 import {
   elapsedText,
@@ -14,7 +14,6 @@ import {
   STATUS_VIEW,
   type Facts,
 } from '@/lib/pipeline'
-import { useEnvelope } from '@/lib/pipelineData'
 import type { RecentData, Req, StatusData } from '@/lib/types'
 import { NoData, PRLink, Section, TONE_BORDER } from './pipelineParts'
 
