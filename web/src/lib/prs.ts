@@ -1,4 +1,4 @@
-import type { Tone } from './overview'
+import { ago, type Tone } from './overview'
 
 // Wire types of GET /api/prs (foremand /v1/prs, internal/api/server.PRs).
 // The page only reads the mirror the daemon keeps; it never reaches GitHub.
@@ -91,4 +91,59 @@ export function safeHref(url: string | undefined): string | null {
   } catch {
     return null
   }
+}
+
+// A PR with the project it belongs to, for cross-project views.
+export interface ProjectPr extends Pr {
+  project: string
+}
+
+export function allPrs(d: PrsData | null | undefined): ProjectPr[] {
+  return (d?.projects ?? []).flatMap((p) => (p.prs ?? []).map((pr) => ({ ...pr, project: p.project })))
+}
+
+export function ciFailing(pr: Pr): boolean {
+  return pr.state === 'open' && (pr.ci === 'failure' || pr.ci === 'error')
+}
+
+export function failingCi(d: PrsData | null | undefined): ProjectPr[] {
+  return allPrs(d).filter(ciFailing)
+}
+
+export function syncFailed(d: PrsData | null | undefined): PrProject[] {
+  return (d?.projects ?? []).filter((p) => !!p.sync_error)
+}
+
+// syncNote is the owner-facing account of a failed sync: what it means for
+// the data on screen and how old that data is. The backend's own error text
+// is never shown.
+export function syncNote(p: PrProject, now: number): string {
+  const age = ago(p.last_synced_at, now)
+  return age ? `${p.project} 同步暂时失败，显示的是 ${age}的数据` : `${p.project} 同步暂时失败，还没有成功同步过`
+}
+
+// stalestSync is the oldest last_synced_at across projects that have synced
+// at all: how old the mirrored data on screen can be. Undefined when no
+// project has ever synced.
+export function stalestSync(d: PrsData | null | undefined): string | undefined {
+  const ts = (d?.projects ?? []).map((p) => p.last_synced_at).filter((t): t is string => !!t && !Number.isNaN(Date.parse(t)))
+  if (ts.length === 0) return undefined
+  return ts.reduce((a, b) => (Date.parse(a) <= Date.parse(b) ? a : b))
+}
+
+// PrIndex joins pipeline requirements to the mirror: by the req_id a PR
+// carries, else by the PR number the requirement records (same project).
+export interface PrIndex {
+  byReq: Map<string, ProjectPr>
+  byNum: Map<string, ProjectPr>
+}
+
+export function prIndex(d: PrsData | null | undefined): PrIndex {
+  const byReq = new Map<string, ProjectPr>()
+  const byNum = new Map<string, ProjectPr>()
+  for (const p of allPrs(d)) {
+    if (p.req_id) byReq.set(p.req_id, p)
+    byNum.set(`${p.project}#${p.number}`, p)
+  }
+  return { byReq, byNum }
 }

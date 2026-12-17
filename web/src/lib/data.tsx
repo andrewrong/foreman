@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { getEnvelope } from './api'
+import type { PrsData } from './prs'
 import type { Envelope, ServicesData, StatusData } from './types'
 
 // A slot is one endpoint's latest answer: an envelope, or the reason there is
@@ -13,6 +14,8 @@ export interface Slot<T> {
 export interface ApiState {
   status: Slot<StatusData>
   services: Slot<ServicesData>
+  // prs is the PR mirror the daemon keeps; reading it never reaches GitHub.
+  prs: Slot<PrsData>
   loaded: boolean
   loading: boolean
   // fetchedAt is when the data was fetched (ms); relative times are measured from it.
@@ -38,16 +41,18 @@ async function load<T>(path: string): Promise<Slot<T>> {
 export function ApiProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Slot<StatusData>>(empty)
   const [services, setServices] = useState<Slot<ServicesData>>(empty)
+  const [prs, setPrs] = useState<Slot<PrsData>>(empty)
   const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(false)
   const [fetchedAt, setFetchedAt] = useState(0)
   const alive = useRef(true)
 
   const fetchAll = useCallback(async () => {
-    const [s, v] = await Promise.all([load<StatusData>('/api/v1/status'), load<ServicesData>('/api/services')])
+    const [s, v, p] = await Promise.all([load<StatusData>('/api/v1/status'), load<ServicesData>('/api/services'), load<PrsData>('/api/prs')])
     if (!alive.current) return
     setStatus(s)
     setServices(v)
+    setPrs(p)
     setFetchedAt(Date.now())
     setLoaded(true)
     setLoading(false)
@@ -69,7 +74,7 @@ export function ApiProvider({ children }: { children: ReactNode }) {
     }
   }, [fetchAll])
 
-  const value = useMemo(() => ({ status, services, loaded, loading, fetchedAt, refresh }), [status, services, loaded, loading, fetchedAt, refresh])
+  const value = useMemo(() => ({ status, services, prs, loaded, loading, fetchedAt, refresh }), [status, services, prs, loaded, loading, fetchedAt, refresh])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 

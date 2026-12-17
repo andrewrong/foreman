@@ -3020,3 +3020,9 @@ decisions:
     enforced_by: "test:tmp-root-moves-run-temp-dirs；test:tmp-root-unusable-is-an-error；test:go-tmpdir-follows-run-tmpdir；test:tmp-root-config；test:tmp-root-reaches-daemon-config；test:tmp-root-applied-by-compose；test:ship-gate-tmp-root；test:ship-gate-tmp-root-from-runtime"
     status: active
     # end D-499
+  - id: D-500
+    date: 2026-12-17
+    statement: "（任务 499，Web 控制台对齐设计稿与浏览器自检 uicheck 第一期；补充 D-496 ⑤ 的 CI 作业，只在文本里引用，不写 amends，不修改它；owner 2026-12-17 批准，含 .github 改动 D-436）D-500：① 对齐：导航顺序与角标；概览为需关注列表、服务点阵「N/M 正常」、流水线漏斗、PR 摘要，PR 同步失败时概览不显示全绿；服务页有全部/有问题筛选、问题优先排序与 /services/:name 详情；流水线页待回答置顶、最近结束默认折叠 5 行可展开、每行带 PR 与 CI 小标；PR 页桌面表格、手机卡片、「全部项目」视图、作者筛选，同步失败只显示友好说明与数据年龄，绝不显示后端原始错误；手机 390 宽无横向溢出。设计稿的视觉变量（颜色、间距、圆角、字阶）移植为 src/index.css 的 token 与共享部件 components/parts.tsx。没有后端数据的项（健康 HTTP 码、磁盘、额度条、体积标）不做也不伪造；五列看板、折线、CI 展开、审计与项目页、抽屉、操作留给后续。② uicheck：web/uicheck 对构建好的 SPA（dist）用 Playwright 在 390x844 与 1280x800 跑场景 base、empty、error、many、stress、run（时间冻结在 2026-12-17T10:00:00Z，接口全部桩），契约在 web/ui/contract.yaml。硬检查五项：页面结构符合契约、无横向滚动、可点元素不被遮挡（被固定栏盖住的先滚到视口中央再判）、axe 严重与关键违规为零（base、empty、error）、无控制台错误；只警告：文本截断与小于 44px 的点击目标；每个页面、场景、视口存一张截图。③ CI：web 作业在 build 后装 headless shell、跑 pnpm uicheck 并上传截图工件（保留 7 天）。本机可用 UICHECK_CHROMIUM 指向已缓存的浏览器。④ 前端测试 web/test/align.test.tsx 以完整 App 经 MemoryRouter 与桩 API 驱动，web/test/uicheck-scenarios.test.ts 检查场景数据。未覆盖：CI 的浏览器版本（playwright-core 1.66.0 的修订）与字体未在本机运行，本机用缓存的另一修订。"
+    enforced_by: "test:web-serves-built-spa-with-fallback"
+    status: active
+    # end D-500

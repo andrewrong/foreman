@@ -21,11 +21,11 @@ afterEach(() => {
 
 // The blueprint flow has no steps rows, so state is never "running": a
 // requirement is running when a live session works on it (D-497).
-describe('Overview running tile', () => {
+describe('Overview running count', () => {
   it('counts requirements with a live session, the check run r2bb included', async () => {
     mount('/')
-    const tile = (await screen.findByText('运行中')).parentElement!
-    await waitFor(() => expect(within(tile).getByText('2')).toBeInTheDocument())
+    const sec = await screen.findByRole('region', { name: '流水线' })
+    await waitFor(() => expect(within(sec).getByText(/2 运行中/)).toBeInTheDocument())
   })
 })
 
@@ -59,8 +59,9 @@ describe('Pipeline page', () => {
     const r4 = (await screen.findByText('R-alpha-4')).closest('li')!
     expect(within(r4).getByText(/tests still red after 3 repair rounds/)).toBeInTheDocument()
     expect(within(r4).getByText(/2 小时前|1 小时前/)).toBeInTheDocument()
-    const b1 = screen.getByText('R-beta-1').closest('li')!
-    expect(within(b1).getByText(/Pick the schema\?/)).toBeInTheDocument()
+    const pinned = screen.getByRole('region', { name: '等你回答' })
+    expect(within(pinned).getByText(/Pick the schema\?/)).toBeInTheDocument()
+    const b1 = within(screen.getByRole('region', { name: '进行中' })).getByText('R-beta-1').closest('li')!
     const link = within(b1).getByRole('link', { name: /#42/ })
     expect(link).toHaveAttribute('href', 'https://github.com/acme/beta/pull/42')
     expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'))
@@ -71,14 +72,15 @@ describe('Pipeline page', () => {
     const reqs = bad.data.requirements as { id: string; pr?: { number: number; state: string; url: string } }[]
     reqs.find((r) => r.id === 'R-beta-1')!.pr!.url = 'javascript:alert(1)'
     mount('/pipeline', bad)
-    const b1 = (await screen.findByText('R-beta-1')).closest('li')!
+    const active = await screen.findByRole('region', { name: '进行中' })
+    const b1 = within(active).getByText('R-beta-1').closest('li')!
     expect(within(b1).queryByRole('link', { name: /#42/ })).not.toBeInTheDocument()
     expect(within(b1).getByText(/#42/)).toBeInTheDocument()
   })
 
   it('lists recently finished requirements with PR and dropped reason', async () => {
     mount('/pipeline')
-    const sec = await screen.findByRole('region', { name: '最近完成' })
+    const sec = await screen.findByRole('region', { name: '最近结束' })
     await within(sec).findByText('R-alpha-5')
     const rows = within(sec).getAllByRole('listitem')
     expect(rows[0]).toHaveTextContent(/R-alpha-5.*已合并/)
@@ -88,13 +90,14 @@ describe('Pipeline page', () => {
 
   it('says the data is missing, not that nothing runs, when the daemon is down', async () => {
     mount('/pipeline', { ...pipelineStatusUp, daemon: { up: false }, data: null })
-    expect(await screen.findByText(/无数据/)).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('暂时读不到')
     expect(screen.queryByText(/当前没有进行中的需求/)).not.toBeInTheDocument()
   })
 
   it('opens the detail view from a row', async () => {
     const api = mount('/pipeline', pipelineStatusUp, { '/api/v1/requirement?id=R-beta-1': requirementUp })
-    await userEvent.click(await screen.findByRole('link', { name: 'R-beta-1' }))
+    const active = await screen.findByRole('region', { name: '进行中' })
+    await userEvent.click(within(active).getByRole('link', { name: 'R-beta-1' }))
     expect(await screen.findByRole('heading', { name: /R-beta-1/ })).toBeInTheDocument()
     expect(api.calls).toContain('/api/v1/requirement?id=R-beta-1')
   })

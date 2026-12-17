@@ -16,43 +16,30 @@ afterEach(() => {
 })
 
 describe('Overview, daemon up', () => {
-  it('summarises the services with unknown counted apart from healthy', async () => {
+  it('summarises the services as dots with unknown counted apart from healthy', async () => {
     mount(richStatusUp, servicesUp)
     const section = await screen.findByRole('region', { name: '服务' })
-    expect(within(section).getByText('1 正常 · 2 异常 · 1 未知')).toBeInTheDocument()
-    const alpha = within(section).getByText('alpha').closest('li')!
-    const gamma = within(section).getByText('gamma').closest('li')!
-    const beta = within(section).getByText('beta').closest('li')!
-    expect(within(alpha).getByText('正常')).toBeInTheDocument()
-    expect(within(beta).getByText('异常')).toBeInTheDocument()
-    expect(within(beta).getByText(/errors in the log/)).toBeInTheDocument()
-    expect(within(gamma).getByText('未知')).toBeInTheDocument()
-    expect(within(gamma).queryByText('正常')).not.toBeInTheDocument()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(within(section).getByText('1/4 正常')).toBeInTheDocument()
+    const state = (name: string) => within(section).getByRole('link', { name: new RegExp(name) })
+    expect(state('alpha')).toHaveTextContent('正常')
+    expect(state('beta')).toHaveTextContent('异常')
+    expect(state('gamma')).toHaveTextContent('未知')
+    expect(state('gamma')).not.toHaveTextContent('正常')
   })
 
-  it('groups requirements by stage and highlights problems and holds', async () => {
+  it('counts requirements by phase in the funnel', async () => {
     mount(richStatusUp, servicesUp)
-    const code = await screen.findByRole('region', { name: '阶段 code' })
-    expect(within(code).getByText('R-401')).toBeInTheDocument()
-    expect(within(code).getByText('Add cache layer')).toBeInTheDocument()
-    expect(within(code).getByText('R-404')).toBeInTheDocument()
-    const review = screen.getByRole('region', { name: '阶段 review' })
-    const r403 = within(review).getByText('R-403').closest('li')!
-    expect(r403).toHaveAttribute('data-tone', 'fail')
-    expect(within(r403).getByText('rescue')).toBeInTheDocument()
-    expect(within(r403).getByText(/review loop exceeded/)).toBeInTheDocument()
-    const r404 = within(code).getByText('R-404').closest('li')!
-    expect(r404).toHaveAttribute('data-tone', 'wait')
-    const check = screen.getByRole('region', { name: '阶段 check' })
-    expect(within(check).getByText('R-402').closest('li')).toHaveAttribute('data-tone', 'mute')
-    expect(within(code).getByText('R-401').closest('li')).toHaveAttribute('data-tone', 'run')
+    const sec = await screen.findByRole('region', { name: '流水线' })
+    const cell = (label: string) => within(sec).getByText(label).closest('li')!
+    const reqs = richStatusUp.data.requirements as { phase?: string }[]
+    expect(cell('编码')).toHaveTextContent(String(reqs.filter((r) => r.phase === 'coding').length))
+    expect(cell('排队')).toHaveTextContent(String(reqs.filter((r) => r.phase === 'queued').length))
   })
 
-  it('lists the open asks for the owner', async () => {
+  it('lists the open asks for the owner in the attention list', async () => {
     mount(richStatusUp, servicesUp)
-    const asks = await screen.findByRole('region', { name: '待你处理' })
-    expect(within(asks).getByText('R-404')).toBeInTheDocument()
+    const asks = await screen.findByRole('region', { name: '需要你处理' })
+    expect(within(asks).getByText(/R-404/)).toBeInTheDocument()
     expect(within(asks).getByText('Pick the storage engine')).toBeInTheDocument()
   })
 
@@ -83,7 +70,9 @@ describe('Overview, daemon up', () => {
 
   it('renders the sparse golden status without crashing', async () => {
     mount(goldenStatusUp, servicesUp)
-    expect(await screen.findByText('R-1')).toBeInTheDocument()
+    const sec = await screen.findByRole('region', { name: '流水线' })
+    expect(within(sec).getByText('排队')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: '总览' })).toBeInTheDocument()
   })
 })
 
@@ -94,9 +83,9 @@ describe('Overview, daemon down', () => {
     expect(banner).toHaveTextContent('foremand 离线')
     const section = screen.getByRole('region', { name: '服务' })
     expect(within(section).getByText('beta')).toBeInTheDocument()
-    const reqs = screen.getByRole('region', { name: '需求' })
-    expect(within(reqs).getByText(/无数据/)).toBeInTheDocument()
-    expect(within(reqs).queryByText('0')).not.toBeInTheDocument()
+    const pipe = screen.getByRole('region', { name: '流水线' })
+    expect(within(pipe).getByText(/无数据/)).toBeInTheDocument()
+    expect(within(pipe).queryByText('排队')).not.toBeInTheDocument()
   })
 
   it('never shows healthy when the backend itself cannot be reached', async () => {
@@ -110,11 +99,11 @@ describe('Overview, daemon down', () => {
 describe('refresh', () => {
   it('refetches on the refresh button', async () => {
     const api = mount(richStatusUp, servicesUp)
-    await screen.findByText('R-401')
+    await screen.findByRole('region', { name: '服务' })
     const before = api.calls.length
     await userEvent.click(screen.getByRole('button', { name: '刷新' }))
-    await waitFor(() => expect(api.calls.length).toBe(before + 2))
-    expect(api.calls.slice(before).sort()).toEqual(['/api/services', '/api/v1/status'])
+    await waitFor(() => expect(api.calls.length).toBe(before + 3))
+    expect(api.calls.slice(before).sort()).toEqual(['/api/prs', '/api/services', '/api/v1/status'])
   })
 
   it('refetches every 30 seconds and stops after unmount', async () => {
@@ -124,7 +113,7 @@ describe('refresh', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
-    expect(screen.getByText('R-401')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '服务' })).toBeInTheDocument()
     const before = api.calls.length
     await act(async () => {
       await vi.advanceTimersByTimeAsync(29_000)
@@ -133,10 +122,10 @@ describe('refresh', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2_000)
     })
-    expect(api.calls.length).toBe(before + 2)
+    expect(api.calls.length).toBe(before + 3)
     unmount()
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(api.calls.length).toBe(before + 2)
+    expect(api.calls.length).toBe(before + 3)
   })
 })
 

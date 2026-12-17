@@ -6,6 +6,11 @@
   --surface: oklch(1 0 0);
   --surface-2: oklch(0.965 0.005 250);
   --line: oklch(0.91 0.006 250);
+  --line-2: oklch(0.86 0.008 250);
+  --pip-fail: oklch(0.5 0.18 25);
+  --pip-wait: oklch(0.47 0.17 305);
+  --shadow: 0 1px 2px oklch(0.2 0.02 255 / 0.06), 0 8px 24px oklch(0.2 0.02 255 / 0.08);
+  --scrim: oklch(0.2 0.02 255 / 0.45);
   --ink: oklch(0.22 0.02 255);
   --ink-2: oklch(0.43 0.018 255);
   --ink-3: oklch(0.54 0.015 255);
@@ -37,6 +42,9 @@
   --surface: oklch(0.205 0.014 255);
   --surface-2: oklch(0.24 0.014 255);
   --line: oklch(0.29 0.014 255);
+  --line-2: oklch(0.36 0.015 255);
+  --shadow: 0 1px 2px #0006, 0 8px 24px #0005;
+  --scrim: oklch(0 0 0 / 0.6);
   --ink: oklch(0.95 0.005 250);
   --ink-2: oklch(0.77 0.01 250);
   --ink-3: oklch(0.65 0.012 250);
@@ -70,6 +78,8 @@
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --shadow-pop: var(--shadow);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
@@ -95,9 +105,70 @@
   --color-mute-dot: var(--mute-dot);
 }
 
+* {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
 body {
+  margin: 0;
   background: var(--bg);
   color: var(--ink);
   font: 14px/1.5 var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  overflow-wrap: anywhere;
+}
+h1 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 680;
+  letter-spacing: -0.015em;
+}
+@media (min-width: 880px) {
+  h1 {
+    font-size: 23px;
+  }
+}
+h2,
+h3 {
+  margin: 0;
+}
+::selection {
+  background: var(--run-bg);
+}
+:focus-visible {
+  outline: 2px solid var(--run-dot);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.93em;
+  letter-spacing: -0.01em;
+}
+@keyframes pulse-dot {
+  50% {
+    opacity: 0.35;
+  }
+}
+.pulse {
+  animation: pulse-dot 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

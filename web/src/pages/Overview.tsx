@@ -1,228 +1,195 @@
-import { RefreshCw } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { ChevronRight, RefreshCw, TriangleAlert } from 'lucide-react'
 import { Link } from 'react-router'
 import { Banner } from '@/components/Banner'
+import { SyncLine } from '@/components/SyncLine'
+import { Dot, Empty, PageHead, Panel, Sec, TONE_TEXT, TONE_TINT } from '@/components/parts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { attention, complete, type AttentionItem } from '@/lib/attention'
 import { useApi } from '@/lib/data'
-import { ago, countServices, failures, groupByStage, openAsks, reqLabel, reqTone, serviceState, type ServiceState, type Tone } from '@/lib/overview'
+import { ago, countServices, failures, openAsks, serviceState, type Tone } from '@/lib/overview'
 import { liveReqIds } from '@/lib/pipeline'
-import type { Req, Service, StatusData, Wait } from '@/lib/types'
+import { allPrs, syncFailed } from '@/lib/prs'
+import type { Req, Service, StatusData } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
-const SERVICE_BADGE: Record<ServiceState, { tone: Tone; text: string }> = {
-  ok: { tone: 'ok', text: '正常' },
-  problem: { tone: 'fail', text: '异常' },
-  unknown: { tone: 'mute', text: '未知' },
-}
-
-const TONE_BORDER: Record<Tone, string> = {
-  ok: 'border-l-ok-dot',
-  warn: 'border-l-warn-dot',
-  fail: 'border-l-fail-dot',
-  run: 'border-l-run-dot',
-  wait: 'border-l-wait-dot',
-  mute: 'border-l-mute-dot',
-}
-
-function Section({ name, aside, children }: { name: string; aside?: ReactNode; children: ReactNode }) {
+function Item({ it }: { it: AttentionItem }) {
   return (
-    <Card>
-      <section aria-label={name}>
-        <CardHeader>
-          <CardTitle>{name}</CardTitle>
-          {aside}
-        </CardHeader>
-        <CardContent>{children}</CardContent>
-      </section>
-    </Card>
-  )
-}
-
-function NoData({ children }: { children: ReactNode }) {
-  return <p className="py-2 text-sm text-ink-3">{children}</p>
-}
-
-function ServiceRow({ s }: { s: Service }) {
-  const st = SERVICE_BADGE[serviceState(s)]
-  return (
-    <li className="flex flex-wrap items-center gap-2 border-t border-line py-2 first:border-t-0">
-      <Link to="/services" className="font-mono text-sm font-medium hover:underline">
-        {s.name}
-      </Link>
-      <Badge variant={st.tone}>{st.text}</Badge>
-      {s.unavailable ? <Badge variant="fail">不可用：{s.unavailable.reason}</Badge> : null}
-      {(s.problems ?? []).map((p) => (
-        <span key={p.key} className="basis-full text-xs text-fail">
-          {p.key}: {p.detail}
+    <li className="border-t border-line first:border-t-0">
+      <Link to={it.to} className="flex min-h-14 items-center gap-3 px-3.5 py-3 hover:bg-surface-2">
+        <span aria-hidden className={cn('grid size-8 shrink-0 place-items-center rounded-lg', TONE_TINT[it.tone], TONE_TEXT[it.tone])}>
+          <TriangleAlert className="size-4" />
         </span>
-      ))}
+        <span className="min-w-0 flex-1">
+          <span className="block font-[600] leading-[1.35]">{it.title}</span>
+          <span className="block text-[12.5px] leading-[1.4] text-ink-3">{it.desc}</span>
+        </span>
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-3" />
+      </Link>
     </li>
   )
 }
 
-function Services() {
-  const { services } = useApi()
-  const list = services.env?.data?.services
+function Attention({ items, sure }: { items: AttentionItem[]; sure: boolean }) {
+  return (
+    <Sec name="需要你处理" aside={items.length ? `${items.length} 项` : undefined}>
+      {items.length > 0 ? (
+        <Panel>
+          <ul>
+            {items.map((it) => (
+              <Item key={it.key} it={it} />
+            ))}
+          </ul>
+        </Panel>
+      ) : sure ? (
+        <Panel className="flex items-center gap-2 px-3.5 py-3 text-[13px] text-ink-2">
+          <Dot tone="ok" />
+          没有需要你处理的事项
+        </Panel>
+      ) : (
+        <Empty>部分数据暂时读不到，无法确认一切正常。</Empty>
+      )}
+    </Sec>
+  )
+}
+
+function ServiceDots({ list, failure }: { list: Service[] | undefined; failure: string | null }) {
   const c = countServices(list ?? [])
+  const dot: Record<string, Tone> = { ok: 'ok', problem: 'fail', unknown: 'mute' }
+  const word: Record<string, string> = { ok: '正常', problem: '异常', unknown: '未知' }
   return (
-    <Section name="服务" aside={list ? <span className="text-xs text-ink-3">{`${c.ok} 正常 · ${c.problem} 异常 · ${c.unknown} 未知`}</span> : undefined}>
+    <Sec name="服务" className="flex flex-col" aside={list ? `${c.ok}/${list.length} 正常` : undefined}>
       {!list ? (
-        <NoData>无数据（{services.failure ?? '服务快照不可用'}）</NoData>
+        <Empty>无数据{failure ? '，服务快照读取失败' : ''}</Empty>
       ) : list.length === 0 ? (
-        <NoData>没有登记的服务。</NoData>
+        <Empty>没有登记的服务</Empty>
       ) : (
-        <ul>
-          {list.map((s) => (
-            <ServiceRow key={s.name} s={s} />
-          ))}
-        </ul>
+        <Panel className="flex-1 p-3.5">
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] content-start gap-x-2.5 gap-y-0.5">
+            {list.map((s) => (
+              <li key={s.name}>
+                <Link to={`/services/${encodeURIComponent(s.name)}`} className="flex min-h-[34px] items-center gap-2 rounded-lg px-1.5 text-[13px] hover:bg-surface-2">
+                  <Dot tone={dot[serviceState(s)] ?? 'mute'} />
+                  <span className="mono truncate">{s.name}</span>
+                  <span className="sr-only">{word[serviceState(s)] ?? '未知'}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
       )}
-    </Section>
+    </Sec>
   )
 }
 
-function ReqRow({ r, asks }: { r: Req; asks: Wait[] }) {
-  const tone = reqTone(r, asks)
-  const detail = [r.reason, r.note].filter(Boolean).join(' · ')
-  return (
-    <li data-tone={tone} className={`flex flex-wrap items-center gap-x-2 gap-y-1 border-l-4 py-2 pl-3 ${TONE_BORDER[tone]}`}>
-      <span className="font-mono text-sm font-medium">{r.id}</span>
-      <span className="min-w-0 flex-1 truncate text-sm">{r.title}</span>
-      <Badge variant={tone}>{reqLabel(r)}</Badge>
-      {detail ? <span className="basis-full text-xs text-ink-2">{detail}</span> : null}
-    </li>
-  )
-}
+const FUNNEL: { label: string; phases: string[] }[] = [
+  { label: '排队', phases: ['queued'] },
+  { label: '编码', phases: ['coding'] },
+  { label: '检查·评审', phases: ['checking', 'reviewing'] },
+  { label: 'CI', phases: ['ci_wait'] },
+  { label: '合并', phases: ['merging'] },
+]
 
-function Requirements({ data }: { data: StatusData | null }) {
-  const reqs = data?.requirements
-  const asks = data ? openAsks(data) : []
+function Funnel({ data }: { data: StatusData | null }) {
+  const reqs: Req[] | undefined = data?.requirements
+  const asks = data ? openAsks(data).filter((w) => w.kind === 'ask').length : 0
+  const running = data ? liveReqIds(data).size : 0
   return (
-    <Section name="需求">
+    <Sec name="流水线" className="flex flex-col" aside={reqs ? `${running} 运行中 · ${asks} 等你回答` : undefined}>
       {!reqs ? (
-        <NoData>无数据（foremand 不可达，需求状态未知）</NoData>
-      ) : reqs.length === 0 ? (
-        <NoData>当前没有进行中的需求。</NoData>
+        <Empty>无数据，foremand 不可达</Empty>
       ) : (
-        <div className="flex flex-col gap-3">
-          {groupByStage(reqs).map((g) => (
-            <section key={g.stage} aria-label={`阶段 ${g.stage}`}>
-              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-3">
-                {g.stage} · {g.reqs.length}
-              </h3>
-              <ul>
-                {g.reqs.map((r) => (
-                  <ReqRow key={r.id} r={r} asks={asks} />
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
+        <Panel className="p-3.5">
+          <ul className="grid grid-cols-5 gap-1.5">
+            {FUNNEL.map((f) => (
+              <li key={f.label} className="rounded-lg bg-surface-2 px-0.5 py-2.5 text-center">
+                <b className="num block text-xl font-[650] leading-tight">{reqs.filter((r) => f.phases.includes(r.phase ?? '')).length}</b>
+                <span data-oneline className="block text-[11.5px] whitespace-nowrap text-ink-3 min-[880px]:text-xs">{f.label}</span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
       )}
-    </Section>
+    </Sec>
   )
 }
 
-function Asks({ data }: { data: StatusData | null }) {
-  const asks = data ? openAsks(data) : null
+function PrSummary() {
+  const { prs } = useApi()
+  const d = prs.env?.data ?? null
+  const all = allPrs(d)
+  const open = all.filter((p) => p.state === 'open')
+  const failing = open.filter((p) => p.ci === 'failure' || p.ci === 'error').length
+  const bad = syncFailed(d).length
   return (
-    <Section name="待你处理">
-      {!asks ? (
-        <NoData>无数据</NoData>
-      ) : asks.length === 0 ? (
-        <NoData>没有待处理的提问。</NoData>
+    <Sec name="项目 PR" className="flex flex-1 flex-col" aside={<Link to="/prs" className="underline">全部 PR</Link>}>
+      {!d ? (
+        <Empty>PR 数据暂时读不到</Empty>
+      ) : (d.projects ?? []).length === 0 ? (
+        <Empty>还没有同步到任何 PR</Empty>
       ) : (
-        <ul>
-          {asks.map((a) => (
-            <li key={`${a.req_id}-${a.ref}`} className="flex flex-wrap items-center gap-2 border-l-4 border-l-wait-dot py-2 pl-3">
-              <span className="font-mono text-sm font-medium">{a.req_id}</span>
-              <Badge variant="wait">{a.kind === 'ask' ? '提问' : a.ref}</Badge>
-              <span className="min-w-0 flex-1 text-sm">{a.title || a.text}</span>
-            </li>
-          ))}
-        </ul>
+        <Panel className="flex flex-1 flex-wrap content-start items-center gap-2 p-3.5">
+          <Badge variant="run">{open.length} 个打开</Badge>
+          <Badge variant={failing ? 'fail' : 'ok'}>{failing ? `${failing} 个 CI 失败` : 'CI 无失败'}</Badge>
+          {bad ? <Badge variant="warn">同步失败</Badge> : null}
+        </Panel>
       )}
-    </Section>
+    </Sec>
   )
 }
 
 function Failures({ data, services, now }: { data: StatusData | null; services: Service[] | null; now: number }) {
+  if (!data && !services) return null
   const list = failures(data, services ? { services } : null)
+  if (list.length === 0) return null
   return (
-    <Section name="近期失败">
-      {!data && !services ? (
-        <NoData>无数据</NoData>
-      ) : list.length === 0 ? (
-        <NoData>{data ? '没有近期失败。' : '没有已知的部署失败（需求数据不可用）。'}</NoData>
-      ) : (
+    <Sec name="近期失败" aside={`${list.length} 项`}>
+      <Panel>
         <ul>
-          {list.map((f) => {
-            const when = ago(f.at, now)
-            return (
-            <li key={f.key} className="border-l-4 border-l-fail-dot py-2 pl-3 text-sm">
-              <span className="font-mono font-medium">{f.source}</span> <span className="text-ink-2">{f.detail}</span>
-              {when && <span className="ml-2 text-xs text-ink-3">{when}</span>}
+          {list.map((f) => (
+            <li key={f.key} className="border-t border-line px-3.5 py-2.5 text-[13px] first:border-t-0">
+              <span className="mono font-[600]">{f.source}</span> <span className="text-ink-2">{f.detail}</span>
+              {ago(f.at, now) ? <span className="ml-2 text-xs text-ink-3">{ago(f.at, now)}</span> : null}
             </li>
-            )
-          })}
+          ))}
         </ul>
-      )}
-    </Section>
-  )
-}
-
-function Stat({ label, value, tone }: { label: string; value: string; tone?: Tone }) {
-  return (
-    <Card>
-      <CardContent className="py-3">
-        <div className="text-xs text-ink-3">{label}</div>
-        <div className={`text-2xl font-semibold tabular-nums ${tone === 'fail' ? 'text-fail' : tone === 'wait' ? 'text-wait' : ''}`}>{value}</div>
-      </CardContent>
-    </Card>
+      </Panel>
+    </Sec>
   )
 }
 
 export function Overview() {
-  const { status, services, loaded, loading, fetchedAt, refresh } = useApi()
+  const { status, services, prs, loaded, loading, fetchedAt, refresh } = useApi()
   const data = status.env?.data ?? null
-  // The blueprint flow has no steps rows, so a requirement runs when a live
-  // session works on it (D-497).
-  const live = liveReqIds(data)
-  const running = data?.requirements ? data.requirements.filter((r) => live.has(r.id)).length : null
-  const asks = data ? openAsks(data).length : null
-  const bad = data || services.env?.data ? failures(data, services.env?.data ?? null).length : null
+  const svc = services.env?.data ?? null
+  const items = attention({ status: data, services: svc, prs: prs.env?.data ?? null, now: fetchedAt })
   const stamp = status.env?.generated_at ?? services.env?.generated_at
-  const show = (n: number | null) => (n === null ? '—' : String(n))
+  const sub = loaded ? (stamp ? `更新于 ${new Date(stamp).toLocaleTimeString('zh-CN', { hour12: false })}` : '无更新时间') : '加载中…'
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-4">
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">概览</h1>
-          <p className="text-xs text-ink-3">{loaded ? (stamp ? `更新于 ${new Date(stamp).toLocaleTimeString('zh-CN', { hour12: false })}` : '无更新时间') : '加载中…'}</p>
-        </div>
-        <Button onClick={refresh} disabled={loading} aria-label="刷新">
-          <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} />
-          刷新
-        </Button>
+    <div>
+      <PageHead
+        title="总览"
+        sub={sub}
+        action={
+          <Button onClick={refresh} disabled={loading} aria-label="刷新">
+            <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
+            刷新
+          </Button>
+        }
+      />
+      <SyncLine className="mt-1" />
+      <div className="mt-3">
+        <Banner />
       </div>
-      <Banner />
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="运行中" value={show(running)} />
-        <Stat label="待你处理" value={show(asks)} tone={asks ? 'wait' : undefined} />
-        <Stat label="近期失败" value={show(bad)} tone={bad ? 'fail' : undefined} />
-        <Stat label="今日花费" value={data?.cost ? `$${data.cost.today_usd.toFixed(2)}` : '—'} />
-      </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="flex flex-col gap-4">
-          <Asks data={data} />
-          <Services />
-        </div>
-        <div className="flex flex-col gap-4">
-          <Failures data={data} services={services.env?.data?.services ?? null} now={fetchedAt} />
+      {loaded ? <Attention items={items} sure={complete({ status: data, services: svc, prs: prs.env?.data ?? null, now: fetchedAt })} /> : null}
+      <div className="grid gap-x-6 min-[880px]:grid-cols-[1.15fr_1fr]">
+        <ServiceDots list={svc?.services} failure={services.failure} />
+        <div className="flex flex-col">
+          <Funnel data={data} />
+          <PrSummary />
         </div>
       </div>
-      <Requirements data={data} />
+      <Failures data={data} services={svc?.services ?? null} now={fetchedAt} />
     </div>
   )
 }
