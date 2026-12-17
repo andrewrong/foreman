@@ -1,0 +1,80 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { getEnvelope } from './api'
+import type { Envelope, ServicesData, StatusData } from './types'
+
+// A slot is one endpoint's latest answer: an envelope, or the reason there is
+// none. A failed fetch clears the envelope, so stale data is never shown as
+// current and nothing is ever inferred healthy from a missing answer.
+export interface Slot<T> {
+  env: Envelope<T> | null
+  failure: string | null
+}
+
+export interface ApiState {
+  status: Slot<StatusData>
+  services: Slot<ServicesData>
+  loaded: boolean
+  loading: boolean
+  // fetchedAt is when the data was fetched (ms); relative times are measured from it.
+  fetchedAt: number
+  refresh: () => void
+}
+
+export const REFRESH_MS = 30_000
+
+const empty = { env: null, failure: null }
+const Ctx = createContext<ApiState | null>(null)
+
+async function load<T>(path: string): Promise<Slot<T>> {
+  try {
+    return { env: await getEnvelope<T>(path), failure: null }
+  } catch (e) {
+    return { env: null, failure: e instanceof Error ? e.message : String(e) }
+  }
+}
+
+// ApiProvider fetches the local endpoints at mount, on refresh(), and every
+// REFRESH_MS. Nothing here reaches GitHub; the server only reads local state.
+export function ApiProvider({ children }: { children: ReactNode }) {
+  const [status, setStatus] = useState<Slot<StatusData>>(empty)
+  const [services, setServices] = useState<Slot<ServicesData>>(empty)
+  const [loaded, setLoaded] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [fetchedAt, setFetchedAt] = useState(0)
+  const alive = useRef(true)
+
+  const fetchAll = useCallback(async () => {
+    const [s, v] = await Promise.all([load<StatusData>('/api/v1/status'), load<ServicesData>('/api/services')])
+    if (!alive.current) return
+    setStatus(s)
+    setServices(v)
+    setFetchedAt(Date.now())
+    setLoaded(true)
+    setLoading(false)
+  }, [])
+
+  // refresh is the manual button: it shows the spinner; the timer refreshes quietly.
+  const refresh = useCallback(() => {
+    setLoading(true)
+    void fetchAll()
+  }, [fetchAll])
+
+  useEffect(() => {
+    alive.current = true
+    void fetchAll()
+    const t = setInterval(() => void fetchAll(), REFRESH_MS)
+    return () => {
+      alive.current = false
+      clearInterval(t)
+    }
+  }, [fetchAll])
+
+  const value = useMemo(() => ({ status, services, loaded, loading, fetchedAt, refresh }), [status, services, loaded, loading, fetchedAt, refresh])
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}
+
+export function useApi(): ApiState {
+  const v = useContext(Ctx)
+  if (!v) throw new Error('useApi outside ApiProvider')
+  return v
+}

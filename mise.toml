@@ -1,3 +1,5 @@
 [tools]
 go = "1.27.1"
-golangci-lint = "2.15.0"
+# web/ frontend toolchain (D-496): exact versions, the keeper's deploy build runs pnpm.
+node = "24.22.2"
+pnpm = "10.34.9"

@@ -2984,3 +2984,9 @@ decisions:
     enforced_by: "test:keeper-declares-web-service；test:web-serves-from-home"
     status: active
     # end D-491
+  - id: D-496
+    date: 2026-12-17
+    statement: "（任务 496，Web 控制台前端骨架与概览页；补充 D-490 ⑥ 前端一条，不修改它，F8；D-013 的技术栈沿用）D-496：① web/ 是 pnpm 项目：React 19、Vite、TypeScript（strict）、Tailwind v4、shadcn/ui 风格组件（components.json，组件在 web/src/components/ui）；pnpm-lock.yaml 提交，依赖版本在 package.json 里写死不带范围；node 与 pnpm 版本在 mise.toml 写死（node 24.22.2、pnpm 10.34.9），package.json 的 packageManager 与 CI 同版本。② 构建产出到 web/dist（emptyOutDir=false，保留 .keep），不提交；pnpm build = tsc --noEmit && vite build。③ 前端只经 src/lib/api.ts 读 /api/v1/status 与 /api/services 两个本地端点（eslint 禁止别处用 fetch），页面打开时、手动刷新与每 30 秒各读一次，绝不触发 GitHub；任一端点读取失败则清空该端点数据，daemon.up=false 或读取失败时显示离线横幅；服务状态只有 keeper 明说 ok 或 problem 才算正常或异常，其余一律显示未知，不计入正常。④ internal/web 的 Options.Assets 可替换静态资源来源（测试用），默认仍是嵌入的 web/dist，使本机是否构建过 web 不影响 Go 测试。⑤ CI：.github/workflows/test.yml 新增 web 作业，在 web/ 里依次跑 pnpm install --frozen-lockfile、typecheck、lint、test、build，并计入最终的 test 检查。前端测试用 vitest 与 testing-library，针对 web/fixtures 的黄金文件与 web/test/support 里按 internal/api/server.Status 形状写的完整快照。⑥ privguard P3 的扩展名白名单增加 .tsx（前端 React 源码；test:privguard-allows-web-source-files）。未覆盖：前端测试不在 spec/tests.yaml 追踪（它只追踪 Go 测试）；/v1/status 没有按需求的「失败时间」字段，近期失败由 rejections、需求的 note 与 rescue/replan 暂停、服务的失败部署拼成。"
+    enforced_by: "test:web-serves-built-spa-with-fallback；test:web-serves-placeholder-when-unbuilt；test:deploy-builds-web-when-source-changed；test:privguard-allows-web-source-files"
+    status: active
+    # end D-496

@@ -269,3 +269,12 @@ func TestParseAllowReasons(t *testing.T) {
 		t.Error("reason without why accepted")
 	}
 }
+
+// D-496: the web console's React sources (.tsx) are first-class project files.
+func TestPrivguardAllowsWebSourceFiles(t *testing.T) {
+	for _, name := range []string{"web/src/App.tsx", "web/src/main.tsx"} {
+		if fs := Scan(name, []byte("export {}\n")); len(fs) != 0 {
+			t.Errorf("%s refused: %v", name, kinds(fs))
+		}
+	}
+}
