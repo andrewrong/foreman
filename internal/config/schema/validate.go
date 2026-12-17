@@ -97,17 +97,11 @@ func validateNotify(file string, n *Notify) []error {
 	return c.errs
 }
 
-// maxTmpRootLen caps tmp_root so root/fm-<run id>-<tag> still fits the unix
-// socket limit (D-102, policy.MaxShortTmpLen = 32).
-const maxTmpRootLen = 18
-
 func validateRuntime(file string, r *Runtime) []error {
 	c := &checker{file: file}
 	c.absPath("secrets_dir", r.SecretsDir, false)
 	c.absPath("tmp_root", r.TmpRoot, false)
-	if len(r.TmpRoot) > maxTmpRootLen {
-		c.bad("tmp_root", "%d bytes, limit %d (the per-Run short TMPDIR must fit policy.MaxShortTmpLen)", len(r.TmpRoot), maxTmpRootLen)
-	}
+	c.tmpRootLen(r.TmpRoot)
 	c.sandbox(r.Sandbox)
 	c.sessionGit(r.SessionGit)
 	c.api(r.API)

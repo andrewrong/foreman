@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 // Family is a package-repository host family granted by access.yaml R0.
@@ -153,7 +155,7 @@ const maxRunTmpLen = 70
 // MaxShortTmpLen is the longest ShortTmp: a project test appends its own
 // TestName<rand>/001/ and a socket name to it and must stay under the 104-byte
 // sun_path of macOS (D-102).
-const MaxShortTmpLen = 32
+const MaxShortTmpLen = shorttmp.MaxLen
 
 // New validates inputs and returns a Policy.
 func New(in Inputs) (Policy, error) {
@@ -468,8 +470,16 @@ func (p Policy) LangCache(name string) string {
 	if d := p.in.CacheDirs[name]; d != "" {
 		return d
 	}
+	if name == CargoTargetName && p.in.ShortTmp != "" {
+		return filepath.Join(p.in.ShortTmp, name) // build output follows the short TMPDIR, as GOTMPDIR does
+	}
 	return filepath.Join(p.cacheBase(), name)
 }
+
+// CargoTargetName is the cache name of CARGO_TARGET_DIR (profiles/rust): with a
+// short TMPDIR the directory lives inside it, so tmp_root decides where cargo
+// writes its build output.
+const CargoTargetName = "cargo-target"
 
 // LangCaches returns the variable to cache name mapping of Inputs.
 func (p Policy) LangCaches() map[string]string { return p.in.LangCaches }

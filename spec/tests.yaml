@@ -238,6 +238,7 @@ tests:
 - {"name":"test:cache-cap-trims-least-recently-used-to-eighty-percent","covers":["D-385"]}
 - {"name":"test:cache-cap-under-cap-removes-nothing","covers":["D-385"]}
 - {"name":"test:cancel-closes-open-hold-ask","covers":["D-281"]}
+- {"name":"test:cargo-target-follows-short-tmpdir","covers":["D-502"]}
 - {"name":"test:check-base-conflict-uses-base-ref","covers":["D-154"]}
 - {"name":"test:check-config-defaults-and-overrides","covers":["D-480"]}
 - {"name":"test:check-config-rejects-bad-values","covers":["D-480"]}
@@ -866,6 +867,7 @@ tests:
 - {"name":"test:node-modules-plan-refuses-nested-and-pattern-members","covers":["D-180"]}
 - {"name":"test:node-modules-refuses-planted-links","covers":["D-180"]}
 - {"name":"test:node-modules-run-links-the-warm-install-and-skips-prepare","covers":["D-180"]}
+- {"name":"test:noter-run-id-fits-short-tmp","covers":["D-502"]}
 - {"name":"test:notify-ask-resumes-at-next-part-after-restart","covers":["D-199"]}
 - {"name":"test:notify-permanent-failure-survives-restart","covers":["D-199"]}
 - {"name":"test:notify-pushes-only-owner-decisions","covers":["D-290","D-360","D-362","D-363"]}
@@ -1337,6 +1339,7 @@ tests:
 - {"name":"test:ship-worktree-cleanup-lines","covers":["D-329"]}
 - {"name":"test:shm-orphan-sweep-removes-only-dead-pg-segments","covers":["D-355"]}
 - {"name":"test:shm-sweep-removes-only-new-detached-orphans","covers":["D-325"]}
+- {"name":"test:short-tmp-budget","covers":["D-502"]}
 - {"name":"test:signal-targets-guard","covers":["D-356"]}
 - {"name":"test:silent-limit-follows-pending-bash-timeout","covers":["D-141"]}
 - {"name":"test:silent-session-is-ended","covers":["D-141"]}
@@ -1444,6 +1447,7 @@ tests:
 - {"name":"test:tick-error-notified-once","covers":["D-151"]}
 - {"name":"test:tmp-root-applied-by-compose","covers":["D-499"]}
 - {"name":"test:tmp-root-config","covers":["D-499"]}
+- {"name":"test:tmp-root-limit-resolved","covers":["D-502"]}
 - {"name":"test:tmp-root-moves-run-temp-dirs","covers":["D-499"]}
 - {"name":"test:tmp-root-reaches-daemon-config","covers":["D-499"]}
 - {"name":"test:tmp-root-unusable-is-an-error","covers":["D-499"]}

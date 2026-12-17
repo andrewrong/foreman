@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -19,6 +18,7 @@ import (
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/shorttmp"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 	"github.com/andrewrong/foreman/prompts"
 )
@@ -98,7 +98,7 @@ func (n *harnessNoter) session(ctx context.Context, lease *gate.Lease, kind stri
 	if err != nil {
 		return "", err
 	}
-	id := "n" + strconv.FormatInt(n.clk.Now().Unix(), 36) + strconv.FormatInt(n.seq.Add(1), 10) // short: it names the sandbox TMPDIR
+	id := shorttmp.NoterRunID(n.clk.Now(), n.seq.Add(1))
 	runDir := filepath.Join(n.dir, id)
 	defer func() {
 		_ = launch.RemoveShortTmp(id, runDir)
