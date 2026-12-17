@@ -187,7 +187,7 @@ export function PRs() {
   }
   return (
     <div>
-      <PageHead title="项目 PR" sub={<SyncLine />} />
+      <PageHead title="项目 PR" sub={<SyncLine syncNow />} />
       <div className="mt-4">{body}</div>
     </div>
   )

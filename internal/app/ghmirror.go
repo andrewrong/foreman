@@ -20,6 +20,7 @@ func (a *App) StartGHMirror(ctx context.Context, cfg Config) {
 	if !a.ghBusy.CompareAndSwap(false, true) {
 		return
 	}
+	force := a.ghForce.Swap(false) // a sync-now request (D-506) is taken by the pass it starts
 	a.healthWG.Add(1)
 	go func() {
 		defer a.healthWG.Done()
@@ -30,7 +31,7 @@ func (a *App) StartGHMirror(ctx context.Context, cfg Config) {
 				targets = append(targets, mirror.Target{Project: p.ProjectID, Repo: p.Repo})
 			}
 		}
-		m := mirror.Mirror{DB: a.Stores.Work, Ops: a.Ops, Clock: cfg.Clock}
+		m := mirror.Mirror{DB: a.Stores.Work, Ops: a.Ops, Clock: cfg.Clock, Force: force}
 		clock.Bounded(ctx, cfg.Clock, ghMirrorLimit, func(c context.Context) {
 			_ = a.Ops.EnsureFresh(c) // a stale GraphQL reading would gate every read as unmeasured
 			m.Sync(c, targets)

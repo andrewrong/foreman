@@ -20,3 +20,23 @@ function isEnvelope<T>(v: unknown): v is Envelope<T> {
   const e = v as Record<string, unknown>
   return typeof e.daemon === 'object' && e.daemon !== null && 'data' in e
 }
+
+// postOp asks the daemon, through the web server's allowlist, to run one
+// operation (D-506). The custom header and JSON type are what the server's
+// POST guards require; a refusal (429) or an outage (503) still carries an
+// envelope. A network failure or a non-envelope answer throws.
+export async function postOp<T>(path: string): Promise<{ status: number; env: Envelope<T> }> {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Foreman-Web': '1' },
+    body: '{}',
+  })
+  let body: unknown
+  try {
+    body = await res.json()
+  } catch {
+    throw new Error(`${path}: HTTP ${res.status}, not JSON`)
+  }
+  if (!isEnvelope<T>(body)) throw new Error(`${path}: HTTP ${res.status}, not an envelope`)
+  return { status: res.status, env: body }
+}

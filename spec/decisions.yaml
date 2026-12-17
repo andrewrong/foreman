@@ -3057,3 +3057,10 @@ decisions:
     enforced_by: "test:status-reports-token-usage；test:breaker-reports-pause-end"
     status: active
     # end D-504
+  - id: D-506
+    date: 2026-12-18
+    amends: D-490
+    statement: "（任务 506，PR 页「立即同步」按钮；补充 D-490 的只读代理：这是 web 的第一条经审计的写路径，后续回答、取消、恢复沿用同一形状，各自另立 D 号；D-490 的文字不改）D-506：① web 写路径：internal/web 新增 POST /api/<白名单>，白名单是固定表（现仅 /api/v1/ops/sync-now → foremand 的 /v1/ops/sync-now），页面带来的请求体一律不转发，由 web 固定为 {\"source\":\"web\"}；沿用 D-490 的全部守卫（回环来源、Origin 与 Host 一致、Sec-Fetch-Site 同源、JSON 内容类型、X-Foreman-Web 头）；foremand 的 200 或 429 原样作为信封 data 返回，foremand 不可达回 503 与 daemon.up=false，其他状态回 502。internal/api/client 新增 Post（与 Get 共用一个请求函数，写 Content-Type: application/json），只给白名单操作使用，D-490 ⑦ 的导入限制不变。web 与页面都不访问 GitHub（C-10）。② foremand 路由 POST /v1/ops/sync-now（server.SyncNowPath，由 Source.SyncNow 接线；未接线回 501，坏请求体回 400，允许 200，拒绝 429）：回复 {allowed,message,reason,retry_after_seconds}。③ 全局限频：两次被允许的请求至少相隔 60 秒（app.SyncNowEvery），由 foremand 用注入的 internal/clock 判定，依据是 web_audit 里最近一次 allowed 的时间，所以重启后仍有效；拒绝时 reason 为中文「同步过于频繁，请 N 秒后再试」，retry_after_seconds 为向上取整的剩余秒数；被拒绝的请求不改变限频起点。④ 审计：迁移 work 0028 新增表 web_audit(id, ts, op, source, result allowed 或 refused, reason)；每次请求（允许与拒绝）写一行，op 为 sync_now，source 为 web，时间为 RFC3339Nano；不写 jsonl。⑤ 真正触发同步：允许时置 App.ghForce，下一个循环 tick 的 StartGHMirror 取走它并用 mirror.Mirror.Force 运行：忽略每仓 5 分钟间隔并整仓重读，但仍遵守限流退避（D-494）；请求本身的 context 不参与 GitHub 工作，同步仍在后台有界执行。拒绝路径不置 ghForce。⑥ 页面：PR 页「数据同步自 GitHub N 分钟前」旁的按钮「立即同步」：点击后显示「同步中…」并禁用，每 3 秒刷新 /api/prs，任一项目的 last_synced_at 变化即显示「已同步」与刷新后的时间，90 秒仍无变化则写「已请求同步，数据稍后更新」；被拒绝时显示服务端给的原因并倒数「N 秒后可再同步」；foremand 未运行时显示「foremand 未运行，无法同步」，其他失败显示「同步请求失败」；总览页没有该按钮；web/ui/contract.yaml 的 prs 页 data_regions 列出该按钮。未覆盖：未接真实 GitHub 与真实 foremand 进程（用假 forge 与真实装配的 App、server Handler 验证）；浏览器里真实点击未做（vitest 与假 fetch）；web_audit 目前没有页面读取。按钮状态由 web/test/syncnow.test.tsx 的 vitest 覆盖（pnpm test，CI 运行；没有对应 Go 测试，故不列入 enforced_by）。"
+    enforced_by: "test:sync-now-route；test:client-post；test:web-sync-now-operation；test:sync-now-triggers-mirror；test:sync-now-rate-limit；test:sync-now-audited"
+    status: active
+    # end D-506

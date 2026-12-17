@@ -92,6 +92,7 @@ func New(o Options) http.Handler {
 	mux.HandleFunc("GET /api/services", s.services)
 	mux.HandleFunc("GET /api/services/history", s.history)
 	mux.HandleFunc("GET /api/", s.proxy)
+	mux.HandleFunc("POST /api/", s.operate) // D-506
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { http.NotFound(w, nil) })
 	mux.HandleFunc("/", s.static)
 	return s.guard(mux)
