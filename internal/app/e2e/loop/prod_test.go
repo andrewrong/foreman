@@ -143,3 +143,30 @@ func TestProdSessionDeniesSecretDirs(t *testing.T) {
 		}
 	}
 }
+
+// test:prod-shot-hooks-wired-in-app (D-503): through the hooks the daemon
+// mounts, a shot of a registered loopback target reaches the broker, and with
+// no browser at the configured path the call fails with the install hint and
+// leaves one error row in work.db's prod_audit. A path outside the target's
+// base is refused and audited before any browser is looked for.
+func TestProdShotHooksWiredInApp(t *testing.T) {
+	t.Parallel()
+	w := newCIWorldTuned(t, noSeed, func(cfg *app.Config) { cfg.BrowserPath = filepath.Join(t.TempDir(), "no-such-browser") })
+	proj := &schema.Project{
+		Prod: schema.Prod{HTTPAllow: []schema.HTTPAllow{{Name: "web", URL: "http://127.0.0.1:9/"}}},
+	}
+	hooks := w.App.ProdHooks(w.Cfg, func(name string) (*schema.Project, bool) { return proj, name == "p" })
+	_, err := hooks.Do(context.Background(), server.ProdRequest{Project: "p", Tool: "shot", Target: "web", Path: "/a", Width: 390, As: "ann"})
+	if err == nil || !strings.Contains(err.Error(), "FOREMAN_BROWSER") {
+		t.Fatalf("shot without a browser: %v", err)
+	}
+	if _, err := hooks.Do(context.Background(), server.ProdRequest{Project: "p", Tool: "shot", Target: "web", Path: "/a/../b", As: "ann"}); err == nil || !strings.Contains(err.Error(), "bad-path") {
+		t.Fatalf("a .. path: %v", err)
+	}
+	var n int
+	var results, reasons, digests string
+	Query(t, w.App, `SELECT count(*), group_concat(result), group_concat(reason), group_concat(args_digest, ' | ') FROM prod_audit WHERE project = 'p' AND tool = 'shot'`, &n, &results, &reasons, &digests)
+	if n != 2 || results != "error,denied" || reasons != "no-browser,bad-path" || !strings.Contains(digests, "width=390") {
+		t.Errorf("audit rows = %d results %q reasons %q digests %q", n, results, reasons, digests)
+	}
+}

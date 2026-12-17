@@ -78,6 +78,10 @@ type Config struct {
 	// DockerExec runs docker for foreman prod log of a container service
 	// (D-432); nil runs the real binary.
 	DockerExec func(ctx context.Context, name string, args ...string) ([]byte, error)
+	// BrowserPath and BrowserCache locate the headless browser of foreman prod
+	// shot (D-503): an explicit binary, else the Playwright cache under
+	// BrowserCache (the user cache dir when empty), else PATH.
+	BrowserPath, BrowserCache string
 	// Release names the running build to fault hand-offs; empty means the build's own version (D-368).
 	Release string
 	// LockWait is how long Compose retries the FOREMAN_HOME lock when

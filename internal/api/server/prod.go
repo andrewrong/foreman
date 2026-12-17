@@ -21,6 +21,7 @@ type ProdRequest struct {
 	Since   string `json:"since,omitempty"`
 	Grep    string `json:"grep,omitempty"`
 	Tail    int    `json:"tail,omitempty"`
+	Width   int    `json:"width,omitempty"` // shot: viewport width in CSS px (D-503)
 	As      string `json:"as,omitempty"`
 	// Run is the run whose session socket carried the call (D-337). The server
 	// sets it; it is never read from a client, so it cannot be forged.

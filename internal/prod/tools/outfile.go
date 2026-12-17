@@ -36,11 +36,24 @@ func WriteOut(abs, reply string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(abs), ".foreman-out-*")
-	if err != nil {
+	if err := writeAtomic(abs, rep.Body); err != nil {
 		return "", err
 	}
-	_, werr := tmp.Write(rep.Body)
+	cut := "no"
+	if rep.Truncated {
+		cut = "yes (the body is longer than the 16 MiB cap)"
+	}
+	return fmt.Sprintf("HTTP %d\ncontent-type: %s\nbytes: %d\ntruncated: %s\nfile: %s", rep.Status, rep.ContentType, len(rep.Body), cut, abs), nil
+}
+
+// writeAtomic writes body to abs (mode 0600) through a temp file in the same
+// directory and a rename, so a regular file is replaced and a link never followed.
+func writeAtomic(abs string, body []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(abs), ".foreman-out-*")
+	if err != nil {
+		return err
+	}
+	_, werr := tmp.Write(body)
 	if cerr := tmp.Close(); werr == nil {
 		werr = cerr
 	}
@@ -49,11 +62,6 @@ func WriteOut(abs, reply string) (string, error) {
 	}
 	if werr != nil {
 		_ = os.Remove(tmp.Name())
-		return "", werr
 	}
-	cut := "no"
-	if rep.Truncated {
-		cut = "yes (the body is longer than the 16 MiB cap)"
-	}
-	return fmt.Sprintf("HTTP %d\ncontent-type: %s\nbytes: %d\ntruncated: %s\nfile: %s", rep.Status, rep.ContentType, len(rep.Body), cut, abs), nil
+	return werr
 }

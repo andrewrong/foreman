@@ -53,6 +53,26 @@ func runProd(args []string, stdout, stderr io.Writer) int {
 			return tools.WriteOut(abs, reply)
 		}
 	}
+	if req.Tool == "shot" {
+		// The daemon returns the PNG inside the reply; this process saves it
+		// under its own TMPDIR (D-503).
+		abs, err := tools.ShotOutPath(out, req.Project, req.Target)
+		if err != nil {
+			fmt.Fprintf(stderr, "foreman prod: %v\n", err)
+			return 1
+		}
+		plain := do
+		do = func(ctx context.Context, socket string) (string, error) {
+			reply, err := plain(ctx, socket)
+			if err != nil {
+				if out == "" {
+					os.Remove(abs) // the placeholder made for a PNG that never came
+				}
+				return "", err
+			}
+			return tools.WriteShot(abs, reply)
+		}
+	}
 	if sock := os.Getenv(stages.ProdSockEnv); sock != "" {
 		// A session talks to its own socket (D-337); the daemon names the caller.
 		return runSocketAt("prod", sock, func(ctx context.Context, socket string) (string, error) {
@@ -70,7 +90,7 @@ func runProd(args []string, stdout, stderr io.Writer) int {
 }
 
 // parseProd reads the arguments; flags of a tool may follow its operands. out
-// is the file named by --out (http only, D-448).
+// is the file named by --out (http and shot, D-448, D-503).
 func parseProd(args []string) (r server.ProdRequest, out string, ok bool) {
 	if len(args) >= 2 && args[0] == "--as" {
 		r.As, args = args[1], args[2:]
@@ -96,7 +116,13 @@ func parseProd(args []string) (r server.ProdRequest, out string, ok bool) {
 		case "--grep":
 			r.Grep = val
 		case "--out":
-			r.ToFile, out = true, val
+			out, r.ToFile = val, r.Tool == "http"
+		case "--width":
+			n, err := strconv.Atoi(val)
+			if err != nil || n <= 0 {
+				return r, "", false
+			}
+			r.Width = n
 		case "--tail":
 			n, err := strconv.Atoi(val)
 			if err != nil || n <= 0 {
@@ -107,13 +133,16 @@ func parseProd(args []string) (r server.ProdRequest, out string, ok bool) {
 			return r, "", false
 		}
 	}
+	if out != "" && r.Tool != "http" && r.Tool != "shot" {
+		return r, "", false
+	}
 	return r, out, prodOperands(&r, operands)
 }
 
 // prodOperands checks the operands and flags each tool accepts.
 func prodOperands(r *server.ProdRequest, ops []string) bool {
 	logFlags := r.Grep != "" || r.Tail != 0
-	if r.ToFile && r.Tool != "http" {
+	if r.Width != 0 && r.Tool != "shot" {
 		return false
 	}
 	switch r.Tool {
@@ -130,6 +159,14 @@ func prodOperands(r *server.ProdRequest, ops []string) bool {
 		}
 		r.Target, r.Stmt = ops[0], ops[1]
 	case "http":
+		if len(ops) < 1 || len(ops) > 2 || r.Since != "" || logFlags {
+			return false
+		}
+		r.Target = ops[0]
+		if len(ops) == 2 {
+			r.Path = ops[1]
+		}
+	case "shot":
 		if len(ops) < 1 || len(ops) > 2 || r.Since != "" || logFlags {
 			return false
 		}
