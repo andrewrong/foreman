@@ -2,8 +2,9 @@ import { ExternalLink } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
+import { useApi, useEnvelope } from '@/lib/data'
 import { ago } from '@/lib/overview'
-import { FILTERS, STATE, ciLabel, countPrs, filterPrs, reviewLabel, safeHref, usePrs, type Pr, type PrFilter, type PrProject } from '@/lib/prs'
+import { FILTERS, STATE, ciLabel, countPrs, filterPrs, reviewLabel, safeHref, type Pr, type PrFilter, type PrProject, type PrsData } from '@/lib/prs'
 import { cn } from '@/lib/utils'
 
 function PrRow({ pr, now }: { pr: Pr; now: number }) {
@@ -49,7 +50,8 @@ function SyncLine({ p, now }: { p: PrProject; now: number }) {
 }
 
 export function PRs() {
-  const { env, failure, loaded, at: now } = usePrs()
+  const { fetchedAt: now } = useApi()
+  const { env, failure, loaded } = useEnvelope<PrsData>('/api/prs')
   const [picked, setPicked] = useState<string | null>(null)
   const [filter, setFilter] = useState<PrFilter>('open')
 

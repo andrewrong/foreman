@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/keeper/healthlog"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
@@ -61,6 +62,7 @@ type pass struct {
 	c   *Checker
 	st  *supervise.CheckState
 	now time.Time
+	dir string // the service directory whose health history records the episodes (D-493); empty: none
 }
 
 // open starts the episode of key; an episode that is already open is not told
@@ -74,6 +76,14 @@ func (p *pass) open(key, detail, notice string) {
 	}
 	p.st.Problems[key] = supervise.CheckProblem{Since: p.now, Detail: detail}
 	p.c.Notify(notice)
+	p.record(key, healthlog.Bad, detail)
+}
+
+// record keeps the episode edge in the service's health history.
+func (p *pass) record(key, state, detail string) {
+	if p.dir != "" {
+		healthlog.Record(p.dir, key, state, detail, p.now)
+	}
 }
 
 // clear ends the episode of key with a notice; no episode, no notice.
@@ -81,12 +91,18 @@ func (p *pass) clear(key, notice string) {
 	if _, ok := p.st.Problems[key]; ok {
 		delete(p.st.Problems, key)
 		p.c.Notify(notice)
+		p.record(key, healthlog.OK, "")
 	}
 }
 
 // drop ends the episode of key silently: its checker is off or no longer
 // applies.
-func (p *pass) drop(key string) { delete(p.st.Problems, key) }
+func (p *pass) drop(key string) {
+	if _, ok := p.st.Problems[key]; ok {
+		delete(p.st.Problems, key)
+		p.record(key, healthlog.OK, "")
+	}
+}
 
 // Poll runs one pass over all services, at most once an Every of the clock.
 func (c *Checker) Poll(ctx context.Context, all []*services.Service) {
@@ -105,7 +121,7 @@ func (c *Checker) Poll(ctx context.Context, all []*services.Service) {
 func (c *Checker) service(ctx context.Context, s *services.Service, now time.Time) {
 	st := supervise.ReadChecks(s.Dir)
 	before, _ := json.Marshal(st)
-	p := &pass{c: c, st: &st, now: now}
+	p := &pass{c: c, st: &st, now: now, dir: s.Dir}
 	run := running(s)
 	p.health(ctx, s, run)
 	p.logs(ctx, s, run)

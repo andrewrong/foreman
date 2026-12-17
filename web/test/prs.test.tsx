@@ -1,28 +1,12 @@
-import { render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { App } from '../src/App'
-import { richStatusUp, servicesUp } from './support/fixtures'
+import { richStatusUp, servicesUp, stubApi } from './support/fixtures'
+import { mountApp } from './support/mount'
 import prsBody from './support/prs.json'
 
 function mount(prs: unknown) {
-  const reply = (b: unknown) => Promise.resolve(new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } }))
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((input: RequestInfo | URL) => {
-      const url = String(input)
-      if (url === '/api/prs') return prs instanceof Error ? Promise.reject(prs) : reply(prs)
-      if (url === '/api/v1/status') return reply(richStatusUp)
-      if (url === '/api/services') return reply(servicesUp)
-      return Promise.resolve(new Response('nf', { status: 404 }))
-    }),
-  )
-  render(
-    <MemoryRouter initialEntries={['/prs']}>
-      <App />
-    </MemoryRouter>,
-  )
+  mountApp(stubApi(richStatusUp, servicesUp, { '/api/prs': prs }), '/prs')
 }
 
 afterEach(() => {

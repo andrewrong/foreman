@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/keeper/healthlog"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
 	"github.com/andrewrong/foreman/internal/notify/ask"
@@ -139,6 +140,12 @@ func (w *Watcher) record(ctx context.Context, s *services.Service, state, detail
 		}
 	}
 	supervise.WriteDocker(s.Dir, st)
+	switch state { // D-493: the health history keeps when the container went bad and came back
+	case supervise.DockerRunning:
+		healthlog.Record(s.Dir, "docker", healthlog.OK, "", now)
+	case supervise.DockerStopped, supervise.DockerUnhealthy:
+		healthlog.Record(s.Dir, "docker", healthlog.Bad, detail, now)
+	}
 	return lost
 }
 

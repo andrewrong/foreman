@@ -257,6 +257,7 @@ tests:
 - {"name":"test:check-path-carries-mise-dir","covers":["D-379"]}
 - {"name":"test:check-poll-is-once-a-minute","covers":["D-480"]}
 - {"name":"test:check-quiet-needs-quiet-after","covers":["D-480"]}
+- {"name":"test:check-records-health-history","covers":["D-493"]}
 - {"name":"test:check-refuses-private-step-diff","covers":["D-132"]}
 - {"name":"test:check-sandbox-carries-toolchain-env","covers":["D-347"]}
 - {"name":"test:check-skips-prepare-at-a-linked-root","covers":["D-180"]}
@@ -427,6 +428,7 @@ tests:
 - {"name":"test:docker-watch-is-rate-limited","covers":["D-472"]}
 - {"name":"test:docker-watch-notifies-once-per-transition","covers":["D-472"]}
 - {"name":"test:docker-watch-notifies-recovery","covers":["D-472"]}
+- {"name":"test:docker-watch-records-health-history","covers":["D-493"]}
 - {"name":"test:docker-watch-reports-stopped-container","covers":["D-472"]}
 - {"name":"test:docker-watch-writes-only-on-change","covers":["D-488"]}
 - {"name":"test:docs-status-from-tracked-mirror","covers":["D-143"]}
@@ -599,6 +601,8 @@ tests:
 - {"name":"test:health-env-node-test-split","covers":["D-386"]}
 - {"name":"test:health-env-sandbox-eperm-split","covers":["D-354"]}
 - {"name":"test:health-env-shmget-split","covers":["D-355"]}
+- {"name":"test:health-history-is-bounded","covers":["D-493"]}
+- {"name":"test:health-history-records-transitions-only","covers":["D-493"]}
 - {"name":"test:health-ok-before-cache-warm","covers":["D-241"]}
 - {"name":"test:health-ok-before-onboarding-checks","covers":["D-364"]}
 - {"name":"test:health-probe-accepts-redirect","covers":["D-487"]}
@@ -694,6 +698,7 @@ tests:
 - {"name":"test:keeper-publishes-gave-up","covers":["D-479"]}
 - {"name":"test:keeper-publishes-service-availability","covers":["D-326"]}
 - {"name":"test:keeper-reaps-adopted-children","covers":["D-369"]}
+- {"name":"test:keeper-records-outages-in-health-history","covers":["D-493"]}
 - {"name":"test:keeper-reexec-proceeds-when-config-unverifiable","covers":["D-307"]}
 - {"name":"test:keeper-reexec-refused-when-release-rejects-config","covers":["D-307"]}
 - {"name":"test:keeper-refused-rollback-not-undone-by-reconcile","covers":["D-307"]}
@@ -904,12 +909,16 @@ tests:
 - {"name":"test:owner-remind-says-what-to-do","covers":["D-382"]}
 - {"name":"test:package-manager-detects-bun","covers":["D-349"]}
 - {"name":"test:peek-discover-targets","covers":["D-490"]}
+- {"name":"test:peek-docker-way-status","covers":["D-493"]}
+- {"name":"test:peek-health-history-episodes","covers":["D-493"]}
 - {"name":"test:peek-lock-probe","covers":["D-490"]}
 - {"name":"test:peek-problems-and-deploy","covers":["D-490"]}
 - {"name":"test:peek-status-without-evidence-is-unknown","covers":["D-490"]}
 - {"name":"test:permanent-failure-is-told","covers":["D-415"]}
 - {"name":"test:pipeline-default-flow-is-blueprint","covers":["D-260"]}
 - {"name":"test:pipeline-default-flow-selects-state-machine","covers":["D-260"]}
+- {"name":"test:pipeline-recent-lists-finished","covers":["D-497"]}
+- {"name":"test:pipeline-requirement-detail","covers":["D-497"]}
 - {"name":"test:plain-handoff-leaves-no-note","covers":["D-384"]}
 - {"name":"test:planted-cache-link-is-replaced-not-filled","covers":["D-178"]}
 - {"name":"test:pnpm-warm-store-serves-offline-install","covers":["D-159"]}
@@ -1366,6 +1375,7 @@ tests:
 - {"name":"test:status-clears-wait-when-deployed","covers":["D-215"]}
 - {"name":"test:status-collects-recent-rejections","covers":["D-290"]}
 - {"name":"test:status-counts-l0-waivers","covers":["D-224"]}
+- {"name":"test:status-exposes-pipeline-facts","covers":["D-497"]}
 - {"name":"test:status-gate-wait","covers":["D-358"]}
 - {"name":"test:status-no-record-not-in-progress","covers":["D-369"]}
 - {"name":"test:status-render-blueprint-phase-labels","covers":["D-253"]}
@@ -1455,6 +1465,7 @@ tests:
 - {"name":"test:verify-privacy-violation-fails","covers":["D-225"]}
 - {"name":"test:verify-state-records-tree","covers":["D-225"]}
 - {"name":"test:verify-tests-changed-and-dependents","covers":["D-225","ops:ops"]}
+- {"name":"test:version-falls-back-to-vcs-revision","covers":["D-493"]}
 - {"name":"test:wait-cause-logged-on-change","covers":["D-186"]}
 - {"name":"test:wake-sent-is-logged","covers":["D-457"]}
 - {"name":"test:wake-skips-when-mailbox-unreadable","covers":["D-457"]}
@@ -1474,14 +1485,18 @@ tests:
 - {"name":"test:web-post-guards","covers":["D-490"]}
 - {"name":"test:web-proxy-allowlist","covers":["D-490"]}
 - {"name":"test:web-proxy-daemon-down","covers":["D-490"]}
+- {"name":"test:web-proxy-pipeline-endpoints","covers":["D-497"]}
 - {"name":"test:web-proxy-serves-prs","covers":["D-494"]}
 - {"name":"test:web-security-headers","covers":["D-490"]}
 - {"name":"test:web-serves-built-spa-with-fallback","covers":["D-496"]}
+- {"name":"test:web-serves-docker-way-service","covers":["D-493"]}
 - {"name":"test:web-serves-from-home","covers":["D-490","D-491"]}
 - {"name":"test:web-serves-loopback-sources-only","covers":["D-490"]}
 - {"name":"test:web-serves-placeholder-when-unbuilt","covers":["D-490","D-496"]}
 - {"name":"test:web-service-declaration","covers":["D-490"]}
+- {"name":"test:web-services-docker-way-health","covers":["D-493"]}
 - {"name":"test:web-services-from-keeper-files","covers":["D-490"]}
+- {"name":"test:web-services-history","covers":["D-493"]}
 - {"name":"test:web-services-unknown-not-healthy","covers":["D-490"]}
 - {"name":"test:web-starts-with-zero-config","covers":["D-490"]}
 - {"name":"test:window-add-creates-data","covers":["D-373"]}

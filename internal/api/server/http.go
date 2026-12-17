@@ -177,6 +177,9 @@ type Source struct {
 	Lifecycle *LifecycleHooks
 	// Alive tells whether the process a Run recorded is still that session.
 	Alive func(pid int, start string) bool
+	// Repo returns a project's GitHub repository as "owner/name", "" when none
+	// is configured; it only builds the PR links the web page shows (D-497).
+	Repo func(project string) string
 	// Loc decides "today" and "this week"; nil means time.Local.
 	Loc *time.Location
 }
@@ -193,6 +196,7 @@ func (s Source) Snapshot(ctx context.Context) (Status, error) {
 		return Status{}, err
 	}
 	st.ProbeSessions(s.Alive)
+	s.linkPRs(st.Requirements)
 	st.ProbeLaunch(s.Home)
 	st.HeartbeatAt, err = ReadHeartbeat(s.Home)
 	if err != nil {
@@ -295,6 +299,7 @@ func (s Source) Handler() http.Handler {
 	jsonPost(mux, L0TryPath, s.L0Try != nil, func(ctx context.Context, c TryCommand) (string, error) {
 		return s.L0Try(ctx, c.Project, c.Argv)
 	})
+	s.mountPipeline(mux)
 	s.mountKeeper(mux)
 	s.mountProd(mux)
 	s.mountNotes(mux)

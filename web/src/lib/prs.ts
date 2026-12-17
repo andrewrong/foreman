@@ -1,7 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { getEnvelope } from './api'
 import type { Tone } from './overview'
-import type { Envelope } from './types'
 
 // Wire types of GET /api/prs (foremand /v1/prs, internal/api/server.PRs).
 // The page only reads the mirror the daemon keeps; it never reaches GitHub.
@@ -94,40 +91,4 @@ export function safeHref(url: string | undefined): string | null {
   } catch {
     return null
   }
-}
-
-export interface PrsState {
-  env: Envelope<PrsData> | null
-  failure: string | null
-  loaded: boolean
-  // at is when the data was fetched (ms); relative times are measured from it.
-  at: number
-}
-
-const REFRESH_MS = 30_000
-
-// usePrs reads the local mirror endpoint at mount and every REFRESH_MS. A failed
-// read clears the data: stale rows are never shown as current.
-export function usePrs(): PrsState {
-  const [state, setState] = useState<PrsState>({ env: null, failure: null, loaded: false, at: 0 })
-  const alive = useRef(true)
-  const fetchOnce = useCallback(async () => {
-    let next: PrsState
-    try {
-      next = { env: await getEnvelope<PrsData>('/api/prs'), failure: null, loaded: true, at: Date.now() }
-    } catch (e) {
-      next = { env: null, failure: e instanceof Error ? e.message : String(e), loaded: true, at: Date.now() }
-    }
-    if (alive.current) setState(next)
-  }, [])
-  useEffect(() => {
-    alive.current = true
-    void fetchOnce()
-    const t = setInterval(() => void fetchOnce(), REFRESH_MS)
-    return () => {
-      alive.current = false
-      clearInterval(t)
-    }
-  }, [fetchOnce])
-  return state
 }

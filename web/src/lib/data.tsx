@@ -78,3 +78,27 @@ export function useApi(): ApiState {
   if (!v) throw new Error('useApi outside ApiProvider')
   return v
 }
+
+export interface Fetched<T> {
+  env: Envelope<T> | null
+  failure: string | null
+  loaded: boolean
+}
+
+// useEnvelope reads one local endpoint and re-reads it whenever the shared
+// refresh lands (fetchedAt changes), so pages tick with the provider and never
+// poll on their own. A failure clears the data.
+export function useEnvelope<T>(path: string): Fetched<T> {
+  const { fetchedAt } = useApi()
+  const [state, setState] = useState<Fetched<T>>({ env: null, failure: null, loaded: false })
+  useEffect(() => {
+    let live = true
+    getEnvelope<T>(path)
+      .then((env) => live && setState({ env, failure: null, loaded: true }))
+      .catch((e: unknown) => live && setState({ env: null, failure: e instanceof Error ? e.message : String(e), loaded: true }))
+    return () => {
+      live = false
+    }
+  }, [path, fetchedAt])
+  return state
+}

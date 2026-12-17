@@ -29,7 +29,8 @@ type env struct {
 	socket  string
 	h       http.Handler
 	targets []peek.Target
-	prs     string // what the fake daemon answers on /v1/prs
+	prs     string   // what the fake daemon answers on /v1/prs
+	seen    []string // daemon requests of the pipeline paths (RequestURI)
 }
 
 // newEnv wires the real handler; with daemon the socket answers /v1/status
@@ -57,6 +58,22 @@ func newEnv(t *testing.T, daemon bool, statusBody string) *env {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(statusBody))
 		})
+		for _, name := range []string{"recent", "requirement"} { // D-497: answered with the daemon's golden bodies
+			path, file := "/v1/requirements/recent", "recent.golden.json"
+			if name == "requirement" {
+				path, file = "/v1/requirement", "requirement.golden.json"
+			}
+			mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+				body, err := os.ReadFile(filepath.Join("..", "..", "web", "fixtures", file))
+				if err != nil {
+					http.Error(w, err.Error(), 500)
+					return
+				}
+				e.seen = append(e.seen, r.URL.RequestURI())
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write(body)
+			})
+		}
 		srv := &http.Server{Handler: mux}
 		go func() { _ = srv.Serve(ln) }()
 		t.Cleanup(func() { _ = srv.Close() })
@@ -311,7 +328,15 @@ func servicesFixture(t *testing.T, e *env) {
 	writeFile(t, svc("beta")+"/run/checks.json", `{"health_bad":4,"problems":{"error_spike":{"since":"2026-12-16T10:00:00Z","detail":"errors in the log"}},"log":{},"disk":{}}`)
 	writeFile(t, svc("beta")+"/run/state.json", `{"reason":"health","since":"2026-12-16T10:05:00Z"}`)
 	writeFile(t, svc("gamma")+"/placeholder", "")
-	e.targets = []peek.Target{{Name: "alpha", Dir: svc("alpha")}, {Name: "beta", Dir: svc("beta")}}
+	// A docker-way service has no pid.json: its health is the container watch.
+	writeFile(t, svc("delta")+"/run/docker-watch.json", `{"state":"stopped","since":"2026-12-16T09:30:00Z","detail":"container delta-1 exited","bad":2}`)
+	writeFile(t, svc("delta")+"/run/health-history.jsonl", `{"at":"2026-12-16T09:30:00Z","source":"docker","state":"bad","detail":"container delta-1 exited"}
+{"at":"2026-12-10T07:00:00Z","source":"docker","state":"bad","detail":"container delta-1 unhealthy"}
+{"at":"2026-12-10T07:10:00Z","source":"docker","state":"ok"}
+{"at":"2026-11-01T07:00:00Z","source":"docker","state":"bad","detail":"outside the window"}
+`)
+	e.targets = []peek.Target{{Name: "alpha", Dir: svc("alpha"), Way: "host", Project: "acme/alpha"}, {Name: "beta", Dir: svc("beta"), Way: "host"},
+		{Name: "delta", Dir: svc("delta"), Way: "docker", Project: "acme/delta"}}
 }
 
 // D-490 O2/R4: /api/services is built from the keeper's files and works with
@@ -341,7 +366,7 @@ func TestWebServicesUnknownNotHealthy(t *testing.T) {
 	if err := json.Unmarshal(env.Data, &data); err != nil {
 		t.Fatal(err)
 	}
-	if data.Keeper != peek.KeeperNotRunning || len(data.Services) != 3 {
+	if data.Keeper != peek.KeeperNotRunning || len(data.Services) != 4 {
 		t.Fatalf("data = %+v", data)
 	}
 	for _, s := range data.Services {
@@ -374,5 +399,75 @@ func TestWebProxyServesPrs(t *testing.T) {
 	}
 	if got := e.do("POST", "/api/prs", with("Origin", "https://"+host), with("Sec-Fetch-Site", "same-origin"), with("Content-Type", "application/json"), with("X-Foreman-Web", "1")).Code; got != http.StatusNotFound {
 		t.Errorf("POST /api/prs: status %d, want 404", got)
+	}
+}
+
+// test:web-services-docker-way-health (D-493): a docker-way service shows what
+// the keeper's container watch recorded, with the way, project and since;
+// without the keeper running the same record is unknown.
+func TestWebServicesDockerWayHealth(t *testing.T) {
+	e := newEnv(t, false, "")
+	servicesFixture(t, e)
+	holdLock(t, e.home)
+	var data peek.Snapshot
+	if err := json.Unmarshal(decode(t, e.do("GET", "/api/services")).Data, &data); err != nil {
+		t.Fatal(err)
+	}
+	var delta peek.Service
+	for _, s := range data.Services {
+		if s.Name == "delta" {
+			delta = s
+		}
+	}
+	if delta.Status != peek.Down || delta.Way != "docker" || delta.Project != "acme/delta" || delta.Since != "2026-12-16T09:30:00Z" || delta.Detail != "container delta-1 exited" {
+		t.Fatalf("delta = %+v", delta)
+	}
+}
+
+// test:web-services-history (D-493): GET /api/services/history answers the
+// failure episodes of every service inside the 7 day window, newest first,
+// from the keeper's health history files; an episode with no recovery yet has
+// an empty "ended". It matches the golden fixture.
+func TestWebServicesHistory(t *testing.T) {
+	e := newEnv(t, false, "")
+	servicesFixture(t, e)
+	w := e.do("GET", "/api/services/history")
+	if w.Code != 200 {
+		t.Fatalf("status %d: %s", w.Code, w.Body.String())
+	}
+	golden(t, "services.history.golden.json", w.Body.Bytes())
+}
+
+// test:web-proxy-pipeline-endpoints (D-497): the recent list and one requirement
+// pass through the allowlist with the daemon's own bodies; the id is validated
+// before it reaches the daemon and is the only query forwarded.
+func TestWebProxyPipelineEndpoints(t *testing.T) {
+	e := newEnv(t, true, `{}`)
+	w := e.do("GET", "/api/v1/requirements/recent?x=1")
+	if w.Code != 200 || !decode(t, w).Daemon.Up {
+		t.Fatalf("recent = %d %s", w.Code, w.Body)
+	}
+	golden(t, "recent.golden.json", []byte(string(decode(t, w).Data)))
+	w = e.do("GET", "/api/v1/requirement?id=R-beta-1&evil=1")
+	if w.Code != 200 {
+		t.Fatalf("requirement = %d %s", w.Code, w.Body)
+	}
+	golden(t, "requirement.golden.json", []byte(string(decode(t, w).Data)))
+	want := []string{"/v1/requirements/recent", "/v1/requirement?id=R-beta-1"}
+	if strings.Join(e.seen, " ") != strings.Join(want, " ") {
+		t.Errorf("daemon saw %v, want %v (no stray query)", e.seen, want)
+	}
+	for _, bad := range []string{"", "?id=", "?id=../v1/status", "?id=R-1%26x%3D1", "?id=" + strings.Repeat("a", 65)} {
+		e.seen = nil
+		if w := e.do("GET", "/api/v1/requirement"+bad); w.Code != 400 || len(e.seen) != 0 {
+			t.Errorf("id %q: %d, daemon saw %v; want 400 and nothing forwarded", bad, w.Code, e.seen)
+		}
+	}
+	if w := e.do("POST", "/api/v1/requirement?id=R-1"); w.Code == 200 {
+		t.Errorf("POST passed the allowlist")
+	}
+	down := newEnv(t, false, "")
+	if w := down.do("GET", "/api/v1/requirement?id=R-1"); w.Code != 200 || decode(t, w).Daemon.Up {
+		t.Errorf("daemon down: %d %s", w.Code, w.Body)
 	}
 }

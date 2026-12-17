@@ -54,6 +54,11 @@ const PsEnv = "KEEPER_PS"
 type Target struct {
 	Name string
 	Dir  string
+	// Way and Project are shown as declared in services.toml (Project is the
+	// repo); Way may be empty, a docker-way service is then told by its watch
+	// record.
+	Way     string
+	Project string
 }
 
 // Snapshot is what the files say at one moment. Services is never nil.
@@ -65,7 +70,11 @@ type Snapshot struct {
 // Service is one service's view. Slices are never nil; times are RFC3339 UTC.
 type Service struct {
 	Name        string       `json:"name"`
+	Way         string       `json:"way"`
+	Project     string       `json:"project"`
 	Status      string       `json:"status"`
+	Since       string       `json:"since"`  // when the status began, when known (docker way)
+	Detail      string       `json:"detail"` // why, when the watch says
 	Version     string       `json:"version"`
 	HealthBad   int          `json:"health_bad"`
 	Problems    []ProblemRow `json:"problems"`
@@ -177,7 +186,7 @@ type checkFile struct {
 }
 
 func (r Reader) service(t Target, keeper string) Service {
-	s := Service{Name: t.Name, Problems: []ProblemRow{}}
+	s := Service{Name: t.Name, Way: t.Way, Project: t.Project, Problems: []ProblemRow{}}
 	run := filepath.Join(t.Dir, "run")
 	s.Sources.Pid = r.pid(run)
 	var ck checkFile
@@ -199,6 +208,14 @@ func (r Reader) service(t Target, keeper string) Service {
 		s.Version = filepath.Base(dest)
 	}
 	_, stopped := os.Stat(filepath.Join(run, "stopped"))
+	rec, have := dockerRecord(run)
+	if s.Way == "" && have {
+		s.Way = WayDocker
+	}
+	if s.Way == WayDocker {
+		dockerVerdict(&s, rec, have, stopped == nil, keeper)
+		return s
+	}
 	s.Status = verdict(s, stopped == nil, keeper)
 	return s
 }
