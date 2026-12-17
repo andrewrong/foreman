@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -224,6 +225,14 @@ func (l *pageLog) gate(ctx context.Context, host string, e *fetch.EventRequestPa
 	ectx := cdp.WithExecutor(ctx, chromedp.FromContext(ctx).Target)
 	if ok, why := l.allow(host, e); !ok {
 		l.addFailed(fmt.Sprintf("%s %s blocked (%s)", e.Request.Method, e.Request.URL, why))
+		if e.ResourceType == network.ResourceTypeDocument {
+			// Failing a document request turns the frame into Chrome's error
+			// page and drops the page under test (its images, its load
+			// event, the screenshot). A 204 answer makes the browser stay on
+			// the current page instead, with nothing submitted.
+			_ = fetch.FulfillRequest(e.RequestID, http.StatusNoContent).Do(ectx)
+			return
+		}
 		_ = fetch.FailRequest(e.RequestID, network.ErrorReasonBlockedByClient).Do(ectx)
 		return
 	}
