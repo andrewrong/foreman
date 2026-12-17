@@ -335,6 +335,16 @@ func servicesFixture(t *testing.T, e *env) {
 {"at":"2026-12-10T07:10:00Z","source":"docker","state":"ok"}
 {"at":"2026-11-01T07:00:00Z","source":"docker","state":"bad","detail":"outside the window"}
 `)
+	// D-501: the per-check log; one check is older than 24 hours, one line is damaged.
+	writeFile(t, svc("alpha")+"/run/health-checks.jsonl", `{"at":"2026-12-16T02:00:00Z","ok":true,"code":200}
+{"at":"2026-12-16T20:00:00Z","ok":true,"code":200}
+not json
+{"at":"2026-12-17T02:58:05Z","ok":false,"code":503}
+{"at":"2026-12-17T02:59:05Z","ok":false,"err":"dial tcp 127.0.0.1:9: connect: connection refused"}
+{"at":"2026-12-17T03:00:05Z","ok":true,"code":200}
+`)
+	writeFile(t, svc("delta")+"/run/health-checks.jsonl", `{"at":"2026-12-17T03:03:05Z","ok":false,"err":"container delta-1 exited"}
+`)
 	e.targets = []peek.Target{{Name: "alpha", Dir: svc("alpha"), Way: "host", Project: "acme/alpha"}, {Name: "beta", Dir: svc("beta"), Way: "host"},
 		{Name: "delta", Dir: svc("delta"), Way: "docker", Project: "acme/delta"}}
 }
@@ -427,7 +437,8 @@ func TestWebServicesDockerWayHealth(t *testing.T) {
 // test:web-services-history (D-493): GET /api/services/history answers the
 // failure episodes of every service inside the 7 day window, newest first,
 // from the keeper's health history files; an episode with no recovery yet has
-// an empty "ended". It matches the golden fixture.
+// an empty "ended"; with them go the checks of the last 24 hours, oldest first
+// (D-501). It matches the golden fixture.
 func TestWebServicesHistory(t *testing.T) {
 	e := newEnv(t, false, "")
 	servicesFixture(t, e)

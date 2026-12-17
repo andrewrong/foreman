@@ -1,12 +1,13 @@
 import { useMemo } from 'react'
 import { useEnvelope } from './data'
 import { serviceState } from './overview'
-import type { Episode, Service, ServicesHistoryData } from './types'
+import type { CheckResult, Episode, Service, ServicesHistoryData } from './types'
 
 // HistoryState is the failure history by service name, or why there is none.
 // A failed fetch leaves no map, so a page never reads "no failures" from it.
 export interface HistoryState {
   byName: Map<string, Episode[]> | null
+  checksByName: Map<string, CheckResult[]> | null
   failure: string | null
 }
 
@@ -16,8 +17,8 @@ export function useServicesHistory(): HistoryState {
   const { env, failure, loaded } = useEnvelope<ServicesHistoryData>('/api/services/history')
   return useMemo(() => {
     const list = env?.data?.services
-    if (list) return { byName: new Map(list.map((s) => [s.name, s.episodes])), failure: null }
-    return { byName: null, failure: loaded ? (failure ?? env?.error ?? '历史不可用') : null }
+    if (list) return { byName: new Map(list.map((s) => [s.name, s.episodes])), checksByName: new Map(list.map((s) => [s.name, s.checks ?? []])), failure: null }
+    return { byName: null, checksByName: null, failure: loaded ? (failure ?? env?.error ?? '历史不可用') : null }
   }, [env, failure, loaded])
 }
 

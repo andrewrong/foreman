@@ -90,10 +90,21 @@ type Episode struct {
 	Detail  string `json:"detail"`
 }
 
-// History is one service's episodes inside the window, newest first; never nil.
+// CheckResult is one health check (D-501): when, whether it passed, and the
+// HTTP code or the error it saw.
+type CheckResult struct {
+	At   string `json:"at"`
+	OK   bool   `json:"ok"`
+	Code int    `json:"code,omitempty"`
+	Err  string `json:"err,omitempty"`
+}
+
+// History is one service's episodes inside the window, newest first, and its
+// checks of the last healthlog.CheckWindow, oldest first; neither is nil.
 type History struct {
-	Name     string    `json:"name"`
-	Episodes []Episode `json:"episodes"`
+	Name     string        `json:"name"`
+	Episodes []Episode     `json:"episodes"`
+	Checks   []CheckResult `json:"checks"`
 }
 
 // History reads run/health-history.jsonl (the keeper's, D-493) of every target
@@ -102,7 +113,7 @@ type History struct {
 func (r Reader) History(targets []Target, now time.Time) []History {
 	out := make([]History, 0, len(targets))
 	for _, t := range targets {
-		out = append(out, History{Name: t.Name, Episodes: episodes(healthlog.Read(t.Dir), now)})
+		out = append(out, History{Name: t.Name, Episodes: episodes(healthlog.Read(t.Dir), now), Checks: checkResults(healthlog.ReadChecks(t.Dir), now)})
 	}
 	return out
 }
@@ -133,6 +144,17 @@ func episodes(evs []healthlog.Event, now time.Time) []Episode {
 	for _, e := range all {
 		if e.Ended == "" || e.end.After(cutoff) {
 			res = append(res, e.Episode)
+		}
+	}
+	return res
+}
+
+func checkResults(cs []healthlog.Check, now time.Time) []CheckResult {
+	cutoff := now.Add(-healthlog.CheckWindow)
+	res := []CheckResult{}
+	for _, c := range cs {
+		if c.At.After(cutoff) {
+			res = append(res, CheckResult{At: c.At.UTC().Format(time.RFC3339), OK: c.OK, Code: c.Code, Err: c.Err})
 		}
 	}
 	return res

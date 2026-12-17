@@ -1,12 +1,13 @@
 import { ChevronLeft } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { HealthBar } from '@/components/healthbar'
 import { Empty, PageHead, Panel, Pill, Sec } from '@/components/parts'
 import { Badge } from '@/components/ui/badge'
 import { useApi } from '@/lib/data'
 import { ago, isProblem, type Tone } from '@/lib/overview'
 import { problemFirst, useServicesHistory } from '@/lib/services'
-import type { Episode, Service } from '@/lib/types'
+import type { CheckResult, Episode, Service } from '@/lib/types'
 
 const HEALTH: Record<string, { tone: Tone; text: string }> = {
   ok: { tone: 'ok', text: '正常' },
@@ -53,7 +54,7 @@ function Episodes({ eps, failure, now }: { eps: Episode[] | undefined; failure: 
 
 const COLS = 'min-[880px]:grid-cols-[minmax(150px,1.3fr)_96px_minmax(90px,0.8fr)_minmax(120px,1.2fr)_minmax(110px,1fr)]'
 
-function Row({ s, now }: { s: Service; now: number }) {
+function Row({ s, now, checks }: { s: Service; now: number; checks: CheckResult[] | undefined }) {
   const h = healthOf(s)
   return (
     <li className={`grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 border-t border-line px-3.5 py-3 min-[880px]:px-4 min-[880px]:py-[11px] first:border-t-0 ${COLS}`}>
@@ -68,6 +69,11 @@ function Row({ s, now }: { s: Service; now: number }) {
       <span className="text-[12.5px] text-ink-2">
         <Deploy s={s} now={now} />
       </span>
+      {checks ? (
+        <div className="col-span-full">
+          <HealthBar checks={checks} />
+        </div>
+      ) : null}
     </li>
   )
 }
@@ -86,6 +92,7 @@ function Header() {
 
 export function ServicesPage() {
   const { services, fetchedAt } = useApi()
+  const hist = useServicesHistory()
   const [only, setOnly] = useState(false)
   const list = services.env?.data?.services
   const bad = (list ?? []).filter(isProblem).length
@@ -118,7 +125,7 @@ export function ServicesPage() {
             ) : (
               <ul aria-label="服务列表">
                 {shown.map((s) => (
-                  <Row key={s.name} s={s} now={fetchedAt} />
+                  <Row key={s.name} s={s} now={fetchedAt} checks={hist.checksByName?.get(s.name)} />
                 ))}
               </ul>
             )}
@@ -174,6 +181,13 @@ export function ServiceDetail() {
                     </li>
                   ))}
                 </ul>
+              </Panel>
+            </Sec>
+          ) : null}
+          {hist.checksByName ? (
+            <Sec name="健康检查">
+              <Panel className="px-3.5 py-3 pt-8">
+                <HealthBar checks={hist.checksByName.get(s.name) ?? []} />
               </Panel>
             </Sec>
           ) : null}

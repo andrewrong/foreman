@@ -3026,3 +3026,9 @@ decisions:
     enforced_by: "test:web-serves-built-spa-with-fallback"
     status: active
     # end D-500
+  - id: D-501
+    date: 2026-12-17
+    statement: "（任务 501，服务页健康历史条；补充 D-493 ②③，只在文本里引用，不写 amends，不修改它；owner 2026-12-17 选定每次检查一条记录）D-501：① 每次检查一条记录：keeper 在 <服务目录>/run/health-checks.jsonl 追加 {at, ok, code?, err?}，通过的也记。主机与外部服务：checks 每次对运行中且声明了 health 的服务探测一次（每分钟，不新增探测），记 HTTP 状态码，没有应答时记原因（err 取 url.Error 内层文本，不含 URL）；docker 方式：容器监视每轮一次，running 记通过，stopped 与 unhealthy 记失败并以原因为 err，unknown（docker 没答复）不记；owner 停止、未运行、未声明 health 的不记。探测为同一次，supervise.Check 返回 Probe{OK, Code, Err}，supervise.Healthy 的判定不变。② 有界且不重写热路径：写入是一次 O_APPEND 追加，不 fsync、不重写整个文件；只有最旧一行早于窗口（healthlog.CheckWindow=24 小时）再加 1 小时、或文件超过 1 MiB 时，原子重写一次（丢窗口外的、最多留最新 healthlog.CheckMax=1500 条），一分钟一次时约每小时一次；err 最长 200 字符超出加省略号；格式与读写只在 internal/keeper/healthlog 一处。③ GET /api/services/history 每个服务新增 checks: [{at, ok, code?, err?}]：窗口内（24 小时）的检查，最旧的在前，没有记录为 []，坏行跳过；episodes 与 window_days 不变；只读文件。④ 服务页（列表与 /services/:name 详情）在每个服务下显示健康历史条：每条检查一段，绿为通过、红为失败、灰为没有数据，最旧在左最新在右；悬停或点按一段显示时间与结果（有则含 HTTP 码或错误）；宽度自适应，桌面约 90 段，手机 390 宽更少，不出现横向滚动；浅色深色都可读；颜色经 parts.tsx 的 token，不另造色表。未覆盖：未在真实 keeper 与 docker 上运行，用假探测与假 docker CLI 经真实接线测试；docker 方式的失败没有 HTTP 码（容器监视不给）。"
+    enforced_by: "test:health-check-log-appends-every-check；test:health-check-log-is-bounded；test:checker-records-every-health-check；test:docker-watch-records-every-poll；test:peek-health-checks；test:web-services-history"
+    status: active
+    # end D-501

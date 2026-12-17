@@ -156,38 +156,54 @@ func healthClient() *http.Client {
 	}
 }
 
+// Probe is what one health probe saw: the HTTP status when something answered,
+// otherwise Err says why nothing did. OK is the Kubernetes httpGet rule.
+type Probe struct {
+	OK   bool
+	Code int
+	Err  string
+}
+
 // Healthy reports whether url answers with a status in 200..399 within two
 // seconds (the Kubernetes httpGet rule; a redirect is healthy and is never
 // followed, D-487). Only 127.0.0.1 and localhost are probed (services.toml
 // refuses others).
-func Healthy(ctx context.Context, rawURL string) bool {
-	code, ok := probe(ctx, rawURL)
-	return ok && code >= 200 && code < 400
+func Healthy(ctx context.Context, rawURL string) bool { return Check(ctx, rawURL).OK }
+
+// Check is Healthy with what it saw (D-501): the keeper's health history bar
+// keeps the code or the error of every check. It is the same one probe.
+func Check(ctx context.Context, rawURL string) Probe {
+	code, ok, why := probe(ctx, rawURL)
+	return Probe{OK: ok && code >= 200 && code < 400, Code: code, Err: why}
 }
 
 // Answers reports whether anything answers url with an HTTP response of any
 // status: a listener is there even when the service says it is unhealthy.
 func Answers(ctx context.Context, rawURL string) bool {
-	_, ok := probe(ctx, rawURL)
+	_, ok, _ := probe(ctx, rawURL)
 	return ok
 }
 
-func probe(ctx context.Context, rawURL string) (code int, ok bool) {
+func probe(ctx context.Context, rawURL string) (code int, ok bool, why string) {
 	u, err := neturl.Parse(rawURL)
 	if err != nil || u.Scheme != "http" || (u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost") {
-		return 0, false
+		return 0, false, "not a loopback http URL"
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return 0, false
+		return 0, false, "bad request"
 	}
 	resp, err := healthClient().Do(req)
 	if err != nil {
-		return 0, false
+		var ue *neturl.Error
+		if errors.As(err, &ue) {
+			err = ue.Err // the URL is in the service's own record already
+		}
+		return 0, false, err.Error()
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-	return resp.StatusCode, true
+	return resp.StatusCode, true, ""
 }
 
 // RotateFile copies path to path.1 and truncates it once it is over max bytes.

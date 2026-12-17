@@ -2,7 +2,7 @@
 // touch the paths a page contract declares, so ids, enums, dates and urls stay
 // valid and a failure is a real layout fault rather than a broken fixture.
 
-export type Scenario = 'base' | 'empty' | 'many' | 'long' | 'wide' | 'stress' | 'error'
+export type Scenario = 'base' | 'empty' | 'many' | 'long' | 'wide' | 'stress' | 'error' | 'nodata' | 'down'
 
 // DataSpec declares which parts of one endpoint's body a scenario may change.
 export interface DataSpec {
@@ -10,6 +10,8 @@ export interface DataSpec {
   ids?: string[] // item fields made unique when many clones an item
   text?: string[] // free-text fields lengthened by long
   number?: string[] // numeric fields widened by wide
+  series?: string[] // per-item point arrays (health checks): many grows them, nodata clears them
+  flags?: string[] // boolean fields down turns false (every check failing)
 }
 
 export interface Ref {
@@ -71,6 +73,26 @@ function many(body: unknown, spec: DataSpec) {
   }
 }
 
+// A series is cloned as is: its points carry no id, only a position.
+function growSeries(body: unknown, spec: DataSpec) {
+  for (const p of spec.series ?? []) {
+    for (const r of select(body, p)) {
+      const pts = get(r)
+      if (!Array.isArray(pts) || pts.length === 0) continue
+      const seed = pts.length
+      for (let i = seed; i < MANY; i++) pts.push(structuredClone(pts[i % seed]))
+    }
+  }
+}
+
+function noData(body: unknown, spec: DataSpec) {
+  for (const p of spec.series ?? []) for (const r of select(body, p)) set(r, [])
+}
+
+function down(body: unknown, spec: DataSpec) {
+  for (const p of spec.flags ?? []) for (const r of select(body, p)) if (typeof get(r) === 'boolean') set(r, false)
+}
+
 function lengthen(s: string): string {
   let out = s
   let i = 0
@@ -92,6 +114,9 @@ export function applyScenario<T>(body: T, spec: DataSpec, scenario: Scenario): T
   const out = structuredClone(body)
   if (scenario === 'empty') empty(out, spec)
   if (scenario === 'many' || scenario === 'stress') many(out, spec)
+  if (scenario === 'many' || scenario === 'stress') growSeries(out, spec)
+  if (scenario === 'nodata') noData(out, spec)
+  if (scenario === 'down') down(out, spec)
   if (scenario === 'long' || scenario === 'stress') long(out, spec)
   if (scenario === 'wide' || scenario === 'stress') wide(out, spec)
   return out

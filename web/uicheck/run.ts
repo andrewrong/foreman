@@ -8,9 +8,9 @@ import { chromium } from 'playwright-core'
 import { loadContract } from './contract.ts'
 import { applyScenario, type Scenario } from './scenarios.ts'
 import { serveDist } from './serve.ts'
-import { axe, noHorizontalScroll, notObscured, oneLine, structure, warnings, type Finding } from './checks.ts'
+import { axe, healthBars, noHorizontalScroll, notObscured, oneLine, structure, warnings, type Finding } from './checks.ts'
 
-const SCENARIOS: Scenario[] = ['base', 'empty', 'error', 'many', 'stress']
+const SCENARIOS: Scenario[] = ['base', 'empty', 'error', 'many', 'stress', 'nodata', 'down']
 // Every scenario in the light theme, plus the base page under a dark system theme
 // (the SPA follows prefers-color-scheme by default), contrast check included.
 const RUNS = [...SCENARIOS.map((scenario) => ({ scenario, dark: false })), { scenario: 'base' as Scenario, dark: true }]
@@ -58,6 +58,7 @@ for (const [vpName, vp] of Object.entries(contract.viewports)) {
         ...(await noHorizontalScroll(page)),
         ...(await notObscured(page)),
         ...(await oneLine(page)),
+        ...(await healthBars(page)),
         ...(await axe(page, scenario, contract.axe_allow)),
         ...(await warnings(page, vp.width < 500)),
         ...consoleErrors.map((d): Finding => ({ level: 'fail', check: 'console', detail: d })),
