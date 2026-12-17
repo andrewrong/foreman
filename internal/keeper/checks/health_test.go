@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/keeper/healthlog"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
 
@@ -135,4 +136,30 @@ func TestCheckPollIsOnceAMinute(t *testing.T) {
 	r.expect() // the first poll and the one a minute later are 2 checks, not 10
 	r.tick()
 	r.expect(healthDown)
+}
+
+// test:check-records-health-history (D-493): the failed health check that
+// became a problem and its recovery are one episode in the service's health
+// history, at the times the keeper's clock gave them.
+func TestCheckRecordsHealthHistory(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, ext)
+	r.live("ext")
+	r.healthy = false
+	r.ticks(3)
+	badAt := r.clk.Now()
+	r.ticks(2)
+	r.healthy = true
+	r.tick()
+	okAt := r.clk.Now()
+	got := healthlog.Read(r.svc("ext").Dir)
+	if len(got) != 2 {
+		t.Fatalf("history = %+v, want bad then ok", got)
+	}
+	if got[0].Source != "health_fail" || got[0].State != healthlog.Bad || !got[0].At.Equal(badAt) || got[0].Detail != "健康检查已连续失败 3 次" {
+		t.Fatalf("bad event = %+v, want health_fail at %v", got[0], badAt)
+	}
+	if got[1].Source != "health_fail" || got[1].State != healthlog.OK || !got[1].At.Equal(okAt) {
+		t.Fatalf("ok event = %+v, want at %v", got[1], okAt)
+	}
 }

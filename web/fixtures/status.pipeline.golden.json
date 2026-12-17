@@ -1,0 +1,131 @@
+{
+  "cost": {
+    "today_runs": 1,
+    "today_usd": 0.5,
+    "week_runs": 1,
+    "week_usd": 0.5
+  },
+  "daemon": "stalled",
+  "heartbeat_at": "0001-01-01T00:00:00Z",
+  "now": "2026-12-17T10:00:00Z",
+  "requirements": [
+    {
+      "hold": "none",
+      "id": "R-alpha-1",
+      "last_ended": "0001-01-01T00:00:00Z",
+      "last_run": "2026-12-17T09:30:00Z",
+      "note_at": "0001-01-01T00:00:00Z",
+      "phase": "coding",
+      "priority": "P1",
+      "title": "Add the export command",
+      "waited_by": [
+        "R-beta-2"
+      ]
+    },
+    {
+      "hold": "none",
+      "id": "R-alpha-2",
+      "last_ended": "0001-01-01T00:00:00Z",
+      "last_run": "2026-12-17T09:55:00Z",
+      "note_at": "0001-01-01T00:00:00Z",
+      "phase": "checking",
+      "priority": "P1",
+      "title": "Check run is live"
+    },
+    {
+      "bp_reason": "quota",
+      "hold": "none",
+      "id": "R-alpha-3",
+      "last_ended": "0001-01-01T00:00:00Z",
+      "last_run": "0001-01-01T00:00:00Z",
+      "note_at": "0001-01-01T00:00:00Z",
+      "phase": "waiting",
+      "priority": "P1",
+      "title": "Paused for quota"
+    },
+    {
+      "fault": "coder_died",
+      "handoff_class": "owner",
+      "hold": "none",
+      "id": "R-alpha-4",
+      "last_ended": "2026-12-17T08:20:00Z",
+      "last_run": "2026-12-17T08:00:00Z",
+      "note": "tests still red after 3 repair rounds",
+      "note_at": "2026-12-17T08:20:00Z",
+      "phase": "handed_off",
+      "priority": "P1",
+      "title": "Handed off after bad result"
+    },
+    {
+      "hold": "owner",
+      "id": "R-beta-1",
+      "last_ended": "0001-01-01T00:00:00Z",
+      "last_run": "0001-01-01T00:00:00Z",
+      "note_at": "0001-01-01T00:00:00Z",
+      "phase": "ci_wait",
+      "pr": {
+        "number": 42,
+        "state": "open",
+        "url": "https://github.com/acme/beta/pull/42"
+      },
+      "priority": "P1",
+      "title": "Wait for CI"
+    },
+    {
+      "bp_reason": "deps",
+      "hold": "none",
+      "id": "R-beta-2",
+      "last_ended": "0001-01-01T00:00:00Z",
+      "last_run": "0001-01-01T00:00:00Z",
+      "note_at": "0001-01-01T00:00:00Z",
+      "phase": "waiting",
+      "priority": "P1",
+      "title": "Blocked by a prerequisite",
+      "wait_for": [
+        "R-alpha-1"
+      ]
+    }
+  ],
+  "sessions": [
+    {
+      "alive": true,
+      "model": "m1",
+      "pid": 4242,
+      "pid_start": "x",
+      "req_id": "R-alpha-1",
+      "role": "coder",
+      "run_id": "r1aa",
+      "started_at": "2026-12-17T09:30:00Z",
+      "status": "running"
+    },
+    {
+      "alive": true,
+      "model": "m1",
+      "pid": 4242,
+      "pid_start": "x",
+      "req_id": "R-alpha-2",
+      "role": "check",
+      "run_id": "r2bb",
+      "started_at": "2026-12-17T09:55:00Z",
+      "status": "running"
+    }
+  ],
+  "startup_known": true,
+  "waiting": [
+    {
+      "category": "A",
+      "deadline": "2026-12-19T10:00:00Z",
+      "kind": "ask",
+      "ref": "Q-beta-1 H1",
+      "req_id": "R-beta-1",
+      "text": "Pick the schema?"
+    },
+    {
+      "deadline": "0001-01-01T00:00:00Z",
+      "kind": "hold",
+      "ref": "owner",
+      "req_id": "R-beta-1",
+      "text": ""
+    }
+  ]
+}

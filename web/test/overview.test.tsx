@@ -1,18 +1,12 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { App } from '../src/App'
 import { goldenServicesDown, goldenStatusDown, goldenStatusUp, richStatusUp, servicesUp, stubApi, type Reply } from './support/fixtures'
+import { mountApp } from './support/mount'
 
 function mount(status: Reply, services: Reply, path = '/') {
   const api = stubApi(status, services)
-  vi.stubGlobal('fetch', vi.fn(api.fn))
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <App />
-    </MemoryRouter>,
-  )
+  mountApp(api, path)
   return api
 }
 
@@ -25,7 +19,7 @@ describe('Overview, daemon up', () => {
   it('summarises the services with unknown counted apart from healthy', async () => {
     mount(richStatusUp, servicesUp)
     const section = await screen.findByRole('region', { name: '服务' })
-    expect(within(section).getByText('1 正常 · 1 异常 · 1 未知')).toBeInTheDocument()
+    expect(within(section).getByText('1 正常 · 2 异常 · 1 未知')).toBeInTheDocument()
     const alpha = within(section).getByText('alpha').closest('li')!
     const gamma = within(section).getByText('gamma').closest('li')!
     const beta = within(section).getByText('beta').closest('li')!
@@ -126,12 +120,7 @@ describe('refresh', () => {
   it('refetches every 30 seconds and stops after unmount', async () => {
     vi.useFakeTimers()
     const api = stubApi(richStatusUp, servicesUp)
-    vi.stubGlobal('fetch', vi.fn(api.fn))
-    const { unmount } = render(
-      <MemoryRouter>
-        <App />
-      </MemoryRouter>,
-    )
+    const { unmount } = mountApp(api)
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
@@ -153,9 +142,7 @@ describe('refresh', () => {
 
 describe('routes', () => {
   it.each([
-    ['/pipeline', '流水线'],
     ['/prs', 'PR'],
-    ['/services', '服务'],
   ])('%s is a placeholder page', async (path, title) => {
     mount(richStatusUp, servicesUp, path)
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()

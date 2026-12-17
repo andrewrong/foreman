@@ -1,0 +1,41 @@
+{
+  "build": "test-build",
+  "daemon": {
+    "up": false
+  },
+  "data": {
+    "services": [
+      {
+        "episodes": [],
+        "name": "alpha"
+      },
+      {
+        "episodes": [],
+        "name": "beta"
+      },
+      {
+        "episodes": [
+          {
+            "detail": "container delta-1 exited",
+            "ended": "",
+            "source": "docker",
+            "started": "2026-12-16T09:30:00Z"
+          },
+          {
+            "detail": "outside the window",
+            "ended": "2026-12-10T07:10:00Z",
+            "source": "docker",
+            "started": "2026-11-01T07:00:00Z"
+          }
+        ],
+        "name": "delta"
+      },
+      {
+        "episodes": [],
+        "name": "gamma"
+      }
+    ],
+    "window_days": 7
+  },
+  "generated_at": "2026-12-17T03:04:05Z"
+}

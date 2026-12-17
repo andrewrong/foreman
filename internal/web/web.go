@@ -17,7 +17,9 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 
@@ -59,10 +61,22 @@ type Daemon struct {
 }
 
 // passthrough is the GET allowlist: web path to daemon path, exact matches
-// only, no query string forwarded. Adding a route is a decision, not a prefix.
+// only. No query string is forwarded except the validated id of requirementPath.
+// Adding a route is a decision, not a prefix.
 func passthrough() map[string]string {
-	return map[string]string{"/api/v1/status": "/v1/status"}
+	return map[string]string{
+		"/api/v1/status":              "/v1/status",
+		"/api/v1/requirements/recent": "/v1/requirements/recent", // D-497
+		requirementPath:               "/v1/requirement",         // D-497
+	}
 }
+
+// requirementPath is the one allowlisted path that takes a query: ?id=<id>.
+const requirementPath = "/api/v1/requirement"
+
+// reqID is what a requirement id may look like (R-<project>-<n>); anything else
+// never reaches the daemon.
+var reqID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 // Server is the handler.
 type Server struct {
@@ -75,6 +89,7 @@ func New(o Options) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /api/services", s.services)
+	mux.HandleFunc("GET /api/services/history", s.history)
 	mux.HandleFunc("GET /api/", s.proxy)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { http.NotFound(w, nil) })
 	mux.HandleFunc("/", s.static)
@@ -101,6 +116,14 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if r.URL.Path == requirementPath {
+		id := r.URL.Query().Get("id")
+		if !reqID.MatchString(id) {
+			reply(w, http.StatusBadRequest, s.envelope(true, nil, "bad requirement id"))
+			return
+		}
+		upstream += "?id=" + url.QueryEscape(id)
+	}
 	status, body, err := client.Get(r.Context(), s.o.Socket, upstream)
 	switch {
 	case errors.Is(err, client.ErrUnreachable):
@@ -125,6 +148,25 @@ func (s *Server) services(w http.ResponseWriter, _ *http.Request) {
 	}
 	snap := peek.Reader{Home: s.o.Home, Probe: s.o.Probe}.Read(peek.Discover(s.o.Home, declared))
 	data, err := json.Marshal(snap)
+	if err != nil {
+		reply(w, http.StatusInternalServerError, s.envelope(false, nil, err.Error()))
+		return
+	}
+	reply(w, http.StatusOK, s.envelope(s.daemonUp(), data, ""))
+}
+
+// history is GET /api/services/history (D-493): per service, the failure
+// episodes of the last peek.HistoryWindow from the keeper's health history.
+func (s *Server) history(w http.ResponseWriter, _ *http.Request) {
+	var declared []peek.Target
+	if s.o.Targets != nil {
+		declared = s.o.Targets()
+	}
+	hs := peek.Reader{Home: s.o.Home}.History(peek.Discover(s.o.Home, declared), s.o.Clock.Now())
+	data, err := json.Marshal(struct {
+		WindowDays int            `json:"window_days"`
+		Services   []peek.History `json:"services"`
+	}{int(peek.HistoryWindow.Hours() / 24), hs})
 	if err != nil {
 		reply(w, http.StatusInternalServerError, s.envelope(false, nil, err.Error()))
 		return
