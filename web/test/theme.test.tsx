@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Shell, initTheme } from '../src/components/Shell'
+import { ApiProvider } from '../src/lib/data'
 
 // A controllable prefers-color-scheme: dark media query.
 function stubSystem(dark: boolean) {
@@ -26,9 +27,13 @@ const theme = () => document.documentElement.getAttribute('data-theme')
 
 function mount() {
   initTheme()
+  // The shell reads nav counts from the API provider; the fetch never settles.
+  vi.stubGlobal('fetch', () => new Promise(() => {}))
   render(
     <MemoryRouter>
-      <Shell />
+      <ApiProvider>
+        <Shell />
+      </ApiProvider>
     </MemoryRouter>,
   )
   return screen.getAllByRole('button', { name: /^主题/ })[0]!
