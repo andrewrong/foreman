@@ -24,7 +24,7 @@ function Asks({ f, reqs }: { f: Facts; reqs: Req[] }) {
                 {a.req_id}
               </Link>
               <p className="mt-1 text-[13.5px] font-[550]">{a.title || a.text || a.ref}</p>
-              {r?.title ? <p className="mt-0.5 line-clamp-1 text-xs text-ink-3">{r.title}</p> : null}
+              {r?.title ? <p className="mt-0.5 line-clamp-1 text-xs text-ink-2">{r.title}</p> : null}
             </li>
           )
         })}

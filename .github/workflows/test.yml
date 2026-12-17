@@ -191,7 +191,7 @@ jobs:
     # D-496: the web console frontend (web/): the same lockfile-exact install the keeper's deploy
     # hook runs, then typecheck, lint, test and build. Versions match mise.toml.
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web
@@ -210,6 +210,17 @@ jobs:
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
+      # D-500: browser check of the built SPA (contract, layout invariants, axe) at 390 and 1280.
+      - run: pnpm exec playwright-core install --with-deps chromium-headless-shell
+      - run: pnpm uicheck
+        env:
+          UICHECK_SHOTS: ${{ github.workspace }}/uicheck-shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: uicheck-shots
+          path: uicheck-shots
+          retention-days: 7
 
   test:
     # The required check "test" (branch protection, pre-push gate D-115): the single final

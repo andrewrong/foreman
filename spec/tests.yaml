@@ -1504,7 +1504,7 @@ tests:
 - {"name":"test:web-proxy-pipeline-endpoints","covers":["D-497"]}
 - {"name":"test:web-proxy-serves-prs","covers":["D-494"]}
 - {"name":"test:web-security-headers","covers":["D-490"]}
-- {"name":"test:web-serves-built-spa-with-fallback","covers":["D-496"]}
+- {"name":"test:web-serves-built-spa-with-fallback","covers":["D-496","D-500"]}
 - {"name":"test:web-serves-docker-way-service","covers":["D-493"]}
 - {"name":"test:web-serves-from-home","covers":["D-490","D-491"]}
 - {"name":"test:web-serves-loopback-sources-only","covers":["D-490"]}

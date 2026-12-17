@@ -33,8 +33,23 @@ export async function structure(page: Page, def: PageDef, scenario: Scenario): P
 }
 
 export async function noHorizontalScroll(page: Page): Promise<Finding[]> {
-  const w = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, c: document.documentElement.clientWidth }))
-  return w.s > w.c + 1 ? [{ level: 'fail', check: 'no-hscroll', detail: `scrollWidth ${w.s} > clientWidth ${w.c}` }] : []
+  const w = await page.evaluate(() => {
+    const c = document.documentElement.clientWidth
+    const s = document.documentElement.scrollWidth
+    let who = ''
+    if (s > c + 1) {
+      for (const el of document.querySelectorAll<HTMLElement>('body *')) {
+        // An element inside its own horizontal scroller does not widen the page.
+        const clipped = el.closest('[class*="overflow-x-auto"]')
+        if (!clipped && el.getBoundingClientRect().right > c + 1) {
+          who = `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 40)} "${(el.textContent ?? '').trim().slice(0, 20)}"`
+          break
+        }
+      }
+    }
+    return { s, c, who }
+  })
+  return w.s > w.c + 1 ? [{ level: 'fail', check: 'no-hscroll', detail: `scrollWidth ${w.s} > clientWidth ${w.c}${w.who ? `; first overflowing: ${w.who}` : ''}` }] : []
 }
 
 // Clickable elements must be the hit target at their own center (not covered).
@@ -44,10 +59,20 @@ export async function notObscured(page: Page): Promise<Finding[]> {
     for (const el of document.querySelectorAll<HTMLElement>('a[href],button,[role=button],input,select')) {
       const r = el.getBoundingClientRect()
       if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden') continue
-      const x = r.left + r.width / 2
-      const y = r.top + r.height / 2
-      if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue
-      const hit = document.elementFromPoint(x, y)
+      if (r.left + r.width / 2 < 0 || r.top + r.height / 2 < 0 || r.left + r.width / 2 > innerWidth || r.top + r.height / 2 > innerHeight) continue
+      const hitAt = () => {
+        const b = el.getBoundingClientRect()
+        return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)
+      }
+      let hit = hitAt()
+      if (hit && hit !== el && !el.contains(hit)) {
+        // Fixed bars cover whatever is scrolled under them; only an element
+        // that stays covered once centred in the viewport is really obscured.
+        const y0 = scrollY
+        el.scrollIntoView({ block: 'center' })
+        hit = hitAt()
+        scrollTo(0, y0)
+      }
       if (hit && hit !== el && !el.contains(hit)) out.push(`${el.tagName.toLowerCase()} "${(el.textContent ?? '').trim().slice(0, 24)}" covered by ${hit.tagName.toLowerCase()}`)
     }
     return out

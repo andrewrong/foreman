@@ -168,9 +168,9 @@ export function PRs() {
               {f.label} <span className="num text-xs opacity-80">{inProject.filter((p) => p.state === f.key).length}</span>
             </Pill>
           ))}
-          <label className="ml-auto inline-flex items-center gap-2 text-[13px] text-ink-2">
+          <label className="ml-auto inline-flex max-w-full items-center gap-2 text-[13px] text-ink-2">
             作者
-            <select value={author} onChange={(e) => setAuthor(e.target.value)} aria-label="作者" className="h-9 rounded-lg border border-line-2 bg-surface px-2 text-[13px] text-ink">
+            <select value={author} onChange={(e) => setAuthor(e.target.value)} aria-label="作者" className="h-9 w-40 max-w-full rounded-lg border border-line-2 bg-surface px-2 text-[13px] text-ink">
               <option value="">全部</option>
               {authors.map((a) => (
                 <option key={a} value={a}>
