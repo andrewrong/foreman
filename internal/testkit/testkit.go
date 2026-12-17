@@ -1,10 +1,12 @@
 package testkit
 
 import (
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -68,6 +70,26 @@ func ShortDir(t testing.TB, prefix string) string {
 	}
 	t.Cleanup(func() { os.RemoveAll(d) })
 	return d
+}
+
+// TinyDir makes a directory directly under /tmp whose real path is short (about 15
+// bytes), so a short TMPDIR (policy.MaxShortTmpLen) fits inside it. It is removed
+// when the test ends.
+func TinyDir(t testing.TB) string {
+	t.Helper()
+	root, err := filepath.EvalSymlinks("/tmp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 50 {
+		d := filepath.Join(root, "t"+strconv.FormatInt(rand.Int64N(36*36*36*36), 36))
+		if err := os.Mkdir(d, 0o700); err == nil {
+			t.Cleanup(func() { os.RemoveAll(d) })
+			return d
+		}
+	}
+	t.Fatal("TinyDir: no free name under /tmp")
+	return ""
 }
 
 // gitEnv is the environment for test git runs: the caller's environment minus

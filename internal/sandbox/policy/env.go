@@ -15,7 +15,7 @@ func reserved() map[string]bool {
 	return map[string]bool{
 		"PATH": true, "HOME": true, "TMPDIR": true, "LANG": true, "TERM": true,
 		"GOCACHE": true, "GOMODCACHE": true, "GOCACHEPROG": true, EnvGoCacheBase: true, "GOFLAGS": true, "GOPROXY": true, "GOTOOLCHAIN": true, "GOMAXPROCS": true,
-		"CLAUDE_TMPDIR": true, "CLAUDE_CODE_TMPDIR": true, "TMPPREFIX": true,
+		"CLAUDE_TMPDIR": true, "CLAUDE_CODE_TMPDIR": true, "GOTMPDIR": true, "TMPPREFIX": true,
 		"GIT_CONFIG_GLOBAL": true, "GIT_CONFIG_NOSYSTEM": true, "UV_LINK_MODE": true, "SDKROOT": true,
 		"MISE_OFFLINE": true, "MISE_AUTO_INSTALL": true, "MISE_EXEC_AUTO_INSTALL": true, "MISE_NOT_FOUND_AUTO_INSTALL": true, "MISE_TRUSTED_CONFIG_PATHS": true, "MISE_DATA_DIR": true,
 	}
@@ -76,6 +76,8 @@ func (p Policy) Env() []string {
 		"HOME":          p.Home(),
 		"TMPDIR":        tmp,
 		"CLAUDE_TMPDIR": tmp,
+		// Go compile intermediates and test binaries follow the run dir (D-499).
+		"GOTMPDIR": tmp,
 		// Claude Code 2.1.332 reads CLAUDE_CODE_TMPDIR for its per-session temp
 		// dir; without it the Bash tool fails in srt (EPERM under the system temp dir).
 		"CLAUDE_CODE_TMPDIR": tmp,

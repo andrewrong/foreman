@@ -81,6 +81,7 @@ secrets:  # 见 D-026：services.toml 的 secrets 目录，foreman.<名称>，06
 keys:
   # runtime.toml
   - { key: secrets_dir,                               file: runtime.toml, type: path,     default: "owner", source: D-026, note: "D-026 的默认值是 owner 本机路径，不进仓库" }
+  - { key: tmp_root,                                  file: runtime.toml, type: path,     default: unset, source: D-499, note: "每个 Run 的临时目录（fm-*、fw-*）与 ship 门禁临时目录所在根；绝对路径、≤18 字节；不设＝系统 /tmp" }
   - { key: parallel.workers,                          file: runtime.toml, type: int,      default: "owner", source: CF-04, note: "spec 未给数值" }
   - { key: parallel.steps_per_requirement,            file: runtime.toml, type: int,      default: "1",     source: D-042, note: "v1 需求内步骤串行；>1 为 phase: v2" }
   - { key: limits.check_fail,                         file: runtime.toml, type: int,      default: "3",     source: D-053 }

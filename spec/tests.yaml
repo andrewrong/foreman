@@ -569,6 +569,7 @@ tests:
 - {"name":"test:go-cache-prog-malformed-or-short-entry-is-miss","covers":["D-178"]}
 - {"name":"test:go-cache-prog-put-then-get-serves-overlay-and-base","covers":["D-178"]}
 - {"name":"test:go-cache-prog-rejects-body-that-is-not-its-output-hash","covers":["D-178"]}
+- {"name":"test:go-tmpdir-follows-run-tmpdir","covers":["D-499"]}
 - {"name":"test:guardrail-diff-needs-h6","covers":["D-053","D-061","D-063","guardrails:GR-1"]}
 - {"name":"test:guardrail-extra-holds-merge","covers":["D-311"]}
 - {"name":"test:guardrail-extra-untouched-merges","covers":["D-311"]}
@@ -1298,6 +1299,8 @@ tests:
 - {"name":"test:ship-gate-spec-tools","covers":["D-267"]}
 - {"name":"test:ship-gate-srt","covers":["D-267"]}
 - {"name":"test:ship-gate-srt-go-root","covers":["D-330"]}
+- {"name":"test:ship-gate-tmp-root","covers":["D-499"]}
+- {"name":"test:ship-gate-tmp-root-from-runtime","covers":["D-499"]}
 - {"name":"test:ship-local-dev-fast-forward-only","covers":["D-344"]}
 - {"name":"test:ship-lock","covers":["D-267","D-344"]}
 - {"name":"test:ship-lock-released-when-holder-killed","covers":["D-344"]}
@@ -1434,6 +1437,11 @@ tests:
 - {"name":"test:testkit-helpers","covers":["D-470"]}
 - {"name":"test:testtrace-honours-retires-and-baseline","covers":["D-303"]}
 - {"name":"test:tick-error-notified-once","covers":["D-151"]}
+- {"name":"test:tmp-root-applied-by-compose","covers":["D-499"]}
+- {"name":"test:tmp-root-config","covers":["D-499"]}
+- {"name":"test:tmp-root-moves-run-temp-dirs","covers":["D-499"]}
+- {"name":"test:tmp-root-reaches-daemon-config","covers":["D-499"]}
+- {"name":"test:tmp-root-unusable-is-an-error","covers":["D-499"]}
 - {"name":"test:toolchain-env-reaches-command-env","covers":["D-347"]}
 - {"name":"test:toolchain-probe-argvs","covers":["D-384","D-410"]}
 - {"name":"test:toolcheck-acceptance-programs","covers":["D-383"]}

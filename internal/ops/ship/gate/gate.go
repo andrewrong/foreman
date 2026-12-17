@@ -43,6 +43,10 @@ type Config struct {
 	// defaultBatchBytes (D-334).
 	AdvisorBatchBytes int
 	SRT               SRT
+	// TmpRoot is runtime.toml tmp_root (D-499): the directory the gate's
+	// scratch dirs live in, so go builds do not write to the system disk.
+	// Empty means the system temp dir and an untouched environment.
+	TmpRoot string
 }
 
 // Gate implements ship.Gates.
@@ -66,6 +70,16 @@ func (g *Gate) sh(ctx context.Context, dir string, env []string, name string, ar
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
 	cmd.Env = append(append(os.Environ(), g.Env...), env...)
+	if g.TmpRoot != "" {
+		// A per-command dir under the root; TMPDIR and GOTMPDIR come last so
+		// they win over anything inherited (D-499).
+		tmp, err := os.MkdirTemp(g.TmpRoot, "fg.")
+		if err != nil {
+			return "", err
+		}
+		defer os.RemoveAll(tmp)
+		cmd.Env = append(cmd.Env, "TMPDIR="+tmp, "GOTMPDIR="+tmp)
+	}
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }

@@ -3014,3 +3014,9 @@ decisions:
     enforced_by: "test:ship-verifies-cosourced-services；test:ship-cosourced-lagging-service-fails；test:ship-cosourced-unhealthy-service-fails；test:ship-cosourced-selection；test:ship-cosourced-current-per-service；test:ship-command-cosourced-output；test:ship-command-cosourced-lag；test:keeper-deploys-services-of-one-request"
     status: active
     # end D-498
+  - id: D-499
+    date: 2026-12-17
+    statement: "（任务 496，临时根可配；owner 2026-12-17 批准；补充 D-102 的短 TMPDIR 位置，只在文本里引用，不写 amends，不修改它；事因：GOCACHE 已在内存盘，但 go 编译中间产物与测试二进制写入 TMPDIR，fw-*、fm-* 与 ship 门禁的 deadgate 工作树都在内置盘的系统临时目录，实测 compile 约 80 MB/min 写 /tmp 下的 fw-*/go-build*）D-499：① 配置键 runtime.toml tmp_root（绝对路径，≤18 字节，默认不设＝系统 /tmp，与此前行为相同）：每个 Run 的 fm-<run id>-<标签>、预热的 fw-* 与 ship 门禁的临时目录改放在该根下；根必须是已存在的目录，否则报错，不静默退回 /tmp。≤18 字节是因为 D-102 要求 <根>/fm-<run id>-<标签> 总长 ≤ 32 字节（unix socket 上限）。② 实现：Compose 把 Config.TmpRoot 写入环境变量 FOREMAN_TMP_ROOT（launch.TmpRootEnv，MD-13 不用包级变量），launch.ShortTmpRoot 读它；沙箱 allowWrite 本来就逐个列出各 Run 的 fm-*/fw-* 目录，所以不需要为根整体放行写权限；启动清扫只扫描当前根，切换后旧 /tmp 下的 fm-* 残留不会被清理。③ 子进程环境：沙箱子进程环境（policy.Env）增加 GOTMPDIR＝该 Run 的 TMPDIR（与 TMPDIR 同一目录），且 GOTMPDIR 列入保留名，凭据不能占用。④ ship 门禁：gate.Config.TmpRoot 取自 runtime.toml tmp_root；deadgate 工作树建在该根下，门禁的每条子命令各建 <根>/fg.* 目录，其 TMPDIR 与 GOTMPDIR 指向它，命令结束即删；根为空时环境不动。⑤ 未覆盖：keeper 的部署构建（internal/keeper/deploy）不读 runtime.toml，仍用继承的环境，需要靠环境里的 GOTMPDIR 或 go env；noter 的 run id 较长（约 9 字符），在 17 字节的根下会超 32 字节而失败；未对真实内存盘、真实 srt 与运行中的 foremand 实测。"
+    enforced_by: "test:tmp-root-moves-run-temp-dirs；test:tmp-root-unusable-is-an-error；test:go-tmpdir-follows-run-tmpdir；test:tmp-root-config；test:tmp-root-reaches-daemon-config；test:tmp-root-applied-by-compose；test:ship-gate-tmp-root；test:ship-gate-tmp-root-from-runtime"
+    status: active
+    # end D-499

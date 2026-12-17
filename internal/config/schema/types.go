@@ -87,7 +87,10 @@ func (e *Effective) CacheTTLs() map[string]string {
 type Runtime struct {
 	// SecretsDir is the directory holding foreman.<name> secret files
 	// (D-026). Empty means not configured; readers then refuse.
-	SecretsDir string        `toml:"secrets_dir"`
+	SecretsDir string `toml:"secrets_dir"`
+	// TmpRoot is the directory the per-Run temp dirs and the ship gate's
+	// scratch dirs live in (D-499). Empty means the system temp dirs.
+	TmpRoot    string        `toml:"tmp_root"`
 	Parallel   Parallel      `toml:"parallel"`       // CF-04
 	Limits     Limits        `toml:"limits"`         // CF-05
 	Improve    Improve       `toml:"improve"`        // CF-09
