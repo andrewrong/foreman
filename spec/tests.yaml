@@ -426,6 +426,7 @@ tests:
 - {"name":"test:docker-watch-reports-stopped-container","covers":["D-472"]}
 - {"name":"test:docker-watch-writes-only-on-change","covers":["D-488"]}
 - {"name":"test:docs-status-from-tracked-mirror","covers":["D-143"]}
+- {"name":"test:draft-accepts-commands-without-origin-ref","covers":["D-489"]}
 - {"name":"test:draft-check-acceptance-base-failure-shown","covers":["D-424"]}
 - {"name":"test:draft-check-acceptance-clean-checkout","covers":["D-424"]}
 - {"name":"test:draft-check-acceptance-env-unbuildable-reports-reason","covers":["D-424"]}
@@ -456,6 +457,7 @@ tests:
 - {"name":"test:draft-rejection-names-criteria-and-numbers","covers":["D-223"]}
 - {"name":"test:draft-rejection-no-planner-no-requirement","covers":["D-223"]}
 - {"name":"test:draft-rejects-mixed-kind-or-layers","covers":["D-223"]}
+- {"name":"test:draft-rejects-origin-remote-ref","covers":["D-489"]}
 - {"name":"test:draft-rejects-too-many-acceptance-items","covers":["D-223"]}
 - {"name":"test:draft-rejects-unexecutable-acceptance","covers":["D-223"]}
 - {"name":"test:draft-submit-delivers-to-the-inbox","covers":["D-372"]}

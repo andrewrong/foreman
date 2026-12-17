@@ -2963,3 +2963,9 @@ decisions:
     enforced_by: "test:keeper-state-write-on-change；test:docker-watch-writes-only-on-change"
     status: active
     # end D-488
+  - id: D-489
+    date: 2026-12-17
+    statement: "（任务 489；事因：一条 draft 的 command 验收项运行 git diff --quiet origin/main -- compose.yaml Dockerfile；流水线的会话克隆没有 origin/* 远程跟踪引用，git 以 128 退出（bad revision 'origin/main'），需求卡在 L0 且提交后不能修改验收，用 main 则正常）D-489 补充 D-296 的提交处校验：foreman draft check 与收件箱共用的草稿校验（validate.DraftFor）拒绝 verify=command、其命令把 origin/<x> 修订交给 git 的验收项，错误码 E-ACC.remote_ref，提示改用本地分支名（如 main）。判定用既有的 shell 分段与分词（model.GitOriginRefs）：某一段（跳过前导 VAR=值）的第一个词是 git，其后、第一个 -- 之前的某个词以 origin/ 开头，或在 ^、..、... 之后出现 origin/（origin/main、origin/HEAD、origin/main...HEAD、HEAD..origin/main）。只管 git：非 git 命令里的 origin/（grep 模式、echo）、路径（docs/origin/x、-- 之后的路径）和 --grep=origin/x 之类带前缀的选项值不拒绝。skills/foreman-submit 的“常见拒绝”表新增一行。未覆盖：refs/remotes/origin/x 与 git 别名/脚本内部的 origin 引用不检查；未在真实流水线上重放事因 draft。"
+    enforced_by: "test:draft-rejects-origin-remote-ref；test:draft-accepts-commands-without-origin-ref"
+    status: active
+    # end D-489

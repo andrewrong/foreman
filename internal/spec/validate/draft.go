@@ -72,6 +72,7 @@ func DraftFor(d model.Draft, env LocalEnv) ([]string, model.Requirement, []model
 	problems = append(problems, localEnvProblems(d.Spec.Outcome, env)...)
 	problems = append(problems, textProblems(d, env)...)
 	problems = append(problems, ciNameProblems(d.Spec.Outcome, env)...)
+	problems = append(problems, remoteRefProblems(d.Spec.Outcome)...)
 	req.Spec.Sizing = &model.Sizing{Kind: d.Kind, Layers: slices.Clone(d.Layers), EstLines: d.EstLines,
 		Large: d.EstLines >= LargeEstLines && d.EstLines <= MaxEstLines}
 	var steps []model.Step

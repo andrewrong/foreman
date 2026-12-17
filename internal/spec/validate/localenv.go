@@ -102,3 +102,20 @@ func textProblems(d model.Draft, env LocalEnv) []string {
 	}
 	return out
 }
+
+// remoteRefProblems rejects verify=command items that hand git an origin/*
+// revision (D-489): the pipeline's session clones have no remote-tracking refs,
+// so git exits 128 and the requirement would stick in L0 with no way to amend.
+func remoteRefProblems(outcome []model.Acceptance) []string {
+	var out []string
+	for i, a := range outcome {
+		if a.Verify != model.VerifyCommand {
+			continue
+		}
+		for _, ref := range model.GitOriginRefs(a.VerifyDetail) {
+			out = append(out, fmt.Sprintf("outcome[%d].verify_detail: E-ACC.remote_ref: %s: the command passes %q to git, but session clones have no origin/* refs (git exits 128: bad revision), so it can never pass; "+
+				"use the local branch name instead, e.g. `main` (会话克隆里没有 origin/* 远程引用，请改用本地分支名，如 main) (D-489)", i, a.ID, ref))
+		}
+	}
+	return out
+}
