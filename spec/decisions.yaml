@@ -3026,3 +3026,9 @@ decisions:
     enforced_by: "test:web-serves-built-spa-with-fallback"
     status: active
     # end D-500
+  - id: D-502
+    date: 2026-12-17
+    statement: "（任务 short-ram-root；owner 2026-12-17 批准：只保留一块短名内存盘，路径来自单一配置；补充 D-499，只在文本里引用，不写 amends，不修改它）D-502：① tmp_root 的长度限制改为对解析符号链接后的真实路径检查，上限 13 字节（internal/shorttmp.MaxRootLen＝32 − \"/\" − \"fm-\" − noter 的 run id 8 字节 − \"-\" − 6 位标签），替代 D-499 ① 的“原始字符串 ≤18 字节”；目录尚不存在时按原始字符串判断；报错写明解析后的路径、实际字节数与上限。长度预算常量集中在新增的 internal/shorttmp（模块 shorttmp，config、sandbox、app 共用），noter 的 run id 改为 n＋时钟 base36 6 位＋计数 1 位（shorttmp.NoterRunID），不再随计数变长。② 沙箱子进程环境的 CARGO_TARGET_DIR（profile 缓存 cargo-target）在有短 TMPDIR 时放在 <TMPDIR>/cargo-target（policy.LangCache），随 tmp_root 走，Run 结束随短目录删除；无短 TMPDIR 时不变。③ 未覆盖：真实内存盘、真实 srt 与 cargo 构建未实测；keeper 部署构建仍不读 tmp_root；fw-*/fm-* 启动清扫缺口未处理。"
+    enforced_by: "test:tmp-root-limit-resolved；test:short-tmp-budget；test:noter-run-id-fits-short-tmp；test:cargo-target-follows-short-tmpdir"
+    status: active
+    # end D-502

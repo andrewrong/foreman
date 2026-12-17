@@ -11,11 +11,12 @@ import (
 	"syscall"
 
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 const (
-	shortTmpPrefix = "fm-"
-	shortTmpTagLen = 6 // hex digits of the tag
+	shortTmpPrefix = shorttmp.Prefix
+	shortTmpTagLen = shorttmp.TagLen // hex digits of the tag
 )
 
 // TmpRootEnv names the variable that moves the temp root (D-499): the directory
