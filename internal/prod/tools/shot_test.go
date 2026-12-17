@@ -288,13 +288,16 @@ func TestProdShotRealBrowser(t *testing.T) {
 		w.b.BrowserCache = home
 	}
 	w.b.BrowserPath = os.Getenv("FOREMAN_BROWSER")
-	if _, err := FindBrowser(w.b.BrowserPath, w.b.BrowserCache); err != nil {
+	bin, err := FindBrowser(w.b.BrowserPath, w.b.BrowserCache)
+	if err != nil {
 		t.Skip("no headless browser installed: " + err.Error())
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second) // hang-guard
 	defer cancel()
+	began := clock.Real().Now()
 	got, err := w.b.Do(ctx, Request{Project: "demo", Tool: "shot", Target: "web", Path: "/page", Width: 390, As: "ann"})
 	if err != nil {
+		diagnoseBrowser(t, bin, clock.Real().Now().Sub(began))
 		t.Fatal(err)
 	}
 	rep, err := ParseShotReply(got)
@@ -323,13 +326,7 @@ func TestProdShotRetriesWithoutSandboxWhenKernelRefuses(t *testing.T) {
 		{"other failure", "FATAL: missing libfoo.so", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			runs := filepath.Join(dir, "runs")
-			fake := filepath.Join(dir, "fake-browser")
-			script := "#!/bin/sh\necho \"$@\" >> '" + runs + "'\necho '" + tc.stderr + "' >&2\nexit 1\n"
-			if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
-				t.Fatal(err)
-			}
+			fake, runs := fakeBrowser(t, tc.stderr)
 			w, _ := shotWorld(t, "http://127.0.0.1:8123")
 			w.b.Shot = nil
 			w.b.BrowserPath = fake
@@ -360,16 +357,6 @@ func TestProdShotRetriesWithoutSandboxWhenKernelRefuses(t *testing.T) {
 // browser without the sandbox at once, and a refusal found by the retry is
 // remembered so only the first call pays.
 func TestProdShotStartsWithoutSandboxWhenHostRefusesIt(t *testing.T) {
-	fakeBrowser := func(t *testing.T, stderr string) (string, string) {
-		dir := t.TempDir()
-		runs := filepath.Join(dir, "runs")
-		fake := filepath.Join(dir, "fake-browser")
-		script := "#!/bin/sh\necho \"$@\" >> '" + runs + "'\necho '" + stderr + "' >&2\nexit 1\n"
-		if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		return fake, runs
-	}
 	call := func(w *world) {
 		_, _ = w.do(Request{Project: "demo", Tool: "shot", Target: "web", As: "ann"})
 	}
@@ -396,6 +383,20 @@ func TestProdShotStartsWithoutSandboxWhenHostRefusesIt(t *testing.T) {
 			t.Errorf("want 3 starts (sandbox, retry, then straight to --no-sandbox), got %d:\n%s", n, data)
 		}
 	})
+}
+
+// fakeBrowser writes a shell script that appends its argv to a runs file,
+// prints stderr and fails; it returns the script and the runs file.
+func fakeBrowser(t *testing.T, stderr string) (fake, runs string) {
+	t.Helper()
+	dir := t.TempDir()
+	runs = filepath.Join(dir, "runs")
+	fake = filepath.Join(dir, "fake-browser")
+	script := "#!/bin/sh\necho \"$@\" >> '" + runs + "'\necho '" + stderr + "' >&2\nexit 1\n"
+	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return fake, runs
 }
 
 // D-503: the sysctls that make Chrome's sandbox unusable on Linux.
