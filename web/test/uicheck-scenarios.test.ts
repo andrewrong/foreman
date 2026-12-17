@@ -6,7 +6,6 @@ const spec: DataSpec = {
   ids: ['name'],
   text: ['$.data.services[*].name', '$.data.services[*].detail'],
   number: ['$.data.services[*].health_bad'],
-  counts: ['$.data.total'],
 }
 const base = () => ({
   keeper: 'kept-outside-the-declared-paths',
@@ -26,10 +25,10 @@ describe('uicheck scenario mutators', () => {
     expect(refs.map((r) => (r.obj as Record<string, unknown>)[r.key])).toEqual(['alpha', 'beta'])
   })
 
-  it('empty clears the declared list and zeroes the declared counts only', () => {
+  it('empty clears the declared list only', () => {
     const out = applyScenario(base(), spec, 'empty')
     expect(out.data.services).toEqual([])
-    expect(out.data.total).toBe(0)
+    expect(out.data.total).toBe(2)
     expect(out.data.status).toBe('ok')
     expect(out.keeper).toBe('kept-outside-the-declared-paths')
   })

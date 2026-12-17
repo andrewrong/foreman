@@ -1,5 +1,6 @@
 import { cva, type VariantProps } from 'class-variance-authority'
 import type { ComponentProps } from 'react'
+import { Dot } from '@/components/parts'
 import { cn } from '@/lib/utils'
 
 // Status colours carry meaning only (never decoration): ok healthy, warn needs
@@ -20,20 +21,10 @@ const badgeVariants = cva('inline-flex h-[22px] items-center gap-1.5 rounded-ful
   defaultVariants: { variant: 'outline' },
 })
 
-const DOT: Record<string, string> = {
-  ok: 'bg-ok-dot',
-  warn: 'bg-warn-dot',
-  fail: 'bg-fail-dot',
-  run: 'bg-run-dot pulse',
-  wait: 'bg-wait-dot',
-  mute: 'bg-mute-dot',
-}
-
 export function Badge({ className, variant, children, ...props }: ComponentProps<'span'> & VariantProps<typeof badgeVariants>) {
-  const dot = variant ? DOT[variant] : undefined
   return (
     <span data-slot="badge" className={cn(badgeVariants({ variant }), className)} {...props}>
-      {dot ? <span aria-hidden className={cn('size-[7px] shrink-0 rounded-full', dot)} /> : null}
+      {variant && variant !== 'outline' ? <Dot tone={variant} className="size-[7px]" /> : null}
       {children}
     </span>
   )

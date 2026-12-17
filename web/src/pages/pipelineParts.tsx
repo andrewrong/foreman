@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Panel } from '@/components/parts'
 import type { Tone } from '@/lib/overview'
 import { prHref } from '@/lib/pipeline'
 import type { Req } from '@/lib/types'
@@ -15,15 +15,15 @@ export const TONE_BORDER: Record<Tone, string> = {
 
 export function Section({ name, aside, children }: { name: string; aside?: ReactNode; children: ReactNode }) {
   return (
-    <Card>
+    <Panel>
       <section aria-label={name}>
-        <CardHeader>
-          <CardTitle>{name}</CardTitle>
+        <div className="flex items-center justify-between gap-2 px-3.5 pt-3">
+          <h2 className="text-[13px] font-[650] text-ink-2">{name}</h2>
           {aside}
-        </CardHeader>
-        <CardContent>{children}</CardContent>
+        </div>
+        <div className="px-3.5 pb-3 pt-2">{children}</div>
       </section>
-    </Card>
+    </Panel>
   )
 }
 

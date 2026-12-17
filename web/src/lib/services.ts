@@ -29,7 +29,3 @@ export function problemFirst(list: Service[]): Service[] {
   const rank = (s: Service) => (s.status === 'down' ? RANK.down! : (RANK[serviceState(s)] ?? 3))
   return list.map((s, i) => ({ s, i })).sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i).map((x) => x.s)
 }
-
-export function isProblem(s: Service): boolean {
-  return serviceState(s) === 'problem'
-}

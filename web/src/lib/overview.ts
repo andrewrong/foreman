@@ -11,6 +11,10 @@ export function serviceState(s: Service): ServiceState {
   return s.status === 'ok' || s.status === 'problem' ? s.status : 'unknown'
 }
 
+export function isProblem(s: Service): boolean {
+  return serviceState(s) === 'problem'
+}
+
 export function countServices(list: Service[]) {
   const c = { ok: 0, problem: 0, unknown: 0 }
   for (const s of list) c[serviceState(s)]++
@@ -57,6 +61,12 @@ export function reqLabel(r: Req): string {
 
 export function openAsks(d: StatusData): Wait[] {
   return (d.waiting ?? []).filter((w) => !w.dev)
+}
+
+// openAskList: the questions waiting for the owner (the nav badge and the
+// attention list both count these).
+export function openAskList(d: StatusData): Wait[] {
+  return openAsks(d).filter((w) => w.kind === 'ask')
 }
 
 export interface Failure {

@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { Chip } from '@/components/parts'
 import { Badge } from '@/components/ui/badge'
-import { ago, type Tone } from '@/lib/overview'
+import type { Tone } from '@/lib/overview'
 import { prHref, projectOf, stageSequence } from '@/lib/pipeline'
 import { ciLabel, safeHref, type PrIndex } from '@/lib/prs'
 import type { Req } from '@/lib/types'
@@ -31,12 +31,10 @@ export function PrChips({ r, idx }: { r: Req; idx: PrIndex | null }) {
   )
 }
 
-const NEEDS: Tone[] = ['wait']
-
 // Card is one requirement: id and age on top, a clamped title, chips below.
 export function Card({ r, tone, status, kind, extra, children }: { r: Req; tone: Tone; status: string; kind: string; extra?: string; children?: React.ReactNode }) {
   return (
-    <li data-status={kind} className={cn('rounded-xl border bg-surface p-3', NEEDS.includes(tone) ? 'border-wait-dot bg-wait-bg' : 'border-line')}>
+    <li data-status={kind} className={cn('rounded-xl border bg-surface p-3', tone === 'wait' ? 'border-wait-dot bg-wait-bg' : 'border-line')}>
       <div className="flex items-center justify-between gap-2 text-xs">
         <Link to={`/pipeline/${encodeURIComponent(r.id)}`} className="mono font-[600] hover:underline">
           {r.id}
@@ -62,8 +60,4 @@ export function Stepper({ r }: { r: Req }) {
       ))}
     </ol>
   )
-}
-
-export function age(at: string | undefined, now: number): string {
-  return ago(at, now)
 }

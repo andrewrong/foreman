@@ -1,4 +1,4 @@
-import { openAsks, serviceState, type Tone } from './overview'
+import { isProblem, openAskList, type Tone } from './overview'
 import { failingCi, syncFailed, syncNote, type PrsData } from './prs'
 import type { ServicesData, StatusData } from './types'
 
@@ -22,11 +22,11 @@ export interface Inputs {
 // as "fine"; the caller decides whether the list may be called quiet.
 export function attention({ status, services, prs, now }: Inputs): AttentionItem[] {
   const out: AttentionItem[] = []
-  for (const a of status ? openAsks(status).filter((w) => w.kind === 'ask') : []) {
+  for (const a of status ? openAskList(status) : []) {
     out.push({ key: `ask-${a.req_id}-${a.ref}`, tone: 'wait', title: `${a.req_id ?? ''} 在等你回答`.trim(), desc: a.title || a.text || a.ref || '', to: `/pipeline/${encodeURIComponent(a.req_id ?? '')}` })
   }
   for (const s of services?.services ?? []) {
-    if (serviceState(s) !== 'problem') continue
+    if (!isProblem(s)) continue
     const why = s.status === 'down' ? '服务已宕机' : (s.problems?.[0]?.detail ?? s.detail ?? '服务异常')
     out.push({ key: `svc-${s.name}`, tone: 'fail', title: s.name, desc: why, to: `/services/${encodeURIComponent(s.name)}` })
   }
@@ -54,8 +54,8 @@ export interface NavCounts {
 // navCounts are the nav badges: problem services, open asks, failing CI.
 export function navCounts(i: Pick<Inputs, 'status' | 'services' | 'prs'>): NavCounts {
   return {
-    services: (i.services?.services ?? []).filter((s) => serviceState(s) === 'problem').length,
-    pipeline: i.status ? openAsks(i.status).filter((w) => w.kind === 'ask').length : 0,
+    services: (i.services?.services ?? []).filter(isProblem).length,
+    pipeline: i.status ? openAskList(i.status).length : 0,
     prs: failingCi(i.prs).length,
   }
 }

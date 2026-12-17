@@ -8,7 +8,6 @@ export type Scenario = 'base' | 'empty' | 'many' | 'long' | 'wide' | 'stress' | 
 export interface DataSpec {
   list?: string // the array that empty clears and many grows
   ids?: string[] // item fields made unique when many clones an item
-  counts?: string[] // totals zeroed together with the list by empty
   text?: string[] // free-text fields lengthened by long
   number?: string[] // numeric fields widened by wide
 }
@@ -53,7 +52,6 @@ const set = (r: Ref, v: unknown) => {
 
 function empty(body: unknown, spec: DataSpec) {
   if (spec.list) for (const r of select(body, spec.list)) set(r, [])
-  for (const c of spec.counts ?? []) for (const r of select(body, c)) set(r, 0)
 }
 
 function many(body: unknown, spec: DataSpec) {
