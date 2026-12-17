@@ -3008,3 +3008,9 @@ decisions:
     enforced_by: "test:status-exposes-pipeline-facts；test:pipeline-recent-lists-finished；test:pipeline-requirement-detail；test:web-proxy-pipeline-endpoints"
     status: active
     # end D-497
+  - id: D-498
+    date: 2026-12-17
+    statement: "（任务 498；owner 2026-12-17 批准；补充 D-267 ⑩ 的部署与核验，只在文本里引用，不写 amends：D-267 已被 D-329 补充，F8 不允许两个活动条目补充同一条，不修改它；事因：foreman ship 只部署并核验服务 foreman，同一仓库同一分支构建的内置服务 foreman-web 留在旧版本，直到有人手工 foreman deploy foreman-web，2026-12-17 当天发生多次，例如 d41d7f3c 发布后 /api/services/history 一直 404）D-498：① 服务集合：ship 从 keeper 的有效服务声明（内置服务加 services.toml 覆盖）取出所有 repo 与 foreman 相同、ref 也相同的服务，foreman 在前，其余按名字排序；没有 ref 的服务（services.toml 声明的）按其仓库所属项目的 default_branch 算；external 服务不在内；不写死 foreman-web 的名字。其他仓库或其他分支的服务不部署也不核验。② 部署：一次请求（keeper 收件箱的 Request 增加 services 列表，手工部署），keeper 在同一批里部署它们，build 与 share_build 共用一次，各服务各自切换。③ 核验：每个服务的 current 指向推送的 SHA 且健康检查通过，上限 ship.verify_timeout；全部通过才退出 0，输出每个服务的名字、版本与健康（<name> <sha7> healthy），再输出 deployed and healthy；超时仍有服务不符则退出 30，逐个输出 deploy not verified: <name> live <sha7> healthy=<bool> <detail>, expected <sha7>。④ ship 进程组守卫检查所有这些服务的进程组，不只是 foreman。⑤ 根因（调查）：keeper 的自动部署只由收件箱里带 repo 的合并通知触发（流水线合并 PR 后由 stages 写入，keeper.go 的 handle），不轮询 origin；foreman ship 直接推送 dev 分支，不产生这条通知，所以 foreman-web 的 deploy=auto 从未被触发，只有 ship 显式请求的 foreman 被部署。本条使 ship 自己请求所有同源服务，该缺口不再影响 ship；流水线之外直接推送 dev 分支的其他途径仍不会触发自动部署，不在本条。⑥ 未覆盖：真实 keeper 的多服务批次（用收件箱加 keeper.Poll 的真实代码路径检验，没有真实二进制与真实 build）。"
+    enforced_by: "test:ship-verifies-cosourced-services；test:ship-cosourced-lagging-service-fails；test:ship-cosourced-unhealthy-service-fails；test:ship-cosourced-selection；test:ship-cosourced-current-per-service；test:ship-command-cosourced-output；test:ship-command-cosourced-lag；test:keeper-deploys-services-of-one-request"
+    status: active
+    # end D-498

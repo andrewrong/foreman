@@ -7,9 +7,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -128,6 +130,7 @@ func buildShip(home, dir string, out io.Writer) (*ship.Ship, error) {
 	if err != nil {
 		return nil, fmt.Errorf("find the git common dir: %w", err)
 	}
+	svcs := cosourced(all, eff, svc)
 	return &ship.Ship{
 		Config: ship.Config{
 			Remote: cfg.Remote, Dev: cfg.DevBranch, CIBranch: cfg.CIBranch,
@@ -140,9 +143,14 @@ func buildShip(home, dir string, out io.Writer) (*ship.Ship, error) {
 		CI:     shipci.CI{Client: fc, Owner: owner, Repo: name, Workflow: cfg.Workflow},
 		Gates:  gate.New(gateConfig(repo, eff.Runtime, out)),
 		Spec:   gate.New(gate.Config{Dir: repo, Out: out}),
-		Deploy: keeperDeployer{home: home, svc: svc},
+		Deploy: keeperDeployer{home: home, svcs: svcs},
 		ProcGuard: func() error {
-			return ship.CheckProcessGroup(syscall.Getpgrp(), servicePgid(svc))
+			for _, s := range svcs {
+				if err := ship.CheckProcessGroup(syscall.Getpgrp(), servicePgid(s)); err != nil {
+					return err
+				}
+			}
+			return nil
 		},
 	}, nil
 }
@@ -177,24 +185,59 @@ func fileExists(p string) bool {
 	return err == nil
 }
 
+// cosourced is every service keeper builds from the same repository and ref
+// as svc (D-498): the built-ins and the services.toml overrides alike, svc
+// first and the rest by name. A service without a ref follows the default
+// branch of the project that serves its repository; an external service is
+// deployed elsewhere and is left out.
+func cosourced(all map[string]*services.Service, eff *schema.Effective, svc *services.Service) []*services.Service {
+	ref := func(s *services.Service) string {
+		if s.Ref != "" {
+			return s.Ref
+		}
+		for _, p := range eff.Projects {
+			if p.GitHubRepo == s.Repo {
+				return p.DefaultBranch
+			}
+		}
+		return ""
+	}
+	out := []*services.Service{svc}
+	for _, name := range slices.Sorted(maps.Keys(all)) {
+		if s := all[name]; s != svc && !s.External() && s.Repo == svc.Repo && ref(s) == ref(svc) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // keeperDeployer deploys through the keeper's inbox and reads the live version
 // and health the way keeper does (ops may not import the keeper).
 type keeperDeployer struct {
 	home string
-	svc  *services.Service
+	svcs []*services.Service
 }
 
+// Deploy queues one request for all services so the keeper shares the build.
 func (d keeperDeployer) Deploy(context.Context) error {
-	return RequestDeploy(d.home, d.svc.Name, "", false)
+	names := make([]string, len(d.svcs))
+	for i, s := range d.svcs {
+		names[i] = s.Name
+	}
+	return RequestDeploys(d.home, names)
 }
 
-func (d keeperDeployer) Current(ctx context.Context) (ship.Current, error) {
-	healthy := d.svc.Health != "" && supervise.Healthy(ctx, d.svc.Health)
-	c := ship.Current{SHA: deploy.CurrentSHA(d.svc), Healthy: healthy}
-	if !healthy {
-		c.Detail = "health check at " + d.svc.Health + " failing"
+func (d keeperDeployer) Current(ctx context.Context) ([]ship.Current, error) {
+	var out []ship.Current
+	for _, s := range d.svcs {
+		healthy := s.Health != "" && supervise.Healthy(ctx, s.Health)
+		c := ship.Current{Service: s.Name, SHA: deploy.CurrentSHA(s), Healthy: healthy}
+		if !healthy {
+			c.Detail = "health check at " + s.Health + " failing"
+		}
+		out = append(out, c)
 	}
-	return c, nil
+	return out, nil
 }
 
 // servicePgid is the process group of the running service, 0 when it is not

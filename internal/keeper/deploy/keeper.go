@@ -5,9 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -23,12 +24,13 @@ import (
 // writes one after a merge (Files = what the merge changed); `foreman deploy`
 // writes one with Manual set.
 type Request struct {
-	ID      string   `json:"id"`
-	Repo    string   `json:"repo,omitempty"`
-	Files   []string `json:"files,omitempty"`
-	Service string   `json:"service,omitempty"`
-	SHA     string   `json:"sha,omitempty"`
-	Manual  bool     `json:"manual,omitempty"`
+	ID       string   `json:"id"`
+	Repo     string   `json:"repo,omitempty"`
+	Files    []string `json:"files,omitempty"`
+	Service  string   `json:"service,omitempty"`
+	Services []string `json:"services,omitempty"` // one batch of several services (D-498)
+	SHA      string   `json:"sha,omitempty"`
+	Manual   bool     `json:"manual,omitempty"`
 	// Restart asks for a restart of Service on its current version
 	// (`foreman restart`, D-161): same drain, health check and resume as a
 	// deploy, no build.
@@ -127,12 +129,7 @@ func (k *Keeper) notify(format string, a ...any) {
 }
 
 func sorted(m map[string]*services.Service) []*services.Service {
-	out := make([]*services.Service, 0, len(m))
-	for _, s := range m {
-		out = append(out, s)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out
+	return slices.SortedFunc(maps.Values(m), func(a, b *services.Service) int { return strings.Compare(a.Name, b.Name) })
 }
 
 // Run adopts what still runs, then polls until ctx ends.
@@ -268,25 +265,28 @@ func (k *Keeper) handle(ctx context.Context, r Request, m map[string]*services.S
 		k.editor().Open(ctx, r.ID, *r.Edit, m)
 		return
 	}
-	if r.Service != "" {
-		s := m[r.Service]
-		if s == nil {
-			k.notify("foreman deploy：没有声明的服务 %s", r.Service)
-			return
+	var batch []*services.Service // one batch shares its builds (D-498)
+	for _, n := range append(r.Services, r.Service) {
+		if n == "" {
+			continue
 		}
-		if r.Stop {
+		if m[n] == nil {
+			k.notify("foreman deploy：没有声明的服务 %s", n)
+			return // nothing is deployed from a request naming an unknown service
+		}
+		batch = append(batch, m[n])
+	}
+	if len(batch) > 0 {
+		switch s := batch[0]; {
+		case r.Stop:
 			k.Dep.StopService(ctx, s)
-			return
-		}
-		if r.Start {
+		case r.Start:
 			k.Dep.StartService(ctx, s)
-			return
-		}
-		if r.Restart {
+		case r.Restart:
 			k.Dep.Restart(ctx, s) // leaves a deploy that waits for CI alone
-			return
+		default:
+			k.after(ctx, k.Dep.deploy(ctx, batch, r.SHA, true, r.Takeover), m)
 		}
-		k.after(ctx, k.Dep.deploy(ctx, []*services.Service{s}, r.SHA, true, r.Takeover), m)
 		return
 	}
 	var auto []*services.Service

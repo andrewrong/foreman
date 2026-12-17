@@ -2,6 +2,7 @@ package ship
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -25,13 +26,22 @@ func (s *Ship) deploy(ctx context.Context, rec *Record, sha string) int {
 			return c
 		}
 		cur, err := s.Deploy.Current(ctx)
-		if err == nil && cur.SHA == sha && cur.Healthy {
+		bad := notLive(cur, sha)
+		if err == nil && len(bad) == 0 {
+			for _, c := range cur {
+				s.say("%s %.7s healthy", c.Service, c.SHA)
+			}
 			s.say("deployed and healthy: %.7s", sha)
 			s.dropWorktrees(context.Background())
 			return ExitOK
 		}
 		if !s.Clock.Now().Before(deadline) {
-			s.say("deploy not verified: live %.7s healthy=%v %s, expected %.7s", cur.SHA, cur.Healthy, cur.Detail, sha)
+			if err != nil {
+				s.say("deploy not verified: %v", err)
+			}
+			for _, b := range bad {
+				s.say("deploy not verified: %s", b)
+			}
 			return ExitDeploy
 		}
 		select {
@@ -39,6 +49,22 @@ func (s *Ship) deploy(ctx context.Context, rec *Record, sha string) int {
 		case <-s.Clock.After(verifyPoll):
 		}
 	}
+}
+
+// notLive describes every service of cur that is not on sha and healthy; an
+// empty answer from the deployer is itself a failure.
+func notLive(cur []Current, sha string) []string {
+	if len(cur) == 0 {
+		return []string{"no service reported"}
+	}
+	var bad []string
+	for _, c := range cur {
+		if c.SHA == sha && c.Healthy {
+			continue
+		}
+		bad = append(bad, fmt.Sprintf("%s live %.7s healthy=%v %s, expected %.7s", c.Service, c.SHA, c.Healthy, c.Detail, sha))
+	}
+	return bad
 }
 
 // dropWorktrees removes the worktree and branch of every shipped task branch

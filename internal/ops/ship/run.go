@@ -62,18 +62,21 @@ type SpecTools interface {
 	SetDir(dir string)
 }
 
-// Current is the live deployment as the service reports it.
+// Current is the live deployment of one service as it reports it.
 type Current struct {
+	Service string
 	SHA     string
 	Healthy bool
 	Detail  string
 }
 
 // Deployer deploys the pushed dev branch and reports what is live. It is
-// implemented by cmd/foreman (ops may not import the keeper).
+// implemented by cmd/foreman (ops may not import the keeper). Deploy is one
+// request for every service built from the same repository and ref as foreman
+// (D-498); Current reports each of them.
 type Deployer interface {
 	Deploy(ctx context.Context) error
-	Current(ctx context.Context) (Current, error)
+	Current(ctx context.Context) ([]Current, error)
 }
 
 // Config is the flag and [ship] configuration of one run.

@@ -97,6 +97,24 @@ func RequestDeploy(home, service, sha string, takeover bool) error {
 	return deploy.Enqueue(home, deploy.Request{Service: service, SHA: sha, Manual: true, Takeover: takeover})
 }
 
+// RequestDeploys is one manual deploy request for several services, so a build
+// they share runs once (D-498; used by `foreman ship`).
+func RequestDeploys(home string, names []string) error {
+	all, err := loadKeeperServices(home)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		if all[name] == nil {
+			return fmt.Errorf("no service %q declared in config/services.toml", name)
+		}
+		if all[name].External() {
+			return fmt.Errorf("%s: %s", name, deploy.ExternalDeployMsg)
+		}
+	}
+	return deploy.Enqueue(home, deploy.Request{Services: names, Manual: true})
+}
+
 // RequestRestart is `foreman restart [service]`: queues a restart of the
 // service on its current version for the keeper (D-161).
 func RequestRestart(home, service string) error {
