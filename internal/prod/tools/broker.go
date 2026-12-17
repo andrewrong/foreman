@@ -1,5 +1,5 @@
 // Package tools implements the foreman prod broker (D-335): list, log, sql,
-// http and audit over one project's declared services and databases, with
+// http, shot (D-503) and audit over one project's declared services and databases, with
 // caller identity, masking and an audit row per call.
 package tools
 
@@ -42,6 +42,14 @@ type Deps struct {
 	Exec func(ctx context.Context, name string, args ...string) ([]byte, error)
 	// Zone reads zone-less log timestamps; nil means the daemon's local zone.
 	Zone *time.Location
+	// Shot loads one page in a headless browser (D-503); nil runs the real one
+	// found through BrowserPath, then BrowserCache's ms-playwright, then PATH.
+	Shot         func(ctx context.Context, spec ShotSpec) (ShotResult, error)
+	BrowserPath  string // explicit browser binary (FOREMAN_BROWSER)
+	BrowserCache string // user cache dir holding ms-playwright
+	// UserNSRefused says the host will not let the browser build its own
+	// sandbox; nil reads the Linux sysctls (D-503).
+	UserNSRefused func() bool
 }
 
 // KeeperProject is the pseudo-project of services that belong to no project
@@ -59,10 +67,11 @@ type KeeperLog struct {
 // Request is one broker call.
 type Request struct {
 	Project string
-	Tool    string // list | log | sql | http | audit
+	Tool    string // list | log | sql | http | shot | audit
 	Target  string // service, database or http name
 	Stmt    string
 	Path    string // http only: GET path (with query) under the service base
+	Width   int    // shot only: viewport width, 0 means 1280 (D-503)
 	ToFile  bool   // http only: the caller writes the body to a file; cap 16 MiB (D-448)
 	Since   string
 	Grep    string
@@ -80,6 +89,8 @@ func (d *Denied) Error() string { return "denied (" + d.Reason + "): " + d.Msg }
 type Broker struct {
 	Deps
 	seq atomic.Int64
+	// noSandbox is set once the browser is known to need --no-sandbox here.
+	noSandbox atomic.Bool
 }
 
 // New builds a Broker.
@@ -114,6 +125,7 @@ type outcome struct {
 	access string
 	rows   int
 	trunc  bool
+	png    []byte // shot only: the image, added to the reply after masking
 }
 
 // Do runs one request and records one audit row, whatever the result.
@@ -152,6 +164,9 @@ func (b *Broker) Do(ctx context.Context, r Request) (string, error) {
 	}
 	text, hits := b.mask(ctx, r, m, out.text)
 	b.record(ctx, e, start, out, err, hits)
+	if out.png != nil && err == nil {
+		text = FormatShotReply(ShotReply{Text: text, PNG: out.png})
+	}
 	return text, err
 }
 
@@ -173,6 +188,8 @@ func (b *Broker) run(ctx context.Context, r Request, p *schema.Project, c caller
 		return b.sql(ctx, p, r, c)
 	case "http":
 		return b.http(ctx, p, r)
+	case "shot":
+		return b.shot(ctx, p, r)
 	case "audit":
 		return b.auditTool(ctx, r)
 	}
@@ -196,6 +213,8 @@ func classify(err error) (result, reason string) {
 		return "ok", ""
 	case errors.As(err, &d):
 		return "denied", d.Reason
+	case errors.Is(err, ErrNoBrowser):
+		return "error", "no-browser"
 	case errors.Is(err, sqlx.ErrTimeout):
 		return "timeout", "timeout"
 	case errors.Is(err, sqlx.ErrRejected):

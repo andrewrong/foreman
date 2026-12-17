@@ -23,7 +23,7 @@ type Entry struct {
 	TS         time.Time
 	Caller     string // run:<id> or window:<name>
 	Project    string
-	Tool       string // list | log | sql | http | audit
+	Tool       string // list | log | sql | http | shot | audit
 	Target     string // service, database or http name
 	ArgsDigest string
 	Access     string // ro | rw | -

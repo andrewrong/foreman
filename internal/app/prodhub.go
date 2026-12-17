@@ -31,14 +31,15 @@ func (a *App) ProdHooks(cfg Config, project func(string) (*schema.Project, bool)
 			_, err := a.Engine.QueueOwnerNotice(ctx, a.Stores.Work, prodLeakKind, subject, text)
 			return err
 		},
-		Secrets: secrets.Checker{},
-		Own:     cfg.OwnSecrets(),
-		Exec:    cfg.DockerExec,
+		Secrets:     secrets.Checker{},
+		Own:         cfg.OwnSecrets(),
+		Exec:        cfg.DockerExec,
+		BrowserPath: cfg.BrowserPath, BrowserCache: cfg.BrowserCache,
 	})
 	return &server.ProdHooks{Do: func(ctx context.Context, r server.ProdRequest) (string, error) {
 		return b.Do(ctx, tools.Request{
 			Project: r.Project, Tool: r.Tool, Target: r.Target, Stmt: r.Stmt, Path: r.Path, ToFile: r.ToFile, Since: r.Since,
-			Grep: r.Grep, Tail: r.Tail, Run: r.Run, As: r.As,
+			Grep: r.Grep, Tail: r.Tail, Width: r.Width, Run: r.Run, As: r.As,
 		})
 	}}
 }

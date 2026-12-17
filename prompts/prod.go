@@ -19,6 +19,7 @@ func DefaultProdCommands() []ProdCommand {
 		{"log <service> [--since 2h] [--grep RE] [--tail N]", "recent log lines of a service"},
 		{`sql <db> "<SELECT>"`, "read-only query of a database"},
 		{"http <service> [<path>] [--out <file>]", "GET only: the service's health URL, or <path> under its base (the path starts with `/` and may carry a query, e.g. `http api /items?x=y`; no absolute URLs, no `..`). Stdout is capped at 1 MiB; for a large page write it with `--out` into `$TMPDIR` (cap 16 MiB; stdout then shows only status, size and path) and extract the fields you need with jq or grep, never print the whole body"},
+		{"shot <service> [<path>] [--width N] [--out <file>]", "screenshot of a registered http service page (foremand renders it in a headless browser outside your sandbox; read-only, nothing is clicked or submitted, only that loopback target and the same `<path>` rules as http). The PNG is saved under `$TMPDIR` (or `--out` inside `$TMPDIR`); default width 1280, `--width 390` is mobile. Stdout shows the HTTP status, the file path, the page's console errors and its failed requests, so you can look at the image and read the errors"},
 		{"audit [--since 24h]", "what prod access was used"},
 	}
 }
