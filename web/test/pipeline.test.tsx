@@ -3,13 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../src/App'
-import { envelope, goldenServicesDown, pipelineStatusUp, recentUp, stubApi, type Reply } from './support/fixtures'
-
-function detailEnv(id: string) {
-  const base = structuredClone(recentUp.data) as { requirements: Record<string, unknown>[] }
-  const req = base.requirements.find((r) => r.id === id) ?? { id }
-  return envelope({ req: req, runs: [], asks: [] })
-}
+import { envelope, goldenServicesDown, pipelineStatusUp, recentUp, requirementUp, stubApi, type Reply } from './support/fixtures'
 
 function mount(path: string, status: Reply = pipelineStatusUp, extra: Record<string, Reply> = {}) {
   const api = stubApi(status, goldenServicesDown, { '/api/v1/requirements/recent': recentUp, ...extra })
@@ -105,7 +99,7 @@ describe('Pipeline page', () => {
   })
 
   it('opens the detail view from a row', async () => {
-    const api = mount('/pipeline', pipelineStatusUp, { '/api/v1/requirement?id=R-beta-1': detailEnv('R-beta-1') })
+    const api = mount('/pipeline', pipelineStatusUp, { '/api/v1/requirement?id=R-beta-1': requirementUp })
     await userEvent.click(await screen.findByRole('link', { name: 'R-beta-1' }))
     expect(await screen.findByRole('heading', { name: /R-beta-1/ })).toBeInTheDocument()
     expect(api.calls).toContain('/api/v1/requirement?id=R-beta-1')
