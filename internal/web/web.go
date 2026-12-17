@@ -38,6 +38,9 @@ type Options struct {
 	Targets func() []peek.Target
 	// Probe overrides the process liveness probe (tests); nil uses ps.
 	Probe func(pid int, start string) string
+	// Assets overrides where the SPA comes from (tests); nil uses the embedded
+	// web/dist, which is only there after `pnpm build`.
+	Assets func() (fsys fs.FS, built bool)
 }
 
 // Envelope is the body of every /api answer. Data is the daemon's own JSON for
@@ -145,7 +148,11 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	dist, built := webui.Dist()
+	assets := s.o.Assets
+	if assets == nil {
+		assets = webui.Dist
+	}
+	dist, built := assets()
 	if !built {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(webui.Unbuilt())

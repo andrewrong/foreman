@@ -371,7 +371,7 @@ tests:
 - {"name":"test:deadline-config-defaults","covers":["D-153"]}
 - {"name":"test:dependency-change-gives-private-cache","covers":["D-178"]}
 - {"name":"test:dependency-change-in-same-run-dir-turns-private","covers":["D-178"]}
-- {"name":"test:deploy-builds-web-when-source-changed","covers":["D-490"]}
+- {"name":"test:deploy-builds-web-when-source-changed","covers":["D-490","D-496"]}
 - {"name":"test:deploy-drain-builds-then-drains","covers":["D-140"]}
 - {"name":"test:deploy-drain-over-http","covers":["D-140"]}
 - {"name":"test:deploy-drain-resumed-without-switch","covers":["D-140"]}
@@ -926,6 +926,7 @@ tests:
 - {"name":"test:prepush-scan-skips-known-commits","covers":["D-203"]}
 - {"name":"test:priority-aging-raises-p2-p3-up-to-p1","covers":["D-187"]}
 - {"name":"test:privacy-repeat-restated-to-coder","covers":["D-160"]}
+- {"name":"test:privguard-allows-web-source-files","covers":["D-496"]}
 - {"name":"test:privguard-binary-rejected","covers":["privguard:P3"]}
 - {"name":"test:privguard-commit-metadata","covers":["privguard:P4"]}
 - {"name":"test:privguard-embedded-rules-load","covers":["D-287"]}
@@ -1459,9 +1460,10 @@ tests:
 - {"name":"test:web-proxy-allowlist","covers":["D-490"]}
 - {"name":"test:web-proxy-daemon-down","covers":["D-490"]}
 - {"name":"test:web-security-headers","covers":["D-490"]}
+- {"name":"test:web-serves-built-spa-with-fallback","covers":["D-496"]}
 - {"name":"test:web-serves-from-home","covers":["D-490","D-491"]}
 - {"name":"test:web-serves-loopback-sources-only","covers":["D-490"]}
-- {"name":"test:web-serves-placeholder-when-unbuilt","covers":["D-490"]}
+- {"name":"test:web-serves-placeholder-when-unbuilt","covers":["D-490","D-496"]}
 - {"name":"test:web-service-declaration","covers":["D-490"]}
 - {"name":"test:web-services-from-keeper-files","covers":["D-490"]}
 - {"name":"test:web-services-unknown-not-healthy","covers":["D-490"]}

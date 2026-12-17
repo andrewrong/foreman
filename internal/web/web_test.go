@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -60,6 +61,8 @@ func newEnv(t *testing.T, daemon bool, statusBody string) *env {
 		Build: "test-build", Clock: clock.NewFake(t0()),
 		Targets: func() []peek.Target { return e.targets },
 		Probe:   func(int, string) string { return peek.Live },
+		// Whether web/dist was built on this machine must not change the tests.
+		Assets: func() (fs.FS, bool) { return nil, false },
 	})
 	return e
 }

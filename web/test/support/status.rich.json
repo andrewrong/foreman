@@ -1,0 +1,29 @@
+{
+  "build": "test-build",
+  "daemon": { "up": true },
+  "generated_at": "2026-12-17T03:04:05Z",
+  "data": {
+    "now": "2026-12-17T03:04:05Z",
+    "daemon": "up",
+    "heartbeat_at": "2026-12-17T03:04:00Z",
+    "startup_known": true,
+    "health": ["proj-a: CI red on main"],
+    "requirements": [
+      { "id": "R-401", "title": "Add cache layer", "priority": "P1", "phase": "building", "hold": "none", "step": "S-2", "state": "running", "stage": "code", "last_run": "2026-12-17T03:00:00Z" },
+      { "id": "R-402", "title": "Fix flaky timer", "priority": "P2", "phase": "building", "hold": "none", "step": "S-1", "state": "queued", "stage": "check", "last_run": "2026-12-17T02:00:00Z" },
+      { "id": "R-403", "title": "Rework parser", "priority": "P1", "phase": "stalled", "hold": "rescue", "step": "S-3", "state": "waiting", "stage": "review", "reason": "review loop exceeded", "note": "bad_result: reviewer returned no verdict", "last_run": "2026-12-17T01:00:00Z" },
+      { "id": "R-404", "title": "Choose storage engine", "priority": "P2", "phase": "building", "hold": "owner", "step": "S-1", "state": "waiting", "stage": "code", "last_run": "2026-12-17T00:30:00Z" },
+      { "id": "R-405", "title": "Draft only", "priority": "P3", "phase": "draft", "hold": "none", "last_run": "0001-01-01T00:00:00Z" }
+    ],
+    "sessions": [
+      { "run_id": "run-1", "req_id": "R-401", "role": "coder", "model": "m", "status": "running", "started_at": "2026-12-17T03:00:00Z", "alive": true }
+    ],
+    "waiting": [
+      { "kind": "ask", "req_id": "R-404", "ref": "A-7", "text": "which engine", "title": "Pick the storage engine", "deadline": "2026-12-18T00:00:00Z" }
+    ],
+    "cost": { "today_usd": 1.5, "today_runs": 3, "week_usd": 9.25, "week_runs": 20 },
+    "rejections": [
+      { "at": "2026-12-17T02:30:00Z", "subject": "draft-cache.md", "message": "acceptance criteria missing" }
+    ]
+  }
+}

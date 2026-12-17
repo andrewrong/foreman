@@ -13,7 +13,7 @@ func allowedExts() map[string]bool {
 	return map[string]bool{
 		".go": true, ".mod": true, ".sum": true, ".md": true, ".yaml": true, ".yml": true,
 		".json": true, ".jsonl": true, ".sql": true, ".rb": true, ".txt": true, ".toml": true,
-		".sh": true, ".html": true, ".css": true, ".js": true, ".ts": true, ".tmpl": true,
+		".sh": true, ".html": true, ".css": true, ".js": true, ".ts": true, ".tsx": true, ".tmpl": true,
 	}
 }
 
