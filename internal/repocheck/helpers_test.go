@@ -18,6 +18,7 @@ type moduleDef struct {
 	Layer    int      `yaml:"layer"`
 	Uses     []string `yaml:"uses"`
 	Packages []string `yaml:"packages"`
+	Phase    string   `yaml:"phase"`
 }
 
 type limits struct {

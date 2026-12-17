@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -43,25 +44,21 @@ func TestWebNoGithubImport(t *testing.T) {
 func TestWebModuleIsV1(t *testing.T) {
 	t.Parallel()
 	root := repoRoot(t)
-	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(modulesPath)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var line string
-	for _, l := range strings.Split(string(data), "\n") {
-		if strings.HasPrefix(strings.TrimSpace(l), "- { module: web,") {
-			line = l
-		}
-	}
-	if line == "" {
-		t.Fatal("modules.yaml has no web module")
-	}
-	if strings.Contains(line, "phase:") {
-		t.Errorf("web module still carries a phase marker: %s", line)
-	}
 	mods, err := loadModules(root)
 	if err != nil {
 		t.Fatal(err)
+	}
+	found := false
+	for _, m := range mods.Modules {
+		if slices.Contains(m.Packages, "internal/web") {
+			found = true
+			if m.Phase != "" {
+				t.Errorf("module %s carries phase %q", m.Module, m.Phase)
+			}
+		}
+	}
+	if !found {
+		t.Error("no module owns internal/web")
 	}
 	for _, p := range mods.Planned {
 		if p.Package == "internal/web" {

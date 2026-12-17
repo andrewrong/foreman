@@ -31,7 +31,7 @@ type env struct {
 }
 
 // newEnv wires the real handler; with daemon the socket answers /v1/status
-// with statusBody (and counts other paths in hits).
+// with statusBody.
 func newEnv(t *testing.T, daemon bool, statusBody string) *env {
 	t.Helper()
 	// A short path: unix socket paths are limited to about 100 bytes.
@@ -65,10 +65,6 @@ func newEnv(t *testing.T, daemon bool, statusBody string) *env {
 }
 
 type reqOpt func(*http.Request)
-
-func drop2(k string, opts []reqOpt) []reqOpt {
-	return append(append([]reqOpt{}, opts...), func(r *http.Request) { r.Header.Del(k) })
-}
 
 func with(k, v string) reqOpt { return func(r *http.Request) { r.Header.Set(k, v) } }
 
@@ -126,7 +122,6 @@ func TestWebServesLoopbackSourcesOnly(t *testing.T) {
 		want int
 	}{
 		{"all guards pass", nil, 200},
-		{"no identity header is needed", nil, 200},
 		{"any host name", []reqOpt{func(r *http.Request) { r.Host = "other.example.net" }}, 200},
 		{"source is not loopback", []reqOpt{func(r *http.Request) { r.RemoteAddr = "100.64." + "0.9:4000" }}, 403},
 		{"source is an unparsable address", []reqOpt{func(r *http.Request) { r.RemoteAddr = "garbage" }}, 403},
@@ -158,15 +153,15 @@ func TestWebPostGuards(t *testing.T) {
 	if got := e.do("POST", "/api/anything", good...).Code; got != http.StatusNotFound {
 		t.Fatalf("a fully guarded POST reaches routing: status %d, want 404", got)
 	}
+	drop := func(k string) []reqOpt {
+		return append(append([]reqOpt{}, good...), func(r *http.Request) { r.Header.Del(k) })
+	}
 	// Any scheme is fine behind a forwarder; the host must match the request.
 	if got := e.do("POST", "/api/anything", append(append([]reqOpt{}, good...), with("Origin", "http://"+host))...).Code; got != http.StatusNotFound {
 		t.Fatalf("http origin with the matching host: status %d, want 404", got)
 	}
-	if got := e.do("POST", "/api/anything", drop2("Sec-Fetch-Site", good)...).Code; got != http.StatusNotFound {
+	if got := e.do("POST", "/api/anything", drop("Sec-Fetch-Site")...).Code; got != http.StatusNotFound {
 		t.Fatalf("no Sec-Fetch-Site (an old browser or curl): status %d, want 404", got)
-	}
-	drop := func(k string) []reqOpt {
-		return append(append([]reqOpt{}, good...), func(r *http.Request) { r.Header.Del(k) })
 	}
 	bad := map[string][]reqOpt{
 		"no origin":          drop("Origin"),
@@ -333,7 +328,7 @@ func TestWebServicesFromKeeperFiles(t *testing.T) {
 func TestWebServicesUnknownNotHealthy(t *testing.T) {
 	e := newEnv(t, false, "")
 	servicesFixture(t, e) // no keeper lock held: its files are not evidence
-	var data ServicesData
+	var data peek.Snapshot
 	env := decode(t, e.do("GET", "/api/services"))
 	if err := json.Unmarshal(env.Data, &data); err != nil {
 		t.Fatal(err)

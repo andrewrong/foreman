@@ -265,15 +265,6 @@ func readJSON(path string, v any) string {
 	return "present"
 }
 
-type deployLine struct {
-	Time    string  `json:"time"`
-	From    string  `json:"from"`
-	To      string  `json:"to"`
-	Result  string  `json:"result"`
-	Detail  string  `json:"detail"`
-	Seconds float64 `json:"seconds"`
-}
-
 func lastDeploy(path string) (*Deploy, string) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -284,9 +275,10 @@ func lastDeploy(path string) (*Deploy, string) {
 	}
 	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
-		var d deployLine
+		var d Deploy
 		if json.Unmarshal([]byte(lines[i]), &d) == nil && d.Result != "" {
-			return &Deploy{Time: rfc(d.Time), From: d.From, To: d.To, Result: d.Result, Detail: d.Detail, Seconds: d.Seconds}, "present"
+			d.Time = rfc(d.Time)
+			return &d, "present"
 		}
 	}
 	return nil, "missing"

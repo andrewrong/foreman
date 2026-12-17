@@ -55,12 +55,6 @@ type Daemon struct {
 	Up bool `json:"up"`
 }
 
-// ServicesData is the data of GET /api/services.
-type ServicesData struct {
-	Keeper   string         `json:"keeper"`
-	Services []peek.Service `json:"services"`
-}
-
 // passthrough is the GET allowlist: web path to daemon path, exact matches
 // only, no query string forwarded. Adding a route is a decision, not a prefix.
 func passthrough() map[string]string {
@@ -127,7 +121,7 @@ func (s *Server) services(w http.ResponseWriter, _ *http.Request) {
 		declared = s.o.Targets()
 	}
 	snap := peek.Reader{Home: s.o.Home, Probe: s.o.Probe}.Read(peek.Discover(s.o.Home, declared))
-	data, err := json.Marshal(ServicesData{Keeper: snap.Keeper, Services: snap.Services})
+	data, err := json.Marshal(snap)
 	if err != nil {
 		reply(w, http.StatusInternalServerError, s.envelope(false, nil, err.Error()))
 		return
