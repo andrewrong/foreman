@@ -42,6 +42,7 @@ var keyTable = []keyRow{
 	{"session_git.name", "runtime.toml", "string", "owner", "D-082", ""},
 	{"session_git.email", "runtime.toml", "string", "owner", "D-082", ""},
 	{"api.listen", "runtime.toml", "string", "127.0.0.1:27740", "D-140", ""},
+	{"web.listen", "runtime.toml", "string", "127.0.0.1:27741", "D-490", ""},
 	{"run.silent_after", "runtime.toml", "duration", "15m", "D-141", ""},
 	{"run.silent_bash_grace", "runtime.toml", "duration", "5m", "D-141", ""},
 	{"run.quota_fallback", "runtime.toml", "duration", "30m", "D-173", ""},

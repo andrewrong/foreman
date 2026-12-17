@@ -1,0 +1,8 @@
+{
+  "build": "test-build",
+  "daemon": {
+    "up": false
+  },
+  "data": null,
+  "generated_at": "2026-12-17T03:04:05Z"
+}

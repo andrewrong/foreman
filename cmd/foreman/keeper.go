@@ -15,6 +15,7 @@ import (
 	"github.com/andrewrong/foreman/internal/keeper/checks"
 	"github.com/andrewrong/foreman/internal/keeper/configedit"
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
+	"github.com/andrewrong/foreman/internal/keeper/deploy/webbuild"
 	"github.com/andrewrong/foreman/internal/keeper/dockerway"
 	"github.com/andrewrong/foreman/internal/keeper/ownerask"
 	"github.com/andrewrong/foreman/internal/keeper/services"
@@ -63,6 +64,9 @@ func loadKeeperWithServices(home string, candidates map[string][]byte, servicesT
 	}
 	if p, ok := eff.Projects["foreman"]; ok && all[deploy.SelfName] == nil {
 		all[deploy.SelfName] = deploy.Self(home, p.GitHubRepo, eff.Runtime.API.Listen)
+	}
+	if p, ok := eff.Projects["foreman"]; ok && all[webbuild.Name] == nil {
+		all[webbuild.Name] = webbuild.Service(home, p.GitHubRepo, eff.Runtime.Web.Listen)
 	}
 	return all, eff, nil
 }
@@ -190,6 +194,7 @@ func newKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*s
 	dep.Fetch = deploy.SourceFetchBin(home, bin)
 	if self := all[deploy.SelfName]; self != nil {
 		deploy.SelfHooks(dep, self)
+		dep.PreBuild = (&webbuild.Builder{Repo: self.Repo, Clock: clk}).PreBuild // builds web/ (D-490)
 	}
 	k := &deploy.Keeper{Home: home, Clock: clk, Dep: dep, Sup: sup, Owner: owner, Out: out, Notify: out.Send,
 		Services: func() (map[string]*services.Service, error) {

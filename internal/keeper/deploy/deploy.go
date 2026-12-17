@@ -52,8 +52,9 @@ type Deployer struct {
 	BuildTimeout time.Duration
 	// Mise is the mise binary (default: found on PATH); Environ is the env
 	// builds inherit from (default os.Environ). Both are for tests (D-417).
-	Mise    string
-	Environ func() []string
+	Mise     string
+	Environ  func() []string
+	PreBuild func(ctx context.Context, svc *services.Service, dir, mise string, env []string, notify func(string, ...any)) // before a host build; never fails the deploy (D-490)
 	// Probes replaces the HTTP health probe of a service by name (tests);
 	// Check adds a check of the new release before the switch (foreman
 	// itself: `foreman version`).

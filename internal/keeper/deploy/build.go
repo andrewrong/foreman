@@ -72,20 +72,16 @@ func (d *Deployer) checkout(ctx context.Context, svc *services.Service, sha stri
 	if err := d.fetchSource(ctx, svc.Repo, dir); err != nil {
 		return "", err
 	}
+	rev := sha
 	if sha == "" {
-		rev := "origin/" + svc.Ref
+		rev = "origin/" + svc.Ref
 		if svc.Ref == "" {
 			rev = "origin/HEAD"
 		}
-		var err error
-		if sha, err = git(ctx, dir, "rev-parse", "--verify", rev+"^{commit}"); err != nil {
-			return "", err
-		}
-	} else {
-		var err error
-		if sha, err = git(ctx, dir, "rev-parse", "--verify", sha+"^{commit}"); err != nil {
-			return "", err
-		}
+	}
+	sha, err := git(ctx, dir, "rev-parse", "--verify", rev+"^{commit}")
+	if err != nil {
+		return "", err
 	}
 	if _, err := git(ctx, dir, "checkout", "-q", "-f", "--detach", sha); err != nil {
 		return "", err
@@ -119,6 +115,9 @@ func (d *Deployer) build(ctx context.Context, svc *services.Service) error {
 	environ := os.Environ
 	if d.Environ != nil {
 		environ = d.Environ
+	}
+	if d.PreBuild != nil {
+		d.PreBuild(ctx, svc, dir, mise, environ(), d.notify)
 	}
 	timeout := d.BuildTimeout
 	if timeout <= 0 {

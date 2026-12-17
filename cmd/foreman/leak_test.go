@@ -28,6 +28,7 @@ type leakScenario struct {
 	args     []string
 	secret   string
 	fileMode os.FileMode
+	runtime  string // extra runtime.toml text appended last
 }
 
 // leakTable lists every subcommand of cmd/foreman with the scenarios that
@@ -117,6 +118,10 @@ func leakTable() map[string][]leakScenario {
 		"ship": {
 			{name: "not a repository", args: []string{"ship", "--dir", "/nonexistent", "task/x"}, secret: shortSentinel, fileMode: 0o600},
 		},
+		"web": {
+			// A non-loopback listen makes foreman web exit at once; any valid web config would serve forever.
+			{name: "web listen not loopback", args: []string{"web"}, secret: shortSentinel, fileMode: 0o600, runtime: "[web]\nlisten = \"0.0.0.0:27741\"\n"},
+		},
 		"resume-all": {
 			{name: "daemon not running", args: []string{"resume-all"}, secret: shortSentinel, fileMode: 0o600},
 		},
@@ -163,7 +168,7 @@ func leakEnv(t *testing.T, sc leakScenario) (home string) {
 	cfg := filepath.Join(home, "config")
 	write(filepath.Join(cfg, "runtime.toml"), "secrets_dir = \""+secretsDir+"\"\n[parallel]\nworkers = 1\n[sandbox]\nsrt_path = \""+bin+"/srt\"\n"+
 		"node_dir = \""+bin+"\"\nread_paths = [\""+bin+"\"]\ndeny_roots = [\"/var/empty\"]\n"+
-		"[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n", 0o600)
+		"[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n"+sc.runtime, 0o600)
 	write(filepath.Join(cfg, "roles.toml"), leakRolesTOML, 0o600)
 	write(filepath.Join(cfg, "projects", "demo.toml"), "repo_path = \""+root+"\"\ngithub_repo = \"acme/widgets\"\ndefault_branch = \"main\"\nl0 = [[\"true\"]]\n", 0o600)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))

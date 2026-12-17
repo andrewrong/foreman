@@ -95,6 +95,7 @@ type Runtime struct {
 	Sandbox    Sandbox       `toml:"sandbox"`        // D-080, D-081
 	SessionGit SessionGit    `toml:"session_git"`    // D-082
 	API        API           `toml:"api"`            // D-140
+	Web        Web           `toml:"web"`            // D-490
 	Run        Run           `toml:"run"`            // D-141
 	Deadlines  Deadlines     `toml:"deadlines"`      // D-153
 	Pipeline   Pipeline      `toml:"pipeline"`       // D-232
@@ -205,6 +206,12 @@ type Run struct {
 // API is the loopback HTTP of foremand that keeper talks to (D-140): /health
 // and /lifecycle/* only. Listen is host:port on a loopback address.
 type API struct {
+	Listen string `toml:"listen"`
+}
+
+// Web is foreman web (D-490): Listen is a loopback host:port that tailnet
+// forwarding (done outside foreman) points at. It is the only web key.
+type Web struct {
 	Listen string `toml:"listen"`
 }
 
