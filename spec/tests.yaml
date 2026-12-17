@@ -68,6 +68,7 @@ tests:
 - {"name":"test:answer-command-refuses-bad-input","covers":["D-281"]}
 - {"name":"test:answer-note-goes-through-daemon","covers":["D-421"]}
 - {"name":"test:api-error-session-rerun-once","covers":["D-141"]}
+- {"name":"test:api-prs-served-from-mirror","covers":["D-494"]}
 - {"name":"test:app-own-secrets-reach-privacy-checks","covers":["D-287"]}
 - {"name":"test:ask-counts-single-source","covers":["D-012","D-071","entities:entities"]}
 - {"name":"test:ask-format-validation","covers":["D-012"]}
@@ -545,6 +546,8 @@ tests:
 - {"name":"test:forge-graphql-cost","covers":["forge:FG-8"]}
 - {"name":"test:forge-list-pagination","covers":["D-196"]}
 - {"name":"test:forge-live-smoke","covers":["D-075"]}
+- {"name":"test:forge-pr-mirror-query","covers":["D-494"]}
+- {"name":"test:forge-pr-recent-change-detector","covers":["D-494"]}
 - {"name":"test:forge-requires-lease","covers":["forge:FG-4"]}
 - {"name":"test:forge-run-number-attempt","covers":["D-267"]}
 - {"name":"test:forge-runs-list-pagination","covers":["D-196"]}
@@ -554,6 +557,7 @@ tests:
 - {"name":"test:forge-text-limits","covers":["D-196"]}
 - {"name":"test:forge-unknown-conclusion-warns-once","covers":["D-196"]}
 - {"name":"test:forge-updates-meter-from-headers","covers":["forge:FG-2"]}
+- {"name":"test:gh-mirror-feeds-prs-endpoint","covers":["D-494"]}
 - {"name":"test:github-ci-action-required-reaches-owner","covers":["D-196","D-266"]}
 - {"name":"test:github-ci-conclusions-decide-l1","covers":["D-196"]}
 - {"name":"test:github-ci-not-yet-reported-keeps-waiting","covers":["D-196"]}
@@ -820,11 +824,22 @@ tests:
 - {"name":"test:merge-stage-github-answers","covers":["D-196"]}
 - {"name":"test:merged-head-covers-ours","covers":["D-196"]}
 - {"name":"test:merges-since-counts-merges-after-the-last-doc-commit","covers":["D-143"]}
+- {"name":"test:mirror-backs-off-on-rate-limit-error","covers":["D-494"]}
+- {"name":"test:mirror-backs-off-when-rate-limit-is-low","covers":["D-494"]}
 - {"name":"test:mirror-contains","covers":["D-416"]}
+- {"name":"test:mirror-error-keeps-rows-and-last-success","covers":["D-494"]}
 - {"name":"test:mirror-fetches-are-serialised","covers":["D-190"]}
+- {"name":"test:mirror-first-sync-stores-prs","covers":["D-494"]}
+- {"name":"test:mirror-full-refresh-every-hour","covers":["D-494"]}
+- {"name":"test:mirror-open-pr-that-merged-is-updated","covers":["D-494"]}
+- {"name":"test:mirror-prunes-old-closed-prs","covers":["D-494"]}
 - {"name":"test:mirror-refetch-does-not-move-imported-branch-back","covers":["D-190"]}
 - {"name":"test:mirror-refetch-keeps-imported-branch","covers":["D-190"]}
+- {"name":"test:mirror-rereads-while-ci-is-pending","covers":["D-494"]}
+- {"name":"test:mirror-skips-graphql-when-unchanged","covers":["D-494"]}
 - {"name":"test:mirror-update-wait-ends-with-context","covers":["D-190"]}
+- {"name":"test:mirror-upserts-only-on-change","covers":["D-494"]}
+- {"name":"test:mirror-waits-for-the-interval","covers":["D-494"]}
 - {"name":"test:mirror-workflow-files-read","covers":["D-435"]}
 - {"name":"test:mise-exec-works-in-sandbox","covers":["D-381"]}
 - {"name":"test:mise-forwards-declared-tool-env","covers":["D-347"]}
@@ -1471,6 +1486,7 @@ tests:
 - {"name":"test:web-proxy-allowlist","covers":["D-490"]}
 - {"name":"test:web-proxy-daemon-down","covers":["D-490"]}
 - {"name":"test:web-proxy-pipeline-endpoints","covers":["D-497"]}
+- {"name":"test:web-proxy-serves-prs","covers":["D-494"]}
 - {"name":"test:web-security-headers","covers":["D-490"]}
 - {"name":"test:web-serves-built-spa-with-fallback","covers":["D-496"]}
 - {"name":"test:web-serves-docker-way-service","covers":["D-493"]}

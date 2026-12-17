@@ -68,6 +68,7 @@ func passthrough() map[string]string {
 		"/api/v1/status":              "/v1/status",
 		"/api/v1/requirements/recent": "/v1/requirements/recent", // D-497
 		requirementPath:               "/v1/requirement",         // D-497
+		"/api/prs":                    "/v1/prs",                 // D-494
 	}
 }
 

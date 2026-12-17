@@ -254,6 +254,7 @@ func (s Source) Handler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(st)
 	})
+	mux.HandleFunc("GET "+PRsPath, s.prsHandler)
 	post := func(path string, do func(ctx context.Context, req string) (string, error)) {
 		mux.HandleFunc("POST "+path, func(w http.ResponseWriter, r *http.Request) {
 			if do == nil {

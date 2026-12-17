@@ -142,7 +142,7 @@ describe('refresh', () => {
 
 describe('routes', () => {
   it.each([
-    ['/prs', 'PR'],
+    ['/nope', '未找到'],
   ])('%s is a placeholder page', async (path, title) => {
     mount(richStatusUp, servicesUp, path)
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()
