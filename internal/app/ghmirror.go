@@ -31,6 +31,9 @@ func (a *App) StartGHMirror(ctx context.Context, cfg Config) {
 			}
 		}
 		m := mirror.Mirror{DB: a.Stores.Work, Ops: a.Ops, Clock: cfg.Clock}
-		clock.Bounded(ctx, cfg.Clock, ghMirrorLimit, func(c context.Context) { m.Sync(c, targets) })
+		clock.Bounded(ctx, cfg.Clock, ghMirrorLimit, func(c context.Context) {
+			_ = a.Ops.EnsureFresh(c) // a stale GraphQL reading would gate every read as unmeasured
+			m.Sync(c, targets)
+		})
 	}()
 }

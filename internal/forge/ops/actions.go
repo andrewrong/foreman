@@ -228,10 +228,18 @@ func (o *Ops) RateLimit(ctx context.Context) error {
 	return nil
 }
 
-// EnsureFresh calls RateLimit at startup (no reading yet) and when the REST
-// reading is older than StaleAfter.
+// EnsureFresh calls RateLimit at startup (no reading yet) and when the REST or
+// the GraphQL reading is older than StaleAfter. Each bucket is renewed only by
+// its own calls or by /rate_limit, so one going stale while the other is kept
+// fresh (the mirror's REST change probe) would otherwise gate every GraphQL
+// call as "stale" for good.
 func (o *Ops) EnsureFresh(ctx context.Context) error {
-	if rd, ok := o.meters.Get(client.ResREST); ok && o.clk.Now().Sub(rd.MeasuredAt) <= StaleAfter {
+	fresh := true
+	for _, res := range []string{client.ResREST, client.ResGraphQL} {
+		rd, ok := o.meters.Get(res)
+		fresh = fresh && ok && o.clk.Now().Sub(rd.MeasuredAt) <= StaleAfter
+	}
+	if fresh {
 		return nil
 	}
 	return o.RateLimit(ctx)
