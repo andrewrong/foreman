@@ -55,6 +55,7 @@ pages:
       - { role: button, name: 全部 }
       - { role: button, name: 有问题 }
       - { role: list, name: 服务列表 }
+      - { role: img, name: 健康历史 }
     empty_state: { text: 没有登记的服务 }
     error_state: { role: alert }
     data:
@@ -66,7 +67,9 @@ pages:
       /api/services/history:
         - list: "$.data.services"
           ids: [name]
-          text: ["$.data.services[*].episodes[*].detail"]
+          text: ["$.data.services[*].name", "$.data.services[*].episodes[*].detail", "$.data.services[*].checks[*].err"]
+          series: ["$.data.services[*].checks"]
+          flags: ["$.data.services[*].checks[*].ok"]
 
   - name: pipeline
     route: /pipeline

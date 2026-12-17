@@ -69,6 +69,40 @@ describe('uicheck scenario mutators', () => {
     expect(JSON.stringify(applyScenario(base(), spec, 'stress'))).toBe(JSON.stringify(a))
   })
 
+  const hist = () => ({
+    data: {
+      services: [
+        { name: 'alpha', episodes: [], checks: [{ at: 't1', ok: true, code: 200 }, { at: 't2', ok: true, code: 200 }] },
+        { name: 'beta', episodes: [], checks: [] },
+      ],
+    },
+  })
+  const histSpec: DataSpec = { series: ['$.data.services[*].checks'], flags: ['$.data.services[*].checks[*].ok'] }
+
+  it('many grows each non-empty series to 200 points far past what a bar can draw, leaving empty ones empty', () => {
+    const out = applyScenario(hist(), histSpec, 'many')
+    expect(out.data.services[0]?.checks).toHaveLength(200)
+    expect(out.data.services[1]?.checks).toHaveLength(0)
+    expect(out.data.services[0]?.checks[199]?.code).toBe(200)
+  })
+
+  it('nodata clears the series but keeps the services', () => {
+    const out = applyScenario(hist(), histSpec, 'nodata')
+    expect(out.data.services.map((s) => s.name)).toEqual(['alpha', 'beta'])
+    expect(out.data.services.every((s) => s.checks.length === 0)).toBe(true)
+  })
+
+  it('down turns every declared flag false and keeps the points', () => {
+    const out = applyScenario(hist(), histSpec, 'down')
+    expect(out.data.services[0]?.checks.map((c) => c.ok)).toEqual([false, false])
+    expect(out.data.services[0]?.checks[0]?.code).toBe(200)
+  })
+
+  it('leaves a spec without series or flags alone under nodata and down', () => {
+    expect(applyScenario(base(), spec, 'nodata')).toEqual(base())
+    expect(applyScenario(base(), spec, 'down')).toEqual(base())
+  })
+
   it('base returns the data unchanged', () => {
     expect(applyScenario(base(), spec, 'base')).toEqual(base())
   })

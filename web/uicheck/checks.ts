@@ -67,6 +67,22 @@ export async function oneLine(page: Page): Promise<Finding[]> {
   return bad.map((d): Finding => ({ level: 'fail', check: 'one-line', detail: `${d} wraps onto more than one line` }))
 }
 
+// Every health bar must fit its row: inside the viewport, with segments wide enough to see.
+export async function healthBars(page: Page): Promise<Finding[]> {
+  const bad = await page.evaluate(() => {
+    const out: string[] = []
+    for (const el of document.querySelectorAll<HTMLElement>('[data-healthbar]')) {
+      const b = el.getBoundingClientRect()
+      const segs = [...el.querySelectorAll<HTMLElement>('[data-seg]')].filter((x) => x.getBoundingClientRect().width > 0)
+      const min = Math.min(...segs.map((x) => x.getBoundingClientRect().width))
+      if (b.right > document.documentElement.clientWidth + 1 || b.left < -1) out.push(`bar outside the viewport (${Math.round(b.left)}..${Math.round(b.right)})`)
+      else if (segs.length === 0 || min < 3) out.push(`${segs.length} visible segments, narrowest ${min.toFixed(1)}px`)
+    }
+    return out
+  })
+  return bad.slice(0, 3).map((d): Finding => ({ level: 'fail', check: 'health-bar', detail: d }))
+}
+
 // Clickable elements must be the hit target at their own center (not covered).
 export async function notObscured(page: Page): Promise<Finding[]> {
   const bad = await page.evaluate(() => {

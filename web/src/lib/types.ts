@@ -146,7 +146,16 @@ export interface Episode {
   detail?: string
 }
 
+// CheckResult is one keeper health check: pass or fail, with the HTTP code or
+// the error text when the check had one (a docker poll has no code).
+export interface CheckResult {
+  at: string
+  ok: boolean
+  code?: number
+  err?: string
+}
+
 export interface ServicesHistoryData {
   window_days?: number
-  services?: { name: string; episodes: Episode[] }[]
+  services?: { name: string; episodes: Episode[]; checks?: CheckResult[] }[]
 }
