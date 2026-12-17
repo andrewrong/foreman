@@ -110,14 +110,11 @@ func (m *Mirror) fail(ctx context.Context, t Target, s state, cause error) {
 	now := m.Clock.Now().UTC()
 	var rl client.RateLimited
 	var sl client.SecondaryLimited
-	var w ops.Waiting
 	switch {
 	case errors.As(cause, &rl) && !rl.Reset.IsZero():
 		s.backoff = stamp(rl.Reset)
 	case errors.As(cause, &sl):
 		s.backoff = stamp(now.Add(sl.RetryAfter))
-	case errors.As(cause, &w):
-		// The gate asked to wait; the next interval tries again.
 	}
 	m.save(ctx, t, s)
 }

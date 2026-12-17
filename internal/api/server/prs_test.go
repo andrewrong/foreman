@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
@@ -31,7 +33,6 @@ func TestApiPrsServedFromMirror(t *testing.T) {
 			`INSERT INTO gh_pulls (repo, project, number, title, url, author, state, draft, head_branch, head_sha, base_branch, ci, review, created_at, updated_at, merged_at, closed_at, synced_at) VALUES
  ('acme/widgets', 'widgets', 3, 'Add digest', 'https://github.com/acme/widgets/pull/3', 'bot', 'open', 1, 'foreman/R-widgets-4', 'abc', 'main', 'pending', 'review_required', '2026-12-02T07:00:00Z', '2026-12-02T08:00:00Z', '', '', '2026-12-02T08:50:00Z'),
  ('acme/widgets', 'widgets', 2, 'Fix leak', 'https://github.com/acme/widgets/pull/2', 'dev', 'merged', 0, 'hand/fix', 'def', 'main', 'success', 'approved', '2026-12-01T07:00:00Z', '2026-12-01T09:00:00Z', '2026-12-01T09:00:00Z', '2026-12-01T09:00:00Z', '2026-12-02T08:50:00Z')`,
-			`INSERT INTO requirements (id, kind, source, priority, spec_version, spec, branch, size) VALUES ('R-widgets-4', 'feature', 'owner', 'P2', 1, '{}', 'foreman/R-widgets-4', 's')`,
 		} {
 			if _, err := tx.Exec(q); err != nil {
 				return err
@@ -40,6 +41,11 @@ func TestApiPrsServedFromMirror(t *testing.T) {
 		return nil
 	})
 	if err != nil {
+		t.Fatal(err)
+	}
+	req := model.Requirement{ID: "R-widgets-4", Kind: model.KindFeature, Source: model.SourceOwner, Priority: "P2", SpecVersion: 1,
+		Spec: model.Spec{Title: "Add digest"}, Branch: "foreman/R-widgets-4", Status: model.StatusSubmitted, Size: "s", Flow: model.FlowBlueprint}
+	if err := state.InsertRequirement(ctx, st.Work, req); err != nil { // C-01: requirements are written through the state package
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()

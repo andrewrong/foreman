@@ -24,9 +24,6 @@ func opPRRecent() spec {
 	return spec{id: "OP-18"}
 }
 
-// mirrorPage is how many PRs each of the two lists of OP-19 reads.
-const mirrorPage = 50
-
 // PRRecentChanged is OP-18: the most recently updated PR of the repository by a
 // conditional GET. changed is false only when GitHub answered 304 from the ETag
 // cache (not counted against the limit); it is a change detector, not a source.
@@ -100,6 +97,8 @@ type mirrorNode struct {
 	} `graphql:"commits(last: 1)"`
 }
 
+// mirrorQuery reads 50 PRs for each of the two lists (the page size is part of
+// the graphql tags below and of the OP-19 contract).
 type mirrorQuery struct {
 	Repository struct {
 		Open struct {

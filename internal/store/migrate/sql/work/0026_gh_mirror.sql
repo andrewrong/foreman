@@ -24,7 +24,6 @@ CREATE TABLE gh_pulls (
     synced_at   TEXT NOT NULL,
     PRIMARY KEY (repo, number)
 ) WITHOUT ROWID;
-CREATE INDEX gh_pulls_project ON gh_pulls (project, updated_at);
 
 -- One row per mirrored repository: when the last attempt and the last success
 -- were, when the last full read was, why the last attempt failed, and until when
