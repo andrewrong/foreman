@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useApi } from '@/lib/data'
-import { countServices, failures, groupByStage, openAsks, reqLabel, reqTone, serviceState, type ServiceState, type Tone } from '@/lib/overview'
+import { ago, countServices, failures, groupByStage, openAsks, reqLabel, reqTone, serviceState, type ServiceState, type Tone } from '@/lib/overview'
 import type { Req, Service, StatusData, Wait } from '@/lib/types'
 
 const SERVICE_BADGE: Record<ServiceState, { tone: Tone; text: string }> = {
@@ -143,7 +143,7 @@ function Asks({ data }: { data: StatusData | null }) {
   )
 }
 
-function Failures({ data, services }: { data: StatusData | null; services: Service[] | null }) {
+function Failures({ data, services, now }: { data: StatusData | null; services: Service[] | null; now: number }) {
   const list = failures(data, services ? { services } : null)
   return (
     <Section name="近期失败">
@@ -156,6 +156,7 @@ function Failures({ data, services }: { data: StatusData | null; services: Servi
           {list.map((f) => (
             <li key={f.key} className="border-l-4 border-l-fail-dot py-2 pl-3 text-sm">
               <span className="font-mono font-medium">{f.source}</span> <span className="text-ink-2">{f.detail}</span>
+              {ago(f.at, now) && <span className="ml-2 text-xs text-ink-3">{ago(f.at, now)}</span>}
             </li>
           ))}
         </ul>
@@ -176,7 +177,7 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: Ton
 }
 
 export function Overview() {
-  const { status, services, loaded, loading, refresh } = useApi()
+  const { status, services, loaded, loading, fetchedAt, refresh } = useApi()
   const data = status.env?.data ?? null
   const running = data?.requirements ? data.requirements.filter((r) => r.state === 'running').length : null
   const asks = data ? openAsks(data).length : null
@@ -208,7 +209,7 @@ export function Overview() {
           <Services />
         </div>
         <div className="flex flex-col gap-4">
-          <Failures data={data} services={services.env?.data?.services ?? null} />
+          <Failures data={data} services={services.env?.data?.services ?? null} now={fetchedAt} />
         </div>
       </div>
       <Requirements data={data} />

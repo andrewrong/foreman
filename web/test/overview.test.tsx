@@ -73,6 +73,20 @@ describe('Overview, daemon up', () => {
     expect(within(box).getByText(/alpha/)).toBeInTheDocument()
   })
 
+  it('lists failures newest first, each with its relative time', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-17T04:30:00Z'))
+    const failing = structuredClone(servicesUp)
+    failing.data.services[0]!.last_deploy!.result = 'failed'
+    mount(richStatusUp, failing)
+    const box = await screen.findByRole('region', { name: '近期失败' })
+    const rows = within(box).getAllByRole('listitem')
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toHaveTextContent(/draft-cache\.md.*2 小时前/)
+    expect(rows[1]).toHaveTextContent(/R-403.*3 小时前/)
+    expect(rows[2]).toHaveTextContent(/alpha.*20 小时前/)
+  })
+
   it('renders the sparse golden status without crashing', async () => {
     mount(goldenStatusUp, servicesUp)
     expect(await screen.findByText('R-1')).toBeInTheDocument()
@@ -110,7 +124,7 @@ describe('refresh', () => {
   })
 
   it('refetches every 30 seconds and stops after unmount', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.useFakeTimers()
     const api = stubApi(richStatusUp, servicesUp)
     vi.stubGlobal('fetch', vi.fn(api.fn))
     const { unmount } = render(
@@ -118,7 +132,10 @@ describe('refresh', () => {
         <App />
       </MemoryRouter>,
     )
-    await screen.findByText('R-401')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByText('R-401')).toBeInTheDocument()
     const before = api.calls.length
     await act(async () => {
       await vi.advanceTimersByTimeAsync(29_000)

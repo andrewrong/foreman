@@ -15,6 +15,8 @@ export interface ApiState {
   services: Slot<ServicesData>
   loaded: boolean
   loading: boolean
+  // fetchedAt is when the data was fetched (ms); relative times are measured from it.
+  fetchedAt: number
   refresh: () => void
 }
 
@@ -38,6 +40,7 @@ export function ApiProvider({ children }: { children: ReactNode }) {
   const [services, setServices] = useState<Slot<ServicesData>>(empty)
   const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [fetchedAt, setFetchedAt] = useState(0)
   const alive = useRef(true)
 
   const fetchAll = useCallback(async () => {
@@ -45,6 +48,7 @@ export function ApiProvider({ children }: { children: ReactNode }) {
     if (!alive.current) return
     setStatus(s)
     setServices(v)
+    setFetchedAt(Date.now())
     setLoaded(true)
     setLoading(false)
   }, [])
@@ -65,7 +69,7 @@ export function ApiProvider({ children }: { children: ReactNode }) {
     }
   }, [fetchAll])
 
-  const value = useMemo(() => ({ status, services, loaded, loading, refresh }), [status, services, loaded, loading, refresh])
+  const value = useMemo(() => ({ status, services, loaded, loading, fetchedAt, refresh }), [status, services, loaded, loading, fetchedAt, refresh])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 

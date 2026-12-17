@@ -16,9 +16,23 @@ const NEXT: Record<Theme, Theme> = { auto: 'light', light: 'dark', dark: 'auto' 
 const THEME_ICON = { auto: Monitor, light: Sun, dark: Moon }
 const THEME_LABEL = { auto: '跟随系统', light: '浅色', dark: '深色' }
 
+let stopFollowing: (() => void) | null = null
+
+// applyTheme always leaves data-theme at light or dark, so the stylesheet has
+// one dark definition. "auto" resolves from the system and tracks its changes.
 function applyTheme(t: Theme) {
-  if (t === 'auto') document.documentElement.removeAttribute('data-theme')
-  else document.documentElement.setAttribute('data-theme', t)
+  const root = document.documentElement
+  stopFollowing?.()
+  stopFollowing = null
+  if (t !== 'auto') {
+    root.setAttribute('data-theme', t)
+    return
+  }
+  const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null
+  const sync = () => root.setAttribute('data-theme', mq?.matches ? 'dark' : 'light')
+  sync()
+  mq?.addEventListener('change', sync)
+  stopFollowing = () => mq?.removeEventListener('change', sync)
 }
 
 function ThemeToggle() {
@@ -46,7 +60,7 @@ function ThemeToggle() {
 
 export function initTheme() {
   const saved = localStorage.getItem('theme')
-  if (saved === 'light' || saved === 'dark') applyTheme(saved)
+  applyTheme(saved === 'light' || saved === 'dark' ? saved : 'auto')
 }
 
 // Shell is the app frame: sidebar from md up, fixed bottom tab bar below it.

@@ -63,40 +63,6 @@
   color-scheme: dark;
 }
 
-/* "auto" (no data-theme) follows the system. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    --bg: oklch(0.16 0.012 255);
-    --surface: oklch(0.205 0.014 255);
-    --surface-2: oklch(0.24 0.014 255);
-    --line: oklch(0.29 0.014 255);
-    --ink: oklch(0.95 0.005 250);
-    --ink-2: oklch(0.77 0.01 250);
-    --ink-3: oklch(0.65 0.012 250);
-    --brand: oklch(0.93 0.01 250);
-    --on-brand: oklch(0.2 0.02 255);
-    --ok: oklch(0.8 0.15 152);
-    --ok-bg: oklch(0.3 0.05 152);
-    --ok-dot: oklch(0.7 0.16 152);
-    --warn: oklch(0.84 0.13 85);
-    --warn-bg: oklch(0.32 0.05 80);
-    --warn-dot: oklch(0.8 0.15 82);
-    --fail: oklch(0.77 0.15 25);
-    --fail-bg: oklch(0.31 0.07 25);
-    --fail-dot: oklch(0.68 0.2 25);
-    --run: oklch(0.78 0.12 250);
-    --run-bg: oklch(0.3 0.06 255);
-    --run-dot: oklch(0.7 0.15 250);
-    --wait: oklch(0.8 0.12 305);
-    --wait-bg: oklch(0.31 0.07 305);
-    --wait-dot: oklch(0.7 0.17 305);
-    --mute: oklch(0.72 0.01 255);
-    --mute-bg: oklch(0.27 0.01 255);
-    --mute-dot: oklch(0.5 0.01 255);
-    color-scheme: dark;
-  }
-}
-
 @theme inline {
   --font-sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'SF Pro Text', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;

@@ -81,5 +81,23 @@ export function failures(status: StatusData | null, services: ServicesData | nul
     const d = s.last_deploy
     if (d && d.result && d.result !== 'ok') out.push({ key: `dep-${s.name}`, source: `部署 ${s.name}`, detail: `${d.result}${d.detail ? `: ${d.detail}` : ''}`, at: d.time })
   }
-  return out
+  return out.sort((a, b) => atMs(b.at) - atMs(a.at))
+}
+
+// atMs is the timestamp in ms, or 0 when absent or the zero time, so
+// undated failures sort last.
+function atMs(at?: string): number {
+  const t = at ? Date.parse(at) : NaN
+  return t > 0 ? t : 0
+}
+
+// ago renders a coarse relative time in Chinese, or '' when there is no real time.
+export function ago(at: string | undefined, now: number): string {
+  const t = atMs(at)
+  if (!t) return ''
+  const min = Math.max(0, Math.floor((now - t) / 60_000))
+  if (min < 1) return '刚刚'
+  if (min < 60) return `${min} 分钟前`
+  if (min < 1440) return `${Math.floor(min / 60)} 小时前`
+  return `${Math.floor(min / 1440)} 天前`
 }
