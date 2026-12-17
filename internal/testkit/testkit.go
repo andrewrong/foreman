@@ -147,3 +147,14 @@ func NewRepo(t testing.TB, files map[string]string) string {
 	CommitAll(t, dir, "init")
 	return dir
 }
+
+// EnvValue is the value of name in a KEY=VALUE environment list, or "" when it
+// is not set.
+func EnvValue(env []string, name string) string {
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, name+"="); ok {
+			return v
+		}
+	}
+	return ""
+}

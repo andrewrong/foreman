@@ -2,7 +2,6 @@ package policy
 
 import (
 	"os"
-	"strings"
 	"testing"
 )
 
@@ -19,16 +18,16 @@ func TestGoTmpdirFollowsRunTmpdir(t *testing.T) {
 	f.in.ShortTmp = short
 	p := mustNew(t, f.in)
 	env := p.Env()
-	if got := envOf(env, "GOTMPDIR"); got != short {
+	if got, _ := envValue(env, "GOTMPDIR"); got != short {
 		t.Errorf("GOTMPDIR = %q, want %q", got, short)
 	}
-	if got := envOf(env, "TMPDIR"); got != short {
+	if got, _ := envValue(env, "TMPDIR"); got != short {
 		t.Errorf("TMPDIR = %q, want %q", got, short)
 	}
 
 	f.in.ShortTmp = ""
 	p = mustNew(t, f.in)
-	if got := envOf(p.Env(), "GOTMPDIR"); got != f.in.RunTmp {
+	if got, _ := envValue(p.Env(), "GOTMPDIR"); got != f.in.RunTmp {
 		t.Errorf("without a short dir GOTMPDIR = %q, want RunTmp %q", got, f.in.RunTmp)
 	}
 
@@ -36,13 +35,4 @@ func TestGoTmpdirFollowsRunTmpdir(t *testing.T) {
 	if _, err := New(f.in); err == nil {
 		t.Error("a credential named GOTMPDIR was accepted")
 	}
-}
-
-func envOf(env []string, name string) string {
-	for _, kv := range env {
-		if v, ok := strings.CutPrefix(kv, name+"="); ok {
-			return v
-		}
-	}
-	return ""
 }

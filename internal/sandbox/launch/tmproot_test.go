@@ -10,15 +10,6 @@ import (
 	"github.com/andrewrong/foreman/internal/testkit"
 )
 
-func envValue(env []string, name string) string {
-	for _, kv := range env {
-		if v, ok := strings.CutPrefix(kv, name+"="); ok {
-			return v
-		}
-	}
-	return ""
-}
-
 // test:tmp-root-moves-run-temp-dirs (D-499): with the temp root set, a Run's
 // short TMPDIR (fm-*) and the language warm-up directory (fw-*) are created
 // under it, not under /tmp, and the child environment of the warm-up points
@@ -46,11 +37,11 @@ func TestTmpRootMovesRunTempDirs(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cleanup()
-	tmp := envValue(pol.Env(), "TMPDIR")
+	tmp := testkit.EnvValue(pol.Env(), "TMPDIR")
 	if filepath.Dir(tmp) != root || !strings.HasPrefix(filepath.Base(tmp), "fw-") {
 		t.Errorf("language warm-up dir %s is not an fw-* directory under %s", tmp, root)
 	}
-	if got := envValue(pol.Env(), "GOTMPDIR"); got != tmp {
+	if got := testkit.EnvValue(pol.Env(), "GOTMPDIR"); got != tmp {
 		t.Errorf("GOTMPDIR = %q, want the run's temp dir %q", got, tmp)
 	}
 	b, err := pol.SettingsJSON()
