@@ -297,6 +297,7 @@ tests:
 - {"name":"test:cleaner-removes-only-in-sessions","covers":["D-179"]}
 - {"name":"test:cleanup-end-reaps-session-descendants","covers":["D-442"]}
 - {"name":"test:client-get-passthrough","covers":["D-490"]}
+- {"name":"test:client-post","covers":["D-506"]}
 - {"name":"test:clock-fake-block-until","covers":["D-267"]}
 - {"name":"test:coder-brief-carries-bug","covers":["D-358","protocol-run:PF-CTX"]}
 - {"name":"test:coder-brief-carries-change-and-verify-detail","covers":["D-182"]}
@@ -1437,6 +1438,10 @@ tests:
 - {"name":"test:submit-skill-examples-valid","covers":["skills:skills"]}
 - {"name":"test:supervise-crash-cap","covers":["D-479"]}
 - {"name":"test:supervise-restarts-until-cap","covers":["D-479"]}
+- {"name":"test:sync-now-audited","covers":["D-506"]}
+- {"name":"test:sync-now-rate-limit","covers":["D-506"]}
+- {"name":"test:sync-now-route","covers":["D-506"]}
+- {"name":"test:sync-now-triggers-mirror","covers":["D-506"]}
 - {"name":"test:systemic-failure-notified-once","covers":["D-141"]}
 - {"name":"test:systemic-notice-names-real-conflict","covers":["D-197"]}
 - {"name":"test:sysv-ipc-build-resolved","covers":["D-313"]}
@@ -1539,6 +1544,7 @@ tests:
 - {"name":"test:web-services-history","covers":["D-493","D-501"]}
 - {"name":"test:web-services-unknown-not-healthy","covers":["D-490"]}
 - {"name":"test:web-starts-with-zero-config","covers":["D-490"]}
+- {"name":"test:web-sync-now-operation","covers":["D-506"]}
 - {"name":"test:window-add-creates-data","covers":["D-373"]}
 - {"name":"test:window-add-cwd-flag-wins","covers":["D-482"]}
 - {"name":"test:window-add-cwd-from-project-config","covers":["D-482"]}

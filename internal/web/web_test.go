@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -31,6 +32,8 @@ type env struct {
 	targets []peek.Target
 	prs     string   // what the fake daemon answers on /v1/prs
 	seen    []string // daemon requests of the pipeline paths (RequestURI)
+	synced  []string // bodies the daemon got on /v1/ops/sync-now (D-506)
+	syncAns int      // the status the fake daemon answers there; 0 is 200
 }
 
 // newEnv wires the real handler; with daemon the socket answers /v1/status
@@ -57,6 +60,17 @@ func newEnv(t *testing.T, daemon bool, statusBody string) *env {
 		mux.HandleFunc("/v1/status", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(statusBody))
+		})
+		mux.HandleFunc("POST /v1/ops/sync-now", func(w http.ResponseWriter, r *http.Request) {
+			b, _ := io.ReadAll(r.Body)
+			e.synced = append(e.synced, string(b))
+			w.Header().Set("Content-Type", "application/json")
+			if e.syncAns != 0 {
+				w.WriteHeader(e.syncAns)
+				_, _ = w.Write([]byte(`{"allowed":false,"reason":"too soon","retry_after_seconds":42}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"allowed":true,"message":"started"}`))
 		})
 		for _, name := range []string{"recent", "requirement"} { // D-497: answered with the daemon's golden bodies
 			path, file := "/v1/requirements/recent", "recent.golden.json"

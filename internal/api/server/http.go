@@ -136,6 +136,8 @@ type Source struct {
 	Resume    func(ctx context.Context, req, reason string) (string, error)
 	Cancel    func(ctx context.Context, req string) (string, error)
 	ResumeAll func(ctx context.Context) (string, error)
+	// SyncNow is the web console's sync-now operation (D-506); nil answers 501.
+	SyncNow SyncNowHook
 	// ReqAdd creates a requirement of a tracking-only project (D-124 ②) and
 	// returns the line to show the caller; nil answers 501.
 	ReqAdd func(ctx context.Context, project, title string) (string, error)
@@ -311,6 +313,7 @@ func (s Source) Handler() http.Handler {
 	s.mountKeeper(mux)
 	s.mountProd(mux)
 	s.mountNotes(mux)
+	s.mountSyncNow(mux)
 	s.mountWindowNote(mux)
 	s.mountWindowCap(mux)
 	jsonPostLimit(mux, ResumePath, s.Resume != nil, 16<<10, func(ctx context.Context, c Command) (string, error) {

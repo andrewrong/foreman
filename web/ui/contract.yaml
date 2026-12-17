@@ -102,6 +102,7 @@ pages:
       - { role: heading, name: 项目 PR }
     data_regions:
       - { role: button, name: 全部项目 }
+      - { role: button, name: 立即同步 } # D-506
     empty_state: { text: 还没有同步到任何 PR }
     error_state: { role: alert }
     data:

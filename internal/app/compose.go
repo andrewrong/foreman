@@ -289,6 +289,8 @@ type App struct {
 	// the periodic default branch look (D-371); basePolled is owned by the one running it.
 	baseBusy   atomic.Bool
 	ghBusy     atomic.Bool  // the GitHub mirror pass (D-494) is running
+	ghForce    atomic.Bool  // the next mirror pass ignores its schedule (sync now, D-506)
+	syncNowMu  sync.Mutex   // serialises the sync-now rate limit (D-506)
 	sweepBusy  atomic.Bool  // the periodic worktree sweep (D-450) is running
 	sweepNext  atomic.Int64 // UnixNano before which it does not start again
 	basePolled map[string]time.Time

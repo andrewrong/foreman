@@ -42,6 +42,9 @@ type Mirror struct {
 	DB    *sqlite.DB
 	Ops   Source
 	Clock clock.Clock
+	// Force reads every target now, whatever its schedule says, and reads it in
+	// full (D-506). A rate-limit backoff still holds.
+	Force bool
 }
 
 type state struct{ try, ok, full, errText, backoff string }
@@ -61,12 +64,12 @@ func (m *Mirror) syncOne(ctx context.Context, t Target) {
 	now := m.Clock.Now().UTC()
 	repo := t.Repo.String()
 	s, pending, err := m.load(ctx, repo)
-	if err != nil || !due(now, s) {
+	if err != nil || (m.Force && inBackoff(now, s)) || (!m.Force && !due(now, s)) {
 		return
 	}
 	s.try = stamp(now)
 	call := ops.Call{Priority: gate.P3, Caller: gate.Caller{Project: t.Project, Role: "mirror"}}
-	full := s.ok == "" || s.full == "" || pending || now.Sub(parse(s.full)) >= FullEvery
+	full := m.Force || s.ok == "" || s.full == "" || pending || now.Sub(parse(s.full)) >= FullEvery
 	if !full {
 		changed, err := m.Ops.PRRecentChanged(ctx, call, t.Repo)
 		if err != nil {
@@ -96,9 +99,11 @@ func (m *Mirror) syncOne(ctx context.Context, t Target) {
 	m.save(ctx, t, s)
 }
 
+func inBackoff(now time.Time, s state) bool { return s.backoff != "" && now.Before(parse(s.backoff)) }
+
 // due reports whether the repository may be asked now.
 func due(now time.Time, s state) bool {
-	if s.backoff != "" && now.Before(parse(s.backoff)) {
+	if inBackoff(now, s) {
 		return false
 	}
 	return s.try == "" || now.Sub(parse(s.try)) >= Interval
