@@ -18,24 +18,33 @@ import (
 // runWindow is `foreman window` (D-372): the wiring of the real process
 // boundary; the command itself is internal/ops/window.
 func runWindow(args []string, stdout, stderr io.Writer) int {
-	exe, err := os.Executable()
+	env, err := windowEnv(stdout, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "foreman window: %v\n", err)
 		return 1
+	}
+	return window.Main(args, env)
+}
+
+// windowEnv is the real process boundary of `foreman window`, as production
+// wires it.
+func windowEnv(stdout, stderr io.Writer) (window.Env, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return window.Env{}, err
 	}
 	user, err := os.UserHomeDir()
 	if err != nil {
-		fmt.Fprintf(stderr, "foreman window: %v\n", err)
-		return 1
+		return window.Env{}, err
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
-		fmt.Fprintf(stderr, "foreman window: %v\n", err)
-		return 1
+		return window.Env{}, err
 	}
 	home, _ := foremanHome() // "" lets window.Main report the missing home
-	return window.Main(args, window.Env{
+	return window.Env{
 		Home: home, UserHome: user, Exe: exe, Cwd: cwd, TmpRoot: tmpRootOf(home), Environ: os.Environ(),
+		Pid: os.Getpid(), Alive: processAlive, // the session follower ends with this process (D-517)
 		Socket:   server.SocketPath,
 		Notes:    func() (string, error) { return daemonNotes(home) },
 		LookPath: exec.LookPath,
@@ -60,7 +69,7 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 			return c.Process.Release()
 		},
 		Stdin: os.Stdin, Stdout: stdout, Stderr: stderr,
-	})
+	}, nil
 }
 
 // processAlive tells whether pid still runs: signal 0 only probes. EPERM means

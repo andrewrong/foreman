@@ -269,7 +269,6 @@ func TestWindowReportFailureIsWarning(t *testing.T) {
 	if r.argv == nil || !strings.Contains(r.errOut.String(), "no fork") {
 		t.Errorf("new window with a failing watcher: argv %q, stderr %q", r.argv, r.errOut.String())
 	}
-	r.startErr = nil
 }
 
 // test:window-sandbox-still-hides-herdr (D-419, D-373)
