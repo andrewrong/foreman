@@ -5,6 +5,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/resource/history"
+	"github.com/andrewrong/foreman/internal/resource/meter"
 )
 
 // watchResources runs the resource alert check (D-120 3). A failure is logged
@@ -47,5 +48,32 @@ func (a *App) ResourceStatus(ctx context.Context) *server.Resources {
 		return out
 	}
 	return &server.Resources{GitHub: conv(s.GitHub), Models: conv(s.Models), RESTLastHour: s.RESTLastHour,
-		GraphQLLastHour: s.GraphQLLastHour, Alerts: s.Alerts}
+		GraphQLLastHour: s.GraphQLLastHour, Alerts: s.Alerts, Quota: a.quotaStatus()}
+}
+
+// quotaStatus is the model quota part of the status (D-515): the windows read
+// so far and the pause line of the gate's model-resource floor.
+func (a *App) quotaStatus() *server.Quota { return a.quotaStatusWith(meter.DefaultConfig()) }
+
+// quotaStatusWith reports no quota at all when the gate config has no model
+// kind: the pause line comes only from that config, never from a guess.
+func (a *App) quotaStatusWith(mc meter.Config) *server.Quota {
+	kind, ok := mc.Resolve("model/claude/" + quotaAccount + "/5h")
+	if !ok {
+		if a.log != nil {
+			a.log.Warn("quota status: no model resource kind in the gate config")
+		}
+		return nil
+	}
+	q := &server.Quota{PausePct: 100 - kind.Floor.Of(100), Windows: []server.QuotaWindow{}}
+	if a.Meters == nil {
+		return q
+	}
+	now := a.Watch.Clock.Now()
+	for _, w := range a.Meters.ModelWindows() {
+		stale := now.Sub(w.MeasuredAt) > mc.StaleAfter || (!w.ResetsAt.IsZero() && now.After(w.ResetsAt))
+		q.Windows = append(q.Windows, server.QuotaWindow{Window: w.Window, UsedPct: w.UsedPct, ResetsAt: w.ResetsAt, MeasuredAt: w.MeasuredAt,
+			Status: w.Status, Stale: stale, OverageStatus: w.OverageStatus, OverageReason: w.OverageReason, UsingOverage: w.UsingOverage})
+	}
+	return q
 }

@@ -11,17 +11,9 @@ import (
 	"github.com/andrewrong/foreman/internal/api/server"
 )
 
-// foreman note runs from inside a requirement window: FOREMAN_HOME reaches the
-// daemon socket, FOREMAN_CALLER names the window (D-378).
-// test:main-note-cli (D-378)
-func TestMainNoteCli(t *testing.T) {
-	home, err := os.MkdirTemp("/tmp", "fmn")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(home) })
-	t.Setenv("FOREMAN_HOME", home)
-	t.Setenv("FOREMAN_CALLER", "optdesk")
+// serveSource runs a daemon socket for src under home until the test ends.
+func serveSource(t *testing.T, home string, src server.Source) {
+	t.Helper()
 	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -29,10 +21,35 @@ func TestMainNoteCli(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); _ = server.Serve(ctx, ln, src.Handler()) }()
+	t.Cleanup(func() { cancel(); <-done })
+}
+
+// noteDaemon serves hooks on a fresh FOREMAN_HOME as the window caller and
+// returns a runner for `foreman ...` that reports exit code, stdout and stderr.
+func noteDaemon(t *testing.T, caller string, hooks *server.NoteHooks) func(args ...string) (int, string, string) {
+	t.Helper()
+	home := shortHome(t)
+	t.Setenv("FOREMAN_HOME", home)
+	t.Setenv("FOREMAN_CALLER", caller)
+	serveSource(t, home, server.Source{Notes: hooks})
+	return func(args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		code := run(args, &out, &errb)
+		return code, out.String(), errb.String()
+	}
+}
+
+// foreman note runs from inside a requirement window: FOREMAN_HOME reaches the
+// daemon socket, FOREMAN_CALLER names the window (D-378).
+// test:main-note-cli (D-378)
+func TestMainNoteCli(t *testing.T) {
 	var added [][2]string
 	var doneIDs []int64
 	open := ""
-	src := server.Source{Notes: &server.NoteHooks{
+	src := &server.NoteHooks{
 		Add: func(_ context.Context, from, text, _ string) (string, error) {
 			added = append(added, [2]string{from, text})
 			open = "#1  来自 " + from + "\n    " + text
@@ -44,17 +61,8 @@ func TestMainNoteCli(t *testing.T) {
 			open = ""
 			return "留言 #1 已标记为处理完成", nil
 		},
-	}}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { defer close(done); _ = server.Serve(ctx, ln, src.Handler()) }()
-	t.Cleanup(func() { cancel(); <-done })
-
-	do := func(args ...string) (int, string, string) {
-		var out, errb bytes.Buffer
-		code := run(args, &out, &errb)
-		return code, out.String(), errb.String()
 	}
+	do := noteDaemon(t, "optdesk", src)
 	if code, out, e := do("note", "list"); code != 0 || !strings.Contains(out, "没有未处理的留言") {
 		t.Errorf("empty list: %d %q %q", code, out, e)
 	}
@@ -93,28 +101,17 @@ func TestMainNoteCli(t *testing.T) {
 // that is not running is an error the window reports, not a crash (D-378).
 // test:window-notes-from-daemon (D-378)
 func TestWindowNotesFromDaemon(t *testing.T) {
-	home, err := os.MkdirTemp("/tmp", "fmw")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(home) })
+	home := shortHome(t)
 	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := daemonNotes(home); err == nil {
 		t.Error("no daemon: expected an error")
 	}
-	ln, err := server.Listen(home)
-	if err != nil {
-		t.Fatal(err)
-	}
 	src := server.Source{Notes: &server.NoteHooks{
 		List: func(context.Context) (string, error) { return "#4  来自 optdesk\n    restart hangs", nil },
 	}}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { defer close(done); _ = server.Serve(ctx, ln, src.Handler()) }()
-	t.Cleanup(func() { cancel(); <-done })
+	serveSource(t, home, src)
 	got, err := daemonNotes(home)
 	if err != nil || !strings.Contains(got, "#4") || !strings.Contains(got, "restart hangs") {
 		t.Errorf("notes = %q, %v", got, err)

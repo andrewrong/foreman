@@ -124,26 +124,37 @@ func (s *Ship) work(ctx context.Context, rec *Record) outcome {
 	}
 	kept := slices.Clone(s.Branches)
 	if code := s.revertPhase(ctx, in); code != ExitOK {
+		s.verdict("revert", false)
 		return outcome{code: code, kept: kept}
 	}
 	fail := func(code int) outcome { return outcome{code: code, kept: kept} }
 	s.save(rec, "merge")
 	if code := s.mergeAll(ctx, rec); code != ExitOK {
+		s.verdict("merge", false)
 		return fail(code)
 	}
+	s.verdict("merge", true)
 	if c, ok := interrupted(ctx, false); ok {
 		return fail(c)
 	}
 	s.save(rec, "gate")
 	if err := s.Gates.Fast(ctx, in); err != nil {
 		s.say("fast gate failed: %v", err)
-		return fail(ExitGate)
+		s.verdict("fast", false)
+		if !s.Check { // a check reports the slow gate too: one run shows every failure
+			return fail(ExitGate)
+		}
+	} else {
+		s.verdict("fast", true)
 	}
 	tested, err := s.Git.Run(ctx, "rev-parse", "HEAD")
 	if err != nil {
 		return fail(ExitGate)
 	}
 	tested = strings.TrimSpace(tested)
+	if s.Check {
+		return outcome{code: s.checkSlow(ctx, in), kept: kept}
+	}
 	if s.DryRun {
 		return outcome{code: s.dryRunTail(ctx, in, tested), kept: kept}
 	}

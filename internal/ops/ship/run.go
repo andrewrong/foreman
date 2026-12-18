@@ -92,6 +92,7 @@ type Config struct {
 	AllowRevert           bool                                                     // SHIP_ALLOW_REVERT: a revert is reported, not refused
 	GateTokenFile         string                                                   // exported as FOREMAN_GATE_TOKEN_FILE for the dev push
 	DryRun, NoDeploy      bool
+	Check                 bool // pre-flight (D-519): a dry-run that runs every gate and reports PASS or FAIL for each
 	OnlyDeploy            bool
 	LockPath, RecordDir   string
 	Session               string        // who the lock names as its holder
@@ -110,6 +111,7 @@ type Ship struct {
 	Out       io.Writer
 	ProcGuard func() error // nil: no process-group check
 	redDone   bool         // the red check already ran (a batch retried one by one)
+	failed    bool         // Check: a gate has failed and the run goes on to the next
 }
 
 func skippable() []string { return []string{"size", "deadcode", "advisor"} }
@@ -118,6 +120,9 @@ func (s *Ship) say(format string, a ...any) { fmt.Fprintf(s.Out, "[ship] "+forma
 
 // Run executes the whole ship and returns its exit code.
 func (s *Ship) Run(ctx context.Context) int {
+	if s.Check {
+		s.DryRun, s.NoDeploy = true, true
+	}
 	if code := s.validate(); code != ExitOK {
 		return code
 	}
@@ -145,6 +150,7 @@ func (s *Ship) Run(ctx context.Context) int {
 	rec := &Record{ID: fmt.Sprintf("%s-%d", s.Clock.Now().UTC().Format("20060102-150405"), os.Getpid()), PID: os.Getpid(), Started: s.Clock.Now(), Branches: s.Branches, Phase: "preflight"}
 	_ = rc.Save(*rec)
 	code := s.run(ctx, rec)
+	s.checkEnd(code)
 	rec.Exit, rec.Ended = code, s.Clock.Now()
 	if err := rc.Save(*rec); err != nil {
 		s.say("cannot write run record: %v", err)
@@ -154,8 +160,12 @@ func (s *Ship) Run(ctx context.Context) int {
 }
 
 func (s *Ship) validate() int {
+	if s.Check && s.OnlyDeploy {
+		s.say("--check and --only-deploy cannot be combined")
+		return ExitPrecondition
+	}
 	if len(s.Branches) == 0 && !s.OnlyDeploy {
-		s.say("usage: foreman ship [--dry-run] [--no-deploy] [--only-deploy] [--skip <gate>] [--no-red-check <branch>] [--no-deadcode <branch>] [--no-advisor <branch>] <branch>...")
+		s.say("usage: foreman ship [--dry-run] [--check] [--no-deploy] [--only-deploy] [--skip <gate>] [--no-red-check <branch>] [--no-deadcode <branch>] [--no-advisor <branch>] <branch>...")
 		return ExitPrecondition
 	}
 	for _, b := range s.Branches {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
 	"io"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"github.com/andrewrong/foreman/internal/keeper/ownerask"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
+	"github.com/andrewrong/foreman/internal/keeper/tailnet"
 )
 
 // loadKeeperServices is services.toml plus the built-in foreman service (when
@@ -46,12 +48,21 @@ func loadKeeperWithServices(home string, candidates map[string][]byte, servicesT
 	if err != nil {
 		return nil, nil, err
 	}
-	var all map[string]*services.Service
-	if servicesText != nil {
-		all, err = services.Parse(home, string(servicesText))
-	} else {
-		all, err = services.Load(home, filepath.Join(home, "config", "services.toml"))
+	builtins := map[string]*services.Service{}
+	if p, ok := eff.Projects["foreman"]; ok {
+		builtins[deploy.SelfName] = deploy.Self(home, p.GitHubRepo, eff.Runtime.API.Listen)
+		builtins[webbuild.Name] = webbuild.Service(home, p.GitHubRepo, eff.Runtime.Web.Listen)
 	}
+	if servicesText == nil {
+		raw, err := os.ReadFile(filepath.Join(home, "config", "services.toml"))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, nil, err
+		}
+		servicesText = raw
+	}
+	// A services.toml entry of the same name replaces a built-in service; one
+	// holding only a tailnet table adjusts it (D-511).
+	all, err := services.ParseOver(home, string(servicesText), os.ReadFile, builtins)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -61,12 +72,6 @@ func loadKeeperWithServices(home string, candidates map[string][]byte, servicesT
 	}
 	if err := services.CheckRepos(all, served); err != nil {
 		return nil, nil, err
-	}
-	if p, ok := eff.Projects["foreman"]; ok && all[deploy.SelfName] == nil {
-		all[deploy.SelfName] = deploy.Self(home, p.GitHubRepo, eff.Runtime.API.Listen)
-	}
-	if p, ok := eff.Projects["foreman"]; ok && all[webbuild.Name] == nil {
-		all[webbuild.Name] = webbuild.Service(home, p.GitHubRepo, eff.Runtime.Web.Listen)
 	}
 	return all, eff, nil
 }
@@ -226,10 +231,16 @@ func newKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*s
 	upgrades := &configedit.Upgrades{Clock: clk, Owner: owner, Images: way, Notify: out.Send, // D-476
 		Restart: func(ctx context.Context, s *services.Service) { dep.Restart(ctx, s) }}
 	chk := &checks.Checker{Clock: clk, Home: home, Notify: out.Send, Docker: way} // D-480
+	tn := &tailnet.Reconciler{Clock: clk, Run: tailnet.ExecRunner{},              // D-511: failures go to the main window's mailbox, never to the owner
+		Note: func(text string) {
+			_, _ = client.NoteAdd(context.Background(), server.SocketPath(home), "keeper", text, "")
+		},
+		Log: func(text string) { fmt.Fprintln(os.Stderr, text) }}
 	k.DockerWatch = func(ctx context.Context, all []*services.Service) {
 		watch(ctx, all)
 		upgrades.Poll(ctx, all)
 		chk.Poll(ctx, all)
+		tn.Poll(ctx, all)
 	}
 	k.DeployFailed = owner.DeployFailed                      // D-415
 	k.CheckServices = configedit.CheckServicesBin(home, bin) // D-377

@@ -137,3 +137,13 @@ func TestWebServiceDeclaration(t *testing.T) {
 		t.Fatalf("service = %+v", s)
 	}
 }
+
+// test:web-service-tailnet-on (D-511): the built-in web service exposes itself
+// on the tailnet by default, over https, on the port of web.listen.
+func TestWebServiceTailnetOn(t *testing.T) {
+	t.Parallel()
+	s := webbuild.Service(t.TempDir(), "acme/foreman", "127.0.0.1:27741")
+	if !s.Tailnet.On || s.Tailnet.Proto != "https" || s.Tailnet.Port != 27741 {
+		t.Fatalf("tailnet = %+v", s.Tailnet)
+	}
+}

@@ -20,4 +20,27 @@ type Resources struct {
 	RESTLastHour    int64     `json:"rest_last_hour"`
 	GraphQLLastHour int64     `json:"graphql_last_hour"`
 	Alerts          []string  `json:"alerts,omitempty"`
+	Quota           *Quota    `json:"quota,omitempty"` // model quota windows (D-515)
+}
+
+// Quota is the Claude Code quota the home page shows (D-515): the latest
+// reading of each window and the used percent from which the gate pauses
+// model work (100 minus its floor), so the page holds no threshold of its own.
+type Quota struct {
+	PausePct int64         `json:"pause_pct"`
+	Windows  []QuotaWindow `json:"windows"` // 5h first, then 7d; empty when no reading was ever taken
+}
+
+// QuotaWindow is one window's reading. Stale marks a reading older than the
+// meter's stale limit or one past its reset time.
+type QuotaWindow struct {
+	Window        string    `json:"window"` // 5h or 7d
+	UsedPct       int64     `json:"used_pct"`
+	ResetsAt      time.Time `json:"resets_at"`
+	MeasuredAt    time.Time `json:"measured_at"`
+	Status        string    `json:"status"`
+	Stale         bool      `json:"stale"`
+	OverageStatus string    `json:"overage_status,omitempty"`
+	OverageReason string    `json:"overage_reason,omitempty"`
+	UsingOverage  bool      `json:"using_overage"`
 }

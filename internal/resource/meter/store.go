@@ -36,6 +36,8 @@ type Store struct {
 	readings  map[string]Reading
 	exhausted map[string]time.Time
 	meters    map[string]Meter
+	windows   map[string]ModelWindow // latest model window per resource, with status and overage (D-515)
+	sink      func(ModelWindow)
 }
 
 // NewStore returns an empty Store.
@@ -44,6 +46,7 @@ func NewStore() *Store {
 		readings:  map[string]Reading{},
 		exhausted: map[string]time.Time{},
 		meters:    map[string]Meter{},
+		windows:   map[string]ModelWindow{},
 	}
 }
 

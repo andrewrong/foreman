@@ -287,6 +287,7 @@ tests:
 - {"name":"test:ci-kit-reminder","covers":["D-192"]}
 - {"name":"test:ci-kit-reminder-short-no-retry","covers":["D-198"]}
 - {"name":"test:ci-same-as-follows-profile-override","covers":["D-167"]}
+- {"name":"test:ci-shard-isolates-heavy-packages","covers":["D-520"]}
 - {"name":"test:ci-verdict-conclusion-classes","covers":["D-196"]}
 - {"name":"test:ci-verdict-contradictory-check-run","covers":["D-308"]}
 - {"name":"test:ci-wait-pr-conflict-detected","covers":["D-362"]}
@@ -737,6 +738,9 @@ tests:
 - {"name":"test:keeper-status-shows-unavailable-service","covers":["D-326"]}
 - {"name":"test:keeper-status-unknown-when-ps-fails","covers":["D-369"]}
 - {"name":"test:keeper-stop-grace-per-service","covers":["D-171"]}
+- {"name":"test:keeper-tailnet-builtin-web","covers":["D-511"]}
+- {"name":"test:keeper-tailnet-failure-note","covers":["D-511"]}
+- {"name":"test:keeper-tailnet-registers-on-deploy","covers":["D-511"]}
 - {"name":"test:keeper-toolchain-env","covers":["D-417"]}
 - {"name":"test:keeper-toolchain-preflight","covers":["D-417"]}
 - {"name":"test:keeper-unknown-process-state-starts-nothing","covers":["D-369"]}
@@ -1095,7 +1099,13 @@ tests:
 - {"name":"test:quota-all-windows-gate","covers":["D-051"]}
 - {"name":"test:quota-daily-pacing","covers":["D-051"]}
 - {"name":"test:quota-fallback-default","covers":["D-173"]}
+- {"name":"test:quota-ingest-both-windows","covers":["D-515"]}
+- {"name":"test:quota-last-rate-limit","covers":["D-515"]}
+- {"name":"test:quota-parse-real-event","covers":["D-515"]}
+- {"name":"test:quota-persist-reload","covers":["D-515"]}
+- {"name":"test:quota-restore-after-restart","covers":["D-515"]}
 - {"name":"test:quota-scarce-and-share-defaults","covers":["D-210","D-211"]}
+- {"name":"test:quota-status-survives-restart","covers":["D-515"]}
 - {"name":"test:r1-declared-host-validation","covers":["D-365"]}
 - {"name":"test:r1-declared-hosts-reach-sandbox","covers":["D-365"]}
 - {"name":"test:real-sem-sweep-by-size","covers":["D-447"]}
@@ -1235,6 +1245,7 @@ tests:
 - {"name":"test:sandbox-probe-no-credentials","covers":["C-08","D-045","D-056"]}
 - {"name":"test:sandbox-read-allowlist","covers":["D-080","D-090"]}
 - {"name":"test:sandbox-sdk-root-default-on-darwin","covers":["D-366"]}
+- {"name":"test:sched-observes-quota-windows","covers":["D-515"]}
 - {"name":"test:scheduler-drain-leaves-run-pending","covers":["D-148"]}
 - {"name":"test:scheduler-starts-nothing-while-draining","covers":["D-140","D-148"]}
 - {"name":"test:secret-file-check","covers":["D-026"]}
@@ -1284,6 +1295,9 @@ tests:
 - {"name":"test:ship-advisor-incomplete","covers":["D-334"]}
 - {"name":"test:ship-bases-on-origin-after-lock","covers":["D-344"]}
 - {"name":"test:ship-batch-ci-failure-falls-back","covers":["D-344"]}
+- {"name":"test:ship-check-command","covers":["D-519"]}
+- {"name":"test:ship-check-pass","covers":["D-519"]}
+- {"name":"test:ship-check-runs-every-gate-no-push","covers":["D-519"]}
 - {"name":"test:ship-ci-dev-push-passes-pre-push-hook","covers":["D-466"]}
 - {"name":"test:ship-ci-duration-line","covers":["D-330"]}
 - {"name":"test:ship-ci-fail-slow-passes","covers":["D-330"]}
@@ -1328,6 +1342,7 @@ tests:
 - {"name":"test:ship-gate-set-dir","covers":["D-344"]}
 - {"name":"test:ship-gate-size-report","covers":["D-267"]}
 - {"name":"test:ship-gate-slow-collects-failures","covers":["D-330"]}
+- {"name":"test:ship-gate-slow-verdicts","covers":["D-519"]}
 - {"name":"test:ship-gate-spec-tools","covers":["D-267"]}
 - {"name":"test:ship-gate-srt","covers":["D-267"]}
 - {"name":"test:ship-gate-srt-go-root","covers":["D-330"]}
@@ -1425,6 +1440,7 @@ tests:
 - {"name":"test:status-exposes-pipeline-facts","covers":["D-497"]}
 - {"name":"test:status-gate-wait","covers":["D-358"]}
 - {"name":"test:status-no-record-not-in-progress","covers":["D-369"]}
+- {"name":"test:status-quota-json","covers":["D-515"]}
 - {"name":"test:status-render-blueprint-phase-labels","covers":["D-253"]}
 - {"name":"test:status-render-gate-wait","covers":["D-358"]}
 - {"name":"test:status-render-shows-cache-size","covers":["D-385"]}
@@ -1465,6 +1481,18 @@ tests:
 - {"name":"test:sysv-ipc-under-real-srt","covers":["D-313"]}
 - {"name":"test:sysv-ipc-without-build-refused","covers":["D-313"]}
 - {"name":"test:sysv-ipc-without-srt-build-refused-at-start","covers":["D-313"]}
+- {"name":"test:tailnet-config-defaults","covers":["D-511"]}
+- {"name":"test:tailnet-config-rejects-bad-values","covers":["D-511"]}
+- {"name":"test:tailnet-deploy-registers-then-ups","covers":["D-511"]}
+- {"name":"test:tailnet-deploy-ups-present-enabled","covers":["D-511"]}
+- {"name":"test:tailnet-drift-heals-missing-mapping","covers":["D-511"]}
+- {"name":"test:tailnet-failure-goes-to-note-mailbox","covers":["D-511"]}
+- {"name":"test:tailnet-next-deploy-reconciles-at-once","covers":["D-511"]}
+- {"name":"test:tailnet-off-service-untouched","covers":["D-511"]}
+- {"name":"test:tailnet-owner-disabled-left-alone","covers":["D-511"]}
+- {"name":"test:tailnet-partial-override-merges-onto-builtin","covers":["D-511"]}
+- {"name":"test:tailnet-partial-override-needs-a-builtin","covers":["D-511"]}
+- {"name":"test:tailnet-top-level-tool","covers":["D-511"]}
 - {"name":"test:target-branch-starts-and-opens-pr-on-target","covers":["D-205"]}
 - {"name":"test:telegram-ask-compact","covers":["D-134"]}
 - {"name":"test:telegram-callback-data-limit","covers":["D-199"]}
@@ -1561,6 +1589,7 @@ tests:
 - {"name":"test:web-serves-loopback-sources-only","covers":["D-490"]}
 - {"name":"test:web-serves-placeholder-when-unbuilt","covers":["D-490","D-496"]}
 - {"name":"test:web-service-declaration","covers":["D-490"]}
+- {"name":"test:web-service-tailnet-on","covers":["D-511"]}
 - {"name":"test:web-services-docker-way-health","covers":["D-493"]}
 - {"name":"test:web-services-from-keeper-files","covers":["D-490"]}
 - {"name":"test:web-services-history","covers":["D-493","D-501"]}
