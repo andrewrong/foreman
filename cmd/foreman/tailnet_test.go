@@ -42,7 +42,7 @@ func noteBox(t *testing.T, home string) *[]string {
 	notes := new([]string)
 	_ = os.MkdirAll(filepath.Join(home, "db"), 0o700)
 	ln, _ := server.Listen(home)
-	add := func(_ context.Context, from, text string) (string, error) {
+	add := func(_ context.Context, from, text, _ string) (string, error) {
 		*notes = append(*notes, from+": "+text)
 		return "ok", nil
 	}

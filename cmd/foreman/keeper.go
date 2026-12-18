@@ -233,7 +233,7 @@ func newKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*s
 	chk := &checks.Checker{Clock: clk, Home: home, Notify: out.Send, Docker: way} // D-480
 	tn := &tailnet.Reconciler{Clock: clk, Run: tailnet.ExecRunner{},              // D-511: failures go to the main window's mailbox, never to the owner
 		Note: func(text string) {
-			_, _ = client.NoteAdd(context.Background(), server.SocketPath(home), "keeper", text)
+			_, _ = client.NoteAdd(context.Background(), server.SocketPath(home), "keeper", text, "")
 		},
 		Log: func(text string) { fmt.Fprintln(os.Stderr, text) }}
 	k.DockerWatch = func(ctx context.Context, all []*services.Service) {
