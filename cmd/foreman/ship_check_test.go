@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,13 +13,8 @@ import (
 // per gate, and writes nothing to the remote, CI or deploy.
 func TestShipCheckCommand(t *testing.T) {
 	e := newShipEnv(t)
-	e.git(e.repo, "checkout", "-q", "-b", "task/other", "dev/v1")
-	e.write(e.repo, "a/c.go", "package a\n\nfunc C() int { return 3 }\n")
-	e.git(e.repo, "add", "-A")
-	e.git(e.repo, "commit", "-q", "-m", "other")
-	e.git(e.repo, "checkout", "-q", "dev/v1")
-	e.write(e.repo, ".local/bin/redcheck.sh", "#!/bin/sh\nexit 0\n")
-	_ = os.Chmod(filepath.Join(e.repo, ".local", "bin", "redcheck.sh"), 0o755)
+	e.shipTwo()
+	e.redCheck("#!/bin/sh\nexit 0\n")
 	wt := filepath.Join(shortHome(t), "wt")
 	e.git(e.repo, "worktree", "add", "-q", wt, "task/feature")
 	remoteBefore := e.git(e.remote, "for-each-ref")

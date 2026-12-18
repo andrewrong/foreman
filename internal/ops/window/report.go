@@ -2,17 +2,15 @@ package window
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
 )
 
-// How long the watcher waits for a new session to record itself (D-419).
-const (
-	reportPoll = time.Second
-	reportWait = 2 * time.Minute
-)
+// How often the follower looks at the session file (D-517).
+const reportPoll = time.Second
 
 func (e Env) clk() clock.Clock {
 	if e.Clock == nil {
@@ -38,38 +36,41 @@ func warn(e Env, format string, args ...any) {
 }
 
 // announceSession runs in `window _exec`, before the sandbox exec, with the
-// unstripped environment (D-419). A resumed session is reported now; a new one
-// does not exist yet, so a detached watcher outside the sandbox waits for it.
-// Outside herdr there is no pane and nothing to do. Failures only warn.
+// unstripped environment (D-419, D-517). A resumed session is reported now. Then
+// a detached follower outside the sandbox reports every later change of the
+// recorded id, for as long as this process (the window, through the exec chain)
+// lives. Outside herdr there is no pane and nothing to do. Failures only warn.
 func announceSession(e Env, m machine, w Window, session string) {
 	pane := envValue(e.Environ, "HERDR_PANE_ID")
 	if pane == "" {
 		return
 	}
+	last := "-"
 	if session != "" {
+		last = session
 		if err := reportSession(e, m, pane, session); err != nil {
 			warn(e, "没能把会话 id 报给 herdr：%v", err)
 		}
-		return
+	} else if before, err := recordedSession(e.Home, w.ID); err == nil {
+		last = before
 	}
 	if e.Start == nil {
 		return
 	}
-	before, err := recordedSession(e.Home, w.ID)
-	if err != nil {
-		before = "-"
-	}
 	env := withEnv(e.Environ, map[string]string{"FOREMAN_HOME": e.Home}, func(string) bool { return false })
-	if err := e.Start(m.Foreman, []string{m.Foreman, "window", "_report", w.ID, pane, before}, env, w.Cwd); err != nil {
+	argv := []string{m.Foreman, "window", "_report", w.ID, pane, last, strconv.Itoa(e.Pid)}
+	if err := e.Start(m.Foreman, argv, env, w.Cwd); err != nil {
 		warn(e, "没能启动向 herdr 报告会话 id 的进程：%v", err)
 	}
 }
 
-// watchSession is `window _report`: it waits until the SessionStart hook has
-// recorded a session other than before, reports it to herdr and ends. It gives
-// up after reportWait.
-func watchSession(id, pane, before string, e Env) error {
-	if !validID(id) || pane == "" || strings.HasPrefix(pane, "-") {
+// followSession is `window _report`: until the window's process pid is gone it
+// polls the recorded session id (the SessionStart hook rewrites it on start,
+// /clear and resume) and reports each id other than the last one it handled.
+// A failed report is a warning; the next change is reported as usual.
+func followSession(id, pane, last, pid string, e Env) error {
+	n, err := strconv.Atoi(pid)
+	if !validID(id) || pane == "" || strings.HasPrefix(pane, "-") || err != nil || n <= 0 || e.Alive == nil {
 		return errUsage
 	}
 	m, err := loadMachine(e)
@@ -77,18 +78,14 @@ func watchSession(id, pane, before string, e Env) error {
 		return err
 	}
 	clk := e.clk()
-	deadline := clk.Now().Add(reportWait)
-	for {
-		if s, err := recordedSession(e.Home, id); err == nil && s != before {
+	for e.Alive(n) {
+		if s, err := recordedSession(e.Home, id); err == nil && s != last {
+			last = s
 			if err := reportSession(e, m, pane, s); err != nil {
 				warn(e, "没能把 %s 的会话 id 报给 herdr：%v", id, err)
 			}
-			return nil
-		}
-		if !clk.Now().Before(deadline) {
-			warn(e, "等不到 %s 记录会话 id，没有报给 herdr", id)
-			return nil
 		}
 		<-clk.After(reportPoll)
 	}
+	return nil
 }

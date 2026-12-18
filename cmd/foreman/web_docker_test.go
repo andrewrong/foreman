@@ -7,10 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
 	"runtime/debug"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -28,17 +26,7 @@ func TestWebServesDockerWayService(t *testing.T) {
 	dk.poll(t)
 
 	// The keeper is running: hold its lock the way `foreman keeper` does.
-	if err := os.MkdirAll(filepath.Join(dk.home, "run"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	lf, err := os.OpenFile(filepath.Join(dk.home, "run", "keeper.lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { lf.Close() })
-	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		t.Fatal(err)
-	}
+	holdKeeperLock(t, dk.home)
 
 	addr := freePort(t)
 	writeConfig(t, dk.home, map[string]string{"runtime.toml": keeperRuntimeTOML + fmt.Sprintf("\n[web]\nlisten = %q\n", addr)})

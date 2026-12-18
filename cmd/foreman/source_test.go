@@ -42,12 +42,7 @@ func newSourceWorld(t *testing.T) *sourceWorld {
 	}
 	home := shortHome(t)
 	secretsDir := filepath.Join(home, "secrets")
-	if err := os.MkdirAll(secretsDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(secretsDir, "foreman.github.token"), []byte(sourceToken+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, filepath.Join(secretsDir, "foreman.github.token"), sourceToken+"\n")
 	writeConfig(t, home, map[string]string{
 		"runtime.toml":          strings.Replace(keeperRuntimeTOML, "/srv/s", secretsDir, 1),
 		"roles.toml":            leakRolesTOML,
@@ -60,9 +55,7 @@ func newSourceWorld(t *testing.T) *sourceWorld {
 		testkit.Git(t, w.remote, a...)
 	}
 	shimDir := filepath.Join(home, "shim")
-	if err := os.MkdirAll(shimDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, shimDir)
 	header := w.header()
 	script := "#!/bin/sh\n" +
 		"{ echo \"@@ $(pwd -P)\"; for a in \"$@\"; do echo \"A $a\"; done; env | sort | sed 's/^/E /'; } >> '" + w.log + "'\n" +
@@ -75,9 +68,7 @@ func newSourceWorld(t *testing.T) *sourceWorld {
 		"n=$#; i=0\n" +
 		"while [ $i -lt $n ]; do a=$1; shift; [ \"$a\" = '" + sourceOrigin + "' ] && a='" + w.remote + "'; set -- \"$@\" \"$a\"; i=$((i+1)); done\n" +
 		"exec " + realGit + " \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(shimDir, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, filepath.Join(shimDir, "git"), script, 0o755)
 	t.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("FOREMAN_HOME", home)
 	return w

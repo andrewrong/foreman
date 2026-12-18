@@ -8,12 +8,12 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 const webHost = "mac.example.ts.net"
@@ -93,9 +93,7 @@ func TestWebServesFromHome(t *testing.T) {
 	addr := freePort(t)
 	home := webHome(t, fmt.Sprintf("\n[web]\nlisten = %q\n", addr))
 	sock := server.SocketPath(home)
-	if err := os.MkdirAll(filepath.Dir(sock), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, filepath.Dir(sock))
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)

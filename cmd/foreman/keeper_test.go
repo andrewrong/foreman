@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/shorttmp"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 const keeperRuntimeTOML = "secrets_dir = \"/srv/s\"\n[parallel]\nworkers = 1\n[sandbox]\nsrt_path = \"/srv/srt\"\nnode_dir = \"/srv/node\"\n" +
@@ -31,15 +32,7 @@ func shortHome(t *testing.T) string {
 
 func writeConfig(t *testing.T, home string, files map[string]string) {
 	t.Helper()
-	for rel, body := range files {
-		p := filepath.Join(home, "config", filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	testkit.WriteFiles(t, filepath.Join(home, "config"), files)
 }
 
 func keeperHome(t *testing.T, servicesTOML string) string {
@@ -144,17 +137,7 @@ func TestKeeperSelfDeclaredOverHttp(t *testing.T) {
 func TestKeeperIsSingleInstance(t *testing.T) {
 	t.Parallel()
 	home := keeperHome(t, appService)
-	if err := os.MkdirAll(filepath.Join(home, "run"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	held, err := os.OpenFile(filepath.Join(home, "run", "keeper.lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer held.Close()
-	if err := syscall.Flock(int(held.Fd()), syscall.LOCK_EX); err != nil {
-		t.Fatal(err)
-	}
+	holdKeeperLock(t, home)
 	var out, errb bytes.Buffer
 	if code := RunKeeper(context.Background(), home, &out, &errb); code != 1 || !strings.Contains(errb.String(), "keeper.lock") {
 		t.Fatalf("second keeper: code %d, stderr %q", code, errb.String())
@@ -231,5 +214,20 @@ func TestExternalServiceThroughForemanCommands(t *testing.T) {
 	}
 	if ents, _ := os.ReadDir(filepath.Join(home, "keeper", "inbox")); len(ents) != 3 {
 		t.Fatalf("inbox: %v", ents)
+	}
+}
+
+// holdKeeperLock takes the keeper's single-instance lock the way a running
+// `foreman keeper` holds it, until the test ends.
+func holdKeeperLock(t *testing.T, home string) {
+	t.Helper()
+	testkit.Mkdir(t, filepath.Join(home, "run"))
+	lf, err := os.OpenFile(filepath.Join(home, "run", "keeper.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { lf.Close() })
+	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
 	}
 }

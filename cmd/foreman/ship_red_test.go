@@ -1,9 +1,7 @@
 package main
 
 import (
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -13,15 +11,8 @@ import (
 // a branch whose red check fails is dropped while the other ships.
 func TestShipCommandRedAndDryRun(t *testing.T) {
 	e := newShipEnv(t)
-	e.git(e.repo, "checkout", "-q", "-b", "task/other", "dev/v1")
-	e.write(e.repo, "a/c.go", "package a\n\nfunc C() int { return 3 }\n")
-	e.git(e.repo, "add", "-A")
-	e.git(e.repo, "commit", "-q", "-m", "other")
-	e.git(e.repo, "checkout", "-q", "dev/v1")
-	e.write(e.repo, ".local/bin/redcheck.sh", "#!/bin/sh\n[ \"$2\" = task/feature ] && { echo \"no red for $2\"; exit 1; }\nexit 0\n")
-	if err := os.Chmod(filepath.Join(e.repo, ".local", "bin", "redcheck.sh"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	e.shipTwo()
+	e.redCheck("#!/bin/sh\n[ \"$2\" = task/feature ] && { echo \"no red for $2\"; exit 1; }\nexit 0\n")
 	before := e.git(e.remote, "rev-parse", "dev/v1")
 	localBefore := e.git(e.repo, "rev-parse", "dev/v1")
 
@@ -59,7 +50,7 @@ func TestShipCommandRedAndDryRun(t *testing.T) {
 	e.git(e.repo, "add", "-A")
 	e.git(e.repo, "commit", "-q", "-m", "third")
 	e.git(e.repo, "checkout", "-q", "dev/v1")
-	e.write(e.repo, ".local/bin/redcheck.sh", "#!/bin/sh\n[ \"$2\" = task/third ] && exit 1\nexit 0\n")
+	e.redCheck("#!/bin/sh\n[ \"$2\" = task/third ] && exit 1\nexit 0\n")
 	code, out = e.ship("--skip", "deadcode", "--skip", "advisor", "--no-red-check", "task/third", "task/third")
 	if code != 0 || !strings.Contains(out, "red check skipped for task/third") {
 		t.Fatalf("--no-red-check: exit %d:\n%s", code, out)

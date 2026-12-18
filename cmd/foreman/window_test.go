@@ -2,13 +2,18 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/ops/window"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // TestMain lets a test run this binary as foreman: the line `foreman window`
@@ -29,23 +34,8 @@ func TestWindowOpensFromCli(t *testing.T) {
 		t.Fatal(err)
 	}
 	home, user, proj, bin := filepath.Join(root, "fh"), filepath.Join(root, "user"), filepath.Join(root, "proj"), filepath.Join(root, "bin")
-	write := func(path, body string) {
-		t.Helper()
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	read := func(path string) string {
-		t.Helper()
-		b, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(b)
-	}
+	write := func(path, body string) { testkit.WriteFileMode(t, path, body, 0o700) }
+	read := func(path string) string { return testkit.ReadFile(t, path) }
 	write(filepath.Join(user, ".keep"), "")
 	write(filepath.Join(proj, ".keep"), "")
 	write(filepath.Join(bin, "claude"), "#!/bin/sh\nif [ \"$1\" = agents ]; then echo '[]'; exit 0; fi\nout=\"$0\"\nfor a; do printf '%s\\000' \"$a\"; done > \"$out.argv\"\n")
@@ -154,7 +144,7 @@ esac
 	if argv = startedDirect(); name() != "foreman-main" || !slices.Contains(argv, "--resume") || slices.ContainsFunc(argv, func(a string) bool { return strings.HasPrefix(a, "--append-profile=") }) {
 		t.Fatalf("resumed dev window: name %q, argv %q", name(), argv)
 	}
-
+	checkProductionFollower(t)
 	write(filepath.Join(user, ".claude", "sessions", "1.json"),
 		`{"name":"foreman-main","messagingSocketPath":"`+listeningSocket(t)+`"}`)
 
@@ -187,5 +177,30 @@ func removeWindowTmp(t *testing.T, env string) {
 		if dir, ok := strings.CutPrefix(kv, "TMPDIR="); ok && strings.Contains(dir, "/fw-") {
 			t.Cleanup(func() { _ = os.RemoveAll(dir) })
 		}
+	}
+}
+
+// checkProductionFollower: production's own Env starts the session follower with
+// this process's pid and can probe it (D-517).
+func checkProductionFollower(t *testing.T) {
+	t.Setenv("HERDR_PANE_ID", "w1:p9")
+	pe, err := windowEnv(io.Discard, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var follower []string
+	pe.Start = func(_ string, argv, _ []string, _ string) error { follower = argv; return nil }
+	pe.Exec = func(_ string, _, env []string, _ string) error {
+		removeWindowTmp(t, strings.Join(env, "\n"))
+		return nil
+	}
+	if code := window.Main([]string{"_exec", "p0-req"}, pe); code != 0 || pe.Alive == nil || !pe.Alive(os.Getpid()) {
+		t.Fatalf("_exec with the production Env: exit %d, Alive set %v", code, pe.Alive != nil)
+	}
+	if n := len(follower); n == 0 || follower[n-1] != strconv.Itoa(os.Getpid()) || !slices.Contains(follower, "_report") {
+		t.Errorf("follower argv %q does not end with this process's pid %d", follower, os.Getpid())
+	}
+	if code := window.Main([]string{"_report", "p0-req", "w1:p9", "-", strconv.Itoa(1 << 22)}, pe); code != 0 {
+		t.Errorf("_report with the production Env: exit %d, want 0", code)
 	}
 }

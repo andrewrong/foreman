@@ -15,6 +15,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // test:runs-time-command (D-186): the whole path with the real parts. A real
@@ -31,9 +32,7 @@ func TestRunsTimeCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	logs := filepath.Join(home, "logs")
-	if err := os.MkdirAll(logs, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, logs)
 	rotated, err := os.Create(filepath.Join(logs, "foremand-2026-12-02T01-00-30.000.jsonl"))
 	if err != nil {
 		t.Fatal(err)

@@ -3,20 +3,18 @@ package main
 import (
 	"bytes"
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // serveSource runs a daemon socket for src under home until the test ends.
 func serveSource(t *testing.T, home string, src server.Source) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, filepath.Join(home, "db"))
 	ln, err := server.Listen(home)
 	if err != nil {
 		t.Fatal(err)
@@ -102,9 +100,7 @@ func TestMainNoteCli(t *testing.T) {
 // test:window-notes-from-daemon (D-378)
 func TestWindowNotesFromDaemon(t *testing.T) {
 	home := shortHome(t)
-	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, filepath.Join(home, "db"))
 	if _, err := daemonNotes(home); err == nil {
 		t.Error("no daemon: expected an error")
 	}
