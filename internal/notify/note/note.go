@@ -5,6 +5,7 @@ package note
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
@@ -33,6 +35,10 @@ type Note struct {
 	TS   time.Time
 	From string // the window that left it (FOREMAN_CALLER)
 	Text string
+
+	// Options and Answer are those of a decision note (D-528); empty for a plain one.
+	Options []ask.Option
+	Answer  string // the option id the owner tapped, "" until then
 }
 
 // Store reads and writes main_notes.
@@ -43,6 +49,11 @@ type Store struct {
 
 // Add saves a note and returns its id.
 func (s Store) Add(ctx context.Context, from, text string) (int64, error) {
+	return s.add(ctx, from, text, "")
+}
+
+// add saves a note; options is the JSON of a decision note's options, "" for none.
+func (s Store) add(ctx context.Context, from, text, options string) (int64, error) {
 	text = strings.TrimSpace(text)
 	switch {
 	case text == "":
@@ -57,8 +68,8 @@ func (s Store) Add(ctx context.Context, from, text string) (int64, error) {
 	}
 	var id int64
 	err := s.DB.Write(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `INSERT INTO main_notes (ts, from_window, text) VALUES (?, ?, ?)`,
-			s.Clock.Now().UTC().Format(timeLayout), from, text)
+		res, err := tx.ExecContext(ctx, `INSERT INTO main_notes (ts, from_window, text, options) VALUES (?, ?, ?, NULLIF(?, ''))`,
+			s.Clock.Now().UTC().Format(timeLayout), from, text, options)
 		if err != nil {
 			return err
 		}
@@ -72,16 +83,21 @@ func (s Store) Add(ctx context.Context, from, text string) (int64, error) {
 func (s Store) Open(ctx context.Context) ([]Note, error) {
 	var out []Note
 	err := s.DB.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id, ts, from_window, text FROM main_notes WHERE status = 'open' ORDER BY id`)
+		rows, err := tx.QueryContext(ctx, `SELECT id, ts, from_window, text, COALESCE(options, ''), COALESCE(answer, '') FROM main_notes WHERE status = 'open' ORDER BY id`)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var n Note
-			var ts string
-			if err := rows.Scan(&n.ID, &ts, &n.From, &n.Text); err != nil {
+			var ts, opts string
+			if err := rows.Scan(&n.ID, &ts, &n.From, &n.Text, &opts, &n.Answer); err != nil {
 				return err
+			}
+			if opts != "" {
+				if err := json.Unmarshal([]byte(opts), &n.Options); err != nil {
+					return fmt.Errorf("note %d: %w", n.ID, err)
+				}
 			}
 			if n.TS, err = time.Parse(timeLayout, ts); err != nil {
 				return fmt.Errorf("note %d: %w", n.ID, err)
@@ -125,6 +141,28 @@ func Format(notes []Note, loc *time.Location) string {
 		for _, l := range strings.Split(n.Text, "\n") {
 			b.WriteString("    " + l + "\n")
 		}
+		if len(n.Options) > 0 {
+			b.WriteString("    " + decisionLine(n) + "\n")
+		}
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// decisionLine says where a decision note stands: the buttons while the owner has
+// not answered, the answer after (D-528).
+func decisionLine(n Note) string {
+	if n.Answer == "" {
+		ids := make([]string, 0, len(n.Options))
+		for _, o := range n.Options {
+			ids = append(ids, o.ID+"="+o.Label)
+		}
+		return "等待 owner 回答：" + strings.Join(ids, " / ")
+	}
+	label := n.Answer
+	for _, o := range n.Options {
+		if o.ID == n.Answer {
+			label = n.Answer + "（" + o.Label + "）"
+		}
+	}
+	return "owner 已回答：" + label
 }

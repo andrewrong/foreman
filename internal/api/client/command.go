@@ -24,6 +24,12 @@ func NoteAdd(ctx context.Context, socket, from, text, askID string) (string, err
 	return post(ctx, socket, server.NoteAddPath, server.NoteAddCommand{From: from, Text: text, Ask: askID})
 }
 
+// NoteAsk files a decision note: the owner gets buttons for opts, and the answer
+// comes back to the main window (D-528).
+func NoteAsk(ctx context.Context, socket, from, question string, opts []server.NoteOption) (string, error) {
+	return post(ctx, socket, server.NoteAskPath, server.NoteAskCommand{From: from, Question: question, Options: opts})
+}
+
 // WindowNote asks the daemon to leave text, signed from, in the mailbox of every
 // requirement window of project; the reply lists their ids, "" when there are
 // none (D-421). The daemon writes because a sandboxed window may not.
