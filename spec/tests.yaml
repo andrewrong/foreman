@@ -287,6 +287,7 @@ tests:
 - {"name":"test:ci-kit-reminder","covers":["D-192"]}
 - {"name":"test:ci-kit-reminder-short-no-retry","covers":["D-198"]}
 - {"name":"test:ci-same-as-follows-profile-override","covers":["D-167"]}
+- {"name":"test:ci-shard-isolates-heavy-packages","covers":["D-520"]}
 - {"name":"test:ci-verdict-conclusion-classes","covers":["D-196"]}
 - {"name":"test:ci-verdict-contradictory-check-run","covers":["D-308"]}
 - {"name":"test:ci-wait-pr-conflict-detected","covers":["D-362"]}

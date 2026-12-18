@@ -5,7 +5,9 @@
 # The heavy packages sit in shards of their own, grouped by measured wall time under -race
 # (run 46790706846, seconds): e2e/merge 117, e2e/retry 79, internal/app 77, e2e/loop 73,
 # e2e 64, e2e/live 19. D-416 then split the blueprint tests of e2e into e2e (still the
-# remainder), e2e/bpsession and e2e/bpfault, roughly a third of its time each. Everything not named here lands in "rest", so a new package is
+# remainder), e2e/bpsession and e2e/bpfault, roughly a third of its time each. D-520: internal/app/e2e
+# has a shard to itself; with internal/app and bpsession on the same runner the three ran at once and
+# measured 192s, 172s (run 50263397935) against 77s and 64s apart. Everything not named here lands in "rest", so a new package is
 # always tested; move a package out of "rest" only when its time asks for it.
 set -euo pipefail
 
@@ -18,12 +20,13 @@ patterns() {
     merge) echo "internal/app/e2e/merge" ;;
     retry) echo "internal/app/e2e/retry internal/app/e2e/live" ;;
     loop) echo "internal/app/e2e/loop internal/app/e2e/bpfault" ;;
-    app) echo "internal/app internal/app/e2e internal/app/e2e/bpsession" ;;
+    app) echo "internal/app internal/app/e2e/bpsession" ;;
+    e2e) echo "internal/app/e2e" ;;
     stage-sandbox) echo "internal/stage/... internal/sandbox/..." ;;
     *) return 1 ;;
   esac
 }
-named="merge retry loop app stage-sandbox"
+named="merge retry loop app e2e stage-sandbox"
 
 matches() { # package pattern-list
   local pkg=${1#"$mod"/} p
