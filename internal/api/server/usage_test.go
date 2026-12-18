@@ -55,3 +55,33 @@ func TestStatusReportsTokenUsage(t *testing.T) {
 		t.Errorf("empty world: top %v pause %v, want [] and none", empty.Tokens.Top, empty.QuotaPauseUntil)
 	}
 }
+
+// test:status-quota-json (D-515): resources.quota reaches /v1/status with the
+// field names the home page reads, and an empty reading is a list, not null.
+func TestStatusQuotaJson(t *testing.T) {
+	at := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	src := Source{Work: newWork(t), Clock: clock.NewFake(at), Home: t.TempDir(), Loc: time.UTC,
+		Resources: func(context.Context) *Resources {
+			return &Resources{Quota: &Quota{PausePct: 90, Windows: []QuotaWindow{{Window: "5h", UsedPct: 29, ResetsAt: at, MeasuredAt: at, Status: "allowed", Stale: true}}}}
+		}}
+	st, err := src.Snapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(st)
+	var m struct {
+		Resources struct {
+			Quota struct {
+				PausePct int `json:"pause_pct"`
+				Windows  []map[string]any
+			}
+		}
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	w := m.Resources.Quota.Windows
+	if m.Resources.Quota.PausePct != 90 || len(w) != 1 || w[0]["window"] != "5h" || w[0]["used_pct"] != 29.0 || w[0]["stale"] != true || w[0]["measured_at"] == nil || w[0]["resets_at"] == nil {
+		t.Errorf("quota json: %s", raw)
+	}
+}

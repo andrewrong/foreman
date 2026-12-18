@@ -78,7 +78,7 @@ export function initTheme() {
   applyTheme(savedTheme())
 }
 
-// SideFoot is the sidebar's bottom: the 5-hour quota card and the daemon line.
+// SideFoot is the sidebar's bottom: the model quota card and the daemon line.
 function SideFoot() {
   const { status, fetchedAt } = useApi()
   const env = status.env
@@ -86,9 +86,9 @@ function SideFoot() {
   return (
     <div className="mt-auto flex flex-col gap-2">
       {env?.data ? (
-        <section aria-label="5 小时模型额度" className="rounded-xl border border-line bg-surface-2 p-3">
-          <h2 className="mb-2 text-xs font-[600] text-ink-3">5 小时模型额度</h2>
-          <QuotaMeter d={env.data} now={fetchedAt} label="侧栏 5 小时额度" />
+        <section aria-label="侧栏模型额度" className="rounded-xl border border-line bg-surface-2 p-3">
+          <h2 className="mb-2 text-xs font-[600] text-ink-3">模型额度</h2>
+          <QuotaMeter d={env.data} now={fetchedAt} />
         </section>
       ) : null}
       <div className="flex items-center justify-between px-1">

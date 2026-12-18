@@ -6,23 +6,35 @@ import prsBody from './support/prs.json'
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 
-// A status with the 5h window at 78/100 used, resetting 2h30 after "now".
+// quotaWin is one window as /v1/status resources.quota carries it (D-515).
+const quotaWin = (window: string, used_pct: number, resets_at: string, extra: Record<string, unknown> = {}) => ({
+  window,
+  used_pct,
+  resets_at,
+  measured_at: '2026-12-17T09:58:00Z',
+  status: 'allowed',
+  stale: false,
+  using_overage: false,
+  ...extra,
+})
+
+// A status with the 5h window at 78% used, resetting 2h30 after "now", and the
+// 7d window at 41%; the daemon says it pauses at 85% (not the old 90).
 function status(edit: (d: Record<string, unknown>) => void = () => {}) {
   const st = clone(pipelineStatusUp)
   const d = st.data as unknown as Record<string, unknown>
   d.resources = {
-    models: [
-      {
-        resource: 'model/claude/main/5h',
-        remaining: 22,
-        limit: 100,
-        resets_at: '2026-12-17T12:30:00Z',
-      },
-    ],
+    quota: {
+      pause_pct: 85,
+      windows: [quotaWin('5h', 78, '2026-12-17T12:30:00Z'), quotaWin('7d', 41, '2026-12-20T10:00:00Z')],
+    },
   }
   edit(d)
   return st
 }
+
+type Q = { windows: { used_pct: number }[] }
+const quotaOf = (d: Record<string, unknown>) => (d.resources as { quota: Q }).quota
 
 function mount(st = status(), services: unknown = servicesUp) {
   mountApp(stubApi(st, services, { '/api/prs': prsBody }), '/')
@@ -37,22 +49,46 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('sidebar quota card and footer (D-513)', () => {
-  it('shows the 5h quota percent, a bar with the 90% tick, the pause and reset text', async () => {
+describe('sidebar quota card and footer (D-513, D-515)', () => {
+  it('shows both windows with percent, reset, and the pause line the daemon sends', async () => {
     mount()
-    const card = await screen.findByRole('region', { name: '5 小时模型额度' })
+    const card = await screen.findByRole('region', { name: '侧栏模型额度' })
     await waitFor(() => expect(within(card).getByText('78%')).toBeInTheDocument())
-    const bar = within(card).getByRole('progressbar')
-    expect(bar).toHaveAttribute('aria-valuenow', '78')
-    expect(bar.querySelector('[data-threshold="90"]')).not.toBeNull()
-    expect(card).toHaveTextContent('达到 90% 将暂停派发 · 2 小时 30 分钟后重置')
+    expect(within(card).getByText('41%')).toBeInTheDocument()
+    const bars = within(card).getAllByRole('progressbar')
+    expect(bars.map((b) => b.getAttribute('aria-valuenow'))).toEqual(['78', '41'])
+    expect(bars[0]!.querySelector('[data-threshold="85"]')).not.toBeNull()
+    expect(card).toHaveTextContent('达到 85% 将暂停派发 · 2 小时 30 分钟后重置')
+    expect(card).toHaveTextContent('7 天')
   })
 
-  it('says dispatch is paused once the window is at the pause line', async () => {
-    mount(status((d) => ((d.resources as { models: { remaining: number }[] }).models[0]!.remaining = 5)))
-    const card = await screen.findByRole('region', { name: '5 小时模型额度' })
+  it('says dispatch is paused once a window is at the pause line', async () => {
+    mount(status((d) => (quotaOf(d).windows[0]!.used_pct = 95)))
+    const card = await screen.findByRole('region', { name: '侧栏模型额度' })
     await waitFor(() => expect(within(card).getByText('95%')).toBeInTheDocument())
     expect(card).toHaveTextContent('已达暂停线，暂停派发')
+  })
+
+  it('marks a stale reading with how old it is instead of presenting it as current', async () => {
+    mount(status((d) => Object.assign(quotaOf(d).windows[0]!, { stale: true, measured_at: '2026-12-17T07:00:00Z' })))
+    const card = await screen.findByRole('region', { name: '侧栏模型额度' })
+    await waitFor(() => expect(card).toHaveTextContent('读数已过期，取自 3 小时前'))
+  })
+
+  it('says there is no reading, and that none was ever taken, when the daemon sends no windows', async () => {
+    mount(status((d) => (d.resources = { quota: { pause_pct: 90, windows: [] } })))
+    const card = await screen.findByRole('region', { name: '侧栏模型额度' })
+    await waitFor(() => expect(card).toHaveTextContent('暂无读数'))
+    expect(card).toHaveTextContent('尚未取得过读数')
+    expect(within(card).queryByText(/%/)).not.toBeInTheDocument()
+  })
+
+  it('says a window has no reading, with when the last one was taken, when only the other window is known', async () => {
+    mount(status((d) => (quotaOf(d).windows = [quotaOf(d).windows[1]!] as never)))
+    const card = await screen.findByRole('region', { name: '侧栏模型额度' })
+    await waitFor(() => expect(within(card).getByText('41%')).toBeInTheDocument())
+    expect(card).toHaveTextContent('5 小时')
+    expect(card).toHaveTextContent('暂无读数')
   })
 
   it('writes the daemon build and that it is online in the footer', async () => {
@@ -97,14 +133,15 @@ describe('overview alert rows (D-513)', () => {
 })
 
 describe('overview grid (D-513)', () => {
-  it('draws the quota card with the used/limit, the 90% tick and the reset text', async () => {
+  it('draws the quota card with both windows, the daemon pause tick and the reset text', async () => {
     mount()
     const sec = await screen.findByRole('region', { name: '模型额度' })
     await waitFor(() => expect(within(sec).getByText('78%')).toBeInTheDocument())
-    expect(sec).toHaveTextContent('共享 5 小时窗口')
-    expect(sec).toHaveTextContent('78 / 100')
-    expect(sec.querySelector('[data-threshold="90"]')).not.toBeNull()
-    expect(sec).toHaveTextContent('达到 90% 将暂停派发 · 2 小时 30 分钟后重置')
+    expect(within(sec).getByText('41%')).toBeInTheDocument()
+    expect(sec).toHaveTextContent('5 小时 / 7 天窗口')
+    expect(sec.querySelector('[data-threshold="85"]')).not.toBeNull()
+    expect(sec.querySelector('[data-threshold="90"]')).toBeNull()
+    expect(sec).toHaveTextContent('达到 85% 将暂停派发 · 2 小时 30 分钟后重置')
   })
 
   it('counts the in-flight requirements and the five stage tiles', async () => {

@@ -9,12 +9,8 @@ const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 function withUsage(edit: (d: Record<string, unknown>) => void) {
   const st = clone(pipelineStatusUp)
   const d = st.data as unknown as Record<string, unknown>
-  d.resources = {
-    models: [
-      { resource: 'model/claude/main/5h', remaining: 22, limit: 100, resets_at: '2026-12-17T12:30:00Z' },
-      { resource: 'model/claude/main/7d', remaining: 60, limit: 100, resets_at: '2026-12-20T00:00:00Z' },
-    ],
-  }
+  const win = (window: string, used_pct: number, resets_at: string) => ({ window, used_pct, resets_at, measured_at: '2026-12-17T09:59:00Z', status: 'allowed', stale: false, using_overage: false })
+  d.resources = { quota: { pause_pct: 90, windows: [win('5h', 78, '2026-12-17T12:30:00Z'), win('7d', 40, '2026-12-20T00:00:00Z')] } }
   d.tokens = {
     today_tokens: 1_250_000,
     today_runs: 7,
@@ -41,11 +37,12 @@ afterEach(() => {
 })
 
 describe('usage card on the overview (D-504)', () => {
-  it('shows the 5h quota used percent with its reset, and today tokens with the top requirements', async () => {
+  it('shows the quota used percent of both windows with its reset, and today tokens with the top requirements', async () => {
     mount(withUsage(() => {}))
     const card = await screen.findByRole('region', { name: '用量' })
     const quota = screen.getByRole('region', { name: '模型额度' })
     await waitFor(() => expect(within(quota).getByText('78%')).toBeInTheDocument())
+    expect(within(quota).getByText('40%')).toBeInTheDocument()
     expect(within(quota).getByText(/2 小时 30 分钟后重置/)).toBeInTheDocument()
     expect(within(quota).queryByText(/额度用完/)).not.toBeInTheDocument()
     expect(card).toHaveTextContent('今日 1.25M tokens')
@@ -63,11 +60,11 @@ describe('usage card on the overview (D-504)', () => {
     expect(within(card).getByText(/2 小时 31 分钟后恢复/)).toBeInTheDocument()
   })
 
-  it('does not invent a quota when no 5h reading exists', async () => {
-    mount(withUsage((d) => (d.resources = { models: [] })))
+  it('does not invent a quota when no reading exists', async () => {
+    mount(withUsage((d) => (d.resources = { quota: { pause_pct: 90, windows: [] } })))
     const quota = await screen.findByRole('region', { name: '模型额度' })
-    expect(within(quota).getByText('暂无额度读数')).toBeInTheDocument()
-    expect(within(quota).queryByText(/%/)).not.toBeInTheDocument()
+    expect(within(quota).getByText('暂无读数')).toBeInTheDocument()
+    expect(within(quota).queryByText(/^\d+%$/)).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: '用量' })).toHaveTextContent('今日 1.25M tokens')
   })
 

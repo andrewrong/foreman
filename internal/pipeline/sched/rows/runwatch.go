@@ -27,6 +27,10 @@ type RunWatch struct {
 	// QuotaHit is told of such a session: it pauses all model dispatch until
 	// resetAt (or for a fallback when zero) and tells the owner once.
 	QuotaHit func(ctx context.Context, resetAt time.Time)
+	// Windows reads the quota windows the session's stream reports (the harness
+	// adapter, D-515); the scheduler calls it when the stream of a live session
+	// has grown, and once when the session has ended.
+	Windows func(runDir string)
 	// KeepOK is how many streams of Runs that ended well are kept (D-141 5).
 	KeepOK int
 	// Failed, if set, is told about every Run that failed or could not be

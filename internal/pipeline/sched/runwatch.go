@@ -72,6 +72,36 @@ func (s *Scheduler) silent(job SessionJob, now time.Time) (last string, silent b
 	return cmp.Or(rec.act.Last, "its start"), true
 }
 
+// observeWindows hands the stream of job to the quota observer (D-515): when
+// stdout.log has grown since the last look, or always when final (the session
+// has ended, so the next look would never come).
+func (s *Scheduler) observeWindows(job SessionJob, final bool) {
+	w := s.d.Watch.Windows
+	if w == nil {
+		return
+	}
+	fi, err := os.Stat(filepath.Join(job.RunDir, "stdout.log"))
+	if err != nil {
+		return
+	}
+	s.mu.Lock()
+	if s.quotaSeen == nil {
+		s.quotaSeen = map[string]int64{}
+	}
+	last, seen := s.quotaSeen[job.RunID]
+	s.quotaSeen[job.RunID] = fi.Size()
+	s.mu.Unlock()
+	if final || !seen || last != fi.Size() {
+		w(job.RunDir)
+	}
+}
+
+func (s *Scheduler) forgetQuota(runID string) {
+	s.mu.Lock()
+	delete(s.quotaSeen, runID)
+	s.mu.Unlock()
+}
+
 func (s *Scheduler) forgetSilent(runID string) {
 	s.mu.Lock()
 	delete(s.silentRecs, runID)

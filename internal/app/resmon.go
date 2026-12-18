@@ -5,6 +5,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/resource/history"
+	"github.com/andrewrong/foreman/internal/resource/meter"
 )
 
 // watchResources runs the resource alert check (D-120 3). A failure is logged
@@ -47,5 +48,27 @@ func (a *App) ResourceStatus(ctx context.Context) *server.Resources {
 		return out
 	}
 	return &server.Resources{GitHub: conv(s.GitHub), Models: conv(s.Models), RESTLastHour: s.RESTLastHour,
-		GraphQLLastHour: s.GraphQLLastHour, Alerts: s.Alerts}
+		GraphQLLastHour: s.GraphQLLastHour, Alerts: s.Alerts, Quota: a.quotaStatus()}
+}
+
+// quotaStatus is the model quota part of the status (D-515): the windows read
+// so far and the pause line of the gate's model-resource floor.
+func (a *App) quotaStatus() *server.Quota {
+	mc := meter.DefaultConfig()
+	kind, ok := mc.Resolve("model/claude/" + quotaAccount + "/5h")
+	pause := int64(90)
+	if ok {
+		pause = 100 - kind.Floor.Of(100)
+	}
+	q := &server.Quota{PausePct: pause, Windows: []server.QuotaWindow{}}
+	if a.Meters == nil {
+		return q
+	}
+	now := a.Watch.Clock.Now()
+	for _, w := range a.Meters.ModelWindows() {
+		stale := now.Sub(w.MeasuredAt) > mc.StaleAfter || (!w.ResetsAt.IsZero() && now.After(w.ResetsAt))
+		q.Windows = append(q.Windows, server.QuotaWindow{Window: w.Window, UsedPct: w.UsedPct, ResetsAt: w.ResetsAt, MeasuredAt: w.MeasuredAt,
+			Status: w.Status, Stale: stale, OverageStatus: w.OverageStatus, OverageReason: w.OverageReason, UsingOverage: w.UsingOverage})
+	}
+	return q
 }
