@@ -59,17 +59,16 @@ function Window({ label, w, pausePct, now }: { label: string; w: QuotaWindow | u
 export function QuotaMeter({ d, now }: { d: StatusData | null; now: number }) {
   const q = quotaOf(d)
   const paused = atMs(d?.quota_pause_until) > now
-  const pausePct = q?.pause_pct ?? 90
   const byKey = new Map((q?.windows ?? []).map((w) => [w.window, w]))
   return (
     <div className="flex flex-col gap-4">
-      {byKey.size === 0 ? (
+      {!q || byKey.size === 0 ? (
         <div>
           <p className="text-[13px] text-ink-3">暂无读数</p>
           <p className="mt-1 text-xs text-ink-3">尚未取得过读数</p>
         </div>
       ) : null}
-      {byKey.size === 0 ? null : WINDOWS.map((k) => <Window key={k.key} label={k.label} w={byKey.get(k.key)} pausePct={pausePct} now={now} />)}
+      {!q || byKey.size === 0 ? null : WINDOWS.map((k) => <Window key={k.key} label={k.label} w={byKey.get(k.key)} pausePct={q.pause_pct} now={now} />)}
       {paused ? (
         <p className="text-xs font-[600] text-fail">
           额度用完，暂停派发，预计 {duration(atMs(d?.quota_pause_until) - now)}
