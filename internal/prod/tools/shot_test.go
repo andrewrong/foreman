@@ -113,15 +113,16 @@ func TestProdShotAuditRow(t *testing.T) {
 	}
 }
 
-// D-503: the page load has a 20s limit, the png a size cap, the logged
+// D-503, D-508: the page work has a 20s limit and the browser start its own
+// 60s one (the outer call limit is their sum), the png a size cap, the logged
 // console and failed-request lists a count and length cap.
 func TestProdShotCaps(t *testing.T) {
 	w, spy := shotWorld(t, "http://127.0.0.1:8123")
 	if _, err := w.do(Request{Project: "demo", Tool: "shot", Target: "web", As: "ann"}); err != nil {
 		t.Fatal(err)
 	}
-	if want := w.clk.Now().Add(20 * time.Second); !spy.deadline.Equal(want) {
-		t.Errorf("the browser context deadline is %v, want the injected clock + 20s = %v", spy.deadline, want)
+	if want := w.clk.Now().Add(80 * time.Second); !spy.deadline.Equal(want) {
+		t.Errorf("the browser context deadline is %v, want the injected clock + 60s start + 20s page = %v", spy.deadline, want)
 	}
 
 	spy.res.PNG = append(append([]byte{}, pngMagic()...), make([]byte, 9<<20)...)
@@ -324,6 +325,7 @@ func TestProdShotRetriesWithoutSandboxWhenKernelRefuses(t *testing.T) {
 	}{
 		{"sandbox refused", "FATAL:zygote_host_impl_linux.cc:144] No usable sandbox! see docs", 2},
 		{"other failure", "FATAL: missing libfoo.so", 1},
+		{"start dies with no reason given (D-508)", "", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fake, runs := fakeBrowser(t, tc.stderr)

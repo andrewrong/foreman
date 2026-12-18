@@ -3078,3 +3078,9 @@ decisions:
     enforced_by: "test:context-names-merged-prerequisites；test:coder-brief-lists-merged-prerequisites；test:spec-conflict-names-merged-prerequisite；test:e2e-spec-conflict-over-merged-prerequisite-resumes；test:e2e-spec-conflict-real-stays-handoff"
     status: active
     # end D-512
+  - id: D-508
+    date: 2026-12-18
+    statement: "（任务 508，prod shot 真实浏览器测试在 CI 再次失败；补充 D-503 ③ 与 ⑥，只在文本里引用，不写 amends（D-503 已被 D-505 修正）；D-503 的文字不改）D-508：① 诊断（CI run 50215708807，rest 分片，ubuntu-26.04，chromium 159）：整个 20 秒预算都耗在浏览器启动上（screenshot failed: chrome failed to start:，stderr 只有 dbus 噪音），--no-sandbox 的裸探测也被 15 秒保护杀掉，连 --version 都慢；同一分片里该测试通过时也要 9 到 21 秒，本机空载只要 0.25 秒。根因是分片里多个包并行把 CPU 占满，Chrome 多进程启动（GPU 进程、zygote、渲染进程）抢不到 CPU，启动时间比空载慢 30 到 70 倍，而 D-503 把启动与页面工作放在同一个 20 秒里。② 启动与页面工作分开计时：浏览器启动自己有 60 秒（chromedp WSURLReadTimeout 与外层期限），启动完成后页面工作（加载、等网络静默、截图）仍是 20 秒，从 Deps.Clock 取时；外层调用期限为二者之和 80 秒。这不是单纯放大超时：页面工作的 20 秒限制不变，只是不再被调度饥饿吃掉。③ 少起进程：浏览器带 --in-process-gpu 与 --disable-software-rasterizer，无沙箱启动时再带 --no-zygote（zygote 只为沙箱服务），每少一个进程就少一次要抢 CPU 的启动。④ 沙箱重试：除 No usable sandbox 外，启动失败且没有任何浏览器输出（chrome failed to start: 后为空；负载下进程先退出、stderr 未被读到，在 seccomp 禁用户命名空间的容器里复现）也带 --no-sandbox 重试一次，只在重试成功时记住；有原因的其他启动失败仍不重试。⑤ 复现与计数（Debian trixie 容器、chromium 156、4 CPU 限额、500 个 stress-ng 占 CPU 进程模拟分片负载、GOMAXPROCS=4）：修复前 10 次失败 4 次（耗时 15 到 48 秒，失败形态与 CI 相同）；仅加 ③ 后 8 次失败 2 次；加 ② 后 20 次失败 1 次（失败原因即 ④ 的无输出启动失败）；加 ④ 后 30 次失败 1 次（chromedp 另有一个 10 秒的 DevTools 拨号限制，启动慢时在 ws 拨号处超时）；再把拨号限制并入启动预算（chromedp WithDialTimeout 60 秒）后 30 次 30 次通过（单次耗时 3 到 47 秒，最慢的一次超过旧的 20 秒总预算）。未覆盖：真实 ubuntu-26.04 运行器、chromium 159 与 apparmor 路径未复跑；负载是合成的，不能保证任何负载下都不超时。"
+    enforced_by: "test:prod-shot-starts-lean-browser；test:prod-shot-caps；test:prod-shot-retries-without-sandbox-when-kernel-refuses；test:prod-shot-real-browser"
+    status: active
+    # end D-508
