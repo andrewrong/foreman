@@ -13,6 +13,7 @@ import (
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/harness/claude"
 	"github.com/andrewrong/foreman/internal/resource/gate"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 const (
@@ -72,12 +73,8 @@ func buildForeman(t *testing.T) string {
 func TestStopHookBlocksInvalidResultThenReleases(t *testing.T) {
 	bin := buildForeman(t)
 	fake := filepath.Join(t.TempDir(), "bin")
-	if err := os.MkdirAll(fake, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(fake, "claude"), []byte("#!/bin/sh\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, fake)
+	testkit.WriteFileMode(t, filepath.Join(fake, "claude"), "#!/bin/sh\n", 0o700)
 	t.Setenv("PATH", fake+":"+os.Getenv("PATH"))
 	adapter, err := claude.New(&gate.Lease{}, claude.Config{
 		Validator: bin,
@@ -126,9 +123,7 @@ func TestStopHookBlocksInvalidResultThenReleases(t *testing.T) {
 	if code, msg := runHook(); code != 2 || !strings.Contains(msg, "missing") {
 		t.Fatalf("no result.json: exit %d, %q; want a block (2) naming the missing file", code, msg)
 	}
-	if err := os.WriteFile(result, []byte(invalidResult), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, result, invalidResult)
 	if code, msg := runHook(); code != 2 || !strings.Contains(msg, "40-character") {
 		t.Fatalf("invalid result: exit %d, %q", code, msg)
 	}
@@ -141,9 +136,7 @@ func TestStopHookBlocksInvalidResultThenReleases(t *testing.T) {
 	if err := os.Remove(result + ".stop-blocks"); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(result, []byte(validResult), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, result, validResult)
 	if code, msg := runHook(); code != 0 {
 		t.Fatalf("valid result blocked: exit %d, %q", code, msg)
 	}

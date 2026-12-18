@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/ops/window"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // answerDaemon serves a daemon whose answers are recorded as "<q> <o> by=<by> reason=<r>".
@@ -33,13 +34,9 @@ func answerDaemon(t *testing.T, home string) *[]string {
 func writeWindow(t *testing.T, home, id, kind, project string) {
 	t.Helper()
 	dir := filepath.Join(home, "windows", id)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, dir)
 	body := "kind = \"" + kind + "\"\nproject = \"" + project + "\"\ncwd = \"" + dir + "\"\n"
-	if err := os.WriteFile(filepath.Join(dir, "window.toml"), []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, filepath.Join(dir, "window.toml"), body)
 }
 
 func mailboxText(t *testing.T, home, id string) string {
@@ -125,9 +122,7 @@ func TestForemanHomeFromBinary(t *testing.T) {
 	}
 	home := filepath.Join(root, "fh")
 	rel := filepath.Join(home, "services", "foreman", "releases", "abc123", "bin")
-	if err := os.MkdirAll(rel, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, rel)
 	raw, err := os.ReadFile(self)
 	if err != nil {
 		t.Fatal(err)

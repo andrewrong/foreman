@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/keeper/deploy/webbuild"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // shipEnv is a complete foreman ship setup: a work repository whose origin is
@@ -41,24 +41,14 @@ func (e *shipEnv) switchTo(service string) {
 
 func (e *shipEnv) git(dir string, args ...string) string {
 	e.t.Helper()
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		e.t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
+	return testkit.Git(e.t, dir, args...)
 }
 
 func (e *shipEnv) write(dir, rel, body string) {
 	e.t.Helper()
 	p := filepath.Join(dir, rel)
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		e.t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
-		e.t.Fatal(err)
-	}
+	testkit.Mkdir(e.t, filepath.Dir(p))
+	testkit.WriteFileMode(e.t, p, body, 0o644)
 }
 
 func newShipEnv(t *testing.T) *shipEnv { return newShipEnvWith(t, "") }
@@ -120,12 +110,8 @@ func newShipEnvFull(t *testing.T, extraShip, verify string, webLags bool) *shipE
 	t.Cleanup(web.Close)
 
 	secrets := filepath.Join(shortHome(t), "secrets")
-	if err := os.MkdirAll(secrets, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(secrets, "foreman.github.token"), []byte(strings.Repeat("t", 40)), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, secrets)
+	testkit.WriteFile(t, filepath.Join(secrets, "foreman.github.token"), strings.Repeat("t", 40))
 	writeConfig(t, e.home, map[string]string{
 		"runtime.toml": "secrets_dir = \"" + secrets + "\"\n[parallel]\nworkers = 1\n[api]\nlisten = \"" + strings.TrimPrefix(health.URL, "http://") + "\"\n" +
 			"[web]\nlisten = \"" + strings.TrimPrefix(web.URL, "http://") + "\"\n" +
@@ -228,9 +214,7 @@ func TestShipCommandParityFlags(t *testing.T) {
 // "removed" lines reach the output; without the key nothing runs.
 func TestShipCommandCleanupConfig(t *testing.T) {
 	script := filepath.Join(shortHome(t), "sweep.sh")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\necho \"removed $(basename $(pwd)) ($1)\"\necho noise\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, script, "#!/bin/sh\necho \"removed $(basename $(pwd)) ($1)\"\necho noise\n", 0o755)
 	e := newShipEnvWith(t, "cleanup_command = \""+script+" --apply\"\n")
 	code, out := e.ship("--skip", "deadcode", "--skip", "advisor", "task/feature")
 	if code != 0 || !strings.Contains(out, "removed work (--apply)") || strings.Contains(out, "noise") {
@@ -264,13 +248,9 @@ func TestShipCommandRefusals(t *testing.T) {
 	// A service living in this very process group: the deploy restart would
 	// signal ship too.
 	run := filepath.Join(e.home, "services", "foreman", "run")
-	if err := os.MkdirAll(run, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, run)
 	pid := `{"pid":` + strconv.Itoa(os.Getpid()) + `}`
-	if err := os.WriteFile(filepath.Join(run, "pid.json"), []byte(pid), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, filepath.Join(run, "pid.json"), pid)
 	if code, out := e.ship("task/feature"); code != 2 || !strings.Contains(out, "process group") {
 		t.Errorf("same process group: exit %d:\n%s", code, out)
 	}
@@ -325,4 +305,9 @@ func (c stepClock) After(d time.Duration) <-chan time.Time {
 	ch := make(chan time.Time, 1)
 	ch <- c.Now()
 	return ch
+}
+
+// redCheck installs the repository's red-check script (.local/bin/redcheck.sh).
+func (e *shipEnv) redCheck(script string) {
+	testkit.WriteFileMode(e.t, filepath.Join(e.repo, ".local", "bin", "redcheck.sh"), script, 0o755)
 }

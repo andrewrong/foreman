@@ -3,12 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // D-110 3: the commands talk to the daemon's socket; without a daemon they
@@ -17,9 +17,7 @@ func TestRunCommandsOverSocket(t *testing.T) {
 	home := shortHome(t)
 	t.Setenv("FOREMAN_HOME", home)
 	t.Setenv("FOREMAN_CALLER", "") // the owner's own terminal (D-387)
-	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, filepath.Join(home, "db"))
 
 	var out, errb bytes.Buffer
 	if code := run([]string{"resume", "R-x-1"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "not running") {

@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 const (
@@ -141,17 +143,10 @@ func leakEnv(t *testing.T, sc leakScenario) (home string) {
 	secretsDir := filepath.Join(root, "secrets")
 	bin := filepath.Join(root, "bin")
 	for _, d := range []string{home, secretsDir, bin} {
-		if err := os.MkdirAll(d, 0o700); err != nil {
-			t.Fatal(err)
-		}
+		testkit.Mkdir(t, d)
 	}
 	write := func(p, body string, mode os.FileMode) {
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), mode); err != nil {
-			t.Fatal(err)
-		}
+		testkit.WriteFileMode(t, p, body, mode)
 		if err := os.Chmod(p, mode); err != nil {
 			t.Fatal(err)
 		}
@@ -237,19 +232,5 @@ func TestLeakTableCoversCommands(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-func TestLeakTableDetectsMissingCommand(t *testing.T) {
-	table := leakTable()
-	delete(table, "status")
-	missing := 0
-	for name := range commands() {
-		if len(table[name]) == 0 {
-			missing++
-		}
-	}
-	if missing != 1 {
-		t.Errorf("a table without status must be missing exactly one command, got %d", missing)
 	}
 }

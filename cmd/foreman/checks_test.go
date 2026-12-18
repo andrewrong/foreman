@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -10,6 +9,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // test:keeper-checks-docker-error-spike (D-480): in the keeper as `foreman
@@ -25,9 +25,7 @@ func TestKeeperChecksDockerErrorSpike(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := strings.Replace(fakeDockerScript, `echo "web-1  | hello logs"`, `[ -f "$FAKE_LOGS" ] && cat "$FAKE_LOGS" && rm -f "$FAKE_LOGS"`, 1)
-	if err := os.WriteFile(docker, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, docker, script, 0o755)
 	logs := filepath.Join(t.TempDir(), "logs")
 	t.Setenv("FAKE_LOGS", logs)
 	step := func() {
@@ -39,9 +37,7 @@ func TestKeeperChecksDockerErrorSpike(t *testing.T) {
 	for range 60 {
 		step() // an hour of quiet windows: the history a spike is judged against
 	}
-	if err := os.WriteFile(logs, []byte(strings.Repeat("web-1  | ERROR upstream refused\n", 25)), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, logs, strings.Repeat("web-1  | ERROR upstream refused\n", 25))
 	const note = "服务 web 日志中的错误激增：最近 10 分钟匹配 25 行，过去 24 小时每 10 分钟平均 0.0 行"
 	var openedAt time.Time
 	for range 12 {

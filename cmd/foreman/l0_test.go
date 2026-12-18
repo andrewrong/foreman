@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/server"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // l0Session builds a session repository (default branch ref plus one commit of
@@ -29,9 +30,7 @@ func l0Session(t *testing.T, cmds [][]string) (repo, runDir string) {
 	git("init", "-q")
 	git("commit", "-q", "--allow-empty", "-m", "base")
 	git("update-ref", "refs/foreman/default", "HEAD")
-	if err := os.WriteFile(filepath.Join(repo, "work.txt"), []byte("1"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, filepath.Join(repo, "work.txt"), "1", 0o644)
 	git("add", "-A")
 	git("commit", "-q", "-m", "work")
 	req := stagecheck.ScriptRequest{Repo: repo, RunDir: runDir, BaseRef: "refs/foreman/default", Commands: cmds}
@@ -48,9 +47,7 @@ func l0Session(t *testing.T, cmds [][]string) (repo, runDir string) {
 func checkResult(t *testing.T, runDir, body string) (int, string) {
 	t.Helper()
 	p := filepath.Join(runDir, "result.json")
-	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, p, body)
 	var out, errb bytes.Buffer
 	return run([]string{"result", "check", p}, &out, &errb), errb.String()
 }
@@ -100,9 +97,7 @@ func TestResultCheckRequiresL0(t *testing.T) {
 		t.Errorf("after a passing run: exit %d, %q", code, msg)
 	}
 
-	if err := os.WriteFile(filepath.Join(repo, "work.txt"), []byte("edited"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, filepath.Join(repo, "work.txt"), "edited", 0o644)
 	if code, msg := checkResult(t, runDir, ok); code != 1 || !strings.Contains(msg, "changed after") {
 		t.Errorf("after an edit: exit %d, %q", code, msg)
 	}
@@ -156,9 +151,7 @@ func TestL0UnavailableDegradesToAdvice(t *testing.T) {
 	// A plan the binary cannot read is the same: unavailable, not failed.
 	_ = os.Remove(filepath.Join(runDir, stagecheck.L0StateFile))
 	bad := filepath.Join(runDir, "bad.json")
-	if err := os.WriteFile(bad, []byte("{"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, bad, "{")
 	var o, e bytes.Buffer
 	if code := run([]string{"l0", "run", bad}, &o, &e); code != 2 {
 		t.Fatalf("bad plan: exit %d", code)

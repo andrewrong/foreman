@@ -2,13 +2,13 @@ package main
 
 import (
 	"bytes"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/dockerway"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // runCLI runs `foreman <args>` against dk's home and returns its exit code and output.
@@ -138,12 +138,8 @@ func TestLogsCommandReadsHostAndExternal(t *testing.T) {
 	oldLine, midLine, newLine := stamp(3*time.Hour, "old one"), stamp(30*time.Minute, "new one"), stamp(10*time.Minute, "new two")
 	for _, name := range []string{"api", "ollama"} {
 		p := filepath.Join(dk.home, "services", name, "logs", name+".log")
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(oldLine+midLine+newLine), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		testkit.Mkdir(t, filepath.Dir(p))
+		testkit.WriteFileMode(t, p, oldLine+midLine+newLine, 0o644)
 	}
 	for _, name := range []string{"api", "ollama"} {
 		out := dk.logs(t, name, "--tail", "2")

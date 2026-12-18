@@ -34,19 +34,13 @@ func newDockerKeeper(t *testing.T, servicesTOML string) *dockerKeeper {
 	remote := filepath.Join(work, "remote")
 	bin := filepath.Join(work, "bin")
 	for _, d := range []string{remote, bin} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
+		testkit.Mkdir(t, d)
 	}
 	testkit.Git(t, remote, "init", "-q", "-b", "main")
-	if err := os.WriteFile(filepath.Join(remote, "compose.yaml"), []byte("services: {}\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, filepath.Join(remote, "compose.yaml"), "services: {}\n", 0o644)
 	testkit.Git(t, remote, "add", "-A")
 	testkit.Git(t, remote, "commit", "-q", "-m", "init")
-	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(fakeDockerScript), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFileMode(t, filepath.Join(bin, "docker"), fakeDockerScript, 0o755)
 	dk := &dockerKeeper{home: home, sha: testkit.Git(t, remote, "rev-parse", "HEAD"), logFile: filepath.Join(work, "docker.log"),
 		clk: clock.NewFake(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)), notices: &bytes.Buffer{}}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))

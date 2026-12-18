@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // test:config-check-validates-candidates (D-348): `foreman config check
@@ -21,9 +23,7 @@ func TestConfigCheckValidatesCandidates(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, body string) string {
 		p := filepath.Join(dir, name)
-		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		testkit.WriteFile(t, p, body)
 		return p
 	}
 	good := write("pairfob.toml", "repo_path = \"/srv/pairfob\"\ngithub_repo = \"acme/pairfob\"\ndefault_branch = \"main\"\nl0 = [[\"true\"]]\n")

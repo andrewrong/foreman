@@ -9,6 +9,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // test:ship-cosourced-selection (D-498): ship deploys and verifies the services
@@ -45,9 +46,7 @@ func TestShipCosourcedCurrentPerService(t *testing.T) {
 	home := shortHome(t)
 	mk := func(name string, rel string) *services.Service {
 		s := &services.Service{Name: name, Dir: filepath.Join(home, name)}
-		if err := os.MkdirAll(filepath.Join(s.Dir, "releases", rel), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		testkit.Mkdir(t, filepath.Join(s.Dir, "releases", rel))
 		if err := os.Symlink(filepath.Join("releases", rel), filepath.Join(s.Dir, "current")); err != nil {
 			t.Fatal(err)
 		}

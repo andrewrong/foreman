@@ -74,18 +74,6 @@ func TestKeeperWiresDockerWay(t *testing.T) {
 func TestDeployTakeoverFlagQueued(t *testing.T) {
 	home := keeperHome(t, dockerService)
 	t.Setenv("FOREMAN_HOME", home)
-	inbox := filepath.Join(home, "keeper", "inbox")
-	last := func() string {
-		ents, _ := os.ReadDir(inbox)
-		if len(ents) == 0 {
-			t.Fatal("nothing queued")
-		}
-		b, _ := os.ReadFile(filepath.Join(inbox, ents[len(ents)-1].Name()))
-		for _, e := range ents {
-			_ = os.Remove(filepath.Join(inbox, e.Name()))
-		}
-		return string(b)
-	}
 	for _, tc := range []struct {
 		args     []string
 		takeover bool
@@ -99,12 +87,10 @@ func TestDeployTakeoverFlagQueued(t *testing.T) {
 		if rc := runDeploy(tc.args, &out, &errb); rc != 0 {
 			t.Fatalf("%v: rc %d: %s", tc.args, rc, errb.String())
 		}
-		got := last()
-		if has := strings.Contains(got, `"takeover":true`); has != tc.takeover {
-			t.Errorf("%v: takeover queued = %v, want %v: %s", tc.args, has, tc.takeover, got)
-		}
-		if !strings.Contains(got, `"manual":true`) || (tc.sha != "" && !strings.Contains(got, tc.sha)) {
-			t.Errorf("%v: request %s", tc.args, got)
+		reqs := inboxRequests(t, home)
+		_ = os.RemoveAll(filepath.Join(home, "keeper", "inbox")) // the next case sees only its own request
+		if got := reqs[0]; got.Takeover != tc.takeover || !got.Manual || got.SHA != tc.sha {
+			t.Errorf("%v: queued request %+v, want takeover %v sha %q", tc.args, got, tc.takeover, tc.sha)
 		}
 	}
 }

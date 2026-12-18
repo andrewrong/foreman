@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 func prodHome(t *testing.T) string {
@@ -19,9 +19,7 @@ func prodHome(t *testing.T) string {
 	t.Setenv("FOREMAN_CALLER", "")
 	t.Setenv("FOREMAN_PROD_SOCK", "")
 	t.Setenv("FOREMAN_PROD_UNAVAILABLE", "")
-	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, filepath.Join(home, "db"))
 	return home
 }
 

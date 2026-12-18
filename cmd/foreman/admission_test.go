@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -37,14 +36,10 @@ func TestAdmissionUnsupportedPmInHealthAndConfigCheck(t *testing.T) {
 
 	mirror := filepath.Join(home, "projects", "foreman", "repo.git")
 	work := t.TempDir()
-	if err := os.MkdirAll(filepath.Dir(mirror), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testkit.Mkdir(t, filepath.Dir(mirror))
 	testkit.Git(t, work, "init", "-q", "-b", "dev/v1")
 	for name, body := range map[string]string{"package.json": "{}", "a.ts": "", "tsconfig.json": "{}", "bun.lockb": "", "mise.toml": "[tools]\nnode = \"22\"\n"} {
-		if err := os.WriteFile(filepath.Join(work, name), []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		testkit.WriteFile(t, filepath.Join(work, name), body)
 	}
 	testkit.Git(t, work, "add", "-A")
 	testkit.Git(t, work, "commit", "-q", "-m", "seed")

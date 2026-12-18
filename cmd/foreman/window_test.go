@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/ops/window"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // TestMain lets a test run this binary as foreman: the line `foreman window`
@@ -33,23 +34,8 @@ func TestWindowOpensFromCli(t *testing.T) {
 		t.Fatal(err)
 	}
 	home, user, proj, bin := filepath.Join(root, "fh"), filepath.Join(root, "user"), filepath.Join(root, "proj"), filepath.Join(root, "bin")
-	write := func(path, body string) {
-		t.Helper()
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	read := func(path string) string {
-		t.Helper()
-		b, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(b)
-	}
+	write := func(path, body string) { testkit.WriteFileMode(t, path, body, 0o700) }
+	read := func(path string) string { return testkit.ReadFile(t, path) }
 	write(filepath.Join(user, ".keep"), "")
 	write(filepath.Join(proj, ".keep"), "")
 	write(filepath.Join(bin, "claude"), "#!/bin/sh\nif [ \"$1\" = agents ]; then echo '[]'; exit 0; fi\nout=\"$0\"\nfor a; do printf '%s\\000' \"$a\"; done > \"$out.argv\"\n")
@@ -194,8 +180,8 @@ func removeWindowTmp(t *testing.T, env string) {
 	}
 }
 
-// checkProductionFollower: production's own Env starts the follower with this pid (D-517).
-// the session follower with this process's pid and can probe it (D-517).
+// checkProductionFollower: production's own Env starts the session follower with
+// this process's pid and can probe it (D-517).
 func checkProductionFollower(t *testing.T) {
 	t.Setenv("HERDR_PANE_ID", "w1:p9")
 	pe, err := windowEnv(io.Discard, io.Discard)
