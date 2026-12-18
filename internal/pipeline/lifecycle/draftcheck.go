@@ -51,6 +51,9 @@ func DraftWarnings(raw []byte, wiring Wiring) []string {
 	if w := wiring.missing(d); w != "" {
 		out = append(out, w)
 	}
+	if validate.ExternalInputWithoutSamples(d) {
+		out = append(out, "the draft text says it parses or consumes an external tool, API or format, but inputs is empty: the coder runs offline and would invent the format. Capture a real sample with your own permissions (run the tool, foreman prod log/sql/http) and add it to inputs, or add an input with sample_unavailable and the reason; list what you did not verify in assumptions (see the skill's section on external inputs)")
+	}
 	return out
 }
 

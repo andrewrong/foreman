@@ -118,6 +118,10 @@ type Input struct {
 	Uncovered []string
 	// RedGreenWarning are the check's red-green warning lines (D-300); reviewer only.
 	RedGreenWarning []string
+	// Inputs are the real samples of external input the requirement carries and
+	// Assumptions what its window did not verify (D-522); both roles.
+	Inputs      []InputRef
+	Assumptions []string
 }
 
 // Render returns context.md. The reviewer gets the reduced form of
@@ -158,6 +162,7 @@ func Render(in Input) string {
 	}
 	req = append(req, bugLines(in.Bug, reviewer)...)
 	section("Requirement", req...)
+	inputSections(section, in, reviewer)
 
 	step := append([]string{"Goal: " + in.StepGoal, "Acceptance:"}, acceptanceLines(in.StepAcceptance, reviewer)...)
 	section("Current step "+in.StepID, step...)

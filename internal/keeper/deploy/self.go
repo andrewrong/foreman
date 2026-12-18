@@ -27,7 +27,7 @@ func Self(home, repo, listen string) *services.Service {
 	s := &services.Service{
 		Name: SelfName, Way: "host", Repo: repo, Ref: SelfRef,
 		Build:     []string{"go", "build", "-o", "bin/foreman", "./cmd/foreman"},
-		Artifacts: []string{"bin/foreman"},
+		Artifacts: []string{"bin/foreman", "skills"}, // skills/ moves and rolls back with the binary (D-522)
 		Run:       []string{"./bin/foreman", "daemon"},
 		Health:    "http://" + listen + "/health", Lifecycle: "http://" + listen + "/lifecycle",
 		Boot: true, Deploy: "auto", ShareBuild: true,

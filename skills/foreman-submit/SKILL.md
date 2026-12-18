@@ -11,7 +11,7 @@ Foreman builds a requirement end to end from one JSON file, the draft. You write
 
 - `$FOREMAN_HOME` must be set. If it is not, ask the owner for it.
 - One requirement is one behavior change. Split anything bigger before writing (limits below).
-- Copy [example-draft.json](example-draft.json) (size m) or [example-single-step.json](example-single-step.json) (size s) and edit it. Both pass the validator as shipped.
+- Copy [example-draft.json](example-draft.json) (size m) or [example-single-step.json](example-single-step.json) (size s) and edit it. [example-with-inputs.json](example-with-inputs.json) shows a draft that carries real samples of external input. All three pass the validator as shipped.
 
 ## Draft fields
 
@@ -35,6 +35,8 @@ Foreman builds a requirement end to end from one JSON file, the draft. You write
 | `spec.current` | List of `{"module": "<path>"}` for the modules the change touches. May be empty for a new module. |
 | `spec.change` | At least 1 line, each saying what changes. |
 | `spec.outcome` | 1 to 8 acceptance items. Rules below. |
+| `inputs` | Optional. Real samples of the external data the change consumes. See "外部输入要附真实样本". |
+| `assumptions` | Optional list of strings: what you did not verify. |
 
 ## Acceptance items
 
@@ -65,6 +67,21 @@ foreman gives the coder, for each `command` item, a line `selects tests: <names>
 - The coder writes the tests itself, test-first, and may edit them. Do not name tests that exist only in your head, and do not use a pattern that selects nothing unless this requirement creates the test.
 - Red-first is advisory: a test that never failed first no longer fails the check. The reviewer is told, and the coder may explain with a `No-Red: <reason>` commit trailer. Still describe new behavior; a requirement that only adds tests for behavior that already shipped draws a `draft check` warning.
 
+## 外部输入要附真实样本
+
+The coder runs in a sandbox with no network, credentials or live data. If the change parses a tool's output, an API response, a file or log format, or a database row, and you give no sample, the coder invents one: its tests pass on the invention and production breaks.
+
+Applies only when the change consumes external data. A requirement without external input skips this section; leave `inputs` out.
+
+When it applies:
+
+1. Capture a real sample with your own permissions: run the tool, `foreman prod <project> log|sql|http`, `curl`, or read the real file. Take the shape that matters, including the edge cases: an absent field, a disabled entry, remaining versus used.
+2. Add one `inputs` entry per source: `name`, `kind` (`cli`, `http`, `file`, `db`, `log`, `other`), `source` (the exact command or URL), `sample` (the raw text, at most 32 KiB each and 128 KiB in all; cut to a representative excerpt), `captured_at` (UTC time).
+3. If you could not capture it (no login, no access), set `sample_unavailable` to the reason instead of `sample`. Never write an invented sample.
+4. List in `assumptions` what you did not verify, for example "field X is always present". The coder and reviewer see it; it is not enforced.
+
+foreman writes each sample to a file in the coder's workspace. The coder's tests must use it, and the reviewer checks that they do. `draft check` warns when the draft text says it parses an external tool, API or format and `inputs` is empty.
+
 ## Size s
 
 Use `s` only for a small, single-module change. It needs `single_step`:
@@ -90,9 +107,10 @@ Tick every line against the file you wrote.
 - [ ] every `-run` / `-k` selector names a test this requirement creates
 - [ ] size s: `single_step` goal ≤ 300, acceptance ids exist, touches non-empty
 - [ ] if the change adds a new input (a Config field, a reader) to a page or compute package: `current` includes the production wiring module, `change` names the wiring file, and one outcome item tests the wiring
+- [ ] the change consumes external data: `inputs` hold real samples (or `sample_unavailable` with the reason) and `assumptions` name what is unverified; otherwise no `inputs`
 - [ ] file is valid JSON, no comments, no extra fields, under 256 KiB
 
-Then run `foreman draft check <file>` before delivering. It runs the inbox's own validation read-only and prints every problem with its error code and a hint. Exit 0 means the inbox will accept the file's contents; 1 means fix the listed problems and run it again. It names any check it skipped (for example req_id reuse when `FOREMAN_HOME` or its database is not reachable). It also prints `warning:` lines that never change the exit code: for example a requirement that only adds tests for behavior that already shipped cannot go red first, so the coder cannot show red first; rewrite it around new behavior or do not submit it. Another: when the project configures wiring and input module prefixes, a `current` that lists an input (page or compute) module but no production wiring module warns that the new input changes nothing in production until wired; add the wiring module to `current`, name the wiring file in `change`, and add an outcome item that tests the wiring. A third: the draft's modules overlap those of an unfinished requirement of the project (submitted and not merged, or still pending in the inbox) that `after` does not name; add it to `after` so the two are built in order (a pending one only once it is accepted). Every `command` item is also run, as the pipeline would, on a clean checkout of the project's base branch (tools from the repo's `mise.toml` through `mise exec`): it prints `acceptance <id>: passes on the base branch`, or `fails on the base branch` with the last 10 lines of output. A base failure is expected when the change is not made yet and does not reject the draft; but if it is unrelated to the change (a compile error on a clean checkout, a missing generated file), the command lacks a setup step: put it in the command. `acceptance: could not run: <why>` means the tool environment could not be built (`mise.toml` present but no `mise`, no clone, a command that cannot be started) and fails the check; a base branch without `mise.toml` is not an error: the commands run on the plain PATH and one line says so; without `FOREMAN_HOME` or a matching project the items are reported skipped. Lengths count characters, not bytes. The checklist still covers what no validator can see (for example that every selector names a test the requirement creates).
+Then run `foreman draft check <file>` before delivering. It runs the inbox's own validation read-only and prints every problem with its error code and a hint. Exit 0 means the inbox will accept the file's contents; 1 means fix the listed problems and run it again. It names any check it skipped (for example req_id reuse when `FOREMAN_HOME` or its database is not reachable). It also prints `warning:` lines that never change the exit code: for example a requirement that only adds tests for behavior that already shipped cannot go red first, so the coder cannot show red first; rewrite it around new behavior or do not submit it. Another: when the project configures wiring and input module prefixes, a `current` that lists an input (page or compute) module but no production wiring module warns that the new input changes nothing in production until wired; add the wiring module to `current`, name the wiring file in `change`, and add an outcome item that tests the wiring. Another: the draft text says it parses an external tool, API or format but `inputs` is empty; capture a real sample. A third: the draft's modules overlap those of an unfinished requirement of the project (submitted and not merged, or still pending in the inbox) that `after` does not name; add it to `after` so the two are built in order (a pending one only once it is accepted). Every `command` item is also run, as the pipeline would, on a clean checkout of the project's base branch (tools from the repo's `mise.toml` through `mise exec`): it prints `acceptance <id>: passes on the base branch`, or `fails on the base branch` with the last 10 lines of output. A base failure is expected when the change is not made yet and does not reject the draft; but if it is unrelated to the change (a compile error on a clean checkout, a missing generated file), the command lacks a setup step: put it in the command. `acceptance: could not run: <why>` means the tool environment could not be built (`mise.toml` present but no `mise`, no clone, a command that cannot be started) and fails the check; a base branch without `mise.toml` is not an error: the commands run on the plain PATH and one line says so; without `FOREMAN_HOME` or a matching project the items are reported skipped. Lengths count characters, not bytes. The checklist still covers what no validator can see (for example that every selector names a test the requirement creates).
 
 ## Deliver
 
@@ -131,6 +149,8 @@ If neither directory holds the file after a few minutes, run `foreman status`: t
 | `E-ACC.cmd_missing` | A `command` item starts a program the project's check environment cannot resolve (`command -v` fails, so the item exits 127). Run it through the project's runner, e.g. `uv run pytest ...` instead of `pytest ...`. `foreman draft check` does not resolve programs by name; it runs the commands themselves (see "Acceptance on the base branch" in the check output) and only the inbox rejects with this code. |
 | `E-ACC.cmd_parse` | A `command` item is not valid shell (unbalanced quote, bracket or operator); the message carries the parser's reason. Fix the line so `sh -c` can run it. |
 | `E-ACC.remote_ref` | A `command` item passes an `origin/<x>` revision (`origin/main`, `origin/HEAD`, `origin/main...HEAD`) to git. Session clones have no `origin/*` remote-tracking refs, so git exits 128 (bad revision) and the item can never pass. Use the local branch name: `git diff --quiet main -- compose.yaml Dockerfile`. |
+| `E-SPEC.input.sample` | An `inputs` entry has neither `sample` nor `sample_unavailable`. Paste the real sample, or give the reason there is none. |
+| `E-SPEC.input.size` | A sample is over 32 KiB, or all samples over 128 KiB. Cut to a representative excerpt. |
 | `不可执行` (not executable) | Fill `verify_detail`; mark read-only items `reading`. |
 | `层数未声明` / `层数 N > 2` | Declare 1 or 2 layers; split the requirement by layer. |
 | `kind ... 不是单一取值` | Use `behavior`, `refactor` or `migration`; split mixed work. |

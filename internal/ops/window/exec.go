@@ -245,6 +245,7 @@ func execWindow(id string, cont bool, e Env) error {
 		if err := usePrivateDirs(e, id, vars); err != nil {
 			return err
 		}
+		linkSkill(e, w) // D-522: the deployed foreman-submit skill, self-healing at every start
 	}
 	settings, err := settingsJSON(e, m, w, vars)
 	if err != nil {

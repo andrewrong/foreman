@@ -13,7 +13,7 @@ import (
 // They must pass the validator the inbox runs, or the skill teaches rejections.
 func TestSubmitSkillExamplesValid(t *testing.T) {
 	dir := filepath.Join("..", "..", "..", "skills", "foreman-submit")
-	for _, name := range []string{"example-draft.json", "example-single-step.json"} {
+	for _, name := range []string{"example-draft.json", "example-single-step.json", "example-with-inputs.json"} {
 		raw, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
 			t.Fatal(err)

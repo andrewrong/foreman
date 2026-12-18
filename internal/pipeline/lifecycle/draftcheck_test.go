@@ -106,3 +106,33 @@ func TestInboxRejectsPrivguardHitInGoal(t *testing.T) {
 	}
 	wantPrivguardProblem(t, strings.Split(string(errTxt), "\n"), "spec.goal")
 }
+
+// test:draft-warnings-external-input (D-522)
+func TestDraftWarningsExternalInput(t *testing.T) {
+	mk := func(goal string, inputs string) []byte {
+		return []byte(`{"schema_version":1,"req_id":"R-p-1","ready":true,"open_questions":[],"size":"m","single_step":null,
+"kind":"behavior","layers":["compute"],"est_lines":100,` + inputs + `
+"spec":{"title":"t","goal":"` + goal + `","current":[],"change":["c"],"outcome":[]}}`)
+	}
+	has := func(ws []string) bool {
+		for _, w := range ws {
+			if strings.Contains(w, "inputs") {
+				return true
+			}
+		}
+		return false
+	}
+	if !has(DraftWarnings(mk("Parse the output of the usage tool", ""), Wiring{})) {
+		t.Error("no warning for an external parse without inputs")
+	}
+	if !has(DraftWarnings(mk("解析第三方接口返回的额度", ""), Wiring{})) {
+		t.Error("no warning for the Chinese phrasing")
+	}
+	with := `"inputs":[{"name":"u","kind":"cli","source":"x","sample":"{}"}],`
+	if has(DraftWarnings(mk("Parse the output of the usage tool", with), Wiring{})) {
+		t.Error("warned although inputs are attached")
+	}
+	if has(DraftWarnings(mk("Show a new column on the summary page", ""), Wiring{})) {
+		t.Error("warned for a plain draft")
+	}
+}
