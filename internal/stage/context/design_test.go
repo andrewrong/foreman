@@ -17,10 +17,12 @@ func withDesign(role, shell string) Input {
 	in := sample()
 	in.Role = role
 	in.Shell = shell
-	in.Design = WithDesignPaths("/run/r1", "/var/attach/R-1", []DesignRef{
+	for _, r := range []DesignRef{
 		{Name: "home.html", Note: "design source"},
 		{Name: "home.png", Note: "home page at 1280x800"},
-	})
+	} {
+		in.Design = append(in.Design, WithDesignPaths("/run/r1", "/var/attach/R-1", r))
+	}
 	return in
 }
 
@@ -82,7 +84,7 @@ func TestPrepareWritesDesignAttachments(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = env.Prepare(context.Background(), Request{SessionRepo: t.TempDir(), RunID: "r1", Role: "coder", Model: "m", RunDir: dir,
-		Prompt: "P", Context: "C", Design: WithDesignPaths(dir, store, []DesignRef{{Name: "home.png"}, {Name: "gone.html"}})})
+		Prompt: "P", Context: "C", Design: []DesignRef{WithDesignPaths(dir, store, DesignRef{Name: "home.png"}), WithDesignPaths(dir, store, DesignRef{Name: "gone.html"})}})
 	if err != nil {
 		t.Fatal(err)
 	}

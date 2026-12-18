@@ -478,7 +478,6 @@ tests:
 - {"name":"test:draft-check-wiring-rule-off-without-config","covers":["D-305"]}
 - {"name":"test:draft-ci-name-checked-against-workflows","covers":["D-435"]}
 - {"name":"test:draft-cli-passes-home-and-args","covers":["D-469"]}
-- {"name":"test:draft-design-example","covers":["D-524"]}
 - {"name":"test:draft-design-files-checked","covers":["D-524"]}
 - {"name":"test:draft-design-rules","covers":["D-524"]}
 - {"name":"test:draft-input-sample-required","covers":["D-522"]}

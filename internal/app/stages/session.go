@@ -266,7 +266,7 @@ func (w ReviewMerger) Finish(ctx context.Context, env ctxmd.Env, job sched.Sessi
 func (s Session) designRefs(runDir string, in []ctxmd.DesignRef) []ctxmd.DesignRef {
 	out := make([]ctxmd.DesignRef, 0, len(in))
 	for _, r := range in {
-		out = append(out, ctxmd.WithDesignPaths(runDir, filepath.Join(s.AttachRoot, r.Src), []ctxmd.DesignRef{{Name: r.Name, Note: r.Note}})...)
+		out = append(out, ctxmd.WithDesignPaths(runDir, filepath.Join(s.AttachRoot, r.Src), ctxmd.DesignRef{Name: r.Name, Note: r.Note}))
 	}
 	return out
 }

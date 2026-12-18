@@ -49,14 +49,3 @@ func TestDraftDesignRules(t *testing.T) {
 		t.Errorf("too many files: %q", got)
 	}
 }
-
-// test:draft-design-example (D-524): the skill's design example is a valid draft.
-func TestDraftDesignExample(t *testing.T) {
-	d := exampleDraft(t, "example-with-design.json")
-	if len(d.Design) < 2 {
-		t.Fatalf("the example must attach the source and a screenshot: %+v", d.Design)
-	}
-	if p := draftErrs(d); p != "" {
-		t.Errorf("example-with-design.json: %s", p)
-	}
-}

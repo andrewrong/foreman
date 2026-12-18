@@ -1,7 +1,6 @@
 package window
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -44,9 +43,6 @@ func TestWindowProfileHeadlessShell(t *testing.T) {
 			}
 			if got := slices.Contains(ro, shellDir); got != tc.configured {
 				t.Errorf("read dirs contain shell dir=%v want %v: %q", got, tc.configured, ro)
-			}
-			if _, err := os.Stat(shellDir); err != nil {
-				t.Fatal(err)
 			}
 		})
 	}

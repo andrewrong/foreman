@@ -14,14 +14,10 @@ type DesignRef struct {
 	Src, Path  string
 }
 
-// WithDesignPaths sets Src (in srcDir) and Path (RunDir/design) of every file.
-func WithDesignPaths(runDir, srcDir string, in []DesignRef) []DesignRef {
-	out := make([]DesignRef, len(in))
-	for i, r := range in {
-		r.Src, r.Path = filepath.Join(srcDir, r.Name), filepath.Join(runDir, "design", r.Name)
-		out[i] = r
-	}
-	return out
+// WithDesignPaths sets Src (in srcDir) and Path (RunDir/design) of the file.
+func WithDesignPaths(runDir, srcDir string, r DesignRef) DesignRef {
+	r.Src, r.Path = filepath.Join(srcDir, r.Name), filepath.Join(runDir, "design", r.Name)
+	return r
 }
 
 // writeDesign copies the stored files to their run directory paths. A file
