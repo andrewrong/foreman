@@ -381,7 +381,7 @@ func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev mod
 		}
 		return nil
 	}
-	_, err := e.Life.ApplyWith(ctx, id, bev, book)
+	out, err := e.Life.ApplyWith(ctx, id, bev, book)
 	switch {
 	case errors.Is(err, blueprint.ErrInvalid) && bev.Name == "coder_ok":
 		// B20: failed L0 commands the result's waiver does not cover are a bad result.
@@ -395,6 +395,9 @@ func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev mod
 	}
 	if err != nil {
 		return true, err
+	}
+	if bev.Name == model.EventSpecConflict && out.To == blueprint.HandedOff {
+		e.resumeStalePrereq(ctx, id, bev.Detail) // D-512
 	}
 	e.logRunEnd(id, runID, role, ev, kind, note)
 	return true, errors.Join(e.Host.Finished(runID, lifecycle.OutcomeOf(ev.Name)), e.Host.Release(ctx, id))

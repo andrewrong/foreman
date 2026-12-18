@@ -72,7 +72,7 @@ func TestEveryCoderEntryPathSyncsBase(t *testing.T) {
 		{"first run", 0, "", []string{"run-1"}},
 		{"fix round on a pushed branch", 7, "", []string{"run-1", "run-2"}},
 		{"handoff retry in the held session repo", 7, `UPDATE requirements SET bp = json_set(COALESCE(bp, '{}'), '$.state', 'handed_off') WHERE id = 'R-p-1'`, []string{"run-9"}},
-		{"after prerequisite merged", 0, `UPDATE requirements SET after = '["R-p-0"]' WHERE id = 'R-p-1'`, []string{"run-1"}},
+		{"after prerequisite merged", 0, `UPDATE requirements SET after = '[{"req":"R-p-0","until":"merged"}]' WHERE id = 'R-p-1'`, []string{"run-1"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

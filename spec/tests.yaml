@@ -304,6 +304,7 @@ tests:
 - {"name":"test:clock-fake-block-until","covers":["D-267"]}
 - {"name":"test:coder-brief-carries-bug","covers":["D-358","protocol-run:PF-CTX"]}
 - {"name":"test:coder-brief-carries-change-and-verify-detail","covers":["D-182"]}
+- {"name":"test:coder-brief-lists-merged-prerequisites","covers":["D-512"]}
 - {"name":"test:coder-context-includes-project-files","covers":["D-224"]}
 - {"name":"test:coder-context-lists-acceptance-test-names","covers":["D-302"]}
 - {"name":"test:coder-l0-autofixes-before-lint","covers":["D-224"]}
@@ -362,6 +363,7 @@ tests:
 - {"name":"test:context-carries-bug-observed","covers":["D-358","protocol-run:PF-CTX"]}
 - {"name":"test:context-carries-change-and-verify-detail","covers":["D-182","protocol-run:PF-CTX"]}
 - {"name":"test:context-hides-superseded-discoveries","covers":["entities:E-DISC"]}
+- {"name":"test:context-names-merged-prerequisites","covers":["D-512"]}
 - {"name":"test:context-names-run-directory","covers":["D-121"]}
 - {"name":"test:context-pack-lists-resources","covers":["access:access"]}
 - {"name":"test:cpu-exempt-names","covers":["D-443"]}
@@ -493,6 +495,8 @@ tests:
 - {"name":"test:e2e-merging-ci-fail-reaches-coder","covers":["D-446"]}
 - {"name":"test:e2e-repair-fresh-session","covers":["D-301"]}
 - {"name":"test:e2e-retry-session-holds-merged-main","covers":["D-413"]}
+- {"name":"test:e2e-spec-conflict-over-merged-prerequisite-resumes","covers":["D-512"]}
+- {"name":"test:e2e-spec-conflict-real-stays-handoff","covers":["D-512"]}
 - {"name":"test:env-edit-recreates-docker-service","covers":["D-474"]}
 - {"name":"test:env-edit-restarts-external-service","covers":["D-471"]}
 - {"name":"test:env-edit-rolls-back-docker-service","covers":["D-474"]}
@@ -1370,6 +1374,7 @@ tests:
 - {"name":"test:source-fetch-needs-no-daemon","covers":["D-332"]}
 - {"name":"test:source-fetch-usage","covers":["D-332"]}
 - {"name":"test:source-fetch-without-token-fails","covers":["D-332"]}
+- {"name":"test:spec-conflict-names-merged-prerequisite","covers":["D-512"]}
 - {"name":"test:spec-tests-in-code","covers":["D-303"]}
 - {"name":"test:spec-validate-requirement","covers":["D-003","D-070"]}
 - {"name":"test:squash-merge-back-repair-head","covers":["D-293"]}

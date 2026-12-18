@@ -3071,3 +3071,10 @@ decisions:
     enforced_by: "test:blueprint-queued-repair-without-session-starts-fresh；test:blueprint-continue-without-session-starts-coder；test:blueprint-stuck-alerts-once-and-dedups；test:status-blueprint-stuck-error；test:status-render-stuck-error；test:tick-error-logged-at-error"
     status: active
     # end D-509
+  - id: D-512
+    date: 2026-12-18
+    amends: D-413
+    statement: "（任务 512，线上 <被阻塞的需求> after <前置编号>，299 已合并，coder 却以 spec_conflict 交接：“the prerequisite is not in the git history of this branch”；补充 D-188、D-509，只在文本里引用）D-512：① 根因：不是分支陈旧——D-413 的前置同步照常工作，会话仓库 HEAD 已含 299 的合并提交；是 coder 认不出它：合并提交的主题是需求标题（不含编号），编号只在正文“Requirement <id>”里，coder 用 R-<尾号> 搜 git log 搜不到就当作未合并，而 brief 没告诉它哪些前置已合并、在哪里找（lifecycle 的 prereqState 与 req_live.merge_sha 早有答案，只是没进 brief）。② brief：coder 的 context.md 在有已合并前置时多一节 Prerequisites，逐条列出前置 id、合并提交 sha、核对命令（git merge-base --is-ancestor <sha> HEAD）与 git log --grep='Requirement <id>'，并写明不要为此报 spec_conflict（sched.contextInput 经 sched/rows.MergedPrereqs 取数，stage/context.Render 渲染）。③ 自愈：coder 以 spec_conflict 交接，且说明文字点名了本需求一个已合并的前置（完整 id，或 R-<尾号> 短写，两侧非字母数字连字符边界）时，foreman 立即以 owner_continue 续跑一次（bpexec.Exec.resumeStalePrereq，在 run 结果的 ApplyWith 之后），不留给 owner；续跑指引写明该前置已合并、提交 sha、核对办法与“已有的报告有误，请继续；确有别的冲突才再报”。守卫：需求当前的 guidance 已等于该指引文字时不再自动续跑（同一原因第二次报冲突交给 owner），续跑失败则保持原交接。④ 未验证：没有对真实 GitHub 与真实 coder 会话做过验证；点名匹配是对 coder 说明文字的文本匹配；已经停在交接的 <被阻塞的需求>（Q-optdesk-119）不被追溯续跑，要 foreman continue 一次，下一轮 coder 的 brief 即带 Prerequisites 节。"
+    enforced_by: "test:context-names-merged-prerequisites；test:coder-brief-lists-merged-prerequisites；test:spec-conflict-names-merged-prerequisite；test:e2e-spec-conflict-over-merged-prerequisite-resumes；test:e2e-spec-conflict-real-stays-handoff"
+    status: active
+    # end D-512
