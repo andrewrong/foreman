@@ -73,7 +73,6 @@ func mergeWindow(cur ModelWindow, ok bool, next ModelWindow) (merged ModelWindow
 	merged = next
 	if cur.MeasuredAt.After(next.MeasuredAt) {
 		merged = cur
-		merged.MeasuredAt = cur.MeasuredAt
 	}
 	merged.UsedPct = max(cur.UsedPct, next.UsedPct)
 	return merged, true
