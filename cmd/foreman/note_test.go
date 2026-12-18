@@ -33,7 +33,7 @@ func TestMainNoteCli(t *testing.T) {
 	var doneIDs []int64
 	open := ""
 	src := server.Source{Notes: &server.NoteHooks{
-		Add: func(_ context.Context, from, text string) (string, error) {
+		Add: func(_ context.Context, from, text, _ string) (string, error) {
 			added = append(added, [2]string{from, text})
 			open = "#1  来自 " + from + "\n    " + text
 			return "已留言 #1，已通知 owner", nil

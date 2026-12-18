@@ -1,11 +1,13 @@
 package kit
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -38,6 +40,9 @@ type FakeTelegram struct {
 	refused  []string // text fragments answered with 400
 	attempts map[string]int
 	last     time.Time
+	taps     []json.RawMessage // queued callback_query updates, update id = index+1
+	edits    chan string       // text of each editMessageText, in order
+	wake     chan struct{}     // a tap was queued
 }
 
 // TelegramMsg is one accepted message: its text and the callback_data of its
@@ -56,7 +61,7 @@ type tgFault struct {
 // NewFakeTelegram starts the fake; its rate limit reads clk.
 func NewFakeTelegram(t *testing.T, clk clock.Clock) *FakeTelegram {
 	t.Helper()
-	f := &FakeTelegram{Chat: 777, clk: clk, done: make(chan struct{}), attempts: map[string]int{}}
+	f := &FakeTelegram{Chat: 777, clk: clk, done: make(chan struct{}), attempts: map[string]int{}, edits: make(chan string, 16), wake: make(chan struct{}, 16)}
 	srv := httptest.NewServer(http.HandlerFunc(f.handle))
 	f.URL = srv.URL
 	t.Cleanup(srv.Close)
@@ -123,11 +128,14 @@ func (f *FakeTelegram) Attempts(sub string) int {
 func (f *FakeTelegram) handle(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/getUpdates"):
-		select { // a long poll with nothing to say
-		case <-r.Context().Done():
-		case <-f.done:
+		f.getUpdates(w, r)
+	case strings.HasSuffix(r.URL.Path, "/editMessageText"):
+		_ = r.ParseMultipartForm(1 << 20)
+		select {
+		case f.edits <- r.FormValue("text"):
+		default:
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": []any{}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": true})
 	case strings.HasSuffix(r.URL.Path, "/sendMessage"):
 		f.sendMessage(w, r)
 	default:
@@ -235,4 +243,61 @@ func buttons(in map[string]any) []string {
 		}
 	}
 	return out
+}
+
+// Tap queues the owner pressing the button with callback_data data on a
+// message that shows text; the daemon's poller picks it up.
+func (f *FakeTelegram) Tap(data, text string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	id := len(f.taps) + 1
+	u, _ := json.Marshal(map[string]any{"update_id": id, "callback_query": map[string]any{
+		"id": "cb", "from": map[string]any{"id": f.Chat, "is_bot": false, "first_name": "o"}, "data": data,
+		"message": map[string]any{"message_id": 101, "date": 1, "chat": map[string]any{"id": f.Chat, "type": "private"}, "text": text}}})
+	f.taps = append(f.taps, u)
+	f.wake <- struct{}{}
+}
+
+// NextEdit waits for the next editMessageText and returns its text.
+func (f *FakeTelegram) NextEdit(t *testing.T) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second) // hang-guard
+	defer cancel()
+	select {
+	case s := <-f.edits:
+		return s
+	case <-ctx.Done():
+		t.Fatal("no editMessageText arrived")
+		return ""
+	}
+}
+
+// getUpdates is a long poll: it answers with the queued taps at or after the
+// offset, or waits until the client goes away or the fake shuts down. A poll
+// that finds nothing wakes again whenever the test queues a tap.
+func (f *FakeTelegram) getUpdates(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseMultipartForm(1 << 20)
+	off, _ := strconv.Atoi(r.FormValue("offset"))
+	for {
+		f.mu.Lock()
+		var out []json.RawMessage
+		for i, u := range f.taps {
+			if i+1 >= off {
+				out = append(out, u)
+			}
+		}
+		f.mu.Unlock()
+		if len(out) > 0 {
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": out})
+			return
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-f.done:
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": []any{}})
+			return
+		case <-f.wake:
+		}
+	}
 }
