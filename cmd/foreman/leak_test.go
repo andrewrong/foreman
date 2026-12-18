@@ -136,14 +136,7 @@ func leakTable() map[string][]leakScenario {
 // directory outside it, and a fake claude on PATH, then injects the secret.
 func leakEnv(t *testing.T, sc leakScenario) (home string) {
 	t.Helper()
-	root, err := os.MkdirTemp("/tmp", "fml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(root) })
-	if root, err = filepath.EvalSymlinks(root); err != nil {
-		t.Fatal(err)
-	}
+	root := shortHome(t)
 	home = filepath.Join(root, "home")
 	secretsDir := filepath.Join(root, "secrets")
 	bin := filepath.Join(root, "bin")

@@ -112,7 +112,8 @@ type Service struct {
 	window                             *window
 
 	SettleWait, SettleEvery, RestartUnhealthy time.Duration `toml:"-"`
-	Check                                     Check         `toml:"check"` // D-480
+	Check                                     Check         `toml:"check"`   // D-480
+	Tailnet                                   Tailnet       `toml:"tailnet"` // D-511
 	// Ref is the branch to deploy from; empty means the repository's default
 	// branch. Only built-in services (foreman) set it.
 	Ref string `toml:"-"`
@@ -120,6 +121,9 @@ type Service struct {
 
 type file struct {
 	Services map[string]*Service `toml:"services"`
+	Tailnet  struct {
+		Tool string `toml:"tool"`
+	} `toml:"tailnet"` // D-511: the tool of every service
 }
 
 var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
@@ -143,6 +147,19 @@ func Parse(home, text string) (map[string]*Service, error) {
 
 // ParseFS is Parse with read standing in for the file system (env files).
 func ParseFS(home, text string, read func(string) ([]byte, error)) (map[string]*Service, error) {
+	return parse(home, text, read, nil, false)
+}
+
+// ParseOver is ParseFS for keeper, which also owns built-in services: a
+// services.toml entry holding only a tailnet table is merged onto the built-in
+// service of that name (an error when there is none), the built-ins the file
+// does not declare are added to the result, and a full entry replaces its
+// built-in (D-511). The built-ins are not modified.
+func ParseOver(home, text string, read func(string) ([]byte, error), builtins map[string]*Service) (map[string]*Service, error) {
+	return parse(home, text, read, builtins, true)
+}
+
+func parse(home, text string, read func(string) ([]byte, error), builtins map[string]*Service, over bool) (map[string]*Service, error) {
 	var f file
 	md, err := toml.Decode(text, &f)
 	if err != nil {
@@ -157,9 +174,27 @@ func ParseFS(home, text string, read func(string) ([]byte, error)) (map[string]*
 		names = append(names, n)
 	}
 	sort.Strings(names)
+	merged := map[string]*Service{}
+	if f.Services == nil {
+		f.Services = map[string]*Service{}
+	}
 	for _, n := range names {
 		s := f.Services[n]
+		if tailnetOnly(md, n) { // D-511: not a service of its own
+			delete(f.Services, n)
+			if over {
+				if m, err := overrideBuiltin(md, n, builtins[n], s.Tailnet); err != nil {
+					errs = append(errs, err)
+				} else {
+					merged[n] = m
+				}
+			}
+			continue
+		}
 		s.Name = n
+		if s.Tailnet.Tool == "" {
+			s.Tailnet.Tool = f.Tailnet.Tool
+		}
 		if err := s.loadEnvFile(home, read); err != nil {
 			errs = append(errs, fmt.Errorf("service %s: %w", n, err))
 			continue
@@ -171,7 +206,45 @@ func ParseFS(home, text string, read func(string) ([]byte, error)) (map[string]*
 	if err := errors.Join(errs...); err != nil {
 		return nil, fmt.Errorf("services.toml: %w", err)
 	}
+	if over {
+		if err := addBuiltins(md, f.Services, merged, builtins, f.Tailnet.Tool); err != nil {
+			return nil, err
+		}
+	}
 	return f.Services, nil
+}
+
+// overrideBuiltin merges a tailnet-only entry onto a copy of its built-in.
+func overrideBuiltin(md toml.MetaData, n string, b *Service, t Tailnet) (*Service, error) {
+	if b == nil {
+		return nil, fmt.Errorf("service %s: only a tailnet table is given, but %s is not a built-in service to override", n, n)
+	}
+	m := *b
+	m.Tailnet = mergeTailnet(md, n, b.Tailnet, t)
+	return &m, nil
+}
+
+// addBuiltins adds the built-ins the file does not replace, with the merged
+// tailnet override and the global tailnet tool applied.
+func addBuiltins(md toml.MetaData, out, merged, builtins map[string]*Service, tool string) error {
+	for n, b := range builtins {
+		if out[n] != nil {
+			continue
+		}
+		m := merged[n]
+		if m == nil {
+			c := *b
+			m = &c
+		}
+		if tool != "" && (m.Tailnet.Tool == "" || m.Tailnet.Tool == DefaultTailnetTool) && !toolDefined(md, n) {
+			m.Tailnet.Tool = tool
+		}
+		if err := m.finishTailnet(); err != nil {
+			return fmt.Errorf("services.toml: service %s: %w", n, err)
+		}
+		out[n] = m
+	}
+	return nil
 }
 
 func loopbackHTTP(raw string) bool {
@@ -282,7 +355,7 @@ func (s *Service) Finish(home string) error {
 	if err := s.finishDeploy(); err != nil {
 		errs = append(errs, err)
 	}
-	return errors.Join(append(errs, s.finishCheck())...)
+	return errors.Join(append(errs, s.finishCheck(), s.finishTailnet())...)
 }
 
 // Decision is what a merge means for a service.

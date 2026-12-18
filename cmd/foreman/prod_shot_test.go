@@ -20,20 +20,13 @@ func TestProdShotCliWritesPngUnderTmpdir(t *testing.T) {
 	home := prodHome(t)
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
-	ln, err := server.Listen(home)
-	if err != nil {
-		t.Fatal(err)
-	}
 	png := append([]byte("\x89PNG\r\n\x1a\n"), 1, 2, 3)
 	var got []server.ProdRequest
 	src := server.Source{Prod: &server.ProdHooks{Do: func(_ context.Context, r server.ProdRequest) (string, error) {
 		got = append(got, r)
 		return tools.FormatShotReply(tools.ShotReply{Text: "HTTP 200 shot of web /p (width 390, 11 bytes)\nconsole: page boom\nfailed: GET /x.png -> 404", PNG: png}), nil
 	}}}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { defer close(done); _ = server.Serve(ctx, ln, src.Handler()) }()
-	defer func() { cancel(); <-done }()
+	serveSource(t, home, src)
 
 	t.Setenv("FOREMAN_CALLER", "ann")
 	var out, errb bytes.Buffer

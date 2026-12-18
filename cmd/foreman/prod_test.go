@@ -14,11 +14,7 @@ import (
 
 func prodHome(t *testing.T) string {
 	t.Helper()
-	home, err := os.MkdirTemp("/tmp", "fmp")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(home) })
+	home := shortHome(t)
 	t.Setenv("FOREMAN_HOME", home)
 	t.Setenv("FOREMAN_CALLER", "")
 	t.Setenv("FOREMAN_PROD_SOCK", "")
@@ -33,10 +29,6 @@ func prodHome(t *testing.T) string {
 // answer is printed, a refusal is a non-zero exit with its reason.
 func TestProdCliRoundtripViaForemand(t *testing.T) {
 	home := prodHome(t)
-	ln, err := server.Listen(home)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var got []server.ProdRequest
 	src := server.Source{Prod: &server.ProdHooks{Do: func(_ context.Context, r server.ProdRequest) (string, error) {
 		got = append(got, r)
@@ -45,10 +37,7 @@ func TestProdCliRoundtripViaForemand(t *testing.T) {
 		}
 		return "output of " + r.Tool, nil
 	}}}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { defer close(done); _ = server.Serve(ctx, ln, src.Handler()) }()
-	defer func() { cancel(); <-done }()
+	serveSource(t, home, src)
 
 	t.Setenv("FOREMAN_CALLER", "ann")
 	var out, errb bytes.Buffer
@@ -105,11 +94,7 @@ func TestProdCliUsesSessionSocket(t *testing.T) {
 	prodHome(t)
 	t.Setenv("FOREMAN_HOME", "")
 	t.Setenv("FOREMAN_CALLER", "mallory")
-	dir, err := os.MkdirTemp("/tmp", "fms")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir := shortHome(t)
 	var got []server.ProdRequest
 	socks := server.NewProdSockets(&server.ProdHooks{Do: func(_ context.Context, r server.ProdRequest) (string, error) {
 		got = append(got, r)
