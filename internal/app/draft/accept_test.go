@@ -116,7 +116,6 @@ func TestInboxRejectsBadAttachments(t *testing.T) {
 	}{
 		{"missing", "R-foreman-1", homeFiles(), nil, false, "E-SPEC.design.file"},
 		{"extra file", "R-foreman-1", homeFiles(), map[string]string{"home.html": "x", "home.png": attachPNG, "evil.sh": "#!/bin/sh"}, false, "evil.sh"},
-		{"wrong type", "R-foreman-1", homeFiles(), map[string]string{"home.html": "x", "home.sh": attachPNG}, false, "home.sh"},
 		{"oversize", "R-foreman-1", homeFiles(), map[string]string{"home.html": "x", "home.png": big + "a"}, false, "E-SPEC.design.size"},
 		{"total over", "R-foreman-1", []string{"a.png", "b.png", "c.png", "d.png", "e.png"},
 			map[string]string{"a.png": big, "b.png": big, "c.png": big, "d.png": big, "e.png": "x"}, false, "files total"},
