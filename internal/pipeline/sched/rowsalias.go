@@ -15,6 +15,7 @@ type (
 	Failure      = rows.Failure
 	FindingLine  = rows.FindingLine
 	Attempt      = rows.Attempt
+	Prereq       = rows.Prereq
 	Brief        = rows.Brief
 	BugInfo      = rows.BugInfo
 )

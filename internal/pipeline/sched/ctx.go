@@ -68,6 +68,9 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 	if in.Attempts, err = s.priorAttempts(ctx, st.ID); err != nil {
 		return in, err
 	}
+	if in.Prereqs, err = s.mergedPrereqs(ctx, st.ReqID); err != nil {
+		return in, err
+	}
 	if in.Handoff, err = s.repairHandoff(ctx, st, req); err != nil {
 		return in, err
 	}

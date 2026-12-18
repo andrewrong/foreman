@@ -32,6 +32,9 @@ type StepLine struct{ ID, Type, Goal, State string }
 // Attempt is an earlier coder Run of the step (D-111).
 type Attempt struct{ Outcome, Note string }
 
+// Prereq is a merged prerequisite of the requirement and its merge commit (D-512).
+type Prereq struct{ ID, SHA string }
+
 // Failure is the open kind=check finding of the previous attempt (ACR-01).
 type Failure struct {
 	FailingTests []string
@@ -88,6 +91,7 @@ type Input struct {
 	Discoveries  []string  // coder only
 	LastFailure  *Failure  // coder only
 	Attempts     []Attempt // coder only: earlier coder Runs of the step, newest first
+	Prereqs      []Prereq  // merged `after` prerequisites; coder only (D-512)
 	Guidance     string    // guidance injected into the next Run; coder only
 	Hint         string    // the previous Run of the step went silent and was ended (D-141 2); both roles
 	OpenFindings []FindingLine
@@ -173,6 +177,7 @@ func Render(in Input) string {
 		}
 		section("Other steps", lines...)
 		section("Discoveries and answered unknowns", bullets(in.Discoveries)...)
+		section("Prerequisites", prereqLines(in.Prereqs)...)
 		if in.Guidance != "" {
 			section("Guidance from the owner or main window (read first; where it disagrees with Previous failure or Previous attempts, follow this)", in.Guidance)
 		}
@@ -252,4 +257,23 @@ func clipRunes(s string, n int) string {
 		return string(r[:n]) + "..."
 	}
 	return s
+}
+
+// prereqLines tells the coder which prerequisites of the requirement are merged
+// (D-512). The squash commit's subject is the requirement title and the id is
+// only in its body, so a coder that greps the log for the id finds nothing and
+// reports a spec conflict (R-optdesk-293); say where they are instead.
+func prereqLines(ps []Prereq) []string {
+	if len(ps) == 0 {
+		return nil
+	}
+	out := []string{"These prerequisites of the requirement (`after`) are merged on the default branch and are already in your branch. Their commit subject is the requirement title, not the id, so grepping the log for the id's short form finds nothing. If one still seems missing, do not report spec_conflict for it."}
+	for _, p := range ps {
+		l := fmt.Sprintf("- %s: merged; its commit message ends with \"Requirement %s\" (`git log --grep='Requirement %s'`)", p.ID, p.ID, p.ID)
+		if p.SHA != "" {
+			l = fmt.Sprintf("- %s: merged as %s (`git merge-base --is-ancestor %s HEAD`); its commit message ends with \"Requirement %s\"", p.ID, p.SHA, p.SHA, p.ID)
+		}
+		out = append(out, l)
+	}
+	return out
 }

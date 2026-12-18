@@ -62,6 +62,10 @@ type FindingLine struct{ ID, Severity, Location, Problem, CloseWhen string }
 // Attempt is an earlier coder Run of a step: how it ended and what it wrote.
 type Attempt struct{ Outcome, Note string }
 
+// Prereq is a merged `after` prerequisite of the requirement and the commit it
+// merged as on the default branch (empty when unknown), D-512.
+type Prereq struct{ ID, SHA string }
+
 // Handoff is the mechanical facts of a repair round that starts a new coder
 // session (D-301): the event that opened it, the round number and the branch
 // diffstat against the base.
@@ -106,6 +110,7 @@ type Brief struct {
 	// RedGreenWarning are the lines of the latest check Run's note that say the
 	// red-green proof failed, and why the coder says it could not (D-300); reviewers only.
 	RedGreenWarning []string
+	Prereqs         []Prereq // coder only: merged `after` prerequisites, already in the branch (D-512)
 	Guidance        string   // coder only: the guidance injected into the step (inject_guidance)
 	Hint            string   // both roles: the previous Run of the step went silent and was ended (D-141 2)
 	Handoff         *Handoff // coder only: set on the first session of a repair round (D-301)

@@ -45,6 +45,9 @@ func briefInput(b sched.Brief) ctxmd.Input {
 	for _, f := range b.OpenFindings {
 		in.OpenFindings = append(in.OpenFindings, ctxmd.FindingLine(f))
 	}
+	for _, p := range b.Prereqs {
+		in.Prereqs = append(in.Prereqs, ctxmd.Prereq(p))
+	}
 	for _, a := range b.Attempts {
 		in.Attempts = append(in.Attempts, ctxmd.Attempt(a))
 	}
