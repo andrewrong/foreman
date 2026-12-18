@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -119,7 +118,7 @@ func (s Store) Tap(ctx context.Context, askID, option string) (ask.Result, error
 			res = ask.Result{Ask: row, Stale: true}
 			return nil
 		}
-		if !slices.ContainsFunc(n.Options, func(o ask.Option) bool { return o.ID == option }) {
+		if _, ok := Label(n.Options, option); !ok {
 			return fmt.Errorf("ask %s: %q is not one of its options", askID, option)
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE main_notes SET answer = ?, answered_at = ? WHERE id = ?`,

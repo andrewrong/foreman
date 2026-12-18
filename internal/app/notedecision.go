@@ -42,12 +42,9 @@ func (a *App) decisionNote(ctx context.Context, n *notifyRun, clk clock.Clock, f
 	if n == nil {
 		return "", fmt.Errorf("owner 通知未开启，无法发出决策请求，未保存")
 	}
-	opts := note.DefaultOptions()
-	if len(in) > 0 {
-		opts = opts[:0]
-		for _, o := range in {
-			opts = append(opts, ask.Option{ID: o.ID, Label: o.Label})
-		}
+	opts := make([]ask.Option, 0, len(in))
+	for _, o := range in {
+		opts = append(opts, ask.Option{ID: o.ID, Label: o.Label})
 	}
 	st := note.Store{DB: a.Stores.Work, Clock: clk}
 	id, err := st.AddDecision(ctx, from, question, opts)
@@ -79,8 +76,8 @@ func (a *App) tapFallback(cfg Config, other func(context.Context, string, string
 		if utf8.RuneCountInString(q) > 100 {
 			q = string([]rune(q)[:100]) + "…"
 		}
-		labelOf, _ := note.Label(res.Ask.Options, option)
-		text := fmt.Sprintf("note #%d answered: %s (%s). Question: %s", id, option, labelOf, q)
+		label, _ := note.Label(res.Ask.Options, option)
+		text := fmt.Sprintf("note #%d answered: %s (%s). Question: %s", id, option, label, q)
 		if a.pushMain(cfg, text) {
 			if err := st.Done(ctx, id); err != nil && cfg.Logf != nil {
 				cfg.Logf("note %d answered but not marked done: %v", id, err)
