@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
+
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/network"
@@ -237,7 +239,7 @@ func (b *Broker) capture(ctx context.Context, bin string, spec ShotSpec, noSandb
 	if err := chromedp.Run(cctx); err != nil {
 		return ShotResult{}, fmt.Errorf("screenshot failed: %w", err)
 	}
-	pctx, cancelP := context.WithDeadline(cctx, b.Clock.Now().Add(shotTimeout)) // real-clock: bounds a real page; the value comes from Deps.Clock
+	pctx, cancelP := clock.WithTimeout(cctx, b.Clock, shotTimeout)
 	defer cancelP()
 	var png []byte
 	err = chromedp.Run(pctx,

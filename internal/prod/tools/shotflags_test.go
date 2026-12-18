@@ -4,8 +4,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-
-	"github.com/andrewrong/foreman/internal/clock"
 )
 
 // D-508: on a CPU-starved CI shard the browser's start-up (a race for CPU
@@ -24,7 +22,7 @@ func TestProdShotStartsLeanBrowser(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fake, runs := fakeBrowser(t, "FATAL: whatever")
 			w, _ := shotWorld(t, "http://127.0.0.1:8123")
-			w.b.Shot, w.b.BrowserPath, w.b.Clock = nil, fake, clock.Real()
+			w.b.Shot, w.b.BrowserPath = nil, fake
 			w.b.UserNSRefused = func() bool { return tc.refused }
 			_, _ = w.do(Request{Project: "demo", Tool: "shot", Target: "web", As: "ann"})
 			data, _ := os.ReadFile(runs)

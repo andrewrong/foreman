@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 )
 
@@ -91,7 +92,7 @@ func (b *Broker) shot(ctx context.Context, p *schema.Project, r Request) (outcom
 		return outcome{digest: digest}, &Denied{"bad-width", fmt.Sprintf("--width must be %d..%d", shotMinWidth, shotMaxWidth)}
 	}
 
-	ctx, cancel := context.WithDeadline(ctx, b.Clock.Now().Add(shotStartTimeout+shotTimeout)) // real-clock: bounds a real browser; the deadline value comes from Deps.Clock
+	ctx, cancel := clock.WithTimeout(ctx, b.Clock, shotStartTimeout+shotTimeout)
 	defer cancel()
 	run := b.Shot
 	if run == nil {
