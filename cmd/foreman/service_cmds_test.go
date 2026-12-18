@@ -138,7 +138,6 @@ func TestLogsCommandReadsHostAndExternal(t *testing.T) {
 	oldLine, midLine, newLine := stamp(3*time.Hour, "old one"), stamp(30*time.Minute, "new one"), stamp(10*time.Minute, "new two")
 	for _, name := range []string{"api", "ollama"} {
 		p := filepath.Join(dk.home, "services", name, "logs", name+".log")
-		testkit.Mkdir(t, filepath.Dir(p))
 		testkit.WriteFileMode(t, p, oldLine+midLine+newLine, 0o644)
 	}
 	for _, name := range []string{"api", "ollama"} {

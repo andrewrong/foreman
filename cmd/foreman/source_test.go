@@ -42,7 +42,6 @@ func newSourceWorld(t *testing.T) *sourceWorld {
 	}
 	home := shortHome(t)
 	secretsDir := filepath.Join(home, "secrets")
-	testkit.Mkdir(t, secretsDir)
 	testkit.WriteFile(t, filepath.Join(secretsDir, "foreman.github.token"), sourceToken+"\n")
 	writeConfig(t, home, map[string]string{
 		"runtime.toml":          strings.Replace(keeperRuntimeTOML, "/srv/s", secretsDir, 1),

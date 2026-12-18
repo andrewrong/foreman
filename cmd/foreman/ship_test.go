@@ -47,7 +47,6 @@ func (e *shipEnv) git(dir string, args ...string) string {
 func (e *shipEnv) write(dir, rel, body string) {
 	e.t.Helper()
 	p := filepath.Join(dir, rel)
-	testkit.Mkdir(e.t, filepath.Dir(p))
 	testkit.WriteFileMode(e.t, p, body, 0o644)
 }
 
@@ -110,7 +109,6 @@ func newShipEnvFull(t *testing.T, extraShip, verify string, webLags bool) *shipE
 	t.Cleanup(web.Close)
 
 	secrets := filepath.Join(shortHome(t), "secrets")
-	testkit.Mkdir(t, secrets)
 	testkit.WriteFile(t, filepath.Join(secrets, "foreman.github.token"), strings.Repeat("t", 40))
 	writeConfig(t, e.home, map[string]string{
 		"runtime.toml": "secrets_dir = \"" + secrets + "\"\n[parallel]\nworkers = 1\n[api]\nlisten = \"" + strings.TrimPrefix(health.URL, "http://") + "\"\n" +
@@ -248,7 +246,6 @@ func TestShipCommandRefusals(t *testing.T) {
 	// A service living in this very process group: the deploy restart would
 	// signal ship too.
 	run := filepath.Join(e.home, "services", "foreman", "run")
-	testkit.Mkdir(t, run)
 	pid := `{"pid":` + strconv.Itoa(os.Getpid()) + `}`
 	testkit.WriteFile(t, filepath.Join(run, "pid.json"), pid)
 	if code, out := e.ship("task/feature"); code != 2 || !strings.Contains(out, "process group") {

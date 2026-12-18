@@ -73,7 +73,6 @@ func buildForeman(t *testing.T) string {
 func TestStopHookBlocksInvalidResultThenReleases(t *testing.T) {
 	bin := buildForeman(t)
 	fake := filepath.Join(t.TempDir(), "bin")
-	testkit.Mkdir(t, fake)
 	testkit.WriteFileMode(t, filepath.Join(fake, "claude"), "#!/bin/sh\n", 0o700)
 	t.Setenv("PATH", fake+":"+os.Getenv("PATH"))
 	adapter, err := claude.New(&gate.Lease{}, claude.Config{
