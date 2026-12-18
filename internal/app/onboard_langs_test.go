@@ -7,15 +7,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
-	"github.com/andrewrong/foreman/internal/forge/ops"
-	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
-	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
 // optdeskLike is a repository with go at the root, typescript in web/ (pnpm
@@ -53,29 +48,17 @@ func TestOnboardingDetectsLanguages(t *testing.T) {
 	if err != nil || len(profiles) != 4 {
 		t.Fatalf("profiles: %d, %v", len(profiles), err)
 	}
-	cfg := Config{Home: home, Project: "p", Remote: seedRemoteFiles(t, shortHome(t), optdeskLike()), Repo: ops.Repo{Owner: "acme", Name: "widgets"},
-		GitHubBase: hub.srv.URL, GitHubToken: "test-token", Clock: clock.NewFake(time.Unix(1_800_000_000, 0)), Harness: "scripted",
-		Models:     map[string]string{},
-		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
-		Path:       wsgit.SystemPath(), Ledger: ledger.New(), Profiles: profiles}
+	cfg := scriptedConfig(home, seedRemoteFiles(t, shortHome(t), optdeskLike()), hub.srv.URL)
+	cfg.Profiles = profiles
 	// An onboarded project (D-323: a new one would fail S1 for the missing uv):
 	// the language items warn during its rectification period, never block.
 	seed, err := sqlite.Open(context.Background(), filepath.Join(home, "db"), cfg.Clock)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := seed.Global.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO onboarding_ci(project, since) VALUES ('p', '2026-01-01T00:00:00Z')`)
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
+	mustExec(t, seed.Global, `INSERT INTO onboarding_ci(project, since) VALUES ('p', '2026-01-01T00:00:00Z')`)
 	seed.Close()
-	a, err := Compose(context.Background(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { a.Close() })
+	a := composeApp(t, cfg)
 	report := a.Onboard.Report("p") // the check Compose ran: no base L0, so no real pnpm is started
 
 	want := []model.Root{{Lang: "go", Dir: "."}, {Lang: "python", Dir: "pyside"}, {Lang: "typescript", Dir: "web"}}

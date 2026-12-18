@@ -127,11 +127,7 @@ func TestIntakeLive(t *testing.T) {
 	}
 
 	var specJSON, size string
-	if err := a.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT spec, size FROM requirements WHERE id = ?`, reqID).Scan(&specJSON, &size)
-	}); err != nil {
-		t.Fatal(err)
-	}
+	mustScan(t, a.Stores.Work, `SELECT spec, size FROM requirements WHERE id = ?`, []any{reqID}, &specJSON, &size)
 	var spec model.Spec
 	if err := json.Unmarshal([]byte(specJSON), &spec); err != nil {
 		t.Fatalf("stored spec: %v", err)

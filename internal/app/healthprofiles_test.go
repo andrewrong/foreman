@@ -6,15 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
-	"github.com/andrewrong/foreman/internal/forge/ops"
-	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
-	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
 // healthLangsRepo is a project with a go root and a python root under pyside/,
@@ -39,22 +34,14 @@ func composeHealthLangs(t *testing.T, home, remote string, python *[][]string) (
 		t.Fatal(err)
 	}
 	ok := &[][]string{{"true"}}
-	cfg := Config{Home: home, Project: "p", Repo: ops.Repo{Owner: "acme", Name: "widgets"},
-		Remote:     remote,
-		GitHubBase: hub.srv.URL, GitHubToken: "test-token", Clock: clock.NewFake(time.Unix(1_800_000_000, 0)), Harness: "scripted",
-		Models:     map[string]string{},
-		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
-		Path:       wsgit.SystemPath(), Ledger: ledger.New(), L0: [][]string{{"true"}}, Profiles: langs,
-		Profile: map[string]model.ProfileOverride{
-			"go":              {L0: ok, Full: ok},
-			"python":          {L0: python, Full: python},
-			model.ProjectWide: {L0: sh("echo ci-l0-ran")},
-		}}
-	a, err := Compose(context.Background(), cfg)
-	if err != nil {
-		t.Fatal(err)
+	cfg := scriptedConfig(home, remote, hub.srv.URL)
+	cfg.L0, cfg.Profiles = [][]string{{"true"}}, langs
+	cfg.Profile = map[string]model.ProfileOverride{
+		"go":              {L0: ok, Full: ok},
+		"python":          {L0: python, Full: python},
+		model.ProjectWide: {L0: sh("echo ci-l0-ran")},
 	}
-	t.Cleanup(func() { a.Close() })
+	a := composeApp(t, cfg)
 	p := a.Projects[0]
 	head, err := p.Mirror.BranchSHA(context.Background(), "main")
 	if err != nil {

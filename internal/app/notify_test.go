@@ -48,10 +48,7 @@ func submittedReq(id string) model.Requirement {
 // them is gone, D-263). It returns the ask id.
 func openAsk(t *testing.T, a *App, id string, content ...*state.AskContent) string {
 	t.Helper()
-	ctx := context.Background()
-	if err := state.InsertRequirement(ctx, a.Stores.Work, submittedReq(id)); err != nil {
-		t.Fatal(err)
-	}
+	mustInsertReq(t, a.Stores.Work, submittedReq(id))
 	c := askOf(content)
 	hitem := c.HItem
 	if hitem == "" {
@@ -100,18 +97,7 @@ func openAsk(t *testing.T, a *App, id string, content ...*state.AskContent) stri
 		return ""
 	}
 	askID := "Q-" + strings.TrimPrefix(id, "R-") + "-1"
-	err = a.Stores.Work.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked,
-			options, recommended, status, sent_at, deadline, category, content)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`,
-			askID, id, hitem, id, first(c.What, hitem+": "+id+" needs a decision"),
-			first(c.Changes, "nothing changes until you answer"), first(c.Checked, "test"),
-			string(rawOpts), recommended, "2026-11-28T00:00:00.000000000Z", "2099-01-01T00:00:00.000000000Z", category, structured)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	mustExec(t, a.Stores.Work, `INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked, options, recommended, status, sent_at, deadline, category, content) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`, askID, id, hitem, id, first(c.What, hitem+": "+id+" needs a decision"), first(c.Changes, "nothing changes until you answer"), first(c.Checked, "test"), string(rawOpts), recommended, "2026-11-28T00:00:00.000000000Z", "2099-01-01T00:00:00.000000000Z", category, structured)
 	return askID
 }
 
@@ -133,9 +119,7 @@ func bpAsk(t *testing.T, a *App, clk *clock.Fake, id string) (string, *lifecycle
 	ctx := context.Background()
 	r := submittedReq(id)
 	r.Flow = model.FlowBlueprint
-	if err := state.InsertRequirement(ctx, a.Stores.Work, r); err != nil {
-		t.Fatal(err)
-	}
+	mustInsertReq(t, a.Stores.Work, r)
 	bp := &lifecycle.Blueprint{DB: a.Stores.Work, Clock: clk, Head: func(context.Context, string) (string, error) { return "h1", nil }}
 	m := blueprint.New()
 	m.State, m.RepairRounds, m.Turns, m.NextSession, m.Branch = blueprint.Queued, 1, 57, "continue", "foreman/"+id
@@ -145,35 +129,19 @@ func bpAsk(t *testing.T, a *App, clk *clock.Fake, id string) (string, *lifecycle
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = a.Stores.Work.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE requirements SET bp = ? WHERE id = ?`, string(raw), id)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	mustExec(t, a.Stores.Work, `UPDATE requirements SET bp = ? WHERE id = ?`, string(raw), id)
 	// dispatch finds the cost over the cap and opens the H4 ask
 	if _, err := bp.Apply(ctx, id, blueprint.Event{Name: "dispatch", DepsDone: true, LeaseOK: true, SessionID: id + "/c1"}); err != nil {
 		t.Fatal(err)
 	}
 	var askID string
-	err = a.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT id FROM asks WHERE req_id = ? AND status = 'open'`, id).Scan(&askID)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	mustScan(t, a.Stores.Work, `SELECT id FROM asks WHERE req_id = ? AND status = 'open'`, []any{id}, &askID)
 	return askID, bp
 }
 
 func bpState(t *testing.T, a *App, id string) (st string) {
 	t.Helper()
-	err := a.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT COALESCE(json_extract(bp, '$.state'), '') FROM requirements WHERE id = ?`, id).Scan(&st)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	mustScan(t, a.Stores.Work, `SELECT COALESCE(json_extract(bp, '$.state'), '') FROM requirements WHERE id = ?`, []any{id}, &st)
 	return st
 }
 
@@ -253,13 +221,7 @@ func TestNotifyQuietHoursQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	openAsk(t, a, "R1")
-	err = a.Stores.Work.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('remind', 'R1', 'R1', 'parked', 't')`)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	mustExec(t, a.Stores.Work, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('remind', 'R1', 'R1', 'parked', 't')`)
 	out := &recorder{}
 	p := &ask.Pump{Store: ask.Store{DB: a.Stores.Work, Clock: clk}, Out: out, Check: ownerTextChecker(t.TempDir()), Quiet: q, Clock: clk}
 
@@ -310,4 +272,54 @@ func TestNotifyOffLines(t *testing.T) {
 		t.Fatalf("no token file: %v %v %v", run, c, err)
 	}
 	run.Start(context.Background())() // a nil run is a no-op
+}
+
+// mustExec runs one write statement on db and fails the test when it errors.
+func mustExec(t *testing.T, db *sqlite.DB, q string, args ...any) {
+	t.Helper()
+	err := db.Write(context.Background(), func(tx *sql.Tx) error { _, err := tx.Exec(q, args...); return err })
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// mustScan reads one row of q from db into dest and fails the test when it errors.
+func mustScan(t *testing.T, db *sqlite.DB, q string, args []any, dest ...any) {
+	t.Helper()
+	err := db.Read(context.Background(), func(tx *sql.Tx) error { return tx.QueryRow(q, args...).Scan(dest...) })
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// mustColumn returns the first column of every row of q, in order.
+func mustColumn[T any](t *testing.T, db *sqlite.DB, q string, args ...any) (out []T) {
+	t.Helper()
+	err := db.Read(context.Background(), func(tx *sql.Tx) error {
+		rows, err := tx.Query(q, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var v T
+			if err := rows.Scan(&v); err != nil {
+				return err
+			}
+			out = append(out, v)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// mustInsertReq stores req through the sanctioned writer (C-01) and fails the test on error.
+func mustInsertReq(t *testing.T, db *sqlite.DB, req model.Requirement) {
+	t.Helper()
+	if err := state.InsertRequirement(context.Background(), db, req); err != nil {
+		t.Fatal(err)
+	}
 }

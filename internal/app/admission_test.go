@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strings"
 	"testing"
@@ -13,12 +12,7 @@ import (
 
 func (r *healthRig) admissionCount() (n int) {
 	r.t.Helper()
-	err := r.stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT COUNT(*) FROM requirements WHERE json_extract(spec, '$.title') LIKE '整改项目准入标准%'`).Scan(&n)
-	})
-	if err != nil {
-		r.t.Fatal(err)
-	}
+	mustScan(r.t, r.stores.Work, `SELECT COUNT(*) FROM requirements WHERE json_extract(spec, '$.title') LIKE '整改项目准入标准%'`, nil, &n)
 	return n
 }
 

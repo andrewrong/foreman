@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/api/server"
-	plstate "github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
@@ -77,22 +76,13 @@ func (o *opRig) audit() []auditRow {
 
 func (o *opRig) handedOff(id string) {
 	o.t.Helper()
-	ctx := context.Background()
 	r := submittedReq(id)
 	r.Flow = model.FlowBlueprint
-	if err := plstate.InsertRequirement(ctx, o.r.app.Stores.Work, r); err != nil {
-		o.t.Fatal(err)
-	}
+	mustInsertReq(o.t, o.r.app.Stores.Work, r)
 	m := blueprint.New()
 	m.State, m.Branch, m.Turns, m.RepairRounds = blueprint.HandedOff, "foreman/"+id, 10, 2
 	raw, _ := json.Marshal(m)
-	err := o.r.app.Stores.Work.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE requirements SET bp = ? WHERE id = ?`, string(raw), id)
-		return err
-	})
-	if err != nil {
-		o.t.Fatal(err)
-	}
+	mustExec(o.t, o.r.app.Stores.Work, `UPDATE requirements SET bp = ? WHERE id = ?`, string(raw), id)
 }
 
 // test:web-op-answer (D-507): POST /v1/ops/answer answers the ask the way the
@@ -145,9 +135,7 @@ func TestWebOpCancelResume(t *testing.T) {
 		t.Errorf("state still handed_off after resume")
 	}
 	var guidance string
-	_ = o.r.app.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT COALESCE(guidance, '') FROM requirements WHERE id = 'R-w-3'`).Scan(&guidance)
-	})
+	mustScan(t, o.r.app.Stores.Work, `SELECT COALESCE(guidance, '') FROM requirements WHERE id = 'R-w-3'`, nil, &guidance)
 	if guidance != "retry with the new spec" {
 		t.Errorf("guidance %q", guidance)
 	}

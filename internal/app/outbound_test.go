@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strings"
 	"testing"
@@ -51,14 +50,7 @@ func TestOutboundTextRequiresChecked(t *testing.T) {
 	openAsk(t, a, "R1", &state.AskContent{HItem: "H1", What: "first line is fine\nthe " + term + " account is short",
 		Changes: "none", Checked: "see " + userHome, Recommended: "resume",
 		Options: []state.AskOption{{ID: "resume", Label: "resume " + term}, {ID: "drop", Label: "terminate"}}})
-	err = a.Stores.Work.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('remind', 'R1', 'R1', ?, 't')`,
-			"notice about "+term)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	mustExec(t, a.Stores.Work, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('remind', 'R1', 'R1', ?, 't')`, "notice about "+term)
 
 	pump := &ask.Pump{Store: ask.Store{DB: a.Stores.Work, Clock: clk}, Out: n, Check: check, Clock: clk}
 

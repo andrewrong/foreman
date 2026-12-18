@@ -1,8 +1,6 @@
 package app
 
 import (
-	"context"
-	"database/sql"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -22,24 +20,12 @@ func (r *healthRig) putRun(id, role, status, dir string, pid int, start string) 
 	if pid > 0 {
 		p, s = pid, start
 	}
-	err := r.stores.Work.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT OR REPLACE INTO runs (id, req_id, role, status, spec_version, dir, config_rev, started_at, pid, pid_start)
-			VALUES (?, 'R-a-1', ?, ?, 1, ?, 1, '2026-01-01T00:00:00.000000000Z', ?, ?)`, id, role, status, dir, p, s)
-		return err
-	})
-	if err != nil {
-		r.t.Fatal(err)
-	}
+	mustExec(r.t, r.stores.Work, `INSERT OR REPLACE INTO runs (id, req_id, role, status, spec_version, dir, config_rev, started_at, pid, pid_start) VALUES (?, 'R-a-1', ?, ?, 1, ?, 1, '2026-01-01T00:00:00.000000000Z', ?, ?)`, id, role, status, dir, p, s)
 }
 
 func (r *healthRig) runStatus(id string) (st string) {
 	r.t.Helper()
-	err := r.stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT status FROM runs WHERE id = ?`, id).Scan(&st)
-	})
-	if err != nil {
-		r.t.Fatal(err)
-	}
+	mustScan(r.t, r.stores.Work, `SELECT status FROM runs WHERE id = ?`, []any{id}, &st)
 	return st
 }
 

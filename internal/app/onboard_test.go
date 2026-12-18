@@ -87,19 +87,30 @@ func (h *workflowHub) set(name, text string) {
 	h.files[name] = text
 }
 
-func composeP(t *testing.T, hub *workflowHub, home string) *App {
-	t.Helper()
-	cfg := Config{Home: home, Project: "p", Remote: seedRemote(t, shortHome(t)), Repo: ops.Repo{Owner: "acme", Name: "widgets"},
-		GitHubBase: hub.srv.URL, GitHubToken: "test-token", Clock: clock.NewFake(time.Unix(1_800_000_000, 0)), Harness: "scripted",
+// scriptedConfig is the daemon config the scripted-harness tests start from:
+// project p of acme/widgets over remote, with GitHub at ghBase.
+func scriptedConfig(home, remote, ghBase string) Config {
+	return Config{Home: home, Project: "p", Remote: remote, Repo: ops.Repo{Owner: "acme", Name: "widgets"},
+		GitHubBase: ghBase, GitHubToken: "test-token", Clock: clock.NewFake(time.Unix(1_800_000_000, 0)), Harness: "scripted",
 		Models:     map[string]string{},
 		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
 		Path:       wsgit.SystemPath(), Ledger: ledger.New()}
+}
+
+// composeApp composes cfg and closes the app with the test.
+func composeApp(t *testing.T, cfg Config) *App {
+	t.Helper()
 	a, err := Compose(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { a.Close() })
 	return a
+}
+
+func composeP(t *testing.T, hub *workflowHub, home string) *App {
+	t.Helper()
+	return composeApp(t, scriptedConfig(home, seedRemote(t, shortHome(t)), hub.srv.URL))
 }
 
 func failedIDs(a *App) []string {
@@ -278,16 +289,9 @@ func TestAdmissionBranchProtectionPlanUnavailableReachesStatus(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cfg := Config{Home: shortHome(t), Project: "p", Remote: seedRemote(t, shortHome(t)), Repo: ops.Repo{Owner: "acme", Name: "widgets"},
-			GitHubBase: hub.srv.URL, GitHubToken: "test-token", Clock: clock.NewFake(time.Unix(1_800_000_000, 0)), Harness: "scripted",
-			Models:     map[string]string{},
-			SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
-			Path:       wsgit.SystemPath(), Ledger: ledger.New(), Profiles: profiles}
-		a, err := Compose(context.Background(), cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { a.Close() })
+		cfg := scriptedConfig(shortHome(t), seedRemote(t, shortHome(t)), hub.srv.URL)
+		cfg.Profiles = profiles
+		a := composeApp(t, cfg)
 		report, err := a.OnboardCommand(context.Background(), "p")
 		if err != nil {
 			t.Fatal(err)
@@ -320,16 +324,9 @@ func TestOnboardRunsRehearsalFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := Config{Home: shortHome(t), Project: "p", Remote: seedRemote(t, shortHome(t)), Repo: ops.Repo{Owner: "acme", Name: "widgets"},
-		GitHubBase: hub.srv.URL, GitHubToken: "test-token", Clock: clock.NewFake(time.Unix(1_800_000_000, 0)), Harness: "scripted",
-		Models:     map[string]string{},
-		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
-		Path:       wsgit.SystemPath(), Ledger: ledger.New(), Profiles: profiles}
-	a, err := Compose(context.Background(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { a.Close() })
+	cfg := scriptedConfig(shortHome(t), seedRemote(t, shortHome(t)), hub.srv.URL)
+	cfg.Profiles = profiles
+	a := composeApp(t, cfg)
 	a.rehearseIn = func(_ context.Context, project string) (rehearse.Inputs, error) {
 		return rehearse.Inputs{Project: project, Sources: []string{cfg.Remote}, Branch: "main", Acc: rehearse.DefaultAcc(), L0: []string{"true"},
 			CIState: func(context.Context) (string, error) { return "green", nil }}, nil

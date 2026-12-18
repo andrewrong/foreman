@@ -16,9 +16,9 @@ interface Post {
 }
 
 // mount serves the app; every op POST answers (status, body) and is recorded.
-function mount(path: string, op: { status: number; body: unknown } | Error, extra: Record<string, unknown> = {}) {
+function mount(path: string, op: { status: number; body: unknown } | Error, extra: Record<string, unknown> = {}, status: unknown = handedOff) {
   const posts: Post[] = []
-  const base = stubApi(handedOff, servicesUp, { '/api/v1/web-audit': audit, ...extra })
+  const base = stubApi(status, servicesUp, { '/api/v1/web-audit': audit, ...extra })
   const fn = (input: RequestInfo | URL, init?: RequestInit) => {
     if (init?.method === 'POST') {
       posts.push({ url: String(input), body: JSON.parse(String(init.body)), headers: new Headers(init.headers) })
@@ -114,6 +114,22 @@ describe('web ops: resume and cancel', () => {
     expect(st.posts[0]!.url).toBe('/api/v1/ops/cancel')
     expect(st.posts[0]!.body).toEqual({ req: 'R-406', confirm: true })
     expect(within(box).getByText('已取消 R-406')).toBeInTheDocument()
+  })
+
+  it('answers an open ask from the ask section of the requirement page (option buttons and reason box)', async () => {
+    const waiting = { kind: 'ask', req_id: 'R-beta-1', ref: 'Q-beta-1', text: 'Pick the schema?', title: 'Pick the schema', options: [{ id: 'v1', label: 'Keep v1' }, { id: 'v2', label: 'Migrate to v2' }] }
+    const withAsk = { ...richStatusUp, data: { ...richStatusUp.data, waiting: [...richStatusUp.data.waiting, waiting] } }
+    const st = mount('/pipeline/R-beta-1', { status: 200, body: env({ ok: true, message: '已回答：Q-beta-1' }) }, { '/api/v1/requirement?id=R-beta-1': requirementUp }, withAsk)
+    await settle()
+    const ask = screen.getByLabelText('回答 Q-beta-1')
+    expect(within(ask).getByRole('button', { name: 'Keep v1' })).toBeInTheDocument()
+    fireEvent.change(within(ask).getByLabelText('理由（可选）'), { target: { value: ' schema is stable ' } })
+    fireEvent.click(within(ask).getByRole('button', { name: 'Migrate to v2' }))
+    await settle()
+    expect(st.posts).toHaveLength(1)
+    expect(st.posts[0]!.url).toBe('/api/v1/ops/answer')
+    expect(st.posts[0]!.body).toEqual({ ask: 'Q-beta-1', option: 'v2', reason: 'schema is stable' })
+    expect(within(ask).getByText('已回答：Q-beta-1')).toBeInTheDocument()
   })
 
   it('offers resume and cancel on a handed-off requirement page', async () => {

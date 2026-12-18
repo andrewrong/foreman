@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"strings"
 	"testing"
 	"time"
@@ -105,13 +104,7 @@ func TestTelegramAskCompact(t *testing.T) {
 func TestAskWithoutCategoryShowsAsBefore(t *testing.T) {
 	a, clk := notifyApp(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	id := openAsk(t, a, "R1", structuredAsk("a situation"))
-	err := a.Stores.Work.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE asks SET category = NULL, content = NULL WHERE id = ?`, id)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	mustExec(t, a.Stores.Work, `UPDATE asks SET category = NULL, content = NULL WHERE id = ?`, id)
 	row, err := ask.Store{DB: a.Stores.Work, Clock: clk}.Get(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)

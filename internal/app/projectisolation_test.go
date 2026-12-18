@@ -5,14 +5,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
-	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/spec/model"
-	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
 const isoToken = "tok-0123456789abcdef" // gitleaks:allow fake test value
@@ -23,12 +19,9 @@ const isoToken = "tok-0123456789abcdef" // gitleaks:allow fake test value
 func isoConfig(t *testing.T, more ...ProjectConfig) Config {
 	t.Helper()
 	hub := newWorkflowHub(t)
-	return Config{Home: shortHome(t), Project: "good", Remote: seedRemote(t, shortHome(t)), Repo: ops.Repo{Owner: "acme", Name: "good"},
-		More:       more,
-		GitHubBase: hub.srv.URL, GitHubToken: isoToken, Clock: clock.NewFake(time.Unix(1_800_000_000, 0)), Harness: "scripted",
-		Models:     map[string]string{},
-		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
-		Path:       wsgit.SystemPath(), Ledger: ledger.New()}
+	cfg := scriptedConfig(shortHome(t), seedRemote(t, shortHome(t)), hub.srv.URL)
+	cfg.Project, cfg.Repo.Name, cfg.GitHubToken, cfg.More = "good", "good", isoToken, more
+	return cfg
 }
 
 func badProject(t *testing.T, name string) ProjectConfig {
@@ -53,18 +46,14 @@ func failedLine(a *App, name string) string {
 // it, without the token.
 func TestProjectWireFailureSkipsProject(t *testing.T) {
 	cfg := isoConfig(t, badProject(t, "bad"))
-	a, err := Compose(context.Background(), cfg)
-	if err != nil {
-		t.Fatalf("one failing project stopped the daemon: %v", err)
-	}
-	t.Cleanup(func() { a.Close() })
+	a := composeApp(t, cfg) // a failing project must not stop the daemon
 	if len(a.Projects) != 1 || a.Project.ProjectID != "good" {
 		t.Fatalf("served projects %v, want only good", a.Projects)
 	}
 	if got := a.Sched.Projects(); len(got) != 1 || got[0] != "good" {
 		t.Errorf("scheduler knows %v, want only good", got)
 	}
-	_, _, err = a.Sched.Drafts().SubmitProgram(context.Background(), "bad", model.Draft{})
+	_, _, err := a.Sched.Drafts().SubmitProgram(context.Background(), "bad", model.Draft{})
 	if err == nil || !strings.Contains(err.Error(), lifecycle.ErrUnknownProject.Error()) {
 		t.Errorf("draft for the skipped project: %v, want unknown project", err)
 	}
@@ -84,11 +73,7 @@ func TestFirstProjectWireFailureSkipsProject(t *testing.T) {
 	good := ProjectConfig{Name: cfg.Project, Remote: cfg.Remote, Repo: cfg.Repo}
 	bad := badProject(t, "bad")
 	cfg.Project, cfg.Remote, cfg.Repo, cfg.More = bad.Name, bad.Remote, bad.Repo, []ProjectConfig{good}
-	a, err := Compose(context.Background(), cfg)
-	if err != nil {
-		t.Fatalf("first project failing stopped the daemon: %v", err)
-	}
-	t.Cleanup(func() { a.Close() })
+	a := composeApp(t, cfg) // a failing project must not stop the daemon
 	if len(a.Projects) != 1 || a.Project.ProjectID != "good" {
 		t.Fatalf("served projects %v, want only good", a.Projects)
 	}
@@ -113,11 +98,7 @@ func TestTrackedWireFailureSkipsProject(t *testing.T) {
 	cfg := isoConfig(t)
 	bad := badProject(t, "tbad")
 	cfg.Tracked = []TrackedConfig{{Name: bad.Name, Remote: bad.Remote, Branch: "main", Repo: bad.Repo}}
-	a, err := Compose(context.Background(), cfg)
-	if err != nil {
-		t.Fatalf("a failing tracking-only project stopped the daemon: %v", err)
-	}
-	t.Cleanup(func() { a.Close() })
+	a := composeApp(t, cfg) // a failing project must not stop the daemon
 	if len(a.TrackingProjects()) != 0 || len(a.Projects) != 1 {
 		t.Errorf("tracked %v projects %v", a.TrackingProjects(), a.Projects)
 	}

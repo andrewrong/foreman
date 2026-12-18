@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"io"
 	"path/filepath"
@@ -24,7 +23,6 @@ import (
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 	"github.com/andrewrong/foreman/internal/testkit"
-	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
 // healthStages are stand-ins for the stages of one project: they only count
@@ -178,9 +176,7 @@ func (r *healthRig) submit(reqID string) {
 	req := model.Requirement{ID: reqID, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint,
 		SpecVersion: 1, Branch: "foreman/" + reqID, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS,
 		Spec: model.Spec{Title: "add Min", Goal: "Package calc gains Min.", Change: []string{"calc/calc.go"}}}
-	if err := state.InsertRequirement(context.Background(), r.stores.Work, req); err != nil {
-		r.t.Fatal(err)
-	}
+	mustInsertReq(r.t, r.stores.Work, req)
 }
 
 // canStart is whether the blueprint executor may start a coding session for
@@ -203,13 +199,7 @@ func (r *healthRig) canStart(reqID string) bool {
 // endRuns ends every Run, so that the project is idle again.
 func (r *healthRig) endRuns() {
 	r.t.Helper()
-	err := r.stores.Work.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE runs SET status = 'ended' WHERE status IN ('pending', 'running')`)
-		return err
-	})
-	if err != nil {
-		r.t.Fatal(err)
-	}
+	mustExec(r.t, r.stores.Work, `UPDATE runs SET status = 'ended' WHERE status IN ('pending', 'running')`)
 }
 
 // test:project-health-gates-code (D-104 ②): a project whose default branch
@@ -320,18 +310,9 @@ func composeHealth(t *testing.T, ci ...schema.CICheck) (*Project, string) {
 	t.Helper()
 	hub := newWorkflowHub(t)
 	hub.set("secrets.yml", scanWorkflow)
-	cfg := Config{Home: shortHome(t), Project: "p", Repo: ops.Repo{Owner: "acme", Name: "widgets"},
-		Remote:     seedRemoteFiles(t, shortHome(t), map[string]string{"go.mod": "module example.test/x\n\ngo 1.21\n", "a.go": "package x\n"}),
-		GitHubBase: hub.srv.URL, GitHubToken: "test-token", Clock: clock.NewFake(time.Unix(1_800_000_000, 0)), Harness: "scripted",
-		Models:     map[string]string{},
-		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
-		Path:       wsgit.SystemPath(), Ledger: ledger.New(),
-		L0: [][]string{{"true"}}, Profile: schema.ProfileOverrides(schema.Project{CI: ci})}
-	a, err := Compose(context.Background(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { a.Close() })
+	cfg := scriptedConfig(shortHome(t), seedRemoteFiles(t, shortHome(t), map[string]string{"go.mod": "module example.test/x\n\ngo 1.21\n", "a.go": "package x\n"}), hub.srv.URL)
+	cfg.L0, cfg.Profile = [][]string{{"true"}}, schema.ProfileOverrides(schema.Project{CI: ci})
+	a := composeApp(t, cfg)
 	p := a.Projects[0]
 	head, err := p.Mirror.BranchSHA(context.Background(), "main")
 	if err != nil {

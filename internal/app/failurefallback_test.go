@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"io"
 	"path/filepath"
 	"strconv"
@@ -54,12 +53,7 @@ func (r *healthRig) issueClasses(class string) (n int) {
 
 func (r *healthRig) query(q string, args ...any) (out string) {
 	r.t.Helper()
-	err := r.stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(q, args...).Scan(&out)
-	})
-	if err != nil {
-		r.t.Fatal(err)
-	}
+	mustScan(r.t, r.stores.Work, q, args, &out)
 	return out
 }
 
