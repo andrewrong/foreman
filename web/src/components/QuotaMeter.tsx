@@ -1,7 +1,7 @@
 import { atMs, type Tone } from '@/lib/overview'
 import { duration } from '@/lib/pipeline'
 import type { QuotaWindow, StatusData } from '@/lib/types'
-import { quotaOf, WINDOWS } from '@/lib/usage'
+import { WINDOWS } from '@/lib/usage'
 import { cn } from '@/lib/utils'
 
 const BAR: Record<Tone, string> = {
@@ -57,7 +57,7 @@ function Window({ label, w, pausePct, now }: { label: string; w: QuotaWindow | u
 // bar with a tick at the pause line the daemon sends, and the reset or stale
 // note. A window with no reading says so; with none at all it says none was taken.
 export function QuotaMeter({ d, now }: { d: StatusData | null; now: number }) {
-  const q = quotaOf(d)
+  const q = d?.resources?.quota ?? null
   const paused = atMs(d?.quota_pause_until) > now
   const byKey = new Map((q?.windows ?? []).map((w) => [w.window, w]))
   return (

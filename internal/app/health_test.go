@@ -348,3 +348,11 @@ func healthRunsConfiguredChecks(t *testing.T) {
 		t.Error("the same [[ci]] entry gives another health config")
 	}
 }
+
+func TestQuotaStatusNoGateConfig(t *testing.T) { // D-515: no invented pause line
+	mc := meter.DefaultConfig()
+	mc.Kinds = map[string]meter.Kind{"RES-MODEL": {ID: "RES-MODEL", Prefix: "other/"}}
+	if q := (&App{}).quotaStatusWith(mc); q != nil {
+		t.Fatalf("quota = %+v, want nil", q)
+	}
+}
