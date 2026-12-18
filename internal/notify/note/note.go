@@ -113,19 +113,6 @@ func (s Store) Done(ctx context.Context, id int64) error {
 	})
 }
 
-// Summary is the first line of a note, cut to max runes.
-func Summary(text string, max int) string {
-	line, _, more := strings.Cut(strings.TrimSpace(text), "\n")
-	r := []rune(line)
-	if len(r) > max {
-		return string(r[:max]) + "…"
-	}
-	if more {
-		return line + "…"
-	}
-	return line
-}
-
 // Format renders open notes for main: one block per note, its id first. It is
 // what `foreman note list` prints and what the main window is shown at start.
 func Format(notes []Note, loc *time.Location) string {

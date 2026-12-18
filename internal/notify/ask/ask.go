@@ -155,12 +155,30 @@ func CallbackData(askID, optionID string) string { return callbackPrefix + askID
 // CallbackPrefix is what every ask button's callback data starts with.
 func CallbackPrefix() string { return callbackPrefix }
 
-// ParseCallback decodes CallbackData.
+// noteSuffix marks a button that sits on a main-window note instead of on the
+// ask's own message (D-516). Option ids hold no "|", so it cannot be confused
+// with part of an id.
+const noteSuffix = "|n"
+
+// NoteCallbackData is CallbackData for a button on a note about the ask: the
+// same tap path, but the message keeps the note text when it is edited.
+func NoteCallbackData(askID, optionID string) string {
+	return CallbackData(askID, optionID) + noteSuffix
+}
+
+// ParseCallback decodes CallbackData and NoteCallbackData.
 func ParseCallback(data string) (askID, optionID string, ok bool) {
+	askID, optionID, _, ok = ParseCallbackNote(data)
+	return askID, optionID, ok
+}
+
+// ParseCallbackNote is ParseCallback that also says whether the button was on a note.
+func ParseCallbackNote(data string) (askID, optionID string, note, ok bool) {
 	rest, ok := strings.CutPrefix(data, callbackPrefix)
 	if !ok {
-		return "", "", false
+		return "", "", false, false
 	}
+	rest, note = strings.CutSuffix(rest, noteSuffix)
 	askID, optionID, ok = strings.Cut(rest, "|")
-	return askID, optionID, ok && askID != "" && optionID != ""
+	return askID, optionID, note, ok && askID != "" && optionID != ""
 }
