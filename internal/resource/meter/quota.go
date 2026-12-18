@@ -31,27 +31,52 @@ func (s *Store) SetModelSink(f func(ModelWindow)) {
 	s.sink = f
 }
 
-// noteWindows keeps the windows of one event (never over a newer one) and
-// tells the sink about those it kept.
-func (s *Store) noteWindows(ws []ModelWindow) {
+// ObserveModel merges one window reading into the store and tells the sink
+// about the result (D-521). The rule does not depend on arrival order: within
+// one window (same reset time) usage only rises, so the larger percent is kept;
+// a later reset time is a new window and replaces; an older one is dropped.
+// When a reset time is unknown the newer measurement wins (D-515). The whole
+// merge and its sink call are serialized, so the persisted row is always the
+// last merged state.
+func (s *Store) ObserveModel(w ModelWindow) {
+	s.modelMu.Lock()
+	defer s.modelMu.Unlock()
 	s.mu.Lock()
-	var kept []ModelWindow
-	for _, w := range ws {
-		if cur, ok := s.windows[w.Resource()]; ok && cur.MeasuredAt.After(w.MeasuredAt) {
-			continue
-		}
-		s.windows[w.Resource()] = w
-		kept = append(kept, w)
+	cur, ok := s.windows[w.Resource()]
+	merged, keep := mergeWindow(cur, ok, w)
+	if keep {
+		s.windows[merged.Resource()] = merged
+		s.readings[merged.Resource()] = Reading{Resource: merged.Resource(), Capacity: 100, Used: merged.UsedPct,
+			ResetsAt: merged.ResetsAt, MeasuredAt: merged.MeasuredAt, Source: merged.Harness + ":quota"}
 	}
 	sink := s.sink
 	s.mu.Unlock()
-	if sink == nil {
-		return
+	if keep && sink != nil {
+		sink(merged)
 	}
-	sort.Slice(kept, func(i, j int) bool { return kept[i].Window < kept[j].Window })
-	for _, w := range kept {
-		sink(w)
+}
+
+// mergeWindow applies the D-521 rule; keep is false when next changes nothing.
+func mergeWindow(cur ModelWindow, ok bool, next ModelWindow) (merged ModelWindow, keep bool) {
+	if !ok {
+		return next, true
 	}
+	if cur.ResetsAt.IsZero() || next.ResetsAt.IsZero() {
+		return next, !cur.MeasuredAt.After(next.MeasuredAt)
+	}
+	switch {
+	case next.ResetsAt.Before(cur.ResetsAt):
+		return cur, false
+	case next.ResetsAt.After(cur.ResetsAt):
+		return next, true
+	}
+	merged = next
+	if cur.MeasuredAt.After(next.MeasuredAt) {
+		merged = cur
+		merged.MeasuredAt = cur.MeasuredAt
+	}
+	merged.UsedPct = max(cur.UsedPct, next.UsedPct)
+	return merged, true
 }
 
 // RestoreModel loads windows persisted before a restart. They keep their

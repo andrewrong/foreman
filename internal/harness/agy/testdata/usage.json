@@ -1,0 +1,5 @@
+{"usage":{"modelGroups":[
+ {"name":"Gemini Pro","remainingFraction":0.62,"resetTime":"2026-12-18T20:00:00Z"},
+ {"name":"Gemini Flash","remainingFraction":1,"resetTime":"2026-12-18T20:00:00Z"},
+ {"name":"Claude and OSS","remaining_percent":12.5,"reset_time":1797638400}
+]}}

@@ -176,6 +176,9 @@ type Source struct {
 	// project and replies with their ids joined by "、" ("" when none). The
 	// daemon writes it because a sandboxed window may not (D-421); nil answers 501.
 	WindowNote func(ctx context.Context, project, from, text string) (string, error)
+	// Quota merges a window's rate-limit readings into the model quota (D-521); nil
+	// answers 501.
+	Quota func(ctx context.Context, c QuotaCommand) error
 	// WindowCap runs a capability for a sandboxed window with the daemon's own
 	// credentials and returns its reply (D-426).
 	WindowCap func(ctx context.Context, window, capability, arg, input string) (string, error)
@@ -318,6 +321,7 @@ func (s Source) Handler() http.Handler {
 	s.mountSyncNow(mux)
 	s.mountWebOps(mux)
 	s.mountWindowNote(mux)
+	s.mountQuota(mux)
 	s.mountWindowCap(mux)
 	jsonPostLimit(mux, ResumePath, s.Resume != nil, 16<<10, func(ctx context.Context, c Command) (string, error) {
 		return s.Resume(ctx, c.Req, c.Reason)

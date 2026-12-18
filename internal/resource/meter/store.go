@@ -38,6 +38,7 @@ type Store struct {
 	meters    map[string]Meter
 	windows   map[string]ModelWindow // latest model window per resource, with status and overage (D-515)
 	sink      func(ModelWindow)
+	modelMu   sync.Mutex // serializes ObserveModel with its sink call (D-521)
 }
 
 // NewStore returns an empty Store.

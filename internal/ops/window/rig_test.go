@@ -207,9 +207,10 @@ func (r *rig) prefixed(prefix string) string {
 }
 
 type settings struct {
-	Inbound string            `json:"crossSessionInbound"`
-	Env     map[string]string `json:"env"`
-	Plugins map[string]bool   `json:"enabledPlugins"`
+	Inbound string                         `json:"crossSessionInbound"`
+	Env     map[string]string              `json:"env"`
+	Plugins map[string]bool                `json:"enabledPlugins"`
+	Status  struct{ Type, Command string } `json:"statusLine"`
 	Hooks   map[string][]struct {
 		Hooks []struct{ Type, Command string }
 	} `json:"hooks"`

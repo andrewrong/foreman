@@ -56,30 +56,21 @@ func (s *Store) IngestClaude(account string, info ClaudeRateLimitInfo, at time.T
 // IngestModel is IngestClaude for any harness that reports the same shape.
 func (s *Store) IngestModel(harness, account string, info ClaudeRateLimitInfo, at time.Time) []string {
 	var out []string
-	var seen []ModelWindow
 	for key, w := range info.UnifiedWindows {
 		name := key
 		if n, ok := claudeWindowName()[key]; ok {
 			name = n
 		}
-		res := "model/" + harness + "/" + account + "/" + name
-		r := Reading{
-			Resource:   res,
-			Capacity:   100,
-			Used:       int64(math.Round(math.Min(math.Max(w.Utilization, 0), 1) * 100)),
-			MeasuredAt: at,
-			Source:     harness + ":rate_limit_event",
-		}
+		mw := ModelWindow{Harness: harness, Account: account, Window: name,
+			UsedPct:    int64(math.Round(math.Min(math.Max(w.Utilization, 0), 1) * 100)),
+			MeasuredAt: at, Status: w.Status, OverageStatus: info.OverageStatus,
+			OverageReason: info.OverageDisabledReason, UsingOverage: info.IsUsingOverage}
 		if w.ResetsAt > 0 {
-			r.ResetsAt = time.Unix(w.ResetsAt, 0)
+			mw.ResetsAt = time.Unix(w.ResetsAt, 0)
 		}
-		s.Observe(r)
-		out = append(out, res)
-		seen = append(seen, ModelWindow{Harness: harness, Account: account, Window: name, UsedPct: r.Used,
-			ResetsAt: r.ResetsAt, MeasuredAt: at, Status: w.Status, OverageStatus: info.OverageStatus,
-			OverageReason: info.OverageDisabledReason, UsingOverage: info.IsUsingOverage})
+		s.ObserveModel(mw)
+		out = append(out, mw.Resource())
 	}
-	s.noteWindows(seen)
 	return out
 }
 

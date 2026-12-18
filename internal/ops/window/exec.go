@@ -119,6 +119,9 @@ func settingsJSON(e Env, m machine, w Window, env map[string]string) (string, er
 		"crossSessionInbound": "accept",
 		"env":                 env,
 		"hooks":               hooks,
+		// D-521: every window reports its rate limits to the daemon.
+		"statusLine": map[string]string{"type": "command",
+			"command": "FOREMAN_HOME=" + shellQuote(e.Home) + " " + shellQuote(m.Foreman) + " quota statusline --window " + w.ID},
 	}
 	// D-481: lean turns plugins off only; slash commands stay available.
 	if w.Profile == "lean" {

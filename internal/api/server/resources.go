@@ -34,6 +34,7 @@ type Quota struct {
 // QuotaWindow is one window's reading. Stale marks a reading older than the
 // meter's stale limit or one past its reset time.
 type QuotaWindow struct {
+	Harness       string    `json:"harness"`
 	Window        string    `json:"window"` // 5h or 7d
 	UsedPct       int64     `json:"used_pct"`
 	ResetsAt      time.Time `json:"resets_at"`

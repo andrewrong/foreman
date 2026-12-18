@@ -36,6 +36,9 @@ func (a *App) ResourceStatus(ctx context.Context) *server.Resources {
 	if a.Watch == nil {
 		return nil
 	}
+	if a.agyUsage != nil {
+		a.agyUsage.Request(ctx) // D-521: a stale agy reading is refreshed for the next view
+	}
 	s, err := a.Watch.Snapshot(ctx)
 	if err != nil && a.log != nil {
 		a.log.Warn("resource status: " + err.Error())
@@ -71,8 +74,8 @@ func (a *App) quotaStatusWith(mc meter.Config) *server.Quota {
 	}
 	now := a.Watch.Clock.Now()
 	for _, w := range a.Meters.ModelWindows() {
-		stale := now.Sub(w.MeasuredAt) > mc.StaleAfter || (!w.ResetsAt.IsZero() && now.After(w.ResetsAt))
-		q.Windows = append(q.Windows, server.QuotaWindow{Window: w.Window, UsedPct: w.UsedPct, ResetsAt: w.ResetsAt, MeasuredAt: w.MeasuredAt,
+		stale := now.Sub(w.MeasuredAt) > quotaStaleAfter || (!w.ResetsAt.IsZero() && now.After(w.ResetsAt))
+		q.Windows = append(q.Windows, server.QuotaWindow{Harness: w.Harness, Window: w.Window, UsedPct: w.UsedPct, ResetsAt: w.ResetsAt, MeasuredAt: w.MeasuredAt,
 			Status: w.Status, Stale: stale, OverageStatus: w.OverageStatus, OverageReason: w.OverageReason, UsingOverage: w.UsingOverage})
 	}
 	return q
