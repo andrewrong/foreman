@@ -40,13 +40,6 @@ func (d *Deployer) park(job *drainJob) Result {
 	return Result{Service: job.s.Name, Result: ResultDraining}
 }
 
-// Draining reports whether a switch of the named service waits for a drain.
-func (d *Deployer) Draining(name string) bool {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.parked[name] != nil
-}
-
 // Advance asks each draining service again and finishes the switches whose
 // service is ready (or whose deadline has passed). It returns the results of
 // the deploys it finished; a restart is recorded and notified but leaves the

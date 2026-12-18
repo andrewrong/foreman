@@ -20,7 +20,7 @@ func (d *Deployer) StopService(ctx context.Context, s *services.Service) {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if err := spec(s).SetStopped(true); err != nil {
+	if err := Spec(s).SetStopped(true); err != nil {
 		d.notify("服务 %s 停止失败（未写入停止标记）：%v", s.Name, err)
 		return
 	}
@@ -44,7 +44,7 @@ func (d *Deployer) StartService(ctx context.Context, s *services.Service) {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	sp := spec(s)
+	sp := Spec(s)
 	if err := sp.SetStopped(false); err != nil {
 		d.notify("服务 %s 启动失败（无法移除停止标记）：%v", s.Name, err)
 		return

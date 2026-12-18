@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -8,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -125,16 +125,14 @@ func (d *Deployer) wait(ctx context.Context, dur time.Duration) error {
 	}
 }
 
-func spec(s *services.Service) supervise.Spec {
+// Spec is the supervisor's view of s.
+func Spec(s *services.Service) supervise.Spec {
 	sp := supervise.Spec{Name: s.Name, Dir: s.Dir, Run: s.Run, Env: s.Env, Health: s.Health, LogMax: s.LogMax, External: s.External()}
 	if !s.SettleIgnoreHlth { // its health says nothing about the process (pyside)
 		sp.RestartUnhealthy = s.RestartUnhealthy
 	}
 	return sp
 }
-
-// Spec is the supervisor's view of s.
-func Spec(s *services.Service) supervise.Spec { return spec(s) }
 
 // CurrentSHA is the version current points at; "" when there is none.
 func CurrentSHA(s *services.Service) string { return services.CurrentSHA(s) }
@@ -185,7 +183,7 @@ func (d *Deployer) skipReason(s *services.Service, manual bool) string {
 	if manual {
 		return ""
 	}
-	if spec(s).OwnerStopped() {
+	if Spec(s).OwnerStopped() {
 		return "服务由 owner 停止，不自动部署"
 	}
 	if until := d.cooldown[s.Name]; d.Clock.Now().Before(until) {
@@ -436,7 +434,7 @@ func (d *Deployer) switchTo(ctx context.Context, s *services.Service, res Result
 		d.notify("服务 %s 切换失败：%v", s.Name, err)
 		return res
 	}
-	if spec(s).OwnerStopped() { // D-212: the owner's stop outlives a deploy; foreman start runs the new current
+	if Spec(s).OwnerStopped() { // D-212: the owner's stop outlives a deploy; foreman start runs the new current
 		res.Result, res.Detail = ResultOK, "服务保持停止"
 		d.notify("服务 %s 已部署 %s，服务保持停止；foreman start %s 启动", s.Name, short(sha), s.Name)
 		return res
@@ -470,7 +468,7 @@ func (d *Deployer) switchTo(ctx context.Context, s *services.Service, res Result
 		d.notify("服务 %s 部署 %s 失败，回滚也失败：%v", s.Name, short(sha), err)
 		return res
 	}
-	if err := d.Sup.Start(spec(s), false); err != nil {
+	if err := d.Sup.Start(Spec(s), false); err != nil {
 		d.notify("服务 %s 部署 %s 失败，回滚后启动失败：%v", s.Name, short(sha), err)
 		return res
 	}
@@ -491,7 +489,7 @@ func short(sha string) string {
 // success. With settle_ignore_health, or no health URL, success is the
 // process staying alive for the whole settle_wait.
 func (d *Deployer) startAndSettle(ctx context.Context, s *services.Service) string {
-	if err := d.Sup.Start(spec(s), true); err != nil {
+	if err := d.Sup.Start(Spec(s), true); err != nil {
 		return err.Error()
 	}
 	pid, _ := d.Sup.Running(s.Name)
@@ -560,18 +558,11 @@ func (d *Deployer) prune(s *services.Service) {
 		_, _ = fmt.Sscan(readTrim(filepath.Join(rel, e.Name(), stampFile)), &n)
 		vs = append(vs, v{e.Name(), n})
 	}
-	sort.Slice(vs, func(i, j int) bool {
-		if vs[i].stamp != vs[j].stamp {
-			return vs[i].stamp > vs[j].stamp
-		}
-		return vs[i].sha > vs[j].sha
-	})
+	slices.SortFunc(vs, func(a, b v) int { return cmp.Or(cmp.Compare(b.stamp, a.stamp), cmp.Compare(b.sha, a.sha)) }) // newest first
 	keep := map[string]bool{CurrentSHA(s): true, readTrim(filepath.Join(s.Dir, "run", "prev_good")): true,
 		readTrim(filepath.Join(s.Dir, "run", "good")): true}
-	for i, x := range vs {
-		if i < s.Keep {
-			keep[x.sha] = true
-		}
+	for _, x := range vs[:max(0, min(s.Keep, len(vs)))] {
+		keep[x.sha] = true
 	}
 	for _, x := range vs {
 		if !keep[x.sha] {

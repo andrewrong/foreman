@@ -26,8 +26,8 @@ func TestRestartDrainsThenRestartsSameVersion(t *testing.T) {
 		if err := k.Poll(context.Background()); err != nil {
 			t.Fatal(err)
 		}
-		if pid, _ := r.sup.Running(s.Name); pid != pid0 || !r.dep.Draining(s.Name) {
-			t.Fatalf("process replaced (pid %d, was %d) or restart gone (%v) while the service was still draining", pid, pid0, r.dep.Draining(s.Name))
+		if pid, _ := r.sup.Running(s.Name); pid != pid0 || r.dep.parked[s.Name] == nil {
+			t.Fatalf("process replaced (pid %d, was %d) or restart gone (%v) while the service was still draining", pid, pid0, (r.dep.parked[s.Name] != nil))
 		}
 	}
 	svc.set(func(f *fakeSvc) { f.ready = true })

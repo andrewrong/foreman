@@ -132,7 +132,7 @@ func (r *rig) restart(ctx context.Context, s *services.Service) Result {
 		}
 		_ = r.dep.Wait(ctx, BusyEvery)
 		r.dep.Advance(ctx)
-		if !r.dep.Draining(s.Name) {
+		if r.dep.parked[s.Name] == nil {
 			recs := Records(s)
 			res = Result{Service: s.Name, Result: recs[len(recs)-1].Result}
 		}

@@ -31,7 +31,7 @@ func TestDeployRequestDuringDrainQueued(t *testing.T) {
 	v2 := commitForeman(r, "ok")
 	ask(v2)
 	poll() // the service is busy: v2 waits for its drain
-	if !r.dep.Draining(self.Name) {
+	if r.dep.parked[self.Name] == nil {
 		t.Fatal("the first deploy is not draining")
 	}
 
@@ -49,7 +49,7 @@ func TestDeployRequestDuringDrainQueued(t *testing.T) {
 	svc.set(func(f *fakeSvc) { f.ready = true })
 	r.clk.Advance(BusyEvery)
 	poll() // v2 switches; the queued request runs right after it
-	for i := 0; i < 3 && r.dep.Draining(self.Name); i++ {
+	for i := 0; i < 3 && r.dep.parked[self.Name] != nil; i++ {
 		r.clk.Advance(BusyEvery)
 		poll()
 	}

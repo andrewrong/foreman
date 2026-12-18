@@ -20,6 +20,10 @@ const SelfName = "foreman"
 // dev/v1, never main (keeper.yaml foreman_self).
 const SelfRef = "dev/v1"
 
+// SelfArtifacts is what a release of foreman holds. The deploying keeper is the
+// previous version, so its copy is the floor; the new binary's is the truth (D-525).
+func SelfArtifacts() []string { return []string{"bin/foreman", "skills"} }
+
 // Self is the built-in declaration of foremand as a service. It is declared
 // like any other: its health and lifecycle are the HTTP endpoints foremand
 // serves on listen (runtime.toml api.listen, D-140), settled for 60 seconds.
@@ -27,7 +31,7 @@ func Self(home, repo, listen string) *services.Service {
 	s := &services.Service{
 		Name: SelfName, Way: "host", Repo: repo, Ref: SelfRef,
 		Build:     []string{"go", "build", "-o", "bin/foreman", "./cmd/foreman"},
-		Artifacts: []string{"bin/foreman", "skills"}, // skills/ moves and rolls back with the binary (D-522)
+		Artifacts: SelfArtifacts(), // moves and rolls back with the binary (D-522)
 		Run:       []string{"./bin/foreman", "daemon"},
 		Health:    "http://" + listen + "/health", Lifecycle: "http://" + listen + "/lifecycle",
 		Boot: true, Deploy: "auto", ShareBuild: true,
@@ -53,12 +57,22 @@ func SelfHooks(d *Deployer, s *services.Service) {
 	}
 	d.Check[s.Name] = func(ctx context.Context, release string) error {
 		bin := filepath.Join(release, "bin", "foreman")
-		run := func() ([]byte, error) { return exec.CommandContext(ctx, bin, "version").CombinedOutput() }
-		if out, err := d.retryTextBusy(ctx, run); err != nil {
-			return fmt.Errorf("foreman version: %w: %s", err, tail(string(out), 200))
+		// D-525: the new binary completes its own release (exit 2: it predates this).
+		if err := d.runBin(ctx, bin, 2, "release", "assemble", "--src", d.workspaceDir(s.Repo), release); err != nil {
+			return err
 		}
+		return d.runBin(ctx, bin, 0, "version")
+	}
+}
+
+// runBin runs bin with args, retrying ETXTBSY; an exit with code ok (never 0) counts as success.
+func (d *Deployer) runBin(ctx context.Context, bin string, ok int, args ...string) error {
+	out, err := d.retryTextBusy(ctx, func() ([]byte, error) { return exec.CommandContext(ctx, bin, args...).CombinedOutput() })
+	var ee *exec.ExitError
+	if err == nil || errors.As(err, &ee) && ee.ExitCode() == ok {
 		return nil
 	}
+	return fmt.Errorf("foreman %s: %w: %s", args[0], err, tail(string(out), 200))
 }
 
 // retryTextBusy runs run, retrying a few times while exec fails with ETXTBSY.
