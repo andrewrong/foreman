@@ -3102,3 +3102,10 @@ decisions:
     enforced_by: "test:note-ask-flag-reaches-daemon；test:note-picks-its-ask；test:note-carries-ask-buttons；test:main-note-add-notifies-owner"
     status: active
     # end D-516
+
+  - id: D-520
+    date: 2026-12-18
+    statement: "（任务 520；事因：combined 分支 CI 的 test-shard (app) 中 test budget (C-06) 失败：internal/app 192.8s、internal/app/e2e 172.3s，各自单独跑为 77s 与 64s）D-520 补充 D-117（C-06 的 180s 上限与量法不变，不放宽）。根因不是新增慢测试，而是 app 分片把 internal/app、internal/app/e2e、e2e/bpsession 三个最重的 package 放在同一个 runner 上并行跑，互相抢核，每个 package 的 wall time 被放大到单独跑的 2.5 倍，逼近上限后随 runner 负载时过时不过。修法：internal/app/e2e 单独占一个 CI 分片 e2e（tools/ci/shard-packages.sh 与 workflow matrix 同步）；每个 package 必须恰好落在 matrix 列出的一个分片里，且 internal/app 与 internal/app/e2e 不得同分片。后续任一 package 超过 120s 预警线时，先拆分片或削减测试，不提高上限"
+    enforced_by: "test:ci-shard-isolates-heavy-packages"
+    status: active
+    # end D-520
