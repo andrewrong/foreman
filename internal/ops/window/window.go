@@ -42,7 +42,12 @@ type Env struct {
 	Exec     func(path string, argv, env []string, dir string) error
 	// Start launches a detached process that outlives this one (D-419); Clock
 	// paces its polling (nil: the real clock).
-	Start  func(path string, argv, env []string, dir string) error
+	Start func(path string, argv, env []string, dir string) error
+	// Pid is this process; it stays the window's pid through the exec chain, so
+	// the session follower ends with the window (D-517). Alive tells whether a
+	// pid still runs.
+	Pid    int
+	Alive  func(pid int) bool
 	Clock  clock.Clock
 	Stdin  io.Reader
 	Stdout io.Writer
@@ -90,10 +95,10 @@ func dispatch(args []string, e Env) error {
 		}
 		return list(e)
 	case "_report":
-		if len(rest) != 3 {
+		if len(rest) != 4 {
 			return errUsage
 		}
-		return watchSession(rest[0], rest[1], rest[2], e)
+		return followSession(rest[0], rest[1], rest[2], rest[3], e)
 	case "_drain":
 		if len(rest) != 1 {
 			return errUsage

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -34,8 +35,9 @@ type rig struct {
 	clk             *clock.Fake
 	started         []started // detached processes the command launched (D-419)
 	startErr        error
-	reportErr       error // makes `herdr pane report-agent-session` fail
-	promptErr       error // makes `herdr agent prompt` fail
+	reportErr       error       // makes `herdr pane report-agent-session` fail
+	gone            atomic.Bool // the window's process has ended (D-517)
+	promptErr       error       // makes `herdr agent prompt` fail
 	prod            []prompts.ProdCommand
 	tmpRoot         string // Env.TmpRoot: runtime.toml tmp_root as the command resolves it
 }
@@ -111,6 +113,8 @@ func (r *rig) run(args ...string) int {
 func (r *rig) environment() Env {
 	return Env{
 		Clock: r.clk,
+		Pid:   windowPid,
+		Alive: func(pid int) bool { return pid != windowPid || !r.gone.Load() },
 		Start: func(path string, argv, env []string, dir string) error {
 			r.started = append(r.started, started{path, argv, env, dir})
 			return r.startErr

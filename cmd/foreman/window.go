@@ -63,6 +63,16 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 	})
 }
 
+// processAlive tells whether pid still runs: signal 0 only probes. EPERM means
+// it exists (D-517).
+func processAlive(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	err := syscall.Kill(pid, 0)
+	return err == nil || err == syscall.EPERM
+}
+
 // tmpRootOf is runtime.toml tmp_root (D-514), "" when it is not set or the
 // configuration cannot be read: the window then keeps using /tmp.
 func tmpRootOf(home string) string {

@@ -3096,3 +3096,10 @@ decisions:
     enforced_by: "test:window-tmp-root；test:short-test-root；test:testkit-short-dir-root；test:window-opens-from-cli"
     status: active
     # end D-514
+  - id: D-517
+    date: 2026-12-18
+    amends: D-419
+    statement: "（任务 517；线上：需求窗口 /clear 或在应用内恢复后，herdr 仍显示旧会话 id，手机端打开旧对话；补充 D-419 ②，只在文本里引用）D-517：① 根因：D-419 的 window _report 只在新窗口启动后等第一次记录，最长 2 分钟，报告一次就退出；之后 SessionStart hook（_record，在沙箱内，不能调 herdr，D-373）在 /clear 与恢复时改写 windows/<id>/session，没有沙箱外的进程再去报。② 改为跟随：window _exec 在沙箱 exec 之前（仍用未删减环境，仍只在有 HERDR_PANE_ID 时）无论新开还是 -c 都启动脱离的 window _report <id> <pane> <已处理的会话 id 或 -> <pid>；-c 仍先直接报告记录的 id，并把它作为已处理的 id 交给 follower。③ follower 每秒（internal/clock）读一次 session 文件，id 合法且与上一个已处理的 id 不同就用同一条 herdr pane report-agent-session 命令报告，同一个 id 不连报两次；报告失败只记 stderr 警告，不重试同一个 id，下一次 id 变化照常报告，follower 不因此退出。④ 存活信号：pid 取自 window _exec 自己，syscall.Exec 不改 pid，沙箱包装与 claude 沿用它，窗口结束 pid 即消失；follower 每次轮询先用 signal 0 探测该 pid（EPERM 算存活），不在了就退出，没有 2 分钟上限。pid 被复用的可能极小，复用的后果只是多活一会儿，不会误报（只在 session 文件变化时调用）。⑤ 已打开的窗口：旧窗口的 watcher 已在 2 分钟内退出，沿用旧行为；需关闭并重新打开（foreman window <id> -c）才拿到新 follower。未覆盖：真实 herdr 与真实 claude /clear 未运行，只断言注入的 herdr 命令行、假时钟与假存活探测；processAlive 用真实进程验证。"
+    enforced_by: "test:window-reports-new-session-to-herdr；test:window-report-follows-session-changes；test:window-report-skips-repeated-session；test:window-report-ends-with-window；test:window-report-survives-herdr-failure；test:window-report-follower-needs-pane；test:window-process-alive"
+    status: active
+    # end D-517
