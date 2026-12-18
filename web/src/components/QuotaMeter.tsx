@@ -17,23 +17,19 @@ const BAR: Record<Tone, string> = {
 // the pause rule and the time to reset.
 export function quotaNote(w: QuotaWindow, pausePct: number, now: number): string {
   const reset = atMs(w.resets_at)
-  if (w.harness === 'agy') return agyNote(w, reset, now)
   if (w.stale) {
     const taken = atMs(w.measured_at)
     const age = taken > 0 && now > taken ? `取自 ${duration(now - taken)}前` : '取得时间未知'
     return `读数已过期，${age}${reset > 0 && reset <= now ? ' · 窗口已重置' : ''}`
   }
+  if (w.harness === 'agy') return agyNote(w, reset, now)
   const left = reset > now ? ` · ${duration(reset - now)}后重置` : ''
   return w.used_pct >= pausePct ? `已达暂停线，暂停派发${left}` : `达到 ${pausePct}% 将暂停派发${left}`
 }
 
-// agyNote is the note of an agy window: no pause rule (the gate reads claude),
+// agyNote is the live (not stale) note of an agy window: no pause rule (the gate reads claude),
 // exhausted at 100%, and no reset line when the reset time is unknown.
 function agyNote(w: QuotaWindow, reset: number, now: number): string {
-  if (w.stale) {
-    const taken = atMs(w.measured_at)
-    return `读数已过期，${taken > 0 && now > taken ? `取自 ${duration(now - taken)}前` : '取得时间未知'}`
-  }
   const left = reset > now ? `${duration(reset - now)}后重置` : reset > 0 ? '窗口已重置' : '重置时间未知'
   return w.used_pct >= 100 ? `已用尽 · ${left}` : left
 }
