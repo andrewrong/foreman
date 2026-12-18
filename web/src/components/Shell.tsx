@@ -2,13 +2,19 @@ import { GitBranch, GitPullRequest, LayoutDashboard, Monitor, Moon, Server, Sun 
 import { useState, type ComponentType } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { Pip } from '@/components/parts'
+import { QuotaMeter } from '@/components/QuotaMeter'
 import { Button } from '@/components/ui/button'
 import { navCounts } from '@/lib/attention'
 import { useApi } from '@/lib/data'
 import { cn } from '@/lib/utils'
 
 type NavKey = 'overview' | 'services' | 'pipeline' | 'prs'
-const NAV: { key: NavKey; to: string; label: string; icon: ComponentType<{ className?: string }> }[] = [
+const NAV: {
+  key: NavKey
+  to: string
+  label: string
+  icon: ComponentType<{ className?: string }>
+}[] = [
   { key: 'overview', to: '/', label: '总览', icon: LayoutDashboard },
   { key: 'services', to: '/services', label: '服务', icon: Server },
   { key: 'pipeline', to: '/pipeline', label: '流水线', icon: GitBranch },
@@ -16,7 +22,11 @@ const NAV: { key: NavKey; to: string; label: string; icon: ComponentType<{ class
 ]
 
 type Theme = 'auto' | 'light' | 'dark'
-const NEXT: Record<Theme, Theme> = { auto: 'light', light: 'dark', dark: 'auto' }
+const NEXT: Record<Theme, Theme> = {
+  auto: 'light',
+  light: 'dark',
+  dark: 'auto',
+}
 const THEME_ICON = { auto: Monitor, light: Sun, dark: Moon }
 const THEME_LABEL = { auto: '跟随系统', light: '浅色', dark: '深色' }
 
@@ -68,10 +78,35 @@ export function initTheme() {
   applyTheme(savedTheme())
 }
 
+// SideFoot is the sidebar's bottom: the 5-hour quota card and the daemon line.
+function SideFoot() {
+  const { status, fetchedAt } = useApi()
+  const env = status.env
+  const online = env?.daemon.up === true
+  return (
+    <div className="mt-auto flex flex-col gap-2">
+      {env?.data ? (
+        <section aria-label="5 小时模型额度" className="rounded-xl border border-line bg-surface-2 p-3">
+          <h2 className="mb-2 text-xs font-[600] text-ink-3">5 小时模型额度</h2>
+          <QuotaMeter d={env.data} now={fetchedAt} label="侧栏 5 小时额度" />
+        </section>
+      ) : null}
+      <div className="flex items-center justify-between px-1">
+        <span className="text-xs text-ink-3">{env ? `foremand ${env.build} · ${online ? '在线' : '离线'}` : 'foremand · 未连接'}</span>
+        <ThemeToggle />
+      </div>
+    </div>
+  )
+}
+
 // Shell is the app frame: sidebar from 880px up, topbar plus a tab bar below.
 export function Shell() {
   const { status, services, prs } = useApi()
-  const counts = navCounts({ status: status.env?.data ?? null, services: services.env?.data ?? null, prs: prs.env?.data ?? null })
+  const counts = navCounts({
+    status: status.env?.data ?? null,
+    services: services.env?.data ?? null,
+    prs: prs.env?.data ?? null,
+  })
   const pip = (k: NavKey, bar: boolean) => {
     if (k === 'services') return <Pip n={counts.services} bar={bar} />
     if (k === 'pipeline') return <Pip n={counts.pipeline} wait bar={bar} />
@@ -89,23 +124,14 @@ export function Shell() {
         </div>
         <nav aria-label="主导航" className="flex flex-col gap-0.5">
           {NAV.map(({ key, to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === '/'}
-              className={({ isActive }) =>
-                cn('flex h-[38px] items-center gap-2.5 rounded-[9px] px-2.5 text-sm text-ink-2 hover:bg-surface-2', isActive && 'bg-surface-2 font-[650] text-ink')
-              }
-            >
+            <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => cn('flex h-[38px] items-center gap-2.5 rounded-[9px] px-2.5 text-sm text-ink-2 hover:bg-surface-2', isActive && 'bg-surface-2 font-[650] text-ink')}>
               <Icon className="size-[17px]" />
               {label}
               {pip(key, false)}
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto">
-          <ThemeToggle />
-        </div>
+        <SideFoot />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-10 flex h-12 items-center justify-between border-b border-line bg-surface px-4 min-[880px]:hidden">
@@ -119,12 +145,7 @@ export function Shell() {
         </main>
         <nav aria-label="底部导航" className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] min-[880px]:hidden">
           {NAV.map(({ key, to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === '/'}
-              className={({ isActive }) => cn('relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] text-ink-3', isActive && 'font-[650] text-ink')}
-            >
+            <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => cn('relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] text-ink-3', isActive && 'font-[650] text-ink')}>
               <Icon className="size-[22px]" />
               {label}
               {pip(key, true)}

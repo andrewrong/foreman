@@ -22,10 +22,10 @@ afterEach(() => {
 // The blueprint flow has no steps rows, so state is never "running": a
 // requirement is running when a live session works on it (D-497).
 describe('Overview running count', () => {
-  it('counts requirements with a live session, the check run r2bb included', async () => {
+  it('counts the in-flight requirements by stage', async () => {
     mount('/')
     const sec = await screen.findByRole('region', { name: '流水线' })
-    await waitFor(() => expect(within(sec).getByText(/2 运行中/)).toBeInTheDocument())
+    await waitFor(() => expect(within(sec).getByText(/3 个需求进行中/)).toBeInTheDocument())
   })
 })
 

@@ -1,6 +1,6 @@
 import { isProblem, openAskList, type Tone } from './overview'
 import { failingCi, syncFailed, syncNote, type PrsData } from './prs'
-import type { ServicesData, StatusData, Wait } from './types'
+import type { Service, ServicesData, StatusData, Wait } from './types'
 
 export interface AttentionItem {
   key: string
@@ -9,6 +9,8 @@ export interface AttentionItem {
   verb: string
   title: string
   desc: string
+  // icon picks the row's glyph: a disk problem draws a disk, the rest a warning.
+  icon?: 'disk' | 'alert'
   to: string
   // act is the write operation the item offers in place (D-507).
   act?: { kind: 'ask'; ask: Wait } | { kind: 'req'; id: string; resume: boolean }
@@ -49,6 +51,17 @@ function ownerItems(status: StatusData): AttentionItem[] {
   return out
 }
 
+// serviceProblem names the first problem of a service in a few words for the
+// alert row's title. Keys it does not know read as a generic abnormality.
+function serviceProblem(s: Service): { label: string; icon: 'disk' | 'alert' } {
+  if (s.status === 'down') return { label: '已宕机', icon: 'alert' }
+  const key = s.problems?.[0]?.key ?? ''
+  if (key.startsWith('disk')) return { label: '磁盘将满', icon: 'disk' }
+  if (key === 'error_spike') return { label: '错误激增', icon: 'alert' }
+  if (key.startsWith('health')) return { label: '健康检查不稳定', icon: 'alert' }
+  return { label: '服务异常', icon: 'alert' }
+}
+
 // attention is what the owner has to act on, most urgent first: asks and
 // requirements waiting for the owner, problem services, PR sync trouble. Missing
 // data is never read as "fine"; the caller decides whether the list may be
@@ -58,7 +71,8 @@ export function attention({ status, services, prs, now }: Inputs): AttentionItem
   for (const s of services?.services ?? []) {
     if (!isProblem(s)) continue
     const why = s.status === 'down' ? '服务已宕机' : (s.problems?.[0]?.detail ?? s.detail ?? '服务异常')
-    out.push({ key: `svc-${s.name}`, tone: 'fail', verb: '检查', title: s.name, desc: why, to: `/services/${encodeURIComponent(s.name)}` })
+    const p = serviceProblem(s)
+    out.push({ key: `svc-${s.name}`, tone: 'fail', verb: '检查', title: `${s.name}：${p.label}`, desc: why, icon: p.icon, to: `/services/${encodeURIComponent(s.name)}` })
   }
   for (const p of syncFailed(prs)) {
     out.push({ key: `sync-${p.project}`, tone: 'warn', verb: '查看', title: 'PR 同步失败', desc: syncNote(p, now), to: '/prs' })
