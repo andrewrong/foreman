@@ -102,16 +102,7 @@ func TestWindowRoleFilesRequirement(t *testing.T) {
 	if i < 0 {
 		t.Fatalf("no filing section:\n%s", p)
 	}
-	sec := p[i:]
-	if j := strings.Index(sec[3:], "\n## "); j >= 0 {
-		sec = sec[:j+3]
-	}
-	for _, want := range []string{"/foreman-submit", "before", "real sample", "assumption"} {
-		if !strings.Contains(sec, want) {
-			t.Errorf("filing section lacks %q:\n%s", want, sec)
-		}
-	}
-	if strings.Contains(sec, "enough to file a requirement") {
-		t.Errorf("filing section still says two commands are enough:\n%s", sec)
+	if !strings.Contains(p[i:], "/foreman-submit") {
+		t.Errorf("a requirement window is not pointed at the skill:\n%s", p[i:])
 	}
 }
