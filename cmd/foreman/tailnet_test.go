@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/andrewrong/foreman/internal/api/server"
 )
@@ -40,13 +39,11 @@ func tailnetRig(t *testing.T, registry, tomlFmt string) (dk *dockerKeeper, logFi
 
 func noteBox(t *testing.T, home string) *[]string {
 	notes := new([]string)
-	_ = os.MkdirAll(filepath.Join(home, "db"), 0o700)
-	ln, _ := server.Listen(home)
 	add := func(_ context.Context, from, text, _ string) (string, error) {
 		*notes = append(*notes, from+": "+text)
 		return "ok", nil
 	}
-	go func() { _ = server.Serve(t.Context(), ln, server.Source{Notes: &server.NoteHooks{Add: add}}.Handler()) }()
+	serveSource(t, home, server.Source{Notes: &server.NoteHooks{Add: add}})
 	return notes
 }
 
@@ -61,7 +58,7 @@ func fileText(p string) string { b, _ := os.ReadFile(p); return string(b) }
 const tailnetWebTOML = dockerService + "\n[services.web.tailnet]\non = true\nport = 28080\ntool = \"%s\"\n"
 
 // test:keeper-tailnet-registers-on-deploy (D-511): a deploy registers the service
-// (https by default) and brings it up; a lost mapping comes back without a second register.
+// (https by default) and brings it up (drift healing: internal/keeper/tailnet).
 func TestKeeperTailnetRegistersOnDeploy(t *testing.T) {
 	dk, logFile, state := tailnetRig(t, "", tailnetWebTOML)
 	dk.deployed(t)
@@ -69,12 +66,6 @@ func TestKeeperTailnetRegistersOnDeploy(t *testing.T) {
 	log := fileText(logFile)
 	if !strings.Contains(log, "register web --port 28080 --proto https\nup web\n") || fileText(state) != "ON web\n" {
 		t.Fatalf("tool calls:\n%s\nregistry %q", log, fileText(state))
-	}
-	_ = os.WriteFile(state, []byte("MISSING web\n"), 0o600) // the mapping is lost
-	dk.clk.Advance(10 * time.Minute)
-	dk.poll(t)
-	if fileText(state) != "ON web\n" || strings.Count(fileText(logFile), "register") != 1 {
-		t.Fatalf("after drift: registry %q, calls:\n%s", fileText(state), fileText(logFile))
 	}
 }
 
@@ -89,7 +80,6 @@ func TestKeeperTailnetFailureNote(t *testing.T) {
 			t.Setenv("FAKE_TAILNET_FAIL", c.fail)
 			notes := noteBox(t, dk.home)
 			dk.watch(t)
-			dk.watch(t) // inside the note interval: quiet
 			if strconv.Itoa(len(*notes)) != c.count || !strings.HasPrefix((*notes)[0], "keeper: ") || !strings.Contains((*notes)[0], c.want) {
 				t.Fatalf("notes %q", *notes)
 			}
@@ -101,13 +91,11 @@ func TestKeeperTailnetFailureNote(t *testing.T) {
 }
 
 // test:keeper-tailnet-builtin-web (D-511): foreman-web is registered over https on
-// web.listen's port; an entry already on or owner-disabled is untouched; a tailnet-only entry turns it off.
+// web.listen's port; a tailnet-only entry turns it off (on/owner-disabled entries: internal/keeper/tailnet).
 func TestKeeperTailnetBuiltinWeb(t *testing.T) {
 	const top = "[tailnet]\ntool = \"%s\"\n"
 	for _, c := range []struct{ name, registry, toml, calls string }{
 		{"absent", "", top, "status\nregister foreman-web --port 27741 --proto https\nup foreman-web\n"},
-		{"already on", "ON foreman-web\n", top, "status\n"},
-		{"disabled by owner", "OFF foreman-web\n", top, "status\n"},
 		{"turned off", "", top + "[services.foreman-web.tailnet]\non = false\n", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {

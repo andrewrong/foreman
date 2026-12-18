@@ -173,21 +173,8 @@ func TestL0UnavailableDegradesToAdvice(t *testing.T) {
 // daemon over its socket and prints the report; without "--" and a command it
 // is a usage error and sends nothing.
 func TestL0TryCommandReachesDaemon(t *testing.T) {
-	home, err := os.MkdirTemp("/tmp", "fmt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(home)
+	home := shortHome(t)
 	t.Setenv("FOREMAN_HOME", home)
-	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	ln, err := server.Listen(home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
 	var gotProject string
 	var gotArgv []string
 	reply := "试跑 demo @ abc：go\n退出码：1（失败）\nexample.test/alpha：TestNet"
@@ -195,8 +182,7 @@ func TestL0TryCommandReachesDaemon(t *testing.T) {
 		gotProject, gotArgv = p, argv
 		return reply, nil
 	}}
-	go func() { defer close(done); _ = server.Serve(ctx, ln, src.Handler()) }()
-	defer func() { cancel(); <-done }()
+	serveSource(t, home, src)
 
 	var out, errb bytes.Buffer
 	if code := run([]string{"l0", "try", "demo", "--", "go", "test", "-tags", "pg", "./..."}, &out, &errb); code != 1 {

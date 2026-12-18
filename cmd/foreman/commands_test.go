@@ -14,11 +14,7 @@ import (
 // D-110 3: the commands talk to the daemon's socket; without a daemon they
 // refuse and change nothing.
 func TestRunCommandsOverSocket(t *testing.T) {
-	home, err := os.MkdirTemp("/tmp", "fmx")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(home)
+	home := shortHome(t)
 	t.Setenv("FOREMAN_HOME", home)
 	t.Setenv("FOREMAN_CALLER", "") // the owner's own terminal (D-387)
 	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
@@ -30,12 +26,6 @@ func TestRunCommandsOverSocket(t *testing.T) {
 		t.Errorf("without a daemon: code %d, stderr %q", code, errb.String())
 	}
 
-	ln, err := server.Listen(home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
 	var calls []string
 	src := server.Source{
 		Resume: func(_ context.Context, r, reason string) (string, error) {
@@ -59,8 +49,7 @@ func TestRunCommandsOverSocket(t *testing.T) {
 			return "已解除全局熔断", nil
 		},
 	}
-	go func() { defer close(done); _ = server.Serve(ctx, ln, src.Handler()) }()
-	defer func() { cancel(); <-done }()
+	serveSource(t, home, src)
 
 	for _, tt := range []struct {
 		args []string

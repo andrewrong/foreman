@@ -17,13 +17,6 @@ import (
 // answerDaemon serves a daemon whose answers are recorded as "<q> <o> by=<by> reason=<r>".
 func answerDaemon(t *testing.T, home string) *[]string {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	ln, err := server.Listen(home)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var calls []string
 	src := server.Source{Answer: func(_ context.Context, q, o, by, reason string) (string, error) {
 		calls = append(calls, q+" "+o+" by="+by+" reason="+reason)
@@ -33,10 +26,7 @@ func answerDaemon(t *testing.T, home string) *[]string {
 		ids, err := window.LeaveForProject(window.Env{Home: home, Environ: []string{"FOREMAN_CALLER=" + from}}, project, text)
 		return strings.Join(ids, "、"), err
 	}}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { defer close(done); _ = server.Serve(ctx, ln, src.Handler()) }()
-	t.Cleanup(func() { cancel(); <-done })
+	serveSource(t, home, src)
 	return &calls
 }
 
@@ -186,13 +176,6 @@ func TestAnswerNoteGoesThroughDaemon(t *testing.T) {
 	t.Setenv("FOREMAN_HOME", home)
 	writeWindow(t, home, "pair-req", "req", "pairfob")
 	writeWindow(t, home, "pair-req2", "req", "pairfob")
-	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	ln, err := server.Listen(home)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var got []string
 	src := server.Source{
 		Answer: func(_ context.Context, q, o, by, reason string) (string, error) { return "已回答 " + q, nil },
@@ -201,10 +184,7 @@ func TestAnswerNoteGoesThroughDaemon(t *testing.T) {
 			return "pair-req、pair-req2", nil
 		},
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { defer close(done); _ = server.Serve(ctx, ln, src.Handler()) }()
-	t.Cleanup(func() { cancel(); <-done })
+	serveSource(t, home, src)
 
 	// What the sandbox does to the caller: windows/ cannot be written.
 	locked := []string{filepath.Join(home, "windows", "pair-req"), filepath.Join(home, "windows", "pair-req2"), filepath.Join(home, "windows")}
