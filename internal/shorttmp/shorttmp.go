@@ -4,6 +4,7 @@
 package shorttmp
 
 import (
+	"os"
 	"strconv"
 	"time"
 )
@@ -31,4 +32,21 @@ const (
 // MaxRunIDLen however many sessions the daemon has run.
 func NoterRunID(now time.Time, seq int64) string {
 	return "n" + strconv.FormatInt(now.Unix(), 36) + strconv.FormatInt(seq%36, 36)
+}
+
+// RootEnv names the variable the daemon and the windows export with tmp_root
+// (D-499, D-514).
+const RootEnv = "FOREMAN_TMP_ROOT"
+
+// TestRoot is where a test makes the short-path directories it needs (unix
+// socket paths are limited): the exported tmp_root when it is an existing
+// directory, so a test run from a window writes to the RAM disk, else /tmp
+// (D-514).
+func TestRoot() string {
+	if r := os.Getenv(RootEnv); r != "" {
+		if fi, err := os.Stat(r); err == nil && fi.IsDir() {
+			return r
+		}
+	}
+	return "/tmp"
 }

@@ -235,6 +235,9 @@ func execWindow(id string, cont bool, e Env) error {
 		// D-376: subagents without a model of their own must not inherit Opus.
 		vars["CLAUDE_CODE_SUBAGENT_MODEL"] = "sonnet"
 	}
+	if root := tmpRoot(e); root != "" {
+		vars["FOREMAN_TMP_ROOT"] = root // D-514: the project's own short test directories follow tmp_root
+	}
 	if w.Kind == kindReq {
 		if err := usePrivateDirs(e, id, vars); err != nil {
 			return err

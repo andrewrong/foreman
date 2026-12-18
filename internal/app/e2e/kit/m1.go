@@ -21,6 +21,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/shorttmp"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
@@ -114,7 +115,7 @@ func NewFixture(t *testing.T) *Fixture {
 		t.Skip("go not on PATH")
 	}
 	// t.TempDir is too long on macOS for the 70-byte RunTmp limit.
-	root, err := os.MkdirTemp("/tmp", "fm")
+	root, err := os.MkdirTemp(shorttmp.TestRoot(), "fm")
 	if err != nil {
 		t.Fatal(err)
 	}

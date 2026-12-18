@@ -3090,3 +3090,9 @@ decisions:
     enforced_by: "test:web-op-answer；test:web-op-cancel-resume；test:web-op-refusals；test:web-audit-list；test:web-write-operations；test:web-ops-composed"
     status: active
     # end D-507
+  - id: D-514
+    date: 2026-12-18
+    statement: "（任务 514，剩余 SSD 写入；补充 D-499、D-502、D-374，只在文本里引用，不写 amends）D-514：① 20 分钟 fs_usage 采样里仍落在内置盘的写入，按来源归因：需求窗口的私有 TMPDIR（ops/window 的 tmpDir() 写死 /tmp，Seatbelt 档案也只放行 /tmp，所以 fw-*/foreman-checkout 的 node_modules、.git 与 go-build 临时目录都在系统 /tmp 下）；测试夹具（testkit.ShortDir/TinyDir、e2e kit 的 fm/fq/fmw 目录写死 /tmp，即各 fm 目录里的测试库与 fmw 目录里的 master 暂存）；go 命令自己的 $WORK（GOTMPDIR 从未设置，RAM_GOTMP 只创建、不应用，compile/link 输出进了进程 TMPDIR 即系统按用户分的 T 目录）；Spotlight 的 mds_stores 是对上述内置盘路径的被动索引，随写入量下降。② 统一从 runtime.toml tmp_root 取：foreman window 读 tmp_root（cmd/foreman tmpRootOf），存在则需求窗口的 TMPDIR 为 <tmp_root>/fw-<标识>，Seatbelt 档案加入该根的读写与测试 socket 规则，并把 FOREMAN_TMP_ROOT 导出到会话（含开发窗口，使会话里跑的测试走同一个根）；根缺失或为空则保持 /tmp，行为不变。③ 测试用短路径目录（unix socket 长度限制）改经 shorttmp.TestRoot()（testkit 里有同义的小函数，因 testkit 不得导入别的模块）：FOREMAN_TMP_ROOT 是存在的目录就用它，否则 /tmp；这样窗口里跑的测试写 RAM 盘。④ GOTMPDIR 由同一份 .local/ram.env 单点派生：ram-lib.sh 的 GO_TMP_LINK 符号链接指向 RAM_GOTMP（未挂载时指回内置盘的备用目录），ramcache-mount.sh 每次运行把 go env GOTMPDIR 设为该链接，ram-check.sh 校验；脚本在 .local，不进仓库。⑤ 必须留在内置盘：真实 FOREMAN_HOME 的 db（持久数据）、各项目的持久缓存主目录、开发窗口自己的系统 TMPDIR（pnpm、git、claude 的杂项写入，没有可配置的统一入口）。⑥ fsmon.sh 的 4 小时运行只记录了 20 分钟：脚本自己跑满全程且 rc=0（fsmon.err 的开始/退出时间戳证明），是单个长 fs_usage 在约 20 分钟后不再输出而仍运行到 -t 截止，脚本没有任何沉默检测；修复是 fs_usage 改成每 300 秒一个分块（每块新开跟踪会话），每块在 fsmon.err 记 chunk lines/writes，整块无输出记 WARNING silent chunk，fs_usage 命令可由 FSMON_CMD 替换以便干跑。未能在本机验证真实 fs_usage（需 sudo）。"
+    enforced_by: "test:window-tmp-root；test:short-test-root；test:testkit-short-dir-root；test:window-opens-from-cli"
+    status: active
+    # end D-514

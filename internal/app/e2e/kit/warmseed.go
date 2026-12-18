@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/shorttmp"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
@@ -27,7 +28,7 @@ func WarmSeed() string {
 	if err != nil {
 		return ""
 	}
-	root, err := os.MkdirTemp("/tmp", "fmw")
+	root, err := os.MkdirTemp(shorttmp.TestRoot(), "fmw")
 	if err != nil {
 		return ""
 	}

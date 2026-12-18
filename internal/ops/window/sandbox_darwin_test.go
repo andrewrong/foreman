@@ -30,6 +30,7 @@ func TestWindowProfileRealSandbox(t *testing.T) {
 		t.Skipf("sandbox-exec cannot run here (already sandboxed?): %v %s", err, out)
 	}
 	r := newRig(t)
+	r.tmpRoot = ramTempRoot()
 	creds := filepath.Join(resolve(t.TempDir()), "creds")
 	r.write(filepath.Join(r.home, "windows", "config.toml"), "deny_read = [\""+creds+"\"]\n")
 	r.write(filepath.Join(creds, "token"), "dummy\n")
@@ -196,3 +197,15 @@ class T(unittest.TestCase):
         with tempfile.NamedTemporaryFile() as f:
             f.write(b"x")
 `
+
+// ramTempRoot is, when the test's own temp directory is on the RAM root (the
+// ship gate runs with TMPDIR there), that root: it is the configured tmp_root
+// as in production, so the profile has to let the window write temp files in
+// it (D-514). "" when the temp directory is under /tmp or /var/folders.
+func ramTempRoot() string {
+	base := resolve(os.TempDir())
+	if strings.HasPrefix(base, "/private/var/folders/") || strings.HasPrefix(base, resolve("/tmp")) {
+		return ""
+	}
+	return base
+}

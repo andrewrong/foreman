@@ -37,6 +37,7 @@ type rig struct {
 	reportErr       error // makes `herdr pane report-agent-session` fail
 	promptErr       error // makes `herdr agent prompt` fail
 	prod            []prompts.ProdCommand
+	tmpRoot         string // Env.TmpRoot: runtime.toml tmp_root as the command resolves it
 }
 
 func newRig(t *testing.T) *rig {
@@ -118,6 +119,7 @@ func (r *rig) environment() Env {
 		Socket:   func(home string) string { return filepath.Join(home, "db", "foreman.sock") },
 		Notes:    r.notes,
 		Prod:     r.prod,
+		TmpRoot:  r.tmpRoot,
 		LookPath: func(name string) (string, error) { return "/opt/bin/" + filepath.Base(name), nil },
 		Output: func(name string, args ...string) ([]byte, error) {
 			switch filepath.Base(name) {
@@ -144,7 +146,7 @@ func (r *rig) environment() Env {
 		Exec: func(path string, argv, env []string, dir string) error {
 			r.argv, r.env, r.dir = argv, env, dir
 			// The window's temporary directory is made under the real /tmp.
-			if tmp := r.envVar("TMPDIR"); strings.HasPrefix(tmp, filepath.Join(tmpDir(), "fw-")) {
+			if tmp := r.envVar("TMPDIR"); strings.HasPrefix(tmp, filepath.Join(tmpDir(), "fw-")) || (r.tmpRoot != "" && strings.HasPrefix(tmp, filepath.Join(r.tmpRoot, "fw-"))) {
 				r.t.Cleanup(func() { _ = os.RemoveAll(tmp) })
 			}
 			return nil

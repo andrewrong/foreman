@@ -20,7 +20,10 @@ import (
 // Env is the process boundary of the command: everything it reads from or does
 // to the machine outside its own files.
 type Env struct {
-	Home     string // FOREMAN_HOME
+	Home string // FOREMAN_HOME
+	// TmpRoot is runtime.toml tmp_root, resolved (D-514): where a requirement
+	// window's private TMPDIR lives; "" or a missing directory means /tmp.
+	TmpRoot  string
 	UserHome string
 	Exe      string // the running foreman binary
 	Cwd      string
