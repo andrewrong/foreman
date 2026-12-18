@@ -1672,11 +1672,11 @@ tests:
 - {"name":"test:window-resume-by-recorded-id","covers":["D-373"]}
 - {"name":"test:window-role-files-requirement","covers":["D-522"]}
 - {"name":"test:window-sandbox-still-hides-herdr","covers":["D-419"]}
+- {"name":"test:window-skill-link","covers":["D-522"]}
+- {"name":"test:window-skill-link-careful","covers":["D-522"]}
 - {"name":"test:window-statusline-daemon-down","covers":["D-521"]}
 - {"name":"test:window-statusline-setting","covers":["D-521"]}
 - {"name":"test:window-statusline-throttle","covers":["D-521"]}
-- {"name":"test:window-skill-link","covers":["D-522"]}
-- {"name":"test:window-skill-link-careful","covers":["D-522"]}
 - {"name":"test:window-tmp-root","covers":["D-514"]}
 - {"name":"test:window-wake-idle","covers":["D-428"]}
 - {"name":"test:window-wake-only-when-pending","covers":["D-455"]}
