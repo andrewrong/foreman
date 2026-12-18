@@ -26,15 +26,34 @@ func cacheDirs() map[string]string {
 	}
 }
 
+// tmpRoot is runtime.toml tmp_root (D-514) when it is a directory now: the
+// window's private TMPDIR and the project's short test directories go there,
+// on the RAM disk. A root that is missing (an unmounted RAM disk) is "" and
+// the window keeps /tmp instead of failing to open.
+func tmpRoot(e Env) string {
+	if e.TmpRoot == "" {
+		return ""
+	}
+	r := resolve(e.TmpRoot)
+	if st, err := os.Stat(r); err != nil || !st.IsDir() {
+		return ""
+	}
+	return r
+}
+
 // privateDirs are the cache and temporary directory of one window of one
 // foreman (D-374). Shared caches stay closed: a later real build or another
 // session executes what is in them. The temporary directory is short because
 // tests put unix sockets under it.
 func privateDirs(e Env, id string) (cache, tmp string) {
+	root := tmpDir()
+	if r := tmpRoot(e); r != "" {
+		root = r
+	}
 	sum := sha256.Sum256([]byte(e.Home + "\x00" + id))
 	name := fmt.Sprintf("%x", sum[:4])
 	return filepath.Join(resolve(e.UserHome), "Library", "Caches", "foreman-window", id+"-"+name),
-		filepath.Join(tmpDir(), "fw-"+name)
+		filepath.Join(root, "fw-"+name)
 }
 
 // usePrivateDirs creates a requirement window's directories, which the sandbox

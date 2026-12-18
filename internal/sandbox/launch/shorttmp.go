@@ -23,7 +23,7 @@ const (
 // the per-Run TMPDIRs and the warm-up dirs live in. Compose sets it from
 // runtime.toml tmp_root; unset or empty means /tmp. (An environment variable,
 // not a package variable: MD-13.)
-const TmpRootEnv = "FOREMAN_TMP_ROOT"
+const TmpRootEnv = shorttmp.RootEnv
 
 // UseTmpRoot makes root the temp root of this process; an empty root keeps the
 // current one.

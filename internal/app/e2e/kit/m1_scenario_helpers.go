@@ -19,6 +19,7 @@ import (
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/harness/scripted"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 // ScriptQueue hands out one scripted-model script per Run: the n-th launch of
@@ -88,7 +89,7 @@ func (q *ScriptQueue) Pick(role api.Role, _ string) string {
 
 func NewScriptQueue(t *testing.T) *ScriptQueue {
 	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "fq")
+	dir, err := os.MkdirTemp(shorttmp.TestRoot(), "fq")
 	if err != nil {
 		t.Fatal(err)
 	}

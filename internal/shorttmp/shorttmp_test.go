@@ -36,3 +36,22 @@ func TestNoterRunIdFitsShortTmp(t *testing.T) {
 		}
 	}
 }
+
+// test:short-test-root (D-514): a test that needs a short path picks the
+// configured tmp_root, so its scratch files go where the RAM disk is, and
+// falls back to /tmp when the root is unset or gone.
+func TestShortTestRoot(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv(RootEnv, dir)
+	if got := TestRoot(); got != dir {
+		t.Errorf("TestRoot() = %q, want the root %q", got, dir)
+	}
+	t.Setenv(RootEnv, dir+"/missing")
+	if got := TestRoot(); got != "/tmp" {
+		t.Errorf("a missing root: TestRoot() = %q, want /tmp", got)
+	}
+	t.Setenv(RootEnv, "")
+	if got := TestRoot(); got != "/tmp" {
+		t.Errorf("no root: TestRoot() = %q, want /tmp", got)
+	}
+}

@@ -71,11 +71,14 @@ func (s *sbpl) sockets() {
 // the window's temporary directory, and in directories hand-made in /tmp with
 // the random number os.MkdirTemp appends. Sockets of other programs there
 // (ssh agent, tmux, editors) stay closed.
-func (s *sbpl) testSockets(tmp string) {
+func (s *sbpl) testSockets(tmp string, roots ...string) {
 	// Six digits or more, spelled out: the profile's regex has no counts.
 	digits := strings.Repeat("[0-9]", 6) + "+"
-	made := strings.Replace(s.regex(tmpDir()+"/", `[a-z]+`+digits+`(/|$)`), "(regex ", "(path-regex ", 1)
-	for _, where := range []string{s.subpath(tmp), made} {
+	wheres := []string{s.subpath(tmp)}
+	for _, base := range roots {
+		wheres = append(wheres, strings.Replace(s.regex(base+"/", `[a-z]+`+digits+`(/|$)`), "(regex ", "(path-regex ", 1))
+	}
+	for _, where := range wheres {
 		s.rule("allow network-bind", "(local unix-socket "+where+")")
 		s.rule("allow network-inbound", "(local unix-socket "+where+")")
 		s.rule("allow network-outbound", "(remote unix-socket "+where+")")
@@ -94,8 +97,14 @@ func reqProfile(s *sbpl, e Env, m machine, w Window, secrets []string) {
 	// Temporary files, claude's own state, the window's own caches, and the
 	// usual devices.
 	cache, tmp := privateDirs(e, w.ID)
+	writable := []string{s.subpath(tmpDir())}
+	if root := tmpRoot(e); root != "" {
+		writable = append(writable, s.subpath(root)) // D-514: tmp_root is where the private TMPDIR and test dirs are
+		s.rule("allow file-read*", s.subpath(root))
+	}
+	s.rule("allow file-write*", writable...)
 	s.rule("allow file-write*",
-		s.subpath(tmpDir()), `(subpath "/private/var/folders")`,
+		`(subpath "/private/var/folders")`,
 		`(literal "/dev/null")`, `(literal "/dev/zero")`, `(regex #"^/dev/(tty|fd/|ptmx)")`,
 		s.subpath(claudeDir), s.regex(claudeDir+".json", ""),
 		s.subpath(filepath.Join(user, "Library", "Caches", "claude-cli-nodejs")), s.subpath(cache),
@@ -131,7 +140,11 @@ func reqProfile(s *sbpl, e Env, m machine, w Window, secrets []string) {
 
 	// Unix sockets: tests, the daemon and other sessions. Nothing else, and in
 	// particular not herdr, which would let the window drive other windows.
-	s.testSockets(tmp)
+	made := []string{tmpDir()}
+	if root := tmpRoot(e); root != "" {
+		made = append(made, root)
+	}
+	s.testSockets(tmp, made...)
 	s.rule("deny network-outbound", "(remote unix-socket "+s.subpath(e.Home)+")")
 	s.sockets()
 	s.rule("allow network-outbound", "(remote unix-socket (path-literal "+s.lit(e.Socket(e.Home))+"))")

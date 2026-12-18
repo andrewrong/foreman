@@ -11,6 +11,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/ops/window"
 )
 
@@ -34,7 +35,7 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 	}
 	home, _ := foremanHome() // "" lets window.Main report the missing home
 	return window.Main(args, window.Env{
-		Home: home, UserHome: user, Exe: exe, Cwd: cwd, Environ: os.Environ(),
+		Home: home, UserHome: user, Exe: exe, Cwd: cwd, TmpRoot: tmpRootOf(home), Environ: os.Environ(),
 		Socket:   server.SocketPath,
 		Notes:    func() (string, error) { return daemonNotes(home) },
 		LookPath: exec.LookPath,
@@ -60,6 +61,19 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 		},
 		Stdin: os.Stdin, Stdout: stdout, Stderr: stderr,
 	})
+}
+
+// tmpRootOf is runtime.toml tmp_root (D-514), "" when it is not set or the
+// configuration cannot be read: the window then keeps using /tmp.
+func tmpRootOf(home string) string {
+	if home == "" {
+		return ""
+	}
+	cfg, err := schema.Load(home)
+	if err != nil {
+		return ""
+	}
+	return cfg.Runtime.TmpRoot
 }
 
 // daemonNotes asks the daemon for the open main notes (D-378); ops may not

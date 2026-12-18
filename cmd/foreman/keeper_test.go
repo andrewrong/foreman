@@ -8,6 +8,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 const keeperRuntimeTOML = "secrets_dir = \"/srv/s\"\n[parallel]\nworkers = 1\n[sandbox]\nsrt_path = \"/srv/srt\"\nnode_dir = \"/srv/node\"\n" +
@@ -15,7 +17,7 @@ const keeperRuntimeTOML = "secrets_dir = \"/srv/s\"\n[parallel]\nworkers = 1\n[s
 
 func shortHome(t *testing.T) string {
 	t.Helper()
-	d, err := os.MkdirTemp("/tmp", "fmk")
+	d, err := os.MkdirTemp(shorttmp.TestRoot(), "fmk")
 	if err != nil {
 		t.Fatal(err)
 	}

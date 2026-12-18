@@ -60,7 +60,7 @@ case "$1 $2" in
 esac
 `)
 	write(filepath.Join(home, "windows", "config.toml"), "claude = \""+bin+"/claude\"\nsafehouse = [\""+bin+"/safehouse\"]\nherdr = \""+bin+"/herdr\"\n")
-	write(filepath.Join(home, "config", "runtime.toml"), "secrets_dir = \""+root+"/secrets\"\n[parallel]\nworkers = 1\n[sandbox]\nsrt_path = \""+bin+"/srt\"\n"+
+	write(filepath.Join(home, "config", "runtime.toml"), "secrets_dir = \""+root+"/secrets\"\ntmp_root = \"/tmp\"\n[parallel]\nworkers = 1\n[sandbox]\nsrt_path = \""+bin+"/srt\"\n"+
 		"node_dir = \""+bin+"\"\nread_paths = [\""+bin+"\"]\ndeny_roots = [\"/var/empty\"]\n[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n")
 	write(filepath.Join(home, "config", "roles.toml"), leakRolesTOML)
 	t.Setenv("FOREMAN_HOME", home)
@@ -111,12 +111,17 @@ esac
 	if !strings.Contains(env, "GOCACHE="+filepath.Join(user, "Library", "Caches", "foreman-window", "p0-req-")) {
 		t.Error("GOCACHE is not the window's own")
 	}
-	for _, kv := range strings.Split(env, "\n") {
-		// Its temporary directory is made under the real /tmp.
-		if dir, ok := strings.CutPrefix(kv, "TMPDIR="); ok && strings.Contains(dir, "/fw-") {
-			t.Cleanup(func() { _ = os.RemoveAll(dir) })
-		}
+	// D-514: runtime.toml tmp_root is where its temporary directory is made.
+	// (the only root short enough to pass the config check on macOS is /tmp
+	// itself, which resolves to its real path.)
+	realTmp, err := filepath.EvalSymlinks("/tmp")
+	if err != nil {
+		t.Fatal(err)
 	}
+	if !strings.Contains(env, "\nFOREMAN_TMP_ROOT="+realTmp+"\n") {
+		t.Errorf("tmp_root is not exported to the window:\n%s", env)
+	}
+	removeWindowTmp(t, env)
 	var settings struct {
 		Hooks map[string][]struct {
 			Hooks []struct{ Command string }
@@ -177,4 +182,14 @@ func listeningSocket(t *testing.T) string {
 	}
 	t.Cleanup(func() { _ = l.Close() })
 	return l.Addr().String()
+}
+
+// removeWindowTmp removes the requirement window's temporary directory the
+// test made under the real /tmp.
+func removeWindowTmp(t *testing.T, env string) {
+	for _, kv := range strings.Split(env, "\n") {
+		if dir, ok := strings.CutPrefix(kv, "TMPDIR="); ok && strings.Contains(dir, "/fw-") {
+			t.Cleanup(func() { _ = os.RemoveAll(dir) })
+		}
+	}
 }
