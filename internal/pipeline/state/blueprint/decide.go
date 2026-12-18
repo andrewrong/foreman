@@ -147,7 +147,7 @@ func guardValue(dim string, m Machine, ev Event) string {
 		return pick(m.Plan == "pending", "pending", "done")
 	case "from": // D-291: a hand-off from coding never produced an accepted result
 		switch {
-		case m.HandoffFrom == Coding:
+		case m.HandoffFrom == Coding, len(m.SessionIDs) == 0 && (m.HandoffFrom == Waiting || m.HandoffFrom == Queued): // D-509: a requirement that never started a session has nothing to repair or resume
 			return "coding"
 		case m.HandoffConflict: // D-298
 			return "conflict"
@@ -387,6 +387,9 @@ func startSession(n *Machine, out *Outcome, ev Event) error {
 		if len(n.SessionIDs) == 0 {
 			next = "initial"
 		}
+	}
+	if len(n.SessionIDs) == 0 { // D-509: a stored continue or repair with no session behind it is a first session
+		next = "initial"
 	}
 	fresh := func() error {
 		if ev.SessionID == "" || slices.Contains(n.SessionIDs, ev.SessionID) {

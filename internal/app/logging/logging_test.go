@@ -3,6 +3,8 @@ package logging
 import (
 	"bytes"
 	"encoding/json"
+	"io"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -43,5 +45,23 @@ func TestLoggerWritesJSONFileAndTextLine(t *testing.T) {
 	line := out.String()
 	if !strings.HasPrefix(line, "s1 run_ok -> running/check") || !strings.Contains(line, "req=R1") || strings.Contains(line, "detail=") {
 		t.Errorf("stdout line = %q", line)
+	}
+}
+
+// D-509: a failing tick is logged at the error level, not as routine info.
+func TestTickErrorLoggedAtError(t *testing.T) {
+	var buf bytes.Buffer
+	Say(slog.New(slog.NewJSONHandler(&buf, nil)), io.Discard, slog.LevelError, "tick: error: B06: boom", "error", "B06: boom")
+	var rec map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &rec); err != nil {
+		t.Fatal(err)
+	}
+	if rec["level"] != "ERROR" || rec["error"] != "B06: boom" {
+		t.Errorf("record = %v", rec)
+	}
+	var line bytes.Buffer
+	Say(nil, &line, slog.LevelError, "plain")
+	if line.String() != "plain\n" {
+		t.Errorf("without a logger: %q", line.String())
 	}
 }

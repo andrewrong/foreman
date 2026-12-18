@@ -141,7 +141,10 @@ func (e *Exec) Tick(ctx context.Context) (bool, error) {
 		}
 		did, err := e.step(ctx, id)
 		progressed = progressed || did
-		if err != nil {
+		if err == nil {
+			e.clearStuck(ctx, id)
+		} else {
+			e.trackStuck(ctx, id, err)
 			// One requirement's failure must not stall the ones after it: the
 			// loop goes on and every error is returned together for the log
 			// (a failing stage handler is counted in bp.errs, see handlerError).

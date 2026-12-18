@@ -101,3 +101,13 @@ func (h *lineHandler) WithAttrs(a []slog.Attr) slog.Handler {
 }
 
 func (h *lineHandler) WithGroup(string) slog.Handler { return h }
+
+// Say writes one daemon line at level: a record on l when there is one, else a
+// plain line on out.
+func Say(l *slog.Logger, out io.Writer, level slog.Level, msg string, attrs ...any) {
+	if l != nil {
+		l.Log(context.Background(), level, msg, attrs...)
+		return
+	}
+	fmt.Fprintln(out, msg)
+}

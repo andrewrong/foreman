@@ -3064,3 +3064,10 @@ decisions:
     enforced_by: "test:sync-now-route；test:client-post；test:web-sync-now-operation；test:sync-now-triggers-mirror；test:sync-now-rate-limit；test:sync-now-audited"
     status: active
     # end D-506
+  - id: D-509
+    date: 2026-12-18
+    amends: D-243
+    statement: "（任务 509，需求在 waiting 被交接后 foreman continue，停在 queued 且每个 tick 报 B06 cannot start a repair session (rounds 1, sessions 0)，线上 R-optdesk-293 排队 8 小时无人知道；补充 D-291、D-298，只在文本里引用）D-509：① 根因：在 waiting 被交接（handoff_from=waiting）、还没有任何 coder 会话的需求，owner_continue 的 from 守卫落在 other，分支没动走 B101（repair_rounds=1、next_session=repair），而 repair 需要已有会话，dispatch（B06）每个 tick 因没有会话而报错并回滚，永远排队。② 修复：from 守卫在需求于 waiting 或 queued 被交接且没有任何会话时取 coding（走 B102，next_session=continue）；startSession 在没有会话时无论存的 next_session 是 continue 还是 repair，都起首个 initial 会话，所以线上已存的这种状态在下一个 tick 自愈。③ 反复出现的决策错误不再像普通「排队中」：bpexec 对 blueprint.ErrInvalid 类的 step 错误在 bp.stuck 里记 {error,count}（同一错误连续出现则加一，换错误则从 1 起，任何不报错的 tick 清除）；count 达到 2 时一次：往开发窗口留言簿 main_notes 留言（from=foreman，含需求号、连续次数与错误原文，主窗口随时可被唤醒），并入 notify_queue 一条 outcome_stuck（经 Pump 推给 owner，遵守静默时段）；同一错误不再重复提醒，错误变化或清除后再出现则重新计数、再提醒一次；状态保存在 bp，重启不重提醒。每次该错误以 ERROR 级写日志；daemon 的 tick 错误行（internal/app/loop.go）也由 INFO 改为 ERROR。foreman status 的该需求行与 /v1/status 的 Req 加 stuck、stuck_count，显示「卡住：连续 N 次出错：…」。④ 10 小时的 due_at：排队的时限 BoundOf(queued) 是 1 小时，B07（queued 超时，alert_starved）每次重新计 1 小时；代码里没有找到写 10 小时的地方，未能解释，线上读数可能来自更早的版本，记为未解决。未覆盖：未在线上复现；status 的 stuck 由 Collect 用真实 work 库验证，e2e 用假 Telegram 与真实装配的 Pump。"
+    enforced_by: "test:blueprint-queued-repair-without-session-starts-fresh；test:blueprint-continue-without-session-starts-coder；test:blueprint-stuck-alerts-once-and-dedups；test:status-blueprint-stuck-error；test:status-render-stuck-error；test:tick-error-logged-at-error"
+    status: active
+    # end D-509
