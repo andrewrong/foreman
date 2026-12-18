@@ -51,3 +51,23 @@ func TestStatusBlueprintPhase(t *testing.T) {
 		}
 	}
 }
+
+// TestStatusBlueprintStuckError (D-509): a requirement whose dispatch keeps
+// failing with a decide error carries that error in status, so it does not read
+// as a plain queued requirement.
+func TestStatusBlueprintStuckError(t *testing.T) {
+	db := newWork(t)
+	r := model.Requirement{ID: "R1", Kind: model.KindFeature, Source: model.SourceOwner, Priority: "P1", SpecVersion: 1,
+		Spec: model.Spec{Title: "stuck"}, Branch: "b", Hold: model.HoldNone, Status: model.StatusSubmitted, Size: "m", Flow: model.FlowBlueprint}
+	if err := state.InsertRequirement(context.Background(), db, r); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, db, `UPDATE requirements SET bp = json_object('state', 'queued', 'stuck', json_object('error', 'B06: cannot start a repair session', 'count', 8)) WHERE id = 'R1'`)
+	st, err := Collect(context.Background(), db, time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Requirements) != 1 || st.Requirements[0].Stuck != "B06: cannot start a repair session" || st.Requirements[0].StuckCount != 8 {
+		t.Fatalf("requirements %+v, want the stuck error and count", st.Requirements)
+	}
+}

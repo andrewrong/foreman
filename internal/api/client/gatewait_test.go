@@ -30,3 +30,18 @@ func TestStatusRenderGateWait(t *testing.T) {
 		t.Errorf("gate wait shown %d times, want 2:\n%s", n, got)
 	}
 }
+
+// TestStatusRenderStuckError (D-509): the requirement line says in Chinese that
+// the pipeline fails on it again and again, with the error and the count.
+func TestStatusRenderStuckError(t *testing.T) {
+	st := fixture()
+	st.Requirements = []server.Req{
+		{ID: "R-x-1", Priority: "P1", Phase: "queued", Title: "a", LastRun: tnow(), Stuck: "B06: cannot start a repair session (rounds 1, sessions 0)", StuckCount: 8},
+		{ID: "R-x-2", Priority: "P1", Phase: "queued", Title: "b", LastRun: tnow()},
+	}
+	got := Render(st, time.UTC)
+	want := "卡住：连续 8 次出错：B06: cannot start a repair session (rounds 1, sessions 0)"
+	if !strings.Contains(got, want) || strings.Count(got, "卡住") != 1 {
+		t.Errorf("want %q once in:\n%s", want, got)
+	}
+}

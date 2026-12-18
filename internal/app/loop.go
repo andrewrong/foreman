@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/app/logging"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 )
@@ -143,7 +145,7 @@ func (a *App) tickOnce(ctx context.Context, cfg Config, out io.Writer, lastErr *
 	progressed, err := a.Sched.Tick(ctx)
 	if err != nil {
 		if msg := err.Error(); msg != *lastErr {
-			a.say(out, fmt.Sprintf("%s tick: error: %s", cfg.Clock.Now().UTC().Format(time.RFC3339), msg), "error", msg)
+			a.sayError(out, fmt.Sprintf("%s tick: error: %s", cfg.Clock.Now().UTC().Format(time.RFC3339), msg), "error", msg)
 			*lastErr = msg
 		}
 	} else {
@@ -172,7 +174,7 @@ func (a *App) beat(cfg Config, out io.Writer) {
 		err = os.Rename(tmp, path)
 	}
 	if err != nil {
-		a.say(out, fmt.Sprintf("heartbeat: %v", err), "error", err.Error())
+		a.sayError(out, fmt.Sprintf("heartbeat: %v", err), "error", err.Error())
 	}
 }
 
@@ -188,11 +190,13 @@ func ReadHeartbeat(home string) (time.Time, error) {
 // say writes one daemon line: a record on the structured logger when one is
 // configured (D-108), else a line on out. attrs are slog key/value pairs.
 func (a *App) say(out io.Writer, msg string, attrs ...any) {
-	if a.log != nil {
-		a.log.Info(msg, attrs...)
-		return
-	}
-	fmt.Fprintln(out, msg)
+	logging.Say(a.log, out, slog.LevelInfo, msg, attrs...)
+}
+
+// sayError is say at the error level: a failing tick must not look like routine
+// progress in the log (D-509).
+func (a *App) sayError(out io.Writer, msg string, attrs ...any) {
+	logging.Say(a.log, out, slog.LevelError, msg, attrs...)
 }
 
 // sweepFailed removes expired evidence of failed Runs at startup and once a
@@ -205,7 +209,7 @@ func (a *App) sweepFailed(cfg Config, out io.Writer, last time.Time) time.Time {
 	n, err := recover.SweepFailedRuns(cfg.Home, now)
 	switch {
 	case err != nil:
-		a.say(out, fmt.Sprintf("runs-failed sweep: %v", err), "error", err.Error())
+		a.sayError(out, fmt.Sprintf("runs-failed sweep: %v", err), "error", err.Error())
 	case n > 0:
 		a.say(out, fmt.Sprintf("runs-failed sweep: removed %d expired entries", n), "removed", n)
 	}

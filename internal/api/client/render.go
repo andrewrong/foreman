@@ -145,6 +145,9 @@ func stepText(r server.Req) string {
 	if r.Note != "" {
 		s += "  最近一次无效结果：" + r.Note
 	}
+	if r.Stuck != "" {
+		s += fmt.Sprintf("  卡住：连续 %d 次出错：%s", r.StuckCount, r.Stuck)
+	}
 	if r.GateWait != "" {
 		s += "  合并闸门等待：" + r.GateWait + gateWaitMeaning(r.GateWait)
 	}
