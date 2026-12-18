@@ -57,6 +57,12 @@ func runShipClock(clk clock.Clock, args []string, stdout, stderr io.Writer) int 
 	fs := flag.NewFlagSet("ship", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dryRun := fs.Bool("dry-run", false, "merge and gate, then restore dev; push nothing")
+	check := fs.Bool("check", false, "pre-flight: merge, run every gate, report PASS or FAIL per gate; push, wait for CI and deploy nothing (D-519)")
+	var with []string
+	fs.Func("with", "with --check: also merge this pending branch (repeatable)", func(v string) error {
+		with = append(with, v)
+		return nil
+	})
 	noDeploy := fs.Bool("no-deploy", false, "stop after pushing the dev branch")
 	onlyDeploy := fs.Bool("only-deploy", false, "deploy and verify the remote dev branch (resume after an interrupted ship)")
 	dir := fs.String("dir", ".", "repository to ship from")
@@ -93,12 +99,50 @@ func runShipClock(clk clock.Clock, args []string, stdout, stderr io.Writer) int 
 		return ship.ExitPrecondition
 	}
 	s.Branches, s.Skip = fs.Args(), skip
+	s.Check = *check
+	if *check {
+		if len(with) > 0 || len(s.Branches) == 0 {
+			if s.Branches, err = checkBranches(s.Git, s.Branches, with); err != nil {
+				fmt.Fprintf(stderr, "foreman ship: %v\n", err)
+				return ship.ExitPrecondition
+			}
+		}
+	} else if len(with) > 0 {
+		fmt.Fprintln(stderr, "foreman ship: --with needs --check")
+		return ship.ExitPrecondition
+	}
 	s.NoRedCheck, s.NoDeadcode, s.NoAdvisor = noRed, noDead, noAdv
 	s.AllowRevert = os.Getenv("SHIP_ALLOW_REVERT") == "1"
 	s.DryRun, s.NoDeploy, s.OnlyDeploy = *dryRun, *noDeploy, *onlyDeploy
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	return s.Run(ctx)
+}
+
+// checkBranches is the branch list of a --check run: the given branches, or the
+// checked-out one when there are none (its name, or its commit when HEAD is
+// detached), then the --with branches, each once (D-519).
+func checkBranches(git ship.Git, given, with []string) ([]string, error) {
+	out := slices.Clone(given)
+	if len(out) == 0 {
+		cur, err := git.Run(context.Background(), "branch", "--show-current")
+		if err != nil {
+			return nil, fmt.Errorf("find the current branch: %w", err)
+		}
+		if cur = strings.TrimSpace(cur); cur == "" {
+			if cur, err = git.Run(context.Background(), "rev-parse", "HEAD"); err != nil {
+				return nil, fmt.Errorf("resolve HEAD: %w", err)
+			}
+			cur = strings.TrimSpace(cur)
+		}
+		out = []string{cur}
+	}
+	for _, b := range with {
+		if !slices.Contains(out, b) {
+			out = append(out, b)
+		}
+	}
+	return out, nil
 }
 
 // buildShip wires one run from the effective configuration: [ship] of
@@ -145,7 +189,7 @@ func buildShip(clk clock.Clock, home, dir string, out io.Writer) (*ship.Ship, er
 		},
 		Git: git, Clock: clk, Out: out,
 		CI:     shipci.CI{Client: fc, Owner: owner, Repo: name, Workflow: cfg.Workflow},
-		Gates:  gate.New(gateConfig(repo, eff.Runtime, out)),
+		Gates:  gate.New(gateConfig(repo, localRoot(repo, common), eff.Runtime, out)),
 		Spec:   gate.New(gate.Config{Dir: repo, Out: out}),
 		Deploy: keeperDeployer{home: home, svcs: svcs},
 		ProcGuard: func() error {
@@ -167,14 +211,27 @@ func cleanupCommand(v string) []string {
 	return strings.Fields(v)
 }
 
-// gateConfig points the gates at the repository's local tools. A tool that is
-// not there switches its gate off with a warning, as ship.sh did.
-func gateConfig(repo string, rt schema.Runtime, out io.Writer) gate.Config {
+// localRoot is the checkout whose .local directory holds the gate tools: the
+// repository itself, or, in a linked worktree (which has no .local), the main
+// checkout (D-519).
+func localRoot(repo, common string) string {
+	if fileExists(filepath.Join(repo, ".local")) {
+		return repo
+	}
+	if main := filepath.Dir(strings.TrimSpace(common)); fileExists(filepath.Join(main, ".local")) {
+		return main
+	}
+	return repo
+}
+
+// gateConfig points the gates at the local tools under local/.local. A tool that
+// is not there switches its gate off with a warning, as ship.sh did.
+func gateConfig(repo, local string, rt schema.Runtime, out io.Writer) gate.Config {
 	c := gate.Config{Dir: repo, Out: out, Advisor: claude.Consult{}, AdvisorModel: rt.Ship.AdvisorModel, TmpRoot: rt.TmpRoot}
-	if p := filepath.Join(repo, ".local", "bin", "redcheck.sh"); fileExists(p) {
+	if p := filepath.Join(local, ".local", "bin", "redcheck.sh"); fileExists(p) {
 		c.Redcheck = p
 	}
-	if p := filepath.Join(repo, ".local", "tools", "bin", "deadcode"); fileExists(p) {
+	if p := filepath.Join(local, ".local", "tools", "bin", "deadcode"); fileExists(p) {
 		c.DeadcodeBin = p
 	}
 	if rt.Sandbox.SrtPath != "" && fileExists(filepath.Join(repo, filepath.FromSlash(srtProbePkg))) {

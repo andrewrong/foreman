@@ -27,6 +27,8 @@ func (g *Gate) quality(ctx context.Context, in ship.GateInput) error {
 	err := g.dead(ctx, in)
 	aerr := <-adv
 	g.say("%s", strings.TrimSpace(buf.String()))
+	g.verdict("deadcode", err, in.Skip["deadcode"] || g.DeadcodeBin == "")
+	g.verdict("advisor", aerr, in.Skip["advisor"] || g.Advisor == nil)
 	if err != nil {
 		return err
 	}

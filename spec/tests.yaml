@@ -1291,6 +1291,9 @@ tests:
 - {"name":"test:ship-advisor-incomplete","covers":["D-334"]}
 - {"name":"test:ship-bases-on-origin-after-lock","covers":["D-344"]}
 - {"name":"test:ship-batch-ci-failure-falls-back","covers":["D-344"]}
+- {"name":"test:ship-check-command","covers":["D-519"]}
+- {"name":"test:ship-check-pass","covers":["D-519"]}
+- {"name":"test:ship-check-runs-every-gate-no-push","covers":["D-519"]}
 - {"name":"test:ship-ci-dev-push-passes-pre-push-hook","covers":["D-466"]}
 - {"name":"test:ship-ci-duration-line","covers":["D-330"]}
 - {"name":"test:ship-ci-fail-slow-passes","covers":["D-330"]}
@@ -1335,6 +1338,7 @@ tests:
 - {"name":"test:ship-gate-set-dir","covers":["D-344"]}
 - {"name":"test:ship-gate-size-report","covers":["D-267"]}
 - {"name":"test:ship-gate-slow-collects-failures","covers":["D-330"]}
+- {"name":"test:ship-gate-slow-verdicts","covers":["D-519"]}
 - {"name":"test:ship-gate-spec-tools","covers":["D-267"]}
 - {"name":"test:ship-gate-srt","covers":["D-267"]}
 - {"name":"test:ship-gate-srt-go-root","covers":["D-330"]}

@@ -29,6 +29,7 @@ func (s *Ship) redPhase(ctx context.Context, rec *Record, in *GateInput) int {
 	for _, b := range rec.Dropped {
 		s.say("dropped %s: red check failed; if the change cannot go red (copy/test-only), rerun with --no-red-check %s", b, b)
 	}
+	s.verdict("red", len(rec.Dropped) == 0)
 	if len(kept) == 0 {
 		s.say("no branch left after red check")
 		return ExitGate
