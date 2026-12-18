@@ -1,6 +1,7 @@
 package services
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -68,5 +69,80 @@ func TestTailnetConfigRejectsBadValues(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err %v, want it to contain %q", c.name, err, c.want)
 		}
+	}
+}
+
+func builtinWeb(t *testing.T) *Service {
+	t.Helper()
+	s := &Service{Name: "base", Way: "host", Repo: "acme/base", Build: []string{"true"}, Artifacts: []string{"bin/x"},
+		Run: []string{"./bin/x"}, Health: "http://127.0.0.1:27741/healthz", Deploy: "auto",
+		Tailnet: Tailnet{On: true}}
+	if err := s.Finish(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// test:tailnet-partial-override-merges-onto-builtin (D-511): a services.toml
+// entry that holds only a tailnet table changes just that table of the
+// built-in service; the rest of the declaration stays.
+func TestTailnetPartialOverrideMergesOntoBuiltin(t *testing.T) {
+	t.Parallel()
+	b := builtinWeb(t)
+	got, err := ParseOver(t.TempDir(), "[services.base.tailnet]\nproto = \"http\"\n", os.ReadFile, map[string]*Service{"base": b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := got["base"]
+	if s == nil || s.Repo != "acme/base" || strings.Join(s.Run, " ") != "./bin/x" || s.Health != b.Health {
+		t.Fatalf("service = %+v", s)
+	}
+	if !s.Tailnet.On || s.Tailnet.Proto != "http" || s.Tailnet.Port != 27741 {
+		t.Fatalf("tailnet = %+v, want on, http, 27741 (only proto overridden)", s.Tailnet)
+	}
+	off, err := ParseOver(t.TempDir(), "[services.base.tailnet]\non = false\n", os.ReadFile, map[string]*Service{"base": b})
+	if err != nil || off["base"].Tailnet.On || off["base"].Tailnet.Proto != "https" || off["base"].Tailnet.Port != 27741 {
+		t.Fatalf("off: %+v err %v", off["base"], err)
+	}
+	if !b.Tailnet.On {
+		t.Error("the built-in value was modified in place")
+	}
+	if rest, err := ParseOver(t.TempDir(), "", os.ReadFile, map[string]*Service{"base": b}); err != nil || rest["base"] == nil || !rest["base"].Tailnet.On {
+		t.Fatalf("no override: %+v err %v", rest, err)
+	}
+}
+
+// test:tailnet-partial-override-needs-a-builtin (D-511): a tailnet-only entry
+// for a service that is not built in is an error in keeper's parse, and is
+// ignored by the plain parse other readers use.
+func TestTailnetPartialOverrideNeedsABuiltin(t *testing.T) {
+	t.Parallel()
+	text := "[services.nope.tailnet]\non = true\nport = 1234\n"
+	if _, err := ParseOver(t.TempDir(), text, os.ReadFile, nil); err == nil || !strings.Contains(err.Error(), "nope") {
+		t.Fatalf("err = %v", err)
+	}
+	got, err := Parse(t.TempDir(), text)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("plain parse: %v err %v", got, err)
+	}
+}
+
+// test:tailnet-top-level-tool (D-511): [tailnet] tool names the tool of every
+// service, built-in ones included; a service's own tool wins.
+func TestTailnetTopLevelTool(t *testing.T) {
+	t.Parallel()
+	text := "[tailnet]\ntool = \"/opt/ts/tailnet-serve\"\n" +
+		"[services.a]\nway = \"host\"\nrepo = \"acme/a\"\nbuild = [\"true\"]\nartifacts = [\"bin\"]\nrun = [\"./bin/a\"]\nhealth = \"http://127.0.0.1:3000/h\"\n[services.a.tailnet]\non = true\n" +
+		"[services.b]\nway = \"host\"\nrepo = \"acme/b\"\nbuild = [\"true\"]\nartifacts = [\"bin\"]\nrun = [\"./bin/b\"]\nhealth = \"http://127.0.0.1:3001/h\"\n[services.b.tailnet]\non = true\ntool = \"/own/ts\"\n"
+	got, err := ParseOver(t.TempDir(), text, os.ReadFile, map[string]*Service{"base": builtinWeb(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["a"].Tailnet.Tool != "/opt/ts/tailnet-serve" || got["b"].Tailnet.Tool != "/own/ts" || got["base"].Tailnet.Tool != "/opt/ts/tailnet-serve" {
+		t.Fatalf("tools a=%q b=%q base=%q", got["a"].Tailnet.Tool, got["b"].Tailnet.Tool, got["base"].Tailnet.Tool)
+	}
+	plain, err := Parse(t.TempDir(), text)
+	if err != nil || plain["a"].Tailnet.Tool != "/opt/ts/tailnet-serve" {
+		t.Fatalf("plain parse: %v", err)
 	}
 }

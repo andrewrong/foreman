@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+
+	"github.com/BurntSushi/toml"
 )
 
 // DefaultTailnetTool is the tool name used when [services.<name>.tailnet] sets
@@ -47,4 +49,42 @@ func (s *Service) finishTailnet() error {
 		errs = append(errs, fmt.Errorf("tailnet.port %d is not a port", t.Port))
 	}
 	return errors.Join(errs...)
+}
+
+// tailnetOnly reports whether the services.toml entry n holds nothing but a
+// tailnet table: the form that overrides a built-in service (D-511).
+func tailnetOnly(md toml.MetaData, n string) bool {
+	has := false
+	for _, k := range md.Keys() {
+		if len(k) < 3 || k[0] != "services" || k[1] != n {
+			continue
+		}
+		if k[2] != "tailnet" {
+			return false
+		}
+		has = true
+	}
+	return has
+}
+
+// toolDefined reports whether the entry n sets its own tailnet tool.
+func toolDefined(md toml.MetaData, n string) bool {
+	return md.IsDefined("services", n, "tailnet", "tool")
+}
+
+// mergeTailnet is base with each key that entry n sets in the file replaced.
+func mergeTailnet(md toml.MetaData, n string, base, set Tailnet) Tailnet {
+	if md.IsDefined("services", n, "tailnet", "on") {
+		base.On = set.On
+	}
+	if md.IsDefined("services", n, "tailnet", "proto") {
+		base.Proto = set.Proto
+	}
+	if md.IsDefined("services", n, "tailnet", "port") {
+		base.Port = set.Port
+	}
+	if toolDefined(md, n) {
+		base.Tool = set.Tool
+	}
+	return base
 }

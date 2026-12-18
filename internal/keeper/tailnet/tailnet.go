@@ -152,7 +152,7 @@ func (r *Reconciler) fail(s *services.Service, now time.Time, err error) {
 	}
 	r.noted[s.Name] = now
 	if r.Note != nil {
-		r.Note(fmt.Sprintf("keeper：服务 %s 的 tailnet 暴露没有对上 services.toml：%v（keeper 会继续重试，这条留言最多每小时一次）", s.Name, err))
+		r.Note(fmt.Sprintf("服务 %s 的 tailnet 暴露没有对上 services.toml：%v（keeper 会继续重试，这条留言最多每小时一次）", s.Name, err))
 	}
 }
 

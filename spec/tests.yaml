@@ -737,6 +737,7 @@ tests:
 - {"name":"test:keeper-status-shows-unavailable-service","covers":["D-326"]}
 - {"name":"test:keeper-status-unknown-when-ps-fails","covers":["D-369"]}
 - {"name":"test:keeper-stop-grace-per-service","covers":["D-171"]}
+- {"name":"test:keeper-tailnet-builtin-web","covers":["D-511"]}
 - {"name":"test:keeper-tailnet-failure-note","covers":["D-511"]}
 - {"name":"test:keeper-tailnet-registers-on-deploy","covers":["D-511"]}
 - {"name":"test:keeper-toolchain-env","covers":["D-417"]}
@@ -1473,6 +1474,9 @@ tests:
 - {"name":"test:tailnet-next-deploy-reconciles-at-once","covers":["D-511"]}
 - {"name":"test:tailnet-off-service-untouched","covers":["D-511"]}
 - {"name":"test:tailnet-owner-disabled-left-alone","covers":["D-511"]}
+- {"name":"test:tailnet-partial-override-merges-onto-builtin","covers":["D-511"]}
+- {"name":"test:tailnet-partial-override-needs-a-builtin","covers":["D-511"]}
+- {"name":"test:tailnet-top-level-tool","covers":["D-511"]}
 - {"name":"test:target-branch-starts-and-opens-pr-on-target","covers":["D-205"]}
 - {"name":"test:telegram-ask-compact","covers":["D-134"]}
 - {"name":"test:telegram-callback-data-limit","covers":["D-199"]}
@@ -1569,6 +1573,7 @@ tests:
 - {"name":"test:web-serves-loopback-sources-only","covers":["D-490"]}
 - {"name":"test:web-serves-placeholder-when-unbuilt","covers":["D-490","D-496"]}
 - {"name":"test:web-service-declaration","covers":["D-490"]}
+- {"name":"test:web-service-tailnet-on","covers":["D-511"]}
 - {"name":"test:web-services-docker-way-health","covers":["D-493"]}
 - {"name":"test:web-services-from-keeper-files","covers":["D-490"]}
 - {"name":"test:web-services-history","covers":["D-493","D-501"]}

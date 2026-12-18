@@ -46,6 +46,7 @@ func Service(home, repo, listen string) *services.Service {
 		Health:    "http://" + listen + "/healthz",
 		Boot:      true, Deploy: "auto", ShareBuild: true,
 		SettleWaitS: "30s", SettleEveryS: "5s", SettleOK: 3,
+		Tailnet: services.Tailnet{On: true}, // https on the port of listen (D-511)
 	}
 	if err := s.Finish(home); err != nil {
 		panic(err) // the declaration above is constant; listen was validated by config
