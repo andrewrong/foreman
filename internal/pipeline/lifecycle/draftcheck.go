@@ -13,7 +13,7 @@ import (
 // the order the inbox lists them (`foreman draft check`). It is the inbox's own
 // judgement and only reads: the Drafts may sit on a read-only database.
 func (dr *Drafts) CheckDraft(ctx context.Context, raw []byte) []string {
-	problems, _, _ := dr.judgeDraft(ctx, raw)
+	problems, _, _, _ := dr.judgeDraftNotes(ctx, raw)
 	return problems
 }
 

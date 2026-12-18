@@ -52,7 +52,10 @@ func (dr *Drafts) Inbox(ctx context.Context) (bool, error) {
 	ordered, stuck := orderInbox(files, afterOf, idOf)
 	for _, name := range ordered {
 		path := filepath.Join(dir, name)
-		problems, req, steps := dr.judgeDraft(ctx, raws[name])
+		problems, req, steps, _ := dr.judgeDraftNotes(ctx, raws[name])
+		if dr.d.Files != nil && len(problems) == 0 {
+			problems = dr.d.Files(raws[name], true)
+		}
 		if len(problems) == 0 {
 			if err := dr.d.Engine.SubmitRequirement(ctx, dr.d.DB, req, steps); err != nil {
 				// A write failure is the daemon's, not the draft's: keep the file.
@@ -121,17 +124,11 @@ func readLimited(path string) ([]byte, error) {
 	return raw, err
 }
 
-// judgeDraft returns every problem of the draft; with none it also returns
-// the Requirement and steps to store. The rules of the file itself are
-// validate.Draft's, shared with the intake Runs; the req_id's prefix and
-// whether it is taken need the database.
-func (dr *Drafts) judgeDraft(ctx context.Context, raw []byte) ([]string, model.Requirement, []model.Step) {
-	problems, req, steps, _ := dr.judgeDraftNotes(ctx, raw)
-	return problems, req, steps
-}
-
-// judgeDraftNotes is judgeDraft plus the checks it had to skip (D-309). The
-// check environment is asked only for a draft that is otherwise valid.
+// judgeDraftNotes returns every problem of the draft; with none it also
+// returns the Requirement and steps to store, and the checks it had to skip
+// (D-309). The file's own rules are validate.Draft's; the req_id's prefix and
+// whether it is taken need the database. The check environment is asked only
+// for a draft that is otherwise valid.
 func (dr *Drafts) judgeDraftNotes(ctx context.Context, raw []byte) ([]string, model.Requirement, []model.Step, string) {
 	d, err := validate.DecodeDraft(raw)
 	if err != nil {
@@ -189,6 +186,9 @@ func (dr *Drafts) rejectInbox(ctx context.Context, path string, raw []byte, reas
 	}
 	if err := dr.queueRejectOutcome(ctx, name, raw, reasons); err != nil {
 		return fmt.Errorf("queue outcome: %w", err)
+	}
+	if dr.d.Files != nil {
+		dr.d.Files(raw, false)
 	}
 	return dr.moveInbox(path, "rejected", name, reasons)
 }

@@ -103,6 +103,9 @@ func TestDraftSubmitStoresDesign(t *testing.T) {
 	if code, out := e.submit(p); code != 0 {
 		t.Fatalf("submit: code %d, %q", code, out)
 	}
+	if _, err := e.inbox.Inbox(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	got, err := os.ReadFile(filepath.Join(e.home, "attach", "R-foreman-1", "home.png"))
 	if err != nil || !bytes.Equal(got, []byte(pngBytes)) {
 		t.Fatalf("stored screenshot: %q, %v", got, err)
@@ -110,9 +113,6 @@ func TestDraftSubmitStoresDesign(t *testing.T) {
 	html, err := os.ReadFile(filepath.Join(e.home, "attach", "R-foreman-1", "home.html"))
 	if err != nil || !strings.Contains(string(html), "<body>home</body>") {
 		t.Fatalf("stored source: %q, %v", html, err)
-	}
-	if _, err := e.inbox.Inbox(context.Background()); err != nil {
-		t.Fatal(err)
 	}
 	var first, note string
 	if err := e.db.Read(context.Background(), func(tx *sql.Tx) error {
@@ -130,5 +130,85 @@ func TestDraftSubmitStoresDesign(t *testing.T) {
 	got, _ = os.ReadFile(filepath.Join(e.home, "attach", "R-foreman-1", "home.png"))
 	if !bytes.Equal(got, []byte(pngBytes)) {
 		t.Fatalf("a refused submit replaced the stored file: %q", got)
+	}
+}
+
+// test:draft-submit-attachments-from-window (D-526): a requirement window can
+// write the inbox and nothing else under the home, so submit must not create
+// attach/ or touch any other home directory: the files travel in a staging
+// directory in the inbox, the draft appears after them, and the daemon (which
+// owns the home) moves them to attach/<req_id>. The home here is read-only
+// except inbox/, as under the window profile.
+func TestDraftSubmitAttachmentsFromWindow(t *testing.T) {
+	e := newSubmitEnv(t)
+	p, _ := designDraft(t)
+	if err := os.MkdirAll(filepath.Join(e.home, "inbox"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(e.home, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	locked := true
+	unlock := func() {
+		if locked {
+			locked = false
+			os.Chmod(e.home, 0o700)
+		}
+	}
+	t.Cleanup(unlock)
+	if f, err := os.Create(filepath.Join(e.home, "probe")); err == nil { // running as a user the mode does not bind
+		f.Close()
+		t.Skip("the home is writable despite mode 0500")
+	}
+	if code, out := e.submit(p); code != 0 {
+		t.Fatalf("submit from a window: code %d, %q", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(e.home, "attach")); !os.IsNotExist(err) {
+		t.Fatalf("submit touched attach/ in the home: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(e.home, "inbox", "R-foreman-1.json")); err != nil {
+		t.Fatalf("draft not in the inbox: %v", err)
+	}
+	staged, err := os.ReadFile(filepath.Join(StageDir(e.home, "R-foreman-1"), "home.png"))
+	if err != nil || !bytes.Equal(staged, []byte(pngBytes)) {
+		t.Fatalf("staged screenshot: %q, %v", staged, err)
+	}
+	unlock() // the daemon is not sandboxed
+	if _, err := e.inbox.Inbox(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(AttachRoot(e.home), "R-foreman-1", "home.png"))
+	if err != nil || !bytes.Equal(got, []byte(pngBytes)) {
+		t.Fatalf("stored screenshot where sessions read it: %q, %v", got, err)
+	}
+	if _, err := os.Stat(StageDir(e.home, "R-foreman-1")); !os.IsNotExist(err) {
+		t.Fatalf("staging left behind: %v", err)
+	}
+}
+
+// test:draft-submit-refused-leaves-no-staging (D-526): a delivery the inbox
+// refuses (the id is pending) removes what it staged and leaves the pending
+// draft's own staging alone.
+func TestDraftSubmitRefusedLeavesNoStaging(t *testing.T) {
+	e := newSubmitEnv(t)
+	p, dir := designDraft(t)
+	if code, out := e.submit(p); code != 0 {
+		t.Fatalf("first submit: code %d, %q", code, out)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "design", "home.png"), []byte("other"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := e.submit(p); code == 0 {
+		t.Fatal("a pending id was delivered twice")
+	}
+	got, err := os.ReadFile(filepath.Join(StageDir(e.home, "R-foreman-1"), "home.png"))
+	if err != nil || !bytes.Equal(got, []byte(pngBytes)) {
+		t.Fatalf("the pending draft's staging was replaced: %q, %v", got, err)
+	}
+	es, _ := os.ReadDir(filepath.Join(e.home, "inbox"))
+	for _, en := range es {
+		if strings.HasPrefix(en.Name(), ".stage-") {
+			t.Fatalf("a failed submit left %s behind", en.Name())
+		}
 	}
 }
