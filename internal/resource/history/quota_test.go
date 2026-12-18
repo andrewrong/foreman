@@ -60,3 +60,29 @@ func TestQuotaPersistReload(t *testing.T) {
 		t.Fatalf("restored store: %+v %v", r, ok)
 	}
 }
+
+// test:quota-save-new-window-wins (D-521): a window with a later reset time
+// replaces the stored row even when its measured_at is older, as happens when
+// readings from several windows arrive out of order.
+func TestQuotaSaveNewWindowWins(t *testing.T) {
+	ctx := context.Background()
+	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
+	st, err := sqlite.Open(ctx, t.TempDir(), clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	q := NewQuota(st.Work)
+	at := clk.Now()
+	old := meter.ModelWindow{Harness: "claude", Account: "default", Window: "5h", UsedPct: 90, ResetsAt: at.Add(time.Hour), MeasuredAt: at.Add(time.Minute), Status: "allowed"}
+	next := meter.ModelWindow{Harness: "claude", Account: "default", Window: "5h", UsedPct: 3, ResetsAt: at.Add(6 * time.Hour), MeasuredAt: at, Status: "allowed"}
+	for _, w := range []meter.ModelWindow{old, next} {
+		if err := q.Save(ctx, w); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ws, err := q.Load(ctx)
+	if err != nil || len(ws) != 1 || ws[0].UsedPct != 3 {
+		t.Fatalf("loaded %+v err=%v", ws, err)
+	}
+}

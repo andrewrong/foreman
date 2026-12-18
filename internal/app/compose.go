@@ -239,6 +239,7 @@ type App struct {
 	Engine    *state.Engine
 	Gate      *gate.Gate
 	Meters    *meter.Store
+	agyUsage  *AgyUsage // D-521; nil until the daemon wires it
 	// History writes the hourly resource_usage rows and Watch raises the
 	// resource alerts from them (D-120).
 	History *history.History

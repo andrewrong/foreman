@@ -133,7 +133,9 @@ export interface StatusData {
 // QuotaStatus is resources.quota (D-515): the latest reading of each Claude
 // Code window and the used percent from which the gate pauses model work.
 export interface QuotaWindow {
-  window: '5h' | '7d'
+  harness?: string // 'claude' or 'agy'; the page shows claude's 5h and 7d (D-521)
+  account?: string // 'default' for claude; the model group slug for agy
+  window: string
   used_pct: number
   resets_at?: string
   measured_at?: string

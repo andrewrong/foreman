@@ -3134,3 +3134,11 @@ decisions:
     enforced_by: "test:ci-shard-isolates-heavy-packages"
     status: active
     # end D-520
+
+  - id: D-521
+    date: 2026-12-18
+    amends: D-515
+    statement: "（任务 521，无 foreman 会话在跑时 model_quota 表为空；补充 D-515，按 F8 只写 amends）D-521：① 新增两个额度来源，写入仍只经 foremand。claude：窗口 --settings 的 statusLine 指向 foreman quota statusline（所有窗口，不改 ~/.claude），读 stdin 的 statusLine JSON（rate_limits.five_hour/seven_day 的 used_percentage、resets_at），打印一行 `5h N% | 7d N%` 并经本地 socket POST /v1/quota 转发；超时约 1s，daemon 不通仍打印并以 0 退出；无 rate_limits 则不转发；客户端节流：值变化或距上次 ≥60s 才转发，状态文件在窗口自己的临时目录，竞争可容忍。agy：foremand 每 15 分钟、以及读状态时读数超过 15 分钟，经 agy runner 调 agy usage --json（回退 agy -p /usage --output-format json），解析 .command.data.groups[].buckets[]（忽略 response 文本表），remaining_fraction 为剩余比例，used_pct = round((1-remaining_fraction)*100)；window weekly 对应 7d、5h 对应 5h；按模型组写 model_quota：harness agy、account 为组名 slug（如 gemini-models、claude-and-gpt-models，两组互不合并）、window 为 5h 或 7d；disabled 的桶、缺 remaining_fraction 或窗口未知的桶不记录（未知从不记为 0%）；桶无 reset_time 则 resets_at 未知；agy 缺失、过旧或 API-key 认证则不记录、只记一次日志。agy 输出与 claude statusLine JSON 的格式已按真实捕获（agy 1.5.32、claude 2.1.352）核对；回退形式 agy -p /usage 未验证。② 合并规则（每个窗口 5h、7d，与到达顺序无关）：resets_at 相同取 used_pct 最大；resets_at 更晚的替换；更早的丢弃；任一方 resets_at 未知则较新的测量胜出；持久化的 upsert 同规则。账号键仍为 default。③ measured_at 为 daemon 收到的时间（internal/clock）；读数超过 30 分钟标为过期；未知从不显示为 0；状态 API 的窗口带 harness 与 account，网页额度卡只显示 claude 窗口。"
+    enforced_by: "test:quota-merge-rule；test:quota-merge-measured-at；test:quota-merge-order-independent；test:quota-stream-event-merges；test:quota-save-new-window-wins；test:claude-statusline-parse；test:window-statusline-setting；test:window-statusline-throttle；test:window-statusline-daemon-down；test:agy-usage-parse；test:agy-usage-run；test:quota-statusline-cli；test:quota-statusline-end-to-end；test:quota-agy-poll"
+    status: active
+    # end D-521

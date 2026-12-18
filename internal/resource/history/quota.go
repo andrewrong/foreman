@@ -29,7 +29,8 @@ status, overage_status, overage_reason, using_overage) VALUES (?,?,?,?,?,?,?,?,?
 ON CONFLICT(resource) DO UPDATE SET used_pct=excluded.used_pct, resets_at=excluded.resets_at,
 measured_at=excluded.measured_at, status=excluded.status, overage_status=excluded.overage_status,
 overage_reason=excluded.overage_reason, using_overage=excluded.using_overage
-WHERE excluded.measured_at >= model_quota.measured_at`,
+WHERE excluded.resets_at > model_quota.resets_at
+  OR (excluded.resets_at = model_quota.resets_at AND excluded.measured_at >= model_quota.measured_at)`,
 			w.Resource(), w.Harness, w.Account, w.Window, w.UsedPct, resets, w.MeasuredAt.Unix(),
 			w.Status, w.OverageStatus, w.OverageReason, w.UsingOverage)
 		return err

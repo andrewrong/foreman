@@ -31,6 +31,13 @@ func WindowNote(ctx context.Context, socket, project, from, text string) (string
 	return post(ctx, socket, server.WindowNotePath, server.WindowNoteCommand{Project: project, From: from, Text: text})
 }
 
+// Quota reports a window's rate-limit readings to the daemon, which merges them
+// into the model quota (D-521).
+func Quota(ctx context.Context, socket string, c server.QuotaCommand) error {
+	_, err := post(ctx, socket, server.QuotaPath, c)
+	return err
+}
+
 // NoteList returns the open notes, "" when there are none (D-378).
 func NoteList(ctx context.Context, socket string) (string, error) {
 	return post(ctx, socket, server.NoteListPath, server.Command{})

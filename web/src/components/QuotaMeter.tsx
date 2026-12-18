@@ -59,7 +59,7 @@ function Window({ label, w, pausePct, now }: { label: string; w: QuotaWindow | u
 export function QuotaMeter({ d, now }: { d: StatusData | null; now: number }) {
   const q = d?.resources?.quota ?? null
   const paused = atMs(d?.quota_pause_until) > now
-  const byKey = new Map((q?.windows ?? []).map((w) => [w.window, w]))
+  const byKey = new Map((q?.windows ?? []).filter((w) => !w.harness || w.harness === 'claude').map((w) => [w.window, w]))
   return (
     <div className="flex flex-col gap-4">
       {!q || byKey.size === 0 ? (

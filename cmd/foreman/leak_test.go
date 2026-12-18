@@ -114,6 +114,9 @@ func leakTable() map[string][]leakScenario {
 		"hook": {
 			{name: "unknown hook", args: []string{"hook", "nothing"}, secret: shortSentinel, fileMode: 0o600},
 		},
+		"quota": {
+			{name: "statusline without input", args: []string{"quota", "statusline"}, secret: shortSentinel, fileMode: 0o600},
+		},
 		"window": {
 			{name: "list", args: []string{"window", "list"}, secret: shortSentinel, fileMode: 0o600},
 		},
