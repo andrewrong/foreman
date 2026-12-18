@@ -16,11 +16,12 @@ import (
 	"github.com/andrewrong/foreman/internal/resource/meter"
 	"github.com/andrewrong/foreman/internal/store/migrate"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 func shortHome(t *testing.T) string {
 	t.Helper()
-	root, err := os.MkdirTemp("/tmp", "fmr") // t.TempDir is too long for MaxHomeLen on macOS
+	root, err := os.MkdirTemp(testkit.ShortRoot(), "fmr") // t.TempDir is too long for MaxHomeLen on macOS
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,11 +9,12 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 func fillEnv(t *testing.T, tool string) (master, src string, sb *LangSandbox, path string) {
 	t.Helper()
-	root, err := os.MkdirTemp("/tmp", "fmf")
+	root, err := os.MkdirTemp(testkit.ShortRoot(), "fmf")
 	if err != nil {
 		t.Fatal(err)
 	}

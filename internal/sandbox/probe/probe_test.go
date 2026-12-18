@@ -8,6 +8,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // realConfig builds a probe config against the real srt, or skips.
@@ -29,7 +30,7 @@ func realConfig(t *testing.T) Config {
 	t.Setenv("GITHUB_TOKEN", "canary-gh")
 	// srt creates a unix socket inside the run tmp; sun_path is short on
 	// macOS, so the root must be a short path (not t.TempDir()).
-	base, err := os.MkdirTemp("/tmp", "fmp")
+	base, err := os.MkdirTemp(testkit.ShortRoot(), "fmp")
 	if err != nil {
 		t.Fatal(err)
 	}

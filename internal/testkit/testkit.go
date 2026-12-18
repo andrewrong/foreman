@@ -60,23 +60,31 @@ func ReadFile(t testing.TB, path string) string {
 	return string(b)
 }
 
-// testRoot is the directory the short-path helpers use (D-514): the exported
-// tmp_root (FOREMAN_TMP_ROOT) when it is an existing directory, else /tmp. It
-// repeats shorttmp.TestRoot because testkit may not import another module.
-func testRoot() string {
-	if r := os.Getenv("FOREMAN_TMP_ROOT"); r != "" {
-		if fi, err := os.Stat(r); err == nil && fi.IsDir() {
-			return r
-		}
+// ShortRoot is the directory the short-path helpers use, and the one a test
+// that calls os.MkdirTemp itself must use instead of "/tmp" (D-514, D-529):
+// the exported tmp_root (FOREMAN_TMP_ROOT) when it is an existing directory,
+// else a mounted RAM_ROOT of at most 13 bytes, else /tmp. It repeats
+// shorttmp.TestRoot because testkit may not import another module.
+func ShortRoot() string {
+	if r := os.Getenv("FOREMAN_TMP_ROOT"); r != "" && isDir(r) {
+		return r
+	}
+	if r := os.Getenv("RAM_ROOT"); r != "" && len(r) <= 13 && isDir(r) {
+		return r
 	}
 	return "/tmp"
+}
+
+func isDir(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && fi.IsDir()
 }
 
 // ShortDir makes a temp directory directly under /tmp (or tmp_root, D-514), removed when the test
 // ends. t.TempDir paths are too long for unix sockets on macOS.
 func ShortDir(t testing.TB, prefix string) string {
 	t.Helper()
-	d, err := os.MkdirTemp(testRoot(), prefix)
+	d, err := os.MkdirTemp(ShortRoot(), prefix)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +97,7 @@ func ShortDir(t testing.TB, prefix string) string {
 // when the test ends.
 func TinyDir(t testing.TB) string {
 	t.Helper()
-	root, err := filepath.EvalSymlinks(testRoot())
+	root, err := filepath.EvalSymlinks(ShortRoot())
 	if err != nil {
 		t.Fatal(err)
 	}

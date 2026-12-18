@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // sandboxed runs a shell script under the requirement window's generated
@@ -131,7 +133,7 @@ func TestWindowProfileRealSandbox(t *testing.T) {
 		}
 	}
 	// Another program's socket stays out of reach, also through a link.
-	dir, err := os.MkdirTemp("/tmp", "p0-")
+	dir, err := os.MkdirTemp(testkit.ShortRoot(), "p0-")
 	if err != nil {
 		t.Fatal(err)
 	}

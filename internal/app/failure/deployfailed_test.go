@@ -14,6 +14,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/notify/note"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // deployRig is the daemon side of the keeper's DeployFailed call: the real
@@ -33,7 +34,7 @@ func newDeployRig(t *testing.T) *deployRig {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	home, err := os.MkdirTemp("/tmp", "fml") // unix socket paths are short on macOS
+	home, err := os.MkdirTemp(testkit.ShortRoot(), "fml") // unix socket paths are short on macOS
 	if err != nil {
 		t.Fatal(err)
 	}

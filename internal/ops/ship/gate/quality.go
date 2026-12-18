@@ -150,7 +150,7 @@ func (g *Gate) dead(ctx context.Context, in ship.GateInput) error {
 		g.say("WARN: no deadcode binary; dead-code gate skipped")
 		return nil
 	}
-	tmp, err := os.MkdirTemp(g.TmpRoot, "deadgate.")
+	tmp, err := os.MkdirTemp(g.tmpRoot(), "deadgate.")
 	if err != nil {
 		return err
 	}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // hostNode returns an installed node version of the host's mise, or skips.
@@ -66,7 +67,7 @@ func TestMiseExecWorksInSandbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := os.MkdirTemp("/tmp", "fme")
+	d, err := os.MkdirTemp(testkit.ShortRoot(), "fme")
 	if err != nil {
 		t.Fatal(err)
 	}

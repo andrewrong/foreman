@@ -21,6 +21,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
+	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
@@ -42,7 +43,7 @@ type world struct {
 // limited to 70 bytes) and a real gate lease.
 func newWorld(t *testing.T, adapterName string) *world {
 	t.Helper()
-	root, err := os.MkdirTemp("/tmp", "fm")
+	root, err := os.MkdirTemp(testkit.ShortRoot(), "fm")
 	if err != nil {
 		t.Fatal(err)
 	}

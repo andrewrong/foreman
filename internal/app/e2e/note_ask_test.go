@@ -11,6 +11,7 @@ import (
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // A main-window note about an open ask reaches the owner's phone with that ask's
@@ -42,7 +43,7 @@ func TestNoteCarriesAskButtons(t *testing.T) {
 	wait := n.Start(ctx)
 	defer wait()
 	defer cancel()
-	home, err := os.MkdirTemp("/tmp", "fmq")
+	home, err := os.MkdirTemp(testkit.ShortRoot(), "fmq")
 	if err != nil {
 		t.Fatal(err)
 	}

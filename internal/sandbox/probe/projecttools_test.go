@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // test:project-tools-work-in-sandbox (D-383): for every managed project (the
@@ -77,7 +78,7 @@ func probeProject(t *testing.T, project, mirror, owner, misePath, fhome string, 
 		t.Logf("%s: %s (named by %s)", project, u.Hint(), u.Via)
 	}
 
-	d, err := os.MkdirTemp("/tmp", "fmp")
+	d, err := os.MkdirTemp(testkit.ShortRoot(), "fmp")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // TestSessionToolchainFromMise (D-085): a session repo whose mise.toml
@@ -31,7 +32,7 @@ func TestSessionToolchainFromMise(t *testing.T) {
 	if err != nil || goVersion == "" {
 		t.Skip("mise has no current go")
 	}
-	d, err := os.MkdirTemp("/tmp", "fmt")
+	d, err := os.MkdirTemp(testkit.ShortRoot(), "fmt")
 	if err != nil {
 		t.Fatal(err)
 	}

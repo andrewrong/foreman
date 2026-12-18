@@ -63,6 +63,15 @@ func New(c Config) *Gate {
 	return &Gate{c}
 }
 
+// tmpRoot is the configured temp root when it is a directory now, else "": an
+// unmounted RAM disk must not fail a ship (D-529).
+func (g *Gate) tmpRoot() string {
+	if fi, err := os.Stat(g.TmpRoot); err != nil || !fi.IsDir() {
+		return ""
+	}
+	return g.TmpRoot
+}
+
 func (g *Gate) say(format string, a ...any) { fmt.Fprintf(g.Out, format+"\n", a...) }
 
 // sh runs a command in dir and returns its combined output.
@@ -70,15 +79,16 @@ func (g *Gate) sh(ctx context.Context, dir string, env []string, name string, ar
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
 	cmd.Env = append(append(os.Environ(), g.Env...), env...)
-	if g.TmpRoot != "" {
+	if g.tmpRoot() != "" {
 		// A per-command dir under the root; TMPDIR and GOTMPDIR come last so
-		// they win over anything inherited (D-499).
-		tmp, err := os.MkdirTemp(g.TmpRoot, "fg.")
+		// they win over anything inherited (D-499). FOREMAN_TMP_ROOT makes the
+		// project's own short-path test directories follow (D-529).
+		tmp, err := os.MkdirTemp(g.tmpRoot(), "fg.")
 		if err != nil {
 			return "", err
 		}
 		defer os.RemoveAll(tmp)
-		cmd.Env = append(cmd.Env, "TMPDIR="+tmp, "GOTMPDIR="+tmp)
+		cmd.Env = append(cmd.Env, "TMPDIR="+tmp, "GOTMPDIR="+tmp, "FOREMAN_TMP_ROOT="+g.tmpRoot())
 	}
 	out, err := cmd.CombinedOutput()
 	return string(out), err

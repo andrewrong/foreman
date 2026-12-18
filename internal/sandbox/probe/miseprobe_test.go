@@ -11,6 +11,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // test:probe-finds-mise-under-owner-home (D-380): the acceptance program probe
@@ -21,7 +22,7 @@ import (
 func TestProbeFindsMiseUnderOwnerHome(t *testing.T) {
 	srt := envOrSkip(t, "FOREMAN_TEST_SRT")
 	nodeDir := envOrSkip(t, "FOREMAN_TEST_NODE_DIR")
-	d, err := os.MkdirTemp("/tmp", "fmm")
+	d, err := os.MkdirTemp(testkit.ShortRoot(), "fmm")
 	if err != nil {
 		t.Fatal(err)
 	}

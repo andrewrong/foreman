@@ -13,6 +13,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+	"github.com/andrewrong/foreman/internal/testkit"
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/ops"
@@ -121,7 +122,7 @@ func live5Inputs(t *testing.T) live5Env {
 // owner's, with symlinks resolved; it is removed with the test.
 func liveHome(t *testing.T, prefix string) string {
 	t.Helper()
-	tmp, err := os.MkdirTemp("/tmp", prefix)
+	tmp, err := os.MkdirTemp(testkit.ShortRoot(), prefix)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // A language warm-up (D-135) runs the profile's commands in the root with the
@@ -19,7 +20,7 @@ import (
 // cache in its own directory, and its command starts in the root directory.
 func TestLangWarmFillsCacheAndRunClonesIt(t *testing.T) {
 	t.Parallel()
-	root, err := os.MkdirTemp("/tmp", "fml")
+	root, err := os.MkdirTemp(testkit.ShortRoot(), "fml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +144,7 @@ func TestLangFactsFromCheckout(t *testing.T) {
 // reason, and the cache of the others is still built.
 func TestLangWarmNeverRunsOutsideSandbox(t *testing.T) {
 	t.Parallel()
-	root, err := os.MkdirTemp("/tmp", "fml")
+	root, err := os.MkdirTemp(testkit.ShortRoot(), "fml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +169,7 @@ func TestLangWarmNeverRunsOutsideSandbox(t *testing.T) {
 // language cache directories of the root inside the staging directory.
 func TestLangWarmPolicyWritesOnlyCheckoutAndStage(t *testing.T) {
 	t.Parallel()
-	root, err := os.MkdirTemp("/tmp", "fml")
+	root, err := os.MkdirTemp(testkit.ShortRoot(), "fml")
 	if err != nil {
 		t.Fatal(err)
 	}

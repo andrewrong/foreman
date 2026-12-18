@@ -7,11 +7,12 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 func sysvPolicy(t *testing.T, sysv bool) policy.Policy {
 	t.Helper()
-	root, err := os.MkdirTemp("/tmp", "fmv")
+	root, err := os.MkdirTemp(testkit.ShortRoot(), "fmv")
 	if err != nil {
 		t.Fatal(err)
 	}

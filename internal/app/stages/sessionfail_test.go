@@ -16,6 +16,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // failStage is the real session stage over the pass-through launcher (the test
@@ -23,7 +24,7 @@ import (
 func failStage(t *testing.T, a failingAdapter) (Session, sched.SessionJob) {
 	t.Helper()
 	dir := func() string {
-		d, err := os.MkdirTemp("/tmp", "fml") // unix socket paths are short on macOS
+		d, err := os.MkdirTemp(testkit.ShortRoot(), "fml") // unix socket paths are short on macOS
 		if err != nil {
 			t.Fatal(err)
 		}

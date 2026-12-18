@@ -6,11 +6,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 func warmPolicy(t *testing.T, w Warm) (Policy, string) {
 	t.Helper()
-	root, err := os.MkdirTemp("/tmp", "fmw") // short: socket path limit
+	root, err := os.MkdirTemp(testkit.ShortRoot(), "fmw") // short: socket path limit
 	if err != nil {
 		t.Fatal(err)
 	}

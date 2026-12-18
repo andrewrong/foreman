@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // allowlistEnv is the real-sandbox fixture of TestSandboxReadAllowlist: a
@@ -86,7 +87,7 @@ func newAllowlistEnv(t *testing.T) *allowlistEnv {
 	goRoot := envOrSkip(t, "FOREMAN_TEST_GO_ROOT")
 	// srt's unix socket lives in the run dir: keep every path short, and
 	// resolve /tmp (a symlink on macOS) so the test sees what srt sees.
-	d, err := os.MkdirTemp("/tmp", "fma")
+	d, err := os.MkdirTemp(testkit.ShortRoot(), "fma")
 	if err != nil {
 		t.Fatal(err)
 	}

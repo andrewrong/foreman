@@ -11,6 +11,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // TestSandboxCcFindsSdkHeaders (D-366): with the Command Line Tools first on
@@ -26,7 +27,7 @@ func TestSandboxCcFindsSdkHeaders(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(cltBin, "cc")); err != nil {
 		t.Skip("no Command Line Tools cc")
 	}
-	d, err := os.MkdirTemp("/tmp", "fmt")
+	d, err := os.MkdirTemp(testkit.ShortRoot(), "fmt")
 	if err != nil {
 		t.Fatal(err)
 	}

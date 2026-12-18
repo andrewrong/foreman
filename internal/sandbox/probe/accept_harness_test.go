@@ -11,6 +11,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 type acceptRun struct{ checkout, tmp string }
@@ -39,7 +40,7 @@ func newAcceptHarness(t *testing.T) *acceptHarness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := os.MkdirTemp("/tmp", "fmx")
+	d, err := os.MkdirTemp(testkit.ShortRoot(), "fmx")
 	if err != nil {
 		t.Fatal(err)
 	}

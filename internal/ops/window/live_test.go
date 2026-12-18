@@ -6,13 +6,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // session registers a claude session the way claude does, and with listening
 // opens its message socket. The socket is under /tmp: its path must be short.
 func (r *rig) session(file, name string, listening bool) {
 	r.t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "fmw")
+	dir, err := os.MkdirTemp(testkit.ShortRoot(), "fmw")
 	if err != nil {
 		r.t.Fatal(err)
 	}
