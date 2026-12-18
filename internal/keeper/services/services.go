@@ -112,7 +112,8 @@ type Service struct {
 	window                             *window
 
 	SettleWait, SettleEvery, RestartUnhealthy time.Duration `toml:"-"`
-	Check                                     Check         `toml:"check"` // D-480
+	Check                                     Check         `toml:"check"`   // D-480
+	Tailnet                                   Tailnet       `toml:"tailnet"` // D-511
 	// Ref is the branch to deploy from; empty means the repository's default
 	// branch. Only built-in services (foreman) set it.
 	Ref string `toml:"-"`
@@ -282,7 +283,7 @@ func (s *Service) Finish(home string) error {
 	if err := s.finishDeploy(); err != nil {
 		errs = append(errs, err)
 	}
-	return errors.Join(append(errs, s.finishCheck())...)
+	return errors.Join(append(errs, s.finishCheck(), s.finishTailnet())...)
 }
 
 // Decision is what a merge means for a service.

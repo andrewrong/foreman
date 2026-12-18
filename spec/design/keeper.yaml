@@ -104,6 +104,7 @@ checks:
   error_spike: "10 分钟窗口内匹配 error_pattern（默认 (?i)\\b(error|panic|fatal)\\b，默认模式下带级别的行只在 error、fatal、panic 级别计数，error=0 之类计数器不计，D-486）的行数 ≥ 20 且 ≥ 前 24 小时窗口平均的 3 倍，且至少已有 6 个完成的窗口（1 小时）的历史；只读新追加字节，每轮最多 4 MiB；docker 用 compose logs --since（同 D-473、D-478）"
   disk_growth: "数据目录（默认整个服务目录，不含 releases/、current、run/；可由 data_dir 改；不存在则静默跳过）每小时最多采样一次，最多遍历 200000 个条目，超出则跳过且不通知，只在 status 服务行显示“数据目录条目过多，无法测量磁盘增长”；1 小时增长 > 1 GiB 或 24 小时 > 5 GiB 通知；另有 keeper 级：服务根目录所在卷剩余 < 10% 通知（≥ 12% 恢复）"
   quiet: "默认关；服务声明 quiet_after 才启用：日志超过该时长无新增输出通知"
+  tailnet: "D-511：services.toml 可选 [services.<名>.tailnet]：on、proto（默认 https）、port（缺省取 health 端口）、tool（默认 tailnet-serve）；部署落定与映射缺失时 keeper 经 tailnet-serve 登记并 up，owner 关掉的条目不动，失败只写主窗口留言簿"
   config: "services.toml 可选 [services.<名>.check]：off、error_pattern、quiet_after、data_dir；foreman config check 校验"
 
 lifecycle:

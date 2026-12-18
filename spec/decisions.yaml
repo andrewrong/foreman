@@ -3096,3 +3096,9 @@ decisions:
     enforced_by: "test:window-tmp-root；test:short-test-root；test:testkit-short-dir-root；test:window-opens-from-cli"
     status: active
     # end D-514
+  - id: D-511
+    date: 2026-12-18
+    statement: "（任务 511，D-490 写明 tailnet 转发在 foreman 之外配置，结果新服务部署后没人登记就不通；修正 D-490 的这一句，因 D-490 已被 D-506 补充，按 F8 只在文本里引用、不写 amends；D-490 的其余文字不改）D-511：① services.toml 每个服务可选 [services.<名>.tailnet]：on（默认关）、proto（默认 https，只允许 https 或 http）、port（on 时缺省取 health URL 的端口，取不到则拒绝）、tool（外部命令，默认 PATH 里的 tailnet-serve）；校验在 services.Parse，foreman config check --services 同样生效。内置的 foreman-web 不带 tailnet 配置；要它自愈，在 services.toml 里写完整的 [services.foreman-web] 覆盖内置并加 tailnet 段。没有 web 配置视图（peek 只读 keeper 文件），故网页不改。② 新 package internal/keeper/tailnet（deploy 已在 3000 行上限，不能加；只导入 clock 与 services）：Reconciler.Poll 由 cmd/foreman 接在 DockerWatch 里调用，经可注入的 Runner 驱动外部 tailnet-serve（status、register NAME --port N --proto P、up NAME）。③ 部署落定的判断：服务目录 run/good 的内容首次出现或变化，即 markGood 写入新版本，立即对账，不受限频；此外每 DriftEvery（2 分钟）对账一次，使映射缺失（status 里 MISSING）时重新 up。④ 对账规则：登记表里没有该名字则 register 再 up；ON 不动；MISSING 或其他非 OFF 状态只 up；OFF（owner 关掉的）不动并在 keeper 日志记一次，状态变化后才再记；keeper 绝不覆盖已有条目（register 会整条改写并把 enabled 置 true）。⑤ 失败（工具不存在、退出码非 0）只写主窗口留言簿（client.NoteAdd，from=keeper，带命令、错误和工具输出），同一服务至多每 NoteEvery（1 小时）一条，之间继续按 DriftEvery 静默重试，绝不进 owner 的 TG。⑥ 部署后需主窗口配置：foreman-web（端口 27741，已手工登记 https）要自愈须写覆盖段；不写则保持手工登记，keeper 不管它。未覆盖：没有对真实 tailnet-serve、tailscale 与真实 foremand 验证（用假脚本与假留言簿 socket 经真实 keeper 接线验证）。"
+    enforced_by: "test:tailnet-config-defaults；test:tailnet-config-rejects-bad-values；test:tailnet-deploy-registers-then-ups；test:tailnet-deploy-ups-present-enabled；test:tailnet-owner-disabled-left-alone；test:tailnet-off-service-untouched；test:tailnet-drift-heals-missing-mapping；test:tailnet-next-deploy-reconciles-at-once；test:tailnet-failure-goes-to-note-mailbox；test:keeper-tailnet-registers-on-deploy；test:keeper-tailnet-failure-note"
+    status: active
+    # end D-511

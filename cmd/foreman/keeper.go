@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
 	"io"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"github.com/andrewrong/foreman/internal/keeper/ownerask"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
+	"github.com/andrewrong/foreman/internal/keeper/tailnet"
 )
 
 // loadKeeperServices is services.toml plus the built-in foreman service (when
@@ -226,10 +228,16 @@ func newKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*s
 	upgrades := &configedit.Upgrades{Clock: clk, Owner: owner, Images: way, Notify: out.Send, // D-476
 		Restart: func(ctx context.Context, s *services.Service) { dep.Restart(ctx, s) }}
 	chk := &checks.Checker{Clock: clk, Home: home, Notify: out.Send, Docker: way} // D-480
+	tn := &tailnet.Reconciler{Clock: clk, Run: tailnet.ExecRunner{},              // D-511: failures go to the main window's mailbox, never to the owner
+		Note: func(text string) {
+			_, _ = client.NoteAdd(context.Background(), server.SocketPath(home), "keeper", text)
+		},
+		Log: func(text string) { fmt.Fprintln(os.Stderr, text) }}
 	k.DockerWatch = func(ctx context.Context, all []*services.Service) {
 		watch(ctx, all)
 		upgrades.Poll(ctx, all)
 		chk.Poll(ctx, all)
+		tn.Poll(ctx, all)
 	}
 	k.DeployFailed = owner.DeployFailed                      // D-415
 	k.CheckServices = configedit.CheckServicesBin(home, bin) // D-377

@@ -737,6 +737,8 @@ tests:
 - {"name":"test:keeper-status-shows-unavailable-service","covers":["D-326"]}
 - {"name":"test:keeper-status-unknown-when-ps-fails","covers":["D-369"]}
 - {"name":"test:keeper-stop-grace-per-service","covers":["D-171"]}
+- {"name":"test:keeper-tailnet-failure-note","covers":["D-511"]}
+- {"name":"test:keeper-tailnet-registers-on-deploy","covers":["D-511"]}
 - {"name":"test:keeper-toolchain-env","covers":["D-417"]}
 - {"name":"test:keeper-toolchain-preflight","covers":["D-417"]}
 - {"name":"test:keeper-unknown-process-state-starts-nothing","covers":["D-369"]}
@@ -1462,6 +1464,15 @@ tests:
 - {"name":"test:sysv-ipc-under-real-srt","covers":["D-313"]}
 - {"name":"test:sysv-ipc-without-build-refused","covers":["D-313"]}
 - {"name":"test:sysv-ipc-without-srt-build-refused-at-start","covers":["D-313"]}
+- {"name":"test:tailnet-config-defaults","covers":["D-511"]}
+- {"name":"test:tailnet-config-rejects-bad-values","covers":["D-511"]}
+- {"name":"test:tailnet-deploy-registers-then-ups","covers":["D-511"]}
+- {"name":"test:tailnet-deploy-ups-present-enabled","covers":["D-511"]}
+- {"name":"test:tailnet-drift-heals-missing-mapping","covers":["D-511"]}
+- {"name":"test:tailnet-failure-goes-to-note-mailbox","covers":["D-511"]}
+- {"name":"test:tailnet-next-deploy-reconciles-at-once","covers":["D-511"]}
+- {"name":"test:tailnet-off-service-untouched","covers":["D-511"]}
+- {"name":"test:tailnet-owner-disabled-left-alone","covers":["D-511"]}
 - {"name":"test:target-branch-starts-and-opens-pr-on-target","covers":["D-205"]}
 - {"name":"test:telegram-ask-compact","covers":["D-134"]}
 - {"name":"test:telegram-callback-data-limit","covers":["D-199"]}
