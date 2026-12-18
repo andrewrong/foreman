@@ -99,6 +99,9 @@ type Inputs struct {
 	// (api.Invocation.ReadPaths).
 	HarnessPaths []string
 	ReadPaths    []string // toolchain directories, from sandbox.read_paths
+	// HeadlessShell is the browser the session renders pages with
+	// (sandbox.headless_shell, D-524); its directory becomes readable. "" is off.
+	HeadlessShell string
 
 	// SessionGit fills the generated session .gitconfig (D-082).
 	SessionGit SessionGit
@@ -250,7 +253,7 @@ func checkPaths(in Inputs) ([]string, error) {
 		}
 	}
 	for name, list := range map[string][]string{"DenyRead": in.DenyRead, "DenyRoots": in.DenyRoots,
-		"HarnessPaths": in.HarnessPaths, "ReadPaths": in.ReadPaths} {
+		"HarnessPaths": in.HarnessPaths, "ReadPaths": in.ReadPaths, "HeadlessShell": nonEmpty(in.HeadlessShell)} {
 		for _, p := range list {
 			if err := absPath(name, p); err != nil {
 				return nil, err
@@ -379,7 +382,11 @@ func (p Policy) AllowReadPaths() []string {
 	if p.in.warm.ProgExe != "" {
 		set[p.in.warm.ProgExe] = true
 	}
-	for _, l := range [][]string{p.in.HarnessPaths, p.in.ReadPaths, p.in.pathReads(), {p.in.Mise.Data}} {
+	shellDir := ""
+	if p.in.HeadlessShell != "" {
+		shellDir = filepath.Dir(p.in.HeadlessShell)
+	}
+	for _, l := range [][]string{p.in.HarnessPaths, p.in.ReadPaths, p.in.pathReads(), {p.in.Mise.Data, shellDir}} {
 		for _, d := range l {
 			if d != "" {
 				set[d] = true
@@ -562,4 +569,11 @@ func (p Policy) SettingsJSON() ([]byte, error) {
 	}
 	sort.Strings(s.Filesystem.AllowWrite)
 	return json.MarshalIndent(s, "", "  ")
+}
+
+func nonEmpty(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return []string{s}
 }

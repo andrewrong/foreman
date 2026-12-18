@@ -15,3 +15,5 @@ After writing result.json, run `$FOREMAN_RESULT_CHECK` in the shell (it checks t
 To check a claim about live behaviour:
 
 {prod}
+
+When the Requirement is followed by a "Design attachments" section, judge the page against the attached screenshots: render the change with the command the section gives and compare. A visible mismatch is a finding. If rendering is unavailable, say so and do not approve the page on the description alone.

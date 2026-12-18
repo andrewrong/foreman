@@ -87,6 +87,9 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 	if len(projects) == 0 {
 		return Config{}, fmt.Errorf("config/%s: every project is tracking_only; at least one must be served", schema.ProjectsDir)
 	}
+	if err := schema.CheckHeadlessShell(eff.Runtime.Sandbox.HeadlessShell); err != nil {
+		return Config{}, err
+	}
 	profiles, err := schema.LoadEmbedded()
 	if err != nil {
 		return Config{}, fmt.Errorf("profiles: %w", err)
@@ -101,7 +104,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 		Clock: clock.Real(), BrowserPath: os.Getenv("FOREMAN_BROWSER"), BrowserCache: userCache(), Harness: "claude", Models: eff.Models(), RetryUpgrade: eff.CoderRetryUpgrade(),
 		SrtPath: rt.Sandbox.SrtPath, SrtSysvPath: rt.Sandbox.SrtSysvPath, NodeDir: rt.Sandbox.NodeDir,
 		SessionLimits: launch.Limits{Nice: rt.Sandbox.SessionNice, CPUPercent: rt.Sandbox.CPUWatchPercent, CPUAfter: rt.Sandbox.CPUWatchAfter.D()},
-		ReadPaths:     rt.Sandbox.ReadPaths, DenyRoots: rt.Sandbox.DenyRoots, OwnerHome: ownerHome,
+		ReadPaths:     rt.Sandbox.ReadPaths, HeadlessShell: rt.Sandbox.HeadlessShell, DenyRoots: rt.Sandbox.DenyRoots, OwnerHome: ownerHome,
 		SessionGit:     wsgit.Identity{Name: rt.SessionGit.Name, Email: rt.SessionGit.Email},
 		ReviewMaxTurns: eff.Roles["reviewer"].MaxTurns, Run: rt.Run, CacheCapBytes: int64(rt.Resources.CacheMaxGiB) << 30, Deadlines: rt.Deadlines, Pipeline: &rt.Pipeline, WorktreeSweep: rt.Sweep, SecretsDir: rt.SecretsDir, TmpRoot: rt.TmpRoot, ProdSecretDirs: schema.ProdSecretDirs(eff.Projects, rt.SecretsDir), Workers: rt.Parallel.Workers, Notify: eff.Notify, LiveNoDeploy: liveNoDeploy(eff),
 		Path: withMiseDir(wsgit.SystemPath()), Mise: miseData(), Ledger: ledger.New(),

@@ -276,18 +276,12 @@ func execWindow(id string, cont bool, e Env) error {
 	if err != nil {
 		return err
 	}
-	profile, err := writeProfile(e, m, w)
+	profile, shellDir, err := writeProfile(e, m, w)
 	if err != nil {
 		return err
 	}
 	wrap := append([]string{safehouse}, m.Safehouse[1:]...)
-	var ro []string
-	for _, d := range append([]string{e.Home, filepath.Dir(resolve(m.Foreman))}, m.ReadDirs...) {
-		if _, err := os.Stat(d); err == nil {
-			ro = append(ro, resolve(d))
-		}
-	}
-	wrap = append(wrap, "--add-dirs-ro="+strings.Join(ro, ":"), "--env-pass="+strings.Join(sortedKeys(vars), ","),
+	wrap = append(wrap, "--add-dirs-ro="+strings.Join(readDirs(e, m, shellDir), ":"), "--env-pass="+strings.Join(sortedKeys(vars), ","),
 		"--append-profile="+profile, "--")
 	argv = append(wrap, argv...)
 	// Inside herdr, safehouse opens the herdr socket for what it is told about
@@ -314,4 +308,21 @@ func openNotesSection(notes func() (string, error), m machine) string {
 	}
 	return "\n## Open notes\n\nOther windows left these notes while you were closed. Handle them first, then run `" +
 		shellQuote(m.Foreman) + " note done <id>` for each one finished.\n\n" + list + "\n"
+}
+
+// readDirs lists what a requirement window may read besides its own project:
+// the foreman home, the foreman release directory, the headless shell's
+// directory when configured (D-524) and the machine's read_dirs. Missing ones
+// are left out.
+func readDirs(e Env, m machine, shellDir string) []string {
+	var ro []string
+	for _, d := range append([]string{e.Home, filepath.Dir(resolve(m.Foreman)), shellDir}, m.ReadDirs...) {
+		if d == "" {
+			continue
+		}
+		if _, err := os.Stat(d); err == nil {
+			ro = append(ro, resolve(d))
+		}
+	}
+	return ro
 }

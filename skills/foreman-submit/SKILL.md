@@ -35,6 +35,7 @@ Foreman builds a requirement end to end from one JSON file, the draft. You write
 | `spec.current` | List of `{"module": "<path>"}` for the modules the change touches. May be empty for a new module. |
 | `spec.change` | At least 1 line, each saying what changes. |
 | `spec.outcome` | 1 to 8 acceptance items. Rules below. |
+| `design` | Required for a frontend change. Design source and screenshots. See "前端需求要附设计稿". |
 | `inputs` | Optional. Real samples of the external data the change consumes. See "外部输入要附真实样本". |
 | `assumptions` | Optional list of strings: what you did not verify. |
 
@@ -82,6 +83,16 @@ When it applies:
 
 foreman writes each sample to a file in the coder's workspace. The coder's tests must use it, and the reviewer checks that they do. `draft check` warns when the draft text says it parses an external tool, API or format and `inputs` is empty.
 
+## 前端需求要附设计稿
+
+A requirement that adds or changes a page or UI must attach its design; a page described only in words is not accepted by the owner's rule. [example-with-design.json](example-with-design.json) shows the shape.
+
+1. Put the design source (`.html`, `.css`, `.svg`) and the screenshots (`.png`, `.jpg`, `.jpeg`) next to the draft file.
+2. Add one `design` entry per file: `path` (relative to the draft file, no `..`) and `note` (what the file shows, for example the page and its viewport size). File names must be unique.
+3. Limits: 12 files, 2 MiB each, 8 MiB in all. `draft check` reports a missing or oversized file.
+
+`draft submit` stores copies of the files. The coder and the reviewer get them in their run directory, render the page with the configured headless browser and compare screenshots. When no browser is configured the prompt says so and they must not claim a visual match.
+
 ## Size s
 
 Use `s` only for a small, single-module change. It needs `single_step`:
@@ -107,6 +118,7 @@ Tick every line against the file you wrote.
 - [ ] every `-run` / `-k` selector names a test this requirement creates
 - [ ] size s: `single_step` goal ≤ 300, acceptance ids exist, touches non-empty
 - [ ] if the change adds a new input (a Config field, a reader) to a page or compute package: `current` includes the production wiring module, `change` names the wiring file, and one outcome item tests the wiring
+- [ ] a frontend change attaches its design source and screenshots in `design`
 - [ ] the change consumes external data: `inputs` hold real samples (or `sample_unavailable` with the reason) and `assumptions` name what is unverified; otherwise no `inputs`
 - [ ] file is valid JSON, no comments, no extra fields, under 256 KiB
 

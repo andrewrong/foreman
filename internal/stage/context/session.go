@@ -81,6 +81,8 @@ type Request struct {
 	// Inputs are the real samples written under RunDir/inputs before the
 	// session starts (D-522); their Path is already set.
 	Inputs []InputRef
+	// Design are the stored design files copied to RunDir/design (D-524).
+	Design []DesignRef
 }
 
 // SkillText is one skill body to inject.
@@ -144,6 +146,9 @@ func (e Env) Prepare(ctx context.Context, r Request) (Prepared, error) {
 		}
 	}
 	if err := writeInputs(r.Inputs); err != nil {
+		return Prepared{}, err
+	}
+	if err := writeDesign(r.Design); err != nil {
 		return Prepared{}, err
 	}
 	skills, err := writeSkills(r.RunDir, r.Skills)

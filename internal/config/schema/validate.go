@@ -2,6 +2,7 @@ package schema
 
 import (
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -354,6 +355,7 @@ func (c *checker) database(k string, d Database) {
 func (c *checker) sandbox(s Sandbox) {
 	c.absPath("sandbox.srt_path", s.SrtPath, false)
 	c.absPath("sandbox.srt_sysv_path", s.SrtSysvPath, false)
+	c.absPath("sandbox.headless_shell", s.HeadlessShell, false)
 	c.absPath("sandbox.node_dir", s.NodeDir, false)
 	for i, p := range s.ReadPaths {
 		c.absPath(fmt.Sprintf("sandbox.read_paths[%d]", i), p, true)
@@ -580,4 +582,17 @@ func (c *checker) sweep(w WorktreeSweep) {
 			c.bad("worktree_sweep.repos", "%q must be an absolute path", r)
 		}
 	}
+}
+
+// CheckHeadlessShell refuses a sandbox.headless_shell (D-524) that is not an
+// executable regular file; "" is the feature off. The daemon calls it at start,
+// where the file system is the real one (Load itself never touches it).
+func CheckHeadlessShell(sh string) error {
+	if sh == "" {
+		return nil
+	}
+	if st, err := os.Stat(sh); err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0o111 == 0 {
+		return fmt.Errorf("runtime.toml: sandbox.headless_shell %q is not an executable file (D-524)", sh)
+	}
+	return nil
 }

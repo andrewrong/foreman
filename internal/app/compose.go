@@ -101,7 +101,10 @@ type Config struct {
 	// ReadPaths and DenyRoots are sandbox.read_paths and sandbox.deny_roots
 	// (D-080, D-081); OwnerHome is added to the deny roots by the policy.
 	ReadPaths, DenyRoots []string
-	OwnerHome            string
+	// HeadlessShell is sandbox.headless_shell (D-524): the browser sessions
+	// render pages with; "" turns the feature off.
+	HeadlessShell string
+	OwnerHome     string
 	// Toolchain resolves a session repo's mise.toml (D-085); nil means system
 	// tools only (scripted tests).
 	Toolchain launch.ToolchainSource

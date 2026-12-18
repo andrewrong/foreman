@@ -17,6 +17,9 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 	for _, i := range req.Spec.Inputs {
 		in.Inputs = append(in.Inputs, InputSample{Name: i.Name, Kind: i.Kind, Source: i.Source, CapturedAt: i.CapturedAt, Sample: i.Sample, Unavailable: i.SampleUnavailable})
 	}
+	for _, d := range req.Spec.Design {
+		in.Design = append(in.Design, DesignFile{Req: req.ID, Name: d.Name(), Note: d.Note})
+	}
 	in.ReqKind = "feature"
 	if req.Spec.Bug != nil {
 		in.ReqKind = "bug"

@@ -124,6 +124,14 @@ type Brief struct {
 	// assumptions (D-522); both roles.
 	Inputs      []InputSample
 	Assumptions []string
+	// Design are the requirement's attached design files (D-524); both roles.
+	Design []DesignFile
+}
+
+// DesignFile is one attached design file of requirement Req: its stored name
+// and the draft's note about it.
+type DesignFile struct {
+	Req, Name, Note string
 }
 
 // ChecksText says what the program already proved (a review runs only after

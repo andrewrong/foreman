@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "req_id": "R-myproj-14",
+  "size": "m",
+  "single_step": null,
+  "priority": "P2",
+  "kind": "behavior",
+  "layers": ["page"],
+  "est_lines": 150,
+  "ready": true,
+  "open_questions": [],
+  "design": [
+    { "path": "example-design/home.html", "note": "design source of the quota page" },
+    { "path": "example-design/home.css", "note": "style of the quota page; a real draft also attaches the approved screenshot (png), for example quota-1280x800.png" }
+  ],
+  "spec": {
+    "title": "Quota page shows remaining quota",
+    "goal": "Add a quota page that lists each quota window with its remaining share, matching the attached design source and screenshot.",
+    "current": [
+      { "module": "web/quota" }
+    ],
+    "change": [
+      "Add the quota page under web/quota; it renders one row per window as in the attached design, with the remaining share in the right-hand column."
+    ],
+    "outcome": [
+      {
+        "id": "A1",
+        "ears": "当打开额度页面时，系统应当为每个额度窗口显示一行，并显示剩余比例",
+        "verify": "command",
+        "verify_detail": "go test ./web/quota/... -run 'TestQuotaPageRows'",
+        "sandbox_ok": true
+      },
+      {
+        "id": "A2",
+        "ears": "当额度页面在 1280x800 渲染时，系统应当与附带的设计截图在版式上一致",
+        "verify": "reading",
+        "verify_detail": "Render the page with the headless shell and compare it with the attached screenshot in design/.",
+        "sandbox_ok": true
+      }
+    ]
+  }
+}
