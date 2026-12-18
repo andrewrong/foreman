@@ -54,7 +54,7 @@ describe('quota meter shows agy accounts (task 523)', () => {
     const gpt = await waitFor(() => group(quota, 'Agy · claude-and-gpt-models'))
     expect(quota).not.toHaveTextContent(/0001|-\d{5,} /)
     expect(within(gpt).getByText('重置时间未知')).toBeInTheDocument()
-    expect(within(gpt).getByText(/5 天 21 小时 42 分钟后重置|5 天.*后重置/)).toBeInTheDocument()
+    expect(within(gpt).getByText("5 天后重置")).toBeInTheDocument()
   })
 
   it('renders 100% as exhausted even though the status says allowed', async () => {
