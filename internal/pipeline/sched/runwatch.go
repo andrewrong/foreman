@@ -89,17 +89,15 @@ func (s *Scheduler) observeWindows(job SessionJob, final bool) {
 		s.quotaSeen = map[string]int64{}
 	}
 	last, seen := s.quotaSeen[job.RunID]
-	s.quotaSeen[job.RunID] = fi.Size()
+	if final {
+		delete(s.quotaSeen, job.RunID) // the run's session is over: nothing more to track
+	} else {
+		s.quotaSeen[job.RunID] = fi.Size()
+	}
 	s.mu.Unlock()
 	if final || !seen || last != fi.Size() {
 		w(job.RunDir)
 	}
-}
-
-func (s *Scheduler) forgetQuota(runID string) {
-	s.mu.Lock()
-	delete(s.quotaSeen, runID)
-	s.mu.Unlock()
 }
 
 func (s *Scheduler) forgetSilent(runID string) {

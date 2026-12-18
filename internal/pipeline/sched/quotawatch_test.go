@@ -50,4 +50,7 @@ func TestSchedObservesQuotaWindows(t *testing.T) {
 	if len(seen) != 3 {
 		t.Fatalf("at exit: %v", seen)
 	}
+	if len(s.quotaSeen) != 0 {
+		t.Fatalf("an ended session is still tracked: %v", s.quotaSeen)
+	}
 }
