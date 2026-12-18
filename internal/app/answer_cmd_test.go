@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,7 +9,6 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
-	plstate "github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/report/livetrack"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/testkit"
@@ -38,23 +36,13 @@ func answerRig(t *testing.T) (*healthRig, string) {
 
 func askRow(t *testing.T, a *App, id string) (status, answer string) {
 	t.Helper()
-	err := a.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT status, COALESCE(answer, '') FROM asks WHERE id = ?`, id).Scan(&status, &answer)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	mustScan(t, a.Stores.Work, `SELECT status, COALESCE(answer, '') FROM asks WHERE id = ?`, []any{id}, &status, &answer)
 	return status, answer
 }
 
 func costCap(t *testing.T, a *App, req string) (c float64) {
 	t.Helper()
-	err := a.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT json_extract(bp, '$.cost_cap') FROM requirements WHERE id = ?`, req).Scan(&c)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	mustScan(t, a.Stores.Work, `SELECT json_extract(bp, '$.cost_cap') FROM requirements WHERE id = ?`, []any{req}, &c)
 	return c
 }
 
@@ -179,17 +167,12 @@ func TestKeeperLiveReachesRequirements(t *testing.T) {
 	r.app.live = &liveRun{Tracker: &livetrack.Tracker{DB: r.stores.Work, Clock: r.clk}, Repos: map[string]string{"acme/demo": "demo"}, home: home, repoOf: map[string]string{"demo": "acme/demo"}}
 	seed := model.Requirement{ID: "R-demo-1", Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint, SpecVersion: 1,
 		Branch: "foreman/x", Status: model.StatusSubmitted, Size: model.SizeS, Spec: model.Spec{Title: "add the export button"}}
-	if e := plstate.InsertRequirement(context.Background(), r.stores.Work, seed); e != nil { // C-01: the sanctioned writer
-		t.Fatal(e)
-	}
-	err := r.stores.Work.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO req_live (req_id, project, merged_at, merge_sha, files) VALUES ('R-demo-1', 'demo', '2026-01-01T00:00:00.000000000Z', 'sha-1', '["src/a.go"]')`)
-		return err
-	})
+	mustInsertReq(t, r.stores.Work, seed)
+	mustExec(t, r.stores.Work, `INSERT INTO req_live (req_id, project, merged_at, merge_sha, files) VALUES ('R-demo-1', 'demo', '2026-01-01T00:00:00.000000000Z', 'sha-1', '["src/a.go"]')`)
 	titles, kerr := client.KeeperLive(context.Background(), sock, "acme/demo", "d", []string{"d", "sha-1"})
 	var state string
-	_ = r.stores.Work.Read(context.Background(), func(tx *sql.Tx) error { return tx.QueryRow(`SELECT state FROM req_live`).Scan(&state) })
-	if err != nil || kerr != nil || strings.Join(titles, "|") != "add the export button" || state != "live" {
-		t.Fatalf("titles %q state %q errs %v %v", titles, state, err, kerr)
+	mustScan(t, r.stores.Work, `SELECT state FROM req_live`, nil, &state)
+	if kerr != nil || strings.Join(titles, "|") != "add the export button" || state != "live" {
+		t.Fatalf("titles %q state %q err %v", titles, state, kerr)
 	}
 }

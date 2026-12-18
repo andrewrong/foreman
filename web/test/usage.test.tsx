@@ -44,10 +44,10 @@ describe('usage card on the overview (D-504)', () => {
   it('shows the 5h quota used percent with its reset, and today tokens with the top requirements', async () => {
     mount(withUsage(() => {}))
     const card = await screen.findByRole('region', { name: '用量' })
-    await waitFor(() => expect(within(card).getByText('78%')).toBeInTheDocument())
-    expect(within(card).getByText(/5 小时额度/)).toBeInTheDocument()
-    expect(within(card).getByText(/2 小时 30 分钟后重置/)).toBeInTheDocument()
-    expect(within(card).queryByText(/暂停派发/)).not.toBeInTheDocument()
+    const quota = screen.getByRole('region', { name: '模型额度' })
+    await waitFor(() => expect(within(quota).getByText('78%')).toBeInTheDocument())
+    expect(within(quota).getByText(/2 小时 30 分钟后重置/)).toBeInTheDocument()
+    expect(within(quota).queryByText(/额度用完/)).not.toBeInTheDocument()
     expect(card).toHaveTextContent('今日 1.25M tokens')
     const links = within(card).getAllByRole('link')
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/pipeline/R-alpha-1', '/pipeline/R-beta-2'])
@@ -58,21 +58,21 @@ describe('usage card on the overview (D-504)', () => {
 
   it('says dispatch is paused until the reset when the daemon reports the D-173 pause', async () => {
     mount(withUsage((d) => (d.quota_pause_until = '2026-12-17T12:31:00Z')))
-    const card = await screen.findByRole('region', { name: '用量' })
+    const card = await screen.findByRole('region', { name: '模型额度' })
     await waitFor(() => expect(within(card).getByText(/额度用完，暂停派发/)).toBeInTheDocument())
     expect(within(card).getByText(/2 小时 31 分钟后恢复/)).toBeInTheDocument()
   })
 
   it('does not invent a quota when no 5h reading exists', async () => {
     mount(withUsage((d) => (d.resources = { models: [] })))
-    const card = await screen.findByRole('region', { name: '用量' })
-    expect(within(card).getByText('暂无额度读数')).toBeInTheDocument()
-    expect(within(card).queryByText(/%/)).not.toBeInTheDocument()
-    expect(card).toHaveTextContent('今日 1.25M tokens')
+    const quota = await screen.findByRole('region', { name: '模型额度' })
+    expect(within(quota).getByText('暂无额度读数')).toBeInTheDocument()
+    expect(within(quota).queryByText(/%/)).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '用量' })).toHaveTextContent('今日 1.25M tokens')
   })
 
-  it('omits the card for a daemon that sends neither quota nor tokens', async () => {
-    mount(withUsage((d) => { delete d.tokens; delete d.resources }))
+  it('omits the token card for a daemon that sends no tokens', async () => {
+    mount(withUsage((d) => { delete d.tokens }))
     await screen.findByRole('region', { name: '服务' })
     expect(screen.queryByRole('region', { name: '用量' })).not.toBeInTheDocument()
   })

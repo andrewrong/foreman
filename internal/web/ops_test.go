@@ -64,3 +64,71 @@ func TestWebSyncNowOperation(t *testing.T) {
 		t.Fatalf("daemon down: %d %s", w.Code, w.Body)
 	}
 }
+
+// test:web-write-operations (D-507): answer, cancel and resume reach the daemon
+// as a fixed-shape body: the fields the page may choose are
+// validated and re-encoded, unknown fields are dropped, a malformed id or a body
+// that is not JSON never reaches the daemon; a daemon refusal (409) comes back
+// with its Chinese reason; the same guards as sync-now apply.
+func TestWebWriteOperations(t *testing.T) {
+	e := newEnv(t, true, `{}`)
+	cases := []struct{ op, in, want string }{
+		{"answer", `{"ask":"Q-a-1","option":"raise","reason":"worth it","source":"cron","evil":1}`, `answer {"ask":"Q-a-1","option":"raise","reason":"worth it"}`},
+		{"cancel", `{"req":"R-a-1","confirm":true,"x":"y"}`, `cancel {"confirm":true,"req":"R-a-1"}`},
+		{"cancel", `{"req":"R-a-2"}`, `cancel {"req":"R-a-2"}`},
+		{"resume", `{"req":"R-a-1","reason":"retry"}`, `resume {"reason":"retry","req":"R-a-1"}`},
+	}
+	for i, c := range cases {
+		w := e.postOp("/api/v1/ops/"+c.op, c.in)
+		env := decode(t, w)
+		if w.Code != http.StatusOK || !env.Daemon.Up || !strings.Contains(string(env.Data), `"ok":true`) {
+			t.Fatalf("%s: %d %s", c.op, w.Code, w.Body)
+		}
+		if len(e.opsGot) != i+1 || e.opsGot[i] != c.want {
+			t.Fatalf("daemon got %q, want %q", e.opsGot, c.want)
+		}
+	}
+	n := len(e.opsGot)
+	for _, bad := range []struct{ path, body string }{
+		{"/api/v1/ops/answer", `not json`},
+		{"/api/v1/ops/answer", `{"ask":"Q-a-1; rm","option":"raise"}`},
+		{"/api/v1/ops/answer", `{"ask":"Q-a-1","option":"a b"}`},
+		{"/api/v1/ops/cancel", `{"req":"../x","confirm":true}`},
+		{"/api/v1/ops/resume", `{"req":"R-a-1","reason":"` + strings.Repeat("x", 2001) + `"}`},
+	} {
+		w := e.postOp(bad.path, bad.body)
+		if env := decode(t, w); w.Code != http.StatusBadRequest || env.Error == "" {
+			t.Errorf("%s %s: %d %s, want 400 with a reason", bad.path, bad.body, w.Code, w.Body)
+		}
+	}
+	if len(e.opsGot) != n {
+		t.Fatalf("a rejected body reached the daemon: %q", e.opsGot[n:])
+	}
+
+	e.opRefus = true
+	w := e.postOp("/api/v1/ops/resume", `{"req":"R-a-1"}`)
+	if env := decode(t, w); w.Code != http.StatusConflict || !strings.Contains(string(env.Data), "现在不能 continue") {
+		t.Fatalf("refused: %d %s", w.Code, w.Body)
+	}
+	for _, op := range []string{"answer", "cancel", "resume"} {
+		if got := e.do("POST", "/api/v1/ops/"+op).Code; got != http.StatusForbidden {
+			t.Errorf("unguarded %s: %d, want 403", op, got)
+		}
+		if got := e.do("GET", "/api/v1/ops/"+op).Code; got != http.StatusNotFound {
+			t.Errorf("GET %s: %d, want 404", op, got)
+		}
+	}
+	if len(e.opsGot) != n+1 {
+		t.Fatalf("guards let a call through: %q", e.opsGot[n+1:])
+	}
+
+	// D-507: the audit list is a GET passthrough, read-only.
+	e.audit = `{"rows":[{"ts":"2026-12-02T09:00:00Z","op":"cancel","target":"R-a-1","source":"web","result":"allowed"}]}`
+	w = e.do("GET", "/api/v1/web-audit")
+	if env := decode(t, w); w.Code != http.StatusOK || !strings.Contains(string(env.Data), `"target":"R-a-1"`) {
+		t.Fatalf("audit: %d %s", w.Code, w.Body)
+	}
+	if got := e.postOp("/api/v1/web-audit", `{}`).Code; got != http.StatusNotFound {
+		t.Errorf("POST of the audit list: %d, want 404", got)
+	}
+}

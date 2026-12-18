@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -58,11 +57,7 @@ func TestMainNoteAddNotifiesOwner(t *testing.T) {
 	}
 
 	var from, stored, status, ts string
-	if err := a.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT from_window, text, status, ts FROM main_notes WHERE id = 1`).Scan(&from, &stored, &status, &ts)
-	}); err != nil {
-		t.Fatal(err)
-	}
+	mustScan(t, a.Stores.Work, `SELECT from_window, text, status, ts FROM main_notes WHERE id = 1`, nil, &from, &stored, &status, &ts)
 	if from != "optdesk" || stored != strings.TrimSpace(text) || status != "open" || !strings.HasPrefix(ts, "2026-12-11T09:30:00") {
 		t.Errorf("row: %q %q %q %q", from, stored, status, ts)
 	}

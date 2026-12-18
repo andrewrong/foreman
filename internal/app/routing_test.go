@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"io"
 	"strings"
 	"testing"
@@ -13,27 +12,9 @@ import (
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 )
 
-func (r *healthRig) requirements() (titles []string) {
+func (r *healthRig) requirements() []string {
 	r.t.Helper()
-	err := r.stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT json_extract(spec, '$.title') FROM requirements ORDER BY id`)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var t string
-			if err := rows.Scan(&t); err != nil {
-				return err
-			}
-			titles = append(titles, t)
-		}
-		return rows.Err()
-	})
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	return titles
+	return mustColumn[string](r.t, r.stores.Work, `SELECT json_extract(spec, '$.title') FROM requirements ORDER BY id`)
 }
 
 // D-105 1, 2 (health side): an environment-class failure closes the gate and

@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -231,10 +230,7 @@ func (r *intakeRig) write(text string) {
 
 func (r *intakeRig) count(query string, args ...any) (n int) {
 	r.t.Helper()
-	err := r.app.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error { return tx.QueryRow(query, args...).Scan(&n) })
-	if err != nil {
-		r.t.Fatal(err)
-	}
+	mustScan(r.t, r.app.Stores.Work, query, args, &n)
 	return n
 }
 
@@ -299,12 +295,7 @@ func (r *intakeRig) contextOf() string {
 func (r *intakeRig) stored() (title string, size, status string) {
 	r.t.Helper()
 	var spec string
-	err := r.app.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT spec, size, status FROM requirements WHERE id = ?`, owner).Scan(&spec, &size, &status)
-	})
-	if err != nil {
-		r.t.Fatal(err)
-	}
+	mustScan(r.t, r.app.Stores.Work, `SELECT spec, size, status FROM requirements WHERE id = ?`, []any{owner}, &spec, &size, &status)
 	var sp model.Spec
 	if err := json.Unmarshal([]byte(spec), &sp); err != nil {
 		r.t.Fatal(err)
@@ -333,26 +324,8 @@ func ready(size model.Size) *model.Draft {
 	return d
 }
 
-func runsOf(r *intakeRig) (models []string) {
-	err := r.app.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT COALESCE(model, '') || '/' || COALESCE(outcome, '') || '/' || COALESCE(json_extract(usage, '$.turns'), 0) FROM runs WHERE role = 'intake' ORDER BY started_at, id`)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var s string
-			if err := rows.Scan(&s); err != nil {
-				return err
-			}
-			models = append(models, s)
-		}
-		return rows.Err()
-	})
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	return models
+func runsOf(r *intakeRig) []string {
+	return mustColumn[string](r.t, r.app.Stores.Work, `SELECT COALESCE(model, '') || '/' || COALESCE(outcome, '') || '/' || COALESCE(json_extract(usage, '$.turns'), 0) FROM runs WHERE role = 'intake' ORDER BY started_at, id`)
 }
 
 func (r *intakeRig) nextID() int64 { r.next++; return r.next - 1 }
@@ -365,4 +338,11 @@ func (r *intakeRig) waitSent(n int) {
 func (r *intakeRig) waitEdits(n int) {
 	r.t.Helper()
 	await(r.t, r.api, fmt.Sprintf("%d edits", n), func(f *fakeAPI) bool { return len(f.edits) >= n })
+}
+
+// newDraft opens a draft with /new and waits for the reply.
+func (r *intakeRig) newDraft() {
+	r.t.Helper()
+	r.api.say(r.nextID(), ownerChat, "/new")
+	r.waitSent(1)
 }

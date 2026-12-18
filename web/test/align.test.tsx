@@ -91,7 +91,7 @@ describe('overview (deviation 2)', () => {
     expect(within(att).queryByRole('link', { name: /#11|#12/ })).not.toBeInTheDocument()
     expect(hrefs(att)).not.toContain('/prs')
     const pr = screen.getByRole('region', { name: '项目 PR' })
-    await waitFor(() => expect(within(pr).getByText('1 个 CI 失败')).toBeInTheDocument())
+    await waitFor(() => expect(within(pr).getByText('CI 失败 1')).toBeInTheDocument())
   })
   it('gives each item a verb and a link to that item', async () => {
     mount('/')
@@ -131,7 +131,8 @@ describe('overview (deviation 2)', () => {
   it('shows the pipeline funnel and the PR summary with a visible sync-failed chip', async () => {
     mount('/', { prs: prsSyncError })
     const pipe = await screen.findByRole('region', { name: '流水线' })
-    expect(within(pipe).getByText('排队')).toBeInTheDocument()
+    expect(within(pipe).getByText('编码')).toBeInTheDocument()
+    expect(within(pipe).getByText('部署')).toBeInTheDocument()
     expect(within(pipe).getByText('合并')).toBeInTheDocument()
     const pr = screen.getByRole('region', { name: '项目 PR' })
     await waitFor(() => expect(within(pr).getByText('同步失败')).toBeInTheDocument())

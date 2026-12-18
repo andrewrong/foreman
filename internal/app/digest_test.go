@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -44,10 +43,7 @@ type digestRig struct {
 
 func (r *digestRig) exec(q string, args ...any) {
 	r.t.Helper()
-	err := r.st.Work.Write(r.ctx, func(tx *sql.Tx) error { _, err := tx.Exec(q, args...); return err })
-	if err != nil {
-		r.t.Fatalf("exec %q: %v", q, err)
-	}
+	mustExec(r.t, r.st.Work, q, args...)
 }
 
 func ts(t time.Time) string { return t.UTC().Format(digestTimeLayout) }
@@ -61,9 +57,7 @@ func (r *digestRig) req(id string, mut ...func(*model.Requirement)) {
 	for _, m := range mut {
 		m(&req)
 	}
-	if err := state.InsertRequirement(r.ctx, r.st.Work, req); err != nil {
-		r.t.Fatal(err)
-	}
+	mustInsertReq(r.t, r.st.Work, req)
 }
 
 func (r *digestRig) step(req string, typ model.StepType, st model.StepState, stage model.Stage) {
@@ -269,23 +263,9 @@ func TestTrackingOnlyReqDoneFromTrailer(t *testing.T) {
 	}
 	done := func() map[string]string {
 		got := map[string]string{}
-		err := r.st.Work.Read(r.ctx, func(tx *sql.Tx) error {
-			rows, err := tx.QueryContext(r.ctx, `SELECT req_id, committed_at FROM tracked_done`)
-			if err != nil {
-				return err
-			}
-			defer rows.Close()
-			for rows.Next() {
-				var id, at string
-				if err := rows.Scan(&id, &at); err != nil {
-					return err
-				}
-				got[id] = at
-			}
-			return rows.Err()
-		})
-		if err != nil {
-			t.Fatal(err)
+		for _, row := range mustColumn[string](t, r.st.Work, `SELECT req_id || '|' || committed_at FROM tracked_done`) {
+			id, at, _ := strings.Cut(row, "|")
+			got[id] = at
 		}
 		return got
 	}

@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"io"
 	"strings"
@@ -21,27 +20,9 @@ func manyFailures(prefix string, n int) []stagecheck.PkgFailure {
 	return fs
 }
 
-func (r *healthRig) goals() (out []string) {
+func (r *healthRig) goals() []string {
 	r.t.Helper()
-	err := r.stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT json_extract(spec, '$.goal') FROM requirements ORDER BY id`)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var g string
-			if err := rows.Scan(&g); err != nil {
-				return err
-			}
-			out = append(out, g)
-		}
-		return rows.Err()
-	})
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	return out
+	return mustColumn[string](r.t, r.stores.Work, `SELECT json_extract(spec, '$.goal') FROM requirements ORDER BY id`)
 }
 
 func (r *healthRig) routing() failure.Routing {
@@ -58,23 +39,12 @@ func (r *healthRig) healthTick(head string, fs []stagecheck.PkgFailure) {
 
 func (r *healthRig) drop(id string) {
 	r.t.Helper()
-	err := r.stores.Work.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE requirements SET dropped_reason = 'owner' WHERE id = ?`, id)
-		return err
-	})
-	if err != nil {
-		r.t.Fatal(err)
-	}
+	mustExec(r.t, r.stores.Work, `UPDATE requirements SET dropped_reason = 'owner' WHERE id = ?`, id)
 }
 
 func (r *healthRig) sigRecords() (n int) {
 	r.t.Helper()
-	err := r.stores.Global.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT COUNT(*) FROM meta WHERE key LIKE 'repair/a/%'`).Scan(&n)
-	})
-	if err != nil {
-		r.t.Fatal(err)
-	}
+	mustScan(r.t, r.stores.Global, `SELECT COUNT(*) FROM meta WHERE key LIKE 'repair/a/%'`, nil, &n)
 	return n
 }
 

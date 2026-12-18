@@ -27,13 +27,15 @@ describe('Overview, daemon up', () => {
     expect(state('gamma')).not.toHaveTextContent('正常')
   })
 
-  it('counts requirements by phase in the funnel', async () => {
+  it('counts legacy requirements by their step stage in the funnel', async () => {
     mount(richStatusUp, servicesUp)
     const sec = await screen.findByRole('region', { name: '流水线' })
     const cell = (label: string) => within(sec).getByText(label).closest('li')!
-    const reqs = richStatusUp.data.requirements as { phase?: string }[]
-    expect(cell('编码')).toHaveTextContent(String(reqs.filter((r) => r.phase === 'coding').length))
-    expect(cell('排队')).toHaveTextContent(String(reqs.filter((r) => r.phase === 'queued').length))
+    // rich fixture (legacy flow): R-401 code, R-402 check, R-403 review, R-404 code
+    expect(cell('编码')).toHaveTextContent('2')
+    expect(cell('检查')).toHaveTextContent('1')
+    expect(cell('评审')).toHaveTextContent('1')
+    expect(cell('合并')).toHaveTextContent('0')
   })
 
   it('lists the open asks for the owner in the attention list', async () => {
@@ -71,7 +73,7 @@ describe('Overview, daemon up', () => {
   it('renders the sparse golden status without crashing', async () => {
     mount(goldenStatusUp, servicesUp)
     const sec = await screen.findByRole('region', { name: '流水线' })
-    expect(within(sec).getByText('排队')).toBeInTheDocument()
+    expect(within(sec).getByText('编码')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: '总览' })).toBeInTheDocument()
   })
 })
@@ -85,7 +87,7 @@ describe('Overview, daemon down', () => {
     expect(within(section).getByText('beta')).toBeInTheDocument()
     const pipe = screen.getByRole('region', { name: '流水线' })
     expect(within(pipe).getByText(/无数据/)).toBeInTheDocument()
-    expect(within(pipe).queryByText('排队')).not.toBeInTheDocument()
+    expect(within(pipe).queryByText('编码')).not.toBeInTheDocument()
   })
 
   it('never shows healthy when the backend itself cannot be reached', async () => {
@@ -100,10 +102,11 @@ describe('refresh', () => {
   it('refetches on the refresh button', async () => {
     const api = mount(richStatusUp, servicesUp)
     await screen.findByRole('region', { name: '服务' })
+    await waitFor(() => expect(screen.queryByText('加载中…')).not.toBeInTheDocument())
     const before = api.calls.length
     await userEvent.click(screen.getByRole('button', { name: '刷新' }))
-    await waitFor(() => expect(api.calls.length).toBe(before + 3))
-    expect(api.calls.slice(before).sort()).toEqual(['/api/prs', '/api/services', '/api/v1/status'])
+    await waitFor(() => expect(api.calls.length).toBe(before + 4))
+    expect(api.calls.slice(before).sort()).toEqual(['/api/prs', '/api/services', '/api/v1/status', '/api/v1/web-audit'])
   })
 
   it('refetches every 30 seconds and stops after unmount', async () => {
@@ -122,10 +125,10 @@ describe('refresh', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2_000)
     })
-    expect(api.calls.length).toBe(before + 3)
+    expect(api.calls.length).toBe(before + 4)
     unmount()
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(api.calls.length).toBe(before + 3)
+    expect(api.calls.length).toBe(before + 4)
   })
 })
 

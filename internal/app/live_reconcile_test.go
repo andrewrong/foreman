@@ -12,7 +12,6 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/ops"
-	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 	"github.com/andrewrong/foreman/internal/testkit"
@@ -89,17 +88,9 @@ func (r *liveRig) merged(id, project, sha string, files ...string) {
 	r.t.Helper()
 	req := model.Requirement{ID: id, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint,
 		SpecVersion: 1, Branch: "foreman/x", Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS, Spec: model.Spec{Title: "title " + id}}
-	if err := state.InsertRequirement(context.Background(), r.app.Stores.Work, req); err != nil {
-		r.t.Fatal(err)
-	}
+	mustInsertReq(r.t, r.app.Stores.Work, req)
 	fj, _ := json.Marshal(files)
-	err := r.app.Stores.Work.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO req_live (req_id, project, merged_at, merge_sha, files) VALUES (?, ?, '2026-12-09T08:00:00.000000000Z', ?, ?)`, id, project, sha, string(fj))
-		return err
-	})
-	if err != nil {
-		r.t.Fatal(err)
-	}
+	mustExec(r.t, r.app.Stores.Work, `INSERT INTO req_live (req_id, project, merged_at, merge_sha, files) VALUES (?, ?, '2026-12-09T08:00:00.000000000Z', ?, ?)`, id, project, sha, string(fj))
 }
 
 // deployed makes the service run sha, as the keeper's current link does.
@@ -116,12 +107,7 @@ func (r *liveRig) deployed(service, sha string) {
 func (r *liveRig) row(id string) (state, how, commit string) {
 	r.t.Helper()
 	var c sql.NullString
-	err := r.app.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT state, how, live_commit FROM req_live WHERE req_id = ?`, id).Scan(&state, &how, &c)
-	})
-	if err != nil {
-		r.t.Fatal(err)
-	}
+	mustScan(r.t, r.app.Stores.Work, `SELECT state, how, live_commit FROM req_live WHERE req_id = ?`, []any{id}, &state, &how, &c)
 	return state, how, c.String
 }
 

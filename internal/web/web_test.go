@@ -34,6 +34,9 @@ type env struct {
 	seen    []string // daemon requests of the pipeline paths (RequestURI)
 	synced  []string // bodies the daemon got on /v1/ops/sync-now (D-506)
 	syncAns int      // the status the fake daemon answers there; 0 is 200
+	opsGot  []string // "<op> <body>" of the answer/cancel/resume calls the daemon got (D-507)
+	opRefus bool     // the fake daemon refuses them with 409
+	audit   string   // what it answers on /v1/web-audit
 }
 
 // newEnv wires the real handler; with daemon the socket answers /v1/status
@@ -71,6 +74,23 @@ func newEnv(t *testing.T, daemon bool, statusBody string) *env {
 				return
 			}
 			_, _ = w.Write([]byte(`{"allowed":true,"message":"started"}`))
+		})
+		for _, op := range []string{"answer", "cancel", "resume"} { // D-507
+			mux.HandleFunc("POST /v1/ops/"+op, func(w http.ResponseWriter, r *http.Request) {
+				b, _ := io.ReadAll(r.Body)
+				e.opsGot = append(e.opsGot, op+" "+string(b))
+				w.Header().Set("Content-Type", "application/json")
+				if e.opRefus {
+					w.WriteHeader(http.StatusConflict)
+					_, _ = w.Write([]byte(`{"ok":false,"reason":"现在不能 continue"}`))
+					return
+				}
+				_, _ = w.Write([]byte(`{"ok":true,"message":"done"}`))
+			})
+		}
+		mux.HandleFunc("GET /v1/web-audit", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(e.audit))
 		})
 		for _, name := range []string{"recent", "requirement"} { // D-497: answered with the daemon's golden bodies
 			path, file := "/v1/requirements/recent", "recent.golden.json"

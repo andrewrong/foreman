@@ -1,8 +1,14 @@
 import { atMs } from './overview'
 import type { StatusData } from './types'
 
+// QUOTA_PAUSE_PCT is the 5-hour window level at which dispatch pauses (D-173).
+// The daemon does not send the threshold, so the page states the documented one.
+export const QUOTA_PAUSE_PCT = 90
+
 export interface Quota {
   usedPct: number
+  used: number
+  limit: number
   resetsAt?: string
 }
 
@@ -14,14 +20,9 @@ export function quota5h(d: StatusData | null | undefined): Quota | null {
   for (const m of d?.resources?.models ?? []) {
     if (!m.resource.endsWith('/5h') || !(m.limit > 0)) continue
     const usedPct = Math.min(100, Math.max(0, Math.round(((m.limit - m.remaining) / m.limit) * 100)))
-    if (!best || usedPct > best.usedPct) best = { usedPct, resetsAt: atMs(m.resets_at) ? m.resets_at : undefined }
+    if (!best || usedPct > best.usedPct) best = { usedPct, used: m.limit - m.remaining, limit: m.limit, resetsAt: atMs(m.resets_at) ? m.resets_at : undefined }
   }
   return best
-}
-
-// hasUsage: the card is shown when the daemon sends any of its data.
-export function hasUsage(d: StatusData | null | undefined): boolean {
-  return !!d && (!!d.tokens || !!quota5h(d) || !!atMs(d.quota_pause_until))
 }
 
 // fmtTokens writes a count the short way: 900K, 1.25M.

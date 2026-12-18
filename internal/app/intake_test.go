@@ -15,8 +15,7 @@ import (
 // single step exists.
 func TestIntakeTelegramTurn(t *testing.T) {
 	r := newIntakeRig(t)
-	r.api.say(r.nextID(), ownerChat, "/new")
-	r.waitSent(1)
+	r.newDraft()
 	if got := r.api.texts()[0]; !strings.Contains(got, owner) {
 		t.Fatalf("reply to /new: %q", got)
 	}
@@ -73,8 +72,7 @@ func TestSingleStepForEverySize(t *testing.T) {
 	for _, size := range []model.Size{model.SizeM, model.SizeL} {
 		t.Run(string(size), func(t *testing.T) {
 			r := newIntakeRig(t)
-			r.api.say(r.nextID(), ownerChat, "/new")
-			r.waitSent(1)
+			r.newDraft()
 			d := ready(size)
 			d.Spec.Goal = strings.Repeat("g", 450)
 			r.q.push(d, "Ready.")
@@ -94,8 +92,7 @@ func TestSingleStepForEverySize(t *testing.T) {
 // context of the next turn (D-098 ③).
 func TestIntakeValidationFailureReachesNextTurn(t *testing.T) {
 	r := newIntakeRig(t)
-	r.api.say(r.nextID(), ownerChat, "/new")
-	r.waitSent(1)
+	r.newDraft()
 	bad := ready(model.SizeS)
 	bad.SingleStep = nil
 	r.q.push(bad, "I think that is it.")
@@ -123,8 +120,7 @@ func TestIntakeValidationFailureReachesNextTurn(t *testing.T) {
 // answered together by the next Run (D-098 ④): one Run at a time per draft.
 func TestIntakeQueuedMessagesMerged(t *testing.T) {
 	r := newIntakeRig(t)
-	r.api.say(r.nextID(), ownerChat, "/new")
-	r.waitSent(1)
+	r.newDraft()
 	r.q.push(partial(model.SizeM), "First answer.")
 	r.q.push(partial(model.SizeM), "Second answer, to both.")
 	r.write("first message")
@@ -160,8 +156,7 @@ func TestIntakeQueuedMessagesMerged(t *testing.T) {
 // flight is discarded without a reply, and plain text then has no draft to land in.
 func TestIntakeCancel(t *testing.T) {
 	r := newIntakeRig(t)
-	r.api.say(r.nextID(), ownerChat, "/new")
-	r.waitSent(1)
+	r.newDraft()
 	r.write("first")
 	r.ownerTurns(1)
 	r.api.say(r.nextID(), ownerChat, "/cancel")
@@ -221,8 +216,7 @@ func TestIntakeForeignChatIgnored(t *testing.T) {
 // A [提交] tap on an older reply does nothing: the owner wrote again after it.
 func TestIntakeStaleSubmitRefused(t *testing.T) {
 	r := newIntakeRig(t)
-	r.api.say(r.nextID(), ownerChat, "/new")
-	r.waitSent(1)
+	r.newDraft()
 	r.q.push(ready(model.SizeS), "Ready.")
 	r.write("go")
 	r.ownerTurns(1)
@@ -245,8 +239,7 @@ func TestIntakeStaleSubmitRefused(t *testing.T) {
 func TestIntakeLogsHoldNoMessageText(t *testing.T) {
 	r := newIntakeRig(t)
 	const secret = "MY-PRIVATE-SENTENCE-4711" // gitleaks:allow fake test value
-	r.api.say(r.nextID(), ownerChat, "/new")
-	r.waitSent(1)
+	r.newDraft()
 	r.q.push(nil, "no draft.json this time") // a reply without a draft: the failure path
 	r.write(secret)
 	r.ownerTurns(1)
