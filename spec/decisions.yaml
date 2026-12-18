@@ -3142,3 +3142,10 @@ decisions:
     enforced_by: "test:quota-merge-rule；test:quota-merge-measured-at；test:quota-merge-order-independent；test:quota-stream-event-merges；test:quota-save-new-window-wins；test:claude-statusline-parse；test:window-statusline-setting；test:window-statusline-throttle；test:window-statusline-daemon-down；test:agy-usage-parse；test:agy-usage-run；test:quota-statusline-cli；test:quota-statusline-end-to-end；test:quota-agy-poll"
     status: active
     # end D-521
+
+  - id: D-523
+    date: 2026-12-18
+    statement: "（任务 523，owner 批准；放宽 D-521 ③ 末句“网页额度卡只显示 claude 窗口”，只在文本里引用，不写 amends，不修改它）D-523：网页额度卡在 claude 的 5h、7d 之后，按 agy 账号（模型组）分组显示 agy 窗口，标题 `Agy · <account>`，账号按状态 API 的出现顺序；只渲染存在的窗口（如 gemini-models 无 5h 则不显示 5h，不写成暂无读数）。resets_at 为零时间（0001-01-01）或缺失即重置时间未知，显示“重置时间未知”，不显示年份 1。used_pct 达 100 显示为已用尽（红色），即使 status 为 allowed。agy 窗口不画暂停线也不写暂停规则（派发门只读 claude）。stale 的读数同 claude，显示为过期。claude 的显示不变。仅改 web/，不改 Go 与状态 API。"
+    enforced_by: "test:web-serves-built-spa-with-fallback"
+    status: active
+    # end D-523
