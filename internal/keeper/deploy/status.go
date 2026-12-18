@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/clock"
@@ -30,7 +31,11 @@ func StatusText(home string, m map[string]*services.Service) string {
 			cur = "未部署"
 		}
 		state, sick := "已停止", unavailable(s)
+		run := filepath.Join(s.Dir, "run")
+		blind := supervise.Unreadable(filepath.Join(run, supervise.PidFileName), filepath.Join(run, supervise.DockerFileName), filepath.Join(run, "deployfail.json"), pendingPath(s), recordPath(s)) // sandboxed window (D-530)
 		switch pf, ok, _ := supervise.ReadPid(s.Dir); {
+		case blind:
+			state = supervise.NoAccessText
 		case s.Way == "docker":
 			state = supervise.DockerText(s.Dir)
 		case s.IsInstall():
@@ -55,6 +60,10 @@ func StatusText(home string, m map[string]*services.Service) string {
 		if t := LiveState(context.Background(), clock.Real(), home, s).Text(); t != "" {
 			b.WriteString("；" + t)
 		}
+		if blind {
+			b.WriteString("\n")
+			continue
+		}
 		if p, ok := readPending(s); ok && p.Manual != "" {
 			fmt.Fprintf(&b, "；手动%s等待中：%s", p.Manual, p.Why)
 		} else if ok {
@@ -67,7 +76,7 @@ func StatusText(home string, m map[string]*services.Service) string {
 			b.WriteString("；部署中（已切换到新版本，部署记录在完成后写入）") // ahead of an older attempt's failure (D-417)
 		case t != "":
 			b.WriteString("；" + t)
-		case full != "" && deploying(s, recs, full):
+		case full != "" && len(recs) == 0 && fileExists(recordPath(s)):
 			b.WriteString("；部署中（已切换到新版本，部署记录在完成后写入）")
 		}
 		if len(recs) > 0 {
@@ -79,16 +88,8 @@ func StatusText(home string, m map[string]*services.Service) string {
 	return b.String()
 }
 
-// deploying reports a switch to full that its record does not cover yet
-// (D-215). A service without a deploy.jsonl has no deploy to speak of (D-369):
-// one made before the file existed; switchTo creates it before it switches.
-func deploying(s *services.Service, recs []Record, full string) bool {
-	if len(recs) > 0 {
-		return switchedAhead(recs, full)
-	}
-	_, err := os.Stat(recordPath(s))
-	return err == nil
-}
+// fileExists: no deploy.jsonl, no deploy to speak of (D-369).
+func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 // unavailable is the status text of a service the keeper published as sick
 // (D-326), "" when it did not: running or not, it does not do its job.

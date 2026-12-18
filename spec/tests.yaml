@@ -1501,6 +1501,7 @@ tests:
 - {"name":"test:status-shows-manual-wait","covers":["D-215"]}
 - {"name":"test:status-shows-recent-rejections","covers":["D-290"]}
 - {"name":"test:status-shows-session-process","covers":["D-148"]}
+- {"name":"test:status-unreadable-not-stopped","covers":["D-530"]}
 - {"name":"test:step-base-ignores-default-history","covers":["D-197"]}
 - {"name":"test:step-diff-starts-at-requirement-branch","covers":["D-162"]}
 - {"name":"test:stop-command-queues-keeper-stop","covers":["D-208"]}
