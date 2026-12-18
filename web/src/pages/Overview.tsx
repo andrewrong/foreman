@@ -99,12 +99,12 @@ function ServiceDots({ list, failure }: { list: Service[] | undefined; failure: 
 
 function QuotaCard({ data, now }: { data: StatusData | null; now: number }) {
   return (
-    <Sec name="模型额度" className="flex flex-col" aside="共享 5 小时窗口">
+    <Sec name="模型额度" className="flex flex-col" aside="5 小时 / 7 天窗口">
       {!data ? (
         <Empty>无数据，foremand 不可达</Empty>
       ) : (
         <Panel className="flex-1 p-3.5">
-          <QuotaMeter d={data} now={now} aside label="5 小时额度" />
+          <QuotaMeter d={data} now={now} />
         </Panel>
       )}
     </Sec>

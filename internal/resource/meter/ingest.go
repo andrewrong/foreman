@@ -19,6 +19,15 @@ type ClaudeWindow struct {
 
 // ClaudeRateLimitInfo is rate_limit_event.rate_limit_info.
 type ClaudeRateLimitInfo struct {
+	// Status, ResetsAt and RateLimitType describe the window that triggered
+	// the event; the overage fields the extra-usage credits (D-515).
+	Status                string `json:"status"`
+	ResetsAt              int64  `json:"resetsAt"`
+	RateLimitType         string `json:"rateLimitType"`
+	OverageStatus         string `json:"overageStatus"`
+	OverageDisabledReason string `json:"overageDisabledReason"`
+	IsUsingOverage        bool   `json:"isUsingOverage"`
+
 	UnifiedWindows map[string]ClaudeWindow `json:"unifiedWindows"`
 }
 
@@ -47,6 +56,7 @@ func (s *Store) IngestClaude(account string, info ClaudeRateLimitInfo, at time.T
 // IngestModel is IngestClaude for any harness that reports the same shape.
 func (s *Store) IngestModel(harness, account string, info ClaudeRateLimitInfo, at time.Time) []string {
 	var out []string
+	var seen []ModelWindow
 	for key, w := range info.UnifiedWindows {
 		name := key
 		if n, ok := claudeWindowName()[key]; ok {
@@ -65,7 +75,11 @@ func (s *Store) IngestModel(harness, account string, info ClaudeRateLimitInfo, a
 		}
 		s.Observe(r)
 		out = append(out, res)
+		seen = append(seen, ModelWindow{Harness: harness, Account: account, Window: name, UsedPct: r.Used,
+			ResetsAt: r.ResetsAt, MeasuredAt: at, Status: w.Status, OverageStatus: info.OverageStatus,
+			OverageReason: info.OverageDisabledReason, UsingOverage: info.IsUsingOverage})
 	}
+	s.noteWindows(seen)
 	return out
 }
 

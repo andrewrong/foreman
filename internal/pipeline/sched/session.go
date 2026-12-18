@@ -66,6 +66,7 @@ func (s *Scheduler) watchSession(ctx context.Context, stage SessionStage, job Se
 	if err := s.recordPid(ctx, job.RunID, p.Pid); err != nil {
 		return model.Event{}, false, err
 	}
+	s.observeWindows(job, false)
 	if last, silent := s.silent(job, now); silent { // D-141 2
 		return s.endSilent(ctx, stage, job, last)
 	}
@@ -88,6 +89,7 @@ func (s *Scheduler) collectExited(ctx context.Context, stage SessionStage, job S
 	if _, err := s.d.Procs.KillRun(job.RunDir); err != nil {
 		return model.Event{}, false, err
 	}
+	s.observeWindows(job, true)
 	var exited Proc
 	if h := s.takeProc(job.RunID); h != nil {
 		<-h.Done() // already exited: waiting only lets the reaper finish

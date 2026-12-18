@@ -129,6 +129,8 @@ type Scheduler struct {
 
 	silentRecs map[string]*silentRec // run id -> what was seen of its stream (runwatch.go); guarded by mu
 
+	quotaSeen map[string]int64 // stdout.log size when its quota windows were last read (D-515)
+
 	dr *lifecycle.Drafts // the inbox and the owner's intake; built by index
 
 	obsMu     sync.Mutex

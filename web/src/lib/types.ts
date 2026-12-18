@@ -125,9 +125,28 @@ export interface StatusData {
   cost?: { today_usd: number; today_runs: number; week_usd: number; week_runs: number }
   db_unavailable?: string
   // The usage card's data (D-504): quota readings, today's tokens, the D-173 pause end.
-  resources?: { models?: ResLine[] }
+  resources?: { models?: ResLine[]; quota?: QuotaStatus }
   tokens?: TokenUsage
   quota_pause_until?: string
+}
+
+// QuotaStatus is resources.quota (D-515): the latest reading of each Claude
+// Code window and the used percent from which the gate pauses model work.
+export interface QuotaWindow {
+  window: '5h' | '7d'
+  used_pct: number
+  resets_at?: string
+  measured_at?: string
+  status?: string
+  stale?: boolean
+  overage_status?: string
+  overage_reason?: string
+  using_overage?: boolean
+}
+
+export interface QuotaStatus {
+  pause_pct: number
+  windows: QuotaWindow[]
 }
 
 export interface ResLine {
