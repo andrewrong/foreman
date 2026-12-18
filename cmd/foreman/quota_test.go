@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"os"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -71,7 +70,7 @@ func TestQuotaStatuslineCli(t *testing.T) {
 	}
 	t.Setenv("FOREMAN_HOME", shortHome(t)) // no daemon there
 	t.Setenv("TMPDIR", t.TempDir())
-	if code, out := statuslineRun(t, fake, statusStdin); code != 0 || strings.Contains(out, "daemon") || out != "5h 27% | 7d 48%\n" {
+	if code, out := statuslineRun(t, fake, statusStdin); code != 0 || out != "5h 27% | 7d 48%\n" {
 		t.Fatalf("daemon down: exit %d, out %q", code, out)
 	}
 }

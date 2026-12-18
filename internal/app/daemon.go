@@ -242,12 +242,13 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	src.Repo = func(name string) string { return rl.Current().Projects[name].GitHubRepo }
 	src.WindowNote = WindowNote(home)    // D-421
 	src.Quota = app.QuotaHook(cfg.Clock) // D-521
+	agyCLI := agy.Consult{Command: eff.Runtime.Window.AgyCommand, Home: eff.Runtime.Window.AgyHome}
 	src.WindowCap = WindowCap(home, cfg.Clock, func(name string) (schema.Project, bool) {
 		p, ok := rl.Current().Projects[name]
 		return p, ok
-	}, agy.Consult{Command: eff.Runtime.Window.AgyCommand, Home: eff.Runtime.Window.AgyHome}, log) // D-426
+	}, agyCLI, log) // D-426
 	app.UseProdHooks(src.Prod)
-	agyUsage := app.UseAgyUsage(agy.Consult{Command: eff.Runtime.Window.AgyCommand, Home: eff.Runtime.Window.AgyHome}, cfg.Clock, cfg.Logf) // D-521
+	agyUsage := app.UseAgyUsage(agyCLI, cfg.Clock, cfg.Logf) // D-521
 	// The first signal ends the loop; stop() then restores the default
 	// action, so a second one kills the process at once.
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)

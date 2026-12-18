@@ -34,8 +34,7 @@ type AgyUsage struct {
 	warned   map[string]bool
 }
 
-// UseAgyUsage wires the poller; the daemon calls Tick every loop tick and
-// ResourceStatus calls Request.
+// UseAgyUsage wires the poller; ResourceStatus and the daemon loop call Request.
 func (a *App) UseAgyUsage(c agy.Consult, clk clock.Clock, logf func(string, ...any)) *AgyUsage {
 	a.agyUsage = &AgyUsage{app: a, consult: c, clk: clk, logf: logf, warned: map[string]bool{}}
 	return a.agyUsage
