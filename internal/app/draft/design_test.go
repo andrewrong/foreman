@@ -1,0 +1,134 @@
+package draft
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/andrewrong/foreman/internal/spec/validate"
+)
+
+const pngBytes = "\x89PNG\r\n\x1a\nnot a real image, bytes only"
+
+// designDraft writes a draft with two design files into a fresh directory and
+// returns the draft's path and directory.
+func designDraft(t *testing.T) (string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "design"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "design", "home.html"), []byte("<html><body>home</body></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "design", "home.png"), []byte(pngBytes), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := skillExample(t, "example-draft.json")
+	m["req_id"] = "R-foreman-1"
+	for _, o := range m["spec"].(map[string]any)["outcome"].([]any) {
+		if o := o.(map[string]any); o["verify"] == "command" {
+			o["verify_detail"] = "true"
+		}
+	}
+	m["design"] = []any{
+		map[string]any{"path": "design/home.html", "note": "design source"},
+		map[string]any{"path": "design/home.png", "note": "home page at 1280x800"},
+	}
+	return writeDraft(t, dir, "draft.json", m), dir
+}
+
+// test:draft-design-files-checked (D-524): draft check reads the attached
+// files next to the draft; a missing file, one over the size cap and a link
+// that leaves the draft's directory each reject with their own code and a hint.
+func TestDraftDesignFilesChecked(t *testing.T) {
+	t.Setenv("FOREMAN_HOME", "")
+	p, dir := designDraft(t)
+	if code, out, _ := draftCheck(t, p); code != 0 || strings.Contains(out, "E-SPEC.design") {
+		t.Fatalf("valid design: code %d, %q", code, out)
+	}
+	if err := os.Remove(filepath.Join(dir, "design", "home.png")); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ := draftCheck(t, p)
+	if code != 1 || !strings.Contains(out, "E-SPEC.design.file") || !strings.Contains(out, "hint: ") || strings.Contains(out, "hint: see skills") {
+		t.Fatalf("missing file: code %d, %q", code, out)
+	}
+	big := make([]byte, validate.MaxDesignFile+1)
+	if err := os.WriteFile(filepath.Join(dir, "design", "home.png"), big, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := draftCheck(t, p); code != 1 || !strings.Contains(out, "E-SPEC.design.size") {
+		t.Fatalf("oversize: code %d, %q", code, out)
+	}
+	outside := filepath.Join(t.TempDir(), "secret.png")
+	if err := os.WriteFile(outside, []byte(pngBytes), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "design", "home.png")
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := draftCheck(t, p); code != 1 || !strings.Contains(out, "E-SPEC.design.path") {
+		t.Fatalf("link out of the draft directory: code %d, %q", code, out)
+	}
+}
+
+// test:draft-submit-stores-design (D-524): submit copies the files into the
+// requirement's store under the home, byte for byte, and the inbox keeps the
+// design list in the stored requirement; a draft that fails the check stores
+// nothing.
+func TestDraftSubmitStoresDesign(t *testing.T) {
+	e := newSubmitEnv(t)
+	p, dir := designDraft(t)
+	if err := os.Remove(filepath.Join(dir, "design", "home.png")); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := e.submit(p); code != 1 {
+		t.Fatalf("a missing file must reject: code %d, %q", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(e.home, "attach", "R-foreman-1")); !os.IsNotExist(err) {
+		t.Fatalf("a rejected draft stored files: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "design", "home.png"), []byte(pngBytes), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := e.submit(p); code != 0 {
+		t.Fatalf("submit: code %d, %q", code, out)
+	}
+	got, err := os.ReadFile(filepath.Join(e.home, "attach", "R-foreman-1", "home.png"))
+	if err != nil || !bytes.Equal(got, []byte(pngBytes)) {
+		t.Fatalf("stored screenshot: %q, %v", got, err)
+	}
+	html, err := os.ReadFile(filepath.Join(e.home, "attach", "R-foreman-1", "home.html"))
+	if err != nil || !strings.Contains(string(html), "<body>home</body>") {
+		t.Fatalf("stored source: %q, %v", html, err)
+	}
+	if _, err := e.inbox.Inbox(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var first, note string
+	if err := e.db.Read(context.Background(), func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT json_extract(spec, '$.design[0].path'), json_extract(spec, '$.design[1].note') FROM requirements WHERE id = 'R-foreman-1'`).Scan(&first, &note)
+	}); err != nil || first != "design/home.html" || note != "home page at 1280x800" {
+		t.Fatalf("stored design %q %q, %v", first, note, err)
+	}
+	// A second submit of the same id is refused and must not touch the files.
+	if err := os.WriteFile(filepath.Join(dir, "design", "home.png"), []byte("other"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := e.submit(p); code == 0 {
+		t.Fatal("a used id was accepted again")
+	}
+	got, _ = os.ReadFile(filepath.Join(e.home, "attach", "R-foreman-1", "home.png"))
+	if !bytes.Equal(got, []byte(pngBytes)) {
+		t.Fatalf("a refused submit replaced the stored file: %q", got)
+	}
+}

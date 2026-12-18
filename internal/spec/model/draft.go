@@ -30,6 +30,9 @@ type Draft struct {
 	// stored in the requirement's spec.
 	Inputs      []Input  `json:"inputs,omitempty"`
 	Assumptions []string `json:"assumptions,omitempty"`
+	// Design lists the design source and screenshots a frontend change must
+	// match (D-524); paths are relative to the draft file.
+	Design []Design `json:"design,omitempty"`
 }
 
 // After is one prerequisite edge (D-188): the requirement Req must reach Until

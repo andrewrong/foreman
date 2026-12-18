@@ -19,6 +19,7 @@ type (
 	Brief        = rows.Brief
 	BugInfo      = rows.BugInfo
 	InputSample  = rows.InputSample
+	DesignFile   = rows.DesignFile
 )
 
 func singleStep(all []stepRow) string { return rows.SingleStep(all) }

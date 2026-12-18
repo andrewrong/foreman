@@ -129,6 +129,7 @@ tests:
 - {"name":"test:blueprint-cost-sums-all-sessions","covers":["D-223"]}
 - {"name":"test:blueprint-crash-after-dispatch-apply-failure","covers":["D-237"]}
 - {"name":"test:blueprint-crash-between-capture-and-commit","covers":["D-237"]}
+- {"name":"test:blueprint-design-reaches-sessions","covers":["D-524"]}
 - {"name":"test:blueprint-different-infra-errors-use-the-cap","covers":["D-368"]}
 - {"name":"test:blueprint-entered-at-persists-state-changes","covers":["D-362"]}
 - {"name":"test:blueprint-entered-at-survives-cost-bookkeeping","covers":["D-362"]}
@@ -368,6 +369,7 @@ tests:
 - {"name":"test:context-carries-bug-observed","covers":["D-358","protocol-run:PF-CTX"]}
 - {"name":"test:context-carries-change-and-verify-detail","covers":["D-182","protocol-run:PF-CTX"]}
 - {"name":"test:context-hides-superseded-discoveries","covers":["entities:E-DISC"]}
+- {"name":"test:context-names-design-attachments","covers":["D-524"]}
 - {"name":"test:context-names-merged-prerequisites","covers":["D-512"]}
 - {"name":"test:context-names-real-input-samples","covers":["D-522"]}
 - {"name":"test:context-names-run-directory","covers":["D-121"]}
@@ -476,6 +478,9 @@ tests:
 - {"name":"test:draft-check-wiring-rule-off-without-config","covers":["D-305"]}
 - {"name":"test:draft-ci-name-checked-against-workflows","covers":["D-435"]}
 - {"name":"test:draft-cli-passes-home-and-args","covers":["D-469"]}
+- {"name":"test:draft-design-example","covers":["D-524"]}
+- {"name":"test:draft-design-files-checked","covers":["D-524"]}
+- {"name":"test:draft-design-rules","covers":["D-524"]}
 - {"name":"test:draft-input-sample-required","covers":["D-522"]}
 - {"name":"test:draft-input-size-cap","covers":["D-522"]}
 - {"name":"test:draft-input-without-sample-rejected","covers":["D-522"]}
@@ -494,6 +499,7 @@ tests:
 - {"name":"test:draft-submit-refuses-a-used-id","covers":["D-372"]}
 - {"name":"test:draft-submit-refuses-unusable-input","covers":["D-372"]}
 - {"name":"test:draft-submit-reuses-a-rejected-id","covers":["D-372"]}
+- {"name":"test:draft-submit-stores-design","covers":["D-524"]}
 - {"name":"test:draft-submit-validates-like-draft-check","covers":["D-372"]}
 - {"name":"test:draft-valid-queues-coder-first","covers":["D-282"]}
 - {"name":"test:draft-validated-by-both-entries","covers":["D-223"]}
@@ -621,6 +627,7 @@ tests:
 - {"name":"test:harness-oneshot-failure","covers":["D-267"]}
 - {"name":"test:harness-reports-skill-calls","covers":["D-059"]}
 - {"name":"test:harness-subagent-default-off","covers":["D-041"]}
+- {"name":"test:headless-shell-config","covers":["D-524"]}
 - {"name":"test:health-check-log-appends-every-check","covers":["D-501"]}
 - {"name":"test:health-check-log-is-bounded","covers":["D-501"]}
 - {"name":"test:health-check-sees-packages-added-to-warm-cache","covers":["D-359"]}
@@ -983,6 +990,7 @@ tests:
 - {"name":"test:preflight-on-toolchain-change","covers":["D-384"]}
 - {"name":"test:preflight-status-line","covers":["D-384"]}
 - {"name":"test:prepare-reads-resume-session","covers":["D-230"]}
+- {"name":"test:prepare-writes-design-attachments","covers":["D-524"]}
 - {"name":"test:prepare-writes-input-samples","covers":["D-522"]}
 - {"name":"test:prepush-refuses-untested-commit","covers":["D-115","D-118"]}
 - {"name":"test:prepush-scan-skips-known-commits","covers":["D-203"]}
@@ -1296,6 +1304,7 @@ tests:
 - {"name":"test:session-limits-config","covers":["D-443"]}
 - {"name":"test:session-limits-nice-reaches-the-process","covers":["D-443"]}
 - {"name":"test:session-output-only-result-files","covers":["D-002","D-072"]}
+- {"name":"test:session-policy-reads-headless-shell","covers":["D-524"]}
 - {"name":"test:session-repo-no-upstream","covers":["D-050"]}
 - {"name":"test:session-repo-recreated-after-release","covers":["D-179"]}
 - {"name":"test:session-resume-same-model-only","covers":["D-273"]}
@@ -1656,6 +1665,7 @@ tests:
 - {"name":"test:window-opens-from-cli","covers":["D-373","D-375","D-514"]}
 - {"name":"test:window-private-caches","covers":["D-374"]}
 - {"name":"test:window-process-alive","covers":["D-517"]}
+- {"name":"test:window-profile-headless-shell","covers":["D-524"]}
 - {"name":"test:window-profile-real-sandbox","covers":["D-373","D-374","D-421","D-434"]}
 - {"name":"test:window-project-of-requirement-window","covers":["D-426"]}
 - {"name":"test:window-refuses-duplicate","covers":["D-373"]}

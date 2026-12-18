@@ -55,6 +55,9 @@ func briefInput(b sched.Brief) ctxmd.Input {
 	for _, i := range b.Inputs {
 		in.Inputs = append(in.Inputs, ctxmd.InputRef{Name: i.Name, Kind: i.Kind, Source: i.Source, CapturedAt: i.CapturedAt, Sample: i.Sample, Unavailable: i.Unavailable})
 	}
+	for _, d := range b.Design {
+		in.Design = append(in.Design, ctxmd.DesignRef{Name: d.Name, Note: d.Note, Src: d.Req})
+	}
 	if b.Bug != nil {
 		bug := ctxmd.Bug(*b.Bug)
 		in.Bug = &bug
@@ -101,6 +104,10 @@ type Session struct {
 	ContextFiles []string
 	// L0Bin is the foreman executable the script calls back into; empty is the running one.
 	L0Bin string
+	// AttachRoot holds the stored files of requirements (D-524) and Shell is the
+	// configured headless browser sessions may render pages with; both empty
+	// when the feature is off.
+	AttachRoot, Shell string
 	// ProdSocks, when set, gives every session its own prod socket (D-337).
 	ProdSocks ProdSockets
 }
@@ -140,6 +147,10 @@ func (s Session) env(job sched.SessionJob) (ctxmd.Env, error) {
 func (s Session) request(job sched.SessionJob) ctxmd.Request {
 	in := briefInput(job.Brief)
 	in.Inputs = ctxmd.WithInputPaths(job.RunDir, in.Inputs)
+	in.Design = s.designRefs(job.RunDir, in.Design)
+	if len(in.Design) > 0 {
+		in.Shell = s.Shell
+	}
 	in.RunID = job.RunID
 	if s.Rules != nil {
 		in.Rules = s.Rules(job)
@@ -157,7 +168,7 @@ func (s Session) request(job sched.SessionJob) ctxmd.Request {
 	}
 	return ctxmd.Request{RunID: job.RunID, StepID: job.StepID, Role: api.Role(job.Role), Model: job.Model, RunDir: job.RunDir,
 		SessionRepo: job.SessionRepo, Context: text, Prompt: s.Prompt, AcceptanceIDs: job.Acceptance, ReadPaths: s.l0ReadPaths(job),
-		Skills: skills, Inputs: in.Inputs}
+		Skills: skills, Inputs: in.Inputs, Design: in.Design}
 }
 
 // Start adds the adapter settings of the Run only when a session is about to
@@ -248,4 +259,14 @@ func (w ReviewMerger) Finish(ctx context.Context, env ctxmd.Env, job sched.Sessi
 			SessionBranch: mb.SessionBranch, Subject: mb.Subject, Identity: w.Ident}
 	}
 	return stagereview.Finish(ctx, stagereview.Env{Session: env, Integ: w.Integ, Mirror: w.Mirror}, rr, res)
+}
+
+// designRefs resolves the design files of a brief (Src carries the requirement
+// id until here) to their stored copy and their run directory path (D-524).
+func (s Session) designRefs(runDir string, in []ctxmd.DesignRef) []ctxmd.DesignRef {
+	out := make([]ctxmd.DesignRef, 0, len(in))
+	for _, r := range in {
+		out = append(out, ctxmd.WithDesignPaths(runDir, filepath.Join(s.AttachRoot, r.Src), []ctxmd.DesignRef{{Name: r.Name, Note: r.Note}})...)
+	}
+	return out
 }

@@ -4,6 +4,7 @@
 package model
 
 import (
+	"path"
 	"strings"
 	"time"
 )
@@ -238,7 +239,21 @@ type Spec struct {
 	// external input, and what the requirement window did not verify.
 	Inputs      []Input  `yaml:"inputs,omitempty" json:"inputs,omitempty"`
 	Assumptions []string `yaml:"assumptions,omitempty" json:"assumptions,omitempty"`
+	// Design is the attached design source and screenshots (D-524); the
+	// files live under attach/<req_id>/ in the foreman home.
+	Design []Design `yaml:"design,omitempty" json:"design,omitempty"`
 }
+
+// Design is one design file a frontend requirement carries (D-524): html, css,
+// svg source or a png/jpg screenshot. Path is as the draft wrote it; the file
+// is stored and handed to sessions under its base Name.
+type Design struct {
+	Path string `yaml:"path" json:"path"`
+	Note string `yaml:"note,omitempty" json:"note,omitempty"`
+}
+
+// Name is the file name the design file is stored and shown under.
+func (d Design) Name() string { return path.Base(d.Path) }
 
 // Input is one real sample of external data a requirement consumes (D-522).
 // Kind is cli, http, file, db, log or other. A sample the window could not

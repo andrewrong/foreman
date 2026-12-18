@@ -122,6 +122,11 @@ type Input struct {
 	// Assumptions what its window did not verify (D-522); both roles.
 	Inputs      []InputRef
 	Assumptions []string
+	// Design are the design files of a frontend requirement and Shell the
+	// headless browser that can render a page (D-524); Shell is empty when
+	// none is configured.
+	Design []DesignRef
+	Shell  string
 }
 
 // Render returns context.md. The reviewer gets the reduced form of
@@ -163,6 +168,7 @@ func Render(in Input) string {
 	req = append(req, bugLines(in.Bug, reviewer)...)
 	section("Requirement", req...)
 	inputSections(section, in, reviewer)
+	designSection(section, in, reviewer)
 
 	step := append([]string{"Goal: " + in.StepGoal, "Acceptance:"}, acceptanceLines(in.StepAcceptance, reviewer)...)
 	section("Current step "+in.StepID, step...)

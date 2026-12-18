@@ -78,7 +78,12 @@ func deliverDraft(home, file string, raw []byte, stdout, stderr io.Writer) int {
 	if d, err := validate.DecodeDraft(raw); err == nil {
 		id = d.ReqID
 	}
-	path, err := lifecycle.Deliver(home, id, raw)
+	files, problems := designFiles(filepath.Dir(file), raw)
+	if len(problems) > 0 { // the files changed since the check
+		fmt.Fprintf(stderr, "foreman draft submit: %s\n", strings.Join(problems, "; "))
+		return 1
+	}
+	path, err := DeliverWithFiles(home, id, raw, files)
 	if err != nil {
 		fmt.Fprintf(stderr, "foreman draft submit: %v\n", err)
 		return 1
@@ -101,6 +106,8 @@ type draftReport struct {
 // file prints the judgement of one draft and reports whether it is valid.
 func (c draftReport) file(f string, raw []byte) bool {
 	problems := c.check(context.Background(), raw)
+	_, designProblems := designFiles(filepath.Dir(f), raw)
+	problems = append(problems, designProblems...)
 	for _, p := range problems {
 		fmt.Fprintf(c.out, "%s: %s\n  hint: %s\n", f, p, draftHint(p))
 	}
@@ -225,6 +232,8 @@ func draftHint(problem string) string {
 		return "the acceptance command is not valid shell: fix the unbalanced quote, bracket or operator named in the message"
 	case strings.Contains(problem, "E-SPEC.input."):
 		return "give each inputs entry a real sample (at most 32 KiB each, 128 KiB in all), or sample_unavailable with the reason (skill: 外部输入要附真实样本)"
+	case strings.Contains(problem, "E-SPEC.design."):
+		return "design paths are relative to the draft file; attach html, css, svg, png or jpg files of at most 2 MiB each (12 files, 8 MiB in all), with plain unique file names"
 	case strings.Contains(problem, "max_len"), strings.Contains(problem, "characters, at most"):
 		return "shorten the field; limits count characters, not bytes (title 80, goal 500, single_step goal 300)"
 	case strings.Contains(problem, ".ears.rule"):

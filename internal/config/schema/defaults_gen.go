@@ -34,6 +34,7 @@ var keyTable = []keyRow{
 	{"resources.model_quota_warn_percent", "runtime.toml", "int", "30", "RES-MODEL", ""},
 	{"sandbox.srt_path", "runtime.toml", "path", "owner", "D-081", ""},
 	{"sandbox.srt_sysv_path", "runtime.toml", "path", "unset", "D-313", ""},
+	{"sandbox.headless_shell", "runtime.toml", "path", "unset", "D-524", ""},
 	{"sandbox.node_dir", "runtime.toml", "path", "owner", "D-081", ""},
 	{"sandbox.read_paths", "runtime.toml", "string_list", "owner", "D-081", ""},
 	{"sandbox.deny_roots", "runtime.toml", "string_list", "owner", "D-080", ""},
