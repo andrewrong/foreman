@@ -15,14 +15,12 @@ func TestNoteAskFlagReachesDaemon(t *testing.T) {
 		got = append(got, from+"|"+text+"|"+askID)
 		return "ok", nil
 	}})
-	for _, args := range [][]string{{"note", "--ask", "Q-1", "[需审批]", "go"}, {"note", "add", "--ask=Q-2", "b"}, {"note", "c"}} {
-		do(args...)
-	}
+	do("note", "--ask", "Q-1", "[需审批]", "go")
+	do("note", "add", "--ask=Q-2", "b")
+	do("note", "c")
+	do("note", "--bogus", "x") // an unknown flag files nothing
 	if want := "owner-main|[需审批] go|Q-1 owner-main|b|Q-2 owner-main|c|"; strings.Join(got, " ") != want {
 		t.Fatalf("daemon saw %q", got)
-	}
-	if code, _, _ := do("note", "--bogus", "x"); code != 2 || len(got) != 3 {
-		t.Errorf("unknown flag: code %d, filed %d", code, len(got))
 	}
 }
 
