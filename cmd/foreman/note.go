@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -9,9 +10,12 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/api/client"
+	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/notify/ask"
+	"github.com/andrewrong/foreman/internal/notify/note"
 )
 
-const noteUsage = "usage: foreman note [--ask Q-id] <text> | note add [--ask Q-id] <text> | note list | note done <id>"
+const noteUsage = "usage: foreman note [--ask Q-id] <text> | note add [--ask Q-id] <text> | note --decide <question> [--option id=label]... | note list | note done <id>"
 
 // runNote is `foreman note` (D-378): a window leaves a note for the main window
 // while it is closed, main lists the open ones and marks them done. It goes
@@ -47,21 +51,15 @@ func runNote(args []string, stdout, stderr io.Writer) int {
 	case "add":
 		args = args[1:]
 	}
-	// --ask Q-id puts that open ask's buttons on the owner's copy of the note (D-516).
-	var askID string
-	if len(args) > 0 && (args[0] == "--ask" || strings.HasPrefix(args[0], "--ask=")) {
-		if v, ok := strings.CutPrefix(args[0], "--ask="); ok {
-			askID, args = v, args[1:]
-		} else if len(args) > 1 {
-			askID, args = args[1], args[2:]
+	f, err := note.ParseArgs(args)
+	switch {
+	case errors.Is(err, note.ErrHelp):
+		fmt.Fprintln(stdout, noteUsage)
+		return 0
+	case err != nil:
+		if !errors.Is(err, note.ErrUsage) {
+			fmt.Fprintln(stderr, "foreman note --option:", err)
 		}
-		if askID = strings.TrimSpace(askID); askID == "" {
-			fmt.Fprintln(stderr, noteUsage)
-			return 2
-		}
-	}
-	text := strings.TrimSpace(strings.Join(args, " "))
-	if text == "" {
 		fmt.Fprintln(stderr, noteUsage)
 		return 2
 	}
@@ -69,7 +67,21 @@ func runNote(args []string, stdout, stderr io.Writer) int {
 	if from == "" {
 		from = os.Getenv("FOREMAN_ROLE")
 	}
+	if f.Decide {
+		return runSocket("note --decide", func(ctx context.Context, socket string) (string, error) {
+			return client.NoteAsk(ctx, socket, from, f.Text, serverOptions(f.Options))
+		}, stdout, stderr)
+	}
 	return runSocket("note", func(ctx context.Context, socket string) (string, error) {
-		return client.NoteAdd(ctx, socket, from, text, askID)
+		return client.NoteAdd(ctx, socket, from, f.Text, f.AskID)
 	}, stdout, stderr)
+}
+
+// serverOptions is the wire form of a decision's options.
+func serverOptions(opts []ask.Option) []server.NoteOption {
+	out := make([]server.NoteOption, 0, len(opts))
+	for _, o := range opts {
+		out = append(out, server.NoteOption{ID: o.ID, Label: o.Label})
+	}
+	return out
 }

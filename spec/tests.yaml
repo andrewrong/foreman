@@ -906,6 +906,9 @@ tests:
 - {"name":"test:node-modules-run-links-the-warm-install-and-skips-prepare","covers":["D-180"]}
 - {"name":"test:note-ask-flag-reaches-daemon","covers":["D-516"]}
 - {"name":"test:note-carries-ask-buttons","covers":["D-516"]}
+- {"name":"test:note-decide-flag-reaches-daemon","covers":["D-528"]}
+- {"name":"test:note-decision-answer-reaches-main","covers":["D-528"]}
+- {"name":"test:note-help-files-nothing","covers":["D-528"]}
 - {"name":"test:note-picks-its-ask","covers":["D-516"]}
 - {"name":"test:noter-run-id-fits-short-tmp","covers":["D-502"]}
 - {"name":"test:notify-ask-resumes-at-next-part-after-restart","covers":["D-199"]}

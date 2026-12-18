@@ -142,6 +142,9 @@ type Config struct {
 	// sender's default (1 s), negative none. Tests whose clock is fake and not
 	// moved by the sender's waits switch it off.
 	TelegramMinInterval time.Duration
+	// MainWindow overrides how the answer to a decision note reaches a running
+	// main window (D-528); nil uses the window package. Tests set it.
+	MainWindow *MainWindow
 	// Harness is "scripted" or "claude".
 	Harness string
 	// Models maps a role to its model name (skills.yaml in the daemon).

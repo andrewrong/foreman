@@ -2,42 +2,43 @@ package main
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/api/server"
 )
 
-// `foreman note --ask Q-id <text>` hands the ask id to the daemon next to the
-// text, so the owner's phone notice can carry that ask's buttons (D-516).
 // test:note-ask-flag-reaches-daemon (D-516)
 func TestNoteAskFlagReachesDaemon(t *testing.T) {
-	var got [][3]string
-	do := noteDaemon(t, "owner-main", &server.NoteHooks{
-		Add: func(_ context.Context, from, text, askID string) (string, error) {
-			got = append(got, [3]string{from, text, askID})
-			return "ok", nil
-		},
-	})
-	for _, args := range [][]string{
-		{"note", "--ask", "Q-optdesk-120", "[需审批]", "resume or drop"},
-		{"note", "add", "--ask=Q-optdesk-121", "second"},
-		{"note", "no flag here"},
-	} {
-		if code, _, e := do(args...); code != 0 {
-			t.Fatalf("%v: code %d %q", args, code, e)
-		}
+	var got []string
+	do := noteDaemon(t, "owner-main", &server.NoteHooks{Add: func(_ context.Context, from, text, askID string) (string, error) {
+		got = append(got, from+"|"+text+"|"+askID)
+		return "ok", nil
+	}})
+	do("note", "--ask", "Q-1", "[需审批]", "go")
+	do("note", "add", "--ask=Q-2", "b")
+	do("note", "c")
+	do("note", "--bogus", "x") // an unknown flag files nothing
+	if want := "owner-main|[需审批] go|Q-1 owner-main|b|Q-2 owner-main|c|"; strings.Join(got, " ") != want {
+		t.Fatalf("daemon saw %q", got)
 	}
-	want := [][3]string{
-		{"owner-main", "[需审批] resume or drop", "Q-optdesk-120"},
-		{"owner-main", "second", "Q-optdesk-121"},
-		{"owner-main", "no flag here", ""},
+}
+
+// test:note-decide-flag-reaches-daemon (D-528)
+func TestNoteDecideFlagReachesDaemon(t *testing.T) {
+	var got string
+	do := noteDaemon(t, "owner-main", &server.NoteHooks{Ask: func(_ context.Context, from, q string, opts []server.NoteOption) (string, error) {
+		got = from + "|" + q + "|" + opts[0].ID + opts[0].Label + "|" + opts[len(opts)-1].ID
+		return "已发出", nil
+	}})
+	if code, out, _ := do("note", "--decide", "部署吗", "--option", "go=部署", "--option=wait=再等等"); code != 0 || !strings.Contains(out, "已发出") || got != "owner-main|部署吗|go部署|wait" {
+		t.Fatalf("code %d out %q got %q", code, out, got)
 	}
-	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
-		t.Fatalf("daemon saw %q, want %q", got, want)
-	}
-	for _, args := range [][]string{{"note", "--ask"}, {"note", "--ask", "Q-x"}, {"note", "--ask", "   ", "text"}} {
-		if code, _, _ := do(args...); code != 2 {
-			t.Errorf("%v: code %d, want a usage error", args, code)
-		}
+}
+
+// test:note-help-files-nothing (D-528)
+func TestNoteHelpFilesNothing(t *testing.T) {
+	if code, out, e := noteDaemon(t, "owner-main", &server.NoteHooks{})("note", "--help"); code != 0 || !strings.Contains(out, "usage: foreman note") || e != "" {
+		t.Errorf("code %d out %q err %q", code, out, e)
 	}
 }

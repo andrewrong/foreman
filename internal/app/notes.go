@@ -52,6 +52,9 @@ func (a *App) NoteHooks(n *notifyRun, clk clock.Clock) *server.NoteHooks {
 			}
 			return fmt.Sprintf("已留言 #%d，已通知 owner；主窗口下次打开时会看到", id), nil
 		},
+		Ask: func(ctx context.Context, from, question string, opts []server.NoteOption) (string, error) {
+			return a.decisionNote(ctx, n, clk, from, question, opts)
+		},
 		List: func(ctx context.Context) (string, error) {
 			open, err := store().Open(ctx)
 			if err != nil || len(open) == 0 {

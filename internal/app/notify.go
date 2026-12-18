@@ -84,7 +84,7 @@ func (a *App) SetupNotify(cfg Config) (*notifyRun, recover.Check, error) {
 	check := ownerTextChecker(cfg.Home, append(cfg.OwnSecrets(), tok.Reveal())...)
 	tg, err := telegram.New(telegram.Config{
 		Token: tok.Reveal(), ChatID: nc.ChatID, OffsetFile: TelegramOffsetFile(cfg.Home),
-		Answerer: ask.Answerer{Store: store, Deliver: a.ownerAnswer, Fallback: ownerask.AskBook{Dir: ownerask.AskBookDir(cfg.Home)}.Tap}, Logf: cfg.Logf,
+		Answerer: ask.Answerer{Store: store, Deliver: a.ownerAnswer, Fallback: a.tapFallback(cfg, ownerask.AskBook{Dir: ownerask.AskBookDir(cfg.Home)}.Tap)}, Logf: cfg.Logf,
 		ServerURL: cfg.TelegramURL, Intake: intakeBridge{s: a.Sched}, Check: check, Clock: cfg.Clock,
 		MinInterval: cfg.TelegramMinInterval,
 	})
