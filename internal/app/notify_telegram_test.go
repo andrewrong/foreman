@@ -116,13 +116,16 @@ func (f *fakeAPI) handle(w http.ResponseWriter, r *http.Request) {
 }
 
 // tap queues a callback_query update from chat for ask option.
-func (f *fakeAPI) tap(updateID, chat int64, data string) {
+func (f *fakeAPI) tap(updateID, chat int64, data string) { f.tapText(updateID, chat, data, "old") }
+
+// tapText is tap on a message that shows text.
+func (f *fakeAPI) tapText(updateID, chat int64, data, text string) {
 	u, _ := json.Marshal(map[string]any{
 		"update_id": updateID,
 		"callback_query": map[string]any{
 			"id": "cb" + strconv.FormatInt(updateID, 10), "from": map[string]any{"id": chat, "is_bot": false, "first_name": "o"},
 			"data":    data,
-			"message": map[string]any{"message_id": 101, "date": 1, "chat": map[string]any{"id": chat, "type": "private"}, "text": "old"},
+			"message": map[string]any{"message_id": 101, "date": 1, "chat": map[string]any{"id": chat, "type": "private"}, "text": text},
 		},
 	})
 	f.mu.Lock()

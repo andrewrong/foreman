@@ -51,7 +51,7 @@ func TestMainNoteAddNotifiesOwner(t *testing.T) {
 	a, api, sock := noteRig(t, true)
 
 	text := "foreman status 在 daemon 重启后卡住\n复现：先 restart 再 status。" + strings.Repeat("长", 80)
-	msg, err := client.NoteAdd(ctx, sock, "optdesk", text)
+	msg, err := client.NoteAdd(ctx, sock, "optdesk", text, "")
 	if err != nil || !strings.Contains(msg, "#1") {
 		t.Fatalf("add: %q, %v", msg, err)
 	}
@@ -66,7 +66,7 @@ func TestMainNoteAddNotifiesOwner(t *testing.T) {
 	api.mu.Lock()
 	got, _ := api.sent[0]["text"].(string)
 	api.mu.Unlock()
-	if !strings.HasPrefix(got, "主窗口留言 #1（来自 optdesk）：foreman status 在 daemon 重启后卡住") || strings.Contains(got, "复现") || strings.Contains(got, "\n") {
+	if got != "主窗口留言 #1（来自 optdesk）："+text {
 		t.Errorf("owner notice: %q", got)
 	}
 
@@ -93,14 +93,14 @@ func TestMainNoteAddNotifiesOwner(t *testing.T) {
 func TestMainNoteSavedWithoutNotify(t *testing.T) {
 	ctx := context.Background()
 	_, _, sock := noteRig(t, false)
-	msg, err := client.NoteAdd(ctx, sock, "optdesk", "keep this")
+	msg, err := client.NoteAdd(ctx, sock, "optdesk", "keep this", "")
 	if err != nil || !strings.Contains(msg, "#1") || !strings.Contains(msg, "未通知") {
 		t.Fatalf("add: %q, %v", msg, err)
 	}
 	if list, _ := client.NoteList(ctx, sock); !strings.Contains(list, "keep this") {
 		t.Errorf("list: %q", list)
 	}
-	if _, err := client.NoteAdd(ctx, sock, "optdesk", "   "); err == nil {
+	if _, err := client.NoteAdd(ctx, sock, "optdesk", "   ", ""); err == nil {
 		t.Error("an empty note was accepted")
 	}
 }

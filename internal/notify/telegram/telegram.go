@@ -132,6 +132,24 @@ func (n *Notifier) SendAsk(ctx context.Context, a ask.Ask, text privguard.Checke
 	return n.deliver(ctx, text.String(), &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{row}})
 }
 
+// SendNote sends a main-window note (text already checked) with the buttons of
+// the ask it is about; a tap answers the ask like the ask's own message (D-516).
+// When a note button's callback data would not fit, the plain ask button is used.
+func (n *Notifier) SendNote(ctx context.Context, a ask.Ask, text privguard.Checked, labels []privguard.Checked) error {
+	if len(labels) != len(a.Options) {
+		return errors.New("telegram: one checked label per option is required")
+	}
+	row := make([]models.InlineKeyboardButton, 0, len(labels))
+	for i, o := range a.Options {
+		data := ask.NoteCallbackData(a.ID, o.ID)
+		if len(data) > maxCallbackBytes {
+			data = ask.CallbackData(a.ID, o.ID)
+		}
+		row = append(row, models.InlineKeyboardButton{Text: labels[i].String(), CallbackData: data})
+	}
+	return n.deliver(ctx, text.String(), &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{row}})
+}
+
 // SendText sends a plain message; text over the Telegram limit is split
 // (see deliver). An error wrapping ask.ErrPermanent will not succeed on a retry.
 func (n *Notifier) SendText(ctx context.Context, text privguard.Checked) error {
@@ -157,7 +175,7 @@ func (n *Notifier) onTap(ctx context.Context, b *bot.Bot, u *models.Update) {
 	if cq.Message.Type != models.MaybeInaccessibleMessageTypeMessage || msg == nil || msg.Chat.ID != n.cfg.ChatID {
 		return
 	}
-	askID, option, ok := ask.ParseCallback(cq.Data)
+	askID, option, isNote, ok := ask.ParseCallbackNote(cq.Data)
 	if !ok {
 		return
 	}
@@ -169,7 +187,11 @@ func (n *Notifier) onTap(ctx context.Context, b *bot.Bot, u *models.Update) {
 	}
 	summary, _ := n.checked(res.Summary()) // on a failed check the zero Checked shows nothing
 	_, _ = b.AnswerCallbackQuery(ctx, &bot.AnswerCallbackQueryParams{CallbackQueryID: cq.ID, Text: clip(summary.String(), maxAnswerUnits)})
-	edited, ok := n.checked(res.Ask.Text() + "\n\n" + res.Summary())
+	shown := res.Ask.Text()
+	if isNote {
+		shown = msg.Text // the note stays; only the buttons give way
+	}
+	edited, ok := n.checked(shown + "\n\n" + res.Summary())
 	if !ok {
 		return
 	}
