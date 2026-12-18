@@ -16,6 +16,7 @@ type ModelWindow struct {
 	OverageStatus            string
 	OverageReason            string
 	UsingOverage             bool
+	Source                   string // which window or session sent the reading (D-527)
 }
 
 // Resource is the meter resource name of the window.
@@ -37,8 +38,9 @@ func (s *Store) SetModelSink(f func(ModelWindow)) {
 // a later reset time is a new window and replaces; an older one is dropped.
 // When a reset time is unknown the newer measurement wins (D-515). The whole
 // merge and its sink call are serialized, so the persisted row is always the
-// last merged state.
-func (s *Store) ObserveModel(w ModelWindow) {
+// last merged state. It returns the stored window afterwards and whether w was
+// kept; a dropped reading (D-527) leaves the stored window as it was.
+func (s *Store) ObserveModel(w ModelWindow) (ModelWindow, bool) {
 	s.modelMu.Lock()
 	defer s.modelMu.Unlock()
 	s.mu.Lock()
@@ -51,9 +53,13 @@ func (s *Store) ObserveModel(w ModelWindow) {
 	}
 	sink := s.sink
 	s.mu.Unlock()
-	if keep && sink != nil {
+	if !keep {
+		return cur, false
+	}
+	if sink != nil {
 		sink(merged)
 	}
+	return merged, true
 }
 
 // mergeWindow applies the D-521 rule; keep is false when next changes nothing.

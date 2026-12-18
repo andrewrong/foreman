@@ -176,6 +176,8 @@ type Source struct {
 	// project and replies with their ids joined by "、" ("" when none). The
 	// daemon writes it because a sandboxed window may not (D-421); nil answers 501.
 	WindowNote func(ctx context.Context, project, from, text string) (string, error)
+	// Logf, if set, receives refused quota batches (D-527).
+	Logf func(format string, args ...any)
 	// Quota merges a window's rate-limit readings into the model quota (D-521); nil
 	// answers 501.
 	Quota func(ctx context.Context, c QuotaCommand) error

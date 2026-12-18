@@ -243,8 +243,8 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	src.Notes = app.NoteHooks(notify, cfg.Clock)
 	// D-497: the web Pipeline page links to the PR; only the URL is built here.
 	src.Repo = func(name string) string { return rl.Current().Projects[name].GitHubRepo }
-	src.WindowNote = WindowNote(home)    // D-421
-	src.Quota = app.QuotaHook(cfg.Clock) // D-521
+	src.WindowNote = WindowNote(home)              // D-421
+	src.Quota = app.QuotaHook(cfg.Clock, cfg.Logf) // D-521
 	agyCLI := agy.Consult{Command: eff.Runtime.Window.AgyCommand, Home: eff.Runtime.Window.AgyHome}
 	src.WindowCap = WindowCap(home, cfg.Clock, func(name string) (schema.Project, bool) {
 		p, ok := rl.Current().Projects[name]

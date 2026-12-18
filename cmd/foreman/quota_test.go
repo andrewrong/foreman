@@ -65,7 +65,7 @@ func TestQuotaStatuslineCli(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("no forward after 61s: %d calls", len(got))
 	}
-	if got[0].Harness != "claude" || len(got[0].Windows) != 2 || got[0].Windows[0].UsedPct != 27 || got[0].Windows[1].ResetsAt != 1797908400 {
+	if got[0].Harness != "claude" || got[0].Source != "p0-req" || len(got[0].Windows) != 2 || got[0].Windows[0].UsedPct != 27 || got[0].Windows[1].ResetsAt != 1797908400 {
 		t.Fatalf("daemon got %+v", got)
 	}
 	t.Setenv("FOREMAN_HOME", shortHome(t)) // no daemon there

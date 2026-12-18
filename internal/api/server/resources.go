@@ -45,4 +45,6 @@ type QuotaWindow struct {
 	OverageStatus string    `json:"overage_status,omitempty"`
 	OverageReason string    `json:"overage_reason,omitempty"`
 	UsingOverage  bool      `json:"using_overage"`
+	Source        string    `json:"source,omitempty"` // window or session that sent the reading (D-527)
+	Reset         bool      `json:"reset,omitempty"`  // resets_at has passed and no newer reading came (D-527)
 }

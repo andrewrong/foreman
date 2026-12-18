@@ -302,6 +302,7 @@ tests:
 - {"name":"test:claude-disables-advisor-tool-without-advisor","covers":["D-273"]}
 - {"name":"test:claude-quota-and-overload-from-stderr","covers":["D-200"]}
 - {"name":"test:claude-resume-argv","covers":["D-230"]}
+- {"name":"test:claude-statusline-bad-entry-skipped","covers":["D-527"]}
 - {"name":"test:claude-statusline-parse","covers":["D-521"]}
 - {"name":"test:cleaner-removes-only-in-sessions","covers":["D-179"]}
 - {"name":"test:cleanup-end-reaps-session-descendants","covers":["D-442"]}
@@ -1124,6 +1125,7 @@ tests:
 - {"name":"test:quota-agy-poll","covers":["D-521"]}
 - {"name":"test:quota-all-windows-gate","covers":["D-051"]}
 - {"name":"test:quota-daily-pacing","covers":["D-051"]}
+- {"name":"test:quota-drop-logged-rate-limited","covers":["D-527"]}
 - {"name":"test:quota-fallback-default","covers":["D-173"]}
 - {"name":"test:quota-ingest-both-windows","covers":["D-515"]}
 - {"name":"test:quota-last-rate-limit","covers":["D-515"]}
@@ -1132,13 +1134,16 @@ tests:
 - {"name":"test:quota-merge-rule","covers":["D-521"]}
 - {"name":"test:quota-parse-real-event","covers":["D-515"]}
 - {"name":"test:quota-persist-reload","covers":["D-515"]}
+- {"name":"test:quota-reset-window-status","covers":["D-527"]}
 - {"name":"test:quota-restore-after-restart","covers":["D-515"]}
 - {"name":"test:quota-save-new-window-wins","covers":["D-521"]}
 - {"name":"test:quota-scarce-and-share-defaults","covers":["D-210","D-211"]}
+- {"name":"test:quota-source-recorded","covers":["D-527"]}
 - {"name":"test:quota-status-survives-restart","covers":["D-515"]}
-- {"name":"test:quota-statusline-cli","covers":["D-521"]}
+- {"name":"test:quota-statusline-cli","covers":["D-521","D-527"]}
 - {"name":"test:quota-statusline-end-to-end","covers":["D-521"]}
 - {"name":"test:quota-stream-event-merges","covers":["D-521"]}
+- {"name":"test:quota-unknown-window-skipped","covers":["D-527"]}
 - {"name":"test:r1-declared-host-validation","covers":["D-365"]}
 - {"name":"test:r1-declared-hosts-reach-sandbox","covers":["D-365"]}
 - {"name":"test:real-sem-sweep-by-size","covers":["D-447"]}

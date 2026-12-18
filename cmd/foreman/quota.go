@@ -33,7 +33,7 @@ func runQuotaAt(clk clock.Clock, args []string, stdout, stderr io.Writer) int {
 	home, _ := foremanHome() // "" when unset: the forward fails and is ignored
 	window.StatusLine{Clock: clk, Window: id, TmpDir: os.TempDir(),
 		Forward: func(ctx context.Context, ws []claude.StatusWindow) error {
-			c := server.QuotaCommand{Harness: "claude"}
+			c := server.QuotaCommand{Harness: "claude", Source: id}
 			for _, w := range ws {
 				c.Windows = append(c.Windows, server.QuotaReading{Window: w.Window, UsedPct: w.UsedPct, ResetsAt: w.ResetsAt})
 			}

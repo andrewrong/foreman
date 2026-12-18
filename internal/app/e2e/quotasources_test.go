@@ -52,7 +52,7 @@ func TestQuotaStatuslineEndToEnd(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_ = server.Serve(ctx, ln, server.Source{Quota: a.QuotaHook(clk)}.Handler())
+		_ = server.Serve(ctx, ln, server.Source{Quota: a.QuotaHook(clk, nil)}.Handler())
 	}()
 	t.Cleanup(func() { cancel(); <-done })
 	sock := server.SocketPath(home)
