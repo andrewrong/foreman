@@ -51,6 +51,7 @@ type Deps struct {
 	// An error means the environment could not be asked; nil means no
 	// environment is reachable here. Neither rejects a draft.
 	ProgramProbe func(ctx context.Context, project string, programs []string) (missing []string, err error)
+	Files        func(raw []byte, keep bool) []string // keeps (returns problems) or drops a draft's files (D-526); nil keeps none
 }
 
 // Drafts is the owner-facing intake and the inbox. Its methods are safe for

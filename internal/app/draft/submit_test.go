@@ -40,7 +40,7 @@ func newSubmitEnv(t *testing.T) *submitEnv {
 	}
 	t.Cleanup(func() { stores.Close() })
 	return &submitEnv{t: t, home: home, db: stores.Work, inbox: lifecycle.New(lifecycle.Deps{
-		DB: stores.Work, Engine: state.NewEngine(clk, state.Config{}), Clock: clk, Home: home,
+		DB: stores.Work, Engine: state.NewEngine(clk, state.Config{}), Clock: clk, Home: home, Files: Files(home),
 		Names:   func() []string { return []string{"foreman"} },
 		Resolve: func(id string) (string, bool) { return "foreman", model.ProjectOf(id) == "foreman" }})}
 }

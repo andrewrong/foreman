@@ -3170,3 +3170,11 @@ decisions:
     enforced_by: "test:draft-design-rules；test:draft-design-files-checked；test:draft-submit-stores-design；test:context-names-design-attachments；test:prepare-writes-design-attachments；test:session-policy-reads-headless-shell；test:headless-shell-config；test:blueprint-design-reaches-sessions；test:window-profile-headless-shell"
     status: active
     # end D-524
+
+  - id: D-526
+    date: 2026-12-18
+    amends: D-524
+    statement: "（任务 526，owner 批准；事因：需求窗口在沙箱内运行 foreman draft submit，窗口 profile 只允许写 inbox，D-524 ② 的 submit 在 $FOREMAN_HOME/attach/ 下建目录，报 mkdir attach: operation not permitted，带附件的草稿无法投递）D-526：附件的暂存改在 inbox 内，窗口不新增任何对 FOREMAN_HOME 的写权限。① draft submit 把设计文件写进 inbox/.stage-*（先全部写完），重命名为 inbox/.attach-<req_id>/，然后才 Deliver 草稿；因此守护进程看到草稿时文件必然已完整，submit 不再创建或写入 attach/。目标目录已存在（同一 req_id 的另一次 submit 或崩溃遗留）则拒绝并指明目录，不覆盖；Deliver 被拒绝则删掉本次暂存。② 守护进程 Inbox 在草稿通过判定后、写库前重新校验暂存目录（inbox 由沙箱内的对端写入，submit 的检查不可信）：文件集合与草稿 design 列表的文件名完全一致、每个都是常规文件（链接与目录拒绝）、单个 ≤ 2 MiB、合计 ≤ 8 MiB；全部通过才把目录改名为 attach/<req_id>（先删旧残留），会话仍从 attach/<req_id>/<名> 读取，D-524 ③ 不变。暂存缺失、多出文件、超限、链接都使草稿进入 inbox/rejected/（err.txt 带 E-SPEC.design.* 码）。写库失败而暂存已移走时，下一轮只要 attach/<req_id> 校验通过就视为已移。③ 草稿被拒绝（含 after 成环）时守护进程删除其暂存目录，不留 inbox/.attach-*。④ D-524 ② 中「lifecycle.DeliverWithFiles 暂存于 attach/.stage-*、成功后换入 attach/<req_id>」由本条取代，其余不变；app/draft 的 AttachRoot 与 StageDir 是共用路径；守护进程一侧的移入与清理在 app/draft（Files），经 lifecycle.Deps.Files（sched.Deps.Files，wire 装配）被 Inbox 调用，避免 lifecycle 超过 C-03 行数上限；该钩子为 nil 时不保存任何文件。⑤ 未覆盖：真实 safehouse 窗口 profile 下运行 submit 没有执行（测试以只读 home 加可写 inbox 模拟）；submit 崩溃在改名与投递之间会留下 .attach-<req_id>，需要手工删除（submit 的报错指明），没有守护进程的定时清扫。"
+    enforced_by: "test:draft-submit-attachments-from-window；test:draft-submit-refused-leaves-no-staging；test:inbox-moves-staged-attachments；test:inbox-rejects-bad-attachments；test:inbox-moves-staged-attachments-wired；test:draft-submit-stores-design"
+    status: active
+    # end D-526
