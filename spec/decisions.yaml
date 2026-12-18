@@ -3102,3 +3102,9 @@ decisions:
     enforced_by: "test:note-ask-flag-reaches-daemon；test:note-picks-its-ask；test:note-carries-ask-buttons；test:main-note-add-notifies-owner"
     status: active
     # end D-516
+  - id: D-519
+    date: 2026-12-18
+    statement: "（任务 519，owner 2026-12-18；事因：ship 的门禁到上线才第一次全跑，worker 只在本地跑一部分，每次 ship 暴露一个新失败，一轮约 15 分钟；并行开发的分支只有合在一起才坏）D-519 补充 D-329 的 --dry-run，不改其行为：① foreman ship --check [--with <分支>]... [<分支>...] 是预检：在临时 worktree 里把给定分支合进 origin 的 dev 分支，走与真实 ship 同一份代码的红测检查、回退检查、合并、快门禁、慢门禁（含 size、deadcode、advisor 评审、相关包测试、真实沙箱测试），不加锁，不推送，不等 CI，不部署，不删分支，引用、worktree 与远端不变。--check 蕴含 --dry-run 与 --no-deploy，与 --only-deploy 互斥（退出 2）。② 不带分支参数时检查当前检出的分支（游离 HEAD 则用其提交）；--with 可重复，把其他待合并分支也合进来，重复的只算一次；--with 没有 --check 是用法错误（退出 2）。可在 linked worktree 里运行：.local 下的 redcheck 与 deadcode 工具在该 worktree 没有 .local 时取主检出的。③ 与真实 ship 的区别只有一处：检查不在第一个失败的门禁处停下——快门禁失败后仍跑慢门禁，红测失败的分支算失败（真实 ship 只丢弃它），使一次运行就列出全部问题；合并冲突或回退检查失败仍立即结束。④ 输出：每个门禁一行 [ship] gate red|merge|fast|slow: PASS 或 FAIL，慢门禁内再各有一行 gate deadcode|advisor|tests|srt: PASS、FAIL 或 SKIP（被 --skip 关闭或没有配置），失败详情沿用真实 ship 的 fast gate failed / slow gate failed 文字，末行 check OK 或 check FAILED (exit N)；退出码与真实 ship 相同（11 为门禁失败，10 为冲突，2 为用法，全部通过为 0）。慢门禁的分项行在真实 ship 里同样会输出。⑤ 未覆盖：没有用真实 advisor 模型与真实 GitHub 跑过 --check（命令测试用假门禁环境下的真实 git 与真实 go 工具，--skip advisor，--skip deadcode）；检查只合并已提交的内容，工作树里未提交的改动不在其内。"
+    enforced_by: "test:ship-check-runs-every-gate-no-push；test:ship-check-pass；test:ship-check-command；test:ship-gate-slow-verdicts"
+    status: active
+    # end D-519

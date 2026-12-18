@@ -152,7 +152,25 @@ func (g *Gate) Fast(ctx context.Context, _ ship.GateInput) error {
 // (D-330): the quality gates (size report, dead code, advisor review, the last running beside the
 // others), vet and test of the relevant packages, and the real-sandbox tests.
 func (g *Gate) Slow(ctx context.Context, in ship.GateInput) error {
-	return errors.Join(g.quality(ctx, in), g.relevant(ctx, in), g.srt(ctx))
+	q := g.quality(ctx, in)
+	rel := g.relevant(ctx, in)
+	g.verdict("tests", rel, false)
+	srt := g.srt(ctx)
+	g.verdict("srt", srt, len(g.SRT.Tests) == 0)
+	return errors.Join(q, rel, srt)
+}
+
+// verdict prints one line per sub-gate of the slow gate (D-519): PASS, FAIL, or
+// SKIP when the gate was switched off or has nothing configured to run.
+func (g *Gate) verdict(name string, err error, skipped bool) {
+	word := "PASS"
+	switch {
+	case skipped:
+		word = "SKIP"
+	case err != nil:
+		word = "FAIL"
+	}
+	g.say("gate %s: %s", name, word)
 }
 
 func lastLines(s string, n int) string {

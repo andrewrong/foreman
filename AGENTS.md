@@ -54,5 +54,6 @@ foreman 是 agent-crew 的 Go 重写：程序驱动的 AI 开发流水线。spec
 - go build ./... 与 go test ./... 通过；go vet ./... 无输出；gofmt -l . 无输出
 - 提交前运行 tools/deadcode-new.sh（约 7s）：列出相对 origin/dev/v1 新增的不可达函数，规则同 ship 的 deadcode 闸门
 - 它有输出就删掉该函数或接上调用，否则 ship 会失败
+- 报告前 fetch 并 rebase origin/dev/v1，在本分支运行 foreman ship --check [--with task/x]（含红测、deadcode、advisor）；有 FAIL 不算完成（D-519）
 - 报告：做了什么、对应的 test 名、哪些 spec 条目没能满足及原因、遗留问题
 - 不确定的地方写进报告，不要猜测后当作事实
