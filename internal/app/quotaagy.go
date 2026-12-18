@@ -94,7 +94,7 @@ func (p *AgyUsage) poll(ctx context.Context) {
 		// The model group is the account, so two groups never merge into one
 		// window; the window stays "5h" or "7d" like claude's.
 		p.app.Meters.ObserveModel(meter.ModelWindow{Harness: "agy", Account: r.Group, Window: r.Window,
-			UsedPct: r.UsedPct, ResetsAt: r.ResetsAt, MeasuredAt: now, Status: "allowed"})
+			UsedPct: r.UsedPct, ResetsAt: r.ResetsAt, MeasuredAt: now, Status: "allowed", Source: "agy-usage"})
 	}
 }
 

@@ -64,7 +64,7 @@ func (s *Store) IngestModel(harness, account string, info ClaudeRateLimitInfo, a
 		mw := ModelWindow{Harness: harness, Account: account, Window: name,
 			UsedPct:    int64(math.Round(math.Min(math.Max(w.Utilization, 0), 1) * 100)),
 			MeasuredAt: at, Status: w.Status, OverageStatus: info.OverageStatus,
-			OverageReason: info.OverageDisabledReason, UsingOverage: info.IsUsingOverage}
+			OverageReason: info.OverageDisabledReason, UsingOverage: info.IsUsingOverage, Source: "stream-event"}
 		if w.ResetsAt > 0 {
 			mw.ResetsAt = time.Unix(w.ResetsAt, 0)
 		}

@@ -32,3 +32,13 @@ func TestClaudeStatuslineParse(t *testing.T) {
 		}
 	}
 }
+
+// test:claude-statusline-bad-entry-skipped (D-527 2): one malformed window
+// (a string where a number belongs) is skipped; the other window is still read.
+func TestClaudeStatuslineBadEntrySkipped(t *testing.T) {
+	in := `{"rate_limits":{"five_hour":{"used_percentage":"n/a","resets_at":1797601200},"seven_day":{"used_percentage":48,"resets_at":1797908400}}}`
+	got := ParseStatusLine([]byte(in))
+	if len(got) != 1 || got[0] != (StatusWindow{Window: "7d", UsedPct: 48, ResetsAt: 1797908400}) {
+		t.Fatalf("got %+v, want only the 7d window", got)
+	}
+}

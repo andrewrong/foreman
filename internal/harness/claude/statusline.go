@@ -16,27 +16,24 @@ type statusLimit struct {
 }
 
 // ParseStatusLine extracts the rate-limit windows from the JSON claude pipes
-// to a statusLine command. A window without both fields is skipped, and input
-// without rate_limits (or not JSON) yields nothing: unknown is never a reading.
+// to a statusLine command. A window without both fields, or whose fields are
+// malformed, is skipped on its own (D-527): one bad entry never costs the
+// other window. Input without rate_limits (or not JSON) yields nothing:
+// unknown is never a reading.
 func ParseStatusLine(raw []byte) []StatusWindow {
 	var in struct {
-		RateLimits struct {
-			FiveHour *statusLimit `json:"five_hour"`
-			SevenDay *statusLimit `json:"seven_day"`
-		} `json:"rate_limits"`
+		RateLimits map[string]json.RawMessage `json:"rate_limits"`
 	}
 	if json.Unmarshal(raw, &in) != nil {
 		return nil
 	}
 	var out []StatusWindow
-	for _, w := range []struct {
-		name string
-		l    *statusLimit
-	}{{"5h", in.RateLimits.FiveHour}, {"7d", in.RateLimits.SevenDay}} {
-		if w.l == nil || w.l.UsedPct == nil || w.l.ResetsAt == nil {
+	for _, w := range []struct{ key, name string }{{"five_hour", "5h"}, {"seven_day", "7d"}} {
+		var l statusLimit
+		if json.Unmarshal(in.RateLimits[w.key], &l) != nil || l.UsedPct == nil || l.ResetsAt == nil {
 			continue
 		}
-		out = append(out, StatusWindow{Window: w.name, UsedPct: *w.l.UsedPct, ResetsAt: int64(*w.l.ResetsAt)})
+		out = append(out, StatusWindow{Window: w.name, UsedPct: *l.UsedPct, ResetsAt: int64(*l.ResetsAt)})
 	}
 	return out
 }

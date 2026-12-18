@@ -3178,3 +3178,9 @@ decisions:
     enforced_by: "test:draft-submit-attachments-from-window；test:draft-submit-refused-leaves-no-staging；test:inbox-moves-staged-attachments；test:inbox-rejects-bad-attachments；test:inbox-moves-staged-attachments-wired；test:draft-submit-stores-design"
     status: active
     # end D-526
+  - id: D-527
+    date: 2026-12-18
+    statement: "（任务 527，owner 批准；事因：2026-12-18 线上 claude 5h 窗口 21:40 重置，此后到 22:19 没有任何 5h 读数被接受，7d 读数 22:00 到达，网页额度卡仍显示旧的 77%（「读数已过期 · 窗口已重置」），因没有记录原始载荷、拒绝或来源而无法追查；补充 D-521，D-521 本身已是 amends 条目，F8 不允许再 amends 它，故 D-521、D-515、D-523 都只在文本里引用，不写 amends）D-527：① 可追溯：POST /v1/quota 的 QuotaCommand 新增 source（foreman quota statusline 填它运行所在的窗口 id，来自 --window），随读数存入 ModelWindow.Source 与 model_quota.source（迁移 work 0031），状态 API 的 quota.windows[] 新增 source（缺省则省略）；流事件来源写 stream-event，agy 写 agy-usage；合并保留的读数的来源就是发送它的来源。② 日志：被拒的整批（harness 不是 claude）、批内被丢弃的窗口都写日志，带来源与原因：未知窗口名、缺 resets_at（<=0）、被合并规则丢弃（resets_at 早于已保留的读数，信息里带保留的 resets_at 与它的来源）。被接受的读数不写日志；同一（来源、窗口、原因）每 30 分钟最多一行，被压掉的次数写在下一行里（每 60 秒转发一次，不节流会撑大日志）。③ 稳健：批内未知窗口名只跳过并记日志，同批已知窗口照常接受（不再整批 409）；客户端 claude.ParseStatusLine 按窗口独立解析，某窗口字段类型错误只跳过该窗口。④ 显示：状态 API 的窗口新增 reset：resets_at 非零且已过，且没有更新的读数；此时 stale 仍为真，used_pct 仍保留原值（数据不改），但网页额度卡不再把旧百分比当标题，只写「已重置，等待新读数」（不画条、不写暂停规则）；新读数（更晚的 resets_at）到达后 reset 即清除。⑤ 暂停与派发：不改。派发门对被动资源早已把已过重置时间的读数按 0 已用计（gate/check.go，窗口已滚过），D-515 ⑦ 说明生产里没有调用方对模型窗口发 Demand，真正暂停派发的是 D-173 的用量上限熔断；本条不新增把重置后窗口当 0% 的逻辑，状态 API 与网页只把它标为已重置、读数未知，不显示为 0%。⑥ 未覆盖：线上根因仍未查明（本条只加追溯手段，没有重放 21:40 的真实载荷）；没有用真实 claude 会话与真实 foremand 验证；网页测试在 web/test/home.test.tsx（pnpm test，无 test:id 追踪）。"
+    enforced_by: "test:quota-source-recorded；test:quota-unknown-window-skipped；test:quota-drop-logged-rate-limited；test:quota-reset-window-status；test:claude-statusline-bad-entry-skipped；test:quota-statusline-cli"
+    status: active
+    # end D-527

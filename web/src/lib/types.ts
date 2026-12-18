@@ -144,6 +144,8 @@ export interface QuotaWindow {
   overage_status?: string
   overage_reason?: string
   using_overage?: boolean
+  source?: string // window or session that sent the reading (D-527)
+  reset?: boolean // resets_at has passed and no newer reading came (D-527)
 }
 
 export interface QuotaStatus {

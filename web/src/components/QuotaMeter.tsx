@@ -43,6 +43,15 @@ function Window({ label, w, pausePct, now }: { label: string; w: QuotaWindow | u
       </div>
     )
   }
+  if (w.reset) {
+    // D-527: the window rolled over and no newer reading came; the old percent is not the headline.
+    return (
+      <div className="opacity-70">
+        <span className="text-xs text-ink-3">{label}</span>
+        <p className="text-[13px] font-[600] text-warn">已重置，等待新读数</p>
+      </div>
+    )
+  }
   const pct = Math.min(100, Math.max(0, Math.round(w.used_pct)))
   const agy = w.harness === 'agy'
   const tone: Tone = w.stale ? 'mute' : agy ? (pct >= 100 ? 'fail' : 'ok') : pct >= pausePct ? 'fail' : pct >= pausePct - 15 ? 'warn' : 'ok'

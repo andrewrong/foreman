@@ -75,6 +75,15 @@ describe('sidebar quota card and footer (D-513, D-515)', () => {
     await waitFor(() => expect(card).toHaveTextContent('读数已过期，取自 3 小时前'))
   })
 
+  it('shows a window past its reset as reset and waiting for a new reading, not the old percent (D-527)', async () => {
+    mount(status((d) => Object.assign(quotaOf(d).windows[0]!, { stale: true, reset: true, resets_at: '2026-12-17T09:40:00Z', measured_at: '2026-12-17T09:30:00Z' })))
+    const card = await screen.findByRole('region', { name: '侧栏模型额度' })
+    await waitFor(() => expect(card).toHaveTextContent('已重置，等待新读数'))
+    expect(within(card).queryByText('78%')).not.toBeInTheDocument()
+    expect(card).not.toHaveTextContent('读数已过期')
+    expect(within(card).getByText('41%')).toBeInTheDocument()
+  })
+
   it('says there is no reading, and that none was ever taken, when the daemon sends no windows', async () => {
     mount(status((d) => (d.resources = { quota: { pause_pct: 90, windows: [] } })))
     const card = await screen.findByRole('region', { name: '侧栏模型额度' })
