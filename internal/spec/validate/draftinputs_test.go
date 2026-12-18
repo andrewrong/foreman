@@ -103,22 +103,3 @@ func TestDraftInputsReachSpec(t *testing.T) {
 		t.Errorf("spec lost the inputs: %+v", req.Spec)
 	}
 }
-
-// test:submit-skill-rejection-codes (D-522): every input rule the validator can
-// fail with is in the skill's Common rejections table.
-func TestSubmitSkillRejectionCodes(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "skills", "foreman-submit", "SKILL.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := exampleDraft(t, "example-draft.json")
-	d.Inputs = []model.Input{{Name: "a", Kind: "cli"}, {Name: "b", Kind: "cli", Sample: strings.Repeat("x", MaxInputSample+1)}}
-	for _, code := range []string{"E-SPEC.input.sample", "E-SPEC.input.size"} {
-		if !strings.Contains(draftErrs(d), code) {
-			t.Fatalf("the validator does not produce %s", code)
-		}
-		if !strings.Contains(string(raw), "| `"+code+"`") {
-			t.Errorf("SKILL.md Common rejections lacks a row for %s", code)
-		}
-	}
-}

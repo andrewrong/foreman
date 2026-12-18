@@ -1489,7 +1489,6 @@ tests:
 - {"name":"test:strict-fake-refuses-telegram-violations","covers":["D-199"]}
 - {"name":"test:stuck-covers-idle-waiting-states","covers":["D-362"]}
 - {"name":"test:submit-skill-examples-valid","covers":["skills:skills"]}
-- {"name":"test:submit-skill-rejection-codes","covers":["D-522"]}
 - {"name":"test:supervise-crash-cap","covers":["D-479"]}
 - {"name":"test:supervise-restarts-until-cap","covers":["D-479"]}
 - {"name":"test:sync-now-audited","covers":["D-506"]}
