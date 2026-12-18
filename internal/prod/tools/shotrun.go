@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
+
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/network"
@@ -72,15 +74,34 @@ func (b *Broker) runBrowser(ctx context.Context, spec ShotSpec) (ShotResult, err
 		return b.capture(ctx, bin, spec, true)
 	}
 	res, err := b.capture(ctx, bin, spec, false)
-	if err != nil && strings.Contains(err.Error(), "No usable sandbox") {
+	switch {
+	case err != nil && strings.Contains(err.Error(), "No usable sandbox"):
 		// The kernel refuses the browser's own sandbox. The page is a
 		// registered loopback target that the Fetch gate keeps read-only, so
 		// run once more without it, and remember it: the failed start costs
-		// seconds of the 20 s budget on a loaded host.
+		// seconds of the budget on a loaded host.
 		b.noSandbox.Store(true)
 		return b.capture(ctx, bin, spec, true)
+	case err != nil && startedWithoutReason(err):
+		// The browser died at start and chromedp caught none of its stderr
+		// (a loaded host lets the process exit before the pipe is read; seen
+		// on a container whose seccomp refuses user namespaces). Without a
+		// reason the sandbox is the likeliest one, so try once without it,
+		// and remember it only if that start works (D-508).
+		res, err2 := b.capture(ctx, bin, spec, true)
+		if err2 == nil {
+			b.noSandbox.Store(true)
+		}
+		return res, err2
 	}
 	return res, err
+}
+
+// startedWithoutReason reports a browser start failure that carries no
+// browser output after "chrome failed to start:".
+func startedWithoutReason(err error) bool {
+	_, rest, ok := strings.Cut(err.Error(), "chrome failed to start:")
+	return ok && strings.TrimSpace(rest) == ""
 }
 
 func (b *Broker) hostRefusesSandbox() bool {
@@ -141,6 +162,22 @@ func (l *pageLog) allow(host string, e *fetch.EventRequestPaused) (bool, string)
 	return true, ""
 }
 
+// leanBrowserFlags keeps the browser to as few processes as the page needs
+// (D-508). A start is a race for CPU on a loaded host: each extra process
+// (the GPU process, the zygote) is another start-up that has to be scheduled
+// before the DevTools socket opens, and under a loaded CI shard that start-up
+// alone ran past the 20 s budget.
+func leanBrowserFlags(noSandbox bool) []chromedp.ExecAllocatorOption {
+	opts := []chromedp.ExecAllocatorOption{
+		chromedp.Flag("in-process-gpu", true),
+		chromedp.Flag("disable-software-rasterizer", true),
+	}
+	if noSandbox { // the zygote only exists to feed the sandbox
+		opts = append(opts, chromedp.Flag("no-zygote", true))
+	}
+	return opts
+}
+
 // capture loads spec.URL in a headless browser and takes a full-page PNG
 // (cut at shotHeightMax). The page is only read (D-503).
 func (b *Broker) capture(ctx context.Context, bin string, spec ShotSpec, noSandbox bool) (ShotResult, error) {
@@ -150,12 +187,16 @@ func (b *Broker) capture(ctx context.Context, bin string, spec ShotSpec, noSandb
 	}
 	opts := append([]chromedp.ExecAllocatorOption{}, chromedp.DefaultExecAllocatorOptions[:]...)
 	opts = append(opts, chromedp.ExecPath(bin), chromedp.Flag("disable-gpu", true))
+	opts = append(opts, leanBrowserFlags(noSandbox)...)
+	opts = append(opts, chromedp.WSURLReadTimeout(shotStartTimeout))
 	if noSandbox {
 		opts = append(opts, chromedp.NoSandbox)
 	}
 	actx, cancelA := chromedp.NewExecAllocator(ctx, opts...)
 	defer cancelA()
-	cctx, cancelC := chromedp.NewContext(actx)
+	// chromedp also dials the DevTools socket on its own 10 s limit, which a
+	// starved host overruns after the browser printed its URL (D-508).
+	cctx, cancelC := chromedp.NewContext(actx, chromedp.WithBrowserOption(chromedp.WithDialTimeout(shotStartTimeout)))
 	defer cancelC()
 
 	l := &pageLog{urls: map[network.RequestID]string{}}
@@ -193,8 +234,15 @@ func (b *Broker) capture(ctx context.Context, bin string, spec ShotSpec, noSandb
 		}
 	})
 
+	// Start the browser first, on the start budget; the page work then has
+	// its own shotTimeout, so a slow start does not eat it (D-508).
+	if err := chromedp.Run(cctx); err != nil {
+		return ShotResult{}, fmt.Errorf("screenshot failed: %w", err)
+	}
+	pctx, cancelP := clock.WithTimeout(cctx, b.Clock, shotTimeout)
+	defer cancelP()
 	var png []byte
-	err = chromedp.Run(cctx,
+	err = chromedp.Run(pctx,
 		network.Enable(), runtime.Enable(), page.SetLifecycleEventsEnabled(true),
 		fetch.Enable(),
 		chromedp.EmulateViewport(int64(spec.Width), 800),

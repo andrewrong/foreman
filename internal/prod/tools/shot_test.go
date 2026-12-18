@@ -21,15 +21,17 @@ func pngMagic() []byte { return []byte("\x89PNG\r\n\x1a\n") }
 
 // shotSpy stands in for the browser: it records what it was asked to load.
 type shotSpy struct {
-	calls    []ShotSpec
-	deadline time.Time
-	res      ShotResult
-	err      error
+	calls []ShotSpec
+	hold  func(context.Context) // runs inside the call, to drive the injected clock
+	res   ShotResult
+	err   error
 }
 
 func (s *shotSpy) shoot(ctx context.Context, spec ShotSpec) (ShotResult, error) {
 	s.calls = append(s.calls, spec)
-	s.deadline, _ = ctx.Deadline()
+	if s.hold != nil {
+		s.hold(ctx)
+	}
 	return s.res, s.err
 }
 
@@ -113,15 +115,25 @@ func TestProdShotAuditRow(t *testing.T) {
 	}
 }
 
-// D-503: the page load has a 20s limit, the png a size cap, the logged
+// D-503, D-508: the page work has a 20s limit and the browser start its own
+// 60s one (the outer call limit is their sum), the png a size cap, the logged
 // console and failed-request lists a count and length cap.
 func TestProdShotCaps(t *testing.T) {
 	w, spy := shotWorld(t, "http://127.0.0.1:8123")
+	var before, after error
+	spy.hold = func(ctx context.Context) {
+		w.clk.Advance(80*time.Second - time.Nanosecond)
+		before = ctx.Err()
+		w.clk.Advance(time.Nanosecond)
+		<-ctx.Done()
+		after = context.Cause(ctx)
+	}
 	if _, err := w.do(Request{Project: "demo", Tool: "shot", Target: "web", As: "ann"}); err != nil {
 		t.Fatal(err)
 	}
-	if want := w.clk.Now().Add(20 * time.Second); !spy.deadline.Equal(want) {
-		t.Errorf("the browser context deadline is %v, want the injected clock + 20s = %v", spy.deadline, want)
+	spy.hold = nil
+	if before != nil || !errors.Is(after, context.DeadlineExceeded) {
+		t.Errorf("the browser context must live until the injected clock passes 60s start + 20s page: before=%v after=%v", before, after)
 	}
 
 	spy.res.PNG = append(append([]byte{}, pngMagic()...), make([]byte, 9<<20)...)
@@ -324,13 +336,13 @@ func TestProdShotRetriesWithoutSandboxWhenKernelRefuses(t *testing.T) {
 	}{
 		{"sandbox refused", "FATAL:zygote_host_impl_linux.cc:144] No usable sandbox! see docs", 2},
 		{"other failure", "FATAL: missing libfoo.so", 1},
+		{"start dies with no reason given (D-508)", "", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fake, runs := fakeBrowser(t, tc.stderr)
 			w, _ := shotWorld(t, "http://127.0.0.1:8123")
 			w.b.Shot = nil
 			w.b.BrowserPath = fake
-			w.b.Clock = clock.Real() // the browser start is real
 			w.b.UserNSRefused = func() bool { return false }
 			_, err := w.do(Request{Project: "demo", Tool: "shot", Target: "web", As: "ann"})
 			if err == nil {
@@ -363,7 +375,7 @@ func TestProdShotStartsWithoutSandboxWhenHostRefusesIt(t *testing.T) {
 	t.Run("known refusal skips the sandbox first", func(t *testing.T) {
 		fake, runs := fakeBrowser(t, "FATAL: whatever")
 		w, _ := shotWorld(t, "http://127.0.0.1:8123")
-		w.b.Shot, w.b.BrowserPath, w.b.Clock = nil, fake, clock.Real()
+		w.b.Shot, w.b.BrowserPath = nil, fake
 		w.b.UserNSRefused = func() bool { return true }
 		call(w)
 		data, _ := os.ReadFile(runs)
@@ -374,7 +386,7 @@ func TestProdShotStartsWithoutSandboxWhenHostRefusesIt(t *testing.T) {
 	t.Run("a refusal found by the retry is remembered", func(t *testing.T) {
 		fake, runs := fakeBrowser(t, "FATAL: No usable sandbox! x")
 		w, _ := shotWorld(t, "http://127.0.0.1:8123")
-		w.b.Shot, w.b.BrowserPath, w.b.Clock = nil, fake, clock.Real()
+		w.b.Shot, w.b.BrowserPath = nil, fake
 		w.b.UserNSRefused = func() bool { return false }
 		call(w)
 		call(w)
