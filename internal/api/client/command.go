@@ -19,8 +19,9 @@ import (
 var ErrDaemonDown = errors.New("the daemon is not running (status is read-only); start foreman daemon first")
 
 // NoteAdd leaves a note for the main window as from (D-378).
-func NoteAdd(ctx context.Context, socket, from, text string) (string, error) {
-	return post(ctx, socket, server.NoteAddPath, server.NoteAddCommand{From: from, Text: text})
+// askID names an open ask the note is about ("" for none, D-516).
+func NoteAdd(ctx context.Context, socket, from, text, askID string) (string, error) {
+	return post(ctx, socket, server.NoteAddPath, server.NoteAddCommand{From: from, Text: text, Ask: askID})
 }
 
 // WindowNote asks the daemon to leave text, signed from, in the mailbox of every

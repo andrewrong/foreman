@@ -825,7 +825,7 @@ tests:
 - {"name":"test:logs-command-reads-host-and-external","covers":["D-478"]}
 - {"name":"test:logs-command-usage","covers":["D-478"]}
 - {"name":"test:loop-steps-bounded","covers":["D-202"]}
-- {"name":"test:main-note-add-notifies-owner","covers":["D-378"]}
+- {"name":"test:main-note-add-notifies-owner","covers":["D-378","D-516"]}
 - {"name":"test:main-note-cli","covers":["D-378"]}
 - {"name":"test:main-note-saved-without-notify","covers":["D-378"]}
 - {"name":"test:main-note-store","covers":["D-378"]}
@@ -876,6 +876,9 @@ tests:
 - {"name":"test:node-modules-plan-refuses-nested-and-pattern-members","covers":["D-180"]}
 - {"name":"test:node-modules-refuses-planted-links","covers":["D-180"]}
 - {"name":"test:node-modules-run-links-the-warm-install-and-skips-prepare","covers":["D-180"]}
+- {"name":"test:note-ask-flag-reaches-daemon","covers":["D-516"]}
+- {"name":"test:note-carries-ask-buttons","covers":["D-516"]}
+- {"name":"test:note-picks-its-ask","covers":["D-516"]}
 - {"name":"test:noter-run-id-fits-short-tmp","covers":["D-502"]}
 - {"name":"test:notify-ask-resumes-at-next-part-after-restart","covers":["D-199"]}
 - {"name":"test:notify-permanent-failure-survives-restart","covers":["D-199"]}

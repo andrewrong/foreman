@@ -17,6 +17,8 @@ const (
 type NoteAddCommand struct {
 	From string `json:"from"`
 	Text string `json:"text"`
+	// Ask is the id of an open ask the note is about (--ask, D-516); "" for none.
+	Ask string `json:"ask,omitempty"`
 }
 
 // NoteDoneCommand is the body of a POST to NoteDonePath.
@@ -27,7 +29,7 @@ type NoteDoneCommand struct {
 // NoteHooks is what foremand offers the note commands; a nil Source.Notes
 // answers 501.
 type NoteHooks struct {
-	Add  func(ctx context.Context, from, text string) (string, error)
+	Add  func(ctx context.Context, from, text, askID string) (string, error)
 	List func(ctx context.Context) (string, error)
 	Done func(ctx context.Context, id int64) (string, error)
 }
@@ -35,7 +37,7 @@ type NoteHooks struct {
 func (s Source) mountNotes(mux *http.ServeMux) {
 	h := s.Notes
 	jsonPost(mux, NoteAddPath, h != nil, func(ctx context.Context, c NoteAddCommand) (string, error) {
-		return h.Add(ctx, c.From, c.Text)
+		return h.Add(ctx, c.From, c.Text, c.Ask)
 	})
 	jsonPost(mux, NoteListPath, h != nil, func(ctx context.Context, _ Command) (string, error) { return h.List(ctx) })
 	jsonPost(mux, NoteDonePath, h != nil, func(ctx context.Context, c NoteDoneCommand) (string, error) {

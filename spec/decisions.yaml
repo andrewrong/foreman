@@ -3103,3 +3103,9 @@ decisions:
     enforced_by: "test:window-reports-new-session-to-herdr；test:window-report-follows-session-changes；test:window-report-skips-repeated-session；test:window-report-ends-with-window；test:window-report-survives-herdr-failure；test:window-report-follower-needs-pane；test:window-process-alive"
     status: active
     # end D-517
+  - id: D-516
+    date: 2026-12-18
+    statement: "（任务 516，owner 在手机上收到主窗口留言「[需审批] R-optdesk-293 coder 用到 125 回合超上限 100 …，Q-…」，纯文本、被截断、没有按钮，无法在手机上答复；补充 D-378，D-110 ② 与 D-012 只在文本里引用）D-516：① 根因（线上 work 库只读核对）：Q-optdesk-120 是 H5（hold_turns）询问，D-110 ② 规定开发持有项（H5、H7）不发 owner 的 Telegram（ask.Store.Unsent 排除它们），所以它从来没有自己的消息，notify_queue 里也没有它；owner 只收到主窗口用 foreman note 转发的那条留言，而留言是纯文本且 note.Summary 只取首行前 60 个字符。不是 Telegram 去重或投递故障，是设计如此加上留言这条唯一通道没有按钮。② 留言可带询问的按钮：foreman note 与 note add 新增 --ask Q-id（也接受 --ask=Q-id；缺编号或缺正文为用法错误，退出码 2），经 /v1/note-add 的 ask 字段到 foremand；没有显式编号时，从留言正文里找 Q-<项目>-<数字> 形的编号，只有恰好一个是未决询问时才带它的按钮（多个、都已处理、编号不存在都保持纯文本）。显式编号不存在则整条留言被拒绝（不保存、不发送）；显式编号已处理则照常保存并发纯文本，回复说明该询问已处理。③ 按钮就是该询问选项的按钮（含推荐标记），回调数据为 ask|<Q>|<选项>|n（超过 64 字节时退回不带 |n 的普通形式），点击走与询问本身消息完全相同的 Answerer.Answer（同一回调处理、同一 owner_answer 事件与审计）；点击后留言消息保留原文并在其下写「已回答：…」，按钮撤掉；询问已被回答后再点留言上的按钮，与已回答询问的旧按钮一样：不再回答，写明「该询问已处理…本次点击无效」。④ 留言正文不再截断：发完整正文（头部「主窗口留言 #N（来自 X）：」加全文），超过 Telegram 限制的部分由 deliver 分段，按钮挂在最后一段；没有询问的留言仍是纯文本，只是同样不再截断。未覆盖：没有对真实 Telegram 与线上 foremand 做过验证（用假 Telegram 服务器与真实装配的 App、socket、poller 验证）；留言超过一条消息时，点击后编辑的只是最后一段。"
+    enforced_by: "test:note-ask-flag-reaches-daemon；test:note-picks-its-ask；test:note-carries-ask-buttons；test:main-note-add-notifies-owner"
+    status: active
+    # end D-516
