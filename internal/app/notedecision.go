@@ -79,7 +79,8 @@ func (a *App) tapFallback(cfg Config, other func(context.Context, string, string
 		if utf8.RuneCountInString(q) > 100 {
 			q = string([]rune(q)[:100]) + "…"
 		}
-		text := fmt.Sprintf("note #%d answered: %s (%s). Question: %s", id, option, labelOf(res.Ask.Ask, option), q)
+		labelOf, _ := note.Label(res.Ask.Options, option)
+		text := fmt.Sprintf("note #%d answered: %s (%s). Question: %s", id, option, labelOf, q)
 		if a.pushMain(cfg, text) {
 			if err := st.Done(ctx, id); err != nil && cfg.Logf != nil {
 				cfg.Logf("note %d answered but not marked done: %v", id, err)
@@ -108,13 +109,4 @@ func (a *App) pushMain(cfg Config, text string) bool {
 		cfg.Logf("decision answer wake main: %v", err)
 	}
 	return true
-}
-
-func labelOf(a ask.Ask, option string) string {
-	for _, o := range a.Options {
-		if o.ID == option {
-			return o.Label
-		}
-	}
-	return option
 }

@@ -63,6 +63,16 @@ func CheckOptions(opts []ask.Option) error {
 	return nil
 }
 
+// Label is the button label of option id, and false when opts has no such option.
+func Label(opts []ask.Option, id string) (string, bool) {
+	for _, o := range opts {
+		if o.ID == id {
+			return o.Label, true
+		}
+	}
+	return id, false
+}
+
 // AddDecision saves a decision note and returns its id.
 func (s Store) AddDecision(ctx context.Context, from, question string, opts []ask.Option) (int64, error) {
 	if err := CheckOptions(opts); err != nil {

@@ -44,13 +44,20 @@ func TestParseArgs(t *testing.T) {
 			t.Errorf("%v: err %v, want usage", in, err)
 		}
 	}
-	for _, opt := range []string{"nolabel", "a|b=x", "a=x", "a=x\x00", "a=x"} {
-		in := []string{"--decide", "q", "--option", opt}
-		if opt == "a|b=x" {
-			in = append(in, "--option", "c=y")
+	badOpts := map[string][]string{
+		"no label":       {"a=x", "nolabel=", "c=y"},
+		"no equals":      {"a=x", "nolabel"},
+		"pipe in id":     {"a|b=x", "c=y"},
+		"too many":       {"a=1", "b=2", "c=3", "d=4"},
+		"one is no pick": {"a=x"},
+	}
+	for name, opts := range badOpts {
+		in := []string{"--decide", "q"}
+		for _, o := range opts {
+			in = append(in, "--option", o)
 		}
 		if _, err := ParseArgs(in); err == nil || errors.Is(err, ErrUsage) {
-			t.Errorf("%q: err %v, want an option error", opt, err)
+			t.Errorf("%s: err %v, want an option error", name, err)
 		}
 	}
 	if _, err := ParseArgs([]string{"--decide", "q", "--option", "a=x", "--option", "a=y"}); err == nil {

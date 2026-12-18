@@ -159,10 +159,8 @@ func decisionLine(n Note) string {
 		return "等待 owner 回答：" + strings.Join(ids, " / ")
 	}
 	label := n.Answer
-	for _, o := range n.Options {
-		if o.ID == n.Answer {
-			label = n.Answer + "（" + o.Label + "）"
-		}
+	if l, ok := Label(n.Options, n.Answer); ok {
+		label += "（" + l + "）"
 	}
 	return "owner 已回答：" + label
 }
