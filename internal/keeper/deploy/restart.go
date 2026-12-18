@@ -51,7 +51,7 @@ func (d *Deployer) restart(ctx context.Context, s *services.Service, keep bool) 
 		d.notify("服务 "+s.Name+" 重启失败（未重启）："+format, a...)
 		return res
 	}
-	if spec(s).OwnerStopped() { // D-212
+	if Spec(s).OwnerStopped() { // D-212
 		res.Detail = "服务由 owner 停止"
 		return fail("服务由 owner 停止；foreman start %s 启动", s.Name)
 	}
@@ -124,7 +124,7 @@ func (d *Deployer) restartNow(ctx context.Context, s *services.Service, res Resu
 		return res
 	}
 	res.To = prev
-	if err := d.Sup.Start(spec(s), false); err != nil {
+	if err := d.Sup.Start(Spec(s), false); err != nil {
 		d.notify("服务 %s 重启后健康检查未通过（%s），回滚后启动失败：%v", s.Name, why, err)
 		return res
 	}

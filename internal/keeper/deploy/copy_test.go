@@ -37,7 +37,7 @@ func TestCopyTreeResultStartsWhileOthersFork(t *testing.T) {
 	defer close(stop)
 	for i := range 60 {
 		dst := filepath.Join(base, fmt.Sprint(i))
-		if err := copyTree(src, dst); err != nil {
+		if err := CopyTree(src, dst); err != nil {
 			t.Fatal(err)
 		}
 		if err := exec.Command(filepath.Join(dst, "app")).Run(); err != nil {

@@ -20,7 +20,7 @@ type busyWait struct {
 // busy_max the answer is false, with one notice to the owner. A service the
 // owner stopped runs nothing, so it never waits (D-212).
 func (d *Deployer) busyNow(ctx context.Context, s *services.Service) (bool, string) {
-	if len(s.BusyCheck) == 0 || spec(s).OwnerStopped() {
+	if len(s.BusyCheck) == 0 || Spec(s).OwnerStopped() {
 		return false, ""
 	}
 	if d.busyWaits == nil {

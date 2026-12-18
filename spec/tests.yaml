@@ -1172,6 +1172,7 @@ tests:
 - {"name":"test:rehearsal-warm-retries-failed-head","covers":["D-484"]}
 - {"name":"test:rehearsal-warms-cache-first","covers":["D-484"]}
 - {"name":"test:rehearse-route-does-not-block-others","covers":["D-425"]}
+- {"name":"test:release-assemble-completes-payload","covers":["D-525"]}
 - {"name":"test:repair-cap-one-per-failure","covers":["D-321"]}
 - {"name":"test:repair-handoff-note-sections","covers":["D-301"]}
 - {"name":"test:repair-round-fresh-session","covers":["D-301"]}
@@ -1271,6 +1272,7 @@ tests:
 - {"name":"test:scheduler-starts-nothing-while-draining","covers":["D-140","D-148"]}
 - {"name":"test:secret-file-check","covers":["D-026"]}
 - {"name":"test:secrets-dir-hygiene","covers":["privguard:P6"]}
+- {"name":"test:self-deploy-payload-from-new-binary","covers":["D-525"]}
 - {"name":"test:self-deploy-ships-skills","covers":["D-522"]}
 - {"name":"test:selfupdate-rollback","covers":["D-047","D-136","D-140"]}
 - {"name":"test:sem-sweep-removes-orphan-pg-sets","covers":["D-447"]}

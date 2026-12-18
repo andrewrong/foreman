@@ -13,7 +13,7 @@ const ExternalDeployMsg = "external services are not deployed; upgrade the progr
 // version, drain or rollback, just stop, start and settle. The caller holds mu.
 func (d *Deployer) restartExternal(ctx context.Context, s *services.Service) Result {
 	res := Result{Service: s.Name, Result: ResultFailed}
-	if spec(s).OwnerStopped() {
+	if Spec(s).OwnerStopped() {
 		res.Detail = "服务由 owner 停止"
 		d.notify("服务 %s 重启失败（未重启）：服务由 owner 停止；foreman start %s 启动", s.Name, s.Name)
 		return res

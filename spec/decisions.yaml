@@ -3155,3 +3155,11 @@ decisions:
     enforced_by: "test:draft-inputs-optional；test:draft-input-sample-required；test:draft-input-size-cap；test:draft-inputs-reach-spec；test:draft-warnings-external-input；test:draft-check-warns-external-input-without-samples；test:draft-input-without-sample-rejected；test:context-names-real-input-samples；test:prepare-writes-input-samples；test:blueprint-inputs-reach-sessions；test:self-deploy-ships-skills；test:window-skill-link；test:window-skill-link-careful；test:window-role-files-requirement"
     status: active
     # end D-522
+
+  - id: D-525
+    date: 2026-12-18
+    amends: D-522
+    statement: "（任务 525，owner 批准；事因：foreman ship 用当前在线的旧二进制部署，release 内容的任何改动晚一次部署才生效——D-522 加 skills/ 后首次部署仍只带 bin/）D-525：foreman 自身 release 的内容由被部署的提交定义，而不是由执行部署的 keeper 定义。① deploy.SelfArtifacts（bin/foreman、skills）是 keeper 自己的下限清单，deploy.Self 的 Artifacts 取它，keeper 照旧把它们从工作区复制进 releases/<sha>/。② Self 的预切换检查（Check，在切换前对新装好的 release 运行）先执行新二进制的 `release/bin/foreman release assemble --src <工作区> <release>`（隐藏子命令），再执行 version。新二进制按它自己的 SelfArtifacts 补齐 release 中缺少的条目（已存在的条目不覆盖：正在运行的二进制在其中，覆盖会 ETXTBSY）；检出里取不到某条目则退出 1，检查失败，结果为 failed 且 NotSwitched，current 不动，owner 通知里带原因。③ 子命令不存在（旧提交的二进制，打印用法并退出 2）按容忍处理：release 保持 keeper 复制的内容。④ 因此下一次改变 release 内容（新增条目）的提交，第一次部署就带上新内容；缺失在切换前被拒绝，而不是切换后才发现，所以不另设切换后的载荷检查。⑤ 本分支自身的首次部署仍由旧部署器（已复制 bin 与 skills）完成。未覆盖：没有用真实 foreman 二进制经真实 keeper 部署走过一遍，部署层测试用 shell 桩二进制，真实 release assemble 在进程内测试。"
+    enforced_by: "test:self-deploy-payload-from-new-binary；test:release-assemble-completes-payload"
+    status: active
+    # end D-525

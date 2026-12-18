@@ -149,7 +149,7 @@ func (d *Deployer) install(svc *services.Service, sha string) error {
 		return err
 	}
 	for _, a := range svc.Artifacts {
-		if err := copyTree(filepath.Join(src, a), filepath.Join(tmp, a)); err != nil {
+		if err := CopyTree(filepath.Join(src, a), filepath.Join(tmp, a)); err != nil {
 			os.RemoveAll(tmp)
 			return fmt.Errorf("artifact %s: %w", a, err)
 		}
@@ -167,7 +167,7 @@ func (d *Deployer) install(svc *services.Service, sha string) error {
 
 const stampFile = ".deployed"
 
-func copyTree(src, dst string) error {
+func CopyTree(src, dst string) error {
 	return filepath.WalkDir(src, func(p string, e fs.DirEntry, err error) error {
 		if err != nil {
 			return err
