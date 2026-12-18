@@ -1,0 +1,11 @@
+{
+  "generated_at": "2026-12-17T10:00:00Z",
+  "build": "test",
+  "daemon": { "up": true },
+  "data": {
+    "rows": [
+      { "ts": "2026-12-17T09:58:00Z", "op": "cancel", "target": "R-9", "result": "refused", "reason": "取消需要确认（confirm）" },
+      { "ts": "2026-12-17T09:50:00Z", "op": "answer", "target": "A-7", "result": "allowed", "option": "sqlite" }
+    ]
+  }
+}

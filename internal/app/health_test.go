@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"io"
 	"path/filepath"
 	"strings"
@@ -111,6 +112,7 @@ type healthRig struct {
 	issues *failure.IssueLog
 	brk    *failure.Breaker
 	clean  *fakeCleaner
+	branch string // head the branch-head hook reports; empty = unreadable
 }
 
 // newHealthRig serves two projects with one scheduler; only project a has a
@@ -140,7 +142,13 @@ func newHealthRig(t *testing.T) *healthRig {
 	}
 	r.sched, err = sched.New(sched.Deps{DB: stores.Work, Engine: eng, Clock: clk, Halted: func() bool { return r.app.holdSessions(Config{Home: r.home, Clock: clk})() },
 		Gate: gate.New(gate.Options{Clock: clk, Config: mc, Meters: meters, Ledger: ledger.New()}), Meters: meters,
-		Home: r.home, Procs: noProcs{}, Projects: []sched.Project{project("a", r.a, ha.Open), project("b", r.b, nil)}})
+		Home: r.home, Procs: noProcs{}, Projects: []sched.Project{project("a", r.a, ha.Open), project("b", r.b, nil)},
+		BranchHead: func(context.Context, string) (string, error) {
+			if r.branch == "" {
+				return "", errors.New("no branch head in this rig")
+			}
+			return r.branch, nil
+		}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -85,8 +85,16 @@ export interface Wait {
   text?: string
   title?: string
   situation?: string
+  options?: AskOption[]
   deadline?: string
   dev?: boolean
+}
+
+// AskOption is one answer an open ask offers (D-507: the web console answers with it).
+export interface AskOption {
+  id: string
+  label: string
+  effect?: string
 }
 
 export interface Session {

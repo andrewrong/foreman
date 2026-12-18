@@ -231,7 +231,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		return fail(err)
 	}
 	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Alive: stages.ProcAlive, Startup: app.StartupLines, Health: app.HealthLines, Issues: app.IssueLines, Caches: app.CacheLines, Resources: app.ResourceStatus,
-		Breaker: app.breaker.Reason, QuotaPause: app.breaker.PausedUntil, Resume: app.Resume, Cancel: app.Cancel, Answer: app.Answer, Asks: app.Asks, ResumeAll: app.ResumeAll, SyncNow: func(c context.Context, source string) server.SyncNowReply { return app.SyncNow(c, cfg.Clock, source) }, Onboard: app.OnboardCommand, Rehearse: app.OnboardRehearse, L0Try: app.L0Try, OnboardLines: app.OnboardLines,
+		Breaker: app.breaker.Reason, QuotaPause: app.breaker.PausedUntil, Resume: app.Resume, Cancel: app.Cancel, Answer: app.Answer, Asks: app.Asks, ResumeAll: app.ResumeAll, WebOp: app.WebOpHook(cfg.Clock), SyncNow: func(c context.Context, source string) server.SyncNowReply { return app.SyncNow(c, cfg.Clock, source) }, Onboard: app.OnboardCommand, Rehearse: app.OnboardRehearse, L0Try: app.L0Try, OnboardLines: app.OnboardLines,
 		ReqAdd: app.AddRequirement, ReqAfter: app.ReqAfter, ReqPriority: app.ReqPriority, Tracking: app.TrackingProjects, Keeper: app.keeperHooks(notify, home, cfg.Clock), Lifecycle: app.LifecycleHooks(cfg.Clock), Config: rl.StatusLines,
 		Prod: app.ProdHooks(cfg, func(name string) (*schema.Project, bool) {
 			p, ok := rl.Current().Projects[name]

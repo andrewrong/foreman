@@ -1536,8 +1536,13 @@ tests:
 - {"name":"test:warm-trims-cache","covers":["D-385"]}
 - {"name":"test:warm-version-held-by-two-runs-survives-swap","covers":["D-178"]}
 - {"name":"test:warm-writes-an-empty-record-for-a-project-without-dependencies","covers":["D-178"]}
+- {"name":"test:web-audit-list","covers":["D-507"]}
 - {"name":"test:web-config","covers":["D-490"]}
 - {"name":"test:web-no-github-import","covers":["D-490"]}
+- {"name":"test:web-op-answer","covers":["D-507"]}
+- {"name":"test:web-op-cancel-resume","covers":["D-507"]}
+- {"name":"test:web-op-refusals","covers":["D-507"]}
+- {"name":"test:web-ops-composed","covers":["D-507"]}
 - {"name":"test:web-post-guards","covers":["D-490"]}
 - {"name":"test:web-proxy-allowlist","covers":["D-490"]}
 - {"name":"test:web-proxy-daemon-down","covers":["D-490"]}
@@ -1556,6 +1561,7 @@ tests:
 - {"name":"test:web-services-unknown-not-healthy","covers":["D-490"]}
 - {"name":"test:web-starts-with-zero-config","covers":["D-490"]}
 - {"name":"test:web-sync-now-operation","covers":["D-506"]}
+- {"name":"test:web-write-operations","covers":["D-507"]}
 - {"name":"test:window-add-creates-data","covers":["D-373"]}
 - {"name":"test:window-add-cwd-flag-wins","covers":["D-482"]}
 - {"name":"test:window-add-cwd-from-project-config","covers":["D-482"]}

@@ -100,10 +100,11 @@ describe('refresh', () => {
   it('refetches on the refresh button', async () => {
     const api = mount(richStatusUp, servicesUp)
     await screen.findByRole('region', { name: '服务' })
+    await waitFor(() => expect(screen.queryByText('加载中…')).not.toBeInTheDocument())
     const before = api.calls.length
     await userEvent.click(screen.getByRole('button', { name: '刷新' }))
-    await waitFor(() => expect(api.calls.length).toBe(before + 3))
-    expect(api.calls.slice(before).sort()).toEqual(['/api/prs', '/api/services', '/api/v1/status'])
+    await waitFor(() => expect(api.calls.length).toBe(before + 4))
+    expect(api.calls.slice(before).sort()).toEqual(['/api/prs', '/api/services', '/api/v1/status', '/api/v1/web-audit'])
   })
 
   it('refetches every 30 seconds and stops after unmount', async () => {
@@ -122,10 +123,10 @@ describe('refresh', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2_000)
     })
-    expect(api.calls.length).toBe(before + 3)
+    expect(api.calls.length).toBe(before + 4)
     unmount()
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(api.calls.length).toBe(before + 3)
+    expect(api.calls.length).toBe(before + 4)
   })
 })
 

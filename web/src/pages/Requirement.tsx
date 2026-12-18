@@ -1,5 +1,6 @@
 import { Link, useParams } from 'react-router'
 import { cn } from '@/lib/utils'
+import { AskActions, ReqActions } from '@/components/Ops'
 import { Badge } from '@/components/ui/badge'
 import { useApi, useEnvelope } from '@/lib/data'
 import { ago, atMs } from '@/lib/overview'
@@ -58,6 +59,9 @@ export function Requirement() {
   const problem = problemText(r, f)
   const runs = d.runs ?? []
   const asks = d.asks ?? []
+  const waitOf = (ref: string) => (status.env?.data?.waiting ?? []).find((w) => w.kind === 'ask' && w.ref === ref)
+  const handedOff = r.phase === 'handed_off'
+  const cancellable = !finished && (handedOff || (r.hold ?? 'none') !== 'none')
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
       {back}
@@ -72,6 +76,7 @@ export function Requirement() {
           {r.dropped_reason ? <span className="text-xs text-ink-2">原因：{r.dropped_reason}</span> : null}
         </div>
         {problem && !finished ? <p className="text-sm text-ink-2">{problem}</p> : null}
+        {handedOff || cancellable ? <ReqActions id={r.id} resume={handedOff} cancel={cancellable} /> : null}
       </section>
       <Section name="运行" id="runs">
         {runs.length === 0 ? (
@@ -95,6 +100,11 @@ export function Requirement() {
                 <Badge variant={a.status === 'open' ? 'wait' : 'mute'}>{a.status}</Badge>
                 <span className="basis-full text-sm">{a.what}</span>
                 {a.answer ? <span className="basis-full text-xs text-ink-2">回答：{a.answer}</span> : null}
+                {a.status === 'open' && waitOf(a.id) ? (
+                  <div className="basis-full">
+                    <AskActions ask={waitOf(a.id)!} />
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>

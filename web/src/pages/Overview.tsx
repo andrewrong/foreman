@@ -1,7 +1,9 @@
 import { ChevronRight, RefreshCw, TriangleAlert } from 'lucide-react'
 import { Link } from 'react-router'
 import { Banner } from '@/components/Banner'
+import { AuditList } from '@/components/AuditList'
 import { SyncLine } from '@/components/SyncLine'
+import { AskActions, ReqActions } from '@/components/Ops'
 import { Dot, Empty, PageHead, Panel, Sec, TONE_TEXT, TONE_TINT } from '@/components/parts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -30,6 +32,11 @@ function Item({ it }: { it: AttentionItem }) {
         </span>
         <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-3" />
       </Link>
+      {it.act ? (
+        <div className="px-3.5 pb-3">
+          {it.act.kind === 'ask' ? <AskActions ask={it.act.ask} /> : <ReqActions id={it.act.id} resume={it.act.resume} cancel />}
+        </div>
+      ) : null}
     </li>
   )
 }
@@ -195,6 +202,7 @@ export function Overview() {
       </div>
       <UsageCard data={data} now={fetchedAt} />
       <Failures data={data} services={svc?.services ?? null} now={fetchedAt} />
+      <AuditList now={fetchedAt} />
     </div>
   )
 }

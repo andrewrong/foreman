@@ -1,6 +1,6 @@
 import { isProblem, openAskList, type Tone } from './overview'
 import { failingCi, syncFailed, syncNote, type PrsData } from './prs'
-import type { ServicesData, StatusData } from './types'
+import type { ServicesData, StatusData, Wait } from './types'
 
 export interface AttentionItem {
   key: string
@@ -10,6 +10,8 @@ export interface AttentionItem {
   title: string
   desc: string
   to: string
+  // act is the write operation the item offers in place (D-507).
+  act?: { kind: 'ask'; ask: Wait } | { kind: 'req'; id: string; resume: boolean }
 }
 
 export interface Inputs {
@@ -33,13 +35,13 @@ function ownerItems(status: StatusData): AttentionItem[] {
   for (const a of openAskList(status)) {
     const id = a.req_id ?? ''
     asked.add(id)
-    out.push({ key: `ask-${id}-${a.ref}`, tone: 'wait', verb: '回答', title: `${id} 在等你回答`.trim(), desc: a.title || a.text || a.ref || '', to: reqLink(id, 'asks') })
+    out.push({ key: `ask-${id}-${a.ref}`, tone: 'wait', verb: '回答', title: `${id} 在等你回答`.trim(), desc: a.title || a.text || a.ref || '', to: reqLink(id, 'asks'), act: { kind: 'ask', ask: a } })
   }
   for (const r of status.requirements ?? []) {
     if (FINISHED.has(r.phase ?? '') || asked.has(r.id)) continue
     const hold = r.hold ?? 'none'
     if (hold === 'rescue' || hold === 'replan' || (r.phase === 'handed_off' && (r.handoff_class ?? 'owner') === 'owner')) {
-      out.push({ key: `req-${r.id}`, tone: 'fail', verb: '恢复或取消', title: `${r.id} ${r.title ?? ''}`.trim(), desc: r.note || r.reason || (r.phase === 'handed_off' ? '已移交，等你处理' : `需要${hold === 'replan' ? '重新规划' : '救援'}`), to: reqLink(r.id, 'status') })
+      out.push({ key: `req-${r.id}`, tone: 'fail', verb: '恢复或取消', title: `${r.id} ${r.title ?? ''}`.trim(), desc: r.note || r.reason || (r.phase === 'handed_off' ? '已移交，等你处理' : `需要${hold === 'replan' ? '重新规划' : '救援'}`), to: reqLink(r.id, 'status'), act: { kind: 'req', id: r.id, resume: r.phase === 'handed_off' } })
     } else if (hold === 'owner') {
       out.push({ key: `req-${r.id}`, tone: 'wait', verb: r.phase === 'ci_wait' || r.phase === 'merging' ? '合并前审批' : '审批', title: `${r.id} ${r.title ?? ''}`.trim(), desc: '等你决定', to: reqLink(r.id, 'status') })
     }

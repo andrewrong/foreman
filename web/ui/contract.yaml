@@ -13,6 +13,7 @@ apis:
   /api/services/history: { file: fixtures/services.history.golden.json }
   /api/v1/requirements/recent: { file: fixtures/recent.golden.json, wrap: true }
   /api/prs: { file: test/support/prs.json }
+  /api/v1/web-audit: { file: test/support/audit.json }
 
 # Axe rules known to fail on stock library markup; each needs a reason.
 axe_allow: []
@@ -29,6 +30,7 @@ pages:
       - { role: region, name: 用量 }
       - { role: region, name: 流水线 }
       - { role: region, name: 项目 PR }
+      - { role: region, name: 最近的网页操作 }
     empty_state: { text: 没有需要你处理的事项 }
     error_state: { role: alert }
     data:

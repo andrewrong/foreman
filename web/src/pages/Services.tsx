@@ -54,6 +54,11 @@ function Episodes({ eps, failure, now }: { eps: Episode[] | undefined; failure: 
 
 const COLS = 'min-[880px]:grid-cols-[minmax(150px,1.3fr)_96px_minmax(90px,0.8fr)_minmax(120px,1.2fr)_minmax(110px,1fr)]'
 
+// An install-way service is a binary that gets installed, not a process the
+// keeper probes, so it never has health checks (D-507): no empty bar for it.
+const NO_HEALTH = '该服务无健康检查（install 方式，不运行进程）'
+const noHealth = (s: Service) => s.way === 'install'
+
 function Row({ s, now, checks }: { s: Service; now: number; checks: CheckResult[] | undefined }) {
   const h = healthOf(s)
   return (
@@ -69,10 +74,12 @@ function Row({ s, now, checks }: { s: Service; now: number; checks: CheckResult[
       <span className="text-[12.5px] text-ink-2">
         <Deploy s={s} now={now} />
       </span>
-      {checks ? (
+      {checks && !noHealth(s) ? (
         <div className="col-span-full">
           <HealthBar checks={checks} />
         </div>
+      ) : checks ? (
+        <p className="col-span-full text-xs text-ink-3">{NO_HEALTH}</p>
       ) : null}
     </li>
   )
@@ -187,7 +194,7 @@ export function ServiceDetail() {
           {hist.checksByName ? (
             <Sec name="健康检查">
               <Panel className="px-3.5 py-3 pt-8">
-                <HealthBar checks={hist.checksByName.get(s.name) ?? []} />
+                {noHealth(s) ? <p className="text-xs text-ink-3">{NO_HEALTH}</p> : <HealthBar checks={hist.checksByName.get(s.name) ?? []} />}
               </Panel>
             </Sec>
           ) : null}
