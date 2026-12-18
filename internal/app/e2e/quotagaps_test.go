@@ -15,6 +15,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 type quotaRig struct {
@@ -51,7 +52,7 @@ func newQuotaRig(t *testing.T) *quotaRig {
 	f := NewFixture(t)
 	r := &quotaRig{f: f, clk: clock.NewFake(time.Unix(1_800_000_000, 0))}
 	r.a = composeQuota(t, f, r.clk)
-	home, _ := os.MkdirTemp("/tmp", "fmq")
+	home, _ := os.MkdirTemp(testkit.ShortRoot(), "fmq")
 	t.Cleanup(func() { os.RemoveAll(home) })
 	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
 		t.Fatal(err)
