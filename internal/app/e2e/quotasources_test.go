@@ -108,8 +108,6 @@ func TestQuotaStatuslineEndToEnd(t *testing.T) {
 	check(composeQuota(t, f, clk), true)
 }
 
-const agyUsageOut = `{"usage":{"modelGroups":[{"name":"Gemini Pro","remainingFraction":0.62,"resetTime":"2027-01-15T12:00:00Z"}]}}`
-
 // test:quota-agy-poll (D-521 3): the daemon polls agy for its model group
 // quota when the reading is missing or older than 15 minutes, shows it in the
 // status next to the claude windows, and polls again only when it is old. An
@@ -121,7 +119,11 @@ func TestQuotaAgyPoll(t *testing.T) {
 	a := composeQuota(t, f, clk)
 	calls := filepath.Join(t.TempDir(), "calls")
 	fake := filepath.Join(t.TempDir(), "agy")
-	script := "#!/bin/sh\necho x >> " + calls + "\nprintf '%s' '" + agyUsageOut + "'\n"
+	capture, err := filepath.Abs(filepath.Join("..", "..", "harness", "agy", "testdata", "usage.json")) // the real agy 1.5.32 capture
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\necho x >> " + calls + "\ncat " + capture + "\n"
 	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -129,8 +131,26 @@ func TestQuotaAgyPoll(t *testing.T) {
 	ctx := context.Background()
 	<-p.Request(ctx)
 	q := a.ResourceStatus(ctx).Quota
-	if q == nil || len(q.Windows) != 1 || q.Windows[0].Harness != "agy" || q.Windows[0].Window != "gemini-pro" || q.Windows[0].UsedPct != 38 {
-		t.Fatalf("quota after poll = %+v", q)
+	if q == nil {
+		t.Fatal("no quota after poll")
+	}
+	// Three enabled buckets; the disabled gemini 5h bucket is absent, not 0% used.
+	// Both groups stay apart through the account, each with its own 5h and 7d.
+	got := map[string]int64{}
+	for _, w := range q.Windows {
+		if w.Harness != "agy" {
+			t.Fatalf("window %+v is not agy", w)
+		}
+		got[w.Account+"/"+w.Window] = w.UsedPct
+	}
+	want := map[string]int64{"gemini-models/7d": 100, "claude-and-gpt-models/7d": 79, "claude-and-gpt-models/5h": 0}
+	if len(got) != len(want) {
+		t.Fatalf("quota after poll = %+v", q.Windows)
+	}
+	for k, v := range want {
+		if g, ok := got[k]; !ok || g != v {
+			t.Fatalf("%s = %d (present %v), want %d: %+v", k, g, ok, v, q.Windows)
+		}
 	}
 	<-p.Request(ctx)
 	clk.Advance(10 * time.Minute)

@@ -134,6 +134,7 @@ export interface StatusData {
 // Code window and the used percent from which the gate pauses model work.
 export interface QuotaWindow {
   harness?: string // 'claude' or 'agy'; the page shows claude's 5h and 7d (D-521)
+  account?: string // 'default' for claude; the model group slug for agy
   window: string
   used_pct: number
   resets_at?: string

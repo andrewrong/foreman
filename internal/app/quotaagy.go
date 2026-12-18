@@ -74,7 +74,7 @@ func (p *AgyUsage) Request(ctx context.Context) <-chan struct{} {
 func (p *AgyUsage) poll(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute) // real-clock: bounds a hung agy process
 	defer cancel()
-	groups, err := p.consult.Usage(ctx)
+	readings, err := p.consult.Usage(ctx)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.inflight = false
@@ -91,9 +91,11 @@ func (p *AgyUsage) poll(ctx context.Context) {
 		return
 	}
 	p.nextAt = now.Add(agyEvery)
-	for _, g := range groups {
-		p.app.Meters.ObserveModel(meter.ModelWindow{Harness: "agy", Account: quotaAccount, Window: g.Name,
-			UsedPct: g.UsedPct, ResetsAt: g.ResetsAt, MeasuredAt: now, Status: "allowed"})
+	for _, r := range readings {
+		// The model group is the account, so two groups never merge into one
+		// window; the window stays "5h" or "7d" like claude's.
+		p.app.Meters.ObserveModel(meter.ModelWindow{Harness: "agy", Account: r.Group, Window: r.Window,
+			UsedPct: r.UsedPct, ResetsAt: r.ResetsAt, MeasuredAt: now, Status: "allowed"})
 	}
 }
 

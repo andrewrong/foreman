@@ -9,9 +9,10 @@ import (
 	"time"
 )
 
-// test:agy-usage-parse (D-521 3): per-model-group remaining/reset become used
-// percent and reset time, whichever key spelling the CLI uses. The fixture
-// format is an ASSUMPTION; real agy output was not available.
+// test:agy-usage-parse (D-521 3): the real `agy usage --json` (agy 1.5.32)
+// yields one reading per enabled bucket, keyed by group slug and window; the
+// fraction is the REMAINING share; a disabled bucket and a malformed one are
+// unknown and give no reading; a missing reset_time stays unknown.
 func TestAgyUsageParse(t *testing.T) {
 	raw, err := os.ReadFile("testdata/usage.json")
 	if err != nil {
@@ -21,17 +22,31 @@ func TestAgyUsageParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reset := time.Date(2026, 12, 18, 20, 0, 0, 0, time.UTC)
-	want := []Group{{"gemini-pro", 38, reset}, {"gemini-flash", 0, reset}, {"claude-and-oss", 88, time.Unix(1797638400, 0)}}
-	if len(got) != 3 {
+	want := []Reading{
+		{"gemini-models", "7d", 100, time.Date(2026, 12, 21, 7, 42, 27, 0, time.UTC)},
+		// gemini-5h is disabled: no reading, never 0% used.
+		{"claude-and-gpt-models", "7d", 79, time.Date(2026, 12, 24, 8, 52, 40, 0, time.UTC)},
+		{"claude-and-gpt-models", "5h", 0, time.Time{}}, // no reset_time
+	}
+	if len(got) != len(want) {
 		t.Fatalf("got %+v", got)
 	}
 	for i := range want {
-		if got[i].Name != want[i].Name || got[i].UsedPct != want[i].UsedPct || !got[i].ResetsAt.Equal(want[i].ResetsAt) {
-			t.Fatalf("group %d: got %+v want %+v", i, got[i], want[i])
+		if got[i].Group != want[i].Group || got[i].Window != want[i].Window || got[i].UsedPct != want[i].UsedPct || !got[i].ResetsAt.Equal(want[i].ResetsAt) {
+			t.Fatalf("reading %d: got %+v want %+v", i, got[i], want[i])
 		}
 	}
-	for _, bad := range []string{``, `nope`, `{}`, `{"models":[]}`, `{"models":[{"name":"x"}]}`} {
+	// The tab-separated "response" text is ignored, even when it disagrees.
+	skew := `{"response":"Gemini Models\tWeekly\t50%\t2030-01-01T00:00:00Z\n","command":{"data":{"groups":[{"name":"G One","buckets":[{"window":"5h","remaining_fraction":0.25}]}]}}}`
+	if g, err := ParseUsage([]byte(skew)); err != nil || len(g) != 1 || g[0] != (Reading{"g-one", "5h", 75, time.Time{}}) {
+		t.Fatalf("response text was not ignored: %+v %v", g, err)
+	}
+	// Only disabled or unreadable buckets: no reading, not an error.
+	none := `{"command":{"data":{"groups":[{"name":"G","buckets":[{"window":"5h","disabled":true,"remaining_fraction":1},{"window":"monthly","remaining_fraction":0.5},{"window":"weekly"}]}]}}}`
+	if g, err := ParseUsage([]byte(none)); err != nil || len(g) != 0 {
+		t.Fatalf("unreadable buckets gave %+v %v", g, err)
+	}
+	for _, bad := range []string{``, `nope`, `{}`, `{"command":{"data":{"groups":[]}}}`, `{"models":[{"name":"x"}]}`} {
 		if g, err := ParseUsage([]byte(bad)); err == nil {
 			t.Fatalf("%q parsed to %+v", bad, g)
 		}

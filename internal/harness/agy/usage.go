@@ -20,18 +20,19 @@ type UnavailableError struct{ Reason string }
 
 func (e *UnavailableError) Error() string { return "agy usage unavailable: " + e.Reason }
 
-// Group is the quota of one model group: UsedPct 0..100, ResetsAt zero when the
-// CLI did not say.
-type Group struct {
-	Name     string
+// Reading is one quota bucket of a model group: Window is "5h" or "7d", UsedPct
+// 0..100, ResetsAt zero when the CLI did not say.
+type Reading struct {
+	Group    string // slug of the group name, e.g. "claude-and-gpt-models"
+	Window   string
 	UsedPct  int64
 	ResetsAt time.Time
 }
 
-// Usage asks the CLI for the per-model-group quota (D-521): `agy usage --json`,
-// and `agy -p /usage --output-format json` when the first form is unknown. The
-// output formats are assumed, not verified against a real CLI.
-func (c Consult) Usage(ctx context.Context) ([]Group, error) {
+// Usage asks the CLI for the per-model-group quota (D-521): `agy usage --json`
+// (format verified against agy 1.5.32), and `agy -p /usage --output-format
+// json` when the first form is unknown (not verified).
+func (c Consult) Usage(ctx context.Context) ([]Reading, error) {
 	bin := c.Command
 	if bin == "" {
 		bin = Command
@@ -102,104 +103,55 @@ func unavailableReason(msg string) string {
 
 var nonAlnum = regexp.MustCompile(`[^a-z0-9]+`)
 
-func normKey(k string) string { return strings.ReplaceAll(strings.ToLower(k), "_", "") }
-
-// Slug is the window name of a group: lower case, "-" between words.
+// Slug is the group's name as a resource-name part: lower case, "-" between words.
 func Slug(name string) string {
 	return strings.Trim(nonAlnum.ReplaceAllString(strings.ToLower(name), "-"), "-")
 }
 
-// ParseUsage reads the per-group quota from the CLI's JSON. Key spellings vary
-// (camelCase, snake_case), so keys are matched ignoring case and underscores;
-// the group list may be at the top level, under "usage", or inside a "response"
-// string (print mode). Anything without a group list is an error: unknown is
-// never a reading.
-func ParseUsage(raw []byte) ([]Group, error) {
-	var doc map[string]any
+type usageDoc struct {
+	Command struct {
+		Data struct {
+			Groups []struct {
+				Name    string `json:"name"`
+				Buckets []struct {
+					Window            string   `json:"window"`
+					Disabled          bool     `json:"disabled"`
+					RemainingFraction *float64 `json:"remaining_fraction"`
+					ResetTime         string   `json:"reset_time"`
+				} `json:"buckets"`
+			} `json:"groups"`
+		} `json:"data"`
+	} `json:"command"`
+}
+
+// ParseUsage reads the quota buckets from `agy usage --json` (.command.data.
+// groups[].buckets[]); the tab-separated "response" text is ignored. The
+// fraction is the REMAINING share. A disabled bucket, one without a fraction
+// and one of an unknown window carry no reading: unknown is never 0% used.
+// Output without a group list is an error.
+func ParseUsage(raw []byte) ([]Reading, error) {
+	var doc usageDoc
 	if err := json.Unmarshal(bytes.TrimSpace(raw), &doc); err != nil {
 		return nil, fmt.Errorf("agy usage: output is not JSON: %w", err)
 	}
-	if s, ok := pick(doc, "response").(string); ok {
-		var inner map[string]any
-		if json.Unmarshal([]byte(strings.TrimSpace(s)), &inner) == nil {
-			doc = inner
-		}
+	groups := doc.Command.Data.Groups
+	if len(groups) == 0 {
+		return nil, errors.New("agy usage: no model group list in the output")
 	}
-	for _, scope := range []map[string]any{doc, asMap(pick(doc, "usage"))} {
-		for _, k := range []string{"modelgroups", "models", "groups", "quotas"} {
-			if list, ok := pick(scope, k).([]any); ok {
-				return groups(list)
+	var out []Reading
+	for _, g := range groups {
+		slug := Slug(g.Name)
+		for _, b := range g.Buckets {
+			win := map[string]string{"5h": "5h", "weekly": "7d"}[b.Window]
+			if slug == "" || win == "" || b.Disabled || b.RemainingFraction == nil {
+				continue
 			}
-		}
-	}
-	return nil, errors.New("agy usage: no model group list in the output")
-}
-
-func asMap(v any) map[string]any { m, _ := v.(map[string]any); return m }
-
-func pick(m map[string]any, norm string) any {
-	for k, v := range m {
-		if normKey(k) == norm {
-			return v
-		}
-	}
-	return nil
-}
-
-func groups(list []any) ([]Group, error) {
-	var out []Group
-	for _, it := range list {
-		m := asMap(it)
-		name := ""
-		for _, k := range []string{"name", "modelgroup", "model", "group", "id"} {
-			if s, ok := pick(m, k).(string); ok && Slug(s) != "" {
-				name = s
-				break
+			r := Reading{Group: slug, Window: win, UsedPct: int64(math.Round((1 - math.Min(math.Max(*b.RemainingFraction, 0), 1)) * 100))}
+			if t, err := time.Parse(time.RFC3339, b.ResetTime); err == nil {
+				r.ResetsAt = t
 			}
+			out = append(out, r)
 		}
-		used, ok := usedPct(m)
-		if name == "" || !ok {
-			continue
-		}
-		g := Group{Name: Slug(name), UsedPct: int64(math.Round(math.Min(math.Max(used, 0), 100)))}
-		for _, k := range []string{"resettime", "resetsat", "resetat", "reset"} {
-			if t, ok := resetTime(pick(m, k)); ok {
-				g.ResetsAt = t
-				break
-			}
-		}
-		out = append(out, g)
-	}
-	if len(out) == 0 {
-		return nil, errors.New("agy usage: the group list has no readable entry")
 	}
 	return out, nil
-}
-
-func usedPct(m map[string]any) (float64, bool) {
-	if f, ok := pick(m, "remainingfraction").(float64); ok {
-		return 100 - f*100, true
-	}
-	for _, k := range []string{"remainingpercent", "remainingpercentage"} {
-		if f, ok := pick(m, k).(float64); ok {
-			return 100 - f, true
-		}
-	}
-	for _, k := range []string{"usedpercent", "usedpercentage"} {
-		if f, ok := pick(m, k).(float64); ok {
-			return f, true
-		}
-	}
-	return 0, false
-}
-
-func resetTime(v any) (time.Time, bool) {
-	switch t := v.(type) {
-	case string:
-		p, err := time.Parse(time.RFC3339, t)
-		return p, err == nil
-	case float64:
-		return time.Unix(int64(t), 0), t > 0
-	}
-	return time.Time{}, false
 }
