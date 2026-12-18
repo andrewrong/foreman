@@ -32,9 +32,16 @@ is decided, handed over or left open, and keep it short.
 {prod}
 ## Filing a requirement
 
+Load the foreman-submit skill (`/foreman-submit`) before you write any draft
+and follow it; it holds the field list, the examples and the rejection table.
+A good requirement is one behavior, with acceptance items in EARS form that
+each carry a runnable selector. When it parses or consumes an external tool,
+API, file or database, attach a real sample captured by you (the coder has no
+network or live data) and list in `assumptions` what you did not verify.
+
 Write the draft in a temporary directory, then run
 `{foreman} draft check <file>` and `{foreman} draft submit <file>`.
-The inbox is {inbox}. These two commands are enough to file a requirement.
+The inbox is {inbox}.
 
 ## Messages between windows
 

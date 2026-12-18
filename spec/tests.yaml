@@ -169,6 +169,7 @@ tests:
 - {"name":"test:blueprint-infra-quota-credit-pauses","covers":["D-277"]}
 - {"name":"test:blueprint-infra-resume-rechecks-cost","covers":["D-228"]}
 - {"name":"test:blueprint-infra-wait-with-cost-resumes","covers":["D-251"]}
+- {"name":"test:blueprint-inputs-reach-sessions","covers":["D-522"]}
 - {"name":"test:blueprint-invalid-draft-rejected-inbox","covers":["D-223"]}
 - {"name":"test:blueprint-invalid-draft-rejected-telegram","covers":["D-223"]}
 - {"name":"test:blueprint-invariants-hold-after-every-transition","covers":["D-223"]}
@@ -368,6 +369,7 @@ tests:
 - {"name":"test:context-carries-change-and-verify-detail","covers":["D-182","protocol-run:PF-CTX"]}
 - {"name":"test:context-hides-superseded-discoveries","covers":["entities:E-DISC"]}
 - {"name":"test:context-names-merged-prerequisites","covers":["D-512"]}
+- {"name":"test:context-names-real-input-samples","covers":["D-522"]}
 - {"name":"test:context-names-run-directory","covers":["D-121"]}
 - {"name":"test:context-pack-lists-resources","covers":["access:access"]}
 - {"name":"test:cpu-exempt-names","covers":["D-443"]}
@@ -463,6 +465,7 @@ tests:
 - {"name":"test:draft-check-rejects-privguard-hit-in-title","covers":["D-459"]}
 - {"name":"test:draft-check-runs-acceptance-via-mise","covers":["D-424"]}
 - {"name":"test:draft-check-skips-acceptance-program-probe","covers":["D-309"]}
+- {"name":"test:draft-check-warns-external-input-without-samples","covers":["D-522"]}
 - {"name":"test:draft-check-warns-missing-wiring-module","covers":["D-305"]}
 - {"name":"test:draft-check-warns-module-overlap","covers":["D-372"]}
 - {"name":"test:draft-check-warns-overlap-with-accepted-touches","covers":["D-372"]}
@@ -473,6 +476,11 @@ tests:
 - {"name":"test:draft-check-wiring-rule-off-without-config","covers":["D-305"]}
 - {"name":"test:draft-ci-name-checked-against-workflows","covers":["D-435"]}
 - {"name":"test:draft-cli-passes-home-and-args","covers":["D-469"]}
+- {"name":"test:draft-input-sample-required","covers":["D-522"]}
+- {"name":"test:draft-input-size-cap","covers":["D-522"]}
+- {"name":"test:draft-input-without-sample-rejected","covers":["D-522"]}
+- {"name":"test:draft-inputs-optional","covers":["D-522"]}
+- {"name":"test:draft-inputs-reach-spec","covers":["D-522"]}
 - {"name":"test:draft-reader-acceptance-needs-reviewer-verify","covers":["D-223"]}
 - {"name":"test:draft-rejection-names-criteria-and-numbers","covers":["D-223"]}
 - {"name":"test:draft-rejection-no-planner-no-requirement","covers":["D-223"]}
@@ -489,6 +497,7 @@ tests:
 - {"name":"test:draft-submit-validates-like-draft-check","covers":["D-372"]}
 - {"name":"test:draft-valid-queues-coder-first","covers":["D-282"]}
 - {"name":"test:draft-validated-by-both-entries","covers":["D-223"]}
+- {"name":"test:draft-warnings-external-input","covers":["D-522"]}
 - {"name":"test:drain-grace-restarts-with-drain","covers":["D-255"]}
 - {"name":"test:drain-ignores-run-without-process","covers":["D-255"]}
 - {"name":"test:drain-reverts-stuck-inprocess-run","covers":["D-255"]}
@@ -974,6 +983,7 @@ tests:
 - {"name":"test:preflight-on-toolchain-change","covers":["D-384"]}
 - {"name":"test:preflight-status-line","covers":["D-384"]}
 - {"name":"test:prepare-reads-resume-session","covers":["D-230"]}
+- {"name":"test:prepare-writes-input-samples","covers":["D-522"]}
 - {"name":"test:prepush-refuses-untested-commit","covers":["D-115","D-118"]}
 - {"name":"test:prepush-scan-skips-known-commits","covers":["D-203"]}
 - {"name":"test:priority-aging-raises-p2-p3-up-to-p1","covers":["D-187"]}
@@ -1261,6 +1271,7 @@ tests:
 - {"name":"test:scheduler-starts-nothing-while-draining","covers":["D-140","D-148"]}
 - {"name":"test:secret-file-check","covers":["D-026"]}
 - {"name":"test:secrets-dir-hygiene","covers":["privguard:P6"]}
+- {"name":"test:self-deploy-ships-skills","covers":["D-522"]}
 - {"name":"test:selfupdate-rollback","covers":["D-047","D-136","D-140"]}
 - {"name":"test:sem-sweep-removes-orphan-pg-sets","covers":["D-447"]}
 - {"name":"test:serve-trims-cache-daily","covers":["D-385"]}
@@ -1478,6 +1489,7 @@ tests:
 - {"name":"test:strict-fake-refuses-telegram-violations","covers":["D-199"]}
 - {"name":"test:stuck-covers-idle-waiting-states","covers":["D-362"]}
 - {"name":"test:submit-skill-examples-valid","covers":["skills:skills"]}
+- {"name":"test:submit-skill-rejection-codes","covers":["D-522"]}
 - {"name":"test:supervise-crash-cap","covers":["D-479"]}
 - {"name":"test:supervise-restarts-until-cap","covers":["D-479"]}
 - {"name":"test:sync-now-audited","covers":["D-506"]}
@@ -1658,10 +1670,13 @@ tests:
 - {"name":"test:window-reports-new-session-to-herdr","covers":["D-419","D-517"]}
 - {"name":"test:window-reports-resumed-session-to-herdr","covers":["D-419"]}
 - {"name":"test:window-resume-by-recorded-id","covers":["D-373"]}
+- {"name":"test:window-role-files-requirement","covers":["D-522"]}
 - {"name":"test:window-sandbox-still-hides-herdr","covers":["D-419"]}
 - {"name":"test:window-statusline-daemon-down","covers":["D-521"]}
 - {"name":"test:window-statusline-setting","covers":["D-521"]}
 - {"name":"test:window-statusline-throttle","covers":["D-521"]}
+- {"name":"test:window-skill-link","covers":["D-522"]}
+- {"name":"test:window-skill-link-careful","covers":["D-522"]}
 - {"name":"test:window-tmp-root","covers":["D-514"]}
 - {"name":"test:window-wake-idle","covers":["D-428"]}
 - {"name":"test:window-wake-only-when-pending","covers":["D-455"]}

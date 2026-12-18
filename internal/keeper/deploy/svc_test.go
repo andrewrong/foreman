@@ -85,7 +85,7 @@ func (f *fakeSvc) counts() (drains, resumes int, draining bool) {
 func selfOn(r *rig, svc *fakeSvc) *services.Service {
 	r.t.Helper()
 	s := Self(r.home, "acme/foreman", svc.addr())
-	s.Build = []string{"sh", "-c", "mkdir -p bin && cp foreman bin/foreman && chmod +x bin/foreman"}
+	s.Build, s.Artifacts = []string{"sh", "-c", "mkdir -p bin && cp foreman bin/foreman && chmod +x bin/foreman"}, []string{"bin/foreman"} // these fixtures have no skills/ (D-522)
 	SelfHooks(r.dep, s)
 	r.t.Cleanup(func() { r.sup.Stop(s.Name, 0) })
 	return s

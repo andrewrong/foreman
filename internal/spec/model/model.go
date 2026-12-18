@@ -234,6 +234,22 @@ type Spec struct {
 	// Sizing is what the draft declared about its own size (D-223 9),
 	// kept for the statistics; absent on requirements that predate it.
 	Sizing *Sizing `yaml:"sizing,omitempty" json:"sizing,omitempty"`
+	// Inputs and Assumptions come from the draft (D-522): real samples of
+	// external input, and what the requirement window did not verify.
+	Inputs      []Input  `yaml:"inputs,omitempty" json:"inputs,omitempty"`
+	Assumptions []string `yaml:"assumptions,omitempty" json:"assumptions,omitempty"`
+}
+
+// Input is one real sample of external data a requirement consumes (D-522).
+// Kind is cli, http, file, db, log or other. A sample the window could not
+// capture says why in SampleUnavailable.
+type Input struct {
+	Name              string `yaml:"name" json:"name"`
+	Kind              string `yaml:"kind" json:"kind"`
+	Source            string `yaml:"source" json:"source"`
+	Sample            string `yaml:"sample,omitempty" json:"sample,omitempty"`
+	SampleUnavailable string `yaml:"sample_unavailable,omitempty" json:"sample_unavailable,omitempty"`
+	CapturedAt        string `yaml:"captured_at,omitempty" json:"captured_at,omitempty"`
 }
 
 // Sizing is the declared size facts of a draft. Large marks an estimate in the

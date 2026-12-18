@@ -223,6 +223,8 @@ func draftHint(problem string) string {
 		return "the program is not on the check environment's PATH: run it through the project's runner (for example `uv run pytest ...`) or use a program the check environment provides"
 	case strings.Contains(problem, "E-ACC.cmd_parse"):
 		return "the acceptance command is not valid shell: fix the unbalanced quote, bracket or operator named in the message"
+	case strings.Contains(problem, "E-SPEC.input."):
+		return "give each inputs entry a real sample (at most 32 KiB each, 128 KiB in all), or sample_unavailable with the reason (skill: 外部输入要附真实样本)"
 	case strings.Contains(problem, "max_len"), strings.Contains(problem, "characters, at most"):
 		return "shorten the field; limits count characters, not bytes (title 80, goal 500, single_step goal 300)"
 	case strings.Contains(problem, ".ears.rule"):

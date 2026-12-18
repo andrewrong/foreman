@@ -83,6 +83,12 @@ type BugInfo struct {
 	Cause              string
 }
 
+// InputSample is one real sample of external input of the requirement (D-522).
+type InputSample struct {
+	Name, Kind, Source, CapturedAt string
+	Sample, Unavailable            string
+}
+
 // Brief is what a session is told, gathered from the database (protocol-run
 // PF-CTX); the stage renders it.
 type Brief struct {
@@ -114,6 +120,10 @@ type Brief struct {
 	Guidance        string   // coder only: the guidance injected into the step (inject_guidance)
 	Hint            string   // both roles: the previous Run of the step went silent and was ended (D-141 2)
 	Handoff         *Handoff // coder only: set on the first session of a repair round (D-301)
+	// Inputs and Assumptions are the draft's real samples and unverified
+	// assumptions (D-522); both roles.
+	Inputs      []InputSample
+	Assumptions []string
 }
 
 // ChecksText says what the program already proved (a review runs only after

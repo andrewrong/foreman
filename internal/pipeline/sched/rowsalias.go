@@ -18,6 +18,7 @@ type (
 	Prereq       = rows.Prereq
 	Brief        = rows.Brief
 	BugInfo      = rows.BugInfo
+	InputSample  = rows.InputSample
 )
 
 func singleStep(all []stepRow) string { return rows.SingleStep(all) }

@@ -51,6 +51,10 @@ func briefInput(b sched.Brief) ctxmd.Input {
 	for _, a := range b.Attempts {
 		in.Attempts = append(in.Attempts, ctxmd.Attempt(a))
 	}
+	in.Assumptions = b.Assumptions
+	for _, i := range b.Inputs {
+		in.Inputs = append(in.Inputs, ctxmd.InputRef{Name: i.Name, Kind: i.Kind, Source: i.Source, CapturedAt: i.CapturedAt, Sample: i.Sample, Unavailable: i.Unavailable})
+	}
 	if b.Bug != nil {
 		bug := ctxmd.Bug(*b.Bug)
 		in.Bug = &bug
@@ -135,6 +139,7 @@ func (s Session) env(job sched.SessionJob) (ctxmd.Env, error) {
 
 func (s Session) request(job sched.SessionJob) ctxmd.Request {
 	in := briefInput(job.Brief)
+	in.Inputs = ctxmd.WithInputPaths(job.RunDir, in.Inputs)
 	in.RunID = job.RunID
 	if s.Rules != nil {
 		in.Rules = s.Rules(job)
@@ -152,7 +157,7 @@ func (s Session) request(job sched.SessionJob) ctxmd.Request {
 	}
 	return ctxmd.Request{RunID: job.RunID, StepID: job.StepID, Role: api.Role(job.Role), Model: job.Model, RunDir: job.RunDir,
 		SessionRepo: job.SessionRepo, Context: text, Prompt: s.Prompt, AcceptanceIDs: job.Acceptance, ReadPaths: s.l0ReadPaths(job),
-		Skills: skills}
+		Skills: skills, Inputs: in.Inputs}
 }
 
 // Start adds the adapter settings of the Run only when a session is about to

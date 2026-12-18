@@ -25,6 +25,11 @@ type Draft struct {
 	Layers   []string `json:"layers"`
 	EstLines int      `json:"est_lines"`
 	Ready    bool     `json:"ready"`
+	// Inputs are real samples of the external data the change consumes and
+	// Assumptions what the window did not verify (D-522); both optional and
+	// stored in the requirement's spec.
+	Inputs      []Input  `json:"inputs,omitempty"`
+	Assumptions []string `json:"assumptions,omitempty"`
 }
 
 // After is one prerequisite edge (D-188): the requirement Req must reach Until

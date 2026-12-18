@@ -78,6 +78,9 @@ type Request struct {
 	ReadPaths []string
 	// Skills are skill bodies injected after the role prompt (D-245).
 	Skills []SkillText
+	// Inputs are the real samples written under RunDir/inputs before the
+	// session starts (D-522); their Path is already set.
+	Inputs []InputRef
 }
 
 // SkillText is one skill body to inject.
@@ -102,6 +105,24 @@ type Prepared struct {
 // id the run continues (D-230).
 const ResumeFile = "resume_session"
 
+// writeSkills writes the skill bodies under runDir/skills and names them for
+// the adapter (D-245).
+func writeSkills(runDir string, in []SkillText) ([]api.Skill, error) {
+	var skills []api.Skill
+	for _, sk := range in {
+		dir := filepath.Join(runDir, "skills")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
+		}
+		path := filepath.Join(dir, sk.Name+".md")
+		if err := os.WriteFile(path, []byte(sk.Body), 0o600); err != nil {
+			return nil, err
+		}
+		skills = append(skills, api.Skill{Name: sk.Name, Path: path})
+	}
+	return skills, nil
+}
+
 // Prepare writes context.md, prompt.md and the adapter's files into the run
 // directory and resolves the invocation and sandbox policy. It does not start
 // anything, so it is safe to repeat.
@@ -122,17 +143,12 @@ func (e Env) Prepare(ctx context.Context, r Request) (Prepared, error) {
 			return Prepared{}, err
 		}
 	}
-	var skills []api.Skill
-	for _, sk := range r.Skills {
-		dir := filepath.Join(r.RunDir, "skills")
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return Prepared{}, err
-		}
-		path := filepath.Join(dir, sk.Name+".md")
-		if err := os.WriteFile(path, []byte(sk.Body), 0o600); err != nil {
-			return Prepared{}, err
-		}
-		skills = append(skills, api.Skill{Name: sk.Name, Path: path})
+	if err := writeInputs(r.Inputs); err != nil {
+		return Prepared{}, err
+	}
+	skills, err := writeSkills(r.RunDir, r.Skills)
+	if err != nil {
+		return Prepared{}, err
 	}
 	timeout, turns := e.Timeout, e.MaxTurns
 	if timeout == 0 {

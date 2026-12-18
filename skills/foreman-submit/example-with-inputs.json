@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "req_id": "R-myproj-13",
+  "size": "m",
+  "single_step": null,
+  "priority": "P2",
+  "kind": "behavior",
+  "layers": ["compute"],
+  "est_lines": 180,
+  "ready": true,
+  "open_questions": [],
+  "inputs": [
+    {
+      "name": "usage-json",
+      "kind": "cli",
+      "source": "usagetool status --json",
+      "captured_at": "2026-12-18T08:30:00Z",
+      "sample": "{\"plan\":\"pro\",\"windows\":[{\"name\":\"5h\",\"used\":42,\"limit\":100,\"resets_at\":\"2026-12-18T09:00:00Z\"},{\"name\":\"weekly\",\"disabled\":true}]}"
+    },
+    {
+      "name": "usage-error",
+      "kind": "cli",
+      "source": "usagetool status --json, run while logged out",
+      "sample_unavailable": "The window has no login for usagetool, so the logged-out output could not be captured."
+    }
+  ],
+  "assumptions": [
+    "A window that reports no limit (the weekly entry) is the only disabled shape; other plans were not checked.",
+    "The error output of a logged-out usagetool is a guess; no sample exists."
+  ],
+  "spec": {
+    "title": "Show remaining quota from usagetool",
+    "goal": "Parse the status output of usagetool and show how much of each quota window is left, so the owner sees the remaining quota without opening the tool.",
+    "current": [
+      { "module": "internal/quota" }
+    ],
+    "change": [
+      "Add a parser for the usagetool status JSON in internal/quota; a window marked disabled is skipped, not shown as zero left."
+    ],
+    "outcome": [
+      {
+        "id": "A1",
+        "ears": "当 usagetool 的状态输出包含已用和上限时，系统应当给出每个窗口的剩余量",
+        "verify": "command",
+        "verify_detail": "go test ./internal/quota/... -run 'TestQuotaParseUsage'",
+        "sandbox_ok": true
+      },
+      {
+        "id": "A2",
+        "ears": "如果某个窗口标记为 disabled，那么系统应当跳过该窗口而不是显示剩余为零",
+        "verify": "command",
+        "verify_detail": "go test ./internal/quota/... -run 'TestQuotaSkipsDisabledWindow'",
+        "sandbox_ok": true
+      }
+    ]
+  }
+}
