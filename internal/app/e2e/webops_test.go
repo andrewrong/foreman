@@ -28,11 +28,11 @@ func TestWebOpsComposed(t *testing.T) {
 		}
 		return rec.Code, rep
 	}
-	if code, rep := post("cancel", `{"source":"web","req":"R-x-1"}`); code != http.StatusConflict || !strings.Contains(rep.Reason, "确认") {
+	if code, rep := post("cancel", `{"req":"R-x-1"}`); code != http.StatusConflict || !strings.Contains(rep.Reason, "确认") {
 		t.Fatalf("cancel without confirm: %d %+v", code, rep)
 	}
 	r.clk.Advance(time.Second)
-	if code, rep := post("resume", `{"source":"web","req":"R-x-1"}`); code != http.StatusConflict || !strings.Contains(rep.Reason, "不存在") {
+	if code, rep := post("resume", `{"req":"R-x-1"}`); code != http.StatusConflict || !strings.Contains(rep.Reason, "不存在") {
 		t.Fatalf("resume of an unknown requirement: %d %+v", code, rep)
 	}
 	rec := httptest.NewRecorder()

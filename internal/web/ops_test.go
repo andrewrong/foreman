@@ -66,17 +66,17 @@ func TestWebSyncNowOperation(t *testing.T) {
 }
 
 // test:web-write-operations (D-507): answer, cancel and resume reach the daemon
-// as a fixed-shape body with source=web: the fields the page may choose are
+// as a fixed-shape body: the fields the page may choose are
 // validated and re-encoded, unknown fields are dropped, a malformed id or a body
 // that is not JSON never reaches the daemon; a daemon refusal (409) comes back
 // with its Chinese reason; the same guards as sync-now apply.
 func TestWebWriteOperations(t *testing.T) {
 	e := newEnv(t, true, `{}`)
 	cases := []struct{ op, in, want string }{
-		{"answer", `{"ask":"Q-a-1","option":"raise","reason":"worth it","source":"cron","evil":1}`, `answer {"ask":"Q-a-1","option":"raise","reason":"worth it","source":"web"}`},
-		{"cancel", `{"req":"R-a-1","confirm":true,"x":"y"}`, `cancel {"confirm":true,"req":"R-a-1","source":"web"}`},
-		{"cancel", `{"req":"R-a-2"}`, `cancel {"req":"R-a-2","source":"web"}`},
-		{"resume", `{"req":"R-a-1","reason":"retry"}`, `resume {"reason":"retry","req":"R-a-1","source":"web"}`},
+		{"answer", `{"ask":"Q-a-1","option":"raise","reason":"worth it","source":"cron","evil":1}`, `answer {"ask":"Q-a-1","option":"raise","reason":"worth it"}`},
+		{"cancel", `{"req":"R-a-1","confirm":true,"x":"y"}`, `cancel {"confirm":true,"req":"R-a-1"}`},
+		{"cancel", `{"req":"R-a-2"}`, `cancel {"req":"R-a-2"}`},
+		{"resume", `{"req":"R-a-1","reason":"retry"}`, `resume {"reason":"retry","req":"R-a-1"}`},
 	}
 	for i, c := range cases {
 		w := e.postOp("/api/v1/ops/"+c.op, c.in)

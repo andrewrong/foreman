@@ -18,11 +18,11 @@ const WebAuditPath = "/v1/web-audit"
 // WebAuditLimit is how many rows WebAuditPath returns.
 const WebAuditLimit = 20
 
-// WebOpCommand is the body of the three operations. Source is "web" for the
-// audit row; Ask and Option belong to answer, Req to cancel and resume, Reason
-// is the owner's optional text, Confirm must be true for cancel (destructive).
+// WebOpCommand is the body of the three operations (the audit row's source
+// is always "web": only the web console reaches these routes). Ask and Option
+// belong to answer, Req to cancel and resume, Reason is the owner's optional
+// text, Confirm must be true for cancel (destructive).
 type WebOpCommand struct {
-	Source  string `json:"source"`
 	Ask     string `json:"ask,omitempty"`
 	Option  string `json:"option,omitempty"`
 	Req     string `json:"req,omitempty"`

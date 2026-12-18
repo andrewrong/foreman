@@ -14,7 +14,7 @@ import (
 // operations is the POST allowlist (D-506): web path to daemon path and the
 // body the daemon is sent. The page's own body is never forwarded, so a page
 // cannot choose an argument or pose as another source; the daemon audits the
-// call with source "web". Adding an operation is a decision, not a prefix.
+// call as source "web". Adding an operation is a decision, not a prefix.
 func operations() map[string]operation {
 	return map[string]operation{
 		"/api/v1/ops/sync-now": {upstream: "/v1/ops/sync-now", body: `{"source":"web"}`},
@@ -54,9 +54,8 @@ func parseFields(raw []byte) (fields, error) {
 	return f, nil
 }
 
-// daemonBody is the fixed-shape body: source is always web, empty fields drop.
+// daemonBody is the fixed-shape body: only the fields the page may choose, empty ones drop.
 func daemonBody(v map[string]any) []byte {
-	v["source"] = "web"
 	b, _ := json.Marshal(v)
 	return b
 }

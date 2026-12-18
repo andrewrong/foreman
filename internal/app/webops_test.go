@@ -93,7 +93,7 @@ func TestWebOpAnswer(t *testing.T) {
 	o := newOpRig(t)
 	askID, _ := bpAsk(t, o.r.app, o.r.clk, "R-w-1")
 	before := costCap(t, o.r.app, "R-w-1")
-	got := o.post(server.WebOpPath("answer"), map[string]any{"source": "web", "ask": askID, "option": "raise", "reason": "worth it"})
+	got := o.post(server.WebOpPath("answer"), map[string]any{"ask": askID, "option": "raise", "reason": "worth it"})
 	if got.code != http.StatusOK || !got.rep.OK || !strings.Contains(got.rep.Message, "已回答") {
 		t.Fatalf("answer: %d %+v", got.code, got.rep)
 	}
@@ -115,7 +115,7 @@ func TestWebOpAnswer(t *testing.T) {
 func TestWebOpCancelResume(t *testing.T) {
 	o := newOpRig(t)
 	askID, _ := bpAsk(t, o.r.app, o.r.clk, "R-w-2")
-	got := o.post(server.WebOpPath("cancel"), map[string]any{"source": "web", "req": "R-w-2", "confirm": true})
+	got := o.post(server.WebOpPath("cancel"), map[string]any{"req": "R-w-2", "confirm": true})
 	if got.code != http.StatusOK || !got.rep.OK || !strings.Contains(got.rep.Message, "已取消") {
 		t.Fatalf("cancel: %d %+v", got.code, got.rep)
 	}
@@ -127,7 +127,7 @@ func TestWebOpCancelResume(t *testing.T) {
 	}
 
 	o.handedOff("R-w-3")
-	got = o.post(server.WebOpPath("resume"), map[string]any{"source": "web", "req": "R-w-3", "reason": "retry with the new spec"})
+	got = o.post(server.WebOpPath("resume"), map[string]any{"req": "R-w-3", "reason": "retry with the new spec"})
 	if got.code != http.StatusOK || !got.rep.OK || !strings.Contains(got.rep.Message, "已继续") {
 		t.Fatalf("resume: %d %+v", got.code, got.rep)
 	}
@@ -153,21 +153,20 @@ func TestWebOpRefusals(t *testing.T) {
 	o := newOpRig(t)
 	askID, _ := bpAsk(t, o.r.app, o.r.clk, "R-w-4")
 	o.handedOff("R-w-5")
-	web := func(m map[string]any) map[string]any { m["source"] = "web"; return m }
 	cases := []struct {
 		name, op string
 		body     map[string]any
 		reason   string
 	}{
-		{"bad option", "answer", web(map[string]any{"ask": askID, "option": "bogus"}), "bogus"},
-		{"unknown ask", "answer", web(map[string]any{"ask": "Q-none-1", "option": "raise"}), "Q-none-1"},
-		{"no option", "answer", web(map[string]any{"ask": askID}), "选项"},
-		{"cancel without confirm", "cancel", web(map[string]any{"req": "R-w-4"}), "确认"},
-		{"cancel not confirmed", "cancel", web(map[string]any{"req": "R-w-4", "confirm": false}), "确认"},
-		{"cancel unknown", "cancel", web(map[string]any{"req": "R-none-9", "confirm": true}), "R-none-9"},
-		{"resume wrong state", "resume", web(map[string]any{"req": "R-w-4"}), "不能 continue"},
-		{"resume unknown", "resume", web(map[string]any{"req": "R-none-9"}), "R-none-9"},
-		{"resume no req", "resume", web(map[string]any{}), "需求"},
+		{"bad option", "answer", map[string]any{"ask": askID, "option": "bogus"}, "bogus"},
+		{"unknown ask", "answer", map[string]any{"ask": "Q-none-1", "option": "raise"}, "Q-none-1"},
+		{"no option", "answer", map[string]any{"ask": askID}, "选项"},
+		{"cancel without confirm", "cancel", map[string]any{"req": "R-w-4"}, "确认"},
+		{"cancel not confirmed", "cancel", map[string]any{"req": "R-w-4", "confirm": false}, "确认"},
+		{"cancel unknown", "cancel", map[string]any{"req": "R-none-9", "confirm": true}, "R-none-9"},
+		{"resume wrong state", "resume", map[string]any{"req": "R-w-4"}, "不能 continue"},
+		{"resume unknown", "resume", map[string]any{"req": "R-none-9"}, "R-none-9"},
+		{"resume no req", "resume", map[string]any{}, "需求"},
 	}
 	for _, c := range cases {
 		got := o.post(server.WebOpPath(c.op), c.body)
@@ -194,7 +193,7 @@ func TestWebOpRefusals(t *testing.T) {
 		}
 	}
 	rec := httptest.NewRecorder()
-	o.h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, server.WebOpPath("bogus"), strings.NewReader(`{"source":"web"}`)))
+	o.h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, server.WebOpPath("bogus"), strings.NewReader(`{}`)))
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("unknown operation: %d", rec.Code)
 	}
@@ -206,10 +205,10 @@ func TestWebAuditList(t *testing.T) {
 	o := newOpRig(t)
 	for i := 0; i < 25; i++ {
 		o.r.clk.Advance(time.Second)
-		o.post(server.WebOpPath("cancel"), map[string]any{"source": "web", "req": "R-none-1", "confirm": true})
+		o.post(server.WebOpPath("cancel"), map[string]any{"req": "R-none-1", "confirm": true})
 	}
 	o.r.clk.Advance(time.Second)
-	o.post(server.WebOpPath("resume"), map[string]any{"source": "web", "req": "R-none-2"})
+	o.post(server.WebOpPath("resume"), map[string]any{"req": "R-none-2"})
 	rec := httptest.NewRecorder()
 	o.h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, server.WebAuditPath, nil))
 	var got server.WebAudit
