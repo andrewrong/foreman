@@ -66,6 +66,17 @@ func (s *Scheduler) driveCheck(ctx context.Context, stage CheckStage, job CheckJ
 	}
 }
 
+// checkInFlight reports whether this process holds an L0 run, executing or finished
+// and not yet collected, for the Run.
+func (s *Scheduler) checkInFlight(runID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.checks[runID] != nil
+}
+
+// breakerOpen reports whether the global circuit breaker is open (D-110 1).
+func (s *Scheduler) breakerOpen() bool { return s.d.Breaker != nil && s.d.Breaker() }
+
 // pruneChecks cancels the L0 runs of steps that are no longer driven (dropped, failed
 // elsewhere); active holds the ids of the steps reconcile drives.
 func (s *Scheduler) pruneChecks(active map[string]bool) {

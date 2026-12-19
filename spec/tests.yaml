@@ -235,6 +235,7 @@ tests:
 - {"name":"test:blueprint-waiver-without-reason-rejected","covers":["D-223"]}
 - {"name":"test:bpexec-signature-includes-reason","covers":["D-454"]}
 - {"name":"test:branch-protection-plan-unavailable-is-not-applicable","covers":["D-327","D-328"]}
+- {"name":"test:breaker-holds-finished-check","covers":["D-533"]}
 - {"name":"test:breaker-reports-pause-end","covers":["D-504"]}
 - {"name":"test:budget-fallback-default","covers":["protocol-run:PP-5"]}
 - {"name":"test:cache-cap-keeps-entries-used-within-five-days","covers":["D-385"]}
@@ -508,9 +509,12 @@ tests:
 - {"name":"test:draft-valid-queues-coder-first","covers":["D-282"]}
 - {"name":"test:draft-validated-by-both-entries","covers":["D-223"]}
 - {"name":"test:draft-warnings-external-input","covers":["D-522"]}
+- {"name":"test:drain-collects-finished-check","covers":["D-533"]}
+- {"name":"test:drain-collects-finished-check-e2e","covers":["D-533"]}
 - {"name":"test:drain-grace-restarts-with-drain","covers":["D-255"]}
 - {"name":"test:drain-ignores-run-without-process","covers":["D-255"]}
 - {"name":"test:drain-reverts-stuck-inprocess-run","covers":["D-255"]}
+- {"name":"test:drain-starts-no-new-check","covers":["D-533"]}
 - {"name":"test:drain-stops-live-session-after-grace","covers":["D-255"]}
 - {"name":"test:e2e-base-red-no-round","covers":["D-449"]}
 - {"name":"test:e2e-ci-fail-extra-round-reaches-coder","covers":["D-304"]}

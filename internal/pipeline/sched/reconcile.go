@@ -145,7 +145,17 @@ func (s *Scheduler) runReview(ctx context.Context, st stepRow, req reqRow, run r
 
 func (s *Scheduler) runCheck(ctx context.Context, st stepRow, req reqRow, run runRow) model.Outcome {
 	if s.halted() {
-		return model.Outcome{Idle: true} // D-110 1: no new L0 while the breaker is open
+		// D-110 1: no new L0 while the breaker is open or the daemon drains. A drain
+		// alone still collects an L0 run already executing, so its result is recorded
+		// as outside a drain instead of being discarded at the limit (D-533).
+		if s.breakerOpen() || !s.checkInFlight(run.ID) {
+			return model.Outcome{Idle: true}
+		}
+		p, err := s.pjOf(req.ID)
+		if err != nil {
+			return fail(err)
+		}
+		return s.driveCheck(ctx, p.Check, CheckJob{RunID: run.ID, StepID: st.ID}) // the entry exists: nothing starts
 	}
 	if lease, err := s.leaseFor(ctx, st, req); err != nil || lease == nil {
 		return leaseWait(err) // Gate wait: try again next Tick

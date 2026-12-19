@@ -77,6 +77,11 @@ type Deps struct {
 	// global circuit breaker). Running sessions are not interrupted.
 	Halted func() bool
 
+	// Breaker, if set, is true while the global circuit breaker alone is open
+	// (D-110 1), a subset of Halted. A drain holds only what has not started;
+	// the breaker also leaves a finished L0 run uncollected (D-533).
+	Breaker func() bool
+
 	// Scarce, if set, says the model quota is scarce right now (D-210): for
 	// a while after a usage limit only work of effective priority P0 and P1
 	// takes a session; the rest waits. Nil means never scarce.
