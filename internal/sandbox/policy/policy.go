@@ -68,6 +68,11 @@ type Inputs struct {
 	// staging directory it builds the master in (D-135): RunTmp must stay short
 	// (unix socket), the staging directory is not.
 	CacheRoot string
+	// GoCacheInTmp puts the private GOCACHE overlay inside ShortTmp (D-543), so
+	// a tmp root on a RAM disk takes the throwaway cache writes and the overlay
+	// goes with the short TMPDIR. Ignored when CacheRoot is set or ShortTmp is
+	// empty.
+	GoCacheInTmp bool
 	// CacheDirs names the directory of single language caches (name -> dir),
 	// each readable and writable, with CacheRoot empty: the language warm-ups
 	// (D-178 ⑧) write their package manager's store and nothing else of the
@@ -465,7 +470,12 @@ func (p Policy) ProjectCacheDir() string { return p.in.ProjectCacheDir }
 const DefaultGoFlags = "-trimpath -modcacherw"
 
 // GoCache is the session's writable clone of the project Go build cache.
-func (p Policy) GoCache() string { return filepath.Join(p.cacheBase(), "gocache") }
+func (p Policy) GoCache() string {
+	if p.in.CacheRoot == "" && p.in.GoCacheInTmp && p.in.ShortTmp != "" {
+		return filepath.Join(p.in.ShortTmp, "gocache") // D-543
+	}
+	return filepath.Join(p.cacheBase(), "gocache")
+}
 
 // cacheBase is the directory the caches live in.
 func (p Policy) cacheBase() string {

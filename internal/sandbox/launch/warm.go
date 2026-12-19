@@ -3,6 +3,8 @@ package launch
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -55,7 +57,11 @@ type WarmResult struct {
 // compiler); `go test -run '^$' -exec true` compiles every test binary, and
 // its -exec wrapper means a test binary is handed to /usr/bin/true as an
 // argument, never started. A failing compile does not abort the warm-up (the
-// cache is still useful); a failing download does.
+// cache is still useful); a failing download does. The linked test binaries
+// are not kept in the cache; they are written under the scratch TMPDIR, which
+// follows the tmp root (D-543). `go list -export -test -deps` would skip the
+// link but not produce the vet facts a later go test needs (about 70 entries
+// per run), so the go test step stays.
 func warmSteps(execTrue string) []struct {
 	args  []string
 	fatal bool
@@ -116,7 +122,7 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 		defer removeAllWritable(stage)
 		root = stage
 	}
-	scratch, err := os.MkdirTemp(w.Master, ".scratch-")
+	scratch, err := warmScratchDir(w.Master)
 	if err != nil {
 		return WarmResult{}, err
 	}
@@ -171,6 +177,12 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 		return res, nil
 	}
 	return res, swapIn(w.Master, stage)
+}
+
+// scratchPrefix names the warm-up scratch directories of master in the tmp root.
+func scratchPrefix(master string) string {
+	sum := sha256.Sum256([]byte(filepath.Clean(master)))
+	return "fws-" + hex.EncodeToString(sum[:])[:6] + "-"
 }
 
 func failedLang(failed []string, l LangWarm) bool {
@@ -234,9 +246,37 @@ func swapIn(master, stage string) error {
 	return nil
 }
 
+// warmScratchDir makes the warm-up's scratch directory (HOME and TMPDIR of the
+// go tool: build intermediates and downloads that are deleted again). With a
+// tmp root configured (D-499) it lives there, on the RAM disk, not on the
+// volume of the cache; without one it stays in the cache dir.
+func warmScratchDir(master string) (string, error) {
+	if os.Getenv(TmpRootEnv) == "" {
+		return os.MkdirTemp(master, ".scratch-")
+	}
+	root, err := ShortTmpRoot()
+	if err != nil {
+		return "", err
+	}
+	return os.MkdirTemp(root, scratchPrefix(master))
+}
+
 // sweepResidue removes what a crashed warm-up left behind. The caller holds
-// the warm lock, so nothing here is in use.
+// the warm lock, so nothing of this master is in use: the scratch directories
+// in the tmp root carry a tag of the master, so another project's live warm-up
+// is not touched.
 func sweepResidue(master string) {
+	if os.Getenv(TmpRootEnv) != "" {
+		if root, err := ShortTmpRoot(); err == nil {
+			if es, err := os.ReadDir(root); err == nil {
+				for _, e := range es {
+					if strings.HasPrefix(e.Name(), scratchPrefix(master)) {
+						removeAllWritable(filepath.Join(root, e.Name()))
+					}
+				}
+			}
+		}
+	}
 	entries, err := os.ReadDir(master)
 	if err != nil {
 		return
