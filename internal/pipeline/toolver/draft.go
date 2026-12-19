@@ -38,7 +38,7 @@ func NewDraft(diffs []Diff) model.Draft {
 	for _, d := range diffs {
 		pins = append(pins, pin(d))
 	}
-	return model.Draft{SchemaVersion: 1, Size: model.SizeS, Ready: true, Kind: "behavior", Layers: []string{"compute"}, EstLines: 100, Priority: string(model.P2),
+	return model.Draft{SchemaVersion: 1, Size: model.SizeS, Ready: true, Kind: "behavior", Layers: []string{"compute"}, EstLines: 100, Priority: string(model.P3),
 		Spec: model.Spec{
 			Title: title,
 			Goal:  goal,

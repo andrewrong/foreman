@@ -3260,3 +3260,10 @@ decisions:
     enforced_by: "test:fail-log-pass-lines-never-fail；test:fail-log-failure-lines-count；test:fail-log-error-with-pass-word-stays；test:fail-log-plain-lines-are-neither；test:fail-log-cut-leaves-short-text-alone；test:fail-log-cut-keeps-header-and-failure；test:fail-log-cut-falls-back-to-tail；test:fail-log-cut-keeps-head-of-finding-list；test:fail-log-cut-by-lines；test:fail-log-cut-keeps-header-below-intro；test:fail-log-reason-is-one-line；test:ci-log-keeps-failure-not-pass-lines；test:ci-log-runner-families；test:ci-log-falls-back-to-step-tail；test:failure-cut-keeps-failing-part-everywhere；test:failure-cut-leaves-short-reason-alone；test:issue-line-keeps-failing-part"
     status: active
     # end D-539
+  - id: D-540
+    date: 2026-12-19
+    amends: D-537
+    statement: "（任务 543；事因：版本表在一个 tick 里提了 6 条工具升级需求，P2 的它们排在 optdesk 的 P3 业务需求之前占满只有 2 个的 L0 检查槽；补充 D-537（它的规划与提交规则），D-535、D-085、D-154 只在文本里引用，不写 amends）D-540：① 版本表提交的需求优先级为 P3（toolver.NewDraft），不再是 P2。② 检查槽紧张时让给业务需求：blueprint 执行器每个 tick 按 id 顺序逐个推进需求，检查槽先到先得；现在状态为 checking 且标题含 toolver.TitleMarker（与 D-537 ② 判定版本表需求的同一标记，不另设文字启发）的需求排在其他所有需求之后，所以它的检查只在没有别的需求的检查在等槽时才拿到槽，与业务 P3 并列时不论谁更老都是业务先；槽空着时它照常运行；已在运行的检查持有租约，从不被打断（排序只决定谁先去要槽）。③ 规划全局最多同时有 2 条（toolver.MaxOpen）未结束的版本表需求，跨所有项目：Run 先数各个跟随项目的 Open（含 D-537 ② 的 owner 手工提的 mise.toml 需求），已有未结束的项目继续算数，达到 2 条就不再提新的，等其中一条结束后下一轮补上；本轮新提交的同样计入。④ 被 inbox 拒绝的草稿（SubmitProgram 返回 problems）也记入提交记录（tool_requests，req_id 写 \"rejected: <原因>\"，不加迁移），所以沿用 D-537/D-535 ⑥ 的重提间隔与次数：同一目标集至多再重试两次（共 3 次尝试）、相邻至少 24 小时；之后停止并留一条给主窗口的 note，文字含拒绝原因；目标集变化后重新开始。此前每个 tick 都重试一次、无上限。每次实际尝试仍返回 draft rejected 错误，被等待跳过的 tick 不返回错误。未覆盖：优先级只影响排序，不影响配额闸门；调度只在 checking 状态里让位，coding、reviewing 阶段的槽不让；未在线上验证。"
+    enforced_by: "test:toolver-priority-p3；test:toolver-open-cap；test:toolver-rejected-retry-cap；test:blueprint-tool-check-yields"
+    status: active
+    # end D-540

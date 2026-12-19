@@ -20,6 +20,12 @@ const (
 	RefileAfter = 24 * time.Hour
 	// MaxFilings is the filings for one target set: the first and two refiles.
 	MaxFilings = 3
+	// MaxOpen is the unfinished tool-version requirements at once across all
+	// projects (D-540); the others are filed on later ticks as these end.
+	MaxOpen = 2
+	// rejectedPrefix marks a tool_requests row for a draft the inbox rejected;
+	// the rest of req_id is the reason.
+	rejectedPrefix = "rejected: "
 )
 
 // Deps are what the Planner is given; the daemon wires them (D-537).
@@ -59,8 +65,18 @@ func (p *Planner) Run(ctx context.Context) error {
 		table[r.Tool] = r.Version
 	}
 	var errs []error
-	for _, project := range p.d.Projects() {
-		if err := p.project(ctx, project, table); err != nil {
+	projects := p.d.Projects()
+	open := 0 // unfinished tool-version requirements, an open one keeps counting
+	for _, project := range projects {
+		if follow, decided, err := p.d.Store.Following(project); err != nil || !decided || !follow {
+			continue
+		}
+		if o, err := p.d.Open(ctx, project); err == nil && o {
+			open++
+		}
+	}
+	for _, project := range projects {
+		if err := p.project(ctx, project, table, &open); err != nil {
 			errs = append(errs, fmt.Errorf("toolver: %s: %w", project, err))
 		}
 	}
@@ -71,7 +87,7 @@ func goNode(diffs []Diff) bool {
 	return slices.ContainsFunc(diffs, func(d Diff) bool { return d.Tool == "go" || d.Tool == "node" })
 }
 
-func (p *Planner) project(ctx context.Context, project string, table map[string]string) error {
+func (p *Planner) project(ctx context.Context, project string, table map[string]string, open *int) error {
 	follow, decided, err := p.d.Store.Following(project)
 	if err != nil || !decided || !follow {
 		return err
@@ -80,8 +96,8 @@ func (p *Planner) project(ctx context.Context, project string, table map[string]
 	if err != nil {
 		return err
 	}
-	open, err := p.d.Open(ctx, project)
-	if err != nil || open {
+	isOpen, err := p.d.Open(ctx, project)
+	if err != nil || isOpen {
 		return err // never two open tool requirements; compare again once it ends
 	}
 	mise, ok, err := p.d.ReadMise(ctx, project)
@@ -98,13 +114,21 @@ func (p *Planner) project(ctx context.Context, project string, table map[string]
 			return err
 		}
 	}
+	if *open >= MaxOpen {
+		return nil
+	}
 	id, problems, err := p.d.Submit(ctx, project, NewDraft(diffs))
 	if err == nil && len(problems) > 0 {
-		err = fmt.Errorf("draft rejected: %s", strings.Join(problems, "; "))
+		reason := strings.Join(problems, "; ")
+		if rerr := p.d.Store.record(ctx, project, rejectedPrefix+reason, target); rerr != nil {
+			return rerr
+		}
+		return fmt.Errorf("draft rejected: %s", reason)
 	}
 	if err != nil {
 		return err
 	}
+	*open++
 	return p.d.Store.record(ctx, project, id, target)
 }
 
@@ -127,6 +151,9 @@ func (p *Planner) mustWait(ctx context.Context, project string, fs []filing, tar
 				return true, nil
 			}
 			text := fmt.Sprintf("tool versions: %s: the requirement for %s failed %d times; no more are filed until the target changes", project, target, n)
+			if reason, ok := strings.CutPrefix(last.reqID, rejectedPrefix); ok {
+				text = fmt.Sprintf("tool versions: %s: the inbox rejected the requirement for %s %d times (%s); no more are filed until the target changes", project, target, n, reason)
+			}
 			if err := p.d.Note(ctx, text); err != nil {
 				return true, err
 			}

@@ -63,7 +63,7 @@ func newPlanEnv(t *testing.T, projects ...string) *planEnv {
 			s, ok := e.mise[project]
 			return []byte(s), ok, nil
 		},
-		Submit: drafts.SubmitProgram,
+		Submit: func(_ context.Context, p string, d model.Draft) (string, []string, error) { return e.submit(p, d) },
 		Open:   OpenIn(stores.Work),
 		Note:   func(_ context.Context, text string) error { e.notes = append(e.notes, text); return nil }})
 	for _, tv := range [][2]string{{"go", "1.27.2"}, {"node", "26.1.0"}, {"pnpm", "11.2.0"}, {"uv", "0.9.5"}} {
