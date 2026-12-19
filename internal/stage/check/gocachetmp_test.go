@@ -12,19 +12,15 @@ import (
 	"github.com/andrewrong/foreman/internal/testkit"
 )
 
-// gocacheProbe runs one check whose command records GOCACHE, writes into it
-// and reports whether GOCACHE was inside the run directory afterwards.
+// gocacheProbe runs one check whose command records GOCACHE and writes into it.
 func gocacheProbe(t *testing.T, w *world, runDir string) (gocache, run string) {
 	t.Helper()
 	w.env.Policy.CacheRoot = "" // the shared test cache would hide the overlay
-	r := w.req()
+	r, seen := w.req(), filepath.Join(w.root, "gocache-seen")
 	if runDir != "" {
 		r.RunDir = runDir
 	}
-	seen := filepath.Join(w.root, "gocache-seen")
-	r.Commands = [][]string{
-		{"sh", "-c", `printf %s "$GOCACHE" > "$1" && mkdir -p "$GOCACHE" && touch "$GOCACHE/probe"`, "sh", seen},
-	}
+	r.Commands = [][]string{{"sh", "-c", `printf %s "$GOCACHE" > "$1" && mkdir -p "$GOCACHE" && touch "$GOCACHE/probe"`, "sh", seen}}
 	ev, err := Run(context.Background(), w.env, r)
 	if err != nil || ev.Name != model.EventCheckPass {
 		t.Fatalf("event %+v err %v", ev, err)
@@ -32,28 +28,20 @@ func gocacheProbe(t *testing.T, w *world, runDir string) (gocache, run string) {
 	return testkit.ReadFile(t, seen), r.RunDir
 }
 
-// D-543: with a tmp root configured, the private GOCACHE overlay of a check run
-// lives inside the run's RAM-disk tmp dir (writable there) and goes away with it;
-// nothing is written under the run directory.
+// D-543: with a tmp root, the check's GOCACHE overlay is in the run's tmp dir and goes with it.
 func TestL0GoCacheOverlayInTmpRoot(t *testing.T) {
-	w := newWorld(t)
-	runParent := testkit.TinyDir(t)
-	root := testkit.TinyDir(t) // short: TMPDIR must stay under 32 bytes
+	w, runParent, root := newWorld(t), testkit.TinyDir(t), testkit.TinyDir(t) // short: TMPDIR stays under 32 bytes
 	t.Setenv(launch.TmpRootEnv, root)
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	gc, run := gocacheProbe(t, w, filepath.Join(runParent, "r1"))
-	real, err := filepath.EvalSymlinks(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	real, _ := filepath.EvalSymlinks(root)
 	if filepath.Base(gc) != "gocache" || filepath.Dir(filepath.Dir(gc)) != real || !strings.HasPrefix(filepath.Base(filepath.Dir(gc)), "fm-r1-") {
 		t.Errorf("GOCACHE %q: want %s/fm-r1-<tag>/gocache", gc, real)
 	}
-	if _, err := os.Lstat(gc); !os.IsNotExist(err) {
-		t.Errorf("overlay %s still exists after the Run (err %v)", gc, err)
-	}
-	if _, err := os.Lstat(filepath.Join(run, "gocache")); !os.IsNotExist(err) {
-		t.Errorf("run directory holds a gocache (err %v)", err)
+	for _, p := range []string{gc, filepath.Join(run, "gocache")} {
+		if _, err := os.Lstat(p); !os.IsNotExist(err) {
+			t.Errorf("%s exists after the Run (err %v)", p, err)
+		}
 	}
 }
 
