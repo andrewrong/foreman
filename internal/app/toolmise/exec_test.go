@@ -38,14 +38,18 @@ func TestToolmiseRealExecInstallHookTable(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ev := &events{}
-	tbl := &fakeTable{ev: ev, m: map[string]string{}}
+	clk := clock.NewFake(time.Date(2026, 12, 19, 8, 0, 0, 0, time.UTC))
+	tbl := newStore(t, clk)
 	for _, tool := range toolver.Tools() {
-		tbl.m[tool] = "9.9.9"
+		if err := tbl.Set(tool, "9.9.9"); err != nil {
+			t.Fatal(err)
+		}
 	}
-	tbl.m["go"] = "1.27.5"
+	if err := tbl.Set("go", "1.27.5"); err != nil {
+		t.Fatal(err)
+	}
 	cfg := Config{
-		Clock:       clock.NewFake(time.Date(2026, 12, 19, 8, 0, 0, 0, time.UTC)),
+		Clock:       clk,
 		Mise:        ExecMise{Bin: mise},
 		Hook:        ExecRunner{},
 		Table:       tbl,
@@ -80,11 +84,13 @@ func TestToolmiseRealExecInstallHookTable(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "shell-ran")); err == nil {
 		t.Fatal("the hook argument went through a shell")
 	}
-	if tbl.m["go"] != "1.27.6" {
-		t.Fatalf("table go = %q, want 1.27.6", tbl.m["go"])
+	if v, _ := tbl.Get("go"); v != "1.27.6" {
+		t.Fatalf("table go = %q, want 1.27.6", v)
 	}
-	if got := ev.all(); !reflect.DeepEqual(got, []string{"set go=1.27.6"}) {
-		t.Fatalf("table events %v, want only go", got)
+	for _, tool := range toolver.Tools()[1:] {
+		if v, _ := tbl.Get(tool); v != "9.9.9" {
+			t.Fatalf("table %s = %q, want it unchanged at 9.9.9", tool, v)
+		}
 	}
 }
 

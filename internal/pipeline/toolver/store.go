@@ -129,7 +129,6 @@ type filing struct {
 	id     int64
 	target string
 	filed  time.Time
-	ended  time.Time // zero while not seen ended
 	noted  bool
 }
 
@@ -144,25 +143,20 @@ func (s *Store) record(ctx context.Context, project, reqID, target string) error
 func (s *Store) filings(ctx context.Context, project string) ([]filing, error) {
 	var out []filing
 	err := s.db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT id, target, filed_at, COALESCE(ended_at, ''), noted FROM tool_requests WHERE project = ? ORDER BY id DESC`, project)
+		rows, err := tx.Query(`SELECT id, target, filed_at, noted FROM tool_requests WHERE project = ? ORDER BY id DESC`, project)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var f filing
-			var filed, ended string
+			var filed string
 			var noted int
-			if err := rows.Scan(&f.id, &f.target, &filed, &ended, &noted); err != nil {
+			if err := rows.Scan(&f.id, &f.target, &filed, &noted); err != nil {
 				return err
 			}
 			if f.filed, err = time.Parse(time.RFC3339, filed); err != nil {
 				return err
-			}
-			if ended != "" {
-				if f.ended, err = time.Parse(time.RFC3339, ended); err != nil {
-					return err
-				}
 			}
 			f.noted = noted == 1
 			out = append(out, f)
@@ -170,13 +164,6 @@ func (s *Store) filings(ctx context.Context, project string) ([]filing, error) {
 		return rows.Err()
 	})
 	return out, err
-}
-
-func (s *Store) markEnded(ctx context.Context, id int64) error {
-	return s.db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE tool_requests SET ended_at = ? WHERE id = ? AND ended_at IS NULL`, stamp(s.clk.Now()), id)
-		return err
-	})
 }
 
 func (s *Store) markNoted(ctx context.Context, id int64) error {

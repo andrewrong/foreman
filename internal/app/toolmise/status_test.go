@@ -15,7 +15,7 @@ func TestToolmiseStatus(t *testing.T) {
 		t.Fatalf("status before any check: %+v", st)
 	}
 	r.settle()
-	r.table.m["go"] = "1.27.5"
+	r.put("go", "1.27.5")
 	r.mise.latest["go"] = "1.27.6"
 	r.mise.installErr["go"] = errors.New("network down")
 	r.tick(t)

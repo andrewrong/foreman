@@ -34,18 +34,12 @@ type Deps struct {
 	Send func(ctx context.Context, q ask.Ask) error
 }
 
-// table adapts the store to the watch's ctx-taking table.
-type table struct{ s *toolver.Store }
-
-func (t table) Get(_ context.Context, tool string) (string, error) { return t.s.Get(tool) }
-func (t table) Set(_ context.Context, tool, version string) error  { return t.s.Set(tool, version) }
-
 // Assemble builds the daemon's tool version work: a Runner of the onboarding
 // ask, the release watch and the planner (in that order, each failing alone),
 // and the Views for `foreman tools` and `foreman status`.
 func Assemble(d Deps) (*Runner, *Views) {
 	store := toolver.NewStore(d.Global, d.Clock)
-	watch := toolmise.New(toolmise.Config{Clock: d.Clock, Mise: d.Mise, Table: table{store}, Hook: d.Hook,
+	watch := toolmise.New(toolmise.Config{Clock: d.Clock, Mise: d.Mise, Table: store, Hook: d.Hook,
 		StatePath: filepath.Join(d.Home, "tools-watch.json"), PostInstall: d.PostInstall, Note: d.Note})
 	asker := &Asker{Store: store, Book: ownerask.AskBook{Dir: ownerask.AskBookDir(d.Home)}, DB: d.Global, Clock: d.Clock, Send: d.Send}
 	planner := toolver.New(toolver.Deps{Clock: d.Clock, Store: store, Projects: d.Projects, ReadMise: d.ReadMise,

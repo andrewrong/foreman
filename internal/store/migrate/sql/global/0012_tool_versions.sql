@@ -28,7 +28,6 @@ CREATE TABLE tool_requests (
     req_id   TEXT NOT NULL,
     target   TEXT NOT NULL,         -- the target set: tool=version,... sorted
     filed_at TEXT NOT NULL,
-    ended_at TEXT,                  -- when the requirement was first seen ended
     noted    INTEGER NOT NULL DEFAULT 0 CHECK (noted IN (0, 1))
 );
 CREATE INDEX tool_requests_project ON tool_requests(project, id);

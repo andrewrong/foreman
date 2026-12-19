@@ -87,11 +87,6 @@ func (p *Planner) project(ctx context.Context, project string, table map[string]
 	var last *filing
 	if len(fs) > 0 {
 		last = &fs[0]
-		if last.ended.IsZero() {
-			if err := p.d.Store.markEnded(ctx, last.id); err != nil {
-				return err
-			}
-		}
 	}
 	mise, ok, err := p.d.ReadMise(ctx, project)
 	if err != nil || !ok {

@@ -3,7 +3,6 @@ package toolmise
 import (
 	"context"
 	"errors"
-	"github.com/andrewrong/foreman/internal/pipeline/toolver"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -12,6 +11,8 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/toolver"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
 // events is one ordered log the fakes share, so a test can assert the order
@@ -60,25 +61,29 @@ func (m *fakeMise) Where(_ context.Context, tool, version string) (string, error
 	return "/mise/installs/" + tool + "/" + version, nil
 }
 
-type fakeTable struct {
-	ev *events
-	m  map[string]string
-}
-
-func (t *fakeTable) Get(_ context.Context, tool string) (string, error) { return t.m[tool], nil }
-func (t *fakeTable) Set(_ context.Context, tool, version string) error {
-	t.ev.add("set " + tool + "=" + version)
-	t.m[tool] = version
-	return nil
+// newStore is the real central table over a temp global.db.
+func newStore(t *testing.T, clk clock.Clock) *toolver.Store {
+	t.Helper()
+	stores, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "db"), clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stores.Close() })
+	return toolver.NewStore(stores.Global, clk)
 }
 
 type fakeHook struct {
-	ev  *events
-	err error
+	ev   *events
+	err  error
+	peek func() string // the table's go value, read when the hook runs
+	saw  string
 }
 
 func (h *fakeHook) Run(_ context.Context, argv []string) error {
 	h.ev.add("hook " + strings.Join(argv, " "))
+	if h.peek != nil {
+		h.saw = h.peek()
+	}
 	return h.err
 }
 
@@ -86,7 +91,8 @@ type rig struct {
 	ev    *events
 	clk   *clock.Fake
 	mise  *fakeMise
-	table *fakeTable
+	store *toolver.Store
+	seed  map[string]string // table values the test put before the tick
 	hook  *fakeHook
 	notes []string
 	cfg   Config
@@ -95,17 +101,20 @@ type rig struct {
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	ev := &events{}
+	clk := clock.NewFake(time.Date(2026, 12, 19, 8, 0, 0, 0, time.UTC))
 	r := &rig{
 		ev:    ev,
-		clk:   clock.NewFake(time.Date(2026, 12, 19, 8, 0, 0, 0, time.UTC)),
+		clk:   clk,
 		mise:  &fakeMise{ev: ev, latest: map[string]string{}, installErr: map[string]error{}},
-		table: &fakeTable{ev: ev, m: map[string]string{}},
+		store: newStore(t, clk),
+		seed:  map[string]string{},
 		hook:  &fakeHook{ev: ev},
 	}
+	r.hook.peek = func() string { return r.get("go") }
 	r.cfg = Config{
 		Clock:     r.clk,
 		Mise:      r.mise,
-		Table:     r.table,
+		Table:     r.store,
 		Hook:      r.hook,
 		StatePath: filepath.Join(t.TempDir(), "toolmise.json"),
 		Note: func(_ context.Context, text string) error {
@@ -114,6 +123,22 @@ func newRig(t *testing.T) *rig {
 		},
 	}
 	return r
+}
+
+// put sets a table value before a tick; get reads it back.
+func (r *rig) put(tool, version string) {
+	if err := r.store.Set(tool, version); err != nil {
+		panic(err)
+	}
+	r.seed[tool] = version
+}
+
+func (r *rig) get(tool string) string {
+	v, err := r.store.Get(tool)
+	if err != nil {
+		panic(err)
+	}
+	return v
 }
 
 // tick runs one check with a fresh Watcher, as after a daemon restart.
@@ -134,7 +159,7 @@ func (r *rig) setAll(version string) {
 func (r *rig) settle() {
 	for _, tool := range toolver.Tools() {
 		r.mise.latest[tool] = "1.0.0"
-		r.table.m[tool] = "1.0.0"
+		r.put(tool, "1.0.0")
 	}
 }
 
@@ -144,6 +169,11 @@ func (r *rig) changes() []string {
 	for _, e := range r.ev.all() {
 		if !strings.HasPrefix(e, "latest") {
 			got = append(got, e)
+		}
+	}
+	for _, tool := range toolver.Tools() { // the table writes, read back from the store
+		if v := r.get(tool); v != r.seed[tool] {
+			got = append(got, "set "+tool+"="+v)
 		}
 	}
 	return got
@@ -174,13 +204,13 @@ func TestToolmiseRejectsUnstableOutput(t *testing.T) {
 	for _, out := range []string{"", "1.28.0-rc1", "1.28rc1", "2.0.0-beta.1", "3.15.0a1", "v1.2.3", "latest", "1.2.3\n1.2.4", "1.2.3 extra", "1..2", "9999999999999999999999.1"} {
 		r := newRig(t)
 		r.mise.latest["go"] = out
-		r.table.m["go"] = "1.27.5"
+		r.put("go", "1.27.5")
 		r.tick(t)
 		if got := r.changes(); len(got) != 0 {
 			t.Errorf("output %q: events %v, want none", out, got)
 		}
-		if r.table.m["go"] != "1.27.5" {
-			t.Errorf("output %q changed the table to %q", out, r.table.m["go"])
+		if r.get("go") != "1.27.5" {
+			t.Errorf("output %q changed the table to %q", out, r.get("go"))
 		}
 	}
 }
@@ -193,19 +223,19 @@ func TestToolmiseNeverGoesBackwards(t *testing.T) {
 	r.mise.latest["go"] = "1.27.4\n"
 	r.mise.latest["node"] = "26.15.1\n"
 	r.mise.latest["pnpm"] = "9.9.9"
-	r.table.m["go"] = "1.27.5"
-	r.table.m["node"] = "26.15.1"
-	r.table.m["pnpm"] = "12.30.1"
+	r.put("go", "1.27.5")
+	r.put("node", "26.15.1")
+	r.put("pnpm", "12.30.1")
 	r.tick(t)
 	if got := r.changes(); len(got) != 0 {
 		t.Errorf("events %v, want none", got)
 	}
 	r2 := newRig(t)
 	r2.mise.latest["go"] = "1.100.0"
-	r2.table.m["go"] = "1.27.5"
+	r2.put("go", "1.27.5")
 	r2.tick(t)
-	if r2.table.m["go"] != "1.100.0" {
-		t.Fatalf("table %q, want 1.100.0 (1.100 is newer than 1.27)", r2.table.m["go"])
+	if r2.get("go") != "1.100.0" {
+		t.Fatalf("table %q, want 1.100.0 (1.100 is newer than 1.27)", r2.get("go"))
 	}
 }
 
@@ -217,8 +247,8 @@ func TestToolmiseEmptyTableTakesLatest(t *testing.T) {
 	r.setAll("2.16.0")
 	r.tick(t)
 	for _, tool := range toolver.Tools() {
-		if r.table.m[tool] != "2.16.0" {
-			t.Errorf("%s = %q, want 2.16.0", tool, r.table.m[tool])
+		if r.get(tool) != "2.16.0" {
+			t.Errorf("%s = %q, want 2.16.0", tool, r.get(tool))
 		}
 	}
 	if n := count(r.ev.all(), "install go@2.16.0"); n != 1 {
@@ -233,7 +263,7 @@ func TestToolmiseInstallHookTableOrder(t *testing.T) {
 	r := newRig(t)
 	r.cfg.PostInstall = []string{"/opt/hooks/relink", "--fast"}
 	r.mise.latest["go"] = "1.27.6"
-	r.table.m["go"] = "1.27.5"
+	r.put("go", "1.27.5")
 	r.tick(t)
 	want := []string{
 		"install go@1.27.6",
@@ -242,6 +272,9 @@ func TestToolmiseInstallHookTableOrder(t *testing.T) {
 	}
 	if got := r.changes(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("events %v, want %v", got, want)
+	}
+	if r.hook.saw != "1.27.5" {
+		t.Fatalf("the table held %q when the hook ran, want the old 1.27.5 (set comes last)", r.hook.saw)
 	}
 }
 
@@ -263,17 +296,17 @@ func TestToolmiseNoHookWhenUnset(t *testing.T) {
 func TestToolmiseInstallFailureKeepsTable(t *testing.T) {
 	r := newRig(t)
 	r.cfg.PostInstall = []string{"/opt/hooks/relink"}
-	r.table.m["go"] = "1.27.5"
-	r.table.m["node"] = "26.15.0"
+	r.put("go", "1.27.5")
+	r.put("node", "26.15.0")
 	r.mise.latest["go"] = "1.27.6"
 	r.mise.latest["node"] = "26.15.1"
 	r.mise.installErr["go"] = errors.New("download failed")
 	r.tick(t)
-	if r.table.m["go"] != "1.27.5" {
-		t.Errorf("go = %q, want unchanged 1.27.5", r.table.m["go"])
+	if r.get("go") != "1.27.5" {
+		t.Errorf("go = %q, want unchanged 1.27.5", r.get("go"))
 	}
-	if r.table.m["node"] != "26.15.1" {
-		t.Errorf("node = %q, want 26.15.1 despite go failing", r.table.m["node"])
+	if r.get("node") != "26.15.1" {
+		t.Errorf("node = %q, want 26.15.1 despite go failing", r.get("node"))
 	}
 	for _, e := range r.ev.all() {
 		if strings.HasPrefix(e, "hook") && strings.Contains(e, " go ") {
@@ -288,11 +321,11 @@ func TestToolmiseHookFailureKeepsTable(t *testing.T) {
 	r := newRig(t)
 	r.cfg.PostInstall = []string{"/opt/hooks/relink"}
 	r.hook.err = errors.New("exit status 1")
-	r.table.m["go"] = "1.27.5"
+	r.put("go", "1.27.5")
 	r.mise.latest["go"] = "1.27.6"
 	r.tick(t)
-	if r.table.m["go"] != "1.27.5" {
-		t.Fatalf("go = %q, want unchanged", r.table.m["go"])
+	if r.get("go") != "1.27.5" {
+		t.Fatalf("go = %q, want unchanged", r.get("go"))
 	}
 }
 
@@ -304,7 +337,7 @@ func TestToolmiseInstallTimeout(t *testing.T) {
 	r.mise.hang = true
 	r.mise.entered = make(chan struct{})
 	r.mise.latest["go"] = "1.27.6"
-	r.table.m["go"] = "1.27.5"
+	r.put("go", "1.27.5")
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -313,8 +346,8 @@ func TestToolmiseInstallTimeout(t *testing.T) {
 	<-r.mise.entered
 	r.clk.Advance(31 * time.Minute)
 	<-done
-	if r.table.m["go"] != "1.27.5" {
-		t.Fatalf("go = %q, want unchanged after the timeout", r.table.m["go"])
+	if r.get("go") != "1.27.5" {
+		t.Fatalf("go = %q, want unchanged after the timeout", r.get("go"))
 	}
 }
 
@@ -322,15 +355,15 @@ func TestToolmiseInstallTimeout(t *testing.T) {
 // test:toolmise-retries-at-next-check
 func TestToolmiseRetriesAtNextCheck(t *testing.T) {
 	r := newRig(t)
-	r.table.m["go"] = "1.27.5"
+	r.put("go", "1.27.5")
 	r.mise.latest["go"] = "1.27.6"
 	r.mise.installErr["go"] = errors.New("network down")
 	r.tick(t)
 	delete(r.mise.installErr, "go")
 	r.clk.Advance(6 * time.Hour)
 	r.tick(t)
-	if r.table.m["go"] != "1.27.6" {
-		t.Fatalf("go = %q, want 1.27.6 after the retry", r.table.m["go"])
+	if r.get("go") != "1.27.6" {
+		t.Fatalf("go = %q, want 1.27.6 after the retry", r.get("go"))
 	}
 }
 
@@ -383,7 +416,7 @@ func TestToolmiseThrottleSurvivesRestart(t *testing.T) {
 func TestToolmiseRepeatedFailureNotesOnce(t *testing.T) {
 	r := newRig(t)
 	r.settle()
-	r.table.m["go"] = "1.27.5"
+	r.put("go", "1.27.5")
 	r.mise.latest["go"] = "1.27.6"
 	r.mise.installErr["go"] = errors.New("network down")
 	var counts []int

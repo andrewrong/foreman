@@ -24,12 +24,6 @@ type Mise interface {
 	Where(ctx context.Context, tool, version string) (string, error)
 }
 
-// Table is the central version table. Get returns "" for a tool with no value.
-type Table interface {
-	Get(ctx context.Context, tool string) (string, error)
-	Set(ctx context.Context, tool, version string) error
-}
-
 // Hook runs the post-install argv.
 type Hook interface {
 	Run(ctx context.Context, argv []string) error
@@ -48,7 +42,7 @@ const (
 type Config struct {
 	Clock     clock.Clock
 	Mise      Mise
-	Table     Table
+	Table     *toolver.Store // the central version table
 	Hook      Hook
 	StatePath string // survives restarts: last check time and failure runs
 
@@ -123,7 +117,7 @@ func (w *Watcher) upgrade(ctx context.Context, tool string) (string, error) {
 		return "", fmt.Errorf("mise latest printed %q, not a plain stable version", tail(out))
 	}
 	version := strings.TrimSpace(out)
-	cur, err := w.c.Table.Get(ctx, tool)
+	cur, err := w.c.Table.Get(tool)
 	if err != nil {
 		return version, fmt.Errorf("version table: %w", err)
 	}
@@ -146,7 +140,7 @@ func (w *Watcher) upgrade(ctx context.Context, tool string) (string, error) {
 			return version, err
 		}
 	}
-	if err := w.c.Table.Set(ctx, tool, version); err != nil {
+	if err := w.c.Table.Set(tool, version); err != nil {
 		return version, fmt.Errorf("set version table: %w", err)
 	}
 	return version, nil
@@ -209,7 +203,7 @@ func (w *Watcher) note(ctx context.Context, st *state, tools []string) {
 		if f.Version != "" {
 			what = "升级到 " + f.Version
 		}
-		cur, _ := w.c.Table.Get(ctx, tool)
+		cur, _ := w.c.Table.Get(tool)
 		lines[i] = fmt.Sprintf("%s %s连续失败 %d 次（版本表仍为 %q）：%s", tool, what, f.Count, cur, f.Err)
 	}
 	text := "工具升级失败（已安装的旧版本不受影响，每 " + checkEvery.String() + " 重试）：\n" + strings.Join(lines, "\n")

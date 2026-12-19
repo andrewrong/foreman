@@ -366,7 +366,7 @@ func TestToolverRefileLimit(t *testing.T) {
 	file(1)
 	e.end(e.reqs("p")[0])
 	e.clk.Advance(time.Hour)
-	file(1) // not 24 h after it ended
+	file(1) // 1 h after it was filed: the 24 h run from the filing
 	e.clk.Advance(24 * time.Hour)
 	file(2)
 	e.end(e.reqs("p")[1])
