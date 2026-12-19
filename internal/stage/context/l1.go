@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/andrewrong/foreman/internal/forge/client"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -226,12 +225,9 @@ func rerunFailed(ctx context.Context, env L1Env, r L1Request, runs []ops.Run) (r
 			continue
 		}
 		err := env.Ops.RunRerunFailed(ctx, r.Call, env.Repo, run.ID)
-		var un client.Unprocessable
-		var cf client.Conflict
-		var nf client.NotFound
 		switch {
 		case err == nil:
-		case errors.As(err, &un) || errors.As(err, &cf) || errors.As(err, &nf):
+		case ops.IsRefusal(err):
 			refused = true
 		default:
 			return false, err
