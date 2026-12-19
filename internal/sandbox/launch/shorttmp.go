@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -197,4 +198,31 @@ func ownedDir(p string) bool {
 	}
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	return ok && int(st.Uid) == os.Getuid()
+}
+
+// GoCacheInTmp reports whether the private GOCACHE overlay of a Run in runDir
+// belongs in the Run's short TMPDIR (D-543): a tmp root is configured, so the
+// TMPDIR sits on its RAM disk, and runDir is not itself under that root (a
+// persistent health directory keeps its overlay there across runs and prunes it).
+func GoCacheInTmp(runDir string) bool {
+	if os.Getenv(TmpRootEnv) == "" {
+		return false
+	}
+	root, err := ShortTmpRoot()
+	if err != nil {
+		return false
+	}
+	if !shorttmp.HasRoom(root) {
+		slog.Warn("tmp root is short of free space: go cache overlay in the run dir", "root", root)
+		return false
+	}
+	if real, err := filepath.EvalSymlinks(runDir); err == nil {
+		runDir = real
+	}
+	rel, err := filepath.Rel(root, runDir)
+	if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
+	}
+	slog.Info("go cache overlay in the tmp root", "root", root)
+	return true
 }

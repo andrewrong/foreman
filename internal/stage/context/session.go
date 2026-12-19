@@ -189,6 +189,7 @@ func (e Env) Prepare(ctx context.Context, r Request) (Prepared, error) {
 	if in.ShortTmp, err = launch.EnsureShortTmp(r.RunID, r.RunDir); err != nil {
 		return Prepared{}, fmt.Errorf("context: short TMPDIR: %w", err)
 	}
+	in.GoCacheInTmp = launch.GoCacheInTmp(r.RunDir) // D-543
 	if e.Toolchain != nil {
 		tc, err := e.Toolchain.Toolchain(ctx, r.SessionRepo) // D-085: refuses a missing tool
 		if err != nil && e.BaseToolchain != nil && ctx.Err() == nil && launch.IsToolchainError(err) {

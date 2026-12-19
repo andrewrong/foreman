@@ -274,6 +274,7 @@ func sandboxFor(ctx context.Context, env Env, runID, runDir, sub, head string, r
 	if in.ShortTmp, err = launch.EnsureShortTmp(runID, runDir); err != nil {
 		return policy.Policy{}, noop, fmt.Errorf("check: short TMPDIR: %w", err)
 	}
+	in.GoCacheInTmp = launch.GoCacheInTmp(runDir) // D-543
 	cleanup := noop
 	if removeTmp {
 		tmp := in.ShortTmp
