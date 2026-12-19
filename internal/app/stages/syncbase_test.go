@@ -173,3 +173,27 @@ func TestWorkspaceSyncBaseReportsConflict(t *testing.T) {
 		t.Errorf("the default branch is not in the session repo for the coder to merge: %v", err)
 	}
 }
+
+// test:workspace-session-base-branch-local (D-538): the re-cloned session repo
+// has a local branch of the project's base name at the fork point, so
+// `git diff --quiet main -- <file>` shows only the requirement's own changes:
+// a file main gained passes, a file the requirement touched fails.
+func TestWorkspaceSessionBaseBranchLocal(t *testing.T) {
+	e := newSyncEnv(t)
+	e.commit(syncBranch, "mine.txt", "the requirement's own change")
+	e.cutSession()
+	e.commit("main", "prereq.txt", "added by the prerequisite")
+	if err := e.w.SyncBase(e.ctx, "r1", e.dir, syncBranch); err != nil {
+		t.Fatal(err)
+	}
+	diff := func(file string) error {
+		_, err := e.r.Run(e.ctx, e.dir, "diff", "--quiet", "main", "--", file)
+		return err
+	}
+	if err := diff("prereq.txt"); err != nil {
+		t.Errorf("diff against main over a file only main changed: %v", err)
+	}
+	if err := diff("mine.txt"); err == nil {
+		t.Error("diff against main over a file the requirement touched passed")
+	}
+}

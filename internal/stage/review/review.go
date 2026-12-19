@@ -145,7 +145,7 @@ func mergeBack(ctx context.Context, env Env, m MergeBack) (string, error) {
 		return "", err
 	}
 	if _, err := env.Mirror.Refresh(ctx, m.SessionRepo,
-		session.Spec{ReqID: m.ReqID, BaseBranch: m.SessionBranch, Identity: m.Identity}); err != nil {
+		session.Spec{ReqID: m.ReqID, BaseBranch: m.SessionBranch, DefaultBranch: env.Integ.Default, Identity: m.Identity}); err != nil {
 		return "", err
 	}
 	return res.SHA, nil

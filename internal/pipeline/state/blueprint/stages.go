@@ -80,6 +80,10 @@ func exceptionRows() []Row {
 		r("B34", "coding", "spec_conflict", nil, HandedOff, "add_findings:check", "notify_handoff"),
 		r("B35", "checking reviewing ci_wait merging", "unexpected", nil, HandedOff, "notify_handoff"),
 		r("B36", "coding", "unexpected", nil, HandedOff, "add_findings:check", "notify_handoff"),
+		// D-534: a reviewer that declares a foreman defect (R-optdesk-332: it could not render the design)
+		// hands off as that defect, not as "unexpected". No finding: no coder session follows a reviewer
+		// hand-off, so nothing would read it.
+		r("B37", "reviewing", "foreman_defect", nil, HandedOff, "notify_handoff"),
 		r("B54", "reviewing", "bad_result", G{"counter": "below", "cost": "ok"}, Reviewing, "inc:bad_result", "create_run:reviewer"),
 		r("B58", "reviewing", "bad_result", G{"counter": "below", "cost": "over"}, HoldCost, "req_hold:owner:cost", "set:resume_stage=reviewing", "create_owner_ask"),
 		r("B55", "reviewing", "bad_result", G{"counter": "at_cap"}, HoldReview, "req_hold:owner:review", "create_owner_ask"),

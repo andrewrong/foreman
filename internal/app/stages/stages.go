@@ -128,7 +128,7 @@ func (w Workspace) AdoptRemote(ctx context.Context, reqID, sessionRepo, branch s
 	if err := w.Mirror.ImportBranch(ctx, w.Integ.Path, branch); err != nil {
 		return err
 	}
-	_, err = w.Mirror.Refresh(ctx, sessionRepo, session.Spec{ReqID: reqID, BaseBranch: branch, Identity: w.Ident})
+	_, err = w.Mirror.Refresh(ctx, sessionRepo, session.Spec{ReqID: reqID, BaseBranch: branch, DefaultBranch: w.Integ.Default, Identity: w.Ident})
 	return err
 }
 

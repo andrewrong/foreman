@@ -19,7 +19,11 @@ var ErrIdentityNotNoreply = errors.New("session: identity email must be a norepl
 type Spec struct {
 	ReqID      string
 	BaseBranch string // mirror branch the requirement branch starts from
-	Identity   git.Identity
+	// DefaultBranch is the project's base branch name. When it differs from
+	// BaseBranch (a refresh starts from the requirement branch), the repo gets a
+	// local branch of that name at the fork point of the requirement (D-538).
+	DefaultBranch string
+	Identity      git.Identity
 }
 
 // Repo is a created session repo. foremand never runs git with Dir as cwd.
@@ -80,6 +84,22 @@ func Create(ctx context.Context, r *git.Runner, m *Mirror, dir string, spec Spec
 	}
 	if _, err := r.Run(ctx, "", "--git-dir", gd, "update-ref", "refs/heads/"+branch, sha); err != nil {
 		return nil, err
+	}
+	if d := spec.DefaultBranch; d != "" && d != spec.BaseBranch {
+		// D-538: the clone only has the branch it started from, so a command that
+		// diffs against the project's base by name would find none. Put one at the
+		// fork point; the shared mirror objects make it resolvable here.
+		dsha, err := m.BranchSHA(ctx, d)
+		if err != nil {
+			return nil, err
+		}
+		fork, err := r.Line(ctx, m.Dir, "merge-base", dsha, sha)
+		if err != nil {
+			return nil, fmt.Errorf("session: fork point of %s: %w", d, err)
+		}
+		if _, err := r.Run(ctx, "", "--git-dir", gd, "update-ref", "refs/heads/"+d, fork); err != nil {
+			return nil, err
+		}
 	}
 	if _, err := r.Run(ctx, "", "--git-dir", gd, "symbolic-ref", "HEAD", "refs/heads/"+branch); err != nil {
 		return nil, err
