@@ -3,12 +3,14 @@ package launch
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
@@ -233,11 +235,17 @@ func TestCloneTreeUsesClonefileOnMacOS(t *testing.T) {
 	}
 	dst := filepath.Join(filepath.Dir(src), "dst")
 	if runtime.GOOS == "darwin" {
-		if err := cloneDir(src, dst); err != nil {
+		switch err := cloneDir(src, dst); {
+		case err == nil:
+			if err := os.RemoveAll(dst); err != nil {
+				t.Fatal(err)
+			}
+		case errors.Is(err, syscall.ENOTSUP):
+			// tmpfs and other non-APFS volumes have no clonefile; CloneTree
+			// below must then cover the cp -R fallback.
+			t.Logf("clonefile not supported here, checking the fallback only: %v", err)
+		default:
 			t.Fatalf("clonefile: %v", err)
-		}
-		if err := os.RemoveAll(dst); err != nil {
-			t.Fatal(err)
 		}
 	}
 	if err := CloneTree(src, dst); err != nil {
