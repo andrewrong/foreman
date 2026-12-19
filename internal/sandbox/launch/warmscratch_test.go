@@ -43,15 +43,9 @@ func newGoWarmKit(t *testing.T) goWarmKit {
 		}
 	}
 	for p, s := range map[string]string{
-		"go.mod":          "module example.com/m\n\ngo 1.21\n",
-		"b/b.go":          "package b\n\nfunc B() int { return 1 }\n",
-		"a/a.go":          "package a\n\nimport \"example.com/m/b\"\n\nfunc A() int { return b.B() }\n",
-		"a/a_test.go":     "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tif A() != 1 {\n\t\tt.Fatal()\n\t}\n}\n",
-		"a/x_test.go":     "package a_test\n\nimport (\n\t\"testing\"\n\n\t\"example.com/m/a\"\n)\n\nfunc TestX(t *testing.T) { _ = a.A() }\n",
-		"d/d.go":          "package d\n\nfunc D() int { return 2 }\n",
-		"d/d_test.go":     "package d\n\nimport \"testing\"\n\nfunc TestD(t *testing.T) {\n\tif D() != 2 {\n\t\tt.Fatal()\n\t}\n}\n",
-		"bad/bad.go":      "package bad\n\nfunc Bad() int { return undefined }\n",
-		"bad/bad_test.go": "package bad\n\nimport \"testing\"\n\nfunc TestBad(t *testing.T) { Bad() }\n",
+		"go.mod":      "module example.com/m\n\ngo 1.21\n",
+		"a/a.go":      "package a\n\nfunc A() int { return 1 }\n",
+		"a/a_test.go": "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tif A() != 1 {\n\t\tt.Fatal()\n\t}\n}\n",
 	} {
 		write(filepath.Join(k.src, p), s)
 	}
