@@ -398,13 +398,17 @@ func TestProdShotStartsWithoutSandboxWhenHostRefusesIt(t *testing.T) {
 }
 
 // fakeBrowser writes a shell script that appends its argv to a runs file,
-// prints stderr and fails; it returns the script and the runs file.
+// prints stderr and dies; it returns the script and the runs file. The script
+// closes its output and then stays alive until chromedp kills it: chromedp
+// closes the stdout pipe as soon as the process has exited (cmd.Wait), which can
+// drop output the reader has not read yet, so a script that exits at once loses
+// its stderr on a loaded host. EOF on the open pipe is what ends the read.
 func fakeBrowser(t *testing.T, stderr string) (fake, runs string) {
 	t.Helper()
 	dir := t.TempDir()
 	runs = filepath.Join(dir, "runs")
 	fake = filepath.Join(dir, "fake-browser")
-	script := "#!/bin/sh\necho \"$@\" >> '" + runs + "'\necho '" + stderr + "' >&2\nexit 1\n"
+	script := "#!/bin/sh\necho \"$@\" >> '" + runs + "'\necho '" + stderr + "' >&2\nexec >&- 2>&-\nexec sleep 60\n"
 	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
