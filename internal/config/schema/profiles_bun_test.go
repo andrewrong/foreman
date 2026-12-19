@@ -25,7 +25,7 @@ func TestTypescriptProfileRunsBun(t *testing.T) {
 			got = append(got, strings.Join(c.Argv, " "))
 		}
 	}
-	want := []string{"bun install --frozen-lockfile --offline --backend=copyfile", "bun run tsc --noEmit", "bun run eslint src/a.ts", "bun run vitest related --run src/a.ts"}
+	want := []string{"bun install --frozen-lockfile --offline", "bun run tsc --noEmit", "bun run eslint src/a.ts", "bun run vitest related --run src/a.ts"}
 	if !slices.Equal(got, want) {
 		t.Errorf("bun commands %q, want %q", got, want)
 	}

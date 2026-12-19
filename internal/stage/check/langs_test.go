@@ -235,7 +235,7 @@ func TestLangWarmsExpandsPackageManager(t *testing.T) {
 	}
 }
 
-// D-359: npm roots warm with `npm ci` (or `npm install` without a lock); pnpm unchanged; D-544: bun copies (--backend=copyfile).
+// D-359: npm roots warm with `npm ci` (or `npm install` without a lock); pnpm unchanged.
 func TestLangWarmsSpeakNpmForNpmRoots(t *testing.T) {
 	t.Parallel()
 	src := t.TempDir()
@@ -254,7 +254,7 @@ func TestLangWarmsSpeakNpmForNpmRoots(t *testing.T) {
 	for _, l := range LangWarms(ps, src) {
 		got[l.Dir] = strings.Join(l.Commands[0], " ")
 	}
-	if got["locked"] != "npm ci" || got["bare"] != "npm install" || got["pn"] != "pnpm install --frozen-lockfile" || got["bn"] != "bun install --frozen-lockfile --backend=copyfile" {
+	if got["locked"] != "npm ci" || got["bare"] != "npm install" || got["pn"] != "pnpm install --frozen-lockfile" || got["bn"] != "bun install --frozen-lockfile" {
 		t.Errorf("warm commands %v", got)
 	}
 }

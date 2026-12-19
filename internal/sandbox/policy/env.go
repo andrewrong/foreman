@@ -15,7 +15,7 @@ func reserved() map[string]bool {
 	return map[string]bool{
 		"PATH": true, "HOME": true, "TMPDIR": true, "LANG": true, "TERM": true,
 		"GOCACHE": true, "GOMODCACHE": true, "GOCACHEPROG": true, EnvGoCacheBase: true, "GOFLAGS": true, "GOPROXY": true, "GOTOOLCHAIN": true, "GOMAXPROCS": true,
-		"CLAUDE_TMPDIR": true, "CLAUDE_CODE_TMPDIR": true, "GOTMPDIR": true, "TMPPREFIX": true,
+		"CLAUDE_TMPDIR": true, "XDG_RUNTIME_DIR": true, "CLAUDE_CODE_TMPDIR": true, "GOTMPDIR": true, "TMPPREFIX": true,
 		"GIT_CONFIG_GLOBAL": true, "GIT_CONFIG_NOSYSTEM": true, "UV_LINK_MODE": true, "SDKROOT": true,
 		"MISE_OFFLINE": true, "MISE_AUTO_INSTALL": true, "MISE_EXEC_AUTO_INSTALL": true, "MISE_NOT_FOUND_AUTO_INSTALL": true, "MISE_TRUSTED_CONFIG_PATHS": true, "MISE_DATA_DIR": true,
 	}
@@ -82,10 +82,13 @@ func (p Policy) Env() []string {
 		// dir; without it the Bash tool fails in srt (EPERM under the system temp dir).
 		"CLAUDE_CODE_TMPDIR": tmp,
 		"TMPPREFIX":          tmp + "/zsh",
-		"LANG":               lang,
-		"TERM":               "dumb",
-		"GOCACHE":            p.GoCache(),
-		"GOMODCACHE":         p.GoModCache(),
+		// D-545: pnpm 12 takes its store operation lock under XDG_RUNTIME_DIR,
+		// else in a fixed system temp path the sandbox denies.
+		"XDG_RUNTIME_DIR": tmp,
+		"LANG":            lang,
+		"TERM":            "dumb",
+		"GOCACHE":         p.GoCache(),
+		"GOMODCACHE":      p.GoModCache(),
 		// Task 375: the toolchain mise resolved is the one. Without this go reads
 		// a newer go/toolchain line of go.mod and tries to download that toolchain
 		// into the read-only module cache ("operation not permitted").

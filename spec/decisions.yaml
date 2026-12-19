@@ -3285,3 +3285,10 @@ decisions:
     enforced_by: "test:check-lockfile-mismatch-is-a-requirement-failure；test:lockfile-mismatch-names-the-package-manager；test:health-lockfile-mismatch-stays-environment；test:typescript-profile-runs-bun；test:lang-warms-speak-npm-for-npm-roots"
     status: active
     # end D-544
+  - id: D-545
+    date: 2026-12-19
+    amends: D-544
+    statement: "（任务 548；事因：D-544 只在独立测试里证明，没有在真实 srt 沙箱里证明；health 跑 pairfob 的 bun install 在沙箱里仍以 EPERM 失败，optdesk 需求 R-optdesk-347 的 pnpm install 以 ERR_PNPM_STORE_DIR_OPEN_OPERATION_LOCK 失败）D-545：① pnpm 12 的失败原因：pnpm 12（Rust 版）把 store 操作锁放在固定路径 系统临时目录下固定名 pnpm-store-operation-locks-<uid>，沙箱对它既不可读也不可写；TMPDIR 与 --store-dir 都挪不动它，只有 XDG_RUNTIME_DIR 能。沙箱环境（policy.Env）现在把 XDG_RUNTIME_DIR 设成本次运行的短临时目录（与 TMPDIR 同值），并把它列入保留名（凭据不得同名）。store 本身仍是只读，不整体可写。② bun 的失败原因：srt 的强制拒绝名单（.vscode、.idea、.mcp.json、.gitmodules、.gitconfig、各 rc 文件、.ripgreprc、.claude/commands、.claude/agents，以及 .git/hooks、.git/config）以 srt 启动时的 cwd 为锚，匹配 cwd 下任意深度，于是 node_modules/<包>/.vscode/settings.json 也被拒（包 hash-wasm 自带 .vscode），与文件系统和后端无关。已在真实 srt 里复现：cwd 在检出内失败，cwd 在检出外同一命令成功。③ 修复：tools/srt-depdirs-patch.sh 生成补丁版 srt（只改拷贝，不动原件，可与 srt-sysv-patch 叠加），在写规则里为 node_modules 目录之下的这些名字重新放开 file-write*、file-write-unlink、file-write-create，仅限 allowWrite 根之内、且不在用户 denyWithinAllow 之内。项目自己的 .vscode、.idea、rc 文件、.git/hooks 与 .git/config 仍被拒；锚点找不到或不唯一时脚本失败。要启用必须由 owner 重装：tools/srt-depdirs-patch.sh <现有 srt 可执行文件> <新的空目录>，再把打印出的路径写进 runtime.toml 的 sandbox.srt_path。④ 修订 D-544：因原因不在后端，去掉 bun install 的 --backend=copyfile（BunNative 删除），bun 用默认后端；bun 与 tmpfs 检出同文件系统时的默认后端未在本机验证。⑤ 未解决（另立任务）：pnpm 12 不认 npm_config_store_dir，只认 pnpm_config_store_dir，且 store 布局是 v11 而暖缓存是 pnpm 10 的 v10，离线还缺元数据缓存（ERR_PNPM_NO_OFFLINE_META）；srt 的 cwd 等于启动器 workDir，在子目录里跑时 <仓库>/.git/hooks 不在锚下，是已有缺口。"
+    enforced_by: "test:xdg-runtime-dir-follows-run-tmpdir；test:dependency-dirs-writable-under-real-srt；test:pnpm12-install-lock-under-real-srt；test:typescript-profile-runs-bun；test:lang-warms-speak-npm-for-npm-roots"
+    status: active
+    # end D-545

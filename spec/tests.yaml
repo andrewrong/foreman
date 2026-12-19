@@ -405,6 +405,7 @@ tests:
 - {"name":"test:deadline-config-defaults","covers":["D-153"]}
 - {"name":"test:dependency-change-gives-private-cache","covers":["D-178"]}
 - {"name":"test:dependency-change-in-same-run-dir-turns-private","covers":["D-178"]}
+- {"name":"test:dependency-dirs-writable-under-real-srt","covers":["D-545"]}
 - {"name":"test:deploy-builds-web-when-source-changed","covers":["D-490","D-496"]}
 - {"name":"test:deploy-drain-builds-then-drains","covers":["D-140"]}
 - {"name":"test:deploy-drain-over-http","covers":["D-140"]}
@@ -861,7 +862,7 @@ tests:
 - {"name":"test:lang-warm-cache-with-only-npm-logs-counts-as-failed","covers":["D-359"]}
 - {"name":"test:lang-warm-can-write-only-its-language-caches","covers":["D-178"]}
 - {"name":"test:lang-warm-empty-cache-counts-as-failed","covers":["D-159"]}
-- {"name":"test:lang-warms-speak-npm-for-npm-roots","covers":["D-359","D-544"]}
+- {"name":"test:lang-warms-speak-npm-for-npm-roots","covers":["D-359","D-544","D-545"]}
 - {"name":"test:launch-node-dir-beats-system-node-without-pin","covers":["D-532"]}
 - {"name":"test:launch-pass-through-ignores-node-dir","covers":["D-532"]}
 - {"name":"test:launch-srt-argv-starts-with-node-dir-node","covers":["D-532"]}
@@ -1020,6 +1021,7 @@ tests:
 - {"name":"test:plain-handoff-leaves-no-note","covers":["D-384"]}
 - {"name":"test:planted-cache-link-is-replaced-not-filled","covers":["D-178"]}
 - {"name":"test:pnpm-warm-store-serves-offline-install","covers":["D-159"]}
+- {"name":"test:pnpm12-install-lock-under-real-srt","covers":["D-545"]}
 - {"name":"test:policy-allows-path-dirs-under-owner-home","covers":["D-380"]}
 - {"name":"test:policy-mise-data-readable-offline","covers":["D-381"]}
 - {"name":"test:policy-path-orders-toolchain-node-dir-base","covers":["D-532"]}
@@ -1683,7 +1685,7 @@ tests:
 - {"name":"test:turns-report-renders","covers":["D-166"]}
 - {"name":"test:turns-retry-and-sandbox-are-meta","covers":["D-166"]}
 - {"name":"test:typescript-prepare-speaks-npm-when-pm-is-npm","covers":["D-359"]}
-- {"name":"test:typescript-profile-runs-bun","covers":["D-349","D-544"]}
+- {"name":"test:typescript-profile-runs-bun","covers":["D-349","D-544","D-545"]}
 - {"name":"test:unix-sockets-follow-local-bind","covers":["D-106"]}
 - {"name":"test:unusable-run-dir-matches-nothing","covers":["D-356"]}
 - {"name":"test:unusable-run-dir-signals-nothing","covers":["D-356"]}
@@ -1838,6 +1840,7 @@ tests:
 - {"name":"test:worktree-sweep-only-under-subdir","covers":["D-450"]}
 - {"name":"test:worktree-sweep-removes-idle-clean","covers":["D-450"]}
 - {"name":"test:worktree-sweep-saves-dirty-patch","covers":["D-450"]}
+- {"name":"test:xdg-runtime-dir-follows-run-tmpdir","covers":["D-545"]}
 uncovered_active_items: []
 not_testable_or_v2:
 - 'D-001 (none: 语言选择)'
