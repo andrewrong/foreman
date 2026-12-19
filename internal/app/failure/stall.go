@@ -88,8 +88,9 @@ type Stalls struct {
 	// window, so it is the opening of the window the commit waits for, or the
 	// latest opening while inside it. The zero time: no window involved (D-438).
 	DeployFrom func(project string, files []string, now time.Time) time.Time
-	// Unchecked lists the projects whose pre-work self-check is failed or still
-	// unchecked right now, with the reason.
+	// Unchecked lists the projects whose pre-work self-check is failed right now
+	// and blocks dispatch, with the reason; an unchecked item blocks nothing and
+	// is not listed (D-546).
 	Unchecked func(ctx context.Context) map[string]string
 }
 

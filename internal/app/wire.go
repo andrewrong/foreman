@@ -353,6 +353,10 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 			failure.LogfOr(cfg.Logf)("preflight %s: report: %v", cfg.Project, err)
 		}
 	}
+	p.health.OnRecord = func(ctx context.Context, rec failure.HealthRecord) { // D-546: S2 follows the verdict at once
+		a.Onboard.NoteHygiene(cfg.Project, rec.Hygiene())
+		a.startOnboardRecheck(ctx)
+	}
 	check.Routing = failure.Routing{Project: cfg.Project, Healthy: p.health.PassedAt, Issues: a.issues, Repairs: rep, OnEnv: onEnv}
 	a.Ops.OnBaseRed(cfg.Repo, failure.BaseRedHook(a.Ops, cfg.Repo, cfg.Project, func() *lifecycle.Drafts {
 		if a.Sched == nil {

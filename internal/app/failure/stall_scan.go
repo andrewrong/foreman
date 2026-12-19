@@ -215,7 +215,7 @@ func (s Stalls) scanChecks(ctx context.Context, now time.Time) []Stall {
 			s.setMeta(ctx, seenPrefix+p, seen)
 		}
 		out = append(out, Stall{Key: "check/" + p + "/" + seen, Category: "check", Project: p, Since: parseTime(seen), Actor: ActorMain,
-			Text: fmt.Sprintf("项目 %s 的开工前自检没有通过（未检查或失败），它的需求都不会开工：%s\n你要做的：主窗口查看这项自检失败的原因；是 foreman 的缺陷就修，是项目配置问题就转给它的需求窗口。%s", p, clip(bad[p]), s.queued(ctx, p))})
+			Text: fmt.Sprintf("项目 %s 的开工前自检没有通过，它的需求都不会开工：%s\n你要做的：主窗口查看这项自检失败的原因；是 foreman 的缺陷就修，是项目配置问题就转给它的需求窗口。%s", p, clip(bad[p]), s.queued(ctx, p))})
 	}
 	var stale []string
 	_ = s.Global.Read(ctx, func(tx *sql.Tx) error {

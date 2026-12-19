@@ -678,7 +678,9 @@ tests:
 - {"name":"test:health-lockfile-mismatch-stays-environment","covers":["D-544"]}
 - {"name":"test:health-ok-before-cache-warm","covers":["D-241"]}
 - {"name":"test:health-ok-before-onboarding-checks","covers":["D-364"]}
+- {"name":"test:health-on-record-after-verdict","covers":["D-546"]}
 - {"name":"test:health-probe-accepts-redirect","covers":["D-487"]}
+- {"name":"test:health-record-refreshes-self-check-without-second-note","covers":["D-546"]}
 - {"name":"test:health-restart-new-version-forces","covers":["D-411"]}
 - {"name":"test:health-restart-own-config-forces","covers":["D-411"]}
 - {"name":"test:health-restart-record-without-version-forces","covers":["D-411"]}
@@ -977,9 +979,13 @@ tests:
 - {"name":"test:onboarding-go-base-is-fresh","covers":["D-201"]}
 - {"name":"test:onboarding-go-base-is-of-the-checked-head","covers":["D-201"]}
 - {"name":"test:onboarding-go-setup-advice","covers":["D-352"]}
+- {"name":"test:onboarding-invalidate-rechecks-at-once","covers":["D-546"]}
+- {"name":"test:onboarding-note-hygiene-only-on-change","covers":["D-546"]}
 - {"name":"test:onboarding-reads-workflows-on-tracked-branch","covers":["D-145"]}
 - {"name":"test:onboarding-rechecks-in-parallel","covers":["D-364"]}
 - {"name":"test:onboarding-unsettled-lists-runtime-self-check","covers":["D-428"]}
+- {"name":"test:onboarding-unsettled-matches-dispatch-gate","covers":["D-546"]}
+- {"name":"test:onboarding-unsettled-skips-reported-cause","covers":["D-546"]}
 - {"name":"test:one-merge-at-a-time","covers":["resources:RES-SLOTS"]}
 - {"name":"test:only-transition-writes-state","covers":["C-01","D-070"]}
 - {"name":"test:open-requirements-daily","covers":["D-363"]}
@@ -1042,6 +1048,7 @@ tests:
 - {"name":"test:preflight-blocks-dispatch-and-hands-to-main","covers":["D-384"]}
 - {"name":"test:preflight-failure-reaches-main-and-owner","covers":["D-384"]}
 - {"name":"test:preflight-forced-after-start","covers":["D-384","D-411"]}
+- {"name":"test:preflight-line-names-killed-command","covers":["D-546"]}
 - {"name":"test:preflight-on-toolchain-change","covers":["D-384"]}
 - {"name":"test:preflight-status-line","covers":["D-384"]}
 - {"name":"test:prepare-reads-resume-session","covers":["D-230"]}

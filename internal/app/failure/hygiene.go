@@ -13,7 +13,9 @@ import (
 // Hygiene classifies the failing tests of this record by the D-320 signatures
 // (D-323 S2).
 func (r HealthRecord) Hygiene() model.Hygiene {
-	return stagecheck.ClassifyHygiene(r.LogTail, r.OK)
+	h := stagecheck.ClassifyHygiene(r.LogTail, r.OK)
+	h.Env = !r.OK && r.Env
+	return h
 }
 
 // ReadHealthRecord reads the persisted health record of project without a

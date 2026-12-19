@@ -49,6 +49,10 @@ type ObResult struct {
 	// Findings are the admission items behind a not-met S item (D-323 4); not
 	// persisted.
 	Findings []model.AdmissionFinding `json:"-"`
+	// Reported is true when the cause of a not-met item was already told to the
+	// main window by another note, so no second note is made for it (D-546); not
+	// persisted.
+	Reported bool `json:"-"`
 }
 
 // ObTarget is one project to check. The functions are injected by the
@@ -120,6 +124,7 @@ type obState struct {
 	baseline         *privguard.Baseline
 	at               time.Time
 	langs            *LangFacts // OB-18: what was detected (nil when not checked)
+	gen              uint64     // Invalidate count seen when the check started (D-546)
 }
 
 // Onboarding keeps the latest results of every project it checked.
@@ -132,6 +137,7 @@ type Onboarding struct {
 	mu    sync.Mutex // guards state and told
 	state map[string]*obState
 	told  map[string]string // project -> owner findings already notified
+	stale map[string]uint64 // project -> Invalidate count (D-546)
 }
 
 // notYetChecked are the OB items outside this task: listed, not enforced.
@@ -160,7 +166,10 @@ func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) 
 		r8, base = baselineCheck(ctx, t)
 		res = append(res, r8)
 	}
-	st := &obState{baseline: base, at: o.Clock.Now()}
+	o.mu.Lock()
+	gen := o.stale[t.Project]
+	o.mu.Unlock()
+	st := &obState{baseline: base, at: o.Clock.Now(), gen: gen}
 	res = append(res, langItems(ctx, t, st)...)
 	if st.langs != nil && !t.Tracking {
 		ars := admissionItems(ctx, t, *st.langs)
@@ -328,10 +337,40 @@ func (o *Onboarding) Served(project string) bool {
 	return len(failed(st.results)) == 0
 }
 
+// Invalidate marks the project's check out of date, so the next pass checks it
+// at once: something its results are derived from (the health record) changed
+// (D-546). A check that started before the call does not clear the mark.
+func (o *Onboarding) Invalidate(project string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.stale == nil {
+		o.stale = map[string]uint64{}
+	}
+	o.stale[project]++
+}
+
+// NoteHygiene is told what the latest health record says (D-546): it
+// invalidates the project only when that changes S2's outcome, so a record
+// that leaves S2 as it was (or a project without S2) costs no recheck (and no GitHub reads).
+func (o *Onboarding) NoteHygiene(project string, h model.Hygiene) {
+	now := s2Result(LangFacts{Hygiene: h})
+	was, ok := o.Item(project, "S2")
+	if !ok || (was.Status == now.Status && was.Reported == now.Reported && (now.Status != ObFail || was.Detail == now.Detail)) {
+		return // nothing derived from the record, or nothing that changed
+	}
+	o.Invalidate(project)
+}
+
 // Due reports whether the project should be checked again at now.
 func (o *Onboarding) Due(project string, now time.Time) bool {
 	st := o.get(project)
 	if st == nil {
+		return true
+	}
+	o.mu.Lock()
+	changed := o.stale[project] != st.gen
+	o.mu.Unlock()
+	if changed {
 		return true
 	}
 	if len(failed(st.results)) > 0 {
@@ -428,9 +467,12 @@ func (o *Onboarding) Failures(project string) []ObResult {
 	return nil
 }
 
-// Unsettled lists the projects whose latest check has an item failed or still
-// unchecked (S2 without a hygiene record, S4 failing), each with those items
-// and their reasons. It is what the daemon routes a stall from at runtime (D-428).
+// Unsettled lists the projects whose latest check has an admission item that
+// really blocks dispatch: failed, which is what makes Served false. Unchecked
+// items block nothing and are not listed; neither is a failure whose cause the
+// health check already told the main window about (D-546, amending D-428). Each
+// project comes with those items and their reasons; the daemon routes a stall
+// from it at runtime.
 func (o *Onboarding) Unsettled() map[string]string {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -438,7 +480,7 @@ func (o *Onboarding) Unsettled() map[string]string {
 	for project, st := range o.state {
 		var parts []string
 		for _, r := range st.results {
-			if strings.HasPrefix(r.ID, "S") && (r.Status == ObFail || r.Status == ObUnchecked) { // admission items
+			if strings.HasPrefix(r.ID, "S") && r.Status == ObFail && !r.Reported { // admission items
 				parts = append(parts, r.ID+"（"+r.Status+"）："+r.Detail)
 			}
 		}

@@ -146,7 +146,7 @@ func s2Result(f LangFacts) ObResult {
 		r.Status, r.Actor = ObUnchecked, "foremand"
 		r.Detail = "沙箱测试卫生：unknown，还没有最近一次体检结果（不算通过）"
 	case len(h.Items) > 0:
-		r.Status = ObFail
+		r.Status, r.Reported = ObFail, h.Env
 		var parts []string
 		for i, it := range h.Items {
 			if i == 5 {
