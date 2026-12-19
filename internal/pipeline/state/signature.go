@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 
+	"github.com/andrewrong/foreman/internal/faillog"
 	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
 	"github.com/andrewrong/foreman/internal/pipeline/state/failures"
 	"github.com/andrewrong/foreman/internal/privguard"
@@ -11,6 +12,11 @@ import (
 // Redact is privguard.Redact for callers that write findings outside this
 // package and may not import privguard themselves (module dependency cap, D-242).
 func Redact(s string) string { return privguard.Redact(s) }
+
+// CutFailure and ReasonLine are faillog.Cut and faillog.Reason for lifecycle,
+// which is at its module dependency cap (D-539).
+func CutFailure(s string, maxRunes int) string { return faillog.Cut(s, maxRunes, 0) }
+func ReasonLine(s string, maxRunes int) string { return faillog.Reason(s, maxRunes) }
 
 // FailureDetail and FailureSignature are the pure computations of the leaf
 // package decide (D-099); the names stay here for callers.

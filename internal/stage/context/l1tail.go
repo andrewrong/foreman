@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/andrewrong/foreman/internal/faillog"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/privguard"
 )
@@ -16,10 +17,12 @@ const (
 )
 
 var (
-	ansiRE   = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
-	stampRE  = regexp.MustCompile(`(?m)^\x{FEFF}?\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z ?`)
-	markerRE = regexp.MustCompile(`--- FAIL|FAIL |Error|##\[error\]|✗|✘|Failed Tests|panic:|Test Files |Tests +\d|short test summary|=+ FAILURES|^\s*FAILED `)
+	ansiRE  = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+	stampRE = regexp.MustCompile(`(?m)^\x{FEFF}?\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z ?`)
 )
+
+// postJobLine starts the post-job cleanup GitHub appends after the last step.
+const postJobLine = "Post job cleanup."
 
 // cleanLog strips the GitHub timestamp prefix of each line and ANSI colors.
 func cleanLog(log string) string {
@@ -27,18 +30,22 @@ func cleanLog(log string) string {
 }
 
 // jobTail picks at most max informative lines of a cleaned job log: the lines
-// around failure markers, or the last lines when there is no marker.
+// around failure lines, or the last lines of the failing step when there is
+// none. Lines that report a passing test and the post-job cleanup never go in
+// (D-539).
 func jobTail(log string, max int) []string {
 	var lines []string
 	for _, l := range strings.Split(log, "\n") {
-		if l = strings.TrimRight(l, " \t\r"); l != "" {
+		if l = strings.TrimRight(l, " \t\r"); strings.TrimSpace(l) == postJobLine && len(lines) > 0 {
+			break
+		} else if l != "" && !faillog.IsPass(l) {
 			lines = append(lines, l)
 		}
 	}
 	keep := make([]bool, len(lines))
 	found := false
 	for i, l := range lines {
-		if markerRE.MatchString(l) {
+		if faillog.IsFailure(l) {
 			found = true
 			for j := maxInt(0, i-1); j <= minInt(len(lines)-1, i+3); j++ {
 				keep[j] = true

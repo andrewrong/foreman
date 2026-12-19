@@ -9,7 +9,6 @@ import (
 
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
-	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -32,16 +31,7 @@ const (
 )
 
 // outcomeReason is the first line of a failure text, cut to outcomeReasonRunes.
-func outcomeReason(s string) string { return cutFirstLine(s, outcomeReasonRunes) }
-
-func cutFirstLine(s string, runes int) string {
-	for _, l := range strings.Split(s, "\n") {
-		if l = strings.TrimSpace(l); l != "" {
-			return decide.TruncRunes(l, runes)
-		}
-	}
-	return ""
-}
+func outcomeReason(s string) string { return state.ReasonLine(s, outcomeReasonRunes) }
 
 // queueOutcome writes one outcome line once per (kind, subject).
 func queueOutcome(ctx context.Context, tx *sql.Tx, kind, reqID, subject, msg, now string) error {
@@ -59,7 +49,7 @@ func queueOutcome(ctx context.Context, tx *sql.Tx, kind, reqID, subject, msg, no
 // carries the time).
 func queueHandoffOutcome(ctx context.Context, tx *sql.Tx, reqID string, before blueprint.Machine, out blueprint.Outcome, ev blueprint.Event, now string) error {
 	body := failureOf(ev, out.Machine)
-	if why := cutFirstLine(reasonText(ev), handoffReasonRunes); why != "" {
+	if why := state.ReasonLine(reasonText(ev), handoffReasonRunes); why != "" {
 		body += "（" + why + "）"
 	}
 	class := firstNonEmpty(out.Machine.HandoffClass, blueprint.ClassOwner)

@@ -118,6 +118,12 @@ func L0Try(ctx context.Context, socket, project string, argv []string) (string, 
 	return post(ctx, socket, server.L0TryPath, server.TryCommand{Project: project, Argv: argv})
 }
 
+// Tools lists the central tool version table (op "list") or sets one tool's
+// version (op "set") through the daemon (D-537).
+func Tools(ctx context.Context, socket, op, tool, version string) (string, error) {
+	return post(ctx, socket, server.ToolsPath, server.ToolsCommand{Op: op, Tool: tool, Version: version})
+}
+
 func post(ctx context.Context, socket, path string, body any) (string, error) {
 	var r server.Reply
 	if err := call(ctx, socket, http.MethodPost, path, body, &r); err != nil {

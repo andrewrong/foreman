@@ -105,6 +105,15 @@ type Runtime struct {
 	Window     RuntimeWindow `toml:"window"`         // D-426
 	Ship       Ship          `toml:"ship"`           // D-267
 	Sweep      WorktreeSweep `toml:"worktree_sweep"` // D-450
+	Tools      Tools         `toml:"tools"`          // D-536
+}
+
+// Tools is the machine-specific side of the tool release watch (D-536).
+type Tools struct {
+	// PostInstall is the argv of the hook run after a new tool version is
+	// installed, as <argv...> <tool> <version> <install dir>, without a shell.
+	// Empty means no hook.
+	PostInstall []string `toml:"post_install"`
 }
 
 // WorktreeSweep is the periodic stale-worktree sweep of foremand (D-450).

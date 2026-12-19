@@ -186,7 +186,7 @@ func dataEffect(ctx context.Context, tx *sql.Tx, e, reqID string, before bluepri
 			return err
 		}
 		if out.To == blueprint.HandedOff { // D-248: the ask names why, as the notice does
-			return insertBlueprintAsk(ctx, tx, reqID, out.Machine, failureOf(ev, out.Machine)+"\n"+decide.TruncRunes(reasonText(ev), 600), now, due)
+			return insertBlueprintAsk(ctx, tx, reqID, out.Machine, failureOf(ev, out.Machine)+"\n"+state.CutFailure(reasonText(ev), 600), now, due)
 		}
 		return nil
 	}
@@ -512,7 +512,7 @@ func reasonText(ev blueprint.Event) string {
 		}
 		sb.WriteString(decide.TailLines(state.Redact(ev.LogTail)))
 	}
-	return decide.TruncRunes(state.Redact(strings.TrimSpace(sb.String())), 1500)
+	return state.CutFailure(state.Redact(strings.TrimSpace(sb.String())), 1500)
 }
 
 // Cancel is `foreman cancel` of a blueprint requirement (D-240): the machine's

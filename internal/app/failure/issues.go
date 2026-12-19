@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/faillog"
 )
 
 // The foreman issue log (D-105 1): environment-class failures, which only a
@@ -163,18 +164,19 @@ func (l *IssueLog) Entries() []IssueEntry {
 	return l.entriesLocked()
 }
 
-// LogLines is the tail of a log as the lines an entry keeps.
+// LogLines is the part of a log an entry keeps: the header and the failing
+// lines when the log is longer than issueLogLines, with the cut said (D-539).
 func LogLines(s string) []string {
-	var out []string
+	var kept []string
 	for _, l := range strings.Split(strings.TrimRight(s, "\n"), "\n") {
 		if strings.TrimSpace(l) != "" {
-			out = append(out, l)
+			kept = append(kept, l)
 		}
 	}
-	if len(out) > issueLogLines {
-		out = out[len(out)-issueLogLines:]
+	if len(kept) == 0 {
+		return nil
 	}
-	return out
+	return strings.Split(faillog.Cut(strings.Join(kept, "\n"), 1<<20, issueLogLines), "\n")
 }
 
 // Lines is the "foreman 自身问题" section of `foreman status` (Chinese, for

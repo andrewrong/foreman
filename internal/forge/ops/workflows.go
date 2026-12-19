@@ -11,6 +11,15 @@ import (
 	"github.com/andrewrong/foreman/internal/forge/client"
 )
 
+// IsRefusal is whether err is a 404, 409 or 422 answer: GitHub refused the call
+// (the run is running again or is gone) and a retry would not help.
+func IsRefusal(err error) bool {
+	var un client.Unprocessable
+	var cf client.Conflict
+	var nf client.NotFound
+	return errors.As(err, &un) || errors.As(err, &cf) || errors.As(err, &nf)
+}
+
 // WorkflowsDir is where GitHub reads workflows from.
 const WorkflowsDir = ".github/workflows"
 

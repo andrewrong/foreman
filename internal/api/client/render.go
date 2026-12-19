@@ -39,6 +39,10 @@ func Render(st server.Status, loc *time.Location) string {
 		}
 	}
 
+	if st.Tools != "" {
+		fmt.Fprintf(&b, "\n%s\n", st.Tools)
+	}
+
 	if len(st.Config) > 0 {
 		b.WriteString("\n配置\n")
 		for _, l := range st.Config {
