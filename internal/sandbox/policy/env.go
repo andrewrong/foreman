@@ -72,7 +72,7 @@ func (p Policy) Env() []string {
 	}
 	tmp := p.Tmp() // D-102: the short directory, so project tests can bind unix sockets
 	m := map[string]string{
-		"PATH":          in.Path,
+		"PATH":          in.fullPath(),
 		"HOME":          p.Home(),
 		"TMPDIR":        tmp,
 		"CLAUDE_TMPDIR": tmp,

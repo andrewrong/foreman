@@ -443,7 +443,7 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 // settings plus the sandbox runtime L0 runs in (D-314). Values only, no files
 // are read; srt_sysv_path counts for a project that opted into SysV IPC.
 func healthConfigFor(cfg Config, pc ProjectConfig) string {
-	sb := []string{"node=" + cfg.NodeDir, "srt=" + cfg.SrtPath, "path=" + cfg.Path, "r1=" + strings.Join(pc.R1Declared, ",")} // D-365: the allowlist is part of what L0 ran under
+	sb := []string{"nodeorder=project-first", "node=" + cfg.NodeDir, "srt=" + cfg.SrtPath, "path=" + cfg.Path, "r1=" + strings.Join(pc.R1Declared, ",")} // D-365: the allowlist is part of what L0 ran under; D-532: nodeorder marks the PATH order (the project toolchain before node_dir), so verdicts from the old order are rechecked
 	if pc.SysvIPC {
 		sb = append(sb, "srt_sysv="+cfg.SrtSysvPath)
 	}

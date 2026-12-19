@@ -140,34 +140,6 @@ func TestLaunchWritesSessionGitconfig(t *testing.T) {
 	}
 }
 
-// Probe P4: srt is a node script and a mise shim on PATH breaks it, so the
-// configured node dir goes first in the PATH srt starts with; a pass-through
-// launcher leaves PATH alone.
-func TestLaunchPutsNodeDirFirstInSrtPath(t *testing.T) {
-	p := newPolicy(t)
-	fr := &fakeRunner{}
-	if _, err := (Launcher{SrtPath: "srt", NodeDir: "/opt/node/bin", Runner: fr}).Start(context.Background(), p, []string{"true"}, IO{}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := (Launcher{PassThrough: true, NodeDir: "/opt/node/bin", Runner: fr}).Start(context.Background(), p, []string{"true"}, IO{}); err != nil {
-		t.Fatal(err)
-	}
-	pathOf := func(env []string) string {
-		for _, kv := range env {
-			if v, ok := strings.CutPrefix(kv, "PATH="); ok {
-				return v
-			}
-		}
-		return ""
-	}
-	if got := pathOf(fr.got[0].Env); !strings.HasPrefix(got, "/opt/node/bin:") {
-		t.Errorf("srt PATH = %q", got)
-	}
-	if got := pathOf(fr.got[1].Env); strings.Contains(got, "/opt/node/bin") {
-		t.Errorf("pass-through PATH = %q", got)
-	}
-}
-
 func TestLauncherResolveRefusesMissingPaths(t *testing.T) {
 	real, err := os.MkdirTemp(testkit.ShortRoot(), "fml")
 	if err != nil {

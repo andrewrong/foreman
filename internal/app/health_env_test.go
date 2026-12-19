@@ -12,10 +12,9 @@ import (
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
-// test:health-due-when-sandbox-runtime-changes (D-314): a stored health
-// verdict is not trusted once the sandbox runtime that L0 executes in has
-// changed (node_dir, srt paths, base PATH), though head and foreman version
-// are the same; an unchanged runtime keeps the verdict.
+// test:health-due-when-sandbox-runtime-changes (D-314): a verdict is not trusted
+// once the sandbox runtime L0 runs in changed (node_dir, srt paths, base PATH)
+// at the same head and version; an unchanged runtime keeps it.
 func TestHealthDueWhenSandboxRuntimeChanges(t *testing.T) {
 	ctx := context.Background()
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
@@ -36,6 +35,11 @@ func TestHealthDueWhenSandboxRuntimeChanges(t *testing.T) {
 			t.Fatal(err)
 		}
 		return h
+	}
+	// D-532: the identity differs from the one recorded under the node_dir-first PATH order.
+	legacy := failure.HealthConfig(base.L0, false, false, nil, nil, "node=/n/24.22.1\x00srt=/srt\x00path=/usr/bin:/bin\x00r1=")
+	if healthConfigFor(base, base.projectConfigs()[0]) == legacy {
+		t.Error("identity equals the node_dir-first one: old verdicts would be reused")
 	}
 	running := newHealth(base) // a fresh one is due at once (D-384)
 	if _, err := running.Check(ctx, "h1"); err != nil {

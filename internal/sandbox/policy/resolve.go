@@ -42,6 +42,19 @@ func (r *resolver) list(name string, ps []string) []string {
 	return out
 }
 
+// pathList resolves every entry of a ":"-separated PATH list, which must be
+// absolute.
+func (r *resolver) pathList(path string) (string, error) {
+	var dirs []string
+	for _, d := range strings.Split(path, ":") {
+		if !filepath.IsAbs(d) {
+			return "", fmt.Errorf("policy: PATH entry %q must be an absolute path", d)
+		}
+		dirs = append(dirs, r.one("PATH entry", filepath.Clean(d)))
+	}
+	return strings.Join(dirs, ":"), r.err
+}
+
 // resolveInputs returns in with every path resolved. The inputs were already
 // checked to be clean absolute paths.
 func resolveInputs(in Inputs) (Inputs, error) {
@@ -72,15 +85,19 @@ func resolveInputs(in Inputs) (Inputs, error) {
 	in.HarnessPaths = r.list("HarnessPaths", in.HarnessPaths)
 	in.ReadPaths = r.list("ReadPaths", in.ReadPaths)
 	in.Mise.Data = r.one("Mise.Data", in.Mise.Data)
+	pathList := r.pathList
+	var err error
 	if in.Path != "" {
-		var dirs []string
-		for _, d := range strings.Split(in.Path, ":") {
-			if !filepath.IsAbs(d) {
-				return in, fmt.Errorf("policy: PATH entry %q must be an absolute path", d)
-			}
-			dirs = append(dirs, r.one("PATH entry", filepath.Clean(d)))
+		if in.Path, err = pathList(in.Path); err != nil {
+			return in, err
 		}
-		in.Path = strings.Join(dirs, ":")
+	}
+	if len(in.toolDirs) > 0 {
+		joined, err := pathList(strings.Join(in.toolDirs, ":"))
+		if err != nil {
+			return in, err
+		}
+		in.toolDirs = strings.Split(joined, ":")
 	}
 	if r.err != nil {
 		return in, r.err

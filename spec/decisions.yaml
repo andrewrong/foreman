@@ -3210,3 +3210,10 @@ decisions:
     enforced_by: "test:node-install-commands；test:draft-check-warns-node-install；test:draft-check-acceptance-base-failure-shown"
     status: active
     # end D-531
+
+  - id: D-532
+    date: 2026-12-19
+    statement: "（任务 534；补充 D-085，它已被 D-154 amends，F8 不允许再 amends，只在文本里引用；事因：sandbox.node_dir 经 withNodeFirst 排在项目 mise 工具链目录之前，mise.toml 钉了别的 node 的项目在沙箱里（coder 会话、L0/check、验收命令）仍用 node_dir 的 node、npm、npx 与 #!/usr/bin/env node，违背 D-085，也使项目无法迁到 Node 26.15.1；node_dir 的原因（D-081 ③、D-314 所述）只是 srt 本身是 node 脚本、PATH 上有 mise shim 时它起不来）D-532：① srt 始终由 node_dir 的 node 运行：启动器执行 <node_dir>/node <srt 脚本> --settings … -- <argv>（srt 或 SysV 版 srt；Start、Run、StartDetached 共用同一处拼装，agy/pg 变体同），不再依赖 PATH 找 node；srt 自身不再启动 node（已读 dist 确认），所以项目钉的 node 起不了 srt。node_dir 为空时仍直接执行 srt。② 沙箱内 PATH 的顺序为：项目 mise 工具链目录（D-085）、node_dir、基础系统 PATH（policy.Inputs 的 NodeDir 由启动器通过 Policy.WithNodeDir 填入；Inputs.Path 只含基础部分）：项目钉了 node 则该 node 先于 node_dir；没有钉则仍用 node_dir 的 node，系统或 shim 的 node 不会胜出。pass-through 启动器不动 PATH。③ 体检配置指纹（D-314）的沙箱部分加一项 nodeorder=project-first，旧顺序下得到的 L0 结果不被沿用，各项目在升级后重查一次；工具链本身（mise.toml 与锁文件的哈希）早已是体检记录的一部分（D-384），指纹其余内容不变。未覆盖：node_dir 目录里的 node 被就地替换仍不触发重查（同 D-314）"
+    enforced_by: "test:launch-toolchain-node-beats-node-dir；test:launch-node-dir-beats-system-node-without-pin；test:launch-srt-runs-on-node-dir-node；test:launch-srt-argv-starts-with-node-dir-node；test:launch-pass-through-ignores-node-dir；test:policy-path-orders-toolchain-node-dir-base；test:health-due-when-sandbox-runtime-changes"
+    status: active
+    # end D-532
