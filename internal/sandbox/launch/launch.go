@@ -100,8 +100,10 @@ type Launcher struct {
 	SrtSysvPath string
 	// NodeDir is the directory of the real node binary (sandbox.node_dir). srt
 	// is a node script ("#!/usr/bin/env node"); a mise shim found on PATH makes
-	// it fail to start (probe P4). It goes first in the PATH srt starts with,
-	// which the sandboxed process inherits.
+	// it fail to start (probe P4). srt is therefore started as
+	// <NodeDir>/node <srt script>, whatever the project pins (D-532). Inside
+	// the sandbox NodeDir is on PATH after the project's mise toolchain dirs
+	// and before the system PATH.
 	NodeDir string
 	Runner  Runner // nil means the real os/exec runner
 	// PassThrough lets an empty SrtPath run argv directly, with the same
@@ -183,6 +185,9 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 	if len(argv) == 0 || argv[0] == "" {
 		return Spec{}, errors.New("launch: empty argv")
 	}
+	if l.SrtPath != "" {
+		pol = pol.WithNodeDir(l.NodeDir) // D-532: after the toolchain dirs, before the system PATH
+	}
 	lease, pol := l.leaseWarm(pol, io.NoGoCache)
 	ok := false
 	defer func() {
@@ -220,15 +225,17 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 	if err != nil {
 		return Spec{}, err
 	}
-	if l.SrtPath != "" && l.NodeDir != "" {
-		env = withNodeFirst(env, l.NodeDir)
-	}
 	path, args := l.SrtPath, Command(pol.SettingsPath(), argv)
 	if pol.SysvIPC() && path != "" {
 		if l.SrtSysvPath == "" {
 			return Spec{}, errors.New("launch: access.sysv_ipc is set but sandbox.srt_sysv_path is not (D-313)")
 		}
 		path = l.SrtSysvPath
+	}
+	if path != "" && l.NodeDir != "" {
+		// D-532: srt is a node script; run it on node_dir's node by absolute
+		// path, not through PATH, so the project's own node cannot start it.
+		path, args = filepath.Join(l.NodeDir, "node"), append([]string{path}, args...)
 	}
 	if path == "" {
 		path, args = argv[0], argv[1:]
@@ -251,18 +258,6 @@ func (l Launcher) Run(ctx context.Context, pol policy.Policy, argv []string, io 
 		return Exit{Code: -1}, err
 	}
 	return p.Wait()
-}
-
-// withNodeFirst puts dir at the front of the PATH entry of env.
-func withNodeFirst(env []string, dir string) []string {
-	out := append([]string{}, env...)
-	for i, kv := range out {
-		if v, ok := strings.CutPrefix(kv, "PATH="); ok {
-			out[i] = "PATH=" + dir + ":" + v
-			return out
-		}
-	}
-	return append(out, "PATH="+dir)
 }
 
 // Resolve returns a copy of l with SrtPath and NodeDir replaced by their real

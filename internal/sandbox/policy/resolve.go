@@ -72,15 +72,33 @@ func resolveInputs(in Inputs) (Inputs, error) {
 	in.HarnessPaths = r.list("HarnessPaths", in.HarnessPaths)
 	in.ReadPaths = r.list("ReadPaths", in.ReadPaths)
 	in.Mise.Data = r.one("Mise.Data", in.Mise.Data)
-	if in.Path != "" {
+	pathList := func(path string) (string, error) {
 		var dirs []string
-		for _, d := range strings.Split(in.Path, ":") {
+		for _, d := range strings.Split(path, ":") {
 			if !filepath.IsAbs(d) {
-				return in, fmt.Errorf("policy: PATH entry %q must be an absolute path", d)
+				return "", fmt.Errorf("policy: PATH entry %q must be an absolute path", d)
 			}
 			dirs = append(dirs, r.one("PATH entry", filepath.Clean(d)))
 		}
-		in.Path = strings.Join(dirs, ":")
+		return strings.Join(dirs, ":"), nil
+	}
+	var err error
+	if in.Path != "" {
+		if in.Path, err = pathList(in.Path); err != nil {
+			return in, err
+		}
+	}
+	if in.NodeDir != "" {
+		if in.NodeDir, err = pathList(in.NodeDir); err != nil {
+			return in, err
+		}
+	}
+	if len(in.toolDirs) > 0 {
+		joined, err := pathList(strings.Join(in.toolDirs, ":"))
+		if err != nil {
+			return in, err
+		}
+		in.toolDirs = strings.Split(joined, ":")
 	}
 	if r.err != nil {
 		return in, r.err

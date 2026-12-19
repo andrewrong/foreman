@@ -636,7 +636,7 @@ tests:
 - {"name":"test:health-check-log-appends-every-check","covers":["D-501"]}
 - {"name":"test:health-check-log-is-bounded","covers":["D-501"]}
 - {"name":"test:health-check-sees-packages-added-to-warm-cache","covers":["D-359"]}
-- {"name":"test:health-due-when-sandbox-runtime-changes","covers":["D-314"]}
+- {"name":"test:health-due-when-sandbox-runtime-changes","covers":["D-314","D-532"]}
 - {"name":"test:health-env-no-repair","covers":["D-320"]}
 - {"name":"test:health-env-node-test-split","covers":["D-386"]}
 - {"name":"test:health-env-sandbox-eperm-split","covers":["D-354"]}
@@ -826,6 +826,11 @@ tests:
 - {"name":"test:lang-warm-can-write-only-its-language-caches","covers":["D-178"]}
 - {"name":"test:lang-warm-empty-cache-counts-as-failed","covers":["D-159"]}
 - {"name":"test:lang-warms-speak-npm-for-npm-roots","covers":["D-359"]}
+- {"name":"test:launch-node-dir-beats-system-node-without-pin","covers":["D-532"]}
+- {"name":"test:launch-pass-through-ignores-node-dir","covers":["D-532"]}
+- {"name":"test:launch-srt-argv-starts-with-node-dir-node","covers":["D-532"]}
+- {"name":"test:launch-srt-runs-on-node-dir-node","covers":["D-532"]}
+- {"name":"test:launch-toolchain-node-beats-node-dir","covers":["D-532"]}
 - {"name":"test:leak-table-covers-commands","covers":["privguard:P5"]}
 - {"name":"test:lease-version-rejects-names-that-are-not-version-directories","covers":["D-178"]}
 - {"name":"test:lease-without-warm-cache-is-nil","covers":["D-178"]}
@@ -980,6 +985,7 @@ tests:
 - {"name":"test:pnpm-warm-store-serves-offline-install","covers":["D-159"]}
 - {"name":"test:policy-allows-path-dirs-under-owner-home","covers":["D-380"]}
 - {"name":"test:policy-mise-data-readable-offline","covers":["D-381"]}
+- {"name":"test:policy-path-orders-toolchain-node-dir-base","covers":["D-532"]}
 - {"name":"test:policy-settings-structure","covers":["D-204"]}
 - {"name":"test:poll-interval-config","covers":["D-362"]}
 - {"name":"test:poll-intervals-are-configurable","covers":["D-362"]}

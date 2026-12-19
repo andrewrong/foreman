@@ -109,6 +109,7 @@ type Inputs struct {
 	systemRoots   []string // resolved by New: SystemDenyRoots (D-090 ⑥)
 	ownerSecrets  []string // resolved by New: OwnerHome/<secret dirs>
 	mirrorObjects string   // resolved by New: MirrorRepo/objects (access.yaml R0)
+	toolDirs      []string // WithToolchain: the project's mise dirs, first on PATH (D-085)
 	warm          Warm     // set per Run by WithWarm (D-178)
 
 	Families   []Family // R0 package hosts
@@ -121,7 +122,12 @@ type Inputs struct {
 	SysvIPC bool
 
 	// Environment values, supplied by the caller (never read from os).
-	Path    string // PATH for the session
+	Path string // PATH for the session: the base, after the toolchain dirs and NodeDir
+	// NodeDir is the real node directory (sandbox.node_dir, D-532): a project
+	// without a node pin finds its node. It sits after the toolchain dirs of
+	// WithToolchain and before Path, so a mise.toml pin wins and a system or
+	// shim node never does. The launcher sets it (WithNodeDir).
+	NodeDir string
 	Lang    string // default en_US.UTF-8
 	GoFlags string // optional
 	// GoMaxProcs, if positive, is GOMAXPROCS for every process of the run:
@@ -402,7 +408,7 @@ func (p Policy) AllowReadPaths() []string {
 // PATH entries elsewhere are not under a denied tree and need nothing, and one
 // inside a named secret directory is never allowed.
 func (in Inputs) pathReads() []string {
-	if in.Path == "" {
+	if in.fullPath() == "" {
 		return nil
 	}
 	roots := append([]string{}, in.DenyRoots...)
@@ -411,7 +417,7 @@ func (in Inputs) pathReads() []string {
 	}
 	secrets := append(append([]string{}, in.DenyRead...), in.ownerSecrets...)
 	var out []string
-	for _, d := range strings.Split(in.Path, ":") {
+	for _, d := range strings.Split(in.fullPath(), ":") {
 		if !underAny(roots, d) || underAny(secrets, d) {
 			continue
 		}

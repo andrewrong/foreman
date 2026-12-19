@@ -34,3 +34,30 @@ func TestPolicyMirrorReadIsObjectsOnly(t *testing.T) {
 		}
 	}
 }
+
+// D-532: PATH is the project toolchain dirs, then NodeDir, then the base PATH;
+// NodeDir is resolved like every PATH entry and must be absolute.
+func TestPolicyPathOrdersToolchainNodeDirBase(t *testing.T) {
+	fx := newFixture(t)
+	tool, node := fx.p("tc/go"), fx.p("tc")
+	in := fx.in.WithToolchain([]string{tool}, []string{tool})
+	path := func(p Policy) string {
+		for _, kv := range p.Env() {
+			if v, ok := strings.CutPrefix(kv, "PATH="); ok {
+				return v
+			}
+		}
+		return ""
+	}
+	if got := path(mustNew(t, in)); got != tool+":/usr/bin:/bin" {
+		t.Errorf("without NodeDir PATH = %q", got)
+	}
+	got := path(mustNew(t, in).WithNodeDir(node))
+	if !strings.HasPrefix(got, tool+":"+node+":/usr/bin") {
+		t.Errorf("PATH = %q, want toolchain, node dir, base", got)
+	}
+	in.NodeDir = "relative/bin"
+	if _, err := New(in); err == nil {
+		t.Error("a relative NodeDir was accepted")
+	}
+}

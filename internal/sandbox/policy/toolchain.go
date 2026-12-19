@@ -2,16 +2,31 @@ package policy
 
 import "strings"
 
+// fullPath is the session PATH (D-532): the project toolchain dirs, then
+// NodeDir, then the base Path.
+func (in Inputs) fullPath() string {
+	parts := append([]string{}, in.toolDirs...)
+	for _, p := range []string{in.NodeDir, in.Path} {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	return strings.Join(parts, ":")
+}
+
+// WithNodeDir returns p with dir as NodeDir (D-532): after the toolchain dirs,
+// before the base PATH. dir must be a real absolute path; empty clears it.
+func (p Policy) WithNodeDir(dir string) Policy {
+	p.in.NodeDir = dir
+	return p
+}
+
 // WithToolchain returns in with the session toolchain (D-085, real paths):
 // pathDirs first on Path, readDirs added to ReadPaths. The slices of in are
 // not modified.
 func (in Inputs) WithToolchain(pathDirs, readDirs []string) Inputs {
 	if len(pathDirs) > 0 {
-		path := strings.Join(pathDirs, ":")
-		if in.Path != "" {
-			path += ":" + in.Path
-		}
-		in.Path = path
+		in.toolDirs = append(append([]string{}, pathDirs...), in.toolDirs...)
 	}
 	in.ReadPaths = append(append([]string{}, in.ReadPaths...), readDirs...)
 	return in
