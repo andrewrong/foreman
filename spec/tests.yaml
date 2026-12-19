@@ -208,6 +208,8 @@ tests:
 - {"name":"test:blueprint-review-findings-rows-redacted","covers":["D-244"]}
 - {"name":"test:blueprint-review-reject-repairs-then-full-recheck","covers":["D-223"]}
 - {"name":"test:blueprint-reviewer-bad-result-retries-twice-then-asks-owner","covers":["D-228"]}
+- {"name":"test:blueprint-reviewer-foreman-defect-hands-off","covers":["D-534"]}
+- {"name":"test:blueprint-reviewer-foreman-defect-row","covers":["D-534"]}
 - {"name":"test:blueprint-reviewer-retry-checks-cost","covers":["D-228"]}
 - {"name":"test:blueprint-same-infra-error-hands-off-early","covers":["D-368"]}
 - {"name":"test:blueprint-second-cost-breach-holds-and-asks","covers":["D-299"]}

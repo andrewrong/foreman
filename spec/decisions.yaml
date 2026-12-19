@@ -3223,3 +3223,9 @@ decisions:
     enforced_by: "test:drain-collects-finished-check；test:drain-starts-no-new-check；test:breaker-holds-finished-check；test:drain-collects-finished-check-e2e"
     status: active
     # end D-533
+  - id: D-534
+    date: 2026-12-19
+    statement: "（任务 537；事因：R-optdesk-332 的评审 Run r2no（37 秒）收到带设计稿的需求，reviewer 的 context 要求渲染页面与截图比对；它查到 optdesk 没有登记 http 目标、web/dist 不存在，没有试 context 给的无头浏览器命令，也没有试构建，就以 status=ok 结束并写 foreman_defect（reason 为“Design attachments require rendering the built liquidity page ... the page cannot be rendered”，workaround 为登记 http 目标），同时 note 说代码没有发现阻塞问题；状态表在 reviewing 没有 foreman_defect 的行，bpexec 把它改成 unexpected（D-289 ②，B35），交接通知写“出现表中没有的事件”，状态行只显示“unexpected event foreman_defect in reviewing: foreman_defect: Design attachments ...”；补充 D-289，D-138 只在文本里引用）D-534：① 新行 B37（reviewing、foreman_defect 到 handed_off，effect notify_handoff）：reviewer 结果带 foreman_defect 与 coder 的 B33 同样处理，交接的失败名为“会话报告 foreman 缺陷”，通知与询问带会话给出的原因，算 foreman 自身故障（D-368，交 foreman 开发会话，新版本上线自动重试一次）；不写 add_findings:check：reviewer 之后的交接没有 coder 会话读它（owner continue 走 B97、B101，重跑 check 与评审）。② B35 的 unexpected 仍接 reviewing 等态里表中没有行的其它事件（例如 reviewer 的 spec_conflict），其 e2e 样例改用 reviewer 的 spec_conflict。③ 未覆盖：reviewer 的 spec_conflict 仍走 unexpected；reviewer 因渲染不了设计稿就写 foreman_defect 是否合适（context 已给无头浏览器命令却没有说明如何构建或起服务，prompt 只说“渲染不了就说明并且不要仅凭描述批准”）是单独的设计选择，本决定不改 prompt 与 context；owner 在 continue 后同一 reviewer 仍可能再次给出同样的缺陷。"
+    enforced_by: "test:blueprint-reviewer-foreman-defect-row；test:blueprint-reviewer-foreman-defect-hands-off"
+    status: active
+    # end D-534
