@@ -85,7 +85,5 @@ func TestL0CommandWithinTimeoutPasses(t *testing.T) {
 	req := w.req()
 	req.Commands = [][]string{{"sh", "-c", "exit 0"}}
 	ev, err := Run(context.Background(), w.env, req)
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v err %v, want check_pass", ev, err)
-	}
+	mustPass(t, ev, err)
 }

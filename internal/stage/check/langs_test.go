@@ -57,9 +57,7 @@ func l0Log(t *testing.T, w *world, ov map[string]model.ProfileOverride, fullOn [
 	r := w.req()
 	r.Commands, r.FullOn, r.Profiles, r.Override = nil, fullOn, testProfiles(), ov
 	ev, err := Run(context.Background(), w.env, r)
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v err %v", ev, err)
-	}
+	mustPass(t, ev, err)
 	return readLog(t, r)
 }
 
@@ -202,9 +200,7 @@ func TestL0WithoutProfilesIsTheConfiguredCommands(t *testing.T) {
 	r := w.req()
 	r.Commands = [][]string{{"sh", "-c", `echo "plain dir=$(basename "$PWD")"`}}
 	ev, err := Run(context.Background(), w.env, r)
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v err %v", ev, err)
-	}
+	mustPass(t, ev, err)
 	b, _ := os.ReadFile(filepath.Join(r.RunDir, L0LogFile))
 	mustHave(t, string(b), "plain dir=l0")
 }

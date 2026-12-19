@@ -1,7 +1,6 @@
 package check
 
 import (
-	"context"
 	"os"
 	"strings"
 	"testing"
@@ -48,17 +47,17 @@ func TestHealthEnvNodeTestSplit(t *testing.T) {
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	head := w.fetchHead()
 
-	h, err := RunHealth(context.Background(), w.env, w.healthReq(head, logCmd(tsxLog)))
-	if err != nil || h.OK || h.Env {
-		t.Fatalf("health %+v err %v, want a plain failure for assertion failures with a stray EPERM line", h, err)
+	h := healthFailure(t, w, head, tsxLog)
+	if h.Env {
+		t.Fatalf("health %+v, want a plain failure for assertion failures with a stray EPERM line", h)
 	}
 	if !strings.Contains(h.LogTail, "KEEPER_SERVICE_DIR") {
 		t.Errorf("log tail %q lacks the real failure output", h.LogTail)
 	}
 
-	h, err = RunHealth(context.Background(), w.env, w.healthReq(head, logCmd(tsxEnvOnlyLog)))
-	if err != nil || h.OK || !h.Env {
-		t.Fatalf("health %+v err %v, want an environment failure when every failing test hit EPERM", h, err)
+	h = healthFailure(t, w, head, tsxEnvOnlyLog)
+	if !h.Env {
+		t.Fatalf("health %+v, want an environment failure when every failing test hit EPERM", h)
 	}
 	if !strings.HasPrefix(h.Detail, EnvDetailPrefix+"operation not permitted") {
 		t.Errorf("detail %q lacks the environment signature", h.Detail)

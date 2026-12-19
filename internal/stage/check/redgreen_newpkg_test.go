@@ -4,8 +4,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-
-	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 const coveredPresenceTest = `package presence_test
@@ -38,9 +36,7 @@ func TestRedGreenAcceptsNewPackageTestFirst(t *testing.T) {
 	r := w.redGreenReq("A1")
 	r.Commands = [][]string{{"go", "vet", "./..."}, {"go", "test", "./..."}}
 	ev, err := Run(context.Background(), w.env, r)
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v, %v; want check_pass", ev, err)
-	}
+	mustPass(t, ev, err)
 }
 
 // The missing-package red is tight: the same message for another directory than

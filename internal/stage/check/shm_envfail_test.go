@@ -26,20 +26,28 @@ func (f *orphanShm) List() ([]launch.ShmSeg, error) {
 
 func (f *orphanShm) Remove(id int) error { f.removed = append(f.removed, id); return nil }
 
+// sweepRun is a passing check run whose launcher sweeps leaked SysV objects; it
+// returns the request so the test reads the L0 log.
+func sweepRun(t *testing.T, l launch.Launcher) Request {
+	t.Helper()
+	w := newWorld(t)
+	l.Clock = clock.NewFake(time.Unix(1_800_000_000, 0))
+	w.env.Launcher = l
+	w.commit(map[string]string{"sum.go": sumGo("a + b")})
+	req := w.req()
+	req.Commands = [][]string{{"sh", "-c", "exit 0"}}
+	if ev, err := Run(context.Background(), w.env, req); err != nil || ev.Name != model.EventCheckPass {
+		t.Fatalf("event %+v err %v", ev, err)
+	}
+	return req
+}
+
 // test:l0-sweeps-orphan-shm (D-355 1): a check run removes the orphan segment an
 // earlier run or crash left and the L0 log says so.
 func TestL0SweepsOrphanShm(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
 	shm := &orphanShm{}
-	w.env.Launcher = launch.Launcher{PassThrough: true, Shm: shm, Clock: clock.NewFake(time.Unix(1_800_000_000, 0))}
-	w.commit(map[string]string{"sum.go": sumGo("a + b")})
-	req := w.req()
-	req.Commands = [][]string{{"sh", "-c", "exit 0"}}
-	ev, err := Run(context.Background(), w.env, req)
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v err %v", ev, err)
-	}
+	req := sweepRun(t, launch.Launcher{PassThrough: true, Shm: shm})
 	if !slices.Equal(shm.removed, []int{60}) {
 		t.Errorf("removed %v, want only the old orphan 60", shm.removed)
 	}
@@ -62,13 +70,7 @@ func TestHealthEnvShmgetSplit(t *testing.T) {
 	w := newWorld(t)
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	head := w.fetchHead()
-	run := func(log string) Health {
-		h, err := RunHealth(context.Background(), w.env, w.healthReq(head, logCmd(log)))
-		if err != nil || h.OK {
-			t.Fatalf("health %+v err %v, want a failure", h, err)
-		}
-		return h
-	}
+	run := func(log string) Health { return healthFailure(t, w, head, log) }
 	const pkg = "FAIL\nFAIL\texample.test/app/store\t0.50s\n"
 
 	mixed := run(shmFailure + "--- FAIL: TestSum (0.00s)\n    sum_test.go:9: got 1, want 3\n" + pkg)

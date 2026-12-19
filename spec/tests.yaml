@@ -889,6 +889,7 @@ tests:
 - {"name":"test:live-unlive-lists-pending","covers":["D-331"]}
 - {"name":"test:load-ignores-dot-files","covers":["D-348"]}
 - {"name":"test:local-bind-per-project","covers":["D-103"]}
+- {"name":"test:lockfile-mismatch-names-the-package-manager","covers":["D-544"]}
 - {"name":"test:logs-command-docker","covers":["D-478"]}
 - {"name":"test:logs-command-reads-host-and-external","covers":["D-478"]}
 - {"name":"test:logs-command-usage","covers":["D-478"]}

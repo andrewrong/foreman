@@ -20,9 +20,7 @@ func TestAcceptanceCiDeferredInCheck(t *testing.T) {
 	r.Acceptance = []AcceptanceItem{{ID: "A1", Command: "true"}}
 	r.CIItems = []CIItem{{ID: "A2", Jobs: []string{"test-pg"}}}
 	ev, err := Run(ctx, w.env, r)
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v, %v; want check_pass", ev, err)
-	}
+	mustPass(t, ev, err)
 	for _, want := range []string{"A1 pass (exit 0)", "A2 deferred to CI (test-pg)"} {
 		if !strings.Contains(ev.Note, want) {
 			t.Errorf("note %q lacks %q", ev.Note, want)

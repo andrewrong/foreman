@@ -113,9 +113,7 @@ func routingAFailureOnTheBaseTooDoesNotFailTheStep(t *testing.T) {
 	w, fr := brokenBase(t)
 	w.commit(map[string]string{"extra.go": "package sum\n"})
 	ev, err := Run(ctx, w.env, w.req())
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v err %v, want pass: TestSum fails on the base too", ev, err)
-	}
+	mustPass(t, ev, err)
 	if len(fr.main) != 1 || fr.main[0].Step != "r1/S1" || len(fr.main[0].Failures) != 1 ||
 		fr.main[0].Failures[0].Pkg != sumPkg || !slices.Equal(fr.main[0].Failures[0].Tests, []string{"TestSum"}) {
 		t.Errorf("main failures %+v, want TestSum of %s once", fr.main, sumPkg)

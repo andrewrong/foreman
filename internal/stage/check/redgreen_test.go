@@ -48,9 +48,7 @@ func TestRedGreenAcceptsTestFirstHistory(t *testing.T) {
 	w.commit(map[string]string{"sum_test.go": coveredSumTest})
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1"))
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v, %v; want check_pass", ev, err)
-	}
+	mustPass(t, ev, err)
 }
 
 // test:redgreen-rejects-green-at-commit (D-282): a test commit whose tests already
@@ -126,9 +124,7 @@ func TestRedGreenSkipsSquashedMergeBack(t *testing.T) {
 	w.commitMsg("Sum adds two ints\n\nStep-Head: abc\nStep-Id: r1/S1", map[string]string{"sum_test.go": coveredSumTest, "sum.go": sumGo("a + b")})
 	w.commit(map[string]string{"notes.txt": "repaired\n"})
 	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1"))
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v, %v; want check_pass", ev, err)
-	}
+	mustPass(t, ev, err)
 }
 
 func TestRedGreenScanTests(t *testing.T) {

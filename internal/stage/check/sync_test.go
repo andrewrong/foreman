@@ -56,9 +56,7 @@ func TestCheckSyncsMainBeforeL0(t *testing.T) {
 		t.Fatalf("without the sync: %+v, %v; want the stale-base failure this fix removes", ev, err)
 	}
 	ev, err := Run(ctx, w.withMirror(), r)
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("with the sync: %+v, %v; want check_pass", ev, err)
-	}
+	mustPass(t, ev, err)
 	if ev.Head != head {
 		t.Errorf("event head %s, want the session head %s", ev.Head, head)
 	}

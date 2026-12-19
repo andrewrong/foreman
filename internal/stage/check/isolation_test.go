@@ -54,9 +54,7 @@ func TestL0RunsOutsideIntegrationDir(t *testing.T) {
 	r.Commands = [][]string{{"sh", "-c", evil, "sh", spy.marker}}
 
 	ev, err := Run(ctx, w.env, r)
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v err %v", ev, err)
-	}
+	mustPass(t, ev, err)
 
 	after, err := os.ReadFile(cfgPath)
 	if err != nil || string(after) != before {

@@ -99,7 +99,5 @@ func TestL0AffectedPackagesNoneAffectedSkipsCommand(t *testing.T) {
 	r := w.req()
 	r.Commands = [][]string{{"sh", "-c", "exit 1", "sh", AffectedPlaceholder}} // would fail if it ran
 	ev, err := Run(context.Background(), w.env, r)
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("a PR without .go files affects no package: %+v, %v", ev, err)
-	}
+	mustPass(t, ev, err)
 }
