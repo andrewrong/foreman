@@ -3229,3 +3229,9 @@ decisions:
     enforced_by: "test:blueprint-reviewer-foreman-defect-row；test:blueprint-reviewer-foreman-defect-hands-off"
     status: active
     # end D-534
+  - id: D-538
+    date: 2026-12-19
+    statement: "（任务 541；事因：R-github-runner-2 的验收项 A4 命令 `git diff --quiet main -- <文件>` 退出 128、fatal: bad revision 'main'；submit skill 与 E-ACC.remote_ref（D-489）正是教作者写这种形式，所以 foreman 必须让它成立；根因已在代码与复现里确认：L0 与验收的导出（integrate.ExportCheckout 先 clone --no-checkout 再 checkout --detach）不保证有本地基线分支，集成目录的 HEAD 可能停在需求分支上；基线重跑（rerunOnBase）用同一导出；重新克隆的 coder 会话（session.Create/Refresh 以需求分支为起点）只有它起点的那个分支；补充 D-154、D-489，不改其余）D-538：① 每个检查工作区都有一个本地分支，名字是项目配置的基线分支名（integrate.Dir.Default，不写死 main），指向 merge-base(镜像基线, head)，所以 `git diff <基线名> -- <文件>` 只显示需求自己的改动，基线之后的变化不算。覆盖：L0 与验收导出（ExportCheckout）、基线重跑的检出（head 即基线，指向基线本身）、重新克隆的会话仓库（session.Spec.DefaultBranch，Create 与 Refresh 共用，三处调用方：SyncBase、AdoptRemote、评审 mergeBack 都传项目基线名）。② PR 正文检查（ExportWithBase）保持用最新的基线点：本地基线分支在其中指向镜像基线的当前尖端，不变。③ 检出本身停在基线分支上的工作区不受影响：导出是分离 HEAD；会话仓库里 BaseBranch 等于基线名时（首次 Create）本地分支本来就在起点，不再改动。④ merge-base 取不到时导出失败（带原因），不静默缺分支。未在真实 srt 沙箱与真实 GitHub 上验证（测试用真实 git 与 PassThrough 启动器）。"
+    enforced_by: "test:export-checkout-base-branch；test:session-refresh-base-branch；test:check-base-branch-local；test:check-base-branch-baseline；test:workspace-session-base-branch-local；test:review-merge-back-base-branch-local"
+    status: active
+    # end D-538

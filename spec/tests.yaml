@@ -251,6 +251,8 @@ tests:
 - {"name":"test:cache-cap-under-cap-removes-nothing","covers":["D-385"]}
 - {"name":"test:cancel-closes-open-hold-ask","covers":["D-281"]}
 - {"name":"test:cargo-target-follows-short-tmpdir","covers":["D-502"]}
+- {"name":"test:check-base-branch-baseline","covers":["D-538"]}
+- {"name":"test:check-base-branch-local","covers":["D-538"]}
 - {"name":"test:check-base-conflict-uses-base-ref","covers":["D-154"]}
 - {"name":"test:check-config-defaults-and-overrides","covers":["D-480"]}
 - {"name":"test:check-config-rejects-bad-values","covers":["D-480"]}
@@ -551,6 +553,7 @@ tests:
 - {"name":"test:exec-runner-cancel-sends-sigterm-first","covers":["D-325"]}
 - {"name":"test:exec-runner-kills-group-after-grace","covers":["D-325"]}
 - {"name":"test:exec-runner-lingering-child-keeps-the-real-exit","covers":["D-367"]}
+- {"name":"test:export-checkout-base-branch","covers":["D-538"]}
 - {"name":"test:external-program-adopted-without-record-shows-nothing","covers":["D-475"]}
 - {"name":"test:external-program-identity-recorded","covers":["D-475"]}
 - {"name":"test:external-service-deploy-refused","covers":["D-357"]}
@@ -1253,6 +1256,7 @@ tests:
 - {"name":"test:retryable-api-error-classified","covers":["D-141"]}
 - {"name":"test:reused-run-dir-leases-same-version-while-it-exists","covers":["D-178"]}
 - {"name":"test:review-cache-write-measured","covers":["D-155"]}
+- {"name":"test:review-merge-back-base-branch-local","covers":["D-538"]}
 - {"name":"test:review-packet-bounded","covers":["D-155","D-162"]}
 - {"name":"test:review-packet-complete","covers":["D-155","D-162"]}
 - {"name":"test:review-usage-records-diff-size","covers":["D-162"]}
@@ -1333,6 +1337,7 @@ tests:
 - {"name":"test:session-limits-nice-reaches-the-process","covers":["D-443"]}
 - {"name":"test:session-output-only-result-files","covers":["D-002","D-072"]}
 - {"name":"test:session-policy-reads-headless-shell","covers":["D-524"]}
+- {"name":"test:session-refresh-base-branch","covers":["D-538"]}
 - {"name":"test:session-repo-no-upstream","covers":["D-050"]}
 - {"name":"test:session-repo-recreated-after-release","covers":["D-179"]}
 - {"name":"test:session-resume-same-model-only","covers":["D-273"]}
@@ -1734,6 +1739,7 @@ tests:
 - {"name":"test:workspace-adopt-remote-error-does-not-leak-token","covers":["D-333"]}
 - {"name":"test:workspace-adopt-remote-refreshes-session-repo","covers":["D-333"]}
 - {"name":"test:workspace-packet-reports-uncovered-items","covers":["D-294"]}
+- {"name":"test:workspace-session-base-branch-local","covers":["D-538"]}
 - {"name":"test:workspace-sync-base-brings-main-into-session-repo","covers":["D-413"]}
 - {"name":"test:workspace-sync-base-keeps-unmerged-session-commits","covers":["D-413"]}
 - {"name":"test:workspace-sync-base-reports-conflict","covers":["D-413"]}

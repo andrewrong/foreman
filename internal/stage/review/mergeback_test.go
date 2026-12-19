@@ -94,3 +94,18 @@ func TestMergeBackConflictHandsCoderTheBase(t *testing.T) {
 		t.Fatalf("after the coder resolved it: %+v err %v", ev2, err)
 	}
 }
+
+// test:review-merge-back-base-branch-local (D-538): the session repo re-cloned
+// after a merge-back has a local base branch at the fork point, which is the
+// new main the squash was applied on.
+func TestReviewMergeBackBaseBranchLocal(t *testing.T) {
+	w := newWorld(t)
+	w.commit("a.txt", "top\na\n")
+	newMain := w.advanceMain("later.txt", "later\n")
+	if ev, err := Run(context.Background(), w.env, w.request(approve, true)); err != nil || ev.Name != model.EventReviewApprove {
+		t.Fatalf("event %+v err %v", ev, err)
+	}
+	if got := w.mustLine(w.sess.Dir, "rev-parse", "main"); got != newMain {
+		t.Errorf("main in the re-cloned session repo is %s, want %s", got, newMain)
+	}
+}

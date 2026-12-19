@@ -84,3 +84,51 @@ func TestSessionRefreshDoesNotRunSessionConfig(t *testing.T) {
 		t.Fatalf("second refresh: %v", err)
 	}
 }
+
+// test:session-refresh-base-branch (D-538): a re-cloned session repo has a local base branch at the fork point of
+// the requirement branch, so `git diff --quiet <base> -- <file>` in it shows
+// only the requirement's own changes, whatever the mirror's base did since.
+func TestSessionRefreshBaseBranch(t *testing.T) {
+	ctx := context.Background()
+	r := newRunner(t)
+	remote := seedRemote(t, r)
+	m, err := CloneMirror(ctx, r, MirrorDir(r.Home(), "p"), remote)
+	mustErr(t, err)
+	root := t.TempDir()
+	dir := filepath.Join(root, "sess")
+	spec := Spec{ReqID: "r1", BaseBranch: "main", DefaultBranch: "main", Identity: sessionIdent()}
+	_, err = Create(ctx, r, m, dir, spec)
+	mustErr(t, err)
+	fork := must(r.Line(ctx, "", "--git-dir", filepath.Join(dir, ".git"), "rev-parse", "main"))
+
+	// The requirement branch gets a step; then the owner moves main on.
+	integ := filepath.Join(root, "integ")
+	must(r.Run(ctx, "", "clone", "--no-checkout", "--", m.Dir, integ))
+	ir := r.WithIdentity(sessionIdent())
+	must(ir.Run(ctx, integ, "checkout", "-q", "-b", "foreman/r1", "origin/main"))
+	mustErr(t, os.WriteFile(filepath.Join(integ, "b.txt"), []byte("from step 1\n"), 0o600))
+	must(ir.Run(ctx, integ, "add", "-A"))
+	must(ir.Run(ctx, integ, "commit", "-q", "-m", "step 1"))
+	owner := filepath.Join(root, "owner")
+	must(r.Run(ctx, "", "clone", "--quiet", remote, owner))
+	mustErr(t, os.WriteFile(filepath.Join(owner, "later.txt"), []byte("later\n"), 0o600))
+	must(ir.Run(ctx, owner, "add", "-A"))
+	must(ir.Run(ctx, owner, "commit", "-q", "-m", "later"))
+	must(ir.Run(ctx, owner, "push", "--quiet", "origin", "HEAD:refs/heads/main"))
+	mustErr(t, m.Update(ctx))
+	mustErr(t, m.ImportBranch(ctx, integ, "foreman/r1"))
+
+	spec.BaseBranch = "foreman/r1"
+	_, err = Refresh(ctx, r, m, dir, spec)
+	mustErr(t, err)
+
+	if got := must(r.Line(ctx, "", "--git-dir", filepath.Join(dir, ".git"), "rev-parse", "main")); got != fork {
+		t.Errorf("main is %s, want the fork point %s", got, fork)
+	}
+	if _, err := r.Run(ctx, dir, "diff", "--quiet", "main", "--", "later.txt", "a.txt"); err != nil {
+		t.Errorf("diff against base over untouched files: %v", err)
+	}
+	if _, err := r.Run(ctx, dir, "diff", "--quiet", "main", "--", "b.txt"); err == nil {
+		t.Error("diff against base over a touched file passed")
+	}
+}

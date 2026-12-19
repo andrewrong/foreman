@@ -45,7 +45,20 @@ func (d *Dir) ExportCheckout(ctx context.Context, headSHA, dst string) error {
 	if _, err := d.r.Run(ctx, "", "clone", "--local", "--no-hardlinks", "--no-checkout", "--quiet", "--", d.Path, dst); err != nil {
 		return err
 	}
-	_, err := d.r.Run(ctx, dst, "checkout", "--quiet", "--detach", headSHA)
+	// D-538: the checkout has no local base branch (the clone is detached and the
+	// integration directory may sit on a requirement branch), so a command that
+	// diffs against the base by name would die with "bad revision". Point it at
+	// the fork point: such a diff then shows only the requirement's own changes.
+	// --git-dir with a cwd outside dst, as the session repo does, and before the
+	// detach: the only git command run inside dst stays the last one.
+	fork, err := d.MergeBase(ctx, headSHA)
+	if err != nil {
+		return fmt.Errorf("integrate: export: fork point of %s: %w", d.Default, err)
+	}
+	if _, err := d.r.Run(ctx, "", "--git-dir", filepath.Join(dst, ".git"), "update-ref", "refs/heads/"+d.Default, fork); err != nil {
+		return err
+	}
+	_, err = d.r.Run(ctx, dst, "checkout", "--quiet", "--detach", headSHA)
 	return err
 }
 
