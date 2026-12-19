@@ -13,9 +13,7 @@ import (
 // reviewer's context is built from.
 func wantWarning(t *testing.T, ev model.Event, err error, wants ...string) {
 	t.Helper()
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v, %v; want check_pass with a red-green warning", ev, err)
-	}
+	mustPass(t, ev, err)
 	if !strings.Contains(ev.Note, RedGreenWarning) {
 		t.Fatalf("note %q lacks the %q marker", ev.Note, RedGreenWarning)
 	}

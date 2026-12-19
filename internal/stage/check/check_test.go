@@ -219,3 +219,11 @@ func TestLogTailLimits(t *testing.T) {
 		t.Errorf("tail is %d bytes, %d lines", len(got), strings.Count(got, "\n")+1)
 	}
 }
+
+// mustPass fails the test unless the run ended in check_pass.
+func mustPass(t *testing.T, ev model.Event, err error) {
+	t.Helper()
+	if err != nil || ev.Name != model.EventCheckPass {
+		t.Fatalf("event %+v err %v, want check_pass", ev, err)
+	}
+}

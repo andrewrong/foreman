@@ -82,7 +82,5 @@ func TestCheckPrivacyScanPassesACleanStep(t *testing.T) {
 	testkit.WriteFile(t, filepath.Join(w.root, "sensitive-terms.txt"), localTerm()+"\n")
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
 	ev, err := Run(context.Background(), w.env, w.req())
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v err %v", ev, err)
-	}
+	mustPass(t, ev, err)
 }

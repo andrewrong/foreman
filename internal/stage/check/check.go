@@ -139,7 +139,7 @@ func run(ctx context.Context, env Env, r Request) (model.Event, error) {
 		return model.Event{}, fmt.Errorf("check: base of the head: %w", err)
 	}
 	j := l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: head, Base: base, Commands: r.Commands, FullOn: r.FullOn,
-		Profiles: r.Profiles, Override: r.Override, Nice: true}
+		Profiles: r.Profiles, Override: r.Override, Nice: true, Coder: true}
 	if env.Routing != nil {
 		j.OnEnv = func(is Issue) { is.Step = r.StepID; env.Routing.Issue(is) }
 		j.Route = routeFailure(env, r, head)
@@ -218,6 +218,11 @@ type l0Job struct {
 	LogFile string
 	// Nice runs every command at low priority.
 	Nice bool
+	// Coder says Head is a coder's work: a prepare that fails because the
+	// lockfile does not match the manifest is then the coder's failure, not
+	// the environment's (D-544). The health, base and acceptance runs have no
+	// coder to send it to.
+	Coder bool
 	// JudgingTests: the run only judges whether an added test is red for the
 	// right reason (D-285), where a missing module may be the production module
 	// that does not exist yet; a missing-dependency log is then not environment
@@ -394,9 +399,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(env.redact(log.String())),
 				Detail: fmt.Sprintf("L0 command %q cannot be started (exit %d)", shown[0], exit.Code)}, nil
 		case exit.Code != 0 && st.setup():
-			// Installing from the warmed store failed: the environment, not the change.
-			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(env.redact(log.String())),
-				Detail: st.setupFailure(shown, exit.Code, env.redact(own.String()))}, nil
+			return setupFailureEvent(env, r, st, head, shown, exit.Code, log.String(), own.String()), nil
 		case exit.Code != 0:
 			// The log comes from a session-controlled build: redact it before
 			// anything is taken from it (C-09).

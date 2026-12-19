@@ -71,9 +71,7 @@ func checkNodeLog(t *testing.T, w *world, pre string, change map[string]string) 
 	r := w.req()
 	r.Commands, r.Profiles = nil, []model.Profile{prof}
 	ev, err := Run(context.Background(), w.env, r)
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v err %v", ev, err)
-	}
+	mustPass(t, ev, err)
 	return readLog(t, r)
 }
 

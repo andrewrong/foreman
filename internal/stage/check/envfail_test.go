@@ -26,6 +26,16 @@ func logCmd(log string) []string {
 	return []string{"sh", "-c", "echo " + base64.StdEncoding.EncodeToString([]byte(log)) + " | base64 -d; exit 1"}
 }
 
+// healthFailure runs the health check on a command printing log and wants a failure.
+func healthFailure(t *testing.T, w *world, head, log string) Health {
+	t.Helper()
+	h, err := RunHealth(context.Background(), w.env, w.healthReq(head, logCmd(log)))
+	if err != nil || h.OK {
+		t.Fatalf("health %+v err %v, want a failure", h, err)
+	}
+	return h
+}
+
 // test:health-env-failure-split (D-320): a package whose failing tests all
 // carry an environment signature is environment-class; a test with a real
 // assertion failure is not, even in a package that also has environment ones.
@@ -66,11 +76,9 @@ func TestHealthEnvVerdictFromNetworkFailure(t *testing.T) {
 	head := w.fetchHead()
 
 	onlyPg := "--- FAIL: TestOpenStore (0.01s)\n    pg_test.go:21: start embedded postgres: initdb template: unable to connect to https://repo1.maven.org/maven2\nFAIL\nFAIL\texample.test/db\t0.02s\n"
-	h, err := RunHealth(context.Background(), w.env, w.healthReq(head, logCmd(onlyPg)))
-	if err != nil || h.OK || !h.Env || len(h.Failing) != 0 || h.EnvSig != "unable to connect to" {
-		t.Fatalf("health %+v err %v, want an environment failure with its signature and no failing tests", h, err)
-	}
-	if !strings.HasPrefix(h.Detail, EnvDetailPrefix+"unable to connect to") {
+	if h := healthFailure(t, w, head, onlyPg); !h.Env || len(h.Failing) != 0 || h.EnvSig != "unable to connect to" {
+		t.Fatalf("health %+v, want an environment failure with its signature and no failing tests", h)
+	} else if !strings.HasPrefix(h.Detail, EnvDetailPrefix+"unable to connect to") {
 		t.Errorf("detail %q lacks the environment signature", h.Detail)
 	}
 }
@@ -98,11 +106,7 @@ func TestHealthEnvBuildFailIsReal(t *testing.T) {
 	w := newWorld(t)
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	head := w.fetchHead()
-	h, err := RunHealth(context.Background(), w.env, w.healthReq(head, logCmd(buildFailLog)))
-	if err != nil || h.OK || h.Env {
-		t.Fatalf("health %+v err %v, want a plain (non-environment) failure", h, err)
-	}
-	if h.EnvSig != "" {
-		t.Errorf("EnvSig %q on a non-environment verdict", h.EnvSig)
+	if h := healthFailure(t, w, head, buildFailLog); h.Env || h.EnvSig != "" {
+		t.Fatalf("health %+v, want a plain (non-environment) failure without EnvSig", h)
 	}
 }

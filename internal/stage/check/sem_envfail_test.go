@@ -34,16 +34,8 @@ func (f *leakedSem) Remove(id int) error      { f.removed = append(f.removed, id
 // log says so.
 func TestL0SweepsOrphanSem(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
 	sem := &leakedSem{}
-	w.env.Launcher = launch.Launcher{PassThrough: true, Shm: &orphanShm{}, Sem: sem, Clock: clock.NewFake(time.Unix(1_800_000_000, 0))}
-	w.commit(map[string]string{"sum.go": sumGo("a + b")})
-	req := w.req()
-	req.Commands = [][]string{{"sh", "-c", "exit 0"}}
-	ev, err := Run(context.Background(), w.env, req)
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v err %v", ev, err)
-	}
+	req := sweepRun(t, launch.Launcher{PassThrough: true, Shm: &orphanShm{}, Sem: sem})
 	if len(sem.removed) != 1 || sem.removed[0] != 70 {
 		t.Errorf("removed %v, want only the orphan 70", sem.removed)
 	}

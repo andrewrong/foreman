@@ -57,9 +57,7 @@ func l0Log(t *testing.T, w *world, ov map[string]model.ProfileOverride, fullOn [
 	r := w.req()
 	r.Commands, r.FullOn, r.Profiles, r.Override = nil, fullOn, testProfiles(), ov
 	ev, err := Run(context.Background(), w.env, r)
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v err %v", ev, err)
-	}
+	mustPass(t, ev, err)
 	return readLog(t, r)
 }
 
@@ -202,9 +200,7 @@ func TestL0WithoutProfilesIsTheConfiguredCommands(t *testing.T) {
 	r := w.req()
 	r.Commands = [][]string{{"sh", "-c", `echo "plain dir=$(basename "$PWD")"`}}
 	ev, err := Run(context.Background(), w.env, r)
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v err %v", ev, err)
-	}
+	mustPass(t, ev, err)
 	b, _ := os.ReadFile(filepath.Join(r.RunDir, L0LogFile))
 	mustHave(t, string(b), "plain dir=l0")
 }
@@ -239,14 +235,14 @@ func TestLangWarmsExpandsPackageManager(t *testing.T) {
 	}
 }
 
-// D-359: npm roots warm with `npm ci` (or `npm install` without a lock); pnpm unchanged.
+// D-359: npm roots warm with `npm ci` (or `npm install` without a lock); pnpm unchanged; D-544: bun copies (--backend=copyfile).
 func TestLangWarmsSpeakNpmForNpmRoots(t *testing.T) {
 	t.Parallel()
 	src := t.TempDir()
 	for name, body := range map[string]string{
 		"locked/package.json": "{}", "locked/package-lock.json": "{}", "locked/tsconfig.json": "{}", "locked/a.ts": "",
 		"bare/package.json": "{}", "bare/tsconfig.json": "{}", "bare/a.ts": "",
-		"pn/package.json": `{"packageManager": "pnpm@9.1.0"}`, "pn/tsconfig.json": "{}", "pn/a.ts": "",
+		"pn/package.json": `{"packageManager": "pnpm@9.1.0"}`, "pn/tsconfig.json": "{}", "pn/a.ts": "", "bn/package.json": `{"packageManager": "bun@1.4.5"}`, "bn/tsconfig.json": "{}", "bn/a.ts": "",
 	} {
 		testkit.WriteFileMode(t, filepath.Join(src, name), body, 0o600)
 	}
@@ -258,7 +254,7 @@ func TestLangWarmsSpeakNpmForNpmRoots(t *testing.T) {
 	for _, l := range LangWarms(ps, src) {
 		got[l.Dir] = strings.Join(l.Commands[0], " ")
 	}
-	if got["locked"] != "npm ci" || got["bare"] != "npm install" || got["pn"] != "pnpm install --frozen-lockfile" {
+	if got["locked"] != "npm ci" || got["bare"] != "npm install" || got["pn"] != "pnpm install --frozen-lockfile" || got["bn"] != "bun install --frozen-lockfile --backend=copyfile" {
 		t.Errorf("warm commands %v", got)
 	}
 }

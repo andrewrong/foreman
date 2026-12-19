@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
 )
 
@@ -55,9 +54,7 @@ func TestRedGreenAllowsUncoveredItem(t *testing.T) {
 	w.commit(map[string]string{"sum_test.go": coveredSumTest})
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1", "A2"))
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v, %v; want check_pass", ev, err)
-	}
+	mustPass(t, ev, err)
 }
 
 // test:red-green-plain-test-may-be-green (D-294): a test without a covers marker is an
@@ -69,9 +66,7 @@ func TestRedGreenPlainTestMayBeGreen(t *testing.T) {
 	w.commit(map[string]string{"sum_test.go": coveredSumTest})
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1"))
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v, %v; want check_pass", ev, err)
-	}
+	mustPass(t, ev, err)
 }
 
 // test:red-green-green-covers-test-says-how-to-fix (D-294): a covers test that was green

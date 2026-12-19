@@ -9,7 +9,6 @@ import (
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
-	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/testkit"
 )
 
@@ -55,9 +54,7 @@ func TestL0ShortTmpdir(t *testing.T) {
 		{"go", "test", "./..."},
 	}
 	ev, err := Run(context.Background(), w.env, r)
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v err %v", ev, err)
-	}
+	mustPass(t, ev, err)
 	tmp := testkit.ReadFile(t, seen)
 	root, err := launch.ShortTmpRoot()
 	if err != nil {

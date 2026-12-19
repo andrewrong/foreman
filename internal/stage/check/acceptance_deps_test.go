@@ -37,9 +37,7 @@ func TestAcceptanceRunsWithPreparedDependencies(t *testing.T) {
 		w, r := npmWorld(t)
 		r.Acceptance = []AcceptanceItem{{ID: "A1", Command: "test -f node_modules/dep.installed && echo acc-saw-dep"}}
 		ev, err := Run(context.Background(), w.env, r)
-		if err != nil || ev.Name != model.EventCheckPass {
-			t.Fatalf("event %+v err %v, want check_pass (acceptance must see node_modules)", ev, err)
-		}
+		mustPass(t, ev, err)
 	})
 	t.Run("a failing command still fails the item", func(t *testing.T) {
 		t.Parallel()
