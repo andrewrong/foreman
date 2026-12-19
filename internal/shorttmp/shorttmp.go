@@ -7,6 +7,8 @@ import (
 	"os"
 	"strconv"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -71,4 +73,28 @@ func TestRoot() string {
 		return r
 	}
 	return "/tmp"
+}
+
+// MinFreeEnv overrides MinFree (bytes), so a test can make a root look full.
+const MinFreeEnv = "FOREMAN_TMP_MIN_FREE"
+
+// MinFree is the free space the tmp root must have before a warm-up scratch or
+// a GOCACHE overlay is put there (D-543). Measured on a real project: the
+// warm-up scratch peaks at 0.44 GiB, the largest overlay is 0.8 GiB; 2 GiB
+// leaves room for one of them and for the runs already there.
+const MinFree uint64 = 2 << 30
+
+// HasRoom reports whether root has MinFree bytes free. It is decided once,
+// where a scratch or overlay is placed; an unreadable root counts as having
+// room (the old behaviour; the later error says what is wrong).
+func HasRoom(root string) bool {
+	need := MinFree
+	if v, err := strconv.ParseUint(os.Getenv(MinFreeEnv), 10, 64); err == nil {
+		need = v
+	}
+	var st unix.Statfs_t
+	if err := unix.Statfs(root, &st); err != nil {
+		return true
+	}
+	return uint64(st.Bavail)*uint64(st.Bsize) >= need
 }

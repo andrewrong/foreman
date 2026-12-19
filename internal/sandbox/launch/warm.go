@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/sandbox/nodemods"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 // ErrWarming is returned when another warm-up of the same master is running.
@@ -57,11 +59,9 @@ type WarmResult struct {
 // compiler); `go test -run '^$' -exec true` compiles every test binary, and
 // its -exec wrapper means a test binary is handed to /usr/bin/true as an
 // argument, never started. A failing compile does not abort the warm-up (the
-// cache is still useful); a failing download does. The linked test binaries
-// are not kept in the cache; they are written under the scratch TMPDIR, which
-// follows the tmp root (D-543). `go list -export -test -deps` would skip the
-// link but not produce the vet facts a later go test needs (about 70 entries
-// per run), so the go test step stays.
+// cache is still useful); a failing download does. The linked test binaries go
+// under the scratch TMPDIR, which follows the tmp root (D-543 ③: why not skip
+// the link).
 func warmSteps(execTrue string) []struct {
 	args  []string
 	fatal bool
@@ -249,7 +249,8 @@ func swapIn(master, stage string) error {
 // warmScratchDir makes the warm-up's scratch directory (HOME and TMPDIR of the
 // go tool: build intermediates and downloads that are deleted again). With a
 // tmp root configured (D-499) it lives there, on the RAM disk, not on the
-// volume of the cache; without one it stays in the cache dir.
+// volume of the cache; without one, or with less than shorttmp.MinFree free
+// there (D-543), it stays in the cache dir.
 func warmScratchDir(master string) (string, error) {
 	if os.Getenv(TmpRootEnv) == "" {
 		return os.MkdirTemp(master, ".scratch-")
@@ -258,6 +259,11 @@ func warmScratchDir(master string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if !shorttmp.HasRoom(root) {
+		slog.Warn("tmp root is short of free space: warm-up scratch in the cache dir", "root", root)
+		return os.MkdirTemp(master, ".scratch-")
+	}
+	slog.Info("warm-up scratch in the tmp root", "root", root)
 	return os.MkdirTemp(root, scratchPrefix(master))
 }
 
@@ -266,26 +272,21 @@ func warmScratchDir(master string) (string, error) {
 // in the tmp root carry a tag of the master, so another project's live warm-up
 // is not touched.
 func sweepResidue(master string) {
-	if os.Getenv(TmpRootEnv) != "" {
-		if root, err := ShortTmpRoot(); err == nil {
-			if es, err := os.ReadDir(root); err == nil {
-				for _, e := range es {
-					if strings.HasPrefix(e.Name(), scratchPrefix(master)) {
-						removeAllWritable(filepath.Join(root, e.Name()))
-					}
-				}
+	stale := func(n string) bool {
+		return strings.HasPrefix(n, ".staging-") || strings.HasPrefix(n, ".scratch-") || strings.HasPrefix(n, ".old-") || strings.HasPrefix(n, ".dead-")
+	}
+	sweep := func(dir string, match func(string) bool) {
+		es, _ := os.ReadDir(dir)
+		for _, e := range es {
+			if match(e.Name()) {
+				removeAllWritable(filepath.Join(dir, e.Name()))
 			}
 		}
 	}
-	entries, err := os.ReadDir(master)
-	if err != nil {
-		return
+	if root, err := ShortTmpRoot(); err == nil && os.Getenv(TmpRootEnv) != "" {
+		sweep(root, func(n string) bool { return strings.HasPrefix(n, scratchPrefix(master)) })
 	}
-	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".staging-") || strings.HasPrefix(e.Name(), ".scratch-") || strings.HasPrefix(e.Name(), ".old-") || strings.HasPrefix(e.Name(), ".dead-") {
-			removeAllWritable(filepath.Join(master, e.Name()))
-		}
-	}
+	sweep(master, stale)
 }
 
 func warmEnv(w Warm, dirs map[string]string) []string {

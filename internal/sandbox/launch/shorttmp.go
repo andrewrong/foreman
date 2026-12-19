@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -211,9 +212,17 @@ func GoCacheInTmp(runDir string) bool {
 	if err != nil {
 		return false
 	}
+	if !shorttmp.HasRoom(root) {
+		slog.Warn("tmp root is short of free space: go cache overlay in the run dir", "root", root)
+		return false
+	}
 	if real, err := filepath.EvalSymlinks(runDir); err == nil {
 		runDir = real
 	}
 	rel, err := filepath.Rel(root, runDir)
-	return err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
+	}
+	slog.Info("go cache overlay in the tmp root", "root", root)
+	return true
 }

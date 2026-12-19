@@ -631,6 +631,7 @@ tests:
 - {"name":"test:github-pr-closed-while-waiting-for-ci","covers":["D-196","D-266"]}
 - {"name":"test:github-secondary-rate-limit-backs-off","covers":["D-196"]}
 - {"name":"test:go-cache-in-tmp-decision","covers":["D-543"]}
+- {"name":"test:go-cache-in-tmp-needs-free-space","covers":["D-543"]}
 - {"name":"test:go-cache-prog-concurrent-puts-of-one-entry-stay-valid","covers":["D-178"]}
 - {"name":"test:go-cache-prog-malformed-or-short-entry-is-miss","covers":["D-178"]}
 - {"name":"test:go-cache-prog-put-then-get-serves-overlay-and-base","covers":["D-178"]}
@@ -1714,6 +1715,7 @@ tests:
 - {"name":"test:warm-policy-shares-caches-read-only-and-wires-helper","covers":["D-178"]}
 - {"name":"test:warm-policy-without-helper-leaves-go-cache-private","covers":["D-178"]}
 - {"name":"test:warm-rebuilds-cache-of-older-format","covers":["D-159"]}
+- {"name":"test:warm-scratch-falls-back-when-tmp-root-full","covers":["D-543"]}
 - {"name":"test:warm-scratch-in-tmp-root","covers":["D-543"]}
 - {"name":"test:warm-second-run-with-same-inputs-creates-no-entries","covers":["D-178"]}
 - {"name":"test:warm-suppresses-go-trim-in-shared-cache","covers":["D-178"]}

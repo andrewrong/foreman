@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/andrewrong/foreman/internal/shorttmp"
 	"github.com/andrewrong/foreman/internal/testkit"
 )
 
@@ -140,5 +141,24 @@ func TestWarmSweepsScratchResidueInTmpRoot(t *testing.T) {
 		if _, err := os.Lstat(d); err != nil {
 			t.Errorf("%s was removed: %v", d, err)
 		}
+	}
+}
+
+// test:warm-scratch-falls-back-when-tmp-root-full (D-543): a tmp root with too
+// little free space is not used for the scratch; the warm-up falls back to the
+// cache dir, as without a tmp root, and leaves nothing in the root.
+func TestWarmScratchFallsBackWhenTmpRootFull(t *testing.T) {
+	k := newGoWarmKit(t)
+	root := testkit.TinyDir(t)
+	t.Setenv(TmpRootEnv, root)
+	t.Setenv(shorttmp.MinFreeEnv, "4611686018427387904")
+	k.warm(t)
+	for _, l := range k.lines(t, k.log) {
+		if !strings.Contains(l, "TMPDIR="+k.master+"/.scratch-") {
+			t.Errorf("a full tmp root should send the scratch to the cache dir: %s", l)
+		}
+	}
+	if es, _ := os.ReadDir(root); len(es) != 0 {
+		t.Errorf("tmp root has %d entries", len(es))
 	}
 }
