@@ -3310,3 +3310,9 @@ decisions:
     enforced_by: "test:bun-install-from-ram-disk-cache-under-real-srt；test:typescript-profile-runs-bun；test:lang-warms-speak-npm-for-npm-roots；test:draft-check-acceptance-runs-l0-prepare；test:rehearsal-prepare-steps-real"
     status: active
     # end D-550
+  - id: D-547
+    date: 2026-12-20
+    statement: "（任务 550；事因：optdesk 需求 R-optdesk-347 把 pnpm 升到 12，其 L0 prepare `pnpm install --frozen-lockfile --offline` 在沙箱里仍失败；补充 D-545、D-135、D-178、D-180，只在文本里引用）D-547：① 实验结论：pnpm 12.30.1 只读 pnpm_config_* 环境变量（store 目录与 cache 目录），不读 npm_config_*；pnpm 10.34.9 与 10.18.0 只读 npm_config_*；两种写法同时设置互不影响。因此 typescript 档只设 npm_config_store_dir 时，pnpm 12 的 store 落进私有 HOME，预热得到的缓存是空的（warm commands succeeded but filled no cache）。② 档的 [caches] 增加 pnpm_config_store_dir（与 npm_config_store_dir 同为 pnpm-store）和 pnpm_config_cache_dir（pnpm-meta）：pnpm 12 的 store 为 v11（sqlite 索引），开了 minimumReleaseAge 的工程即使 --frozen-lockfile --offline 也要读 <cache-dir>/v12/metadata-full 里的注册表元数据，缺它报 ERR_PNPM_NO_OFFLINE_META；pnpm-meta 不在共享只读名单里，每次运行克隆一份私有副本。窗口私有缓存同步（pnpm_config_store_dir 用独立目录 pnpm12，因为同一目录不能被两个版本的 store 共用）。③ 已知限制，不在本条解决：预热只在默认分支头（warmIfAdvanced）用默认分支的 mise.toml 与锁文件跑，L0 沙箱没有包主机；所以改工具版本的需求（R-optdesk-347：pnpm 10 到 12，锁文件也变）拿到的只是默认分支 pnpm 10 缓存的私有克隆，既没有 v11 store 也没有 pnpm 12 的元数据，离线 prepare 仍无法通过。要解它必须让需求自己的依赖在有网的沙箱里预热一次（预热不能写入共享 master，因为那是未审查代码），属于对离线规则的取舍，需要 owner 决定，所以本条不实现。④ 实证：真实 srt 下，用 pnpm 12 预热后的缓存，optdesk 工程 web 目录在 R-optdesk-347 头上的离线 frozen 安装成功（Packages: +590, 100% reused，Lockfile passes supply-chain policies）；改前 pnpm 12 的预热为空缓存。"
+    enforced_by: "test:pnpm-warm-offline-install-under-real-srt；test:profiles-load-and-build-commands；test:window-private-caches"
+    status: active
+    # end D-547

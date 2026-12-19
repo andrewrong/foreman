@@ -58,6 +58,12 @@ func TestProfilesLoadAndBuildCommands(t *testing.T) {
 	if model.CacheName(ts.Caches["npm_config_store_dir"]) != "pnpm-store" || ts.Warm[0][0] != "{pm}" {
 		t.Errorf("typescript caches/warm: %+v %+v", ts.Caches, ts.Warm)
 	}
+	// D-547: pnpm 12 reads pnpm_config_* and ignores npm_config_store_dir; both
+	// spellings name the same store, and pnpm 12's registry metadata (read by the
+	// offline supply-chain check) has its own cache.
+	if model.CacheName(ts.Caches["pnpm_config_store_dir"]) != "pnpm-store" || model.CacheName(ts.Caches["pnpm_config_cache_dir"]) != "pnpm-meta" {
+		t.Errorf("typescript pnpm 12 caches: %+v", ts.Caches)
+	}
 }
 
 // D-359: the typescript prepare is written for pnpm; with npm as {pm} it must be

@@ -121,7 +121,7 @@ func TestWindowExecRequirementArgv(t *testing.T) {
 // test:window-private-caches (D-374)
 func TestWindowPrivateCaches(t *testing.T) {
 	names := []string{"GOCACHE", "GOMODCACHE", "GOPATH", "GOBIN", "UV_CACHE_DIR", "PIP_CACHE_DIR", "npm_config_cache",
-		"npm_config_store_dir", "YARN_CACHE_FOLDER", "CARGO_HOME", "XDG_CACHE_HOME", "MISE_CACHE_DIR"}
+		"npm_config_store_dir", "pnpm_config_store_dir", "pnpm_config_cache_dir", "YARN_CACHE_FOLDER", "CARGO_HOME", "XDG_CACHE_HOME", "MISE_CACHE_DIR"}
 	r := newRig(t)
 	r.environ = append(r.environ, "GOCACHE=/shared/go-build", "TMPDIR=/shared/tmp")
 	r.ok("add", "p0-one")

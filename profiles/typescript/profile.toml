@@ -32,6 +32,11 @@ vitest = "package.json"
 [caches]
 npm_config_cache = "cache/<project>/npm"
 npm_config_store_dir = "cache/<project>/pnpm-store"
+# D-547: pnpm 12 ignores npm_config_* and reads pnpm_config_*; pnpm 10 is the
+# reverse. Both spellings name one store. pnpm-meta holds pnpm 12's registry
+# metadata, which its offline minimumReleaseAge check reads (cloned per run).
+pnpm_config_store_dir = "cache/<project>/pnpm-store"
+pnpm_config_cache_dir = "cache/<project>/pnpm-meta"
 COREPACK_HOME = "cache/<project>/corepack"
 # bun (D-349): bun install --frozen-lockfile warms it, the offline prepare reads it.
 BUN_INSTALL_CACHE_DIR = "cache/<project>/bun"
