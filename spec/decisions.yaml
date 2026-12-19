@@ -3210,3 +3210,9 @@ decisions:
     enforced_by: "test:node-install-commands；test:draft-check-warns-node-install；test:draft-check-acceptance-base-failure-shown"
     status: active
     # end D-531
+  - id: D-533
+    date: 2026-12-19
+    statement: "（任务 536；事因：2026-12-19 线上有一个 check 在跑时，每次部署都排空满 10 分钟，随后该 check 被置回 pending，重启后从头再跑；根因：runCheck 在 halted()（熔断或排空）时先返回 Idle，早于 driveCheck，而 driveCheck 才是收取已结束的 L0 goroutine 结果的地方，所以排空期间已结束的 check 结果从不被收取，Run 一直 running 直到排空期限；补充 D-255、D-148，D-110、D-202、D-140 只在文本里引用，不写 amends）D-533：① 排空（life.Draining，不含熔断）期间，本进程里已在执行的 check（s.checks 里有项）继续：结束后下一个 Tick 按排空之外完全相同的方式收取（通过、失败、infra 失败给执行器的是同一个事件或错误），Run 随之结束，排空等待名单里不再有它，keeper 可立即切换。② 排空期间不启动任何新东西：没有的 check 不起（Run 保持 pending，不标 running），收取结果后的后续（评审、失败后的回到编码）都是会话，由 launchHold 照旧拦到排空结束之后。③ 熔断（a.breaker.Halted）是另一种情况：D-110 1 只说熔断时不派新会话与 L0、运行中的不打断，没有要求熔断时收取已结束的 check，所以熔断期间行为不变（Idle，结果留到熔断关闭后收取）；sched.Deps.Breaker 区分二者，Halted 仍是两者之并。④ 仍在运行的 check 到达排空期限（DrainGrace，10 分钟）时照 D-255 ② 置回 pending，行为不变（test:drain-reverts-stuck-inprocess-run）；不改 check 槽位数、DrainGrace、keeper 部署时序。⑤ 其他进程内运行种类：ci_watch（runIntegrate）与 merge 在 Tick 内同步执行，不在后台 goroutine 里，结果在同一次 Tick 内已记录，没有这种丢失；check 是唯一在后台 goroutine 里执行的种类（blueprint 的 checking 与旧路径同走 runCheck），所以同一处修复即覆盖。已知但本条不改：runIntegrate、runMerge 不看 halted，排空期间 check 通过后进入 CIWait 或 Merging 时它们仍会标 running 并执行，与 D-148 ⑪ 的“排空时还原为 pending、不执行”文字不一致，需另行决定。未在真实 foremand 与 keeper 排空上验证（e2e 用真实装配的 App、调度器与生命周期钩子，L0 的结束由 SpawnCheck 注入点手动触发）。"
+    enforced_by: "test:drain-collects-finished-check；test:drain-starts-no-new-check；test:breaker-holds-finished-check；test:drain-collects-finished-check-e2e"
+    status: active
+    # end D-533
