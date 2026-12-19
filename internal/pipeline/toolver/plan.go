@@ -32,8 +32,9 @@ type Deps struct {
 	ReadMise func(ctx context.Context, project string) (content []byte, ok bool, err error)
 	// Submit files a program-submitted requirement (lifecycle.Drafts.SubmitProgram).
 	Submit func(ctx context.Context, project string, d model.Draft) (id string, problems []string, err error)
-	// Open reports whether a requirement is still running (not merged, failed or dropped).
-	Open func(ctx context.Context, reqID string) (bool, error)
+	// Open reports whether the project has an unfinished tool-version requirement
+	// (not merged or dropped), judged from the stored requirements (OpenIn).
+	Open func(ctx context.Context, project string) (bool, error)
 	// Note leaves a note for the main window (not a message to the owner).
 	Note func(ctx context.Context, text string) error
 }
@@ -79,11 +80,17 @@ func (p *Planner) project(ctx context.Context, project string, table map[string]
 	if err != nil {
 		return err
 	}
+	open, err := p.d.Open(ctx, project)
+	if err != nil || open {
+		return err // never two open tool requirements; compare again once it ends
+	}
 	var last *filing
 	if len(fs) > 0 {
 		last = &fs[0]
-		if open, err := p.settle(ctx, last); err != nil || open {
-			return err // never two open tool requirements; compare again once it ends
+		if last.ended.IsZero() {
+			if err := p.d.Store.markEnded(ctx, last.id); err != nil {
+				return err
+			}
 		}
 	}
 	mise, ok, err := p.d.ReadMise(ctx, project)
@@ -108,18 +115,6 @@ func (p *Planner) project(ctx context.Context, project string, table map[string]
 		return err
 	}
 	return p.d.Store.record(ctx, project, id, target)
-}
-
-// settle reports whether the newest filing is still open; one that ended is
-// stamped so Open is asked no more.
-func (p *Planner) settle(ctx context.Context, last *filing) (open bool, err error) {
-	if !last.ended.IsZero() {
-		return false, nil
-	}
-	if open, err = p.d.Open(ctx, last.reqID); err != nil || open {
-		return open, err
-	}
-	return false, p.d.Store.markEnded(ctx, last.id)
 }
 
 // mustWait applies the cadence and the refile limit to a new filing for target

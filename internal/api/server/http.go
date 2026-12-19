@@ -113,6 +113,10 @@ type Source struct {
 	// in force, a refused edit, files that wait for a restart; nil when the
 	// daemon follows no config files.
 	Config func() []string
+	// Tools runs `foreman tools` (D-537): op is "list" or "set"; ToolsLine is the
+	// tool versions line of status. Nil answers 501 and shows no line.
+	Tools     func(ctx context.Context, op, tool, version string) (string, error)
+	ToolsLine func() string
 	// Caches returns one line per project with the size of its warm cache
 	// (D-385); nil when none is measured yet.
 	Caches func() []string
@@ -231,6 +235,9 @@ func (s Source) Snapshot(ctx context.Context) (Status, error) {
 	if s.Config != nil {
 		st.Config = s.Config()
 	}
+	if s.ToolsLine != nil {
+		st.Tools = s.ToolsLine()
+	}
 	if s.Caches != nil {
 		st.Caches = s.Caches()
 	}
@@ -321,6 +328,7 @@ func (s Source) Handler() http.Handler {
 	s.mountProd(mux)
 	s.mountNotes(mux)
 	s.mountSyncNow(mux)
+	s.mountTools(mux)
 	s.mountWebOps(mux)
 	s.mountWindowNote(mux)
 	s.mountQuota(mux)

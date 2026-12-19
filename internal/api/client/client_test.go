@@ -235,3 +235,16 @@ func TestStatusShowsDaemonState(t *testing.T) {
 		}
 	}
 }
+
+// test:status-render-shows-tools-line (D-537): the tool versions line is shown
+// as the daemon wrote it, and nothing when there is none.
+func TestStatusRenderShowsToolsLine(t *testing.T) {
+	st := fixture()
+	if got := Render(st, time.UTC); strings.Contains(got, "工具版本") {
+		t.Fatalf("tools line without a value:\n%s", got)
+	}
+	st.Tools = "工具版本：已设 9/9 项，上次检测 2026-12-19 08:00，失败：go 1.27.6: network down"
+	if got := Render(st, time.UTC); !strings.Contains(got, "\n"+st.Tools+"\n") {
+		t.Errorf("status lacks the tools line:\n%s", got)
+	}
+}

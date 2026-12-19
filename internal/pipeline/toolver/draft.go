@@ -23,9 +23,9 @@ func NewDraft(diffs []Diff) model.Draft {
 			moves = append(moves, fmt.Sprintf("%s %s -> %s", d.Tool, d.Have, d.Want))
 		}
 	}
-	title := "Move tool versions to the central table: " + strings.Join(names, ", ")
+	title := "Move " + TitleMarker + ": " + strings.Join(names, ", ")
 	if utf8.RuneCountInString(title) > 80 {
-		title = fmt.Sprintf("Move %d tool versions to the central table", len(names))
+		title = fmt.Sprintf("Move %d "+TitleMarker, len(names))
 	}
 	goal := "Make mise.toml pin exactly the central table's versions, and move every other pin of the same tools in the repo to them: " + strings.Join(moves, "; ") + "."
 	if utf8.RuneCountInString(goal) > 500 {

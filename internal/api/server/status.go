@@ -44,6 +44,7 @@ type Status struct {
 	Startup      []string   `json:"startup,omitempty"`
 	Breaker      string     `json:"breaker,omitempty"`    // why the global circuit breaker is open (D-110 1); empty when closed
 	Drain        *DrainInfo `json:"drain,omitempty"`      // set while keeper has the daemon draining for a deploy (D-140)
+	Tools        string     `json:"tools,omitempty"`      // the one line of tool versions (D-537)
 	Config       []string   `json:"config,omitempty"`     // revision in force, refused edit, restart-pending files (D-161)
 	Health       []string   `json:"health,omitempty"`     // lines of unhealthy projects (D-104)
 	Caches       []string   `json:"caches,omitempty"`     // size of each project's warm cache (D-385)

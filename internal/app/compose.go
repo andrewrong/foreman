@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/andrewrong/foreman/internal/app/rehearse"
 	"github.com/andrewrong/foreman/internal/app/stages"
+	"github.com/andrewrong/foreman/internal/app/toolwire"
 	"log/slog"
 	"path/filepath"
 	"sync"
@@ -266,6 +267,8 @@ type App struct {
 	records *runrecord.Recorder
 	// bgWarm is the startup warm-up of WarmAsync (D-241).
 	bgWarm bgWarm
+	// toolRun is the tool version work (toolsdaemon.go, D-537); nil until UseTools.
+	toolRun *toolwire.Runner
 	// noterIn is the sandbox policy of the first project, used by the
 	// run-note session (D-206).
 	noterIn *policy.Inputs

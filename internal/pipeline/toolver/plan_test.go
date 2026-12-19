@@ -32,8 +32,8 @@ type planEnv struct {
 	mise   map[string]string // project -> mise.toml at the head; absent = no file
 	readEr map[string]error
 	served []string
-	ended  map[string]bool
 	notes  []string
+	submit func(project string, d model.Draft) (string, []string, error)
 }
 
 func newPlanEnv(t *testing.T, projects ...string) *planEnv {
@@ -45,7 +45,7 @@ func newPlanEnv(t *testing.T, projects ...string) *planEnv {
 	}
 	t.Cleanup(func() { stores.Close() })
 	e := &planEnv{t: t, clk: clk, store: NewStore(stores.Global, clk), work: stores.Work, served: projects,
-		mise: map[string]string{}, readEr: map[string]error{}, ended: map[string]bool{}}
+		mise: map[string]string{}, readEr: map[string]error{}}
 	drafts := lifecycle.New(lifecycle.Deps{DB: stores.Work, Engine: state.NewEngine(clk, state.Config{}), Clock: clk, Home: t.TempDir(),
 		L0Env: func(string) validate.LocalEnv {
 			return validate.LocalEnv{TextCheck: func(field, text string) []string {
@@ -58,6 +58,9 @@ func newPlanEnv(t *testing.T, projects ...string) *planEnv {
 		},
 		Names:   func() []string { return e.served },
 		Resolve: func(id string) (string, bool) { return model.ProjectOf(id), true }})
+	e.submit = func(p string, d model.Draft) (string, []string, error) {
+		return drafts.SubmitProgram(context.Background(), p, d)
+	}
 	e.p = New(Deps{Clock: clk, Store: e.store, Projects: func() []string { return e.served },
 		ReadMise: func(_ context.Context, project string) ([]byte, bool, error) {
 			if err := e.readEr[project]; err != nil {
@@ -67,7 +70,7 @@ func newPlanEnv(t *testing.T, projects ...string) *planEnv {
 			return []byte(s), ok, nil
 		},
 		Submit: drafts.SubmitProgram,
-		Open:   func(_ context.Context, id string) (bool, error) { return !e.ended[id], nil },
+		Open:   OpenIn(stores.Work),
 		Note:   func(_ context.Context, text string) error { e.notes = append(e.notes, text); return nil }})
 	for _, tv := range [][2]string{{"go", "1.27.2"}, {"node", "26.1.0"}, {"pnpm", "11.2.0"}, {"uv", "0.9.5"}} {
 		if err := e.store.Set(tv[0], tv[1]); err != nil {
@@ -80,6 +83,18 @@ func newPlanEnv(t *testing.T, projects ...string) *planEnv {
 		}
 	}
 	return e
+}
+
+// end drops requirement id, which ends it for Open.
+func (e *planEnv) end(id string) {
+	e.t.Helper()
+	err := e.work.Write(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE requirements SET dropped_reason = 'done' WHERE id = ?`, id)
+		return err
+	})
+	if err != nil {
+		e.t.Fatal(err)
+	}
 }
 
 func (e *planEnv) run() error {
@@ -234,7 +249,7 @@ func TestToolverGoNodeImmediateOthersWeekly(t *testing.T) {
 	if len(first) != 1 { // nothing filed before: the weekly batch may go at once
 		t.Fatalf("first other-only difference: %v", first)
 	}
-	e.ended[first[0]] = true
+	e.end(first[0])
 	e.clk.Advance(48 * time.Hour)
 	if err := e.store.Set("uv", "0.9.6"); err != nil {
 		t.Fatal(err)
@@ -267,7 +282,7 @@ func TestToolverGoNodeImmediateOthersWeekly(t *testing.T) {
 	}
 	// that requirement counts as the project's last one: a later other-only
 	// difference waits 7 days from it.
-	e.ended[got[1]] = true
+	e.end(got[1])
 	e.clk.Advance(5 * 24 * time.Hour)
 	if err := e.store.Set("bun", "1.3.1"); err != nil { // a tool the table has but mise.toml lacks: never added
 		t.Fatal(err)
@@ -321,7 +336,7 @@ func TestToolverOneOpenRequirement(t *testing.T) {
 	if got := e.reqs("p"); len(got) != 1 {
 		t.Fatalf("a new target was filed while one requirement is open: %v", got)
 	}
-	e.ended[first[0]] = true
+	e.end(first[0])
 	e.mise["p"] = miseWith(`go = "1.27.2"`) // what the first one merged
 	if err := e.run(); err != nil {
 		t.Fatal(err)
@@ -349,17 +364,17 @@ func TestToolverRefileLimit(t *testing.T) {
 		}
 	}
 	file(1)
-	e.ended[e.reqs("p")[0]] = true
+	e.end(e.reqs("p")[0])
 	e.clk.Advance(time.Hour)
 	file(1) // not 24 h after it ended
 	e.clk.Advance(24 * time.Hour)
 	file(2)
-	e.ended[e.reqs("p")[1]] = true
+	e.end(e.reqs("p")[1])
 	e.clk.Advance(23 * time.Hour)
 	file(2)
 	e.clk.Advance(time.Hour)
 	file(3)
-	e.ended[e.reqs("p")[2]] = true
+	e.end(e.reqs("p")[2])
 	e.clk.Advance(48 * time.Hour)
 	if len(e.notes) != 0 {
 		t.Fatalf("note before the limit: %v", e.notes)
@@ -391,5 +406,38 @@ func TestToolverFailureIsolated(t *testing.T) {
 	}
 	if got := e.reqs("c"); len(got) != 1 {
 		t.Fatalf("project c got %v although a and b failed", got)
+	}
+}
+
+// test:toolver-orphan-requirement (D-537): a requirement that was submitted but
+// never recorded (a crash between the two) is still an unfinished tool
+// requirement, so the next run files no second one and, once it ends, compares
+// again.
+func TestToolverOrphanRequirement(t *testing.T) {
+	t.Parallel()
+	e := newPlanEnv(t, "p")
+	e.mise["p"] = miseWith(`go = "1.20"`)
+	diffs, err := Compare([]byte(e.mise["p"]), map[string]string{"go": "1.27.2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, problems, err := e.submit("p", NewDraft(diffs)) // submitted, never recorded
+	if err != nil || len(problems) != 0 {
+		t.Fatal(err, problems)
+	}
+	for i := 0; i < 2; i++ {
+		if err := e.run(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := e.reqs("p"); len(got) != 1 {
+		t.Fatalf("a second requirement was filed next to the unrecorded one: %v", got)
+	}
+	e.end(id)
+	if err := e.run(); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.reqs("p"); len(got) != 2 {
+		t.Fatalf("after it ended the difference is not filed again: %v", got)
 	}
 }
