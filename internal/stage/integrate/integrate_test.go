@@ -22,6 +22,7 @@ import (
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/resource/meter"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	wsintegrate "github.com/andrewrong/foreman/internal/workspace/integrate"
 	"github.com/andrewrong/foreman/internal/workspace/session"
@@ -183,7 +184,7 @@ func newWorld(t *testing.T) *world { return newWorldWith(t, map[string]string{"b
 // newWorldWith is newWorld where the one merged-back step adds files.
 func newWorldWith(t *testing.T, files map[string]string) *world {
 	t.Helper()
-	root, err := os.MkdirTemp("/tmp", "fm")
+	root, err := os.MkdirTemp(testkit.ShortRoot(), "fm")
 	if err != nil {
 		t.Fatal(err)
 	}

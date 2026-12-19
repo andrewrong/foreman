@@ -10,6 +10,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 func TestMain(m *testing.M) {
@@ -100,7 +102,7 @@ func TestDetachedSessionLeadsItsOwnGroupAndKillRunStopsIt(t *testing.T) {
 }
 
 func TestKillRunFindsProcessThatLeftTheGroupByTmpdir(t *testing.T) {
-	root, err := os.MkdirTemp("/tmp", "fmk")
+	root, err := os.MkdirTemp(testkit.ShortRoot(), "fmk")
 	if err != nil {
 		t.Fatal(err)
 	}

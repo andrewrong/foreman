@@ -1,6 +1,8 @@
 package shorttmp
 
 import (
+	"fmt"
+	"os"
 	"testing"
 	"time"
 )
@@ -41,6 +43,7 @@ func TestNoterRunIdFitsShortTmp(t *testing.T) {
 // configured tmp_root, so its scratch files go where the RAM disk is, and
 // falls back to /tmp when the root is unset or gone.
 func TestShortTestRoot(t *testing.T) {
+	t.Setenv(RamRootEnv, "")
 	dir := t.TempDir()
 	t.Setenv(RootEnv, dir)
 	if got := TestRoot(); got != dir {
@@ -54,4 +57,53 @@ func TestShortTestRoot(t *testing.T) {
 	if got := TestRoot(); got != "/tmp" {
 		t.Errorf("no root: TestRoot() = %q, want /tmp", got)
 	}
+}
+
+// test:short-test-root-ram-root (D-529): without an exported tmp_root a test
+// still follows RAM_ROOT (the single RAM-disk setting of ram.env) when that is
+// an existing directory short enough for socket paths; a missing, too long or
+// unset RAM_ROOT falls back to /tmp, and ScratchRoot is "" (the system temp
+// dir) instead of /tmp so non-socket scratch keeps the user's own TMPDIR.
+func TestShortTestRootRamRoot(t *testing.T) {
+	short := mkShort(t)
+	t.Setenv(RootEnv, "")
+	t.Setenv(RamRootEnv, short)
+	if got := TestRoot(); got != short {
+		t.Errorf("RAM_ROOT set: TestRoot() = %q, want %q", got, short)
+	}
+	if got := ScratchRoot(); got != short {
+		t.Errorf("RAM_ROOT set: ScratchRoot() = %q, want %q", got, short)
+	}
+	other := t.TempDir()
+	t.Setenv(RootEnv, other)
+	if got := TestRoot(); got != other {
+		t.Errorf("both set: TestRoot() = %q, want FOREMAN_TMP_ROOT %q", got, other)
+	}
+	t.Setenv(RootEnv, "")
+	t.Setenv(RamRootEnv, short+"/missing")
+	if got := TestRoot(); got != "/tmp" {
+		t.Errorf("unmounted RAM_ROOT: TestRoot() = %q, want /tmp", got)
+	}
+	if got := ScratchRoot(); got != "" {
+		t.Errorf("unmounted RAM_ROOT: ScratchRoot() = %q, want empty", got)
+	}
+	long := t.TempDir() // an existing directory, longer than MaxRootLen
+	if len(long) <= MaxRootLen {
+		t.Fatalf("test dir %q is not longer than %d", long, MaxRootLen)
+	}
+	t.Setenv(RamRootEnv, long)
+	if got := TestRoot(); got != "/tmp" {
+		t.Errorf("long RAM_ROOT: TestRoot() = %q, want /tmp", got)
+	}
+}
+
+// mkShort makes a short existing directory outside any configured root.
+func mkShort(t *testing.T) string {
+	t.Helper()
+	d := fmt.Sprintf("/tmp/rr%d", os.Getpid())
+	if err := os.MkdirAll(d, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(d) })
+	return d
 }

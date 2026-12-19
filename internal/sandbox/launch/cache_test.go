@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 const (
@@ -32,7 +33,7 @@ func newCacheEnv(t *testing.T) *cacheEnv {
 	if err != nil {
 		t.Skip("go not on PATH")
 	}
-	root, err := os.MkdirTemp("/tmp", "fmc")
+	root, err := os.MkdirTemp(testkit.ShortRoot(), "fmc")
 	if err != nil {
 		t.Fatal(err)
 	}

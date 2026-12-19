@@ -21,6 +21,7 @@ import (
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/resource/meter"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	wsintegrate "github.com/andrewrong/foreman/internal/workspace/integrate"
 	"github.com/andrewrong/foreman/internal/workspace/session"
@@ -158,7 +159,7 @@ func (w *world) mergeMain() {
 // GitHub. The PR head is recorded as last reviewed by the tests that need it.
 func newWorld(t *testing.T, pr map[string]string) *world {
 	t.Helper()
-	root, err := os.MkdirTemp("/tmp", "fm")
+	root, err := os.MkdirTemp(testkit.ShortRoot(), "fm")
 	if err != nil {
 		t.Fatal(err)
 	}

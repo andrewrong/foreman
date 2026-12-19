@@ -61,3 +61,29 @@ func TestShipGateTmpRoot(t *testing.T) {
 		t.Errorf("without a temp root the child env is untouched: %q, want %q (%v)", out, want, err)
 	}
 }
+
+// test:ship-gate-exports-tmp-root (D-529): every gate command (go test of the
+// project among them) gets FOREMAN_TMP_ROOT set to the configured root, so the
+// project's short-path test directories (fm*, fmw*, run TMPDIRs) are made on
+// the RAM disk and not in /tmp. A root that is not a directory now (an
+// unmounted RAM disk) is dropped: the command still runs, with the
+// environment untouched, instead of failing the ship.
+func TestShipGateExportsTmpRoot(t *testing.T) {
+	r := newRepo(t)
+	t.Setenv("FOREMAN_TMP_ROOT", "")
+	root := t.TempDir()
+	r.g.Config.TmpRoot = root
+	out, err := r.g.sh(context.Background(), r.dir, nil, "sh", "-c", "echo \"[$FOREMAN_TMP_ROOT]\"")
+	if want := "[" + root + "]"; err != nil || strings.TrimSpace(out) != want {
+		t.Errorf("FOREMAN_TMP_ROOT in a gate command = %q, want %q (%v)", out, want, err)
+	}
+
+	r.g.Config.TmpRoot = filepath.Join(root, "unmounted")
+	out, err = r.g.sh(context.Background(), r.dir, nil, "sh", "-c", "echo \"[$FOREMAN_TMP_ROOT][$TMPDIR]\"")
+	if err != nil {
+		t.Fatalf("a missing tmp_root must not fail the gate command: %v\n%s", err, out)
+	}
+	if got := strings.TrimSpace(out); got != "["+"]["+os.Getenv("TMPDIR")+"]" {
+		t.Errorf("missing root: command env = %q, want FOREMAN_TMP_ROOT empty and TMPDIR untouched", got)
+	}
+}

@@ -17,6 +17,7 @@ import (
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // envDump is an adapter whose process writes FOREMAN_PROD_SOCK to a file.
@@ -61,7 +62,7 @@ func (f *fakeSocks) Close(runID string) {
 func prodSession(t *testing.T, socks ProdSockets) (Session, sched.SessionJob, string) {
 	t.Helper()
 	short := func() string {
-		d, err := os.MkdirTemp("/tmp", "fmp")
+		d, err := os.MkdirTemp(testkit.ShortRoot(), "fmp")
 		if err != nil {
 			t.Fatal(err)
 		}

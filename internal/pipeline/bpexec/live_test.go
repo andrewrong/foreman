@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // TestLiveClaudeResumeFromRestoredTranscript runs the real CLI twice: once to
@@ -28,7 +30,7 @@ func TestLiveClaudeResumeFromRestoredTranscript(t *testing.T) {
 	}
 	projects := filepath.Join(cli, ".claude", "projects")
 	cwd := func() string {
-		d, err := os.MkdirTemp("/tmp", "fmres")
+		d, err := os.MkdirTemp(testkit.ShortRoot(), "fmres")
 		if err != nil {
 			t.Fatal(err)
 		}

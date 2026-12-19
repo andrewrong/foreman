@@ -14,6 +14,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // fakeMain stands in for the main window: it records what foremand leaves in its
@@ -73,7 +74,7 @@ func newDecisionRig(t *testing.T) *decisionRig {
 		t.Fatalf("notify: %v", err)
 	}
 	wait := n.Start(ctx)
-	home, err := os.MkdirTemp("/tmp", "fmd")
+	home, err := os.MkdirTemp(testkit.ShortRoot(), "fmd")
 	if err != nil {
 		t.Fatal(err)
 	}

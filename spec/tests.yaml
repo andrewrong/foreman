@@ -10,6 +10,7 @@ tests:
 - {"name":"check:golangci-lint","covers":["C-05","D-078","modules:modules"]}
 - {"name":"check:module-deps","covers":["modules:MD-16","modules:modules"]}
 - {"name":"check:no-gh-exec","covers":["D-031","forge:FG-1"]}
+- {"name":"check:no-hard-tmp-mkdir","covers":["D-529"]}
 - {"name":"check:no-real-wait","covers":["D-268","modules:modules"]}
 - {"name":"check:no-text-pin-tests","covers":["C-07","D-060"]}
 - {"name":"check:pre-commit-config","covers":["D-083"]}
@@ -591,6 +592,7 @@ tests:
 - {"name":"test:forge-unknown-conclusion-warns-once","covers":["D-196"]}
 - {"name":"test:forge-updates-meter-from-headers","covers":["forge:FG-2"]}
 - {"name":"test:gh-mirror-feeds-prs-endpoint","covers":["D-494"]}
+- {"name":"test:git-checkout-tmp-root","covers":["D-529"]}
 - {"name":"test:github-ci-action-required-reaches-owner","covers":["D-196","D-266"]}
 - {"name":"test:github-ci-conclusions-decide-l1","covers":["D-196"]}
 - {"name":"test:github-ci-not-yet-reported-keeps-waiting","covers":["D-196"]}
@@ -1380,6 +1382,7 @@ tests:
 - {"name":"test:ship-gate-advisor-per-branch","covers":["D-330","D-334"]}
 - {"name":"test:ship-gate-deadcode","covers":["D-267"]}
 - {"name":"test:ship-gate-deadcode-per-branch","covers":["D-330"]}
+- {"name":"test:ship-gate-exports-tmp-root","covers":["D-529"]}
 - {"name":"test:ship-gate-failure-exit","covers":["D-267"]}
 - {"name":"test:ship-gate-fast","covers":["D-267"]}
 - {"name":"test:ship-gate-redcheck","covers":["D-267"]}
@@ -1425,6 +1428,7 @@ tests:
 - {"name":"test:shm-orphan-sweep-removes-only-dead-pg-segments","covers":["D-355"]}
 - {"name":"test:shm-sweep-removes-only-new-detached-orphans","covers":["D-325"]}
 - {"name":"test:short-test-root","covers":["D-514"]}
+- {"name":"test:short-test-root-ram-root","covers":["D-529"]}
 - {"name":"test:short-tmp-budget","covers":["D-502"]}
 - {"name":"test:signal-targets-guard","covers":["D-356"]}
 - {"name":"test:silent-limit-follows-pending-bash-timeout","covers":["D-141"]}
@@ -1551,6 +1555,7 @@ tests:
 - {"name":"test:test-binary-signals-only-younger-processes","covers":["D-356"]}
 - {"name":"test:testkit-helpers","covers":["D-470"]}
 - {"name":"test:testkit-short-dir-root","covers":["D-514"]}
+- {"name":"test:testkit-short-root","covers":["D-529"]}
 - {"name":"test:testtrace-honours-retires-and-baseline","covers":["D-303"]}
 - {"name":"test:tick-error-logged-at-error","covers":["D-509"]}
 - {"name":"test:tick-error-notified-once","covers":["D-151"]}

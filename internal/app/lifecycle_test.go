@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/app/stages"
+	"github.com/andrewrong/foreman/internal/testkit"
 
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/clock"
@@ -47,12 +48,7 @@ func serveHealth(t *testing.T, a *App, clk clock.Clock) func() (int, server.Heal
 
 func shortDir(t *testing.T) string {
 	t.Helper()
-	d, err := os.MkdirTemp("/tmp", "fml") // unix socket paths are short on macOS
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(d) })
-	return d
+	return testkit.ShortDir(t, "fml") // unix socket paths are short on macOS
 }
 
 // stubAdapter builds an invocation that is never run.

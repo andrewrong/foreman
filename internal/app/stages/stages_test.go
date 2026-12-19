@@ -19,6 +19,7 @@ import (
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // stubAdapter builds an invocation that is never run.
@@ -37,7 +38,7 @@ func (stubAdapter) ParseStream(io.Reader) iter.Seq[api.Event] { return func(func
 func TestDriveSessionPollsDoNotConsultRunExtra(t *testing.T) {
 	t.Parallel()
 	short := func() string { // t.TempDir is too long for the 70-byte socket path limit on macOS
-		d, err := os.MkdirTemp("/tmp", "fms")
+		d, err := os.MkdirTemp(testkit.ShortRoot(), "fms")
 		if err != nil {
 			t.Fatal(err)
 		}

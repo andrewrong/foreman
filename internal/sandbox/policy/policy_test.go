@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // fixture is a real directory tree: policy.New resolves every path and
@@ -19,7 +21,7 @@ type fixture struct {
 
 func newFixture(t *testing.T) fixture {
 	t.Helper()
-	d, err := os.MkdirTemp("/tmp", "fmp")
+	d, err := os.MkdirTemp(testkit.ShortRoot(), "fmp")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,11 +9,12 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 func keeperSocket(t *testing.T, hooks *server.KeeperHooks) string {
 	t.Helper()
-	d, err := os.MkdirTemp("/tmp", "fmk")
+	d, err := os.MkdirTemp(testkit.ShortRoot(), "fmk")
 	if err != nil {
 		t.Fatal(err)
 	}

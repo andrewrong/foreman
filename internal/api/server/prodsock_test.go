@@ -11,12 +11,13 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // shortDir is a short temp dir: unix socket paths are limited on macOS.
 func shortDir(t *testing.T) string {
 	t.Helper()
-	d, err := os.MkdirTemp("/tmp", "pss")
+	d, err := os.MkdirTemp(testkit.ShortRoot(), "pss")
 	if err != nil {
 		t.Fatal(err)
 	}

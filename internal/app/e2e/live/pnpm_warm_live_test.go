@@ -16,6 +16,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // pnpmFixtureTarball is a package tarball with one file, used as a file:
@@ -59,7 +60,7 @@ func TestPnpmWarmStoreServesOfflineInstall(t *testing.T) {
 	if dir == "" {
 		t.Skip("FOREMAN_TEST_PNPM_DIR (directory with the pnpm executable) is not set")
 	}
-	root, err := os.MkdirTemp("/tmp", "fmp")
+	root, err := os.MkdirTemp(testkit.ShortRoot(), "fmp")
 	if err != nil {
 		t.Fatal(err)
 	}

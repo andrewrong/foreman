@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 type fakeProc struct{}
@@ -25,7 +26,7 @@ func (f *fakeRunner) Start(_ context.Context, s Spec) (Process, error) {
 
 func newPolicy(t *testing.T) policy.Policy {
 	t.Helper()
-	root, err := os.MkdirTemp("/tmp", "fml") // short: srt socket path limit
+	root, err := os.MkdirTemp(testkit.ShortRoot(), "fml") // short: srt socket path limit
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +169,7 @@ func TestLaunchPutsNodeDirFirstInSrtPath(t *testing.T) {
 }
 
 func TestLauncherResolveRefusesMissingPaths(t *testing.T) {
-	real, err := os.MkdirTemp("/tmp", "fml")
+	real, err := os.MkdirTemp(testkit.ShortRoot(), "fml")
 	if err != nil {
 		t.Fatal(err)
 	}

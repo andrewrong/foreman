@@ -11,6 +11,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+	"github.com/andrewrong/foreman/internal/testkit"
 
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/harness/scripted"
@@ -53,7 +54,7 @@ func TestBlueprintMaxTurnsResumesSession(t *testing.T) {
 func TestBlueprintRestartKeepsLeaseAndSession(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
-	root, err := os.MkdirTemp("/tmp", "bpr")
+	root, err := os.MkdirTemp(testkit.ShortRoot(), "bpr")
 	if err != nil {
 		t.Fatal(err)
 	}

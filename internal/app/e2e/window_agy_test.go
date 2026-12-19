@@ -16,6 +16,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/harness/agy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // A window's call goes over the real socket into the app hook and a fake
@@ -23,7 +24,7 @@ import (
 // lines never hold the prompt (D-426).
 // test:window-agy-end-to-end (D-426)
 func TestWindowAgyEndToEnd(t *testing.T) {
-	home, _ := os.MkdirTemp("/tmp", "fmg")
+	home, _ := os.MkdirTemp(testkit.ShortRoot(), "fmg")
 	t.Cleanup(func() { os.RemoveAll(home) })
 	dir := filepath.Join(home, "windows", "req-a")
 	os.MkdirAll(dir, 0o700)

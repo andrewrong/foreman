@@ -38,15 +38,37 @@ func NoterRunID(now time.Time, seq int64) string {
 // (D-499, D-514).
 const RootEnv = "FOREMAN_TMP_ROOT"
 
+// RamRootEnv names the variable that holds the RAM-disk mount of the owner's
+// machine (ram.env, D-502). It is a fallback for processes that have no
+// exported tmp_root (D-529).
+const RamRootEnv = "RAM_ROOT"
+
+func isDir(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && fi.IsDir()
+}
+
+// ScratchRoot is where scratch directories that are big and need no short path
+// (clean checkouts, ship worktrees) go: the exported tmp_root when it is an
+// existing directory, else a mounted RAM_ROOT short enough for socket paths
+// (MaxRootLen), else "" so os.MkdirTemp uses the process's temp dir (D-529).
+// A missing root is never an error: the RAM disk may be unmounted.
+func ScratchRoot() string {
+	if r := os.Getenv(RootEnv); r != "" && isDir(r) {
+		return r
+	}
+	if r := os.Getenv(RamRootEnv); r != "" && len(r) <= MaxRootLen && isDir(r) {
+		return r
+	}
+	return ""
+}
+
 // TestRoot is where a test makes the short-path directories it needs (unix
-// socket paths are limited): the exported tmp_root when it is an existing
-// directory, so a test run from a window writes to the RAM disk, else /tmp
-// (D-514).
+// socket paths are limited): ScratchRoot, so a test run from a window or by
+// the ship gate writes to the RAM disk, else /tmp (D-514, D-529).
 func TestRoot() string {
-	if r := os.Getenv(RootEnv); r != "" {
-		if fi, err := os.Stat(r); err == nil && fi.IsDir() {
-			return r
-		}
+	if r := ScratchRoot(); r != "" {
+		return r
 	}
 	return "/tmp"
 }

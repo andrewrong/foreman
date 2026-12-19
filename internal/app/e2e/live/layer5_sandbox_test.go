@@ -12,6 +12,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
@@ -40,7 +41,7 @@ func TestLayer5OtherTempDeniedWithoutTokens(t *testing.T) {
 // test's FOREMAN_HOME) can. No model is involved.
 func live5AssertOtherTempDenied(t *testing.T, e live5Env, home, ownerHome string) {
 	t.Helper()
-	other, err := os.MkdirTemp("/tmp", "fm5other")
+	other, err := os.MkdirTemp(testkit.ShortRoot(), "fm5other")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // test:kept-run-dir-empty-cache-refilled (D-351): a run directory that outlives
@@ -19,7 +20,7 @@ import (
 // it), not the stale empty directory; a directory with content stays as it is.
 func TestKeptRunDirEmptyCacheRefilled(t *testing.T) {
 	t.Parallel()
-	root, err := os.MkdirTemp("/tmp", "fme")
+	root, err := os.MkdirTemp(testkit.ShortRoot(), "fme")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // shAdapter's session is a shell that runs the script named by the variable,
@@ -34,7 +35,7 @@ func (shAdapter) ParseStream(io.Reader) iter.Seq[api.Event] { return func(func(a
 // commands in the session repository and reports their failure.
 func TestCoderSessionRunsL0Script(t *testing.T) {
 	short := func() string {
-		d, err := os.MkdirTemp("/tmp", "fms")
+		d, err := os.MkdirTemp(testkit.ShortRoot(), "fms")
 		if err != nil {
 			t.Fatal(err)
 		}

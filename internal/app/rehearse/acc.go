@@ -16,6 +16,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/keeper/deploy/toolchain"
+	"github.com/andrewrong/foreman/internal/shorttmp"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 )
@@ -84,7 +85,7 @@ func (a Acc) Filled() Acc {
 func GitCheckout(ctx context.Context, sources []string, branch string) (string, func(), error) {
 	var errs []string
 	for _, src := range sources {
-		dir, err := os.MkdirTemp("", "foreman-checkout-")
+		dir, err := os.MkdirTemp(shorttmp.ScratchRoot(), "foreman-checkout-")
 		if err != nil {
 			return "", nil, err
 		}

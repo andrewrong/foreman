@@ -11,13 +11,14 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // serveCommands serves src on a socket under a short temp home and returns the
 // socket path.
 func serveCommands(t *testing.T, src server.Source) string {
 	t.Helper()
-	home, err := os.MkdirTemp("/tmp", "fmc")
+	home, err := os.MkdirTemp(testkit.ShortRoot(), "fmc")
 	if err != nil {
 		t.Fatal(err)
 	}

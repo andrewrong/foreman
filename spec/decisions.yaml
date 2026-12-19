@@ -3190,3 +3190,10 @@ decisions:
     enforced_by: "test:note-decide-flag-reaches-daemon；test:note-help-files-nothing；test:note-decision-answer-reaches-main"
     status: active
     # end D-528
+
+  - id: D-529
+    date: 2026-12-18
+    statement: "（任务 529，剩余 SSD 写入第二轮；补充 D-514、D-502、D-499，只在文本里引用，不写 amends）D-529：4 小时 fs_usage 仍记 97.6 GB 落在内置盘，其中 /tmp/fm* 前缀 41.9 GB。事因：D-514 ③ 只改了 testkit.ShortDir 与 e2e kit，约 40 个测试仍写死 os.MkdirTemp(\"/tmp\", ...)（fml、fma、fmp、fmt、fmw 等），且 foreman ship / ship --check 的闸门命令（go test）没有导出 FOREMAN_TMP_ROOT，连已改的夹具与启动器的运行 TMPDIR（fm-hl-*、fm-r*，各含 go 缓存）也回落到 /tmp。① 闸门：gate.sh 对每条命令导出 FOREMAN_TMP_ROOT=<tmp_root>，并与 TMPDIR、GOTMPDIR 同在根下；tmp_root 当前不是目录（RAM 盘未挂载）则整体丢弃，命令照跑、环境不变，不让 ship 失败；死代码闸门的基线工作树同样。② 单一解析：shorttmp.ScratchRoot() 为 FOREMAN_TMP_ROOT（存在的目录）、否则 RAM_ROOT（存在、长度 ≤ MaxRootLen）、否则空串；TestRoot() 为它或 /tmp；testkit.ShortRoot() 是同义小函数（testkit 不得导入别的模块），任何测试自己调 os.MkdirTemp 时必须用它，不得写死 /tmp。③ 干净检出（draft check、onboard 预演的 rehearse.GitCheckout，含 node_modules 与 .git）改建在 ScratchRoot() 下，不再是进程 TMPDIR。④ 防回退：check:no-hard-tmp-mkdir 禁止任何 _test.go 出现 os.MkdirTemp(\"/tmp\", ...)；ram-check.sh 增加检查：内置盘 /tmp 下近 60 分钟新增的 fm*/fq*/fw-* 目录（写入者回到 /tmp 的信号）、RAM 盘里超过 3 小时的 fm*/fq*/bpr* 残留（--sweep 可清理）与已用比例；脚本在 .local，不进仓库。⑤ 刻意不变：需求窗口的私有 GOCACHE 仍在 ~/Library/Caches/foreman-window（实测 14 GB，RAM 盘共 15 GB 且已用约 62%，搬进去会把盘写满）；窗口的 TMPDIR 已按 D-514 在 tmp_root 下；内置盘 /tmp 下的 fw-* 是 D-514 部署前打开的旧窗口的遗留，新窗口不再产生。⑥ 不在仓库内的配置（项目级 .claude/settings.local.json 的 env、Spotlight）只在报告中给出命令，由 owner 或主会话执行；本条不改系统设置。未能在本机验证：真实 fs_usage 的写入量下降（需 sudo 与数小时采样）；开发 worker 与 claude 会话的 go 命令是否带 GOCACHE/GOTMPDIR 取决于其环境，不在 foreman 代码里。"
+    enforced_by: "test:short-test-root-ram-root；test:testkit-short-root；test:ship-gate-exports-tmp-root；test:git-checkout-tmp-root；check:no-hard-tmp-mkdir"
+    status: active
+    # end D-529

@@ -17,6 +17,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // test:onboard-rehearse-command-end-to-end (D-425): the rehearsal request
@@ -24,7 +25,7 @@ import (
 // back as the Chinese conclusion-first report and leaves the record that
 // admission item S7 reads (with the base sha and the config hash, D-425).
 func TestOnboardRehearseCommandEndToEnd(t *testing.T) {
-	home, err := os.MkdirTemp("/tmp", "fmt")
+	home, err := os.MkdirTemp(testkit.ShortRoot(), "fmt")
 	if err != nil {
 		t.Fatal(err)
 	}
