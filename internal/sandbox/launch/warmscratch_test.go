@@ -13,11 +13,9 @@ import (
 
 // goWarmKit is a real small Go module plus a `go` shim on the warm PATH. The
 // shim forwards to the real go tool and records, from the process the warm-up
-// really started, the TMPDIR and HOME it got and every tool (compile, link ...)
-// the go command ran through -toolexec.
+// really started, the TMPDIR and HOME it got.
 type goWarmKit struct {
-	master, src, path, log, tools string
-	realGo                        string
+	master, src, path, log string
 }
 
 func newGoWarmKit(t *testing.T) goWarmKit {
@@ -27,8 +25,7 @@ func newGoWarmKit(t *testing.T) goWarmKit {
 		t.Skip("no go tool on PATH")
 	}
 	root := testkit.TinyDir(t)
-	k := goWarmKit{master: filepath.Join(root, "cache"), src: filepath.Join(root, "src"), log: filepath.Join(root, "env.log"),
-		tools: filepath.Join(root, "tools.log"), realGo: realGo}
+	k := goWarmKit{master: filepath.Join(root, "cache"), src: filepath.Join(root, "src"), log: filepath.Join(root, "env.log")}
 	bin := filepath.Join(root, "bin")
 	for _, d := range []string{k.master, bin} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
@@ -57,9 +54,7 @@ func newGoWarmKit(t *testing.T) goWarmKit {
 	} {
 		write(filepath.Join(k.src, p), s)
 	}
-	write(filepath.Join(root, "toolexec"), "#!/bin/sh\ncase \"$2\" in -V=*) ;; *) basename \"$1\" >> '"+k.tools+"' ;; esac\nexec \"$@\"\n")
 	write(filepath.Join(bin, "go"), "#!/bin/sh\necho \"TMPDIR=$TMPDIR HOME=$HOME\" >> '"+k.log+"'\n"+
-		"case \"$1\" in mod) ;; *) GOFLAGS=\"$GOFLAGS -toolexec="+filepath.Join(root, "toolexec")+"\"; export GOFLAGS ;; esac\n"+
 		"exec '"+realGo+"' \"$@\"\n")
 	k.path = bin + ":" + filepath.Dir(realGo) + ":/usr/bin:/bin"
 	return k
