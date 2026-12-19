@@ -21,6 +21,16 @@ type Rec struct {
 type Run struct {
 	Step, Role string
 	Start, End time.Time
+	// Running is when the Run went from pending to running; zero for a Run
+	// recorded before D-541 (the split is then unknown, not guessed).
+	Running time.Time
+}
+
+// Hold is a stretch the requirement waited on an ask; End is zero while the ask
+// is open.
+type Hold struct {
+	Start, End time.Time
+	Reason     string
 }
 
 // Input is everything Build needs.
@@ -30,6 +40,7 @@ type Input struct {
 	Recs   []Rec
 	Runs   []Run
 	Merged bool
+	Holds  []Hold
 }
 
 // Seg is one stretch of time with one kind and one reason.
@@ -58,9 +69,11 @@ const (
 	KindCIR  = "CI 运行"
 	KindCI   = "CI 其他"
 	KindHold = "挂起"
-	KindWait = "等待"
-	KindQ    = "排队"
-	KindStop = "暂停"
+	// KindCheckQ is a check Run waiting for a slot (pending), D-541.
+	KindCheckQ = "检查排队"
+	KindWait   = "等待"
+	KindQ      = "排队"
+	KindStop   = "暂停"
 )
 
 // label maps a code to its Chinese text; an unknown code shows as itself.
@@ -100,6 +113,7 @@ type machine struct {
 	runs   []Run
 	opened time.Time
 	ci     []Rec
+	holds  []Hold
 }
 
 func (m *machine) advance(to time.Time) {
@@ -155,12 +169,20 @@ func (m *machine) at(t time.Time) (kind, reason string) {
 		}
 	}
 	for _, r := range runs {
+		if k, why := checkSplit(r, t); k != "" {
+			return k, why
+		}
 		if r.Role != "ci_watch" {
 			return roleKind(r.Role), short(r.Step)
 		}
 	}
 	if len(runs) > 0 {
 		return m.ci2(t, "")
+	}
+	for _, h := range m.holds {
+		if !t.Before(h.Start) && (h.End.IsZero() || t.Before(h.End)) {
+			return KindHold, h.Reason
+		}
 	}
 	if m.hold != "" {
 		return KindHold, "hold=" + m.hold + "，触发：" + m.trig
@@ -193,7 +215,20 @@ func (m *machine) at(t time.Time) (kind, reason string) {
 		}
 		return KindQ, why + "（" + short(queued) + "）"
 	}
-	return KindGap, "没有步骤在等待或运行（调度间隙）"
+	return KindGap, "没有记录到这段时间的去向（无 Run、无询问、无等待记录）"
+}
+
+// checkSplit tells a check Run's wait for a slot from its run (D-541); empty
+// when r is not a check or already runs.
+func checkSplit(r Run, t time.Time) (kind, reason string) {
+	switch {
+	case r.Role != "check":
+	case !r.Running.IsZero() && t.Before(r.Running):
+		return KindCheckQ, "等待检查槽位（" + short(r.Step) + "）"
+	case r.Running.IsZero():
+		return roleKind(r.Role), short(r.Step) + "（排队与运行未拆分：旧记录没有存开始运行的时刻）"
+	}
+	return "", ""
 }
 
 // ci2 splits a CI wait with the PR time and the workflow-run times.
@@ -240,7 +275,7 @@ func prepRuns(in []Run) (runs []Run, first, lastEnd time.Time) {
 		if r.Start.IsZero() {
 			continue
 		}
-		r.Start = sec(r.Start)
+		r.Start, r.Running = sec(r.Start), sec(r.Running)
 		if !r.End.IsZero() {
 			r.End = sec(r.End)
 			if r.End.After(lastEnd) {
@@ -281,7 +316,7 @@ func scanRecs(recs []Rec, m *machine, tl *Timeline) (first, last time.Time) {
 }
 
 // bounds are the instants inside (start, end) at which something changes.
-func bounds(tl Timeline, recs []Rec, runs []Run) []time.Time {
+func bounds(tl Timeline, recs []Rec, runs []Run, holds []Hold) []time.Time {
 	set := map[time.Time]bool{tl.Start: true, tl.End: true}
 	add := func(t time.Time) {
 		if !t.IsZero() && t.After(tl.Start) && t.Before(tl.End) {
@@ -296,6 +331,11 @@ func bounds(tl Timeline, recs []Rec, runs []Run) []time.Time {
 	for _, r := range runs {
 		add(r.Start)
 		add(r.End)
+		add(r.Running)
+	}
+	for _, h := range holds {
+		add(h.Start)
+		add(h.End)
 	}
 	bs := make([]time.Time, 0, len(set))
 	for b := range set {
@@ -318,7 +358,12 @@ func Build(in Input) Timeline {
 	sort.SliceStable(recs, func(i, j int) bool { return recs[i].At.Before(recs[j].At) })
 	runs, firstRun, lastEnd := prepRuns(in.Runs)
 	tl.FirstRun = firstRun
-	m := &machine{steps: map[string]*stepSt{}, recs: recs, runs: runs}
+	var holds []Hold
+	for _, h := range in.Holds {
+		h.Start, h.End = sec(h.Start), sec(h.End)
+		holds = append(holds, h)
+	}
+	m := &machine{holds: holds, steps: map[string]*stepSt{}, recs: recs, runs: runs}
 	first, lastRec := scanRecs(recs, m, &tl)
 	tl.Start = tl.Accepted
 	if tl.Start.IsZero() { // an old requirement: the first thing recorded
@@ -341,7 +386,7 @@ func Build(in Input) Timeline {
 		tl.End = tl.Start
 		return tl
 	}
-	bs := bounds(tl, recs, runs)
+	bs := bounds(tl, recs, runs, holds)
 	for i := 0; i+1 < len(bs); i++ {
 		m.advance(bs[i])
 		kind, reason := m.at(bs[i])

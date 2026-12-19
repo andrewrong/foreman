@@ -15,7 +15,8 @@ import (
 // (D-148). The pid and start time follow once the launcher wrote pid.json.
 func (s *Scheduler) setRunStatus(ctx context.Context, runID, from, to string) error {
 	return s.d.DB.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE runs SET status = ? WHERE id = ? AND status = ?`, to, runID, from)
+		_, err := tx.ExecContext(ctx, `UPDATE runs SET status = ?, running_at = CASE WHEN ? = 'running' THEN ? ELSE running_at END WHERE id = ? AND status = ?`,
+			to, to, s.d.Clock.Now().UTC().Format(rw.TimeLayout), runID, from)
 		return err
 	})
 }

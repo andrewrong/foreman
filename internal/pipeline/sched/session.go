@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
+	rw "github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
@@ -173,9 +174,10 @@ func (s *Scheduler) WaitSessions() {
 // follows the confirmed launch, and work.db refuses running without a pid.
 func (s *Scheduler) recordPid(ctx context.Context, runID string, pf recover.PidFile) error {
 	return s.d.DB.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE runs SET pid = ?, pid_start = ?, status = CASE status WHEN 'pending' THEN 'running' ELSE status END
+		_, err := tx.ExecContext(ctx, `UPDATE runs SET pid = ?, pid_start = ?, status = CASE status WHEN 'pending' THEN 'running' ELSE status END,
+			running_at = CASE WHEN status = 'pending' THEN ? ELSE running_at END
 			WHERE id = ? AND (pid IS NOT ? OR pid_start IS NOT ? OR status = 'pending')`,
-			pf.Pid, pf.StartTime, runID, pf.Pid, pf.StartTime)
+			pf.Pid, pf.StartTime, s.d.Clock.Now().UTC().Format(rw.TimeLayout), runID, pf.Pid, pf.StartTime)
 		return err
 	})
 }

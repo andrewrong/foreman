@@ -73,6 +73,7 @@ tests:
 - {"name":"test:api-error-session-rerun-once","covers":["D-141"]}
 - {"name":"test:api-prs-served-from-mirror","covers":["D-494"]}
 - {"name":"test:app-own-secrets-reach-privacy-checks","covers":["D-287"]}
+- {"name":"test:ask-closed-at","covers":["D-541"]}
 - {"name":"test:ask-counts-single-source","covers":["D-012","D-071","entities:entities"]}
 - {"name":"test:ask-format-validation","covers":["D-012"]}
 - {"name":"test:ask-remind-config-default","covers":["D-290"]}
@@ -1299,12 +1300,16 @@ tests:
 - {"name":"test:run-notes-capped-and-merged","covers":["D-194"]}
 - {"name":"test:run-record-fields","covers":["D-194"]}
 - {"name":"test:run-record-written-once-per-finished-requirement","covers":["D-194"]}
+- {"name":"test:run-running-at","covers":["D-541"]}
 - {"name":"test:running-run-needs-process","covers":["D-148"]}
+- {"name":"test:runs-time-check-split","covers":["D-541"]}
 - {"name":"test:runs-time-command","covers":["D-186"]}
+- {"name":"test:runs-time-hold-reason","covers":["D-541"]}
 - {"name":"test:runs-time-in-progress","covers":["D-186"]}
 - {"name":"test:runs-time-log-reader","covers":["D-186"]}
 - {"name":"test:runs-time-old-requirement","covers":["D-186"]}
 - {"name":"test:runs-time-sum-across-restart","covers":["D-186"]}
+- {"name":"test:runs-time-truth-command","covers":["D-541"]}
 - {"name":"test:runs-time-wait-cause-changes","covers":["D-186"]}
 - {"name":"test:runs-waste-command","covers":["D-166"]}
 - {"name":"test:runtime-agy-command","covers":["D-426"]}
