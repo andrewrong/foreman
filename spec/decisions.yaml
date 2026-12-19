@@ -3197,3 +3197,9 @@ decisions:
     enforced_by: "test:short-test-root-ram-root；test:testkit-short-root；test:ship-gate-exports-tmp-root；test:git-checkout-tmp-root；check:no-hard-tmp-mkdir"
     status: active
     # end D-529
+  - id: D-530
+    date: 2026-12-18
+    statement: "（任务 530；事因：2026-12-18 requirement 窗口里 foreman status 把一个运行中、部署记录完整、等待部署窗口的服务显示为“已停止；部署中（已切换到新版本，部署记录在完成后写入）”，三个服务同一形态，缺“最近部署”与“部署等待中”；补充 D-215、D-369，不改其余）D-530：根因：窗口沙箱允许读取文件元数据却不允许读内容，keeper 状态文件（run/pid.json、run/pending.json、run/deployfail.json、run/docker-watch.json、deploy.jsonl）stat 成功而 open 返回权限错误；status 把读取失败与“文件不存在”同样当作“没有”：没有 pid.json 即“已停止”，没有记录加 deploy.jsonl 可 stat 即“部署中”（D-369 ①），记录与等待两节整段消失。① 以上任一状态文件存在但因权限无法打开时，该服务的状态写“无法确认（沙盒内无权限读取）”，不再给出 已停止、运行中、部署中、部署等待中、最近部署；版本与上线情况照常；不存在的文件仍按 D-215、D-369 处理，非沙盒输出不变。② 选择 foreman status 在窗口内如实说明无法确认，不加 foremand 接口：foremand 不持有 keeper 服务状态（服务声明、pid、部署记录都是 keeper 的文件，foremand 不读 config/services.toml），要经 socket 看到真实状态就得新增 keeper 到 foremand 的状态上报通道与协议，超出本修复；以后若要让窗口读到实时状态，另开决策。③ 未覆盖：没有在真实的 srt 或 safehouse 沙箱里运行，只用 chmod 000 的文件模拟“能 stat 不能读”；无法确认的服务其部署记录与等待仍不显示。"
+    enforced_by: "test:status-unreadable-not-stopped"
+    status: active
+    # end D-530
