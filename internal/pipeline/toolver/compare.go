@@ -22,7 +22,7 @@ var safeKey = regexp.MustCompile(`^[A-Za-z0-9_.:/@-]+$`)
 
 // miseTool maps a [tools] key to the table's tool name: a backend prefix
 // (aqua:, npm:, ...) and an owner path are dropped, golang and nodejs are
-// aliases. ok is false for a tool the table does not hold.
+// aliases. Whether the table holds the tool is for the caller to decide.
 func miseTool(key string) string {
 	k := strings.ToLower(key)
 	if i := strings.LastIndex(k, ":"); i >= 0 {

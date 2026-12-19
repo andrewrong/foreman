@@ -7,7 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 	"sync"
 	"time"
 
@@ -94,6 +94,6 @@ func (r *Runner) Failures() []string {
 	for name, e := range r.fails {
 		out = append(out, fmt.Sprintf("%s: %s", name, e))
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }

@@ -63,7 +63,7 @@ func New(c Config) *Watcher {
 	return &Watcher{c: c}
 }
 
-// Tick runs one check when the last one is at least Every ago (the time is kept
+// Tick runs one check when the last one is at least checkEvery ago (the time is kept
 // in StatePath, so a restart does not start another). An install can take
 // minutes: call it off the daemon's tick path. A second call while one runs
 // returns at once. The error is a cancelled ctx or an unwritable state file;

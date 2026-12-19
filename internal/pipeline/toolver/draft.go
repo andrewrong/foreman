@@ -27,12 +27,13 @@ func NewDraft(diffs []Diff) model.Draft {
 	if utf8.RuneCountInString(title) > 80 {
 		title = fmt.Sprintf("Move %d "+TitleMarker, len(names))
 	}
-	goal := "Make mise.toml pin exactly the central table's versions, and move every other pin of the same tools in the repo to them: " + strings.Join(moves, "; ") + "."
+	const goalHead = "Make mise.toml pin exactly the central table's versions, and move every other pin of the same tools in the repo to them: "
+	list := strings.Join(moves, "; ")
+	goal := goalHead + list + "."
 	if utf8.RuneCountInString(goal) > 500 {
-		goal = "Make mise.toml pin exactly the central table's versions, and move every other pin of the same tools in the repo to them: " + strings.Join(names, ", ") + " (versions in change)."
+		goal = goalHead + strings.Join(names, ", ") + " (versions in change)."
 	}
 	touches := []string{"mise.toml"}
-	list := strings.Join(moves, "; ")
 	var pins []string
 	for _, d := range diffs {
 		pins = append(pins, pin(d))

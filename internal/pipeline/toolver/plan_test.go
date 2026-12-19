@@ -48,13 +48,7 @@ func newPlanEnv(t *testing.T, projects ...string) *planEnv {
 		mise: map[string]string{}, readEr: map[string]error{}}
 	drafts := lifecycle.New(lifecycle.Deps{DB: stores.Work, Engine: state.NewEngine(clk, state.Config{}), Clock: clk, Home: t.TempDir(),
 		L0Env: func(string) validate.LocalEnv {
-			return validate.LocalEnv{TextCheck: func(field, text string) []string {
-				out, err := privguard.FieldProblems(nil, field, text)
-				if err != nil {
-					t.Fatal(err)
-				}
-				return out
-			}}
+			return textCheckEnv(t)
 		},
 		Names:   func() []string { return e.served },
 		Resolve: func(id string) (string, bool) { return model.ProjectOf(id), true }})
@@ -86,15 +80,20 @@ func newPlanEnv(t *testing.T, projects ...string) *planEnv {
 }
 
 // end drops requirement id, which ends it for Open.
+// textCheckEnv is the inbox validation environment with the privacy text check.
+func textCheckEnv(t *testing.T) validate.LocalEnv {
+	return validate.LocalEnv{TextCheck: func(field, text string) []string {
+		out, err := privguard.FieldProblems(nil, field, text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}}
+}
+
 func (e *planEnv) end(id string) {
 	e.t.Helper()
-	err := e.work.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE requirements SET dropped_reason = 'done' WHERE id = ?`, id)
-		return err
-	})
-	if err != nil {
-		e.t.Fatal(err)
-	}
+	e.exec(`UPDATE requirements SET dropped_reason = 'done' WHERE id = ?`, id)
 }
 
 func (e *planEnv) run() error {
@@ -218,13 +217,7 @@ func TestToolverDraftPassesInboxValidation(t *testing.T) {
 	for _, tool := range Tools() {
 		many = append(many, Diff{Tool: tool, Key: tool, Have: "1.0", Want: "2.3.4-rc.1+build"})
 	}
-	env := validate.LocalEnv{TextCheck: func(field, text string) []string {
-		out, err := privguard.FieldProblems(nil, field, text)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return out
-	}}
+	env := textCheckEnv(t)
 	for name, diffs := range map[string][]Diff{"one": many[:1], "all": many, "backend key": {{Tool: "golangci-lint", Key: "aqua:golangci/golangci-lint", Have: "2.0", Want: "2.1.0"}}} {
 		d := NewDraft(diffs)
 		d.ReqID = "R-p-1"

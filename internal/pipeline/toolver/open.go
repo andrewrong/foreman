@@ -17,9 +17,9 @@ const MiseModule = "mise.toml"
 
 // OpenIn is Deps.Open over the work store: whether the project has a requirement
 // that is not dropped and not merged and either carries the planner's own title
-// marker or names mise.toml in spec.current (an owner's hand-filed upgrade). It is judged
-// from the stored requirements themselves, so a crash between the submit and the
-// planner's own record does not lead to a second requirement.
+// marker or names mise.toml in spec.current (an owner's hand-filed upgrade). It
+// is judged from the stored requirements themselves, so a crash between the
+// submit and the planner's own record does not lead to a second requirement.
 func OpenIn(work *sqlite.DB) func(ctx context.Context, project string) (bool, error) {
 	return func(ctx context.Context, project string) (open bool, err error) {
 		err = work.Read(ctx, func(tx *sql.Tx) error {

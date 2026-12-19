@@ -84,10 +84,6 @@ func (p *Planner) project(ctx context.Context, project string, table map[string]
 	if err != nil || open {
 		return err // never two open tool requirements; compare again once it ends
 	}
-	var last *filing
-	if len(fs) > 0 {
-		last = &fs[0]
-	}
 	mise, ok, err := p.d.ReadMise(ctx, project)
 	if err != nil || !ok {
 		return err
@@ -97,7 +93,7 @@ func (p *Planner) project(ctx context.Context, project string, table map[string]
 		return err
 	}
 	target := Target(diffs)
-	if last != nil {
+	if len(fs) > 0 {
 		if wait, err := p.mustWait(ctx, project, fs, target, goNode(diffs)); err != nil || wait {
 			return err
 		}

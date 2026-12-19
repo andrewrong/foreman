@@ -118,7 +118,7 @@ func (e *planEnv) assertBlockedThenFiledOnce(t *testing.T, id string) {
 	if len(e.notes) != 0 {
 		t.Fatalf("notes %v", e.notes)
 	}
-	e.exec(`UPDATE requirements SET dropped_reason = 'done' WHERE id = ?`, id)
+	e.end(id)
 	if err := e.run(); err != nil {
 		t.Fatal(err)
 	}

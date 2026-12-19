@@ -55,8 +55,8 @@ func (s *Store) Get(tool string) (string, error) {
 	return v, err
 }
 
-// Set records version as the table's version of tool. A changed version keeps the old one as Prev; the same
-// version again only refreshes Seen.
+// Set records version as the table's version of tool. A changed version keeps
+// the old one as Prev; the same version again only refreshes Seen.
 func (s *Store) Set(tool, version string) error {
 	if !slices.Contains(Tools(), tool) {
 		return fmt.Errorf("toolver: %q is not a tool of the table", tool)
