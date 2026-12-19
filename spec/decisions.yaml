@@ -3203,3 +3203,10 @@ decisions:
     enforced_by: "test:status-unreadable-not-stopped"
     status: active
     # end D-530
+  - id: D-531
+    date: 2026-12-19
+    amends: D-420
+    statement: "（任务 531；事因：R-optdesk-326 的验收命令 `pnpm install --frozen-lockfile && pnpm --dir web exec vitest run ...` 在 draft check 的干净克隆里真装依赖所以通过，在检查阶段 node_modules 链到共享只读树（D-180、D-322）所以装依赖报 ERR_PNPM_EPERM，需求被转交；D-424 已让 foreman 自己准备依赖，D-420 的失败提示却仍叫作者把安装依赖写进命令；补充 D-180、D-322、D-424，不改其余）D-531：① 基线失败提示（accHint）不再把安装依赖列为要写进命令的准备步骤，改说 foreman 自行安装依赖、不要把 pnpm/npm/yarn install 写进命令；生成文件、跑脚本等其他准备步骤的建议保留。② draft check 新增 warning（退出码不变，与其他 warning 同属 lifecycle.DraftWarnings）：command 类验收项的命令行里任何位置有 node 包管理器的安装（pnpm/npm/yarn 的 install、i、ci、add，含子命令前带选项如 pnpm --dir web install，及前置 corepack），逐项一条，写出验收项 id、原因（检查阶段 node_modules 是只读共享树，装依赖会失败）与做法（删掉安装部分）。识别经 model.NodeInstallCommands，复用 E-ACC.cmd_parse 同一个 shell 解析器（mvdan.cc/sh），不对整行做正则；pnpm exec、pnpm run install-x、引号参数里的 pnpm install、其他程序的参数都不报；不能解析的行不报（E-ACC.cmd_parse 另报）。③ 范围：只覆盖 node。链接共享树只存在于 node_modules（D-180 只对 pnpm 语言根捕获并链接）；Python 的 uv .venv 与 uv 缓存是每个 Run 私有、按需重建（D-178、D-184），Go 没有这种共享，那里装依赖不会因只读失败，所以不扩到 pip/uv/go。④ 不改沙箱、链接与写权限。skills/foreman-submit/SKILL.md 同步：缺准备步骤写进命令的句子排除依赖安装，并说明新 warning。未在真实环境验证：真实的 ERR_PNPM_EPERM 只由 D-180 的读代码得出，未在窗口里复现。"
+    enforced_by: "test:node-install-commands；test:draft-check-warns-node-install；test:draft-check-acceptance-base-failure-shown"
+    status: active
+    # end D-531

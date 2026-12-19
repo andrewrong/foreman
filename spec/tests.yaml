@@ -453,7 +453,7 @@ tests:
 - {"name":"test:docker-watch-writes-only-on-change","covers":["D-488"]}
 - {"name":"test:docs-status-from-tracked-mirror","covers":["D-143"]}
 - {"name":"test:draft-accepts-commands-without-origin-ref","covers":["D-489"]}
-- {"name":"test:draft-check-acceptance-base-failure-shown","covers":["D-424"]}
+- {"name":"test:draft-check-acceptance-base-failure-shown","covers":["D-424","D-531"]}
 - {"name":"test:draft-check-acceptance-clean-checkout","covers":["D-424"]}
 - {"name":"test:draft-check-acceptance-env-unbuildable-reports-reason","covers":["D-424"]}
 - {"name":"test:draft-check-acceptance-fresh-base","covers":["D-424"]}
@@ -472,6 +472,7 @@ tests:
 - {"name":"test:draft-check-warns-external-input-without-samples","covers":["D-522"]}
 - {"name":"test:draft-check-warns-missing-wiring-module","covers":["D-305"]}
 - {"name":"test:draft-check-warns-module-overlap","covers":["D-372"]}
+- {"name":"test:draft-check-warns-node-install","covers":["D-531"]}
 - {"name":"test:draft-check-warns-overlap-with-accepted-touches","covers":["D-372"]}
 - {"name":"test:draft-check-warns-pending-overlap","covers":["D-372"]}
 - {"name":"test:draft-check-warns-test-files-only-touches","covers":["D-276"]}
@@ -894,6 +895,7 @@ tests:
 - {"name":"test:module-deps","covers":["C-04","C-10","D-002","D-027","D-030","D-041","D-064","D-075","D-078","D-093","D-099","D-169","forge:FG-1","forge:FG-6"]}
 - {"name":"test:modules-packages-exist-or-planned","covers":["modules:MD-15"]}
 - {"name":"test:nightly-flaky-rerun","covers":["D-008"]}
+- {"name":"test:node-install-commands","covers":["D-531"]}
 - {"name":"test:node-modules-adopted-cache-is-extended-in-place","covers":["D-180"]}
 - {"name":"test:node-modules-capture-needs-the-root-and-reuses-a-stored-unit","covers":["D-180"]}
 - {"name":"test:node-modules-link-every-position-of-a-unit","covers":["D-180"]}

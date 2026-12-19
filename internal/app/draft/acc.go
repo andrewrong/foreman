@@ -12,7 +12,7 @@ import (
 )
 
 // accHint is the Chinese hint shown with a failure on the base branch.
-const accHint = "提示：验收命令在基线分支上失败是正常的（需求的改动还没做）。但如果失败与所提需求无关（例如干净检出上的编译错误、缺文件），说明验收命令缺少准备步骤（生成文件、安装依赖等）；请把准备步骤写进命令，例如 `bash scripts/xxx.sh && go test ./...`。"
+const accHint = "提示：验收命令在基线分支上失败是正常的（需求的改动还没做）。但如果失败与所提需求无关（例如干净检出上的编译错误、缺文件），说明验收命令缺少准备步骤（例如生成文件、跑脚本）；请把准备步骤写进命令，例如 `bash scripts/xxx.sh && go test ./...`。foreman 自行安装依赖，不要把 pnpm/npm/yarn install 写进命令（检查阶段的 node_modules 是只读共享树，安装会失败）。"
 
 // checkAcceptance runs the draft's command items on a clean checkout of the
 // project's base branch and writes what it found to w (D-420). A failure on the

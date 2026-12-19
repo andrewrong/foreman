@@ -124,6 +124,7 @@ func (c draftReport) file(f string, raw []byte) bool {
 	}
 	// Warnings never change the exit code.
 	warnings := lifecycle.DraftWarnings(raw, wiringOf(raw, c.eff))
+	warnings = append(warnings, nodeInstallWarnings(raw)...)
 	var err error
 	if c.inbox != nil {
 		var overlaps []string
