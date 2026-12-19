@@ -158,6 +158,11 @@ func TestDraftCheckAcceptanceBaseFailureShown(t *testing.T) {
 	if strings.Contains(out, "line-05") {
 		t.Errorf("only the last 10 lines belong in the output: %q", out)
 	}
+	// D-531: foreman installs the dependencies; the hint must not send the
+	// author to write an install into the command.
+	if !strings.Contains(out, "foreman 自行安装依赖") || strings.Contains(out, "安装依赖等") {
+		t.Errorf("hint must say foreman installs the dependencies, not list them as a setup step: %q", out)
+	}
 }
 
 // test:draft-check-acceptance-env-unbuildable-reports-reason (D-420): when the

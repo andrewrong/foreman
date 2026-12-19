@@ -43,3 +43,25 @@ func TestDraftHintAcceptanceCmdMissing(t *testing.T) {
 		t.Errorf("hint = %q", h)
 	}
 }
+
+// test:draft-check-warns-node-install (D-531, amends D-420): an acceptance
+// command that installs node dependencies draws a warning (exit 0) naming the
+// item and why; the checking stage links node_modules to a shared read-only
+// tree, so the install fails there although it passes in draft check's clone.
+func TestDraftCheckWarnsNodeInstall(t *testing.T) {
+	t.Setenv("FOREMAN_HOME", "")
+	code, out, _ := draftCheck(t, accDraft(t, "pnpm install --frozen-lockfile && pnpm --dir web exec vitest run test/a.test.tsx -t 'auto refresh'"))
+	if code != 0 || !strings.Contains(out, ": ok") {
+		t.Fatalf("a warning must not block: code %d, stdout %q", code, out)
+	}
+	for _, want := range []string{"warning:", "A1", "pnpm install", "read-only", "node_modules", "delete"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q: %q", want, out)
+		}
+	}
+	for _, cmd := range []string{"pnpm --dir web exec vitest run -t 'pnpm install'", "pnpm run install-x", "go test ./..."} {
+		if _, out, _ := draftCheck(t, accDraft(t, cmd)); strings.Contains(out, "warning") {
+			t.Errorf("%q must not warn: %q", cmd, out)
+		}
+	}
+}
