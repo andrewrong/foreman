@@ -6,7 +6,7 @@ import "strings"
 // NodeDir, then the base Path.
 func (in Inputs) fullPath() string {
 	parts := append([]string{}, in.toolDirs...)
-	for _, p := range []string{in.NodeDir, in.Path} {
+	for _, p := range []string{in.nodeDir, in.Path} {
 		if p != "" {
 			parts = append(parts, p)
 		}
@@ -15,10 +15,19 @@ func (in Inputs) fullPath() string {
 }
 
 // WithNodeDir returns p with dir as NodeDir (D-532): after the toolchain dirs,
-// before the base PATH. dir must be a real absolute path; empty clears it.
-func (p Policy) WithNodeDir(dir string) Policy {
-	p.in.NodeDir = dir
-	return p
+// before the base PATH. dir must be an absolute path (resolved like the other
+// PATH entries); empty clears it.
+func (p Policy) WithNodeDir(dir string) (Policy, error) {
+	p.in.nodeDir = ""
+	if dir == "" {
+		return p, nil
+	}
+	real, err := (&resolver{}).pathList(dir)
+	if err != nil {
+		return p, err
+	}
+	p.in.nodeDir = real
+	return p, nil
 }
 
 // WithToolchain returns in with the session toolchain (D-085, real paths):

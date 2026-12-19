@@ -52,12 +52,15 @@ func TestPolicyPathOrdersToolchainNodeDirBase(t *testing.T) {
 	if got := path(mustNew(t, in)); got != tool+":/usr/bin:/bin" {
 		t.Errorf("without NodeDir PATH = %q", got)
 	}
-	got := path(mustNew(t, in).WithNodeDir(node))
+	withNode, err := mustNew(t, in).WithNodeDir(node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := path(withNode)
 	if !strings.HasPrefix(got, tool+":"+node+":/usr/bin") {
 		t.Errorf("PATH = %q, want toolchain, node dir, base", got)
 	}
-	in.NodeDir = "relative/bin"
-	if _, err := New(in); err == nil {
+	if _, err := mustNew(t, in).WithNodeDir("relative/bin"); err == nil {
 		t.Error("a relative NodeDir was accepted")
 	}
 }

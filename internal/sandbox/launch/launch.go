@@ -186,7 +186,11 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 		return Spec{}, errors.New("launch: empty argv")
 	}
 	if l.SrtPath != "" {
-		pol = pol.WithNodeDir(l.NodeDir) // D-532: after the toolchain dirs, before the system PATH
+		var err error
+		// D-532: after the toolchain dirs, before the system PATH.
+		if pol, err = pol.WithNodeDir(l.NodeDir); err != nil {
+			return Spec{}, err
+		}
 	}
 	lease, pol := l.leaseWarm(pol, io.NoGoCache)
 	ok := false

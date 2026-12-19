@@ -123,11 +123,11 @@ type Inputs struct {
 
 	// Environment values, supplied by the caller (never read from os).
 	Path string // PATH for the session: the base, after the toolchain dirs and NodeDir
-	// NodeDir is the real node directory (sandbox.node_dir, D-532): a project
+	// nodeDir is the real node directory (sandbox.node_dir, D-532): a project
 	// without a node pin finds its node. It sits after the toolchain dirs of
 	// WithToolchain and before Path, so a mise.toml pin wins and a system or
 	// shim node never does. The launcher sets it (WithNodeDir).
-	NodeDir string
+	nodeDir string
 	Lang    string // default en_US.UTF-8
 	GoFlags string // optional
 	// GoMaxProcs, if positive, is GOMAXPROCS for every process of the run:
