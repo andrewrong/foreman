@@ -270,6 +270,7 @@ tests:
 - {"name":"test:check-error-spike-read-cap","covers":["D-480"]}
 - {"name":"test:check-error-spike-reads-only-appended-bytes","covers":["D-480"]}
 - {"name":"test:check-health-fail-after-three-failures","covers":["D-480"]}
+- {"name":"test:check-lockfile-mismatch-is-a-requirement-failure","covers":["D-544"]}
 - {"name":"test:check-off-disables-checker","covers":["D-480"]}
 - {"name":"test:check-path-carries-mise-dir","covers":["D-379"]}
 - {"name":"test:check-poll-is-once-a-minute","covers":["D-480"]}
@@ -672,6 +673,7 @@ tests:
 - {"name":"test:health-env-shmget-split","covers":["D-355"]}
 - {"name":"test:health-history-is-bounded","covers":["D-493"]}
 - {"name":"test:health-history-records-transitions-only","covers":["D-493"]}
+- {"name":"test:health-lockfile-mismatch-stays-environment","covers":["D-544"]}
 - {"name":"test:health-ok-before-cache-warm","covers":["D-241"]}
 - {"name":"test:health-ok-before-onboarding-checks","covers":["D-364"]}
 - {"name":"test:health-probe-accepts-redirect","covers":["D-487"]}
@@ -855,7 +857,7 @@ tests:
 - {"name":"test:lang-warm-cache-with-only-npm-logs-counts-as-failed","covers":["D-359"]}
 - {"name":"test:lang-warm-can-write-only-its-language-caches","covers":["D-178"]}
 - {"name":"test:lang-warm-empty-cache-counts-as-failed","covers":["D-159"]}
-- {"name":"test:lang-warms-speak-npm-for-npm-roots","covers":["D-359"]}
+- {"name":"test:lang-warms-speak-npm-for-npm-roots","covers":["D-359","D-544"]}
 - {"name":"test:launch-node-dir-beats-system-node-without-pin","covers":["D-532"]}
 - {"name":"test:launch-pass-through-ignores-node-dir","covers":["D-532"]}
 - {"name":"test:launch-srt-argv-starts-with-node-dir-node","covers":["D-532"]}
@@ -1676,7 +1678,7 @@ tests:
 - {"name":"test:turns-report-renders","covers":["D-166"]}
 - {"name":"test:turns-retry-and-sandbox-are-meta","covers":["D-166"]}
 - {"name":"test:typescript-prepare-speaks-npm-when-pm-is-npm","covers":["D-359"]}
-- {"name":"test:typescript-profile-runs-bun","covers":["D-349"]}
+- {"name":"test:typescript-profile-runs-bun","covers":["D-349","D-544"]}
 - {"name":"test:unix-sockets-follow-local-bind","covers":["D-106"]}
 - {"name":"test:unusable-run-dir-matches-nothing","covers":["D-356"]}
 - {"name":"test:unusable-run-dir-signals-nothing","covers":["D-356"]}

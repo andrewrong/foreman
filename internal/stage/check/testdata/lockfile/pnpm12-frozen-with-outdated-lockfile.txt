@@ -1,0 +1,5 @@
+Error: ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE
+
+  × resolve package manager dependencies
+  ╰─▶ Cannot update packageManagerDependencies with "frozen-lockfile" because the lockfile is not up to date
+

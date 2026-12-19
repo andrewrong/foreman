@@ -239,14 +239,14 @@ func TestLangWarmsExpandsPackageManager(t *testing.T) {
 	}
 }
 
-// D-359: npm roots warm with `npm ci` (or `npm install` without a lock); pnpm unchanged.
+// D-359: npm roots warm with `npm ci` (or `npm install` without a lock); pnpm unchanged; D-544: bun copies (--backend=copyfile).
 func TestLangWarmsSpeakNpmForNpmRoots(t *testing.T) {
 	t.Parallel()
 	src := t.TempDir()
 	for name, body := range map[string]string{
 		"locked/package.json": "{}", "locked/package-lock.json": "{}", "locked/tsconfig.json": "{}", "locked/a.ts": "",
 		"bare/package.json": "{}", "bare/tsconfig.json": "{}", "bare/a.ts": "",
-		"pn/package.json": `{"packageManager": "pnpm@9.1.0"}`, "pn/tsconfig.json": "{}", "pn/a.ts": "",
+		"pn/package.json": `{"packageManager": "pnpm@9.1.0"}`, "pn/tsconfig.json": "{}", "pn/a.ts": "", "bn/package.json": `{"packageManager": "bun@1.4.5"}`, "bn/tsconfig.json": "{}", "bn/a.ts": "",
 	} {
 		testkit.WriteFileMode(t, filepath.Join(src, name), body, 0o600)
 	}
@@ -258,7 +258,7 @@ func TestLangWarmsSpeakNpmForNpmRoots(t *testing.T) {
 	for _, l := range LangWarms(ps, src) {
 		got[l.Dir] = strings.Join(l.Commands[0], " ")
 	}
-	if got["locked"] != "npm ci" || got["bare"] != "npm install" || got["pn"] != "pnpm install --frozen-lockfile" {
+	if got["locked"] != "npm ci" || got["bare"] != "npm install" || got["pn"] != "pnpm install --frozen-lockfile" || got["bn"] != "bun install --frozen-lockfile --backend=copyfile" {
 		t.Errorf("warm commands %v", got)
 	}
 }

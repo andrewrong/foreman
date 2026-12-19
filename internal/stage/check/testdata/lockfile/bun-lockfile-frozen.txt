@@ -1,0 +1,4 @@
+bun install v1.4.5 (a7733435c)
+error: lockfile had changes, but lockfile is frozen
+note: dependencies in package.json changed since bun.lock was saved: is-number changed from 7.0.0 to 6.0.0
+note: try re-running without --frozen-lockfile and commit the updated lockfile
