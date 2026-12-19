@@ -36,9 +36,13 @@ func CmdLabel(argv []string) string {
 	s := absPath.ReplaceAllStringFunc(strings.Join(argv, " "), func(p string) string {
 		return p[strings.LastIndex(p, "/")+1:]
 	})
-	s = strings.Join(strings.Fields(s), " ")
+	return cutLabel(strings.Join(strings.Fields(s), " "))
+}
+
+// cutLabel keeps at most MaxCmdLabel runes, ending in an ellipsis when cut.
+func cutLabel(s string) string {
 	if r := []rune(s); len(r) > MaxCmdLabel {
-		s = string(r[:MaxCmdLabel-1]) + "…"
+		return string(r[:MaxCmdLabel-1]) + "…"
 	}
 	return s
 }
@@ -77,9 +81,7 @@ func SlowestCmdTimes(jsonl string, n int) string {
 	}
 	for i := range all {
 		all[i].StartMS -= first
-		if r := []rune(all[i].Label); len(r) > MaxCmdLabel {
-			all[i].Label = string(r[:MaxCmdLabel-1]) + "…"
-		}
+		all[i].Label = cutLabel(all[i].Label)
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].DurMS > all[j].DurMS })
 	if len(all) > n {
