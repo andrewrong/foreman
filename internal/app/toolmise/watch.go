@@ -40,17 +40,16 @@ type Hook interface {
 	Run(ctx context.Context, argv []string) error
 }
 
-// Defaults of Config.
+// The fixed periods and limits of the watch (D-536).
 const (
-	CheckEvery    = 6 * time.Hour
+	checkEvery    = 6 * time.Hour
 	lookupTimeout = time.Minute
 	installLimit  = 30 * time.Minute
 	hookLimit     = 10 * time.Minute
 	noteAfter     = 2 // consecutive failures of one tool and version before the note
 )
 
-// Config wires a Watcher. Zero timeouts and Every take the defaults; a nil Hook
-// or empty PostInstall means no hook; a nil Note means failures are not noted.
+// Config wires a Watcher. A nil Hook or empty PostInstall means no hook; a nil Note means failures are not noted.
 type Config struct {
 	Clock     clock.Clock
 	Mise      Mise
@@ -62,11 +61,6 @@ type Config struct {
 
 	// Note leaves one note for the main window; called once per failure story.
 	Note func(ctx context.Context, text string) error
-
-	Every          time.Duration
-	LookupTimeout  time.Duration
-	InstallTimeout time.Duration
-	HookTimeout    time.Duration
 }
 
 // Watcher is the release watch.
@@ -77,18 +71,6 @@ type Watcher struct {
 
 // New builds a Watcher.
 func New(c Config) *Watcher {
-	if c.Every <= 0 {
-		c.Every = CheckEvery
-	}
-	if c.LookupTimeout <= 0 {
-		c.LookupTimeout = lookupTimeout
-	}
-	if c.InstallTimeout <= 0 {
-		c.InstallTimeout = installLimit
-	}
-	if c.HookTimeout <= 0 {
-		c.HookTimeout = hookLimit
-	}
 	return &Watcher{c: c}
 }
 
@@ -104,7 +86,7 @@ func (w *Watcher) Tick(ctx context.Context) error {
 	defer w.mu.Unlock()
 	now := w.c.Clock.Now()
 	st := loadState(w.c.StatePath)
-	if d := now.Sub(st.CheckedAt); !st.CheckedAt.IsZero() && d >= 0 && d < w.c.Every {
+	if d := now.Sub(st.CheckedAt); !st.CheckedAt.IsZero() && d >= 0 && d < checkEvery {
 		return nil
 	}
 	var due []string // tools whose failure run has just reached the note
@@ -134,7 +116,7 @@ func (w *Watcher) Tick(ctx context.Context) error {
 // the table value. It returns the version it worked on ("" before it is known).
 func (w *Watcher) upgrade(ctx context.Context, tool string) (string, error) {
 	var out string
-	err := w.bounded(ctx, w.c.LookupTimeout, func(c context.Context) (err error) {
+	err := w.bounded(ctx, lookupTimeout, func(c context.Context) (err error) {
 		out, err = w.c.Mise.Latest(c, tool)
 		return err
 	})
@@ -159,7 +141,7 @@ func (w *Watcher) upgrade(ctx context.Context, tool string) (string, error) {
 			return version, nil
 		}
 	}
-	if err := w.bounded(ctx, w.c.InstallTimeout, func(c context.Context) error {
+	if err := w.bounded(ctx, installLimit, func(c context.Context) error {
 		return w.c.Mise.Install(c, tool, version)
 	}); err != nil {
 		return version, fmt.Errorf("install %s@%s: %w", tool, version, err)
@@ -177,14 +159,14 @@ func (w *Watcher) upgrade(ctx context.Context, tool string) (string, error) {
 
 func (w *Watcher) postInstall(ctx context.Context, tool, version string) error {
 	var dir string
-	if err := w.bounded(ctx, w.c.LookupTimeout, func(c context.Context) (err error) {
+	if err := w.bounded(ctx, lookupTimeout, func(c context.Context) (err error) {
 		dir, err = w.c.Mise.Where(c, tool, version)
 		return err
 	}); err != nil {
 		return fmt.Errorf("mise where %s@%s: %w", tool, version, err)
 	}
 	argv := append(append([]string(nil), w.c.PostInstall...), tool, version, dir)
-	if err := w.bounded(ctx, w.c.HookTimeout, func(c context.Context) error {
+	if err := w.bounded(ctx, hookLimit, func(c context.Context) error {
 		return w.c.Hook.Run(c, argv)
 	}); err != nil {
 		return fmt.Errorf("post-install hook for %s@%s: %w", tool, version, err)
@@ -235,7 +217,7 @@ func (w *Watcher) note(ctx context.Context, st *state, tools []string) {
 		cur, _ := w.c.Table.Get(ctx, tool)
 		lines[i] = fmt.Sprintf("%s %s连续失败 %d 次（版本表仍为 %q）：%s", tool, what, f.Count, cur, f.Err)
 	}
-	text := "工具升级失败（已安装的旧版本不受影响，每 " + w.c.Every.String() + " 重试）：\n" + strings.Join(lines, "\n")
+	text := "工具升级失败（已安装的旧版本不受影响，每 " + checkEvery.String() + " 重试）：\n" + strings.Join(lines, "\n")
 	if w.c.Note(ctx, text) != nil {
 		return
 	}

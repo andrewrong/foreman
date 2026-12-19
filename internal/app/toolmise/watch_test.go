@@ -302,7 +302,6 @@ func TestToolmiseInstallTimeout(t *testing.T) {
 	r := newRig(t)
 	r.mise.hang = true
 	r.mise.entered = make(chan struct{})
-	r.cfg.InstallTimeout = 20 * time.Minute
 	r.mise.latest["go"] = "1.27.6"
 	r.table.m["go"] = "1.27.5"
 	done := make(chan struct{})
@@ -311,7 +310,7 @@ func TestToolmiseInstallTimeout(t *testing.T) {
 		r.tick(t)
 	}()
 	<-r.mise.entered
-	r.clk.Advance(21 * time.Minute)
+	r.clk.Advance(31 * time.Minute)
 	<-done
 	if r.table.m["go"] != "1.27.5" {
 		t.Fatalf("go = %q, want unchanged after the timeout", r.table.m["go"])
