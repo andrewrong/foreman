@@ -120,7 +120,7 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 		}
 	}
 	if before.State == blueprint.HandedOff && out.To != blueprint.HandedOff { // the retry button is moot once it left
-		if _, err := tx.ExecContext(ctx, `UPDATE asks SET status = 'moot' WHERE req_id = ? AND status = 'open'`, reqID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE asks SET status = 'moot', closed_at = ? WHERE req_id = ? AND status = 'open'`, now, reqID); err != nil {
 			return out, err
 		}
 		if err := state.CloseHandoff(ctx, tx, reqID, ev.Name == "new_release", guidanceOf(ctx), now); err != nil { // D-454: who settled it and why
@@ -391,7 +391,7 @@ func (b *Blueprint) OwnerAnswer(ctx context.Context, reqID, askID, option string
 		if _, err := b.applyTx(ctx, tx, reqID, ev); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE asks SET status = 'answered', answer = ?, guidance = NULLIF(?, '') WHERE id = ?`, option, guidanceOf(ctx), askID)
+		_, err = tx.ExecContext(ctx, `UPDATE asks SET status = 'answered', answer = ?, guidance = NULLIF(?, ''), closed_at = ? WHERE id = ?`, option, guidanceOf(ctx), b.Clock.Now().UTC().Format(timeLayout), askID)
 		return err
 	})
 }
@@ -532,7 +532,7 @@ func (b *Blueprint) Cancel(ctx context.Context, reqID string) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'killed' WHERE status = 'pending' AND req_id = ?`, reqID); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE asks SET status = 'answered', answer = 'drop' WHERE req_id = ? AND status = 'open'`, reqID)
+		_, err := tx.ExecContext(ctx, `UPDATE asks SET status = 'answered', answer = 'drop', closed_at = ? WHERE req_id = ? AND status = 'open'`, b.Clock.Now().UTC().Format(timeLayout), reqID)
 		return err
 	})
 	return err

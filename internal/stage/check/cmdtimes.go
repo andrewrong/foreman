@@ -1,0 +1,48 @@
+package check
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/spec/model"
+)
+
+// now reads the injected clock; nil is the real one (as for the L0 timeout).
+func (e Env) clk() clock.Clock {
+	if e.Clock == nil {
+		return clock.Real()
+	}
+	return e.Clock
+}
+
+// recordCmdTime appends the wall time of one finished command to the Run
+// directory (D-541 3), for L0 and acceptance alike and whatever the outcome:
+// label (no host path, redacted), start, duration, exit. Best effort: a Run
+// without a directory or a failed write records nothing and never fails the check.
+func recordCmdTime(env Env, j l0Job, argv []string, startedAt, endedAt time.Time, exit launch.Exit, err error) {
+	if j.RunDir == "" {
+		return
+	}
+	phase, code := "l0", exit.Code
+	if j.LogFile == AcceptanceLogFile {
+		phase = "acceptance"
+	}
+	if err != nil || exit.Signaled {
+		code = -1
+	}
+	line, mErr := json.Marshal(model.CmdTime{Phase: phase, Label: env.redact(model.CmdLabel(argv)),
+		StartMS: startedAt.UnixMilli(), DurMS: endedAt.Sub(startedAt).Milliseconds(), Exit: code})
+	if mErr != nil {
+		return
+	}
+	f, oErr := os.OpenFile(filepath.Join(j.RunDir, model.CmdTimesFile), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if oErr != nil {
+		return
+	}
+	defer f.Close()
+	_, _ = f.Write(append(line, '\n'))
+}

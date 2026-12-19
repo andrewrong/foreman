@@ -1,12 +1,15 @@
 package bpexec
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // l0Facts reads what the coder's run left about the L0 script: the commands
@@ -42,4 +45,20 @@ func l0Facts(runDir string) (failed []string, w *blueprint.Waiver) {
 		}
 	}
 	return failed, w
+}
+
+// storeCmdTimes keeps the slowest command times the check stage left in the
+// Run directory on the run row (D-541 3). No file, or nothing readable in it,
+// leaves the column NULL: the time report then says the times are unknown.
+func storeCmdTimes(ctx context.Context, tx *sql.Tx, runID, dir string) error {
+	raw, err := os.ReadFile(filepath.Join(dir, model.CmdTimesFile))
+	if err != nil {
+		return nil
+	}
+	kept := model.SlowestCmdTimes(string(raw), model.StoredCmdTimes)
+	if kept == "" {
+		return nil
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE runs SET cmd_times = ? WHERE id = ?`, kept, runID)
+	return err
 }

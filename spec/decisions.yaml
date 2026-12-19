@@ -3267,3 +3267,9 @@ decisions:
     enforced_by: "test:toolver-priority-p3；test:toolver-open-cap；test:toolver-rejected-retry-cap；test:blueprint-tool-check-yields"
     status: active
     # end D-540
+  - id: D-541
+    date: 2026-12-19
+    statement: "（任务 544；事因：foreman runs time 把等待询问的挂起时间显示成“间隙：没有步骤在等待或运行（调度间隙）”，把调度器当成原因，并把检查的排队与运行混在一起；补充 D-186，只在文本里引用）D-541：① 挂起：蓝图流程从不写 hold_change 记录，所以挂起时间一直落进间隙。现在 runs time 从 asks 表取每条询问的 sent_at 与新列 asks.closed_at（迁移 0033；回答、作废、丢弃三处改状态的 SQL 同句写入，用注入时钟），把这一段显示为“挂起”，原因写询问编号、H 项与挂起类别（hold_<kind>），并按 5 秒内的 handoffs.raised_at 带上转交类别（foreman/requirement/owner）；仍开着的询问算到时间线末尾；旧数据里已关闭但没有 closed_at 的询问算到下一个 Run 开始，并在原因里写“结束时刻未记录”。没有任何记录的时间仍是“间隙”，文字改为“没有记录到这段时间的去向”，不再声称调度原因。② 检查拆分：runs.running_at（迁移 0033）在 pending 变 running 时写入（setRunStatus 与 recordPid 两处，注入时钟）；runs time 把检查 Run 拆成“检查排队”（started_at 到 running_at，等槽位）与“检查”（运行）；旧 Run 没有 running_at，原因写“排队与运行未拆分”，不猜。③ 命令耗时：check 阶段（internal/stage/check，runL0 同时跑 L0 与验收命令）在每条命令结束时，无论通过或失败，向 Run 目录追加一行 cmdtimes.jsonl（阶段、命令标签、起始时刻、时长、退出码；用注入时钟，nil 为真实时钟）；标签里的绝对路径缩成基名、经 redact、截到 100 个字符，不存日志。检查 Run 结束时（bpexec finish，与结束 Run 同一事务）把最慢的 10 条存进新列 runs.cmd_times（迁移 0033，JSON，起始改为距首条命令的偏移）；没有文件则保持 NULL。runs time 在“检查里最慢的命令”一节按每次检查列最慢 5 条（时长、起始偏移、退出码、阶段、标签），旧 Run 写“旧记录没有存命令耗时”。未在真实环境验证：线上 work.db 与真实 daemon（只用夹具库与 fake 时钟驱动真实的 Load、Build、Render 路径）。"
+    enforced_by: "test:runs-time-hold-reason；test:runs-time-check-split；test:runs-time-truth-command；test:ask-closed-at；test:run-running-at；test:check-records-command-times；test:cmd-times-slowest-bounded；test:run-end-stores-cmd-times；test:runs-time-cmd-times"
+    status: active
+    # end D-541

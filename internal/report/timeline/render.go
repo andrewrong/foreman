@@ -1,10 +1,14 @@
 package timeline
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 const unrecorded = "未记录"
@@ -70,6 +74,7 @@ func Render(t Timeline, loc *time.Location) string {
 		fmt.Fprintf(&b, "%s  %-9s %5.1f%%\n", pad(k, 12), dur(totals[k]), 100*float64(totals[k])/float64(t.Total()))
 	}
 	fmt.Fprintf(&b, "%s  %s  100.0%%\n", pad("合计", 12), dur(t.Total()))
+	renderChecks(&b, t, loc)
 	b.WriteString("\n合并到上线：未知（foreman 没有观测被管项目的线上版本）\n")
 	if t.Accepted.IsZero() || t.PROpened.IsZero() {
 		b.WriteString("说明：缺少收下时间或 PR 打开时间的需求早于这批记录，对应项显示“未记录”\n")
@@ -91,4 +96,30 @@ func pad(s string, n int) string {
 		return s
 	}
 	return s + strings.Repeat(" ", n-w)
+}
+
+// slowShown is how many commands of one check Run the report lists.
+const slowShown = 5
+
+// renderChecks lists, per check Run, its slowest commands (D-541 3): start
+// offset from the first command, wall time and exit. A Run recorded before the
+// times were kept says so.
+func renderChecks(b *strings.Builder, t Timeline, loc *time.Location) {
+	if len(t.Checks) == 0 {
+		return
+	}
+	b.WriteString("\n检查里最慢的命令（每次检查最多 5 条，含验收命令；起点是距该次检查第一条命令的偏移）\n")
+	for _, r := range t.Checks {
+		fmt.Fprintf(b, "检查 %s（%s 开始）", r.ID, r.Start.In(loc).Format("01-02 15:04:05"))
+		if len(r.Cmds) == 0 {
+			b.WriteString("：未记录（旧记录没有存命令耗时）\n")
+			continue
+		}
+		b.WriteString("\n")
+		cmds := slices.Clone(r.Cmds)
+		slices.SortStableFunc(cmds, func(a, b model.CmdTime) int { return cmp.Compare(b.DurMS, a.DurMS) })
+		for _, c := range cmds[:min(len(cmds), slowShown)] {
+			fmt.Fprintf(b, "  %-8s +%-8s 退出 %-3d %s %s\n", dur(time.Duration(c.DurMS)*time.Millisecond), dur(time.Duration(c.StartMS)*time.Millisecond), c.Exit, c.Phase, c.Label)
+		}
+	}
 }
