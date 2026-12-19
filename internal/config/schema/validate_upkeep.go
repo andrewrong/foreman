@@ -1,0 +1,37 @@
+package schema
+
+import (
+	"path/filepath"
+	"time"
+)
+
+// The checks of the daemon's own upkeep settings in runtime.toml: the tool
+// release watch hook (D-536) and the stale-worktree sweep (D-450).
+
+// tools checks the post-install hook argv (D-536): the program is run without a
+// shell and without a PATH search, so it must be an absolute path.
+func (c *checker) tools(t Tools) {
+	for i, a := range t.PostInstall {
+		switch {
+		case a == "":
+			c.bad("tools.post_install", "element %d is empty", i)
+		case i == 0 && !filepath.IsAbs(a):
+			c.bad("tools.post_install", "%q must be an absolute path (no shell, no PATH search)", a)
+		}
+	}
+}
+
+// sweep checks the worktree sweep intervals (D-450).
+func (c *checker) sweep(w WorktreeSweep) {
+	if d := w.Interval.D(); d < time.Minute || d > 24*time.Hour {
+		c.bad("worktree_sweep.interval", "%s out of range [1m, 24h]", d)
+	}
+	if d := w.Idle.D(); d < time.Minute || d > 30*24*time.Hour {
+		c.bad("worktree_sweep.idle", "%s out of range [1m, 30d]", d)
+	}
+	for _, r := range w.Repos {
+		if !filepath.IsAbs(r) {
+			c.bad("worktree_sweep.repos", "%q must be an absolute path", r)
+		}
+	}
+}

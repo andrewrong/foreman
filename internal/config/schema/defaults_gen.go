@@ -74,6 +74,7 @@ var keyTable = []keyRow{
 	{"worktree_sweep.repos", "runtime.toml", "string_list", "unset", "D-450", ""},
 	{"worktree_sweep.interval", "runtime.toml", "duration", "1h", "D-450", ""},
 	{"worktree_sweep.idle", "runtime.toml", "duration", "6h", "D-450", ""},
+	{"tools.post_install", "runtime.toml", "string_list", "unset", "D-536", ""},
 	{"role.intake.model", "roles.toml", "string", "sonnet", "skills.yaml, D-065", ""},
 	{"role.coder.model", "roles.toml", "string", "sonnet", "skills.yaml, D-040", ""},
 	{"role.coder.advisor", "roles.toml", "bool", "true", "skills.yaml, D-044", ""},
