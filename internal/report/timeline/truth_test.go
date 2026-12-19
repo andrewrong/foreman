@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
@@ -70,8 +72,13 @@ func TestRunsTimeTruthCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := func(s int) string { return at(s).Format(time.RFC3339Nano) }
+	if err := state.InsertRequirement(ctx, st.Work, model.Requirement{ID: "R-1", Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, SpecVersion: 1,
+		Branch: "b", Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS, Flow: model.FlowBlueprint,
+		Spec: model.Spec{Title: "t", Goal: "g", Change: []string{"c"},
+			Outcome: []model.Acceptance{{ID: "A1", EARS: "e", Verify: model.VerifyTest, VerifyDetail: "d", SandboxOK: true}}}}); err != nil {
+		t.Fatal(err)
+	}
 	for _, q := range []string{
-		`INSERT INTO requirements(id, kind, source, priority, spec_version, spec, branch, size, bp) VALUES ('R-1', 'feature', 'owner', 'P2', 1, '{}', 'b', 's', '{}')`,
 		`INSERT INTO runs(id, req_id, step_id, role, status, spec_version, dir, config_rev, started_at, running_at, ended_at)
 		 VALUES ('r1', 'R-1', NULL, 'check', 'ended', 1, 'd', 1, '` + f(10) + `', '` + f(250) + `', '` + f(300) + `')`,
 		`INSERT INTO asks(id, req_id, h_item, subject, what, changes, checked, options, recommended, status, sent_at, deadline, closed_at)
@@ -90,5 +97,60 @@ func TestRunsTimeTruthCommand(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("output lacks %q:\n%s", want, got)
 		}
+	}
+}
+
+// test:runs-time-cmd-times (D-541 3): from the rows on disk through the command text: each
+// check Run lists its slowest five commands, slowest first, with start offset, wall time and
+// exit; a Run recorded before the column existed says so instead of showing nothing.
+func TestRunsTimeCmdTimes(t *testing.T) {
+	ctx := context.Background()
+	home := t.TempDir()
+	clk := clock.NewFake(time.Date(2026, 12, 2, 1, 0, 0, 0, time.UTC))
+	st, err := sqlite.Open(ctx, home+"/db", clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := func(s int) string { return at(s).Format(time.RFC3339Nano) }
+	times := `[{"p":"l0","l":"go vet ./...","s":0,"d":4000,"x":0},{"p":"l0","l":"go test ./internal/aaa","s":4000,"d":125000,"x":1},` +
+		`{"p":"l0","l":"golangci-lint run","s":129000,"d":61000,"x":0},{"p":"acceptance","l":"sh -c go test -run TestX","s":190000,"d":9000,"x":0},` +
+		`{"p":"l0","l":"gofmt -l .","s":199000,"d":1000,"x":0},{"p":"l0","l":"go build ./...","s":200000,"d":30000,"x":0},{"p":"l0","l":"go mod tidy","s":230000,"d":2000,"x":0}]`
+	if err := state.InsertRequirement(ctx, st.Work, model.Requirement{ID: "R-1", Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, SpecVersion: 1,
+		Branch: "b", Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS, Flow: model.FlowBlueprint,
+		Spec: model.Spec{Title: "t", Goal: "g", Change: []string{"c"},
+			Outcome: []model.Acceptance{{ID: "A1", EARS: "e", Verify: model.VerifyTest, VerifyDetail: "d", SandboxOK: true}}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO runs(id, req_id, step_id, role, status, spec_version, dir, config_rev, started_at, running_at, ended_at, cmd_times)
+		 VALUES ('r1', 'R-1', NULL, 'check', 'ended', 1, 'd', 1, '` + f(10) + `', '` + f(20) + `', '` + f(260) + `', '` + times + `')`,
+		`INSERT INTO runs(id, req_id, step_id, role, status, spec_version, dir, config_rev, started_at, ended_at)
+		 VALUES ('r0', 'R-1', NULL, 'check', 'ended', 1, 'd', 1, '` + f(300) + `', '` + f(400) + `')`,
+	} {
+		if err := st.Work.Write(ctx, func(tx *sql.Tx) error { _, err := tx.ExecContext(ctx, q); return err }); err != nil {
+			t.Fatalf("%v: %s", err, q)
+		}
+	}
+	st.Close()
+	got, err := Text(ctx, home, "R-1", at(600), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order := []string{"go test ./internal/aaa", "golangci-lint run", "go build ./...", "sh -c go test -run TestX", "go vet ./..."}
+	last := -1
+	for _, w := range order {
+		i := strings.Index(got, w)
+		if i < 0 || i < last {
+			t.Fatalf("slowest five not listed slowest first, %q misplaced:\n%s", w, got)
+		}
+		last = i
+	}
+	for _, w := range []string{"2m05s", "退出 1", "gofmt -l .", "go mod tidy"} {
+		if (w == "gofmt -l ." || w == "go mod tidy") == strings.Contains(got, w) {
+			t.Errorf("%q wrongly present or absent (only the slowest five show):\n%s", w, got)
+		}
+	}
+	if !strings.Contains(got, "旧记录没有存命令耗时") {
+		t.Errorf("a Run without stored times does not say so:\n%s", got)
 	}
 }

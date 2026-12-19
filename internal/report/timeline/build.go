@@ -7,6 +7,8 @@ package timeline
 import (
 	"sort"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // Rec is one log record of the requirement (see ReadLog).
@@ -19,7 +21,10 @@ type Rec struct {
 
 // Run is one row of the runs table; End is zero while the Run is open.
 type Run struct {
-	Step, Role string
+	ID, Step, Role string
+	// Cmds are the slowest L0 and acceptance commands of a check Run (D-541 3),
+	// slowest first; nil for a Run recorded before they were kept.
+	Cmds       []model.CmdTime
 	Start, End time.Time
 	// Running is when the Run went from pending to running; zero for a Run
 	// recorded before D-541 (the split is then unknown, not guessed).
@@ -57,6 +62,8 @@ type Timeline struct {
 	Segs                         []Seg
 	Accepted, FirstRun, PROpened time.Time
 	InProgress, Merged           bool
+	// Checks are the check Runs in start order, with their command times.
+	Checks []Run
 }
 
 // Total is the wall time the segments add up to.
@@ -358,6 +365,11 @@ func Build(in Input) Timeline {
 	sort.SliceStable(recs, func(i, j int) bool { return recs[i].At.Before(recs[j].At) })
 	runs, firstRun, lastEnd := prepRuns(in.Runs)
 	tl.FirstRun = firstRun
+	for _, r := range runs {
+		if r.Role == "check" {
+			tl.Checks = append(tl.Checks, r)
+		}
+	}
 	var holds []Hold
 	for _, h := range in.Holds {
 		h.Start, h.End = sec(h.Start), sec(h.End)

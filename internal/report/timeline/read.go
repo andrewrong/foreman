@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/migrate"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
@@ -109,17 +110,17 @@ func loadDB(ctx context.Context, db *sqlite.DB, in *Input) error {
 			return err
 		}
 		in.Merged = st.String == "merged"
-		q, err := tx.QueryContext(ctx, `SELECT coalesce(step_id, ''), role, coalesce(started_at, ''), coalesce(ended_at, ''), coalesce(running_at, '') FROM runs WHERE req_id = ? ORDER BY started_at`, in.Req)
+		q, err := tx.QueryContext(ctx, `SELECT id, coalesce(step_id, ''), role, coalesce(started_at, ''), coalesce(ended_at, ''), coalesce(running_at, ''), coalesce(cmd_times, '') FROM runs WHERE req_id = ? ORDER BY started_at`, in.Req)
 		if err != nil {
 			return err
 		}
 		defer q.Close()
 		for q.Next() {
-			var step, role, a, b, c string
-			if err := q.Scan(&step, &role, &a, &b, &c); err != nil {
+			var id, step, role, a, b, c, ct string
+			if err := q.Scan(&id, &step, &role, &a, &b, &c, &ct); err != nil {
 				return err
 			}
-			r := Run{Step: step, Role: role}
+			r := Run{ID: id, Step: step, Role: role, Cmds: model.ParseCmdTimes(ct)}
 			r.Start, _ = time.Parse(time.RFC3339Nano, a)
 			r.End, _ = time.Parse(time.RFC3339Nano, b)
 			r.Running, _ = time.Parse(time.RFC3339Nano, c)

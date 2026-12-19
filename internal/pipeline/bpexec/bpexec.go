@@ -360,6 +360,11 @@ func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev mod
 		if err := e.endRun(ctx, tx, id, runID, role, outcome, note, ev.Usage); err != nil {
 			return err
 		}
+		if role == "check" {
+			if err := storeCmdTimes(ctx, tx, runID, e.Host.Dir(runID)); err != nil {
+				return err
+			}
+		}
 		if ev.Name == model.EventMerged { // what a prerequisite's merged state reads
 			if _, err := tx.ExecContext(ctx, `UPDATE pull_requests SET state = 'merged' WHERE req_id = ?`, id); err != nil {
 				return err

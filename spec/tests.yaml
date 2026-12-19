@@ -273,6 +273,7 @@ tests:
 - {"name":"test:check-path-carries-mise-dir","covers":["D-379"]}
 - {"name":"test:check-poll-is-once-a-minute","covers":["D-480"]}
 - {"name":"test:check-quiet-needs-quiet-after","covers":["D-480"]}
+- {"name":"test:check-records-command-times","covers":["D-541"]}
 - {"name":"test:check-records-health-history","covers":["D-493"]}
 - {"name":"test:check-refuses-private-step-diff","covers":["D-132"]}
 - {"name":"test:check-sandbox-carries-toolchain-env","covers":["D-347"]}
@@ -319,6 +320,7 @@ tests:
 - {"name":"test:client-get-passthrough","covers":["D-490"]}
 - {"name":"test:client-post","covers":["D-506"]}
 - {"name":"test:clock-fake-block-until","covers":["D-267"]}
+- {"name":"test:cmd-times-slowest-bounded","covers":["D-541"]}
 - {"name":"test:coder-brief-carries-bug","covers":["D-358","protocol-run:PF-CTX"]}
 - {"name":"test:coder-brief-carries-change-and-verify-detail","covers":["D-182"]}
 - {"name":"test:coder-brief-lists-merged-prerequisites","covers":["D-512"]}
@@ -1293,6 +1295,7 @@ tests:
 - {"name":"test:run-commands-over-socket","covers":["D-441"]}
 - {"name":"test:run-config-snapshot","covers":["C-13"]}
 - {"name":"test:run-dir-removed-after-run","covers":["D-086"]}
+- {"name":"test:run-end-stores-cmd-times","covers":["D-541"]}
 - {"name":"test:run-env-sets-uv-link-mode-only-for-linked-farm","covers":["D-178","D-184"]}
 - {"name":"test:run-note-infra-falls-back-to-detail","covers":["D-277"]}
 - {"name":"test:run-noter-model-error-keeps-digest","covers":["D-206"]}
@@ -1303,6 +1306,7 @@ tests:
 - {"name":"test:run-running-at","covers":["D-541"]}
 - {"name":"test:running-run-needs-process","covers":["D-148"]}
 - {"name":"test:runs-time-check-split","covers":["D-541"]}
+- {"name":"test:runs-time-cmd-times","covers":["D-541"]}
 - {"name":"test:runs-time-command","covers":["D-186"]}
 - {"name":"test:runs-time-hold-reason","covers":["D-541"]}
 - {"name":"test:runs-time-in-progress","covers":["D-186"]}
