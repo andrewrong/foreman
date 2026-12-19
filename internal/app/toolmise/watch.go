@@ -14,13 +14,8 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/toolver"
 )
-
-// Tools is the fixed list of tools whose releases are watched; each name is
-// also the mise tool name.
-func Tools() []string {
-	return []string{"go", "node", "python", "pnpm", "rust", "uv", "bun", "golangci-lint", "gitleaks"}
-}
 
 // Mise is the part of the mise program the watch uses. There is no uninstall.
 type Mise interface {
@@ -90,7 +85,7 @@ func (w *Watcher) Tick(ctx context.Context) error {
 		return nil
 	}
 	var due []string // tools whose failure run has just reached the note
-	for _, tool := range Tools() {
+	for _, tool := range toolver.Tools() {
 		if err := ctx.Err(); err != nil {
 			return err
 		}

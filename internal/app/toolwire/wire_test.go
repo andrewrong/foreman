@@ -64,7 +64,6 @@ func TestToolwireDaemonLoop(t *testing.T) {
 		"undecided": "[tools]\ngo = \"1.27.2\"\n",
 		"current":   "[tools]\ngo = \"1.28.0\"\n",
 	}
-	var notes []string
 	runner, views := Assemble(Deps{
 		Clock: clk, Global: stores.Global, Work: stores.Work, Home: t.TempDir(),
 		Mise:     latestMise{"go": "1.28.0", "node": "26.1.0"},
@@ -74,7 +73,7 @@ func TestToolwireDaemonLoop(t *testing.T) {
 			return []byte(s), ok, nil
 		},
 		Submit: drafts.SubmitProgram,
-		Note:   func(_ context.Context, s string) error { notes = append(notes, s); return nil },
+		Note:   func(context.Context, string) error { return nil },
 	})
 	runner.Start(context.Background())
 	runner.Wait()
@@ -99,7 +98,6 @@ func TestToolwireDaemonLoop(t *testing.T) {
 	if line := views.StatusLine(); strings.Contains(line, "失败：") || strings.Contains(line, "从未") {
 		t.Errorf("status line after a clean run: %q", line)
 	}
-	// the undecided project was asked once, not decided
 	if _, decided, _ := store.Following("undecided"); decided {
 		t.Error("an undecided project was decided without an answer")
 	}

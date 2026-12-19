@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/app/toolmise"
-	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/toolver"
 )
 
@@ -18,7 +17,6 @@ type Views struct {
 	Projects func() []string // the served projects
 	Watch    interface{ Status() toolmise.Status }
 	Runner   *Runner
-	Clock    clock.Clock
 }
 
 const timeLayout = "2006-01-02 15:04"

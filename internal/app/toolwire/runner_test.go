@@ -3,23 +3,13 @@ package toolwire
 import (
 	"context"
 	"errors"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/andrewrong/foreman/internal/app/toolmise"
 	"github.com/andrewrong/foreman/internal/clock"
-	"github.com/andrewrong/foreman/internal/pipeline/toolver"
 )
-
-// test:toolwire-one-tool-list (D-537): the watch and the table name the same tools.
-func TestToolwireOneToolList(t *testing.T) {
-	if !reflect.DeepEqual(toolmise.Tools(), toolver.Tools()) {
-		t.Fatalf("toolmise %v and toolver %v list different tools", toolmise.Tools(), toolver.Tools())
-	}
-}
 
 type steps struct {
 	log     []string

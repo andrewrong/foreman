@@ -3,6 +3,7 @@ package toolmise
 import (
 	"context"
 	"errors"
+	"github.com/andrewrong/foreman/internal/pipeline/toolver"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -124,14 +125,14 @@ func (r *rig) tick(t *testing.T) {
 }
 
 func (r *rig) setAll(version string) {
-	for _, tool := range Tools() {
+	for _, tool := range toolver.Tools() {
 		r.mise.latest[tool] = version
 	}
 }
 
 // settle makes every tool except go current, so a test can look at go alone.
 func (r *rig) settle() {
-	for _, tool := range Tools() {
+	for _, tool := range toolver.Tools() {
 		r.mise.latest[tool] = "1.0.0"
 		r.table.m[tool] = "1.0.0"
 	}
@@ -215,7 +216,7 @@ func TestToolmiseEmptyTableTakesLatest(t *testing.T) {
 	r := newRig(t)
 	r.setAll("2.16.0")
 	r.tick(t)
-	for _, tool := range Tools() {
+	for _, tool := range toolver.Tools() {
 		if r.table.m[tool] != "2.16.0" {
 			t.Errorf("%s = %q, want 2.16.0", tool, r.table.m[tool])
 		}
@@ -425,7 +426,7 @@ func count(evs []string, want string) int {
 func TestToolmiseBrokenMiseOneNote(t *testing.T) {
 	r := newRig(t)
 	r.settle()
-	for _, tool := range Tools() {
+	for _, tool := range toolver.Tools() {
 		r.mise.latest[tool] = "" // nothing usable on stdout
 	}
 	r.tick(t)
@@ -436,7 +437,7 @@ func TestToolmiseBrokenMiseOneNote(t *testing.T) {
 	if len(r.notes) != 1 {
 		t.Fatalf("%d notes, want 1", len(r.notes))
 	}
-	for _, tool := range Tools() {
+	for _, tool := range toolver.Tools() {
 		if !strings.Contains(r.notes[0], tool+" ") {
 			t.Errorf("note lacks %s: %q", tool, r.notes[0])
 		}

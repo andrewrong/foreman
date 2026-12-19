@@ -16,7 +16,7 @@ func (w fakeWatch) Status() toolmise.Status { return w.st }
 
 func newViews(e *askEnv, w fakeWatch, steps ...Step) *Views {
 	return &Views{Store: e.store, Projects: func() []string { return []string{"a", "b", "c"} }, Watch: w,
-		Runner: NewRunner(e.clk, steps), Clock: e.clk}
+		Runner: NewRunner(e.clk, steps)}
 }
 
 // test:toolwire-list (D-537): the list shows every tool with version, previous

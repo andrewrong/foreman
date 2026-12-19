@@ -1631,7 +1631,6 @@ tests:
 - {"name":"test:toolwire-ask-retry-send","covers":["D-537"]}
 - {"name":"test:toolwire-daemon-loop","covers":["D-537"]}
 - {"name":"test:toolwire-list","covers":["D-537"]}
-- {"name":"test:toolwire-one-tool-list","covers":["D-537"]}
 - {"name":"test:toolwire-read-mise","covers":["D-537"]}
 - {"name":"test:toolwire-runner-every","covers":["D-537"]}
 - {"name":"test:toolwire-runner-off-tick","covers":["D-537"]}

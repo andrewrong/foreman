@@ -23,14 +23,6 @@ func Tools() []string {
 
 var safeVersion = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]*$`)
 
-// Table is what the release detector codes against (D-536).
-type Table interface {
-	// Get is the table's version of tool, empty when there is none yet.
-	Get(tool string) (string, error)
-	// Set records version as the table's version of tool.
-	Set(tool, version string) error
-}
-
 // Row is one tool of the table.
 type Row struct {
 	Tool    string
@@ -46,14 +38,12 @@ type Store struct {
 	clk clock.Clock
 }
 
-var _ Table = (*Store)(nil)
-
 // NewStore returns the store over global.db.
 func NewStore(db *sqlite.DB, clk clock.Clock) *Store { return &Store{db: db, clk: clk} }
 
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
-// Get implements Table.
+// Get is the table's version of tool, empty when there is none yet.
 func (s *Store) Get(tool string) (string, error) {
 	var v string
 	err := s.db.Read(context.Background(), func(tx *sql.Tx) error {
@@ -65,7 +55,7 @@ func (s *Store) Get(tool string) (string, error) {
 	return v, err
 }
 
-// Set implements Table. A changed version keeps the old one as Prev; the same
+// Set records version as the table's version of tool. A changed version keeps the old one as Prev; the same
 // version again only refreshes Seen.
 func (s *Store) Set(tool, version string) error {
 	if !slices.Contains(Tools(), tool) {
@@ -137,7 +127,6 @@ func (s *Store) SetFollow(project string, follow bool) error {
 // filing is one requirement filed for a project.
 type filing struct {
 	id     int64
-	reqID  string
 	target string
 	filed  time.Time
 	ended  time.Time // zero while not seen ended
@@ -155,7 +144,7 @@ func (s *Store) record(ctx context.Context, project, reqID, target string) error
 func (s *Store) filings(ctx context.Context, project string) ([]filing, error) {
 	var out []filing
 	err := s.db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT id, req_id, target, filed_at, COALESCE(ended_at, ''), noted FROM tool_requests WHERE project = ? ORDER BY id DESC`, project)
+		rows, err := tx.Query(`SELECT id, target, filed_at, COALESCE(ended_at, ''), noted FROM tool_requests WHERE project = ? ORDER BY id DESC`, project)
 		if err != nil {
 			return err
 		}
@@ -164,7 +153,7 @@ func (s *Store) filings(ctx context.Context, project string) ([]filing, error) {
 			var f filing
 			var filed, ended string
 			var noted int
-			if err := rows.Scan(&f.id, &f.reqID, &f.target, &filed, &ended, &noted); err != nil {
+			if err := rows.Scan(&f.id, &f.target, &filed, &ended, &noted); err != nil {
 				return err
 			}
 			if f.filed, err = time.Parse(time.RFC3339, filed); err != nil {

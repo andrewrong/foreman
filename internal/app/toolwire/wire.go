@@ -55,5 +55,5 @@ func Assemble(d Deps) (*Runner, *Views) {
 		{Name: "发布检测", Run: watch.Tick},
 		{Name: "版本跟随", Run: planner.Run},
 	})
-	return runner, &Views{Store: store, Projects: d.Projects, Watch: watch, Runner: runner, Clock: d.Clock}
+	return runner, &Views{Store: store, Projects: d.Projects, Watch: watch, Runner: runner}
 }

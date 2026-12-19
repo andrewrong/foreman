@@ -2,6 +2,7 @@ package toolmise
 
 import (
 	"context"
+	"github.com/andrewrong/foreman/internal/pipeline/toolver"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -39,7 +40,7 @@ func TestToolmiseRealExecInstallHookTable(t *testing.T) {
 	}
 	ev := &events{}
 	tbl := &fakeTable{ev: ev, m: map[string]string{}}
-	for _, tool := range Tools() {
+	for _, tool := range toolver.Tools() {
 		tbl.m[tool] = "9.9.9"
 	}
 	tbl.m["go"] = "1.27.5"
