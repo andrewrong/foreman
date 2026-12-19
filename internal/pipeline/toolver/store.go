@@ -127,6 +127,7 @@ func (s *Store) SetFollow(project string, follow bool) error {
 // filing is one requirement filed for a project.
 type filing struct {
 	id     int64
+	reqID  string // "rejected: <reason>" for a draft the inbox rejected
 	target string
 	filed  time.Time
 	noted  bool
@@ -143,7 +144,7 @@ func (s *Store) record(ctx context.Context, project, reqID, target string) error
 func (s *Store) filings(ctx context.Context, project string) ([]filing, error) {
 	var out []filing
 	err := s.db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT id, target, filed_at, noted FROM tool_requests WHERE project = ? ORDER BY id DESC`, project)
+		rows, err := tx.Query(`SELECT id, req_id, target, filed_at, noted FROM tool_requests WHERE project = ? ORDER BY id DESC`, project)
 		if err != nil {
 			return err
 		}
@@ -152,7 +153,7 @@ func (s *Store) filings(ctx context.Context, project string) ([]filing, error) {
 			var f filing
 			var filed string
 			var noted int
-			if err := rows.Scan(&f.id, &f.target, &filed, &noted); err != nil {
+			if err := rows.Scan(&f.id, &f.reqID, &f.target, &filed, &noted); err != nil {
 				return err
 			}
 			if f.filed, err = time.Parse(time.RFC3339, filed); err != nil {

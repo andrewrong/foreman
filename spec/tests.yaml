@@ -225,6 +225,7 @@ tests:
 - {"name":"test:blueprint-table-rejects-unlisted-pairs","covers":["D-223"]}
 - {"name":"test:blueprint-terminal-states-reject-everything","covers":["D-223"]}
 - {"name":"test:blueprint-tick-isolates-broken-requirement","covers":["D-233"]}
+- {"name":"test:blueprint-tool-check-yields","covers":["D-540"]}
 - {"name":"test:blueprint-turn-cap-asks-owner","covers":["D-223"]}
 - {"name":"test:blueprint-turn-hold-continue-grants-more","covers":["D-223"]}
 - {"name":"test:blueprint-turn-segments-resume","covers":["D-223"]}
@@ -1640,8 +1641,11 @@ tests:
 - {"name":"test:toolver-foreign-requirement-blocks","covers":["D-537"]}
 - {"name":"test:toolver-go-node-immediate-others-weekly","covers":["D-535"]}
 - {"name":"test:toolver-one-open-requirement","covers":["D-535"]}
+- {"name":"test:toolver-open-cap","covers":["D-540"]}
 - {"name":"test:toolver-orphan-requirement","covers":["D-537"]}
+- {"name":"test:toolver-priority-p3","covers":["D-540"]}
 - {"name":"test:toolver-refile-limit","covers":["D-535"]}
+- {"name":"test:toolver-rejected-retry-cap","covers":["D-540"]}
 - {"name":"test:toolver-store-roundtrip","covers":["D-535"]}
 - {"name":"test:toolwire-ask-answer","covers":["D-537"]}
 - {"name":"test:toolwire-ask-default-follow","covers":["D-537"]}

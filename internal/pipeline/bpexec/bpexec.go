@@ -64,6 +64,11 @@ type Exec struct {
 	// Sessions keeps coder transcripts so the same session line resumes
 	// (D-230); nil starts every coder run fresh.
 	Sessions *Sessions
+	// CheckLast is a title fragment: a requirement whose title holds it and that
+	// waits in checking is stepped after all others, so with few check slots a
+	// business check starts first (D-540). The wiring passes toolver.TitleMarker;
+	// empty orders by id alone.
+	CheckLast string
 	// Log gets one line when a run ends as infra, with its reason (D-277); nil
 	// logs nothing.
 	Log *slog.Logger
@@ -154,8 +159,14 @@ func (e *Exec) Tick(ctx context.Context) (bool, error) {
 	return progressed, errors.Join(errs...)
 }
 
+// live is the requirements to step, in id order, except that a version-table
+// requirement (its title carries CheckLast, toolver.TitleMarker) waiting in checking comes
+// after every other one: the Tick asks for check slots in this order, so with
+// few slots a business check starts before it (D-540). A check already running
+// holds its lease and is not touched by the order.
 func (e *Exec) live(ctx context.Context) ([]string, error) {
-	return e.ids(ctx, `SELECT id FROM requirements WHERE flow = 'blueprint' AND status <> 'draft' AND COALESCE(json_extract(bp, '$.state'), 'drafted') NOT IN ('done', 'dropped', 'rejected', 'handed_off') ORDER BY id`)
+	return e.ids(ctx, `SELECT id FROM requirements WHERE flow = 'blueprint' AND status <> 'draft' AND COALESCE(json_extract(bp, '$.state'), 'drafted') NOT IN ('done', 'dropped', 'rejected', 'handed_off')
+		ORDER BY (COALESCE(json_extract(bp, '$.state'), 'drafted') = 'checking' AND ?1 <> '' AND instr(COALESCE(json_extract(spec, '$.title'), ''), ?1) > 0), id`, e.CheckLast)
 }
 
 // view is what one Tick reads of a requirement.
