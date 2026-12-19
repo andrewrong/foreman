@@ -34,6 +34,8 @@ import sys
 p = sys.argv[1]
 s = open(p).read()
 anchor = "    rules.push(...renderRule('deny', ['file-write-unlink', 'file-write-create'], moveFilters, logTag));\n    return rules;\n"
+if "DANGEROUS_FILES" not in s:
+    sys.exit("DANGEROUS_FILES not found in %s; srt changed, re-vet the patch" % p)
 if s.count(anchor) != 1:
     sys.exit("generateWriteRules tail not found exactly once in %s; srt changed, re-vet the patch" % p)
 add = r"""    rules.push(...renderRule('deny', ['file-write-unlink', 'file-write-create'], moveFilters, logTag));
@@ -50,5 +52,4 @@ add = r"""    rules.push(...renderRule('deny', ['file-write-unlink', 'file-write
 s = s.replace(anchor, add)
 open(p, "w").write(s)
 EOF
-grep -q "DANGEROUS_FILES" "$f" || { echo "DANGEROUS_FILES not imported in $f" >&2; rm -rf "$dest"; exit 1; }
 echo "$dest/node_modules/.bin/srt"

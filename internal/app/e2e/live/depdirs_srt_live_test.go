@@ -13,7 +13,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
-func liveRun(t *testing.T, srt, node, path string, read []string, repo, run string, argv []string, dir string) (int, string) {
+func liveRun(t *testing.T, srt, node, path string, read []string, repo, run string, argv []string) (int, string) {
 	t.Helper()
 	l, err := launch.Launcher{SrtPath: srt, NodeDir: node}.Resolve()
 	if err != nil {
@@ -30,7 +30,7 @@ func liveRun(t *testing.T, srt, node, path string, read []string, repo, run stri
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute) // hang-guard
 	defer cancel()
 	var out bytes.Buffer
-	ex, err := l.Run(ctx, pol, argv, launch.IO{Stdout: &out, Stderr: &out, Dir: dir})
+	ex, err := l.Run(ctx, pol, argv, launch.IO{Stdout: &out, Stderr: &out})
 	if err != nil {
 		t.Fatalf("launch: %v", err)
 	}
@@ -66,15 +66,15 @@ func TestDependencyDirsWritableUnderRealSrt(t *testing.T) {
 		"nested git hooks": `mkdir -p node_modules/p/.git/hooks && echo a > node_modules/p/.git/hooks/h`,
 	}
 	const path = "/usr/bin:/bin"
-	if code, out := liveRun(t, stock, node, path, nil, repo, run, []string{"/bin/sh", "-c", dep}, ""); code == 0 || !strings.Contains(out, "not permitted") {
+	if code, out := liveRun(t, stock, node, path, nil, repo, run, []string{"/bin/sh", "-c", dep}); code == 0 || !strings.Contains(out, "not permitted") {
 		t.Errorf("stock srt: dependency write = %d %q, want an Operation not permitted failure (the cause of the install EPERM)", code, out)
 	}
-	if code, out := liveRun(t, patched, node, path, nil, repo, run, []string{"/bin/sh", "-c", dep}, ""); code != 0 {
+	if code, out := liveRun(t, patched, node, path, nil, repo, run, []string{"/bin/sh", "-c", dep}); code != 0 {
 		t.Errorf("patched srt: dependency write = %d %q, want success", code, out)
 	}
 	for name, script := range own {
 		for build, srt := range map[string]string{"stock": stock, "patched": patched} {
-			if code, out := liveRun(t, srt, node, path, nil, repo, run, []string{"/bin/sh", "-c", script}, ""); code == 0 {
+			if code, out := liveRun(t, srt, node, path, nil, repo, run, []string{"/bin/sh", "-c", script}); code == 0 {
 				t.Errorf("%s srt: %s write succeeded (%q), want denied", build, name, out)
 			}
 		}
@@ -108,7 +108,7 @@ func TestPnpm12InstallLockUnderRealSrt(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, "vendor", "fixture-dep-1.0.0.tgz"), pnpmFixtureTarball(t), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	code, out := liveRun(t, srt, node, pnpmDir+":/usr/bin:/bin", []string{pnpmDir}, repo, run, []string{"pnpm", "install", "--offline"}, "")
+	code, out := liveRun(t, srt, node, pnpmDir+":/usr/bin:/bin", []string{pnpmDir}, repo, run, []string{"pnpm", "install", "--offline"})
 	if strings.Contains(out, "OPERATION_LOCK") {
 		t.Fatalf("pnpm install failed on its store operation lock (code %d):\n%s", code, out)
 	}
