@@ -20,6 +20,10 @@ warm = [["{pm}", "install", "--frozen-lockfile"]]
 # Not in profiles.yaml: the L0 sandbox is offline and its checkout is fresh, so
 # node_modules is rebuilt from the warmed store before the first L0 command.
 prepare = [["{pm}", "install", "--frozen-lockfile", "--offline"]]
+# D-549: a requirement that upgrades tools downloads its own dependencies once, with
+# a command that runs no dependency code. Only pnpm has one (LangWarms drops it for
+# other package managers).
+fetch = [["pnpm", "fetch"]]
 
 # A command naming one of these tools is skipped when the root does not declare
 # it (file kinds: package.json, pyproject).
@@ -32,6 +36,11 @@ vitest = "package.json"
 [caches]
 npm_config_cache = "cache/<project>/npm"
 npm_config_store_dir = "cache/<project>/pnpm-store"
+# D-547: pnpm 12 ignores npm_config_* and reads pnpm_config_*; pnpm 10 is the
+# reverse. Both spellings name one store. pnpm-meta holds pnpm 12's registry
+# metadata, which its offline minimumReleaseAge check reads (cloned per run).
+pnpm_config_store_dir = "cache/<project>/pnpm-store"
+pnpm_config_cache_dir = "cache/<project>/pnpm-meta"
 COREPACK_HOME = "cache/<project>/corepack"
 # bun (D-349): bun install --frozen-lockfile warms it, the offline prepare reads it.
 BUN_INSTALL_CACHE_DIR = "cache/<project>/bun"

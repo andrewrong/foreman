@@ -270,6 +270,9 @@ tests:
 - {"name":"test:check-error-spike-needs-count-and-ratio","covers":["D-480"]}
 - {"name":"test:check-error-spike-read-cap","covers":["D-480"]}
 - {"name":"test:check-error-spike-reads-only-appended-bytes","covers":["D-480"]}
+- {"name":"test:check-fetch-failure-is-infra-and-not-retried","covers":["D-549"]}
+- {"name":"test:check-fetch-lockfile-failure-goes-to-coder","covers":["D-549"]}
+- {"name":"test:check-fetches-requirement-dependencies-once","covers":["D-549"]}
 - {"name":"test:check-health-fail-after-three-failures","covers":["D-480"]}
 - {"name":"test:check-lockfile-mismatch-is-a-requirement-failure","covers":["D-544"]}
 - {"name":"test:check-off-disables-checker","covers":["D-480"]}
@@ -869,6 +872,7 @@ tests:
 - {"name":"test:lang-warm-cache-with-only-npm-logs-counts-as-failed","covers":["D-359"]}
 - {"name":"test:lang-warm-can-write-only-its-language-caches","covers":["D-178"]}
 - {"name":"test:lang-warm-empty-cache-counts-as-failed","covers":["D-159"]}
+- {"name":"test:lang-warms-fetch-only-for-pnpm","covers":["D-549"]}
 - {"name":"test:lang-warms-speak-npm-for-npm-roots","covers":["D-359","D-544","D-545","D-550"]}
 - {"name":"test:launch-node-dir-beats-system-node-without-pin","covers":["D-532"]}
 - {"name":"test:launch-pass-through-ignores-node-dir","covers":["D-532"]}
@@ -1031,6 +1035,7 @@ tests:
 - {"name":"test:pipeline-requirement-detail","covers":["D-497"]}
 - {"name":"test:plain-handoff-leaves-no-note","covers":["D-384"]}
 - {"name":"test:planted-cache-link-is-replaced-not-filled","covers":["D-178"]}
+- {"name":"test:pnpm-warm-offline-install-under-real-srt","covers":["D-547"]}
 - {"name":"test:pnpm-warm-store-serves-offline-install","covers":["D-159"]}
 - {"name":"test:pnpm12-install-lock-under-real-srt","covers":["D-545"]}
 - {"name":"test:policy-allows-path-dirs-under-owner-home","covers":["D-380"]}
@@ -1058,6 +1063,7 @@ tests:
 - {"name":"test:preflight-line-names-killed-command","covers":["D-546"]}
 - {"name":"test:preflight-on-toolchain-change","covers":["D-384"]}
 - {"name":"test:preflight-status-line","covers":["D-384"]}
+- {"name":"test:prepare-caches-clone-from-requirement-cache","covers":["D-549"]}
 - {"name":"test:prepare-reads-resume-session","covers":["D-230"]}
 - {"name":"test:prepare-writes-design-attachments","covers":["D-524"]}
 - {"name":"test:prepare-writes-input-samples","covers":["D-522"]}
@@ -1170,6 +1176,7 @@ tests:
 - {"name":"test:prod-usage-shows-out","covers":["D-448"]}
 - {"name":"test:prod-usage-single-source","covers":["D-445"]}
 - {"name":"test:profile-selected-by-extension","covers":["D-020","D-135"]}
+- {"name":"test:profiles-load-and-build-commands","covers":["D-547"]}
 - {"name":"test:project-draft-wiring-keys-load","covers":["D-305"]}
 - {"name":"test:project-health-gates-code","covers":["D-104"]}
 - {"name":"test:project-not-served-without-privacy-config","covers":["D-127","D-133","D-146"]}
@@ -1274,6 +1281,14 @@ tests:
 - {"name":"test:req-verdict-judge","covers":["D-363"]}
 - {"name":"test:req-verdict-load","covers":["D-363"]}
 - {"name":"test:requirement-branch-merges-main","covers":["D-154"]}
+- {"name":"test:requirement-cache-pruned","covers":["D-549"]}
+- {"name":"test:requirement-fetch-after-tool-change","covers":["D-549"]}
+- {"name":"test:requirement-fetch-blocks-package-scripts","covers":["D-549"]}
+- {"name":"test:requirement-fetch-failure-is-recorded-not-retried","covers":["D-549"]}
+- {"name":"test:requirement-fetch-needs-tool-record","covers":["D-549"]}
+- {"name":"test:requirement-fetch-once-per-lockfile","covers":["D-549"]}
+- {"name":"test:requirement-fetch-runs-no-package-scripts-under-real-srt","covers":["D-549"]}
+- {"name":"test:requirement-fetch-writes-only-its-own-cache","covers":["D-549"]}
 - {"name":"test:restart-command-queues-keeper-restart","covers":["D-161"]}
 - {"name":"test:restart-drains-then-restarts-same-version","covers":["D-161"]}
 - {"name":"test:restart-recovery","covers":["D-011"]}
@@ -1503,7 +1518,7 @@ tests:
 - {"name":"test:silent-session-is-ended","covers":["D-141"]}
 - {"name":"test:single-step-for-every-size","covers":["D-220"]}
 - {"name":"test:size-limits-allows-partial-override","covers":["D-297"]}
-- {"name":"test:size-limits-honour-overrides","covers":["D-181","D-236"]}
+- {"name":"test:size-limits-honour-overrides","covers":["D-181","D-236","D-551"]}
 - {"name":"test:size-limits-rejects-invalid-overrides","covers":["D-181","D-297"]}
 - {"name":"test:skills-injected-by-role","covers":["D-059"]}
 - {"name":"test:source-fetch-authenticates-clone-and-fetch","covers":["D-332"]}
@@ -1698,6 +1713,7 @@ tests:
 - {"name":"test:turns-report-renders","covers":["D-166"]}
 - {"name":"test:turns-retry-and-sandbox-are-meta","covers":["D-166"]}
 - {"name":"test:typescript-prepare-speaks-npm-when-pm-is-npm","covers":["D-359"]}
+- {"name":"test:typescript-profile-fetches-with-pnpm","covers":["D-549"]}
 - {"name":"test:typescript-profile-runs-bun","covers":["D-349","D-544","D-545","D-550"]}
 - {"name":"test:unix-sockets-follow-local-bind","covers":["D-106"]}
 - {"name":"test:unusable-run-dir-matches-nothing","covers":["D-356"]}
@@ -1733,6 +1749,7 @@ tests:
 - {"name":"test:warm-policy-shares-caches-read-only-and-wires-helper","covers":["D-178"]}
 - {"name":"test:warm-policy-without-helper-leaves-go-cache-private","covers":["D-178"]}
 - {"name":"test:warm-rebuilds-cache-of-older-format","covers":["D-159"]}
+- {"name":"test:warm-records-tool-signature","covers":["D-549"]}
 - {"name":"test:warm-scratch-falls-back-when-tmp-root-full","covers":["D-543"]}
 - {"name":"test:warm-scratch-in-tmp-root","covers":["D-543"]}
 - {"name":"test:warm-second-run-with-same-inputs-creates-no-entries","covers":["D-178"]}
@@ -1801,7 +1818,7 @@ tests:
 - {"name":"test:window-open-rewrites-stale-profile","covers":["D-455"]}
 - {"name":"test:window-open-switches-to-live","covers":["D-373"]}
 - {"name":"test:window-opens-from-cli","covers":["D-373","D-375","D-514"]}
-- {"name":"test:window-private-caches","covers":["D-374"]}
+- {"name":"test:window-private-caches","covers":["D-374","D-547"]}
 - {"name":"test:window-process-alive","covers":["D-517"]}
 - {"name":"test:window-profile-headless-shell","covers":["D-524"]}
 - {"name":"test:window-profile-real-sandbox","covers":["D-373","D-374","D-421","D-434"]}

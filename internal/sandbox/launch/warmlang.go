@@ -39,6 +39,12 @@ type LangWarm struct {
 	Caches map[string]string
 	// Commands are the argv lists, placeholders already expanded.
 	Commands [][]string
+	// Fetch are the argv lists a requirement that upgrades tools runs once to
+	// download its own dependencies (D-549): commands that run no dependency
+	// code. Empty: the root has none. Not part of the warm-up itself.
+	Fetch [][]string
+	// ExtraEnv is added to the environment of every command of this value.
+	ExtraEnv map[string]string
 }
 
 // langCacheNames returns the distinct cache directory names of the roots.
@@ -137,6 +143,9 @@ func langPolicy(w Warm, stage string) (policy.Policy, func(), error) {
 func runLangCommands(ctx context.Context, w Warm, pol policy.Policy, l LangWarm, log *bytes.Buffer) error {
 	extra := map[string]string{}
 	for k, v := range langConcurrency() {
+		extra[k] = v
+	}
+	for k, v := range l.ExtraEnv {
 		extra[k] = v
 	}
 	environ := os.Environ

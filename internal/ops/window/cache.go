@@ -11,18 +11,20 @@ import (
 // itself, each with its directory below the window's cache.
 func cacheDirs() map[string]string {
 	return map[string]string{
-		"GOCACHE":              "go-build",
-		"GOMODCACHE":           "gomod",
-		"GOPATH":               "gopath",
-		"GOBIN":                "gobin",
-		"UV_CACHE_DIR":         "uv",
-		"PIP_CACHE_DIR":        "pip",
-		"npm_config_cache":     "npm",
-		"npm_config_store_dir": "pnpm",
-		"YARN_CACHE_FOLDER":    "yarn",
-		"CARGO_HOME":           "cargo",
-		"XDG_CACHE_HOME":       "xdg",
-		"MISE_CACHE_DIR":       "mise",
+		"GOCACHE":               "go-build",
+		"GOMODCACHE":            "gomod",
+		"GOPATH":                "gopath",
+		"GOBIN":                 "gobin",
+		"UV_CACHE_DIR":          "uv",
+		"PIP_CACHE_DIR":         "pip",
+		"npm_config_cache":      "npm",
+		"npm_config_store_dir":  "pnpm",
+		"pnpm_config_store_dir": "pnpm12", // D-547: pnpm 12 spelling, own dir (store layout differs)
+		"pnpm_config_cache_dir": "pnpm-meta",
+		"YARN_CACHE_FOLDER":     "yarn",
+		"CARGO_HOME":            "cargo",
+		"XDG_CACHE_HOME":        "xdg",
+		"MISE_CACHE_DIR":        "mise",
 	}
 }
 

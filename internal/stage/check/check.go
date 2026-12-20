@@ -139,7 +139,7 @@ func run(ctx context.Context, env Env, r Request) (model.Event, error) {
 		return model.Event{}, fmt.Errorf("check: base of the head: %w", err)
 	}
 	j := l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: head, Base: base, Commands: r.Commands, FullOn: r.FullOn,
-		Profiles: r.Profiles, Override: r.Override, Nice: true, Coder: true}
+		Profiles: r.Profiles, Override: r.Override, Nice: true, Coder: true, ReqKey: r.SessionBranch}
 	if env.Routing != nil {
 		j.OnEnv = func(is Issue) { is.Step = r.StepID; env.Routing.Issue(is) }
 		j.Route = routeFailure(env, r, head)
@@ -223,6 +223,10 @@ type l0Job struct {
 	// the environment's (D-544). The health, base and acceptance runs have no
 	// coder to send it to.
 	Coder bool
+	// ReqKey names the requirement the coder's check belongs to (its session
+	// branch): its tool upgrade may download its own dependencies once into
+	// its own cache (D-549). Empty: never.
+	ReqKey string
 	// JudgingTests: the run only judges whether an added test is red for the
 	// right reason (D-285), where a missing module may be the production module
 	// that does not exist yet; a missing-dependency log is then not environment
@@ -308,6 +312,16 @@ const L0LogFile = "l0.log"
 // it is separate so the acceptance run does not overwrite the L0 log.
 const AcceptanceLogFile = "acceptance.log"
 
+// logCommand writes the "$ command" line of the L0 log, naming the root
+// directory when the command runs in one.
+func logCommand(log *bytes.Buffer, dir string, argv []string) {
+	if dir != "." {
+		fmt.Fprintf(log, "$ (%s) %s\n", dir, strings.Join(argv, " "))
+		return
+	}
+	fmt.Fprintf(log, "$ %s\n", strings.Join(argv, " "))
+}
+
 // runL0 exports the head to a throwaway checkout inside the Run's directory
 // and runs the L0 commands there under the sandbox policy.
 func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
@@ -327,6 +341,9 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 	var log bytes.Buffer
 	if r.Log != nil {
 		defer func() { *r.Log = log.String() }()
+	}
+	if ev, stop, err := requirementDeps(ctx, env, r, &pol, &log); stop || err != nil { // D-549
+		return ev, err
 	}
 	// D-108: the log is also written to the Run directory, so a failed Run's
 	// evidence can be kept. It is redacted like the log tail (C-09).
@@ -357,11 +374,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 	steps = append(probeSteps(pol.SessionRepo(), r), steps...)
 	for _, st := range steps {
 		argv := conciseArgv(withBase(st.argv, r.Base))
-		if st.dir != "." {
-			fmt.Fprintf(&log, "$ (%s) %s\n", st.dir, strings.Join(argv, " "))
-		} else {
-			fmt.Fprintf(&log, "$ %s\n", strings.Join(argv, " "))
-		}
+		logCommand(&log, st.dir, argv)
 		shown := argv
 		if r.Failed != nil {
 			*r.Failed = shown

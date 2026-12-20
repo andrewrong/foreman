@@ -51,8 +51,9 @@ profiles:
       - ["{pm}", exec, vitest, run]
     full_on: [package.json, pnpm-lock.yaml, package-lock.json, yarn.lock, bun.lock, bun.lockb, "tsconfig*.json", "vite.config.*", "vitest.config.*", "eslint.config.*"]
     optional_tools: "根下 devDependencies 没有 eslint 或 vitest 时，对应命令跳过并在接入报告中写明"
-    caches: { npm_config_cache: "cache/<项目>/npm", npm_config_store_dir: "cache/<项目>/pnpm-store", BUN_INSTALL_CACHE_DIR: "cache/<项目>/bun" }   # D-178：pnpm-store 只读共享，npm 缓存克隆；bun 缓存克隆（D-349）
+    caches: { npm_config_cache: "cache/<项目>/npm", npm_config_store_dir: "cache/<项目>/pnpm-store", pnpm_config_store_dir: "cache/<项目>/pnpm-store", pnpm_config_cache_dir: "cache/<项目>/pnpm-meta", BUN_INSTALL_CACHE_DIR: "cache/<项目>/bun" }   # D-178：pnpm-store 只读共享，npm 缓存克隆；bun 缓存克隆（D-349）；pnpm 12 读 pnpm_config_*、pnpm 10 读 npm_config_*，两套写法指向同一 store，pnpm-meta 存 pnpm 12 的 registry 元数据并克隆（D-547）
     warm: [["{pm}", install, --frozen-lockfile]]
+    fetch: [[pnpm, fetch]]   # D-549：升级工具版本的需求联网下载自己的依赖一次，只下载不运行脚本；只有 pnpm 根使用
 
   - lang: python
     markers: [pyproject.toml]

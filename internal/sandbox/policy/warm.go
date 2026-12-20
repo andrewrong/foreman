@@ -32,6 +32,16 @@ func (p Policy) WithWarm(w Warm) Policy {
 	return p
 }
 
+// WithReqCache returns p cloning its language caches from dir, a requirement's
+// own download (D-549), in preference to the warm version. "" is none.
+func (p Policy) WithReqCache(dir string) Policy {
+	p.in.reqCache = dir
+	return p
+}
+
+// ReqCacheDir is the requirement's own cache directory, "" when it has none.
+func (p Policy) ReqCacheDir() string { return p.in.reqCache }
+
 // WarmDir is the leased warm version directory, "" when the Run has none.
 func (p Policy) WarmDir() string { return p.in.warm.Dir }
 

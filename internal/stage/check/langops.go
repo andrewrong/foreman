@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
@@ -38,6 +39,11 @@ func LangWarms(ps []model.Profile, src string) []launch.LangWarm {
 			}
 			exists := func(f string) bool { _, err := os.Stat(filepath.Join(src, f)); return err == nil }
 			lw.Commands = append(lw.Commands, model.BunNative(model.NpmNative(c, r.Dir, exists))) // D-359
+		}
+		if len(p.Fetch) > 0 && launch.PackageManager(src, r.Dir) == "pnpm" { // D-549: only pnpm fetch runs no dependency code
+			for _, argv := range p.Fetch {
+				lw.Fetch = append(lw.Fetch, slices.Clone(argv))
+			}
 		}
 		out = append(out, lw)
 	}

@@ -116,6 +116,7 @@ type Inputs struct {
 	mirrorObjects string   // resolved by New: MirrorRepo/objects (access.yaml R0)
 	toolDirs      []string // WithToolchain: the project's mise dirs, first on PATH (D-085)
 	warm          Warm     // set per Run by WithWarm (D-178)
+	reqCache      string   // set per Run by WithReqCache (D-549)
 
 	Families   []Family // R0 package hosts
 	ModelHost  string   // declared by the harness adapter

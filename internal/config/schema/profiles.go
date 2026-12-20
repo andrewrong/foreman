@@ -31,6 +31,7 @@ type profileFile struct {
 	FullOn        []string          `toml:"full_on"`
 	Prepare       [][]string        `toml:"prepare"`
 	Warm          [][]string        `toml:"warm"`
+	Fetch         [][]string        `toml:"fetch"`
 	Caches        map[string]string `toml:"caches"`
 	OptionalTools map[string]string `toml:"optional_tools"`
 }
@@ -84,7 +85,7 @@ func loadOne(fsys fs.FS, dir string) (model.Profile, error) {
 		return model.Profile{}, err
 	}
 	return model.Profile{Lang: f.Lang, Markers: f.Markers, RequireAlso: f.RequireAlso, FoldNested: f.FoldNested, ToolEnv: f.ToolEnv, Exts: f.Exts, Generated: f.Generated,
-		Tools: f.Tools, L0: f.L0, Full: f.Full, FullOn: f.FullOn, Prepare: f.Prepare, Warm: f.Warm, Caches: f.Caches,
+		Tools: f.Tools, L0: f.L0, Full: f.Full, FullOn: f.FullOn, Prepare: f.Prepare, Warm: f.Warm, Fetch: f.Fetch, Caches: f.Caches,
 		OptionalTools: f.OptionalTools, Rules: string(rules)}, nil
 }
 

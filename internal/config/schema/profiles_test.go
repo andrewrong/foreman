@@ -58,6 +58,12 @@ func TestProfilesLoadAndBuildCommands(t *testing.T) {
 	if model.CacheName(ts.Caches["npm_config_store_dir"]) != "pnpm-store" || ts.Warm[0][0] != "{pm}" {
 		t.Errorf("typescript caches/warm: %+v %+v", ts.Caches, ts.Warm)
 	}
+	// D-547: pnpm 12 reads pnpm_config_* and ignores npm_config_store_dir; both
+	// spellings name the same store, and pnpm 12's registry metadata (read by the
+	// offline supply-chain check) has its own cache.
+	if model.CacheName(ts.Caches["pnpm_config_store_dir"]) != "pnpm-store" || model.CacheName(ts.Caches["pnpm_config_cache_dir"]) != "pnpm-meta" {
+		t.Errorf("typescript pnpm 12 caches: %+v", ts.Caches)
+	}
 }
 
 // D-359: the typescript prepare is written for pnpm; with npm as {pm} it must be
@@ -177,5 +183,22 @@ func TestProfileOverridesFoldTopLevelL0(t *testing.T) {
 	o := ProfileOverrides(Project{L0: l0, Profile: map[string]ProfileTable{"typescript": {L0: &off}}})
 	if o["go"].L0 == nil || len(*o["go"].L0) != 1 || o["typescript"].L0 == nil || len(*o["typescript"].L0) != 0 || o["python"].L0 != nil {
 		t.Errorf("overrides %+v", o)
+	}
+}
+
+// D-549: only the typescript profile carries a fetch command, and it is the
+// one that downloads without installing or running any package script.
+func TestTypescriptProfileFetchesWithPnpm(t *testing.T) {
+	t.Parallel()
+	for _, p := range realProfiles(t) {
+		if p.Lang != "typescript" {
+			if len(p.Fetch) != 0 {
+				t.Errorf("%s has fetch commands %v; only pnpm fetch is known to run no dependency code", p.Lang, p.Fetch)
+			}
+			continue
+		}
+		if len(p.Fetch) != 1 || !slices.Equal(p.Fetch[0], []string{"pnpm", "fetch"}) {
+			t.Errorf("typescript fetch = %v, want [[pnpm fetch]]", p.Fetch)
+		}
 	}
 }
