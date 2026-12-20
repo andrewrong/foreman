@@ -11,9 +11,9 @@ import (
 // UseTools wires the central tool version work (D-559): the release watch runs
 // off the scheduler tick in toolwire's runner and only records an available
 // version; the returned views serve `foreman tools` and the status line.
-func (a *App) UseTools(clk clock.Clock, home string, postInstall []string) *toolwire.Views {
+func (a *App) UseTools(clk clock.Clock, home string, postInstall []string, logf func(string, ...any)) *toolwire.Views {
 	d := toolwire.Deps{Clock: clk, Global: a.Stores.Global, Home: home,
-		Mise: toolmise.ExecMise{}, Hook: toolmise.ExecRunner{}, PostInstall: postInstall,
+		Mise: toolmise.ExecMise{}, Hook: toolmise.ExecRunner{}, PostInstall: postInstall, Logf: logf,
 		Note: func(ctx context.Context, text string) error { return a.addMainNote(ctx, clk, text) },
 	}
 	var views *toolwire.Views

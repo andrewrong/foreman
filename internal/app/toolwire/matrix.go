@@ -79,11 +79,31 @@ func (v *Views) Matrix(ctx context.Context) (server.ToolVersions, error) {
 			defer wg.Done()
 			pctx, cancel := clock.WithTimeout(ctx, v.Clock, projectTimeout)
 			defer cancel()
-			out.Projects[i] = v.readProject(pctx, src, out.Tools)
+			out.Projects[i] = v.readGuarded(pctx, src, out.Tools)
 		}()
 	}
 	wg.Wait()
 	return out, nil
+}
+
+// readGuarded is readProject that cannot take the daemon down: a panic while
+// reading one project is logged and shows that project as unreadable.
+func (v *Views) readGuarded(ctx context.Context, src ProjectSource, cols []server.ToolLock) (p server.ToolProject) {
+	defer func() {
+		r := recover()
+		if r == nil {
+			return
+		}
+		if v.Logf != nil {
+			v.Logf("tool versions: reading project %s panicked: %v", src.Name, r)
+		}
+		err := fmt.Errorf("读取时出了内部错误：%v", r)
+		p = server.ToolProject{Project: src.Name, Error: err.Error()}
+		for _, col := range cols {
+			p.Cells = append(p.Cells, cellOf(col, nil, err))
+		}
+	}()
+	return v.readProject(ctx, src, cols)
 }
 
 func (v *Views) readProject(ctx context.Context, src ProjectSource, cols []server.ToolLock) server.ToolProject {

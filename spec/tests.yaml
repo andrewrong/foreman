@@ -1687,6 +1687,7 @@ tests:
 - {"name":"test:tool-versions-cell-states","covers":["D-560"]}
 - {"name":"test:tool-versions-daemon-wiring","covers":["D-560"]}
 - {"name":"test:tool-versions-follow-default-branch","covers":["D-560"]}
+- {"name":"test:tool-versions-panic-isolated","covers":["D-560"]}
 - {"name":"test:tool-versions-project-isolation","covers":["D-560"]}
 - {"name":"test:tool-versions-stale-note","covers":["D-560"]}
 - {"name":"test:toolchain-declared","covers":["D-560"]}

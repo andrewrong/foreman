@@ -3,11 +3,13 @@ package toolwire
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,7 +26,6 @@ type matrixRig struct {
 	t            *testing.T
 	ctx          context.Context
 	g            *wsgit.Runner
-	clk          *clock.Fake
 	remote, work string
 	m            *session.Mirror
 }
@@ -37,7 +38,7 @@ func newMatrixRig(t *testing.T, clk *clock.Fake, root string, files map[string]s
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &matrixRig{t: t, ctx: ctx, g: g, clk: clk, remote: filepath.Join(root, "remote.git"), work: filepath.Join(root, "work")}
+	r := &matrixRig{t: t, ctx: ctx, g: g, remote: filepath.Join(root, "remote.git"), work: filepath.Join(root, "work")}
 	for _, c := range [][]string{{"", "init", "--bare", "-b", "main", r.remote}, {"", "init", "-b", "main", r.work}} {
 		if _, err := g.Run(ctx, c[0], c[1:]...); err != nil {
 			t.Fatal(err)
@@ -296,5 +297,40 @@ func TestToolVersionsStaleNote(t *testing.T) {
 	}
 	if c := p.Cells[0]; c.State == server.CellUnreadable {
 		t.Errorf("stale data is still shown: %+v", c)
+	}
+}
+
+// test:tool-versions-panic-isolated (D-560): a panic while reading one project
+// is logged and shows that project as unreadable; the other projects and the
+// process are unaffected.
+func TestToolVersionsPanicIsolated(t *testing.T) {
+	clk := clock.NewFake(time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC))
+	good := newMatrixRig(t, clk, t.TempDir(), mise("go = \"1.27.1\"\n"))
+	boom := good.source("boom")
+	boom.TreeFiles = func(context.Context, string) ([]string, error) { panic("tree exploded") }
+	v := matrixViews(t, clk, boom, good.source("good"))
+	var logged []string
+	var mu sync.Mutex
+	v.Logf = func(f string, a ...any) { mu.Lock(); logged = append(logged, fmt.Sprintf(f, a...)); mu.Unlock() }
+	if err := v.Store.Set("go", "1.27.1"); err != nil {
+		t.Fatal(err)
+	}
+	tv := page(t, v)
+	if c := cell(t, tv, "good", "go"); c.State != server.CellSame {
+		t.Errorf("good/go = %+v, want same", c)
+	}
+	row := tv.Projects[0]
+	if row.Project != "boom" || row.Error == "" || len(row.Cells) == 0 {
+		t.Fatalf("boom row = %+v, want an error and a cell per tool", row)
+	}
+	for _, c := range row.Cells {
+		if c.State != server.CellUnreadable || c.Detail == "" {
+			t.Errorf("boom/%s = %+v, want unreadable with a reason", c.Tool, c)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(logged) != 1 || !strings.Contains(logged[0], "boom") || !strings.Contains(logged[0], "tree exploded") {
+		t.Errorf("log = %q, want one line naming the project and the panic", logged)
 	}
 }

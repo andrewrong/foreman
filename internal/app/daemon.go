@@ -251,7 +251,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		return p, ok
 	}, agyCLI, log) // D-426
 	app.UseProdHooks(src.Prod)
-	tools := app.UseTools(cfg.Clock, home, eff.Runtime.Tools.PostInstall) // D-559
+	tools := app.UseTools(cfg.Clock, home, eff.Runtime.Tools.PostInstall, cfg.Logf) // D-559
 	src.Tools, src.ToolsLine, src.ToolVersions = tools.Command, tools.StatusLine, tools.Matrix
 	agyUsage := app.UseAgyUsage(agyCLI, cfg.Clock, cfg.Logf) // D-521
 	// The first signal ends the loop; stop() then restores the default

@@ -21,6 +21,7 @@ type Deps struct {
 	Hook        toolmise.Hook
 	PostInstall []string // tools.post_install
 	Note        func(ctx context.Context, text string) error
+	Logf        func(format string, args ...any)
 }
 
 // Assemble builds the daemon's tool version work: a Runner of the release watch
@@ -33,5 +34,5 @@ func Assemble(d Deps) (*Runner, *Views) {
 	runner := NewRunner(d.Clock, []Step{
 		{Name: "发布检测", Run: watch.Tick},
 	})
-	return runner, &Views{Store: store, Watch: watch, Runner: runner, Clock: d.Clock}
+	return runner, &Views{Store: store, Watch: watch, Runner: runner, Clock: d.Clock, Logf: d.Logf}
 }

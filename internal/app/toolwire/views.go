@@ -20,6 +20,7 @@ type Views struct {
 
 	Clock    clock.Clock
 	Projects func() []ProjectSource // the tracked projects the matrix reads (D-560)
+	Logf     func(format string, args ...any)
 }
 
 const timeLayout = "2006-01-02 15:04"

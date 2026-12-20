@@ -48,7 +48,7 @@ func TestToolVersionsDaemonWiring(t *testing.T) {
 	}
 	a := &App{Stores: stores, Projects: []*Project{{ProjectID: "demo", Mirror: m}, {ProjectID: "nomirror"}},
 		Tracked: []*Tracked{{Name: "watched", Branch: "main", Mirror: m}}}
-	views := a.UseTools(clk, root, nil)
+	views := a.UseTools(clk, root, nil, nil)
 	if err := views.Store.Set("go", "1.27.1"); err != nil {
 		t.Fatal(err)
 	}
