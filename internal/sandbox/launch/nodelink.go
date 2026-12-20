@@ -28,11 +28,14 @@ func pnpmRoot(l LangWarm) bool {
 
 // nodePlan is the unit the install of l produces; ok is false when l has none
 // (not pnpm, no lockfile, a workspace that cannot be placed again).
-func nodePlan(src string, l LangWarm) (nodemods.Plan, bool) {
-	if !pnpmRoot(l) {
-		return nodemods.Plan{}, false
+func nodePlan(src string, l LangWarm, tool string) (nodemods.Plan, bool) {
+	switch {
+	case pnpmRoot(l):
+		return nodemods.MakePlan(src, l.Dir, langInputFiles(l))
+	case nodemods.NpmRoot(l.Commands):
+		return nodemods.MakeNpmPlan(src, l.Dir, langInputFiles(l), tool)
 	}
-	return nodemods.MakePlan(src, l.Dir, langInputFiles(l))
+	return nodemods.Plan{}, false
 }
 
 // loadNodes reads the units recorded in root; a root no longer warmed has none.

@@ -127,6 +127,9 @@ type Launcher struct {
 	// Sem is the SysV semaphore table the cleanup sweeps (D-447); nil means the
 	// kernel's (RealSem).
 	Sem reap.SemTable
+	// CloneDir clones a directory tree by copy-on-write (clonefile); nil means
+	// the platform's. It never copies bytes: an error means npm ci runs (D-554).
+	CloneDir func(src, dst string) error
 }
 
 // Sandboxed reports whether argv would run inside srt.
@@ -229,6 +232,7 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 	if err != nil {
 		return Spec{}, err
 	}
+	cloned := l.cloneNpm(pol.SessionRepo(), lease, argv, io, env)
 	path, args := l.SrtPath, Command(pol.SettingsPath(), argv)
 	if pol.SysvIPC() && path != "" {
 		if l.SrtSysvPath == "" {
@@ -252,7 +256,7 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 		return Spec{}, err
 	}
 	ok = true
-	return Spec{Path: path, Args: args, Env: env, Dir: dir, Stdin: io.Stdin, Stdout: io.Stdout, Stderr: io.Stderr, Lease: lease, Skip: skipLinked(io, argv, linked)}, nil
+	return Spec{Path: path, Args: args, Env: env, Dir: dir, Stdin: io.Stdin, Stdout: io.Stdout, Stderr: io.Stderr, Lease: lease, Skip: cloned || skipLinked(io, argv, linked)}, nil
 }
 
 // Run starts argv and waits for it to finish.
