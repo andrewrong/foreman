@@ -50,11 +50,7 @@ func (e *Evidence) collect(ctx context.Context, l Loss) error {
 		fmt.Fprintf(&b, "probe error: %s\n", s)
 	}
 	b.WriteString("\nforeman processes:\n")
-	procs := e.Procs
-	if procs == nil {
-		procs = procid.Executables
-	}
-	ps, err := procs()
+	ps, err := e.Procs()
 	if err != nil {
 		fmt.Fprintf(&b, "  (process list failed: %v)\n", err)
 	}

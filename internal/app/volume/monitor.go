@@ -45,8 +45,6 @@ type Monitor struct {
 	// Note leaves one line for the main window when a loss is not healing.
 	Note func(context.Context, string) error
 	Logf func(format string, args ...any)
-	// Every and GiveUp override the defaults (tests).
-	Every, GiveUp time.Duration
 
 	mu       sync.Mutex
 	lost     bool
@@ -103,7 +101,7 @@ func (v *Monitor) Confirm(ctx context.Context, path, op string) bool {
 	return v.probeLocked(ctx, append([]string{path}, v.paths()...), op)
 }
 
-// Tick runs on the daemon loop: it probes at most every Every, finds a loss
+// Tick runs on the daemon loop: it probes at most every volumeEvery, finds a loss
 // that no session reported, ends a loss after volumeStable good probes in a
 // row and leaves the one note when it does not heal.
 func (v *Monitor) Tick(ctx context.Context) {
@@ -113,7 +111,7 @@ func (v *Monitor) Tick(ctx context.Context) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	now := v.Clock.Now()
-	if !v.lastTick.IsZero() && now.Sub(v.lastTick) < v.every() {
+	if !v.lastTick.IsZero() && now.Sub(v.lastTick) < volumeEvery {
 		return
 	}
 	v.lastTick = now
@@ -128,11 +126,11 @@ func (v *Monitor) Tick(ctx context.Context) {
 		v.lost, v.good, v.noted = false, 0, false
 		return
 	}
-	if !v.noted && !v.noting && now.Sub(v.since) >= v.giveUp() && v.Note != nil {
+	if !v.noted && !v.noting && now.Sub(v.since) >= volumeGiveUp && v.Note != nil {
 		v.noting = true
 		text := fmt.Sprintf("外接卷访问被系统拒绝已超过 %s 仍未恢复（%s）。foreman 不会改动权限、点弹窗或重启服务；"+
 			"可能需要 owner 处理（授权后或需 restart 受影响的进程）。证据已存到证据目录。",
-			v.giveUp(), v.lossPath)
+			volumeGiveUp, v.lossPath)
 		v.wg.Add(1)
 		go v.leaveNote(ctx, text, v.since)
 	}
@@ -207,18 +205,4 @@ func (v *Monitor) logf(format string, args ...any) {
 	if v.Logf != nil {
 		v.Logf(format, args...)
 	}
-}
-
-func (v *Monitor) every() time.Duration {
-	if v.Every > 0 {
-		return v.Every
-	}
-	return volumeEvery
-}
-
-func (v *Monitor) giveUp() time.Duration {
-	if v.GiveUp > 0 {
-		return v.GiveUp
-	}
-	return volumeGiveUp
 }
