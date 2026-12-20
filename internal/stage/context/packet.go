@@ -45,6 +45,25 @@ func reviewPacket(section func(string, ...string), in Input) {
 	}
 }
 
+// guardedLines tells the reviewer which changed files are guarded paths and the
+// coder that guarded paths need no access_request (D-555, D-436): the owner's
+// approval is asked by the program at merge (H6), after review, so a missing
+// approval is never a finding and never a reason to request access.
+func guardedLines(in Input, reviewer bool) []string {
+	if !reviewer {
+		return []string{"The owner approves changes to guarded paths (for example .github) at merge: the program asks the owner then. Make the change the requirement needs, no wider; do not send an access_request for it."}
+	}
+	if len(in.Guarded) == 0 {
+		return nil
+	}
+	lines := []string{"These changed files are guarded paths. The program itself asks the owner to approve them at merge (H6), after this review, so approval that is not recorded yet is not a finding, whatever a boundary above says about approval.",
+		"Still review their content in full: a change that widens a trigger, adds permissions or secrets access, or edits beyond what the requirement needs stays a finding with its normal severity.", ""}
+	for _, f := range in.Guarded {
+		lines = append(lines, "- "+f)
+	}
+	return lines
+}
+
 // uncoveredLines lists the acceptance items no test with a covers marker was added
 // for, and asks the reviewer to judge each (D-294).
 func uncoveredLines(in Input) []string {

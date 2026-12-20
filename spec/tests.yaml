@@ -338,6 +338,7 @@ tests:
 - {"name":"test:coder-round-syncs-base-before-session","covers":["D-413"]}
 - {"name":"test:coder-session-falls-back-to-base-toolchain","covers":["D-183"]}
 - {"name":"test:coder-session-runs-l0-script","covers":["D-221"]}
+- {"name":"test:coder-told-guarded-paths-approved-at-merge","covers":["D-555"]}
 - {"name":"test:coder-waiver-recorded-on-run","covers":["D-224"]}
 - {"name":"test:collect-keeps-failure-note-and-class","covers":["D-200"]}
 - {"name":"test:config-check-judges-services-candidate","covers":["D-377"]}
@@ -643,7 +644,7 @@ tests:
 - {"name":"test:go-cache-prog-put-then-get-serves-overlay-and-base","covers":["D-178"]}
 - {"name":"test:go-cache-prog-rejects-body-that-is-not-its-output-hash","covers":["D-178"]}
 - {"name":"test:go-tmpdir-follows-run-tmpdir","covers":["D-499"]}
-- {"name":"test:guardrail-diff-needs-h6","covers":["D-053","D-061","D-063","guardrails:GR-1"]}
+- {"name":"test:guardrail-diff-needs-h6","covers":["D-053","D-061","D-063","D-555","guardrails:GR-1"]}
 - {"name":"test:guardrail-extra-holds-merge","covers":["D-311"]}
 - {"name":"test:guardrail-extra-untouched-merges","covers":["D-311"]}
 - {"name":"test:guardrail-list-from-spec","covers":["D-311"]}
@@ -1331,6 +1332,7 @@ tests:
 - {"name":"test:reviewer-context-renders-packet","covers":["D-155","D-162"]}
 - {"name":"test:reviewer-result-section-reviewer-fields","covers":["D-162"]}
 - {"name":"test:reviewer-sees-boundaries","covers":["D-111","protocol-run:PF-CTX"]}
+- {"name":"test:reviewer-told-guarded-paths-approved-at-merge","covers":["D-555"]}
 - {"name":"test:reviewer-turn-budget-default","covers":["D-155","D-157"]}
 - {"name":"test:rewarm-when-mirror-head-moves-while-idle","covers":["D-315"]}
 - {"name":"test:rewarm-with-failed-language-stays-current-and-keeps-caches","covers":["D-553"]}
@@ -1691,7 +1693,7 @@ tests:
 - {"name":"test:toolver-compare-equal-and-latest","covers":["D-535"]}
 - {"name":"test:toolver-draft-passes-inbox-validation","covers":["D-535"]}
 - {"name":"test:toolver-failure-isolated","covers":["D-535"]}
-- {"name":"test:toolver-files-one-requirement","covers":["D-535"]}
+- {"name":"test:toolver-files-one-requirement","covers":["D-535","D-555"]}
 - {"name":"test:toolver-follow-seeded-by-migration","covers":["D-535"]}
 - {"name":"test:toolver-follow-undecided","covers":["D-535"]}
 - {"name":"test:toolver-foreign-requirement-blocks","covers":["D-537"]}
@@ -1872,12 +1874,13 @@ tests:
 - {"name":"test:work-migration-sched-phase1-keeps-old-rows","covers":["D-187"]}
 - {"name":"test:work-migration-test-planning-to-queued","covers":["D-282"]}
 - {"name":"test:workflow-change-approved-merges","covers":["D-436"]}
-- {"name":"test:workflow-change-held-for-owner","covers":["D-436"]}
+- {"name":"test:workflow-change-held-for-owner","covers":["D-436","D-555"]}
 - {"name":"test:workflow-change-rejected-no-merge","covers":["D-436"]}
 - {"name":"test:workflow-free-diff-merges-unasked","covers":["D-436"]}
 - {"name":"test:workspace-adopt-remote-authenticates-the-fetch","covers":["D-333"]}
 - {"name":"test:workspace-adopt-remote-error-does-not-leak-token","covers":["D-333"]}
 - {"name":"test:workspace-adopt-remote-refreshes-session-repo","covers":["D-333"]}
+- {"name":"test:workspace-packet-lists-guarded-files","covers":["D-555"]}
 - {"name":"test:workspace-packet-reports-uncovered-items","covers":["D-294"]}
 - {"name":"test:workspace-session-base-branch-local","covers":["D-538"]}
 - {"name":"test:workspace-sync-base-brings-main-into-session-repo","covers":["D-413"]}

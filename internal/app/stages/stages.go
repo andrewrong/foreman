@@ -96,6 +96,9 @@ type Workspace struct {
 	Mirror *session.Mirror
 	Integ  *integrate.Dir
 	Ident  wsgit.Identity
+	// Guardrails is the H6 path list; the files of a review packet it matches are
+	// named to the reviewer (D-555).
+	Guardrails []model.Guardrail
 }
 
 func (w Workspace) CreateSessionRepo(ctx context.Context, reqID, dir string) (string, error) {
@@ -138,6 +141,11 @@ func (w Workspace) Packet(ctx context.Context, d sched.DiffSpec) sched.ReviewPac
 	base, head := w.Integ.StepRange(ctx, d.StepID, d.Branch, d.Base)
 	p := w.Integ.ReviewPacket(ctx, base, head, maxDiffBytes)
 	out := sched.ReviewPacket{Stat: p.Stat, Diff: p.Diff, Truncated: p.Truncated, DiffBytes: p.DiffBytes, Range: p.Range}
+	for _, f := range p.Files {
+		if len(model.Hits(w.Guardrails, []string{f})) > 0 {
+			out.Guarded = append(out.Guarded, f)
+		}
+	}
 	for _, o := range p.Omitted {
 		out.Omitted = append(out.Omitted, sched.OmittedFile(o))
 	}

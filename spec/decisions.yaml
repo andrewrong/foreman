@@ -3348,3 +3348,9 @@ decisions:
     enforced_by: "test:volume-loss-confirmed-by-direct-probe；test:volume-sandbox-eperm-is-not-volume-loss；test:volume-periodic-probe-detects-loss；test:volume-note-only-when-not-healed；test:volume-evidence-saved；test:volume-evidence-bounded-and-pruned；test:volume-evidence-failure-does-not-block-recovery；test:volume-loss-holds-dispatch-and-resumes；test:volume-note-reaches-main-window；test:scheduler-volume-loss-requeues-run；test:scheduler-volume-requeue-bounded；test:volume-denied-database-keeps-probing-and-resumes；test:volume-session-end-needs-direct-probe；test:scheduler-volume-loss-requeues-stage-failures"
     status: active
     # end D-542
+  - id: D-555
+    date: 2026-12-20
+    statement: "（任务 558；事因：R-optdesk-347（工具升级）必须改 .github，需求的边界写着“改 .github 需要 owner 批准（D-436）”，reviewer 提示词要求触及边界即 blocking，于是 reviewer 因“批准未记录”退回，而批准只能在 merge 阶段（H6）给，修复轮次被耗尽；coder 又去发 access_request，必被拒）D-555 澄清 D-436 ③ 的批准时点，不改批准规则：① owner 对护栏路径（G-05 .github/** 及护栏清单其余条目）的批准在 merge 阶段、按当前 head 给（H6，不变）；review 阶段不要求也不记录这份批准。② reviewer 的包由程序加一节 Guarded paths：列出本次评审范围内命中护栏清单的已改文件（程序按 glob 判定，不靠模型），并写明程序会在 merge 前问 owner，所以“批准尚未记录”不是问题；无论需求边界（含已存库的旧文本）怎么写都如此。reviewer 仍要完整评审这些文件的内容：放宽触发条件、加权限或密钥访问、改动超出需求范围，照常 blocking。③ coder 的 context 告知：护栏路径的批准在 merge 时由 owner 给，不需要也不要发 access_request。④ 工具升级草稿的边界改为“对 .github 的编辑只限所列工具的版本固定，owner 在 merge 批准”。⑤ merge 阶段的 H6 闸门不变：命中护栏且 GuardrailApproved 不是当前 head，则无论 reviewer 是否通过都停在 H6。"
+    enforced_by: "test:reviewer-told-guarded-paths-approved-at-merge；test:coder-told-guarded-paths-approved-at-merge；test:workspace-packet-lists-guarded-files；test:toolver-files-one-requirement；test:guardrail-diff-needs-h6；test:workflow-change-held-for-owner"
+    status: active
+    # end D-555

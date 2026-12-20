@@ -17,6 +17,7 @@ type Packet struct {
 	Omitted   []OmittedFile // the files left out of Diff, with their changed lines
 	DiffBytes int           // size of the full diff, before any cut
 	Range     string        // base...head as short shas: exactly what the diff was taken between
+	Files     []string      // every changed path of the range, even those a cut diff leaves out
 }
 
 // OmittedFile is a changed file that did not fit into the packet's diff.
@@ -71,6 +72,9 @@ func (d *Dir) ReviewPacket(ctx context.Context, base, head string, maxBytes int)
 	}
 	if out, err := git("--stat=100"); err == nil {
 		p.Stat = clipTo(strings.TrimRight(out, "\n"), statBytes)
+	}
+	if out, err := git("--name-only", "-z"); err == nil {
+		p.Files = strings.Split(strings.TrimRight(out, "\x00"), "\x00")
 	}
 	full, err := git("-U3")
 	if err != nil {
