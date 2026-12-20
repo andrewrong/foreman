@@ -17,6 +17,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/app/failure"
+	"github.com/andrewrong/foreman/internal/app/volume"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
@@ -273,7 +274,7 @@ type App struct {
 	// run-note session (D-206).
 	noterIn *policy.Inputs
 	// volume watches for the OS denying foreman its volume (D-542).
-	volume *failure.Volume
+	volume *volume.Monitor
 	// Startup is the list of D-047 check lines (what `foreman status` prints).
 	Startup []recover.Check
 

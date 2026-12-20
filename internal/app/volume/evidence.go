@@ -1,4 +1,4 @@
-package failure
+package volume
 
 import (
 	"bytes"
@@ -15,13 +15,13 @@ import (
 	"github.com/andrewrong/foreman/internal/procid"
 )
 
-// VolumeEvidence saves what is known the moment the volume is found denied
+// Evidence saves what is known the moment the volume is found denied
 // (D-542 2) into a directory that stays writable when the volume is not: the
 // time, the failing path and operation, the foreman processes with their
 // executable and whether that file still exists, and the macOS log of tccd and
 // sandboxd around the moment. Everything is bounded (size, time, files kept)
 // and nothing it does can fail the caller.
-type VolumeEvidence struct {
+type Evidence struct {
 	Dir         string
 	Keep        int           // files kept; default 10
 	MaxLogBytes int           // tail of the log kept; default 64 KiB
@@ -34,13 +34,13 @@ type VolumeEvidence struct {
 }
 
 // Collect writes one evidence file and prunes old ones. Errors are logged only.
-func (e *VolumeEvidence) Collect(ctx context.Context, l Loss) {
+func (e *Evidence) Collect(ctx context.Context, l Loss) {
 	if err := e.collect(ctx, l); err != nil && e.Logf != nil {
 		e.Logf("volume evidence not saved: %v", err)
 	}
 }
 
-func (e *VolumeEvidence) collect(ctx context.Context, l Loss) error {
+func (e *Evidence) collect(ctx context.Context, l Loss) error {
 	if err := os.MkdirAll(e.Dir, 0o700); err != nil {
 		return err
 	}
@@ -77,7 +77,7 @@ func (e *VolumeEvidence) collect(ctx context.Context, l Loss) error {
 	return e.prune()
 }
 
-func (e *VolumeEvidence) exists(p string) bool {
+func (e *Evidence) exists(p string) bool {
 	if e.Exists != nil {
 		return e.Exists(p)
 	}
@@ -87,7 +87,7 @@ func (e *VolumeEvidence) exists(p string) bool {
 
 // logTail runs the log command under its own time limit; partial output of a
 // failed or cut-off run is still kept.
-func (e *VolumeEvidence) logTail(ctx context.Context) []byte {
+func (e *Evidence) logTail(ctx context.Context) []byte {
 	limit := e.Limit
 	if limit <= 0 {
 		limit = time.Minute
@@ -120,7 +120,7 @@ func (e *VolumeEvidence) logTail(ctx context.Context) []byte {
 }
 
 // prune keeps the newest Keep files (the names sort by time).
-func (e *VolumeEvidence) prune() error {
+func (e *Evidence) prune() error {
 	keep := e.Keep
 	if keep <= 0 {
 		keep = 10

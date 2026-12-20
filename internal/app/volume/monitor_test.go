@@ -1,4 +1,4 @@
-package failure
+package volume
 
 import (
 	"context"
@@ -46,7 +46,7 @@ func (d *denyProbe) probe(path string) error {
 var errEperm = &os.PathError{Op: "open", Path: "/vol", Err: syscall.EPERM}
 
 type volRig struct {
-	v     *Volume
+	v     *Monitor
 	p     *denyProbe
 	clk   *clock.Fake
 	mu    sync.Mutex
@@ -57,11 +57,16 @@ type volRig struct {
 func newVolRig(t *testing.T) *volRig {
 	t.Helper()
 	r := &volRig{p: &denyProbe{}, clk: clock.NewFake(time.Date(2026, 12, 20, 9, 49, 45, 0, time.UTC))}
-	r.v = &Volume{
+	r.v = &Monitor{
 		Paths: func() []string { return []string{"/vol/home", "/vol/proj"} },
 		Probe: r.p.probe, Clock: r.clk,
 		Evidence: func(_ context.Context, l Loss) { r.mu.Lock(); r.loss = append(r.loss, l); r.mu.Unlock() },
-		Note:     func(_ context.Context, s string) { r.mu.Lock(); r.notes = append(r.notes, s); r.mu.Unlock() },
+		Note: func(_ context.Context, s string) error {
+			r.mu.Lock()
+			r.notes = append(r.notes, s)
+			r.mu.Unlock()
+			return nil
+		},
 	}
 	return r
 }
@@ -172,6 +177,7 @@ func TestVolumeNoteOnlyWhenNotHealed(t *testing.T) {
 	r.v.Tick(ctx)
 	r.clk.Advance(volumeEvery)
 	r.v.Tick(ctx)
+	r.v.Wait()
 	if len(r.notes) != 1 {
 		t.Fatalf("notes = %d, want exactly 1: %v", len(r.notes), r.notes)
 	}
@@ -187,7 +193,7 @@ func TestVolumeNoteOnlyWhenNotHealed(t *testing.T) {
 func TestVolumeEvidenceSaved(t *testing.T) {
 	dir := t.TempDir()
 	exists := map[string]bool{"/rel/old/foreman": false, "/rel/new/foreman": true}
-	e := &VolumeEvidence{
+	e := &Evidence{
 		Dir: dir, Clock: clock.NewFake(time.Date(2026, 12, 20, 9, 49, 45, 0, time.UTC)),
 		Procs: func() ([]procid.Proc, error) {
 			return []procid.Proc{{Pid: 11, Exe: "/rel/old/foreman"}, {Pid: 12, Exe: "/rel/new/foreman"}, {Pid: 13, Exe: "/usr/bin/vim"}}, nil
@@ -223,7 +229,7 @@ func TestVolumeEvidenceBoundedAndPruned(t *testing.T) {
 	dir := t.TempDir()
 	clk := clock.NewFake(time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC))
 	big := strings.Repeat("tccd line of the log\n", 100_000)
-	e := &VolumeEvidence{Dir: dir, Clock: clk, Keep: 3, MaxLogBytes: 4096,
+	e := &Evidence{Dir: dir, Clock: clk, Keep: 3, MaxLogBytes: 4096,
 		Procs: func() ([]procid.Proc, error) { return nil, nil },
 		Run:   func(context.Context, string, ...string) ([]byte, error) { return []byte(big + "LAST LINE\n"), nil },
 	}
@@ -253,7 +259,7 @@ func TestVolumeEvidenceFailureDoesNotBlockRecovery(t *testing.T) {
 	if err := os.WriteFile(blocked, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	e := &VolumeEvidence{Dir: filepath.Join(blocked, "sub"), Clock: clock.NewFake(time.Unix(1_800_000_000, 0)),
+	e := &Evidence{Dir: filepath.Join(blocked, "sub"), Clock: clock.NewFake(time.Unix(1_800_000_000, 0)),
 		Procs: func() ([]procid.Proc, error) { return nil, errors.New("ps failed") },
 		Run:   func(context.Context, string, ...string) ([]byte, error) { return nil, errors.New("no log") },
 	}
@@ -270,5 +276,102 @@ func TestVolumeEvidenceFailureDoesNotBlockRecovery(t *testing.T) {
 	}
 	if r.v.Held() {
 		t.Fatal("a failing evidence collector kept dispatch held")
+	}
+}
+
+// test:volume-denied-database-keeps-probing-and-resumes (D-542 3, 5): the daemon's
+// own home and work.db answer EPERM. It saves evidence into a directory off the
+// volume, keeps probing at the set pace (no spin), retries the main-window note
+// until one write succeeds, and lets dispatch go once access is back.
+func TestVolumeDeniedDatabaseKeepsProbingAndResumes(t *testing.T) {
+	dir := t.TempDir()
+	r := newVolRig(t)
+	e := &Evidence{Dir: dir, Clock: r.clk,
+		Procs: func() ([]procid.Proc, error) { return nil, nil },
+		Run:   func(context.Context, string, ...string) ([]byte, error) { return []byte("tccd denied\n"), nil },
+	}
+	r.v.Evidence = e.Collect
+	dbDenied, attempts := true, 0
+	r.v.Note = func(_ context.Context, s string) error {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		attempts++
+		if dbDenied {
+			return &os.PathError{Op: "open", Path: "work.db", Err: syscall.EPERM}
+		}
+		r.notes = append(r.notes, s)
+		return nil
+	}
+	ctx := context.Background()
+	r.p.set("/vol/home", errEperm)
+	r.p.set("/vol/proj", errEperm)
+	if !r.v.Confirm(ctx, "/vol/home/work.db", "open") {
+		t.Fatal("loss not confirmed")
+	}
+	r.v.Wait()
+	if files, _ := filepath.Glob(filepath.Join(dir, "volume-loss-*.txt")); len(files) != 1 {
+		t.Fatalf("evidence files = %v", files)
+	}
+	probes := len(r.p.seen)
+	r.clk.Advance(volumeGiveUp)
+	for i := 0; i < 3; i++ { // many ticks inside one probe interval must not probe again
+		r.v.Tick(ctx)
+	}
+	r.v.Wait()
+	if got := len(r.p.seen) - probes; got != 2 {
+		t.Fatalf("%d probes for ticks inside one interval, want one round of 2 (no spin)", got)
+	}
+	for i := 0; i < 3; i++ { // the database stays denied: the note is retried, not given up
+		r.clk.Advance(volumeEvery)
+		r.v.Tick(ctx)
+		r.v.Wait()
+	}
+	if attempts < 2 || len(r.notes) != 0 || !r.v.Held() {
+		t.Fatalf("attempts=%d notes=%v held=%v: want retries, no note yet, still held", attempts, r.notes, r.v.Held())
+	}
+	dbDenied = false
+	r.clk.Advance(volumeEvery)
+	r.v.Tick(ctx)
+	r.v.Wait()
+	if len(r.notes) != 1 {
+		t.Fatalf("notes = %v, want exactly one once the database is writable", r.notes)
+	}
+	r.p.set("/vol/home", nil)
+	r.p.set("/vol/proj", nil)
+	for i := 0; i < 2; i++ {
+		r.clk.Advance(volumeEvery)
+		r.v.Tick(ctx)
+	}
+	if r.v.Held() {
+		t.Fatal("dispatch still held after access returned")
+	}
+}
+
+// test:volume-session-end-needs-direct-probe (D-542 1): a session stream that
+// ends on "operation not permitted" is volume loss only when the daemon's own
+// probe is denied; the refused path goes to the probe and to the evidence.
+func TestVolumeSessionEndNeedsDirectProbe(t *testing.T) {
+	r := newVolRig(t)
+	runDir := t.TempDir()
+	line := "{\"result\":\"cat: /vol/home/x.go: Operation not permitted\"}\n"
+	if err := os.WriteFile(filepath.Join(runDir, "stdout.log"), []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, ok := r.v.SessionEnd(ctx, runDir); ok {
+		t.Fatal("a refusal only inside the sandbox was taken for volume loss")
+	}
+	r.p.set("/vol/home", errEperm)
+	why, ok := r.v.SessionEnd(ctx, runDir)
+	r.v.Wait()
+	if !ok || !strings.Contains(why, "/vol/home/x.go") || len(r.loss) != 1 {
+		t.Fatalf("why=%q ok=%v evidence=%v", why, ok, r.loss)
+	}
+	other := t.TempDir()
+	os.WriteFile(filepath.Join(other, "stdout.log"), []byte("{\"result\":\"all good\"}\n"), 0o600)
+	r2 := newVolRig(t)
+	r2.p.set("/vol/home", errEperm)
+	if _, ok := r2.v.SessionEnd(ctx, other); ok || len(r2.p.seen) != 0 {
+		t.Fatalf("a session without a refusal probed the volume: ok=%v seen=%v", ok, r2.p.seen)
 	}
 }

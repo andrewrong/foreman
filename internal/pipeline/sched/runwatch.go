@@ -201,19 +201,29 @@ func (s *Scheduler) pauseOnVolume(ctx context.Context, job SessionJob) (bool, er
 	if !ok {
 		return false, nil
 	}
-	if err := recover.PrepareVolumePause(s.d.Procs, job.RunDir); err != nil {
-		return false, err
+	return true, s.requeueForVolume(ctx, job.RunID, job.StepID, job.RunDir, why)
+}
+
+// requeueForVolume is the one way a Run goes back to pending for a denied
+// volume, whatever stage it ran: the requeue is counted in its run directory,
+// its logs are kept aside, the note says why. No event is applied.
+func (s *Scheduler) requeueForVolume(ctx context.Context, runID, stepID, runDir, why string) error {
+	if err := os.MkdirAll(runDir, 0o700); err != nil {
+		return err
 	}
-	s.forgetSilent(job.RunID)
-	s.noteCause("", job.StepID, "pause", "volume")
-	s.logf("run %s of %s ended because the volume was denied (%s): the Run starts again once access is back", job.RunID, job.StepID, why)
+	if err := recover.PrepareVolumePause(s.d.Procs, runDir); err != nil {
+		return err
+	}
+	s.forgetSilent(runID)
+	s.noteCause("", stepID, "pause", "volume")
+	s.logf("run %s of %s ended because the volume was denied (%s): the Run starts again once access is back", runID, stepID, why)
 	if err := s.d.DB.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE runs SET note = ? WHERE id = ?`, "volume: "+why, job.RunID)
+		_, err := tx.ExecContext(ctx, `UPDATE runs SET note = ? WHERE id = ?`, "volume: "+why, runID)
 		return err
 	}); err != nil {
-		return false, err
+		return err
 	}
-	return true, s.setRunStatus(ctx, job.RunID, "running", "pending")
+	return s.setRunStatus(ctx, runID, "running", "pending")
 }
 
 // quotaSummary is the CLI's last output line (redacted, at most 500 bytes) and

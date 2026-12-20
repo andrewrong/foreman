@@ -47,7 +47,7 @@ func (s *Scheduler) execute(ctx context.Context, st stepRow, req reqRow, run run
 	if out.Err != nil && errors.Is(context.Cause(ctx), context.DeadlineExceeded) {
 		out.Err = fmt.Errorf("handler timed out after %s: %w", limit, out.Err)
 	}
-	return out
+	return s.requeueOnVolume(ctx, st, run, out)
 }
 
 func (s *Scheduler) runDir(runID string) string { return filepath.Join(s.d.Home, "runs", runID) }
