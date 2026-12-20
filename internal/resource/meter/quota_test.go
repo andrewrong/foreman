@@ -85,3 +85,15 @@ func TestQuotaRestoreAfterRestart(t *testing.T) {
 		t.Fatalf("sunk %d times, want only the live event", sunk)
 	}
 }
+
+// A zero ModelFloorPct keeps the registry floor of 10; a set one replaces it.
+func TestModelFloorPctOverridesDefault(t *testing.T) {
+	c := DefaultConfig()
+	if k, _ := c.Resolve("model/claude/a/5h"); k.Floor.Pct != 10 {
+		t.Fatalf("default floor = %d, want 10", k.Floor.Pct)
+	}
+	c.ModelFloorPct = 5
+	if k, _ := c.Resolve("model/claude/a/5h"); k.Floor.Pct != 5 || k.Warn.Pct != 30 {
+		t.Fatalf("floor/warn = %d/%d, want 5/30", k.Floor.Pct, k.Warn.Pct)
+	}
+}

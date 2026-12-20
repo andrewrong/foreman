@@ -16,7 +16,7 @@ import (
 // TestModelQuotaFloorConfigReachesGate: runtime.toml
 // resources.model_quota_floor_percent=5 makes the composed daemon's dispatch
 // gate pause the model quota only at 95% used, and its status report that
-// pause line; unset keeps the default floor of 10 (pause at 90%).
+// pause line.
 func TestModelQuotaFloorConfigReachesGate(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -24,7 +24,7 @@ func TestModelQuotaFloorConfigReachesGate(t *testing.T) {
 		floor        int
 		wantPausePct int64
 		okAt91       bool
-	}{{"floor 5", 5, 95, true}, {"unset keeps 10", 0, 90, false}} {
+	}{{"floor 5", 5, 95, true}} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := NewFixture(t)
