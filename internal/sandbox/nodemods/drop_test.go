@@ -44,3 +44,46 @@ func TestNodeModulesLinksOfAnOlderVersionDropped(t *testing.T) {
 		t.Errorf("a real node_modules was touched: %q %v", b, err)
 	}
 }
+
+// test:node-modules-stale-links-in-a-marked-dir-are-replaced (D-563): a pnpm
+// that ran in a checkout whose unit lacked a member (D-557) left its own
+// relative links in that member's node_modules, next to our marker. They are
+// not ours and not a real install: the unit links over them instead of giving
+// up and dropping the root's links too, which left a Run (the reviewer) a
+// node_modules with neither .bin nor .pnpm. A real entry there is still kept.
+func TestNodeModulesStaleLinksInAMarkedDirAreReplaced(t *testing.T) {
+	t.Parallel()
+	master, ver, _, rec, _ := captured(t)
+	co := checkout(t)
+	write(t, co, map[string]string{"web/node_modules/" + Marker: rec["web"].Dir + "\n"})
+	for _, l := range []string{"dep", "gone"} {
+		if err := os.Symlink("../../node_modules/.pnpm/dep@1/node_modules/dep", filepath.Join(co, "web/node_modules", l)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if linked := Sync(ver, co); !linked["web"] {
+		t.Fatalf("linked = %v, want web: stale links of pnpm blocked the unit", linked)
+	}
+	for _, p := range []string{"node_modules/.pnpm", "node_modules/.bin", "web/node_modules/dep"} {
+		if !isLink(filepath.Join(co, p)) {
+			t.Errorf("%s is not a link", p)
+		}
+	}
+	got, err := filepath.EvalSymlinks(filepath.Join(co, "web/node_modules/dep/index.js"))
+	want, _ := filepath.EvalSymlinks(filepath.Join(master, "v-0", StoreDir, rec["web"].Dir, "node_modules/.pnpm/dep@1/node_modules/dep/index.js"))
+	if err != nil || got != want {
+		t.Errorf("web dep resolves to %q (%v), want %q", got, err, want)
+	}
+	if !exists(filepath.Join(co, "web/node_modules/gone")) {
+		t.Error("a link that is not part of the unit was removed")
+	}
+
+	co2 := checkout(t)
+	write(t, co2, map[string]string{"web/node_modules/" + Marker: rec["web"].Dir + "\n", "web/node_modules/dep/own.js": "mine\n"})
+	if linked := Sync(ver, co2); len(linked) != 0 {
+		t.Fatalf("linked = %v over a real directory", linked)
+	}
+	if b, err := os.ReadFile(filepath.Join(co2, "web/node_modules/dep/own.js")); err != nil || string(b) != "mine\n" {
+		t.Errorf("a real directory was touched: %q %v", b, err)
+	}
+}

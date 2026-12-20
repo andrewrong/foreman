@@ -131,11 +131,25 @@ func linkDir(master, src, nm, unit string) bool {
 		if t, ours := ourLink(master, p); ours && t == target {
 			continue
 		}
+		if !clearForeignLink(p) {
+			return false
+		}
 		if err := os.Symlink(target, p); err != nil {
 			return false
 		}
 	}
 	return true
+}
+
+// clearForeignLink removes p when it is a symlink of someone else's (D-563: the
+// relative links a pnpm left when it ran here before the unit had this
+// member). A real file or directory is kept, so the link then fails on it.
+func clearForeignLink(p string) bool {
+	fi, err := os.Lstat(p)
+	if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		return true
+	}
+	return os.Remove(p) == nil
 }
 
 // ourLink reports where p points when it is a symlink into the cache master.
