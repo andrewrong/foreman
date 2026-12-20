@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/keeper/services"
@@ -31,7 +32,10 @@ func TestKeeperDeployKeepsReleaseInUse(t *testing.T) {
 		return err == nil
 	}
 	deployNew := func(n int) string {
+		// Distinct deploy stamps: with equal stamps prune orders by sha and a
+		// release may be kept as one of the newest, with no "kept, pid" line.
 		t.Helper()
+		r.Clk.Advance(time.Minute)
 		r.Put("extra", fmt.Sprint(n))
 		sha := r.Commit("ok")
 		if res := r.Deploy(s); res.Result != deploy.ResultOK {
