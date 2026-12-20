@@ -35,11 +35,11 @@ func volumeRig(t *testing.T, end func(ctx context.Context, runDir string) (strin
 	return s, &timeoutStage{}, SessionJob{RunID: "rv", StepID: "R-v-1/S1", Role: RoleCoder, RunDir: dir}
 }
 
-func volRunStatus(t *testing.T, s *Scheduler) string {
+func volRunStatus(t *testing.T, s *Scheduler, id string) string {
 	t.Helper()
 	var st string
 	err := s.d.DB.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT status || '|' || COALESCE(note, '') FROM runs WHERE id = 'rv'`).Scan(&st)
+		return tx.QueryRow(`SELECT status || '|' || COALESCE(note, '') FROM runs WHERE id = ?`, id).Scan(&st)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -65,7 +65,7 @@ func TestSchedulerVolumeLossRequeuesRun(t *testing.T) {
 	if stage.collected != 0 {
 		t.Fatal("the stage collected a result the session never made")
 	}
-	if got := volRunStatus(t, s); got != "pending|volume: open /vol/proj/x.go: operation not permitted" {
+	if got := volRunStatus(t, s, "rv"); got != "pending|volume: open /vol/proj/x.go: operation not permitted" {
 		t.Fatalf("run = %q", got)
 	}
 	for _, f := range []string{"volume-stdout.log"} {
@@ -88,7 +88,7 @@ func TestSchedulerVolumeRequeueBounded(t *testing.T) {
 		if _, _, err := s.driveSession(context.Background(), stage, job); err != nil {
 			t.Fatal(err)
 		}
-		if got := volRunStatus(t, s); got[:7] != "pending" {
+		if got := volRunStatus(t, s, "rv"); got[:7] != "pending" {
 			t.Fatalf("requeue %d: run = %q", i, got)
 		}
 		execSQL(t, s, `UPDATE runs SET status = 'running' WHERE id = 'rv'`)
@@ -111,10 +111,9 @@ func TestSchedulerVolumeRequeueBounded(t *testing.T) {
 type volStage struct {
 	ev  model.Event
 	err error
-	n   int
 }
 
-func (c *volStage) Run(context.Context, CheckJob) (model.Event, error) { c.n++; return c.ev, c.err }
+func (c *volStage) Run(context.Context, CheckJob) (model.Event, error) { return c.ev, c.err }
 
 // volumeCheckRig is a requirement whose check Run (pending) is driven through
 // execute, the dispatcher every stage goes through.
@@ -141,17 +140,6 @@ func volumeCheckRig(t *testing.T, stage *volStage, text func(context.Context, st
 	}
 }
 
-func volCheckStatus(t *testing.T, s *Scheduler) string {
-	t.Helper()
-	var st string
-	if err := s.d.DB.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT status || '|' || COALESCE(note, '') FROM runs WHERE id = 'rc'`).Scan(&st)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	return st
-}
-
 // test:scheduler-volume-loss-requeues-stage-failures (D-542 1, 4): an L0 check
 // that failed with an infra event, or a stage that failed with an error, while
 // the daemon's own probe is denied, is requeued: no event and no error reach
@@ -170,7 +158,7 @@ func TestSchedulerVolumeLossRequeuesStageFailures(t *testing.T) {
 		if out.Event != nil || out.Err != nil {
 			t.Fatalf("outcome = %+v, want nothing for the step", out)
 		}
-		if got := volCheckStatus(t, s); got != "pending|volume: operation not permitted at /vol/proj" {
+		if got := volRunStatus(t, s, "rc"); got != "pending|volume: operation not permitted at /vol/proj" {
 			t.Fatalf("run = %q", got)
 		}
 		if len(asked) != 1 || !strings.Contains(asked[0], "/vol/proj/go.mod") {
@@ -193,7 +181,7 @@ func TestSchedulerVolumeLossRequeuesStageFailures(t *testing.T) {
 		if out := run(); out.Err != nil || out.Event != nil {
 			t.Fatalf("outcome = %+v, want the error held back", out)
 		}
-		if got := volCheckStatus(t, s); got != "pending|volume: denied" {
+		if got := volRunStatus(t, s, "rc"); got != "pending|volume: denied" {
 			t.Fatalf("run = %q", got)
 		}
 	})
