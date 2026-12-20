@@ -23,13 +23,14 @@ func (m *Monitor) SessionEnd(ctx context.Context, runDir string) (string, bool) 
 
 // Refused is the same question for any failure text (RunWatch.VolumeText):
 // a stage error or an L0 infra detail. It is volume loss when the text says
-// "operation not permitted" (or the monitor is already in a loss) and the
-// daemon's own direct probe is denied too. Nil-safe.
+// "operation not permitted" and the daemon's own direct probe is denied too (a
+// loss already declared does not widen this: a genuine failure, such as a
+// failing test, is never taken for the volume). Nil-safe.
 func (m *Monitor) Refused(ctx context.Context, text string) (string, bool) {
 	if m == nil {
 		return "", false
 	}
-	if !strings.Contains(strings.ToLower(text), "operation not permitted") && !m.Held() {
+	if !strings.Contains(strings.ToLower(text), "operation not permitted") {
 		return "", false
 	}
 	var path string

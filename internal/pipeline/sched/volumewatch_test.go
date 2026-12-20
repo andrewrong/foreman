@@ -124,7 +124,6 @@ func volumeCheckRig(t *testing.T, stage *volStage, text func(context.Context, st
 	s.pj("R-p-1").Check = stage
 	s.d.Watch.VolumeText = text
 	s.d.Spawn = func(f func()) { f() } // the check ends inside the call that starts it
-	execSQL(t, s, `UPDATE steps SET stage = 'check' WHERE id = 'R-p-1/S1'`)
 	execSQL(t, s, `INSERT INTO runs (id, req_id, role, status, pid, pid_start, spec_version, dir, config_rev, started_at)
 		VALUES ('rc', 'R-p-1', 'coder', 'pending', 4242, 'x', 1, ?, 1, '2026-11-01T00:00:00.000000000Z')`, t.TempDir())
 	ctx := context.Background()
@@ -137,8 +136,8 @@ func volumeCheckRig(t *testing.T, stage *volStage, text func(context.Context, st
 		if err != nil {
 			t.Fatal(err)
 		}
-		out := s.execute(ctx, st, req, runRow{ID: "rc"})
-		return out
+		st.Stage = "check"
+		return s.execute(ctx, st, req, runRow{ID: "rc"})
 	}
 }
 

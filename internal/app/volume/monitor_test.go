@@ -374,4 +374,12 @@ func TestVolumeSessionEndNeedsDirectProbe(t *testing.T) {
 	if _, ok := r2.v.SessionEnd(ctx, other); ok || len(r2.p.seen) != 0 {
 		t.Fatalf("a session without a refusal probed the volume: ok=%v seen=%v", ok, r2.p.seen)
 	}
+	// While the loss lasts, a genuine failure (no refusal in its text) is not
+	// taken for the loss: it must reach the step, not be requeued.
+	if _, ok := r.v.Refused(ctx, "--- FAIL: TestPrice (0.00s)\n    price_test.go:12: got 3, want 4"); ok {
+		t.Fatal("a plain test failure during a loss was taken for volume loss")
+	}
+	if _, ok := r.v.Refused(ctx, "open /vol/home/y.go: operation not permitted"); !ok {
+		t.Fatal("a refusal during a loss was not taken for volume loss")
+	}
 }
