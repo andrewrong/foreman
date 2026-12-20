@@ -22,6 +22,7 @@ func TestGoCacheInTmpDecision(t *testing.T) {
 		{"run dir elsewhere", root, elsewhere, true},
 		{"run dir under the root", root, filepath.Join(root, "fm-hl-abc123"), false},
 	}
+	t.Setenv(shorttmp.MinFreeEnv, "1") // the host's real free space is not under test
 	for _, c := range cases {
 		t.Setenv(TmpRootEnv, c.env)
 		if got := GoCacheInTmp(c.run); got != c.want {
@@ -36,6 +37,7 @@ func TestGoCacheInTmpNeedsFreeSpace(t *testing.T) {
 	root := testkit.TinyDir(t)
 	elsewhere := t.TempDir()
 	t.Setenv(TmpRootEnv, root)
+	t.Setenv(shorttmp.MinFreeEnv, "1") // the host's real free space is not under test
 	if !GoCacheInTmp(elsewhere) {
 		t.Fatal("with room, the overlay belongs in the tmp root")
 	}

@@ -51,10 +51,11 @@ func WarmCurrent(master, commit string) bool {
 }
 
 // nodeRecordReadable reports whether version dir holds a node-inputs record
-// (D-180); a cache without one is extended in place by the next warm-up.
+// (D-180); a cache without one, or whose pnpm units were captured by older code
+// (D-557), is extended in place by the next warm-up.
 func nodeRecordReadable(dir string) bool {
-	_, ok := nodemods.LoadRecord(dir)
-	return ok
+	rec, ok := nodemods.LoadRecord(dir)
+	return ok && rec.Current()
 }
 
 // WarmedCommit returns the commit the warm cache in master was built from, or

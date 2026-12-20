@@ -80,6 +80,7 @@ func TestWarmScratchInTmpRoot(t *testing.T) {
 	k := newGoWarmKit(t)
 	root := testkit.TinyDir(t)
 	t.Setenv(TmpRootEnv, root)
+	t.Setenv(shorttmp.MinFreeEnv, "1") // the host's real free space is not under test
 	k.warm(t)
 	seen := 0
 	for _, l := range k.lines(t, k.log) {
