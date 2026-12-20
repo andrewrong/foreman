@@ -67,15 +67,11 @@ func (e *crashEnv) tick(app *app.App) {
 	}
 }
 
-// release lets blocked coder sessions go on: opening the FIFO for writing
-// completes the reader's open, closing it gives the reader its end of file.
+// release lets one blocked coder session go on: it writes the byte the
+// session waits for on the FIFO.
 func (e *crashEnv) release() {
 	e.t.Helper()
-	w, err := os.OpenFile(e.fifo, os.O_WRONLY, 0)
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	w.Close()
+	ReleaseFIFO(e.t, e.fifo)
 }
 
 // drive ticks until cond holds, at most 150 times, one daemon tick
