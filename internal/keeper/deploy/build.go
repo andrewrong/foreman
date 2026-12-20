@@ -159,13 +159,22 @@ func (d *Deployer) install(svc *services.Service, sha string) error {
 		return err
 	}
 	final := filepath.Join(rel, sha)
+	if _, err := os.Stat(final); err == nil {
+		// Same commit, same artifacts: never pull the files from under a
+		// process, nor when that cannot be told (D-548); the copy there stays.
+		ps, perr := d.procs()
+		if pid := services.Holder(final, ps); perr != nil || pid != 0 {
+			d.logf("keeper: service %s: release %s kept as it is (pid %d runs from it, or in use unknown: %v); the new copy is dropped", svc.Name, sha, pid, perr)
+			return os.RemoveAll(tmp)
+		}
+	}
 	if err := os.RemoveAll(final); err != nil {
 		return err
 	}
 	return os.Rename(tmp, final)
 }
 
-const stampFile = ".deployed"
+const stampFile = services.StampFile
 
 func CopyTree(src, dst string) error {
 	return filepath.WalkDir(src, func(p string, e fs.DirEntry, err error) error {
