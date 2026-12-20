@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -81,9 +82,32 @@ func (h *Health) PreflightLines() []string {
 	case rec.OK:
 		return []string{fmt.Sprintf("项目 %s 开工前自检：通过（%s，%s）", h.Project, short7(rec.Head), rec.At)}
 	case !rec.Env:
+		if cmd, code, ok := killedCommand(rec.LogTail); ok {
+			return []string{fmt.Sprintf("项目 %s 开工前自检：命令 %s 被系统杀掉（exit %s，多半是内存不足或超时），不是项目自己的测试失败（%s）", h.Project, cmd, code, short7(rec.Head))}
+		}
 		return []string{fmt.Sprintf("项目 %s 开工前自检：环境可用，项目自己的测试未通过（%s）", h.Project, short7(rec.Head))}
 	}
 	out := h.Lines()
 	out[0] = strings.Replace(out[0], "体检未通过", "开工前自检：未通过", 1)
 	return out
 }
+
+// killedCommand reads the "command: <argv> (exit N)" head of a failure log and
+// reports the command when N says a signal ended it: 137 and 143 are 128+9 and
+// 128+15, 247 is 128+119 as some runners report it, -9 is the raw signal. This
+// only words the display; whether the failure counts as environment is decided
+// elsewhere and not changed (D-546).
+func killedCommand(logTail string) (cmd, code string, ok bool) {
+	head, _, _ := strings.Cut(logTail, "\n")
+	m := killedHead.FindStringSubmatch(head)
+	if m == nil {
+		return "", "", false
+	}
+	switch m[2] {
+	case "137", "143", "247", "-9":
+		return m[1], m[2], true
+	}
+	return "", "", false
+}
+
+var killedHead = regexp.MustCompile(`^command: (.+) \(exit (-?\d+)\)$`)

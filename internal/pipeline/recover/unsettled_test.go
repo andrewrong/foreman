@@ -2,7 +2,6 @@ package recover
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -24,8 +23,8 @@ func TestOnboardingUnsettledListsRuntimeSelfCheck(t *testing.T) {
 		}
 	}
 	got := o.Unsettled()
-	if d := got["unknown"]; !strings.Contains(d, "S2") || !strings.Contains(d, "unknown") {
-		t.Errorf("unknown hygiene not listed with its item: %v", got)
+	if d, ok := got["unknown"]; ok { // unchecked blocks nothing, so it is no stall (D-546)
+		t.Errorf("unchecked hygiene is listed: %q", d)
 	}
 	if d, ok := got["clean"]; ok {
 		t.Errorf("a passing project is listed: %q", d)

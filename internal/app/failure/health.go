@@ -82,6 +82,10 @@ type Health struct {
 	// OnFail is told once per distinct environment failure (D-384): the first
 	// failing preflight, not each repeat of it after a restart or a new head.
 	OnFail func(ctx context.Context, rec HealthRecord)
+	// OnRecord is told after every recorded verdict, passed or failed, with the
+	// record already visible through Last: whatever is derived from the record
+	// is recomputed then, not on its own schedule (D-546). Nil in tests.
+	OnRecord func(ctx context.Context, rec HealthRecord)
 
 	mu      sync.Mutex
 	rec     *HealthRecord
@@ -264,6 +268,9 @@ func (h *Health) Check(ctx context.Context, sha string) (HealthRecord, error) {
 	h.mu.Unlock()
 	if rec.Env && h.OnFail != nil && (prev == nil || !prev.Env || failKey(*prev) != failKey(rec)) {
 		h.OnFail(ctx, rec)
+	}
+	if h.OnRecord != nil {
+		h.OnRecord(ctx, rec)
 	}
 	h.route(ctx, rec, res)
 	return rec, nil
