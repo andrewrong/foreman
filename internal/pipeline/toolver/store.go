@@ -1,6 +1,6 @@
-// Package toolver is the central tool version table (D-535): one version of
-// each tool for every managed project, and the program that files a
-// requirement when a following project's mise.toml differs from it.
+// Package toolver is the central tool version table (D-559): one locked version
+// of each tool, and the available upgrade a newer release is recorded as. It
+// installs nothing and files nothing.
 package toolver
 
 import (
@@ -69,6 +69,11 @@ func (s *Store) Set(tool, version string) error {
 			ON CONFLICT(tool) DO UPDATE SET
 				prev_version = CASE WHEN version <> excluded.version THEN version ELSE prev_version END,
 				version = excluded.version, seen_at = excluded.seen_at`, tool, version, stamp(s.clk.Now()))
+		if err != nil {
+			return err
+		}
+		// The locked version reaching the available one ends its availability.
+		_, err = tx.Exec(`DELETE FROM meta WHERE key = ? AND json_extract(value, '$.version') = ?`, availableKey(tool), version)
 		return err
 	})
 }
@@ -97,79 +102,4 @@ func (s *Store) List() ([]Row, error) {
 	})
 	slices.SortFunc(out, func(a, b Row) int { return slices.Index(Tools(), a.Tool) - slices.Index(Tools(), b.Tool) })
 	return out, err
-}
-
-// Following reports whether project follows the table; decided is false for a
-// project with no row (undecided: nothing is filed for it).
-func (s *Store) Following(project string) (follow, decided bool, err error) {
-	var f int
-	err = s.db.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT follow FROM tool_follow WHERE project = ?`, project).Scan(&f)
-	})
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, false, nil
-	}
-	return f == 1, err == nil, err
-}
-
-// SetFollow records the owner's decision for project.
-func (s *Store) SetFollow(project string, follow bool) error {
-	f := 0
-	if follow {
-		f = 1
-	}
-	return s.db.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO tool_follow(project, follow) VALUES (?, ?) ON CONFLICT(project) DO UPDATE SET follow = excluded.follow`, project, f)
-		return err
-	})
-}
-
-// filing is one requirement filed for a project.
-type filing struct {
-	id     int64
-	reqID  string // "rejected: <reason>" for a draft the inbox rejected
-	target string
-	filed  time.Time
-	noted  bool
-}
-
-func (s *Store) record(ctx context.Context, project, reqID, target string) error {
-	return s.db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO tool_requests(project, req_id, target, filed_at) VALUES (?, ?, ?, ?)`, project, reqID, target, stamp(s.clk.Now()))
-		return err
-	})
-}
-
-// filings are the project's filings, newest first.
-func (s *Store) filings(ctx context.Context, project string) ([]filing, error) {
-	var out []filing
-	err := s.db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT id, req_id, target, filed_at, noted FROM tool_requests WHERE project = ? ORDER BY id DESC`, project)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var f filing
-			var filed string
-			var noted int
-			if err := rows.Scan(&f.id, &f.reqID, &f.target, &filed, &noted); err != nil {
-				return err
-			}
-			if f.filed, err = time.Parse(time.RFC3339, filed); err != nil {
-				return err
-			}
-			f.noted = noted == 1
-			out = append(out, f)
-		}
-		return rows.Err()
-	})
-	return out, err
-}
-
-func (s *Store) markNoted(ctx context.Context, id int64) error {
-	return s.db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE tool_requests SET noted = 1 WHERE id = ?`, id)
-		return err
-	})
 }

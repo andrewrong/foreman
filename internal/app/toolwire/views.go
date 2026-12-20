@@ -13,15 +13,14 @@ import (
 // Views is what `foreman tools` and `foreman status` show of the table, and the
 // one write the owner may make by hand. Texts are for the owner, so Chinese.
 type Views struct {
-	Store    *toolver.Store
-	Projects func() []string // the served projects
-	Watch    interface{ Status() toolmise.Status }
-	Runner   *Runner
+	Store  *toolver.Store
+	Watch  interface{ Status() toolmise.Status }
+	Runner *Runner
 }
 
 const timeLayout = "2006-01-02 15:04"
 
-// List is the table and each project's follow state.
+// List is the table with each tool's available upgrade (D-559).
 func (v *Views) List() (string, error) {
 	rows, err := v.Store.List()
 	if err != nil {
@@ -44,28 +43,17 @@ func (v *Views) List() (string, error) {
 			prev = r.Prev
 		}
 		fmt.Fprintf(&b, "  %-14s %-10s 上一版 %-10s 记录于 %s\n", tool, r.Version, prev, r.Seen.Format(timeLayout))
-	}
-	b.WriteString("项目是否跟随\n")
-	for _, p := range v.Projects() {
-		follow, decided, err := v.Store.Following(p)
-		if err != nil {
+		if a, ok, err := v.Store.Available(tool); err != nil {
 			return "", err
+		} else if ok {
+			fmt.Fprintf(&b, "  %-14s 有新版 %s（%s 首次发现，未升级）\n", "", a.Version, a.FirstSeen.Format(timeLayout))
 		}
-		state := "未决定"
-		switch {
-		case decided && follow:
-			state = "跟随"
-		case decided:
-			state = "不跟随"
-		}
-		fmt.Fprintf(&b, "  %-20s %s\n", p, state)
 	}
 	return b.String(), nil
 }
 
-// Set writes the table by hand. Detection moves the table only to a newer
-// release (D-536), so a value set here is replaced by the next newer release and
-// is never lowered by detection.
+// Set writes the table by hand: the owner's explicit lock. Detection never
+// moves it (D-559).
 func (v *Views) Set(tool, version string) (string, error) {
 	if !slices.Contains(toolver.Tools(), tool) {
 		return "", fmt.Errorf("未知工具 %q；可用：%s", tool, strings.Join(toolver.Tools(), ", "))
@@ -80,7 +68,7 @@ func (v *Views) Set(tool, version string) (string, error) {
 	if before == "" {
 		before = "未设置"
 	}
-	return fmt.Sprintf("%s 已设为 %s（原 %s）；检测到更新的发布版时会取代它，检测不会把它调低", tool, version, before), nil
+	return fmt.Sprintf("%s 已设为 %s（原 %s）；检测只记录新版，不会改动它", tool, version, before), nil
 }
 
 // Command is the daemon's /v1/tools: op is "list" or "set".

@@ -1,8 +1,8 @@
-// Package toolmise finds new releases of the managed tools (D-536): it asks
-// mise for the latest stable version of each, installs a newer one, runs the
-// optional post-install hook, and only then moves the version table. Nothing is
-// ever uninstalled: running sessions and unfinished projects still use the old
-// versions.
+// Package toolmise finds new releases of the managed tools (D-536, D-559): it
+// asks mise for the latest stable version of each and records a newer one as
+// available. It installs only for a tool that has no locked version yet (a
+// fresh machine): install, the optional post-install hook, then the version
+// table. It never moves a locked version and never uninstalls anything.
 package toolmise
 
 import (
@@ -83,7 +83,7 @@ func (w *Watcher) Tick(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		version, err := w.upgrade(ctx, tool)
+		version, err := w.check(ctx, tool)
 		if err != nil && ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -101,9 +101,12 @@ func (w *Watcher) Tick(ctx context.Context) error {
 	return st.save(w.c.StatePath)
 }
 
-// upgrade brings one tool to the latest stable version when that is newer than
-// the table value. It returns the version it worked on ("" before it is known).
-func (w *Watcher) upgrade(ctx context.Context, tool string) (string, error) {
+// check looks at one tool (D-559). A tool with no locked version gets the latest
+// release installed, the hook run and that release locked, so a fresh machine
+// works. For a locked tool a newer release is only recorded as available: it is
+// not installed and the locked version does not move; an owner's request does
+// that. It returns the version it worked on ("" before it is known).
+func (w *Watcher) check(ctx context.Context, tool string) (string, error) {
 	var out string
 	err := w.bounded(ctx, lookupTimeout, func(c context.Context) (err error) {
 		out, err = w.c.Mise.Latest(c, tool)
@@ -121,29 +124,41 @@ func (w *Watcher) upgrade(ctx context.Context, tool string) (string, error) {
 	if err != nil {
 		return version, fmt.Errorf("version table: %w", err)
 	}
-	if cur != "" {
-		curV, ok := parseVersion(cur)
-		if !ok {
-			return version, fmt.Errorf("table value %q is not a plain version", cur)
-		}
-		if compare(latest, curV) <= 0 {
-			return version, nil
-		}
+	if cur == "" {
+		return version, w.lock(ctx, tool, version)
 	}
+	curV, ok := parseVersion(cur)
+	if !ok {
+		return version, fmt.Errorf("table value %q is not a plain version", cur)
+	}
+	if compare(latest, curV) <= 0 {
+		if err := w.c.Table.ClearAvailable(tool); err != nil {
+			return version, fmt.Errorf("clear available version: %w", err)
+		}
+		return version, nil
+	}
+	if err := w.c.Table.NoteAvailable(tool, version); err != nil {
+		return version, fmt.Errorf("record available version: %w", err)
+	}
+	return version, nil
+}
+
+// lock installs version, runs the optional hook and only then sets the table.
+func (w *Watcher) lock(ctx context.Context, tool, version string) error {
 	if err := w.bounded(ctx, installLimit, func(c context.Context) error {
 		return w.c.Mise.Install(c, tool, version)
 	}); err != nil {
-		return version, fmt.Errorf("install %s@%s: %w", tool, version, err)
+		return fmt.Errorf("install %s@%s: %w", tool, version, err)
 	}
 	if len(w.c.PostInstall) > 0 && w.c.Hook != nil {
 		if err := w.postInstall(ctx, tool, version); err != nil {
-			return version, err
+			return err
 		}
 	}
 	if err := w.c.Table.Set(tool, version); err != nil {
-		return version, fmt.Errorf("set version table: %w", err)
+		return fmt.Errorf("set version table: %w", err)
 	}
-	return version, nil
+	return nil
 }
 
 func (w *Watcher) postInstall(ctx context.Context, tool, version string) error {
@@ -201,12 +216,12 @@ func (w *Watcher) note(ctx context.Context, st *state, tools []string) {
 		f := st.Fails[tool]
 		what := "最新版本查询"
 		if f.Version != "" {
-			what = "升级到 " + f.Version
+			what = "安装 " + f.Version
 		}
 		cur, _ := w.c.Table.Get(tool)
 		lines[i] = fmt.Sprintf("%s %s连续失败 %d 次（版本表仍为 %q）：%s", tool, what, f.Count, cur, f.Err)
 	}
-	text := "工具升级失败（已安装的旧版本不受影响，每 " + checkEvery.String() + " 重试）：\n" + strings.Join(lines, "\n")
+	text := "工具版本检测失败（已锁定的版本不受影响，每 " + checkEvery.String() + " 重试）：\n" + strings.Join(lines, "\n")
 	if w.c.Note(ctx, text) != nil {
 		return
 	}
