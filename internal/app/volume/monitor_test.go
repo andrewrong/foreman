@@ -229,20 +229,20 @@ func TestVolumeEvidenceBoundedAndPruned(t *testing.T) {
 	dir := t.TempDir()
 	clk := clock.NewFake(time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC))
 	big := strings.Repeat("tccd line of the log\n", 100_000)
-	e := &Evidence{Dir: dir, Clock: clk, Keep: 3, MaxLogBytes: 4096,
+	e := &Evidence{Dir: dir, Clock: clk,
 		Procs: func() ([]procid.Proc, error) { return nil, nil },
 		Run:   func(context.Context, string, ...string) ([]byte, error) { return []byte(big + "LAST LINE\n"), nil },
 	}
-	for i := 0; i < 5; i++ {
+	for i := 0; i < evidenceKeep+3; i++ {
 		e.Collect(context.Background(), Loss{At: clk.Now(), Path: "/vol", Op: "open"})
 		clk.Advance(time.Minute)
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "volume-loss-*.txt"))
-	if len(files) != 3 {
-		t.Fatalf("kept %d files, want the newest 3: %v", len(files), files)
+	if len(files) != evidenceKeep {
+		t.Fatalf("kept %d files, want the newest %d: %v", len(files), evidenceKeep, files)
 	}
 	fi, _ := os.Stat(files[len(files)-1])
-	if fi.Size() > 16<<10 {
+	if fi.Size() > evidenceLogBytes+(16<<10) {
 		t.Fatalf("one evidence file is %d bytes, bound is the log cap plus a small header", fi.Size())
 	}
 	raw, _ := os.ReadFile(files[len(files)-1])

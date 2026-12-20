@@ -15,6 +15,12 @@ import (
 	"github.com/andrewrong/foreman/internal/procid"
 )
 
+const (
+	evidenceKeep     = 10          // evidence files kept
+	evidenceLogBytes = 64 << 10    // tail of the macOS log kept
+	evidenceLogLimit = time.Minute // time allowed for the log command
+)
+
 // Evidence saves what is known the moment the volume is found denied
 // (D-542 2) into a directory that stays writable when the volume is not: the
 // time, the failing path and operation, the foreman processes with their
@@ -22,15 +28,12 @@ import (
 // sandboxd around the moment. Everything is bounded (size, time, files kept)
 // and nothing it does can fail the caller.
 type Evidence struct {
-	Dir         string
-	Keep        int           // files kept; default 10
-	MaxLogBytes int           // tail of the log kept; default 64 KiB
-	Limit       time.Duration // time allowed for the log command; default 60s
-	Procs       func() ([]procid.Proc, error)
-	Exists      func(path string) bool
-	Run         func(ctx context.Context, name string, args ...string) ([]byte, error)
-	Clock       clock.Clock
-	Logf        func(format string, args ...any)
+	Dir    string
+	Procs  func() ([]procid.Proc, error)
+	Exists func(path string) bool
+	Run    func(ctx context.Context, name string, args ...string) ([]byte, error)
+	Clock  clock.Clock
+	Logf   func(format string, args ...any)
 }
 
 // Collect writes one evidence file and prunes old ones. Errors are logged only.
@@ -84,11 +87,7 @@ func (e *Evidence) exists(p string) bool {
 // logTail runs the log command under its own time limit; partial output of a
 // failed or cut-off run is still kept.
 func (e *Evidence) logTail(ctx context.Context) []byte {
-	limit := e.Limit
-	if limit <= 0 {
-		limit = time.Minute
-	}
-	c, cancel := clock.WithTimeout(ctx, e.Clock, limit)
+	c, cancel := clock.WithTimeout(ctx, e.Clock, evidenceLogLimit)
 	defer cancel()
 	run := e.Run
 	if run == nil {
@@ -102,12 +101,8 @@ func (e *Evidence) logTail(ctx context.Context) []byte {
 	}
 	out, err := run(c, "log", "show", "--info", "--debug", "--last", "5m", "--style", "compact",
 		"--predicate", `process == "tccd" OR process == "sandboxd"`)
-	max := e.MaxLogBytes
-	if max <= 0 {
-		max = 64 << 10
-	}
-	if len(out) > max {
-		out = out[len(out)-max:]
+	if len(out) > evidenceLogBytes {
+		out = out[len(out)-evidenceLogBytes:]
 	}
 	if err != nil {
 		out = append(out, fmt.Sprintf("\n(log command: %v)\n", err)...)
@@ -115,12 +110,9 @@ func (e *Evidence) logTail(ctx context.Context) []byte {
 	return out
 }
 
-// prune keeps the newest Keep files (the names sort by time).
+// prune keeps the newest evidenceKeep files (the names sort by time).
 func (e *Evidence) prune() error {
-	keep := e.Keep
-	if keep <= 0 {
-		keep = 10
-	}
+	keep := evidenceKeep
 	files, err := filepath.Glob(filepath.Join(e.Dir, "volume-loss-*.txt"))
 	if err != nil || len(files) <= keep {
 		return err
