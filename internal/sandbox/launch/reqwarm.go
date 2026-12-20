@@ -151,10 +151,20 @@ func loadReqState(dir string) map[string]reqEntry {
 	return m
 }
 
+// rootDepsChanged: the inputs of l differ from the live warm cache's (D-558).
+func rootDepsChanged(ver, src string, l LangWarm) bool {
+	for _, c := range l.Caches {
+		if known, same := depsCompare(ver, src, c); known && !same {
+			return true
+		}
+	}
+	return false
+}
+
 // WarmRequirement downloads, once per lockfile content, the dependencies of the
-// roots of w.Src whose tool signature differs from the one the live warm
-// version recorded and whose profile has a fetch command. A live version
-// without a record (warmed before D-549) never triggers it; WarmCurrent
+// roots of w.Src whose tool signature or dependency inputs differ from what
+// the live warm version recorded and whose profile has a fetch command. A live
+// version without a tool record (warmed before D-549) never triggers it; WarmCurrent
 // keeps such a version from being taken for current, so the next warm-up
 // writes the record (D-553). A recorded failure
 // for the same inputs is returned again without running anything.
@@ -167,10 +177,11 @@ func WarmRequirement(ctx context.Context, w ReqWarm) (res ReqWarmResult, _ error
 	if err != nil {
 		return ReqWarmResult{}, nil
 	}
-	sigs := loadToolSigs(filepath.Join(w.Master, live))
+	ver := filepath.Join(w.Master, live)
 	var todo []LangWarm
 	for _, l := range w.Langs {
-		if old, ok := sigs[langKey(l)]; ok && len(l.Fetch) > 0 && old != toolSig(w.Src, l) {
+		old, ok := loadToolSigs(ver)[langKey(l)]
+		if ok && len(l.Fetch) > 0 && (old != toolSig(w.Src, l) || rootDepsChanged(ver, w.Src, l)) {
 			todo = append(todo, l)
 		}
 	}

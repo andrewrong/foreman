@@ -20,9 +20,12 @@ type reqFixture struct {
 	master, src, count string
 	sb                 *LangSandbox
 	path               string
+	dir                string // language root; "" is the repository root
 }
 
-func newReqFixture(t *testing.T) *reqFixture {
+func newReqFixture(t *testing.T) *reqFixture { return newReqFixtureAt(t, "") }
+
+func newReqFixtureAt(t *testing.T, dir string) *reqFixture {
 	t.Helper()
 	root, err := os.MkdirTemp(testkit.ShortRoot(), "frq")
 	if err != nil {
@@ -34,8 +37,14 @@ func newReqFixture(t *testing.T) *reqFixture {
 		"if [ \"$1\" = bad ]; then echo 'ERR_PNPM_NO_MATCHING_VERSION boom'; exit 3; fi\n" +
 		"echo x > \"$FAKE_STORE/pkg\"\n"
 	master, src, sb, path := fillEnv(t, tool)
-	f := &reqFixture{master: master, src: src, count: count, sb: sb, path: path}
+	f := &reqFixture{master: master, src: src, count: count, sb: sb, path: path, dir: dir}
 	writeFiles(t, src, map[string]string{"mise.toml": "[tools]\nnode = \"24\"\n", "package.json": "{}\n", "pnpm-lock.yaml": "lock1\n"})
+	if dir != "" {
+		if err := os.MkdirAll(filepath.Join(src, dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		writeFiles(t, src, map[string]string{dir + "/package.json": "{}\n"})
+	}
 	if res, err := WarmCache(context.Background(), f.warm("warm")); err != nil || !res.Warmed {
 		t.Fatalf("warm = %+v, %v", res, err)
 	}
@@ -48,7 +57,11 @@ func (f *reqFixture) warm(cmd string) Warm {
 }
 
 func (f *reqFixture) lang(fetch string) LangWarm {
-	return LangWarm{Lang: "typescript", Dir: ".", Caches: map[string]string{"FAKE_STORE": "fake-store"},
+	d := f.dir
+	if d == "" {
+		d = "."
+	}
+	return LangWarm{Lang: "typescript", Dir: d, Caches: map[string]string{"FAKE_STORE": "fake-store"},
 		Commands: [][]string{{"fakepm", "warm"}}, Fetch: [][]string{{"fakepm", fetch}}}
 }
 
