@@ -31,9 +31,6 @@ func newGoWarmKit(t *testing.T) goWarmKit {
 	if err := os.MkdirAll(bin, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Dir(k.master), 0o700); err != nil {
-		t.Fatal(err)
-	}
 	seedWarmCache(t, k.master) // the standard library is compiled once per test binary
 	write := func(p, s string) {
 		t.Helper()
