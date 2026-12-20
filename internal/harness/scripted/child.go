@@ -32,9 +32,12 @@ type Action struct {
 	Git       []string                      `json:"git,omitempty"` // git args, run in cwd
 	Finish    *Finish                       `json:"finish,omitempty"`
 	Exit      *int                          `json:"exit,omitempty"` // exit immediately with code
-	// Block opens the named FIFO for reading and waits for end of file, so a
-	// test holds a session at this point until it opens and closes the FIFO
-	// for writing (no timers, no polling).
+	// Block opens the named FIFO and waits for one byte, so a test holds a
+	// session at this point until it writes a byte to the FIFO (no timers, no
+	// polling). The child opens it read-write: a read-only open sleeps until a
+	// writer comes and macOS loses that wakeup when the writer opens and closes
+	// at once, leaving the session in open(2) for ever; a read-write open never
+	// sleeps and the byte, not end of file, is the signal.
 	Block string `json:"block,omitempty"`
 }
 
@@ -189,11 +192,11 @@ func (c *child) do(a Action) (code int, stop bool, err error) {
 	case a.Exit != nil:
 		return *a.Exit, true, nil
 	case a.Block != "":
-		f, oerr := os.Open(a.Block) // blocks until a writer opens the FIFO
+		f, oerr := os.OpenFile(a.Block, os.O_RDWR, 0) // does not wait for a writer
 		if oerr != nil {
 			return 0, false, oerr
 		}
-		_, err = io.Copy(io.Discard, f)
+		_, err = io.ReadFull(f, make([]byte, 1))
 		f.Close()
 	}
 	return 0, false, err

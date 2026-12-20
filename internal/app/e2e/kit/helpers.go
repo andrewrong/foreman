@@ -511,3 +511,19 @@ func InsertLegacyRow(t *testing.T, a *app.App, id string, size model.Size) {
 		t.Fatal(err)
 	}
 }
+
+// ReleaseFIFO lets the session held at a scripted Block action on path go on:
+// it writes the one byte the session waits for. The open waits for the
+// session to have the FIFO open; the byte, not the close, is the signal (see
+// scripted.Action.Block).
+func ReleaseFIFO(t testing.TB, path string) {
+	t.Helper()
+	w, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	if _, err := w.Write([]byte{'x'}); err != nil {
+		t.Fatal(err)
+	}
+}

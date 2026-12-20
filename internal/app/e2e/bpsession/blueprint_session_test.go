@@ -89,11 +89,7 @@ func TestBlueprintRestartKeepsLeaseAndSession(t *testing.T) {
 	if err := a.Close(); err != nil { // the crash: no session killed, no lease settled
 		t.Fatal(err)
 	}
-	w, err := os.OpenFile(fifo, os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.Close() // the orphaned session goes on and ends
+	ReleaseFIFO(t, fifo) // the orphaned session goes on and ends
 	cfg.Ledger = ledger.New()
 	b, err := app.Compose(context.Background(), cfg)
 	if err != nil {
