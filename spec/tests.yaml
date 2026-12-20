@@ -1303,11 +1303,16 @@ tests:
 - {"name":"test:req-verdict-load","covers":["D-363"]}
 - {"name":"test:requirement-branch-merges-main","covers":["D-154"]}
 - {"name":"test:requirement-cache-pruned","covers":["D-549"]}
+- {"name":"test:requirement-dependency-change-without-fetch-command","covers":["D-558"]}
+- {"name":"test:requirement-fetch-after-package-manifest-change","covers":["D-558"]}
+- {"name":"test:requirement-fetch-after-root-lockfile-change","covers":["D-558"]}
 - {"name":"test:requirement-fetch-after-tool-change","covers":["D-549"]}
 - {"name":"test:requirement-fetch-blocks-package-scripts","covers":["D-549"]}
 - {"name":"test:requirement-fetch-failure-is-recorded-not-retried","covers":["D-549"]}
+- {"name":"test:requirement-fetch-needs-dependency-record","covers":["D-558"]}
 - {"name":"test:requirement-fetch-needs-tool-record","covers":["D-549"]}
 - {"name":"test:requirement-fetch-once-per-lockfile","covers":["D-549"]}
+- {"name":"test:requirement-fetch-repeats-only-for-new-lockfile","covers":["D-558"]}
 - {"name":"test:requirement-fetch-runs-no-package-scripts-under-real-srt","covers":["D-549"]}
 - {"name":"test:requirement-fetch-writes-only-its-own-cache","covers":["D-549"]}
 - {"name":"test:restart-command-queues-keeper-restart","covers":["D-161"]}

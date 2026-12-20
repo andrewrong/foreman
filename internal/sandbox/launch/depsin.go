@@ -38,6 +38,14 @@ func langInputFiles(l LangWarm) []string {
 	for _, n := range langInputNames() {
 		out = append(out, path.Join(l.Dir, n))
 	}
+	// The lockfile of a workspace sits above its package root (web/ under the
+	// repository root): it decides the dependencies too (D-558).
+	for d := path.Clean(l.Dir); d != "." && d != "/"; {
+		d = path.Dir(d)
+		for _, n := range []string{"pnpm-lock.yaml", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "bun.lock", "bun.lockb", "uv.lock", "Cargo.lock"} {
+			out = append(out, path.Join(d, n))
+		}
+	}
 	out = append(out, rootInputNames()...)
 	slices.Sort(out)
 	return slices.Compact(out)
@@ -96,27 +104,26 @@ func depInputsReadable(dir string) bool {
 	return json.Unmarshal(b, &rec) == nil
 }
 
-// depsUnchanged reports whether the checkout repo still has the dependency
-// inputs the warm cache of version dir was built from. Without a record, or
-// with anything unreadable, it is false: the Run then clones the cache.
-func depsUnchanged(dir, repo, cache string) bool {
-	b, err := os.ReadFile(filepath.Join(dir, depInputsName))
-	if err != nil {
-		return false
-	}
+// depsCompare compares the checkout repo with the dependency inputs the warm
+// cache of version dir was built from: known is whether the record names the
+// cache validly, same whether repo has exactly those inputs. No record, no
+// entry or an unreadable input is not known: a requirement never downloads on
+// a guess (D-558), and a Run then clones the cache (D-178).
+func depsCompare(dir, repo, cache string) (known, same bool) {
 	var rec map[string]depRecord
-	if json.Unmarshal(b, &rec) != nil {
-		return false
+	b, err := os.ReadFile(filepath.Join(dir, depInputsName))
+	if err != nil || json.Unmarshal(b, &rec) != nil {
+		return false, false
 	}
 	r, ok := rec[cache]
 	if !ok || r.Hash == "" {
-		return false
+		return false, false
 	}
 	for _, f := range r.Files {
 		if f == "" || path.IsAbs(f) || path.Clean(f) != f || f == ".." || strings.HasPrefix(f, "../") {
-			return false
+			return false, false
 		}
 	}
 	sum, _, ok := nodemods.HashInputs(repo, r.Files)
-	return ok && sum == r.Hash
+	return ok, sum == r.Hash
 }

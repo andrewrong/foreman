@@ -3367,3 +3367,10 @@ decisions:
     enforced_by: "test:lock-members-read-every-document；test:old-format-units-are-not-reused；test:pnpm12-two-document-lock-links-every-member；test:old-format-cache-is-rewarmed-in-place"
     status: active
     # end D-557
+
+  - id: D-558
+    date: 2026-12-20
+    statement: "（任务 563；owner 2026-12-20 批准；事因：R-optdesk-356 只改依赖（web/package.json 的 @types/node 加仓库根的 pnpm-lock.yaml，web 是包根），L0 prepare 里 pnpm install --frozen-lockfile --offline 连败 4 次，报 Lockfile at ../pnpm-lock.yaml failed supply-chain policy check 与 ERR_PNPM_NO_OFFLINE_META（pnpm 12.30.1，项目设 minimumReleaseAge: 10080）；D-549 的一次联网下载只在工具签名变了时触发，只改依赖的需求从不下载，离线检查用主干缓存，既没有新包也没有元数据）D-558：① owner 批准：改了依赖输入的需求同样可以有一次联网，下载它自己的依赖；限制同 D-549，一条不松：只下载、不运行任何依赖包的脚本，只写该需求自己的缓存，每个需求与锁文件内容只做一次，之后每次检查仍然离线，沙箱不变。minimumReleaseAge 等供应链策略原样生效，不用 trustLockfile，不放宽任何策略。② 触发条件补充 D-549 ②：某语言根的工具签名与线上预热版本的 tool-sig 不同，或该根的依赖输入与线上预热版本的 dep-inputs 记录（D-178）不同，且该档声明了 fetch 命令。比较用已有的 dep-inputs 记录：它按缓存名存着预热时依赖输入文件的清单与哈希，用记录自己的清单重算该需求检出的哈希。③ 依赖输入覆盖包根上层的锁文件：langInputFiles 把包根所有上级目录（含仓库根）里的锁文件（pnpm-lock.yaml、package-lock.json、npm-shrinkwrap.json、yarn.lock、bun.lock、bun.lockb、uv.lock、Cargo.lock）并入，因此 langHash（req 目录 state.json 的“一次”依据）与 dep-inputs 都含 web 之上仓库根的锁文件；此前包根是子目录时根锁文件不在其中，同一需求的修复轮改了根锁文件也不会再下载。该清单变了，下一次预热会把这些根重做一次（lang-inputs 与 node 单元哈希变了），在此之前旧记录原样保持、不会误触发。④ 记录缺失或不可读的行为（刻意）：线上版本没有 tool-sig（D-553）、没有 dep-inputs 记录、记录里没有该缓存的条目、记录损坏、检出里有输入读不了，一律视为不触发，不凭猜测联网；WarmCurrent 本就不把缺这些记录的版本当作最新，下一次预热写出记录。一个缓存名被多个根共用时，该缓存的清单是各根输入的并集，任一根的输入变了都触发这些根的 fetch（下载幂等，只多一次）。⑤ 一次与修复轮：同一锁文件内容只下载一次（state.json 的 langHash 命中则跳过）；同一需求的修复轮再改锁文件，langHash 变了，再下载一次；依赖输入与线上版本相同的需求（含改回线上锁文件的）不联网。其余 fetch 档只有 typescript 的 pnpm fetch，规则无特例。补充 D-549（F8：D-547 已被 D-549 补充，不能再有第二个 active 的 amends，故只在文本里引用 D-549），D-178、D-553 只在文本里引用）"
+    enforced_by: "test:requirement-fetch-after-root-lockfile-change；test:requirement-fetch-after-package-manifest-change；test:requirement-fetch-repeats-only-for-new-lockfile；test:requirement-fetch-needs-dependency-record；test:requirement-dependency-change-without-fetch-command"
+    status: active
+    # end D-558
