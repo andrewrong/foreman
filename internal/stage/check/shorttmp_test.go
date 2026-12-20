@@ -50,18 +50,18 @@ func TestL0ShortTmpdir(t *testing.T) {
 	r.RunDir = filepath.Join(realRoot, strings.Repeat("d", 70-len(realRoot)-len("//r1")), "r1")
 	seen := filepath.Join(w.root, "tmpdir-seen")
 	r.Commands = [][]string{
-		{"sh", "-c", `printf %s "$TMPDIR" > "$1" && test -d "$TMPDIR" && touch "$TMPDIR/probe"`, "sh", seen},
+		{"sh", "-c", `printf '%s %s' "$TMPDIR" "$pnpm_config_verify_deps_before_run" > "$1" && test -d "$TMPDIR" && touch "$TMPDIR/probe"`, "sh", seen},
 		{"go", "test", "./..."},
 	}
 	ev, err := Run(context.Background(), w.env, r)
 	mustPass(t, ev, err)
-	tmp := testkit.ReadFile(t, seen)
+	tmp, pnpmVerify, _ := strings.Cut(testkit.ReadFile(t, seen), " ") // D-562: the command also gets pnpm 12 told not to install before exec
 	root, err := launch.ShortTmpRoot()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tmp) > policy.MaxShortTmpLen || filepath.Dir(tmp) != root || !strings.HasPrefix(filepath.Base(tmp), "fm-"+filepath.Base(r.RunDir)+"-") {
-		t.Errorf("TMPDIR %q (%d bytes): want fm-<run id>-<tag> directly under %s within %d bytes", tmp, len(tmp), root, policy.MaxShortTmpLen)
+	if len(tmp) > policy.MaxShortTmpLen || filepath.Dir(tmp) != root || !strings.HasPrefix(filepath.Base(tmp), "fm-"+filepath.Base(r.RunDir)+"-") || pnpmVerify != "false" {
+		t.Errorf("TMPDIR %q (%d bytes): want fm-<run id>-<tag> directly under %s within %d bytes; pnpm_config_verify_deps_before_run %q, want false", tmp, len(tmp), root, policy.MaxShortTmpLen, pnpmVerify)
 	}
 	if _, err := os.Lstat(tmp); !os.IsNotExist(err) {
 		t.Errorf("TMPDIR %s still exists after the Run (err %v)", tmp, err)

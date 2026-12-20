@@ -11,11 +11,15 @@ import (
 var envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // reserved names the caller may not use for a credential.
+// pnpmVerifyDepsEnv is pnpm 12's spelling of verify-deps-before-run (it ignores
+// npm_config_ for it; pnpm 10 defaults to off).
+const pnpmVerifyDepsEnv = "pnpm_config_verify_deps_before_run"
+
 func reserved() map[string]bool {
 	return map[string]bool{
 		"PATH": true, "HOME": true, "TMPDIR": true, "LANG": true, "TERM": true,
 		"GOCACHE": true, "GOMODCACHE": true, "GOCACHEPROG": true, EnvGoCacheBase: true, "GOFLAGS": true, "GOPROXY": true, "GOTOOLCHAIN": true, "GOMAXPROCS": true,
-		"CLAUDE_TMPDIR": true, "XDG_RUNTIME_DIR": true, "CLAUDE_CODE_TMPDIR": true, "GOTMPDIR": true, "TMPPREFIX": true,
+		"CLAUDE_TMPDIR": true, "XDG_RUNTIME_DIR": true, pnpmVerifyDepsEnv: true, "CLAUDE_CODE_TMPDIR": true, "GOTMPDIR": true, "TMPPREFIX": true,
 		"GIT_CONFIG_GLOBAL": true, "GIT_CONFIG_NOSYSTEM": true, "UV_LINK_MODE": true, "SDKROOT": true,
 		"MISE_OFFLINE": true, "MISE_AUTO_INSTALL": true, "MISE_EXEC_AUTO_INSTALL": true, "MISE_NOT_FOUND_AUTO_INSTALL": true, "MISE_TRUSTED_CONFIG_PATHS": true, "MISE_DATA_DIR": true,
 	}
@@ -85,6 +89,11 @@ func (p Policy) Env() []string {
 		// D-545: pnpm 12 takes its store operation lock under XDG_RUNTIME_DIR,
 		// else in a fixed system temp path the sandbox denies.
 		"XDG_RUNTIME_DIR": tmp,
+		// D-562: pnpm 12 installs by itself before exec/run when node_modules looks
+		// out of sync (a linked warm tree always does); the sandbox refuses that
+		// install and the real diagnostics drown in its EPERM. The prepare step's
+		// own `pnpm install --frozen-lockfile` still stops a lockfile mismatch.
+		pnpmVerifyDepsEnv: "false",
 		"LANG":            lang,
 		"TERM":            "dumb",
 		"GOCACHE":         p.GoCache(),

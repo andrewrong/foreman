@@ -3392,3 +3392,10 @@ decisions:
     enforced_by: "test:tool-versions-follow-default-branch；test:tool-versions-cell-states；test:tool-versions-project-isolation；test:tool-versions-stale-note；test:tool-versions-panic-isolated；test:tool-versions-daemon-wiring；test:toolchain-declared；test:tool-same-version；test:web-proxy-serves-tool-versions"
     status: active
     # end D-560
+
+  - id: D-562
+    date: 2026-12-21
+    statement: "（任务 568；事因（D-545 同类：沙箱里 pnpm 的写入被拒）：需求 R-optdesk-361 的检查 r2yz 在 (web) pnpm exec tsc --noEmit 上失败，日志末尾 ERR_PNPM_CMD_SHIM_WRITE_SHIM / Operation not permitted，被归为基础设施故障，同一输出里真正的 TS2305、TS6133 诊断被盖住）D-562：① 原因（已用 pnpm 12.30.1 复现）：pnpm 12 的 verify-deps-before-run 默认是 install——pnpm exec、run 之前若 node_modules 与它的状态文件 node_modules/.pnpm-workspace-state-v1.json 对不上，就先自动装一次依赖。暖缓存的 node_modules 是按 D-180 逐项符号链接进检出的，状态文件指向暖检出的路径（projects 键是暖检出的绝对路径），对运行的检出永远“不同步”；准备步骤里的 pnpm install 又因已链接而被跳过（SkipIfLinked），于是第一个 pnpm exec 触发隐式安装，往只读缓存里写 .bin 垫片，沙箱拒绝（EPERM），装失败后 tsc 仍照常运行并给出真诊断，但整条命令的输出含 operation not permitted，被 D-105 归为环境。② 修复：策略环境（policy.Env）固定 pnpm_config_verify_deps_before_run=false（pnpm 12 的写法；已实测 npm_config_ 写法在 pnpm 12 里无效，--config.verify-deps-before-run=false 与 pnpm_config_ 写法都有效；pnpm 10 默认即关闭），并列入保留名（凭据不得同名）。检查、基线、健康检查与会话共用这一环境。③ 不放松的：准备步骤的 pnpm install --frozen-lockfile 不受这个设置影响，实测在设置存在时清单与锁文件不一致仍以 ERR_PNPM_OUTDATED_LOCKFILE 失败；已链接的检出靠 D-180 的输入哈希保证与锁文件一致，哈希不符就不链接、照常安装。④ 归类未改：环境类判定仍按整条命令输出匹配 operation not permitted；其他来源的隐式安装失败仍可能盖住代码诊断，风险较大，另议（参考推迟的分支 task/562-vitest-envclass）。⑤ 未验证：真实 srt 沙箱里的 pnpm exec（本机无 srt 补丁环境，只在沙箱外用 pnpm 12.30.1 实测）；r2yt、r2yx 两次检查的 eslint 为何通过未查证（日志不在本任务可读范围内）。"
+    enforced_by: "test:pnpm-verify-deps-before-run-off；test:l0-short-tmpdir"
+    status: active
+    # end D-562

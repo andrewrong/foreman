@@ -51,6 +51,16 @@ func newCacheEnv(t *testing.T) *cacheEnv {
 	return e
 }
 
+// newSeededCacheEnv is newCacheEnv whose master already holds a compiled warm
+// version (warmseed_test.go): for tests that need a warmed project as their
+// starting state, not the first warm-up itself.
+func newSeededCacheEnv(t *testing.T) *cacheEnv {
+	t.Helper()
+	e := newCacheEnv(t)
+	seedWarmCache(t, e.master)
+	return e
+}
+
 func writeFiles(t *testing.T, dir string, files map[string]string) {
 	t.Helper()
 	for n, c := range files {
@@ -97,7 +107,7 @@ func files(t *testing.T, dir string) map[string]bool {
 // entries the run itself produced, and the warm version is not touched.
 func TestSessionGoCacheCloned(t *testing.T) {
 	t.Parallel()
-	e := newCacheEnv(t)
+	e := newSeededCacheEnv(t)
 	if res, err := e.warm(t, e.repo, "c1", nil); err != nil || !res.Warmed {
 		t.Fatalf("warm = %+v, %v", res, err)
 	}
@@ -163,7 +173,7 @@ func TestWarmCacheRunsNoProjectCode(t *testing.T) {
 	// Control: the same fixture does create the marker when it is run.
 	cmd := exec.Command(e.goBin, "test", "-count=1", "./...")
 	cmd.Dir = e.repo
-	cmd.Env = []string{"PATH=" + e.path, "HOME=" + e.root, "GOCACHE=" + filepath.Join(e.root, "ctl")}
+	cmd.Env = []string{"PATH=" + e.path, "HOME=" + e.root, "GOCACHE=" + seedGoCache(t)}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("control run: %v\n%s", err, out)
 	}

@@ -31,7 +31,18 @@ func TestMain(m *testing.M) {
 		<-c
 		os.Exit(0)
 	}
-	os.Exit(m.Run())
+	root, err := buildSeed()
+	if root != "" {
+		os.Setenv(seedRootEnv, root)
+	}
+	if err != nil {
+		os.Setenv(seedErrEnv, err.Error())
+	}
+	code := m.Run()
+	if root != "" {
+		removeAllWritable(root)
+	}
+	os.Exit(code)
 }
 
 func startDetached(t *testing.T, argv []string) (*Handle, string, Detached) {
