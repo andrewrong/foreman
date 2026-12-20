@@ -31,6 +31,7 @@ type ReviewPacket struct {
 	DiffBytes  int
 	Range      string   // base...head the diff was taken between
 	Uncovered  []string // DiffSpec.Items no covers test of the history names (D-294)
+	Guarded    []string // changed files a guardrail glob matches (D-555)
 }
 
 // OmittedFile is a changed file left out of a cut diff; Added and Deleted are
@@ -113,6 +114,7 @@ type Brief struct {
 	DiffBytes    int
 	Range        string
 	Uncovered    []string // reviewers only: acceptance items with no new covers test (D-294)
+	Guarded      []string // reviewers only: changed files on the guardrail list; the owner approves them at merge (D-555)
 	// RedGreenWarning are the lines of the latest check Run's note that say the
 	// red-green proof failed, and why the coder says it could not (D-300); reviewers only.
 	RedGreenWarning []string

@@ -116,6 +116,9 @@ type Input struct {
 	// Uncovered are the acceptance items no covers test of the history names
 	// (D-294); reviewer only.
 	Uncovered []string
+	// Guarded are the changed files of the review packet that match a guardrail
+	// glob (D-555); reviewer only.
+	Guarded []string
 	// RedGreenWarning are the check's red-green warning lines (D-300); reviewer only.
 	RedGreenWarning []string
 	// Inputs are the real samples of external input the requirement carries and
@@ -167,6 +170,7 @@ func Render(in Input) string {
 	}
 	req = append(req, bugLines(in.Bug, reviewer)...)
 	section("Requirement", req...)
+	section("Guarded paths", guardedLines(in, reviewer)...)
 	inputSections(section, in, reviewer)
 	designSection(section, in, reviewer)
 

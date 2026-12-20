@@ -181,6 +181,12 @@ func TestToolverFilesOneRequirement(t *testing.T) {
 			t.Errorf("requirement text lacks %q:\n%s", want, all)
 		}
 	}
+	// D-555: the boundary limits edits under .github and puts the owner's approval at
+	// merge; it does not make approval a precondition the reviewer would enforce.
+	bounds := strings.Join(s.Boundaries, "\n")
+	if !strings.Contains(bounds, "at merge") || strings.Contains(bounds, "need the owner's approval") {
+		t.Errorf("boundaries do not put the owner's approval at merge:\n%s", bounds)
+	}
 	if strings.Contains(all, "pnpm") || strings.Contains(all, "bun") {
 		t.Errorf("an equal or undeclared tool is in the requirement:\n%s", all)
 	}

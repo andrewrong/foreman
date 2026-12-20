@@ -48,7 +48,7 @@ func NewDraft(diffs []Diff) model.Draft {
 			},
 			Boundaries: []string{
 				"Change nothing unrelated: touch only the pins of the tools listed above, and add no tool to mise.toml that it does not declare.",
-				"Where a workflow pins a version and can read it from mise.toml, go.mod or .nvmrc instead, prefer that, so later upgrades do not touch .github; changes under .github need the owner's approval (D-436).",
+				"Where a workflow pins a version and can read it from mise.toml, go.mod or .nvmrc instead, prefer that, so later upgrades do not touch .github. Edits under .github are limited to the pins of the listed tools; the owner approves them at merge (D-436, D-555).",
 			},
 			Hints: []string{
 				"A Dockerfile that pins an image by digest needs the digest of the new tag, not just the tag; update checksums that belong to a downloaded tool version as well.",
