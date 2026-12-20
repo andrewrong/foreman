@@ -23,8 +23,9 @@ type Mirror struct {
 	mu     sync.Mutex
 	token  string // fetch credential, see UseToken
 	clk    clock.Clock
-	last   time.Time // end of the last successful fetch, see LastUpdate
-	target string    // configured target_branch (D-205); empty: the HEAD branch
+	last   time.Time     // end of the last successful fetch, see LastUpdate
+	every  time.Duration // how often the owner of this mirror fetches it, see StaleAfter
+	target string        // configured target_branch (D-205); empty: the HEAD branch
 
 	// gate keeps fetches and ImportBranch of this mirror one at a time within
 	// the process: two git processes writing the same ref fail on its lock.
@@ -46,6 +47,26 @@ func (m *Mirror) UseClock(c clock.Clock) {
 	m.mu.Lock()
 	m.clk = c
 	m.mu.Unlock()
+}
+
+// UseClockEvery is UseClock for a mirror fetched every period instead of every
+// RefreshEvery (a tracking-only project, D-125): StaleAfter scales with it.
+func (m *Mirror) UseClockEvery(c clock.Clock, every time.Duration) {
+	m.UseClock(c)
+	m.mu.Lock()
+	m.every = every
+	m.mu.Unlock()
+}
+
+// StaleAfter is how long after the last fetch the mirror counts as not
+// refreshed: two of its fetch periods (RefreshEvery unless UseClockEvery).
+func (m *Mirror) StaleAfter() time.Duration {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.every > 0 {
+		return 2 * m.every
+	}
+	return 2 * RefreshEvery
 }
 
 // LastUpdate is when the last fetch (Update or Refetch, from any caller)

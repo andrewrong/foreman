@@ -81,7 +81,7 @@ func (r *matrixRig) commit(msg string, push bool) {
 }
 
 func (r *matrixRig) source(name string) ProjectSource {
-	return ProjectSource{Name: name, Head: r.m.DefaultHead, TreeFiles: r.m.TreeFiles, Blob: r.m.Blob, LastUpdate: r.m.LastUpdate}
+	return SourceOf(name, r.m, r.m.DefaultHead)
 }
 
 func mise(tools string) map[string]string { return map[string]string{"mise.toml": "[tools]\n" + tools} }
@@ -297,6 +297,53 @@ func TestToolVersionsStaleNote(t *testing.T) {
 	}
 	if c := p.Cells[0]; c.State == server.CellUnreadable {
 		t.Errorf("stale data is still shown: %+v", c)
+	}
+}
+
+// Task 566 (D-560 follow-up, task 566): a tracking-only
+// mirror is fetched once an hour, so its fetch is recorded and its note comes
+// after two of its own periods; one never fetched, or whose fetches keep
+// failing, still shows the note; a normal project keeps its 20 minute limit.
+func TestToolVersionsStaleTracked(t *testing.T) {
+	clk := clock.NewFake(time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC))
+	tracked := newMatrixRig(t, clk, t.TempDir(), mise("go = \"1.27.1\"\n"))
+	tracked.m.UseClockEvery(clk, time.Hour)
+	normal := newMatrixRig(t, clk, t.TempDir(), mise("go = \"1.27.1\"\n"))
+	v := matrixViews(t, clk, tracked.source("tracked"), normal.source("normal"))
+	note := func(name string) string {
+		for _, p := range page(t, v).Projects {
+			if p.Project == name {
+				return p.StaleNote
+			}
+		}
+		t.Fatalf("no project %s", name)
+		return ""
+	}
+	if note("tracked") == "" {
+		t.Fatal("tracked, never fetched: want the note")
+	}
+	if err := tracked.m.Update(tracked.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := normal.m.Update(normal.ctx); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(time.Hour)
+	if n := note("tracked"); n != "" {
+		t.Errorf("tracked, fetched 1h ago: note %q, want none", n)
+	}
+	if note("normal") == "" {
+		t.Error("normal, fetched 1h ago: want the note")
+	}
+	if err := os.RemoveAll(tracked.remote); err != nil { // every later fetch fails
+		t.Fatal(err)
+	}
+	if tracked.m.Update(tracked.ctx) == nil {
+		t.Fatal("fetch from a removed remote should fail")
+	}
+	clk.Advance(time.Hour + time.Minute)
+	if note("tracked") == "" {
+		t.Error("tracked, fetches failing for over 2h: want the note")
 	}
 }
 

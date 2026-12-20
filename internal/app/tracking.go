@@ -52,6 +52,7 @@ func (a *App) wireTracked(ctx context.Context, cfg Config) error {
 			a.skipProject(cfg, tc.Name, err) // D-306
 			continue
 		}
+		m.UseClockEvery(cfg.Clock, TrackedSyncEvery) // fetch time for the tool page (D-560)
 		a.Tracked = append(a.Tracked, &Tracked{Name: tc.Name, Branch: tc.Branch, Repo: tc.Repo, Mirror: m})
 	}
 	return nil
