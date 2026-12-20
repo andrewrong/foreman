@@ -199,8 +199,8 @@ func TestNpmCloneIsAPrivateWritableCopy(t *testing.T) {
 func TestNpmCloneFallsBackToInstall(t *testing.T) {
 	t.Parallel()
 	failing := func(string, string) error { return errors.New("cross-device link") }
-	partial := func(string, string) error {
-		return errors.Join(os.MkdirAll(filepath.Join(os.TempDir(), "x"), 0o755), errors.New("partial"))
+	partial := func(_, dst string) error { // leaves a half-made tree at the target, then fails
+		return errors.Join(os.MkdirAll(filepath.Join(dst, "half"), 0o755), errors.New("partial"))
 	}
 	for name, tc := range map[string]struct {
 		setup func(ver, co string, rec Record)

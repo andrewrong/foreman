@@ -14,7 +14,7 @@ const fakeNpmCi = "#!/bin/sh\necho prepare-ran\nmkdir -p node_modules/dep node_m
 	"echo 'module.exports = 42' > node_modules/dep/index.js\nln -s ../dep/cli.js node_modules/.bin/dep\n"
 
 const npmL0 = `cat node_modules/dep/index.js; test -L node_modules && echo node_modules-is-a-l''ink; ` +
-	`test -L node_modules/.bin/dep && echo bin-link-ok; echo s > node_modules/dep/s && echo wrote-into-tree`
+	`test -L node_modules/.bin/dep && echo bin-link-''ok; echo s > node_modules/dep/s && echo wrote-into-''tree`
 
 // test:check-clones-npm-node-modules (D-554): a checkout whose npm inputs match the
 // warm cache runs no npm ci; the L0 command finds the warmed packages and .bin link
