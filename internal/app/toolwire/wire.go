@@ -33,5 +33,5 @@ func Assemble(d Deps) (*Runner, *Views) {
 	runner := NewRunner(d.Clock, []Step{
 		{Name: "发布检测", Run: watch.Tick},
 	})
-	return runner, &Views{Store: store, Watch: watch, Runner: runner}
+	return runner, &Views{Store: store, Watch: watch, Runner: runner, Clock: d.Clock}
 }

@@ -1,0 +1,115 @@
+{
+  "generated_at": "2026-12-20T10:00:00Z",
+  "build": "test",
+  "daemon": {
+    "up": true
+  },
+  "data": {
+    "source": "各项目已拉取的默认分支上的 mise.toml（项目根目录，只看 mise 声明的工具；CI 文件、go.mod、packageManager 等其他写法不在此表）",
+    "tools": [
+      {
+        "tool": "go",
+        "locked": "1.27.1",
+        "locked_at": "2026-12-01T08:00:00Z"
+      },
+      {
+        "tool": "node",
+        "locked": "22.1.0",
+        "locked_at": "2026-12-01T08:00:00Z",
+        "available": "22.2.0",
+        "available_since": "2026-12-18T06:00:00Z"
+      },
+      {
+        "tool": "pnpm",
+        "locked": "11.2.0",
+        "locked_at": "2026-12-01T08:00:00Z"
+      },
+      {
+        "tool": "bun"
+      }
+    ],
+    "projects": [
+      {
+        "project": "alpha",
+        "head": "abc123",
+        "fetched_at": "2026-12-20T09:55:00Z",
+        "cells": [
+          {
+            "tool": "go",
+            "state": "same",
+            "declared": "1.27.1"
+          },
+          {
+            "tool": "node",
+            "state": "differs",
+            "declared": "22.0.0",
+            "detail": "与锁定版本 22.1.0 不同"
+          },
+          {
+            "tool": "pnpm",
+            "state": "undeclared"
+          },
+          {
+            "tool": "bun",
+            "state": "unlocked",
+            "declared": "1.3.0",
+            "detail": "版本表还没有锁定这个工具"
+          }
+        ]
+      },
+      {
+        "project": "beta",
+        "head": "def456",
+        "stale_note": "最近一次成功拉取在 2026-12-20 07:00，数据可能是旧的",
+        "cells": [
+          {
+            "tool": "go",
+            "state": "differs",
+            "declared": "1.27",
+            "detail": "不是精确版本号，不算与锁定版本 1.27.1 一致"
+          },
+          {
+            "tool": "node",
+            "state": "same",
+            "declared": "22.1.0"
+          },
+          {
+            "tool": "pnpm",
+            "state": "same",
+            "declared": "11.2.0"
+          },
+          {
+            "tool": "bun",
+            "state": "undeclared"
+          }
+        ]
+      },
+      {
+        "project": "gamma",
+        "error": "读不到默认分支：mirror is gone",
+        "cells": [
+          {
+            "tool": "go",
+            "state": "unreadable",
+            "detail": "读不到默认分支：mirror is gone"
+          },
+          {
+            "tool": "node",
+            "state": "unreadable",
+            "detail": "读不到默认分支：mirror is gone"
+          },
+          {
+            "tool": "pnpm",
+            "state": "unreadable",
+            "detail": "读不到默认分支：mirror is gone"
+          },
+          {
+            "tool": "bun",
+            "state": "unreadable",
+            "detail": "读不到默认分支：mirror is gone"
+          }
+        ]
+      }
+    ]
+  }
+}

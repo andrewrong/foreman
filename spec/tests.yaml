@@ -1683,6 +1683,13 @@ tests:
 - {"name":"test:tmp-root-moves-run-temp-dirs","covers":["D-499"]}
 - {"name":"test:tmp-root-reaches-daemon-config","covers":["D-499"]}
 - {"name":"test:tmp-root-unusable-is-an-error","covers":["D-499"]}
+- {"name":"test:tool-same-version","covers":["D-560"]}
+- {"name":"test:tool-versions-cell-states","covers":["D-560"]}
+- {"name":"test:tool-versions-daemon-wiring","covers":["D-560"]}
+- {"name":"test:tool-versions-follow-default-branch","covers":["D-560"]}
+- {"name":"test:tool-versions-project-isolation","covers":["D-560"]}
+- {"name":"test:tool-versions-stale-note","covers":["D-560"]}
+- {"name":"test:toolchain-declared","covers":["D-560"]}
 - {"name":"test:toolchain-env-reaches-command-env","covers":["D-347"]}
 - {"name":"test:toolchain-probe-argvs","covers":["D-384","D-410"]}
 - {"name":"test:toolcheck-acceptance-programs","covers":["D-383"]}
@@ -1802,6 +1809,7 @@ tests:
 - {"name":"test:web-proxy-daemon-down","covers":["D-490"]}
 - {"name":"test:web-proxy-pipeline-endpoints","covers":["D-497"]}
 - {"name":"test:web-proxy-serves-prs","covers":["D-494"]}
+- {"name":"test:web-proxy-serves-tool-versions","covers":["D-560"]}
 - {"name":"test:web-security-headers","covers":["D-490"]}
 - {"name":"test:web-serves-built-spa-with-fallback","covers":["D-496","D-500","D-523"]}
 - {"name":"test:web-serves-docker-way-service","covers":["D-493"]}

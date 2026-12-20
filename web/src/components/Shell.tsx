@@ -1,4 +1,4 @@
-import { GitBranch, GitPullRequest, LayoutDashboard, Monitor, Moon, Server, Sun } from 'lucide-react'
+import { GitBranch, GitPullRequest, LayoutDashboard, Monitor, Moon, Server, Sun, Wrench } from 'lucide-react'
 import { useState, type ComponentType } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { Pip } from '@/components/parts'
@@ -8,7 +8,7 @@ import { navCounts } from '@/lib/attention'
 import { useApi } from '@/lib/data'
 import { cn } from '@/lib/utils'
 
-type NavKey = 'overview' | 'services' | 'pipeline' | 'prs'
+type NavKey = 'overview' | 'services' | 'pipeline' | 'prs' | 'tools'
 const NAV: {
   key: NavKey
   to: string
@@ -19,6 +19,7 @@ const NAV: {
   { key: 'services', to: '/services', label: '服务', icon: Server },
   { key: 'pipeline', to: '/pipeline', label: '流水线', icon: GitBranch },
   { key: 'prs', to: '/prs', label: '项目 PR', icon: GitPullRequest },
+  { key: 'tools', to: '/tools', label: '工具版本', icon: Wrench },
 ]
 
 type Theme = 'auto' | 'light' | 'dark'
@@ -143,7 +144,7 @@ export function Shell() {
             <Outlet />
           </div>
         </main>
-        <nav aria-label="底部导航" className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] min-[880px]:hidden">
+        <nav aria-label="底部导航" className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] min-[880px]:hidden">
           {NAV.map(({ key, to, label, icon: Icon }) => (
             <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => cn('relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] text-ink-3', isActive && 'font-[650] text-ink')}>
               <Icon className="size-[22px]" />

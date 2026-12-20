@@ -44,13 +44,11 @@ func Preflight(dir string) (warn string, err error) {
 	if err != nil {
 		return "", err
 	}
-	var m struct {
-		Tools map[string]any `toml:"tools"`
-	}
-	if _, err := toml.Decode(string(raw), &m); err != nil {
+	tools, err := Declared(string(raw))
+	if err != nil {
 		return "", fmt.Errorf("mise.toml 无法解析：%w", err)
 	}
-	want := goVersion(m.Tools["go"])
+	want := tools["go"]
 	if !versionRe.MatchString(want) {
 		return "", nil // not declared, or latest/lts/a ref: nothing to compare
 	}
@@ -96,4 +94,27 @@ func tooOld(mise, gomod string) bool {
 		return version.Compare(version.Lang("go"+mise), version.Lang("go"+gomod)) < 0
 	}
 	return version.Compare("go"+mise, "go"+gomod) < 0
+}
+
+// Declared is the tools table of a mise.toml: the version each tool is written
+// with ("" when it carries none), keyed by the tool's name as written and, for
+// a backend name such as "npm:pnpm", also by its last element ("pnpm").
+func Declared(content string) (map[string]string, error) {
+	var m struct {
+		Tools map[string]any `toml:"tools"`
+	}
+	if _, err := toml.Decode(content, &m); err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(m.Tools))
+	for name, v := range m.Tools {
+		ver := goVersion(v)
+		out[name] = ver
+		if i := strings.LastIndexAny(name, ":/"); i >= 0 {
+			if _, dup := m.Tools[name[i+1:]]; !dup {
+				out[name[i+1:]] = ver
+			}
+		}
+	}
+	return out, nil
 }

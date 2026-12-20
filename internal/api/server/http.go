@@ -117,6 +117,8 @@ type Source struct {
 	// tool versions line of status. Nil answers 501 and shows no line.
 	Tools     func(ctx context.Context, op, tool, version string) (string, error)
 	ToolsLine func() string
+	// ToolVersions is the read-only project x tool table (D-560).
+	ToolVersions ToolVersionsFunc
 	// Caches returns one line per project with the size of its warm cache
 	// (D-385); nil when none is measured yet.
 	Caches func() []string
@@ -279,6 +281,7 @@ func (s Source) Handler() http.Handler {
 		_ = json.NewEncoder(w).Encode(st)
 	})
 	mux.HandleFunc("GET "+PRsPath, s.prsHandler)
+	mux.HandleFunc("GET "+ToolVersionsPath, s.toolVersionsHandler)
 	post := func(path string, do func(ctx context.Context, req string) (string, error)) {
 		mux.HandleFunc("POST "+path, func(w http.ResponseWriter, r *http.Request) {
 			if do == nil {

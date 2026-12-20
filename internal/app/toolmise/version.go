@@ -49,3 +49,19 @@ func compare(a, b []int) int {
 	}
 	return 0
 }
+
+// SameVersion reports whether a and b are the same plain stable version, by the
+// comparison the release watch uses. A word ("latest"), a ref or an empty
+// string is never the same as anything.
+func SameVersion(a, b string) bool {
+	x, okx := parseVersion(a)
+	y, oky := parseVersion(b)
+	return okx && oky && compare(x, y) == 0
+}
+
+// IsPlainVersion reports whether s is a plain stable version (see SameVersion);
+// "1.27" counts, "latest" does not.
+func IsPlainVersion(s string) bool {
+	_, ok := parseVersion(s)
+	return ok
+}

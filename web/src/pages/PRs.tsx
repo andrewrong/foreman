@@ -1,28 +1,12 @@
 import { ExternalLink } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { SyncLine } from '@/components/SyncLine'
 import { Chip, Empty, PageHead, Panel, Pill } from '@/components/parts'
 import { Badge } from '@/components/ui/badge'
 import { useApi } from '@/lib/data'
 import { ago } from '@/lib/overview'
+import { useDesktop } from '@/lib/useDesktop'
 import { FILTERS, STATE, allPrs, ciLabel, reviewLabel, safeHref, syncFailed, syncNote, type PrFilter, type ProjectPr } from '@/lib/prs'
-
-const DESKTOP = '(min-width: 880px)'
-
-// useDesktop is false where matchMedia is missing (jsdom) so the card layout
-// is the default.
-function useDesktop(): boolean {
-  const mq = () => (typeof window.matchMedia === 'function' ? window.matchMedia(DESKTOP) : null)
-  const [on, setOn] = useState(() => mq()?.matches ?? false)
-  useEffect(() => {
-    const m = mq()
-    if (!m) return
-    const h = () => setOn(m.matches)
-    m.addEventListener('change', h)
-    return () => m.removeEventListener('change', h)
-  }, [])
-  return on
-}
 
 function when(pr: ProjectPr, now: number): string {
   return pr.state === 'merged' && pr.merged_at ? `合并于 ${ago(pr.merged_at, now)}` : `更新于 ${ago(pr.updated_at, now)}`
