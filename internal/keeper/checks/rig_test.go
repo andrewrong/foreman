@@ -3,6 +3,7 @@ package checks_test
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -75,7 +76,8 @@ func (r *rig) declare(toml string) {
 func (r *rig) restart() {
 	r.c = &checks.Checker{
 		Clock: r.clk, Home: r.home, Docker: r.docker, MaxRead: r.maxRead, MaxEntries: r.maxEntries,
-		Notify: func(s string) { r.notes = append(r.notes, s) },
+		FileBytes: func(fi fs.FileInfo) int64 { return fi.Size() * dataScale },
+		Notify:    func(s string) { r.notes = append(r.notes, s) },
 		Probe: func(context.Context, string) supervise.Probe {
 			switch {
 			case r.probeErr != "":

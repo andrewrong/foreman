@@ -88,6 +88,9 @@ func newRepoCase(t *testing.T) {
 }
 
 func shortDirCase(t *testing.T) {
+	// The directory depends on the exported roots; this case is about the default.
+	t.Setenv("FOREMAN_TMP_ROOT", "")
+	t.Setenv("RAM_ROOT", "")
 	var dir string
 	t.Run("inner", func(t *testing.T) {
 		dir = testkit.ShortDir(t, "fmk")

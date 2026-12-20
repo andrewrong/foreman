@@ -57,7 +57,7 @@ func (p *pass) disk(s *services.Service) {
 	if limit <= 0 {
 		limit = defaultMaxEntries
 	}
-	size, ok := dirSize(s.Check.DataDir, deployDirs(s.Dir), limit)
+	size, ok := dirSize(s.Check.DataDir, deployDirs(s.Dir), limit, p.c.FileBytes)
 	if !ok {
 		ds.TooLarge = true
 		return
@@ -100,9 +100,9 @@ func deployDirs(dir string) []string {
 }
 
 // dirSize is the sum of the sizes of the files under root, leaving out the
-// paths in skip; false when the walk would pass limit entries. What vanishes
-// during the walk is skipped.
-func dirSize(root string, skip []string, limit int) (int64, bool) {
+// paths in skip, each as fileBytes counts it (nil: its own size); false when
+// the walk would pass limit entries. What vanishes during the walk is skipped.
+func dirSize(root string, skip []string, limit int, fileBytes func(fs.FileInfo) int64) (int64, bool) {
 	var total int64
 	n := 0
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -120,7 +120,11 @@ func dirSize(root string, skip []string, limit int) (int64, bool) {
 		}
 		if !d.IsDir() {
 			if fi, err := d.Info(); err == nil {
-				total += fi.Size()
+				if fileBytes != nil {
+					total += fileBytes(fi)
+				} else {
+					total += fi.Size()
+				}
 			}
 		}
 		return nil

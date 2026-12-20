@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
@@ -52,6 +53,10 @@ type Checker struct {
 	// MaxEntries the files and directories one data directory walk visits;
 	// zero is 4 MiB and 200000.
 	MaxRead, MaxEntries int
+	// FileBytes is the size counted for a file of the data directory; nil is
+	// its own size. A test passes a multiple so that a file of a few KiB
+	// stands for gigabytes without needing that space on the volume.
+	FileBytes func(fs.FileInfo) int64
 
 	last time.Time
 }

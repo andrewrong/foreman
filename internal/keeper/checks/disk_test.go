@@ -14,8 +14,14 @@ const (
 	gib = int64(1) << 30
 )
 
-// dataFile gives the service's data directory a sparse file of the given
-// logical size, so a test can "grow" a data directory without writing bytes.
+// dataScale is how many bytes the Checker counts for each byte of a data
+// file (Checker.FileBytes): a test "grows" a data directory by gigabytes with
+// files of a few megabytes, as the RAM disk the gate runs on is small and does
+// not keep sparse files sparse.
+const dataScale = 1024
+
+// dataFile gives the service's data directory a file that the Checker counts
+// as size bytes.
 func (r *rig) dataFile(name, file string, size int64) {
 	r.t.Helper()
 	p := filepath.Join(r.svc(name).Check.DataDir, file)
@@ -26,7 +32,7 @@ func (r *rig) dataFile(name, file string, size int64) {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	if err := f.Truncate(size); err != nil {
+	if err := f.Truncate(size / dataScale); err != nil {
 		r.t.Fatal(err)
 	}
 	if err := f.Close(); err != nil {

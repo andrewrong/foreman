@@ -2,7 +2,9 @@ package launch
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -21,12 +23,18 @@ func TestDetachedSessionTreeRunsNiced(t *testing.T) {
 	}
 }
 
-// Without a limit the session keeps the priority it was started with.
+// Without a limit the session keeps the priority it was started with: the
+// test process's own, which is not 0 when the shell that started the tests ran
+// them as a background job (zsh BG_NICE starts those at 5).
 func TestDetachedSessionWithoutNiceKeepsPriority(t *testing.T) {
 	h, runDir, _ := startDetachedWith(t, []string{"/bin/sh", "-c", `/bin/ps -o nice= -p $$`}, Limits{})
 	<-h.Done()
 	out, _ := os.ReadFile(filepath.Join(runDir, "stdout.log"))
-	if got := strings.TrimSpace(string(out)); got != "0" {
-		t.Fatalf("nice = %q, want 0", got)
+	own, err := exec.Command("/bin/ps", "-o", "nice=", "-p", strconv.Itoa(os.Getpid())).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.TrimSpace(string(out)), strings.TrimSpace(string(own)); got != want {
+		t.Fatalf("nice = %q, want the test process's own %q", got, want)
 	}
 }
