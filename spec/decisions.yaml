@@ -3329,3 +3329,10 @@ decisions:
     enforced_by: "test:size-limits-honour-overrides"
     status: active
     # end D-551
+
+  - id: D-552
+    date: 2026-12-20
+    statement: "（任务 555；事因：2026-12-20 pairfob 等项目开工前自检因环境失败而暂停派发，复查被一个不相干的 ci_watch 挡住，该 ci_watch 结束后同一时刻另一项目又起了 coder，复查再次被挡；HealthTick 要求全局没有任何 pending/running 的 Run，只要任一项目持续有活，已暂停的项目就永远等不到复查；补充 D-104 ①，F8 不允许 amends 链，故只在文本里引用 D-104、D-105）D-552：① 上次自检因环境类失败而暂停派发的项目（Health.Open 为假）：到期复查只要求该项目自己没有 pending/running 的 Run（sched.IdleFor，按需求 id 的项目归属，含 ci_watch），其他项目的 Run 不挡；其余项目的例行自检仍要求全局没有 Run，行为不变。D-104 ① 写“只在没有会话与 L0 运行时启动”但没有写理由；体检的 L0 与 check 阶段的 L0 同策略，二者本来就与别的项目的会话并行，所以不为暂停项目保留全局空闲。② HealthTick 遇到被挡的到期项目时跳过它继续看后面的项目（此前直接整轮返回），所以排在前面的例行自检被挡不会让后面可复查的暂停项目被跳过；仍每个 tick 至多启动一次自检，startHealth 仍保证同一时刻最多一个自检在跑（一个例行自检在跑时，暂停项目的复查等它结束）。③ 不改 Sched.Idle 的语义，它的唯一调用方是 HealthTick；部署、重启、清理不经此处。④ 未在线上验证：用真实装配的 App、调度器与夹具库驱动（run 行为夹具插入），未跑真实 foremand 与真实沙箱。"
+    enforced_by: "test:health-tick-rechecks-paused-project-while-others-busy；test:health-tick-paused-project-waits-for-own-runs；test:health-tick-routine-check-still-waits-for-global-idle；test:health-tick-blocked-routine-does-not-skip-paused-project；test:start-health-does-not-start-second-check"
+    status: active
+    # end D-552
