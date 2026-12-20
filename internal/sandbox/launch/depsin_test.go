@@ -16,7 +16,7 @@ import (
 // of a Run whose checkout is e.repo.
 func depsEnv(t *testing.T) (*cacheEnv, Launcher) {
 	t.Helper()
-	e := newCacheEnv(t)
+	e := newSeededCacheEnv(t)
 	bin := filepath.Join(e.root, "bin")
 	if err := os.MkdirAll(filepath.Join(e.root, "db"), 0o700); err != nil {
 		t.Fatal(err)

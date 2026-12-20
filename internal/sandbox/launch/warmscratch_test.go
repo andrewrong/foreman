@@ -28,11 +28,13 @@ func newGoWarmKit(t *testing.T) goWarmKit {
 	root := testkit.TinyDir(t)
 	k := goWarmKit{master: filepath.Join(root, "cache"), src: filepath.Join(root, "src"), log: filepath.Join(root, "env.log")}
 	bin := filepath.Join(root, "bin")
-	for _, d := range []string{k.master, bin} {
-		if err := os.MkdirAll(d, 0o700); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.MkdirAll(bin, 0o700); err != nil {
+		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Dir(k.master), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	seedWarmCache(t, k.master) // the standard library is compiled once per test binary
 	write := func(p, s string) {
 		t.Helper()
 		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {

@@ -97,7 +97,7 @@ func TestWarmRebuildsCacheOfOlderFormat(t *testing.T) {
 // that change's few build entries and no module file.
 func TestWarmSecondRunWithSameInputsCreatesNoEntries(t *testing.T) {
 	t.Parallel()
-	e := newCacheEnv(t)
+	e := newSeededCacheEnv(t)
 	if _, err := e.warm(t, e.repo, "c1", nil); err != nil {
 		t.Fatal(err)
 	}
