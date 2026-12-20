@@ -26,9 +26,34 @@ type Unit struct {
 	Files   []string `json:"files"`   // inputs the unit was installed from
 	Hash    string   `json:"hash"`
 	Dir     string   `json:"dir"` // directory name below StoreDir
+	// Fmt is unitFormat for a pnpm unit captured by the current code; units
+	// stored before it have none and are never reused (D-557).
+	Fmt int `json:"fmt,omitempty"`
 	// Kind is KindNpm for a unit that is cloned, never linked (D-554).
 	Kind       string   `json:"kind,omitempty"`
 	Workspaces []string `json:"workspaces,omitempty"`
+}
+
+// unitFormat is the revision of how a pnpm unit is captured. 2: the members of
+// every YAML document of the lockfile are captured (D-557); a unit of an older
+// format may lack web/node_modules, so it is neither linked nor reused.
+const unitFormat = 2
+
+// pnpmUnitDir names the directory of a pnpm unit: the hash and the format, so a
+// unit of another format never shares a directory with one of this format.
+func pnpmUnitDir(hash string) string { return fmt.Sprintf("%s-f%d", hash[:16], unitFormat) }
+
+// Current reports whether every stored pnpm unit of r has the current format;
+// one that does not makes the version not current, so the next warm-up builds
+// it again. A planned unit whose capture failed (no Dir) is not stored and does
+// not count.
+func (r Record) Current() bool {
+	for _, u := range r {
+		if u.Kind != KindNpm && u.Dir != "" && u.Fmt != unitFormat {
+			return false
+		}
+	}
+	return true
 }
 
 // Record maps a language root (LangWarm.Dir) to its captured unit.
@@ -98,6 +123,9 @@ type Mover struct {
 // link, fails the capture; the root's own node_modules must exist.
 func Capture(src, ver string, p Plan, mv Mover) (Unit, error) {
 	u := Unit{Base: p.Base, Files: p.Files, Hash: p.Hash, Dir: p.Hash[:16], Kind: p.Kind, Workspaces: p.Workspaces}
+	if p.Kind != KindNpm {
+		u.Dir, u.Fmt = pnpmUnitDir(p.Hash), unitFormat
+	}
 	store := filepath.Join(ver, StoreDir)
 	dst := filepath.Join(store, u.Dir)
 	if fi, err := os.Lstat(dst); err == nil && fi.IsDir() {
@@ -163,7 +191,7 @@ func move(from, to string, mv Mover) error {
 // unitValid reports whether the unit u is stored in ver with all its members,
 // every part a real directory (never a link): a Run links into it.
 func unitValid(ver string, u Unit) bool {
-	if u.Dir == "" || u.Dir != filepath.Base(u.Dir) || u.Dir == "." || u.Dir == ".." || !validRel(u.Base) || len(u.Members) == 0 || u.Members[0] != "." {
+	if (u.Kind != KindNpm && u.Fmt != unitFormat) || u.Dir == "" || u.Dir != filepath.Base(u.Dir) || u.Dir == "." || u.Dir == ".." || !validRel(u.Base) || len(u.Members) == 0 || u.Members[0] != "." {
 		return false
 	}
 	dir := filepath.Join(ver, StoreDir, u.Dir)

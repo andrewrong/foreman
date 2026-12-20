@@ -912,6 +912,7 @@ tests:
 - {"name":"test:live-unlive-lists-pending","covers":["D-331"]}
 - {"name":"test:load-ignores-dot-files","covers":["D-348"]}
 - {"name":"test:local-bind-per-project","covers":["D-103"]}
+- {"name":"test:lock-members-read-every-document","covers":["D-557"]}
 - {"name":"test:lockfile-mismatch-names-the-package-manager","covers":["D-544"]}
 - {"name":"test:logs-command-docker","covers":["D-478"]}
 - {"name":"test:logs-command-reads-host-and-external","covers":["D-478"]}
@@ -992,6 +993,8 @@ tests:
 - {"name":"test:npm-units-are-not-linked","covers":["D-554"]}
 - {"name":"test:ok-run-keeps-context","covers":["D-162"]}
 - {"name":"test:ok-run-streams-kept-last-20","covers":["D-141"]}
+- {"name":"test:old-format-cache-is-rewarmed-in-place","covers":["D-557"]}
+- {"name":"test:old-format-units-are-not-reused","covers":["D-557"]}
 - {"name":"test:onboard-ci-status-uses-project-workflows","covers":["D-463"]}
 - {"name":"test:onboard-rehearse-command-end-to-end","covers":["D-425"]}
 - {"name":"test:onboard-runs-rehearsal-first","covers":["D-425"]}
@@ -1055,6 +1058,7 @@ tests:
 - {"name":"test:pnpm-warm-offline-install-under-real-srt","covers":["D-547"]}
 - {"name":"test:pnpm-warm-store-serves-offline-install","covers":["D-159"]}
 - {"name":"test:pnpm12-install-lock-under-real-srt","covers":["D-545"]}
+- {"name":"test:pnpm12-two-document-lock-links-every-member","covers":["D-557"]}
 - {"name":"test:policy-allows-path-dirs-under-owner-home","covers":["D-380"]}
 - {"name":"test:policy-mise-data-readable-offline","covers":["D-381"]}
 - {"name":"test:policy-path-orders-toolchain-node-dir-base","covers":["D-532"]}

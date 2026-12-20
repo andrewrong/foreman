@@ -1,6 +1,9 @@
 package nodemods
 
 import (
+	"bytes"
+	"errors"
+	"io"
 	"path"
 	"slices"
 	"strings"
@@ -76,16 +79,30 @@ func MakePlan(src, root string, extra []string) (p Plan, ok bool) {
 }
 
 // lockMembers returns the workspace members of a pnpm lockfile (its importers).
-// A single-project lockfile without importers has the one member ".".
+// pnpm 12 writes the lockfile as several YAML documents (the first holds only
+// the importer "." of its own install, the workspace importers follow), so the
+// importers of every document count (D-557). A single-project lockfile without
+// importers has the one member ".".
 func lockMembers(lock []byte) ([]string, bool) {
-	var doc struct {
-		Importers map[string]yaml.Node `yaml:"importers"`
-	}
-	if yaml.Unmarshal(lock, &doc) != nil {
-		return nil, false
+	seen := map[string]bool{}
+	dec := yaml.NewDecoder(bytes.NewReader(lock))
+	for {
+		var doc struct {
+			Importers map[string]yaml.Node `yaml:"importers"`
+		}
+		err := dec.Decode(&doc)
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, false
+		}
+		for m := range doc.Importers {
+			seen[m] = true
+		}
 	}
 	members := []string{"."}
-	for m := range doc.Importers {
+	for m := range seen {
 		if m != "." {
 			members = append(members, m)
 		}
