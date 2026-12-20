@@ -2,4 +2,4 @@
 go = "1.27.5"
 # web/ frontend toolchain (D-496): exact versions, the keeper's deploy build runs pnpm.
 node = "26.15.1"
-pnpm = "10.34.9"
+pnpm = "12.30.1"
