@@ -3336,3 +3336,9 @@ decisions:
     enforced_by: "test:health-tick-rechecks-paused-project-while-others-busy；test:health-tick-paused-project-waits-for-own-runs；test:health-tick-routine-check-still-waits-for-global-idle；test:health-tick-blocked-routine-does-not-skip-paused-project；test:start-health-does-not-start-second-check"
     status: active
     # end D-552
+  - id: D-553
+    date: 2026-12-20
+    statement: "（任务 556；事因：线上 2aa42cdd 含 D-549，但 optdesk 的预热在旧版本上做过：缓存里没有 tool-sig，warmIfAdvanced 只看提交号（WarmCurrent）显示“up to date”，永远不重做，所以 R-optdesk-347 的重试（run r2v8）下载仍不触发、仍报 ERR_PNPM_NO_OFFLINE_META；补充 D-549 ②、D-178，只在文本里引用（F8 不允许 amends 链））D-553：① WarmCurrent 在 dep-inputs 与 node-inputs 之外还要求版本目录里有可解析的 tool-sig 记录（空对象算有；每次成功的预热都写这个文件，所以只有 D-549 之前预热的版本缺它）。缺记录的版本不算最新：下一次预热（启动时的 warmIfAdvanced、onboarding 演练、head 移动）就地扩展该版本（同 D-178：不换版本、已有缓存条目不动、语言输入哈希未变的根不重跑命令），写入 tool-sig，之后那一遍是空操作。② 不重复也不毁缓存：预热写文件总是写（语言预热失败的根只是没有那一项），所以失败的语言不会让缓存永远“不是最新”；预热本身失败（返回错误）走原有的 warmFailed 按提交记一次、head 不动就不重试；就地扩展失败不删除已有条目（D-178 的就地规则）。③ 不采用“记录缺失就当作需求改了版本直接下载”：缺记录时没有可比的旧值，把每个需求都当成升级会让没升级工具的需求也联网；本条让记录先补上，D-549 ② 的比较与“只下载一次、不运行脚本、只写自己的缓存、之后仍离线”都不变。④ 已核对 r2v8 路径上别的条件：check 阶段 requirementDeps 在 runL0 里先于 planLangSteps，只要 coder 检查、有 profile、master 非空、该根是 pnpm 且档有 fetch 就进入；req 目录是 master/req/<需求键>，由 WarmRequirement 自己创建；沙箱用检查的策略加该目录的 staging。除记录缺失外没有发现别的阻断条件；预热里 tool-sig 只记成功的根，所以 optdesk 上一次语言预热失败的话补记后仍无该项（见报告，未在线上验证）。⑤ 未覆盖：线上 optdesk 与真实 foremand；真实 srt 下的就地补记（用假 pnpm 的夹具与 e2e 验证）。"
+    enforced_by: "test:warm-without-tool-record-is-rewarmed-once；test:rewarm-with-failed-language-stays-current-and-keeps-caches；test:startup-rewarms-cache-without-tool-record"
+    status: active
+    # end D-553

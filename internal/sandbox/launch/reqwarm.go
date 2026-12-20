@@ -118,6 +118,14 @@ func loadToolSigs(versionDir string) map[string]string {
 	return m
 }
 
+// toolSigsReadable reports whether version dir holds a parseable tool-sig
+// record (an empty one counts: every warm-up writes the file, D-553).
+func toolSigsReadable(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, toolSigName))
+	var m map[string]string
+	return err == nil && json.Unmarshal(b, &m) == nil
+}
+
 // saveToolSigs records the tool signature of every root that warmed.
 func saveToolSigs(root, src string, langs []LangWarm, failed []string) error {
 	m := map[string]string{}
@@ -146,7 +154,9 @@ func loadReqState(dir string) map[string]reqEntry {
 // WarmRequirement downloads, once per lockfile content, the dependencies of the
 // roots of w.Src whose tool signature differs from the one the live warm
 // version recorded and whose profile has a fetch command. A live version
-// without a record (warmed before D-549) never triggers it. A recorded failure
+// without a record (warmed before D-549) never triggers it; WarmCurrent
+// keeps such a version from being taken for current, so the next warm-up
+// writes the record (D-553). A recorded failure
 // for the same inputs is returned again without running anything.
 func WarmRequirement(ctx context.Context, w ReqWarm) (res ReqWarmResult, _ error) {
 	dir := ReqCacheDir(w.Master, w.Key)
