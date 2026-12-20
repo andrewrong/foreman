@@ -56,7 +56,7 @@ func (a *App) ResourceStatus(ctx context.Context) *server.Resources {
 
 // quotaStatus is the model quota part of the status (D-515): the windows read
 // so far and the pause line of the gate's model-resource floor.
-func (a *App) quotaStatus() *server.Quota { return a.quotaStatusWith(meter.DefaultConfig()) }
+func (a *App) quotaStatus() *server.Quota { return a.quotaStatusWith(a.meterCfg) }
 
 // quotaStatusWith reports no quota at all when the gate config has no model
 // kind: the pause line comes only from that config, never from a guess.

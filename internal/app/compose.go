@@ -133,6 +133,10 @@ type Config struct {
 	// (D-335 PR-11): secrets_dir and the dsn_from.dir of every project.
 	ProdSecretDirs []string
 	Workers        int
+	// ModelQuotaFloorPct and ModelQuotaWarnPct are runtime.toml
+	// resources.model_quota_floor_percent / _warn_percent (RES-MODEL); 0 keeps
+	// the registry default.
+	ModelQuotaFloorPct, ModelQuotaWarnPct int
 	// LiveNoDeploy is live.no_deploy_paths per project (D-331); a missing entry means the defaults.
 	LiveNoDeploy map[string][]string
 	// Notify is notify.toml (CF-08, D-098 ⑤): the owner's chat and the quiet
@@ -247,7 +251,8 @@ type App struct {
 	Engine    *state.Engine
 	Gate      *gate.Gate
 	Meters    *meter.Store
-	agyUsage  *AgyUsage // D-521; nil until the daemon wires it
+	meterCfg  meter.Config // the gate and watcher config, also the status pause line
+	agyUsage  *AgyUsage    // D-521; nil until the daemon wires it
 	// History writes the hourly resource_usage rows and Watch raises the
 	// resource alerts from them (D-120).
 	History *history.History

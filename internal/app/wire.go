@@ -164,6 +164,8 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	a.Meters = meter.NewStore()
 	a.wireQuota(ctx, cfg)
 	mc := meter.DefaultConfig()
+	mc.ModelFloorPct, mc.ModelWarnPct = int64(cfg.ModelQuotaFloorPct), int64(cfg.ModelQuotaWarnPct)
+	a.meterCfg = mc
 	if cfg.Workers > 0 { // parallel.workers is global: one session slot per worker, whatever the project
 		mc.SessionSlots = int64(cfg.Workers)
 	}
