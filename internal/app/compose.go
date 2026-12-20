@@ -272,6 +272,8 @@ type App struct {
 	// noterIn is the sandbox policy of the first project, used by the
 	// run-note session (D-206).
 	noterIn *policy.Inputs
+	// volume watches for the OS denying foreman its volume (D-542).
+	volume *failure.Volume
 	// Startup is the list of D-047 check lines (what `foreman status` prints).
 	Startup []recover.Check
 

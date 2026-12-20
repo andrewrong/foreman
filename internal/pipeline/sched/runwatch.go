@@ -183,6 +183,39 @@ func (s *Scheduler) pauseOnQuota(ctx context.Context, job SessionJob) (bool, err
 	return true, s.setRunStatus(ctx, job.RunID, "running", "pending")
 }
 
+// volumeRequeueMax bounds how often one Run is put back for a denied volume
+// (D-542 4): a flapping volume ends in the ordinary infra path, which has its
+// own cap and hand-off, instead of looping.
+const volumeRequeueMax = 3
+
+// pauseOnVolume puts a Run back to pending when its session ended with no
+// output because the OS denied foreman the volume (D-542 1). The step is not at
+// fault: no event is applied, so neither an infra count nor a coder attempt is
+// spent. Dispatch is held by the volume monitor until access is back.
+func (s *Scheduler) pauseOnVolume(ctx context.Context, job SessionJob) (bool, error) {
+	w := s.d.Watch
+	if w.VolumeEnd == nil || !recover.NoOutput(job.RunDir) || recover.VolumeRequeues(job.RunDir) >= volumeRequeueMax {
+		return false, nil
+	}
+	why, ok := w.VolumeEnd(ctx, job.RunDir)
+	if !ok {
+		return false, nil
+	}
+	if err := recover.PrepareVolumePause(s.d.Procs, job.RunDir); err != nil {
+		return false, err
+	}
+	s.forgetSilent(job.RunID)
+	s.noteCause("", job.StepID, "pause", "volume")
+	s.logf("run %s of %s ended because the volume was denied (%s): the Run starts again once access is back", job.RunID, job.StepID, why)
+	if err := s.d.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE runs SET note = ? WHERE id = ?`, "volume: "+why, job.RunID)
+		return err
+	}); err != nil {
+		return false, err
+	}
+	return true, s.setRunStatus(ctx, job.RunID, "running", "pending")
+}
+
 // quotaSummary is the CLI's last output line (redacted, at most 500 bytes) and
 // the reset time when it has one: the reason a quota pause records (D-277).
 func quotaSummary(runDir string, resetAt time.Time) string {

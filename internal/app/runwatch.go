@@ -23,6 +23,8 @@ func (a *App) runWatch(cfg Config) sched.RunWatch {
 		Activity: claude.ActivityOf, RetryableEnd: claude.RetryableEnd, Failed: a.systemic.Observe,
 	}
 	w.Windows = a.observeQuota(cfg)
+	a.wireVolume(cfg)
+	w.VolumeEnd = a.volumeEnd
 	if a.breaker != nil { // the usage limit pauses dispatch through the breaker's halt (D-173)
 		fallback := cfg.Run.QuotaFallback.D()
 		if fallback <= 0 {
