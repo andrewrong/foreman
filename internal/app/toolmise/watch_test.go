@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -155,9 +156,16 @@ func (r *rig) setAll(version string) {
 	}
 }
 
-// settle makes every tool except go current, so a test can look at go alone.
-func (r *rig) settle() {
+// settle makes every tool current.
+func (r *rig) settle() { r.settleBut() }
+
+// settleBut makes every tool except the named ones current (locked at the
+// latest release), so a test can look at those alone.
+func (r *rig) settleBut(skip ...string) {
 	for _, tool := range toolver.Tools() {
+		if slices.Contains(skip, tool) {
+			continue
+		}
 		r.mise.latest[tool] = "1.0.0"
 		r.put(tool, "1.0.0")
 	}
@@ -197,8 +205,8 @@ func TestToolmiseAsksLatestForEveryTool(t *testing.T) {
 	}
 }
 
-// D-536: only a plain stable version is accepted; anything else leaves the table
-// and the installs alone.
+// D-536: only a plain stable version is accepted; anything else leaves the table,
+// the available records and the installs alone.
 // test:toolmise-rejects-unstable-output
 func TestToolmiseRejectsUnstableOutput(t *testing.T) {
 	for _, out := range []string{"", "1.28.0-rc1", "1.28rc1", "2.0.0-beta.1", "3.15.0a1", "v1.2.3", "latest", "1.2.3\n1.2.4", "1.2.3 extra", "1..2", "9999999999999999999999.1"} {
@@ -211,6 +219,9 @@ func TestToolmiseRejectsUnstableOutput(t *testing.T) {
 		}
 		if r.get("go") != "1.27.5" {
 			t.Errorf("output %q changed the table to %q", out, r.get("go"))
+		}
+		if v, _ := r.available("go"); v != "" {
+			t.Errorf("output %q recorded %q as available", out, v)
 		}
 	}
 }
@@ -234,8 +245,11 @@ func TestToolmiseNeverGoesBackwards(t *testing.T) {
 	r2.mise.latest["go"] = "1.100.0"
 	r2.put("go", "1.27.5")
 	r2.tick(t)
-	if r2.get("go") != "1.100.0" {
-		t.Fatalf("table %q, want 1.100.0 (1.100 is newer than 1.27)", r2.get("go"))
+	if v, _ := r2.available("go"); v != "1.100.0" {
+		t.Fatalf("available %q, want 1.100.0 (1.100 is newer than 1.27)", v)
+	}
+	if r2.get("go") != "1.27.5" {
+		t.Fatalf("table %q, want unchanged", r2.get("go"))
 	}
 }
 
@@ -258,12 +272,14 @@ func TestToolmiseEmptyTableTakesLatest(t *testing.T) {
 
 // D-536: order is install, then the hook, then the table; the hook gets
 // <argv...> <tool> <version> <install dir>.
+// D-559: a tool with no locked version (a fresh machine) still gets the latest
+// release installed, then locked, and nothing is recorded as available.
 // test:toolmise-install-hook-table-order
 func TestToolmiseInstallHookTableOrder(t *testing.T) {
 	r := newRig(t)
 	r.cfg.PostInstall = []string{"/opt/hooks/relink", "--fast"}
+	r.settleBut("go")
 	r.mise.latest["go"] = "1.27.6"
-	r.put("go", "1.27.5")
 	r.tick(t)
 	want := []string{
 		"install go@1.27.6",
@@ -273,8 +289,11 @@ func TestToolmiseInstallHookTableOrder(t *testing.T) {
 	if got := r.changes(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("events %v, want %v", got, want)
 	}
-	if r.hook.saw != "1.27.5" {
-		t.Fatalf("the table held %q when the hook ran, want the old 1.27.5 (set comes last)", r.hook.saw)
+	if r.hook.saw != "" {
+		t.Fatalf("the table held %q when the hook ran, want it still empty (set comes last)", r.hook.saw)
+	}
+	if v, _ := r.available("go"); v != "" {
+		t.Fatalf("available go = %q right after locking it", v)
 	}
 }
 
@@ -282,6 +301,7 @@ func TestToolmiseInstallHookTableOrder(t *testing.T) {
 // test:toolmise-no-hook-when-unset
 func TestToolmiseNoHookWhenUnset(t *testing.T) {
 	r := newRig(t)
+	r.settleBut("go")
 	r.mise.latest["go"] = "1.27.6"
 	r.tick(t)
 	want := []string{"install go@1.27.6", "set go=1.27.6"}
@@ -296,14 +316,13 @@ func TestToolmiseNoHookWhenUnset(t *testing.T) {
 func TestToolmiseInstallFailureKeepsTable(t *testing.T) {
 	r := newRig(t)
 	r.cfg.PostInstall = []string{"/opt/hooks/relink"}
-	r.put("go", "1.27.5")
-	r.put("node", "26.15.0")
+	r.settleBut("go", "node")
 	r.mise.latest["go"] = "1.27.6"
 	r.mise.latest["node"] = "26.15.1"
 	r.mise.installErr["go"] = errors.New("download failed")
 	r.tick(t)
-	if r.get("go") != "1.27.5" {
-		t.Errorf("go = %q, want unchanged 1.27.5", r.get("go"))
+	if r.get("go") != "" {
+		t.Errorf("go = %q, want it still unset", r.get("go"))
 	}
 	if r.get("node") != "26.15.1" {
 		t.Errorf("node = %q, want 26.15.1 despite go failing", r.get("node"))
@@ -321,11 +340,11 @@ func TestToolmiseHookFailureKeepsTable(t *testing.T) {
 	r := newRig(t)
 	r.cfg.PostInstall = []string{"/opt/hooks/relink"}
 	r.hook.err = errors.New("exit status 1")
-	r.put("go", "1.27.5")
+	r.settleBut("go")
 	r.mise.latest["go"] = "1.27.6"
 	r.tick(t)
-	if r.get("go") != "1.27.5" {
-		t.Fatalf("go = %q, want unchanged", r.get("go"))
+	if r.get("go") != "" {
+		t.Fatalf("go = %q, want it still unset", r.get("go"))
 	}
 }
 
@@ -337,7 +356,7 @@ func TestToolmiseInstallTimeout(t *testing.T) {
 	r.mise.hang = true
 	r.mise.entered = make(chan struct{})
 	r.mise.latest["go"] = "1.27.6"
-	r.put("go", "1.27.5")
+	r.settleBut("go")
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -346,8 +365,8 @@ func TestToolmiseInstallTimeout(t *testing.T) {
 	<-r.mise.entered
 	r.clk.Advance(31 * time.Minute)
 	<-done
-	if r.get("go") != "1.27.5" {
-		t.Fatalf("go = %q, want unchanged after the timeout", r.get("go"))
+	if r.get("go") != "" {
+		t.Fatalf("go = %q, want it still unset after the timeout", r.get("go"))
 	}
 }
 
@@ -355,7 +374,7 @@ func TestToolmiseInstallTimeout(t *testing.T) {
 // test:toolmise-retries-at-next-check
 func TestToolmiseRetriesAtNextCheck(t *testing.T) {
 	r := newRig(t)
-	r.put("go", "1.27.5")
+	r.settleBut("go")
 	r.mise.latest["go"] = "1.27.6"
 	r.mise.installErr["go"] = errors.New("network down")
 	r.tick(t)
@@ -415,8 +434,7 @@ func TestToolmiseThrottleSurvivesRestart(t *testing.T) {
 // test:toolmise-repeated-failure-notes-once
 func TestToolmiseRepeatedFailureNotesOnce(t *testing.T) {
 	r := newRig(t)
-	r.settle()
-	r.put("go", "1.27.5")
+	r.settleBut("go")
 	r.mise.latest["go"] = "1.27.6"
 	r.mise.installErr["go"] = errors.New("network down")
 	var counts []int
@@ -434,8 +452,7 @@ func TestToolmiseRepeatedFailureNotesOnce(t *testing.T) {
 	delete(r.mise.installErr, "go")
 	r.tick(t)
 	r.clk.Advance(6 * time.Hour)
-	r.mise.latest["go"] = "1.27.7"
-	r.mise.installErr["go"] = errors.New("again")
+	r.mise.latest["node"] = "not a version" // a new story: node's lookup fails
 	r.tick(t)
 	r.clk.Advance(6 * time.Hour)
 	r.tick(t)

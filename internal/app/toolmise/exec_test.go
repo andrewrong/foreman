@@ -40,13 +40,10 @@ func TestToolmiseRealExecInstallHookTable(t *testing.T) {
 	}
 	clk := clock.NewFake(time.Date(2026, 12, 19, 8, 0, 0, 0, time.UTC))
 	tbl := newStore(t, clk)
-	for _, tool := range toolver.Tools() {
+	for _, tool := range toolver.Tools()[1:] { // go has no locked version yet
 		if err := tbl.Set(tool, "9.9.9"); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err := tbl.Set("go", "1.27.5"); err != nil {
-		t.Fatal(err)
 	}
 	cfg := Config{
 		Clock:       clk,

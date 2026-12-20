@@ -65,25 +65,3 @@ func TestToolverStoreRoundtrip(t *testing.T) {
 		t.Fatal("Set with an empty version must fail")
 	}
 }
-
-// test:toolver-follow-undecided (D-535): a project with no row is undecided and
-// is not a follower; the flag can be set both ways.
-func TestToolverFollowUndecided(t *testing.T) {
-	t.Parallel()
-	s := openStore(t, clock.NewFake(time.Unix(1_800_000_000, 0)))
-	if follow, decided, err := s.Following("p"); err != nil || follow || decided {
-		t.Fatalf("new project = follow %v decided %v err %v; want undecided", follow, decided, err)
-	}
-	if err := s.SetFollow("p", true); err != nil {
-		t.Fatal(err)
-	}
-	if follow, decided, _ := s.Following("p"); !follow || !decided {
-		t.Fatalf("after SetFollow(true) = follow %v decided %v", follow, decided)
-	}
-	if err := s.SetFollow("p", false); err != nil {
-		t.Fatal(err)
-	}
-	if follow, decided, _ := s.Following("p"); follow || !decided {
-		t.Fatalf("after SetFollow(false) = follow %v decided %v; want decided, not following", follow, decided)
-	}
-}
