@@ -34,11 +34,12 @@ type ProjectSource struct {
 	TreeFiles  func(ctx context.Context, sha string) ([]string, error)
 	Blob       func(ctx context.Context, sha, path string) (string, error)
 	LastUpdate func() time.Time // the last successful fetch of the mirror; zero if none since start
+	StaleAfter time.Duration    // older than this the data may be old; zero: 2*session.RefreshEvery
 }
 
 // SourceOf adapts a mirror; head names how the project's branch commit is found.
 func SourceOf(name string, m *session.Mirror, head func(ctx context.Context) (string, error)) ProjectSource {
-	return ProjectSource{Name: name, Head: head, TreeFiles: m.TreeFiles, Blob: m.Blob, LastUpdate: m.LastUpdate}
+	return ProjectSource{Name: name, Head: head, TreeFiles: m.TreeFiles, Blob: m.Blob, LastUpdate: m.LastUpdate, StaleAfter: m.StaleAfter()}
 }
 
 // Matrix is the project x tool table: each tool's locked version and available
@@ -112,7 +113,11 @@ func (v *Views) readProject(ctx context.Context, src ProjectSource, cols []serve
 		p.StaleNote = "自 foremand 启动以来还没有成功拉取过这个项目，数据可能是旧的"
 	} else {
 		p.FetchedAt = last.UTC().Format(time.RFC3339)
-		if v.Clock.Now().Sub(last) > 2*session.RefreshEvery {
+		limit := src.StaleAfter
+		if limit == 0 {
+			limit = 2 * session.RefreshEvery
+		}
+		if v.Clock.Now().Sub(last) > limit {
 			p.StaleNote = "最近一次成功拉取在 " + last.Format(timeLayout) + "，数据可能是旧的"
 		}
 	}

@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { richStatusUp, servicesUp, stubApi } from './support/fixtures'
 import { mountApp } from './support/mount'
+import type { ToolVersionsData } from '@/lib/tools'
 import toolsBody from './support/toolversions.json'
 
 const PATH = '/api/v1/tools/versions'
@@ -21,7 +22,6 @@ describe('tool versions page', () => {
     const alpha = within(projects).getByText('alpha').closest('li')!
     expect(within(alpha).getByText('一致')).toBeInTheDocument()
     expect(within(alpha).getByText('偏离')).toBeInTheDocument()
-    expect(within(alpha).getByText('未声明')).toBeInTheDocument()
     expect(within(alpha).getByText('未锁定')).toBeInTheDocument()
     const beta = within(projects).getByText('beta').closest('li')!
     expect(within(beta).getByText(/不是精确版本号/)).toBeInTheDocument()
@@ -30,6 +30,28 @@ describe('tool versions page', () => {
     expect(within(locks).getByText(/有新版/)).toHaveTextContent('22.2.0')
     expect(within(locks).getByText(/有新版/)).toHaveTextContent('2026-12-18 首次发现')
     expect(screen.getByText(/mise\.toml/)).toBeInTheDocument()
+  })
+
+  it('on a phone lists only declared tools plus one line for the rest, and never hides a deviation, unlocked or unreadable cell', async () => {
+    const body = structuredClone(toolsBody) as { data: ToolVersionsData }
+    body.data.projects.push({
+      project: 'delta',
+      cells: body.data.tools.map((t) => ({ tool: t.tool, state: 'undeclared' })),
+    })
+    mount(body)
+    const projects = await screen.findByRole('list', { name: '项目工具版本' })
+    const alpha = within(projects).getByText('alpha').closest('li')!
+    expect(within(alpha).queryByText('未声明')).not.toBeInTheDocument()
+    expect(within(alpha).queryByText('pnpm')).not.toBeInTheDocument()
+    expect(within(alpha).getByText('其余 1 个工具未声明')).toBeInTheDocument()
+    expect(within(alpha).getByText('偏离')).toBeInTheDocument()
+    expect(within(alpha).getByText('未锁定')).toBeInTheDocument()
+    const gamma = within(projects).getByText('gamma').closest('li')!
+    expect(within(gamma).getAllByText('读不到')).toHaveLength(4)
+    expect(within(gamma).queryByText(/未声明/)).not.toBeInTheDocument()
+    const delta = within(projects).getByText('delta').closest('li')!
+    expect(within(delta).getByText('4 个工具都未声明')).toBeInTheDocument()
+    expect(within(delta).queryByText('go')).not.toBeInTheDocument()
   })
 
   it('shows an unreadable project as 读不到 with its reason and never as 一致 or 未声明; stale data says so', async () => {

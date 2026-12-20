@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { Empty, PageHead, Panel } from '@/components/parts'
 import { Badge } from '@/components/ui/badge'
 import { useEnvelope } from '@/lib/data'
@@ -39,6 +40,28 @@ function Notes({ p }: { p: ToolProject }) {
   )
 }
 
+// DeclaredList is a phone card's tool list: every tool except the undeclared
+// ones (deviating, unlocked and unreadable always stay), then one line for them.
+function DeclaredList({ p, tools }: { p: ToolProject; tools: ToolLock[] }) {
+  const shown = tools.filter((t) => cellFor(p, t.tool).state !== 'undeclared')
+  const rest = tools.length - shown.length
+  return (
+    <>
+      <ul className="flex flex-col divide-y divide-line">
+        {shown.map((t) => (
+          <li key={t.tool} className="flex items-start justify-between gap-3 py-2">
+            <span className="mono text-xs text-ink-2">{t.tool}</span>
+            <Cell c={cellFor(p, t.tool)} />
+          </li>
+        ))}
+      </ul>
+      {rest === 0 ? null : (
+        <p className="mt-1 text-xs text-ink-3">{shown.length === 0 ? `${rest} 个工具都未声明` : `其余 ${rest} 个工具未声明`}</p>
+      )}
+    </>
+  )
+}
+
 function Cards({ data }: { data: ToolVersionsData }) {
   return (
     <>
@@ -61,14 +84,7 @@ function Cards({ data }: { data: ToolVersionsData }) {
           <li key={p.project} className="rounded-xl border border-line bg-surface p-3">
             <p className="mb-2 text-[13.5px] font-[600]">{p.project}</p>
             <Notes p={p} />
-            <ul className="flex flex-col divide-y divide-line">
-              {data.tools.map((t) => (
-                <li key={t.tool} className="flex items-start justify-between gap-3 py-2">
-                  <span className="mono text-xs text-ink-2">{t.tool}</span>
-                  <Cell c={cellFor(p, t.tool)} />
-                </li>
-              ))}
-            </ul>
+            <DeclaredList p={p} tools={data.tools} />
           </li>
         ))}
       </ul>
@@ -95,19 +111,26 @@ function Table({ data }: { data: ToolVersionsData }) {
         </thead>
         <tbody>
           {data.projects.map((p) => (
-            <tr key={p.project} className="border-t border-line align-top">
-              <th scope="row" className="px-3 py-[11px] text-left font-[600]">
-                {p.project}
-                {p.error || p.stale_note ? (
-                  <span className="mt-1 block text-xs font-normal text-warn">{p.error || p.stale_note}</span>
-                ) : null}
-              </th>
-              {data.tools.map((t) => (
-                <td key={t.tool} className="px-3 py-[11px]">
-                  <Cell c={cellFor(p, t.tool)} />
-                </td>
-              ))}
-            </tr>
+            <Fragment key={p.project}>
+              <tr className="border-t border-line align-top">
+                <th scope="row" className="px-3 py-[11px] text-left font-[600]">
+                  {p.project}
+                </th>
+                {data.tools.map((t) => (
+                  <td key={t.tool} className="px-3 py-[11px]">
+                    <Cell c={cellFor(p, t.tool)} />
+                  </td>
+                ))}
+              </tr>
+              {p.error || p.stale_note ? (
+                // One line across the table, not squeezed into the project column.
+                <tr>
+                  <td colSpan={data.tools.length + 1} className="px-3 pb-2 text-xs text-warn">
+                    {p.project}：{p.error || p.stale_note}
+                  </td>
+                </tr>
+              ) : null}
+            </Fragment>
           ))}
         </tbody>
       </table>
