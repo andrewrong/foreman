@@ -1333,6 +1333,7 @@ tests:
 - {"name":"test:reviewer-sees-boundaries","covers":["D-111","protocol-run:PF-CTX"]}
 - {"name":"test:reviewer-turn-budget-default","covers":["D-155","D-157"]}
 - {"name":"test:rewarm-when-mirror-head-moves-while-idle","covers":["D-315"]}
+- {"name":"test:rewarm-with-failed-language-stays-current-and-keeps-caches","covers":["D-553"]}
 - {"name":"test:role-effort-reaches-argv","covers":["D-162"]}
 - {"name":"test:run-commands-over-socket","covers":["D-441"]}
 - {"name":"test:run-config-snapshot","covers":["C-13"]}
@@ -1569,6 +1570,7 @@ tests:
 - {"name":"test:start-health-does-not-start-second-check","covers":["D-552"]}
 - {"name":"test:startup-integrity-check","covers":["D-047","D-068"]}
 - {"name":"test:startup-refuses-live-legacy-requirement","covers":["D-260","D-262"]}
+- {"name":"test:startup-rewarms-cache-without-tool-record","covers":["D-553"]}
 - {"name":"test:status-blueprint-phase","covers":["D-253","D-254","D-262"]}
 - {"name":"test:status-blueprint-stuck-error","covers":["D-509"]}
 - {"name":"test:status-clears-wait-when-deployed","covers":["D-215"]}
@@ -1762,6 +1764,7 @@ tests:
 - {"name":"test:warm-sweeps-scratch-residue-in-tmp-root","covers":["D-543"]}
 - {"name":"test:warm-trims-cache","covers":["D-385"]}
 - {"name":"test:warm-version-held-by-two-runs-survives-swap","covers":["D-178"]}
+- {"name":"test:warm-without-tool-record-is-rewarmed-once","covers":["D-553"]}
 - {"name":"test:warm-writes-an-empty-record-for-a-project-without-dependencies","covers":["D-178"]}
 - {"name":"test:web-audit-list","covers":["D-507"]}
 - {"name":"test:web-config","covers":["D-490"]}

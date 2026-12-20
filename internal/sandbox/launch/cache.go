@@ -41,11 +41,13 @@ const (
 // a warm-up of the current format, so that nothing needs rebuilding. A cache
 // without a readable dep-inputs record is not current (D-178): one adopted from
 // before the record existed gets it from the next warm-up, which extends that
-// version in place. The record may be empty; it must exist.
+// version in place. The record may be empty; it must exist. The same holds for
+// the tool-sig record (D-553): a version warmed before D-549 has none, and the
+// requirement download (D-549 ②) can never trigger without it.
 func WarmCurrent(master, commit string) bool {
 	b, err := os.ReadFile(filepath.Join(master, warmDirName, warmFormatName))
 	return commit != "" && WarmedCommit(master) == commit && err == nil && string(b) == warmFormat &&
-		depInputsReadable(filepath.Join(master, warmDirName)) && nodeRecordReadable(filepath.Join(master, warmDirName))
+		depInputsReadable(filepath.Join(master, warmDirName)) && toolSigsReadable(filepath.Join(master, warmDirName)) && nodeRecordReadable(filepath.Join(master, warmDirName))
 }
 
 // nodeRecordReadable reports whether version dir holds a node-inputs record
