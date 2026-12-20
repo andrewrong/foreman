@@ -3399,3 +3399,10 @@ decisions:
     enforced_by: "test:pnpm-verify-deps-before-run-off；test:l0-short-tmpdir"
     status: active
     # end D-562
+
+  - id: D-563
+    date: 2026-12-21
+    statement: "（任务 569；D-180、D-557 只在文本里引用（F8：D-180 已被 D-554 补充）；事因：需求 R-optdesk-361 的评审 r2z1 在沙箱里找不到 web/node_modules/.bin 与 vite，渲染不了页面，写了 foreman_defect 而未给结论。D-557 的残留：旧单元缺 web 成员时 pnpm 在检出里写过相对符号链接（../../node_modules/.pnpm/...），修复后新单元带了 web，Sync 的 linkDir 对这些不是我们建的链接报 EEXIST，整个单元链接失败，drop 清掉根上的链接，评审拿到的是半截状态）D-563：① 带 .foreman-linked 标记的 node_modules 里，别人留下的符号链接（不是真文件或目录）在链接时被替换成指向缓存的链接；真实的文件或目录仍原样保留并使该次链接失败（不碰真安装）。② 沙箱写权限、网络、评审规则都不变。③ 未验证：线上重跑 R-optdesk-361；r2z0 的检查为何在同一检出里能跑 pnpm exec 未查明（运行目录已不在）。④ 规则侧（评审在渲染不了时的出路，D-524 ③、D-534 ③）本条不改，留给 owner 决定。"
+    enforced_by: "test:node-modules-stale-links-in-a-marked-dir-are-replaced"
+    status: active
+    # end D-563

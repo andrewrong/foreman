@@ -970,6 +970,7 @@ tests:
 - {"name":"test:node-modules-plan-refuses-nested-and-pattern-members","covers":["D-180"]}
 - {"name":"test:node-modules-refuses-planted-links","covers":["D-180"]}
 - {"name":"test:node-modules-run-links-the-warm-install-and-skips-prepare","covers":["D-180"]}
+- {"name":"test:node-modules-stale-links-in-a-marked-dir-are-replaced","covers":["D-563"]}
 - {"name":"test:note-ask-flag-reaches-daemon","covers":["D-516"]}
 - {"name":"test:note-carries-ask-buttons","covers":["D-516"]}
 - {"name":"test:note-decide-flag-reaches-daemon","covers":["D-528"]}
