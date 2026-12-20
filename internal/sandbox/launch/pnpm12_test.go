@@ -7,16 +7,8 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/nodemods"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
-
-func twoDocLock(t *testing.T) string {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", "pnpm12-two-documents.pnpm-lock.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
-}
 
 // test:pnpm12-two-document-lock-links-every-member (D-557): from the warm-up to
 // a Run with the lockfile pnpm 12 writes (two YAML documents, the workspace
@@ -25,7 +17,7 @@ func twoDocLock(t *testing.T) string {
 func TestPnpm12TwoDocumentLockLinksEveryMember(t *testing.T) {
 	t.Parallel()
 	e, w := nodeEnv(t)
-	writeFiles(t, e.repo, map[string]string{"pnpm-lock.yaml": twoDocLock(t)})
+	writeFiles(t, e.repo, map[string]string{"pnpm-lock.yaml": testkit.Pnpm12TwoDocLock})
 	if res, err := WarmCache(context.Background(), w); err != nil || !res.Warmed || len(res.LangFailed) > 0 {
 		t.Fatalf("warm = %+v, %v", res, err)
 	}
@@ -38,19 +30,10 @@ func TestPnpm12TwoDocumentLockLinksEveryMember(t *testing.T) {
 			t.Errorf("%s is not a link", p)
 		}
 	}
-	rec, _ := nodemods.LoadRecord(filepath.Join(e.master, mustLive(t, e.master)))
+	rec, _ := nodemods.LoadRecord(liveDir(t, e))
 	if u := rec["web"]; len(u.Members) != 2 {
 		t.Errorf("unit members = %v, want . and web", u.Members)
 	}
-}
-
-func mustLive(t *testing.T, master string) string {
-	t.Helper()
-	live, err := LiveVersion(master)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return live
 }
 
 // test:old-format-cache-is-rewarmed-in-place (D-557): a live warm version whose
@@ -61,12 +44,11 @@ func mustLive(t *testing.T, master string) string {
 func TestOldFormatCacheIsRewarmedInPlace(t *testing.T) {
 	t.Parallel()
 	e, w := nodeEnv(t)
-	writeFiles(t, e.repo, map[string]string{"pnpm-lock.yaml": twoDocLock(t)})
+	writeFiles(t, e.repo, map[string]string{"pnpm-lock.yaml": testkit.Pnpm12TwoDocLock})
 	if res, err := WarmCache(context.Background(), w); err != nil || !res.Warmed {
 		t.Fatalf("warm = %+v, %v", res, err)
 	}
-	live := mustLive(t, e.master)
-	dir := filepath.Join(e.master, live)
+	dir := liveDir(t, e)
 	rec, _ := nodemods.LoadRecord(dir)
 	u := rec["web"]
 	store := filepath.Join(dir, nodemods.StoreDir)
@@ -94,8 +76,8 @@ func TestOldFormatCacheIsRewarmedInPlace(t *testing.T) {
 	if res, err := WarmCache(context.Background(), w); err != nil || !res.Warmed {
 		t.Fatalf("re-warm = %+v, %v", res, err)
 	}
-	if again := mustLive(t, e.master); again != live {
-		t.Errorf("live version %s -> %s: the pass must extend it in place", live, again)
+	if again := liveDir(t, e); again != dir {
+		t.Errorf("live version %s -> %s: the pass must extend it in place", dir, again)
 	}
 	if !pathExists(filepath.Join(store, oldDir, "node_modules")) {
 		t.Error("the old unit directory was removed from under its sessions")

@@ -5,26 +5,16 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
-)
 
-// twoDocLock is the lockfile pnpm 12 writes (testdata, from a real run of
-// 12.30.1): the first YAML document is the pnpm self-install with only
-// importer ".", the workspace importers are in the second.
-func twoDocLock(t *testing.T) string {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", "pnpm12-two-documents.pnpm-lock.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
-}
+	"github.com/andrewrong/foreman/internal/testkit"
+)
 
 // test:lock-members-read-every-document (D-557): the members of a workspace are
 // the importers of all YAML documents of its lockfile, not of the first only.
 func TestLockMembersReadEveryDocument(t *testing.T) {
 	t.Parallel()
 	src := checkout(t)
-	write(t, src, map[string]string{"pnpm-lock.yaml": twoDocLock(t)})
+	write(t, src, map[string]string{"pnpm-lock.yaml": testkit.Pnpm12TwoDocLock})
 	p, ok := MakePlan(src, "web", nil)
 	if !ok || !slices.Equal(p.Members, []string{".", "web"}) {
 		t.Fatalf("plan = %+v, %v, want members . and web", p, ok)
