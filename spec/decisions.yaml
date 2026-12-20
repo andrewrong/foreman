@@ -3323,3 +3323,9 @@ decisions:
     enforced_by: "test:requirement-fetch-after-tool-change；test:requirement-fetch-writes-only-its-own-cache；test:requirement-fetch-once-per-lockfile；test:requirement-fetch-failure-is-recorded-not-retried；test:requirement-fetch-blocks-package-scripts；test:requirement-fetch-needs-tool-record；test:warm-records-tool-signature；test:prepare-caches-clone-from-requirement-cache；test:requirement-cache-pruned；test:lang-warms-fetch-only-for-pnpm；test:typescript-profile-fetches-with-pnpm；test:check-fetches-requirement-dependencies-once；test:check-fetch-lockfile-failure-goes-to-coder；test:check-fetch-failure-is-infra-and-not-retried；test:requirement-fetch-runs-no-package-scripts-under-real-srt"
     status: active
     # end D-549
+  - id: D-551
+    date: 2026-12-20
+    statement: "（任务 550；owner 2026-12-20 批准；补充 D-181、D-386，只在文本里引用（F8））D-551：D-549 的需求依赖下载与它的测试使两个 package 超过已登记的上限，owner 只批准这两项：internal/sandbox/launch 非测试行数 4000 到 4400（测试行数仍 6000）；internal/stage/check 测试行数 5000 到 5200（非测试行数仍 4000）。登记在 spec/design/modules.yaml 的 overrides，source 改为 D-551，由 check:size-limits 读取。其他上限不动；再超要重新问 owner。"
+    enforced_by: "test:size-limits-honour-overrides"
+    status: active
+    # end D-551
