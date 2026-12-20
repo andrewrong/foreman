@@ -107,8 +107,8 @@ func prepareCaches(pol policy.Policy, lease *Lease, noClone bool) {
 			// is replaced by the warm clone when there is one (Remove: empty only).
 			_ = os.Remove(dst)
 		}
-		if lease != nil && !noClone && name != goCacheName {
-			if src := filepath.Join(lease.Dir, name); isDir(src) {
+		if !noClone && name != goCacheName {
+			if src := cloneSource(pol, lease, name); src != "" {
 				if err := cloneCache(src, dst, uvLinkable(pol, src)); err != nil {
 					_ = os.RemoveAll(dst)
 				}
@@ -118,6 +118,23 @@ func prepareCaches(pol policy.Policy, lease *Lease, noClone bool) {
 			_ = os.MkdirAll(dst, 0o700)
 		}
 	}
+}
+
+// cloneSource is the directory the private cache name is cloned from: the
+// requirement's own download when it has one (D-549), else the leased warm
+// version's; "" when neither has it.
+func cloneSource(pol policy.Policy, lease *Lease, name string) string {
+	if rd := pol.ReqCacheDir(); rd != "" {
+		if src := filepath.Join(rd, name); isDir(src) {
+			return src
+		}
+	}
+	if lease != nil {
+		if src := filepath.Join(lease.Dir, name); isDir(src) {
+			return src
+		}
+	}
+	return ""
 }
 
 // cloneCache makes dst from the warm cache src: a uv cache as a farm (uvFarm;

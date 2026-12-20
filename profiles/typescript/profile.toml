@@ -20,6 +20,10 @@ warm = [["{pm}", "install", "--frozen-lockfile"]]
 # Not in profiles.yaml: the L0 sandbox is offline and its checkout is fresh, so
 # node_modules is rebuilt from the warmed store before the first L0 command.
 prepare = [["{pm}", "install", "--frozen-lockfile", "--offline"]]
+# D-549: a requirement that upgrades tools downloads its own dependencies once, with
+# a command that runs no dependency code. Only pnpm has one (LangWarms drops it for
+# other package managers).
+fetch = [["pnpm", "fetch"]]
 
 # A command naming one of these tools is skipped when the root does not declare
 # it (file kinds: package.json, pyproject).

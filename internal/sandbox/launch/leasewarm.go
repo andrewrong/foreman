@@ -92,6 +92,9 @@ func (l Launcher) warmFor(pol policy.Policy, lease *Lease) policy.Warm {
 		if _, err := os.Lstat(pol.LangCache(n)); err == nil {
 			continue // already private in this Run dir: it keeps it
 		}
+		if rd := pol.ReqCacheDir(); rd != "" && isDir(filepath.Join(rd, n)) {
+			continue // the requirement downloaded its own: cloned from there (D-549)
+		}
 		if depsUnchanged(lease.Dir, pol.SessionRepo(), n) {
 			w.Shared = append(w.Shared, n)
 		}

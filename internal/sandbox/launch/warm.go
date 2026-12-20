@@ -161,6 +161,9 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 	if err := saveLangHashes(root, next); err != nil {
 		return WarmResult{}, err
 	}
+	if err := saveToolSigs(root, w.Src, w.Langs, langFailed); err != nil {
+		return WarmResult{}, err
+	}
 	if err := WriteDepInputs(root, w.Src, w.Langs, langFailed); err != nil {
 		return WarmResult{}, err
 	}

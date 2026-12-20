@@ -29,6 +29,9 @@ type Profile struct {
 	// warmed offline store); Warm fills the caches with network access.
 	Prepare [][]string
 	Warm    [][]string
+	// Fetch downloads a requirement's own dependencies when it upgrades tools
+	// (D-549). It must run no dependency code; only pnpm fetch qualifies.
+	Fetch [][]string
 	// Caches maps an environment variable to the cache directory it points at,
 	// "cache/<project>/<name>"; <name> is the directory inside the warm cache.
 	Caches map[string]string

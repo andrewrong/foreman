@@ -185,3 +185,20 @@ func TestProfileOverridesFoldTopLevelL0(t *testing.T) {
 		t.Errorf("overrides %+v", o)
 	}
 }
+
+// D-549: only the typescript profile carries a fetch command, and it is the
+// one that downloads without installing or running any package script.
+func TestTypescriptProfileFetchesWithPnpm(t *testing.T) {
+	t.Parallel()
+	for _, p := range realProfiles(t) {
+		if p.Lang != "typescript" {
+			if len(p.Fetch) != 0 {
+				t.Errorf("%s has fetch commands %v; only pnpm fetch is known to run no dependency code", p.Lang, p.Fetch)
+			}
+			continue
+		}
+		if len(p.Fetch) != 1 || !slices.Equal(p.Fetch[0], []string{"pnpm", "fetch"}) {
+			t.Errorf("typescript fetch = %v, want [[pnpm fetch]]", p.Fetch)
+		}
+	}
+}
