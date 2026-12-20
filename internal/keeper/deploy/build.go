@@ -162,8 +162,8 @@ func (d *Deployer) install(svc *services.Service, sha string) error {
 	if _, err := os.Stat(final); err == nil {
 		// Same commit, same artifacts: never pull the files from under a
 		// process, nor when that cannot be told (D-548); the copy there stays.
-		ps, perr := d.procs()
-		if pid := services.Holder(final, ps); perr != nil || pid != 0 {
+		pid, perr := services.HeldBy(final)
+		if perr != nil || pid != 0 {
 			d.logf("keeper: service %s: release %s kept as it is (pid %d runs from it, or in use unknown: %v); the new copy is dropped", svc.Name, sha, pid, perr)
 			return os.RemoveAll(tmp)
 		}

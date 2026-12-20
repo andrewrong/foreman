@@ -63,7 +63,7 @@ func TestKeeperPruneKeepsReleaseInUse(t *testing.T) {
 		{Pid: 43, Exe: "/usr/bin/true"},
 	}
 	var l logs
-	PruneReleases(s, func() ([]procid.Proc, error) { return running, nil }, l.logf)
+	pruneReleases(s, func() ([]procid.Proc, error) { return running, nil }, l.logf)
 	if got := releasesOf(t, s); got != "aaa,ddd" {
 		t.Fatalf("releases = %s, want the in-use aaa and the newest ddd", got)
 	}
@@ -72,7 +72,7 @@ func TestKeeperPruneKeepsReleaseInUse(t *testing.T) {
 	}
 
 	l = nil
-	PruneReleases(s, func() ([]procid.Proc, error) { return nil, nil }, l.logf)
+	pruneReleases(s, func() ([]procid.Proc, error) { return nil, nil }, l.logf)
 	if got := releasesOf(t, s); got != "ddd" {
 		t.Fatalf("after the process ended: releases = %s, want only ddd", got)
 	}
@@ -87,7 +87,7 @@ func TestKeeperPruneSkipsWhenInUseUnknown(t *testing.T) {
 	t.Parallel()
 	s := pruneFixture(t, 1, "aaa", "bbb", "ccc")
 	var l logs
-	PruneReleases(s, func() ([]procid.Proc, error) { return nil, fmt.Errorf("no process table") }, l.logf)
+	pruneReleases(s, func() ([]procid.Proc, error) { return nil, fmt.Errorf("no process table") }, l.logf)
 	if got := releasesOf(t, s); got != "aaa,bbb,ccc" {
 		t.Fatalf("releases = %s, want all kept", got)
 	}
@@ -97,7 +97,7 @@ func TestKeeperPruneSkipsWhenInUseUnknown(t *testing.T) {
 	// Nothing to delete: the table is not even asked, no line.
 	l = nil
 	s2 := pruneFixture(t, 3, "aaa", "bbb")
-	PruneReleases(s2, func() ([]procid.Proc, error) { return nil, fmt.Errorf("boom") }, l.logf)
+	pruneReleases(s2, func() ([]procid.Proc, error) { return nil, fmt.Errorf("boom") }, l.logf)
 	if len(l) != 0 {
 		t.Fatalf("log = %q, want none when nothing is to be pruned", l)
 	}

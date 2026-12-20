@@ -47,11 +47,8 @@ type Deployer struct {
 	// runs no network git itself.
 	Fetch  func(ctx context.Context, repo, dir string) error
 	Notify func(string) // owner-facing text
-	// Procs lists the live processes with their executables, to keep the
-	// releases they run from (default services.LiveProcs); Logf takes the
-	// keeper's own log lines (default slog), D-548.
-	Procs func() ([]services.Proc, error)
-	Logf  func(format string, a ...any)
+	// Logf takes the keeper's own log lines (default slog), D-548.
+	Logf func(format string, a ...any)
 	// Wait pauses between polls; default waits on Clock.
 	Wait         func(ctx context.Context, d time.Duration) error
 	BuildTimeout time.Duration
@@ -537,14 +534,9 @@ func (d *Deployer) markGood(s *services.Service, prev, sha string) {
 	_ = os.WriteFile(filepath.Join(rd, "good"), []byte(sha), 0o600)
 }
 
-func readTrim(p string) string {
-	b, _ := os.ReadFile(p)
-	return strings.TrimSpace(string(b))
-}
-
 // prune applies the retention of services.PruneReleases, which keeps a
 // release a live process still runs from (D-548).
-func (d *Deployer) prune(s *services.Service) { services.PruneReleases(s, d.procs, d.logf) }
+func (d *Deployer) prune(s *services.Service) { services.PruneReleases(s, d.logf) }
 
 func (d *Deployer) logf(format string, a ...any) {
 	if d.Logf != nil {
@@ -552,13 +544,6 @@ func (d *Deployer) logf(format string, a ...any) {
 		return
 	}
 	slog.Warn(fmt.Sprintf(format, a...))
-}
-
-func (d *Deployer) procs() ([]services.Proc, error) {
-	if d.Procs != nil {
-		return d.Procs()
-	}
-	return services.LiveProcs()
 }
 
 // migrateCheck runs s.MigrateCheck in the new release; any failure to report
