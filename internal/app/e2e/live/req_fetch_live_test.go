@@ -207,11 +207,6 @@ func requirementFetchRunsNoScripts(t *testing.T, srt, node, pnpmDir string) {
 	pol = pol.WithReqCache(rr.Dir)
 	_ = os.Remove(filepath.Join(src, ".pnpmfile.cjs")) // its lockfile checksum is not the point here
 	var out bytes.Buffer
-	for _, d := range []string{".", "web"} {
-		if _, err := os.Stat(filepath.Join(src, d, "node_modules")); err == nil {
-			t.Logf("the download left %s/node_modules in the checkout", d)
-		}
-	}
 	ex, err := l.Run(ctx, pol, []string{"pnpm", "install", "--frozen-lockfile", "--offline", "--ignore-scripts"}, launch.IO{Stdout: &out, Stderr: &out, Dir: "web"})
 	if err != nil || ex.Code != 0 {
 		t.Fatalf("offline prepare = %+v, %v\n%s\ndownload log:\n%s", ex, err, out.String(), rr.Log)

@@ -23,6 +23,17 @@ func fetchProfiles(w *world, fetch []string) []model.Profile {
 	return []model.Profile{p}
 }
 
+// warmVersionName is the name of the (only) warm version directory of master.
+func warmVersionName(master string) string {
+	es, _ := os.ReadDir(master)
+	for _, e := range es {
+		if strings.HasPrefix(e.Name(), "v-") {
+			return e.Name()
+		}
+	}
+	return ""
+}
+
 func (w *world) fetchCount() int {
 	b, _ := os.ReadFile(filepath.Join(w.root, "fetch-count"))
 	return strings.Count(string(b), "\n")
@@ -90,7 +101,7 @@ func TestCheckFetchesRequirementDependenciesOnce(t *testing.T) {
 	if es, _ := os.ReadDir(req); len(es) != 1 {
 		t.Errorf("requirement caches %v, want one", es)
 	}
-	version := filepath.Join(w.env.Policy.ProjectCacheDir, "warm")
+	version := filepath.Join(w.env.Policy.ProjectCacheDir, warmVersionName(w.env.Policy.ProjectCacheDir))
 	if _, err := os.Stat(filepath.Join(version, "fake-store", "pkg")); err == nil {
 		t.Error("the download reached the warm version")
 	}
@@ -101,14 +112,7 @@ func TestCheckSkipsFetchWhenToolsUnchanged(t *testing.T) {
 	t.Parallel()
 	w := requirementWorld(t)
 	master := w.env.Policy.ProjectCacheDir
-	version := ""
-	if es, _ := os.ReadDir(master); len(es) > 0 {
-		for _, e := range es {
-			if strings.HasPrefix(e.Name(), "v-") {
-				version = e.Name()
-			}
-		}
-	}
+	version := warmVersionName(master)
 	testkit.WriteFileMode(t, filepath.Join(master, version, "tool-sig"), `{}`, 0o600) // no record for the root
 	ev, log := runRequirement(t, w, fetchProfiles(w, w.okFetch()))
 	if ev.Name != model.EventCheckPass || w.fetchCount() != 0 {
