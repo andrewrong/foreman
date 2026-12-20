@@ -51,8 +51,44 @@ func NoOutput(runDir string) bool {
 // started again later (D-173): the logs are kept as quota-<name> (the last
 // pause only), launch.lock and pid.json are dropped, and no rerun is counted.
 func PrepareQuotaPause(procs Procs, runDir string) error {
+	return keepLogsAside(procs, runDir, "quota-")
+}
+
+// VolumeFile records, in a Run's directory, how often the Run was put back
+// because the volume was denied (D-542).
+const VolumeFile = "volume.json"
+
+// VolumeRequeues is how many times the Run in runDir was put back because the
+// volume was denied.
+func VolumeRequeues(runDir string) int {
+	raw, err := os.ReadFile(filepath.Join(runDir, VolumeFile))
+	if err != nil {
+		return 0
+	}
+	var v struct {
+		Requeues int `json:"requeues"`
+	}
+	if json.Unmarshal(raw, &v) != nil {
+		return 0
+	}
+	return v.Requeues
+}
+
+// PrepareVolumePause readies runDir of a Run whose session ended because the
+// volume was denied (D-542) to be started again: the logs are kept as
+// volume-<name> (the last pause only), the requeue is counted, launch.lock and
+// pid.json are dropped. It is not an API rerun and not an infra failure.
+func PrepareVolumePause(procs Procs, runDir string) error {
+	raw, _ := json.Marshal(map[string]int{"requeues": VolumeRequeues(runDir) + 1})
+	if err := os.WriteFile(filepath.Join(runDir, VolumeFile), raw, 0o600); err != nil {
+		return err
+	}
+	return keepLogsAside(procs, runDir, "volume-")
+}
+
+func keepLogsAside(procs Procs, runDir, prefix string) error {
 	for _, f := range []string{"stdout.log", "stderr.log"} {
-		if err := os.Rename(filepath.Join(runDir, f), filepath.Join(runDir, "quota-"+f)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := os.Rename(filepath.Join(runDir, f), filepath.Join(runDir, prefix+f)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}

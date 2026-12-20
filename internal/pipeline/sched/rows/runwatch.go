@@ -27,6 +27,15 @@ type RunWatch struct {
 	// QuotaHit is told of such a session: it pauses all model dispatch until
 	// resetAt (or for a fallback when zero) and tells the owner once.
 	QuotaHit func(ctx context.Context, resetAt time.Time)
+	// VolumeEnd says whether a session that left no result ended because the
+	// OS denied foreman the volume it works on (D-542): the adapter reads the
+	// stream and confirms by a direct probe outside the session's sandbox. why
+	// is the refusal, redacted.
+	VolumeEnd func(ctx context.Context, runDir string) (why string, ok bool)
+	// VolumeText is the same question for a stage that is not a session (L0
+	// check, merge, session repo setup): text is what it failed with. A stage
+	// that failed for a confirmed volume loss is requeued, not failed.
+	VolumeText func(ctx context.Context, text string) (why string, ok bool)
 	// Windows reads the quota windows the session's stream reports (the harness
 	// adapter, D-515); the scheduler calls it when the stream of a live session
 	// has grown, and once when the session has ended.

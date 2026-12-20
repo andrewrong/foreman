@@ -1379,6 +1379,9 @@ tests:
 - {"name":"test:sched-observes-quota-windows","covers":["D-515"]}
 - {"name":"test:scheduler-drain-leaves-run-pending","covers":["D-148"]}
 - {"name":"test:scheduler-starts-nothing-while-draining","covers":["D-140","D-148"]}
+- {"name":"test:scheduler-volume-loss-requeues-run","covers":["D-542"]}
+- {"name":"test:scheduler-volume-loss-requeues-stage-failures","covers":["D-542"]}
+- {"name":"test:scheduler-volume-requeue-bounded","covers":["D-542"]}
 - {"name":"test:secret-file-check","covers":["D-026"]}
 - {"name":"test:secrets-dir-hygiene","covers":["privguard:P6"]}
 - {"name":"test:self-deploy-payload-from-new-binary","covers":["D-525"]}
@@ -1747,6 +1750,17 @@ tests:
 - {"name":"test:verify-state-records-tree","covers":["D-225"]}
 - {"name":"test:verify-tests-changed-and-dependents","covers":["D-225","ops:ops"]}
 - {"name":"test:version-falls-back-to-vcs-revision","covers":["D-493"]}
+- {"name":"test:volume-denied-database-keeps-probing-and-resumes","covers":["D-542"]}
+- {"name":"test:volume-evidence-bounded-and-pruned","covers":["D-542"]}
+- {"name":"test:volume-evidence-failure-does-not-block-recovery","covers":["D-542"]}
+- {"name":"test:volume-evidence-saved","covers":["D-542"]}
+- {"name":"test:volume-loss-confirmed-by-direct-probe","covers":["D-542"]}
+- {"name":"test:volume-loss-holds-dispatch-and-resumes","covers":["D-542"]}
+- {"name":"test:volume-note-only-when-not-healed","covers":["D-542"]}
+- {"name":"test:volume-note-reaches-main-window","covers":["D-542"]}
+- {"name":"test:volume-periodic-probe-detects-loss","covers":["D-542"]}
+- {"name":"test:volume-sandbox-eperm-is-not-volume-loss","covers":["D-542"]}
+- {"name":"test:volume-session-end-needs-direct-probe","covers":["D-542"]}
 - {"name":"test:wait-cause-logged-on-change","covers":["D-186"]}
 - {"name":"test:wake-sent-is-logged","covers":["D-457"]}
 - {"name":"test:wake-skips-when-mailbox-unreadable","covers":["D-457"]}

@@ -91,6 +91,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 				o.OnBeat()
 			}
 		case <-tick.C():
+			a.volume.Tick(ctx)
 			life.Ticked()
 			lastSweep = a.sweepFailed(cfg, o.Out, lastSweep)
 			// D-241: no scheduler round while the startup warm-up runs; the caches are not ready.
