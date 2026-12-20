@@ -242,6 +242,7 @@ tests:
 - {"name":"test:breaker-holds-finished-check","covers":["D-533"]}
 - {"name":"test:breaker-reports-pause-end","covers":["D-504"]}
 - {"name":"test:budget-fallback-default","covers":["protocol-run:PP-5"]}
+- {"name":"test:bun-install-from-ram-disk-cache-under-real-srt","covers":["D-550"]}
 - {"name":"test:cache-cap-keeps-entries-used-within-five-days","covers":["D-385"]}
 - {"name":"test:cache-cap-keeps-node-modules-when-the-record-is-missing-or-leased","covers":["D-385"]}
 - {"name":"test:cache-cap-leaves-files-that-are-not-cache-entries","covers":["D-385"]}
@@ -474,7 +475,7 @@ tests:
 - {"name":"test:draft-check-acceptance-no-mise-toml-plain-path","covers":["D-424"]}
 - {"name":"test:draft-check-acceptance-prefers-mirror","covers":["D-424"]}
 - {"name":"test:draft-check-acceptance-prepare-failure-reported","covers":["D-424"]}
-- {"name":"test:draft-check-acceptance-runs-l0-prepare","covers":["D-424"]}
+- {"name":"test:draft-check-acceptance-runs-l0-prepare","covers":["D-424","D-550"]}
 - {"name":"test:draft-check-no-warning-for-new-behavior","covers":["D-276"]}
 - {"name":"test:draft-check-passes-clean-title-and-goal","covers":["D-459"]}
 - {"name":"test:draft-check-refuses-text-privguard-would-refuse-later","covers":["D-459"]}
@@ -868,7 +869,7 @@ tests:
 - {"name":"test:lang-warm-cache-with-only-npm-logs-counts-as-failed","covers":["D-359"]}
 - {"name":"test:lang-warm-can-write-only-its-language-caches","covers":["D-178"]}
 - {"name":"test:lang-warm-empty-cache-counts-as-failed","covers":["D-159"]}
-- {"name":"test:lang-warms-speak-npm-for-npm-roots","covers":["D-359","D-544","D-545"]}
+- {"name":"test:lang-warms-speak-npm-for-npm-roots","covers":["D-359","D-544","D-545","D-550"]}
 - {"name":"test:launch-node-dir-beats-system-node-without-pin","covers":["D-532"]}
 - {"name":"test:launch-pass-through-ignores-node-dir","covers":["D-532"]}
 - {"name":"test:launch-srt-argv-starts-with-node-dir-node","covers":["D-532"]}
@@ -1245,7 +1246,7 @@ tests:
 - {"name":"test:rehearsal-is-read-only","covers":["D-425"]}
 - {"name":"test:rehearsal-keeper-scratch-build-artifacts","covers":["D-425"]}
 - {"name":"test:rehearsal-keeper-static-image-health","covers":["D-425"]}
-- {"name":"test:rehearsal-prepare-steps-real","covers":["D-425"]}
+- {"name":"test:rehearsal-prepare-steps-real","covers":["D-425","D-550"]}
 - {"name":"test:rehearsal-privguard-strict-tree","covers":["D-425"]}
 - {"name":"test:rehearsal-report-conclusion-first","covers":["D-425"]}
 - {"name":"test:rehearsal-runs-l0-in-project-sandbox","covers":["D-464"]}
@@ -1697,7 +1698,7 @@ tests:
 - {"name":"test:turns-report-renders","covers":["D-166"]}
 - {"name":"test:turns-retry-and-sandbox-are-meta","covers":["D-166"]}
 - {"name":"test:typescript-prepare-speaks-npm-when-pm-is-npm","covers":["D-359"]}
-- {"name":"test:typescript-profile-runs-bun","covers":["D-349","D-544","D-545"]}
+- {"name":"test:typescript-profile-runs-bun","covers":["D-349","D-544","D-545","D-550"]}
 - {"name":"test:unix-sockets-follow-local-bind","covers":["D-106"]}
 - {"name":"test:unusable-run-dir-matches-nothing","covers":["D-356"]}
 - {"name":"test:unusable-run-dir-signals-nothing","covers":["D-356"]}
