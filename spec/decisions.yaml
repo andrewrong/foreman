@@ -3406,3 +3406,10 @@ decisions:
     enforced_by: "test:node-modules-stale-links-in-a-marked-dir-are-replaced"
     status: active
     # end D-563
+
+  - id: D-564
+    date: 2026-12-21
+    statement: "（任务 571；补充 D-524，只在文本里引用（F8：D-524 已被 D-526 补充）；owner 2026-12-21 选方案 B；事因：评审 r2z1 误以为页面要起 Go 服务和数据库才能渲染，而项目自带静态渲染路径（构建页面后把 fixture 注入页面）；D-563 只在文本里引用）D-564：① 会话上下文的「Design attachments」一节，在配置了无头浏览器时（coder 与 reviewer 都一样），除渲染命令外多给两样：通用指示——用项目自带的静态渲染或截图办法（e2e 截图脚本、把 fixture 注入已构建页面）出图，不起 Go 服务或数据库；页面没有 fixture 就自造形状相同的测试数据按同样办法注入；不要求起服务或库。以及程序从检出里找到的渲染脚本清单。② 找法：app/stages 在会话检出里遍历（跳过 node_modules、.git、dist、build、vendor、target、.venv，深度 ≤5），文件名含 shot 或 render 且扩展名为 ts、js、mjs、cjs、py、sh 的，按路径排序，最多 8 个，以相对路径列出；一个都没有时只给通用指示。不写死任何项目的路径。③ prompts/reviewer.md 的设计附件一段同步这条指示。④ 不变：D-524 ③ 的「渲染不了就不批准」原样保留（选项 A 未批）；没有配置无头浏览器时的文案不变。⑤ 未验证：真实评审是否照此渲染成功（要部署后重跑 R-optdesk-361）。"
+    enforced_by: "test:reviewer-context-points-at-project-render-route"
+    status: active
+    # end D-564

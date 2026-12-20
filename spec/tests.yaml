@@ -1352,6 +1352,7 @@ tests:
 - {"name":"test:reviewer-context-lists-omitted-files","covers":["D-162"]}
 - {"name":"test:reviewer-context-lists-red-green-warning","covers":["D-300"]}
 - {"name":"test:reviewer-context-lists-uncovered-items","covers":["D-294"]}
+- {"name":"test:reviewer-context-points-at-project-render-route","covers":["D-564"]}
 - {"name":"test:reviewer-context-renders-packet","covers":["D-155","D-162"]}
 - {"name":"test:reviewer-result-section-reviewer-fields","covers":["D-162"]}
 - {"name":"test:reviewer-sees-boundaries","covers":["D-111","protocol-run:PF-CTX"]}

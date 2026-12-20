@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // DesignRef is one design file a frontend requirement carries (D-524): Src is
@@ -69,7 +70,19 @@ func designSection(section func(string, ...string), in Input, reviewer bool) {
 		lines = append(lines, line)
 	}
 	if in.Shell != "" {
+		lines = append(lines, renderRoute(in.RenderScripts)...)
 		lines = append(lines, fmt.Sprintf("Render with the headless shell, for a page served on 127.0.0.1 or a local file only (external URLs do not load):\n`%s --no-sandbox --single-process --disable-gpu --window-size=<W>,<H> --screenshot=\"$TMPDIR/page.png\" <url>`\nUse the width and height of the attached screenshot, then open $TMPDIR/page.png and compare it with the attachment.", in.Shell))
 	}
 	section("Design attachments", lines...)
+}
+
+// renderRoute tells a session that can render how to get a page on screen
+// without a backend (D-564): use the route the project already has, and make
+// up test data where it has no fixture. The scripts are listed by the program.
+func renderRoute(scripts []string) []string {
+	out := []string{"To get the page on screen, use the project's own static render or screenshot route (an e2e screenshot script, a fixture injected into a built page) rather than starting a Go service or a database. When the page has no fixture, make up test data of the shape the page reads and inject it the same way. Do not ask for a service or a database to be started."}
+	if len(scripts) > 0 {
+		out = append(out, "Render scripts found in this checkout (read them to see how fixtures are injected): "+"`"+strings.Join(scripts, "`, `")+"`")
+	}
+	return out
 }
