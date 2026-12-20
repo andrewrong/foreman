@@ -37,6 +37,7 @@ type env struct {
 	opsGot  []string // "<op> <body>" of the answer/cancel/resume calls the daemon got (D-507)
 	opRefus bool     // the fake daemon refuses them with 409
 	audit   string   // what it answers on /v1/web-audit
+	tools   string   // what it answers on /v1/tools/versions (D-560)
 }
 
 // newEnv wires the real handler; with daemon the socket answers /v1/status
@@ -59,6 +60,10 @@ func newEnv(t *testing.T, daemon bool, statusBody string) *env {
 		mux.HandleFunc("/v1/prs", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(e.prs))
+		})
+		mux.HandleFunc("/v1/tools/versions", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(e.tools))
 		})
 		mux.HandleFunc("/v1/status", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
@@ -443,6 +448,27 @@ func TestWebProxyServesPrs(t *testing.T) {
 	}
 	if got := e.do("POST", "/api/prs", with("Origin", "https://"+host), with("Sec-Fetch-Site", "same-origin"), with("Content-Type", "application/json"), with("X-Foreman-Web", "1")).Code; got != http.StatusNotFound {
 		t.Errorf("POST /api/prs: status %d, want 404", got)
+	}
+}
+
+// test:web-proxy-serves-tool-versions (D-560): the tool version table is one
+// more exact GET passthrough; the daemon's JSON arrives untouched in data, and
+// nothing but GET reaches it.
+func TestWebProxyServesToolVersions(t *testing.T) {
+	e := newEnv(t, true, `{}`)
+	e.tools = `{"source":"mise.toml","tools":[{"tool":"go","locked":"1.27.1"}],"projects":[]}`
+	w := e.do("GET", "/api/v1/tools/versions")
+	if w.Code != 200 {
+		t.Fatalf("status %d: %s", w.Code, w.Body.String())
+	}
+	if env := decode(t, w); !env.Daemon.Up || string(env.Data) != e.tools {
+		t.Fatalf("envelope = %+v data %s", env, env.Data)
+	}
+	if got := e.do("GET", "/api/v1/tools/versions/x").Code; got != http.StatusNotFound {
+		t.Errorf("GET .../x: status %d, want 404", got)
+	}
+	if got := e.do("POST", "/api/v1/tools/versions", with("Origin", "https://"+host), with("Sec-Fetch-Site", "same-origin"), with("Content-Type", "application/json"), with("X-Foreman-Web", "1")).Code; got != http.StatusNotFound {
+		t.Errorf("POST: status %d, want 404", got)
 	}
 }
 

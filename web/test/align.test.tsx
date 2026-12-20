@@ -54,12 +54,12 @@ afterEach(() => {
 const hrefs = (el: HTMLElement) => within(el).getAllByRole('link').map((a) => a.getAttribute('href'))
 
 describe('nav (deviation 1)', () => {
-  it('lists 总览 / 服务 / 流水线 / 项目 PR in that order in both navs', async () => {
+  it('lists 总览 / 服务 / 流水线 / 项目 PR / 工具版本 in that order in both navs', async () => {
     mount('/')
     for (const name of ['主导航', '底部导航']) {
       const nav = await screen.findByRole('navigation', { name })
       const texts = within(nav).getAllByRole('link').map((a) => a.textContent ?? '')
-      expect(texts.map((t) => ['总览', '服务', '流水线', '项目 PR'].find((l) => t.startsWith(l)))).toEqual(['总览', '服务', '流水线', '项目 PR'])
+      expect(texts.map((t) => ['总览', '服务', '流水线', '项目 PR', '工具版本'].find((l) => t.startsWith(l)))).toEqual(['总览', '服务', '流水线', '项目 PR', '工具版本'])
     }
   })
   it('badges: problem services, open asks, failing CI PRs', async () => {

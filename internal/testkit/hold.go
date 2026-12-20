@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"syscall"
 	"testing"
 )
 
@@ -37,7 +38,7 @@ func Hold(t testing.TB, dst, run, dir string) (pid int, stop func()) {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(dst, src, 0o755); err != nil {
+	if err := writeExecutable(dst, src); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(run)
@@ -53,4 +54,13 @@ func Hold(t testing.TB, dst, run, dir string) (pid int, stop func()) {
 	stop = func() { _ = in.Close(); _ = cmd.Wait() }
 	t.Cleanup(stop)
 	return cmd.Process.Pid, stop
+}
+
+// writeExecutable writes dst with no fork running, because a child forked while
+// the write descriptor is open inherits it and exec of dst then fails "text file
+// busy" (golang/go#22315).
+func writeExecutable(dst string, body []byte) error {
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	return os.WriteFile(dst, body, 0o755)
 }

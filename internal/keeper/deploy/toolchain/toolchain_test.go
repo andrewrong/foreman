@@ -65,3 +65,35 @@ func TestKeeperToolchainPreflight(t *testing.T) {
 		}
 	}
 }
+
+// test:toolchain-declared (D-560): the tools a mise.toml declares, by the one
+// reading Preflight uses (string, array, table), also under the last element of
+// a backend name; a tool without a version is declared with "".
+func TestToolchainDeclared(t *testing.T) {
+	got, err := Declared(`
+[tools]
+go = "1.27.1"
+node = ["22.1.0", "20"]
+"npm:pnpm" = { version = "11.2.0" }
+bun = "latest"
+uv = {}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"go": "1.27.1", "node": "22.1.0", "npm:pnpm": "11.2.0", "pnpm": "11.2.0", "bun": "latest", "uv": ""}
+	if len(got) != len(want) {
+		t.Fatalf("declared = %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if g, ok := got[k]; !ok || g != v {
+			t.Errorf("declared[%q] = %q (%v), want %q", k, g, ok, v)
+		}
+	}
+	if none, err := Declared("[settings]\nx = 1\n"); err != nil || len(none) != 0 {
+		t.Errorf("no tools table = %v, %v", none, err)
+	}
+	if _, err := Declared("[tools\n"); err == nil {
+		t.Error("a broken mise.toml was read as declaring nothing")
+	}
+}
