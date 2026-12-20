@@ -1,10 +1,10 @@
 package deploy
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -47,6 +47,8 @@ type Deployer struct {
 	// runs no network git itself.
 	Fetch  func(ctx context.Context, repo, dir string) error
 	Notify func(string) // owner-facing text
+	// Logf takes the keeper's own log lines (default slog), D-548.
+	Logf func(format string, a ...any)
 	// Wait pauses between polls; default waits on Clock.
 	Wait         func(ctx context.Context, d time.Duration) error
 	BuildTimeout time.Duration
@@ -532,43 +534,16 @@ func (d *Deployer) markGood(s *services.Service, prev, sha string) {
 	_ = os.WriteFile(filepath.Join(rd, "good"), []byte(sha), 0o600)
 }
 
-func readTrim(p string) string {
-	b, _ := os.ReadFile(p)
-	return strings.TrimSpace(string(b))
-}
+// prune applies the retention of services.PruneReleases, which keeps a
+// release a live process still runs from (D-548).
+func (d *Deployer) prune(s *services.Service) { services.PruneReleases(s, d.logf) }
 
-// prune keeps the newest s.Keep releases plus current and the previous good
-// one, and deletes the rest.
-func (d *Deployer) prune(s *services.Service) {
-	rel := filepath.Join(s.Dir, "releases")
-	ents, err := os.ReadDir(rel)
-	if err != nil {
+func (d *Deployer) logf(format string, a ...any) {
+	if d.Logf != nil {
+		d.Logf(format, a...)
 		return
 	}
-	type v struct {
-		sha   string
-		stamp int64
-	}
-	var vs []v
-	for _, e := range ents {
-		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
-			continue
-		}
-		var n int64
-		_, _ = fmt.Sscan(readTrim(filepath.Join(rel, e.Name(), stampFile)), &n)
-		vs = append(vs, v{e.Name(), n})
-	}
-	slices.SortFunc(vs, func(a, b v) int { return cmp.Or(cmp.Compare(b.stamp, a.stamp), cmp.Compare(b.sha, a.sha)) }) // newest first
-	keep := map[string]bool{CurrentSHA(s): true, readTrim(filepath.Join(s.Dir, "run", "prev_good")): true,
-		readTrim(filepath.Join(s.Dir, "run", "good")): true}
-	for _, x := range vs[:max(0, min(s.Keep, len(vs)))] {
-		keep[x.sha] = true
-	}
-	for _, x := range vs {
-		if !keep[x.sha] {
-			_ = os.RemoveAll(filepath.Join(rel, x.sha))
-		}
-	}
+	slog.Warn(fmt.Sprintf(format, a...))
 }
 
 // migrateCheck runs s.MigrateCheck in the new release; any failure to report

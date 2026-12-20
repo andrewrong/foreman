@@ -3285,3 +3285,9 @@ decisions:
     enforced_by: "test:check-lockfile-mismatch-is-a-requirement-failure；test:lockfile-mismatch-names-the-package-manager；test:health-lockfile-mismatch-stays-environment；test:typescript-profile-runs-bun；test:lang-warms-speak-npm-for-npm-roots"
     status: active
     # end D-544
+  - id: D-548
+    date: 2026-12-20
+    statement: "（任务 551；事因：keeper 部署后按 keep 剪 releases/<sha>/，而 foreman 窗口、keeper 自身等长驻进程仍从旧 release 运行，目录被删后 macOS 无法读取其可执行文件来确立进程身份，据判断会让同一终端启动的进程在外接卷上被拒绝访问（该解释仍在另行核实，保留在用的 release 本身无论如何正确）；补充 D-136，只在文本里引用）D-548：① 剪 release（services.PruneReleases，部署、docker 部署、install 服务落定后都调用）跳过目录内含任一存活进程（本用户）可执行文件的 release：用 procid.Executables 取各进程可执行文件的真实路径（gopsutil，macOS proc_pidpath；不看 argv，因为进程常经 current/bin/foreman 或相对路径 ./bin/foreman 启动），目录与可执行路径都先解析符号链接再比较，前缀须以路径分隔符结尾（abc 不匹配 abcx）。② 在用状态取不到（进程表读不了）时本轮一个目录也不删，日志一行写原因；永不因此使部署失败；没有待删目录时不查进程表也不写日志。③ 被跳过的 release 只是多留，不占 keep 名额：保留数的计算不变（最新 keep 个加 current、good、prev_good），之后某一轮在没有进程再用它时照常删。④ 日志（Deployer.Logf，默认 slog）写明哪个 release 与哪个 pid。⑤ 其余删除 release 目录的路径：只有 install 同一 sha 重装时的替换（build.go install 先 RemoveAll 旧目录再改名）；现在该目录有进程在用或在用状态取不到时保留旧目录、丢弃新副本（同一提交，内容相同）并写一行日志。回滚、foreman-web、窗口与 run 清理都不删 release 目录。⑥ 新增依赖 github.com/shirou/gopsutil/v4（按 D-077 登记于 modules.yaml deps）；进程枚举在 internal/procid（Executables），剪枝在 services，deploy 已满 3000 行故只留薄封装。未覆盖：只在 macOS arm64 上用真实子进程验证；别的用户的进程读不到也不在范围；进程从目录内启动后改名或硬链接到目录外的情形不识别；停用中的 launchd 等待启动的进程不算在用。"
+    enforced_by: "test:keeper-prune-keeps-release-in-use；test:keeper-prune-skips-when-in-use-unknown；test:procid-executables-resolve-symlinks；test:keeper-deploy-keeps-release-in-use；test:keeper-redeploy-keeps-release-in-use"
+    status: active
+    # end D-548

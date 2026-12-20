@@ -11,7 +11,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -82,7 +81,7 @@ func (r *Reconciler) Poll(ctx context.Context, all []*services.Service) {
 		if !s.Tailnet.On {
 			continue
 		}
-		g := readTrim(filepath.Join(s.Dir, "run", "good"))
+		g := services.ReadTrim(filepath.Join(s.Dir, "run", "good"))
 		last, seen := r.looked[s.Name]
 		if g == r.good[s.Name] && seen && now.Sub(last) < every {
 			continue
@@ -172,11 +171,6 @@ func stateOf(status, name string) string {
 		}
 	}
 	return ""
-}
-
-func readTrim(p string) string {
-	b, _ := os.ReadFile(p)
-	return strings.TrimSpace(string(b))
 }
 
 func cmpDur(d, def time.Duration) time.Duration {

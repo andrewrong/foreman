@@ -213,7 +213,7 @@ func TestConfigEditRollsBackUnhealthy(t *testing.T) {
 	if pid, up := r.sup.Running(s.Name); !up || pid == 0 {
 		t.Fatal("service not running after the rollback")
 	}
-	if CurrentSHA(s) != cur || readTrim(filepath.Join(s.Dir, "current", "bin", "mode")) != "ok" {
+	if CurrentSHA(s) != cur || services.ReadTrim(filepath.Join(s.Dir, "current", "bin", "mode")) != "ok" {
 		t.Fatal("the release moved")
 	}
 	if !r.dep.healthy(context.Background(), s) {

@@ -109,7 +109,7 @@ func (d *Deployer) restartNow(ctx context.Context, s *services.Service, res Resu
 		d.notify("服务 %s 重启后健康检查未通过（%s），服务已停止", s.Name, why)
 		return res
 	}
-	prev := readTrim(filepath.Join(s.Dir, "run", "prev_good"))
+	prev := services.ReadTrim(filepath.Join(s.Dir, "run", "prev_good"))
 	if prev == "" || prev == cur {
 		d.notify("服务 %s 重启后健康检查未通过（%s），没有可回滚的版本，服务已停止", s.Name, why)
 		return res
