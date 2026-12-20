@@ -76,7 +76,7 @@ package_limits:   # C-03
     - { package: internal/sandbox/launch, non_test_lines: 4400, test_lines: 6000, source: D-551 }  # D-181 set 4000; owner approved 4400 on 2026-12-20
     - { package: internal/pipeline/sched, non_test_lines: 6000, test_lines: 6000, source: D-236 }
     - { package: internal/pipeline/state, non_test_lines: 6000, test_lines: 6000, source: D-236 }
-    - { package: internal/app, non_test_lines: 6000, test_lines: 6550, source: D-416 }  # D-378 raised; owner approved 2026-12-13
+    - { package: internal/app, non_test_lines: 6000, test_lines: 6900, source: D-552 }  # D-378 raised; D-416; test_lines 6550 to 6900 owner approved 2026-12-20
     - { package: internal/keeper/deploy, non_test_lines: 3000, test_lines: 4650, source: D-416 }  # owner approved 2026-12-13
     - { package: internal/stage/check, non_test_lines: 4000, test_lines: 5200, source: D-551 }  # D-386 set 5000; owner approved 5200 on 2026-12-20
 

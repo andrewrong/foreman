@@ -237,6 +237,36 @@ func (s *Scheduler) Idle(ctx context.Context) (bool, error) {
 	return n == 0, err
 }
 
+// IdleFor reports whether the project has no Run (session, L0 or ci_watch)
+// pending or running; other projects' Runs do not count (D-552).
+func (s *Scheduler) IdleFor(ctx context.Context, project string) (bool, error) {
+	var reqs []string
+	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT DISTINCT req_id FROM runs WHERE status IN ('pending', 'running')`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			reqs = append(reqs, id)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return false, err
+	}
+	for _, id := range reqs {
+		if s.nameOf(id) == project {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
 // refreshBase polls the repository once so that the base-health reading the
 // merge lease depends on is fresh. RES-BASE is not passive: a missing or
 // stale reading makes the Gate answer "unmeasured" to every non-P0 merge; the

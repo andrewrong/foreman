@@ -37,7 +37,8 @@ func (a *App) HealthLines() []string {
 }
 
 // HealthTick starts at most one project health check (D-104), and only when
-// no session and no L0 run is active; otherwise a later tick retries. It
+// no session and no L0 run is active (for a project whose last check failed
+// and paused it: none of its own, D-552); otherwise a later tick retries. It
 // reports whether a check ran; a project whose check cannot be made is passed
 // over for the next due one, so it cannot starve the rest. A failing check is logged to out and gates the
 // project's code steps; an environment failure also leaves a main-window note
@@ -58,8 +59,15 @@ func (a *App) HealthTick(ctx context.Context, out io.Writer) bool {
 		if !due {
 			continue
 		}
-		if idle, err := a.Sched.Idle(ctx); err != nil || !idle {
-			return false
+		// D-552: a paused project's recheck waits only for its own Runs, so a
+		// busy neighbour cannot keep it paused; a blocked project is passed over
+		// and does not hide the due projects after it.
+		idle, err := a.Sched.Idle(ctx)
+		if !p.health.Open() {
+			idle, err = a.Sched.IdleFor(ctx, p.ProjectID)
+		}
+		if err != nil || !idle {
+			continue
 		}
 		rec, err := p.health.Check(ctx, sha)
 		switch {
