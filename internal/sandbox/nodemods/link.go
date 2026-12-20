@@ -29,6 +29,9 @@ func Sync(ver, checkout string) map[string]bool {
 	rec, _ := LoadRecord(ver)
 	linked := map[string]bool{}
 	for root, u := range rec {
+		if u.Kind == KindNpm {
+			continue // cloned by CloneNpm, never linked (D-554)
+		}
 		if !unitValid(ver, u) {
 			// Not stored in this version (its capture failed, or the unit is
 			// gone): links of ours an older version left in a checkout that

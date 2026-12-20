@@ -14,6 +14,10 @@ const maxMembers = 64
 // Plan says which trees one pnpm install of a language root produces and which
 // files decide their content.
 type Plan struct {
+	// Kind is KindNpm for an npm unit; empty for pnpm.
+	Kind string
+	// Workspaces are the npm workspace directories relative to Base.
+	Workspaces []string
 	// Base is the workspace root (the directory of pnpm-lock.yaml), relative to
 	// the repository root; "." for the repository root itself.
 	Base string

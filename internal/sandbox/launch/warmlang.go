@@ -78,8 +78,12 @@ func runLangWarm(ctx context.Context, w Warm, stage string, done map[string]stri
 	pol, cleanup, perr := langPolicy(w, stage)
 	defer cleanup()
 	var failed []string
+	tool := ""
+	if perr == nil {
+		tool = nodemods.ToolIdentity(pol.Env())
+	}
 	for _, l := range w.Langs {
-		plan, planned := nodePlan(w.Src, l)
+		plan, planned := nodePlan(w.Src, l, tool)
 		if h := langHash(w.Src, l); h != "" && done[langKey(l)] == h && (!planned || nodes.Captured(stage, l.Dir, plan)) {
 			fmt.Fprintf(log, "(%s: inputs unchanged, caches kept)\n", l.Lang)
 			continue

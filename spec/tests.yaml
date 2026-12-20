@@ -248,6 +248,7 @@ tests:
 - {"name":"test:cache-cap-leaves-files-that-are-not-cache-entries","covers":["D-385"]}
 - {"name":"test:cache-cap-never-touches-other-versions","covers":["D-385"]}
 - {"name":"test:cache-cap-removes-node-modules-dirs-no-record-names","covers":["D-385"]}
+- {"name":"test:cache-cap-removes-superseded-npm-units","covers":["D-554"]}
 - {"name":"test:cache-cap-report-line","covers":["D-385"]}
 - {"name":"test:cache-cap-skips-a-leased-live-version","covers":["D-385"]}
 - {"name":"test:cache-cap-trims-least-recently-used-to-eighty-percent","covers":["D-385"]}
@@ -257,6 +258,7 @@ tests:
 - {"name":"test:check-base-branch-baseline","covers":["D-538"]}
 - {"name":"test:check-base-branch-local","covers":["D-538"]}
 - {"name":"test:check-base-conflict-uses-base-ref","covers":["D-154"]}
+- {"name":"test:check-clones-npm-node-modules","covers":["D-554"]}
 - {"name":"test:check-config-defaults-and-overrides","covers":["D-480"]}
 - {"name":"test:check-config-rejects-bad-values","covers":["D-480"]}
 - {"name":"test:check-conflict-ref-is-default-tip","covers":["D-197"]}
@@ -978,6 +980,16 @@ tests:
 - {"name":"test:notify-permanent-failure-survives-restart","covers":["D-199"]}
 - {"name":"test:notify-pushes-only-owner-decisions","covers":["D-290","D-360","D-362","D-363"]}
 - {"name":"test:notify-resumes-at-next-part-after-restart","covers":["D-199"]}
+- {"name":"test:npm-capture-is-atomic","covers":["D-554"]}
+- {"name":"test:npm-clone-covers-every-input","covers":["D-554"]}
+- {"name":"test:npm-clone-falls-back-to-ci","covers":["D-554"]}
+- {"name":"test:npm-clone-falls-back-to-install","covers":["D-554"]}
+- {"name":"test:npm-clone-is-a-private-writable-copy","covers":["D-554"]}
+- {"name":"test:npm-clone-replaces-the-install-of-unchanged-inputs","covers":["D-554"]}
+- {"name":"test:npm-clone-uses-the-real-clone-on-mac","covers":["D-554"]}
+- {"name":"test:npm-plan-needs-a-lock","covers":["D-554"]}
+- {"name":"test:npm-tool-identity","covers":["D-554"]}
+- {"name":"test:npm-units-are-not-linked","covers":["D-554"]}
 - {"name":"test:ok-run-keeps-context","covers":["D-162"]}
 - {"name":"test:ok-run-streams-kept-last-20","covers":["D-141"]}
 - {"name":"test:onboard-ci-status-uses-project-workflows","covers":["D-463"]}

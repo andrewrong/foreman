@@ -26,6 +26,9 @@ type Unit struct {
 	Files   []string `json:"files"`   // inputs the unit was installed from
 	Hash    string   `json:"hash"`
 	Dir     string   `json:"dir"` // directory name below StoreDir
+	// Kind is KindNpm for a unit that is cloned, never linked (D-554).
+	Kind       string   `json:"kind,omitempty"`
+	Workspaces []string `json:"workspaces,omitempty"`
 }
 
 // Record maps a language root (LangWarm.Dir) to its captured unit.
@@ -79,7 +82,7 @@ func (r Record) Captured(ver, root string, p Plan) bool {
 // the positions (so Sync can drop links of an older version there) but has no
 // stored unit, so it is never Captured and the next warm-up retries.
 func (p Plan) Pending() Unit {
-	return Unit{Base: p.Base, Members: p.Members, Files: p.Files, Hash: p.Hash}
+	return Unit{Base: p.Base, Members: p.Members, Files: p.Files, Hash: p.Hash, Kind: p.Kind, Workspaces: p.Workspaces}
 }
 
 // Mover supplies the file operations of a capture (launch owns them).
@@ -94,7 +97,7 @@ type Mover struct {
 // node_modules that is not a real directory, or a position reached through a
 // link, fails the capture; the root's own node_modules must exist.
 func Capture(src, ver string, p Plan, mv Mover) (Unit, error) {
-	u := Unit{Base: p.Base, Files: p.Files, Hash: p.Hash, Dir: p.Hash[:16]}
+	u := Unit{Base: p.Base, Files: p.Files, Hash: p.Hash, Dir: p.Hash[:16], Kind: p.Kind, Workspaces: p.Workspaces}
 	store := filepath.Join(ver, StoreDir)
 	dst := filepath.Join(store, u.Dir)
 	if fi, err := os.Lstat(dst); err == nil && fi.IsDir() {
