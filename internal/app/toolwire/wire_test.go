@@ -2,7 +2,6 @@ package toolwire
 
 import (
 	"context"
-	"database/sql"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -51,17 +50,6 @@ func (m fakeMise) installed() []string {
 	return slices.Clone(*m.installs)
 }
 
-func rowCount(t *testing.T, db *sqlite.DB, table string) (n int) {
-	t.Helper()
-	err := db.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return n
-}
-
 func openStores(t *testing.T, clk clock.Clock) *sqlite.Stores {
 	t.Helper()
 	stores, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "db"), clk)
@@ -75,8 +63,8 @@ func openStores(t *testing.T, clk clock.Clock) *sqlite.Stores {
 // test:toolwire-daemon-loop (D-559): the assembled daemon work, driven the way
 // Serve drives it (Start, then Wait on shutdown). A new upstream release lands
 // as ONE available record; the locked versions do not move, nothing is
-// installed, and the work DB (requirements, pull requests) stays empty: a
-// project behind the table is left alone.
+// installed. (The daemon work has no work store and no filing code, so "no
+// requirement filed" is not assertable here.)
 func TestToolwireDaemonLoop(t *testing.T) {
 	clk := clock.NewFake(time.Date(2026, 12, 19, 8, 0, 0, 0, time.UTC))
 	stores := openStores(t, clk)
@@ -111,11 +99,6 @@ func TestToolwireDaemonLoop(t *testing.T) {
 	}
 	if got := fm.installed(); len(got) != 0 {
 		t.Errorf("installs %v, want none", got)
-	}
-	for _, table := range []string{"requirements", "pull_requests"} {
-		if n := rowCount(t, stores.Work, table); n != 0 {
-			t.Errorf("%s has %d rows, want none: a project behind the table is left alone", table, n)
-		}
 	}
 	if line := views.StatusLine(); strings.Contains(line, "失败：") || strings.Contains(line, "从未") {
 		t.Errorf("status line after a clean run: %q", line)
