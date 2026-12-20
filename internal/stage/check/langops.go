@@ -37,7 +37,7 @@ func LangWarms(ps []model.Profile, src string) []launch.LangWarm {
 				c = append(c, sub.Replace(a))
 			}
 			exists := func(f string) bool { _, err := os.Stat(filepath.Join(src, f)); return err == nil }
-			lw.Commands = append(lw.Commands, model.BunNative(model.NpmNative(c, r.Dir, exists))) // D-359
+			lw.Commands = append(lw.Commands, model.NpmNative(c, r.Dir, exists)) // D-359
 		}
 		out = append(out, lw)
 	}

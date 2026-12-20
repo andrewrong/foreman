@@ -106,7 +106,7 @@ func TestDraftCheckAcceptanceRunsL0Prepare(t *testing.T) {
 		t.Fatalf("want the install and then the command, got %+v", f.calls)
 	}
 	in := f.calls[0]
-	if got := strings.Join(in.argv[len(in.argv)-4:], " "); got != "bun install --frozen-lockfile --backend=copyfile" {
+	if got := strings.Join(in.argv[len(in.argv)-3:], " "); got != "bun install --frozen-lockfile" {
 		t.Errorf("first command %q, want the root's install without --offline", in.argv)
 	}
 	if in.argv[1] != "exec" || in.dir != filepath.Join(f.dir, "pwa") {
@@ -129,7 +129,7 @@ func TestDraftCheckAcceptanceRunsL0Prepare(t *testing.T) {
 // does not run the acceptance commands.
 func TestDraftCheckAcceptancePrepareFailureReported(t *testing.T) {
 	f := prepareFake(t)
-	f.results["--backend=copyfile"] = accResult{out: "error: lockfile had changes\n", exit: 1}
+	f.results["--frozen-lockfile"] = accResult{out: "error: lockfile had changes\n", exit: 1}
 	code, out, _ := f.check(t, accDraft(t, "cd pwa && bun test"))
 	if code != 1 {
 		t.Errorf("code %d, want 1; stdout %q", code, out)

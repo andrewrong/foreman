@@ -57,7 +57,7 @@ func TestRehearsalPrepareStepsReal(t *testing.T) {
 		t.Fatalf("want the install and then the L0 command: %+v", *calls)
 	}
 	first := (*calls)[0]
-	if got := strings.Join(first.argv[len(first.argv)-4:], " "); got != "bun install --frozen-lockfile --backend=copyfile" || first.dir != filepath.Join(dir, "pwa") || first.argv[1] != "exec" {
+	if got := strings.Join(first.argv[len(first.argv)-3:], " "); got != "bun install --frozen-lockfile" || first.dir != filepath.Join(dir, "pwa") || first.argv[1] != "exec" {
 		t.Errorf("first command %+v, want the root's install through mise", first)
 	}
 	if last := (*calls)[1]; last.argv[len(last.argv)-1] != "cd pwa && bun test" {
@@ -68,7 +68,7 @@ func TestRehearsalPrepareStepsReal(t *testing.T) {
 		t.Fatalf("prepare stage %+v", prep)
 	}
 
-	acc, _ = fakeAcc(t, dir, map[string]int{"bun install --frozen-lockfile --backend=copyfile": 1})
+	acc, _ = fakeAcc(t, dir, map[string]int{"bun install --frozen-lockfile": 1})
 	rep = Run(context.Background(), Inputs{Project: "p", Sources: []string{"x"}, Branch: "main", Acc: acc, L0: []string{"true"}})
 	prep = stepOf(rep, StagePrepare)
 	if prep == nil || prep.OK || !strings.Contains(prep.Detail, "bun install") || prep.Class != ClassProject {

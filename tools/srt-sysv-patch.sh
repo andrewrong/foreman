@@ -6,7 +6,9 @@
 # IPC. This copies the node_modules tree that holds srt and adds
 #   (allow ipc-sysv-shm) (allow ipc-sysv-sem)
 # right after the "(allow ipc-posix-shm)" line of the profile. Nothing else is
-# changed; the original install is left alone.
+# changed; the original install is left alone. For dependency installs that write
+# node_modules/*/.vscode etc. see tools/srt-depdirs-patch.sh (D-545); it can be
+# run on this copy.
 #
 # usage: srt-sysv-patch.sh <srt executable> <new empty dir>
 # prints the path to put in runtime.toml sandbox.srt_sysv_path.
