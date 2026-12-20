@@ -34,3 +34,20 @@ func npmLockUp(dir string, exists func(string) bool) bool {
 		dir = path.Dir(dir)
 	}
 }
+
+// BunNative pins `bun install` to the copyfile backend (D-544, restored by
+// D-550). With the checkout and the cloned bun cache both on the RAM disk,
+// bun's default backend (clonefile) fails every package with "failed copying
+// files from cache to destination" (bun 1.4.5); copyfile works on every
+// filesystem. Any other argv is returned unchanged.
+func BunNative(argv []string) []string {
+	if len(argv) < 2 || argv[0] != "bun" || argv[1] != "install" {
+		return argv
+	}
+	for _, a := range argv[2:] {
+		if len(a) >= 10 && a[:10] == "--backend=" {
+			return argv
+		}
+	}
+	return append(append([]string(nil), argv...), "--backend=copyfile")
+}

@@ -15,6 +15,12 @@ import (
 
 func liveRun(t *testing.T, srt, node, path string, read []string, repo, run string, argv []string) (int, string) {
 	t.Helper()
+	return liveRunFor(t, 3*time.Minute, srt, node, path, read, repo, run, argv)
+}
+
+// liveRunFor is liveRun with its own hang-guard deadline.
+func liveRunFor(t *testing.T, limit time.Duration, srt, node, path string, read []string, repo, run string, argv []string) (int, string) {
+	t.Helper()
 	l, err := launch.Launcher{SrtPath: srt, NodeDir: node}.Resolve()
 	if err != nil {
 		t.Fatal(err)
@@ -27,7 +33,7 @@ func liveRun(t *testing.T, srt, node, path string, read []string, repo, run stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute) // hang-guard
+	ctx, cancel := context.WithTimeout(context.Background(), limit) // hang-guard
 	defer cancel()
 	var out bytes.Buffer
 	ex, err := l.Run(ctx, pol, argv, launch.IO{Stdout: &out, Stderr: &out})

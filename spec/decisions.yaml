@@ -3304,3 +3304,9 @@ decisions:
     enforced_by: "test:onboarding-unsettled-matches-dispatch-gate；test:onboarding-unsettled-skips-reported-cause；test:onboarding-invalidate-rechecks-at-once；test:health-on-record-after-verdict；test:preflight-line-names-killed-command；test:health-record-refreshes-self-check-without-second-note；test:onboarding-note-hygiene-only-on-change"
     status: active
     # end D-546
+  - id: D-550
+    date: 2026-12-20
+    statement: "（任务 554；事因：发布 c26f6b82 后 pairfob 的开工前自检 bun install --frozen-lockfile --offline 112 个包全部失败（exit 1）；D-545 ④（本条修订 D-545 ④；F8 不允许 amends 链，且 D-544 已被 D-545 amends，故只在文本里引用 D-544、D-545，不写 amends）去掉了 --backend=copyfile，理由是原因在 srt 的 cwd 而不在后端，并注明 bun 默认后端在 tmpfs 上未在本机验证）D-550：① 恢复 D-544 ① 的 model.BunNative 及其两处调用点：L0Spec 展开（check、health、base、acceptance、rehearse 的 prepare、开工前自检，都经 PlanL0）与 LangWarms（预热）；已有 --backend= 的 argv 不动。D-545 其余各点（XDG_RUNTIME_DIR、srt 补丁）不变，只改回 ④。② 已证实（本机，bun 1.4.5，真实 srt 与真实检查的沙箱设置）：检出目录与克隆出的 bun 缓存都在内存盘（tmpfs，与 prepareCaches 的布局相同）时，不带参数的 bun install --frozen-lockfile --offline 对 pairfob 的 112 个包 exit 1、全部失败（“failed copying files from cache to destination”）；带 --backend=copyfile 同一命令 exit 0、112 个全部装好，含此前被 .vscode 拦住的 hash-wasm。对照：直接读 SSD 上的缓存时默认后端也 exit 0。直接探测系统调用：内存盘到内存盘的 clonefile 返回 ENOTSUP，SSD 到内存盘返回 EXDEV。同样的失败在不带 srt 时也出现（用一个 file: 依赖的最小工程在内存盘上复现），所以与沙箱无关；bun 1.5.0 在同一布局下默认后端也通过。③ 推断（未直接跟踪 bun）：bun 1.4.5 在 clonefile 返回上述错误时没有回退到拷贝，所以全部失败；D-545 ② 的 srt cwd 原因（.vscode）是另一个真实的问题，由补丁版 srt 解决，两者并存，D-545 把它当作唯一原因是错的。④ 未覆盖：只在本机 macOS tmpfs、bun 1.4.5 与 1.5.0 上验证；线上 foremand 尚未用该提交重跑；bun 的新版本若不再需要，该参数无害（copyfile 在所有文件系统可用）。"
+    enforced_by: "test:bun-install-from-ram-disk-cache-under-real-srt；test:typescript-profile-runs-bun；test:lang-warms-speak-npm-for-npm-roots；test:draft-check-acceptance-runs-l0-prepare；test:rehearsal-prepare-steps-real"
+    status: active
+    # end D-550
