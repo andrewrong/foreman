@@ -1,0 +1,85 @@
+package history
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+type fakeTmp struct {
+	free  int
+	cache int64
+	reads int
+}
+
+func (f *fakeTmp) FreePercent() (int, bool) { return f.free, true }
+func (f *fakeTmp) CacheBytes() int64        { f.reads++; return f.cache }
+
+// test:tmp-low-watermark-holds-and-notifies (D-569): free space of the tmp root
+// below 15% holds new sessions and tells the owner once (after quiet hours if
+// need be); it lifts by itself once free space is back to 20%.
+func TestTmpLowWatermarkHoldsAndNotifies(t *testing.T) {
+	r := newWatchRig(t)
+	g := &fakeTmp{free: 40}
+	r.w.Tmp = g
+	if n := r.tick(); n != 0 || r.w.TmpLow() {
+		t.Fatalf("40%% free: %d notices, low=%v", n, r.w.TmpLow())
+	}
+	r.quiet, g.free = true, 14
+	if n := r.tick(); n != 0 || !r.w.TmpLow() {
+		t.Fatalf("14%% free in quiet hours: %d notices, low=%v; want a hold and no notice yet", n, r.w.TmpLow())
+	}
+	r.quiet = false
+	if n := r.tick(); n != 1 || !strings.Contains(r.notice[0], "14%") {
+		t.Fatalf("after quiet hours: %d notices %q, want one naming 14%%", n, r.notice)
+	}
+	if n := r.tick(); n != 0 {
+		t.Fatalf("a second notice for the same occurrence: %q", r.notice)
+	}
+	g.free = 17
+	r.tick()
+	if !r.w.TmpLow() {
+		t.Fatal("17% is between the marks: the hold must stay")
+	}
+	g.free = 20
+	r.tick()
+	if r.w.TmpLow() {
+		t.Fatal("20% free must lift the hold")
+	}
+	g.free = 10
+	if n := r.tick(); n != 1 || !r.w.TmpLow() {
+		t.Fatalf("a new low: %d notices, low=%v", n, r.w.TmpLow())
+	}
+	var nilW *Watcher
+	if nilW.TmpLow() {
+		t.Fatal("no watcher holds nothing")
+	}
+}
+
+// test:tmp-gocache-over-limit-notifies (D-569): a shared Go build cache above
+// 5 GiB is reported once; nothing cleans it; the directory is measured at most
+// every 10 minutes.
+func TestTmpGocacheOverLimitNotifies(t *testing.T) {
+	r := newWatchRig(t)
+	g := &fakeTmp{free: 90, cache: 6 << 30}
+	r.w.Tmp = g
+	if n := r.tick(); n != 1 || !strings.Contains(r.notice[0], "gocache") {
+		t.Fatalf("notices %q, want one naming gocache", r.notice)
+	}
+	r.clk.Advance(time.Minute)
+	if n := r.tick(); n != 0 || g.reads != 1 {
+		t.Fatalf("a minute later: %d notices, %d measurements, want 0 and 1", n, g.reads)
+	}
+	r.clk.Advance(11 * time.Minute)
+	if n := r.tick(); n != 0 || g.reads != 2 {
+		t.Fatalf("after 12 minutes: %d notices, %d measurements, want 0 and 2", n, g.reads)
+	}
+	g.cache = 1 << 30
+	r.clk.Advance(11 * time.Minute)
+	r.tick()
+	g.cache = 7 << 30
+	r.clk.Advance(11 * time.Minute)
+	if n := r.tick(); n != 1 {
+		t.Fatalf("grown again after a drop: %d notices, want 1", n)
+	}
+}

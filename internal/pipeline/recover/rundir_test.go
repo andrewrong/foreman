@@ -172,3 +172,38 @@ func TestPreflightSameVolume(t *testing.T) {
 		t.Error("home and /dev reported on one volume")
 	}
 }
+
+// test:startup-reclaims-foreign-tag-run-dirs (D-569): the startup sweep also
+// removes the short TMPDIR of an ended Run that another home's tag names.
+func TestStartupReclaimsForeignTagRunDirs(t *testing.T) {
+	ctx := context.Background()
+	clk := clock.NewFake(time.Unix(1_700_000_000, 0))
+	home := shortHome(t)
+	if _, err := Preflight(home, "p"); err != nil {
+		t.Fatal(err)
+	}
+	stores, err := sqlite.Open(ctx, filepath.Join(home, "db"), clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stores.Close() })
+	tmpRoot := t.TempDir()
+	foreign, live := tmpName("gone", "/other-home"), tmpName("run1", "/other-home")
+	req := model.Requirement{ID: "q", Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, SpecVersion: 1,
+		Branch: "foreman/q", Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS, Spec: model.Spec{Title: "t", Goal: "g"}}
+	if err := state.InsertRequirement(ctx, stores.Work, req); err != nil {
+		t.Fatal(err)
+	}
+	insertRun(t, ctx, stores, "run1", "running")
+	for _, n := range []string{foreign, live} {
+		agedDir(t, tmpRoot, n, 3*time.Hour, clk.Now())
+	}
+	led := ledger.New()
+	g := gate.New(gate.Options{Clock: clk, Config: meter.DefaultConfig(), Meters: meter.NewStore(), Ledger: led})
+	if _, err := Startup(ctx, Deps{Stores: stores, Gate: g, Ledger: led, Project: "p", Home: home, TmpRoot: tmpRoot, Clock: clk}); err != nil {
+		t.Fatal(err)
+	}
+	if exists(filepath.Join(tmpRoot, foreign)) || !exists(filepath.Join(tmpRoot, live)) {
+		t.Errorf("foreign (ended) exists=%v, live exists=%v, want false/true", exists(filepath.Join(tmpRoot, foreign)), exists(filepath.Join(tmpRoot, live)))
+	}
+}

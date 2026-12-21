@@ -8,6 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 // The per-Run short TMPDIR (D-102) is fm-<run id>-<tag> directly under the real
@@ -99,4 +103,37 @@ func sweepShortTmp(root string, keep func(runID, tag string) bool) (int, error) 
 		removed++
 	}
 	return removed, first
+}
+
+// ReclaimTmp is the periodic half of D-569: it removes the leftovers under root
+// (shorttmp.Sweep). The directory of a Run that live does not list is
+// reclaimed whatever home's tag it carries, once it has been quiet for
+// shorttmp.RunGrace; a live Run's directory is kept whatever its age; the
+// TMPDIR of a window registered under home is kept. Directories of other
+// kinds go when older than shorttmp.MaxAge. It returns the names it removed.
+func ReclaimTmp(root, home string, live map[string]bool, now time.Time) ([]string, error) {
+	// File times are wall-clock times: a clock that runs ahead of them (a fake
+	// one) must not make a young directory look old.
+	if real := clock.Real().Now(); now.After(real) {
+		now = real
+	}
+	windows := shorttmp.WindowNames(home)
+	return shorttmp.Sweep(root, now, func(e shorttmp.Entry) shorttmp.Verdict {
+		switch {
+		case windows[e.Name]:
+			return shorttmp.Keep
+		case e.Kind != shorttmp.KindRun:
+			return shorttmp.Undecided
+		case live[e.RunID] || e.Age < shorttmp.RunGrace:
+			return shorttmp.Keep
+		}
+		return shorttmp.Reap
+	})
+}
+
+// TmpFreePercent is the free share of the file system of the tmp root, 0 when
+// it cannot be read; the daemon logs it with every sweep.
+func TmpFreePercent(root string) int {
+	free, _ := shorttmp.Gauge{Root: root}.FreePercent()
+	return free
 }

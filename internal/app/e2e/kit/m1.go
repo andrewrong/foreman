@@ -34,7 +34,7 @@ func Main(m *testing.M) {
 		os.Setenv(WarmSeedEnv, root)
 	}
 	raiseParallel(4)
-	code := m.Run()
+	code := launch.RunTrackingShortTmp(m.Run) // the Runs' short TMPDIRs live in the tmp root: remove them (D-569)
 	if root != "" {
 		os.RemoveAll(root)
 	}

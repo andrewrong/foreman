@@ -41,6 +41,8 @@ type Watcher struct {
 	Quiet func(time.Time) bool
 	// Loc decides "today" for the daily model cost; nil means time.Local.
 	Loc *time.Location
+	// Tmp reads the tmp root; nil turns the space and cache alerts off (D-569).
+	Tmp TmpGauge
 
 	mu        sync.Mutex
 	sent      map[string]time.Time // repeatable alert key -> last send
@@ -48,6 +50,11 @@ type Watcher struct {
 	active    []string
 	lastCheck time.Time
 	abn       []abnormal
+
+	tmpLow     bool
+	tmpOcc     int
+	cacheAt    time.Time
+	cacheBytes int64
 }
 
 type abnormal struct {
@@ -174,8 +181,12 @@ func (w *Watcher) levels(now time.Time) []cond {
 			}
 		}
 	}
+	for _, c := range w.tmpConds(now) {
+		holds[c.key] = true
+		out = append(out, c)
+	}
 	for key := range w.occurred {
-		if (strings.HasPrefix(key, "floor:") || strings.HasPrefix(key, "exhausted:")) && !holds[key] {
+		if (strings.HasPrefix(key, "floor:") || strings.HasPrefix(key, "exhausted:") || key == tmpGocacheKey || key == tmpLowKey) && !holds[key] {
 			delete(w.occurred, key)
 		}
 	}

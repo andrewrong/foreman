@@ -1,0 +1,67 @@
+package history
+
+import (
+	"fmt"
+	"strconv"
+	"time"
+)
+
+// Marks of the tmp root's free space (D-569): new sessions are held below
+// tmpLowFree and resume at tmpResumeFree, so a reading that hovers around one
+// mark does not flap.
+const (
+	tmpLowFree      = 15
+	tmpResumeFree   = 20
+	gocacheLimit    = 5 << 30
+	gocacheEvery    = 10 * time.Minute
+	tmpLowKey       = "tmp-low"
+	tmpGocacheKey   = "tmp-gocache"
+	tmpGocacheLabel = "gocache"
+)
+
+// TmpGauge reads the tmp root (shorttmp.Gauge).
+type TmpGauge interface {
+	FreePercent() (int, bool)
+	CacheBytes() int64
+}
+
+// TmpLow reports whether the tmp root is short of space, which holds new
+// sessions. A nil Watcher or one without a gauge never holds.
+func (w *Watcher) TmpLow() bool {
+	if w == nil {
+		return false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.tmpLow
+}
+
+// tmpConds reads the tmp root and returns its alert conditions: space below the
+// low mark, and a shared Go build cache above its limit. Nothing here cleans.
+func (w *Watcher) tmpConds(now time.Time) []cond {
+	if w.Tmp == nil {
+		return nil
+	}
+	var out []cond
+	if free, ok := w.Tmp.FreePercent(); ok {
+		switch {
+		case free < tmpLowFree && !w.tmpLow:
+			w.tmpLow = true
+			w.tmpOcc++
+		case free >= tmpResumeFree:
+			w.tmpLow = false
+		}
+		if w.tmpLow {
+			out = append(out, cond{key: tmpLowKey, occurrence: strconv.Itoa(w.tmpOcc),
+				text: fmt.Sprintf("临时目录空间不足：仅剩 %d%% 可用，已暂停派发新会话，回升到 %d%% 后自动恢复", free, tmpResumeFree)})
+		}
+	}
+	if w.cacheAt.IsZero() || now.Sub(w.cacheAt) >= gocacheEvery {
+		w.cacheAt, w.cacheBytes = now, w.Tmp.CacheBytes()
+	}
+	if w.cacheBytes > gocacheLimit {
+		out = append(out, cond{key: tmpGocacheKey, occurrence: "over",
+			text: fmt.Sprintf("临时目录里的 %s 已达 %.1f GiB（上限 %d GiB），不会自动清理，请手动处理", tmpGocacheLabel, float64(w.cacheBytes)/(1<<30), gocacheLimit>>30)})
+	}
+	return out
+}

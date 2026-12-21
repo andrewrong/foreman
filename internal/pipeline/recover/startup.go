@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -140,6 +141,8 @@ type Deps struct {
 	// TmpRoot is the directory of the per-Run short TMPDIRs (D-102); empty
 	// leaves them alone.
 	TmpRoot string
+	// Clock dates the leftovers under TmpRoot; nil means the real clock.
+	Clock clock.Clock
 	// Procs kills the processes of Runs marked killing.
 	Procs Procs
 }
