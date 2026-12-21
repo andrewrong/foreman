@@ -3100,3 +3100,10 @@ decisions:
     enforced_by: "test:checkout-fast-forwards-clean-default-branch；test:checkout-ignores-harmless-untracked；test:checkout-keeps-dirty-tree；test:checkout-keeps-conflicting-untracked；test:checkout-keeps-other-branch；test:checkout-keeps-diverged-history；test:checkout-fetch-failure-is-reported；test:checkout-not-a-repository；test:window-open-updates-checkout；test:status-shows-checkout-lines；test:status-render-shows-checkouts；test:daemon-updates-project-checkouts"
     status: active
     # end D-565
+
+  - id: D-567
+    date: 2026-12-21
+    statement: "（任务 573；补充 D-565，只在文本里引用；事因：窗口里 which go 是 mise installs/go/1.27.1，而 mise which go 是 1.27.5。核实：本机 shell 用 mise activate，PATH 里有 installs/<工具>/<版本>/bin 目录，窗口原样继承。推断未核实：该目录取自启动窗口那个 shell 当时所在目录的版本，Claude 自己的 shell 快照也可能再固化一次。）D-567：窗口（开发与需求两类）启动时，继承 PATH 里位于 mise 数据目录（MISE_DATA_DIR，缺省 用户目录/.local/share/mise）installs/ 下的条目一律去掉，把该数据目录的 shims 放到 PATH 最前（去重）；shim 每次调用按进程当前目录的 mise.toml 选版本，检出前移后无需重启窗口。PATH 里没有这类条目时环境不变。沙箱读写与网络规则不变。未验证：线上窗口实测、Claude shell 快照是否把 PATH 再改回去、需求窗口沙箱里 shim 的执行。已在运行的窗口要重开才生效。"
+    enforced_by: "test:window-path-uses-mise-shims；test:window-path-honours-mise-data-dir；test:window-path-untouched-without-mise"
+    status: active
+    # end D-567
