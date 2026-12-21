@@ -125,6 +125,20 @@ func TestStatusRenderShowsCacheSize(t *testing.T) {
 	}
 }
 
+// Directories left behind are listed under their own heading, none without lines (D-565).
+// test:status-render-shows-checkouts (D-565)
+func TestStatusRenderShowsCheckouts(t *testing.T) {
+	st := fixture()
+	if got := Render(st, time.UTC); strings.Contains(got, "项目目录") {
+		t.Fatalf("checkout section without lines:\n%s", got)
+	}
+	st.Checkouts = []string{"alpha（/p/alpha）：项目目录落后 2 个提交、未更新：有未提交的改动"}
+	got := Render(st, time.UTC)
+	if want := "\n项目目录\n  alpha（/p/alpha）：项目目录落后 2 个提交、未更新：有未提交的改动\n"; !strings.Contains(got, want) {
+		t.Errorf("status lacks %q:\n%s", want, got)
+	}
+}
+
 func TestStatusRenderDown(t *testing.T) {
 	st := fixture()
 	st.Daemon, st.StartupKnown, st.Startup = server.DaemonDown, false, nil

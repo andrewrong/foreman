@@ -296,6 +296,14 @@ tests:
 - {"name":"test:check-toolchain-error-own-change","covers":["D-183"]}
 - {"name":"test:check-volume-free-low","covers":["D-480"]}
 - {"name":"test:checker-records-every-health-check","covers":["D-501"]}
+- {"name":"test:checkout-fast-forwards-clean-default-branch","covers":["D-565"]}
+- {"name":"test:checkout-fetch-failure-is-reported","covers":["D-565"]}
+- {"name":"test:checkout-ignores-harmless-untracked","covers":["D-565"]}
+- {"name":"test:checkout-keeps-conflicting-untracked","covers":["D-565"]}
+- {"name":"test:checkout-keeps-dirty-tree","covers":["D-565"]}
+- {"name":"test:checkout-keeps-diverged-history","covers":["D-565"]}
+- {"name":"test:checkout-keeps-other-branch","covers":["D-565"]}
+- {"name":"test:checkout-not-a-repository","covers":["D-565"]}
 - {"name":"test:ci-checks-validate-and-fold-into-overrides","covers":["D-167"]}
 - {"name":"test:ci-items-reach-stages-and-reviewer","covers":["D-296"]}
 - {"name":"test:ci-job-identity-observe","covers":["D-319"]}
@@ -407,6 +415,7 @@ tests:
 - {"name":"test:crash-owner-stop-stays-stopped","covers":["D-479"]}
 - {"name":"test:crash-restarts-started-service","covers":["D-479"]}
 - {"name":"test:daemon-loads-guardrails","covers":["D-311"]}
+- {"name":"test:daemon-updates-project-checkouts","covers":["D-565"]}
 - {"name":"test:daemon-waits-for-lock","covers":["D-113"]}
 - {"name":"test:daily-digest-from-records","covers":["D-124","D-144"]}
 - {"name":"test:deadline-config-defaults","covers":["D-153"]}
@@ -893,6 +902,12 @@ tests:
 - {"name":"test:legacy-requirement-creation-refused","covers":["D-260","D-262"]}
 - {"name":"test:lifecycle-listener-loopback-only","covers":["D-140"]}
 - {"name":"test:linked-node-modules-in-srt","covers":["D-180"]}
+- {"name":"test:lint-archive-doc-drift-and-f11","covers":["D-566"]}
+- {"name":"test:lint-archive-end-markers","covers":["D-566"]}
+- {"name":"test:lint-archive-holds-only-superseded","covers":["D-566"]}
+- {"name":"test:lint-archive-id-in-one-file","covers":["D-566"]}
+- {"name":"test:lint-archive-is-one-decision-set","covers":["D-566"]}
+- {"name":"test:lint-archive-shard-range","covers":["D-566"]}
 - {"name":"test:live-alarm-once-and-recovery","covers":["D-331","D-363"]}
 - {"name":"test:live-alarm-send-failure-retried","covers":["D-331"]}
 - {"name":"test:live-already-merged-gets-merge-sha","covers":["D-331"]}
@@ -1612,11 +1627,13 @@ tests:
 - {"name":"test:status-render-blueprint-phase-labels","covers":["D-253"]}
 - {"name":"test:status-render-gate-wait","covers":["D-358"]}
 - {"name":"test:status-render-shows-cache-size","covers":["D-385"]}
+- {"name":"test:status-render-shows-checkouts","covers":["D-565"]}
 - {"name":"test:status-render-shows-tools-line","covers":["D-559"]}
 - {"name":"test:status-render-stuck-error","covers":["D-509"]}
 - {"name":"test:status-reports-token-usage","covers":["D-504"]}
 - {"name":"test:status-shows-cache-size","covers":["D-385"]}
 - {"name":"test:status-shows-check-problem","covers":["D-480"]}
+- {"name":"test:status-shows-checkout-lines","covers":["D-565"]}
 - {"name":"test:status-shows-config-revision","covers":["D-161"]}
 - {"name":"test:status-shows-daemon-state","covers":["D-095"]}
 - {"name":"test:status-shows-drain","covers":["D-140"]}
@@ -1861,6 +1878,7 @@ tests:
 - {"name":"test:window-open-creates-tab","covers":["D-373"]}
 - {"name":"test:window-open-rewrites-stale-profile","covers":["D-455"]}
 - {"name":"test:window-open-switches-to-live","covers":["D-373"]}
+- {"name":"test:window-open-updates-checkout","covers":["D-565"]}
 - {"name":"test:window-opens-from-cli","covers":["D-373","D-375","D-514"]}
 - {"name":"test:window-private-caches","covers":["D-374","D-547"]}
 - {"name":"test:window-process-alive","covers":["D-517"]}

@@ -50,6 +50,13 @@ func Render(st server.Status, loc *time.Location) string {
 		}
 	}
 
+	if len(st.Checkouts) > 0 {
+		b.WriteString("\n项目目录\n")
+		for _, l := range st.Checkouts {
+			fmt.Fprintf(&b, "  %s\n", l)
+		}
+	}
+
 	if len(st.Caches) > 0 {
 		b.WriteString("\n项目缓存\n")
 		for _, l := range st.Caches {

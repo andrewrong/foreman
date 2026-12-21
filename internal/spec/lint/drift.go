@@ -30,6 +30,7 @@ const (
 	designDir   = "spec/design/"
 	modulesFile = "spec/design/modules.yaml"
 	decisions   = "spec/" + decisionsFile
+	archive     = "spec/" + archiveDir
 )
 
 var (
@@ -131,18 +132,29 @@ func supersededInPlan(t Tree) []string {
 	if err != nil {
 		return nil // DocDrift already reported the unreadable file
 	}
-	body, err := t.Read(decisions)
-	if err != nil {
-		return []string{decisions + ": cannot read: " + err.Error()}
-	}
 	var doc struct {
 		Decisions []struct {
 			ID     string `yaml:"id"`
 			Status string `yaml:"status"`
 		} `yaml:"decisions"`
 	}
-	if err := yaml.Unmarshal([]byte(body), &doc); err != nil {
-		return []string{decisions + ": " + err.Error()}
+	names := []string{decisions}
+	for _, f := range t.Files {
+		if strings.HasPrefix(f, archive) && strings.HasSuffix(f, ".yaml") {
+			names = append(names, f)
+		}
+	}
+	for _, name := range names {
+		body, err := t.Read(name)
+		if err != nil {
+			return []string{name + ": cannot read: " + err.Error()}
+		}
+		var part = doc
+		part.Decisions = nil
+		if err := yaml.Unmarshal([]byte(body), &part); err != nil {
+			return []string{name + ": " + err.Error()}
+		}
+		doc.Decisions = append(doc.Decisions, part.Decisions...)
 	}
 	status := map[string]string{}
 	for _, d := range doc.Decisions {

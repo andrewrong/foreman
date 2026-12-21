@@ -9,6 +9,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app/rehearse"
 	"github.com/andrewrong/foreman/internal/app/stages"
 	"github.com/andrewrong/foreman/internal/app/toolwire"
+	"github.com/andrewrong/foreman/internal/ops/window"
 	"log/slog"
 	"path/filepath"
 	"sync"
@@ -313,7 +314,8 @@ type App struct {
 	sweepNext  atomic.Int64 // UnixNano before which it does not start again
 	basePolled map[string]time.Time
 	// live is the merged-to-live tracking (D-331); nil in tests that do not look at it.
-	live *liveRun
+	live      *liveRun
+	checkouts window.CheckoutPass // the project directory update (checkouts.go, D-565)
 	// life is what /health and /lifecycle/* answer from (D-140).
 	life  *server.Life
 	drain drainTrack // D-255: when the drain in force began

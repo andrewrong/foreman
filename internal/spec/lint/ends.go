@@ -24,7 +24,7 @@ var (
 func checkDecisionEnds(files []specFile) []Finding {
 	var out []Finding
 	for _, f := range files {
-		if f.rel != decisionsFile || f.raw == nil {
+		if (f.rel != decisionsFile && !isShard(f.rel)) || f.raw == nil {
 			continue
 		}
 		curID, curNum, last := "", 0, ""
@@ -33,7 +33,7 @@ func checkDecisionEnds(files []specFile) []Finding {
 				return
 			}
 			if last != "    # end "+curID {
-				out = append(out, Finding{"F7", decisionsFile, curID, `entry must end with the line "    # end ` + curID + `" (end-marker convention)`})
+				out = append(out, Finding{"F7", f.rel, curID, `entry must end with the line "    # end ` + curID + `" (end-marker convention)`})
 			}
 		}
 		for _, line := range strings.Split(string(f.raw), "\n") {
@@ -46,7 +46,7 @@ func checkDecisionEnds(files []specFile) []Finding {
 				continue
 			}
 			if m := entryEndRe.FindStringSubmatch(line); m != nil && m[1] != curID {
-				out = append(out, Finding{"F7", decisionsFile, m[1], "end marker inside entry " + curID + " names another id (a merge mixed two entries)"})
+				out = append(out, Finding{"F7", f.rel, m[1], "end marker inside entry " + curID + " names another id (a merge mixed two entries)"})
 			}
 			if line != "" {
 				last = line
