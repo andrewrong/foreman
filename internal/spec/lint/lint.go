@@ -74,6 +74,7 @@ func Lint(specDir string) []Finding {
 	var out []Finding
 	files, errs := load(specDir)
 	out = append(out, errs...)
+	out = append(out, mergeArchive(files)...)
 	out = append(out, checkIDs(files)...)
 	out = append(out, checkDecisions(files)...)
 	out = append(out, checkDecisionEnds(files)...)

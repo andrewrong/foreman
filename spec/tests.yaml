@@ -893,6 +893,11 @@ tests:
 - {"name":"test:legacy-requirement-creation-refused","covers":["D-260","D-262"]}
 - {"name":"test:lifecycle-listener-loopback-only","covers":["D-140"]}
 - {"name":"test:linked-node-modules-in-srt","covers":["D-180"]}
+- {"name":"test:lint-archive-doc-drift-and-f11","covers":["D-566"]}
+- {"name":"test:lint-archive-end-markers","covers":["D-566"]}
+- {"name":"test:lint-archive-holds-only-superseded","covers":["D-566"]}
+- {"name":"test:lint-archive-id-in-one-file","covers":["D-566"]}
+- {"name":"test:lint-archive-is-one-decision-set","covers":["D-566"]}
 - {"name":"test:live-alarm-once-and-recovery","covers":["D-331","D-363"]}
 - {"name":"test:live-alarm-send-failure-retried","covers":["D-331"]}
 - {"name":"test:live-already-merged-gets-merge-sha","covers":["D-331"]}

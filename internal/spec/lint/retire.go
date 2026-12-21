@@ -79,15 +79,24 @@ func containsName(enforced, name string) bool {
 // have a Go test function under repoRoot, unless an active decision retires it or the frozen baseline lists
 // it. specDir holds decisions.yaml and the optional baseline file.
 func CheckTestsInCode(specDir, repoRoot string) []Finding {
-	b, err := os.ReadFile(filepath.Join(specDir, decisionsFile))
-	if err != nil {
-		return []Finding{{Rule: "F1", File: decisionsFile, Message: err.Error()}}
-	}
 	var doc struct {
 		Decisions []map[string]any `yaml:"decisions"`
 	}
-	if err := yaml.Unmarshal(b, &doc); err != nil {
-		return []Finding{{Rule: "F1", File: decisionsFile, Message: "yaml: " + err.Error()}}
+	for _, name := range []string{decisionsFile, archiveFile} {
+		b, err := os.ReadFile(filepath.Join(specDir, name))
+		if err != nil {
+			if name == archiveFile && os.IsNotExist(err) {
+				continue
+			}
+			return []Finding{{Rule: "F1", File: name, Message: err.Error()}}
+		}
+		var part struct {
+			Decisions []map[string]any `yaml:"decisions"`
+		}
+		if err := yaml.Unmarshal(b, &part); err != nil {
+			return []Finding{{Rule: "F1", File: name, Message: "yaml: " + err.Error()}}
+		}
+		doc.Decisions = append(doc.Decisions, part.Decisions...)
 	}
 	retired := retiredSet(doc.Decisions)
 	// the older coverage addendum (D-185, D-263): a cumulative retired_tests list on an active decision
