@@ -150,6 +150,7 @@ func (s Session) request(job sched.SessionJob) ctxmd.Request {
 	in.Design = s.designRefs(job.RunDir, in.Design)
 	if len(in.Design) > 0 {
 		in.Shell = s.Shell
+		in.RenderScripts = renderScripts(job.SessionRepo)
 	}
 	in.RunID = job.RunID
 	if s.Rules != nil {

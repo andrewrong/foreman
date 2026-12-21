@@ -130,6 +130,9 @@ type Input struct {
 	// none is configured.
 	Design []DesignRef
 	Shell  string
+	// RenderScripts are the project's own screenshot or render scripts found in
+	// the checkout, as repository-relative paths (D-564).
+	RenderScripts []string
 }
 
 // Render returns context.md. The reviewer gets the reduced form of
