@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -113,7 +114,7 @@ func sweepShortTmp(root string, keep func(runID, tag string) bool) (int, error) 
 func ReclaimTmp(root, home string, live map[string]bool, now time.Time) ([]string, error) {
 	// File times are wall-clock times: a clock that runs ahead of them (a fake
 	// one) must not make a young directory look old.
-	if wall, ok := fsNow(root); ok && now.After(wall) {
+	if wall, ok := FSNow(root); ok && now.After(wall) {
 		now = wall
 	}
 	windows := shorttmp.WindowNames(home)
@@ -130,9 +131,9 @@ func ReclaimTmp(root, home string, live map[string]bool, now time.Time) ([]strin
 	})
 }
 
-// fsNow reads the file system's own idea of now: the mtime of a file made in
+// FSNow reads the file system's own idea of now: the mtime of a file made in
 // root this instant.
-func fsNow(root string) (time.Time, bool) {
+func FSNow(root string) (time.Time, bool) {
 	f, err := os.CreateTemp(root, ".probe-")
 	if err != nil {
 		return time.Time{}, false
@@ -146,8 +147,11 @@ func fsNow(root string) (time.Time, bool) {
 	return fi.ModTime(), true
 }
 
-// TmpFreePercent is the free share of the file system of the tmp root; ok is
-// false when it cannot be read. The daemon logs it with every sweep.
-func TmpFreePercent(root string) (free int, ok bool) {
-	return shorttmp.Gauge{Root: root}.FreePercent()
+// TmpUsage words how full the file system of the tmp root is, for the daemon's
+// sweep log.
+func TmpUsage(root string) string {
+	if free, ok := (shorttmp.Gauge{Root: root}).FreePercent(); ok {
+		return fmt.Sprintf("%d%% free", free)
+	}
+	return "free share unknown"
 }

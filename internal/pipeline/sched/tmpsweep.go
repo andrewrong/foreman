@@ -2,7 +2,6 @@ package sched
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -38,10 +37,6 @@ func (s *Scheduler) sweepTmp(ctx context.Context) (bool, error) {
 	if err != nil {
 		s.logf("tmp sweep of %s: %v", s.d.TmpRoot, err)
 	}
-	usage := "free share unknown"
-	if free, ok := recover.TmpFreePercent(s.d.TmpRoot); ok {
-		usage = fmt.Sprintf("%d%% free", free)
-	}
-	s.logf("tmp root %s: %s, reclaimed %d leftover director(ies) %s", s.d.TmpRoot, usage, len(removed), strings.Join(removed, " "))
+	s.logf("tmp root %s: %s, reclaimed %d leftover director(ies) %s", s.d.TmpRoot, recover.TmpUsage(s.d.TmpRoot), len(removed), strings.Join(removed, " "))
 	return len(removed) > 0, nil
 }

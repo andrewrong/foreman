@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
@@ -45,7 +46,7 @@ func TestTickSweepsTmpRootPeriodically(t *testing.T) {
 	root := t.TempDir()
 	s.d.TmpRoot = root
 	clk := s.d.Clock.(*clock.Fake)
-	now := fsNowT(t, root) // file times are the file system's; the sweep never runs ahead of them
+	now := fsNow(t, root) // file times are the file system's; the sweep never runs ahead of them
 	week := 8 * 24 * time.Hour
 
 	req := model.Requirement{ID: "R-a-1", Kind: "feature", Source: "owner", Priority: "P2", Flow: model.FlowBlueprint, SpecVersion: 1,
@@ -92,17 +93,11 @@ func TestTickSweepsTmpRootPeriodically(t *testing.T) {
 	}
 }
 
-// fsNowT is the file system's now: the mtime of a file made this instant.
-func fsNowT(t *testing.T, dir string) time.Time {
+func fsNow(t *testing.T, root string) time.Time {
 	t.Helper()
-	p := filepath.Join(dir, "now-probe")
-	if err := os.WriteFile(p, nil, 0o600); err != nil {
-		t.Fatal(err)
+	now, ok := recover.FSNow(root)
+	if !ok {
+		t.Fatal("no file system time")
 	}
-	fi, err := os.Stat(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = os.Remove(p)
-	return fi.ModTime()
+	return now
 }
