@@ -81,6 +81,11 @@ type Config struct {
 	PacingWindow map[string]string // harness -> window name, e.g. "7d"
 	DefaultPacer string            // used for harnesses not in PacingWindow
 
+	// ModelFloorPct and ModelWarnPct override the RES-MODEL floor and warn
+	// percentages (runtime.toml resources.model_quota_*_percent); 0 keeps the
+	// registry default.
+	ModelFloorPct, ModelWarnPct int64
+
 	SessionSlots int64
 	L0CheckSlots int64
 	MergeSlots   int64
@@ -140,6 +145,13 @@ func (c Config) Resolve(resource string) (Kind, bool) {
 	for _, k := range defaultKinds() {
 		if o, ok := c.Kinds[k.ID]; ok {
 			k = o
+		} else if k.ID == "RES-MODEL" {
+			if c.ModelFloorPct > 0 {
+				k.Floor = Limit{Pct: c.ModelFloorPct}
+			}
+			if c.ModelWarnPct > 0 {
+				k.Warn = Limit{Pct: c.ModelWarnPct}
+			}
 		}
 		if strings.HasPrefix(resource, k.Prefix) && (!found || len(k.Prefix) > len(best.Prefix)) {
 			best, found = k, true

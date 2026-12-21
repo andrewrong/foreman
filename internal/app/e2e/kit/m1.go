@@ -102,7 +102,7 @@ func (f *Fixture) Config(clk clock.Clock, ghURL string, on func(string, state.Ev
 		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
 		Models:     map[string]string{"coder": "scripted", "reviewer": "scripted"},
 		Scripts:    f.Scripts, Path: filepath.Dir(f.GoBin) + ":" + wsgit.SystemPath(),
-		L0:     [][]string{{f.GoBin, "test", "-count=1", "./..."}},
+		L0:     [][]string{{f.GoBin, "test", "-count=1", "-vet=off", "./..."}},
 		Ledger: ledger.New(), OnTransition: on, Constitution: "C-01: only Transition writes state.",
 		SpawnCheck: func(f func()) { f() }, // inline: a Tick that starts the L0 run also ends it (D-202)
 	}

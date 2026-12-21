@@ -106,7 +106,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 		SessionLimits: launch.Limits{Nice: rt.Sandbox.SessionNice, CPUPercent: rt.Sandbox.CPUWatchPercent, CPUAfter: rt.Sandbox.CPUWatchAfter.D()},
 		ReadPaths:     rt.Sandbox.ReadPaths, HeadlessShell: rt.Sandbox.HeadlessShell, DenyRoots: rt.Sandbox.DenyRoots, OwnerHome: ownerHome,
 		SessionGit:     wsgit.Identity{Name: rt.SessionGit.Name, Email: rt.SessionGit.Email},
-		ReviewMaxTurns: eff.Roles["reviewer"].MaxTurns, Run: rt.Run, CacheCapBytes: int64(rt.Resources.CacheMaxGiB) << 30, Deadlines: rt.Deadlines, Pipeline: &rt.Pipeline, WorktreeSweep: rt.Sweep, SecretsDir: rt.SecretsDir, TmpRoot: rt.TmpRoot, ProdSecretDirs: schema.ProdSecretDirs(eff.Projects, rt.SecretsDir), Workers: rt.Parallel.Workers, Notify: eff.Notify, LiveNoDeploy: liveNoDeploy(eff),
+		ReviewMaxTurns: eff.Roles["reviewer"].MaxTurns, Run: rt.Run, CacheCapBytes: int64(rt.Resources.CacheMaxGiB) << 30, Deadlines: rt.Deadlines, Pipeline: &rt.Pipeline, WorktreeSweep: rt.Sweep, SecretsDir: rt.SecretsDir, TmpRoot: rt.TmpRoot, ProdSecretDirs: schema.ProdSecretDirs(eff.Projects, rt.SecretsDir), Workers: rt.Parallel.Workers, ModelQuotaFloorPct: rt.Resources.QuotaFloorPercent, ModelQuotaWarnPct: rt.Resources.QuotaWarnPercent, Notify: eff.Notify, LiveNoDeploy: liveNoDeploy(eff),
 		Path: withMiseDir(wsgit.SystemPath()), Mise: miseData(), Ledger: ledger.New(),
 		Toolchain: launch.Mise{EmptyConfig: filepath.Join(home, "githome", "mise", "config.toml"), ToolEnv: model.ToolEnv(profiles)},
 	}, nil
