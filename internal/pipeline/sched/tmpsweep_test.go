@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,9 +78,28 @@ func TestTickSweepsTmpRootPeriodically(t *testing.T) {
 		}
 	}
 
+	// the Go build cache is trimmed by entry age in the same sweep (D-570)
+	h := strings.Repeat("ef", 32)
+	oldEntry := filepath.Join(cache, "ef", h+"-a")
+	youngEntry := filepath.Join(cache, "ef", h+"-d")
+	if err := os.MkdirAll(filepath.Join(cache, "ef"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for p, age := range map[string]time.Duration{oldEntry: 30 * time.Hour, youngEntry: time.Hour} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, now.Add(-age), now.Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	again := ageDir(t, root, "fm-r3-0a1b2c", now, week)
 	if _, err := s.Tick(ctx); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Lstat(oldEntry); err != nil {
+		t.Errorf("the cache was trimmed again within ten minutes: %v", err)
 	}
 	if _, err := os.Lstat(again); err != nil {
 		t.Errorf("a second sweep ran within ten minutes: %v", err)
@@ -90,6 +110,12 @@ func TestTickSweepsTmpRootPeriodically(t *testing.T) {
 	}
 	if _, err := os.Lstat(again); !os.IsNotExist(err) {
 		t.Errorf("the next sweep did not reclaim it (err %v)", err)
+	}
+	if _, err := os.Lstat(oldEntry); !os.IsNotExist(err) {
+		t.Errorf("the old cache entry survived the sweep (err %v)", err)
+	}
+	if _, err := os.Lstat(youngEntry); err != nil {
+		t.Errorf("the young cache entry was removed: %v", err)
 	}
 }
 

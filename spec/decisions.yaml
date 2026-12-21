@@ -3114,3 +3114,10 @@ decisions:
     enforced_by: "test:tmp-sweep-reclaims-orphans；test:tmp-sweep-keeps-protected-and-live；test:tmp-sweep-age-bound；test:tmp-gauge-reads-root；test:tmp-window-names-follow-registry；test:tmp-reclaim-ignores-home-tag；test:tmp-reclaim-keeps-registered-windows；test:startup-reclaims-foreign-tag-run-dirs；test:tick-sweeps-tmp-root-periodically；test:tmp-low-watermark-holds-and-notifies；test:tmp-low-holds-new-sessions；test:tmp-gocache-over-limit-notifies；test:e2e-binary-tracks-short-tmp"
     status: active
     # end D-569
+
+  - id: D-570
+    date: 2026-12-21
+    statement: "（任务 576；owner 2026-12-21 批准；事因：GOCACHE 在 tmpfs tmp_root 上数小时从 2.7G 涨到 4.8G，Go 自带的 trim 只删 5 天未用的条目（写死）。）补充 D-569 第六条，只在文本里引用。D-569 的周期清扫（Scheduler.Tick 每 10 分钟）里同时修剪 tmp_root/gocache：只删两级十六进制子目录（两位十六进制名）里名为 64 位十六进制加 -a 或 -d 的缓存条目文件，且 mtime 早于 24 小时（与 Go 的 cache.Trim 同一机制；Go 使用时至多每小时刷新一次 mtime，24 小时的界在构建进行中也安全）。子目录、README、trim.txt 以及 gocache 之外的任何东西一律不删，绝不清空整个缓存。每次最多删 20000 个文件，余下的留给下一轮。日志记删除的条数与释放的字节数。没有现成的主流库能按可配置的时长做这件事（go clean -cache 会清空整个缓存），所以手写。D-569 第六条的超过 5 GiB 通知保留。未验证：真实 tmp_root 上的修剪效果。"
+    enforced_by: "test:tmp-gocache-trim-by-age；test:tick-sweeps-tmp-root-periodically"
+    status: active
+    # end D-570
