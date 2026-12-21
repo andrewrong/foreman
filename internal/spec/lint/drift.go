@@ -30,7 +30,7 @@ const (
 	designDir   = "spec/design/"
 	modulesFile = "spec/design/modules.yaml"
 	decisions   = "spec/" + decisionsFile
-	archive     = "spec/" + archiveFile
+	archive     = "spec/" + archiveDir
 )
 
 var (
@@ -138,10 +138,13 @@ func supersededInPlan(t Tree) []string {
 			Status string `yaml:"status"`
 		} `yaml:"decisions"`
 	}
-	for _, name := range []string{decisions, archive} {
-		if name == archive && !slices.Contains(t.Files, archive) {
-			continue
+	names := []string{decisions}
+	for _, f := range t.Files {
+		if strings.HasPrefix(f, archive) && strings.HasSuffix(f, ".yaml") {
+			names = append(names, f)
 		}
+	}
+	for _, name := range names {
 		body, err := t.Read(name)
 		if err != nil {
 			return []string{name + ": cannot read: " + err.Error()}

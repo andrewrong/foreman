@@ -3089,8 +3089,8 @@ decisions:
 
   - id: D-566
     date: 2026-12-21
-    statement: "（任务 572；owner 2026-12-21 选方案 A；事因：decisions.yaml 已到 privguard P3 的 1 MiB 单文件上限，新决策放不进去。）D-566：status 为 superseded 的条目整体移到 spec/decisions-archive.yaml，文本与 id 不变（47 条）；decisions.yaml 只留 active 条目。两个文件合为同一个决定集合：id 只出现在其中一个文件里（重复报 F1），归档里只放 superseded（否则 F7），supersedes、amends、retires_tests 与各条规则（F3 F4 F7 F8 F11、end 标记、plan.md 引用已作废决策的检查、testtrace）都跨文件解析。仍然只追加：条目被 supersedes 后先在 decisions.yaml 里把 status 改为 superseded，再择机整体移入归档，不改其文本。privguard 的 1 MiB 上限对每个文件分别适用，不放宽。"
-    enforced_by: "test:lint-archive-is-one-decision-set；test:lint-archive-id-in-one-file；test:lint-archive-holds-only-superseded；test:lint-archive-end-markers；test:lint-archive-doc-drift-and-f11"
+    statement: "（任务 572；owner 2026-12-21 选方案 A；事因：decisions.yaml 已到 privguard P3 的 1 MiB 单文件上限，新决策放不进去。）D-566：status 为 superseded 的条目整体移到 spec/decisions-archive/ 下按 id 范围分片的文件（每 200 个编号一片，共 47 条，文本与 id 不变），任何分片都不会逼近 1 MiB 上限；decisions.yaml 只留 active 条目。活跃文件与全部分片合为同一个决定集合：id 只出现在其中一个文件里（重复报 F1），分片里只放 superseded 且 id 落在文件名范围内（否则 F7），supersedes、amends、retires_tests 与各条规则（F3 F4 F7 F8 F11、end 标记、plan.md 引用已作废决策的检查、testtrace）都跨文件解析。仍然只追加：条目被 supersedes 后先在 decisions.yaml 里把 status 改为 superseded，再择机整体移入对应分片，不改其文本，也不加新字段；testtrace 只读 decisions.yaml（superseded 条目对它没有贡献）。privguard 的 1 MiB 上限对每个文件分别适用，不放宽。"
+    enforced_by: "test:lint-archive-is-one-decision-set；test:lint-archive-id-in-one-file；test:lint-archive-holds-only-superseded；test:lint-archive-end-markers；test:lint-archive-doc-drift-and-f11；test:lint-archive-shard-range"
     status: active
     # end D-566
 

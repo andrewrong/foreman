@@ -1,0 +1,204 @@
+# foreman 决定记录（归档分片 D-001-200）：status 为 superseded 的条目，文本与 id 不变（D-566）。
+# 与 spec/decisions.yaml 合为同一个决定集合；id 只在其一，且必须落在本文件名的范围内。
+schema: foreman.decisions/1
+
+decisions:
+  - id: D-005
+    date: 2026-11-27
+    statement: "兜底顺序：同 stage 重试 3 次 → 救援 stage（Opus + advisor）→ 救援失败 2 次 → 人工收件箱。人工只处理 H1–H6"
+    params:
+      H1: "需求意图歧义，属于产品决策"
+      H2: "需要凭据或密钥，或修改外部账号配置"
+      H3: "不可逆操作：生产数据迁移、删数据、改公开 API"
+      H4: "单需求 token 累计超过预算 2 倍"
+      H5: "救援 stage 连续失败 2 次"
+      H6: "任何权限扩大：沙箱新增放行、提高 token 上限、角色新增工具或能力、修改 H1–H6、修改隐私扫描配置"
+    enforced_by: program:pipeline
+    status: superseded
+
+  - id: D-006
+    date: 2026-11-27
+    statement: "工作单位是需求：一个需求 = 一个分支 + 一个主 worktree；需求内拆成多个有依赖的步骤；默认一个需求一个 PR，结束时 diff > 800 行则按步骤切成多个顺序合并的 PR"
+    enforced_by: program:pipeline
+    status: superseded
+
+  - id: D-007
+    date: 2026-11-27
+    statement: "检查分三层：L0 本地沙箱（build+vet+gofmt+改动 package 的 -short 单测，≤120s，GOMAXPROCS=2，2GB）；L1 PR 上的 GitHub CI（lint+build+全部单测，≤5min）；L2 nightly GitHub CI（集成、-race、scripted-harness 端到端，≤60min）"
+    enforced_by: program:stage/check
+    status: superseded
+
+  - id: D-009
+    date: 2026-11-27
+    statement: "沙箱内放开（bypass 模式，无命令白名单/分类器/deny 规则），沙箱外锁死（无凭据、不能 push/merge、main 分支保护）"
+    enforced_by: sandbox
+    status: superseded
+
+  - id: D-010
+    date: 2026-11-27
+    statement: "foreman 管理自己（dogfooding）。每个需求合并后程序生成结构化反馈报告；改进 stage 每 10 个合并需求或 24h 内 3 个 abnormal 时运行，每周最多 3 个改进需求；改进合并后再跑 10 个需求对比指标，未达标自动生成回退需求；改护栏触发 H6"
+    enforced_by: program:improve
+    status: superseded
+
+  - id: D-013
+    date: 2026-11-27
+    statement: "web 复用 agent-crew 的栈（React + Vite + Tailwind + shadcn），构建产物不提交；手机优先；第一版 3 个页面：现在、等我处理、需求详情；web 层拿不到 GitHub 客户端"
+    enforced_by: test:web-no-github-import
+    status: superseded
+
+  - id: D-016
+    date: 2026-11-27
+    statement: "需求内无依赖的步骤可并行：并行步骤各用一个从需求分支派生的临时 worktree，完成后由程序合回需求分支；单需求并行度默认 2"
+    enforced_by: program:pipeline
+    status: superseded
+
+  - id: D-019
+    date: 2026-11-27
+    statement: "skills 按角色分配（intake, planner, coder, reviewer, rescuer, diagnoser, improver），见 design/skills.yaml；每次运行只注入该角色的 skills"
+    resolves: Q-002
+    enforced_by: program:harness
+    status: superseded
+
+  - id: D-029
+    date: 2026-11-27
+    statement: "模型额度窗口由各 harness 适配器声明：claude、codex 默认只有 7 天窗口，gemini 为 5 小时 + 7 天；7 天窗口按剩余天数平摊每日可用量，当日用完只派发 P0"
+    amends: D-027
+    enforced_by: test:quota-daily-pacing
+    status: superseded
+
+  - id: D-032
+    date: 2026-11-27
+    statement: "GitHub REST 用 github.com/google/go-github，GraphQL 用 github.com/shurcooL/githubv4；自写部分只有 ETag 缓存 RoundTripper 与 Gate 包装，internal/forge 自写代码约 600–900 行"
+    amends: D-031
+    enforced_by: none
+    status: superseded
+
+  - id: D-037
+    date: 2026-11-27
+    statement: "harness 保留统一接口，v1 只实现 claude 与 scripted 两个适配器；codex、gemini 适配器在有实际需要时另立决定再加；它们的额度窗口默认值保留在 D-029 但不实现"
+    amends: D-029
+    enforced_by: test:module-deps
+    status: superseded
+
+  - id: D-038
+    date: 2026-11-27
+    statement: "不依赖分支保护防止直接推 main（私有仓库在免费套餐下取不到保护，agent-crew 实测 403）：接入项目时调用 OP-12，403/404 记为 protection: unavailable 并在 web 与首次通知中告知 owner；无论保护是否可用，workspace 强制：所有 worktree 以 --no-track 创建、克隆中设 push.default=nothing、foremand 只用显式 refspec HEAD:refs/heads/foreman/<req id> 推送且目标不得是默认分支、推送后以 ls-remote 断言默认分支 sha 未变（变化则停止该项目所有推送并发 H6）。worktree 来自 foremand 自有的镜像 ~/.foreman/projects/<p>/repo.git，不触碰 owner 的工作检出（ACR-03、ACR-17）"
+    amends: D-009
+    enforced_by: "test:push-refspec-only；test:worktree-no-track；test:push-asserts-default-unchanged"
+    status: superseded
+
+  - id: D-039
+    date: 2026-11-27
+    statement: "H6 的触发由 spec/guardrails.yaml 的路径清单按 PR 真实 diff 判定；细粒度 PAT 不授予 workflows 权限，触及 .github/** 的 diff 在推送前拒绝并转 H6（ACR-04、ACR-22）"
+    amends: D-005
+    enforced_by: "test:guardrail-diff-needs-h6"
+    status: superseded
+
+  - id: D-043
+    date: 2026-11-27
+    statement: "借鉴 Gemini Orchestrator（大模型规划/审查、小模型执行）：① 同一 stage 的第 3 次重试由 coder 默认模型升级为 Opus，仍失败才进入 rescuer；② coder 会话可配置 Opus advisor（CF-02，默认关闭），开启与否以 A/B 数据决定；③ 每次升级或 advisor 调用记录成本与是否改变结果。不接入 Antigravity 本身（D-037）"
+    amends: D-005
+    enforced_by: "test:retry-model-escalation"
+    status: superseded
+
+  - id: D-048
+    date: 2026-11-27
+    statement: "spec 格式规则统一为 spec/format-rules.yaml 的 F1–F10（含 EARS 定义 F2、program: 必须附检查 F4、amends 深度 F8、提示词体积 F9、phase 标签 F10）"
+    amends: [D-018, D-025]
+    enforced_by: "check:spec-lint；check:prompts-size"
+    status: superseded
+
+  - id: D-049
+    date: 2026-11-27
+    statement: "第 1 轮评审的 minor 项：① C-02 中『每个非终态都有 owner』指 deadline 加出口事件，由 state-machine 与 smcheck 保证（ACR-26）；② C-07 的『测试不得比对提示词或 spec 文本』由 go/ast 检查 check:no-text-pin-tests 执行（ACR-35）；③ sandbox 条目一律写成 sandbox + test:sandbox-probe-<名>，probe 必须包含一次带 hook 的真实 git commit（ACR-29、ACR-35）；④ L0 预算（时长、GOMAXPROCS、内存）按项目配置，默认 120s/2/2GB；RES-DISK 计量每日写入量（ACR-36）；⑤ skills 起步只给 coder 的 tdd 与 reviewer 的 code-review，其余在有对照数据后再加；harness 适配器声明是否上报 Skill 调用（ACR-37）；⑥ owner 的终止与重试由按钮事件 owner_drop、owner_retry 产生，ask id 同时是 Telegram callback 数据（ACR-25）；⑦ C-03 允许 source=prod 且 P0 的修复超出上限 50 行，下一个需求必须收回（GEM-14）"
+    amends: [D-007, D-019]
+    enforced_by: "check:no-text-pin-tests；test:sandbox-probe-git-commit；check:spec-lint"
+    status: superseded
+
+  - id: D-052
+    date: 2026-11-27
+    statement: "撤回 D-049 ⑤：skills 起步按 skills.yaml 的角色分配全部启用（来源 mattpocock/skills），不只开两个。理由：claude 原生按需加载 skill，未调用时成本只是描述；以调用次数与 changed_outcome 判断去留，v1 由 owner 在周报中决定删除"
+    amends: D-049
+    enforced_by: "test:harness-reports-skill-calls"
+    status: superseded
+
+  - id: D-069
+    date: 2026-11-28
+    statement: "（取代 D-032）internal/forge 用标准库 net/http + encoding/json 直接实现 forge.yaml 的 OP-01..OP-14 与 FG-8 的 GraphQL 批量查询，不引入 go-github 与 githubv4：v1 只用 14 个操作，自写的类型与错误映射已覆盖 FG-2、FG-5，依赖更少；MD-2 继续限制任何 GitHub 客户端库只能被 internal/forge 导入"
+    supersedes: D-032
+    amends: [D-031]
+    enforced_by: "test:module-deps；test:forge-error-mapping"
+    status: superseded
+
+  - id: D-081
+    date: 2026-11-28
+    statement: "（P5 补充检查后补全 D-080）① allowRead 必须包含镜像 repo.git（只读，会话仓库的对象在其中，与 access.yaml R0 一致）；② 策略中的每个路径（allowRead、denyRead、allowWrite、PATH 的每一项）在生成时用 realpath 解析，启动前自检每一项存在；③ allowRead 的工具链等条目进 config.yaml keys 表，默认 owner，不由实现推断；④ 会话环境设 GIT_CONFIG_GLOBAL=/dev/null、GIT_CONFIG_NOSYSTEM=1；⑤ 被沙箱拒绝的访问要留下记录（srt 的违规上报或系统沙箱日志）写入运行目录，避免只看到一句 EPERM 而查不出原因"
+    amends: D-080
+    enforced_by: "test:sandbox-read-allowlist"
+    status: superseded
+
+  - id: D-087
+    date: 2026-11-28
+    statement: "（取代 D-081 全文；只改 ①，实现 D-085 时发现原 ① 与 access.yaml R0 不一致，以 R0 为准）补全 D-080：① allowRead 中镜像只含 repo.git/objects（clone --shared 的 alternates 目标，只读），不含 repo.git 的 config、HEAD、refs 与根目录；镜像 fetch 的凭据与推送相同，只经该进程环境注入，不进 argv 与配置文件；② 策略中的每个路径（allowRead、denyRead、allowWrite、PATH 的每一项）在生成时用 realpath 解析，启动前自检每一项存在；③ allowRead 的工具链等条目进 config.yaml keys 表，默认 owner，不由实现推断（工具链本身按 D-085 取自项目 mise.toml）；④ 会话环境的 git 配置按 D-082（GIT_CONFIG_GLOBAL 指向 foremand 生成的文件、GIT_CONFIG_NOSYSTEM=1）；⑤ 被沙箱拒绝的访问要留下记录（srt 的违规上报或系统沙箱日志）写入运行目录，避免只看到一句 EPERM 而查不出原因"
+    supersedes: D-081
+    amends: D-080
+    enforced_by: "test:sandbox-read-allowlist"
+    status: superseded
+
+  - id: D-101
+    date: 2026-11-30
+    amends: D-100
+    statement: "D-100 ③ 的过渡做法：项目配置 pr.body_append（纯文本）追加到每个 PR 正文末尾（如 optdesk 的 'Contracts: unchanged'）；开 PR 前仍按 pr.body_must_match 校验，不匹配则该次 integrate 失败并记录原因（不开 PR）。由评审会话补写正文（pr_body_extra）等改动 contracts 的需求出现时再定"
+    enforced_by: "test:pr-body-must-match"
+    status: superseded
+
+  - id: D-128
+    date: 2026-11-30
+    amends: D-127
+    statement: "（owner 2026-11-30：接入项目后的标准流程一定要走完才能用）项目接入流程定为 spec/design/onboarding.yaml 的五步共 OB-1..OB-17（声明、隐私、工具链与环境、基线、入口与通知），每一项由 foremand 检查并记录；全部通过前项目不被服务，已接入项目复查不通过即停止派发新会话。D-127 的隐私四项即 OB-4..OB-7。命令 foreman onboard <项目> 立即执行全部检查并按编号列出结果与由谁处理"
+    enforced_by: "test:project-not-served-until-onboarded；test:project-not-served-without-privacy-config"
+    status: superseded
+
+  - id: D-129
+    date: 2026-11-30
+    supersedes: D-128
+    amends: D-127
+    statement: "（取代 D-128 全文；owner 2026-11-30：接入项目后的标准流程一定要走完才能用，并且要看项目用什么语言开发、做到兼容）项目接入流程定为 spec/design/onboarding.yaml 的 OB-1..OB-18：先识别语言（OB-18），再声明、隐私、工具链与环境、基线、入口与通知；每一项由 foremand 检查并记录，全部通过前项目不被服务，已接入项目复查不通过即停止派发新会话。每种语言由语言 profile（D-020）提供工具、L0 命令、受影响范围判定、缓存与沙箱路径，工具链、缓存预热、沙箱探测、L0 基线（OB-9、OB-10、OB-12、OB-13）按语言逐一检查；没有 profile 的语言须先补 profile，或由项目配置 languages_excluded 声明其目录不归 foreman 改动。隐私检查（OB-4..OB-8，即 D-127 四项加全量扫描）与语言无关，对所有文件生效。命令 foreman onboard <项目> 立即执行全部检查并按编号列出结果与由谁处理"
+    enforced_by: "test:project-not-served-until-onboarded；test:onboarding-detects-languages；test:project-not-served-without-privacy-config"
+    status: superseded
+
+  - id: D-130
+    date: 2026-11-30
+    supersedes: D-129
+    amends: D-127
+    statement: "（取代 D-129 全文；owner 2026-11-30）项目接入流程为 spec/design/onboarding.yaml 的 OB-1..OB-18：先识别语言（OB-18），再声明、隐私、工具链与环境、基线、入口与通知，每项由 foremand 检查并记录，命令 foreman onboard <项目> 立即执行并按编号列出结果与由谁处理。每种语言由语言 profile（D-020）提供工具、L0 命令、受影响范围判定、缓存与沙箱路径，OB-9、OB-10、OB-12、OB-13 按语言逐一检查；没有 profile 的语言须先补 profile，或由 languages_excluded 声明其目录不归 foreman 改动。敏感词表不一定有内容：全局表与项目表不存在时 foremand 按模板自动创建（只有注释），status 标为\"未经 owner 确认\"，不阻断。生效分两档：隐私项（OB-4..OB-8）立即对所有项目（含现有项目）强制，不通过即不服务；其余各项对新接入项目强制，对现有项目（optdesk、foreman-sandbox）在各语言 profile 实现前只报告不阻断，profile 全部实现后转为强制"
+    enforced_by: "test:project-not-served-until-onboarded；test:onboarding-detects-languages；test:project-not-served-without-privacy-config"
+    status: superseded
+
+  - id: D-131
+    date: 2026-11-30
+    amends: D-126
+    statement: "D-126 实现时发现推送前只扫净 diff 有漏洞：前一步骤加入、后一修复步骤删除的行不在净 diff 中，却随分支历史公开。补充：① check 阶段对步骤的改动（新增行、每个提交的元数据）跑同一扫描（P2、P3、P4、本地敏感词表），命中即 check_fail，finding 给出文件:行与规则，coder 在步骤合回之前修好，泄漏内容不进入需求分支历史；② 推送闸门对 base..head 的每个提交逐一扫描新增行与元数据，并做 P3 文件检查，作为兜底；推送时命中按 l1_fail 进入修复步骤（推送发生在 integrate 步骤 waiting(ci)，check_fail 在该状态被忽略），修复步骤无法清除历史中的命中时按 fix_steps 上限进入 rescue，交 owner；③ notify 模块可导入 privguard，Telegram 发送只接受 privguard.Checked；④ foremand 自己写入提交信息的 Step-Head trailer 在扫描前去掉"
+    enforced_by: "test:check-refuses-private-step-diff；test:push-refused-on-private-diff；test:outbound-text-requires-checked"
+    status: superseded
+
+  - id: D-139
+    date: 2026-11-30
+    amends: D-136
+    statement: "（owner 2026-11-30 批准；事因：foreman 自部署只在 foreman status 报 0 个会话在跑时才切换，而 foremand 不断派发新会话，待部署请求可无限等待）foreman 自部署改为排空式（keeper.yaml foreman_self.drain）：① 检出目标（dev/v1 的 CI 通过头）、过闸、构建、selfcheck（foreman version）都不要求空闲，先做完；② 之后 keeper 原子写 <FOREMAN_HOME>/keeper/drain.json（服务、目标 sha、期限，默认从写入起 2 小时，keeper.yaml deploy.drain.max），foremand 的调度在启动任何新 Run（会话或 L0）之前检查它：标记存在且未过期则不启动，运行中的会话不杀、轮询、CI 观察与通知照常；③ keeper 等运行中会话数为 0，切换、settle 后删除标记；部署失败、回滚、取消时也删除；keeper 启动时删除上一个 keeper 崩溃留下的标记；④ foremand 忽略过期或无法读取的标记，崩溃的 keeper 不可能永久停掉派发；期限已过仍未空闲时，keeper 放弃本次部署、删除标记并经 Outbox 通知 owner，不自动重试，下一次合并触发的部署请求或 foreman deploy foreman 会重新开始；⑤ foreman status 显示排空中的目标与期限。非 foreman 的服务仍用 busy_check，不排空"
+    enforced_by: "test:deploy-drain-builds-then-drains；test:deploy-drain-cleared-without-switch；test:deploy-switches-at-drain-deadline；test:drain-marker-expires；test:keeper-clears-stale-drain；test:status-shows-drain；test:scheduler-starts-nothing-while-draining"
+    status: superseded
+
+  - id: D-142
+    date: 2026-11-30
+    amends: D-138
+    statement: "（owner 2026-11-30 要求；事因：R-optdesk-23 的 coder 步骤被 privguard P2 long-hex 拒绝 3 次——夹具清单里的 sha256 值与 golden 快照里的十六进制是误报，拒绝只列出 文件@提交:行: kind [规则]，coder 不知规则匹配什么、怎么改，重复同一错误，随后耗尽 check_fail 与 rescues 进入 H5，而 H5 按 D-110 ② 只给开发会话，owner 看不到）① 拒绝报告可操作：每个 finding 的 kind 在 internal/privguard 的 kindHints 里有一句英文说明（匹配什么、怎么改；只有 P2 的 kind 提到行内标记这一唯一豁免，P1 与 P3 不提；不得出现路径或目录豁免），Refusal.Report 在 finding 行后列出本次出现的各 kind 的说明；说明与规则同处定义，不写在调用方；任何位置都不输出匹配文本；② 重复提示：同一需求内同一文件的同一 kind 与规则再次被拒绝时，coder 的下一份 context.md 在上一次失败小节追加逐条重述（次数与说明）；③ 重复即停：privguard 拒绝的失败签名只含固定的首行、分不出文件，故 privguard 拒绝不按 D-138 ① 的签名判重，改按文件加 kind 加规则判（repeat=privacy，否则 new）；第 2 次出现时不再派 code 步骤、不进 rescuer、不增加 check_fail 或 rescues 计数，步骤进入 hold=owner，向 owner 发一条结构化询问（H6，类别 F，经 Telegram，因为隐私取舍属于 owner，D-132；H6 不属 D-110 ② 的开发会话类），中文正文写明文件、行号、规则与已被拒绝的次数，不显示匹配内容；选项：重试替换数据（推荐，答 resume，coder 带重述重试）、终止需求（答 drop）。P2 没有指纹或路径豁免（只有 P1 允许指纹），所以不提供豁免选项；误报只能改数据或由 owner 登记原因后行内标记。第 1 次拒绝仍回 coder 并 inc:check_fail。不新增 H 项（H 清单改动属 H6，需 owner 另行批准）"
+    enforced_by: "test:privguard-refusal-explains-rules；test:privacy-repeat-asks-owner；test:privacy-repeat-restated-to-coder"
+    status: superseded
+
+  - id: D-149
+    date: 2026-11-30
+    amends: D-145
+    statement: "（owner 2026-11-30 批准；事因：optdesk 的 R-optdesk-28/S1 check 因 mise 声明的 python 未安装，每个 Tick 都报同一个错，持续一小时以上，Run 一直是 running，没有 hold，没有任何通知；沙箱 L0 又因 mise.toml 没声明 pnpm 报 pnpm: command not found；foreman status 里 launch.lock 持有中的 pending Run 看起来像停住）① 重复的 Tick 错误：check 与 merge 步骤（程序 Run，没有 pid，D-141 ② 的静默看门狗看不到）的 Tick 连续两次以同一错误签名（D-138 的签名，检查名 tick 加去掉数字的首条错误文本）失败时，第二次不再只写日志，而是转成 infra 事件（Detail 以 tick error: 开头，带错误文本）：Run 以 infra 结束，步骤按 S71 进入 waiting(infra)，沿用退避 1m、5m、30m、2h、2h、2h，之后按 infra 上限进入 H7；错误消失后（例如 owner 装好了工具）退避到期的重新派发即自动继续，foreman resume 照旧可用；任何一次成功的 Tick 或不同的错误使计数重来。这是通用规则，不针对缺工具；会话阶段（code、review）不适用，它们有 D-141 的启动与静默处理。D-085 不变：foremand 不安装工具。② 通知：该 infra 事件经 D-141 ④ 的 Failed 钩子与现有 notify 路径向 owner 发一条 Telegram（中文，写明步骤、错误文本与「原因解除后自动继续」），同一步骤同一签名只发一次（去重状态在内存，重启后可能重发）；该事件不计入 D-141 ④ 的系统性失败统计。③ OB-9 追加：仓库有 pnpm-lock.yaml（任意目录），或根目录与 typescript 根的 package.json 的 packageManager 为 pnpm，而 mise.toml 没声明 pnpm 时，OB-9 报告该缺失（与其他缺失工具同样只报告，D-133）。④ foreman status：pending 的会话 Run 若其运行目录里持有 launch.lock，显示「启动中」而不是「未启动」。⑤ 日志：会话 Run（coder、reviewer）的 run start 日志行在启动被确认（pid 记入 Run，D-148）之后才写，仍为 pending 的不写。⑥ OB-18 读取与 OB-7 相同的分支（补充 D-145 末句）：只跟踪项目读 tracked_branch，其余项目仍读默认分支"
+    enforced_by: "test:repeated-tick-error-ends-the-run；test:tick-error-notified-once；test:onboarding-flags-undeclared-pnpm；test:onboarding-detects-languages-on-tracked-branch；test:status-shows-launching；test:run-start-logged-after-launch；test:tick-error-repeat-counts"
+    status: superseded

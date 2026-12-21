@@ -907,6 +907,7 @@ tests:
 - {"name":"test:lint-archive-holds-only-superseded","covers":["D-566"]}
 - {"name":"test:lint-archive-id-in-one-file","covers":["D-566"]}
 - {"name":"test:lint-archive-is-one-decision-set","covers":["D-566"]}
+- {"name":"test:lint-archive-shard-range","covers":["D-566"]}
 - {"name":"test:live-alarm-once-and-recovery","covers":["D-331","D-363"]}
 - {"name":"test:live-alarm-send-failure-retried","covers":["D-331"]}
 - {"name":"test:live-already-merged-gets-merge-sha","covers":["D-331"]}

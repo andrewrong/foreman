@@ -9,6 +9,8 @@ import (
 
 // The archive file (D-566) holds the superseded decisions; with decisions.yaml
 // it is one decision set.
+const shard = "decisions-archive/D-001-200.yaml"
+
 const (
 	archiveBody = "decisions:\n  - {id: D-001, enforced_by: \"test:old-thing\", status: superseded}\n"
 	currentBody = "decisions:\n  - {id: D-002, enforced_by: \"test:new-thing\", supersedes: D-001, status: active}\n" +
@@ -17,7 +19,7 @@ const (
 
 // test:lint-archive-is-one-decision-set (D-566)
 func TestLintArchiveIsOneDecisionSet(t *testing.T) {
-	dir := writeSpec(t, map[string]string{"decisions.yaml": currentBody, "decisions-archive.yaml": archiveBody})
+	dir := writeSpec(t, map[string]string{"decisions.yaml": currentBody, shard: archiveBody})
 	if fs := Lint(dir); len(fs) != 0 {
 		t.Fatalf("supersedes and amends refs must resolve across the two files, got %v", fs)
 	}
@@ -31,7 +33,7 @@ func TestLintArchiveIsOneDecisionSet(t *testing.T) {
 // test:lint-archive-id-in-one-file (D-566)
 func TestLintArchiveIdInOneFile(t *testing.T) {
 	both := currentBody + "  - {id: D-001, enforced_by: none, status: active}\n"
-	fs := Lint(writeSpec(t, map[string]string{"decisions.yaml": both, "decisions-archive.yaml": archiveBody}))
+	fs := Lint(writeSpec(t, map[string]string{"decisions.yaml": both, shard: archiveBody}))
 	if !hasFinding(fs, "F1", "D-001") {
 		t.Fatalf("an id in both files must be reported, got %v", fs)
 	}
@@ -41,7 +43,7 @@ func TestLintArchiveIdInOneFile(t *testing.T) {
 			msg = f.Message
 		}
 	}
-	if !strings.Contains(msg, "decisions-archive.yaml") {
+	if !strings.Contains(msg, "decisions.yaml") {
 		t.Errorf("the finding must name the archive file, got %q", msg)
 	}
 }
@@ -49,7 +51,7 @@ func TestLintArchiveIdInOneFile(t *testing.T) {
 // test:lint-archive-holds-only-superseded (D-566)
 func TestLintArchiveHoldsOnlySuperseded(t *testing.T) {
 	arch := "decisions:\n  - {id: D-001, enforced_by: none, status: active}\n"
-	fs := Lint(writeSpec(t, map[string]string{"decisions.yaml": "decisions:\n  - {id: D-002, enforced_by: none, status: active}\n", "decisions-archive.yaml": arch}))
+	fs := Lint(writeSpec(t, map[string]string{"decisions.yaml": "decisions:\n  - {id: D-002, enforced_by: none, status: active}\n", shard: arch}))
 	if !hasFinding(fs, "F7", "D-001") {
 		t.Fatalf("an active entry in the archive must be reported, got %v", fs)
 	}
@@ -58,7 +60,7 @@ func TestLintArchiveHoldsOnlySuperseded(t *testing.T) {
 // test:lint-archive-end-markers (D-566)
 func TestLintArchiveEndMarkers(t *testing.T) {
 	arch := "decisions:\n" + entry("D-210", "")
-	fs := checkDecisionEnds([]specFile{{rel: archiveFile, raw: []byte(arch)}})
+	fs := checkDecisionEnds([]specFile{{rel: shard, raw: []byte(arch)}})
 	if !hasFinding(fs, "F7", "D-210") {
 		t.Fatalf("the end-marker rule must also run on the archive, got %v", fs)
 	}
@@ -67,9 +69,9 @@ func TestLintArchiveEndMarkers(t *testing.T) {
 // test:lint-archive-doc-drift-and-f11 (D-566)
 func TestLintArchiveDocDriftAndF11(t *testing.T) {
 	got := driftFixture(t, map[string]string{
-		"spec/decisions.yaml":         "decisions:\n  - {id: D-002, status: active}\n",
-		"spec/decisions-archive.yaml": "decisions:\n  - {id: D-001, status: superseded}\n",
-		"docs/dev/plan.md":            "old D-001\n",
+		"spec/decisions.yaml": "decisions:\n  - {id: D-002, status: active}\n",
+		"spec/" + shard:       "decisions:\n  - {id: D-001, status: superseded}\n",
+		"docs/dev/plan.md":    "old D-001\n",
 	})
 	if len(got) != 1 || !strings.Contains(got[0], "D-001") {
 		t.Fatalf("plan.md citing an archived decision must be reported, got %q", got)
@@ -77,7 +79,10 @@ func TestLintArchiveDocDriftAndF11(t *testing.T) {
 	// F11 sees a retirement whose target lives in the archive
 	cur := "decisions:\n  - {id: D-002, enforced_by: \"test:new-thing\", retires_tests: [\"test:old-thing\"], supersedes: D-001, status: active}\n"
 	specDir, root := codeRoot(t, cur, "TestNewThing")
-	if err := os.WriteFile(filepath.Join(specDir, "decisions-archive.yaml"), []byte("decisions:\n  - {id: D-001, enforced_by: \"test:old-thing\", status: superseded}\n"), 0o644); err != nil {
+	if err := os.MkdirAll(filepath.Join(specDir, "decisions-archive"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(specDir, shard), []byte("decisions:\n  - {id: D-001, enforced_by: \"test:old-thing\", status: superseded}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if fs := Lint(specDir); len(fs) != 0 {
@@ -85,5 +90,21 @@ func TestLintArchiveDocDriftAndF11(t *testing.T) {
 	}
 	if fs := CheckTestsInCode(specDir, root); len(fs) != 0 {
 		t.Fatalf("F11: %v", fs)
+	}
+}
+
+// test:lint-archive-shard-range (D-566)
+func TestLintArchiveShardRange(t *testing.T) {
+	cur := map[string]string{"decisions.yaml": "decisions:\n  - {id: D-300, enforced_by: none, status: active}\n"}
+	cur["decisions-archive/D-201-400.yaml"] = "decisions:\n  - {id: D-250, enforced_by: none, status: superseded}\n"
+	cur["decisions-archive/D-001-200.yaml"] = "decisions:\n  - {id: D-250, enforced_by: none, status: superseded}\n"
+	fs := Lint(writeSpec(t, cur))
+	if !hasFinding(fs, "F7", "D-250") && !hasFinding(fs, "F1", "D-250") {
+		t.Fatalf("an id outside its shard range or in two shards must be reported, got %v", fs)
+	}
+	cur = map[string]string{"decisions.yaml": cur["decisions.yaml"], "decisions-archive/D-001-200.yaml": "decisions:\n  - {id: D-250, enforced_by: none, status: superseded}\n"}
+	fs = Lint(writeSpec(t, cur))
+	if !hasFinding(fs, "F7", "D-250") {
+		t.Fatalf("D-250 in the D-001-200 shard must be reported as out of range, got %v", fs)
 	}
 }

@@ -24,7 +24,7 @@ var (
 func checkDecisionEnds(files []specFile) []Finding {
 	var out []Finding
 	for _, f := range files {
-		if (f.rel != decisionsFile && f.rel != archiveFile) || f.raw == nil {
+		if (f.rel != decisionsFile && !isShard(f.rel)) || f.raw == nil {
 			continue
 		}
 		curID, curNum, last := "", 0, ""

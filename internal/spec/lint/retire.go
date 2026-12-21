@@ -82,12 +82,16 @@ func CheckTestsInCode(specDir, repoRoot string) []Finding {
 	var doc struct {
 		Decisions []map[string]any `yaml:"decisions"`
 	}
-	for _, name := range []string{decisionsFile, archiveFile} {
-		b, err := os.ReadFile(filepath.Join(specDir, name))
+	names := []string{decisionsFile}
+	shards, _ := filepath.Glob(filepath.Join(specDir, archiveDir, "*.yaml"))
+	sort.Strings(shards)
+	for _, sh := range shards {
+		rel, _ := filepath.Rel(specDir, sh)
+		names = append(names, filepath.ToSlash(rel))
+	}
+	for _, name := range names {
+		b, err := os.ReadFile(filepath.Join(specDir, filepath.FromSlash(name)))
 		if err != nil {
-			if name == archiveFile && os.IsNotExist(err) {
-				continue
-			}
 			return []Finding{{Rule: "F1", File: name, Message: err.Error()}}
 		}
 		var part struct {
