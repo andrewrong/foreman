@@ -1880,6 +1880,9 @@ tests:
 - {"name":"test:window-open-switches-to-live","covers":["D-373"]}
 - {"name":"test:window-open-updates-checkout","covers":["D-565"]}
 - {"name":"test:window-opens-from-cli","covers":["D-373","D-375","D-514"]}
+- {"name":"test:window-path-honours-mise-data-dir","covers":["D-567"]}
+- {"name":"test:window-path-untouched-without-mise","covers":["D-567"]}
+- {"name":"test:window-path-uses-mise-shims","covers":["D-567"]}
 - {"name":"test:window-private-caches","covers":["D-374","D-547"]}
 - {"name":"test:window-process-alive","covers":["D-517"]}
 - {"name":"test:window-profile-headless-shell","covers":["D-524"]}

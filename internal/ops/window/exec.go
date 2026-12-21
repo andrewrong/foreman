@@ -269,7 +269,7 @@ func execWindow(id string, cont bool, e Env) error {
 		if err := markDelivered(mail); err != nil {
 			return err
 		}
-		return e.Exec(claude, argv, withEnv(e.Environ, vars, func(string) bool { return false }), w.Cwd)
+		return e.Exec(claude, argv, withEnv(miseShimsFirst(e, e.Environ), vars, func(string) bool { return false }), w.Cwd)
 	}
 
 	// A requirement window runs under the owner's safehouse with its own profile.
@@ -287,7 +287,7 @@ func execWindow(id string, cont bool, e Env) error {
 	argv = append(wrap, argv...)
 	// Inside herdr, safehouse opens the herdr socket for what it is told about
 	// herdr. A requirement window that reached it could type into any pane.
-	env := withEnv(e.Environ, vars, func(name string) bool { return strings.HasPrefix(name, "HERDR_") })
+	env := withEnv(miseShimsFirst(e, e.Environ), vars, func(name string) bool { return strings.HasPrefix(name, "HERDR_") })
 	if err := markDelivered(mail); err != nil {
 		return err
 	}
