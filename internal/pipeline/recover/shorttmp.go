@@ -4,10 +4,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 // The per-Run short TMPDIR (D-102) is fm-<run id>-<tag> directly under the real
@@ -99,4 +103,55 @@ func sweepShortTmp(root string, keep func(runID, tag string) bool) (int, error) 
 		removed++
 	}
 	return removed, first
+}
+
+// ReclaimTmp is the periodic half of D-569: it removes the leftovers under root
+// (shorttmp.Sweep). The directory of a Run that live does not list is
+// reclaimed whatever home's tag it carries, once it has been quiet for
+// shorttmp.RunGrace; a live Run's directory is kept whatever its age; the
+// TMPDIR of a window registered under home is kept. Directories of other
+// kinds go when older than shorttmp.MaxAge. It returns the names it removed.
+func ReclaimTmp(root, home string, live map[string]bool, now time.Time) ([]string, error) {
+	// File times are wall-clock times: a clock that runs ahead of them (a fake
+	// one) must not make a young directory look old.
+	if wall, ok := FSNow(root); ok && now.After(wall) {
+		now = wall
+	}
+	windows := shorttmp.WindowNames(home)
+	return shorttmp.Sweep(root, now, func(e shorttmp.Entry) shorttmp.Verdict {
+		switch {
+		case windows[e.Name]:
+			return shorttmp.Keep
+		case e.Kind != shorttmp.KindRun:
+			return shorttmp.Undecided
+		case live[e.RunID] || e.Age < shorttmp.RunGrace:
+			return shorttmp.Keep
+		}
+		return shorttmp.Reap
+	})
+}
+
+// FSNow reads the file system's own idea of now: the mtime of a file made in
+// root this instant.
+func FSNow(root string) (time.Time, bool) {
+	f, err := os.CreateTemp(root, ".probe-")
+	if err != nil {
+		return time.Time{}, false
+	}
+	defer os.Remove(f.Name())
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return time.Time{}, false
+	}
+	return fi.ModTime(), true
+}
+
+// TmpUsage words how full the file system of the tmp root is, for the daemon's
+// sweep log.
+func TmpUsage(root string) string {
+	if free, ok := (shorttmp.Gauge{Root: root}).FreePercent(); ok {
+		return fmt.Sprintf("%d%% free", free)
+	}
+	return "free share unknown"
 }

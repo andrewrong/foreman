@@ -22,7 +22,7 @@ func (a *App) lifecycleOf(clk clock.Clock) *server.Life {
 // for a deploy (D-140). Running sessions are not interrupted either way.
 func (a *App) holdSessions(cfg Config) func() bool {
 	life := a.lifecycleOf(cfg.Clock)
-	return func() bool { return a.breaker.Halted() || life.Draining() || a.volume.Held() }
+	return func() bool { return a.breaker.Halted() || life.Draining() || a.volume.Held() || a.Watch.TmpLow() }
 }
 
 // LifecycleHooks is the daemon's answer to keeper's service protocol. Drain

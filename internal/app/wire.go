@@ -37,6 +37,7 @@ import (
 	"github.com/andrewrong/foreman/internal/resource/meter"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/shorttmp"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
@@ -170,7 +171,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 		mc.SessionSlots = int64(cfg.Workers)
 	}
 	a.History = history.New(a.Stores.Global, cfg.Clock)
-	a.Watch = &history.Watcher{Hist: a.History, Meters: a.Meters, Config: mc, Clock: cfg.Clock}
+	a.Watch = &history.Watcher{Hist: a.History, Meters: a.Meters, Config: mc, Clock: cfg.Clock, Tmp: shorttmp.Gauge{Root: shortTmpRoot()}}
 	var err error
 	if a.Gate, err = NewGate(gate.Options{Clock: cfg.Clock, Config: mc, Meters: a.Meters, Ledger: cfg.Ledger, Recorder: a.History}); err != nil {
 		return err

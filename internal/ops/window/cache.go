@@ -1,10 +1,12 @@
 package window
 
 import (
-	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+
+	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 // cacheDirs names the build and package caches a requirement window gets for
@@ -52,10 +54,9 @@ func privateDirs(e Env, id string) (cache, tmp string) {
 	if r := tmpRoot(e); r != "" {
 		root = r
 	}
-	sum := sha256.Sum256([]byte(e.Home + "\x00" + id))
-	name := fmt.Sprintf("%x", sum[:4])
-	return filepath.Join(resolve(e.UserHome), "Library", "Caches", "foreman-window", id+"-"+name),
-		filepath.Join(root, "fw-"+name)
+	tmp = shorttmp.WindowName(e.Home, id)
+	return filepath.Join(resolve(e.UserHome), "Library", "Caches", "foreman-window", id+"-"+strings.TrimPrefix(tmp, "fw-")),
+		filepath.Join(root, tmp)
 }
 
 // usePrivateDirs creates a requirement window's directories, which the sandbox

@@ -8,6 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
 // RunsDir is FOREMAN_HOME/runs.
@@ -60,14 +63,10 @@ func removeChild(runs, name string) error {
 	return nil // a regular file is not a run directory: left alone
 }
 
-// SweepRunDirs is the startup sweep (D-086, after the fixed steps of D-047):
-// it removes every direct child of runs/ whose Run is not pending, running or
-// killing in the store. Running sessions (including detached ones waiting to
-// be taken over) keep their directory. It also removes the short TMPDIRs of
-// ended Runs under Deps.TmpRoot (D-102). It returns how many entries it removed.
-func SweepRunDirs(ctx context.Context, d Deps) (int, error) {
+// LiveRuns is the set of ids of the Runs that are pending, running or killing.
+func LiveRuns(ctx context.Context, db *sqlite.DB) (map[string]bool, error) {
 	live := map[string]bool{}
-	err := d.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
+	err := db.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id FROM runs WHERE status IN ('pending', 'running', 'killing')`)
 		if err != nil {
 			return err
@@ -82,10 +81,29 @@ func SweepRunDirs(ctx context.Context, d Deps) (int, error) {
 		}
 		return rows.Err()
 	})
+	return live, err
+}
+
+// SweepRunDirs is the startup sweep (D-086, after the fixed steps of D-047):
+// it removes every direct child of runs/ whose Run is not pending, running or
+// killing in the store. Running sessions (including detached ones waiting to
+// be taken over) keep their directory. It also removes the short TMPDIRs of
+// ended Runs under Deps.TmpRoot (D-102). It returns how many entries it removed.
+func SweepRunDirs(ctx context.Context, d Deps) (int, error) {
+	live, err := LiveRuns(ctx, d.Stores.Work)
 	if err != nil {
 		return 0, err
 	}
 	removed, err := SweepShortTmp(d.TmpRoot, d.Home, live)
+	if err != nil {
+		return removed, err
+	}
+	clk := d.Clock
+	if clk == nil {
+		clk = clock.Real()
+	}
+	gone, err := ReclaimTmp(d.TmpRoot, d.Home, live, clk.Now())
+	removed += len(gone)
 	if err != nil {
 		return removed, err
 	}
