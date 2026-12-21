@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
@@ -90,8 +89,21 @@ func TestTmpReclaimClampsClockToWallTime(t *testing.T) {
 	root := t.TempDir()
 	p := filepath.Join(root, "fmw123456789")
 	mkfile(t, filepath.Join(p, "f"))
-	far := clock.Real().Now().Add(30 * 24 * time.Hour)
+	far := fsNowT(t, root).Add(30 * 24 * time.Hour)
 	if removed, err := ReclaimTmp(root, tmpHome, nil, far); err != nil || len(removed) != 0 || !exists(p) {
 		t.Fatalf("removed %v, err %v, exists %v: a directory made just now was reclaimed", removed, err, exists(p))
 	}
+}
+
+// fsNowT is the file system's now: the mtime of a file made this instant.
+func fsNowT(t *testing.T, dir string) time.Time {
+	t.Helper()
+	p := filepath.Join(dir, "now-probe")
+	mkfile(t, p)
+	fi, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(p)
+	return fi.ModTime()
 }

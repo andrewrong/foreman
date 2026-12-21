@@ -47,22 +47,19 @@ const MaxAge = 48 * time.Hour
 // record its Run.
 const RunGrace = time.Hour
 
-const sessionBound = MaxAge
-
 type rule struct {
-	kind   Kind
-	re     *regexp.Regexp
-	maxAge time.Duration
+	kind Kind
+	re   *regexp.Regexp
 }
 
 func kinds() []rule {
 	return []rule{
-		{KindRun, regexp.MustCompile(`^fm-(.+)-([0-9a-f]{6})$`), sessionBound},
-		{KindWarmScratch, regexp.MustCompile(`^fws-[0-9a-f]{6}-.+$`), sessionBound},
-		{KindLangWarm, regexp.MustCompile(`^fw-[0-9]+$`), sessionBound},
-		{KindWindow, regexp.MustCompile(`^fw-[0-9a-f]{8}$`), sessionBound},
-		{KindCheckout, regexp.MustCompile(`^foreman-checkout-[0-9]+$`), sessionBound},
-		{KindTest, regexp.MustCompile(`^(?:f[a-z0-9]{1,7}?|bpr)[0-9]{7,}$`), sessionBound},
+		{KindRun, regexp.MustCompile(`^fm-(.+)-([0-9a-f]{6})$`)},
+		{KindWarmScratch, regexp.MustCompile(`^fws-[0-9a-f]{6}-.+$`)},
+		{KindLangWarm, regexp.MustCompile(`^fw-[0-9]+$`)},
+		{KindWindow, regexp.MustCompile(`^fw-[0-9a-f]{8}$`)},
+		{KindCheckout, regexp.MustCompile(`^foreman-checkout-[0-9]+$`)},
+		{KindTest, regexp.MustCompile(`^(?:f[a-z0-9]{1,7}?|bpr)[0-9]{7,}$`)},
 	}
 }
 
@@ -97,15 +94,6 @@ func Classify(name string) (Kind, string, string) {
 		return k.kind, "", ""
 	}
 	return KindUnknown, "", ""
-}
-
-func maxAge(k Kind) time.Duration {
-	for _, c := range kinds() {
-		if c.kind == k {
-			return c.maxAge
-		}
-	}
-	return 0
 }
 
 // Sweep removes the leftovers under root (see above) and returns their names.
@@ -144,7 +132,7 @@ func Sweep(root string, now time.Time, judge func(Entry) Verdict) ([]string, err
 		if judge != nil {
 			v = judge(en)
 		}
-		if v == Keep || (v == Undecided && en.Age < maxAge(kind)) {
+		if v == Keep || (v == Undecided && en.Age < MaxAge) {
 			continue
 		}
 		if err := removeTree(p); err != nil {

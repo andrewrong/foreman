@@ -10,7 +10,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
@@ -114,8 +113,8 @@ func sweepShortTmp(root string, keep func(runID, tag string) bool) (int, error) 
 func ReclaimTmp(root, home string, live map[string]bool, now time.Time) ([]string, error) {
 	// File times are wall-clock times: a clock that runs ahead of them (a fake
 	// one) must not make a young directory look old.
-	if real := clock.Real().Now(); now.After(real) {
-		now = real
+	if wall, ok := fsNow(root); ok && now.After(wall) {
+		now = wall
 	}
 	windows := shorttmp.WindowNames(home)
 	return shorttmp.Sweep(root, now, func(e shorttmp.Entry) shorttmp.Verdict {
@@ -131,9 +130,24 @@ func ReclaimTmp(root, home string, live map[string]bool, now time.Time) ([]strin
 	})
 }
 
-// TmpFreePercent is the free share of the file system of the tmp root, 0 when
-// it cannot be read; the daemon logs it with every sweep.
-func TmpFreePercent(root string) int {
-	free, _ := shorttmp.Gauge{Root: root}.FreePercent()
-	return free
+// fsNow reads the file system's own idea of now: the mtime of a file made in
+// root this instant.
+func fsNow(root string) (time.Time, bool) {
+	f, err := os.CreateTemp(root, ".probe-")
+	if err != nil {
+		return time.Time{}, false
+	}
+	defer os.Remove(f.Name())
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return time.Time{}, false
+	}
+	return fi.ModTime(), true
+}
+
+// TmpFreePercent is the free share of the file system of the tmp root; ok is
+// false when it cannot be read. The daemon logs it with every sweep.
+func TmpFreePercent(root string) (free int, ok bool) {
+	return shorttmp.Gauge{Root: root}.FreePercent()
 }

@@ -45,7 +45,7 @@ func TestTickSweepsTmpRootPeriodically(t *testing.T) {
 	root := t.TempDir()
 	s.d.TmpRoot = root
 	clk := s.d.Clock.(*clock.Fake)
-	now := clock.Real().Now() // file times are wall-clock; the sweep never runs ahead of them
+	now := fsNowT(t, root) // file times are the file system's; the sweep never runs ahead of them
 	week := 8 * 24 * time.Hour
 
 	req := model.Requirement{ID: "R-a-1", Kind: "feature", Source: "owner", Priority: "P2", Flow: model.FlowBlueprint, SpecVersion: 1,
@@ -90,4 +90,19 @@ func TestTickSweepsTmpRootPeriodically(t *testing.T) {
 	if _, err := os.Lstat(again); !os.IsNotExist(err) {
 		t.Errorf("the next sweep did not reclaim it (err %v)", err)
 	}
+}
+
+// fsNowT is the file system's now: the mtime of a file made this instant.
+func fsNowT(t *testing.T, dir string) time.Time {
+	t.Helper()
+	p := filepath.Join(dir, "now-probe")
+	if err := os.WriteFile(p, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(p)
+	return fi.ModTime()
 }
