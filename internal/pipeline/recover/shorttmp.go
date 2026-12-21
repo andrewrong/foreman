@@ -112,11 +112,7 @@ func sweepShortTmp(root string, keep func(runID, tag string) bool) (int, error) 
 // TMPDIR of a window registered under home is kept. Directories of other
 // kinds go when older than shorttmp.MaxAge. It returns the names it removed.
 func ReclaimTmp(root, home string, live map[string]bool, now time.Time) ([]string, error) {
-	// File times are wall-clock times: a clock that runs ahead of them (a fake
-	// one) must not make a young directory look old.
-	if wall, ok := FSNow(root); ok && now.After(wall) {
-		now = wall
-	}
+	now = fileTimeNow(root, now)
 	windows := shorttmp.WindowNames(home)
 	return shorttmp.Sweep(root, now, func(e shorttmp.Entry) shorttmp.Verdict {
 		switch {
@@ -129,6 +125,23 @@ func ReclaimTmp(root, home string, live map[string]bool, now time.Time) ([]strin
 		}
 		return shorttmp.Reap
 	})
+}
+
+// fileTimeNow is now, held back to the file system's time: file times are
+// wall-clock times, and a clock that runs ahead of them (a fake one) must not
+// make a young file look old.
+func fileTimeNow(root string, now time.Time) time.Time {
+	if wall, ok := FSNow(root); ok && now.After(wall) {
+		return wall
+	}
+	return now
+}
+
+// TrimGoCache is the cache half of D-570: it trims the Go build cache under
+// root (the shared gocache directory) of entries unused for
+// shorttmp.GoCacheMaxAge, and returns how many files and bytes went.
+func TrimGoCache(root string, now time.Time) (int, int64, error) {
+	return shorttmp.TrimGoCache(filepath.Join(root, "gocache"), fileTimeNow(root, now), shorttmp.GoCacheMaxAge)
 }
 
 // FSNow reads the file system's own idea of now: the mtime of a file made in

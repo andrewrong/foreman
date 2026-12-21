@@ -1699,9 +1699,10 @@ tests:
 - {"name":"test:testtrace-honours-retires-and-baseline","covers":["D-303"]}
 - {"name":"test:tick-error-logged-at-error","covers":["D-509"]}
 - {"name":"test:tick-error-notified-once","covers":["D-151"]}
-- {"name":"test:tick-sweeps-tmp-root-periodically","covers":["D-569"]}
+- {"name":"test:tick-sweeps-tmp-root-periodically","covers":["D-569","D-570"]}
 - {"name":"test:tmp-gauge-reads-root","covers":["D-569"]}
 - {"name":"test:tmp-gocache-over-limit-notifies","covers":["D-569"]}
+- {"name":"test:tmp-gocache-trim-by-age","covers":["D-570"]}
 - {"name":"test:tmp-low-holds-new-sessions","covers":["D-569"]}
 - {"name":"test:tmp-low-watermark-holds-and-notifies","covers":["D-569"]}
 - {"name":"test:tmp-reclaim-ignores-home-tag","covers":["D-569"]}
