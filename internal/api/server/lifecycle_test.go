@@ -166,3 +166,20 @@ func TestStatusShowsCacheSize(t *testing.T) {
 		t.Fatalf("status caches: %v", st.Caches)
 	}
 }
+
+// The daemon's project-directory lines reach the status snapshot (D-565).
+// test:status-shows-checkout-lines (D-565)
+func TestStatusShowsCheckoutLines(t *testing.T) {
+	home := t.TempDir()
+	now := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	writeBeat(t, home, now)
+	lines := []string{"alpha（/p/alpha）：项目目录落后 2 个提交、未更新：有未提交的改动"}
+	src := Source{Work: newWork(t), Clock: clock.NewFake(now), Home: home, Loc: time.UTC, Checkouts: func() []string { return lines }}
+	st, err := src.Snapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Checkouts) != 1 || st.Checkouts[0] != lines[0] {
+		t.Fatalf("status checkouts: %v", st.Checkouts)
+	}
+}

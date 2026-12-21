@@ -3093,3 +3093,10 @@ decisions:
     enforced_by: "test:lint-archive-is-one-decision-set；test:lint-archive-id-in-one-file；test:lint-archive-holds-only-superseded；test:lint-archive-end-markers；test:lint-archive-doc-drift-and-f11"
     status: active
     # end D-566
+
+  - id: D-565
+    date: 2026-12-21
+    statement: "（任务 572；owner 选定；事因：tailnet-serve 窗口称只有 Go 1.27.1；实为 owner 的项目检出落后 origin 一个提交，mise.toml 与 go.mod 仍写 1.27.1，窗口在该目录选到旧版本；合并提交要求 1.27.5 是推断，未核对窗口 PATH。）D-565：需求合并后 foreman 自动更新 owner 本机项目目录（window list 各窗口 cwd）。全部满足才动：已跟踪文件无改动且无会被覆盖的未跟踪文件；在 origin 默认分支上；无 origin 没有的本地提交；只做 git fetch 加 merge --ff-only。任一不满足就不改，只记一条原因；绝不 reset、stash、切分支、rebase。status“项目目录”节每个未更新目录一行：项目（路径）：项目目录落后 N 个提交、未更新：原因（N 未知则省去落后）；记录存 FOREMAN_HOME/windows/checkouts.json。时机：daemon 首轮、已合并 PR 数变化、每 30 分钟、窗口启动前（上限 60 秒，失败不拦启动）。沙箱与窗口环境不变。未验证：真实网络 fetch、线上 daemon、真实 tailnet-serve 检出。"
+    enforced_by: "test:checkout-fast-forwards-clean-default-branch；test:checkout-ignores-harmless-untracked；test:checkout-keeps-dirty-tree；test:checkout-keeps-conflicting-untracked；test:checkout-keeps-other-branch；test:checkout-keeps-diverged-history；test:checkout-fetch-failure-is-reported；test:checkout-not-a-repository；test:window-open-updates-checkout；test:status-shows-checkout-lines；test:status-render-shows-checkouts；test:daemon-updates-project-checkouts"
+    status: active
+    # end D-565

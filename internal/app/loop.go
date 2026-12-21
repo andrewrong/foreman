@@ -104,6 +104,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			bounded(ctx, clk, resourcesLimit, a.watchResources)
 			bounded(ctx, clk, devHoldsLimit, a.tickRunRecords)
 			bounded(ctx, clk, devHoldsLimit, func(c context.Context) { a.tickWindowNotes(c, cfg) })
+			bounded(ctx, clk, checkoutLimit, func(c context.Context) { a.TickCheckouts(c, cfg) })
 			bounded(ctx, clk, devHoldsLimit, func(c context.Context) { a.TickStalls(c, cfg) })
 			bounded(ctx, clk, digestLimit, func(c context.Context) { a.tickDigest(c, cfg) })
 			bounded(ctx, clk, cikitLimit, func(c context.Context) { a.tickCIKit(c, cfg) })
@@ -129,6 +130,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 // goroutine and /health reads its pulse: a step that waits on a network or a disk
 // without end stops every requirement and reads as a dead daemon.
 const (
+	checkoutLimit  = 3 * time.Minute // one git fetch per project directory (D-565)
 	devHoldsLimit  = 30 * time.Second
 	resourcesLimit = 2 * time.Minute
 	digestLimit    = 2 * time.Minute

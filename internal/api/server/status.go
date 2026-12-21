@@ -47,6 +47,7 @@ type Status struct {
 	Tools        string     `json:"tools,omitempty"`      // the one line of tool versions (D-537)
 	Config       []string   `json:"config,omitempty"`     // revision in force, refused edit, restart-pending files (D-161)
 	Health       []string   `json:"health,omitempty"`     // lines of unhealthy projects (D-104)
+	Checkouts    []string   `json:"checkouts,omitempty"`  // project directories left behind and why (D-565)
 	Caches       []string   `json:"caches,omitempty"`     // size of each project's warm cache (D-385)
 	Issues       []string   `json:"issues,omitempty"`     // open foreman issues (D-105 1)
 	Onboarding   []string   `json:"onboarding,omitempty"` // failed or unconfirmed privacy onboarding items (D-127)

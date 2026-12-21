@@ -207,6 +207,7 @@ func execWindow(id string, cont bool, e Env) error {
 	if err := checkHold(w.Cwd); err != nil {
 		return err
 	}
+	syncOnOpen(e, w)
 	session := ""
 	if cont {
 		if session, err = recordedSession(e.Home, id); err != nil {
