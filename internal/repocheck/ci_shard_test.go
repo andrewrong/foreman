@@ -48,4 +48,9 @@ func TestCiShardIsolatesHeavyPackages(t *testing.T) {
 	if app == e2e {
 		t.Errorf("internal/app and internal/app/e2e both run in shard %q", app)
 	}
+	for pkg, shard := range owner {
+		if shard == app && pkg != mod+"internal/app" && strings.Contains(pkg, "/e2e") {
+			t.Errorf("%s shares shard %q with internal/app (run 50700472632: 180.7s with bpsession beside it)", pkg, shard)
+		}
+	}
 }

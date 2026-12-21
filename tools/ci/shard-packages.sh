@@ -7,7 +7,8 @@
 # e2e 64, e2e/live 19. D-416 then split the blueprint tests of e2e into e2e (still the
 # remainder), e2e/bpsession and e2e/bpfault, roughly a third of its time each. D-520: internal/app/e2e
 # has a shard to itself; with internal/app and bpsession on the same runner the three ran at once and
-# measured 192s, 172s (run 50263397935) against 77s and 64s apart. Everything not named here lands in "rest", so a new package is
+# measured 192s, 172s (run 50263397935) against 77s and 64s apart. internal/app also runs alone: beside
+# bpsession it took 180.7s (run 50700472632), so bpsession shares the light retry shard (21s). Everything not named here lands in "rest", so a new package is
 # always tested; move a package out of "rest" only when its time asks for it.
 set -euo pipefail
 
@@ -18,9 +19,9 @@ shard=${1:?usage: shard-packages.sh <shard>}
 patterns() {
   case $1 in
     merge) echo "internal/app/e2e/merge" ;;
-    retry) echo "internal/app/e2e/retry internal/app/e2e/live" ;;
+    retry) echo "internal/app/e2e/retry internal/app/e2e/live internal/app/e2e/bpsession" ;;
     loop) echo "internal/app/e2e/loop internal/app/e2e/bpfault" ;;
-    app) echo "internal/app internal/app/e2e/bpsession" ;;
+    app) echo "internal/app" ;;
     e2e) echo "internal/app/e2e" ;;
     stage-sandbox) echo "internal/stage/... internal/sandbox/..." ;;
     *) return 1 ;;
