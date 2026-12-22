@@ -20,7 +20,8 @@ const (
 	mailboxDir   = "mailbox"
 	deliveredDir = "delivered"
 	noteExt      = ".note"
-	seenFile     = "mailbox.seen" // highest note number a hook showed (D-434)
+	seenFile     = "mailbox.seen"  // highest note number a hook showed (D-434)
+	archiveDir   = "state-archive" // old state.md history the window may write (D-577)
 	maxNoteBytes = 64 << 10
 	ownerCaller  = "owner"
 	callerEnv    = "FOREMAN_CALLER"

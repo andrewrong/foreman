@@ -137,7 +137,7 @@ func reqProfile(s *sbpl, e Env, m machine, w Window, secrets []string, headless 
 	s.rule("allow file-write*",
 		s.literal(state), s.regex(state, `\.tmp\.[0-9]+(\.[0-9a-f]+)?$`),
 		s.literal(filepath.Join(dir, sessionFile)), s.literal(filepath.Join(dir, seenFile)),
-		s.subpath(filepath.Join(e.Home, "inbox")))
+		s.subpath(filepath.Join(dir, archiveDir)), s.subpath(filepath.Join(e.Home, "inbox")))
 
 	creds := []string{s.subpath(filepath.Join(user, ".ssh")), s.subpath(filepath.Join(user, ".config", "gh"))}
 	for _, p := range slices.Concat(secrets, m.DenyRead) {
