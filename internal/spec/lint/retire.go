@@ -83,7 +83,11 @@ func CheckTestsInCode(specDir, repoRoot string) []Finding {
 		Decisions []map[string]any `yaml:"decisions"`
 	}
 	names := []string{decisionsFile}
-	shards, _ := filepath.Glob(filepath.Join(specDir, archiveDir, "*.yaml"))
+	var shards []string
+	for _, dir := range []string{activeDir, archiveDir} {
+		g, _ := filepath.Glob(filepath.Join(specDir, dir, "*.yaml"))
+		shards = append(shards, g...)
+	}
 	sort.Strings(shards)
 	for _, sh := range shards {
 		rel, _ := filepath.Rel(specDir, sh)

@@ -29,6 +29,7 @@ foreman 是 agent-crew 的 Go 重写：程序驱动的 AI 开发流水线。spec
 ## 改 spec
 - spec 与代码冲突时停下，报告冲突，不要自行改 spec 迁就代码
 - decisions.yaml 只追加：新条目用 supersedes/amends，旧条目只改 status（F7、F8）；superseded 移入 spec/decisions-archive/，合为一个决定集合（D-566）
+- 旧 id 段冻结在 spec/decisions/D-首-尾.yaml，与 decisions.yaml、archive 合为一个集合；新条目仍只追加到 decisions.yaml（D-576）
 - decisions.yaml 新条目（D-203 起）末行写 `    # end D-nnn`；两分支并行追加由 union 合并，合并后重跑 testtrace --write，编号撞了后合并方改号
 - 改完运行：go test ./internal/spec/...（spec lint 与状态表检查）；ruby tools/testtrace.rb --write </dev/null
 - 所有 ruby 调用都加 </dev/null（否则可能等待 stdin 卡住）

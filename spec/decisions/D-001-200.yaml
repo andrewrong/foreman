@@ -1,0 +1,1112 @@
+# foreman 决定记录（活跃分片 D-001-200）：id 落在本文件名范围内的条目，文本与 id 不变（D-576）。
+# 与 spec/decisions.yaml、spec/decisions-archive/ 合为同一个决定集合；id 只在其一。本分片已冻结：新条目只追加到 spec/decisions.yaml；
+# 旧条目只改 status（被 supersedes 后择机移入 decisions-archive/）。
+schema: foreman.decisions/1
+
+decisions:
+  - id: D-001
+    date: 2026-11-27
+    statement: "实现语言为 Go"
+    enforced_by: none
+    status: active
+
+  - id: D-002
+    date: 2026-11-27
+    statement: "流水线由程序驱动；AI 只产出结构化结果文件，程序校验后推进状态；不设常驻 AI 协调窗口"
+    rationale: "agent-crew 14 天内 dispatcher+advisor 窗口占花费约 57%，worker 占 14%（口径未核实）"
+    enforced_by: program:pipeline
+    status: active
+
+  - id: D-003
+    date: 2026-11-27
+    statement: "需求实体为单一类型 Requirement，kind ∈ {feature, bug, chore}；内容分三层：spec（版本化）、discoveries（只追加）、derived（程序由真实 diff 计算）"
+    enforced_by: program:spec
+    status: active
+
+  - id: D-004
+    date: 2026-11-27
+    statement: "权威记录为 sqlite：~/.foreman/global.db、~/.foreman/projects/<p>/work.db、~/.foreman/projects/<p>/ci.db；只有 foremand 写"
+    enforced_by: program:store
+    status: active
+
+  - id: D-008
+    date: 2026-11-27
+    statement: "nightly 失败：失败测试重跑 3 次判定 flaky；真失败用 git bisect run 定位 commit，程序自动创建 bug 需求进入同一流水线"
+    enforced_by: program:ci
+    status: active
+
+  - id: D-011
+    date: 2026-11-27
+    statement: "部署：单个常驻进程 foremand，在进程内推进；重启可恢复；前期不做开机自启；keeper 后期从 agent-crew 迁移"
+    enforced_by: program:daemon
+    status: active
+
+  - id: D-012
+    date: 2026-11-27
+    statement: "反馈与提问的通道：Telegram + web 收件箱。提问格式唯一：一个 id、2–3 个按钮、一个推荐，必须有'做什么/改变什么/检查了什么'字段；点按即回答"
+    enforced_by: program:notify
+    status: active
+
+  - id: D-014
+    date: 2026-11-27
+    statement: "隐私做成可复用工具 privguard，所有项目共用；规则 P1–P7 为默认策略，项目可追加模式"
+    enforced_by: check:privguard
+    status: active
+
+  - id: D-015
+    date: 2026-11-27
+    statement: "设计与规格文档用可校验的结构化格式（YAML + EARS），方案文档由数据渲染，禁用模糊词"
+    enforced_by: check:spec-lint
+    status: active
+
+  - id: D-017
+    date: 2026-11-27
+    statement: "开发资源分级 R0–R3（见 design/access.yaml）；被拒的访问变成结构化 access_request，R1 自动授予，R2 由 owner 一次批准后写入项目声明永久生效，R3 永不进入沙箱"
+    enforced_by: program:sandbox
+    status: active
+
+  - id: D-018
+    date: 2026-11-27
+    statement: "privguard 放在独立仓库；foreman 接入项目时自动安装"
+    resolves: Q-001
+    enforced_by: check:privguard
+    status: active
+
+  - id: D-020
+    date: 2026-11-27
+    statement: "语言 profile 首批 Go、TypeScript；之后 Python、Rust。profile = 工具配置（L0/L1 强制）+ ≤1.5k token 短规则 + 生成的 review 清单；按步骤改动的文件扩展名注入"
+    resolves: Q-003
+    enforced_by: program:context
+    status: active
+
+  - id: D-021
+    date: 2026-11-27
+    statement: "线上访问：AI 不拿线上凭据、无线上 shell；只读诊断工具由 foremand 代执行（限额、脱敏、审计）；可逆动作（回滚、重启）限频自动执行；不可逆动作走 H3。见 design/prod-access.yaml"
+    enforced_by: program:prodbroker
+    status: active
+
+  - id: D-022
+    date: 2026-11-27
+    statement: "配置与代码分离：配置在 ~/.foreman/config/，owner 用 foreman config 或 web 设置页直接改，schema 校验 + revision + 一键回退，不走 PR；AI 改配置只能发配置提议按钮（H6）。代码与提示词走 PR。清单见 design/config.yaml"
+    enforced_by: program:config
+    status: active
+
+  - id: D-023
+    date: 2026-11-27
+    statement: "diagnoser 继承 agent-crew diagnose 的预采集包、not_collected 标记、只读、原始材料不外发；改为检出线上实际 commit、可按需再取数据、产出本地失败测试、发布由程序经 privguard 完成。见 design/prod-access.yaml"
+    enforced_by: program:prodbroker
+    status: active
+
+  - id: D-024
+    date: 2026-11-27
+    statement: "模块与 package 分开：模块是功能单元，可以大，由多个 package 组成（如 pipeline = state + queue + lease + escalate）；package 受 C-03 上限约束。依赖方向在模块级和 package 级都检查"
+    enforced_by: check:size-limits
+    status: active
+
+  - id: D-025
+    date: 2026-11-27
+    statement: "设计方案与协议的交付流程：1) 协议必须写全字段（名称、类型、必填/可选、取值范围、默认值）、错误情况、版本号与兼容规则；2) 每个协议附至少 2 个示例（正常 + 出错），示例必须通过 schema 校验；3) 交付前通过 spec lint，并由一个未参与编写的独立会话（advisor）审查；4) 审查发现的问题修完才交付"
+    enforced_by: check:spec-lint
+    status: active
+
+  - id: D-026
+    date: 2026-11-27
+    statement: "密钥复用现有服务部署约定：目录由 foreman 配置项 secrets_dir 指定（默认值取 agent-crew services.toml 的 secrets 目录），目录 0700，文件名 foreman.<名称>（0600）；foreman 读自己的密钥前检查普通文件、perm&0o077==0、非符号链接，token 类文件另要求长度≥32，错误文本不含值；业务服务的 env 文件 foreman 不打开，只传目录；一个密钥只有一份来源，备份不放在该目录；所有 AI 沙箱对该目录 deny 并有探针证明。取代 design/config.yaml 中 ~/.foreman/secrets/ 的写法"
+    amends: D-022
+    enforced_by: test:secret-file-check
+    status: active
+
+  - id: D-027
+    date: 2026-11-27
+    statement: "资源层 internal/resource：模型 token、GitHub REST/GraphQL/写操作/Actions 分钟、本地 CPU、会话数、磁盘统一预留-结算；预留失败任务进 waiting(quota)，不扣重试；按优先级 P0–P3 派发。见 design/resources.yaml"
+    enforced_by: test:module-deps
+    status: active
+
+  - id: D-028
+    date: 2026-11-27
+    statement: "方案交付前的外部审查：1) 与 agent-crew dispatcher 逐条讨论；2) 用 Gemini 做对抗审查（调用方式问 agent-crew dispatcher）；两轮的意见与处理结果记入 docs/reviews/"
+    enforced_by: none
+    status: active
+
+  - id: D-030
+    date: 2026-11-27
+    statement: "资源层抽象为 Meter（测量真实剩余）、Ledger（进程内预留，持久化可恢复）、Gate（唯一放行点，Demand → Lease | Wait）、History（逐小时归因）。借鉴 agent-crew 的资源行模型、floor/warn、调用方归因、额度错误等待；改掉其只轮询无预留、只在启动时检查、定义写两处。见 design/resources.yaml"
+    amends: D-027
+    enforced_by: test:module-deps
+    status: active
+
+  - id: D-031
+    date: 2026-11-27
+    statement: "GitHub 访问不用 gh CLI：foremand 用 Go HTTP 客户端直接调 REST；每个响应读限额头更新 Meter；GET 走 ETag 条件请求（304 不计数）；错误类型化；只暴露固定操作集合；按仓库批量轮询；GraphQL 仅在替代 ≥3 次 REST 时使用并按返回 cost 结算；push 走 git 协议。见 design/forge.yaml"
+    enforced_by: check:no-gh-exec
+    status: active
+
+  - id: D-033
+    date: 2026-11-27
+    statement: "核心设计：状态机只在 Step 上（5 状态 × 4 阶段，integrate 步骤承担 PR/L1/最终 review/合并）；Run 不可变；Requirement 阶段由 Step 与 PR 推导；会话协议为 context.md + todo.json + result.json（原子写、run_id 幂等、独立进程组）。见 design/entities.yaml、state-machine.yaml、protocol-run.yaml、modules.yaml"
+    enforced_by: test:state-table-exhaustive
+    status: active
+
+  - id: D-034
+    date: 2026-11-27
+    statement: "状态机改为结构化两表（Step 表 + Requirement hold 表），并由穷举脚本检查（覆盖、守卫穷尽、出口、计数上限）；事务只写数据库，外部动作由幂等 reconciler 执行；重新规划是需求级的单一 planner 运行；integrate 步骤由覆盖关系推导创建。改变了兜底阶梯（review 到上限也进入救援）、新增 squash 合回与 integrate 步骤"
+    amends: [D-005, D-006, D-016, D-033]
+    enforced_by: test:state-table-exhaustive
+    status: active
+
+  - id: D-035
+    date: 2026-11-27
+    statement: "新增兜底项 H7：同一步骤基础设施故障达到 dims.counters.infra 上限（6 次）后发 OwnerAsk，选项 [立即重试] [放弃该步骤]"
+    amends: D-005
+    resolves: Q-004
+    enforced_by: test:state-table-exhaustive
+    status: active
+
+  - id: D-036
+    date: 2026-11-27
+    statement: "OwnerAsk 超过 deadline（72h）无回答：需求 hold=parked（state-machine H17），释放 worktree、保留分支，每 7 天提醒一次；owner 可随时恢复或放弃"
+    resolves: Q-005
+    enforced_by: test:state-table-exhaustive
+    status: active
+
+  - id: D-040
+    date: 2026-11-27
+    statement: "默认模型：coder 用 Sonnet，reviewer 用 Opus（claude-opus-5-5）；写与审用不同模型以减少同源盲点。模型是配置（CF-02），owner 改配置不走 PR"
+    enforced_by: test:config-role-model-defaults
+    status: active
+
+  - id: D-041
+    date: 2026-11-27
+    statement: "多 agent 编排：编排者只能是 foremand（程序），不设 AI 协调窗口；agent 之间不互发消息，只通过黑板（Discovery、Finding、步骤依赖图）间接交流；会话内 sub-agent 默认关闭，按角色在配置中开启。多视角 panel 阶段延后到 v1 之后依据数据决定（Q-006），现有 Run 模型（同一阶段可有多个不可变 Run）已为其留口"
+    enforced_by: "test:module-deps；test:harness-subagent-default-off"
+    status: active
+
+  - id: D-042
+    date: 2026-11-27
+    statement: "v1 范围：核心闭环（intake → planner/快车道 → code → check → review → integrate → merge）+ 每次合并后的反馈报告 + Telegram 与 CLI 通知。web、improver、diagnoser 与线上访问、nightly 自动 bisect、需求内多步骤并行、超过 800 行拆多 PR 的设计保留在 spec 中，标 phase: v2，v1 不实现；v1 中需求内步骤串行执行、一个需求一个 PR"
+    enforced_by: "check:spec-phase-tags"
+    status: active
+
+  - id: D-044
+    date: 2026-11-27
+    statement: "（取代 D-043 全文）借鉴 Gemini Orchestrator：① 同一 stage 的第 3 次重试由 coder 默认模型升级为 Opus，仍失败才进入 rescuer；② coder 会话默认配 Opus advisor（CF-02 可关）；③ 每次升级或 advisor 调用记录成本与是否改变结果，反馈报告按周汇总；若 30 个需求内 advisor 调用从未改变结果，在报告中提示关闭。不接入 Antigravity 本身（D-037）"
+    supersedes: D-043
+    enforced_by: "test:retry-model-escalation；test:config-role-model-defaults"
+    status: active
+
+  - id: D-045
+    date: 2026-11-27
+    statement: "沙箱与 git 隔离（GEM-1）：① 模型凭据是唯一进入会话的凭据，使用 foreman 专用、可吊销的 token，由 internal/secrets 读取后以环境变量传给会话进程，不落盘到会话可读目录；② 不再用 git worktree（其 .git 指向共享仓库，会话可改 core.hooksPath 等配置，foremand 在沙箱外执行 git 时会触发）：每个需求一个会话仓库，由 foremand 自有镜像 ~/.foreman/projects/<p>/repo.git 以 clone --shared 创建，会话只能写它自己的仓库；③ foremand 取回提交只用 git -c core.hooksPath=/dev/null -c core.fsmonitor= fetch <会话仓库> <分支>（GIT_CONFIG_NOSYSTEM=1、GIT_CONFIG_GLOBAL=/dev/null），squash 合回、rebase、push 都在 foremand 自有的集成目录进行，从不以会话仓库为工作目录执行 git"
+    amends: [D-009, D-016]
+    enforced_by: "test:session-git-config-not-executed；test:sandbox-probe-no-credentials"
+    status: active
+
+  - id: D-046
+    date: 2026-11-27
+    statement: "降低每需求固定成本（ACR-30、ACR-10、ACR-31、ACR-15）：① size=s 的需求由 intake 直接产出单个步骤，跳过 planner；② 单 work 步骤的需求不做 integrate review（state-machine S29）；③ L0 运行与 L1 相同的 lint；L1 失败先分类，runner 被杀或基线本身红时重跑一次而不建 fix 步骤；④ rescuer 的 retry 只多给一轮（grant_one），不清零；⑤ reviewer 只看增量 diff 与未关闭 findings"
+    amends: [D-006, D-007]
+    enforced_by: "test:state-table-exhaustive；test:l0-covers-l1；test:reviewer-context-delta-only"
+    status: active
+
+  - id: D-047
+    date: 2026-11-27
+    statement: "运行可靠性（ACR-11、ACR-12、ACR-13）：① foremand 启动固定四步：取锁、PRAGMA integrity_check、孤儿进程回收、配置 revision 检查，每步一行日志，foreman status 可打印；失败则拒绝启动并打印原因；② 每小时 wal_checkpoint 与 VACUUM INTO 到 ~/.foreman/backups（保留 7 份）；③ foremand 每分钟写心跳，foreman status 与 Telegram 每日摘要显示最近心跳；④ 启动方式：v1 由终端或 agent-crew 的 keeper 启动，不用 launchd（launchd 程序不能打开数据卷，agent-crew rules/service.md）；foreman doctor 从实际启动环境检查 secrets_dir 可达与权限位（不读内容）；⑤ 自更新：从合并后的 commit 构建到 ~/.foreman/bin/<sha>/，运行 foreman selfcheck（scripted harness 跑一个最小需求），原子切换符号链接并保留上一个；新进程 60 秒内健康检查不过则切回；数据库记录 min_binary_version，旧二进制遇更高版本只读并报错"
+    amends: D-011
+    enforced_by: "test:startup-integrity-check；test:selfupdate-rollback；test:backup-rotation"
+    status: active
+
+  - id: D-050
+    date: 2026-11-27
+    statement: "（取代 D-038 全文，与 D-045 一致）不依赖分支保护防止直接推 main：接入项目时调用 OP-12，403/404 记为 protection: unavailable 并告知 owner；无论保护是否可用：会话仓库由 foremand 自有镜像 clone --shared 创建，不设上游跟踪，push.default=nothing；push 只由 foremand 在集成目录执行，只用显式 refspec HEAD:refs/heads/foreman/<req id>，目标不得是默认分支；推送后以 ls-remote 断言默认分支 sha 未变，变化则停止该项目所有推送并发 H6；不触碰 owner 的工作检出"
+    supersedes: D-038
+    enforced_by: "test:push-refspec-only；test:session-repo-no-upstream；test:push-asserts-default-unchanged"
+    status: active
+
+  - id: D-051
+    date: 2026-11-27
+    statement: "（取代 D-029 全文）模型额度窗口：Gate 对 harness 适配器报告的每个窗口都检查 floor（claude 解析 five_hour 与 seven_day）；配置只决定 pacing 用哪个窗口，默认 7d，按剩余天数平摊每日可用量，当日用完只派发 P0；codex、gemini 适配器为 phase: v2（D-037）（GEM-10）"
+    supersedes: D-029
+    enforced_by: "test:quota-all-windows-gate；test:quota-daily-pacing"
+    status: active
+
+  - id: D-053
+    date: 2026-11-27
+    statement: "（取代 D-005，合并 D-034、D-035、D-039、D-044 ①、D-046 ④ 中有关部分）兜底阶梯：步骤级按计数上限重试（check_fail 3、review_rounds 2、merge_conflict 2、bad_result 2、infra 6）；check_fail 或 review_rounds 达到 cap − 1 后的下一次 coder Run 使用 Opus；仍失败进入 rescuer（Opus + advisor），每个步骤最多 2 次，rescuer 的 retry 只多给一轮；需求级上限 replans 2、planner_failures 2、req_rescues 2、fix_steps 3。超出上限即发 OwnerAsk。owner 只处理 H1–H7，H 清单本身的修改属于 H6。具体转移以 design/state-machine.yaml 为准"
+    params:
+      H1: "需求意图歧义，属于产品决策"
+      H2: "需要凭据或密钥，或修改外部账号配置"
+      H3: "不可逆操作：生产数据迁移、删数据、改公开 API"
+      H4: "单需求成本超过 Requirement.budget 的 2 倍"
+      H5: "救援失败（rescues 或 req_rescues 到上限、rescuer 会话失败或超时）"
+      H6: "权限扩大或护栏改动：沙箱新增放行、R2 访问申请、提高 token 上限、角色新增工具或能力、diff 命中 spec/guardrails.yaml、修改 H 清单"
+      H7: "同一步骤基础设施故障或 CI 等待达到上限（infra 6、ci_extensions 12）"
+    supersedes: D-005
+    enforced_by: "test:state-table-exhaustive；test:retry-model-escalation；test:guardrail-diff-needs-h6"
+    status: active
+
+  - id: D-054
+    date: 2026-11-27
+    statement: "（取代 D-006，合并 D-034、D-042、D-045、D-046 ①②）工作单位是需求：一个需求 = 一个分支 foreman/<req id> + 一个会话仓库（D-045）；需求内拆成有依赖的步骤，size=s 的需求由 intake 直接产出单个步骤；工作步骤 review 通过后 squash 合回需求分支；全部 outcome 覆盖后由 integrate 步骤开 PR、跑 L1、做最终 review（单步骤需求跳过）并合并。v1 一个需求一个 PR；diff > 800 行按步骤切成多个顺序 PR 为 phase: v2"
+    supersedes: D-006
+    enforced_by: "test:state-table-exhaustive；test:derived-phase-total"
+    status: active
+
+  - id: D-055
+    date: 2026-11-27
+    statement: "（取代 D-007，合并 D-046 ③、D-049 ④）检查分三层：L0 在沙箱内跑 build、vet、gofmt、与 L1 相同的 lint、改动 package 的 -short 单测，并执行步骤的 verify ∈ {test, command} 验收条目；预算按项目配置（默认 120s、GOMAXPROCS=2、2GB，CF-12）。L1 为 PR 上的 GitHub CI（lint、build、全部单测，≤5min）；失败先分类，runner 被杀或基线本身红时重跑一次。L2 为 nightly GitHub CI（集成、-race、scripted harness 端到端，≤60min）；自动 bisect 为 phase: v2"
+    supersedes: D-007
+    enforced_by: "test:l0-covers-l1；test:l1-failure-classification；test:acceptance-executed-in-check"
+    status: active
+
+  - id: D-056
+    date: 2026-11-27
+    statement: "（取代 D-009，合并 D-045 ①③、D-050）沙箱内放开（bypass 模式，无命令白名单、分类器、deny 规则），沙箱外锁死：进入会话的凭据只有模型 token 与 R1 测试凭据（C-08）；会话不能 push、开 PR、合并；foremand 从不以会话仓库为工作目录执行 git；不依赖分支保护，推送规则见 D-050"
+    supersedes: D-009
+    enforced_by: "sandbox + test:sandbox-probe-no-credentials；test:session-git-config-not-executed；test:push-refspec-only"
+    status: active
+
+  - id: D-057
+    date: 2026-11-27
+    statement: "（取代 D-016，合并 D-042、D-045 ②、ACR-16）需求内并行为 phase: v2：v1 需求内步骤串行。v2 时无依赖的步骤各用一个从需求分支派生的临时会话仓库，单需求并行度默认 2；是否冲突以 git merge-tree 在真实文件集上判定，planner 的 touches 只作排序提示"
+    supersedes: D-016
+    enforced_by: "test:state-table-exhaustive"
+    status: active
+
+  - id: D-058
+    date: 2026-11-27
+    statement: "为只写了 program:<模块> 或 none 的早期决定补充检查项（F4、ACR-34）。coverage 中每项为：测试/检查名 | none: 理由（选择或流程类，无法机器检查）| phase: v2。tools/testtrace.rb 读取本条并据此生成 spec/tests.yaml"
+    coverage:
+      D-001: "none: 语言选择"
+      D-002: "test:module-deps；test:session-output-only-result-files"
+      D-003: "test:spec-validate-requirement"
+      D-004: "test:store-single-writer"
+      D-008: "test:nightly-flaky-rerun；bisect 部分 phase: v2"
+      D-010: "test:feedback-report-generated；改进触发部分 phase: v2"
+      D-011: "test:restart-recovery"
+      D-012: "test:ask-format-validation；test:ask-counts-single-source"
+      D-017: "test:access-request-routing"
+      D-019: "test:skills-injected-by-role；test:harness-reports-skill-calls"
+      D-020: "test:profile-selected-by-extension；check:prompts-size"
+      D-021: "phase: v2"
+      D-022: "test:config-revision-rollback"
+      D-023: "phase: v2"
+      D-028: "none: 交付流程，记录在 docs/reviews/"
+      D-032: "check:module-deps（MD-2）"
+    enforced_by: "check:spec-lint"
+    status: active
+
+  - id: D-059
+    date: 2026-11-27
+    statement: "（取代 D-019 与 D-052）skills 按角色分配并起步全部启用（intake、planner、coder、reviewer、rescuer；diagnoser、improver 随 phase: v2），来源 mattpocock/skills，见 design/skills.yaml；每次运行只注入该角色的 skills，condition 不满足不注入；harness 适配器必须上报 Skill 调用；v1 由周报列出 20 次运行调用 0 次或 changed_outcome 始终为 0 的 skill，owner 决定删除，自动开删除需求为 phase: v2"
+    supersedes: [D-019, D-052]
+    enforced_by: "test:skills-injected-by-role；test:harness-reports-skill-calls"
+    status: active
+
+  - id: D-060
+    date: 2026-11-27
+    statement: "（取代 D-049，去掉已由 D-059 推翻的第 ⑤ 项）第 1 轮评审的 minor 项：① C-02 的出口要求指 deadline（或有界等待说明）加出口事件，由 state-machine 与 smcheck 保证；② C-07 由 check:no-text-pin-tests（go/ast）执行；③ sandbox 条目写成 sandbox + test:sandbox-probe-<名>，probe 包含一次带 hook 的真实 git commit；④ L0 预算按项目配置（CF-12，默认 120s/2/2GB），RES-DISK 计量每日写入量；⑤ owner 的终止与重试由按钮事件 owner_drop、owner_retry 产生（state-machine H24、H25），ask id 同时是 Telegram callback 数据；⑥ C-03 允许 source=prod 且 P0 的修复超出上限 50 行，下一个需求必须收回"
+    supersedes: D-049
+    enforced_by: "check:no-text-pin-tests；test:sandbox-probe-git-commit；test:state-table-exhaustive"
+    status: active
+
+  - id: D-061
+    date: 2026-11-27
+    statement: "（取代 D-010）foreman 管理自己（dogfooding）。v1：每个需求合并或放弃后生成反馈报告，按 design/metrics.yaml 记录指标并发周报。phase: v2：改进触发与改进需求（improver），比较规则按 metrics.yaml（每组 ≥ 30 个合并需求或序贯检验，只有护栏指标 M-2 显著变差才自动回退）；改进需求命中护栏时走 H6（guardrails GR-3）"
+    supersedes: D-010
+    enforced_by: "test:feedback-report-generated；test:guardrail-diff-needs-h6"
+    status: active
+
+  - id: D-062
+    date: 2026-11-27
+    statement: "（取代 D-048，更正误引）spec 格式规则统一为 spec/format-rules.yaml 的 F1–F10（含 EARS 定义 F2、program: 必须附检查 F4、amends 规则 F8、提示词体积 F9、phase 标签 F10）"
+    supersedes: D-048
+    amends: [D-015, D-025]
+    enforced_by: "check:spec-lint；check:prompts-size"
+    status: active
+
+  - id: D-063
+    date: 2026-11-27
+    statement: "（取代 D-039）H6 的触发由 spec/guardrails.yaml 的路径清单按 PR 真实 diff 判定，在合并前由 reconciler 检查（state-machine S47）；owner 批准后记录 E-PR.guardrail_approved_sha，head 不变不再询问。细粒度 PAT 不授予 workflows 权限（2026-11-27 实测：触及 .github/workflows/** 的 push 被 GitHub 拒绝），因此 .github/** 不走 H6：L0 的 check:forbidden-paths 让该步骤 check_fail，改动需求写成 discovery 由 owner 手工处理（guardrails G-05）"
+    supersedes: D-039
+    enforced_by: "test:guardrail-diff-needs-h6；check:forbidden-paths"
+    coverage: { D-032: "test:module-deps" }
+    status: active
+
+  - id: D-064
+    date: 2026-11-27
+    statement: "（取代 D-037）harness 保留统一接口，v1 只实现 claude 与 scripted 两个适配器；codex、gemini 适配器在有实际需要时另立决定再加；额度窗口规则按 D-051（检查适配器报告的全部窗口），不为未实现的适配器保留默认值"
+    supersedes: D-037
+    enforced_by: "test:module-deps"
+    status: active
+
+  - id: D-065
+    date: 2026-11-27
+    statement: "owner 确认：① C-08 的凭据例外只有两类——模型 token（专用、可吊销）与 R1 测试凭据；② intake 默认用 Sonnet，草稿 size=l 或 owner 要求时用 Opus（protocol-intake PI-3）"
+    resolves: []
+    enforced_by: "test:sandbox-env-has-only-allowed-credentials；test:intake-model-selection"
+    status: active
+
+  - id: D-066
+    date: 2026-11-28
+    statement: "第 1 阶段探测结论（docs/probes/phase-1.md）：① 会话环境从空环境按白名单构造，不继承 foremand 的环境（srt 会原样继承父进程环境）；② claude 会话固定使用 --strict-mcp-config --disable-slash-commands --setting-sources \"\" 与按角色的 --tools 清单，启动开销约降到 1/4；advisor 以 --settings advisorModel 传入，无需列入 --tools；③ 订阅登录下不能使用 --bare；④ Go 缓存按项目一份，会话用 cp -c 克隆"
+    amends: [D-056]
+    enforced_by: "test:sandbox-env-has-only-allowed-credentials；test:harness-claude-argv"
+    status: active
+
+  - id: D-067
+    date: 2026-11-28
+    statement: "红 base 不阻塞它自己的修复：RES-BASE 为 capacity 0 时，为该 base sha 自动创建的 P0 bug 需求（source=nightly）的合并申请不受 red_base 拦截；其它合并照常等待。否则修复需求永远无法合并（T11 审查时发现的死锁）。规则写在 resources.yaml RES-BASE"
+    enforced_by: "test:red-base-allows-base-fix-merge；test:red-base-blocks-merge"
+    status: active
+
+  - id: D-068
+    date: 2026-11-28
+    statement: "FOREMAN_HOME 目录布局固定为 access.yaml layout：db/、config/、projects/<p>/repo.git、projects/<p>/integrate、cache/<p>/、sessions/<req id>/、runs/<run id>/；沙箱 denyWrite 只覆盖其中的系统目录，会话目录与运行目录在 FOREMAN_HOME 下但只对各自的会话可写；runs/<run id>/ 路径 ≤ 70 字节"
+    enforced_by: "test:sandbox-layout-policy；test:startup-integrity-check"
+    status: active
+
+  - id: D-070
+    date: 2026-11-28
+    statement: "M1 前补齐的规格缺口：① spec_version 从 1 开始；② 必填列表：change 与 bug.repro 至少 1 项，current 可以为空（新模块），outcome 维持至少 1 项；③ E-REQ.base_fix_sha 承载 D-067 的修复需求标记；④ run id 为 r + base36 序号（≤ 8 字符），保证 runs/<run id>/ 满足 D-068 的 70 字节上限；⑤ 会话仓库路径以 entities.yaml 为准：FOREMAN_HOME/projects/<p>/sessions/<req id>/；⑥ state-machine.yaml 的 effects 清单定义每个 effect 的数据库写入，执行器在 internal/pipeline/state，Transition 的单个事务内执行（C-01、TX-1）"
+    enforced_by: "test:spec-validate-requirement；test:effects-all-executed；test:only-transition-writes-state"
+    status: active
+
+  - id: D-071
+    date: 2026-11-28
+    statement: "T7b 实现时对齐的实体细节：E-RUN 增加 status（pending|running|killing|killed|ended）与 input，创建后可改 status、pid、prompt_hash；E-REQ.pending_triggers 保存完整触发上下文并在 hold 回到 none 时重放；req_counters 增加 access_requests 与 budget_extensions（H4 resume 每次追加一份原预算）；step 进入 done 或 dropped、hold 离开 owner/parked 时，其未回答的 ask 记为 moot"
+    enforced_by: "test:effects-all-executed；test:ask-counts-single-source"
+    status: active
+
+  - id: D-072
+    date: 2026-11-28
+    statement: "M1 骨架审查后定下：① 运行目录为 FOREMAN_HOME/runs/<run id>/，内分 out/（只放协议规定的结果文件，CheckOutputs 只检查这里）、tmp/（TMPDIR、HOME、缓存副本、srt 设置）、l0/（检查用的一次性检出）；② L0 只在 l0/ 中运行，该检出由 foremand 在启动沙箱前用禁钩子的 git 从集成目录导出，沙箱启动后 foremand 不再在 l0/ 中执行 git；集成目录对任何沙箱进程 denyWrite（修正骨架中为 L0 放开集成目录的做法：会话代码可改写其 .git/config 而劫持带 token 的推送）；③ PR 合并方式为 squash"
+    enforced_by: "test:l0-runs-outside-integration-dir；test:session-output-only-result-files"
+    status: active
+
+  - id: D-073
+    date: 2026-11-28
+    statement: "M1 场景 A 审查后确认：① check_pass 关闭该步骤未关闭的 check finding，review_approve 关闭其 review finding；② dims.counters 的 reset 事件（any_valid_result、any_non_infra_result、check_pass 等）由 Transition 引擎统一清零，不在每行重复写 reset 效果；③ 步骤计数到上限经 escalate 进入 waiting(rescue) 并创建 rescuer Run，需求 hold 保持 none（需求级 rescue 只由表 B 的 req_rescue 触发）"
+    enforced_by: "test:check-fail-reaches-next-context；test:effects-all-executed"
+    status: active
+
+  - id: D-074
+    date: 2026-11-28
+    statement: "配置默认值只有一个来源：design/config.yaml 的 keys 表（键、文件、类型、默认值、出处）。代码中的默认值由 internal/config/schema/configgen 生成，不得手写；schema 中每个键必须在表中，表中每个键必须在 schema 中。spec 不给数值的键写 default: owner，owner 未设置时 foremand 拒绝启动，实现不得自行补值。起因：实现时 spec 未集中列出默认值，子代理补了与 D-054 冲突的 pr_split_lines=400、与 D-042 冲突的 steps_per_requirement=3。取代 config.yaml CD-05 中『default 值在代码里』"
+    enforced_by: "test:config-defaults-generated；test:config-keys-match-schema；test:config-owner-keys-required"
+    status: active
+
+  - id: D-075
+    date: 2026-11-28
+    statement: "（取代 D-069，恢复 D-032 的做法，owner 2026-11-28 确认）internal/forge 的 REST 用 github.com/google/go-github（go.mod 固定一个大版本，升级走 PR），FG-8 的 GraphQL 批量查询用 github.com/shurcooL/githubv4；自写部分只有 ETag 条件请求 RoundTripper（LIB-3）、Gate 包装（LIB-4）与错误映射。起因：T9 任务简报写了『优先 net/http』，与 forge.yaml LIB-1 冲突；实现按简报手写了协议层，审查时没有对照 forge.yaml，反而写 D-069 让 spec 迁就代码"
+    supersedes: D-069
+    enforced_by: "test:module-deps；test:forge-error-mapping；test:forge-live-smoke"
+    status: active
+
+  - id: D-076
+    date: 2026-11-28
+    statement: "（owner 2026-11-28 要求，与 agent-crew 一致）先找现成库：优先用多人维护的现成代码，出问题时恢复方便；只有没有合适的库、或合适的库性价比低、不稳定时才自写。自写或换库须写 decision，列出评估过的候选库（名称、维护情况、不选的理由）。所有外部依赖登记在 design/modules.yaml deps（模块、用途、出处）；check:deps-registry 比对 go.mod 直接依赖与 import：未登记的依赖、登记为 required 却未被导入的库都失败。补登记三个此前由实现自行选定、spec 未记录的依赖：gopkg.in/yaml.v3、modernc.org/sqlite（D-004 只定了 sqlite，未定驱动；选纯 Go 驱动以免 cgo）、github.com/BurntSushi/toml；三者都是多人维护的主流库，符合本条，owner 确认后保留"
+    enforced_by: "check:deps-registry；check:spec-lint"
+    status: active
+
+  - id: D-077
+    date: 2026-11-28
+    statement: "（owner 2026-11-28）选库不需要 owner 审批，按以下标准自查后直接登记：满足其一即为主流库：① 近 12 个月有发版或提交，且被广泛使用（star 或 pkg.go.dev 导入数在千级以上）；② 由大厂或知名组织维护且被广泛使用，即使近期不更新。另须许可证兼容（MIT、BSD、Apache 2.0、MPL 2.0）；原库停止维护而有维护中的继任者时用继任者。登记时在 deps 写 evidence（维护方、最近发版、使用规模）。据此把 gopkg.in/yaml.v3（2022 年后无发版）换为继任者 go.yaml.in/yaml/v3，并取消 D-076 中『owner 确认后保留』"
+    amends: D-076
+    enforced_by: "check:deps-registry"
+    status: active
+
+  - id: D-078
+    date: 2026-11-28
+    statement: "（owner 2026-11-28）解耦与组合由程序检查，不靠模型审查：modules.yaml 为每个模块声明 uses 白名单（MD-10），stage、role 兄弟 package 互不导入（MD-11），只有 cli 组装、其他 package 导入本仓库 package ≤ 8 个（MD-12），禁止可变全局变量（MD-13）、函数认知复杂度 ≤ 30（MD-14）。MD-10..MD-12 在 test:module-deps 中检查；MD-13、MD-14 用 golangci-lint（go.mod tool 指令固定版本，go tool golangci-lint run）。不设历史例外：现有违反（pipeline 依赖 forge、harness、sandbox、stage、workspace；sched 导入 21 个 package；stage 兄弟导入 3 处）在接入检查的同一任务中改掉：pipeline 通过自身定义的接口调度阶段，具体阶段由 cli 注入。模型只在修改架构声明时参与"
+    enforced_by: "test:module-deps；check:golangci-lint"
+    status: active
+
+  - id: D-079
+    date: 2026-11-28
+    statement: "（补充 D-077）D-077 的许可证要求只针对被导入、随 foreman 分发的库；只在开发时运行、不被导入也不分发的工具（go.mod tool 指令，如 golangci-lint，GPL 3.0 许可证）不受许可证白名单限制，仍须满足主流标准并在 deps 中以 kind: tool 登记。另记：cmd/foreman 的场景测试约 115s，超出 C-06 的单 package 30s，属既有问题，待拆分或改为并行"
+    enforced_by: "check:deps-registry"
+    status: active
+
+  - id: D-080
+    date: 2026-11-28
+    statement: "（owner 2026-11-28 要求检查主目录配置是否可读；探测见 docs/probes/phase-1.md P5）沙箱读权限改为白名单：srt 设置的 denyRead 包含 owner 主目录整体与 FOREMAN_HOME 所在数据卷的根（以及其他配置的数据根），allowRead 只列出本次运行需要读的路径：会话仓库、运行目录、harness 安装目录、工具链目录（Go、node、git 等，由配置给出）、项目缓存副本。原来只禁读 ~/.ssh 等少数目录的做法下，~/.claude（含全部会话记录）、shell 历史、~/.docker、~/.npmrc、钥匙串文件、其他项目与 Gemini 评审目录都可读。写权限不变。由带开关的真实沙箱测试（test:sandbox-read-allowlist，在 srt 内用 shell 逐项读取，不经模型）保证"
+    enforced_by: "test:sandbox-read-allowlist"
+    status: active
+
+  - id: D-082
+    date: 2026-11-28
+    statement: "（owner 2026-11-28）会话里的 git 不读 owner 的 gitconfig，但要能像平常一样用客户端：foremand 在每次运行的 HOME（运行目录内）生成一份 foreman 自己的 .gitconfig，会话环境设 GIT_CONFIG_GLOBAL 指向它、GIT_CONFIG_NOSYSTEM=1。内容固定：user.name、user.email 取配置 session_git.*（noreply），init.defaultBranch 取项目默认分支，commit.gpgsign=false，core.editor=true，core.pager=cat，advice.detachedHead=false，push.default=nothing（会话不推送，推送只由 foremand 做）。取代 D-081 ④ 中 GIT_CONFIG_GLOBAL=/dev/null 的写法"
+    enforced_by: "test:session-gitconfig-generated"
+    status: active
+
+  - id: D-083
+    date: 2026-11-28
+    statement: "（owner 2026-11-28 同意）提交前检查用 pre-commit 框架：仓库根的 .pre-commit-config.yaml 声明检查，每种语言各自添加 hook，任何一项失败即拒绝提交。本仓库为 gofmt、go vet、golangci-lint、privguard 与 spec lint、隐私扫描。框架是跨语言的通用工具（只在开发机运行，不被导入、不分发，同 D-079），不改 git 配置：钩子由 pre-commit install 写入 .git/hooks"
+    enforced_by: "check:pre-commit-config"
+    status: active
+
+  - id: D-084
+    date: 2026-11-28
+    statement: "（owner 2026-11-28：harness 位置不应由 owner 写死；与 agent-crew 一致）harness 可执行文件在 foremand 自己的 PATH 上查找（claude 适配器找 claude），每次启动会话时 realpath 解析，把解析后的文件所在目录加入 allowRead 并以该路径启动；找不到时拒绝启动并说明。不设配置键；claude 自动升级后下一次启动自动使用新版本目录"
+    enforced_by: "test:harness-binary-from-path"
+    status: active
+
+  - id: D-085
+    date: 2026-11-28
+    statement: "（owner 用 mise 管理工具链；2026-11-28 实测）会话的工具链由项目仓库根的 mise.toml 声明。foremand 在沙箱外、每次启动会话前，于会话仓库目录运行 mise env --json（MISE_GLOBAL_CONFIG_FILE 指向一个空文件，只取项目声明的工具，不带 owner 全局配置里的 gh 等；MISE_TRUSTED_CONFIG_PATHS 为会话目录），取 PATH 中各工具的安装目录，去掉 shims（shim 在 srt 内无法运行），realpath 后放入会话 PATH 与 allowRead（只读）。声明的版本未安装（mise 报 missing）时拒绝启动该会话并说明，foremand 不自动安装。会话内不运行 mise。项目没有 mise.toml 时会话只有系统工具。取代以 sandbox.read_paths 手写工具链目录的做法（该键保留给其他只读路径）"
+    enforced_by: "test:session-toolchain-from-mise"
+    status: active
+
+  - id: D-086
+    date: 2026-11-28
+    statement: "（owner 2026-11-28）运行目录用完即删：会话结束后 foremand 读取 out/ 并在一个事务中写入结果，事务提交后删除整个 FOREMAN_HOME/runs/<run id>/；顺序不可颠倒。foremand 启动时（D-047 的固定步骤之后）删除 runs/ 下数据库中不处于运行中的目录，运行中的（含待接管的分离会话）保留。只删除 runs/ 的直接子目录，删除前 realpath 确认在 runs/ 之内，不跟随符号链接。失败的运行不保留目录（日志与结果已入库）。任何时刻 runs/ 下的目录数不超过运行中的会话数"
+    enforced_by: "test:run-dir-removed-after-run"
+    status: active
+  - id: D-088
+    date: 2026-11-28
+    statement: "（实现 access.yaml 的项目缓存设计）每次会话与 L0 运行前，foremand 把 FOREMAN_HOME/cache/<p>/warm/ 下的 gocache、gomodcache 用 clonefile 整棵克隆到运行目录，GOCACHE、GOMODCACHE 指向副本；没有预热缓存或克隆失败时退回空目录，不让运行失败。主缓存对沙箱进程 denyWrite。GOFLAGS 含 -trimpath（否则依赖的缓存键带每次运行不同的 GOMODCACHE 路径，全部重编）与 -modcacherw（否则运行目录删不掉）。预热在默认分支 head 变化时进行，写入临时目录后在锁内改名替换，克隆持共享锁，不会克隆到写了一半的缓存；预热失败保留原缓存。D-047 启动检查比较 projects/、cache/、runs/ 的 st_dev，不在同一卷则拒绝启动。scripted 会话不跑 go，给空缓存"
+    enforced_by: "test:session-go-cache-cloned"
+    status: active
+
+  - id: D-089
+    date: 2026-11-28
+    statement: "预热项目缓存在沙箱外进行，因此不得执行项目代码：只用 go mod download、go build ./...、go test -run '^$' -exec /usr/bin/true ./...（测试程序只编译不运行），不运行 go generate，GOTOOLCHAIN=local（不下载工具链）；环境从空开始，只放行代理与证书相关变量。由带标记文件的测试证明：库的 init、TestMain、测试 init 与 go:generate 在预热后都没有执行"
+    enforced_by: "test:warm-cache-runs-no-project-code"
+    status: active
+
+  - id: D-090
+    date: 2026-11-28
+    statement: "（取代 D-087 全文；新增 ⑥。第 5 层首次真实运行发现：沙箱内会话执行 find / 后读到了系统临时目录下其他程序的文件——denyRead 只含 owner 主目录与数据卷根，系统临时目录可读）补全 D-080：① allowRead 中镜像只含 repo.git/objects（clone --shared 的 alternates 目标，只读），不含 repo.git 的 config、HEAD、refs 与根目录；镜像 fetch 的凭据与推送相同，只经该进程环境注入，不进 argv 与配置文件；② 策略中的每个路径（allowRead、denyRead、allowWrite、PATH 的每一项）在生成时用 realpath 解析，启动前自检每一项存在；③ allowRead 的工具链等条目进 config.yaml keys 表，默认 owner，不由实现推断（工具链本身按 D-085 取自项目 mise.toml）；④ 会话环境的 git 配置按 D-082；⑤ 被沙箱拒绝的访问要留下记录写入运行目录（探测见 docs/probes/phase-1.md P6）；⑥ denyRead 由程序固定加入所有用户可写的公共区域，不依赖配置：全部用户目录的根、全部外接与数据卷的挂载根、系统临时目录（macOS 上 private 下的 tmp 与 var/folders）；会话需要的路径（会话仓库、运行目录、镜像对象、工具链、harness）照旧以 allowRead 放回。sandbox.deny_roots 只作额外补充。由真实沙箱测试证明：沙箱内读不到临时目录下另一目录的文件，find / 列不出它们的内容"
+    supersedes: D-087
+    amends: D-080
+    enforced_by: "test:sandbox-read-allowlist"
+    status: active
+
+  - id: D-091
+    date: 2026-11-28
+    statement: "（第 5 层首次真实运行发现：coder 不知道 run_id 与 result.json 的格式——提示词只写'按 protocol-run.yaml PF-RESULT 写'，而 spec 不在沙箱内——两次 bad_result 后第三次在文件系统里搜到了 spec 副本才写对）会话需要的一切都在运行目录内给全：context.md 写明本次 run_id、role，以及 result.json 的完整字段说明与一个合法示例（由 protocol-run.yaml 生成，不手抄）；提示词不得引用会话读不到的文件。会话超时由启动器硬性执行：到时限即终止整个进程组，不依赖调度节拍；harness 从输出流的 result 事件读取用量（轮数、token、费用）写入 runs.usage，读不到时记为未知而不是 0"
+    enforced_by: "test:session-context-self-contained"
+    status: active
+
+  - id: D-092
+    date: 2026-11-28
+    statement: "（owner 2026-11-28 同意；web 与 Telegram 的 [提交] 按钮做好之前的需求入口）收件目录 FOREMAN_HOME/inbox/：owner 放入的一个文件就是一次 owner 提交。文件格式即 protocol-intake.yaml 的 draft.json，并要求 ready=true、open_questions 为空、req_id 未被使用；foremand 每个调度节拍读取，按 E-SPEC 完整校验，通过则入库为 status=submitted，之后与 [提交] 相同：size=s 直接创建单个步骤，否则 hold=replan 交给 planner。处理过的文件移到 inbox/done/，被拒的移到 inbox/rejected/ 并在旁边写同名 .err.txt 说明全部原因；不处理符号链接、非普通文件与超过 256 KiB 的文件。inbox 在沙箱内不可读写。intake 会话与按钮做好后，本入口可保留"
+    enforced_by: "test:inbox-submits-requirement"
+    status: active
+
+  - id: D-093
+    date: 2026-11-28
+    statement: "（owner 2026-11-28 同意方案 A）cmd/foreman 只留命令行入口；daemon 的组装（Compose、App、各阶段接线、常驻循环）移到 internal/app；流水线场景测试与真实环境测试移到只含测试的 package internal/app/e2e。原因：组装代码约 1000 行而测试 4600 行，加入第 6 层测试后超出 C-03 的 4500 行，且之后每层还会增加。三者同属 cli 模块，MD-12 的'只有 cli 组装具体实现'不变；只搬代码，不改行为"
+    enforced_by: "test:module-deps"
+    status: active
+
+  - id: D-094
+    date: 2026-11-28
+    statement: "（第 6 层真实运行后，owner 2026-11-28 同意）合并的收尾：① squash 合并的提交信息末尾加 Co-authored-by 行，取 session_git.name 与 session_git.email，使 AI 写的提交在默认分支上可辨认（PR 由 owner 的 PAT 打开，squash 提交的作者归 owner）；② 合并成功后删除需求的远程分支（OP-14），删除失败只记录、不影响需求完成"
+    enforced_by: "test:merge-cleans-up"
+    status: active
+
+  - id: D-095
+    date: 2026-11-28
+    statement: "foreman status 与其他子命令的通道：常驻进程在 FOREMAN_HOME/db/foreman.sock 提供 Unix socket HTTP API（db/ 对沙箱 denyRead + denyWrite，目录 0700，socket 0600）。常驻进程未运行时，status 用只读方式打开数据库（不取锁、不迁移）显示能取到的内容，并明确说明常驻进程未运行；心跳超过 3 分钟未更新即视为未运行。花费取 runs.usage 的 cost_usd，按本地时间统计今天与本周（周一开始）"
+    enforced_by: "test:status-shows-daemon-state"
+    status: active
+
+  - id: D-096
+    date: 2026-11-28
+    statement: "（owner 2026-11-28：agent-crew 手写了 8000 多行 Telegram 客户端，'不要重复造轮子'只靠文字没有生效）外部服务的地址只允许出现在它的适配包里，并且通过登记的主流库访问：api.telegram.org 只在 internal/notify/telegram，api.github.com 只在 internal/forge；程序检查扫描非测试 Go 源码，在别处出现即失败。以后接入新的外部服务时在检查里加一行"
+    enforced_by: "check:service-hosts-confined"
+    status: active
+
+  - id: D-097
+    date: 2026-11-28
+    amends: D-096
+    statement: "（owner 2026-11-28 同意）D-096 的检查从'地址'扩大到'对外发出 HTTP 请求的代码'：非测试 Go 源码中构造出站 HTTP 客户端或请求（net/http 的 Client、NewRequest、Get、Post 等）只允许出现在 internal/forge、internal/harness、internal/notify 下；API socket 的服务端与本机客户端（internal/api）不算出站，单独列为允许。以后接入新的外部服务时在允许表加一行"
+    enforced_by: "check:service-hosts-confined"
+    status: active
+
+  - id: D-098
+    date: 2026-11-28
+    statement: "（owner 2026-11-28：按我的节奏做 intake）v1 的 intake 对话走 Telegram（web 在 v2）：① 只接受 notify.toml 配置的 chat；'/new' 开一份新草稿（多个项目时 '/new <项目>'，只有一个项目时可省），之后的普通文字归入最近活跃的草稿，'/cancel' 丢弃当前草稿；② owner 每发一条消息，foremand 写一行 intake_turns，并派一次 intake Run（与 code Run 同一启动器与沙箱，cwd 为项目默认分支的只读副本，可读代码以判断 size 与 current）；上下文按 PI-1 从库中的草稿与 intake_turns 重建，不续用会话 transcript；③ intake Run 写 draft.json 与 reply.md（给 owner 的回复，≤ 3500 字符），foremand 校验并更新草稿后把 reply 发给 owner；ready=true 且完整校验通过时回复带 [提交] [继续修改] 两个按钮，点 [提交] 与收件目录同一路径提交（D-092）；校验失败的原因进入下一轮 intake 的上下文；④ 同一草稿同时最多一个 intake Run，期间到达的消息排队，Run 结束后合并为下一轮；⑤ notify.toml 的键（chat_id、quiet_start、quiet_end、timezone）登记进 config.yaml 的 keys 表，由 config 包加载"
+    amends: D-012
+    enforced_by: "test:intake-telegram-turn"
+    status: active
+
+  - id: D-099
+    date: 2026-11-29
+    amends: D-093
+    statement: "（C-03 容量：internal/pipeline/state 到 3000 行上限）① MD-8 放宽一处：state 可以导入唯一一个纯计算的叶子 package internal/pipeline/state/decide（类型、Decide、DecideReq 与生成的转移表；不导入本仓库除 spec 外的任何 package、不访问数据库），tablegen 生成到 decide；C-01 的写者检查仍覆盖整个 state/ 目录；② D-093 的 e2e 拆为多个只含测试的 package（e2e、e2e/retry、e2e/merge、e2e/loop、e2e/live），共用的测试夹具放在非测试 package internal/app/e2e/kit，只允许被 internal/app/e2e/ 下的测试导入"
+    enforced_by: "test:module-deps"
+    status: active
+
+  - id: D-100
+    date: 2026-11-29
+    statement: "（owner 2026-11-29：optdesk 从 agent-crew 分离由 foreman 开发；crew 只保留服务与部署）接入大型多语言项目的前提，先做 Go 部分：① 多项目：一个 foremand 服务 config/projects/ 下的全部项目；每个项目独立的镜像、缓存、集成目录、push-halt 与基线健康；workers 与模型额度全局共享，调度按优先级跨项目取；多于一个项目时 intake 的 '/new <项目>' 必须带项目名；foreman status 按项目分组；② L0 只测受影响的包：项目 l0 命令可含占位 {affected_go_packages}，foremand 用 go list 的 Deps/TestImports/XTestImports 反查改动文件影响的包（与 optdesk ci-go.yml 同法）；改动触及项目配置 l0_full_on 列出的 glob 时退回 ./...；③ PR 正文：项目配置 pr.body_must_match（正则列表）在开 PR 前校验；正文中项目要求的行由 integrate 评审会话在结果里给出（pr_body_extra，纯文本），校验失败按 integrate 评审重试；④ CI：等待本次 head 上实际触发的全部 check（按路径触发的 workflow 没跑就不等），任一失败即 L1 失败，不依赖仓库的 required checks；⑤ 项目工具链来自项目仓库根目录的 mise.toml（D-085），由 owner 合入"
+    enforced_by: "test:multi-project-schedule；test:l0-affected-packages；test:pr-body-must-match"
+    status: active
+
+  - id: D-102
+    date: 2026-11-29
+    amends: D-072
+    statement: "① 会话与 L0 的 TMPDIR 移到短路径 系统短临时目录下的 fm-<run id>-<标签>（标签取 FOREMAN_HOME 与 run id 的短哈希，同一 Run 稳定、不同实例不冲突，macOS 上为 /tmp 的真实路径，整个目录路径 ≤ 32 字节，0700，foremand 在启动沙箱前创建并加入该 Run 的 allowWrite，Run 结束时删除，启动时清理无主的 fm-* 残留）；HOME、缓存副本、srt 设置仍在运行目录。原因：项目测试在 t.TempDir() 下建 unix socket（macOS 上限 104 字节），runs/<id>/ 再加测试名就超限（optdesk cmd/ot 实测：scheduler 报 socket path too long，测试挂起到超时）。② kill_run 的残留进程扫描改为匹配该 TMPDIR。③ L0 失败日志同时保留开头与结尾（go test 超时时 running tests 一行在开头）"
+    enforced_by: "test:l0-short-tmpdir"
+    status: active
+
+  - id: D-103
+    date: 2026-11-29
+    amends: D-087
+    statement: "access.yaml R0 的 localhost 端口绑定改为按项目声明：projects/<p>.toml 的 access.local_bind（布尔，默认关）为真时，该项目的会话与 L0 沙箱开启 srt allowLocalBinding（只允许绑定本机回环地址，不放开外网）。原因：optdesk 的 Go 测试大量在 127.0.0.1:0 起 HTTP 服务，沙箱默认禁绑定时整包测试失败；按角色区分没有实际收益，项目测试在 coder、reviewer、L0 中都要跑"
+    enforced_by: "test:local-bind-per-project"
+    status: active
+
+  - id: D-104
+    date: 2026-11-29
+    amends: D-088
+    statement: "项目体检：① 每个项目的默认分支头变化后（预热完成之后），在 L0 沙箱（与 check 阶段同一策略，含 access.local_bind）对该头的干净检出跑项目 l0，{affected_go_packages} 视为 ./...；同一头只跑一次，每项目每天最多一次，只在没有会话与 L0 运行时启动，命令以低优先级（nice）运行；启动时若该项目从未体检或配置/foreman 版本变化，也跑一次。② 未通过：该项目不再派发新的 code 会话（已在跑的不打断；review、integrate、merge 照常），失败摘要（命令、日志开头与结尾）记入 foreman status 与 daemon 日志，不发 Telegram、不询问 owner；下次体检通过即恢复。③ 原因：optdesk 接入时三个环境问题（模型 token、socket 路径、回环绑定）都在主干上就能复现，却被当作代码失败反复修复，花费约 1.7 美元；体检在花模型 token 前发现它们"
+    enforced_by: "test:project-health-gates-code"
+    status: active
+
+  - id: D-105
+    date: 2026-11-29
+    statement: "失败分类与对应处理者（D-104 体检与 check 阶段共用）：① 环境类——L0 日志或 srt 拒绝记录含沙箱拒绝特征（operation not permitted、socket path too long、被拒主机等，特征表为代码常量）：check 阶段产生 infra 事件（按 infra 退避只重跑 L0，不派 code 会话、不升级模型、不耗 fix_steps）；体检则按 D-104 ② 暂停该项目的新 code 会话；两者都追加到 FOREMAN_HOME 下的 foreman 问题记录（JSONL）并显示在 foreman status，处理者是 foreman 开发会话，不询问 owner。② 主干已有失败——体检失败且非环境类：不暂停项目，由程序经收件路径自动提交一个 size s 的修复需求（同一失败签名只提交一次，签名为包+测试名集合），处理者是 AI 流水线。③ check 阶段失败且非环境类时与基线对比：若该基线头当天体检已通过，直接视为本次改动造成的失败；否则只用 -run 精确复跑失败的测试于基线头（低优先级、复用缓存）；基线也失败的测试不阻塞本步（记为主干已有失败并按 ② 处理），只剩基线通过的失败时才走原有修复流程（S31/S32）。无法解析出失败测试名时不做对比，按原流程"
+    enforced_by: "test:failure-routing"
+    status: active
+
+  - id: D-106
+    date: 2026-11-29
+    statement: "补充 D-103 与 D-104：① access.local_bind 为真时，srt allowUnixSockets 只放行该 Run 自己的运行目录与短 TMPDIR（项目测试在 t.TempDir() 下 bind unix socket；optdesk internal/broker 实测被拒），其他路径的 unix socket（SSH agent、Docker 等）仍不可达；为假时不放行。② 体检与基线复跑的低优先级在沙箱外施加（nice 包住 srt 本身）：沙箱内调用 setpriority 被拒，打印的 Operation not permitted 曾把体检误判为环境类失败"
+    enforced_by: "test:unix-sockets-follow-local-bind"
+    status: active
+
+  - id: D-107
+    date: 2026-11-29
+    statement: "result.json 的纯说明性文字字段（findings 的 problem、close_when，note）超过 max_len 时截断到上限（以 … 结尾）照常接受，并把截断记录写进该次转移事件的 detail（daemon 日志可见），不再判 bad_result；字数按字符计（中文一字算一）。原因：optdesk 两次评审因中文描述超长（且当时按字节计）整份作废重跑，每次约 0.3 美元。对文字精确有要求的字段（pr_body_extra、guidance）仍按硬上限校验"
+    enforced_by: "test:result-text-cut-to-limit"
+    status: active
+
+  - id: D-108
+    date: 2026-11-29
+    statement: "可观测性第一步：① foremand 的日志改为 log/slog JSON 行，写入 FOREMAN_HOME/logs/foremand.jsonl 并按大小轮转（主流库，按 D-077 登记），stdout 仍输出同样内容的人读格式；转移、运行开始结束、失败原因、体检、问题记录等每行带 project、req、step、run 字段（有则带）。② 失败现场保留：outcome 不是 ok 的 Run（infra、bad_result、check_failed 等），其运行目录中的会话输出、result.json、L0 日志、srt 设置移到 FOREMAN_HOME/runs-failed/<run id>/ 保留 7 天，启动与每日清理过期项；缓存副本与工作区不保留；成功的 Run 照旧立即删除。原因：optdesk 接入时多次只能靠复现猜失败原因"
+    enforced_by: "test:failed-run-kept"
+    status: active
+
+  - id: D-109
+    date: 2026-11-29
+    statement: "补充 D-107：reviewer finding 的 severity 写成 info、nit、suggestion、low、trivial、note、optional 等表示不阻塞的词时按 minor 接受并记录到转移事件 detail，不判 bad_result；其他未知取值仍判 bad_result。原因：optdesk 一次评审因 severity \"info\" 整份作废重跑"
+    enforced_by: "test:result-severity-normalized"
+    status: active
+
+  - id: D-110
+    date: 2026-11-29
+    statement: "多项目下的失败兜底：① 全局熔断——模型鉴权失败（会话输出含 Not logged in、401、invalid api key 等，特征表为代码常量）立即触发；或 30 分钟内两个及以上项目出现 D-105 环境类失败时触发。触发后所有项目暂停派发新的会话与 L0（运行中的不打断），只追加一条 foreman 问题记录并显示在 foreman status 顶部，不发 Telegram；foremand 以不同版本或配置重启、或开发会话执行 foreman resume-all 后解除。② 暂停分流——H5（救援连续失败）与 H7（基础设施故障达上限）属于技术问题，不再发 Telegram 询问 owner，改为写入 foreman 问题记录并在 foreman status 显示为等待开发会话；H1、H2、H3、H4、H6 仍询问 owner。③ 处理命令——foreman resume <req> 与 foreman cancel <req> 经 Unix socket API 回答该需求当前的暂停询问（等同 answer=resume / answer=drop，沿用现有状态机行；cancel 关闭该需求的 PR 并删除远端分支）；对没有暂停询问的需求，cancel 先使其进入暂停再回答 drop；只读模式（daemon 未运行）下拒绝执行。原因：owner 无法判断 AI 写的代码为什么失败；foreman 自身故障（如模型 token 未读取）会在每个项目各自重试、成倍浪费；optdesk R-optdesk-6 需要取消却没有任何命令"
+    enforced_by: "test:failure-fallback-multi-project"
+    status: active
+
+  - id: D-111
+    date: 2026-11-29
+    statement: "会话上下文与规格完整性：① reviewer 上下文加入需求 boundaries（owner 或 intake 写的约束，不是 coder 的话，不构成锚定），diff 触及 boundaries 时给 blocking finding；原 reviewer 只见 goal 与 outcome，optdesk R-optdesk-5 的修复步骤越界删 fixtures 未被拦下。② coder 重试时上下文带本步骤最近 2 次 coder Run 的 note 与结局，避免升级到 Opus 后重新摸索；reviewer 仍不见 note（ACR-15）。③ MD-15：modules.yaml 列出的 package 必须已有代码或登记在 planned 中；原因：internal/role/rescuer 列在 modules 中却从未排入任务，重试耗尽后救援 Run 永远 pending，2 小时后转 H5，直到 2026-11-29 才发现"
+    enforced_by: "test:reviewer-sees-boundaries"
+    status: active
+
+  - id: D-112
+    date: 2026-11-30
+    statement: "实现 rescuer（internal/role/rescuer），补上重试耗尽后无人执行救援 Run 的缺口（D-111 ③ 发现）：① 调度器像 planner 一样派发 pending 的 rescuer Run（step 级与需求级），Opus、在会话仓库内只读运行（可读代码、跑只读命令，只写 result.json）；② 输入为需求笔记（protocol-run.yaml role_overrides.rescuer）：程序从 E-REQ、计划、E-RUN（含 note，D-111）、E-FIND、检查日志拼成固定四节，不另让模型维护笔记，避免流水账与额外成本；若救援仍因缺上下文失败，再考虑由模型维护\"关键决定\"一节；③ 结果按 protocol-run 的 decision 与 guidance 发 rescue_decision，结果无效或会话失败发 rescue_failed（S26 → H5，按 D-110 交给开发会话）；④ internal/pipeline/escalate 从 modules 删除：上限与救援路由已由 state 的 escalate 伪目标展开实现"
+    enforced_by: "test:rescuer-runs-and-decides"
+    status: active
+
+  - id: D-113
+    date: 2026-11-30
+    statement: "补充 D-047 ① 取锁：foremand 取不到目录锁时先等待旧进程释放（foreman daemon --lock-wait，默认 60s，0 为立即失败），等待中只记一行日志并写出持锁进程的 pid（锁文件内记录，仅供显示，授予目录的仍只是 flock）；超时后按原样拒绝启动并打印原因。原因：重启时新进程常在旧进程收尾前启动而失败"
+    enforced_by: "test:daemon-waits-for-lock"
+    status: active
+
+  - id: D-114
+    date: 2026-11-30
+    statement: "补充 D-100 ④ 的 L1 判定：同一 head 上同一 workflow 有多次运行（如 PR 关闭再打开）时只计最新一次运行（run id 最大）的 check run，被取代的旧运行的失败不再使 L1 判红；不属于任何 Actions 运行的 check run 照旧计入。原因：optdesk #4436 重新打开后新一轮全部通过，旧一轮的失败仍使 L1 一直失败，修复次数耗尽后进入救援"
+    enforced_by: "test:l1-verdict-ignores-superseded-attempt"
+    status: active
+
+  - id: D-115
+    date: 2026-11-30
+    statement: "CI 门禁：向 dev/v1 或 main 推送时，pre-push 钩子查询 GitHub（公开 API，不读 token）被推送提交的 workflow 运行，test workflow 只认最新一次运行（run id 最大）；它未完成或未成功、或没有运行就拒绝推送；一次推送多个 ref 时 pre-commit 只检查第一个，由分支保护兜底，并提示先推到 ci/<名字> 跑 CI。推送 ci/** 与其他分支不检查；API 不可达或返回异常时拒绝（fail closed）。CI 失败的摘要由 workflow 写成 annotation，一次 API 调用即可读到失败的测试名与断言。原因：foreman 自己的 CI 两次红了很久无人发现（58f9b91 起连续 7 次推送），提醒依赖有人在场，门禁不依赖"
+    enforced_by: "test:prepush-refuses-untested-commit"
+    status: active
+
+  - id: D-116
+    date: 2026-11-30
+    statement: "无效结果带出信息：会话结果无法识别（未知 status、校验失败）或是 access_request 时，按 bad_result 处理，但 detail 带上原始 status 与会话自己写的说明（note、summary、reason、access 的 resource 与 reason），经 privguard 脱敏、折叠控制字符、截到 300 字符，记入 runs.note，显示在 foreman status 与救援笔记里。access_request 的分级、owner 批准与授予（access.yaml、S78–S82）暂不接入：沙箱尚不能应用授予、资源到等级没有结构化映射、永久授予不写回项目声明，接入只会让 R1 重跑到上限、让 owner 批准一个不生效的按钮；等第一次真实申请时再补这三项后接入。原因：owner 2026-11-30 要求识别不了也要把信息提供出来"
+    enforced_by: "test:bad-result-detail-reaches-rescue-and-status"
+    status: active
+
+  - id: D-117
+    date: 2026-11-30
+    statement: "修改宪法 C-06（owner 2026-11-30 批准，H6）：单个 package 的测试在 CI（-race）下 ≤ 180s，CI 测试作业总时长 ≤ 10min；test budget 步骤超限即让 CI 失败（不再 continue-on-error），作业 timeout-minutes 设为 10。原因：原 30s/5min 在 GitHub 的 -race 运行下 8 个包超标（最慢 118.6s）、总时长 6–8 分钟，预算检查每次都失败却不阻塞，使真正的失败不显眼；180s 留出约 50% 余量"
+    enforced_by: "check:test-budget"
+    status: active
+
+  - id: D-118
+    date: 2026-11-30
+    amends: D-115
+    statement: "（补充 D-115）pre-push 门禁默认用公开 API；环境变量 FOREMAN_GATE_TOKEN_FILE 指向 token 文件时带 Authorization 请求头查询（未登录额度每地址每小时 60 次，被本机其他脚本用完后门禁会拒绝一切推送）；额度用完时拒绝并在提示中说明原因。开发会话推送时设置该变量；轮询 CI 一律带 token"
+    enforced_by: "test:prepush-refuses-untested-commit"
+    status: active
+
+  - id: D-119
+    date: 2026-11-30
+    statement: "外部调用节制：① 等待 CI（waiting ci）与合并阶段的轮询不跟随 daemon tick（5s）：同一步骤两次 GitHub 轮询至少间隔 60s，进入等待满 15 分钟后至少间隔 180s；分支头变化或 PR 事件后回到 60s。② integrate 只在需求分支头与上次成功推送的提交不同时才 push（连同 push 前后对默认分支的 ls-remote），否则跳过。③ 没有需求在等待 CI 或合并时，除 /rate_limit 的过期刷新外不调用 GitHub。原因：实测设计为每 5s 一次 push、两次 ls-remote、4 次 REST，一个需求等 CI 一小时约 2000 次 git 网络操作与 2900 次 REST 请求（owner 2026-11-30 要求降低对 GitHub 的固定调用量）"
+    enforced_by: "test:ci-watch-polls-at-bounded-interval"
+    status: active
+
+  - id: D-120
+    date: 2026-11-30
+    statement: "公共资源监控（补全 design/resources.yaml 已规定而未实现的部分）：① History 接入 Gate，按小时写 resource_usage（GitHub REST/GraphQL 调用数、模型 token 与 cost_usd，按项目与调用方归因）。② foreman status 显示 GitHub REST/GraphQL 剩余/上限与重置时间、模型各窗口剩余，以及最近一小时的 GitHub 调用数。③ 告警：资源低于 warn 每 6 小时最多一次、低于 floor 或被标记耗尽时立即，发 Telegram 给 owner 并写入 status；异常消耗：最近一小时 GitHub REST 调用数超过过去 7 天同项目小时中位数的 5 倍且不少于 300 次，或当天模型费用超过过去 7 天日中位数的 3 倍且不少于 5 美元，告警一次（同类 6 小时内不重复）。④ 单个需求累计模型费用超过该项目最近 20 个已合并需求费用中位数的 5 倍（不少于 1 美元、样本不足 5 个时按 3 美元）时，该需求进入 owner hold（与 H4 同一询问，说明费用与中位数）。原因：owner 2026-11-30 要求对 GitHub、模型 token 等公共资源有监控，防止不正常消耗"
+    enforced_by: "test:abnormal-usage-alerts-owner"
+    status: active
+
+  - id: D-121
+    date: 2026-11-30
+    statement: "会话的 context.md 末尾写明运行目录的绝对路径，并说明 result.json、plan.json、draft.json、reply.md 写在那里而不是仓库里。原因：提示词只说\"写在 run directory\"，环境里也没有任何变量指出它；owner 首次从 Telegram 提需求时 intake 会话把 draft.json 写进了仓库副本，foreman 报 draft.json missing"
+    enforced_by: "test:context-names-run-directory"
+    status: active
+
+  - id: D-122
+    date: 2026-11-30
+    statement: "（owner 2026-11-30）foreman 经 Telegram 找 owner 时（intake 的提问、救援的 ask_owner），owner 做的是选择，不是验证：会话能查到的事实（代码、历史、可读的日志与数据）自己查；查不到的事实写成 unknowns，由开发或部署后验证，不让 owner 去执行查询、看日志或查资料。提问必须让 owner 不做调研就能回答：问题、现状、基本原因、两到三个方案及优缺点、推荐方案。查不到的生产数据今后由诊断器提供：程序确定、可配置的只读权限（读日志、读数据），AI 只在其结果上分析；模型会话本身不持有凭据与数据访问权限（模型不可控，即使有限制），由程序代为读取、脱敏后交给模型（诊断器另立决定，见 docs/dev/plan.md）。当前落点：intake.go 的 How to draft 与 prompts/rescuer.md"
+    enforced_by: "none"
+    coverage:
+      D-122: "none: 提示词规则，模型行为无法用确定性测试判定；诊断器落地时补测试"
+    status: active
+
+  - id: D-123
+    date: 2026-11-30
+    amends: D-122
+    statement: "（owner 2026-11-30 评审 D-122 后定）① 大部分决定由会话按推荐方案直接做，不问 owner、不等超时；做了哪些决定写进需求的已决事项（intake 的草稿、救援的 note），owner 事后可见。② 只有以下几类必须 owner 选择：A 权限——新增或扩大访问权限、凭据、数据库角色与 GRANT；B 数据——数据库迁移、删除或改写已有生产数据、回填；C 不可逆或对外——推 main、对外发布、对外部服务（券商、付费 API）的写操作；D 钱——超出需求费用 hold 线、新的付费服务；E 范围——放弃需求、扩大需求范围、删除用户可见功能；F 护栏——改宪法、门禁、分支保护、privguard 规则。③ 问题的详略随复杂度：简单的一句话加推荐；复杂的写问题、现状、原因、方案及优缺点、推荐；Telegram 能展示的有限，宁短勿全。④ 会改变方案的未知项不能直接带过：方案要对两种情况都成立，属于 A–F 时才转成问题。⑤ 回复里的事实分查证（带来源：代码位置、日志原文、查询结果）与推断。⑥ 查不到的生产数据由诊断器（spec/design/prod-access.yaml，D-021）提供：foremand 代为只读读取、脱敏，模型不持有凭据；诊断器输出与 PR 正文都过 privguard"
+    enforced_by: "none"
+    coverage:
+      D-123: "none: 分类与详略由提示词约束；结构化问题对象（类别字段 A–F、程序校验）作为后续任务"
+    status: active
+
+  - id: D-124
+    date: 2026-11-30
+    statement: "（owner 2026-11-30 选 A）进度只有一个事实来源，给 owner 看的进度全部由程序生成，AI 不手写进度。① 要做的事一律是 foreman 数据库里的需求（含未开工的低优先级需求），不留在笔记或对话里；推动靠调度器按优先级分配名额。② foreman 自身登记为只跟踪项目（tracking_only）：foremand 不为它启动会话、不合并；开发会话每个任务先建需求（foreman req add），提交信息带 Req: <需求 id> trailer，foremand 从 dev/v1 的 git 历史把需求标为完成。③ 每日简报：每天 09:00（项目时区）经 Telegram 发一条，按项目分组：昨天合并、进行中需求及所在阶段、等 owner 的事、超过 3 天无状态变化的需求（标出）、当日与本周费用、模型额度窗口；数据取自 work.db、global.db 与 git，不调用模型。④ 隐私：简报、foreman status 与 PR 正文发出前经 privguard P2 扫描，扫描规则加项目本地敏感词表（config 目录，不进仓库：账户与网关别名、持仓标的等）；命中则该行替换为占位并在 status 提示。⑤ docs/dev/plan.md 只写变化慢的内容（路线图、不做清单、技术债）；其中\"进行中 / 等 owner\"一节在简报上线后删除"
+    enforced_by: "test:daily-digest-from-records；test:tracking-only-req-done-from-trailer；test:digest-redacts-local-terms"
+    status: active
+
+  - id: D-125
+    date: 2026-11-30
+    amends: D-124
+    statement: "只跟踪项目的需求\"完成\"不走状态机（E-REQ 不持有状态，状态机没有无步骤需求到终态的转移）：foremand 每小时 fetch 一次被跟踪分支（与 D-119 节流同一量级），把带 Req: <需求 id> trailer 的提交记入 work.db 表 tracked_done(req_id, sha, committed_at)；foreman status、每日简报与 web 读这张表判定完成。简报的费用改为\"昨天\"与\"本周\"（09:00 发出时\"今天\"只有 9 小时，没有意义）"
+    enforced_by: "test:tracking-only-req-done-from-trailer"
+    status: active
+
+  - id: D-126
+    date: 2026-11-30
+    statement: "（owner 2026-11-30：隐私必须自动、走程序）所有出站通道在离开本机前由程序过 privguard（P2、P4 与项目本地敏感词表（D-124 ④）），不靠模型自觉。2026-11-30 核查：dev/v1 上 privguard 只用于 Redact（日志、findings 进 context），会话分支推送的 diff 与提交信息、PR 文本、Telegram 消息均未扫描（被管项目只有推送后的 CI gitleaks）。① 推送：foremand 推送会话分支与集成分支前扫描 base..head 新增行与提交元数据；命中则拒绝推送，记一条 check finding（文件:行、规则 id，不含命中内容）交给 coder 修复，按 check 失败重试计数。② PR 标题、正文与评论：命中行替换为占位，pr.body_must_match 必需行被替换时按其检查失败。③ Telegram：所有出站消息（提问、intake 回复、通知、简报）命中行替换为占位。④ foreman status 等 CLI 输出同 ③。⑤ 类型强制：forge 的写操作与 Telegram 发送只接受 privguard.Checked，该类型只能由 privguard 的扫描或脱敏函数构造；新增出站通道不经它即编译失败"
+    enforced_by: "test:push-refused-on-private-diff；test:outbound-text-requires-checked"
+    status: active
+
+  - id: D-127
+    date: 2026-11-30
+    statement: "（owner 2026-11-30：隐私扫描是接入的标准配置，必须配置，现有项目同样适用）项目接入的隐私必备项，由 foremand 启动检查与每次重载配置时按项目检查，缺任何一项该项目不被服务（不派任何会话、不推送），status 与 Telegram 写明缺什么：① 全局敏感词表（CF-13）可读；② 项目敏感词表 config/projects/<项目>.terms.txt 存在且可读（可以只有注释，表示已确认该项目没有额外敏感词），扫描用全局与项目词表的并集；③ 出站隐私闸门（D-126）对所有项目始终开启，配置中没有关闭它的键；④ 项目仓库在 PR 与推送上运行密钥扫描（gitleaks 或同等工具）的 workflow，接入时经 GitHub API 读取 .github/workflows 判定，没有则为缺项（workflow 由 owner 添加，foreman 的 token 没有 workflows 权限）。接入流程的第一步就是这四项；现有的 optdesk、foreman-sandbox 在本决定实现时同样检查"
+    enforced_by: "test:project-not-served-without-privacy-config"
+    status: active
+
+  - id: D-132
+    date: 2026-11-30
+    supersedes: D-131
+    amends: D-126
+    statement: "（取代 D-131 全文；owner 2026-11-30：代码开源，GitHub 那边隐私要管牢；Telegram 有 token 验证、owner 自己要看账户信息，只要不发密钥即可，不要过度）出站检查分两档。一、进入 GitHub 的内容（推送的提交、PR 文本、合并信息）保持全量：P2、P3（文件类型、大文件 >1 MiB、二进制）、P4 与本地敏感词表。D-126 推送前只扫净 diff 有漏洞（前一步骤加入、后一修复步骤删除的行随分支历史公开），故：① check 阶段对步骤的改动（新增行、每个提交的元数据、P3）跑同一扫描，命中即 check_fail，finding 给出文件@提交:行与规则，coder 在步骤合回之前修好；② 推送闸门对 base..head 每个提交逐一扫描新增行、元数据与 P3，作为兜底，命中按 l1_fail 进入修复步骤（推送发生在 integrate 步骤 waiting(ci)），修复无法清除历史中的命中时按 fix_steps 上限进入 rescue；P3 的允许类型 = 内置白名单加该项目在扫描基点已有的文件类型，新类型与禁止类型照拦；③ foremand 自己写入提交信息的 Step-Head trailer 在扫描前去掉。二、只给 owner 看的内容（Telegram 全部消息、每日简报、foreman status）只拦密钥（token、私钥、URL 中的凭据），路径、账户名与敏感词表不拦；仍只接受 privguard.Checked（notify 可导入 privguard）。D-124 ④ 中简报与 status 套用敏感词表的部分由本决定取代，其测试改为 test:digest-redacts-only-secrets"
+    enforced_by: "test:check-refuses-private-step-diff；test:push-refused-on-private-diff；test:outbound-text-requires-checked；test:digest-redacts-only-secrets"
+    status: active
+
+  - id: D-133
+    date: 2026-11-30
+    supersedes: D-130
+    amends: D-127
+    statement: "（取代 D-130 全文；OB-8 改为报告加基线：optdesk 默认分支实扫 4060 处命中，绝大多数是锁文件哈希与测试假数据，逐条确认不可行）项目接入流程为 spec/design/onboarding.yaml 的 OB-1..OB-18：先识别语言（OB-18），再声明、隐私、工具链与环境、基线、入口与通知，每项由 foremand 检查并记录，命令 foreman onboard <项目> 立即执行并按编号列出结果与由谁处理。每种语言由语言 profile（D-020）提供工具、L0 命令、受影响范围判定、缓存与沙箱路径，OB-9、OB-10、OB-12、OB-13 按语言逐一检查；没有 profile 的语言须先补 profile，或由 languages_excluded 声明其目录不归 foreman 改动。敏感词表不一定有内容：全局表与项目表不存在时 foremand 按模板自动创建（只有注释），status 标为\"未经 owner 确认\"，不阻断。生效分两档：隐私项（OB-4..OB-8）立即对所有项目（含现有项目）强制，不通过即不服务；其余各项对新接入项目强制，对现有项目（optdesk、foreman-sandbox）在各语言 profile 实现前只报告不阻断，profile 全部实现后转为强制。OB-8 的做法：接入时对默认分支全部 tracked 文件跑一次 privguard P2 与敏感词表，结果按规则与类别汇总（每类处数与命中最多的文件）写入接入报告并作为该项目的隐私基线；只有敏感词表（全局与项目）命中阻断，须修复或由 owner 从词表删除该词后才算通过；其余类别只报告，因为 D-132 的闸门只放行不含命中的新增内容，存量不会增加"
+    enforced_by: "test:project-not-served-until-onboarded；test:onboarding-detects-languages；test:project-not-served-without-privacy-config"
+    status: active
+
+  - id: D-134
+    date: 2026-11-30
+    statement: "（D-123 的后续：结构化问题对象，由程序校验）① 救援会话 decision=ask_owner 时，结果必须带 ask 对象：category（A–F，含义同 D-123 ②）、title（≤60 字，一句话说要选什么）、situation（≤300 字，现状与原因）、options（2–3 项，每项 id、label ≤20 字、effect ≤120 字写选了之后会发生什么与代价）、recommended（某个 option id）、facts（[]{text, source}，source 为代码位置、日志原文或查询，没有来源的写进 inferred）、inferred（[]string）。缺 ask、category 不在 A–F、字段超长、recommended 不在 options 中，foremand 判为 bad_result（按现有 bad_result 规则重跑）；category 不属于 A–F 的事由会话按推荐自己决定，不得 ask_owner。② 救援会话不得直接选 drop_requirement（属 E 类）：需求级救援要放弃需求时必须 ask_owner 且 category=E；直接给出 drop_requirement 判为 bad_result。owner 的回答仍可选择放弃。③ 程序自己发起的问题同样带类别：H4 费用超线为 D，H6 护栏改动为 F，其余 H 项按其触发原因在代码中写定类别。④ Telegram 只发紧凑形式：类别标签、title、situation、各选项（label + effect，推荐项标出）、按钮；总长 ≤1200 字，超出时 situation 截断并注明完整内容见 foreman status；facts 与 inferred 不发 Telegram，只在 foreman status 的待 owner 一节与需求记录中显示。⑤ asks 表增加 category 列与结构化内容（JSON），旧记录 category 为空、照常显示"
+    enforced_by: "test:ask-owner-needs-category；test:rescuer-cannot-drop-requirement；test:telegram-ask-compact"
+    status: active
+
+  - id: D-135
+    date: 2026-11-30
+    statement: "（D-020 的落地）语言 profile 按 spec/design/profiles.yaml：一种语言一个 profiles/<lang>/（profile.toml 机器读 + rules.md 短规则），首批 go、typescript、python。识别以清单文件所在目录为语言根，一个仓库可有多个根；生成代码不计入。L0 只对本步骤改动涉及的语言与根运行该 profile 的命令（受影响范围：go 沿用 D-100 的包判定；typescript 用 tsc 全量类型检查加 eslint 与 vitest related 针对改动文件；python 用 ruff 针对改动文件加该根全部 pytest），命中 full_on 改跑全量；项目可用 [profile.<lang>] 覆盖命令，旧的顶层 l0 等价于 [profile.go] l0。工具版本只来自 mise.toml，依赖在预热阶段装入每项目缓存，L0 在沙箱内断网运行。OB-9、OB-10、OB-12、OB-13、OB-18 按此逐语言检查"
+    enforced_by: "test:onboarding-detects-languages；test:profile-selected-by-extension；test:l0-runs-only-touched-languages"
+    status: active
+
+  - id: D-136
+    date: 2026-11-30
+    statement: "（D-055 ④⑤ 的落地，owner 2026-11-30 定）keeper 按 spec/design/keeper.yaml：foreman keeper 子命令看护 foremand 与 services.toml 声明的 host 服务（子进程、按 pid.json 认领、退避拉起、日志轮转）；合并后按 deploy_paths 自动部署 deploy=auto 的服务（构建产物进 releases/<sha>/、同仓库同提交共用构建、原子切换 current、settle 失败自动回滚、保留 keep 个版本）；命中 deploy_hold_paths 不部署、发 B 类结构化提问；foreman 自身从 dev/v1 的 CI 通过头部署，main 每周快照；不做开机自启；迁移顺序 foreman → optdesk-serve → optdesk-scheduler → optdesk-pyside，每切一个观察一天"
+    enforced_by: "test:keeper-deploy-rollback；test:keeper-prunes-releases；test:keeper-shares-build；test:keeper-hold-path-asks-owner；test:keeper-adopts-running-service；test:selfupdate-rollback"
+    status: active
+
+  - id: D-137
+    date: 2026-11-30
+    supersedes: D-101
+    statement: "（取代 D-101，补上它留待的情形：改动 contracts 的需求，R-optdesk-18）项目配置 pr.body_append（纯文本）追加到每个 PR 正文末尾；开 PR 前按 pr.body_must_match 校验，不匹配则该次 integrate 失败并记录原因（不开 PR）。项目专用行由提交决定：① 编码会话可在提交信息中写 trailer 'PR-Body: <一行>'，integrate 汇总该需求全部提交的 PR-Body 行（同一前缀以最后一次为准，前缀为第一个 ': ' 之前的部分）；② pr.body_append 中某行与汇总行前缀相同时被汇总行取代，其余照旧追加；③ 结果仍按 pr.body_must_match 校验；④ PR 已开而正文与新算出的不同时，integrate 更新该 PR 正文（经 forge），使重跑的 CI 读到新正文；⑤ coder 提示词说明：项目规则要求 PR 正文写某行时用 PR-Body trailer，不要因 CI 读 PR 正文而报 spec_conflict 或 access_request"
+    enforced_by: "test:pr-body-line-from-trailer；test:pr-body-updated-on-open-pr"
+    status: active
+
+  - id: D-138
+    date: 2026-11-30
+    statement: "（R-optdesk-18 事后：CI 同一原因失败 4 次、会话两次指出原因仍被重派）① 重复失败：同一需求的 L1/L0 失败按签名（失败的检查名 + 去掉数字与提交号后的首条失败原因）计数，同一签名第 2 次出现时不再派 code 步骤，直接触发救援，救援笔记附历次失败原因与 coder note；② foreman 缺陷（会话在结果中声明 foreman_defect，或救援会话在同一失败签名重复后判定：原因在 foreman 控制的产物上——PR 正文、CI 读取的 foreman 生成内容、沙箱或权限配置——任何会话都改不了）：需求进入 hold=foreman，不派发会话、不耗重试；按 D-105 ① 追加到 foreman 问题记录，显示在 foreman status 与每日摘要；向 owner 发一条结构化询问（类别 F，D-134），选项：等 foreman 修复（推荐、默认）、放弃该需求、按会话给出的绕过办法继续（仅当会话给出了绕过办法）；不通知开发会话，因为没有常驻的开发会话。foremand 新版本启动（keeper 部署）时，每个 hold=foreman 的需求自动恢复一次；恢复后同一失败签名再次出现，回到 hold=foreman，新的询问注明“上次修复没有解决”。owner 选择放弃则需求结束（owner 的选择，允许）；不回答则保持暂停，每日摘要列出，不消耗任何费用；③ H4 预算提醒的正文附该需求最近 3 次失败的签名与原因，让 owner 能分辨空转与需求本身大"
+    enforced_by: "test:repeat-failure-goes-to-rescue；test:foreman-defect-holds-requirement；test:budget-ask-shows-failures"
+    status: active
+
+  - id: D-140
+    date: 2026-11-30
+    supersedes: D-139
+    amends: D-136
+    statement: "（owner 2026-11-30 批准；事因：keeper 把 foreman status 当健康探针、解析 sessions (N running) 当忙闲，两者都误导——status 在没有任何会话能启动时照常应答，foremand 停止后 status 还读数据库报 4 个会话在跑；D-139 的 drain.json 让 keeper 伸手改服务的状态文件）服务与 keeper 之间用 HTTP 说话，keeper 不为任何服务定义健康或忙闲。① 健康由服务自己定义，经 GET /health 暴露：200 健康、503 不健康（可带 JSON {ok, reason}）；keeper 只读状态码（settle 与 restart_unhealthy 都用它），不解释响应体。② 部署前协议（services.toml 新增可选键 lifecycle，URL 前缀，只允许 127.0.0.1 或 localhost；与 busy_check 互斥）：构建、selfcheck 之后、切换之前，keeper POST <lifecycle>/drain（带 ttl_seconds），服务停止开始新工作、已在做的做完；keeper 轮询 GET <lifecycle>/drain → {draining, ready, waiting_on}，ready 后才切换，然后照常 SIGTERM 停旧进程；部署以任何结果结束（成功、失败、回滚、放弃、取消）后 keeper POST <lifecycle>/resume。期限沿用 D-139 的 2 小时（deploy.drain.max），到期放弃本次部署、发 resume、经 Outbox 通知 owner、不自动重试。服务进程不在运行则直接切换；进程在运行而接口出错算未 ready，绝不当作 ready；draining=false（服务重启丢了排空状态）时重发 drain。服务端 ttl 过后自行撤销排空，keeper 启动时对每个 lifecycle 服务发 resume，所以崩溃的 keeper 不会永久停掉服务。没有 lifecycle 的服务保持原行为（busy_check 或直接切换）。③ 取代 D-139：不再有 keeper/drain.json、deploy.Drain 与 internal/app 的排空标记；foreman status 的排空显示改由 foremand 经 Unix socket 的 status 给出。④ foremand 在 runtime.toml 的 api.listen（默认 127.0.0.1:27740，只允许 127.0.0.1 或 localhost）上另开 TCP listener，只挂 GET /health、GET|POST /lifecycle/*，状态与命令接口仍只在 Unix socket。⑤ foreman 的健康定义（spec/design/keeper.yaml foreman_self.health）：主循环近期（3 分钟）跑过调度，且最近 10 分钟内没有「会话启动失败、其后无成功启动」（2026-11-30 16:29 事故：每次启动都 fork/exec 失败而无人察觉）；排空、熔断、项目体检失败不算不健康。⑥ foreman 的排空：排空期间不启动任何新 Run（接在 sched.Deps.Halted，与全局熔断同处），运行中的不打断；没有 status=running 的 Run 时 ready；ttl 过后自动撤销。⑦ keeper 内置的 foreman 声明与其他服务一样用 HTTP 的 health 与 lifecycle；新版本切换前的 foreman version selfcheck 保留；health 现在对 foremand 生效，restart_unhealthy 与 port_busy 照常适用"
+    enforced_by: "test:deploy-drain-over-http；test:deploy-drain-builds-then-drains；test:deploy-drain-resumed-without-switch；test:deploy-switches-at-drain-deadline；test:keeper-resumes-drained-on-start；test:keeper-health-is-status-code；test:services-lifecycle-validated；test:foreman-health-follows-launches；test:foreman-health-needs-recent-tick；test:foreman-drain-expires；test:scheduler-starts-nothing-while-draining；test:lifecycle-listener-loopback-only；test:status-shows-drain；test:keeper-self-declared-over-http；test:selfupdate-rollback"
+    status: active
+
+  - id: D-141
+    date: 2026-11-30
+    amends: D-086
+    statement: "（owner 2026-11-30 批准；事因：2026-11-30 16:29 起所有会话启动都失败，持续 1.5 小时无人察觉；会话也可能静默挂起而没有任何东西发现）Run 生命周期：foreman 对自己启动的每个 Run 负责（planner、coder、reviewer、rescuer 会话都是沙箱内的无头进程，stream-json 写入 stdout.log）。① 没有启动：启动须在启动宽限（recover.StartGrace，60 秒）内得到确认，失败重试一次，仍失败按 infra 结束（commit 76eebd1 已实现，本条只引用）。② 静默：运行中的会话，其 stdout.log 在 run.silent_after（默认 15 分钟）内没有新事件即视为静默；若末条事件是尚未返回结果的 Bash tool_use 且带 timeout 参数，期限取 timeout + run.silent_bash_grace（默认 5 分钟）与 silent_after 中较大者。计时以 foremand 的时钟观察 stdout.log 大小的变化为准（流中只有部分事件带时间戳，不用文件 mtime），事件自带的时间戳只在更晚时才采用；foremand 重启后从重启时刻重新计。处理：终止该会话的进程组（先读入它已写的结果文件，有则按结果处理）；coder 与 reviewer 会话发 session_silent 事件，步骤计数 silent 未满（上限 1）时回到 queued 重新派发，新 Run 的 context.md 多一节提示 “previous attempt went silent after <末条事件摘要>”（coder 与 reviewer 都有），会话分支上已提交的内容保留；同一步骤第二次静默交给现有救援路径（escalate，rescuer 选 retry 时 grant_one 再给一次）。planner、rescuer、intake 会话静默按超时处理，进入各自已有的失败流程。不做会话续接（--resume）：沙箱 HOME 每个 Run 独立并在结束时清理，续接无从谈起——本期未做。③ 无有效结果而结束：会话进程退出、没有结果文件，且 stdout.log 的最终 result 事件是可重试的 API 错误（is_error，文本含 HTTP 408、500、502、503、504、529 或 overloaded_error、api_error、Unable to connect、ECONNRESET、ETIMEDOUT；429、鉴权、请求无效类不算）时，在同一个 Run 里重新启动一次（本次的 stdout.log 与 stderr.log 改名留存）；第二次仍如此则按原有流程（bad_result 或 infra）。④ 系统性失败：10 分钟内有两个及以上不同的 Run 以同一失败签名失败（签名沿用 D-138：检查名加去掉数字与提交号的首条失败原因；会话启动失败、infra、bad_result、静默、check_fail、l1_fail 都计），向 owner 发一条 Telegram 通知（中文，写明什么失败、哪些 Run、签名、最近一条错误摘录），经现有 notify 路径发送，同一签名在其后 1 小时内不再重复；该签名 1 小时内没有再出现才重新计。只通知：不暂停派发，不改 /health 与 D-140 的健康定义，不触发 D-110 熔断。去重状态只在内存中，foremand 重启后可能就同一签名再通知一次。⑤ 保留正常结束的事件流：outcome 为 ok 的 Run 删除运行目录前，把 stdout.log 复制到 FOREMAN_HOME/runs-ok/<run id>/，只保留最近 run.keep_ok_streams（默认 20）个，更旧的删除，用于日后校准阈值；runs-ok/ 在 runs/ 之外，不影响 D-086 的目录数不变量；非 ok 的 Run 仍按 D-108 保留 7 天。阈值键：run.silent_after、run.silent_bash_grace、run.keep_ok_streams（design/config.yaml）"
+    enforced_by: "test:session-launch-failure-ends-as-infra；test:session-launcher-path-is-absolute；test:stream-activity-tracks-pending-bash；test:silent-limit-follows-pending-bash-timeout；test:silent-session-is-ended；test:silent-session-restarted-with-hint；test:second-silent-session-goes-to-rescue；test:retryable-api-error-classified；test:api-error-session-rerun-once；test:systemic-failure-notified-once；test:ok-run-streams-kept-last-20"
+    status: active
+
+  - id: D-143
+    date: 2026-11-30
+    statement: "（owner 2026-11-30 批准；事因：文档靠每次合并时手工更新，会漏、会脱节；docs/dev/plan.md 漏了 D-127..D-138 共 12 条决定）foreman 自身文档的 LSM 式整理，补充 D-124 ③ 简报与 ⑤ plan.md 的规定，不改它们（D-124 已被 D-125 修订，F8 不允许再 amends）（目标：写入零成本，整理按需且不读全部文档，脱节由程序发现）。① 写入：不新增日志文件。dev/v1 上的合并提交就是追加日志，它们带 D-xxx（D-124 ② 的 Req: trailer 补上后同样带需求 id）。② 压缩：每天至多一次、且只在上次改动 docs/dev/plan.md 之后 dev/v1 上有过合并时才做；目前由开发会话执行，把 plan.md 与受影响的设计文档重写，作为独立提交。程序只发现落后：每日简报在 foreman 的只跟踪分支上数出，自上一个改动 docs/dev/plan.md 的提交以来的合并提交数（沿第一父链，从未改动过则数全部），大于 0 时写一行「plan.md 落后 N 次合并」；等于 0 时不写。以后由 keeper 定时启动维护会话接手压缩，本条不做。③ 脱节检查由程序做、不耗 token，结果只在发现问题时进每日简报：a) spec/design/*.yaml 与 docs/dev/plan.md 引用的仓库路径（internal、cmd、spec、docs、tools、prompts、profiles 下的文件或目录）必须存在，modules.yaml 的 planned 中的 package 与带 docpath:ignore 的行除外；b) docs/dev/plan.md 不得引用已 superseded 的决定。检查函数 lint.DocDrift 同时由 go test ./internal/spec/... 在 CI 中执行（本仓库必须零脱节）和由简报读取镜像仓库的最新提交时调用。c) spec/tests.yaml 列出的测试是否在代码里：testtrace 已有 not_in_code 结果，是 ruby 工具，简报不读取，本期不接入。④ 不做：被管项目的文档整理；任何让模型重读全部文档的做法。⑤ foreman status 不显示落后行（status 只读 socket 上的数据库状态，没有仓库镜像的读取路径，接入不是小改动）"
+    enforced_by: "test:doc-drift-repo-clean；test:doc-drift-finds-missing-paths；test:doc-drift-finds-superseded-refs；test:merges-since-counts-merges-after-the-last-doc-commit；test:docs-status-from-tracked-mirror；test:digest-reports-doc-lag-and-drift"
+    status: active
+
+  - id: D-144
+    date: 2026-11-30
+    amends: D-110
+    statement: "（owner 2026-11-30 批准；事因：R-optdesk-18 的 H5 按 D-110 ② 只给开发会话，owner 完全看不到它卡住了）D-110 ② 不变：H5 与 H7 仍不发 Telegram、不问 owner，仍写入问题记录并由开发会话处理。补充：每日简报按项目为每个未关闭的 H5 或 H7 询问各写一行，不带选项，owner 无需操作，例如「开发会话处理中：R-optdesk-18 卡在第 8 步 CI（H5，自 18:38）」；卡在哪个步骤与阶段取自询问的 subject 与该步骤的 resume_stage（没有则取 stage），不是步骤的询问写「卡住」；非当天的询问时间带日期；每项目最多列 5 行，其余写「另有 N 项未列出」。询问关闭后下一份简报不再列出"
+    enforced_by: "test:daily-digest-from-records；test:digest-lists-technical-holds"
+    status: active
+
+  - id: D-145
+    date: 2026-11-30
+    statement: "（owner 2026-11-30 批准；事因：foreman 是只跟踪项目，默认分支 main 落后，工作在 dev/v1，那里有带 gitleaks 的 workflow，foreman status 却报 OB-7 未通过）补充 D-127 ④ 与 OP-15（D-127 已被 D-133 修订，F8 不允许再 amends）：OB-7 读取 .github/workflows 的分支是项目实际工作的分支，即只跟踪项目的 tracked_branch，其余项目是默认分支。OP-15 的 ref 随之为该分支。OB-8 与 OB-13 的「默认分支」不变；OB-18 仍读镜像的默认分支，只跟踪项目的语言识别是否也改读 tracked_branch 留待之后"
+    enforced_by: "test:onboarding-reads-workflows-on-tracked-branch"
+    status: active
+
+  - id: D-146
+    date: 2026-11-30
+    statement: "（owner 2026-11-30 批准；事因：D-127 ② 写明项目词表可以只有注释、表示已确认没有额外敏感词，而 OB-5 与 D-133 把只有注释视为「未经 owner 确认」，foreman 与 foreman-sandbox 的 status 因此一直带警告）按 D-127 ② 解决矛盾，补充 D-133（它已 amends D-127，F8 不允许再 amends）：OB-5 的项目词表存在且可读即通过，只有注释表示没有额外敏感词，全局词表照常生效，status 不再提示；按模板自动创建仍在，模板注释相应改写。OB-4 的全局词表只有注释时仍为未经确认（不阻断）"
+    enforced_by: "test:project-not-served-without-privacy-config"
+    status: active
+
+  - id: D-147
+    date: 2026-11-30
+    statement: "（事因：D-104 只写体检以低优先级运行，会话与基线检查也 nice，但 check 阶段的正式 L0 实际以 nice 0 运行，与机器上的会话争抢 CPU）补充 D-104：check 阶段的 L0 命令与体检、基线检查、会话一样以低优先级（nice +10）运行"
+    enforced_by: "test:check-stage-runs-l0-at-low-priority"
+    status: active
+
+  - id: D-148
+    date: 2026-11-30
+    statement: "（owner 2026-11-30 批准；事因：2026-11-30 部署排空死锁——会话 Run 在启动之前就被标成 running，排空或熔断随后拦住启动，Run 就成了 running 却没有进程、没有 launch.lock、没有运行目录；排空的 ready 是「没有 running 的 Run」，于是 keeper 等着排空自己扣住的 Run，Run rbb、rbc 卡了 2 小时，部署放弃。D-141 ① 当时只处理「有 launch.lock、没有 pid」，不处理「running 而从未尝试启动」）补充 D-140 ⑥ 与 D-141 ①（二者都已是 amends 条目，F8 不允许再 amends）。原则：命令的结果先确认，状态后记录；foreman 对自己启动的每个 Run 负责。① 会话 Run（role 为 AI 角色）只有在启动已被确认——启动器写出 pid.json、pid 与 pid_start 记入 Run——之后才成为 running；此前一律是 pending，被排空、熔断、Gate 等待、启动失败拦住的 Run 都留在 pending，排空的 ready 因而不会等它们，hold 解除后照常启动。check、ci_watch、merge 是 foremand 内的程序 Run，没有 pid，仍在动工时标 running，排空期间 check 阶段不开始（D-110 1）。② 由机制保证：work.db 迁移 0008 用触发器（SQLite 无法给已有表加 CHECK）拒绝 role 为 AI 角色而 pid 或 pid_start 为空的 status=running，插入与更新都拒绝，任何代码路径在启动确认前标 running 会立即报错；迁移同时把已有的「running 而没有 pid」的会话 Run 改回 pending（pid 在而进程已不在的不动，仍按 D-141 走 Exited）。③ 每个 Tick 的兜底：reconcile 看到 Run 没有 launch.lock、没有 pid.json（没有启动在途）却记为 running，无论原因（锁丢失、重启、旧数据），处于排空或熔断时改回 pending，否则当作未启动重新启动一次，之后沿用 launch.lock 与启动宽限的协议（失败重试一次、再失败按 infra，D-141 ①）。④ 接着本次事故还查明：reviewer 在排空开始 26 秒后「被派发」不是派发漏洞——sched 的 dispatch 在排空时拒绝 code、review、check 阶段的 queued 步骤，但前一阶段的会话（运行中的会话不打断）结束时，状态机的 Transition 同时创建了下一阶段的 Run（pending），旧代码随即把它标成 running；新规则下它留在 pending。⑤ foreman status 的会话列表给每个会话显示 pid 与进程是否存活，pending 显示「未启动」，记为 running 而没有进程的会话明确标「运行中但没有进程」（check、ci_watch、merge 不标），读的人不必相信记录的状态"
+    enforced_by: "test:scheduler-drain-leaves-run-pending；test:running-run-needs-process；test:status-shows-session-process；test:scheduler-starts-nothing-while-draining"
+    status: active
+
+  - id: D-150
+    date: 2026-11-30
+    amends: D-053
+    statement: "（事因：R-optdesk-28 的会话分支从旧 main 切出，之后另外两个需求合入了同一个文件；合回需求分支时 rebase 冲突，foreman 把 coder 重派两次，但 coder 无法解决——会话仓库没有 remote，看不到新的 main，也读不了镜像——最终 coder 自报 foreman_defect 进入 hold；改动本身只有 3 行）合回需求分支遇到与最新基线的冲突时由程序先做能做的，再把 coder 需要的东西交给它：① 程序先 rebase：合回（SquashMergeBack）本来就在刚更新的镜像之上把步骤的 squash 提交 rebase 到需求分支（需求分支尚不存在时从最新默认分支起），能干净应用就直接继续，不调用模型；基线变化后的检查由后续的 integrate 步骤（L0、L1）在更新后的分支上重跑，不变。② 真冲突：不再原样重派 coder。程序先把合回目标（需求分支，已含最新默认分支与此前合回的步骤）取进该需求的会话仓库，ref 为 refs/foreman/base（internal/workspace/integrate 的 SessionBase，用 --git-dir 且不以会话仓库为 cwd，D-056）；merge_back_conflict 事件带冲突文件列表与指令（对该 ref 做 git rebase、解决冲突、结束 rebase），S54 与 S55 经 add_findings:check 把它写成 Finding，下一个 coder Run 的 context.md「上一次失败」小节渲染（救援笔记同样附上）。取不到该 ref 是 infra 错误，不是冲突。③ 计数与原因：这些重试仍计 merge_conflict（上限 2，D-053）；事件 Detail 以 real content conflict 开头，达到上限后进入救援时说明的是真实内容冲突，不是 foreman 缺陷。④ 未覆盖：integrate 步骤的 PR 级冲突（S58，GitHub update-branch 返回冲突）仍走修复步骤，其会话仓库尚未获得该 ref，留待后续决定。"
+    enforced_by: "test:session-base-ref-lets-coder-rebase；test:merge-back-clean-after-main-moved；test:merge-back-conflict-hands-coder-the-base；test:merge-back-conflict-writes-finding"
+    status: active
+
+  - id: D-151
+    date: 2026-11-30
+    supersedes: D-149
+    statement: "（事因：2026-11-30 ci_watch 推送非快进失败，步骤停在 waiting(ci)，Run 一直 running，卡住部署排空；只读审计发现状态机对结果的处理不完整，代码在状态机之外吞掉错误，而 smcheck 只要求「至少一个出口」，被取消行 S90 满足，缺失的错误出口因此检查不出）取代 D-149 的 ①②（重复错误的内存计数），D-149 的 ③OB-9 pnpm、④foreman status 启动中、⑤run start 日志在启动确认后、⑥OB-18 读取只跟踪分支原样保留。一、结果类别的完整性（totality）：① state-machine.yaml 的 dims.outcome_classes 声明五类结果（ok、fail、error、timeout、halt），每个事件恰属一类；smcheck 要求每个活动配置对每一类至少有一行出口（取消行 S90 只算 halt），没有出口的组合必须列入 no_outcome 并写明原因，已有出口却仍列入是错误（补上出口时必须删除豁免）。② waiting 的忽略表按等待原因拆分，不再整体吞掉 infra、bad_result、session_silent：只有 waiting(ci) 有 foremand 内的处理器，补上它的 infra 出口（S100、S101）与 tick_error（S94-S96）、needs_action（S98）；waiting(infra) 补上 step_resume 出口（S99）。③ 每个有期限的等待原因、running 与 queued 都必须有 deadline_passed 行，且每个 deadline_passed 行声明 sender（代码里发出该事件的位置）；sender 为 pending 的行（S09、S17、S18、S25、S73、S74、H12、H17、H18）没有任何发送者，在 no_outcome.rows 中列出并标「待 owner 审阅」，本条不接线。二、错误成为事件：④ stage 处理器的结果是 model.Outcome（事件、或错误、或都没有）；sched 的 execute 没有 error 返回值，reconcileStep 是唯一把处理器错误变成事件的地方，任何路径都不能只返回错误而不产生事件。⑤ 三类错误：瞬时错误（网络、超时、限流、git 锁争用；未打标的错误一律按此处理）→ tick_error；需要人处理的错误（缺工具链、配置不一致如 pr.body_must_match 无法编译、合并时没有 PR 或 PR 已被关闭、隐私或正文检查失败）由处理器用 model.NeedsAction(中文原因, err) 打标 → needs_action，立即 hold（S97、S98，H7 询问，原因写明要修什么），不走退避，不耗计数，发一条 Telegram；失去同步（push 非快进、分支在 foreman 之外被改动）在持有 git 句柄的 integrate 阶段内处理（sched 看不到 git，MD-7）：先 fetch，远端是本地的后代则快进本地分支并从该 head 继续，否则按需要人处理 hold「分支在 foreman 之外被改动」，永不强制推送。⑥ D-149 的行为保留并移入状态机：同一步骤同一签名的 tick_error，第 1 次留在原处并计数（S91、S94，counters.tick_errors，签名在 E-STEP.last_error，迁移 0009，均持久化），第 2 次转 infra（S92、S95，沿用退避 1m、5m、30m、2h、2h、2h；infra 已到上限则 H7，S93、S96），并向 owner 发一条中文 Telegram；签名不同、任何一次成功的 Tick（tick_ok，只有隐式写入）或结果事件使计数重来；处理器有超时（check 1h，其余 15m，经 internal/clock，超时按瞬时错误），挂住的处理器不能冻住 Tick。⑦ foreman resume 对没有打开询问的需求，把在退避等待的步骤立即重新派发（step_resume，S99），原因已修好不必等退避；需要人处理的 hold 沿用 H7 询问的 resume 选项。三、一致性：⑧ 步骤的转移与它的 Run 的结束在同一事务内（事件带 RunEnd，步骤离开原状态时由 Transition 一并写 runs；留在原处的 ci_progress、lease_wait、第 1 次 tick_error 不结束 Run）；归还租约与删除运行目录无法进事务，在提交后做，且幂等（目录由启动清扫兜底），失败互不阻断。⑨ markRunning 只在加载（PR 行、项目、需求、Run）成功之后，加载出错不留下 running 的 Run。⑩ planner 与 rescuer 的前置错误（会话仓库、Input、RescueInput、读取结果）结束该 Run 并发 planner_failed / rescue_failed；intake 的错误不再中止后面的 intake。⑪ 排空：D-148 ③ 的兜底只覆盖会话 Run，没有 pid 的 ci_watch 与 merge Run 在排空或熔断期间仍被标 running 并重复执行，排空因而永远等不到；现在 foremand 自己的 Run（waiting(ci)、running(merge)）在排空或熔断时改回 pending、不执行处理器，恢复或重启后照常继续（check 阶段 D-110 1 本来就不开始）"
+    enforced_by: "test:state-table-exhaustive；test:outcome-totality-holes-are-reported；test:pending-deadline-senders-are-listed；test:handler-error-becomes-event；test:tick-error-repeat-counts；test:needs-action-holds-at-once；test:step-resume-leaves-infra-backoff；test:resume-leaves-infra-backoff；test:step-and-run-end-together；test:push-non-fast-forward-syncs-or-holds；test:planner-prestep-error-is-planner-failed；test:hung-handler-times-out；test:drain-releases-pidless-run；test:repeated-tick-error-ends-the-run；test:tick-error-notified-once；test:onboarding-flags-undeclared-pnpm；test:onboarding-detects-languages-on-tracked-branch；test:status-shows-launching；test:run-start-logged-after-launch"
+    status: active
+
+  - id: D-152
+    date: 2026-11-30
+    amends: D-107
+    statement: "（owner 2026-11-30；事因：R-optdesk-31 的 coder 会话 rd8 正确完成工作（status ok、提交与测试都在），只因一条可选的 discovery 的 evidence 写成 {file: ...} 而被判 bad_result，8.7 分钟的成果被丢弃，步骤重派；owner 认定因格式错误重跑不可接受）用机制保证「辅助条目的格式错误不再导致重跑」：① 分级校验：核心字段（schema_version、run_id、role、status，以及各角色 status ok 时必填的 commits、acceptance、findings、verdict、decision 等）仍严格，违反即 bad_result；辅助条目（discoveries；整个字段读不出来、不是列表也算）逐条校验，不合格的条目丢弃并记入 Result.Dropped，结果照常接受，转移事件的 Detail 记 dropped malformed ...，bad_result 永远不因辅助条目产生。D-107 的截断规则不变，新增的是丢弃。② 自检：命令 foreman result check [--role --run-id --acceptance] <result.json> 用与 foremand 相同的校验读一份 result.json：合格退出 0（被丢弃或截断的条目以 warning 写到 stderr），不合格退出 1 并列出每条问题，文件缺失同样报告；harness（claude 适配器）对 coder 与 reviewer 的会话把完整命令（含 role、run id、acceptance id 与 result.json 绝对路径）放进环境变量 FOREMAN_RESULT_CHECK，提示词让会话写完后运行它。③ 强制：同一适配器在会话的 --settings 里配置 Stop hook，运行同一命令加 --hook；result.json 缺失或不合格时 hook 以退出码 2 与问题清单阻止会话结束，模型在同一会话里改好；同一 Run 最多阻止 3 次（计数在运行目录的 result.json.stop-blocks），之后放行，交给 foremand 判定，不会无限循环。命令所在的 foreman 可执行文件加入会话沙箱的可读路径。④ 未做：核心字段在放行后仍不合格时仍是 bad_result 并重派；「只补 result.json、不重跑」的修复路径（提交已在会话仓库中，可用一个只改结果文件的短会话）留待 owner 决定。rescuer 等其他角色暂不配置 hook"
+    enforced_by: "test:result-malformed-discovery-dropped；test:result-core-field-still-rejected；test:result-check-file-messages；test:result-check-command-exit-codes；test:result-check-stop-hook-in-settings；test:stop-hook-blocks-invalid-result-then-releases"
+    status: active
+
+  - id: D-153
+    date: 2026-12-01
+    amends: D-151
+    statement: "（owner 2026-12-01 审阅 D-151 留下的待接线 deadline 行并批准下列取值与行为）所有 deadline_passed 行现在都有发送者（sched.wake），no_outcome.rows 清空，smcheck 对这些行生效。一、取值与行为（默认值只在 spec/design/config.yaml 的 deadlines.* 键，经 configgen 生成）：① 排队过久（S09）：1h（原 24h，deadlines.queued_alert），只告警（同一步骤 6h 内一条中文通知），不改变步骤。② 救援（S25、H12）：30m（原 2h，deadlines.rescue）到期转 hold H5；需求级救援在进入 hold=rescue 时写 hold_deadline，到期终止 rescuer 的 Run 并询问 owner（H12）。③ owner 询问（H17）：4h（deadlines.ask_reminder，原 72h）无回答只发一条中文 Telegram 提醒，需求保持 hold=owner，不自动放弃，hold_deadline 清空所以只提醒一次；取代 D-036 的「72h 自动 parked 并释放会话仓库」。④ parked（H18，遗留状态）：1d（deadlines.parked_reminder，原 7d）提醒一次并再延长一个周期，永不自动放弃。⑤ waiting(access)（S17，S18 退役）：10m 到期转 hold H7 并发中文通知，不再按 infra 退避。⑥ infra 退避：1m、5m、15m、30m（deadlines.infra_backoff），infra 计数上限 6 改为 4（limits.infra 默认同改），到顶转 hold H7 并发中文通知（effect notice_hold；技术暂停没有 Telegram 询问，这条通知是 owner 知道它的唯一方式）；S34、S72、S93、S96 同样带通知。⑦ running 的 deadline_passed（S73、S74）退役、不接线：code 与 review 会话的静默由 D-141 的静默监测处理，check 与 merge 由 D-151 的处理器超时处理；smcheck 不再要求 running 有 deadline_passed 行，running 的 timeout 类列入 no_outcome 并写明原因。⑧ 退役的行 id（S18、S73、S74）列在 state-machine.yaml 的 retired_rows，旧决定里的引用仍可解析。二、已知后果：owner 询问不再自动进入 parked，parked 只剩升级前遗留的需求"
+    enforced_by: "test:deadline-senders-wired；test:queued-too-long-alerts-once；test:rescue-deadline-holds；test:ask-reminder-fires-once；test:parked-reminder-repeats；test:access-deadline-holds-with-notice；test:infra-ladder-holds-at-cap-with-notice；test:deadline-config-defaults；test:pending-deadline-senders-are-listed"
+    status: active
+
+  - id: D-154
+    date: 2026-12-01
+    amends: D-085
+    statement: "（owner 2026-12-01；事因：R-optdesk-23 的 L0 一直报 pnpm: command not found，因为沙箱工具链读自分支的 mise.toml，而 pnpm 是需求分支切出之后才写进 main 的；R-optdesk-28 同因合并冲突）会话分支与需求分支停在切出时的 main 上；基础问题由程序处理，不重跑 coder：① 步骤的 check 在 L0 之前由程序更新镜像，并用 git merge-tree 把最新默认分支并入步骤 head（不动工作区与任何 ref，会话仓库不被触碰；合并提交只存在于集成目录，步骤 head 为第一父提交）。能干净合并就在合并后的 head 上跑 L0（工具链读合并后的 mise.toml），事件的 Head 仍是会话 head，coder 不被重派；因旧基线造成的工具链缺失由此自然重试。② 真冲突走 D-150 的路径：把需求分支（含最新默认分支）取进会话仓库的 refs/foreman/base，check_fail（失败名 base-merge conflict）带冲突文件列表与 rebase 指令，计 check_fail。③ integrate 步骤在需求分支首次或再次推送之前，同样更新镜像并把默认分支以合并提交并入需求分支（Dir.SyncBranch，只合并不 rebase，所以已经推送到 GitHub 的分支仍是快进，永不强制推送）；真冲突为 l1_fail（失败名 base-merge conflict）并把 refs/foreman/base 放进需求的会话仓库，由修复步骤的 coder 处理。④ 未做：新步骤的 code 派发前不单独刷新会话仓库——会话仓库在创建与每次合回时都由刚更新的镜像重建，其基线只会在同一步骤的重试期间变旧，这由 ① 覆盖；合并阶段原有的 GitHub update-branch 不变"
+    enforced_by: "test:base-merged-into-step-head；test:base-conflict-names-files；test:requirement-branch-merges-main；test:check-syncs-main-before-l0；test:check-base-conflict-uses-base-ref"
+    status: active
+
+  - id: D-155
+    date: 2026-12-01
+    statement: "（owner 2026-12-01；事因：对 5 次近期 reviewer 运行的实测——平均每次 cache_creation 约 3 万 token，回合里 git diff/log/show、grep、cat 读文件占绝大多数，评审在自己探索仓库）评审读得更少，由程序把评审需要的东西一次备齐：① 评审包写进 context.md：已通过的检查（L0 在该 head 上已过，评审不再跑）、本步验收项及其 verify 方式、变更文件 stat、带上下文的 diff（优先整函数 -W，超过上限降为 10 行再降为 3 行，仍超则截断并注明）、变更符号在未改动文件中的使用位置（git grep -w，最多 8 个符号）；② 复审只给自 last_reviewed_sha 起的增量（S42/S52 写入，已生效，ACR-15）；③ prompts/reviewer.md 告知评审包已完整、只在能说出具体疑问时才读文件、回合预算很小；④ reviewer 的回合上限来自配置 role.reviewer.max_turns，默认 8（其他角色沿用 harness 默认 60）；⑤ 每日简报按项目给出昨天与本周的评审次数、平均 cache_creation token 与费用，用于对比评审包上线前后"
+    enforced_by: "test:review-packet-complete；test:review-packet-bounded；test:reviewer-brief-has-packet；test:reviewer-context-renders-packet；test:reviewer-turn-budget-default；test:review-cache-write-measured"
+    status: active
+
+  - id: D-156
+    date: 2026-12-01
+    statement: "（owner 2026-12-01；事因：R-optdesk-31/S4 的 L1 失败经 rescuer 判定 retry 后，integrate 步骤回到 check 重新观察同一个 head，没有 coder 运行，同一 CI 失败再来一次，循环消耗救援次数）需求级救援（hold=rescue）的 retry 对被 L1 失败暂停的 integrate 步骤不再原样释放：该步骤有未关闭的 check finding 且没有进行中的 fix 步骤时，程序插入 fix 步骤（验收=这些 finding，guidance=rescuer 的指导，fix_steps 加一），integrate 步骤记 reason=fix，等 fix_done（S35）后再 check；其余被暂停的步骤仍由 release_steps 释放。这是程序对状态机缺口的处理，不触发模型重做已完成的工作。L0 与 L1 的等价（D-055）仍由项目的 profile 的 l0 命令表达（D-135），程序不从 CI 工作流推导命令；见 test:l0-covers-l1 的状态"
+    enforced_by: "test:rescue-retry-after-l1-makes-fix-step"
+    status: active
+
+  - id: D-157
+    date: 2026-12-01
+    amends: D-155
+    statement: "（owner 规则：非代码问题不得触发模型重做）reviewer 的回合上限默认不收紧：role.reviewer.max_turns 默认 60，与 harness 默认相同；被上限截断的评审会作废并重跑，等于为一个非代码原因再付一次 Opus 运行。实测评审平均 8.7-10 轮、个别 18-28 轮；回合上限与 usage 的 turns 都是结果事件的 num_turns，同一单位。评审包的“评审短、不探索仓库”只写在 prompts/reviewer.md 里引导，不设硬上限；以后若要收紧，须先看简报里的评审轮数分布。另：4h 询问提醒只给面向 owner 的询问；H5/H7 的询问是给开发会话的技术暂停（D-110 ②），不入队 Telegram 提醒（H7 的一次性中文暂停通知与 D-151 的重复错误通知不变）"
+    enforced_by: "test:reviewer-turn-budget-default；test:ask-reminder-owner-only"
+    status: active
+
+  - id: D-158
+    date: 2026-12-01
+    amends: D-156
+    statement: "D-156 的 fix 步骤处理同样适用于步骤级救援的 retry（S21）：integrate 步骤带未关闭的 check finding 且没有进行中的 fix 步骤时，建 fix 步骤（guidance 为 rescuer 的指导）并让本步骤等待它（waiting/fix），不回到 check 重新观察同一个 head；没有可修的 finding 时仍回到 check"
+    enforced_by: "test:step-rescue-retry-after-l1-makes-fix-step"
+    status: active
+
+  - id: D-159
+    date: 2026-12-01
+    amends: D-135
+    statement: "（owner 规则：环境问题由程序处理，不得触发模型重做；事因：optdesk 的 L0 在 pnpm install --frozen-lockfile --offline 报 ERR_PNPM_NO_OFFLINE_TARBALL，而预热记为成功）typescript profile 的 pnpm 存储变量写成了 PNPM_STORE_DIR，pnpm 不读它（读 npm_config_store_dir），预热把存储装进了预热会话的 HOME 并随之删除，缓存里 pnpm-store 为空。改为 npm_config_store_dir（profiles.yaml、profiles/typescript/profile.toml）。另：预热的语言根命令都成功、但该根的缓存目录全部为空时，按失败记入 lang-failed 并写明原因（不再是 ok）；预热缓存带格式版本（warm/format），格式与当前不符的缓存即使提交相同也重建，健康检查的就绪判定同此（D-088），这样修复上线后已有的空缓存自动重建，无需人工触发。真实 pnpm 的端到端测试由 FOREMAN_TEST_PNPM_DIR 控制"
+    enforced_by: "test:lang-warm-empty-cache-counts-as-failed；test:warm-rebuilds-cache-of-older-format；test:pnpm-warm-store-serves-offline-install"
+    status: active
+
+
+  - id: D-160
+    date: 2026-12-01
+    amends: D-138
+    supersedes: D-142
+    statement: "（取代 D-142 全文，owner 2026-12-01 批准追加 ④ 与 ⑤；以下 ①–③ 沿用 D-142，owner 2026-11-30 要求；事因：R-optdesk-23 的 coder 步骤被 privguard P2 long-hex 拒绝 3 次——夹具清单里的 sha256 值与 golden 快照里的十六进制是误报，拒绝只列出 文件@提交:行: kind [规则]，coder 不知规则匹配什么、怎么改，重复同一错误，随后耗尽 check_fail 与 rescues 进入 H5，而 H5 按 D-110 ② 只给开发会话，owner 看不到）① 拒绝报告可操作：每个 finding 的 kind 在 internal/privguard 的 kindHints 里有一句英文说明（匹配什么、怎么改；只有 P2 的 kind 提到行内标记这一唯一豁免，P1 与 P3 不提；不得出现路径或目录豁免），Refusal.Report 在 finding 行后列出本次出现的各 kind 的说明；说明与规则同处定义，不写在调用方；任何位置都不输出匹配文本；② 重复提示：同一需求内同一文件的同一 kind 与规则再次被拒绝时，coder 的下一份 context.md 在上一次失败小节追加逐条重述（次数与说明）；③ 重复即停：privguard 拒绝的失败签名只含固定的首行、分不出文件，故 privguard 拒绝不按 D-138 ① 的签名判重，改按文件加 kind 加规则判（repeat=privacy，否则 new）；第 2 次出现时不再派 code 步骤、不进 rescuer、不增加 check_fail 或 rescues 计数，步骤进入 hold=owner，向 owner 发一条结构化询问（H6，类别 F，经 Telegram，因为隐私取舍属于 owner，D-132；H6 不属 D-110 ② 的开发会话类），中文正文写明文件、行号、规则与已被拒绝的次数，不显示匹配内容；选项：重试替换数据（推荐，答 resume，先重新检查，见 ⑤）、终止需求（答 drop）。P2 没有指纹或路径豁免（只有 P1 允许指纹），所以不提供豁免选项；误报只能改数据、由 owner 登记原因后行内标记，或属 ④ 的内容校验和。第 1 次拒绝仍回 coder 并 inc:check_fail。不新增 H 项（H 清单改动属 H6，需 owner 另行批准）；④（owner 2026-12-01 批准；事因：optdesk 的 R-optdesk-23/S5 因 contracts/fixtures/MANIFEST.synthetic-v1.json 的一行 {path, sha256} 被 P2 long-hex 拒绝两次后进入 H6，该清单在 main 上已有 85 条同样的内容校验和，每个新夹具都会命中；根因：long-hex 只看 32 位以上的十六进制，不区分内容校验和与泄漏的标识）P2 的 long-hex 不匹配校验和键的值：键名（不分大小写）是 sha256 或以 sha256 结尾（含 content_sha256、fileSHA256 这类）且值是恰好 64 位十六进制，或是 sha1 或以 sha1 结尾且值是恰好 40 位十六进制（owner 2026-12-01 收窄：不豁免 md5、32 位、sha512，也不豁免 hash、digest、checksum 这类泛称键，因为泛称键名不说明值是什么，真实的 API 密钥常是 32 位十六进制），写法限 JSON、YAML、TOML 的 \"key\": \"value\"、key: value、key = \"value\"（可带引号、行内其它键、行尾注释）；键前有散文（the hash: <hex>）、值后有散文、其它键名、长度不符、不是键值形式（the hash is <hex>）都仍然命中。P2 其余不变：没有路径或指纹豁免，其它十六进制、long-base64、行内标记规则都不动。规则只在 internal/privguard 的 builtinRules 里定义一处，check 阶段对步骤改动的扫描（D-126 ①）、推送前逐提交扫描（D-132）、PR 文本与提交信息共用，所以三处同时生效；long-hex 的说明（kindHints）写明这一形状不被匹配；⑤（owner 规则：非代码问题不得触发模型重做）③ 的 H6 询问被 owner 答 resume（H14）时，步骤回到 check（queued(check)，按 resume_stage），先对没有改动的 head 重新检查，不派 coder——规则或环境变了就直接通过；同一需求里已有的 privguard 拒绝记录在此刻标记为已确认（findings.status=rejected，coder 的重述仍列出它们），不再计入 ③ 的重复判断，所以重新检查仍被拒绝时按 S50（repeat=new）派 coder 带重述重试一次，只有 coder 的这次尝试仍被拒绝同一文件同一规则才再次询问 owner。状态机没有新增行（H14 与 S50 已覆盖），S50d 的 note 写明这一路径；询问的选项说明同步改为先重新检查"
+    enforced_by: "test:privguard-refusal-explains-rules；test:privacy-repeat-asks-owner；test:privacy-repeat-restated-to-coder；test:privguard-checksum-key-passes；test:privguard-checksum-key-limits；test:privguard-checksum-does-not-hide-other-match；test:privacy-resume-rechecks-first"
+    status: active
+
+  - id: D-161
+    date: 2026-12-01
+    statement: "（owner 规则：配置改了就该生效，重启也要有受支持的入口；事因：2026-11-30 optdesk.toml 去掉 pr.body_append 与 body_must_match 后 foremand 仍按启动时读入的旧配置改写 PR 正文，导致 CI 失败；同日 `foreman deploy foreman` 对正在运行的版本不重启，owner 两次直接给 foremand 发 SIGTERM，绕过了 D-140 的排空）D-161 补充 D-140（重启入口）与 D-022（配置热加载），不改其余；二者都已是 amends 的目标或本身是 amends 条目，F8 不允许再 amends，故本条不写 amends 字段，只在此引用。① foreman restart [服务]（默认 foreman）：CLI 向 keeper 的收件箱写一条 restart 请求（deploy.Request.Restart），keeper 对该服务走与部署相同的路径但不构建：声明了 lifecycle 的服务先 drain、轮询到 ready 或期限（DrainMax，2 小时）、停旧进程、在当前版本上重新起、按 settle 做健康检查、最后 resume；到期放弃并 resume、通知 owner；健康检查未通过则回到上一个成功版本（没有则停止并通知）；结果写入 deploy.jsonl（from 与 to 同为当前版本）；它是 owner 自己的命令，不受冷却与每小时上限约束，也不清掉等待 CI 的自动部署。服务未声明或还没有已部署的版本则拒绝。输出中文。任何情况下都不再直接给 foremand 发信号来重启。② 配置热加载：foremand 每个 tick 之后对 config/ 下的 runtime.toml、roles.toml、notify.toml、projects/*.toml 按内容哈希看有没有变化（不用 mtime；每个不同的内容只判一次）；变化则走 schema.Load 的同一套校验：通过则记为新的 config revision（actor owner，同 D-022 的表、diff 与快照）并成为生效配置，下一轮起使用；不通过则整体拒绝——旧配置继续生效、不记 revision、发一条中文通知（写明第一批错误，同一内容只通知一次），foreman status 一直显示该拒绝直到有效配置取代它。启动时把当前目录记为 revision（若与最新 revision 不同），所以 status 显示的 revision 就是在跑的配置。③ 能热生效的只有各项目的 pr.body_append 与 pr.body_must_match（PR 阶段每次运行读生效配置）；其余键（监听地址、沙箱、角色模型、通知、L0 命令、项目增删等）在启动时已接入装配，改动被识别后列在 foreman status 的配置段：“配置已改，需重启生效”，写明文件名，通知里也提示 foreman restart；改回原样后提示消失。④ foreman status 增加配置段：当前生效的 revision。⑤ 与 C-13 的关系：C-13 只涉及 AI 运行的目录内副本，不变；PR 正文规则由 foremand 的 integrate 阶段执行，不属于 AI 运行。⑥ 不引入新依赖（不用 fsnotify，每 tick 读几个小文件的成本可忽略）；实现在 config/revision（Reloader）、config/schema（RestartFiles）、keeper/deploy（Restart）"
+    enforced_by: "test:restart-drains-then-restarts-same-version；test:restart-switches-at-drain-deadline；test:restart-command-queues-keeper-restart；test:config-reload-applies-project-key；test:config-reload-rejects-invalid-edit；test:config-reload-flags-restart-keys；test:status-shows-config-revision"
+    status: active
+
+  - id: D-162
+    date: 2026-12-01
+    statement: "（owner 2026-12-01，含 ④ 的跳过评审；事因：对 optdesk 近期评审的实测——评审费用约 83–88% 是缓存写入（Opus 约 8 美元每百万 token）；D-155、D-157 的评审包使首轮上下文从 1.2–2 万升到 3.6–5.1 万 token，探索少了约 0.9–1.5 万、评审包多了 2.1–3.8 万，合计没有节省；effort=low 压低了输出，保留。R-optdesk-31 的第 6 步（修复步骤）与第 7 步（integrate 评审）首轮缓存写入同为 35.8k：第 6 步是首次评审，diff 基线 last_reviewed 为空，取默认分支，而步骤头在需求分支上，所以 diff 是整个需求相对 main 的改动，与第 7 步的 PR diff 内容相同，数字相同并不说明被截断；是否触到 100KB 上限无法从现存文件确认，因为运行目录在结束时删除、runs-ok 只留 stdout.log）D-162 补充 D-155、D-157（评审包）、D-156、D-158（fix 步骤）与 D-141 ⑤（保留事件流），不改其余；D-155、D-156 已各被一个有效条目 amends，且 D-157、D-158 本身是 amends 条目，F8 不允许再 amends，故本条不写 amends 字段，只在此引用。① 评审包瘦身：diff 只用 -U3，去掉 -W 整函数与 -U10 两档，去掉符号使用位置（Refs）；保留已通过的检查、验收项、变更文件 stat（4KB）与不要重跑检查的提示；diff 上限从 100KB 降为 40KB。② 截断必须明说：超过上限时按文件整块保留（路径顺序，装得下的留下，装不下的整文件省略），context.md 增加小节 Diff cut: files not shown，写明 diff 不是全部改动，逐个列出省略的文件及其增删行数（二进制标注），并要求评审自己读这些文件；回退到纯 diff 时的截断也带说明；prompts/reviewer.md 第二段不再称评审包完整，只说 3 行上下文、读文件须有具体问题、被截断时读列出的文件，其余不变。③ 首次评审的 diff 基线：步骤第一次评审时（last_reviewed 为空）以需求分支为基线（需求分支尚不存在才用默认分支），只显示本步骤自己的改动，不再把已合回的前序步骤也算进去（沿用 D-046 ⑤ 与 D-155 ② 的增量本意）；integrate 步骤与复审的基线不变。④ 测量：评审 Run 的 usage 增加 diff_bytes（完整 diff 字节数）与 diff_truncated；每个正常结束的 Run 的 context.md（含评审包的原文）与 stdout.log 一起保留在 runs-ok/，run.keep_ok_streams 默认从 20 提到 80，使约 10 次评审可回看；每日简报的评审行按步骤、整合（integrate）、修复三类给出次数与平均缓存写入。⑤ reviewer 的 context.md 中 Writing result.json 一节只列评审用得到的字段（共用模板里 coder、rescuer 的字段去掉），结果检查仍按原样校验。⑥ 跳过修复步骤的评审，仅限其后必有 integrate 评审的情形：fix 步骤 L0 通过后不再评审，由 check 阶段先合回需求分支（与 review 通过后的合回同一实现，Event.Merged 为合回提交，写入 commit_sha），再直接 done（状态机 S41f，守卫 single_step=many）；真实内容冲突按 S54c、S55c 与评审阶段的 S54、S55 同样处理；build 与 find_cause 仍走 S41 的评审。核对路径：所有 fix 步骤都由 integrate 的 L1 失败（S31、S60）、integrate 评审的 changes（S56）、合并冲突（S58）、需求级与步骤级救援的 retry（D-156、D-158）建立，或由 planner 在重规划中建立；规则 single_step 对含任何未丢弃 fix 步骤的需求恒为 many，所以其后的 integrate 步骤 L1 通过必经 S30 的最终评审（评审整个 PR），单工作步骤需求跳过 integrate 评审（D-046 ②）不会发生在含 fix 步骤的需求上；因此没有发现会不经 integrate 评审的 fix 路径。仍保留 S41g：single_step=one 时 fix 步骤照常评审，使守卫穷尽，也让以后放宽 S29 时 fix 步骤不会失去评审。⑦ 终止规则：此后约 10 次评审，若在相近 diff 大小下平均缓存写入不低于评审包上线前的基线（约 2.9 万 token），评审包整体移除（回到 D-155 之前的探索式评审）；此规则以 token 计，费用另行报告。⑧ 提示缓存存活期：实测所有 foreman 会话的缓存写入都是 ephemeral_1h（claude 在订阅下的默认；1h 写入按基础输入价的 2 倍计，5m 写入 1.25 倍），会话很短，1h 没有用处。roles.toml 增加可选键 role.*.cache_ttl（5m 或 1h，校验，不设置则沿用 claude 默认），harness 只在该角色会话的环境里设置 CLAUDE_CODE_PROMPT_CACHE_TTL，不动用户级设置；改动需重启生效（D-161 ③ 的 roles.toml 路径）。节省按标价计；订阅配额对 1h 与 5m 写入如何加权没有文档说明，所以不据此下结论。生产配置里把 reviewer、planner、rescuer、intake 设为 5m 由 owner 自己做，coder 暂用默认。⑨ 角色的 effort 接入会话：role.*.effort 此前只校验、从未写入 RunSpec，生产里 reviewer 的 effort=low 从未生效；现与 cache_ttl 同处（harness 的 claude.Config.Effort，由装配层从生效配置填入）作为 --effort 传给会话，Run 自带的 effort 优先，角色没配则不传。⑩（实测 re9：R-optdesk-23/S4 的 integrate 评审，14 轮、缓存写入 68k、0.79 美元）第 1–4 轮的工具结果（约 7.6k、11k、12k 字符）占写入的大头：评审自己重推整合 diff（git diff main...HEAD、git branch -a、猜 merge-base）并 grep 使用方。integrate 评审本来就拿到评审包（整个需求分支相对默认分支，同样的 -U3 与截断列表），但评审包没说明基线，评审只好自己猜；现评审包写明程序所取的 base...head（短 sha）与不要自己推基线、不要重跑该 diff。⑪ 第 5–9 轮评审在核对 PR 正文的 Contracts 行是否满足项目 CI 脚本（scripts/contracts、workflow、body_must_match）：PR 正文由 foreman 生成且确定，不是评审的职责；prompts/reviewer.md 第二段加一句：PR 正文、分支簿记与 CI 配置由程序检查，不要评审。后续（未做）：在 integrate 阶段对 PR 正文做程序化检查。⑫ 第 11–13 轮：按提示直接运行 $FOREMAN_RESULT_CHECK 失败，只有 eval 才能运行（变量里是带参数与引号的命令行）；随后 note 超 500 字的提示又多花一轮。修：变量改为单个可执行路径——运行目录里的生成脚本 result-check.sh（#!/bin/sh，exec 校验命令），coder 与 reviewer 会话都按提示原样运行，不需要 eval（Stop hook 的命令不变）；note 超长本来就只是警告并由程序截断到 500 字（D-107，只有核心字段失败，D-152），校验输出的措辞改为 cut to the limit by the program, not an error and nothing to rewrite，避免会话误当成失败去重写"
+    enforced_by: "test:review-packet-complete；test:review-packet-bounded；test:reviewer-context-renders-packet；test:reviewer-context-lists-omitted-files；test:step-diff-starts-at-requirement-branch；test:review-usage-records-diff-size；test:ok-run-keeps-context；test:digest-review-counts-by-type；test:reviewer-result-section-reviewer-fields；test:fix-step-skips-review-before-integrate-review；test:fix-step-check-merges-back-and-skips-review；test:fix-step-merge-conflict-goes-to-coder；test:fix-step-makes-requirement-multi-step；test:harness-cache-ttl-env；test:role-effort-reaches-argv；test:result-check-env-runs-without-eval"
+    status: active
+
+  - id: D-163
+    date: 2026-12-01
+    statement: "（owner 2026-12-01 批准；事因：2026-11-30 线上出现状态机允许的卡死状态：ci_watch 出错后 Run 停在 running 且没有进程，挡住部署排空；步骤在 tick 出错后一直不离开非终态；bad_result 反复重跑。逐个手写用例追不上，需要自己验证自己的测试）D-163 增加随机序列测试 test:state-machine-random-sequences（pgregory.net/rapid，仅测试使用，登记在 modules.yaml deps，required: false）。它驱动真实的 sched.Scheduler、state.Engine 与 sqlite（临时目录，internal/clock 的假时钟），只把 sched 端口之后的东西做成脚本：会话进程表、L0 检查、integrate（push、PR、L1）、merge、forge；不用 e2e/kit，因为它起真实进程与 git，跑不了几百个序列。动作：提交需求、tick、会话正常结束、失败结束、坏结果、读结果出错、超时（时钟越过 30 分钟）、L0 通过/失败/privguard 拒绝/瞬时错误（同一签名重复）/needs_action/infra、L1 通过/失败/privguard 拒绝/ci_progress/lease_wait、push 被拒（可快进/已分叉/其它原因）、merge 的各种结果、守护进程重启（重开 db、recover.Startup、接管租约，会话进程仍在）、部署排空开始与结束、owner 回答询问、时钟前进。每个动作之后检查：① 每个处于 pending/running 的 Run 所属步骤正处在驱动它的配置里，会话 Run 在 tick 之后有活进程（第一次处理器错误留待重试除外）；② 序列结束时去掉所有故障，在有界的 tick 与时钟步进内，每个需求完成、被丢弃或停在 owner 的询问上（不会静默卡住）；③ 排空期间不启动新的会话、L0、integrate、merge，也没有无进程支撑的 running Run 挡住排空，排空到期会自动结束；④ 步骤状态的每次变化都是 Transition 报告的（或需求级 Transition 的扇出）（C-01）；⑤ 非代码原因不派模型：回到 coder 只因新的 L0 失败、review 意见、合回冲突或救援；needs_action 立即进 owner 保持；tick_error 留原处、退避或保持；hold 解除回到设置 hold 时的阶段（所以已被 owner 确认的 privguard 拒绝先重新检查）；⑥ 每个步骤的配置属于 smcheck 的配置全集，计数不超过 cap，定时等待都有 deadline；⑦ 调度器持有的每个租约属于一个活着的 Run，且一个 Run 不持有两个（泄漏的租约会占着会话槽或合并槽直到下次重启）。默认约 100 个序列、数秒；更深：go test ./internal/pipeline/sched -run TestStateMachineRandomSequences -rapid.checks=2000（只对该 package 加 -rapid.checks，其它 package 不认这个参数）；-rapid.seed 重放；失败文件写在 testdata/rapid，已列入 .gitignore。发现并已修：BUG-DRAIN（test:drain-resets-running-check-run）：L0 第一次出处理器错误后 Run 留在 running（S91），此时开始排空，reconcileStep 只把 waiting 与 merge 阶段的 Run 放回 pending，check 阶段的留着，排空要等到 ttl；改为 check 阶段也放回 pending（reconcile.go 同一条件，行数不变）。BUG-LEASE（test:rescuer-lease-survives-restart）：recover.Startup 重新接管活 Run 的预留时，把有步骤的 Run 的租约按步骤 id 交给调度器，而 rescuer Run 的租约在 sched.sessionLease 里按 run id 存取；重启后找不到原租约、又取了第二个，原租约占着一个会话槽到下次重启，槽被占满后 rescuer 一直等不到租约；改为 rescuer Run 的租约按 run id 交出（recover/startup.go 一行）。发现未修（sched 的非测试代码已在 C-03 上限，修复需要新代码或设计决定；各有一个会 skip 的复现测试，随机测试用常量 smTolerateKilling、smTolerateDenyLoop 把触发条件挡在外面，修好后复现测试会失败，提醒删掉常量）：BUG-KILL（test:killed-run-is-reclaimed-without-restart）：kill_run、kill_runs 只把 Run 标成 killing，只有 recover.Startup 才真正杀进程并写 killed；丢弃步骤、S25、S45b、S48b 之后会话进程继续跑，被杀的 Run（包括从未启动、直接记为 killed 的）的租约也不释放，runningRuns 把 killing 算作运行中因而排空挡到重启；需要 sched 增加一个 reconcile 阶段（建议调用 recover 的同一函数）；BUG-DENY（test:guardrail-deny-does-not-loop）：merge 守卫（S47，H6）给 owner 的选项含 deny，H22 为访问申请而写（再次申请走 S81），对守卫询问则把步骤放回 merge，同一 diff 再次命中、再次询问，access_denied 超过 cap 1，违反 C-02；deny 对守卫询问应是什么（终止需求、重新规划或永久保持）是设计决定，留给 owner。"
+    enforced_by: "test:state-machine-random-sequences；test:state-machine-world-completes-requirement；test:drain-resets-running-check-run；test:rescuer-lease-survives-restart；test:killed-run-is-reclaimed-without-restart；test:guardrail-deny-does-not-loop；test:merge-retry-refreshes-stale-base-health"
+    status: active
+
+  - id: D-165
+    date: 2026-12-01
+    statement: "（owner 2026-12-01；事因：optdesk 的 CI 校验 PR 正文里由 scripts/contracts 从 diff 推出的 Contracts 行，foreman 生成的正文不对时只在 CI（L1）里整轮之后才暴露，要多花一轮 rescue 或修复；评审会话也曾花轮次核对 PR 正文，D-162 ⑪ 已让评审不再管。D-162 ⑪ 的“后续（未做）”在此做成）D-165 补充 D-100、D-101、D-137（PR 正文）与 D-161（热加载），不改其余；这些条目有的本身是 amends 条目，F8 不允许再 amends，故本条不写 amends 字段，只在此引用。① 项目配置新增 pr.body_check（projects/<p>.toml，argv 列表，缺省不设）：integrate 阶段在 PR 正文即将发出（创建 PR，或正文与已开 PR 不同而要更新）之前，在需求分支头的一次性检出里运行该命令；检出与 L0 同一条沙箱路径（同 launcher 与 policy），并带默认分支（origin/<默认分支> 与同名本地分支），让比较 diff 的脚本可用；PR 正文走 stdin，同时写入文件，路径在环境变量 FOREMAN_PR_BODY_FILE，另有 FOREMAN_PR_HEAD（头 sha）与 FOREMAN_PR_BASE（默认分支名）；退出码 0 为通过，输出不进仓库、先脱敏（C-09）并截为末尾 1500 字节。已开 PR 且正文没变时不再运行（每次轮询都跑没有意义）。先过 pr.body_must_match（它的失败仍是 l1_fail，D-100），再运行 pr.body_check。② 失败是 foreman 控制的缺陷，不是 coder 的任务：正文是需求目标、pr.body_append 与提交 PR-Body 行的纯函数，同样输入重做得到同样的正文，所以不重试；返回 needs_action（D-151 一类），中文通知含命令、退出码、输出与要改什么（pr.body_append 热加载无需重启，或相关提交的 PR-Body 行），owner 处理后 foreman resume；绝不派发模型，也不发出 PR 或更新正文。命令无法运行（启动失败、被杀、检出失败）同样 needs_action，但措辞说明是环境或配置问题。③ 配置：schema 校验程序不能为空；与 pr.body_append、pr.body_must_match 一样热加载（schema.PR 整表热生效，RestartFiles 不报），PRLive 与 Reloader.PR 改为返回整张 pr 表。未配置 pr.body_check 的项目行为不变。④ 范围与限制：只对 integrate 的 PR 正文，不涉及提交信息或 PR 标题（标题仍只过隐私检查）；命令在沙箱内运行，项目脚本不得依赖网络或沙箱外文件"
+    enforced_by: "test:pr-body-check-passes-and-opens；test:pr-body-check-failure-holds；test:pr-body-check-unrunnable-holds；test:pr-body-check-unset-unchanged；test:config-reload-applies-body-check"
+    status: active
+
+  - id: D-166
+    date: 2026-12-01
+    statement: "（owner 2026-12-01：「重要的是为什么一次 Run 用了 14 轮；为小事来回折腾很贵」，要求由程序每天发现浪费，而不是靠 owner 注意到；实例：re9，integrate 评审 14 轮、0.79 美元，第 1–4 轮重推 diff 基线，5–9 轮核对 PR 正文与项目 CI 脚本，10 轮是真正的结论，11–13 轮与结果检查纠缠）D-166 补充 D-162 ④（保留事件流与 context.md），不改其余；D-162 是被引用的条目，本条不写 amends 字段。① 轮数分类器（internal/report/turns，纯程序、不调用模型）：读 runs-ok/<run id>/stdout.log（Claude Code 的 stream-json），一个模型响应（同一 message id 的全部事件）为一轮；对每个工具调用按固定规则表标四类：work（读写步骤或 diff 所涉文件、运行步骤的测试、写结论 result.json 本身）、context（git diff/log/branch/merge-base/show 等对引用的查询，整个仓库的 grep、find、rg、Glob，读 context.md 没有提到的文件）、meta（PR 正文、CI workflow 与脚本、foreman 配置、result.json 与结果检查、沙箱或权限拒绝、没有改动就重复同一失败命令）、env（装依赖、which、版本查询、uv/pnpm/npm 安装、网络）。一轮的类别是其第一个非 work 调用的类别，没有调用的收尾响应算 work。规则是表（正则）加三条顺序：命令行触及 foreman 自己的文件即 meta；否则按命令行中第一个有意义的片段（cd、echo 与管道尾部的 head 等不算）依次查 work 形式的环境命令（npm test、uv run）、env、context；其余为 work。「读 context.md 没有提到的文件算 context」只对 reviewer 生效，且只在该 Run 保留了 context.md 时生效（D-162 ④ 之前的 Run 没有，则这类读取只能算 work，所以对旧 Run 会少算 context）。② 缓存写入的估计：每个响应的 cache_creation 是自上一个响应以来新进入上下文的内容，即上一个响应各工具调用的结果；按结果字节数分摊给这些调用，计入其类别；首个响应的写入记为首轮上下文（程序给的，不归任何调用）。这是估计值，输出里这样标明。③ 输出：foreman runs waste [--since 24h]（也接受 48h、3d）只读打开 work.db 与 runs-ok/，输出中文表：轮数最多的 5 个 Run（角色、需求、各类轮数、首轮上下文、新写入缓存、费用），按角色与按类的合计；没有保留事件流的 Run 只计数。每日简报在模型额度之后加「轮数」一节两行：「昨日最多轮：<run> <角色> <轮数> 轮（找上下文 x，foreman 杂事 y，环境 z）」与各类轮数及估计新写入缓存合计；昨天没有可读事件流则不出现。简报经 digest.Digester.Waste 钩子取文本，由 app 接线（一行），不触及 sched 与 state。④ 局限：只看 runs-ok/ 中保留的 Run（run.keep_ok_streams，D-162 ④）；失败的 Run 不在其中；分类是启发式，规则表在 internal/report/turns/rules.go，误判时改表并补夹具；测试只用合成事件流，不提交生产日志（C-09）"
+    enforced_by: "test:turns-classify-review-run-waste；test:turns-classify-rules-table；test:turns-cache-write-attribution；test:turns-retry-and-sandbox-are-meta；test:turns-report-renders；test:runs-waste-command；test:digest-waste-line"
+    status: active
+
+  - id: D-167
+    date: 2026-12-01
+    amends: D-055
+    statement: "（owner 规则：非代码问题不得导致模型重跑；事因：R-optdesk-31 通过本地 L0 却在 CI 的行数 ratchet 检查上失败，该检查只在 CI 里跑，耗一轮救援与修复）D-167 落实 test:l0-covers-l1，不改 D-156 的取向：程序仍不解析 CI 工作流来推导命令，而由项目在 projects/<p>.toml 的 [[ci]] 表里声明 CI 在 PR 上跑的每一项检查（name），并说明 L0 如何覆盖：① l0 = argv：foreman 在每次 L0 里于检出根目录运行该命令，排在各语言命令之后，不论本步骤改动了哪些语言根（CI 的仓库级检查对每个 PR 都跑）；② same_as = argv：语言 L0 已经运行的同一条命令（来自顶层 l0、[profile.<lang>] 或语言 profile），程序核对其确实存在；③ waive = 原因：L0 不跑（需要 docker、联网、浏览器）。三者至多一个；都没有即未覆盖。未覆盖的检查在 foreman status 的「配置」一节按项目用中文列出名字，配置加载时校验名字唯一、argv 非空。② L0 命令的 argv 与环境里可用 {base_sha}（argv 整个元素）与环境变量 FOREMAN_BASE_SHA：默认分支上本步骤所对比的提交，等于 CI 的 PR base sha；由 stage/check 在会话头与默认分支同步之后对集成目录取 merge-base 得到，体检时等于被检的头自己"
+    enforced_by: "test:l0-covers-l1；test:ci-same-as-follows-profile-override；test:ci-checks-validate-and-fold-into-overrides；test:l0-base-sha-reaches-project-commands；test:l0-project-command-failure-fails-check"
+    status: active
+
+  - id: D-168
+    date: 2026-12-01
+    amends: D-163
+    statement: "（owner 2026-12-01；事因：D-163 的随机序列测试发现 BUG-KILL：kill_run 与 kill_runs 只把 Run 标成 killing，进程要到下次重启才被终止，其间会话继续耗费 token、租约与会话槽不释放、部署排空不能完成）D-168 落实 state-machine.yaml reconciler 中「Run 被 kill_run 标记」一行，不增加状态机的行：sched.Tick 在 wake 之后（dispatch 之前）与末尾各运行一次 reclaim 阶段，对每个 killing 的 Run：终止进程组并扫描 TMPDIR 残留进程（launch.KillRun）、丢弃内存中的进程句柄、结算其租约（步骤的 Run 按步骤 id，planner 与 rescuer 按 run id；同一步骤已有更新的 pending 或 running Run 时不动步骤租约）、删除运行目录与短 TMPDIR、把 Run 写成 killed 并清空 reserved。kill_run 对从未启动的 pending Run 直接写 killed，其租约（若已取得）由同一阶段凭非空 reserved 找到并结算。每一步都幂等：进程已退出即直接完成，中途失败的下个 Tick 重来。随机序列测试不再在 settle 时重启守护进程，I1、I7 在每次 Tick 之后不容许 killing Run 与属于已结束 Run 的租约。"
+    enforced_by: "test:killed-run-is-reclaimed-without-restart；test:state-machine-random-sequences"
+    status: active
+
+  - id: D-169
+    date: 2026-12-01
+    statement: "（owner 要求；事因：internal/app 非测试代码正好 3000 行，每个新功能都要在那里省一行）纯搬移，行为不变：把 sched 端口的适配器（会话阶段 Session/Raw/IntakeStage、检查、集成、合并阶段，forge 与 workspace 适配器，远端清理，推送停止存储，进程查看）从 internal/app 拆到 internal/app/stages，另外 internal/app 的组装留在原处；新 package 属 cli 模块，不导入 internal/app（同 D-108 的拆法）。"
+    enforced_by: "test:module-deps"
+    status: active
+
+  - id: D-170
+    date: 2026-12-01
+    statement: "（owner 2026-12-01 批准；事因：随机序列测试发现 BUG-DENY，见 D-163：合并守卫（spec/guardrails.yaml，D-039）命中时 S47 让需求停在 owner 处，询问提供 grant 与 deny；deny 走 H22（为访问申请而写），把集成步骤放回 merge，同一 head 再次命中守卫，再次询问，access_denied 超过 cap 1，违反 C-02；guardrail_approved_sha 只在 grant 时写入）D-170 补充 D-163（BUG-DENY 的设计决定）与 D-039（守卫），不改其余；D-163 是被引用的条目，本条不写 amends 字段。① 守卫询问（S47，H6）的选项恰为 grant（H21，批准当前 head）、replan（H15）、drop（H16），标签为中文，不提供 deny；选项由 sched 在 guardrail_hit 事件的 Ask 里给出（state.GuardrailOptions），不再取 H6 的默认选项。② 状态机增加守卫维度 ask_kind（access|guardrail）：被回答的询问同时提供 grant 与 replan 即为 guardrail，其余为 access；H22（deny，计 access_denied、注入拒绝说明、放回步骤）只用于 access；新增行 H22b（deny 且 ask_kind=guardrail）按 drop 处理（kill_runs、drop_all_steps），先例是 H23 对 integrate 步骤的处理；仍到达的 deny（陈旧按钮、API）因此不会放回 merge，也不被当作选项错误拒绝。③ 复现测试 TestGuardrailDenyDoesNotLoop 去掉 skip 改为断言需求结束且不再询问、不再合并；随机序列测试删除常量 smTolerateDenyLoop，owner 回答可再选 deny"
+    enforced_by: "test:guardrail-deny-does-not-loop；test:guardrail-ask-options；test:guardrail-stale-deny-is-drop"
+    status: active
+
+  - id: D-171
+    date: 2026-12-01
+    statement: "（owner 2026-12-01：optdesk 的部署由 foreman 的 keeper 接管，取代 agent-crew 的 owner 在终端执行 crew cap --apply；事因：foreman 合并了 optdesk 的 PR，却没有任何一方把它们部署上线，约 19 小时，活只有上线才算完成；owner：“健康检查与优雅重启可能要改”）D-171 补充 D-136（服务声明与部署步骤）、D-140（lifecycle 与 busy_check 的关系）与 D-161（restart），不改其余；这些条目有的本身是 amends 条目或已是 amends 的目标，F8 不允许再 amends，故本条不写 amends 字段，只在此引用。① 取消“迁移永远留给 owner”：services.toml 新增可选键 migrate（argv，在已构建的工作区执行）、migrate_paths（默认 migrations/）、migrate_timeout；自上线版本到目标提交的 diff 命中 migrate_paths 才执行（无法判断按命中处理，迁移是幂等的）；按（仓库、提交）只执行一次，在 drain 或空闲确认之后、第一个切换之前；失败即整批停止：不重启任何服务，记入 deploy.jsonl，通知 owner，该服务冷却 1 小时，同一提交的其余服务不再重跑迁移也不切换；成功后声明的 migrate_check 作为核对必须通过（不再是询问 owner）；migrate 与 deploy_hold_paths 互斥，破坏性迁移仍走 hold 交给 owner；keeper 不读密钥，命令自己引用 $KEEPER_SECRETS 下的文件；迁移必须向后兼容，因为回滚不回滚库结构。② 部署判定按实际 git diff（自上线版本到目标提交）而不是最后一次合并的文件，部署的是头、可能跨多次合并；deploy_paths 不命中则跳过。③ 会等很久的条件不占住 keeper 的循环：CI 未绿、服务忙（busy_check）、不在 deploy_window 内，自动部署都返回“延后”，写入 <服务目录>/run/pending.json（原因、起点、上限），每分钟重试，keeper 重启后恢复；上限 CI 6 小时、服务忙 busy_max（默认 12 小时）、窗口外 26 小时，到期通知 owner 并不再自动重试；owner 手动部署仍在原地等服务空闲、不受窗口限制。④ 新增可选键：stop_grace（停旧进程 SIGTERM 后到 SIGKILL 的等待，scheduler 的排空 30 秒加取消 5 秒，默认 30 秒会在它写完前杀掉）、busy_exit（哪些退出码算忙，默认 75）、busy_max、ci_workflows（目标提交上这些工作流的最新运行都成功才部署，optdesk 的 CI 没有名为 test 的工作流，原规则永远是“无”）、deploy_window/deploy_zone、exclusive（切换与迁移之前检查，不归 keeper 的进程已在 health 地址应答则拒绝切换，交接期间防止两个实例抢端口与 IB 会话）。⑤ 通知：部署成功发“已上线”，迁移成功另发一条；foreman status 对每个服务显示“已上线”或“已合并未上线（落后 N 个提交）”以及延后原因，只读本地构建工作区。⑥ 迁移失败只在同一批内共享，下一批（owner 修好后再部署）重新执行；share_build 的共享按（仓库、build 命令）而不是仅按仓库（同仓库不同构建命令的服务不得拿对方的产物）；收到合并请求即 fetch 构建工作区，使状态行不依赖是否发生部署；自动部署不进 waitIdle（只延后）。⑦ 所有新键缺省都不改变现有服务（foreman 自身）的行为；optdesk 默认不开启：服务声明 deploy = owner（缺省）时 keeper 不自动部署，交接由 owner 择机把 deploy 改为 auto"
+    enforced_by: "test:ci-workflows-gate；test:keeper-busy-defers-without-blocking；test:keeper-ci-workflows-gate；test:keeper-deploy-window；test:keeper-deploys-by-diff-since-live；test:keeper-exclusive-refuses-foreign-process；test:keeper-migrates-once-before-switch；test:keeper-migration-failure-stops-restarts；test:keeper-status-shows-live-vs-merged；test:keeper-stop-grace-per-service；test:services-project-deploy-keys；test:keeper-share-build-needs-same-build"
+    status: active
+
+  - id: D-172
+    date: 2026-12-01
+    statement: "（owner 2026-12-01 要求处理 plan.md 稳健性债务两项；核对结论：D-151、D-153、D-168 不覆盖它们）补充 D-153、D-168（二者本身是 amends 条目，F8 不允许再 amends，故只在此引用）。一、planner 租约残留：需求的 hold 在 planner Run 进行中离开 replan（rescue_trigger H06、owner_trigger H13、foreman_trigger H26），表 B 只清 pending_run 与输入，不终止 Run；plan 只驱动 hold=replan 的需求的 Run，该 Run 因此永远 live：进程、会话槽租约（runs.reserved）、运行目录都不释放，需求之后重新规划时又多出一个 planner Run。planner_ok 已应用而 Run 尚未结束时崩溃留下同样的残留。需求级 rescuer Run 在 hold 离开 rescue（H13、H26）时同理。修复（只在 reconciler，不改表 B）：每个 Tick 的 reclaim 先把「live 的 planner Run 而需求不在 hold=replan」「live 的需求级 rescuer Run（step_id 为空）而需求不在 hold=rescue」标成 killing（pending 的直接 killed），再由 D-168 的回收终止进程、结算租约、删除目录。副作用：planner_ok 应用后崩溃的 Run 记为 killed 而非 ok。随机序列测试加不变量 I8：live 的 planner Run 蕴含需求处于 hold=replan。二、停滞告警：D-141（静默）、D-151（处理器超时）、D-153（各 deadline）之后仍有两处没有出口也没有告警：① planner 或 rescuer Run 一直 pending（Gate 不给会话槽）——步骤的 S09 排队告警只管 queued 步骤，hold=replan 时表 B 又忽略 deadline_passed；② entities.yaml 的派生阶段 stalled（hold=none、所有步骤终态、PR 未合并，DT-1、DT-2 无可触发）规定「持续超过 1 轮则告警」，但代码里只有每日简报的 3 天停滞标记。修复：reconciler 行（排在 derive 之后），planner 或 rescuer Run pending 超过 deadlines.queued_alert（沿用，不新增配置键；sched.Deps.QueuedAlert，零值取 1h）发一条中文通知；需求处于 stalled 阶段同样久发一条（首次看到起算，内存记录，重启重算——「1 轮」改为一个时间阈值，避免合并与 PR 状态更新之间的瞬时状态误报）。通知入 notify_queue（kind=stalled，subject 为 Run id 或需求 id，已有同 subject 的行则不再发，即只发一次），经现有 notify 路径；只通知不改状态；排空期间不发。不处理 hold=owner、parked、foreman（它们有询问或提醒）。已知限制：stalled 阶段的需求若在通知后恢复又停滞，不再通知（每个需求一次）；配置热重载不改 QueuedAlert（随 foremand 重启生效，与 Engine 的 deadlines 一致）。若合并时 D-172 已被占用，需改号（另一开发分支可能先占用相邻编号）"
+    enforced_by: "test:planner-run-ends-with-its-hold；test:orphan-planner-run-is-reclaimed；test:orphan-rescuer-run-is-reclaimed；test:stalled-planner-run-alerts-once；test:stalled-requirement-alerts-once；test:finished-requirement-is-not-stalled；test:state-machine-random-sequences"
+    status: active
+
+  - id: D-173
+    date: 2026-12-01
+    statement: "（owner 2026-12-01；事因：2026-12-01 约 10:00 Claude 订阅 5 小时额度用完，所有 coder 会话约 1 秒内以退出码 1 结束，stream-json 的 result 行为 is_error:true、api_error_status:429、api_error:\"usage_limit_reached\"，result 文本为 \"You've hit your 5-hour limit · resets 11:30am (Asia/Kuala_Lumpur)\"；foreman 把它们都归为 infra「session exited with code」，耗尽 infra 退避梯度（每步 4 次，共约 50 个失败 Run），9 个 optdesk 需求全部进入 hold=owner 并产生询问，系统性失败通知只说「请检查 foreman 或环境」）额度用完是独立的结果类别，不是 infra，也不是步骤或 foreman 的失败。① 识别在 internal/harness：result 事件的 api_error 为 usage_limit_reached，或文本匹配 hit your …limit / usage limit reached（且 is_error）；ResultEvent 增加 APIErrorStatus 与 APIError；恢复时间从文本里的 \"resets <时刻>[am|pm] (<IANA 时区>)\" 解析，取下一个该时刻（已过则明天），时区取消息里的，没有则用 foremand 所在时区，无法解析按未知处理；api 包内嵌 time/tzdata，不依赖主机的 zoneinfo。该文本不再被当作可重试 API 错误（D-141 ③ 不变）。② 处理：会话进程已退出、没有任何输出文件（result.json、plan.json、draft.json）且最终 result 是额度错误时，sched 不产生任何事件——因此不计入步骤的 infra 计数、不进入 waiting(infra)、不升级 hold=owner、不询问、不调用 Watch.Failed（不进入 D-141 ④ 的系统性失败统计）；Run 的日志改名为 quota-stdout.log、quota-stderr.log（只留最近一次），launch.lock 与 pid.json 删除，Run 从 running 回到 pending，同一个 Run 在派发恢复后重新启动（沿用 D-148 的 pending 语义，会话槽租约不释放）。planner、rescuer、intake、coder、reviewer 会话都走这条路径（sched.collectExited）。③ 全局暂停复用 D-110 的熔断器的停派发：Breaker.Pause(until, reason) 让 Halted() 在 until 之前为真（不写库、不进问题记录；与手动触发的熔断并存，foreman resume-all 同样解除；foremand 重启后若再撞上额度会重新暂停），foreman status 顶部显示原因；暂停期间与熔断一样不启动新会话与 L0（运行中的不打断）。until 为恢复时间加 1 分钟；消息里没有恢复时间则为现在加 run.quota_fallback（默认 30m，spec/design/config.yaml 经 configgen 生成，范围 [1m, 24h]）。④ 通知：开始一次暂停时经现有 notify 路径发且只发一条中文 Telegram「额度用完，预计 HH:MM 恢复派发」（HH:MM 为恢复时间，按其时区显示）；同一暂停期内同一额度引发的其余会话不再发；暂停结束后若再次撞上额度，是新的一次暂停，再发一条。⑤ 已知限制：暂停期间 L0 与 check 也停（沿用熔断器语义，不只是模型调用）；恢复时间由消息决定，消息格式变化时退回 run.quota_fallback；若合并时 D-173 已被占用，需改号"
+    enforced_by: "test:usage-limit-result-is-quota-outcome；test:usage-limit-reset-time；test:usage-limit-pauses-once；test:usage-limit-pauses-without-infra；test:quota-fallback-default"
+    status: active
+
+  - id: D-177
+    date: 2026-12-01
+    statement: "（owner 2026-12-01；事因：R-optdesk-53 因 foreman 缺陷暂停，新版本 foremand 经 H31 恢复后，coder 的 context 里仍是旧版本时的 check finding，会话据此再次报告同一缺陷，没有任何东西重新运行 check）D-177 补充 D-138 的第 2 点（foreman 缺陷暂停与恢复）与 H31，不改其余；D-138 是被引用的条目，本条不写 amends 字段。foreman_resume 时，mark_foreman_resumed 除记 resumed 外，还把一段提示写入需求内所有 waiting(hold) 的 build、find_cause、fix 步骤的 guidance（与 inject_workaround 同一机制，下一次 Run 的 context 渲染）：新版本是在该缺陷报告之后部署的，context 里的 finding 可能早于它，不要据旧 finding 再报告同一缺陷；已提交的工作若完整，以 status ok 结束并在 commits 里列出当前 HEAD，check 因此重新运行；只有本次 Run 里问题仍然出现才报告 foreman_defect。不改状态表的行：coder 以 ok 结束且 HEAD 未变时，S40 照常把步骤送到 check。若 check 以同一签名再次失败，repeat=held 使需求回到 hold=foreman（Again 为真），次数仍受 D-138 约束。"
+    enforced_by: "test:foreman-resume-rechecks-committed-work"
+    status: active
+
+  - id: D-178
+    date: 2026-12-01
+    statement: "（owner 2026-12-01 批准；事因：每个 Run 用 clonefile 复制整份 warm 缓存，约 13.1 万个文件项，实测克隆本身占一个 Run 启动时间的大头）D-178 补充 D-088（Run 前整棵克隆）、D-135（依赖装入每项目缓存）与 D-089（预热不跑项目代码），不改其余；D-088 的「克隆到运行目录」被本条取代，其余（denyWrite、GOFLAGS、失败退回空目录、预热失败保留原缓存、同卷检查）仍有效。三条被引用的旧条目不写 amends 字段。① 版本目录：cache/<p>/warm 是指向 v-<id> 的符号链接；预热写 .staging-<id>，成功后改名为 v-<id>，在排他的 .lock 下用原子改名换链接（D-089、D-135 的预热仍只写自己的暂存目录）。旧版本只在没有 Run 租用时才删除。从旧的普通 warm 目录首次使用时就地改名为 v-0 并建链接，不重建。② 租约：每个 Run（会话、L0、check、health、baseline，即 Launcher.Start/Run/StartDetached）对 master/.leases/<版本名> 文件持共享 flock（LOCK_SH|LOCK_NB，有界重试；文件在沙箱 allowRead 之外，沙箱内进程按路径打不开它），整个 Run 期间不放；排他锁在改名之后立即放掉。脱离 foremand 的会话通过 cmd.ExtraFiles 把该描述符（fd 4）交给 run-session 进程，它 exec 为 srt 且不等待，所以不能设 CLOEXEC；实测 srt 所用的 node 的子进程不继承 fd 4，租约由 srt 进程持有，随会话结束释放，foremand 重启后仍在；已删版本的租约文件随版本一起删除（removeVersion 与孤儿清扫）；删除旧版本需 LOCK_EX|LOCK_NB 成功，先改名为 .dead-<名> 再删除，租用者加锁后核对该版本目录仍存在。③ 重试复用运行目录：上次的版本记在 cache/<p>/.runs/<运行目录路径哈希>（沙箱内进程不可写，临时文件加改名写入，不跟随链接；不记在运行目录里，会话能写那里而 foremand 不在沙箱内）；LeaseVersion 自己校验名字（等于其 Base、前缀 v-、是真目录而非链接），运行目录里被会话换成链接或文件的缓存目标由 foremand 删掉该链接后重建私有目录，从不经链接写；该版本仍在就再租用同一版本（私有 uv 缓存的链接指向它），已不存在则丢弃旧的链接缓存、租用当前版本。④ 按依赖输入条件共享：预热为每份共享缓存（gomodcache：go.mod、go.sum；pnpm-store：该根的锁文件、package.json、根目录的工具链文件）在版本内记 dep-inputs（文件名与 sha256）；Run 启动时比对自己的检出，相同才只读共享，不同、缺记录或读不了则该缓存退回私有可写克隆（如 D-088），重试复用运行目录时已有私有副本的缓存保持私有；已知缺口：嵌套模块（子目录 go.mod）与新增的未列根目录不在输入里，检不出。没有 dep-inputs 的暖缓存（D-178 之前建成、原地改名为 v-0）不算最新：下一轮预热在原版本内就地补写该记录，已有条目不动，格式号不变（不重编译），之后与其他缓存一样为空操作。共享时（要加新依赖的会话不会走到这里，因为改了 go.mod 的检出输入不同；会话启动后手改 go.mod 则下一个 Run 变私有；env 里的 GOPROXY 已把共享的 cache/download 作为 file 代理排在注册中心之前，缺的模块照常走 R0 的包仓库主机；已在 srt 里验证 go get 新模块成功、写 9 个私有文件）：输入相同时 gomodcache 与 pnpm-store 不克隆，GOMODCACHE、npm_config_store_dir 直接指向版本目录内，沙箱 allowRead、其所在的 cache/<p> 仍 denyWrite；因此没有沙箱内进程可以写任何共享路径，通过符号链接也不行，会话也改不了别的 Run 读到的内容。⑤ GOCACHE：Run 的 GOCACHE 是私有空目录，GOCACHEPROG 为 foreman 二进制的隐藏子命令 -foreman-gocacheprog（launch.MaybeRunSession 分发，与 -foreman-run-session 同一入口，路径须在 allowRead 内且不含空白与引号）；get 先查私有再查只读基底，put 只写私有（临时文件加原子改名，同一 Run 的并行 go 进程安全）；读到的条目逐项校验（字段、action id、输出文件存在且大小一致、put 的内容哈希等于 output id），格式不对即未命中，从不写基底。⑥ uv：UV_CACHE_DIR 是私有目录。只在检出位于该 Run 的运行目录内（L0、检查、体检、基线：检出随运行目录一起删除）时用链接布局：archive-v0 的 <hash>/<top> 两层是真目录、其下每项是指向版本内的符号链接，并在目录里写 .foreman-linked 标记，Run 的环境设 UV_LINK_MODE=symlink（该键为保留键，ExtraEnv 不能覆盖；无标记即不设）。会话检出（SessionRepo 在 RunTmp 之外）跨 Run 保留其未跟踪的 .venv，而 uv 缓存在随 Run 删除的运行目录里，链接会悬空：实测第二个 Run 在同一检出里 uv sync 报 Checked 55 packages 而不自愈，import lxml.etree 与 numpy 失败；所以这类 Run 的 archive-v0 为克隆，sdists-v9 的叶子仍链接、editable 私有为空、其余桶照旧，无标记、不设 UV_LINK_MODE（农场仍链接进版本，同版本租用与 dropStaleFarms 照常处理）；其 .venv 不含指向缓存或版本的链接，已实测：Run 1 的 pyside 与 valuation 同步后删除运行目录，Run 2 在新运行目录里 uv run 导入 numpy、pandas、grpc、lxml.etree 与 duckdb 均成功，再 uv sync 也成功；旧克隆模式的 .venv 不受影响。符号链接与克隆两种模式下 ruff、mypy --strict、pytest 结果相同（pytest 均为 76 失败、506 通过、24 跳过，是沙箱内既有失败，与布局无关），valuation 可 import duckdb。真实验收：copy 模式在此布局失败（不跟随链接目录，报 neither a regular file nor a symlink），少一层则缺 .dist-info，clone 模式遇链接条目 EISDIR，只有 symlink 模式通过；绝不用硬链接；共享的 uv 文件校验和与源一致，经 .venv 写入失败，sdists-v9 到第三层为真目录、叶子里文件复制子目录链接、editable 私有为空，其余桶与根文件克隆或复制；按形状识别（有 archive-v0 目录），遇到不认识的桶或超过 1 MiB 的根文件即退回整体克隆，不使 Run 失败。npm、corepack、uv-python 等其余语言缓存仍克隆。⑦ 退回：没有预热缓存、租用失败、帮助程序不可启动（可执行文件缺失或路径含空白）时给空的私有目录，写一行日志，Run 不失败。⑧ 预热原地增量：预热不再克隆现行版本；现行版本存在、格式相同且文件数不超过 40 万时，预热就地往其 gocache、gomodcache 与语言缓存里加条目（Go 模块缓存、GOCACHE、pnpm store、uv 缓存都是为并发加法使用设计的，写入走临时文件加原子改名，已有条目从不改写或删除，所以 Run 持有的 uv 链接与读到的内容不变）；没有现行版本、格式变了或超过文件数界限时才新建空的 v-<id> 从头预热（不克隆）。Go 自带的 GOCACHE 修剪（5 天未用即删，会删掉帮助程序刚返回的条目）由预热在每次运行前把 trim.txt 写成当前时间来压住，改用文件数界限控制体积。语言根的输入（锁文件、package.json、pyproject.toml、版本文件、根目录工具链文件、预热命令与缓存映射）哈希未变且上次成功则跳过该语言的预热，不加任何文件。失败或被杀的预热不记录提交（提交、格式、哈希文件最后才原子写入）；Go 的模块解压与下载本来就是临时目录加改名，帮助程序对条目逐项校验，所以残留只是读不到的临时文件或多出的完整条目。D-089 不变：无沙箱的 Go 步骤只读它自己写入的缓存，Run 只写私有目录，没有 Run 能写的内容被预热信任；语言预热仍在沙箱内，其 allowWrite 只含检出、该根自己的语言缓存目录与短运行目录（不含 Go 缓存与版本记录文件；GOCACHE、GOMODCACHE 指向暂存的临时目录），依赖代码仍可写它自己的语言缓存，这与 D-135 一致。验证：预热同输入第二次新增约 0 个文件（磁盘计数），小改动只加几个构建条目。真实 optdesk 缓存副本上经正式 Launcher 在 srt 内验收：Go 构建加测试、golangci-lint、pnpm 离线 install、pyside 的 uv sync、两个并发 Run 均通过，会话检出的 Run（检出在运行目录外）的运行目录：Go 测试 12807、golangci-lint 14171、pnpm install 12768、pyside uv sync 12778、valuation 12768、两个并发 Go Run 各 12799 个文件（prepareCaches 对每个 Run 都准备 uv 缓存，故 Go 的 Run 也含 uv 的约 1.24 万；原约 13.1 万）；Go 与 pnpm 的 Run 运行目录里没有私有 gomodcache、pnpm-store（验收断言它们按原地共享），项目缓存只增 8 个锁与标记文件；检出在运行目录内的 Run（链接布局，运行目录含检出）：pyside 同步 7370 个文件，跑完 ruff、mypy --strict、pytest 与 valuation 后 8043；两种布局下 ruff、mypy 通过，pytest 均为 76 失败、506 通过、24 跳过且失败的 76 个测试名逐一相同，经 .venv 写入失败且共享文件的校验和不变。该验收在实时缓存的 cp -c 副本上做，dep-inputs 记录由生产函数在镜像检出上写成，不是真实预热。⑨ 已知限制：版本目录存在期间磁盘占用为新旧两份（克隆为 APFS 写时复制，实际只增差异）；GOCACHEPROG 要求 Go 1.24+。"
+    enforced_by: "test:session-go-cache-cloned；test:session-go-cache-cloned-in-srt；test:warm-version-held-by-two-runs-survives-swap；test:warm-plain-directory-becomes-version-without-rebuild；test:detached-session-keeps-warm-version-leased；test:reused-run-dir-leases-same-version-while-it-exists；test:lease-without-warm-cache-is-nil；test:retry-marker-planted-by-session-is-ignored；test:lease-version-rejects-names-that-are-not-version-directories；test:planted-cache-link-is-replaced-not-filled；test:stale-farm-link-removal-leaves-target-alone；test:add-dependency-in-srt；test:warm-second-run-with-same-inputs-creates-no-entries；test:warm-suppresses-go-trim-in-shared-cache；test:go-cache-prog-put-then-get-serves-overlay-and-base；test:go-cache-prog-malformed-or-short-entry-is-miss；test:go-cache-prog-rejects-body-that-is-not-its-output-hash；test:go-cache-prog-concurrent-puts-of-one-entry-stay-valid；test:uv-cache-farm-links-entries-below-the-top-level；test:dependency-change-gives-private-cache；test:dependency-change-in-same-run-dir-turns-private；test:lang-hash-covers-commands-caches-and-root-files；test:lang-warm-can-write-only-its-language-caches；test:failed-language-warm-leaves-its-cache-out-of-the-record；test:adopted-warm-cache-without-record-is-extended-in-place；test:warm-writes-an-empty-record-for-a-project-without-dependencies；test:run-env-sets-uv-link-mode-only-for-linked-farm；test:uv-cache-unknown-layout-falls-back-to-clone；test:warm-policy-shares-caches-read-only-and-wires-helper；test:warm-policy-without-helper-leaves-go-cache-private"
+    status: active
+
+  - id: D-179
+    date: 2026-12-01
+    statement: "（owner 2026-12-01；事因：32 个 optdesk 需求的 PR 都已合并，session_repo_state 仍为 active，各留约 3700 个文件的会话仓库，共约 12 万个文件）D-179 补充 D-110（dropped 需求的清理）与 D-045（会话仓库），不改其余；D-110 是被引用的条目，本条不写 amends 字段。① 需求的所有 PR 都已合并时，reconciler 的下一轮删除其会话仓库并写 session_repo_state=released，不设保留天数。合并之后没有任何路径读会话仓库：部署由 keeper 从镜像构建，反馈报告读数据库，已合并需求的派生阶段（reporting、done）先于 integrating 与 building；因此条件是：PR 全部 merged、无 pending/running/killing 的 Run（同 D-110）、所有步骤为 done 或 dropped、hold=none、没有待建的 planner 或 rescuer Run、未 dropped（dropped 仍归 D-110）；任一不满足就保留，满足后的下一轮再删。② 幂等：已 released 的不再处理；删除失败只记日志，状态不变，下一轮重试，不阻塞其他阶段，失败不计入每轮上限。③ 每轮至多删 8 个（sched.mergedCleanPerPass），部署后的第一轮遇到几十个已合并需求时不拖住主循环，其余在后续几轮删完。④ 删除只经项目的 Cleaner，并且只允许 projects/<项目>/sessions/ 之内且不等于该目录本身的路径（Cleaner.SessionsDir，路径来自数据库，越界即拒绝；未配置 SessionsDir 也拒绝），非 git 工作仓库仍由 session.Remove 拒绝；不碰远端分支、PR、runs-failed/、runs-ok/。⑤ 已 released 的需求若又有工作回来（返工，规格目前没有这条路径，属防御），ensureSessionRepo 视 released 为没有会话仓库，从镜像重新创建并写回 active。"
+    enforced_by: "test:reconcile-merged-session-cleanup；test:reconcile-merged-session-cleanup-retries；test:reconcile-merged-session-cleanup-bounded；test:session-repo-recreated-after-release；test:cleaner-removes-only-in-sessions"
+    status: active
+
+  - id: D-180
+    date: 2026-12-01
+    statement: "（owner 2026-12-01；事因：每个 Run 的 pnpm install 在运行目录里重建 node_modules，optdesk 的前端依赖约 590 个包）D-180 补充 D-178（预热版本、租约、就地增量）、D-135（依赖装入每项目缓存）与 D-089（预热不跑项目代码），不改其余；三条被引用的旧条目不写 amends 字段。Run 不再复制 node_modules：预热装一次，Run 输入相同就链接，输入不同就照常安装。① 新 package internal/sandbox/nodemods（只登记在 modules.yaml 的 sandbox 行）：ReadInput、HashInputs、MakePlan、Capture、Sync、Record；记录文件 node-inputs 在版本目录内，装好的树放在版本内 node-modules/<单元哈希>/ 下。② 单元与输入：一次 install 产生的所有 node_modules 树是一个单元（optdesk 形状：根 pnpm-workspace.yaml 的 packages 列出 web，根锁文件有 importers . 与 web，prepare 在 web 里运行），在每个位置整体链接，要么全链要么不链。输入哈希覆盖根锁文件、pnpm-workspace.yaml、各级 .npmrc 与每个成员的 package.json；成员含嵌套路径或通配符则不捕获，Run 照常安装。只有预热命令的 argv[0] 的 basename 为 pnpm 的语言根才捕获。③ 捕获：预热的 pnpm install 在暂存检出里装完后，用 CloneTree 把各位置的 node_modules 复制进版本的单元目录并删掉检出里的原目录；失败只记日志（node_modules not captured），该根的 Run 照常安装，下次预热重试；失败的根仍在记录里留一项待定单元（Plan.Pending：保留 Base 与位置，Dir 为空，不算 Captured），Sync 对无效单元在校验相对路径后删掉我们建的链接，所以老版本留在检出里的链接不会悬空。④ 链接：Launcher.spec 在 prepareCaches 之后对租到的版本调用 Sync，输入哈希与检出相同才在每个位置建真实目录，目录内每一项（含 .bin）是指向版本内单元的符号链接，目录里写 .foreman-linked 标记；.cache、.vite、.vite-temp、.vitest 四个名字不链接，留作 Run 自己的可写目录。输入不同（含会话中途改了锁文件，下一个 Run 启动时）则先删掉这些链接再让 prepare 照常安装。⑤ 跳过 prepare：IO.SkipIfLinked（check 的 L0 prepare 设为真，stage/check 的 runL0）、命令是 pnpm install（argv[0] 的 basename 为 pnpm，第一个非选项参数为 install 或 i）且该语言根已链接时，Spec.Skip 使命令不启动，以退出码 0 结束（skipProc），租约照常释放；同一根里的其他 prepare 命令照常运行。⑥ 安全与绝不使 Run 失败：逐段 Lstat（walkReal），只删目标在 master 之下的符号链接，从不经链接写；非空且无标记的真实 node_modules 不动（Run 照常装）；会话预置的符号链接被拒绝；输入缺失或读不了即不链接；以上任何错误都退回普通安装。沙箱内共享的单元只读（allowRead 含版本目录，node 解析 realpath 落在其中，在 srt 内验证），Run 自己的 node_modules 目录仍可写。⑦ 采用：现行 v-0 没有 node-inputs，因此 WarmCurrent 不算最新，下一轮预热在原版本内就地补装并写记录，不重建 Go 缓存，不改 warmFormat（同 202e4a8b）；语言哈希跳过只在该单元已捕获时生效。⑧ profiles/typescript/rules.md 增一行：node_modules 可能是指向共享只读安装的符号链接，要改依赖先 find . -name node_modules -type d -prune -exec rm -rf {} + 再 pnpm install；会话是一个命令一个进程，中途改锁文件不会在进程内重新对账，靠这一行。⑨ 已知缺口：旧单元在版本内累积，直到文件数界限触发新版本；捕获失败时每次预热重跑 install；.bin 脚本里的 NODE_PATH 可能指向旧安装位置（真实运行的 tsc、eslint、vitest 未受影响）；其他 pnpm 版本与会往 node_modules 写缓存的其他工具（四个名字之外）未测；launch 非测试代码超过 C-03 的 3000 行，上限由另一任务提高，本条不改 constitution、package_limits 与 repocheck。⑩ 真实验收：在 optdesk 集成检出（只读来源，不是镜像裸库）的副本上用真实 pnpm 10.18.0 预热（install --frozen-lockfile --offline，pnpm-store 为实时缓存的 cp -c 副本）2.8 秒，捕获 2 个位置；经正式 Launcher 在 srt 内的 Run：prepare 被跳过（4.6 毫秒、未创建标记文件），web/node_modules 下 25 项为符号链接加 .bin，运行目录里除源码外约 531 个文件，tsc --noEmit 3.4 秒、eslint 1.9 秒、vitest 85 个文件 1039 个测试通过 9.3 秒。复核后补：stage/check 的 Run 在输入相同的检出里不运行 prepare 的 pnpm install 而照常运行其后的 L0 命令，锁文件不同则照常安装（假 pnpm，PassThrough，真实 WarmCache 预热，去掉 SkipIfLinked 接线时该测试失败）；launcher 在已链接的根里跳过 pnpm install 而运行同根的其他 prepare 命令；旧版本的链接在新版本捕获失败后被删除，真实 node_modules 不动。未覆盖：真实的 foremand 部署、镜像上的 git archive（被钩子拦，未绕过）、并发 Run、真实 srt 与真实 pnpm 下的 check 整条 L0 路径。"
+    enforced_by: "test:node-modules-plan-covers-the-workspace；test:node-modules-plan-refuses-nested-and-pattern-members；test:node-modules-link-every-position-of-a-unit；test:node-modules-links-dropped-when-inputs-change；test:node-modules-never-touches-a-real-directory；test:node-modules-refuses-planted-links；test:node-modules-missing-inputs-mean-no-link；test:node-modules-capture-needs-the-root-and-reuses-a-stored-unit；test:node-modules-run-links-the-warm-install-and-skips-prepare；test:node-modules-never-fails-a-run-over-a-real-directory；test:node-modules-adopted-cache-is-extended-in-place；test:node-modules-links-of-an-older-version-dropped；test:check-skips-prepare-at-a-linked-root；test:linked-node-modules-in-srt"
+    status: active
+
+  - id: D-181
+    date: 2026-12-01
+    statement: "（owner 2026-12-01；事因：internal/sandbox/launch 非测试 2946 行、internal/pipeline/sched 非测试 2938 行、测试 4437 行，都贴着 C-03 的上限，继续按上限拆分只是为了省行数，不改变职责）D-181 补充 C-03 与 D-024，不改其余；C-03 是约束条目，D-024 是被引用的条目，本条不写 amends 字段。这两个 package 的上限提高为非测试 4000 行、测试 6000 行；单文件 ≤ 600 行、其余所有 package 的上限与 C-06（单 package 测试 ≤ 180s）不变。做法：design/modules.yaml 的 package_limits 增加 overrides 列表（package、non_test_lines、test_lines、source），check:size-limits 按它放宽；覆盖项必须指向存在的 package、不得重复、两个上限都必须高于默认值，否则该检查失败。覆盖项是 owner 批准的固定上限，不是渐进上限；新增或调高一条需要 owner 决定并写新的决定。C-03 的措辞相应补一句，AGENTS.md 加一句提示。被管项目不受影响：提示词里的 package 余量（stage/context 的 Headroom）目前没有程序给它赋值，没有别处读取这些上限。"
+    enforced_by: "check:size-limits；test:size-limits-honour-overrides；test:size-limits-rejects-invalid-overrides"
+    status: active
+
+  - id: D-182
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：R-optdesk-56 是 size=s，跳过 planner；draft 的 spec.change 写明 mise.toml 的四行、A1 的 verify_detail 逐行 grep，但 coder 的 context.md 只有 goal、outcome 的 EARS、boundaries 与步骤 goal，coder 自己编了两行不存在的工具声明）D-182 补充 PF-CTX（context.md 的内容）与 D-111（reviewer 与 rescuer 的形式），不改其余；D-111 是被引用的条目，本条不写 amends 字段。coder 的 context.md 在需求摘要里多一节 Change（spec.change 全文，每条一行），当前步骤的每条 acceptance 多一行 verify（种类）：verify_detail 全文；需求有多个步骤时注明 change 覆盖整个需求、会话只做当前步骤、其余步骤各有自己的会话。reviewer 与 rescuer 的形式不变；30000 token 的上限与稳定内容在前的顺序不变。"
+    enforced_by: "test:context-carries-change-and-verify-detail；test:coder-brief-carries-change-and-verify-detail；test:toolchain-edit-by-step-goes-back-to-coder"
+    status: active
+
+  - id: D-183
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：R-optdesk-56 的 coder 编出未安装的工具声明，检查 Run 约 1 秒后以 ErrToolchain 结束，按 D-151 变成 NeedsAction（S97，hold H7），错误原文没有保存在任何地方，owner 无从判断是配置还是 coder 的问题）D-183 补充 D-151（ErrToolchain 与 NeedsAction）、D-085（工具链只用已安装的）与 D-138（同签名重复的限制），不改其余；三条被引用的条目不写 amends 字段，也不新增状态机行（check_fail 在 check 阶段已有行）。① 以前：L0 沙箱解析工具链失败为 ErrToolchain，Run 返回 NeedsAction；mise env 本身被拒（配置语法或解析失败）是未归类的执行错误，由调度器按 tick_error 重试、重复后记为 infra。现在 launch 为后者定义 ErrMiseEnv，launch.IsToolchainError 同时识别两者。② 由程序判定“是步骤自己的改动造成”：步骤相对 PR 基线（D-167 的 MergeBase）的 diff 触及 foreman 解析所读的 mise 配置文件（launch.MiseProjectFiles），且基线自己的配置能解析；二者同时成立才算，此时检查阶段返回 check_fail，finding 首行固定为“toolchain: …”，FailingTests 为 toolchain（供 D-138 的同签名判定），正文含脱敏并截断的错误原文、触及的文件，以及三句话：foremand 不会安装工具；只能用已安装的工具并写已安装的版本；若需求本身就要求这个声明，不要重试，在 result.json 报 access_request。③ 否则（没改配置、基线也解析不了、上下文已结束）行为不变：ErrToolchain 仍是 NeedsAction，ErrMiseEnv 仍是普通错误；NeedsAction 的原因现在附带脱敏、截断（1500 字节）的错误原文，经 S97 的 Detail 进入 hold 的 ask。④ 下一个 coder Run 必须能启动：会话仓库自己的 mise 配置解析失败（IsToolchainError）时，coder 会话改用默认分支末端的工具链启动（工具链源就是原来那个，只换被解析的提交，授权的读与可执行范围不超过基线配置所给），解析仍失败则保留原错误；只对 coder 角色，reviewer、rescuer、planner 不变。⑤ 不新增重复限制：同一错误反复出现时 D-138 的同签名上限终止循环。L0、体检与基线检查的调用方行为不变。"
+    enforced_by: "test:check-toolchain-error-own-change；test:coder-session-falls-back-to-base-toolchain；test:toolchain-edit-by-step-goes-back-to-coder"
+    status: active
+
+  - id: D-184
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：会话 Run 的 uv 缓存 archive-v0 为克隆，一个会话 Run 约 13.7k 个文件项，检查 Run 用链接农场只有约 2120）D-184 补充 D-178 的 ⑥，不改其余；D-178 是被引用的条目，本条不写 amends 字段。① 会话 Run（SessionRepo 在 RunTmp 之外）的 archive-v0 也用链接布局（.foreman-linked 标记、UV_LINK_MODE=symlink），前提是下面的清理做完且没有遗留。② 清理：prepareCaches 在为 Run 新建 uv 缓存时（缓存目录已存在即保留，所以重用运行目录的 resume 与仍在运行的脱离会话不删任何东西、保留正在用的 .venv 与缓存），在沙箱外对会话检出调用 sessionVenvsReady，删除别的 Run 留下的 uv .venv，让 uv sync 从暖缓存重建。判据只看文件，不运行 git、不读 .git：名为 .venv 的真实目录（不是链接）、与 uv.lock 或 pyproject.toml 同级、含 pyvenv.cfg，且其 site-packages 下有符号链接的目标含 /archive-v0/（指向某个 Run 的 uv 农场）。不问该链接是否还能解析：本 Run 的沙箱不一定能读别的运行目录（读白名单只含本 Run 的 RunTmp 与缓存、暖版本等，运行目录在拒读根下时别的运行目录不可读，policy.AllowReadPaths），失败 Run 保留的运行目录里的链接在宿主上可解析、在沙箱内读不到；又因 sessionVenvsReady 只在新建 uv 缓存时运行，检出里任一指向 archive-v0 的链接必属别的 Run，找到一条即判失效，不抽样。不含这类链接的 .venv（旧克隆模式的真实文件、指向别处的链接，含悬空者）保留。路径上任何一段是符号链接就不碰；删除经 os.Root，不会越出检出。③ 在用的农场：链接目标 <运行目录>/<缓存名>/archive-v0 所属的运行目录若有 pid.json 且其脱离会话进程仍在（ps 起始时间一致，ReadPidFile 与 PidFile.Alive），或 pid.json 无法判断，则不删该 .venv，本 Run 退回克隆。运行目录取自链接目标，会话可伪造，所以 pid.json 只经安全读取：O_NONBLOCK|O_NOFOLLOW 打开（FIFO 与链接不会卡住或被跟随），必须是普通文件且不超过 64KB，否则（非普通文件、过大、读错、JSON 无效）视为无法判断；文件不存在视为未在用；一个 .venv 指向的运行目录超过 16 个（每个要一次 ps）也不判断。detach.go 的 ReadPidFile 不变。并发核实：steps_per_requirement 默认 1（D-042，大于 1 属 v2，调度未使用该值），S84 重派前先杀进程组，但脱离会话可跨 foremand 重启存活，所以并发不能排除，故保留本检查；没有 pid.json 的前台 Run 不在检查范围。④ 有界：从检出根起按层读目录，深度至多 3、至多 2000 个目录，跳过 .git、node_modules、__pycache__ 与 .venv 自身，不跟随链接；每个 .venv 的 site-packages 至多 40000 个条目，不设链接数上限。⑤ 退回：任何触顶（目录数、条目数）、ReadDir（含 .venv/lib，不用 Glob，只有不存在才算没有农场链接）、WalkDir、Readlink、Lstat（只有不存在才算否）错误、OpenRoot 检出失败（只有不存在算无需保护）、所属 Run 存活或无法判断、删除失败，都视为不可判断，只记日志、不使 Run 失败，该 Run 的 archive-v0 照旧克隆、不设标记与 UV_LINK_MODE（D-178 ⑥ 的原行为），绝不静默忽略。⑥ 已知风险：不运行 git 后，被 git 跟踪的 .venv 若链接进别的 Run 的农场也会被删除（git status 会显示删除；不读 .git/index）；没有 pid.json 的前台 Run 与同一检出并发时不被识别；ps 不可用时存活判断为否；会话可伪造链接目标，使宿主读到任意路径下的 pid.json，但只读普通小文件且不跟随链接，最坏结果是判为在用而退回克隆；运行目录若不在任何拒读根下，别的运行目录在沙箱内可读，但本判据不依赖可读性，不受影响。⑦ 真实验收（srt、真实 uv 0.12.19、系统 python3.9、两个纯 Python 包 six 与 attrs、小缓存，按本判据重跑）：经正式 Launcher 预热后，在同一会话检出里连续两个 Run，第一个运行目录删除与保留各跑一遍，每个 Run 内 UV_LINK_MODE=symlink，uv sync --offline --frozen 后 import six、attrs 成功；第二个 Run 都重建了 .venv（Creating virtual environment）；每个运行目录 180 个文件项。旧判据（链接悬空即删）下的同类验收已被取代。未覆盖：真实 optdesk 暖缓存（按要求不克隆）、真实 foremand 部署、同一检出的并发 Run 的实际表现、符号链接与克隆模式下 pytest 结果的对比。"
+    enforced_by: "test:session-run-links-uv-cache-and-drops-foreign-farm-venv；test:session-venv-mixed-farm-is-dropped；test:session-venv-kept-when-no-foreign-farm-link；test:session-venv-scan-bound-falls-back-to-clone；test:session-venv-of-live-run-is-kept-and-run-clones；test:session-venv-removal-failure-falls-back-to-clone；test:session-venv-of-reused-run-dir-is-kept；test:run-env-sets-uv-link-mode-only-for-linked-farm；test:session-venv-owner-pid-file-not-regular-is-unjudgeable；test:session-venv-too-many-owners-is-unjudgeable；test:session-venv-unreadable-lib-falls-back-to-clone；test:session-venv-stat-error-falls-back-to-clone"
+    status: active
+
+  - id: D-185
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：spec/tests.yaml 的 not_in_code 里有四个测试名，所属规则已被取代或推迟到 v2，留着会让 v1 验收要求不存在的代码）D-185 退役四个测试名，补充 D-013、D-017、D-116、D-124、D-132 与 GR-3（spec/guardrails.yaml，不改该文件），不改其余；被引用的条目不写 amends 字段，旧条目的 enforced_by 与 GR-3 原文保持不动。退役的名字：test:access-request-routing（D-017 的 access_request 分级与授予被 D-116 推迟，等第一次真实申请再接入）、test:digest-redacts-local-terms（D-124 ④ 中简报套用敏感词表的部分已由 D-132 取代，其测试为 test:digest-redacts-only-secrets）、test:guardrail-improve-evidence（GR-3 的 source=improve 属 v2 的改进器，D-010 的改进触发部分 phase: v2）、test:web-no-github-import（D-013 的 web 属 v2，modules.yaml 的 web 行 phase: v2）。机制：tools/testtrace.rb 读本条 coverage 里的 retired_tests 项（不是条目 id，lint 不校验该键），把其中列出的名字从生成结果里整体去掉，不论是哪条条目、哪个 design 文件引用了它；这样 D-124 与 D-132 的其余测试名、D-017 的 coverage、GR-3 所在文件都不用改。D-017 与 D-013 因此没有别的测试名，改记为 none 与 phase: v2；D-017 的 R0–R3 分级其余部分仍由 program:sandbox 实现。其余七个 not_in_code 名字不变。重新接入某个被退役的规则时，新写一条决定并从 retired_tests 中去掉该名字。"
+    enforced_by: "none"
+    coverage:
+      retired_tests: "test:access-request-routing；test:digest-redacts-local-terms；test:guardrail-improve-evidence；test:web-no-github-import"
+      D-185: "none: 本条只退役四个测试名，由 tools/testtrace.rb 生成 spec/tests.yaml 时生效"
+      D-017: "none: access_request 的分级、owner 批准与授予暂不接入（D-116），等第一次真实申请再补测试"
+      D-013: "phase: v2"
+    status: active
+
+  - id: D-186
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：R-optdesk-45 这类需求从收下到合并要二十多分钟，owner 看不出时间花在编码、检查、等 CI、排队还是挂起）D-186 补充 D-166（保留事件流与 foreman runs waste）、D-151（infra 等待）、D-173（额度暂停）与 D-148（排空与熔断），不改其余；被引用的条目不写 amends 字段。不引入 OpenTelemetry、新服务或新直接依赖，只读已有的表和日志。① 命令 foreman runs time <需求 id>（FOREMAN_HOME 下，只读，守护进程运行时可用，中文输出）：先打印起点、终点、总计，收下需求时间、首个 Run 开始时间与二者之差、PR 打开时间；再每段一行（开始、时长、去向、原因）按时间排列；再按去向合计并给占比；最后固定一行“合并到上线：未知”，因为 foreman 没有观测被管项目的线上版本，不编造观测者。需求不存在退出码 1，缺参数退出码 2。② 时间线由 internal/report/timeline 构建：所有时刻先截断到整秒，在边界上扫描，每一片按优先级归一个去向：暂停（有活动 Run 的步骤被暂停）、活动的非 ci_watch Run（按角色：编码、评审、检查、规划、接收分析、救援、诊断、改进、合并）、CI（ci_watch Run 或 waiting(ci) 的步骤：PR 打开前为“推送与建 PR”，创建到开始为“CI 排队”，开始到结束为“CI 运行”，其余为“CI 其他”，没有任何记录为“CI 等待”并标未记录）、挂起（需求 hold，带 hold 值与触发原因）、等待（步骤 waiting，infra 带原文）、排队（步骤 queued，带原因，缺省为等待调度）、其余为间隙。因此各段相加恒等于总计，守护进程重启中间没有记录的时间落入间隙或排队，不丢。终点：已合并的需求取最后一个 Run 结束或记录时间；未合并的取注入的当前时间并标“进行中，算到现在”。起点：收下时间，没有则取最早的记录或 Run。③ 四类记录，已有的与新增的：（a）等待的起止与原因：已有步骤转移日志（state、stage、reason、detail）与 runs 表；新增 wait_cause 事件（sched.noteCause，kind=queue 为已建好的 Run 没有被启动的原因：halt、lease <原因>；kind=pause 为额度、infra 等暂停原因，空 cause 表示等待结束），只在原因变化时记一行；新增 hold_change 事件（state 引擎在 hold 变化时记 from、to、trigger、detail）。（b）收下到首个 Run：新增 req_accepted 事件（SubmitRequirement 成功后记一行），首个 Run 开始取自 runs 表。（c）PR 打开与 CI 拆分：新增 pr_opened 事件（只在本次调用创建了 PR 时记一次，由 integrate.Result.Opened 给出）与 ci_timing 事件（CI 事件带 forge 已读到的 workflow run 的 created_at、run_started_at 与结束时间，forge/ops 的 Run 与 PR 多读这些已有字段，不增加 API 调用）。（d）合并到上线：未观测，固定显示未知。旧需求没有这些新记录时，对应项显示“未记录”，不推测；不新增数据库表与迁移。④ 日志由 foremand*.jsonl（含 lumberjack 轮转出的文件）按需求 id 过滤读取，只保留步骤转移与上述五类事件。⑤ 已知缺口：重启后暂停原因的结束没有记录，读取时退到下一条步骤转移、空原因事件或 Run 结束；halt 不区分排空与熔断；嵌套在 hold 里的步骤转移不记，需求 hold 优先；日志轮转后早于保留期的 hold_change 读不到，该段显示为其他去向；合并到上线未观测；pr_opened 与 ci_timing 的发出没有被自动测试驱动真实 forge，只由读取端用构造的记录覆盖。"
+    enforced_by: "test:runs-time-command；test:runs-time-sum-across-restart；test:runs-time-wait-cause-changes；test:runs-time-in-progress；test:runs-time-old-requirement；test:runs-time-log-reader；test:wait-cause-logged-on-change"
+    status: active
+
+  - id: D-187
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：一批需求并行时先做哪个只看需求号，红主干的修复排在新功能后面，owner 也没有办法在守护进程运行时调整次序）D-187 补充 D-046（草稿）与 D-173（额度暂停，本条不改它），不改其余；被引用的条目不写 amends 字段。① 草稿增加可选字段 priority（P0 到 P3），缺省 P2，非法值被收件箱拒绝并写明原因；存入 requirements.priority（该列早已存在）。② 程序产生的需求：红主干修复（failure.repairDraft）为 P0，其余程序来源取 spec/design/entities.yaml 的来源默认值。③ 命令 foreman req priority <需求> <P0..P3>（经 socket 到守护进程，由状态引擎写需求行，守护进程运行时可用）：未结束的需求才能改，已合并、已放弃的需求与非法值被拒绝且什么也不改；正在运行的会话不被打断，下一次派发起按新优先级排序。④ 老化：P2、P3 的步骤每在队列里等满 12 小时升一级，最高到 P1；P0 与 P1 不变。老化是算出来的，不存数据库的优先级，只看注入的时钟；起算点为新列 steps.queued_at（步骤进入 queued，或因额度、基础设施、访问而 waiting 的时刻，由 saveStep 在状态变化时写入，离开等待时清空）。等待前置（waiting(deps)）与已在运行的步骤不老化，所以前置的等待不会让步骤升级。迁移 0010_sched_phase1.sql 增加 requirements.after 与 steps.queued_at 两列，旧需求与旧步骤保持原样（after 为空数组、queued_at 为空，不追溯老化）。⑤ 有效优先级同时是 Gate 的需求优先级（Gate 的 P0 到 P3 是同一组值的别名），额度紧张时 Gate 的让位也按有效优先级。⑥ 范围外：项目份额、模型额度、跨项目优先级。"
+    enforced_by: "test:req-priority-command-changes-stored-priority；test:red-main-repair-is-p0；test:priority-aging-raises-p2-p3-up-to-p1；test:work-migration-sched-phase1-keeps-old-rows；test:req-priority-refuses-finished-requirement"
+    status: active
+
+  - id: D-188
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：一批需求要能安全并行，但此前需求之间没有依赖，步骤的 depends_on 只在需求内部，草稿只能用文字写顺序；实例：R-optdesk-35（删除报告页）必须等 R-optdesk-34（迁移全局资产区块）合并）D-188 补充 D-092（收件箱）、D-046（草稿）与 D-154（基线同步，本条只在正文中引用，它自身是 amends 条目，F8 不允许再 amends），不改其余；被引用的条目不写 amends 字段。① 数据：需求新增前置列表 after（requirements.after，JSON，形如 [{req, until}]，至多 8 项，同一项目），草稿 draft.json 同名可选字段 after；until 只支持 merged，deployed 被拒绝并写明尚未支持（第三期）。② 校验（收件箱、Telegram 提交、foreman req after 同一套，lifecycle.CheckAfter）：id 形如 R-<项目>-<n> 且与本需求同项目、不是自己、不重复；必须已存在且已提交（草稿态的前置可能永远不提交，拒绝）；已放弃的前置拒绝并说明原因；已合并的前置视为已满足，不是错误；依赖图不得成环（含同一次收件箱处理中的草稿互相引用：收件箱先提交被引用者，成环的草稿全部移入 rejected，错误文件写明成环）。同一次收件箱处理中的前向引用因此合法。③ 调度：「前置已合并」指该前置有 PR 且全部已合并（pull_requests.state=merged）。需求有未合并前置时：a) 它的任何步骤在 dispatch 时按 deps 守卫 pending 走 S05 进入 waiting(deps)，不占槽位、不启动模型，前置合并后 wake 发 deps_done（S10）回到 queued；不增加新的等待原因与状态机行。已在运行的步骤不被打断。b) 规划（size m/l）推迟到前置合并之后：提交时有 after 则不触发 replan_trigger，需求保持 submitted、hold 为 none、无步骤、无 planner Run；sched 在每轮开头对满足「无步骤、无 hold、从未有 planner Run、前置全部合并」的需求发 replan_trigger，所以 planner 看到的是合并后的主分支。c) 解除后开工基于含前置合并的最新默认分支：会话仓库创建前先更新镜像（stages.CreateSessionRepo 先 Mirror.Update 再克隆，TestReqAfterStartFromLatestMain 保证）；已存在的会话仓库沿用 D-154 ① ③，局限不变。④ 优先级继承：被别的未结束需求等待的前置，有效优先级不低于任一等待者（传递，等待者自己用其基础优先级；每个 Tick 开头重算），所以高优先级需求的前置不会被低优先级的工作拖在后面。⑤ 前置被放弃或不存在（永远不会合并）：不永远等待——需求的 hold 为 none 时由 sched 发 owner_trigger（H13），询问选项 resume（不再等它）与 drop（终止本需求），同一事务写入 notify_queue 标记（kind=after_dropped，subject=前置 id，已标记发送），所以每个（需求,前置）只询问一次；hold 不是 none 时等 hold 回到 none 再询问。owner 回答 resume（H14）后 sched 把该前置视为已放弃（不再等也不再询问），回答 drop 走 H16。状态机表本身不改。⑥ CLI：foreman req after add <需求> <前置>... 追加并去重，套用 ② 的校验（已结束的需求不能再加前置，成环被拒绝）；foreman req after rm <需求> <前置>... 立即解除（不要求前置已结束）；二者经 socket 到守护进程。foreman status（中文）对每个需求在其行下显示「等待 R-x 合并」与「被 R-y 等待」，被放弃的前置显示需要 owner 处理；前置状态在 server.Collect 里用与调度同一函数（lifecycle.PrereqStates）从只读库算出，守护进程不在时同样可用。⑦ 范围外：跨项目依赖、前置合并之外的条件（如 CI 通过、等上线）、按文件冲突猜测依赖。"
+    enforced_by: "test:req-after-blocks-until-merged；test:req-after-defers-planning；test:req-after-dropped-prereq-asks-once；test:req-after-draft-validation；test:req-after-inbox-order-and-cycles；test:req-after-status-lists-prerequisites；test:req-after-command-and-status-text；test:req-after-prereq-inherits-waiter-priority；test:req-after-rm-releases-wait；test:req-after-survives-restart；test:req-after-until-deployed-refused；test:req-after-start-from-latest-main；test:req-after-two-dropped-prereqs-asked-each；test:req-after-concurrent-add-keeps-graph-acyclic；test:req-after-concurrent-add-and-remove-keep-both；test:req-after-hold-ended-without-resume-keeps-edge"
+    status: active
+
+  - id: D-189
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：派发、唤醒、规划与救援各用各的次序，空出一个槽位时谁先得到取决于代码路径，而不是需求的轻重与离完成多近；R-x-100 还可能因按字符串比较排在 R-x-44 前面）D-189 补充 D-173（额度暂停）、D-148（排空与熔断）与 D-187、D-188，不改其余；被引用的条目不写 amends 字段。① 一个次序：派发、唤醒、规划与救援共用同一个比较（sched 的 cand.before）：先按有效优先级（D-187 ④ 老化、D-188 ④ 继承后的 P0 到 P3），再按离完成的远近（合并，然后评审、检查、修复、救援，然后已开始的编码，最后是新的编码与规划），再按等待更久者在前（未知等待记为最短），再按需求号的数字（R-x-44 在 R-x-100 之前，比较需求 id 末尾的数字，不是字符串），最后是项目、需求 id 与步骤序号。② 无租约的 planner 与 rescuer Run 也是派发这一遍的候选，与步骤同一次序竞争；已持有租约的仍由 plan 与 rescue 阶段推进。③ 唤醒（S12 额度唤醒）按同一次序逐个试，空出的槽位给次序在前者，不让次序在后者抢先占住。④ 不变：收件箱与合并的锁、额度暂停（D-173）、hold、排空与熔断。状态机各行与 Tick 阶段顺序不变（只改候选的排序与对 Gate 的需求优先级）。⑤ 范围外：项目份额、模型额度、等上线。"
+    enforced_by: "test:dispatch-order-is-priority-class-wait-number；test:free-slot-goes-to-first-in-order；test:wake-follows-dispatch-order；test:dispatch-failure-does-not-stop-later-candidates；test:halted-scheduler-starts-no-planner-or-rescuer-session；test:wake-failure-does-not-stop-other-steps"
+    status: active
+
+  - id: D-190
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：foreman 空闲时项目镜像不更新，镜像只在阶段运行、启动、onboard 时取，普通项目没活时停着）D-190 补充 D-045（镜像）与 D-088（预热），不改其余；被引用的条目不写 amends 字段。① 主循环每轮检查每个普通项目：距上次成功取（Mirror.Update 或 Mirror.Refetch，任何来源）已满 10 分钟（session.RefreshEvery），就在后台 goroutine 取一次；不阻塞循环，同一镜像同时只有一个后台取，单次最长 5 分钟（session.RefreshTimeout，注入时钟），守护进程的 ctx 结束时取消并在退出前等待。失败只记日志（错误里的 token 已由 Mirror 清除），下一次最早在 10 分钟后重试，不算项目故障、不影响派活。镜像首次被看到时以当时为起点，不立即取。② 同一镜像的 Update、Refetch、ImportBranch 在进程内互斥（一个容量为 1 的闸门，等待可被 ctx 取消）：git 对同一引用的并发 fetch 会以 cannot lock ref 失败（测试复现），闸门使后台取与阶段取互不报错；阶段取可能排在别的阶段的 Update 或后台取之后等闸门，等待随各自 ctx 结束。③ 后台取用 Refetch，只更新默认分支：显式强制引用规格 +refs/heads/<默认分支>:refs/heads/<默认分支>，不带 --prune，其余引用一律不动。Update 的通配规格会强制覆盖同名分支并删掉远端没有的分支，后台取若也这样，会在阶段 ImportBranch 之后、PR 推送发布之前把 foreman/<req> 重置成远端较旧的提交或删掉它（测试复现）；其他分支留到下一次阶段 Update 才跟上。④ 预热不变：Rewarm 仍只在一轮调度有进展之后运行（D-088），空闲时镜像前进不触发编译；owner 连续推 main 时镜像前进，但要等下一次有进展的一轮才预热一次（与此前阶段取镜像后的行为相同），不新增编译负载。只跟踪项目仍走 D-125 的每小时 SyncTracked，不受本条影响"
+    enforced_by: "test:mirror-refetch-keeps-imported-branch；test:mirror-refetch-does-not-move-imported-branch-back；test:mirror-fetches-are-serialised；test:mirror-update-wait-ends-with-context；test:idle-mirror-refresh-fetches-when-ten-minutes-stale；test:idle-mirror-refresh-counts-any-update；test:idle-mirror-refresh-failure-backs-off-and-stays-quiet；test:idle-mirror-refresh-stops-with-the-daemon；test:idle-mirror-refresh-runs-from-the-loop"
+    status: active
+
+  - id: D-191
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：R-optdesk-50 的合并 Run 每约 90 秒收到 422 merge conflict between base and head，update-branch 的冲突没有进入 S58，合并槽一直被占）D-191 补充 D-094（合并）与 D-151（处理器错误），不改其余；被引用的条目不写 amends 字段。① forge 边界：服务端对 update-branch 与合并答 422 且消息含 merge conflict 是 client.Conflict，与 405/409 同样处理；其他 422（校验失败、expected head sha 不符）仍是 client.Unprocessable，不当作冲突。② 合并阶段把 Conflict 变成 merge_conflict 事件（S58、S59），不再是处理器错误（S91）。③ e2e 的假服务端对无法合并的 update-branch 答与真实一致的 422 消息。"
+    enforced_by: "test:forge-422-merge-conflict-is-conflict；test:update-branch-conflict-reaches-fix-step"
+    status: active
+
+  - id: D-197
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：R-optdesk-50 的分支与默认分支真实内容冲突，S58 之后 coder 收到的是指向需求分支的 refs/foreman/base 与 rebase 指令，而该分支就是 coder 自己的起点，无事可做，报告无新提交；check 又把同样的冲突当作 coder 的失败）D-197 补充 D-150（基线 ref）、D-154（基线同步）与 D-094（合并），不改其余；被引用的条目不写 amends 字段。① 新 ref refs/foreman/default（integrate.DefaultRef，Dir.SessionDefault）：会话仓库里默认分支（镜像最近一次同步所见）的当前尖端。与默认分支冲突时（check 的 syncBase、合并阶段的 S58）coder 指令用它；refs/foreman/base（需求分支尖端）仍只给 integrate、review 的调用方，不变。② 指令是 git merge refs/foreman/default，不是 rebase：合回（SquashMergeBack）以最近一个已合回步骤的 Step-Head 祖先关系找压缩起点，rebase 会改写已发布的 head（D-154）；文本由 integrate.DefaultConflictTail 生成，第一行是给 owner 看的原因（含文件名），其后各行不含 fail、error、must、cannot 等词，使系统性失败通知（state.FailureDetail 取第一个含这类词的行）引用的是真实内容冲突而不是指令。③ 合并阶段的 merge_conflict 事件由程序在本地（merge-tree，真实 git）算出冲突文件并带上文本；coder 启动时（stages.Session.Integ）尽力刷新 refs/foreman/default，失败不阻止启动。④ 合回时若步骤 head 已含默认分支尖端而合回后的需求分支尖端不含，则合回结果是以默认分支尖端为第二父的合并提交（树不变）：压缩会丢掉 coder 的合并，没有这个父，推送前的同步会再把默认分支合进来，遇到 coder 已解决过的同一冲突（e2e 复现：coder 合并并把两边改动合在一起后 L1 又失败）。这个父只存在于 foreman 的需求分支：最终 GitHub 合并恒为 squash（merge.Method，ops.PRMerge），默认分支上只得到一个单父提交，额外的父不会到达默认分支；StepBase 的 Step-Head 查找排除默认分支历史（lastMergedHead 用 ^refs/remotes/mirror/<默认分支>），默认分支上带 Step-Head 行的提交（早先的 squash 合并）不会被当成本需求已合回的 head。⑤ 不增加新的上限：coder 报告 ok 却没有提交时，修复步骤的 check 遇到同一冲突，按既有规则直接进救援（e2e 观察到的行为）。⑥ integrate 阶段推送前同步（syncBranch）的冲突也用 refs/foreman/default 与 DefaultConflictTail（原先同样指向需求分支尖端，rebase 无事可做）。部署前已排队的修复步骤，其最近一次失败日志若是旧的 rebase refs/foreman/base 默认分支冲突文本，stages.briefInput 在交给 coder 前把它改写成 merge 指令（modernConflictTail，文件名取自旧文本）；review 阶段「步骤对需求分支」的冲突文本不动。"
+    enforced_by: "test:check-conflict-ref-is-default-tip；test:merge-back-keeps-default-merge；test:systemic-notice-names-real-conflict；test:merge-conflict-coder-solves-and-merges；test:merge-conflict-coder-without-commit-escalates；test:integrate-conflict-ref-is-default-tip；test:step-base-ignores-default-history；test:resumed-fix-step-shows-merge-instruction"
+    status: active
+
+  - id: D-192
+    date: 2026-12-02
+    statement: "（owner 2026-12-02 方案 A；事因：项目 CI 跑的检查本地 L0 没有覆盖，首轮 CI 才发现，白白多一轮）D-192 补充 D-133（接入流程）、D-156（L0 对齐 CI；它已被 D-158 修订，本条只在正文引用）与 D-167（[[ci]] 表；它修订 D-055，本条只在正文引用）、D-046（L0 覆盖 L1），不改其余；被引用的条目不写 amends 字段。① 缺口：[[ci]] 行没有 l0、same_as、带原因的 waive；或项目没有任何 [[ci]]；或默认分支 .github/workflows 的某个 job 或步骤没有对应的行。② 清单（pipeline/cikit）：只读默认分支 .github/workflows/*.yml 并解析，从不执行；键为 文件+job id，步骤可选；matrix 算一个 job；复用的 workflow（job 的 uses）不展开；checkout、setup、cache、upload 类 uses 忽略；on 不被读成布尔 true；含 secrets、${{ }} 或联网的命令不给 l0 候选，只有单条普通命令才给；解析失败只通知、不拦截，读取失败不保存、下次再读。[[ci]] 增加 workflow、job、step（只写 job 覆盖整个 job；只写 name 时按 job 或步骤名匹配）与 waive_until。③ waive 必须有原因；waive_until 为可选到期日（YYYY-MM-DD）：不写即永久有效（原因仍必填），写了则按出缺口时的当天判断，过期即缺口；不设最长期限（30 天上限是会话自拟、非 owner 指定，已去掉）。④ 接入：新项目（global.db 没有 onboarding_ci 标记）有缺口则 OB-19 不通过、不被接收；消息逐条列缺口并给可直接粘贴的 [[ci]] 候选，并写明候选不在沙箱里自动试跑：owner 把候选贴进 [[ci]] 的 l0 后，由 OB-13（foreman onboard）经语言 L0 的真实启动器在沙箱内试跑。已通过过接入的项目（含迁移 0008 把最近一次检查无 fail 的项目标为已接入）继续收需求，OB-19 只警告；读取或解析失败也只警告。⑤ 提醒：运行中的项目有缺口则每 24 小时中文提醒一次（静默时段顺延）；默认分支的 CI 清单变化通知一次，首次读取不通知；每小时读取一次。⑥ 首轮 CI：需求第一次 CI 结果为失败时，没有 l0 覆盖的 job 立即通知；有 l0 的 job 7 天内首轮失败两次通知漂移（每个窗口一次）；对不上任何 job 的名字列为未识别；失败的检查名由 L1 失败事件的 FailedChecks 带出。⑦ status：没有 [[ci]] 的项目 CI 覆盖显示未启用。⑧ 状态存 global.db 的 ci_kit、ci_first、ci_drift、ci_notice 与 onboarding_ci（迁移 0008）。⑨ 已知缺口：守护进程路径（tickCIKit、经假 GitHub 读 workflow、CIObs 首轮通知、读取失败不阻断不刷屏）已由 e2e 测试驱动，但用假 GitHub 与记录器代替真实 GitHub 与 Telegram；真实 foreman onboard 对真实候选的试跑未做；Reloader 的 CIGaps 状态行只报 CI 覆盖未启用，未覆盖行只由 OB-19 列出。"
+    enforced_by: "test:ci-kit-inventory；test:ci-kit-coverage；test:ci-kit-reminder；test:ci-kit-first-run；test:onboarding-ci-gate；test:onboarding-ci-grandfather；test:ci-waive-expiry；test:ci-kit-daemon；test:ci-kit-first-run-daemon"
+    status: active
+
+  - id: D-193
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：R-optdesk-50 的合并 Run 每约 90 秒收到同一个错误共 50 多分钟，一直占着唯一的合并槽；原因是两次失败之间只是等待（拉取间隔 D-119、Gate 等待）的 Tick 被记成 tick_ok，清掉了 D-151 的重复计数，S91 永远到不了 S92；owner 定上限为同一确定性错误连续 2 次）D-193 补充 D-151（处理器错误），不改其余；被引用的条目不写 amends 字段。① 只有处理器真的做了事的 Tick 才清零错误计数：Outcome.Idle 标记没做事的调用（等租约、Gate 等待、拉取间隔内跳过 forge、熔断打开、等 CI 时没轮询也没推送），idle 且无事件、无错误的 Tick 不发 tick_ok，计数保持不变；有事件（run_ok、merged 等结果事件、ci_progress、lease_wait）仍按 autoResetCounters 清零。② 错误分两类，程序判（sched/errclass.go，调度器不引入 forge，经 HTTPStatus() 接口取状态码）：确定性错误是 4xx（401、403、408、429 除外）和其余非网络类处理器错误，会原样重复，所以同一签名（前缀 det:）连续出现 2 次（第 1 次计数、第 2 次到 det_errors 的 cap 1）走 S93b/S96b 直接进 H7 hold，停下该步、释放合并槽与租约、发一条中文通知；上限只有这一处常量（state-machine 的 det_errors cap 1，即第 2 次），计数在 steps.counters 的 JSON 里，跨 Run 与守护进程重启保留，真进展（任何结果事件或做了事的 tick_ok）清零，签名变了从 1 重新数。瞬时错误是 5xx、网络、超时、限流（含 429），不计入这个上限，保持 D-151 的 infra 退避（S91、S92、S93，tick_errors cap 4），并且不占合并槽：合并阶段的 tick_error 不论哪类都释放租约，等待重试期间槽给别的需求。merge_conflict 不在此列，仍走 S58 与 S59。③ hold 通知（fxNoticeHold，中文，每次 hold 一条）写明步骤、需求、错误摘要（不超过 120 字符）、已连续出现 N 次且名额与租约已释放，以及用 foreman resume 继续。④ S59（merge_conflict 在 fix_steps 到 cap）进 rescue hold，补测试。⑤ 没有消费者的 deadline 列不在本条范围，另行报告。"
+    enforced_by: "test:waiting-tick-keeps-error-count；test:idle-tick-keeps-error-count；test:retry-after-infra-is-bounded；test:error-class-through-reconcile；test:permanent-merge-error-frees-slot；test:merge-conflict-at-fix-cap-holds"
+    status: active
+
+  - id: D-196
+    date: 2026-12-02
+    statement: "（owner 2026-12-02 要求把 GitHub 每种应答都清理一遍；事因：409 head 变了被当作冲突去开修复步骤，405 一律当冲突，401/403/404 按退避重试到耗尽，二级限流的 403 被当作凭据错误，PR 列表与检查结果不分页，PR 被人关闭后又开新 PR，正文超 65536 字符被 422 拒绝后重试）D-196 补充 D-094（合并）、D-151（处理器错误）、D-193（错误分类）与 D-191（本条 ① 改写其中「与 405/409 同样处理」一句：405、409 不再是冲突，422 merge conflict 仍是 Conflict），不改其余；被引用的条目不写 amends 字段。① forge 边界的合并与 update-branch 应答（ops.refusal）：409 或 422（expected head sha 不符、Head branch was modified）是 client.HeadModified；405 含 Base branch was modified 是 client.BaseModified；其他 405 是 client.NotMergeable；422 含 merge conflict 是 client.Conflict；update-branch 的 422 no new commits 视为已是最新、不报错；其他 422 仍是 Unprocessable，消息带上 errors 明细。② 403 带 Retry-After，或消息含 rate limit，不论有无 documentation_url，是 client.SecondaryLimited{RetryAfter}（默认 60 秒）并把计量标为耗尽；其余 403、401 是 Unauthorized（凭据或权限，等待不会好）。errclass 仍按状态码分类，不新增。③ 合并阶段（waitOrError）：Waiting、RateLimited、SecondaryLimited 返回 nil 等下一轮，到期限才发 lease_wait；HeadModified、BaseModified 与没有人工原因的 NotMergeable 是再读一次（到期限发 ci_progress，由 merge_waits 上限转 hold），NotMergeable 先由程序在本地算有没有真实内容冲突，有才发 merge_conflict；NotMergeable 的消息含 approving review、changes requested、repository rule、merge queue、not allowed 时，以及 NotFound、Unauthorized，返回 model.NeedsAction（中文原因，S97，停下并问 owner，不走退避）。④ integrate 阶段：quotaOrError 同样把 Unauthorized、NotFound 变成 NeedsAction；创建 PR 的 422 already exists 视为成功（下一次轮询会找到），no commits between 是 NeedsAction；已记录 PR 号却不在开放列表时先 PRGet，已合并或已关闭都是 NeedsAction，不再开第二个 PR；推送被拒的文本含 GH006、GH013、protected branch、hook declined、authentication failed 等，在同步后仍无新提交时是 NeedsAction，其余仍是普通错误。⑤ 限制在 forge 边界执行（ops.LimitBody、LimitTitle）：PR、评论正文最多 65536 字符，保留开头并以「…truncated」中英文尾巴结尾；标题最多 256 字符，超出截到 255 加省略号；按字符（rune）计。integrate 比较正文时用截断后的文本，避免无限更新。标签等未使用，不加。⑥ PRListOpen、ChecksForRef 与 RunsList 按 NextPage 分页（每页 100；RunsList 的 Limit>0 只读第一页，供「默认分支最新一次 push 运行」这类查找）；原先只读第一页会漏掉第 2 页上失败的检查或运行；forge 内其余列表调用已逐个查过，都已分页。⑥a 人工合并：PR 已被合并时，合并的 head 等于步骤记录的 head（或本地需求分支顶端）则本步完成，与程序自己合并成功走同一条路径（merged 事件、清理远端分支）；head 不同（有人合并了较旧的提交）、或已关闭未合并，返回 NeedsAction 与中文问题，不当作完成。integrate 阶段在等 CI 时发现 PR 已被人合并，同样判断：覆盖我们的 head 则发 l1_pass，由合并步骤走已合并路径完成（S44），否则或已关闭未合并为 NeedsAction。「覆盖」在一处判断（Dir.MergedCoversOurs）：合并的 head 等于、或按 git merge-base --is-ancestor 包含步骤 head 或本地需求分支顶端；本地没有该提交对象时判为不覆盖，问 owner。⑥b 检查结论分类（ops.ClassifyConclusion，一处定义，verdict、重跑、CI 状态共用）：success、neutral、skipped 为通过；failure、timed_out、cancelled、startup_failure 为失败；action_required 为需要人在 GitHub 批准，L1 返回 NeedsAction（中文，S97）；stale 与空值为未报告，继续等，由既有 CI 等待期限兜底；未知的新值同样按未报告，并在日志里对每个值只记一次 WARN，永远不算通过。cancelled、startup_failure 走既有的瞬时失败路径，每个 head 重跑一次，仍失败才是 l1_fail；GitHub 拒绝重跑（422、409、404）时直接按失败处理。CITestState/CIWorkflowsState 仍只认 success 为绿，neutral、skipped 与失败为红，action_required、stale、未知值为等待。⑦ e2e 假 GitHub 与真实一致：正文超 65536、标题超 256 答 422 Validation Failed 并带 errors；SecondaryLimit 旋钮让后 n 个请求答 403 + Retry-After + documentation_url；head 不符的 409 用 Head branch was modified. Review and try the merge again.；新增 issue 评论路由；CiOutcome.Conclusion 可取任一 GitHub 结论；MergedHead 旋钮让已合并的 PR 保持另一个 head。⑧ 未验证：所有消息措辞来自文档与记忆，没有对真实 GitHub 核对；Retry-After 的退避只靠既有的 lease_wait 与每轮重试，没有新计数；被合并的提交若不在本地对象库，一律问 owner，不去远端取。"
+    enforced_by: "test:github-pr-merged-by-person-while-waiting-for-ci；test:merged-head-covers-ours；test:forge-ci-conclusion-classes；test:forge-unknown-conclusion-warns-once；test:forge-runs-list-pagination；test:ci-verdict-conclusion-classes；test:github-ci-action-required-reaches-owner；test:github-ci-conclusions-decide-l1；test:github-ci-not-yet-reported-keeps-waiting；test:github-merged-by-person-other-head；test:forge-status-table-merge；test:forge-status-table-pr；test:forge-status-table-update-noop；test:forge-text-limits；test:forge-list-pagination；test:merge-stage-github-answers；test:integrate-github-answers；test:integrate-push-refusal-needs-owner；test:github-merge-refusals-reach-owner；test:github-merge-moved-head-is-reread；test:github-merge-pr-state-changed-by-human；test:github-secondary-rate-limit-backs-off；test:github-pr-closed-while-waiting-for-ci"
+    status: active
+
+  - id: D-198
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：optdesk 的每日 CI 缺口提醒带完整缺口详情与 [[ci]] 候选，超过 Telegram 4096 字符上限，被答 Bad Request: message is too long，且因失败不保存提醒时间，tickCIKit 每个 tick 重发，刷满 WARN 日志）D-198 补充 D-192，不改其余；被引用的条目不写 amends 字段。① 每日提醒只发短摘要（cikit.Report.Summary）：缺口数，最多 8 个 job 的 workflow 文件与 job id，多的以 …还有 N 处 收尾，并指向 foreman onboard <项目>（OB-19 列出完整缺口与可贴的 [[ci]]）。完整详情仍只在 OB-19 与 Check 里。② 提醒、清单变化通知、解析失败通知的发送失败只记一次日志（Tick 返回该错误），并且仍保存状态：提醒按当天已尝试，次日再试；不再每个 tick 重试。"
+    enforced_by: "test:ci-kit-reminder-short-no-retry"
+    status: active
+
+  - id: D-199
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：ci-kit 提醒超过 4096 单位，Telegram 答 message is too long，Pump 每个 tick 重发同一条；要求按外部边界一次性修，测试写在边界包）D-199 补充 D-012（通知）与 D-096（Telegram 只经库），不改其余；被引用的条目不写 amends 字段。① 发送边界只有一处：internal/notify/telegram 的 deliver（SendAsk、SendText、SendIntakeReply 都经它），调用方不再各自处理限制；纯文本发送，不用 parse_mode（没有 SendHTML、EscapeHTML）。② 长度：按 UTF-16 单位算，超过 4096 时按行拆成多条（每条正文至多 3900 单位，单行过长才硬切），按序发送，每条前加（i/n），按钮挂在最后一条；最多 4 条，超出的截掉并在最后一条末尾写「…已截断，完整内容：foreman status」。编辑与 answerCallbackQuery 的文本同样截断（编辑 4096，应答 200）。callback_data 超过 64 字节、空文本是永久失败。③ 分段进度入库：notify_queue 与 asks 记已发出的段数（parts_sent）。多条消息发到一半遇瞬时失败，下个 tick（含重启后）从下一段接着发，已送达的段不重发。④ 错误语义：429 等 parameters.retry_after（超过 60 秒不等，作为瞬时错误返回由下个 tick 重试）；5xx 与网络错误按退避（1 秒起，每次翻倍）重试，单条最多 4 次；其余 4xx（400、401、403、404、迁移）是永久失败：只记一次日志，返回包装 ask.ErrPermanent 的错误。永久失败的消息在 notify_queue 与 asks 记 failed_at，Pump 不再发送它（重启后也不），数据不删；app 层 sendText、keeper 的 Ask 钩子与 intake 回复把 ErrPermanent 当作已处理，cikit、hold 与 ask 通知、每日简报、救援通知都不会因永久失败循环。⑤ 速率：同一发送器每次发送之间至少间隔 1 秒（Config.MinInterval，负数关闭），发送串行以保序；等待与退避用注入的时钟（Config.Clock），生产为真实时钟。⑥ 严格假 Telegram 执行同样的规则：超过 4096 单位、callback_data 超 64 字节、空文本、带 parse_mode 答 400，一秒内连发答 429 带 retry_after，可按次注入 5xx、403 等错误。它有两份：internal/notify/telegram 的测试内版本，和 internal/app/e2e/kit 的 FakeTelegram（e2e 套件用，按注入的时钟限速）。⑦ 守护进程级验证：e2e loop 的 TestTelegramDaemonBoundary 用真实接线（SetupNotify、AttachCIKit、Serve）与 FakeTelegram 跑一个很长缺口清单的 CI 提醒、一条长 hold 通知、一条带按钮的长 ask 与一条被 Telegram 永久拒绝的通知：全部拆开按序送达，429 被等过去，被拒的通知只试一次，假服务端没有记录到违规。⑧ 已知缺口：未对真实 Telegram 运行；经 Telegram 的真实守护进程重启未演练（重启续发由 notify 与 store 包的测试覆盖）。"
+    enforced_by: "test:telegram-long-message-splits；test:telegram-parts-are-capped；test:telegram-callback-data-limit；test:telegram-resumes-after-delivered-parts；test:telegram-failure-semantics；test:telegram-permanent-failure-is-logged-once；test:telegram-sends-are-paced；test:strict-fake-refuses-telegram-violations；test:notify-resumes-at-next-part-after-restart；test:notify-ask-resumes-at-next-part-after-restart；test:notify-permanent-failure-survives-restart；test:telegram-daemon-boundary"
+    status: active
+
+  - id: D-200
+    date: 2026-12-02
+    statement: "（owner 2026-12-02；事因：24 小时内 89 个 coder Run 有 51 个以“session exited with code 1”结束，没有保留 stderr，runs.note 为空，无法诊断也无法分类）D-200 补充 D-091（会话超时）、D-141（接口错误重跑）、D-173（额度暂停）与 D-193（错误分类），不改其余；被引用的条目不写 amends 字段。① 记录：会话没有留下结果文件且非干净退出（非 0 退出、信号、启动器失败、超时、重启后退出未知）时，事件的 Note（即 runs.note）保存退出原因加 stderr.log 最后 4096 字节（stderr 为空时用 stdout.log 的），经 privguard.Redact 脱敏（C-09）；同一段 Note 写进 run end 日志行的 note 字段。启动两次都失败（recover 的 StartFailed）同样保留启动器输出的尾部。下一个 coder 简报引用上次尝试的 note 时截为 500 字符。不新增列。② 分类（model.ClassifyFailure，只读输出的文字，规则集中在 spec/model 一处）：额度（429、usage limit、rate_limit_error）仍走 D-173 的暂停且不计 infra，现在 stderr-only 的失败（没有 result 事件）与 429 的 result 也识别；过载与 5xx（529、overloaded、500 到 504）仍走 D-141 的单次重跑，之后按 infra 退避（S71、S72，上限 4 后 H7）；认证失效（not logged in、invalid api key、token expired、401）事件为 needs_action，进 H7（S97）、不重试，中文原因写明在运行 foreman 的账户上重新登录模型 CLI 后 resume，输出尾部见 Run 的 note，不含凭据内容；提示或上下文过长（prompt is too long、context length exceeded）同样 needs_action，中文原因要求缩小或拆分步骤后 resume 或 drop_step，因为原样重试必然同样失败；沙箱启动错误（launcher did not record pid.json、operation not permitted、launcher: 开头）为 infra，Detail 带 (sandbox)，走 infra 计数与退避。③ 优先级：上下文过长高于额度，额度高于认证，再是沙箱，最后是过载。stdout 是 stream-json，只判最后一行，前面各行是模型自己的话；stderr 整段判。裸数字不当状态码，必须紧跟 status、error、code、http 或 api 等词。④ planner、rescuer、intake 这类原始会话只记录与分类，不产生 needs_action（它们的状态不接受该事件），认证与上下文过长对它们仍是 infra。⑤ 范围外：不改 sched/errclass.go 的处理器错误分类（D-193，那是调度器自己调用的 forge 与 git 错误，不是会话的输出）；不根据输出文字自动改配置或换模型。⑥ 已知缺口：真实 claude 命令行的各类错误文字未在真实环境逐一复现，规则按已知文案与记录的输出写；e2e 未覆盖，边界测试用真实启动器启动真实子进程。"
+    enforced_by: "test:classify-session-failure-kinds；test:session-tail-keeps-end-of-output；test:collect-keeps-failure-note-and-class；test:claude-quota-and-overload-from-stderr；test:session-failure-reaches-run-note；test:failed-start-keeps-output-tail；test:real-session-failures-are-classified"
+    status: active
+
+  - id: D-195
+    date: 2026-12-02
+    statement: "（owner 2026-12-01：“memory 上限删、超时接”；事因：CF-12 的 l0_budget.timeout 有定义、有校验，却从未用于 L0 命令，L0 只受 D-202 的 1 小时整体时限约束；l0_budget.memory_mb 同样只被校验，没有任何代码按它限制内存）D-195 补充 D-049 ④、CF-12 与 D-202，不改其余；被引用的条目不写 amends 字段。① 内存上限删除：D-049 ④ 里 L0 预算的“内存（2GB）”不再成立，配置键 l0_budget.memory_mb、其校验、默认值与示例一并删除；L0 预算只剩 timeout 与 gomaxprocs。项目文件仍写 l0_budget.memory_mb 时配置校验拒绝，错误信息点名该键与 D-195，要求删除，不静默忽略。② 时限接通：l0_budget.timeout（默认 120s，范围 1s 到 1h）是单条 L0 命令的时限，由 check 阶段按项目配置用注入时钟计时；到点取消该命令的 context，由启动器杀掉其整个进程组（D-091），检查以 infra 事件结束，detail 为“L0 command <命令> timed out after <时限> (l0_budget.timeout)”，并带到点前的日志尾部；它与命令被信号杀死走同一条既有失败分类，不算代码失败。③ D-202 的整个检查 1 小时时限（checkTimeout）不变，是所有命令之上的外层兜底；外层先到时仍按 D-202 ② 处理。④ 健康检查（D-104）与基线运行共用同一 L0 执行，受同一时限约束。⑤ 已知缺口：项目的 prepare/warm 步骤不在单条命令时限内，沿用外层 1 小时。"
+    enforced_by: "test:l0-command-timeout-kills-and-reports；test:l0-command-within-timeout-passes；test:l0-memory-limit-rejected"
+    status: active
+    # end D-195
+  - id: D-194
+    date: 2026-12-02
+    statement: "（owner 2026-12-01 批准；编号 D-194 此前预留未写；事因：要回答“流水线是否在变好”，却没有每个需求的耗时、重试、首轮 CI、人工介入与费用的统一记录，首轮 CI 结果、resume、cancel 与回答询问也不留痕）D-194 补充 D-186（时间去向）、D-166（轮数）与 D-124（每日简报），不改其余；被引用的条目不写 amends 字段。① 运行记录：需求结束（合并、放弃、取消）后由程序而不是模型写且只写一条 run_records（work.db，req_id 为主键，重复扫描不产生第二条）：每步耗时（该步第一个 Run 开始到最后一个 Run 结束）、每步 coder 或 diagnoser Run 数与重试数（Run 数减 1）、首轮 CI 结果、人工介入次数、费用（需求全部 Run 的 usage.cost_usd 之和）、结果（merged、dropped、cancelled）。守护进程循环每个 tick 扫描尚无记录的已结束需求并补写；草稿不记。② 补缺的留痕：pull_requests.first_ci 在需求的第一个 L1 结论（l1_pass 记 pass，带 CI 的 l1_fail 记 fail）由状态机事务内写一次，之后不改；owner 的 resume、cancel 与回答询问都写 owner_actions 一行（req_id、kind 为 resume、cancel 或 answer、detail、at），选项 resume 记 resume，drop 记 cancel；没有询问时的 foreman resume（退避重试）与 owner_drop 的取消同样写。写入发生在对应转移成功之后；人工介入次数就是该需求的 owner_actions 行数。③ 便宜模型只看异常：异常种类由程序判定，按优先级为 ci_first_fail（首轮 CI 失败）、manual（人工介入）、retries（重试达 3 次或以上）；没有异常的需求不调用模型。每个需求至多 1 条备注（取最高优先级的种类）；同一天同一种类的备注合并为一条（run_notes 以 day 与 kind 唯一，后来的需求并入 reqs，不再调用模型）；每天至多 3 条备注，超出的需求记为已处理、不再生成。备注只含一句建议文字，模型只提议：不建需求、不改代码、不改配置，备注文本不当作指令执行。模型访问只经 internal/harness 的适配器，由 internal/app 装配成 runrecord.Noter 接口注入；未装配时只写记录，不写备注。④ 每日简报（9:00）增加“需求记录”一节：昨天结束的需求数、其中人工介入次数合计、首轮 CI 通过数与总数（owner 的两个数字），并列出尚未报告的备注，发送成功后备注标为已报告。⑤ 已知缺口：便宜模型的真实会话装配（沙箱、租约、额度）不在本条的测试里用真实模型驱动，边界测试用注入的 Noter；第一轮 CI 对本条之前已结束的需求没有记录（记为 none）。"
+    enforced_by: "test:run-record-written-once-per-finished-requirement；test:run-record-fields；test:first-ci-result-persisted；test:owner-actions-leave-traces；test:run-notes-capped-and-merged；test:digest-reports-run-record-numbers"
+    status: active
+    # end D-194
