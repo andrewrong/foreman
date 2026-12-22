@@ -6,7 +6,7 @@ import { useApi, useEnvelope } from '@/lib/data'
 import { ago, atMs } from '@/lib/overview'
 import { duration, factsOf, finishedText, pipeStatus, problemText, STATUS_VIEW } from '@/lib/pipeline'
 import type { RequirementData, RunRow } from '@/lib/types'
-import { NoData, PRLink, Section, TONE_BORDER, anchor, useTarget } from './pipelineParts'
+import { Chain, NoData, PRLink, Section, TONE_BORDER, anchor, useTarget } from './pipelineParts'
 
 function runTone(r: RunRow) {
   if (r.status === 'running' || r.status === 'pending') return 'run' as const
@@ -75,6 +75,7 @@ export function Requirement() {
           <PRLink r={r} />
           {r.dropped_reason ? <span className="text-xs text-ink-2">原因：{r.dropped_reason}</span> : null}
         </div>
+        <Chain r={r} detail />
         {problem && !finished ? <p className="text-sm text-ink-2">{problem}</p> : null}
         {handedOff || cancellable ? <ReqActions id={r.id} resume={handedOff} cancel={cancellable} /> : null}
       </section>

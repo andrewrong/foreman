@@ -2,7 +2,7 @@ import { Fragment } from 'react'
 import { Empty, PageHead, Panel } from '@/components/parts'
 import { Badge } from '@/components/ui/badge'
 import { useEnvelope } from '@/lib/data'
-import { cellFor, cellLabel, day, type ToolCell, type ToolLock, type ToolProject, type ToolVersionsData } from '@/lib/tools'
+import { cellFor, cellLabel, day, type ToolCell, type ToolLock, type ToolProject, minute, type ToolVersionsData } from '@/lib/tools'
 import { useDesktop } from '@/lib/useDesktop'
 
 const NOTE = 'mb-2 rounded-lg border border-warn-dot bg-warn-bg px-3 py-2 text-[13px] text-warn'
@@ -73,6 +73,7 @@ function Cards({ data }: { data: ToolVersionsData }) {
               <span className="flex items-baseline gap-2">
                 <span className="mono text-xs text-ink-2">{t.tool}</span>
                 <span className="mono text-[13px] font-[550]">{t.locked || '未锁定'}</span>
+                {t.locked_at ? <span className="text-xs text-ink-3">记录于 {day(t.locked_at)}</span> : null}
               </span>
               <Upgrade t={t} />
             </li>
@@ -104,6 +105,7 @@ function Table({ data }: { data: ToolVersionsData }) {
               <th key={t.tool} className={`${th} min-w-24`}>
                 <span className="mono text-ink-2">{t.tool}</span>
                 <span className="mono mt-0.5 block text-[13px] font-[550] text-ink">{t.locked || '未锁定'}</span>
+                {t.locked_at ? <span className="block text-[11px] font-normal text-ink-3">记录于 {day(t.locked_at)}</span> : null}
                 <Upgrade t={t} />
               </th>
             ))}
@@ -157,6 +159,7 @@ export function Tools() {
             {w}
           </p>
         ))}
+        <p className="mb-2 text-xs text-ink-3">上次检测 {minute(data.checked_at)}{data.checked_at ? '（UTC）' : ''}</p>
         {desktop ? <Table data={data} /> : <Cards data={data} />}
         <p className="mt-3 text-xs text-ink-3">
           只读。一致 = 声明的版本与锁定版本相同；偏离 = 不同，或写的是 1.27、latest 这类不精确的版本；读不到 = 没能读出这项声明，不代表一致或未声明。

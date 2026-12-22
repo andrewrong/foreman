@@ -4,6 +4,7 @@ import { Panel } from '@/components/parts'
 import type { Tone } from '@/lib/overview'
 import { prHref } from '@/lib/pipeline'
 import type { Req } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
 export const TONE_BORDER: Record<Tone, string> = {
   ok: 'border-l-ok-dot',
@@ -62,5 +63,36 @@ export function PRLink({ r }: { r: Req }) {
     </a>
   ) : (
     <span className="text-xs text-ink-3">{text}</span>
+  )
+}
+
+const CHAIN: { key: string; label: string }[] = [
+  { key: 'proposed', label: '提出' },
+  { key: 'dev', label: '开发' },
+  { key: 'merged', label: '合并' },
+  { key: 'live', label: '上线' },
+]
+
+// Chain is where a requirement is in 提出 → 开发 → 合并 → 上线 (D-572). The
+// daemon decides the step; 上线 only means the running service contains the
+// merge, so a merged requirement says it is not live yet. Nothing for a
+// requirement outside the chain (dropped) or from an older daemon.
+export function Chain({ r, detail }: { r: Req; detail?: boolean }) {
+  const at = CHAIN.findIndex((c) => c.key === r.chain)
+  if (at < 0) return null
+  const sha = r.merge_sha ? r.merge_sha.slice(0, 7) : ''
+  return (
+    <div role="group" aria-label="进度链" className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px]">
+      {CHAIN.map((c, i) => (
+        <span key={c.key} className="flex items-center gap-1.5">
+          {i > 0 ? <span aria-hidden className="text-ink-2">→</span> : null}
+          <span aria-current={i === at ? 'step' : undefined} className={cn('rounded px-1.5 py-0.5', i === at ? 'bg-run-bg font-[650] text-run' : 'bg-surface-2 text-ink-2')}>
+            {c.label}
+          </span>
+        </span>
+      ))}
+      {detail && r.chain === 'merged' ? <span className="text-warn">已合并{sha ? `（${sha}）` : ''}，线上服务还没有包含这次合并</span> : null}
+      {detail && r.chain === 'live' && sha ? <span className="text-ink-3">合并 {sha} 已在线上服务中</span> : null}
+    </div>
   )
 }

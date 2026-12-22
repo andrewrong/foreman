@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/app/toolmise"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/toolver"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
@@ -379,5 +380,28 @@ func TestToolVersionsPanicIsolated(t *testing.T) {
 	defer mu.Unlock()
 	if len(logged) != 1 || !strings.Contains(logged[0], "boom") || !strings.Contains(logged[0], "tree exploded") {
 		t.Errorf("log = %q, want one line naming the project and the panic", logged)
+	}
+}
+
+// test:tool-versions-shows-checked-at (D-572): the page data carries the time of
+// the last complete version check next to each tool's locked version and its
+// recorded time, so /tools can show "版本 + 上次检测". Before the first check it
+// is empty (shown as 从未), never a made-up time.
+func TestToolVersionsShowsCheckedAt(t *testing.T) {
+	clk := clock.NewFake(time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC))
+	v := matrixViews(t, clk)
+	if err := v.Store.Set("go", "1.27.1"); err != nil {
+		t.Fatal(err)
+	}
+	if tv := page(t, v); tv.CheckedAt != "" {
+		t.Fatalf("checked_at = %q before any check, want empty", tv.CheckedAt)
+	}
+	v.Watch = fakeWatch{toolmise.Status{CheckedAt: time.Date(2026, 12, 21, 9, 30, 0, 0, time.UTC)}}
+	tv := page(t, v)
+	if tv.CheckedAt != "2026-12-21T09:30:00Z" {
+		t.Errorf("checked_at = %q, want 2026-12-21T09:30:00Z", tv.CheckedAt)
+	}
+	if tv.Tools[0].Tool != "go" || tv.Tools[0].Locked != "1.27.1" || tv.Tools[0].LockedAt != "2026-12-20T08:00:00Z" {
+		t.Errorf("go column = %+v, want locked 1.27.1 recorded 2026-12-20T08:00:00Z", tv.Tools[0])
 	}
 }

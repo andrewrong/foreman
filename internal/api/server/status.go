@@ -110,6 +110,11 @@ type Req struct {
 	LastEnded time.Time `json:"last_ended"`
 	// PR is the requirement's pull request, nil when it has none.
 	PR *PRRef `json:"pr,omitempty"`
+	// Chain is where the requirement is in 提出 → 开发 → 合并 → 上线 (D-572):
+	// one of the Chain* values, "" for a dropped or draft one. MergeSHA is the
+	// merge commit once merged.
+	Chain    string `json:"chain,omitempty"`
+	MergeSHA string `json:"merge_sha,omitempty"`
 }
 
 // PRRef is a requirement's pull request. URL is built from the project's
@@ -425,6 +430,9 @@ func loadReqsScope(ctx context.Context, tx *sql.Tx, scope reqScope, only string)
 	}
 	for i := range out {
 		out[i].WaitedBy = waiters[out[i].ID]
+	}
+	if err := fillChain(ctx, tx, out); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

@@ -10,6 +10,7 @@
   "now": "2026-12-17T10:00:00Z",
   "requirements": [
     {
+      "chain": "dev",
       "hold": "none",
       "id": "R-alpha-1",
       "last_ended": "0001-01-01T00:00:00Z",
@@ -23,6 +24,7 @@
       ]
     },
     {
+      "chain": "dev",
       "hold": "none",
       "id": "R-alpha-2",
       "last_ended": "0001-01-01T00:00:00Z",
@@ -34,6 +36,7 @@
     },
     {
       "bp_reason": "quota",
+      "chain": "proposed",
       "hold": "none",
       "id": "R-alpha-3",
       "last_ended": "0001-01-01T00:00:00Z",
@@ -44,6 +47,7 @@
       "title": "Paused for quota"
     },
     {
+      "chain": "dev",
       "fault": "coder_died",
       "handoff_class": "owner",
       "hold": "none",
@@ -57,6 +61,7 @@
       "title": "Handed off after bad result"
     },
     {
+      "chain": "dev",
       "hold": "owner",
       "id": "R-beta-1",
       "last_ended": "0001-01-01T00:00:00Z",
@@ -73,6 +78,7 @@
     },
     {
       "bp_reason": "deps",
+      "chain": "proposed",
       "hold": "none",
       "id": "R-beta-2",
       "last_ended": "0001-01-01T00:00:00Z",

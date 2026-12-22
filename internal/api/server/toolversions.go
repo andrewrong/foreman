@@ -24,10 +24,11 @@ const (
 // ToolVersions is the answer: one row per tracked project, one column per tool.
 // Fields are only ever added (the web page and the golden file depend on them).
 type ToolVersions struct {
-	Source   string        `json:"source"` // where the declarations come from
-	Tools    []ToolLock    `json:"tools"`
-	Projects []ToolProject `json:"projects"`
-	Warnings []string      `json:"warnings,omitempty"`
+	Source    string        `json:"source"`               // where the declarations come from
+	CheckedAt string        `json:"checked_at,omitempty"` // RFC 3339, the last complete upstream version check; empty before the first (D-572)
+	Tools     []ToolLock    `json:"tools"`
+	Projects  []ToolProject `json:"projects"`
+	Warnings  []string      `json:"warnings,omitempty"`
 }
 
 // ToolLock is a column: the locked version of one tool and any upgrade seen.

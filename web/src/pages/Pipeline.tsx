@@ -8,6 +8,7 @@ import { elapsedText, factsOf, finishedText, groupByProject, pipeStatus, problem
 import { prIndex, type PrIndex } from '@/lib/prs'
 import type { RecentData, Req, StatusData } from '@/lib/types'
 import { Card, PrChips, Stepper } from './pipelineCards'
+import { Chain } from './pipelineParts'
 
 const RECENT_ROWS = 5
 
@@ -101,6 +102,9 @@ function Recent({ idx }: { idx: PrIndex | null }) {
                     <span className="text-xs text-ink-3">{v.text}</span>
                     {r.dropped_reason ? <span className="text-xs text-ink-2">原因：{r.dropped_reason}</span> : null}
                     <PrChips r={r} idx={idx} />
+                    <div className="basis-full">
+                      <Chain r={r} />
+                    </div>
                   </li>
                 )
               })}

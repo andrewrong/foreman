@@ -55,6 +55,11 @@ func (v *Views) Matrix(ctx context.Context) (server.ToolVersions, error) {
 		locks[r.Tool] = r
 	}
 	out := server.ToolVersions{Source: matrixSource}
+	if v.Watch != nil {
+		if at := v.Watch.Status().CheckedAt; !at.IsZero() {
+			out.CheckedAt = at.UTC().Format(time.RFC3339)
+		}
+	}
 	for _, tool := range toolver.Tools() {
 		col := server.ToolLock{Tool: tool}
 		if r, ok := locks[tool]; ok {
