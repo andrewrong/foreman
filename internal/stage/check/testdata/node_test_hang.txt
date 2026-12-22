@@ -1,0 +1,28 @@
+✔ a catalog note and a report article with long names are renamed and their recorded paths follow (38.402666ms)
+✔ links in other Pi notes follow the new name and notes outside Pi directories stay as they are (24.31275ms)
+✔ an existing target or a changed source is left as it is and logged (13.194292ms)
+✔ a finished rename does nothing on later starts (12.178041ms)
+✔ a rename stopped before the links were updated finishes them at the next start (11.827333ms)
+✔ a move stopped between creating the new name and removing the old one is finished (9.885917ms)
+✖ starting the saved-content runtime renames long notes (19999.938542ms)
+✖ tests/long-note-rename.test.ts (594049.775417ms)
+✔ coalesces record changes into one background refresh and never throws into capture (10.34375ms)
+✔ rejects disabled index operations without spawning a process (0.134791ms)
+ℹ tests 2401
+ℹ suites 0
+ℹ pass 2399
+ℹ fail 0
+ℹ cancelled 2
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 599425.84925
+
+✖ failing tests:
+
+test at tests/long-note-rename.test.ts:22:390
+✖ starting the saved-content runtime renames long notes (19999.938542ms)
+  'test timed out after 20000ms'
+
+test at tests/long-note-rename.test.ts:1:1
+✖ tests/long-note-rename.test.ts (594049.775417ms)
+  'Promise resolution is still pending but the event loop has already resolved'

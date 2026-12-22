@@ -992,3 +992,9 @@ decisions:
     enforced_by: "test:window-keychain-write"
     status: active
     # end D-578
+  - id: D-579
+    date: 2026-12-23
+    statement: "（任务 585；owner 预留 id；事因：需求 R-pi-agent-lab-77 的 coder 新增的测试超时 20 秒后 node 进程因句柄未释放不退出，第二条 L0 命令被 l0_budget.timeout 杀掉；D-195 ② 把它归为 infra，coder 从未收到失败测试，被自动重试 6 次约 2 小时并交给主窗口）D-579 补充 D-195 ②，不改其余；被引用的条目不写 amends 字段。① 单条 L0 命令因 l0_budget.timeout 被杀时，若该命令自己的输出显示项目的测试失败、被取消或超时（node:test 的“✖ failing tests:”、“ℹ fail N”或“ℹ cancelled N”（N>0）、“test timed out after N ms”；go test 的“panic: test timed out after”与“--- FAIL:”；jest/vitest 的“Tests: … N failed”；pytest 的“N failed”汇总行），则这是改动的代码失败：检查以 check_fail 结束，LogTail 为“command: <命令>”、一行说明“L0 command <命令> timed out after <时限> (l0_budget.timeout): its tests failed or hung”与日志（D-102 ③ 的头尾截取），coder 照常收到失败的测试行。② 输出里没有上述证据的超时（静默挂起、安装阶段挂起）、以及输出带环境类签名（D-105 1）的超时，仍按 D-195 ② 为 infra（l0_timeout）。③ 证据只取该命令自己的输出（D-105 1），不取此前命令的日志。④ 已知缺口：证据靠文本模式识别，未列出的测试运行器的挂起仍为 infra；超时的 check_fail 不与基线比较（D-105 的 Route 不参与）。"
+    enforced_by: "test:l0-timeout-test-hang-is-code-failure；test:l0-timeout-without-test-evidence-stays-infra"
+    status: active
+    # end D-579

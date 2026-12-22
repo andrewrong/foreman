@@ -78,7 +78,7 @@ package_limits:   # C-03
     - { package: internal/pipeline/state, non_test_lines: 6000, test_lines: 6000, source: D-236 }
     - { package: internal/app, non_test_lines: 6000, test_lines: 7000, source: D-552 }  # D-378 raised; D-416; test_lines 6550 to 6900 owner approved 2026-12-20; 6900 to 7000 owner approved 2026-12-21 (D-181, D-569)
     - { package: internal/keeper/deploy, non_test_lines: 3000, test_lines: 4650, source: D-416 }  # owner approved 2026-12-13
-    - { package: internal/stage/check, non_test_lines: 4000, test_lines: 5200, source: D-551 }  # D-386 set 5000; owner approved 5200 on 2026-12-20
+    - { package: internal/stage/check, non_test_lines: 4000, test_lines: 5400, source: D-551 }  # D-386 set 5000; owner approved 5200 on 2026-12-20, 5400 on 2026-12-23 (D-579)
 
 # 外部依赖登记表（C-14、D-076）。go.mod 的直接依赖与 tool 指令必须与本表一致；required 的库必须被 used_by 中的模块导入；
 # kind: tool 的条目是 go.mod tool 指令固定版本的开发工具，不被导入，由 used_by 的模块的测试运行（D-078）。
