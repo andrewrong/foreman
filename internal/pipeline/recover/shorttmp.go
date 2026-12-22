@@ -112,7 +112,10 @@ func sweepShortTmp(root string, keep func(runID, tag string) bool) (int, error) 
 // TMPDIR of a window registered under home is kept. Directories of other
 // kinds go when older than shorttmp.MaxAge. It returns the names it removed.
 func ReclaimTmp(root, home string, live map[string]bool, now time.Time) ([]string, error) {
-	now = fileTimeNow(root, now)
+	now, ok := fileTimeNow(root, now)
+	if !ok {
+		return nil, nil
+	}
 	windows := shorttmp.WindowNames(home)
 	return shorttmp.Sweep(root, now, func(e shorttmp.Entry) shorttmp.Verdict {
 		switch {
@@ -129,19 +132,33 @@ func ReclaimTmp(root, home string, live map[string]bool, now time.Time) ([]strin
 
 // fileTimeNow is now, held back to the file system's time: file times are
 // wall-clock times, and a clock that runs ahead of them (a fake one) must not
-// make a young file look old.
-func fileTimeNow(root string, now time.Time) time.Time {
-	if wall, ok := FSNow(root); ok && now.After(wall) {
-		return wall
+// make a young file look old. ok is false when the file system's time cannot be
+// read (a root the process may not write into, as under a sandbox): then the
+// clock cannot be checked and callers must delete nothing by age (D-575).
+func fileTimeNow(dir string, now time.Time) (time.Time, bool) {
+	wall, ok := FSNow(dir)
+	if !ok {
+		return time.Time{}, false
 	}
-	return now
+	if now.After(wall) {
+		return wall, true
+	}
+	return now, true
 }
 
 // TrimGoCache is the cache half of D-570: it trims the Go build cache under
 // root (the shared gocache directory) of entries unused for
-// shorttmp.GoCacheMaxAge, and returns how many files and bytes went.
+// shorttmp.GoCacheMaxAge, and returns how many files and bytes went. The age is
+// judged against the file system's time read inside the cache directory itself
+// (writable whenever the trim can delete anything), never against the
+// scheduler's clock alone; without that time nothing is trimmed (D-575).
 func TrimGoCache(root string, now time.Time) (int, int64, error) {
-	return shorttmp.TrimGoCache(filepath.Join(root, "gocache"), fileTimeNow(root, now), shorttmp.GoCacheMaxAge)
+	dir := filepath.Join(root, "gocache")
+	wall, ok := fileTimeNow(dir, now)
+	if !ok {
+		return 0, 0, nil
+	}
+	return shorttmp.TrimGoCache(dir, wall, shorttmp.GoCacheMaxAge)
 }
 
 // FSNow reads the file system's own idea of now: the mtime of a file made in

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -126,4 +127,86 @@ func fsNow(t *testing.T, root string) time.Time {
 		t.Fatal("no file system time")
 	}
 	return now
+}
+
+// cacheEntries writes one Go cache entry file per age under root/gocache and
+// returns their paths, each last used age before the file system's now.
+func cacheEntries(t *testing.T, root string, now time.Time, ages ...time.Duration) []string {
+	t.Helper()
+	var out []string
+	for _, age := range ages {
+		sub := filepath.Join(root, "gocache", "ab")
+		if err := os.MkdirAll(sub, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(sub, fmt.Sprintf("%s%02x-d", strings.Repeat("ab", 31), int(age/time.Minute)%256))
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		when := now.Add(-age)
+		if err := os.Chtimes(p, when, when); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// test:tmp-gocache-keeps-refreshed-entry (D-575): a Tick whose clock runs a
+// month ahead of the file system (a test's fake clock sharing the owner's
+// FOREMAN_TMP_ROOT) never trims an entry Go refreshed within the day: Go
+// refreshes an entry it uses at most hourly, so an entry used an hour or a
+// day minus a minute ago may be in the importcfg of a running build.
+func TestTmpGocacheKeepsRefreshedEntry(t *testing.T) {
+	ctx := context.Background()
+	s, _ := multiEnv(t, newTestProject().project("a"))
+	root := t.TempDir()
+	s.d.TmpRoot = root
+	s.d.Clock.(*clock.Fake).Advance(30 * 24 * time.Hour)
+	now := fsNow(t, root)
+	kept := cacheEntries(t, root, now, 10*time.Minute, 61*time.Minute, 23*time.Hour+30*time.Minute)
+	gone := cacheEntries(t, root, now, 25*time.Hour)[0]
+
+	if _, err := s.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range kept {
+		if _, err := os.Lstat(p); err != nil {
+			t.Errorf("an entry used within the day was trimmed: %v", err)
+		}
+	}
+	if _, err := os.Lstat(gone); !os.IsNotExist(err) {
+		t.Errorf("an entry unused for 25h survived (err %v)", err)
+	}
+}
+
+// test:tmp-gocache-trim-needs-file-time (D-575): when the sweep cannot read the
+// file system's own time (a root it may not write into, as under a sandbox),
+// it trims nothing instead of believing the scheduler's clock, which in a test
+// is a fake one a month ahead (the 2026-12-22 wipe of the live GOCACHE).
+func TestTmpGocacheTrimNeedsFileTime(t *testing.T) {
+	ctx := context.Background()
+	s, _ := multiEnv(t, newTestProject().project("a"))
+	root := t.TempDir()
+	s.d.TmpRoot = root
+	s.d.Clock.(*clock.Fake).Advance(30 * 24 * time.Hour)
+	now := fsNow(t, root)
+	fresh := cacheEntries(t, root, now, time.Minute, 20*time.Minute)
+	young := ageDir(t, root, "fm-r2-0a1b2c", now, time.Minute) // the same holds for the leftover sweep
+	if err := os.Chmod(root, 0o500); err != nil {              // gocache stays writable, the root does not
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(root, 0o700) })
+
+	if _, err := s.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range fresh {
+		if _, err := os.Lstat(p); err != nil {
+			t.Errorf("a fresh entry was trimmed on a clock the file system does not confirm: %v", err)
+		}
+	}
+	if _, err := os.Lstat(young); err != nil {
+		t.Errorf("a young leftover directory was reclaimed on a clock the file system does not confirm: %v", err)
+	}
 }
