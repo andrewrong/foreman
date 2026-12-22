@@ -28,6 +28,7 @@ export interface ToolProject {
 
 export interface ToolVersionsData {
   source: string
+  checked_at?: string // last complete upstream version check (D-572)
   tools: ToolLock[]
   projects: ToolProject[]
   warnings?: string[]
@@ -50,6 +51,11 @@ export function cellLabel(state: string): { text: string; tone: Tone } {
 // day is the UTC date of an RFC 3339 time, as the daemon wrote it.
 export function day(at: string | undefined): string {
   return at ? at.slice(0, 10) : ''
+}
+
+// minute is the UTC "date time" of an RFC 3339 time; 从未 when there is none.
+export function minute(at: string | undefined): string {
+  return at ? at.slice(0, 16).replace('T', ' ') : '从未'
 }
 
 // cellFor is a project's cell of one tool; a missing cell is unreadable, so a

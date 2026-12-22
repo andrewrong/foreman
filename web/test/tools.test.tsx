@@ -32,6 +32,23 @@ describe('tool versions page', () => {
     expect(screen.getByText(/mise\.toml/)).toBeInTheDocument()
   })
 
+  it('shows each tool\'s locked version with the day it was recorded, and when versions were last checked (D-572)', async () => {
+    const body = structuredClone(toolsBody) as { data: ToolVersionsData }
+    body.data.checked_at = '2026-12-21T09:30:00Z'
+    mount(body)
+    const locks = await screen.findByRole('list', { name: '锁定版本' })
+    const go = within(locks).getByText('go').closest('li')!
+    expect(go).toHaveTextContent('1.27.1')
+    expect(go).toHaveTextContent('记录于 2026-12-01')
+    expect(screen.getByText(/上次检测 2026-12-21 09:30/)).toBeInTheDocument()
+  })
+
+  it('says 上次检测 从未 before the first check', async () => {
+    mount(toolsBody)
+    await screen.findByRole('list', { name: '锁定版本' })
+    expect(screen.getByText(/上次检测 从未/)).toBeInTheDocument()
+  })
+
   it('on a phone lists only declared tools plus one line for the rest, and never hides a deviation, unlocked or unreadable cell', async () => {
     const body = structuredClone(toolsBody) as { data: ToolVersionsData }
     body.data.projects.push({

@@ -6,6 +6,7 @@ import { prHref, projectOf, stageSequence } from '@/lib/pipeline'
 import { ciLabel, safeHref, type PrIndex } from '@/lib/prs'
 import type { Req } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { Chain } from './pipelineParts'
 
 // PrChips shows the PR number and its CI state. The PR comes from the
 // requirement's own record, the CI state only from the PR mirror; a missing
@@ -45,6 +46,9 @@ export function Card({ r, tone, status, kind, extra, children }: { r: Req; tone:
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <Badge variant={tone}>{status}</Badge>
         {children}
+      </div>
+      <div className="mt-2">
+        <Chain r={r} />
       </div>
     </li>
   )

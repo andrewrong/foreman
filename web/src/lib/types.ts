@@ -36,6 +36,9 @@ export interface Req {
   last_ended?: string
   waited_by?: string[]
   pr?: PRRef | null
+  // Where it is in 提出 → 开发 → 合并 → 上线 (D-572): proposed|dev|merged|live, absent outside the chain.
+  chain?: string
+  merge_sha?: string
 }
 
 export interface PRRef {

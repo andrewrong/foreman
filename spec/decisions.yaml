@@ -3128,3 +3128,9 @@ decisions:
     enforced_by: "test:checkout-records-concurrent"
     status: active
     # end D-571
+  - id: D-572
+    date: 2026-12-22
+    statement: "（任务 579；事因：web 的工具页看不到每个工具的版本与上次检测时间，需求页与列表行看不到它在 提出 → 开发 → 合并 → 上线 链上的位置。）补充 D-560（工具版本表）与 D-331（合并不等于完成），只在文本里引用。① GET /v1/tools/versions 的答案加 checked_at：toolmise.Watcher 上次完整检测的时间（RFC 3339；还没检测过则缺省）；与已有的 locked、locked_at、available 一起，/tools 页每列显示锁定版本、“记录于”日期，页首一行“上次检测 时间（UTC）”，没检测过显示“从未”。不新增轮询，读的是 Watcher 状态文件。② status、recent、requirement 三个答案里的每个需求加 chain 与 merge_sha：只由已存状态算出，不调 GitHub 也不问 keeper。proposed（提出）：已提交、没有 Run 也没有 PR；dev（开发）：已有 Run 或 PR、没有合并行；merged（合并）：req_live 有行且 state=pending，或阶段为 reporting；live（上线）：req_live.state=live（线上运行的服务包含该合并，D-331），或阶段为 done 且没有 req_live 行（D-331：没有行就没有可等的）；放弃、拒绝、草稿的需求 chain 为空，页面不显示。merge_sha 取 req_live.merge_sha。③ 页面：需求页状态区、进行中卡片与最近结束行各显示一条“提出 → 开发 → 合并 → 上线”，当前一步高亮；需求页另说明：merged 时“已合并（短提交号），线上服务还没有包含这次合并”，live 时“合并 短提交号 已在线上服务中”。未验证：真实 keeper 部署后的页面。"
+    enforced_by: "test:tool-versions-shows-checked-at；test:requirement-chain-step"
+    status: active
+    # end D-572

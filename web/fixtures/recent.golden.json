@@ -1,6 +1,7 @@
 {
   "requirements": [
     {
+      "chain": "live",
       "hold": "none",
       "id": "R-alpha-5",
       "last_ended": "2026-12-17T00:10:00Z",
