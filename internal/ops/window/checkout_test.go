@@ -4,7 +4,9 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/testkit"
@@ -251,5 +253,32 @@ func TestWindowOpenUpdatesCheckout(t *testing.T) {
 	}
 	if r.argv == nil {
 		t.Error("the session did not start")
+	}
+}
+
+// test:checkout-records-concurrent (D-571): windows opening at the same time
+// each merge their record into checkouts.json; none of the updates is lost and
+// the file stays whole.
+func TestCheckoutRecordsConcurrent(t *testing.T) {
+	e := Env{Home: filepath.Join(t.TempDir(), "fh")}
+	const n = 24
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := range n {
+		dir := filepath.Join(t.TempDir(), "p"+strconv.Itoa(i)) // not a repository: one record each
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			syncWindowCheckout(context.Background(), e, Window{Project: "proj" + strconv.Itoa(i), Cwd: dir})
+		}()
+	}
+	close(start)
+	wg.Wait()
+	if got := len(CheckoutLines(e.Home)); got != n {
+		t.Errorf("status lines = %d, want %d: concurrent window starts lost records", got, n)
 	}
 }

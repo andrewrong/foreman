@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gofrs/flock"
+
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/ops"
 )
@@ -40,17 +42,34 @@ func SyncCheckouts(ctx context.Context, e Env) error {
 		return err
 	}
 	recs := map[string]checkoutRecord{}
-	seen := map[string]bool{}
+	seenDirs := map[string]bool{}
 	for _, w := range ws {
-		if w.Project == "" || seen[w.Cwd] {
+		if w.Project == "" || seenDirs[w.Cwd] {
 			continue
 		}
-		seen[w.Cwd] = true
+		seenDirs[w.Cwd] = true
 		if rec := syncCheckout(ctx, w); rec != nil {
 			recs[w.Cwd] = *rec
 		}
 	}
-	return saveCheckouts(e.Home, recs)
+	// Records of the directories looked at are replaced; one a window start
+	// wrote meanwhile is kept, one for a directory that is no longer a window
+	// (judged by the registry as it is under the lock) is dropped.
+	return updateCheckouts(e.Home, func(cur map[string]checkoutRecord) {
+		now, _ := windows(e.Home)
+		for d := range cur {
+			if !seenDirs[d] && !slices.ContainsFunc(now, func(w Window) bool { return w.Project != "" && w.Cwd == d }) {
+				delete(cur, d)
+			}
+		}
+		for d := range seenDirs {
+			if rec, ok := recs[d]; ok {
+				cur[d] = rec
+			} else {
+				delete(cur, d)
+			}
+		}
+	})
 }
 
 // syncWindowCheckout is the window-start check: only this window's directory,
@@ -59,13 +78,14 @@ func syncWindowCheckout(ctx context.Context, e Env, w Window) {
 	if w.Project == "" {
 		return
 	}
-	recs := loadCheckouts(e.Home)
-	if rec := syncCheckout(ctx, w); rec != nil {
-		recs[w.Cwd] = *rec
-	} else {
-		delete(recs, w.Cwd)
-	}
-	_ = saveCheckouts(e.Home, recs) // a lost record only hides one status line
+	rec := syncCheckout(ctx, w)
+	_ = updateCheckouts(e.Home, func(recs map[string]checkoutRecord) { // a lost record only hides one status line
+		if rec != nil {
+			recs[w.Cwd] = *rec
+		} else {
+			delete(recs, w.Cwd)
+		}
+	})
 }
 
 // syncCheckout returns nil when the directory is current (or was just fast-
@@ -158,6 +178,24 @@ func loadCheckouts(home string) map[string]checkoutRecord {
 		_ = json.Unmarshal(b, &recs) // a damaged record is rebuilt by the next check
 	}
 	return recs
+}
+
+// updateCheckouts is the one read-modify-write of checkouts.json: windows
+// opening and the daemon round run in different processes, so the file is
+// changed under an exclusive flock (D-571). The slow git work stays outside.
+func updateCheckouts(home string, mutate func(map[string]checkoutRecord)) error {
+	dir := filepath.Join(home, windowsDir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	lk := flock.New(filepath.Join(dir, checkoutsFile+".lock"))
+	if err := lk.Lock(); err != nil {
+		return err
+	}
+	defer lk.Unlock()
+	recs := loadCheckouts(home)
+	mutate(recs)
+	return saveCheckouts(home, recs)
 }
 
 func saveCheckouts(home string, recs map[string]checkoutRecord) error {
