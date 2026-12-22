@@ -3121,3 +3121,10 @@ decisions:
     enforced_by: "test:tmp-gocache-trim-by-age；test:tick-sweeps-tmp-root-periodically"
     status: active
     # end D-570
+
+  - id: D-571
+    date: 2026-12-22
+    statement: "（任务 578；补充 D-565，只在文本里引用；事因：窗口启动检查与守护进程的整轮检查都会读-改-写 windows/checkouts.json，二者并发时后写的覆盖先写的，记录丢失。）checkouts.json 的每次修改在 windows/checkouts.json.lock 的独占 flock 下进行：先在锁内读出当前内容，只改自己看过的目录（窗口启动只改本窗口的目录；整轮检查改它看过的所有目录并删去已不是窗口的目录），再写临时文件并 rename；耗时的 git 检查在锁外做。并发的窗口启动各自写入的记录全部保留。"
+    enforced_by: "test:checkout-records-concurrent"
+    status: active
+    # end D-571

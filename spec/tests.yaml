@@ -304,6 +304,7 @@ tests:
 - {"name":"test:checkout-keeps-diverged-history","covers":["D-565"]}
 - {"name":"test:checkout-keeps-other-branch","covers":["D-565"]}
 - {"name":"test:checkout-not-a-repository","covers":["D-565"]}
+- {"name":"test:checkout-records-concurrent","covers":["D-571"]}
 - {"name":"test:ci-checks-validate-and-fold-into-overrides","covers":["D-167"]}
 - {"name":"test:ci-items-reach-stages-and-reviewer","covers":["D-296"]}
 - {"name":"test:ci-job-identity-observe","covers":["D-319"]}
