@@ -105,7 +105,7 @@ func reqProfile(s *sbpl, e Env, m machine, w Window, secrets []string, headless 
 	s.rule("allow file-write*", writable...)
 	if headless {
 		// D-524: headless Chromium registers and looks up its own mach port
-		// rendezvous service; nothing else is opened (keychain stays denied).
+		// rendezvous service; nothing else is opened.
 		for _, op := range []string{"allow mach-register", "allow mach-lookup"} {
 			s.rule(op, `(global-name-regex #"^org\.chromium\.Chromium\.MachPortRendezvousServer\.")`)
 		}
@@ -115,7 +115,10 @@ func reqProfile(s *sbpl, e Env, m machine, w Window, secrets []string, headless 
 		`(literal "/dev/null")`, `(literal "/dev/zero")`, `(regex #"^/dev/(tty|fd/|ptmx)")`,
 		s.subpath(claudeDir), s.regex(claudeDir+".json", ""),
 		s.subpath(filepath.Join(user, "Library", "Caches", "claude-cli-nodejs")), s.subpath(cache),
-		s.subpath(filepath.Join(user, ".local", "state", "claude")))
+		s.subpath(filepath.Join(user, ".local", "state", "claude")),
+		// D-578: Claude Code saves a refreshed login to the login keychain;
+		// securityd does the write, only the keychain files are ours to open.
+		s.subpath(filepath.Join(user, "Library", "Keychains")))
 	// The caches are under the owner's home, where safehouse allows no reading;
 	// tools also stat every directory above them.
 	s.rule("allow file-read*", s.subpath(cache))
