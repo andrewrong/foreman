@@ -32,9 +32,8 @@ end
 deferred = []
 
 # decisions and constitution: per item
-{ 'decisions' => nil, 'spec/constitution.yaml' => nil }.each do |path, _|
-  y = path == 'decisions' ? nil : load_yaml(path)
-  items = y.nil? ? decisions : (y['articles'] || y['rules'] || y.values.find { |v| v.is_a?(Array) })
+constitution = load_yaml('spec/constitution.yaml')
+[decisions, constitution['articles'] || constitution['rules'] || constitution.values.find { |v| v.is_a?(Array) }].each do |items|
   items.each do |it|
     next if it['status'] == 'superseded'
     extra = cov[it['id']].to_s
