@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -40,13 +39,10 @@ func TestKeeperRollsBackWhenConfigUnverifiable(t *testing.T) {
 func TestKeeperReexecProceedsWhenConfigUnverifiable(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	bin := filepath.Join(t.TempDir(), "foreman")
-	testkit.WriteFileMode(t, bin, "v1", 0o755)
 	k, owner := newKeeper(r)
 	var execed []string
-	k.SelfBin, k.Reexec = bin, func(p string) error { execed = append(execed, p); return nil }
+	bin := fakeSelf(t, k, &execed)
 	k.ConfigCheck = func(context.Context, string) error { return fmt.Errorf("%w: usage", ErrConfigUnverifiable) }
-	k.selfID = fileID(bin)
 	testkit.WriteFileMode(t, bin, "old release", 0o755)
 	if err := k.Poll(context.Background()); err != nil || len(execed) != 1 {
 		t.Fatalf("unverifiable release must still be exec'd: %v %v", execed, err)

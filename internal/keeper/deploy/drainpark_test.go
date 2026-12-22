@@ -14,7 +14,7 @@ import (
 // waits for its service to drain across polls instead of inside one. While it
 // drains, another service's pending deploy whose CI turned green is deployed by
 // the very Poll that issued the drain; the drained service is replaced only
-// after it reports ready, and is resumed then.
+// after it reports ready, and is resumed then. No re-exec meanwhile (D-574).
 func TestKeeperRetriesPendingWhileSelfDrains(t *testing.T) {
 	t.Parallel()
 	r, self, svc, v1 := drainRig(t)
@@ -56,6 +56,8 @@ func TestKeeperRetriesPendingWhileSelfDrains(t *testing.T) {
 	owner.set(func() { owner.ci = "green" })
 	r.clk.Advance(2 * RetryEvery)
 	pid0, _ := r.sup.Running(self.Name)
+	var execed []string // a new release became current: no re-exec while a switch waits (D-574)
+	testkit.WriteFileMode(t, fakeSelf(t, k, &execed), "version two", 0o755)
 	if err := Enqueue(r.home, Request{Service: self.Name, Manual: true, Restart: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -77,8 +79,8 @@ func TestKeeperRetriesPendingWhileSelfDrains(t *testing.T) {
 	if pid, _ := r.sup.Running(self.Name); pid != pid0 {
 		t.Fatalf("foreman replaced while its service was still draining (pid %d, was %d)", pid, pid0)
 	}
-	if drains, resumes, draining := svc.counts(); drains != 1 || resumes != 0 || !draining {
-		t.Fatalf("while draining: drains %d resumes %d draining %v", drains, resumes, draining)
+	if drains, resumes, draining := svc.counts(); drains != 1 || resumes != 0 || !draining || len(execed) != 0 {
+		t.Fatalf("while draining: drains %d resumes %d draining %v, re-executed %v", drains, resumes, draining, execed)
 	}
 
 	// The service finishes its work: the next poll restarts foreman and resumes it.
@@ -87,8 +89,8 @@ func TestKeeperRetriesPendingWhileSelfDrains(t *testing.T) {
 	if err := k.Poll(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if pid, up := r.sup.Running(self.Name); !up || pid == pid0 {
-		t.Fatalf("foreman not restarted once ready (up %v, pid %d, was %d)", up, pid, pid0)
+	if pid, up := r.sup.Running(self.Name); !up || pid == pid0 || len(execed) != 1 {
+		t.Fatalf("foreman not restarted once ready (up %v, pid %d, was %d) or not re-executed once the switch was done (%v)", up, pid, pid0, execed)
 	}
 	if CurrentSHA(self) != v1 {
 		t.Fatalf("a restart keeps the version: %s, want %s", CurrentSHA(self), v1)

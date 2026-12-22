@@ -6,14 +6,29 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/procid"
 	"github.com/andrewrong/foreman/internal/testkit"
 )
 
+func t0() time.Time { return time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC) }
+
 // pruneFixture is a service dir with releases oldest..newest (stamped in that
-// order) and current pointing at the newest.
+// order) and current pointing at the newest; every other release stopped being
+// current three days before t0().
 func pruneFixture(t *testing.T, keep int, shas ...string) *Service {
+	t.Helper()
+	s := freshFixture(t, keep, shas...)
+	for _, sha := range shas[:len(shas)-1] {
+		testkit.WriteFile(t, filepath.Join(s.Dir, "releases", sha, RetiredFile), fmt.Sprint(t0().Add(-72*time.Hour).UnixNano()))
+	}
+	return s
+}
+
+// freshFixture is pruneFixture before any pass saw the releases stop being current.
+func freshFixture(t *testing.T, keep int, shas ...string) *Service {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -63,7 +78,7 @@ func TestKeeperPruneKeepsReleaseInUse(t *testing.T) {
 		{Pid: 43, Exe: "/usr/bin/true"},
 	}
 	var l logs
-	pruneReleases(s, func() ([]procid.Proc, error) { return running, nil }, l.logf)
+	pruneReleases(s, t0(), func() ([]procid.Proc, error) { return running, nil }, l.logf)
 	if got := releasesOf(t, s); got != "aaa,ddd" {
 		t.Fatalf("releases = %s, want the in-use aaa and the newest ddd", got)
 	}
@@ -72,7 +87,7 @@ func TestKeeperPruneKeepsReleaseInUse(t *testing.T) {
 	}
 
 	l = nil
-	pruneReleases(s, func() ([]procid.Proc, error) { return nil, nil }, l.logf)
+	pruneReleases(s, t0(), func() ([]procid.Proc, error) { return nil, nil }, l.logf)
 	if got := releasesOf(t, s); got != "ddd" {
 		t.Fatalf("after the process ended: releases = %s, want only ddd", got)
 	}
@@ -87,7 +102,7 @@ func TestKeeperPruneSkipsWhenInUseUnknown(t *testing.T) {
 	t.Parallel()
 	s := pruneFixture(t, 1, "aaa", "bbb", "ccc")
 	var l logs
-	pruneReleases(s, func() ([]procid.Proc, error) { return nil, fmt.Errorf("no process table") }, l.logf)
+	pruneReleases(s, t0(), func() ([]procid.Proc, error) { return nil, fmt.Errorf("no process table") }, l.logf)
 	if got := releasesOf(t, s); got != "aaa,bbb,ccc" {
 		t.Fatalf("releases = %s, want all kept", got)
 	}
@@ -97,8 +112,50 @@ func TestKeeperPruneSkipsWhenInUseUnknown(t *testing.T) {
 	// Nothing to delete: the table is not even asked, no line.
 	l = nil
 	s2 := pruneFixture(t, 3, "aaa", "bbb")
-	pruneReleases(s2, func() ([]procid.Proc, error) { return nil, fmt.Errorf("boom") }, l.logf)
+	pruneReleases(s2, t0(), func() ([]procid.Proc, error) { return nil, fmt.Errorf("boom") }, l.logf)
 	if len(l) != 0 {
 		t.Fatalf("log = %q, want none when nothing is to be pruned", l)
+	}
+}
+
+// test:keeper-prune-keeps-release-for-a-day (D-574): a release that stopped
+// being current less than a day ago is kept whatever the count and whatever
+// the processes; after the day it goes unless a process still runs from it. The
+// day counts from the first pass that saw it not current, kept on disk.
+func TestKeeperPruneKeepsReleaseForADay(t *testing.T) {
+	t.Parallel()
+	s := freshFixture(t, 1, "aaa", "bbb", "ccc", "ddd")
+	clk := clock.NewFake(t0())
+	none := func() ([]procid.Proc, error) { return nil, nil }
+	var l logs
+	pruneReleases(s, clk.Now(), none, l.logf)
+	clk.Advance(23 * time.Hour)
+	pruneReleases(s, clk.Now(), none, l.logf)
+	if got := releasesOf(t, s); got != "aaa,bbb,ccc,ddd" {
+		t.Fatalf("23h after they stopped being current: releases = %s, want all kept", got)
+	}
+	clk.Advance(2 * time.Hour)
+	inUse := func() ([]procid.Proc, error) {
+		return []procid.Proc{{Pid: 7, Exe: filepath.Join(s.Dir, "releases", "bbb", "bin", "foreman")}}, nil
+	}
+	pruneReleases(s, clk.Now(), inUse, l.logf)
+	if got := releasesOf(t, s); got != "bbb,ddd" {
+		t.Fatalf("25h later: releases = %s, want the one in use (bbb) and current (ddd)", got)
+	}
+	// A rollback to bbb makes it current again: its day starts over when it stops being current.
+	if err := os.Remove(filepath.Join(s.Dir, "current")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("releases", "bbb"), filepath.Join(s.Dir, "current")); err != nil {
+		t.Fatal(err)
+	}
+	pruneReleases(s, clk.Now(), none, l.logf)
+	if _, err := os.Stat(filepath.Join(s.Dir, "releases", "bbb", RetiredFile)); err == nil {
+		t.Fatal("the release that is current again still carries its retired time")
+	}
+	clk.Advance(time.Hour)
+	pruneReleases(s, clk.Now(), none, l.logf)
+	if got := releasesOf(t, s); got != "bbb,ddd" {
+		t.Fatalf("1h after the rollback: releases = %s, want ddd (retired 1h ago) and bbb kept", got)
 	}
 }

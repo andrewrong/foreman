@@ -155,10 +155,13 @@ func TestDockerGenericGatesApply(t *testing.T) {
 		r := newRig(t, func(s *services.Service) { s.Keep = 1 })
 		a := r.commit()
 		r.manual("", false)
+		r.clk.Advance(25 * time.Hour) // past the retention day (D-574)
 		b := r.commit()
 		r.manual("", false)
+		r.clk.Advance(25 * time.Hour) // past the retention day (D-574)
 		c := r.commit()
 		r.manual("", false)
+		r.clk.Advance(25 * time.Hour) // past the retention day (D-574)
 		rel := filepath.Join(r.svc.Dir, "releases")
 		if _, err := os.Stat(filepath.Join(rel, a)); err == nil {
 			t.Error("the oldest release survived keep=1")

@@ -282,15 +282,20 @@ func TestKeeperManualDeployFromInbox(t *testing.T) {
 	}
 }
 
+// fakeSelf gives k a stand-in binary (a later change makes Poll re-execute it; paths go to execed).
+func fakeSelf(t *testing.T, k *Keeper, execed *[]string) string {
+	bin := filepath.Join(t.TempDir(), "foreman")
+	testkit.WriteFileMode(t, bin, "v1", 0o755)
+	k.SelfBin, k.Reexec, k.selfID = bin, func(p string) error { *execed = append(*execed, p); return nil }, fileID(bin)
+	return bin
+}
+
 func TestKeeperReexecsWhenBinaryChanges(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	bin := filepath.Join(t.TempDir(), "foreman")
-	testkit.WriteFileMode(t, bin, "v1", 0o755)
 	k, _ := newKeeper(r)
 	var execed []string
-	k.SelfBin, k.Reexec = bin, func(p string) error { execed = append(execed, p); return nil }
-	k.selfID = fileID(bin)
+	bin := fakeSelf(t, k, &execed)
 	if err := k.Poll(context.Background()); err != nil || len(execed) != 0 {
 		t.Fatalf("re-executed an unchanged binary: %v %v", execed, err)
 	}

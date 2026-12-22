@@ -35,7 +35,7 @@ func TestKeeperDeployKeepsReleaseInUse(t *testing.T) {
 		// Distinct deploy stamps: with equal stamps prune orders by sha and a
 		// release may be kept as one of the newest, with no "kept, pid" line.
 		t.Helper()
-		r.Clk.Advance(time.Minute)
+		r.Clk.Advance(25 * time.Hour) // past the retention day (D-574)
 		r.Put("extra", fmt.Sprint(n))
 		sha := r.Commit("ok")
 		if res := r.Deploy(s); res.Result != deploy.ResultOK {

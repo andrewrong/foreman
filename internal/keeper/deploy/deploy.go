@@ -536,7 +536,7 @@ func (d *Deployer) markGood(s *services.Service, prev, sha string) {
 
 // prune applies the retention of services.PruneReleases, which keeps a
 // release a live process still runs from (D-548).
-func (d *Deployer) prune(s *services.Service) { services.PruneReleases(s, d.logf) }
+func (d *Deployer) prune(s *services.Service) { services.PruneReleases(s, d.Clock.Now(), d.logf) }
 
 func (d *Deployer) logf(format string, a ...any) {
 	if d.Logf != nil {
