@@ -254,3 +254,43 @@ func TestWindowStateArchive(t *testing.T) {
 		}
 	}
 }
+
+// A requirement window may write the owner's keychain directory so Claude Code
+// can save a refreshed login, and nothing else in the owner's home (D-578).
+// test:window-keychain-write (D-578)
+func TestWindowKeychainWrite(t *testing.T) {
+	if out, err := exec.Command("/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/true").CombinedOutput(); err != nil {
+		t.Skipf("sandbox-exec cannot run here: %v %s", err, out)
+	}
+	r := newRig(t)
+	// The owner's home must lie outside the temporary directories the profile
+	// opens for writing, or the refusals below prove nothing.
+	home, err := os.MkdirTemp("/private/var/tmp", "foreman-keychain-test-")
+	if err != nil {
+		t.Skipf("no directory outside the temporary ones: %v", err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	r.user = resolve(home)
+	r.ok("add", "p0-req")
+	r.ok("_exec", "p0-req")
+	profile := r.read(r.prefixed("--append-profile="))
+	user := r.user
+	keychains := filepath.Join(user, "Library", "Keychains")
+	for _, d := range []string{keychains, filepath.Join(user, "Library", "Other"), filepath.Join(user, ".ssh")} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := sandboxed(t, profile, r.cwd, "echo k > "+filepath.Join(keychains, "x.keychain-db")); err != nil {
+		t.Errorf("keychain write is refused: %v %s", err, out)
+	}
+	for name, script := range map[string]string{
+		"library sibling": "echo bad > " + filepath.Join(user, "Library", "Other", "x"),
+		"home stray file": "echo bad > " + filepath.Join(user, "stray"),
+		"ssh dir":         "echo bad > " + filepath.Join(user, ".ssh", "x"),
+	} {
+		if out, err := sandboxed(t, profile, r.cwd, script); err == nil {
+			t.Errorf("%s succeeds: %s", name, out)
+		}
+	}
+}

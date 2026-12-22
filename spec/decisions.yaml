@@ -986,3 +986,9 @@ decisions:
     enforced_by: "test:window-state-archive"
     status: active
     # end D-577
+  - id: D-578
+    date: 2026-12-22
+    statement: "（任务 584；owner 2026-12-22 明确选定此方案；补充 D-524 与 D-577 的可写集合，只在文本里引用，F8；事因：窗口里的 Claude Code 在 OAuth token 过期且比未沙箱的会话先刷新时报“Could not refresh your login: can't save to the Keychain”，因为需求窗口 profile 从 (deny file-write* (subpath \"/\")) 起头，从不放开 ~/Library/Keychains；owner 否决了改用长期 CLAUDE_CODE_OAUTH_TOKEN，因为窗口要完整功能）D-578：① 需求窗口另可写 <用户主目录>/Library/Keychains 整个子树（profile 里一条 subpath 规则，与 claude 自己的状态目录同一条 allow）；主目录里其余位置（含 ~/.ssh、~/.config/gh、Library 的其他目录）照旧拒写。② 钥匙串的实际写入由 securityd 完成，沙箱内只需能打开钥匙串文件；读与 mach 查找本来就放行（base 为 allow default），所以不加 mach-lookup。D-524 里“钥匙串保持拒绝”的注释随之删去，其余拒绝规则不变。③ 已打开的窗口：profile 在每次 window _exec 时重写（D-455），已运行的会话不会生效，该窗口关掉后重新 foreman window <id> 打开才生效。未覆盖：真实 claude 窗口里刷新登录的实际行为；macOS 上 securityd 在真实 safehouse 基础 profile 下的 mach 放行情况只靠手工核对。"
+    enforced_by: "test:window-keychain-write"
+    status: active
+    # end D-578
