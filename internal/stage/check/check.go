@@ -397,6 +397,11 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 			fmt.Fprintln(&log, line)
 		}
 		switch {
+		case timedOut && showsTestFailure(env.redact(own.String())) && EnvSignature(own.String()) == "":
+			// D-579: the tests themselves failed or hung; the coder gets the log with the limit named.
+			return model.Event{Name: model.EventCheckFail, Head: head, FailingTests: ctxmd.FailingTests(env.redact(own.String())),
+				LogTail: logTail(fmt.Sprintf("command: %s\nL0 command %q timed out after %s (l0_budget.timeout): its tests failed or hung\n%s",
+					strings.Join(shown, " "), shown[0], env.L0Timeout, env.redact(log.String())))}, nil
 		case timedOut: // D-195: the launcher killed the process group when cctx ended
 			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(env.redact(log.String())),
 				Detail: fmt.Sprintf("L0 command %q timed out after %s (l0_budget.timeout)", shown[0], env.L0Timeout)}, nil

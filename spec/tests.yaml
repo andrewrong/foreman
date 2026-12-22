@@ -877,6 +877,8 @@ tests:
 - {"name":"test:l0-sweeps-orphan-shm","covers":["D-355"]}
 - {"name":"test:l0-terminates-processes-that-escaped-the-group","covers":["D-325"]}
 - {"name":"test:l0-timeout-still-sweeps-shared-memory","covers":["D-325"]}
+- {"name":"test:l0-timeout-test-hang-is-code-failure","covers":["D-579"]}
+- {"name":"test:l0-timeout-without-test-evidence-stays-infra","covers":["D-579"]}
 - {"name":"test:l0-try-collects-all-failures-without-side-effects","covers":["D-324"]}
 - {"name":"test:l0-try-command-reaches-daemon","covers":["D-324"]}
 - {"name":"test:l0-unavailable-degrades-to-advice","covers":["D-222"]}
