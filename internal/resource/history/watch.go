@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/procid"
 	"github.com/andrewrong/foreman/internal/resource/meter"
 )
 
@@ -43,6 +44,11 @@ type Watcher struct {
 	Loc *time.Location
 	// Tmp reads the tmp root; nil turns the space and cache alerts off (D-569).
 	Tmp TmpGauge
+	// Stale lists the processes of a program that run a replaced or deleted
+	// file (procid.StaleExecutables); nil turns that notice off (D-574).
+	Stale func(name string) ([]procid.Stale, error)
+	// StaleFile keeps what was already told across restarts; empty keeps it in memory.
+	StaleFile string
 
 	mu        sync.Mutex
 	sent      map[string]time.Time // repeatable alert key -> last send
@@ -51,6 +57,7 @@ type Watcher struct {
 	lastCheck time.Time
 	abn       []abnormal
 
+	seen       string // the stale-exe occurrences last written to StaleFile
 	tmpLow     bool
 	tmpOcc     int
 	cacheAt    time.Time
@@ -76,6 +83,7 @@ func (w *Watcher) Tick(ctx context.Context) error {
 	defer w.mu.Unlock()
 	if w.sent == nil {
 		w.sent, w.occurred = map[string]time.Time{}, map[string]string{}
+		w.loadStale()
 	}
 	now := w.Clock.Now()
 	var errs []error
@@ -86,6 +94,7 @@ func (w *Watcher) Tick(ctx context.Context) error {
 			errs = append(errs, err)
 		}
 	}
+	errs = append(errs, w.saveStale())
 	if w.lastCheck.IsZero() || now.Sub(w.lastCheck) >= checkEvery {
 		abn, err := w.abnormal(ctx, now)
 		if err != nil {
@@ -185,8 +194,9 @@ func (w *Watcher) levels(now time.Time) []cond {
 		holds[c.key] = true
 		out = append(out, c)
 	}
+	w.staleConds(holds, &out)
 	for key := range w.occurred {
-		if (strings.HasPrefix(key, "floor:") || strings.HasPrefix(key, "exhausted:") || key == tmpGocacheKey || key == tmpLowKey) && !holds[key] {
+		if (strings.HasPrefix(key, "floor:") || strings.HasPrefix(key, staleKey) || strings.HasPrefix(key, "exhausted:") || key == tmpGocacheKey || key == tmpLowKey) && !holds[key] {
 			delete(w.occurred, key)
 		}
 	}

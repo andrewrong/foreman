@@ -40,6 +40,14 @@ func (d *Deployer) park(job *drainJob) Result {
 	return Result{Service: job.s.Name, Result: ResultDraining}
 }
 
+// Switching reports whether a switch or restart still waits for its drain. Its
+// wait lives in memory only, so keeper does not re-execute meanwhile (D-574).
+func (d *Deployer) Switching() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return len(d.parked) > 0
+}
+
 // Advance asks each draining service again and finishes the switches whose
 // service is ready (or whose deadline has passed). It returns the results of
 // the deploys it finished; a restart is recorded and notified but leaves the

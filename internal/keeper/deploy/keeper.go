@@ -211,7 +211,7 @@ func (k *Keeper) Poll(ctx context.Context) error {
 	if k.DockerWatch != nil {
 		k.DockerWatch(ctx, all)
 	}
-	if k.SelfBin != "" && fileID(k.SelfBin) != k.selfID {
+	if k.SelfBin != "" && fileID(k.SelfBin) != k.selfID && !k.Dep.Switching() { // not while a switch waits for its drain (D-574)
 		if k.ConfigCheck != nil {
 			if err := k.ConfigCheck(ctx, k.SelfBin); errors.Is(err, ErrConfigUnverifiable) {
 				k.notify("keeper：新版本的 keeper 无法验证是否接受现行配置，照常切换：%v", err)

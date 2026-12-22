@@ -452,7 +452,7 @@ tests:
 - {"name":"test:docker-current-follows-settle","covers":["D-345"]}
 - {"name":"test:docker-deploy-composes-release","covers":["D-345"]}
 - {"name":"test:docker-failure-rolls-back-once","covers":["D-345"]}
-- {"name":"test:docker-generic-gates-apply","covers":["D-345"]}
+- {"name":"test:docker-generic-gates-apply","covers":["D-345","D-574"]}
 - {"name":"test:docker-lifecycle-needs-release","covers":["D-478"]}
 - {"name":"test:docker-not-supervised","covers":["D-345","D-478"]}
 - {"name":"test:docker-recreate-brings-current-release-up","covers":["D-474"]}
@@ -770,7 +770,7 @@ tests:
 - {"name":"test:keeper-deploy-failed-dedupe-survives-restart","covers":["D-415"]}
 - {"name":"test:keeper-deploy-failed-reaches-windows","covers":["D-415"]}
 - {"name":"test:keeper-deploy-failure-escalates-once","covers":["D-415"]}
-- {"name":"test:keeper-deploy-keeps-release-in-use","covers":["D-548"]}
+- {"name":"test:keeper-deploy-keeps-release-in-use","covers":["D-548","D-574"]}
 - {"name":"test:keeper-deploy-retry-bounded","covers":["D-415"]}
 - {"name":"test:keeper-deploy-retry-permanent-not-retried","covers":["D-415"]}
 - {"name":"test:keeper-deploy-retry-superseded","covers":["D-415"]}
@@ -798,9 +798,10 @@ tests:
 - {"name":"test:keeper-migrate-check-gates-manual-deploy","covers":["D-227"]}
 - {"name":"test:keeper-migrates-once-before-switch","covers":["D-171"]}
 - {"name":"test:keeper-migration-failure-stops-restarts","covers":["D-171"]}
-- {"name":"test:keeper-prune-keeps-release-in-use","covers":["D-548"]}
+- {"name":"test:keeper-prune-keeps-release-for-a-day","covers":["D-574"]}
+- {"name":"test:keeper-prune-keeps-release-in-use","covers":["D-548","D-574"]}
 - {"name":"test:keeper-prune-skips-when-in-use-unknown","covers":["D-548"]}
-- {"name":"test:keeper-prunes-releases","covers":["D-136"]}
+- {"name":"test:keeper-prunes-releases","covers":["D-136","D-574"]}
 - {"name":"test:keeper-publishes-gave-up","covers":["D-479"]}
 - {"name":"test:keeper-publishes-service-availability","covers":["D-326"]}
 - {"name":"test:keeper-reaps-adopted-children","covers":["D-369"]}
@@ -813,7 +814,7 @@ tests:
 - {"name":"test:keeper-refuses-rollback-to-config-rejecting-release","covers":["D-307"]}
 - {"name":"test:keeper-reports-config-error-once","covers":["D-348"]}
 - {"name":"test:keeper-resumes-drained-on-start","covers":["D-140"]}
-- {"name":"test:keeper-retries-pending-while-self-drains","covers":["D-292"]}
+- {"name":"test:keeper-retries-pending-while-self-drains","covers":["D-292","D-574"]}
 - {"name":"test:keeper-retries-transient-deploy-failure","covers":["D-415"]}
 - {"name":"test:keeper-rolls-back-when-config-unverifiable","covers":["D-307"]}
 - {"name":"test:keeper-rolls-back-when-release-accepts-config","covers":["D-307"]}
@@ -1137,6 +1138,8 @@ tests:
 - {"name":"test:probe-programs-in-check-env","covers":["D-309","D-379"]}
 - {"name":"test:probe-start-mismatch-is-dead","covers":["D-418"]}
 - {"name":"test:procid-executables-resolve-symlinks","covers":["D-548"]}
+- {"name":"test:procid-stale-executables","covers":["D-574"]}
+- {"name":"test:procid-stale-executables-deleted","covers":["D-574"]}
 - {"name":"test:prod-audit-cli","covers":["D-432"]}
 - {"name":"test:prod-audit-row-per-call","covers":["D-432"]}
 - {"name":"test:prod-caller-identity","covers":["D-337","D-432"]}
@@ -1588,6 +1591,9 @@ tests:
 - {"name":"test:stage-table-has-no-duplicate-rows","covers":["D-246"]}
 - {"name":"test:stages-have-no-author","covers":["D-282"]}
 - {"name":"test:stale-farm-link-removal-leaves-target-alone","covers":["D-178"]}
+- {"name":"test:stale-herdr-daemon-wiring","covers":["D-574"]}
+- {"name":"test:stale-herdr-notified-once","covers":["D-574"]}
+- {"name":"test:stale-herdr-waits-for-quiet-hours-and-survives-restart","covers":["D-574"]}
 - {"name":"test:stall-auto-deploy-live-stays-with-main","covers":["D-433"]}
 - {"name":"test:stall-auto-deploy-merge-notice-stays-with-main","covers":["D-433"]}
 - {"name":"test:stall-auto-retry-needs-unrelated-failure-and-advanced-main","covers":["D-427"]}

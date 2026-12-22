@@ -197,7 +197,7 @@ func TestKeeperPrunesReleases(t *testing.T) {
 	var shas []string
 	for i := range 6 {
 		shas = append(shas, r.commit("ok", "f"+string(rune('0'+i))))
-		r.clk.Advance(time.Minute)
+		r.clk.Advance(25 * time.Hour) // past the retention day (D-574)
 		if res := one(t, r.dep.Deploy(ctx, []*services.Service{s}, "", true)); res.Result != ResultOK {
 			t.Fatalf("deploy %d: %+v", i, res)
 		}

@@ -114,14 +114,11 @@ func TestKeeperRefusesRestartRollbackToConfigRejectingRelease(t *testing.T) {
 func TestKeeperReexecRefusedWhenReleaseRejectsConfig(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	bin := filepath.Join(t.TempDir(), "foreman")
-	testkit.WriteFileMode(t, bin, "v1", 0o755)
 	k, owner := newKeeper(r)
 	var execed, asked []string
 	verdict := errors.New("config: unknown key draft")
-	k.SelfBin, k.Reexec = bin, func(p string) error { execed = append(execed, p); return nil }
+	bin := fakeSelf(t, k, &execed)
 	k.ConfigCheck = func(_ context.Context, b string) error { asked = append(asked, b); return verdict }
-	k.selfID = fileID(bin)
 	testkit.WriteFileMode(t, bin, "old release", 0o755)
 	for range 3 {
 		if err := k.Poll(context.Background()); err != nil {

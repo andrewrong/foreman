@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/procid"
 )
@@ -14,6 +15,16 @@ import (
 // StampFile holds the deploy time (unix nanoseconds) inside a release; it
 // orders releases for pruning.
 const StampFile = ".deployed"
+
+// RetiredFile holds the time (unix nanoseconds) a release was first seen not
+// current; MinRetain counts from it (D-574).
+const RetiredFile = ".retired"
+
+// MinRetain is how long a release is kept after it stopped being current,
+// whatever the retention count (D-574): processes started from it (window
+// helpers, a keeper before its re-exec) keep reading their program file, and
+// macOS stops giving them the external volume once it is deleted.
+const MinRetain = 24 * time.Hour
 
 // ReadTrim is the content of file p without surrounding space, "" when p
 // cannot be read.
@@ -23,16 +34,17 @@ func ReadTrim(p string) string {
 }
 
 // PruneReleases keeps the newest s.Keep releases plus current and the previous
-// good one, and deletes the rest, except a release that holds the executable of
+// good one, and every release that stopped being current less than MinRetain
+// ago (D-574), and deletes the rest, except a release that holds the executable of
 // a live process (D-548): that one is kept, logged with the pid, and falls to a
 // later pass once nothing runs from it. When the processes cannot be listed
 // nothing is deleted and one line says why. logf is told.
-func PruneReleases(s *Service, logf func(string, ...any)) {
-	pruneReleases(s, procid.Executables, logf)
+func PruneReleases(s *Service, now time.Time, logf func(string, ...any)) {
+	pruneReleases(s, now, procid.Executables, logf)
 }
 
 // pruneReleases is PruneReleases with the process lister given.
-func pruneReleases(s *Service, procs func() ([]procid.Proc, error), logf func(string, ...any)) {
+func pruneReleases(s *Service, now time.Time, procs func() ([]procid.Proc, error), logf func(string, ...any)) {
 	rel := filepath.Join(s.Dir, "releases")
 	ents, err := os.ReadDir(rel)
 	if err != nil {
@@ -51,15 +63,32 @@ func pruneReleases(s *Service, procs func() ([]procid.Proc, error), logf func(st
 		_, _ = fmt.Sscan(ReadTrim(filepath.Join(rel, e.Name(), StampFile)), &n)
 		vs = append(vs, v{e.Name(), n})
 	}
+	cur := CurrentSHA(s)
+	young := map[string]bool{}
+	for _, x := range vs {
+		mark := filepath.Join(rel, x.sha, RetiredFile)
+		var at int64
+		_, _ = fmt.Sscan(ReadTrim(mark), &at)
+		switch {
+		case x.sha == cur:
+			_ = os.Remove(mark) // current again after a rollback: the day starts when it stops being current
+		case at == 0:
+			at = now.UnixNano()
+			_ = os.WriteFile(mark, []byte(fmt.Sprint(at)), 0o644)
+			fallthrough
+		default:
+			young[x.sha] = now.Sub(time.Unix(0, at)) < MinRetain
+		}
+	}
 	slices.SortFunc(vs, func(a, b v) int { return cmp.Or(cmp.Compare(b.stamp, a.stamp), cmp.Compare(b.sha, a.sha)) }) // newest first
-	keep := map[string]bool{CurrentSHA(s): true, ReadTrim(filepath.Join(s.Dir, "run", "prev_good")): true,
+	keep := map[string]bool{cur: true, ReadTrim(filepath.Join(s.Dir, "run", "prev_good")): true,
 		ReadTrim(filepath.Join(s.Dir, "run", "good")): true}
 	for _, x := range vs[:max(0, min(s.Keep, len(vs)))] {
 		keep[x.sha] = true
 	}
 	var doomed []string
 	for _, x := range vs {
-		if !keep[x.sha] {
+		if !keep[x.sha] && !young[x.sha] {
 			doomed = append(doomed, x.sha)
 		}
 	}
