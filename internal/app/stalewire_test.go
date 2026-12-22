@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/shorttmp"
 	"github.com/andrewrong/foreman/internal/testkit"
 )
 
@@ -18,6 +19,7 @@ import (
 func TestStaleHerdrDaemonWiring(t *testing.T) {
 	home := shortHome(t)
 	a := composeP(t, newWorkflowHub(t), home)
+	a.Watch.Tmp = shorttmp.Gauge{Root: t.TempDir()} // never the host's real tmp root or gocache
 	var notices []string
 	a.Watch.Send = func(_ context.Context, text string) error { notices = append(notices, text); return nil }
 	dir, err := filepath.EvalSymlinks(t.TempDir())
