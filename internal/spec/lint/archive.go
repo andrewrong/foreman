@@ -10,14 +10,21 @@ import (
 
 // archiveDir holds the decisions whose status is superseded, sharded by id
 // range (D-566): decisions-archive/D-001-200.yaml and so on, so no shard nears
-// the 1 MiB file limit. With decisions.yaml the shards are one decision set:
-// ids, supersedes, amends and retires_tests resolve across all of them, and an
-// id lives in exactly one file, inside the range its file name gives.
-const archiveDir = "decisions-archive/"
+// the 1 MiB file limit. activeDir holds the frozen id ranges of the rest
+// (D-576): decisions/D-001-200.yaml and so on, while decisions.yaml keeps the
+// newest ids and takes every append. With decisions.yaml the shards are one
+// decision set: ids, supersedes, amends and retires_tests resolve across all
+// of them, and an id lives in exactly one file, inside the range its file name
+// gives.
+const (
+	archiveDir = "decisions-archive/"
+	activeDir  = "decisions/"
+)
 
 var shardRe = regexp.MustCompile(`^D-(\d+)-(\d+)\.yaml$`)
 
-func isShard(rel string) bool { return strings.HasPrefix(rel, archiveDir) }
+func isArchive(rel string) bool { return strings.HasPrefix(rel, archiveDir) }
+func isShard(rel string) bool   { return isArchive(rel) || strings.HasPrefix(rel, activeDir) }
 
 // shardRange returns the id range in a shard's file name.
 func shardRange(rel string) (lo, hi int, ok bool) {
@@ -32,9 +39,10 @@ func shardRange(rel string) (lo, hi int, ok bool) {
 
 // mergeArchive folds the entries of every archive shard into the decision list
 // of decisions.yaml, so every rule that reads the decision set sees all files,
-// and reports a shard entry that is not superseded, is outside its shard's
-// range, or whose id is also defined elsewhere. The shards stay in files for
-// the per-file rules.
+// and reports an archive entry that is not superseded, a shard entry outside
+// its shard's range, an id also defined elsewhere, a decisions.yaml entry
+// inside a frozen range, and a decision file near the size limit. The shards
+// stay in files for the per-file rules.
 func mergeArchive(files []specFile) []Finding {
 	di := -1
 	for i, f := range files {
@@ -50,33 +58,20 @@ func mergeArchive(files []specFile) []Finding {
 	for _, d := range cur {
 		have[str(d["id"])] = decisionsFile
 	}
-	var out []Finding
+	out := checkDecisionSizes(files)
 	merged := make([]any, 0, len(cur))
 	for _, f := range files {
-		if !isShard(f.rel) {
-			continue
-		}
-		lo, hi, ok := shardRange(f.rel)
-		if !ok {
-			out = append(out, Finding{"F7", f.rel, "", "archive shard name must be D-<first>-<last>.yaml"})
-		}
-		for _, d := range items(files, f.rel, "decisions") {
-			id := str(d["id"])
-			if other, dup := have[id]; dup {
-				out = append(out, Finding{"F1", f.rel, id, "also defined in " + other + "; an id lives in exactly one decision file"})
-				continue
-			}
-			have[id] = f.rel
-			if !isSuperseded(d) {
-				out = append(out, Finding{"F7", f.rel, id, "only superseded entries belong in the archive"})
-			}
-			if n := decNum(id); ok && (n < lo || n > hi) {
-				out = append(out, Finding{"F7", f.rel, id, "id is outside the range of its shard " + path.Base(f.rel)})
-			}
-			merged = append(merged, d)
+		if isShard(f.rel) {
+			var fs []Finding
+			merged, fs = foldShard(files, f.rel, have, merged)
+			out = append(out, fs...)
 		}
 	}
+	frozen := frozenTop(files)
 	for _, d := range cur {
+		if id := str(d["id"]); decNum(id) <= frozen {
+			out = append(out, Finding{"F7", decisionsFile, id, "id is inside a frozen shard range of " + activeDir + " (up to D-" + strconv.Itoa(frozen) + "); decisions.yaml takes only newer ids"})
+		}
 		merged = append(merged, d)
 	}
 	sort.SliceStable(merged, func(i, j int) bool {
@@ -89,4 +84,41 @@ func mergeArchive(files []specFile) []Finding {
 	root["decisions"] = merged
 	files[di].root = root
 	return out
+}
+
+// foldShard appends the entries of one shard to merged and reports the ones
+// that are duplicates, misplaced in the archive, or outside the shard's range.
+func foldShard(files []specFile, rel string, have map[string]string, merged []any) ([]any, []Finding) {
+	var out []Finding
+	lo, hi, ok := shardRange(rel)
+	if !ok {
+		out = append(out, Finding{"F7", rel, "", "shard name must be D-<first>-<last>.yaml"})
+	}
+	for _, d := range items(files, rel, "decisions") {
+		id := str(d["id"])
+		if other, dup := have[id]; dup {
+			out = append(out, Finding{"F1", rel, id, "also defined in " + other + "; an id lives in exactly one decision file"})
+			continue
+		}
+		have[id] = rel
+		if isArchive(rel) && !isSuperseded(d) {
+			out = append(out, Finding{"F7", rel, id, "only superseded entries belong in the archive"})
+		}
+		if n := decNum(id); ok && (n < lo || n > hi) {
+			out = append(out, Finding{"F7", rel, id, "id is outside the range of its shard " + path.Base(rel)})
+		}
+		merged = append(merged, d)
+	}
+	return merged, out
+}
+
+// frozenTop is the highest id the frozen active shards own; 0 without shards.
+func frozenTop(files []specFile) int {
+	top := 0
+	for _, f := range files {
+		if _, hi, ok := shardRange(f.rel); ok && strings.HasPrefix(f.rel, activeDir) {
+			top = max(top, hi)
+		}
+	}
+	return top
 }

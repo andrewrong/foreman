@@ -11,6 +11,12 @@ Encoding.default_external = Encoding::UTF_8
 def load_yaml(path)
   YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(path) : YAML.load_file(path)
 end
+
+# The active decision set (D-576): spec/decisions.yaml plus its frozen id-range shards in spec/decisions/.
+# spec/decisions-archive/ holds only superseded entries, which contribute nothing here (D-566).
+def decisions
+  (Dir['spec/decisions/D-*.yaml'].sort + ['spec/decisions.yaml']).flat_map { |p| load_yaml(p)['decisions'] || [] }
+end
 refs = Hash.new { |h, k| h[k] = [] }   # test name -> [item ids]
 uncovered = []
 
@@ -20,15 +26,15 @@ end
 
 # coverage addenda (D-058 style): id -> "tests" | "none: reason" | "phase: v2"
 cov = {}
-load_yaml('spec/decisions.yaml')['decisions'].each do |d|
+decisions.each do |d|
   cov.merge!(d['coverage']) if d['coverage'] && d['status'] != 'superseded'
 end
 deferred = []
 
 # decisions and constitution: per item
-{ 'spec/decisions.yaml' => 'decisions', 'spec/constitution.yaml' => nil }.each do |path, key|
-  y = load_yaml(path)
-  items = key ? y[key] : (y['articles'] || y['rules'] || y.values.find { |v| v.is_a?(Array) })
+{ 'decisions' => nil, 'spec/constitution.yaml' => nil }.each do |path, _|
+  y = path == 'decisions' ? nil : load_yaml(path)
+  items = y.nil? ? decisions : (y['articles'] || y['rules'] || y.values.find { |v| v.is_a?(Array) })
   items.each do |it|
     next if it['status'] == 'superseded'
     extra = cov[it['id']].to_s
@@ -58,7 +64,7 @@ end
 # retired test names (D-185): dropped from the result whichever item or design file names them
 names_in(cov['retired_tests']).each { |n| refs.delete(n) }
 # retires_tests (D-303): ids an active decision says it replaced; a superseded retirer retires nothing.
-load_yaml('spec/decisions.yaml')['decisions'].each do |d|
+decisions.each do |d|
   next if d['status'] == 'superseded'
   Array(d['retires_tests']).each { |n| refs.delete(n) }
 end

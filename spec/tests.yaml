@@ -905,12 +905,16 @@ tests:
 - {"name":"test:legacy-requirement-creation-refused","covers":["D-260","D-262"]}
 - {"name":"test:lifecycle-listener-loopback-only","covers":["D-140"]}
 - {"name":"test:linked-node-modules-in-srt","covers":["D-180"]}
+- {"name":"test:lint-active-shard-range","covers":["D-576"]}
+- {"name":"test:lint-active-shards-end-markers-and-f11","covers":["D-576"]}
+- {"name":"test:lint-active-shards-one-decision-set","covers":["D-576"]}
 - {"name":"test:lint-archive-doc-drift-and-f11","covers":["D-566"]}
 - {"name":"test:lint-archive-end-markers","covers":["D-566"]}
 - {"name":"test:lint-archive-holds-only-superseded","covers":["D-566"]}
 - {"name":"test:lint-archive-id-in-one-file","covers":["D-566"]}
 - {"name":"test:lint-archive-is-one-decision-set","covers":["D-566"]}
 - {"name":"test:lint-archive-shard-range","covers":["D-566"]}
+- {"name":"test:lint-decision-file-size-guard","covers":["D-576"]}
 - {"name":"test:live-alarm-once-and-recovery","covers":["D-331","D-363"]}
 - {"name":"test:live-alarm-send-failure-retried","covers":["D-331"]}
 - {"name":"test:live-already-merged-gets-merge-sha","covers":["D-331"]}
@@ -1704,6 +1708,7 @@ tests:
 - {"name":"test:testkit-helpers","covers":["D-470"]}
 - {"name":"test:testkit-short-dir-root","covers":["D-514"]}
 - {"name":"test:testkit-short-root","covers":["D-529"]}
+- {"name":"test:tests-yaml-fresh","covers":["D-576"]}
 - {"name":"test:testtrace-honours-retires-and-baseline","covers":["D-303"]}
 - {"name":"test:tick-error-logged-at-error","covers":["D-509"]}
 - {"name":"test:tick-error-notified-once","covers":["D-151"]}
