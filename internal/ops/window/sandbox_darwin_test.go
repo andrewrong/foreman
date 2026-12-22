@@ -211,3 +211,46 @@ func ramTempRoot() string {
 	}
 	return base
 }
+
+// A requirement window keeps its own old state history in state-archive/: the
+// directory exists after open, the role text names its real path, and the
+// profile allows writes there and nowhere else beside state.md (D-577).
+// test:window-state-archive (D-577)
+func TestWindowStateArchive(t *testing.T) {
+	r := newRig(t)
+	r.ok("add", "p0-req")
+	r.ok("_exec", "p0-req")
+	archive := filepath.Join(r.win("p0-req", "state-archive"))
+	if st, err := os.Stat(archive); err != nil || !st.IsDir() {
+		t.Fatalf("archive dir after open: %v", err)
+	}
+	prompt := r.flag("--append-system-prompt")
+	if !strings.Contains(prompt, filepath.Join(archive, "state-YYYYMMDD.md")) || strings.Contains(prompt, "{archive}") {
+		t.Errorf("role prompt does not name the archive path %s:\n%s", archive, prompt)
+	}
+	profile := r.read(r.prefixed("--append-profile="))
+	if !strings.Contains(profile, `(subpath "`+archive+`")`) {
+		t.Errorf("profile does not allow writes under %s:\n%s", archive, profile)
+	}
+	if out, err := exec.Command("/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/true").CombinedOutput(); err != nil {
+		t.Skipf("sandbox-exec cannot run here: %v %s", err, out)
+	}
+	other := r.win("p1-req", "state-archive")
+	r.write(filepath.Join(other, "keep"), "x\n")
+	for name, script := range map[string]string{
+		"archive write": "echo old > " + filepath.Join(archive, "state-20261222.md"),
+	} {
+		if out, err := sandboxed(t, profile, r.cwd, script); err != nil {
+			t.Errorf("%s is refused: %v %s", name, err, out)
+		}
+	}
+	for name, script := range map[string]string{
+		"role.md":                "echo bad >> " + r.win("p0-req", "role.md"),
+		"sibling window archive": "echo bad > " + filepath.Join(other, "x"),
+		"window dir stray file":  "echo bad > " + r.win("p0-req", "stray"),
+	} {
+		if out, err := sandboxed(t, profile, r.cwd, script); err == nil {
+			t.Errorf("%s succeeds: %s", name, out)
+		}
+	}
+}

@@ -980,3 +980,9 @@ decisions:
     enforced_by: "test:lint-active-shards-one-decision-set；test:lint-active-shard-range；test:lint-active-shards-end-markers-and-f11；test:lint-decision-file-size-guard；test:tests-yaml-fresh"
     status: active
     # end D-576
+  - id: D-577
+    date: 2026-12-22
+    statement: "（任务 583；owner 2026-12-22 批准；补充 D-373 ④ 与 D-434 的可写集合，只在文本里引用，F8（D-373 已被 D-374 补充）；事因：需求窗口要压缩 state.md，旧历史无处可存，沙箱只放开 state.md、session、mailbox.seen 与 inbox）D-577：① 需求窗口另可写 windows/<id>/state-archive/ 整个子树（profile 里一条 subpath 规则，常量 archiveDir 与 seenFile 同处）；窗口目录其余（role.md、window.toml、profile.sb、mailbox/、别的窗口的目录）照旧拒写。② 该目录由 window _exec 在生成 profile 之前建好（0700，已存在则不动），因为沙箱内的窗口不能在窗口目录下新建它。③ 角色文本在“State file”一节加一句：state.md 变长时把旧历史移到 {archive}/state-YYYYMMDD.md，state.md 保持简短；{archive} 由 exec 替换成真实路径。④ 已打开的窗口：profile 在每次 window _exec 时重写（D-455），角色文本在每次启动时重新渲染，所以已运行的会话不会生效，该窗口关掉后重新 foreman window <id> 打开（新开与 -c 续接都行）才拿到新规则、新目录与新角色文本。未覆盖：真实 claude 窗口里压缩 state.md 的实际行为。"
+    enforced_by: "test:window-state-archive"
+    status: active
+    # end D-577

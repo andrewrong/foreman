@@ -152,6 +152,7 @@ func rolePrompt(e Env, m machine, w Window) (string, error) {
 	text := strings.NewReplacer(
 		"{id}", w.ID, "{kind}", map[string]string{kindDev: "development", kindReq: "requirement"}[w.Kind],
 		"{project}", w.Project, "{cwd}", w.Cwd, "{state}", filepath.Join(dir, stateFile),
+		"{archive}", filepath.Join(dir, archiveDir),
 		"{prod}", prompts.ProdHelp(shellQuote(m.Foreman), e.Prod), "{foreman}", shellQuote(m.Foreman), "{inbox}", filepath.Join(e.Home, "inbox"),
 	).Replace(genericRole)
 	if s := strings.TrimSpace(string(own)); s != "" {
@@ -275,6 +276,10 @@ func execWindow(id string, cont bool, e Env) error {
 	// A requirement window runs under the owner's safehouse with its own profile.
 	safehouse, err := e.LookPath(m.Safehouse[0])
 	if err != nil {
+		return err
+	}
+	// The sandbox allows writes here but not creating it (D-577).
+	if err := os.MkdirAll(filepath.Join(windowDir(e.Home, w.ID), archiveDir), 0o700); err != nil {
 		return err
 	}
 	profile, shellDir, err := writeProfile(e, m, w)

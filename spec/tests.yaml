@@ -1935,6 +1935,7 @@ tests:
 - {"name":"test:window-sandbox-still-hides-herdr","covers":["D-419"]}
 - {"name":"test:window-skill-link","covers":["D-522"]}
 - {"name":"test:window-skill-link-careful","covers":["D-522"]}
+- {"name":"test:window-state-archive","covers":["D-577"]}
 - {"name":"test:window-statusline-daemon-down","covers":["D-521"]}
 - {"name":"test:window-statusline-setting","covers":["D-521"]}
 - {"name":"test:window-statusline-throttle","covers":["D-521"]}
