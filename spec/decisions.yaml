@@ -3134,3 +3134,10 @@ decisions:
     enforced_by: "test:tool-versions-shows-checked-at；test:requirement-chain-step"
     status: active
     # end D-572
+
+  - id: D-575
+    date: 2026-12-22
+    statement: "（任务 582；事因：2026-12-22 19:22 owner 的 GOCACHE（FOREMAN_TMP_ROOT/gocache，即 tmp_root 下的 gocache）被整个清空，ship 慢闸多个包报 could not import fmt/runtime（open ...-d: no such file）；缓存里最早的条目 mtime 是 19:22:05，目录结构还在。已核实：守护进程日志里没有任何一条 go cache trim 记录（它从没删过东西）；owner 的 shell 里 FOREMAN_TMP_ROOT 指向同一个 tmp_root，慢闸里的测试（e2e 与 sched）经 wire.go 的 shortTmpRoot() 把它当 Scheduler.TmpRoot，Tick 会清扫真实根目录，而测试时钟是假时钟（1_800_000_000，比墙钟早约一个月）。fileTimeNow 本应把 now 收回到文件系统时间，但读文件系统时间的探针文件建在根目录里，根目录不可写（沙箱）时探针失败，原实现这时退回到传入的假时钟，24 小时线于是把所有条目都算成过期。推测、未能复现：慢闸测试是否在沙箱里跑、探针确实因此失败（日志与现场没有留下这一点）；代码缺陷本身已用测试复现。）补充 D-570 与 D-569，只在文本里引用：一、年龄只相对文件系统自己的时间判断：TrimGoCache 与 ReclaimTmp 读不到文件系统时间时什么都不删（不再相信传入的时钟）；缓存修剪的探针建在 gocache 目录里（能删就能写），不再建在根目录。二、与 Go 并发的安全边际：Go 对用到的条目至多每小时刷新一次 mtime（cmd/go/internal/cache 的 mtimeInterval），24 小时界比它宽 23 小时，用过的条目（包括 fmt 等被每次构建引用的导出数据）不会被修剪；因此不另加进程探测，也不把缓存挪出内存盘。三、D-570 其余不变（只删 64 位十六进制加 -a/-d 的条目，每次至多 20000 个）。未验证：真实沙箱下探针失败这一环。"
+    enforced_by: "test:tmp-gocache-keeps-refreshed-entry；test:tmp-gocache-trim-needs-file-time"
+    status: active
+    # end D-575
