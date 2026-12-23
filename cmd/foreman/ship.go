@@ -227,7 +227,7 @@ func localRoot(repo, common string) string {
 // gateConfig points the gates at the local tools under local/.local. A tool that
 // is not there switches its gate off with a warning, as ship.sh did.
 func gateConfig(repo, local string, rt schema.Runtime, out io.Writer) gate.Config {
-	c := gate.Config{Dir: repo, Out: out, Advisor: claude.Consult{}, AdvisorModel: rt.Ship.AdvisorModel, TmpRoot: rt.TmpRoot}
+	c := gate.Config{Dir: repo, Out: out, Advisor: claude.Consult{Env: rt.Models.Env()}, AdvisorModel: rt.Ship.AdvisorModel, TmpRoot: rt.TmpRoot}
 	if p := filepath.Join(local, ".local", "bin", "redcheck.sh"); fileExists(p) {
 		c.Redcheck = p
 	}

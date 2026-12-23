@@ -102,7 +102,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 		Home: home, Project: first.Name, Remote: first.Remote, Repo: first.Repo,
 		RepoPath: first.RepoPath, DefaultBranch: first.DefaultBranch, TargetBranch: first.TargetBranch, Share: first.Share,
 		L0: first.L0, L0FullOn: first.L0FullOn, Profile: first.Profile, Profiles: profiles, PRBodyMustMatch: first.PRBodyMustMatch, PRBodyAppend: first.PRBodyAppend, CoderContextFiles: first.CoderContextFiles, PRBodyCheck: first.PRBodyCheck, LocalBind: first.LocalBind, SysvIPC: first.SysvIPC, R1Declared: first.R1Declared, RectifyUntil: first.RectifyUntil, L0MaxProcs: first.L0MaxProcs, L0Timeout: first.L0Timeout, Guardrails: first.Guardrails, More: projects[1:],
-		Tracked: tracked, CacheTTL: eff.CacheTTLs(), Effort: eff.Efforts(),
+		Tracked: tracked, CacheTTL: eff.CacheTTLs(), Effort: eff.Efforts(), ModelEnv: rt.Models.Env(),
 		Clock: clock.Real(), BrowserPath: os.Getenv("FOREMAN_BROWSER"), BrowserCache: userCache(), Harness: "claude", Models: eff.Models(), RetryUpgrade: eff.CoderRetryUpgrade(),
 		SrtPath: rt.Sandbox.SrtPath, SrtSysvPath: rt.Sandbox.SrtSysvPath, NodeDir: rt.Sandbox.NodeDir,
 		SessionLimits: launch.Limits{Nice: rt.Sandbox.SessionNice, CPUPercent: rt.Sandbox.CPUWatchPercent, CPUAfter: rt.Sandbox.CPUWatchAfter.D()},

@@ -75,3 +75,38 @@ func TestRoleEffortReachesArgv(t *testing.T) {
 		t.Errorf("coder has no effort configured: %s", got)
 	}
 }
+
+// test:model-map-reaches-session-env (D-582): the alias mapping from
+// runtime.toml [models] is in the environment of every pipeline session, next
+// to a role's own full model id on --model (which keeps working).
+func TestModelMapReachesSessionEnv(t *testing.T) {
+	useFakeClaude(t)
+	mapped := map[string]string{"ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-6"}
+	a, err := New(testLease(t), Config{ReadFile: files(promptFS()), ModelEnv: mapped})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := coderSpec()
+	s.Model = "claude-sonnet-5-6"
+	inv, err := a.BuildInvocation(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inv.Env["ANTHROPIC_DEFAULT_OPUS_MODEL"] != "claude-opus-5-6" {
+		t.Errorf("env lacks the opus mapping: %v", inv.Env)
+	}
+	if !strings.Contains(strings.Join(inv.Argv, " "), "--model claude-sonnet-5-6") {
+		t.Errorf("a role's full model id must stay on --model: %v", inv.Argv)
+	}
+	bare, err := New(testLease(t), Config{ReadFile: files(promptFS())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, err = bare.BuildInvocation(coderSpec())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := inv.Env["ANTHROPIC_DEFAULT_OPUS_MODEL"]; ok {
+		t.Errorf("no [models] must set no variable: %v", inv.Env)
+	}
+}

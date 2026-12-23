@@ -60,3 +60,22 @@ func TestHarnessOneshotFailure(t *testing.T) {
 		t.Fatalf("want error, got %+v", res)
 	}
 }
+
+// test:model-map-reaches-oneshot-env (D-582): a consult (the ship advisor)
+// runs claude with the alias mapping in its environment.
+func TestModelMapReachesOneshotEnv(t *testing.T) {
+	argv, _ := fakeClaude(t, `{"result":"ok","total_cost_usd":0,"usage":{"input_tokens":1,"output_tokens":1}}`, 0)
+	// the fake claude copies the variable into a file next to argv
+	script := "#!/bin/sh\nprintf '%s' \"$ANTHROPIC_DEFAULT_OPUS_MODEL\" >" + argv + ".opus\necho '{\"result\":\"ok\"}'\n"
+	if err := os.WriteFile(filepath.Join(filepath.Dir(argv), "claude"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	c := Consult{Env: map[string]string{"ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-6"}}
+	if _, err := c.Oneshot(context.Background(), OneshotSpec{Model: "opus", Prompt: "p"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(argv + ".opus")
+	if err != nil || string(got) != "claude-opus-5-6" {
+		t.Fatalf("claude saw opus mapping %q (err %v), want claude-opus-5-6", got, err)
+	}
+}

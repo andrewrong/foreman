@@ -156,6 +156,10 @@ keys:
   - { key: worktree_sweep.idle,                       file: runtime.toml, type: duration,    default: "6h",    source: D-450, note: "worktree 内有文件在这段时间内被改过就视为活跃；范围 [1m, 30d]" }
   # 工具发布监视（D-536）
   - { key: tools.post_install,                        file: runtime.toml, type: string_list, default: "unset", source: D-536, note: "新工具版本安装成功后、写入版本表之前运行的钩子（argv，不经 shell）：<argv...> <工具> <版本> <安装目录>；第一个元素必须是绝对路径；不设置则不运行；用于重打 Go linker 补丁之类的本机处理，路径不进仓库" }
+  # 模型别名映射（D-582）
+  - { key: models.opus,                               file: runtime.toml, type: string,      default: "unset", source: D-582, note: "opus 别名解析成的完整模型 id（如 claude-opus-5-6）；设了就给 foreman 启动的每个 claude（流水线会话、一次性咨询、开发窗口、需求窗口）带上 ANTHROPIC_DEFAULT_OPUS_MODEL；不设则由 claude CLI 自己决定；roles.toml 里写完整 id 的角色不受影响" }
+  - { key: models.sonnet,                             file: runtime.toml, type: string,      default: "unset", source: D-582, note: "sonnet 别名的完整模型 id，对应 ANTHROPIC_DEFAULT_SONNET_MODEL；CLAUDE_CODE_SUBAGENT_MODEL=sonnet 随它走；规则同 models.opus" }
+  - { key: models.haiku,                              file: runtime.toml, type: string,      default: "unset", source: D-582, note: "haiku 别名的完整模型 id，对应 ANTHROPIC_DEFAULT_HAIKU_MODEL；规则同 models.opus" }
   # roles.toml（role.<name>.<键>；未列出的 角色×键 组合取 unset）
   - { key: role.intake.model,                         file: roles.toml,   type: string,   default: "sonnet", source: "skills.yaml, D-065" }
   - { key: role.coder.model,                          file: roles.toml,   type: string,   default: "sonnet", source: "skills.yaml, D-040" }

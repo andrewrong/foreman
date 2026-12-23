@@ -29,3 +29,16 @@ func TestModelQuotaFloorReachesDaemonConfig(t *testing.T) {
 		t.Fatalf("Config.ModelQuotaFloorPct = %d, %v, %v; want 5", cfg.ModelQuotaFloorPct, err, err2)
 	}
 }
+
+// test:model-map-reaches-daemon-config (D-582): runtime.toml [models] reaches
+// Config as the environment variables claude reads.
+func TestModelMapReachesDaemonConfig(t *testing.T) {
+	home := shortHome(t)
+	testkit.WriteFiles(t, filepath.Join(home, "config"), map[string]string{"runtime.toml": modelTestRuntime + "[models]\nsonnet = \"claude-sonnet-5-6\"\n", "roles.toml": rolesTOML,
+		"projects/demo.toml": "repo_path = \"/srv/demo\"\ngithub_repo = \"acme/widgets\"\ndefault_branch = \"main\"\nl0 = [[\"go\", \"test\", \"./...\"]]\n"})
+	eff, err := schema.Load(home)
+	cfg, err2 := configFromFiles(home, "/srv/home", eff)
+	if err != nil || err2 != nil || len(cfg.ModelEnv) != 1 || cfg.ModelEnv["ANTHROPIC_DEFAULT_SONNET_MODEL"] != "claude-sonnet-5-6" {
+		t.Fatalf("Config.ModelEnv = %v, %v, %v; want only the sonnet mapping", cfg.ModelEnv, err, err2)
+	}
+}

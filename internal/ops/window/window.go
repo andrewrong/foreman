@@ -23,7 +23,10 @@ type Env struct {
 	Home string // FOREMAN_HOME
 	// TmpRoot is runtime.toml tmp_root, resolved (D-514): where a requirement
 	// window's private TMPDIR lives; "" or a missing directory means /tmp.
-	TmpRoot  string
+	TmpRoot string
+	// ModelEnv is runtime.toml [models] as the variables claude reads (D-582):
+	// every window's claude gets them; nil sets none.
+	ModelEnv map[string]string
 	UserHome string
 	Exe      string // the running foreman binary
 	Cwd      string
