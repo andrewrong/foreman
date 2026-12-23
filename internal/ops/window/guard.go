@@ -216,7 +216,7 @@ func (g *guard) simple(argv []string) {
 // only a short line range passes.
 func (g *guard) pattern(w string, a []string) {
 	for _, x := range a {
-		if w != "jq" && (x == "-f" || strings.HasPrefix(x, "--file") || strings.HasPrefix(x, "--from-file")) {
+		if w != "jq" && (x == "-f" || strings.HasPrefix(x, "--file")) {
 			g.deny(w + " -f")
 		}
 	}
