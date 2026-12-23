@@ -1,6 +1,7 @@
 package shorttmp
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,8 +36,8 @@ func TestTmpGocacheTrimByAge(t *testing.T) {
 	h2 := strings.Repeat("cd", 32)
 	old, young := 48*time.Hour, time.Hour
 	gone := []string{
-		mkEntry(t, filepath.Join(cache, "ab"), h+"-a", 100, old, now),
-		mkEntry(t, filepath.Join(cache, "ab"), h2+"-d", 50, old, now),
+		mkEntry(t, filepath.Join(cache, "ab"), h+"-a", 1<<16, old, now),
+		mkEntry(t, filepath.Join(cache, "ab"), h2+"-d", 1<<15, old, now),
 	}
 	keep := []string{
 		mkEntry(t, filepath.Join(cache, "ab"), h2+"-a", 7, young, now),
@@ -51,8 +52,8 @@ func TestTmpGocacheTrimByAge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if files != 2 || freed != 150 {
-		t.Errorf("trimmed %d files / %d bytes, want 2 / 150", files, freed)
+	if files != 2 || freed != 3<<15 {
+		t.Errorf("trimmed %d files / %d bytes, want 2 / %d", files, freed, 3<<15)
 	}
 	for _, p := range gone {
 		if exists(p) {
@@ -77,19 +78,19 @@ func TestTmpGocacheTrimBySize(t *testing.T) {
 	cache := filepath.Join(t.TempDir(), "gocache")
 	now := time.Unix(1_800_000_000, 0)
 	h := func(c string) string { return strings.Repeat(c, 32) }
-	expired := mkEntry(t, filepath.Join(cache, "ab"), h("ab")+"-a", 100, 30*time.Hour, now)
-	oldest := mkEntry(t, filepath.Join(cache, "ab"), h("cd")+"-d", 100, 5*time.Hour, now)
-	older := mkEntry(t, filepath.Join(cache, "cd"), h("ef")+"-a", 100, 4*time.Hour, now)
-	newer := mkEntry(t, filepath.Join(cache, "cd"), h("12")+"-a", 100, 2*time.Hour, now)
-	newest := mkEntry(t, filepath.Join(cache, "ef"), h("34")+"-d", 100, time.Minute, now)
+	expired := mkEntry(t, filepath.Join(cache, "ab"), h("ab")+"-a", 1<<16, 30*time.Hour, now)
+	oldest := mkEntry(t, filepath.Join(cache, "ab"), h("cd")+"-d", 1<<16, 5*time.Hour, now)
+	older := mkEntry(t, filepath.Join(cache, "cd"), h("ef")+"-a", 1<<16, 4*time.Hour, now)
+	newer := mkEntry(t, filepath.Join(cache, "cd"), h("12")+"-a", 1<<16, 2*time.Hour, now)
+	newest := mkEntry(t, filepath.Join(cache, "ef"), h("34")+"-d", 1<<16, time.Minute, now)
 	trim := mkEntry(t, cache, "trim.txt", 500, 5*time.Hour, now)
 
-	files, freed, left, err := TrimGoCache(cache, now, 24*time.Hour, 250)
+	files, freed, left, err := TrimGoCache(cache, now, 24*time.Hour, 5<<15)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if files != 3 || freed != 300 || left != 200 {
-		t.Errorf("trimmed %d files / %d bytes leaving %d, want 3 / 300 leaving 200", files, freed, left)
+	if files != 3 || freed != 3<<16 || left != 2<<16 {
+		t.Errorf("trimmed %d files / %d bytes leaving %d, want 3 / %d leaving %d", files, freed, left, 3<<16, 2<<16)
 	}
 	for _, p := range []string{expired, oldest, older} {
 		if exists(p) {
@@ -101,7 +102,70 @@ func TestTmpGocacheTrimBySize(t *testing.T) {
 			t.Errorf("%s was removed although the cache is under the cap without it", p)
 		}
 	}
-	if f, _, l, err := TrimGoCache(cache, now, 24*time.Hour, 250); err != nil || f != 0 || l != 200 {
+	if f, _, l, err := TrimGoCache(cache, now, 24*time.Hour, 5<<15); err != nil || f != 0 || l != 2<<16 {
+		t.Errorf("under the cap: removed %d, left %d, err %v", f, l, err)
+	}
+}
+
+// test:tmp-gocache-trim-counts-allocated-blocks (D-584): the cap is checked
+// against what the file system allocates, not the apparent bytes: many tiny
+// entries whose apparent total is far under the cap but whose blocks are over it
+// are trimmed, and the bytes left are the allocated ones.
+func TestTmpGocacheTrimCountsAllocatedBlocks(t *testing.T) {
+	cache := filepath.Join(t.TempDir(), "gocache")
+	now := time.Unix(1_800_000_000, 0)
+	var paths []string
+	for i := 0; i < 20; i++ {
+		name := strings.Repeat("ab", 31) + fmt.Sprintf("%02x-a", i)
+		paths = append(paths, mkEntry(t, filepath.Join(cache, "ab"), name, 100, time.Duration(30-i)*time.Minute, now))
+	}
+	// 20 files of 100 bytes are 2000 apparent bytes; the cap below is 2.5x that.
+	files, freed, left, err := TrimGoCache(cache, now, 24*time.Hour, 5000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files == 0 {
+		t.Fatalf("20 tiny entries occupy more than 5000 bytes of blocks but nothing was trimmed (left %d)", left)
+	}
+	var onDisk int64
+	for _, p := range paths {
+		if fi, err := os.Stat(p); err == nil {
+			onDisk += allocatedBytes(fi)
+		}
+	}
+	if left != onDisk || left > 5000 {
+		t.Errorf("left %d bytes, allocated on disk %d, cap 5000", left, onDisk)
+	}
+	if freed < int64(files)*100 {
+		t.Errorf("freed %d bytes for %d files, less than their apparent size", freed, files)
+	}
+}
+
+// test:tmp-gocache-trim-to-low-water (D-584): over the cap the trim goes down
+// to 90% of it, not to the cap itself, so growth before the next sweep has
+// room; at or under the cap nothing is removed.
+func TestTmpGocacheTrimToLowWater(t *testing.T) {
+	cache := filepath.Join(t.TempDir(), "gocache")
+	now := time.Unix(1_800_000_000, 0)
+	var paths []string
+	for i := 0; i < 10; i++ {
+		name := strings.Repeat("cd", 31) + fmt.Sprintf("%02x-d", i)
+		paths = append(paths, mkEntry(t, filepath.Join(cache, "cd"), name, 1<<16, time.Duration(10-i)*time.Hour, now))
+	}
+	// Cap: 8 entries. 10 are over it; 90% of the cap holds 7 entries.
+	files, _, left, err := TrimGoCache(cache, now, 24*time.Hour, 8<<16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files != 3 || left != 7<<16 {
+		t.Errorf("removed %d files leaving %d bytes, want 3 leaving %d (low water, not the cap)", files, left, 7<<16)
+	}
+	for i, p := range paths {
+		if want := i >= 3; exists(p) != want {
+			t.Errorf("entry %d exists=%v, want %v (oldest go first)", i, !want, want)
+		}
+	}
+	if f, _, l, err := TrimGoCache(cache, now, 24*time.Hour, 8<<16); err != nil || f != 0 || l != 7<<16 {
 		t.Errorf("under the cap: removed %d, left %d, err %v", f, l, err)
 	}
 }

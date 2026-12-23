@@ -212,7 +212,7 @@ func TestTmpGocacheTrimNeedsFileTime(t *testing.T) {
 }
 
 // test:tmp-gocache-trim-by-size-on-tick (D-580): a Tick over a Go cache larger
-// than its cap (Deps.GoCacheMaxBytes, 2500 bytes here; zero means 6 GiB) removes the oldest entries
+// than its cap (Deps.GoCacheMaxBytes, 2.5 entries of 64 KiB here; zero means 6 GiB) removes the oldest entries
 // that are still under a day old until it is under the cap, and keeps the
 // newer ones.
 func TestTmpGocacheTrimBySizeOnTick(t *testing.T) {
@@ -220,7 +220,7 @@ func TestTmpGocacheTrimBySizeOnTick(t *testing.T) {
 	s, _ := multiEnv(t, newTestProject().project("a"))
 	root := t.TempDir()
 	s.d.TmpRoot = root
-	s.d.GoCacheMaxBytes = 2500
+	s.d.GoCacheMaxBytes = 5 << 15
 	now := fsNow(t, root)
 	sub := filepath.Join(root, "gocache", "cd")
 	if err := os.MkdirAll(sub, 0o700); err != nil {
@@ -228,7 +228,7 @@ func TestTmpGocacheTrimBySizeOnTick(t *testing.T) {
 	}
 	entry := func(i int, age time.Duration) string {
 		q := filepath.Join(sub, fmt.Sprintf("%s%02x-a", strings.Repeat("cd", 31), i))
-		if err := os.WriteFile(q, make([]byte, 1000), 0o600); err != nil {
+		if err := os.WriteFile(q, make([]byte, 1<<16), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		when := now.Add(-age)
@@ -249,5 +249,45 @@ func TestTmpGocacheTrimBySizeOnTick(t *testing.T) {
 		if _, err := os.Lstat(p); err != nil {
 			t.Errorf("an entry was trimmed although the cache is under the cap without the oldest: %v", err)
 		}
+	}
+}
+
+// test:tmp-gocache-trim-low-water-on-tick (D-584): a Tick over a cache that is
+// over its cap leaves it at 90% of the cap, so the entries a build adds before
+// the following sweep do not push it over the cap again.
+func TestTmpGocacheTrimLowWaterOnTick(t *testing.T) {
+	ctx := context.Background()
+	s, _ := multiEnv(t, newTestProject().project("a"))
+	root := t.TempDir()
+	s.d.TmpRoot = root
+	s.d.GoCacheMaxBytes = 8 << 16
+	now := fsNow(t, root)
+	sub := filepath.Join(root, "gocache", "cd")
+	if err := os.MkdirAll(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for i := 0; i < 9; i++ {
+		q := filepath.Join(sub, fmt.Sprintf("%s%02x-a", strings.Repeat("cd", 31), i))
+		if err := os.WriteFile(q, make([]byte, 1<<16), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		when := now.Add(-time.Duration(10-i) * time.Hour)
+		if err := os.Chtimes(q, when, when); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, q)
+	}
+	if _, err := s.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	left := 0
+	for _, p := range paths {
+		if _, err := os.Lstat(p); err == nil {
+			left++
+		}
+	}
+	if left != 7 {
+		t.Errorf("%d entries left after the sweep, want 7 (90%% of the 8-entry cap, not 8)", left)
 	}
 }
