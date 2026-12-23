@@ -2016,6 +2016,7 @@ not_testable_or_v2:
 - 'D-269 (none: 本条只删除 legacy 状态机并退役测试名；蓝图路径由 test:only-transition-writes-state、test:blueprint-table-checks、test:blueprint-check-finds-broken-spec
   等既有测试保证)'
 - 'D-270 (none: 本条删除救援角色并退役测试名；由 tools/testtrace.rb 生成 spec/tests.yaml 时生效)'
+- 'D-588 (none: 许可证文件、忽略规则与一次性扫描结果，没有行为可测)'
 not_in_code:
 - test:context-hides-superseded-discoveries
 - test:context-pack-lists-resources
