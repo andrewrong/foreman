@@ -38,12 +38,12 @@ func (s *Scheduler) sweepTmp(ctx context.Context) (bool, error) {
 		s.logf("tmp sweep of %s: %v", s.d.TmpRoot, err)
 	}
 	s.logf("tmp root %s: %s, reclaimed %d leftover director(ies) %s", s.d.TmpRoot, recover.TmpUsage(s.d.TmpRoot), len(removed), strings.Join(removed, " "))
-	files, freed, terr := recover.TrimGoCache(s.d.TmpRoot, now)
+	files, freed, left, terr := recover.TrimGoCache(s.d.TmpRoot, now, s.d.GoCacheMaxBytes)
 	if terr != nil {
 		s.logf("go cache trim of %s: %v", s.d.TmpRoot, terr)
 	}
 	if files > 0 {
-		s.logf("go cache trim: removed %d entries unused for over a day, freed %d bytes", files, freed)
+		s.logf("go cache trim: removed %d entries (unused for over a day, or the oldest while over the size cap), freed %d bytes, %d bytes of entries left", files, freed, left)
 	}
 	return len(removed) > 0, nil
 }

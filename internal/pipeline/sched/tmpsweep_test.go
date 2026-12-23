@@ -210,3 +210,44 @@ func TestTmpGocacheTrimNeedsFileTime(t *testing.T) {
 		t.Errorf("a young leftover directory was reclaimed on a clock the file system does not confirm: %v", err)
 	}
 }
+
+// test:tmp-gocache-trim-by-size-on-tick (D-580): a Tick over a Go cache larger
+// than its cap (Deps.GoCacheMaxBytes, 2500 bytes here; zero means 6 GiB) removes the oldest entries
+// that are still under a day old until it is under the cap, and keeps the
+// newer ones.
+func TestTmpGocacheTrimBySizeOnTick(t *testing.T) {
+	ctx := context.Background()
+	s, _ := multiEnv(t, newTestProject().project("a"))
+	root := t.TempDir()
+	s.d.TmpRoot = root
+	s.d.GoCacheMaxBytes = 2500
+	now := fsNow(t, root)
+	sub := filepath.Join(root, "gocache", "cd")
+	if err := os.MkdirAll(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	entry := func(i int, age time.Duration) string {
+		q := filepath.Join(sub, fmt.Sprintf("%s%02x-a", strings.Repeat("cd", 31), i))
+		if err := os.WriteFile(q, make([]byte, 1000), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		when := now.Add(-age)
+		if err := os.Chtimes(q, when, when); err != nil {
+			t.Fatal(err)
+		}
+		return q
+	}
+	oldest, middle, newest := entry(1, 10*time.Hour), entry(2, 5*time.Hour), entry(3, time.Hour)
+
+	if _, err := s.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(oldest); !os.IsNotExist(err) {
+		t.Errorf("the oldest entry survived a cache over the cap (err %v)", err)
+	}
+	for _, p := range []string{middle, newest} {
+		if _, err := os.Lstat(p); err != nil {
+			t.Errorf("an entry was trimmed although the cache is under the cap without the oldest: %v", err)
+		}
+	}
+}

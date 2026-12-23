@@ -43,6 +43,9 @@ type Deps struct {
 	// TmpRoot is the directory of the per-Run short TMPDIRs (D-102); empty
 	// leaves them alone.
 	TmpRoot string
+	// GoCacheMaxBytes caps the Go build cache under TmpRoot (D-580); zero is the
+	// production default, 6 GiB.
+	GoCacheMaxBytes int64
 	// Project and the project-bound fields below (Slots, Forge, Workspace,
 	// Code ... Merge) describe the first project; Projects adds more (D-100).
 	Project string

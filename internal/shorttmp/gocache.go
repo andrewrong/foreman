@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"time"
 )
 
@@ -12,6 +13,12 @@ import (
 // so 24h never drops what a running build still needs; Go's own trim waits 5
 // days, which on a RAM disk is too long.
 const GoCacheMaxAge = 24 * time.Hour
+
+// GoCacheMaxBytes caps the entries of the Go build cache on the RAM disk
+// (D-580): beyond it the sweep removes the oldest entries first, whatever their
+// age, because a busy day can fill the disk with entries all younger than
+// GoCacheMaxAge.
+const GoCacheMaxBytes int64 = 6 << 30
 
 // goCacheTrimMax bounds the files one TrimGoCache call removes, so a Tick that
 // finds a huge cache is not held up; the next sweep continues.
@@ -22,45 +29,100 @@ var (
 	cacheEntry  = regexp.MustCompile(`^[0-9a-f]{64}-[ad]$`)
 )
 
+type cacheFile struct {
+	path string
+	size int64
+	mod  time.Time
+}
+
 // TrimGoCache removes the entry files of the Go build cache at dir (named
 // <64 hex>-a or -d, in two-hex subdirectories) whose mtime is older than maxAge,
-// the same rule as Go's cache.Trim. Subdirectories, README, trim.txt and every
-// other file stay. It returns how many files went and how many bytes that
-// freed; a missing cache is not an error and the first removal error is
-// returned after the rest were tried.
-func TrimGoCache(dir string, now time.Time, maxAge time.Duration) (files int, freed int64, err error) {
+// the same rule as Go's cache.Trim; then, when maxBytes > 0 and the entries
+// left are larger than that, the oldest by mtime until they fit (D-580).
+// Subdirectories, README, trim.txt and every other file stay. It returns how
+// many files went, how many bytes that freed and the bytes of entries left; a
+// missing cache is not an error and the first removal error is returned after
+// the rest were tried. At most goCacheTrimMax files go per call.
+func TrimGoCache(dir string, now time.Time, maxAge time.Duration, maxBytes int64) (files int, freed, left int64, err error) {
 	subs, rerr := os.ReadDir(dir)
 	if rerr != nil {
 		if os.IsNotExist(rerr) {
-			return 0, 0, nil
+			return 0, 0, 0, nil
 		}
-		return 0, 0, rerr
+		return 0, 0, 0, rerr
 	}
+	t := &goCacheTrim{}
+	var kept []cacheFile
 	for _, sub := range subs {
 		if !sub.IsDir() || !cacheSubdir.MatchString(sub.Name()) {
 			continue
 		}
-		ents, _ := os.ReadDir(filepath.Join(dir, sub.Name()))
-		for _, e := range ents {
-			if files >= goCacheTrimMax {
-				return files, freed, err
-			}
-			if !cacheEntry.MatchString(e.Name()) {
+		for _, e := range cacheFiles(filepath.Join(dir, sub.Name())) {
+			if now.Sub(e.mod) > maxAge && t.remove(e) {
 				continue
 			}
-			fi, ierr := e.Info()
-			if ierr != nil || !fi.Mode().IsRegular() || now.Sub(fi.ModTime()) <= maxAge {
-				continue
-			}
-			if xerr := os.Remove(filepath.Join(dir, sub.Name(), e.Name())); xerr != nil {
-				if err == nil && !os.IsNotExist(xerr) {
-					err = xerr
-				}
-				continue
-			}
-			files++
-			freed += fi.Size()
+			kept = append(kept, e)
+			left += e.size
 		}
 	}
-	return files, freed, err
+	if maxBytes > 0 && left > maxBytes {
+		sort.Slice(kept, func(i, j int) bool {
+			if !kept[i].mod.Equal(kept[j].mod) {
+				return kept[i].mod.Before(kept[j].mod)
+			}
+			return kept[i].path < kept[j].path
+		})
+		for _, e := range kept {
+			if left <= maxBytes || t.files >= goCacheTrimMax {
+				break
+			}
+			if t.remove(e) {
+				left -= e.size
+			}
+		}
+	}
+	return t.files, t.freed, left, t.err
+}
+
+// cacheFiles lists the entry files of one two-hex subdirectory of the cache.
+func cacheFiles(sub string) []cacheFile {
+	var out []cacheFile
+	ents, _ := os.ReadDir(sub)
+	for _, de := range ents {
+		if !cacheEntry.MatchString(de.Name()) {
+			continue
+		}
+		if fi, err := de.Info(); err == nil && fi.Mode().IsRegular() {
+			out = append(out, cacheFile{filepath.Join(sub, de.Name()), fi.Size(), fi.ModTime()})
+		}
+	}
+	return out
+}
+
+// goCacheTrim counts what one TrimGoCache call has removed.
+type goCacheTrim struct {
+	files int
+	freed int64
+	err   error
+}
+
+// remove deletes e. It reports false when the per-call limit is reached or the
+// removal failed; a file that is already gone counts as removed by someone else
+// (go tolerates a missing entry).
+func (t *goCacheTrim) remove(e cacheFile) bool {
+	if t.files >= goCacheTrimMax {
+		return false
+	}
+	if err := os.Remove(e.path); err != nil {
+		if !os.IsNotExist(err) {
+			if t.err == nil {
+				t.err = err
+			}
+			return false
+		}
+		return true
+	}
+	t.files++
+	t.freed += e.size
+	return true
 }
