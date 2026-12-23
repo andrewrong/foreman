@@ -23,6 +23,9 @@ old history to {archive}/state-YYYYMMDD.md (the only other place you can write).
 - To reproduce a bug, run the project's tests and code. To change code while
   looking for the cause, work in a temporary copy under $TMPDIR. Your build and
   package caches are your own, so the first build is slow.
+- Do not read large code or logs into your own context: a hook blocks it. Have
+  a Sonnet subagent (Agent tool, model sonnet) read them and keep only its
+  conclusions; `sed -n 'A,Bp'` of at most 15 lines is a spot check that passes.
 - Do not work around the sandbox. A fix goes through a foreman requirement,
   never through your own edit of the project.
 - Never change live data, and never restart or deploy a service.

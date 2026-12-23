@@ -66,6 +66,14 @@ var errUsage = errors.New(Usage)
 
 // Main runs one `foreman window` command and returns the exit code.
 func Main(args []string, e Env) int {
+	if len(args) > 0 && args[0] == "_guard" { // D-583: its exit code is the verdict, 2 blocks
+		if len(args) != 2 || !filepath.IsAbs(e.Home) {
+			fmt.Fprintln(e.Stderr, "[guard] bad hook call, failing closed")
+			return 2
+		}
+		e.Home = resolve(e.Home)
+		return readGuard(args[1], e)
+	}
 	err := dispatch(args, e)
 	switch {
 	case err == nil:

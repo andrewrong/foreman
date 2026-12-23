@@ -105,7 +105,8 @@ type hookCommand struct {
 }
 
 type hookGroup struct {
-	Hooks []hookCommand `json:"hooks"`
+	Matcher string        `json:"matcher,omitempty"`
+	Hooks   []hookCommand `json:"hooks"`
 }
 
 // settingsJSON is the value of --settings.
@@ -115,6 +116,9 @@ func settingsJSON(e Env, m machine, w Window, env map[string]string) (string, er
 	}}}}
 	for _, ev := range drainEvents() { // a running window reads its mailbox (D-428)
 		hooks[ev] = []hookGroup{{Hooks: []hookCommand{{Type: "command", Command: selfLine(e, m, "_drain "+w.ID)}}}}
+	}
+	if w.Kind == kindReq { // D-583: large code and logs are read by a subagent
+		hooks["PreToolUse"] = []hookGroup{{Matcher: guardMatcher, Hooks: []hookCommand{{Type: "command", Command: selfLine(e, m, "_guard "+w.ID)}}}}
 	}
 	s := map[string]any{
 		"crossSessionInbound": "accept",
