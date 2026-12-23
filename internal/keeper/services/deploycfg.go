@@ -185,6 +185,17 @@ func (s *Service) finishDeploy() error {
 	return errors.Join(errs...)
 }
 
+// BuildArgv is the command a build runs: the declared build argv after
+// prefix (keeper passes `mise exec --`, D-417), refused first by CheckBuild.
+// The keeper deploy and the onboarding rehearsal (D-425) both form the build
+// command here, so they cannot disagree on it.
+func (s *Service) BuildArgv(prefix []string) ([]string, error) {
+	if err := s.CheckBuild(); err != nil {
+		return nil, err
+	}
+	return append(append([]string(nil), prefix...), s.Build...), nil
+}
+
 // CheckBuild refuses a build argv that pins tool paths: an argument that
 // assigns PATH= or GOROOT= (D-417). Tool versions come only from the
 // repository's mise.toml. It is not part of Finish: one pinned service must not

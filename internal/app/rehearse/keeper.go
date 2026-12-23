@@ -29,12 +29,23 @@ func ScratchBuild(ctx context.Context, acc Acc, sources []string, branch string,
 		st.Detail, st.Class = err.Error(), ClassForeman
 		return st
 	}
-	for _, line := range s.Build {
-		if out, exit, err := acc.Sh(ctx, dir, env, prefix, line); err != nil || exit != 0 {
+	if len(s.Build) > 0 {
+		// The same argv keeper's deploy runs (services.BuildArgv), not a
+		// shell line per element.
+		argv, err := s.BuildArgv(prefix)
+		if err != nil {
+			st.Detail = err.Error()
+			return st
+		}
+		out, exit, err := acc.Exec(ctx, dir, env, argv)
+		if err != nil || exit != 0 {
 			if len(out) > 600 {
 				out = out[len(out)-600:]
 			}
-			st.Detail = fmt.Sprintf("构建命令失败：%s\n(exit %d, %v)\n%s", line, exit, err, out)
+			if err != nil {
+				st.Class = ClassForeman // the command could not be started
+			}
+			st.Detail = fmt.Sprintf("构建命令失败：%s\n(exit %d, %v)\n%s", strings.Join(argv, " "), exit, err, out)
 			return st
 		}
 	}
