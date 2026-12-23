@@ -3,8 +3,11 @@ package launch
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
@@ -74,7 +77,7 @@ func TestRunEnvSetsUvLinkModeOnlyForLinkedFarm(t *testing.T) {
 	}{
 		{"checkout in the run dir", nil, true, "symlink", true},
 		{"checkout outlives the run dir", nil, false, "symlink", true},
-		{"unknown layout", []string{"brand-new-v1/data"}, true, "", false},
+		{"unknown bucket", []string{"brand-new-v1/data"}, true, "symlink", true},
 	} {
 		e := newCacheEnv(t)
 		publish(t, e.master, "1")
@@ -114,12 +117,16 @@ func TestRunEnvSetsUvLinkModeOnlyForLinkedFarm(t *testing.T) {
 	}
 }
 
-// An unknown bucket (a newer uv) makes the farm give up and the cache is
-// cloned whole: slower, never a failure.
+// An unknown bucket (a newer uv) is cloned on its own (D-581); the archive stays
+// linked. Only an entry that is not a regular file makes the farm give up, and the
+// cache is then cloned whole: slower, never a failure.
 func TestUvCacheUnknownLayoutFallsBackToClone(t *testing.T) {
 	t.Parallel()
 	src, dst := filepath.Join(t.TempDir(), "uv"), filepath.Join(t.TempDir(), "uv")
 	mkUv(t, src, "brand-new-v1/data")
+	if err := os.Symlink("CACHEDIR.TAG", filepath.Join(src, "odd-link")); err != nil {
+		t.Fatal(err)
+	}
 	if err := cloneCache(src, dst, true); err != nil {
 		t.Fatal(err)
 	}
@@ -128,5 +135,76 @@ func TestUvCacheUnknownLayoutFallsBackToClone(t *testing.T) {
 		if err != nil || fi.Mode()&os.ModeSymlink != 0 {
 			t.Errorf("%s: want a real cloned file, got %v %v", p, fi, err)
 		}
+	}
+}
+
+// TestHealthRunLinksUvArchiveWithNewUvBuckets (D-581): a health check's run dir
+// is on the RAM disk and outlives the Run, so a copy of the uv archive there
+// (a real copy: a clone cannot cross volumes) costs gigabytes every check. A
+// master written by a newer uv holds buckets the farm does not know
+// (environments-v2, git-v0) and a root file past the copy limit; that used to
+// make the whole cache be cloned. Now the archive stays linked, only the
+// unknown bucket is cloned, the master is read-only to the sandbox, and the
+// farm survives the prune after the check.
+func TestHealthRunLinksUvArchiveWithNewUvBuckets(t *testing.T) {
+	t.Parallel()
+	e := newCacheEnv(t)
+	publish(t, e.master, "1")
+	v, _ := LiveVersion(e.master)
+	warm := filepath.Join(e.master, v, "uv")
+	mkUv(t, warm, "environments-v2/env1/pyvenv.cfg", "git-v0/db/x")
+	if err := os.WriteFile(filepath.Join(warm, "big.bin"), make([]byte, 2<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(e.run, "l0")
+	if err := os.MkdirAll(repo, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	pol, err := policy.New(policy.Inputs{SessionRepo: repo, RunTmp: e.run, ProjectCacheDir: e.master, DenyWrite: []string{e.master}, Path: e.path,
+		LangCaches: map[string]string{"UV_CACHE_DIR": "uv"}, SessionGit: policy.SessionGit{Name: "n", Email: "n@users.noreply.example", DefaultBranch: "main"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	uv := pol.LangCache("uv")
+	for round := 0; round < 2; round++ { // a second check reuses the kept directory
+		var out bytes.Buffer
+		ex, err := Launcher{PassThrough: true}.Run(context.Background(), pol, []string{"sh", "-c", `printf %s "$UV_LINK_MODE"`}, IO{Stdout: &out, Stderr: &out})
+		if err != nil || ex.Code != 0 || out.String() != "symlink" {
+			t.Fatalf("round %d: UV_LINK_MODE %q (%+v, %v)", round, out.String(), ex, err)
+		}
+		PruneWarmCopies(pol)
+		for _, p := range []string{"archive-v0/h1/pkg/mod.py", "archive-v0/h2/top.py"} {
+			fi, err := os.Lstat(filepath.Join(uv, p))
+			if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+				t.Errorf("round %d: %s must link into the master, not be a copy (%v, %v)", round, p, fi, err)
+			}
+		}
+		if !exists(filepath.Join(uv, uvLinkedMarker)) {
+			t.Errorf("round %d: the farm lost its marker (pruned as a copy)", round)
+		}
+	}
+	for _, p := range []string{"environments-v2/env1/pyvenv.cfg", "git-v0/db/x", "big.bin"} {
+		fi, err := os.Lstat(filepath.Join(uv, p))
+		if err != nil || fi.Mode()&os.ModeSymlink != 0 {
+			t.Errorf("%s: want a private copy, got %v, %v", p, fi, err)
+		}
+	}
+	raw, err := pol.WithWarm(policy.Warm{Dir: filepath.Join(e.master, v)}).SettingsJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Filesystem struct{ AllowWrite, AllowRead []string }
+	}
+	if err := json.Unmarshal(raw, &s); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range s.Filesystem.AllowWrite {
+		if rel, err := filepath.Rel(e.master, w); err == nil && !strings.HasPrefix(rel, "..") {
+			t.Errorf("the sandbox may write %s inside the master cache", w)
+		}
+	}
+	if !slices.ContainsFunc(s.Filesystem.AllowRead, func(r string) bool { return strings.HasSuffix(r, v) }) {
+		t.Errorf("the leased master version is not readable: %v", s.Filesystem.AllowRead)
 	}
 }

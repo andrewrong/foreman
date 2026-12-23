@@ -706,6 +706,7 @@ tests:
 - {"name":"test:health-restart-same-version-keeps-verdict","covers":["D-411"]}
 - {"name":"test:health-restart-unhealthy-forces","covers":["D-411"]}
 - {"name":"test:health-run-dir-made-before-warm-up-gets-the-warm-cache","covers":["D-485"]}
+- {"name":"test:health-run-links-uv-archive-with-new-uv-buckets","covers":["D-581"]}
 - {"name":"test:health-tick-blocked-routine-does-not-skip-paused-project","covers":["D-552"]}
 - {"name":"test:health-tick-paused-project-waits-for-own-runs","covers":["D-552"]}
 - {"name":"test:health-tick-rechecks-paused-project-while-others-busy","covers":["D-552"]}
@@ -1235,6 +1236,7 @@ tests:
 - {"name":"test:project-tools-work-in-sandbox","covers":["D-383"]}
 - {"name":"test:project-window-config","covers":["D-426"]}
 - {"name":"test:project-wire-failure-skips-project","covers":["D-306"]}
+- {"name":"test:prune-warm-copies-logs-what-it-did","covers":["D-581"]}
 - {"name":"test:publish-adopt-authenticates-the-fetch","covers":["D-333"]}
 - {"name":"test:publish-adopt-error-does-not-leak-token","covers":["D-333"]}
 - {"name":"test:publish-adopts-remote-before-base-merge","covers":["D-333"]}
@@ -1392,7 +1394,7 @@ tests:
 - {"name":"test:run-config-snapshot","covers":["C-13"]}
 - {"name":"test:run-dir-removed-after-run","covers":["D-086"]}
 - {"name":"test:run-end-stores-cmd-times","covers":["D-541"]}
-- {"name":"test:run-env-sets-uv-link-mode-only-for-linked-farm","covers":["D-178","D-184"]}
+- {"name":"test:run-env-sets-uv-link-mode-only-for-linked-farm","covers":["D-178","D-184","D-581"]}
 - {"name":"test:run-note-infra-falls-back-to-detail","covers":["D-277"]}
 - {"name":"test:run-noter-model-error-keeps-digest","covers":["D-206"]}
 - {"name":"test:run-noter-writes-capped-note","covers":["D-206"]}
@@ -1813,7 +1815,7 @@ tests:
 - {"name":"test:usage-limit-result-is-quota-outcome","covers":["D-173"]}
 - {"name":"test:user-ns-refused-reads-sysctls","covers":["D-503"]}
 - {"name":"test:uv-cache-farm-links-entries-below-the-top-level","covers":["D-178"]}
-- {"name":"test:uv-cache-unknown-layout-falls-back-to-clone","covers":["D-178"]}
+- {"name":"test:uv-cache-unknown-layout-falls-back-to-clone","covers":["D-178","D-581"]}
 - {"name":"test:verify-cli-passes-flags","covers":["D-469"]}
 - {"name":"test:verify-conditional-suite-triggers","covers":["D-225"]}
 - {"name":"test:verify-never-runs-all-packages","covers":["D-225"]}

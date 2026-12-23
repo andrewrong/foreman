@@ -16,15 +16,14 @@ import (
 
 // D-184: a session checkout outlives the run dir, and so does its uv-built
 // .venv, whose files link into the private uv cache (archive-v0 farm) of the Run
-// that built it. Before a Run links its own farm (archive-v0 linked,
-// UV_LINK_MODE=symlink) every uv .venv of the checkout that links into a farm
-// of another Run is removed, so that `uv sync` rebuilds it from the warm cache
-// instead of reporting "Checked N packages" and leaving a venv that cannot
-// import. Whether such a link still resolves is not asked: the policy of this
-// Run does not necessarily allow reading the other Run's directory. Nothing here
-// may fail a Run: whatever cannot be judged (a bound reached, a read error, a
-// farm whose Run is still alive) or removed sends the Run back to a cloned
-// archive-v0 (D-178 6).
+// that built it. Before a Run links its own farm (UV_LINK_MODE=symlink) every
+// uv .venv of the checkout that links into the farm of another Run is removed,
+// so that `uv sync` rebuilds it from the warm cache instead of reporting
+// "Checked N packages" and leaving a venv that cannot import. Whether such a
+// link still resolves is not asked: this Run's policy need not allow reading the
+// other Run's directory. Nothing here may fail a Run: whatever cannot be judged
+// (a bound reached, a read error, a farm whose Run is still alive) or removed
+// sends the Run back to a cloned archive-v0 (D-178 6).
 const (
 	venvScanDepth   = 3    // directories below the checkout root that may hold a uv project
 	venvScanDirs    = 2000 // directories read when looking for uv projects

@@ -3,8 +3,10 @@ package launch
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
@@ -26,8 +28,11 @@ import (
 //	sdists-v9/editable                 private, empty
 //	wheels-v6, simple-v25, interpreter-v4, builds-v0, root files   cloned
 //
-// Any other bucket, a bucket of another version number or a file too big to
-// copy makes uvFarm fail with errUvLayout, and the caller clones the whole cache.
+// Any other bucket (a newer uv adds environments-v2, git-v0 ...; D-581) is
+// cloned on its own and any file beside them copied: the archive, nearly all of
+// the cache, stays linked (on a RAM disk a copy of it costs gigabytes per
+// check). An entry that is not a regular file makes uvFarm fail with
+// errUvLayout, and the caller clones the whole cache.
 var errUvLayout = errors.New("launch: unknown uv cache layout")
 
 const (
@@ -35,14 +40,12 @@ const (
 	uvSdists    = "sdists-v9"
 	uvEditable  = "editable"
 	uvSdistDeep = 3 // sdists-v9/<index>/<pkg>/<ver>
-	uvCopyMax   = 1 << 20
 	// uvLinkDepth: archive-v0/<hash>/<top> are real directories.
 	uvLinkDepth = 3
 )
 
-// uvLinkedMarker is the file that says the cache links into the warm version:
-// uv must then install by symlink (uvLinkEnv), because copy mode does not follow
-// a linked directory.
+// uvLinkedMarker says the cache links into the warm version: uv must then
+// install by symlink (uvLinkEnv); copy mode does not follow a linked directory.
 const (
 	uvLinkedMarker = ".foreman-linked"
 	uvLinkEnv      = "UV_LINK_MODE=symlink"
@@ -65,8 +68,8 @@ func uvCloned() []string {
 // isUvCache reports whether src has the shape of a uv cache.
 func isUvCache(src string) bool { return isDir(filepath.Join(src, uvLinked)) }
 
-// uvFarm builds the private cache dst from the warm uv cache src.
-// linked says whether archive-v0 is linked (marker, UV_LINK_MODE) or cloned.
+// uvFarm builds the private cache dst from the warm uv cache src; archive-v0 is
+// linked (marker, UV_LINK_MODE) when linked, else cloned.
 func uvFarm(src, dst string, linked bool) error {
 	entries, err := os.ReadDir(src)
 	if err != nil {
@@ -80,10 +83,6 @@ func uvFarm(src, dst string, linked bool) error {
 			return err
 		}
 	}
-	cloned := map[string]bool{}
-	for _, n := range uvCloned() {
-		cloned[n] = true
-	}
 	for _, e := range entries {
 		from, to := filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())
 		switch {
@@ -95,10 +94,11 @@ func uvFarm(src, dst string, linked bool) error {
 			err = CloneTree(from, to)
 		case e.Name() == uvSdists:
 			err = sdistsFarm(from, to, 0)
-		case cloned[e.Name()]:
+		case slices.Contains(uvCloned(), e.Name()):
 			err = CloneTree(from, to)
 		default:
-			err = fmt.Errorf("%w: bucket %s", errUvLayout, e.Name())
+			slog.Info("uv cache bucket not known to the farm: cloned on its own", "bucket", e.Name())
+			err = CloneTree(from, to)
 		}
 		if err != nil {
 			return err
@@ -107,8 +107,7 @@ func uvFarm(src, dst string, linked bool) error {
 	return nil
 }
 
-// linkEntries mirrors src down to depth levels as real directories and links
-// everything below.
+// linkEntries mirrors src to depth levels as real directories, links the rest.
 func linkEntries(src, dst string, depth int) error {
 	entries, err := os.ReadDir(src)
 	if err != nil {
@@ -131,8 +130,7 @@ func linkEntries(src, dst string, depth int) error {
 	return nil
 }
 
-// sdistsFarm mirrors sdists-v9 down to uvSdistDeep levels as real directories;
-// below that every directory is linked.
+// sdistsFarm mirrors sdists-v9 to uvSdistDeep levels, links the directories below.
 func sdistsFarm(src, dst string, depth int) error {
 	entries, err := os.ReadDir(src)
 	if err != nil {
@@ -160,8 +158,7 @@ func sdistsFarm(src, dst string, depth int) error {
 	return nil
 }
 
-// copyFile copies the small file src to dst; a big one means the layout is not
-// the measured one.
+// copyFile copies the regular file src to dst; anything else is an unknown layout.
 func copyFile(src, dst string) error {
 	fi, err := os.Lstat(src)
 	if err != nil {
@@ -169,9 +166,6 @@ func copyFile(src, dst string) error {
 	}
 	if !fi.Mode().IsRegular() {
 		return fmt.Errorf("%w: %s is not a regular file", errUvLayout, src)
-	}
-	if fi.Size() > uvCopyMax {
-		return fmt.Errorf("%w: %s is %d bytes", errUvLayout, src, fi.Size())
 	}
 	b, err := os.ReadFile(src)
 	if err != nil {
