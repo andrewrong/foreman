@@ -1,5 +1,7 @@
 # foreman — 开发会话规则
 
+> Rule file for the AI sessions that develop this repo; `.local/` references are owner-local and may not exist.
+
 foreman 是 agent-crew 的 Go 重写：程序驱动的 AI 开发流水线。spec/ 是唯一权威来源。
 
 - 与 owner 交流用中文（包括工具调用之间的进度说明）；必要时用英文术语
