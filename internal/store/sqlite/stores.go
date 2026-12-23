@@ -100,6 +100,10 @@ func OpenWait(ctx context.Context, dir string, clk clock.Clock, w LockWait) (*St
 	}
 	_ = lf.Truncate(0)
 	_, _ = lf.WriteAt([]byte(strconv.Itoa(os.Getpid())+"\n"), 0)
+	if err := seedFromTemplate(dir); err != nil {
+		_ = lf.Close()
+		return nil, err
+	}
 	s := &Stores{lock: lf}
 	for _, e := range []struct {
 		dst  **DB

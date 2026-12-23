@@ -10,6 +10,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app/stages"
 	"github.com/andrewrong/foreman/internal/app/toolwire"
 	"github.com/andrewrong/foreman/internal/ops/window"
+	"github.com/andrewrong/foreman/internal/procid"
 	"log/slog"
 	"path/filepath"
 	"sync"
@@ -235,6 +236,7 @@ type Config struct {
 	// SpawnCheck, if set, starts the background L0 run (D-202) in place of a goroutine.
 	// Scenario tests pass an inline one so a Tick that dispatches a check also ends it.
 	SpawnCheck func(f func())
+	Stale      func(name string) ([]procid.Stale, error) // the process-table scan of D-574; nil turns that notice off
 	// Log, if set, is the structured logger (D-108): transitions, run start
 	// and end, health results and issue-log entries are recorded on it with
 	// project, req, step and run attributes. When set, the daemon's own

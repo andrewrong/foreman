@@ -11,11 +11,11 @@ import (
 )
 
 // templateEnv names the directory of migrated database files that
-// OpenTemplated copies from; WithTemplate sets it.
+// Open copies from; WithTemplate sets it.
 const templateEnv = "FOREMAN_SQLITE_TEMPLATE"
 
 // WithTemplate is for a test binary's TestMain: it migrates a database
-// directory once, runs run (m.Run) with OpenTemplated using it, and removes it.
+// directory once, runs run (m.Run) with Open using it, and removes it.
 // Migrating three files costs ~100ms (several times that under -race on a small
 // CI runner), which adds up in a package that opens a database per test.
 func WithTemplate(run func() int) int {
@@ -36,21 +36,17 @@ func WithTemplate(run func() int) int {
 	return run()
 }
 
-// OpenTemplated is Open, except that a directory with no database yet first
-// gets the migrated files of WithTemplate, so Open finds nothing to migrate.
-// A directory that already has a database (a restart) and a process without
-// WithTemplate get a plain Open.
-func OpenTemplated(ctx context.Context, dir string, clk clock.Clock) (*Stores, error) {
+// seedFromTemplate copies the migrated files of WithTemplate into a directory
+// with no database yet. A directory that already has one (a restart) and a
+// process without WithTemplate are left alone.
+func seedFromTemplate(dir string) error {
 	tpl := os.Getenv(templateEnv)
 	if _, err := os.Stat(filepath.Join(dir, "work.db")); err == nil || tpl == "" {
-		return Open(ctx, dir, clk)
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
+		return nil
 	}
 	ents, err := os.ReadDir(tpl)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, e := range ents {
 		if !strings.HasSuffix(e.Name(), ".db") {
@@ -61,8 +57,8 @@ func OpenTemplated(ctx context.Context, dir string, clk clock.Clock) (*Stores, e
 			err = os.WriteFile(filepath.Join(dir, e.Name()), b, 0o600)
 		}
 		if err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return Open(ctx, dir, clk)
+	return nil
 }

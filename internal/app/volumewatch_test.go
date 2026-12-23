@@ -60,7 +60,7 @@ func TestVolumeLossHoldsDispatchAndResumes(t *testing.T) {
 // leaves one main_notes note from foreman, and nothing goes to Telegram.
 func TestVolumeNoteReachesMainWindow(t *testing.T) {
 	clk := clock.NewFake(time.Date(2026, 12, 20, 9, 49, 45, 0, time.UTC))
-	stores, err := sqlite.OpenTemplated(context.Background(), filepath.Join(t.TempDir(), "db"), clk)
+	stores, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "db"), clk)
 	if err != nil {
 		t.Fatal(err)
 	}

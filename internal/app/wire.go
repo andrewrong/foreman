@@ -32,7 +32,6 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/pipeline/toolver"
 	"github.com/andrewrong/foreman/internal/privguard"
-	"github.com/andrewrong/foreman/internal/procid"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/resource/history"
 	"github.com/andrewrong/foreman/internal/resource/meter"
@@ -172,7 +171,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 		mc.SessionSlots = int64(cfg.Workers)
 	}
 	a.History = history.New(a.Stores.Global, cfg.Clock)
-	a.Watch = &history.Watcher{Hist: a.History, Meters: a.Meters, Config: mc, Clock: cfg.Clock, Tmp: shorttmp.Gauge{Root: shortTmpRoot()}, Stale: procid.StaleExecutables, StaleFile: filepath.Join(cfg.Home, "run", "stale-exe.json")}
+	a.Watch = &history.Watcher{Hist: a.History, Meters: a.Meters, Config: mc, Clock: cfg.Clock, Tmp: shorttmp.Gauge{Root: shortTmpRoot()}, Stale: cfg.Stale, StaleFile: filepath.Join(cfg.Home, "run", "stale-exe.json")}
 	var err error
 	if a.Gate, err = NewGate(gate.Options{Clock: cfg.Clock, Config: mc, Meters: a.Meters, Ledger: cfg.Ledger, Recorder: a.History}); err != nil {
 		return err
