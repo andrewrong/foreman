@@ -42,6 +42,10 @@ type DrainInfo struct {
 type HealthInfo struct {
 	OK     bool   `json:"ok"`
 	Reason string `json:"reason,omitempty"`
+	// Stalled marks a 503 caused by a scheduler loop that stopped ticking: the
+	// service handler saves the goroutine stacks before keeper restarts the
+	// daemon (D-587). Not part of the body.
+	Stalled bool `json:"-"`
 }
 
 // LifecycleHooks is what the daemon answers on the service protocol. Health
@@ -74,8 +78,10 @@ func (s Source) ServiceHandler() http.Handler {
 		w.WriteHeader(code)
 		_ = json.NewEncoder(w).Encode(v)
 	}
+	var dumper stallDumper
 	route("GET "+HealthPath, func(w http.ResponseWriter, _ *http.Request) {
 		in := h.Health()
+		dumper.observe(s, in)
 		if in.OK {
 			reply(w, http.StatusOK, in)
 			return

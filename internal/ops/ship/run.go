@@ -109,9 +109,10 @@ type Ship struct {
 	Spec      SpecTools
 	Deploy    Deployer
 	Out       io.Writer
-	ProcGuard func() error // nil: no process-group check
-	redDone   bool         // the red check already ran (a batch retried one by one)
-	failed    bool         // Check: a gate has failed and the run goes on to the next
+	ProcGuard func() error  // nil: no process-group check
+	Pressure  func() string // why the machine is too busy for the gates ("" if quiet); nil: no machine check (D-587)
+	redDone   bool          // the red check already ran (a batch retried one by one)
+	failed    bool          // Check: a gate has failed and the run goes on to the next
 }
 
 func skippable() []string { return []string{"size", "deadcode", "advisor"} }
@@ -273,6 +274,12 @@ func (s *Ship) run(ctx context.Context, rec *Record) int {
 	}
 	if s.OnlyDeploy {
 		return s.onlyDeploy(ctx, rec, s.Remote+"/"+s.Dev)
+	}
+	if !s.awaitQuiet(ctx) {
+		if c, ok := interrupted(ctx, false); ok {
+			return c
+		}
+		return ExitPrecondition
 	}
 	out := s.attempt(ctx, rec)
 	if out.ciRejected && len(out.kept) > 1 && !s.DryRun {

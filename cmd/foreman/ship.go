@@ -191,7 +191,7 @@ func buildShip(clk clock.Clock, home, dir string, out io.Writer) (*ship.Ship, er
 		CI:     shipci.CI{Client: fc, Owner: owner, Repo: name, Workflow: cfg.Workflow},
 		Gates:  gate.New(gateConfig(repo, localRoot(repo, common), eff.Runtime, out)),
 		Spec:   gate.New(gate.Config{Dir: repo, Out: out}),
-		Deploy: keeperDeployer{home: home, svcs: svcs},
+		Deploy: keeperDeployer{home: home, svcs: svcs}, Pressure: ship.HostPressure, // D-587
 		ProcGuard: func() error {
 			for _, s := range svcs {
 				if err := ship.CheckProcessGroup(syscall.Getpgrp(), servicePgid(s)); err != nil {

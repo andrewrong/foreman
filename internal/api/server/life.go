@@ -72,7 +72,7 @@ func (l *Life) Health() HealthInfo {
 	defer l.mu.Unlock()
 	now := l.clk.Now()
 	if age := now.Sub(l.lastTick); age > TickStale {
-		return HealthInfo{Reason: fmt.Sprintf("the scheduler loop has not ticked for %s", age.Round(time.Second))}
+		return HealthInfo{Stalled: true, Reason: fmt.Sprintf("the scheduler loop has not ticked for %s", age.Round(time.Second))}
 	}
 	if l.errSeq > l.okSeq && now.Sub(l.errAt) < LaunchFailWindow {
 		msg := l.lastErr

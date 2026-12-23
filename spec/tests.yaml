@@ -1552,6 +1552,7 @@ tests:
 - {"name":"test:ship-lock-released-when-holder-killed","covers":["D-344"]}
 - {"name":"test:ship-lock-takes-over-dead-holder","covers":["D-344"]}
 - {"name":"test:ship-lock-waiter-names-holder","covers":["D-344"]}
+- {"name":"test:ship-machine-pressure-rule","covers":["D-587"]}
 - {"name":"test:ship-merge-commits-fresh-tests-yaml","covers":["D-423"]}
 - {"name":"test:ship-merge-conflict-files","covers":["D-267"]}
 - {"name":"test:ship-no-red-check","covers":["D-329"]}
@@ -1568,6 +1569,7 @@ tests:
 - {"name":"test:ship-red-all-dropped","covers":["D-329"]}
 - {"name":"test:ship-red-drops-failing-branch","covers":["D-329"]}
 - {"name":"test:ship-refusals","covers":["D-267"]}
+- {"name":"test:ship-refuses-busy-machine","covers":["D-587"]}
 - {"name":"test:ship-revert-gate","covers":["D-329"]}
 - {"name":"test:ship-signal-exit","covers":["D-267"]}
 - {"name":"test:ship-slow-gate-failure","covers":["D-267"]}
@@ -1575,6 +1577,7 @@ tests:
 - {"name":"test:ship-success-flow","covers":["D-267"]}
 - {"name":"test:ship-sweeps-idle-worktrees","covers":["D-452"]}
 - {"name":"test:ship-verifies-cosourced-services","covers":["D-498"]}
+- {"name":"test:ship-waits-for-quiet-machine","covers":["D-587"]}
 - {"name":"test:ship-worktree-cleanup-lines","covers":["D-329"]}
 - {"name":"test:shm-orphan-sweep-removes-only-dead-pg-segments","covers":["D-355"]}
 - {"name":"test:shm-sweep-removes-only-new-detached-orphans","covers":["D-325"]}
@@ -1612,6 +1615,9 @@ tests:
 - {"name":"test:stall-auto-retry-needs-unrelated-failure-and-advanced-main","covers":["D-427"]}
 - {"name":"test:stall-auto-retry-once-per-signature","covers":["D-427"]}
 - {"name":"test:stall-config","covers":["D-427"]}
+- {"name":"test:stall-dump-before-restart","covers":["D-587"]}
+- {"name":"test:stall-dump-bounded","covers":["D-587"]}
+- {"name":"test:stall-dump-not-for-other-503","covers":["D-587"]}
 - {"name":"test:stall-foreman-fault-goes-to-main-window","covers":["D-427"]}
 - {"name":"test:stall-found-before-threshold-is-not-told","covers":["D-427"]}
 - {"name":"test:stall-live-grace-runs-from-window-opening","covers":["D-438"]}
