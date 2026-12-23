@@ -1022,3 +1022,9 @@ decisions:
     enforced_by: "test:window-read-guard-wired；test:window-read-guard-blocks；test:window-read-guard-allows；test:window-read-guard-subagent；test:window-read-guard-fails-closed"
     status: active
     # end D-583
+  - id: D-585
+    date: 2026-12-23
+    statement: "（任务 593；owner 批准；事因：一个项目的需求窗口要多读一个目录（如另一个仓库），不应让所有窗口都得到）D-585：补充 D-524 与 windows/config.toml 的 read_dirs，不改其余。① 需求窗口的 window.toml（FOREMAN_HOME/windows/<窗口名>/window.toml）可选键 read_dirs（字符串数组，绝对路径，手工编辑；window add 不写它）。② 启动该窗口时，safehouse 的 --add-dirs-ro 在原有项目外可读目录之后加上本窗口的 read_dirs，与全局 read_dirs 合并，只对这个窗口生效，其他窗口的授权不变。③ 校验与全局 read_dirs 相同：不存在的目录静默略去，其余按真实路径授权；不新增绝对路径检查。④ 缺省或空表示不变；全局 read_dirs 照旧。⑤ 开发窗口不受沙箱，不读此键。⑥ 改 window.toml 后该窗口需重开才生效。未验证：真实 safehouse 对多出的目录的放行（测试只断言传给它的 --add-dirs-ro）。"
+    enforced_by: "test:window-read-dirs-per-window"
+    status: active
+    # end D-585

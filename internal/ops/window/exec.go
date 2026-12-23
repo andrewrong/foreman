@@ -293,7 +293,7 @@ func execWindow(id string, cont bool, e Env) error {
 		return err
 	}
 	wrap := append([]string{safehouse}, m.Safehouse[1:]...)
-	wrap = append(wrap, "--add-dirs-ro="+strings.Join(readDirs(e, m, shellDir), ":"), "--env-pass="+strings.Join(sortedKeys(vars), ","),
+	wrap = append(wrap, "--add-dirs-ro="+strings.Join(readDirs(e, m, w, shellDir), ":"), "--env-pass="+strings.Join(sortedKeys(vars), ","),
 		"--append-profile="+profile, "--")
 	argv = append(wrap, argv...)
 	// Inside herdr, safehouse opens the herdr socket for what it is told about
@@ -324,11 +324,11 @@ func openNotesSection(notes func() (string, error), m machine) string {
 
 // readDirs lists what a requirement window may read besides its own project:
 // the foreman home, the foreman release directory, the headless shell's
-// directory when configured (D-524) and the machine's read_dirs. Missing ones
-// are left out.
-func readDirs(e Env, m machine, shellDir string) []string {
+// directory when configured (D-524), the machine's read_dirs and this window's
+// own read_dirs (D-585). Missing ones are left out.
+func readDirs(e Env, m machine, w Window, shellDir string) []string {
 	var ro []string
-	for _, d := range append([]string{e.Home, filepath.Dir(resolve(m.Foreman)), shellDir}, m.ReadDirs...) {
+	for _, d := range append([]string{e.Home, filepath.Dir(resolve(m.Foreman)), shellDir}, append(slices.Clone(m.ReadDirs), w.ReadDirs...)...) {
 		if d == "" {
 			continue
 		}
