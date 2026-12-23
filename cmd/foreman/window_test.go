@@ -50,7 +50,7 @@ case "$1 $2" in
 esac
 `)
 	write(filepath.Join(home, "windows", "config.toml"), "claude = \""+bin+"/claude\"\nsafehouse = [\""+bin+"/safehouse\"]\nherdr = \""+bin+"/herdr\"\n")
-	write(filepath.Join(home, "config", "runtime.toml"), "secrets_dir = \""+root+"/secrets\"\ntmp_root = \"/tmp\"\n[parallel]\nworkers = 1\n[sandbox]\nsrt_path = \""+bin+"/srt\"\n"+
+	write(filepath.Join(home, "config", "runtime.toml"), "secrets_dir = \""+root+"/secrets\"\ntmp_root = \"/tmp\"\n[models]\nopus = \"claude-opus-5-6\"\n[parallel]\nworkers = 1\n[sandbox]\nsrt_path = \""+bin+"/srt\"\n"+
 		"node_dir = \""+bin+"\"\nread_paths = [\""+bin+"\"]\ndeny_roots = [\"/var/empty\"]\n[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n")
 	write(filepath.Join(home, "config", "roles.toml"), leakRolesTOML)
 	t.Setenv("FOREMAN_HOME", home)
@@ -94,8 +94,8 @@ esac
 		t.Errorf("started in %s", got)
 	}
 	env := read(filepath.Join(bin, "safehouse.env"))
-	if !strings.Contains(env, "FOREMAN_ROLE=p0-req\n") {
-		t.Error("FOREMAN_ROLE is not in the environment")
+	if !strings.Contains(env, "FOREMAN_ROLE=p0-req\n") || !strings.Contains(env, "\nANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-6\n") || !strings.Contains(strings.Join(argv, " "), "ANTHROPIC_DEFAULT_OPUS_MODEL") {
+		t.Errorf("FOREMAN_ROLE or the [models] mapping (D-582) is missing from the window env or --env-pass:\n%s\n%q", env, argv)
 	}
 	// D-374: the requirement window builds in caches of its own.
 	if !strings.Contains(env, "GOCACHE="+filepath.Join(user, "Library", "Caches", "foreman-window", "p0-req-")) {

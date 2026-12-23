@@ -106,6 +106,28 @@ type Runtime struct {
 	Ship       Ship          `toml:"ship"`           // D-267
 	Sweep      WorktreeSweep `toml:"worktree_sweep"` // D-450
 	Tools      Tools         `toml:"tools"`          // D-536
+	Models     ModelMap      `toml:"models"`         // D-582
+}
+
+// ModelMap is [models] (D-582): the full model id each claude alias resolves
+// to for every claude foreman starts. An empty key leaves the alias to the CLI.
+type ModelMap struct {
+	Opus   string `toml:"opus"`
+	Sonnet string `toml:"sonnet"`
+	Haiku  string `toml:"haiku"`
+}
+
+// Env returns the environment variables Claude Code reads the alias mapping
+// from, only for the keys that are set.
+func (m ModelMap) Env() map[string]string {
+	env := map[string]string{}
+	for name, id := range map[string]string{
+		"ANTHROPIC_DEFAULT_OPUS_MODEL": m.Opus, "ANTHROPIC_DEFAULT_SONNET_MODEL": m.Sonnet, "ANTHROPIC_DEFAULT_HAIKU_MODEL": m.Haiku} {
+		if id != "" {
+			env[name] = id
+		}
+	}
+	return env
 }
 
 // Tools is the machine-specific side of the tool release watch (D-536).

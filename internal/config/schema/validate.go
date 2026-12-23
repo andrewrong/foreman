@@ -120,6 +120,7 @@ func validateRuntime(file string, r *Runtime) []error {
 	c.polls(r.Pipeline)
 	c.sweep(r.Sweep)
 	c.tools(r.Tools)
+	c.models(r.Models)
 	// Owner-required keys at zero are reported by missingOwnerKeys, not here.
 	if r.Parallel.Workers != 0 {
 		c.rangeInt("parallel.workers", r.Parallel.Workers, 1, 64)
@@ -581,4 +582,13 @@ func CheckHeadlessShell(sh string) error {
 		return fmt.Errorf("runtime.toml: sandbox.headless_shell %q is not an executable file (D-524)", sh)
 	}
 	return nil
+}
+
+// models checks [models] (D-582): an id is one token; empty means not set.
+func (c *checker) models(m ModelMap) {
+	for k, v := range map[string]string{"opus": m.Opus, "sonnet": m.Sonnet, "haiku": m.Haiku} {
+		if strings.IndexFunc(v, unicode.IsSpace) >= 0 {
+			c.bad("models."+k, "model id %q must be one token without whitespace (D-582)", v)
+		}
+	}
 }

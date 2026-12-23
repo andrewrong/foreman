@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os/exec"
+	"slices"
 	"strings"
 )
 
@@ -27,12 +29,16 @@ type OneshotResult struct {
 
 // Consult runs oneshot consults. It holds no lease: a consult is the owner's
 // own tool-less command (foreman ship's advisor review), not a pipeline run.
-type Consult struct{}
+type Consult struct {
+	// Env is added to claude's environment: the alias mapping of runtime.toml
+	// [models] (D-582).
+	Env map[string]string
+}
 
 // Oneshot runs claude once and returns its reply. A non-zero exit, unparsable
 // output or an error result is an error: callers tell infrastructure failure
 // from a verdict.
-func (Consult) Oneshot(ctx context.Context, s OneshotSpec) (OneshotResult, error) {
+func (c Consult) Oneshot(ctx context.Context, s OneshotSpec) (OneshotResult, error) {
 	bin, err := Locate()
 	if err != nil {
 		return OneshotResult{}, err
@@ -44,6 +50,9 @@ func (Consult) Oneshot(ctx context.Context, s OneshotSpec) (OneshotResult, error
 	}
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Env = append(cmd.Environ(), "CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1")
+	for _, k := range slices.Sorted(maps.Keys(c.Env)) {
+		cmd.Env = append(cmd.Env, k+"="+c.Env[k])
+	}
 	cmd.Stdin = strings.NewReader(s.Prompt)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

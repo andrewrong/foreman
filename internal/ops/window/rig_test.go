@@ -39,7 +39,8 @@ type rig struct {
 	gone            atomic.Bool // the window's process has ended (D-517)
 	promptErr       error       // makes `herdr agent prompt` fail
 	prod            []prompts.ProdCommand
-	tmpRoot         string // Env.TmpRoot: runtime.toml tmp_root as the command resolves it
+	modelEnv        map[string]string // Env.ModelEnv: runtime.toml [models] as the command resolves it (D-582)
+	tmpRoot         string            // Env.TmpRoot: runtime.toml tmp_root as the command resolves it
 }
 
 func newRig(t *testing.T) *rig {
@@ -119,7 +120,7 @@ func (r *rig) environment() Env {
 			r.started = append(r.started, started{path, argv, env, dir})
 			return r.startErr
 		},
-		Home: r.home, UserHome: r.user, Exe: r.exe, Cwd: r.cwd, Environ: r.environ,
+		Home: r.home, UserHome: r.user, Exe: r.exe, Cwd: r.cwd, Environ: r.environ, ModelEnv: r.modelEnv,
 		Socket:   func(home string) string { return filepath.Join(home, "db", "foreman.sock") },
 		Notes:    r.notes,
 		Prod:     r.prod,

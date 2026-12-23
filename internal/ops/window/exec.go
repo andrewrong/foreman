@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -226,6 +227,7 @@ func execWindow(id string, cont bool, e Env) error {
 		caller = "owner-main"
 	}
 	vars := map[string]string{"FOREMAN_ROLE": id, "FOREMAN_CALLER": caller, "FOREMAN_HOME": e.Home}
+	maps.Copy(vars, e.ModelEnv) // D-582: the alias mapping; safehouse gets the names through --env-pass
 	prompt, err := rolePrompt(e, m, w)
 	if err != nil {
 		return err

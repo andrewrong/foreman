@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,6 +31,9 @@ type Config struct {
 	CacheTTL map[string]string
 	// Effort is the effort per role (roles.toml role.*.effort, D-162).
 	Effort map[string]string
+	// ModelEnv maps the claude aliases to full model ids as the environment
+	// variables Claude Code reads (runtime.toml [models], D-582); empty: none.
+	ModelEnv map[string]string
 }
 
 // Command is the executable name looked up on foremand's own PATH (D-084).
@@ -165,6 +169,7 @@ func (a *Adapter) BuildInvocation(s api.RunSpec) (api.Invocation, error) {
 		argv = append(argv, "--resume", s.ResumeSession)
 	}
 	env := map[string]string{}
+	maps.Copy(env, a.cfg.ModelEnv)
 	var files []api.File
 	readPaths := []string{binary, filepath.Dir(binary)}
 	settings := map[string]any{}

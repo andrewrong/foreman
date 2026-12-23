@@ -70,13 +70,13 @@ type Config struct {
 	SessionMaxTurns int
 	// ReviewMaxTurns bounds a reviewer session (role.reviewer.max_turns, D-155);
 	// zero means SessionMaxTurns.
-	ReviewMaxTurns   int
-	CacheTTL, Effort map[string]string    // role -> role.*.cache_ttl, role.*.effort (D-162)
-	Run              schema.Run           // run.* (D-141)
-	CacheCapBytes    int64                // resources.cache_max_gib in bytes: cap of one project's warm Go cache; 0 means the default (D-385)
-	Deadlines        schema.Deadlines     // deadlines.* (D-153)
-	Pipeline         *schema.Pipeline     // pipeline.*; nil means the defaults (D-232)
-	WorktreeSweep    schema.WorktreeSweep // worktree_sweep.*: periodic stale worktree sweep; no repos = off (D-450)
+	ReviewMaxTurns             int
+	CacheTTL, Effort, ModelEnv map[string]string    // role -> cache_ttl, effort (D-162); ModelEnv: [models] as ANTHROPIC_DEFAULT_*_MODEL (D-582)
+	Run                        schema.Run           // run.* (D-141)
+	CacheCapBytes              int64                // resources.cache_max_gib in bytes: cap of one project's warm Go cache; 0 means the default (D-385)
+	Deadlines                  schema.Deadlines     // deadlines.* (D-153)
+	Pipeline                   *schema.Pipeline     // pipeline.*; nil means the defaults (D-232)
+	WorktreeSweep              schema.WorktreeSweep // worktree_sweep.*: periodic stale worktree sweep; no repos = off (D-450)
 
 	Clock clock.Clock
 	// DockerExec runs docker for foreman prod log of a container service

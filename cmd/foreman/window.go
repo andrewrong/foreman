@@ -43,7 +43,7 @@ func windowEnv(stdout, stderr io.Writer) (window.Env, error) {
 	}
 	home, _ := foremanHome() // "" lets window.Main report the missing home
 	return window.Env{
-		Home: home, UserHome: user, Exe: exe, Cwd: cwd, TmpRoot: tmpRootOf(home), Environ: os.Environ(),
+		Home: home, UserHome: user, Exe: exe, Cwd: cwd, TmpRoot: tmpRootOf(home), ModelEnv: modelEnvOf(home), Environ: os.Environ(),
 		Pid: os.Getpid(), Alive: processAlive, // the session follower ends with this process (D-517)
 		Socket:   server.SocketPath,
 		Notes:    func() (string, error) { return daemonNotes(home) },
@@ -93,6 +93,19 @@ func tmpRootOf(home string) string {
 		return ""
 	}
 	return cfg.Runtime.TmpRoot
+}
+
+// modelEnvOf is runtime.toml [models] as claude's variables (D-582); a file
+// that does not load maps nothing, as for tmpRootOf.
+func modelEnvOf(home string) map[string]string {
+	if home == "" {
+		return nil
+	}
+	cfg, err := schema.Load(home)
+	if err != nil {
+		return nil
+	}
+	return cfg.Runtime.Models.Env()
 }
 
 // daemonNotes asks the daemon for the open main notes (D-378); ops may not

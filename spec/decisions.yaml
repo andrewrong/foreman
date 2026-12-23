@@ -1010,3 +1010,9 @@ decisions:
     enforced_by: "test:health-run-links-uv-archive-with-new-uv-buckets；test:prune-warm-copies-logs-what-it-did；test:uv-cache-farm-treats-buckets-by-family；test:uv-cache-unknown-layout-falls-back-to-clone；test:run-env-sets-uv-link-mode-only-for-linked-farm"
     status: active
     # end D-581
+  - id: D-582
+    date: 2026-12-23
+    statement: "（任务 590；owner 批准方案；事因：换 claude 模型要改多处配置，应一行配置完成）D-582：① runtime.toml 可选表 [models]，键 opus、sonnet、haiku，值是完整模型 id；缺省或空串表示不设对应变量；值含空白或出现未知键则配置校验失败。② 非空键映射为环境变量 ANTHROPIC_DEFAULT_OPUS_MODEL、ANTHROPIC_DEFAULT_SONNET_MODEL、ANTHROPIC_DEFAULT_HAIKU_MODEL，进入每一次 claude 启动：流水线会话（BuildInvocation 的 Env，经 launch 的 ExtraEnv，不改 internal/sandbox/launch）、一次性调用（ship advisor 的 claude.Consult）、dev 窗口与需求窗口（window _exec 的 vars，需求窗口 safehouse 的 --env-pass 含这些名字）。foreman 代码与配置继续用别名 opus/sonnet/haiku，CLAUDE_CODE_SUBAGENT_MODEL=sonnet 仍是别名，roles.toml 里每角色写的完整 id 照旧生效。③ 字段命名 Config.ModelEnv（Config.Models 已是角色到模型的映射）。④ 未做：在 foreman status 或运行详情里显示每次运行实际使用的模型 id（claude 结果里的 modelUsage 已解析但未写入 runs），留作后续任务。⑤ 未验证：ship advisor 从 runtime.toml 取映射的接线（cmd/foreman 测试行数已满，只有 claude.Consult 层的测试）；真实 safehouse 是否放行这些变量（测试只验证传给它的 --env-pass 与环境），真实 claude 是否按变量重映射。⑥ 改 runtime.toml 后，已运行的窗口需重开，daemon 需重启才生效。"
+    enforced_by: "test:model-map-config；test:model-map-reaches-session-env；test:model-map-reaches-oneshot-env；test:model-map-reaches-daemon-config；test:model-map-reaches-windows；test:window-opens-from-cli"
+    status: active
+    # end D-582

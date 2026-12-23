@@ -979,6 +979,11 @@ tests:
 - {"name":"test:mise-forwards-declared-tool-env","covers":["D-347"]}
 - {"name":"test:missing-test-in-active-decision-is-error","covers":["D-303"]}
 - {"name":"test:missing-tests-baseline-allows-only-listed","covers":["D-303"]}
+- {"name":"test:model-map-config","covers":["D-582"]}
+- {"name":"test:model-map-reaches-daemon-config","covers":["D-582"]}
+- {"name":"test:model-map-reaches-oneshot-env","covers":["D-582"]}
+- {"name":"test:model-map-reaches-session-env","covers":["D-582"]}
+- {"name":"test:model-map-reaches-windows","covers":["D-582"]}
 - {"name":"test:module-deps","covers":["C-04","C-10","D-002","D-027","D-030","D-041","D-064","D-075","D-078","D-093","D-099","D-169","forge:FG-1","forge:FG-6"]}
 - {"name":"test:modules-packages-exist-or-planned","covers":["modules:MD-15"]}
 - {"name":"test:nightly-flaky-rerun","covers":["D-008"]}
@@ -1917,7 +1922,7 @@ tests:
 - {"name":"test:window-open-rewrites-stale-profile","covers":["D-455"]}
 - {"name":"test:window-open-switches-to-live","covers":["D-373"]}
 - {"name":"test:window-open-updates-checkout","covers":["D-565"]}
-- {"name":"test:window-opens-from-cli","covers":["D-373","D-375","D-514"]}
+- {"name":"test:window-opens-from-cli","covers":["D-373","D-375","D-514","D-582"]}
 - {"name":"test:window-path-honours-mise-data-dir","covers":["D-567"]}
 - {"name":"test:window-path-untouched-without-mise","covers":["D-567"]}
 - {"name":"test:window-path-uses-mise-shims","covers":["D-567"]}
