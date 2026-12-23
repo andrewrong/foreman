@@ -1931,6 +1931,11 @@ tests:
 - {"name":"test:window-profile-headless-shell","covers":["D-524"]}
 - {"name":"test:window-profile-real-sandbox","covers":["D-373","D-374","D-421","D-434"]}
 - {"name":"test:window-project-of-requirement-window","covers":["D-426"]}
+- {"name":"test:window-read-guard-allows","covers":["D-583"]}
+- {"name":"test:window-read-guard-blocks","covers":["D-583"]}
+- {"name":"test:window-read-guard-fails-closed","covers":["D-583"]}
+- {"name":"test:window-read-guard-subagent","covers":["D-583"]}
+- {"name":"test:window-read-guard-wired","covers":["D-583"]}
 - {"name":"test:window-refuses-duplicate","covers":["D-373"]}
 - {"name":"test:window-refuses-hold","covers":["D-373"]}
 - {"name":"test:window-report-ends-with-window","covers":["D-517"]}
