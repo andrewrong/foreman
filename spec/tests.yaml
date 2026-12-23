@@ -1728,7 +1728,10 @@ tests:
 - {"name":"test:tmp-gocache-trim-by-age","covers":["D-570"]}
 - {"name":"test:tmp-gocache-trim-by-size","covers":["D-580"]}
 - {"name":"test:tmp-gocache-trim-by-size-on-tick","covers":["D-580"]}
+- {"name":"test:tmp-gocache-trim-counts-allocated-blocks","covers":["D-584"]}
+- {"name":"test:tmp-gocache-trim-low-water-on-tick","covers":["D-584"]}
 - {"name":"test:tmp-gocache-trim-needs-file-time","covers":["D-575"]}
+- {"name":"test:tmp-gocache-trim-to-low-water","covers":["D-584"]}
 - {"name":"test:tmp-low-holds-new-sessions","covers":["D-569"]}
 - {"name":"test:tmp-low-watermark-holds-and-notifies","covers":["D-569"]}
 - {"name":"test:tmp-reclaim-ignores-home-tag","covers":["D-569"]}

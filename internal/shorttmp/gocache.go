@@ -20,6 +20,11 @@ const GoCacheMaxAge = 24 * time.Hour
 // GoCacheMaxAge.
 const GoCacheMaxBytes int64 = 6 << 30
 
+// GoCacheLowWaterPercent is where a trim stops once the entries are over the
+// cap (D-584): below the cap, so what a build adds before the next sweep does
+// not put the cache over it again.
+const GoCacheLowWaterPercent = 90
+
 // goCacheTrimMax bounds the files one TrimGoCache call removes, so a Tick that
 // finds a huge cache is not held up; the next sweep continues.
 const goCacheTrimMax = 20000
@@ -38,7 +43,9 @@ type cacheFile struct {
 // TrimGoCache removes the entry files of the Go build cache at dir (named
 // <64 hex>-a or -d, in two-hex subdirectories) whose mtime is older than maxAge,
 // the same rule as Go's cache.Trim; then, when maxBytes > 0 and the entries
-// left are larger than that, the oldest by mtime until they fit (D-580).
+// left are larger than that, the oldest by mtime until they are down to
+// GoCacheLowWaterPercent of it (D-580, D-584). Sizes are the bytes the file
+// system allocates, not the apparent size.
 // Subdirectories, README, trim.txt and every other file stay. It returns how
 // many files went, how many bytes that freed and the bytes of entries left; a
 // missing cache is not an error and the first removal error is returned after
@@ -72,8 +79,9 @@ func TrimGoCache(dir string, now time.Time, maxAge time.Duration, maxBytes int64
 			}
 			return kept[i].path < kept[j].path
 		})
+		target := maxBytes / 100 * GoCacheLowWaterPercent
 		for _, e := range kept {
-			if left <= maxBytes || t.files >= goCacheTrimMax {
+			if left <= target || t.files >= goCacheTrimMax {
 				break
 			}
 			if t.remove(e) {
@@ -93,7 +101,7 @@ func cacheFiles(sub string) []cacheFile {
 			continue
 		}
 		if fi, err := de.Info(); err == nil && fi.Mode().IsRegular() {
-			out = append(out, cacheFile{filepath.Join(sub, de.Name()), fi.Size(), fi.ModTime()})
+			out = append(out, cacheFile{filepath.Join(sub, de.Name()), allocatedBytes(fi), fi.ModTime()})
 		}
 	}
 	return out
