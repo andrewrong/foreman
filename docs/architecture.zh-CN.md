@@ -55,19 +55,19 @@ foreman 按模块和层组织。规则写在 `spec/design/modules.yaml`，由 `i
 ```mermaid
 flowchart TB
   subgraph L5[Layer 5]
-    cli[cli: cmd/foreman and internal/app]
+    cli["cli: cmd/foreman and internal/app"]
     webm[web]
   end
   subgraph L4[Layer 4]
     keeperm[keeper]
-    opsm[ops: ship, window, hook]
+    opsm["ops: ship, window, hook"]
     apim[api]
     reportm[report]
   end
   subgraph L3[Layer 3]
-    pipeline[pipeline: state, sched, blueprint]
-    stage[stage: code, check, review, merge]
-    role[role: intake]
+    pipeline["pipeline: state, sched, blueprint"]
+    stage["stage: code, check, review, merge"]
+    role["role: intake"]
     prod[prod]
   end
   subgraph L2[Layer 2]
@@ -84,7 +84,7 @@ flowchart TB
     secrets[secrets]
   end
   subgraph L0[Layer 0]
-    base[clock, spec, prompts, privguard, procid, shorttmp]
+    base["clock, spec, prompts, privguard, procid, shorttmp"]
   end
   L5 --> L4
   L4 --> L3
@@ -189,7 +189,7 @@ foremand 为每个被管仓库保留自己的镜像（`repo.git`）。会话在�
 
 ```mermaid
 flowchart LR
-  subgraph trusted[Trusted: runs as owner user]
+  subgraph trusted["Trusted: runs as owner user"]
     fd[foremand]
     sec[secrets dir]
     db[databases and config]
@@ -234,7 +234,7 @@ foreman 开发 foreman。同一条流水线也在本仓库上运行；keeper 部
 
 ```mermaid
 flowchart LR
-  work[Worker branches] --> check[ship --check: red check, merge, fast gate, slow gate]
+  work[Worker branches] --> check["ship --check: red check, merge, fast gate, slow gate"]
   check --> ship[foreman ship]
   ship --> cibranch[push ci branch]
   cibranch --> ci[GitHub CI]

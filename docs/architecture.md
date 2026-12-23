@@ -55,19 +55,19 @@ foreman is organised into modules and layers. The rules live in `spec/design/mod
 ```mermaid
 flowchart TB
   subgraph L5[Layer 5]
-    cli[cli: cmd/foreman and internal/app]
+    cli["cli: cmd/foreman and internal/app"]
     webm[web]
   end
   subgraph L4[Layer 4]
     keeperm[keeper]
-    opsm[ops: ship, window, hook]
+    opsm["ops: ship, window, hook"]
     apim[api]
     reportm[report]
   end
   subgraph L3[Layer 3]
-    pipeline[pipeline: state, sched, blueprint]
-    stage[stage: code, check, review, merge]
-    role[role: intake]
+    pipeline["pipeline: state, sched, blueprint"]
+    stage["stage: code, check, review, merge"]
+    role["role: intake"]
     prod[prod]
   end
   subgraph L2[Layer 2]
@@ -84,7 +84,7 @@ flowchart TB
     secrets[secrets]
   end
   subgraph L0[Layer 0]
-    base[clock, spec, prompts, privguard, procid, shorttmp]
+    base["clock, spec, prompts, privguard, procid, shorttmp"]
   end
   L5 --> L4
   L4 --> L3
@@ -189,7 +189,7 @@ foremand keeps its own mirror of each managed repository (`repo.git`). Sessions 
 
 ```mermaid
 flowchart LR
-  subgraph trusted[Trusted: runs as owner user]
+  subgraph trusted["Trusted: runs as owner user"]
     fd[foremand]
     sec[secrets dir]
     db[databases and config]
@@ -234,7 +234,7 @@ foreman develops foreman. The same pipeline runs on this repository; the keeper 
 
 ```mermaid
 flowchart LR
-  work[Worker branches] --> check[ship --check: red check, merge, fast gate, slow gate]
+  work[Worker branches] --> check["ship --check: red check, merge, fast gate, slow gate"]
   check --> ship[foreman ship]
   ship --> cibranch[push ci branch]
   cibranch --> ci[GitHub CI]
