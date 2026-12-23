@@ -29,3 +29,6 @@
 /web/dist/*
 !/web/dist/.keep
 /web/node_modules/
+
+# 构建产物：仓库根的 foreman 二进制（go build ./cmd/foreman）
+/foreman

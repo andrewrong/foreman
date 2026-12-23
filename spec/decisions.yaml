@@ -1046,3 +1046,9 @@ decisions:
     enforced_by: "test:stall-dump-before-restart；test:stall-dump-bounded；test:stall-dump-not-for-other-503；test:ship-waits-for-quiet-machine；test:ship-refuses-busy-machine；test:ship-machine-pressure-rule"
     status: active
     # end D-587
+  - id: D-588
+    date: 2026-12-23
+    statement: "（任务 596；owner 批准，2026-12-23；事因：仓库公开却没有许可证文件，且仓库根的构建产物 foreman 未被忽略）D-588：① 项目以 Apache License 2.0 授权：仓库根 LICENSE 是未修改的标准文本（附录的版权占位符保持原样，不写任何真实姓名、邮箱或用户名，C-09；如需署名一律写 foreman authors）。② 内嵌的 gitleaks 配置保留它自己的许可证文件（internal/privguard/gitleaks-LICENSE.txt，MIT），不受本条影响。③ .gitignore 忽略仓库根的构建产物 /foreman（go build ./cmd/foreman 的默认输出）。④ 一次性全历史泄漏扫描（gitleaks 加 privguard 规则）只在任务报告里给出规则、路径、提交与计数，不改写历史，不进仓库。"
+    enforced_by: none
+    status: active
+    # end D-588

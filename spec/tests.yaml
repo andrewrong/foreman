@@ -2001,7 +2001,8 @@ tests:
 - {"name":"test:worktree-sweep-removes-idle-clean","covers":["D-450"]}
 - {"name":"test:worktree-sweep-saves-dirty-patch","covers":["D-450"]}
 - {"name":"test:xdg-runtime-dir-follows-run-tmpdir","covers":["D-545"]}
-uncovered_active_items: []
+uncovered_active_items:
+- D-588
 not_testable_or_v2:
 - 'D-001 (none: 语言选择)'
 - 'D-017 (none: access_request 的分级、owner 批准与授予暂不接入（D-116），等第一次真实申请再补测试)'
