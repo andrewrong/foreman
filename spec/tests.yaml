@@ -1719,6 +1719,8 @@ tests:
 - {"name":"test:tmp-gocache-keeps-refreshed-entry","covers":["D-575"]}
 - {"name":"test:tmp-gocache-over-limit-notifies","covers":["D-569"]}
 - {"name":"test:tmp-gocache-trim-by-age","covers":["D-570"]}
+- {"name":"test:tmp-gocache-trim-by-size","covers":["D-580"]}
+- {"name":"test:tmp-gocache-trim-by-size-on-tick","covers":["D-580"]}
 - {"name":"test:tmp-gocache-trim-needs-file-time","covers":["D-575"]}
 - {"name":"test:tmp-low-holds-new-sessions","covers":["D-569"]}
 - {"name":"test:tmp-low-watermark-holds-and-notifies","covers":["D-569"]}

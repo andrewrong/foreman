@@ -148,17 +148,22 @@ func fileTimeNow(dir string, now time.Time) (time.Time, bool) {
 
 // TrimGoCache is the cache half of D-570: it trims the Go build cache under
 // root (the shared gocache directory) of entries unused for
-// shorttmp.GoCacheMaxAge, and returns how many files and bytes went. The age is
+// shorttmp.GoCacheMaxAge, then the oldest ones while the entries exceed
+// shorttmp.GoCacheMaxBytes (D-580), and returns how many files and bytes went
+// and the bytes of entries left; maxBytes <= 0 means the default cap. The age is
 // judged against the file system's time read inside the cache directory itself
 // (writable whenever the trim can delete anything), never against the
 // scheduler's clock alone; without that time nothing is trimmed (D-575).
-func TrimGoCache(root string, now time.Time) (int, int64, error) {
+func TrimGoCache(root string, now time.Time, maxBytes int64) (files int, freed, left int64, err error) {
 	dir := filepath.Join(root, "gocache")
 	wall, ok := fileTimeNow(dir, now)
 	if !ok {
-		return 0, 0, nil
+		return 0, 0, 0, nil
 	}
-	return shorttmp.TrimGoCache(dir, wall, shorttmp.GoCacheMaxAge)
+	if maxBytes <= 0 {
+		maxBytes = shorttmp.GoCacheMaxBytes
+	}
+	return shorttmp.TrimGoCache(dir, wall, shorttmp.GoCacheMaxAge, maxBytes)
 }
 
 // FSNow reads the file system's own idea of now: the mtime of a file made in

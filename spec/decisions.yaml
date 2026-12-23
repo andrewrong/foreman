@@ -998,3 +998,9 @@ decisions:
     enforced_by: "test:l0-timeout-test-hang-is-code-failure；test:l0-timeout-without-test-evidence-stays-infra"
     status: active
     # end D-579
+  - id: D-580
+    date: 2026-12-23
+    statement: "（任务 588；owner 2026-12-23 批准；事因：tmpfs tmp_root 的 gocache 在忙碌的一天里整个缓存（8 至 9 GiB）都不足 24 小时，D-570 只按年龄修剪，什么也删不掉，盘被填满）补充 D-570，只在文本里引用。D-569 的周期清扫修剪 tmp_root/gocache 时，在 D-570 的 24 小时年龄规则之后再加大小上限：剩余的缓存条目（只算两级十六进制子目录里名为 64 位十六进制加 -a 或 -d 的文件）总字节超过 6 GiB（shorttmp.GoCacheMaxBytes，常量，没有配置项；Scheduler 的 Deps.GoCacheMaxBytes 可覆盖，零为默认，供测试用小文件）时，按 mtime 从旧到新删（同一 mtime 按路径），直到总量不超过上限，不论条目多新。其余不变：只删条目文件、子目录与 README、trim.txt 不碰；每次最多删 20000 个文件（年龄与大小两阶段合计）；D-575 不变，读不到文件系统自己的时间时什么也不删（年龄与大小都不删）；Go 对缺失的缓存条目只当未命中重建，与年龄修剪同样安全，正在运行的构建最多重编。日志记删除条数、释放字节与剩余条目字节数。未设配置项的原因：tmp_root 的配置接入在 internal/app 的装配里，本任务不触；上限需调整时改常量。未验证：真实 tmp_root 上的修剪效果；6 GiB 对 15 GiB 盘是否合适。"
+    enforced_by: "test:tmp-gocache-trim-by-size；test:tmp-gocache-trim-by-size-on-tick"
+    status: active
+    # end D-580

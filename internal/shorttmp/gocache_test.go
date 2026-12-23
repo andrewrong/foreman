@@ -47,7 +47,7 @@ func TestTmpGocacheTrimByAge(t *testing.T) {
 		mkEntry(t, cache, "trim.txt", 7, old, now),
 		mkEntry(t, cache, h+"-a", 7, old, now),
 	}
-	files, freed, err := TrimGoCache(cache, now, 24*time.Hour)
+	files, freed, _, err := TrimGoCache(cache, now, 24*time.Hour, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,44 @@ func TestTmpGocacheTrimByAge(t *testing.T) {
 			t.Errorf("%s was removed", p)
 		}
 	}
-	if f, b, err := TrimGoCache(filepath.Join(cache, "missing"), now, 24*time.Hour); err != nil || f != 0 || b != 0 {
+	if f, b, _, err := TrimGoCache(filepath.Join(cache, "missing"), now, 24*time.Hour, 0); err != nil || f != 0 || b != 0 {
 		t.Errorf("missing cache: %d %d %v", f, b, err)
+	}
+}
+
+// test:tmp-gocache-trim-by-size (D-580): over the byte cap, entries go oldest
+// mtime first until the cache is under it, even though every one is younger
+// than the age bound; the age rule still applies first, non-entry files stay,
+// and the size left is reported.
+func TestTmpGocacheTrimBySize(t *testing.T) {
+	cache := filepath.Join(t.TempDir(), "gocache")
+	now := time.Unix(1_800_000_000, 0)
+	h := func(c string) string { return strings.Repeat(c, 32) }
+	expired := mkEntry(t, filepath.Join(cache, "ab"), h("ab")+"-a", 100, 30*time.Hour, now)
+	oldest := mkEntry(t, filepath.Join(cache, "ab"), h("cd")+"-d", 100, 5*time.Hour, now)
+	older := mkEntry(t, filepath.Join(cache, "cd"), h("ef")+"-a", 100, 4*time.Hour, now)
+	newer := mkEntry(t, filepath.Join(cache, "cd"), h("12")+"-a", 100, 2*time.Hour, now)
+	newest := mkEntry(t, filepath.Join(cache, "ef"), h("34")+"-d", 100, time.Minute, now)
+	trim := mkEntry(t, cache, "trim.txt", 500, 5*time.Hour, now)
+
+	files, freed, left, err := TrimGoCache(cache, now, 24*time.Hour, 250)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files != 3 || freed != 300 || left != 200 {
+		t.Errorf("trimmed %d files / %d bytes leaving %d, want 3 / 300 leaving 200", files, freed, left)
+	}
+	for _, p := range []string{expired, oldest, older} {
+		if exists(p) {
+			t.Errorf("%s should have been trimmed (age or oldest over the cap)", p)
+		}
+	}
+	for _, p := range []string{newer, newest, trim} {
+		if !exists(p) {
+			t.Errorf("%s was removed although the cache is under the cap without it", p)
+		}
+	}
+	if f, _, l, err := TrimGoCache(cache, now, 24*time.Hour, 250); err != nil || f != 0 || l != 200 {
+		t.Errorf("under the cap: removed %d, left %d, err %v", f, l, err)
 	}
 }
