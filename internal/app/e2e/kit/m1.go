@@ -132,7 +132,7 @@ func NewFixture(t *testing.T) *Fixture {
 		t.Fatal(err)
 	}
 	f := &Fixture{T: t, Home: filepath.Join(root, "home"), Remote: filepath.Join(root, "remote.git"), Git: gr,
-		Scripts: map[api.Role]string{}, GoBin: goBin, Main: &FakeMainWindow{up: true}}
+		Scripts: map[api.Role]string{}, GoBin: goBin, Main: &FakeMainWindow{}}
 	work := filepath.Join(root, "work")
 	f.Work = work
 	for _, d := range []string{work, f.Home} {
