@@ -15,15 +15,16 @@ import (
 // stallWorld runs the resident loop over a project p whose repo is served by
 // one service with the given deploy mode, with a requirement merged two hours
 // ago whose commit is not running. It returns the owner notices
-// (kind outcome_stall) and the main-window notes after the loop's stall tick.
-func stallWorld(t *testing.T, deploy string) (owner []string, mainNotes int) {
+// (kind outcome_stall) and the main-window notes after the loop's stall tick, and
+// the fake main window (open) the daemon was given.
+func stallWorld(t *testing.T, deploy string) (owner []string, mainNotes int, win *FakeMainWindow) {
 	t.Helper()
 	return stallWorldWindow(t, deploy, nil)
 }
 
 // stallWorldWindow is stallWorld with a deploy window the service has: window
 // gets the clock's now and returns the toml lines of the window (UTC).
-func stallWorldWindow(t *testing.T, deploy string, window func(now time.Time) string) (owner []string, mainNotes int) {
+func stallWorldWindow(t *testing.T, deploy string, window func(now time.Time) string) (owner []string, mainNotes int, win *FakeMainWindow) {
 	t.Helper()
 	s := NewScenarioSeeded(t, noSeed)
 	cfgDir := filepath.Join(s.Cfg.Home, "config")
@@ -67,12 +68,12 @@ func stallWorldWindow(t *testing.T, deploy string, window func(now time.Time) st
 	if err != nil {
 		t.Fatal(err)
 	}
-	return owner, mainNotes
+	return owner, mainNotes, s.F.Main
 }
 
 func TestStallManualDeployMergeNoticeGoesToOwnerOnly(t *testing.T) {
 	t.Parallel()
-	owner, notes := stallWorld(t, "owner")
+	owner, notes, _ := stallWorld(t, "owner")
 	if notes != 0 || len(owner) != 1 || !strings.Contains(owner[0], "R-p-9") || !strings.Contains(owner[0], "widgets") || !strings.Contains(owner[0], "手动部署") {
 		t.Fatalf("owner notices %q, main notes %d", owner, notes)
 	}
@@ -80,9 +81,9 @@ func TestStallManualDeployMergeNoticeGoesToOwnerOnly(t *testing.T) {
 
 func TestStallAutoDeployMergeNoticeStaysWithMain(t *testing.T) {
 	t.Parallel()
-	owner, notes := stallWorld(t, "auto")
-	if notes != 1 || len(owner) != 0 {
-		t.Fatalf("owner notices %q, main notes %d", owner, notes)
+	owner, notes, win := stallWorld(t, "auto")
+	if mail, wakes := win.Seen(); notes != 1 || len(owner) != 0 || len(mail) != 1 || !strings.Contains(mail[0], "R-p-9") || wakes != 1 {
+		t.Fatalf("owner notices %q, main notes %d, main window got %q and %d wakes", owner, notes, mail, wakes)
 	}
 }
 
@@ -93,7 +94,7 @@ func hhmm(t time.Time) string { return t.UTC().Format("15:04") }
 // it on purpose, so neither the main window nor the owner is told (D-438).
 func TestStallLiveWaitingForDeployWindowSendsNothing(t *testing.T) {
 	t.Parallel()
-	owner, notes := stallWorldWindow(t, "auto", func(now time.Time) string {
+	owner, notes, _ := stallWorldWindow(t, "auto", func(now time.Time) string {
 		return "deploy_window = \"" + hhmm(now.Add(time.Hour)) + "-" + hhmm(now.Add(5*time.Hour)) + "\"\ndeploy_zone = \"UTC\"\n"
 	})
 	if notes != 0 || len(owner) != 0 {
@@ -105,7 +106,7 @@ func TestStallLiveWaitingForDeployWindowSendsNothing(t *testing.T) {
 // grace (one hour) runs from the opening, so it has not passed yet.
 func TestStallLiveGraceRunsFromWindowOpening(t *testing.T) {
 	t.Parallel()
-	owner, notes := stallWorldWindow(t, "auto", func(now time.Time) string {
+	owner, notes, _ := stallWorldWindow(t, "auto", func(now time.Time) string {
 		return "deploy_window = \"" + hhmm(now.Add(-30*time.Minute)) + "-" + hhmm(now.Add(4*time.Hour)) + "\"\ndeploy_zone = \"UTC\"\n"
 	})
 	if notes != 0 || len(owner) != 0 {
