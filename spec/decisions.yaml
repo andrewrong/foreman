@@ -1040,3 +1040,9 @@ decisions:
     enforced_by: "test:session-usage-carries-model-ids；test:run-usage-json-records-models；test:status-shows-models-of-latest-ended-run；test:status-shows-run-models；test:status-render-up"
     status: active
     # end D-586
+  - id: D-587
+    date: 2026-12-23
+    statement: "（任务 595；owner 批准两项稳定性改进；事因：12-23 foremand 主循环卡住约 5 分钟被 keeper 重启，当时负载 40 多，重启抹掉了现场，卡在哪一步没有证据；588 的 ship 在负载约 75、RAM 盘近满时超时与 ENOSPC 失败，与改动无关。）D-587：① 主循环卡住先存现场：loopback /health（D-140）第一次因调度循环超过 TickStale（3 分钟，同心跳）没有 tick 而回 503 时，在回答之前进程内把全部 goroutine 栈（runtime/pprof goroutine，debug=2）写到 FOREMAN_HOME/logs/stall-dumps/goroutines-<UTC 时间>.txt（0600；文件头两行写时间与原因），并向 daemon 日志写一行说明文件位置；keeper 之后照旧按 restart_unhealthy 重启，现场已在盘上。同一次卡住（连续的 503）只存一次；/health 再回 200 或回非卡住原因的 503 后重新就绪，下一次卡住再存。启动失败类 503（会话启动失败）不存。保留最新 5 份（StallDumpKeep），按文件名时间排序删旧的；单份不超过 4 MiB（StallDumpMaxBytes），超出截断并注明。时间取注入的时钟。选进程内而不是 keeper 发 SIGQUIT 的原因：SIGQUIT 会让 Go 进程直接退出且栈落在会随轮转丢失的服务日志里，对 nginx 之类服务含义不同，keeper 又要按服务区分；进程内只需 /health 处理 goroutine，它与卡住的循环互相独立。② ship 在重活之前查机器：foreman ship（含 --check、--dry-run；不含 --only-deploy）在 red check 与合并之前，每 LoadPoll（30 秒）读一次机器：1 分钟平均负载超过 LoadPerCPU（3）乘 CPU 数，或短 RAM 根（shorttmp.ScratchRoot，有的话）空闲不足 shorttmp.MinFree（2 GiB，D-543）。超限则输出原因并按注入的时钟等待，最多 LoadWait（15 分钟），期间每次重读，一旦安静就开始；等满仍超限则输出“机器太忙”与原因并以 ExitPrecondition 退出，不跑任何门、不合并；等待中被中断按既有退出码。不加长任何超时、不跳任何测试。读不到负载（平台不支持）按不忙；没有 RAM 根不查空间。阈值是 ship 包里的常量，不进 runtime.toml（没有自然的配置位置，改值走新决定）。依赖 gopsutil/v4 load（已在登记表，used_by 增加 ops）。③ 未验证：真实 foremand 卡住时 /health 处理 goroutine 仍能被调度（进程被整体拖死或被 OOM 时存不了，这种情况仍无现场）；真实机器负载与 RAM 盘的读数（测试注入读数，只测判定规则与等待/拒绝行为）；cmd/foreman 把 HostPressure 接到 ship 的一行接线没有测试（cmd 测试行数已满）。"
+    enforced_by: "test:stall-dump-before-restart；test:stall-dump-bounded；test:stall-dump-not-for-other-503；test:ship-waits-for-quiet-machine；test:ship-refuses-busy-machine；test:ship-machine-pressure-rule"
+    status: active
+    # end D-587
