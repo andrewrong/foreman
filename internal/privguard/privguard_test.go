@@ -278,3 +278,25 @@ func TestPrivguardAllowsWebSourceFiles(t *testing.T) {
 		}
 	}
 }
+
+// Source-file line references in docs (Foo.tsx:25, bar.py:31) are not
+// host:port; real hosts still are, including ones that end in a ccTLD that is
+// not a source extension.
+func TestPrivguardFileLineRefsAreNotHostPort(t *testing.T) {
+	exts := []string{"tsx", "jsx", "mjs", "cjs", "vue", "svelte", "scss", "less", "py", "rs", "kt", "swift",
+		"java", "c", "h", "cpp", "hpp", "cs", "php", "rb", "sh", "sql", "yaml", "yml", "toml", "json", "md",
+		"html", "css", "go", "ts", "js", "proto", "lua", "dart", "scala", "ex", "exs", "pl"}
+	for _, ext := range exts {
+		line := "see docs/Foo." + ext + ":25 and Bar." + strings.ToUpper(ext) + ":31"
+		if got := Scan("x.md", []byte(line)); len(got) != 0 {
+			t.Errorf("%s: unexpected findings %v", ext, kinds(got))
+		}
+	}
+	hosts := []string{j("localhost", ":8080"), j("myhost.", "lan:22"), j("foo.example.", "com:443"), j("db.corp.", "io:5432"),
+		j("svc.", "de:8080"), j("api.", "ai:443")}
+	for _, h := range hosts {
+		if got := Scan("x.md", []byte("dial "+h)); !has(got, "host-port") {
+			t.Errorf("%s: want host-port, got %v", h, kinds(got))
+		}
+	}
+}

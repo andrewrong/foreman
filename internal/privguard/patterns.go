@@ -141,10 +141,21 @@ func validIPv4(line string, s, e int) bool {
 	return true
 }
 
+// fileExts are source and config extensions whose "name.ext:NN" form is a
+// file:line reference. Where an extension is also a real ccTLD (.md, .sh,
+// .py, .rs, .cs, .pl), the file reference wins: docs cite such files far more
+// often than they name hosts under those TLDs (D-483).
 func fileExts() map[string]bool {
-	return map[string]bool{"go": true, "md": true, "yaml": true, "yml": true, "json": true,
-		"jsonl": true, "sql": true, "txt": true, "rb": true, "mod": true, "sum": true, "toml": true,
-		"sh": true, "html": true, "css": true, "js": true, "ts": true}
+	return map[string]bool{
+		"go": true, "mod": true, "sum": true, "md": true, "txt": true, "sql": true, "sh": true, "bash": true, "zsh": true,
+		"yaml": true, "yml": true, "json": true, "jsonl": true, "toml": true, "proto": true,
+		"html": true, "css": true, "scss": true, "sass": true, "less": true,
+		"js": true, "mjs": true, "cjs": true, "jsx": true, "ts": true, "tsx": true, "mts": true, "cts": true,
+		"vue": true, "svelte": true,
+		"py": true, "rb": true, "rs": true, "kt": true, "kts": true, "swift": true, "java": true, "scala": true,
+		"c": true, "h": true, "cc": true, "cpp": true, "hpp": true, "cs": true, "php": true, "pl": true,
+		"lua": true, "dart": true, "ex": true, "exs": true,
+	}
 }
 
 // notFileLine rejects "name.go:12" style file:line references.
