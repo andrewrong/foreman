@@ -95,9 +95,6 @@ func (d *Deployer) checkout(ctx context.Context, svc *services.Service, sha stri
 // breaks that rule is refused before it runs.
 func (d *Deployer) build(ctx context.Context, svc *services.Service) error {
 	dir := d.workspaceDir(svc.Repo)
-	if err := svc.CheckBuild(); err != nil {
-		return err
-	}
 	warn, err := toolchain.Preflight(dir)
 	if err != nil {
 		return fmt.Errorf("服务 %s 构建被拒绝：%w", svc.Name, err)
@@ -111,7 +108,10 @@ func (d *Deployer) build(ctx context.Context, svc *services.Service) error {
 	if warn != "" {
 		d.notify("服务 %s 构建提示：%s", svc.Name, warn)
 	}
-	argv := append([]string{mise, "exec", "--"}, svc.Build...)
+	argv, err := svc.BuildArgv([]string{mise, "exec", "--"})
+	if err != nil {
+		return err
+	}
 	environ := os.Environ
 	if d.Environ != nil {
 		environ = d.Environ

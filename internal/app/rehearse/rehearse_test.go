@@ -2,6 +2,7 @@ package rehearse
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -93,14 +94,14 @@ func TestRehearsalKeeperScratchBuildArtifacts(t *testing.T) {
 		m := svc(t, "[services.web]\nway = \"host\"\nrepo = \"o/web\"\nbuild = ["+build+"]\nartifacts = ["+artifacts+"]\nrun = [\"./web\"]\n")
 		return ScratchBuild(context.Background(), Acc{}, []string{repo}, "main", m["web"])
 	}
-	if st := run(`"cp main.txt web"`, `"web"`); !st.OK {
+	if st := run(`"cp", "main.txt", "web"`, `"web"`); !st.OK {
 		t.Fatalf("good build failed: %+v", st)
 	}
 	st := run(`"true"`, `"web"`)
 	if st.OK || !strings.Contains(st.Detail, "web") {
 		t.Fatalf("missing artifact must fail naming it: %+v", st)
 	}
-	if st := run(`"exit 3"`, `"web"`); st.OK {
+	if st := run(`"false"`, `"web"`); st.OK {
 		t.Fatalf("failing build must fail: %+v", st)
 	}
 	if _, err := os.Stat(filepath.Join(repo, "web")); err == nil {
@@ -127,5 +128,68 @@ func TestRehearsalKeeperStaticImageHealth(t *testing.T) {
 	all := svc(t, two)
 	if f := failed(StaticChecks(dir, all["a"], all)); len(f) != 1 || !strings.Contains(f[0].Detail, port) {
 		t.Fatalf("shared health port must fail: %+v", f)
+	}
+}
+
+// recAcc records every argv the runner receives, in a plain scratch dir (or
+// one with a mise.toml when withMise).
+func recAcc(t *testing.T, withMise bool, exec func(argv []string) (string, int, error)) (Acc, *[][]string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "web"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if withMise {
+		if err := os.WriteFile(filepath.Join(dir, "mise.toml"), []byte("[tools]\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got [][]string
+	return Acc{
+		Environ:  func() []string { return nil },
+		LookMise: func() (string, error) { return "/opt/mise", nil },
+		Checkout: func(context.Context, []string, string) (string, func(), error) { return dir, func() {}, nil },
+		Exec: func(_ context.Context, _ string, _, argv []string) (string, int, error) {
+			got = append(got, append([]string(nil), argv...))
+			return exec(argv)
+		},
+	}, &got
+}
+
+func TestRehearsalKeeperBuildArgv(t *testing.T) {
+	ok := func([]string) (string, int, error) { return "", 0, nil }
+	cases := []struct {
+		name, build string
+		mise        bool
+		want        []string
+	}{
+		{"plain argv", `["go", "build", "-o", "bin/x", "./cmd/x"]`, false, []string{"go", "build", "-o", "bin/x", "./cmd/x"}},
+		{"mise-wrapped", `["tools/mise", "install", "--yes"]`, true, []string{"/opt/mise", "exec", "--", "tools/mise", "install", "--yes"}},
+		{"shell script", `["/bin/sh", "-c", "make deps && make build"]`, true, []string{"/opt/mise", "exec", "--", "/bin/sh", "-c", "make deps && make build"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			acc, got := recAcc(t, c.mise, ok)
+			m := svc(t, "[services.web]\nway = \"host\"\nrepo = \"o/web\"\nbuild = "+c.build+"\nartifacts = [\"web\"]\nrun = [\"./web\"]\n")
+			if st := ScratchBuild(context.Background(), acc, nil, "main", m["web"]); !st.OK {
+				t.Fatalf("build failed: %+v", st)
+			}
+			if len(*got) != 1 || strings.Join((*got)[0], "\x00") != strings.Join(c.want, "\x00") {
+				t.Fatalf("runner argv = %q, want [%q]", *got, c.want)
+			}
+		})
+	}
+}
+
+func TestRehearsalKeeperBuildStartFailureIsForeman(t *testing.T) {
+	m := svc(t, "[services.web]\nway = \"host\"\nrepo = \"o/web\"\nbuild = [\"go\", \"build\"]\nartifacts = [\"web\"]\nrun = [\"./web\"]\n")
+	acc, _ := recAcc(t, false, func([]string) (string, int, error) { return "", 0, errors.New("fork/exec: no such file") })
+	st := ScratchBuild(context.Background(), acc, nil, "main", m["web"])
+	if st.OK || st.Class != ClassForeman {
+		t.Fatalf("a build that could not start must be a foreman defect: %+v", st)
+	}
+	acc, _ = recAcc(t, false, func([]string) (string, int, error) { return "boom", 2, nil })
+	if st := ScratchBuild(context.Background(), acc, nil, "main", m["web"]); st.OK || st.Class != ClassProject || !strings.Contains(st.Detail, "go build") {
+		t.Fatalf("a build that ran and failed is the project's, naming the argv: %+v", st)
 	}
 }
