@@ -2,6 +2,7 @@ package launch
 
 import (
 	"encoding/hex"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,58 +10,53 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
-// PruneWarmCopies is run when a Run directory that outlives its Run (a health
-// check's, which keeps its caches for the next check) has just been used. It
-// removes what the warm version the directory was made from already provides,
-// so the directory does not grow by a copy of the warm cache for ever:
+// PruneWarmCopies is run after a Run directory that outlives its Run (a health
+// check's) has been used. It removes what the warm version the directory was
+// made from already provides: GOCACHE overlay entries the warm gocache also has
+// (entries the base lacks stay, or the next check would compile again); the
+// whole overlay when it still holds more than overlayMaxFiles files (the
+// warm-up never catches up with some of it; a reset costs one slower check);
+// and a language cache (uv, npm ...) that is a full copy (no link marker) of a
+// warm one, which the next Run links or clones again (prepareCaches), free; a
+// kept copy never sees what a later warm-up adds: ENOTCACHED (D-359).
 //
-//   - GOCACHE overlay entries that the warm gocache also has (a copy from
-//     before D-178, or an entry the warm-up has since caught up with). The
-//     overlay is read before the base, so nothing the Run needs is lost: the
-//     base answers the same action id. Entries the base lacks stay: dropping
-//     them would make the next check compile again.
-//   - the whole overlay when, after that, it still holds more than
-//     overlayMaxFiles files. What stays after the pruning is what the warm
-//     version lacks (a test result, an entry of a head not warmed yet); the
-//     warm-up never catches up with some of it, so without a bound the
-//     directory grows with every new head. A reset costs one slower check, and
-//     only for entries the warm version does not have.
-//   - a language cache (uv, npm ...) that is a full copy (no link marker) of a
-//     warm one. The next Run links or clones it again (prepareCaches), free; a
-//     kept copy never sees what a later warm-up adds: ENOTCACHED (D-359).
-//
-// It does nothing, and is safe to call, when it cannot prove the warm version
-// is there (no cache master, no record of the version, the version gone): then
-// the directory is the only copy of the caches. The caller must be the only
-// user of the directory (health checks run one at a time per directory). It
-// returns the number of entries and directories removed.
+// It does nothing when it cannot prove the warm version is there (no cache
+// master, no record of the version, the version gone): the directory is then
+// the only copy. The caller must be the only user of the directory. It returns
+// the number of entries and directories removed and logs one line either way:
+// what it removed with the bytes of the language caches, or why it did nothing
+// (D-581: the caller drops the count).
 func PruneWarmCopies(pol policy.Policy) int {
 	master := pol.ProjectCacheDir()
 	if master == "" {
-		return 0
+		return pruneSkipped("no cache master")
 	}
 	runBase := filepath.Dir(pol.GoCache())
 	b, err := os.ReadFile(markerPath(master, runBase))
 	if err != nil {
-		return 0
+		return pruneSkipped("no record of the warm version the directory was made from", "run_dir", runBase, "err", err)
 	}
 	lease, err := LeaseVersion(master, strings.TrimSpace(string(b)))
 	if err != nil {
-		return 0
+		return pruneSkipped("the warm version it was made from cannot be leased", "run_dir", runBase, "err", err)
 	}
 	defer lease.Close()
-	n := pruneOverlay(pol.GoCache(), filepath.Join(lease.Dir, goCacheName))
-	n += capOverlay(pol.GoCache(), overlayMaxFiles)
-	return n + dropLangCopies(pol, lease)
+	entries := pruneOverlay(pol.GoCache(), filepath.Join(lease.Dir, goCacheName))
+	capped := capOverlay(pol.GoCache(), overlayMaxFiles)
+	dirs, bytes := dropLangCopies(pol, lease)
+	slog.Info("warm copies pruned", "run_dir", runBase, "overlay_entries", entries, "overlay_capped_files", capped, "lang_dirs", dirs, "bytes", bytes)
+	return entries + capped + dirs
+}
+
+func pruneSkipped(reason string, kv ...any) int {
+	slog.Info("warm copies not pruned: "+reason, kv...)
+	return 0
 }
 
 // dropLangCopies removes the language caches of the Run directory that are full
-// copies (no link marker) of the leased warm version's, and returns how many. A
-// copy made before any version was warm holds only what npm wrote into it
-// (_logs), and one made from an older version lacks what the warm-up added
-// since: the next prepareCaches clones the leased version again (D-359, D-485).
-func dropLangCopies(pol policy.Policy, lease *Lease) int {
-	n := 0
+// copies (no link marker) of the leased version's, and returns how many and
+// their bytes; the next prepareCaches clones the version again (D-359, D-485).
+func dropLangCopies(pol policy.Policy, lease *Lease) (n int, bytes int64) {
 	for _, name := range pol.LangCaches() {
 		dst, src := pol.LangCache(name), filepath.Join(lease.Dir, name)
 		if !isRealDir(dst) || !isDir(src) || isUvCache(dst) != isUvCache(src) {
@@ -69,10 +65,27 @@ func dropLangCopies(pol policy.Policy, lease *Lease) int {
 		if _, err := os.Lstat(filepath.Join(dst, uvLinkedMarker)); err == nil {
 			continue // a farm: links and what this Run added
 		}
+		_, sz := treeSize(dst)
+		bytes += sz
 		removeAllWritable(dst)
 		n++
 	}
-	return n
+	return n, bytes
+}
+
+// treeSize is the count and bytes of the regular files below dir.
+func treeSize(dir string) (files int, bytes int64) {
+	_ = filepath.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return nil
+		}
+		files++
+		if fi, err := d.Info(); err == nil {
+			bytes += fi.Size()
+		}
+		return nil
+	})
+	return files, bytes
 }
 
 // overlayMaxFiles bounds the Go cache overlay of a kept Run directory: well
@@ -87,13 +100,7 @@ func capOverlay(overlay string, max int) int {
 	if !isRealDir(overlay) {
 		return 0
 	}
-	n := 0
-	_ = filepath.WalkDir(overlay, func(_ string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			n++
-		}
-		return nil
-	})
+	n, _ := treeSize(overlay)
 	if n <= max {
 		return 0
 	}

@@ -1,9 +1,12 @@
 package launch
 
 import (
+	"bytes"
 	"crypto/sha256"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
@@ -195,5 +198,37 @@ func TestCapOverlayEmptiesOnlyPastTheBound(t *testing.T) {
 	}
 	if n := capOverlay(overlay, files-1); n != files || countFiles(t, overlay) != 0 || !isRealDir(overlay) {
 		t.Fatalf("past the bound: removed %d of %d, %d left", n, files, countFiles(t, overlay))
+	}
+}
+
+// TestPruneWarmCopiesLogsWhatItDid (D-581): the caller drops the count, so the
+// daemon log is the only trace of a prune: one line, the reason when it skipped
+// and what it removed (entries, directories, bytes) when it did not.
+func TestPruneWarmCopiesLogsWhatItDid(t *testing.T) {
+	e, pol := pruneEnv(t) // not parallel: the default logger is swapped
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	PruneWarmCopies(pol)
+	if got := buf.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, "warm copies not pruned") || !strings.Contains(got, "no record of the warm version") {
+		t.Errorf("a skip must log one line naming the reason, got %q", got)
+	}
+
+	publish(t, e.master, "1")
+	lease, err := LeaseWarm(e.master)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Close()
+	mkUv(t, filepath.Join(lease.Dir, "uv"))
+	mkUv(t, pol.LangCache("uv")) // a full copy
+	writeMarker(e.master, filepath.Dir(pol.GoCache()), lease.Name)
+	buf.Reset()
+	PruneWarmCopies(pol)
+	got := buf.String()
+	if strings.Count(got, "\n") != 1 || !strings.Contains(got, "warm copies pruned") || !strings.Contains(got, "lang_dirs=1") || !strings.Contains(got, "bytes=") || strings.Contains(got, "bytes=0 ") {
+		t.Errorf("a prune must log one line with the directories and bytes removed, got %q", got)
 	}
 }

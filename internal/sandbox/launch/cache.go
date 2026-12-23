@@ -84,13 +84,13 @@ func flock(path string, how int) (func(), error) {
 // prepareCaches gives the run its caches (D-178). Under the lease on the warm
 // version: GOMODCACHE and the pnpm store are read in place (pol.IsShared),
 // GOCACHE is a private overlay directory over the read-only base (empty when
-// the base is not served), a uv cache is a private tree that links into the
-// version (uvFarm), with archive-v0 linked; a session checkout outlives the run
-// dir, so a .venv linking into the farm of another Run is removed first (D-184)
-// and archive-v0 is cloned when that fails; and any other cache is a clone.
-// Without a lease or warm cache (or with noClone) every cache is an empty private directory, and a
-// failed preparation leaves one too: a run must never fail because of its
-// cache. A cache directory that already exists is kept (second command of a Run).
+// the base is not served), a uv cache is a private farm linking into the version
+// (uvFarm); a session checkout outlives the run dir, so a .venv linking into
+// the farm of another Run is removed first (D-184) and archive-v0 is cloned when
+// that fails; any other cache is a clone. Without a lease or warm cache (or with
+// noClone) every cache is an empty private directory, and a failed preparation
+// leaves one too: a run must never fail because of its cache. A cache directory
+// that already exists is kept (second command of a Run).
 func prepareCaches(pol policy.Policy, lease *Lease, noClone bool) {
 	dsts := map[string]string{goCacheName: pol.GoCache(), goModCacheName: pol.GoModCache()}
 	for _, name := range pol.LangCaches() { // language profile caches (D-135)
@@ -140,9 +140,8 @@ func cloneSource(pol policy.Policy, lease *Lease, name string) string {
 	return ""
 }
 
-// cloneCache makes dst from the warm cache src: a uv cache as a farm (uvFarm;
-// archive-v0 linked when linked is set, cloned otherwise) when its layout is the
-// known one, a clone of the whole tree otherwise.
+// cloneCache makes dst from the warm cache src: a uv cache as a farm (uvFarm),
+// anything else (or a farm that fails) as a clone of the whole tree.
 func cloneCache(src, dst string, linked bool) error {
 	if isUvCache(src) {
 		if err := uvFarm(src, dst, linked); err == nil {
@@ -191,9 +190,9 @@ func CloneTree(src, dst string) error {
 	return nil
 }
 
-// uvLinkable reports whether the uv cache made from src links archive-v0:
-// the checkout dies with the run dir, or the .venv directories of a
-// session checkout that link into another Run's farm were dropped (D-184). Only a uv cache is asked.
+// uvLinkable reports whether the uv cache made from src links archive-v0: the
+// checkout dies with the run dir, or the .venv of a session checkout that link
+// into another Run's farm were dropped (D-184).
 func uvLinkable(pol policy.Policy, src string) bool {
 	return isUvCache(src) && (repoInRunTmp(pol) || sessionVenvsReady(pol.SessionRepo()))
 }

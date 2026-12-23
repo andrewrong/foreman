@@ -3,52 +3,49 @@ package launch
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
 // A uv cache is written by every `uv sync` (markers, locks, the project's own
-// editable build), so a Run needs a private one; copying all of it costs
-// 20k files. The measured layout (D-178) lets a Run link what uv only reads:
+// editable build), so a Run needs a private one; the measured layout (D-178)
+// lets it link what uv only reads. A bucket is handled by its family, whatever
+// its version suffix (a newer uv renames them: sdists-v11 ...; D-581):
 //
-//	archive-v0                         linked farm:
-//	                                   <hash>/<top> are real directories (uv looks
-//	                                   for the .dist-info there and copy mode does
-//	                                   not follow a linked directory), one link per
-//	                                   entry below, installed with UV_LINK_MODE=symlink
-//	                                   (copy and clone mode failed on this layout).
-//	                                   Otherwise (a session checkout, whose .venv
-//	                                   outlives the run dir) cloned, no marker.
-//	sdists-v9/<index>/<pkg>/<ver>/<x>  one link per built-sdist directory; the
-//	                                   files beside them (.lock, revision.*) are copies
-//	sdists-v9/editable                 private, empty
-//	wheels-v6, simple-v25, interpreter-v4, builds-v0, root files   cloned
+//	archive-vN   linked farm: <hash>/<top> are real directories (uv looks for the
+//	             .dist-info there and copy mode does not follow a linked directory),
+//	             one link per entry below, installed with UV_LINK_MODE=symlink
+//	             (copy and clone mode failed on this layout). Otherwise (a session
+//	             checkout, whose .venv outlives the run dir) cloned, no marker.
+//	files-vN     content-addressed (<xx>/<sha256>), never rewritten: <xx> are real
+//	             directories, one link per file below
+//	sdists-vN/<index>/<pkg>/<ver>/<x>  one link per built-sdist directory; the
+//	             files beside them (.lock, revision.*) are copies
+//	sdists-vN/editable                 private, empty
+//	wheels, simple, interpreter, builds, root files   cloned
 //
-// Any other bucket, a bucket of another version number or a file too big to
-// copy makes uvFarm fail with errUvLayout, and the caller clones the whole cache.
+// Any other bucket (environments-v2, git-v0 ...) is cloned on its own, any file
+// beside them copied (on a RAM disk a copy of the bulk costs gigabytes per check).
+// A non-regular entry makes uvFarm fail with errUvLayout: the caller clones all.
 var errUvLayout = errors.New("launch: unknown uv cache layout")
 
 const (
 	uvLinked    = "archive-v0"
-	uvSdists    = "sdists-v9"
 	uvEditable  = "editable"
-	uvSdistDeep = 3 // sdists-v9/<index>/<pkg>/<ver>
-	uvCopyMax   = 1 << 20
-	// uvLinkDepth: archive-v0/<hash>/<top> are real directories.
-	uvLinkDepth = 3
+	uvSdistDeep = 3 // sdists-vN/<index>/<pkg>/<ver>
 )
 
-// uvLinkedMarker is the file that says the cache links into the warm version:
-// uv must then install by symlink (uvLinkEnv), because copy mode does not follow
-// a linked directory.
+// uvLinkedMarker: the cache links into the warm version, uv must install by symlink.
 const (
 	uvLinkedMarker = ".foreman-linked"
 	uvLinkEnv      = "UV_LINK_MODE=symlink"
 )
 
-// uvLinkedFarm reports whether one of the language caches of pol is a linked farm.
 func uvLinkedFarm(pol policy.Policy) bool {
 	for _, name := range pol.LangCaches() {
 		if _, err := os.Lstat(filepath.Join(pol.LangCache(name), uvLinkedMarker)); err == nil {
@@ -58,15 +55,22 @@ func uvLinkedFarm(pol policy.Policy) bool {
 	return false
 }
 
-func uvCloned() []string {
-	return []string{"wheels-v6", "simple-v25", "interpreter-v4", "builds-v0"}
+// uvFamily: "sdists-v11" is "sdists".
+func uvFamily(name string) string {
+	if b := strings.TrimRight(name, "0123456789"); b != name && strings.HasSuffix(b, "-v") {
+		return strings.TrimSuffix(b, "-v")
+	}
+	return name
 }
+
+// uvLinkDepth: levels of a linked family kept as real directories (0: not linked).
+func uvLinkDepth(fam string) int { return map[string]int{"archive": 3, "files": 2}[fam] }
 
 // isUvCache reports whether src has the shape of a uv cache.
 func isUvCache(src string) bool { return isDir(filepath.Join(src, uvLinked)) }
 
-// uvFarm builds the private cache dst from the warm uv cache src.
-// linked says whether archive-v0 is linked (marker, UV_LINK_MODE) or cloned.
+// uvFarm builds the private cache dst from the warm uv cache src; archive-v0 is
+// linked (marker, UV_LINK_MODE) when linked, else cloned.
 func uvFarm(src, dst string, linked bool) error {
 	entries, err := os.ReadDir(src)
 	if err != nil {
@@ -76,29 +80,26 @@ func uvFarm(src, dst string, linked bool) error {
 		return err
 	}
 	if linked {
-		if err := os.WriteFile(filepath.Join(dst, uvLinkedMarker), nil, 0o600); err != nil {
+		if err = os.WriteFile(filepath.Join(dst, uvLinkedMarker), nil, 0o600); err != nil {
 			return err
 		}
 	}
-	cloned := map[string]bool{}
-	for _, n := range uvCloned() {
-		cloned[n] = true
-	}
 	for _, e := range entries {
 		from, to := filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())
+		fam := uvFamily(e.Name())
+		depth := uvLinkDepth(fam)
 		switch {
 		case !e.IsDir():
 			err = copyFile(from, to)
-		case e.Name() == uvLinked && linked:
-			err = linkEntries(from, to, uvLinkDepth)
-		case e.Name() == uvLinked:
+		case depth > 0 && linked:
+			err = linkEntries(from, to, depth)
+		case depth > 0 || slices.Contains([]string{"wheels", "simple", "interpreter", "builds"}, fam):
 			err = CloneTree(from, to)
-		case e.Name() == uvSdists:
+		case fam == "sdists":
 			err = sdistsFarm(from, to, 0)
-		case cloned[e.Name()]:
-			err = CloneTree(from, to)
 		default:
-			err = fmt.Errorf("%w: bucket %s", errUvLayout, e.Name())
+			slog.Info("uv cache bucket not known to the farm: cloned on its own", "bucket", e.Name())
+			err = CloneTree(from, to)
 		}
 		if err != nil {
 			return err
@@ -107,8 +108,7 @@ func uvFarm(src, dst string, linked bool) error {
 	return nil
 }
 
-// linkEntries mirrors src down to depth levels as real directories and links
-// everything below.
+// linkEntries mirrors src to depth levels as real directories, links the rest.
 func linkEntries(src, dst string, depth int) error {
 	entries, err := os.ReadDir(src)
 	if err != nil {
@@ -131,8 +131,7 @@ func linkEntries(src, dst string, depth int) error {
 	return nil
 }
 
-// sdistsFarm mirrors sdists-v9 down to uvSdistDeep levels as real directories;
-// below that every directory is linked.
+// sdistsFarm mirrors sdists-vN to uvSdistDeep levels, links the directories below.
 func sdistsFarm(src, dst string, depth int) error {
 	entries, err := os.ReadDir(src)
 	if err != nil {
@@ -160,8 +159,7 @@ func sdistsFarm(src, dst string, depth int) error {
 	return nil
 }
 
-// copyFile copies the small file src to dst; a big one means the layout is not
-// the measured one.
+// copyFile copies the regular file src to dst; anything else is an unknown layout.
 func copyFile(src, dst string) error {
 	fi, err := os.Lstat(src)
 	if err != nil {
@@ -169,9 +167,6 @@ func copyFile(src, dst string) error {
 	}
 	if !fi.Mode().IsRegular() {
 		return fmt.Errorf("%w: %s is not a regular file", errUvLayout, src)
-	}
-	if fi.Size() > uvCopyMax {
-		return fmt.Errorf("%w: %s is %d bytes", errUvLayout, src, fi.Size())
 	}
 	b, err := os.ReadFile(src)
 	if err != nil {

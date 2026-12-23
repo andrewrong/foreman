@@ -1004,3 +1004,9 @@ decisions:
     enforced_by: "test:tmp-gocache-trim-by-size；test:tmp-gocache-trim-by-size-on-tick"
     status: active
     # end D-580
+  - id: D-581
+    date: 2026-12-23
+    statement: "（任务 589；owner 批准方案 A；补充 D-178、D-184、D-359，只在文本里引用；事因：健康检查的持久运行目录在 RAM 盘（tmpfs）上，每轮检查都被写入约 3.4G 的 uv 缓存副本（RAM 盘 15G，与 gocache 一起写满，ENOSPC，调度暂停）。根因（读代码得出，未在线上 master 上复现）：uvFarm 遇到不认识的桶（新版 uv 的 environments-v2、git-v0 等）或超过 1 MiB 的根文件就返回 errUvLayout，cloneCache 退回整棵 CloneTree；tmpfs 上 clone 不可用，是真拷贝，约 3.4G；体检后 PruneWarmCopies 把这份无链接标记的完整副本又删掉（D-359），下一轮再拷一次。）D-581：① uv 链接农场不再因布局未知整体放弃：不认识的桶只克隆该桶本身，任何大小的根文件照常复制，archive-v0 仍链接到暖版本（标记 .foreman-linked，UV_LINK_MODE=symlink）；只有非普通文件的条目才返回 errUvLayout 并整体克隆。这样体检（以及每个沙箱运行）不再把 uv 归档复制进运行目录，运行目录里只有指向暖版本的链接和农场里小的私有部分（wheels、simple、interpreter、builds、sdists 的私有部分、未知桶）；农场带标记，PruneWarmCopies 保留它。①b 桶按家族处理，不看版本后缀：archive-vN、sdists-vN、wheels-vN、simple-vN、interpreter-vN、builds-vN 与现有已知版本同一处理（新版 uv 的 sdists-v11、wheels-v8、simple-v28、interpreter-v6 同样适用）；files-vN 也链接（按内容哈希命名的只增文件：磁盘上为 files-v0/<两位十六进制>/<sha256>，uv 只读或新增条目，用临时文件改名写入，不原地改写；两位目录是真目录，里面每个文件一条链接，uv 新增的条目落在私有目录里；未能读 uv 源码核对，依据是磁盘布局与文件名即内容哈希）；未链接模式（会话检出）下 archive 与 files 仍整桶克隆。线上 optdesk master 的预期：每轮复制的只剩 wheels、simple、interpreter 小桶与 sdists 旁边的小文件与未知家族（约几 MB），归档、files、sdists 均为链接。② 沙箱不变：暖版本目录（项目缓存之下）只读不可写，运行只写自己的私有农场；不新增对 master 的写权限。Go 缓存与临时文件仍在 RAM 盘，不移到 SSD。③ PruneWarmCopies 在 daemon 日志写一行：跳过时写原因（无缓存 master、无暖版本记录、暖版本不能租用，附运行目录与错误），清理后写覆盖层条目数、覆盖层被整体清空的文件数、删除的语言缓存目录数与字节数；返回值不变。④ 限制：不认识的家族仍是真拷贝（本机默认 uv 缓存里 environments-v2 约 258M、git-v0 约 107M）；线上 master 实际有哪些桶未核对。未在真实 foremand、真实 uv 与 RAM 盘上验证；测试用同形布局在 Launcher 与 PruneWarmCopies 的真实接线上断言。"
+    enforced_by: "test:health-run-links-uv-archive-with-new-uv-buckets；test:prune-warm-copies-logs-what-it-did；test:uv-cache-farm-treats-buckets-by-family；test:uv-cache-unknown-layout-falls-back-to-clone；test:run-env-sets-uv-link-mode-only-for-linked-farm"
+    status: active
+    # end D-581
