@@ -24,7 +24,8 @@ func fixture() server.Status {
 		Now: tnow(), Daemon: server.DaemonUp, HeartbeatAt: tnow().Add(-12 * time.Second),
 		StartupKnown: true, Startup: []string{"lock: ok", "integrity: ok"},
 		Requirements: []server.Req{{ID: "R1", Title: "add status", Priority: "P1", Phase: "building", Hold: "none",
-			Step: "R1/S2", State: "running", Stage: "code", LastRun: tnow().Add(-4 * time.Minute)},
+			Step: "R1/S2", State: "running", Stage: "code", LastRun: tnow().Add(-4 * time.Minute),
+			LastRole: "coder", LastModels: []string{"claude-opus-4-7", "claude-haiku-4-5"}},
 			{ID: "R2", Title: "waits", Priority: "P2", Phase: "building", Hold: "owner",
 				Step: "R2/S1", State: "waiting", Stage: "code", Reason: "hold", LastRun: tnow().Add(-26 * time.Hour)}},
 		Sessions: []server.Session{{RunID: "r1", ReqID: "R1", Role: "coder", Model: "claude-sonnet-5-5", Status: "running", Pid: 4242, Alive: true, StartedAt: tnow().Add(-192 * time.Second)}},
@@ -44,7 +45,7 @@ startup checks
 
 requirements (2 active)
   R1  P1  building  step R1/S2 running/code
-      "add status"  last run 4m00s ago
+      "add status"  last run 4m00s ago  上次 coder 实际模型 claude-opus-4-7、claude-haiku-4-5
   R2  P2  building  step R2/S1 waiting/code (hold)  hold=owner
       "waits"  last run 1d02h ago
 

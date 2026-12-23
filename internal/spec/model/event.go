@@ -87,6 +87,9 @@ type Usage struct {
 	// and whether it was cut to the limit.
 	DiffBytes int
 	DiffCut   bool
+	// Models is the model ids the result event's modelUsage named (what really
+	// ran, D-586), sorted and comma-joined; empty when none was named.
+	Models string
 }
 
 // TickErrorPrefix starts the Detail of the infra event the scheduler makes

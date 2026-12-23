@@ -1034,3 +1034,9 @@ decisions:
     enforced_by: "test:tmp-gocache-trim-counts-allocated-blocks；test:tmp-gocache-trim-to-low-water；test:tmp-gocache-trim-low-water-on-tick"
     status: active
     # end D-584
+  - id: D-586
+    date: 2026-12-23
+    statement: "（任务 594；owner 要求；补充 D-582 ④，只在文本里引用；事因：D-582 把别名映射成完整模型 id 后，roles.toml 里写的别名不再说明实际运行的模型）D-586：① 流的 result 事件里 modelUsage 的键（claude 实际用的完整模型 id）排序、逗号连接，存入 model.Usage.Models（会话 Run 的 Collect 经 usage 读出）。② runs.usage 的 JSON 在 Models 非空时多一个键 models（字符串数组）；为空时不写该键，旧行与无 result 的 Run 保持原样。③ foreman status 的需求行第二行末尾加「  上次 <角色> 实际模型 <id>、<id>」：取该需求最近一个结束且 runs.usage 带 models 的 Run（程序 Run 没有 usage，不遮住它），没有则不显示，旧行不显示也不造值；Req 多 last_role、last_models 两个字段（server.Collect 填，web 与 CLI 共用）。④ 运行中的会话行仍显示 runs.model（配置里的名字）：实际模型要等 result 事件，运行中未知。⑤ 未验证：真实 claude 结果 JSON 的 modelUsage 键是否就是完整模型 id（按 D-582 的说明与解析代码取用，未在线抓取）；子 agent 用到的模型（如 haiku）是否都出现在 modelUsage。"
+    enforced_by: "test:session-usage-carries-model-ids；test:run-usage-json-records-models；test:status-shows-models-of-latest-ended-run；test:status-shows-run-models；test:status-render-up"
+    status: active
+    # end D-586

@@ -115,6 +115,11 @@ type Req struct {
 	// merge commit once merged.
 	Chain    string `json:"chain,omitempty"`
 	MergeSHA string `json:"merge_sha,omitempty"`
+	// LastRole and LastModels are the role and the model ids of the latest ended
+	// Run, as its result reported them (D-586); empty for a Run recorded before
+	// that, or without a result.
+	LastRole   string   `json:"last_role,omitempty"`
+	LastModels []string `json:"last_models,omitempty"`
 }
 
 // PRRef is a requirement's pull request. URL is built from the project's
@@ -199,6 +204,9 @@ func Collect(ctx context.Context, work *sqlite.DB, now time.Time, loc *time.Loca
 	err := work.Read(ctx, func(tx *sql.Tx) error {
 		var err error
 		if st.Requirements, err = loadReqs(ctx, tx); err != nil {
+			return err
+		}
+		if err = fillLastModels(ctx, tx, st.Requirements); err != nil {
 			return err
 		}
 		if st.Sessions, err = loadSessions(ctx, tx); err != nil {
