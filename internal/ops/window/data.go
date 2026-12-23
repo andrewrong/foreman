@@ -38,6 +38,9 @@ type Window struct {
 	Project string `toml:"project"`
 	Title   string `toml:"title"`
 	Profile string `toml:"profile"`
+	// ReadDirs are extra directories only this requirement window may read,
+	// added to the machine list (D-585). Hand-edited; missing ones are skipped.
+	ReadDirs []string `toml:"read_dirs,omitempty"`
 }
 
 // machine is $FOREMAN_HOME/windows/config.toml: what differs between machines.
