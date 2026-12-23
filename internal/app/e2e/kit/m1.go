@@ -78,6 +78,8 @@ type Fixture struct {
 	Work    string // the seed working tree: pushes to main come from here
 	// Target is the project's target_branch (D-205); empty: main, the default.
 	Target string
+	// Main is the fake main window every Config of the fixture carries.
+	Main *FakeMainWindow
 }
 
 func (f *Fixture) Must(_ string, err error) {
@@ -106,6 +108,7 @@ func (f *Fixture) Config(clk clock.Clock, ghURL string, on func(string, state.Ev
 		Scripts:    f.Scripts, Path: filepath.Dir(f.GoBin) + ":" + wsgit.SystemPath(),
 		L0:     [][]string{{f.GoBin, "test", "-count=1", "-vet=off", "./..."}},
 		Ledger: ledger.New(), OnTransition: on, Constitution: "C-01: only Transition writes state.",
+		MainWindow: f.Main.Window(),
 		SpawnCheck: func(f func()) { f() }, // inline: a Tick that starts the L0 run also ends it (D-202)
 	}
 }
@@ -129,7 +132,7 @@ func NewFixture(t *testing.T) *Fixture {
 		t.Fatal(err)
 	}
 	f := &Fixture{T: t, Home: filepath.Join(root, "home"), Remote: filepath.Join(root, "remote.git"), Git: gr,
-		Scripts: map[api.Role]string{}, GoBin: goBin}
+		Scripts: map[api.Role]string{}, GoBin: goBin, Main: &FakeMainWindow{up: true}}
 	work := filepath.Join(root, "work")
 	f.Work = work
 	for _, d := range []string{work, f.Home} {

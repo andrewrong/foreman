@@ -47,15 +47,15 @@ func (a *App) TickStalls(ctx context.Context, cfg Config) {
 }
 
 func (a *App) stalls(cfg Config) failure.Stalls {
-	env := stallWindowEnv(cfg.Home, cfg.Logf)
+	env, win := stallWindowEnv(cfg.Home, cfg.Logf), cfg.mainWindow() // win: the injected window in tests, real herdr and claude in the daemon
 	return failure.Stalls{
 		Work: a.Stores.Work, Global: a.Stores.Global, Clock: cfg.Clock, Logf: cfg.Logf,
 		After: cfg.Notify.StallAfter.D(), Remind: cfg.Notify.StallRemindAfter.D(), AutoRetry: cfg.Notify.StallAutoRetry,
 		Main:    func(ctx context.Context, text string) error { return a.addMainNote(ctx, cfg.Clock, text) },
 		Leave:   func(project, text string) ([]string, error) { return window.LeaveForProject(env, project, text) },
-		Running: func(id string) (bool, error) { return window.Running(env, id) },
-		Wake:    func(id string) error { return window.Wake(env, id) },
-		Note:    func(id, text string) error { return window.LeaveNote(env, id, text) },
+		Running: win.Running,
+		Wake:    win.Wake,
+		Note:    win.Note,
 		Owner: func(ctx context.Context, text string) error {
 			now := cfg.Clock.Now().UTC().Format("2006-01-02T15:04:05Z")
 			return a.Stores.Work.Write(ctx, func(tx *sql.Tx) error {
