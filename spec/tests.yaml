@@ -1815,6 +1815,7 @@ tests:
 - {"name":"test:usage-limit-result-is-quota-outcome","covers":["D-173"]}
 - {"name":"test:user-ns-refused-reads-sysctls","covers":["D-503"]}
 - {"name":"test:uv-cache-farm-links-entries-below-the-top-level","covers":["D-178"]}
+- {"name":"test:uv-cache-farm-treats-buckets-by-family","covers":["D-581"]}
 - {"name":"test:uv-cache-unknown-layout-falls-back-to-clone","covers":["D-178","D-581"]}
 - {"name":"test:verify-cli-passes-flags","covers":["D-469"]}
 - {"name":"test:verify-conditional-suite-triggers","covers":["D-225"]}

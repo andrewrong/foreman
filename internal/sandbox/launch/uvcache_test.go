@@ -208,3 +208,53 @@ func TestHealthRunLinksUvArchiveWithNewUvBuckets(t *testing.T) {
 		t.Errorf("the leased master version is not readable: %v", s.Filesystem.AllowRead)
 	}
 }
+
+// TestUvCacheFarmTreatsBucketsByFamily: a newer uv renames the bucket versions
+// (sdists-v11, wheels-v8, ...); each gets the handling of its family, and the
+// content-addressed files-vN is linked like the archive (D-581).
+func TestUvCacheFarmTreatsBucketsByFamily(t *testing.T) {
+	t.Parallel()
+	src, dst := filepath.Join(t.TempDir(), "uv"), filepath.Join(t.TempDir(), "farm")
+	mkUv(t, src, "files-v0/ab/abcd", "sdists-v11/pypi/pkg/2.0/hash/src.tar", "sdists-v11/editable/x/y",
+		"wheels-v8/pypi/pkg/1.whl", "simple-v28/pypi/pkg.rkyv", "interpreter-v6/i.json", "builds-v1/b", "archive-v1/h3/top.py", "environments-v2/e/pyvenv.cfg")
+	if err := uvFarm(src, dst, true); err != nil {
+		t.Fatal(err)
+	}
+	isLink := func(p string) bool {
+		fi, err := os.Lstat(filepath.Join(dst, p))
+		return err == nil && fi.Mode()&os.ModeSymlink != 0
+	}
+	isCopy := func(p string) bool {
+		fi, err := os.Lstat(filepath.Join(dst, p))
+		return err == nil && fi.Mode().IsRegular()
+	}
+	for _, p := range []string{"files-v0/ab/abcd", "archive-v1/h3/top.py", "sdists-v11/pypi/pkg/2.0/hash"} {
+		if !isLink(p) {
+			t.Errorf("%s must link into the warm version", p)
+		}
+	}
+	if fi, err := os.Lstat(filepath.Join(dst, "files-v0/ab")); err != nil || !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
+		t.Errorf("files-v0/ab must be a real directory uv can add entries to: %v %v", fi, err)
+	}
+	for _, p := range []string{"wheels-v8/pypi/pkg/1.whl", "simple-v28/pypi/pkg.rkyv", "interpreter-v6/i.json", "builds-v1/b", "environments-v2/e/pyvenv.cfg"} {
+		if !isCopy(p) {
+			t.Errorf("%s must be a private copy", p)
+		}
+	}
+	if fi, err := os.Stat(filepath.Join(dst, "sdists-v11/editable")); err != nil || !fi.IsDir() {
+		t.Errorf("sdists-v11/editable must be a private directory: %v", err)
+	}
+	if ents, _ := os.ReadDir(filepath.Join(dst, "sdists-v11/editable")); len(ents) != 0 {
+		t.Errorf("sdists-v11/editable must start empty, has %d entries", len(ents))
+	}
+	// Not linked (a session checkout): the archive and files are cloned, never linked.
+	dst2 := filepath.Join(t.TempDir(), "farm")
+	if err := uvFarm(src, dst2, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"files-v0/ab/abcd", "archive-v1/h3/top.py"} {
+		if fi, err := os.Lstat(filepath.Join(dst2, p)); err != nil || !fi.Mode().IsRegular() {
+			t.Errorf("unlinked farm: %s must be a copy (%v, %v)", p, fi, err)
+		}
+	}
+}
