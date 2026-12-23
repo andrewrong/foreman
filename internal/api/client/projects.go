@@ -67,7 +67,7 @@ func sections(b *strings.Builder, st server.Status) {
 	fmt.Fprintf(b, "\nrequirements (%d active)\n", len(st.Requirements))
 	for _, r := range st.Requirements {
 		fmt.Fprintf(b, "  %s  %s  %s  %s\n", r.ID, r.Priority, validate.PhaseLabel(r.Phase), stepText(r))
-		fmt.Fprintf(b, "      %q  last run %s\n", r.Title, ago(st.Now, r.LastRun))
+		fmt.Fprintf(b, "      %q  last run %s%s\n", r.Title, ago(st.Now, r.LastRun), lastModelText(r))
 		if len(r.WaitFor) > 0 {
 			fmt.Fprintf(b, "      等待 %s 合并\n", strings.Join(r.WaitFor, "、"))
 		}
@@ -154,4 +154,13 @@ func procText(s server.Session) string {
 		return fmt.Sprintf("  pid %d 已不存在  [运行中但没有进程]", s.Pid)
 	}
 	return "  [运行中但没有进程]"
+}
+
+// lastModelText names the models the latest ended Run really used (D-586);
+// nothing for a Run recorded without them.
+func lastModelText(r server.Req) string {
+	if len(r.LastModels) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("  上次 %s 实际模型 %s", r.LastRole, strings.Join(r.LastModels, "、"))
 }

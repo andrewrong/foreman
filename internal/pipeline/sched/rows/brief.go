@@ -233,6 +233,9 @@ func UsageJSON(u model.Usage) (any, error) {
 	if u.DiffBytes > 0 {
 		m["diff_bytes"], m["diff_truncated"] = u.DiffBytes, u.DiffCut
 	}
+	if u.Models != "" {
+		m["models"] = strings.Split(u.Models, ",")
+	}
 	raw, err := json.Marshal(m)
 	return string(raw), err
 }

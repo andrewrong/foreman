@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -383,6 +384,11 @@ func (e Env) usage(stdoutPath string) model.Usage {
 		return model.Usage{}
 	}
 	r := sum.Result
-	return model.Usage{Known: true, Input: r.Usage.InputTokens, Output: r.Usage.OutputTokens,
+	ids := make([]string, 0, len(r.ModelUsage))
+	for id := range r.ModelUsage {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return model.Usage{Known: true, Models: strings.Join(ids, ","), Input: r.Usage.InputTokens, Output: r.Usage.OutputTokens,
 		CacheRead: r.Usage.CacheReadTokens, CacheWrite: r.Usage.CacheCreationTokens, Turns: r.Turns, CostUSD: r.CostUSD}
 }
