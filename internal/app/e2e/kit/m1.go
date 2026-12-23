@@ -23,6 +23,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/shorttmp"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
@@ -34,7 +35,8 @@ func Main(m *testing.M) {
 		os.Setenv(WarmSeedEnv, root)
 	}
 	raiseParallel(4)
-	code := launch.RunTrackingShortTmp(m.Run) // the Runs' short TMPDIRs live in the tmp root: remove them (D-569)
+	// every composed daemon starts from one migrated copy of the databases, not three migrations each
+	code := sqlite.WithTemplate(func() int { return launch.RunTrackingShortTmp(m.Run) }) // the Runs' short TMPDIRs live in the tmp root: remove them (D-569)
 	if root != "" {
 		os.RemoveAll(root)
 	}

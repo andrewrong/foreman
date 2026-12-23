@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/andrewrong/foreman/internal/app/stages"
 	"github.com/andrewrong/foreman/internal/ops/window"
+	"github.com/andrewrong/foreman/internal/procid"
 	"io"
 	"os"
 	"os/signal"
@@ -190,8 +191,8 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		return rl.Current().Notify
 	}
 	cfg.Logf = func(format string, args ...any) { log.Warn(fmt.Sprintf(format, args...)) }
-	cfg.WarmAsync = true    // D-241
-	cfg.OnboardAsync = true // D-364
+	cfg.WarmAsync, cfg.OnboardAsync = true, true // D-241, D-364
+	cfg.Stale = procid.StaleExecutables
 	app, err := Compose(ctx, cfg)
 	if err != nil {
 		return fail(err)

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/procid"
 	"github.com/andrewrong/foreman/internal/shorttmp"
 	"github.com/andrewrong/foreman/internal/testkit"
 )
@@ -18,7 +19,9 @@ import (
 // own Send, once, and the told state lands in the home's run directory.
 func TestStaleHerdrDaemonWiring(t *testing.T) {
 	home := shortHome(t)
-	a := composeP(t, newWorkflowHub(t), home)
+	cfg := scriptedConfig(home, seedRemote(t, shortHome(t)), newWorkflowHub(t).srv.URL)
+	cfg.Stale = procid.StaleExecutables // the daemon's own wiring (daemon.go)
+	a := composeApp(t, cfg)
 	a.Watch.Tmp = shorttmp.Gauge{Root: t.TempDir()} // never the host's real tmp root or gocache
 	var notices []string
 	a.Watch.Send = func(_ context.Context, text string) error { notices = append(notices, text); return nil }

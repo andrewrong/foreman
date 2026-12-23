@@ -56,7 +56,7 @@ func spend(t *testing.T, s *Scheduler, req string, usd float64) string {
 func TestEndedRunUsageReachesResourceHistory(t *testing.T) {
 	ctx := context.Background()
 	s := costEnv(t)
-	stores, err := sqlite.OpenTemplated(ctx, filepath.Join(t.TempDir(), "db"), s.d.Clock)
+	stores, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "db"), s.d.Clock)
 	if err != nil {
 		t.Fatal(err)
 	}

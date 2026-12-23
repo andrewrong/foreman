@@ -52,15 +52,19 @@ type rule struct {
 	re   *regexp.Regexp
 }
 
+// The rules are compiled once: Classify runs for every entry of every sweep.
+var (
+	reRun         = regexp.MustCompile(`^fm-(.+)-([0-9a-f]{6})$`)
+	reWarmScratch = regexp.MustCompile(`^fws-[0-9a-f]{6}-.+$`)
+	reLangWarm    = regexp.MustCompile(`^fw-[0-9]+$`)
+	reWindow      = regexp.MustCompile(`^fw-[0-9a-f]{8}$`)
+	reCheckout    = regexp.MustCompile(`^foreman-checkout-[0-9]+$`)
+	reTest        = regexp.MustCompile(`^(?:f[a-z0-9]{1,7}?|bpr)[0-9]{7,}$`)
+)
+
 func kinds() []rule {
-	return []rule{
-		{KindRun, regexp.MustCompile(`^fm-(.+)-([0-9a-f]{6})$`)},
-		{KindWarmScratch, regexp.MustCompile(`^fws-[0-9a-f]{6}-.+$`)},
-		{KindLangWarm, regexp.MustCompile(`^fw-[0-9]+$`)},
-		{KindWindow, regexp.MustCompile(`^fw-[0-9a-f]{8}$`)},
-		{KindCheckout, regexp.MustCompile(`^foreman-checkout-[0-9]+$`)},
-		{KindTest, regexp.MustCompile(`^(?:f[a-z0-9]{1,7}?|bpr)[0-9]{7,}$`)},
-	}
+	return []rule{{KindRun, reRun}, {KindWarmScratch, reWarmScratch}, {KindLangWarm, reLangWarm},
+		{KindWindow, reWindow}, {KindCheckout, reCheckout}, {KindTest, reTest}}
 }
 
 // Entry is one directory the sweep considers.
