@@ -99,7 +99,7 @@ func (g *guard) path(p string) string {
 
 func (g *guard) needFree(what string, files []string) {
 	for _, f := range files {
-		if f == "" || f == "-" || (strings.HasPrefix(f, "-") && f != "-") {
+		if f == "" || strings.HasPrefix(f, "-") {
 			continue
 		}
 		if f = g.path(f); strings.Contains(f, "$") || !g.isFree(f) {
@@ -200,7 +200,7 @@ func (g *guard) simple(argv []string) {
 				g.command(a[i+1]) // look inside
 			}
 		}
-	case wordIn("cat head tail less more nl bat jq strings xxd od cmp diff comm paste sort uniq cut wc", w):
+	case wordIn("cat head tail less more nl bat strings xxd od cmp diff comm paste sort uniq cut wc", w):
 		var files []string
 		for _, x := range a {
 			if !plainRE.MatchString(x) {
