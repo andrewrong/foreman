@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"io"
 	"maps"
 	"os"
@@ -160,7 +161,7 @@ func buildShip(clk clock.Clock, mk func(gate.Config) ship.Gates, home, dir strin
 	if err != nil {
 		return nil, err
 	}
-	all, eff, err := loadKeeper(home)
+	all, eff, err := keepercmd.Load(home)
 	if err != nil {
 		return nil, err
 	}
@@ -298,7 +299,7 @@ func (d keeperDeployer) Deploy(context.Context) error {
 	for i, s := range d.svcs {
 		names[i] = s.Name
 	}
-	return RequestDeploys(d.home, names)
+	return keepercmd.RequestDeploys(d.home, names)
 }
 
 func (d keeperDeployer) Current(ctx context.Context) ([]ship.Current, error) {

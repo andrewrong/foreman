@@ -2,90 +2,12 @@ package main
 
 import (
 	"bytes"
-	"context"
+	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
-
-	"github.com/andrewrong/foreman/internal/shorttmp"
-	"github.com/andrewrong/foreman/internal/testkit"
 )
-
-const keeperRuntimeTOML = "secrets_dir = \"/srv/s\"\n[parallel]\nworkers = 1\n[sandbox]\nsrt_path = \"/srv/srt\"\nnode_dir = \"/srv/node\"\n" +
-	"read_paths = [\"/srv/go\"]\ndeny_roots = [\"/srv/home\"]\n[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n"
-
-func shortHome(t *testing.T) string {
-	t.Helper()
-	d, err := os.MkdirTemp(shorttmp.TestRoot(), "fmk")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(d) })
-	home, err := filepath.EvalSymlinks(d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return home
-}
-
-func writeConfig(t *testing.T, home string, files map[string]string) {
-	t.Helper()
-	testkit.WriteFiles(t, filepath.Join(home, "config"), files)
-}
-
-func keeperHome(t *testing.T, servicesTOML string) string {
-	t.Helper()
-	home := shortHome(t)
-	files := map[string]string{
-		"runtime.toml": keeperRuntimeTOML, "roles.toml": leakRolesTOML,
-		"projects/foreman.toml": "repo_path = \"/srv/foreman\"\ngithub_repo = \"acme/foreman\"\ndefault_branch = \"dev/v1\"\nl0 = [[\"true\"]]\n",
-	}
-	if servicesTOML != "" {
-		files["services.toml"] = servicesTOML
-	}
-	writeConfig(t, home, files)
-	return home
-}
-
-const appService = `
-[services.web]
-way = "host"
-repo = "acme/foreman"
-build = ["true"]
-artifacts = ["bin"]
-run = ["./bin/web"]
-`
-
-func TestKeeperServicesMustBeProjects(t *testing.T) {
-	t.Parallel()
-	home := keeperHome(t, strings.Replace(appService, "acme/foreman", "acme/stranger", 1))
-	if _, err := loadKeeperServices(home); err == nil || !strings.Contains(err.Error(), "not a foreman project") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestKeeperDeployRequestAndStatus(t *testing.T) {
-	t.Parallel()
-	home := keeperHome(t, appService)
-	if err := RequestDeploy(home, "nope", "", false); err == nil {
-		t.Fatal("deploy of an undeclared service was queued")
-	}
-	if err := RequestDeploy(home, "web", "abc123", false); err != nil {
-		t.Fatal(err)
-	}
-	ents, _ := os.ReadDir(filepath.Join(home, "keeper", "inbox"))
-	if len(ents) != 1 {
-		t.Fatalf("inbox: %v", ents)
-	}
-	got := KeeperStatus(home)
-	for _, want := range []string{"web", "foreman", "未部署"} { // foreman is built in
-		if !strings.Contains(got, want) {
-			t.Errorf("status lacks %q:\n%s", want, got)
-		}
-	}
-}
 
 // test:restart-command-queues-keeper-restart (D-161, D-590): `foreman restart
 // <service>` queues a restart request for the keeper, never a deploy or a
@@ -108,40 +30,6 @@ func TestRestartCommandQueuesKeeperRestart(t *testing.T) {
 	raw, _ := os.ReadFile(filepath.Join(inbox, ents[0].Name()))
 	if len(ents) != 1 || !strings.Contains(string(raw), `"restart":true`) || !strings.Contains(string(raw), `"service":"foreman"`) {
 		t.Fatalf("inbox %v request: %s", ents, raw)
-	}
-}
-
-// test:keeper-self-declared-over-http (D-140): the built-in foreman service
-// takes its health and lifecycle URLs from runtime.toml api.listen like any
-// service declares them, and has no busy_check.
-func TestKeeperSelfDeclaredOverHttp(t *testing.T) {
-	t.Parallel()
-	home := keeperHome(t, "")
-	all, err := loadKeeperServices(home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	self := all["foreman"]
-	if self == nil || self.Health != "http://127.0.0.1:27740/health" || self.Lifecycle != "http://127.0.0.1:27740/lifecycle" || len(self.BusyCheck) != 0 {
-		t.Fatalf("default declaration: %+v", self)
-	}
-	writeConfig(t, home, map[string]string{"runtime.toml": keeperRuntimeTOML + "[api]\nlisten = \"127.0.0.1:9123\"\n"})
-	all, err = loadKeeperServices(home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := all["foreman"].Health; got != "http://127.0.0.1:9123/health" {
-		t.Fatalf("health with api.listen set: %s", got)
-	}
-}
-
-func TestKeeperIsSingleInstance(t *testing.T) {
-	t.Parallel()
-	home := keeperHome(t, appService)
-	holdKeeperLock(t, home)
-	var out, errb bytes.Buffer
-	if code := RunKeeper(context.Background(), home, &out, &errb); code != 1 || !strings.Contains(errb.String(), "keeper.lock") {
-		t.Fatalf("second keeper: code %d, stderr %q", code, errb.String())
 	}
 }
 
@@ -192,11 +80,11 @@ boot = true
 // owner's message and queues nothing.
 func TestExternalServiceThroughForemanCommands(t *testing.T) {
 	home := keeperHome(t, externalService)
-	all, err := loadKeeperServices(home)
+	all, err := keepercmd.Services(home)
 	if err != nil || all["ollama"] == nil || all["ollama"].Repo != "" {
 		t.Fatalf("load: %v %+v", err, all["ollama"])
 	}
-	if got := KeeperStatus(home); !strings.Contains(got, "ollama") || !strings.Contains(got, "外部") {
+	if got := keepercmd.Status(home); !strings.Contains(got, "ollama") || !strings.Contains(got, "外部") {
 		t.Fatalf("status:\n%s", got)
 	}
 	t.Setenv("FOREMAN_HOME", home)
@@ -208,27 +96,12 @@ func TestExternalServiceThroughForemanCommands(t *testing.T) {
 	if ents, _ := os.ReadDir(filepath.Join(home, "keeper", "inbox")); len(ents) != 0 {
 		t.Fatalf("a refused deploy was queued: %v", ents)
 	}
-	for name, f := range map[string]func(string, string) error{"restart": RequestRestart, "stop": RequestStop, "start": RequestStart} {
+	for name, f := range map[string]func(string, string) error{"restart": keepercmd.RequestRestart, "stop": keepercmd.RequestStop, "start": keepercmd.RequestStart} {
 		if err := f(home, "ollama"); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
 	if ents, _ := os.ReadDir(filepath.Join(home, "keeper", "inbox")); len(ents) != 3 {
 		t.Fatalf("inbox: %v", ents)
-	}
-}
-
-// holdKeeperLock takes the keeper's single-instance lock the way a running
-// `foreman keeper` holds it, until the test ends.
-func holdKeeperLock(t *testing.T, home string) {
-	t.Helper()
-	testkit.Mkdir(t, filepath.Join(home, "run"))
-	lf, err := os.OpenFile(filepath.Join(home, "run", "keeper.lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { lf.Close() })
-	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		t.Fatal(err)
 	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"io"
 	"os"
 	"path/filepath"
@@ -68,7 +69,7 @@ func runConfig(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "foreman config check: FOREMAN_HOME is not set")
 		return 1
 	}
-	_, eff, err := loadKeeperWithServices(home, candidates, servicesText)
+	_, eff, err := keepercmd.LoadWithServices(home, candidates, servicesText)
 	if err != nil {
 		fmt.Fprintln(stderr, "foreman config check:", err)
 		return 1

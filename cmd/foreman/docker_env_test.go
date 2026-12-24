@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,11 +47,11 @@ func newDockerKeeper(t *testing.T, servicesTOML string) *dockerKeeper {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("FAKE_DOCKER_LOG", dk.logFile)
 	t.Setenv("FAKE_DOCKER_STATE", filepath.Join(work, "state"))
-	all, eff, err := loadKeeper(home)
+	all, eff, err := keepercmd.Load(home)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if dk.k, err = newKeeper(home, dk.clk, dk.notices, all, eff); err != nil {
+	if dk.k, err = keepercmd.NewKeeper(home, dk.clk, dk.notices, all, eff); err != nil {
 		t.Fatal(err)
 	}
 	// Stands in for `foreman source fetch`: a local clone, no network.
@@ -92,7 +93,7 @@ func (dk *dockerKeeper) composeCalls() []string {
 // deployed ships web once, so there is a release that runs.
 func (dk *dockerKeeper) deployed(t *testing.T) {
 	t.Helper()
-	if err := RequestDeploy(dk.home, "web", "", false); err != nil {
+	if err := keepercmd.RequestDeploy(dk.home, "web", "", false); err != nil {
 		t.Fatal(err)
 	}
 	dk.poll(t)
@@ -151,7 +152,7 @@ func TestKeeperDockerEnvEditRecreates(t *testing.T) {
 	if got := dk.composeCalls()[before:]; len(got) != 1 || got[0] != want {
 		t.Fatalf("compose calls after the edit:\n%s\nwant %s", strings.Join(got, "\n"), want)
 	}
-	m, err := loadKeeperServices(dk.home)
+	m, err := keepercmd.Services(dk.home)
 	if err != nil || m["web"].Env["GREETING"] != "bonjour" || m["web"].Env["DSN_FILE"] != "/srv/s/db.dsn" {
 		t.Fatalf("services after the edit: %v %v", m["web"].Env, err)
 	}
@@ -175,7 +176,7 @@ func TestKeeperDockerEnvEditRollsBack(t *testing.T) {
 	if strings.Join(greetings, ",") != "GREETING=boom,GREETING=hello" {
 		t.Fatalf("compose calls: %v", greetings)
 	}
-	m, err := loadKeeperServices(dk.home)
+	m, err := keepercmd.Services(dk.home)
 	if err != nil || m["web"].Env["GREETING"] != "hello" {
 		t.Fatalf("services after the rollback: %v %v", m["web"].Env, err)
 	}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"io"
 	"os"
 	"path/filepath"
@@ -38,7 +39,7 @@ func runConfigPropose(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "foreman config propose:", err)
 		return 1
 	}
-	all, err := loadKeeperServices(home)
+	all, err := keepercmd.Services(home)
 	if err != nil {
 		fmt.Fprintln(stderr, "foreman config propose:", err)
 		return 1

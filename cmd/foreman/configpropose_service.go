@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"io"
 	"os"
 
@@ -70,7 +71,7 @@ func runConfigProposeService(args []string, stdout, stderr io.Writer) int {
 // projects as the last word) and queues it.
 func queueNewService(home string, e services.Edit) (string, error) {
 	id, err := configedit.Propose(home, e, func(after []byte) error {
-		_, _, err := loadKeeperWithServices(home, nil, after)
+		_, _, err := keepercmd.LoadWithServices(home, nil, after)
 		return err
 	})
 	if err != nil {

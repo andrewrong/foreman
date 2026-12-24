@@ -19,9 +19,6 @@ const (
 	longSentinel = "LEAKSENTINEL.long.0123456789.abcdefghij.klmnop"
 )
 
-const leakRolesTOML = "[role.intake]\ntimeout = \"20m\"\n[role.planner]\ntimeout = \"20m\"\n[role.coder]\ntimeout = \"20m\"\n" +
-	"[role.reviewer]\ntimeout = \"20m\"\n[role.rescuer]\ntimeout = \"20m\"\n[role.diagnoser]\ntimeout = \"20m\"\n[role.improver]\ntimeout = \"20m\"\n"
-
 // leakScenario is one way a command is run with a secret injected. The secret
 // is placed in the secrets directory (file content and mode) and in the model
 // token environment variable.

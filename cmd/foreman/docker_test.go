@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,7 +43,7 @@ exit 0
 func TestKeeperWiresDockerWay(t *testing.T) {
 	dk := newDockerKeeper(t, dockerService)
 	home, k, clk, sha, logFile := dk.home, dk.k, dk.clk, dk.sha, dk.logFile
-	if err := RequestDeploy(home, "web", "", false); err != nil {
+	if err := keepercmd.RequestDeploy(home, "web", "", false); err != nil {
 		t.Fatal(err)
 	}
 	if err := k.Poll(context.Background()); err != nil {
@@ -62,7 +63,7 @@ func TestKeeperWiresDockerWay(t *testing.T) {
 	if err := k.Poll(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	status := KeeperStatus(home)
+	status := keepercmd.Status(home)
 	if !strings.Contains(status, "web") || !strings.Contains(status, sha[:8]) || !strings.Contains(status, "运行中") {
 		t.Errorf("status:\n%s", status)
 	}

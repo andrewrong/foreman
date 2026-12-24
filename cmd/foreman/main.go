@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/andrewrong/foreman/internal/app/stages"
+	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"io"
 	"os"
 	"os/signal"
@@ -110,7 +111,7 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 	if n > 0 {
 		_, _ = io.WriteString(stdout, app.RedactNotice(n))
 	}
-	_, _ = io.WriteString(stdout, KeeperStatus(home))
+	_, _ = io.WriteString(stdout, keepercmd.Status(home))
 	return 0
 }
 
@@ -123,7 +124,7 @@ func runKeeper(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return RunKeeper(ctx, os.Getenv("FOREMAN_HOME"), stdout, stderr)
+	return keepercmd.Run(ctx, os.Getenv("FOREMAN_HOME"), stdout, stderr)
 }
 
 // runDeploy is `foreman deploy <service> [commit]`: the owner's deploy, queued
@@ -149,7 +150,7 @@ func runDeploy(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 2 {
 		sha = args[1]
 	}
-	if err := RequestDeploy(home, args[0], sha, takeover); err != nil {
+	if err := keepercmd.RequestDeploy(home, args[0], sha, takeover); err != nil {
 		fmt.Fprintf(stderr, "foreman deploy: %v\n", err)
 		return 1
 	}
@@ -172,18 +173,18 @@ func lifecycleUsage(verb string) string {
 // foremand included only when named, on the version it runs, through the
 // keeper's drain path (never kill foremand directly, D-140).
 func runRestart(args []string, stdout, stderr io.Writer) int {
-	return runLifecycle("restart", RequestRestart, "已提交 %s 的重启请求：keeper 会先让它排空、做完手头的 Run，再重启并检查健康；结果见 foreman status 或 keeper 的输出\n", args, stdout, stderr)
+	return runLifecycle("restart", keepercmd.RequestRestart, "已提交 %s 的重启请求：keeper 会先让它排空、做完手头的 Run，再重启并检查健康；结果见 foreman status 或 keeper 的输出\n", args, stdout, stderr)
 }
 
 // runStop and runStart are `foreman stop|start <service>` (D-208, D-478): the
 // owner stops a keeper-managed service (host, external or docker) until start,
 // or brings it back.
 func runStop(args []string, stdout, stderr io.Writer) int {
-	return runLifecycle("stop", RequestStop, "已提交 %s 的停止请求；结果见 foreman status 或 keeper 的输出\n", args, stdout, stderr)
+	return runLifecycle("stop", keepercmd.RequestStop, "已提交 %s 的停止请求；结果见 foreman status 或 keeper 的输出\n", args, stdout, stderr)
 }
 
 func runStart(args []string, stdout, stderr io.Writer) int {
-	return runLifecycle("start", RequestStart, "已提交 %s 的启动请求；结果见 foreman status 或 keeper 的输出\n", args, stdout, stderr)
+	return runLifecycle("start", keepercmd.RequestStart, "已提交 %s 的启动请求；结果见 foreman status 或 keeper 的输出\n", args, stdout, stderr)
 }
 
 func runLifecycle(name string, req func(home, service string) error, done string, args []string, stdout, stderr io.Writer) int {

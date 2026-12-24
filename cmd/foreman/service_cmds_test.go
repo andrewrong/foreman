@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -54,7 +55,7 @@ func TestDockerStopStartThroughCli(t *testing.T) {
 	if calls := strings.Join(dk.composeCalls(), "\n"); !strings.Contains(calls, "-p web --project-directory") || !strings.Contains(calls, " stop") {
 		t.Fatalf("no docker compose stop:\n%s", calls)
 	}
-	if st := KeeperStatus(dk.home); !strings.Contains(st, "已停止（owner 停止）") {
+	if st := keepercmd.Status(dk.home); !strings.Contains(st, "已停止（owner 停止）") {
 		t.Fatalf("status after stop:\n%s", st)
 	}
 	for range 3 {
@@ -64,7 +65,7 @@ func TestDockerStopStartThroughCli(t *testing.T) {
 	if n := dk.notices.String(); strings.Contains(n, "docker 容器") || strings.Contains(n, "已恢复运行") {
 		t.Fatalf("the watch alerted about an owner stop:\n%s", n)
 	}
-	if st := KeeperStatus(dk.home); !strings.Contains(st, "已停止（owner 停止）") {
+	if st := keepercmd.Status(dk.home); !strings.Contains(st, "已停止（owner 停止）") {
 		t.Fatalf("status after the watch:\n%s", st)
 	}
 	dk.mustCLI(t, "start", "web")
@@ -73,7 +74,7 @@ func TestDockerStopStartThroughCli(t *testing.T) {
 	}
 	dk.clk.Advance(dockerway.DefaultWatchEvery)
 	dk.poll(t)
-	if st := KeeperStatus(dk.home); strings.Contains(st, "owner 停止") || !strings.Contains(st, "运行中") {
+	if st := keepercmd.Status(dk.home); strings.Contains(st, "owner 停止") || !strings.Contains(st, "运行中") {
 		t.Fatalf("status after start:\n%s", st)
 	}
 	if n := dk.notices.String(); strings.Contains(n, "恢复运行") || !strings.Contains(n, "已启动") {

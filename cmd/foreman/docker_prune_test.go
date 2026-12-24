@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,11 +52,11 @@ func TestKeeperWiresDockerPrune(t *testing.T) {
 	rt := filepath.Join(dk.home, "config", "runtime.toml")
 	b, _ := os.ReadFile(rt)
 	testkit.WriteFileMode(t, rt, string(b)+"[docker_prune]\napply = true\n", 0o600)
-	all, eff, err := loadKeeper(dk.home)
+	all, eff, err := keepercmd.Load(dk.home)
 	if err != nil {
 		t.Fatal(err)
 	}
-	k2, err := newKeeper(dk.home, dk.clk, dk.notices, all, eff)
+	k2, err := keepercmd.NewKeeper(dk.home, dk.clk, dk.notices, all, eff)
 	if err != nil {
 		t.Fatal(err)
 	}
