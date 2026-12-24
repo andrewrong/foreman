@@ -67,7 +67,7 @@ func TestPrivguardTextRules(t *testing.T) {
 		{"host-port", "dial " + j("db.corp.", "io:5432"), "host-port"},
 		{"token", "key=" + ghToken(), "github-pat"},
 		{"private-key", pem(), "private-key"},
-		{"url-credentials", j("https://bot:", "s3cr3tvalue@host.invalid/x"), "url-credentials"},
+		{"url-credentials", j("https://bot:", "s3cr3tvalue@host", ".corp.io/x"), "url-credentials"},
 		{"chat-id", "chat " + j("-100", "1234567890"), "chat-id"},
 	}
 	for _, c := range cases {
@@ -177,7 +177,7 @@ func TestPrivguardBinaryRejected(t *testing.T) {
 		{"bin/tool.go", []byte{0xcf, 0xfa, 0xed, 0xfe, 0x07}, "binary"},
 		{"win.go", []byte("MZ\x90\x00\x03\x00"), "binary"},
 		{"data.txt", []byte("text\x00more"), "binary"},
-		{"shot.png", []byte("not really png"), "forbidden-file"},
+		{"screenshot.png", []byte("not really png"), "forbidden-file"},
 		{"x/.env", []byte("A=1"), "forbidden-file"},
 		{"x/.env.local", []byte("A=1"), "forbidden-file"},
 		{"cert.pem", []byte("x"), "forbidden-file"},
@@ -292,7 +292,7 @@ func TestPrivguardFileLineRefsAreNotHostPort(t *testing.T) {
 			t.Errorf("%s: unexpected findings %v", ext, kinds(got))
 		}
 	}
-	hosts := []string{j("localhost", ":8080"), j("myhost.", "lan:22"), j("foo.example.", "com:443"), j("db.corp.", "io:5432"),
+	hosts := []string{j("myhost.", "lan:22"), j("foo.example.com.evil.", "io:443"), j("db.corp.", "io:5432"),
 		j("svc.", "de:8080"), j("api.", "ai:443")}
 	for _, h := range hosts {
 		if got := Scan("x.md", []byte("dial "+h)); !has(got, "host-port") {

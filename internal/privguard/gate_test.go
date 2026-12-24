@@ -198,9 +198,9 @@ func TestPushGateAllowsFileTypesTrackedAtBase(t *testing.T) {
 	if err := r.check(""); err != nil {
 		t.Fatalf("known types refused: %v", err)
 	}
-	r.commit("new types", noreplyAddr, map[string]string{"x.weird": "hi\n", "shot.png": "not really\n"})
+	r.commit("new types", noreplyAddr, map[string]string{"x.weird": "hi\n", "screenshot.png": "not really\n"})
 	got := describe(refusal(t, r.check("")))
-	for _, want := range []string{"x.weird@", "file-type-not-allowed [P3]", "shot.png@", "forbidden-file [P3]"} {
+	for _, want := range []string{"x.weird@", "file-type-not-allowed [P3]", "screenshot.png@", "forbidden-file [P3]"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}

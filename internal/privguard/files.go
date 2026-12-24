@@ -9,6 +9,12 @@ import (
 // MaxFileBytes is the P3 size limit for one file (1 MiB).
 const MaxFileBytes = 1 << 20
 
+// Size caps of the small non-screenshot assets P3 lets through (D-589).
+const (
+	MaxImageBytes = 64 << 10  // images
+	MaxMediaBytes = 256 << 10 // audio and fonts
+)
+
 func allowedExts() map[string]bool {
 	return map[string]bool{
 		".go": true, ".mod": true, ".sum": true, ".md": true, ".yaml": true, ".yml": true,
@@ -26,12 +32,12 @@ func allowedBases() map[string]bool {
 }
 
 // forbiddenExts are rejected even if someone adds them to the allowlist: keys,
-// databases, screenshots and archives.
+// databases, unscaled photos and archives. Small assets are the exception (D-589).
 func forbiddenExts() map[string]bool {
 	return map[string]bool{
 		".db": true, ".sqlite": true, ".sqlite3": true, ".pem": true, ".key": true, ".p12": true,
-		".pfx": true, ".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true,
-		".bmp": true, ".heic": true, ".ico": true, ".zip": true, ".tar": true, ".gz": true,
+		".pfx": true,
+		".bmp": true, ".heic": true, ".zip": true, ".tar": true, ".gz": true,
 		".tgz": true, ".bz2": true, ".xz": true, ".7z": true, ".rar": true, ".exe": true,
 		".dll": true, ".so": true, ".dylib": true, ".a": true, ".o": true,
 	}
@@ -61,9 +67,16 @@ func checkFileKnown(name string, content []byte, known map[string]bool) []Findin
 	add := func(kind string) { out = append(out, Finding{Rule: RuleFiles, Kind: kind, File: name}) }
 	base := path.Base(strings.ReplaceAll(name, `\`, "/"))
 	ext := strings.ToLower(path.Ext(base))
+	caps := assetCaps()
+	limit, isAsset := caps[ext]
 	switch {
+	case envTemplate(base):
 	case base == ".env" || strings.HasPrefix(base, ".env."):
 		add("forbidden-file")
+	case isAsset:
+		if screenshotName(name) || len(content) > limit {
+			add("forbidden-file")
+		}
 	case forbiddenExts()[ext]:
 		add("forbidden-file")
 	case !allowedExts()[ext] && !allowedBases()[base] && !known[ext] && !known[base]:
@@ -72,7 +85,11 @@ func checkFileKnown(name string, content []byte, known map[string]bool) []Findin
 	if len(content) > MaxFileBytes {
 		add("too-large")
 	}
-	if isBinary(content) {
+	if binaryAsset(ext) {
+		if hasMagic(content) { // a native binary is not an asset by its name
+			add("binary")
+		}
+	} else if isBinary(content) {
 		add("binary")
 	}
 	return out
@@ -81,14 +98,21 @@ func checkFileKnown(name string, content []byte, known map[string]bool) []Findin
 // A PE file starts with MZ and always has NUL bytes in its header, so the NUL
 // check below covers it without rejecting text that merely starts with MZ.
 func isBinary(b []byte) bool {
-	for _, m := range magics() {
-		if bytes.HasPrefix(b, m) {
-			return true
-		}
+	if hasMagic(b) {
+		return true
 	}
 	head := b
 	if len(head) > 8000 {
 		head = head[:8000]
 	}
 	return bytes.IndexByte(head, 0) >= 0
+}
+
+func hasMagic(b []byte) bool {
+	for _, m := range magics() {
+		if bytes.HasPrefix(b, m) {
+			return true
+		}
+	}
+	return false
 }

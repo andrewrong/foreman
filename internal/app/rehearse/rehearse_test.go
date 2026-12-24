@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/privguard"
 )
 
 // gitRepo makes a real repository with one commit holding files.
@@ -85,6 +86,41 @@ func TestRehearsalPrivguardStrictTree(t *testing.T) {
 	d2 := checkoutOf(t, clean)
 	if st := StrictTree(context.Background(), d2, nil); !st.OK {
 		t.Fatalf("clean tree failed: %+v", st)
+	}
+}
+
+// D-589: the full-tree rehearsal scan uses the same relaxed rule set as the
+// per-PR gate: reserved hosts, env templates, small assets and fake keys pass;
+// LAN addresses, real-looking tokens, screenshots and big images still fail.
+func TestRehearsalPrivguardRelaxedRules(t *testing.T) {
+	pem := "-----BEG" + "IN PRIV" + "ATE KEY-----"
+	end := "-----E" + "ND PRIV" + "ATE KEY-----"
+	ok := gitRepo(t, map[string]string{
+		"a.go":                  "package a\n",
+		".env.example":          "URL=http://localhost:3000\nAPI=https://api.example.com:443\n",
+		"web/logo.png":          "\x89PNG\x00\x01",
+		"web/font.woff2":        "wOF2\x00\x01",
+		"doc/run.md":            "db at host.docker.internal:5432 and 0.0.0.0:80\n",
+		"t/redact.go":           "x := \"" + pem + "\\nsecret\\n" + end + "\"\n",
+		"t/dsn.go":              "dsn := \"postgres://app:" + "pw1pw1pw@local" + "host:5432/db\"\n",
+		"t/tok.go":              "t := \"" + "gh" + "p_R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a\" // gitleaks:allow\n",
+		".privguard/allow.yaml": "reasons: []\n",
+	})
+	if st := StrictTree(context.Background(), checkoutOf(t, ok), nil); !st.OK {
+		t.Fatalf("relaxed inputs must pass the rehearsal scan: %s", st.Detail)
+	}
+	bad := gitRepo(t, map[string]string{
+		".env":               "A=1\n",
+		"web/screenshot.png": "\x89PNG\x00\x01",
+		"web/big.png":        "\x89PNG\x00" + strings.Repeat("x", privguard.MaxImageBytes),
+		"doc/lan.md":         "host " + "10.20." + "30.40 and " + "100.64." + "1.2\n",
+		"t/tok.go":           "t := \"" + "gh" + "p_R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a\"\n",
+	})
+	st := StrictTree(context.Background(), checkoutOf(t, bad), nil)
+	for _, want := range []string{".env", "web/screenshot.png", "web/big.png", "doc/lan.md", "t/tok.go"} {
+		if !strings.Contains(st.Detail, want) {
+			t.Errorf("detail lacks %s: %s", want, st.Detail)
+		}
 	}
 }
 

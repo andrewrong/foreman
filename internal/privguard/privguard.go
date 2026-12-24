@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"path"
 	"regexp"
 	"sort"
 	"strings"
@@ -149,10 +150,8 @@ func Redact(text string) string { return defaultScanner().Redact(text) }
 // Scan is Scan with this scanner's config.
 func (sc *Scanner) Scan(name string, content []byte) []Finding {
 	out := checkFile(name, content)
-	for _, f := range out {
-		if f.Kind == "binary" || f.Kind == "too-large" {
-			return out // refused already; not read line by line
-		}
+	if skipsText(strings.ToLower(path.Ext(name)), content, out) {
+		return out // refused or a binary asset; not read line by line
 	}
 	return append(out, sc.ScanText(name, string(content))...)
 }
@@ -198,12 +197,15 @@ func (sc *Scanner) matching(text string) *Scanner {
 // scanLine applies the text rules to one line reported as name:lineNo.
 func (sc *Scanner) scanLine(name string, lineNo int, line string) []Finding {
 	var out []Finding
-	allowed := false
+	allowed, glAllowed := false, strings.Contains(line, gitleaksAllow)
 	if m := allowMarker.FindStringSubmatch(line); m != nil && sc.reasons[m[1]] {
 		allowed = true
 	}
 	for _, h := range sc.hits(line) {
 		if allowed && !h.secret {
+			continue
+		}
+		if glAllowed && h.secret && !h.own {
 			continue
 		}
 		if h.secret && sc.prints[h.kind+":"+Fingerprint(line[h.s:h.e])] {
@@ -238,6 +240,7 @@ func (sc *Scanner) Redact(text string) string {
 type hit struct {
 	rule, kind string
 	secret     bool
+	own        bool // an own secret: no marker exempts it
 	s, e       int
 }
 
@@ -257,7 +260,7 @@ func (sc *Scanner) hits(line string) []hit {
 			if r.keep != nil && !r.keep(line, s, e) {
 				continue
 			}
-			hs = append(hs, hit{r.rule, r.kind, r.secret, s, e})
+			hs = append(hs, hit{rule: r.rule, kind: r.kind, secret: r.secret, s: s, e: e})
 		}
 	}
 	hs = append(hs, sc.gl.blockingHits("", line)...)
@@ -267,7 +270,7 @@ func (sc *Scanner) hits(line string) []hit {
 			if i < 0 {
 				break
 			}
-			hs = append(hs, hit{rule: RuleSecrets, kind: ownKind, secret: true, s: from + i, e: from + i + len(o)})
+			hs = append(hs, hit{rule: RuleSecrets, kind: ownKind, secret: true, own: true, s: from + i, e: from + i + len(o)})
 			from += i + len(o)
 		}
 	}
@@ -302,7 +305,7 @@ func (sc *Scanner) Advise(name, text string) []Finding {
 	}
 	var out []Finding
 	for i, line := range strings.Split(text, "\n") {
-		if len(sc.gl.scan(sc.gl.generic, "", line)) > 0 && len(sc.hits(line)) == 0 {
+		if !strings.Contains(line, gitleaksAllow) && len(sc.gl.scan(sc.gl.generic, "", line)) > 0 && len(sc.hits(line)) == 0 {
 			out = append(out, Finding{Rule: RuleSecrets, Kind: genericKind, File: name, Line: i + 1})
 		}
 	}
