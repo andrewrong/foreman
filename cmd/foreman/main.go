@@ -7,6 +7,8 @@ import (
 	"flag"
 	"fmt"
 	"github.com/andrewrong/foreman/internal/app/stages"
+	"github.com/andrewrong/foreman/internal/cli/clicore"
+	"github.com/andrewrong/foreman/internal/cli/configcmd"
 	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"io"
 	"os"
@@ -43,7 +45,7 @@ func commands() map[string]command {
 	return map[string]command{"version": runVersion, "daemon": runDaemon, "status": runStatus,
 		"resume": runResume, "continue": runResume, "cancel": runCancel, "answer": runAnswer, "asks": runAsks, "note": runNote, "agy": runAgy, "resume-all": runResumeAll, "req": runReq, "onboard": runOnboard,
 		"keeper": runKeeper, "deploy": runDeploy, "restart": runRestart, "stop": runStop, "start": runStart, "logs": runLogs, "result": runResult, "runs": runRuns, "l0": runL0,
-		"verify": runVerify, "hook": runHook, "draft": runDraft, "config": runConfig, "ship": runShip, "source": runSource, "prod": runProd, "window": runWindow, "quota": runQuota, "worktree": runWorktree, "privguard": runPrivguard, "web": runWeb, "release": runRelease, "tools": runTools}
+		"verify": runVerify, "hook": runHook, "draft": runDraft, "config": configcmd.Run, "ship": runShip, "source": runSource, "prod": runProd, "window": runWindow, "quota": runQuota, "worktree": runWorktree, "privguard": runPrivguard, "web": runWeb, "release": runRelease, "tools": runTools}
 }
 
 const usage = "usage: foreman version | daemon | status | resume <req> [--reason <text>] | continue <req> [--reason <text>] | cancel <req> | answer <Q-id> <option-id> [--reason <text>] | asks | note <text> | note list | note done <id> | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | onboard rehearse <project> | keeper | deploy <service> [commit] | restart <service> | stop <service> | start <service> | logs <service> [--tail N] [--since D] | result check <result.json> | runs waste [--since 24h] | runs time <req> | verify [--full] [--plan] | cpu [--weight auto|light|medium|heavy] -- <command> [args...] | hook pre-commit | draft check <file>... | draft submit <file> | config check [--services <file>] | config propose <service> <key> <value> --reason <text> [--by <name>] | config propose-service <name> --file <toml> --reason <text> [--by <name>] | config proposal <id> | source fetch <owner/repo> --dir <path> | prod [--as <name>] <project> list|log|sql|http|audit | ship [--dry-run] [--check [--with <branch>]...] [--no-deploy] [--only-deploy] [--skip size|deadcode|advisor] [--no-red-check <branch>] <branch>... | worktree sweep [--repo <dir>] [--under <subdir>] [--idle <duration>] [--apply] | privguard scan <dir> | web | window add <id> | window <id> [-c] | window note <id> <text|-> | window list"
@@ -158,12 +160,6 @@ func runDeploy(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// wantsHelp reports whether args ask for usage (-h or --help), which must
-// print it and do nothing (D-590).
-func wantsHelp(args []string) bool {
-	return slices.Contains(args, "-h") || slices.Contains(args, "--help")
-}
-
 // lifecycleUsage is the Chinese usage of restart, start and stop (D-590).
 func lifecycleUsage(verb string) string {
 	return "用法：foreman " + verb + " <服务名>（必须写明服务名；重启 foreman 自己要写 foreman restart " + deploy.SelfName + "）"
@@ -188,7 +184,7 @@ func runStart(args []string, stdout, stderr io.Writer) int {
 }
 
 func runLifecycle(name string, req func(home, service string) error, done string, args []string, stdout, stderr io.Writer) int {
-	if wantsHelp(args) {
+	if clicore.WantsHelp(args) {
 		fmt.Fprintln(stdout, lifecycleUsage(name))
 		return 0
 	}

@@ -1,11 +1,11 @@
-package main
+package configcmd
 
 import (
 	"fmt"
-	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"io"
 	"os"
 
+	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"github.com/andrewrong/foreman/internal/keeper/configedit"
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/keeper/services"
@@ -13,12 +13,12 @@ import (
 
 const configProposeServiceUsage = "usage: foreman config propose-service <name> --file <toml fragment> --reason <text> [--by <name>]"
 
-// runConfigProposeService is `foreman config propose-service` (D-467): an AI
+// runProposeService is `foreman config propose-service` (D-467): an AI
 // window proposes a whole new [services.<name>] table. The fragment is applied
 // to the live services file and judged with the keeper's own loader before
 // anything is queued, so a refused proposal fails here with the reason; an
 // accepted one is queued and still needs the owner's tap.
-func runConfigProposeService(args []string, stdout, stderr io.Writer) int {
+func runProposeService(args []string, stdout, stderr io.Writer) int {
 	var pos []string
 	var file string
 	e := services.Edit{Proposer: "ai"}

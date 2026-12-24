@@ -1,36 +1,36 @@
-package main
+package configcmd
 
 import (
 	"context"
 	"fmt"
-	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/app"
+	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"github.com/andrewrong/foreman/internal/config/schema"
 )
 
 const configCheckUsage = "usage: foreman config check [--services <file>] [<project-file>...] | foreman config propose|propose-service|env-split|env-join|proposal"
 
-// runConfig is `foreman config check` (D-307): loads the live config of
+// Run is `foreman config check` (D-307): loads the live config of
 // FOREMAN_HOME with this binary's own schema, the way the keeper does, and
 // exits 0 when it is accepted, 1 (reason on stderr) when it is not. Read-only;
 // the keeper runs it on a release before rolling back to it.
-func runConfig(args []string, stdout, stderr io.Writer) int {
+func Run(args []string, stdout, stderr io.Writer) int {
 	if len(args) >= 1 && args[0] == "propose" {
-		return runConfigPropose(args[1:], stdout, stderr)
+		return runPropose(args[1:], stdout, stderr)
 	}
 	if len(args) >= 1 && args[0] == "propose-service" {
-		return runConfigProposeService(args[1:], stdout, stderr)
+		return runProposeService(args[1:], stdout, stderr)
 	}
 	if len(args) >= 1 && (args[0] == "env-split" || args[0] == "env-join") {
-		return runConfigEnvMove(strings.TrimPrefix(args[0], "env-"), args[1:], stdout, stderr)
+		return runEnvMove(strings.TrimPrefix(args[0], "env-"), args[1:], stdout, stderr)
 	}
 	if len(args) >= 1 && args[0] == "proposal" {
-		return runConfigProposal(args[1:], stdout, stderr)
+		return runProposal(args[1:], stdout, stderr)
 	}
 	if len(args) < 1 || args[0] != "check" {
 		fmt.Fprintln(stderr, configCheckUsage)

@@ -1,12 +1,12 @@
-package main
+package configcmd
 
 import (
 	"fmt"
-	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"io"
 	"os"
 	"path/filepath"
 
+	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"github.com/andrewrong/foreman/internal/keeper/configedit"
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/keeper/services"
@@ -14,11 +14,11 @@ import (
 
 const configProposeUsage = "usage: foreman config propose <service> <key> <value> --reason <text> [--by <name>]"
 
-// runConfigPropose is `foreman config propose` (D-377): an AI window or
+// runPropose is `foreman config propose` (D-377): an AI window or
 // session proposes one non-secret change of a service declaration. The same
 // validation the keeper applies runs first, so a refused proposal fails here
 // with the reason; an accepted one is queued and still needs the owner's tap.
-func runConfigPropose(args []string, stdout, stderr io.Writer) int {
+func runPropose(args []string, stdout, stderr io.Writer) int {
 	e := services.Edit{Proposer: "ai"}
 	pos, ok := parseReasonBy(args, &e)
 	if !ok {
@@ -60,8 +60,8 @@ func runConfigPropose(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// runConfigProposal is `foreman config proposal <id>`: where a proposal stands.
-func runConfigProposal(args []string, stdout, stderr io.Writer) int {
+// runProposal is `foreman config proposal <id>`: where a proposal stands.
+func runProposal(args []string, stdout, stderr io.Writer) int {
 	home := os.Getenv("FOREMAN_HOME")
 	if len(args) != 1 || home == "" || filepath.Base(args[0]) != args[0] {
 		fmt.Fprintln(stderr, "usage: foreman config proposal <id> (FOREMAN_HOME must be set)")
