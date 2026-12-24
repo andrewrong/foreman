@@ -381,3 +381,34 @@ func TestGoCacheTrimSkipWarnsOnTick(t *testing.T) {
 		t.Errorf("an old entry survived once the cache was idle (err %v)", err)
 	}
 }
+
+// test:tick-sweeps-gate-and-health-leftovers (D-601): the Tick reclaims an old
+// gate scratch (fg.<pid>) and an old health dir (fm-hl-<tag>) and keeps the
+// young ones.
+func TestTickSweepsGateAndHealthLeftovers(t *testing.T) {
+	ctx := context.Background()
+	s, _ := multiEnv(t, newTestProject().project("a"))
+	root := t.TempDir()
+	s.d.TmpRoot = root
+	now := fsNow(t, root)
+	week := 8 * 24 * time.Hour
+
+	oldGate := ageDir(t, root, "fg.1234567", now, week)
+	oldHealth := ageDir(t, root, "fm-hl-0a1b2c", now, week)
+	youngGate := ageDir(t, root, "fg.7654321", now, time.Minute)
+	youngHealth := ageDir(t, root, "fm-hl-1a2b3c", now, time.Minute)
+
+	if _, err := s.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{oldGate, oldHealth} {
+		if _, err := os.Lstat(p); !os.IsNotExist(err) {
+			t.Errorf("%s survived the Tick (err %v)", filepath.Base(p), err)
+		}
+	}
+	for _, p := range []string{youngGate, youngHealth} {
+		if _, err := os.Lstat(p); err != nil {
+			t.Errorf("young %s was reclaimed: %v", filepath.Base(p), err)
+		}
+	}
+}

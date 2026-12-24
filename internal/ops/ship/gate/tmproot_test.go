@@ -87,3 +87,19 @@ func TestShipGateExportsTmpRoot(t *testing.T) {
 		t.Errorf("missing root: command env = %q, want FOREMAN_TMP_ROOT empty and TMPDIR untouched", got)
 	}
 }
+
+// test:ship-gate-removes-read-only-tmp (D-601): a gate command that leaves a
+// read-only tree (a Go module cache) in its TMPDIR does not leave the fg.*
+// directory behind: the directory is made writable before it is removed.
+func TestShipGateRemovesReadOnlyTmp(t *testing.T) {
+	r := newRepo(t)
+	root := t.TempDir()
+	r.g.Config.TmpRoot = root
+	script := "mkdir -p \"$TMPDIR/mod/x\" && echo v > \"$TMPDIR/mod/x/f\" && chmod 0400 \"$TMPDIR/mod/x/f\" && chmod 0500 \"$TMPDIR/mod/x\" \"$TMPDIR/mod\""
+	if _, err := r.g.sh(context.Background(), r.dir, nil, "sh", "-c", script); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := os.ReadDir(root); len(left) != 0 {
+		t.Errorf("gate scratch left behind: %v", left)
+	}
+}

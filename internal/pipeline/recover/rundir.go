@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/shorttmp"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
@@ -135,20 +136,6 @@ func SweepRunDirs(ctx context.Context, d Deps) (removed int, failed []string, er
 	return removed, failed, nil
 }
 
-// removeTree is os.RemoveAll that, when it fails, first restores owner write
-// and search permission on every directory below path and tries again: a Go
-// module cache is read-only unless the toolchain ran with -modcacherw. Symbolic
-// links are never followed (WalkDir does not, and a link is not chmod-ed).
-func removeTree(path string) error {
-	err := os.RemoveAll(path)
-	if err == nil {
-		return nil
-	}
-	_ = filepath.WalkDir(path, func(p string, d os.DirEntry, werr error) error {
-		if d != nil && d.IsDir() {
-			_ = os.Chmod(p, 0o700)
-		}
-		return nil
-	})
-	return os.RemoveAll(path)
-}
+// removeTree removes a tree whose directories may be read-only (a Go module
+// cache) and returns the error if it stays (D-601).
+func removeTree(path string) error { return shorttmp.RemoveAll(path) }

@@ -663,6 +663,7 @@ tests:
 - {"name":"test:forge-unknown-conclusion-warns-once","covers":["D-196"]}
 - {"name":"test:forge-updates-meter-from-headers","covers":["forge:FG-2"]}
 - {"name":"test:gh-mirror-feeds-prs-endpoint","covers":["D-494"]}
+- {"name":"test:git-checkout-removes-read-only-tree","covers":["D-601"]}
 - {"name":"test:git-checkout-tmp-root","covers":["D-529"]}
 - {"name":"test:github-ci-action-required-reaches-owner","covers":["D-196","D-266"]}
 - {"name":"test:github-ci-conclusions-decide-l1","covers":["D-196"]}
@@ -1575,6 +1576,7 @@ tests:
 - {"name":"test:ship-gate-holds-go-cache-lock","covers":["D-599"]}
 - {"name":"test:ship-gate-redcheck","covers":["D-267"]}
 - {"name":"test:ship-gate-relevant-tests","covers":["D-267"]}
+- {"name":"test:ship-gate-removes-read-only-tmp","covers":["D-601"]}
 - {"name":"test:ship-gate-set-dir","covers":["D-344"]}
 - {"name":"test:ship-gate-size-report","covers":["D-267"]}
 - {"name":"test:ship-gate-slow-collects-failures","covers":["D-330"]}
@@ -1771,6 +1773,7 @@ tests:
 - {"name":"test:testtrace-honours-retires-and-baseline","covers":["D-303"]}
 - {"name":"test:tick-error-logged-at-error","covers":["D-509"]}
 - {"name":"test:tick-error-notified-once","covers":["D-151"]}
+- {"name":"test:tick-sweeps-gate-and-health-leftovers","covers":["D-601"]}
 - {"name":"test:tick-sweeps-tmp-root-periodically","covers":["D-569","D-570"]}
 - {"name":"test:tmp-gauge-reads-root","covers":["D-569"]}
 - {"name":"test:tmp-gocache-keeps-refreshed-entry","covers":["D-575"]}
@@ -1786,6 +1789,8 @@ tests:
 - {"name":"test:tmp-low-watermark-holds-and-notifies","covers":["D-569"]}
 - {"name":"test:tmp-reclaim-ignores-home-tag","covers":["D-569"]}
 - {"name":"test:tmp-reclaim-keeps-registered-windows","covers":["D-569"]}
+- {"name":"test:tmp-reclaim-takes-gate-and-health-leftovers","covers":["D-601"]}
+- {"name":"test:tmp-remove-all-clears-read-only-trees","covers":["D-601"]}
 - {"name":"test:tmp-root-applied-by-compose","covers":["D-499"]}
 - {"name":"test:tmp-root-config","covers":["D-499"]}
 - {"name":"test:tmp-root-limit-resolved","covers":["D-502"]}
@@ -1794,7 +1799,9 @@ tests:
 - {"name":"test:tmp-root-unusable-is-an-error","covers":["D-499"]}
 - {"name":"test:tmp-sweep-age-bound","covers":["D-569"]}
 - {"name":"test:tmp-sweep-keeps-protected-and-live","covers":["D-569"]}
+- {"name":"test:tmp-sweep-reclaims-leftover-kinds","covers":["D-601"]}
 - {"name":"test:tmp-sweep-reclaims-orphans","covers":["D-569"]}
+- {"name":"test:tmp-sweep-reports-failed-removal","covers":["D-601"]}
 - {"name":"test:tmp-window-names-follow-registry","covers":["D-569"]}
 - {"name":"test:tool-same-version","covers":["D-560"]}
 - {"name":"test:tool-versions-cell-states","covers":["D-560"]}

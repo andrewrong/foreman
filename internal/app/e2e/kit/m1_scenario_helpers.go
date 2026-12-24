@@ -93,7 +93,11 @@ func NewScriptQueue(t *testing.T) *ScriptQueue {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Cleanup(func() {
+		if err := shorttmp.RemoveAll(dir); err != nil { // D-601
+			t.Errorf("scenario dir %s not removed: %v", dir, err)
+		}
+	})
 	return &ScriptQueue{T: t, Dir: dir, ByRole: map[api.Role][]string{}, launch: map[api.Role]int{}, first: map[api.Role]chan struct{}{}}
 }
 

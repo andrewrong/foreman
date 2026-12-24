@@ -332,20 +332,13 @@ func lookPath(name, path string) (string, error) {
 	return "", fmt.Errorf("launch: warm: %s not found on PATH %q", name, path)
 }
 
-// removeAllWritable is os.RemoveAll that first restores owner write on every
-// directory below path (a Go module cache without -modcacherw is read-only).
-// It never follows symbolic links.
+// removeAllWritable is shorttmp.RemoveAll (it restores owner write on every
+// directory below path: a Go module cache without -modcacherw is read-only)
+// that reports a failure instead of dropping it (D-601).
 func removeAllWritable(path string) {
-	if os.RemoveAll(path) == nil {
-		return
+	if err := shorttmp.RemoveAll(path); err != nil {
+		slog.Warn("launch: removal failed, leftover stays", "path", path, "err", err)
 	}
-	_ = filepath.WalkDir(path, func(p string, d os.DirEntry, err error) error {
-		if err == nil && d.IsDir() {
-			_ = os.Chmod(p, 0o700)
-		}
-		return nil
-	})
-	_ = os.RemoveAll(path)
 }
 
 // finalVersionDir is where a warm build in root will live once swapIn has renamed its staging dir (root itself
