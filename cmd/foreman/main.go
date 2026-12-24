@@ -164,40 +164,21 @@ func lifecycleUsage(verb string) string {
 // foremand included only when named, on the version it runs, through the
 // keeper's drain path (never kill foremand directly, D-140).
 func runRestart(args []string, stdout, stderr io.Writer) int {
-	if wantsHelp(args) {
-		fmt.Fprintln(stdout, lifecycleUsage("restart"))
-		return 0
-	}
-	if len(args) != 1 || args[0] == "" {
-		fmt.Fprintln(stderr, lifecycleUsage("restart"))
-		return 2
-	}
-	service := args[0]
-	home := os.Getenv("FOREMAN_HOME")
-	if home == "" {
-		fmt.Fprintln(stderr, "foreman restart: FOREMAN_HOME is not set")
-		return 1
-	}
-	if err := RequestRestart(home, service); err != nil {
-		fmt.Fprintf(stderr, "foreman restart: %v\n", err)
-		return 1
-	}
-	fmt.Fprintf(stdout, "已提交 %s 的重启请求：keeper 会先让它排空、做完手头的 Run，再重启并检查健康；结果见 foreman status 或 keeper 的输出\n", service)
-	return 0
+	return runLifecycle("restart", RequestRestart, "已提交 %s 的重启请求：keeper 会先让它排空、做完手头的 Run，再重启并检查健康；结果见 foreman status 或 keeper 的输出\n", args, stdout, stderr)
 }
 
 // runStop and runStart are `foreman stop|start <service>` (D-208, D-478): the
 // owner stops a keeper-managed service (host, external or docker) until start,
 // or brings it back.
 func runStop(args []string, stdout, stderr io.Writer) int {
-	return runLifecycle("stop", RequestStop, "停止", args, stdout, stderr)
+	return runLifecycle("stop", RequestStop, "已提交 %s 的停止请求；结果见 foreman status 或 keeper 的输出\n", args, stdout, stderr)
 }
 
 func runStart(args []string, stdout, stderr io.Writer) int {
-	return runLifecycle("start", RequestStart, "启动", args, stdout, stderr)
+	return runLifecycle("start", RequestStart, "已提交 %s 的启动请求；结果见 foreman status 或 keeper 的输出\n", args, stdout, stderr)
 }
 
-func runLifecycle(name string, req func(home, service string) error, verb string, args []string, stdout, stderr io.Writer) int {
+func runLifecycle(name string, req func(home, service string) error, done string, args []string, stdout, stderr io.Writer) int {
 	if wantsHelp(args) {
 		fmt.Fprintln(stdout, lifecycleUsage(name))
 		return 0
@@ -215,7 +196,7 @@ func runLifecycle(name string, req func(home, service string) error, verb string
 		fmt.Fprintf(stderr, "foreman %s: %v\n", name, err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "已提交 %s 的%s请求；结果见 foreman status 或 keeper 的输出\n", args[0], verb)
+	fmt.Fprintf(stdout, done, args[0])
 	return 0
 }
 
