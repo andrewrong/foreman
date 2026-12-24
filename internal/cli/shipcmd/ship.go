@@ -1,4 +1,4 @@
-package main
+package shipcmd
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/cli/clicore"
 	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"io"
 	"maps"
@@ -31,8 +32,7 @@ import (
 )
 
 const (
-	githubTokenSecret = "github.token"
-	shipService       = "foreman"
+	shipService = "foreman"
 	// srtProbePkg marks a repository that carries the real-sandbox tests.
 	srtProbePkg = "internal/sandbox/probe"
 )
@@ -48,20 +48,20 @@ func srtPkgs() []string {
 	return []string{"./internal/sandbox/probe", "./internal/stage/check", "./internal/app/e2e/live"}
 }
 
-// runShip is `foreman ship` (D-267): merge task branches into the dev branch,
+// Run is `foreman ship` (D-267): merge task branches into the dev branch,
 // pass the gates and CI, push, deploy and verify.
-func runShip(args []string, stdout, stderr io.Writer) int {
-	return runShipClock(clock.Real(), args, stdout, stderr)
+func Run(args []string, stdout, stderr io.Writer) int {
+	return RunClock(clock.Real(), args, stdout, stderr)
 }
 
-// runShipClock is runShip on the given clock (C-05: tests inject a fake one).
-func runShipClock(clk clock.Clock, args []string, stdout, stderr io.Writer) int {
-	return runShipGates(clk, func(c gate.Config) ship.Gates { return gate.New(c) }, args, stdout, stderr)
+// RunClock is Run on the given clock (C-05: tests inject a fake one).
+func RunClock(clk clock.Clock, args []string, stdout, stderr io.Writer) int {
+	return RunGates(clk, func(c gate.Config) ship.Gates { return gate.New(c) }, args, stdout, stderr)
 }
 
-// runShipGates is runShipClock with the gates built by mk; tests pass a stub so
+// RunGates is RunClock with the gates built by mk; tests pass a stub so
 // the command wiring is checked without running the real tools (D-604).
-func runShipGates(clk clock.Clock, mk func(gate.Config) ship.Gates, args []string, stdout, stderr io.Writer) int {
+func RunGates(clk clock.Clock, mk func(gate.Config) ship.Gates, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("ship", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dryRun := fs.Bool("dry-run", false, "merge and gate, then restore dev; push nothing")
@@ -174,7 +174,7 @@ func buildShip(clk clock.Clock, mk func(gate.Config) ship.Gates, home, dir strin
 	if !ok {
 		return nil, fmt.Errorf("project %q: github_repo %q is not owner/name", shipService, proj.GitHubRepo)
 	}
-	tok, err := secrets.Read(eff.Runtime.SecretsDir, githubTokenSecret, secrets.Token)
+	tok, err := secrets.Read(eff.Runtime.SecretsDir, clicore.GithubTokenSecret, secrets.Token)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +192,7 @@ func buildShip(clk clock.Clock, mk func(gate.Config) ship.Gates, home, dir strin
 			Remote: cfg.Remote, Dev: cfg.DevBranch, CIBranch: cfg.CIBranch,
 			CIPoll: cfg.CIPoll.D(), CITimeout: cfg.CITimeout.D(), VerifyTimeout: cfg.VerifyTimeout.D(),
 			CleanupCmd:    cleanupCommand(cfg.CleanupCommand),
-			GateTokenFile: filepath.Join(eff.Runtime.SecretsDir, "foreman."+githubTokenSecret),
+			GateTokenFile: filepath.Join(eff.Runtime.SecretsDir, "foreman."+clicore.GithubTokenSecret),
 			LockPath:      filepath.Join(strings.TrimSpace(common), "foreman-ship.lock"), Session: shipSession(), RecordDir: filepath.Join(repo, ".local", "logs", "ship"),
 		},
 		Git: git, Clock: clk, Out: out,

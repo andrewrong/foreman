@@ -1,7 +1,9 @@
-package main
+package shipcmd_test
 
 import (
 	"context"
+	"github.com/andrewrong/foreman/internal/cli/clitest"
+	"github.com/andrewrong/foreman/internal/cli/shipcmd"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,7 +33,7 @@ func TestShipCosourcedSelection(t *testing.T) {
 		"other":   {GitHubRepo: "acme/other", DefaultBranch: "main"},
 	}}
 	var got []string
-	for _, s := range cosourced(all, eff, self) {
+	for _, s := range shipcmd.Cosourced(all, eff, self) {
 		got = append(got, s.Name)
 	}
 	if want := "foreman,foreman-web,override"; strings.Join(got, ",") != want {
@@ -43,7 +45,7 @@ func TestShipCosourcedSelection(t *testing.T) {
 // service's live version and health separately, so a web service still on the
 // old release is visible next to a daemon that switched.
 func TestShipCosourcedCurrentPerService(t *testing.T) {
-	home := shortHome(t)
+	home := clitest.ShortHome(t)
 	mk := func(name string, rel string) *services.Service {
 		s := &services.Service{Name: name, Dir: filepath.Join(home, name)}
 		testkit.Mkdir(t, filepath.Join(s.Dir, "releases", rel))
@@ -52,7 +54,7 @@ func TestShipCosourcedCurrentPerService(t *testing.T) {
 		}
 		return s
 	}
-	d := keeperDeployer{home: home, svcs: []*services.Service{mk("foreman", "newnewnew"), mk("foreman-web", "oldoldold")}}
+	d := shipcmd.NewDeployer(home, []*services.Service{mk("foreman", "newnewnew"), mk("foreman-web", "oldoldold")})
 	cur, err := d.Current(context.Background())
 	if err != nil || len(cur) != 2 {
 		t.Fatalf("Current = %+v, %v", cur, err)

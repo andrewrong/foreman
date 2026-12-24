@@ -1,9 +1,11 @@
-package main
+package shipcmd_test
 
 import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/cli/clitest"
+	"github.com/andrewrong/foreman/internal/cli/shipcmd"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -60,8 +62,8 @@ func newShipEnvWith(t *testing.T, extraShip string) *shipEnv {
 // newShipEnvFull also sets verify_timeout and whether foreman-web lags.
 func newShipEnvFull(t *testing.T, extraShip, verify string, webLags bool) *shipEnv {
 	t.Helper()
-	base := shortHome(t)
-	e := &shipEnv{t: t, webLags: webLags, home: shortHome(t), repo: filepath.Join(base, "work"), remote: filepath.Join(base, "remote.git")}
+	base := clitest.ShortHome(t)
+	e := &shipEnv{t: t, webLags: webLags, home: clitest.ShortHome(t), repo: filepath.Join(base, "work"), remote: filepath.Join(base, "remote.git")}
 	e.git(base, "init", "-q", "--bare", "-b", "dev/v1", e.remote)
 	e.git(base, "init", "-q", "-b", "dev/v1", e.repo)
 	e.git(e.repo, "config", "user.name", "t")
@@ -108,14 +110,14 @@ func newShipEnvFull(t *testing.T, extraShip, verify string, webLags bool) *shipE
 	}))
 	t.Cleanup(web.Close)
 
-	secrets := filepath.Join(shortHome(t), "secrets")
+	secrets := filepath.Join(clitest.ShortHome(t), "secrets")
 	testkit.WriteFile(t, filepath.Join(secrets, "foreman.github.token"), strings.Repeat("t", 40))
-	writeConfig(t, e.home, map[string]string{
+	clitest.WriteConfig(t, e.home, map[string]string{
 		"runtime.toml": "secrets_dir = \"" + secrets + "\"\n[parallel]\nworkers = 1\n[api]\nlisten = \"" + strings.TrimPrefix(health.URL, "http://") + "\"\n" +
 			"[web]\nlisten = \"" + strings.TrimPrefix(web.URL, "http://") + "\"\n" +
 			"[ship]\ngithub_api = \"" + gh.URL + "\"\nci_poll = \"1s\"\nci_timeout = \"1m\"\nverify_timeout = \"" + verify + "\"\n" + extraShip +
 			"[sandbox]\nsrt_path = \"/srv/srt\"\nnode_dir = \"/srv/node\"\nread_paths = [\"/srv/go\"]\ndeny_roots = [\"/srv/home\"]\n[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n",
-		"roles.toml":            leakRolesTOML,
+		"roles.toml":            clitest.LeakRolesTOML,
 		"projects/foreman.toml": "repo_path = \"/srv/foreman\"\ngithub_repo = \"acme/foreman\"\ndefault_branch = \"dev/v1\"\nl0 = [[\"true\"]]\n",
 	})
 	t.Setenv("FOREMAN_HOME", e.home)
@@ -124,7 +126,7 @@ func newShipEnvFull(t *testing.T, extraShip, verify string, webLags bool) *shipE
 
 func (e *shipEnv) ship(args ...string) (code int, out string) {
 	var o, er bytes.Buffer
-	code = run(append([]string{"ship", "--dir", e.repo}, args...), &o, &er)
+	code = shipcmd.Run(append([]string{"--dir", e.repo}, args...), &o, &er)
 	return code, o.String() + er.String()
 }
 
@@ -211,7 +213,7 @@ func TestShipCommandParityFlags(t *testing.T) {
 // runtime.toml runs in the repository after a successful deploy and its
 // "removed" lines reach the output; without the key nothing runs.
 func TestShipCommandCleanupConfig(t *testing.T) {
-	script := filepath.Join(shortHome(t), "sweep.sh")
+	script := filepath.Join(clitest.ShortHome(t), "sweep.sh")
 	testkit.WriteFileMode(t, script, "#!/bin/sh\necho \"removed $(basename $(pwd)) ($1)\"\necho noise\n", 0o755)
 	e := newShipEnvWith(t, "cleanup_command = \""+script+" --apply\"\n")
 	code, out := e.ship("--skip", "deadcode", "--skip", "advisor", "task/feature")
@@ -279,7 +281,7 @@ func TestShipCommandCosourcedLag(t *testing.T) {
 	e := newShipEnvFull(t, "", "1s", true)
 	fake := clock.NewFake(clock.Real().Now()) // the local GitHub stamps its runs with the wall time
 	var o, er bytes.Buffer
-	code := runShipClock(stepClock{fake}, []string{"--dir", e.repo, "--skip", "deadcode", "--skip", "advisor", "task/feature"}, &o, &er)
+	code := shipcmd.RunClock(stepClock{fake}, []string{"--dir", e.repo, "--skip", "deadcode", "--skip", "advisor", "task/feature"}, &o, &er)
 	out := o.String() + er.String()
 	if code != 30 {
 		t.Fatalf("exit %d, want 30:\n%s", code, out)

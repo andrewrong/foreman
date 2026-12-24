@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 
+	"github.com/andrewrong/foreman/internal/cli/clicore"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/secrets"
 	"github.com/andrewrong/foreman/internal/workspace/git"
@@ -70,7 +71,7 @@ func readSourceToken(home string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	tok, err := secrets.Read(eff.Runtime.SecretsDir, githubTokenSecret, secrets.Token)
+	tok, err := secrets.Read(eff.Runtime.SecretsDir, clicore.GithubTokenSecret, secrets.Token)
 	if err != nil {
 		return "", err
 	}

@@ -1,0 +1,28 @@
+package shipcmd
+
+import (
+	"context"
+	"io"
+
+	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/ops/ship/gate"
+
+	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/ops/ship"
+)
+
+// Test access to the unexported pieces the external tests exercise.
+func Cosourced(all map[string]*services.Service, eff *schema.Effective, svc *services.Service) []*services.Service {
+	return cosourced(all, eff, svc)
+}
+
+func GateConfig(repo, local string, rt schema.Runtime, out io.Writer) gate.Config {
+	return gateConfig(repo, local, rt, out)
+}
+
+// NewDeployer is the keeper-backed deployer over svcs.
+func NewDeployer(home string, svcs []*services.Service) interface {
+	Current(context.Context) ([]ship.Current, error)
+} {
+	return keeperDeployer{home: home, svcs: svcs}
+}
