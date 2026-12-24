@@ -28,6 +28,7 @@ func TestStaleHerdrDaemonWiring(t *testing.T) {
 		t.Fatal(err)
 	}
 	exe := filepath.Join(dir, "herdr")
+	t.Setenv("PATH", dir) // the installed herdr is the one the process runs (D-597)
 	pid, _ := testkit.Hold(t, exe, exe, dir)
 	later := time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC) // after any process started
 	if err := os.Chtimes(exe, later, later); err != nil {
