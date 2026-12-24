@@ -1359,7 +1359,7 @@ tests:
 - {"name":"test:requirement-fetch-repeats-only-for-new-lockfile","covers":["D-558"]}
 - {"name":"test:requirement-fetch-runs-no-package-scripts-under-real-srt","covers":["D-549"]}
 - {"name":"test:requirement-fetch-writes-only-its-own-cache","covers":["D-549"]}
-- {"name":"test:restart-command-queues-keeper-restart","covers":["D-161"]}
+- {"name":"test:restart-command-queues-keeper-restart","covers":["D-161","D-590"]}
 - {"name":"test:restart-drains-then-restarts-same-version","covers":["D-161"]}
 - {"name":"test:restart-recovery","covers":["D-011"]}
 - {"name":"test:restart-switches-at-drain-deadline","covers":["D-161","D-255"]}
