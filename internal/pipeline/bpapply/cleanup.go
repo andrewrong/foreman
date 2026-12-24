@@ -20,6 +20,44 @@ type Cleaner interface {
 	RefDelete(ctx context.Context, reqID, branch string) error
 }
 
+// BranchKeeper is an optional capability of a Cleaner: keep the requirement
+// branch of a dropped bundle locally (never on the project's remote) before its
+// session repository goes, because until the last part the branch exists only
+// there (D-593 6). dir is the session repository.
+type BranchKeeper interface {
+	KeepBranch(ctx context.Context, dir, branch, reqID string) error
+}
+
+// droppedReq is a dropped requirement with something left to clean.
+type droppedReq struct {
+	id, branch, repo, repoState string
+	number                      int
+	prOpen, live, bundle        bool
+}
+
+// releasable: its session repository is still there and no Run uses it.
+func (t droppedReq) releasable() bool {
+	return !t.live && t.repo != "" && (t.repoState == "active" || t.repoState == "releasing")
+}
+
+// removeRepo keeps the branch of a dropped bundle (when the Cleaner can), then
+// removes the session repository and records it; a failure leaves both for the
+// next pass. It reports whether the repository was removed.
+func removeRepo(ctx context.Context, db *sqlite.DB, c Cleaner, t droppedReq, logf func(string, ...any)) bool {
+	if k, ok := c.(BranchKeeper); ok && t.bundle {
+		if err := k.KeepBranch(ctx, t.repo, t.branch, t.id); err != nil {
+			logf("cleanup of %s: keep branch %s: %v", t.id, t.branch, err)
+			return false
+		}
+	}
+	if err := c.RemoveSessionRepo(t.repo); err != nil {
+		logf("cleanup of %s: remove session repo: %v", t.id, err)
+		return false
+	}
+	mark(ctx, db, logf, t.id, `UPDATE requirements SET session_repo_state = 'released' WHERE id = ?`)
+	return true
+}
+
 // CleanDropped is the reconciler row "dropped with a session repository, an
 // open pull request or a remote branch": delete the session repository, close
 // the pull request, delete the remote branch. cleanerOf returns the Cleaner of
@@ -30,18 +68,16 @@ type Cleaner interface {
 // returned: cleanup must not hold the other phases back. The session
 // repository stays while a Run of the requirement has not ended (its session
 // may still be using it); the pull request and the branch do not wait. It
-// reports whether a call succeeded.
+// reports whether a call succeeded. A dropped bundle (parts_total > 0) has its
+// branch kept first when the Cleaner is a BranchKeeper; when that fails the
+// session repository stays and the next pass tries again.
 func CleanDropped(ctx context.Context, db *sqlite.DB, cleanerOf func(reqID string) Cleaner, logf func(format string, args ...any)) bool {
-	type todo struct {
-		id, branch, repo, repoState string
-		number                      int
-		prOpen, live                bool
-	}
-	var list []todo
+	var list []droppedReq
 	err := db.Read(ctx, func(tx *sql.Tx) error {
 		const live = `EXISTS (SELECT 1 FROM runs u WHERE u.req_id = r.id AND u.status IN ('pending', 'running', 'killing'))`
 		rows, err := tx.QueryContext(ctx, `SELECT r.id, r.branch, COALESCE(r.session_repo, ''), r.session_repo_state,
-				COALESCE(p.number, 0), COALESCE(p.state, '') = 'open', `+live+`
+				COALESCE(p.number, 0), COALESCE(p.state, '') = 'open', `+live+`,
+				COALESCE(json_extract(r.bp, '$.parts_total'), 0) > 0
 			FROM requirements r LEFT JOIN pull_requests p ON p.req_id = r.id
 			WHERE COALESCE(r.dropped_reason, '') <> ''
 			  AND ((COALESCE(r.session_repo, '') <> '' AND r.session_repo_state IN ('active', 'releasing') AND NOT `+live+`)
@@ -52,8 +88,8 @@ func CleanDropped(ctx context.Context, db *sqlite.DB, cleanerOf func(reqID strin
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var t todo
-			if err := rows.Scan(&t.id, &t.branch, &t.repo, &t.repoState, &t.number, &t.prOpen, &t.live); err != nil {
+			var t droppedReq
+			if err := rows.Scan(&t.id, &t.branch, &t.repo, &t.repoState, &t.number, &t.prOpen, &t.live, &t.bundle); err != nil {
 				return err
 			}
 			list = append(list, t)
@@ -70,13 +106,8 @@ func CleanDropped(ctx context.Context, db *sqlite.DB, cleanerOf func(reqID strin
 		if c == nil {
 			continue
 		}
-		if !t.live && t.repo != "" && (t.repoState == "active" || t.repoState == "releasing") {
-			if err := c.RemoveSessionRepo(t.repo); err != nil {
-				logf("cleanup of %s: remove session repo: %v", t.id, err)
-			} else {
-				did = true
-				mark(ctx, db, logf, t.id, `UPDATE requirements SET session_repo_state = 'released' WHERE id = ?`)
-			}
+		if t.releasable() && removeRepo(ctx, db, c, t, logf) {
+			did = true
 		}
 		if t.prOpen && t.number > 0 {
 			if err := c.PRClose(ctx, t.id, t.number); err != nil {

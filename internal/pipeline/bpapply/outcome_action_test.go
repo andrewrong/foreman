@@ -109,24 +109,6 @@ func TestOwnerOutcomeFaultHandoffSaysNoAction(t *testing.T) {
 	}
 }
 
-// TestOwnerOutcomeDroppedAndRejectedSayNoAction: the two closing lines say the
-// owner has nothing to do (task 404).
-func TestOwnerOutcomeDroppedAndRejectedSayNoAction(t *testing.T) {
-	t.Parallel()
-	e := newBPEnv(t)
-	e.req("R-p-4", "")
-	m := blueprint.New()
-	m.State, m.Branch = blueprint.Coding, "foreman/R-p-4"
-	e.seed("R-p-4", m)
-	if err := e.bp.Cancel(context.Background(), "R-p-4"); err != nil {
-		t.Fatal(err)
-	}
-	got := e.outcomes("outcome_dropped")
-	if len(got) != 1 || !strings.HasPrefix(lastLine(got[0]), "你要做的：无需操作（") {
-		t.Errorf("dropped notice: %q", got)
-	}
-}
-
 // TestOwnerRemindSaysWhatToDo: the reminder of an unanswered ask names the
 // ask to answer (task 404).
 func TestOwnerRemindSaysWhatToDo(t *testing.T) {

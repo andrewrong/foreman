@@ -3,6 +3,7 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -184,16 +185,16 @@ func TestBundleHandedBackPartIsRevisedAndResumes(t *testing.T) {
 
 // TestBundleOwnerDropStopsAll drives D-593 6: part two cannot be done and the
 // owner drops the requirement. The whole bundle ends dropped, no pull request
-// exists or is merged and nothing reaches main. (Keeping the branch for
-// reference is not covered: before the last part it exists only in the session
-// repository, which the drop releases; see the report of task 604.)
+// exists or is merged and nothing reaches main. The branch with part one is
+// kept in the project's local keep repository as dropped/<req_id>, and never
+// on the remote.
 func TestBundleOwnerDropStopsAll(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
 	q.Push(api.RoleCoder, specConflict("part two cannot be done"))
-	f, a, clk, _ := WorldWith(t, q, 0)
+	f, a, clk, cfg := WorldWith(t, q, 0)
 	insertBundleAs(t, a, hbID)
 	mainOut, _ := f.Git.Line(context.Background(), f.Remote, "rev-parse", "refs/heads/main")
 	mainBefore := strings.TrimSpace(mainOut)
@@ -215,5 +216,13 @@ func TestBundleOwnerDropStopsAll(t *testing.T) {
 	}
 	if after, _ := f.Git.Line(context.Background(), f.Remote, "rev-parse", "refs/heads/main"); strings.TrimSpace(after) != mainBefore {
 		t.Errorf("main moved from %s to %s: nothing of a dropped bundle may be merged", mainBefore, after)
+	}
+	keep := filepath.Join(cfg.Home, "projects", cfg.Project, "dropped.git")
+	kept, err := f.Git.Line(context.Background(), keep, "log", "-1", "--format=%s", "refs/heads/dropped/"+hbID)
+	if err != nil || !strings.Contains(kept, "Sum adds two ints") {
+		t.Errorf("kept branch dropped/%s = %q (%v), want part one's commit", hbID, kept, err)
+	}
+	if out, _ := f.Git.Run(context.Background(), f.Remote, "branch", "--list", "dropped/*"); strings.TrimSpace(out) != "" {
+		t.Errorf("the kept branch reached the remote: %s", out)
 	}
 }

@@ -19,11 +19,19 @@ const accHint = "提示：验收命令在基线分支上失败是正常的（需
 // base branch is shown, not an error: the change is not made yet. It returns
 // false only when the tool environment could not be built (nothing ran).
 func checkAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file string, d model.Draft, p schema.Project, sources []string) bool {
-	var items []model.Acceptance
-	for _, b := range d.Bodies() {
+	type item struct {
+		model.Acceptance
+		part string // "部分 k：" for a bundle (ids restart in every part), else ""
+	}
+	var items []item
+	for k, b := range d.Bodies() {
+		part := ""
+		if d.Parts != nil {
+			part = fmt.Sprintf("部分 %d：", k+1)
+		}
 		for _, o := range b.Spec.Outcome {
 			if o.Verify == model.VerifyCommand {
-				items = append(items, o)
+				items = append(items, item{o, part})
 			}
 		}
 	}
@@ -53,11 +61,11 @@ func checkAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file stri
 		out, exit, err := a.Sh(ctx, dir, env, prefix, it.VerifyDetail)
 		switch {
 		case err != nil:
-			return unrunnable("item " + it.ID + " could not be started (" + firstLine(err.Error()) + ")")
+			return unrunnable("item " + it.part + it.ID + " could not be started (" + firstLine(err.Error()) + ")")
 		case exit == 0:
-			fmt.Fprintf(w, "%s: acceptance %s: passes on the base branch\n", file, it.ID)
+			fmt.Fprintf(w, "%s: %sacceptance %s: passes on the base branch\n", file, it.part, it.ID)
 		default:
-			fmt.Fprintf(w, "%s: acceptance %s: fails on the base branch (exit %d); last lines of its output:\n", file, it.ID, exit)
+			fmt.Fprintf(w, "%s: %sacceptance %s: fails on the base branch (exit %d); last lines of its output:\n", file, it.part, it.ID, exit)
 			for _, l := range rehearse.LastLines(out, rehearse.Tail) {
 				fmt.Fprintf(w, "    | %s\n", l)
 			}

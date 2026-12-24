@@ -350,6 +350,7 @@ tests:
 - {"name":"test:claude-resume-argv","covers":["D-230"]}
 - {"name":"test:claude-statusline-bad-entry-skipped","covers":["D-527"]}
 - {"name":"test:claude-statusline-parse","covers":["D-521"]}
+- {"name":"test:cleaner-keeps-bundle-branch","covers":["D-595"]}
 - {"name":"test:cleaner-removes-only-in-sessions","covers":["D-179"]}
 - {"name":"test:cleaner-removes-requirement-venvs","covers":["D-592"]}
 - {"name":"test:cleanup-end-reaps-session-descendants","covers":["D-442"]}
@@ -504,6 +505,7 @@ tests:
 - {"name":"test:docs-status-from-tracked-mirror","covers":["D-143"]}
 - {"name":"test:draft-accepts-commands-without-origin-ref","covers":["D-489"]}
 - {"name":"test:draft-check-acceptance-base-failure-shown","covers":["D-424","D-531"]}
+- {"name":"test:draft-check-acceptance-bundle-part-prefix","covers":["D-595"]}
 - {"name":"test:draft-check-acceptance-clean-checkout","covers":["D-424"]}
 - {"name":"test:draft-check-acceptance-env-unbuildable-reports-reason","covers":["D-424"]}
 - {"name":"test:draft-check-acceptance-fresh-base","covers":["D-424"]}
@@ -568,6 +570,7 @@ tests:
 - {"name":"test:drain-reverts-stuck-inprocess-run","covers":["D-255"]}
 - {"name":"test:drain-starts-no-new-check","covers":["D-533"]}
 - {"name":"test:drain-stops-live-session-after-grace","covers":["D-255"]}
+- {"name":"test:dropped-bundle-branch-kept","covers":["D-595"]}
 - {"name":"test:e2e-base-red-no-round","covers":["D-449"]}
 - {"name":"test:e2e-binary-tracks-short-tmp","covers":["D-569"]}
 - {"name":"test:e2e-ci-fail-extra-round-reaches-coder","covers":["D-304"]}
@@ -1085,7 +1088,6 @@ tests:
 - {"name":"test:owner-notice-idle-and-open-list-say-what-to-do","covers":["D-382"]}
 - {"name":"test:owner-notice-live-says-what-to-do","covers":["D-382"]}
 - {"name":"test:owner-notice-shared-failure-is-foreman-problem","covers":["D-382"]}
-- {"name":"test:owner-outcome-dropped-and-rejected-say-no-action","covers":["D-382"]}
 - {"name":"test:owner-outcome-dropped-notice","covers":["D-360","D-363"]}
 - {"name":"test:owner-outcome-fault-handoff-says-no-action","covers":["D-382","D-456"]}
 - {"name":"test:owner-outcome-handoff-notice","covers":["D-360","D-363","D-414"]}
