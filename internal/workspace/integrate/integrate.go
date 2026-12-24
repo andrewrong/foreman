@@ -30,6 +30,28 @@ type Dir struct {
 	store  HaltStore // nil: the halt lives in memory only
 	token  string    // push credential (UseToken); never written anywhere
 	guard  PushGuard // UsePushGuard; nil refuses every push
+
+	packLimit int // repack after a fetch once more packs than this
+}
+
+// DefaultPackLimit is how many packs the directory may hold before a fetch
+// repacks it (D-603).
+const DefaultPackLimit = 50
+
+// UsePackLimit sets the pack count above which a fetch repacks the directory.
+func (d *Dir) UsePackLimit(n int) {
+	d.mu.Lock()
+	d.packLimit = n
+	d.mu.Unlock()
+}
+
+// maintain repacks the directory after a fetch into it; see
+// git.Runner.RepackAbove.
+func (d *Dir) maintain(ctx context.Context) error {
+	d.mu.Lock()
+	lim := d.packLimit
+	d.mu.Unlock()
+	return d.r.RepackAbove(ctx, d.Path, filepath.Join(d.Path, ".git"), lim)
 }
 
 // Init clones the mirror (--shared) into path. The "mirror" remote is the
@@ -54,7 +76,7 @@ func Init(ctx context.Context, r *git.Runner, m *session.Mirror, path string, id
 	if err != nil {
 		return nil, err
 	}
-	d := &Dir{Path: path, Default: def, r: r.WithIdentity(id)}
+	d := &Dir{Path: path, Default: def, r: r.WithIdentity(id), packLimit: DefaultPackLimit}
 	if err := finish(d.clone(ctx, r, m, stage, url)); err != nil {
 		return nil, err
 	}
@@ -80,8 +102,10 @@ func (d *Dir) clone(ctx context.Context, r *git.Runner, m *session.Mirror, dir, 
 
 // SyncFromMirror updates refs/remotes/mirror/* from the (already updated) mirror.
 func (d *Dir) SyncFromMirror(ctx context.Context) error {
-	_, err := d.r.Run(ctx, d.Path, "fetch", "--prune", "--no-tags", "mirror")
-	return err
+	if _, err := d.r.Run(ctx, d.Path, "fetch", "--prune", "--no-tags", "mirror"); err != nil {
+		return err
+	}
+	return d.maintain(ctx)
 }
 
 // FetchFromSession fetches refs/heads/<branch> of a session repo into the
@@ -101,6 +125,9 @@ func (d *Dir) FetchFromSession(ctx context.Context, sessionRepo, branch, localRe
 	_, err := d.r.Run(ctx, d.Path, "-c", "fetch.fsckObjects=true", "fetch", "--no-tags",
 		"--no-recurse-submodules", "--", sessionRepo, "+refs/heads/"+branch+":"+localRef)
 	if err != nil {
+		return "", err
+	}
+	if err := d.maintain(ctx); err != nil {
 		return "", err
 	}
 	return d.r.Line(ctx, d.Path, "rev-parse", "--verify", "--end-of-options", localRef+"^{commit}")

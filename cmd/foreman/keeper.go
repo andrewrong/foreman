@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/app/logging"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -187,6 +189,7 @@ func RunKeeper(ctx context.Context, home string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer lock.Close()
+	logging.RaiseFileLimit(slog.New(slog.NewTextHandler(stdout, nil)))
 	k, err := newKeeper(home, clock.Real(), stdout, all, eff)
 	if err == nil {
 		err = k.Run(ctx)

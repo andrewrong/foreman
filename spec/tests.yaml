@@ -645,6 +645,7 @@ tests:
 - {"name":"test:fault-handoff-leaves-note-for-main-window","covers":["D-384"]}
 - {"name":"test:fault-handoff-resumed-by-new-release","covers":["D-368"]}
 - {"name":"test:fault-handoff-same-error-stays-with-dev-session","covers":["D-368","D-456"]}
+- {"name":"test:file-limit-target","covers":["D-603"]}
 - {"name":"test:first-project-wire-failure-skips-project","covers":["D-306"]}
 - {"name":"test:foreman-defect-result-validated","covers":["protocol-run:PF-RESULT"]}
 - {"name":"test:foreman-drain-expires","covers":["D-140"]}
@@ -787,6 +788,7 @@ tests:
 - {"name":"test:intake-rejects-local-env-acceptance","covers":["D-296"]}
 - {"name":"test:intake-telegram-turn","covers":["D-098"]}
 - {"name":"test:integrate-conflict-ref-is-default-tip","covers":["D-197"]}
+- {"name":"test:integrate-dir-repacks-past-threshold","covers":["D-603"]}
 - {"name":"test:integrate-github-answers","covers":["D-196"]}
 - {"name":"test:integrate-init-recovers-broken-dir","covers":["D-600"]}
 - {"name":"test:integrate-migration-number-collision","covers":["D-235"]}
@@ -1009,12 +1011,15 @@ tests:
 - {"name":"test:mirror-fetches-are-serialised","covers":["D-190"]}
 - {"name":"test:mirror-first-sync-stores-prs","covers":["D-494"]}
 - {"name":"test:mirror-full-refresh-every-hour","covers":["D-494"]}
+- {"name":"test:mirror-import-branch-repacks-past-threshold","covers":["D-603"]}
 - {"name":"test:mirror-open-pr-that-merged-is-updated","covers":["D-494"]}
 - {"name":"test:mirror-prunes-old-closed-prs","covers":["D-494"]}
 - {"name":"test:mirror-refetch-does-not-move-imported-branch-back","covers":["D-190"]}
 - {"name":"test:mirror-refetch-keeps-imported-branch","covers":["D-190"]}
+- {"name":"test:mirror-refetch-repacks-past-threshold","covers":["D-603"]}
 - {"name":"test:mirror-rereads-while-ci-is-pending","covers":["D-494"]}
 - {"name":"test:mirror-skips-graphql-when-unchanged","covers":["D-494"]}
+- {"name":"test:mirror-update-repacks-past-threshold","covers":["D-603"]}
 - {"name":"test:mirror-update-wait-ends-with-context","covers":["D-190"]}
 - {"name":"test:mirror-upserts-only-on-change","covers":["D-494"]}
 - {"name":"test:mirror-waits-for-the-interval","covers":["D-494"]}
@@ -1324,6 +1329,7 @@ tests:
 - {"name":"test:quota-unknown-window-skipped","covers":["D-527"]}
 - {"name":"test:r1-declared-host-validation","covers":["D-365"]}
 - {"name":"test:r1-declared-hosts-reach-sandbox","covers":["D-365"]}
+- {"name":"test:raise-file-limit-raises-soft-limit","covers":["D-603"]}
 - {"name":"test:real-sem-sweep-by-size","covers":["D-447"]}
 - {"name":"test:real-session-failures-are-classified","covers":["D-200"]}
 - {"name":"test:real-shm-orphan-sweep-by-size","covers":["D-355"]}
@@ -1526,6 +1532,7 @@ tests:
 - {"name":"test:session-policy-reads-headless-shell","covers":["D-524"]}
 - {"name":"test:session-refresh-base-branch","covers":["D-538"]}
 - {"name":"test:session-repo-create-failure-leaves-no-dir","covers":["D-600"]}
+- {"name":"test:session-repo-fsck-clean","covers":["D-603"]}
 - {"name":"test:session-repo-no-upstream","covers":["D-050"]}
 - {"name":"test:session-repo-recreated-after-release","covers":["D-179"]}
 - {"name":"test:session-resume-same-model-only","covers":["D-273"]}

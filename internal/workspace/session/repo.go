@@ -82,7 +82,7 @@ func build(ctx context.Context, r *git.Runner, m *Mirror, dir, branch, sha strin
 		return nil, err
 	}
 	for _, ref := range strings.Fields(refs) {
-		if _, err := r.Run(ctx, "", "--git-dir", gd, "update-ref", "-d", ref); err != nil {
+		if _, err := r.Run(ctx, "", "--git-dir", gd, "update-ref", "--no-deref", "-d", ref); err != nil {
 			return nil, err
 		}
 	}

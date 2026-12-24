@@ -40,7 +40,7 @@ func Open(ctx context.Context, r *git.Runner, m *session.Mirror, path string, id
 	if fi, err := os.Stat(filepath.Join(path, ".git")); err != nil || !fi.IsDir() {
 		return nil, fmt.Errorf("integrate: %s is not an integration checkout (no .git directory)", path)
 	}
-	d := &Dir{Path: path, Default: def, r: r.WithIdentity(id)}
+	d := &Dir{Path: path, Default: def, r: r.WithIdentity(id), packLimit: DefaultPackLimit}
 	want := map[string]string{
 		"remote.mirror.url": m.Dir,
 		"remote.origin.url": url,
