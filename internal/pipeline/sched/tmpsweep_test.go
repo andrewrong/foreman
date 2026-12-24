@@ -363,7 +363,7 @@ func TestGoCacheTrimSkipWarnsOnTick(t *testing.T) {
 	if strings.Contains(strings.Join(logs, "\n"), "WARNING go cache trim skipped") {
 		t.Errorf("warned after the first skip: %q", logs)
 	}
-	clk.Advance(recover.GoCacheSkipWarn + time.Minute)
+	clk.Advance(shorttmp.GoCacheSkipWarn + time.Minute)
 	if _, err := s.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}

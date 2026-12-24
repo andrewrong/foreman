@@ -166,13 +166,6 @@ func TrimGoCache(root string, now time.Time, maxBytes int64) (files int, freed, 
 	return shorttmp.TrimGoCache(dir, wall, shorttmp.GoCacheMaxAge, maxBytes)
 }
 
-// Re-exports for the tmp sweep: the Go cache cap (D-580), in-use skip and size (D-599).
-var ErrGoCacheInUse = shorttmp.ErrGoCacheInUse
-
-const GoCacheMaxBytes, GoCacheSkipWarn = shorttmp.GoCacheMaxBytes, shorttmp.GoCacheSkipWarn
-
-func GoCacheBytes(root string) int64 { return shorttmp.GoCacheBytes(filepath.Join(root, "gocache")) }
-
 // FSNow reads the file system's own idea of now: the mtime of a file made in
 // root this instant.
 func FSNow(root string) (time.Time, bool) {
