@@ -33,7 +33,7 @@ func (m Machine) RaisedCap() float64 {
 // owner or by the automatic first raise (D-299). A cap above the default with
 // no counter is a raise made before the counter existed.
 func (m Machine) Raised() bool {
-	return m.CostRaises > 0 || m.CostCap > CostCapUSD
+	return m.CostRaises > 0 || m.CostCap > m.CostBase+CostCapUSD
 }
 
 // AddCost records the cost of one finished model session under its role.
@@ -153,6 +153,8 @@ func guardValue(dim string, m Machine, ev Event) string {
 			return "conflict"
 		}
 		return "other"
+	case "parts": // D-593: the part being reviewed is the last one of its bundle (an ordinary requirement is its own last part)
+		return pick(m.PartIdx+1 < m.PartsTotal, "more", "last")
 	case "reminded":
 		return pick(m.Counters["hold_reminders"] >= 1, "yes", "no")
 	}
@@ -332,6 +334,13 @@ func applyEffect(n *Machine, old Machine, ev Event, e string) error {
 		if ev.TurnGrant > 0 {
 			n.TurnCeiling += ev.TurnGrant - TurnCeilingMin
 		}
+	case e == "advance_part": // D-593: the next part starts on the same branch with a budget of its own
+		n.PartIdx++
+		n.RepairRounds, n.Signatures, n.Counters, n.Pending, n.PostHandoff, n.RepairKind = 0, nil, map[string]int{}, nil, false, ""
+		n.InfraKey, n.InfraSame, n.ResumedFault = "", 0, ""
+		n.CostBase = old.CostTotal()
+		n.CostCap, n.CostRaises = n.CostBase+CostCapUSD, 0
+		n.TurnCeiling = max(old.TurnCeiling, old.Turns+TurnCeilingMin)
 	case e == "drop_requirement":
 		n.DropReason = strings.TrimSpace(ev.Reason)
 	}
@@ -360,6 +369,8 @@ func applySet(n *Machine, ev Event, kv string) error {
 			n.RepairRounds, n.Signatures, n.PostHandoff = 1, nil, false
 		}
 		n.Pending = stageOrder()
+	case "parts":
+		n.PartsTotal = ev.Parts
 	case "plan":
 		n.Plan = v
 	case "post_handoff":
@@ -416,6 +427,12 @@ func startSession(n *Machine, out *Outcome, ev Event) error {
 			return err
 		}
 		n.FreshRepair = true
+	case next == "part" && len(n.SessionIDs) > 0:
+		// D-593: every part is a new session on the same branch; the part's own spec is its brief.
+		out.Mode = "part"
+		if err := fresh(); err != nil {
+			return err
+		}
 	default:
 		return bad("cannot start a %s session (rounds %d, sessions %d)", next, n.RepairRounds, len(n.SessionIDs))
 	}

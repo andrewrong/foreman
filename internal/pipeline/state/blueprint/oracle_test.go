@@ -199,6 +199,10 @@ func applyGuard(m *Machine, ev *Event, dim, v string) {
 		if v == "held" {
 			ev.Release = "v1"
 		}
+	case "parts":
+		if v == "more" {
+			m.PartsTotal = 2
+		}
 	case "reminded":
 		if v == "yes" {
 			m.Counters["hold_reminders"] = 1

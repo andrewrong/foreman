@@ -35,7 +35,7 @@ func CheckInvariants(prev Machine, out Outcome) error {
 // inv1: repair rounds and every counter stay within their caps.
 func inv1(prev Machine, out Outcome) error {
 	m := out.Machine
-	if m.RepairRounds > RepairCap || (m.RepairRounds < prev.RepairRounds && out.RowID != "B101" && out.RowID != "B106") {
+	if m.RepairRounds > RepairCap || (m.RepairRounds < prev.RepairRounds && out.RowID != "B101" && out.RowID != "B106" && out.RowID != "B117") {
 		return violation("inv1", "repair_rounds %d (was %d)", m.RepairRounds, prev.RepairRounds)
 	}
 	for name, v := range m.Counters {
@@ -149,10 +149,10 @@ func inv8(prev Machine, out Outcome) error {
 		(!slices.Contains([]string{Queued, Checking, Reviewing, HoldReview}, prev.State) || total <= m.CostCap || creates) {
 		return violation("inv8", "hold_cost from %s at %.2f of %.2f (create_run %v)", prev.State, total, m.CostCap, creates)
 	}
-	if m.CostCap < prev.CostCap {
+	if m.CostCap < prev.CostCap && out.RowID != "B117" { // D-593: a new part starts a new budget
 		return violation("inv8", "cost cap lowered from %.2f to %.2f", prev.CostCap, m.CostCap)
 	}
-	if m.CostCap != prev.CostCap && m.CostCap <= total {
+	if m.CostCap != prev.CostCap && m.CostCap <= total && out.RowID != "B117" {
 		return violation("inv8", "cost cap %.2f raised to no more than the spend %.2f", m.CostCap, total)
 	}
 	for _, e := range out.Effects {
@@ -226,7 +226,7 @@ func inv12(prev Machine, out Outcome) error {
 func inv13(prev Machine, out Outcome) error {
 	m := out.Machine
 	if !m.PostHandoff {
-		if prev.PostHandoff && out.RowID != "B101" && out.RowID != "B106" {
+		if prev.PostHandoff && out.RowID != "B101" && out.RowID != "B106" && out.RowID != "B117" {
 			return violation("inv13", "post_handoff was cleared")
 		}
 		return nil

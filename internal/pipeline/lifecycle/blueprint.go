@@ -175,6 +175,8 @@ func dataEffect(ctx context.Context, tx *sql.Tx, e, reqID string, before bluepri
 		return addReviewFindings(ctx, tx, reqID, ev)
 	case "inject_denial":
 		return addDenialFinding(ctx, tx, reqID, ev)
+	case "swap_part_spec":
+		return swapPartSpec(ctx, tx, reqID, out.Machine.PartIdx)
 	case "notify_handoff":
 		if err := queueNotice(ctx, tx, "handoff", reqID, handoffMessage(reqID, before, out, ev), now); err != nil {
 			return err

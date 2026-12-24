@@ -173,6 +173,7 @@ func (e *Exec) live(ctx context.Context) ([]string, error) {
 type view struct {
 	m      blueprint.Machine
 	branch string
+	parts  int       // the parts of a requirement bundle (D-593), 0 for an ordinary requirement
 	deps   bool      // every prerequisite merged
 	gone   bool      // some prerequisite will never merge
 	due    time.Time // bp.due_at: when the wait bound of the state ends; zero when none
@@ -185,7 +186,7 @@ func (e *Exec) load(ctx context.Context, id string) (v view, err error) {
 			return e
 		}
 		var due string
-		if e = tx.QueryRowContext(ctx, `SELECT branch, COALESCE(json_extract(bp, '$.due_at'), '') FROM requirements WHERE id = ?`, id).Scan(&v.branch, &due); e != nil {
+		if e = tx.QueryRowContext(ctx, `SELECT branch, COALESCE(json_extract(bp, '$.due_at'), ''), COALESCE(json_array_length(spec, '$.parts'), 0) FROM requirements WHERE id = ?`, id).Scan(&v.branch, &due, &v.parts); e != nil {
 			return e
 		}
 		v.due, _ = time.Parse(rows.TimeLayout, due)
@@ -216,7 +217,7 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 	}
 	switch m.State {
 	case blueprint.Drafted:
-		_, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "draft_valid", Branch: v.branch})
+		_, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "draft_valid", Branch: v.branch, Parts: v.parts})
 		return true, err
 	case blueprint.Queued:
 		return e.dispatch(ctx, id, v)
