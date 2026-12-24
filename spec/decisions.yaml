@@ -1128,7 +1128,7 @@ decisions:
     amends: D-584
     statement: "（任务 606；事因：2026-12-24 一次 ship 运行里 go build/go test 并发使用 gocache 时，链接器报 open <GOCACHE>/c3/<hash>-d: no such file or directory，共 344 次。根因：D-584 的按大小修剪从最旧 mtime 删起、一直删到上限的 90%，而 Go 只在条目 mtime 超过 1 小时时才刷新它（cmd/go/internal/cache mtimeInterval），几分钟前刚用过的条目 mtime 可以显示为约 1 小时前，被删掉。）D-596 修正 D-584：① 按大小修剪永不删除 mtime 比 shorttmp.GoCacheMinTrimAge（2 小时，远超 Go 的 1 小时刷新间隔）更新的条目；只删更旧的条目，旧到新，直到低水位；若剩下的都是 2 小时内的条目而总量仍超上限，就停手、不删。② 调度器的 tmp 清扫在修剪后总量仍超过上限时记一条 WARNING 日志。③ D-570 的按龄（24 小时）修剪与其余 D-584 规则不变。④ 限制：全是新条目时缓存可暂时超过 6 GiB，直到它们变旧。"
     enforced_by: "test:go-cache-trim-spares-recent-entries"
-    status: active
+    status: superseded
     # end D-596
   - id: D-600
     date: 2026-12-24
@@ -1143,3 +1143,11 @@ decisions:
     enforced_by: "test:squash-merge-back-keeps-trailer-only-step；test:squash-merge-back-empty-step-without-trailer-stays-empty；test:pr-body-corrected-by-trailer-only-step"
     status: active
     # end D-605
+  - id: D-599
+    date: 2026-12-24
+    amends: D-584
+    supersedes: D-596
+    statement: "（任务 609；事因：2026-12-24 ship --check 的多个门报 could not import strings/time (open …/go-cache-live/…: no such file)，即使 D-596 的 2 小时规则已生效。实际删除者不止 foreman 的修剪：GOCACHE 指向的 RAM 盘缓存（go-cache-live 符号链接）同时被 owner 本机的 ramcache-mount.sh（launchd 每 60 秒）按 120/90 分钟未用删条目、95% 时清空；2 小时、90 分钟这类按龄规则只是猜测，Go 只在条目超过 1 小时才刷新 mtime。owner 要点：foreman 自己启动这些构建，必须知道缓存在被使用，用生命周期而不是猜测。）D-599 补充 D-584 并取代 D-596（D-596 的规则原样保留：按大小修剪永不删 mtime 比 shorttmp.GoCacheMinTrimAge（2 小时）更新的条目、只删更旧的条目直到低水位，修剪后仍超上限记 WARNING，D-570 的 24 小时按龄修剪不变）：① 缓存目录里有使用锁文件 .foreman-inuse.lock（shorttmp.GoCacheLockName）。foreman 启动的、GOCACHE 指向该目录的进程在整个生命期持有它的共享 flock：启动方打开锁文件，经 ExtraFiles 把描述符交给子进程（shorttmp.ShareGoCache），启动方自己的副本在 Start 后关闭，子进程退出或崩溃时内核自动释放，没有要忘记的释放路径。已接入：ship 门的每条命令（ops/ship/gate sh：go build、vet、test、spec lint 等）、foreman verify 的每条命令（ops/verify exec）、以及脚本钩子 foreman gocache hold -- <命令…>（持共享锁运行命令，返回命令的退出码）。② shorttmp.TrimGoCache 先取排他锁（LOCK_EX|LOCK_NB）：取不到（有人在用）则整次不删，返回 ErrGoCacheInUse；取到则按 D-584/D-596 修剪（2 小时按龄规则保留作后备）。调度器的 tmp 清扫遇到 ErrGoCacheInUse 跳过本轮；连续跳过超过 shorttmp.GoCacheSkipWarn（3 小时）且缓存条目总量超过上限时，每轮记一条 WARNING 日志。③ 外部删除者用 foreman gocache hold --exclusive -- <命令…> 包住删除命令：只有取到排他锁才运行命令，否则不运行并以 75 退出。owner 本机的 ramcache-mount.sh 的 drop/清空须这样包（该脚本在 .local，不在仓库，本决定不改它）。④ 测试守护进程不得解析共享 tmp 根：ship 门给每条命令导出 FOREMAN_TMP_ROOT=共享 RAM 盘，而 app 的 e2e 以未配置 TmpRoot 组装守护进程时 shortTmpRoot() 读到该环境变量，其启动清扫与 tmp 清扫（用假时钟，2 小时规则失效）就会修剪真实的共享 Go 缓存并回收真实 Run 的 fm-* TMPDIR（已复现：另一实例的 fm-<run>-<tag> 目录被回收）。现 e2e kit 的 Fixture.Config 给守护进程自己的 tmp 根（/tmp/fe2e，短目录，不删除：Compose 照 D-499 把它设为进程的 tmp 根，删掉会让环境指向不存在的目录）。未经 Fixture.Config、直接构造 app.Config 的测试（loop/prod、live 等）未改。⑤ 未覆盖：不经 foreman 启动的 go 命令（owner 手敲的、未用 hold 包住的脚本）；keeper 部署构建（keeper/deploy build，用自己的环境）与沙箱会话（用私有 GOCACHE 覆盖层，不是被修剪的共享缓存）未接入；一个残留的后台子孙进程会继续持有锁，使修剪一直跳过（由 ② 的 WARNING 暴露）；macOS 之外的 flock 语义未验证。"
+    enforced_by: "test:test-daemon-does-not-touch-shared-tmp-root；test:go-cache-trim-spares-recent-entries；test:go-cache-trim-skips-while-in-use；test:go-cache-trim-runs-when-idle；test:launch-holds-go-cache-lock；test:go-cache-hold-runs-command；test:go-cache-hold-exclusive-yields-to-users；test:go-cache-trim-skip-warns-on-tick；test:ship-gate-holds-go-cache-lock；test:verify-holds-go-cache-lock"
+    status: active
+    # end D-599

@@ -97,7 +97,7 @@ func TestTmpReclaimClampsClockToWallTime(t *testing.T) {
 
 func mustFSNow(t *testing.T, root string) time.Time {
 	t.Helper()
-	now, ok := FSNow(root)
+	now, ok := shorttmp.FSNow(root)
 	if !ok {
 		t.Fatal("no file system time")
 	}

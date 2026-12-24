@@ -100,8 +100,12 @@ func (f *Fixture) RemoteSHA(ref string) string {
 
 func (f *Fixture) Config(clk clock.Clock, ghURL string, on func(string, state.Event, state.Outcome)) app.Config {
 	SeedWarmCache(f.T, f.Home, "p", f.RemoteSHA("refs/heads/"+f.TargetName()))
+	// The daemon gets a tmp root of its own: never the shared one a ship gate
+	// exports as FOREMAN_TMP_ROOT, whose Go cache and Run TMPDIRs its sweeps trim (D-599).
+	tmp := ownTmpRoot(f.T)
 	return app.Config{
-		Home: f.Home, Project: "p", Remote: f.Remote, Repo: ops.Repo{Owner: "acme", Name: "widgets"},
+		TmpRoot: tmp,
+		Home:    f.Home, Project: "p", Remote: f.Remote, Repo: ops.Repo{Owner: "acme", Name: "widgets"},
 		TargetBranch: f.Target, GitHubBase: ghURL, GitHubToken: "test-token", Clock: clk, Harness: "scripted",
 		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
 		Models:     map[string]string{"coder": "scripted", "reviewer": "scripted"},
@@ -204,4 +208,18 @@ func ContainsInOrder(rows, want []string) bool {
 		}
 	}
 	return pos == len(want)
+}
+
+// ownTmpRoot is the tmp root of every test daemon: a short directory under /tmp
+// (a Run's short TMPDIR name leaves little room), shared by the tests like /tmp
+// itself was, never removed (Compose makes it the process's tmp root, so removing
+// it would leave the environment naming a missing directory) and never the
+// shared root a ship gate exports.
+func ownTmpRoot(t *testing.T) string {
+	t.Helper()
+	const dir = "/tmp/fe2e"
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }

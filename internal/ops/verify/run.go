@@ -14,6 +14,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/ops"
 	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 // Options are the flags of foreman verify.
@@ -167,6 +168,7 @@ func (r *runner) exec(env, argv []string) (string, error) {
 	cmd.Env = append(os.Environ(), env...)
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
+	defer shorttmp.ShareGoCache(cmd)() // D-599
 	err := cmd.Run()
 	return buf.String(), err
 }

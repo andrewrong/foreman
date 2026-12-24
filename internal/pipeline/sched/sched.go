@@ -137,7 +137,8 @@ type Scheduler struct {
 	based   map[string]bool // run id -> the default branch was brought into the session repo for it (syncbase.go); guarded by mu
 	adopted map[string]bool // run id -> the remote branch was adopted for it (adoptremote.go); guarded by mu
 
-	tmpSwept time.Time // when the tmp root was last swept (tmpsweep.go); guarded by mu
+	goCacheSkipSince time.Time // since when every trim found the Go cache in use (zero: not skipping); guarded by mu
+	tmpSwept         time.Time // when the tmp root was last swept (tmpsweep.go); guarded by mu
 
 	silentRecs map[string]*silentRec // run id -> what was seen of its stream (runwatch.go); guarded by mu
 
