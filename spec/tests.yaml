@@ -426,6 +426,7 @@ tests:
 - {"name":"test:cpu-budget-classifies-by-recorded-time","covers":["D-604"]}
 - {"name":"test:cpu-budget-fifo-and-heavy-fallback","covers":["D-604"]}
 - {"name":"test:cpu-budget-is-cores-minus-reserve","covers":["D-604"]}
+- {"name":"test:cpu-budget-request-above-ceiling-settles","covers":["D-604"]}
 - {"name":"test:cpu-budget-run-holds-slots-under-nice","covers":["D-604"]}
 - {"name":"test:cpu-budget-shrinks-with-foreign-load","covers":["D-604"]}
 - {"name":"test:cpu-budget-wait-ends-on-cancel","covers":["D-604"]}
@@ -1576,6 +1577,7 @@ tests:
 - {"name":"test:ship-forge-ci","covers":["D-267"]}
 - {"name":"test:ship-gate-advisor","covers":["D-267","D-334"]}
 - {"name":"test:ship-gate-advisor-per-branch","covers":["D-330","D-334"]}
+- {"name":"test:ship-gate-cpu-budget-switch","covers":["D-604"]}
 - {"name":"test:ship-gate-deadcode","covers":["D-267"]}
 - {"name":"test:ship-gate-deadcode-per-branch","covers":["D-330"]}
 - {"name":"test:ship-gate-exports-tmp-root","covers":["D-529"]}

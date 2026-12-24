@@ -120,7 +120,9 @@ func (b *Budget) Acquire(ctx context.Context, n int) (*Lease, error) {
 		return nil, err
 	}
 	for {
-		want := n
+		// A request above the most the machine can ever grant would never be
+		// satisfiable, so it gets the ceiling instead of waiting out MaxWait.
+		want := min(n, max(cfg.Floor, b.cores()-cfg.Reserve))
 		if want > cfg.MediumSlots && b.Clock.Now().Sub(start) >= cfg.MaxWait {
 			want = cfg.MediumSlots
 		}

@@ -34,6 +34,15 @@ func ParseWeight(s string) (Weight, bool) {
 	return w, ok
 }
 
+// ForGates is Default, or nil (no budget) when FOREMAN_CPU_OFF is set: tests
+// use that so the ship gates do not wait on the load of the machine they run on.
+func ForGates(clk clock.Clock) *Budget {
+	if os.Getenv("FOREMAN_CPU_OFF") != "" {
+		return nil
+	}
+	return Default(clk)
+}
+
 // Default returns the budget every window shares: FOREMAN_CPU_DIR (default a
 // per-user directory under /tmp, the same for all windows whatever their
 // TMPDIR) and FOREMAN_CPU_RESERVE (cores kept for the owner).

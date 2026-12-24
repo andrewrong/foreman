@@ -212,7 +212,7 @@ func buildShip(clk clock.Clock, mk func(gate.Config) ship.Gates, home, dir strin
 
 // withCPU routes the gate's go commands through the shared CPU budget (D-604).
 func withCPU(c gate.Config, clk clock.Clock) gate.Config {
-	c.CPU = cpubudget.Default(clk)
+	c.CPU = cpubudget.ForGates(clk)
 	return c
 }
 

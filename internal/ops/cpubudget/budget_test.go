@@ -29,6 +29,34 @@ func newBudget(t *testing.T, cores int, load float64) (*Budget, *clock.Fake, *at
 		Cores: func() int { return cores }}, fk, &l
 }
 
+// test:cpu-budget-request-above-ceiling-settles (D-604): a request larger than the
+// most the machine can ever give (cores minus reserve, never below the floor)
+// does not wait for the 10 minutes of MaxWait: it gets the ceiling at once.
+func TestCpuBudgetRequestAboveCeilingSettles(t *testing.T) {
+	b, _, _ := newBudget(t, 4, 0) // ceiling: max(floor 2, 4-4)
+	l := func() *Lease {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel() // one look, no waiting
+		l, err := b.Acquire(ctx, 4)
+		if err != nil {
+			t.Fatalf("a heavy request on a 4-core machine waits: %v", err)
+		}
+		return l
+	}()
+	defer l.Release()
+	if len(l.files) != 2 {
+		t.Errorf("granted %d slots, want the ceiling of 2", len(l.files))
+	}
+}
+
+// test:ship-gate-cpu-budget-switch (D-604): FOREMAN_CPU_OFF drops the ship gates' budget.
+func TestShipGateCpuBudgetSwitch(t *testing.T) {
+	on := func(off string) bool { t.Setenv("FOREMAN_CPU_OFF", off); return ForGates(clock.Real()) != nil }
+	if !on("") || on("1") {
+		t.Error("budget must be set unless FOREMAN_CPU_OFF is set")
+	}
+}
+
 // canTake reports whether n slots can be had right now: one look, no waiting.
 func canTake(b *Budget, n int) bool {
 	ctx, cancel := context.WithCancel(context.Background())
