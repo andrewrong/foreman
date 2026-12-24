@@ -13,7 +13,6 @@ import (
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
-	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	"github.com/andrewrong/foreman/internal/workspace/session"
 )
 
@@ -38,39 +37,6 @@ type Cleaner struct {
 	// CacheDir is the project's cache master: the venvs kept there for a
 	// requirement go with its session repo (D-592). Empty: none are removed.
 	CacheDir string
-	// Git and KeepDir keep the branch of a dropped bundle: KeepDir is a local
-	// bare repository (projects/<project>/dropped.git), never the remote.
-	Git     *wsgit.Runner
-	KeepDir string
-}
-
-// KeepBranch pushes the requirement branch of the session repository at dir
-// into KeepDir as dropped/<reqID>, creating KeepDir on first use. A session
-// repository without the branch has nothing to keep. It never touches a
-// remote: the destination is the local path.
-func (c Cleaner) KeepBranch(ctx context.Context, dir, branch, reqID string) error {
-	if err := c.insideSessions(dir); err != nil {
-		return err
-	}
-	if c.Git == nil || c.KeepDir == "" {
-		return fmt.Errorf("stages: no keep repository to keep %s of %s in", branch, reqID)
-	}
-	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if _, err := c.Git.Run(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); err != nil {
-		return nil
-	}
-	if _, err := os.Stat(c.KeepDir); errors.Is(err, fs.ErrNotExist) {
-		if err := os.MkdirAll(c.KeepDir, 0o700); err != nil {
-			return err
-		}
-		if _, err := c.Git.Run(ctx, c.KeepDir, "init", "--bare"); err != nil {
-			return err
-		}
-	}
-	_, err := c.Git.Run(ctx, dir, "push", "--force", c.KeepDir, "refs/heads/"+branch+":refs/heads/dropped/"+reqID)
-	return err
 }
 
 func (c Cleaner) call(reqID string) ops.Call {
