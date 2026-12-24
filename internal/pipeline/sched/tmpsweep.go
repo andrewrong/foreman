@@ -2,13 +2,10 @@ package sched
 
 import (
 	"context"
-	"errors"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
-	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 // tmpSweepEvery is how often a Tick looks at the tmp root again (D-569).
@@ -42,7 +39,7 @@ func (s *Scheduler) sweepTmp(ctx context.Context) (bool, error) {
 	}
 	s.logf("tmp root %s: %s, reclaimed %d leftover director(ies) %s", s.d.TmpRoot, recover.TmpUsage(s.d.TmpRoot), len(removed), strings.Join(removed, " "))
 	files, freed, left, terr := recover.TrimGoCache(s.d.TmpRoot, now, s.d.GoCacheMaxBytes)
-	if errors.Is(terr, shorttmp.ErrGoCacheInUse) {
+	if recover.GoCacheSkipped(terr) {
 		s.warnTrimSkipped(now)
 		return len(removed) > 0, nil
 	}
@@ -71,14 +68,7 @@ func (s *Scheduler) warnTrimSkipped(now time.Time) {
 	}
 	since := s.goCacheSkipSince
 	s.mu.Unlock()
-	if now.Sub(since) < shorttmp.GoCacheSkipWarn {
-		return
-	}
-	max := s.d.GoCacheMaxBytes
-	if max <= 0 {
-		max = shorttmp.GoCacheMaxBytes
-	}
-	if used := shorttmp.GoCacheBytes(filepath.Join(s.d.TmpRoot, "gocache")); used > max {
+	if used, max, stuck := recover.GoCacheStuck(s.d.TmpRoot, since, now, s.d.GoCacheMaxBytes); stuck {
 		s.logf("WARNING go cache trim skipped for %s: a process still holds the cache's in-use lock; %d bytes of entries, cap %d", now.Sub(since).Round(time.Minute), used, max)
 	}
 }

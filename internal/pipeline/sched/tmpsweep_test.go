@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
-	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/shorttmp"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -123,7 +122,7 @@ func TestTickSweepsTmpRootPeriodically(t *testing.T) {
 
 func fsNow(t *testing.T, root string) time.Time {
 	t.Helper()
-	now, ok := recover.FSNow(root)
+	now, ok := shorttmp.FSNow(root)
 	if !ok {
 		t.Fatal("no file system time")
 	}
