@@ -15,6 +15,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/harness/claude"
 	"github.com/andrewrong/foreman/internal/ops/ship"
+	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 // Advisor is the model consult the advisor review uses (harness Oneshot).
@@ -90,6 +91,7 @@ func (g *Gate) sh(ctx context.Context, dir string, env []string, name string, ar
 		defer os.RemoveAll(tmp)
 		cmd.Env = append(cmd.Env, "TMPDIR="+tmp, "GOTMPDIR="+tmp, "FOREMAN_TMP_ROOT="+g.tmpRoot())
 	}
+	defer shorttmp.ShareGoCache(cmd)() // D-599: the cache is in use while the command lives
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }

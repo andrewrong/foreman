@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -39,6 +40,13 @@ func (s *Scheduler) sweepTmp(ctx context.Context) (bool, error) {
 	}
 	s.logf("tmp root %s: %s, reclaimed %d leftover director(ies) %s", s.d.TmpRoot, recover.TmpUsage(s.d.TmpRoot), len(removed), strings.Join(removed, " "))
 	files, freed, left, terr := recover.TrimGoCache(s.d.TmpRoot, now, s.d.GoCacheMaxBytes)
+	if errors.Is(terr, recover.ErrGoCacheInUse) {
+		s.warnTrimSkipped(now)
+		return len(removed) > 0, nil
+	}
+	s.mu.Lock()
+	s.goCacheSkipSince = time.Time{}
+	s.mu.Unlock()
 	if terr != nil {
 		s.logf("go cache trim of %s: %v", s.d.TmpRoot, terr)
 	}
@@ -49,4 +57,26 @@ func (s *Scheduler) sweepTmp(ctx context.Context) (bool, error) {
 		s.logf("WARNING go cache over its cap after trim: %d bytes of entries left, cap %d; the rest are too recent to be safe to remove (a build may be using them) and are kept", left, max)
 	}
 	return len(removed) > 0, nil
+}
+
+// warnTrimSkipped records that this tick's Go cache trim found the cache in use
+// (D-599; nothing was deleted). Once that has gone on for recover.GoCacheSkipWarn
+// and the cache is over its cap, it logs a WARNING, every tick.
+func (s *Scheduler) warnTrimSkipped(now time.Time) {
+	s.mu.Lock()
+	if s.goCacheSkipSince.IsZero() {
+		s.goCacheSkipSince = now
+	}
+	since := s.goCacheSkipSince
+	s.mu.Unlock()
+	if now.Sub(since) < recover.GoCacheSkipWarn {
+		return
+	}
+	max := s.d.GoCacheMaxBytes
+	if max <= 0 {
+		max = recover.GoCacheMaxBytes
+	}
+	if used := recover.GoCacheBytes(s.d.TmpRoot); used > max {
+		s.logf("WARNING go cache trim skipped for %s: a process still holds the cache's in-use lock; %d bytes of entries, cap %d", now.Sub(since).Round(time.Minute), used, max)
+	}
 }

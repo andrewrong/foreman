@@ -14,6 +14,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
+	"github.com/andrewrong/foreman/internal/shorttmp"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -330,5 +331,54 @@ func TestGoCacheTrimSparesRecentEntriesOnTick(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(logs, "\n"), "WARNING go cache over its cap") {
 		t.Errorf("no over-cap warning logged: %q", logs)
+	}
+}
+
+// test:go-cache-trim-skip-warns-on-tick (D-599): a Tick finding the Go cache in
+// use (a shared in-use lock held) deletes nothing, however old; once the skips
+// have gone on past shorttmp-bound GoCacheSkipWarn with the cache over its cap
+// it logs a WARNING saying so, and trims again when the user is gone.
+func TestGoCacheTrimSkipWarnsOnTick(t *testing.T) {
+	ctx := context.Background()
+	s, _ := multiEnv(t, newTestProject().project("a"))
+	root := t.TempDir()
+	s.d.TmpRoot = root
+	s.d.GoCacheMaxBytes = 1
+	var logs []string
+	s.d.Logf = func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }
+	clk := s.d.Clock.(*clock.Fake)
+	clk.Advance(30 * 24 * time.Hour)
+	now := fsNow(t, root)
+	old := cacheEntries(t, root, now, 48*time.Hour)[0]
+	user, err := shorttmp.LockGoCacheShared(filepath.Join(root, "gocache"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(old); err != nil {
+		t.Errorf("an entry was trimmed under a live user: %v", err)
+	}
+	if strings.Contains(strings.Join(logs, "\n"), "WARNING go cache trim skipped") {
+		t.Errorf("warned after the first skip: %q", logs)
+	}
+	clk.Advance(recover.GoCacheSkipWarn + time.Minute)
+	if _, err := s.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(old); err != nil {
+		t.Errorf("an entry was trimmed under a live user: %v", err)
+	}
+	if !strings.Contains(strings.Join(logs, "\n"), "WARNING go cache trim skipped") {
+		t.Errorf("no warning after long skipping while over the cap: %q", logs)
+	}
+	user.Close()
+	clk.Advance(11 * time.Minute)
+	if _, err := s.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(old); !os.IsNotExist(err) {
+		t.Errorf("an old entry survived once the cache was idle (err %v)", err)
 	}
 }

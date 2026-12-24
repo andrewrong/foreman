@@ -59,7 +59,27 @@ type cacheFile struct {
 // the rest were tried. The size trim never removes an entry younger than
 // GoCacheMinTrimAge (D-596), so the bytes left can stay over maxBytes.
 // At most goCacheTrimMax files go per call.
+//
+// It first takes the cache's exclusive in-use lock without waiting (D-599); when
+// a process holds the shared one it removes nothing and returns ErrGoCacheInUse.
 func TrimGoCache(dir string, now time.Time, maxAge time.Duration, maxBytes int64) (files int, freed, left int64, err error) {
+	if _, serr := os.Stat(dir); serr != nil {
+		if os.IsNotExist(serr) {
+			return 0, 0, 0, nil
+		}
+		return 0, 0, 0, serr
+	}
+	lock, busy, lerr := lockGoCacheExclusive(dir)
+	if busy {
+		return 0, 0, 0, ErrGoCacheInUse
+	} else if lerr != nil {
+		return 0, 0, 0, lerr
+	}
+	defer lock.Close()
+	return trimGoCache(dir, now, maxAge, maxBytes)
+}
+
+func trimGoCache(dir string, now time.Time, maxAge time.Duration, maxBytes int64) (files int, freed, left int64, err error) {
 	subs, rerr := os.ReadDir(dir)
 	if rerr != nil {
 		if os.IsNotExist(rerr) {
