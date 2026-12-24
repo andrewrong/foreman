@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 // Marks of the tmp root's free space (D-569): new sessions are held below
@@ -12,7 +14,6 @@ import (
 const (
 	tmpLowFree      = 15
 	tmpResumeFree   = 20
-	gocacheLimit    = 5 << 30
 	gocacheEvery    = 10 * time.Minute
 	tmpLowKey       = "tmp-low"
 	tmpGocacheKey   = "tmp-gocache"
@@ -37,7 +38,7 @@ func (w *Watcher) TmpLow() bool {
 }
 
 // tmpConds reads the tmp root and returns its alert conditions: space below the
-// low mark, and a shared Go build cache above its limit. Nothing here cleans.
+// low mark, and a shared Go build cache above its limit. The scheduler's sweep trims it (D-606); nothing here cleans.
 func (w *Watcher) tmpConds(now time.Time) []cond {
 	if w.Tmp == nil {
 		return nil
@@ -59,9 +60,9 @@ func (w *Watcher) tmpConds(now time.Time) []cond {
 	if w.cacheAt.IsZero() || now.Sub(w.cacheAt) >= gocacheEvery {
 		w.cacheAt, w.cacheBytes = now, w.Tmp.CacheBytes()
 	}
-	if w.cacheBytes > gocacheLimit {
+	if w.cacheBytes > shorttmp.GoCacheMaxBytes {
 		out = append(out, cond{key: tmpGocacheKey, occurrence: "over",
-			text: fmt.Sprintf("临时目录里的 %s 已达 %.1f GiB（上限 %d GiB），不会自动清理，请手动处理", tmpGocacheLabel, float64(w.cacheBytes)/(1<<30), gocacheLimit>>30)})
+			text: fmt.Sprintf("临时目录里的 %s 已达 %.1f GiB（上限 %d GiB），foreman 每 10 分钟自动清理最久未用的条目；若有构建进程正占用缓存（持有使用锁），会推迟到它们结束后自动重试，无需人工介入", tmpGocacheLabel, float64(w.cacheBytes)/(1<<30), shorttmp.GoCacheMaxBytes>>30)})
 	}
 	return out
 }

@@ -292,10 +292,10 @@ func TestTmpGocacheTrimLowWaterOnTick(t *testing.T) {
 	}
 }
 
-// test:go-cache-trim-spares-recent-entries (D-596): a Tick over a cache that is
-// over its cap but holds only entries used minutes ago removes none of them and
-// logs a warning that the cache stays over the cap.
-func TestGoCacheTrimSparesRecentEntriesOnTick(t *testing.T) {
+// test:go-cache-trim-under-cap-on-tick (D-606): a Tick over a cache that is over
+// its cap but holds only entries used within the last hour trims it by itself,
+// least recently used first, and logs no warning.
+func TestGoCacheTrimUnderCapOnTick(t *testing.T) {
 	ctx := context.Background()
 	s, _ := multiEnv(t, newTestProject().project("a"))
 	root := t.TempDir()
@@ -323,13 +323,14 @@ func TestGoCacheTrimSparesRecentEntriesOnTick(t *testing.T) {
 	if _, err := s.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range paths {
-		if _, err := os.Lstat(p); err != nil {
-			t.Errorf("a recently used entry was trimmed: %v", err)
+	for i, p := range paths { // paths[0] is the most recently used
+		_, err := os.Lstat(p)
+		if want := i == 0; (err == nil) != want {
+			t.Errorf("entry %d (used %d min ago) kept=%v, want %v", i, (i+1)*10, err == nil, want)
 		}
 	}
-	if !strings.Contains(strings.Join(logs, "\n"), "WARNING go cache over its cap") {
-		t.Errorf("no over-cap warning logged: %q", logs)
+	if strings.Contains(strings.Join(logs, "\n"), "WARNING") {
+		t.Errorf("a trim that got under the cap logged a warning: %q", logs)
 	}
 }
 

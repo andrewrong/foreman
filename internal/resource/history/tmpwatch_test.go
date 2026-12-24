@@ -57,14 +57,25 @@ func TestTmpLowWatermarkHoldsAndNotifies(t *testing.T) {
 }
 
 // test:tmp-gocache-over-limit-notifies (D-569): a shared Go build cache above
-// 5 GiB is reported once; nothing cleans it; the directory is measured at most
-// every 10 minutes.
+// 6 GiB (the trim's cap) is reported once; the directory is measured at most
+// every 10 minutes. The notice never asks for manual handling (D-606): it says
+// foreman trims by itself and retries while something holds the cache.
 func TestTmpGocacheOverLimitNotifies(t *testing.T) {
 	r := newWatchRig(t)
-	g := &fakeTmp{free: 90, cache: 6 << 30}
+	g := &fakeTmp{free: 90, cache: 7 << 30}
 	r.w.Tmp = g
 	if n := r.tick(); n != 1 || !strings.Contains(r.notice[0], "gocache") {
 		t.Fatalf("notices %q, want one naming gocache", r.notice)
+	}
+	for _, bad := range []string{"手动", "不会自动清理"} {
+		if strings.Contains(r.notice[0], bad) {
+			t.Errorf("notice %q asks for manual handling (%q)", r.notice[0], bad)
+		}
+	}
+	for _, want := range []string{"自动", "重试", "占用"} {
+		if !strings.Contains(r.notice[0], want) {
+			t.Errorf("notice %q lacks %q: it must say what holds the cache and that foreman retries", r.notice[0], want)
+		}
 	}
 	r.clk.Advance(time.Minute)
 	if n := r.tick(); n != 0 || g.reads != 1 {
@@ -77,7 +88,7 @@ func TestTmpGocacheOverLimitNotifies(t *testing.T) {
 	g.cache = 1 << 30
 	r.clk.Advance(11 * time.Minute)
 	r.tick()
-	g.cache = 7 << 30
+	g.cache = 8 << 30
 	r.clk.Advance(11 * time.Minute)
 	if n := r.tick(); n != 1 {
 		t.Fatalf("grown again after a drop: %d notices, want 1", n)

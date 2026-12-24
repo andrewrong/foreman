@@ -170,38 +170,77 @@ func TestTmpGocacheTrimToLowWater(t *testing.T) {
 	}
 }
 
-// test:go-cache-trim-spares-recent-entries (D-596): Go refreshes an entry's
-// mtime at most hourly, so an entry younger than GoCacheMinTrimAge may be in
-// use by a running build and is never removed for size, even when the cache is
-// over the cap; older entries still go oldest first, and with only young
-// entries left the trim stops short of the low-water mark.
+// entryName is a cache entry file name unique per i.
+func entryName(i int, suffix string) string {
+	return strings.Repeat("cd", 31) + fmt.Sprintf("%02x-%s", i, suffix)
+}
+
+// test:go-cache-trim-spares-recent-entries (D-606, amends D-596): the grace
+// protects only entries touched within GoCacheMinTrimAge (10 minutes), and only
+// while the cache is under the cap without them: older entries go oldest first
+// to the low-water mark, the recent ones stay once the cache is under the cap.
 func TestGoCacheTrimSparesRecentEntries(t *testing.T) {
 	cache := filepath.Join(t.TempDir(), "gocache")
 	now := time.Unix(1_800_000_000, 0)
-	h := func(c string) string { return strings.Repeat(c, 32) }
-	old := mkEntry(t, filepath.Join(cache, "ab"), h("ab")+"-a", 1<<16, 3*time.Hour, now)
-	var young []string
-	for i, age := range []time.Duration{time.Minute, 20 * time.Minute, 70 * time.Minute, 119 * time.Minute} {
-		name := strings.Repeat("cd", 31) + fmt.Sprintf("%02x-d", i)
-		young = append(young, mkEntry(t, filepath.Join(cache, "cd"), name, 1<<16, age, now))
+	ages := []time.Duration{3 * time.Hour, time.Hour, 30 * time.Minute, 5 * time.Minute, time.Minute}
+	var paths []string
+	for i, age := range ages {
+		paths = append(paths, mkEntry(t, filepath.Join(cache, "cd"), entryName(i, "d"), 1<<16, age, now))
 	}
-	// Five entries, cap of two: far over it, but only the 3h one may go.
+	// Five entries, cap of two: the three past the grace go, the two recent stay.
 	files, _, left, err := TrimGoCache(cache, now, 24*time.Hour, 2<<16)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if files != 1 || left != 4<<16 {
-		t.Errorf("removed %d files leaving %d bytes, want 1 leaving %d", files, left, 4<<16)
+	if files != 3 || left != 2<<16 {
+		t.Errorf("removed %d files leaving %d bytes, want 3 leaving %d", files, left, 2<<16)
 	}
-	if exists(old) {
-		t.Errorf("%s is past the safe age and over the cap but was kept", old)
-	}
-	for _, p := range young {
-		if !exists(p) {
-			t.Errorf("%s is younger than the safe age and was removed", p)
+	for i, p := range paths {
+		if want := i >= 3; exists(p) != want {
+			t.Errorf("entry aged %v exists=%v, want %v", ages[i], !want, want)
 		}
 	}
-	if f, _, l, err := TrimGoCache(cache, now, 24*time.Hour, 2<<16); err != nil || f != 0 || l != 4<<16 {
-		t.Errorf("only young entries left: removed %d, left %d, err %v", f, l, err)
-	}
+}
+
+// test:go-cache-trim-brings-cache-under-cap (D-606): the cache over its cap
+// with every entry an hour old (inside the former 2h grace) is trimmed by
+// itself, least recently used first, down to the low-water mark; and when even
+// the recent entries are needed to get under the cap, the grace yields oldest
+// first and stops as soon as the cache is under the cap.
+func TestGoCacheTrimBringsCacheUnderCap(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	t.Run("all an hour old", func(t *testing.T) {
+		cache := filepath.Join(t.TempDir(), "gocache")
+		var paths []string
+		for i := range 6 {
+			age := time.Hour + time.Duration(6-i)*time.Minute // entry 0 is the oldest
+			paths = append(paths, mkEntry(t, filepath.Join(cache, "cd"), entryName(i, "a"), 1<<16, age, now))
+		}
+		files, _, left, err := TrimGoCache(cache, now, 24*time.Hour, 3<<16)
+		if err != nil || files != 4 || left != 2<<16 {
+			t.Fatalf("removed %d, left %d, err %v; want 4 removed, %d left", files, left, err, 2<<16)
+		}
+		for i, p := range paths {
+			if want := i >= 4; exists(p) != want {
+				t.Errorf("entry %d exists=%v, want %v (oldest go first)", i, !want, want)
+			}
+		}
+	})
+	t.Run("recent entries yield", func(t *testing.T) {
+		cache := filepath.Join(t.TempDir(), "gocache")
+		ages := []time.Duration{3 * time.Hour, 5 * time.Minute, 4 * time.Minute, 3 * time.Minute, 2 * time.Minute}
+		var paths []string
+		for i, age := range ages {
+			paths = append(paths, mkEntry(t, filepath.Join(cache, "cd"), entryName(i, "d"), 1<<16, age, now))
+		}
+		files, _, left, err := TrimGoCache(cache, now, 24*time.Hour, 2<<16)
+		if err != nil || files != 3 || left != 2<<16 {
+			t.Fatalf("removed %d, left %d, err %v; want 3 removed, %d left", files, left, err, 2<<16)
+		}
+		for i, p := range paths {
+			if want := i >= 3; exists(p) != want {
+				t.Errorf("entry aged %v exists=%v, want %v", ages[i], !want, want)
+			}
+		}
+	})
 }
