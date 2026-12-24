@@ -1231,7 +1231,9 @@ decisions:
     # end D-612
   - id: D-613
     date: 2026-12-25
-    statement: "（任务 624，owner 批准的重构，kind refactor，无行为变化。）internal/pipeline/recover 同时装着重启恢复与项目接入检查，非测试行数逼近上限；把接入检查拆成新 package internal/pipeline/onboard：onboard*.go（OB 检查项、语言探测与准入判定、Onboarding 簿与 ObTarget/ObResult 等类型）及其测试（admission*_test.go、readiness_test.go、unsettled_test.go）原样搬入，测试名不变；onboard 不导入 recover，recover 不导入 onboard，两者都属 pipeline 模块，依赖方向不变。internal/app、internal/app/failure、internal/pipeline/cikit 的引用改指新 package。拆后 recover 非测试约 1170 行、测试约 960 行；onboard 非测试约 1800 行、测试约 1350 行（均在 3000/4500 内），单文件都 ≤ 600 行。"
+    retires_tests:
+      - "test:onboarding-unsettled-lists-runtime-self-check"
+    statement: "（任务 624，owner 批准的重构，kind refactor，无行为变化。）internal/pipeline/recover 同时装着重启恢复与项目接入检查，非测试行数逼近上限；把接入检查拆成新 package internal/pipeline/onboard：onboard*.go（OB 检查项、语言探测与准入判定、Onboarding 簿与 ObTarget/ObResult 等类型）及其测试（admission*_test.go、readiness_test.go、unsettled_test.go）原样搬入，测试名不变；onboard 不导入 recover，recover 不导入 onboard，两者都属 pipeline 模块，依赖方向不变。internal/app、internal/app/failure、internal/pipeline/cikit 的引用改指新 package。拆后 recover 非测试约 1170 行、测试约 960 行；onboard 非测试约 1800 行、测试约 1350 行（均在 3000/4500 内），单文件都 ≤ 600 行。另：退役 TestOnboardingUnsettledListsRuntimeSelfCheck（名与注释说列出，断言按 D-546 却要求不列出；两个用例已被 TestOnboardingUnsettledMatchesDispatchGate 完全覆盖）；并删除 prTriggered 里 yaml/v3 下走不到的 true 键回退，抽出 lockfiles 与 packageJSONs 去重 unsupportedPM 与 usesManager，测试的开库改用 admissionDB。"
     enforced_by: "check:size-limits"
     status: active
     # end D-613

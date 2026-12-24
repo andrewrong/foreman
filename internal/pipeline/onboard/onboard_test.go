@@ -9,7 +9,6 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/privguard"
-	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
 // A failed project is looked at again after ObRetryAfter and a passing one
@@ -19,12 +18,7 @@ import (
 func TestOnboardingServedAndDue(t *testing.T) {
 	ctx := context.Background()
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
-	stores, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "db"), clk)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { stores.Close() })
-	o := &Onboarding{DB: stores.Global, Clock: clk}
+	o := admissionDB(t, clk)
 	if o.Served("p") || !o.Due("p", clk.Now()) {
 		t.Fatal("a project never checked must be unserved and due")
 	}

@@ -11,7 +11,6 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/privguard"
-	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
 const gitleaksWorkflow = "on: push\njobs:\n  j:\n    steps:\n      - run: gitleaks detect\n"
@@ -21,12 +20,7 @@ const gitleaksWorkflow = "on: push\njobs:\n  j:\n    steps:\n      - run: gitlea
 func TestOnboardingChecksOverlap(t *testing.T) {
 	ctx := context.Background()
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
-	stores, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "db"), clk)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { stores.Close() })
-	o := &Onboarding{DB: stores.Global, Clock: clk}
+	o := admissionDB(t, clk)
 	dir := t.TempDir()
 	var wg sync.WaitGroup
 	entered := make(chan struct{}, 2)
@@ -64,12 +58,7 @@ func TestOnboardingChecksOverlap(t *testing.T) {
 func TestOnboardingRechecksInParallel(t *testing.T) {
 	ctx := context.Background()
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
-	stores, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "db"), clk)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { stores.Close() })
-	o := &Onboarding{DB: stores.Global, Clock: clk}
+	o := admissionDB(t, clk)
 	dir := t.TempDir()
 	var cur, peak atomic.Int32
 	entered := make(chan struct{}, 16)

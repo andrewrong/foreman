@@ -1110,7 +1110,6 @@ tests:
 - {"name":"test:onboarding-note-hygiene-only-on-change","covers":["D-546"]}
 - {"name":"test:onboarding-reads-workflows-on-tracked-branch","covers":["D-145"]}
 - {"name":"test:onboarding-rechecks-in-parallel","covers":["D-364"]}
-- {"name":"test:onboarding-unsettled-lists-runtime-self-check","covers":["D-428"]}
 - {"name":"test:onboarding-unsettled-matches-dispatch-gate","covers":["D-546"]}
 - {"name":"test:onboarding-unsettled-skips-reported-cause","covers":["D-546"]}
 - {"name":"test:one-merge-at-a-time","covers":["resources:RES-SLOTS"]}

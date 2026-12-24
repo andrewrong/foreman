@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
-	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
 func ciFile(setup string) string {
@@ -44,12 +43,7 @@ func TestOnboardingGoSetupAdvice(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			ctx := context.Background()
 			clk := clock.NewFake(time.Unix(1_800_000_000, 0))
-			stores, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "db"), clk)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { stores.Close() })
-			o := &Onboarding{DB: stores.Global, Clock: clk}
+			o := admissionDB(t, clk)
 			dir := t.TempDir()
 			res, err := o.Check(ctx, ObTarget{Project: "p", Tracking: true, GlobalTerms: filepath.Join(dir, "g.txt"), ProjectTerms: filepath.Join(dir, "p.txt"),
 				Workflows: func(context.Context) (map[string]string, error) {
