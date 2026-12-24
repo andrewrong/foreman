@@ -226,11 +226,7 @@ func TestCpuBudgetRunHoldsSlotsUnderNice(t *testing.T) {
 	b, _, _ := newBudget(t, 10, 0)
 	up, gate := fifo(t), fifo(t)
 	var out bytes.Buffer
-	base, err := exec.Command("sh", "-c", "ps -o ni= -p $$").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	baseNice, _ := strconv.Atoi(strings.TrimSpace(string(base)))
+	baseNice := niceOfShell(t)
 	cmd := exec.Command("sh", "-c", "echo $GOMAXPROCS $(ps -o ni= -p $$); echo up >"+up+"; cat "+gate+" >/dev/null")
 	cmd.Env = []string{"PATH=/usr/bin:/bin"}
 	cmd.Stdout = &out
@@ -284,18 +280,12 @@ func TestCpuBudgetClassifiesByRecordedTime(t *testing.T) {
 	record := func(pkg string, wall time.Duration) {
 		t.Helper()
 		cmd := exec.Command("true")
-		job, err := b.Prepare(context.Background(), cmd, Auto)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = job
 		j := &Job{b: b, lease: &Lease{}, start: fk.Now(), pkgs: []string{pkg}, test: true, cmd: cmd}
 		if err := cmd.Run(); err != nil {
 			t.Fatal(err)
 		}
 		fk.Advance(wall)
 		j.Done()
-		job.Release()
 	}
 
 	_, j := prep(Auto, "test", "./internal/q")

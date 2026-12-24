@@ -37,7 +37,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	defer stop()
 	cmd := exec.Command(args[1], args[2:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, stdout, stderr
-	shorttmp.ShareGoCache(cmd)()
+	defer shorttmp.ShareGoCache(cmd)() // the child holds its own copy; ours closes after Wait
 	job, err := Default(clock.Real()).Prepare(ctx, cmd, w)
 	if err != nil {
 		fmt.Fprintln(stderr, "foreman cpu:", err)

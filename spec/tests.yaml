@@ -429,6 +429,7 @@ tests:
 - {"name":"test:cpu-budget-run-holds-slots-under-nice","covers":["D-604"]}
 - {"name":"test:cpu-budget-shrinks-with-foreign-load","covers":["D-604"]}
 - {"name":"test:cpu-budget-wait-ends-on-cancel","covers":["D-604"]}
+- {"name":"test:cpu-command-holds-go-cache-lock","covers":["D-604"]}
 - {"name":"test:cpu-command-holds-slots","covers":["D-604"]}
 - {"name":"test:cpu-command-runs-under-budget","covers":["D-604"]}
 - {"name":"test:cpu-exempt-names","covers":["D-443"]}

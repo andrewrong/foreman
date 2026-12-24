@@ -9,6 +9,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 func niceOfShell(t *testing.T) int {
@@ -90,5 +92,49 @@ func TestCpuCommandHoldsSlots(t *testing.T) {
 	}
 	if n := held(); n != 0 {
 		t.Errorf("%d slots still held after the command ended", n)
+	}
+}
+
+// test:cpu-command-holds-go-cache-lock (D-599, D-604): the command started by
+// `foreman cpu` holds the shared in-use lock of its GOCACHE for as long as it
+// runs, so a cache trim (exclusive lock) cannot start under it.
+func TestCpuCommandHoldsGoCacheLock(t *testing.T) {
+	t.Setenv("FOREMAN_CPU_DIR", t.TempDir())
+	cache := t.TempDir()
+	t.Setenv("GOCACHE", cache)
+	fifos := t.TempDir()
+	up, release := filepath.Join(fifos, "up"), filepath.Join(fifos, "rel")
+	for _, p := range []string{up, release} {
+		if err := syscall.Mkfifo(p, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	done := make(chan int, 1)
+	go func() {
+		var o, er bytes.Buffer
+		done <- Main([]string{"--weight", "light", "--", "sh", "-c", "echo up >" + up + "; cat " + release + " >/dev/null"}, &o, &er)
+	}()
+	if _, err := os.ReadFile(up); err != nil {
+		t.Fatal(err)
+	}
+	trimmable := func() bool {
+		f, err := os.OpenFile(filepath.Join(cache, shorttmp.GoCacheLockName), os.O_CREATE|os.O_RDWR, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil
+	}
+	if trimmable() {
+		t.Error("go cache not locked while the command runs")
+	}
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := <-done; code != 0 {
+		t.Errorf("exit %d", code)
+	}
+	if !trimmable() {
+		t.Error("go cache still locked after the command ended")
 	}
 }
