@@ -110,17 +110,16 @@ func specConflict(note string) scripted.Script {
 	return sc
 }
 
-// bundleDraftJSON is an inbox bundle for R-m1 whose parts each add one function.
+// bundleDraftJSON is an inbox bundle of one part that adds one function, resubmitted for R-p-1.
 const hbID = "R-p-1"
 
-func bundleDraftJSON(t *testing.T, files map[string]string) []byte {
+func bundleDraftJSON(t *testing.T, title, file string) []byte {
 	t.Helper()
-	var parts []any
-	for title, file := range files {
-		parts = append(parts, map[string]any{"size": "s", "kind": "behavior", "layers": []string{"compute"}, "est_lines": 50,
+	parts := []any{
+		map[string]any{"size": "s", "kind": "behavior", "layers": []string{"compute"}, "est_lines": 50,
 			"spec": map[string]any{"title": title, "goal": title + " works", "current": []any{}, "change": []any{file},
 				"outcome": []any{map[string]any{"id": "A1", "ears": "当调用 Diff(3, 1) 时，系统应当返回 2", "verify": "test", "verify_detail": "go test ./... runs TestDiff", "sandbox_ok": true}}},
-			"single_step": map[string]any{"goal": title, "acceptance": []any{"A1"}, "touches": []any{file}}})
+			"single_step": map[string]any{"goal": title, "acceptance": []any{"A1"}, "touches": []any{file}}},
 	}
 	raw, err := json.Marshal(map[string]any{"schema_version": 1, "req_id": hbID, "ready": true, "parts": parts})
 	if err != nil {
@@ -153,7 +152,7 @@ func TestBundleHandedBackPartIsRevisedAndResumes(t *testing.T) {
 		t.Fatalf("a part blocked by the requirement is handed to the window, got class %q", class)
 	}
 
-	if _, err := draft.DeliverWithFiles(cfg.Home, hbID, bundleDraftJSON(t, map[string]string{"revised Diff": "diff.go"}), nil); err != nil {
+	if _, err := draft.DeliverWithFiles(cfg.Home, hbID, bundleDraftJSON(t, "revised Diff", "diff.go"), nil); err != nil {
 		t.Fatal(err)
 	}
 	DriveBlueprintReq(t, a, clk, hbID, 300, "done", CollectContexts(f, contexts))

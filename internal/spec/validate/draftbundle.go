@@ -80,8 +80,7 @@ func bundleFor(d model.Draft, env LocalEnv) ([]string, model.Requirement, []mode
 	}
 	// The header: schema version, ready, open questions, after, priority; the
 	// part-less header draft is judged by the same code as a plain draft's.
-	head := model.Draft{SchemaVersion: d.SchemaVersion, ReqID: d.ReqID, Ready: d.Ready, OpenQuestions: d.OpenQuestions, After: d.After, Priority: d.Priority}
-	hp, after, prio := header(head)
+	hp, after, prio := header(d)
 	problems = append(problems, hp...)
 	req.ID, req.Branch = d.ReqID, "foreman/"+d.ReqID
 	req.After, req.Priority = after, prio
