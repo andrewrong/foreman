@@ -9,7 +9,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/config/schema"
-	"github.com/andrewrong/foreman/internal/pipeline/recover"
+	"github.com/andrewrong/foreman/internal/pipeline/onboard"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/migrate"
@@ -55,7 +55,7 @@ func AdmissionLines(ctx context.Context, home string, eff *schema.Effective) []s
 			unknown(err.Error())
 			continue
 		}
-		pr := recover.LangProbe{
+		pr := onboard.LangProbe{
 			Tree: session.OpenMirror(g, dir), Profiles: profiles, ParseMise: launch.ParseMiseTools,
 			CacheWarm: func(string) bool { return false }, WarmNotes: func() map[string]string { return nil },
 		}
@@ -73,7 +73,7 @@ func AdmissionLines(ctx context.Context, home string, eff *schema.Effective) []s
 			unknown(err.Error())
 			continue
 		}
-		for _, r := range recover.AdmissionResults(f) {
+		for _, r := range onboard.AdmissionResults(f) {
 			out = append(out, fmt.Sprintf("%s %s %s: %s", n, r.ID, r.Status, r.Detail))
 		}
 	}

@@ -15,7 +15,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app"
 	"github.com/andrewrong/foreman/internal/app/rehearse"
 	"github.com/andrewrong/foreman/internal/clock"
-	"github.com/andrewrong/foreman/internal/pipeline/recover"
+	"github.com/andrewrong/foreman/internal/pipeline/onboard"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 	"github.com/andrewrong/foreman/internal/testkit"
 )
@@ -50,7 +50,7 @@ func TestOnboardRehearseCommandEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer stores.Close()
-	ob := &recover.Onboarding{DB: stores.Global, Clock: clk}
+	ob := &onboard.Onboarding{DB: stores.Global, Clock: clk}
 
 	l0 := "false"
 	inputs := func(_ context.Context, project string) (rehearse.Inputs, error) {

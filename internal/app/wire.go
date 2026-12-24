@@ -159,7 +159,6 @@ func (a *App) projectMirror(project string) *session.Mirror {
 }
 
 func (a *App) wire(ctx context.Context, cfg Config) error {
-	a.Onboard = &recover.Onboarding{DB: a.Stores.Global, Clock: cfg.Clock}
 	a.wireRectify(cfg.Clock, cfg.Logf)
 	a.buildCIKit(cfg)
 	a.Meters = meter.NewStore()

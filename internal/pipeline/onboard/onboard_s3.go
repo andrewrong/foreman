@@ -1,4 +1,4 @@
-package recover
+package onboard
 
 // Admission standard S3 (CI the project can be gated on), S5 (services
 // declared well enough to be watched) and S6 (rules, credentials, identity),
@@ -80,11 +80,7 @@ func prTriggered(files map[string]string) bool {
 		if yaml.Unmarshal([]byte(body), &doc) != nil {
 			continue
 		}
-		on, ok := doc["on"]
-		if !ok {
-			on = doc["true"] // a YAML 1.1 reader turns the key on into true
-		}
-		if mentionsPR(on) {
+		if mentionsPR(doc["on"]) {
 			return true
 		}
 	}

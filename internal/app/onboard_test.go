@@ -19,7 +19,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
-	"github.com/andrewrong/foreman/internal/pipeline/recover"
+	"github.com/andrewrong/foreman/internal/pipeline/onboard"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/testkit"
@@ -338,7 +338,7 @@ func TestOnboardRunsRehearsalFirst(t *testing.T) {
 	if i, j := strings.Index(report, "接入演练通过"), strings.Index(report, "接入检查"); err != nil || i < 0 || j < i {
 		t.Fatalf("the rehearsal report must come first, then the check report: %v %q", err, report)
 	}
-	if r, ok := a.Onboard.Item("p", "S7"); !ok || r.Status != recover.ObPass {
+	if r, ok := a.Onboard.Item("p", "S7"); !ok || r.Status != onboard.ObPass {
 		t.Errorf("S7 after a passing rehearsal: %+v %v", r, ok)
 	}
 }

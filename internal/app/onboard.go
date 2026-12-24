@@ -13,7 +13,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
-	"github.com/andrewrong/foreman/internal/pipeline/recover"
+	"github.com/andrewrong/foreman/internal/pipeline/onboard"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
@@ -34,14 +34,14 @@ func ProjectTermsPath(home, project string) string {
 }
 
 // onboardTarget builds the check target of one project over its mirror.
-func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.Mirror, p *Project, tracked string) recover.ObTarget {
+func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.Mirror, p *Project, tracked string) onboard.ObTarget {
 	home, tracking := cfg.Home, p == nil
 	call := ops.Call{Priority: gate.P1, Caller: gate.Caller{Project: name, Role: "foreman"}}
 	rectify := ""
 	if p != nil {
 		rectify = p.rectifyUntil
 	}
-	return recover.ObTarget{
+	return onboard.ObTarget{
 		Project: name, Rehearse: true, ConfigHash: a.configHashFn(cfg, name), Tracking: tracking, RectifyUntil: rectify, GlobalTerms: TermsPath(home), ProjectTerms: ProjectTermsPath(home, name),
 		Langs:   langProbe(cfg, m, p, tracked).Facts,
 		Rectify: a.rectifyFn(name), NotifyMain: a.notifyMain(cfg.Clock), SessionEmail: cfg.SessionGit.Email,
@@ -92,7 +92,7 @@ func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.M
 
 // wireOnboarding builds the targets of every project, served and tracked.
 func (a *App) wireOnboarding(cfg Config) {
-	a.obTargets = map[string]recover.ObTarget{}
+	a.Onboard, a.obTargets = &onboard.Onboarding{DB: a.Stores.Global, Clock: cfg.Clock}, map[string]onboard.ObTarget{}
 	a.rehearseIn = a.rehearseInputs(cfg)
 	for _, p := range a.Projects {
 		a.obTargets[p.ProjectID] = a.onboardTarget(cfg, p.ProjectID, p.Repo, p.Mirror, p, "")
@@ -193,8 +193,8 @@ func (a *App) startOnboardRecheck(ctx context.Context) {
 // langProbe gathers the language facts of a project's default branch (OB-9,
 // OB-12, OB-13, OB-18; D-135); p is nil for a tracking-only project, which gets
 // OB-18 only.
-func langProbe(cfg Config, m *session.Mirror, p *Project, tracked string) recover.LangProbe {
-	pr := recover.LangProbe{Tree: m, Profiles: cfg.Profiles, Tracking: p == nil}
+func langProbe(cfg Config, m *session.Mirror, p *Project, tracked string) onboard.LangProbe {
+	pr := onboard.LangProbe{Tree: m, Profiles: cfg.Profiles, Tracking: p == nil}
 	if p == nil {
 		if tracked != "" { // D-149: a tracking-only project's languages are those of the branch it works on, like OB-7
 			pr.Head = func(ctx context.Context) (string, error) { return m.BranchSHA(ctx, tracked) }

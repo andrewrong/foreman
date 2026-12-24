@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andrewrong/foreman/internal/pipeline/recover"
+	"github.com/andrewrong/foreman/internal/pipeline/onboard"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 )
 
@@ -69,9 +69,9 @@ func TestPreflightLineNamesKilledCommand(t *testing.T) {
 func TestHealthRecordRefreshesSelfCheckWithoutSecondNote(t *testing.T) {
 	ctx := context.Background()
 	r := newPreflightRig(t)
-	ob := &recover.Onboarding{DB: r.st.Global, Clock: r.clk}
-	tgt := recover.ObTarget{Project: "p", Langs: func(context.Context, bool) (recover.LangFacts, error) {
-		f := recover.LangFacts{}
+	ob := &onboard.Onboarding{DB: r.st.Global, Clock: r.clk}
+	tgt := onboard.ObTarget{Project: "p", Langs: func(context.Context, bool) (onboard.LangFacts, error) {
+		f := onboard.LangFacts{}
 		if rec := r.h.Last(); rec != nil {
 			f.Hygiene = rec.Hygiene()
 		}
@@ -85,11 +85,11 @@ func TestHealthRecordRefreshesSelfCheckWithoutSecondNote(t *testing.T) {
 		t.Fatal(err)
 	}
 	s2 := func() string { it, _ := ob.Item("p", "S2"); return it.Status }
-	if s2() != recover.ObUnchecked {
+	if s2() != onboard.ObUnchecked {
 		t.Fatalf("S2 without a record = %q", s2())
 	}
 	r.tick() // the project passes
-	if s2() != recover.ObPass {
+	if s2() != onboard.ObPass {
 		t.Fatalf("S2 right after a passing record = %q, want pass", s2())
 	}
 	sr := newStallRig(t)
@@ -103,7 +103,7 @@ func TestHealthRecordRefreshesSelfCheckWithoutSecondNote(t *testing.T) {
 	if n := len(r.rows(`SELECT text FROM main_notes`)); n != 1 {
 		t.Fatalf("%d health notes to main, want 1", n)
 	}
-	if s2() != recover.ObFail {
+	if s2() != onboard.ObFail {
 		t.Fatalf("precondition: the derived S2 after the failed record = %q, want fail", s2())
 	}
 	sr.s.Tick(ctx)

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/andrewrong/foreman/internal/pipeline/recover"
+	"github.com/andrewrong/foreman/internal/pipeline/onboard"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -16,14 +16,14 @@ func (r *healthRig) admissionCount() (n int) {
 	return n
 }
 
-func hygieneTarget(items int) recover.ObTarget {
+func hygieneTarget(items int) onboard.ObTarget {
 	var hs []model.HygieneItem
 	for i := 1; i <= items; i++ {
 		hs = append(hs, model.HygieneItem{Class: "H2", Pkg: fmt.Sprintf("example.test/p%02d", i), Test: "TestNet", Hint: "do not use the network"})
 	}
-	return recover.ObTarget{Project: "a", Services: []recover.ServiceInfo{{}},
-		Langs: func(context.Context, bool) (recover.LangFacts, error) {
-			return recover.LangFacts{Hygiene: model.Hygiene{Known: true, Items: hs}}, nil
+	return onboard.ObTarget{Project: "a", Services: []onboard.ServiceInfo{{}},
+		Langs: func(context.Context, bool) (onboard.LangFacts, error) {
+			return onboard.LangFacts{Hygiene: model.Hygiene{Known: true, Items: hs}}, nil
 		}}
 }
 
@@ -37,7 +37,7 @@ func TestAdmissionRectificationRequirementCapped(t *testing.T) {
 	r := newHealthRig(t)
 	ctx := context.Background()
 	r.app.wireRectify(r.clk, r.t.Logf)
-	onb := &recover.Onboarding{DB: r.stores.Global, Clock: r.clk}
+	onb := &onboard.Onboarding{DB: r.stores.Global, Clock: r.clk}
 	tgt := hygieneTarget(3)
 	tgt.Rectify = r.app.rectifyFn("a")
 	check := func() {

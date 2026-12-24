@@ -9,7 +9,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/notify/note"
-	"github.com/andrewrong/foreman/internal/pipeline/recover"
+	"github.com/andrewrong/foreman/internal/pipeline/onboard"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/workspace/session"
@@ -53,7 +53,7 @@ func (a *App) addMainNote(ctx context.Context, clk clock.Clock, text string) err
 
 // protectionFn reads the required status checks of the branch the project
 // merges into; known is false when the token cannot read them or the branch has
-// no protection. recover.ErrProtectionNA is returned when the repository's
+// no protection. onboard.ErrProtectionNA is returned when the repository's
 // GitHub plan has no branch protection at all (D-327).
 func (a *App) protectionFn(call ops.Call, repo ops.Repo, m *session.Mirror) func(context.Context) (bool, []string, error) {
 	return func(ctx context.Context) (bool, []string, error) {
@@ -63,14 +63,14 @@ func (a *App) protectionFn(call ops.Call, repo ops.Repo, m *session.Mirror) func
 		}
 		p, err := a.Ops.BranchProtectionGet(ctx, call, repo, branch)
 		if err == nil && p.PlanUnavailable {
-			return false, nil, recover.ErrProtectionNA
+			return false, nil, onboard.ErrProtectionNA
 		}
 		if err == nil && p.Denied {
 			// A fine-grained token is refused before GitHub looks at the plan
 			// (D-328): on a private repository that is the same "no protection to
 			// read" as the plan 403; public or unknown visibility keeps the warning.
 			if private, perr := a.Ops.RepoPrivate(ctx, call, repo); perr == nil && private {
-				return false, nil, recover.ErrProtectionNA
+				return false, nil, onboard.ErrProtectionNA
 			}
 		}
 		if err != nil || !p.Available {

@@ -1,4 +1,4 @@
-package recover
+package onboard
 
 // Onboarding, the language part (OB-9, OB-12, OB-13, OB-18; D-133, D-135): the
 // results are computed from facts the composition root gathers (a checkout of
@@ -343,27 +343,49 @@ func (p LangProbe) usesBun(ctx context.Context, sha string, files []string, det 
 }
 
 func (p LangProbe) usesManager(ctx context.Context, sha string, files []string, det model.Detection, manager *regexp.Regexp, locks ...string) bool {
+	if len(lockfiles(files, locks...)) > 0 {
+		return true
+	}
+	for _, pkg := range p.packageJSONs(ctx, sha, files, det) {
+		if manager.MatchString(pkg.body) {
+			return true
+		}
+	}
+	return false
+}
+
+// lockfiles returns the files named like one of locks, at the root or below.
+func lockfiles(files []string, locks ...string) []string {
+	var out []string
+	for _, f := range files {
+		for _, l := range locks {
+			if f == l || strings.HasSuffix(f, "/"+l) {
+				out = append(out, f)
+			}
+		}
+	}
+	return out
+}
+
+type pkgJSON struct{ name, body string }
+
+// packageJSONs reads the package.json of the root and of every typescript root.
+func (p LangProbe) packageJSONs(ctx context.Context, sha string, files []string, det model.Detection) []pkgJSON {
 	dirs := map[string]bool{".": true}
 	for _, r := range det.RootsOf("typescript") {
 		dirs[r.Dir] = true
 	}
-	for _, f := range files {
-		for _, l := range locks {
-			if f == l || strings.HasSuffix(f, "/"+l) {
-				return true
-			}
-		}
-	}
+	var out []pkgJSON
 	for dir := range dirs {
 		name := path.Join(dir, "package.json")
 		if !hasFile(files, name) {
 			continue
 		}
-		if body, err := p.Tree.Blob(ctx, sha, name); err == nil && manager.MatchString(body) {
-			return true
+		if body, err := p.Tree.Blob(ctx, sha, name); err == nil {
+			out = append(out, pkgJSON{name, body})
 		}
 	}
-	return false
+	return out
 }
 
 var requireRE = regexp.MustCompile(`(?m)^\s*require\b`)
@@ -378,30 +400,11 @@ var pmField = regexp.MustCompile(`"packageManager"\s*:\s*"([a-z]+)@`)
 // manager anywhere, or a packageManager other than npm, pnpm or yarn in the
 // package.json of the root or of a typescript root.
 func (p LangProbe) unsupportedPM(ctx context.Context, sha string, files []string, det model.Detection) []string {
-	var out []string
 	// Lockfiles of package managers the dependency prepare (npm, pnpm, yarn, bun) cannot install with.
-	for _, f := range files {
-		for _, l := range []string{"deno.lock"} {
-			if f == l || strings.HasSuffix(f, "/"+l) {
-				out = append(out, f)
-			}
-		}
-	}
-	dirs := map[string]bool{".": true}
-	for _, r := range det.RootsOf("typescript") {
-		dirs[r.Dir] = true
-	}
-	for dir := range dirs {
-		name := path.Join(dir, "package.json")
-		if !hasFile(files, name) {
-			continue
-		}
-		body, err := p.Tree.Blob(ctx, sha, name)
-		if err != nil {
-			continue
-		}
-		if m := pmField.FindStringSubmatch(body); m != nil && m[1] != "npm" && m[1] != "pnpm" && m[1] != "yarn" && m[1] != "bun" {
-			out = append(out, name+"（packageManager "+m[1]+"）")
+	out := lockfiles(files, "deno.lock")
+	for _, pkg := range p.packageJSONs(ctx, sha, files, det) {
+		if m := pmField.FindStringSubmatch(pkg.body); m != nil && m[1] != "npm" && m[1] != "pnpm" && m[1] != "yarn" && m[1] != "bun" {
+			out = append(out, pkg.name+"（packageManager "+m[1]+"）")
 		}
 	}
 	sort.Strings(out)
