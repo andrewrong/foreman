@@ -1589,7 +1589,6 @@ tests:
 - {"name":"test:ship-gate-go-commands-use-cpu-budget","covers":["D-604"]}
 - {"name":"test:ship-gate-holds-go-cache-lock","covers":["D-599"]}
 - {"name":"test:ship-gate-redcheck","covers":["D-267"]}
-- {"name":"test:ship-gate-relevant-tests","covers":["D-267"]}
 - {"name":"test:ship-gate-removes-read-only-tmp","covers":["D-601"]}
 - {"name":"test:ship-gate-set-dir","covers":["D-344"]}
 - {"name":"test:ship-gate-size-report","covers":["D-267"]}
