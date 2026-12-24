@@ -22,3 +22,15 @@ func AddCost(ctx context.Context, tx *sql.Tx, reqID, role string, usd float64) e
 	m.CostByRole[role] += usd
 	return save(ctx, tx, reqID, m, true)
 }
+
+// SetPartsTotal sets how many parts the bundle has (D-593 5: the requirement
+// window resubmitted the remaining parts). Bookkeeping like AddCost: it does not
+// move the machine.
+func SetPartsTotal(ctx context.Context, tx *sql.Tx, reqID string, total int) error {
+	m, err := Load(ctx, tx, reqID)
+	if err != nil {
+		return err
+	}
+	m.PartsTotal = total
+	return save(ctx, tx, reqID, m, true)
+}

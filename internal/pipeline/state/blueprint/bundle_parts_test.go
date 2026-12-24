@@ -51,7 +51,7 @@ func TestBundleApprovedPartStartsTheNextOnTheSameBranch(t *testing.T) {
 	}
 }
 
-func TestBundleLastPartGoesToCI(t *testing.T) {
+func TestBundleLastPartGoesToCi(t *testing.T) {
 	r := bundleInReview(t, 2)
 	r.do("review_approve")
 	r.dispatch()

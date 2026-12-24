@@ -1108,3 +1108,10 @@ decisions:
     coverage: { D-593: "none: 设计决定，实现按第 ⑨ 条分片，每片用 amends 补 enforced_by" }
     status: active
     # end D-593
+  - id: D-594
+    date: 2026-12-24
+    amends: D-593
+    statement: "（任务 604；owner 批准，2026-12-24；补充 D-593，不修改它，F8；片 1 至 3 全部落地后补 enforced_by 并记录第 ⑩ 条的结论）D-594：① D-593 ①至⑥ 已实现：状态机的部分推进与每部分预算（片 1）、包草稿由同一函数校验并存入 Spec.Parts、skill 与示例（片 2）、收件箱对已交回的包以同一 req_id 重提时替换 Parts[PartIdx..] 并继续（owner_continue 分支未动的路径，已完成部分的提交保留；已完成部分与重提部分合计不得超过 MaxBundleParts；非交回状态、非包草稿仍按“req_id 已使用”拒绝）（片 3）。② 第 ⑩ 条两点已由真实接线测试确认：评审差异基准取 B117 写入的 last_reviewed_sha，第二部分的评审只看自己的差异；next_session=part 下 coder 工作区准备正常。③ D-593 ⑦ 的“分支保留供参考”未实现：整包放弃时已完成部分的提交只在会话仓库里（推送发生在最后一部分之后的 ci_wait），放弃会释放会话仓库，分支随之消失；是改为每部分评审通过后推送分支、还是放弃时保留会话仓库，需 owner 决定，故本条不声称已满足。其余（整包停止、不合并、无 PR）有测试。"
+    enforced_by: "test:bundle-approval-swaps-the-spec-to-the-next-part；test:bundle-last-approval-leaves-the-spec-alone；test:bundle-draft-valid-records-the-parts；test:bundle-approved-part-starts-the-next-on-the-same-branch；test:bundle-last-part-goes-to-ci；test:bundle-ordinary-requirement-keeps-its-review-row；test:bundle-next-part-runs-a-fresh-session；test:bundle-each-part-has-its-own-cost-and-turn-budget；test:bundle-review-changes-in-a-part-repairs-that-part；test:bundle-draft-valid；test:bundle-draft-rejections；test:bundle-acceptance-i-ds-per-part；test:bundle-outer-fields-checked；test:submit-skill-bundle-example-valid；test:bundle-design-names-distinct；test:inbox-submits-bundle；test:inbox-rejects-bundle-part；test:inbox-bundle-programs-checked；test:draft-modules-of-bundle；test:inbox-resubmit-replaces-remaining-parts；test:inbox-resubmit-refused；test:draft-submit-stores-bundle-design；test:draft-check-bundle；test:bundle-builds-parts-in-order-on-one-branch；test:bundle-handed-back-part-is-revised-and-resumes；test:bundle-owner-drop-stops-all"
+    status: active
+    # end D-594

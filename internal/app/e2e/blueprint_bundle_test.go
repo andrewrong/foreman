@@ -2,12 +2,16 @@ package e2e
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/app"
+	"github.com/andrewrong/foreman/internal/app/draft"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/harness/api"
+	"github.com/andrewrong/foreman/internal/harness/scripted"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
@@ -19,7 +23,10 @@ const (
 
 // insertBundle stores a two-part bundle the way the inbox does (D-593): the
 // spec top level is part one, Parts lists both.
-func insertBundle(t *testing.T, a *app.App) {
+func insertBundle(t *testing.T, a *app.App) { insertBundleAs(t, a, ReqID) }
+
+// insertBundleAs is insertBundle under another requirement id.
+func insertBundleAs(t *testing.T, a *app.App, id string) {
 	t.Helper()
 	acc := func(ears string) []model.Acceptance {
 		return []model.Acceptance{{ID: "A1", EARS: ears, Verify: model.VerifyTest, VerifyDetail: "go test ./...", SandboxOK: true}}
@@ -28,8 +35,8 @@ func insertBundle(t *testing.T, a *app.App) {
 	two := model.Spec{Title: "add Diff", Goal: "Diff subtracts two ints", Change: []string{"diff.go"}, Outcome: acc("When Diff(3,1) is called the system shall return 2")}
 	top := one
 	top.Parts = []model.Spec{one, two}
-	req := model.Requirement{ID: ReqID, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint,
-		SpecVersion: 1, Branch: "foreman/" + ReqID, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS, Spec: top}
+	req := model.Requirement{ID: id, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint,
+		SpecVersion: 1, Branch: "foreman/" + id, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS, Spec: top}
 	if err := state.InsertRequirement(context.Background(), a.Stores.Work, req); err != nil {
 		t.Fatal(err)
 	}
@@ -92,5 +99,124 @@ func TestBundleBuildsPartsInOrderOnOneBranch(t *testing.T) {
 	}
 	if !sawDiffOfTwo {
 		t.Errorf("no reviewer context carried part two's diff since the last review")
+	}
+}
+
+// bundleDraftJSON is an inbox bundle for R-m1 whose parts each add one function.
+const hbID = "R-p-1"
+
+func bundleDraftJSON(t *testing.T, files map[string]string) []byte {
+	t.Helper()
+	var parts []any
+	for title, file := range files {
+		parts = append(parts, map[string]any{"size": "s", "kind": "behavior", "layers": []string{"compute"}, "est_lines": 50,
+			"spec": map[string]any{"title": title, "goal": title + " works", "current": []any{}, "change": []any{file},
+				"outcome": []any{map[string]any{"id": "A1", "ears": "当调用 Diff(3, 1) 时，系统应当返回 2", "verify": "test", "verify_detail": "go test ./... runs TestDiff", "sandbox_ok": true}}},
+			"single_step": map[string]any{"goal": title, "acceptance": []any{"A1"}, "touches": []any{file}}})
+	}
+	raw, err := json.Marshal(map[string]any{"schema_version": 1, "req_id": hbID, "ready": true, "parts": parts})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+// TestBundleHandedBackPartIsRevisedAndResumes drives D-593 5 through the real
+// wiring: part two's coder reports a spec conflict, the bundle is handed to the
+// requirement window on the same branch; the window resubmits the remaining
+// parts under the same req_id through the inbox; the next coder is briefed with
+// the revised part, the branch keeps part one's commit, and one pull request
+// merges after the last part.
+func TestBundleHandedBackPartIsRevisedAndResumes(t *testing.T) {
+	t.Parallel()
+	q := NewScriptQueue(t)
+	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
+	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
+	conflict := scripted.Script{Actions: []scripted.Action{
+		{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"spec_conflict","note":"part two contradicts the rules"}`}},
+		{Finish: &scripted.Finish{Turns: 1, Input: 10, Output: 5, Text: "conflict"}},
+	}}
+	conflict.NeedFresh = true
+	q.Push(api.RoleCoder, conflict)
+	q.Push(api.RoleCoder, CoderCommits("implement revised Diff", map[string]string{"diff.go": diffGo, "diff_test.go": diffTst}))
+	q.Push(api.RoleReviewer, ReviewerSays("approve", "diff.go", 3))
+	f, a, clk, cfg := WorldWith(t, q, 0)
+	insertBundleAs(t, a, hbID)
+	contexts := map[string]string{}
+	DriveBlueprintReq(t, a, clk, hbID, 300, "handed_off", CollectContexts(f, contexts))
+	var class string
+	Query(t, a, `SELECT COALESCE(json_extract(bp, '$.handoff_class'), '') FROM requirements WHERE id = 'R-p-1'`, &class)
+	if class != "requirement" {
+		t.Fatalf("a part blocked by the requirement is handed to the window, got class %q", class)
+	}
+
+	if _, err := draft.DeliverWithFiles(cfg.Home, hbID, bundleDraftJSON(t, map[string]string{"revised Diff": "diff.go"}), nil); err != nil {
+		t.Fatal(err)
+	}
+	DriveBlueprintReq(t, a, clk, hbID, 300, "done", CollectContexts(f, contexts))
+
+	var total, idx int
+	var title string
+	Query(t, a, `SELECT json_extract(bp, '$.parts_total'), json_extract(bp, '$.part_idx'), json_extract(spec, '$.title') FROM requirements WHERE id = 'R-p-1'`, &total, &idx, &title)
+	if total != 2 || idx != 1 || title != "revised Diff" {
+		t.Errorf("parts_total %d part_idx %d title %q, want 2, 1 and the revised part", total, idx, title)
+	}
+	if n, _ := f.Git.Line(context.Background(), f.Remote, "rev-list", "--count", "refs/heads/main..refs/heads/foreman/"+hbID); strings.TrimSpace(n) != "2" {
+		t.Errorf("branch has %s commits beyond main, want 2: part one kept, the revised part on top", n)
+	}
+	var sawRevised bool
+	for _, c := range contexts {
+		if strings.Contains(c, "revised Diff works") {
+			sawRevised = true
+		}
+	}
+	if !sawRevised {
+		t.Errorf("no session was briefed with the revised part")
+	}
+	var prs int
+	Query(t, a, `SELECT count(*) FROM pull_requests WHERE req_id = 'R-p-1' AND state = 'merged'`, &prs)
+	if prs != 1 {
+		t.Errorf("merged pull requests = %d, want 1", prs)
+	}
+}
+
+// TestBundleOwnerDropStopsAll drives D-593 6: part two cannot be done and the
+// owner drops the requirement. The whole bundle ends dropped, no pull request
+// exists or is merged and nothing reaches main. (Keeping the branch for
+// reference is not covered: before the last part it exists only in the session
+// repository, which the drop releases; see the report of task 604.)
+func TestBundleOwnerDropStopsAll(t *testing.T) {
+	t.Parallel()
+	q := NewScriptQueue(t)
+	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
+	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
+	conflict := scripted.Script{Actions: []scripted.Action{
+		{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"spec_conflict","note":"part two cannot be done"}`}},
+		{Finish: &scripted.Finish{Turns: 1, Input: 10, Output: 5, Text: "conflict"}},
+	}}
+	conflict.NeedFresh = true
+	q.Push(api.RoleCoder, conflict)
+	f, a, clk, _ := WorldWith(t, q, 0)
+	insertBundleAs(t, a, hbID)
+	mainOut, _ := f.Git.Line(context.Background(), f.Remote, "rev-parse", "refs/heads/main")
+	mainBefore := strings.TrimSpace(mainOut)
+	DriveBlueprintReq(t, a, clk, hbID, 300, "handed_off")
+	if err := a.Sched.Drafts().Blueprint().Cancel(context.Background(), hbID); err != nil {
+		t.Fatal(err)
+	}
+	DriveBlueprintReq(t, a, clk, hbID, 20, "dropped")
+	for range 5 { // let the reconciler's cleanup pass run
+		clk.Advance(5 * time.Second)
+		if _, err := a.Sched.Tick(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var prs int
+	Query(t, a, `SELECT count(*) FROM pull_requests WHERE req_id = 'R-p-1'`, &prs)
+	if prs != 0 {
+		t.Errorf("pull requests of a dropped bundle = %d, want none", prs)
+	}
+	if after, _ := f.Git.Line(context.Background(), f.Remote, "rev-parse", "refs/heads/main"); strings.TrimSpace(after) != mainBefore {
+		t.Errorf("main moved from %s to %s: nothing of a dropped bundle may be merged", mainBefore, after)
 	}
 }

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
+	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint/fx"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -33,5 +35,64 @@ func swapPartSpec(ctx context.Context, tx *sql.Tx, reqID string, idx int) error 
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE requirements SET spec = ? WHERE id = ?`, string(b), reqID)
+	return err
+}
+
+// RevisablePart is the index of the part a bundle was handed back on, and
+// whether reqID is a bundle that can take a resubmit now: handed off to the
+// requirement window (handoff_class requirement, D-454, D-593 5).
+func (b *Blueprint) RevisablePart(ctx context.Context, reqID string) (int, bool) {
+	if b == nil {
+		return 0, false
+	}
+	var m blueprint.Machine
+	err := b.DB.Read(ctx, func(tx *sql.Tx) (e error) { m, e = fx.Load(ctx, tx, reqID); return e })
+	if err != nil || m.PartsTotal == 0 || m.State != "handed_off" || m.HandoffClass != "requirement" {
+		return 0, false
+	}
+	return m.PartIdx, true
+}
+
+// ReviseBundle is the window's resubmit of a handed-back bundle (D-593 5): the
+// parts from the one that was blocked onward are replaced by parts, the
+// finished ones stay, the spec top level becomes the part being built again,
+// and the requirement goes on from its branch as `foreman continue` with an
+// unchanged branch would send it. All in one transaction.
+func (b *Blueprint) ReviseBundle(ctx context.Context, reqID string, parts []model.Spec) error {
+	var m blueprint.Machine
+	var raw string
+	err := b.DB.Read(ctx, func(tx *sql.Tx) (e error) {
+		if m, e = fx.Load(ctx, tx, reqID); e != nil {
+			return e
+		}
+		return tx.QueryRowContext(ctx, `SELECT spec FROM requirements WHERE id = ?`, reqID).Scan(&raw)
+	})
+	if err != nil {
+		return err
+	}
+	if _, ok := b.RevisablePart(ctx, reqID); !ok || len(parts) == 0 {
+		return fmt.Errorf("revise bundle %s: %w", reqID, ErrNotHandedOff)
+	}
+	var sp model.Spec
+	if err := json.Unmarshal([]byte(raw), &sp); err != nil {
+		return fmt.Errorf("revise bundle %s: %w", reqID, err)
+	}
+	if m.PartIdx > len(sp.Parts) {
+		return fmt.Errorf("revise bundle %s: part %d of %d", reqID, m.PartIdx, len(sp.Parts))
+	}
+	all := append(append([]model.Spec{}, sp.Parts[:m.PartIdx]...), parts...)
+	_, err = b.ApplyWith(ctx, reqID, blueprint.Event{Name: "owner_continue", Head: m.HandoffHead}, func(tx *sql.Tx) error {
+		if err := fx.SetPartsTotal(ctx, tx, reqID, len(all)); err != nil {
+			return err
+		}
+		top := all[m.PartIdx]
+		top.Parts = all
+		out, err := json.Marshal(top)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE requirements SET spec = ? WHERE id = ?`, string(out), reqID)
+		return err
+	})
 	return err
 }

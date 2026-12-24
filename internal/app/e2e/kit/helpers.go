@@ -447,6 +447,12 @@ func BlueprintWorld(t *testing.T) (*Fixture, *app.App, *clock.Fake) {
 // driveBlueprint ticks until R-m1's machine is in want.
 func DriveBlueprint(t *testing.T, a *app.App, clk *clock.Fake, max int, want string, afterTick ...func()) {
 	t.Helper()
+	DriveBlueprintReq(t, a, clk, ReqID, max, want, afterTick...)
+}
+
+// DriveBlueprintReq is DriveBlueprint for the requirement id.
+func DriveBlueprintReq(t *testing.T, a *app.App, clk *clock.Fake, id string, max int, want string, afterTick ...func()) {
+	t.Helper()
 	var st string
 	for tick := 1; tick <= max && st != want; tick++ {
 		clk.Advance(5 * time.Second)
@@ -457,11 +463,11 @@ func DriveBlueprint(t *testing.T, a *app.App, clk *clock.Fake, max int, want str
 		for _, f := range afterTick {
 			f()
 		}
-		Query(t, a, `SELECT COALESCE(json_extract(bp, '$.state'), 'drafted') FROM requirements WHERE id = 'R-m1'`, &st)
+		Query(t, a, `SELECT COALESCE(json_extract(bp, '$.state'), 'drafted') FROM requirements WHERE id = '`+id+`'`, &st)
 	}
 	if st != want {
 		var bp string
-		Query(t, a, `SELECT bp FROM requirements WHERE id = 'R-m1'`, &bp)
+		Query(t, a, `SELECT bp FROM requirements WHERE id = '`+id+`'`, &bp)
 		t.Fatalf("blueprint state %q after %d ticks, want %s; bp=%s", st, max, want, bp)
 	}
 }

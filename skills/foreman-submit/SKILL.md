@@ -113,6 +113,8 @@ When one requirement is too big for the split limits below (more than 800 lines,
 - At most 20 parts. Order them so each part builds on the earlier ones; nothing is merged or deployed before the last part is done.
 - `foreman draft check` and the inbox use the same check; every message starts with `部分 k：` (part k). Design files of all parts are attached together, so two parts may not use different files with the same base name.
 
+When foreman hands a part back to you (a part's coder reported a spec conflict or an unclear requirement), the note names the part. Revise that part and the ones after it, then submit a bundle file with the SAME `req_id` that holds only those remaining parts, in order. foreman replaces the parts from the blocked one onward, keeps the finished parts and their commits, and continues on the same branch. Together the finished and the resubmitted parts may not exceed 20. If a part cannot be done at all, say so in the hand-back answer so the owner can decide; if the owner drops the requirement the whole bundle stops and nothing is merged.
+
 If a split into independent requirements works (each one useful and mergeable alone), prefer separate requirements with `after`; use a bundle only when the parts make sense together.
 
 ## Checklist before delivery
