@@ -940,7 +940,7 @@ tests:
 - {"name":"test:lock-members-read-every-document","covers":["D-557"]}
 - {"name":"test:lockfile-mismatch-names-the-package-manager","covers":["D-544"]}
 - {"name":"test:logs-command-docker","covers":["D-478"]}
-- {"name":"test:logs-command-reads-host-and-external","covers":["D-478"]}
+- {"name":"test:logs-command-reads-host-and-external","covers":["D-478","D-591"]}
 - {"name":"test:logs-command-usage","covers":["D-478"]}
 - {"name":"test:loop-steps-bounded","covers":["D-202"]}
 - {"name":"test:main-note-add-notifies-owner","covers":["D-378","D-516"]}

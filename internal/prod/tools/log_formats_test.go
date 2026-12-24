@@ -31,6 +31,11 @@ func TestProdLogSinceLogFormats(t *testing.T) {
 		{"go-std-log",
 			`2026/12/08 19:00:03 INFO old computefigures`,
 			`2026/12/08 19:45:03 INFO new computefigures`, "  trailing continuation"},
+		// Rust tracing with colour: every line opens with an SGR sequence
+		// before the stamp, which is always UTC with microseconds and a Z.
+		{"tracing-ansi",
+			"\x1b[2m2026-12-08T11:00:00.123456Z\x1b[0m \x1b[32m INFO\x1b[0m \x1b[2mtypeless\x1b[0m\x1b[2m:\x1b[0m old",
+			"\x1b[2m2026-12-08T11:45:00.123456Z\x1b[0m \x1b[32m INFO\x1b[0m \x1b[2mtypeless\x1b[0m\x1b[2m:\x1b[0m new", "  trailing continuation"},
 		{"python-logging",
 			`2026-12-08 19:00:21,763 INFO old rpc_done`,
 			`2026-12-08 19:45:21,763 INFO new rpc_done`, "  trailing continuation"},

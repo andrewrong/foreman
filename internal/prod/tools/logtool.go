@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"regexp"
 	"strconv"
@@ -46,15 +47,20 @@ func ParseSince(s string, now time.Time) (time.Time, error) {
 }
 
 var (
+	// sgrRe is the colour/style escapes a coloured logger (Rust tracing) puts
+	// before the stamp; they are dropped from the copy the stamp is read from.
+	sgrRe    = regexp.MustCompile(`^(?:\x1b\[[0-9;]*m)+`)
 	tsRe     = regexp.MustCompile(`^(\d{4})[-/](\d{2})[-/](\d{2})[T ](\d{2}:\d{2}:\d{2})(?:[.,](\d+))?(Z|[+-]\d{2}:\d{2})?`)
 	kvTimeRe = regexp.MustCompile(`^time=("?)(\S+?)"?(?:\s|$)`)
 )
 
-// lineTime reads the timestamp a log line starts with: a bare stamp (Python
+// lineTime reads the timestamp a log line starts with (after any leading ANSI
+// colour codes): a bare stamp (Python
 // logging, Go std log, RFC3339), a leading time= key (slog text handler) or a
 // "time"/"ts" field of a JSON object line (slog JSON). A zone-less stamp is
 // read in zone.
 func lineTime(line string, zone *time.Location) (time.Time, bool) {
+	line = sgrRe.ReplaceAllString(line, "")
 	switch {
 	case strings.HasPrefix(line, "{"):
 		var obj map[string]json.RawMessage
@@ -196,6 +202,9 @@ func (b *Broker) log(ctx context.Context, p *schema.Project, r Request) (outcome
 // scanLog streams the file and keeps the last bound lines the filter accepts.
 func scanLog(path string, f *logFilter, bound int) (kept []string, dropped bool, err error) {
 	fh, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, false, fmt.Errorf("the log file cannot be read: %w", fs.ErrNotExist)
+	}
 	if err != nil {
 		return nil, false, errors.New("the log file cannot be read")
 	}

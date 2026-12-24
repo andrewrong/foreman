@@ -1065,3 +1065,9 @@ decisions:
     enforced_by: "test:restart-command-queues-keeper-restart"
     status: active
     # end D-590
+  - id: D-591
+    date: 2026-12-24
+    statement: "（任务 602；事因：typeless-rs 用 Rust tracing 彩色输出，每行以 ANSI 颜色码开头，foreman logs typeless-rs --since 15m 因行首不是时间戳而报“no line of the log starts with one”，cmd 又把一切错误改写成“还没有日志文件”；补充 D-590（其中 D-478 的 logs 命令）与 D-432，不修改它们，F8）D-591：① 读行时间戳（tools.lineTime）前先剥掉行首的 ANSI SGR 序列（ESC[…m，可连续多段），只剥解析用的副本，输出的原行不变；带微秒与 Z 的 UTC 戳（2026-12-24T05:41:00.123456Z）、JSON 的 ts/time 字段照常。② foreman logs 只在日志文件不存在时回“服务 X 还没有日志文件，或读不出来”；其他错误（含 --since 时找不到任何时间戳）回“服务 X 的日志读取失败：<原因>”，不吞原因。"
+    enforced_by: "test:logs-command-reads-host-and-external"
+    status: active
+    # end D-591

@@ -126,32 +126,27 @@ func TestInstallLifecycleRefused(t *testing.T) {
 	}
 }
 
-// test:logs-command-reads-host-and-external (D-478): `foreman logs <svc>` prints
+// test:logs-command-reads-host-and-external (D-478, D-591): `foreman logs <svc>` prints
 // <dir>/logs/<name>.log of a host and of an external service, the newest --tail
-// lines, and --since keeps only the lines stamped at or after it.
+// lines, and --since keeps only the lines stamped at or after it. The external
+// service logs the way Rust tracing does in colour: an SGR sequence before a
+// UTC microsecond stamp; the lines come back as written.
 func TestLogsCommandReadsHostAndExternal(t *testing.T) {
 	dk := newDockerKeeper(t, dockerService+"\n[services.api]\nway = \"host\"\nrepo = \"acme/foreman\"\nbuild = [\"true\"]\nartifacts = [\"bin\"]\nrun = [\"./bin/api\"]\n[services.ollama]\nway = \"external\"\nrun = [\"ollama\", \"serve\"]\n")
 	now := dk.clk.Now().UTC()
-	stamp := func(ago time.Duration, msg string) string {
+	stamp := func(name string, ago time.Duration, msg string) string {
+		if name == "ollama" {
+			return "\x1b[2m" + now.Add(-ago).Format("2006-01-02T15:04:05.000000Z") + "\x1b[0m \x1b[32m INFO\x1b[0m " + msg + "\n"
+		}
 		return now.Add(-ago).Format(time.RFC3339) + " " + msg + "\n"
 	}
-	oldLine, midLine, newLine := stamp(3*time.Hour, "old one"), stamp(30*time.Minute, "new one"), stamp(10*time.Minute, "new two")
 	for _, name := range []string{"api", "ollama"} {
-		p := filepath.Join(dk.home, "services", name, "logs", name+".log")
-		testkit.WriteFileMode(t, p, oldLine+midLine+newLine, 0o644)
-	}
-	for _, name := range []string{"api", "ollama"} {
-		out := dk.logs(t, name, "--tail", "2")
-		if out != midLine+newLine {
-			t.Errorf("%s --tail 2: %q", name, out)
-		}
-		out = dk.logs(t, name, "--since", "1h")
-		if out != midLine+newLine {
-			t.Errorf("%s --since 1h: %q", name, out)
-		}
-		out = dk.logs(t, name)
-		if out != oldLine+midLine+newLine {
-			t.Errorf("%s with no filter: %q", name, out)
+		oldLine, midLine, newLine := stamp(name, 3*time.Hour, "old one"), stamp(name, 30*time.Minute, "new one"), stamp(name, 10*time.Minute, "new two")
+		testkit.WriteFileMode(t, filepath.Join(dk.home, "services", name, "logs", name+".log"), oldLine+midLine+newLine, 0o644)
+		for flags, want := range map[string]string{"--tail 2": midLine + newLine, "--since 1h": midLine + newLine, "--since 15m": newLine, "": oldLine + midLine + newLine} {
+			if out := dk.logs(t, name, strings.Fields(flags)...); out != want {
+				t.Errorf("%s %q: %q, want %q", name, flags, out, want)
+			}
 		}
 	}
 }
@@ -180,7 +175,7 @@ func TestLogsCommandDocker(t *testing.T) {
 
 // test:logs-command-usage (D-478): a missing name, an undeclared service, a bad
 // --tail and a service with no log file are refused with a message and a
-// non-zero exit.
+// non-zero exit; --since over a log with no stamp says why (D-591).
 func TestLogsCommandUsage(t *testing.T) {
 	dk := newDockerKeeper(t, dockerService+"\n[services.ollama]\nway = \"external\"\nrun = [\"ollama\", \"serve\"]\n")
 	t.Setenv("FOREMAN_HOME", dk.home)
@@ -198,5 +193,10 @@ func TestLogsCommandUsage(t *testing.T) {
 		if code := runLogsAt(dk.clk, c.args, &out, &errb); code != c.code || !strings.Contains(errb.String(), c.err) {
 			t.Errorf("%v: exit %d %q, want exit %d containing %q", c.args, code, errb.String(), c.code, c.err)
 		}
+	}
+	testkit.WriteFileMode(t, filepath.Join(dk.home, "services", "ollama", "logs", "ollama.log"), "plain line\n", 0o644)
+	var out, errb bytes.Buffer
+	if code := runLogsAt(dk.clk, []string{"ollama", "--since", "1h"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "服务 ollama 的日志读取失败：") || !strings.Contains(errb.String(), "no line of the log starts with one") {
+		t.Errorf("--since over a stampless log: exit %d %q", code, errb.String())
 	}
 }
