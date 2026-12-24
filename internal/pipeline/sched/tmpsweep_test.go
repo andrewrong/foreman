@@ -291,3 +291,44 @@ func TestTmpGocacheTrimLowWaterOnTick(t *testing.T) {
 		t.Errorf("%d entries left after the sweep, want 7 (90%% of the 8-entry cap, not 8)", left)
 	}
 }
+
+// test:go-cache-trim-spares-recent-entries (D-596): a Tick over a cache that is
+// over its cap but holds only entries used minutes ago removes none of them and
+// logs a warning that the cache stays over the cap.
+func TestGoCacheTrimSparesRecentEntriesOnTick(t *testing.T) {
+	ctx := context.Background()
+	s, _ := multiEnv(t, newTestProject().project("a"))
+	root := t.TempDir()
+	s.d.TmpRoot = root
+	s.d.GoCacheMaxBytes = 2 << 16
+	var logs []string
+	s.d.Logf = func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }
+	now := fsNow(t, root)
+	sub := filepath.Join(root, "gocache", "cd")
+	if err := os.MkdirAll(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for i := 0; i < 5; i++ {
+		q := filepath.Join(sub, fmt.Sprintf("%s%02x-a", strings.Repeat("cd", 31), i))
+		if err := os.WriteFile(q, make([]byte, 1<<16), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		when := now.Add(-time.Duration(i+1) * 10 * time.Minute)
+		if err := os.Chtimes(q, when, when); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, q)
+	}
+	if _, err := s.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range paths {
+		if _, err := os.Lstat(p); err != nil {
+			t.Errorf("a recently used entry was trimmed: %v", err)
+		}
+	}
+	if !strings.Contains(strings.Join(logs, "\n"), "WARNING go cache over its cap") {
+		t.Errorf("no over-cap warning logged: %q", logs)
+	}
+}

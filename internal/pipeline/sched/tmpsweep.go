@@ -45,5 +45,8 @@ func (s *Scheduler) sweepTmp(ctx context.Context) (bool, error) {
 	if files > 0 {
 		s.logf("go cache trim: removed %d entries (unused for over a day, or the oldest while over the size cap), freed %d bytes, %d bytes of entries left", files, freed, left)
 	}
+	if max := s.d.GoCacheMaxBytes; max > 0 && left > max {
+		s.logf("WARNING go cache over its cap after trim: %d bytes of entries left, cap %d; the rest are too recent to be safe to remove (a build may be using them) and are kept", left, max)
+	}
 	return len(removed) > 0, nil
 }

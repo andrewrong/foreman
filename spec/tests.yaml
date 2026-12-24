@@ -658,6 +658,7 @@ tests:
 - {"name":"test:go-cache-prog-malformed-or-short-entry-is-miss","covers":["D-178"]}
 - {"name":"test:go-cache-prog-put-then-get-serves-overlay-and-base","covers":["D-178"]}
 - {"name":"test:go-cache-prog-rejects-body-that-is-not-its-output-hash","covers":["D-178"]}
+- {"name":"test:go-cache-trim-spares-recent-entries","covers":["D-596"]}
 - {"name":"test:go-tmpdir-follows-run-tmpdir","covers":["D-499"]}
 - {"name":"test:guardrail-diff-needs-h6","covers":["D-053","D-061","D-063","D-555","guardrails:GR-1"]}
 - {"name":"test:guardrail-extra-holds-merge","covers":["D-311"]}
