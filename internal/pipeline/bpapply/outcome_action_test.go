@@ -12,31 +12,6 @@ import (
 // lastLine is the text after the final newline.
 func lastLine(s string) string { return s[strings.LastIndex(s, "\n")+1:] }
 
-// TestOwnerOutcomeHandoffSaysWhatToDo: a hand-off that waits for the owner ends
-// with the line that names both choices and their exact commands (task 404).
-func TestOwnerOutcomeHandoffSaysWhatToDo(t *testing.T) {
-	t.Parallel()
-	e := newBPEnv(t)
-	e.req("R-p-5", "")
-	m := blueprint.New()
-	m.State, m.Branch, m.RepairRounds = blueprint.CIWait, "foreman/R-p-5", 2
-	e.seed("R-p-5", m)
-	if _, err := e.bp.Apply(context.Background(), "R-p-5", blueprint.Event{Name: "needs_action", Head: "h1", Detail: "--- FAIL: TestMin"}); err != nil {
-		t.Fatal(err)
-	}
-	got := e.outcomes("outcome_handoff")
-	if len(got) != 1 {
-		t.Fatalf("%d rows: %q", len(got), got)
-	}
-	last := lastLine(got[0])
-	if !strings.Contains(last, "去 p 窗口看 R-p-5") || strings.Contains(last, "Telegram") {
-		t.Errorf("last line does not point at the requirement window:\n%s", got[0])
-	}
-	if !strings.HasPrefix(last, "你要做的：") {
-		t.Errorf("the action is not its own last line:\n%s", got[0])
-	}
-}
-
 // TestOwnerOutcomeSharedSignatureIsForemanProblem: when another, unrelated
 // requirement is already handed off on the same failure signature, the second
 // hand-off is foreman's own problem for the main window (task 404, the

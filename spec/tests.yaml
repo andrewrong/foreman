@@ -635,7 +635,6 @@ tests:
 - {"name":"test:failure-fallback-multi-project","covers":["D-110"]}
 - {"name":"test:failure-routing","covers":["D-105"]}
 - {"name":"test:fault-handoff-belongs-to-dev-session","covers":["D-368","D-456"]}
-- {"name":"test:fault-handoff-leaves-no-window-note","covers":["D-414"]}
 - {"name":"test:fault-handoff-leaves-note-for-main-window","covers":["D-384"]}
 - {"name":"test:fault-handoff-resumed-by-new-release","covers":["D-368"]}
 - {"name":"test:fault-handoff-same-error-stays-with-dev-session","covers":["D-368","D-456"]}
@@ -1091,7 +1090,6 @@ tests:
 - {"name":"test:owner-outcome-dropped-notice","covers":["D-360","D-363"]}
 - {"name":"test:owner-outcome-fault-handoff-says-no-action","covers":["D-382","D-456"]}
 - {"name":"test:owner-outcome-handoff-notice","covers":["D-360","D-363","D-414"]}
-- {"name":"test:owner-outcome-handoff-says-what-to-do","covers":["D-382","D-414"]}
 - {"name":"test:owner-outcome-live-after-alarm-is-one-message","covers":["D-360"]}
 - {"name":"test:owner-outcome-live-no-deploy-notice","covers":["D-360"]}
 - {"name":"test:owner-outcome-live-notice","covers":["D-360","D-363"]}

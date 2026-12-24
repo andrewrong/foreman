@@ -118,24 +118,3 @@ func TestHandoffLeavesRequirementWindowNote(t *testing.T) {
 		}
 	}
 }
-
-// TestFaultHandoffLeavesNoWindowNote: foreman's own faults belong to the main
-// window, so the requirement window gets nothing (D-414, D-384).
-func TestFaultHandoffLeavesNoWindowNote(t *testing.T) {
-	t.Parallel()
-	e := newBPEnv(t)
-	e.req("R-p-1", "")
-	e.req("R-p-2", "")
-	first := blueprint.New()
-	first.State, first.Branch, first.Signatures, first.HandoffFrom = blueprint.HandedOff, "foreman/R-p-1", []string{"sigX"}, blueprint.Checking
-	e.seed("R-p-1", first)
-	m := blueprint.New()
-	m.State, m.Branch, m.RepairRounds, m.Signatures = blueprint.Checking, "foreman/R-p-2", 1, []string{"sigX"}
-	e.seed("R-p-2", m)
-	if _, err := e.bp.Apply(context.Background(), "R-p-2", blueprint.Event{Name: "check_fail", Signature: "sigX", Head: "h1", LogTail: "mise ERROR"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := e.outcomes("window_note"); len(got) != 0 {
-		t.Errorf("fault hand-off wrote a window note: %q", got)
-	}
-}

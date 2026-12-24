@@ -220,16 +220,8 @@ func TestDraftSubmitRefusedLeavesNoStaging(t *testing.T) {
 func TestDraftSubmitStoresBundleDesign(t *testing.T) {
 	e := newSubmitEnv(t)
 	_, dir := designDraft(t)
-	m := skillExample(t, "example-bundle.json")
-	m["req_id"] = "R-foreman-1"
+	m := bundleExample(t)
 	parts := m["parts"].([]any)
-	for _, p := range parts {
-		for _, o := range p.(map[string]any)["spec"].(map[string]any)["outcome"].([]any) {
-			if o := o.(map[string]any); o["verify"] == "command" {
-				o["verify_detail"] = "true"
-			}
-		}
-	}
 	parts[1].(map[string]any)["design"] = []any{
 		map[string]any{"path": "design/home.html", "note": "design source"},
 		map[string]any{"path": "design/home.png", "note": "home page at 1280x800"},
