@@ -25,9 +25,9 @@ func builtinRules() []rule {
 		// P1: known credential formats are the gitleaks rules (gitleaks.go,
 		// D-287); here only the shapes they do not cover on one line. The
 		// inline marker never exempts these.
-		{rule: RuleSecrets, kind: "private-key", secret: true, re: regexp.MustCompile(pemBegin), pre: contains(`-----BEG`)},
+		{rule: RuleSecrets, kind: "private-key", secret: true, re: regexp.MustCompile(pemBegin), pre: contains(`-----BEG`), keep: keepPrivateKey},
 		{rule: RuleSecrets, kind: "url-credentials", secret: true, re: regexp.MustCompile(
-			`://[^/\s:@]+:([^/\s@]+)@`), pre: contains(`://`)},
+			`://[^/\s:@]+:([^/\s@]+)@`), pre: contains(`://`), keep: keepURLCredentials},
 
 		// P2: local identity.
 		{rule: RuleIdentity, kind: "abs-path", re: regexp.MustCompile(pathRe),
@@ -38,7 +38,7 @@ func builtinRules() []rule {
 			`(?:^|[^\w.])(` + ipv4 + `(?::\d{1,5})?)(?:$|[^\w])`), pre: hasDigitDotDigit, keep: validIPv4},
 		{rule: RuleIdentity, kind: "host-port", re: regexp.MustCompile(
 			`(?:^|[^\w.-])((?:localhost|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}):\d{2,5})\b`),
-			pre: hasColonDigits, keep: notFileLine},
+			pre: hasColonDigits, keep: func(l string, s, e int) bool { return notFileLine(l, s, e) && notReservedHostPort(l, s, e) }},
 		{rule: RuleIdentity, kind: "chat-id", re: regexp.MustCompile(`(?:^|[^\w])(-100\d{9,})\b`), pre: contains(`-100`)},
 	}
 }
@@ -103,23 +103,11 @@ func notPlaceholderEmail(line string, s, e int) bool {
 		return false
 	}
 	domain := strings.ToLower(line[s:e])
-	domain = domain[strings.LastIndexByte(domain, '@')+1:]
-	for _, d := range []string{"example.com", "example.net", "example.org"} {
-		if domain == d || strings.HasSuffix(domain, "."+d) {
-			return false
-		}
-	}
-	for _, tld := range []string{".invalid", ".example", ".test", ".localhost"} {
-		if strings.HasSuffix(domain, tld) {
-			return false
-		}
-	}
-	return true
+	return !reservedHost(domain[strings.LastIndexByte(domain, '@')+1:])
 }
 
-// validIPv4 keeps well-formed addresses; loopback (127.0.0.0/8), the
-// unspecified address 0.0.0.0 and the RFC 5737 documentation ranges name no
-// real host and are dropped.
+// validIPv4 keeps well-formed addresses except the reserved ones (reservedHost:
+// loopback, 0.0.0.0, RFC 5737). RFC 1918 and CGNAT addresses stay hits.
 func validIPv4(line string, s, e int) bool {
 	if e+1 < len(line) && line[e] == '.' && line[e+1] >= '0' && line[e+1] <= '9' {
 		return false // part of a longer dotted number, e.g. a version
@@ -132,13 +120,7 @@ func validIPv4(line string, s, e int) bool {
 			return false
 		}
 	}
-	switch {
-	case octets[0] == "127", host == "0.0.0.0":
-		return false
-	case strings.HasPrefix(host, "192.0.2."), strings.HasPrefix(host, "198.51.100."), strings.HasPrefix(host, "203.0.113."):
-		return false
-	}
-	return true
+	return !reservedHost(host)
 }
 
 // fileExts are source and config extensions whose "name.ext:NN" form is a

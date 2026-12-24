@@ -36,7 +36,7 @@ func TestMaskerMasksOnlySecrets(t *testing.T) {
 	if plain != "nothing secret, mail a@example.com\nsecond 10.0.0."+"1" || len(kinds) != 0 {
 		t.Errorf("plain text changed: %q %v", plain, kinds)
 	}
-	url, kinds := m.Mask("dsn postgres://app:" + "hunter2pw@127.0.0.1/db ok")
+	url, kinds := m.Mask("dsn postgres://app:" + "hunter2pw@db" + ".corp.io/db ok")
 	if strings.Contains(url, "hunter2pw") || len(kinds) != 1 {
 		t.Errorf("url credentials: %q %v", url, kinds)
 	}

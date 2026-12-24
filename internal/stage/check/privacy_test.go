@@ -32,15 +32,15 @@ func TestCheckRefusesPrivateStepDiff(t *testing.T) {
 	req.Commands = [][]string{{filepath.Join(w.root, "no-such-binary")}}
 
 	w.commit(map[string]string{
-		"sum.go":  sumGo("a + b") + "\n// see " + localTerm() + "\n",
-		"cfg.txt": "x\ncfg: " + homePath() + "\n",
-		"pic.png": "not really a picture\n",
+		"sum.go":         sumGo("a + b") + "\n// see " + localTerm() + "\n",
+		"cfg.txt":        "x\ncfg: " + homePath() + "\n",
+		"screenshot.png": "not really a picture\n",
 	})
 	ev, err := Run(ctx, w.env, req)
 	if err != nil || ev.Name != model.EventCheckFail || len(ev.FailingTests) != 1 || ev.FailingTests[0] != "privguard" {
 		t.Fatalf("event %+v err %v, want check_fail from privguard before L0", ev, err)
 	}
-	for _, want := range []string{"cfg.txt@", ":2: abs-path [P2]", "owner-literal [P2]", "pic.png@", "forbidden-file [P3]"} {
+	for _, want := range []string{"cfg.txt@", ":2: abs-path [P2]", "owner-literal [P2]", "screenshot.png@", "forbidden-file [P3]"} {
 		if !strings.Contains(ev.LogTail, want) {
 			t.Errorf("finding %q missing from:\n%s", want, ev.LogTail)
 		}
@@ -56,7 +56,7 @@ func TestCheckRefusesPrivateStepDiff(t *testing.T) {
 
 	// Removing the lines in a later commit does not clean the step's history.
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "cfg.txt": "x\n"})
-	if err := os.Remove(filepath.Join(w.sess.Dir, "pic.png")); err != nil {
+	if err := os.Remove(filepath.Join(w.sess.Dir, "screenshot.png")); err != nil {
 		t.Fatal(err)
 	}
 	w.commit(nil)
