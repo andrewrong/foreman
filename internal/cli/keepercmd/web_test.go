@@ -1,6 +1,11 @@
-package main
+package keepercmd_test
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/andrewrong/foreman/internal/cli/clitest"
+	"github.com/andrewrong/foreman/internal/cli/keepercmd"
+)
 
 // TestKeeperDeclaresWebService: the keeper supervises `foreman web` as a
 // built-in service next to foreman itself, healthy at /healthz of web.listen
@@ -8,17 +13,17 @@ import "testing"
 // with no web config needed.
 func TestKeeperDeclaresWebService(t *testing.T) {
 	t.Parallel()
-	home := keeperHome(t, "")
-	all, err := loadKeeperServices(home)
+	home := clitest.KeeperHome(t, "")
+	all, err := keepercmd.Services(home)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if d := all["foreman-web"]; d == nil || d.Health != "http://127.0.0.1:27741/healthz" {
 		t.Fatalf("not declared with no web config, or wrong default health: %+v", d)
 	}
-	writeConfig(t, home, map[string]string{"runtime.toml": keeperRuntimeTOML +
+	clitest.WriteConfig(t, home, map[string]string{"runtime.toml": clitest.KeeperRuntimeTOML +
 		"[web]\nlisten = \"127.0.0.1:9124\"\n"})
-	all, err = loadKeeperServices(home)
+	all, err = keepercmd.Services(home)
 	if err != nil {
 		t.Fatal(err)
 	}

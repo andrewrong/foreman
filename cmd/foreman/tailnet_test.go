@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"maps"
 	"os"
 	"path/filepath"
@@ -51,7 +52,7 @@ func noteBox(t *testing.T, home string) *[]string {
 
 // watch runs keeper's periodic pass over every service, without deploying.
 func (dk *dockerKeeper) watch(t *testing.T) {
-	all, _, _ := loadKeeper(dk.home) // a load failure leaves nothing to watch, which the callers' asserts catch
+	all, _, _ := keepercmd.Load(dk.home) // a load failure leaves nothing to watch, which the callers' asserts catch
 	dk.k.DockerWatch(context.Background(), slices.Collect(maps.Values(all)))
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"io"
 	"io/fs"
 	"os"
@@ -55,7 +56,7 @@ func runLogsAt(clk clock.Clock, args []string, stdout, stderr io.Writer) int {
 }
 
 func serviceLog(ctx context.Context, clk clock.Clock, home, name string, tail int, since string) (string, error) {
-	all, eff, err := loadKeeper(home)
+	all, eff, err := keepercmd.Load(home)
 	if err != nil {
 		return "", err
 	}

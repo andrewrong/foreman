@@ -1198,3 +1198,10 @@ decisions:
     enforced_by: "test:js-test-workers-follow-cpu-budget；test:launch-spec-carries-js-worker-cap"
     status: active
     # end D-607
+  - id: D-608
+    date: 2026-12-25
+    amends: D-602
+    statement: "（任务 619，owner 批准的重构，kind refactor，无行为变化；事因：cmd/foreman 超出 C-03 行数上限，D-602 临时抬高了测试上限。）D-608 开始把 cmd/foreman 按职责拆进 internal/cli/{clicore、clitest、keepercmd、configcmd、shipcmd、daemoncmd、devcmd}，main package 只留入口与分派，web 留在 main（D-490）；依赖方向：main 导入 cli 各 package，cli 各 package 不导入 main，也不互相导入（共用部分放 clicore，测试夹具放 clitest）。第一刀：internal/cli/keepercmd 收 foreman keeper 子命令族（服务加载 Services/Load/LoadWith/LoadWithServices、Status、RequestDeploy/RequestDeploys/RequestRestart/RequestStop/RequestStart、Run、NewKeeper 与 socketOwner），原样搬迁；internal/cli/clitest 收 keeper 与 cmd 测试共用的夹具（ShortHome、WriteConfig、KeeperHome、HoldKeeperLock 与三份 TOML 常量），只被测试导入；不依赖 main 的 keeper 测试搬到 keepercmd 的外部测试包（package keepercmd_test），调用 run 的留在 main。cmd/foreman 的行数上限在全部拆完后回到 4500（另行决定）。未覆盖：clicore 暂无内容，其余 cli package 由后续切片建立。"
+    enforced_by: "test:keeper-self-declared-over-http；test:keeper-declares-web-service"
+    status: active
+    # end D-608

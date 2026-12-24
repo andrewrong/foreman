@@ -1,4 +1,4 @@
-package main
+package keepercmd
 
 import (
 	"context"
@@ -26,26 +26,27 @@ import (
 	"github.com/andrewrong/foreman/internal/keeper/tailnet"
 )
 
-// loadKeeperServices is services.toml plus the built-in foreman service (when
+// Services is services.toml plus the built-in foreman service (when
 // a project named foreman exists), refused unless every repo is a project.
-func loadKeeperServices(home string) (map[string]*services.Service, error) {
-	all, _, err := loadKeeper(home)
+func Services(home string) (map[string]*services.Service, error) {
+	all, _, err := Load(home)
 	return all, err
 }
 
-func loadKeeper(home string) (map[string]*services.Service, *schema.Effective, error) {
-	return loadKeeperWith(home, nil)
+// Load is Services plus the effective config.
+func Load(home string) (map[string]*services.Service, *schema.Effective, error) {
+	return LoadWith(home, nil)
 }
 
-// loadKeeperWith is loadKeeper judging candidate project files (see
+// LoadWith is Load judging candidate project files (see
 // schema.LoadWith) in place of or next to the ones on disk.
-func loadKeeperWith(home string, candidates map[string][]byte) (map[string]*services.Service, *schema.Effective, error) {
-	return loadKeeperWithServices(home, candidates, nil)
+func LoadWith(home string, candidates map[string][]byte) (map[string]*services.Service, *schema.Effective, error) {
+	return LoadWithServices(home, candidates, nil)
 }
 
-// loadKeeperWithServices also judges servicesText, when given, in place of
+// LoadWithServices also judges servicesText, when given, in place of
 // the services file on disk (D-377).
-func loadKeeperWithServices(home string, candidates map[string][]byte, servicesText []byte) (map[string]*services.Service, *schema.Effective, error) {
+func LoadWithServices(home string, candidates map[string][]byte, servicesText []byte) (map[string]*services.Service, *schema.Effective, error) {
 	eff, err := schema.LoadWith(home, candidates)
 	if err != nil {
 		return nil, nil, err
@@ -78,9 +79,9 @@ func loadKeeperWithServices(home string, candidates map[string][]byte, servicesT
 	return all, eff, nil
 }
 
-// KeeperStatus is the keeper section of `foreman status`; "" without services.
-func KeeperStatus(home string) string {
-	all, err := loadKeeperServices(home)
+// Status is the keeper section of `foreman status`; "" without services.
+func Status(home string) string {
+	all, err := Services(home)
 	if err != nil {
 		return "\nkeeper：" + err.Error() + "\n"
 	}
@@ -91,7 +92,7 @@ func KeeperStatus(home string) string {
 // owner's deploy. takeover lets a docker service replace containers of its
 // compose project that another deployment created (D-345).
 func RequestDeploy(home, service, sha string, takeover bool) error {
-	all, err := loadKeeperServices(home)
+	all, err := Services(home)
 	if err != nil {
 		return err
 	}
@@ -107,7 +108,7 @@ func RequestDeploy(home, service, sha string, takeover bool) error {
 // RequestDeploys is one manual deploy request for several services, so a build
 // they share runs once (D-498; used by `foreman ship`).
 func RequestDeploys(home string, names []string) error {
-	all, err := loadKeeperServices(home)
+	all, err := Services(home)
 	if err != nil {
 		return err
 	}
@@ -125,7 +126,7 @@ func RequestDeploys(home string, names []string) error {
 // RequestRestart is `foreman restart [service]`: queues a restart of the
 // service on its current version for the keeper (D-161).
 func RequestRestart(home, service string) error {
-	all, err := loadKeeperServices(home)
+	all, err := Services(home)
 	if err != nil {
 		return err
 	}
@@ -150,7 +151,7 @@ func RequestStart(home, service string) error {
 }
 
 func requestLifecycle(home string, r deploy.Request) error {
-	all, err := loadKeeperServices(home)
+	all, err := Services(home)
 	if err != nil {
 		return err
 	}
@@ -160,10 +161,10 @@ func requestLifecycle(home string, r deploy.Request) error {
 	return deploy.Enqueue(home, r)
 }
 
-// RunKeeper is `foreman keeper`: one keeper per home (run/keeper.lock) that
+// Run is `foreman keeper`: one keeper per home (run/keeper.lock) that
 // supervises foremand and the declared services until ctx is done. Children
 // keep running when it exits and are adopted by the next keeper.
-func RunKeeper(ctx context.Context, home string, stdout, stderr io.Writer) int {
+func Run(ctx context.Context, home string, stdout, stderr io.Writer) int {
 	if home == "" {
 		fmt.Fprintln(stderr, "foreman keeper: FOREMAN_HOME is not set")
 		return 1
@@ -172,7 +173,7 @@ func RunKeeper(ctx context.Context, home string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "foreman keeper:", err)
 		return 1
 	}
-	all, eff, err := loadKeeper(home)
+	all, eff, err := Load(home)
 	if err == nil && len(all) == 0 {
 		err = errors.New("no services: config/services.toml declares none and there is no foreman project")
 	}
@@ -190,7 +191,7 @@ func RunKeeper(ctx context.Context, home string, stdout, stderr io.Writer) int {
 	}
 	defer lock.Close()
 	logging.RaiseFileLimit(slog.New(slog.NewTextHandler(stdout, nil)))
-	k, err := newKeeper(home, clock.Real(), stdout, all, eff)
+	k, err := NewKeeper(home, clock.Real(), stdout, all, eff)
 	if err == nil {
 		err = k.Run(ctx)
 	}
@@ -201,9 +202,9 @@ func RunKeeper(ctx context.Context, home string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// newKeeper wires the keeper with its deployer, supervisor and the docker way
+// NewKeeper wires the keeper with its deployer, supervisor and the docker way
 // (D-345) for the declared services.
-func newKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*services.Service, eff *schema.Effective) (*deploy.Keeper, error) {
+func NewKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*services.Service, eff *schema.Effective) (*deploy.Keeper, error) {
 	owner := socketOwner{socket: server.SocketPath(home)}
 	out := &ownerask.Outbox{Home: home, Out: stdout, Clock: clk, Owner: owner}
 	sup := &supervise.Supervisor{Clock: clk, SecretsDir: eff.Runtime.SecretsDir, Notify: out.Send}
@@ -224,7 +225,7 @@ func newKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*s
 	}
 	k := &deploy.Keeper{Home: home, Clock: clk, Dep: dep, Sup: sup, Owner: owner, Out: out, Notify: out.Send,
 		Services: func() (map[string]*services.Service, error) {
-			m, err := loadKeeperServices(home)
+			m, err := Services(home)
 			if err == nil && m[deploy.SelfName] != nil && all[deploy.SelfName] != nil {
 				m[deploy.SelfName] = all[deploy.SelfName] // keep the one with hooks
 			}

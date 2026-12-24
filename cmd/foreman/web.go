@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"io"
 	"net"
 	"net/http"
@@ -88,7 +89,7 @@ func serveWebAt(ctx context.Context, home string, clk clock.Clock, stderr io.Wri
 // a config change shows without restarting the web process. A config that
 // does not load yields none: peek.Discover still lists the service directories.
 func webTargets(home string) []peek.Target {
-	all, err := loadKeeperServices(home)
+	all, err := keepercmd.Services(home)
 	if err != nil {
 		return nil
 	}
