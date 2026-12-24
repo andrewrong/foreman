@@ -36,8 +36,8 @@ func allowedBases() map[string]bool {
 func forbiddenExts() map[string]bool {
 	return map[string]bool{
 		".db": true, ".sqlite": true, ".sqlite3": true, ".pem": true, ".key": true, ".p12": true,
-		".pfx": true, ".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true,
-		".bmp": true, ".heic": true, ".ico": true, ".zip": true, ".tar": true, ".gz": true,
+		".pfx": true,
+		".bmp": true, ".heic": true, ".zip": true, ".tar": true, ".gz": true,
 		".tgz": true, ".bz2": true, ".xz": true, ".7z": true, ".rar": true, ".exe": true,
 		".dll": true, ".so": true, ".dylib": true, ".a": true, ".o": true,
 	}
