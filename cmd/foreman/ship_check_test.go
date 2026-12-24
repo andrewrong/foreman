@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/ops/ship"
@@ -37,7 +38,7 @@ func TestShipCheckCommand(t *testing.T) {
 	e.git(e.repo, "worktree", "add", "-q", wt, "task/feature")
 	before, args := e.git(e.remote, "for-each-ref"), []string{"--dir", wt, "--check", "--skip", "deadcode", "--skip", "advisor", "--with", "task/other"}
 	var o bytes.Buffer
-	code := runShipGates(clock.Real(), func(gate.Config) ship.Gates { return stub }, args, &o, &o)
+	code := runShipGates(clock.NewFake(time.Unix(1_800_000_000, 0)), func(gate.Config) ship.Gates { return stub }, args, &o, &o)
 	out := o.String()
 	for _, w := range []string{"merged task/feature", "merged task/other", "gate red: PASS", "gate merge: PASS", "gate fast: PASS", "gate slow: PASS", "check OK"} {
 		if !strings.Contains(out, w) {

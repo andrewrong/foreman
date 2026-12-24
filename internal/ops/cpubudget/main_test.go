@@ -47,49 +47,58 @@ func TestCpuCommandRunsUnderBudget(t *testing.T) {
 }
 
 // test:cpu-command-holds-slots (D-604): a medium command started through
-// `foreman cpu` keeps two slot files locked while it runs and frees them after.
-func TestCpuCommandHoldsSlots(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("FOREMAN_CPU_DIR", dir)
-	fifos := t.TempDir()
-	up, release := filepath.Join(fifos, "up"), filepath.Join(fifos, "rel")
-	for _, p := range []string{up, release} {
-		if err := syscall.Mkfifo(p, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
+// whileRunning runs `foreman cpu --weight <weight> -- <child>` with a child that
+// signals it is up and then waits, calls check while the child lives, then lets
+// it end and requires a clean exit.
+func whileRunning(t *testing.T, weight string, check func()) {
+	t.Helper()
+	up, release := fifo(t), fifo(t)
 	done := make(chan int, 1)
 	go func() {
 		var o, er bytes.Buffer
-		done <- Main([]string{"--weight", "medium", "--", "sh", "-c", "echo up >" + up + "; cat " + release + " >/dev/null"}, &o, &er)
+		done <- Main([]string{"--weight", weight, "--", "sh", "-c", "echo up >" + up + "; cat " + release + " >/dev/null"}, &o, &er)
 	}()
 	if _, err := os.ReadFile(up); err != nil {
 		t.Fatal(err)
 	}
-	held := func() int {
-		n := 0
-		slots, _ := filepath.Glob(filepath.Join(dir, "slot-*"))
-		for _, p := range slots {
-			f, err := os.OpenFile(p, os.O_RDWR, 0)
-			if err != nil {
-				continue
-			}
-			if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
-				n++
-			}
-			f.Close()
-		}
-		return n
-	}
-	if n := held(); n != 2 {
-		t.Errorf("%d slots held while a medium command runs, want 2", n)
-	}
+	check()
 	if err := os.WriteFile(release, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if code := <-done; code != 0 {
 		t.Errorf("exit %d", code)
 	}
+}
+
+// flockHeld reports whether another open file description holds a lock on path.
+func flockHeld(path string) bool {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil
+}
+
+// `foreman cpu` keeps two slot files locked while it runs and frees them after.
+func TestCpuCommandHoldsSlots(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("FOREMAN_CPU_DIR", dir)
+	held := func() int {
+		n := 0
+		slots, _ := filepath.Glob(filepath.Join(dir, "slot-*"))
+		for _, p := range slots {
+			if flockHeld(p) {
+				n++
+			}
+		}
+		return n
+	}
+	whileRunning(t, "medium", func() {
+		if n := held(); n != 2 {
+			t.Errorf("%d slots held while a medium command runs, want 2", n)
+		}
+	})
 	if n := held(); n != 0 {
 		t.Errorf("%d slots still held after the command ended", n)
 	}
@@ -102,39 +111,13 @@ func TestCpuCommandHoldsGoCacheLock(t *testing.T) {
 	t.Setenv("FOREMAN_CPU_DIR", t.TempDir())
 	cache := t.TempDir()
 	t.Setenv("GOCACHE", cache)
-	fifos := t.TempDir()
-	up, release := filepath.Join(fifos, "up"), filepath.Join(fifos, "rel")
-	for _, p := range []string{up, release} {
-		if err := syscall.Mkfifo(p, 0o600); err != nil {
-			t.Fatal(err)
+	lock := filepath.Join(cache, shorttmp.GoCacheLockName)
+	whileRunning(t, "light", func() {
+		if !flockHeld(lock) {
+			t.Error("go cache not locked while the command runs")
 		}
-	}
-	done := make(chan int, 1)
-	go func() {
-		var o, er bytes.Buffer
-		done <- Main([]string{"--weight", "light", "--", "sh", "-c", "echo up >" + up + "; cat " + release + " >/dev/null"}, &o, &er)
-	}()
-	if _, err := os.ReadFile(up); err != nil {
-		t.Fatal(err)
-	}
-	trimmable := func() bool {
-		f, err := os.OpenFile(filepath.Join(cache, shorttmp.GoCacheLockName), os.O_CREATE|os.O_RDWR, 0o600)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil
-	}
-	if trimmable() {
-		t.Error("go cache not locked while the command runs")
-	}
-	if err := os.WriteFile(release, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if code := <-done; code != 0 {
-		t.Errorf("exit %d", code)
-	}
-	if !trimmable() {
+	})
+	if flockHeld(lock) {
 		t.Error("go cache still locked after the command ended")
 	}
 }

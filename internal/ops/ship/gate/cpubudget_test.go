@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,9 +27,8 @@ func TestShipGateGoCommandsUseCpuBudget(t *testing.T) {
 	t.Setenv("PATH", shim+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("GOMAXPROCS", "1") // an inherited value must not beat the granted slots
 	fk := clock.NewFake(time.Unix(1_800_000_000, 0))
-	var zero atomic.Uint64
 	b := &cpubudget.Budget{Dir: t.TempDir(), Clock: fk, Cores: func() int { return 10 },
-		Load: func() float64 { return float64(zero.Load()) }}
+		Load: func() float64 { return 0 }}
 	r.g.Config.CPU = b
 	ctx := context.Background()
 

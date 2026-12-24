@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"sync/atomic"
 	"time"
@@ -81,7 +82,7 @@ func (b *Budget) cores() int {
 	if b.Cores != nil {
 		return b.Cores()
 	}
-	return numCPU()
+	return runtime.NumCPU()
 }
 
 func (b *Budget) load() float64 {

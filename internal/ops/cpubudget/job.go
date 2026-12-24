@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,8 +14,6 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 )
-
-func numCPU() int { return runtime.NumCPU() }
 
 // NiceLevel is the niceness every budgeted command runs at.
 const NiceLevel = 10

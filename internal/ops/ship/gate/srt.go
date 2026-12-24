@@ -16,7 +16,7 @@ func (g *Gate) srt(ctx context.Context) error {
 	}
 	re := "^(" + strings.Join(g.SRT.Tests, "|") + ")$"
 	args := append([]string{"test", "-count=1", "-p", "1", "-v", "-run", re}, g.SRT.Pkgs...)
-	env := append([]string{"GOMAXPROCS=2"}, g.SRT.Env...)
+	env := slices.Clone(g.SRT.Env)
 	if !slices.ContainsFunc(env, func(e string) bool { return strings.HasPrefix(e, "FOREMAN_TEST_GO_ROOT=") }) {
 		// The sandbox tests read the toolchain from the Go root, as ship.sh passed it.
 		if root, err := g.sh(ctx, g.Dir, nil, "go", "env", "GOROOT"); err == nil && strings.TrimSpace(root) != "" {
