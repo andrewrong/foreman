@@ -139,11 +139,7 @@ func packRunner(t *testing.T, repack func(git.Command) (git.Result, bool), logs 
 func pileUp(t *testing.T, r *git.Runner, limit int) *Mirror {
 	t.Helper()
 	ctx := context.Background()
-	remote := seedRemote(t, r)
-	m, err := CloneMirror(ctx, r, filepath.Join(t.TempDir(), "repo.git"), remote)
-	mustErr(t, err)
-	m.UsePackLimit(limit)
-	mustErr(t, r.SetConfig(ctx, filepath.Join(m.Dir, "config"), "transfer.unpackLimit", "1"))
+	m, remote := piledMirror(t, r, limit)
 	work := remoteWork(t, r, remote)
 	for i := 0; i < limit+3; i++ {
 		pushCommit(t, r, work, "p"+string(rune('a'+i)))

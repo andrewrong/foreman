@@ -2,12 +2,7 @@ package session
 
 import (
 	"context"
-
-	"github.com/andrewrong/foreman/internal/workspace/git"
 )
-
-// PackCount is how many packs the mirror holds.
-func (m *Mirror) PackCount() int { return git.PackCount(m.Dir) }
 
 // PackLimit is the pack count above which a fetch repacks the mirror.
 func (m *Mirror) PackLimit() int {
