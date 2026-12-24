@@ -2,7 +2,6 @@ package bpapply
 
 import (
 	"context"
-	"database/sql"
 	"strings"
 	"testing"
 	"time"
@@ -14,26 +13,7 @@ import (
 // ledger is the hand-off ledger rows of one requirement as class|step|answerer|reason.
 func (e *bpEnv) ledger(req string) []string {
 	e.t.Helper()
-	var out []string
-	err := e.stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT class || '|' || step || '|' || COALESCE(answerer, '') || '|' || COALESCE(reason, '') FROM handoffs WHERE req_id = ? ORDER BY id`, req)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var s string
-			if err := rows.Scan(&s); err != nil {
-				return err
-			}
-			out = append(out, s)
-		}
-		return rows.Err()
-	})
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	return out
+	return e.column(`SELECT class || '|' || step || '|' || COALESCE(answerer, '') || '|' || COALESCE(reason, '') FROM handoffs WHERE req_id = ? ORDER BY id`, req)
 }
 
 func (e *bpEnv) handedOffAt(id, state string, m blueprint.Machine, ev blueprint.Event) {

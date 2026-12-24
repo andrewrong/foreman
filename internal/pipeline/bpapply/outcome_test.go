@@ -2,7 +2,6 @@ package bpapply
 
 import (
 	"context"
-	"database/sql"
 	"strings"
 	"testing"
 
@@ -12,26 +11,7 @@ import (
 // outcomes returns the owner outcome lines queued for subject prefix, oldest first.
 func (e *bpEnv) outcomes(kind string) []string {
 	e.t.Helper()
-	var out []string
-	err := e.stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT message FROM notify_queue WHERE kind = ? ORDER BY id`, kind)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var m string
-			if err := rows.Scan(&m); err != nil {
-				return err
-			}
-			out = append(out, m)
-		}
-		return rows.Err()
-	})
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	return out
+	return e.column(`SELECT message FROM notify_queue WHERE kind = ? ORDER BY id`, kind)
 }
 
 // TestOwnerOutcomeHandoffNotice: a hand-off queues one short line for the

@@ -9,12 +9,12 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 )
 
-// openNotes is the open rows of main_notes, oldest first.
-func (e *bpEnv) openNotes() []string {
+// column is the string column a query returns, row by row.
+func (e *bpEnv) column(query string, args ...any) []string {
 	e.t.Helper()
 	var out []string
 	err := e.stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT from_window || '|' || text FROM main_notes WHERE status = 'open' ORDER BY id`)
+		rows, err := tx.Query(query, args...)
 		if err != nil {
 			return err
 		}
@@ -32,6 +32,12 @@ func (e *bpEnv) openNotes() []string {
 		e.t.Fatal(err)
 	}
 	return out
+}
+
+// openNotes is the open rows of main_notes, oldest first.
+func (e *bpEnv) openNotes() []string {
+	e.t.Helper()
+	return e.column(`SELECT from_window || '|' || text FROM main_notes WHERE status = 'open' ORDER BY id`)
 }
 
 func (e *bpEnv) run(id, req string) {
