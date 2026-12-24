@@ -136,10 +136,11 @@ type Inputs struct {
 	nodeDir string
 	Lang    string // default en_US.UTF-8
 	GoFlags string // optional
-	// GoMaxProcs, if positive, is GOMAXPROCS for every process of the run:
-	// it caps the CPUs a session or L0 uses, including the go command's
-	// parallel builds (l0_budget.gomaxprocs, CF-12).
+	// GoMaxProcs, if positive, is the ceiling of GOMAXPROCS for every process of
+	// the run, including the go command's parallel builds (l0_budget.gomaxprocs, CF-12).
 	GoMaxProcs int
+	// Machine (ncpu, load1 at each Env) makes the share clamp(floor(ncpu-load1), 1, GoMaxProcs), D-614.
+	Machine func() (ncpu int, load1 float64)
 	// LangCaches maps an environment variable of a language profile's cache
 	// (npm_config_cache, UV_CACHE_DIR ...) to the name of its directory in the
 	// project cache master; the run gets a clone at RunTmp/<name> (D-135).

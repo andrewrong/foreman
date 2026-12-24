@@ -1237,3 +1237,9 @@ decisions:
     enforced_by: "check:size-limits"
     status: active
     # end D-613
+  - id: D-614
+    date: 2026-12-25
+    statement: "（任务 625，owner 决定：并发/CPU 预算须随机器负载自适应，不能写死。承接 D-607 与 CF-12/D-049④ 引入的沙箱 GOMAXPROCS 份额，不修改它们。）l0_budget.gomaxprocs 改为份额上限：sandbox/policy 在每次构造会话环境（Env，即每次启动命令）时通过注入的读取函数 Inputs.Machine 取逻辑核数与 1 分钟平均负载，份额 = clamp(floor(核数 - load1), 1, gomaxprocs)，同值写入 GOMAXPROCS 与 VITEST_MAX_WORKERS（D-607），不会为 0；未配置预算仍不设置；Machine 为空时沿用配置值原样。真实读取 policy.SystemMachine 用 gopsutil load（已有依赖，modules.yaml 登记补 sandbox），由 internal/app 的 sessionPolicy 接入，会话与 L0 共用。1 分钟负载已含本项目其他会话，所以不再另除以运行中会话数。jest 没有环境变量旋钮（只有 --maxWorkers 命令行参数），不覆盖。未覆盖：没有在真实负载下量过；份额只在启动时定一次，运行中的进程不随负载再调整。"
+    enforced_by: "test:sandbox-cpu-share-adapts-to-load"
+    status: active
+    # end D-614

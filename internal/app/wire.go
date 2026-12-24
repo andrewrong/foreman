@@ -437,12 +437,12 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 		Path:            cfg.Path,
 		Mise:            cfg.Mise, // D-381
 		GoFlags:         policy.DefaultGoFlags,
-		GoMaxProcs:      cfg.L0MaxProcs,       // CF-12: sessions and L0 share the project's CPU budget
-		Families:        policy.AllFamilies(), // access.yaml R0: package hosts, always granted
-		LocalBind:       cfg.LocalBind,        // D-103
-		SysvIPC:         cfg.SysvIPC,          // D-313
-		ExtraHosts:      cfg.R1Declared,       // D-365: access.yaml R1 declared hosts
-		LangCaches:      model.LangCaches(cfg.Profiles),
+		GoMaxProcs:      cfg.L0MaxProcs,                                                // CF-12: sessions and L0 share the project's CPU budget
+		Families:        policy.AllFamilies(),                                          // access.yaml R0: package hosts, always granted
+		LocalBind:       cfg.LocalBind,                                                 // D-103
+		SysvIPC:         cfg.SysvIPC,                                                   // D-313
+		ExtraHosts:      cfg.R1Declared,                                                // D-365: access.yaml R1 declared hosts
+		LangCaches:      model.LangCaches(cfg.Profiles), Machine: policy.SystemMachine, // D-614: CPU share follows load
 	}
 }
 

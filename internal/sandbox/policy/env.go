@@ -2,10 +2,14 @@ package policy
 
 import (
 	"fmt"
+	"math"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/shirou/gopsutil/v4/load"
 )
 
 var envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -137,9 +141,9 @@ func (p Policy) Env() []string {
 	if in.GoFlags != "" {
 		m["GOFLAGS"] = in.GoFlags
 	}
-	if in.GoMaxProcs > 0 {
-		m["GOMAXPROCS"] = strconv.Itoa(in.GoMaxProcs)
-		m[jsWorkersEnv] = strconv.Itoa(in.GoMaxProcs) // D-607: JS test runners spawn one worker per core unless capped
+	if n := in.procShare(); n > 0 {
+		m["GOMAXPROCS"] = strconv.Itoa(n)
+		m[jsWorkersEnv] = strconv.Itoa(n) // D-607: JS test runners spawn one worker per core unless capped
 	}
 	if in.Model != nil {
 		m[in.Model.Name] = in.Model.Value
@@ -157,4 +161,26 @@ func (p Policy) Env() []string {
 		out = append(out, k+"="+m[k])
 	}
 	return out
+}
+
+// procShare is the CPU share for one launch (D-614): the configured GoMaxProcs
+// is the ceiling; with a Machine reader the share shrinks to the cores the
+// load average leaves free, never below 1. 0 means no budget configured.
+func (in Inputs) procShare() int {
+	if in.GoMaxProcs <= 0 || in.Machine == nil {
+		return max(in.GoMaxProcs, 0)
+	}
+	ncpu, load1 := in.Machine()
+	free := int(math.Floor(float64(ncpu) - load1))
+	return max(1, min(in.GoMaxProcs, free))
+}
+
+// SystemMachine reads the real logical CPU count and 1-minute load average;
+// a failed read reports no load.
+func SystemMachine() (int, float64) {
+	var l1 float64
+	if a, err := load.Avg(); err == nil {
+		l1 = a.Load1
+	}
+	return runtime.NumCPU(), l1
 }
