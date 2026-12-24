@@ -6,17 +6,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/andrewrong/foreman/internal/pipeline/recover"
+	"github.com/andrewrong/foreman/internal/pipeline/onboard"
 	"github.com/andrewrong/foreman/internal/privguard"
 )
 
-func ob19(res []recover.ObResult) recover.ObResult {
+func ob19(res []onboard.ObResult) onboard.ObResult {
 	for _, r := range res {
 		if r.ID == "OB-19" {
 			return r
 		}
 	}
-	return recover.ObResult{}
+	return onboard.ObResult{}
 }
 
 // test:onboarding-ci-gate (D-192), from the onboarding entry point (Check) to
@@ -28,10 +28,10 @@ func ob19(res []recover.ObResult) recover.ObResult {
 func TestOnboardingCiGate(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
-	o := &recover.Onboarding{DB: e.k.DB, Clock: e.clk}
+	o := &onboard.Onboarding{DB: e.k.DB, Clock: e.clk}
 	dir := t.TempDir()
-	target := func() recover.ObTarget {
-		return recover.ObTarget{Project: "p", GlobalTerms: filepath.Join(dir, "g.txt"), ProjectTerms: filepath.Join(dir, "p.txt"),
+	target := func() onboard.ObTarget {
+		return onboard.ObTarget{Project: "p", GlobalTerms: filepath.Join(dir, "g.txt"), ProjectTerms: filepath.Join(dir, "p.txt"),
 			Workflows: func(context.Context) (map[string]string, error) { return e.files, e.rerr },
 			Scan:      func(context.Context, []string) (privguard.Baseline, error) { return privguard.Baseline{}, nil },
 			CIGaps:    func(ctx context.Context) (string, int, error) { return e.k.Check(ctx, e.src()) }}
@@ -42,7 +42,7 @@ func TestOnboardingCiGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := ob19(res)
-	if r.Status != recover.ObFail || o.Served("p") {
+	if r.Status != onboard.ObFail || o.Served("p") {
 		t.Fatalf("a new project with CI gaps must not be served: %+v served=%v", r, o.Served("p"))
 	}
 	for _, want := range []string{"ci.yml", "build", "lint", "scan.yml", "[[ci]]", "foreman onboard"} {
@@ -55,7 +55,7 @@ func TestOnboardingCiGate(t *testing.T) {
 	}
 	e.cfg = coverAll()
 	res, err = o.Check(ctx, target())
-	if err != nil || ob19(res).Status != recover.ObPass {
+	if err != nil || ob19(res).Status != onboard.ObPass {
 		t.Fatalf("every check covered: %+v %v", ob19(res), err)
 	}
 	if !o.Served("p") {
@@ -63,12 +63,12 @@ func TestOnboardingCiGate(t *testing.T) {
 	}
 	e.files["extra.yml"] = "on: push\njobs:\n  e2e:\n    steps:\n      - run: make e2e\n"
 	res, _ = o.Check(ctx, target())
-	if ob19(res).Status != recover.ObWarn || !o.Served("p") {
+	if ob19(res).Status != onboard.ObWarn || !o.Served("p") {
 		t.Fatalf("an onboarded project keeps being served with a warning: %+v", ob19(res))
 	}
 	e.files["bad.yml"] = "jobs: ["
 	res, _ = o.Check(ctx, target())
-	if ob19(res).Status != recover.ObWarn || !o.Served("p") {
+	if ob19(res).Status != onboard.ObWarn || !o.Served("p") {
 		t.Fatalf("a parse failure only warns: %+v", ob19(res))
 	}
 }

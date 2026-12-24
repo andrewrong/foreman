@@ -10,7 +10,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app/rehearse"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/keeper/services"
-	"github.com/andrewrong/foreman/internal/pipeline/recover"
+	"github.com/andrewrong/foreman/internal/pipeline/onboard"
 	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
@@ -21,7 +21,7 @@ import (
 
 // RehearseCommand runs the rehearsal of a project from its inputs, records the
 // outcome in ob (S7 reads it) and returns the Chinese report.
-func RehearseCommand(ob *recover.Onboarding, inputs func(ctx context.Context, project string) (rehearse.Inputs, error)) func(context.Context, string) (string, error) {
+func RehearseCommand(ob *onboard.Onboarding, inputs func(ctx context.Context, project string) (rehearse.Inputs, error)) func(context.Context, string) (string, error) {
 	return func(ctx context.Context, project string) (string, error) {
 		in, err := inputs(ctx, project)
 		if err != nil {
@@ -70,7 +70,7 @@ func (a *App) rehearseInputs(cfg Config) func(context.Context, string) (rehearse
 		in := rehearse.Inputs{Project: name, Sources: []string{p.Mirror.Dir}, Branch: branch, Terms: terms, BaseSHA: sha,
 			Acc: rehearse.DefaultAcc(), Override: p.override}
 		in.Prepare = func(context.Context) rehearse.Step { return a.prepareStep(name) }
-		if f, ok := a.Onboard.Item(name, "OB-20"); ok && f.Status != recover.ObPass {
+		if f, ok := a.Onboard.Item(name, "OB-20"); ok && f.Status != onboard.ObPass {
 			in.CIFindings = []string{f.Detail}
 		}
 		if p.rehearsalL0 != nil { // D-464: L0 under the sandbox and access table of the self-check
@@ -117,7 +117,7 @@ func (a *App) prepareStep(name string) rehearse.Step {
 	st := rehearse.Step{Stage: rehearse.StagePrepare, Name: "环境准备与基线 L0", OK: true}
 	var bad []string
 	for _, id := range []string{"OB-12", "OB-13"} {
-		if r, ok := a.Onboard.Item(name, id); ok && r.Status == recover.ObFail {
+		if r, ok := a.Onboard.Item(name, id); ok && r.Status == onboard.ObFail {
 			bad = append(bad, id+"："+r.Detail)
 		}
 	}

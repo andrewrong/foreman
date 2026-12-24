@@ -25,6 +25,7 @@ import (
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/pipeline/cikit"
+	"github.com/andrewrong/foreman/internal/pipeline/onboard"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
@@ -297,8 +298,8 @@ type App struct {
 	healthBusy atomic.Bool
 	// Onboard holds the results of the privacy onboarding checks (OB-4..OB-8);
 	// a project is served only while none failed. obTargets are what it checks.
-	Onboard    *recover.Onboarding
-	obTargets  map[string]recover.ObTarget
+	Onboard    *onboard.Onboarding
+	obTargets  map[string]onboard.ObTarget
 	rehearseIn func(ctx context.Context, project string) (rehearse.Inputs, error) // D-425 inputs; set by wireOnboarding
 	rectify    *failure.Rectifications                                            // D-323 rectification requirement
 	// CIKit is the CI coverage kit (D-192); ciSend and ciQuiet are its chat.

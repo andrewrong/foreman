@@ -1,4 +1,4 @@
-package recover
+package onboard
 
 // Onboarding, the language part (OB-9, OB-12, OB-13, OB-18; D-133, D-135): the
 // results are computed from facts the composition root gathers (a checkout of

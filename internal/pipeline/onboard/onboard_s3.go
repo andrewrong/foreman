@@ -1,4 +1,4 @@
-package recover
+package onboard
 
 // Admission standard S3 (CI the project can be gated on), S5 (services
 // declared well enough to be watched) and S6 (rules, credentials, identity),

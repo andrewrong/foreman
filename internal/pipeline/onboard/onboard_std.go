@@ -1,4 +1,4 @@
-package recover
+package onboard
 
 // The project admission standard (D-323, spec/design/onboarding.yaml
 // standard): S1 (offline build and test, a static read) and S2 (sandbox test

@@ -1,4 +1,4 @@
-package recover
+package onboard
 
 // Project onboarding, the privacy part (spec/design/onboarding.yaml OB-4..OB-8,
 // D-127, D-133): the checks, their record in global.db and the answer to "is
