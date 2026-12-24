@@ -1180,3 +1180,9 @@ decisions:
     enforced_by: "test:tmp-remove-all-clears-read-only-trees；test:tmp-sweep-reclaims-leftover-kinds；test:tmp-sweep-reports-failed-removal；test:tmp-reclaim-takes-gate-and-health-leftovers；test:tick-sweeps-gate-and-health-leftovers；test:ship-gate-removes-read-only-tmp；test:git-checkout-removes-read-only-tree"
     status: active
     # end D-601
+  - id: D-607
+    date: 2026-12-24
+    statement: "（任务 618；事因：optdesk 的 coder 会话跑 web 测试时 vitest 按核数起了 13 个 node worker，合计约 680% CPU，而 Go 侧已被 l0_budget.gomaxprocs 限住。）foreman 为受管项目沙箱启动的每个进程（coder 会话、L0 prepare/检查、验收命令、ship 阶段，统一经 sandbox/policy 的 Env）在 GOMAXPROCS 之外同值设置 VITEST_MAX_WORKERS：数值来自同一份 CPU 预算（l0_budget.gomaxprocs），不写死；预算未设则不设置。机制已核实：optdesk 缓存里的 vitest 5.0.5（dist/chunks/index.1TqnEahn.js，配置解析之后读取 VITEST_MAX_WORKERS 并标记为用户显式指定）优先于项目 vitest 配置，不改项目文件。该变量名列入保留名，凭据不得覆盖。jest 没有等价的环境变量（只有 --maxWorkers 命令行参数），本条不覆盖 jest。未覆盖：没有在真实 vitest 进程上量过 CPU；只核对了 vitest 5.0.5，旧版 vitest（VITEST_MAX_THREADS/FORKS）不处理。"
+    enforced_by: "test:js-test-workers-follow-cpu-budget；test:launch-spec-carries-js-worker-cap"
+    status: active
+    # end D-607
