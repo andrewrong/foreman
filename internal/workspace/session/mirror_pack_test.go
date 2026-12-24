@@ -2,8 +2,10 @@ package session
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/workspace/git"
@@ -109,5 +111,83 @@ func TestMirrorRefetchRepacksPastThreshold(t *testing.T) {
 	mustErr(t, m.Refetch(ctx))
 	if n := packCount(t, m.Dir); n > 3 {
 		t.Fatalf("mirror holds %d packs after Refetch, want at most 3", n)
+	}
+}
+
+// packRunner is newRunner with a Logf collector and a hook on the repack call.
+func packRunner(t *testing.T, repack func(git.Command) (git.Result, bool), logs *[]string) *git.Runner {
+	t.Helper()
+	r, err := git.New(git.Config{
+		Home: filepath.Join(t.TempDir(), "home"),
+		Exec: func(ctx context.Context, c git.Command) (git.Result, error) {
+			for _, a := range c.Args {
+				if a == "repack" {
+					if res, ok := repack(c); ok {
+						return res, nil
+					}
+				}
+			}
+			return git.OSExec(ctx, c)
+		},
+		Logf:  func(f string, a ...any) { *logs = append(*logs, fmt.Sprintf(f, a...)) },
+		Ident: &git.Identity{Name: "seed", Email: "seed@users.noreply.example"},
+	})
+	mustErr(t, err)
+	return r
+}
+
+func pileUp(t *testing.T, r *git.Runner, limit int) *Mirror {
+	t.Helper()
+	ctx := context.Background()
+	remote := seedRemote(t, r)
+	m, err := CloneMirror(ctx, r, filepath.Join(t.TempDir(), "repo.git"), remote)
+	mustErr(t, err)
+	m.UsePackLimit(limit)
+	mustErr(t, r.SetConfig(ctx, filepath.Join(m.Dir, "config"), "transfer.unpackLimit", "1"))
+	work := remoteWork(t, r, remote)
+	for i := 0; i < limit+3; i++ {
+		pushCommit(t, r, work, "p"+string(rune('a'+i)))
+		must(r.Run(ctx, m.Dir, "fetch", "-q", "origin", "refs/heads/main:refs/heads/main"))
+	}
+	return m
+}
+
+// TestMirrorPackFailedRepackOnlyLogs: a repack that fails is logged, with the pile-up
+// alarm, and the fetch still succeeds.
+func TestMirrorPackFailedRepackOnlyLogs(t *testing.T) {
+	var logs []string
+	r := packRunner(t, func(git.Command) (git.Result, bool) {
+		return git.Result{ExitCode: 1, Stderr: []byte("disk full")}, true
+	}, &logs)
+	m := pileUp(t, r, 3)
+	if err := m.Refetch(context.Background()); err != nil {
+		t.Fatalf("a failed repack failed the fetch: %v", err)
+	}
+	joined := strings.Join(logs, "\n")
+	if !strings.Contains(joined, "repack") || !strings.Contains(joined, "disk full") {
+		t.Fatalf("failed repack not logged: %q", logs)
+	}
+	if !strings.Contains(joined, "still holds") {
+		t.Fatalf("pile-up alarm missing: %q", logs)
+	}
+}
+
+// TestMirrorPackPileUpAlarm: maintenance that leaves the pack count above the
+// limit raises the alarm; one that works stays silent.
+func TestMirrorPackPileUpAlarm(t *testing.T) {
+	var logs []string
+	r := packRunner(t, func(git.Command) (git.Result, bool) { return git.Result{}, true }, &logs) // repack "succeeds" and does nothing
+	m := pileUp(t, r, 3)
+	mustErr(t, m.Refetch(context.Background()))
+	if len(logs) != 1 || !strings.Contains(logs[0], "still holds") {
+		t.Fatalf("want one pile-up alarm, got %q", logs)
+	}
+
+	var quiet []string
+	r2 := packRunner(t, func(git.Command) (git.Result, bool) { return git.Result{}, false }, &quiet)
+	m2 := pileUp(t, r2, 3)
+	mustErr(t, m2.Refetch(context.Background()))
+	if len(quiet) != 0 {
+		t.Fatalf("working repack logged: %q", quiet)
 	}
 }

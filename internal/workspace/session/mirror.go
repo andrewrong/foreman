@@ -199,7 +199,8 @@ func (m *Mirror) fetch(ctx context.Context, prune bool) error {
 		return err
 	}
 	m.stamp()
-	return m.maintain(ctx)
+	m.maintain(ctx)
+	return nil
 }
 
 // ImportBranch fetches refs/heads/<branch> of another foremand-owned repo
@@ -225,7 +226,8 @@ func (m *Mirror) ImportBranch(ctx context.Context, srcRepo, branch string) error
 	if err != nil {
 		return err
 	}
-	return m.maintain(ctx)
+	m.maintain(ctx)
+	return nil
 }
 
 // UseTarget sets the project's target_branch (D-205); empty restores the

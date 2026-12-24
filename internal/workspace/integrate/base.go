@@ -54,9 +54,7 @@ func (d *Dir) AdoptRemote(ctx context.Context, reqID string) (string, error) {
 		"origin", "+refs/heads/"+branch+":"+ref); err != nil {
 		return "", d.scrub(err)
 	}
-	if err := d.maintain(ctx); err != nil {
-		return "", err
-	}
+	d.maintain(ctx)
 	tip, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", ref+"^{commit}")
 	if err != nil {
 		return "", err

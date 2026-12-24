@@ -183,7 +183,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 		return fmt.Errorf("compose: GitHub rate limit probe: %w", err)
 	}
 	sh := shared{foreman: wsgit.Identity{Name: "foreman", Email: "foreman@users.noreply.example"}, session: cfg.SessionGit}
-	if a.Git, err = wsgit.New(wsgit.Config{Home: filepath.Join(cfg.Home, "githome"), Clock: cfg.Clock, Ident: &sh.foreman}); err != nil {
+	if a.Git, err = wsgit.New(wsgit.Config{Home: filepath.Join(cfg.Home, "githome"), Clock: cfg.Clock, Ident: &sh.foreman, Logf: cfg.Logf}); err != nil {
 		return err
 	}
 	a.Engine = state.NewEngine(cfg.Clock, state.Config{Models: cfg.Models, RetryUpgrade: cfg.RetryUpgrade, Harness: cfg.Harness, RunsDir: filepath.Join(cfg.Home, "runs"), Deadlines: stateDeadlines(cfg.Deadlines), DefaultFlow: cfg.Pipeline.Flow()})

@@ -20,6 +20,6 @@ func (m *Mirror) PackLimit() int {
 // every git process reading the mirror, or a clone --shared borrower of it,
 // opens every pack. See git.Runner.RepackAbove for why it keeps unreachable
 // objects. The caller holds the fetch gate.
-func (m *Mirror) maintain(ctx context.Context) error {
-	return m.r.RepackAbove(ctx, m.Dir, m.Dir, m.PackLimit())
+func (m *Mirror) maintain(ctx context.Context) {
+	m.r.RepackAbove(ctx, m.Dir, m.Dir, m.PackLimit())
 }

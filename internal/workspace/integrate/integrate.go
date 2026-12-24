@@ -47,11 +47,11 @@ func (d *Dir) UsePackLimit(n int) {
 
 // maintain repacks the directory after a fetch into it; see
 // git.Runner.RepackAbove.
-func (d *Dir) maintain(ctx context.Context) error {
+func (d *Dir) maintain(ctx context.Context) {
 	d.mu.Lock()
 	lim := d.packLimit
 	d.mu.Unlock()
-	return d.r.RepackAbove(ctx, d.Path, filepath.Join(d.Path, ".git"), lim)
+	d.r.RepackAbove(ctx, d.Path, filepath.Join(d.Path, ".git"), lim)
 }
 
 // Init clones the mirror (--shared) into path. The "mirror" remote is the
@@ -105,7 +105,8 @@ func (d *Dir) SyncFromMirror(ctx context.Context) error {
 	if _, err := d.r.Run(ctx, d.Path, "fetch", "--prune", "--no-tags", "mirror"); err != nil {
 		return err
 	}
-	return d.maintain(ctx)
+	d.maintain(ctx)
+	return nil
 }
 
 // FetchFromSession fetches refs/heads/<branch> of a session repo into the
@@ -127,9 +128,7 @@ func (d *Dir) FetchFromSession(ctx context.Context, sessionRepo, branch, localRe
 	if err != nil {
 		return "", err
 	}
-	if err := d.maintain(ctx); err != nil {
-		return "", err
-	}
+	d.maintain(ctx)
 	return d.r.Line(ctx, d.Path, "rev-parse", "--verify", "--end-of-options", localRef+"^{commit}")
 }
 

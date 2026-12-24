@@ -1013,6 +1013,8 @@ tests:
 - {"name":"test:mirror-full-refresh-every-hour","covers":["D-494"]}
 - {"name":"test:mirror-import-branch-repacks-past-threshold","covers":["D-603"]}
 - {"name":"test:mirror-open-pr-that-merged-is-updated","covers":["D-494"]}
+- {"name":"test:mirror-pack-failed-repack-only-logs","covers":["D-603"]}
+- {"name":"test:mirror-pack-pile-up-alarm","covers":["D-603"]}
 - {"name":"test:mirror-prunes-old-closed-prs","covers":["D-494"]}
 - {"name":"test:mirror-refetch-does-not-move-imported-branch-back","covers":["D-190"]}
 - {"name":"test:mirror-refetch-keeps-imported-branch","covers":["D-190"]}

@@ -2,7 +2,6 @@ package git
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
 )
 
@@ -23,12 +22,25 @@ func PackCount(gitDir string) int {
 // one's objects (clone --shared), so an object none of its refs reaches may be
 // the one a borrower's ref points at: never prune, never repack without -k.
 // The caller serializes it with the fetches of the same repo.
-func (r *Runner) RepackAbove(ctx context.Context, dir, gitDir string, limit int) error {
+//
+// Maintenance never fails the fetch it follows: a failed repack is logged
+// (Config.Logf), and so is the pile-up alarm, when the repo still holds more than
+// limit packs afterwards.
+func (r *Runner) RepackAbove(ctx context.Context, dir, gitDir string, limit int) {
 	if limit <= 0 || PackCount(gitDir) <= limit {
-		return nil
+		return
 	}
+	name := filepath.Base(dir)
 	if _, err := r.Run(ctx, dir, "repack", "-a", "-d", "-k", "-l", "-q"); err != nil {
-		return fmt.Errorf("git: repack %s: %w", filepath.Base(dir), err)
+		r.logf("git: repack of %s failed: %v", name, err)
 	}
-	return nil
+	if n := PackCount(gitDir); n > limit {
+		r.logf("git: %s still holds %d packs after maintenance (limit %d); open-file exhaustion ahead", name, n, limit)
+	}
+}
+
+func (r *Runner) logf(format string, args ...any) {
+	if r.cfg.Logf != nil {
+		r.cfg.Logf(format, args...)
+	}
 }
