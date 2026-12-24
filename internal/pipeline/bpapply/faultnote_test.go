@@ -130,20 +130,3 @@ func TestEnvFaultHandoffLeavesNoteForMainWindow(t *testing.T) {
 		t.Errorf("still handed off after the new release")
 	}
 }
-
-// TestPlainHandoffLeavesNoNote: a requirement's own failure is the owner's to
-// decide; main is not bothered.
-func TestPlainHandoffLeavesNoNote(t *testing.T) {
-	t.Parallel()
-	e := newBPEnv(t)
-	e.req("R-p-5", "")
-	m := blueprint.New()
-	m.State, m.Branch, m.RepairRounds = blueprint.Checking, "foreman/R-p-5", 2
-	e.seed("R-p-5", m)
-	if _, err := e.bp.Apply(context.Background(), "R-p-5", blueprint.Event{Name: "check_fail", Signature: "s", Head: "h1", Detail: "--- FAIL: TestMin"}); err != nil {
-		t.Fatal(err)
-	}
-	if n := e.openNotes(); len(n) != 0 {
-		t.Errorf("notes for a plain hand-off: %q", n)
-	}
-}

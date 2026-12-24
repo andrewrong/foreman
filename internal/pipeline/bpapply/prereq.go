@@ -104,14 +104,9 @@ func CheckAfter(ctx context.Context, tx *sql.Tx, reqID string, after []string) (
 	}
 	// A cycle: reqID reachable from one of its prerequisites.
 	edges := func(id string) ([]string, error) {
-		var raw sql.NullString
-		err := tx.QueryRowContext(ctx, `SELECT after FROM requirements WHERE id = ?`, id).Scan(&raw)
+		out, err := After(ctx, tx, id)
 		if err == sql.ErrNoRows {
 			return nil, nil
-		}
-		var out []model.After
-		if err == nil && raw.Valid {
-			err = json.Unmarshal([]byte(raw.String), &out)
 		}
 		return model.AfterIDs(out), err
 	}

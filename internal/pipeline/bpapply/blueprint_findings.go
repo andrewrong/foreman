@@ -41,9 +41,8 @@ func addFailureFinding(ctx context.Context, tx *sql.Tx, reqID, scope, what, clos
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(round), 0) + 1 FROM findings WHERE scope = ? AND kind = 'check'`, scope).Scan(&round); err != nil {
 		return err
 	}
-	var n int
-	if err := tx.QueryRowContext(ctx, `INSERT INTO id_seq (name, next) VALUES ('finding', 2)
-		ON CONFLICT (name) DO UPDATE SET next = next + 1 RETURNING next - 1`).Scan(&n); err != nil {
+	id, err := nextFindingID(ctx, tx)
+	if err != nil {
 		return err
 	}
 	tests := make([]string, 0, len(ev.FailingTests))
@@ -64,7 +63,7 @@ func addFailureFinding(ctx context.Context, tx *sql.Tx, reqID, scope, what, clos
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO findings (id, req_id, kind, scope, severity, location, failing_tests, log_tail, problem, close_when, status, round)
 		VALUES (?, ?, 'check', ?, 'blocking', NULL, ?, ?, ?, ?, 'open', ?)`,
-		fmt.Sprintf("F%d", n), reqID, scope, string(tj), decide.TailLines(state.Redact(raw)), decide.TruncRunes(problem, maxFindingProblem), closeWhen, round)
+		id, reqID, scope, string(tj), decide.TailLines(state.Redact(raw)), decide.TruncRunes(problem, maxFindingProblem), closeWhen, round)
 	return err
 }
 
@@ -110,10 +109,17 @@ func addReviewFindings(ctx context.Context, tx *sql.Tx, reqID string, ev bluepri
 	return nil
 }
 
-func insertReviewFinding(ctx context.Context, tx *sql.Tx, reqID, scope string, round int, f blueprint.Finding) error {
+// nextFindingID allocates the next finding id from the shared sequence.
+func nextFindingID(ctx context.Context, tx *sql.Tx) (string, error) {
 	var n int
-	if err := tx.QueryRowContext(ctx, `INSERT INTO id_seq (name, next) VALUES ('finding', 2)
-		ON CONFLICT (name) DO UPDATE SET next = next + 1 RETURNING next - 1`).Scan(&n); err != nil {
+	err := tx.QueryRowContext(ctx, `INSERT INTO id_seq (name, next) VALUES ('finding', 2)
+		ON CONFLICT (name) DO UPDATE SET next = next + 1 RETURNING next - 1`).Scan(&n)
+	return fmt.Sprintf("F%d", n), err
+}
+
+func insertReviewFinding(ctx context.Context, tx *sql.Tx, reqID, scope string, round int, f blueprint.Finding) error {
+	id, err := nextFindingID(ctx, tx)
+	if err != nil {
 		return err
 	}
 	sev := f.Severity
@@ -126,7 +132,7 @@ func insertReviewFinding(ctx context.Context, tx *sql.Tx, reqID, scope string, r
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO findings (id, req_id, kind, scope, severity, location, problem, close_when, status, round)
 		VALUES (?, ?, 'review', ?, ?, ?, ?, ?, 'open', ?)`,
-		fmt.Sprintf("F%d", n), reqID, scope, sev, string(loc),
+		id, reqID, scope, sev, string(loc),
 		decide.TruncRunes(state.Redact(f.Problem), maxFindingProblem),
 		decide.TruncRunes(state.Redact(firstNonEmpty(f.CloseWhen, "the next review approves")), maxFindingCloseWhen), round)
 	return err

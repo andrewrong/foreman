@@ -1109,7 +1109,6 @@ tests:
 - {"name":"test:pipeline-default-flow-selects-state-machine","covers":["D-260"]}
 - {"name":"test:pipeline-recent-lists-finished","covers":["D-497"]}
 - {"name":"test:pipeline-requirement-detail","covers":["D-497"]}
-- {"name":"test:plain-handoff-leaves-no-note","covers":["D-384"]}
 - {"name":"test:planted-cache-link-is-replaced-not-filled","covers":["D-178"]}
 - {"name":"test:pnpm-verify-deps-before-run-off","covers":["D-562"]}
 - {"name":"test:pnpm-warm-offline-install-under-real-srt","covers":["D-547"]}

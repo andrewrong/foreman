@@ -19,22 +19,7 @@ const accHint = "提示：验收命令在基线分支上失败是正常的（需
 // base branch is shown, not an error: the change is not made yet. It returns
 // false only when the tool environment could not be built (nothing ran).
 func checkAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file string, d model.Draft, p schema.Project, sources []string) bool {
-	type item struct {
-		model.Acceptance
-		part string // "部分 k：" for a bundle (ids restart in every part), else ""
-	}
-	var items []item
-	for k, b := range d.Bodies() {
-		part := ""
-		if d.Parts != nil {
-			part = fmt.Sprintf("部分 %d：", k+1)
-		}
-		for _, o := range b.Spec.Outcome {
-			if o.Verify == model.VerifyCommand {
-				items = append(items, item{o, part})
-			}
-		}
-	}
+	items := commandItems(d)
 	if len(items) == 0 {
 		return true
 	}
@@ -109,4 +94,27 @@ func runAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file string
 		return true
 	}
 	return checkAcceptance(a, ctx, w, file, d, p, []string{session.MirrorDir(home, name), p.RepoPath})
+}
+
+// commandItem is a command acceptance with the part label it is shown under.
+type commandItem struct {
+	model.Acceptance
+	part string // "部分 k：" for a bundle (ids restart in every part), else ""
+}
+
+// commandItems lists the draft's command-verified acceptances, part by part.
+func commandItems(d model.Draft) []commandItem {
+	var items []commandItem
+	for k, b := range d.Bodies() {
+		part := ""
+		if d.Parts != nil {
+			part = fmt.Sprintf("部分 %d：", k+1)
+		}
+		for _, o := range b.Spec.Outcome {
+			if o.Verify == model.VerifyCommand {
+				items = append(items, commandItem{o, part})
+			}
+		}
+	}
+	return items
 }
