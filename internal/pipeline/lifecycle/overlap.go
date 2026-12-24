@@ -147,7 +147,15 @@ func touches(d model.Draft) []string {
 	return d.SingleStep.Touches
 }
 
-func draftModules(d model.Draft) []string { return modules(d.Spec.Current, touches(d)) }
+func draftModules(d model.Draft) []string {
+	var current []model.Ref
+	var touched []string
+	for _, b := range d.Bodies() {
+		current = append(current, b.Spec.Current...)
+		touched = append(touched, touches(b)...)
+	}
+	return modules(current, touched)
+}
 
 // modules are the distinct module paths of spec.current and a step's touches.
 func modules(current []model.Ref, touches []string) []string {

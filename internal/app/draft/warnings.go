@@ -19,12 +19,18 @@ func nodeInstallWarnings(raw []byte) []string {
 		return nil
 	}
 	var out []string
-	for _, o := range d.Spec.Outcome {
-		if o.Verify != model.VerifyCommand {
-			continue
-		}
-		if cmds := model.NodeInstallCommands(o.VerifyDetail); len(cmds) > 0 {
-			out = append(out, fmt.Sprintf("acceptance %s runs `%s`: in the checking stage node_modules is a shared read-only tree, so an install there fails (ERR_PNPM_EPERM) although it passes here in a clean clone. foreman installs the dependencies itself; delete the install part from the command (keep other setup steps such as generating files)", o.ID, strings.Join(cmds, "`, `")))
+	for k, b := range d.Bodies() {
+		for _, o := range b.Spec.Outcome {
+			if o.Verify != model.VerifyCommand {
+				continue
+			}
+			if cmds := model.NodeInstallCommands(o.VerifyDetail); len(cmds) > 0 {
+				part := ""
+				if d.Parts != nil {
+					part = fmt.Sprintf("部分 %d：", k+1)
+				}
+				out = append(out, fmt.Sprintf("%sacceptance %s runs `%s`: in the checking stage node_modules is a shared read-only tree, so an install there fails (ERR_PNPM_EPERM) although it passes here in a clean clone. foreman installs the dependencies itself; delete the install part from the command (keep other setup steps such as generating files)", part, o.ID, strings.Join(cmds, "`, `")))
+			}
 		}
 	}
 	return out

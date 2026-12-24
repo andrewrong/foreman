@@ -20,9 +20,11 @@ const accHint = "提示：验收命令在基线分支上失败是正常的（需
 // false only when the tool environment could not be built (nothing ran).
 func checkAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file string, d model.Draft, p schema.Project, sources []string) bool {
 	var items []model.Acceptance
-	for _, o := range d.Spec.Outcome {
-		if o.Verify == model.VerifyCommand {
-			items = append(items, o)
+	for _, b := range d.Bodies() {
+		for _, o := range b.Spec.Outcome {
+			if o.Verify == model.VerifyCommand {
+				items = append(items, o)
+			}
 		}
 	}
 	if len(items) == 0 {
@@ -71,8 +73,10 @@ func checkAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file stri
 // the tool environment could not be built, so the check fails.
 func runAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file string, d model.Draft, eff *schema.Effective, home string) bool {
 	hasCmd := false
-	for _, o := range d.Spec.Outcome {
-		hasCmd = hasCmd || o.Verify == model.VerifyCommand
+	for _, b := range d.Bodies() {
+		for _, o := range b.Spec.Outcome {
+			hasCmd = hasCmd || o.Verify == model.VerifyCommand
+		}
 	}
 	if !hasCmd {
 		return true
