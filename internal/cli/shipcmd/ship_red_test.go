@@ -1,4 +1,4 @@
-package main
+package shipcmd_test
 
 import (
 	"os/exec"

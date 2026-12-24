@@ -1211,3 +1211,9 @@ decisions:
     enforced_by: "test:config-check-validates-candidates；test:config-propose-queues-edit；test:env-move-queues-from-cli"
     status: active
     # end D-609
+  - id: D-610
+    date: 2026-12-25
+    statement: "（任务 621，owner 批准的重构，kind refactor，无行为变化；承接 D-608、D-609 的拆分计划，补充而不修改它们（amends 链不能再延长，F8）。）第三刀：internal/cli/shipcmd 收 foreman ship 子命令族（ship 命令接线 Run/RunClock/RunGates、门禁配置、red check 与 deadcode/advisor 的接线、co-sourced 服务选择、keeper 部署适配及其私有助手），原样搬迁；clicore 增加 GithubTokenSecret（ship 与 source 共用的 token 名）。ship 测试搬到 shipcmd 的外部测试包（package shipcmd_test，名字不变），原先经 main 的 run 分派的改为直接调用 shipcmd.Run；需要未导出符号的测试经 export_test.go 取用。依赖方向不变：main 导入 cli 各 package，cli 各 package 不导入 main；shipcmd 与 configcmd 一样导入 keepercmd 的服务加载与部署请求。未覆盖：daemoncmd、devcmd 由后续切片建立；ship 经 main 的 run 分派那一层（commands() 表项）仍由 leak 表测试覆盖。"
+    enforced_by: "test:ship-command-flow；test:ship-check-command；test:ship-cosourced-selection"
+    status: active
+    # end D-610
