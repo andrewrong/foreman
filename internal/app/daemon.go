@@ -41,9 +41,8 @@ const githubTokenName = "github.token"
 const modelTokenName = "claude.token"
 
 // configFromFiles maps the validated configuration onto Compose's Config.
-// Every value comes from the files: nothing is defaulted here (D-074). The
-// daemon serves every project file of config/projects/ (D-100); none is
-// refused.
+// Every value comes from the files: nothing is defaulted here (D-074). The daemon
+// serves every project file of config/projects/ (D-100); none is refused.
 func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, error) {
 	// A role the flow dispatches with a model must resolve to one, or the start
 	// is refused instead of the run failing at dispatch with "model required" (D-259).
@@ -167,6 +166,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	}
 	defer closeLog.Close()
 	cfg.Log = log
+	logging.RaiseFileLimit(log)
 	logMiseDir(log)
 	logMiseData(log, cfg.Mise)
 	cfg.ToolReport = policy.NewToolReport(log)

@@ -30,7 +30,14 @@ type Mirror struct {
 	// gate keeps fetches and ImportBranch of this mirror one at a time within
 	// the process: two git processes writing the same ref fail on its lock.
 	gate chan struct{}
+
+	packLimit int // repack after a fetch once more packs than this, see maintain
 }
+
+// DefaultPackLimit is how many packs a mirror may hold before the next fetch
+// repacks it (D-603). Every pack is an open file for each git process that
+// reads the mirror or a borrower of it.
+const DefaultPackLimit = 50
 
 // MirrorDir returns the conventional mirror path for project p under home.
 func MirrorDir(home, project string) string {
@@ -39,7 +46,14 @@ func MirrorDir(home, project string) string {
 
 // OpenMirror wraps an existing bare mirror.
 func OpenMirror(r *git.Runner, dir string) *Mirror {
-	return &Mirror{Dir: dir, r: r, gate: make(chan struct{}, 1)}
+	return &Mirror{Dir: dir, r: r, gate: make(chan struct{}, 1), packLimit: DefaultPackLimit}
+}
+
+// UsePackLimit sets the pack count above which a fetch repacks the mirror.
+func (m *Mirror) UsePackLimit(n int) {
+	m.mu.Lock()
+	m.packLimit = n
+	m.mu.Unlock()
 }
 
 // UseClock sets the clock LastUpdate reads; without one it stays zero.
@@ -185,6 +199,7 @@ func (m *Mirror) fetch(ctx context.Context, prune bool) error {
 		return err
 	}
 	m.stamp()
+	m.maintain(ctx)
 	return nil
 }
 
@@ -208,7 +223,11 @@ func (m *Mirror) ImportBranch(ctx context.Context, srcRepo, branch string) error
 	defer m.unlock()
 	_, err := m.r.Run(ctx, m.Dir, "-c", "fetch.fsckObjects=true", "fetch", "--no-tags", "--no-recurse-submodules",
 		"--", srcRepo, "+refs/heads/"+branch+":refs/heads/"+branch)
-	return err
+	if err != nil {
+		return err
+	}
+	m.maintain(ctx)
+	return nil
 }
 
 // UseTarget sets the project's target_branch (D-205); empty restores the

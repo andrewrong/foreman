@@ -125,6 +125,8 @@ type Config struct {
 	// invocation; WithEnv sets it. It carries per-process credentials
 	// (GIT_CONFIG_COUNT/KEY/VALUE), never argv and never a file.
 	ExtraEnv []string
+	// Logf receives maintenance warnings (RepackAbove); nil drops them.
+	Logf func(format string, args ...any)
 }
 
 // Runner runs hardened git commands.
