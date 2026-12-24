@@ -1217,3 +1217,9 @@ decisions:
     enforced_by: "test:ship-command-flow；test:ship-check-command；test:ship-cosourced-selection"
     status: active
     # end D-610
+  - id: D-611
+    date: 2026-12-25
+    statement: "（任务 622，owner 批准的重构，kind refactor，无行为变化；承接 D-608、D-609、D-610 的拆分计划，补充而不修改它们（amends 链不能再延长，F8）。）第四刀：internal/cli/daemoncmd 收 foreman daemon 子命令（flag 解析与用法错误，之后交给 app.RunDaemon），原样搬迁；daemon 族在 cmd/foreman 里只有这一个函数，没有其他私有助手。其用法错误的测试（多余参数、--tick 0）搬到外部测试包 daemoncmd_test，直接调用 daemoncmd.Run，并补一条 --lock-wait 负值；经 main 的 run 分派的那一层仍由 leak 表测试覆盖。依赖方向不变：main 导入 cli 各 package，反向不成立。同时按 D-602 第 ⑥ 点的约定，cmd/foreman 现有测试约 3900 行，恢复默认测试行数上限 4500：从 modules.yaml 的 overrides 删去 cmd/foreman 一行（D-602 的旧文本不改）。未覆盖：devcmd 等后续切片；真实 foremand 启动由 internal/app 的测试与 e2e 覆盖，未在本任务重跑。"
+    enforced_by: "check:size-limits"
+    status: active
+    # end D-611

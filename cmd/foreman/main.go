@@ -4,11 +4,11 @@ package main
 import (
 	"bytes"
 	"context"
-	"flag"
 	"fmt"
 	"github.com/andrewrong/foreman/internal/app/stages"
 	"github.com/andrewrong/foreman/internal/cli/clicore"
 	"github.com/andrewrong/foreman/internal/cli/configcmd"
+	"github.com/andrewrong/foreman/internal/cli/daemoncmd"
 	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"github.com/andrewrong/foreman/internal/cli/shipcmd"
 	"io"
@@ -43,7 +43,7 @@ type command func(args []string, stdout, stderr io.Writer) int
 // commands is the registry of subcommands: run dispatches through it and the
 // leak table test (privguard P5) requires an entry for each name.
 func commands() map[string]command {
-	return map[string]command{"version": runVersion, "daemon": runDaemon, "status": runStatus,
+	return map[string]command{"version": runVersion, "daemon": daemoncmd.Run, "status": runStatus,
 		"resume": runResume, "continue": runResume, "cancel": runCancel, "answer": runAnswer, "asks": runAsks, "note": runNote, "agy": runAgy, "resume-all": runResumeAll, "req": runReq, "onboard": runOnboard,
 		"keeper": runKeeper, "deploy": runDeploy, "restart": runRestart, "stop": runStop, "start": runStart, "logs": runLogs, "result": runResult, "runs": runRuns, "l0": runL0,
 		"verify": runVerify, "hook": runHook, "draft": runDraft, "config": configcmd.Run, "ship": shipcmd.Run, "source": runSource, "prod": runProd, "window": runWindow, "quota": runQuota, "worktree": runWorktree, "privguard": runPrivguard, "web": runWeb, "release": runRelease, "tools": runTools}
@@ -74,18 +74,6 @@ func runVersion(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "foreman %s\n", version)
 	return 0
-}
-
-func runDaemon(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	tick := fs.Duration("tick", app.DefaultTick, "pause between scheduler rounds")
-	lockWait := fs.Duration("lock-wait", app.DefaultLockWait, "how long to wait for a previous foremand to release the home lock (0 fails at once)")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *tick <= 0 || *lockWait < 0 {
-		fmt.Fprintln(stderr, "usage: foreman daemon [--tick <duration>] [--lock-wait <duration>]")
-		return 2
-	}
-	return app.RunDaemon(context.Background(), os.Getenv("FOREMAN_HOME"), *tick, *lockWait, stdout, stderr)
 }
 
 func runStatus(args []string, stdout, stderr io.Writer) int {
