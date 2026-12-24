@@ -1,10 +1,13 @@
 package rehearse
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 // test:git-checkout-tmp-root (D-529): the clean checkout of a draft check or a
@@ -31,5 +34,40 @@ func TestGitCheckoutTmpRoot(t *testing.T) {
 	other := checkoutOf(t, repo)
 	if strings.HasPrefix(other, root) {
 		t.Errorf("unmounted root: checkout %q is under %q", other, root)
+	}
+}
+
+// test:git-checkout-removes-read-only-tree (D-601): the checkout of a project
+// that builds a read-only Go module tree inside it is removed completely by
+// the returned cleanup.
+func TestGitCheckoutRemovesReadOnlyTree(t *testing.T) {
+	repo := gitRepo(t, map[string]string{"ok.txt": "fine\n"})
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("RAM_ROOT", "")
+	t.Setenv("FOREMAN_TMP_ROOT", root)
+	dir, cleanup, err := GitCheckout(context.Background(), []string{repo}, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mod := filepath.Join(dir, "mod", "x")
+	if err := os.MkdirAll(mod, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(mod, "f")
+	if err := os.WriteFile(f, []byte("v"), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{mod, filepath.Dir(mod)} {
+		if err := os.Chmod(d, 0o500); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cleanup()
+	if left, _ := os.ReadDir(root); len(left) != 0 {
+		t.Errorf("checkout left behind: %v", left)
+		_ = shorttmp.RemoveAll(dir)
 	}
 }

@@ -93,7 +93,11 @@ func (g *Gate) sh(ctx context.Context, dir string, env []string, name string, ar
 		if err != nil {
 			return "", err
 		}
-		defer os.RemoveAll(tmp)
+		defer func() {
+			if err := shorttmp.RemoveAll(tmp); err != nil { // D-601: read-only module trees; say so
+				g.say("warning: gate scratch %s not removed: %v", tmp, err)
+			}
+		}()
 		cmd.Env = append(cmd.Env, "TMPDIR="+tmp, "GOTMPDIR="+tmp, "FOREMAN_TMP_ROOT="+g.tmpRoot())
 	}
 	if job := g.budget(ctx, cmd, name); job != nil {

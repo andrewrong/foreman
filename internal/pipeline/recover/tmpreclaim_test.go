@@ -103,3 +103,51 @@ func mustFSNow(t *testing.T, root string) time.Time {
 	}
 	return now
 }
+
+// test:tmp-reclaim-takes-gate-and-health-leftovers (D-601): what a killed ship
+// gate (fg.<n>) and a gone home's health TMPDIR (fm-hl-<tag>) left is reclaimed
+// once it is older than shorttmp.MaxAge, read-only trees included; the same
+// directories younger than that, a live window's TMPDIR and the shared Go
+// cache are kept.
+func TestTmpReclaimTakesGateAndHealthLeftovers(t *testing.T) {
+	root, home := t.TempDir(), t.TempDir()
+	now := time.Unix(1_700_000_000, 0)
+	week := 7 * 24 * time.Hour
+	gone := []string{"fg.4006900797", "fm-hl-0a1b2c"}
+	for _, n := range gone {
+		p := agedDir(t, root, n, week, now)
+		ro := filepath.Join(p, "pkg", "mod", "x@v1")
+		mkfile(t, filepath.Join(ro, "f.go"))
+		for _, d := range []string{ro, filepath.Dir(ro), filepath.Join(p, "pkg")} {
+			if err := os.Chmod(d, 0o555); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ageTree(t, p, now.Add(-week))
+	}
+	kept := []string{"gocache"}
+	for _, n := range kept {
+		agedDir(t, root, n, week, now)
+	}
+	young := []string{"fg.4006900798", "fm-hl-1a1b2c"}
+	for _, n := range young {
+		agedDir(t, root, n, time.Hour, now)
+	}
+	removed, err := ReclaimTmp(root, home, nil, now)
+	if err != nil {
+		t.Fatalf("ReclaimTmp = %v", err)
+	}
+	if len(removed) != len(gone) {
+		t.Errorf("removed %v, want %v", removed, gone)
+	}
+	for _, n := range gone {
+		if exists(filepath.Join(root, n)) {
+			t.Errorf("%s is a week old leftover and was not reclaimed", n)
+		}
+	}
+	for _, n := range append(kept, young...) {
+		if !exists(filepath.Join(root, n)) {
+			t.Errorf("%s must be kept", n)
+		}
+	}
+}

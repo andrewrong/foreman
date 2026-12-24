@@ -1173,3 +1173,10 @@ decisions:
     enforced_by: "test:go-cache-trim-spares-recent-entries；test:go-cache-trim-brings-cache-under-cap；test:go-cache-trim-under-cap-on-tick；test:tmp-gocache-over-limit-notifies"
     status: active
     # end D-606
+  - id: D-601
+    date: 2026-12-24
+    amends: D-569
+    statement: "（任务 611；事因：共享 tmp 根（RAM 盘）上积累约 170 个遗留顶层目录：fm-hl、fws、fml、fmw、fm<n>、fg.、foreman-checkout。）D-601 补充 D-569：① 删除 tmp 目录一律用 shorttmp.RemoveAll：先 os.RemoveAll，失败则把目录树里的目录改成 0700 再试，仍失败就返回错误（Go 模块缓存树只读，原先的 os.RemoveAll 静默失败）；清扫、recover.ReclaimTmp、ship 门每条命令的 fg.<pid>、rehearse 的 foreman-checkout、launch 的 removeAllWritable、e2e kit 的 fm/fq/fmw 目录都用它，失败要报告（门打印警告、kit 的 t.Errorf、launch 的 slog.Warn），不再丢弃。② 清扫新增 fg.<数字> 类（KindGate），与 fm<n> 同样按龄回收（静默 ≥48 小时）。③ fm-hl-<标签>（健康检查目录，D-543 的覆盖层按项目持久保留，故不在每次检查后释放）原先被清扫整个跳过，现按龄回收（静默 ≥48 小时，类型 KindHealth，不看 Run 登记）；测试二进制里创建的由 RunTrackingShortTmp 在测试结束时删除，launch 包的 TestMain 现也包了它。崩溃或被放弃的会话留下的，由 ≥48 小时的按龄清扫兜底。④ 永不动：年轻目录、gocache（只经 TrimGoCache）、存活 Run 与已登记窗口的 TMPDIR。限制：一个项目的健康检查目录若静默超过 48 小时会被回收，下次检查重建（首次较慢）；e2e kit 的 fm/fq/fmw 清理没有直接测试；launch 的 TestMain 包装靠既有的 RunTrackingShortTmp 测试覆盖；被杀进程留下的 fm<n> 等仍等按龄清扫。"
+    enforced_by: "test:tmp-remove-all-clears-read-only-trees；test:tmp-sweep-reclaims-leftover-kinds；test:tmp-sweep-reports-failed-removal；test:tmp-reclaim-takes-gate-and-health-leftovers；test:tick-sweeps-gate-and-health-leftovers；test:ship-gate-removes-read-only-tmp；test:git-checkout-removes-read-only-tree"
+    status: active
+    # end D-601

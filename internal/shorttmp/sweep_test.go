@@ -57,14 +57,14 @@ func TestTmpSweepReclaimsOrphans(t *testing.T) {
 	}
 }
 
-// test:tmp-sweep-keeps-protected-and-live (D-569): shared caches, health TMPDIRs
+// test:tmp-sweep-keeps-protected-and-live (D-569): shared caches
 // and unknown names are never removed however old; the judge can keep a live
 // Run's directory and reap one at once.
 func TestTmpSweepKeepsProtectedAndLive(t *testing.T) {
 	root := t.TempDir()
 	now := time.Unix(1_800_000_000, 0)
 	old := 30 * 24 * time.Hour
-	for _, n := range []string{"gocache", "gotmp", "cargo-target", "rrkeep", "fm-hl-0a1b2c", "notes", "fm-live-0a1b2c", "fm-dead-0a1b2c"} {
+	for _, n := range []string{"gocache", "gotmp", "cargo-target", "rrkeep", "notes", "fm-live-0a1b2c", "fm-dead-0a1b2c"} {
 		mkAged(t, root, n, old, now)
 	}
 	mkAged(t, root, "fm-fresh-0a1b2c", time.Minute, now)
@@ -83,7 +83,7 @@ func TestTmpSweepKeepsProtectedAndLive(t *testing.T) {
 	if _, err := Sweep(root, now, judge); err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []string{"gocache", "gotmp", "cargo-target", "rrkeep", "fm-hl-0a1b2c", "notes", "fm-live-0a1b2c", "fm4006900797"} {
+	for _, n := range []string{"gocache", "gotmp", "cargo-target", "rrkeep", "notes", "fm-live-0a1b2c", "fm4006900797"} {
 		if !exists(filepath.Join(root, n)) {
 			t.Errorf("%s must be kept", n)
 		}

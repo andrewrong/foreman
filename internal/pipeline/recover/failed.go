@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 // FailedRunsDir is FOREMAN_HOME/runs-failed (D-108): the evidence of Runs
@@ -65,7 +67,7 @@ func KeepFailedRun(home, runID string, now time.Time) error {
 		return err
 	}
 	tmp := filepath.Join(root, "."+runID+".tmp")
-	if err := removeTree(tmp); err != nil {
+	if err := shorttmp.RemoveAll(tmp); err != nil {
 		return err
 	}
 	if err := os.Mkdir(tmp, 0o700); err != nil {
@@ -73,16 +75,16 @@ func KeepFailedRun(home, runID string, now time.Time) error {
 	}
 	for _, name := range files {
 		if err := copyFile(filepath.Join(src, name), filepath.Join(tmp, name)); err != nil {
-			_ = removeTree(tmp)
+			_ = shorttmp.RemoveAll(tmp)
 			return err
 		}
 	}
 	if err := os.Chtimes(tmp, now, now); err != nil {
-		_ = removeTree(tmp)
+		_ = shorttmp.RemoveAll(tmp)
 		return err
 	}
 	dst := filepath.Join(root, runID)
-	if err := removeTree(dst); err != nil {
+	if err := shorttmp.RemoveAll(dst); err != nil {
 		return err
 	}
 	return os.Rename(tmp, dst)
@@ -127,7 +129,7 @@ func SweepFailedRuns(home string, now time.Time) (int, error) {
 		if fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
 			err = os.Remove(path)
 		} else {
-			err = removeTree(path)
+			err = shorttmp.RemoveAll(path)
 		}
 		if err != nil {
 			return removed, err

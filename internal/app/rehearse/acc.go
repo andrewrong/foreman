@@ -89,7 +89,11 @@ func GitCheckout(ctx context.Context, sources []string, branch string) (string, 
 		if err != nil {
 			return "", nil, err
 		}
-		cleanup := func() { _ = os.RemoveAll(dir) }
+		cleanup := func() { // D-601: read-only module trees; a failure is reported, not dropped
+			if err := shorttmp.RemoveAll(dir); err != nil {
+				fmt.Fprintf(os.Stderr, "warning: checkout %s not removed: %v\n", dir, err)
+			}
+		}
 		if err := CloneBase(ctx, src, dir, branch); err != nil {
 			cleanup()
 			errs = append(errs, fmt.Sprintf("git checkout of branch %s of %s: %v", branch, src, err))

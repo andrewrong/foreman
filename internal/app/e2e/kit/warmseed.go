@@ -49,7 +49,7 @@ func WarmSeed() string {
 	_, err = launch.WarmCache(context.Background(), launch.Warm{Master: master, Src: src, Commit: "seed",
 		Path: filepath.Dir(goBin) + ":" + wsgit.SystemPath()})
 	if err != nil {
-		os.RemoveAll(root)
+		_ = shorttmp.RemoveAll(root)
 		return ""
 	}
 	return root

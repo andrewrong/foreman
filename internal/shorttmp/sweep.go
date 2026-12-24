@@ -17,8 +17,8 @@ import (
 // name of one of the kinds below, and each kind has a bound: a directory whose
 // newest mtime is older than the bound and that the caller does not know to be
 // live is a leftover of a process that died, and Sweep removes it (D-569).
-// Names that match no kind (gocache, gotmp, cargo-target, rrkeep, the health
-// TMPDIRs fm-hl-*) are never touched.
+// Names that match no kind (gocache, gotmp, cargo-target, rrkeep) are never
+// touched.
 
 // Kind classifies a directory name under the tmp root.
 type Kind int
@@ -31,10 +31,14 @@ const (
 	KindWindow           // fw-<8 hex>, a window's TMPDIR
 	KindCheckout         // foreman-checkout-<digits>, the rehearsal checkout
 	KindTest             // <prefix><digits>, os.MkdirTemp of a test
+	KindGate             // fg.<digits>, a ship gate command's TMPDIR (D-601)
+	KindHealth           // fm-hl-<tag>, a health check's persistent TMPDIR (D-601)
 )
 
-// HealthRunID is the run id of the health checks' persistent TMPDIRs, which
-// outlive any run and are pruned by their owner.
+// HealthRunID is the run id of the health checks' persistent TMPDIRs. They
+// outlive any run, so no Run owns them; one that nothing has written to for
+// MaxAge belongs to a home or project that is gone (a test's temp home, a
+// killed process) and is a leftover like the rest (D-601).
 const HealthRunID = "hl"
 
 // MaxAge is how old (newest mtime) a directory that is not a Run's may get
@@ -60,11 +64,12 @@ var (
 	reWindow      = regexp.MustCompile(`^fw-[0-9a-f]{8}$`)
 	reCheckout    = regexp.MustCompile(`^foreman-checkout-[0-9]+$`)
 	reTest        = regexp.MustCompile(`^(?:f[a-z0-9]{1,7}?|bpr)[0-9]{7,}$`)
+	reGate        = regexp.MustCompile(`^fg\.[0-9]+$`)
 )
 
 func kinds() []rule {
 	return []rule{{KindRun, reRun}, {KindWarmScratch, reWarmScratch}, {KindLangWarm, reLangWarm},
-		{KindWindow, reWindow}, {KindCheckout, reCheckout}, {KindTest, reTest}}
+		{KindWindow, reWindow}, {KindCheckout, reCheckout}, {KindTest, reTest}, {KindGate, reGate}}
 }
 
 // Entry is one directory the sweep considers.
@@ -93,6 +98,9 @@ func Classify(name string) (Kind, string, string) {
 			continue
 		}
 		if k.kind == KindRun {
+			if m[1] == HealthRunID {
+				return KindHealth, "", m[2]
+			}
 			return k.kind, m[1], m[2]
 		}
 		return k.kind, "", ""
@@ -120,7 +128,7 @@ func Sweep(root string, now time.Time, judge func(Entry) Verdict) ([]string, err
 	var first error
 	for _, e := range ents {
 		kind, id, tag := Classify(e.Name())
-		if kind == KindUnknown || (kind == KindRun && id == HealthRunID) {
+		if kind == KindUnknown {
 			continue
 		}
 		p := filepath.Join(root, e.Name())
@@ -139,7 +147,7 @@ func Sweep(root string, now time.Time, judge func(Entry) Verdict) ([]string, err
 		if v == Keep || (v == Undecided && en.Age < MaxAge) {
 			continue
 		}
-		if err := removeTree(p); err != nil {
+		if err := RemoveAll(p); err != nil {
 			if first == nil {
 				first = err
 			}
@@ -160,21 +168,6 @@ func newest(p string, fi os.FileInfo) time.Time {
 		}
 	}
 	return t
-}
-
-// removeTree is os.RemoveAll that, when it fails, restores owner access on the
-// directories below (a Go module cache is read-only) and tries again.
-func removeTree(p string) error {
-	if err := os.RemoveAll(p); err == nil {
-		return nil
-	}
-	_ = filepath.WalkDir(p, func(q string, d os.DirEntry, _ error) error {
-		if d != nil && d.IsDir() {
-			_ = os.Chmod(q, 0o700)
-		}
-		return nil
-	})
-	return os.RemoveAll(p)
 }
 
 // Gauge reads the file system of the tmp root.

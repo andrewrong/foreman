@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,7 +39,9 @@ func Main(m *testing.M) {
 	// every composed daemon starts from one migrated copy of the databases, not three migrations each
 	code := sqlite.WithTemplate(func() int { return launch.RunTrackingShortTmp(m.Run) }) // the Runs' short TMPDIRs live in the tmp root: remove them (D-569)
 	if root != "" {
-		os.RemoveAll(root)
+		if err := shorttmp.RemoveAll(root); err != nil { // D-601: read-only module trees
+			fmt.Fprintln(os.Stderr, "kit: warm seed not removed:", err)
+		}
 	}
 	os.Exit(code)
 }
@@ -128,7 +131,11 @@ func NewFixture(t *testing.T) *Fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.RemoveAll(root) })
+	t.Cleanup(func() {
+		if err := shorttmp.RemoveAll(root); err != nil { // D-601: read-only module trees
+			t.Errorf("fixture dir %s not removed: %v", root, err)
+		}
+	})
 	ctx := context.Background()
 	gr, err := wsgit.New(wsgit.Config{Home: filepath.Join(root, "seedhome"),
 		Ident: &wsgit.Identity{Name: "seed", Email: "seed@users.noreply.example"}})

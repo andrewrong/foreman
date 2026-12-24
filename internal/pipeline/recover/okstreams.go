@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 // OKStreamsDir is FOREMAN_HOME/runs-ok (D-141 5): the stdout.log of the most
@@ -35,30 +37,30 @@ func KeepOKStream(home, runID string, now time.Time, keep int) error {
 		return err
 	}
 	tmp := filepath.Join(root, "."+runID+".tmp")
-	if err := removeTree(tmp); err != nil {
+	if err := shorttmp.RemoveAll(tmp); err != nil {
 		return err
 	}
 	if err := os.Mkdir(tmp, 0o700); err != nil {
 		return err
 	}
 	if err := copyFile(src, filepath.Join(tmp, "stdout.log")); err != nil {
-		_ = removeTree(tmp)
+		_ = shorttmp.RemoveAll(tmp)
 		return err
 	}
 	// D-162: the exact text the session was given, so what a review cost can be
 	// read against what it was shown.
 	if ctxMd := filepath.Join(RunsDir(home), runID, "context.md"); regular(ctxMd) {
 		if err := copyFile(ctxMd, filepath.Join(tmp, "context.md")); err != nil {
-			_ = removeTree(tmp)
+			_ = shorttmp.RemoveAll(tmp)
 			return err
 		}
 	}
 	if err := os.Chtimes(tmp, now, now); err != nil {
-		_ = removeTree(tmp)
+		_ = shorttmp.RemoveAll(tmp)
 		return err
 	}
 	dst := filepath.Join(root, runID)
-	if err := removeTree(dst); err != nil {
+	if err := shorttmp.RemoveAll(dst); err != nil {
 		return err
 	}
 	if err := os.Rename(tmp, dst); err != nil {
@@ -110,7 +112,7 @@ func pruneOKStreams(root string, keep int) error {
 		return -strings.Compare(a.name, b.name)
 	})
 	for i := keep; i < len(all); i++ {
-		if err := removeTree(filepath.Join(root, all[i].name)); err != nil {
+		if err := shorttmp.RemoveAll(filepath.Join(root, all[i].name)); err != nil {
 			return err
 		}
 	}

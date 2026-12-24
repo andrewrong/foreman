@@ -38,7 +38,7 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		os.Setenv(seedErrEnv, err.Error())
 	}
-	code := m.Run()
+	code := RunTrackingShortTmp(m.Run) // short TMPDIRs a killed or failing test made are removed (D-601)
 	if root != "" {
 		removeAllWritable(root)
 	}
