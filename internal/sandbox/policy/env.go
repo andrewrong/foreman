@@ -15,10 +15,14 @@ var envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 // npm_config_ for it; pnpm 10 defaults to off).
 const pnpmVerifyDepsEnv = "pnpm_config_verify_deps_before_run"
 
+// jsWorkersEnv is the variable vitest 5 reads after resolving the project's
+// config to cap its worker pool (D-607); jest has no env equivalent (--maxWorkers only).
+const jsWorkersEnv = "VITEST_MAX_WORKERS"
+
 func reserved() map[string]bool {
 	return map[string]bool{
 		"PATH": true, "HOME": true, "TMPDIR": true, "LANG": true, "TERM": true,
-		"GOCACHE": true, "GOMODCACHE": true, "GOCACHEPROG": true, EnvGoCacheBase: true, "GOFLAGS": true, "GOPROXY": true, "GOTOOLCHAIN": true, "GOMAXPROCS": true,
+		"GOCACHE": true, "GOMODCACHE": true, "GOCACHEPROG": true, EnvGoCacheBase: true, "GOFLAGS": true, "GOPROXY": true, "GOTOOLCHAIN": true, "GOMAXPROCS": true, jsWorkersEnv: true,
 		"CLAUDE_TMPDIR": true, "XDG_RUNTIME_DIR": true, pnpmVerifyDepsEnv: true, "CLAUDE_CODE_TMPDIR": true, "GOTMPDIR": true, "TMPPREFIX": true,
 		"GIT_CONFIG_GLOBAL": true, "GIT_CONFIG_NOSYSTEM": true, "UV_LINK_MODE": true, "SDKROOT": true,
 		"MISE_OFFLINE": true, "MISE_AUTO_INSTALL": true, "MISE_EXEC_AUTO_INSTALL": true, "MISE_NOT_FOUND_AUTO_INSTALL": true, "MISE_TRUSTED_CONFIG_PATHS": true, "MISE_DATA_DIR": true,
@@ -135,6 +139,7 @@ func (p Policy) Env() []string {
 	}
 	if in.GoMaxProcs > 0 {
 		m["GOMAXPROCS"] = strconv.Itoa(in.GoMaxProcs)
+		m[jsWorkersEnv] = strconv.Itoa(in.GoMaxProcs) // D-607: JS test runners spawn one worker per core unless capped
 	}
 	if in.Model != nil {
 		m[in.Model.Name] = in.Model.Value

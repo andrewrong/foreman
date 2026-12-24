@@ -806,6 +806,7 @@ tests:
 - {"name":"test:integrate-migration-number-collision","covers":["D-235"]}
 - {"name":"test:integrate-push-refusal-needs-owner","covers":["D-196"]}
 - {"name":"test:issue-line-keeps-failing-part","covers":["D-539"]}
+- {"name":"test:js-test-workers-follow-cpu-budget","covers":["D-607"]}
 - {"name":"test:keeper-adopts-running-service","covers":["D-136"]}
 - {"name":"test:keeper-alternating-waits-bounded","covers":["D-370"]}
 - {"name":"test:keeper-build-env-hermetic","covers":["D-417"]}
@@ -957,6 +958,7 @@ tests:
 - {"name":"test:launch-holds-go-cache-lock","covers":["D-599"]}
 - {"name":"test:launch-node-dir-beats-system-node-without-pin","covers":["D-532"]}
 - {"name":"test:launch-pass-through-ignores-node-dir","covers":["D-532"]}
+- {"name":"test:launch-spec-carries-js-worker-cap","covers":["D-607"]}
 - {"name":"test:launch-srt-argv-starts-with-node-dir-node","covers":["D-532"]}
 - {"name":"test:launch-srt-runs-on-node-dir-node","covers":["D-532"]}
 - {"name":"test:launch-toolchain-node-beats-node-dir","covers":["D-532"]}
