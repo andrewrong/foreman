@@ -17,7 +17,7 @@ tests:
 - {"name":"check:privguard","covers":["C-09","D-014","D-018"]}
 - {"name":"check:prompts-size","covers":["D-020","D-062","format-rules:F9","modules:modules"]}
 - {"name":"check:service-hosts-confined","covers":["D-096","D-097"]}
-- {"name":"check:size-limits","covers":["C-03","D-024","D-181","D-236","D-297","D-611"]}
+- {"name":"check:size-limits","covers":["C-03","D-024","D-181","D-236","D-297","D-611","D-612"]}
 - {"name":"check:spec-lint","covers":["C-12","C-14","D-015","D-025","D-058","D-062","D-076"]}
 - {"name":"check:spec-phase-tags","covers":["D-042","format-rules:F10"]}
 - {"name":"check:test-budget","covers":["C-06","D-117"]}

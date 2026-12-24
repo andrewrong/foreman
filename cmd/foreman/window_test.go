@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/andrewrong/foreman/internal/cli/devcmd"
 	"io"
 	"net"
 	"os"
@@ -185,7 +186,7 @@ func removeWindowTmp(t *testing.T, env string) {
 // this process's pid and can probe it (D-517).
 func checkProductionFollower(t *testing.T) {
 	t.Setenv("HERDR_PANE_ID", "w1:p9")
-	pe, err := windowEnv(io.Discard, io.Discard)
+	pe, err := devcmd.WindowEnv(io.Discard, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}

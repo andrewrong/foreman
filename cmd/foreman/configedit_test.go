@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/andrewrong/foreman/internal/cli/clitest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -81,13 +82,13 @@ func TestConfigCheckJudgesServicesCandidate(t *testing.T) {
 	t.Setenv("FOREMAN_HOME", home)
 	before := listTree(t, home)
 	var out, errb bytes.Buffer
-	if code := run([]string{"config", "check", "--services", writeResult(t, appService+"\n[services.web.env]\nGREETING = \"hi\"\n")}, &out, &errb); code != 0 {
+	if code := run([]string{"config", "check", "--services", clitest.WriteResult(t, appService+"\n[services.web.env]\nGREETING = \"hi\"\n")}, &out, &errb); code != 0 {
 		t.Fatalf("valid candidate: exit %d %q", code, errb.String())
 	}
-	if code := run([]string{"config", "check", "--services", writeResult(t, strings.Replace(appService, "acme/foreman", "acme/stranger", 1))}, &out, &errb); code == 0 || !strings.Contains(errb.String(), "stranger") {
+	if code := run([]string{"config", "check", "--services", clitest.WriteResult(t, strings.Replace(appService, "acme/foreman", "acme/stranger", 1))}, &out, &errb); code == 0 || !strings.Contains(errb.String(), "stranger") {
 		t.Fatalf("a service on a repo that is no project must fail: exit %d %q", code, errb.String())
 	}
-	if code := run([]string{"config", "check", "--services", writeResult(t, "not = [toml")}, &out, &errb); code == 0 {
+	if code := run([]string{"config", "check", "--services", clitest.WriteResult(t, "not = [toml")}, &out, &errb); code == 0 {
 		t.Fatal("broken toml accepted")
 	}
 	if after := listTree(t, home); after != before {
@@ -102,7 +103,7 @@ func TestConfigProposeServiceQueuesFromCli(t *testing.T) {
 	t.Setenv("FOREMAN_HOME", home)
 	frag := "[services.worker]\nway = \"host\"\nrepo = \"acme/foreman\"\nbuild = [\"true\"]\nartifacts = [\"bin\"]\nrun = [\"./w\"]\n"
 	var out, errb bytes.Buffer
-	code := run([]string{"config", "propose-service", "worker", "--file", writeResult(t, frag), "--reason", "r", "--by", "w"}, &out, &errb)
+	code := run([]string{"config", "propose-service", "worker", "--file", clitest.WriteResult(t, frag), "--reason", "r", "--by", "w"}, &out, &errb)
 	if rs := inboxRequests(t, home); code != 0 || len(rs) != 1 || rs[0].Edit.Block != frag || rs[0].Edit.Proposer != "w" || !strings.Contains(out.String(), rs[0].ID) {
 		t.Fatalf("exit %d %q inbox %+v out %q", code, errb.String(), rs, out.String())
 	}
