@@ -65,13 +65,7 @@ func checkAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file stri
 // check out: the check says it was skipped and why, and does not fail. False:
 // the tool environment could not be built, so the check fails.
 func runAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file string, d model.Draft, eff *schema.Effective, home string) bool {
-	hasCmd := false
-	for _, b := range d.Bodies() {
-		for _, o := range b.Spec.Outcome {
-			hasCmd = hasCmd || o.Verify == model.VerifyCommand
-		}
-	}
-	if !hasCmd {
+	if len(commandItems(d)) == 0 {
 		return true
 	}
 	why := ""
