@@ -154,6 +154,9 @@ keys:
   - { key: worktree_sweep.repos,                      file: runtime.toml, type: string_list, default: "unset", source: D-450, note: "foremand 定时清扫 stale worktree 的仓库目录（每个的 .claude/worktrees 下）；不设置则不清扫" }
   - { key: worktree_sweep.interval,                   file: runtime.toml, type: duration,    default: "1h",    source: D-450, note: "两次清扫的间隔；范围 [1m, 24h]" }
   - { key: worktree_sweep.idle,                       file: runtime.toml, type: duration,    default: "6h",    source: D-450, note: "worktree 内有文件在这段时间内被改过就视为活跃；范围 [1m, 30d]" }
+  # keeper 的 docker 镜像周清理（D-602）
+  - { key: docker_prune.apply,                        file: runtime.toml, type: bool,        default: "false", source: D-602, note: "false = 试运行：只列出会删的镜像（日志、keeper/docker-prune.json、owner 通知），不删除；true 才真正删除没人用的旧镜像。改动后重启 keeper 生效" }
+  - { key: docker_prune.interval,                     file: runtime.toml, type: duration,    default: "168h",  source: D-602, note: "两次清理的间隔；范围 [1h, 90d]" }
   # 工具发布监视（D-536）
   - { key: tools.post_install,                        file: runtime.toml, type: string_list, default: "unset", source: D-536, note: "新工具版本安装成功后、写入版本表之前运行的钩子（argv，不经 shell）：<argv...> <工具> <版本> <安装目录>；第一个元素必须是绝对路径；不设置则不运行；用于重打 Go linker 补丁之类的本机处理，路径不进仓库" }
   # 模型别名映射（D-582）

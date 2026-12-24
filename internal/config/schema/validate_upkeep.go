@@ -35,3 +35,10 @@ func (c *checker) sweep(w WorktreeSweep) {
 		}
 	}
 }
+
+// dockerPrune checks the image prune interval (D-602).
+func (c *checker) dockerPrune(d DockerPrune) {
+	if v := d.Interval.D(); v < time.Hour || v > 90*24*time.Hour {
+		c.bad("docker_prune.interval", "%s out of range [1h, 90d]", v)
+	}
+}
