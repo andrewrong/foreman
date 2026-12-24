@@ -21,11 +21,8 @@ const (
 	diffTst = "package sum\n\nimport \"testing\"\n\nfunc TestDiff(t *testing.T) {\n\t// covers: A1\n\tif Diff(3, 1) != 2 {\n\t\tt.Fatal(\"bad Diff\")\n\t}\n}\n"
 )
 
-// insertBundle stores a two-part bundle the way the inbox does (D-593): the
+// insertBundleAs stores a two-part bundle the way the inbox does (D-593): the
 // spec top level is part one, Parts lists both.
-func insertBundle(t *testing.T, a *app.App) { insertBundleAs(t, a, ReqID) }
-
-// insertBundleAs is insertBundle under another requirement id.
 func insertBundleAs(t *testing.T, a *app.App, id string) {
 	t.Helper()
 	acc := func(ears string) []model.Acceptance {
@@ -57,7 +54,7 @@ func TestBundleBuildsPartsInOrderOnOneBranch(t *testing.T) {
 	q.Push(api.RoleCoder, second)
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "diff.go", 3))
 	f, a, clk, _ := WorldWith(t, q, 0)
-	insertBundle(t, a)
+	insertBundleAs(t, a, ReqID)
 	contexts := map[string]string{}
 	DriveBlueprint(t, a, clk, 300, "done", CollectContexts(f, contexts))
 
@@ -102,6 +99,17 @@ func TestBundleBuildsPartsInOrderOnOneBranch(t *testing.T) {
 	}
 }
 
+// specConflict is a part-two coder that reports a spec conflict in a session
+// of its own.
+func specConflict(note string) scripted.Script {
+	sc := scripted.Script{Actions: []scripted.Action{
+		{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"spec_conflict","note":"` + note + `"}`}},
+		{Finish: &scripted.Finish{Turns: 1, Input: 10, Output: 5, Text: "conflict"}},
+	}}
+	sc.NeedFresh = true
+	return sc
+}
+
 // bundleDraftJSON is an inbox bundle for R-m1 whose parts each add one function.
 const hbID = "R-p-1"
 
@@ -132,12 +140,7 @@ func TestBundleHandedBackPartIsRevisedAndResumes(t *testing.T) {
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
-	conflict := scripted.Script{Actions: []scripted.Action{
-		{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"spec_conflict","note":"part two contradicts the rules"}`}},
-		{Finish: &scripted.Finish{Turns: 1, Input: 10, Output: 5, Text: "conflict"}},
-	}}
-	conflict.NeedFresh = true
-	q.Push(api.RoleCoder, conflict)
+	q.Push(api.RoleCoder, specConflict("part two contradicts the rules"))
 	q.Push(api.RoleCoder, CoderCommits("implement revised Diff", map[string]string{"diff.go": diffGo, "diff_test.go": diffTst}))
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "diff.go", 3))
 	f, a, clk, cfg := WorldWith(t, q, 0)
@@ -190,12 +193,7 @@ func TestBundleOwnerDropStopsAll(t *testing.T) {
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
-	conflict := scripted.Script{Actions: []scripted.Action{
-		{Write: &scripted.Write{Path: "$RUN_DIR/result.json", Content: `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"spec_conflict","note":"part two cannot be done"}`}},
-		{Finish: &scripted.Finish{Turns: 1, Input: 10, Output: 5, Text: "conflict"}},
-	}}
-	conflict.NeedFresh = true
-	q.Push(api.RoleCoder, conflict)
+	q.Push(api.RoleCoder, specConflict("part two cannot be done"))
 	f, a, clk, _ := WorldWith(t, q, 0)
 	insertBundleAs(t, a, hbID)
 	mainOut, _ := f.Git.Line(context.Background(), f.Remote, "rev-parse", "refs/heads/main")

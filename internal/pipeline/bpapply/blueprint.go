@@ -20,7 +20,6 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint/fx"
-	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
@@ -510,7 +509,6 @@ func reasonText(ev blueprint.Event) string {
 		if len(ev.FailingTests) > 0 {
 			sb.WriteString("failing: " + strings.Join(ev.FailingTests, ", ") + "\n")
 		}
-		sb.WriteString(decide.TailLines(state.Redact(ev.LogTail)))
 	}
 	return state.CutFailure(state.Redact(strings.TrimSpace(sb.String())), 1500)
 }

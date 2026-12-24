@@ -3,7 +3,6 @@ package validate
 import (
 	"fmt"
 	"reflect"
-	"slices"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
@@ -84,11 +83,8 @@ func bundleFor(d model.Draft, env LocalEnv) ([]string, model.Requirement, []mode
 	head := model.Draft{SchemaVersion: d.SchemaVersion, ReqID: d.ReqID, Ready: d.Ready, OpenQuestions: d.OpenQuestions, After: d.After, Priority: d.Priority}
 	hp, after, prio := header(head)
 	problems = append(problems, hp...)
-	if len(d.Parts) == 0 {
-		req = model.Requirement{ID: d.ReqID, Branch: "foreman/" + d.ReqID, Status: model.StatusSubmitted}
-	}
 	req.ID, req.Branch = d.ReqID, "foreman/"+d.ReqID
 	req.After, req.Priority = after, prio
-	req.Spec.Parts = slices.Clone(specs)
+	req.Spec.Parts = specs
 	return problems, req, steps
 }

@@ -28,13 +28,19 @@ func swapPartSpec(ctx context.Context, tx *sql.Tx, reqID string, idx int) error 
 	if idx < 0 || idx >= len(sp.Parts) {
 		return fmt.Errorf("swap_part_spec %s: part %d of %d", reqID, idx, len(sp.Parts))
 	}
-	next := sp.Parts[idx]
-	next.Parts = sp.Parts
-	b, err := json.Marshal(next)
+	return writePartSpec(ctx, tx, reqID, sp.Parts, idx)
+}
+
+// writePartSpec stores parts[idx] as the top-level spec, with all the parts
+// hung under it.
+func writePartSpec(ctx context.Context, tx *sql.Tx, reqID string, parts []model.Spec, idx int) error {
+	top := parts[idx]
+	top.Parts = parts
+	out, err := json.Marshal(top)
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE requirements SET spec = ? WHERE id = ?`, string(b), reqID)
+	_, err = tx.ExecContext(ctx, `UPDATE requirements SET spec = ? WHERE id = ?`, string(out), reqID)
 	return err
 }
 
@@ -85,14 +91,7 @@ func (b *Blueprint) ReviseBundle(ctx context.Context, reqID string, parts []mode
 		if err := fx.SetPartsTotal(ctx, tx, reqID, len(all)); err != nil {
 			return err
 		}
-		top := all[m.PartIdx]
-		top.Parts = all
-		out, err := json.Marshal(top)
-		if err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `UPDATE requirements SET spec = ? WHERE id = ?`, string(out), reqID)
-		return err
+		return writePartSpec(ctx, tx, reqID, all, m.PartIdx)
 	})
 	return err
 }
