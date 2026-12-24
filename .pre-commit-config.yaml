@@ -28,6 +28,12 @@ repos:
         entry: go tool golangci-lint run ./...
         pass_filenames: false
         types_or: [go]
+      - id: size-limits
+        name: package and file line caps (C-03)
+        language: system
+        entry: go test -count=1 -run 'TestSizeLimits$' ./internal/repocheck/
+        pass_filenames: false
+        types_or: [go]
       - id: privguard-and-spec-lint
         name: privguard scan and spec lint (C-09, C-12)
         language: system
