@@ -59,7 +59,7 @@ func removeChild(runs, name string) error {
 		if real != entry {
 			return fmt.Errorf("recover: %s resolves to %s, outside runs/", entry, real)
 		}
-		return removeTree(entry) // does not follow symlinks inside the tree
+		return shorttmp.RemoveAll(entry) // does not follow symlinks inside the tree
 	}
 	return nil // a regular file is not a run directory: left alone
 }
@@ -135,7 +135,3 @@ func SweepRunDirs(ctx context.Context, d Deps) (removed int, failed []string, er
 	}
 	return removed, failed, nil
 }
-
-// removeTree removes a tree whose directories may be read-only (a Go module
-// cache) and returns the error if it stays (D-601).
-func removeTree(path string) error { return shorttmp.RemoveAll(path) }

@@ -94,7 +94,7 @@ func sweepShortTmp(root string, keep func(runID, tag string) bool) (int, error) 
 		if st, ok := fi.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != os.Getuid() {
 			continue
 		}
-		if err := removeTree(p); err != nil {
+		if err := shorttmp.RemoveAll(p); err != nil {
 			if first == nil {
 				first = err
 			}
