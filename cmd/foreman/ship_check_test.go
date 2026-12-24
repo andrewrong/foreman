@@ -2,41 +2,54 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/ops/ship"
+	"github.com/andrewrong/foreman/internal/ops/ship/gate"
 )
 
-// test:ship-check-command (D-519): `foreman ship --check` from a linked worktree
-// checks the worktree's own branch (no branch argument) merged with --with
-// branches, using the main checkout's local tools (red check), reports a verdict
-// per gate, and writes nothing to the remote, CI or deploy.
+// stubGates records each gate call with the files of the merged tree it saw.
+type stubGates struct {
+	dir   string
+	calls []string
+}
+
+func (s *stubGates) SetDir(dir string) { s.dir = dir }
+func (s *stubGates) see(n string) {
+	fs, _ := filepath.Glob(filepath.Join(s.dir, "a", "*.go"))
+	s.calls = append(s.calls, n+" "+strings.ReplaceAll(strings.Join(fs, ","), filepath.Join(s.dir, "a")+"/", ""))
+}
+func (s *stubGates) Red(_ context.Context, b ship.Branch) error { s.see("red " + b.Name); return nil }
+func (s *stubGates) Fast(context.Context, ship.GateInput) error { s.see("fast"); return nil }
+func (s *stubGates) Slow(context.Context, ship.GateInput) error { s.see("slow"); return nil }
+
+// test:ship-check-command (D-519, D-604): `ship --check` from a linked worktree checks its branch plus --with
+// branches: a red check per branch, fast and slow gates on the merged tree, a verdict per gate, nothing pushed.
 func TestShipCheckCommand(t *testing.T) {
 	e := newShipEnv(t)
 	e.shipTwo()
-	e.redCheck("#!/bin/sh\nexit 0\n")
-	wt := filepath.Join(shortHome(t), "wt")
+	stub, wt := &stubGates{}, filepath.Join(shortHome(t), "wt")
 	e.git(e.repo, "worktree", "add", "-q", wt, "task/feature")
-	remoteBefore := e.git(e.remote, "for-each-ref")
-	var o, er bytes.Buffer
-	code := run([]string{"ship", "--dir", wt, "--check", "--skip", "deadcode", "--skip", "advisor", "--with", "task/other"}, &o, &er)
-	out := o.String() + er.String()
-	if code != 0 {
-		t.Fatalf("exit %d:\n%s", code, out)
-	}
-	for _, want := range []string{"merged task/feature", "merged task/other", "gate red: PASS", "gate merge: PASS",
-		"gate fast: PASS", "gate slow: PASS", "check OK"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("missing %q in:\n%s", want, out)
+	before, args := e.git(e.remote, "for-each-ref"), []string{"--dir", wt, "--check", "--skip", "deadcode", "--skip", "advisor", "--with", "task/other"}
+	var o bytes.Buffer
+	code := runShipGates(clock.NewFake(time.Unix(1_800_000_000, 0)), func(gate.Config) ship.Gates { return stub }, args, &o, &o)
+	out := o.String()
+	for _, w := range []string{"merged task/feature", "merged task/other", "gate red: PASS", "gate merge: PASS", "gate fast: PASS", "gate slow: PASS", "check OK"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("missing %q (exit %d) in:\n%s", w, code, out)
 		}
 	}
-	if strings.Contains(out, "would push") || strings.Contains(out, "FAIL") {
-		t.Errorf("unexpected: %s", out)
+	slices.Sort(stub.calls)
+	if got := strings.Join(stub.calls, "|"); got != "fast a.go,b.go,c.go|red task/feature a.go|red task/other a.go|slow a.go,b.go,c.go" {
+		t.Errorf("gate calls %q", got)
 	}
-	if got := e.git(e.remote, "for-each-ref"); got != remoteBefore {
-		t.Errorf("check changed the remote:\n%s\n->\n%s", remoteBefore, got)
-	}
-	if e.deployReqs != 0 {
-		t.Error("check queued a deploy")
+	if after := e.git(e.remote, "for-each-ref"); after != before || e.deployReqs != 0 || strings.Contains(out, "would push") {
+		t.Errorf("check wrote to the remote or queued a deploy (%d):\n%s\n->\n%s", e.deployReqs, before, after)
 	}
 }

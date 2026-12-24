@@ -20,6 +20,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
+	"github.com/andrewrong/foreman/internal/ops/cpubudget"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/shorttmp"
 )
@@ -44,11 +45,14 @@ func commands() map[string]command {
 		"verify": runVerify, "hook": runHook, "draft": runDraft, "config": runConfig, "ship": runShip, "source": runSource, "prod": runProd, "window": runWindow, "quota": runQuota, "worktree": runWorktree, "privguard": runPrivguard, "web": runWeb, "release": runRelease, "tools": runTools}
 }
 
-const usage = "usage: foreman version | daemon | status | resume <req> [--reason <text>] | continue <req> [--reason <text>] | cancel <req> | answer <Q-id> <option-id> [--reason <text>] | asks | note <text> | note list | note done <id> | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | onboard rehearse <project> | keeper | deploy <service> [commit] | restart <service> | stop <service> | start <service> | logs <service> [--tail N] [--since D] | result check <result.json> | runs waste [--since 24h] | runs time <req> | verify [--full] [--plan] | hook pre-commit | draft check <file>... | draft submit <file> | config check [--services <file>] | config propose <service> <key> <value> --reason <text> [--by <name>] | config propose-service <name> --file <toml> --reason <text> [--by <name>] | config proposal <id> | source fetch <owner/repo> --dir <path> | prod [--as <name>] <project> list|log|sql|http|audit | ship [--dry-run] [--check [--with <branch>]...] [--no-deploy] [--only-deploy] [--skip size|deadcode|advisor] [--no-red-check <branch>] <branch>... | worktree sweep [--repo <dir>] [--under <subdir>] [--idle <duration>] [--apply] | privguard scan <dir> | web | window add <id> | window <id> [-c] | window note <id> <text|-> | window list"
+const usage = "usage: foreman version | daemon | status | resume <req> [--reason <text>] | continue <req> [--reason <text>] | cancel <req> | answer <Q-id> <option-id> [--reason <text>] | asks | note <text> | note list | note done <id> | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | onboard rehearse <project> | keeper | deploy <service> [commit] | restart <service> | stop <service> | start <service> | logs <service> [--tail N] [--since D] | result check <result.json> | runs waste [--since 24h] | runs time <req> | verify [--full] [--plan] | cpu [--weight auto|light|medium|heavy] -- <command> [args...] | hook pre-commit | draft check <file>... | draft submit <file> | config check [--services <file>] | config propose <service> <key> <value> --reason <text> [--by <name>] | config propose-service <name> --file <toml> --reason <text> [--by <name>] | config proposal <id> | source fetch <owner/repo> --dir <path> | prod [--as <name>] <project> list|log|sql|http|audit | ship [--dry-run] [--check [--with <branch>]...] [--no-deploy] [--only-deploy] [--skip size|deadcode|advisor] [--no-red-check <branch>] <branch>... | worktree sweep [--repo <dir>] [--under <subdir>] [--idle <duration>] [--apply] | privguard scan <dir> | web | window add <id> | window <id> [-c] | window note <id> <text|-> | window list"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 1 && args[0] == "gocache" && args[1] == "hold" { // D-599: not in commands(), a hook for scripts
 		return shorttmp.RunHold(args[2:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "cpu" { // D-604: the budgeted runner coders prefix tests with
+		return cpubudget.Main(args[1:], stdout, stderr)
 	}
 	if len(args) > 0 {
 		if cmd, ok := commands()[args[0]]; ok {

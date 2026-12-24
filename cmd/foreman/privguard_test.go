@@ -30,8 +30,12 @@ func homeWithTerms(t *testing.T, global string) string {
 	return home
 }
 
-func tail(n int) string {
-	return fmt.Sprintf(scanFailTail, n)
+// wantScan scans dir and expects exit 1 with the given hit lines and the n-hit tail.
+func wantScan(t *testing.T, home, dir, hits string, n int) {
+	t.Helper()
+	if code, out, _ := scanRepo(t, home, dir); code != 1 || out != hits+fmt.Sprintf(scanFailTail, n) {
+		t.Fatalf("code %d\nstdout: %q\nwant:   %q", code, out, hits)
+	}
 }
 
 // test:privguard-scan-clean-repo (D-483): a repository whose tree and every
@@ -58,11 +62,7 @@ func TestPrivguardScanFindsLeakInOldCommit(t *testing.T) {
 	}
 	testkit.CommitAll(t, dir, "drop notes")
 
-	code, out, _ := scanRepo(t, home, dir)
-	want := "命中：notes.txt@" + old[:8] + ":2: abs-path [P2]\n" + tail(1)
-	if code != 1 || out != want {
-		t.Fatalf("code %d\nstdout: %q\nwant:   %q", code, out, want)
-	}
+	wantScan(t, home, dir, "命中：notes.txt@"+old[:8]+":2: abs-path [P2]\n", 1)
 }
 
 // test:privguard-scan-all-branches (D-483): a leak that only a side branch
@@ -76,13 +76,7 @@ func TestPrivguardScanAllBranches(t *testing.T) {
 	side := testkit.CommitAll(t, dir, "side")
 	testkit.Git(t, dir, "checkout", "-q", "main")
 
-	code, out, _ := scanRepo(t, home, dir)
-	want := "命中：a.txt:1: abs-path [P2]\n" +
-		"命中：a.txt@" + first[:8] + ":1: abs-path [P2]\n" +
-		"命中：b.txt@" + side[:8] + ":1: ipv4 [P2]\n" + tail(3)
-	if code != 1 || out != want {
-		t.Fatalf("code %d\nstdout: %q\nwant:   %q", code, out, want)
-	}
+	wantScan(t, home, dir, "命中：a.txt:1: abs-path [P2]\n命中：a.txt@"+first[:8]+":1: abs-path [P2]\n命中：b.txt@"+side[:8]+":1: ipv4 [P2]\n", 3)
 }
 
 // test:privguard-scan-commit-identity (D-483): a commit whose author is not a
@@ -95,12 +89,7 @@ func TestPrivguardScanCommitIdentity(t *testing.T) {
 	testkit.Git(t, dir, "-c", "user.email="+strings.Join([]string{"alice", "@", "corp.", "io"}, ""), "commit", "-q", "-m", "work")
 	id := testkit.Git(t, dir, "rev-parse", "HEAD")
 
-	code, out, _ := scanRepo(t, home, dir)
-	want := "命中：commit:" + id + ": author-email [P4]\n" +
-		"命中：commit:" + id + ": committer-email [P4]\n" + tail(2)
-	if code != 1 || out != want {
-		t.Fatalf("code %d\nstdout: %q\nwant:   %q", code, out, want)
-	}
+	wantScan(t, home, dir, "命中：commit:"+id+": author-email [P4]\n命中：commit:"+id+": committer-email [P4]\n", 2)
 }
 
 // test:privguard-scan-owner-terms (D-483): a hit of the owner's global list,
@@ -109,12 +98,7 @@ func TestPrivguardScanOwnerTerms(t *testing.T) {
 	home := homeWithTerms(t, "zorkmid\n")
 	dir := testkit.NewRepo(t, map[string]string{"a.txt": "pay in zorkmid\n"})
 	first := testkit.Git(t, dir, "rev-parse", "HEAD")
-	code, out, _ := scanRepo(t, home, dir)
-	want := "命中：a.txt:1: owner-literal [P2]\n" +
-		"命中：a.txt@" + first[:8] + ":1: owner-literal [P2]\n" + tail(2)
-	if code != 1 || out != want {
-		t.Fatalf("global term: code %d\nstdout: %q\nwant:   %q", code, out, want)
-	}
+	wantScan(t, home, dir, "命中：a.txt:1: owner-literal [P2]\n命中：a.txt@"+first[:8]+":1: owner-literal [P2]\n", 2)
 
 	other := testkit.NewRepo(t, map[string]string{"a.txt": "ship the quuxplan\n"})
 	if code, _, _ := scanRepo(t, home, other); code != 0 {
@@ -125,19 +109,15 @@ func TestPrivguardScanOwnerTerms(t *testing.T) {
 		"projects/pub.terms.txt": "quuxplan\n",
 	})
 	first = testkit.Git(t, other, "rev-parse", "HEAD")
-	code, out, _ = scanRepo(t, home, other)
-	want = "命中：a.txt:1: owner-literal [P2]\n" +
-		"命中：a.txt@" + first[:8] + ":1: owner-literal [P2]\n" + tail(2)
-	if code != 1 || out != want {
-		t.Fatalf("project term: code %d\nstdout: %q\nwant:   %q", code, out, want)
-	}
+	wantScan(t, home, other, "命中：a.txt:1: owner-literal [P2]\n命中：a.txt@"+first[:8]+":1: owner-literal [P2]\n", 2)
 }
 
 // test:privguard-scan-usage (D-483): no directory, another verb, a directory
 // that is not a git repository and a missing terms list are errors (2), never
 // "clean".
 func TestPrivguardScanUsage(t *testing.T) {
-	t.Setenv("FOREMAN_HOME", homeWithTerms(t, "zorkmid\n"))
+	home := homeWithTerms(t, "zorkmid\n")
+	t.Setenv("FOREMAN_HOME", home)
 	const usageLine = "usage: foreman privguard scan <dir>\n"
 	for _, args := range [][]string{{"privguard"}, {"privguard", "scan"}, {"privguard", "redact", "x"}, {"privguard", "scan", "a", "b"}} {
 		var out, errb bytes.Buffer
@@ -145,7 +125,6 @@ func TestPrivguardScanUsage(t *testing.T) {
 			t.Fatalf("%v: code %d stdout %q stderr %q", args, code, out.String(), errb.String())
 		}
 	}
-	home := homeWithTerms(t, "zorkmid\n")
 	notRepo := t.TempDir()
 	if code, out, errb := scanRepo(t, home, notRepo); code != 2 || out != "" || !strings.HasPrefix(errb, "foreman privguard scan: ") || !strings.Contains(errb, "not a git repository") {
 		t.Fatalf("not a repository: code %d stdout %q stderr %q", code, out, errb)

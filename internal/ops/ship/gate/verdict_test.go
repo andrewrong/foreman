@@ -20,10 +20,14 @@ func TestShipGateSlowVerdicts(t *testing.T) {
 		t.Fatalf("new dead func must fail the slow gate:\n%s", r.out)
 	}
 	out := r.out.String()
-	for _, want := range []string{"gate deadcode: FAIL", "gate advisor: SKIP", "gate tests: PASS", "gate srt: SKIP"} {
+	for _, want := range []string{"gate deadcode: FAIL", "gate advisor: SKIP", "gate srt: SKIP"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
+	}
+
+	if strings.Contains(out, "gate tests") {
+		t.Errorf("the slow gate no longer re-runs relevant tests (D-604):\n%s", out)
 	}
 
 	r.out.Reset()

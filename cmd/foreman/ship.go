@@ -23,6 +23,7 @@ import (
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
+	"github.com/andrewrong/foreman/internal/ops/cpubudget"
 	"github.com/andrewrong/foreman/internal/ops/ship"
 	"github.com/andrewrong/foreman/internal/ops/ship/gate"
 	"github.com/andrewrong/foreman/internal/secrets"
@@ -54,6 +55,12 @@ func runShip(args []string, stdout, stderr io.Writer) int {
 
 // runShipClock is runShip on the given clock (C-05: tests inject a fake one).
 func runShipClock(clk clock.Clock, args []string, stdout, stderr io.Writer) int {
+	return runShipGates(clk, func(c gate.Config) ship.Gates { return gate.New(c) }, args, stdout, stderr)
+}
+
+// runShipGates is runShipClock with the gates built by mk; tests pass a stub so
+// the command wiring is checked without running the real tools (D-604).
+func runShipGates(clk clock.Clock, mk func(gate.Config) ship.Gates, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("ship", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dryRun := fs.Bool("dry-run", false, "merge and gate, then restore dev; push nothing")
@@ -93,7 +100,7 @@ func runShipClock(clk clock.Clock, args []string, stdout, stderr io.Writer) int 
 		fmt.Fprintln(stderr, "foreman ship: FOREMAN_HOME is not set")
 		return ship.ExitPrecondition
 	}
-	s, err := buildShip(clk, home, *dir, stdout)
+	s, err := buildShip(clk, mk, home, *dir, stdout)
 	if err != nil {
 		fmt.Fprintf(stderr, "foreman ship: %v\n", err)
 		return ship.ExitPrecondition
@@ -148,7 +155,7 @@ func checkBranches(git ship.Git, given, with []string) ([]string, error) {
 // buildShip wires one run from the effective configuration: [ship] of
 // runtime.toml, the GitHub token from the secrets directory, the keeper for
 // deploy and health, and the repository's own tools for the gates.
-func buildShip(clk clock.Clock, home, dir string, out io.Writer) (*ship.Ship, error) {
+func buildShip(clk clock.Clock, mk func(gate.Config) ship.Gates, home, dir string, out io.Writer) (*ship.Ship, error) {
 	repo, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -189,8 +196,8 @@ func buildShip(clk clock.Clock, home, dir string, out io.Writer) (*ship.Ship, er
 		},
 		Git: git, Clock: clk, Out: out,
 		CI:     shipci.CI{Client: fc, Owner: owner, Repo: name, Workflow: cfg.Workflow},
-		Gates:  gate.New(gateConfig(repo, localRoot(repo, common), eff.Runtime, out)),
-		Spec:   gate.New(gate.Config{Dir: repo, Out: out}),
+		Gates:  mk(withCPU(gateConfig(repo, localRoot(repo, common), eff.Runtime, out), clk)),
+		Spec:   gate.New(withCPU(gate.Config{Dir: repo, Out: out}, clk)),
 		Deploy: keeperDeployer{home: home, svcs: svcs}, Pressure: ship.HostPressure, // D-587
 		ProcGuard: func() error {
 			for _, s := range svcs {
@@ -201,6 +208,12 @@ func buildShip(clk clock.Clock, home, dir string, out io.Writer) (*ship.Ship, er
 			return nil
 		},
 	}, nil
+}
+
+// withCPU routes the gate's go commands through the shared CPU budget (D-604).
+func withCPU(c gate.Config, clk clock.Clock) gate.Config {
+	c.CPU = cpubudget.ForGates(clk)
+	return c
 }
 
 // cleanupCommand splits ship.cleanup_command; empty or "unset" is off.

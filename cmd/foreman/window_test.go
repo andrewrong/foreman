@@ -22,6 +22,7 @@ func TestMain(m *testing.M) {
 	if os.Getenv("FOREMAN_TEST_RUN") == "1" {
 		os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 	}
+	os.Setenv("FOREMAN_CPU_OFF", "1") // gates under test do not queue behind this machine's load
 	os.Exit(m.Run())
 }
 
