@@ -105,6 +105,9 @@ func composeApp(t *testing.T, cfg Config) *App {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { a.Close() })
+	if a.Watch != nil {
+		a.Watch.Tmp = &lowTmp{free: 90} // plenty of space, never the host's real tmp root (its free space must not leak into notices)
+	}
 	return a
 }
 

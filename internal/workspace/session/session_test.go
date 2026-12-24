@@ -119,3 +119,42 @@ func TestSessionRemove(t *testing.T) {
 		t.Fatal("Remove accepted a non-repo directory")
 	}
 }
+
+// TestSessionRepoCreateFailureLeavesNoDir (D-600): a Create that fails after the
+// clone (the default branch named does not exist) leaves nothing at dir, so the
+// retry is not blocked by "repo dir exists"; a staging directory a crash left
+// does not block it either.
+func TestSessionRepoCreateFailureLeavesNoDir(t *testing.T) {
+	ctx := context.Background()
+	r := newRunner(t)
+	remote := seedRemote(t, r)
+	m, err := CloneMirror(ctx, r, MirrorDir(r.Home(), "p"), remote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "sess")
+	spec := Spec{ReqID: "r1", BaseBranch: "main", DefaultBranch: "no-such-branch", Identity: sessionIdent()}
+	if _, err := Create(ctx, r, m, dir, spec); err == nil {
+		t.Fatal("Create succeeded with a default branch that does not exist")
+	}
+	if left, _ := filepath.Glob(dir + "*"); len(left) != 0 {
+		t.Fatalf("a failed Create left %v", left)
+	}
+	if err := os.MkdirAll(filepath.Join(dir+".partial", ".git"), 0o700); err != nil { // a crash's leftover
+		t.Fatal(err)
+	}
+	spec.DefaultBranch = ""
+	repo, err := Create(ctx, r, m, dir, spec)
+	if err != nil {
+		t.Fatalf("retry after the failed Create: %v", err)
+	}
+	if repo.Dir != dir {
+		t.Errorf("Repo.Dir = %s, want %s", repo.Dir, dir)
+	}
+	if got := must(r.Line(ctx, "", "--git-dir", filepath.Join(dir, ".git"), "symbolic-ref", "HEAD")); got != "refs/heads/foreman/r1" {
+		t.Errorf("HEAD = %s", got)
+	}
+	if _, err := os.Lstat(dir + ".partial"); err == nil {
+		t.Error("the stale staging directory was left behind")
+	}
+}

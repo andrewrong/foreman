@@ -773,6 +773,7 @@ tests:
 - {"name":"test:intake-telegram-turn","covers":["D-098"]}
 - {"name":"test:integrate-conflict-ref-is-default-tip","covers":["D-197"]}
 - {"name":"test:integrate-github-answers","covers":["D-196"]}
+- {"name":"test:integrate-init-recovers-broken-dir","covers":["D-600"]}
 - {"name":"test:integrate-migration-number-collision","covers":["D-235"]}
 - {"name":"test:integrate-push-refusal-needs-owner","covers":["D-196"]}
 - {"name":"test:issue-line-keeps-failing-part","covers":["D-539"]}
@@ -869,6 +870,7 @@ tests:
 - {"name":"test:l0-affected-packages","covers":["D-100"]}
 - {"name":"test:l0-base-sha-reaches-project-commands","covers":["D-167"]}
 - {"name":"test:l0-binary-readable-in-session","covers":["D-222"]}
+- {"name":"test:l0-check-group-killed-after-daemon-crash","covers":["D-600"]}
 - {"name":"test:l0-command-timeout-kills-and-reports","covers":["D-195"]}
 - {"name":"test:l0-command-within-timeout-passes","covers":["D-195"]}
 - {"name":"test:l0-concise-argv","covers":["D-224"]}
@@ -1506,6 +1508,7 @@ tests:
 - {"name":"test:session-output-only-result-files","covers":["D-002","D-072"]}
 - {"name":"test:session-policy-reads-headless-shell","covers":["D-524"]}
 - {"name":"test:session-refresh-base-branch","covers":["D-538"]}
+- {"name":"test:session-repo-create-failure-leaves-no-dir","covers":["D-600"]}
 - {"name":"test:session-repo-no-upstream","covers":["D-050"]}
 - {"name":"test:session-repo-recreated-after-release","covers":["D-179"]}
 - {"name":"test:session-resume-same-model-only","covers":["D-273"]}
@@ -1714,6 +1717,7 @@ tests:
 - {"name":"test:submit-skill-examples-valid","covers":["skills:skills"]}
 - {"name":"test:supervise-crash-cap","covers":["D-479"]}
 - {"name":"test:supervise-restarts-until-cap","covers":["D-479"]}
+- {"name":"test:sweep-run-dirs-continues-past-remove-error","covers":["D-600"]}
 - {"name":"test:sync-now-audited","covers":["D-506"]}
 - {"name":"test:sync-now-rate-limit","covers":["D-506"]}
 - {"name":"test:sync-now-route","covers":["D-506"]}
