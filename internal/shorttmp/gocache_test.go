@@ -117,7 +117,7 @@ func TestTmpGocacheTrimCountsAllocatedBlocks(t *testing.T) {
 	var paths []string
 	for i := 0; i < 20; i++ {
 		name := strings.Repeat("ab", 31) + fmt.Sprintf("%02x-a", i)
-		paths = append(paths, mkEntry(t, filepath.Join(cache, "ab"), name, 100, time.Duration(30-i)*time.Minute, now))
+		paths = append(paths, mkEntry(t, filepath.Join(cache, "ab"), name, 100, time.Duration(3+i)*time.Hour, now))
 	}
 	// 20 files of 100 bytes are 2000 apparent bytes; the cap below is 2.5x that.
 	files, freed, left, err := TrimGoCache(cache, now, 24*time.Hour, 5000)
@@ -167,5 +167,41 @@ func TestTmpGocacheTrimToLowWater(t *testing.T) {
 	}
 	if f, _, l, err := TrimGoCache(cache, now, 24*time.Hour, 8<<16); err != nil || f != 0 || l != 7<<16 {
 		t.Errorf("under the cap: removed %d, left %d, err %v", f, l, err)
+	}
+}
+
+// test:go-cache-trim-spares-recent-entries (D-596): Go refreshes an entry's
+// mtime at most hourly, so an entry younger than GoCacheMinTrimAge may be in
+// use by a running build and is never removed for size, even when the cache is
+// over the cap; older entries still go oldest first, and with only young
+// entries left the trim stops short of the low-water mark.
+func TestGoCacheTrimSparesRecentEntries(t *testing.T) {
+	cache := filepath.Join(t.TempDir(), "gocache")
+	now := time.Unix(1_800_000_000, 0)
+	h := func(c string) string { return strings.Repeat(c, 32) }
+	old := mkEntry(t, filepath.Join(cache, "ab"), h("ab")+"-a", 1<<16, 3*time.Hour, now)
+	var young []string
+	for i, age := range []time.Duration{time.Minute, 20 * time.Minute, 70 * time.Minute, 119 * time.Minute} {
+		name := strings.Repeat("cd", 31) + fmt.Sprintf("%02x-d", i)
+		young = append(young, mkEntry(t, filepath.Join(cache, "cd"), name, 1<<16, age, now))
+	}
+	// Five entries, cap of two: far over it, but only the 3h one may go.
+	files, _, left, err := TrimGoCache(cache, now, 24*time.Hour, 2<<16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files != 1 || left != 4<<16 {
+		t.Errorf("removed %d files leaving %d bytes, want 1 leaving %d", files, left, 4<<16)
+	}
+	if exists(old) {
+		t.Errorf("%s is past the safe age and over the cap but was kept", old)
+	}
+	for _, p := range young {
+		if !exists(p) {
+			t.Errorf("%s is younger than the safe age and was removed", p)
+		}
+	}
+	if f, _, l, err := TrimGoCache(cache, now, 24*time.Hour, 2<<16); err != nil || f != 0 || l != 4<<16 {
+		t.Errorf("only young entries left: removed %d, left %d, err %v", f, l, err)
 	}
 }

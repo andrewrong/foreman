@@ -1120,3 +1120,10 @@ decisions:
       - test:plain-handoff-leaves-no-note
     status: active
     # end D-595
+  - id: D-596
+    date: 2026-12-24
+    amends: D-584
+    statement: "（任务 606；事因：2026-12-24 一次 ship 运行里 go build/go test 并发使用 gocache 时，链接器报 open <GOCACHE>/c3/<hash>-d: no such file or directory，共 344 次。根因：D-584 的按大小修剪从最旧 mtime 删起、一直删到上限的 90%，而 Go 只在条目 mtime 超过 1 小时时才刷新它（cmd/go/internal/cache mtimeInterval），几分钟前刚用过的条目 mtime 可以显示为约 1 小时前，被删掉。）D-596 修正 D-584：① 按大小修剪永不删除 mtime 比 shorttmp.GoCacheMinTrimAge（2 小时，远超 Go 的 1 小时刷新间隔）更新的条目；只删更旧的条目，旧到新，直到低水位；若剩下的都是 2 小时内的条目而总量仍超上限，就停手、不删。② 调度器的 tmp 清扫在修剪后总量仍超过上限时记一条 WARNING 日志。③ D-570 的按龄（24 小时）修剪与其余 D-584 规则不变。④ 限制：全是新条目时缓存可暂时超过 6 GiB，直到它们变旧。"
+    enforced_by: "test:go-cache-trim-spares-recent-entries"
+    status: active
+    # end D-596
