@@ -1,7 +1,7 @@
 // Package bpexec drives requirements on the blueprint flow (D-229): each Tick
 // it looks at every live blueprint requirement and does what its state asks
 // (queue, lease, run the stage, apply the stage's event). All state lives in
-// requirements.bp (through lifecycle.Blueprint and fx) and the runs table, so
+// requirements.bp (through bpapply.Blueprint and fx) and the runs table, so
 // a restarted foreman finds the same work. The stage handlers themselves are
 // the scheduler's; Host is the seam.
 package bpexec
@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
-	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
+	"github.com/andrewrong/foreman/internal/pipeline/bpapply"
 	"github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint/fx"
@@ -55,7 +55,7 @@ type Host interface {
 type Exec struct {
 	DB    *sqlite.DB
 	Clock clock.Clock
-	Life  *lifecycle.Blueprint
+	Life  *bpapply.Blueprint
 	Host  Host
 	// Harness is the harness name recorded on the runs of the model roles.
 	Harness string
@@ -77,7 +77,7 @@ type Exec struct {
 // logRunEnd logs the end of an infra run with its kind and the reason kept in
 // its note.
 func (e *Exec) logRunEnd(reqID, runID, role string, ev model.Event, kind, note string) {
-	if e.Log == nil || lifecycle.OutcomeOf(ev.Name) != "infra" {
+	if e.Log == nil || rows.OutcomeOf(ev.Name) != "infra" {
 		return
 	}
 	e.Log.Warn("run end: "+runID+" infra", "req", reqID, "run", runID, "role", role, "outcome", "infra", "kind", kind, "event", ev.Name, "note", note)
@@ -87,8 +87,8 @@ func (e *Exec) logRunEnd(reqID, runID, role string, ev model.Event, kind, note s
 // requirement stays in its state, nothing counts, and the next tick opens a
 // fresh run (a lost transcript, D-277).
 func (e *Exec) endWithoutEvent(ctx context.Context, id, runID, role string, ev model.Event) error {
-	kind := lifecycle.InfraTranscriptLost
-	note := lifecycle.InfraNote(ev, kind)
+	kind := rows.InfraTranscriptLost
+	note := rows.InfraNote(ev, kind)
 	if err := e.DB.Write(ctx, func(tx *sql.Tx) error {
 		return e.endRun(ctx, tx, id, runID, role, "infra", note, ev.Usage)
 	}); err != nil {
@@ -190,9 +190,9 @@ func (e *Exec) load(ctx context.Context, id string) (v view, err error) {
 			return e
 		}
 		v.due, _ = time.Parse(rows.TimeLayout, due)
-		ps, e := lifecycle.PrereqStates(ctx, tx, id)
-		v.deps = !slices.ContainsFunc(ps, func(p lifecycle.Prereq) bool { return !p.Satisfied() })
-		v.gone = slices.ContainsFunc(ps, lifecycle.Prereq.Gone)
+		ps, e := bpapply.PrereqStates(ctx, tx, id)
+		v.deps = !slices.ContainsFunc(ps, func(p bpapply.Prereq) bool { return !p.Satisfied() })
+		v.gone = slices.ContainsFunc(ps, bpapply.Prereq.Gone)
 		return e
 	})
 	return
@@ -363,10 +363,10 @@ func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev mod
 	// The transition, the end of the run, its cost and the merged pull request
 	// are one transaction: a crash leaves either all of it or none, so a run
 	// is never replayed against a state that already moved on (D-229 3, D-233).
-	outcome := lifecycle.OutcomeOf(ev.Name)
-	note, kind := lifecycle.RunNote(ev), ""
+	outcome := rows.OutcomeOf(ev.Name)
+	note, kind := rows.RunNote(ev), ""
 	if outcome == "infra" { // D-277: an infra run always says why; out of turns is not a crash (D-251)
-		kind, note = lifecycle.InfraRecord(ev, bev.Name == "max_turns")
+		kind, note = rows.InfraRecord(ev, bev.Name == "max_turns")
 	}
 	book := func(tx *sql.Tx) error {
 		if err := e.endRun(ctx, tx, id, runID, role, outcome, note, ev.Usage); err != nil {
@@ -417,7 +417,7 @@ func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev mod
 		e.resumeStalePrereq(ctx, id, bev.Detail) // D-512
 	}
 	e.logRunEnd(id, runID, role, ev, kind, note)
-	return true, errors.Join(e.Host.Finished(runID, lifecycle.OutcomeOf(ev.Name)), e.Host.Release(ctx, id))
+	return true, errors.Join(e.Host.Finished(runID, rows.OutcomeOf(ev.Name)), e.Host.Release(ctx, id))
 }
 
 // eventNames maps the stage handlers' event names to the machine's.
@@ -439,7 +439,7 @@ func (e *Exec) eventOf(state, runDir string, ev model.Event) (blueprint.Event, b
 			return blueprint.Event{}, false
 		}
 	}
-	b := lifecycle.EventOf(ev)
+	b := bpapply.EventOf(ev)
 	if n, ok := eventNames()[ev.Name]; ok {
 		b.Name = n
 	}

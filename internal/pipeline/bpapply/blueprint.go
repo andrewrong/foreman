@@ -1,4 +1,10 @@
-package lifecycle
+// Package bpapply is the database side of a blueprint requirement's machine
+// (D-223): it applies an event through the state package and, in the same
+// transaction, turns the effects that reach the owner into data (ask rows,
+// notify_queue lines, window notes), and it cleans up dropped and merged
+// requirements. Split out of lifecycle (C-03); lifecycle imports it, never the
+// other way round.
+package bpapply
 
 import (
 	"context"
@@ -34,14 +40,6 @@ type Blueprint struct {
 	// sees it (D-318); nil when the remote cannot be asked.
 	RemoteHead func(ctx context.Context, reqID string) (string, error)
 	Release    string // the running foreman version, which a fault hand-off records (D-368)
-}
-
-// Blueprint returns the blueprint side of d.
-func (d *Drafts) Blueprint() *Blueprint {
-	if d == nil {
-		return nil
-	}
-	return &Blueprint{DB: d.d.DB, Clock: d.d.Clock, Head: d.d.BranchHead, RemoteHead: d.d.RemoteHead}
 }
 
 // askReminder is when an unanswered hold ask is due for its reminder.
@@ -101,8 +99,8 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 	if err != nil {
 		return out, err
 	}
-	now := b.Clock.Now().UTC().Format(timeLayout)
-	due := b.Clock.Now().Add(askReminder).UTC().Format(timeLayout)
+	now := b.Clock.Now().UTC().Format(TimeLayout)
+	due := b.Clock.Now().Add(askReminder).UTC().Format(TimeLayout)
 	if err := setDue(ctx, tx, reqID, b.Clock.Now(), out.Deadline); err != nil {
 		return out, err
 	}
@@ -201,7 +199,7 @@ func dataEffect(ctx context.Context, tx *sql.Tx, e, reqID string, before bluepri
 func setDue(ctx context.Context, tx *sql.Tx, reqID string, now time.Time, bound time.Duration) error {
 	at := ""
 	if bound > 0 {
-		at = now.Add(bound).UTC().Format(timeLayout)
+		at = now.Add(bound).UTC().Format(TimeLayout)
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE requirements SET bp = json_set(bp, '$.due_at', ?) WHERE id = ? AND flow = 'blueprint'`, at, reqID)
 	return err
@@ -393,7 +391,7 @@ func (b *Blueprint) OwnerAnswer(ctx context.Context, reqID, askID, option string
 		if _, err := b.applyTx(ctx, tx, reqID, ev); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE asks SET status = 'answered', answer = ?, guidance = NULLIF(?, ''), closed_at = ? WHERE id = ?`, option, guidanceOf(ctx), b.Clock.Now().UTC().Format(timeLayout), askID)
+		_, err = tx.ExecContext(ctx, `UPDATE asks SET status = 'answered', answer = ?, guidance = NULLIF(?, ''), closed_at = ? WHERE id = ?`, option, guidanceOf(ctx), b.Clock.Now().UTC().Format(TimeLayout), askID)
 		return err
 	})
 }
@@ -534,7 +532,7 @@ func (b *Blueprint) Cancel(ctx context.Context, reqID string) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'killed' WHERE status = 'pending' AND req_id = ?`, reqID); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE asks SET status = 'answered', answer = 'drop', closed_at = ? WHERE req_id = ? AND status = 'open'`, b.Clock.Now().UTC().Format(timeLayout), reqID)
+		_, err := tx.ExecContext(ctx, `UPDATE asks SET status = 'answered', answer = 'drop', closed_at = ? WHERE req_id = ? AND status = 'open'`, b.Clock.Now().UTC().Format(TimeLayout), reqID)
 		return err
 	})
 	return err

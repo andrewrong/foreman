@@ -1,4 +1,4 @@
-package lifecycle
+package bpapply
 
 import (
 	"context"
@@ -48,5 +48,5 @@ func leaveFaultNote(ctx context.Context, tx *sql.Tx, reqID string, before bluepr
 	}
 	head := title + "\n需求：" + ids + "\n失败：" + failureOf(ev, out.Machine) + "\n运行：" + firstNonEmpty(run, "（无）") +
 		"\n" + how + "处理完请 foreman note done 本条。\n日志末尾：\n"
-	return state.AddMainNote(ctx, tx, faultNoteFrom, head, ev.LogTail, outcomeReason(state.Redact(ev.Detail)), noteMaxBytes, now)
+	return state.AddMainNote(ctx, tx, faultNoteFrom, head, ev.LogTail, OutcomeReason(state.Redact(ev.Detail)), noteMaxBytes, now)
 }

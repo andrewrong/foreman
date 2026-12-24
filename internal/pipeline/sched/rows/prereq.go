@@ -4,14 +4,14 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
+	"github.com/andrewrong/foreman/internal/pipeline/bpapply"
 )
 
 // MergedPrereqs lists the merged `after` prerequisites of reqID in the order the
 // requirement names them, each with the commit it merged as on the default
 // branch ("" when unknown) (D-512).
 func MergedPrereqs(ctx context.Context, tx *sql.Tx, reqID string) ([]Prereq, error) {
-	ps, err := lifecycle.PrereqStates(ctx, tx, reqID)
+	ps, err := bpapply.PrereqStates(ctx, tx, reqID)
 	if err != nil {
 		return nil, err
 	}

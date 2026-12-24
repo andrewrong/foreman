@@ -1,4 +1,4 @@
-package lifecycle
+package bpapply
 
 import (
 	"context"
@@ -24,7 +24,7 @@ func enteredAt(ctx context.Context, tx *sql.Tx, reqID string) (string, error) {
 func setEntered(ctx context.Context, tx *sql.Tx, reqID, from, to, prev string, now time.Time) error {
 	at := prev
 	if from != to {
-		at = now.UTC().Format(timeLayout)
+		at = now.UTC().Format(TimeLayout)
 	}
 	if at == "" {
 		return nil

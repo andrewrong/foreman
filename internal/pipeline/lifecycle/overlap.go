@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/andrewrong/foreman/internal/pipeline/bpapply"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/spec/validate"
 )
@@ -91,11 +92,11 @@ func openWork(ctx context.Context, tx *sql.Tx, relevant func(string) bool, other
 		if !relevant(r.ID) {
 			continue
 		}
-		state, err := prereqState(ctx, tx, r.ID)
+		state, err := bpapply.PrereqState(ctx, tx, r.ID)
 		if err != nil {
 			return err
 		}
-		if state != PrereqOpen {
+		if state != bpapply.PrereqOpen {
 			delete(others, r.ID) // its file may not have left the inbox yet
 			continue
 		}

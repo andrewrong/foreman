@@ -4,8 +4,8 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
+	"github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -52,7 +52,7 @@ func (s *Scheduler) logRunEnd(runID string, ev model.Event) {
 	if !ok {
 		a = runAttrs{run: runID}
 	}
-	outcome := lifecycle.OutcomeOf(ev.Name)
+	outcome := rows.OutcomeOf(ev.Name)
 	args := append(a.args(), "outcome", outcome, "event", ev.Name, "detail", ev.Detail)
 	level := slog.LevelInfo
 	if outcome != "ok" && outcome != "review_changes" { // D-257: the reviewer asking for changes is normal flow

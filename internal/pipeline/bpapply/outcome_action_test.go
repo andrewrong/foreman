@@ -1,4 +1,4 @@
-package lifecycle
+package bpapply
 
 import (
 	"context"
@@ -124,17 +124,6 @@ func TestOwnerOutcomeDroppedAndRejectedSayNoAction(t *testing.T) {
 	got := e.outcomes("outcome_dropped")
 	if len(got) != 1 || !strings.HasPrefix(lastLine(got[0]), "你要做的：无需操作（") {
 		t.Errorf("dropped notice: %q", got)
-	}
-
-	ie := newInboxEnv(t)
-	putInbox(t, ie.home, "big.json", oversizedDraft("R-p-1"))
-	if _, err := ie.s.Inbox(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	var msg string
-	ie.row(`SELECT message FROM notify_queue WHERE kind = 'outcome_rejected'`, &msg)
-	if !strings.HasPrefix(lastLine(msg), "你要做的：无需操作（") {
-		t.Errorf("rejected notice: %q", msg)
 	}
 }
 

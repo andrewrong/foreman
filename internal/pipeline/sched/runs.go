@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"path/filepath"
 
-	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	rw "github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
@@ -35,7 +34,7 @@ func (s *Scheduler) endRun(ctx context.Context, runID string, ev model.Event) er
 	err = s.d.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'ended', ended_at = ?, outcome = ?, usage = ?, note = ?, reserved = '[]'
 			WHERE id = ? AND status IN ('pending', 'running')`,
-			s.d.Clock.Now().UTC().Format(rw.TimeLayout), lifecycle.OutcomeOf(ev.Name), usage, nullIfEmpty(lifecycle.RunNote(ev)), runID)
+			s.d.Clock.Now().UTC().Format(rw.TimeLayout), rw.OutcomeOf(ev.Name), usage, nullIfEmpty(rw.RunNote(ev)), runID)
 		return err
 	})
 	if err == nil {

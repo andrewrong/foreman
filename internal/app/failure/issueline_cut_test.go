@@ -11,7 +11,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/faillog"
-	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
+	"github.com/andrewrong/foreman/internal/pipeline/bpapply"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -53,7 +53,7 @@ func TestIssueLineKeepsFailingPart(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		lines = append(lines, fmt.Sprintf("Post job cleanup step %02d", i))
 	}
-	bp := &lifecycle.Blueprint{DB: stores.Work, Clock: clk, Head: func(context.Context, string) (string, error) { return "h1", nil }}
+	bp := &bpapply.Blueprint{DB: stores.Work, Clock: clk, Head: func(context.Context, string) (string, error) { return "h1", nil }}
 	if _, err := bp.Apply(ctx, "R-a-1", blueprint.Event{Name: "check_fail", Signature: "s", Head: "h1", LogTail: strings.Join(lines, "\n")}); err != nil {
 		t.Fatal(err)
 	}

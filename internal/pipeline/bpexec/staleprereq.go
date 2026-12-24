@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
+	"github.com/andrewrong/foreman/internal/pipeline/bpapply"
 	"github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 )
 
@@ -60,5 +60,5 @@ func (e *Exec) resumeStalePrereq(ctx context.Context, reqID, detail string) {
 	if cur := strings.TrimSuffix(strings.TrimSpace(current), "…"); cur != "" && strings.HasPrefix(sb.String(), cur) {
 		return
 	}
-	_, _ = e.Life.Continue(lifecycle.WithGuidance(ctx, sb.String()), reqID)
+	_, _ = e.Life.Continue(bpapply.WithGuidance(ctx, sb.String()), reqID)
 }

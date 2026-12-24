@@ -1,4 +1,4 @@
-package lifecycle
+package bpapply
 
 import (
 	"context"
@@ -413,7 +413,7 @@ func TestBlueprintCleanupAfterMergedAndDeadlinePersisted(t *testing.T) {
 	}
 	var due string
 	e.scan(`SELECT COALESCE(json_extract(bp, '$.due_at'), '') FROM requirements WHERE id = 'R-live'`, &due)
-	if want := e.clk.Now().Add(time.Hour).UTC().Format(timeLayout); due != want {
+	if want := e.clk.Now().Add(time.Hour).UTC().Format(TimeLayout); due != want {
 		t.Errorf("bp.due_at = %q, want %q (queued bound)", due, want)
 	}
 	m := e.machine("R-done")

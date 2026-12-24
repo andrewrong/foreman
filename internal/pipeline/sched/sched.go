@@ -21,6 +21,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
+	"github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -211,18 +212,11 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 }
 
 // cleanup is the reconciler rows for dropped requirements
-// (lifecycle.CleanDropped) and for merged ones (lifecycle.CleanMerged, D-179).
+// (bpapply.CleanDropped) and for merged ones (bpapply.CleanMerged, D-179), run
+// by rows.CleanUp.
 // It never fails and is not held back by Halted: it only removes things.
 func (s *Scheduler) cleanup(ctx context.Context) (bool, error) {
-	cleanerOf := func(reqID string) lifecycle.Cleaner {
-		if p := s.pj(reqID); p != nil && p.Cleanup != nil {
-			return p.Cleanup
-		}
-		return nil
-	}
-	dropped := lifecycle.CleanDropped(ctx, s.d.DB, cleanerOf, s.logf)
-	merged := lifecycle.CleanMerged(ctx, s.d.DB, cleanerOf, s.logf, mergedCleanPerPass)
-	return dropped || merged, nil
+	return rows.CleanUp(ctx, s.d.DB, s.pj, s.logf, mergedCleanPerPass), nil
 }
 
 func (s *Scheduler) logf(format string, args ...any) {

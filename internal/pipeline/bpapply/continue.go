@@ -1,4 +1,4 @@
-package lifecycle
+package bpapply
 
 import (
 	"context"
@@ -22,7 +22,7 @@ func (b *Blueprint) Continue(ctx context.Context, reqID string) (string, error) 
 		return "", err
 	}
 	out, err := b.ApplyWith(ctx, reqID, blueprint.Event{Name: "owner_continue", Head: head}, func(tx *sql.Tx) error { // D-441: --reason lands with the transition
-		_, e := tx.ExecContext(ctx, `UPDATE requirements SET guidance = ?1, guidance_at = ?2 WHERE id = ?3 AND ?1 <> ''`, guidanceOf(ctx), b.Clock.Now().UTC().Format(timeLayout), reqID)
+		_, e := tx.ExecContext(ctx, `UPDATE requirements SET guidance = ?1, guidance_at = ?2 WHERE id = ?3 AND ?1 <> ''`, guidanceOf(ctx), b.Clock.Now().UTC().Format(TimeLayout), reqID)
 		return e
 	})
 	switch {

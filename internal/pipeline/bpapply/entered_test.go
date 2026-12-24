@@ -1,4 +1,4 @@
-package lifecycle
+package bpapply
 
 import (
 	"context"
@@ -50,7 +50,7 @@ func TestBlueprintEnteredAtPersistsStateChanges(t *testing.T) {
 		e.scan(`SELECT COALESCE(json_extract(bp, '$.entered_at'), '') FROM requirements WHERE id = 'R-idle'`, &s)
 		return s
 	}
-	at := func(d time.Duration) string { return e.clk.Now().Add(d).UTC().Format(timeLayout) }
+	at := func(d time.Duration) string { return e.clk.Now().Add(d).UTC().Format(TimeLayout) }
 
 	t0 := at(0)
 	if _, err := e.bp.Apply(ctx, "R-idle", blueprint.Event{Name: "draft_valid", Branch: "foreman/R-idle"}); err != nil {

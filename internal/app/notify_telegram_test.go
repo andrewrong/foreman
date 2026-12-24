@@ -17,7 +17,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/notify/telegram"
-	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
+	"github.com/andrewrong/foreman/internal/pipeline/bpapply"
 	"github.com/andrewrong/foreman/internal/privguard"
 )
 
@@ -166,7 +166,7 @@ type rig struct {
 	st     ask.Store
 	offset string
 	askID  string
-	bp     *lifecycle.Blueprint
+	bp     *bpapply.Blueprint
 }
 
 func newRig(t *testing.T) *rig {

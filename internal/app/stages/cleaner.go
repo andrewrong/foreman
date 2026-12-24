@@ -23,7 +23,7 @@ type remoteCleaner interface {
 	RefDelete(ctx context.Context, call ops.Call, r ops.Repo, branch string) error
 }
 
-// Cleaner is lifecycle.Cleaner over the forge and the session
+// Cleaner is bpapply.Cleaner over the forge and the session
 // repositories of one project (reconciler: a dropped requirement with a
 // session repo, a pull request or a remote branch, D-110). A resource that is
 // already gone counts as cleaned.
