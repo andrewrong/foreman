@@ -73,3 +73,54 @@ func TestBlueprintContinueWithoutReasonAddsNoGuidance(t *testing.T) {
 		}
 	}
 }
+
+// test:blueprint-continue-reason-reaches-reviewer (D-594): the --reason of
+// `foreman continue` is also in the reviewer's context.md, under a title that
+// says it is the decision recorded when the requirement was taken back, so the
+// reviewer judges against goal plus that decision; the coder keeps its own
+// guidance section, and every later run of both roles still sees it (it is not
+// consumed by a run).
+func TestBlueprintContinueReasonReachesReviewer(t *testing.T) {
+	t.Parallel()
+	a, contexts, step := RetryWorld(t)
+	step("handed_off", 200)
+	runs := func() []string {
+		var all string
+		Query(t, a, `SELECT COALESCE(group_concat(role || ':' || id, ' '), '') FROM runs WHERE req_id = 'R-m1' AND role IN ('coder','reviewer')`, &all)
+		return strings.Fields(all)
+	}
+	old := map[string]bool{}
+	for _, r := range runs() {
+		old[r] = true
+	}
+	if _, err := a.Resume(context.Background(), "R-m1", continueReason); err != nil {
+		t.Fatalf("continue --reason: %v", err)
+	}
+	step("done", 200)
+
+	var seen = map[string]int{}
+	for _, run := range runs() {
+		role, id, _ := strings.Cut(run, ":")
+		r := [2]string{id, role}
+		if old[run] || contexts[r[0]] == "" {
+			continue
+		}
+		var body string
+		for title, b := range Sections(contexts[r[0]]) {
+			if (strings.HasPrefix(title, "Guidance") || strings.HasPrefix(title, "Decision recorded")) && strings.Contains(b, continueReason) {
+				body = title
+			}
+		}
+		if body == "" {
+			t.Errorf("%s run %s after the continue has no guidance section:\n%s", r[1], r[0], contexts[r[0]])
+			continue
+		}
+		if r[1] == "reviewer" && !strings.Contains(body, "taken back") {
+			t.Errorf("reviewer guidance title %q must say it is the decision recorded when the requirement was taken back", body)
+		}
+		seen[r[1]]++
+	}
+	if seen["coder"] == 0 || seen["reviewer"] == 0 {
+		t.Fatalf("want guidance in runs of both roles after the continue, saw %v", seen)
+	}
+}

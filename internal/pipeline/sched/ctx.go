@@ -57,6 +57,9 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 	if in.Hint, err = s.silentHint(ctx, st.ID); err != nil {
 		return in, err
 	}
+	if in.Guidance, err = s.guidanceOf(ctx, st); err != nil { // D-594: the reviewer judges against the same decision
+		return in, err
+	}
 	if role == RoleReviewer {
 		s.fillPacket(ctx, st, req, &in)
 		in.Checks = rows.ChecksText(req, st)
@@ -81,6 +84,12 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 	if in.Handoff, err = s.repairHandoff(ctx, st, req); err != nil {
 		return in, err
 	}
+	return in, nil
+}
+
+// guidanceOf is the guidance of the step's next Run, read by coder and reviewer
+// alike (D-594).
+func (s *Scheduler) guidanceOf(ctx context.Context, st stepRow) (g string, err error) {
 	// D-439: guidance is the --reason of the requirement's latest answered ask, so a
 	// later answer without a reason replaces it. D-441: a `foreman continue
 	// --reason` competes on the same time line; the newest of the two wins.
@@ -90,9 +99,9 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 				SELECT guidance, sent_at AS at, 0 AS pri, length(id) AS n, id FROM asks WHERE req_id = ?2 AND status = 'answered'
 				UNION ALL SELECT guidance, guidance_at, 1, 0, id FROM requirements WHERE id = ?2 AND guidance IS NOT NULL
 			) ORDER BY at DESC, pri DESC, n DESC, id DESC LIMIT 1), '')`,
-			st.ID, st.ReqID).Scan(&in.Guidance)
+			st.ID, st.ReqID).Scan(&g)
 	})
-	return in, err
+	return g, err
 }
 
 // silentHint is the note of the step's latest ended Run when that Run was

@@ -121,6 +121,7 @@ tests:
 - {"name":"test:blueprint-continue-from-coding-keeps-cost-cap","covers":["D-291"]}
 - {"name":"test:blueprint-continue-from-coding-resumes-coder","covers":["D-291"]}
 - {"name":"test:blueprint-continue-reason-reaches-coder","covers":["D-441"]}
+- {"name":"test:blueprint-continue-reason-reaches-reviewer","covers":["D-594"]}
 - {"name":"test:blueprint-continue-retries-without-push","covers":["D-243"]}
 - {"name":"test:blueprint-continue-retry-machine","covers":["D-243"]}
 - {"name":"test:blueprint-continue-without-reason-adds-no-guidance","covers":["D-441"]}

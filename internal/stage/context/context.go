@@ -92,7 +92,7 @@ type Input struct {
 	LastFailure  *Failure  // coder only
 	Attempts     []Attempt // coder only: earlier coder Runs of the step, newest first
 	Prereqs      []Prereq  // merged `after` prerequisites; coder only (D-512)
-	Guidance     string    // guidance injected into the next Run; coder only
+	Guidance     string    // guidance injected into the next Run; coder and reviewer (D-594)
 	Hint         string    // the previous Run of the step went silent and was ended (D-141 2); both roles
 	OpenFindings []FindingLine
 	Resources    []string // access.yaml context_pack_section
@@ -183,6 +183,8 @@ func Render(in Input) string {
 	if in.Handoff != nil && !reviewer {
 		section("Handoff note", handoffNote(in)...)
 	}
+
+	reviewerDecision(section, in, reviewer)
 
 	if in.Hint != "" {
 		section("About the previous attempt", in.Hint+". Commits already on the session branch are kept. Avoid whatever made it hang.")
@@ -294,4 +296,14 @@ func prereqLines(ps []Prereq) []string {
 		out = append(out, l)
 	}
 	return out
+}
+
+// reviewerDecision gives the reviewer the guidance of the owner or main window
+// as a decision to judge the change against, next to the goal (D-594).
+func reviewerDecision(section func(string, ...string), in Input, reviewer bool) {
+	if in.Guidance == "" || !reviewer {
+		return
+	}
+	section("Decision recorded when the requirement was taken back",
+		"Given by the owner or main window. Judge the change against the goal together with this decision; where it voids or changes part of the goal, follow the decision.", "", in.Guidance)
 }
