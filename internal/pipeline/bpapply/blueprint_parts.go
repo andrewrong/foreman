@@ -53,10 +53,16 @@ func (b *Blueprint) RevisablePart(ctx context.Context, reqID string) (int, bool)
 	}
 	var m blueprint.Machine
 	err := b.DB.Read(ctx, func(tx *sql.Tx) (e error) { m, e = fx.Load(ctx, tx, reqID); return e })
-	if err != nil || m.PartsTotal == 0 || m.State != "handed_off" || m.HandoffClass != "requirement" {
+	if err != nil || !revisable(m) {
 		return 0, false
 	}
 	return m.PartIdx, true
+}
+
+// revisable is whether a machine is a bundle handed back to the requirement
+// window.
+func revisable(m blueprint.Machine) bool {
+	return m.PartsTotal > 0 && m.State == "handed_off" && m.HandoffClass == "requirement"
 }
 
 // ReviseBundle is the window's resubmit of a handed-back bundle (D-593 5): the
@@ -76,7 +82,7 @@ func (b *Blueprint) ReviseBundle(ctx context.Context, reqID string, parts []mode
 	if err != nil {
 		return err
 	}
-	if _, ok := b.RevisablePart(ctx, reqID); !ok || len(parts) == 0 {
+	if !revisable(m) || len(parts) == 0 {
 		return fmt.Errorf("revise bundle %s: %w", reqID, ErrNotHandedOff)
 	}
 	var sp model.Spec
