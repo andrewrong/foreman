@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"strings"
 
@@ -75,7 +76,10 @@ func serviceLog(ctx context.Context, clk clock.Clock, home, name string, tail in
 	}
 	lines, err := tools.ReadLog(supervise.Spec{Name: s.Name, Dir: s.Dir}.LogPath(), from, tail)
 	if err != nil {
-		return "", errors.New("服务 " + name + " 还没有日志文件，或读不出来")
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", errors.New("服务 " + name + " 还没有日志文件，或读不出来")
+		}
+		return "", fmt.Errorf("服务 %s 的日志读取失败：%w", name, err)
 	}
 	return strings.Join(lines, "\n") + "\n", nil
 }
