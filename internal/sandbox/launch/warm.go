@@ -170,6 +170,9 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 	if err := nodemods.SaveRecord(root, nodes); err != nil {
 		return WarmResult{}, err
 	}
+	if err := buildUvTemplates(ctx, w, root, finalVersionDir(w.Master, root, stage), langFailed, &log); err != nil { // D-592
+		return WarmResult{}, err
+	}
 	for name, data := range map[string]string{warmFormatName: warmFormat, langFailedName: strings.Join(langFailed, "\n"), warmCommitName: w.Commit} {
 		if err := writeFileAtomic(filepath.Join(root, name), []byte(data)); err != nil {
 			return WarmResult{}, err
@@ -343,4 +346,13 @@ func removeAllWritable(path string) {
 		return nil
 	})
 	_ = os.RemoveAll(path)
+}
+
+// finalVersionDir is where a warm build in root will live once swapIn has renamed its staging dir (root itself
+// when the build is in place).
+func finalVersionDir(master, root, stage string) string {
+	if stage == "" {
+		return root
+	}
+	return filepath.Join(master, versionPrefix+strings.TrimPrefix(filepath.Base(stage), ".staging-"))
 }

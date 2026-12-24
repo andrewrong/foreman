@@ -118,9 +118,8 @@ func TestPruneWarmCopiesKeepsWhatWarmLacks(t *testing.T) {
 	}
 }
 
-// A uv cache that links into the warm version (a farm) holds what the check
-// added; it stays. A directory whose warm version is gone is the only copy: it
-// stays whole.
+// Entries the warm version lacks stay. A directory whose warm version is gone
+// is the only copy: it stays whole.
 func TestPruneWarmCopiesLeavesFarmsAndOrphans(t *testing.T) {
 	t.Parallel()
 	e, pol := pruneEnv(t)
@@ -131,9 +130,6 @@ func TestPruneWarmCopiesLeavesFarmsAndOrphans(t *testing.T) {
 		t.Fatal(err)
 	}
 	mkUv(t, filepath.Join(lease.Dir, "uv"))
-	if err := cloneCache(filepath.Join(lease.Dir, "uv"), pol.LangCache("uv"), true); err != nil {
-		t.Fatal(err)
-	}
 	cacheEntry(t, pol.GoCache(), "only-here")
 	writeMarker(e.master, run, lease.Name)
 	before := countFiles(t, run)
@@ -230,5 +226,19 @@ func TestPruneWarmCopiesLogsWhatItDid(t *testing.T) {
 	got := buf.String()
 	if strings.Count(got, "\n") != 1 || !strings.Contains(got, "warm copies pruned") || !strings.Contains(got, "lang_dirs=1") || !strings.Contains(got, "bytes=") || strings.Contains(got, "bytes=0 ") {
 		t.Errorf("a prune must log one line with the directories and bytes removed, got %q", got)
+	}
+}
+
+// mkUv writes the layout of a uv cache (what isUvCache looks at) under root.
+func mkUv(t *testing.T, root string) {
+	t.Helper()
+	for _, p := range []string{"CACHEDIR.TAG", "archive-v0/h1/pkg/mod.py", "wheels-v6/pypi/pkg/1.whl", "simple-v25/pypi/pkg.rkyv"} {
+		full := filepath.Join(root, p)
+		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(p), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

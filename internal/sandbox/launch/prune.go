@@ -62,9 +62,6 @@ func dropLangCopies(pol policy.Policy, lease *Lease) (n int, bytes int64) {
 		if !isRealDir(dst) || !isDir(src) || isUvCache(dst) != isUvCache(src) {
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(dst, uvLinkedMarker)); err == nil {
-			continue // a farm: links and what this Run added
-		}
 		_, sz := treeSize(dst)
 		bytes += sz
 		removeAllWritable(dst)

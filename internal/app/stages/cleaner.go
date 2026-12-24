@@ -12,6 +12,7 @@ import (
 	"github.com/andrewrong/foreman/internal/forge/client"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/resource/gate"
+	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/workspace/session"
 )
 
@@ -33,6 +34,9 @@ type Cleaner struct {
 	// SessionsDir is projects/<project>/sessions: the only place a session
 	// repository may be removed from (D-179).
 	SessionsDir string
+	// CacheDir is the project's cache master: the venvs kept there for a
+	// requirement go with its session repo (D-592). Empty: none are removed.
+	CacheDir string
 }
 
 func (c Cleaner) call(reqID string) ops.Call {
@@ -49,6 +53,9 @@ func (c Cleaner) RemoveSessionRepo(dir string) error {
 	rel, err := filepath.Rel(filepath.Clean(c.SessionsDir), filepath.Clean(dir))
 	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("stages: session repo %q is outside %s", dir, c.SessionsDir)
+	}
+	if c.CacheDir != "" {
+		launch.RemoveRequirementVenvs(c.CacheDir, dir)
 	}
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 		return nil

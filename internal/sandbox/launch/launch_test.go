@@ -169,7 +169,7 @@ func TestLauncherResolveRefusesMissingPaths(t *testing.T) {
 func TestNiceWrapsTheSandboxFromOutside(t *testing.T) {
 	pol := newPolicy(t)
 	l := Launcher{SrtPath: "/opt/srt/bin/srt"}
-	s, err := l.spec(pol, []string{"go", "test", "./..."}, IO{Nice: true})
+	s, err := l.spec(context.Background(), pol, []string{"go", "test", "./..."}, IO{Nice: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestNiceWrapsTheSandboxFromOutside(t *testing.T) {
 	if last := s.Args[len(s.Args)-3:]; last[0] != "go" || last[2] != "./..." {
 		t.Fatalf("the sandboxed argv changed: %q", s.Args)
 	}
-	plain, err := l.spec(pol, []string{"go", "test", "./..."}, IO{})
+	plain, err := l.spec(context.Background(), pol, []string{"go", "test", "./..."}, IO{})
 	if err != nil {
 		t.Fatal(err)
 	}

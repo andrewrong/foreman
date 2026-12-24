@@ -1071,3 +1071,28 @@ decisions:
     enforced_by: "test:logs-command-reads-host-and-external"
     status: active
     # end D-591
+  - id: D-592
+    date: 2026-12-24
+    amends: D-184
+    statement: "（任务 603；owner 批准，2026-12-24；补充 D-184 与 D-178 的 ⑥，取代其中 Run 级 uv 链接农场与会话 .venv 重建的部分，其余不改；D-178 是被引用的条目，不写 amends 字段；事因：每个 coder Run 建约 1.16 万个符号链接的 runs/<id>/uv 农场并重建会话 .venv，压垮 fseventsd）D-592：① 预热：每个含 uv.lock 的 uv 根在版本目录内建只读模板 venv（uv-venv/<根键>/<uv.lock 的 sha256>；uv venv --relocatable，再 uv sync --frozen --no-install-project --compile-bytecode，沙箱内运行，只写自己的暂存目录，随后改成最终路径并去掉写权限）；模板失败只记日志不使预热失败；WarmCurrent 要求有 uv-venv 目录，缺则在原版本内就地补建。② Run，uv.lock 与模板相同：不建 venv、不建农场；UV_PROJECT_ENVIRONMENT 指向模板，UV_NO_SYNC=1，PYTHONPATH 为 <根>/src（有则）否则 <根>；UV_CACHE_DIR 是小的私有空目录；模板目录沙箱内只读。③ Run，uv.lock 变了：在会话仓库之外建每需求 venv（cache/<p>/uv-req/<会话>/<根键>-<sha 前缀>/venv，由 CloneTree 即 cp -c -R 克隆模板、chmod u+w、沙箱内 uv sync --frozen --no-install-project），按 lock 的 sha 复用，lock 再变则重建，创建过程持 flock 互斥，同时创建只建一次；沙箱只读该 venv。④ D-184 的农场、.foreman-linked 标记、UV_LINK_MODE=symlink 与会话 .venv 的外来清理整体删除，prepareCaches 不再克隆 uv 缓存。⑤ Cleaner 删除需求的会话仓库时同时删除该需求的每需求 venv（cache/<p>/uv-req/<会话>）。⑥ 非 uv 项目、Go 与 pnpm/bun 不变。⑦ 已知限制：无模板（无 lock 或构建失败）的 Run 用空 uv 缓存直连源；旧 lock 的模板留在版本内直到版本被换掉。"
+    enforced_by: "test:warm-builds-read-only-uv-template-keyed-by-lock；test:warm-adds-uv-template-to-version-without-record；test:run-with-unchanged-lock-uses-template-without-venv-or-farm；test:run-with-changed-lock-clones-template-once-and-reuses；test:runs-creating-the-requirement-venv-together-create-it-once；test:run-uses-template-of-new-lock-after-rewarm；test:cleaner-removes-requirement-venvs；test:policy-venv-build-writes-only-the-venv"
+    retires_tests:
+      - test:session-run-links-uv-cache-and-drops-foreign-farm-venv
+      - test:session-venv-mixed-farm-is-dropped
+      - test:session-venv-kept-when-no-foreign-farm-link
+      - test:session-venv-scan-bound-falls-back-to-clone
+      - test:session-venv-of-live-run-is-kept-and-run-clones
+      - test:session-venv-removal-failure-falls-back-to-clone
+      - test:session-venv-of-reused-run-dir-is-kept
+      - test:run-env-sets-uv-link-mode-only-for-linked-farm
+      - test:session-venv-owner-pid-file-not-regular-is-unjudgeable
+      - test:session-venv-too-many-owners-is-unjudgeable
+      - test:session-venv-unreadable-lib-falls-back-to-clone
+      - test:session-venv-stat-error-falls-back-to-clone
+      - test:uv-cache-farm-links-entries-below-the-top-level
+      - test:uv-cache-unknown-layout-falls-back-to-clone
+      - test:stale-farm-link-removal-leaves-target-alone
+      - test:health-run-links-uv-archive-with-new-uv-buckets
+      - test:uv-cache-farm-treats-buckets-by-family
+    status: active
+    # end D-592

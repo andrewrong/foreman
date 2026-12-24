@@ -394,6 +394,9 @@ func (p Policy) AllowReadPaths() []string {
 	if p.in.warm.ProgExe != "" {
 		set[p.in.warm.ProgExe] = true
 	}
+	for _, d := range p.in.warm.ReadDirs {
+		set[d] = true
+	}
 	shellDir := ""
 	if p.in.HeadlessShell != "" {
 		shellDir = filepath.Dir(p.in.HeadlessShell)

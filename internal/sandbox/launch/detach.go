@@ -2,6 +2,7 @@ package launch
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -96,7 +97,7 @@ type Detached struct {
 // handshake, not polling). The caller creates launch.lock before and records
 // the pid in the Run after.
 func (l Launcher) StartDetached(pol policy.Policy, argv []string, d Detached) (*Handle, error) {
-	spec, err := l.spec(pol, argv, IO{ExtraEnv: d.ExtraEnv, NoGoCache: d.NoGoCache})
+	spec, err := l.spec(context.Background(), pol, argv, IO{ExtraEnv: d.ExtraEnv, NoGoCache: d.NoGoCache})
 	if err != nil {
 		return nil, err
 	}

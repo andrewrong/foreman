@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"syscall"
 
 	"github.com/andrewrong/foreman/internal/sandbox/nodemods"
@@ -47,7 +46,7 @@ const (
 func WarmCurrent(master, commit string) bool {
 	b, err := os.ReadFile(filepath.Join(master, warmDirName, warmFormatName))
 	return commit != "" && WarmedCommit(master) == commit && err == nil && string(b) == warmFormat &&
-		depInputsReadable(filepath.Join(master, warmDirName)) && toolSigsReadable(filepath.Join(master, warmDirName)) && nodeRecordReadable(filepath.Join(master, warmDirName))
+		depInputsReadable(filepath.Join(master, warmDirName)) && toolSigsReadable(filepath.Join(master, warmDirName)) && nodeRecordReadable(filepath.Join(master, warmDirName)) && uvVenvRecordReadable(filepath.Join(master, warmDirName))
 }
 
 // nodeRecordReadable reports whether version dir holds a node-inputs record
@@ -84,10 +83,9 @@ func flock(path string, how int) (func(), error) {
 // prepareCaches gives the run its caches (D-178). Under the lease on the warm
 // version: GOMODCACHE and the pnpm store are read in place (pol.IsShared),
 // GOCACHE is a private overlay directory over the read-only base (empty when
-// the base is not served), a uv cache is a private farm linking into the version
-// (uvFarm); a session checkout outlives the run dir, so a .venv linking into
-// the farm of another Run is removed first (D-184) and archive-v0 is cloned when
-// that fails; any other cache is a clone. Without a lease or warm cache (or with
+// the base is not served), a uv cache stays an empty private directory (D-592: the
+// Run uses the warm template venv, nothing is linked or cloned per Run); any
+// other cache is a clone. Without a lease or warm cache (or with
 // noClone) every cache is an empty private directory, and a failed preparation
 // leaves one too: a run must never fail because of its cache. A cache directory
 // that already exists is kept (second command of a Run).
@@ -111,8 +109,10 @@ func prepareCaches(pol policy.Policy, lease *Lease, noClone bool) {
 			_ = os.Remove(dst)
 		}
 		if !noClone && name != goCacheName {
-			if src := cloneSource(pol, lease, name); src != "" {
-				if err := cloneCache(src, dst, uvLinkable(pol, src)); err != nil {
+			// A uv cache is not cloned (D-592): the Run's venv is the warm
+			// template or a per-requirement clone of it, so uv has nothing to install.
+			if src := cloneSource(pol, lease, name); src != "" && !isUvCache(src) {
+				if err := CloneTree(src, dst); err != nil {
 					_ = os.RemoveAll(dst)
 				}
 			}
@@ -140,17 +140,8 @@ func cloneSource(pol policy.Policy, lease *Lease, name string) string {
 	return ""
 }
 
-// cloneCache makes dst from the warm cache src: a uv cache as a farm (uvFarm),
-// anything else (or a farm that fails) as a clone of the whole tree.
-func cloneCache(src, dst string, linked bool) error {
-	if isUvCache(src) {
-		if err := uvFarm(src, dst, linked); err == nil {
-			return nil
-		}
-		_ = os.RemoveAll(dst) // unknown layout or a failure: fall back to the clone
-	}
-	return CloneTree(src, dst)
-}
+// isUvCache reports whether src has the shape of a uv cache.
+func isUvCache(src string) bool { return isDir(filepath.Join(src, "archive-v0")) }
 
 // isEmptyDir reports whether p is a real (not linked) directory with no entry.
 func isEmptyDir(p string) bool {
@@ -188,24 +179,4 @@ func CloneTree(src, dst string) error {
 		return errors.Join(fmt.Errorf("launch: clone %s: %w", src, err), errors.New(string(out)))
 	}
 	return nil
-}
-
-// uvLinkable reports whether the uv cache made from src links archive-v0: the
-// checkout dies with the run dir, or the .venv of a session checkout that link
-// into another Run's farm were dropped (D-184).
-func uvLinkable(pol policy.Policy, src string) bool {
-	return isUvCache(src) && (repoInRunTmp(pol) || sessionVenvsReady(pol.SessionRepo()))
-}
-
-// repoInRunTmp reports whether the checkout of pol lies inside the run
-// directory: it is then deleted with it, together with any .venv linking into
-// the uv cache there. A session checkout outlives the Run: a .venv of another Run is
-// dropped before the cache links (D-184, D-178 ⑥).
-func repoInRunTmp(pol policy.Policy) bool {
-	repo, tmp := pol.SessionRepo(), pol.RunTmp()
-	if repo == "" || tmp == "" {
-		return false
-	}
-	rel, err := filepath.Rel(tmp, repo)
-	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

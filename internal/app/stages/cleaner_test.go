@@ -43,4 +43,39 @@ func TestCleanerRemovesOnlyInSessions(t *testing.T) {
 	}
 }
 
+// test:cleaner-removes-requirement-venvs (D-592): removing the session repo of
+// a requirement also removes the venvs kept for it under the cache master, and
+// only those of that session.
+func TestCleanerRemovesRequirementVenvs(t *testing.T) {
+	home := t.TempDir()
+	sessions := filepath.Join(home, "projects", "p", "sessions")
+	master := filepath.Join(home, "cache", "p")
+	repo := filepath.Join(sessions, "R-p-1")
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mine, other := filepath.Join(master, "uv-req", "R-p-1", "_root-ab", "venv"), filepath.Join(master, "uv-req", "R-p-2", "_root-ab", "venv")
+	for _, d := range []string{mine, other} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(mine, 0o500); err != nil { // read-only, as a venv may be
+		t.Fatal(err)
+	}
+	c := Cleaner{SessionsDir: sessions, CacheDir: master}
+	if err := c.RemoveSessionRepo(repo); err != nil {
+		t.Fatal(err)
+	}
+	if exists(filepath.Join(master, "uv-req", "R-p-1")) {
+		t.Error("the venv of the removed requirement is still there")
+	}
+	if !exists(other) {
+		t.Error("the venv of another requirement was removed")
+	}
+	if err := c.RemoveSessionRepo(repo); err != nil { // repo already gone: still done
+		t.Errorf("second removal: %v", err)
+	}
+}
+
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }

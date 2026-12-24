@@ -60,7 +60,6 @@ func (l Launcher) leaseWarm(pol policy.Policy, noCache bool) (*Lease, policy.Pol
 	var lease *Lease
 	if b, err := os.ReadFile(markerPath(master, base)); err == nil {
 		if lease, err = LeaseVersion(master, strings.TrimSpace(string(b))); err != nil {
-			dropStaleFarms(pol)
 			lease = nil
 		}
 	}
@@ -115,14 +114,4 @@ func (l Launcher) warmFor(pol policy.Policy, lease *Lease) policy.Warm {
 	}
 	w.ProgExe = exe
 	return w
-}
-
-// dropStaleFarms removes the private caches of a Run that link into a warm
-// version that no longer exists.
-func dropStaleFarms(pol policy.Policy) {
-	for _, name := range pol.LangCaches() {
-		if dst := pol.LangCache(name); isUvCache(dst) {
-			removeAllWritable(dst)
-		}
-	}
 }

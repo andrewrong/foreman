@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -63,5 +64,35 @@ func TestWarmPolicyWithoutHelperLeavesGoCachePrivate(t *testing.T) {
 	}
 	if p.GoModCache() != p.LangCache("gomodcache") || strings.HasPrefix(p.GoModCache(), p.WarmDir()) {
 		t.Errorf("GOMODCACHE = %s, want the run's private one", p.GoModCache())
+	}
+}
+
+// test:policy-venv-build-writes-only-the-venv (D-592): the policy of building a
+// requirement venv may write that directory although it lies in the denied cache
+// master, and the policy of a Run that reads such a venv lists it in allowRead.
+func TestPolicyVenvBuildWritesOnlyTheVenv(t *testing.T) {
+	t.Parallel()
+	p, _ := warmPolicy(t, Warm{})
+	venv := filepath.Join(p.ProjectCacheDir(), "uv-req", "R-1", "venv")
+	if err := os.MkdirAll(venv, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(p.WithReadDir(filepath.Dir(venv)).AllowReadPaths(), filepath.Dir(venv)) {
+		t.Errorf("allowRead lacks the requirement venv dir")
+	}
+	b := p.ForVenvBuild(venv)
+	if slices.Contains(b.DenyWritePaths(), p.ProjectCacheDir()) || b.ProjectCacheDir() != "" {
+		t.Errorf("denyWrite %v still holds the master that contains the venv", b.DenyWritePaths())
+	}
+	raw, err := b.SettingsJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct{ Filesystem struct{ AllowWrite []string } }
+	if err := json.Unmarshal(raw, &s); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(s.Filesystem.AllowWrite, venv) || slices.Contains(s.Filesystem.AllowWrite, p.ProjectCacheDir()) {
+		t.Errorf("allowWrite %v: want the venv and not the master", s.Filesystem.AllowWrite)
 	}
 }

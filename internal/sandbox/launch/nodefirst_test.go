@@ -135,7 +135,7 @@ func TestLaunchSrtRunsOnNodeDirNode(t *testing.T) {
 func TestLaunchSrtArgvStartsWithNodeDirNode(t *testing.T) {
 	f := newNodeFixture(t)
 	p := f.policy(t, true, false)
-	s, err := f.launcher().spec(p, []string{"true"}, IO{})
+	s, err := f.launcher().spec(context.Background(), p, []string{"true"}, IO{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestLaunchSrtArgvStartsWithNodeDirNode(t *testing.T) {
 	writeExe(t, sv, "#!/usr/bin/env node\n")
 	l := f.launcher()
 	l.SrtSysvPath = sv
-	s, err = l.spec(f.policy(t, false, true), []string{"true"}, IO{})
+	s, err = l.spec(context.Background(), f.policy(t, false, true), []string{"true"}, IO{})
 	if err != nil || s.Path != f.nodeDir+"/node" || s.Args[0] != sv {
 		t.Errorf("sysv spec %q %q err %v", s.Path, s.Args, err)
 	}
@@ -156,7 +156,7 @@ func TestLaunchSrtArgvStartsWithNodeDirNode(t *testing.T) {
 // A pass-through launcher (no srt) runs argv as is and leaves PATH alone.
 func TestLaunchPassThroughIgnoresNodeDir(t *testing.T) {
 	f := newNodeFixture(t)
-	s, err := (Launcher{PassThrough: true, NodeDir: f.nodeDir}).spec(f.policy(t, false, false), []string{"true", "x"}, IO{})
+	s, err := (Launcher{PassThrough: true, NodeDir: f.nodeDir}).spec(context.Background(), f.policy(t, false, false), []string{"true", "x"}, IO{})
 	if err != nil || s.Path != "true" || strings.Join(s.Args, " ") != "x" {
 		t.Fatalf("spec %q %q err %v", s.Path, s.Args, err)
 	}
