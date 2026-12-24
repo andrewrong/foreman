@@ -483,6 +483,15 @@ tests:
 - {"name":"test:docker-generic-gates-apply","covers":["D-345","D-574"]}
 - {"name":"test:docker-lifecycle-needs-release","covers":["D-478"]}
 - {"name":"test:docker-not-supervised","covers":["D-345","D-478"]}
+- {"name":"test:docker-prune-apply-keeps-current-previous-and-used","covers":["D-602"]}
+- {"name":"test:docker-prune-config","covers":["D-602"]}
+- {"name":"test:docker-prune-dry-run-lists-without-deleting","covers":["D-602"]}
+- {"name":"test:docker-prune-logs-every-deletion","covers":["D-602"]}
+- {"name":"test:docker-prune-never-touches-containers","covers":["D-602"]}
+- {"name":"test:docker-prune-previous-falls-back-to-newest","covers":["D-602"]}
+- {"name":"test:docker-prune-removal-failure-only-logs","covers":["D-602"]}
+- {"name":"test:docker-prune-runs-once-per-interval","covers":["D-602"]}
+- {"name":"test:docker-prune-unsure-keeps-everything","covers":["D-602"]}
 - {"name":"test:docker-recreate-brings-current-release-up","covers":["D-474"]}
 - {"name":"test:docker-recreate-fails-without-leaking-env","covers":["D-474"]}
 - {"name":"test:docker-recreate-needs-a-deployed-release","covers":["D-474"]}
@@ -883,6 +892,7 @@ tests:
 - {"name":"test:keeper-toolchain-env","covers":["D-417"]}
 - {"name":"test:keeper-toolchain-preflight","covers":["D-417"]}
 - {"name":"test:keeper-unknown-process-state-starts-nothing","covers":["D-369"]}
+- {"name":"test:keeper-wires-docker-prune","covers":["D-602"]}
 - {"name":"test:keeper-wires-docker-way","covers":["D-345","D-472"]}
 - {"name":"test:kept-run-dir-empty-cache-refilled","covers":["D-351"]}
 - {"name":"test:kill-run-reaps-orphans-after-leader-exit","covers":["D-442"]}

@@ -107,6 +107,14 @@ type Runtime struct {
 	Sweep      WorktreeSweep `toml:"worktree_sweep"` // D-450
 	Tools      Tools         `toml:"tools"`          // D-536
 	Models     ModelMap      `toml:"models"`         // D-582
+	Docker     DockerPrune   `toml:"docker_prune"`   // D-602
+}
+
+// DockerPrune is the keeper's weekly cleanup of unused docker images (D-602).
+// Apply false is the dry run: it only reports what it would delete.
+type DockerPrune struct {
+	Apply    bool     `toml:"apply"`
+	Interval Duration `toml:"interval"`
 }
 
 // ModelMap is [models] (D-582): the full model id each claude alias resolves
