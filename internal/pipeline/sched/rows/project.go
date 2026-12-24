@@ -3,7 +3,7 @@ package rows
 import (
 	"context"
 
-	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
+	"github.com/andrewrong/foreman/internal/pipeline/bpapply"
 	"github.com/andrewrong/foreman/internal/spec/validate"
 )
 
@@ -40,7 +40,7 @@ type Project struct {
 
 	// Cleanup, if set, removes what a dropped requirement of this project left
 	// behind (session repo, pull request, remote branch).
-	Cleanup lifecycle.Cleaner
+	Cleanup bpapply.Cleaner
 
 	// CodeOpen, if set, is asked before a code step of this project is
 	// dispatched; false keeps the step queued (D-104: the project's default

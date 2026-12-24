@@ -1,0 +1,105 @@
+package bpapply
+
+import (
+	"context"
+	"database/sql"
+	"strings"
+	"testing"
+
+	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
+)
+
+// lastLine is the text after the final newline.
+func lastLine(s string) string { return s[strings.LastIndex(s, "\n")+1:] }
+
+// TestOwnerOutcomeSharedSignatureIsForemanProblem: when another, unrelated
+// requirement is already handed off on the same failure signature, the second
+// hand-off is foreman's own problem for the main window (task 404, the
+// R-pi-agent-lab-16/17 case): main_notes name both requirements and the owner
+// gets no line at hand-off time (D-456); the ask still says it is foreman's.
+func TestOwnerOutcomeSharedSignatureIsForemanProblem(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newBPEnv(t)
+	e.req("R-p-1", "")
+	e.req("R-p-2", "")
+	first := blueprint.New()
+	first.State, first.Branch, first.Signatures = blueprint.HandedOff, "foreman/R-p-1", []string{"sigX"}
+	e.seed("R-p-1", first)
+	m := blueprint.New()
+	m.State, m.Branch, m.RepairRounds, m.Signatures = blueprint.Checking, "foreman/R-p-2", 1, []string{"sigX"}
+	e.seed("R-p-2", m)
+	if _, err := e.bp.Apply(ctx, "R-p-2", blueprint.Event{Name: "check_fail", Signature: "sigX", Head: "h1", Detail: "mise ERROR failed to install"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.outcomes("outcome_handoff"); len(got) != 0 {
+		t.Fatalf("the owner was told of a foreman fault at once: %q", got)
+	}
+	notes := e.openNotes()
+	if len(notes) != 1 || !strings.Contains(notes[0], "R-p-1") || !strings.Contains(notes[0], "R-p-2") {
+		t.Fatalf("main notes do not name both requirements: %q", notes)
+	}
+	var what string
+	e.scan(`SELECT what FROM asks WHERE req_id = 'R-p-2' AND status = 'open'`, &what)
+	if !strings.Contains(what, "foreman 自身故障") || !strings.Contains(what, "你要做的：无需操作") {
+		t.Errorf("ask does not say it is foreman's fault with nothing to do: %s", what)
+	}
+	// A signature nobody else is stuck on is the requirement's own: its window is told, the owner nothing yet.
+	e.req("R-p-3", "")
+	m3 := blueprint.New()
+	m3.State, m3.Branch, m3.RepairRounds, m3.Signatures = blueprint.Checking, "foreman/R-p-3", 1, []string{"sigY"}
+	e.seed("R-p-3", m3)
+	if _, err := e.bp.Apply(ctx, "R-p-3", blueprint.Event{Name: "check_fail", Signature: "sigY", Head: "h1", Detail: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.outcomes("outcome_handoff"); len(got) != 0 {
+		t.Errorf("an unshared signature reached the owner at once: %q", got)
+	}
+	if notes := e.outcomes("window_note"); len(notes) != 1 || strings.Contains(notes[0], "foreman 自己的问题") {
+		t.Errorf("an unshared signature was not left for the requirement window: %q", notes)
+	}
+}
+
+// TestOwnerOutcomeFaultHandoffSaysNoAction: a hand-off on foreman's own infra
+// failure goes to main_notes only; no owner line, no window note (D-456, task 404).
+func TestOwnerOutcomeFaultHandoffSaysNoAction(t *testing.T) {
+	t.Parallel()
+	e := newBPEnv(t)
+	e.req("R-p-6", "")
+	m := blueprint.New()
+	m.State, m.Branch = blueprint.Checking, "foreman/R-p-6"
+	m.Counters = map[string]int{"infra": blueprint.Cap("infra")}
+	e.seed("R-p-6", m)
+	if _, err := e.bp.Apply(context.Background(), "R-p-6", blueprint.Event{Name: "infra", Head: "h1", Detail: "disk full"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.outcomes("outcome_handoff"); len(got) != 0 {
+		t.Errorf("owner line for a fault hand-off: %q", got)
+	}
+	if got := e.outcomes("window_note"); len(got) != 0 {
+		t.Errorf("window note for a fault hand-off: %q", got)
+	}
+	if notes := e.openNotes(); len(notes) != 1 || !strings.Contains(notes[0], "R-p-6") || !strings.Contains(notes[0], "disk full") {
+		t.Errorf("main notes: %q", notes)
+	}
+}
+
+// TestOwnerRemindSaysWhatToDo: the reminder of an unanswered ask names the
+// ask to answer (task 404).
+func TestOwnerRemindSaysWhatToDo(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newBPEnv(t)
+	e.req("R-p-7", "")
+	err := e.stores.Work.Write(ctx, func(tx *sql.Tx) error {
+		return dataEffect(ctx, tx, "remind_owner", "R-p-7", blueprint.Machine{}, blueprint.Outcome{}, blueprint.Event{}, "2026-12-12T00:00:00Z", "")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var msg string
+	e.scan(`SELECT message FROM notify_queue WHERE kind = 'remind'`, &msg)
+	if !strings.HasPrefix(lastLine(msg), "你要做的：") || !strings.Contains(lastLine(msg), "按钮") {
+		t.Errorf("remind notice: %q", msg)
+	}
+}

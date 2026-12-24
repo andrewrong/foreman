@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/bpapply"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/spec/validate"
@@ -19,7 +20,7 @@ import (
 )
 
 // timeLayout is the fixed-width format internal/pipeline/state writes.
-const timeLayout = "2006-01-02T15:04:05.000000000Z07:00"
+const timeLayout = bpapply.TimeLayout
 
 // Deps is what Drafts works with; the scheduler fills it in.
 type Deps struct {
@@ -75,3 +76,11 @@ func (dr *Drafts) draftFor(reqID string, d model.Draft) ([]string, model.Require
 
 // New returns Drafts over deps.
 func New(d Deps) *Drafts { return &Drafts{d: d} }
+
+// Blueprint returns the blueprint side of dr.
+func (dr *Drafts) Blueprint() *bpapply.Blueprint {
+	if dr == nil {
+		return nil
+	}
+	return &bpapply.Blueprint{DB: dr.d.DB, Clock: dr.d.Clock, Head: dr.d.BranchHead, RemoteHead: dr.d.RemoteHead}
+}

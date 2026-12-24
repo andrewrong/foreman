@@ -212,3 +212,63 @@ func TestDraftSubmitRefusedLeavesNoStaging(t *testing.T) {
 		}
 	}
 }
+
+// A part's design files travel with a bundle like a plain draft's (D-593 1,
+// D-526): draft check reads them next to the draft, submit stages them, and
+// the daemon stores them under attach/<req_id> where the sessions read them
+// while the part's own design list stays in the stored Spec.Parts.
+func TestDraftSubmitStoresBundleDesign(t *testing.T) {
+	e := newSubmitEnv(t)
+	_, dir := designDraft(t)
+	m := bundleExample(t)
+	parts := m["parts"].([]any)
+	parts[1].(map[string]any)["design"] = []any{
+		map[string]any{"path": "design/home.html", "note": "design source"},
+		map[string]any{"path": "design/home.png", "note": "home page at 1280x800"},
+	}
+	p := writeDraft(t, dir, "bundle.json", m)
+	if err := os.Remove(filepath.Join(dir, "design", "home.png")); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := e.submit(p); code != 1 || !strings.Contains(out, "E-SPEC.design.file") {
+		t.Fatalf("a missing design file of a part must reject: code %d, %q", code, out)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "design", "home.png"), []byte(pngBytes), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := e.submit(p); code != 0 {
+		t.Fatalf("submit: code %d, %q", code, out)
+	}
+	if _, err := e.inbox.Inbox(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(e.home, "attach", "R-foreman-1", "home.png"))
+	if err != nil || !bytes.Equal(got, []byte(pngBytes)) {
+		t.Fatalf("stored screenshot: %q, %v", got, err)
+	}
+	var note string
+	if err := e.db.Read(context.Background(), func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT json_extract(spec, '$.parts[1].design[1].note') FROM requirements WHERE id = 'R-foreman-1'`).Scan(&note)
+	}); err != nil || note != "home page at 1280x800" {
+		t.Fatalf("stored part design note %q, %v", note, err)
+	}
+}
+
+// draft check reports a bundle over the cap with the inbox's own message, and
+// reads the parts of a good one without complaint (D-593 4, 8).
+func TestDraftCheckBundle(t *testing.T) {
+	t.Setenv("FOREMAN_HOME", "")
+	m := skillExample(t, "example-bundle.json")
+	if code, out, errb := draftCheck(t, writeDraft(t, t.TempDir(), "ok.json", m)); code != 0 {
+		t.Fatalf("example bundle: code %d, %q %q", code, out, errb)
+	}
+	parts := m["parts"].([]any)
+	for len(parts) <= validate.MaxBundleParts {
+		parts = append(parts, parts[0])
+	}
+	m["parts"] = parts
+	code, out, _ := draftCheck(t, writeDraft(t, t.TempDir(), "big.json", m))
+	if code != 1 || !strings.Contains(out, "MaxBundleParts") {
+		t.Fatalf("over the cap: code %d, %q", code, out)
+	}
+}

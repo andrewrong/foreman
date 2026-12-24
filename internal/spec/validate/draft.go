@@ -41,28 +41,11 @@ func Draft(d model.Draft) ([]string, model.Requirement, []model.Step) {
 // DraftFor is Draft for a project whose local check provides env: a local
 // acceptance command that needs more than that is rejected (D-296).
 func DraftFor(d model.Draft, env LocalEnv) ([]string, model.Requirement, []model.Step) {
-	var problems []string
+	if d.Parts != nil {
+		return bundleFor(d, env)
+	}
+	problems, after, prio := header(d)
 	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
-	if d.SchemaVersion != DraftSchemaVersion {
-		add("schema_version: %d is not supported (want %d)", d.SchemaVersion, DraftSchemaVersion)
-	}
-	if !d.Ready {
-		add("ready: must be true")
-	}
-	if len(d.OpenQuestions) > 0 {
-		add("open_questions: must be empty, has %d", len(d.OpenQuestions))
-	}
-	after, shape := AfterShape(d.ReqID, d.After)
-	for _, p := range shape {
-		add("%s", p)
-	}
-	prio := model.P2
-	if d.Priority != "" {
-		if prio = model.Priority(d.Priority); !slices.Contains([]model.Priority{model.P0, model.P1, model.P2, model.P3}, prio) {
-			add("priority: %q is not one of P0, P1, P2, P3", d.Priority)
-			prio = model.P2
-		}
-	}
 	req := model.Requirement{ID: d.ReqID, After: after, Kind: model.KindFeature, Source: model.SourceOwner, Priority: prio,
 		SpecVersion: 1, Spec: d.Spec, Branch: "foreman/" + d.ReqID, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: d.Size}
 	for _, e := range Requirement(req) {
@@ -88,6 +71,33 @@ func DraftFor(d model.Draft, env LocalEnv) ([]string, model.Requirement, []model
 		steps = []model.Step{wholeRequirementStep(d)} // D-220: m and l are one coder session too
 	}
 	return problems, req, steps
+}
+
+// header checks the fields a plain draft and a bundle share (D-593 1): schema
+// version, ready, open questions, after and priority. It returns the problems,
+// the after edges with until filled in and the priority (P2 when absent or bad).
+func header(d model.Draft) ([]string, []model.After, model.Priority) {
+	var problems []string
+	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
+	if d.SchemaVersion != DraftSchemaVersion {
+		add("schema_version: %d is not supported (want %d)", d.SchemaVersion, DraftSchemaVersion)
+	}
+	if !d.Ready {
+		add("ready: must be true")
+	}
+	if len(d.OpenQuestions) > 0 {
+		add("open_questions: must be empty, has %d", len(d.OpenQuestions))
+	}
+	after, shape := AfterShape(d.ReqID, d.After)
+	problems = append(problems, shape...)
+	prio := model.P2
+	if d.Priority != "" {
+		if prio = model.Priority(d.Priority); !slices.Contains([]model.Priority{model.P0, model.P1, model.P2, model.P3}, prio) {
+			add("priority: %q is not one of P0, P1, P2, P3", d.Priority)
+			prio = model.P2
+		}
+	}
+	return problems, after, prio
 }
 
 // wholeRequirementStep is the one build step of a size m or l draft (D-220):

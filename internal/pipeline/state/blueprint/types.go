@@ -96,7 +96,7 @@ type Machine struct {
 	State           string             `json:"state"`
 	Reason          string             `json:"reason,omitempty"`       // waiting: deps | quota | infra | access | base_red
 	ResumeStage     string             `json:"resume_stage,omitempty"` // waiting and hold_cost: where to go back to
-	NextSession     string             `json:"next_session,omitempty"` // initial | continue | repair
+	NextSession     string             `json:"next_session,omitempty"` // initial | continue | repair | part
 	Hold            string             `json:"hold,omitempty"`         // cost | review | env | turns | guardrail
 	OpenAsk         bool               `json:"open_ask,omitempty"`
 	RepairRounds    int                `json:"repair_rounds"`
@@ -129,6 +129,9 @@ type Machine struct {
 	Branch          string             `json:"branch,omitempty"`       // the one branch of the requirement (inv2)
 	Pending         []string           `json:"pending,omitempty"`      // stages a repair must still pass, in order (inv6)
 	RepairKind      string             `json:"repair_kind,omitempty"`  // event that opened the current repair round (D-301)
+	PartsTotal      int                `json:"parts_total,omitempty"`  // D-593: parts of a requirement bundle; 0 = an ordinary requirement
+	PartIdx         int                `json:"part_idx,omitempty"`     // D-593: the part being built, from 0
+	CostBase        float64            `json:"cost_base,omitempty"`    // D-593: the spend when the current part began; its cap starts there
 	FreshRepair     bool               `json:"fresh_repair,omitempty"` // the active session is the first of a repair round: it gets the handoff note (D-301)
 }
 
@@ -156,6 +159,7 @@ type Event struct {
 	Conflict     bool          // check_fail, merge_conflict, merge_back_conflict: a real content conflict with the default branch (D-298)
 	Detail       string        // failure output or the coder's env_blocked note; told to the owner as it came, read by Decide only to tell whether two infra errors are the same one (D-368)
 	Release      string        // the foreman release applying the event (D-368)
+	Parts        int           // draft_valid: the number of parts of a requirement bundle (D-593), 0 for an ordinary one
 	SharedWith   string        // check_fail: another requirement whose open hand-off carries the same signature (D-382)
 }
 

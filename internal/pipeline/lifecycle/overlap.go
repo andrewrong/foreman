@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/andrewrong/foreman/internal/pipeline/bpapply"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/spec/validate"
 )
@@ -91,11 +92,11 @@ func openWork(ctx context.Context, tx *sql.Tx, relevant func(string) bool, other
 		if !relevant(r.ID) {
 			continue
 		}
-		state, err := prereqState(ctx, tx, r.ID)
+		state, err := bpapply.PrereqState(ctx, tx, r.ID)
 		if err != nil {
 			return err
 		}
-		if state != PrereqOpen {
+		if state != bpapply.PrereqOpen {
 			delete(others, r.ID) // its file may not have left the inbox yet
 			continue
 		}
@@ -146,7 +147,15 @@ func touches(d model.Draft) []string {
 	return d.SingleStep.Touches
 }
 
-func draftModules(d model.Draft) []string { return modules(d.Spec.Current, touches(d)) }
+func draftModules(d model.Draft) []string {
+	var current []model.Ref
+	var touched []string
+	for _, b := range d.Bodies() {
+		current = append(current, b.Spec.Current...)
+		touched = append(touched, touches(b)...)
+	}
+	return modules(current, touched)
+}
 
 // modules are the distinct module paths of spec.current and a step's touches.
 func modules(current []model.Ref, touches []string) []string {

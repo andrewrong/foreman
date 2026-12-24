@@ -19,12 +19,7 @@ const accHint = "提示：验收命令在基线分支上失败是正常的（需
 // base branch is shown, not an error: the change is not made yet. It returns
 // false only when the tool environment could not be built (nothing ran).
 func checkAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file string, d model.Draft, p schema.Project, sources []string) bool {
-	var items []model.Acceptance
-	for _, o := range d.Spec.Outcome {
-		if o.Verify == model.VerifyCommand {
-			items = append(items, o)
-		}
-	}
+	items := commandItems(d)
 	if len(items) == 0 {
 		return true
 	}
@@ -51,11 +46,11 @@ func checkAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file stri
 		out, exit, err := a.Sh(ctx, dir, env, prefix, it.VerifyDetail)
 		switch {
 		case err != nil:
-			return unrunnable("item " + it.ID + " could not be started (" + firstLine(err.Error()) + ")")
+			return unrunnable("item " + it.part + it.ID + " could not be started (" + firstLine(err.Error()) + ")")
 		case exit == 0:
-			fmt.Fprintf(w, "%s: acceptance %s: passes on the base branch\n", file, it.ID)
+			fmt.Fprintf(w, "%s: %sacceptance %s: passes on the base branch\n", file, it.part, it.ID)
 		default:
-			fmt.Fprintf(w, "%s: acceptance %s: fails on the base branch (exit %d); last lines of its output:\n", file, it.ID, exit)
+			fmt.Fprintf(w, "%s: %sacceptance %s: fails on the base branch (exit %d); last lines of its output:\n", file, it.part, it.ID, exit)
 			for _, l := range rehearse.LastLines(out, rehearse.Tail) {
 				fmt.Fprintf(w, "    | %s\n", l)
 			}
@@ -70,11 +65,7 @@ func checkAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file stri
 // check out: the check says it was skipped and why, and does not fail. False:
 // the tool environment could not be built, so the check fails.
 func runAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file string, d model.Draft, eff *schema.Effective, home string) bool {
-	hasCmd := false
-	for _, o := range d.Spec.Outcome {
-		hasCmd = hasCmd || o.Verify == model.VerifyCommand
-	}
-	if !hasCmd {
+	if len(commandItems(d)) == 0 {
 		return true
 	}
 	why := ""
@@ -97,4 +88,27 @@ func runAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file string
 		return true
 	}
 	return checkAcceptance(a, ctx, w, file, d, p, []string{session.MirrorDir(home, name), p.RepoPath})
+}
+
+// commandItem is a command acceptance with the part label it is shown under.
+type commandItem struct {
+	model.Acceptance
+	part string // "部分 k：" for a bundle (ids restart in every part), else ""
+}
+
+// commandItems lists the draft's command-verified acceptances, part by part.
+func commandItems(d model.Draft) []commandItem {
+	var items []commandItem
+	for k, b := range d.Bodies() {
+		part := ""
+		if d.Parts != nil {
+			part = fmt.Sprintf("部分 %d：", k+1)
+		}
+		for _, o := range b.Spec.Outcome {
+			if o.Verify == model.VerifyCommand {
+				items = append(items, commandItem{o, part})
+			}
+		}
+	}
+	return items
 }

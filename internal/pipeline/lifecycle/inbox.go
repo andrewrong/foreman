@@ -57,7 +57,7 @@ func (dr *Drafts) Inbox(ctx context.Context) (bool, error) {
 			problems = dr.d.Files(raws[name], true)
 		}
 		if len(problems) == 0 {
-			if err := dr.d.Engine.SubmitRequirement(ctx, dr.d.DB, req, steps); err != nil {
+			if err := dr.store(ctx, req, steps); err != nil {
 				// A write failure is the daemon's, not the draft's: keep the file.
 				if firstErr == nil {
 					firstErr = fmt.Errorf("inbox: submit %s: %w", name, err)
@@ -135,7 +135,7 @@ func (dr *Drafts) judgeDraftNotes(ctx context.Context, raw []byte) ([]string, mo
 		return []string{err.Error()}, model.Requirement{}, nil, ""
 	}
 	problems, req, steps := dr.draftFor(d.ReqID, d)
-	if p := dr.reqIDProblem(ctx, d.ReqID); p != "" {
+	if p := dr.reqIDProblem(ctx, d); p != "" {
 		problems = append(problems, p)
 	}
 	problems = append(problems, dr.afterProblems(ctx, d.ReqID, model.AfterIDs(d.After))...)
@@ -147,7 +147,8 @@ func (dr *Drafts) judgeDraftNotes(ctx context.Context, raw []byte) ([]string, mo
 }
 
 // reqIDProblem is why a draft may not use the req_id, or "".
-func (dr *Drafts) reqIDProblem(ctx context.Context, id string) string {
+func (dr *Drafts) reqIDProblem(ctx context.Context, d model.Draft) string {
+	id := d.ReqID
 	proj, ok := dr.d.Resolve(id)
 	if !ok {
 		return reqIDPrefixMessage(id, dr.d.Names())
@@ -162,9 +163,24 @@ func (dr *Drafts) reqIDProblem(ctx context.Context, id string) string {
 	case err != nil:
 		return fmt.Sprintf("req_id: cannot check whether %q is used: %v", id, err)
 	case used:
+		if idx, ok := dr.Blueprint().RevisablePart(ctx, id); ok && d.Parts != nil {
+			if idx+len(d.Parts) > validate.MaxBundleParts { // the finished parts count too
+				return fmt.Sprintf("parts: %d finished + %d resubmitted exceed MaxBundleParts (%d)", idx, len(d.Parts), validate.MaxBundleParts)
+			}
+			return "" // D-593 5: the window resubmits the remaining parts of a handed-back bundle
+		}
 		return fmt.Sprintf("req_id: %q is already used", id)
 	}
 	return ""
+}
+
+// store writes an accepted draft: a new requirement, or the remaining parts of
+// a bundle that was handed back to the window (D-593 5).
+func (dr *Drafts) store(ctx context.Context, req model.Requirement, steps []model.Step) error {
+	if used, err := dr.reqIDUsed(ctx, req.ID); err == nil && used {
+		return dr.Blueprint().ReviseBundle(ctx, req.ID, req.Spec.Parts)
+	}
+	return dr.d.Engine.SubmitRequirement(ctx, dr.d.DB, req, steps)
 }
 
 func (dr *Drafts) reqIDUsed(ctx context.Context, id string) (bool, error) {

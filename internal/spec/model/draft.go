@@ -33,6 +33,44 @@ type Draft struct {
 	// Design lists the design source and screenshots a frontend change must
 	// match (D-524); paths are relative to the draft file.
 	Design []Design `json:"design,omitempty"`
+	// Parts makes the draft a requirement bundle (D-593): the outer level
+	// keeps the bundle fields (schema_version, req_id, ready, open_questions,
+	// priority, after) and each part is an ordinary draft body. A part carries
+	// no req_id, after, priority or parts of its own.
+	Parts []Draft `json:"parts,omitempty"`
+}
+
+// Bodies are the drafts whose spec, acceptance items, design and inputs the
+// checks look at: the parts of a bundle (D-593), each under the bundle's
+// req_id, or the draft itself.
+func (d Draft) Bodies() []Draft {
+	if d.Parts == nil {
+		return []Draft{d}
+	}
+	out := make([]Draft, len(d.Parts))
+	for i, p := range d.Parts {
+		p.ReqID = d.ReqID
+		out[i] = p
+	}
+	return out
+}
+
+// AllDesign is every design file the draft attaches: its own, or those of all
+// its parts (D-593) with a file two parts name by the same path listed once.
+// The files of one requirement live in one directory, so they are keyed by
+// base name.
+func (d Draft) AllDesign() []Design {
+	var out []Design
+	seen := map[string]bool{}
+	for _, b := range d.Bodies() {
+		for _, f := range b.Design {
+			if !seen[f.Path] {
+				seen[f.Path] = true
+				out = append(out, f)
+			}
+		}
+	}
+	return out
 }
 
 // After is one prerequisite edge (D-188): the requirement Req must reach Until

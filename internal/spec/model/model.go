@@ -242,6 +242,10 @@ type Spec struct {
 	// Design is the attached design source and screenshots (D-524); the
 	// files live under attach/<req_id>/ in the foreman home.
 	Design []Design `yaml:"design,omitempty" json:"design,omitempty"`
+	// Parts is a requirement bundle (D-593): the parts built in order on one
+	// branch. The top-level fields above always describe the part being built;
+	// the lifecycle swaps them when a part is approved. A part has no Parts.
+	Parts []Spec `yaml:"parts,omitempty" json:"parts,omitempty"`
 }
 
 // Design is one design file a frontend requirement carries (D-524): html, css,

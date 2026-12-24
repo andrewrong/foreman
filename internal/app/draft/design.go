@@ -17,7 +17,8 @@ import (
 // left to the validator.
 func designFiles(dir string, raw []byte) (map[string][]byte, []string) {
 	d, err := validate.DecodeDraft(raw)
-	if err != nil || len(d.Design) == 0 {
+	design := d.AllDesign()
+	if err != nil || len(design) == 0 {
 		return nil, nil
 	}
 	base, err := filepath.EvalSymlinks(dir)
@@ -27,7 +28,7 @@ func designFiles(dir string, raw []byte) (map[string][]byte, []string) {
 	out := map[string][]byte{}
 	var problems []string
 	total := 0
-	for _, f := range d.Design {
+	for _, f := range design {
 		if !validate.DesignPathOK(f.Path) {
 			continue
 		}

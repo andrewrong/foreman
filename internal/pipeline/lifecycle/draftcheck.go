@@ -45,6 +45,21 @@ func DraftWarnings(raw []byte, wiring Wiring) []string {
 		return nil
 	}
 	var out []string
+	for k, b := range d.Bodies() {
+		note := ""
+		if d.Parts != nil {
+			note = fmt.Sprintf("部分 %d：", k+1)
+		}
+		for _, w := range bodyWarnings(b, wiring) {
+			out = append(out, note+w)
+		}
+	}
+	return out
+}
+
+// bodyWarnings are DraftWarnings of one draft body: a plain draft or a part.
+func bodyWarnings(d model.Draft, wiring Wiring) []string {
+	var out []string
 	if testsOnlyDraft(d) {
 		out = append(out, "this requirement only adds tests for behavior that already exists, so the coder cannot show a failing test first: red-green will not be proven, the coder is expected to explain it in a No-Red trailer, and the reviewer decides whether that is acceptable. Prefer rewriting it around new behavior")
 	}

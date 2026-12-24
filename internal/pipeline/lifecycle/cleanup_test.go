@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/pipeline/bpapply"
 )
 
 // recCleaner records the calls of the cleanup and fails the first failN calls
@@ -71,7 +73,7 @@ func TestReconcileDroppedCleanup(t *testing.T) {
 
 	c := &recCleaner{failN: 1} // the first PRClose, that of R-p-1, fails
 	clean := func() bool {
-		return CleanDropped(ctx, db, func(string) Cleaner { return c }, func(f string, a ...any) { t.Logf(f, a...) })
+		return bpapply.CleanDropped(ctx, db, func(string) bpapply.Cleaner { return c }, func(f string, a ...any) { t.Logf(f, a...) })
 	}
 	q := func(sql string) string {
 		var s string

@@ -33,17 +33,18 @@ func Files(home string) func(raw []byte, keep bool) []string {
 // earlier pass that then failed to store the requirement.
 func takeStaged(home string, raw []byte) []string {
 	d, err := validate.DecodeDraft(raw)
-	if err != nil || len(d.Design) == 0 {
+	design := d.AllDesign()
+	if err != nil || len(design) == 0 {
 		return nil
 	}
 	stage, final := StageDir(home, d.ReqID), filepath.Join(AttachRoot(home), d.ReqID)
 	if _, err := os.Lstat(stage); errors.Is(err, os.ErrNotExist) {
-		if len(stagedProblems(final, d.Design)) == 0 {
+		if len(stagedProblems(final, design)) == 0 {
 			return nil
 		}
 		return []string{"design: E-SPEC.design.file: the files of the design list did not arrive with the draft; run foreman draft submit again"}
 	}
-	if p := stagedProblems(stage, d.Design); len(p) > 0 {
+	if p := stagedProblems(stage, design); len(p) > 0 {
 		return p
 	}
 	if err := os.MkdirAll(AttachRoot(home), 0o700); err != nil {

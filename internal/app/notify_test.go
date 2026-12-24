@@ -11,7 +11,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/notify/ask"
-	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
+	"github.com/andrewrong/foreman/internal/pipeline/bpapply"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/privguard"
@@ -114,13 +114,13 @@ func askOf(content []*state.AskContent) *state.AskContent {
 // bpAsk makes blueprint requirement id and drives it to hold_cost, which opens
 // an owner ask (H4, cost) with a drop option; it returns the ask id and the blueprint that
 // answers it (the real lifecycle code, as ownerAnswer reaches it).
-func bpAsk(t *testing.T, a *App, clk *clock.Fake, id string) (string, *lifecycle.Blueprint) {
+func bpAsk(t *testing.T, a *App, clk *clock.Fake, id string) (string, *bpapply.Blueprint) {
 	t.Helper()
 	ctx := context.Background()
 	r := submittedReq(id)
 	r.Flow = model.FlowBlueprint
 	mustInsertReq(t, a.Stores.Work, r)
-	bp := &lifecycle.Blueprint{DB: a.Stores.Work, Clock: clk, Head: func(context.Context, string) (string, error) { return "h1", nil }}
+	bp := &bpapply.Blueprint{DB: a.Stores.Work, Clock: clk, Head: func(context.Context, string) (string, error) { return "h1", nil }}
 	m := blueprint.New()
 	m.State, m.RepairRounds, m.Turns, m.NextSession, m.Branch = blueprint.Queued, 1, 57, "continue", "foreman/"+id
 	m.CostByRole = map[string]float64{"coder": 5.4, "intake": 0.3}

@@ -17,6 +17,7 @@ import (
 // OkEdge is the event that ends the stage successfully.
 type OkEdge struct {
 	Event   string
+	PerPart bool     // D-593: in a bundle with parts left, ok starts the next part instead of going on
 	Effects []string // run before the next stage's Enter effects
 }
 
@@ -87,6 +88,7 @@ func legacyIDs() map[string]string {
 		"checking.infra.1":           "B45",
 		"checking.infra.2":           "B46",
 		"reviewing.review_approve.1": "B50",
+		"reviewing.review_approve.2": "B117",
 		"reviewing.review_changes.1": "B51",
 		"reviewing.review_changes.2": "B52",
 		"reviewing.review_changes.3": "B53",
@@ -154,6 +156,11 @@ func okRows(out *[]Row, add adder, s, next StageDef) {
 		to, enter = Queued, []string{"set:next_session=" + next.Mode}
 	}
 	fx := append(slices.Clone(s.Ok.Effects), enter...)
+	if s.Ok.PerPart {
+		add(out, s.Ok.Event, G{"parts": "last"}, to, fx...)
+		add(out, s.Ok.Event, G{"parts": "more"}, Queued, append(slices.Clone(s.Ok.Effects), "advance_part", "swap_part_spec", "set:next_session=part")...)
+		return
+	}
 	if !next.Model || next.Queued { // a queued stage is checked for cost at its dispatch
 		add(out, s.Ok.Event, nil, to, fx...)
 		return

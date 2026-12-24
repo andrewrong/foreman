@@ -9,7 +9,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/notify/ask"
-	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
+	"github.com/andrewrong/foreman/internal/pipeline/bpapply"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/report/runrecord"
@@ -23,16 +23,16 @@ import (
 // A requirement of the removed legacy flow is refused (D-262).
 // A non-empty reason is guidance for the requirement's next coder Run (D-441).
 func (a *App) Resume(ctx context.Context, req, reason string) (string, error) {
-	msg, err := a.Sched.Drafts().Blueprint().Continue(lifecycle.WithGuidance(ctx, reason), req)
+	msg, err := a.Sched.Drafts().Blueprint().Continue(bpapply.WithGuidance(ctx, reason), req)
 	return msg, flowError(req, err)
 }
 
 // flowError words the two ways a requirement id cannot be driven.
 func flowError(req string, err error) error {
 	switch {
-	case errors.Is(err, lifecycle.ErrLegacyFlow):
+	case errors.Is(err, bpapply.ErrLegacyFlow):
 		return fmt.Errorf("%s 是已归档的 legacy 流程需求，legacy 流程已移除，不再有任何操作；请用蓝图流程重新提交", req)
-	case errors.Is(err, lifecycle.ErrNoRequirement):
+	case errors.Is(err, bpapply.ErrNoRequirement):
 		return fmt.Errorf("%s 不存在", req)
 	}
 	return err
@@ -68,7 +68,7 @@ func (a *App) Cancel(ctx context.Context, req string) (string, error) {
 func (a *App) Answer(ctx context.Context, askID, option, by, reason string) (string, error) {
 	an := ask.Answerer{Store: ask.Store{DB: a.Stores.Work}, Deliver: a.ownerAnswer}
 	// D-439: the reason is also guidance for the requirement's next coder Run.
-	res, err := an.Answer(state.WithAnswerer(lifecycle.WithGuidance(ctx, reason), by), askID, option) // D-454: the ledger records who answered
+	res, err := an.Answer(state.WithAnswerer(bpapply.WithGuidance(ctx, reason), by), askID, option) // D-454: the ledger records who answered
 	switch {
 	case errors.Is(err, ask.ErrUnknownAsk):
 		return "", fmt.Errorf("询问 %s 不存在（用 foreman asks 查看未回答的询问）", askID)

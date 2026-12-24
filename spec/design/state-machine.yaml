@@ -211,6 +211,7 @@ blueprint:
     plan:     [pending, done]           # 仅 B08 用：test_planning 阶段已于 D-282 取消，plan=pending 是取消前交接的旧需求；其余按 done
     branch:   [moved, unchanged]        # handed_off 的 owner_continue：分支 head 相对交接时是否已前进（owner 已推送修复）
     from:     [coding, conflict, other] # handed_off 的 owner_continue：交接发生时的状态是否 coding（coder 从没给出被接受的结果，D-291），或需求在 waiting 或 queued 交接且还没有任何 coder 会话（D-509：repair 与 continue 都需要已有会话，没有会话就当 coding 类，B102）；交接是否由与默认分支或需求分支的真实内容冲突引起（conflict，D-298）；其余状态与旧需求为 other
+    parts:    [last, more]              # D-593：需求包（requirement bundle）里正在审的部分是否还有后续部分；普通需求永远是 last（parts_total=0）
     reminded: [no, yes]                 # hold 的 H17 式提醒是否已发过
     fault:    [resumable, held]         # handed_off 的 new_release（D-368）：交接是否 foreman 自身故障（infra、silent、foreman_defect、unexpected，或 check_fail 且同一失败签名已在另一个需求的 handed_off 上，D-382），且当前版本既不是交接时的版本、也还没自动恢复过它
   caps:
@@ -241,7 +242,7 @@ blueprint:
     hold_*、handed_off: "H17 提醒一次后保持，直到 owner 回答（有界的等待说明，C-02）"
   table:
     # ---- 草稿 ----
-    - { id: B01, from: [drafted], event: draft_valid,   to: queued,   effects: [create_requirement(flow=blueprint), create_branch, "set:next_session=initial"], note: "D-282：没有 author 与 test_planning 阶段；第一次 dispatch 直接派 coder，coder 自己按红绿循环写测试" }
+    - { id: B01, from: [drafted], event: draft_valid,   to: queued,   effects: [create_requirement(flow=blueprint), create_branch, "set:next_session=initial", "set:parts=total"], note: "D-282：没有 author 与 test_planning 阶段；第一次 dispatch 直接派 coder，coder 自己按红绿循环写测试" }
     - { id: B02, from: [drafted], event: draft_invalid, to: rejected, effects: [notify_reject_once], note: "不建需求行、不起 planner；短理由（第一条原因 + 总数）送 owner（D-209 一次）；inbox 草稿移 inbox/rejected/ 并写 .err.txt（D-092）" }
     # ---- 派发（守卫优先级 cost > deps > lease）----
     - { id: B03, from: [queued], event: dispatch, guard: { cost: over },                                   to: hold_cost, effects: ["req_hold:owner:cost", record_resume_stage, create_owner_ask] }
@@ -287,7 +288,8 @@ blueprint:
     - { id: B45, from: [checking], event: infra, guard: { counter: below },  to: waiting,    effects: ["inc:infra", "set:reason=infra", "set:resume_stage=checking"] }
     - { id: B46, from: [checking], event: infra, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
     # ---- reviewing：reviewer（Opus）一次 ----
-    - { id: B50, from: [reviewing], event: review_approve, to: ci_wait, effects: ["set:last_reviewed_sha=head", "create_run:ci_watch"] }
+    - { id: B50, from: [reviewing], event: review_approve, guard: { parts: last }, to: ci_wait, effects: ["set:last_reviewed_sha=head", "create_run:ci_watch"] }
+    - { id: B117, from: [reviewing], event: review_approve, guard: { parts: more }, to: queued, effects: ["set:last_reviewed_sha=head", advance_part, swap_part_spec, "set:next_session=part"], note: "D-593：需求包的一部分审过，还有后续部分：同一分支、同一 session repo 上开始下一部分——部分序号加 1，修复轮、签名、计数、pending、post_handoff 清零，费用上限与回合上限从当前累计起重新给一份（部分各有预算），swap_part_spec 把需求的 spec 顶层字段换成下一部分；下一次 dispatch 起新的 coder 会话（mode part），以本次通过的 head 为这一部分的起点（审查 diff 的基线）" }
     - { id: B51, from: [reviewing], event: review_changes, guard: { rounds: below, repeat: new },  to: queued,     effects: ["inc:repair_rounds", add_findings, "set:next_session=repair"] }
     - { id: B52, from: [reviewing], event: review_changes, guard: { rounds: below, repeat: seen }, to: handed_off, effects: [add_findings, notify_handoff] }
     - { id: B53, from: [reviewing], event: review_changes, guard: { rounds: at_cap },              to: handed_off, effects: [add_findings, notify_handoff] }
@@ -349,7 +351,7 @@ blueprint:
     - { id: B99, from: [queued, coding, checking, reviewing, ci_wait, merging, waiting, hold_turns, hold_cost, hold_review, hold_env, hold_guardrail, handed_off], event: owner_drop, to: dropped, effects: [kill_run, drop_requirement, release_session_repo], note: "dropped_reason 必填（ACR-05）" }
   not_applicable: "table 之外的 (state, event, guard) 全部显式拒绝，含：终态的任何事件；hold_cost 的 owner_raise_cost(not_raises)（保持 hold，提示需要更高的上限）；hold_* 之外收到 owner_continue / owner_grant / owner_split；非 coding 状态收到 coder 事件；非 merging 状态收到 merged。拒绝本身不改状态，也不消耗任何计数"
   invariants:   # Transition 之后在每个状态上都成立；测试在每次转移后检查（test:blueprint-invariants-hold-after-every-transition）
-    - { id: inv1,  rule: "repair_rounds ≤ 2；任何计数不超过其 cap；owner_continue 不重置 repair_rounds（B101 例外：handed_off 且分支未前进时置 1，D-243；B106 同，D-298）" }
+    - { id: inv1,  rule: "repair_rounds ≤ 2；任何计数不超过其 cap；owner_continue 不重置 repair_rounds（B101 例外：handed_off 且分支未前进时置 1，D-243；B106 同，D-298；B117 同：新的一部分从 0 开始，D-593）" }
     - { id: inv2,  rule: "每个需求恰有一个分支（一个 refs/foreman 分支与一个 PR）；修复轮、续行、第 2 轮新会话都在同一分支上，不新建分支" }
     - { id: inv3,  rule: "同一需求同一时刻最多一个活动 coder 会话；第 1 轮修复的会话 id 等于原会话，第 2 轮修复的会话 id 不同于原会话" }
     - { id: inv4,  rule: "状态进入 handed_off、dropped、done、rejected 之后，不再创建任何 Run、检查、CI 观察或合并动作；handed_off 只有 owner_continue（B97 from=other 且 branch=moved、B101 from=other 且 branch=unchanged、B102 from=coding，D-291；B106 from=conflict，D-298）、new_release（B111/B112，D-368）与 owner_drop 出口" }

@@ -181,7 +181,7 @@ func TestBlueprintNoCycleWithoutCounter(t *testing.T) {
 	for _, r := range Table() {
 		counted := strings.HasPrefix(r.Event, "owner_") || slices.Contains(external, r.Event)
 		for _, e := range r.Effects {
-			if strings.HasPrefix(e, "inc:") || e == "add_turns" {
+			if strings.HasPrefix(e, "inc:") || e == "add_turns" || e == "advance_part" { // advance_part: bounded by the parts of the bundle (D-593)
 				counted = true
 			}
 		}

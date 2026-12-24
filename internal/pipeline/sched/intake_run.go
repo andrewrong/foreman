@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
+	"github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
@@ -112,7 +113,7 @@ func (s *Scheduler) reconcileIntake(ctx context.Context, run lifecycle.IntakeRun
 	if err := os.RemoveAll(copyDir); err != nil {
 		return true, err
 	}
-	return true, s.removeRunFiles(run.ID, lifecycle.OutcomeOf(ev.Name))
+	return true, s.removeRunFiles(run.ID, rows.OutcomeOf(ev.Name))
 }
 
 // discardIntake ends the Run of a draft that was cancelled or submitted while

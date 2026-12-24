@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
+	"github.com/andrewrong/foreman/internal/pipeline/bpapply"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/spec/validate"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
@@ -379,7 +379,7 @@ func inScope(scope reqScope, ph model.Phase) bool {
 // addPrereqs fills WaitFor and Gone from the requirement's prerequisites and
 // records it as a waiter of each unsatisfied one.
 func addPrereqs(ctx context.Context, tx *sql.Tx, req *Req, waiters map[string][]string) error {
-	ps, err := lifecycle.PrereqStates(ctx, tx, req.ID)
+	ps, err := bpapply.PrereqStates(ctx, tx, req.ID)
 	if err != nil {
 		return err
 	}

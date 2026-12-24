@@ -26,7 +26,7 @@ func Stages() []StageDef {
 		},
 		{
 			Name: Reviewing, Role: "reviewer", Model: true, Enter: []string{"create_run:reviewer"},
-			Ok:   &OkEdge{Event: "review_approve", Effects: []string{"set:last_reviewed_sha=head"}},
+			Ok:   &OkEdge{Event: "review_approve", PerPart: true, Effects: []string{"set:last_reviewed_sha=head"}},
 			Fail: &FailEdge{Event: "review_changes", Findings: "add_findings", Mode: "repair"},
 			Counted: []CountedEdge{
 				{Event: "infra", To: Waiting, Effects: []string{"inc:infra", "set:reason=infra", "set:resume_stage=checking"}},
@@ -53,7 +53,7 @@ func generatedRows() []Row {
 // special case in one place.
 func exceptionRows() []Row {
 	return []Row{
-		r("B01", "drafted", "draft_valid", nil, Queued, "create_requirement(flow=blueprint)", "create_branch", "set:next_session=initial"),
+		r("B01", "drafted", "draft_valid", nil, Queued, "create_requirement(flow=blueprint)", "create_branch", "set:next_session=initial", "set:parts=total"),
 		r("B02", "drafted", "draft_invalid", nil, Rejected, "notify_reject_once"),
 		r("B03", "queued", "dispatch", G{"cost": "over"}, HoldCost, "req_hold:owner:cost", "record_resume_stage", "create_owner_ask"),
 		r("B04", "queued", "dispatch", G{"cost": "ok", "deps": "pending"}, Waiting, "set:reason=deps", "set:resume_stage=queued"),

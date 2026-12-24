@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "req_id": "R-myproj-13",
+  "priority": "P2",
+  "ready": true,
+  "open_questions": [],
+  "parts": [
+    {
+      "size": "m",
+      "single_step": null,
+      "kind": "behavior",
+      "layers": ["compute"],
+      "est_lines": 250,
+      "spec": {
+        "title": "Part 1: compute the monthly summary",
+        "goal": "Add the monthly summary computation to internal/summary so later parts can serve it.",
+        "current": [
+          { "module": "internal/summary" }
+        ],
+        "change": [
+          "Add a Monthly function to internal/summary that sums the entries of one month."
+        ],
+        "outcome": [
+          {
+            "id": "A1",
+            "ears": "当调用 Monthly(2026, 1) 时，系统应当返回该月全部条目的合计",
+            "verify": "command",
+            "verify_detail": "go test ./internal/summary/... -run 'TestMonthlyTotals'",
+            "sandbox_ok": true
+          }
+        ]
+      }
+    },
+    {
+      "size": "m",
+      "single_step": null,
+      "kind": "behavior",
+      "layers": ["API"],
+      "est_lines": 200,
+      "spec": {
+        "title": "Part 2: serve the summary as CSV",
+        "goal": "Serve the monthly summary computed by part 1 as a CSV download from the API.",
+        "current": [
+          { "module": "internal/api" }
+        ],
+        "change": [
+          "Add GET /summary/{month}.csv to internal/api, served from internal/summary.Monthly."
+        ],
+        "outcome": [
+          {
+            "id": "A1",
+            "ears": "当用户请求 /summary/2026-01.csv 时，系统应当返回 Content-Type 为 text/csv 的响应，首行是列名",
+            "verify": "command",
+            "verify_detail": "go test ./internal/api/... -run 'TestSummaryCsvRoute'",
+            "sandbox_ok": true
+          }
+        ]
+      }
+    }
+  ]
+}

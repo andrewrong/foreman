@@ -103,6 +103,20 @@ Use `s` only for a small, single-module change. It needs `single_step`:
 
 Sizes `m` and `l` need `single_step: null`.
 
+## One big requirement in several parts (bundle)
+
+When one requirement is too big for the split limits below (more than 800 lines, 8 acceptance items or 2 layers) but is still one piece of work that should be reviewed and merged as one pull request, submit a bundle: one file, one `req_id`, several `parts`. foreman builds the parts in order on one branch (part 2 continues from part 1's commits), checks and reviews each part on its own, runs CI on the whole branch after the last part and merges once. [example-bundle.json](example-bundle.json) shows the shape and passes the validator.
+
+- The outer level has only `schema_version`, `req_id`, `ready`, `open_questions`, `priority`, `after` and `parts`. It has no `spec`, `kind`, `layers` or `est_lines`.
+- Each part is an ordinary draft body: `spec`, `size`, `single_step`, `kind`, `layers`, `est_lines`, optional `inputs`, `assumptions`, `design`. A part has no `req_id`, `after`, `priority` and no nested `parts`.
+- Every part obeys the single-requirement limits on its own (at most 800 lines, 8 acceptance items, 2 layers). Acceptance ids `A1`.. are numbered inside each part.
+- At most 20 parts. Order them so each part builds on the earlier ones; nothing is merged or deployed before the last part is done.
+- `foreman draft check` and the inbox use the same check; every message starts with `部分 k：` (part k). Design files of all parts are attached together, so two parts may not use different files with the same base name.
+
+When foreman hands a part back to you (a part's coder reported a spec conflict or an unclear requirement), the note names the part. Revise that part and the ones after it, then submit a bundle file with the SAME `req_id` that holds only those remaining parts, in order. foreman replaces the parts from the blocked one onward, keeps the finished parts and their commits, and continues on the same branch. Together the finished and the resubmitted parts may not exceed 20. If a part cannot be done at all, say so in the hand-back answer so the owner can decide; if the owner drops the requirement the whole bundle stops and nothing is merged.
+
+If a split into independent requirements works (each one useful and mergeable alone), prefer separate requirements with `after`; use a bundle only when the parts make sense together.
+
 ## Checklist before delivery
 
 Tick every line against the file you wrote.

@@ -9,18 +9,28 @@ import (
 )
 
 // accProgram is one program a verify=command item starts.
-type accProgram struct{ item, prog string }
+type accProgram struct {
+	item, prog string
+	prefix     string // "部分 k：" of a bundle's part, else ""
+	idx        int    // position in the part's outcome list
+}
 
 // accPrograms are the programs the draft's executable acceptance items start
 // (D-309), per item, in outcome order.
 func accPrograms(d model.Draft) []accProgram {
 	var out []accProgram
-	for _, a := range d.Spec.Outcome {
-		if a.Verify != model.VerifyCommand {
-			continue
+	for k, b := range d.Bodies() {
+		prefix := ""
+		if d.Parts != nil {
+			prefix = fmt.Sprintf("部分 %d：", k+1)
 		}
-		for _, p := range model.AcceptancePrograms(a.VerifyDetail) {
-			out = append(out, accProgram{a.ID, p})
+		for i, a := range b.Spec.Outcome {
+			if a.Verify != model.VerifyCommand {
+				continue
+			}
+			for _, p := range model.AcceptancePrograms(a.VerifyDetail) {
+				out = append(out, accProgram{item: a.ID, prog: p, prefix: prefix, idx: i})
+			}
 		}
 	}
 	return out
@@ -72,16 +82,11 @@ func (dr *Drafts) programProblems(ctx context.Context, d model.Draft) (problems 
 	for _, m := range missing {
 		gone[m] = true
 	}
-	for i, a := range d.Spec.Outcome {
-		if a.Verify != model.VerifyCommand {
-			continue
-		}
-		for _, p := range model.AcceptancePrograms(a.VerifyDetail) {
-			if gone[p] {
-				problems = append(problems, fmt.Sprintf("outcome[%d].verify_detail: E-ACC.cmd_missing: %s: the command starts %q, which cannot be resolved in the project's check environment (`command -v %s` fails), "+
-					"so the item exits 127 whatever the code does; run it through the project's runner, for example `uv run %s ...` for a Python project, or use a program the check environment provides (D-309)",
-					i, a.ID, p, p, p))
-			}
+	for _, p := range ps {
+		if gone[p.prog] {
+			problems = append(problems, fmt.Sprintf("%soutcome[%d].verify_detail: E-ACC.cmd_missing: %s: the command starts %q, which cannot be resolved in the project's check environment (`command -v %s` fails), "+
+				"so the item exits 127 whatever the code does; run it through the project's runner, for example `uv run %s ...` for a Python project, or use a program the check environment provides (D-309)",
+				p.prefix, p.idx, p.item, p.prog, p.prog, p.prog))
 		}
 	}
 	return problems, ""
