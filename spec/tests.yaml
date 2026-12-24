@@ -1645,6 +1645,7 @@ tests:
 - {"name":"test:stage-rows-equal-spec-rows","covers":["D-246"]}
 - {"name":"test:stage-table-has-no-duplicate-rows","covers":["D-246"]}
 - {"name":"test:stages-have-no-author","covers":["D-282"]}
+- {"name":"test:stale-exe-ignores-same-name-elsewhere","covers":["D-597"]}
 - {"name":"test:stale-herdr-daemon-wiring","covers":["D-574"]}
 - {"name":"test:stale-herdr-notified-once","covers":["D-574"]}
 - {"name":"test:stale-herdr-waits-for-quiet-hours-and-survives-restart","covers":["D-574"]}

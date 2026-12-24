@@ -1151,3 +1151,9 @@ decisions:
     enforced_by: "test:test-daemon-does-not-touch-shared-tmp-root；test:go-cache-trim-spares-recent-entries；test:go-cache-trim-skips-while-in-use；test:go-cache-trim-runs-when-idle；test:launch-holds-go-cache-lock；test:go-cache-hold-runs-command；test:go-cache-hold-exclusive-yields-to-users；test:go-cache-trim-skip-warns-on-tick；test:ship-gate-holds-go-cache-lock；test:verify-holds-go-cache-lock"
     status: active
     # end D-599
+  - id: D-597
+    date: 2026-12-24
+    statement: "（任务 607；事因：2026-12-24 17:41 foremand 报“herdr 的程序文件被替换”，实际没有升级 herdr；D-574 ⑤ 只按进程名 herdr 匹配，测试在临时目录里造的同名假 herdr（改过修改时间）被当成了它；补充 D-574，只在文本里引用（它已是 amends 条目，F8））D-597：procid.StaleExecutables 只计入程序文件就是“已安装的该程序”的进程：已安装路径取 exec.LookPath(name) 再 EvalSymlinks（符号链接安装也认），进程的可执行文件同样 EvalSymlinks 后必须与之相等；别处（临时目录等）的同名进程一律忽略。程序文件已被删除时：Linux 带“ (deleted)”后缀的路径仍与已安装路径比较；macOS 取不到路径的进程，只在已安装文件也不存在（或 PATH 里找不到）时才按进程名判为 gone。未覆盖：foremand 的 PATH 里没有 herdr 目录时找不到已安装路径，则只在 gone 情形有提示；未在线上验证。"
+    enforced_by: "test:stale-exe-ignores-same-name-elsewhere"
+    status: active
+    # end D-597
