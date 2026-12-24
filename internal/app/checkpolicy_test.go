@@ -25,6 +25,9 @@ func TestCheckPolicyKeepsIntegrateDenyWrite(t *testing.T) {
 	cfg := Config{Home: home, Project: "p", Path: "/usr/bin"}
 	cfg.SessionGit.Name, cfg.SessionGit.Email = "s", "s@users.noreply.example"
 	in := sessionPolicy(cfg, integ, mirror, "main")
+	if n, _ := in.Machine(); n < 1 {
+		t.Fatalf("D-614: sessionPolicy has no real machine reader (ncpu=%d)", n)
+	}
 	deny := []string{filepath.Join(home, "db"), filepath.Join(home, "logs"), filepath.Join(home, "runs-failed"), filepath.Join(home, "config"), filepath.Join(home, "inbox"), mirror, integ}
 	if len(in.DenyWrite) != len(deny) {
 		t.Fatalf("DenyWrite %v, want %v", in.DenyWrite, deny)
