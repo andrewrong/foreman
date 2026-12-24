@@ -3,6 +3,9 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -185,9 +188,8 @@ func TestBundleHandedBackPartIsRevisedAndResumes(t *testing.T) {
 
 // TestBundleOwnerDropStopsAll drives D-593 6: part two cannot be done and the
 // owner drops the requirement. The whole bundle ends dropped, no pull request
-// exists or is merged and nothing reaches main. The branch with part one is
-// kept in the project's local keep repository as dropped/<req_id>, and never
-// on the remote.
+// exists or is merged and nothing reaches main. Development is over (D-598):
+// the session repository is released and nothing is kept anywhere.
 func TestBundleOwnerDropStopsAll(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
@@ -217,12 +219,16 @@ func TestBundleOwnerDropStopsAll(t *testing.T) {
 	if after, _ := f.Git.Line(context.Background(), f.Remote, "rev-parse", "refs/heads/main"); strings.TrimSpace(after) != mainBefore {
 		t.Errorf("main moved from %s to %s: nothing of a dropped bundle may be merged", mainBefore, after)
 	}
+	var repoState string
+	Query(t, a, `SELECT session_repo_state FROM requirements WHERE id = 'R-p-1'`, &repoState)
+	if repoState != "released" {
+		t.Errorf("session repo state of a dropped bundle = %q, want released", repoState)
+	}
 	keep := filepath.Join(cfg.Home, "projects", cfg.Project, "dropped.git")
-	kept, err := f.Git.Line(context.Background(), keep, "log", "-1", "--format=%s", "refs/heads/dropped/"+hbID)
-	if err != nil || !strings.Contains(kept, "Sum adds two ints") {
-		t.Errorf("kept branch dropped/%s = %q (%v), want part one's commit", hbID, kept, err)
+	if _, err := os.Stat(keep); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("dropped.git exists (%v): a dropped bundle keeps nothing", err)
 	}
 	if out, _ := f.Git.Run(context.Background(), f.Remote, "branch", "--list", "dropped/*"); strings.TrimSpace(out) != "" {
-		t.Errorf("the kept branch reached the remote: %s", out)
+		t.Errorf("a dropped/* branch reached the remote: %s", out)
 	}
 }

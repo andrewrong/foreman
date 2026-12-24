@@ -31,19 +31,3 @@ func (c *recCleaner) RefDelete(_ context.Context, reqID, branch string) error {
 	c.calls = append(c.calls, "branch:"+reqID+":"+branch)
 	return nil
 }
-
-// keepCleaner is a recCleaner that can also keep a branch (BranchKeeper); the
-// first failKeep calls fail.
-type keepCleaner struct {
-	recCleaner
-	failKeep int
-}
-
-func (c *keepCleaner) KeepBranch(_ context.Context, dir, branch, reqID string) error {
-	c.calls = append(c.calls, "keep:"+reqID+":"+branch+"@"+dir)
-	if c.failKeep > 0 {
-		c.failKeep--
-		return errors.New("keep repo unavailable")
-	}
-	return nil
-}

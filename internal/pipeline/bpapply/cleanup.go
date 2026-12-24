@@ -20,19 +20,11 @@ type Cleaner interface {
 	RefDelete(ctx context.Context, reqID, branch string) error
 }
 
-// BranchKeeper is an optional capability of a Cleaner: keep the requirement
-// branch of a dropped bundle locally (never on the project's remote) before its
-// session repository goes, because until the last part the branch exists only
-// there (D-593 6). dir is the session repository.
-type BranchKeeper interface {
-	KeepBranch(ctx context.Context, dir, branch, reqID string) error
-}
-
 // droppedReq is a dropped requirement with something left to clean.
 type droppedReq struct {
 	id, branch, repo, repoState string
 	number                      int
-	prOpen, live, bundle        bool
+	prOpen, live                bool
 }
 
 // releasable: its session repository is still there and no Run uses it.
@@ -40,16 +32,9 @@ func (t droppedReq) releasable() bool {
 	return !t.live && t.repo != "" && (t.repoState == "active" || t.repoState == "releasing")
 }
 
-// removeRepo keeps the branch of a dropped bundle (when the Cleaner can), then
-// removes the session repository and records it; a failure leaves both for the
-// next pass. It reports whether the repository was removed.
+// removeRepo removes the session repository and records it; a failure leaves it
+// for the next pass. It reports whether the repository was removed.
 func removeRepo(ctx context.Context, db *sqlite.DB, c Cleaner, t droppedReq, logf func(string, ...any)) bool {
-	if k, ok := c.(BranchKeeper); ok && t.bundle {
-		if err := k.KeepBranch(ctx, t.repo, t.branch, t.id); err != nil {
-			logf("cleanup of %s: keep branch %s: %v", t.id, t.branch, err)
-			return false
-		}
-	}
 	if err := c.RemoveSessionRepo(t.repo); err != nil {
 		logf("cleanup of %s: remove session repo: %v", t.id, err)
 		return false
@@ -68,16 +53,14 @@ func removeRepo(ctx context.Context, db *sqlite.DB, c Cleaner, t droppedReq, log
 // returned: cleanup must not hold the other phases back. The session
 // repository stays while a Run of the requirement has not ended (its session
 // may still be using it); the pull request and the branch do not wait. It
-// reports whether a call succeeded. A dropped bundle (parts_total > 0) has its
-// branch kept first when the Cleaner is a BranchKeeper; when that fails the
-// session repository stays and the next pass tries again.
+// reports whether a call succeeded. A dropped bundle is cleaned like any
+// dropped requirement: nothing is kept (D-598).
 func CleanDropped(ctx context.Context, db *sqlite.DB, cleanerOf func(reqID string) Cleaner, logf func(format string, args ...any)) bool {
 	var list []droppedReq
 	err := db.Read(ctx, func(tx *sql.Tx) error {
 		const live = `EXISTS (SELECT 1 FROM runs u WHERE u.req_id = r.id AND u.status IN ('pending', 'running', 'killing'))`
 		rows, err := tx.QueryContext(ctx, `SELECT r.id, r.branch, COALESCE(r.session_repo, ''), r.session_repo_state,
-				COALESCE(p.number, 0), COALESCE(p.state, '') = 'open', `+live+`,
-				COALESCE(json_extract(r.bp, '$.parts_total'), 0) > 0
+				COALESCE(p.number, 0), COALESCE(p.state, '') = 'open', `+live+`
 			FROM requirements r LEFT JOIN pull_requests p ON p.req_id = r.id
 			WHERE COALESCE(r.dropped_reason, '') <> ''
 			  AND ((COALESCE(r.session_repo, '') <> '' AND r.session_repo_state IN ('active', 'releasing') AND NOT `+live+`)
@@ -89,7 +72,7 @@ func CleanDropped(ctx context.Context, db *sqlite.DB, cleanerOf func(reqID strin
 		defer rows.Close()
 		for rows.Next() {
 			var t droppedReq
-			if err := rows.Scan(&t.id, &t.branch, &t.repo, &t.repoState, &t.number, &t.prOpen, &t.live, &t.bundle); err != nil {
+			if err := rows.Scan(&t.id, &t.branch, &t.repo, &t.repoState, &t.number, &t.prOpen, &t.live); err != nil {
 				return err
 			}
 			list = append(list, t)
