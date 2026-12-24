@@ -1151,3 +1151,10 @@ decisions:
     enforced_by: "test:test-daemon-does-not-touch-shared-tmp-root；test:go-cache-trim-spares-recent-entries；test:go-cache-trim-skips-while-in-use；test:go-cache-trim-runs-when-idle；test:launch-holds-go-cache-lock；test:go-cache-hold-runs-command；test:go-cache-hold-exclusive-yields-to-users；test:go-cache-trim-skip-warns-on-tick；test:ship-gate-holds-go-cache-lock；test:verify-holds-go-cache-lock"
     status: active
     # end D-599
+  - id: D-606
+    date: 2026-12-24
+    amends: D-570
+    statement: "（任务 616；事因：owner 收到“gocache 已达 6.2 GiB（上限 5 GiB），不会自动清理，请手动处理”，缓存实际 7.2 GiB，无人持有 .foreman-inuse.lock、tmpfs 只用了 62%。根因：D-596 的“2 小时内的条目永不因大小删除”：缓存几小时前刚清空、在密集 ship 中重建，几乎全是 2 小时内的条目，修剪一条也不删就停手；同时 history 的告警文案要求手动处理，其阈值 5 GiB 又低于修剪的上限 6 GiB。owner 要点：手动处理不可接受。）D-606 修正 D-570 家族的 D-584，并改写 D-599 里保留的 D-596 规则：① 没有排他锁冲突（D-599：有人持共享锁则整次跳过，不变）而缓存超过上限时，修剪自己把它降回上限之下：按 mtime 从最久未用删起，直到低水位（上限的 90%）。② 宽限 shorttmp.GoCacheMinTrimAge 由 2 小时缩为 10 分钟，且只作排序上的保护：删完所有更旧的条目后，若总量已在上限之内，就留下 10 分钟内的条目；若仍超上限，宽限让位，继续从旧到新删，直到不超过上限为止。③ 任何通知不再要求手动处理：history 的 gocache 告警阈值改为修剪的上限 6 GiB，文案说明 foreman 每 10 分钟自动清理最久未用的条目、若有构建进程占用缓存（持有使用锁）则推迟并自动重试。④ 修剪只碰 gocache 目录里的条目文件，D-599 的锁规则与 D-570 的 24 小时按龄修剪不变。⑤ 限制：Go 只在条目超过 1 小时才刷新 mtime，宽限让位时可能删到一个刚被构建读过的条目，由锁（D-599，foreman 自己起的构建都持共享锁）而不是宽限来防；不经 foreman 启动、未持锁的构建仍可能在缓存超上限时遇到被删条目。"
+    enforced_by: "test:go-cache-trim-spares-recent-entries；test:go-cache-trim-brings-cache-under-cap；test:go-cache-trim-under-cap-on-tick；test:tmp-gocache-over-limit-notifies"
+    status: active
+    # end D-606

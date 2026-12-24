@@ -25,12 +25,14 @@ const GoCacheMaxBytes int64 = 6 << 30
 // not put the cache over it again.
 const GoCacheLowWaterPercent = 90
 
-// GoCacheMinTrimAge is the youngest an entry may be and still be removed for
-// size (D-596). Go refreshes an entry's mtime on use only when it is older than
-// an hour, so an entry used minutes ago can look an hour old; the margin keeps
-// the trim away from what a running build still reads. When only younger
-// entries are left the trim stops over the cap and the caller warns.
-const GoCacheMinTrimAge = 2 * time.Hour
+// GoCacheMinTrimAge is the grace of the size trim (D-606, amends D-596): an
+// entry touched within it is removed for size only when the cache is still over
+// its cap after every older entry has gone. Go refreshes an entry's mtime on use
+// only when it is older than an hour, so the grace cannot vouch for a build; the
+// real protection is the in-use lock (D-599). The grace only orders the removal
+// (least recently used first, recent ones last), so the cache always gets under
+// its cap by itself.
+const GoCacheMinTrimAge = 10 * time.Minute
 
 // goCacheTrimMax bounds the files one TrimGoCache call removes, so a Tick that
 // finds a huge cache is not held up; the next sweep continues.
@@ -56,8 +58,9 @@ type cacheFile struct {
 // Subdirectories, README, trim.txt and every other file stay. It returns how
 // many files went, how many bytes that freed and the bytes of entries left; a
 // missing cache is not an error and the first removal error is returned after
-// the rest were tried. The size trim never removes an entry younger than
-// GoCacheMinTrimAge (D-596), so the bytes left can stay over maxBytes.
+// the rest were tried. The size trim goes oldest first to the low-water mark,
+// but stops once under maxBytes when only entries younger than GoCacheMinTrimAge
+// are left (D-606).
 // At most goCacheTrimMax files go per call.
 //
 // It first takes the cache's exclusive in-use lock without waiting (D-599); when
@@ -102,26 +105,35 @@ func trimGoCache(dir string, now time.Time, maxAge time.Duration, maxBytes int64
 		}
 	}
 	if maxBytes > 0 && left > maxBytes {
-		sort.Slice(kept, func(i, j int) bool {
-			if !kept[i].mod.Equal(kept[j].mod) {
-				return kept[i].mod.Before(kept[j].mod)
-			}
-			return kept[i].path < kept[j].path
-		})
-		target := maxBytes / 100 * GoCacheLowWaterPercent
-		for _, e := range kept {
-			if left <= target || t.files >= goCacheTrimMax {
-				break
-			}
-			if now.Sub(e.mod) < GoCacheMinTrimAge {
-				break // sorted oldest first: every later entry is younger still
-			}
-			if t.remove(e) {
-				left -= e.size
-			}
-		}
+		left = t.trimToLowWater(kept, left, maxBytes, now)
 	}
 	return t.files, t.freed, left, t.err
+}
+
+// trimToLowWater removes kept (entries still there, total bytes left) oldest
+// first until they are down to GoCacheLowWaterPercent of maxBytes, and returns
+// the bytes left. Entries younger than GoCacheMinTrimAge go last: once under
+// maxBytes the pass stops at the first of them (D-606).
+func (t *goCacheTrim) trimToLowWater(kept []cacheFile, left, maxBytes int64, now time.Time) int64 {
+	sort.Slice(kept, func(i, j int) bool {
+		if !kept[i].mod.Equal(kept[j].mod) {
+			return kept[i].mod.Before(kept[j].mod)
+		}
+		return kept[i].path < kept[j].path
+	})
+	target := maxBytes / 100 * GoCacheLowWaterPercent
+	for _, e := range kept {
+		if left <= target || t.files >= goCacheTrimMax {
+			break
+		}
+		if left <= maxBytes && now.Sub(e.mod) < GoCacheMinTrimAge {
+			break // under the cap: spare the recent entries (all later ones are younger)
+		}
+		if t.remove(e) {
+			left -= e.size
+		}
+	}
+	return left
 }
 
 // cacheFiles lists the entry files of one two-hex subdirectory of the cache.

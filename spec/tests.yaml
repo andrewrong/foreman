@@ -679,10 +679,12 @@ tests:
 - {"name":"test:go-cache-prog-malformed-or-short-entry-is-miss","covers":["D-178"]}
 - {"name":"test:go-cache-prog-put-then-get-serves-overlay-and-base","covers":["D-178"]}
 - {"name":"test:go-cache-prog-rejects-body-that-is-not-its-output-hash","covers":["D-178"]}
+- {"name":"test:go-cache-trim-brings-cache-under-cap","covers":["D-606"]}
 - {"name":"test:go-cache-trim-runs-when-idle","covers":["D-599"]}
 - {"name":"test:go-cache-trim-skip-warns-on-tick","covers":["D-599"]}
 - {"name":"test:go-cache-trim-skips-while-in-use","covers":["D-599"]}
-- {"name":"test:go-cache-trim-spares-recent-entries","covers":["D-599"]}
+- {"name":"test:go-cache-trim-spares-recent-entries","covers":["D-599","D-606"]}
+- {"name":"test:go-cache-trim-under-cap-on-tick","covers":["D-606"]}
 - {"name":"test:go-tmpdir-follows-run-tmpdir","covers":["D-499"]}
 - {"name":"test:guardrail-diff-needs-h6","covers":["D-053","D-061","D-063","D-555","guardrails:GR-1"]}
 - {"name":"test:guardrail-extra-holds-merge","covers":["D-311"]}
@@ -1774,7 +1776,7 @@ tests:
 - {"name":"test:tick-sweeps-tmp-root-periodically","covers":["D-569","D-570"]}
 - {"name":"test:tmp-gauge-reads-root","covers":["D-569"]}
 - {"name":"test:tmp-gocache-keeps-refreshed-entry","covers":["D-575"]}
-- {"name":"test:tmp-gocache-over-limit-notifies","covers":["D-569"]}
+- {"name":"test:tmp-gocache-over-limit-notifies","covers":["D-569","D-606"]}
 - {"name":"test:tmp-gocache-trim-by-age","covers":["D-570"]}
 - {"name":"test:tmp-gocache-trim-by-size","covers":["D-580"]}
 - {"name":"test:tmp-gocache-trim-by-size-on-tick","covers":["D-580"]}
