@@ -134,3 +134,47 @@ func TestPrBodyUpdatedBeforePush(t *testing.T) {
 		t.Errorf("the body was edited after the push: remote tip %q at PATCH, want the old tip %q", w.gh.patchSawRemote, pushed)
 	}
 }
+
+// trailerOnlyStep commits no file in the session, only a message, and merges
+// it back as step id (a repair round that fixes just the PR body).
+func (w *world) trailerOnlyStep(id, message string) {
+	w.t.Helper()
+	ctx := context.Background()
+	if _, err := w.git.Run(ctx, w.sess.Dir, "commit", "-q", "--allow-empty", "-m", message); err != nil {
+		w.t.Fatal(err)
+	}
+	ref := wsintegrate.StepRefPrefix + "steps/r1/" + id
+	if _, err := w.integ.FetchFromSession(ctx, w.sess.Dir, w.sess.Branch, ref); err != nil {
+		w.t.Fatal(err)
+	}
+	res, err := w.integ.SquashMergeBack(ctx, wsintegrate.MergeSpec{ReqID: "r1", StepID: "r1/" + id, StepRef: ref, Subject: "step " + id})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.headSHA = res.SHA
+}
+
+// test:pr-body-corrected-by-trailer-only-step (D-605): a repair round whose only
+// output is an empty commit with a corrected PR-Body line replaces the bad line
+// in the open PR's body on the next poll.
+func TestPrBodyCorrectedByTrailerOnlyStep(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.stepWithTrailer("S2", "c.txt", "retire\n\nPR-Body: Contracts: additions only (x)")
+	if res, err := Run(ctx, w.env, w.bodyReq()); err != nil || res.PR != 7 {
+		t.Fatalf("create: %+v err %v", res, err)
+	}
+	if !strings.Contains(w.gh.pr.Body, "Contracts: additions only (x)") {
+		t.Fatalf("created body %q", w.gh.pr.Body)
+	}
+
+	w.trailerOnlyStep("S3", "fix body\n\nPR-Body: Contracts: unchanged")
+	req := w.bodyReq()
+	req.PR = 7
+	if res, err := Run(ctx, w.env, req); err != nil || res.Event != nil {
+		t.Fatalf("update: %+v err %v", res, err)
+	}
+	if strings.Contains(w.gh.pr.Body, "additions only") || !strings.Contains(w.gh.pr.Body, "Contracts: unchanged") {
+		t.Fatalf("PR body not corrected: %q", w.gh.pr.Body)
+	}
+}

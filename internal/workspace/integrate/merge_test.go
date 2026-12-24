@@ -184,3 +184,79 @@ func TestSessionBaseRefLetsCoderRebase(t *testing.T) {
 		t.Fatalf("session cannot read the merged file through %s: %q", BaseRef, got)
 	}
 }
+
+// test:squash-merge-back-keeps-trailer-only-step: a repair round that changes
+// no file but carries a new PR-Body trailer still reaches the requirement
+// branch as an empty commit, so the PR body can be corrected (D-605).
+func TestSquashMergeBackKeepsTrailerOnlyStep(t *testing.T) {
+	w := newWorld(t, "main")
+	base := w.sess.Branch
+	ref := StepRefPrefix + "steps/s1"
+
+	w.commitOnBranch("step/s1", base, map[string]string{"one.txt": "1\n"}, "s1 work\n\nPR-Body: Contracts: additions only")
+	w.fetchStep("step/s1", "s1")
+	first, err := w.merge("s1", ref)
+	if err != nil || first.Empty {
+		t.Fatalf("first merge = %+v, %v", first, err)
+	}
+
+	w.commitOnBranch("step/s1", "step/s1", nil, "fix body\n\nPR-Body: Contracts: unchanged")
+	repairHead := w.fetchStep("step/s1", "s1")
+	second, err := w.merge("s1", ref)
+	if err != nil || second.Empty || second.AlreadyMerged || second.SHA == first.SHA {
+		t.Fatalf("trailer-only merge = %+v, %v", second, err)
+	}
+	if got := w.integLine("rev-parse", "refs/heads/"+base); got != second.SHA {
+		t.Fatalf("branch tip %s, want %s", got, second.SHA)
+	}
+	if p := w.integLine("rev-parse", second.SHA+"^"); p != first.SHA {
+		t.Fatalf("parent = %s, want %s", p, first.SHA)
+	}
+	if a, b := w.integLine("rev-parse", second.SHA+"^{tree}"), w.integLine("rev-parse", first.SHA+"^{tree}"); a != b {
+		t.Fatalf("tree changed: %s vs %s", a, b)
+	}
+	if msg := w.integLine("log", "-1", "--format=%B", second.SHA); !strings.Contains(msg, "PR-Body: Contracts: unchanged") ||
+		!strings.Contains(msg, "Step-Head: "+repairHead) {
+		t.Fatalf("message lacks trailers: %q", msg)
+	}
+	if st := w.integLine("status", "--porcelain"); st != "" {
+		t.Fatalf("integration dir dirty:\n%s", st)
+	}
+	lines, err := w.integ.PRBodyLines(context.Background(), "r1")
+	if err != nil || len(lines) != 2 || lines[1] != "Contracts: unchanged" {
+		t.Fatalf("PRBodyLines = %q, %v", lines, err)
+	}
+
+	// The same head again is a no-op.
+	again, err := w.merge("s1", ref)
+	if err != nil || !again.AlreadyMerged || again.SHA != second.SHA {
+		t.Fatalf("repeat = %+v, %v", again, err)
+	}
+}
+
+// test:squash-merge-back-empty-step-without-trailer-stays-empty: a step with
+// no tree change and no new PR-Body line, or only one the branch already says,
+// leaves the branch alone (D-605).
+func TestSquashMergeBackEmptyStepWithoutTrailerStaysEmpty(t *testing.T) {
+	w := newWorld(t, "main")
+	base := w.sess.Branch
+	ref := StepRefPrefix + "steps/s1"
+
+	w.commitOnBranch("step/s1", base, map[string]string{"one.txt": "1\n"}, "s1 work\n\nPR-Body: Contracts: unchanged")
+	w.fetchStep("step/s1", "s1")
+	first, err := w.merge("s1", ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, msg := range []string{"noop", "noop again\n\nPR-Body: Contracts: unchanged"} {
+		w.commitOnBranch("step/s1", "step/s1", nil, msg)
+		w.fetchStep("step/s1", "s1")
+		res, err := w.merge("s1", ref)
+		if err != nil || !res.Empty || res.SHA != first.SHA {
+			t.Fatalf("%q: = %+v, %v", msg, res, err)
+		}
+	}
+	if got := w.integLine("rev-parse", "refs/heads/"+base); got != first.SHA {
+		t.Fatalf("branch moved to %s", got)
+	}
+}

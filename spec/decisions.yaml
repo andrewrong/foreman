@@ -1136,3 +1136,10 @@ decisions:
     enforced_by: "test:sweep-run-dirs-continues-past-remove-error；test:session-repo-create-failure-leaves-no-dir；test:integrate-init-recovers-broken-dir；test:l0-check-group-killed-after-daemon-crash"
     status: active
     # end D-600
+  - id: D-605
+    date: 2026-12-24
+    amends: D-293
+    statement: "（任务 614；事因：R-optdesk-382，第 1 轮提交带 PR-Body: Contracts: additions only (...)，项目 CI 拒绝；修复轮只产出一个带 PR-Body: Contracts: unchanged 的空提交，SquashMergeBack 因步骤树与压缩起点树相同直接返回 Empty，trailer 没有到需求分支，PR 正文保留错误行，CI 再次失败。）D-605 补充 D-293 与 D-137：① 步骤树与压缩起点树相同（没有文件改动）时，SquashMergeBack 先收集压缩起点到步骤头之间提交的 PR-Body trailer；没有 trailer，或这些 trailer 已经是需求分支（默认分支之外）PR-Body 行序列的末尾，仍返回 Empty、分支不动；否则在需求分支 tip 上建一个树相同的空提交，消息带 Step-Head、Step-Id 与这些 PR-Body 行，快进分支并返回它（非 Empty），所以 D-293 的幂等（Step-Id 加 Step-Head）照常成立，下一次组装 PR 正文（D-137，同前缀取最后一行）与 D-235 的推送前更新就改掉旧行。② 调用方不变：review 的合回对 Empty 与否都刷新会话视图。③ 未覆盖：没有在真实 GitHub 上跑；rebase 后与 tip 相同的步骤（有改动但已在分支上）仍返回 Empty，不带 trailer。"
+    enforced_by: "test:squash-merge-back-keeps-trailer-only-step；test:squash-merge-back-empty-step-without-trailer-stays-empty；test:pr-body-corrected-by-trailer-only-step"
+    status: active
+    # end D-605

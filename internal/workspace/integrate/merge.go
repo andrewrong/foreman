@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/workspace/git"
@@ -160,7 +161,7 @@ func (d *Dir) SquashMergeBack(ctx context.Context, s MergeSpec) (MergeResult, er
 		return MergeResult{}, err
 	}
 	if stepTree == mbTree {
-		return MergeResult{SHA: tip, Empty: true}, nil
+		return d.trailerOnlyMerge(ctx, s, branch, tip, mb, stepHead)
 	}
 	// The squash drops the coder's commit messages; the PR-Body trailers (D-137)
 	// are carried over so that PRBodyLines can read them from the branch.
@@ -226,4 +227,41 @@ func (d *Dir) withDefaultParent(ctx context.Context, stepID, stepHead, rebased s
 	}
 	return d.r.Line(ctx, d.Path, "commit-tree", rebased+"^{tree}", "-p", rebased, "-p", d.mirrorBase(),
 		"-m", "Merge the default branch\n\nStep-Id: "+stepID+"-sync")
+}
+
+// trailerOnlyMerge handles a step that changes no file. Its PR-Body trailers
+// (D-137) would be lost with the squash, so a step whose trailers say
+// something the requirement branch does not already end with becomes an empty
+// commit on the branch tip carrying them, and the PR body is corrected on the
+// next poll (D-605). Otherwise the step is Empty and the branch is unchanged.
+func (d *Dir) trailerOnlyMerge(ctx context.Context, s MergeSpec, branch, tip, mb, stepHead string) (MergeResult, error) {
+	carried, err := d.trailerLines(ctx, mb+".."+stepHead, PRBodyKey)
+	if err != nil {
+		return MergeResult{}, err
+	}
+	if len(carried) == 0 {
+		return MergeResult{SHA: tip, Empty: true}, nil
+	}
+	have, err := d.trailerLines(ctx, d.mirrorBase()+"..refs/heads/"+branch, PRBodyKey)
+	if err != nil {
+		return MergeResult{}, err
+	}
+	if len(have) >= len(carried) && slices.Equal(have[len(have)-len(carried):], carried) {
+		return MergeResult{SHA: tip, Empty: true}, nil
+	}
+	msg := s.Subject + "\n\nStep-Head: " + stepHead + "\nStep-Id: " + s.StepID
+	for _, l := range carried {
+		msg += "\n" + PRBodyKey + ": " + l
+	}
+	commit, err := d.r.Line(ctx, d.Path, "commit-tree", tip+"^{tree}", "-p", tip, "-m", msg)
+	if err != nil {
+		return MergeResult{}, err
+	}
+	if _, err := d.r.Run(ctx, d.Path, "checkout", "--quiet", "--force", branch); err != nil {
+		return MergeResult{}, err
+	}
+	if _, err := d.r.Run(ctx, d.Path, "merge", "--quiet", "--ff-only", commit); err != nil {
+		return MergeResult{}, err
+	}
+	return MergeResult{SHA: commit}, nil
 }

@@ -1127,6 +1127,7 @@ tests:
 - {"name":"test:pr-body-check-passes-and-opens","covers":["D-165"]}
 - {"name":"test:pr-body-check-unrunnable-holds","covers":["D-165"]}
 - {"name":"test:pr-body-check-unset-unchanged","covers":["D-165"]}
+- {"name":"test:pr-body-corrected-by-trailer-only-step","covers":["D-605"]}
 - {"name":"test:pr-body-derive-applies-lines","covers":["D-258"]}
 - {"name":"test:pr-body-derive-cached-per-head","covers":["D-258"]}
 - {"name":"test:pr-body-derive-failure-holds","covers":["D-258"]}
@@ -1629,6 +1630,8 @@ tests:
 - {"name":"test:spec-conflict-names-merged-prerequisite","covers":["D-512"]}
 - {"name":"test:spec-tests-in-code","covers":["D-303"]}
 - {"name":"test:spec-validate-requirement","covers":["D-003","D-070"]}
+- {"name":"test:squash-merge-back-empty-step-without-trailer-stays-empty","covers":["D-605"]}
+- {"name":"test:squash-merge-back-keeps-trailer-only-step","covers":["D-605"]}
 - {"name":"test:squash-merge-back-repair-head","covers":["D-293"]}
 - {"name":"test:stage-insert-keeps-row-ids","covers":["D-246"]}
 - {"name":"test:stage-reject-edge-routes-to-target-session","covers":["D-246"]}
