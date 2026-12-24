@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"github.com/andrewrong/foreman/internal/cli/clitest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -47,7 +48,7 @@ func TestRunCommandsOverSocket(t *testing.T) {
 			return "已解除全局熔断", nil
 		},
 	}
-	serveSource(t, home, src)
+	clitest.ServeSource(t, home, src)
 
 	for _, tt := range []struct {
 		args []string

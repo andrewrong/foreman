@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/andrewrong/foreman/internal/cli/clicore"
 	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"io"
 	"net"
@@ -29,7 +30,7 @@ func runWeb(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "usage: foreman web")
 		return 2
 	}
-	home, err := foremanHome()
+	home, err := clicore.ForemanHome()
 	if err != nil {
 		fmt.Fprintf(stderr, "foreman web: %v\n", err)
 		return 1

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"github.com/andrewrong/foreman/internal/cli/clitest"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -63,12 +64,12 @@ func TestConfigCheckValidatesCheckTable(t *testing.T) {
 	t.Setenv("FOREMAN_HOME", home)
 	var out, errb bytes.Buffer
 	good := appService + "\n[services.web.check]\noff = [\"error_spike\"]\nquiet_after = \"30m\"\n"
-	if code := run([]string{"config", "check", "--services", writeResult(t, good)}, &out, &errb); code != 0 {
+	if code := run([]string{"config", "check", "--services", clitest.WriteResult(t, good)}, &out, &errb); code != 0 {
 		t.Fatalf("valid check table: exit %d %q", code, errb.String())
 	}
 	bad := appService + "\n[services.web.check]\noff = [\"bogus\"]\n"
 	errb.Reset()
-	if code := run([]string{"config", "check", "--services", writeResult(t, bad)}, &out, &errb); code == 0 || !strings.Contains(errb.String(), `check.off "bogus" is not one of health_fail, error_spike, disk_growth, quiet`) {
+	if code := run([]string{"config", "check", "--services", clitest.WriteResult(t, bad)}, &out, &errb); code == 0 || !strings.Contains(errb.String(), `check.off "bogus" is not one of health_fail, error_spike, disk_growth, quiet`) {
 		t.Fatalf("bad check table: exit %d %q", code, errb.String())
 	}
 }

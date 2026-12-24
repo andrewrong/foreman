@@ -9,7 +9,9 @@ import (
 	"github.com/andrewrong/foreman/internal/cli/clicore"
 	"github.com/andrewrong/foreman/internal/cli/configcmd"
 	"github.com/andrewrong/foreman/internal/cli/daemoncmd"
+	"github.com/andrewrong/foreman/internal/cli/devcmd"
 	"github.com/andrewrong/foreman/internal/cli/keepercmd"
+	"github.com/andrewrong/foreman/internal/cli/opscmd"
 	"github.com/andrewrong/foreman/internal/cli/shipcmd"
 	"io"
 	"os"
@@ -44,9 +46,9 @@ type command func(args []string, stdout, stderr io.Writer) int
 // leak table test (privguard P5) requires an entry for each name.
 func commands() map[string]command {
 	return map[string]command{"version": runVersion, "daemon": daemoncmd.Run, "status": runStatus,
-		"resume": runResume, "continue": runResume, "cancel": runCancel, "answer": runAnswer, "asks": runAsks, "note": runNote, "agy": runAgy, "resume-all": runResumeAll, "req": runReq, "onboard": runOnboard,
-		"keeper": runKeeper, "deploy": runDeploy, "restart": runRestart, "stop": runStop, "start": runStart, "logs": runLogs, "result": runResult, "runs": runRuns, "l0": runL0,
-		"verify": runVerify, "hook": runHook, "draft": runDraft, "config": configcmd.Run, "ship": shipcmd.Run, "source": runSource, "prod": runProd, "window": runWindow, "quota": runQuota, "worktree": runWorktree, "privguard": runPrivguard, "web": runWeb, "release": runRelease, "tools": runTools}
+		"resume": runResume, "continue": runResume, "cancel": runCancel, "answer": opscmd.Answer, "asks": runAsks, "note": opscmd.Note, "agy": opscmd.Agy, "resume-all": runResumeAll, "req": runReq, "onboard": runOnboard,
+		"keeper": runKeeper, "deploy": runDeploy, "restart": runRestart, "stop": runStop, "start": runStart, "logs": opscmd.Logs, "result": devcmd.Result, "runs": opscmd.Runs, "l0": devcmd.L0,
+		"verify": devcmd.Verify, "hook": devcmd.Hook, "draft": devcmd.Draft, "config": configcmd.Run, "ship": shipcmd.Run, "source": devcmd.Source, "prod": opscmd.Prod, "window": devcmd.Window, "quota": devcmd.Quota, "worktree": devcmd.Worktree, "privguard": devcmd.Privguard, "web": runWeb, "release": devcmd.Release, "tools": devcmd.Tools}
 }
 
 const usage = "usage: foreman version | daemon | status | resume <req> [--reason <text>] | continue <req> [--reason <text>] | cancel <req> | answer <Q-id> <option-id> [--reason <text>] | asks | note <text> | note list | note done <id> | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | onboard rehearse <project> | keeper | deploy <service> [commit] | restart <service> | stop <service> | start <service> | logs <service> [--tail N] [--since D] | result check <result.json> | runs waste [--since 24h] | runs time <req> | verify [--full] [--plan] | cpu [--weight auto|light|medium|heavy] -- <command> [args...] | hook pre-commit | draft check <file>... | draft submit <file> | config check [--services <file>] | config propose <service> <key> <value> --reason <text> [--by <name>] | config propose-service <name> --file <toml> --reason <text> [--by <name>] | config proposal <id> | source fetch <owner/repo> --dir <path> | prod [--as <name>] <project> list|log|sql|http|audit | ship [--dry-run] [--check [--with <branch>]...] [--no-deploy] [--only-deploy] [--skip size|deadcode|advisor] [--no-red-check <branch>] <branch>... | worktree sweep [--repo <dir>] [--under <subdir>] [--idle <duration>] [--apply] | privguard scan <dir> | web | window add <id> | window <id> [-c] | window note <id> <text|-> | window list"
@@ -198,23 +200,23 @@ func runLifecycle(name string, req func(home, service string) error, done string
 // tracking-only project, created by the daemon.
 func runReq(args []string, stdout, stderr io.Writer) int {
 	if len(args) >= 4 && args[0] == "after" && (args[1] == "add" || args[1] == "rm") {
-		return runSocket("req after", func(ctx context.Context, socket string) (string, error) {
+		return clicore.RunSocket("req after", func(ctx context.Context, socket string) (string, error) {
 			return client.ReqAfter(ctx, socket, args[1], args[2], args[3:])
 		}, stdout, stderr)
 	}
 	if len(args) == 3 && args[0] == "priority" {
-		return runSocket("req priority", func(ctx context.Context, socket string) (string, error) {
+		return clicore.RunSocket("req priority", func(ctx context.Context, socket string) (string, error) {
 			return client.ReqPriority(ctx, socket, args[1], args[2])
 		}, stdout, stderr)
 	}
 	if len(args) == 1 && args[0] != "" && args[0] != "add" && args[0] != "after" && args[0] != "priority" {
-		return runReqShow(args[0], stdout, stderr)
+		return opscmd.ReqShow(args[0], stdout, stderr)
 	}
 	if len(args) != 3 || args[0] != "add" || args[1] == "" || args[2] == "" {
 		fmt.Fprintln(stderr, `usage: foreman req add <project> "<title>" | foreman req after add|rm <req> <prereq>... | foreman req priority <req> <P0..P3> | foreman req <req-id>`)
 		return 2
 	}
-	return runSocket("req", func(ctx context.Context, socket string) (string, error) {
+	return clicore.RunSocket("req", func(ctx context.Context, socket string) (string, error) {
 		return client.AddRequirement(ctx, socket, args[1], args[2])
 	}, stdout, stderr)
 }
@@ -271,7 +273,7 @@ func runResume(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	// D-441: the reason is guidance for the requirement's next coder Run.
-	return runSocket("resume", func(ctx context.Context, socket string) (string, error) {
+	return clicore.RunSocket("resume", func(ctx context.Context, socket string) (string, error) {
 		return client.Resume(ctx, socket, pos[0], reason)
 	}, stdout, stderr)
 }
@@ -285,7 +287,7 @@ func runAsks(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "usage: foreman asks")
 		return 2
 	}
-	return runSocket("asks", client.Asks, stdout, stderr)
+	return clicore.RunSocket("asks", client.Asks, stdout, stderr)
 }
 
 func runResumeAll(args []string, stdout, stderr io.Writer) int {
@@ -293,7 +295,7 @@ func runResumeAll(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "usage: foreman resume-all")
 		return 2
 	}
-	return runSocket("resume-all", func(ctx context.Context, socket string) (string, error) {
+	return clicore.RunSocket("resume-all", func(ctx context.Context, socket string) (string, error) {
 		return client.ResumeAll(ctx, socket)
 	}, stdout, stderr)
 }
@@ -303,26 +305,5 @@ func runReqCommand(name string, do func(ctx context.Context, socket, req string)
 		fmt.Fprintf(stderr, "usage: foreman %s <requirement id>\n", name)
 		return 2
 	}
-	return runSocket(name, func(ctx context.Context, socket string) (string, error) { return do(ctx, socket, args[0]) }, stdout, stderr)
-}
-
-func runSocket(name string, do func(ctx context.Context, socket string) (string, error), stdout, stderr io.Writer) int {
-	home, err := foremanHome()
-	if err != nil {
-		fmt.Fprintf(stderr, "foreman %s: %v\n", name, err)
-		return 1
-	}
-	return runSocketAt(name, server.SocketPath(home), do, stdout, stderr)
-}
-
-// runSocketAt runs one call over the given socket and prints its answer or
-// its error.
-func runSocketAt(name, socket string, do func(ctx context.Context, socket string) (string, error), stdout, stderr io.Writer) int {
-	msg, err := do(context.Background(), socket)
-	if err != nil {
-		fmt.Fprintf(stderr, "foreman %s: %v\n", name, err)
-		return 1
-	}
-	fmt.Fprintln(stdout, msg)
-	return 0
+	return clicore.RunSocket(name, func(ctx context.Context, socket string) (string, error) { return do(ctx, socket, args[0]) }, stdout, stderr)
 }

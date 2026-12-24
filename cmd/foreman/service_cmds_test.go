@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"github.com/andrewrong/foreman/internal/cli/keepercmd"
+	"github.com/andrewrong/foreman/internal/cli/opscmd"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -27,7 +28,7 @@ func (dk *dockerKeeper) logs(t *testing.T, name string, flags ...string) string 
 	t.Helper()
 	t.Setenv("FOREMAN_HOME", dk.home)
 	var out, errb bytes.Buffer
-	if code := runLogsAt(dk.clk, append([]string{name}, flags...), &out, &errb); code != 0 {
+	if code := opscmd.LogsAt(dk.clk, append([]string{name}, flags...), &out, &errb); code != 0 {
 		t.Fatalf("foreman logs %s %v: exit %d %q", name, flags, code, errb.String())
 	}
 	return out.String()
@@ -122,7 +123,7 @@ func TestInstallLifecycleRefused(t *testing.T) {
 	}
 	t.Setenv("FOREMAN_HOME", dk.home)
 	var out, errb bytes.Buffer
-	if code := runLogsAt(dk.clk, []string{"tool"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "服务 tool 是安装型服务，没有进程，也就没有日志") {
+	if code := opscmd.LogsAt(dk.clk, []string{"tool"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "服务 tool 是安装型服务，没有进程，也就没有日志") {
 		t.Fatalf("logs of an install service: exit %d %q", code, errb.String())
 	}
 }
@@ -191,13 +192,13 @@ func TestLogsCommandUsage(t *testing.T) {
 		{[]string{"ollama"}, 1, "服务 ollama 还没有日志文件"},
 	} {
 		var out, errb bytes.Buffer
-		if code := runLogsAt(dk.clk, c.args, &out, &errb); code != c.code || !strings.Contains(errb.String(), c.err) {
+		if code := opscmd.LogsAt(dk.clk, c.args, &out, &errb); code != c.code || !strings.Contains(errb.String(), c.err) {
 			t.Errorf("%v: exit %d %q, want exit %d containing %q", c.args, code, errb.String(), c.code, c.err)
 		}
 	}
 	testkit.WriteFileMode(t, filepath.Join(dk.home, "services", "ollama", "logs", "ollama.log"), "plain line\n", 0o644)
 	var out, errb bytes.Buffer
-	if code := runLogsAt(dk.clk, []string{"ollama", "--since", "1h"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "服务 ollama 的日志读取失败：") || !strings.Contains(errb.String(), "no line of the log starts with one") {
+	if code := opscmd.LogsAt(dk.clk, []string{"ollama", "--since", "1h"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "服务 ollama 的日志读取失败：") || !strings.Contains(errb.String(), "no line of the log starts with one") {
 		t.Errorf("--since over a stampless log: exit %d %q", code, errb.String())
 	}
 }

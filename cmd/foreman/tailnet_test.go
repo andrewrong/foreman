@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/andrewrong/foreman/internal/cli/clitest"
 	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"maps"
 	"os"
@@ -46,7 +47,7 @@ func noteBox(t *testing.T, home string) *[]string {
 		*notes = append(*notes, from+": "+text)
 		return "ok", nil
 	}
-	serveSource(t, home, server.Source{Notes: &server.NoteHooks{Add: add}})
+	clitest.ServeSource(t, home, server.Source{Notes: &server.NoteHooks{Add: add}})
 	return notes
 }
 

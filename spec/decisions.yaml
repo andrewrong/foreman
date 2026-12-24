@@ -1223,3 +1223,9 @@ decisions:
     enforced_by: "check:size-limits"
     status: active
     # end D-611
+  - id: D-612
+    date: 2026-12-25
+    statement: "（任务 623，owner 批准的重构，kind refactor，无行为变化；承接 D-608、D-609、D-610、D-611 的拆分计划，不修改它们。）第五刀（最后一刀）：internal/cli/devcmd 收开发会话与仓库侧小命令（draft、l0、privguard、release、tools、source、verify、hook、worktree、result、window、quota），internal/cli/opscmd 收面向 daemon 与 owner 的小命令（answer、note、agy、prod、logs、req、runs），原样搬迁，按职责拆成两个 package 以守 C-03；clicore 增加 ForemanHome 与 RunSocket/RunSocketAt（原 main 里的 foremanHome、runSocket），clitest 增加 ServeSource、WriteWindow、WriteResult 与结果样例常量。只依赖这些命令的测试搬到外部测试包（devcmd_test、opscmd_test，名字不变），其 run 分派由各包内的 glue_test.go 逐条转调导出函数；需要未导出符号的测试经 export_test.go 取用。留在 main 的：web（D-490）与入口分派 run/commands；经真实二进制或分派才有意义的测试（leak、main、window 与 home 的 TestMain 重新执行、stop hook 构建二进制、TestForemanHomeFromBinary、keeper/docker/config/ship 的 run 测试）。cmd/foreman 到此只留入口、web 与分派。未覆盖：commands() 表项那一层仍由 leak 表测试覆盖；真实 foremand 与 keeper 未在本任务重跑。"
+    enforced_by: "check:size-limits"
+    status: active
+    # end D-612
