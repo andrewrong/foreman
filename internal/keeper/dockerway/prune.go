@@ -17,9 +17,6 @@ import (
 	"github.com/andrewrong/foreman/internal/keeper/services"
 )
 
-// DefaultPruneEvery is the cadence of the image prune when none is configured.
-const DefaultPruneEvery = 7 * 24 * time.Hour
-
 // pruneCallTimeout bounds each docker call of a prune.
 const pruneCallTimeout = 2 * time.Minute
 
@@ -67,7 +64,7 @@ type Pruner struct {
 	Runner Runner
 	Clock  clock.Clock
 	Home   string
-	Config func() PruneConfig
+	Config PruneConfig // read once at keeper start; changes need a restart (D-602)
 	// Notify tells the owner (Chinese); Logf is the keeper's log.
 	Notify func(string)
 	Logf   func(string, ...any)
@@ -88,13 +85,9 @@ type pImage struct {
 // Poll is run by the keeper each round; it does something only when the
 // interval since the last run has passed. A failure is logged, never raised.
 func (p *Pruner) Poll(ctx context.Context, all []*services.Service) {
-	cfg := p.Config()
-	every := cfg.Interval
-	if every <= 0 {
-		every = DefaultPruneEvery
-	}
+	cfg := p.Config
 	now := p.Clock.Now()
-	if last, ok := ReadPruneReport(p.Home); ok && now.Sub(last.At) < every || now.Before(p.retryAt) {
+	if last, ok := ReadPruneReport(p.Home); ok && now.Sub(last.At) < cfg.Interval || now.Before(p.retryAt) {
 		return
 	}
 	cands, err := p.plan(ctx, all)
@@ -316,13 +309,13 @@ func (p *Pruner) usedImages(ctx context.Context) (map[string]bool, error) {
 	if len(ids) == 0 {
 		return used, nil
 	}
-	out, err = p.run(ctx, append([]string{"container", "inspect", "--format", "{{.State.Status}}|{{.Image}}"}, ids...)...)
+	out, err = p.run(ctx, append([]string{"container", "inspect", "--format", "{{.Image}}"}, ids...)...)
 	if err != nil {
 		return nil, fmt.Errorf("docker container inspect: %w: %s", err, tail(out, 200))
 	}
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		_, img, ok := strings.Cut(strings.TrimSpace(line), "|")
-		if !ok || img == "" {
+		img := strings.TrimSpace(line)
+		if img == "" {
 			return nil, fmt.Errorf("docker container inspect: unexpected line %q", line)
 		}
 		used[img] = true

@@ -104,7 +104,7 @@ func (f *pruneDocker) containerInfo(ids []string) string {
 	for _, id := range ids {
 		for _, c := range f.ctrs {
 			if c.ID == id {
-				out = append(out, c.State+"|"+c.Image)
+				out = append(out, c.Image)
 			}
 		}
 	}
@@ -121,14 +121,13 @@ func (f *pruneDocker) removed() []string {
 }
 
 type pruneRig struct {
-	home   string
-	dock   *pruneDocker
-	clk    *clock.Fake
-	p      *dockerway.Pruner
-	svcs   []*services.Service
-	notes  []string
-	logs   []string
-	config dockerway.PruneConfig
+	home  string
+	dock  *pruneDocker
+	clk   *clock.Fake
+	p     *dockerway.Pruner
+	svcs  []*services.Service
+	notes []string
+	logs  []string
 }
 
 func at(day int) time.Time { return time.Date(2026, 1, day, 0, 0, 0, 0, time.UTC) }
@@ -165,7 +164,7 @@ func release(t *testing.T, name, image, sha, prev string) *services.Service {
 //	two untagged images: one unused, one in a running container
 func newPruneRig(t *testing.T) *pruneRig {
 	t.Helper()
-	r := &pruneRig{home: t.TempDir(), clk: clock.NewFake(at(1)), config: dockerway.PruneConfig{Interval: week}}
+	r := &pruneRig{home: t.TempDir(), clk: clock.NewFake(at(1))}
 	r.svcs = []*services.Service{
 		release(t, "web", "web", "c0ffee1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "b0b0b0bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
 		release(t, "api", "api", "", ""),
@@ -186,7 +185,7 @@ func newPruneRig(t *testing.T) *pruneRig {
 		{"c3", "running", "sha256:dangrun"},
 	}}
 	r.p = &dockerway.Pruner{Runner: r.dock, Clock: r.clk, Home: r.home,
-		Config: func() dockerway.PruneConfig { return r.config },
+		Config: dockerway.PruneConfig{Interval: week},
 		Notify: func(s string) { r.notes = append(r.notes, s) },
 		Logf:   func(f string, a ...any) { r.logs = append(r.logs, fmt.Sprintf(f, a...)) }}
 	return r
@@ -229,7 +228,7 @@ func TestDockerPruneDryRunListsWithoutDeleting(t *testing.T) {
 // test:docker-prune-apply-keeps-current-previous-and-used
 func TestDockerPruneApplyKeepsCurrentPreviousAndUsed(t *testing.T) {
 	r := newPruneRig(t)
-	r.config.Apply = true
+	r.p.Config.Apply = true
 	r.p.Poll(context.Background(), r.svcs)
 	if got, want := r.dock.removed(), []string{"sha256:dangle", "web:1111111"}; !slices.Equal(got, want) {
 		t.Fatalf("removed %v, want %v", got, want)
@@ -243,7 +242,7 @@ func TestDockerPruneApplyKeepsCurrentPreviousAndUsed(t *testing.T) {
 // test:docker-prune-logs-every-deletion
 func TestDockerPruneLogsEveryDeletion(t *testing.T) {
 	r := newPruneRig(t)
-	r.config.Apply = true
+	r.p.Config.Apply = true
 	r.p.Poll(context.Background(), r.svcs)
 	log := strings.Join(r.logs, "\n")
 	for _, want := range []string{"deleted image sha256:old1 tags=[web:1111111] size=5242880 project=web",
@@ -260,7 +259,7 @@ func TestDockerPruneLogsEveryDeletion(t *testing.T) {
 // test:docker-prune-never-touches-containers
 func TestDockerPruneNeverTouchesContainers(t *testing.T) {
 	r := newPruneRig(t)
-	r.config.Apply = true
+	r.p.Config.Apply = true
 	r.p.Poll(context.Background(), r.svcs)
 	for _, c := range r.dock.calls {
 		switch c[0] {
@@ -280,7 +279,7 @@ func TestDockerPruneNeverTouchesContainers(t *testing.T) {
 func TestDockerPrunePreviousFallsBackToNewest(t *testing.T) {
 	r := newPruneRig(t)
 	r.svcs = []*services.Service{release(t, "web", "web", "c0ffee1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "")}
-	r.config.Apply = true
+	r.p.Config.Apply = true
 	r.p.Poll(context.Background(), r.svcs)
 	// sha256:prev is the newest other web image; 1111111 goes, the rest are used.
 	if got, want := r.dock.removed(), []string{"sha256:dangle", "web:1111111"}; !slices.Equal(got, want) {
@@ -293,7 +292,7 @@ func TestDockerPrunePreviousFallsBackToNewest(t *testing.T) {
 // test:docker-prune-unsure-keeps-everything
 func TestDockerPruneUnsureKeepsEverything(t *testing.T) {
 	r := newPruneRig(t)
-	r.config.Apply = true
+	r.p.Config.Apply = true
 	r.dock.failPS = true
 	r.p.Poll(context.Background(), r.svcs)
 	if got := r.dock.removed(); len(got) != 0 {
@@ -308,7 +307,7 @@ func TestDockerPruneUnsureKeepsEverything(t *testing.T) {
 // test:docker-prune-removal-failure-only-logs
 func TestDockerPruneRemovalFailureOnlyLogs(t *testing.T) {
 	r := newPruneRig(t)
-	r.config.Apply = true
+	r.p.Config.Apply = true
 	r.dock.failRm["web:1111111"] = true
 	r.p.Poll(context.Background(), r.svcs)
 	if got, want := r.dock.removed(), []string{"sha256:dangle"}; !slices.Equal(got, want) {
@@ -342,7 +341,7 @@ func TestDockerPruneRunsOncePerInterval(t *testing.T) {
 	if len(r.dock.calls) == n {
 		t.Fatalf("did not run after the interval")
 	}
-	r.config.Interval = 24 * time.Hour
+	r.p.Config.Interval = 24 * time.Hour
 	n = len(r.dock.calls)
 	r.clk.Advance(24 * time.Hour)
 	r.p.Poll(ctx, r.svcs)

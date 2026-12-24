@@ -237,10 +237,8 @@ func newKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*s
 		},
 		Log: func(text string) { fmt.Fprintln(os.Stderr, text) }}
 	prune := &dockerway.Pruner{Runner: dockerway.ExecRunner{}, Clock: clk, Home: home, Notify: out.Send, // D-602: dry run unless the owner turned it on
-		Config: func() dockerway.PruneConfig {
-			return dockerway.PruneConfig{Apply: eff.Runtime.Docker.Apply, Interval: eff.Runtime.Docker.Interval.D()}
-		},
-		Logf: func(format string, a ...any) { fmt.Fprintf(os.Stderr, format+"\n", a...) }}
+		Config: dockerway.PruneConfig{Apply: eff.Runtime.Docker.Apply, Interval: eff.Runtime.Docker.Interval.D()},
+		Logf:   func(format string, a ...any) { fmt.Fprintf(os.Stderr, format+"\n", a...) }}
 	k.DockerWatch = func(ctx context.Context, all []*services.Service) {
 		watch(ctx, all)
 		prune.Poll(ctx, all)
