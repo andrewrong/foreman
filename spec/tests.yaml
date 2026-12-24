@@ -373,7 +373,7 @@ tests:
 - {"name":"test:config-check-judges-services-candidate","covers":["D-377"]}
 - {"name":"test:config-check-rejects-unknown-section","covers":["D-307"]}
 - {"name":"test:config-check-reports-env-file","covers":["D-461"]}
-- {"name":"test:config-check-validates-candidates","covers":["D-348"]}
+- {"name":"test:config-check-validates-candidates","covers":["D-348","D-609"]}
 - {"name":"test:config-check-validates-check-table","covers":["D-480"]}
 - {"name":"test:config-defaults-generated","covers":["D-074"]}
 - {"name":"test:config-edit-apply-restarts-and-audits","covers":["D-377"]}
@@ -394,7 +394,7 @@ tests:
 - {"name":"test:config-ignores-dot-files","covers":["D-348"]}
 - {"name":"test:config-keys-match-schema","covers":["D-074"]}
 - {"name":"test:config-owner-keys-required","covers":["D-074"]}
-- {"name":"test:config-propose-queues-edit","covers":["D-377"]}
+- {"name":"test:config-propose-queues-edit","covers":["D-377","D-609"]}
 - {"name":"test:config-propose-service-appends-validated-block","covers":["D-467"]}
 - {"name":"test:config-propose-service-applied-through-keeper","covers":["D-467"]}
 - {"name":"test:config-propose-service-judged-and-shown-whole","covers":["D-467"]}
@@ -607,7 +607,7 @@ tests:
 - {"name":"test:env-file-round-trips-values","covers":["D-461"]}
 - {"name":"test:env-join-reverses-split","covers":["D-461"]}
 - {"name":"test:env-move-propose-validates","covers":["D-461"]}
-- {"name":"test:env-move-queues-from-cli","covers":["D-461"]}
+- {"name":"test:env-move-queues-from-cli","covers":["D-461","D-609"]}
 - {"name":"test:env-signature-unwritable-path","covers":["D-386"]}
 - {"name":"test:env-split-accepts-docker-service","covers":["D-474"]}
 - {"name":"test:env-split-accepts-external-service","covers":["D-471"]}

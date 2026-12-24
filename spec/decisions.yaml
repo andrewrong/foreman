@@ -1205,3 +1205,9 @@ decisions:
     enforced_by: "test:keeper-self-declared-over-http；test:keeper-declares-web-service"
     status: active
     # end D-608
+  - id: D-609
+    date: 2026-12-25
+    statement: "（任务 620，owner 批准的重构，kind refactor，无行为变化；承接 D-608 的拆分计划，补充而不修改它（amends 链不能再延长，F8）。）第二刀：internal/cli/configcmd 收 foreman config 子命令族（check、propose、propose-service、env-split、env-join、proposal 及其私有助手，入口 configcmd.Run），原样搬迁；internal/cli/clicore 建立，收 main 与 cli 各 package 共用的 WantsHelp（-h/--help 判断，D-590），避免 configcmd 反向导入 main。依赖方向不变：main 导入 cli 各 package，cli 各 package 不导入 main。调用 run 的 config 测试留在 cmd/foreman（走真实分派），共用夹具已在 clitest。未覆盖：shipcmd、daemoncmd、devcmd 由后续切片建立。"
+    enforced_by: "test:config-check-validates-candidates；test:config-propose-queues-edit；test:env-move-queues-from-cli"
+    status: active
+    # end D-609
