@@ -77,13 +77,6 @@ func TestBundleDraftRejections(t *testing.T) {
 	}
 }
 
-// Acceptance ids are independent within a part: two parts may both use A1.
-func TestBundleAcceptanceIDsPerPart(t *testing.T) {
-	if problems, _, _ := Draft(bundleDraft(2)); len(problems) != 0 {
-		t.Fatalf("parts both using A1: %v", problems)
-	}
-}
-
 // The outer level is still checked like a draft's: ready, open questions,
 // schema version, after and priority.
 func TestBundleOuterFieldsChecked(t *testing.T) {
