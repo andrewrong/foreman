@@ -326,6 +326,7 @@ func logCommand(log *bytes.Buffer, dir string, argv []string) {
 // and runs the L0 commands there under the sandbox policy.
 func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 	head, r := j.Head, j
+	launch.EndStaleGroup(r.RunDir) // D-600: a check a dead daemon left running must not go on beside this one
 	if r.Persistent {
 		// Nothing else uses this Run's TMPDIR: health checks of one directory run one at a time.
 		_ = launch.RemoveShortTmp(r.RunID, r.RunDir)
@@ -389,7 +390,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		cl := env.Launcher.BeginCleanup(pol)
 		cctx, stop := commandContext(ctx, env)
 		began := env.clk().Now()
-		exit, err := env.Launcher.Run(cctx, pol, argv, launch.IO{Stdout: w, Stderr: w, Nice: r.Nice, Dir: st.dir, ExtraEnv: baseEnv(r.Base), SkipIfLinked: st.prepare, Cleanup: cl})
+		exit, err := env.Launcher.RunRecorded(cctx, r.RunDir, pol, argv, launch.IO{Stdout: w, Stderr: w, Nice: r.Nice, Dir: st.dir, ExtraEnv: baseEnv(r.Base), SkipIfLinked: st.prepare, Cleanup: cl})
 		recordCmdTime(env, r, shown, began, env.clk().Now(), exit, err)
 		timedOut := ctx.Err() == nil && context.Cause(cctx) == context.DeadlineExceeded
 		stop()

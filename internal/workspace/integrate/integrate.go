@@ -47,23 +47,35 @@ func Init(ctx context.Context, r *git.Runner, m *session.Mirror, path string, id
 	if _, err := os.Stat(path); err == nil {
 		return nil, fmt.Errorf("integrate: dir exists: %s", path)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, err
-	}
-	if _, err := r.Run(ctx, "", "clone", "--shared", "--no-checkout", "--", m.Dir, path); err != nil {
+	// D-600: made next to path and renamed into place only when complete, so a
+	// failure or crash after the clone leaves no half-made directory for Open to
+	// refuse and for the next start to trip over.
+	stage, finish, err := session.BeginStage(path)
+	if err != nil {
 		return nil, err
 	}
 	d := &Dir{Path: path, Default: def, r: r.WithIdentity(id)}
+	if err := finish(d.clone(ctx, r, m, stage, url)); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// clone makes the integration checkout at dir and points its remotes.
+func (d *Dir) clone(ctx context.Context, r *git.Runner, m *session.Mirror, dir, url string) error {
+	if _, err := r.Run(ctx, "", "clone", "--shared", "--no-checkout", "--", m.Dir, dir); err != nil {
+		return err
+	}
 	for _, args := range [][]string{
 		{"remote", "rename", "origin", "mirror"},
 		{"remote", "add", "origin", url},
 		{"config", "push.default", "nothing"},
 	} {
-		if _, err := d.r.Run(ctx, path, args...); err != nil {
-			return nil, err
+		if _, err := d.r.Run(ctx, dir, args...); err != nil {
+			return err
 		}
 	}
-	return d, nil
+	return nil
 }
 
 // SyncFromMirror updates refs/remotes/mirror/* from the (already updated) mirror.

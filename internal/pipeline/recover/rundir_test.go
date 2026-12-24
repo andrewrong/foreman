@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -205,5 +206,49 @@ func TestStartupReclaimsForeignTagRunDirs(t *testing.T) {
 	}
 	if exists(filepath.Join(tmpRoot, foreign)) || !exists(filepath.Join(tmpRoot, live)) {
 		t.Errorf("foreign (ended) exists=%v, live exists=%v, want false/true", exists(filepath.Join(tmpRoot, foreign)), exists(filepath.Join(tmpRoot, live)))
+	}
+}
+
+// TestSweepRunDirsContinuesPastRemoveError (D-600): one run directory that cannot
+// be removed (here: every one, runs/ is read-only) is reported per entry in the startup line and left for the next start; the
+// sweep goes on with the others and the daemon still starts.
+func TestSweepRunDirsContinuesPastRemoveError(t *testing.T) {
+	ctx := context.Background()
+	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
+	home := shortHome(t)
+	if _, err := Preflight(home, "p"); err != nil {
+		t.Fatal(err)
+	}
+	stores, err := sqlite.Open(ctx, filepath.Join(home, "db"), clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stores.Close() })
+	for _, id := range []string{"aaa", "bad", "zzz"} { // runs of no row: all ended
+		mkfile(t, filepath.Join(home, "runs", id, "f"))
+	}
+	// Without write permission on runs/ no entry can be unlinked: every removal fails.
+	runs := filepath.Join(home, "runs")
+	if err := os.Chmod(runs, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(runs, 0o700) })
+	if os.Geteuid() == 0 {
+		t.Skip("root removes anything")
+	}
+	led := ledger.New()
+	g := gate.New(gate.Options{Clock: clk, Config: meter.DefaultConfig(), Meters: meter.NewStore(), Ledger: led})
+	rep, err := Startup(ctx, Deps{Stores: stores, Gate: g, Ledger: led, Project: "p", Home: home})
+	if err != nil {
+		t.Fatalf("a run directory that cannot be removed failed the start: %v", err)
+	}
+	for id, want := range map[string]bool{"aaa": true, "bad": true, "zzz": true} {
+		if got := exists(filepath.Join(home, "runs", id)); got != want {
+			t.Errorf("runs/%s exists = %v, want %v", id, got, want)
+		}
+	}
+	last := rep.Checks[len(rep.Checks)-1]
+	if last.Name != "run-dirs" || !last.OK || !strings.Contains(last.Detail, "runs/aaa") || !strings.Contains(last.Detail, "runs/zzz") || !strings.Contains(last.Detail, "permission denied") {
+		t.Errorf("last startup line = %s, want it to name the entry and the error", last)
 	}
 }

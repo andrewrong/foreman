@@ -188,11 +188,15 @@ func Startup(ctx context.Context, d Deps) (*Report, error) {
 		return rep, err
 	}
 	add(Check{Name: "ledger", OK: true, Detail: fmt.Sprintf("%d reservation(s) rebuilt from Runs", n)})
-	swept, err := SweepRunDirs(ctx, d)
+	swept, failed, err := SweepRunDirs(ctx, d)
 	if err != nil {
 		return rep, err
 	}
-	add(Check{Name: "run-dirs", OK: true, Detail: fmt.Sprintf("%d run directory(ies) of ended Runs removed", swept)})
+	detail := fmt.Sprintf("%d run directory(ies) of ended Runs removed", swept)
+	if len(failed) > 0 { // D-600: left for the next start, never a reason not to start
+		detail += fmt.Sprintf("; %d could not be removed and stay for the next start: %s", len(failed), strings.Join(failed, "; "))
+	}
+	add(Check{Name: "run-dirs", OK: true, Detail: detail})
 	return rep, nil
 }
 

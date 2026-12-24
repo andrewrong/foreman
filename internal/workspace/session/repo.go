@@ -51,9 +51,22 @@ func Create(ctx context.Context, r *git.Runner, m *Mirror, dir string, spec Spec
 	if _, err := os.Stat(dir); err == nil {
 		return nil, fmt.Errorf("session: repo dir exists: %s", dir)
 	}
-	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+	// D-600: built next to dir and renamed into place only when complete, so a
+	// failure or crash after the clone leaves nothing at dir to block the retry.
+	stage, finish, err := BeginStage(dir)
+	if err != nil {
 		return nil, err
 	}
+	repo, err := build(ctx, r, m, stage, branch, sha, spec)
+	if err := finish(err); err != nil {
+		return nil, err
+	}
+	repo.Dir = dir
+	return repo, nil
+}
+
+// build clones the mirror into dir and sets the session repo up there.
+func build(ctx context.Context, r *git.Runner, m *Mirror, dir, branch, sha string, spec Spec) (*Repo, error) {
 	if _, err := r.Run(ctx, "", "clone", "--shared", "--branch", spec.BaseBranch, "--", m.Dir, dir); err != nil {
 		return nil, err
 	}

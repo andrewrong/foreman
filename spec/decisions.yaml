@@ -1130,3 +1130,9 @@ decisions:
     enforced_by: "test:go-cache-trim-spares-recent-entries"
     status: active
     # end D-596
+  - id: D-600
+    date: 2026-12-24
+    statement: "（任务 610；原则 RAII：foreman 取得的每个资源，在每条退出路径（成功、失败、丢弃、崩溃重启）上都有明确的释放。本条补三处崩溃路径缺口。）① L0 检查的进程组 id 在运行期间记在 run 目录的 l0-group.json（pid 加进程启动时间，防 pid 复用）；同一 run 的检查再次开始时，若记录里的进程组仍活着就先整组 SIGKILL，再启动；命令结束（任何结果）时清除记录。② 会话仓库（workspace/session）与集成目录（workspace/integrate）先克隆并配置到同级 <path>.partial，成功才改名到位；失败即删除暂存目录，开始时也清掉遗留的暂存目录，所以半成品目录不会挡住重试。Open 仍保持严格，不自动删除或移走已存在的目录（避免丢本地未推送的工作）。③ 启动清扫 run 目录时，单个条目删除失败只记入启动报告（run-dirs 检查的 detail 逐条列出），继续清扫其余条目，不让启动失败；留下的条目下次启动再试。限制：Start 与记录之间有极短的窗口，崩溃落在其中时仍靠 TMPDIR 扫描兜底；旧代码留下的半成品目录仍需手工处理。"
+    enforced_by: "test:sweep-run-dirs-continues-past-remove-error；test:session-repo-create-failure-leaves-no-dir；test:integrate-init-recovers-broken-dir；test:l0-check-group-killed-after-daemon-crash"
+    status: active
+    # end D-600

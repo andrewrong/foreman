@@ -89,14 +89,16 @@ func LiveRuns(ctx context.Context, db *sqlite.DB) (map[string]bool, error) {
 // killing in the store. Running sessions (including detached ones waiting to
 // be taken over) keep their directory. It also removes the short TMPDIRs of
 // ended Runs under Deps.TmpRoot (D-102). It returns how many entries it removed.
-func SweepRunDirs(ctx context.Context, d Deps) (int, error) {
+// An entry that cannot be removed does not stop the sweep (D-600): it is named
+// in failed ("runs/<id>: <error>") and the next start tries it again.
+func SweepRunDirs(ctx context.Context, d Deps) (removed int, failed []string, err error) {
 	live, err := LiveRuns(ctx, d.Stores.Work)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
-	removed, err := SweepShortTmp(d.TmpRoot, d.Home, live)
+	removed, err = SweepShortTmp(d.TmpRoot, d.Home, live)
 	if err != nil {
-		return removed, err
+		return removed, nil, err
 	}
 	clk := d.Clock
 	if clk == nil {
@@ -105,31 +107,32 @@ func SweepRunDirs(ctx context.Context, d Deps) (int, error) {
 	gone, err := ReclaimTmp(d.TmpRoot, d.Home, live, clk.Now())
 	removed += len(gone)
 	if err != nil {
-		return removed, err
+		return removed, nil, err
 	}
 	runs, err := filepath.EvalSymlinks(RunsDir(d.Home))
 	if errors.Is(err, os.ErrNotExist) {
-		return removed, nil
+		return removed, nil, nil
 	}
 	if err != nil {
-		return removed, err
+		return removed, nil, err
 	}
 	entries, err := os.ReadDir(runs)
 	if err != nil {
-		return removed, err
+		return removed, nil, err
 	}
 	for _, e := range entries {
 		if live[e.Name()] {
 			continue
 		}
 		if err := removeChild(runs, e.Name()); err != nil {
-			return removed, err
+			failed = append(failed, fmt.Sprintf("runs/%s: %v", e.Name(), err))
+			continue
 		}
 		if _, serr := os.Lstat(filepath.Join(runs, e.Name())); errors.Is(serr, os.ErrNotExist) {
 			removed++
 		}
 	}
-	return removed, nil
+	return removed, failed, nil
 }
 
 // removeTree is os.RemoveAll that, when it fails, first restores owner write
