@@ -11,9 +11,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/harness/claude"
+	"github.com/andrewrong/foreman/internal/ops/cpubudget"
 	"github.com/andrewrong/foreman/internal/ops/ship"
 	"github.com/andrewrong/foreman/internal/shorttmp"
 )
@@ -48,6 +50,9 @@ type Config struct {
 	// scratch dirs live in, so go builds do not write to the system disk.
 	// Empty means the system temp dir and an untouched environment.
 	TmpRoot string
+	// CPU is the shared CPU budget (D-604) every go command and the dead-code
+	// and red-check tools run through; nil runs them unbudgeted.
+	CPU *cpubudget.Budget
 }
 
 // Gate implements ship.Gates.
@@ -91,9 +96,36 @@ func (g *Gate) sh(ctx context.Context, dir string, env []string, name string, ar
 		defer os.RemoveAll(tmp)
 		cmd.Env = append(cmd.Env, "TMPDIR="+tmp, "GOTMPDIR="+tmp, "FOREMAN_TMP_ROOT="+g.tmpRoot())
 	}
+	if job := g.budget(ctx, cmd, name); job != nil {
+		defer job.Done()
+	}
 	defer shorttmp.ShareGoCache(cmd)() // D-599: the cache is in use while the command lives
 	out, err := cmd.CombinedOutput()
 	return string(out), err
+}
+
+// budget fits a go command (weighed by its packages and recorded times) or a
+// heavy tool to the CPU budget; other commands are cheap and left alone. GOMAXPROCS
+// is dropped from the environment so the granted slots decide it. A canceled ctx
+// leaves the command to fail on its own.
+func (g *Gate) budget(ctx context.Context, cmd *exec.Cmd, name string) *cpubudget.Job {
+	if g.CPU == nil {
+		return nil
+	}
+	w := cpubudget.Auto
+	switch {
+	case name == "go":
+	case name != "" && (name == g.DeadcodeBin || name == g.Redcheck):
+		w = cpubudget.Medium
+	default:
+		return nil
+	}
+	cmd.Env = slices.DeleteFunc(cmd.Env, func(kv string) bool { return strings.HasPrefix(kv, "GOMAXPROCS=") })
+	job, err := g.CPU.Prepare(ctx, cmd, w)
+	if err != nil {
+		return nil
+	}
+	return job
 }
 
 func (g *Gate) git(ctx context.Context, args ...string) (string, error) {
@@ -162,14 +194,13 @@ func (g *Gate) Fast(ctx context.Context, _ ship.GateInput) error {
 
 // Slow runs the checks that take minutes and reports every failure at once
 // (D-330): the quality gates (size report, dead code, advisor review, the last running beside the
-// others), vet and test of the relevant packages, and the real-sandbox tests.
+// others) and the real-sandbox tests. The relevant-package vet and test re-run
+// is gone (D-604): CI runs the full suite.
 func (g *Gate) Slow(ctx context.Context, in ship.GateInput) error {
 	q := g.quality(ctx, in)
-	rel := g.relevant(ctx, in)
-	g.verdict("tests", rel, false)
 	srt := g.srt(ctx)
 	g.verdict("srt", srt, len(g.SRT.Tests) == 0)
-	return errors.Join(q, rel, srt)
+	return errors.Join(q, srt)
 }
 
 // verdict prints one line per sub-gate of the slow gate (D-519): PASS, FAIL, or

@@ -150,13 +150,9 @@ func TestShipGateSrtGoRoot(t *testing.T) {
 }
 
 // test:ship-gate-slow-collects-failures (D-330): a failing quality gate does not
-// hide a failing relevant test or sandbox test; Slow reports all of them.
+// hide a failing sandbox test; Slow reports all of them.
 func TestShipGateSlowCollectsFailures(t *testing.T) {
 	r := newRepo(t)
-	r.write("b/b.go", "package b\n\nimport \"example.com/t/a\"\n\nfunc B() int { return a.A() }\n")
-	r.write("b/b_test.go", "package b\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) {\n\tif B() != 1 {\n\t\tt.Fatal(\"B changed\")\n\t}\n}\n")
-	r.git("add", "-A")
-	r.git("commit", "-q", "-m", "add b")
 	in := r.branch("task/rel", "rel", map[string]string{"a/a.go": "package a\n\nfunc A() int { return 2 }\n"})
 	r.merge(in)
 	r.g.Config.DeadcodeBin = stubDeadcode(t, "echo 'a/a.go:3:6: unreachable func: Fresh'")
@@ -165,7 +161,7 @@ func TestShipGateSlowCollectsFailures(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Slow passed\n%s", r.out)
 	}
-	for _, want := range []string{"a/a.go: unreachable func: Fresh", "example.com/t/b", "sandbox tests not passed"} {
+	for _, want := range []string{"a/a.go: unreachable func: Fresh", "sandbox tests not passed"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("missing %q in:\n%v", want, err)
 		}

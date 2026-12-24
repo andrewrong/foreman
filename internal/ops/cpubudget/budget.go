@@ -1,0 +1,207 @@
+// Package cpubudget keeps local test runs from starving the owner's machine
+// (D-604). Runners ask for slots; a slot is a flock on a file in a directory
+// shared by every window, so the kernel frees it when the holder dies. The
+// number of slots on offer is computed from the machine: cores, minus a reserve
+// for the owner, minus the load that is not ours. Requests that do not fit wait
+// in a FIFO queue; light runs need no slot.
+package cpubudget
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync/atomic"
+	"time"
+
+	"github.com/shirou/gopsutil/v4/load"
+	"golang.org/x/sys/unix"
+
+	"github.com/andrewrong/foreman/internal/clock"
+)
+
+// Poll is how often a waiting request looks at the slots again.
+const Poll = 2 * time.Second
+
+// MaxWait is how long a request waits for the slots it asked for before it
+// settles for Config.MediumSlots.
+const MaxWait = 10 * time.Minute
+
+// Config holds the tunable numbers; the zero Config means DefaultConfig.
+type Config struct {
+	Reserve     int           // cores kept for the owner
+	Floor       int           // the budget never drops below this
+	MediumSlots int           // slots of a medium run
+	HeavySlots  int           // slots of a heavy run
+	LightProcs  int           // GOMAXPROCS of a light run (it holds no slot)
+	MaxWait     time.Duration // wait before a larger request settles for MediumSlots
+	LightWall   time.Duration // recorded time below which a package is light
+	HeavyWall   time.Duration // recorded time from which a package is heavy
+}
+
+// DefaultConfig returns the defaults.
+func DefaultConfig() Config {
+	return Config{Reserve: 4, Floor: 2, MediumSlots: 2, HeavySlots: 4, LightProcs: 2,
+		MaxWait: MaxWait, LightWall: 10 * time.Second, HeavyWall: 60 * time.Second}
+}
+
+// Budget hands out slots. Load and Cores are seams (default: the machine's
+// 1-minute load average and core count).
+type Budget struct {
+	Dir    string
+	Clock  clock.Clock
+	Load   func() float64
+	Cores  func() int
+	Config Config
+
+	seq atomic.Uint64 // makes tickets of one process distinct
+}
+
+// Lease is a set of held slots. Children started with the lease's files as
+// ExtraFiles keep the slots until they exit.
+type Lease struct{ files []*os.File }
+
+// Release closes the launcher's copy of every slot file.
+func (l *Lease) Release() {
+	for _, f := range l.files {
+		f.Close()
+	}
+	l.files = nil
+}
+
+func (b *Budget) cfg() Config {
+	if b.Config == (Config{}) {
+		return DefaultConfig()
+	}
+	return b.Config
+}
+
+func (b *Budget) cores() int {
+	if b.Cores != nil {
+		return b.Cores()
+	}
+	return numCPU()
+}
+
+func (b *Budget) load() float64 {
+	if b.Load != nil {
+		return b.Load()
+	}
+	a, err := load.Avg()
+	if err != nil {
+		return 0
+	}
+	return a.Load1
+}
+
+// Acquire waits for n slots. n <= 0 is a light run and returns at once. A
+// request that has waited MaxWait settles for MediumSlots when it asked for
+// more. It returns an error only when ctx ends (the queue place is then freed)
+// or the slot directory cannot be used.
+func (b *Budget) Acquire(ctx context.Context, n int) (*Lease, error) {
+	if n <= 0 {
+		return &Lease{}, nil
+	}
+	cfg := b.cfg()
+	qdir := filepath.Join(b.Dir, "queue")
+	if err := os.MkdirAll(qdir, 0o700); err != nil {
+		return nil, err
+	}
+	start := b.Clock.Now()
+	name := fmt.Sprintf("%020d-%010d-%d", start.UnixNano(), b.seq.Add(1), os.Getpid())
+	ticket, err := os.OpenFile(filepath.Join(qdir, name), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { ticket.Close(); os.Remove(ticket.Name()) }()
+	if err := unix.Flock(int(ticket.Fd()), unix.LOCK_EX); err != nil {
+		return nil, err
+	}
+	for {
+		want := n
+		if want > cfg.MediumSlots && b.Clock.Now().Sub(start) >= cfg.MaxWait {
+			want = cfg.MediumSlots
+		}
+		if isHead(qdir, name) {
+			if files, ok := b.take(want, cfg); ok {
+				return &Lease{files: files}, nil
+			}
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-b.Clock.After(Poll):
+		}
+	}
+}
+
+// isHead reports whether no live ticket is ahead of name; tickets whose owner
+// died (their lock is free) are removed on the way.
+func isHead(qdir, name string) bool {
+	ents, err := os.ReadDir(qdir)
+	if err != nil {
+		return true
+	}
+	var names []string
+	for _, e := range ents {
+		names = append(names, e.Name())
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		if n >= name {
+			break
+		}
+		p := filepath.Join(qdir, n)
+		f, err := os.OpenFile(p, os.O_RDWR, 0o600)
+		if err != nil {
+			continue
+		}
+		if unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB) == nil {
+			os.Remove(p) // stale
+			f.Close()
+			continue
+		}
+		f.Close()
+		return false
+	}
+	return true
+}
+
+// take tries once to lock want slot files within the current budget.
+func (b *Budget) take(want int, cfg Config) ([]*os.File, bool) {
+	cores := b.cores()
+	nfiles := max(cores, cfg.Floor, want)
+	if err := os.MkdirAll(b.Dir, 0o700); err != nil {
+		return nil, false
+	}
+	var free []*os.File
+	held := 0
+	for i := 0; i < nfiles; i++ {
+		f, err := os.OpenFile(filepath.Join(b.Dir, fmt.Sprintf("slot-%d", i)), os.O_CREATE|os.O_RDWR, 0o600)
+		if err != nil {
+			continue
+		}
+		if unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
+			held++
+			f.Close()
+			continue
+		}
+		free = append(free, f)
+	}
+	foreign := max(0, b.load()-float64(held))
+	capacity := max(cfg.Floor, int(float64(cores-cfg.Reserve)-foreign))
+	if held+want > capacity || len(free) < want {
+		for _, f := range free {
+			f.Close()
+		}
+		return nil, false
+	}
+	for _, f := range free[want:] {
+		f.Close()
+	}
+	return free[:want], true
+}

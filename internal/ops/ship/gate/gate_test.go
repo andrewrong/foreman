@@ -247,27 +247,6 @@ func TestShipGateRedcheck(t *testing.T) {
 	}
 }
 
-// test:ship-gate-relevant-tests (D-267): vet and test run for the packages the
-// merge changed and for their dependents; a failing dependent test fails.
-func TestShipGateRelevantTests(t *testing.T) {
-	r := newRepo(t)
-	r.write("b/b.go", "package b\n\nimport \"example.com/t/a\"\n\nfunc B() int { return a.A() }\n")
-	r.write("b/b_test.go", "package b\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) {\n\tif B() != 1 {\n\t\tt.Fatal(\"B changed\")\n\t}\n}\n")
-	r.git("add", "-A")
-	r.git("commit", "-q", "-m", "add b")
-	ok := r.branch("task/ok2", "ok2", map[string]string{"a/a2.go": "package a\n\nfunc A2() int { return 1 }\n"})
-	r.merge(ok)
-	if err := r.g.relevant(context.Background(), ok); err != nil {
-		t.Fatalf("unchanged behaviour: %v\n%s", err, r.out)
-	}
-	in := r.branch("task/rel", "rel", map[string]string{"a/a.go": "package a\n\nfunc A() int { return 2 }\n"})
-	r.merge(in)
-	err := r.g.relevant(context.Background(), in)
-	if err == nil || !strings.Contains(err.Error(), "example.com/t/b") {
-		t.Errorf("dependent package test must fail: %v", err)
-	}
-}
-
 // test:ship-gate-srt (D-267): every listed sandbox test must PASS; a skipped one
 // (no srt on the machine) fails the gate instead of passing silently.
 func TestShipGateSrt(t *testing.T) {
