@@ -333,6 +333,7 @@ tests:
 - {"name":"test:claude-statusline-bad-entry-skipped","covers":["D-527"]}
 - {"name":"test:claude-statusline-parse","covers":["D-521"]}
 - {"name":"test:cleaner-removes-only-in-sessions","covers":["D-179"]}
+- {"name":"test:cleaner-removes-requirement-venvs","covers":["D-592"]}
 - {"name":"test:cleanup-end-reaps-session-descendants","covers":["D-442"]}
 - {"name":"test:client-get-passthrough","covers":["D-490"]}
 - {"name":"test:client-post","covers":["D-506"]}
@@ -706,7 +707,6 @@ tests:
 - {"name":"test:health-restart-same-version-keeps-verdict","covers":["D-411"]}
 - {"name":"test:health-restart-unhealthy-forces","covers":["D-411"]}
 - {"name":"test:health-run-dir-made-before-warm-up-gets-the-warm-cache","covers":["D-485"]}
-- {"name":"test:health-run-links-uv-archive-with-new-uv-buckets","covers":["D-581"]}
 - {"name":"test:health-tick-blocked-routine-does-not-skip-paused-project","covers":["D-552"]}
 - {"name":"test:health-tick-paused-project-waits-for-own-runs","covers":["D-552"]}
 - {"name":"test:health-tick-rechecks-paused-project-while-others-busy","covers":["D-552"]}
@@ -1095,6 +1095,7 @@ tests:
 - {"name":"test:policy-mise-data-readable-offline","covers":["D-381"]}
 - {"name":"test:policy-path-orders-toolchain-node-dir-base","covers":["D-532"]}
 - {"name":"test:policy-settings-structure","covers":["D-204"]}
+- {"name":"test:policy-venv-build-writes-only-the-venv","covers":["D-592"]}
 - {"name":"test:poll-interval-config","covers":["D-362"]}
 - {"name":"test:poll-intervals-are-configurable","covers":["D-362"]}
 - {"name":"test:pr-body-check-failure-holds","covers":["D-165"]}
@@ -1407,7 +1408,6 @@ tests:
 - {"name":"test:run-config-snapshot","covers":["C-13"]}
 - {"name":"test:run-dir-removed-after-run","covers":["D-086"]}
 - {"name":"test:run-end-stores-cmd-times","covers":["D-541"]}
-- {"name":"test:run-env-sets-uv-link-mode-only-for-linked-farm","covers":["D-178","D-184","D-581"]}
 - {"name":"test:run-note-infra-falls-back-to-detail","covers":["D-277"]}
 - {"name":"test:run-noter-model-error-keeps-digest","covers":["D-206"]}
 - {"name":"test:run-noter-writes-capped-note","covers":["D-206"]}
@@ -1416,7 +1416,11 @@ tests:
 - {"name":"test:run-record-written-once-per-finished-requirement","covers":["D-194"]}
 - {"name":"test:run-running-at","covers":["D-541"]}
 - {"name":"test:run-usage-json-records-models","covers":["D-586"]}
+- {"name":"test:run-uses-template-of-new-lock-after-rewarm","covers":["D-592"]}
+- {"name":"test:run-with-changed-lock-clones-template-once-and-reuses","covers":["D-592"]}
+- {"name":"test:run-with-unchanged-lock-uses-template-without-venv-or-farm","covers":["D-592"]}
 - {"name":"test:running-run-needs-process","covers":["D-148"]}
+- {"name":"test:runs-creating-the-requirement-venv-together-create-it-once","covers":["D-592"]}
 - {"name":"test:runs-time-check-split","covers":["D-541"]}
 - {"name":"test:runs-time-cmd-times","covers":["D-541"]}
 - {"name":"test:runs-time-command","covers":["D-186"]}
@@ -1482,20 +1486,9 @@ tests:
 - {"name":"test:session-repo-no-upstream","covers":["D-050"]}
 - {"name":"test:session-repo-recreated-after-release","covers":["D-179"]}
 - {"name":"test:session-resume-same-model-only","covers":["D-273"]}
-- {"name":"test:session-run-links-uv-cache-and-drops-foreign-farm-venv","covers":["D-184"]}
 - {"name":"test:session-tail-keeps-end-of-output","covers":["D-200"]}
 - {"name":"test:session-toolchain-from-mise","covers":["D-085"]}
 - {"name":"test:session-usage-carries-model-ids","covers":["D-586"]}
-- {"name":"test:session-venv-kept-when-no-foreign-farm-link","covers":["D-184"]}
-- {"name":"test:session-venv-mixed-farm-is-dropped","covers":["D-184"]}
-- {"name":"test:session-venv-of-live-run-is-kept-and-run-clones","covers":["D-184"]}
-- {"name":"test:session-venv-of-reused-run-dir-is-kept","covers":["D-184"]}
-- {"name":"test:session-venv-owner-pid-file-not-regular-is-unjudgeable","covers":["D-184"]}
-- {"name":"test:session-venv-removal-failure-falls-back-to-clone","covers":["D-184"]}
-- {"name":"test:session-venv-scan-bound-falls-back-to-clone","covers":["D-184"]}
-- {"name":"test:session-venv-stat-error-falls-back-to-clone","covers":["D-184"]}
-- {"name":"test:session-venv-too-many-owners-is-unjudgeable","covers":["D-184"]}
-- {"name":"test:session-venv-unreadable-lib-falls-back-to-clone","covers":["D-184"]}
 - {"name":"test:sessions-capture-restore-sweep","covers":["D-230"]}
 - {"name":"test:sessions-keep-only-latest-transcript","covers":["D-233"]}
 - {"name":"test:ship-advisor-complete-input","covers":["D-334"]}
@@ -1616,7 +1609,6 @@ tests:
 - {"name":"test:stage-rows-equal-spec-rows","covers":["D-246"]}
 - {"name":"test:stage-table-has-no-duplicate-rows","covers":["D-246"]}
 - {"name":"test:stages-have-no-author","covers":["D-282"]}
-- {"name":"test:stale-farm-link-removal-leaves-target-alone","covers":["D-178"]}
 - {"name":"test:stale-herdr-daemon-wiring","covers":["D-574"]}
 - {"name":"test:stale-herdr-notified-once","covers":["D-574"]}
 - {"name":"test:stale-herdr-waits-for-quiet-hours-and-survives-restart","covers":["D-574"]}
@@ -1841,9 +1833,6 @@ tests:
 - {"name":"test:usage-limit-reset-time","covers":["D-173"]}
 - {"name":"test:usage-limit-result-is-quota-outcome","covers":["D-173"]}
 - {"name":"test:user-ns-refused-reads-sysctls","covers":["D-503"]}
-- {"name":"test:uv-cache-farm-links-entries-below-the-top-level","covers":["D-178"]}
-- {"name":"test:uv-cache-farm-treats-buckets-by-family","covers":["D-581"]}
-- {"name":"test:uv-cache-unknown-layout-falls-back-to-clone","covers":["D-178","D-581"]}
 - {"name":"test:verify-cli-passes-flags","covers":["D-469"]}
 - {"name":"test:verify-conditional-suite-triggers","covers":["D-225"]}
 - {"name":"test:verify-never-runs-all-packages","covers":["D-225"]}
@@ -1866,6 +1855,8 @@ tests:
 - {"name":"test:wait-cause-logged-on-change","covers":["D-186"]}
 - {"name":"test:wake-sent-is-logged","covers":["D-457"]}
 - {"name":"test:wake-skips-when-mailbox-unreadable","covers":["D-457"]}
+- {"name":"test:warm-adds-uv-template-to-version-without-record","covers":["D-592"]}
+- {"name":"test:warm-builds-read-only-uv-template-keyed-by-lock","covers":["D-592"]}
 - {"name":"test:warm-cache-runs-no-project-code","covers":["D-089"]}
 - {"name":"test:warm-inputs-include-bun-lock","covers":["D-349"]}
 - {"name":"test:warm-plain-directory-becomes-version-without-rebuild","covers":["D-178"]}

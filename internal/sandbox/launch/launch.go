@@ -144,7 +144,7 @@ func Command(settingsPath string, argv []string) []string {
 // Start writes the settings file (0600) into the run tmp and starts argv
 // inside the sandbox with exactly the policy environment, in the session repo.
 func (l Launcher) Start(ctx context.Context, pol policy.Policy, argv []string, io IO) (Process, error) {
-	spec, err := l.spec(pol, argv, io)
+	spec, err := l.spec(ctx, pol, argv, io)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +181,7 @@ func (p *leasedProc) Wait() (Exit, error) {
 }
 
 // spec resolves argv, policy and streams into the process to start.
-func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
+func (l Launcher) spec(ctx context.Context, pol policy.Policy, argv []string, io IO) (Spec, error) {
 	if l.SrtPath == "" && !l.PassThrough {
 		return Spec{}, errors.New("launch: srt path not set")
 	}
@@ -202,6 +202,7 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 			lease.Close()
 		}
 	}()
+	pol, uvEnv := l.uvEnv(ctx, pol, lease, io) // D-592: may add a read dir, so before the settings
 	settings, err := pol.SettingsJSON()
 	if err != nil {
 		return Spec{}, err
@@ -225,9 +226,7 @@ func (l Launcher) spec(pol policy.Policy, argv []string, io IO) (Spec, error) {
 		return Spec{}, err
 	}
 	base := pol.Env()
-	if uvLinkedFarm(pol) {
-		base = append(base, uvLinkEnv) // reserved: an ExtraEnv entry of that name is refused
-	}
+	base = append(base, uvEnv...) // reserved: an ExtraEnv entry of these names is refused
 	env, err := mergeEnv(base, io.ExtraEnv)
 	if err != nil {
 		return Spec{}, err

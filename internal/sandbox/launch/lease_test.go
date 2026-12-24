@@ -257,35 +257,6 @@ func TestPlantedCacheLinkIsReplacedNotFilled(t *testing.T) {
 	}
 }
 
-// TestStaleFarmLinkRemovalLeavesTargetAlone: dropStaleFarms must remove a
-// planted link, never what it points at.
-func TestStaleFarmLinkRemovalLeavesTargetAlone(t *testing.T) {
-	t.Parallel()
-	e := newCacheEnv(t)
-	pol := e.policy(t)
-	outside := filepath.Join(e.root, "outside")
-	if err := os.MkdirAll(filepath.Join(outside, uvLinked), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	keep := filepath.Join(outside, uvLinked, "keep")
-	if err := os.WriteFile(keep, []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range pol.LangCaches() {
-		dst := pol.LangCache(name)
-		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if os.Symlink(outside, dst) != nil {
-			t.Fatal("symlink")
-		}
-	}
-	dropStaleFarms(pol)
-	if !exists(keep) {
-		t.Fatal("dropStaleFarms removed the target of a planted link")
-	}
-}
-
 // TestLeaseFileIsOutsideTheReadableVersion: D-178 ③, nothing inside a version
 // (readable by sessions) is a lock a session could hold exclusively; a lock held
 // on a lease file by someone else makes the launch fail within bounded retries
