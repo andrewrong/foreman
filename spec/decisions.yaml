@@ -1058,3 +1058,10 @@ decisions:
     enforced_by: "test:privguard-reserved-hosts-are-not-hits；test:privguard-env-templates-allowed-others-forbidden；test:privguard-small-assets-allowed；test:privguard-url-credentials-of-fake-hosts-are-not-hits；test:privguard-gitleaks-allow-marker；test:privguard-pem-without-key-material-is-not-a-hit；test:privguard-relaxed-rules-through-push-gate；test:rehearsal-privguard-relaxed-rules"
     status: active
     # end D-589
+  - id: D-590
+    date: 2026-12-24
+    amends: D-478
+    statement: "（任务 601；owner 批准，2026-12-24：“无参数不得重启 foreman 自己，须显式写服务名”；补充 D-161 的重启入口，D-161 与 D-478 的命令格式随之收紧；事因：agent 为查看用法运行了无参数的 foreman restart，foreman 自己随之重启）D-590：① foreman restart、foreman start、foreman stop 都必须写明服务名；不带服务名时只向 stderr 打印中文用法（foreman restart <服务名>），退出码 2，不向 keeper 写任何请求。D-161 的“默认 foreman”取消：重启 foreman 自己要写 foreman restart foreman。② -h 与 --help 只向 stdout 打印同一用法（foreman config env-split|env-join 打印各自用法），退出码 0，不做任何事，也不把它当作服务名。③ 其余行为（排空、健康检查、owner 停止标记）不变。"
+    enforced_by: "test:restart-command-queues-keeper-restart"
+    status: active
+    # end D-590

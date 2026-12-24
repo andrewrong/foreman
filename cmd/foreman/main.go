@@ -43,7 +43,7 @@ func commands() map[string]command {
 		"verify": runVerify, "hook": runHook, "draft": runDraft, "config": runConfig, "ship": runShip, "source": runSource, "prod": runProd, "window": runWindow, "quota": runQuota, "worktree": runWorktree, "privguard": runPrivguard, "web": runWeb, "release": runRelease, "tools": runTools}
 }
 
-const usage = "usage: foreman version | daemon | status | resume <req> [--reason <text>] | continue <req> [--reason <text>] | cancel <req> | answer <Q-id> <option-id> [--reason <text>] | asks | note <text> | note list | note done <id> | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | onboard rehearse <project> | keeper | deploy <service> [commit] | restart [service] | stop <service> | start <service> | logs <service> [--tail N] [--since D] | result check <result.json> | runs waste [--since 24h] | runs time <req> | verify [--full] [--plan] | hook pre-commit | draft check <file>... | draft submit <file> | config check [--services <file>] | config propose <service> <key> <value> --reason <text> [--by <name>] | config propose-service <name> --file <toml> --reason <text> [--by <name>] | config proposal <id> | source fetch <owner/repo> --dir <path> | prod [--as <name>] <project> list|log|sql|http|audit | ship [--dry-run] [--check [--with <branch>]...] [--no-deploy] [--only-deploy] [--skip size|deadcode|advisor] [--no-red-check <branch>] <branch>... | worktree sweep [--repo <dir>] [--under <subdir>] [--idle <duration>] [--apply] | privguard scan <dir> | web | window add <id> | window <id> [-c] | window note <id> <text|-> | window list"
+const usage = "usage: foreman version | daemon | status | resume <req> [--reason <text>] | continue <req> [--reason <text>] | cancel <req> | answer <Q-id> <option-id> [--reason <text>] | asks | note <text> | note list | note done <id> | resume-all | req add <project> <title> | req after add|rm <req> <prereq>... | req priority <req> <P0..P3> | onboard <project> | onboard rehearse <project> | keeper | deploy <service> [commit] | restart <service> | stop <service> | start <service> | logs <service> [--tail N] [--since D] | result check <result.json> | runs waste [--since 24h] | runs time <req> | verify [--full] [--plan] | hook pre-commit | draft check <file>... | draft submit <file> | config check [--services <file>] | config propose <service> <key> <value> --reason <text> [--by <name>] | config propose-service <name> --file <toml> --reason <text> [--by <name>] | config proposal <id> | source fetch <owner/repo> --dir <path> | prod [--as <name>] <project> list|log|sql|http|audit | ship [--dry-run] [--check [--with <branch>]...] [--no-deploy] [--only-deploy] [--skip size|deadcode|advisor] [--no-red-check <branch>] <branch>... | worktree sweep [--repo <dir>] [--under <subdir>] [--idle <duration>] [--apply] | privguard scan <dir> | web | window add <id> | window <id> [-c] | window note <id> <text|-> | window list"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
@@ -149,45 +149,42 @@ func runDeploy(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// runRestart is `foreman restart [service]` (D-161): restart a service, by
-// default foremand, on the version it runs, through the keeper's drain path
-// (never kill foremand directly, D-140).
+// wantsHelp reports whether args ask for usage (-h or --help), which must
+// print it and do nothing (D-590).
+func wantsHelp(args []string) bool {
+	return slices.Contains(args, "-h") || slices.Contains(args, "--help")
+}
+
+// lifecycleUsage is the Chinese usage of restart, start and stop (D-590).
+func lifecycleUsage(verb string) string {
+	return "用法：foreman " + verb + " <服务名>（必须写明服务名；重启 foreman 自己要写 foreman restart " + deploy.SelfName + "）"
+}
+
+// runRestart is `foreman restart <service>` (D-161, D-590): restart a service,
+// foremand included only when named, on the version it runs, through the
+// keeper's drain path (never kill foremand directly, D-140).
 func runRestart(args []string, stdout, stderr io.Writer) int {
-	service := deploy.SelfName
-	if len(args) > 1 || (len(args) == 1 && args[0] == "") {
-		fmt.Fprintln(stderr, "usage: foreman restart [service]")
-		return 2
-	}
-	if len(args) == 1 {
-		service = args[0]
-	}
-	home := os.Getenv("FOREMAN_HOME")
-	if home == "" {
-		fmt.Fprintln(stderr, "foreman restart: FOREMAN_HOME is not set")
-		return 1
-	}
-	if err := RequestRestart(home, service); err != nil {
-		fmt.Fprintf(stderr, "foreman restart: %v\n", err)
-		return 1
-	}
-	fmt.Fprintf(stdout, "已提交 %s 的重启请求：keeper 会先让它排空、做完手头的 Run，再重启并检查健康；结果见 foreman status 或 keeper 的输出\n", service)
-	return 0
+	return runLifecycle("restart", RequestRestart, "已提交 %s 的重启请求：keeper 会先让它排空、做完手头的 Run，再重启并检查健康；结果见 foreman status 或 keeper 的输出\n", args, stdout, stderr)
 }
 
 // runStop and runStart are `foreman stop|start <service>` (D-208, D-478): the
 // owner stops a keeper-managed service (host, external or docker) until start,
 // or brings it back.
 func runStop(args []string, stdout, stderr io.Writer) int {
-	return runLifecycle("stop", RequestStop, "停止", args, stdout, stderr)
+	return runLifecycle("stop", RequestStop, "已提交 %s 的停止请求；结果见 foreman status 或 keeper 的输出\n", args, stdout, stderr)
 }
 
 func runStart(args []string, stdout, stderr io.Writer) int {
-	return runLifecycle("start", RequestStart, "启动", args, stdout, stderr)
+	return runLifecycle("start", RequestStart, "已提交 %s 的启动请求；结果见 foreman status 或 keeper 的输出\n", args, stdout, stderr)
 }
 
-func runLifecycle(name string, req func(home, service string) error, verb string, args []string, stdout, stderr io.Writer) int {
+func runLifecycle(name string, req func(home, service string) error, done string, args []string, stdout, stderr io.Writer) int {
+	if wantsHelp(args) {
+		fmt.Fprintln(stdout, lifecycleUsage(name))
+		return 0
+	}
 	if len(args) != 1 || args[0] == "" {
-		fmt.Fprintf(stderr, "usage: foreman %s <service>\n", name)
+		fmt.Fprintln(stderr, lifecycleUsage(name))
 		return 2
 	}
 	home := os.Getenv("FOREMAN_HOME")
@@ -199,7 +196,7 @@ func runLifecycle(name string, req func(home, service string) error, verb string
 		fmt.Fprintf(stderr, "foreman %s: %v\n", name, err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "已提交 %s 的%s请求；结果见 foreman status 或 keeper 的输出\n", args[0], verb)
+	fmt.Fprintf(stdout, done, args[0])
 	return 0
 }
 

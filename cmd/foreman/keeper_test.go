@@ -87,26 +87,27 @@ func TestKeeperDeployRequestAndStatus(t *testing.T) {
 	}
 }
 
-// test:restart-command-queues-keeper-restart (D-161): `foreman restart` queues
-// a restart request for the keeper (foreman by default), never a deploy and
-// never a signal, and refuses a service that is not declared.
+// test:restart-command-queues-keeper-restart (D-161, D-590): `foreman restart
+// <service>` queues a restart request for the keeper, never a deploy or a
+// signal; no name, -h and --help print usage and queue nothing.
 func TestRestartCommandQueuesKeeperRestart(t *testing.T) {
 	home := keeperHome(t, appService)
-	if err := RequestRestart(home, "nope"); err == nil {
-		t.Fatal("restart of an undeclared service was queued")
-	}
 	t.Setenv("FOREMAN_HOME", home)
+	inbox := filepath.Join(home, "keeper", "inbox")
+	for _, args := range [][]string{{"restart"}, {"start"}, {"stop"}, {"restart", "--help"}, {"stop", "-h"}, {"config", "env-split", "--help"}, {"restart", "nope"}} {
+		var out, errb bytes.Buffer
+		if code, help := run(args, &out, &errb), strings.HasPrefix(args[len(args)-1], "-"); (code == 0) != help || !strings.Contains(out.String()+errb.String(), "foreman "+args[0]) || (len(args) == 1 && !strings.Contains(errb.String(), "<服务名>")) {
+			t.Errorf("%v: code %d out %q err %q", args, code, out.String(), errb.String())
+		}
+	}
 	var out, errb bytes.Buffer
-	if code := runRestart(nil, &out, &errb); code != 0 || !strings.Contains(out.String(), "foreman") {
-		t.Fatalf("code %d out %q err %q", code, out.String(), errb.String())
+	if ents, _ := os.ReadDir(inbox); len(ents) != 0 || run([]string{"restart", "foreman"}, &out, &errb) != 0 {
+		t.Fatalf("inbox %v before the explicit restart, err %q", ents, errb.String())
 	}
-	ents, _ := os.ReadDir(filepath.Join(home, "keeper", "inbox"))
-	if len(ents) != 1 {
-		t.Fatalf("inbox: %v", ents)
-	}
-	raw, _ := os.ReadFile(filepath.Join(home, "keeper", "inbox", ents[0].Name()))
-	if !strings.Contains(string(raw), `"restart":true`) || !strings.Contains(string(raw), `"service":"foreman"`) {
-		t.Fatalf("request: %s", raw)
+	ents, _ := os.ReadDir(inbox)
+	raw, _ := os.ReadFile(filepath.Join(inbox, ents[0].Name()))
+	if len(ents) != 1 || !strings.Contains(string(raw), `"restart":true`) || !strings.Contains(string(raw), `"service":"foreman"`) {
+		t.Fatalf("inbox %v request: %s", ents, raw)
 	}
 }
 

@@ -48,7 +48,7 @@ declaration:
     - { key: exclusive, rule: "新增：切换前若不归 keeper 看护的进程已在 health 地址上应答（任何状态码）则拒绝，防止交接期间两个实例抢端口或 IB 会话；需要 health" }
 
 deploy:
-  trigger: "foreman 合并某项目的 PR 后（合并阶段成功的事件），对该仓库 deploy=auto 的服务按 deploy_paths 判定；也可 foreman deploy <服务> [提交] 手动触发（owner）；foreman restart [服务]（默认 foreman）在当前版本上重启：不构建，其余同下（drain、settle、失败回到上一个成功版本、resume，D-161）。不得直接给 foremand 发信号来重启"
+  trigger: "foreman 合并某项目的 PR 后（合并阶段成功的事件），对该仓库 deploy=auto 的服务按 deploy_paths 判定；也可 foreman deploy <服务> [提交] 手动触发（owner）；foreman restart <服务>（必须写服务名，D-590；重启 foreman 自己写 foreman restart foreman）在当前版本上重启：不构建，其余同下（drain、settle、失败回到上一个成功版本、resume，D-161）。不得直接给 foremand 发信号来重启"
   steps:
     - "构建工作区：<FOREMAN_HOME>/keeper/build/<仓库>，git 工作区复用（取源码 + checkout 到目标提交），增量构建；取源码（clone 或 fetch）一律运行已安装的 foreman 二进制的 `foreman source fetch <owner/repo> --dir <构建目录>`，带 FOREMAN_HOME，不依赖 foremand（D-332）；keeper 自己只跑本地 git（checkout、rev-parse、log 等）"
     - "share_build 的服务对同一提交只构建一次"
