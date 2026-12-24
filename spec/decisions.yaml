@@ -1096,3 +1096,9 @@ decisions:
       - test:uv-cache-farm-treats-buckets-by-family
     status: active
     # end D-592
+  - id: D-594
+    date: 2026-12-24
+    statement: "（任务 605；事因：optdesk R-optdesk-374 的目标要求四个载荷没有的合计，owner 同意放弃，需求窗口 foreman continue --reason \"drop the four totals, that phrase of the goal is void\"，coder 拿到了，reviewer 没有，仍按原目标判阻塞，需求再次交接；补充 D-439 ③ 与 D-441 ④（“reviewer 的 context 不含此节”“对 reviewer 与 planner 不可见”），那两处只陈述范围，没有写理由）① D-439/D-441 的指导（steps.guidance，否则该需求最新的已回答询问或 continue --reason，时间最新者）同样进 reviewer 的 context.md：节题“Decision recorded when the requirement was taken back”，节首一句说明由 owner 或主窗口给出、对照目标与此决定评审、决定作废或改动目标某部分时以决定为准，其后是指导原文（脱敏与 2000 字上限不变）；位置在“Current step”之后。② coder 的节（“Guidance from the owner or main window”，排在 Previous failure 之前）不变。③ 指导不随运行消耗：该需求之后的修复轮里 coder 与 reviewer 每次运行都带它，直到被更新的回答或 continue --reason 替换（D-439 ②、D-441 ③ 不变）。④ planner 仍不可见。未覆盖：未在线上 optdesk 验证；reviewer 是否据此放过原目标的那一句仍取决于模型。"
+    enforced_by: "test:blueprint-continue-reason-reaches-reviewer"
+    status: active
+    # end D-594
