@@ -497,9 +497,9 @@ func InsertBlueprintReq(t *testing.T, a *app.App) {
 	}
 }
 
-func SqlExec(t *testing.T, a *app.App, q string) {
+func SqlExec(t *testing.T, a *app.App, q string, args ...any) {
 	t.Helper()
-	err := a.Stores.Work.Write(context.Background(), func(tx *sql.Tx) error { _, err := tx.Exec(q); return err })
+	err := a.Stores.Work.Write(context.Background(), func(tx *sql.Tx) error { _, err := tx.Exec(q, args...); return err })
 	if err != nil {
 		t.Fatalf("%s: %v", q, err)
 	}

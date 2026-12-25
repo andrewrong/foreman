@@ -1,8 +1,7 @@
-package loop
+package notice
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"runtime"
 	"strings"
@@ -37,7 +36,7 @@ func longLines(n int) string { return strings.Repeat(strings.Repeat("y", 99)+"\n
 
 // untilSent moves the daemon's clock from one pending wait to the next (pacing,
 // back-off and retry_after waits all end on it), within tgBudget, until cond holds.
-func untilSent(t *testing.T, w *ciWorld, cond func() bool) {
+func untilSent(t *testing.T, w *CIWorld, cond func() bool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), tgWait) // hang-guard
 	defer cancel()
@@ -55,17 +54,6 @@ func untilSent(t *testing.T, w *ciWorld, cond func() bool) {
 	}
 }
 
-func (w *ciWorld) seedQueue(t *testing.T, q string, args ...any) {
-	t.Helper()
-	err := w.App.Stores.Work.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(q, args...)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 // test:telegram-daemon-boundary (D-199): the daemon with its real notification
 // wiring talks to a Bot API that enforces Telegram's limits. A CI reminder for a
 // project with very many gaps, a long hold notice, a long ask with buttons and
@@ -76,7 +64,7 @@ func (w *ciWorld) seedQueue(t *testing.T, q string, args ...any) {
 func TestTelegramDaemonBoundary(t *testing.T) {
 	t.Parallel()
 	var tg *FakeTelegram
-	w := newCIWorldTuned(t, noSeed, func(cfg *app.Config) {
+	w := NewCIWorldTuned(t, NoSeed, func(cfg *app.Config) {
 		tg = NewFakeTelegram(t, cfg.Clock)
 		tg.Configure(t, cfg)
 	})
@@ -92,9 +80,9 @@ func TestTelegramDaemonBoundary(t *testing.T) {
 	if err := state.InsertRequirement(context.Background(), w.App.Stores.Work, req); err != nil {
 		t.Fatal(err)
 	}
-	w.seedQueue(t, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('remind', 'R1', 'R1', ?, 't')`, "HOLDNOTICE\n"+longLines(70))
-	w.seedQueue(t, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('remind', 'R1', 'R1', ?, 't')`, "POISONNOTICE")
-	w.seedQueue(t, `INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked, options, recommended, sent_at, deadline)
+	SqlExec(t, w.App, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('remind', 'R1', 'R1', ?, 't')`, "HOLDNOTICE\n"+longLines(70))
+	SqlExec(t, w.App, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('remind', 'R1', 'R1', ?, 't')`, "POISONNOTICE")
+	SqlExec(t, w.App, `INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked, options, recommended, sent_at, deadline)
 		VALUES ('Q-tg-1', 'R1', 'H1', 'R1', ?, 'c', 'k', '[{"id":"a","label":"a"},{"id":"b","label":"b"}]', 'a', 't', 't')`, "ASKWHAT\n"+longLines(60))
 	tg.Refuse("POISONNOTICE")
 	tg.Fail(429, "Too Many Requests: retry after 3", 3)
@@ -107,13 +95,13 @@ func TestTelegramDaemonBoundary(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	wait := n.Start(ctx)
 	defer func() { cancel(); wait() }()
-	sv := serve(t, w.App, w.Cfg, w.Clk, time.Hour, nil)
+	sv := Serve(t, w.App, w.Cfg, w.Clk, time.Hour, nil)
 	// The first tick sends the CI reminder through the same paced sender the
 	// pump is using: the clock has to move for it to finish.
 	got := false
 	untilSent(t, w, func() bool {
 		select {
-		case <-sv.ticks:
+		case <-sv.Ticks:
 			got = true
 		default:
 		}
@@ -126,19 +114,19 @@ func TestTelegramDaemonBoundary(t *testing.T) {
 	// More ticks of the pump and of the loop: nothing is sent or tried again.
 	before, tries := len(tg.Sent()), tg.Attempts("POISONNOTICE")
 	for i := 0; i < 6; i++ {
-		sv.step(time.Hour)
+		sv.Step(time.Hour)
 		for j := 0; j < 100; j++ { // let the pump's tick and its paced sends run
 			w.Clk.AdvanceToNext(tgPump)
 			runtime.Gosched()
 		}
 	}
-	sv.stop()
+	sv.Stop()
 
 	if got := tg.Rejected(); len(got) != 0 {
 		t.Errorf("the daemon broke Telegram's rules: %v", got)
 	}
 	if got := len(tg.Sent()); got != before {
-		t.Errorf("%d messages after the wait, %d before: something was sent again: %s\n%s", got, before, brief(tg.Sent()), sv.out.String())
+		t.Errorf("%d messages after the wait, %d before: something was sent again: %s\n%s", got, before, brief(tg.Sent()), sv.Out.String())
 	}
 	if got := tg.Attempts("POISONNOTICE"); got != tries || tries != 1 {
 		t.Errorf("a refused notice was tried %d times (%d before the wait), want once", got, tries)

@@ -1,4 +1,4 @@
-package loop
+package notice
 
 import (
 	"os"
@@ -29,9 +29,9 @@ func TestHandoffReachesRequirementWindow(t *testing.T) {
 	r := handoffRig(t)
 	mailbox := addReqWindow(t, r.cfg.Home, "fs-req", "foreman-sandbox")
 	other := addReqWindow(t, r.cfg.Home, "other-req", "someone-else")
-	sv := serve(t, r.a, r.cfg, r.clk, app.DefaultTick, nil)
-	t.Cleanup(sv.stop)
-	<-sv.ticks
+	sv := Serve(t, r.a, r.cfg, r.clk, app.DefaultTick, nil)
+	t.Cleanup(sv.Stop)
+	<-sv.Ticks
 	notes, _ := filepath.Glob(filepath.Join(mailbox, "*.note"))
 	if len(notes) != 1 {
 		t.Fatalf("%d notes in the project's window, want 1", len(notes))
@@ -50,7 +50,7 @@ func TestHandoffReachesRequirementWindow(t *testing.T) {
 	if unsent != 0 {
 		t.Errorf("%d window notes still queued", unsent)
 	}
-	sv.step(app.DefaultTick)
+	sv.Step(app.DefaultTick)
 	if again, _ := filepath.Glob(filepath.Join(mailbox, "*.note")); len(again) != 1 {
 		t.Errorf("the note was left again on the next tick: %d", len(again))
 	}
@@ -67,9 +67,9 @@ func TestHandoffReachesRequirementWindow(t *testing.T) {
 func TestHandoffWithoutRequirementWindowGoesToMainWindow(t *testing.T) {
 	t.Parallel()
 	r := handoffRig(t)
-	sv := serve(t, r.a, r.cfg, r.clk, app.DefaultTick, nil)
-	t.Cleanup(sv.stop)
-	<-sv.ticks
+	sv := Serve(t, r.a, r.cfg, r.clk, app.DefaultTick, nil)
+	t.Cleanup(sv.Stop)
+	<-sv.Ticks
 	var text string
 	Query(t, r.a, `SELECT text FROM main_notes WHERE text LIKE '%`+sampleReq+`%foreman continue%' ORDER BY id LIMIT 1`, &text)
 	if !strings.Contains(text, sampleReq) || !strings.Contains(text, "foreman-sandbox") {

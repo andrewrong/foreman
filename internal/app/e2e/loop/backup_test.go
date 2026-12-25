@@ -22,7 +22,7 @@ import (
 // stays.
 func TestServeBackupHourlyAndFailureIsolated(t *testing.T) {
 	t.Parallel()
-	s := NewScenarioSeeded(t, noSeed)
+	s := NewScenarioSeeded(t, NoSeed)
 	bdir := app.BackupDir(s.Cfg.Home)
 	manual := filepath.Join(bdir, "manual-before-upgrade", "work.db")
 	stale := filepath.Join(bdir, "auto-20200101T000000Z.tmp", "work.db")
@@ -38,8 +38,8 @@ func TestServeBackupHourlyAndFailureIsolated(t *testing.T) {
 		return got
 	}
 
-	sv := serve(t, s.App, s.Cfg, s.Clk, 10*time.Minute, nil)
-	<-sv.ticks
+	sv := Serve(t, s.App, s.Cfg, s.Clk, 10*time.Minute, nil)
+	<-sv.Ticks
 	first := sets()
 	if len(first) != 1 {
 		t.Fatalf("sets after the first tick = %v, want one", first)
@@ -60,12 +60,12 @@ func TestServeBackupHourlyAndFailureIsolated(t *testing.T) {
 	}
 
 	for i := 0; i < 5; i++ { // 50 minutes
-		sv.step(10 * time.Minute)
+		sv.Step(10 * time.Minute)
 	}
 	if got := sets(); len(got) != 1 {
 		t.Fatalf("sets after 50 minutes = %v, want still one", got)
 	}
-	sv.step(10 * time.Minute) // the newest set is now an hour old
+	sv.Step(10 * time.Minute) // the newest set is now an hour old
 	if got := sets(); len(got) != 2 {
 		t.Fatalf("sets after an hour = %v, want two", got)
 	}
@@ -81,13 +81,13 @@ func TestServeBackupHourlyAndFailureIsolated(t *testing.T) {
 		t.Skip("backups directory stays writable for this user")
 	}
 	for i := 0; i < 6; i++ {
-		sv.step(10 * time.Minute) // the loop keeps ticking through the failure
+		sv.Step(10 * time.Minute) // the loop keeps ticking through the failure
 	}
 	if got := sets(); strings.Join(got, ",") != strings.Join(good, ",") {
 		t.Fatalf("sets after a failed backup = %v, want %v", got, good)
 	}
-	if !strings.Contains(sv.out.String(), "backup:") {
-		t.Errorf("no backup failure line in the log: %q", sv.out.String())
+	if !strings.Contains(sv.Out.String(), "backup:") {
+		t.Errorf("no backup failure line in the log: %q", sv.Out.String())
 	}
 	if lines := strings.Join(s.App.IssueLines(), "\n"); !strings.Contains(lines, "database backup") {
 		t.Errorf("status issue lines do not show the failed backup: %q", lines)
@@ -95,14 +95,14 @@ func TestServeBackupHourlyAndFailureIsolated(t *testing.T) {
 	if err := os.Chmod(bdir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	sv.step(10 * time.Minute) // past the retry pause: it works again
+	sv.Step(10 * time.Minute) // past the retry pause: it works again
 	if got := sets(); len(got) != 3 {
 		t.Fatalf("sets after the disk recovered = %v, want three", got)
 	}
 	if b, err := os.ReadFile(manual); err != nil || string(b) != "owner data" {
 		t.Errorf("manual backup changed: %q, %v", b, err)
 	}
-	sv.stop()
+	sv.Stop()
 }
 
 // After the clock was set back the newest sets are dated in the future. The
@@ -110,18 +110,18 @@ func TestServeBackupHourlyAndFailureIsolated(t *testing.T) {
 // rotation keeps that set although its name sorts oldest.
 func TestServeBackupClockSetBack(t *testing.T) {
 	t.Parallel()
-	s := NewScenarioSeeded(t, noSeed)
+	s := NewScenarioSeeded(t, NoSeed)
 	bdir := app.BackupDir(s.Cfg.Home)
 	for d := 1; d <= sqlite.BackupKeep; d++ {
 		name := "auto-2099010" + string(rune('0'+d)) + "T000000Z"
 		testkit.Mkdir(t, filepath.Join(bdir, name))
 	}
-	sv := serve(t, s.App, s.Cfg, s.Clk, 10*time.Minute, nil)
-	<-sv.ticks
+	sv := Serve(t, s.App, s.Cfg, s.Clk, 10*time.Minute, nil)
+	<-sv.Ticks
 	for i := 0; i < 4; i++ {
-		sv.step(10 * time.Minute)
+		sv.Step(10 * time.Minute)
 	}
-	sv.stop()
+	sv.Stop()
 	sets, err := sqlite.BackupSets(bdir)
 	if err != nil {
 		t.Fatal(err)

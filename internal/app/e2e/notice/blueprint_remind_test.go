@@ -1,4 +1,4 @@
-package loop
+package notice
 
 import (
 	"context"
@@ -30,7 +30,7 @@ type remindRig struct {
 }
 
 func newRemindRig(t *testing.T) *remindRig {
-	a, _, step, clk, cfg := retryWorldFull(t)
+	a, _, step, clk, cfg := RetryWorldFull(t)
 	r := newRemindRigOn(t, a, clk, cfg)
 	step("handed_off", 200)
 	Query(t, a, `SELECT id FROM asks WHERE req_id = 'R-m1' AND status = 'open'`, &r.askID)
@@ -114,7 +114,7 @@ func TestBlueprintStaleTapSaysHandled(t *testing.T) {
 			t.Errorf("reply %q lacks %q", res.Summary(), want)
 		}
 	}
-	if got := bpField(t, r.a, "$.state"); got != "dropped" {
+	if got := BpField(t, r.a, "$.state"); got != "dropped" {
 		t.Errorf("state %q after the stale tap, want dropped and unchanged", got)
 	}
 }

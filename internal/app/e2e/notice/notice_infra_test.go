@@ -1,4 +1,4 @@
-package loop
+package notice
 
 import (
 	"context"
@@ -23,7 +23,7 @@ func TestOwnerNoticeSharedFailureIsForemanProblem(t *testing.T) {
 	r := handoffRig(t)
 	ctx := context.Background()
 	const other, sig = "R-foreman-sandbox-904", "2ad949909eb18450"
-	sqlExec(t, r.a, `UPDATE requirements SET bp = json_set(bp, '$.signatures', json('["`+sig+`"]')) WHERE id = '`+sampleReq+`'`)
+	SqlExec(t, r.a, `UPDATE requirements SET bp = json_set(bp, '$.signatures', json('["`+sig+`"]')) WHERE id = '`+sampleReq+`'`)
 	req := model.Requirement{ID: other, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint,
 		SpecVersion: 1, Branch: "foreman/" + other, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS,
 		Spec: model.Spec{Title: "other change", Goal: "another goal", Change: []string{"other.go"},
@@ -37,7 +37,7 @@ func TestOwnerNoticeSharedFailureIsForemanProblem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sqlExec(t, r.a, `UPDATE requirements SET bp = '`+string(raw)+`' WHERE id = '`+other+`'`)
+	SqlExec(t, r.a, `UPDATE requirements SET bp = '`+string(raw)+`' WHERE id = '`+other+`'`)
 	if _, err := r.a.Sched.Drafts().Blueprint().Apply(ctx, other, blueprint.Event{Name: "check_fail", Signature: sig, Detail: "mise ERROR Failed to install tools: node"}); err != nil {
 		t.Fatal(err)
 	}

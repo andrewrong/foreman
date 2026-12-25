@@ -13,23 +13,23 @@ import (
 func TestRunRecordWrittenByServeLoop(t *testing.T) {
 	t.Parallel()
 	s := NewScenario(t)
-	sv := serve(t, s.App, s.Cfg, s.Clk, app.DefaultTick, s.App.Sched.WaitSessions)
-	<-sv.ticks
+	sv := Serve(t, s.App, s.Cfg, s.Clk, app.DefaultTick, s.App.Sched.WaitSessions)
+	<-sv.Ticks
 	for i := 0; i < 200 && !s.AllDone(); i++ {
-		sv.step(app.DefaultTick)
+		sv.Step(app.DefaultTick)
 	}
 	if !s.AllDone() {
-		t.Fatalf("requirement not done after 200 ticks\n%s", sv.out.String())
+		t.Fatalf("requirement not done after 200 ticks\n%s", sv.Out.String())
 	}
 	var outcome, firstCI string
 	var n int
 	for i := 0; i < 10 && n == 0; i++ {
-		sv.step(app.DefaultTick)
+		sv.Step(app.DefaultTick)
 		Query(t, s.App, `SELECT COUNT(*) FROM run_records WHERE req_id = '`+ReqID+`'`, &n)
 	}
-	sv.stop()
+	sv.Stop()
 	if n != 1 {
-		t.Fatalf("%d run records for %s after the loop ran on, want 1\n%s", n, ReqID, sv.out.String())
+		t.Fatalf("%d run records for %s after the loop ran on, want 1\n%s", n, ReqID, sv.Out.String())
 	}
 	Query(t, s.App, `SELECT outcome, first_ci FROM run_records WHERE req_id = '`+ReqID+`'`, &outcome, &firstCI)
 	if outcome != "merged" || firstCI != "pass" {

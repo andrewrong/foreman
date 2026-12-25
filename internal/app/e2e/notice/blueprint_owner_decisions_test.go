@@ -1,4 +1,4 @@
-package loop
+package notice
 
 import (
 	"strings"
@@ -17,13 +17,13 @@ import (
 func TestNotifyPushesOnlyOwnerDecisions(t *testing.T) {
 	t.Parallel()
 	r := newRemindRig(t) // R-m1 is handed off: a handoff notice row and an open H5 ask
-	sqlExec(t, r.a, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES
+	SqlExec(t, r.a, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES
 		('cancelled', 'R-m1', 'R-m1', 'cancelled-notice-text', '2026-01-01T00:00:00.000000000Z'),
 		('starved', 'R-m1', 'R-m1', 'starved-notice-text', '2026-01-01T00:00:00.000000000Z'),
 		('remind', 'R-m1', 'R-m1', 'remind-notice-text', '2026-01-01T00:00:00.000000000Z'),
 		('outcome_idle', 'R-m1', 'R-m1@t', 'idle-notice-text', '2026-01-01T00:00:00.000000000Z'),
 		('outcome_open', NULL, '2026-01-01', 'open-list-text', '2026-01-01T00:00:00.000000000Z')`)
-	sqlExec(t, r.a, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES
+	SqlExec(t, r.a, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES
 		('intake_rejected', NULL, 'bad.json', 'rejected-notice-text', '2026-01-01T00:00:00.000000000Z')`)
 	r.pump = r.startNotify() // a restart with the rows already queued
 

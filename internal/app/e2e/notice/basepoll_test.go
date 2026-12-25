@@ -1,4 +1,4 @@
-package loop
+package notice
 
 import (
 	"context"
@@ -29,10 +29,10 @@ func baseRun(id int64, sha, conclusion string) ops.Run {
 	return r
 }
 
-func (w *ciWorld) setBase(runs ...ops.Run) { w.Gh.Set(func() { w.Gh.BaseRuns = runs }) }
+func setBase(w *CIWorld, runs ...ops.Run) { w.Gh.Set(func() { w.Gh.BaseRuns = runs }) }
 
 // fixes is the ids of the requirements filed for the red base commit sha.
-func (w *ciWorld) fixes(t *testing.T, sha string) []string {
+func fixes(t *testing.T, w *CIWorld, sha string) []string {
 	t.Helper()
 	var ids []string
 	err := w.App.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
@@ -56,34 +56,25 @@ func (w *ciWorld) fixes(t *testing.T, sha string) []string {
 	return ids
 }
 
-// quietBaseWorld is a fully covered project with nothing to do: no requirement,
-// so no scheduler step ever asks GitHub about the default branch.
-func quietBaseWorld(t *testing.T, tune func(*app.Config)) *ciWorld {
-	t.Helper()
-	w := newCIWorldTuned(t, noSeed, tune)
-	w.covered.Store(true)
-	return w
-}
-
 // test:base-ci-poll (D-371): the daemon asks for the default branch's runs every
 // five minutes with nothing at merge, reuses the ETag, and files one fix
 // requirement per red commit, across a restart too.
 func TestBaseCiPoll(t *testing.T) {
 	t.Parallel()
-	w := quietBaseWorld(t, nil)
-	w.setBase(baseRun(1, greenSHA, "success"))
-	sv := serve(t, w.App, w.Cfg, w.Clk, time.Minute, nil)
-	<-sv.ticks
+	w := QuietBaseWorld(t, nil)
+	setBase(w, baseRun(1, greenSHA, "success"))
+	sv := Serve(t, w.App, w.Cfg, w.Clk, time.Minute, nil)
+	<-sv.Ticks
 	if n := w.Gh.Count(runsGet); n != 1 {
 		t.Fatalf("first tick made %d run listings, want 1", n)
 	}
 	for range 4 {
-		sv.step(time.Minute)
+		sv.Step(time.Minute)
 	}
 	if n := w.Gh.Count(runsGet); n != 1 {
 		t.Fatalf("%d run listings within five minutes, want 1", n)
 	}
-	sv.step(time.Minute)
+	sv.Step(time.Minute)
 	var revalidated int
 	var perPage string
 	w.Gh.Set(func() { revalidated, perPage = w.Gh.Revalidated, w.Gh.BasePerPage })
@@ -91,18 +82,18 @@ func TestBaseCiPoll(t *testing.T) {
 		t.Fatalf("after five minutes: %d listings, %d not modified, per_page %q; want 2, 1, 10", n, revalidated, perPage)
 	}
 
-	w.setBase(baseRun(2, redSHA, "failure"), baseRun(1, greenSHA, "success"))
-	sv.step(5 * time.Minute)
-	got := w.fixes(t, redSHA)
+	setBase(w, baseRun(2, redSHA, "failure"), baseRun(1, greenSHA, "success"))
+	sv.Step(5 * time.Minute)
+	got := fixes(t, w, redSHA)
 	if len(got) != 1 {
 		t.Fatalf("fix requirements of the red commit = %q, want one", got)
 	}
-	sv.step(5 * time.Minute)
-	sv.stop()
-	w.restart()
-	again := serve(t, w.App, w.Cfg, w.Clk, time.Minute, nil)
-	<-again.ticks
-	if got := w.fixes(t, redSHA); len(got) != 1 {
+	sv.Step(5 * time.Minute)
+	sv.Stop()
+	w.Restart()
+	again := Serve(t, w.App, w.Cfg, w.Clk, time.Minute, nil)
+	<-again.Ticks
+	if got := fixes(t, w, redSHA); len(got) != 1 {
 		t.Fatalf("after a restart fix requirements = %q, want still one", got)
 	}
 }
@@ -110,16 +101,16 @@ func TestBaseCiPoll(t *testing.T) {
 // D-371: pipeline.base_poll_interval sets the pace.
 func TestBaseCiPollConfiguredInterval(t *testing.T) {
 	t.Parallel()
-	w := quietBaseWorld(t, func(cfg *app.Config) {
+	w := QuietBaseWorld(t, func(cfg *app.Config) {
 		cfg.Pipeline = &schema.Pipeline{SessionResume: true, BasePollInterval: schema.Duration(20 * time.Minute)}
 	})
-	sv := serve(t, w.App, w.Cfg, w.Clk, 10*time.Minute, nil)
-	<-sv.ticks
-	sv.step(10 * time.Minute)
+	sv := Serve(t, w.App, w.Cfg, w.Clk, 10*time.Minute, nil)
+	<-sv.Ticks
+	sv.Step(10 * time.Minute)
 	if n := w.Gh.Count(runsGet); n != 1 {
 		t.Fatalf("%d run listings after 10m of a 20m interval, want 1", n)
 	}
-	sv.step(10 * time.Minute)
+	sv.Step(10 * time.Minute)
 	if n := w.Gh.Count(runsGet); n != 2 {
 		t.Fatalf("%d run listings after 20m, want 2", n)
 	}
@@ -128,15 +119,15 @@ func TestBaseCiPollConfiguredInterval(t *testing.T) {
 // D-371: a project that is not served is not asked about.
 func TestBaseCiPollSkipsAnUnservedProject(t *testing.T) {
 	t.Parallel()
-	s := NewScenarioTuned(t, noSeed, func(cfg *app.Config) {
+	s := NewScenarioTuned(t, NoSeed, func(cfg *app.Config) {
 		cfg.CILive = func(string) schema.Project { return schema.Project{} } // the CI check has no row (OB-19)
 	})
 	if s.App.Onboard.Served("p") {
 		t.Fatal("fixture: the project is served")
 	}
-	sv := serve(t, s.App, s.Cfg, s.Clk, 5*time.Minute, nil)
-	<-sv.ticks
-	sv.step(5 * time.Minute)
+	sv := Serve(t, s.App, s.Cfg, s.Clk, 5*time.Minute, nil)
+	<-sv.Ticks
+	sv.Step(5 * time.Minute)
 	if n := s.Gh.Count(runsGet); n != 0 {
 		t.Fatalf("%d run listings for an unserved project, want 0", n)
 	}
@@ -145,16 +136,16 @@ func TestBaseCiPollSkipsAnUnservedProject(t *testing.T) {
 // D-371: a tracking_only project is not asked about, the served one beside it is.
 func TestBaseCiPollSkipsATrackingOnlyProject(t *testing.T) {
 	t.Parallel()
-	s := NewScenarioTuned(t, noSeed, func(cfg *app.Config) {
+	s := NewScenarioTuned(t, NoSeed, func(cfg *app.Config) {
 		cfg.Tracked = []app.TrackedConfig{{Name: "t", Remote: cfg.Remote, Branch: "main",
 			Repo: ops.Repo{Owner: "acme", Name: "tracked"}}}
 	})
 	if len(s.App.Tracked) != 1 {
 		t.Fatalf("fixture: %d tracked projects, want 1", len(s.App.Tracked))
 	}
-	sv := serve(t, s.App, s.Cfg, s.Clk, 5*time.Minute, nil)
-	<-sv.ticks
-	sv.step(5 * time.Minute)
+	sv := Serve(t, s.App, s.Cfg, s.Clk, 5*time.Minute, nil)
+	<-sv.Ticks
+	sv.Step(5 * time.Minute)
 	if n := s.Gh.Count("GET /repos/acme/tracked/actions/runs"); n != 0 {
 		t.Fatalf("%d run listings for a tracking_only project, want 0", n)
 	}
@@ -166,7 +157,7 @@ func TestBaseCiPollSkipsATrackingOnlyProject(t *testing.T) {
 // D-371: a listing GitHub never answers does not hold the loop.
 func TestBaseCiPollDoesNotBlockTheLoop(t *testing.T) {
 	t.Parallel()
-	w := quietBaseWorld(t, nil)
+	w := QuietBaseWorld(t, nil)
 	w.Gh.Set(func() { w.Gh.BaseHang = true })
 	ctx, cancel := context.WithCancel(context.Background())
 	ticks, done := make(chan struct{}, 100), make(chan error, 1)
@@ -198,39 +189,28 @@ func TestBaseCiPollDoesNotBlockTheLoop(t *testing.T) {
 	}
 }
 
-// notices is the base notices among what the daemon sent the owner.
-func (w *ciWorld) notices() []string {
-	var out []string
-	for _, s := range w.chat.all() {
-		if strings.Contains(s, "默认分支") {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 // test:base-red-notice-once (D-371): a default branch red for more than an hour
 // gives the owner one notice per red streak, also across restarts and a second
 // red commit; a green branch ends the streak.
 func TestBaseRedNoticeOnce(t *testing.T) {
 	t.Parallel()
-	w := quietBaseWorld(t, nil)
-	w.setBase(baseRun(2, redSHA, "failure"))
-	sv := serve(t, w.App, w.Cfg, w.Clk, 5*time.Minute, nil)
-	<-sv.ticks
+	w := QuietBaseWorld(t, nil)
+	setBase(w, baseRun(2, redSHA, "failure"))
+	sv := Serve(t, w.App, w.Cfg, w.Clk, 5*time.Minute, nil)
+	<-sv.Ticks
 	for range 12 {
-		sv.step(5 * time.Minute)
+		sv.Step(5 * time.Minute)
 	}
-	if got := w.notices(); len(got) != 0 {
+	if got := w.Notices(); len(got) != 0 {
 		t.Fatalf("notices after exactly one hour = %q, want none", got)
 	}
-	sv.stop()
-	w.restart() // the streak's start is on disk
-	sv = serve(t, w.App, w.Cfg, w.Clk, 5*time.Minute, nil)
-	<-sv.ticks
-	sv.step(5 * time.Minute)
-	got := w.notices()
-	ids := w.fixes(t, redSHA)
+	sv.Stop()
+	w.Restart() // the streak's start is on disk
+	sv = Serve(t, w.App, w.Cfg, w.Clk, 5*time.Minute, nil)
+	<-sv.Ticks
+	sv.Step(5 * time.Minute)
+	got := w.Notices()
+	ids := fixes(t, w, redSHA)
 	if len(got) != 1 || len(ids) != 1 {
 		t.Fatalf("notices %q, fix requirements %q, want one of each", got, ids)
 	}
@@ -240,24 +220,24 @@ func TestBaseRedNoticeOnce(t *testing.T) {
 		}
 	}
 	// A new run in progress and then a second red commit are the same streak.
-	w.setBase(baseRun(3, greenSHA, ""), baseRun(2, redSHA, "failure"))
-	sv.step(5 * time.Minute)
-	w.setBase(baseRun(3, greenSHA, "failure"), baseRun(2, redSHA, "failure"))
-	sv.step(2 * time.Hour)
-	sv.stop()
-	w.restart()
-	sv = serve(t, w.App, w.Cfg, w.Clk, 5*time.Minute, nil)
-	<-sv.ticks
-	if got := w.notices(); len(got) != 1 {
+	setBase(w, baseRun(3, greenSHA, ""), baseRun(2, redSHA, "failure"))
+	sv.Step(5 * time.Minute)
+	setBase(w, baseRun(3, greenSHA, "failure"), baseRun(2, redSHA, "failure"))
+	sv.Step(2 * time.Hour)
+	sv.Stop()
+	w.Restart()
+	sv = Serve(t, w.App, w.Cfg, w.Clk, 5*time.Minute, nil)
+	<-sv.Ticks
+	if got := w.Notices(); len(got) != 1 {
 		t.Fatalf("notices of one red streak = %q, want one", got)
 	}
 	// Green ends it; the next streak gets its own notice.
-	w.setBase(baseRun(4, strings.Repeat("a", 40), "success"))
-	sv.step(5 * time.Minute)
-	w.setBase(baseRun(5, strings.Repeat("b", 40), "failure"))
-	sv.step(5 * time.Minute)
-	sv.step(65 * time.Minute)
-	if got := w.notices(); len(got) != 2 || !strings.Contains(got[1], "bbbbbbbbbbbb") {
+	setBase(w, baseRun(4, strings.Repeat("a", 40), "success"))
+	sv.Step(5 * time.Minute)
+	setBase(w, baseRun(5, strings.Repeat("b", 40), "failure"))
+	sv.Step(5 * time.Minute)
+	sv.Step(65 * time.Minute)
+	if got := w.Notices(); len(got) != 2 || !strings.Contains(got[1], "bbbbbbbbbbbb") {
 		t.Fatalf("notices after a second streak = %q, want a second one", got)
 	}
 }
@@ -275,16 +255,16 @@ func TestBaseRedNoticeSaysWhatTheOwnerMustDo(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			w := quietBaseWorld(t, nil)
-			w.setBase(baseRun(2, redSHA, "failure"))
-			sv := serve(t, w.App, w.Cfg, w.Clk, 5*time.Minute, nil)
-			<-sv.ticks
-			if len(w.fixes(t, redSHA)) != 1 {
+			w := QuietBaseWorld(t, nil)
+			setBase(w, baseRun(2, redSHA, "failure"))
+			sv := Serve(t, w.App, w.Cfg, w.Clk, 5*time.Minute, nil)
+			<-sv.Ticks
+			if len(fixes(t, w, redSHA)) != 1 {
 				t.Fatal("no fix requirement was filed")
 			}
-			w.seedQueue(t, tc.sql, redSHA)
-			sv.step(65 * time.Minute)
-			got := w.notices()
+			SqlExec(t, w.App, tc.sql, redSHA)
+			sv.Step(65 * time.Minute)
+			got := w.Notices()
 			if tc.want == "" && len(got) != 0 || tc.want != "" && (len(got) != 1 || !strings.Contains(got[0], tc.want)) {
 				t.Fatalf("notices = %q, want %q", got, tc.want)
 			}

@@ -325,6 +325,7 @@ tests:
 - {"name":"test:checkout-not-a-repository","covers":["D-565"]}
 - {"name":"test:checkout-records-concurrent","covers":["D-571"]}
 - {"name":"test:ci-checks-validate-and-fold-into-overrides","covers":["D-167"]}
+- {"name":"test:ci-go-cache-trim","covers":["D-627"]}
 - {"name":"test:ci-items-reach-stages-and-reviewer","covers":["D-296"]}
 - {"name":"test:ci-job-identity-observe","covers":["D-319"]}
 - {"name":"test:ci-kit-coverage","covers":["D-192"]}
@@ -339,11 +340,16 @@ tests:
 - {"name":"test:ci-log-runner-families","covers":["D-539"]}
 - {"name":"test:ci-same-as-follows-profile-override","covers":["D-167"]}
 - {"name":"test:ci-shard-isolates-heavy-packages","covers":["D-520"]}
+- {"name":"test:ci-shard-one-heavy-package-each","covers":["D-627"]}
+- {"name":"test:ci-shard-splits-rest","covers":["D-627"]}
+- {"name":"test:ci-shard-trims-before-save","covers":["D-627"]}
 - {"name":"test:ci-verdict-conclusion-classes","covers":["D-196"]}
 - {"name":"test:ci-verdict-contradictory-check-run","covers":["D-308"]}
 - {"name":"test:ci-wait-pr-conflict-detected","covers":["D-362"]}
 - {"name":"test:ci-waive-expiry","covers":["D-192"]}
 - {"name":"test:ci-watch-polls-at-bounded-interval","covers":["D-119"]}
+- {"name":"test:ci-web-job-skips-and-caches","covers":["D-627"]}
+- {"name":"test:ci-web-scope","covers":["D-627"]}
 - {"name":"test:ci-workflows-gate","covers":["D-171"]}
 - {"name":"test:classify-session-failure-kinds","covers":["D-200","D-277"]}
 - {"name":"test:claude-disables-advisor-tool-without-advisor","covers":["D-273"]}

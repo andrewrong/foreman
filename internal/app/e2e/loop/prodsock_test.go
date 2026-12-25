@@ -23,7 +23,7 @@ import (
 // the client sends, and the socket file is gone once the session is closed.
 func TestProdSessionSocketWiredInApp(t *testing.T) {
 	t.Parallel()
-	w := newCIWorldTuned(t, noSeed, nil)
+	w := NewCIWorldTuned(t, NoSeed, nil)
 	logPath := filepath.Join(t.TempDir(), "api.log")
 	testkit.WriteFile(t, logPath, "boot ok\n")
 	proj := &schema.Project{Services: []schema.Service{{Name: "api", LogPath: logPath}}, Prod: schema.Prod{LinesMax: 50}}

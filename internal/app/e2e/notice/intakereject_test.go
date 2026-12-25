@@ -1,4 +1,4 @@
-package loop
+package notice
 
 import (
 	"context"
@@ -24,7 +24,7 @@ import (
 func TestInboxRejectIsRecordedOnce(t *testing.T) {
 	t.Parallel()
 	var tg *FakeTelegram
-	w := newCIWorldTuned(t, noSeed, func(cfg *app.Config) {
+	w := NewCIWorldTuned(t, NoSeed, func(cfg *app.Config) {
 		tg = NewFakeTelegram(t, cfg.Clock)
 		tg.Configure(t, cfg)
 	})
@@ -41,11 +41,11 @@ func TestInboxRejectIsRecordedOnce(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	wait := n.Start(ctx)
 	defer func() { cancel(); wait() }()
-	sv := serve(t, w.App, w.Cfg, w.Clk, time.Hour, nil)
+	sv := Serve(t, w.App, w.Cfg, w.Clk, time.Hour, nil)
 	got := false
 	untilSent(t, w, func() bool {
 		select {
-		case <-sv.ticks:
+		case <-sv.Ticks:
 			got = true
 		default:
 		}
@@ -62,9 +62,9 @@ func TestInboxRejectIsRecordedOnce(t *testing.T) {
 		}
 	}
 
-	idle := func(sv *serving) {
+	idle := func(sv *Serving) {
 		for i := 0; i < 4; i++ {
-			sv.step(time.Hour)
+			sv.Step(time.Hour)
 			for j := 0; j < 100; j++ { // let the pump's ticks run
 				w.Clk.AdvanceToNext(tgPump)
 				runtime.Gosched()
@@ -72,12 +72,12 @@ func TestInboxRejectIsRecordedOnce(t *testing.T) {
 		}
 	}
 	idle(sv)
-	sv.stop()
+	sv.Stop()
 
 	// A restart: the file is in rejected/ and the queue row remembers it.
 	cancel()
 	wait()
-	w.restart()
+	w.Restart()
 	n2, _, err := w.App.SetupNotify(w.Cfg)
 	if err != nil || n2 == nil {
 		t.Fatalf("notification is off after restart: %v", err)
@@ -85,10 +85,10 @@ func TestInboxRejectIsRecordedOnce(t *testing.T) {
 	ctx2, cancel2 := context.WithCancel(context.Background())
 	wait2 := n2.Start(ctx2)
 	defer func() { cancel2(); wait2() }()
-	sv2 := serve(t, w.App, w.Cfg, w.Clk, time.Hour, nil)
-	<-sv2.ticks
+	sv2 := Serve(t, w.App, w.Cfg, w.Clk, time.Hour, nil)
+	<-sv2.Ticks
 	idle(sv2)
-	sv2.stop()
+	sv2.Stop()
 
 	if c := rejectNotices(tg); c != 0 {
 		t.Errorf("%d long rejection notices reached Telegram, want none: %s", c, brief(tg.Sent()))
