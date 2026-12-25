@@ -202,6 +202,11 @@ func TestLangWarmPolicyWritesOnlyCheckoutAndStage(t *testing.T) {
 	}
 	want := []string{filepath.Join(rootReal(t, root), "src"), filepath.Join(rootReal(t, root), "stage", "uv"), rootReal(t, run)}
 	slices.Sort(want)
+	// D-621: the session's own standard streams and diff's temp file are
+	// writable in every macOS policy; they are not the warm-up's directories.
+	s.Filesystem.AllowWrite = slices.DeleteFunc(s.Filesystem.AllowWrite, func(p string) bool {
+		return p == "/dev/fd" || filepath.Base(p) == "diff.????????"
+	})
 	if !slices.Equal(s.Filesystem.AllowWrite, want) || len(s.Network.AllowedDomains) == 0 {
 		t.Errorf("allowWrite %v, want %v; hosts %v", s.Filesystem.AllowWrite, want, s.Network.AllowedDomains)
 	}

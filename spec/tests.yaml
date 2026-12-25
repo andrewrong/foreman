@@ -1151,6 +1151,7 @@ tests:
 - {"name":"test:peek-problems-and-deploy","covers":["D-490"]}
 - {"name":"test:peek-status-without-evidence-is-unknown","covers":["D-490"]}
 - {"name":"test:permanent-failure-is-told","covers":["D-415"]}
+- {"name":"test:piped-diff-and-std-streams-under-real-srt","covers":["D-621"]}
 - {"name":"test:pipeline-default-flow-is-blueprint","covers":["D-260"]}
 - {"name":"test:pipeline-default-flow-selects-state-machine","covers":["D-260"]}
 - {"name":"test:pipeline-recent-lists-finished","covers":["D-497"]}
@@ -1566,6 +1567,7 @@ tests:
 - {"name":"test:session-usage-carries-model-ids","covers":["D-586"]}
 - {"name":"test:sessions-capture-restore-sweep","covers":["D-230"]}
 - {"name":"test:sessions-keep-only-latest-transcript","covers":["D-233"]}
+- {"name":"test:settings-allow-own-std-streams-and-diff-temp","covers":["D-621"]}
 - {"name":"test:ship-advisor-complete-input","covers":["D-334"]}
 - {"name":"test:ship-advisor-drops-unverifiable","covers":["D-334"]}
 - {"name":"test:ship-advisor-incomplete","covers":["D-334"]}
