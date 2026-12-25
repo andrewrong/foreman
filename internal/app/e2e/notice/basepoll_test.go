@@ -262,7 +262,7 @@ func TestBaseRedNoticeSaysWhatTheOwnerMustDo(t *testing.T) {
 			if len(fixes(t, w, redSHA)) != 1 {
 				t.Fatal("no fix requirement was filed")
 			}
-			seedQueue(t, w, tc.sql, redSHA)
+			SqlExec(t, w.App, tc.sql, redSHA)
 			sv.Step(65 * time.Minute)
 			got := w.Notices()
 			if tc.want == "" && len(got) != 0 || tc.want != "" && (len(got) != 1 || !strings.Contains(got[0], tc.want)) {

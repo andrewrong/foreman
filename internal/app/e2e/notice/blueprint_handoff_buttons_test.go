@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andrewrong/foreman/internal/app/e2e/kit"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
@@ -25,7 +24,7 @@ const (
 // the notice is recorded and not sent (D-290).
 func handoffRig(t *testing.T) *remindRig {
 	t.Helper()
-	_, a, clk, cfg := worldWith(t, NewScriptQueue(t), 0)
+	_, a, clk, cfg := WorldWith(t, NewScriptQueue(t), 0)
 	r := newRemindRigOn(t, a, clk, cfg)
 	ctx := context.Background()
 	req := model.Requirement{ID: sampleReq, Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, Flow: model.FlowBlueprint,
@@ -42,7 +41,7 @@ func handoffRig(t *testing.T) *remindRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sqlExec(t, a, `UPDATE requirements SET bp = '`+string(raw)+`' WHERE id = '`+sampleReq+`'`)
+	SqlExec(t, a, `UPDATE requirements SET bp = '`+string(raw)+`' WHERE id = '`+sampleReq+`'`)
 	if _, err := a.Sched.Drafts().Blueprint().Apply(ctx, sampleReq, blueprint.Event{Name: "check_fail", Detail: sampleReason}); err != nil {
 		t.Fatal(err)
 	}
@@ -91,8 +90,6 @@ func TestBlueprintHandoffIsRecordedNotPushed(t *testing.T) {
 		}
 	}
 }
-
-var _ = kit.ReqID
 
 // test:handoff-answer-records-answerer (D-454 2, 5): the requirement window gets
 // the hand-off, the owner is not told until 2h pass, and when the window answers

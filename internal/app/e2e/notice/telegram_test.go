@@ -2,7 +2,6 @@ package notice
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"runtime"
 	"strings"
@@ -55,17 +54,6 @@ func untilSent(t *testing.T, w *CIWorld, cond func() bool) {
 	}
 }
 
-func seedQueue(t *testing.T, w *CIWorld, q string, args ...any) {
-	t.Helper()
-	err := w.App.Stores.Work.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(q, args...)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 // test:telegram-daemon-boundary (D-199): the daemon with its real notification
 // wiring talks to a Bot API that enforces Telegram's limits. A CI reminder for a
 // project with very many gaps, a long hold notice, a long ask with buttons and
@@ -92,9 +80,9 @@ func TestTelegramDaemonBoundary(t *testing.T) {
 	if err := state.InsertRequirement(context.Background(), w.App.Stores.Work, req); err != nil {
 		t.Fatal(err)
 	}
-	seedQueue(t, w, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('remind', 'R1', 'R1', ?, 't')`, "HOLDNOTICE\n"+longLines(70))
-	seedQueue(t, w, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('remind', 'R1', 'R1', ?, 't')`, "POISONNOTICE")
-	seedQueue(t, w, `INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked, options, recommended, sent_at, deadline)
+	SqlExec(t, w.App, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('remind', 'R1', 'R1', ?, 't')`, "HOLDNOTICE\n"+longLines(70))
+	SqlExec(t, w.App, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES ('remind', 'R1', 'R1', ?, 't')`, "POISONNOTICE")
+	SqlExec(t, w.App, `INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked, options, recommended, sent_at, deadline)
 		VALUES ('Q-tg-1', 'R1', 'H1', 'R1', ?, 'c', 'k', '[{"id":"a","label":"a"},{"id":"b","label":"b"}]', 'a', 't', 't')`, "ASKWHAT\n"+longLines(60))
 	tg.Refuse("POISONNOTICE")
 	tg.Fail(429, "Too Many Requests: retry after 3", 3)
