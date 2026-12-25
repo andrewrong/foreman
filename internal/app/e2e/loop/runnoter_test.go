@@ -25,14 +25,14 @@ const noteCap = 400
 
 // noterWorld serves a scenario whose only requirement merged with a failed
 // first CI round (an anomaly), with the noter role scripted as given.
-func noterWorld(t *testing.T, sc scripted.Script) (*Scenario, *serving) {
+func noterWorld(t *testing.T, sc scripted.Script) (*Scenario, *Serving) {
 	t.Helper()
-	s := NewScenarioTuned(t, noSeed, nil)
+	s := NewScenarioTuned(t, NoSeed, nil)
 	s.Q.Push(api.RoleNoter, sc)
 	r := &runRig{t: t, clk: s.Clk, st: s.App.Stores}
 	r.req("R-noter-1", "merged", "")
 	r.exec(`UPDATE pull_requests SET first_ci = 'fail' WHERE req_id = 'R-noter-1'`)
-	return s, serve(t, s.App, s.Cfg, s.Clk, app.DefaultTick, s.App.Sched.WaitSessions)
+	return s, Serve(t, s.App, s.Cfg, s.Clk, app.DefaultTick, s.App.Sched.WaitSessions)
 }
 
 // digestOf sends the 09:00 digest of the day after the loop ran and returns
@@ -60,16 +60,16 @@ func TestRunNoterWritesCappedNote(t *testing.T) {
 		{Write: &scripted.Write{Path: "$RUN_DIR/note.md", Content: long + "\n"}},
 		{Finish: &scripted.Finish{Turns: 1, Text: "done"}},
 	}})
-	<-sv.ticks
-	sv.step(25 * time.Hour)
-	sv.stop()
+	<-sv.Ticks
+	sv.Step(25 * time.Hour)
+	sv.Stop()
 	var note string
 	var n int
 	Query(t, s.App, `SELECT COUNT(*) FROM run_notes`, &n)
 	if n != 1 {
 		var rc int
 		Query(t, s.App, `SELECT COUNT(*) FROM run_records`, &rc)
-		t.Fatalf("%d run notes, want 1 (records %d, noter launches %d)\n%s", n, rc, s.Q.Launches(api.RoleNoter), sv.out.String())
+		t.Fatalf("%d run notes, want 1 (records %d, noter launches %d)\n%s", n, rc, s.Q.Launches(api.RoleNoter), sv.Out.String())
 	}
 	Query(t, s.App, `SELECT note FROM run_notes`, &note)
 	if got := utf8.RuneCountInString(note); got != noteCap+1 || !strings.HasSuffix(note, "…") {
@@ -93,11 +93,11 @@ func TestRunNoterModelErrorKeepsDigest(t *testing.T) {
 	t.Parallel()
 	code := 1
 	s, sv := noterWorld(t, scripted.Script{Actions: []scripted.Action{{Exit: &code}}})
-	<-sv.ticks
-	sv.step(25 * time.Hour)
-	sv.stop()
+	<-sv.Ticks
+	sv.Step(25 * time.Hour)
+	sv.Stop()
 	if got := s.Q.Launches(api.RoleNoter); got < 1 {
-		t.Fatalf("the noter never ran\n%s", sv.out.String())
+		t.Fatalf("the noter never ran\n%s", sv.Out.String())
 	}
 	var notes, recs int
 	Query(t, s.App, `SELECT COUNT(*) FROM run_notes`, &notes)

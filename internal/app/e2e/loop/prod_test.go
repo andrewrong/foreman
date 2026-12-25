@@ -20,7 +20,7 @@ import (
 func TestProdHooksWiredInApp(t *testing.T) {
 	t.Parallel()
 	own := "own-github-token-" + "0123456789abcdef"
-	w := newCIWorldTuned(t, noSeed, func(cfg *app.Config) { cfg.GitHubToken = own })
+	w := NewCIWorldTuned(t, NoSeed, func(cfg *app.Config) { cfg.GitHubToken = own })
 	logPath := filepath.Join(t.TempDir(), "api.log")
 	testkit.WriteFile(t, logPath, "boot ok\nleaked "+own+" here\n")
 	proj := &schema.Project{Services: []schema.Service{{Name: "api", LogPath: logPath}}, Prod: schema.Prod{LinesMax: 50}}
@@ -56,7 +56,7 @@ func TestProdLogDockerServiceEndToEnd(t *testing.T) {
 	t.Parallel()
 	own := "own-github-token-" + "0123456789abcdef"
 	var argv []string
-	w := newCIWorldTuned(t, noSeed, func(cfg *app.Config) {
+	w := NewCIWorldTuned(t, NoSeed, func(cfg *app.Config) {
 		cfg.GitHubToken = own
 		cfg.DockerExec = func(_ context.Context, name string, args ...string) ([]byte, error) {
 			argv = append([]string{name}, args...)
@@ -89,7 +89,7 @@ func TestProdLogDockerServiceEndToEnd(t *testing.T) {
 // project "keeper"), from the file keeper writes, each with one audit row.
 func TestProdLogKeeperServicesEndToEnd(t *testing.T) {
 	t.Parallel()
-	w := newCIWorldTuned(t, noSeed, nil)
+	w := NewCIWorldTuned(t, NoSeed, nil)
 	svcDir := filepath.Join(t.TempDir(), "svc")
 	testkit.WriteFile(t, filepath.Join(w.Cfg.Home, "config", "services.toml"), `
 [services.worker]
@@ -151,7 +151,7 @@ func TestProdSessionDeniesSecretDirs(t *testing.T) {
 // base is refused and audited before any browser is looked for.
 func TestProdShotHooksWiredInApp(t *testing.T) {
 	t.Parallel()
-	w := newCIWorldTuned(t, noSeed, func(cfg *app.Config) { cfg.BrowserPath = filepath.Join(t.TempDir(), "no-such-browser") })
+	w := NewCIWorldTuned(t, NoSeed, func(cfg *app.Config) { cfg.BrowserPath = filepath.Join(t.TempDir(), "no-such-browser") })
 	proj := &schema.Project{
 		Prod: schema.Prod{HTTPAllow: []schema.HTTPAllow{{Name: "web", URL: "http://127.0.0.1:9/"}}},
 	}

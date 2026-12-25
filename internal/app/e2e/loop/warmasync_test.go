@@ -82,10 +82,10 @@ func TestHealthOkBeforeCacheWarm(t *testing.T) {
 		return ""
 	}
 
-	sv := serve(t, a, cfg, clk, app.DefaultTick, a.Sched.WaitSessions)
-	<-sv.ticks
+	sv := Serve(t, a, cfg, clk, app.DefaultTick, a.Sched.WaitSessions)
+	<-sv.Ticks
 	for i := 0; i < 3; i++ {
-		if sv.step(app.DefaultTick) {
+		if sv.Step(app.DefaultTick) {
 			t.Fatal("the scheduler progressed while the cache was warming")
 		}
 		if code, h := health(); code != http.StatusOK || !h.OK {
@@ -112,10 +112,10 @@ func TestHealthOkBeforeCacheWarm(t *testing.T) {
 		return n
 	}
 	for i := 0; i < 200 && open() > 0; i++ {
-		sv.step(app.DefaultTick)
+		sv.Step(app.DefaultTick)
 	}
 	if open() > 0 {
-		t.Fatalf("requirement not done after the warm-up\n%s", sv.out.String())
+		t.Fatalf("requirement not done after the warm-up\n%s", sv.Out.String())
 	}
 	if code, h := health(); code != http.StatusOK || !h.OK {
 		t.Errorf("health = %d %+v after the warm-up", code, h)

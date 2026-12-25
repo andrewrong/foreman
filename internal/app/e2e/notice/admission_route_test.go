@@ -1,4 +1,4 @@
-package loop
+package notice
 
 import (
 	"database/sql"
@@ -17,11 +17,11 @@ import (
 // same data does not leave it again (D-414).
 func TestAdmissionGapGoesToMainWindowOnce(t *testing.T) {
 	t.Parallel()
-	s := NewScenarioTuned(t, noSeed, func(cfg *app.Config) { // a Go profile makes the admission standard run
+	s := NewScenarioTuned(t, NoSeed, func(cfg *app.Config) { // a Go profile makes the admission standard run
 		cfg.Profiles = []model.Profile{{Lang: "go", Markers: []string{"go.mod"}, Exts: []string{".go"}, Tools: []string{"go"}, L0: [][]string{{"go", "test", "./..."}}}}
 		cfg.CILive = func(string) schema.Project { return schema.Project{} } // no [[ci]] rows
 	})
-	s.Gh.Set(func() { s.Gh.Workflows = map[string]string{"ci.yml": ciWorkflow} })
+	s.Gh.Set(func() { s.Gh.Workflows = map[string]string{"ci.yml": CIWorkflow} })
 	restart := func() { // a new daemon process on the same home and the same fake GitHub
 		if err := s.App.Close(); err != nil {
 			t.Fatal(err)
@@ -33,7 +33,7 @@ func TestAdmissionGapGoesToMainWindowOnce(t *testing.T) {
 		t.Cleanup(func() { a.Close() })
 		s.App = a
 	}
-	chat := &ciChat{} // the owner's channel; the old code pushed admission gaps through it
+	chat := &CIChat{} // the owner's channel; the old code pushed admission gaps through it
 	notes := func() []string {
 		var out []string
 		err := s.App.Stores.Work.Read(t.Context(), func(tx *sql.Tx) error {
@@ -81,13 +81,13 @@ func TestAdmissionGapGoesToMainWindowOnce(t *testing.T) {
 	// there would be dropped for the wrong reason. Wire the channel, then let the
 	// gap change (a second uncovered job) and check again: the new set is told to
 	// the main window and still not to the owner.
-	s.App.SetCIKitNotify(chat.send, nil)
+	s.App.SetCIKitNotify(chat.Send, nil)
 	s.Gh.Set(func() { s.Gh.Workflows["ci.yml"] += docsJob })
 	s.App.CheckOnboarding(t.Context())
 	if after := notes(); len(after) != before+1 || !strings.Contains(after[len(after)-1], "接入标准") {
 		t.Fatalf("a changed gap did not leave a new note: %d -> %q", before, after)
 	}
-	if got := chat.all(); len(got) != 0 || chat.attempts() != 0 {
+	if got := chat.All(); len(got) != 0 || chat.Attempts() != 0 {
 		t.Errorf("the owner was pushed an admission gap: %q", got)
 	}
 }

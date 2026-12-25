@@ -1,4 +1,4 @@
-package loop
+package notice
 
 import (
 	"database/sql"
@@ -26,7 +26,7 @@ func stallWorld(t *testing.T, deploy string) (owner []string, mainNotes int, win
 // gets the clock's now and returns the toml lines of the window (UTC).
 func stallWorldWindow(t *testing.T, deploy string, window func(now time.Time) string) (owner []string, mainNotes int, win *FakeMainWindow) {
 	t.Helper()
-	s := NewScenarioSeeded(t, noSeed)
+	s := NewScenarioSeeded(t, NoSeed)
 	cfgDir := filepath.Join(s.Cfg.Home, "config")
 	toml := "[services.widgets]\nway = \"docker\"\nrepo = \"" + s.Cfg.Repo.String() + "\"\ndeploy = \"" + deploy + "\"\n"
 	if window != nil {
@@ -43,10 +43,10 @@ func stallWorldWindow(t *testing.T, deploy string, window func(now time.Time) st
 	if err != nil {
 		t.Fatal(err)
 	}
-	sv := serve(t, s.App, s.Cfg, s.Clk, 10*time.Minute, nil)
-	<-sv.ticks
-	sv.step(10 * time.Minute) // a second tick: the notice is told once
-	sv.stop()
+	sv := Serve(t, s.App, s.Cfg, s.Clk, 10*time.Minute, nil)
+	<-sv.Ticks
+	sv.Step(10 * time.Minute) // a second tick: the notice is told once
+	sv.Stop()
 	err = s.App.Stores.Work.Read(t.Context(), func(tx *sql.Tx) error {
 		rs, err := tx.Query(`SELECT message FROM notify_queue WHERE kind = 'outcome_stall' ORDER BY id`)
 		if err != nil {

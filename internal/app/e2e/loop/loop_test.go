@@ -12,60 +12,8 @@ import (
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 
-	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 )
-
-// serving is a running Serve. The loop reports every tick and heartbeat on a
-// channel, so a test advances the fake clock and then waits for exactly the
-// event it caused: nothing sleeps.
-type serving struct {
-	t      *testing.T
-	clk    *clock.Fake
-	cancel context.CancelFunc
-	done   chan error
-	ticks  chan bool
-	beats  chan struct{}
-	out    *SyncBuf
-}
-
-// step moves the clock by d and waits for the tick that causes.
-func (sv *serving) step(d time.Duration) bool {
-	sv.t.Helper()
-	sv.clk.Advance(d)
-	return <-sv.ticks
-}
-
-func (sv *serving) stop() {
-	sv.t.Helper()
-	sv.cancel()
-	if err := <-sv.done; err != nil {
-		sv.t.Fatalf("Serve = %v, want nil on shutdown", err)
-	}
-}
-
-func serve(t *testing.T, a *app.App, cfg app.Config, clk *clock.Fake, tick time.Duration, afterTick func()) *serving {
-	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	sv := &serving{t: t, clk: clk, cancel: cancel, done: make(chan error, 1),
-		ticks: make(chan bool, 1000), beats: make(chan struct{}, 1000), out: &SyncBuf{}}
-	t.Cleanup(cancel)
-	go func() {
-		sv.done <- a.Serve(ctx, cfg, app.LoopOptions{Tick: tick, Out: sv.out,
-			OnTick: func(progressed bool, err error) {
-				if err != nil {
-					t.Errorf("tick error: %v", err)
-				}
-				a.WaitBackground() // the test moves the clock only once the tick's background checks are over
-				if afterTick != nil {
-					afterTick()
-				}
-				sv.ticks <- progressed
-			},
-			OnBeat: func() { sv.beats <- struct{}{} }})
-	}()
-	return sv
-}
 
 // The resident loop carries a requirement to done on a fake clock and the
 // scripted harness, writes one log line per tick that did something and none
@@ -81,18 +29,18 @@ func TestServeRunsRequirementToDoneAndRewarms(t *testing.T) {
 		t.Fatal("fixture: the cache was already warmed at the new head")
 	}
 
-	sv := serve(t, s.App, s.Cfg, s.Clk, app.DefaultTick, s.App.Sched.WaitSessions) // D-119: CI is polled once a minute
+	sv := Serve(t, s.App, s.Cfg, s.Clk, app.DefaultTick, s.App.Sched.WaitSessions) // D-119: CI is polled once a minute
 	progressedTicks := 0
-	if <-sv.ticks { // the first tick runs at once
+	if <-sv.Ticks { // the first tick runs at once
 		progressedTicks++
 	}
 	for i := 0; i < 200 && !s.AllDone(); i++ {
-		if sv.step(app.DefaultTick) {
+		if sv.Step(app.DefaultTick) {
 			progressedTicks++
 		}
 	}
 	if !s.AllDone() {
-		t.Fatalf("requirement not done after 200 ticks; rows %v\n%s", s.Rows, sv.out.String())
+		t.Fatalf("requirement not done after 200 ticks; rows %v\n%s", s.Rows, sv.Out.String())
 	}
 	// D-179: the merged requirement's session repository is deleted by the
 	// reconciler pass after the merge; that pass is a progress tick and is
@@ -100,29 +48,29 @@ func TestServeRunsRequirementToDoneAndRewarms(t *testing.T) {
 	var repoState, repoDir string
 	for i := 0; i < 10 && repoState != "released"; i++ {
 		Query(t, s.App, `SELECT session_repo_state, COALESCE(session_repo, '') FROM requirements WHERE id = '`+ReqID+`'`, &repoState, &repoDir)
-		if repoState != "released" && sv.step(app.DefaultTick) {
+		if repoState != "released" && sv.Step(app.DefaultTick) {
 			progressedTicks++
 		}
 	}
 	Query(t, s.App, `SELECT session_repo_state, COALESCE(session_repo, '') FROM requirements WHERE id = '`+ReqID+`'`, &repoState, &repoDir)
 	if repoState != "released" {
-		t.Fatalf("session_repo_state = %q after the requirement was done, want released\n%s", repoState, sv.out.String())
+		t.Fatalf("session_repo_state = %q after the requirement was done, want released\n%s", repoState, sv.Out.String())
 	}
 	if _, err := os.Stat(filepath.Join(s.F.Home, "projects", "p", "sessions", ReqID)); !os.IsNotExist(err) {
 		t.Errorf("session repository still on disk after release: %v", err)
 	}
-	before := sv.out.String()
+	before := sv.Out.String()
 	for i := 0; i < 3; i++ {
-		if sv.step(app.DefaultTick) {
+		if sv.Step(app.DefaultTick) {
 			t.Fatal("an idle daemon reported progress")
 		}
 	}
-	if after := sv.out.String(); after != before {
+	if after := sv.Out.String(); after != before {
 		t.Errorf("idle ticks wrote log lines: %q", strings.TrimPrefix(after, before))
 	}
-	sv.stop()
+	sv.Stop()
 
-	log := sv.out.String()
+	log := sv.Out.String()
 	if n := strings.Count(log, "tick: progressed"); n != progressedTicks || n == 0 {
 		t.Errorf("%d progress lines for %d ticks that progressed\n%s", n, progressedTicks, log)
 	}
@@ -138,10 +86,10 @@ func TestServeRunsRequirementToDoneAndRewarms(t *testing.T) {
 // the injected clock, and an idle loop writes nothing else to the log.
 func TestServeHeartbeatEveryMinute(t *testing.T) {
 	t.Parallel()
-	s := NewScenarioSeeded(t, noSeed)
+	s := NewScenarioSeeded(t, NoSeed)
 	start := s.Clk.Now()
-	sv := serve(t, s.App, s.Cfg, s.Clk, time.Hour, nil)
-	<-sv.ticks
+	sv := Serve(t, s.App, s.Cfg, s.Clk, time.Hour, nil)
+	<-sv.Ticks
 	check := func(want time.Time) {
 		t.Helper()
 		got, err := app.ReadHeartbeat(s.Cfg.Home)
@@ -150,25 +98,25 @@ func TestServeHeartbeatEveryMinute(t *testing.T) {
 		}
 	}
 	check(start)
-	sv.clk.Advance(app.HeartbeatEvery - time.Second)
-	if len(sv.beats) != 0 {
+	sv.Clk.Advance(app.HeartbeatEvery - time.Second)
+	if len(sv.Beats) != 0 {
 		t.Fatal("heartbeat written before the minute was up")
 	}
-	sv.clk.Advance(time.Second)
-	<-sv.beats
+	sv.Clk.Advance(time.Second)
+	<-sv.Beats
 	check(start.Add(app.HeartbeatEvery))
-	sv.clk.Advance(app.HeartbeatEvery)
-	<-sv.beats
+	sv.Clk.Advance(app.HeartbeatEvery)
+	<-sv.Beats
 	check(start.Add(2 * app.HeartbeatEvery))
 	// The one health check of the project's first head reports once (the fixture's
 	// repository has no Go package, so it fails; WaitBackground makes it land
 	// before this look) and the day's first cache trim reports once (D-385);
 	// the idle loop writes nothing else.
-	got := strings.TrimPrefix(sv.out.String(), "cache trim: p before=0 after=0 files=0 dirs=0\n")
+	got := strings.TrimPrefix(sv.Out.String(), "cache trim: p before=0 after=0 files=0 dirs=0\n")
 	if got != "" && !strings.HasPrefix(got, "health p: ") {
 		t.Errorf("an idle loop wrote %q", got)
 	}
-	sv.stop()
+	sv.Stop()
 }
 
 // Shutdown stops dispatching and leaves a running session alone: the session
@@ -184,14 +132,14 @@ func TestServeShutdownLeavesSessionsDetached(t *testing.T) {
 	runID, _, pid := e.coderStarted(app1)
 	cfg := e.f.Config(e.clk, e.ghURL, nil)
 	e.clk.Advance(time.Second)
-	sv := serve(t, app1, cfg, e.clk, time.Second, nil)
-	<-sv.ticks
+	sv := Serve(t, app1, cfg, e.clk, time.Second, nil)
+	<-sv.Ticks
 	if _, _, status, p := e.runRow(app1, "coder"); status != "running" || p != pid {
 		t.Fatalf("coder run %s: %s pid %d after the serve tick, want the running session %d", runID, status, p, pid)
 	}
-	sv.stop()
-	if !strings.Contains(sv.out.String(), "shutdown") {
-		t.Errorf("no shutdown line in the log: %q", sv.out.String())
+	sv.Stop()
+	if !strings.Contains(sv.Out.String(), "shutdown") {
+		t.Errorf("no shutdown line in the log: %q", sv.Out.String())
 	}
 	if err := syscall.Kill(pid, 0); err != nil {
 		t.Fatalf("session %d did not survive the shutdown: %v", pid, err)
@@ -207,8 +155,6 @@ func TestServeShutdownLeavesSessionsDetached(t *testing.T) {
 	e.drive(app2, e.allDone(app2))
 	e.assertOnce(app2, led2, 1)
 }
-
-func noSeed(*testing.T, *app.App, clock.Clock) {}
 
 // A head that failed to warm is not tried again until the head moves, so a
 // broken toolchain does not recompile on every tick.

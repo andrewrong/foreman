@@ -1,4 +1,4 @@
-package loop
+package notice
 
 import (
 	"context"
@@ -19,7 +19,7 @@ import (
 func TestOwnerOutcomeLivePushed(t *testing.T) {
 	t.Parallel()
 	var tg *FakeTelegram
-	w := newCIWorldTuned(t, noSeed, func(cfg *app.Config) {
+	w := NewCIWorldTuned(t, NoSeed, func(cfg *app.Config) {
 		tg = NewFakeTelegram(t, cfg.Clock)
 		tg.Configure(t, cfg)
 	})

@@ -75,14 +75,13 @@ func trimLines(out string) []string {
 // a run due this tick can meet a lease, stop "in use" and be retried an hour
 // later, by design (D-385); the day count of the test starts at the run that
 // really finished.
-func (sv *serving) stepUntilTrimmed(p string) {
-	sv.t.Helper()
+func stepUntilTrimmed(sv *Serving, p string) {
 	for range 6 {
-		l := trimLines(sv.out.String())
+		l := trimLines(sv.Out.String())
 		if n := len(l); n > 0 && !strings.Contains(l[n-1], "skipped=") && gone(p) {
 			return
 		}
-		sv.step(time.Hour)
+		sv.Step(time.Hour)
 	}
 }
 
@@ -94,7 +93,7 @@ func gone(p string) bool { _, err := os.Lstat(p); return err != nil }
 // after an hour; one log line per run; status shows the size.
 func TestServeTrimsCacheDaily(t *testing.T) {
 	t.Parallel()
-	s := NewScenarioTuned(t, noSeed, func(c *app.Config) { c.CacheCapBytes = 1 })
+	s := NewScenarioTuned(t, NoSeed, func(c *app.Config) { c.CacheCapBytes = 1 })
 	warmed(t, s)
 	master, now := s.App.CacheDir, s.Clk.Now()
 	day := 24 * time.Hour
@@ -105,24 +104,24 @@ func TestServeTrimsCacheDaily(t *testing.T) {
 	oldA := cacheEntry(t, master, 1, now, oldest)
 	recent := cacheEntry(t, master, 2, now, 2*day)
 
-	sv := serve(t, s.App, s.Cfg, s.Clk, time.Hour, nil)
-	<-sv.ticks
+	sv := Serve(t, s.App, s.Cfg, s.Clk, time.Hour, nil)
+	<-sv.Ticks
 	if gone(oldA) {
 		t.Fatal("an entry of a leased version was trimmed")
 	}
-	if !strings.Contains(sv.out.String(), "skipped=in use") {
-		t.Errorf("the skipped run is not logged: %q", sv.out.String())
+	if !strings.Contains(sv.Out.String(), "skipped=in use") {
+		t.Errorf("the skipped run is not logged: %q", sv.Out.String())
 	}
 	lease.Close()
-	sv.step(time.Hour) // retried after an hour
-	sv.stepUntilTrimmed(oldA)
+	sv.Step(time.Hour) // retried after an hour
+	stepUntilTrimmed(sv, oldA)
 	if !gone(oldA) {
 		t.Error("the old entry survived the retry")
 	}
 	if gone(recent) {
 		t.Error("an entry used two days ago was trimmed")
 	}
-	out := sv.out.String()
+	out := sv.Out.String()
 	lines := trimLines(out)
 	if n := len(lines); n < 2 || !strings.HasPrefix(lines[n-1], "cache trim: "+s.App.ProjectID+" before=") || strings.Contains(lines[n-1], "skipped=") || strings.Contains(lines[n-1], "files=0 ") {
 		t.Errorf("log lines = %q, want one per run, the last one a complete run that removed files", out)
@@ -133,25 +132,25 @@ func TestServeTrimsCacheDaily(t *testing.T) {
 
 	oldB := cacheEntry(t, master, 3, now, oldest)
 	for range 22 { // 23 hours after the successful run: not yet
-		sv.step(time.Hour)
+		sv.Step(time.Hour)
 	}
 	if gone(oldB) {
 		t.Fatal("trimmed again before a day passed")
 	}
-	sv.step(time.Hour)
-	sv.step(time.Hour)
-	sv.stepUntilTrimmed(oldB)
+	sv.Step(time.Hour)
+	sv.Step(time.Hour)
+	stepUntilTrimmed(sv, oldB)
 	if !gone(oldB) {
 		t.Error("not trimmed a day after the last run")
 	}
-	sv.stop()
+	sv.Stop()
 }
 
 // test:warm-trims-cache (D-385): a warm trims the cache right after it, without
 // waiting for the daily run.
 func TestWarmTrimsCache(t *testing.T) {
 	t.Parallel()
-	s := NewScenarioTuned(t, noSeed, func(c *app.Config) { c.CacheCapBytes = 1 })
+	s := NewScenarioTuned(t, NoSeed, func(c *app.Config) { c.CacheCapBytes = 1 })
 	warmed(t, s)
 	old := cacheEntry(t, s.App.CacheDir, 1, s.Clk.Now(), oldest)
 	s.F.PushMain(map[string]string{"OTHER.txt": "moves main\n"}, "main moves")

@@ -94,7 +94,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [merge, retry, loop, app, e2e, stage-sandbox, rest]
+        shard: [merge, retry, loop, notice, bpfault, bpsession, app, e2e, stage-sandbox, rest]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -190,6 +190,8 @@ jobs:
   web:
     # D-496: the web console frontend (web/): the same lockfile-exact install the keeper's deploy
     # hook runs, then typecheck, lint, test and build. Versions match mise.toml.
+    # D-627: build, browser install and uicheck are skipped when the push touches nothing they
+    # depend on. Never skip the job itself: the "test" job needs its success.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -197,6 +199,11 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the scope step diffs against origin/dev/v1
+      - id: scope
+        working-directory: .
+        run: echo "run=$(tools/ci/web-changed.sh)" >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@v4
         with:
           version: 12.30.1
@@ -210,9 +217,20 @@ jobs:
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
+        if: steps.scope.outputs.run != 'false'
       # D-500: browser check of the built SPA (contract, layout invariants, axe) at 390 and 1280.
+      - id: playwright
+        run: echo "version=$(jq -r '.devDependencies["playwright-core"]' package.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        if: steps.scope.outputs.run != 'false'
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-headless-shell-${{ steps.playwright.outputs.version }}
+      # On a cache hit this only installs the system packages (--with-deps).
       - run: pnpm exec playwright-core install --with-deps chromium-headless-shell
+        if: steps.scope.outputs.run != 'false'
       - run: pnpm uicheck
+        if: steps.scope.outputs.run != 'false'
         env:
           UICHECK_SHOTS: ${{ github.workspace }}/uicheck-shots
       - uses: actions/upload-artifact@v4
