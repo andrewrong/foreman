@@ -87,6 +87,7 @@ tests:
 - {"name":"test:base-lang-prepares-other-language-roots","covers":["D-353"]}
 - {"name":"test:base-merged-into-step-head","covers":["D-154"]}
 - {"name":"test:base-red-notice-once","covers":["forge:FG-7"]}
+- {"name":"test:base-rerun-enospc-opens-no-repair","covers":["D-622"]}
 - {"name":"test:base-rerun-keeps-build-tags","covers":["D-355"]}
 - {"name":"test:blueprint-acceptance-missing-test-reaches-coder","covers":["D-272","D-302"]}
 - {"name":"test:blueprint-acceptance-piped-go-test-passes","covers":["D-453"]}
@@ -282,6 +283,7 @@ tests:
 - {"name":"test:check-disk-default-dir-skips-deploy-artefacts","covers":["D-480"]}
 - {"name":"test:check-disk-growth-hour-and-day","covers":["D-480"]}
 - {"name":"test:check-disk-too-large-notice-once","covers":["D-480"]}
+- {"name":"test:check-enospc-is-environment","covers":["D-622"]}
 - {"name":"test:check-env-carries-mise-data","covers":["D-381"]}
 - {"name":"test:check-error-spike-custom-pattern","covers":["D-480"]}
 - {"name":"test:check-error-spike-docker-uses-logs-since","covers":["D-480"]}

@@ -1289,3 +1289,9 @@ decisions:
     enforced_by: "test:settings-allow-own-std-streams-and-diff-temp；test:piped-diff-and-std-streams-under-real-srt"
     status: active
     # end D-621
+  - id: D-622
+    date: 2026-12-25
+    statement: "（任务 633；承接 D-105 与 D-354，不修改它们。事因：check 运行 r3d2（R-optdesk-421）的 L0 因 RAM 盘写满失败，日志是 write ...: no space left on device 与 compile: writing output: ... no space left on device；基线重跑同样失败，foreman 当作主干红，开了 P0 修复需求 R-optdesk-427，是误报，owner 取消。）①「no space left on device」不论出现在写文件、编译还是链接的哪一环，都是环境类特征（D-105 ①）：磁盘写满与代码无关；之前只有紧跟 shmget、semget 的写法算，现在单独的这一句也算。它属于整条命令受污染的一类，不按单个失败测试分开判断（D-354 的逐测试判断只用于沙箱拒绝类）：磁盘写满时任何测试都可能被截断，不能把其余失败当作代码失败；更具体的 shmget、semget 特征仍排在它前面，原有判断不变。② 因此 L0 命令输出含此句时，check 阶段给出带 environment: 前缀的 infra 事件并写 issue，不产生 check_fail，不与基线比较，也就不会经 MainFailed 上报主干红、不会开修复需求；体检（RunHealth）同理判为环境类。③ 基线重跑（rerunOnBase）的输出含此句时返回「无法比较」：失败不算基线上也失败，不上报主干红，本步骤保留自己的失败结果。未覆盖：基线重跑遇到环境特征时不另写 issue（沿用 D-105 的做法，未改）；磁盘写满本身的清理与预警不在本条。"
+    enforced_by: "test:check-enospc-is-environment；test:base-rerun-enospc-opens-no-repair"
+    status: active
+    # end D-622
