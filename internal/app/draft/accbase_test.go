@@ -102,10 +102,13 @@ func TestDraftCheckAcceptanceRunsL0Prepare(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code %d, stdout %q", code, out)
 	}
-	if len(f.calls) < 2 {
+	if len(f.calls) < 3 {
 		t.Fatalf("want the install and then the command, got %+v", f.calls)
 	}
-	in := f.calls[0]
+	if last := f.calls[0].argv[len(f.calls[0].argv)-1]; last != "true" {
+		t.Errorf("first call %q, want the tool-environment probe (D-618)", f.calls[0].argv)
+	}
+	in := f.calls[1]
 	if got := strings.Join(in.argv[len(in.argv)-4:], " "); got != "bun install --frozen-lockfile --backend=copyfile" {
 		t.Errorf("first command %q, want the root's install without --offline", in.argv)
 	}

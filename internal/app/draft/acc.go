@@ -39,6 +39,9 @@ func checkAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file stri
 	if plain {
 		fmt.Fprintf(w, "%s: acceptance: the base branch has no mise.toml; running the commands on the plain PATH (declare the tools in mise.toml to pin them)\n", file)
 	}
+	if why := a.Probe(ctx, dir, env, prefix); why != "" {
+		return unrunnable(why)
+	}
 	if why := a.Prepare(ctx, dir, env, prefix, schema.ProfileOverrides(p)); why != "" {
 		return unrunnable(why)
 	}
