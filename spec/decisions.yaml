@@ -1255,3 +1255,9 @@ decisions:
     enforced_by: "test:keeper-aux-commands-get-service-env；test:config-check-warns-crew-names"
     status: active
     # end D-616
+  - id: D-617
+    date: 2026-12-25
+    statement: "（任务 628，owner 已批准迁移，不想手改配置。承接 D-616，不修改它。）新增一次性命令 foreman config rename-crew [--apply]，把在线配置里的旧名 CREW_SECRETS、CREW_SERVICE_DIR、CREW_SERVICE、CREW_IMAGE 改成同名的 KEEPER_ 版本。① 纯 token 改名：整词匹配（CREW_SERVICES_X 之类相似名不动），整行注释不动；范围只有 FOREMAN_HOME 下 config/services.toml 与 config/env/*.env。② 默认预演，逐处打印 文件:行 旧名 -> 新名，不改文件；--apply 才写：先用 config check 同一个加载器（keepercmd.LoadWithServices）校验改写后的 services.toml，失败则什么都不写；通过后把原文件备份到 keeper/configedits/backups/rename-crew-<UTC 时间>/（与配置提议的备份同处），每个文件经临时文件加 rename 原子替换并保留权限，并向 keeper/config-edits.jsonl 追加一条审计（step=written，key=rename-crew，detail=文件名）。③ 再跑一次没有可改之处，不写文件、不备份。④ 生效方式：keeper 每轮 Poll 重读 services.toml，env 文件在每次加载服务时读取（不展开 $VAR，值原样），所以辅助命令下次运行即用新名；已在运行的服务进程保留旧环境，env 文件里的名字是作为环境变量导出的键，改名后要 foreman restart <服务> 才换成 KEEPER_* 键，命令的输出会提示这一步。未覆盖：行尾注释里的旧名会被一起改；服务程序若自己读 CREW_* 环境变量，重启后会读不到，需要 owner 先确认。"
+    enforced_by: "test:config-rename-crew-rewrites-legacy-names；test:config-rename-crew-refuses-invalid-result"
+    status: active
+    # end D-617

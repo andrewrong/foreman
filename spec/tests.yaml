@@ -414,6 +414,8 @@ tests:
 - {"name":"test:config-reload-flags-restart-keys","covers":["D-161"]}
 - {"name":"test:config-reload-rejects-invalid-edit","covers":["D-161"]}
 - {"name":"test:config-reload-surfaces-record-failure","covers":["D-207"]}
+- {"name":"test:config-rename-crew-refuses-invalid-result","covers":["D-617"]}
+- {"name":"test:config-rename-crew-rewrites-legacy-names","covers":["D-617"]}
 - {"name":"test:config-revision-rollback","covers":["D-022"]}
 - {"name":"test:config-role-model-defaults","covers":["D-040","D-044"]}
 - {"name":"test:context-carries-bug-observed","covers":["D-358","protocol-run:PF-CTX"]}
