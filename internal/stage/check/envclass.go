@@ -71,6 +71,9 @@ func allHaveTests(fails []PkgFailure) bool {
 
 func isDependencySignature(sig string) bool { return slices.Contains(dependencySignatures(), sig) }
 
+// dialSignature is the signature of a refused or missing service socket.
+const dialSignature = "service unreachable (dial)"
+
 // dialDownRE: a database or service that is not there (D-296).
 var dialDownRE = regexp.MustCompile(`dial (?:unix|tcp)[^\n]*(?:no such file or directory|connection refused)`)
 
@@ -93,7 +96,7 @@ func envSignature(log string, stat func(string) (os.FileInfo, error)) string {
 		}
 	}
 	if dialDownRE.MatchString(low) {
-		return "service unreachable (dial)"
+		return dialSignature
 	}
 	if toolInstallRE.MatchString(low) {
 		return "tool install or fetch failed"

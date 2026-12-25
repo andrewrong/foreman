@@ -1370,6 +1370,8 @@ tests:
 - {"name":"test:red-base-blocks-merge","covers":["D-067","resources:RES-BASE"]}
 - {"name":"test:red-green-accepts-test-first-history","covers":["D-282"]}
 - {"name":"test:red-green-allows-uncovered-item","covers":["D-294"]}
+- {"name":"test:red-green-dial-in-named-failure-is-red","covers":["D-626"]}
+- {"name":"test:red-green-dial-without-named-test-stays-infra","covers":["D-626"]}
 - {"name":"test:red-green-exempts-ci-covers","covers":["D-296"]}
 - {"name":"test:red-green-green-covers-test-says-how-to-fix","covers":["D-294"]}
 - {"name":"test:red-green-head-covers-decide","covers":["D-295"]}
