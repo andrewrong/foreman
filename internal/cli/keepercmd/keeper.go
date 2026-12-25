@@ -223,7 +223,7 @@ func NewKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*s
 		deploy.SelfHooks(dep, self)
 		dep.PreBuild = (&webbuild.Builder{Repo: self.Repo, Clock: clk}).PreBuild // builds web/ (D-490)
 	}
-	k := &deploy.Keeper{Home: home, Clock: clk, Dep: dep, Sup: sup, Owner: owner, Out: out, Notify: out.Send,
+	k := &deploy.Keeper{Home: home, Clock: clk, Dep: dep, Sup: sup, Owner: owner, Out: out, Notify: out.Send, Log: out.Log,
 		Services: func() (map[string]*services.Service, error) {
 			m, err := Services(home)
 			if err == nil && m[deploy.SelfName] != nil && all[deploy.SelfName] != nil {

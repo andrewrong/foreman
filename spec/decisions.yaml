@@ -1307,3 +1307,9 @@ decisions:
     enforced_by: "test:red-green-dial-in-named-failure-is-red；test:red-green-dial-without-named-test-stays-infra"
     status: active
     # end D-626
+  - id: D-625
+    date: 2026-12-25
+    statement: "（任务 636，部署合批；承接 D-415、D-370，不修改它们。事因：math_trainer 的自动部署撞到每小时 10 次的上限，其后合并的提交被静默跳过：没有日志、没有通知、没有重试，因为在下一次合并之前没有任何东西再触发部署，包括一个密钥泄漏修复在内的三次合并在名额释放后仍未上线。上限与失败冷却的拒绝原先是终态（Skipped，不重试）。）① 自动部署被临时闸门拒绝（每小时上限、失败后的冷却、新增的最小间隔）时，按 D-370 的等待处理：结果为跳过且重试（Wait=gate，上限 3 小时），keeper 每个 tick 再问一次，闸门一开就部署分支当前的 head（不是每个中间提交），不需要新的合并。② 每个这样的拒绝在 notices.log 里按（服务、目标 sha、闸门）只写一行，含原因与预计何时重试；不经 owner 的通知（不发 Telegram）；重试的 tick 不重复写。③ 批量：每个服务两次自动部署之间至少 MinInterval（30 分钟，常量；services.toml 未加配置项）；区间内的多次合并合为一次，区间结束时部署最新 head。区间只数成功（ok）的自动部署：失败有自己的重试节奏（D-415），手动部署与手动重启不计入也不受限，手动部署照旧绕过冷却、上限与区间。deploy.jsonl 的记录新增 manual 字段。④ 不变：owner 停止的服务仍是终态拒绝（不重试）；deploy_window 窗口外原本就是等待（D-370，26 小时），窗口一开 head 即部署，无需改动。⑤ 每小时上限数的仍是 deploy.jsonl 中一小时内的全部记录（含手动、失败）。⑥ 行数上限：internal/keeper/deploy 的 package 上限由 3000/4650 提到 3100/4850 行（owner 2026-12-25 批准，D-181，登记在 modules.yaml）。未覆盖：多个服务共享构建（share_build）时区间按服务分别计；keeper 重启后 gate 等待由 run/pending.json 恢复，拒绝日志的去重记忆不持久，重启后可能多写一行。"
+    enforced_by: "test:keeper-deploy-cap-defers-and-retries；test:keeper-deploy-min-interval-coalesces；test:keeper-deploy-cooldown-defers-and-retries；test:keeper-deploy-owner-stop-not-retried"
+    status: active
+    # end D-625

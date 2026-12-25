@@ -55,6 +55,7 @@ func TestKeeperCiNoneJudgedByAncestor(t *testing.T) {
 			if CurrentSHA(s) != live {
 				t.Fatalf("the first commit was not deployed: %q", CurrentSHA(s))
 			}
+			r.clk.Advance(MinInterval) // the minimum interval between automatic deploys (D-625)
 			mid := r.commit("ok", "web/a.txt")
 			head := r.commit("ok", "docs/b.txt")
 			// ci-go ran on every commit; ci-web only on mid (it is path-filtered).

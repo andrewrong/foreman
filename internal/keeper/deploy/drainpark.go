@@ -69,6 +69,7 @@ func (d *Deployer) Advance(ctx context.Context) []Result {
 		}
 		delete(d.parked, n)
 		r := job.finish(ctx)
+		r.Manual = job.manual
 		record(job.s, r, job.start, d.Clock.Now())
 		delete(d.busyWaits, n)
 		clearPending(job.s) // the wait is over now

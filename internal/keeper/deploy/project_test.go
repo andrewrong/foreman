@@ -69,6 +69,7 @@ func TestKeeperMigratesOnceBeforeSwitch(t *testing.T) {
 	if m.runs() != 1 {
 		t.Fatalf("migration ran for a change that touches no migration (%d runs)", m.runs())
 	}
+	m.clk.Advance(MinInterval) // the minimum interval between automatic deploys (D-625)
 	third := m.commit("ok", "migrations/0002.sql")
 	for _, res := range m.deploy(false) {
 		if res.Result != ResultOK || res.To != third {
@@ -222,6 +223,7 @@ func TestKeeperBusyDefersWithoutBlocking(t *testing.T) {
 	}
 
 	_ = os.Remove(idle)
+	r.clk.Advance(MinInterval) // the minimum interval between automatic deploys (D-625)
 	head := r.commit("ok", "main2.go")
 	_ = Enqueue(r.home, Request{ID: "m2", Repo: "acme/app", Files: []string{"main2.go"}})
 	poll()

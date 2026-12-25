@@ -24,6 +24,9 @@ type pending struct {
 	// busySince is when the service first turned busy for this wait; it is
 	// persisted so a keeper re-exec does not restart the busy_max clock.
 	busySince time.Time
+	// target is the commit the last gate refusal was about (D-625); a retry of
+	// the head asks for "" and inherits it, so one refusal is logged once.
+	target string
 }
 
 // pendingFile is <service dir>/run/pending.json: the wait outlives a keeper

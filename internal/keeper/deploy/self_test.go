@@ -103,6 +103,7 @@ func TestSelfupdateRollback(t *testing.T) {
 	// The new binary starts but the service's /health says 503: switch back.
 	r.dep.Wait = func(context.Context, time.Duration) error { return nil }
 	svc.set(func(f *fakeSvc) { f.ready, f.healthCode = true, http.StatusServiceUnavailable })
+	r.clk.Advance(MinInterval) // the minimum interval between automatic deploys (D-625)
 	bad := commitForeman(r, "sick")
 	res := one(t, r.dep.Deploy(ctx, []*services.Service{s}, "", false))
 	if res.Result != ResultRolledBack || res.To != bad || CurrentSHA(s) != v2 {
@@ -184,6 +185,7 @@ func TestSelfDeploysOnlyOnGreenCI(t *testing.T) {
 	}
 
 	// An unreachable CI answer is "unknown": not deployed either.
+	r.clk.Advance(MinInterval) // the minimum interval between automatic deploys (D-625)
 	next := commitForeman(r, "ok")
 	owner.set(func() { owner.down = true })
 	_ = Enqueue(r.home, Request{ID: "m2", Repo: "acme/foreman", Files: []string{"main.go"}})
