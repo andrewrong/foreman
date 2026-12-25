@@ -56,6 +56,9 @@ func newAccFake(t *testing.T) *accFake {
 		Exec: func(_ context.Context, dir string, env, argv []string) (string, int, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
+			if len(argv) == 3 && argv[1] == "ls" { // the missing-tool query is not a command of the draft
+				return "", 0, nil
+			}
 			f.calls = append(f.calls, accCall{dir, env, argv})
 			r := f.results[argv[len(argv)-1]]
 			return r.out, r.exit, r.err

@@ -537,6 +537,7 @@ tests:
 - {"name":"test:draft-check-bundle","covers":["D-598"]}
 - {"name":"test:draft-check-env-build-failure-could-not-run","covers":["D-618"]}
 - {"name":"test:draft-check-mise-trust-without-home-write","covers":["D-618"]}
+- {"name":"test:draft-check-missing-toolchain-reported","covers":["D-620"]}
 - {"name":"test:draft-check-no-warning-for-new-behavior","covers":["D-276"]}
 - {"name":"test:draft-check-passes-clean-title-and-goal","covers":["D-459"]}
 - {"name":"test:draft-check-refuses-text-privguard-would-refuse-later","covers":["D-459"]}
@@ -545,6 +546,7 @@ tests:
 - {"name":"test:draft-check-rejects-privguard-hit-in-title","covers":["D-459"]}
 - {"name":"test:draft-check-runs-acceptance-via-mise","covers":["D-424"]}
 - {"name":"test:draft-check-skips-acceptance-program-probe","covers":["D-309"]}
+- {"name":"test:draft-check-uses-installed-toolchain-read-only","covers":["D-620"]}
 - {"name":"test:draft-check-warns-external-input-without-samples","covers":["D-522"]}
 - {"name":"test:draft-check-warns-missing-wiring-module","covers":["D-305"]}
 - {"name":"test:draft-check-warns-module-overlap","covers":["D-372"]}

@@ -193,8 +193,13 @@ func (a Acc) Tools(dir string) (env, prefix []string, plain bool, err error) {
 			return nil, nil, false, errors.New("cannot prepare the tool environment (" + FirstLine(err.Error()) + ")")
 		}
 	}
+	// Nothing is installed or downloaded (D-620, as for the pipeline's own
+	// sessions, D-381): the data directory is not writable in a window, and a
+	// tool mise cannot resolve there must not turn into an install attempt that
+	// fails the whole environment.
 	env = append(env, "MISE_TRUSTED_CONFIG_PATHS="+dir, "MISE_YES=1", "MISE_GLOBAL_CONFIG_FILE="+noGlobal,
-		"MISE_STATE_DIR="+state, "MISE_CACHE_DIR="+cache)
+		"MISE_STATE_DIR="+state, "MISE_CACHE_DIR="+cache,
+		"MISE_OFFLINE=1", "MISE_AUTO_INSTALL=0", "MISE_EXEC_AUTO_INSTALL=0", "MISE_NOT_FOUND_AUTO_INSTALL=0")
 	return env, []string{mise, "exec", "--"}, false, nil
 }
 
@@ -214,6 +219,28 @@ func (a Acc) Probe(ctx context.Context, dir string, env, prefix []string) string
 		return fmt.Sprintf("the tool environment could not be built (mise exited %d): %s", exit, strings.Join(LastLines(out, Tail), " | "))
 	}
 	return ""
+}
+
+// Missing lists the tools the checkout's mise.toml pins that are not installed
+// where mise looks (`mise ls --missing`, one per line), or nil. Such a tool
+// does not stop the commands (mise only warns and they run on what is there,
+// as in the pipeline), but the caller says so, so a failure that follows is
+// understood.
+func (a Acc) Missing(ctx context.Context, dir string, env, prefix []string) []string {
+	if len(prefix) == 0 {
+		return nil
+	}
+	out, exit, err := a.Exec(ctx, dir, env, []string{prefix[0], "ls", "--missing"})
+	if err != nil || exit != 0 {
+		return nil
+	}
+	var tools []string
+	for _, l := range strings.Split(out, "\n") {
+		if f := strings.Fields(l); len(f) >= 2 {
+			tools = append(tools, f[0]+"@"+f[1])
+		}
+	}
+	return tools
 }
 
 // Sh runs one shell line in dir with the environment of Tools.
