@@ -1249,3 +1249,9 @@ decisions:
     enforced_by: "test:docker-takeover-recreates-from-release"
     status: active
     # end D-615
+  - id: D-616
+    date: 2026-12-25
+    statement: "（任务 627，owner 决定：退役 agent-crew 的 CREW_* 变量名。承接 D-425 与 keeper 的 KEEPER_* 变量约定，不修改它们。）第一步，别名 CREW_IMAGE/CREW_SERVICE_DIR/CREW_SECRETS 此时不删。① keeper 为服务跑的辅助命令（migrate、migrate_check、busy_check）经同一个函数 Deployer.auxEnv 取环境：keeper 自身环境 + KEEPER_SERVICE、KEEPER_SERVICE_DIR、KEEPER_WORKSPACE、KEEPER_SECRETS（有 supervisor 时）、KEEPER_SHA（命令针对某个提交时；busy_check 无提交则不设）+ 服务的 [env] 表；此前 busy_check 只继承 keeper 进程环境，没有 KEEPER_* 与 [env]。② foreman config check 对 services.toml（--services 候选或在线文件）与 config/env/*.env 里非注释行的每处 CREW_* 引用打印一行中文警告（文件:行、旧名、对应的 KEEPER_ 名），退出码不变（仍为警告，不是错误），在线配置清干净后再删别名并升为错误。未覆盖：安装服务的 verify 命令与构建命令的环境没有改（verify 只设工作目录，构建走 toolchain.Env）；宿主服务仍继承 os.Environ()，本任务不动。"
+    enforced_by: "test:keeper-aux-commands-get-service-env；test:config-check-warns-crew-names"
+    status: active
+    # end D-616
