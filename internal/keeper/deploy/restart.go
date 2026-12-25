@@ -44,6 +44,7 @@ func (d *Deployer) restart(ctx context.Context, s *services.Service, keep bool) 
 	parked := false // Advance records, notifies and clears it when the restart is done
 	defer func() {
 		if !parked {
+			out.Manual = true
 			record(s, out, start, d.Clock.Now())
 		}
 	}()

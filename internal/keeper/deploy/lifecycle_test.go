@@ -197,6 +197,7 @@ func TestKeeperHealthIsStatusCode(t *testing.T) {
 		t.Fatalf("200 with an unreadable body must be healthy: %+v", res)
 	}
 	svc.set(func(f *fakeSvc) { f.healthCode, f.healthBody = http.StatusServiceUnavailable, `{"ok":true}` })
+	r.clk.Advance(MinInterval) // the minimum interval between automatic deploys (D-625)
 	commitForeman(r, "ok")
 	if res := one(t, r.dep.Deploy(ctx, []*services.Service{s}, "", false)); res.Result != ResultRolledBack || CurrentSHA(s) != v2 {
 		t.Fatalf("503 with ok:true in the body must be unhealthy: %+v current %s (v1 %s)", res, CurrentSHA(s), v1)

@@ -125,6 +125,7 @@ func (k *Keeper) after(ctx context.Context, rs []Result, m map[string]*services.
 			p.next, p.why = now.Add(RetryEvery), r.Detail
 			p.busySince = k.Dep.busySince(r.Service)
 			p.waitFor(r.Wait, r.RetryFor, now)
+			k.logGate(p, r)
 			if s != nil {
 				savePending(s, p)
 			}
@@ -139,8 +140,30 @@ func (k *Keeper) after(ctx context.Context, rs []Result, m map[string]*services.
 	}
 }
 
+// logGate writes a temporary-gate refusal (hourly cap, cooldown, minimum
+// interval) to the keeper's log once per service, target commit and gate, not
+// at every retry; the owner's chat hears nothing (D-625).
+func (k *Keeper) logGate(p *pending, r Result) {
+	if r.Gate == "" || k.Log == nil {
+		return
+	}
+	if r.To != "" {
+		p.target = r.To
+	}
+	key := p.target + "|" + r.Gate
+	if k.gateLogged[r.Service] == key {
+		return
+	}
+	if k.gateLogged == nil {
+		k.gateLogged = map[string]string{}
+	}
+	k.gateLogged[r.Service] = key
+	k.Log(fmt.Sprintf("服务 %s 的部署 %s 被推迟：%s", r.Service, short(p.target), r.Detail))
+}
+
 func (k *Keeper) dropPending(name string, s *services.Service) {
 	delete(k.pend, name)
+	delete(k.gateLogged, name)
 	k.Dep.forgetBusy(name)
 	if s != nil {
 		clearPending(s)

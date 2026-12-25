@@ -28,8 +28,8 @@ type Outbox struct {
 
 func (o *Outbox) dir() string { return filepath.Join(o.Home, "keeper", "outbox") }
 
-// Send logs msg and tries to deliver it now.
-func (o *Outbox) Send(msg string) {
+// Log writes msg to notices.log and the output only: nothing goes to the owner.
+func (o *Outbox) Log(msg string) {
 	line := o.Clock.Now().Format("2006-01-02 15:04:05 ") + msg + "\n"
 	if o.Out != nil {
 		_, _ = io.WriteString(o.Out, line)
@@ -39,6 +39,11 @@ func (o *Outbox) Send(msg string) {
 		_, _ = f.WriteString(line)
 		f.Close()
 	}
+}
+
+// Send logs msg and tries to deliver it now.
+func (o *Outbox) Send(msg string) {
+	o.Log(msg)
 	if o.Owner == nil {
 		return
 	}

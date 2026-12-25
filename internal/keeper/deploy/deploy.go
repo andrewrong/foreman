@@ -23,6 +23,9 @@ import (
 const (
 	MaxPerHour = 10
 	Cooldown   = time.Hour
+	// MinInterval is the least time between two automatic deploys of a service:
+	// merges inside it coalesce into one deploy of the latest head (D-625).
+	MinInterval = 30 * time.Minute
 	// BusyExit is the busy_check exit code that means "busy, wait".
 	BusyExit = 75
 	// BusyEvery is how often a busy service is asked again.
@@ -107,6 +110,11 @@ type Result struct {
 	// old version. Transient: it was the source fetch, which a retry can fix
 	// (D-415).
 	NotSwitched, Transient bool
+	// Manual: the owner's own command (kept in deploy.jsonl so the minimum
+	// interval counts automatic deploys only). Gate names the temporary gate
+	// (gateCap, gateCooldown, gateInterval) behind a deferred Retry, D-625.
+	Manual bool
+	Gate   string
 }
 
 func (d *Deployer) notify(format string, a ...any) {
@@ -166,6 +174,7 @@ func (d *Deployer) deployLocked(ctx context.Context, svcs []*services.Service, s
 		start := d.Clock.Now()
 		d.busyWhat = "部署 " + short(sha)
 		r := d.one(ctx, s, sha, manual)
+		r.Manual = manual
 		parked := r.Result == ResultDraining // Advance records and clears it when the switch is done
 		if !r.Retry && !parked {
 			delete(d.busyWaits, s.Name) // the wait ended with this deploy; a deferred one keeps counting
@@ -179,22 +188,6 @@ func (d *Deployer) deployLocked(ctx context.Context, svcs []*services.Service, s
 		}
 	}
 	return out
-}
-
-func (d *Deployer) skipReason(s *services.Service, manual bool) string {
-	if manual {
-		return ""
-	}
-	if Spec(s).OwnerStopped() {
-		return "服务由 owner 停止，不自动部署"
-	}
-	if until := d.cooldown[s.Name]; d.Clock.Now().Before(until) {
-		return "上次部署失败，冷却到 " + until.Format("15:04")
-	}
-	if deploysSince(s, d.Clock.Now().Add(-time.Hour)) >= MaxPerHour {
-		return fmt.Sprintf("每小时最多 %d 次部署", MaxPerHour)
-	}
-	return ""
 }
 
 func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, manual bool) (res Result) {
@@ -213,9 +206,13 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 	if s.External() {
 		return fail("%s", ExternalDeployMsg)
 	}
-	if why := d.skipReason(s, manual); why != "" {
-		res.Result, res.Detail = ResultSkipped, why
-		return res
+	if g, ok := d.refusal(s, manual); ok {
+		if g.kind == "" { // permanent: the owner stopped the service
+			res.Result, res.Detail = ResultSkipped, g.why
+			return res
+		}
+		res.To = sha // the target the refusal is about; "" for a retry of the head
+		return d.deferGate(res, g)
 	}
 	if d.parked[s.Name] != nil { // a switch is already waiting for this service's drain: queue this one (D-312)
 		return d.queueDeploy(s, sha, manual)

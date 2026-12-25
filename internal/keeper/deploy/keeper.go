@@ -92,6 +92,9 @@ type Keeper struct {
 	Owner  Owner
 	Out    *ownerask.Outbox
 	Notify func(string)
+	// Log takes a line for notices.log that must not reach the owner (D-625);
+	// nil: Notify is not used for it, the line is dropped.
+	Log func(string)
 	// SelfBin is the binary the keeper runs from after an update; when its
 	// file changes the keeper executes it again (nothing deploying).
 	SelfBin string
@@ -112,6 +115,7 @@ type Keeper struct {
 	refusedWhy string
 	pollErr    string              // text of the poll error the owner was last told, "" after a good poll
 	pend       map[string]*pending // deploys the Gate said not yet to
+	gateLogged map[string]string   // service -> "sha|gate" of the last refusal written to Log (D-625)
 }
 
 func fileID(p string) string {

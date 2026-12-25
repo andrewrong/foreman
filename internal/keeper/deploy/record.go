@@ -20,6 +20,7 @@ type Record struct {
 	Result  string    `json:"result"`
 	Detail  string    `json:"detail,omitempty"`
 	Seconds float64   `json:"seconds"`
+	Manual  bool      `json:"manual,omitempty"`
 }
 
 // MaxRecordFile is the size at which deploy.jsonl rotates.
@@ -37,7 +38,7 @@ func record(s *services.Service, r Result, start, end time.Time) {
 	}
 	defer f.Close()
 	line, _ := json.Marshal(Record{Time: end.UTC(), Service: s.Name, From: r.From, To: r.To, Result: r.Result, Detail: r.Detail,
-		Seconds: end.Sub(start).Seconds()})
+		Seconds: end.Sub(start).Seconds(), Manual: r.Manual})
 	_, _ = f.Write(append(line, '\n'))
 }
 
@@ -65,15 +66,4 @@ func Records(s *services.Service) []Record {
 		}
 	}
 	return out
-}
-
-// deploysSince counts the deployments recorded after t.
-func deploysSince(s *services.Service, t time.Time) int {
-	n := 0
-	for _, r := range Records(s) {
-		if r.Time.After(t) {
-			n++
-		}
-	}
-	return n
 }

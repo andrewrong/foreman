@@ -122,3 +122,63 @@ func expand(argv []string, sha, workspace string) []string {
 	}
 	return out
 }
+
+// The temporary gates of an automatic deploy (D-625): each opens on its own, so
+// the refused deploy is kept and tried again (waitGate) instead of forgotten.
+const (
+	waitGate     = "gate"
+	gateCap      = "cap"
+	gateCooldown = "cooldown"
+	gateInterval = "interval"
+	// GateRetryFor bounds the wait for one of them: the longest is the cooldown.
+	GateRetryFor = 3 * time.Hour
+)
+
+// refused is why an automatic deploy may not start now. kind is "" for a
+// permanent refusal; else until is when the gate opens.
+type refused struct {
+	why, kind string
+	until     time.Time
+}
+
+// refusal checks the owner's stop marker, the cooldown after a failure, the
+// hourly cap and the minimum interval; manual bypasses all of them.
+func (d *Deployer) refusal(s *services.Service, manual bool) (refused, bool) {
+	if manual {
+		return refused{}, false
+	}
+	if Spec(s).OwnerStopped() {
+		return refused{why: "服务由 owner 停止，不自动部署"}, true
+	}
+	now := d.Clock.Now()
+	if until := d.cooldown[s.Name]; now.Before(until) {
+		return refused{why: "上次部署失败，冷却到 " + until.Format("15:04"), kind: gateCooldown, until: until}, true
+	}
+	var recent, auto []time.Time
+	for _, r := range Records(s) {
+		if r.Time.After(now.Add(-time.Hour)) {
+			recent = append(recent, r.Time)
+		}
+		if !r.Manual && r.Result == ResultOK && r.Time.After(now.Add(-MinInterval)) { // a failure has its own retry schedule (D-415)
+			auto = append(auto, r.Time)
+		}
+	}
+	if len(recent) >= MaxPerHour {
+		slices.SortFunc(recent, time.Time.Compare)
+		until := recent[len(recent)-MaxPerHour].Add(time.Hour) // the slot that frees first
+		return refused{why: fmt.Sprintf("每小时最多 %d 次部署", MaxPerHour), kind: gateCap, until: until}, true
+	}
+	if len(auto) > 0 {
+		until := slices.MaxFunc(auto, time.Time.Compare).Add(MinInterval)
+		return refused{why: fmt.Sprintf("距上次自动部署不足最小间隔 %s（合批）", MinInterval), kind: gateInterval, until: until}, true
+	}
+	return refused{}, false
+}
+
+// deferGate is the Result of a deploy refused by a temporary gate: skipped, but
+// asked again every RetryEvery until the gate opens (D-625).
+func (d *Deployer) deferGate(res Result, g refused) Result {
+	res = deferred(res, waitGate, GateRetryFor, "%s，预计 %s 后重试", g.why, g.until.Format("15:04"))
+	res.Gate = g.kind
+	return res
+}
