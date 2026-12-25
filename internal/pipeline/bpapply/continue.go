@@ -85,3 +85,17 @@ func (b *Blueprint) continueHead(ctx context.Context, reqID string) (string, err
 	}
 	return local, lerr
 }
+
+// grantHead is the head an owner_grant approves (D-624, amends D-318). The merge
+// step compares the grant with the PR head on the remote, which after
+// update-branch is a merge-main commit the session repository never saw, so the
+// remote head is recorded; the session head is the fallback when the remote's
+// is unknown (not wired, unreadable or empty).
+func (b *Blueprint) grantHead(ctx context.Context, reqID string) (string, error) {
+	if b.RemoteHead != nil {
+		if remote, err := b.RemoteHead(ctx, reqID); err == nil && remote != "" {
+			return remote, nil
+		}
+	}
+	return b.head(ctx, reqID)
+}
