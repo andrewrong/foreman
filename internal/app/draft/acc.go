@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/andrewrong/foreman/internal/app/rehearse"
 	"github.com/andrewrong/foreman/internal/config/schema"
@@ -41,6 +42,9 @@ func checkAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file stri
 	}
 	if why := a.Probe(ctx, dir, env, prefix); why != "" {
 		return unrunnable(why)
+	}
+	if tools := a.Missing(ctx, dir, env, prefix); len(tools) > 0 {
+		fmt.Fprintf(w, "%s: acceptance: toolchain not installed here: %s (mise.toml pins it; nothing is installed during the check, the commands run on what is installed)\n", file, strings.Join(tools, ", "))
 	}
 	if why := a.Prepare(ctx, dir, env, prefix, schema.ProfileOverrides(p)); why != "" {
 		return unrunnable(why)

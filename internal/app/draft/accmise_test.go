@@ -66,3 +66,71 @@ func TestDraftCheckEnvBuildFailureCouldNotRun(t *testing.T) {
 		t.Errorf("the command must not start: %+v", f.calls)
 	}
 }
+
+// fakeInstalledMise writes a mise that behaves like the real one in a
+// requirement window for a project pinning a tool that is on the host but not
+// resolvable there: with auto-install on it tries to install (a write the
+// window refuses) and exits 1; with MISE_OFFLINE=1 and MISE_AUTO_INSTALL=0 it
+// only warns and runs the command. `ls --missing` lists the tool.
+func fakeInstalledMise(t *testing.T) string {
+	t.Helper()
+	fake := filepath.Join(t.TempDir(), "mise")
+	const script = "#!/bin/sh\n" +
+		"if [ \"$1\" = ls ]; then [ -n \"$FAKE_MISSING\" ] && echo \"$FAKE_MISSING (missing)\"; exit 0; fi\n" +
+		"if [ -n \"$FAKE_MISSING\" ]; then\n" +
+		"  if [ \"$MISE_OFFLINE\" = 1 ] && [ \"$MISE_AUTO_INSTALL\" = 0 ] && [ \"$MISE_EXEC_AUTO_INSTALL\" = 0 ]; then echo \"mise WARN missing: $FAKE_MISSING\" >&2\n" +
+		"  else echo \"mise ERROR Failed to install core:$FAKE_MISSING: failed create_dir_all: Operation not permitted (os error 1)\" >&2; exit 1; fi\n" +
+		"fi\n" +
+		"shift 2\nexec \"$@\"\n"
+	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return fake
+}
+
+// test:draft-check-uses-installed-toolchain-read-only (D-620): mise must never
+// install while the check runs (a requirement window cannot write the mise data
+// directory): a tool mise cannot resolve there does not make it try an install
+// and fail the probe; the check runs the commands on what is installed, as the
+// pipeline's sessions do (D-381).
+func TestDraftCheckUsesInstalledToolchainReadOnly(t *testing.T) {
+	f := newAccFake(t)
+	wiringHome(t, plainProjectTOML)
+	f.mise = fakeInstalledMise(t)
+	f.acc.Exec = rehearse.DefaultAcc().Exec
+	f.acc.Environ = func() []string { return []string{"PATH=/usr/bin:/bin", "HOME=/h", "FAKE_MISSING=rust@1.100.1"} }
+	code, out, _ := f.check(t, accDraft(t, "exit 0"))
+	if code != 0 || strings.Contains(out, "could not run") || !strings.Contains(out, "passes on the base branch") {
+		t.Fatalf("code %d, stdout %q", code, out)
+	}
+}
+
+// test:draft-check-missing-toolchain-reported (D-620): a tool mise.toml pins
+// that is not installed here is named in the output (one line, the tool and
+// version), the commands still run, and the check does not fail on it: the
+// pipeline's own check would run the same commands the same way.
+func TestDraftCheckMissingToolchainReported(t *testing.T) {
+	f := newAccFake(t)
+	wiringHome(t, plainProjectTOML)
+	f.mise = fakeInstalledMise(t)
+	f.acc.Exec = rehearse.DefaultAcc().Exec
+	f.acc.Environ = func() []string { return []string{"PATH=/usr/bin:/bin", "HOME=/h", "FAKE_MISSING=rust@1.100.1"} }
+	code, out, _ := f.check(t, accDraft(t, "exit 3"))
+	if code != 0 {
+		t.Errorf("code %d, want 0; stdout %q", code, out)
+	}
+	if !strings.Contains(out, "not installed") || !strings.Contains(out, "rust@1.100.1") {
+		t.Errorf("the missing tool is not named: %q", out)
+	}
+	if !strings.Contains(out, "fails on the base branch (exit 3)") {
+		t.Errorf("the command must have run: %q", out)
+	}
+	f2 := newAccFake(t)
+	wiringHome(t, plainProjectTOML)
+	f2.mise = fakeInstalledMise(t)
+	f2.acc.Exec = rehearse.DefaultAcc().Exec
+	_, out2, _ := f2.check(t, accDraft(t, "exit 0"))
+	if strings.Contains(out2, "not installed") {
+		t.Errorf("nothing is missing, nothing to report: %q", out2)
+	}
+}

@@ -1268,3 +1268,9 @@ decisions:
     enforced_by: "test:draft-check-mise-trust-without-home-write；test:draft-check-env-build-failure-could-not-run"
     status: active
     # end D-618
+  - id: D-620
+    date: 2026-12-25
+    statement: "（任务 631；承接 D-618，不是 amends 链：D-618 原样有效，这里只补它没覆盖的一种环境失败；事因：typeless-rs 需求窗口里探针 mise exec -- true 退出 1，日志是 mise 认为 mise.toml 里的 rust@1.100.1 没装，要装进用户主目录下的 mise 数据目录，被窗口沙箱拒写。）draft check（draft submit 先做同一检查，所以同样受益）的工具环境补两条，其余不变。① Tools 建的环境加 MISE_OFFLINE=1、MISE_AUTO_INSTALL=0、MISE_EXEC_AUTO_INSTALL=0、MISE_NOT_FOUND_AUTO_INSTALL=0，与 D-381 给流水线会话的一样：检查期间 mise 不安装、不下载，数据目录保持只读使用；mise 解析不了的工具只发警告，命令在已装的东西上照跑，探针因此不会因安装尝试失败。② 运行验收命令前问 mise ls --missing：有 mise.toml 钉了但此处没装的工具时，输出一行 acceptance: toolchain not installed here: <工具@版本>，不改退出码，随后命令照跑；它们的失败按 D-420 仍是「在基线分支上失败」，原因已在上一行说明。③ D-618 的探针不变：mise 自己起不来仍是「无法运行」，退出 1。未验证：在本机用真 mise 与真窗口沙箱 profile（safehouse）重放同一 mise.toml（cmake latest、python 3.15.3、rust 1.100.1、zig latest）探针都退出 0，没能复现原故障，根因（mise 为何在窗口里认为 rust 未装）未确认；本决定保证的是不论根因，检查不再尝试安装。"
+    enforced_by: "test:draft-check-uses-installed-toolchain-read-only；test:draft-check-missing-toolchain-reported"
+    status: active
+    # end D-620
