@@ -1261,3 +1261,10 @@ decisions:
     enforced_by: "test:config-rename-crew-rewrites-legacy-names；test:config-rename-crew-refuses-invalid-result"
     status: active
     # end D-617
+  - id: D-618
+    date: 2026-12-25
+    amends: D-424
+    statement: "（任务 629，需求窗口里 foreman draft check 在沙箱内不能写用户主目录。）D-424 的 draft check 基线验收环境补两条，其余不变。① mise 的信任记录与缓存不写用户主目录：Tools 建的环境把 MISE_STATE_DIR 与 MISE_CACHE_DIR 指向检出目录内的 .foreman-mise-state、.foreman-mise-cache（随检出一起删除；owner 自己的 MISE_* 变量仍被 D-417 的清理去掉，所以此前窗口里设 MISE_STATE_DIR 不起作用）；已安装的工具仍按 mise 默认位置只读使用。② 工具环境建不起来按「无法运行」报告：运行准备步骤与验收命令之前先经同一前缀跑一次探针 mise exec -- true（它自己不会失败），非零退出或起不来即输出 acceptance: could not run: <mise 输出末尾>，退出码 1，不跑任何验收命令，不报为「在基线分支上失败」；按机制（探针退出）区分，不匹配错误文字。未覆盖：真 mise 在真实窗口沙箱里的信任写入路径（只用假 mise 验证状态目录可写）。"
+    enforced_by: "test:draft-check-mise-trust-without-home-write；test:draft-check-env-build-failure-could-not-run"
+    status: active
+    # end D-618

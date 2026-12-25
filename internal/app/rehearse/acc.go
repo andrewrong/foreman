@@ -182,8 +182,38 @@ func (a Acc) Tools(dir string) (env, prefix []string, plain bool, err error) {
 	if err := os.WriteFile(noGlobal, nil, 0o600); err != nil {
 		return nil, nil, false, errors.New("cannot prepare the tool environment (" + FirstLine(err.Error()) + ")")
 	}
-	env = append(env, "MISE_TRUSTED_CONFIG_PATHS="+dir, "MISE_YES=1", "MISE_GLOBAL_CONFIG_FILE="+noGlobal)
+	// mise writes its trust record (MISE_YES trusts on the spot) and its cache
+	// below its state and cache directories, by default under the user's home,
+	// which a requirement window cannot write. They go into the checkout, which
+	// is writable and removed with it; the installed tools stay where mise
+	// finds them by default (read only).
+	state, cache := filepath.Join(dir, ".foreman-mise-state"), filepath.Join(dir, ".foreman-mise-cache")
+	for _, d := range []string{state, cache} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			return nil, nil, false, errors.New("cannot prepare the tool environment (" + FirstLine(err.Error()) + ")")
+		}
+	}
+	env = append(env, "MISE_TRUSTED_CONFIG_PATHS="+dir, "MISE_YES=1", "MISE_GLOBAL_CONFIG_FILE="+noGlobal,
+		"MISE_STATE_DIR="+state, "MISE_CACHE_DIR="+cache)
 	return env, []string{mise, "exec", "--"}, false, nil
+}
+
+// Probe starts `true` through prefix: it cannot fail by itself, so a non-zero
+// exit or a start failure means the tool environment could not be built (mise
+// failed before the command). It returns why, or "". With no prefix (no mise)
+// there is nothing to probe.
+func (a Acc) Probe(ctx context.Context, dir string, env, prefix []string) string {
+	if len(prefix) == 0 {
+		return ""
+	}
+	out, exit, err := a.Exec(ctx, dir, env, append(slices.Clone(prefix), "true"))
+	switch {
+	case err != nil:
+		return "the tool environment could not be started (" + FirstLine(err.Error()) + ")"
+	case exit != 0:
+		return fmt.Sprintf("the tool environment could not be built (mise exited %d): %s", exit, strings.Join(LastLines(out, Tail), " | "))
+	}
+	return ""
 }
 
 // Sh runs one shell line in dir with the environment of Tools.
