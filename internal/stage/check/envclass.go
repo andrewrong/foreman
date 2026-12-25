@@ -16,7 +16,15 @@ const EnvDetailPrefix = "environment: "
 // machine caused rather than the code under test (D-105 ①); kept small on
 // purpose, matched case-insensitively over the whole log.
 func envSignatures() []string {
-	return append(sandboxSignatures(), dependencySignatures()...)
+	return slices.Concat(sandboxSignatures(), dependencySignatures(), diskSignatures())
+}
+
+// diskSignatures are a full disk (D-622): a write or compile that died with
+// ENOSPC says nothing about the code, and it taints the whole command, not one
+// test, since any test may have been cut short by it. Listed last so that the
+// more specific shmget/semget lines (sandbox signatures) win.
+func diskSignatures() []string {
+	return []string{"no space left on device"}
 }
 
 // sandboxSignatures are what the sandbox or the machine refuses to one process:
