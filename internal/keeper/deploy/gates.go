@@ -152,7 +152,7 @@ func (d *Deployer) refusal(s *services.Service, manual bool) (refused, bool) {
 	}
 	now := d.Clock.Now()
 	if until := d.cooldown[s.Name]; now.Before(until) {
-		return refused{why: "上次部署失败，冷却到 " + until.Format("15:04"), kind: gateCooldown, until: until}, true
+		return refused{why: "上次部署失败，冷却到 " + until.Local().Format("15:04"), kind: gateCooldown, until: until}, true
 	}
 	var recent, auto []time.Time
 	for _, r := range Records(s) {
@@ -178,7 +178,7 @@ func (d *Deployer) refusal(s *services.Service, manual bool) (refused, bool) {
 // deferGate is the Result of a deploy refused by a temporary gate: skipped, but
 // asked again every RetryEvery until the gate opens (D-625).
 func (d *Deployer) deferGate(res Result, g refused) Result {
-	res = deferred(res, waitGate, GateRetryFor, "%s，预计 %s 后重试", g.why, g.until.Format("15:04"))
+	res = deferred(res, waitGate, GateRetryFor, "%s，预计 %s 后重试", g.why, g.until.Local().Format("15:04"))
 	res.Gate = g.kind
 	return res
 }
