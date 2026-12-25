@@ -1274,3 +1274,12 @@ decisions:
     enforced_by: "test:draft-check-uses-installed-toolchain-read-only；test:draft-check-missing-toolchain-reported"
     status: active
     # end D-620
+  - id: D-619
+    date: 2026-12-25
+    retires_tests:
+      - "test:config-rename-crew-rewrites-legacy-names"
+      - "test:config-rename-crew-refuses-invalid-result"
+    statement: "（任务 630，owner 批准迁移第 4 步。继续 D-616 与 D-617，不修改它们；本条不用 amends，因为 lint 不允许 amends 链。）① 服务的宿主方式环境（supervise 启动的进程）与辅助命令（migrate、migrate_check、busy_check 的 auxEnv）只带 KEEPER_* 名，不带任何 CREW_* 别名；二者本来就已没有别名，test:keeper-env-has-no-crew-aliases 把这一点固定下来。② 命令 foreman config rename-crew 退役并删除（D-617 的任务已完成：在线配置 CREW_ 警告为 0），其两个测试 test:config-rename-crew-rewrites-legacy-names、test:config-rename-crew-refuses-invalid-result 列入 retires_tests；D-617 的其余内容作废为历史。③ D-616 的 config check CREW_* 警告保留，用来防止回退。④ docker 方式的别名 CREW_IMAGE、CREW_SERVICE_DIR、CREW_SECRETS 此时仍保留：docker 服务只在 compose up 时拿到环境，而 keeper 不止在部署时 up：restart（Stop 后 Recreate）、镜像更新与 watch 的重建、改配置后的重建、停止恢复、部署失败回滚都会再次 compose up -d，若 compose 文件仍引用 ${CREW_*} 会解析成空而坏掉；math_trainer 与 telegram_platform 的 compose 仍用 CREW_*，待它们改用 KEEPER_* 后再另起决定删除 docker 别名（rehearse 对 CREW_IMAGE 的识别同样保留）。未覆盖：docker 别名的删除。"
+    enforced_by: "test:keeper-env-has-no-crew-aliases"
+    status: active
+    # end D-619

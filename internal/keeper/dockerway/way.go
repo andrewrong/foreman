@@ -83,7 +83,8 @@ func (w *Way) composeOut(ctx context.Context, s *services.Service, sha string, t
 }
 
 // env is what compose is given: the service's own env first, then the keeper
-// variables, which win. The CREW_* names are the migration aliases.
+// variables, which win. The CREW_* names are the docker-way migration aliases,
+// kept (D-619) until the last compose files that read them have switched.
 func (w *Way) env(s *services.Service, sha string) []string {
 	var out []string
 	keys := make([]string, 0, len(s.Env))
