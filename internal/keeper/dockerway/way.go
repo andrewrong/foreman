@@ -119,7 +119,16 @@ func (w *Way) Ship(ctx context.Context, s *services.Service, workspace, sha, pre
 	if err := w.compose(ctx, s, sha, orDefault(w.BuildTimeout, DefaultBuildTimeout), "build"); err != nil {
 		return false, err // nothing running was touched
 	}
-	err = w.compose(ctx, s, sha, orDefault(w.UpTimeout, DefaultUpTimeout), "up", "-d")
+	up := []string{"up", "-d"}
+	if takeover {
+		// Same image and config leave compose nothing to change but the
+		// working-dir label, so it would keep the old container (D-615).
+		up = append(up, "--force-recreate")
+	}
+	err = w.compose(ctx, s, sha, orDefault(w.UpTimeout, DefaultUpTimeout), up...)
+	if err == nil && takeover {
+		err = w.verifyWorkDir(ctx, s, rel)
+	}
 	if err == nil {
 		err = w.settle(ctx, s)
 	}

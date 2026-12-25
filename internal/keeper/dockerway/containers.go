@@ -80,6 +80,26 @@ func (w *Way) conflict(ctx context.Context, s *services.Service, takeover bool) 
 	return nil
 }
 
+// verifyWorkDir fails unless every container of the compose project was created
+// from the release directory rel: a takeover that left one in the old directory
+// has not taken over (D-615).
+func (w *Way) verifyWorkDir(ctx context.Context, s *services.Service, rel string) error {
+	cs, err := w.containers(ctx, s)
+	if err != nil {
+		return err
+	}
+	roots := []string{rel}
+	if real, err := filepath.EvalSymlinks(rel); err == nil && real != rel {
+		roots = append(roots, real)
+	}
+	for _, c := range cs {
+		if !underAny(c.WorkDir, roots) {
+			return fmt.Errorf("接管后容器 %s 仍不在本次 release 目录（工作目录 %q，应为 %s）", c.Name, c.WorkDir, rel)
+		}
+	}
+	return nil
+}
+
 func underAny(dir string, roots []string) bool {
 	if dir == "" {
 		return false
