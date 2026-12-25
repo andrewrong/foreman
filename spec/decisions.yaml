@@ -1283,3 +1283,9 @@ decisions:
     enforced_by: "test:keeper-env-has-no-crew-aliases"
     status: active
     # end D-619
+  - id: D-621
+    date: 2026-12-25
+    statement: "（任务 632；事因：math-trainer 运行 r3ct 的需求 R-math-trainer-12，验收 command 项 git show main:compose.yaml > \"$TMPDIR/compose.base\" && sed 's/CREW_/KEEPER_/g' \"$TMPDIR/compose.base\" | diff - compose.yaml 在 check 沙箱里以 diff: -: Operation not permitted 退出 2，被判为基础设施失败；同一命令在 foreman draft check（无沙箱）通过。承接 D-090 ⑥，不修改它。）① 根因（已在本机用真实 srt 复现）：不是读 /dev/stdin 被拒（srt 默认允许读）；macOS 的 /usr/bin/diff 遇到不是普通文件的输入（管道上的 - 或 /dev/stdin）先把它拷到固定位置的临时文件 /tmp/diff.XXXXXXXX，不看 TMPDIR，而沙箱拒绝写 /tmp 的真实路径（D-090 ⑥ 也拒绝读）。另一个同类缺口：shell 把输出重定向到 /dev/stdout、/dev/stderr 时打开的是本进程的 /dev/fd/N，srt 只放开了字面 /dev/stdout，标准流是管道时被拒。② 修复：macOS 上 srt 设置 allowWrite 加 /dev/fd（只指向打开者自己的描述符），allowRead 与 allowWrite 加 glob <tmp 的真实路径>/diff.????????（只匹配 diff 的 mkstemp 名）；/tmp 其余内容仍不可读不可写。其他平台不加。③ 需求窗口的 profile（internal/ops/window）已放开 ^/dev/(tty|fd/|ptmx) 写，不在本决定内。未覆盖：经 check 阶段入口跑真实 srt 的端到端（真实 srt 用例走同一 launcher 与 policy）；会话能读到同机其他进程正在用的 /tmp/diff.* 临时文件，内容是对方的 diff 输入，owner 可决定是否接受。"
+    enforced_by: "test:settings-allow-own-std-streams-and-diff-temp；test:piped-diff-and-std-streams-under-real-srt"
+    status: active
+    # end D-621

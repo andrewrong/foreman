@@ -206,7 +206,9 @@ func TestPolicySettingsStructure(t *testing.T) {
 	fx := newFixture(t)
 	s := parse(t, mustNew(t, fx.in))
 	fs, nw := s["filesystem"], s["network"]
-	wantW := []string{fx.p("w/run/r1"), fx.p("w/sessions/r1")}
+	_, streamW := ownStreams() // D-621, asserted by TestSettingsAllowOwnStdStreamsAndDiffTemp
+	wantW := append([]string{fx.p("w/run/r1"), fx.p("w/sessions/r1")}, streamW...)
+	slices.Sort(wantW)
 	if g := strs(fs["allowWrite"]); strings.Join(g, ",") != strings.Join(wantW, ",") {
 		t.Errorf("allowWrite %v", g)
 	}
@@ -242,7 +244,8 @@ func TestPolicySettingsStructure(t *testing.T) {
 func TestPolicyAllowReadIsTheAllowlist(t *testing.T) {
 	fx := newFixture(t)
 	s := parse(t, mustNew(t, fx.in))
-	want := []string{fx.p("m/repo.git/objects"), fx.p("tc/go"), fx.p("w/run/r1"), fx.p("w/sessions/r1")}
+	streamR, _ := ownStreams() // D-621, asserted by TestSettingsAllowOwnStdStreamsAndDiffTemp
+	want := append([]string{fx.p("m/repo.git/objects"), fx.p("tc/go"), fx.p("w/run/r1"), fx.p("w/sessions/r1")}, streamR...)
 	if g := strs(s["filesystem"]["allowRead"]); strings.Join(g, ",") != strings.Join(want, ",") {
 		t.Errorf("allowRead %v, want %v", g, want)
 	}

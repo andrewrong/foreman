@@ -564,6 +564,7 @@ func (p Policy) unixSockets() []string {
 
 // SettingsJSON renders the srt settings deterministically.
 func (p Policy) SettingsJSON() ([]byte, error) {
+	streamRead, streamWrite := ownStreams()
 	s := srtSettings{
 		Network: srtNetwork{
 			AllowedDomains:    p.AllowedHosts(),
@@ -573,18 +574,13 @@ func (p Policy) SettingsJSON() ([]byte, error) {
 		},
 		Filesystem: srtFilesystem{
 			DenyRead:   p.DenyReadPaths(),
-			AllowRead:  p.AllowReadPaths(),
-			AllowWrite: []string{p.in.RunTmp, p.in.SessionRepo},
+			AllowRead:  append(p.AllowReadPaths(), streamRead...),
+			AllowWrite: append([]string{p.in.RunTmp, p.in.SessionRepo}, streamWrite...),
 			DenyWrite:  p.DenyWritePaths(),
 		},
 		Weaker: true,
 	}
-	if p.in.ShortTmp != "" {
-		s.Filesystem.AllowWrite = append(s.Filesystem.AllowWrite, p.in.ShortTmp)
-	}
-	if p.in.CacheRoot != "" {
-		s.Filesystem.AllowWrite = append(s.Filesystem.AllowWrite, p.in.CacheRoot)
-	}
+	s.Filesystem.AllowWrite = append(append(s.Filesystem.AllowWrite, nonEmpty(p.in.ShortTmp)...), nonEmpty(p.in.CacheRoot)...)
 	for _, d := range p.in.CacheDirs {
 		s.Filesystem.AllowWrite = append(s.Filesystem.AllowWrite, d)
 	}
