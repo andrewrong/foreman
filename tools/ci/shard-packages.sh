@@ -10,6 +10,9 @@
 # Earlier: D-520 (run 50263397935, three heavy packages on one runner measured 192s and 172s) and
 # internal/app beside bpsession at 180.7s (run 50700472632). Everything not named here lands in
 # "rest", so a new package is always tested; move a package out of "rest" only when its time asks for it.
+# "rest" then set the wall time of the run (305s job, run 51801799609), so D-627 moved part of it to
+# "prod-api". Its package times there: prod/tools 110, pipeline/state/blueprint 102 (stays in "rest"),
+# app/failure 86, api/server 56, app/draft 47, ops/ship 31; "rest" keeps gofmt and go vet.
 set -euo pipefail
 
 mod=$(go list -m)
@@ -27,10 +30,11 @@ patterns() {
     app) echo "internal/app" ;;
     e2e) echo "internal/app/e2e" ;;
     stage-sandbox) echo "internal/stage/... internal/sandbox/..." ;;
+    prod-api) echo "internal/prod/... internal/api/... internal/app/failure internal/app/draft internal/ops/ship/..." ;;
     *) return 1 ;;
   esac
 }
-named="merge retry loop notice bpfault bpsession app e2e stage-sandbox"
+named="merge retry loop notice bpfault bpsession app e2e stage-sandbox prod-api"
 
 matches() { # package pattern-list
   local pkg=${1#"$mod"/} p

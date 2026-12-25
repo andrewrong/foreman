@@ -94,7 +94,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [merge, retry, loop, notice, bpfault, bpsession, app, e2e, stage-sandbox, rest]
+        shard: [merge, retry, loop, notice, bpfault, bpsession, app, e2e, stage-sandbox, prod-api, rest]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -178,6 +178,10 @@ jobs:
               | sed -E 's/^--- (PASS|FAIL): ([^ ]+) \(([0-9.]+)s\)/\3 \2/' | sort -rn | head -15 | awk 'BEGIN{ORS="%0A"} {print}')
           echo "::notice title=slowest packages (shard=${{ matrix.shard }}, cache-hit=${{ steps.gocache.outputs.cache-hit }}, nproc=$(nproc))::$pkgs"
           echo "::notice title=slowest tests::$tests"
+      # D-627: keep only what this run used, or the restored cache grows with every run.
+      - name: trim Go build cache
+        if: ${{ !cancelled() && steps.gocache.outputs.cache-hit != 'true' }}
+        run: tools/ci/trim-go-cache.sh ~/.cache/go-build
       - name: save Go caches
         if: ${{ !cancelled() && steps.gocache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
