@@ -346,6 +346,11 @@ func (b *Blueprint) OwnerAnswer(ctx context.Context, reqID, askID, option string
 			return herr
 		}
 	}
+	var grantAt string // the head a guardrail grant approves, read before the write transaction (D-624)
+	var grantErr error
+	if option == "grant" {
+		grantAt, grantErr = b.grantHead(ctx, reqID)
+	}
 	return b.DB.Write(ctx, func(tx *sql.Tx) error {
 		var opts string
 		err := tx.QueryRowContext(ctx, `SELECT options FROM asks WHERE id = ? AND req_id = ? AND status = 'open'`, askID, reqID).Scan(&opts)
@@ -379,11 +384,10 @@ func (b *Blueprint) OwnerAnswer(ctx context.Context, reqID, askID, option string
 				ev = blueprint.Event{Name: "access_granted"}
 				break
 			}
-			head, err := b.head(ctx, reqID)
-			if err != nil {
-				return err
+			if grantErr != nil {
+				return grantErr
 			}
-			ev = blueprint.Event{Name: "owner_grant", Head: head}
+			ev = blueprint.Event{Name: "owner_grant", Head: grantAt}
 		case "retry": // the button of a hand-off notice (D-243)
 			ev = blueprint.Event{Name: "owner_continue", Head: retryHead}
 		}

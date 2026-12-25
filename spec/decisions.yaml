@@ -1295,3 +1295,9 @@ decisions:
     enforced_by: "test:check-enospc-is-environment；test:base-rerun-enospc-opens-no-repair"
     status: active
     # end D-622
+  - id: D-624
+    date: 2026-12-25
+    statement: "（任务 635；承接 D-318，不用 amends（D-318 本身已是 amends 条目，lint 不允许 amends 链），D-318 原样有效，只有其中“owner_grant 不变”一句被本条取代；事因：护栏的“批准”反复要求再批一次。owner 答 grant 时记下的是 session 仓库里分支的本地 head；merge 步骤比较的是 GitHub 上 PR 的 head。merge 步骤 PRUpdateBranch 之后 GitHub 在远端生成 merge-main 提交，本地 ref 不动，批准的 sha 永远对不上，每次 merge 都再开一个护栏询问。线上：批准 9b33f8b3（本地 ref），PR head f7ad7eb8。D-318 修了 owner_continue 的同类问题，并写了“owner_grant 不变”，这一句在这里被取代。）D-624 补充 D-318 与状态表 B94（只在文本里引用，F8），状态表不变：owner_grant（护栏询问答 grant）携带并记入 guardrail_approved_sha 的 head，取 merge 步骤实际比较的那个——远端分支 head（Mirror.RemoteHead，对 origin 做 ls-remote，先于写事务读取）；远端 head 不可用（未接线、读取失败、为空）时退回 session 仓库的分支 head，即旧行为。访问授权（waiting 状态的 grant，B15）不带 head，不受影响。未覆盖：批准只绑定 head，不绑定 diff 内容（owner 点批准之后、merge 之前远端又被推了新提交，批准照样对新 head 生效，这一点不在本条范围）；真实 GitHub 上的 ls-remote（测试用本地裸仓库）。"
+    enforced_by: "test:guardrail-grant-records-remote-head；test:guardrail-grant-falls-back-to-local-head；test:guardrail-grant-matches-remote-head"
+    status: active
+    # end D-624

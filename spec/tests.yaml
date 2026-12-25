@@ -718,6 +718,9 @@ tests:
 - {"name":"test:guardrail-diff-needs-h6","covers":["D-053","D-061","D-063","D-555","guardrails:GR-1"]}
 - {"name":"test:guardrail-extra-holds-merge","covers":["D-311"]}
 - {"name":"test:guardrail-extra-untouched-merges","covers":["D-311"]}
+- {"name":"test:guardrail-grant-falls-back-to-local-head","covers":["D-624"]}
+- {"name":"test:guardrail-grant-matches-remote-head","covers":["D-624"]}
+- {"name":"test:guardrail-grant-records-remote-head","covers":["D-624"]}
 - {"name":"test:guardrail-list-from-spec","covers":["D-311"]}
 - {"name":"test:handoff-answer-records-answerer","covers":["D-454"]}
 - {"name":"test:handoff-counts-by-class","covers":["D-454"]}
