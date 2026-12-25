@@ -1243,3 +1243,9 @@ decisions:
     enforced_by: "test:sandbox-cpu-share-adapts-to-load"
     status: active
     # end D-614
+  - id: D-615
+    date: 2026-12-25
+    statement: "（任务 626；事因：生产上 foreman deploy <服务> --takeover 对镜像与 compose 内容都未变的 docker 服务没有真正接管，compose up -d 看不到配置变化，容器仍留在旧的 app/ 目录，部署却记为 ok。D-345 引入 --takeover（跳过冲突检查，由 keeper 用新的 releases 目录重建容器），本条是对它的继续，不修改它。）docker 方式带 takeover 的部署（且仅此）：compose up 追加 --force-recreate，使容器从本次 release 目录重建；up 之后、settle 之前读取项目全部容器的 com.docker.compose.project.working_dir 标签，任一不在本次 release 目录则部署失败（走既有的回滚与失败通知，通知写明实际工作目录），不记 ok。不带 takeover 的普通同 sha 重部署不变，不加 --force-recreate，也不校验标签。未覆盖：真实 docker 守护进程与真实 compose 没有演练，用假 docker 复现。"
+    enforced_by: "test:docker-takeover-recreates-from-release"
+    status: active
+    # end D-615

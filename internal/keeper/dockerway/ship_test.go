@@ -304,3 +304,57 @@ func TestDockerTimeoutsAndCooldown(t *testing.T) {
 		t.Errorf("after the cooldown: calls %d->%d, last %q", n, len(r.dock.composeCalls()), r.lastResult())
 	}
 }
+
+func upCall(r *rig) dockerway.Cmd {
+	var up dockerway.Cmd
+	for _, c := range r.dock.composeCalls() {
+		if strings.HasPrefix(subOf(c), "up -d") {
+			up = c
+		}
+	}
+	return up
+}
+
+// test:docker-takeover-recreates-from-release (D-615): a takeover deploy whose
+// image and compose are unchanged still moves the containers into the release
+// directory (compose up --force-recreate), and the deploy only counts as ok
+// once the running container's working-dir label is that release. A
+// recreate that leaves the container in the old directory fails the deploy; an
+// ordinary redeploy never passes --force-recreate.
+func TestDockerTakeoverRecreatesFromRelease(t *testing.T) {
+	t.Parallel()
+	t.Run("recreates", func(t *testing.T) {
+		t.Parallel()
+		r := newRig(t, nil)
+		sha := r.commit()
+		r.dock.stickyUp = true
+		r.dock.cs = []fakeC{{Name: "web-1", State: "running", WorkDir: "/crew/web/app"}}
+		r.manual("", true)
+		if up := upCall(r); !slices.Contains(up.Args, "--force-recreate") {
+			t.Errorf("takeover up argv lacks --force-recreate: %v", up.Args)
+		}
+		rel := filepath.Join(r.svc.Dir, "releases", sha)
+		if r.current() != sha || r.lastResult() != deploy.ResultOK || r.dock.cs[0].WorkDir != rel {
+			t.Errorf("current %q result %q workdir %q notices %s", r.current(), r.lastResult(), r.dock.cs[0].WorkDir, r.notices())
+		}
+		sha2 := r.commit()
+		r.manual("", false)
+		if up := upCall(r); slices.Contains(up.Args, "--force-recreate") || r.current() != sha2 {
+			t.Errorf("ordinary redeploy: argv %v current %q", up.Args, r.current())
+		}
+	})
+	t.Run("label mismatch fails", func(t *testing.T) {
+		t.Parallel()
+		r := newRig(t, nil)
+		r.commit()
+		r.dock.stickyUp, r.dock.ignoreRecreate = true, true
+		r.dock.cs = []fakeC{{Name: "web-1", State: "running", WorkDir: "/crew/web/app"}}
+		r.manual("", true)
+		if r.current() != "" || r.lastResult() != deploy.ResultFailed {
+			t.Errorf("current %q result %q", r.current(), r.lastResult())
+		}
+		if n := r.notices(); !strings.Contains(n, "/crew/web/app") {
+			t.Errorf("notice must name the stale working dir: %s", n)
+		}
+	})
+}

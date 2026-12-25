@@ -508,6 +508,7 @@ tests:
 - {"name":"test:docker-stop-restart-on-approval","covers":["D-479"]}
 - {"name":"test:docker-stop-start-through-cli","covers":["D-478"]}
 - {"name":"test:docker-stop-status-shows-pending-ask","covers":["D-479"]}
+- {"name":"test:docker-takeover-recreates-from-release","covers":["D-615"]}
 - {"name":"test:docker-timeouts-and-cooldown","covers":["D-345"]}
 - {"name":"test:docker-unreachable-keeps-ask","covers":["D-479"]}
 - {"name":"test:docker-unreachable-notified-once","covers":["D-479"]}

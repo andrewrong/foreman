@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -38,6 +39,11 @@ type fakeDocker struct {
 	compose func(ctx context.Context, sub string, c dockerway.Cmd) (string, error)
 	// poll, when set, answers the n-th docker inspect (1-based) instead of cs.
 	poll func(n int) []fakeC
+	// stickyUp mimics compose: containers that exist keep their working dir on
+	// "up -d" (same image, same config) unless --force-recreate is given.
+	stickyUp bool
+	// ignoreRecreate: even --force-recreate leaves the containers where they were.
+	ignoreRecreate bool
 }
 
 func (f *fakeDocker) Run(ctx context.Context, c dockerway.Cmd) (string, error) {
@@ -89,10 +95,8 @@ func (f *fakeDocker) Run(ctx context.Context, c dockerway.Cmd) (string, error) {
 				return out, err
 			}
 		}
-		if sub == "up" {
-			f.mu.Lock()
-			f.cs = []fakeC{{Name: "web-1", State: "running", WorkDir: c.Dir}}
-			f.mu.Unlock()
+		if strings.HasPrefix(sub, "up") {
+			f.composeUp(c)
 		}
 		if sub == "build" {
 			f.mu.Lock()
@@ -102,6 +106,17 @@ func (f *fakeDocker) Run(ctx context.Context, c dockerway.Cmd) (string, error) {
 		return "", nil
 	}
 	return "", fmt.Errorf("unexpected docker %v", c.Args)
+}
+
+// composeUp "creates" the container from c's directory, unless compose would
+// keep the existing one (stickyUp without an effective --force-recreate).
+func (f *fakeDocker) composeUp(c dockerway.Cmd) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.cs) > 0 && f.stickyUp && (!slices.Contains(c.Args, "--force-recreate") || f.ignoreRecreate) {
+		return
+	}
+	f.cs = []fakeC{{Name: "web-1", State: "running", WorkDir: c.Dir}}
 }
 
 func envOf(c dockerway.Cmd, key string) string {
