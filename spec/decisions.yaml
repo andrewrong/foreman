@@ -1301,3 +1301,9 @@ decisions:
     enforced_by: "test:guardrail-grant-records-remote-head；test:guardrail-grant-falls-back-to-local-head；test:guardrail-grant-matches-remote-head"
     status: active
     # end D-624
+  - id: D-626
+    date: 2026-12-25
+    statement: "（任务 637；承接 D-105、D-320、D-343、D-622，不修改它们。事因：math-trainer 的 R-math-trainer-14（运行 r3e8、r3er、r3ff）终态提交通过 L0 与验收，却在红绿闸门（D-282）重放只含测试的提交时被判基础设施失败「service unreachable (dial)」并移交主会话：该提交里的测试故意制造连接被拒，失败输出回显 dial tcp 127.0.0.1:N: connect: connection refused；整条命令输出被环境特征匹配，逐测试的 D-320 判断（SplitEnvFailures）也把每个失败测试都判为网络类。确定性，重试无效。）① 红绿闸门重放只含测试的提交（JudgingTests）时，若 go test 输出里每个失败的包都解析出了具名失败测试（--- FAIL: TestX），则「dial … connection refused / no such file or directory」不再使整条命令成为环境失败，D-320 对网络类特征（connection refused、no such host、i/o timeout、dial tcp、tls、proxy）的逐测试判断也不再生效：这些测试按其名字正常判红，由 redAtCommit 判断是否为该提交新增的测试。② 不变：没有具名失败测试（构建失败、init 或 TestMain 崩溃、包级 panic）而日志含 dial 时仍是环境失败；沙箱类特征（D-354、D-622 的 no space left on device 等）在重放里照旧判环境，因为磁盘写满或沙箱拒绝时任何测试的失败都不可信；非重放的 L0 与基线比较不变。③ 范围取舍：只放开 dial 的整条命令判断与网络类的逐测试判断，没有放开 mise/npm 安装失败（toolInstallRE），它们出现在安装阶段而非测试输出。未覆盖：测试名失败但输出里的 dial 确是真实服务不可达（如依赖的外部服务宕机）时，重放会把它当作红，后续的最终绿与验收仍会暴露。"
+    enforced_by: "test:red-green-dial-in-named-failure-is-red；test:red-green-dial-without-named-test-stays-infra"
+    status: active
+    # end D-626

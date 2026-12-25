@@ -477,11 +477,16 @@ func failedCommand(ctx context.Context, j l0Job, shown []string, code int, out, 
 	// A sandbox refusal in the log taints the whole command, unless the failing
 	// tests are all named: then each is judged by its own output (D-354; node:test
 	// output too, D-383).
+	// A judging run that has named failing tests is looking for red: a test that
+	// provokes a refused connection and echoes it is that red, not an unreachable
+	// service (D-626).
+	redNamed := j.JudgingTests && allHaveTests(fails)
 	if sig := EnvSignature(own); sig != "" && !(j.JudgingTests && isDependencySignature(sig)) &&
+		!(redNamed && sig == dialSignature) &&
 		!(isSandboxSignature(sig) && (allHaveTests(fails) || nodeHasRealFailure(out))) {
 		return envEvent(j, shown, out, sig), false
 	}
-	if real, sig := SplitEnvFailures(out, fails); sig != "" {
+	if real, sig := SplitEnvFailures(out, fails); sig != "" && !(redNamed && !isSandboxSignature(sig)) {
 		if len(real) == 0 {
 			// Every failing test is explained by an unreachable network (D-320):
 			// environment-class, nothing to repair.
