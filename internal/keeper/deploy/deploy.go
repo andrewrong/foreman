@@ -388,7 +388,7 @@ func (d *Deployer) busy(ctx context.Context, s *services.Service) (bool, error) 
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return false, err
 	}
-	cmd.Dir = s.Dir
+	cmd.Dir, cmd.Env = s.Dir, d.auxEnv(s, "")
 	err := cmd.Run()
 	var ee *exec.ExitError
 	switch {
@@ -547,9 +547,8 @@ func (d *Deployer) logf(format string, a ...any) {
 }
 
 // migrateCheck runs s.MigrateCheck in the new release; any failure to report
-// "no migration pending" (non-zero exit, or not runnable) holds the deploy. It
-// runs like the check after a migrate: {sha} is expanded and the command gets
-// KEEPER_SHA and the service's env, so it can name the commit it checks.
+// "no migration pending" holds the deploy. It runs like the check after a
+// migrate: {sha} is expanded and KEEPER_SHA is set.
 func (d *Deployer) migrateCheck(ctx context.Context, s *services.Service, sha string) error {
 	err := d.runIn(ctx, s, filepath.Join(s.Dir, "releases", sha), s.MigrateCheck, sha, time.Minute, "检查命令")
 	if err != nil {

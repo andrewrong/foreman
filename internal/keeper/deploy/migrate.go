@@ -85,10 +85,26 @@ func (d *Deployer) Refresh(ctx context.Context, repo string) {
 	}
 }
 
-// runIn runs argv (with {sha} expanded) in dir with the service's own env, the
-// KEEPER_* variables and KEEPER_SHA. The keeper reads no secret: a command that
-// needs one names the file itself (a shell sourcing $KEEPER_SECRETS/...). The
-// error carries only the tail of the output.
+// auxEnv is the environment of every auxiliary command the keeper runs for a
+// service (migrate, migrate_check, busy_check): one function, so they cannot
+// drift (D-616). KEEPER_SHA is left out without a commit (busy_check).
+func (d *Deployer) auxEnv(s *services.Service, sha string) []string {
+	env := append(os.Environ(), "KEEPER_SERVICE="+s.Name, "KEEPER_SERVICE_DIR="+s.Dir, "KEEPER_WORKSPACE="+d.workspaceDir(s.Repo))
+	if sha != "" {
+		env = append(env, "KEEPER_SHA="+sha)
+	}
+	if d.Sup != nil {
+		env = append(env, "KEEPER_SECRETS="+d.Sup.SecretsDir)
+	}
+	for k, v := range s.Env {
+		env = append(env, k+"="+v)
+	}
+	return env
+}
+
+// runIn runs argv ({sha} expanded) in dir with auxEnv. The keeper reads no
+// secret: a command names the file itself ($KEEPER_SECRETS/...). The error
+// carries only the tail of the output.
 func (d *Deployer) runIn(ctx context.Context, s *services.Service, dir string, argv []string, sha string, limit time.Duration, what string) error {
 	ws := d.workspaceDir(s.Repo)
 	argv = expand(argv, sha, ws)
@@ -96,13 +112,7 @@ func (d *Deployer) runIn(ctx context.Context, s *services.Service, dir string, a
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "KEEPER_SERVICE="+s.Name, "KEEPER_SERVICE_DIR="+s.Dir, "KEEPER_SHA="+sha, "KEEPER_WORKSPACE="+ws)
-	if d.Sup != nil {
-		cmd.Env = append(cmd.Env, "KEEPER_SECRETS="+d.Sup.SecretsDir)
-	}
-	for k, v := range s.Env {
-		cmd.Env = append(cmd.Env, k+"="+v)
-	}
+	cmd.Env = d.auxEnv(s, sha)
 	out, err := cmd.CombinedOutput()
 	switch {
 	case err == nil:

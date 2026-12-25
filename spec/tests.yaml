@@ -375,6 +375,7 @@ tests:
 - {"name":"test:config-check-reports-env-file","covers":["D-461"]}
 - {"name":"test:config-check-validates-candidates","covers":["D-348","D-609"]}
 - {"name":"test:config-check-validates-check-table","covers":["D-480"]}
+- {"name":"test:config-check-warns-crew-names","covers":["D-616"]}
 - {"name":"test:config-defaults-generated","covers":["D-074"]}
 - {"name":"test:config-edit-apply-restarts-and-audits","covers":["D-377"]}
 - {"name":"test:config-edit-asks-owner-first","covers":["D-377"]}
@@ -810,6 +811,7 @@ tests:
 - {"name":"test:js-test-workers-follow-cpu-budget","covers":["D-607"]}
 - {"name":"test:keeper-adopts-running-service","covers":["D-136"]}
 - {"name":"test:keeper-alternating-waits-bounded","covers":["D-370"]}
+- {"name":"test:keeper-aux-commands-get-service-env","covers":["D-616"]}
 - {"name":"test:keeper-build-env-hermetic","covers":["D-417"]}
 - {"name":"test:keeper-build-pins-refused","covers":["D-417"]}
 - {"name":"test:keeper-build-refusals","covers":["D-417"]}

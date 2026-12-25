@@ -75,6 +75,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintln(stdout, "config ok")
+	// D-616: leftover CREW_* names are a warning for now, not an error.
+	for _, l := range crewWarnings(home, servicesText) {
+		fmt.Fprintln(stdout, l)
+	}
 	// D-323: the admission standard is surfaced here, never enforced.
 	for _, l := range app.AdmissionLines(context.Background(), home, eff) {
 		fmt.Fprintln(stdout, l)
