@@ -22,6 +22,7 @@ func kindHints() map[string]string {
 		"own-secret":      "a value foreman itself holds (a configured token or key). Remove it from the change; secrets are read from outside the repository at run time. No marker can exempt it.",
 		"private-key":     "a private key header. Remove the key from the change; keys never belong in the repository. No marker can exempt it.",
 		"url-credentials": "a URL with a user and password in it. Remove the credentials from the URL and read them from outside the repository. No marker can exempt it.",
+		passwordKind:      "a password written into the file (a name with password, passwd or pwd assigned a quoted value). Read it from outside the repository (an environment or config reference such as ${DB_PASSWORD}). If it is a test value, mark that line `gitleaks:allow`, or `privguard:allow <reason-id>` with a registered reason.",
 		// P2
 		"abs-path":        "an absolute path that starts with a user-home, volume or private-temp prefix. Use a relative path, a placeholder directory name, or build the path at run time (t.TempDir, an environment variable)." + allowNote,
 		"email":           "an email address that is not a noreply or reserved example address. Use a reserved example domain or a noreply address." + allowNote,

@@ -184,9 +184,9 @@ func (sc *Scanner) scanCommit(ctx context.Context, dir, id, parent string, known
 			continue
 		}
 		at := a.file + "@" + short
-		out = append(out, sc.scanLine(at, a.line, a.text)...)
-		for _, adv := range sc.Advise(at, a.text) {
-			adv.Line = a.line
+		out = append(out, sc.scanLine(a.file, at, a.line, a.text)...)
+		for _, adv := range sc.Advise(a.file, a.text) {
+			adv.File, adv.Line = at, a.line
 			advice = append(advice, adv)
 		}
 	}
@@ -256,7 +256,7 @@ func addedLines(ctx context.Context, dir, base, head string) ([]addedLine, error
 		case strings.HasPrefix(l, "diff --git "):
 			inHunk, file = false, ""
 		case !inHunk && strings.HasPrefix(l, "+++ "):
-			file = strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(l, "+++ "), "b/"), "\t")
+			file = strings.TrimPrefix(diffName(strings.TrimPrefix(l, "+++ ")), "b/")
 			if strings.HasPrefix(l, "+++ /dev/null") {
 				file = ""
 			}
@@ -271,6 +271,16 @@ func addedLines(ctx context.Context, dir, base, head string) ([]addedLine, error
 		}
 	}
 	return out, nil
+}
+
+// diffName is the name in a diff header line. Git C-quotes a name holding a
+// quote, backslash or control byte, and ends one holding a space with a tab.
+func diffName(s string) string {
+	s = strings.TrimSuffix(s, "\t")
+	if u, err := strconv.Unquote(s); err == nil {
+		return u
+	}
+	return s
 }
 
 func gitOut(ctx context.Context, dir string, args ...string) ([]byte, error) {

@@ -229,3 +229,35 @@ func TestRehearsalKeeperBuildStartFailureIsForeman(t *testing.T) {
 		t.Fatalf("a build that ran and failed is the project's, naming the argv: %+v", st)
 	}
 }
+
+// D-634: the full-tree scan applies a gitleaks rule's path condition and reads
+// a browser version as a version.
+func TestRehearsalPrivguardRulePaths(t *testing.T) {
+	line := "pass" + "word = \"fake_value_" + "12345\"\n"
+	ok := gitRepo(t, map[string]string{"ua.ts": "const ua = 'Chrome/" + "138.0." + "0.0'\n"})
+	if st := StrictTree(context.Background(), checkoutOf(t, ok), nil); !st.OK {
+		t.Fatalf("rehearsal scan must pass: %s", st.Detail)
+	}
+	bad := gitRepo(t, map[string]string{"main.tf": line})
+	if st := StrictTree(context.Background(), checkoutOf(t, bad), nil); st.OK || !strings.Contains(st.Detail, "hashicorp-tf-password") {
+		t.Fatalf("a .tf password must still be refused: %+v", st)
+	}
+	ts := gitRepo(t, map[string]string{"a.ts": line})
+	if st := StrictTree(context.Background(), checkoutOf(t, ts), nil); st.OK || strings.Contains(st.Detail, "hashicorp-tf-password") {
+		t.Fatalf("a .ts password is the password rule's finding: %+v", st)
+	}
+}
+
+// D-635: a password written into code fails the full-tree scan.
+func TestRehearsalPrivguardPasswordLiteral(t *testing.T) {
+	line := "db_pass" + "word: 'Summer" + "2026!'\n"
+	bad := gitRepo(t, map[string]string{"conf/app_test.yaml": line})
+	st := StrictTree(context.Background(), checkoutOf(t, bad), nil)
+	if st.OK || !strings.Contains(st.Detail, "password-literal") || strings.Contains(st.Detail, "Summer") {
+		t.Fatalf("scan = %+v", st)
+	}
+	ok := gitRepo(t, map[string]string{"a.yaml": "db_pass" + "word: '${DB_PASSWORD}'\n"})
+	if st := StrictTree(context.Background(), checkoutOf(t, ok), nil); !st.OK {
+		t.Fatalf("a reference must pass: %s", st.Detail)
+	}
+}

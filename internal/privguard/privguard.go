@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -73,6 +74,15 @@ type rule struct {
 	secret bool // true: the inline marker cannot exempt it
 	// keep decides on a candidate span [s,e) of line; nil keeps all.
 	keep func(line string, s, e int) bool
+	// mask blanks what a scan must not report, keeping offsets; redaction
+	// matches the line as it is.
+	mask func(line string) string
+	// span reads the reported span from a submatch index of re and may reject
+	// the match; nil reports group 1 (or the whole match).
+	span func(line string, m []int) (s, e int, ok bool)
+	// markable: a secret rule that judges by shape, so a registered
+	// "privguard:allow" reason exempts its match, as the gitleaks marker does.
+	markable bool
 }
 
 func (r rule) may(s string) bool { return r.pre == nil || r.pre(s) }
@@ -153,20 +163,24 @@ func (sc *Scanner) Scan(name string, content []byte) []Finding {
 	if skipsText(strings.ToLower(path.Ext(name)), content, out) {
 		return out // refused or a binary asset; not read line by line
 	}
-	return append(out, sc.ScanText(name, string(content))...)
+	return append(out, sc.scanText(name, name, string(content))...)
 }
 
 var allowMarker = regexp.MustCompile(`privguard:allow\s+([A-Za-z0-9_-]+)`)
 
-// ScanText applies the P1/P2 text rules only (commit messages, PR text).
-func (sc *Scanner) ScanText(name, text string) []Finding {
+// ScanText applies the P1/P2 text rules only (commit messages, PR text): text
+// of no file, so a rule's path condition does not restrict it.
+func (sc *Scanner) ScanText(name, text string) []Finding { return sc.scanText("", name, text) }
+
+// scanText scans the text of the file at path ("" for none), reported as name.
+func (sc *Scanner) scanText(path, name, text string) []Finding {
 	sc = sc.matching(text)
 	if len(sc.rules) == 0 && len(sc.gl.blocking) == 0 && len(sc.own) == 0 {
 		return nil
 	}
 	var out []Finding
 	for i, line := range strings.Split(text, "\n") {
-		out = append(out, sc.scanLine(name, i+1, line)...)
+		out = append(out, sc.scanLine(path, name, i+1, line)...)
 	}
 	return out
 }
@@ -194,14 +208,21 @@ func (sc *Scanner) matching(text string) *Scanner {
 	return &cp
 }
 
-// scanLine applies the text rules to one line reported as name:lineNo.
-func (sc *Scanner) scanLine(name string, lineNo int, line string) []Finding {
+// scanLine applies the text rules to one line of the file at path ("" for
+// none), reported as name:lineNo.
+func (sc *Scanner) scanLine(path, name string, lineNo int, line string) []Finding {
 	var out []Finding
 	allowed, glAllowed := false, strings.Contains(line, gitleaksAllow)
 	if m := allowMarker.FindStringSubmatch(line); m != nil && sc.reasons[m[1]] {
 		allowed = true
 	}
-	for _, h := range sc.hits(line) {
+	hs := sc.matches(path, line, true)
+	if allowed || glAllowed {
+		// Either marker exempts the password rule's own match, before it
+		// merges: what overlaps it is judged as without that rule.
+		hs = slices.DeleteFunc(hs, func(h hit) bool { return h.markable })
+	}
+	for _, h := range mergeHits(hs) {
 		if allowed && !h.secret {
 			continue
 		}
@@ -241,29 +262,26 @@ type hit struct {
 	rule, kind string
 	secret     bool
 	own        bool // an own secret: no marker exempts it
+	markable   bool // see rule.markable
 	s, e       int
 }
 
-// hits returns the non-overlapping matches in line, sorted by start. When two
-// matches overlap they merge into one (the earlier start decides the kind).
-func (sc *Scanner) hits(line string) []hit {
+// hits are the matches to redact in a line of no file.
+func (sc *Scanner) hits(line string) []hit { return sc.find("", line, false) }
+
+// find returns the non-overlapping matches in line, sorted by start.
+func (sc *Scanner) find(path, line string, scanning bool) []hit {
+	return mergeHits(sc.matches(path, line, scanning))
+}
+
+// matches is every rule's matches in line. path is the file the line is from
+// ("" for none); scanning applies the rules' scan-only masks.
+func (sc *Scanner) matches(path, line string, scanning bool) []hit {
 	var hs []hit
 	for _, r := range sc.rules {
-		if !r.may(line) {
-			continue
-		}
-		for _, m := range r.re.FindAllStringSubmatchIndex(line, -1) {
-			s, e := m[0], m[1]
-			if len(m) >= 4 && m[2] >= 0 {
-				s, e = m[2], m[3]
-			}
-			if r.keep != nil && !r.keep(line, s, e) {
-				continue
-			}
-			hs = append(hs, hit{rule: r.rule, kind: r.kind, secret: r.secret, s: s, e: e})
-		}
+		hs = append(hs, r.hits(line, scanning)...)
 	}
-	hs = append(hs, sc.gl.blockingHits("", line)...)
+	hs = append(hs, sc.gl.blockingHits(path, line)...)
 	for _, o := range sc.own {
 		for from := 0; ; {
 			i := strings.Index(line[from:], o)
@@ -274,17 +292,58 @@ func (sc *Scanner) hits(line string) []hit {
 			from += i + len(o)
 		}
 	}
+	return hs
+}
+
+// hits are one rule's matches in line.
+func (r rule) hits(line string, scanning bool) []hit {
+	if !r.may(line) {
+		return nil
+	}
+	text := line
+	if scanning && r.mask != nil {
+		text = r.mask(line)
+	}
+	var out []hit
+	for _, m := range r.re.FindAllStringSubmatchIndex(text, -1) {
+		s, e, ok := r.matched(line, m)
+		if ok && (r.keep == nil || r.keep(line, s, e)) {
+			out = append(out, hit{rule: r.rule, kind: r.kind, secret: r.secret, markable: r.markable, s: s, e: e})
+		}
+	}
+	return out
+}
+
+// matched is the reported span of the submatch index m of r.re.
+func (r rule) matched(line string, m []int) (int, int, bool) {
+	switch {
+	case r.span != nil:
+		return r.span(line, m)
+	case len(m) >= 4 && m[2] >= 0:
+		return m[2], m[3], true
+	}
+	return m[0], m[1], true
+}
+
+// mergeHits sorts by start and merges overlapping matches: the earlier start
+// names the result, except that a specific secret names it over the password
+// rule.
+func mergeHits(hs []hit) []hit {
 	sort.SliceStable(hs, func(i, j int) bool { return hs[i].s < hs[j].s })
 	var out []hit
 	for _, h := range hs {
-		if n := len(out); n > 0 && h.s < out[n-1].e {
-			if h.e > out[n-1].e {
-				out[n-1].e = h.e
-			}
-			out[n-1].secret = out[n-1].secret || h.secret
+		n := len(out)
+		if n == 0 || h.s >= out[n-1].e {
+			out = append(out, h)
 			continue
 		}
-		out = append(out, h)
+		last := &out[n-1]
+		last.e = max(last.e, h.e)
+		last.secret = last.secret || h.secret
+		last.own = last.own || h.own
+		if last.kind == passwordKind && h.secret && h.kind != passwordKind {
+			last.rule, last.kind = h.rule, h.kind
+		}
 	}
 	return out
 }
@@ -299,13 +358,14 @@ func Fingerprint(match string) string {
 // key/secret/token/password context (the gitleaks generic rule). They never
 // block, are not masked and never carry the value; the caller records them
 // (D-287). Lines that already hold a blocking hit are not repeated here.
+// name is the path of the file text is from.
 func (sc *Scanner) Advise(name, text string) []Finding {
 	if !sc.gl.generic.hasKeyword(strings.ToLower(text)) {
 		return nil
 	}
 	var out []Finding
 	for i, line := range strings.Split(text, "\n") {
-		if !strings.Contains(line, gitleaksAllow) && len(sc.gl.scan(sc.gl.generic, "", line)) > 0 && len(sc.hits(line)) == 0 {
+		if !strings.Contains(line, gitleaksAllow) && len(sc.gl.scan(sc.gl.generic, "", line)) > 0 && len(sc.find(name, line, true)) == 0 {
 			out = append(out, Finding{Rule: RuleSecrets, Kind: genericKind, File: name, Line: i + 1})
 		}
 	}
