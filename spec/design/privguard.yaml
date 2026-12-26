@@ -19,7 +19,7 @@ rules:
     test: test:privguard-no-dir-exemption
   - id: P3
     name: file-allowlist
-    rule: "git ls-files 只允许白名单扩展名与目录（以及按完整文件名放行的 Makefile、.python-version、.keep、.gitkeep 等，D-422；.keep/.gitkeep 是空占位文件，大小与魔数检查照常）；魔数拒绝 ELF、Mach-O、PE；拒绝 .db、.env*（.env.example、.env.sample、.env.template 放行，内容照常扫描）、*.pem、*.key、截图、归档；小资源放行（D-589）：图片 ≤ 64 KiB，音频与字体 ≤ 256 KiB，名含 screenshot、screen-shot、截图者不放行；单文件 ≤ 1 MiB，大小检查作用于 PR 范围（optdesk §1.1 的 38 MB 二进制）"
+    rule: "git ls-files 只允许白名单扩展名与目录（以及按完整文件名放行的 Makefile、.python-version、.keep、.gitkeep 等，D-422；.keep/.gitkeep 是空占位文件，大小与魔数检查照常）；魔数拒绝 ELF、Mach-O、PE；拒绝 .db、.env*（.env.example、.env.sample、.env.template 放行，内容照常扫描）、*.pem、*.key、截图、归档；小资源放行（D-589）：图片 ≤ 64 KiB，音频与字体 ≤ 256 KiB，名含 screenshot、screen-shot、截图者不放行；owner 批准过的确切图片（项目配置 [[approved_image]] 的路径与内容 SHA-256 同时相同）不受这两条图片限制（D-636：批准的是一份确切内容而不是一个路径，改动即失效）；单文件 ≤ 1 MiB，大小检查作用于 PR 范围（optdesk §1.1 的 38 MB 二进制）"
     test: test:privguard-binary-rejected
   - id: P4
     name: commit-metadata

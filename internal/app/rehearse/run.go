@@ -3,10 +3,18 @@ package rehearse
 import (
 	"context"
 
+	"github.com/andrewrong/foreman/internal/app/stages"
+	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 )
+
+// FromProject sets what the rehearsal takes from the project's configuration.
+func (in *Inputs) FromProject(p schema.Project) {
+	in.ConfigHash, in.L0, in.Approved = ConfigHash(p), L0Lines(p.L0, p.CI), stages.ApprovedImages(p)
+}
 
 // Inputs is everything one rehearsal needs; the caller (internal/app) fills it
 // from the live project, this package never reads live state itself.
@@ -17,6 +25,8 @@ type Inputs struct {
 	Sources []string
 	Branch  string
 	Terms   []string
+	// Approved are the project's approved images (D-636).
+	Approved []privguard.ApprovedImage
 	// BaseSHA and ConfigHash identify what was rehearsed; the caller records
 	// them with the result (D-425).
 	BaseSHA, ConfigHash string
@@ -66,7 +76,7 @@ func Run(ctx context.Context, in Inputs) Report {
 	} else {
 		add(DryRun(ctx, acc, dir, in.L0))
 	}
-	add(StrictTree(ctx, dir, in.Terms))
+	add(StrictTree(ctx, dir, in.Terms, in.Approved...))
 	var state string
 	var serr error
 	if in.CIState != nil {

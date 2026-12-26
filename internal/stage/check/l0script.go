@@ -50,6 +50,10 @@ type ScriptRequest struct {
 	// instead of in the check stage (D-242). The owner's terms list stays out
 	// of the session.
 	Privacy bool
+	// Approved reads the project's approved images when the script is written;
+	// WriteScript copies them into the plan as ApprovedImages (D-636).
+	Approved       func() []privguard.ApprovedImage `json:"-"`
+	ApprovedImages []privguard.ApprovedImage
 }
 
 // WriteScript writes the plan and the script into req.RunDir and returns the
@@ -59,6 +63,9 @@ type ScriptRequest struct {
 func WriteScript(req ScriptRequest, bin string) (string, error) {
 	j := l0Job{Commands: req.Commands, Override: req.Override}
 	req.Enforce = req.Privacy || len(req.Commands) > 0 || len(req.Profiles) > 0 || len(projectWideSteps(j)) > 0
+	if req.Approved != nil {
+		req.ApprovedImages = req.Approved()
+	}
 	plan, err := json.Marshal(req)
 	if err != nil {
 		return "", err
@@ -181,7 +188,7 @@ func runL0Script(ctx context.Context, planPath string, out io.Writer) int {
 		}
 	}
 	if req.Privacy && base != "" {
-		if res, ok := privacyStep(ctx, req.Repo, base); ok {
+		if res, ok := privacyStep(ctx, req.Repo, base, req.ApprovedImages); ok {
 			fmt.Fprintf(out, "%s\n", res.line())
 			fmt.Fprintf(logf, "%s\n%s\n", res.line(), res.output)
 			if res.code != 0 {
@@ -210,9 +217,9 @@ func runL0Script(ctx context.Context, planPath string, out io.Writer) int {
 // privacyStep runs the built-in privguard rules over base..HEAD of the session
 // repository. ok is false when the scan could not be done: the check stage
 // still runs the full gate, so that is not a verdict here.
-func privacyStep(ctx context.Context, repo, base string) (l0Result, bool) {
+func privacyStep(ctx context.Context, repo, base string, approved []privguard.ApprovedImage) (l0Result, bool) {
 	res := l0Result{dir: ".", argv: []string{"privguard"}}
-	err := privguard.PushGate{BuiltinOnly: true}.Check(ctx, repo, base, "HEAD")
+	err := privguard.PushGate{BuiltinOnly: true, Approved: func() []privguard.ApprovedImage { return approved }}.Check(ctx, repo, base, "HEAD")
 	var refused *privguard.Refusal
 	switch {
 	case err == nil:

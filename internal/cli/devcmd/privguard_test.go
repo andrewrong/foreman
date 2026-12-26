@@ -2,6 +2,8 @@ package devcmd_test
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"github.com/andrewrong/foreman/internal/cli/clitest"
 	"os"
@@ -133,5 +135,29 @@ func TestPrivguardScanUsage(t *testing.T) {
 	dir := testkit.NewRepo(t, map[string]string{"a.txt": "hello\n"})
 	if code, out, errb := scanRepo(t, clitest.KeeperHome(t, ""), dir); code != 2 || out != "" || errb != "foreman privguard scan: the owner's sensitive-terms list is missing, unreadable or empty (config/sensitive-terms.txt)\n" {
 		t.Fatalf("no terms list: code %d stdout %q stderr %q", code, out, errb)
+	}
+}
+
+// test:privguard-scan-approved-image (D-636): the scan honours the list of the
+// project whose repo_path is the scanned directory, and no other project's.
+func TestPrivguardScanApprovedImage(t *testing.T) {
+	body := "GIF89a" + strings.Repeat("\x00", 70<<10)
+	sum := sha256.Sum256([]byte(body))
+	sha := hex.EncodeToString(sum[:])
+	home := homeWithTerms(t, "zorkmid\n")
+	dir := testkit.NewRepo(t, map[string]string{"d.gif": body})
+	list := "\n[[approved_image]]\npath = \"d.gif\"\nsha256 = \"" + sha + "\"\n"
+	project := func(name, repo, extra string) {
+		clitest.WriteConfig(t, home, map[string]string{"projects/" + name + ".toml": "repo_path = \"" + repo + "\"\ngithub_repo = \"someone/" + name + "\"\ndefault_branch = \"main\"\nl0 = [[\"true\"]]\n" + extra})
+	}
+	project("other", t.TempDir(), list)
+	project("demo", dir, "")
+	code, out, errb := scanRepo(t, home, dir)
+	if code != 1 || !strings.Contains(out, `path = "d.gif", sha256 = "`+sha+`"`) || !strings.Contains(out, "批准") {
+		t.Fatalf("unapproved: code %d\nstdout: %q\nstderr: %q", code, out, errb)
+	}
+	project("demo", dir, list)
+	if code, out, errb = scanRepo(t, home, dir); code != 0 {
+		t.Fatalf("approved: code %d\nstdout: %q\nstderr: %q", code, out, errb)
 	}
 }

@@ -21,10 +21,11 @@ const (
 
 // Finding is one problem. It never carries the matched text.
 type Finding struct {
-	Rule string // P1..P4
-	Kind string // e.g. "abs-path", "email", "token", "binary"
-	File string // name given to Scan
-	Line int    // 1-based; 0 when the finding is about the whole file
+	Rule  string        // P1..P4
+	Kind  string        // e.g. "abs-path", "email", "token", "binary"
+	File  string        // name given to Scan
+	Line  int           // 1-based; 0 when the finding is about the whole file
+	Image ApprovedImage // D-636: set on an image refusal the owner can approve
 }
 
 func (f Finding) String() string {
@@ -48,6 +49,8 @@ type Config struct {
 	// Fingerprints exempt one specific secret match: "<kind>:<sha256 hex of
 	// the match>". Never a path.
 	Fingerprints []string
+	// Approved are the image versions the owner approved (D-636).
+	Approved []ApprovedImage
 	// SecretsOnly keeps only the secret rules (tokens, private keys, URL
 	// credentials) and ignores Literals and ExtraPatterns: the check for text
 	// that only the owner reads (Telegram, foreman status; D-132).
@@ -89,11 +92,12 @@ func (r rule) may(s string) bool { return r.pre == nil || r.pre(s) }
 
 // Scanner is a compiled Config.
 type Scanner struct {
-	rules   []rule
-	gl      *glSet   // known-format rules, blocking (D-287)
-	own     []string // exact own secrets
-	reasons map[string]bool
-	prints  map[string]bool
+	rules    []rule
+	gl       *glSet   // known-format rules, blocking (D-287)
+	own      []string // exact own secrets
+	reasons  map[string]bool
+	prints   map[string]bool
+	approved map[ApprovedImage]bool
 }
 
 // New compiles cfg.
@@ -102,7 +106,7 @@ func New(cfg Config) (*Scanner, error) {
 	if err != nil {
 		return nil, err
 	}
-	sc := &Scanner{gl: gl, reasons: map[string]bool{}, prints: map[string]bool{}}
+	sc := &Scanner{gl: gl, reasons: map[string]bool{}, prints: map[string]bool{}, approved: map[ApprovedImage]bool{}}
 	for _, o := range cfg.OwnSecrets {
 		if len(o) >= minOwnSecret {
 			sc.own = append(sc.own, o)
@@ -137,6 +141,9 @@ func New(cfg Config) (*Scanner, error) {
 	for _, f := range cfg.Fingerprints {
 		sc.prints[f] = true
 	}
+	for _, a := range cfg.Approved {
+		sc.approved[a] = true
+	}
 	return sc, nil
 }
 
@@ -159,7 +166,7 @@ func Redact(text string) string { return defaultScanner().Redact(text) }
 
 // Scan is Scan with this scanner's config.
 func (sc *Scanner) Scan(name string, content []byte) []Finding {
-	out := checkFile(name, content)
+	out := sc.checkFiles(name, content, nil)
 	if skipsText(strings.ToLower(path.Ext(name)), content, out) {
 		return out // refused or a binary asset; not read line by line
 	}

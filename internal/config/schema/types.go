@@ -378,9 +378,11 @@ type Project struct {
 	Share         int        `toml:"share"`         // D-211: weight 1..100 of the project's share of dispatch
 	Services      []Service  `toml:"service"`
 	Databases     []Database `toml:"database"`
-	PIIMask       []string   `toml:"pii_mask"`   // regular expressions
-	L0            [][]string `toml:"l0"`         // argv lists
-	L0FullOn      []string   `toml:"l0_full_on"` // D-100: globs that turn {affected_go_packages} into ./...
+	PIIMask       []string   `toml:"pii_mask"` // regular expressions
+	L0            [][]string `toml:"l0"`       // argv lists
+	// D-636: omitempty keeps the recorded config hash of a project without one.
+	ApprovedImages []ApprovedImage `toml:"approved_image" json:",omitempty"`
+	L0FullOn       []string        `toml:"l0_full_on"` // D-100: globs that turn {affected_go_packages} into ./...
 	// Profile is [profile.<lang>] (D-135): per-language command overrides.
 	Profile map[string]ProfileTable `toml:"profile"`
 	// CI lists the checks the project's CI runs on a pull request (D-167).

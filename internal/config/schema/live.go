@@ -39,6 +39,7 @@ func RestartFiles(baked, cur *Effective) []string {
 		c, hasC := cur.Projects[n]
 		if hadB && hasC {
 			c.PR = b.PR // applied live
+			c.ApprovedImages = b.ApprovedImages
 		}
 		if hadB != hasC || !reflect.DeepEqual(b, c) {
 			out = append(out, ProjectsDir+"/"+n+projectExt)

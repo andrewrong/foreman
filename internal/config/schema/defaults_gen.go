@@ -131,6 +131,7 @@ var keyTable = []keyRow{
 	{"pr.migration_dirs", "projects/<p>.toml", "string_list", "unset", "D-235", ""},
 	{"admission.rectify_until", "projects/<p>.toml", "string", "unset", "D-323", ""},
 	{"service", "projects/<p>.toml", "table_list", "unset", "CF-01, D-335", ""},
+	{"approved_image", "projects/<p>.toml", "table_list", "unset", "D-636", ""},
 	{"database", "projects/<p>.toml", "table_list", "unset", "CF-01, D-335", ""},
 	{"pii_mask", "projects/<p>.toml", "string_list", "unset", "CF-01", ""},
 	{"l0_budget.timeout", "projects/<p>.toml", "duration", "120s", "CF-12", ""},

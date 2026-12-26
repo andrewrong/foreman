@@ -32,6 +32,7 @@ func (r *Refusal) Report(what string) string {
 			lines = append(lines, l)
 		}
 	}
+	lines = append(lines, ImageNotes(r.Findings)...)
 	if hints := hintLines(r.Findings); len(hints) > 0 {
 		lines = append(lines, "What the rules match and how to fix it:")
 		lines = append(lines, hints...)
@@ -63,6 +64,8 @@ type PushGate struct {
 	// OwnSecrets are values foreman holds; a commit that adds one is refused
 	// (D-287). Never printed.
 	OwnSecrets []string
+	// Approved gives the project's approved images in force (D-636); nil: none.
+	Approved func() []ApprovedImage
 	// Warn receives the advisory findings as one text (no values); nil drops
 	// them. They never refuse the push.
 	Warn func(string)
@@ -82,7 +85,11 @@ func (g PushGate) Check(ctx context.Context, dir, base, head string) error {
 			return err
 		}
 	}
-	sc, err := New(Config{Literals: terms, AllowReasons: allowReasonsAt(ctx, dir, base), OwnSecrets: g.OwnSecrets})
+	var approved []ApprovedImage
+	if g.Approved != nil {
+		approved = g.Approved()
+	}
+	sc, err := New(Config{Literals: terms, AllowReasons: allowReasonsAt(ctx, dir, base), OwnSecrets: g.OwnSecrets, Approved: approved})
 	if err != nil {
 		return err
 	}
@@ -166,7 +173,7 @@ func (sc *Scanner) scanCommit(ctx context.Context, dir, id, parent string, known
 		if err != nil {
 			return nil, nil, err
 		}
-		for _, f := range checkFileKnown(name, blob, known) {
+		for _, f := range sc.checkFiles(name, blob, known) {
 			if f.Kind == "too-large" || f.Kind == "binary" {
 				skip[name] = true
 			}
