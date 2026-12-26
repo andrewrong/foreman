@@ -36,10 +36,7 @@ func runProfiles(t *testing.T, w *world, profs []model.Profile, ov map[string]mo
 	w.writeFiles(map[string]string{"web/src/a.ts": "export const a = 2\n"})
 	r := w.req()
 	r.Commands, r.Profiles, r.Override = nil, profs, ov
-	ev, err := Run(context.Background(), w.env, r)
-	if err != nil {
-		t.Fatal(err)
-	}
+	ev := checkRun(t, w.env, r)
 	b := testkit.ReadFile(t, filepath.Join(r.RunDir, L0LogFile))
 	return ev, b
 }

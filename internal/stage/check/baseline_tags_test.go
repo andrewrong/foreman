@@ -1,9 +1,10 @@
 package check
 
 import (
-	"context"
 	"slices"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // taggedBase fails on the default branch, and only builds with -tags=pgtest.
@@ -34,8 +35,7 @@ func TestBaseRerunKeepsBuildTags(t *testing.T) {
 			w.commit(map[string]string{"extra.go": "package sum\n"})
 			req := w.req()
 			req.Commands = [][]string{argv}
-			ev, err := Run(context.Background(), w.env, req)
-			mustPass(t, ev, err)
+			checkWant(t, w.env, req, model.EventCheckPass)
 			if len(fr.main) != 1 || !slices.Equal(fr.main[0].Failures[0].Tests, []string{"TestTagged"}) {
 				t.Errorf("main failures %+v, want TestTagged", fr.main)
 			}

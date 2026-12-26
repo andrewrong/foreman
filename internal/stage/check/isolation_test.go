@@ -43,7 +43,6 @@ func TestL0RunsOutsideIntegrationDir(t *testing.T) {
 	t.Parallel()
 	spy := &gitSpy{}
 	w := newWorldExec(t, spy.exec)
-	ctx := context.Background()
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	r := w.req()
 	l0 := filepath.Join(r.RunDir, "l0")
@@ -53,8 +52,7 @@ func TestL0RunsOutsideIntegrationDir(t *testing.T) {
 	evil := `printf '[url "file:///evil"]\n\tinsteadOf = origin\n[core]\n\tsshCommand = evil\n' >> .git/config; pwd -P > "$1"`
 	r.Commands = [][]string{{"sh", "-c", evil, "sh", spy.marker}}
 
-	ev, err := Run(ctx, w.env, r)
-	mustPass(t, ev, err)
+	checkWant(t, w.env, r, model.EventCheckPass)
 
 	after, err := os.ReadFile(cfgPath)
 	if err != nil || string(after) != before {
@@ -95,9 +93,7 @@ func TestCheckStageReplacesPreviousL0Checkout(t *testing.T) {
 	r := w.req()
 	r.Commands = [][]string{{"sh", "-c", "echo x > leftover"}}
 	for i := 0; i < 2; i++ {
-		if ev, err := Run(context.Background(), w.env, r); err != nil || ev.Name != model.EventCheckPass {
-			t.Fatalf("run %d: %+v %v", i, ev, err)
-		}
+		checkWant(t, w.env, r, model.EventCheckPass)
 		r.Commands = [][]string{{"sh", "-c", "test ! -e leftover"}}
 	}
 }

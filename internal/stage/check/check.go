@@ -232,6 +232,8 @@ type l0Job struct {
 	// that does not exist yet; a missing-dependency log is then not environment
 	// (D-343).
 	JudgingTests bool
+	// Replay, if set, narrows the test commands to a commit's added tests (D-640).
+	Replay *replayNarrowing
 	// Log, if set, receives the raw output of the commands when runL0 returns
 	// (acceptance reads the tests that ran from it, D-272).
 	Log *string
@@ -373,6 +375,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		steps = append(steps, l0Step{argv: argv, dir: "."})
 	}
 	steps = append(probeSteps(pol.SessionRepo(), r), steps...)
+	r.Replay.apply(steps, &log)
 	for _, st := range steps {
 		argv := conciseArgv(withBase(st.argv, r.Base))
 		logCommand(&log, st.dir, argv)

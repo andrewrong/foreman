@@ -1389,3 +1389,9 @@ decisions:
     enforced_by: "test:services-window-start；test:services-window-text-open-time；test:services-weekend-window-joins-weekdays；test:services-weekend-window-next-opening；test:services-weekend-window-dst；test:services-weekend-window-validated；test:keeper-deploys-in-weekend-window；test:stall-live-grace-runs-from-weekend-opening"
     status: active
     # end D-639
+  - id: D-640
+    date: 2026-12-26
+    statement: "（任务 651；owner 2026-12-26 批准；修订 D-282 的红绿重放怎么跑（D-282 已被 D-288 amends，F8 不允许再挂一条，故只在文本里引用），判定规则与 D-294/D-295/D-296/D-300 不变。事因：终态提交通过后，重放对每个新增 covers 测试的提交跑项目的整套 L0，却只看新增测试名；24 小时内约占 check 耗时四成。）① 重放每个提交时只缩小测试命令：Go（go test 且提交里有 .go 测试文件，命令不带 -run、-args）改为 -v -run 只匹配新增测试，原有 flag 保留；命令写的是 ./... 或列出了这些包且提交的 Go 文件在该目录下全是测试文件时，包参数换成测试文件所在目录，否则包参数照旧。pytest（命令不带 -k、--）追加 -k 与 -rA。其他命令（vet、lint、架构检查）、setup 步骤、环境与超时不变：它们能影响判定（vet 的 undefined 算红，lint 失败另报告为 lint 失败）。② 缩小后的结果只有在能证明判定时才采用：通过时每个新增测试都看得到确实运行过，失败时是红或缺少生产代码；否则（含选中零个测试、被杀、环境失败）按原样重跑整套 L0 得出判定。认不出可缩小的测试命令时直接跑整套。两种路径都在 L0 日志写一行。③ 与整套重放的有意差别：与新增测试无关的失败不再影响判定（原来会报『不因正确原因失败』或环境失败）。终态提交的 L0 与验收命令不变。"
+    enforced_by: "test:red-green-replay-narrowed；test:red-green-replay-verdicts"
+    status: active
+    # end D-640

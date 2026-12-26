@@ -1,7 +1,6 @@
 package check
 
 import (
-	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -36,9 +35,7 @@ func sweepRun(t *testing.T, l launch.Launcher) Request {
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	req := w.req()
 	req.Commands = [][]string{{"sh", "-c", "exit 0"}}
-	if ev, err := Run(context.Background(), w.env, req); err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v err %v", ev, err)
-	}
+	checkWant(t, w.env, req, model.EventCheckPass)
 	return req
 }
 

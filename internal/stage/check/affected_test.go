@@ -1,7 +1,6 @@
 package check
 
 import (
-	"context"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -55,7 +54,6 @@ func (w *world) writeFiles(files map[string]string) {
 func TestL0AffectedPackages(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	ctx := context.Background()
 	w.writeFiles(map[string]string{
 		"pa/a.go": "package pa\n\nfunc A() int { return 1 }\n",
 		"pb/b.go": "package pb\n\nimport \"example.test/sum/pa\"\n\nfunc B() int { return pa.A() }\n",
@@ -69,11 +67,7 @@ func TestL0AffectedPackages(t *testing.T) {
 	}
 	run := func() model.Event {
 		t.Helper()
-		ev, err := Run(ctx, w.env, req())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return ev
+		return checkRun(t, w.env, req())
 	}
 
 	ev := run()
@@ -98,6 +92,5 @@ func TestL0AffectedPackagesNoneAffectedSkipsCommand(t *testing.T) {
 	w.writeFiles(map[string]string{"NOTES.md": "notes\n"})
 	r := w.req()
 	r.Commands = [][]string{{"sh", "-c", "exit 1", "sh", AffectedPlaceholder}} // would fail if it ran
-	ev, err := Run(context.Background(), w.env, r)
-	mustPass(t, ev, err)
+	checkWant(t, w.env, r, model.EventCheckPass)
 }

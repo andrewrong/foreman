@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 const pgTaggedTest = `//go:build pg
@@ -33,8 +35,7 @@ func TestRedGreenHeadCoversDecide(t *testing.T) {
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	w.commit(map[string]string{"pg_test.go": strings.Replace(pgTaggedTest, "// covers: A1\n", "", 1)})
 	w.commit(map[string]string{"sum_test.go": "package sum\n", "sum2_test.go": coveredSumTest}) // the test moves to another file
-	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1"))
-	mustPass(t, ev, err)
+	checkWant(t, w.env, w.redGreenReq("A1"), model.EventCheckPass)
 }
 
 // test:red-green-reports-tagged-covers-test-not-run (D-295): a covers test in a

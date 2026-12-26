@@ -47,8 +47,7 @@ func TestRedGreenAcceptsTestFirstHistory(t *testing.T) {
 	w := newWorld(t)
 	w.commit(map[string]string{"sum_test.go": coveredSumTest})
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
-	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1"))
-	mustPass(t, ev, err)
+	checkWant(t, w.env, w.redGreenReq("A1"), model.EventCheckPass)
 }
 
 // test:redgreen-rejects-green-at-commit (D-282): a test commit whose tests already
@@ -94,9 +93,7 @@ func TestRedGreenTableRows(t *testing.T) {
 	w.commit(map[string]string{"diff.go": "package sum\n\nfunc Diff(a, b int) int { return a - b }\n"})
 	ctx := context.Background()
 	head, _ := w.git.Line(ctx, w.sess.Dir, "rev-parse", "HEAD")
-	if ev, err := Run(ctx, w.env, w.redGreenReq("A1", "A2")); err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v, %v; want check_pass", ev, err)
-	}
+	checkWant(t, w.env, w.redGreenReq("A1", "A2"), model.EventCheckPass)
 	base, err := w.integ.MergeBase(ctx, head)
 	if err != nil {
 		t.Fatal(err)
@@ -123,8 +120,7 @@ func TestRedGreenSkipsSquashedMergeBack(t *testing.T) {
 	w := newWorld(t)
 	w.commitMsg("Sum adds two ints\n\nStep-Head: abc\nStep-Id: r1/S1", map[string]string{"sum_test.go": coveredSumTest, "sum.go": sumGo("a + b")})
 	w.commit(map[string]string{"notes.txt": "repaired\n"})
-	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1"))
-	mustPass(t, ev, err)
+	checkWant(t, w.env, w.redGreenReq("A1"), model.EventCheckPass)
 }
 
 func TestRedGreenScanTests(t *testing.T) {

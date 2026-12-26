@@ -1,7 +1,6 @@
 package check
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -15,15 +14,11 @@ import (
 func TestAcceptanceExecutedInCheck(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	ctx := context.Background()
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
 	r := w.req()
 	r.Acceptance = []AcceptanceItem{{ID: "A1", Command: "test -f done.txt"}}
 
-	ev, err := Run(ctx, w.env, r)
-	if err != nil || ev.Name != model.EventCheckFail {
-		t.Fatalf("event %+v, %v; want check_fail for the unmet item", ev, err)
-	}
+	ev := checkWant(t, w.env, r, model.EventCheckFail)
 	if len(ev.FailingTests) != 1 || ev.FailingTests[0] != "acceptance-A1" {
 		t.Errorf("failing tests %v", ev.FailingTests)
 	}
@@ -34,8 +29,7 @@ func TestAcceptanceExecutedInCheck(t *testing.T) {
 	}
 
 	w.commit(map[string]string{"done.txt": "x\n"})
-	ev, err = Run(ctx, w.env, r)
-	if err != nil || ev.Name != model.EventCheckPass || !strings.Contains(ev.Note, "A1 pass (exit 0)") {
-		t.Fatalf("event %+v, %v; want check_pass noting A1", ev, err)
+	if ev = checkRun(t, w.env, r); ev.Name != model.EventCheckPass || !strings.Contains(ev.Note, "A1 pass (exit 0)") {
+		t.Fatalf("event %+v; want check_pass noting A1", ev)
 	}
 }

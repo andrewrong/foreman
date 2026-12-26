@@ -35,8 +35,7 @@ func TestRedGreenDialInNamedFailureIsRed(t *testing.T) {
 	w := newWorldSeeded(t, nil, map[string]string{"sum.go": sumGo("a - b")})
 	w.commit(map[string]string{"sum_test.go": dialRedTest()})
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
-	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1"))
-	mustPass(t, ev, err)
+	checkWant(t, w.env, w.redGreenReq("A1"), model.EventCheckPass)
 }
 
 // test:red-green-dial-without-named-test-stays-infra (D-626): a refused dial that

@@ -1,7 +1,6 @@
 package check
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -66,10 +65,7 @@ func runRequirement(t *testing.T, w *world, profs []model.Profile) (model.Event,
 	w.writeFiles(map[string]string{"web/src/a.ts": "export const a = 'requirement-" + strconv.Itoa(n) + "'\n"})
 	r := w.req()
 	r.Commands, r.Profiles, r.Override = nil, profs, wideOverride([]string{"sh", "-c", "true"})
-	ev, err := Run(context.Background(), w.env, r)
-	if err != nil {
-		t.Fatal(err)
-	}
+	ev := checkRun(t, w.env, r)
 	log, _ := os.ReadFile(filepath.Join(r.RunDir, L0LogFile)) // an infra event may stop before the log
 	return ev, string(log)
 }

@@ -14,13 +14,11 @@ import (
 func TestAcceptanceCiDeferredInCheck(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	ctx := context.Background()
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
 	r := w.req()
 	r.Acceptance = []AcceptanceItem{{ID: "A1", Command: "true"}}
 	r.CIItems = []CIItem{{ID: "A2", Jobs: []string{"test-pg"}}}
-	ev, err := Run(ctx, w.env, r)
-	mustPass(t, ev, err)
+	ev := checkWant(t, w.env, r, model.EventCheckPass)
 	for _, want := range []string{"A1 pass (exit 0)", "A2 deferred to CI (test-pg)"} {
 		if !strings.Contains(ev.Note, want) {
 			t.Errorf("note %q lacks %q", ev.Note, want)
@@ -28,9 +26,8 @@ func TestAcceptanceCiDeferredInCheck(t *testing.T) {
 	}
 
 	r.Acceptance = nil // an all-CI requirement still lists what was deferred
-	ev, err = Run(ctx, w.env, r)
-	if err != nil || ev.Name != model.EventCheckPass || !strings.Contains(ev.Note, "A2 deferred to CI (test-pg)") {
-		t.Fatalf("event %+v, %v; want check_pass noting A2 deferred", ev, err)
+	if ev = checkRun(t, w.env, r); ev.Name != model.EventCheckPass || !strings.Contains(ev.Note, "A2 deferred to CI (test-pg)") {
+		t.Fatalf("event %+v; want check_pass noting A2 deferred", ev)
 	}
 }
 
@@ -45,9 +42,8 @@ func TestRedGreenExemptsCiCovers(t *testing.T) {
 	ev, err := Run(context.Background(), w.env, r)
 	wantWarning(t, ev, err, "TestPgSum", "not run by L0") // D-300: without the exemption the proof warns
 	r.CIItems = []CIItem{{ID: "A1", Jobs: []string{"test-pg"}}}
-	ev, err = Run(context.Background(), w.env, r)
-	if err != nil || ev.Name != model.EventCheckPass || strings.Contains(ev.Note, RedGreenWarning) {
-		t.Fatalf("event %+v, %v; want a clean check_pass, the tagged test belongs to a CI item", ev, err)
+	if ev = checkRun(t, w.env, r); ev.Name != model.EventCheckPass || strings.Contains(ev.Note, RedGreenWarning) {
+		t.Fatalf("event %+v; want a clean check_pass, the tagged test belongs to a CI item", ev)
 	}
 }
 

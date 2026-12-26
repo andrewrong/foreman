@@ -22,10 +22,7 @@ func TestCheckConflictRefIsDefaultTip(t *testing.T) {
 	w.moveMain(map[string]string{"shared.txt": "main edit\n"})
 	r := w.req()
 	r.Commands = [][]string{{"test", "-f", "shared.txt"}}
-	ev, err := Run(ctx, w.withMirror(), r)
-	if err != nil || ev.Name != model.EventCheckFail {
-		t.Fatalf("event %+v, %v; want check_fail", ev, err)
-	}
+	ev := checkWant(t, w.withMirror(), r, model.EventCheckFail)
 	mainTip, err := w.git.Line(ctx, filepath.Join(w.root, "remote.git"), "rev-parse", "refs/heads/main")
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +40,5 @@ func TestCheckConflictRefIsDefaultTip(t *testing.T) {
 		t.Fatal("merge of the default tip did not conflict")
 	}
 	w.commit(map[string]string{"shared.txt": "both\n"})
-	if ev, err = Run(ctx, w.withMirror(), r); err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("after the merge: %+v, %v; want check_pass", ev, err)
-	}
+	checkWant(t, w.withMirror(), r, model.EventCheckPass)
 }

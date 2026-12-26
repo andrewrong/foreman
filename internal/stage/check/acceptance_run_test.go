@@ -1,7 +1,6 @@
 package check
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -15,18 +14,7 @@ import (
 func TestAcceptanceRunNamesMustRun(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	ctx := context.Background()
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
-	run := func(cmd string) model.Event {
-		t.Helper()
-		r := w.req()
-		r.Acceptance = []AcceptanceItem{{ID: "A1", Command: cmd}}
-		ev, err := Run(ctx, w.env, r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return ev
-	}
 	cases := []struct {
 		name, cmd string
 		missing   []string // nil: the item passes
@@ -37,7 +25,7 @@ func TestAcceptanceRunNamesMustRun(t *testing.T) {
 		{"after other commands", "test -f sum.go && go test -count=1 -run=TestGhost ./...", []string{"TestGhost"}},
 	}
 	for _, c := range cases {
-		ev := run(c.cmd)
+		ev := w.accept(t, c.cmd)
 		if c.missing == nil {
 			if ev.Name != model.EventCheckPass {
 				t.Errorf("%s: %+v, want check_pass", c.name, ev)
@@ -62,12 +50,7 @@ func TestAcceptancePytestSelectorFinding(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
-	r := w.req()
-	r.Acceptance = []AcceptanceItem{{ID: "A1", Command: "pytest() { exit 5; }; pytest tests -k test_ghost"}}
-	ev, err := Run(context.Background(), w.env, r)
-	if err != nil {
-		t.Fatal(err)
-	}
+	ev := w.accept(t, "pytest() { exit 5; }; pytest tests -k test_ghost")
 	want := "no test matches -k test_ghost; name your test test_ghost "
 	if ev.Name != model.EventCheckFail || len(ev.FailingTests) != 1 || ev.FailingTests[0] != "acceptance-A1" || !strings.Contains(ev.LogTail, want) {
 		t.Errorf("%+v, want check_fail acceptance-A1 with %q", ev, want)
@@ -89,30 +72,19 @@ func TestAcceptancePytestSelectorFinding(t *testing.T) {
 func TestAcceptanceRunSeesPipedGoTest(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	ctx := context.Background()
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
-	run := func(cmd string) model.Event {
-		t.Helper()
-		r := w.req()
-		r.Acceptance = []AcceptanceItem{{ID: "A1", Command: cmd}}
-		ev, err := Run(ctx, w.env, r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return ev
-	}
-	if ev := run("go test ./... -run 'TestSum' -v | grep -q -- '--- PASS: TestSum'"); ev.Name != model.EventCheckPass {
+	if ev := w.accept(t, "go test ./... -run 'TestSum' -v | grep -q -- '--- PASS: TestSum'"); ev.Name != model.EventCheckPass {
 		t.Errorf("piped go test of an existing test: %+v, want check_pass", ev)
 	}
-	if ev := run("go test ./... -run TestSum | cat"); ev.Name != model.EventCheckPass {
+	if ev := w.accept(t, "go test ./... -run TestSum | cat"); ev.Name != model.EventCheckPass {
 		t.Errorf("piped go test without -v: %+v, want check_pass", ev)
 	}
-	ev := run("go test ./... -run TestGhost -v | cat")
+	ev := w.accept(t, "go test ./... -run TestGhost -v | cat")
 	if ev.Name != model.EventCheckFail || !strings.Contains(ev.LogTail, "no test matches -run TestGhost; name your test TestGhost ") {
 		t.Errorf("piped go test of a missing test: %+v, want check_fail naming TestGhost", ev)
 	}
 	// go's own failure still decides when its output is piped to something else.
-	if ev := run("go test ./... -run TestSum -v | cat; go test ./nonexistent/..."); ev.Name != model.EventCheckFail {
+	if ev := w.accept(t, "go test ./... -run TestSum -v | cat; go test ./nonexistent/..."); ev.Name != model.EventCheckFail {
 		t.Errorf("a failing go test after a piped one: %+v, want check_fail", ev)
 	}
 }
@@ -124,25 +96,23 @@ func TestAcceptanceVacuousSelectorIsMechanical(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
-	run := func(cmd string) model.Event {
-		t.Helper()
-		r := w.req()
-		r.Acceptance = []AcceptanceItem{{ID: "A1", Command: cmd}}
-		ev, err := Run(context.Background(), w.env, r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return ev
-	}
 	for name, cmd := range map[string]string{
 		"vacuous go -run": "go test ./... -run TestGhost",
 		"pytest exit 5":   "pytest() { exit 5; }; pytest tests -k test_ghost",
 	} {
-		if ev := run(cmd); ev.Name != model.EventCheckFail || !ev.Mechanical {
+		if ev := w.accept(t, cmd); ev.Name != model.EventCheckFail || !ev.Mechanical {
 			t.Errorf("%s: %+v, want a mechanical check_fail", name, ev)
 		}
 	}
-	if ev := run("false"); ev.Name != model.EventCheckFail || ev.Mechanical {
+	if ev := w.accept(t, "false"); ev.Name != model.EventCheckFail || ev.Mechanical {
 		t.Errorf("a plain failure: %+v, want check_fail that is not mechanical", ev)
 	}
+}
+
+// accept runs the check with cmd as the only acceptance item.
+func (w *world) accept(t *testing.T, cmd string) model.Event {
+	t.Helper()
+	r := w.req()
+	r.Acceptance = []AcceptanceItem{{ID: "A1", Command: cmd}}
+	return checkRun(t, w.env, r)
 }

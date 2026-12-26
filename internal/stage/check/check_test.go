@@ -163,10 +163,7 @@ func TestCheckStageRunsL0OnFetchedHead(t *testing.T) {
 	}
 
 	w.commit(map[string]string{"sum.go": sumGo("a - b")})
-	ev, err = Run(ctx, w.env, w.req())
-	if err != nil || ev.Name != model.EventCheckFail {
-		t.Fatalf("event %+v err %v", ev, err)
-	}
+	ev = checkWant(t, w.env, w.req(), model.EventCheckFail)
 	if len(ev.FailingTests) != 1 || ev.FailingTests[0] != "TestSum" {
 		t.Errorf("failing tests %q", ev.FailingTests)
 	}
@@ -181,10 +178,7 @@ func TestCheckStageInfraWhenCommandCannotStart(t *testing.T) {
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	r := w.req()
 	r.Commands = [][]string{{filepath.Join(w.root, "no-such-binary")}}
-	ev, err := Run(context.Background(), w.env, r)
-	if err != nil || ev.Name != model.EventInfra {
-		t.Fatalf("event %+v err %v", ev, err)
-	}
+	checkWant(t, w.env, r, model.EventInfra)
 }
 
 // The L0 log is redacted before the failing tests and the tail are taken.
@@ -198,10 +192,7 @@ import "testing"
 func TestLeak(t *testing.T) { t.Fatal("cannot open /Us" + "ers/zed/work and mail zed" + "@corp." + "io") }
 `
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": failing})
-	ev, err := Run(context.Background(), w.env, w.req())
-	if err != nil || ev.Name != model.EventCheckFail {
-		t.Fatalf("event %+v err %v", ev, err)
-	}
+	ev := checkWant(t, w.env, w.req(), model.EventCheckFail)
 	if strings.Contains(ev.LogTail, "zed") || !strings.Contains(ev.LogTail, "[redacted:abs-path]") ||
 		!strings.Contains(ev.LogTail, "[redacted:email]") {
 		t.Errorf("log tail not redacted: %q", ev.LogTail)
@@ -218,6 +209,26 @@ func TestLogTailLimits(t *testing.T) {
 	if len(got) > MaxLogBytes || strings.Count(got, "\n")+1 > MaxLogLines {
 		t.Errorf("tail is %d bytes, %d lines", len(got), strings.Count(got, "\n")+1)
 	}
+}
+
+// checkRun is Run for a check that must reach a verdict.
+func checkRun(t *testing.T, env Env, r Request) model.Event {
+	t.Helper()
+	ev, err := Run(context.Background(), env, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ev
+}
+
+// checkWant is checkRun for a check that must end in the event want.
+func checkWant(t *testing.T, env Env, r Request, want string) model.Event {
+	t.Helper()
+	ev := checkRun(t, env, r)
+	if ev.Name != want {
+		t.Fatalf("event %+v, want %s", ev, want)
+	}
+	return ev
 }
 
 // mustPass fails the test unless the run ended in check_pass.

@@ -1,7 +1,6 @@
 package check
 
 import (
-	"context"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -28,10 +27,7 @@ func TestCheckStageRunsL0AtLowPriority(t *testing.T) {
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	req := w.req()
 	req.Commands = [][]string{{"sh", "-c", "nice; exit 1"}} // prints its niceness, then fails to bring the log back
-	ev, err := Run(context.Background(), w.env, req)
-	if err != nil || ev.Name != model.EventCheckFail {
-		t.Fatalf("event %+v err %v, want check_fail carrying the log", ev, err)
-	}
+	ev := checkWant(t, w.env, req, model.EventCheckFail)
 	if !slices.Contains(strings.Split(ev.LogTail, "\n"), strconv.Itoa(want)) {
 		t.Errorf("log %q does not show niceness %d", ev.LogTail, want)
 	}

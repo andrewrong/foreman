@@ -60,9 +60,7 @@ func TestCheckRefusesPrivateStepDiff(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.commit(nil)
-	if ev, err = Run(ctx, w.env, req); err != nil || ev.Name != model.EventCheckFail {
-		t.Fatalf("add-then-remove: %+v err %v, want check_fail", ev, err)
-	}
+	checkWant(t, w.env, req, model.EventCheckFail)
 
 	// An unreadable terms list stops the check without a verdict.
 	if err := os.Remove(terms); err != nil {
@@ -81,6 +79,5 @@ func TestCheckPrivacyScanPassesACleanStep(t *testing.T) {
 	w := newWorld(t)
 	testkit.WriteFile(t, filepath.Join(w.root, "sensitive-terms.txt"), localTerm()+"\n")
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
-	ev, err := Run(context.Background(), w.env, w.req())
-	mustPass(t, ev, err)
+	checkWant(t, w.env, w.req(), model.EventCheckPass)
 }

@@ -52,9 +52,7 @@ func TestCheckSyncsMainBeforeL0(t *testing.T) {
 	r := w.req()
 	r.Commands = [][]string{{"test", "-f", "toolchain.txt"}}
 
-	if ev, err := Run(ctx, w.env, r); err != nil || ev.Name != model.EventCheckFail {
-		t.Fatalf("without the sync: %+v, %v; want the stale-base failure this fix removes", ev, err)
-	}
+	checkWant(t, w.env, r, model.EventCheckFail)
 	ev, err := Run(ctx, w.withMirror(), r)
 	mustPass(t, ev, err)
 	if ev.Head != head {
