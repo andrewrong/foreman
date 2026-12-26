@@ -24,6 +24,7 @@ const (
 type TmpGauge interface {
 	FreePercent() (int, bool)
 	CacheBytes() int64
+	VolumeFree() (int, bool)
 }
 
 // TmpLow reports whether the tmp root is short of space, which holds new
@@ -60,9 +61,10 @@ func (w *Watcher) tmpConds(now time.Time) []cond {
 	if w.cacheAt.IsZero() || now.Sub(w.cacheAt) >= gocacheEvery {
 		w.cacheAt, w.cacheBytes = now, w.Tmp.CacheBytes()
 	}
-	if w.cacheBytes > shorttmp.GoCacheMaxBytes {
+	free, ok := w.Tmp.VolumeFree()
+	if limit := shorttmp.CacheCap(0, free, ok); w.cacheBytes > limit {
 		out = append(out, cond{key: tmpGocacheKey, occurrence: "over",
-			text: fmt.Sprintf("临时目录里的 %s 已达 %.1f GiB（上限 %d GiB），foreman 每 10 分钟自动清理最久未用的条目；若有构建进程正占用缓存（持有使用锁），会推迟到它们结束后自动重试，无需人工介入", tmpGocacheLabel, float64(w.cacheBytes)/(1<<30), shorttmp.GoCacheMaxBytes>>30)})
+			text: fmt.Sprintf("临时目录里的 %s 已达 %.1f GiB（上限 %d GiB），foreman 每 10 分钟自动清理最久未用的条目；若有构建进程正占用缓存（持有使用锁），会推迟到它们结束后自动重试，无需人工介入", tmpGocacheLabel, float64(w.cacheBytes)/(1<<30), limit>>30)})
 	}
 	return out
 }

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -23,6 +24,7 @@ func ProbePrograms(ctx context.Context, env Env, r HealthRequest, programs []str
 		return nil, nil
 	}
 	env = env.withScanner()
+	defer launch.HoldTmp(r.RunDir)()
 	var log string
 	argv := append([]string{"sh", "-c", probeScript, "probe"}, programs...)
 	ev, err := runL0(ctx, env, l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: r.Head, Base: r.Head,

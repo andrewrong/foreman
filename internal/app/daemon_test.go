@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
@@ -76,14 +75,7 @@ func TestConfigFromFilesMapsEveryOwnerKey(t *testing.T) {
 		"roles.toml":         rolesTOML,
 		"projects/demo.toml": "repo_path = \"/srv/demo\"\ngithub_repo = \"acme/widgets\"\ndefault_branch = \"trunk\"\nl0 = [[\"go\", \"test\", \"./...\"]]\n",
 	})
-	eff, err := schema.Load(home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := configFromFiles(home, "/srv/home", eff)
-	if err != nil {
-		t.Fatal(err)
-	}
+	cfg := loadConfig(t, home)
 	if cfg.Project != "demo" || cfg.Repo.Owner != "acme" || cfg.Repo.Name != "widgets" || cfg.RepoPath != "/srv/demo" ||
 		cfg.DefaultBranch != "trunk" || cfg.Remote != "https://github.com/acme/widgets.git" {
 		t.Errorf("project values not mapped: %+v", cfg)

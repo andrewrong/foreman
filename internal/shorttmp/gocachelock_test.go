@@ -115,29 +115,40 @@ func TestGoCacheHoldRunsCommand(t *testing.T) {
 	if code := RunHold([]string{"sh"}, &out, &errb); code != 2 {
 		t.Errorf("hold without --: exit %d, want 2", code)
 	}
+	if code := RunHold([]string{"--exclusive", "--", "true"}, &out, &errb); code != 2 {
+		t.Errorf("removed --exclusive option (D-629): exit %d, want 2", code)
+	}
 	if code := RunHold([]string{"--", "/nonexistent/prog"}, &out, &errb); code != 127 {
 		t.Errorf("hold of a missing program: exit %d, want 127", code)
 	}
 }
 
-// test:go-cache-hold-exclusive-yields-to-users (D-599): an external deleter
-// (the RAM disk script) wraps its deletion in the exclusive hold: it runs only
-// when no process holds the shared lock, and otherwise exits 75 without
-// running the command.
+// test:go-cache-hold-exclusive-yields-to-users (D-599, D-629): an external
+// deleter (the RAM disk script) wraps its deletion in the system lockf on the
+// lock file: it runs only when no process holds the shared lock, else exits 75
+// without running the command, and keeps the lock file.
 func TestGoCacheHoldExclusiveYieldsToUsers(t *testing.T) {
+	const lockf = "/usr/bin/lockf"
+	if !exists(lockf) {
+		t.Skip("no system lockf")
+	}
 	cache := filepath.Join(t.TempDir(), "gocache")
-	t.Setenv("GOCACHE", cache)
 	marker := filepath.Join(t.TempDir(), "ran")
-	var out, errb strings.Builder
 	f, err := LockGoCacheShared(cache)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code := RunHold([]string{"--exclusive", "--", "touch", marker}, &out, &errb); code != 75 || exists(marker) {
+	lock := filepath.Join(cache, GoCacheLockName)
+	del := func() int {
+		cmd := exec.Command(lockf, "-k", "-s", "-t", "0", lock, "touch", marker)
+		_ = cmd.Run()
+		return cmd.ProcessState.ExitCode()
+	}
+	if code := del(); code != 75 || exists(marker) {
 		t.Errorf("cache in use: exit %d, command ran %v, want 75 / false", code, exists(marker))
 	}
 	f.Close()
-	if code := RunHold([]string{"--exclusive", "--", "touch", marker}, &out, &errb); code != 0 || !exists(marker) {
-		t.Errorf("cache idle: exit %d, command ran %v, want 0 / true (stderr %q)", code, exists(marker), errb.String())
+	if code := del(); code != 0 || !exists(marker) || !exists(lock) {
+		t.Errorf("cache idle: exit %d, ran %v, lock kept %v, want 0 / true / true", code, exists(marker), exists(lock))
 	}
 }

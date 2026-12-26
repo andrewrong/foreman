@@ -697,6 +697,7 @@ tests:
 - {"name":"test:forge-unknown-conclusion-warns-once","covers":["D-196"]}
 - {"name":"test:forge-updates-meter-from-headers","covers":["forge:FG-2"]}
 - {"name":"test:gh-mirror-feeds-prs-endpoint","covers":["D-494"]}
+- {"name":"test:git-checkout-held","covers":["D-629"]}
 - {"name":"test:git-checkout-removes-read-only-tree","covers":["D-601"]}
 - {"name":"test:git-checkout-tmp-root","covers":["D-529"]}
 - {"name":"test:github-ci-action-required-reaches-owner","covers":["D-196","D-266"]}
@@ -706,8 +707,8 @@ tests:
 - {"name":"test:github-merge-refusals-reach-owner","covers":["D-196"]}
 - {"name":"test:github-pr-closed-while-waiting-for-ci","covers":["D-196","D-266"]}
 - {"name":"test:github-secondary-rate-limit-backs-off","covers":["D-196"]}
-- {"name":"test:go-cache-hold-exclusive-yields-to-users","covers":["D-599"]}
-- {"name":"test:go-cache-hold-runs-command","covers":["D-599"]}
+- {"name":"test:go-cache-hold-exclusive-yields-to-users","covers":["D-629"]}
+- {"name":"test:go-cache-hold-runs-command","covers":["D-629"]}
 - {"name":"test:go-cache-in-tmp-decision","covers":["D-543"]}
 - {"name":"test:go-cache-in-tmp-needs-free-space","covers":["D-543"]}
 - {"name":"test:go-cache-prog-concurrent-puts-of-one-entry-stay-valid","covers":["D-178"]}
@@ -715,10 +716,11 @@ tests:
 - {"name":"test:go-cache-prog-put-then-get-serves-overlay-and-base","covers":["D-178"]}
 - {"name":"test:go-cache-prog-rejects-body-that-is-not-its-output-hash","covers":["D-178"]}
 - {"name":"test:go-cache-trim-brings-cache-under-cap","covers":["D-606"]}
-- {"name":"test:go-cache-trim-runs-when-idle","covers":["D-599"]}
-- {"name":"test:go-cache-trim-skip-warns-on-tick","covers":["D-599"]}
-- {"name":"test:go-cache-trim-skips-while-in-use","covers":["D-599"]}
-- {"name":"test:go-cache-trim-spares-recent-entries","covers":["D-599","D-606"]}
+- {"name":"test:go-cache-trim-clears-pressure-backlog-in-one-pass","covers":["D-629"]}
+- {"name":"test:go-cache-trim-runs-when-idle","covers":["D-629"]}
+- {"name":"test:go-cache-trim-skip-warns-on-tick","covers":["D-629"]}
+- {"name":"test:go-cache-trim-skips-while-in-use","covers":["D-629"]}
+- {"name":"test:go-cache-trim-spares-recent-entries","covers":["D-606","D-629"]}
 - {"name":"test:go-cache-trim-under-cap-on-tick","covers":["D-606"]}
 - {"name":"test:go-tmpdir-follows-run-tmpdir","covers":["D-499"]}
 - {"name":"test:guardrail-diff-needs-h6","covers":["D-053","D-061","D-063","D-555","guardrails:GR-1"]}
@@ -751,6 +753,7 @@ tests:
 - {"name":"test:harness-reports-skill-calls","covers":["D-059"]}
 - {"name":"test:harness-subagent-default-off","covers":["D-041"]}
 - {"name":"test:headless-shell-config","covers":["D-524"]}
+- {"name":"test:health-check-dir-marked-in-use","covers":["D-629"]}
 - {"name":"test:health-check-log-appends-every-check","covers":["D-501"]}
 - {"name":"test:health-check-log-is-bounded","covers":["D-501"]}
 - {"name":"test:health-check-sees-packages-added-to-warm-cache","covers":["D-359"]}
@@ -984,7 +987,7 @@ tests:
 - {"name":"test:lang-warm-empty-cache-counts-as-failed","covers":["D-159"]}
 - {"name":"test:lang-warms-fetch-only-for-pnpm","covers":["D-549"]}
 - {"name":"test:lang-warms-speak-npm-for-npm-roots","covers":["D-359","D-544","D-545","D-550"]}
-- {"name":"test:launch-holds-go-cache-lock","covers":["D-599"]}
+- {"name":"test:launch-holds-go-cache-lock","covers":["D-629"]}
 - {"name":"test:launch-node-dir-beats-system-node-without-pin","covers":["D-532"]}
 - {"name":"test:launch-pass-through-ignores-node-dir","covers":["D-532"]}
 - {"name":"test:launch-spec-carries-js-worker-cap","covers":["D-607"]}
@@ -1642,7 +1645,7 @@ tests:
 - {"name":"test:ship-gate-failure-exit","covers":["D-267"]}
 - {"name":"test:ship-gate-fast","covers":["D-267"]}
 - {"name":"test:ship-gate-go-commands-use-cpu-budget","covers":["D-604"]}
-- {"name":"test:ship-gate-holds-go-cache-lock","covers":["D-599"]}
+- {"name":"test:ship-gate-holds-go-cache-lock","covers":["D-629"]}
 - {"name":"test:ship-gate-redcheck","covers":["D-267"]}
 - {"name":"test:ship-gate-removes-read-only-tmp","covers":["D-601"]}
 - {"name":"test:ship-gate-set-dir","covers":["D-344"]}
@@ -1835,7 +1838,7 @@ tests:
 - {"name":"test:telegram-resumes-after-delivered-parts","covers":["D-199"]}
 - {"name":"test:telegram-sends-are-paced","covers":["D-199"]}
 - {"name":"test:test-binary-signals-only-younger-processes","covers":["D-356"]}
-- {"name":"test:test-daemon-does-not-touch-shared-tmp-root","covers":["D-599"]}
+- {"name":"test:test-daemon-does-not-touch-shared-tmp-root","covers":["D-629"]}
 - {"name":"test:testkit-helpers","covers":["D-470"]}
 - {"name":"test:testkit-short-dir-root","covers":["D-514"]}
 - {"name":"test:testkit-short-root","covers":["D-529"]}
@@ -1846,6 +1849,7 @@ tests:
 - {"name":"test:tick-sweeps-gate-and-health-leftovers","covers":["D-601"]}
 - {"name":"test:tick-sweeps-tmp-root-periodically","covers":["D-569","D-570"]}
 - {"name":"test:tmp-gauge-reads-root","covers":["D-569"]}
+- {"name":"test:tmp-gocache-alert-uses-effective-cap","covers":["D-629"]}
 - {"name":"test:tmp-gocache-keeps-refreshed-entry","covers":["D-575"]}
 - {"name":"test:tmp-gocache-over-limit-notifies","covers":["D-569","D-606"]}
 - {"name":"test:tmp-gocache-trim-by-age","covers":["D-570"]}
@@ -1855,8 +1859,18 @@ tests:
 - {"name":"test:tmp-gocache-trim-low-water-on-tick","covers":["D-584"]}
 - {"name":"test:tmp-gocache-trim-needs-file-time","covers":["D-575"]}
 - {"name":"test:tmp-gocache-trim-to-low-water","covers":["D-584"]}
+- {"name":"test:tmp-gotmp-idle-reclaimed","covers":["D-629"]}
+- {"name":"test:tmp-held-dir-not-deleted","covers":["D-629"]}
+- {"name":"test:tmp-hold-during-removal-recreates-dir","covers":["D-629"]}
+- {"name":"test:tmp-low-hold-lifts-after-cleaning","covers":["D-629"]}
 - {"name":"test:tmp-low-holds-new-sessions","covers":["D-569"]}
 - {"name":"test:tmp-low-watermark-holds-and-notifies","covers":["D-569"]}
+- {"name":"test:tmp-pressure-cap-governs-stuck-warning","covers":["D-629"]}
+- {"name":"test:tmp-pressure-logs-largest-entries","covers":["D-629"]}
+- {"name":"test:tmp-pressure-lowers-go-cache-cap","covers":["D-629"]}
+- {"name":"test:tmp-pressure-off-outside-ram-disk","covers":["D-629"]}
+- {"name":"test:tmp-pressure-reclaims-idle-temp-dirs","covers":["D-629"]}
+- {"name":"test:tmp-pressure-skips-linked-gotmp","covers":["D-629"]}
 - {"name":"test:tmp-reclaim-ignores-home-tag","covers":["D-569"]}
 - {"name":"test:tmp-reclaim-keeps-registered-windows","covers":["D-569"]}
 - {"name":"test:tmp-reclaim-takes-gate-and-health-leftovers","covers":["D-601"]}
@@ -1951,7 +1965,7 @@ tests:
 - {"name":"test:user-ns-refused-reads-sysctls","covers":["D-503"]}
 - {"name":"test:verify-cli-passes-flags","covers":["D-469"]}
 - {"name":"test:verify-conditional-suite-triggers","covers":["D-225"]}
-- {"name":"test:verify-holds-go-cache-lock","covers":["D-599"]}
+- {"name":"test:verify-holds-go-cache-lock","covers":["D-629"]}
 - {"name":"test:verify-never-runs-all-packages","covers":["D-225"]}
 - {"name":"test:verify-output-bounded","covers":["D-225"]}
 - {"name":"test:verify-privacy-violation-fails","covers":["D-225"]}
@@ -1987,6 +2001,7 @@ tests:
 - {"name":"test:warm-suppresses-go-trim-in-shared-cache","covers":["D-178"]}
 - {"name":"test:warm-sweeps-scratch-residue-in-tmp-root","covers":["D-543"]}
 - {"name":"test:warm-trims-cache","covers":["D-385"]}
+- {"name":"test:warm-up-dirs-held","covers":["D-629"]}
 - {"name":"test:warm-version-held-by-two-runs-survives-swap","covers":["D-178"]}
 - {"name":"test:warm-without-tool-record-is-rewarmed-once","covers":["D-553"]}
 - {"name":"test:warm-writes-an-empty-record-for-a-project-without-dependencies","covers":["D-178"]}

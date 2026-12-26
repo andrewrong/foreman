@@ -36,7 +36,7 @@ const GoCacheMinTrimAge = 10 * time.Minute
 
 // goCacheTrimMax bounds the files one TrimGoCache call removes, so a Tick that
 // finds a huge cache is not held up; the next sweep continues.
-const goCacheTrimMax = 20000
+const goCacheTrimMax = 100000
 
 var (
 	cacheSubdir = regexp.MustCompile(`^[0-9a-f]{2}$`)

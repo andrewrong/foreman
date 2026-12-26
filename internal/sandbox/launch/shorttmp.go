@@ -136,6 +136,9 @@ func RemoveShortTmp(runID, runDir string) error {
 	return os.RemoveAll(dir)
 }
 
+// HoldTmp is shorttmp.HoldDir: the tmp sweep leaves dir alone until release.
+func HoldTmp(dir string) (release func()) { return shorttmp.HoldDir(dir) }
+
 // shortTmpLogEnv names a file that EnsureShortTmp appends the directories it
 // creates to, when set. RunTrackingShortTmp sets it for a test binary; in
 // production it is unset and nothing is recorded. (A file named by the

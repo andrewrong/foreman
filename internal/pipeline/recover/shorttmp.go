@@ -130,6 +130,36 @@ func ReclaimTmp(root, home string, live map[string]bool, now time.Time) ([]strin
 	})
 }
 
+// VolumeFree is shorttmp.Gauge.VolumeFree of the tmp root.
+func VolumeFree(root string) (int, bool) { return shorttmp.Gauge{Root: root}.VolumeFree() }
+
+// GoCacheCap is shorttmp.CacheCap.
+func GoCacheCap(base int64, free int, ok bool) int64 { return shorttmp.CacheCap(base, free, ok) }
+
+// ReclaimPressure is the part of the periodic cleaning that only a RAM disk
+// gets (shorttmp.SweepPressure); free is VolumeFree's reading.
+func ReclaimPressure(root, home string, now time.Time, free int) ([]string, error) {
+	now, ok := shorttmp.FileTimeNow(root, now)
+	if !ok {
+		return nil, nil
+	}
+	windows := shorttmp.WindowNames(home)
+	return shorttmp.SweepPressure(root, now, free, func(name string) bool { return windows[name] })
+}
+
+// TmpPressureLine is the daemon's log line of a sweep that found less than
+// shorttmp.LowFree free; cache is what the trim left, measured here when the
+// trim was skipped. ok is false with room enough.
+func TmpPressureLine(root string, free int, cache int64, skipped bool) (line string, ok bool) {
+	if free >= shorttmp.LowFree {
+		return "", false
+	}
+	if skipped {
+		cache = shorttmp.GoCacheBytes(filepath.Join(root, "gocache"))
+	}
+	return fmt.Sprintf("tmp pressure: %d%% free, go cache %d MiB, largest: %s", free, cache>>20, shorttmp.LargestEntries(root, 3)), true
+}
+
 // TrimGoCache is the cache half of D-570: it trims the Go build cache under
 // root (the shared gocache directory) of entries unused for
 // shorttmp.GoCacheMaxAge, then the oldest ones while the entries exceed

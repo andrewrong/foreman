@@ -14,6 +14,7 @@ type fakeTmp struct {
 
 func (f *fakeTmp) FreePercent() (int, bool) { return f.free, true }
 func (f *fakeTmp) CacheBytes() int64        { f.reads++; return f.cache }
+func (f *fakeTmp) VolumeFree() (int, bool)  { return f.free, true }
 
 // test:tmp-low-watermark-holds-and-notifies (D-569): free space of the tmp root
 // below 15% holds new sessions and tells the owner once (after quiet hours if
@@ -92,5 +93,20 @@ func TestTmpGocacheOverLimitNotifies(t *testing.T) {
 	r.clk.Advance(11 * time.Minute)
 	if n := r.tick(); n != 1 {
 		t.Fatalf("grown again after a drop: %d notices, want 1", n)
+	}
+}
+
+// test:tmp-gocache-alert-uses-effective-cap (D-629): with the volume below 30%
+// free the cache alert is at the lowered cap (3 GiB), not at 6 GiB.
+func TestTmpGocacheAlertUsesEffectiveCap(t *testing.T) {
+	r := newWatchRig(t)
+	g := &fakeTmp{free: 40, cache: 4 << 30}
+	r.w.Tmp = g
+	if n := r.tick(); n != 0 {
+		t.Fatalf("40%% free, 4 GiB: %d notices %q", n, r.notice)
+	}
+	g.free = 25
+	if n := r.tick(); n != 1 || !strings.Contains(r.notice[0], "上限 3 GiB") {
+		t.Fatalf("25%% free, 4 GiB: %d notices %q, want one naming a 3 GiB cap", n, r.notice)
 	}
 }

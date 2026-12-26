@@ -43,6 +43,7 @@ type lowTmp struct{ free int }
 
 func (l *lowTmp) FreePercent() (int, bool) { return l.free, true }
 func (l *lowTmp) CacheBytes() int64        { return 0 }
+func (l *lowTmp) VolumeFree() (int, bool)  { return l.free, true }
 
 // test:tmp-low-holds-new-sessions (D-569): the hold the daemon hands the
 // scheduler is on while the tmp root is short of space, off once it recovers.

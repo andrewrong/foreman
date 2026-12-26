@@ -89,7 +89,9 @@ func GitCheckout(ctx context.Context, sources []string, branch string) (string, 
 		if err != nil {
 			return "", nil, err
 		}
-		cleanup := func() { // D-601: read-only module trees; a failure is reported, not dropped
+		release := shorttmp.HoldDir(dir) // D-629: no sweep between two commands
+		cleanup := func() {              // D-601: read-only module trees; a failure is reported, not dropped
+			release()
 			if err := shorttmp.RemoveAll(dir); err != nil {
 				fmt.Fprintf(os.Stderr, "warning: checkout %s not removed: %v\n", dir, err)
 			}
