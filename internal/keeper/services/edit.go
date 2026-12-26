@@ -35,7 +35,7 @@ type Edit struct {
 // what the keeper executes, which only the owner edits by hand.
 func editKinds() map[string]string {
 	return map[string]string{
-		"health": "string", "deploy": "string", "deploy_window": "string", "deploy_zone": "string",
+		"health": "string", "deploy": "string", "deploy_window": "string", "deploy_window_weekend": "string", "deploy_zone": "string",
 		"restart_unhealthy": "string", "settle_wait": "string", "settle_every": "string",
 		"stop_grace": "string", "busy_max": "string",
 		"settle_ok": "int", "keep": "int",
