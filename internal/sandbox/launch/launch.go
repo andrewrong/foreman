@@ -42,6 +42,9 @@ type Spec struct {
 type Exit struct {
 	Code     int // -1 when killed by a signal
 	Signaled bool
+	// CPU is the user+system time of the process and of the descendants it
+	// waited for (D-641); those it left behind are not counted.
+	CPU time.Duration
 }
 
 // Process is a started process.
@@ -413,7 +416,7 @@ func (p *execProc) Wait() (Exit, error) {
 		err = nil
 	}
 	if errors.As(err, new(*exec.ExitError)) {
-		return exitOf(err), nil
+		return waited(p.cmd, err), nil
 	}
-	return exitOf(err), err
+	return waited(p.cmd, err), err
 }

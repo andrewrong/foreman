@@ -74,6 +74,7 @@ func Render(t Timeline, loc *time.Location) string {
 		fmt.Fprintf(&b, "%s  %-9s %5.1f%%\n", pad(k, 12), dur(totals[k]), 100*float64(totals[k])/float64(t.Total()))
 	}
 	fmt.Fprintf(&b, "%s  %s  100.0%%\n", pad("合计", 12), dur(t.Total()))
+	renderStages(&b, t)
 	renderChecks(&b, t, loc)
 	b.WriteString("\n合并到上线：未知（foreman 没有观测被管项目的线上版本）\n")
 	if t.Accepted.IsZero() || t.PROpened.IsZero() {
@@ -105,21 +106,22 @@ const slowShown = 5
 // offset from the first command, wall time and exit. A Run recorded before the
 // times were kept says so.
 func renderChecks(b *strings.Builder, t Timeline, loc *time.Location) {
-	if len(t.Checks) == 0 {
+	checks := slices.DeleteFunc(slices.Clone(t.Runs), func(r Run) bool { return r.Role != "check" })
+	if len(checks) == 0 {
 		return
 	}
 	b.WriteString("\n检查里最慢的命令（每次检查最多 5 条，含验收命令；起点是距该次检查第一条命令的偏移）\n")
-	for _, r := range t.Checks {
+	for _, r := range checks {
 		fmt.Fprintf(b, "检查 %s（%s 开始）", r.ID, r.Start.In(loc).Format("01-02 15:04:05"))
-		if len(r.Cmds) == 0 {
+		if len(r.Rec.Cmds) == 0 {
 			b.WriteString("：未记录（旧记录没有存命令耗时）\n")
 			continue
 		}
 		b.WriteString("\n")
-		cmds := slices.Clone(r.Cmds)
+		cmds := slices.Clone(r.Rec.Cmds)
 		slices.SortStableFunc(cmds, func(a, b model.CmdTime) int { return cmp.Compare(b.DurMS, a.DurMS) })
 		for _, c := range cmds[:min(len(cmds), slowShown)] {
-			fmt.Fprintf(b, "  %-8s +%-8s 退出 %-3d %s %s\n", dur(time.Duration(c.DurMS)*time.Millisecond), dur(time.Duration(c.StartMS)*time.Millisecond), c.Exit, c.Phase, c.Label)
+			fmt.Fprintf(b, "  %-8s +%-8s 退出 %-3d CPU %s %s %s\n", dur(ms(c.DurMS)), dur(ms(c.StartMS)), c.Exit, pad(cpuText(c.CPUMS), 8), c.Phase, c.Label)
 		}
 	}
 }

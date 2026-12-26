@@ -227,7 +227,7 @@ func (e Env) Collect(r Request, exit *launch.Exit, timedOut bool) Result {
 	}
 	// The usage is read whatever the outcome (timeout, crash, bad_result): the
 	// tokens were spent all the same (D-091).
-	usage := e.usage(filepath.Join(r.RunDir, "stdout.log"))
+	usage := e.usage(r.RunDir, exit)
 	if _, err := os.Stat(filepath.Join(r.RunDir, "result.json")); err == nil {
 		res = e.readResult(r, res) // a result outranks how the process ended
 	} else {
@@ -295,7 +295,7 @@ func FailureEvent(runDir, detail string, classify, holds bool) model.Event {
 // nil and the infra or bad_result event of a session that left none. The event
 // carries the usage either way (D-091). Judging the bytes is the caller's.
 func (e Env) CollectRaw(r Request, exit *launch.Exit, timedOut bool, file string) ([]byte, model.Event) {
-	ev := model.Event{Usage: e.usage(filepath.Join(r.RunDir, "stdout.log"))}
+	ev := model.Event{Usage: e.usage(r.RunDir, exit)}
 	raw, err := os.ReadFile(filepath.Join(r.RunDir, file))
 	if err != nil {
 		usage := ev.Usage
@@ -373,9 +373,18 @@ func (e Env) readResult(r Request, res Result) Result {
 	return res
 }
 
-// usage reads the final result line of the session's stream, if any.
-func (e Env) usage(stdoutPath string) model.Usage {
-	f, err := os.Open(stdoutPath)
+// usage is what the Run used: the CPU of its process tree, when its exit is
+// known (D-641), and what the final result line of its stream reports, if any.
+func (e Env) usage(runDir string, exit *launch.Exit) model.Usage {
+	u := e.streamUsage(runDir)
+	if exit != nil {
+		u.CPUMS = model.CPUMillis(exit.CPU)
+	}
+	return u
+}
+
+func (e Env) streamUsage(runDir string) model.Usage {
+	f, err := os.Open(filepath.Join(runDir, "stdout.log"))
 	if err != nil {
 		return model.Usage{}
 	}
@@ -391,7 +400,7 @@ func (e Env) usage(stdoutPath string) model.Usage {
 	}
 	sort.Strings(ids)
 	return model.Usage{Known: true, Models: strings.Join(ids, ","), Input: r.Usage.InputTokens, Output: r.Usage.OutputTokens,
-		CacheRead: r.Usage.CacheReadTokens, CacheWrite: r.Usage.CacheCreationTokens, Turns: r.Turns, CostUSD: ownCost(filepath.Dir(stdoutPath), r.CostUSD)}
+		CacheRead: r.Usage.CacheReadTokens, CacheWrite: r.Usage.CacheCreationTokens, Turns: r.Turns, CostUSD: ownCost(runDir, r.CostUSD)}
 }
 
 // ownCost is what this Run added to total, the harness's cumulative cost of a

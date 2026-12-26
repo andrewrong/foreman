@@ -55,7 +55,7 @@ func storeCmdTimes(ctx context.Context, tx *sql.Tx, runID, dir string) error {
 	if err != nil {
 		return nil
 	}
-	kept := model.SlowestCmdTimes(string(raw), model.StoredCmdTimes)
+	kept := model.StoreCmdTimes(string(raw), model.StoredCmdTimes)
 	if kept == "" {
 		return nil
 	}

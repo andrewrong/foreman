@@ -394,7 +394,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		cctx, stop := commandContext(ctx, env)
 		began := env.clk().Now()
 		exit, err := env.Launcher.RunRecorded(cctx, r.RunDir, pol, argv, launch.IO{Stdout: w, Stderr: w, Nice: r.Nice, Dir: st.dir, ExtraEnv: baseEnv(r.Base), SkipIfLinked: st.prepare, Cleanup: cl})
-		recordCmdTime(env, r, shown, began, env.clk().Now(), exit, err)
+		recordCmdTime(env, r, st.prepare, shown, began, env.clk().Now(), exit, err)
 		timedOut := ctx.Err() == nil && context.Cause(cctx) == context.DeadlineExceeded
 		stop()
 		if line := cl.End(); line != "" {

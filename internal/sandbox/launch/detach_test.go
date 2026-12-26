@@ -1,6 +1,7 @@
 package launch
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/testkit"
 )
@@ -167,5 +169,26 @@ func TestPidFileAliveRejectsRecycledPid(t *testing.T) {
 	}
 	if (PidFile{Pid: os.Getpid(), StartTime: "Thu Jan  1 00:00:00 1970"}).Alive() {
 		t.Error("a pid with a different start time must count as recycled, not alive")
+	}
+}
+
+// test:exit-counts-grandchild-cpu (D-641): a process's CPU includes the descendants it waited for, both for a
+// check command and for a detached session.
+func TestExitCountsGrandchildCpu(t *testing.T) {
+	argv := []string{"/bin/sh", "-c", `/bin/sh -c 'i=0; while [ $i -lt 300000 ]; do i=$((i+1)); done'; true`}
+	h, _, _ := startDetached(t, argv)
+	<-h.Done()
+	p := newPolicy(t)
+	if err := os.MkdirAll(p.SessionRepo(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	run, err := Launcher{PassThrough: true}.Run(context.Background(), p, argv, IO{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, got := range map[string]time.Duration{"run": run.CPU, "detached": h.Exit().CPU} {
+		if got < 50*time.Millisecond {
+			t.Errorf("%s: CPU %v, want the grandchild's loop counted", name, got)
+		}
 	}
 }

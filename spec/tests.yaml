@@ -364,7 +364,9 @@ tests:
 - {"name":"test:client-get-passthrough","covers":["D-490"]}
 - {"name":"test:client-post","covers":["D-506"]}
 - {"name":"test:clock-fake-block-until","covers":["D-267"]}
+- {"name":"test:cmd-kind","covers":["D-641"]}
 - {"name":"test:cmd-times-slowest-bounded","covers":["D-541"]}
+- {"name":"test:cmd-times-totals-not-cut","covers":["D-641"]}
 - {"name":"test:coder-brief-carries-bug","covers":["D-358","protocol-run:PF-CTX"]}
 - {"name":"test:coder-brief-carries-change-and-verify-detail","covers":["D-182"]}
 - {"name":"test:coder-brief-lists-merged-prerequisites","covers":["D-512"]}
@@ -640,6 +642,7 @@ tests:
 - {"name":"test:exec-runner-cancel-sends-sigterm-first","covers":["D-325"]}
 - {"name":"test:exec-runner-kills-group-after-grace","covers":["D-325"]}
 - {"name":"test:exec-runner-lingering-child-keeps-the-real-exit","covers":["D-367"]}
+- {"name":"test:exit-counts-grandchild-cpu","covers":["D-641"]}
 - {"name":"test:export-checkout-base-branch","covers":["D-538"]}
 - {"name":"test:external-program-adopted-without-record-shows-nothing","covers":["D-475"]}
 - {"name":"test:external-program-identity-recorded","covers":["D-475"]}
@@ -1521,6 +1524,7 @@ tests:
 - {"name":"test:result-text-cut-to-limit","covers":["D-107"]}
 - {"name":"test:resume-lost-ignores-tool-output","covers":["D-233"]}
 - {"name":"test:resumed-fix-step-shows-merge-instruction","covers":["D-197"]}
+- {"name":"test:resumed-run-records-own-cost","covers":["D-641"]}
 - {"name":"test:retired-test-needs-no-code","covers":["D-303"]}
 - {"name":"test:retires-tests-target-must-exist-earlier","covers":["D-303"]}
 - {"name":"test:retry-context-carries-prior-notes","covers":["protocol-run:PF-CTX"]}
@@ -1553,6 +1557,7 @@ tests:
 - {"name":"test:run-config-snapshot","covers":["C-13"]}
 - {"name":"test:run-dir-removed-after-run","covers":["D-086"]}
 - {"name":"test:run-end-stores-cmd-times","covers":["D-541"]}
+- {"name":"test:run-end-stores-session-cpu","covers":["D-641"]}
 - {"name":"test:run-note-infra-falls-back-to-detail","covers":["D-277"]}
 - {"name":"test:run-noter-model-error-keeps-digest","covers":["D-206"]}
 - {"name":"test:run-noter-writes-capped-note","covers":["D-206"]}
@@ -1569,6 +1574,7 @@ tests:
 - {"name":"test:runs-time-check-split","covers":["D-541"]}
 - {"name":"test:runs-time-cmd-times","covers":["D-541"]}
 - {"name":"test:runs-time-command","covers":["D-186"]}
+- {"name":"test:runs-time-cost-and-cpu","covers":["D-641"]}
 - {"name":"test:runs-time-hold-reason","covers":["D-541"]}
 - {"name":"test:runs-time-in-progress","covers":["D-186"]}
 - {"name":"test:runs-time-log-reader","covers":["D-186"]}
@@ -1642,6 +1648,7 @@ tests:
 - {"name":"test:session-resume-same-model-only","covers":["D-273"]}
 - {"name":"test:session-tail-keeps-end-of-output","covers":["D-200"]}
 - {"name":"test:session-toolchain-from-mise","covers":["D-085"]}
+- {"name":"test:session-usage-carries-cpu","covers":["D-641"]}
 - {"name":"test:session-usage-carries-model-ids","covers":["D-586"]}
 - {"name":"test:sessions-capture-restore-sweep","covers":["D-230"]}
 - {"name":"test:sessions-keep-only-latest-transcript","covers":["D-233"]}

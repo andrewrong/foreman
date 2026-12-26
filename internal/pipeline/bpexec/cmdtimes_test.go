@@ -15,6 +15,16 @@ import (
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
+func seedReq(t *testing.T, ctx context.Context, st *sqlite.Stores) {
+	t.Helper()
+	if err := state.InsertRequirement(ctx, st.Work, model.Requirement{ID: "R-1", Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, SpecVersion: 1,
+		Branch: "b", Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS, Flow: model.FlowBlueprint,
+		Spec: model.Spec{Title: "t", Goal: "g", Change: []string{"c"},
+			Outcome: []model.Acceptance{{ID: "A1", EARS: "e", Verify: model.VerifyTest, VerifyDetail: "d", SandboxOK: true}}}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // test:run-end-stores-cmd-times (D-541 3): when a check Run ends, the slowest
 // command times its stage left in the Run directory are stored on the run row, bounded
 // and with offsets from the first command; a Run with no file keeps NULL (unknown).
@@ -31,12 +41,7 @@ func TestRunEndStoresCmdTimes(t *testing.T) {
 		fmt.Fprintf(&lines, `{"p":"l0","l":"cmd%d","s":%d,"d":%d,"x":0}`+"\n", i, 5_000+i*100, (i+1)*10)
 	}
 	writeFile(t, filepath.Join(dir, model.CmdTimesFile), lines.String())
-	if err := state.InsertRequirement(ctx, st.Work, model.Requirement{ID: "R-1", Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, SpecVersion: 1,
-		Branch: "b", Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS, Flow: model.FlowBlueprint,
-		Spec: model.Spec{Title: "t", Goal: "g", Change: []string{"c"},
-			Outcome: []model.Acceptance{{ID: "A1", EARS: "e", Verify: model.VerifyTest, VerifyDetail: "d", SandboxOK: true}}}}); err != nil {
-		t.Fatal(err)
-	}
+	seedReq(t, ctx, st)
 	if err := st.Work.Write(ctx, func(tx *sql.Tx) error {
 		for _, q := range []string{
 			`INSERT INTO runs(id, req_id, role, status, spec_version, dir, config_rev, started_at) VALUES ('c1', 'R-1', 'check', 'running', 1, 'd', 1, '2026-12-01T00:00:00Z')`,
@@ -62,11 +67,47 @@ func TestRunEndStoresCmdTimes(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	got := model.ParseCmdTimes(c1.String)
+	got := model.ParseCmdRecord(c1.String).Cmds
 	if len(got) != model.StoredCmdTimes || got[0].Label != "cmd24" || got[0].DurMS != 250 || got[0].StartMS != 2_400 {
 		t.Errorf("stored %+v, want the %d slowest, cmd24 first at offset 2400ms", got, model.StoredCmdTimes)
 	}
 	if c2.Valid {
 		t.Errorf("a run without a times file stored %q, want NULL", c2.String)
+	}
+}
+
+// test:run-end-stores-session-cpu (D-641): a model Run keeps its session's CPU on the run row, with or without
+// token usage; an unmeasured one stays NULL.
+func TestRunEndStoresSessionCpu(t *testing.T) {
+	ctx := context.Background()
+	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
+	st, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "db"), clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	seedReq(t, ctx, st)
+	e := &Exec{DB: st.Work, Clock: clk}
+	got := map[string]sql.NullString{}
+	if err := st.Work.Write(ctx, func(tx *sql.Tx) error {
+		for id, cpu := range map[string]int64{"a": 4200, "b": 0} {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO runs(id, req_id, role, status, spec_version, dir, config_rev, started_at) VALUES (?, 'R-1', 'coder', 'pending', 1, 'd', 1, '2026-12-01T00:00:00Z')`, id); err != nil {
+				return err
+			}
+			if err := e.endRun(ctx, tx, "R-1", id, "coder", "infra", "", model.Usage{CPUMS: cpu}); err != nil {
+				return err
+			}
+			var v sql.NullString
+			if err := tx.QueryRowContext(ctx, `SELECT cmd_times FROM runs WHERE id = ?`, id).Scan(&v); err != nil {
+				return err
+			}
+			got[id] = v
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if model.ParseCmdRecord(got["a"].String).CPUMS != 4200 || got["b"].Valid {
+		t.Errorf("stored %+v, want cpu_ms 4200 and NULL", got)
 	}
 }

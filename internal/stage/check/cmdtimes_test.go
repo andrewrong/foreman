@@ -79,6 +79,9 @@ func TestCheckRecordsCommandTimes(t *testing.T) {
 		if strings.Contains(c.Label, w.root) {
 			t.Errorf("label %q carries a host path", c.Label)
 		}
+		if c.CPUMS <= 0 || c.Kind != "other" {
+			t.Errorf("command without CPU or category: %+v", c)
+		}
 		switch c.Phase {
 		case "l0":
 			if strings.HasPrefix(c.Label, "sh ") {

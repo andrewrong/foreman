@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/harness/claude"
 	"github.com/andrewrong/foreman/internal/resource/gate"
@@ -14,7 +15,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
-// D-641: the CLI's total_cost_usd is cumulative over a resume chain, so a Run
+// test:resumed-run-records-own-cost (D-641): the CLI's total_cost_usd is cumulative over a resume chain, so a Run
 // records only what it added to the total the restored transcript carries.
 func TestResumedRunRecordsOwnCost(t *testing.T) {
 	bin := t.TempDir()
@@ -79,5 +80,19 @@ func write(t *testing.T, path, body string) {
 	}
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// test:session-usage-carries-cpu (D-641): the session's process CPU travels with its usage, also when the stream
+// left no result event.
+func TestSessionUsageCarriesCpu(t *testing.T) {
+	env := Env{Adapter: &claude.Adapter{}}
+	req := Request{RunID: "r1", Role: "coder", RunDir: t.TempDir()}
+	exit := &launch.Exit{CPU: 90 * time.Second}
+	if got := env.Collect(req, exit, false).Event.Usage.CPUMS; got != 90_000 {
+		t.Errorf("Collect: cpu %d ms, want 90000", got)
+	}
+	if _, ev := env.CollectRaw(req, exit, false, "plan.json"); ev.Usage.CPUMS != 90_000 {
+		t.Errorf("CollectRaw: cpu %d ms, want 90000", ev.Usage.CPUMS)
 	}
 }

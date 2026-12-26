@@ -140,3 +140,39 @@ func TestRunsTimeCmdTimes(t *testing.T) {
 		t.Errorf("a Run without stored times does not say so:\n%s", got)
 	}
 }
+
+// test:runs-time-cost-and-cpu (D-641): runs time sums Runs, wall time, cost and CPU per stage, splits the check
+// commands by category, and says 未记录 where nothing was measured.
+func TestRunsTimeCostAndCpu(t *testing.T) {
+	check := `{"cmds":[{"p":"replay","k":"test","l":"go test -run TestX","s":0,"d":9000,"c":31000,"x":1}],` +
+		`"totals":[{"p":"acceptance","k":"test","n":2,"d":20000,"c":40000},{"p":"l0","k":"install","n":1,"d":5000,"c":2000},` +
+		`{"p":"l0","k":"lint","n":3,"d":6000,"c":12000},{"p":"l0","k":"test","n":14,"d":125000,"c":310000},{"p":"replay","k":"test","n":1,"d":9000,"c":31000}]}`
+	f := func(s int) string { return at(s).Format(time.RFC3339Nano) }
+	row := func(id, role string, from, to int, usage, times string) string {
+		return `INSERT INTO runs(id, req_id, role, status, spec_version, dir, config_rev, started_at, ended_at, usage, cmd_times) VALUES ('` +
+			id + `', 'R-1', '` + role + `', 'ended', 1, 'd', 1, '` + f(from) + `', '` + f(to) + `', nullif('` + usage + `', ''), nullif('` + times + `', ''))`
+	}
+	got := textFromRows(t,
+		row("c1", "coder", 10, 70, `{"cost_usd":1.25}`, `{"cpu_ms":90000}`),
+		row("c2", "coder", 80, 140, `{"cost_usd":0.5}`, ""),
+		row("r1", "reviewer", 150, 180, "", ""),
+		row("k1", "check", 190, 400, "", check),
+		row("k0", "check", 410, 440, "", ""),
+	)
+	for _, w := range []string{
+		"编码          2  2m00s     $1.75      1m30s（1 次未记录）",
+		"评审          1  30s       未记录     未记录",
+		"检查          2  4m00s     -          6m35s（1 次未记录）",
+		"测试 L0        14 条  2m05s / 5m10s",
+		"测试 验收       2 条  20s / 40s",
+		"测试 红绿重放   1 条  9s / 31s",
+		"静态检查        3 条  6s / 12s",
+		"安装依赖        1 条  5s / 2s",
+		"CPU 31s",
+		"可能偏低",
+	} {
+		if !strings.Contains(got, w) {
+			t.Errorf("missing %q in:\n%s", w, got)
+		}
+	}
+}

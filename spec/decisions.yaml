@@ -1395,3 +1395,9 @@ decisions:
     enforced_by: "test:red-green-replay-narrowed；test:red-green-replay-verdicts"
     status: active
     # end D-640
+  - id: D-641
+    date: 2026-12-26
+    statement: "（任务 652；owner 批准；要能看每个需求每个阶段花了多少，尤其测试占多少 CPU；扩展 D-541 3 的 cmd_times 与 D-186 的 runs time）① 费用只记本次 Run 增加的部分：--resume 的会话里 CLI 的 total_cost_usd 是整个会话累计（随会话记录里的 cost-state 恢复），resume 时适配器从复制来的会话记录读出此前累计写入 Run 目录，收集时相减。此前累计未知（记录里没有）时按 0；本次结果小于此前累计说明累计没有延续，按本次结果记；不会为负。历史行不改写，进行中需求的费用上限合计保持偏大。② 检查命令（含验收与红绿重放）记 CPU（user+system，含已回收的后代进程）与类别（test、lint、install、other；prepare 步骤算 install）；runs.cmd_times 改为对象：最慢命令、全部命令按阶段与类别的合计（不受条数上限）、模型 Run 的会话进程树 CPU；旧数组仍可读。③ foreman runs time 按阶段给出次数、墙钟、费用、CPU，检查命令按类别合计（测试分 L0、验收、红绿重放），慢命令行带 CPU；没测到的写未记录，不写 0。④ 漏记如实说明：没被等待的、脱离进程组或被强杀的子进程，基线重跑，以及超时或 foremand 重启后收集的会话没有 CPU。⑤ coder 会话里自己跑测试的 CPU 现有机制无法从会话总数里分出来，不做。"
+    enforced_by: "test:resumed-run-records-own-cost；test:session-usage-carries-cpu；test:run-end-stores-session-cpu；test:cmd-times-totals-not-cut；test:cmd-kind；test:exit-counts-grandchild-cpu；test:runs-time-cost-and-cpu"
+    status: active
+    # end D-641
