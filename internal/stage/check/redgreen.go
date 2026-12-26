@@ -325,14 +325,20 @@ func scanHistory(ctx context.Context, env Env, r Request, base, head string) ([]
 	return findings, testCommits, nil
 }
 
-// judgeTestCommit runs the L0 at a test commit and says what is wrong with it:
-// the finding (empty when the commit is red for the right reason). A non-nil
-// event is an infra result that ends the gate.
+// judgeTestCommit runs the L0 at a test commit (narrowed to its added tests
+// where that settles the verdict, D-640) and returns the finding, empty when it
+// is red for the right reason. A non-nil event is infra and ends the gate.
 func judgeTestCommit(ctx context.Context, env Env, r Request, base string, tc testCommit) (finding string, infra *model.Event, err error) {
 	var failed []string
+	var out string
+	n := &replayNarrowing{tests: tc.tests, files: testPaths(tc.c)}
 	j := l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: tc.c.SHA, Base: base, Commands: r.Commands, FullOn: r.FullOn,
-		Profiles: r.Profiles, Override: r.Override, Nice: true, Failed: &failed, JudgingTests: true}
+		Profiles: r.Profiles, Override: r.Override, Nice: true, Failed: &failed, JudgingTests: true, Replay: n, Log: &out}
 	res, err := runL0(ctx, env, j)
+	if err == nil && n.narrowed && !n.proves(res, out) {
+		j.Replay = &replayNarrowing{}
+		res, err = runL0(ctx, env, j)
+	}
 	if err != nil {
 		return "", &res, err
 	}

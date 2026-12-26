@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/andrewrong/foreman/internal/spec/model"
+
 	"github.com/andrewrong/foreman/internal/testkit"
 )
 
@@ -57,9 +59,7 @@ func TestCheckStageLintReadOnlyConcise(t *testing.T) {
 	lint, log := fakeLinter(t, w.root, "golangci-lint", 0)
 	r := w.req()
 	r.Commands = [][]string{{lint, "run", "./..."}}
-	if ev, err := Run(context.Background(), w.env, r); err != nil || ev.Name != "check_pass" {
-		t.Fatalf("event %+v err %v", ev, err)
-	}
+	checkWant(t, w.env, r, model.EventCheckPass)
 	lines := readLines(t, log)
 	if len(lines) != 1 || strings.Contains(lines[0], "--fix") ||
 		!strings.Contains(lines[0], "--allow-serial-runners") || !strings.Contains(lines[0], "--output.text.print-issued-lines=false") || !strings.Contains(lines[0], "--output.text.colors=false") {

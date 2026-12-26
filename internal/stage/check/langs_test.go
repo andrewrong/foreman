@@ -1,7 +1,6 @@
 package check
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,8 +55,7 @@ func l0Log(t *testing.T, w *world, ov map[string]model.ProfileOverride, fullOn [
 	w.writeFiles(change)
 	r := w.req()
 	r.Commands, r.FullOn, r.Profiles, r.Override = nil, fullOn, testProfiles(), ov
-	ev, err := Run(context.Background(), w.env, r)
-	mustPass(t, ev, err)
+	checkWant(t, w.env, r, model.EventCheckPass)
 	return readLog(t, r)
 }
 
@@ -199,8 +197,7 @@ func TestL0WithoutProfilesIsTheConfiguredCommands(t *testing.T) {
 	w.writeFiles(map[string]string{"web/src/a.ts": "export const a = 5\n"})
 	r := w.req()
 	r.Commands = [][]string{{"sh", "-c", `echo "plain dir=$(basename "$PWD")"`}}
-	ev, err := Run(context.Background(), w.env, r)
-	mustPass(t, ev, err)
+	checkWant(t, w.env, r, model.EventCheckPass)
 	b, _ := os.ReadFile(filepath.Join(r.RunDir, L0LogFile))
 	mustHave(t, string(b), "plain dir=l0")
 }

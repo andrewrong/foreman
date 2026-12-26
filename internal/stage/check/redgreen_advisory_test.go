@@ -54,10 +54,7 @@ func TestRedGreenRealFailureStillBlocks(t *testing.T) {
 	w := newWorldSeeded(t, nil, map[string]string{"sum.go": sumGo("a + b")})
 	w.commit(map[string]string{"sum_test.go": coveredSumTest}) // green at its commit: a warning
 	w.commit(map[string]string{"sum.go": sumGo("a - b")})      // the head breaks Sum
-	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1"))
-	if err != nil || ev.Name != model.EventCheckFail {
-		t.Fatalf("event %+v, %v; want check_fail from the red head", ev, err)
-	}
+	ev := checkWant(t, w.env, w.redGreenReq("A1"), model.EventCheckFail)
 	if !strings.Contains(strings.Join(ev.FailingTests, " "), "TestSum") {
 		t.Errorf("failing tests %v do not name TestSum", ev.FailingTests)
 	}

@@ -1,7 +1,6 @@
 package check
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -45,10 +44,7 @@ func TestRedGreenPytestRed(t *testing.T) {
 			w.commit(map[string]string{"prod.txt": "done\n"})
 			r := w.redGreenReq("A1")
 			r.Commands = [][]string{{"sh", "-c", "test -f prod.txt || { cat test_out.txt; exit 1; }"}}
-			ev, err := Run(context.Background(), w.env, r)
-			if err != nil {
-				t.Fatal(err)
-			}
+			ev := checkRun(t, w.env, r)
 			if tc.pass && (ev.Name != model.EventCheckPass || strings.Contains(ev.Note, RedGreenWarning)) {
 				t.Fatalf("event %+v; want a clean check_pass (red for the right reason)", ev)
 			}

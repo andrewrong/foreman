@@ -18,10 +18,7 @@ func TestAcceptanceCommandNotFoundNamesSpecProblem(t *testing.T) {
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
 	r := w.req()
 	r.Acceptance = []AcceptanceItem{{ID: "A5", Command: "nosuchprog-zz tests -k error_100_backoff"}}
-	ev, err := Run(context.Background(), w.env, r)
-	if err != nil {
-		t.Fatal(err)
-	}
+	ev := checkRun(t, w.env, r)
 	if ev.Name != model.EventCheckFail || len(ev.FailingTests) != 1 || ev.FailingTests[0] != "acceptance-A5" {
 		t.Fatalf("%+v, want check_fail acceptance-A5", ev)
 	}

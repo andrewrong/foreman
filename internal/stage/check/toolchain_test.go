@@ -43,10 +43,7 @@ func checkLongFinding(t *testing.T, prefix string) {
 	w := newWorld(t)
 	w.env.Toolchain = longToolchain{prefix: prefix}
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "mise.toml": "[tools]\nbad = \"1\"\n"})
-	ev, err := Run(context.Background(), w.env, w.req())
-	if err != nil || ev.Name != model.EventCheckFail {
-		t.Fatalf("prefix %q: event %+v err %v", prefix, ev, err)
-	}
+	ev := checkWant(t, w.env, w.req(), model.EventCheckFail)
 	if !utf8.ValidString(ev.LogTail) {
 		t.Errorf("prefix %q: the finding is not valid UTF-8", prefix)
 	}

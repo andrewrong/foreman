@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/andrewrong/foreman/internal/spec/model"
+
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/testkit"
 	"github.com/andrewrong/foreman/internal/workspace/session"
@@ -44,8 +46,7 @@ func TestL0GitReadsHistoryUnderRealSandbox(t *testing.T) {
 		{"git", "merge-base", "HEAD", "origin/main"},
 		{"git", "log", "--format=%H", "-n", "2"},
 	}
-	ev, err := Run(ctx, w.env, req)
-	mustPass(t, ev, err)
+	checkWant(t, w.env, req, model.EventCheckPass)
 	log, err := os.ReadFile(filepath.Join(req.RunDir, L0LogFile))
 	if err != nil {
 		t.Fatal(err)

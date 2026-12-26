@@ -1,7 +1,6 @@
 package check
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,10 +20,7 @@ func gocacheProbe(t *testing.T, w *world, runDir string) (gocache, run string) {
 		r.RunDir = runDir
 	}
 	r.Commands = [][]string{{"sh", "-c", `printf %s "$GOCACHE" > "$1" && mkdir -p "$GOCACHE" && touch "$GOCACHE/probe"`, "sh", seen}}
-	ev, err := Run(context.Background(), w.env, r)
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v err %v", ev, err)
-	}
+	checkWant(t, w.env, r, model.EventCheckPass)
 	return testkit.ReadFile(t, seen), r.RunDir
 }
 

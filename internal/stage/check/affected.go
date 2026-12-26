@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -73,12 +74,7 @@ func AffectedPackages(list []byte, changed []string) ([]string, error) {
 		if !strings.HasSuffix(f, ".go") {
 			continue
 		}
-		d := path.Dir(f)
-		if d == "." {
-			dirs[mod] = true
-		} else {
-			dirs[mod+"/"+d] = true
-		}
+		dirs[path.Join(mod, path.Dir(f))] = true
 	}
 	var out []string
 	for _, p := range pkgs {
@@ -91,24 +87,12 @@ func AffectedPackages(list []byte, changed []string) ([]string, error) {
 }
 
 func touches(set map[string]bool, imports []string) bool {
-	for _, i := range imports {
-		if set[i] {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(imports, func(i string) bool { return set[i] })
 }
 
 // hasPlaceholder reports whether any command uses AffectedPlaceholder.
 func hasPlaceholder(cmds [][]string) bool {
-	for _, argv := range cmds {
-		for _, a := range argv {
-			if a == AffectedPlaceholder {
-				return true
-			}
-		}
-	}
-	return false
+	return slices.ContainsFunc(cmds, func(argv []string) bool { return slices.Contains(argv, AffectedPlaceholder) })
 }
 
 // resolveAffected computes the package set once for a Run: ./... when a

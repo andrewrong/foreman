@@ -109,11 +109,9 @@ func routingEnvironmentClassIsInfraAndAnIssue(t *testing.T) {
 }
 
 func routingAFailureOnTheBaseTooDoesNotFailTheStep(t *testing.T) {
-	ctx := context.Background()
 	w, fr := brokenBase(t)
 	w.commit(map[string]string{"extra.go": "package sum\n"})
-	ev, err := Run(ctx, w.env, w.req())
-	mustPass(t, ev, err)
+	checkWant(t, w.env, w.req(), model.EventCheckPass)
 	if len(fr.main) != 1 || fr.main[0].Step != "r1/S1" || len(fr.main[0].Failures) != 1 ||
 		fr.main[0].Failures[0].Pkg != sumPkg || !slices.Equal(fr.main[0].Failures[0].Tests, []string{"TestSum"}) {
 		t.Errorf("main failures %+v, want TestSum of %s once", fr.main, sumPkg)
@@ -165,13 +163,9 @@ func routingAHealthyBaseSkipsTheRerun(t *testing.T) {
 }
 
 func routingALogWithoutTestNamesKeepsTheOldFlow(t *testing.T) {
-	ctx := context.Background()
 	w, fr := brokenBase(t)
 	w.commit(map[string]string{"bad.go": "package sum\n\nfunc broken( {\n"})
-	ev, err := Run(ctx, w.env, w.req())
-	if err != nil || ev.Name != model.EventCheckFail {
-		t.Fatalf("event %+v err %v, want check_fail", ev, err)
-	}
+	checkWant(t, w.env, w.req(), model.EventCheckFail)
 	if len(fr.asked) != 0 || len(fr.main) != 0 || w.baseRerunDirExists() {
 		t.Errorf("asked %v main %v: a build failure must not be compared with the base", fr.asked, fr.main)
 	}

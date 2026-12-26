@@ -21,10 +21,7 @@ func runWide(t *testing.T, w *world, ov map[string]model.ProfileOverride, change
 	w.writeFiles(change)
 	r := w.req()
 	r.Commands, r.Profiles, r.Override = nil, testProfiles(), ov
-	ev, err := Run(context.Background(), w.env, r)
-	if err != nil {
-		t.Fatal(err)
-	}
+	ev := checkRun(t, w.env, r)
 	b := testkit.ReadFile(t, filepath.Join(r.RunDir, L0LogFile))
 	return ev, b
 }

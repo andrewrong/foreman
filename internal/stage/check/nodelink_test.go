@@ -78,8 +78,7 @@ func checkNodeLog(t *testing.T, w *world, prepare []string, l0 string, change ma
 		L0:      [][]string{{"sh", "-c", l0}}}
 	r := w.req()
 	r.Commands, r.Profiles = nil, []model.Profile{prof}
-	ev, err := Run(context.Background(), w.env, r)
-	mustPass(t, ev, err)
+	checkWant(t, w.env, r, model.EventCheckPass)
 	return readLog(t, r)
 }
 

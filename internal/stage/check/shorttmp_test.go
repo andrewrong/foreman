@@ -1,11 +1,12 @@
 package check
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
@@ -53,8 +54,7 @@ func TestL0ShortTmpdir(t *testing.T) {
 		{"sh", "-c", `printf '%s %s' "$TMPDIR" "$pnpm_config_verify_deps_before_run" > "$1" && test -d "$TMPDIR" && touch "$TMPDIR/probe"`, "sh", seen},
 		{"go", "test", "./..."},
 	}
-	ev, err := Run(context.Background(), w.env, r)
-	mustPass(t, ev, err)
+	checkWant(t, w.env, r, model.EventCheckPass)
 	tmp, pnpmVerify, _ := strings.Cut(testkit.ReadFile(t, seen), " ") // D-562: the command also gets pnpm 12 told not to install before exec
 	root, err := launch.ShortTmpRoot()
 	if err != nil {
