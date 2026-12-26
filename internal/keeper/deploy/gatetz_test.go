@@ -28,7 +28,7 @@ func TestKeeperDeployGateRetryShowsLocalTime(t *testing.T) {
 			g := newGateRig(t)
 			tc.arm(g)
 			g.mergeAndPoll(t, "m1", time.Minute)
-			l := line(StatusText(g.home, map[string]*services.Service{"svc": g.s}), "svc")
+			l := line(StatusText(g.home, map[string]*services.Service{"svc": g.s}, ""), "svc")
 			if !strings.Contains(l, tc.want) {
 				t.Fatalf("status line lacks %q: %q", tc.want, l)
 			}

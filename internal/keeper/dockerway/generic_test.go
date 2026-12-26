@@ -68,12 +68,12 @@ func TestDockerStatusShowsCurrent(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, nil)
 	m := map[string]*services.Service{"web": r.svc}
-	if got := deploy.StatusText(r.home, m); !strings.Contains(got, "未部署") {
+	if got := deploy.StatusText(r.home, m, ""); !strings.Contains(got, "未部署") {
 		t.Errorf("before a deploy: %s", got)
 	}
 	sha := r.commit()
 	r.manual("", false)
-	got := deploy.StatusText(r.home, m)
+	got := deploy.StatusText(r.home, m, "")
 	if !strings.Contains(got, sha[:8]) || !strings.Contains(got, "docker") || strings.Contains(got, "已停止") {
 		t.Errorf("status: %s", got)
 	}

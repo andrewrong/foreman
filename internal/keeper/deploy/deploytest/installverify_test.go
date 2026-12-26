@@ -11,7 +11,7 @@ import (
 )
 
 func (r *installRig) status() string {
-	return deploy.StatusText(r.Home, map[string]*services.Service{"tool": r.S})
+	return deploy.StatusText(r.Home, map[string]*services.Service{"tool": r.S}, "")
 }
 
 // test:install-verify-runs-check (D-477): a good install runs the declared

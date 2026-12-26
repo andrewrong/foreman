@@ -16,7 +16,7 @@ import (
 
 // statusLine is the `foreman status` keeper line of the service.
 func statusLine(home string, s *services.Service) string {
-	for _, l := range strings.Split(deploy.StatusText(home, map[string]*services.Service{s.Name: s}), "\n") {
+	for _, l := range strings.Split(deploy.StatusText(home, map[string]*services.Service{s.Name: s}, ""), "\n") {
 		if strings.HasPrefix(strings.TrimSpace(l), s.Name+" ") {
 			return l
 		}

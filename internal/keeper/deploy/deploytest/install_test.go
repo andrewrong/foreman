@@ -136,7 +136,7 @@ func TestInstallWayRecordsDeployedCommit(t *testing.T) {
 	if recs := deploy.Records(r.S); len(recs) != 2 {
 		t.Fatalf("the same commit again: %+v", recs)
 	}
-	if st := deploy.StatusText(r.Home, map[string]*services.Service{"tool": r.S}); !strings.Contains(st, second[:7]) || !strings.Contains(st, "已安装") || strings.Contains(st, "已停止") {
+	if st := deploy.StatusText(r.Home, map[string]*services.Service{"tool": r.S}, ""); !strings.Contains(st, second[:7]) || !strings.Contains(st, "已安装") || strings.Contains(st, "已停止") {
 		t.Fatalf("status: %s", st)
 	}
 	if res := r.Dep.Restart(context.Background(), r.S); res.Result != deploy.ResultSkipped {

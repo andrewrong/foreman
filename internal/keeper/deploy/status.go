@@ -17,7 +17,7 @@ import (
 // service's current version, whether it runs, whether what was merged is live
 // ("已上线" or "已合并未上线"), what a waiting deploy waits for, and its latest
 // deployment.
-func StatusText(home string, m map[string]*services.Service, stalled ...string) string {
+func StatusText(home string, m map[string]*services.Service, stalled string) string {
 	if len(m) == 0 {
 		return ""
 	}
@@ -91,8 +91,7 @@ func StatusText(home string, m map[string]*services.Service, stalled ...string) 
 
 // stallHeader writes the stall note, if any, and returns the mark of states as
 // old as the keeper's last round (D-628).
-func stallHeader(b *strings.Builder, stalled []string) string {
-	note := strings.Join(stalled, "")
+func stallHeader(b *strings.Builder, note string) string {
 	if note == "" {
 		return ""
 	}

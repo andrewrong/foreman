@@ -195,7 +195,7 @@ func TestKeeperBusyDefersWithoutBlocking(t *testing.T) {
 	if live := LiveState(ctx, clock.Real(), r.home, s); live.Behind != 1 || live.Text() != "已合并未上线（落后 1 个提交）" {
 		t.Fatalf("live state while waiting: %+v", live)
 	}
-	if st := StatusText(r.home, map[string]*services.Service{"svc": s}); !strings.Contains(st, "已合并未上线") || !strings.Contains(st, "部署等待中") {
+	if st := StatusText(r.home, map[string]*services.Service{"svc": s}, ""); !strings.Contains(st, "已合并未上线") || !strings.Contains(st, "部署等待中") {
 		t.Fatalf("status: %s", st)
 	}
 	k2 := &Keeper{Home: r.home, Clock: r.clk, Dep: r.dep, Sup: r.sup}
@@ -218,7 +218,7 @@ func TestKeeperBusyDefersWithoutBlocking(t *testing.T) {
 	if _, ok := readPending(s); ok {
 		t.Fatal("the wait outlived the deploy")
 	}
-	if st := StatusText(r.home, map[string]*services.Service{"svc": s}); !strings.Contains(st, "已上线") || strings.Contains(st, "部署等待中") {
+	if st := StatusText(r.home, map[string]*services.Service{"svc": s}, ""); !strings.Contains(st, "已上线") || strings.Contains(st, "部署等待中") {
 		t.Fatalf("status after deploy: %s", st)
 	}
 
@@ -410,21 +410,21 @@ func TestKeeperStatusShowsLiveVsMerged(t *testing.T) {
 	})
 	ctx := context.Background()
 	m := map[string]*services.Service{"svc": s}
-	if st := StatusText(r.home, m); !strings.Contains(st, "未部署") || strings.Contains(st, "已上线") {
+	if st := StatusText(r.home, m, ""); !strings.Contains(st, "未部署") || strings.Contains(st, "已上线") {
 		t.Fatalf("nothing deployed yet: %s", st)
 	}
 	r.commit("ok")
 	if res := one(t, r.dep.Deploy(ctx, m2list(m), "", true)); res.Result != ResultOK {
 		t.Fatalf("first deploy: %+v", res)
 	}
-	if st := StatusText(r.home, m); !strings.Contains(st, "已上线") {
+	if st := StatusText(r.home, m, ""); !strings.Contains(st, "已上线") {
 		t.Fatalf("at the head: %s", st)
 	}
 	r.commit("ok", "docs/a.md") // merged, but not something that deploys the service
 	if res := one(t, r.dep.Deploy(ctx, m2list(m), "", false)); res.Result != ResultSkipped || res.Retry {
 		t.Fatalf("a docs-only merge deployed or waits: %+v", res)
 	}
-	if st := StatusText(r.home, m); !strings.Contains(st, "已上线") {
+	if st := StatusText(r.home, m, ""); !strings.Contains(st, "已上线") {
 		t.Fatalf("a docs-only merge is not unlaunched work: %s", st)
 	}
 	r.commit("ok", "src/x.go")
@@ -433,7 +433,7 @@ func TestKeeperStatusShowsLiveVsMerged(t *testing.T) {
 	if res := one(t, r.dep.Deploy(ctx, m2list(m), "", false)); res.Result != ResultSkipped || !res.Retry {
 		t.Fatalf("outside the window: %+v", res)
 	}
-	if st := StatusText(r.home, m); !strings.Contains(st, "已合并未上线（落后 3 个提交）") {
+	if st := StatusText(r.home, m, ""); !strings.Contains(st, "已合并未上线（落后 3 个提交）") {
 		t.Fatalf("merged but not live: %s", st)
 	}
 }

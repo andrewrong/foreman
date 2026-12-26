@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"github.com/andrewrong/foreman/internal/cli/keepercmd"
-	"github.com/andrewrong/foreman/internal/clock"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,7 +63,7 @@ func TestKeeperWiresDockerWay(t *testing.T) {
 	if err := k.Poll(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	status := keepercmd.Status(home, clock.Real())
+	status := keepercmd.Status(home, clk)
 	if !strings.Contains(status, "web") || !strings.Contains(status, sha[:8]) || !strings.Contains(status, "运行中") {
 		t.Errorf("status:\n%s", status)
 	}

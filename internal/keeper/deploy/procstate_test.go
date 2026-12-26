@@ -85,7 +85,7 @@ func TestStatusNoRecordNotInProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	testkit.WriteFile(t, filepath.Join(s.Dir, "deploy.log"), "old format\n")
-	if l := line(StatusText(r.home, map[string]*services.Service{"svc": s}), "svc"); !strings.Contains(l, "版本 abc") || strings.Contains(l, "进行中") {
+	if l := line(StatusText(r.home, map[string]*services.Service{"svc": s}, ""), "svc"); !strings.Contains(l, "版本 abc") || strings.Contains(l, "进行中") {
 		t.Fatalf("no record, no deploy running: %q", l)
 	}
 }
@@ -105,7 +105,7 @@ func TestKeeperStatusUnknownWhenPsFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	breakPs(t)
-	st := StatusText(r.home, m)
+	st := StatusText(r.home, m, "")
 	if l := line(st, "live"); !strings.Contains(l, "状态未知") || strings.Contains(l, "已停止") {
 		t.Fatalf("ps cannot run: %q", l)
 	}

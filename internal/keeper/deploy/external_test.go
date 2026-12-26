@@ -74,7 +74,7 @@ func TestExternalServiceRunsAndRestartsLikeHost(t *testing.T) {
 		t.Fatalf("log: %q", b)
 	}
 	noReleases(t, s)
-	if st := StatusText(r.home, map[string]*services.Service{s.Name: s}); !strings.Contains(st, "ollama") || !strings.Contains(st, "运行中") || !strings.Contains(st, "外部") || strings.Contains(st, "未部署") {
+	if st := StatusText(r.home, map[string]*services.Service{s.Name: s}, ""); !strings.Contains(st, "ollama") || !strings.Contains(st, "运行中") || !strings.Contains(st, "外部") || strings.Contains(st, "未部署") {
 		t.Fatalf("status: %q", st)
 	}
 	poll := func(req Request) {
@@ -95,7 +95,7 @@ func TestExternalServiceRunsAndRestartsLikeHost(t *testing.T) {
 	if _, up := r.sup.Running(s.Name); up {
 		t.Fatal("service still running after stop")
 	}
-	if st := StatusText(r.home, map[string]*services.Service{s.Name: s}); !strings.Contains(st, "已停止（owner）") {
+	if st := StatusText(r.home, map[string]*services.Service{s.Name: s}, ""); !strings.Contains(st, "已停止（owner）") {
 		t.Fatalf("status after stop: %q", st)
 	}
 	if err := k.Poll(ctx); err != nil {
@@ -200,11 +200,11 @@ func TestExternalStatusShowsProgramVersion(t *testing.T) {
 	if err := k.Poll(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if l := line(StatusText(r.home, m), s.Name); !strings.Contains(l, "程序 12-10 更新") || strings.Contains(l, "重启后生效") {
+	if l := line(StatusText(r.home, m, ""), s.Name); !strings.Contains(l, "程序 12-10 更新") || strings.Contains(l, "重启后生效") {
 		t.Fatalf("after start: %q", l)
 	}
 	put("#!/bin/sh\nexec sleep 3601\n", 14)
-	if l := line(StatusText(r.home, m), s.Name); !strings.Contains(l, "程序 12-10 更新") || !strings.Contains(l, "程序已更新，重启后生效") {
+	if l := line(StatusText(r.home, m, ""), s.Name); !strings.Contains(l, "程序 12-10 更新") || !strings.Contains(l, "程序已更新，重启后生效") {
 		t.Fatalf("after the program changed: %q", l)
 	}
 	if err := Enqueue(r.home, Request{Service: s.Name, Manual: true, Restart: true}); err != nil {
@@ -213,7 +213,7 @@ func TestExternalStatusShowsProgramVersion(t *testing.T) {
 	if err := k.Poll(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if l := line(StatusText(r.home, m), s.Name); !strings.Contains(l, "程序 12-14 更新") || strings.Contains(l, "重启后生效") {
+	if l := line(StatusText(r.home, m, ""), s.Name); !strings.Contains(l, "程序 12-14 更新") || strings.Contains(l, "重启后生效") {
 		t.Fatalf("after the restart: %q", l)
 	}
 }

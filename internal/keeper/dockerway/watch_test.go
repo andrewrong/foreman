@@ -37,7 +37,7 @@ func (r *rig) tick() {
 }
 
 func (r *rig) status() string {
-	return deploy.StatusText(r.home, map[string]*services.Service{"web": r.svc})
+	return deploy.StatusText(r.home, map[string]*services.Service{"web": r.svc}, "")
 }
 
 func (r *rig) count(sub string) int { return strings.Count(r.notices(), sub) }
