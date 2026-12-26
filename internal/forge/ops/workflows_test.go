@@ -7,8 +7,8 @@ import (
 )
 
 // OP-15 reads the workflow files of the default branch; a repository without
-// the directory has none (not an error); a failing read is an error, so OB-7
-// never passes on a guess.
+// the directory has none (not an error) as long as its root can be listed at
+// the ref (D-633); a failing read is an error, so OB-7 never passes on a guess.
 func TestForgeWorkflowsRead(t *testing.T) {
 	r := newRig(t, false)
 	body := base64.StdEncoding.EncodeToString([]byte("on: push\n"))
@@ -25,13 +25,27 @@ func TestForgeWorkflowsRead(t *testing.T) {
 		t.Errorf("listing calls with ref=main: %d, want 1 (log %v)", n, r.f.log)
 	}
 
-	r.f.routes = map[string]route{} // no directory: 404
+	// no directory in a readable repository: 404, and the root lists
+	r.f.routes = map[string]route{"GET /repos/acme/widgets/contents/": {body: `[{"name":"README.md","type":"file","path":"README.md"}]`}}
 	got, err = r.o.WorkflowsRead(context.Background(), call(), repo(), "main")
 	if err != nil || len(got) != 0 {
 		t.Fatalf("no .github/workflows: %v, %v; want an empty result", got, err)
 	}
+	if n := r.f.count("GET /repos/acme/widgets/contents/?ref=main"); n != 1 {
+		t.Errorf("root listing calls with ref=main: %d, want 1 (log %v)", n, r.f.log)
+	}
 	r.f.routes["GET /repos/acme/widgets/contents/.github/workflows"] = route{status: 500, body: `{"message":"boom"}`}
 	if _, err := r.o.WorkflowsRead(context.Background(), call(), repo(), "main"); err == nil {
 		t.Fatal("a server error must be an error")
+	}
+}
+
+// GitHub answers 404 for a private repository the token cannot read and for a
+// missing branch too: that is a failed read, never "no workflows" (D-633).
+func TestForgeWorkflowsReadUnreadableRepo(t *testing.T) {
+	r := newRig(t, false) // every route answers 404
+	got, err := r.o.WorkflowsRead(context.Background(), call(), repo(), "main")
+	if err == nil || got != nil {
+		t.Fatalf("unreadable repository: %v, %v; want an error and no result", got, err)
 	}
 }

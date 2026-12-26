@@ -697,6 +697,8 @@ tests:
 - {"name":"test:forge-text-limits","covers":["D-196"]}
 - {"name":"test:forge-unknown-conclusion-warns-once","covers":["D-196"]}
 - {"name":"test:forge-updates-meter-from-headers","covers":["forge:FG-2"]}
+- {"name":"test:forge-workflows-read","covers":["D-633"]}
+- {"name":"test:forge-workflows-read-unreadable-repo","covers":["D-633"]}
 - {"name":"test:gh-mirror-feeds-prs-endpoint","covers":["D-494"]}
 - {"name":"test:git-checkout-held","covers":["D-629"]}
 - {"name":"test:git-checkout-removes-read-only-tree","covers":["D-601"]}
@@ -1135,6 +1137,7 @@ tests:
 - {"name":"test:onboard-ci-status-uses-project-workflows","covers":["D-463"]}
 - {"name":"test:onboard-rehearse-command-end-to-end","covers":["D-425"]}
 - {"name":"test:onboard-runs-rehearsal-first","covers":["D-425"]}
+- {"name":"test:onboard-unreadable-repo-files-no-rectification","covers":["D-633"]}
 - {"name":"test:onboarding-accepts-bun","covers":["D-349"]}
 - {"name":"test:onboarding-checks-overlap","covers":["D-364"]}
 - {"name":"test:onboarding-ci-gate","covers":["D-192"]}

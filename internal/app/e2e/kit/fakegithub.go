@@ -87,6 +87,9 @@ type FakeGitHub struct {
 	// listing answers (403 is a primary rate limit).
 	Workflows    map[string]string
 	WorkflowFail int
+	// NoAccess answers every read of the repository 404, as GitHub does for a
+	// private repository the token cannot read (D-633).
+	NoAccess bool
 	// SecondaryLimit answers the next n requests (rate_limit excepted) with
 	// GitHub's secondary rate limit: 403, a Retry-After header and the
 	// documentation url, and no x-ratelimit-remaining of 0 (D-196).
@@ -225,6 +228,24 @@ func (f *FakeGitHub) newPR(in CreatedPR) *ops.PR {
 	return pr
 }
 
+// refused answers a request with the fault the test asked for, if any: no
+// access to the repository, or the secondary rate limit.
+func (f *FakeGitHub) refused(w http.ResponseWriter, r *http.Request, path string) bool {
+	if f.NoAccess && strings.HasPrefix(path, "/repos/acme/widgets") {
+		http.NotFound(w, r)
+		return true
+	}
+	if f.SecondaryLimit > 0 && path != "/rate_limit" {
+		f.SecondaryLimit--
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"message":"You have exceeded a secondary rate limit. Please wait a few minutes before you try again.",` +
+			`"documentation_url":"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits"}`))
+		return true
+	}
+	return false
+}
+
 func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.Mu.Lock()
 	if f.BaseHang && strings.HasSuffix(r.URL.Path, "/actions/runs") && r.URL.Query().Get("head_sha") == "" {
@@ -242,12 +263,7 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		num, _ = strconv.Atoi(m[1])
 		path = strings.Replace(path, "/pulls/"+m[1], "/pulls/7", 1)
 	}
-	if f.SecondaryLimit > 0 && path != "/rate_limit" {
-		f.SecondaryLimit--
-		w.Header().Set("Retry-After", "60")
-		w.WriteHeader(http.StatusForbidden)
-		_, _ = w.Write([]byte(`{"message":"You have exceeded a secondary rate limit. Please wait a few minutes before you try again.",` +
-			`"documentation_url":"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits"}`))
+	if f.refused(w, r, path) {
 		return
 	}
 	pr := f.prOf(num)
@@ -262,6 +278,8 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"graphql": map[string]any{"limit": 5000, "remaining": 5000, "reset": 1_800_003_600}}})
 	case "GET " + base + "/contents/.github/workflows": // OB-7: the project scans for secrets
 		f.ListWorkflows(w, out)
+	case "GET " + base + "/contents/": // the root listing behind a workflows 404 (D-633)
+		out([]map[string]any{{"name": "README.md", "type": "file", "path": "README.md"}})
 	case "GET " + base + "/contents/.github/workflows/secrets.yml":
 		f.WorkflowFile(out, "secrets.yml", secretScanWorkflow)
 	case "GET " + base + "/pulls":

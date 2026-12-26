@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path"
 	"strings"
 
@@ -34,7 +35,9 @@ func opWorkflowsRead() spec {
 // WorkflowsRead is OP-15: the text of every .yml/.yaml file in
 // .github/workflows at ref (the default branch), by file name. One listing
 // call and one call per file; a repository without the directory answers an
-// empty map, not an error. Used by the onboarding check OB-7 (D-127 4).
+// empty map, not an error. GitHub also answers 404 for a repository the token
+// cannot read and for a missing ref, so the 404 means "no directory" only when
+// the root lists at ref (D-633). Used by the onboarding check OB-7 (D-127 4).
 func (o *Ops) WorkflowsRead(ctx context.Context, call Call, r Repo, ref string) (map[string]string, error) {
 	opts := &github.RepositoryContentGetOptions{Ref: ref}
 	var entries []*github.RepositoryContent
@@ -46,6 +49,13 @@ func (o *Ops) WorkflowsRead(ctx context.Context, call Call, r Repo, ref string) 
 	})
 	var nf client.NotFound
 	if errors.As(err, &nf) {
+		err = o.do(ctx, call, opWorkflowsRead(), func(ctx context.Context, gh *github.Client) (*github.Response, error) {
+			_, _, resp, err := gh.Repositories.GetContents(ctx, r.Owner, r.Name, "", opts)
+			return resp, err
+		})
+		if err != nil {
+			return nil, fmt.Errorf("repository not readable at %q: %w", ref, err)
+		}
 		return map[string]string{}, nil
 	}
 	if err != nil {
