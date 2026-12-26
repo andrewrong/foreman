@@ -178,7 +178,8 @@ func (l Launcher) StartDetached(pol policy.Policy, argv []string, d Detached) (*
 		}()
 	}
 	go func() {
-		h.exit = exitOf(cmd.Wait())
+		err := cmd.Wait()
+		h.exit = waited(cmd, err)
 		close(h.done)
 	}()
 	d.Limits.startWatch(d.Clock, d.RunDir, h.Pid, h.done)
@@ -188,6 +189,15 @@ func (l Launcher) StartDetached(pol policy.Policy, argv []string, d Detached) (*
 		return nil, fmt.Errorf("launch: launcher did not record pid.json (err %v)", err)
 	}
 	return h, nil
+}
+
+// waited is the Exit of a command whose Wait returned err.
+func waited(cmd *exec.Cmd, err error) Exit {
+	x := exitOf(err)
+	if s := cmd.ProcessState; s != nil {
+		x.CPU = s.UserTime() + s.SystemTime()
+	}
+	return x
 }
 
 func exitOf(err error) Exit {

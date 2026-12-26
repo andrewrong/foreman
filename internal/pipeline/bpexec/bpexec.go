@@ -105,9 +105,9 @@ func (e *Exec) endRun(ctx context.Context, tx *sql.Tx, id, runID, role, outcome,
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'ended', ended_at = ?, outcome = ?, usage = ?, note = ?, reserved = '[]'
+	if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'ended', ended_at = ?, outcome = ?, usage = ?, cmd_times = ?, note = ?, reserved = '[]'
 		WHERE id = ? AND status IN ('pending', 'running')`,
-		e.Clock.Now().UTC().Format(rows.TimeLayout), outcome, usage, nullIf(note), runID); err != nil {
+		e.Clock.Now().UTC().Format(rows.TimeLayout), outcome, usage, nullIf(model.CmdRecord{CPUMS: u.CPUMS}.JSON()), nullIf(note), runID); err != nil {
 		return err
 	}
 	return fx.AddCost(ctx, tx, id, role, u.CostUSD)

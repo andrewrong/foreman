@@ -90,6 +90,9 @@ type Usage struct {
 	// Models is the model ids the result event's modelUsage named (what really
 	// ran, D-586), sorted and comma-joined; empty when none was named.
 	Models string
+	// CPUMS is the CPU of the model session's process tree (D-641); 0 when
+	// unknown. Not part of the stored usage, and known without a result event.
+	CPUMS int64
 }
 
 // TickErrorPrefix starts the Detail of the infra event the scheduler makes

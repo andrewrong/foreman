@@ -19,22 +19,19 @@ func (e Env) clk() clock.Clock {
 	return e.Clock
 }
 
-// recordCmdTime appends the wall time of one finished command to the Run
+// recordCmdTime appends the wall and CPU time of one finished command to the Run
 // directory (D-541 3), for L0 and acceptance alike and whatever the outcome:
 // label (no host path, redacted), start, duration, exit. Best effort: a Run
 // without a directory or a failed write records nothing and never fails the check.
-func recordCmdTime(env Env, j l0Job, argv []string, startedAt, endedAt time.Time, exit launch.Exit, err error) {
+func recordCmdTime(env Env, j l0Job, prepare bool, argv []string, startedAt, endedAt time.Time, exit launch.Exit, err error) {
 	if j.RunDir == "" {
 		return
 	}
-	phase, code := "l0", exit.Code
-	if j.LogFile == AcceptanceLogFile {
-		phase = "acceptance"
-	}
+	phase, code := model.CmdPhase(j.LogFile == AcceptanceLogFile, j.Replay != nil), exit.Code
 	if err != nil || exit.Signaled {
 		code = -1
 	}
-	line, mErr := json.Marshal(model.CmdTime{Phase: phase, Label: env.redact(model.CmdLabel(argv)),
+	line, mErr := json.Marshal(model.CmdTime{Phase: phase, Kind: model.CmdKind(argv, prepare), CPUMS: model.CPUMillis(exit.CPU), Label: env.redact(model.CmdLabel(argv)),
 		StartMS: startedAt.UnixMilli(), DurMS: endedAt.Sub(startedAt).Milliseconds(), Exit: code})
 	if mErr != nil {
 		return

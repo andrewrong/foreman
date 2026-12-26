@@ -22,9 +22,12 @@ type Rec struct {
 // Run is one row of the runs table; End is zero while the Run is open.
 type Run struct {
 	ID, Step, Role string
-	// Cmds are the slowest L0 and acceptance commands of a check Run (D-541 3),
-	// slowest first; nil for a Run recorded before they were kept.
-	Cmds       []model.CmdTime
+	// Rec is the runs.cmd_times record: command times and CPU (D-541 3, D-641).
+	Rec model.CmdRecord
+	// Cost is what the Run's model session added; Costed is false when no usage
+	// was recorded.
+	Cost       float64
+	Costed     bool
 	Start, End time.Time
 	// Running is when the Run went from pending to running; zero for a Run
 	// recorded before D-541 (the split is then unknown, not guessed).
@@ -62,8 +65,8 @@ type Timeline struct {
 	Segs                         []Seg
 	Accepted, FirstRun, PROpened time.Time
 	InProgress, Merged           bool
-	// Checks are the check Runs in start order, with their command times.
-	Checks []Run
+	// Runs are the started Runs in start order.
+	Runs []Run
 }
 
 // Total is the wall time the segments add up to.
@@ -365,11 +368,7 @@ func Build(in Input) Timeline {
 	sort.SliceStable(recs, func(i, j int) bool { return recs[i].At.Before(recs[j].At) })
 	runs, firstRun, lastEnd := prepRuns(in.Runs)
 	tl.FirstRun = firstRun
-	for _, r := range runs {
-		if r.Role == "check" {
-			tl.Checks = append(tl.Checks, r)
-		}
-	}
+	tl.Runs = runs
 	var holds []Hold
 	for _, h := range in.Holds {
 		h.Start, h.End = sec(h.Start), sec(h.End)

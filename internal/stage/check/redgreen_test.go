@@ -2,6 +2,8 @@ package check
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -47,7 +49,12 @@ func TestRedGreenAcceptsTestFirstHistory(t *testing.T) {
 	w := newWorld(t)
 	w.commit(map[string]string{"sum_test.go": coveredSumTest})
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
-	checkWant(t, w.env, w.redGreenReq("A1"), model.EventCheckPass)
+	req := w.redGreenReq("A1")
+	checkWant(t, w.env, req, model.EventCheckPass)
+	raw, _ := os.ReadFile(filepath.Join(req.RunDir, model.CmdTimesFile))
+	if !strings.Contains(string(raw), `"p":"replay","k":"test"`) { // D-641
+		t.Errorf("replay commands not recorded as replay tests:\n%s", raw)
+	}
 }
 
 // test:redgreen-rejects-green-at-commit (D-282): a test commit whose tests already
