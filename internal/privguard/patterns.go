@@ -18,6 +18,7 @@ func builtinRules() []rule {
 	// A prefix only counts at the start of a token, so URLs like
 	// https://host/x/home/y are not paths.
 	pathRe := `(?:^|[^\w.~-])((?:` + pathPrefixes + `|` + winPath + `)[^\s"'` + "`" + `<>)\]]*)`
+	prefixRe := regexp.MustCompile(`^(?:` + pathPrefixes + `|` + winPath + `)`)
 	ipv4 := `(?:\d{1,3}\.){3}\d{1,3}`
 	pemBegin := join(`-----BEG`, `IN [A-Z ]*PRIV`, `ATE KEY-----`)
 
@@ -31,7 +32,7 @@ func builtinRules() []rule {
 		passwordRule(),
 
 		// P2: local identity.
-		{rule: RuleIdentity, kind: "abs-path", re: regexp.MustCompile(pathRe),
+		{rule: RuleIdentity, kind: "abs-path", re: regexp.MustCompile(pathRe), keep: namedPath(prefixRe),
 			pre: containsAny(join(`/Us`, `ers/`), join(`/ho`, `me/`), join(`/Vol`, `umes/`), join(`/priv`, `ate/tmp`), join(`:\Us`, `ers\`))},
 		{rule: RuleIdentity, kind: "email", re: regexp.MustCompile(
 			`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`), pre: contains(`@`), keep: notPlaceholderEmail},
@@ -40,7 +41,7 @@ func builtinRules() []rule {
 		{rule: RuleIdentity, kind: "host-port", re: regexp.MustCompile(
 			`(?:^|[^\w.-])((?:localhost|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}):\d{2,5})\b`),
 			pre: hasColonDigits, keep: func(l string, s, e int) bool { return notFileLine(l, s, e) && notReservedHostPort(l, s, e) }},
-		{rule: RuleIdentity, kind: "chat-id", re: regexp.MustCompile(`(?:^|[^\w])(-100\d{9,})\b`), pre: contains(`-100`)},
+		{rule: RuleIdentity, kind: "chat-id", re: regexp.MustCompile(`(?:^|[^\w])(-100\d{9,})\b`), pre: contains(`-100`), keep: notZeroChatID},
 	}
 }
 
@@ -125,12 +126,16 @@ func maskBrowserVersions(line string) string {
 }
 
 // validIPv4 keeps well-formed addresses except the reserved ones (reservedHost:
-// loopback, 0.0.0.0, RFC 5737). RFC 1918 and CGNAT addresses stay hits.
+// loopback, 0.0.0.0, RFC 5737) and network ranges (D-637). RFC 1918 and CGNAT
+// host addresses stay hits.
 func validIPv4(line string, s, e int) bool {
 	if e+1 < len(line) && line[e] == '.' && line[e+1] >= '0' && line[e+1] <= '9' {
 		return false // part of a longer dotted number, e.g. a version
 	}
-	host, _, _ := strings.Cut(line[s:e], ":")
+	host, _, hasPort := strings.Cut(line[s:e], ":")
+	if !hasPort && networkRange(host, line[e:]) {
+		return false
+	}
 	octets := strings.Split(host, ".")
 	for _, o := range octets {
 		n, err := strconv.Atoi(o)

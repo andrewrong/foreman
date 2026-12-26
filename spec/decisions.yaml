@@ -1371,3 +1371,9 @@ decisions:
     enforced_by: "test:push-gate-refuses-password-literal；test:push-gate-passes-password-references；test:push-gate-password-literal-allow-marker；test:scan-tree-refuses-password-literal；test:rehearsal-privguard-password-literal；test:privguard-redact-covers-password-literal；test:privguard-password-marker-exempts-no-overlap"
     status: active
     # end D-635
+  - id: D-637
+    date: 2026-12-26
+    statement: "（任务 648；补充 D-589 与 D-634，只在文本里引用；owner 2026-12-26 批准修四处 privguard 误报，其余一律不放宽。事因均为真实预演：JSON schema 的数值下界（-1 后接十二个 0）被当作聊天 id；代码与注释里只写了路径前缀或前缀加省略号被当作绝对路径；url 凭据的密码匹配跨过了字符串拼接；CIDR 写法的网段被当作 IPv4。）① chat-id：-100 之后的数字全为 0 不命中。② abs-path：前缀之后（直到匹配结束）没有任何 Unicode 字母或数字不命中；前缀后紧跟引号且引号内是名字（shell 引号写法）、或紧接着拼接下一个以名字开头的字面量时仍命中。判断看前缀之后的全部内容而不只第一段，省略号后面还有名字仍命中。③ url-credentials：密码整个是拼接进来的变量（两端同种引号，中间只有加号与标识符或点号字段）不命中；主机紧跟在字符串拼接处时，把相邻字面量接起来再按原规则判断主机，主机后面还接着变量时仍命中。密码含任何字面量且主机不在放行范围的仍命中。④ ipv4：后跟 /N（N 不超过 24）且主机位全 0、无端口、其后不构成 url 路径的网段不命中。规则同时作用于推送前检查、接入基线与 privguard scan、预演全树扫描与脱敏。取舍与仍漏过的：私网网段本身（不含主机地址）不再报告；密码里拼接函数调用的写法仍误报；以空格分隔的密码拼接原本就不匹配，不在本次范围。本仓库的 pre-commit 与 pre-push grep 仍把裸前缀当命中，比 privguard 严，不改。"
+    enforced_by: "test:privguard-zero-bound-is-not-chat-id；test:privguard-bare-path-prefix-is-not-a-hit；test:privguard-concatenated-url-credentials；test:privguard-cidr-network-is-not-a-hit；test:push-gate-passes-bounds-prefixes-and-ranges"
+    status: active
+    # end D-637

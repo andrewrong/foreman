@@ -1234,8 +1234,11 @@ tests:
 - {"name":"test:priority-aging-raises-p2-p3-up-to-p1","covers":["D-187"]}
 - {"name":"test:privacy-repeat-restated-to-coder","covers":["D-160"]}
 - {"name":"test:privguard-allows-web-source-files","covers":["D-496"]}
+- {"name":"test:privguard-bare-path-prefix-is-not-a-hit","covers":["D-637"]}
 - {"name":"test:privguard-binary-rejected","covers":["privguard:P3"]}
+- {"name":"test:privguard-cidr-network-is-not-a-hit","covers":["D-637"]}
 - {"name":"test:privguard-commit-metadata","covers":["privguard:P4"]}
+- {"name":"test:privguard-concatenated-url-credentials","covers":["D-637"]}
 - {"name":"test:privguard-embedded-rules-load","covers":["D-287"]}
 - {"name":"test:privguard-env-templates-allowed-others-forbidden","covers":["D-589"]}
 - {"name":"test:privguard-generic-key-advisory-only","covers":["D-287"]}
@@ -1265,6 +1268,7 @@ tests:
 - {"name":"test:privguard-small-assets-allowed","covers":["D-589"]}
 - {"name":"test:privguard-text-rules","covers":["D-483"]}
 - {"name":"test:privguard-url-credentials-of-fake-hosts-are-not-hits","covers":["D-589"]}
+- {"name":"test:privguard-zero-bound-is-not-chat-id","covers":["D-637"]}
 - {"name":"test:probe-finds-mise-under-owner-home","covers":["D-380"]}
 - {"name":"test:probe-legacy-start-ignores-caller-tz","covers":["D-418"]}
 - {"name":"test:probe-new-start-is-zone-free","covers":["D-418"]}
@@ -1369,6 +1373,7 @@ tests:
 - {"name":"test:publish-equal-tree-divergence-adopts-remote","covers":["D-333"]}
 - {"name":"test:push-asserts-default-unchanged","covers":["D-050"]}
 - {"name":"test:push-gate-applies-gitleaks-rule-path","covers":["D-634"]}
+- {"name":"test:push-gate-passes-bounds-prefixes-and-ranges","covers":["D-637"]}
 - {"name":"test:push-gate-passes-browser-version-not-addresses","covers":["D-634"]}
 - {"name":"test:push-gate-passes-password-references","covers":["D-635"]}
 - {"name":"test:push-gate-password-literal-allow-marker","covers":["D-635"]}
