@@ -52,15 +52,10 @@ func magics() [][]byte {
 	}
 }
 
-// checkFile applies P3 to one file: file type, size and binary content. The
-// directory part of name is ignored on purpose (no path exemptions).
-func checkFile(name string, content []byte) []Finding {
-	return checkFileKnown(name, content, nil)
-}
-
-// checkFileKnown is checkFile with known: the extensions and base names
-// already tracked in the project at the scan base (D-131: a managed project's
-// existing file types are its own allowlist; a new type is still refused).
+// checkFileKnown applies P3 to one file: file type, size and binary content.
+// The directory part of name is ignored on purpose (no path exemptions).
+// known holds the extensions and base names already tracked in the project at
+// the scan base (D-131: a managed project's existing file types are its own allowlist; a new type is still refused).
 // Forbidden types stay forbidden whatever the project tracks.
 func checkFileKnown(name string, content []byte, known map[string]bool) []Finding {
 	var out []Finding
