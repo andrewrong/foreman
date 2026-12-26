@@ -1325,3 +1325,9 @@ decisions:
     enforced_by: "test:keeper-status-shows-stalled-round；test:keeper-status-first-round-hung；test:keeper-status-unchanged-without-evidence；test:keeper-status-long-deploy-not-stalled；test:keeper-status-long-restart-not-stalled；test:parked-switch-extends-round-deadline；test:image-upgrade-extends-round-deadline；test:status-reports-stalled-keeper"
     status: active
     # end D-628
+  - id: D-630
+    date: 2026-12-26
+    statement: "（任务 642；补充 D-593、D-598（两者已构成 amends 链，lint 不允许再 amends，故只在文本里引用）；owner 批准。事因：需求包已实现并上线，661 条需求里没有一条用过——没有任何地方推荐它：skill 要求优先拆成多个需求，草稿的大小拒绝也只说拆成多个需求。）D-630：① skills/foreman-submit 的取舍规则改为：同一件工作拆出的几块按顺序相互依赖、且没有哪块需要在最后一块完成前上线，优先打包；几块彼此独立、或每块应当单独上线（例如每块都改线上行为，想看到生效再做下一块），用多个需求加 after。写这类草稿之前，需求窗口用中文问 owner 一次是否打成一个包，一句话说明代价（一个分支、一次合并，但全部做完前什么都不上线，卡住的部分拖住其余）；owner 决定，已经说过就不再问。② draft check 与收件箱的大小拒绝（验收项、层数、est_lines 超限）同时指出包这个选项；包内超限的部分则要求拆成同一个包里的更多部分。接受与拒绝的范围不变，不加新的 warning 或配置。"
+    enforced_by: "test:draft-check-oversized-names-bundle；test:inbox-rejection-names-bundle"
+    status: active
+    # end D-630

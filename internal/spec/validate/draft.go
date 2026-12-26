@@ -44,6 +44,12 @@ func DraftFor(d model.Draft, env LocalEnv) ([]string, model.Requirement, []model
 	if d.Parts != nil {
 		return bundleFor(d, env)
 	}
+	return draftFor(d, env, splitDraft)
+}
+
+// draftFor is DraftFor for one draft body; split is the advice its size
+// rejections give.
+func draftFor(d model.Draft, env LocalEnv, split string) ([]string, model.Requirement, []model.Step) {
 	problems, after, prio := header(d)
 	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
 	req := model.Requirement{ID: d.ReqID, After: after, Kind: model.KindFeature, Source: model.SourceOwner, Priority: prio,
@@ -51,7 +57,7 @@ func DraftFor(d model.Draft, env LocalEnv) ([]string, model.Requirement, []model
 	for _, e := range Requirement(req) {
 		add("%s", e.Error())
 	}
-	problems = append(problems, splitProblems(d)...)
+	problems = append(problems, splitProblems(d, split)...)
 	problems = append(problems, localEnvProblems(d.Spec.Outcome, env)...)
 	problems = append(problems, textProblems(d, env)...)
 	problems = append(problems, ciNameProblems(d.Spec.Outcome, env)...)

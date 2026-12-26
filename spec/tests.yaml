@@ -545,6 +545,7 @@ tests:
 - {"name":"test:draft-check-mise-trust-without-home-write","covers":["D-618"]}
 - {"name":"test:draft-check-missing-toolchain-reported","covers":["D-620"]}
 - {"name":"test:draft-check-no-warning-for-new-behavior","covers":["D-276"]}
+- {"name":"test:draft-check-oversized-names-bundle","covers":["D-630"]}
 - {"name":"test:draft-check-passes-clean-title-and-goal","covers":["D-459"]}
 - {"name":"test:draft-check-refuses-text-privguard-would-refuse-later","covers":["D-459"]}
 - {"name":"test:draft-check-rejects-privguard-hit-in-goal","covers":["D-459"]}
@@ -792,6 +793,7 @@ tests:
 - {"name":"test:inbox-moves-staged-attachments","covers":["D-526"]}
 - {"name":"test:inbox-moves-staged-attachments-wired","covers":["D-526"]}
 - {"name":"test:inbox-reject-is-recorded-once","covers":["D-290","D-360"]}
+- {"name":"test:inbox-rejection-names-bundle","covers":["D-630"]}
 - {"name":"test:inbox-rejects-acceptance-program-missing","covers":["D-309"]}
 - {"name":"test:inbox-rejects-bad-attachments","covers":["D-526"]}
 - {"name":"test:inbox-rejects-bundle-part","covers":["D-598"]}
