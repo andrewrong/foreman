@@ -25,22 +25,22 @@ func TestKeeperStatusShowsUnavailableService(t *testing.T) {
 	start, _, _ := supervise.ProcInfo(pid)
 	raw, _ := json.Marshal(supervise.PidFile{Pid: pid, StartTime: start})
 	testkit.WriteFile(t, filepath.Join(s.Dir, "run", supervise.PidFileName), string(raw))
-	if st := StatusText(r.home, m); !strings.Contains(st, "运行中") {
+	if st := StatusText(r.home, m, ""); !strings.Contains(st, "运行中") {
 		t.Fatalf("running and healthy: %s", st)
 	}
 	since := time.Date(2026, 12, 6, 4, 0, 0, 0, time.UTC)
 	supervise.WriteState(s.Dir, supervise.State{Reason: supervise.ReasonHealth, Since: since})
-	st := StatusText(r.home, m)
+	st := StatusText(r.home, m, "")
 	if strings.Contains(st, "运行中") || !strings.Contains(st, "不可用：健康检查失败（自 "+since.Local().Format("01-02 15:04")+"）") {
 		t.Fatalf("health failing: %s", st)
 	}
 	supervise.WriteState(s.Dir, supervise.State{Reason: supervise.ReasonStart, Since: since})
-	st = StatusText(r.home, m)
+	st = StatusText(r.home, m, "")
 	if strings.Contains(st, "运行中") || !strings.Contains(st, "不可用：启动失败（自 "+since.Local().Format("01-02 15:04")+"）") {
 		t.Fatalf("start failing: %s", st)
 	}
 	supervise.WriteState(s.Dir, supervise.State{Reason: supervise.ReasonGaveUp, Since: since})
-	st = StatusText(r.home, m)
+	st = StatusText(r.home, m, "")
 	if strings.Contains(st, "运行中") || !strings.Contains(st, "崩溃过多已停止，等待 owner 处理（自 "+since.Local().Format("01-02 15:04")+"）") {
 		t.Fatalf("gave up: %s", st)
 	}

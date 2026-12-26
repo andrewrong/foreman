@@ -183,7 +183,7 @@ func TestKeeperStatusFailedDeploy(t *testing.T) {
 	r := newRetryRig(t)
 	m := map[string]*services.Service{"svc": r.s}
 	r.merge(t)
-	st := StatusText(r.home, m)
+	st := StatusText(r.home, m, "")
 	ln := line(st, "svc")
 	for _, want := range []string{"运行中（旧版本）", "部署失败 " + r.clk.Now().Local().Format("01-02 15:04"), "Could not resolve host"} {
 		if !strings.Contains(ln, want) {
@@ -196,13 +196,13 @@ func TestKeeperStatusFailedDeploy(t *testing.T) {
 	// a history file with no records (opened by an earlier switch) must not read as a deploy in progress
 	_ = os.Remove(recordPath(r.s))
 	openHistory(r.s)
-	if ln := line(StatusText(r.home, m), "svc"); strings.Contains(ln, "部署中") {
+	if ln := line(StatusText(r.home, m, ""), "svc"); strings.Contains(ln, "部署中") {
 		t.Fatalf("stale deploy in progress: %q", ln)
 	}
 	// the retry that works clears the failure from status
 	r.down.Store(false)
 	r.poll(t, r.k, 5*time.Minute)
-	if ln := line(StatusText(r.home, m), "svc"); strings.Contains(ln, "部署失败") || strings.Contains(ln, "旧版本") {
+	if ln := line(StatusText(r.home, m, ""), "svc"); strings.Contains(ln, "部署失败") || strings.Contains(ln, "旧版本") {
 		t.Fatalf("status after the deploy: %q", ln)
 	}
 }

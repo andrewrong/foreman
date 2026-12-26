@@ -7,9 +7,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/cli/clitest"
 	"github.com/andrewrong/foreman/internal/cli/keepercmd"
+	"github.com/andrewrong/foreman/internal/clock"
 )
 
 func TestKeeperServicesMustBeProjects(t *testing.T) {
@@ -33,7 +35,7 @@ func TestKeeperDeployRequestAndStatus(t *testing.T) {
 	if len(ents) != 1 {
 		t.Fatalf("inbox: %v", ents)
 	}
-	got := keepercmd.Status(home)
+	got := keepercmd.Status(home, clock.NewFake(time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)))
 	for _, want := range []string{"web", "foreman", "未部署"} { // foreman is built in
 		if !strings.Contains(got, want) {
 			t.Errorf("status lacks %q:\n%s", want, got)

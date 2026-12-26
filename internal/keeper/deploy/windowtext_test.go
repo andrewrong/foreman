@@ -37,7 +37,7 @@ func TestDeployWindowTextShowsZoneAndLocalOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	const want = "不在部署窗口（16:30-09:00 America/New_York，本地 05:30 开）"
-	if l := line(StatusText(r.home, m), "svc"); !strings.Contains(l, "部署等待中："+want) {
+	if l := line(StatusText(r.home, m, ""), "svc"); !strings.Contains(l, "部署等待中："+want) {
 		t.Fatalf("status line lacks %q: %q", want, l)
 	}
 }

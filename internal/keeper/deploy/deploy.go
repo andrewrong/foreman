@@ -191,6 +191,7 @@ func (d *Deployer) deployLocked(ctx context.Context, svcs []*services.Service, s
 }
 
 func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, manual bool) (res Result) {
+	defer supervise.Long(d.Home, d.Clock, s.LongestDeploy(manual))()
 	res = Result{Service: s.Name, From: CurrentSHA(s), Result: ResultFailed}
 	fail := func(format string, a ...any) Result {
 		res.Detail, res.NotSwitched = fmt.Sprintf(format, a...), true

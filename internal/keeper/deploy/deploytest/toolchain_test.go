@@ -87,7 +87,7 @@ func TestKeeperStatusDeployingOverFailure(t *testing.T) {
 	k := &deploy.Keeper{Home: r.Home, Clock: r.Clk, Dep: r.Dep, Sup: r.Sup, Notify: func(string) {},
 		Services: func() (map[string]*services.Service, error) { return m, nil }}
 	line := func() string {
-		for _, l := range strings.Split(deploy.StatusText(r.Home, m), "\n") {
+		for _, l := range strings.Split(deploy.StatusText(r.Home, m, ""), "\n") {
 			if strings.HasPrefix(strings.TrimSpace(l), "svc ") {
 				return l
 			}

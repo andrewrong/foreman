@@ -90,7 +90,7 @@ func (r *crashRig) crashLoop(from int) {
 }
 
 func (r *crashRig) status() string {
-	return deploy.StatusText(r.Home, map[string]*services.Service{"crash": r.S})
+	return deploy.StatusText(r.Home, map[string]*services.Service{"crash": r.S}, "")
 }
 
 const gaveUpText = "崩溃过多已停止，等待 owner 处理"

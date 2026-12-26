@@ -49,7 +49,7 @@ func TestStopStartServiceThroughKeeper(t *testing.T) {
 	if _, up := r.sup.Running(s.Name); up {
 		t.Fatal("reconcile revived an owner-stopped service")
 	}
-	if st := StatusText(r.home, map[string]*services.Service{s.Name: s}); !strings.Contains(st, "已停止（owner）") {
+	if st := StatusText(r.home, map[string]*services.Service{s.Name: s}, ""); !strings.Contains(st, "已停止（owner）") {
 		t.Fatalf("status: %q", st)
 	}
 	poll(Request{Service: s.Name, Manual: true, Start: true})
@@ -147,7 +147,7 @@ func TestDeployRespectsOwnerStop(t *testing.T) {
 	if _, up := r.sup.Running(s.Name); !up || CurrentSHA(s) != v2 {
 		t.Fatalf("start: up %v, current %s, want %s", up, CurrentSHA(s), v2)
 	}
-	if st := StatusText(r.home, map[string]*services.Service{s.Name: s}); strings.Contains(st, "已停止") {
+	if st := StatusText(r.home, map[string]*services.Service{s.Name: s}, ""); strings.Contains(st, "已停止") {
 		t.Fatalf("status after start: %q", st)
 	}
 }

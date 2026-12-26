@@ -786,6 +786,7 @@ tests:
 - {"name":"test:idle-mirror-refresh-runs-from-the-loop","covers":["D-190"]}
 - {"name":"test:idle-mirror-refresh-stops-with-the-daemon","covers":["D-190"]}
 - {"name":"test:idle-notice-once-per-state-entry","covers":["D-362","D-363"]}
+- {"name":"test:image-upgrade-extends-round-deadline","covers":["D-628"]}
 - {"name":"test:inbox-acceptance-command-parse","covers":["D-451"]}
 - {"name":"test:inbox-bundle-programs-checked","covers":["D-598"]}
 - {"name":"test:inbox-moves-staged-attachments","covers":["D-526"]}
@@ -906,8 +907,13 @@ tests:
 - {"name":"test:keeper-state-write-on-change","covers":["D-488"]}
 - {"name":"test:keeper-status-deploying-over-failure","covers":["D-417"]}
 - {"name":"test:keeper-status-failed-deploy","covers":["D-415"]}
+- {"name":"test:keeper-status-first-round-hung","covers":["D-628"]}
+- {"name":"test:keeper-status-long-deploy-not-stalled","covers":["D-628"]}
+- {"name":"test:keeper-status-long-restart-not-stalled","covers":["D-628"]}
 - {"name":"test:keeper-status-shows-live-vs-merged","covers":["D-171"]}
+- {"name":"test:keeper-status-shows-stalled-round","covers":["D-628"]}
 - {"name":"test:keeper-status-shows-unavailable-service","covers":["D-326"]}
+- {"name":"test:keeper-status-unchanged-without-evidence","covers":["D-628"]}
 - {"name":"test:keeper-status-unknown-when-ps-fails","covers":["D-369"]}
 - {"name":"test:keeper-stop-grace-per-service","covers":["D-171"]}
 - {"name":"test:keeper-tailnet-builtin-web","covers":["D-511"]}
@@ -1158,6 +1164,7 @@ tests:
 - {"name":"test:owner-outcome-shared-signature-is-foreman-problem","covers":["D-382","D-456"]}
 - {"name":"test:owner-remind-says-what-to-do","covers":["D-382"]}
 - {"name":"test:package-manager-detects-bun","covers":["D-349"]}
+- {"name":"test:parked-switch-extends-round-deadline","covers":["D-628"]}
 - {"name":"test:peek-discover-targets","covers":["D-490"]}
 - {"name":"test:peek-docker-way-status","covers":["D-493"]}
 - {"name":"test:peek-health-checks","covers":["D-501"]}
@@ -1762,6 +1769,7 @@ tests:
 - {"name":"test:status-render-shows-tools-line","covers":["D-559"]}
 - {"name":"test:status-render-stuck-error","covers":["D-509"]}
 - {"name":"test:status-render-up","covers":["D-586"]}
+- {"name":"test:status-reports-stalled-keeper","covers":["D-628"]}
 - {"name":"test:status-reports-token-usage","covers":["D-504"]}
 - {"name":"test:status-shows-cache-size","covers":["D-385"]}
 - {"name":"test:status-shows-check-problem","covers":["D-480"]}

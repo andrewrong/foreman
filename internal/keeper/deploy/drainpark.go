@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
 
 // ResultDraining is what Deploy and Restart return for a switch that waits for
@@ -68,7 +69,9 @@ func (d *Deployer) Advance(ctx context.Context) []Result {
 			continue
 		}
 		delete(d.parked, n)
+		done := supervise.Long(d.Home, d.Clock, job.s.LongestDeploy(false))
 		r := job.finish(ctx)
+		done()
 		r.Manual = job.manual
 		record(job.s, r, job.start, d.Clock.Now())
 		delete(d.busyWaits, n)

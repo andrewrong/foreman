@@ -30,7 +30,7 @@ func TestStatusShowsManualWait(t *testing.T) {
 	m := map[string]*services.Service{s.Name: s}
 	var during []string
 	r.dep.Wait = func(_ context.Context, d time.Duration) error {
-		during = append(during, StatusText(r.home, m))
+		during = append(during, StatusText(r.home, m, ""))
 		r.clk.Advance(d)
 		return nil
 	}
@@ -47,7 +47,7 @@ func TestStatusShowsManualWait(t *testing.T) {
 	if l := line(during[0], s.Name); !strings.Contains(l, "手动部署") || !strings.Contains(l, "等待中：等空闲（已等") {
 		t.Fatalf("a waiting manual deploy is not in status: %q", l)
 	}
-	if l := line(StatusText(r.home, m), s.Name); strings.Contains(l, "等待中") || strings.Contains(l, "进行中") {
+	if l := line(StatusText(r.home, m, ""), s.Name); strings.Contains(l, "等待中") || strings.Contains(l, "进行中") {
 		t.Fatalf("status still shows the finished deploy as waiting: %q", l)
 	}
 }
@@ -65,7 +65,7 @@ func TestStatusClearsWaitWhenDeployed(t *testing.T) {
 	var mid string
 	r.dep.Wait = func(_ context.Context, d time.Duration) error {
 		if mid == "" && CurrentSHA(b) != "" { // b is switched and settling; a is live and recorded
-			mid = StatusText(r.home, m)
+			mid = StatusText(r.home, m, "")
 		}
 		r.clk.Advance(d)
 		return nil
@@ -86,7 +86,7 @@ func TestStatusClearsWaitWhenDeployed(t *testing.T) {
 	if l := line(mid, "b"); !strings.Contains(l, "未部署") && !strings.Contains(l, "部署中") {
 		t.Fatalf("a switched but unrecorded deploy is not shown as running: %q", l)
 	}
-	if st := StatusText(r.home, m); strings.Contains(st, "等待中") || strings.Contains(st, "进行中") {
+	if st := StatusText(r.home, m, ""); strings.Contains(st, "等待中") || strings.Contains(st, "进行中") {
 		t.Fatalf("status after the batch: %q", st)
 	}
 }
@@ -103,7 +103,7 @@ func TestStatusShowsCheckProblem(t *testing.T) {
 	since := time.Date(2026, 3, 4, 5, 6, 0, 0, time.Local)
 	supervise.WriteChecks(m["sick"].Dir, supervise.CheckState{Problems: map[string]supervise.CheckProblem{
 		"health_fail": {Since: since, Detail: "健康检查已连续失败 3 次"}}})
-	st := StatusText(home, m)
+	st := StatusText(home, m, "")
 	if l, want := line(st, "sick"), "；检查问题：健康检查已连续失败 3 次（自 03-04 05:06）"; !strings.HasSuffix(l, want) {
 		t.Fatalf("sick line %q lacks %q", l, want)
 	}
