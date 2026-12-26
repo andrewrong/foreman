@@ -1358,3 +1358,10 @@ decisions:
     enforced_by: "test:forge-workflows-read；test:forge-workflows-read-unreadable-repo；test:onboard-unreadable-repo-files-no-rectification"
     status: active
     # end D-633
+  - id: D-634
+    date: 2026-12-26
+    amends: D-287
+    statement: "（任务 646；owner 批准修两处 privguard 误报，其余一律不放宽。事因：① 带 path 条件的 gitleaks 规则在任何文件上都命中（.ts 里形似密码的一行被 hashicorp-tf-password 拒绝）；② 浏览器 User-Agent 里的四段版本号被当作 IPv4。）① 规则自身的 path 条件按 gitleaks 语义执行：扫描文件内容时（推送前检查、verify、预演全树扫描、接入基线与 privguard scan）只作用于路径匹配的文件；推送前检查用文件路径匹配，发现里仍显示 路径@短sha；git 在 diff 头里转义的文件名先还原。没有文件的文本（提交信息、PR 标题与正文、Redact 与各脱敏调用）照旧应用全部规则。② 修订 D-287 ① 中『规则内与全局 allowlist 的 paths 按 gitleaks 语义执行』一句：paths 不执行（此前代码也从未执行），带 paths 条件的 allowlist 项视该条件为不满足；原因是启用会让一些普通源码与配置文件完全不被扫描（例如 bootstrap*.js、env/lib/、vendor/、锁文件、go.mod），与 privguard P1『不允许路径通配』一致。regexes、stopwords 照旧。③ P2 的 ipv4：紧跟浏览器产品名与斜杠（Chrome、HeadlessChrome、Chromium、CriOS、Edg、EdgA、OPR）的四段版本号不算命中；产品名须独立（前面是行首、空白、引号、括号或分号），版本号后是行尾、空白、引号、括号、分号、逗号或反斜杠；其他地址（URL、host/地址、其他名字加斜杠、带端口、同一行的另一个地址）照旧命中；脱敏输出不变（仍遮盖版本号）。未覆盖：hashicorp-tf-password 按上游只认 .tf 与 .hcl，.tfvars、.tf.tmpl 等文件里的同类赋值不再由该规则拒绝（通用规则只提示）。"
+    enforced_by: "test:push-gate-applies-gitleaks-rule-path；test:privguard-gitleaks-rule-paths；test:privguard-gitleaks-path-allowlists-stay-off；test:scan-tree-applies-gitleaks-rule-path；test:rehearsal-privguard-rule-paths；test:push-gate-passes-browser-version-not-addresses；test:privguard-redact-still-covers-browser-version"
+    status: active
+    # end D-634

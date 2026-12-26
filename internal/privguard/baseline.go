@@ -162,7 +162,7 @@ func scanWorkers(base, termSc *Scanner, t *tally) (jobs chan scanJob, wait func(
 			defer wg.Done()
 			for j := range jobs {
 				text := string(j.text)
-				fs := base.ScanText(j.name, text)
+				fs := base.scanText(j.name, j.name, text)
 				if termSc != nil {
 					fs = append(fs, termSc.ScanText(j.name, text)...)
 				}

@@ -46,21 +46,18 @@ type tomlFile struct {
 	Rules     []tomlRule
 }
 
-// allow is a compiled allowlist.
+// allow is a compiled allowlist. Path allowlists are not applied (D-634): no
+// file escapes the content rules, so a paths criterion is never met.
 type allow struct {
-	paths, regexes []*regexp.Regexp
-	stops          []string
-	target         string // secret (default), match or line
-	and            bool
+	paths   bool // the allowlist has a paths criterion
+	regexes []*regexp.Regexp
+	stops   []string
+	target  string // secret (default), match or line
+	and     bool
 }
 
 func compileAllow(a tomlAllow) allow {
-	out := allow{stops: lowerAll(a.Stopwords), target: a.RegexTarget, and: strings.EqualFold(a.Condition, "AND")}
-	for _, p := range a.Paths {
-		if re, err := regexp.Compile(p); err == nil {
-			out.paths = append(out.paths, re)
-		}
-	}
+	out := allow{paths: len(a.Paths) > 0, stops: lowerAll(a.Stopwords), target: a.RegexTarget, and: strings.EqualFold(a.Condition, "AND")}
 	for _, p := range a.Regexes {
 		if re, err := regexp.Compile(p); err == nil {
 			out.regexes = append(out.regexes, re)
@@ -86,13 +83,11 @@ func anyMatch(res []*regexp.Regexp, s string) bool {
 	return false
 }
 
-// excuses reports whether the allowlist clears a finding in file name, whose
-// secret is secret, whole match match, on line.
-func (a allow) excuses(name, secret, match, line string) bool {
+// excuses reports whether the allowlist clears a finding whose secret is
+// secret, whole match match, on line.
+func (a allow) excuses(secret, match, line string) bool {
 	var crit []bool
-	if len(a.paths) > 0 && name != "" {
-		crit = append(crit, anyMatch(a.paths, name))
-	} else if len(a.paths) > 0 {
+	if a.paths {
 		crit = append(crit, false)
 	}
 	if len(a.regexes) > 0 {
@@ -227,10 +222,11 @@ func (g *glSet) withKeywordsIn(text string) *glSet {
 	return cp
 }
 
-// scan applies one rule to line (file name may be empty: Redact and the
-// line redactors have none).
-func (g *glSet) scan(r *glRule, name, line string) []hit {
-	if r.compile() != nil || (r.path != nil && name != "" && !r.path.MatchString(name)) {
+// scan applies one rule to line of the file at path. A rule with a path
+// condition applies to matching files only; path may be empty (PR text, Redact
+// and the line redactors have none), and then every rule applies.
+func (g *glSet) scan(r *glRule, path, line string) []hit {
+	if r.compile() != nil || (r.path != nil && path != "" && !r.path.MatchString(path)) {
 		return nil
 	}
 	var out []hit
@@ -243,7 +239,7 @@ func (g *glSet) scan(r *glRule, name, line string) []hit {
 		if r.raw.Entropy != 0 && shannon(secret) <= r.raw.Entropy {
 			continue
 		}
-		if g.global.excuses(name, secret, match, line) || g.global.excusedPath(name) || r.excused(name, secret, match, line) {
+		if g.global.excuses(secret, match, line) || r.excused(secret, match, line) {
 			continue
 		}
 		out = append(out, hit{rule: RuleSecrets, kind: r.id, secret: true, s: s, e: e})
@@ -266,25 +262,22 @@ func (r *glRule) secretSpan(m []int) (int, int) {
 }
 
 // excused reports whether one of the rule's own allowlists clears the hit.
-func (r *glRule) excused(name, secret, match, line string) bool {
+func (r *glRule) excused(secret, match, line string) bool {
 	for _, a := range r.allow {
-		if a.excuses(name, secret, match, line) {
+		if a.excuses(secret, match, line) {
 			return true
 		}
 	}
 	return false
 }
 
-// excusedPath reports whether the file is in the global path allowlist.
-func (a allow) excusedPath(name string) bool { return name != "" && anyMatch(a.paths, name) }
-
 // blockingHits are the known-format hits in line.
-func (g *glSet) blockingHits(name, line string) []hit {
+func (g *glSet) blockingHits(path, line string) []hit {
 	low := strings.ToLower(line)
 	var out []hit
 	for _, r := range g.blocking {
 		if r.hasKeyword(low) {
-			out = append(out, g.scan(r, name, line)...)
+			out = append(out, g.scan(r, path, line)...)
 		}
 	}
 	return out

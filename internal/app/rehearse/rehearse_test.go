@@ -229,3 +229,17 @@ func TestRehearsalKeeperBuildStartFailureIsForeman(t *testing.T) {
 		t.Fatalf("a build that ran and failed is the project's, naming the argv: %+v", st)
 	}
 }
+
+// D-634: the full-tree scan applies a gitleaks rule's path condition and reads
+// a browser version as a version.
+func TestRehearsalPrivguardRulePaths(t *testing.T) {
+	line := "pass" + "word = \"fake_value_" + "12345\"\n"
+	ok := gitRepo(t, map[string]string{"a.ts": line, "ua.ts": "const ua = 'Chrome/" + "138.0." + "0.0'\n"})
+	if st := StrictTree(context.Background(), checkoutOf(t, ok), nil); !st.OK {
+		t.Fatalf("rehearsal scan must pass: %s", st.Detail)
+	}
+	bad := gitRepo(t, map[string]string{"main.tf": line})
+	if st := StrictTree(context.Background(), checkoutOf(t, bad), nil); st.OK || !strings.Contains(st.Detail, "hashicorp-tf-password") {
+		t.Fatalf("a .tf password must still be refused: %+v", st)
+	}
+}

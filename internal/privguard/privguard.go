@@ -73,6 +73,9 @@ type rule struct {
 	secret bool // true: the inline marker cannot exempt it
 	// keep decides on a candidate span [s,e) of line; nil keeps all.
 	keep func(line string, s, e int) bool
+	// mask blanks what a scan must not report, keeping offsets; redaction
+	// matches the line as it is.
+	mask func(line string) string
 }
 
 func (r rule) may(s string) bool { return r.pre == nil || r.pre(s) }
@@ -153,20 +156,24 @@ func (sc *Scanner) Scan(name string, content []byte) []Finding {
 	if skipsText(strings.ToLower(path.Ext(name)), content, out) {
 		return out // refused or a binary asset; not read line by line
 	}
-	return append(out, sc.ScanText(name, string(content))...)
+	return append(out, sc.scanText(name, name, string(content))...)
 }
 
 var allowMarker = regexp.MustCompile(`privguard:allow\s+([A-Za-z0-9_-]+)`)
 
-// ScanText applies the P1/P2 text rules only (commit messages, PR text).
-func (sc *Scanner) ScanText(name, text string) []Finding {
+// ScanText applies the P1/P2 text rules only (commit messages, PR text): text
+// of no file, so a rule's path condition does not restrict it.
+func (sc *Scanner) ScanText(name, text string) []Finding { return sc.scanText("", name, text) }
+
+// scanText scans the text of the file at path ("" for none), reported as name.
+func (sc *Scanner) scanText(path, name, text string) []Finding {
 	sc = sc.matching(text)
 	if len(sc.rules) == 0 && len(sc.gl.blocking) == 0 && len(sc.own) == 0 {
 		return nil
 	}
 	var out []Finding
 	for i, line := range strings.Split(text, "\n") {
-		out = append(out, sc.scanLine(name, i+1, line)...)
+		out = append(out, sc.scanLine(path, name, i+1, line)...)
 	}
 	return out
 }
@@ -194,14 +201,15 @@ func (sc *Scanner) matching(text string) *Scanner {
 	return &cp
 }
 
-// scanLine applies the text rules to one line reported as name:lineNo.
-func (sc *Scanner) scanLine(name string, lineNo int, line string) []Finding {
+// scanLine applies the text rules to one line of the file at path ("" for
+// none), reported as name:lineNo.
+func (sc *Scanner) scanLine(path, name string, lineNo int, line string) []Finding {
 	var out []Finding
 	allowed, glAllowed := false, strings.Contains(line, gitleaksAllow)
 	if m := allowMarker.FindStringSubmatch(line); m != nil && sc.reasons[m[1]] {
 		allowed = true
 	}
-	for _, h := range sc.hits(line) {
+	for _, h := range sc.find(path, line, true) {
 		if allowed && !h.secret {
 			continue
 		}
@@ -244,15 +252,24 @@ type hit struct {
 	s, e       int
 }
 
-// hits returns the non-overlapping matches in line, sorted by start. When two
+// hits are the matches to redact in a line of no file.
+func (sc *Scanner) hits(line string) []hit { return sc.find("", line, false) }
+
+// find returns the non-overlapping matches in line, sorted by start. When two
 // matches overlap they merge into one (the earlier start decides the kind).
-func (sc *Scanner) hits(line string) []hit {
+// path is the file the line is from ("" for none); scanning applies the rules'
+// scan-only masks.
+func (sc *Scanner) find(path, line string, scanning bool) []hit {
 	var hs []hit
 	for _, r := range sc.rules {
 		if !r.may(line) {
 			continue
 		}
-		for _, m := range r.re.FindAllStringSubmatchIndex(line, -1) {
+		text := line
+		if scanning && r.mask != nil {
+			text = r.mask(line)
+		}
+		for _, m := range r.re.FindAllStringSubmatchIndex(text, -1) {
 			s, e := m[0], m[1]
 			if len(m) >= 4 && m[2] >= 0 {
 				s, e = m[2], m[3]
@@ -263,7 +280,7 @@ func (sc *Scanner) hits(line string) []hit {
 			hs = append(hs, hit{rule: r.rule, kind: r.kind, secret: r.secret, s: s, e: e})
 		}
 	}
-	hs = append(hs, sc.gl.blockingHits("", line)...)
+	hs = append(hs, sc.gl.blockingHits(path, line)...)
 	for _, o := range sc.own {
 		for from := 0; ; {
 			i := strings.Index(line[from:], o)
@@ -299,13 +316,14 @@ func Fingerprint(match string) string {
 // key/secret/token/password context (the gitleaks generic rule). They never
 // block, are not masked and never carry the value; the caller records them
 // (D-287). Lines that already hold a blocking hit are not repeated here.
+// name is the path of the file text is from.
 func (sc *Scanner) Advise(name, text string) []Finding {
 	if !sc.gl.generic.hasKeyword(strings.ToLower(text)) {
 		return nil
 	}
 	var out []Finding
 	for i, line := range strings.Split(text, "\n") {
-		if !strings.Contains(line, gitleaksAllow) && len(sc.gl.scan(sc.gl.generic, "", line)) > 0 && len(sc.hits(line)) == 0 {
+		if !strings.Contains(line, gitleaksAllow) && len(sc.gl.scan(sc.gl.generic, "", line)) > 0 && len(sc.find(name, line, true)) == 0 {
 			out = append(out, Finding{Rule: RuleSecrets, Kind: genericKind, File: name, Line: i + 1})
 		}
 	}

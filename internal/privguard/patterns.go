@@ -35,7 +35,7 @@ func builtinRules() []rule {
 		{rule: RuleIdentity, kind: "email", re: regexp.MustCompile(
 			`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`), pre: contains(`@`), keep: notPlaceholderEmail},
 		{rule: RuleIdentity, kind: "ipv4", re: regexp.MustCompile(
-			`(?:^|[^\w.])(` + ipv4 + `(?::\d{1,5})?)(?:$|[^\w])`), pre: hasDigitDotDigit, keep: validIPv4},
+			`(?:^|[^\w.])(` + ipv4 + `(?::\d{1,5})?)(?:$|[^\w])`), pre: hasDigitDotDigit, keep: validIPv4, mask: maskBrowserVersions},
 		{rule: RuleIdentity, kind: "host-port", re: regexp.MustCompile(
 			`(?:^|[^\w.-])((?:localhost|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}):\d{2,5})\b`),
 			pre: hasColonDigits, keep: func(l string, s, e int) bool { return notFileLine(l, s, e) && notReservedHostPort(l, s, e) }},
@@ -104,6 +104,23 @@ func notPlaceholderEmail(line string, s, e int) bool {
 	}
 	domain := strings.ToLower(line[s:e])
 	return !reservedHost(domain[strings.LastIndexByte(domain, '@')+1:])
+}
+
+// browserVersionRE is a four-part version after a browser's User-Agent product
+// token (D-634). The token stands alone (not part of a longer word, host or URL
+// path) and nothing such as a port follows the version.
+var browserVersionRE = regexp.MustCompile(`((?:^|[\s"'\x60(;])(?:Chrome|HeadlessChrome|Chromium|CriOS|Edg|EdgA|OPR)/)` +
+	`\d{1,3}(?:\.\d{1,3}){3}($|[\s"'\x60);,\\])`)
+
+// maskBrowserVersions replaces each such version with as many "x".
+func maskBrowserVersions(line string) string {
+	for {
+		m := browserVersionRE.FindStringSubmatchIndex(line)
+		if m == nil {
+			return line
+		}
+		line = line[:m[3]] + strings.Repeat("x", m[4]-m[3]) + line[m[4]:]
+	}
 }
 
 // validIPv4 keeps well-formed addresses except the reserved ones (reservedHost:
