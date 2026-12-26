@@ -18,11 +18,16 @@ const (
 // DefaultMigratePaths is what migrate_paths means when it is not written.
 func DefaultMigratePaths() []string { return []string{"migrations/"} }
 
-// window is a daily time range in a zone; from == to is not allowed.
+// window is when automatic deploys may start: a daily time range in a zone,
+// which another range replaces on Saturday and Sunday of that zone (D-639).
 type window struct {
-	from, to int // minutes after midnight
-	zone     *time.Location
+	day     span
+	weekend *span
+	zone    *time.Location
 }
+
+// span is a range of minutes after midnight; from > to crosses midnight.
+type span struct{ from, to int }
 
 func parseClock(s string) (int, error) {
 	t, err := time.Parse("15:04", strings.TrimSpace(s))
@@ -32,27 +37,48 @@ func parseClock(s string) (int, error) {
 	return t.Hour()*60 + t.Minute(), nil
 }
 
-func parseWindow(spec, zone string) (*window, error) {
+// parseSpan reads the HH:MM-HH:MM value of key; from == to is not allowed.
+// With endOfDay the end may be 24:00, so that a range can hold the whole day.
+func parseSpan(key, spec string, endOfDay bool) (sp span, err error) {
+	a, b, ok := strings.Cut(spec, "-")
+	if !ok {
+		return sp, fmt.Errorf("%s %q is not HH:MM-HH:MM", key, spec)
+	}
+	if sp.from, err = parseClock(a); err != nil {
+		return sp, fmt.Errorf("%s: %w", key, err)
+	}
+	if endOfDay && strings.TrimSpace(b) == "24:00" {
+		sp.to = 24 * 60
+	} else if sp.to, err = parseClock(b); err != nil {
+		return sp, fmt.Errorf("%s: %w", key, err)
+	}
+	if sp.from == sp.to {
+		return sp, fmt.Errorf("%s %q is empty", key, spec)
+	}
+	return sp, nil
+}
+
+func parseWindow(spec, weekend, zone string) (*window, error) {
 	if spec == "" {
 		if zone != "" {
 			return nil, errors.New("deploy_zone needs deploy_window")
 		}
+		if weekend != "" {
+			return nil, errors.New("deploy_window_weekend needs deploy_window")
+		}
 		return nil, nil
-	}
-	a, b, ok := strings.Cut(spec, "-")
-	if !ok {
-		return nil, fmt.Errorf("deploy_window %q is not HH:MM-HH:MM", spec)
 	}
 	w := &window{zone: time.Local}
 	var err error
-	if w.from, err = parseClock(a); err != nil {
-		return nil, fmt.Errorf("deploy_window: %w", err)
+	if w.day, err = parseSpan("deploy_window", spec, false); err != nil {
+		return nil, err
 	}
-	if w.to, err = parseClock(b); err != nil {
-		return nil, fmt.Errorf("deploy_window: %w", err)
-	}
-	if w.from == w.to {
-		return nil, fmt.Errorf("deploy_window %q is empty", spec)
+	if weekend != "" {
+		sp, err := parseSpan("deploy_window_weekend", weekend, true)
+		if err != nil {
+			return nil, err
+		}
+		w.weekend = &sp
 	}
 	if zone != "" {
 		if w.zone, err = time.LoadLocation(zone); err != nil {
@@ -63,59 +89,80 @@ func parseWindow(spec, zone string) (*window, error) {
 }
 
 // InWindow reports whether an automatic deploy may start at now; a service
-// with no deploy_window is always inside.
+// with no deploy_window is always inside. The calendar day of now decides
+// which range applies, not the day a range crossing midnight began.
 func (s *Service) InWindow(now time.Time) bool {
 	w := s.window
 	if w == nil {
 		return true
 	}
 	t := now.In(w.zone)
-	m := t.Hour()*60 + t.Minute()
-	if w.from < w.to {
-		return m >= w.from && m < w.to
+	sp := w.day
+	if d := t.Weekday(); w.weekend != nil && (d == time.Saturday || d == time.Sunday) {
+		sp = *w.weekend
 	}
-	return m >= w.from || m < w.to // crosses midnight
+	m := t.Hour()*60 + t.Minute()
+	if sp.from < sp.to {
+		return m >= sp.from && m < sp.to
+	}
+	return m >= sp.from || m < sp.to // crosses midnight
+}
+
+// opens says the window goes from closed to open at the minute t.
+func (s *Service) opens(t time.Time) bool {
+	return s.InWindow(t) && !s.InWindow(t.Add(-time.Minute))
+}
+
+// nextOpening is the first minute after now at which the window opens. It walks
+// the clock, so that joined ranges and DST changes need no rules of their own;
+// every weekday has both states, so this walk and the one back end.
+func (s *Service) nextOpening(now time.Time) time.Time {
+	t := now.Truncate(time.Minute).Add(time.Minute)
+	for !s.opens(t) {
+		t = t.Add(time.Minute)
+	}
+	return t.In(s.window.zone)
 }
 
 // WindowStart is when the window the service is in or waits for opens (D-438):
 // the latest opening while now is inside it, the next one while outside. false
 // when the service has no deploy_window.
 func (s *Service) WindowStart(now time.Time) (time.Time, bool) {
-	w := s.window
-	if w == nil {
+	if s.window == nil {
 		return time.Time{}, false
 	}
-	t := now.In(w.zone)
-	open := time.Date(t.Year(), t.Month(), t.Day(), w.from/60, w.from%60, 0, 0, w.zone)
-	switch {
-	case s.InWindow(now) && open.After(t): // opened yesterday, window crosses midnight
-		open = time.Date(t.Year(), t.Month(), t.Day()-1, w.from/60, w.from%60, 0, 0, w.zone)
-	case !s.InWindow(now) && !open.After(t):
-		open = time.Date(t.Year(), t.Month(), t.Day()+1, w.from/60, w.from%60, 0, 0, w.zone)
+	if !s.InWindow(now) {
+		return s.nextOpening(now), true
 	}
-	return open, true
+	t := now.Truncate(time.Minute)
+	for !s.opens(t) {
+		t = t.Add(-time.Minute)
+	}
+	return t.In(s.window.zone), true
 }
 
-// WindowText is the deploy window as shown to the owner (D-437): the range with
-// its zone, and when it next opens in now's own (local) zone. A window written
+// WindowText is the deploy window as shown to the owner (D-437): the ranges with
+// their zone, and when it next opens in now's own (local) zone. A window written
 // without a zone is in local time. Empty when the service has no window.
 func (s *Service) WindowText(now time.Time) string {
 	w := s.window
 	if w == nil {
 		return ""
 	}
-	zone := s.DeployZone
+	ranges, zone, layout := s.DeployWindow, s.DeployZone, "15:04"
 	if zone == "" {
 		zone = "（本地时区）"
 	} else {
 		zone = " " + zone
 	}
-	t := now.In(w.zone)
-	open := time.Date(t.Year(), t.Month(), t.Day(), w.from/60, w.from%60, 0, 0, w.zone)
-	if !open.After(t) {
-		open = time.Date(t.Year(), t.Month(), t.Day()+1, w.from/60, w.from%60, 0, 0, w.zone)
+	open := s.nextOpening(now)
+	if w.weekend != nil {
+		ranges += "，周末 " + s.DeployWindowWeekend
+		if open.Sub(now) >= 24*time.Hour {
+			layout = "01-02 15:04" // the clock time alone would mean tomorrow
+		}
 	}
-	return fmt.Sprintf("%s%s，本地 %s 开", s.DeployWindow, zone, open.In(now.Location()).Format("15:04"))
+	return fmt.Sprintf("%s%s，本地 %s 开", ranges, zone, open.In(now.Location()).Format(layout))
 }
 
 // BusyCodes are the exit codes of busy_check that mean "busy".
@@ -179,7 +226,7 @@ func (s *Service) finishDeploy() error {
 		errs = append(errs, errors.New("exclusive needs health"))
 	}
 	var err error
-	if s.window, err = parseWindow(s.DeployWindow, s.DeployZone); err != nil {
+	if s.window, err = parseWindow(s.DeployWindow, s.DeployWindowWeekend, s.DeployZone); err != nil {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)

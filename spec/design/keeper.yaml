@@ -45,6 +45,7 @@ declaration:
     - { key: migrate_paths, rule: "新增：自上线版本以来这些路径有改动才执行 migrate，默认 [migrations/]；无法判断（还没有上线版本、上线提交不在工作区）按有改动处理" }
     - { key: migrate_timeout, rule: "新增：migrate 的时限，默认 10m" }
     - { key: deploy_window, rule: "新增：HH:MM-HH:MM（可跨午夜），自动部署只在窗口内开始；deploy_zone 为 IANA 时区，默认本地；owner 手动部署不受限" }
+    - { key: deploy_window_weekend, rule: "D-639：HH:MM-HH:MM（结束可写 24:00，00:00-24:00 即全天），deploy_zone 时区的周六、周日用它代替 deploy_window（按当下时刻的日历日取哪一个，可跨午夜）；需要 deploy_window；不写则行为不变" }
     - { key: exclusive, rule: "新增：切换前若不归 keeper 看护的进程已在 health 地址上应答（任何状态码）则拒绝，防止交接期间两个实例抢端口或 IB 会话；需要 health" }
 
 deploy:

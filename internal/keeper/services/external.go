@@ -33,6 +33,7 @@ func (s *Service) finishExternal(home string) error {
 		{"migrate_paths", len(s.MigratePaths) > 0}, {"migrate_timeout", s.MigrateTimeoutS != ""}, {"exclusive", s.Exclusive},
 		{"stop_grace", s.StopGraceS != ""}, {"busy_exit", len(s.BusyExit) > 0}, {"busy_max", s.BusyMaxS != ""},
 		{"ci_workflows", len(s.CIWorkflows) > 0}, {"deploy_window", s.DeployWindow != ""}, {"deploy_zone", s.DeployZone != ""},
+		{"deploy_window_weekend", s.DeployWindowWeekend != ""},
 		{"settle_wait", s.SettleWaitS != ""}, {"settle_every", s.SettleEveryS != ""}, {"settle_ok", s.SettleOK != 0},
 		{"settle_ignore_health", s.SettleIgnoreHlth}, {"keep", s.Keep != 0}, {"share_build", s.ShareBuild}, {"log_max", s.LogMax != 0},
 	} {

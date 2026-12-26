@@ -24,9 +24,12 @@ func stallWorld(t *testing.T, deploy string) (owner []string, mainNotes int, win
 
 // stallWorldWindow is stallWorld with a deploy window the service has: window
 // gets the clock's now and returns the toml lines of the window (UTC).
-func stallWorldWindow(t *testing.T, deploy string, window func(now time.Time) string) (owner []string, mainNotes int, win *FakeMainWindow) {
+func stallWorldWindow(t *testing.T, deploy string, window func(now time.Time) string, skip ...time.Duration) (owner []string, mainNotes int, win *FakeMainWindow) {
 	t.Helper()
 	s := NewScenarioSeeded(t, NoSeed)
+	for _, d := range skip {
+		s.Clk.Advance(d)
+	}
 	cfgDir := filepath.Join(s.Cfg.Home, "config")
 	toml := "[services.widgets]\nway = \"docker\"\nrepo = \"" + s.Cfg.Repo.String() + "\"\ndeploy = \"" + deploy + "\"\n"
 	if window != nil {
@@ -111,5 +114,22 @@ func TestStallLiveGraceRunsFromWindowOpening(t *testing.T) {
 	})
 	if notes != 0 || len(owner) != 0 {
 		t.Fatalf("owner notices %q, main notes %d", owner, notes)
+	}
+}
+
+// test:stall-live-grace-runs-from-weekend-opening (D-639): the harness starts
+// on a Friday 08:00 UTC; on Saturday the daily window is still ahead and only
+// the weekend one is open. The grace (one hour) runs from its opening at 00:00:
+// half an hour later nothing is told, eight hours later the merge is.
+func TestStallLiveGraceRunsFromWeekendOpening(t *testing.T) {
+	t.Parallel()
+	for skip, told := range map[time.Duration]int{16*time.Hour + 30*time.Minute: 0, 24 * time.Hour: 1} {
+		owner, notes, _ := stallWorldWindow(t, "auto", func(now time.Time) string {
+			return "deploy_window = \"" + hhmm(now.Add(time.Hour)) + "-" + hhmm(now.Add(5*time.Hour)) +
+				"\"\ndeploy_zone = \"UTC\"\ndeploy_window_weekend = \"00:00-24:00\"\n"
+		}, skip)
+		if notes != told || len(owner) != 0 {
+			t.Errorf("after %s: owner notices %q, main notes %d, want %d", skip, owner, notes, told)
+		}
 	}
 }

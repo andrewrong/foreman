@@ -871,6 +871,7 @@ tests:
 - {"name":"test:keeper-deploy-rollback","covers":["D-136"]}
 - {"name":"test:keeper-deploy-window","covers":["D-171"]}
 - {"name":"test:keeper-deploys-by-diff-since-live","covers":["D-171"]}
+- {"name":"test:keeper-deploys-in-weekend-window","covers":["D-639"]}
 - {"name":"test:keeper-deploys-services-of-one-request","covers":["D-498"]}
 - {"name":"test:keeper-docker-deploy-reports-live","covers":["D-416"]}
 - {"name":"test:keeper-docker-env-edit-recreates","covers":["D-474"]}
@@ -1609,8 +1610,12 @@ tests:
 - {"name":"test:serve-trims-cache-daily","covers":["D-385"]}
 - {"name":"test:services-lifecycle-validated","covers":["D-140"]}
 - {"name":"test:services-project-deploy-keys","covers":["D-171"]}
-- {"name":"test:services-window-start","covers":["D-438"]}
-- {"name":"test:services-window-text-open-time","covers":["D-437"]}
+- {"name":"test:services-weekend-window-dst","covers":["D-639"]}
+- {"name":"test:services-weekend-window-joins-weekdays","covers":["D-639"]}
+- {"name":"test:services-weekend-window-next-opening","covers":["D-639"]}
+- {"name":"test:services-weekend-window-validated","covers":["D-639"]}
+- {"name":"test:services-window-start","covers":["D-438","D-639"]}
+- {"name":"test:services-window-text-open-time","covers":["D-437","D-639"]}
 - {"name":"test:session-alive-legacy-start-ignores-caller-tz","covers":["D-418"]}
 - {"name":"test:session-alive-new-start-is-zone-free","covers":["D-418"]}
 - {"name":"test:session-alive-start-mismatch-is-dead","covers":["D-418"]}
@@ -1776,6 +1781,7 @@ tests:
 - {"name":"test:stall-dump-not-for-other-503","covers":["D-587"]}
 - {"name":"test:stall-foreman-fault-goes-to-main-window","covers":["D-427"]}
 - {"name":"test:stall-found-before-threshold-is-not-told","covers":["D-427"]}
+- {"name":"test:stall-live-grace-runs-from-weekend-opening","covers":["D-639"]}
 - {"name":"test:stall-live-grace-runs-from-window-opening","covers":["D-438"]}
 - {"name":"test:stall-live-undeployed-after-window-opens-and-grace-is-told","covers":["D-438"]}
 - {"name":"test:stall-live-waiting-for-deploy-window-is-not-told","covers":["D-438"]}

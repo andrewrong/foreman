@@ -93,7 +93,8 @@ type Service struct {
 	// the commit before it is deployed. Migrate runs once per commit, before
 	// the first switch, when a file under MigratePaths changed since the live
 	// version; MigrateTimeout bounds it. DeployWindow ("22:00-06:00", in
-	// DeployZone, default local time) limits when an automatic deploy may start.
+	// DeployZone, default local time) limits when an automatic deploy may start;
+	// DeployWindowWeekend replaces it on Saturday and Sunday (D-639).
 	StopGraceS      string   `toml:"stop_grace"`
 	BusyExit        []int    `toml:"busy_exit"`
 	BusyMaxS        string   `toml:"busy_max"`
@@ -103,6 +104,8 @@ type Service struct {
 	MigrateTimeoutS string   `toml:"migrate_timeout"`
 	DeployWindow    string   `toml:"deploy_window"`
 	DeployZone      string   `toml:"deploy_zone"`
+
+	DeployWindowWeekend string `toml:"deploy_window_weekend"`
 	// Exclusive refuses a switch while something that is not keeper's child
 	// answers on Health: a second instance would collide on the port or on a
 	// broker session (used while another manager still runs the service).

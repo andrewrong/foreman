@@ -212,7 +212,7 @@ func TestServicesDeployWindowCrossesMidnight(t *testing.T) {
 	}
 }
 
-// test:services-window-text-open-time (D-437): the window as shown to the
+// test:services-window-text-open-time (D-437, D-639): the window as shown to the
 // owner names its zone and its next opening in the clock's (local) zone; a
 // window without a zone is in local time.
 func TestServicesWindowTextOpenTime(t *testing.T) {
@@ -229,6 +229,10 @@ func TestServicesWindowTextOpenTime(t *testing.T) {
 		// no zone: the window is in the host's time.Local, so "now" is in it too
 		// and the answer does not depend on the machine's zone.
 		{"22:00-06:00", "", time.Date(2026, 12, 14, 10, 0, 0, 0, time.Local), "22:00-06:00（本地时区），本地 22:00 开"},
+		// New York DST (D-639): the fall-back hour reopens the window at 01:00
+		// EST; 02:30 does not exist on the spring day, so it opens at 03:00 EDT.
+		{"23:00-01:30", "America/New_York", time.Date(2026, 11, 1, 13, 44, 0, 0, local), "23:00-01:30 America/New_York，本地 14:00 开"},
+		{"02:30-04:00", "America/New_York", time.Date(2027, 3, 13, 17, 5, 0, 0, local), "02:30-04:00 America/New_York，本地 15:00 开"},
 	} {
 		toml := strings.Replace(projectService, `deploy_zone = "UTC"`, `deploy_zone = "`+tc.zone+`"`, 1)
 		if tc.zone == "" {
@@ -245,7 +249,7 @@ func TestServicesWindowTextOpenTime(t *testing.T) {
 	}
 }
 
-// test:services-window-start (D-438): inside the window it is the latest
+// test:services-window-start (D-438, D-639): inside the window it is the latest
 // opening, outside the next one; a service with no window has none.
 func TestServicesWindowStart(t *testing.T) {
 	t.Parallel()
@@ -256,18 +260,34 @@ func TestServicesWindowStart(t *testing.T) {
 	s := got["sched"]
 	utc := func(d, h, m int) time.Time { return time.Date(2026, 12, d, h, m, 0, 0, time.UTC) }
 	local := time.FixedZone("+08", 8*3600)
+	newYork := func(window string) *Service {
+		toml := strings.Replace(projectService, `deploy_zone = "UTC"`, `deploy_zone = "America/New_York"`, 1)
+		got, err := Parse("/h", strings.Replace(toml, `"22:00-06:00"`, `"`+window+`"`, 1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got["sched"]
+	}
 	for _, tc := range []struct {
 		name       string
 		now, start time.Time
+		window     string // in New York; empty: the 22:00-06:00 UTC of s
 	}{
-		{"outside, before tonight", utc(14, 10, 0), utc(14, 22, 0)},
-		{"outside, just after close", utc(14, 6, 0), utc(14, 22, 0)},
-		{"inside, same evening", utc(14, 23, 30), utc(14, 22, 0)},
-		{"inside, after midnight", utc(15, 2, 0), utc(14, 22, 0)},
-		{"inside at the opening minute", utc(14, 22, 0), utc(14, 22, 0)},
-		{"asked in another zone", utc(15, 2, 0).In(local), utc(14, 22, 0)},
+		// New York DST (D-639), the same two moments as the window text above
+		{name: "fall back reopens", window: "23:00-01:30", now: time.Date(2026, 11, 1, 5, 44, 0, 0, time.UTC), start: time.Date(2026, 11, 1, 6, 0, 0, 0, time.UTC)},
+		{name: "spring skips the start", window: "02:30-04:00", now: time.Date(2027, 3, 13, 9, 5, 0, 0, time.UTC), start: time.Date(2027, 3, 14, 7, 0, 0, 0, time.UTC)},
+		{name: "outside, before tonight", now: utc(14, 10, 0), start: utc(14, 22, 0)},
+		{name: "outside, just after close", now: utc(14, 6, 0), start: utc(14, 22, 0)},
+		{name: "inside, same evening", now: utc(14, 23, 30), start: utc(14, 22, 0)},
+		{name: "inside, after midnight", now: utc(15, 2, 0), start: utc(14, 22, 0)},
+		{name: "inside at the opening minute", now: utc(14, 22, 0), start: utc(14, 22, 0)},
+		{name: "asked in another zone", now: utc(15, 2, 0).In(local), start: utc(14, 22, 0)},
 	} {
-		start, ok := s.WindowStart(tc.now)
+		svc := s
+		if tc.window != "" {
+			svc = newYork(tc.window)
+		}
+		start, ok := svc.WindowStart(tc.now)
 		if !ok || !start.Equal(tc.start) {
 			t.Errorf("%s: %v %v, want %v", tc.name, start, ok, tc.start)
 		}
