@@ -141,6 +141,21 @@ func TestPushGatePasswordLiteralAllowMarker(t *testing.T) {
 	}
 }
 
+// A marker exempts the rules that honour it, not what overlaps them.
+func TestPrivguardPasswordMarkerExemptsNoOverlap(t *testing.T) {
+	sc := mustScanner(t, Config{OwnSecrets: []string{pwValue()}, AllowReasons: []string{"fixture"}})
+	marks := []string{" // gitleaks:allow", " // " + j("privguard:", "allow fixture")}
+	for _, mark := range marks {
+		if got := sc.Scan("a.go", []byte(assign("password", " = ", `"`, pwValue())+mark)); !has(got, "own-secret") {
+			t.Errorf("own secret%s: %v", mark, got)
+		}
+	}
+	addr := email()
+	if got := sc.Scan("a.go", []byte(assign("password", " = ", `"`, addr)+marks[0])); !has(got, "email") || has(got, pwKind) {
+		t.Errorf("address under gitleaks marker: %v", got)
+	}
+}
+
 func TestScanTreeRefusesPasswordLiteral(t *testing.T) {
 	r := newGateRepo(t, map[string]string{"prod.tfvars": assign("db_password", " = ", `"`, pwValue()) + "\n"})
 	hits, err := ScanTreeHits(context.Background(), r.dir, "HEAD", nil)

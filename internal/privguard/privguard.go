@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -80,7 +81,7 @@ type rule struct {
 	// the match; nil reports group 1 (or the whole match).
 	span func(line string, m []int) (s, e int, ok bool)
 	// markable: a secret rule that judges by shape, so a registered
-	// "privguard:allow" reason exempts a line, as the gitleaks marker does.
+	// "privguard:allow" reason exempts its match, as the gitleaks marker does.
 	markable bool
 }
 
@@ -215,8 +216,14 @@ func (sc *Scanner) scanLine(path, name string, lineNo int, line string) []Findin
 	if m := allowMarker.FindStringSubmatch(line); m != nil && sc.reasons[m[1]] {
 		allowed = true
 	}
-	for _, h := range sc.find(path, line, true) {
-		if allowed && (!h.secret || h.markable) {
+	hs := sc.matches(path, line, true)
+	if allowed || glAllowed {
+		// Either marker exempts the password rule's own match, before it
+		// merges: what overlaps it is judged as without that rule.
+		hs = slices.DeleteFunc(hs, func(h hit) bool { return h.markable })
+	}
+	for _, h := range mergeHits(hs) {
+		if allowed && !h.secret {
 			continue
 		}
 		if glAllowed && h.secret && !h.own {
@@ -262,11 +269,14 @@ type hit struct {
 // hits are the matches to redact in a line of no file.
 func (sc *Scanner) hits(line string) []hit { return sc.find("", line, false) }
 
-// find returns the non-overlapping matches in line, sorted by start. When two
-// matches overlap they merge into one (the earlier start decides the kind).
-// path is the file the line is from ("" for none); scanning applies the rules'
-// scan-only masks.
+// find returns the non-overlapping matches in line, sorted by start.
 func (sc *Scanner) find(path, line string, scanning bool) []hit {
+	return mergeHits(sc.matches(path, line, scanning))
+}
+
+// matches is every rule's matches in line. path is the file the line is from
+// ("" for none); scanning applies the rules' scan-only masks.
+func (sc *Scanner) matches(path, line string, scanning bool) []hit {
 	var hs []hit
 	for _, r := range sc.rules {
 		hs = append(hs, r.hits(line, scanning)...)
@@ -282,7 +292,7 @@ func (sc *Scanner) find(path, line string, scanning bool) []hit {
 			from += i + len(o)
 		}
 	}
-	return mergeHits(hs)
+	return hs
 }
 
 // hits are one rule's matches in line.
@@ -315,7 +325,9 @@ func (r rule) matched(line string, m []int) (int, int, bool) {
 	return m[0], m[1], true
 }
 
-// mergeHits sorts by start and merges overlapping matches.
+// mergeHits sorts by start and merges overlapping matches: the earlier start
+// names the result, except that a specific secret names it over the password
+// rule.
 func mergeHits(hs []hit) []hit {
 	sort.SliceStable(hs, func(i, j int) bool { return hs[i].s < hs[j].s })
 	var out []hit
@@ -328,9 +340,9 @@ func mergeHits(hs []hit) []hit {
 		last := &out[n-1]
 		last.e = max(last.e, h.e)
 		last.secret = last.secret || h.secret
-		if last.markable && !h.markable {
-			// The more specific rule names the merged hit.
-			last.rule, last.kind, last.markable = h.rule, h.kind, false
+		last.own = last.own || h.own
+		if last.kind == passwordKind && h.secret && h.kind != passwordKind {
+			last.rule, last.kind = h.rule, h.kind
 		}
 	}
 	return out
