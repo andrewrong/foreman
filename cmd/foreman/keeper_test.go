@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // test:restart-command-queues-keeper-restart (D-161, D-590): `foreman restart
@@ -85,7 +86,7 @@ func TestExternalServiceThroughForemanCommands(t *testing.T) {
 	if err != nil || all["ollama"] == nil || all["ollama"].Repo != "" {
 		t.Fatalf("load: %v %+v", err, all["ollama"])
 	}
-	if got := keepercmd.Status(home, clock.Real()); !strings.Contains(got, "ollama") || !strings.Contains(got, "外部") {
+	if got := keepercmd.Status(home, clock.NewFake(time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC))); !strings.Contains(got, "ollama") || !strings.Contains(got, "外部") {
 		t.Fatalf("status:\n%s", got)
 	}
 	t.Setenv("FOREMAN_HOME", home)
