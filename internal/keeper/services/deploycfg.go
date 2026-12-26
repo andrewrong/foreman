@@ -108,12 +108,17 @@ func (s *Service) InWindow(now time.Time) bool {
 	return m >= sp.from || m < sp.to // crosses midnight
 }
 
-// nextOpening is the first minute after now at which the window goes from
-// closed to open. It walks the clock, so that joined ranges and DST changes
-// need no rules of their own; every weekday has both states, so it ends.
+// opens says the window goes from closed to open at the minute t.
+func (s *Service) opens(t time.Time) bool {
+	return s.InWindow(t) && !s.InWindow(t.Add(-time.Minute))
+}
+
+// nextOpening is the first minute after now at which the window opens. It walks
+// the clock, so that joined ranges and DST changes need no rules of their own;
+// every weekday has both states, so this walk and the one back end.
 func (s *Service) nextOpening(now time.Time) time.Time {
 	t := now.Truncate(time.Minute).Add(time.Minute)
-	for !s.InWindow(t) || s.InWindow(t.Add(-time.Minute)) {
+	for !s.opens(t) {
 		t = t.Add(time.Minute)
 	}
 	return t.In(s.window.zone)
@@ -123,29 +128,17 @@ func (s *Service) nextOpening(now time.Time) time.Time {
 // the latest opening while now is inside it, the next one while outside. false
 // when the service has no deploy_window.
 func (s *Service) WindowStart(now time.Time) (time.Time, bool) {
-	w := s.window
-	if w == nil {
+	if s.window == nil {
 		return time.Time{}, false
 	}
-	if w.weekend != nil {
-		if !s.InWindow(now) {
-			return s.nextOpening(now), true
-		}
-		t := now.Truncate(time.Minute)
-		for s.InWindow(t.Add(-time.Minute)) {
-			t = t.Add(-time.Minute)
-		}
-		return t.In(w.zone), true
+	if !s.InWindow(now) {
+		return s.nextOpening(now), true
 	}
-	t := now.In(w.zone)
-	open := time.Date(t.Year(), t.Month(), t.Day(), w.day.from/60, w.day.from%60, 0, 0, w.zone)
-	switch {
-	case s.InWindow(now) && open.After(t): // opened yesterday, window crosses midnight
-		open = time.Date(t.Year(), t.Month(), t.Day()-1, w.day.from/60, w.day.from%60, 0, 0, w.zone)
-	case !s.InWindow(now) && !open.After(t):
-		open = time.Date(t.Year(), t.Month(), t.Day()+1, w.day.from/60, w.day.from%60, 0, 0, w.zone)
+	t := now.Truncate(time.Minute)
+	for !s.opens(t) {
+		t = t.Add(-time.Minute)
 	}
-	return open, true
+	return t.In(s.window.zone), true
 }
 
 // WindowText is the deploy window as shown to the owner (D-437): the ranges with
@@ -162,17 +155,11 @@ func (s *Service) WindowText(now time.Time) string {
 	} else {
 		zone = " " + zone
 	}
-	var open time.Time
+	open := s.nextOpening(now)
 	if w.weekend != nil {
 		ranges += "，周末 " + s.DeployWindowWeekend
-		if open = s.nextOpening(now); open.Sub(now) >= 24*time.Hour {
+		if open.Sub(now) >= 24*time.Hour {
 			layout = "01-02 15:04" // the clock time alone would mean tomorrow
-		}
-	} else {
-		t := now.In(w.zone)
-		open = time.Date(t.Year(), t.Month(), t.Day(), w.day.from/60, w.day.from%60, 0, 0, w.zone)
-		if !open.After(t) {
-			open = time.Date(t.Year(), t.Month(), t.Day()+1, w.day.from/60, w.day.from%60, 0, 0, w.zone)
 		}
 	}
 	return fmt.Sprintf("%s%s，本地 %s 开", ranges, zone, open.In(now.Location()).Format(layout))

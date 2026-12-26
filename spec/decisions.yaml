@@ -1385,7 +1385,7 @@ decisions:
     # end D-636
   - id: D-639
     date: 2026-12-26
-    statement: "（任务 650；owner 要求 optdesk 的服务周末整段可自动部署、工作日不变；补充 D-171 的 deploy_window 与 D-437、D-438，只在文本里引用）① 服务可写 deploy_window_weekend = HH:MM-HH:MM，结束可写 24:00（00:00-24:00 即全天），沿用 deploy_zone；在该时区的周六、周日用它代替 deploy_window，按当下时刻的日历日取哪一个，因此周五晚开始的跨午夜窗口在周六 00:00 起改按周末值，周一凌晨仍按 deploy_window。写了它而没有 deploy_window 是配置错误；external 服务不可写；不写时行为不变；可按 D-377 提议修改。② 窗口开启时刻（停滞判断用）指连续开启段由关转开的那一刻；展示文字写作『<工作日窗口>，周末 <周末窗口> <时区>，本地 HH:MM 开』，距下次开启不少于 24 小时时带 MM-DD。③ 不做日历、节假日或多段窗口语法。④ 等待上限 26 小时（WindowRetryFor）不变：周末值取全天时两次开启之间不超过它；两个都很窄的值（如工作日 09:00-10:00 加周末 22:00-23:00）的间隔可达 36 小时，超时后按既有方式通知并停止重试。"
-    enforced_by: "test:services-weekend-window-joins-weekdays；test:services-weekend-window-next-opening；test:services-weekend-window-dst；test:services-weekend-window-validated；test:keeper-deploys-in-weekend-window；test:stall-live-grace-runs-from-weekend-opening"
+    statement: "（任务 650；owner 要求 optdesk 的服务周末整段可自动部署、工作日不变；补充 D-171 的 deploy_window 与 D-437、D-438，只在文本里引用）① 服务可写 deploy_window_weekend = HH:MM-HH:MM，结束可写 24:00（00:00-24:00 即全天），沿用 deploy_zone；在该时区的周六、周日用它代替 deploy_window，按当下时刻的日历日取哪一个，因此周五晚开始的跨午夜窗口在周六 00:00 起改按周末值，周一凌晨仍按 deploy_window。写了它而没有 deploy_window 是配置错误；external 服务不可写；不写时行为不变；可按 D-377 提议修改。② 窗口开启时刻（停滞判断用）指连续开启段由关转开的那一刻；展示文字写作『<工作日窗口>，周末 <周末窗口> <时区>，本地 HH:MM 开』，距下次开启不少于 24 小时时带 MM-DD。③ 不做日历、节假日或多段窗口语法。④ 等待上限 26 小时（WindowRetryFor）不变：周末值取全天时两次开启之间不超过它；两个都很窄的值（如工作日 09:00-10:00 加周末 22:00-23:00）的间隔可达 36 小时，超时后按既有方式通知并停止重试。⑤ 开启时刻与展示的下次开启一律按窗口本身由关转开的时刻推算（不带周末值的窗口也是），由此纠正夏令时切换日的旧结果：旧算法曾给出窗口并未开启的时刻，或漏掉回拨后更早的一次开启。"
+    enforced_by: "test:services-window-start；test:services-window-text-open-time；test:services-weekend-window-joins-weekdays；test:services-weekend-window-next-opening；test:services-weekend-window-dst；test:services-weekend-window-validated；test:keeper-deploys-in-weekend-window；test:stall-live-grace-runs-from-weekend-opening"
     status: active
     # end D-639

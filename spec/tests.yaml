@@ -1614,8 +1614,8 @@ tests:
 - {"name":"test:services-weekend-window-joins-weekdays","covers":["D-639"]}
 - {"name":"test:services-weekend-window-next-opening","covers":["D-639"]}
 - {"name":"test:services-weekend-window-validated","covers":["D-639"]}
-- {"name":"test:services-window-start","covers":["D-438"]}
-- {"name":"test:services-window-text-open-time","covers":["D-437"]}
+- {"name":"test:services-window-start","covers":["D-438","D-639"]}
+- {"name":"test:services-window-text-open-time","covers":["D-437","D-639"]}
 - {"name":"test:session-alive-legacy-start-ignores-caller-tz","covers":["D-418"]}
 - {"name":"test:session-alive-new-start-is-zone-free","covers":["D-418"]}
 - {"name":"test:session-alive-start-mismatch-is-dead","covers":["D-418"]}
