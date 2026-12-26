@@ -27,8 +27,9 @@ type drainJob struct {
 	what     string    // the owner's command, for status
 	start    time.Time // when the deploy or restart began, for its record
 	deadline time.Time // DrainMax after the drain was sent
-	// finish does the switch (or restart), resumes the service and returns the
-	// outcome. It runs under mu.
+	ready    func(ctx context.Context) bool
+	// finish does the switch (or restart) and returns the outcome; Advance
+	// then resumes the service. It runs under mu.
 	finish func(ctx context.Context) Result
 }
 
@@ -65,12 +66,13 @@ func (d *Deployer) Advance(ctx context.Context) []Result {
 	for _, n := range names {
 		job := d.parked[n]
 		d.busyWhat = job.what
-		if ctx.Err() != nil || !d.drainReady(ctx, job) {
+		if ctx.Err() != nil || !job.ready(ctx) {
 			continue
 		}
 		delete(d.parked, n)
 		done := supervise.Long(d.Home, d.Clock, job.s.LongestDeploy(false))
 		r := job.finish(ctx)
+		d.resume(ctx, job.s)
 		done()
 		r.Manual = job.manual
 		record(job.s, r, job.start, d.Clock.Now())
@@ -103,7 +105,7 @@ func (d *Deployer) queueDeploy(s *services.Service, sha string, manual bool) Res
 	}
 	q := d.queued[s.Name]
 	d.queued[s.Name] = queuedDeploy{sha: sha, manual: manual || q.manual}
-	d.notify("服务 %s 的部署请求 %s 已排队：上一次部署或重启仍在等服务排空，排空结束后自动执行（多个请求以最新为准）", s.Name, short(sha))
+	d.notify("服务 %s 的部署请求 %s 已排队：上一次部署或重启仍在等服务空闲或排空，结束后自动执行（多个请求以最新为准）", s.Name, short(sha))
 	return Result{Service: s.Name, Result: ResultDraining, Detail: "排队"}
 }
 

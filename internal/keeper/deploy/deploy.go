@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -276,10 +274,9 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 		return fail("%v", err)
 	}
 	if job != nil { // the service is draining but not ready: the switch goes on in a later poll (D-292)
-		drained = false // finish resumes it
+		drained = false // Advance resumes it
 		at := res       // the named result is overwritten by the return below
 		job.finish = func(ctx context.Context) Result {
-			defer d.resume(ctx, s)
 			return d.afterDrain(ctx, s, at, sha, manual)
 		}
 		pr := d.park(job)
@@ -289,12 +286,14 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 	return d.afterDrain(ctx, s, res, sha, manual)
 }
 
-// idleIfManual makes the owner's own deploy wait for an idle service.
+// idleIfManual makes the owner's own deploy wait for an idle service. One with
+// a lifecycle does not wait here: it is checked out, built and checked while it
+// works, and only the switch waits (finalWait).
 func (d *Deployer) idleIfManual(ctx context.Context, s *services.Service, manual bool) error {
-	if !manual {
+	if !manual || s.Lifecycle != "" {
 		return nil
 	}
-	return d.idleBefore(ctx, s)
+	return d.waitIdle(ctx, s)
 }
 
 // beforeDrain is what an automatic deploy still checks once the release is
@@ -376,26 +375,6 @@ func (d *Deployer) build1(ctx context.Context, s *services.Service, sha string) 
 	}
 	d.built[key] = sha
 	return nil
-}
-
-func (d *Deployer) busy(ctx context.Context, s *services.Service) (bool, error) {
-	if len(s.BusyCheck) == 0 {
-		return false, nil
-	}
-	cmd := exec.CommandContext(ctx, s.BusyCheck[0], s.BusyCheck[1:]...)
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
-		return false, err
-	}
-	cmd.Dir, cmd.Env = s.Dir, d.auxEnv(s, "")
-	err := cmd.Run()
-	var ee *exec.ExitError
-	switch {
-	case err == nil:
-		return false, nil
-	case errors.As(err, &ee) && slices.Contains(s.BusyCodes(), ee.ExitCode()):
-		return true, nil
-	}
-	return false, fmt.Errorf("busy_check: %w", err)
 }
 
 func (d *Deployer) healthy(ctx context.Context, s *services.Service) bool {

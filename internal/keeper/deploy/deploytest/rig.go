@@ -16,8 +16,10 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/keeper/deploy"
+	"github.com/andrewrong/foreman/internal/keeper/ownerask"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
+	"github.com/andrewrong/foreman/internal/notify/ask"
 )
 
 // Rig: services run as real processes (`sleep`); the build is a shell script
@@ -156,4 +158,23 @@ func (r *Rig) Deploy(ss ...*services.Service) deploy.Result {
 		r.T.Fatalf("results: %+v", rs)
 	}
 	return rs[0]
+}
+
+// owner answers nothing and reports CI green.
+type owner struct{}
+
+func (owner) Notice(context.Context, string) error                         { return nil }
+func (owner) Ask(context.Context, ask.Ask) error                           { return nil }
+func (owner) Answer(context.Context, string) (string, error)               { return "", nil }
+func (owner) CI(context.Context, string, string, []string) (string, error) { return "green", nil }
+
+// Keeper is a keeper over the rig and ss; what it tells the owner is in Notices.
+func (r *Rig) Keeper(ss ...*services.Service) *deploy.Keeper {
+	m := map[string]*services.Service{}
+	for _, s := range ss {
+		m[s.Name] = s
+	}
+	return &deploy.Keeper{Home: r.Home, Clock: r.Clk, Dep: r.Dep, Sup: r.Sup, Owner: owner{}, Notify: r.Dep.Notify,
+		Out:      &ownerask.Outbox{Home: r.Home, Clock: r.Clk, Owner: owner{}},
+		Services: func() (map[string]*services.Service, error) { return m, nil }}
 }

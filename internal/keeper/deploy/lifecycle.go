@@ -40,16 +40,6 @@ func (d *Deployer) up(s *services.Service) bool {
 	return up
 }
 
-// idleBefore waits for no running work before a step that needs it. A service
-// with a lifecycle does not wait here: its checkout, build and selfcheck run
-// while it works, and only the switch waits (finalWait).
-func (d *Deployer) idleBefore(ctx context.Context, s *services.Service) error {
-	if s.Lifecycle != "" {
-		return nil
-	}
-	return d.waitIdle(ctx, s)
-}
-
 // finalWait is the wait right before the switch. A service with a lifecycle is
 // drained: keeper sends drain and asks once whether it is ready; when it is
 // not, the returned drainJob is for the caller to park (D-292) and Advance
@@ -64,6 +54,7 @@ func (d *Deployer) finalWait(ctx context.Context, s *services.Service, drained *
 	}
 	now := d.Clock.Now()
 	job := &drainJob{s: s, manual: manual, what: d.busyWhat, start: now, deadline: now.Add(DrainMax)}
+	job.ready = func(ctx context.Context) bool { return d.drainReady(ctx, job) }
 	*drained = true
 	if err := d.sendDrain(ctx, s); err != nil && !d.up(s) {
 		return nil, nil // nothing runs, nothing to drain

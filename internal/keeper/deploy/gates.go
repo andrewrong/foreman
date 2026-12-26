@@ -83,7 +83,7 @@ func (d *Deployer) busyDefer(ctx context.Context, s *services.Service, res Resul
 	if s.Lifecycle != "" || len(s.BusyCheck) == 0 {
 		return res, false, nil
 	}
-	busy, why := d.busyNow(ctx, s)
+	busy, why, _ := d.busyNow(ctx, s)
 	if !busy {
 		return res, false, nil
 	}

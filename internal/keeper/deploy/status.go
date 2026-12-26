@@ -79,6 +79,8 @@ func StatusText(home string, m map[string]*services.Service, stalled string) str
 			b.WriteString("；" + t)
 		case full != "" && len(recs) == 0 && fileExists(recordPath(s)):
 			b.WriteString("；部署中（已切换到新版本，部署记录在完成后写入）")
+		case len(recs) > 0 && strings.HasPrefix(recs[len(recs)-1].Detail, checkFailed):
+			b.WriteString("；" + recs[len(recs)-1].Detail) // D-631
 		}
 		if len(recs) > 0 {
 			r := recs[len(recs)-1]

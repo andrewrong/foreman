@@ -31,7 +31,7 @@ repo = "acme/foreman"
 build = ["true"]
 artifacts = ["bin"]
 run = ["./bin/web"]
-busy_check = ["sh", "-c", "exit 75"]
+busy_check = ["sh", "-c", "[ -e idle ] || exit 75"]
 `
 
 // realKeeper is the keeper as `foreman keeper` wires it, on a fake clock and
@@ -181,12 +181,56 @@ func TestKeeperStatusLongDeployNotStalled(t *testing.T) {
 	wantStalled(t, seen[1], "12-26 03:18")
 }
 
-// test:keeper-status-long-restart-not-stalled (D-628): so does a restart that
-// waits for an idle service.
+// test:keeper-status-long-restart-not-stalled (D-628, D-631): neither a restart
+// parked on a busy service nor a slow restart itself is a stall,
+// up to the longest it may take.
 func TestKeeperStatusLongRestartNotStalled(t *testing.T) {
 	t.Parallel()
-	seen := busy(t, func(home string) error { return keepercmd.RequestRestart(home, "web") },
-		40*time.Minute, 3*time.Hour)
+	home, clk, k := realKeeper(t)
+	clitest.HoldKeeperLock(t, home)
+	poll(t, k)
+	dir := filepath.Join(home, "services", "web")
+	bin := filepath.Join(dir, "releases", "abc", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "web"), []byte("#!/bin/sh\nexec sleep 60\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("releases", "abc"), filepath.Join(dir, "current")); err != nil {
+		t.Fatal(err)
+	}
+	var seen []string
+	k.Dep.Wait = func(context.Context, time.Duration) error {
+		if seen != nil {
+			return errors.New("enough")
+		}
+		for _, w := range []time.Duration{40 * time.Minute, 3 * time.Hour} {
+			clk.Advance(w)
+			seen = append(seen, keepercmd.Status(home, clk))
+		}
+		return errors.New("enough")
+	}
+	if err := keepercmd.RequestRestart(home, "web"); err != nil {
+		t.Fatal(err)
+	}
+	poll(t, k) // busy: parked, the loop goes on
+	clk.Advance(50 * time.Minute)
+	poll(t, k)
+	parked := keepercmd.Status(home, clk)
+	wantCurrent(t, parked)
+	if seen != nil || !strings.Contains(line(parked, "web"), "手动重启 abc等待中") {
+		t.Fatalf("not parked:\n%s", parked)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "idle"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(time.Minute)
+	poll(t, k) // idle: restarts, and the start takes long
+	if len(seen) != 2 {
+		t.Fatalf("the restart never ran: %d", len(seen))
+	}
 	wantCurrent(t, seen[0])
-	wantStalled(t, seen[1], "12-26 03:18")
+	wantStalled(t, seen[1], "12-26 04:08")
+	wantCurrent(t, keepercmd.Status(home, clk))
 }

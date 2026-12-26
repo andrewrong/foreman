@@ -82,10 +82,10 @@ func TestKeeperBusyMaxAuto(t *testing.T) {
 // goes on instead of aborting.
 func TestKeeperBusyCheckErrorRetried(t *testing.T) {
 	t.Parallel()
-	r, s := busyRig(t, "sh", "-c", "exit 3")
+	r, s := busyRig(t, "sh", "-c", "echo no secrets >&2; exit 3")
 	head := r.commit("ok")
 	res := one(t, r.dep.Deploy(context.Background(), []*services.Service{s}, "", false))
-	if res.Result != ResultSkipped || !res.Retry || !strings.Contains(res.Detail, "busy_check") || !strings.Contains(res.Detail, "exit status 3") {
+	if res.Result != ResultSkipped || !res.Retry || !strings.Contains(res.Detail, "busy_check") || !strings.Contains(res.Detail, "exit status 3: no secrets") {
 		t.Fatalf("a failing busy_check aborted or hid its error: %+v", res)
 	}
 	r.clk.Advance(time.Hour)
