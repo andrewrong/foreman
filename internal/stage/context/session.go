@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -390,5 +391,20 @@ func (e Env) usage(stdoutPath string) model.Usage {
 	}
 	sort.Strings(ids)
 	return model.Usage{Known: true, Models: strings.Join(ids, ","), Input: r.Usage.InputTokens, Output: r.Usage.OutputTokens,
-		CacheRead: r.Usage.CacheReadTokens, CacheWrite: r.Usage.CacheCreationTokens, Turns: r.Turns, CostUSD: r.CostUSD}
+		CacheRead: r.Usage.CacheReadTokens, CacheWrite: r.Usage.CacheCreationTokens, Turns: r.Turns, CostUSD: ownCost(filepath.Dir(stdoutPath), r.CostUSD)}
+}
+
+// ownCost is what this Run added to total, the harness's cumulative cost of a
+// resumed session (D-641). A total below the earlier one was not carried over,
+// so it is kept whole: never negative, never under the cap's real spend.
+func ownCost(runDir string, total float64) float64 {
+	if _, err := os.Stat(filepath.Join(runDir, ResumeFile)); err != nil {
+		return total // a stale prior cost of an earlier resume does not apply
+	}
+	raw, _ := os.ReadFile(filepath.Join(runDir, api.PriorCostFile))
+	prior, _ := strconv.ParseFloat(string(raw), 64)
+	if total < prior {
+		return total
+	}
+	return total - prior
 }

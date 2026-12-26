@@ -122,6 +122,11 @@ type Adapter interface {
 	ParseStream(io.Reader) iter.Seq[Event]
 }
 
+// PriorCostFile names the file of the run directory in which an adapter whose
+// reported cost is cumulative over a resumed session leaves the part earlier
+// Runs already paid (D-641).
+const PriorCostFile = "resume_cost"
+
 // ErrBudgetFallback is returned when an adapter that cannot stop mid-run is
 // given no max_turns or timeout (PP-5).
 var ErrBudgetFallback = errors.New("harness: adapter cannot stop mid-run; max_turns and timeout are required")

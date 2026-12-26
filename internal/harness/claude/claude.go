@@ -171,6 +171,10 @@ func (a *Adapter) BuildInvocation(s api.RunSpec) (api.Invocation, error) {
 	env := map[string]string{}
 	maps.Copy(env, a.cfg.ModelEnv)
 	var files []api.File
+	if s.ResumeSession != "" { // read now: the session appends its own total to the transcript
+		files = append(files, api.File{Path: filepath.Join(s.RunDir, api.PriorCostFile), Mode: 0o600,
+			Content: strconv.AppendFloat(nil, priorCost(s.RunDir, s.ResumeSession), 'g', -1, 64)})
+	}
 	readPaths := []string{binary, filepath.Dir(binary)}
 	settings := map[string]any{}
 	if s.AdvisorModel != "" {
