@@ -17,6 +17,8 @@ import (
 // (D-244). Before D-244 the blueprint flow ignored the add_findings effect, so a
 // requirement was sent back to the coder with no items and handed off with the
 // same complaint twice (R-optdesk-76). The findings close once a review passes.
+// Both the first review and the re-review after the repair list the
+// requirement's Change (D-632).
 func TestBlueprintReviewFindingsReachCoder(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
@@ -56,6 +58,20 @@ func TestBlueprintReviewFindingsReachCoder(t *testing.T) {
 	Query(t, a, `SELECT count(*) FROM findings WHERE req_id = 'R-m1' AND kind = 'review' AND status = 'open'`, &n)
 	if n != 0 {
 		t.Errorf("%d review findings still open after the approving review, want 0", n)
+	}
+
+	var reviews int
+	for id, c := range contexts {
+		if !strings.Contains(c, "(reviewer)") {
+			continue
+		}
+		reviews++
+		if !strings.Contains(c, "Change:\n- sum.go\n") {
+			t.Errorf("reviewer context of %s lacks the change list:\n%s", id, c)
+		}
+	}
+	if reviews != 2 {
+		t.Errorf("%d reviewer contexts, want the first review and the re-review", reviews)
 	}
 
 	var second string

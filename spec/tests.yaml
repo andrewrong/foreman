@@ -207,7 +207,7 @@ tests:
 - {"name":"test:blueprint-retry-compares-remote-head","covers":["D-318"]}
 - {"name":"test:blueprint-retry-guidance-reaches-coder","covers":["D-439"]}
 - {"name":"test:blueprint-retry-without-reason-adds-no-guidance","covers":["D-439"]}
-- {"name":"test:blueprint-review-findings-reach-coder","covers":["D-244"]}
+- {"name":"test:blueprint-review-findings-reach-coder","covers":["D-244","D-632"]}
 - {"name":"test:blueprint-review-findings-rows-redacted","covers":["D-244"]}
 - {"name":"test:blueprint-review-reject-repairs-then-full-recheck","covers":["D-223"]}
 - {"name":"test:blueprint-reviewer-bad-result-retries-twice-then-asks-owner","covers":["D-228"]}
@@ -247,7 +247,7 @@ tests:
 - {"name":"test:bun-install-from-ram-disk-cache-under-real-srt","covers":["D-550"]}
 - {"name":"test:bundle-approval-swaps-the-spec-to-the-next-part","covers":["D-598"]}
 - {"name":"test:bundle-approved-part-starts-the-next-on-the-same-branch","covers":["D-598"]}
-- {"name":"test:bundle-builds-parts-in-order-on-one-branch","covers":["D-598"]}
+- {"name":"test:bundle-builds-parts-in-order-on-one-branch","covers":["D-598","D-632"]}
 - {"name":"test:bundle-design-names-distinct","covers":["D-598"]}
 - {"name":"test:bundle-draft-rejections","covers":["D-598"]}
 - {"name":"test:bundle-draft-valid","covers":["D-598"]}
@@ -1500,6 +1500,7 @@ tests:
 - {"name":"test:reviewer-brief-has-packet","covers":["D-155"]}
 - {"name":"test:reviewer-brief-has-red-green-warning","covers":["D-300"]}
 - {"name":"test:reviewer-brief-has-uncovered-items","covers":["D-294"]}
+- {"name":"test:reviewer-context-carries-change","covers":["D-632","protocol-run:PF-CTX"]}
 - {"name":"test:reviewer-context-lists-omitted-files","covers":["D-162"]}
 - {"name":"test:reviewer-context-lists-red-green-warning","covers":["D-300"]}
 - {"name":"test:reviewer-context-lists-uncovered-items","covers":["D-294"]}

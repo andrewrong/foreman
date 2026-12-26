@@ -124,7 +124,7 @@ func TestContextRestatesRepeatedRefusals(t *testing.T) {
 // test:context-carries-change-and-verify-detail (D-182): the coder's context
 // has spec.change, the verify kind and detail of the step's acceptance and, for
 // a multi-step requirement, says the change covers the whole requirement; the
-// reviewer's form has none of it.
+// reviewer's form has no verify detail (its Change list is D-632, below).
 func TestContextCarriesChangeAndVerifyDetail(t *testing.T) {
 	in := sample()
 	in.Change = []string{"mise.toml: add the go-arch-lint line", "sum.go"}
@@ -143,9 +143,30 @@ func TestContextCarriesChangeAndVerifyDetail(t *testing.T) {
 		t.Errorf("a single-step requirement gets the multi-step note:\n%s", out)
 	}
 	in.Role = "reviewer"
-	for _, no := range []string{"Change:", "go-arch-lint", "verify (test)"} {
-		if out := Render(in); strings.Contains(out, no) {
-			t.Errorf("reviewer context has %q", no)
-		}
+	if out := Render(in); strings.Contains(out, "verify (test)") {
+		t.Errorf("reviewer context has the verify detail:\n%s", out)
+	}
+}
+
+// test:reviewer-context-carries-change (D-632): the reviewer's form lists every
+// spec.change item in the coder's order inside the Requirement section, without
+// the sentence addressed to a coder's session; an empty list renders nothing.
+func TestReviewerContextCarriesChange(t *testing.T) {
+	in := sample()
+	in.Role = "reviewer"
+	in.Change = []string{"mise.toml: add the go-arch-lint line", "sum.go: add Sum"}
+	out := Render(in)
+	if !strings.Contains(out, "Change:\n- mise.toml: add the go-arch-lint line\n- sum.go: add Sum\n") {
+		t.Fatalf("reviewer context lacks the change list:\n%s", out)
+	}
+	if i := idx(out, "Change:"); i < idx(out, "## Requirement") || i > idx(out, "## Current step") {
+		t.Errorf("Change is not in the Requirement section:\n%s", out)
+	}
+	if strings.Contains(out, "you do only the current step") {
+		t.Errorf("the reviewer got the coder's session note:\n%s", out)
+	}
+	in.Change = nil
+	if out := Render(in); strings.Contains(out, "Change:") {
+		t.Errorf("an empty change list renders a heading:\n%s", out)
 	}
 }

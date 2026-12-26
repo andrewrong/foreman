@@ -80,7 +80,7 @@ type Input struct {
 	Goal         string
 	Outcome      []Acc
 	Boundaries   []string
-	Change       []string // spec.change of the whole requirement; coder only (D-182)
+	Change       []string // spec.change of the whole requirement; both roles (D-182, D-632)
 	Bug          *Bug     // spec.bug of a bug requirement; coder only (D-358)
 
 	StepID         string
@@ -136,9 +136,10 @@ type Input struct {
 }
 
 // Render returns context.md. The reviewer gets the reduced form of
-// role_overrides.reviewer: constitution, goal, outcome and boundaries, the step's
-// acceptance, the diff and the open findings; nothing the coder wrote (ACR-15).
-// Boundaries are the requirement's, not the coder's, so the reviewer sees them (D-111).
+// role_overrides.reviewer: constitution, goal, outcome, boundaries and change, the
+// step's acceptance, the diff and the open findings; nothing the coder wrote
+// (ACR-15). Boundaries and change are the requirement's, not the coder's, so the
+// reviewer sees them (D-111, D-632).
 func Render(in Input) string {
 	var b strings.Builder
 	section := func(title string, lines ...string) {
@@ -164,10 +165,10 @@ func Render(in Input) string {
 		req = append(req, "Boundaries:")
 		req = append(req, bullets(in.Boundaries)...)
 	}
-	if len(in.Change) > 0 && !reviewer {
+	if len(in.Change) > 0 {
 		req = append(req, "Change:")
 		req = append(req, bullets(in.Change)...)
-		if len(in.Others) > 0 {
+		if len(in.Others) > 0 && !reviewer {
 			req = append(req, "The change list covers the whole requirement; you do only the current step "+in.StepID+" and leave the other steps to their own sessions.")
 		}
 	}

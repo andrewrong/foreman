@@ -91,6 +91,11 @@ func TestBundleBuildsPartsInOrderOnOneBranch(t *testing.T) {
 	}
 	var sawDiffOfTwo bool
 	for _, c := range contexts {
+		// D-632: part two's reviewer is shown part two's change list only.
+		if strings.Contains(c, "(reviewer)") && strings.Contains(c, "Diff subtracts two ints") &&
+			(!strings.Contains(c, "Change:\n- diff.go\n") || strings.Contains(c, "- sum.go\n")) {
+			t.Errorf("part two's reviewer context has the wrong change list:\n%s", c)
+		}
 		if i := strings.Index(c, "Diff since last review"); i >= 0 && strings.Contains(c[i:], "diff.go") {
 			sawDiffOfTwo = true
 			if strings.Contains(c[i:], "sum.go") {
