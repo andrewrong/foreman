@@ -81,8 +81,7 @@ func (a *App) rehearseInputs(cfg Config) func(context.Context, string) (rehearse
 			return a.Ops.CIProjectState(ctx, call, p.Repo, sha)
 		}
 		if cfg.CILive != nil {
-			in.ConfigHash = rehearse.ConfigHash(cfg.CILive(name))
-			in.L0 = rehearse.L0Lines(cfg.CILive(name).L0, cfg.CILive(name).CI)
+			in.FromProject(cfg.CILive(name))
 		}
 		all, err := services.Load(cfg.Home, filepath.Join(cfg.Home, "config", "services.toml"))
 		if err != nil {

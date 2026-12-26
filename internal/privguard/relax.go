@@ -66,10 +66,13 @@ func notReservedHostPort(line string, s, e int) bool {
 // keepURLCredentials judges a url-credentials candidate; [s,e) is the password
 // and the host follows the "@". A reserved host or a single-label name (a
 // compose service, a bare "db") is a fixture, not a credential for a real
-// host.
+// host. A password made of variables only is no credential, and a host that
+// starts in the next string literal is read from there (D-637).
 func keepURLCredentials(line string, s, e int) bool {
-	rest := line[e:]
-	rest = strings.TrimPrefix(rest, "@")
+	if onlyVariables(line[s:e]) {
+		return false
+	}
+	rest, joined := joinHost(strings.TrimPrefix(line[e:], "@"))
 	var host string
 	if strings.HasPrefix(rest, "[") {
 		end := strings.IndexByte(rest, ']')
@@ -83,6 +86,9 @@ func keepURLCredentials(line string, s, e int) bool {
 			end = len(rest)
 		}
 		host = rest[:end]
+		if joined && concatenates(rest[end:]) {
+			return true // the host goes on in a variable
+		}
 	}
 	if host == "" {
 		return true
@@ -146,7 +152,7 @@ func envTemplate(base string) bool {
 // images up to MaxImageBytes, audio and fonts up to MaxMediaBytes.
 func assetCaps() map[string]int {
 	m := map[string]int{}
-	for _, e := range []string{".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".svg"} {
+	for _, e := range imageExts() {
 		m[e] = MaxImageBytes
 	}
 	for _, e := range []string{".mp3", ".wav", ".ogg", ".m4a", ".flac", ".woff", ".woff2", ".ttf", ".otf"} {

@@ -11,6 +11,7 @@ import (
 	"sort"
 
 	"github.com/andrewrong/foreman/internal/app"
+	"github.com/andrewrong/foreman/internal/app/stages"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/privguard"
 )
@@ -62,16 +63,18 @@ func scanPublication(ctx context.Context, dir string) ([]string, error) {
 		return nil, err
 	}
 	want := realPath(dir)
+	var approved []privguard.ApprovedImage
 	for name, p := range eff.Projects {
 		if p.RepoPath != "" && realPath(p.RepoPath) == want {
 			paths = append(paths, app.ProjectTermsPath(home, name))
+			approved = append(approved, stages.ApprovedImages(p)...)
 		}
 	}
 	terms, err := privguard.LoadTermsAll(paths...)
 	if err != nil {
 		return nil, err
 	}
-	found, err := privguard.ScanPublication(ctx, dir, terms)
+	found, err := privguard.ScanPublication(ctx, dir, terms, approved...)
 	if err != nil {
 		return nil, err
 	}
@@ -84,6 +87,7 @@ func scanPublication(ctx context.Context, dir string) ([]string, error) {
 		}
 	}
 	sort.Strings(lines) // commits of equal time come in no fixed order
+	lines = append(lines, privguard.OwnerImageNotes(found)...)
 	return lines, nil
 }
 

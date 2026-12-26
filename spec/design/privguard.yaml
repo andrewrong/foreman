@@ -10,16 +10,16 @@ invocation:
 rules:
   - id: P1
     name: secrets
-    rule: "密钥扫描（D-287）：内置 gitleaks v8.30.1 默认规则集的已知格式命中一律阻塞并脱敏；规则自身的 path 条件只作用于匹配的文件，path allowlist 不执行，没有文件的文本应用全部规则（D-634）；foreman 自己持有的秘密值精确匹配、命中阻塞；赋值上下文加熵的随机串只作日志提示，不阻塞、不脱敏；作用于 PR 范围与全历史；豁免只允许『规则 + 具体指纹』，不允许路径通配；明显假值不命中（D-589）：行内 gitleaks:allow 标记所在行、保留或单段主机的 url 凭据、内容不是密钥材料的单行 PEM 块；写在代码里的密码一律阻塞（D-635，规则 password-literal）：任何被扫文件与文本里，含 password、passwd 的名字或含独立单词 pwd 的名字（含 JSON/YAML 键，大小写不限），经 =、:=、:、=> 赋以 8 个字符及以上的引号或反引号字面量即命中，不看熵；不命中：整个值只由引用组成（${VAR}、$VAR、$(cmd)、{{ x }}、{name}、%s 类、%(name)s、%NAME%、<占位>）、含空白或汉字假名谚文（给人看的文字）、占位值（changeme、change-me、change_me、yourpassword、your-password、your_password、单一字符重复、[redacted: 开头）、pwd 名字的路径值（/、./、../、~/ 开头）；不看文件名；测试值用行内 gitleaks:allow，或登记原因的 privguard:allow（仅此一条 P1 规则认后者）；不带引号的值不检查"
+    rule: "密钥扫描（D-287）：内置 gitleaks v8.30.1 默认规则集的已知格式命中一律阻塞并脱敏；规则自身的 path 条件只作用于匹配的文件，path allowlist 不执行，没有文件的文本应用全部规则（D-634）；foreman 自己持有的秘密值精确匹配、命中阻塞；赋值上下文加熵的随机串只作日志提示，不阻塞、不脱敏；作用于 PR 范围与全历史；豁免只允许『规则 + 具体指纹』，不允许路径通配；明显假值不命中（D-589）：行内 gitleaks:allow 标记所在行、保留或单段主机的 url 凭据、内容不是密钥材料的单行 PEM 块；写在代码里的密码一律阻塞（D-635，规则 password-literal）：任何被扫文件与文本里，含 password、passwd 的名字或含独立单词 pwd 的名字（含 JSON/YAML 键，大小写不限），经 =、:=、:、=> 赋以 8 个字符及以上的引号或反引号字面量即命中，不看熵；不命中：整个值只由引用组成（${VAR}、$VAR、$(cmd)、{{ x }}、{name}、%s 类、%(name)s、%NAME%、<占位>）、含空白或汉字假名谚文（给人看的文字）、占位值（changeme、change-me、change_me、yourpassword、your-password、your_password、单一字符重复、[redacted: 开头）、pwd 名字的路径值（/、./、../、~/ 开头）；不看文件名；测试值用行内 gitleaks:allow，或登记原因的 privguard:allow（仅此一条 P1 规则认后者）；不带引号的值不检查。url 凭据（D-637）：密码部分整个只是拼接进来的变量（引号、加号、标识符）不命中；@ 后以字符串拼接开头的主机按拼接后的字面量读取，主机还接着变量时仍命中"
     test: test:privguard-no-path-exemption
   - id: P2
     name: local-identity
-    rule: "文本扫描作用于全部 tracked 文件（含 docs/，无目录级豁免）：用户目录与外接卷前缀（/Users/、/home/、/Volumes/、C:\\Users\\）、IPv4 与 host:port、非 noreply 邮箱、项目声明的业务账号形状、聊天 id 形状；不命中的明显非私值见 D-589：localhost 与保留域名及文档地址段、环回与 0.0.0.0，RFC 1918 与 CGNAT 仍命中；紧跟浏览器产品名与斜杠的四段版本号不算命中（D-634）"   # privguard:allow rule-definition（本行是规则定义，不是泄漏）
+    rule: "文本扫描作用于全部 tracked 文件（含 docs/，无目录级豁免）：用户目录与外接卷前缀（/Users/、/home/、/Volumes/、C:\\Users\\）、IPv4 与 host:port、非 noreply 邮箱、项目声明的业务账号形状、聊天 id 形状；不命中的明显非私值见 D-589：localhost 与保留域名及文档地址段、环回与 0.0.0.0，RFC 1918 与 CGNAT 仍命中；紧跟浏览器产品名与斜杠的四段版本号不算命中（D-634）。另外不算命中（D-637）：-100 之后全是 0 的数值（不是聊天 id）；路径前缀之后没有任何字母或数字（只有前缀或只有省略号），紧跟引号括起的名字或拼接的名字字面量仍命中；CIDR 写法的网段（前缀长度不超过 24 且主机位全 0），带 /N 的主机地址仍命中"   # privguard:allow rule-definition（本行是规则定义，不是泄漏）
     exemption: "只能用行内标记 privguard:allow <原因 id>，原因登记在 .privguard/allow.yaml；测试中的违规输入在运行时拼接，不写入文件（不得为过扫描把测试数据改成不像，optdesk §1.2）"
     test: test:privguard-no-dir-exemption
   - id: P3
     name: file-allowlist
-    rule: "git ls-files 只允许白名单扩展名与目录（以及按完整文件名放行的 Makefile、.python-version、.keep、.gitkeep 等，D-422；.keep/.gitkeep 是空占位文件，大小与魔数检查照常）；魔数拒绝 ELF、Mach-O、PE；拒绝 .db、.env*（.env.example、.env.sample、.env.template 放行，内容照常扫描）、*.pem、*.key、截图、归档；小资源放行（D-589）：图片 ≤ 64 KiB，音频与字体 ≤ 256 KiB，名含 screenshot、screen-shot、截图者不放行；单文件 ≤ 1 MiB，大小检查作用于 PR 范围（optdesk §1.1 的 38 MB 二进制）"
+    rule: "git ls-files 只允许白名单扩展名与目录（以及按完整文件名放行的 Makefile、.python-version、.keep、.gitkeep 等，D-422；.keep/.gitkeep 是空占位文件，大小与魔数检查照常）；魔数拒绝 ELF、Mach-O、PE；拒绝 .db、.env*（.env.example、.env.sample、.env.template 放行，内容照常扫描）、*.pem、*.key、截图、归档；小资源放行（D-589）：图片 ≤ 64 KiB，音频与字体 ≤ 256 KiB，名含 screenshot、screen-shot、截图者不放行；owner 批准过的确切图片（项目配置 [[approved_image]] 的路径与内容 SHA-256 同时相同）不受这两条图片限制（D-636：批准的是一份确切内容而不是一个路径，改动即失效）；单文件 ≤ 1 MiB，大小检查作用于 PR 范围（optdesk §1.1 的 38 MB 二进制）"
     test: test:privguard-binary-rejected
   - id: P4
     name: commit-metadata
