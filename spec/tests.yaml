@@ -836,6 +836,7 @@ tests:
 - {"name":"test:keeper-build-env-hermetic","covers":["D-417"]}
 - {"name":"test:keeper-build-pins-refused","covers":["D-417"]}
 - {"name":"test:keeper-build-refusals","covers":["D-417"]}
+- {"name":"test:keeper-busy-check-error-retried","covers":["D-631"]}
 - {"name":"test:keeper-busy-defers-without-blocking","covers":["D-171"]}
 - {"name":"test:keeper-busy-limit-from-busy-start","covers":["D-370"]}
 - {"name":"test:keeper-busy-max-proceeds","covers":["D-213"]}
@@ -900,6 +901,11 @@ tests:
 - {"name":"test:keeper-refuses-restart-rollback-to-config-rejecting-release","covers":["D-307"]}
 - {"name":"test:keeper-refuses-rollback-to-config-rejecting-release","covers":["D-307"]}
 - {"name":"test:keeper-reports-config-error-once","covers":["D-348"]}
+- {"name":"test:keeper-restart-busy-check-failed","covers":["D-631"]}
+- {"name":"test:keeper-restart-busy-ends-not-restarted","covers":["D-631"]}
+- {"name":"test:keeper-restart-busy-keeps-loop","covers":["D-631"]}
+- {"name":"test:keeper-restart-busy-max","covers":["D-631"]}
+- {"name":"test:keeper-restart-lost-at-exit","covers":["D-631"]}
 - {"name":"test:keeper-resumes-drained-on-start","covers":["D-140"]}
 - {"name":"test:keeper-retries-pending-while-self-drains","covers":["D-292","D-574"]}
 - {"name":"test:keeper-retries-transient-deploy-failure","covers":["D-415"]}

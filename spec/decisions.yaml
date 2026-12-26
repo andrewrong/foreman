@@ -1339,3 +1339,9 @@ decisions:
     enforced_by: "test:draft-check-oversized-names-bundle；test:inbox-rejection-names-bundle"
     status: active
     # end D-630
+  - id: D-631
+    date: 2026-12-26
+    statement: "（任务 643；补充 D-213、修订其中手动重启的部分（D-213 本身是 amends 条目，lint 不允许再 amends，故只在文本里引用）；事因：2026-12-26 一次手动重启，服务的 busy_check 因找不到密钥文件退出 1，被当作忙，要等满 busy_max 再强行重启；stderr 被丢弃；等待期间 keeper 循环被整个阻塞。）D-631：① 手动重启时 busy_check 检查本身失败（退出码既不是 0 也不在 busy_exit，或无法执行）：不等待、不重启，服务继续运行，请求以“重启失败（未重启）：检查本身失败：…”结束；等待中途检查开始失败或 owner 停止服务同样结束、不重启。② 失败检查的输出（stdout 与 stderr）经 privguard.Redact 脱敏、合成单行、保留末尾约 300 字节，连同退出状态写进失败原因（通知、pending.json、status 与部署记录）。③ 服务确实忙的手动重启仍最多等 busy_max，但不在 keeper 循环里等：停放（与排空停放同一机制），每轮按检查间隔复查，其间其他请求与崩溃恢复照常；到期照常重启并通知。keeper 在它等待时退出不保留该请求，下次启动时通知 owner 没有执行、需要重新提交。④ 自动部署沿用 D-213（检查失败按忙处理、部署保留待办），只是原因里带上输出；手动部署仍在原地等。声明 lifecycle 的服务按自己的排空路径，不变。"
+    enforced_by: "test:keeper-restart-busy-check-failed；test:keeper-restart-busy-keeps-loop；test:keeper-restart-busy-max；test:keeper-restart-busy-ends-not-restarted；test:keeper-restart-lost-at-exit；test:keeper-busy-check-error-retried"
+    status: active
+    # end D-631

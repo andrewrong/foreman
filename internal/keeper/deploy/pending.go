@@ -79,9 +79,13 @@ func (p *pending) expired(now time.Time) bool {
 func pendingPath(s *services.Service) string { return filepath.Join(s.Dir, "run", "pending.json") }
 
 func savePending(s *services.Service, p *pending) {
-	_ = os.MkdirAll(filepath.Dir(pendingPath(s)), 0o700)
-	raw, _ := json.Marshal(pendingFile{Since: p.since, Why: p.why, LimitSeconds: int64(p.limit / time.Second),
+	writePending(s, pendingFile{Since: p.since, Why: p.why, LimitSeconds: int64(p.limit / time.Second),
 		BusySince: p.busySince, Wait: p.wait, Starts: p.starts})
+}
+
+func writePending(s *services.Service, f pendingFile) {
+	_ = os.MkdirAll(filepath.Dir(pendingPath(s)), 0o700)
+	raw, _ := json.Marshal(f)
 	_ = os.WriteFile(pendingPath(s), raw, 0o600)
 }
 
@@ -99,9 +103,7 @@ func (d *Deployer) showWait(s *services.Service, why string, manual bool) {
 	if manual {
 		f.Manual = d.busyWhat
 	}
-	_ = os.MkdirAll(filepath.Dir(pendingPath(s)), 0o700)
-	raw, _ := json.Marshal(f)
-	_ = os.WriteFile(pendingPath(s), raw, 0o600)
+	writePending(s, f)
 }
 
 // clearManualWait removes the status line of a manual command that is over.
@@ -130,6 +132,7 @@ func (k *Keeper) loadPending(all []*services.Service) {
 		}
 		if f.Manual != "" { // the owner's command died with the keeper that ran it
 			clearPending(s)
+			k.notify("服务 %s 的手动%s没有执行：keeper 在它等待时退出了，需要的话请重新提交", s.Name, f.Manual)
 			continue
 		}
 		if k.pend == nil {

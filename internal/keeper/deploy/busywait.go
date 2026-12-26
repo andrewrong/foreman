@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
 
 // busyWait is one service's wait for an idle moment: when it began and
@@ -15,21 +16,21 @@ type busyWait struct {
 	over  bool
 }
 
-// busyNow reports whether s is busy and, if so, why the deploy still waits.
-// A busy_check that fails counts as busy (its error is part of why). After
+// busyNow reports whether s is busy and, if so, why the deploy still waits. A
+// busy_check that fails counts as busy, and failed is its error. After
 // busy_max the answer is false, with one notice to the owner. A service the
 // owner stopped runs nothing, so it never waits (D-212).
-func (d *Deployer) busyNow(ctx context.Context, s *services.Service) (bool, string) {
+func (d *Deployer) busyNow(ctx context.Context, s *services.Service) (busy bool, why string, failed error) {
 	if len(s.BusyCheck) == 0 || Spec(s).OwnerStopped() {
-		return false, ""
+		return false, "", nil
 	}
 	if d.busyWaits == nil {
 		d.busyWaits = map[string]*busyWait{}
 	}
-	busy, err := d.busy(ctx, s)
-	if err == nil && !busy {
+	busy, failed = supervise.BusyCheck(ctx, s.BusyCheck, s.Dir, d.auxEnv(s, ""), s.BusyCodes())
+	if failed == nil && !busy {
 		delete(d.busyWaits, s.Name)
-		return false, ""
+		return false, "", nil
 	}
 	w := d.busyWaits[s.Name]
 	if w == nil {
@@ -40,31 +41,20 @@ func (d *Deployer) busyNow(ctx context.Context, s *services.Service) (bool, stri
 		d.busyWaits[s.Name] = w
 	}
 	if w.over {
-		return false, ""
+		return false, "", failed
 	}
 	waited := d.Clock.Now().Sub(w.since)
 	if waited >= s.BusyMax {
 		w.over = true
 		d.notify("服务 %s 忙了 %s，按上限照常%s", s.Name, humanDur(waited.Truncate(time.Minute)), d.busyWhat)
-		return false, ""
+		return false, "", failed
 	}
-	why := fmt.Sprintf("等空闲（已等 %s，上限 %s）", humanDur(waited), humanDur(s.BusyMax))
-	if err != nil {
-		why += "；" + err.Error()
+	why = fmt.Sprintf("等空闲（已等 %s，上限 %s）", humanDur(waited), humanDur(s.BusyMax))
+	if failed != nil {
+		why += "；" + failed.Error()
 	}
-	return true, why
+	return true, why, failed
 }
-
-// busySince is when name's current busy wait began, zero when none.
-func (d *Deployer) busySince(name string) time.Time {
-	if w := d.busyWaits[name]; w != nil {
-		return w.since
-	}
-	return time.Time{}
-}
-
-// forgetBusy drops name's busy wait: its deploy was dropped or finished.
-func (d *Deployer) forgetBusy(name string) { delete(d.busyWaits, name) }
 
 func humanDur(v time.Duration) string {
 	if v >= time.Hour && v%time.Hour == 0 {
@@ -76,7 +66,7 @@ func humanDur(v time.Duration) string {
 // waitIdle waits while busy_check reports busy (or fails), at most busy_max.
 func (d *Deployer) waitIdle(ctx context.Context, s *services.Service) error {
 	for {
-		busy, why := d.busyNow(ctx, s)
+		busy, why, _ := d.busyNow(ctx, s)
 		if !busy {
 			return nil
 		}

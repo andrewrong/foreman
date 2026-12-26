@@ -242,12 +242,12 @@ func TestKeeperBusyExitCodes(t *testing.T) {
 	s := r.service("svc", func(s *services.Service) {
 		s.BusyCheck, s.BusyExit = []string{"sh", "-c", "exit 1"}, []int{1}
 	})
-	busy, err := r.dep.busy(context.Background(), s)
+	busy, _, err := r.dep.busyNow(context.Background(), s)
 	if err != nil || !busy {
 		t.Fatalf("exit 1 with busy_exit [1]: busy %v, err %v", busy, err)
 	}
 	s.BusyCheck = []string{"sh", "-c", "exit 75"}
-	if _, err := r.dep.busy(context.Background(), s); err == nil {
+	if _, _, err := r.dep.busyNow(context.Background(), s); err == nil {
 		t.Fatal("75 is not in busy_exit [1]: that is a failed check, not a busy service")
 	}
 }

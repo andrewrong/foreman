@@ -2,7 +2,10 @@ package deploy
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"path/filepath"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
@@ -39,8 +42,8 @@ func (d *Deployer) restart(ctx context.Context, s *services.Service, keep bool) 
 	cur := CurrentSHA(s)
 	res := Result{Service: s.Name, From: cur, To: cur, Result: ResultFailed}
 	if d.parked[s.Name] != nil { // a switch already waits for this service's drain (D-292)
-		d.notify("服务 %s 的重启没有开始：上一次部署或重启仍在等服务排空", s.Name)
-		res.Result, res.Detail = ResultSkipped, "上一次部署或重启仍在等服务排空"
+		d.notify("服务 %s 的重启没有开始：上一次部署或重启仍在等服务空闲或排空", s.Name)
+		res.Result, res.Detail = ResultSkipped, "上一次部署或重启仍在等服务空闲或排空"
 		return res
 	}
 	parked := false // Advance records, notifies and clears it when the restart is done
@@ -75,22 +78,49 @@ func (d *Deployer) restart(ctx context.Context, s *services.Service, keep bool) 
 			d.resume(ctx, s)
 		}
 	}()
-	job, err := d.finalWait(ctx, s, &drained, true)
-	if err != nil {
-		res.Detail = err.Error()
-		return fail("%v", err)
-	}
-	if job != nil { // draining but not ready: the restart goes on in a later poll (D-292)
-		drained, parked, job.restart, job.report = false, true, true, keep
-		at := res
-		job.finish = func(ctx context.Context) Result {
-			defer d.resume(ctx, s)
-			return d.restartNow(ctx, s, at, cur, keep)
+	var failed error // why the restart is given up
+	var next time.Time
+	// idle asks busy_check, at most every BusyEvery, whether the wait is over (D-631).
+	idle := func(ctx context.Context) bool {
+		if d.Clock.Now().Before(next) {
+			return false
 		}
+		next = d.Clock.Now().Add(BusyEvery)
+		busy, why, err := d.busyNow(ctx, s)
+		switch {
+		case Spec(s).OwnerStopped(): // stopped while it waited
+			failed = errors.New("服务由 owner 停止")
+		case err != nil:
+			failed = fmt.Errorf("%s%w", checkFailed, err)
+		case busy:
+			d.showWait(s, why, true)
+			return false
+		}
+		return true
+	}
+	finish := func(ctx context.Context) Result {
+		if failed != nil {
+			res.Detail = failed.Error()
+			return fail("%v", failed)
+		}
+		return d.restartNow(ctx, s, res, cur, keep)
+	}
+	var job *drainJob
+	if s.Lifecycle != "" {
+		job, failed = d.finalWait(ctx, s, &drained, true)
+	} else if !idle(ctx) {
+		job = &drainJob{s: s, manual: true, what: d.busyWhat, start: start, ready: idle}
+	}
+	if job != nil { // not ready: the restart goes on in a later poll (D-292, D-631)
+		drained, parked, job.restart, job.report = false, true, true, keep
+		job.finish = finish
 		return d.park(job)
 	}
-	return d.restartNow(ctx, s, res, cur, keep)
+	return finish(ctx)
 }
+
+// checkFailed begins the detail of a restart given up on a failing busy_check.
+const checkFailed = "检查本身失败："
 
 // restartNow stops s, starts it on cur and settles; res is the outcome so far.
 func (d *Deployer) restartNow(ctx context.Context, s *services.Service, res Result, cur string, keep bool) Result {

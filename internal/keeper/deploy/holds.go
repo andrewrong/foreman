@@ -123,7 +123,9 @@ func (k *Keeper) after(ctx context.Context, rs []Result, m map[string]*services.
 			}
 			p := k.pend[r.Service]
 			p.next, p.why = now.Add(RetryEvery), r.Detail
-			p.busySince = k.Dep.busySince(r.Service)
+			if w := k.Dep.busyWaits[r.Service]; w != nil {
+				p.busySince = w.since
+			}
 			p.waitFor(r.Wait, r.RetryFor, now)
 			k.logGate(p, r)
 			if s != nil {
@@ -164,7 +166,7 @@ func (k *Keeper) logGate(p *pending, r Result) {
 func (k *Keeper) dropPending(name string, s *services.Service) {
 	delete(k.pend, name)
 	delete(k.gateLogged, name)
-	k.Dep.forgetBusy(name)
+	delete(k.Dep.busyWaits, name)
 	if s != nil {
 		clearPending(s)
 	}
@@ -183,6 +185,7 @@ func (k *Keeper) retryPending(ctx context.Context, m map[string]*services.Servic
 		switch {
 		case s == nil:
 			delete(k.pend, n)
+		case k.Dep.parked[n] != nil: // a restart or switch of it waits; try after
 		case p.expired(now):
 			k.dropPending(n, s)
 			k.notify("服务 %s 的新版本等了 %s 仍没能部署（%s），不再自动重试；有新的合并或 foreman deploy %s 会再试", n, humanDur(now.Sub(p.since).Truncate(time.Minute)), p.why, n)
