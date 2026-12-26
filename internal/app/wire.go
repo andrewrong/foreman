@@ -286,7 +286,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		return nil, sched.Project{}, err
 	}
 	// Every push is scanned first (D-126 1); without a guard Push sends nothing.
-	p.Integ.UsePushGuard(privguard.PushGate{TermsPath: TermsPath(cfg.Home), ProjectTermsPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg)}.Check)
+	p.Integ.UsePushGuard(privguard.PushGate{TermsPath: TermsPath(cfg.Home), ProjectTermsPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg), Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project)}.Check)
 	if cfg.GitHubToken != "" {
 		// Only foremand pushes (C-08); the token reaches git through the
 		// environment of the push process alone.
@@ -333,9 +333,9 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	stage := func(prompt string, finish func(context.Context, ctxmd.Env, sched.SessionJob, ctxmd.Request, ctxmd.Result) (model.Event, error)) stages.Session {
 		return stages.Session{Prompt: prompt, Launcher: sh.launcher, Toolchain: cfg.Toolchain, BaseToolchain: baseToolchain, Policy: sessionIn, NewAdapter: sh.newAdapter,
 			Integ: p.Integ, RunExtra: sh.runExtra, OnLaunch: onLaunch, Finish: finish, Limits: cfg.SessionLimits, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules, ProdSocks: a.ProdSockets(), ContextFiles: cfg.CoderContextFiles, AttachRoot: draft.AttachRoot(cfg.Home), Shell: cfg.HeadlessShell,
-			L0: &stagecheck.ScriptRequest{Commands: cfg.L0, FullOn: cfg.L0FullOn, Profiles: cfg.Profiles, Override: cfg.Profile, Privacy: true}}
+			L0: &stagecheck.ScriptRequest{Commands: cfg.L0, FullOn: cfg.L0FullOn, Profiles: cfg.Profiles, Override: cfg.Profile, Privacy: true, Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project)}}
 	}
-	check := stages.Check{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,
+	check := stages.Check{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg), Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,
 		L0: cfg.L0, L0FullOn: cfg.L0FullOn, L0Timeout: cfg.L0Timeout, Clock: cfg.Clock, Profiles: cfg.Profiles, Override: cfg.Profile}
 	p.checkEnv = check.Env()
 	p.try = newTryRunner(cfg.Home, cfg.Project, p, check)

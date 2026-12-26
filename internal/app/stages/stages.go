@@ -190,6 +190,7 @@ type Check struct {
 	ProjectTerms string                           // the project's own list, added to termsPath (D-127 2)
 	OwnSecrets   []string                         // values foreman holds; a diff that adds one is refused (D-287)
 	Warn         func(string)                     // receives advisory privacy findings (D-287)
+	Approved     func() []privguard.ApprovedImage // the project's approved images (D-636)
 }
 
 func (c Check) Env() stagecheck.Env {
@@ -206,7 +207,7 @@ func (c Check) Run(ctx context.Context, job sched.CheckJob) (model.Event, error)
 }
 
 func (c Check) runEnv() stagecheck.Env {
-	return stagecheck.Env{Integ: c.Integ, Mirror: c.Mirror, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock, Gate: privguard.PushGate{TermsPath: c.TermsPath, ProjectTermsPath: c.ProjectTerms, OwnSecrets: c.OwnSecrets, Warn: c.Warn}, Routing: c.Routing}
+	return stagecheck.Env{Integ: c.Integ, Mirror: c.Mirror, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock, Gate: privguard.PushGate{TermsPath: c.TermsPath, ProjectTermsPath: c.ProjectTerms, OwnSecrets: c.OwnSecrets, Warn: c.Warn, Approved: c.Approved}, Routing: c.Routing}
 }
 
 func (c Check) l0Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {

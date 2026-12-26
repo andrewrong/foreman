@@ -1371,3 +1371,9 @@ decisions:
     enforced_by: "test:push-gate-refuses-password-literal；test:push-gate-passes-password-references；test:push-gate-password-literal-allow-marker；test:scan-tree-refuses-password-literal；test:rehearsal-privguard-password-literal；test:privguard-redact-covers-password-literal；test:privguard-password-marker-exempts-no-overlap"
     status: active
     # end D-635
+  - id: D-636
+    date: 2026-12-26
+    statement: "（任务 647；owner 2026-12-26 同意；补充 D-589（小资源大小上限）与 D-287，只在文本里引用。事因：图片超过 64 KiB 或名含 screenshot 一律按 forbidden-file 拒绝且没有豁免，一个被管项目有 7 张必须原样保留的架构图，接入预演 S7 无法通过。）项目配置 projects/<名>.toml 可写 [[approved_image]]，每项含 path（仓库内单个文件的相对路径，不允许通配、目录、绝对路径、..）与 sha256（内容的 64 位小写十六进制），格式不对即配置错误。只有路径与内容哈希同时相同时，该图片不按图片规则拒绝；内容改动后须重新批准。对『不按路径豁免』原则的说明：这不是路径豁免，批准的是 owner 看过的那一份确切内容，路径只用于进一步收窄；不放宽大小上限。范围：只免图片扩展名的 forbidden-file 结果；超过 1 MiB、二进制可执行文件、其他禁止类型、.env* 名字、任何文本规则（含按文本扫描的 SVG）照旧。同一份代码作用于推送前检查、check 阶段与 coder 的 L0 脚本、预演全树扫描与 foreman privguard scan（目录对应某个已配置项目时）；接入基线扫描没有图片规则，不涉及。清单放在 foreman 自己的配置目录，编码、评审与需求窗口会话不可写（主开发会话按 D-373 没有写沙箱，不在此保证内）。拒绝信息给出路径与 sha256。清单改动即时生效、不要求重启；为空时项目配置哈希不变，改动清单与改其他项目配置一样使已记录的预演结果过期（D-425）。owner 经什么命令批准另行决定。"
+    enforced_by: "test:privguard-approved-image-passes；test:privguard-approved-image-exact-only；test:privguard-approved-image-images-only；test:privguard-image-refusal-names-hash；test:privguard-scan-publication-approved-image；test:config-approved-image-loads；test:config-approved-image-malformed；test:config-approved-image-applied-live；test:rehearsal-privguard-approved-image；test:rehearsal-config-hash-approved-images；test:l0-script-honours-approved-images；test:privguard-scan-approved-image；test:blueprint-approved-image-reaches-done"
+    status: active
+    # end D-636

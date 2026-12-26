@@ -146,7 +146,7 @@ func envTemplate(base string) bool {
 // images up to MaxImageBytes, audio and fonts up to MaxMediaBytes.
 func assetCaps() map[string]int {
 	m := map[string]int{}
-	for _, e := range []string{".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".svg"} {
+	for _, e := range imageExts() {
 		m[e] = MaxImageBytes
 	}
 	for _, e := range []string{".mp3", ".wav", ".ogg", ".m4a", ".flac", ".woff", ".woff2", ".ttf", ".otf"} {

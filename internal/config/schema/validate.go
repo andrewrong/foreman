@@ -210,6 +210,7 @@ func validateProject(file string, p *Project) []error {
 	c.tracking(p)
 	c.services(p.Services)
 	c.databases(p.Databases)
+	c.approvedImages(p.ApprovedImages)
 	for i, re := range p.PIIMask {
 		if _, err := regexp.Compile(re); err != nil {
 			c.bad(fmt.Sprintf("pii_mask[%d]", i), "invalid regular expression: %v", err)
