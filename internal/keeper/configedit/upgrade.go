@@ -36,6 +36,7 @@ type ImageWay interface {
 // docker image is there and applies it only on a yes (D-476). Nothing is
 // upgraded unasked; a no is final for that very version.
 type Upgrades struct {
+	Home  string // where the keeper round deadline is extended (D-628)
 	Clock clock.Clock
 	Owner Owner
 	// Images is the docker side; nil leaves docker services alone.
@@ -124,6 +125,7 @@ func (u *Upgrades) settle(ctx context.Context, s *services.Service, st *upgradeS
 		return
 	}
 	what := strings.Join(st.Items, "、")
+	defer supervise.Long(u.Home, u.Clock, s.LongestDeploy(false))()
 	if err := u.Images.UpgradeImages(ctx, s, st.Items); err != nil {
 		u.Notify(fmt.Sprintf("服务 %s 的镜像升级失败（%s）：%v", s.Name, what, err))
 		return

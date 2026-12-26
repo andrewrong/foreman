@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
@@ -21,6 +22,7 @@ import (
 	"github.com/andrewrong/foreman/internal/keeper/deploy/webbuild"
 	"github.com/andrewrong/foreman/internal/keeper/dockerway"
 	"github.com/andrewrong/foreman/internal/keeper/ownerask"
+	"github.com/andrewrong/foreman/internal/keeper/peek"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/keeper/supervise"
 	"github.com/andrewrong/foreman/internal/keeper/tailnet"
@@ -80,12 +82,26 @@ func LoadWithServices(home string, candidates map[string][]byte, servicesText []
 }
 
 // Status is the keeper section of `foreman status`; "" without services.
-func Status(home string) string {
+func Status(home string, clk clock.Clock) string {
 	all, err := Services(home)
 	if err != nil {
 		return "\nkeeper：" + err.Error() + "\n"
 	}
-	return deploy.StatusText(home, all)
+	return deploy.StatusText(home, all, stallNote(home, clk.Now()))
+}
+
+// stallNote says that a running keeper has not finished a round for too long
+// (D-628), "" when it has or nothing shows otherwise.
+func stallNote(home string, now time.Time) string {
+	r, ok := supervise.ReadRound(home)
+	if !ok || !now.After(r.Due) || peek.KeeperState(home) == peek.KeeperNotRunning {
+		return ""
+	}
+	last := "启动后还没有完成过一轮检查"
+	if !r.At.IsZero() {
+		last = "最后一轮完成于 " + r.At.Local().Format("01-02 15:04")
+	}
+	return "keeper 检查停滞，" + last + "；下列运行状态是之前的记录，不代表现在"
 }
 
 // RequestDeploy is `foreman deploy <service> [commit] [--takeover]`: the
@@ -231,8 +247,8 @@ func NewKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*s
 			}
 			return m, err
 		}}
-	watch := (&dockerway.Watcher{Way: way, Clock: clk, Owner: owner, Notify: out.Send}).Poll  // D-472, D-479
-	upgrades := &configedit.Upgrades{Clock: clk, Owner: owner, Images: way, Notify: out.Send, // D-476
+	watch := (&dockerway.Watcher{Way: way, Clock: clk, Owner: owner, Notify: out.Send}).Poll              // D-472, D-479
+	upgrades := &configedit.Upgrades{Home: home, Clock: clk, Owner: owner, Images: way, Notify: out.Send, // D-476
 		Restart: func(ctx context.Context, s *services.Service) { dep.Restart(ctx, s) }}
 	chk := &checks.Checker{Clock: clk, Home: home, Notify: out.Send, Docker: way} // D-480
 	tn := &tailnet.Reconciler{Clock: clk, Run: tailnet.ExecRunner{},              // D-511: failures go to the main window's mailbox, never to the owner

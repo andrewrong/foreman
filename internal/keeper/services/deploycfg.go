@@ -209,3 +209,17 @@ func (s *Service) CheckBuild() error {
 	}
 	return nil
 }
+
+// LongestDeploy is how long a deploy or restart of s may block the keeper's
+// round (D-628): an hour covers web build, build, start, health and rollback;
+// the owner's own command also waits busy_max for an idle service.
+func (s *Service) LongestDeploy(manual bool) time.Duration {
+	d := time.Hour
+	if manual && len(s.BusyCheck) > 0 {
+		d += s.BusyMax
+	}
+	if len(s.Migrate) > 0 {
+		d += s.MigrateTimeout
+	}
+	return d
+}

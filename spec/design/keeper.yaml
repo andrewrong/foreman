@@ -94,7 +94,8 @@ supervise:
   exit75: "新版本首次启动退出码 75 不计入次数（与 crew 相同）"
   port_busy: "健康接口已有响应时不重复启动（迁移期 crew 还在管的进程）"
   availability: "D-326：每次循环后 keeper 把服务的真实状态写到 <服务目录>/run/state.json（仅不可用时存在，恢复即删）：health 连续失败（含 restart_unhealthy 未配置）为不可用·健康检查失败，起点是首次失败；启动失败为不可用·启动失败，起点是首次发现；D-479：崩溃过多放弃（reason = gave-up）显示 崩溃过多已停止，等待 owner 处理（自 时间），起点是放弃时刻；owner 停止不算。foreman status 读该文件：运行中且健康显示 运行中，否则显示 不可用：健康检查失败（自 时间） 或 不可用：启动失败（自 时间）。通知行为不变"
-  state_writes: "D-488：keeper 周期性重写的状态文件（<服务目录>/run/checks.json、docker-watch.json、state.json）只在新内容与磁盘上文件的字节不同时才写（先写临时文件再 rename，保持原子）；内容相同则不碰文件（inode、mtime 不变），以磁盘文件为准，文件被删或被改就会重写。这些文件里没有为证明 keeper 存活而刷新的时间戳：Since、Tried、LastOutput 等都是状态本身，只在状态变化时变；存活只看 foremand 的 <home>/heartbeat（每分钟一次，内容就是时间，因此每次都不同，HeartbeatStale 3 分钟）与 /health，不受影响。读取这些文件的 foreman status 与 prod 不依赖 mtime"
+  state_writes: "D-488：keeper 周期性重写的状态文件（<服务目录>/run/checks.json、docker-watch.json、state.json）只在新内容与磁盘上文件的字节不同时才写（先写临时文件再 rename，保持原子）；内容相同则不碰文件（inode、mtime 不变），以磁盘文件为准，文件被删或被改就会重写。这些文件里没有为证明 keeper 存活而刷新的时间戳：Since、Tried、LastOutput 等都是状态本身，只在状态变化时变；foremand 的存活只看 <home>/heartbeat（每分钟一次，内容就是时间，因此每次都不同，HeartbeatStale 3 分钟）与 /health，不受影响；keeper 自身是否还在完成循环看下面 round_record（D-628）。读取这些文件的 foreman status 与 prod 不依赖 mtime"
+  round_record: "D-628：keeper 写 <home>/run/keeper-round.json：at 是最后一轮循环完成的时间（启动后尚未完成过则为零），due 是下一轮应当完成的最晚时间。每轮结束时写（空闲时至多每分钟一次），due = 完成时间 + 10 分钟；keeper 启动时把 due 设为当前时间 + 10 分钟、保留 at。部署、重启、排空后切换、镜像升级进行中，due 延到 当前时间 + 该操作最长时长 + 10 分钟（最长时长：1 小时；owner 手动且有 busy_check 再加 busy_max；有 migrate 再加 migrate_timeout），结束时收回为当前时间 + 10 分钟。foreman status（另一进程，只读，foremand 停着时同样）在 当前时间晚于 due 且 keeper 进程不是「未运行」时，在 keeper 服务段首行写 keeper 检查停滞与最后一轮完成时间，并把各服务运行状态标为「最后已知：」；没有该文件（旧版 keeper）时输出不变。只做显示：不给 docker 命令加超时、不杀进程、不重启、不发通知"
 
 checks:
   # D-480：internal/keeper/checks，宿主、external、docker 共用；只通知 owner，绝不重启或改动服务；install 服务只做 disk_growth

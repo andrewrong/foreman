@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
+	"github.com/andrewrong/foreman/internal/keeper/supervise"
 )
 
 // Restart restarts s on the version that is current, through the same path a
@@ -30,6 +31,7 @@ func (d *Deployer) restart(ctx context.Context, s *services.Service, keep bool) 
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	defer supervise.Long(d.Home, d.Clock, s.LongestDeploy(true))()
 	if s.External() || s.Way == "docker" {
 		return d.restartExternal(ctx, s)
 	}

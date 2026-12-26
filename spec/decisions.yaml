@@ -1319,3 +1319,9 @@ decisions:
     enforced_by: "test:ci-shard-one-heavy-package-each；test:ci-web-scope；test:ci-web-job-skips-and-caches；test:ci-shard-splits-rest；test:ci-go-cache-trim；test:ci-shard-trims-before-save"
     status: active
     # end D-627
+  - id: D-628
+    date: 2026-12-26
+    statement: "（任务 640；修订 D-488 中「存活只看 foremand 心跳」一句。事因：2026-12-26 03:18 至 09:00 docker 接口卡死，keeper 串行循环里的 docker 命令没有期限，整个循环停了几个小时而进程仍在，foreman status 一直把各服务显示为运行中。）① keeper 记录最后一轮完成时间与下一轮应完成的最晚时间（keeper.yaml round_record）。② 超过最晚时间且 keeper 进程不是未运行时，foreman status 明说 keeper 检查停滞、最后一轮完成于何时，并把各服务运行状态标为「最后已知：」；循环恢复完成后输出自动复原。③ 阈值 10 分钟：正常一轮为 5 秒节拍，加每分钟一次的容器检查与偶发的 2 分钟清理调用；部署、重启、排空后切换、镜像升级期间按该操作最长时长放宽，超过仍判停滞。④ 只改显示：不给 docker 命令加超时、不杀进程、不自动重启、不发 Telegram 通知（owner 明确不要）。"
+    enforced_by: "test:keeper-status-shows-stalled-round；test:keeper-status-first-round-hung；test:keeper-status-unchanged-without-evidence；test:keeper-status-long-deploy-not-stalled；test:keeper-status-long-restart-not-stalled；test:parked-switch-extends-round-deadline；test:image-upgrade-extends-round-deadline；test:status-reports-stalled-keeper"
+    status: active
+    # end D-628

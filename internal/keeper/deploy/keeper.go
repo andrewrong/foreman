@@ -149,6 +149,7 @@ func (k *Keeper) Run(ctx context.Context) error {
 		k.Dep.ResumeAll(ctx, all)
 		k.loadPending(all)
 	}
+	supervise.RoundStarting(k.Home, k.Clock.Now())
 	tick := k.Tick
 	if tick <= 0 {
 		tick = 5 * time.Second
@@ -215,6 +216,7 @@ func (k *Keeper) Poll(ctx context.Context) error {
 	if k.DockerWatch != nil {
 		k.DockerWatch(ctx, all)
 	}
+	supervise.RoundDone(k.Home, k.Clock.Now())                                  // `foreman status` reads it (D-628)
 	if k.SelfBin != "" && fileID(k.SelfBin) != k.selfID && !k.Dep.Switching() { // not while a switch waits for its drain (D-574)
 		if k.ConfigCheck != nil {
 			if err := k.ConfigCheck(ctx, k.SelfBin); errors.Is(err, ErrConfigUnverifiable) {

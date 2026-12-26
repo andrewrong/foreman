@@ -104,7 +104,7 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 	if n > 0 {
 		_, _ = io.WriteString(stdout, app.RedactNotice(n))
 	}
-	_, _ = io.WriteString(stdout, keepercmd.Status(home))
+	_, _ = io.WriteString(stdout, keepercmd.Status(home, clock.Real()))
 	return 0
 }
 

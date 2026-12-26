@@ -17,12 +17,13 @@ import (
 // service's current version, whether it runs, whether what was merged is live
 // ("已上线" or "已合并未上线"), what a waiting deploy waits for, and its latest
 // deployment.
-func StatusText(home string, m map[string]*services.Service) string {
+func StatusText(home string, m map[string]*services.Service, stalled ...string) string {
 	if len(m) == 0 {
 		return ""
 	}
 	var b strings.Builder
 	b.WriteString("\nkeeper 服务\n")
+	mark := stallHeader(&b, stalled)
 	for _, s := range sorted(m) {
 		cur := short(CurrentSHA(s))
 		if s.External() {
@@ -55,7 +56,7 @@ func StatusText(home string, m map[string]*services.Service) string {
 				state = "状态未知（无法确认进程）"
 			}
 		}
-		fmt.Fprintf(&b, "  %-18s 版本 %-9s %s", s.Name, cur, state)
+		fmt.Fprintf(&b, "  %-18s 版本 %-9s %s%s", s.Name, cur, mark, state)
 		b.WriteString(supervise.ProgramText(s.Dir) + supervise.CheckText(s.Dir))
 		if t := LiveState(context.Background(), clock.Real(), home, s).Text(); t != "" {
 			b.WriteString("；" + t)
@@ -86,6 +87,17 @@ func StatusText(home string, m map[string]*services.Service) string {
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// stallHeader writes the stall note, if any, and returns the mark of states as
+// old as the keeper's last round (D-628).
+func stallHeader(b *strings.Builder, stalled []string) string {
+	note := strings.Join(stalled, "")
+	if note == "" {
+		return ""
+	}
+	fmt.Fprintf(b, "  注意：%s\n", note)
+	return "最后已知："
 }
 
 // fileExists: no deploy.jsonl, no deploy to speak of (D-369).

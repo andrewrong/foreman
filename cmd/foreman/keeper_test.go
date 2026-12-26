@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"github.com/andrewrong/foreman/internal/cli/keepercmd"
+	"github.com/andrewrong/foreman/internal/clock"
 	"os"
 	"path/filepath"
 	"strings"
@@ -84,7 +85,7 @@ func TestExternalServiceThroughForemanCommands(t *testing.T) {
 	if err != nil || all["ollama"] == nil || all["ollama"].Repo != "" {
 		t.Fatalf("load: %v %+v", err, all["ollama"])
 	}
-	if got := keepercmd.Status(home); !strings.Contains(got, "ollama") || !strings.Contains(got, "外部") {
+	if got := keepercmd.Status(home, clock.Real()); !strings.Contains(got, "ollama") || !strings.Contains(got, "外部") {
 		t.Fatalf("status:\n%s", got)
 	}
 	t.Setenv("FOREMAN_HOME", home)
